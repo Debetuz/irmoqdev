@@ -444,6 +444,7 @@
   "err.period_locked": "The period is closed",
   "nav.backups": "Backups",
   "nav.trash": "Marked for deletion",
+  "whatsnew.title": "What's new in {version}",
   "files.title": "Files",
   "files.name": "File",
   "files.size": "Size",

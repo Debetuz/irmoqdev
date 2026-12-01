@@ -146,6 +146,10 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	// Foydalanuvchilar va rollar biriktirilishi baza fayli yonida (2026-10-01, RBAC). Fayl yo'q bo'lsa — ochiq rejim.
 	apiSrv.AuthPath = authFilePath(opts.DBPath)
 	apiSrv.LogStorageAdvice()
+	// Konfiguratsiya relizi (B50): yangi relizda yangilash ishlovchilari bir marta bajariladi.
+	if err := apiSrv.ApplyAppUpdate(ctx, logf); err != nil {
+		return err
+	}
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup; foydalanuvchilar fayli ham nusxalanadi.
 	if reg.App != nil && reg.App.Backup != nil {
 		apiSrv.Backups = autobackup.ForSQLite(opts.DBPath, reg.App.Backup, backupAuth)
@@ -242,6 +246,12 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	if err != nil {
 		return err
 	}
+	// Eski reliz yangi bazani ochmaydi (B50a) - tuzilmaga tegishdan OLDIN tekshiriladi.
+	if reg.App != nil && reg.App.Version != "" {
+		if v, ok, err := eng.Setting(ctx, "app_version"); err == nil && ok && version.Compare(v, reg.App.Version) > 0 {
+			return fmt.Errorf("%w: bazada %s, dasturda %s - dasturni %s yoki yangiroq relizga yangilang; baza o'zgartirilmadi", api.ErrAppDowngrade, v, reg.App.Version, v)
+		}
+	}
 	// Platforma yangilangan (B51a): v0.7.0 dan keyingi eski formatdagi baza yangi formatga keltiriladi.
 	if have, err := strconv.Atoi(storedFmt); err == nil && have >= baselineStorageFormat {
 		if cur, _ := strconv.Atoi(metadata.StorageFormat); have < cur {
@@ -258,9 +268,17 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	} else if diff != "" && !destructive {
 		return fmt.Errorf("%w: %s boshqa sxema versiyasi bilan yaratilgan (faylda %s, dasturda %s) va bu farq migratsiya qamrovidan tashqarida (%s — faqat Ma'lumotnoma/Hujjat o'zgarishlari migratsiya qilinadi). Eski faylni zaxiralab qo'ying va dasturni yangi fayl bilan ishga tushiring (-db)", ErrSchemaIncompatible, path, stored, reg.Version, diff)
 	}
+	// Konfiguratsiya yangilanishi (B50c): tuzilma o'zgarishidan oldin avtomatik zaxira (1C "Обновление
+	// конфигурации" oldidan nusxa kabi); xatoda tiklash uchun yo'li xabarda.
+	base := strings.TrimSuffix(path, filepath.Ext(path))
+	backup, err := sqlite.Backup(ctx, path, fmt.Sprintf("%s.before-update-%s.db", base, strings.ReplaceAll(time.Now().Format("20060102-150405.000"), ".", "-")), time.Now())
+	if err != nil {
+		return fmt.Errorf("%s: yangilashdan oldin zaxira olinmadi, baza o'zgartirilmadi: %w", path, err)
+	}
+	logf("yangilashdan oldin zaxira: %s", backup)
 	changes, err := sqlite.MigrateSchemaOpts(ctx, eng, reg, false, destructive)
 	if err != nil {
-		return fmt.Errorf("%s sxema migratsiyasi (%s -> %s) muvaffaqiyatsiz, hech narsa saqlanmadi: %w", path, stored, reg.Version, err)
+		return fmt.Errorf("%s sxema migratsiyasi (%s -> %s) muvaffaqiyatsiz, hech narsa saqlanmadi (zaxira: %s): %w", path, stored, reg.Version, backup, err)
 	}
 	// Hisoblar rejasi (B40): yangi qo'shilgan reja (masalan Standart -> Boshqaruv nashri) yoki sxemada
 	// qo'shilgan hisoblar - idempotent seed (oldindan belgilangan hisoblar yangilanadi, dasturda

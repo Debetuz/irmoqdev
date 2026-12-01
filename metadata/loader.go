@@ -366,6 +366,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		Subsystems:              make(map[string]*SubsystemDef),
 		Journals:                make(map[string]*JournalDef),
 		ScheduledJobs:           make(map[string]*ScheduledJobDef),
+		UpdateHandlers:          make(map[string]*UpdateHandlerDef),
 		HTTPServices:            make(map[string]*HTTPServiceDef),
 
 		ChartsOfCalculations: make(map[string]*ChartOfCalculationsDef),
@@ -568,6 +569,17 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 				continue
 			}
 			reg.ScheduledJobs[sj.Name] = sj
+
+		case "update_handler":
+			ruh := rawUpdateHandler{}
+			if !strictUnmarshal(fel, data, &ruh) {
+				continue
+			}
+			uh := parseUpdateHandler(fel, ruh)
+			if uh == nil || !claim(fel, "UpdateHandler", uh.Name, f.rel) {
+				continue
+			}
+			reg.UpdateHandlers[uh.Name] = uh
 
 		case "subsystem":
 			rs := rawSubsystem{}
@@ -880,6 +892,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	checkDefaultConstants(el, reg, fileOf)
 	linkJournals(el, reg, fileOf)
 	linkScheduledJobs(el, reg, fileOf)
+	linkUpdateHandlers(el, reg, fileOf)
 	applyAppEdition(el, reg, fileOf)
 	checkMinPlatform(el, reg, fileOf)
 	if reg.App != nil {
@@ -1038,6 +1051,8 @@ func inferKind(rel string) string {
 		return "journal"
 	case "scheduled", "scheduled_jobs", "scheduled_job":
 		return "scheduled_job"
+	case "updates", "update_handlers", "update_handler":
+		return "update_handler"
 	case "extensions", "document_extensions":
 		return "document_extension"
 	case "http_services", "http_service":

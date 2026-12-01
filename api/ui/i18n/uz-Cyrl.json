@@ -444,6 +444,7 @@
   "err.period_locked": "Давр ёпилган",
   "nav.backups": "Заҳира нусхалар",
   "nav.trash": "Белгиланганларни ўчириш",
+  "whatsnew.title": "{version} версиясида нима янги",
   "files.title": "Файллар",
   "files.name": "Файл",
   "files.size": "Ҳажми",

@@ -601,3 +601,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 
 /* "Сообщить об ошибке" (B47): hisobot matni */
 textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+
+/* "Что нового" (B50d) */
+.whatsnew-text { white-space: pre-wrap; max-height: 50vh; overflow: auto; }

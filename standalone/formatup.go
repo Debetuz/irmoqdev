@@ -45,7 +45,7 @@ func upgradeStorageFormat(ctx context.Context, eng *sqlite.Engine, dbPath string
 		}
 	}
 	base := strings.TrimSuffix(dbPath, filepath.Ext(dbPath))
-	backup, err := sqlite.Backup(ctx, dbPath, fmt.Sprintf("%s.before-format-%d-%s.db", base, have, now.Format("20060102-150405")), now)
+	backup, err := sqlite.Backup(ctx, dbPath, fmt.Sprintf("%s.before-format-%d-%s.db", base, have, strings.ReplaceAll(now.Format("20060102-150405.000"), ".", "-")), now)
 	if err != nil {
 		return "", fmt.Errorf("%s: yangilashdan oldin zaxira olinmadi, baza o'zgartirilmadi: %w", dbPath, err)
 	}

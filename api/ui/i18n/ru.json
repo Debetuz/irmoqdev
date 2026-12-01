@@ -444,6 +444,7 @@
   "err.period_locked": "Период закрыт",
   "nav.backups": "Резервные копии",
   "nav.trash": "Удаление помеченных объектов",
+  "whatsnew.title": "Что нового в версии {version}",
   "files.title": "Файлы",
   "files.name": "Файл",
   "files.size": "Размер",

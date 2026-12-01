@@ -626,6 +626,8 @@ type SchemaRegistry struct {
 	Journals     map[string]*JournalDef     // hujjatlar jurnallari (2026-12-01, journal.go)
 	// ScheduledJobs — reglament ishlari (B28, scheduled.go).
 	ScheduledJobs map[string]*ScheduledJobDef
+	// UpdateHandlers — yangilash ishlovchilari (B50b, update.go).
+	UpdateHandlers map[string]*UpdateHandlerDef
 	// DocumentExtensions — hujjat kengaytmalari (B40, extension.go); bo'lmasa nil.
 	DocumentExtensions map[string]*DocumentExtensionDef
 	App                *AppDef

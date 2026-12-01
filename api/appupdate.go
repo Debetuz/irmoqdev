@@ -1,0 +1,129 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/version"
+)
+
+// Konfiguratsiyani yangilash (B50, 2026-12-01; 1C "Обновление конфигурации"). Bazada (irmoq_settings)
+// o'rnatilgan konfiguratsiya relizi (`app.yaml` version) saqlanadi:
+//
+//   - birinchi ishga tushish - joriy reliz yoziladi, ishlovchilar bajarilmaydi;
+//   - bazadagi reliz yangiroq - ishga tushish rad etiladi (eski dastur yangi bazani buzmasin, ErrAppDowngrade);
+//   - bazadagi reliz eskiroq - (eski, yangi] oralig'idagi yangilash ishlovchilari (`kind: update_handler`)
+//     versiya tartibida, har biri BIR MARTA (bajarilgani belgilanadi) va o'z tranzaksiyasida; keyin reliz
+//     yangilanadi va "Что нового" uchun eski reliz eslab qolinadi.
+//
+// Tuzilma migratsiyasi va undan oldingi zaxira - chaqiruvchida (standalone: schema migratsiyasidan oldin).
+
+const (
+	settingAppVersion  = "app_version"
+	settingUpdatedFrom = "app_updated_from"
+)
+
+// ErrAppDowngrade - baza konfiguratsiyaning yangiroq relizida ishlatilgan.
+var ErrAppDowngrade = errors.New("baza konfiguratsiyaning yangiroq relizida ishlatilgan")
+
+// ApplyAppUpdate - ishga tushishda chaqiriladi (standalone, irmoqapi). logf - xabarlar.
+func (s *Server) ApplyAppUpdate(ctx context.Context, logf func(string, ...any)) error {
+	reg := s.reg()
+	ss, ok := s.Store.(storage.SettingsStore)
+	if reg.App == nil || reg.App.Version == "" || !ok {
+		return nil
+	}
+	cur := reg.App.Version
+	stored, found, err := ss.Setting(ctx, settingAppVersion)
+	if err != nil {
+		return fmt.Errorf("konfiguratsiya relizi o'qilmadi: %w", err)
+	}
+	if !found || stored == "" {
+		return ss.SetSetting(ctx, settingAppVersion, cur)
+	}
+	switch c := version.Compare(stored, cur); {
+	case c > 0:
+		return fmt.Errorf("%w: bazada %s, dasturda %s - dasturni %s yoki yangiroq relizga yangilang; baza o'zgartirilmadi", ErrAppDowngrade, stored, cur, stored)
+	case c == 0:
+		return nil
+	}
+	handlers := reg.UpdateHandlersBetween(stored, cur)
+	for _, h := range handlers {
+		key := "update_done:" + h.Version + ":" + h.Name
+		if v, ok, _ := ss.Setting(ctx, key); ok && v != "" {
+			continue
+		}
+		p, ok := reg.Processors[h.Processor]
+		if !ok {
+			return fmt.Errorf("yangilash ishlovchisi %s: Processor.%s topilmadi", h.Name, h.Processor)
+		}
+		params, err := resolveJobParams(h.Params, s.now())
+		if err != nil {
+			return fmt.Errorf("yangilash ishlovchisi %s: %w", h.Name, err)
+		}
+		out, err := s.execProcessor(storage.WithAuditUser(ctx, "update:"+h.Name), p, params)
+		if err != nil {
+			return fmt.Errorf("yangilash ishlovchisi %s (%s) xato bilan tugadi, reliz %s da qoldi (keyingi ishga tushishda qayta uriniladi): %w", h.Name, h.Version, stored, err)
+		}
+		if err := ss.SetSetting(ctx, key, time.Now().UTC().Format(time.RFC3339)); err != nil {
+			return err
+		}
+		logf("yangilash ishlovchisi %s (%s) bajarildi: %v yaratildi, %v o'zgartirildi", h.Name, h.Version, out["created"], out["updated"])
+	}
+	if err := ss.SetSetting(ctx, settingUpdatedFrom, stored); err != nil {
+		return err
+	}
+	if err := ss.SetSetting(ctx, settingAppVersion, cur); err != nil {
+		return err
+	}
+	logf("konfiguratsiya yangilandi: %s -> %s (%d ta yangilash ishlovchisi)", stored, cur, len(handlers))
+	return nil
+}
+
+// whatsNew - "Что нового" (B50d): oxirgi yangilashda o'rnatilgan relizlarning `releases/<versiya>.md` matnlari
+// (eskidan yangiga). Yangilash bo'lmagan bo'lsa yoki fayllar yo'q bo'lsa - bo'sh.
+func (s *Server) whatsNew(ctx context.Context) []map[string]string {
+	reg := s.reg()
+	ss, ok := s.Store.(storage.SettingsStore)
+	if reg.App == nil || reg.App.Version == "" || !ok || s.PackFS == nil {
+		return nil
+	}
+	from, found, err := ss.Setting(ctx, settingUpdatedFrom)
+	if err != nil || !found || from == "" {
+		return nil
+	}
+	entries, err := fs.ReadDir(s.PackFS, "releases")
+	if err != nil {
+		return nil
+	}
+	type rel struct{ ver, text string }
+	var rels []rel
+	for _, e := range entries {
+		n := e.Name()
+		if e.IsDir() || !strings.HasSuffix(strings.ToLower(n), ".md") {
+			continue
+		}
+		v := strings.TrimSuffix(n, path.Ext(n))
+		if version.Compare(v, from) <= 0 || version.Compare(v, reg.App.Version) > 0 {
+			continue
+		}
+		data, err := fs.ReadFile(s.PackFS, "releases/"+n)
+		if err != nil || len(data) > 64<<10 {
+			continue
+		}
+		rels = append(rels, rel{v, string(data)})
+	}
+	sort.Slice(rels, func(i, j int) bool { return version.Compare(rels[i].ver, rels[j].ver) < 0 })
+	out := make([]map[string]string, len(rels))
+	for i, r := range rels {
+		out[i] = map[string]string{"version": r.ver, "text": r.text}
+	}
+	return out
+}

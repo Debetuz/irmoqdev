@@ -45,6 +45,7 @@ type ProcessorContext struct {
 type ProcessorResult struct {
 	Log     []string
 	Creates []CatalogCreate
+	Updates []CatalogUpdate // B50b: catalogs.<Nom>.set(id, fields)
 }
 
 // validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
@@ -120,8 +121,11 @@ func (h *processorCatalogHandle) Copy() tengo.Object { return h }
 
 func (h *processorCatalogHandle) IndexGet(index tengo.Object) (tengo.Object, error) {
 	key, ok := index.(*tengo.String)
+	if ok && key.Value == "set" {
+		return h.setFunc(), nil
+	}
 	if !ok || key.Value != "add" {
-		return nil, fmt.Errorf("businesslogic: catalogs.%s: noma'lum metod (faqat .add(fields) bor)", h.cat.Name)
+		return nil, fmt.Errorf("businesslogic: catalogs.%s: noma'lum metod (.add(fields) va .set(id, fields) bor)", h.cat.Name)
 	}
 	return &tengo.UserFunction{Name: "add", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) != 1 {
@@ -196,4 +200,50 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 // RunProcessor — qulaylik uchun (Run bilan bir xil naqsh).
 func RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorContext) (*ProcessorResult, error) {
 	return NewTengoEngine().RunProcessor(reg, ctx)
+}
+
+// CatalogUpdate - mavjud ma'lumotnoma elementining o'zgaradigan rekvizitlari (B50b: yangilash ishlovchilari
+// mavjud ma'lumotni yangi tuzilmaga keltiradi). Faqat berilgan rekvizitlar yoziladi.
+type CatalogUpdate struct {
+	Catalog string
+	ID      string
+	Fields  map[string]interface{}
+}
+
+// setFunc - `catalogs.<Nom>.set(id, {rekvizit: qiymat})`: BUFERGA (bazaga ishlov tugagach, yaratishlar bilan bir
+// tranzaksiyada yoziladi). Rekvizit nomi va qiymat turi tekshiriladi; berilmagan rekvizitlar o'zgarmaydi.
+func (h *processorCatalogHandle) setFunc() tengo.Object {
+	return &tengo.UserFunction{Name: "set", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 2 {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.set(id, fields) 2 ta argument talab qiladi, %d ta berildi", h.cat.Name, len(args))
+		}
+		id, ok := args[0].(*tengo.String)
+		if !ok || id.Value == "" {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.set: id matn bo'lishi kerak", h.cat.Name)
+		}
+		raw, err := mapArgToGo(args[1])
+		if err != nil {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.set: %w", h.cat.Name, err)
+		}
+		if len(raw) == 0 {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.set: kamida bitta rekvizit kerak", h.cat.Name)
+		}
+		fields := make(map[string]interface{}, len(raw))
+		for name, v := range raw {
+			f, ok := h.cat.Attr(name)
+			if !ok {
+				return nil, fmt.Errorf("businesslogic: catalogs.%s.set: Catalog.%s'da %q rekviziti yo'q", h.cat.Name, h.cat.Name, name)
+			}
+			cv, err := convertFieldValue(f, v)
+			if err != nil {
+				return nil, fmt.Errorf("businesslogic: catalogs.%s.set: %s: %w", h.cat.Name, name, err)
+			}
+			fields[name] = cv
+		}
+		if len(h.result.Creates)+len(h.result.Updates) >= processorMaxCreates {
+			return nil, fmt.Errorf("businesslogic: ishlov %d tadan ortiq elementni o'zgartira olmaydi", processorMaxCreates)
+		}
+		h.result.Updates = append(h.result.Updates, CatalogUpdate{Catalog: h.cat.Name, ID: id.Value, Fields: fields})
+		return tengo.UndefinedValue, nil
+	}}
 }

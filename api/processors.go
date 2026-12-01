@@ -78,7 +78,7 @@ func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, ra
 		return nil, err
 	}
 	items := make([]map[string]any, 0, len(res.Creates))
-	if len(res.Creates) > 0 {
+	if len(res.Creates) > 0 || len(res.Updates) > 0 {
 		recs := make([]storage.Record, len(res.Creates))
 		for i, c := range res.Creates {
 			id, err := uuid.NewV7()
@@ -88,15 +88,19 @@ func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, ra
 			recs[i] = storage.Record{Table: postgres.CatalogTable(c.Catalog), ID: id.String(), Fields: c.Fields}
 			items = append(items, map[string]any{"catalog": c.Catalog, "id": id.String()})
 		}
-		if err := s.insertAllCtx(ctx, recs); err != nil {
-			return nil, fmt.Errorf("processor %q: yaratilgan elementlarni yozishda xato: %w", name, err)
+		ups := make([]storage.Record, len(res.Updates))
+		for i, u := range res.Updates {
+			ups[i] = storage.Record{Table: postgres.CatalogTable(u.Catalog), ID: u.ID, Fields: u.Fields}
+		}
+		if err := s.writeAllCtx(ctx, recs, ups); err != nil {
+			return nil, fmt.Errorf("processor %q: natijani yozishda xato: %w", name, err)
 		}
 	}
 	log := res.Log
 	if log == nil {
 		log = []string{}
 	}
-	return map[string]any{"log": log, "created": len(items), "items": items}, nil
+	return map[string]any{"log": log, "created": len(items), "updated": len(res.Updates), "items": items}, nil
 }
 
 // insertAll — yozuvlarni bitta tranzaksiyada qo'shadi (jadval bo'yicha guruhlab BulkInsert).
@@ -105,6 +109,12 @@ func (s *Server) insertAll(r *http.Request, recs []storage.Record) error {
 }
 
 func (s *Server) insertAllCtx(ctx context.Context, recs []storage.Record) error {
+	return s.writeAllCtx(ctx, recs, nil)
+}
+
+// writeAllCtx - yangi yozuvlar (BulkInsert) va mavjud yozuvlarning qisman o'zgarishi (Update, versiya
+// tekshiruvisiz; yo'q id - xato) BITTA tranzaksiyada.
+func (s *Server) writeAllCtx(ctx context.Context, recs, updates []storage.Record) error {
 	tx, err := s.Store.BeginTx(ctx)
 	if err != nil {
 		return err
@@ -126,6 +136,11 @@ func (s *Server) insertAllCtx(ctx context.Context, recs []storage.Record) error 
 	for _, t := range order {
 		if err := tx.BulkInsert(ctx, t, byTable[t]); err != nil {
 			return err
+		}
+	}
+	for _, u := range updates {
+		if err := tx.Update(ctx, u.Table, u.ID, u.Fields, -1); err != nil {
+			return fmt.Errorf("%s %s: %w", u.Table, u.ID, err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {

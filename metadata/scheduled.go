@@ -62,23 +62,7 @@ func linkScheduledJobs(el errorList, reg *SchemaRegistry, fileOf map[string]stri
 	for _, name := range sortedKeys(reg.ScheduledJobs) {
 		j := reg.ScheduledJobs[name]
 		fel := el.withFile(fileOf["ScheduledJob."+name])
-		p, ok := reg.Processors[j.Processor]
-		if !ok {
-			if j.Processor != "" {
-				fel.addf("processor", "ScheduledJob.%s: Processor.%s topilmadi", name, j.Processor)
-			}
-			continue
-		}
-		for _, k := range sortedKeys(j.Params) {
-			if _, ok := p.Param(k); !ok {
-				fel.addf("params."+k, "ScheduledJob.%s: Processor.%s'da %q parametri yo'q", name, p.Name, k)
-			}
-		}
-		for _, f := range p.Params {
-			if _, ok := j.Params[f.Name]; !ok {
-				fel.addf("params", "ScheduledJob.%s: Processor.%s parametri %q berilmagan (reglament ishida hamma parametr majburiy)", name, p.Name, f.Name)
-			}
-		}
+		checkProcessorParams(fel, reg, "ScheduledJob."+name, j.Processor, j.Params)
 	}
 }
 

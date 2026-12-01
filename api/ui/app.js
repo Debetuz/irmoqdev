@@ -5167,6 +5167,24 @@ async function init() {
   render();
   showStorageNotice();
   showRepostNotice();
+  showWhatsNew();
+}
+
+// "Что нового" (B50d): konfiguratsiya yangilangach birinchi kirishda bir marta - yangi relizlar matni
+// (`releases/<versiya>.md`, matn sifatida ko'rsatiladi, HTML emas).
+function showWhatsNew() {
+  const items = state.meta.whats_new || [];
+  const ver = state.meta.about && state.meta.about.app && state.meta.about.app.version;
+  if (!items.length || !ver) return;
+  const key = "irmoq_whatsnew_seen";
+  try { if (localStorage.getItem(key) === ver) return; } catch { /* saqlanmaydi */ }
+  const close = () => { overlay.remove(); try { localStorage.setItem(key, ver); } catch { /* saqlanmaydi */ } };
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card about-dialog", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "card-head" }, h("h2", null, t("whatsnew.title", { version: ver })), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+      items.map((it) => h("div", null, h("h3", null, it.version), h("div", { class: "whatsnew-text" }, it.text))),
+      h("div", { class: "form-actions" }, h("span", { class: "spacer" }), h("button", { type: "button", class: "btn primary", onclick: close }, t("about.ok")))));
+  document.body.append(overlay);
 }
 
 // Baza hajmi ogohlantirishi (2026-09-19): SQLite kattalashganda serverga o'tish eslatmasi.

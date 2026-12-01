@@ -187,6 +187,10 @@ func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, t
 		srv.PackFS = metadata.NewOverlayFS(layers...)
 	}
 	srv.LogStorageAdvice()
+	// Konfiguratsiya relizi (B50): yangi relizda yangilash ishlovchilari bir marta bajariladi.
+	if err := srv.ApplyAppUpdate(ctx, log.Printf); err != nil {
+		return err
+	}
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup.
 	if reg.App != nil && reg.App.Backup != nil {
 		if backend == "sqlite" {
