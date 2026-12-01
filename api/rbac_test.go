@@ -117,7 +117,7 @@ func TestRBAC_Flow(t *testing.T) {
 	randID := "11111111-1111-1111-1111-111111111111"
 	expect(keeper, "GET", "/api/v1/catalogs/Items", nil, 200)
 	expect(keeper, "GET", "/api/v1/catalogs/Counterparties", nil, 200)
-	expect(keeper, "POST", "/api/v1/catalogs/Counterparties", map[string]any{"title": "X", "tin": "1"}, 403) // faqat read
+	expect(keeper, "POST", "/api/v1/catalogs/Counterparties", map[string]any{"title": "X", "tin": "100000001"}, 403) // faqat read
 	expect(keeper, "GET", "/api/v1/documents/Sale", nil, 403)
 	expect(keeper, "GET", "/api/v1/documents/Receipt", nil, 200)
 	expect(keeper, "POST", "/api/v1/documents/Sale/"+randID+"/post", map[string]any{}, 403)

@@ -74,7 +74,7 @@ func compatScenario(c compatClient) {
 	unit := c.do("POST", "/api/v1/catalogs/Units", map[string]any{"title": "dona"})["id"]
 	item := c.do("POST", "/api/v1/catalogs/Items", map[string]any{"title": "Daftar", "sku": "D1", "unit": unit})["id"]
 	wh := c.do("POST", "/api/v1/catalogs/Warehouses", map[string]any{"title": "Asosiy"})["id"]
-	cp := c.do("POST", "/api/v1/catalogs/Counterparties", map[string]any{"title": "Hamkor", "tin": "1"})["id"]
+	cp := c.do("POST", "/api/v1/catalogs/Counterparties", map[string]any{"title": "Hamkor", "tin": "100000001"})["id"]
 	p := c.do("POST", "/api/v1/documents/Purchase", map[string]any{"header": map[string]any{"supplier": cp, "warehouse": wh},
 		"sections": map[string]any{"rows": []map[string]any{{"item": item, "quantity": "10", "price": "100.00", "amount": "1000.00", "vat_rate": "0", "vat_amount": "0.00"}}}})["id"]
 	c.do("POST", fmt.Sprintf("/api/v1/documents/Purchase/%v/post", p), map[string]any{"period": "2026-11-30T10:00:00Z"})

@@ -312,6 +312,7 @@
   "storage.dismiss": "Скрыть",
   "errors.not_in_schema": "\"{name}\" не найден в схеме",
   "errors.password_prompt": "База защищена паролем. Введите пароль:",
+  "errors.bad_format": "{label}: неверный формат ({hint})",
   "errors.too_many_decimals": "{label}: не более {scale} знаков после запятой",
   "errors.wrong_password": "Неверный пароль",
   "fmt.date": "DD.MM.YYYY",

@@ -10,6 +10,9 @@ attributes:
     synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
     type: string
     length: 20
+    # B61: STIR (ИНН) - 9 raqam (yuridik va jismoniy shaxs); JŞŞIR (ПИНФЛ) - 14 raqam, jismoniy shaxsda STIR o'rnida; bo'sh - noma'lum.
+    pattern: "^([0-9]{9}|[0-9]{14})?$"
+    pattern_message: {ru: "ИНН - 9 цифр (ПИНФЛ - 14 цифр) или пусто", uz-Cyrl: "СТИР - 9 рақам (ЖШШИР - 14 рақам) ёки бўш", uz-Latn: "STIR - 9 raqam (JŞŞIR - 14 raqam) yoki böş", en: "TIN: 9 digits (personal ID: 14 digits) or empty"}
   - name: phone
     id: cp-phone
     synonyms: {ru: "Телефон", uz-Cyrl: "Телефон", uz-Latn: "Telefon", en: "Phone"}

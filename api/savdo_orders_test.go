@@ -25,9 +25,9 @@ func runSavdoOrders(t *testing.T, ts *httptest.Server) {
 	unit := mk("Units", map[string]any{"title": "dona"})
 	item := mk("Items", map[string]any{"title": "Daftar", "sku": "D", "unit": unit})
 	wh := mk("Warehouses", map[string]any{"title": "Ombor"})
-	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "1"})
-	cusA := mk("Counterparties", map[string]any{"title": "A", "tin": "2"})
-	cusB := mk("Counterparties", map[string]any{"title": "B", "tin": "3"})
+	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100000001"})
+	cusA := mk("Counterparties", map[string]any{"title": "A", "tin": "100000002"})
+	cusB := mk("Counterparties", map[string]any{"title": "B", "tin": "100000003"})
 
 	type row map[string]any
 	line := func(qty, price string, extra ...string) row {

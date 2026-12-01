@@ -40,7 +40,9 @@ func insertUnpostLog(ctx context.Context, db execer, e storage.UnpostEntry) erro
 }
 
 // LogUnpost — storage.UnpostLogTx.
-func (t *pgTx) LogUnpost(ctx context.Context, e storage.UnpostEntry) error { return insertUnpostLog(ctx, t.tx, e) }
+func (t *pgTx) LogUnpost(ctx context.Context, e storage.UnpostEntry) error {
+	return insertUnpostLog(ctx, t.tx, e)
+}
 
 // AppendUnpostLog — storage.UnpostLogStore (SQLite -> PostgreSQL ko'chirish).
 func (e *Engine) AppendUnpostLog(ctx context.Context, en storage.UnpostEntry) error {

@@ -37,8 +37,8 @@ func TestSQLite_Savdo_Roles(t *testing.T) {
 	unit := mk(admin, "Units", map[string]any{"title": "dona"})
 	item := mk(admin, "Items", map[string]any{"title": "Daftar", "sku": "D", "unit": unit})
 	wh := mk(admin, "Warehouses", map[string]any{"title": "Ombor"})
-	sup := mk(admin, "Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "1"})
-	cus := mk(seller, "Counterparties", map[string]any{"title": "Xaridor", "tin": "2"}) // sotuvchi kontragent qo'sha oladi
+	sup := mk(admin, "Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100000001"})
+	cus := mk(seller, "Counterparties", map[string]any{"title": "Xaridor", "tin": "100000002"}) // sotuvchi kontragent qo'sha oladi
 
 	rows := func(qty, price, amount string) map[string]any {
 		return map[string]any{"rows": []map[string]any{{"item": item, "quantity": qty, "price": price, "amount": amount}}}

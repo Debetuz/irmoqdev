@@ -59,7 +59,7 @@ func runListXLSX(t *testing.T, ts *httptest.Server) {
 	mk("Items", map[string]any{"title": "Daftar", "sku": "D-1", "unit": unit})
 	mk("Items", map[string]any{"title": "Ruchka", "sku": "R-1", "unit": unit})
 	wh := mk("Warehouses", map[string]any{"title": "Asosiy"})
-	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "1"})
+	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100000001"})
 	item := mk("Items", map[string]any{"title": "Qalam", "sku": "Q-1", "unit": unit})
 	resp, p := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Purchase", map[string]any{
 		"header": map[string]any{"supplier": sup, "warehouse": wh}, "sections": map[string]any{"rows": []map[string]any{{"item": item, "quantity": "1", "price": "100.00", "amount": "100.00"}}}})

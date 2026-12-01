@@ -107,6 +107,9 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("matn kutilgandi, olingan JSON turi: %s", jsonKindOf(v))
 		}
+		if err := f.CheckPattern(s); err != nil { // B61: pattern (faqat string maydonda e'lon qilinadi)
+			return nil, err
+		}
 		return s, nil
 
 	case metadata.TypeEnum:

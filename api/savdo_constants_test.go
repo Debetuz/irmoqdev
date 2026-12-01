@@ -61,7 +61,7 @@ func runSavdoConstants(t *testing.T, ts *httptest.Server) {
 	// on_change: narx — avval Prices yo'q, oxirgi kirim narxi + 25% ustama.
 	unit := mk("Units", map[string]any{"title": "dona"})
 	item := mk("Items", map[string]any{"title": "Daftar", "sku": "D", "unit": unit})
-	sup := mk("Counterparties", map[string]any{"title": "T", "tin": "1"})
+	sup := mk("Counterparties", map[string]any{"title": "T", "tin": "100000001"})
 	resp, p := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Purchase", map[string]any{
 		"header": map[string]any{"supplier": sup, "warehouse": wh}, "sections": map[string]any{"rows": []map[string]any{{"item": item, "quantity": "1", "price": "100.00", "amount": "100.00"}}}})
 	if resp.StatusCode != http.StatusCreated {

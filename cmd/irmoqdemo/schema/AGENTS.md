@@ -188,6 +188,18 @@ yozing (5-qoidaga qarang).
    maydon bo'sh bo'lsa shart qo'llanmaydi; u o'zgarsa mos kelmay qolgan
    tanlov tozalanadi. Bu FAQAT interfeys qulayligi — saqlashda tekshirilmaydi;
    majburiy qoida kerak bo'lsa hujjat skriptida `reject(...)` yozing.
+   **Qiymat formati — `pattern:` (2026-12-01).** Matn maydoniga (`type: string`)
+   format qo'yish mumkin; u saqlashda, importda va skriptda tekshiriladi:
+   ```yaml
+   - name: tin
+     type: string
+     length: 20
+     pattern: "^([0-9]{9}|[0-9]{14})?$"       # STIR 9 raqam, JŞŞIR 14 raqam yoki bo'sh
+     pattern_message: {ru: "ИНН - 9 цифр", uz-Cyrl: "СТИР - 9 рақам", uz-Latn: "STIR - 9 raqam", en: "TIN: 9 digits"}
+   ```
+   Ifoda `^` bilan boshlanib `$` bilan tugashi SHART (aks holda qiymatning
+   bir qismi mos kelib qoladi). Avval yozilgan noto'g'ri qiymatlar o'qiladi;
+   ularni o'zgartirganda format so'raladi.
 15. **Zaxira nusxa (SQLite).** `MyAccounting.exe -backup zaxira\` — baza
    ishlab turganda ham izchil nusxa oladi (nom vaqtdan hosil bo'ladi,
    `-backup-keep 7` eng yangi 7 tasini qoldiradi). Tiklash: dasturni

@@ -64,12 +64,22 @@ func testServerSQLiteSavdoWith(t *testing.T, mod func(*Server)) *httptest.Server
 
 func testServerPostgresSavdo(t *testing.T) *httptest.Server {
 	t.Helper()
+	return testServerPostgresSavdoWith(t, nil)
+}
+
+// testServerPostgresSavdoWith — mod (nil bo'lmasa) Routes() dan oldin Server'ni sozlaydi.
+func testServerPostgresSavdoWith(t *testing.T, mod func(*Server)) *httptest.Server {
+	t.Helper()
 	db := testDB(t)
 	reg := savdoSchema(t)
 	freshSchema(t, db, reg)
 	eng := postgres.NewEngine(db)
 	eng.ConfigureTotals(reg)
-	ts := httptest.NewServer(NewServer(reg, eng).Routes())
+	srv := NewServer(reg, eng)
+	if mod != nil {
+		mod(srv)
+	}
+	ts := httptest.NewServer(srv.Routes())
 	t.Cleanup(ts.Close)
 	return ts
 }

@@ -312,6 +312,7 @@
   "storage.dismiss": "Яшириш",
   "errors.not_in_schema": "\"{name}\" схемада топилмади",
   "errors.password_prompt": "Ушбу маълумотлар базаси парол билан ҳимояланган. Паролни киритинг:",
+  "errors.bad_format": "{label}: формат нотўғри ({hint})",
   "errors.too_many_decimals": "{label}: вергулдан кейин кўпи билан {scale} та рақам",
   "errors.wrong_password": "Нотўғри парол",
   "fmt.date": "DD.MM.YYYY",

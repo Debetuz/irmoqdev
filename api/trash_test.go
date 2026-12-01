@@ -30,7 +30,7 @@ func runTrash(t *testing.T, ts *httptest.Server) {
 	unused := mk("Units", map[string]any{"title": "kg"})
 	item := mk("Items", map[string]any{"title": "Daftar", "sku": "D", "unit": unit})
 	wh := mk("Warehouses", map[string]any{"title": "Asosiy"})
-	sup := mk("Counterparties", map[string]any{"title": "T", "tin": "1"})
+	sup := mk("Counterparties", map[string]any{"title": "T", "tin": "100000001"})
 	resp, p := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Purchase", map[string]any{
 		"header": map[string]any{"supplier": sup, "warehouse": wh}, "sections": map[string]any{"rows": []map[string]any{{"item": item, "quantity": "1", "price": "10.00", "amount": "10.00"}}}})
 	if resp.StatusCode != http.StatusCreated {

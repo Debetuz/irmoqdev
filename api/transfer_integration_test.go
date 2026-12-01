@@ -15,9 +15,9 @@ import (
 	"testing"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
+	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
-	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/transfer"
 )
 

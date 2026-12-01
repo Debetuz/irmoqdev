@@ -208,6 +208,9 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 		if s == "" {
 			return nil, fmt.Errorf("bo'sh matn berildi")
 		}
+		if err := f.CheckPattern(s); err != nil { // B61
+			return nil, err
+		}
 		return s, nil
 
 	case metadata.TypeEnum:

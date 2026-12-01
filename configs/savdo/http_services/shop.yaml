@@ -21,7 +21,7 @@ handlers:
       }
 
   # Buyurtma qabul qilish: POST /hs/Shop/orders
-  # {"customer_tin": "123", "comment": "...", "rows": [{"sku": "D-001", "quantity": "2", "price": "15000.00"}]}
+  # {"customer_tin": "123456789", "comment": "...", "rows": [{"sku": "D-001", "quantity": "2", "price": "15000.00"}]}
   # Buyurtma "Yangi" holatida, o'tkazilmagan holda yaratiladi (menejer tekshirib o'tkazadi).
   - method: POST
     path: orders

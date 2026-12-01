@@ -312,6 +312,7 @@
   "storage.dismiss": "Yaşiriş",
   "errors.not_in_schema": "\"{name}\" sxemada topilmadi",
   "errors.password_prompt": "Uşbu maʼlumotlar bazasi parol bilan himoyalangan. Parolni kiriting:",
+  "errors.bad_format": "{label}: format notöğri ({hint})",
   "errors.too_many_decimals": "{label}: verguldan keyin köpi bilan {scale} ta raqam",
   "errors.wrong_password": "Notöğri parol",
   "fmt.date": "DD.MM.YYYY",

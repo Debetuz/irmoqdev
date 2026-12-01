@@ -109,7 +109,7 @@ func runAttachments(t *testing.T, ts *httptest.Server) {
 	}
 
 	// Hujjatga ham biriktiriladi.
-	_, wh := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Counterparties", map[string]any{"title": "T", "tin": "1"})
+	_, wh := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Counterparties", map[string]any{"title": "T", "tin": "100000001"})
 	_, doc := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Receipt", map[string]any{"header": map[string]any{"supplier": wh["id"]}, "sections": map[string]any{"rows": []map[string]any{}}})
 	if id, ok := doc["id"].(string); ok {
 		if resp, _ := uploadFile(t, ts.URL+"/api/v1/documents/Receipt/"+id+"/attachments", "nakladnaya.png", "image/png", []byte{0x89, 'P', 'N', 'G'}); resp.StatusCode != http.StatusCreated {

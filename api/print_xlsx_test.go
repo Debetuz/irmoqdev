@@ -28,7 +28,7 @@ func runPrintXLSX(t *testing.T, ts *httptest.Server) {
 	item := mk("Items", map[string]any{"title": "Daftar A5", "sku": "D5", "unit": unit})
 	item2 := mk("Items", map[string]any{"title": "Ruchka", "sku": "R1", "unit": unit})
 	wh := mk("Warehouses", map[string]any{"title": "Asosiy"})
-	cust := mk("Counterparties", map[string]any{"title": "Xaridor MChJ", "tin": "305"})
+	cust := mk("Counterparties", map[string]any{"title": "Xaridor MChJ", "tin": "100000305"})
 	resp, doc := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale", map[string]any{
 		"header": map[string]any{"customer": cust, "warehouse": wh},
 		"sections": map[string]any{"rows": []map[string]any{

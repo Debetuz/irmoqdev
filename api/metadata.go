@@ -42,6 +42,9 @@ type fieldJSON struct {
 	Multiline bool `json:"multiline,omitempty"`
 	// GroupOptional — ierarxik ma'lumotnoma guruhida bo'sh qoldirish mumkin (2026-12-01).
 	GroupOptional bool `json:"group_optional,omitempty"`
+	// Pattern, PatternMessage — qiymat formati (B61): UI saqlashdan oldin tekshiradi, server baribir tekshiradi.
+	Pattern        string            `json:"pattern,omitempty"`
+	PatternMessage map[string]string `json:"pattern_message,omitempty"`
 	// Default — filtr formasidagi standart qiymat (2026-12-01: hisobotning o'rnatilgan sana parametrlari).
 	Default string `json:"default,omitempty"`
 	// Chars — ПВХ maydoni uchun xususiyatlar ta'rifi (ref_kind chart_of_characteristics, 2026-10-02).
@@ -74,7 +77,7 @@ func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
 func fieldsJSON(fields []metadata.FieldDef) []fieldJSON {
 	out := make([]fieldJSON, len(fields))
 	for i, f := range fields {
-		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, GroupOptional: f.GroupOptional}
+		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
 		if c, ok := f.RefCatalog(); ok {
 			fj.RefKind, fj.RefName = "catalog", c.Name
 		} else if d, ok := f.RefDocument(); ok {

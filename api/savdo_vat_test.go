@@ -27,8 +27,8 @@ func runSavdoVat(t *testing.T, ts *httptest.Server) {
 	item := mk("Items", map[string]any{"title": "Daftar", "sku": "D", "unit": unit})
 	free := mk("Items", map[string]any{"title": "Kitob", "sku": "K", "unit": unit, "vat_rate": "0"})
 	wh := mk("Warehouses", map[string]any{"title": "Asosiy"})
-	sup := mk("Counterparties", map[string]any{"title": "Taminotchi", "tin": "1"})
-	cust := mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "2"})
+	sup := mk("Counterparties", map[string]any{"title": "Taminotchi", "tin": "100000001"})
+	cust := mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "100000002"})
 
 	setRegime := func(regime string) {
 		t.Helper()

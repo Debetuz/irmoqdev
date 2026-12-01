@@ -26,8 +26,8 @@ func runSavdoStockOps(t *testing.T, ts *httptest.Server) {
 	item := mk("Items", map[string]any{"title": "Daftar", "sku": "D-1", "unit": unit})
 	whA := mk("Warehouses", map[string]any{"title": "A"})
 	whB := mk("Warehouses", map[string]any{"title": "B"})
-	supplier := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "1"})
-	customer := mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "2"})
+	supplier := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100000001"})
+	customer := mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "100000002"})
 
 	create := func(doc string, header map[string]any, rows ...map[string]any) string {
 		t.Helper()

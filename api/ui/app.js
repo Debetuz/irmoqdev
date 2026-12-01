@@ -1030,7 +1030,20 @@ function input(f, value, opts = {}) {
     return { el: ta, get: () => required(ta.value), blank: () => ta.value === "" };
   }
   const el = h("input", { type: "text", value: value ?? "", disabled, maxlength: f.length || null });
-  return { el, get: () => required(el.value), blank: () => el.value === "" };
+  // Format (B61, `pattern:`): saqlashdan oldin tekshiriladi; JS RegExp ifodani tushunmasa - faqat server tekshiradi.
+  let re = null;
+  if (f.pattern) { try { re = new RegExp(f.pattern, "u"); } catch { re = null; } }
+  if (f.pattern_message) el.title = valLbl({ m: f.pattern_message }, "m");
+  return {
+    el, blank: () => el.value === "",
+    get: () => {
+      const v = el.value;
+      if (re && !(v === "" && (f.optional || f.group_optional)) && !re.test(v)) {
+        throw new Error(t("errors.bad_format", { label, hint: f.pattern_message ? valLbl({ m: f.pattern_message }, "m") : f.pattern }));
+      }
+      return required(v);
+    },
+  };
 }
 
 function formGrid(rows, columns) {

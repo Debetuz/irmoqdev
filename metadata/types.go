@@ -8,7 +8,10 @@
 // havola serverni darhol (fail-fast) yiqitadi, runtime'da emas.
 package metadata
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+)
 
 // DataType — sxema darajasidagi neytral tip. DB tipiga (numeric, varchar, uuid...)
 // aylantirish StorageEngine'ning vazifasi.
@@ -138,7 +141,11 @@ type FieldDef struct {
 	// bir nechta maydon orasida QAYTA ISHLATILADIGAN, nomlangan enum
 	// (masalan "ChartOfCharacteristics"ga o'xshash mustaqil kind) 2026-08-21
 	// qarori bilan ATAYLAB qurilmadi — hozircha shunga extiyoj yo'q edi.
-	Values []string
+	// Pattern (B61) — string qiymat formati: anchorli (^...$) RE2 ifoda; yozishda tekshiriladi (CheckPattern).
+	Pattern        string
+	PatternMessage LocalizedString
+	pattern        *regexp.Regexp
+	Values         []string
 	// ValueSynonyms — enum qiymati -> ko'rinadigan nom (tillar bo'yicha); faqat
 	// TypeEnum uchun, kalitlar Values'da bo'lishi shart (2026-09-19).
 	ValueSynonyms map[string]LocalizedString

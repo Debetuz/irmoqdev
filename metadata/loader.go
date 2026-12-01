@@ -44,6 +44,9 @@ type rawField struct {
 	DefaultConstant string `yaml:"default_constant"`
 	// Multiline — ko'p qatorli matn (faqat string).
 	Multiline bool `yaml:"multiline"`
+	// Pattern — qiymat formati (B61, faqat string): anchorli RE2 ifoda; PatternMessage - xato matni tillar bo'yicha.
+	Pattern        string            `yaml:"pattern"`
+	PatternMessage map[string]string `yaml:"pattern_message"`
 }
 
 type rawChoiceCondition struct {
@@ -1990,6 +1993,7 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 			}
 		}
 		f.Type = t
+		parseFieldPattern(el, p, &f, t, rf)
 		if len(rf.ValueSynonyms) > 0 {
 			if t != TypeEnum {
 				el.addf(p+".value_synonyms", "maydon %s: value_synonyms faqat type: enum uchun (tip: %s)", rf.Name, t)

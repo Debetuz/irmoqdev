@@ -51,8 +51,8 @@ func runHTTPServiceShop(t *testing.T, ts *httptest.Server) {
 	unit := mk("Units", map[string]any{"title": "dona"})
 	item := mk("Items", map[string]any{"title": "Daftar", "sku": "D-001", "unit": unit})
 	wh := mk("Warehouses", map[string]any{"title": "Ombor"})
-	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100"})
-	mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "200"})
+	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100000100"})
+	mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "100000200"})
 	if resp, c := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"main_warehouse": wh}, "version": 0}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("constants: %d %v", resp.StatusCode, c)
 	}
@@ -89,7 +89,7 @@ func runHTTPServiceShop(t *testing.T, ts *httptest.Server) {
 
 	// POST buyurtma -> CustomerOrder yaratiladi (o'tkazilmagan).
 	code, body, hdr := hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders",
-		`{"customer_tin": "200", "comment": "saytdan", "rows": [{"sku": "D-001", "quantity": "2", "price": "15000.50"}]}`)
+		`{"customer_tin": "100000200", "comment": "saytdan", "rows": [{"sku": "D-001", "quantity": "2", "price": "15000.50"}]}`)
 	if code != http.StatusCreated || body["accepted"] != float64(1) {
 		t.Fatalf("order: %d %v", code, body)
 	}
@@ -116,7 +116,7 @@ func runHTTPServiceShop(t *testing.T, ts *httptest.Server) {
 
 	// reject -> 422, hech narsa yozilmaydi.
 	_, before := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/documents/CustomerOrder", nil)
-	if code, body, _ = hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders", `{"customer_tin": "200", "rows": [{"sku": "NOPE", "quantity": "1", "price": "1"}]}`); code != http.StatusUnprocessableEntity {
+	if code, body, _ = hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders", `{"customer_tin": "100000200", "rows": [{"sku": "NOPE", "quantity": "1", "price": "1"}]}`); code != http.StatusUnprocessableEntity {
 		t.Errorf("reject: %d %v", code, body)
 	}
 	if code, _, _ = hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders", `not json`); code != http.StatusBadRequest {
@@ -128,7 +128,7 @@ func runHTTPServiceShop(t *testing.T, ts *httptest.Server) {
 	}
 
 	// JSON kasr son float'ga AYLANMAYDI — literal matn sifatida skriptga beriladi (aniq).
-	code, body, _ = hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders", `{"customer_tin": "200", "rows": [{"sku": "D-001", "quantity": 3, "price": 0.10}]}`)
+	code, body, _ = hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders", `{"customer_tin": "100000200", "rows": [{"sku": "D-001", "quantity": 3, "price": 0.10}]}`)
 	if code != http.StatusCreated {
 		t.Fatalf("son literal: %d %v", code, body)
 	}

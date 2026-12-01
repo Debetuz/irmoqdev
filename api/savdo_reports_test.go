@@ -49,8 +49,8 @@ func runSavdoReports(t *testing.T, ts *httptest.Server) {
 	unit := mk("Units", map[string]any{"title": "dona"})
 	item := mk("Items", map[string]any{"title": "Daftar", "sku": "D", "unit": unit})
 	wh := mk("Warehouses", map[string]any{"title": "Ombor"})
-	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "1"})
-	cus := mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "2"})
+	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100000001"})
+	cus := mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "100000002"})
 	kassa := mk("CashAccounts", map[string]any{"title": "Kassa", "kind": "cash"})
 	fromCus := mk("CashFlowItems", map[string]any{"title": "Tushum", "kind": "settlements"})
 
