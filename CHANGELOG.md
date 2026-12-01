@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.11.0 (2026-12-01)
+
+Platforma:
+- Yuqori qism 1C uslubida (B63, barcha konfiguratsiyalar): 1-qator - dastur nomi, o'rtada qidiruv (Ctrl+K), o'ngda
+  mavzu, foydalanuvchi va "Система" (til tanlash shu menyu ichida); 2-qator - "Главная", ochiq formalar yorliqlari,
+  eng o'ngda masshtab. Bo'limlar (podsistemalar) chap panelda: joriy bo'lim ochiq, qolganlari sarlavha.
+
 ## 0.10.0 (2026-12-01)
 
 Platforma (patternlar tahlili, `docs/irmoq_kitob_patternlari_tahlil_2026-12-01_1710.html`):
