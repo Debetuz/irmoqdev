@@ -261,6 +261,16 @@ suite without `-race` there and say so in your report.
    `standalone/formatup.go` (runs once, in one transaction, after an
    automatic backup; `TestFormatUpgradesComplete` fails without it).
    Databases older than format 3 (pre-pilot test data) need no support.
+19. **The schema language only grows (2026-12-01, B51c/B51d).** Customer
+   configurations written for an older IRMOQ must keep loading. Never remove
+   or rename a `kind`, a YAML key or a field type; deprecate instead (keep
+   accepting it, log a warning, map it to the new form). Breaking changes
+   only in a MAJOR release, announced in CHANGELOG. Each platform release
+   adds a sample customer database to `standalone/testdata/compat/`
+   (`IRMOQ_WRITE_COMPAT_FIXTURE=1 go test ./standalone -run
+   TestWriteCompatFixture`); `TestCompat_OldReleaseDatabases` opens every
+   sample with the current platform and current Savdo, reads old data and
+   posts a new document. Never delete old samples.
 
 ## Workflow discipline
 
