@@ -137,6 +137,18 @@ Savdo konfiguratsiyasi:
   - [ ] B48c. Windows resurslari: belgi, nom, versiya (Go'da, tashqi dastursiz).
   - [ ] B48d. Konfiguratorda "Dastur yig'ish" tugmasi va "Konfiguratsiyani ochish" (papkaga chiqarish; yopiq nashrda rad, B41 bilan).
   - [ ] B48e. Releases: har versiyada tayyor `irmoq-windows-amd64.zip` (avval qo'lda, keyin GitHub Actions). `irmoq-build` o'chirilmaydi (dasturchi uchun qoladi).
+- [ ] B50. `[L: Opus, Fable; Sonnet EMAS]` Konfiguratsiyani yangilash (1C "Обновление конфигурации", OneBase update namunasi), Ibrohim so'rovi 2026-12-01: yangi reliz (masalan Savdo 1.0.0 -> 1.1.0) ma'lumot saqlangan holda o'rnatiladi. Hozir bor: tuzilma migratsiyasi (ma'lumotnoma/hujjat maydonlari, yangi obyektlar, ustunlar), saqlash formati belgisi. Yo'q:
+  - [ ] B50a. Bazada o'rnatilgan konfiguratsiya versiyasi (`irmoq_meta.app_version`), yangisi bilan taqqoslash: faqat yuqoriga (eski relizni yangi baza ustiga ochish rad etiladi, aniq xabar bilan).
+  - [ ] B50b. Yangilash ishlovchilari (1C "ОбработчикиОбновления"): `kind: update_handler` (`version: "1.1.0"`, Tengo skript - mavjud ma'lumotni yangi tuzilmaga keltirish), bir marta, tranzaksiyada, natija jurnali; xato bo'lsa yangilash to'xtaydi.
+  - [ ] B50c. Yangilashdan oldin majburiy avtomatik zaxira va xatoda tiklash (SQLite VACUUM INTO, PostgreSQL pg_dump).
+  - [ ] B50d. "Что нового": `releases/<versiya>.md` - yangilangandan keyin birinchi kirishda ko'rsatiladi.
+  - [ ] B50e. Yetkazish: Tizim menyusida "Обновление" - faylni tanlash (flesh) yoki yangilanish manzilidan (JSON: versiya, sha256, imzo); .exe almashtiriladi (ishlayotgan fayl `.old` ga), qayta ishga tushadi, javob bermasa eski fayl qaytariladi (OneBase `update --from` kabi). Pullik nashr - litsenziya bilan (B41/B46).
+- [ ] B51. `[L: Opus, Fable; Sonnet EMAS]` Platforma yangilanganda konfiguratsiya ochilishi (1C "Режим совместимости"), Ibrohim so'rovi 2026-12-01: yangi IRMOQ versiyasi eski konfiguratsiya va eski bazani ochishi shart. Hozir: saqlash formati oshsa (masalan movement_kind) eski baza rad etilardi va yangi baza kerak edi - bu tuzatiladi:
+  - [ ] B51a. Saqlash formati migratsiyalari: har format oshishida avtomatik qadam (N -> N+1), zaxira bilan; "yangi baza kerak" holati qolmaydi.
+  - [ ] B51b. `app.yaml` `min_platform: "0.7"` - konfiguratsiya talab qiladigan eng past platforma; eski platforma yangi konfiguratsiyani aniq xabar bilan rad etadi.
+  - [ ] B51c. Sxema (YAML) barqarorligi qoidasi: kalit/turi olib tashlanmaydi, faqat eskiradi (ogohlantirish + avtomatik moslashtirish); buzuvchi o'zgarish faqat MAJOR versiyada (AGENTS.md qoidasi).
+  - [ ] B51d. Moslik testlari: oldingi relizlarning (v0.7.0 dan boshlab) Savdo konfiguratsiyasi va namunaviy bazasi har yangi platformada ochilishi va o'tkazishi CI testida (saqlangan namuna bazalar).
+  - [ ] B51e. B48 `pack` bilan: yangi `irmoq.exe` mavjud konfiguratsiyani Go'siz qayta qadoqlaydi (yangi platforma + eski konfiguratsiya = yangi Savdo.exe).
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
 ## Jurnal
