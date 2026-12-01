@@ -1,0 +1,15 @@
+kind: catalog
+name: CashAccounts
+synonyms: {ru: "Кассы и банковские счета", uz-Cyrl: "Касса ва банк ҳисоблари", uz-Latn: "Kassa va bank hisoblari", en: "Cash accounts"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: kind
+    synonyms: {ru: "Вид", uz-Cyrl: "Тури", uz-Latn: "Turi", en: "Kind"}
+    type: enum
+    values: [cash, bank]
+    value_synonyms:
+      cash: {ru: "Касса", uz-Cyrl: "Касса", uz-Latn: "Kassa", en: "Cash"}
+      bank: {ru: "Банковский счёт", uz-Cyrl: "Банк ҳисоби", uz-Latn: "Bank hisobi", en: "Bank account"}

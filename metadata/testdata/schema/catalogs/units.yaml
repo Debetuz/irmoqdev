@@ -1,0 +1,10 @@
+kind: catalog
+name: Units
+attributes:
+  - name: code
+    type: string
+    length: 10
+    indexed: true
+  - name: title
+    type: string
+    length: 50

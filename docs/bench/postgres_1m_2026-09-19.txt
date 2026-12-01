@@ -1,0 +1,37 @@
+bench: 1000000 harakat + 1000000 provodka yozildi: 1m8.044s
+bench: totals_stock qayta qurildi: 4.432s
+bench: ltotals_journalentry qayta qurildi: 2.322s
+bench: register_stock           qatorlar 1000000   hajm 268 MB
+bench: totals_stock             qatorlar 240000    hajm 34 MB
+bench: ledger_journalentry      qatorlar 1000000   hajm 327 MB
+bench: ltotals_journalentry     qatorlar 12048     hajm 2560 kB
+goos: windows
+goarch: amd64
+pkg: github.com/Debetuz/irmoqdev/storage/postgres
+cpu: Intel(R) Core(TM) i5-9600K CPU @ 3.70GHz
+BenchmarkBalances/Register_Balance_OneKey/plain-6         	       5	    351740 ns/op	    5641 B/op	     104 allocs/op
+BenchmarkBalances/Register_Balance_OneKey/totals-6        	       5	    320160 ns/op	    4617 B/op	      95 allocs/op
+BenchmarkBalances/Register_Balance_OneKey_AsOf/plain-6    	       5	    349820 ns/op	    6214 B/op	     112 allocs/op
+BenchmarkBalances/Register_Balance_OneKey_AsOf/totals-6   	       5	    407600 ns/op	    8092 B/op	     134 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50/plain-6    	       5	   3465480 ns/op	   70497 B/op	    1458 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50/totals-6   	       5	    560320 ns/op	   69251 B/op	    1447 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/plain-6         	       5	   1850820 ns/op	   75945 B/op	    1568 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/totals-6        	       5	 117160660 ns/op	   77769 B/op	    1589 allocs/op
+BenchmarkBalances/Register_ListBalances_FilterWarehouse/plain-6     	       5	   3515300 ns/op	   76142 B/op	    1568 allocs/op
+BenchmarkBalances/Register_ListBalances_FilterWarehouse/totals-6    	       5	    607720 ns/op	   74803 B/op	    1558 allocs/op
+BenchmarkBalances/Register_Balance_Filter_SecondDim/plain-6         	       5	  67397640 ns/op	   18648 B/op	     365 allocs/op
+BenchmarkBalances/Register_Balance_Filter_SecondDim/totals-6        	       5	  31847160 ns/op	   17555 B/op	     357 allocs/op
+BenchmarkBalances/Register_Post_10rows/plain-6                      	       5	   2010380 ns/op	   84841 B/op	     216 allocs/op
+BenchmarkBalances/Register_Post_10rows/totals-6                     	       5	   5543780 ns/op	  115510 B/op	     986 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount/plain-6                 	       5	 583674200 ns/op	    5748 B/op	     102 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount/totals-6                	       5	   3352040 ns/op	    5672 B/op	     103 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount_AsOf/plain-6            	       5	 196417700 ns/op	    6644 B/op	     110 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount_AsOf/totals-6           	       5	  12895780 ns/op	    9052 B/op	     137 allocs/op
+BenchmarkBalances/Ledger_Turnover_HotAccount_BySubconto_Month/plain-6         	       5	 944452120 ns/op	  146344 B/op	    2322 allocs/op
+BenchmarkBalances/Ledger_Turnover_HotAccount_BySubconto_Month/totals-6        	       5	  42422360 ns/op	  148798 B/op	    2347 allocs/op
+BenchmarkBalances/Ledger_Turnover_AllAccounts_Page50/plain-6                  	       5	 556568120 ns/op	   13670 B/op	     209 allocs/op
+BenchmarkBalances/Ledger_Turnover_AllAccounts_Page50/totals-6                 	       5	 212471700 ns/op	   16118 B/op	     236 allocs/op
+BenchmarkBalances/Ledger_Post_10entries/plain-6                               	       5	   1334980 ns/op	   85700 B/op	     238 allocs/op
+BenchmarkBalances/Ledger_Post_10entries/totals-6                              	       5	   3884880 ns/op	  129393 B/op	    1270 allocs/op
+PASS
+ok  	github.com/Debetuz/irmoqdev/storage/postgres	96.682s

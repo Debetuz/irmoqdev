@@ -1,0 +1,22 @@
+kind: report
+name: StockByItem
+synonyms: {ru: "Остаток по товарам", uz-Cyrl: "Товарлар бўйича қолдиқ", uz-Latn: "Tovarlar böyiça qoldiq", en: "Stock by item"}
+title: Tovar qoldig'i
+source: Register.Stock
+group_by: [item]
+totals: [quantity]
+sort:
+  - field: item
+format:
+  - field: quantity
+    op: lt
+    value: "0"
+    style: danger
+  - field: quantity
+    op: eq
+    value: "0"
+    style: muted
+chart:
+  type: bar
+  label: item
+  value: quantity

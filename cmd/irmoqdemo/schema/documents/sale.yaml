@@ -1,0 +1,91 @@
+kind: document
+name: Sale
+synonyms: {ru: "Продажа", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sale"}
+section_synonyms:
+  rows: {ru: "Строки", uz-Cyrl: "Қаторлар", uz-Latn: "Qatorlar", en: "Rows"}
+header:
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Товар", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+# Hujjat raqami: yaratilganda avtomatik beriladi (1C uslubi), har yil
+# yangidan boshlanadi: SAL-2026-000001
+numbering:
+  prefix: "SAL-"
+  length: 6
+  period: year
+# Asosida kiritish (1C: Ввод на основании) — kirim hujjatidan sotuv yaratish:
+# kontragent va qatorlar ko'chiriladi, foydalanuvchi formada ko'rib saqlaydi.
+# Skriptda `source` — manba hujjat sarlavhasi, `rows` — MANBANING tabel qismi,
+# `fill.rows` — YANGI (sotuv) hujjatning tabel qismi.
+based_on:
+  - source: Receipt
+    script_inline: |
+      fill.header.set({customer: source.supplier})
+      for r in rows {
+          fill.rows.add({item: r.item, quantity: r.quantity, price: r.price})
+      }
+post_registers: [Stock]
+post_ledgers: [Journal]
+script_inline: |
+  // Har savdo qatori Stock registriga kamaytiruvchi harakat va provodka
+  // yozadi: Dt 4010 "Xaridorlar" (subconto — xaridor) Kt 9020 "Sotishdan
+  // daromad", summa = miqdor * narx. (Sotilgan tovar tannarxi — 9120/2910 —
+  // demoda yo'q: tannarxni hisoblash uchun o'rtacha narx kerak.)
+  // Registr harakati yo'nalishi majburiy: movement_kind "expense" (chiqim,
+  // qoldiqni kamaytiradi) yoki "receipt" (kirim); miqdor MUSBAT yoziladi.
+  // Eslatmalar (Tengo): izoh faqat `//`; tabel qismi o'z nomi bilan global
+  // (`rows`); qatordagi decimal qiymat MATN — arifmetikadan oldin
+  // `decimal(...)`; manfiylash `-x` emas, `.neg()`.
+  need := {}
+  for row in rows {
+      qty := decimal(row.quantity)
+      movements.Stock.add({movement_kind: "expense", item: row.item, quantity: qty})
+      entries.Journal.add({
+          debit: "acc_4010", subconto_dt: {Counterparties: header.customer},
+          credit: "acc_9020",
+          amount: (qty * decimal(row.price)).round(2)
+      })
+      if is_undefined(need[row.item]) {
+          need[row.item] = qty
+      } else {
+          need[row.item] = need[row.item] + qty
+      }
+  }
+
+  // Qoldiq nazorati — 1C'dagidek faqat operativ o'tkazishda (hujjat sanasi
+  // bugun): joriy qoldiq bir tovarning barcha qatorlari yig'indisidan kam
+  // bo'lsa, hujjat o'tkazilmaydi. O'tgan sana bilan o'tkazishda tekshiruv yo'q.
+  if operative {
+      for item, qty in need {
+          bal := balances.Stock.get({item: item})
+          if bal.quantity < qty {
+              reject("qoldiq yetarli emas: omborda " + string(bal.quantity) + ", kerak " + string(qty))
+          }
+      }
+  }
+
+# Bosma shakl (2026-09-18): hujjat sahifasidagi "Chop etish" tugmasi; PDF — brauzerdan.
+print_forms:
+  - name: Invoice
+    title: Hisob-faktura
+    heading: "Hisob-faktura {number}"
+    fields: [customer]
+    sections: [rows]
+    footer: "Xaridor: {customer}. Imzo: ____________"

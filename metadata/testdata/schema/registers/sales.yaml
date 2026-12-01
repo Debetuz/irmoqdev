@@ -1,0 +1,23 @@
+kind: register
+name: Sales
+type: turnover
+
+dimensions:
+  - name: product
+    type: ref
+    ref: Catalog.Items
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses
+
+resources:
+  - name: quantity
+    type: decimal
+    precision: 18
+    scale: 3
+  - name: revenue
+    type: decimal
+    precision: 18
+    scale: 2
+
+# Turnover registrda qoldiq nazorati yo'q — lock_order shart emas.

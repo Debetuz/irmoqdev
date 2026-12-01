@@ -1,0 +1,21 @@
+kind: chart_of_calculations
+name: PayrollTypes
+synonyms: {ru: "Виды расчёта зарплаты", uz-Cyrl: "Иш ҳақи ҳисоб-китоб турлари", uz-Latn: "Iş haqi hisob-kitob turlari", en: "Payroll calculation types"}
+# Siqib chiqarish (Вытесняющие): kasallik va ta'til davri shu davrdagi oklad hisobini siqib chiqaradi.
+types:
+  - name: Salary
+    synonyms: {ru: "Оклад", uz-Cyrl: "Оклад", uz-Latn: "Oklad", en: "Salary"}
+    # prorate: summa haqiqiy (siqib chiqarilmagan) davrga mutanosib — farq `recalculate` bilan tuzatiladi (Перерасчет).
+    prorate: true
+  - name: SickLeave
+    synonyms: {ru: "Больничный", uz-Cyrl: "Касаллик варақаси", uz-Latn: "Kasallik varaqasi", en: "Sick leave"}
+    displaces: [Salary]
+  - name: Vacation
+    synonyms: {ru: "Отпуск", uz-Cyrl: "Таътил", uz-Latn: "Taʼtil", en: "Vacation"}
+    displaces: [Salary]
+  - name: Overtime
+    synonyms: {ru: "Сверхурочные", uz-Cyrl: "Қўшимча иш", uz-Latn: "Qöşimça iş", en: "Overtime"}
+    # Formula (Tengo): input — xarita; natija — result (faqat registr resurslari).
+    script_inline: |
+      result.amount = decimal(input.hours) * decimal(input.rate) * decimal("1.5")
+      result.days = 0

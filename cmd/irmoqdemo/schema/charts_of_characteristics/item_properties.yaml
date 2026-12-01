@@ -1,0 +1,26 @@
+kind: chart_of_characteristics
+name: ItemProperties
+# Plan vidov harakteristik (ПВХ): tovarning dinamik xususiyatlari. Saqlash: egasi (Items) jadvalidagi
+# `properties` ustunida kanonik JSON (klassik EAV jadvali emas). Yangi xususiyat — shu yerga qator qo'shish.
+characteristics:
+  - name: color
+    synonyms: {ru: "Цвет", uz-Cyrl: "Ранг", uz-Latn: "Rang", en: "Color"}
+    type: enum
+    values: [white, black, red, blue]
+    value_synonyms:
+      white: {ru: "Белый", uz-Cyrl: "Оқ", uz-Latn: "Oq", en: "White"}
+      black: {ru: "Чёрный", uz-Cyrl: "Қора", uz-Latn: "Qora", en: "Black"}
+      red: {ru: "Красный", uz-Cyrl: "Қизил", uz-Latn: "Qizil", en: "Red"}
+      blue: {ru: "Синий", uz-Cyrl: "Кўк", uz-Latn: "Kök", en: "Blue"}
+  - name: weight
+    synonyms: {ru: "Вес, кг", uz-Cyrl: "Вазни, кг", uz-Latn: "Vazni, kg", en: "Weight, kg"}
+    type: decimal
+    precision: 12
+    scale: 3
+  - name: size
+    synonyms: {ru: "Размер", uz-Cyrl: "Ўлчам", uz-Latn: "Ölçam", en: "Size"}
+    type: string
+    length: 30
+  - name: fragile
+    synonyms: {ru: "Хрупкое", uz-Cyrl: "Мўрт", uz-Latn: "Mört", en: "Fragile"}
+    type: bool

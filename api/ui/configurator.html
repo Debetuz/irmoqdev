@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ — Konfigurator</title>
+<link rel="stylesheet" href="/ui/configurator.css">
+</head>
+<body>
+<div id="topbar">
+  <a href="/" class="brand">IRMOQ</a>
+  <span class="kicker" id="cfg-kicker"></span>
+  <button id="play" class="play" type="button" title="Ctrl+R"></button>
+  <span id="status" class="status"></span>
+  <select id="lang" class="lang"></select>
+</div>
+<div id="layout">
+  <aside id="tree-panel">
+    <div class="pad">
+      <input id="openpath" type="text" placeholder="Fayl yo'li… (masalan documents/x.tengo)" title="Enter — ochish. Daraxtda ko'rinmaydigan .tengo/.yaml fayllarni to'g'ridan-to'g'ri ochish uchun.">
+    </div>
+    <div id="tree"><p class="muted pad">Yuklanmoqda…</p></div>
+  </aside>
+  <main id="workspace">
+    <div id="tabs"></div>
+    <div id="editor-host"></div>
+    <div id="form-designer" hidden></div>
+  </main>
+  <aside id="props"><p class="muted pad">Chapdan bir obyektni tanlang.</p></aside>
+</div>
+<div id="ctxmenu" hidden></div>
+
+<!--
+  Monaco Editor — CDN orqali, AMD (require.js) loader bilan. Node/npm/webpack
+  YO'Q: monaco-editor paketining tayyor "min/vs" tarqatilmasi to'g'ridan-
+  to'g'ri <script> bilan yuklanadi (2026-09-18, foydalanuvchi bilan
+  kelishilgan — qarang CLAUDE.md, "Konfigurator" bo'limi). Bu — faqat shu
+  sahifa uchun; asosiy `standalone` dastur (index.html) hamon 100% offline,
+  hech qanday tashqi tarmoq so'rovisiz ishlaydi.
+-->
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@latest/min/vs/loader.js"></script>
+<script src="/ui/configurator.js"></script>
+</body>
+</html>

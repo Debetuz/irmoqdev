@@ -1,0 +1,49 @@
+# Konstantalar (OneBase: constants/константы.yaml). Qiymatlar "Konstantalar" sahifasida kiritiladi.
+kind: constants
+constants:
+  - name: company_name
+    synonyms: {ru: "Наименование организации", uz-Cyrl: "Ташкилот номи", uz-Latn: "Taşkilot nomi", en: "Company name"}
+    type: string
+    length: 200
+  - name: main_warehouse
+    synonyms: {ru: "Основной склад", uz-Cyrl: "Асосий омбор", uz-Latn: "Asosiy ombor", en: "Main warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+  - name: main_cash_account
+    synonyms: {ru: "Основная касса", uz-Cyrl: "Асосий касса", uz-Latn: "Asosiy kassa", en: "Main cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: retail_markup
+    synonyms: {ru: "Наценка по умолчанию, %", uz-Cyrl: "Стандарт устама, %", uz-Latn: "Standart ustama, %", en: "Default markup, %"}
+    type: decimal
+    precision: 5
+    scale: 2
+    default: 20
+  # Soliq (B42, 2026-12-01): korxona soliq rejimi va stavkalari - ma'lumot, kod emas (qonun o'zgarsa shu yerda).
+  - name: tax_regime
+    synonyms: {ru: "Режим налогообложения", uz-Cyrl: "Солиқ режими", uz-Latn: "Soliq rejimi", en: "Tax regime"}
+    type: enum
+    values: [turnover, simplified_vat, general_vat]
+    value_synonyms:
+      turnover: {ru: "Налог с оборота (без НДС)", uz-Cyrl: "Айланмадан солиқ (ҚҚСсиз)", uz-Latn: "Aylanmadan soliq (QQSsiz)", en: "Turnover tax (no VAT)"}
+      simplified_vat: {ru: "Упрощённый НДС", uz-Cyrl: "Соддалаштирилган ҚҚС", uz-Latn: "Soddalaştirilgan QQS", en: "Simplified VAT"}
+      general_vat: {ru: "Общий режим (плательщик НДС)", uz-Cyrl: "Умумий режим (ҚҚС тўловчи)", uz-Latn: "Umumiy rejim (QQS tölovçi)", en: "General regime (VAT payer)"}
+    default: turnover
+  - name: vat_rate
+    synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+    type: decimal
+    precision: 5
+    scale: 2
+    default: 12
+  - name: simplified_vat_rate
+    synonyms: {ru: "Ставка упрощённого НДС, %", uz-Cyrl: "Соддалаштирилган ҚҚС ставкаси, %", uz-Latn: "Soddalaştirilgan QQS stavkasi, %", en: "Simplified VAT rate, %"}
+    type: decimal
+    precision: 5
+    scale: 2
+    default: 6
+  - name: turnover_tax_rate
+    synonyms: {ru: "Ставка налога с оборота, %", uz-Cyrl: "Айланмадан солиқ ставкаси, %", uz-Latn: "Aylanmadan soliq stavkasi, %", en: "Turnover tax rate, %"}
+    type: decimal
+    precision: 5
+    scale: 2
+    default: 4

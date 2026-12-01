@@ -1,0 +1,285 @@
+package api
+
+import (
+	"bytes"
+	"fmt"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Hisobot konstruktori (2026-09-18, "so'rov konstruktori" tengdoshi,
+// Konfigurator kengaytmasi). Forma dizayneridan farqli, hisobot MUSTAQIL fayl
+// (reports/<nom>.yaml), shuning uchun konstruktor faylni to'liq yozadi
+// (qo'lda yozilgan izohlar yo'qoladi — qabul qilingan cheklov). Front
+// STRUKTURALANGAN JSON yuboradi; server YAML'ni tuzadi, butun sxemani
+// metadata.LoadDir bilan tekshiradi va xatoda ESKI holatga qaytaradi.
+
+type reportPayload struct {
+	Title string `json:"title" yaml:"title,omitempty"`
+	// Synonyms — tilma-til ko'rinadigan nom (2026-09-23): konstruktor uni TAHRIRLAMAYDI,
+	// lekin fayl to'liq qayta yozilgani uchun SAQLAB QOLADI (aks holda saqlash tarjimalarni
+	// jimgina o'chirib yuborardi).
+	Synonyms map[string]string `json:"synonyms,omitempty" yaml:"synonyms,omitempty"`
+	Source   string            `json:"source" yaml:"source,omitempty"`
+	// Query — `query:` manbasi (2026-09-23): so'rov tili matni. Berilsa Source bo'sh
+	// bo'ladi va ustun/guruhlash/jami/tartib matnning o'zida yoziladi (metadata rad etadi).
+	Query    string              `json:"query,omitempty" yaml:"query,omitempty"`
+	Period   string              `json:"period,omitempty" yaml:"period,omitempty"`
+	Balances bool                `json:"balances,omitempty" yaml:"balances,omitempty"`
+	FillGaps bool                `json:"fill_gaps,omitempty" yaml:"fill_gaps,omitempty"`
+	Columns  []string            `json:"columns,omitempty" yaml:"columns,omitempty"`
+	GroupBy  []string            `json:"group_by,omitempty" yaml:"group_by,omitempty"`
+	Totals   []string            `json:"totals,omitempty" yaml:"totals,omitempty"`
+	Sort     []reportSortPayload `json:"sort,omitempty" yaml:"sort,omitempty"`
+	// ColumnSynonyms — ustun sarlavhalari (2026-09-24): konstruktor tahrirlamaydi,
+	// lekin fayl to'liq qayta yozilgani uchun saqlab qoladi (synonyms bilan bir xil).
+	ColumnSynonyms map[string]map[string]string `json:"column_synonyms,omitempty" yaml:"column_synonyms,omitempty"`
+	Format         []reportFmtPayload           `json:"format,omitempty" yaml:"format,omitempty"`
+	Chart          *reportChartPayload          `json:"chart,omitempty" yaml:"chart,omitempty"`
+	// Calculated — hisoblanadigan ko'rsatkichlar (2026-12-01): konstruktor tahrirlamaydi, saqlab qoladi.
+	Calculated []reportCalcPayload `json:"calculated,omitempty" yaml:"calculated,omitempty"`
+	Pivot      *reportPivotPayload `json:"pivot,omitempty" yaml:"pivot,omitempty"`
+}
+
+type reportPivotPayload struct {
+	Field string `json:"field" yaml:"field"`
+	Value string `json:"value" yaml:"value"`
+}
+
+type reportCalcPayload struct {
+	Name     string            `json:"name" yaml:"name"`
+	Synonyms map[string]string `json:"synonyms,omitempty" yaml:"synonyms,omitempty"`
+	Expr     string            `json:"expr" yaml:"expr"`
+	Scale    *int32            `json:"scale,omitempty" yaml:"scale,omitempty"`
+}
+
+type reportSortPayload struct {
+	Field string `json:"field" yaml:"field"`
+	Desc  bool   `json:"desc,omitempty" yaml:"desc,omitempty"`
+}
+
+type reportFmtPayload struct {
+	Field string `json:"field" yaml:"field"`
+	Op    string `json:"op" yaml:"op"`
+	Value string `json:"value" yaml:"value"`
+	Style string `json:"style" yaml:"style"`
+}
+
+type reportChartPayload struct {
+	Type  string `json:"type" yaml:"type"`
+	Label string `json:"label" yaml:"label"`
+	Value string `json:"value" yaml:"value"`
+}
+
+// reportFile — fayldagi tartib: kind, name, keyin payload maydonlari.
+type reportFile struct {
+	Kind          string `yaml:"kind"`
+	Name          string `yaml:"name"`
+	reportPayload `yaml:",inline"`
+}
+
+// GET /api/v1/configurator/reports/{name} — diskdagi joriy hisobot (yo'q
+// bo'lsa null: yangi hisobot) va konstruktor uchun barcha manbalar/maydonlar
+// (butun sxema qayta yuklanadi — ishlayotgan reyestr eskirgan bo'lishi mumkin).
+func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Request) {
+	schemaDir, err := s.requireSchemaDir()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	reg, err := metadata.LoadDir(schemaDir)
+	if err != nil {
+		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
+		return
+	}
+	var current any
+	if rp, ok := reg.Reports[r.PathValue("name")]; ok {
+		p := reportPayload{Title: rp.Title, Synonyms: rp.Synonyms, ColumnSynonyms: localizedMapJSON(rp.ColumnSynonyms), Source: rp.Source, Query: rp.Query, Period: rp.Period, Balances: rp.Balances, FillGaps: rp.FillGaps, Columns: rp.Columns, GroupBy: rp.GroupByRaw(), Totals: rp.Totals}
+		for _, sr := range rp.Sort {
+			p.Sort = append(p.Sort, reportSortPayload{Field: sr.Field, Desc: sr.Desc})
+		}
+		for _, f := range rp.Format {
+			p.Format = append(p.Format, reportFmtPayload{Field: f.Field, Op: f.Op, Value: f.Value, Style: f.Style})
+		}
+		if rp.Chart != nil {
+			p.Chart = &reportChartPayload{Type: rp.Chart.Type, Label: rp.Chart.Label, Value: rp.Chart.Value}
+		}
+		if rp.PivotField != "" {
+			p.Pivot = &reportPivotPayload{Field: rp.PivotField, Value: rp.PivotValue}
+		}
+		for _, c := range rp.Calculated {
+			sc := c.Scale
+			p.Calculated = append(p.Calculated, reportCalcPayload{Name: c.Name, Synonyms: c.Synonyms, Expr: c.Expr, Scale: &sc})
+		}
+		current = p
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"report": current, "sources": reportSources(reg)})
+}
+
+// reportSources — hisobot manbalari: "Tur.Nom" va maydonlari (metadata.
+// ReportDef.linkReport'dagi qoida bilan bir xil: registr/periodik ma'lumot
+// registrida implicit period).
+func reportSources(reg *metadata.SchemaRegistry) []map[string]any {
+	var out []map[string]any
+	add := func(ref, kind string, fields []metadata.FieldDef, period bool) {
+		fj := fieldsJSON(fields)
+		if period {
+			fj = append(fj, fieldJSON{Name: "period", Type: "timestamp"})
+		}
+		out = append(out, map[string]any{"ref": ref, "kind": kind, "fields": fj})
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Registers)) {
+		r := reg.Registers[n]
+		add("Register."+n, "register", append(append(append([]metadata.FieldDef{}, r.Dimensions...), r.Resources...), r.Attributes...), true)
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Registers)) {
+		if r := reg.Registers[n]; r.Kind == metadata.KindBalance {
+			add("RegisterTurnover."+n, "register_turnover", metadata.TurnoverReportFields(r, true), false)
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Catalogs)) {
+		add("Catalog."+n, "catalog", reg.Catalogs[n].Attributes, false)
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Documents)) {
+		add("Document."+n, "document", reg.Documents[n].HeaderFields, false)
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.AccountingRegisters)) {
+		ar := reg.AccountingRegisters[n]
+		accs := []metadata.FieldDef{}
+		fj := []fieldJSON{
+			{Name: "debit_account", Type: "ref", RefKind: "chart", RefName: ar.ChartName},
+			{Name: "credit_account", Type: "ref", RefKind: "chart", RefName: ar.ChartName},
+		}
+		fj = append(fj, fieldsJSON(append(append(accs, ar.Resources...), ar.Attributes...))...)
+		fj = append(fj, fieldJSON{Name: "period", Type: "timestamp"})
+		out = append(out, map[string]any{"ref": "AccountingRegister." + n, "kind": "accounting_register", "fields": fj})
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.InformationRegisters)) {
+		ir := reg.InformationRegisters[n]
+		add("InformationRegister."+n, "information_register", append(append([]metadata.FieldDef{}, ir.Dimensions...), ir.Fields...), ir.Periodic)
+	}
+	return out
+}
+
+// PUT /api/v1/configurator/reports/{name} — hisobotni yaratadi yoki to'liq
+// almashtiradi. DELETE — faylni o'chiradi (dashbord havola qilgan bo'lsa,
+// sxema validatsiyasi rad etadi va fayl qaytariladi).
+func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Request) {
+	schemaDir, err := s.requireSchemaDir()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	name := r.PathValue("name")
+	if err := validateNewName(name); err != nil {
+		writeError(w, err)
+		return
+	}
+	var p reportPayload
+	if err := decodeJSON(r, &p); err != nil {
+		writeError(w, err)
+		return
+	}
+
+	if p.Query != "" && p.Source != "" {
+		writeError(w, fmt.Errorf("hisobotda query va source bir vaqtda berilmaydi (query o'z manbasini o'zi tanlaydi)"))
+		return
+	}
+
+	rel, ferr := findSchemaFile(schemaDir, "reports", name)
+	isNew := ferr != nil
+	if isNew {
+		rel = "reports/" + name + ".yaml"
+	}
+	full, err := resolveSchemaFile(schemaDir, rel)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	old, _ := os.ReadFile(full)
+
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(reportFile{Kind: "report", Name: name, reportPayload: p}); err != nil {
+		writeError(w, fmt.Errorf("YAML yig'ilmadi: %w", err))
+		return
+	}
+	_ = enc.Close()
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		writeError(w, fmt.Errorf("papka yaratilmadi: %w", err))
+		return
+	}
+	if err := os.WriteFile(full, buf.Bytes(), 0o644); err != nil {
+		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
+		return
+	}
+	if _, err := metadata.LoadDir(schemaDir); err != nil {
+		if isNew {
+			_ = os.Remove(full)
+		} else {
+			_ = os.WriteFile(full, old, 0o644)
+		}
+		writeError(w, fmt.Errorf("hisobot sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
+		return
+	}
+	code := http.StatusOK
+	if isNew {
+		code = http.StatusCreated
+	}
+	writeJSON(w, code, map[string]any{"path": rel, "note": "Hisobot yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing."})
+}
+
+func (s *Server) handleConfiguratorReportDelete(w http.ResponseWriter, r *http.Request) {
+	schemaDir, err := s.requireSchemaDir()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	rel, err := findSchemaFile(schemaDir, "reports", r.PathValue("name"))
+	if err != nil {
+		writeError(w, fmt.Errorf("%w: hisobot %q", storage.ErrNotFound, r.PathValue("name")))
+		return
+	}
+	full, err := resolveSchemaFile(schemaDir, rel)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	old, err := os.ReadFile(full)
+	if err != nil {
+		writeError(w, fmt.Errorf("fayl o'qilmadi: %w", err))
+		return
+	}
+	if err := os.Remove(full); err != nil {
+		writeError(w, fmt.Errorf("fayl o'chirilmadi: %w", err))
+		return
+	}
+	if _, err := metadata.LoadDir(schemaDir); err != nil {
+		_ = os.WriteFile(full, old, 0o644)
+		writeError(w, fmt.Errorf("hisobotni o'chirib bo'lmaydi (fayl qaytarildi): %w", err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// localizedMapJSON — metadata'ning LocalizedString xaritasini oddiy map'ga
+// (JSON/YAML uchun) aylantiradi.
+func localizedMapJSON(in map[string]metadata.LocalizedString) map[string]map[string]string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]map[string]string, len(in))
+	for k, v := range in {
+		out[k] = map[string]string(v)
+	}
+	return out
+}

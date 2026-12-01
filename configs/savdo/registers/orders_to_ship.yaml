@@ -1,0 +1,25 @@
+kind: register
+name: OrdersToShip
+synonyms: {ru: "Остатки заказов к отгрузке", uz-Cyrl: "Жўнатилмаган буюртма қолдиқлари", uz-Latn: "Jönatilmagan buyurtma qoldiqlari", en: "Unshipped order balances"}
+type: balance
+dimensions:
+  - name: customer_order
+    synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
+    type: ref
+    ref: Document.CustomerOrder
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+lock_order: [customer_order, item]
+resources:
+  - name: quantity
+    synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+    type: decimal
+    precision: 18
+    scale: 3
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

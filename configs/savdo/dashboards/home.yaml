@@ -1,0 +1,26 @@
+kind: dashboard
+name: Home
+synonyms: {ru: "Главная — торговля", uz-Cyrl: "Бош саҳифа — савдо", uz-Latn: "Boş sahifa — savdo", en: "Home — trade"}
+refresh: 300 # 5 daqiqada bir yangilanadi (2026-12-01)
+widgets:
+  # Tez amallar (2026-12-01, view: actions): ruxsat etilmagan obyekt tugmasi ko'rinmaydi.
+  - view: actions
+    actions:
+      - {open: Document.Sale}
+      - {open: Document.CustomerOrder}
+      - {open: Document.Purchase}
+      - {open: Document.CashIn}
+      - {open: Document.CashOut}
+      - {open: Report.StockByItem}
+      - {open: Report.ProfitByCustomer}
+  - {report: KpiRevenueMonth, view: total, value: total}
+  - {report: KpiProfitMonth, view: total, value: total}
+  - {report: KpiMarginMonth, view: total, value: total}
+  - {report: KpiCash, view: total, value: total}
+  - {report: KpiReceivables, view: total, value: total}
+  - {report: KpiPayables, view: total, value: total}
+  - {report: KpiStockValue, view: total, value: total}
+  - {report: KpiRevenue, view: total, value: total}
+  - {report: SalesByMonth, view: chart}
+  - {report: TopCustomers, view: chart}
+  - {report: StockByItem, view: chart}

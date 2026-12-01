@@ -1,0 +1,29 @@
+kind: register
+name: VatTurnover
+synonyms: {ru: "Обороты по НДС", uz-Cyrl: "ҚҚС айланмаси", uz-Latn: "QQS aylanmasi", en: "VAT turnover"}
+# QQS (B42, 2026-12-01): hisoblangan (sotuv, output) va hisobga olinadigan (kirim, input) QQS. Qaytarishda -
+# chiqim (movement_kind: expense). To'lanadigan QQS = output - input (umumiy rejimda; soddalashtirilganda input yo'q).
+type: turnover
+dimensions:
+  - name: vat_kind
+    synonyms: {ru: "Вид НДС", uz-Cyrl: "ҚҚС тури", uz-Latn: "QQS turi", en: "VAT kind"}
+    type: enum
+    values: [output, input]
+    value_synonyms:
+      output: {ru: "Начисленный (продажи)", uz-Cyrl: "Ҳисобланган (сотув)", uz-Latn: "Hisoblangan (sotuv)", en: "Output (sales)"}
+      input: {ru: "К зачёту (покупки)", uz-Cyrl: "Ҳисобга олинадиган (харид)", uz-Latn: "Hisobga olinadigan (xarid)", en: "Input (purchases)"}
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+resources:
+  - name: base
+    synonyms: {ru: "Сумма без НДС", uz-Cyrl: "ҚҚСсиз сумма", uz-Latn: "QQSsiz summa", en: "Net amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: vat
+    synonyms: {ru: "НДС", uz-Cyrl: "ҚҚС", uz-Latn: "QQS", en: "VAT"}
+    type: decimal
+    precision: 18
+    scale: 2

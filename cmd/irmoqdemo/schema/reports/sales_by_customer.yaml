@@ -1,0 +1,47 @@
+kind: report
+name: SalesByCustomer
+title: Sotuvlar — xaridorlar bo'yicha
+synonyms:
+  ru: "Продажи по покупателям"
+  uz-Cyrl: "Сотувлар — харидорлар бўйича"
+  uz-Latn: "Sotuvlar — xaridorlar böyiça"
+  en: "Sales by customer"
+# `query:` manbasi (so'rov tili, docs/query_language.md) — bitta jadvalli
+# `source:` hisobotlari qila olmaydigan narsa: hujjat qatoridan sarlavhaga,
+# undan xaridor ma'lumotnomasiga HAVOLA BO'YICHA o'tish (yashirin JOIN),
+# hisoblangan maydon (miqdor * narx) va umumiy jami (TOTALS).
+# Ustunlar, guruhlash, tartib va jami — matnning o'zida; YAML'da faqat
+# taqdimot (chart) qoladi.
+query: |
+  SELECT r.doc_id.customer.title AS customer,
+         SUM(r.quantity * r.price) AS amount,
+         COUNT(*) AS lines
+  FROM Document.Sale.rows AS r
+  WHERE r.doc_id.posted = TRUE
+    AND r.doc_id.deleted = FALSE
+    AND r.doc_id.created_at >= &From
+  GROUP BY r.doc_id.customer.title
+  ORDER BY amount DESC
+  TOTALS SUM(amount) AS total, SUM(lines) AS total_lines BY OVERALL
+# Ustun sarlavhalari: so'rovda ustun nomi `AS` bilan beriladi va hech qanday
+# maydon sinonimini meros olmaydi — ko'rinadigan nomni shu yerda beramiz.
+column_synonyms:
+  customer:
+    ru: "Покупатель"
+    uz-Cyrl: "Харидор"
+    uz-Latn: "Xaridor"
+    en: "Customer"
+  amount:
+    ru: "Сумма"
+    uz-Cyrl: "Сумма"
+    uz-Latn: "Summa"
+    en: "Amount"
+  lines:
+    ru: "Строк"
+    uz-Cyrl: "Қаторлар"
+    uz-Latn: "Qatorlar"
+    en: "Lines"
+chart:
+  type: bar
+  label: customer
+  value: amount

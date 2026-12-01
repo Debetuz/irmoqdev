@@ -1,0 +1,12 @@
+kind: catalog
+name: Counterparties
+synonyms: {ru: "Контрагенты", uz-Cyrl: "Контрагентлар", uz-Latn: "Kontragentlar", en: "Counterparties"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
+    type: string
+    length: 20

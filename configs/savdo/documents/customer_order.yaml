@@ -1,0 +1,117 @@
+kind: document
+name: CustomerOrder
+synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+states: [new, in_progress, closed]
+state_synonyms:
+  new: {ru: "Новый", uz-Cyrl: "Янги", uz-Latn: "Yangi", en: "New"}
+  in_progress: {ru: "В работе", uz-Cyrl: "Ишда", uz-Latn: "Işda", en: "In progress"}
+  closed: {ru: "Закрыт", uz-Cyrl: "Ёпилган", uz-Latn: "Yopilgan", en: "Closed"}
+header:
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+# Ro'yxatda hujjat summasi (B23).
+list_totals: [rows.amount]
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: vat_rate
+      synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+      type: decimal
+      precision: 5
+      scale: 2
+      optional: true
+    - name: vat_amount
+      synonyms: {ru: "Сумма НДС", uz-Cyrl: "ҚҚС суммаси", uz-Latn: "QQS summasi", en: "VAT amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+    - name: reserve
+      synonyms: {ru: "Резерв", uz-Cyrl: "Резерв", uz-Latn: "Rezerv", en: "Reserve"}
+      type: decimal
+      precision: 18
+      scale: 3
+numbering:
+  prefix: "ZK-"
+  length: 6
+  period: year
+post_registers: [OrdersToShip, Reserves]
+on_change:
+  rows.item: |
+    pricing := import("pricing")
+    if row.item != "" {
+        p := pricing.sale_price(query, constants, decimal, row.item)
+        if !is_undefined(p) {
+            set_row({price: p})
+            a := pricing.amount(decimal, row.quantity, string(p))
+            if !is_undefined(a) { set_row({amount: a}) }
+        }
+    }
+  rows.quantity: |
+    a := import("pricing").amount(decimal, row.quantity, row.price)
+    if !is_undefined(a) { set_row({amount: a}) }
+  rows.price: |
+    a := import("pricing").amount(decimal, row.quantity, row.price)
+    if !is_undefined(a) { set_row({amount: a}) }
+script_inline: |
+  // Xaridor buyurtmasi: jo'natilishi kerak bo'lgan miqdor (OrdersToShip) va rezerv (Reserves).
+  // Rezerv bo'sh qoldiqdan (ombor qoldig'i - boshqa buyurtmalar rezervi) oshmasligi shart.
+  zero := decimal("0")
+  need := {}
+  order := []
+  for row in rows {
+      qty := decimal(row.quantity)
+      res := decimal(row.reserve)
+      if qty <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if res < zero || res > qty { reject("Rezerv 0 dan miqdorgacha bo'lishi kerak") }
+      amount := (qty * decimal(row.price)).round(2)
+      if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
+      movements.OrdersToShip.add({movement_kind: "receipt", customer_order: document_id, item: row.item, quantity: qty, amount: amount})
+      if res > zero {
+          if is_undefined(need[row.item]) { need[row.item] = res; order = append(order, row.item) } else { need[row.item] = need[row.item] + res }
+      }
+  }
+  for item in order {
+      stock := balances.Stock.get({item: item, warehouse: header.warehouse}).quantity
+      reserved := zero
+      for r in balances.Reserves.list({item: item, warehouse: header.warehouse}) { reserved = reserved + r.quantity }
+      free := stock - reserved
+      if need[item] > free {
+          found := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
+          reject("Rezerv uchun bo'sh qoldiq yetarli emas: " + found[0].t + " — kerak " + string(need[item]) + ", bo'sh " + string(free))
+      }
+      movements.Reserves.add({movement_kind: "receipt", item: item, warehouse: header.warehouse, customer_order: document_id, quantity: need[item]})
+  }

@@ -1,0 +1,226 @@
+package businesslogic
+
+import (
+	"fmt"
+
+	"github.com/d5/tengo/v2"
+	"github.com/d5/tengo/v2/token"
+	"github.com/shopspring/decimal"
+)
+
+// Decimal — Go'dagi decimal.Decimal'ni Tengo skriptiga TABIIY operatorlar
+// (+, -, *, /, <, >, <=, >=, ==, !=) bilan ochadigan "ko'prik" (bridge) tur.
+//
+// TARIX (2026-09-05, IKKINCHI qaror): birinchi versiyada decimal amallar
+// `decimal.add(a, b)` uslubidagi qo'pol funksiya chaqiruvlari edi. Foydalanuvchi
+// bilan qayta muhokamadan keyin — skript matni yanada TABIIY o'qilishi uchun —
+// bular Tengo'ning "runtime-defined types" mexanizmi (docs/objects.md,
+// tengo.Object interfeysi: BinaryOp/Equals/IndexGet) orqali TABIIY operatorlarga
+// almashtirildi. Bu Decimal turi ATAYLAB shu BITTA faylda joylashgan — u
+// muqarrar ravishda Tengo'ga bog'liq (chunki tengo.Object'ni implement qilishi
+// SHART), lekin `movement.go`dagi "core" validatsiya mantig'i bu turni FAQAT
+// oddiy qiymat sifatida (`.Value decimal.Decimal`) ishlatadi, Tengo'ning o'zini
+// (UserFunction, Script, VM) bilishga hojat qolmaydi — qarang: doc.go,
+// "Decoupled Engine" bo'limi.
+type Decimal struct {
+	tengo.ObjectImpl
+	Value decimal.Decimal
+}
+
+func (d *Decimal) TypeName() string { return "decimal" }
+func (d *Decimal) String() string   { return d.Value.String() }
+func (d *Decimal) IsFalsy() bool    { return d.Value.IsZero() }
+func (d *Decimal) Copy() tengo.Object {
+	return &Decimal{Value: d.Value}
+}
+
+// Equals — Decimal'ni boshqa Decimal, Int yoki decimal-matn String bilan
+// solishtiradi. Mos kelmaydigan tur (masalan bool, array) — shunchaki TENG
+// EMAS deb hisoblanadi (xato emas — Tengo'ning `==` semantikasiga mos:
+// turlicha turlar hech qachon xato bermaydi, faqat false qaytaradi).
+func (d *Decimal) Equals(other tengo.Object) bool {
+	r, ok, err := decimalOperand(other)
+	if err != nil || !ok {
+		return false
+	}
+	return d.Value.Equal(r)
+}
+
+// BinaryOp — +, -, *, /, <, >, <=, >= operatorlarini amalga oshiradi.
+//
+// MUHIM, TENGO VM CHEKLOVI (standart Tengo, forklanmagan): VM binar operatorni
+// DOIM CHAP operandning BinaryOp metodi orqali hal qiladi (vm.go, OpBinaryOp:
+// `left.BinaryOp(tok, right)`), o'ng operandning turi cheklovlar QO'YMAYDI.
+// Demak:
+//   - `qty * 2` ISHLAYDI (Decimal.BinaryOp chaqiriladi, 2-Int operand sifatida
+//     qabul qilinadi).
+//   - `2 * qty` ISHLAMAYDI (Int.BinaryOp chaqiriladi, u Decimal turini
+//     tanimaydi va "invalid operation" xatosi beradi).
+//
+// QOIDA: skriptlarda decimal ifodada decimal qiymat DOIM CHAPDA turishi kerak.
+// Bu — Tengo'ning o'ZI o'rnatgan, chetlab o'tib bo'lmaydigan cheklov (Tengo
+// manba kodini forklamasdan tuzatib bo'lmaydi), shuning uchun bu yerda ATAYLAB
+// hujjatlashtirilgan, jim qoldirilmagan.
+//
+// Unar minus (`-x`) HAM qo'llab-quvvatlanmaydi — sababi xuddi shunday VM
+// cheklovi: OpMinus vm.go'da FAQAT *Int/*Float uchun qotirilgan, hech qanday
+// custom tur uchun BinaryOp'ga murojaat qilinmaydi. Shuning uchun manfiylash
+// METOD sifatida beriladi: `x.neg()` (qarang: IndexGet pastda).
+func (d *Decimal) BinaryOp(op token.Token, rhs tengo.Object) (tengo.Object, error) {
+	r, ok, err := decimalOperand(rhs)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, tengo.ErrInvalidOperator
+	}
+	switch op {
+	case token.Add:
+		return &Decimal{Value: d.Value.Add(r)}, nil
+	case token.Sub:
+		return &Decimal{Value: d.Value.Sub(r)}, nil
+	case token.Mul:
+		return &Decimal{Value: d.Value.Mul(r)}, nil
+	case token.Quo:
+		if r.IsZero() {
+			return nil, fmt.Errorf("businesslogic: decimal: nolga bo'lish (%s / %s)", d.Value.String(), r.String())
+		}
+		return &Decimal{Value: d.Value.Div(r)}, nil
+	case token.Less:
+		return nativeBool(d.Value.LessThan(r)), nil
+	case token.Greater:
+		return nativeBool(d.Value.GreaterThan(r)), nil
+	case token.LessEq:
+		return nativeBool(d.Value.LessThanOrEqual(r)), nil
+	case token.GreaterEq:
+		return nativeBool(d.Value.GreaterThanOrEqual(r)), nil
+	default:
+		return nil, tengo.ErrInvalidOperator
+	}
+}
+
+// IndexGet — operator bilan ifodalab bo'lmaydigan amallarni METOD sifatida
+// beradi (Tengo'ning "runtime-defined types" konvensiyasi, docs/objects.md):
+//
+//	x.neg()      — ishorani teskarisiga o'zgartirish (unar minus o'rniga —
+//	               yuqoridagi BinaryOp izohiga qarang, sababi VM cheklovi).
+//	x.round(n)   — n xonagacha yaxlitlash.
+//	x.is_zero()  — nolga tengmi.
+//	x.cmp(y)     — uch holatli solishtirish: -1 / 0 / 1.
+func (d *Decimal) IndexGet(index tengo.Object) (tengo.Object, error) {
+	key, ok := index.(*tengo.String)
+	if !ok {
+		return nil, tengo.ErrInvalidIndexType
+	}
+	switch key.Value {
+	case "neg":
+		return &tengo.UserFunction{Name: "neg", Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 0 {
+				return nil, fmt.Errorf("businesslogic: decimal.neg() argument qabul qilmaydi, %d ta berildi", len(args))
+			}
+			return &Decimal{Value: d.Value.Neg()}, nil
+		}}, nil
+	case "round":
+		return &tengo.UserFunction{Name: "round", Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 1 {
+				return nil, fmt.Errorf("businesslogic: decimal.round(joylar_soni) 1 ta argument talab qiladi, %d ta berildi", len(args))
+			}
+			places, ok := args[0].(*tengo.Int)
+			if !ok {
+				return nil, fmt.Errorf("businesslogic: decimal.round: argument butun son bo'lishi kerak, %s berildi", args[0].TypeName())
+			}
+			return &Decimal{Value: d.Value.Round(int32(places.Value))}, nil
+		}}, nil
+	case "is_zero":
+		return &tengo.UserFunction{Name: "is_zero", Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 0 {
+				return nil, fmt.Errorf("businesslogic: decimal.is_zero() argument qabul qilmaydi, %d ta berildi", len(args))
+			}
+			return nativeBool(d.Value.IsZero()), nil
+		}}, nil
+	case "cmp":
+		return &tengo.UserFunction{Name: "cmp", Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 1 {
+				return nil, fmt.Errorf("businesslogic: decimal.cmp(b) 1 ta argument talab qiladi, %d ta berildi", len(args))
+			}
+			r, ok, err := decimalOperand(args[0])
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, fmt.Errorf("businesslogic: decimal.cmp: noto'g'ri argument turi: %s", args[0].TypeName())
+			}
+			return &tengo.Int{Value: int64(d.Value.Cmp(r))}, nil
+		}}, nil
+	default:
+		return nil, fmt.Errorf("businesslogic: decimal: noma'lum metod/xususiyat %q", key.Value)
+	}
+}
+
+// decimalOperand — istalgan Tengo obyektini (agar mos kelsa) decimal.Decimal'ga
+// aylantiradi. Qabul qilinadi: *Decimal, *tengo.Int, *tengo.String (decimal
+// matn, masalan "10.50"). *tengo.Float ATAYLAB rad etiladi — loyihaning "hech
+// qachon float64 emas" qoidasi shu BITTA chegarada mustahkamlangan.
+//
+// Qaytadi: (qiymat, mosmi, xato). Agar mosmi==false va xato==nil — operand
+// decimal bilan UMUMAN solishtirib/amal qilib bo'lmaydigan tur (masalan bool,
+// array) — chaqiruvchi bu holda tengo.ErrInvalidOperator qaytarishi kerak
+// (Equals uchun esa — shunchaki "teng emas"). Agar xato!=nil — operand
+// decimal'ga o'xshaydi, lekin noto'g'ri (parslanmaydigan matn yoki float) —
+// bu HAR DOIM aniq businesslogic xatosi sifatida yuqoriga chiqishi kerak.
+func decimalOperand(o tengo.Object) (v decimal.Decimal, ok bool, err error) {
+	switch t := o.(type) {
+	case *Decimal:
+		return t.Value, true, nil
+	case *tengo.Int:
+		return decimal.NewFromInt(t.Value), true, nil
+	case *tengo.String:
+		d, perr := decimal.NewFromString(t.Value)
+		if perr != nil {
+			return decimal.Decimal{}, true, fmt.Errorf("businesslogic: decimal amalida matnni o'qib bo'lmadi (%q): %w", t.Value, perr)
+		}
+		return d, true, nil
+	case *tengo.Float:
+		return decimal.Decimal{}, true, fmt.Errorf("businesslogic: decimal amalida float qiymat (%v) ishlatib bo'lmaydi — matn (masalan \"10.50\") yoki butun son bering", t.Value)
+	default:
+		return decimal.Decimal{}, false, nil
+	}
+}
+
+func nativeBool(b bool) tengo.Object {
+	if b {
+		return tengo.TrueValue
+	}
+	return tengo.FalseValue
+}
+
+// NewDecimalConstructor — skriptga `decimal` global nomi bilan beriladigan
+// konstruktor funksiya:
+//
+//	total := decimal("10.50") + decimal("5.25")   // "15.75"
+//	scaled := total * 2                            // "31.5" (decimal chapda!)
+//	half := scaled / decimal("2")                  // "15.75"
+//	if half > decimal("10") { ... }
+//	neg := half.neg()                              // "-15.75"
+//	r := decimal("1.2399").round(2)                // "1.24"
+//
+// decimal(x) x sifatida matn ("10.50") yoki butun son (5) qabul qiladi;
+// float ATAYLAB rad etiladi (decimalOperand()).
+func NewDecimalConstructor() *tengo.UserFunction {
+	return &tengo.UserFunction{
+		Name: "decimal",
+		Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 1 {
+				return nil, fmt.Errorf("businesslogic: decimal(x) 1 ta argument talab qiladi, %d ta berildi", len(args))
+			}
+			v, ok, err := decimalOperand(args[0])
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, fmt.Errorf("businesslogic: decimal(): qo'llab-bo'lmaydigan argument turi: %s", args[0].TypeName())
+			}
+			return &Decimal{Value: v}, nil
+		},
+	}
+}

@@ -1,0 +1,21 @@
+kind: catalog
+name: Items
+synonyms: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: unit
+    synonyms: {ru: "Единица измерения", uz-Cyrl: "Ўлчов бирлиги", uz-Latn: "Ölçov birligi", en: "Unit of measure"}
+    type: ref
+    ref: Catalog.Units
+  - name: price
+    synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: properties
+    synonyms: {ru: "Свойства", uz-Cyrl: "Хусусиятлар", uz-Latn: "Xususiyatlar", en: "Properties"}
+    type: ref
+    ref: ChartOfCharacteristics.ItemProperties

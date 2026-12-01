@@ -1,0 +1,533 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/posting"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+func (s *Server) lookupDocument(name string) (*metadata.DocumentDef, error) {
+	doc, ok := s.reg().Document(name)
+	if !ok {
+		return nil, fmt.Errorf("%w: document %q sxemada yo'q", storage.ErrNotFound, name)
+	}
+	return doc, nil
+}
+
+// documentBody — Create/Update so'rov tanasi VA Get javobining umumiy shakli.
+type documentBody struct {
+	Header   map[string]any              `json:"header"`
+	Sections map[string][]map[string]any `json:"sections,omitempty"`
+}
+
+// decodeDocumentBody — documentBody'ni JSON'dan, raqamlarni json.Number
+// sifatida saqlab o'qiydi (coerceFields bilan mos kelishi uchun).
+func decodeDocumentBody(r *http.Request) (documentBody, error) {
+	raw, err := decodeJSONRawObject(r)
+	if err != nil {
+		return documentBody{}, err
+	}
+	var body documentBody
+	if h, ok := raw["header"]; ok {
+		m, ok := h.(map[string]any)
+		if !ok {
+			return documentBody{}, fmt.Errorf("\"header\" — JSON obyekt bo'lishi kerak")
+		}
+		body.Header = m
+	} else {
+		body.Header = map[string]any{}
+	}
+	if secRaw, ok := raw["sections"]; ok {
+		secMap, ok := secRaw.(map[string]any)
+		if !ok {
+			return documentBody{}, fmt.Errorf("\"sections\" — JSON obyekt bo'lishi kerak")
+		}
+		body.Sections = make(map[string][]map[string]any, len(secMap))
+		for secName, rowsRaw := range secMap {
+			rowsArr, ok := rowsRaw.([]any)
+			if !ok {
+				return documentBody{}, fmt.Errorf("\"sections.%s\" — JSON massiv bo'lishi kerak", secName)
+			}
+			rows := make([]map[string]any, len(rowsArr))
+			for i, rowRaw := range rowsArr {
+				row, ok := rowRaw.(map[string]any)
+				if !ok {
+					return documentBody{}, fmt.Errorf("\"sections.%s[%d]\" — JSON obyekt bo'lishi kerak", secName, i)
+				}
+				rows[i] = row
+			}
+			body.Sections[secName] = rows
+		}
+	}
+	return body, nil
+}
+
+// coerceDocumentHeader/coerceDocumentSections — documentBody'ning xom
+// (json.Number-saqlangan) qiymatlarini FieldDef'larga mos Go-native
+// qiymatlarga aylantiradi.
+func coerceDocumentHeader(doc *metadata.DocumentDef, raw map[string]any) (map[string]any, error) {
+	return coerceFields(fieldMap(doc.HeaderFields), raw)
+}
+
+func coerceDocumentSections(doc *metadata.DocumentDef, raw map[string][]map[string]any) (map[string][]map[string]any, error) {
+	out := make(map[string][]map[string]any, len(raw))
+	for secName, rows := range raw {
+		fields, ok := doc.TabularSections[secName]
+		if !ok {
+			return nil, fmt.Errorf("noma'lum tabel qismi %q", secName)
+		}
+		known := fieldMap(fields)
+		coercedRows := make([]map[string]any, len(rows))
+		for i, row := range rows {
+			cr, err := coerceFields(known, row)
+			if err != nil {
+				return nil, fmt.Errorf("%s[%d]: %w", secName, i, err)
+			}
+			coercedRows[i] = cr
+		}
+		out[secName] = coercedRows
+	}
+	return out, nil
+}
+
+// POST /api/v1/documents/{name} — document.Create ustidan yupqa qobiq.
+func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	doc, err := s.lookupDocument(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	body, err := decodeDocumentBody(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	header, err := coerceDocumentHeader(doc, body.Header)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	sections, err := coerceDocumentSections(doc, body.Sections)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	if !s.writeHiddenOK(w, r, metadata.PermDocuments, doc.Name, header) {
+		return
+	}
+	if !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, nil, header) {
+		writeRowForbidden(w, nil)
+		return
+	}
+
+	id, err := document.Create(r.Context(), s.Store, doc, header, sections)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+// documentListQuery - hujjatlar ro'yxati so'rovi (deleted=false + so'rov parametrlari filtrlari) va
+// filtr uchun ma'lum maydonlar. handleDocumentList va handleDocumentCounts (B38) umumiy.
+func documentListQuery(doc *metadata.DocumentDef, r *http.Request) (storage.Query, map[string]metadata.FieldDef, error) {
+	q := storage.Query{
+		Table:   postgres.DocumentTable(doc.Name),
+		Where:   []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
+		OrderBy: []string{"id"},
+	}
+	known := fieldMap(doc.HeaderFields)
+	known["posted"] = metadata.FieldDef{Name: "posted", Type: metadata.TypeBool}
+	known["created_at"] = metadata.FieldDef{Name: "created_at", Type: metadata.TypeTimestamp} // ?created_at__from=&created_at__to= (2026-12-01)
+	// Hujjat raqami (2026-09-17) - sarlavha maydoni EMAS (engine to'ldiradi),
+	// lekin ro'yxatda u bo'yicha qidirish eng tabiiy filtr, shuning uchun
+	// `posted`/`state` kabi alohida qo'shiladi.
+	if doc.Numbering != nil {
+		known["number"] = metadata.FieldDef{Name: "number", Type: metadata.TypeString, Length: doc.Numbering.MaxLen()}
+	}
+	if len(doc.States) > 0 {
+		known["state"] = metadata.FieldDef{Name: "state", Type: metadata.TypeEnum, Values: doc.States}
+	}
+	if err := applyListFilters(&q, r, known); err != nil {
+		return q, known, err
+	}
+	return q, known, nil
+}
+
+// GET /api/v1/documents/{name}/counts (B38, 2026-12-01) - ro'yxat sanagichlari: {"total","posted","draft","deleted"}.
+// Ro'yxat bilan BIR XIL filtrlar (q, sana oralig'i, havola ...) va qator ruxsati (RLS) qo'llanadi; faqat
+// `posted`, sahifalash, tartib va include_deleted e'tiborga olinmaydi (kartochkalar taqsimotni ko'rsatadi).
+func (s *Server) handleDocumentCounts(w http.ResponseWriter, r *http.Request) {
+	doc, err := s.lookupDocument(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	qs := r.URL.Query()
+	for _, k := range []string{"posted", "limit", "offset", "sort", "order", "include_deleted", "only_deleted", "format", "lang"} {
+		qs.Del(k)
+	}
+	r2 := r.Clone(r.Context())
+	r2.URL.RawQuery = qs.Encode()
+	base, _, err := documentListQuery(doc, r2)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	conds, deny, err := principalOf(r).scope(metadata.PermDocuments, s.canonicalName(metadata.PermDocuments, doc.Name), metadata.ActionRead).conditions()
+	if err != nil {
+		writeRowForbidden(w, err)
+		return
+	}
+	res := map[string]int64{"total": 0, "posted": 0, "draft": 0, "deleted": 0}
+	if deny {
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	base.OrderBy = nil
+	base.Where = append(base.Where, conds...)
+
+	// with - base shartlariga qo'shimcha shartlar bilan nusxa (deleted=false o'rniga ixtiyoriy qiymat).
+	with := func(deleted bool, extra ...storage.Condition) storage.Query {
+		q := base
+		q.Where = make([]storage.Condition, 0, len(base.Where)+len(extra))
+		for _, c := range base.Where {
+			if c.Column == "deleted" && c.Op == storage.OpEq {
+				c.Value = deleted
+			}
+			q.Where = append(q.Where, c)
+		}
+		q.Where = append(q.Where, extra...)
+		return q
+	}
+	posted := func(v bool) storage.Condition {
+		return storage.Condition{Column: "posted", Op: storage.OpEq, Value: v}
+	}
+	for key, q := range map[string]storage.Query{
+		"posted":  with(false, posted(true)),
+		"draft":   with(false, posted(false)),
+		"deleted": with(true),
+	} {
+		n, err := s.Store.Count(r.Context(), q)
+		if err != nil {
+			writeError(w, fmt.Errorf("document %q: sanashda xato: %w", doc.Name, err))
+			return
+		}
+		res[key] = n
+	}
+	res["total"] = res["posted"] + res["draft"]
+	writeJSON(w, http.StatusOK, res)
+}
+
+// GET /api/v1/documents/{name}?<sarlavha maydoni>=<qiymat>&posted=true&
+// limit=N&offset=M (2026-09-14, veb-interfeys uchun) — hujjatlar ro'yxati,
+// FAQAT sarlavhalar (tabel qismlari — GET .../{id}). O'chirilganlar
+// qaytarilmaydi (catalog ro'yxati bilan bir xil). Tartib — "id" (UUIDv7 —
+// yaratilish tartibi, unikal — offset sahifalari barqaror).
+func (s *Server) handleDocumentList(w http.ResponseWriter, r *http.Request) {
+	r, lang, xl, wantCols := s.listExportRequest(r) // ?format=xlsx (B21), columns (B25)
+	doc, err := s.lookupDocument(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	q, known, err := documentListQuery(doc, r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if !s.applyRowScope(w, r, &q, metadata.PermDocuments, doc.Name) {
+		return
+	}
+
+	recs, err := s.Store.Find(r.Context(), q)
+	if err != nil {
+		writeError(w, fmt.Errorf("document %q: o'qishda xato: %w", doc.Name, err))
+		return
+	}
+	out := make([]map[string]any, len(recs))
+	for i, rec := range recs {
+		out[i] = recordJSON(rec)
+	}
+	if err := s.attachListTotals(r.Context(), doc, out); err != nil {
+		writeError(w, err)
+		return
+	}
+	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
+	if xl {
+		var cols []listCol
+		if doc.Numbering != nil {
+			cols = append(cols, listCol{name: "number", label: word(xlsxNumberWord, lang), f: known["number"]})
+		}
+		cols = append(cols, listCol{name: "created_at", label: word(xlsxCreatedWord, lang), f: known["created_at"]})
+		cols = append(cols, fieldCols(doc.HeaderFields, hidden, lang)...)
+		if len(doc.States) > 0 {
+			st := known["state"]
+			st.ValueSynonyms = doc.StateSynonyms
+			cols = append(cols, listCol{name: "state", label: word(xlsxStateWord, lang), f: st})
+		}
+		for _, lt := range doc.ListTotals {
+			label := pickSyn(lt.Field.Synonyms, lang, lt.Field.Name)
+			cols = append(cols, listCol{name: lt.Key(), label: label, f: lt.Field})
+			for _, row := range out {
+				if t, ok := row["_totals"].(map[string]any); ok {
+					row[lt.Key()] = t[lt.Key()]
+				}
+			}
+		}
+		cols = append(cols, listCol{name: "posted", label: word(xlsxPostedWord, lang), f: known["posted"]})
+		s.writeListXLSX(w, r, doc.Name, pickSyn(doc.Synonyms, lang, doc.Name), lang, pickListCols(cols, wantCols), maskList(out, hidden))
+		return
+	}
+	writeJSON(w, http.StatusOK, maskList(expandCharsList(out, charFieldNames(doc.HeaderFields)), hidden))
+}
+
+// fetchDocument — bitta hujjatning sarlavhasi + BARCHA tabel qismlarini
+// (TabularOrder tartibida, har biri line_no bo'yicha o'sish tartibida)
+// o'qiydi. document.Update/Unpost'dagi findByID bilan bir xil semantika
+// (topilmasa storage.ErrNotFound), lekin bu paket document.go'ning
+// eksport qilinmagan findByID'ini chaqira olmaydi — shuning uchun
+// mustaqil, ekvivalent implementatsiya (peer paket, businesslogic/posting/
+// document/storage/sqlite'dagi kabi ataylab nusxa ko'chirish naqshi).
+func (s *Server) fetchDocument(ctx context.Context, doc *metadata.DocumentDef, id string) (storage.Record, map[string][]map[string]any, error) {
+	docTable := postgres.DocumentTable(doc.Name)
+	recs, err := s.Store.Find(ctx, storage.Query{
+		Table: docTable,
+		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+	})
+	if err != nil {
+		return storage.Record{}, nil, fmt.Errorf("document %q (%s): o'qishda xato: %w", doc.Name, id, err)
+	}
+	if len(recs) == 0 {
+		return storage.Record{}, nil, fmt.Errorf("%w: document %q, id=%s", storage.ErrNotFound, doc.Name, id)
+	}
+	header := recs[0]
+
+	sections := make(map[string][]map[string]any, len(doc.TabularOrder))
+	for _, secName := range doc.TabularOrder {
+		secTable := postgres.DocumentSectionTable(doc.Name, secName)
+		rows, err := s.Store.Find(ctx, storage.Query{
+			Table:   secTable,
+			Where:   []storage.Condition{{Column: "doc_id", Op: storage.OpEq, Value: id}},
+			OrderBy: []string{"line_no"},
+		})
+		if err != nil {
+			return storage.Record{}, nil, fmt.Errorf("document %q (%s): %s o'qishda xato: %w", doc.Name, id, secName, err)
+		}
+		out := make([]map[string]any, len(rows))
+		for i, row := range rows {
+			m := make(map[string]any, len(row.Fields))
+			for k, v := range row.Fields {
+				if k == "doc_id" || k == "line_no" {
+					continue
+				}
+				m[k] = v
+			}
+			out[i] = m
+		}
+		sections[secName] = out
+	}
+	return header, sections, nil
+}
+
+// GET /api/v1/documents/{name}/{id}
+func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	id := r.PathValue("id")
+	doc, err := s.lookupDocument(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	header, sections, err := s.fetchDocument(r.Context(), doc, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"header":   maskMap(expandChars(recordJSON(header), charFieldNames(doc.HeaderFields)), s.hiddenFor(r, metadata.PermDocuments, doc.Name)),
+		"sections": sections,
+	})
+}
+
+// PUT /api/v1/documents/{name}/{id} — document.Update ustidan yupqa qobiq.
+// "header" QISMAN (faqat berilgan maydonlar), "sections"dagi HAR BIR BO'LIM
+// TO'LIQ almashtiriladi — document.Update'ning o'zi bilan bir xil semantika
+// (qarang document/document.go, Update doc-izohi).
+func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	id := r.PathValue("id")
+	doc, err := s.lookupDocument(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	body, err := decodeDocumentBody(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	header, err := coerceFields(fieldMap(doc.HeaderFields), body.Header)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	sections, err := coerceDocumentSections(doc, body.Sections)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	if !s.writeHiddenOK(w, r, metadata.PermDocuments, doc.Name, header) {
+		return
+	}
+	if !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, s.existingFields(r.Context(), metadata.PermDocuments, doc.Name, id), header) {
+		writeRowForbidden(w, nil)
+		return
+	}
+
+	if err := document.Update(r.Context(), s.Store, doc, id, header, sections); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// postRequest — POST .../post so'rov tanasi. Period va Prefetch NEGA
+// ANIQ so'ralishi kerak — qarang doc.go, "Document.Post — Period/Prefetch
+// NEGA so'rov tanasida talab qilinadi" bo'limi.
+type postRequest struct {
+	Period      string                `json:"period"`
+	Prefetch    []balanceQueryRequest `json:"prefetch,omitempty"`
+	MaxAttempts int                   `json:"max_attempts,omitempty"`
+}
+
+// POST /api/v1/documents/{name}/{id}/post — posting.PostDocument ustidan
+// yupqa qobiq. Hujjatning joriy header/sections'i AVVAL DB'dan o'qiladi
+// (posting.Input buni mijozdan qayta so'ramaydi — u allaqachon
+// document.Create/Update orqali yozilgan bo'lishi kerak).
+func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	id := r.PathValue("id")
+	doc, err := s.lookupDocument(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	var req postRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	if req.Period == "" {
+		writeError(w, fmt.Errorf("\"period\" berilmagan (RFC3339, masalan \"2026-09-09T00:00:00Z\")"))
+		return
+	}
+	period, err := time.Parse(time.RFC3339, req.Period)
+	if err != nil {
+		writeError(w, fmt.Errorf("\"period\" RFC3339 sifatida tahlil qilinmadi: %w", err))
+		return
+	}
+
+	prefetch := make([]storage.BalanceQuery, len(req.Prefetch))
+	for i, pr := range req.Prefetch {
+		bq, err := buildBalanceQuery(s.reg(), pr)
+		if err != nil {
+			writeError(w, fmt.Errorf("prefetch[%d]: %w", i, err))
+			return
+		}
+		prefetch[i] = bq
+	}
+
+	header, sections, err := s.fetchDocument(r.Context(), doc, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	headerVals := make(map[string]interface{}, len(header.Fields))
+	for k, v := range header.Fields {
+		headerVals[k] = v
+	}
+	sectionVals := make(map[string][]map[string]interface{}, len(sections))
+	for k, rows := range sections {
+		rv := make([]map[string]interface{}, len(rows))
+		for i, row := range rows {
+			rv[i] = row
+		}
+		sectionVals[k] = rv
+	}
+
+	operative := isOperative(period, s.now())
+	result, err := posting.PostDocument(r.Context(), s.reg(), s.Store, posting.Input{
+		Document:    doc,
+		DocumentID:  id,
+		Period:      period,
+		Operative:   operative,
+		Header:      headerVals,
+		Sections:    sectionVals,
+		Prefetch:    prefetch,
+		MaxAttempts: req.MaxAttempts,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.markSequence(r.Context(), doc, id, period) // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"movements": result.Movements,
+		"entries":   result.Entries,
+		"records":   result.Records,
+		"attempts":  result.Attempts,
+		"operative": operative,
+		"number":    result.Number, // faqat numbering.assign: post va raqam shu o'tkazishda berilgan bo'lsa
+	})
+}
+
+// isOperative — 1C'dagi operativ o'tkazish: hujjat sanasi BUGUN (2026-09-16).
+// Taqqoslash "devor soati" bo'yicha: UI sanani brauzerdagi mahalliy vaqt
+// sifatida "...Z" ko'rinishida yuboradi (qarang ui/app.js, fromLocalInput),
+// shuning uchun period'ning o'z yozilgan kun-oy-yili serverning mahalliy
+// kuni bilan solishtiriladi (UTC'ga o'girilmaydi). O'tgan yoki kelajak sana —
+// operativ emas (1C'da ham kelajak sanani operativ o'tkazib bo'lmaydi).
+func isOperative(period, now time.Time) bool {
+	py, pm, pd := period.Date()
+	ny, nm, nd := now.Date()
+	return py == ny && pm == nm && pd == nd
+}
+
+func (s *Server) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// POST /api/v1/documents/{name}/{id}/unpost — document.Unpost ustidan
+// yupqa qobiq.
+func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	id := r.PathValue("id")
+	doc, err := s.lookupDocument(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := document.Unpost(r.Context(), s.Store, doc, id); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

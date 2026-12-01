@@ -1,0 +1,13 @@
+kind: accounting_register
+name: JournalEntry
+chart: Main
+
+resources:
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+
+# Jamlanmalar (2026-09-19): ltotals_journalentry; Engine.ConfigureTotals chaqirilgandagina yuritiladi.
+totals:
+  enabled: true

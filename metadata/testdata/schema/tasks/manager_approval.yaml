@@ -1,0 +1,15 @@
+kind: task
+name: ManagerApproval
+
+header:
+  - name: assignee_role
+    type: string
+    length: 50
+  - name: sale
+    type: ref
+    ref: Document.Sale
+  - name: due_date
+    type: timestamp
+  - name: priority
+    type: enum
+    values: [Low, Medium, High]

@@ -1,0 +1,72 @@
+kind: document
+name: WriteOff
+synonyms: {ru: "Списание товаров", uz-Cyrl: "Товарни ҳисобдан чиқариш", uz-Latn: "Tovarni hisobdan çiqariş", en: "Write-off"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: reason
+    synonyms: {ru: "Причина", uz-Cyrl: "Сабаб", uz-Latn: "Sabab", en: "Reason"}
+    type: enum
+    values: [damage, expiry, shortage, other]
+    value_synonyms:
+      damage: {ru: "Порча", uz-Cyrl: "Бузилиш", uz-Latn: "Buziliş", en: "Damage"}
+      expiry: {ru: "Истёк срок годности", uz-Cyrl: "Яроқлилик муддати ўтган", uz-Latn: "Yaroqlilik muddati ötgan", en: "Expired"}
+      shortage: {ru: "Недостача", uz-Cyrl: "Камомад", uz-Latn: "Kamomad", en: "Shortage"}
+      other: {ru: "Прочее", uz-Cyrl: "Бошқа", uz-Latn: "Boşqa", en: "Other"}
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+numbering:
+  prefix: "HC-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, Losses]
+script_inline: |
+  // Hisobdan chiqarish: FIFO tannarx bo'yicha; summa "Yo'qotishlar" registriga (foyda hisobotiga kiradi).
+  fifo := import("fifo")
+  zero := decimal("0")
+  need := {}
+  order := []
+  for row in rows {
+      q := decimal(row.quantity)
+      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if is_undefined(need[row.item]) { need[row.item] = q; order = append(order, row.item) } else { need[row.item] = need[row.item] + q }
+  }
+  lots := {}
+  for item in order {
+      list := fifo.lots(balances.Batches.list({item: item, warehouse: header.warehouse}))
+      if fifo.available(list, zero) < need[item] {
+          found := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
+          reject("Omborda yetarli emas: " + found[0].t + " — kerak " + string(need[item]) + ", bor " + string(fifo.available(list, zero)))
+      }
+      lots[item] = list
+  }
+  for row in rows {
+      qty := decimal(row.quantity)
+      got := fifo.take(lots[row.item], qty, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: qty})
+      movements.Losses.add({movement_kind: "receipt", item: row.item, reason: header.reason, quantity: qty, amount: got.cost})
+  }

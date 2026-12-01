@@ -1,0 +1,6 @@
+kind: catalog
+name: Items
+attributes:
+  - name: title
+    type: string
+    length: 150

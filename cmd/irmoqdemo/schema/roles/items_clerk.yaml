@@ -1,0 +1,13 @@
+kind: role
+name: ItemsClerk
+description: Clerk who maintains item titles but must not see or change prices (field masking example)
+synonyms: {ru: "Оператор номенклатуры", uz-Cyrl: "Номенклатура оператори", uz-Latn: "Nomenklatura operatori", en: "Items clerk"}
+permissions:
+  catalogs:
+    Items: [read, write]
+    Units: [read]
+# Maydonni yashirish: `price` javoblardan, /metadata'dan va formalardan olib tashlanadi; uni yozishga urinish — 403;
+# uni ishlatadigan hisobotlar ham ochilmaydi. So'rov konsoli bunday foydalanuvchiga berilmaydi.
+hidden_fields:
+  catalogs:
+    Items: [price]

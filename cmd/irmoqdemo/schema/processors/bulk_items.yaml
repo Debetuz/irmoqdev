@@ -1,0 +1,31 @@
+kind: processor
+name: BulkItems
+synonyms: {ru: "Пакетное создание товаров", uz-Cyrl: "Товарларни оммавий яратиш", uz-Latn: "Tovarlarni ommaviy yaratiş", en: "Bulk create items"}
+# Ishlov (Processor): bazada saqlanmaydigan bir martalik algoritm. Parametrlar — forma; natija — yaratilgan
+# elementlar (bitta tranzaksiyada) va `log` xabarlari.
+params:
+  - name: unit
+    synonyms: {ru: "Единица", uz-Cyrl: "Бирлик", uz-Latn: "Birlik", en: "Unit"}
+    type: ref
+    ref: Catalog.Units
+  - name: prefix
+    synonyms: {ru: "Префикс названия", uz-Cyrl: "Ном префикси", uz-Latn: "Nom prefiksi", en: "Title prefix"}
+    type: string
+    length: 40
+  - name: count
+    synonyms: {ru: "Сколько создать", uz-Cyrl: "Нечта яратиш", uz-Latn: "Neçta yaratiş", en: "How many"}
+    type: int
+  - name: price
+    synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+    type: decimal
+    precision: 18
+    scale: 2
+script_inline: |
+  if params.count < 1 || params.count > 500 {
+      reject("count 1..500 oralig'ida bo'lishi kerak")
+  }
+  p := decimal(params.price)
+  for i := 1; i <= params.count; i++ {
+      catalogs.Items.add({title: params.prefix + " " + string(i), unit: params.unit, price: p + decimal("0")})
+  }
+  log(string(params.count) + " ta tovar yaratildi")

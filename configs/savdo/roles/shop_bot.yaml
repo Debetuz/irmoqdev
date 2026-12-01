@@ -1,0 +1,7 @@
+kind: role
+name: ShopBot
+description: Internet-do'kon / bot integratsiyasi — faqat Shop HTTP servisi (API token bilan)
+synonyms: {ru: "Интернет-магазин (интеграция)", uz-Cyrl: "Интернет-дўкон (интеграция)", uz-Latn: "Internet-dökon (integrasiya)", en: "Online shop (integration)"}
+permissions:
+  http_services:
+    Shop: [run]

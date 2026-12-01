@@ -1,0 +1,48 @@
+kind: document
+name: Expense
+synonyms: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+# Holatlar (State Machine, §10.1): birinchisi — boshlang'ich holat. Ko'rinadigan
+# nomlar — state_synonyms (identifikatorlar o'zgarmaydi).
+states: [draft, approved]
+state_synonyms:
+  draft: {ru: "Черновик", uz-Cyrl: "Қоралама", uz-Latn: "Qoralama", en: "Draft"}
+  approved: {ru: "Утверждён", uz-Cyrl: "Тасдиқланган", uz-Latn: "Tasdiqlangan", en: "Approved"}
+header:
+  - name: supplier
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotçi", en: "Supplier"}
+    type: ref
+    ref: Catalog.Counterparties
+  # Xarajat hisobi buxgalter tomonidan formada tanlanadi (1C'dagi
+  # "СчетЗатрат"): oldindan belgilangan (9410, 9420) yoki dasturda qo'shilgan
+  # istalgan hisob (masalan 9400 guruhi ostiga qo'shilgan 9430).
+  - name: account
+    synonyms: {ru: "Счёт", uz-Cyrl: "Ҳисоб", uz-Latn: "Hisob", en: "Account"}
+    type: ref
+    ref: ChartOfAccounts.Main
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: note
+    synonyms: {ru: "Примечание", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Note"}
+    type: string
+    length: 200
+# Uzluksiz (gapless) raqamlash: raqam yaratishda emas, O'TKAZISHDA beriladi — bekor bo'lgan o'tkazish
+# raqamni sarflamaydi, Unpost uni qaytarmaydi (qonuniy talab: Fransiya/Italiya/Saudiya).
+numbering:
+  prefix: "XAR-"
+  length: 6
+  period: year
+  assign: post
+post_ledgers: [Journal]
+script_inline: |
+  // Xarajat: Dt tanlangan xarajat hisobi / Kt 6010 (ta'minotchi).
+  // header.account — hisob ID'si (hujjat maydonidan); skript unga shunday
+  // murojaat qiladi. Tanlangan hisob subkonto talab qilsa (masalan 2910),
+  // provodka aniq xato bilan rad etiladi.
+  entries.Journal.add({
+      debit: header.account,
+      credit: "acc_6010", subconto_ct: {Counterparties: header.supplier},
+      amount: decimal(header.amount)
+  })

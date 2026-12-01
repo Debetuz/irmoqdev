@@ -1,0 +1,15 @@
+kind: subsystem
+name: Money
+synonyms: {ru: "Касса и банк", uz-Cyrl: "Касса ва банк", uz-Latn: "Kassa va bank", en: "Cash and bank"}
+icon: cash
+order: 30
+groups:
+  - name: documents
+    synonyms: {ru: "Платежи", uz-Cyrl: "Тўловлар", uz-Latn: "Tölovlar", en: "Payments"}
+    items: [Journal.MoneyDocs, Document.CashIn, Document.CashOut, Document.CashTransfer]
+  - name: balances
+    synonyms: {ru: "Остатки и движение", uz-Cyrl: "Қолдиқ ва ҳаракат", uz-Latn: "Qoldiq va harakat", en: "Balances and flow"}
+    items: [Register.Cash, Register.CashFlow, Report.CashFlowByItem]
+  - name: setup
+    synonyms: {ru: "Справочники", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
+    items: [Catalog.CashAccounts, Catalog.CashFlowItems]

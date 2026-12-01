@@ -1,0 +1,305 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// Qator darajasidagi ruxsat (RLS, 2026-10-02). Rol YAML'ida `row_access:` (qarang metadata.RowRule):
+// obyekt qatorining maydoni qat'iy qiymatga yoki foydalanuvchi atributiga teng bo'lsagina ko'rinadi/
+// o'zgaradi. Qamrov: Catalog va Document — ro'yxat (SQL sharti), bitta yozuv (o'qish, o'zgartirish,
+// o'tkazish, belgilash — ruxsatsiz qator "topilmadi" deb ko'rinadi), yaratish va maydonni
+// doiradan chiqarib yuboradigan o'zgartirish (403).
+// Qamrovga KIRMAYDI (hujjatlashtirilgan): registrlar, hisobotlar, dashbordlar, so'rov konsoli —
+// ular agregat/umumiy ma'lumot beradi; cheklangan foydalanuvchiga ularni bermang.
+//
+// Bir obyekt qoidalari — VA; foydalanuvchining bir necha roli — YOKI (ruxsat beruvchi rollardan
+// BIRORTASI cheklovsiz bo'lsa — cheklov yo'q). Yechib bo'lmaydigan atribut (foydalanuvchida yo'q)
+// shu rolning ruxsatini bekor qiladi (fail-closed).
+
+// rlsGroups — qator cheklovi qo'llanadigan ruxsat guruhlari.
+var rlsGroups = map[string]bool{metadata.PermCatalogs: true, metadata.PermDocuments: true, metadata.PermRegisters: true, metadata.PermInfoRegisters: true}
+
+type rowCond struct{ Field, Value string }
+
+// rowScope — foydalanuvchining obyektdagi ko'rinish doirasi.
+type rowScope struct {
+	unrestricted bool
+	sets         [][]rowCond // YOKI bilan birlashadigan VA-to'plamlar; bo'sh va !unrestricted — hech narsa
+}
+
+var unrestrictedScope = rowScope{unrestricted: true}
+
+// scope — p ning group/object ustidagi action bo'yicha doirasi.
+func (p *principal) scope(group, object, action string) rowScope {
+	if p == nil || p.Admin || !rlsGroups[group] {
+		return unrestrictedScope
+	}
+	var sc rowScope
+	for _, d := range p.defs {
+		if !d.Can(group, object, action) {
+			continue
+		}
+		rules := d.RowRules(group, object)
+		if len(rules) == 0 {
+			return unrestrictedScope
+		}
+		set := make([]rowCond, 0, len(rules))
+		ok := true
+		for _, rl := range rules {
+			v := rl.Value
+			if rl.UserAttr != "" {
+				v = p.Attrs[rl.UserAttr]
+				if v == "" {
+					ok = false
+					break
+				}
+			}
+			set = append(set, rowCond{rl.Field, v})
+		}
+		if ok {
+			sc.sets = append(sc.sets, set)
+		}
+	}
+	return sc
+}
+
+// conditions — ro'yxat so'roviga qo'shiladigan shartlar. deny — hech qanday qator ko'rinmaydi.
+// Bir nechta turli to'plam faqat bitta umumiy maydon bo'yicha bo'lsa birlashtiriladi (OpIn);
+// aks holda xato (fail-closed — murakkab YOKI hozircha qo'llab-quvvatlanmaydi).
+func (sc rowScope) conditions() (conds []storage.Condition, deny bool, err error) {
+	if sc.unrestricted {
+		return nil, false, nil
+	}
+	switch len(sc.sets) {
+	case 0:
+		return nil, true, nil
+	case 1:
+		for _, c := range sc.sets[0] {
+			conds = append(conds, storage.Condition{Column: c.Field, Op: storage.OpEq, Value: c.Value})
+		}
+		return conds, false, nil
+	}
+	field := ""
+	var vals []string
+	for _, set := range sc.sets {
+		if len(set) != 1 || (field != "" && set[0].Field != field) {
+			return nil, false, errRowConflict
+		}
+		field = set[0].Field
+		vals = append(vals, set[0].Value)
+	}
+	return []storage.Condition{{Column: field, Op: storage.OpIn, Value: vals}}, false, nil
+}
+
+// matches — qator maydonlari doirada ekanini tekshiradi.
+func (sc rowScope) matches(fields map[string]any) bool {
+	if sc.unrestricted {
+		return true
+	}
+	for _, set := range sc.sets {
+		ok := true
+		for _, c := range set {
+			if fmt.Sprint(fields[c.Field]) != c.Value {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+var errRowConflict = fmt.Errorf("foydalanuvchining rollari bir obyektni turli maydonlar bo'yicha cheklaydi — bu birlashma qo'llab-quvvatlanmaydi (bitta maydon yoki bitta rol ishlating)")
+
+func writeRowForbidden(w http.ResponseWriter, err error) {
+	msg := "bu qatorga ruxsat yo'q"
+	if err != nil {
+		msg = err.Error()
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": msg, "code": "forbidden"})
+}
+
+// rowGroupTable — marshrut guruhi bo'yicha jadval nomi (RLS faqat catalog/document).
+func rowGroupTable(group, object string) string {
+	switch group {
+	case metadata.PermCatalogs:
+		return postgres.CatalogTable(object)
+	case metadata.PermRegisters:
+		return postgres.RegisterTable(object)
+	case metadata.PermInfoRegisters:
+		return postgres.InfoRegisterTable(object)
+	}
+	return postgres.DocumentTable(object)
+}
+
+// canonicalName — sxemadagi aniq obyekt nomi (marshrut nomi katta-kichik harfga sezgir bo'lmasligi mumkin).
+func (s *Server) canonicalName(group, name string) string {
+	switch group {
+	case metadata.PermCatalogs:
+		if c, ok := s.reg().Catalog(name); ok {
+			return c.Name
+		}
+	case metadata.PermRegisters:
+		if c, ok := s.reg().Register(name); ok {
+			return c.Name
+		}
+	case metadata.PermInfoRegisters:
+		if c, ok := s.reg().InformationRegister(name); ok {
+			return c.Name
+		}
+	default:
+		if d, ok := s.reg().Document(name); ok {
+			return d.Name
+		}
+	}
+	return name
+}
+
+// checkRowAccess — id'li marshrutlar uchun (withAuth): yozuv doirada bo'lmasa false (javob — 404).
+func (s *Server) checkRowAccess(ctx context.Context, p *principal, need routeNeed, id string) bool {
+	if id == "" || (need.group != metadata.PermCatalogs && need.group != metadata.PermDocuments) {
+		return true
+	}
+	obj := s.canonicalName(need.group, need.object)
+	sc := p.scope(need.group, obj, need.action)
+	if sc.unrestricted {
+		return true
+	}
+	recs, err := s.Store.Find(ctx, storage.Query{
+		Table: rowGroupTable(need.group, obj),
+		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+	})
+	if err != nil || len(recs) == 0 {
+		return true // mavjud emas — handler o'zi aniq xato beradi
+	}
+	return sc.matches(recs[0].Fields)
+}
+
+// rowWriteOK — yaratilayotgan/o'zgartirilgan maydonlar yozuvni foydalanuvchi doirasidan chiqarib
+// yubormasligini tekshiradi (before — mavjud maydonlar yoki nil).
+func (s *Server) rowWriteOK(r *http.Request, group, object string, before map[string]any, patch map[string]any) bool {
+	p := principalOf(r)
+	sc := p.scope(group, s.canonicalName(group, object), metadata.ActionWrite)
+	if sc.unrestricted {
+		return true
+	}
+	merged := make(map[string]any, len(before)+len(patch))
+	for k, v := range before {
+		merged[k] = v
+	}
+	for k, v := range patch {
+		merged[k] = v
+	}
+	return sc.matches(merged)
+}
+
+// existingFields — yozuvning joriy maydonlari (RLS o'zgartirish tekshiruvi uchun).
+func (s *Server) existingFields(ctx context.Context, group, object, id string) map[string]any {
+	recs, err := s.Store.Find(ctx, storage.Query{
+		Table: rowGroupTable(group, s.canonicalName(group, object)),
+		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+	})
+	if err != nil || len(recs) == 0 {
+		return nil
+	}
+	return recs[0].Fields
+}
+
+// applyRowScope — ro'yxat so'roviga RLS shartini qo'shadi; false bo'lsa javob allaqachon yozilgan.
+func (s *Server) applyRowScope(w http.ResponseWriter, r *http.Request, q *storage.Query, group, object string) bool {
+	sc := principalOf(r).scope(group, s.canonicalName(group, object), metadata.ActionRead)
+	conds, deny, err := sc.conditions()
+	if err != nil {
+		writeRowForbidden(w, err)
+		return false
+	}
+	if deny {
+		writeJSON(w, http.StatusOK, []map[string]any{})
+		return false
+	}
+	q.Where = append(q.Where, conds...)
+	return true
+}
+
+// restricted — foydalanuvchining biror roli qator cheklovi (row_access) e'lon qilganmi. Bunday foydalanuvchiga
+// so'rov tilidagi hisobotlar va so'rov konsoli berilmaydi: ular RLS'ni aylanib o'tadi (fail-closed).
+func (p *principal) restricted() bool {
+	if p == nil || p.Admin {
+		return false
+	}
+	for _, d := range p.defs {
+		if d.HasRowRules() {
+			return true
+		}
+	}
+	return false
+}
+
+// filterMap — bitta VA-to'plamli doirani "maydon = qiymat" filtriga aylantiradi (registr so'rovlari
+// faqat tenglik-filtr qabul qiladi, YOKI yo'q). deny — hech narsa ko'rinmaydi. Bir nechta to'plam —
+// errRowConflict (fail-closed).
+func (sc rowScope) filterMap() (m map[string]any, deny bool, err error) {
+	if sc.unrestricted {
+		return nil, false, nil
+	}
+	switch len(sc.sets) {
+	case 0:
+		return nil, true, nil
+	case 1:
+		m = make(map[string]any, len(sc.sets[0]))
+		for _, c := range sc.sets[0] {
+			m[c.Field] = c.Value
+		}
+		return m, false, nil
+	}
+	return nil, false, errRowConflict
+}
+
+// scopedFilter — mijoz filtrini RLS doirasi bilan birlashtiradi. ok=false: javob yozilgan (deny — bo'sh
+// natija uchun emptyBody, xato — 403). Mijoz cheklangan maydonni boshqa qiymatga filtrlasa — bo'sh natija.
+func (s *Server) scopedFilter(w http.ResponseWriter, r *http.Request, group, object string, client map[string]any, emptyBody any) (map[string]any, bool) {
+	sc := principalOf(r).scope(group, s.canonicalName(group, object), metadata.ActionRead)
+	m, deny, err := sc.filterMap()
+	if err != nil {
+		writeRowForbidden(w, err)
+		return nil, false
+	}
+	if deny {
+		writeJSON(w, http.StatusOK, emptyBody)
+		return nil, false
+	}
+	if len(m) == 0 {
+		return client, true
+	}
+	out := make(map[string]any, len(client)+len(m))
+	for k, v := range client {
+		out[k] = v
+	}
+	for k, v := range m {
+		if cur, has := out[k]; has && fmt.Sprint(cur) != fmt.Sprint(v) {
+			writeJSON(w, http.StatusOK, emptyBody)
+			return nil, false
+		}
+		out[k] = v
+	}
+	return out, true
+}
+
+// keysAllowed — kalitlar (o'lchov xaritalari) hammasi doirada ekanini tekshiradi.
+func (s *Server) keysAllowed(r *http.Request, group, object string, keys []map[string]any) bool {
+	sc := principalOf(r).scope(group, s.canonicalName(group, object), metadata.ActionRead)
+	for _, k := range keys {
+		if !sc.matches(k) {
+			return false
+		}
+	}
+	return true
+}

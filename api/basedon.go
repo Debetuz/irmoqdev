@@ -1,0 +1,146 @@
+package api
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/shopspring/decimal"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// "Asosida kiritish" (1C: Ввод на основании, `based_on:`) — 2026-09-26.
+//
+//	POST /api/v1/documents/{name}/based-on   {"source": "Receipt", "source_id": "<uuid>"}
+//	-> {"header": {...}, "sections": {"rows": [...]}}
+//
+// HECH NARSA SAQLANMAYDI: javob — to'ldirilgan, hali mavjud bo'lmagan hujjat;
+// foydalanuvchi uni formada ko'rib, odatdagidek saqlaydi (POST /documents/{name}).
+// Sxemadagi `based_on[i].script` bajariladi (businesslogic.RunFill) — manba
+// hujjat `source` global'i va uning tabel qismlari (o'z nomi bilan) bilan.
+
+// basedOnRequest — so'rov tanasi.
+type basedOnRequest struct {
+	Source   string `json:"source"`
+	SourceID string `json:"source_id"`
+}
+
+// fillScriptTimeout — skript ichidagi `query.run` uchun kontekst chegarasi
+// (so'rov konsolidagi bilan bir xil).
+func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
+	target, err := s.lookupDocument(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req basedOnRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	if req.Source == "" || req.SourceID == "" {
+		writeError(w, fmt.Errorf("\"source\" (manba hujjat turi) va \"source_id\" majburiy"))
+		return
+	}
+
+	// Ruxsat: nishon hujjat sxemada AYNAN shu manbadan kiritilishi e'lon qilinganmi.
+	var script string
+	var srcDef *metadata.DocumentDef
+	for _, b := range target.BasedOn {
+		src, ok := b.Source()
+		if !ok || !strings.EqualFold(src.Name, req.Source) {
+			continue
+		}
+		script, srcDef = b.FillScript, src
+	}
+	if srcDef == nil {
+		writeError(w, fmt.Errorf("document %q %q asosida kiritilmaydi (sxemada based_on yo'q)", target.Name, req.Source))
+		return
+	}
+
+	header, sections, err := s.fetchDocument(r.Context(), srcDef, req.SourceID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	// Manba hujjatni o'qish ruxsati va RLS doirasi (nishonga yozish ruxsati bunga yetmaydi).
+	if p := principalOf(r); !p.can(metadata.PermDocuments, srcDef.Name, metadata.ActionRead) ||
+		!p.scope(metadata.PermDocuments, srcDef.Name, metadata.ActionRead).matches(header.Fields) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "topilmadi", "code": "not_found"})
+		return
+	}
+	src := make(map[string]any, len(header.Fields)+1)
+	for k, v := range header.Fields {
+		src[k] = v
+	}
+	src["id"] = header.ID
+	srcSections := make(map[string][]map[string]any, len(sections))
+	for name, rows := range sections {
+		srcSections[name] = rows
+	}
+
+	consts, err := s.scriptConstants(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	res, err := businesslogic.RunFill(s.reg(), script, businesslogic.FillContext{
+		Target:    target,
+		Source:    src,
+		Sections:  srcSections,
+		Query:     s.scriptQuery(r.Context()),
+		Constants: consts,
+	})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"header":   res.Header,
+		"sections": res.Sections,
+		"based_on": map[string]any{"source": srcDef.Name, "source_id": req.SourceID},
+	})
+}
+
+// scriptQuery — "asosida kiritish" skriptidagi `query.run(...)` uchun (posting'dagi
+// bilan bir xil qoida: faqat o'qish, natija chegarasi bilan).
+func (s *Server) scriptQuery(ctx context.Context) businesslogic.QueryRunner {
+	return func(src string, args map[string]interface{}) ([]businesslogic.QueryRow, error) {
+		res, err := query.Run(ctx, s.Store, s.reg(), src, args, storage.QueryOptions{MaxRows: fillQueryMaxRows})
+		if err != nil {
+			return nil, err
+		}
+		rows := make([]businesslogic.QueryRow, len(res.Rows))
+		for i, vals := range res.Rows {
+			row := make(businesslogic.QueryRow, len(res.Columns))
+			for j, c := range res.Columns {
+				if j >= len(vals) {
+					break
+				}
+				v := vals[j]
+				if c.Type.Kind == storage.ValDecimal {
+					if str, ok := v.(string); ok {
+						d, derr := decimal.NewFromString(str)
+						if derr != nil {
+							return nil, fmt.Errorf("%q ustuni: decimal tahlil qilinmadi (%q)", c.Name, str)
+						}
+						v = d
+					}
+				}
+				row[c.Name] = v
+			}
+			rows[i] = row
+		}
+		return rows, nil
+	}
+}
+
+// fillQueryMaxRows — to'ldirish skriptidagi `query.run` uchun qator chegarasi
+// (posting'dagi scriptQueryMaxRows bilan bir xil sabab: bu oqimda minglab qator
+// olib kelish deyarli har doim xato belgisi).
+const fillQueryMaxRows = 10000

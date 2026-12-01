@@ -1,0 +1,90 @@
+package sqlite
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Obyekt tarixi (2026-12-01, storage.EventLog): irmoq_events jadvali birinchi murojaatda yaratiladi.
+const eventsDDL = "CREATE TABLE IF NOT EXISTS irmoq_events (id TEXT PRIMARY KEY, kind TEXT NOT NULL, object TEXT NOT NULL, " +
+	"object_id TEXT NOT NULL, action TEXT NOT NULL, user_name TEXT NOT NULL, at TEXT NOT NULL, detail TEXT NOT NULL)"
+const eventsIdx = "CREATE INDEX IF NOT EXISTS idx_irmoq_events_object ON irmoq_events (object_id)"
+
+func (e *Engine) ensureEvents(ctx context.Context) error {
+	e.eventsOnce.Do(func() {
+		if _, e.eventsErr = e.db.ExecContext(ctx, eventsDDL); e.eventsErr == nil {
+			_, e.eventsErr = e.db.ExecContext(ctx, eventsIdx)
+		}
+	})
+	return e.eventsErr
+}
+
+// AppendEvent — storage.EventLog.
+func (e *Engine) AppendEvent(ctx context.Context, ev storage.ObjectEvent) error {
+	if err := e.ensureEvents(ctx); err != nil {
+		return err
+	}
+	if ev.ID == "" {
+		ev.ID = uuid.Must(uuid.NewV7()).String()
+	}
+	if ev.At.IsZero() {
+		ev.At = time.Now()
+	}
+	_, err := e.db.ExecContext(ctx, "INSERT INTO irmoq_events (id, kind, object, object_id, action, user_name, at, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		ev.ID, ev.Kind, ev.Object, ev.ObjectID, ev.Action, ev.User, ev.At.UTC().Format(time.RFC3339Nano), ev.Detail)
+	return err
+}
+
+// ListEvents — storage.EventLog.
+func (e *Engine) ListEvents(ctx context.Context, kind, object, objectID string, limit int) ([]storage.ObjectEvent, error) {
+	if err := e.ensureEvents(ctx); err != nil {
+		return nil, err
+	}
+	if limit <= 0 || limit > 1000 {
+		limit = 200
+	}
+	rows, err := e.db.QueryContext(ctx, "SELECT id, kind, object, object_id, action, user_name, at, detail FROM irmoq_events "+
+		"WHERE object_id = ? AND kind = ? AND object = ? ORDER BY id DESC LIMIT ?", objectID, kind, object, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []storage.ObjectEvent
+	for rows.Next() {
+		var ev storage.ObjectEvent
+		var at string
+		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Object, &ev.ObjectID, &ev.Action, &ev.User, &at, &ev.Detail); err != nil {
+			return nil, err
+		}
+		ev.At, _ = time.Parse(time.RFC3339Nano, at)
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
+// AllEvents — storage.EventsLister.
+func (e *Engine) AllEvents(ctx context.Context) ([]storage.ObjectEvent, error) {
+	if err := e.ensureEvents(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := e.db.QueryContext(ctx, "SELECT id, kind, object, object_id, action, user_name, at, detail FROM irmoq_events ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []storage.ObjectEvent
+	for rows.Next() {
+		var ev storage.ObjectEvent
+		var at string
+		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Object, &ev.ObjectID, &ev.Action, &ev.User, &at, &ev.Detail); err != nil {
+			return nil, err
+		}
+		ev.At, _ = time.Parse(time.RFC3339Nano, at)
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}

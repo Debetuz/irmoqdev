@@ -1,0 +1,16 @@
+kind: catalog
+name: Currencies
+# Multi-valyuta "core" namunasi (CLAUDE.md, "Ochiq ziddiyatlar" #6, 2026-09-05
+# hal qilindi): ISO 4217 alpha-3 kod konvensiyasi. Har L10n paket buni qayta
+# ixtiro qilmasin — shu Catalog + InformationRegister.ExchangeRates juftligi
+# markaziy andoza sifatida ishlatiladi.
+attributes:
+  - name: code
+    type: string
+    length: 3 # ISO 4217 alpha-3, masalan UZS, USD, EUR
+    indexed: true
+  - name: title
+    type: string
+    length: 50
+  - name: decimal_places
+    type: int # ISO 4217 "minor unit" — aksariyati 2, ba'zilari 0 yoki 3

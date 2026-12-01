@@ -1,0 +1,16 @@
+kind: role
+name: Storekeeper
+description: Warehouse operations - receipts and stock
+synonyms: {ru: "Кладовщик", uz-Cyrl: "Омборчи", uz-Latn: "Omborçi", en: "Storekeeper"}
+permissions:
+  catalogs:
+    Items: [read, write]
+    Units: [read]
+    Counterparties: [read]
+  documents:
+    Receipt: [read, write, post]
+  registers:
+    Stock: [read]
+  reports:
+    StockByItem: [run]
+    StockByMonth: [run]

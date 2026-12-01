@@ -1,0 +1,18 @@
+kind: catalog
+name: Items
+attributes:
+  - name: code
+    type: string
+    length: 20
+    indexed: true
+  - name: title
+    type: string
+    length: 150
+  - name: unit
+    type: ref
+    ref: Catalog.Units
+  - name: is_service
+    type: bool
+  - name: characteristics_chart
+    type: ref
+    ref: ChartOfCharacteristics.ItemProperties

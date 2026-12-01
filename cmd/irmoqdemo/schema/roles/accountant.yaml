@@ -1,0 +1,22 @@
+kind: role
+name: Accountant
+description: Read-only access to all data, reports and the query console
+synonyms: {ru: "Бухгалтер", uz-Cyrl: "Бухгалтер", uz-Latn: "Buxgalter", en: "Accountant"}
+permissions:
+  catalogs:
+    "*": [read]
+  documents:
+    "*": [read]
+  registers:
+    "*": [read]
+  info_registers:
+    "*": [read]
+  accounting_registers:
+    "*": [read]
+  charts:
+    "*": [read]
+  reports:
+    "*": [run]
+  dashboards:
+    "*": [run]
+  system: [query]

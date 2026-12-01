@@ -1,0 +1,64 @@
+kind: document
+name: Transfer
+synonyms: {ru: "Перемещение товаров", uz-Cyrl: "Товар кўчириш", uz-Latn: "Tovar köçiriş", en: "Stock transfer"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: from_warehouse
+    synonyms: {ru: "Склад-отправитель", uz-Cyrl: "Қайси омбордан", uz-Latn: "Qaysi ombordan", en: "From warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: to_warehouse
+    synonyms: {ru: "Склад-получатель", uz-Cyrl: "Қайси омборга", uz-Latn: "Qaysi omborga", en: "To warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+numbering:
+  prefix: "KO-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches]
+script_inline: |
+  // Ko'chirish: partiyalar o'z sanasi va tannarxi bilan boshqa omborga o'tadi (FIFO saqlanadi).
+  fifo := import("fifo")
+  zero := decimal("0")
+  if header.from_warehouse == header.to_warehouse { reject("Bir omborning o'ziga ko'chirib bo'lmaydi") }
+  need := {}
+  order := []
+  for row in rows {
+      q := decimal(row.quantity)
+      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if is_undefined(need[row.item]) { need[row.item] = q; order = append(order, row.item) } else { need[row.item] = need[row.item] + q }
+  }
+  lots := {}
+  for item in order {
+      list := fifo.lots(balances.Batches.list({item: item, warehouse: header.from_warehouse}))
+      if fifo.available(list, zero) < need[item] {
+          found := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
+          reject("Omborda yetarli emas: " + found[0].t + " — kerak " + string(need[item]) + ", bor " + string(fifo.available(list, zero)))
+      }
+      lots[item] = list
+  }
+  for row in rows {
+      qty := decimal(row.quantity)
+      got := fifo.take(lots[row.item], qty, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.from_warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+          movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.to_warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.from_warehouse, quantity: qty})
+      movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.to_warehouse, quantity: qty})
+  }

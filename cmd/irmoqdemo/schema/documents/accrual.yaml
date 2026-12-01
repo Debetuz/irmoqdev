@@ -1,0 +1,35 @@
+kind: document
+name: Accrual
+synonyms: {ru: "Начисление", uz-Cyrl: "Ҳисобланган ҳақ", uz-Latn: "Hisoblangan haq", en: "Accrual"}
+header:
+  - name: employee
+    synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+    type: ref
+    ref: Catalog.Employees
+  - name: calc_type
+    synonyms: {ru: "Вид расчёта", uz-Cyrl: "Ҳисоб тури", uz-Latn: "Hisob turi", en: "Calculation type"}
+    type: enum
+    values: [Salary, SickLeave, Vacation]
+  - name: date_from
+    synonyms: {ru: "С", uz-Cyrl: "Дан", uz-Latn: "Dan", en: "From"}
+    type: timestamp
+  - name: date_to
+    synonyms: {ru: "По", uz-Cyrl: "Гача", uz-Latn: "Gaça", en: "To"}
+    type: timestamp
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+numbering:
+  prefix: "HIS-"
+  length: 6
+  period: year
+post_calc_registers: [Payroll]
+script_inline: |
+  // Hisob-kitob yozuvi: tur, davr, xodim, summa. Kunlar soni — davr uzunligi (taxminiy: kun hisobi skriptda).
+  calculations.Payroll.add({
+      calculation_type: header.calc_type,
+      period_start: header.date_from, period_end: header.date_to,
+      employee: header.employee, amount: decimal(header.amount), days: 0
+  })

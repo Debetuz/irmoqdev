@@ -1,0 +1,11 @@
+kind: report
+name: StockByMonth
+synonyms: {ru: "Движение по месяцам (итого)", uz-Cyrl: "Ойлик ҳаракат (жами)", uz-Latn: "Oylik harakat (jami)", en: "Monthly movement (total)"}
+title: Oylik harakat (jami)
+source: Register.Stock
+group_by: [period:month]
+totals: [quantity]
+chart:
+  type: bar
+  label: period
+  value: quantity

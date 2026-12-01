@@ -1,0 +1,19 @@
+kind: role
+name: ExpenseAccountant
+description: Accountant who sees only entries touching expense accounts (accounting register row-level access example)
+synonyms: {ru: "Бухгалтер по расходам", uz-Cyrl: "Харажатлар бухгалтери", uz-Latn: "Xarajatlar buxgalteri", en: "Expense accountant"}
+permissions:
+  accounting_registers:
+    Journal: [read]
+  charts:
+    Main: [read]
+  reports:
+    JournalByDebit: [run]
+# Buxgalteriya registri RLS: provodka ko'rinadi, agar debet YOKI kredit hisobi ruxsat etilganlardan
+# bo'lsa (guruh hisob — avlodlari bilan). Hisoblar ro'yxati qat'iy (`accounts`) yoki foydalanuvchi
+# atributidan (`accounts_attr`, vergul bilan ajratilgan) bo'lishi mumkin.
+row_access:
+  accounting_registers:
+    Journal:
+      - accounts: ["9400"]
+      - accounts_attr: extra_accounts

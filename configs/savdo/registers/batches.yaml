@@ -1,0 +1,34 @@
+# Partiyalar (FIFO tannarx). Partiya = kirim sanasi (batch_date; OneBase: ДатаПоставки).
+# Kirim, inventarizatsiya ortig'i va xaridordan qaytarish yangi partiya ochadi; sotuv,
+# ko'chirish va hisobdan chiqarish eng eski partiyadan oladi (modules/fifo.tengo).
+# lock_by: qulf (tovar, ombor) bo'yicha — sotuv shu juftlikdagi BARCHA partiyalarni
+# o'qiydi, shuning uchun partiya darajasidagi har yozuv ham shu qulfni oladi.
+kind: register
+name: Batches
+synonyms: {ru: "Партии товаров", uz-Cyrl: "Товар партиялари", uz-Latn: "Tovar partiyalari", en: "Batches"}
+type: balance
+dimensions:
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+  - name: batch_date
+    synonyms: {ru: "Дата партии", uz-Cyrl: "Партия санаси", uz-Latn: "Partiya sanasi", en: "Batch date"}
+    type: timestamp
+lock_order: [item, warehouse, batch_date]
+lock_by: [item, warehouse]
+resources:
+  - name: quantity
+    synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+    type: decimal
+    precision: 18
+    scale: 3
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

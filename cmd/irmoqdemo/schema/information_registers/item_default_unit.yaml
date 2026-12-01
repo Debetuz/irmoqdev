@@ -1,0 +1,16 @@
+kind: information_register
+name: ItemDefaultUnit
+synonyms: {ru: "Единица по умолчанию", uz-Cyrl: "Одатий бирлик", uz-Latn: "Odatiy birlik", en: "Default unit"}
+# Noperiodik registr + audit_trail: har o'zgarish (kim, qachon, nima: eski -> yangi) sys_audit_log'ga yoziladi (GoBD/SOX).
+periodic: false
+audit_trail: true
+dimensions:
+  - name: item
+    synonyms: {ru: "Товар", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+fields:
+  - name: unit
+    synonyms: {ru: "Единица", uz-Cyrl: "Бирлик", uz-Latn: "Birlik", en: "Unit"}
+    type: ref
+    ref: Catalog.Units

@@ -1,0 +1,4 @@
+kind: subconto_type
+name: Counterparties
+# Polimorf: shu subconto turi HAM Counterparties'ga HAM Contracts'ga ishora qila oladi.
+allowed_refs: [Catalog.Counterparties, Catalog.Contracts]

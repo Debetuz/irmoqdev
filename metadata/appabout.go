@@ -1,0 +1,108 @@
+package metadata
+
+import (
+	"regexp"
+	"strings"
+)
+
+// "Dastur haqida" ma'lumotlari (B44, 2026-12-01; 1C "О программе"): `kind: app` da
+// vendor/version/copyright/website/edition, pullik nashr qatlami uchun esa kichik
+// `kind: app_edition` (nashr nomi va relizni asos app.yaml'ni nusxalamasdan almashtiradi).
+//
+//	kind: app_edition
+//	edition: {ru: "Управленческий учет", uz-Latn: "Boşqaruv hisobi", en: "Management accounting"}
+//	version: "1.0.0"
+
+// appVersionRe - reliz raqami: nuqta bilan ajratilgan 2..4 ta raqam ("1.0", "1.0.0", "1.0.0.1").
+var appVersionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,3}$`)
+
+// AppEditionDef - `kind: app_edition` (bitta fayl, ixtiyoriy): app.edition/app.version'ni almashtiradi.
+type AppEditionDef struct {
+	Edition LocalizedString
+	Version string
+}
+
+type rawAppEdition struct {
+	Kind    string            `yaml:"kind"`
+	Edition map[string]string `yaml:"edition"`
+	Version string            `yaml:"version"`
+}
+
+// checkAppVersion - bo'sh bo'lishi mumkin; aks holda 2..4 ta nuqta bilan ajratilgan raqam.
+func checkAppVersion(el errorList, owner, v string) string {
+	if v == "" {
+		return ""
+	}
+	if !appVersionRe.MatchString(v) {
+		el.addf("version", "%s: version %q noto'g'ri - nuqta bilan ajratilgan 2-4 ta raqam bo'lishi kerak (masalan 1.0.0)", owner, v)
+		return ""
+	}
+	return v
+}
+
+// checkAppWebsite - bo'sh yoki http:// / https:// bilan boshlanadigan manzil.
+func checkAppWebsite(el errorList, v string) string {
+	if v == "" {
+		return ""
+	}
+	if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
+		el.addf("website", "App: website %q http:// yoki https:// bilan boshlanishi kerak", v)
+		return ""
+	}
+	return v
+}
+
+// parseAppAbout - rawApp'ning "dastur haqida" maydonlarini AppDef'ga o'tkazadi.
+func parseAppAbout(el errorList, ra rawApp, app *AppDef) {
+	app.Vendor = ra.Vendor
+	app.Copyright = ra.Copyright
+	app.Website = checkAppWebsite(el, ra.Website)
+	app.Version = checkAppVersion(el, "App", ra.Version)
+	app.Edition = parseSynonyms(el, "edition", "App.edition", ra.Edition)
+	app.Logo = checkAppImage(el, "logo", ra.Logo)
+	app.Icon = checkAppImage(el, "icon", ra.Icon)
+}
+
+// checkAppImage - sxema ichidagi nisbiy yo'l: .svg yoki .png, ".." va mutlaq yo'lsiz.
+// Fayl mavjudligi LoadFS oxirida tekshiriladi (checkAppImageFiles).
+func checkAppImage(el errorList, field, v string) string {
+	if v == "" {
+		return ""
+	}
+	low := strings.ToLower(v)
+	if strings.HasPrefix(v, "/") || strings.Contains(v, "\\") || strings.Contains(v, "..") || strings.Contains(v, ":") ||
+		!(strings.HasSuffix(low, ".svg") || strings.HasSuffix(low, ".png")) {
+		el.addf(field, "App: %s %q - sxema ichidagi nisbiy .svg yoki .png yo'l bo'lishi kerak", field, v)
+		return ""
+	}
+	return v
+}
+
+func parseAppEdition(el errorList, re rawAppEdition) *AppEditionDef {
+	e := &AppEditionDef{
+		Edition: parseSynonyms(el, "edition", "AppEdition.edition", re.Edition),
+		Version: checkAppVersion(el, "AppEdition", re.Version),
+	}
+	if e.Edition == nil && e.Version == "" {
+		el.addf("edition", "AppEdition: edition yoki version ko'rsatilishi kerak")
+		return nil
+	}
+	return e
+}
+
+// applyAppEdition - app_edition app.edition/app.version'ni almashtiradi (faqat ko'rsatilganini).
+func applyAppEdition(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	if reg.AppEdition == nil {
+		return
+	}
+	if reg.App == nil {
+		el.withFile(fileOf["AppEdition.edition"]).addf("kind", "kind: app_edition uchun kind: app fayli kerak")
+		return
+	}
+	if reg.AppEdition.Edition != nil {
+		reg.App.Edition = reg.AppEdition.Edition
+	}
+	if reg.AppEdition.Version != "" {
+		reg.App.Version = reg.AppEdition.Version
+	}
+}

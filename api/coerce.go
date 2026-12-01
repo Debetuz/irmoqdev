@@ -1,0 +1,161 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/shopspring/decimal"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+// coerceFields — JSON'dan kelgan xom qiymatlar xaritasini (decodeJSONFields
+// — sonlar json.Number sifatida) storage.Record.Fields kutgan Go-native
+// qiymatlarga aylantiradi, FieldDef.Type bo'yicha:
+//
+//	TypeDecimal              -> JSON MATN ("123.45") kutiladi, string qoladi
+//	                             (AGENTS.md rule 1'ning HTTP chegarasidagi
+//	                             davomi: JSON SON — hatto "123.45" ko'rinsa
+//	                             ham — bu yerda ATAYLAB rad etiladi, aks
+//	                             holda mijoz float64 IEEE-754 aniqlik
+//	                             yo'qotishini JSON marshal qilishdan OLDIN
+//	                             qilgan bo'lishi mumkin edi — buni Go
+//	                             darajasida keyin ushlab bo'lmaydi).
+//	TypeInt64                -> JSON SON (json.Number), butun son bo'lishi
+//	                             shart (kasr qismi bo'lsa — xato).
+//	TypeBool                 -> JSON bool.
+//	TypeTimestamp             -> JSON MATN, RFC3339 (yoki RFC3339Nano).
+//	TypeString/UUID/Ref/Enum -> JSON matn.
+//
+// known — maydon nomi -> FieldDef xaritasi (chaqiruvchi CatalogDef.Attr,
+// DocumentDef.Header va h.k. orqali oldindan tuzadi). Noma'lum kalit —
+// darhol xato (AI/mijoz tipografik xatosini yashirmaslik uchun — document
+// paketidagi errUnknownField bilan bir xil falsafa).
+func coerceFields(known map[string]metadata.FieldDef, raw map[string]any) (map[string]any, error) {
+	out := make(map[string]any, len(raw))
+	for name, v := range raw {
+		f, ok := known[name]
+		if !ok {
+			return nil, fmt.Errorf("noma'lum maydon %q", name)
+		}
+		if f.Optional && f.Type != metadata.TypeString && (v == nil || v == "") {
+			out[name] = nil // ixtiyoriy maydon bo'sh — NULL (2026-12-01, O5)
+			continue
+		}
+		cv, err := coerceValue(f, v)
+		if err != nil {
+			return nil, fmt.Errorf("maydon %q: %w", name, err)
+		}
+		out[name] = cv
+	}
+	return out, nil
+}
+
+func coerceValue(f metadata.FieldDef, v any) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	if ch, ok := f.RefChartOfCharacteristics(); ok && f.Type == metadata.TypeRef {
+		return coerceCharValues(ch, v)
+	}
+	switch f.Type {
+	case metadata.TypeDecimal:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("decimal — JSON MATN sifatida berilishi shart (masalan \"123.45\"), olingan JSON turi: %s", jsonKindOf(v))
+		}
+		if _, err := decimal.NewFromString(s); err != nil {
+			return nil, fmt.Errorf("decimal matn sifatida tahlil qilinmadi (%q): %w", s, err)
+		}
+		return s, nil
+
+	case metadata.TypeInt64:
+		n, ok := v.(json.Number)
+		if !ok {
+			return nil, fmt.Errorf("int — JSON SON sifatida berilishi shart, olingan JSON turi: %s", jsonKindOf(v))
+		}
+		i, err := n.Int64()
+		if err != nil {
+			return nil, fmt.Errorf("butun songa aylantirib bo'lmadi (%q): %w", n.String(), err)
+		}
+		return i, nil
+
+	case metadata.TypeBool:
+		b, ok := v.(bool)
+		if !ok {
+			return nil, fmt.Errorf("bool kutilgandi, olingan JSON turi: %s", jsonKindOf(v))
+		}
+		return b, nil
+
+	case metadata.TypeTimestamp:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("timestamp — JSON MATN (RFC3339) sifatida berilishi shart, olingan JSON turi: %s", jsonKindOf(v))
+		}
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			if t2, err2 := time.Parse(time.RFC3339Nano, s); err2 == nil {
+				return t2, nil
+			}
+			return nil, fmt.Errorf("RFC3339 sana/vaqt sifatida tahlil qilinmadi (%q): %w", s, err)
+		}
+		return t, nil
+
+	case metadata.TypeString, metadata.TypeUUID, metadata.TypeRef:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("matn kutilgandi, olingan JSON turi: %s", jsonKindOf(v))
+		}
+		return s, nil
+
+	case metadata.TypeEnum:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("matn (enum) kutilgandi, olingan JSON turi: %s", jsonKindOf(v))
+		}
+		valid := false
+		for _, allowed := range f.Values {
+			if allowed == s {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return nil, fmt.Errorf("%q — ruxsat etilmagan qiymat (mumkin bo'lganlar: %v)", s, f.Values)
+		}
+		return s, nil
+
+	default:
+		return nil, fmt.Errorf("noma'lum DataType: %v", f.Type)
+	}
+}
+
+func jsonKindOf(v any) string {
+	switch v.(type) {
+	case string:
+		return "matn"
+	case json.Number:
+		return "son"
+	case bool:
+		return "bool"
+	case []any:
+		return "massiv"
+	case map[string]any:
+		return "obyekt"
+	case nil:
+		return "null"
+	default:
+		return fmt.Sprintf("%T", v)
+	}
+}
+
+// fieldMap — FieldDef ro'yxatini nom->FieldDef xaritasiga aylantiradi
+// (coerceFields uchun qulaylik).
+func fieldMap(fields []metadata.FieldDef) map[string]metadata.FieldDef {
+	m := make(map[string]metadata.FieldDef, len(fields))
+	for _, f := range fields {
+		m[f.Name] = f
+	}
+	return m
+}

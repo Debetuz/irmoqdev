@@ -1,0 +1,4274 @@
+# IRMOQ — loyiha xotirasi (CLAUDE.md)
+
+**2026-09-05'dan boshlab: `AGENTS.md` (repozitoriy ildizida) — ASOSIY,
+ko'p-vositali (Cursor, Antigravity/Gemini CLI, Codex, Copilot, va h.k.)
+ko'rsatma fayli.** U qisqa va inglizcha (chunki GitHub'dagi har qanday
+til/vosita uchun universal bo'lishi kerak). Shu fayl (CLAUDE.md) — Claude
+Code/Cowork uchun ko'zda tutilgan, TO'LIQ, sanalangan qaror tarixi va
+"nega" izohlari — AGENTS.md'dagi qoidalarning HAMMASI shu yerda ham bor
+(ko'proq tafsilot bilan), shuning uchun ikkalasi ham bir-biriga zid emas,
+faqat batafsillik darajasi farq qiladi. Yangi qoida qo'shilsa — ikkalasiga
+ham (mos darajada) yoziladi.
+
+Bu fayl har safar shu papkada ishlash boshlanganda avtomatik o'qiladi
+(Claude Code / Agent SDK konvensiyasi). Maqsad — Master Decision Log'dagi
+muzlatilgan qarorlarni va arxitektura intizomini SUHBAT TARIXIGA emas,
+REPOZITORIYGA bog'lab qo'yish, shunda keyingi har qanday sessiya (shu jumladan
+xotirasiz yangi Claude sessiyasi) buni qayta kashf qilishga majbur bo'lmaydi.
+
+## Loyiha nima
+
+IRMOQ — Go + Tengo + PostgreSQL/SQLite platformasi, 1C:Enterprise'ning
+30 yillik biznes mantig'ini (Metadata, Итоги/Totals, Кетма-кетлик/Sequence,
+Проведение/Posting, dependency trees) AI agent qatlami bilan qayta quradi.
+
+**Hozirgi holat (2026-10-01):** IRMOQ ishlaydigan mahsulot. Bu bo'lim 2026-09-05'da
+"kutubxonalar xolos, server/UI yo'q" deb yozilgan edi — bu ENDI ESKIRGAN; quyidagi
+bo'limlar (Bosqich A–F va undan keyingilar) tarixni beradi. Qisqa xulosa: metadata
+(13 `kind:`), storage (PostgreSQL + SQLite; 7 ta `kind:`ga jadval bor), businesslogic/
+posting/document (Tengo, proводка, Unpost), so'rov tili (`query/`), HTTP/JSON API +
+o'rnatilgan veb-UI, Konfigurator, Launcher, `irmoq-build` (sxema -> bitta .exe, ixtiyoriy
+native oyna), i18n (ru/uz-Latn/uz-Cyrl/en + til paketlari). **Hali yo'q:** 6 ta `kind:`ning
+storage/API qatlami (ПВХ, processor, task, hisob-kitob, mapping runtime), uzluksiz
+(gapless) raqamlash, rollar/ruxsatlar (RBAC/RLS), audit izi. To'liq, joriy reja: `ROADMAP.md`.
+
+## Asosiy falsafa — BUZILMAYDIGAN qoida
+
+**Mamlakat/biznesga xos qoida HECH QACHON Go tipida qotirilmaydi.** Har doim:
+mamlakat/soha o'ziga xosligi = YAML (sxema) + Tengo (mantiq) = MA'LUMOT, kod
+emas. `metadata` qatlami faqat "nima yozish kerak"ni biladi, `storage` faqat
+"qanday yozish kerak"ni. Buxgalteriya hisob rejasi, subconto, hisob-kitob
+turlari, valyuta — bularning hech biri Go structida qotirilmaydi, hammasi
+foydalanuvchi YAML fayllarida e'lon qilinadi.
+
+Bu qoida 2026-08-21'dagi xalqaro (nafaqat MDH — Turkiya, Saudiya, AQSH,
+Yaponiya, Germaniya) SMB tahlilida qayta tasdiqlandi: yadroni QAYTA QURISH
+shart emas, chunki u boshidanoq hech qanday mamlakat mantig'ini bilmaydi.
+
+## Qatlamlar
+
+```
+Business Logic ──▶ Metadata Engine ("nima yozish kerak") ──▶ StorageEngine ("qanday yozish kerak")
+                         (metadata/)                              (storage/, storage/postgres/)
+```
+
+Bog'lanish — neytral `storage.Record`/`Query` structlari va neytral xato
+tiplari orqali (`storage.ErrDuplicate`, `ErrNotFound`, `ErrStaleState`,
+`ErrInsufficientStock`, `ErrAppendOnly`). Yuqori qatlam pastki qatlamning
+SQL/dialekt tafsilotlarini bilmaydi.
+
+`metadata` yuklash oqimi qat'iy uch bosqichli: **Parse → Link → Finalize**.
+Link'da topilmagan har qanday havola fail-fast (server ishga tushmaydi,
+runtime'da emas). Lookup map'lar (`attrMap`, `dimMap`, ...) FAQAT Link
+tugagandan KEYIN quriladi — buni `TestFinalize_MapCopiesCarryResolvedPointer`
+qo'riqlaydi.
+
+## MVP Faza 1 — skop
+
+Faqat markaziy PostgreSQL, client-server (2026-08-20 muzlatilgan qaror).
+Faza 2 = SQLite (modernc.org/sqlite).
+
+**MVP'dan TASHQARIDA** (qayta so'ralmasin, allaqachon hal qilingan):
+WebAssembly (WASM), vizual skripting/low-code, native Go plagin, Vue 3
+frontend, to'liq taqsimlangan sinxronizatsiya ijrosi (dizayn qaror sifatida
+yozilgan, kodlanmagan). 2026-09-14: build bosqichisiz, dasturga o'rnatilgan
+oddiy veb-UI foydalanuvchi tasdig'i bilan qurildi (fayl oxiridagi "O'rnatilgan
+veb-interfeys QURILDI" bo'limi) — Vue/Node tulcheyni hamon tashqarida.
+
+## Opt-in kafolati — "pay-as-you-go" mexanizmi
+
+`SchemaRegistry`da har bir `kind` uchun alohida `map[string]*XxxDef` bor.
+Agar foydalanuvchi YAML'ida biror kind fayli BO'LMASA — o'sha map bo'sh
+qoladi, `storage/postgres.GenerateDDL` o'sha kind ustidan aylanmaydi,
+BIRORTA HAM jadval yaratilmaydi. Bu — nazariya emas, testlangan mexanizm.
+
+**Natija:** oddiy buxgalteriya dasturi faqat o'zi ishlatgan kind'larning
+jadvalini oladi, qolgan 10+ kind mavjud emasdek ishlaydi. Runtime/sxema
+narxi har doim NOL bo'lishi kerak — yangi kind qo'shilganda shuni tekshirish
+shart.
+
+## Yangi top-daraja `kind:` qo'shishdan OLDIN — cheklov ro'yxati
+
+1. Bu MUSTAQIL obyekt bo'lishi shartmi, yoki mavjud kind'ning YAML'iga
+   bo'lim/maydon sifatida joylashtirish mumkinmi? (Har yangi g'oya avtomatik
+   yangi top-daraja `kind` bo'lishi shart emas.)
+2. Yangi Go tipi haqiqatan kerakmi, yoki mavjud `FieldDef`/`parseFields`
+   qayta ishlatilsa bo'ladimi? (`CatalogDef.Attributes`,
+   `ChartOfCharacteristicsDef.Characteristics`, `ProcessorDef.Params` —
+   barchasi bitta mexanizmni qayta ishlatadi, bu namuna.)
+3. Buni ishlatmagan foydalanuvchiga qo'shimcha runtime/sxema narxi
+   qo'shiladimi? Javob har doim "yo'q" bo'lishi kerak (yuqoridagi bandga
+   qarang).
+4. README'da qaysi qatlamga tushadi — "Asosiy beshlik" mi, "Xalqaro/murakkab
+   kengaytma" mi (pastga qarang)?
+
+## Hujjatlashtirish qatlami — README ikki bosqichli bo'lishi kerak
+
+**Asosiy beshlik** (oddiy buxgalteriya/savdo dasturi uchun yetarli):
+`catalog`, `document`, `register`, `chart_of_accounts`, `accounting_register`.
+
+**Xalqaro/murakkab kengaytmalar** (faqat kerak bo'lganda o'qiladi):
+`information_register`, `chart_of_characteristics`, `processor`, `task`,
+`chart_of_calculations`, `calculation_register`, `subconto_type`.
+
+## Hozirgi kind inventari (metadata/loader.go, 2026-08-21 holatiga ko'ra)
+
+| `kind:`                     | Nima                                                                                    | Fayl            |
+| --------------------------- | --------------------------------------------------------------------------------------- | --------------- |
+| `catalog`                   | Spravochnik (1С: Справочник)                                                            | types.go        |
+| `register`                  | Jamg'aruvchi registr (Balance/Turnover, 1С: Регистр накопления)                         | types.go        |
+| `information_register`      | Ma'lumot registri, `Periodic bool` (periodik/nоperiodik, §6.3)                          | types.go        |
+| `document`                  | Hujjat (1С: Документ), `post_registers`+Tengo, `based_on`+fill skript, `states` (§10.1) | types.go        |
+| `chart_of_characteristics`  | ПВХ — dinamik xususiyatlar (EAV-shaklidagi), qarang "Ochiq ziddiyatlar"                 | types.go        |
+| `processor`                 | Обработка — bazada saqlanmaydigan algoritm                                              | processors.go   |
+| `task`                      | Ички Топшириқ (§10.2), Document'ga o'xshash, `completed` implicit                       | tasks.go        |
+| `chart_of_calculations`     | ПВР — hisob-kitob turlari + Вытесняющие grafigi                                         | calculations.go |
+| `calculation_register`      | Регистр расчета (ChartOfCalculations bilan bog'liq)                                     | calculations.go |
+| `subconto_type`             | Buxgalteriya: polimorf subconto turi                                                    | accounting.go   |
+| `chart_of_accounts`         | Hisoblar rejasi (ierarxiya, cheksiz subconto)                                           | accounting.go   |
+| `accounting_register`       | Provodka registri (Debet/Kredit, JSONB subconto)                                        | accounting.go   |
+| `chart_of_accounts_mapping` | Multi-COA tarjima sxemasi (N:1, to'liq qamrov majburiy, §4-band)                        | coa_mapping.go  |
+
+## Ochiq ziddiyatlar / hal qilinmagan savollar (2026-08-21 tahlilidan)
+
+Bular KOD YOZISHDAN OLDIN hal qilinishi kerak — qayta muhokama qilinmasin
+deb emas, balki QAROR HALI YO'Q deb belgilash uchun:
+
+1. ~~EAV vs "EAV'dan voz kechish."~~ **KONSEPTUAL ZIDDIYAT HAL QILINDI
+   (2026-09-05) — pastga "Qaror qilingan dizaynlar"ga qarang. Runtime
+   (StorageEngine JSONB DDL + validatsiya) hali QURILMAGAN — bu faqat
+   dizayn qarori, kod emas.**
+2. ~~ExternalSource / ExternalDataSource — ikki tavsif bir-biriga zid.~~
+   **ZIDDIYAT HAL QILINDI (2026-09-05) — pastga "Qaror qilingan
+   dizaynlar"ga qarang. §11 hamon Deferred, lekin endi ANIQ yo'nalish
+   bilan (FDW, jonli/erkin SQL EMAS).**
+3. ~~PeriodicRegisterDef — faqat periodik, "непериодический" holat yo'q.~~
+   **HAL QILINDI VA QURILDI (2026-08-21) — `InformationRegisterDef`,
+   pastga qarang. metadata qatlami tayyor; StorageEngine (DDL/UPSERT/audit
+   trigger) hali yo'q.**
+4. ~~Multi-COA mapping~~ **HAL QILINDI VA QURILDI (2026-09-05) —
+   `ChartOfAccountsMappingDef`, pastga "Qaror qilingan dizaynlar"ga qarang.
+   metadata qatlami tayyor va test qilingan; runtime (haqiqiy provodka
+   tarjimasi) hali yo'q.**
+5. **CalculationRegisterDef — BasePeriod va Перерасчет yo'q; runtime qismi
+   yo'q.** QISMAN QURILDI (2026-08-21): `CalculationTypeDef.TengoScript`
+   (formula matni, ixtiyoriy, `script`/`script_inline`) endi bor — metadata
+   qatlami tayyor, test qilingan. **Displaces grafida sikl tekshiruvi ham
+   QO'SHILDI (2026-09-05)** — `link()` bosqichida 3-holatli DFS, to'g'ridan-
+   to'g'ri va bilvosita siklni ham ushlaydi (`metadata/loader_test.go`da 2 ta
+   test). Hali YO'Q (ataylab, §6.1/6.2 bilan bir xil sabab, PostDocument
+   orkestratsiyasidan keyinga qoldirilgan): (a) BasePeriod/Перерасчет alohida
+   element sifatida, (b) kesishishlarni avtomatik aniqlash (runtime),
+   (c) Window Function orqali bazaviy davr yig'indisi (StorageEngine),
+   (d) formula skriptini BAJARISH (runtime).
+6. ~~Multi-valyuta~~ **HAL QILINDI VA YOZILDI (2026-09-05).** Birinchi
+   darajali `Currency`/`ExchangeRate` Go tipi ATAYLAB yo'q — mavjud
+   `Catalog`+`InformationRegisterDef` orqali "core" namunaviy sxema
+   qo'shildi: `Catalog.Currencies` (ISO 4217 alpha-3 `code`, `title`,
+   `decimal_places`) + `InformationRegister.ExchangeRates` (periodik,
+   `currency` → `Catalog.Currencies`, `rate` decimal). Testdata +
+   `TestLoadDir_MultiCurrency_CoreConvention` (`metadata/mechanisms_test.
+go`), to'liq hujjat `metadata/README.md`'da. Har L10n paket buni qayta
+   ixtiro qilmasligi kerak — mavjud registr/hujjatlarda valyuta maydoni
+   ISO 4217'ga mos bo'lsa, string(3) yoki ref ikkisi ham to'g'ri (tanlov
+   sxemaning ehtiyojiga bog'liq).
+
+## Qaror qilingan dizaynlar
+
+Bular MUZLATILGAN qarorlar. `metadata` qatlamidagi qismi QURILDI va TEST
+QILINDI (pastda "QURILDI" deb belgilangan); StorageEngine qismi hali yo'q —
+alohida "boshla" deyilgandagina boshlanadi.
+
+### §12 — Bazaviy obyektlar va Modulli Skaliruemost — TAHLIL YAKUNLANDI, TypeEnum QURILDI (2026-08-21)
+
+Har band alohida baholandi: **12.1** (Pay-as-you-go) — YANGI ISH YO'Q, bu
+allaqachon `SchemaRegistry`ning per-kind map'lari orqali tasdiqlangan
+fundamental xossa. **12.2** (Перечисления/Константалар) — QURILDI: `FieldDef.
+Type = TypeEnum` + mahalliy `Values []string` (nomlangan/qayta ishlatiladigan
+mustaqil `kind: enum` ATAYLAB YO'Q). `storage/postgres/ddl.go`:
+`pgColumnType`ga `TypeEnum` case qo'shildi (VARCHAR, eng uzun qiymatga mos),
+`pgEnumCheck()` funksiyasi CHECK cheklovini quradi, `fieldColumn()`ga
+ulandi. Shu bir xil `pgEnumCheck` orqali `documentDDL()` ham to'ldirildi:
+`Document.States` (§10.1) endi HAQIQATDA `state` ustunini generatsiya
+qiladi (VARCHAR + CHECK + birinchi holat DEFAULT) — bu ilgari faqat
+`reservedFieldNames`da qayd etilgan edi, endi storage darajasida ham
+ishlaydi. "Константалар" (global sozlamalar) — metadata'dan TASHQARIDA
+qoldirilishi qaror qilindi (kod yozilmadi, alohida config concern).
+**12.3** (Bulk Insert/COPY) — YANGI ISH YO'Q: `storage.Engine.BulkInsert`
+allaqachon mavjud va test qilingan (`storage/postgres/postgres.go`, COPY
+protokoli orqali). **12.4** (Virtual Scroll/Lazy Loading) — Vue3 bilan bir
+xil, MVP'dan tashqarida (qayta tasdiqlandi). **12.5** (Регистрларни сиқиш/
+runtime aggregatsiya) — PostDocument orkestratsiyasidan keyinga
+qoldirilgan (hali boshlanmagan, §6.1/6.2 bilan bir xil sabab).
+
+### InformationRegisterDef (2026-08-21, `PeriodicRegisterDef`ning o'rnini bosadi) — metadata qatlami QURILDI
+
+`metadata/types.go` (`InformationRegisterDef`, `SchemaRegistry.
+InformationRegisters`/`InformationRegister()`), `metadata/loader.go`
+(`kind: information_register`, `parseInformationRegister`, `periodic`/
+`audit_trail` YAML maydonlari, validatsiya), testdata
+(`information_registers/prices.yaml` — periodik, `item_default_warehouse.
+yaml` — nоperiodik+audit*trail), testlar (`TestLoadDir*
+InformationRegister_Periodic`, `\_NonPeriodic`) — hammasi tayyor va
+`go test -race ./...`toza. StorageEngine (DDL, UPSERT runtime,`sys_audit_log` trigger) — HALI YO'Q, quyidagi dizayn shunga yo'l-yo'riq:
+
+`PeriodicRegisterDef` → `InformationRegisterDef`ga nomi o'zgaradi, `Periodic
+bool` maydoni qo'shiladi (Go konvensiyasi: `IsPeriodic` emas, `Periodic`).
+
+- **Periodik (`Periodic: true`)** — o'zgarmaydi: `[period, dim...]` PK,
+  append-only (faqat INSERT), tarix jadvalning o'zida tabiiy saqlanadi,
+  `get_slice_last()` "muayyan sana holatiga" o'qish uchun. Misol: valyuta
+  kursi, narx.
+- **Nоperiodik (`Periodic: false`)** — 1С/OneBase'dagi HAQIQIY xulqqa mos:
+  `[dim...]` PK, UPSERT (`INSERT ... ON CONFLICT DO UPDATE`), jadvalda har
+  doim faqat 1 ta joriy qator. Bizning avvalgi "har doim append-only, texnik
+  timestamp bilan" g'oyasi RAD ETILDI — 1С/OneBase'ga ataylab moslashtirildi
+  (tezlik + soddalik uchun). Misol: "tovarning birlamchi ombori".
+- **`AuditTrail: bool`** (faqat nоperiodik uchun ma'noli, opt-in,
+  pay-as-you-go) — yoqilsa, `Update`/UPSERT paytida trigger orqali
+  `sys_audit_log`ga FAQAT diff (JSONB, o'zgargan ustunlar) yoziladi —
+  asosiy jadval o'qish tezligiga ta'sir qilmaydi (audit jadvaliga hech qanday
+  JOIN yo'q). Bu — GoBD/SOX audit talabini asosiy jadvalni append-only
+  qilmasdan qoplaydi.
+- **`sys_audit_log` sxemasi**: `id BIGSERIAL`, `table_name`, `record_pk
+JSONB` (HAR DOIM JSONB — composite dimension uchun, VARCHAR emas),
+  `action ENUM('UPDATE','DELETE')`, `diff JSONB`, `user_id UUID NULL`
+  (§26 RBAC qurilmaguncha NULL-ga ruxsat — bloklovchi bog'liqlik emas),
+  `created_at TIMESTAMPTZ`. Oylik `PARTITION BY RANGE(created_at)` + BRIN
+  indeks.
+- **Backend skopi**: `AuditTrail` faqat PostgreSQL-tier (partition+BRIN+
+  trigger SQLite'da yo'q/soddalashtirilgan — 2026-08-21 qaror).
+- **Cold archive (S3/Parquet, 12 oydan keyin)** — KECHIKTIRILGAN, MVP'dan
+  tashqarida (pastga, Deferred bo'limiga qarang).
+- **Jadval nomlash (muhim, kod ziddiyatini oldini olish uchun)**: `info_`
+  degan YANGI, mustaqil prefiks kerak — `storage/postgres/ddl.go:45-53`dagi
+  "har obyekt turi — alohida prefiks" konvensiyasiga mos. `register_`/
+  `ledger_` ISHLATILMASIN — `storage/postgres/postgres.go:69-71`dagi
+  `isAppendOnly()` shu ikki prefiksni qattiq matn sifatida tekshiradi va
+  UPSERT'ni avtomatik rad etadi (`ErrAppendOnly`). Periodik/nоperiodik
+  ikkalasi ham `info_` prefiksini ishlatishi mumkin, lekin `isAppendOnly()`
+  endi sof prefiks-tekshiruv emas, `SchemaRegistry`dan `Periodic` qiymatini
+  so'raydigan holga kelishi kerak (implementatsiya vaqtida hal qilinadi).
+
+### ChartOfAccountsMappingDef (2026-09-05, "Ochiq ziddiyatlar" #4'ni hal qiladi) — metadata qatlami QURILDI
+
+`metadata/coa_mapping.go` (yangi fayl), `metadata/loader.go` (`kind:
+chart_of_accounts_mapping`, `parseChartOfAccountsMapping`, Link bosqichida
+hisob-tekshiruv), testdata (`testdata/coa_mapping/`), testlar
+(`TestLoadDir_ChartOfAccountsMapping`, `TestValidation_ChartOfAccountsMapping`
+— 16 ta holat) — hammasi tayyor, `go test -race ./...` toza. StorageEngine
+(haqiqiy provodka tarjimasi, runtime) — HALI YO'Q, §6.1/6.2 bilan bir xil
+sabab (PostDocument orkestratsiyasidan keyinga qoldirilgan).
+
+Dizayn qarorlari:
+
+- **N:1 kardinallik** — bitta mapping yozuvida (`AccountMappingDef`) bir
+  nechta manba hisob (`SourceNames`) bitta nishon hisobga (`TargetName`)
+  tushishi mumkin (masalan milliy COA'dagi 10 ta batafsil subhisob — IFRS'da
+  bitta umumiy hisobga). 1:1 YETARLI EMAS edi — bu real ko'p-COA
+  holatlarining aksariyati.
+- **Majburiy to'liq qamrov** — `SourceChart`dagi HAR BIR leaf (provodka
+  yoziladigan) hisob albatta biror mapping yozuvida ishtirok etishi SHART,
+  aks holda schema xatosi (Link bosqichida tekshiriladi). Bu "jimgina
+  tarjima qilinmay qolgan provodka" xavfini runtime'gacha kutmasdan, YUKLASH
+  vaqtida ushlaydi.
+- **Faqat leaf hisoblar** — ham manba, ham nishon tomonida guruh hisoblar
+  (`IsGroup`) taqiqlanadi (guruhlarga provodka yozilmaydi, tarjima qilishning
+  ma'nosi yo'q).
+- **Ixtiyoriy TengoScript** (har mapping yozuvi uchun, `script`/
+  `script_inline`, o'zaro eksklyuziv) — `CalculationTypeDef.TengoScript`
+  naqshiga o'xshab, shartsiz majburiy EMAS: oddiy N:1 nusxalash yetarli
+  bo'lmagan murakkab holatlar uchun (masalan subconto asosida shartli
+  bo'linish). Matn sifatida saqlanadi, HALI BAJARILMAYDI.
+- **Bir yo'nalishli** — `SourceChart` -> `TargetChart`, teskarisi emas;
+  ikkala yo'nalish kerak bo'lsa, ikkita alohida
+  `ChartOfAccountsMappingDef` e'lon qilinadi.
+- `ChartOfAccountsMappingDef.TargetFor(sourceAccountName)` — Finalize'dan
+  keyin O(1) qidiruv, kelajakdagi runtime tarjima uchun tayyor kontrakt.
+
+### EAV vs ПВХ — konseptual ziddiyat HAL QILINDI (2026-09-05, kod YO'Q, faqat dizayn qarori)
+
+Muammo: xalqaro tahlil hujjati "aniq tiplangan fizik jadvallar, EAV yo'q"
+deydi (performance mandat), `ChartOfCharacteristicsDef` (ПВХ, §7.1) esa EAV
+patternining klassik ifodasi — ikkalasi so'z darajasida bir-biriga zid
+ko'rinardi.
+
+**Yechim: "EAV yo'q" mandati KLASSIK, TOR EAV'ga tegishli — ПВХ'ga emas.**
+Klassik EAV — alohida `(owner_id, attribute_name, value)` jadvali, har
+xususiyat uchun bitta QATOR (N ta xususiyat = N ta JOIN/qator o'qish uchun) —
+aynan shu narsa performance mandatida taqiqlangan. ПВХ esa xuddi
+`SubcontoTypeDef`dagi `subconto_dt`/`subconto_ct` kabi **kanonik JSONB**
+sifatida saqlanadi:
+
+- Har `ref: ChartOfCharacteristics.X` FieldDef'i uchun StorageEngine
+  (hali QURILMAGAN, kelajak ishi) owner jadvalida QO'SHIMCHA
+  `<field_nomi>_values JSONB` ustuni generatsiya qiladi (masalan
+  `characteristics_chart` maydoni uchun — `characteristics_chart_values`).
+  Nom FieldDef nomidan olinadi (qattiq "characteristics" emas) — chunki
+  bitta obyektda bir nechta turli ПВХ ref'i bo'lishi tuzilmaviy jihatdan
+  taqiqlanmagan (pay-as-you-go, yangi cheklov qo'yilmaydi).
+- Qiymat JSON Go tomonidan KANONIK (barqaror kalitli) seriализация
+  qilinadi — subconto'dagi bir xil sabab bilan (Tengo'ga erkin JSON yozish
+  huquqi berilmaydi).
+- Runtime validatsiya (hali QURILMAGAN) — `ChartOfCharacteristicsDef`ning
+  FieldDef ro'yxatiga solishtiriladi (`SubcontoTypeDef.Accepts()`ga o'xshash
+  mexanizm): faqat e'lon qilingan xususiyat nomlari va ularning tiplariga
+  mos qiymatlar qabul qilinadi.
+- PostgreSQL'da GIN index (`jsonb_path_ops`) — subconto bilan bir xil.
+
+Xulosa: "EAV yo'q" — ПВХ konsepsiyasining o'zi RAD ETILMAYDI (1С'dagi kabi
+foydali qoladi), faqat uning FIZIK ifodasi klassik keng EAV jadvali emas,
+balki subconto'da allaqachon isbotlangan "canonical JSONB" naqshi bo'ladi.
+
+### ExternalSource / ExternalDataSource — ziddiyat HAL QILINDI (2026-09-05, kod YO'Q, faqat dizayn qarori)
+
+Muammo: bitta tavsif "Tengo ichida jonli SQL so'rov" deydi (ya'ni Tengo
+skriptidan to'g'ridan-to'g'ri, erkin SQL matni bilan tashqi bazaga so'rov —
+HOZIRDAN faol bo'lishi kerak edi), boshqasi "dastlab yadroga
+aralashtirilmaydi, kelajakda PostgreSQL FDW (Foreign Data Wrapper) orqali"
+deydi (keyinga qoldirilgan).
+
+**Yechim: FDW yo'nalishi TASDIQLANDI. "Tengo ichida jonli/erkin SQL" RAD
+ETILDI — bu IRMOQ'ning ALLAQACHON MUZLATILGAN qatlamlash tamoyiliga to'g'ridan-
+to'g'ri zid edi:**
+
+- Business Logic hech qachon xom SQL bilan ishlamaydi — faqat neytral
+  `storage.Record`/`Query` orqali (`storage/README.md`, `Engine`
+  kontrakti). Tengo'ga erkin SQL matni yozish huquqi berish shu tamoyilni
+  butunlay chetlab o'tar edi.
+- DB'ning xom xatosi hech qachon yuqoriga chiqmaydi (§1.2) — erkin SQL
+  Tengo darajasida bo'lsa, bu kafolat buziladi.
+- Tengo VM qatlamining sandboxing/xavfsizlik savoli §10.3 (tashqi HTTP
+  integratsiyalar)da ham xuddi shunday "hali hal qilinmagan xavf" sifatida
+  qayd etilgan edi — erkin SQL bunga yana bir, ancha OG'IRROQ (ma'lumotlar
+  bazasiga to'g'ridan-to'g'ri kirish) qatlam qo'shar edi.
+- FDW yondashuvi StorageEngine chegarasida qoladi: tashqi jadval
+  PostgreSQL'ning o'zi tomonidan oddiy jadval sifatida ko'rsatiladi, Tengo
+  esa (kelajakda) shunga ODDIY, allaqachon mavjud `storage.Query` orqali
+  murojaat qiladi — yangi xavfsizlik yuzasi ochilmaydi.
+
+§11 hamon **Deferred** (quyida) — FDW integratsiyasining o'zi hali
+QURILMAGAN — lekin endi "qaysi yo'nalish to'g'ri" degan ikkilanish yo'q.
+
+### businesslogic paketi — til qarori MUZLATILDI, Decoupled Engine + tabiiy operatorlar (2026-09-05, UCH bosqichda)
+
+**1-bosqich — til qarori.** Foydalanuvchi bilan alohida muhokama: skript
+tili sifatida o'z DSL (1C uslubidagi ko'p tilli — o'zbek/rus/ingliz —
+lexer-aliasing bilan), Rhai, Starlark/gval/Expr muqobillari ko'rib chiqildi
+va **RAD ETILDI**. Yakuniy, foydalanuvchi tomonidan tasdiqlangan qaror:
+
+- **Tengo (github.com/d5/tengo/v2) qoladi**, CLAUDE.md'dagi "Go + Tengo +
+  PostgreSQL/SQLite" identifikatsiyasiga mos va metadata qatlamidagi
+  mavjud maydonlarga (`Document.TengoScript`, `CalculationTypeDef.
+TengoScript`, `BasedOnDef.FillScript`, `.tengo` fayl konvensiyasi) mos.
+- **Sintaksis — 100% INGLIZCHA.** O'z DSL UMUMAN qurilmaydi, ko'p tilli
+  (o'zbek/rus/ingliz) lexer-aliasing qatlami ham HOZIR qurilmaydi — bu §22
+  i18n bilan bir xil toifadagi, ATAYLAB KEYINGA QOLDIRILGAN ish. Sabab —
+  bu 1C'ning rus-sintaksis an'anasini tarjima qilish EMAS: deyarli barcha
+  zamonaviy tillar (Python, JS, Go, C++) inglizcha kalit so'zlarga
+  tayanadi — bu global norma, IRMOQ'ning maqsadli bozori ham faqat MDH
+  emas (Turkiya, Saudiya, AQSH, Germaniya, Yaponiya).
+- Rad etish sabablari: Rhai — Rust-native, CGo ko'prigi kerak bo'lardi va
+  bu `cmd/irmoqdemo`'da isbotlangan oddiy `GOOS=windows go build`
+  cross-compile yo'lini buzadi (loyiha 100% Pure Go, `CGO_ENABLED=0` bilan
+  tekshirilgan — BUZILMAYDIGAN qaror). Starlark/gval/Expr — to'liq
+  control-flow (sikl, shart) talab qiladigan business-logic skriptlari
+  uchun yetarlicha ifodali emas (ular konfiguratsiya/ifoda darajasida
+  qoladi).
+
+**2-bosqich — Decoupled Engine + tabiiy operatorlar (qayta ko'rib
+chiqish).** Foydalanuvchi bilan alohida tasdiqlangan qo'shimcha talab:
+(a) Business Logic ядроси Tengo'ning o'ziga QATTIQ BOG'LANIB QOLMASLIGI
+kerak (kelajakda boshqa motorga o'tish imkoni saqlanishi uchun), (b)
+decimal amallar `decimal.add(a,b)` kabi "qo'pol" funksiya chaqiruvlari
+EMAS, TABIIY operatorlar (`+ - * /`) bilan ifodalanishi kerak, (c)
+proводka — 1C uslubidagi bufer tamoyili (skript ichida XOTIRADA yig'iladi,
+bazaga faqat tranzaksiya muvaffaqiyatidan keyin). Shularga ko'ra paket
+QAYTA QURILDI (`businesslogic/businesslogic_test.go`, 21 ta test, hammasi
+o'tgan; `CGO_ENABLED=0 GOOS=windows go build ./...` ham tasdiqlangan):
+
+- **Decoupled Engine**: paket ICHKI ravishda "core" (`movement.go` —
+  `Movement`, `validateMovementFields`, `convertFieldValue`; Tengo'ni
+  BEVOSITA IMPORT QILMAYDI) va "adapter" (`adapter.go` — barcha
+  `tengo.Object`/`UserFunction` mexanikasi) qatlamlariga bo'lingan.
+  `Engine` interfeysi (`run.go`) chaqiruvchini (masalan kelajakdagi
+  PostDocument) `TengoEngine`ning o'ziga emas, shu interfeysga qaram
+  qiladi. Plagin/registratsiya mexanizmi ATAYLAB QURILMAGAN (YAGNI) —
+  hozircha YAGONA implementatsiya bor. `Decimal` turi (`decimal.go`) —
+  ATAYLAB "ko'prik" (bridge): u `tengo.Object`ni implement qilishi SHART
+  (operatorlar ishlashi uchun), bu yerda to'liq decouple qilib bo'lmaydi
+  — Tengo'ning o'zini forklamasdan.
+- **Tabiiy operatorlar**: `decimal("10.50") + decimal("5.25")` (Tengo'ning
+  "runtime-defined types" mexanizmi — `tengo.Object.BinaryOp`/`Equals`
+  orqali). Ikkita MUHIM, Tengo VM'ning o'ZI qo'ygan cheklov (kodning
+  o'zidan tekshirilgan, forklanmagan): (1) operator DOIM CHAP operand
+  orqali hal qilinadi (`vm.go`, `OpBinaryOp`) — `qty * 2` ishlaydi, `2 *
+qty` ISHLAMAYDI; (2) unar minus (`-x`) `vm.go`da FAQAT `*Int`/`*Float`
+  uchun qotirilgan — manfiylash `.neg()` METODI orqali. Qo'shimcha
+  metodlar: `.round(n)`, `.is_zero()`, `.cmp(b)`. `*tengo.Float` argumenti
+  HAR DOIM ATAYLAB rad etiladi ("hech qachon float64 emas" qoidasi,
+  `decimalOperand()`).
+- **Movement (registr harakati) API — 1C uslubi**:
+  `movements.<RegisterName>.add(fieldsMap)` (masalan
+  `movements.Stock.add({item: ..., quantity: qty})`) — FAQAT oddiy
+  `RegisterDef` uchun. Sabab: `Document.PostRegisters` HOZIR faqat oddiy
+  `reg.Registers`'ga bog'lanadi (`metadata/loader.go`, ~1611-qator) —
+  `AccountingRegisterDef` uchun proводка ATAYLAB QURILMAGAN, kelajakda
+  alohida adapter (masalan `entries.<Ledger>.add(...)`) bo'ladi.
+  `movements.<Nom>` — maxsus `tengo.Object` (oddiy `ImmutableMap` EMAS),
+  noma'lum registr uchun ANIQ xato beradi (jim `undefined` emas).
+  Validatsiya to'liq `metadata.SchemaRegistry`ga qarab: har bir maydon
+  nomi Dimensions/Resources/Attributes'dan birida bo'lishi shart, BARCHA
+  Dimensions majburiy, KAMIDA BITTA Resource majburiy, enum maydonlar
+  FieldDef.Values ro'yxatiga qarab tekshiriladi. Muhandislik
+  (engine-implicit) ustunlar — `id`, `recorder_id`, `recorder_type`,
+  `line_no`, `period`, `created_at` — skript tomonidan ATAYLAB berib
+  bo'lmaydi.
+- **Run()/Engine/TengoEngine**: bitta skriptni `ScriptContext{Header,
+Sections, Prefetch}` bilan bajaradi (`header` global, har bir tabel
+  qism o'z nomi bilan alohida global), `RunResult{Movements []Movement}`
+  qaytaradi — bu 1C'dagi "Движения" BUFER tamoyiliga mos (bazaga
+  to'g'ridan-to'g'ri yozilmaydi). Xato holatida QISMAN natija HECH QACHON
+  qaytmaydi (`RunResult` `nil`).
+
+**3-bosqich — PostDocument orkestratsiyasi, `reject()`, Deterministic Lock
+Ordering (2026-09-05, "kейинги qadam nima?" AskUserQuestion'dan keyin).**
+Foydalanuvchi "PostDocument оркестрацияси"ni tanladi (Sequence Tracker
+§6.2 va HTTP/API skeleti o'rniga). Ishlash jarayonida ANIQLANGAN,
+foydalanuvchi bilan AskUserQuestion orqali tasdiqlangan ikkita genuine
+fork:
+
+1. **Qaerga joylashtirish**: yangi, uchinchi `posting` paketi (tavsiya,
+   tanlandi) — `businesslogic` va `storage` ikkalasi ham "lider qavat"
+   (bir-birini import qilmaydi), ularni bog'laydigan kod uchinchi paketda
+   bo'lishi kerak edi. Muqobillar (businesslogic'ni storage'ga yoki
+   aksincha bog'liq qilish) RAD ETILDI.
+2. **Deterministic Lock Ordering qanday amalga oshirilishi**: storage/
+   README.md'da dastlab "`SELECT ... FOR UPDATE`" deb yozilgan edi, lekin
+   register jadvallari Append-Only bo'lgani uchun (qoldiq har doim
+   `SUM(...)` orqali hisoblanadi, YAGONA mutatsiyalanadigan qator yo'q)
+   bu jismonan qo'llanilmasligi ANIQLANDI. Yechim: **PostgreSQL advisory
+   lock** (`pg_advisory_xact_lock`, tavsiya, tanlandi) — `storage.Tx`
+   interfeysiga `Lock(ctx, keys []LockKey)` va `BatchGetBalances` (tx
+   ichida) qo'shildi. Muqobil (alohida "lock anchor" jadvali + haqiqiy
+   `SELECT ... FOR UPDATE`) RAD ETILDI — yangi DDL/jadval kerak bo'lardi.
+
+Ishlash jarayonida yana bitta MUHIM, SINAB ANIQLANGAN fakt (taxmin emas):
+Tengo'ning o'z `error(msg)` builtin'i skript ijrosini TO'XTATMAYDI (faqat
+Error qiymati yaratadi) — dastlabki reja ("business xato oddiy error()
+bilan bildiriladi") shu sababli NOTO'G'RI edi. Tuzatish: `reject(msg)`
+global funksiyasi qo'shildi (`businesslogic/adapter.go`) — u HAQIQIY Go
+xatosi qaytarib, Tengo VM'ni to'xtatadi.
+
+Natija: `posting` paketi (`posting/post.go`, 15+ test) kanonik oqimni
+to'liq amalga oshiradi — prefetch (HAR bosqichda qaytadan) → Tengo →
+BeginTx → Lock → micro-check (prefetch bilan solishtirish, farq bo'lsa
+Rollback + BOSHIGA) → BulkInsert (Movement → Record, engine-implicit
+maydonlar: `id` UUIDv7 — `google/uuid`, `recorder_id`/`recorder_type`/
+`period` — chaqiruvchidan, `line_no` — registr ichida ketma-ket) → Commit.
+`Document.PostRegisters`ga kirmagan registrga yozishga urinish ham
+tekshiriladi (`validatePostRegisters`). `storage.ErrInsufficientStock`
+ATAYLAB Go kodida tekshirilmaydi (business qoida — skriptning o'zi
+`reject()` orqali bildiradi, AGENTS.md qoida 3). `Period`/`DocumentID`
+Document.HeaderFields'dan avtomatik topilmaydi (metadata darajasida
+"qaysi maydon sana" degan konstruktsiya yo'q) — chaqiruvchi aniq beradi.
+Batafsil: `posting/doc.go`, `posting/README.md`, `storage/README.md`
+("`Tx.Lock`" bo'limi).
+
+ATAYLAB QURILMAGAN (hali qolgan): `AccountingRegisterDef`/
+`CalculationRegisterDef` uchun proводка adapterlari; `reject()`dan kelgan
+xatoni boshqa skript xatosidan dasturiy farqlash; boshqa backend
+(masalan SQLite) uchun Lock strategiyasi; `cmd/irmoqdemo`'ga ulash.
+
+## Deferred (aniq so'ralmaguncha boshlanmaydi)
+
+- §6.1 — Жамланмалар/\_totals jadvallari (PostDocument orkestratsiyasidan keyin).
+- §6.2 — Кетма-кетлик/Sequence Tracker (xalqaro huquqiy majburiy ketma-ket
+  raqamlash — Fransiya/Italiya/Saudiya ZATCA — tufayli PRIORITETI oshgan,
+  lekin hali qurilmagan).
+- §6.6 / §26 — RLS + metadata rollariga bog'liq huquqlar — alohida sessiyaga
+  qoldirilgan, §26 (RBAC) bilan BIRGA muhokama qilinishi tavsiya etiladi.
+- §11 — ExternalSource — yo'nalish ANIQLANDI (2026-09-05: FDW, jonli/erkin
+  SQL EMAS — yuqoriga "Qaror qilingan dizaynlar"ga qarang), lekin o'zi hali
+  qurilmagan.
+- §10.3 — Tashqi integratsiyalar (Tengo'dan HTTP orqali tashqi
+  task-menejerlarga yo'naltirish) — faqat qayd etildi (metadata/README.md,
+  "Ички Топшириқ" bo'limi), qurilmagan. §11 ExternalSource bilan bir xil
+  toifa: Tengo VM qatlami + xavfsizlik/sandboxing savoli, hali qurilmagan.
+- §13, §18 — WASM, vizual skripting — MVP'dan tashqarida (qayta tasdiqlandi).
+- InformationRegister `audit_trail` (sys_audit_log — noperiodik registrda
+  kim/qachon/nimani o'zgartirganining izi, GoBD/SOX) — foydalanuvchi
+  2026-09-14'da "hozircha kerak emas, kelajakda balki qo'shiladi" dedi.
+  Hozir `audit_trail: true` DDL'da aniq xato bilan rad etiladi (jim
+  auditsiz ishlamaslik uchun) — qurilganda shu rad etish olib tashlanadi.
+- §22 — i18n (ko'p tilli FieldDef label) — Vue3 kabi deferred. Skript
+  sintaksisi uchun ko'p tilli lexer-aliasing ham shu toifaga qo'shildi
+  (2026-09-05, `businesslogic` qarang) — Tengo INGLIZCHA qoladi.
+- `businesslogic` — PostDocument orkestratsiyasi: Movement'larni haqiqiy
+  bazaga yozish (tranzaksiya, Deterministic Lock Ordering, Smart Retry),
+  `AccountingRegisterDef`/`CalculationRegisterDef` uchun proводка
+  builtin'lari (masalan `post_entry`), Prefetch'ni haqiqiy oldindan o'qish
+  bilan to'ldirish, `cmd/irmoqdemo`'ga ulash.
+
+## Texnik konvensiyalar
+
+- Chat javoblari — o'zbek KIRILL yozuvida. Kod, izohlar, xato xabarlari —
+  o'zbek LOTIN yozuvida (bu farq izchil saqlanadi).
+- `go build ./... && go vet ./... && gofmt -l . && go test -race ./...` —
+  har o'zgarishdan keyin toza bo'lishi shart.
+- PostgreSQL integratsion testlar `IRMOQ_TEST_DATABASE_URL` bo'lmasa avtomatik
+  SKIP qilinadi (`storage/postgres/postgres_test.go`).
+- Har `kind` uchun: raw struct → `parseXxx` (validatsiya, xatolar yig'iladi,
+  bitta yiqilish yo'q) → `link()`da ref pointer'ga hal qilinadi → `finalize()`da
+  O(1) lookup map quriladi. Naqshni buzmang — barcha mavjud kind'lar shu
+  to'rt bosqichga amal qiladi.
+- Nomlar global, registrga sezgir bo'lmagan holda unikal (`Items` va `items`
+  to'qnashadi) — PostgreSQL'ning unquoted-identifier pastki harf siqishiga
+  ataylab mos.
+- Batafsil, paket darajasidagi qarorlar: `metadata/README.md`,
+  `storage/README.md`.
+
+## Loyihani boshqarish
+
+Foydalanuvchi (Ibrohim) tashqi "Master Decision Log" hujjatini yuritadi va
+bo'lim-bo'lim qo'yadi. Har bo'lim: (1) mavjud muzlatilgan qarorlar bilan
+tanqidiy solishtiriladi, ziddiyat/noaniqlik bo'lsa AYTILADI (jim o'tkazib
+yuborilmaydi), (2) haqiqiy qaror kerak bo'lsa `AskUserQuestion` orqali
+so'raladi, (3) faqat skop tasdiqlangandan keyin kod yoziladi. Rivojlanish
+bir vaqtda bitta muammo, poydevoridan yuqoriga (inkremental).
+
+Loyiha `E:\001Claude\irmoqdev`ga (foydalanuvchi kompyuteri, device bridge
+orqali) sinxronlanadi — har muhim o'zgarishdan keyin `SendUserFile` +
+`device_commit_files`.
+
+## AI-agentlar uchun ochiqlik va kelajakdagi UI/integratsiya yo'nalishi (2026-09-05)
+
+Foydalanuvchi bilan muhokama: IRMOQ'ning GitHub'dagi ochiq repozitoriy
+sifatidagi maqsadlaridan biri — oddiy buxgalter/moliyachi (dasturchi
+emas) o'z biznes qoidalarini istalgan AI kodlash vositasiga (Cursor,
+Google Antigravity, Claude, va h.k.) tasvirlab bersa, o'sha vosita shu
+repozitoriyning konvensiyalariga mos YANGI YAML sxema + Tengo skript
+yozib, ISHLAYDIGAN dastur (masalan `.exe`) chiqarib bera olishi.
+
+**Qaror — vositaga emas, konvensiyaga tikish.** Bitta AI vositasini
+(Cursor yoki Antigravity yoki Claude) "rasmiy" deb belgilash RAD ETILDI —
+bu bozor juda tez o'zgaradi (oy sayin yangi vosita/versiya). Buning
+o'rniga: `AGENTS.md` (repozitoriy ildizi, 2026-09-05'da qo'shildi) — bu
+2026 yilga kelib 60,000+ ochiq loyihada qo'llanilayotgan, KO'P vosita
+(Cursor, Antigravity/Gemini CLI, Codex, Copilot, Devin, Windsurf, Aider)
+o'qiydigan OCHIQ standart. Shu fayl orqali IRMOQ har qanday hozirgi YOKI
+kelajakdagi AI kodlash vositasi bilan ishlay oladi — bitta brendga
+bog'lanib qolmaydi. Bu qaror to'g'ridan-to'g'ri "Sintaksis — 100%
+INGLIZCHA, o'z DSL yo'q" qaroriga (yuqoriga, `businesslogic` bo'limiga
+qarang) mos: ikkalasi ham bir xil maqsadga xizmat qiladi — istalgan AI
+vosita/model, maxsus o'rgatilmasdan ham, repozitoriyni to'g'ri tushunishi
+va to'g'ri kengaytirishi.
+
+**Website/Telegram bot va shunga o'xshash integratsiyalar — HOZIR
+QURILMAYDI, lekin yo'nalish endi ANIQ.** Bularning barchasi bitta, toza
+HTTP/JSON API ustiga (businesslogic + storage'dan foydalangan holda)
+"yupqa klient" sifatida qurilishi kerak — IRMOQ'ning o'ziga Telegram'ga
+yoki veb-saytga xos maxsus kod QO'SHILMAYDI. Bu allaqachon frozen
+qatlamlash tamoyiliga (Business Logic → Metadata → Storage, neytral
+interfeyslar) to'g'ridan-to'g'ri mos kengaytma — HTTP/API server hali
+"Hozirgi holat"da qayd etilgan qurilmagan qatlam, bu yerda faqat uning
+USTIGA nima qurilishi (ko'p mijoz, bitta backend) aniqlashtirildi.
+
+## Sessiyalararo uzluksizlik (2026-09-05)
+
+**Muhim cheklov:** GitHub'ga `git push` bloklangan (sessiya darajasidagi
+proxy-avtorizatsiya cheklovi, bu muhitdan tuzatib bo'lmaydi — qayta
+urinilmasin, agar aniq signal bo'lmasa). Bu shuni anglatadiki, **`.git`
+tarixi FAQAT shu cloud sandbox konteynerida yashaydi** — konteyner
+tugatilsa/qayta band qilinsa, commit tarixi YO'QOLADI. `E:\001Claude\
+irmoqdev`ga sinxronlangan fayllar — faqat OXIRGI holatning tekis (flat)
+nusxasi, `.git` papkasi EMAS.
+
+**Yechim — to'liq repo arxivi:** har muhim bosqichdan keyin butun repo
+(`.git` bilan birga, ~2MB) `tar czf` bilan bitta arxiv faylga
+qadoqlanadi va `E:\001Claude\irmoqdev\_git_backup\irmoqdev-repo.tar.gz`
+sifatida foydalanuvchi mashinasiga sinxronlanadi (`_git_backup/` repo
+ICHIDA `.gitignore`da — o'z-o'ziga rekursiv kirmasligi uchun). Yangi
+(xotirasiz) sessiya — jumladan quyidagi kunlik scheduled task — ishni
+davom ettirishdan OLDIN:
+
+1. Kompyuterga ulanganini tekshiradi, keyin shu arxivni (`device_bash`
+   orqali, `$HOME/mnt/irmoqdev/_git_backup/irmoqdev-repo.tar.gz` kabi
+   yo'lda — aniq mount nomi session kontekstidan olinadi) cloud
+   workspace'ga `device_stage_files` bilan STAGE qiladi.
+2. `/home/claude/irmoqdev`ga ochadi (`tar xzf`), `git log` bilan tarixni
+   tekshiradi.
+3. `go build ./... && go vet ./... && gofmt -l . && go test -race ./...`
+   bilan holatni tasdiqlaydi (toza bo'lishi kerak — aks holda avval shuni
+   tuzatadi, keyingi qadamga o'tmaydi).
+4. CLAUDE.md'ning "Hozirgi holat", "Qaror qilingan dizaynlar" va
+   "Deferred" bo'limlaridan ANIQ belgilangan keyingi qadamni topadi.
+   Agar aniq keyingi qadam yo'q bo'lsa — TAXMIN qilinmaydi, holat
+   hisobot qilinadi va to'xtaladi (`<unattended_operation>` qoidasiga
+   mos).
+5. Kichik-qadam intizomini davom ettiradi: implement → test → hujjat
+   (CLAUDE.md/README) → commit → **arxivni qayta yaratib, qayta
+   sinxronlash** (4-qadam) → alohida fayllarni ham `E:\001Claude\
+irmoqdev`ga to'g'ridan-to'g'ri sinxronlash (o'qish uchun qulay
+   bo'lishi uchun, arxivdan tashqari).
+
+Kunlik scheduled task (`mcp__claude-code-remote__create_trigger` orqali
+yaratilgan, LOCAL cron TOOL'lar EMAS — ular sessiya bilan birga
+yo'qoladi) — yuqoridagi protokolni har kuni bir marta ishga tushiradi,
+agar foydalanuvchi joriy sessiyada ishni to'xtatib qo'ygan (masalan limit
+tufayli) bo'lsa ham loyiha oldinga siljib turishi uchun.
+
+## ROADMAP.md — AI-buxgalter platformasi rejasi va Unpost/Append-Only qarorining ONGLI RAVISHDA QAYTA KO'RIB CHIQILISHI (2026-09-05)
+
+Foydalanuvchining "Product & Architectural Directive" so'rovi bo'yicha
+(faqat tahlil, kod yozilmadi) repozitoriy ildiziga `ROADMAP.md` qo'shildi
+— IRMOQ'ni ochiq ERP platformasi sifatida (buxgalter/moliyachi AI chat
+yordamida o'z sxemasini yozib, mustaqil `.exe` chiqarib oladi) qurish
+uchun: repozitoriy tuzilishi taklifi (`documentlifecycle/`,
+`accountingposting/`, `storage/sqlite/`, `cmd/irmoq-build/`, alohida
+foydalanuvchi-sxema repozitoriyi), bosqichma-bosqich reja (Document
+Lifecycle → AccountingRegister → SQLite → `irmoq-build` CLI → HTTP/API
+ENG OXIRIDA) va buxgalterlar uchun TOR AGENTS.md namunasi. `ROADMAP.md`
+o'zi — taklif/tahlil hujjati, lekin ikkita band amaliy QAROR darajasiga
+ko'tarildi va shu yerda rasmiylashtiriladi:
+
+**1. `.exe` qurish usuli — ikkalasi ham, lekin lokal CLI BIRINCHI
+(2026-09-05).** `AskUserQuestion`: lokal `irmoq-build` CLI (Go
+tool chain talab qiladi, serversiz, sof ochiq-manba) vs hostinglangan
+build xizmati ("IRMOQ Cloud", alohida infratuzilma). Foydalanuvchi
+javobi: "Иккаласи ҳам, кейинроқ ҳал қилинади" — ya'ni Bosqich D (§2.4,
+lokal CLI) HOZIR qurilishi rejalashtiriladi, hostinglangan variant esa
+muzlatilmaydi VA rad ham etilmaydi — kelajakdagi alohida mahsulot
+qarori sifatida ochiq qoldiriladi, hozirgi yadro arxitekturasiga ta'sir
+qilmaydi.
+
+**2. Unpost va Append-Only qoidasi — AVVALGI QAROR ONGLI RAVISHDA BEKOR
+QILINDI (2026-09-05).** Bu loyihaning eng muhim jarayon hodisasi: avval
+muzlatilgan qoida ("registrlar qat'iy Append-Only — hujjat bekor
+qilinsa DELETE/UPDATE emas, faqat storno (qarama-qarshi) harakat
+yoziladi" — Sync Decision Log, `AGENTS.md` rule 8, va haqiqiy kodda
+`storage.ErrAppendOnly`/`isAppendOnly()`) `AskUserQuestion` orqali
+Unpost mexanizmi haqida so'ralganda ochiq zid javob berildi:
+foydalanuvchi "Append-Only'ga maxsus istisno" variantini tanladi —
+storno EMAS, haqiqiy DELETE. Loyihaning o'z intizomiga ko'ra ("muzlatilgan
+qarorlarga zid taklif — jim o'tkazib yuborilmaydi, ANIQ belgilanadi")
+zidlik ikkinchi, ANIQ ko'rsatilgan `AskUserQuestion` bilan qayta
+so'raldi (Sync Decision Log matni, `AGENTS.md` rule 8 va
+`ErrAppendOnly` prisedenti so'zma-so'z keltirilib). Foydalanuvchi BILA
+TURIB, ONGLI RAVISHDA eski qarorni bekor qilishni tanladi: **"Ҳа,
+ҳозироқ истисно билан давом этамиз."**
+
+**Yangi, ENDI MUZLATILGAN qaror (eskisini RASMAN almashtiradi):**
+registr/ledger jadvallari umumiy holda hamon Append-Only qoladi (oddiy
+UPDATE/UPSERT hamon `ErrAppendOnly` bilan rad etiladi — bu qoida
+o'zgarmadi), LEKIN aniq bitta operatsiya — `UnpostDocument` — endi
+maxsus, tor doiradagi haqiqiy DELETE'ga ruxsat etiladi, faqat quyidagi
+xavfsizlik sharti bajarilganda:
+
+> Unpost faqat shu hujjatning har bir Movement'i tegishli (registr,
+> dims) kaliti bo'yicha — shu hujjatdan KEYINGI davrda (`period`) yoki
+> keyingi tartibda YANA BIROR hujjat o'sha kalitga harakat yozmagan
+> bo'lsagina ruxsat etiladi. Aks holda — rad etiladi, aniq xato bilan
+> ("avval quyidagi keyingi hujjatlarni bekor qiling: ..."). To'liq
+> Sequence Tracker (ROADMAP.md §6.2, hali qurilmagan) talab
+> qilinmaydi — tor, "shu aniq kalit bo'yicha keyin yozilganmi" so'rovi
+> yetarli; avtomatik cascade unpost ATAYLAB hozircha QURILMAYDI
+> (foydalanuvchi qo'lda, tartib bilan bekor qiladi).
+
+Amalga oshirish ta'siri (ROADMAP.md §2.1/§3.1'da batafsil, hali
+kodlanmagan — Bosqich A doirasida amalga oshiriladi): `storage.Tx`/
+`Engine`ga hozir Delete metodi umuman yo'q — Bosqich A doirasida
+`DeleteWhere` (yoki shunga o'xshash, FAQAT registr/ledger jadvallari
+uchun, `recorder_id` bo'yicha filtrlangan) qo'shilishi shart. Bu o'zi
+`AGENTS.md` rule 8'ning matnini ("Storage tables that are append-only
+stay append-only... Don't add an UPDATE path") aniq yangilashni talab
+qiladi — rule endi "UPDATE yo'q, lekin tor, sharti bog'liq DELETE
+`UnpostDocument` orqali ruxsat etiladi" deb aniqlashtirilishi kerak
+(bu yangilash — Bosqich A kodi haqiqatan yozilganda, "kod bilan bir
+vaqtda hujjatlashtirilishi" intizomiga mos qilib bajariladi, hozir
+ROADMAP.md tahlil bosqichida emas).
+
+To'liq tafsilot, muqobil variantlar va asoslash — `ROADMAP.md` (repo
+ildizi), ayniqsa §0 (halol audit), §2.1, §3.1, §3.2, §5.
+
+## Bosqich A — Document Lifecycle: `document` paketi va storage kengaytmasi QURILDI (2026-09-05)
+
+Yuqoridagi tahlildan keyin, foydalanuvchi so'roviga ko'ra ("Босqич A ...
+ни амалга оширишни бошла"), ROADMAP.md §2.1'da rejalashtirilgan Document
+Lifecycle haqiqatan kodlandi.
+
+**Yangi paket — `document/`** (peer `posting`ga, ustidagi qatlam EMAS —
+faqat `metadata`+`storage`ga bog'liq, `businesslogic`ni ham, `posting`ni
+ham import qilmaydi — import sikli xavfi shu bilan yo'q qilindi):
+
+- `Create(ctx, store, doc, header, sections) (id string, err error)` —
+  header + tabel qismlarni BIR XIL tranzaksiyada yozadi. Har bir maydon
+  Document.HeaderFields/TabularSections'ga qat'iy solishtiriladi (nomi,
+  turi — decimal FAQAT string, AGENTS.md rule 1 shu yerda ham amal
+  qiladi); noma'lum yoki yetishmayotgan maydon DARHOL rad etiladi.
+- `Update(ctx, store, doc, id, header, sections) error` — FAQAT
+  `posted == false` bo'lganda ruxsat beradi. Header QISMAN yangilanadi
+  (optimistic concurrency bilan); har bir ko'rsatilgan tabel qismi TO'LIQ
+  almashtiriladi (`DeleteWhere` + qayta `BulkInsert` — diff hisoblashdan
+  ko'ra soddaroq va xatoga kam moyil, ataylab tanlangan).
+- `Unpost(ctx, store, doc, id) error` — §3.1'da rejalashtirilgan xavfsizlik
+  sharti bilan HAQIQIY DELETE: ushbu hujjat yozgan har bir (registr, kalit)
+  uchun undan KEYIN boshqa hujjat yozmaganini (`Tx.HasLaterMovement`)
+  tekshiradi (Lock()dan KEYIN, poyga holatisiz); topilsa — xato matnida
+  ANIQ qaysi hujjatni (`recorder_id`) oldin Unpost qilish kerakligi
+  ko'rsatiladi. Shart bajarilsa: `DeleteWhere(recorder_id=...)` har bir
+  `PostRegisterDefs()` registri uchun, so'ng `posted=false` — bittа
+  tranzaksiyada.
+
+**`posting.Post()`ga integratsiya** (ROADMAP.md §2.1 band 3'da "ЕТИШМАЙДИГАН
+боғлаш" deb topilgan joy TUZATILDI): muvaffaqiyatli Commit'dan OLDIN,
+Movement BulkInsert bilan BIR XIL tranzaksiyada, `tx.Update(docTable,
+DocumentID, {posted: true}, -1)` chaqiriladi. Bu — ikki paket (`document`
+va `posting`) orasidagi YAGONA integratsiya nuqtasi; hech biri ikkinchisini
+import qilmaydi.
+
+**`storage` qatlamiga qo'shilgan yangi imkoniyatlar** (`storage.Tx`):
+`Update` (Engine.Update bilan bir xil, tranzaksiya ichida), `DeleteWhere`
+(Append-Only jadvalda FAQAT `recorder_id`/`recorder_type` tengligiga
+toraytirilgan — `assertDeleteAllowed` orqali MAJBURIY tekshiriladi, aks
+holda `ErrAppendOnly`), `HasLaterMovement` (Unpost xavfsizlik sharti,
+topilgan holatda bloklovchi `recorder_id`ni ham qaytaradi). Shuningdek
+`storage.Record.ID` endi bo'sh ("") bo'lishi mumkin — hujjat tabel qismi
+jadvallari (kompozit `PRIMARY KEY (doc_id, line_no)`, sinтетик id yo'q)
+uchun; `Engine.Insert`/`Tx.BulkInsert` shunga mos moslashtirildi. Batafsil:
+`storage/README.md`.
+
+**`AGENTS.md` rule 8 yangilandi**: UPDATE hamon append-only jadvallarga
+BUTUNLAY taqiqlangan (bu qism o'zgarmadi); DELETE endi FAQAT `recorder_id`
+bo'yicha, FAQAT Unpost uchun ruxsat etiladi — kengaytirish uchun yana bir
+alohida, muhokama qilingan qaror kerak.
+
+**Tekshiruv**: `go build/vet/gofmt/test -race ./...` — toza (Windows
+cross-compile ham). Haqiqiy PostgreSQL'ga qarshi integratsion testlar
+(`storage/postgres`: id-siz jadval Insert/BulkInsert, Tx.Update,
+DeleteWhere cheklovi, HasLaterMovement; `document`: Create validatsiyasi,
+Update — header patch + section almashtirish + posted bo'lsa rad etilishi,
+Unpost — muvaffaqiyatli/bloklangan/allaqachon-unpost/topilmagan holatlar,
+va **`TestIntegration_FullLifecycle`** — ROADMAP.md §2.1'ning o'zida
+yozilgan tayyorlik mezoni: Create → Post → Unpost → tahrirlash → qayta
+Post, to'liq tsikl, real DB'ga qarshi) — barchasi o'tdi.
+
+**Hali ochiq** (ROADMAP.md'dan o'zgarmagan): to'liq Sequence Tracker
+(§6.2 — Unpost'ning `period`-asosli tekshiruvini avtomatik cascade
+unpost'ga aylantirar edi, hozircha ATAYLAB qurilmagan, foydalanuvchi
+qo'lda, tartib bilan bekor qiladi); `Document.States` (State Machine)
+bilan Create/Update/Post/Unpost'ni bog'lash; AccountingRegister posting
+(§2.2); SQLite backend (§2.3); `irmoq-build` CLI (§2.4).
+
+## Bosqich B — AccountingRegister (proводка, ikki tomonlama yozuv) QURILDI (2026-09-06)
+
+ROADMAP.md §2.2'da rejalashtirilgan, `businesslogic`/`posting`ning o'zi
+avval "ATAYLAB QURILMAGAN" deb aniq belgilagan tuynuk — endi to'liq
+kodlandi. Ishlash jarayonida ikkita genuine fork foydalanuvchi bilan
+`AskUserQuestion` orqali tasdiqlandi (pastga qarang).
+
+### 1 — `businesslogic.Entry` va `entries.<Ledger>.add(...)` adapteri
+
+`businesslogic/ledger.go` (yangi fayl) — `Entry` struct (`Ledger,
+DebitAccount, CreditAccount string; SubcontoDt, SubcontoCt map[string]
+string; Fields map[string]interface{}`), `validateEntryFields(ar
+*metadata.AccountingRegisterDef, raw map[string]interface{}) (Entry,
+error)`. Validatsiya `movements.<Register>.add(...)`ga o'xshaydi, lekin
+ikkita muhim farq bilan:
+
+- **Ikkita hisob talab qilinadi** (`debit`, `credit`) — har biri
+  `metadata.ChartOfAccountsDef.Account(name)` orqali topiladi, LEAF
+  (`!IsGroup`) va `IsActive` bo'lishi SHART (guruh yoki nofaol hisobga
+  proводка yozib bo'lmaydi — bu Go'da qotirilgan bizness qoida EMAS,
+  balki hisoblar rejasining o'zi (YAML) e'lon qilgan strukturaviy
+  invariant, AGENTS.md rule 3'ga zid emas).
+- **Subconto — "hammasi majburiy"** (Movement'ning "kamida bittasi"
+  qoidasidan farqli): har bir hisobning `RequiredSubcontoDefs()`
+  ro'yxatidagi HAR BIR subconto turi uchun ANIQ bitta qiymat berilishi
+  shart (`subconto_dt`/`subconto_ct` xaritalarida), ortiqcha/kam/noma'lum
+  kalit — DARHOL rad etiladi.
+
+**Ongli dizayn qarori (muhokama qilinmagan, lekin ataylab hujjatlashtirilgan):
+`debit == credit` TAQIQLANMAYDI.** Bu — bitta GL hisob ichida subconto
+darajasida o'tkazma kabi qonuniy buxgalteriya andozasi; taqiqlash Go'da
+qotirilgan bizness qoida bo'lar edi (AGENTS.md rule 3'ga zid). Cheklov
+kerak bo'lsa — bu foydalanuvchi darajasidagi Tengo skriptining o'zi
+(`reject(...)`) orqali qo'shiladi, ядрода emas.
+
+`businesslogic/adapter.go` — `entriesNamespace`/`ledgerHandle`/
+`newEntriesGlobal` (mavjud `movementsNamespace`/`registerHandle`/
+`newMovementsGlobal`ga aynan mos naqsh, faqat `reg.AccountingRegister(name)`ga
+bog'lanadi). `run.go` — `RunResult.Entries []Entry` qo'shildi, `entries`
+global sifatida `Run()`ga ulandi. `businesslogic/ledger_test.go` — ~20
+test (valid provodka, guruh/nofaol hisob rad etilishi, subconto
+yetishmasa/ortiqcha bo'lsa/kerak bo'lmasa xato, debit==credit ruxsat
+etilishi, Movement va Entry bir skriptda birga ishlashi).
+
+### 2 — Chart of Accounts identity: deterministic UUID + seed (AskUserQuestion #1)
+
+**Aniqlangan tuynuk:** `ledger_<Nom>` jadvalining `debit_account`/
+`credit_account` ustunlari `chart_<Nom>.id`ga UUID FK, lekin skript
+hisoblarni YAML'dagi barqaror `AccountDef.Name` orqali ataydi — `chart_
+<Nom>` qatorlarini YAML'dan to'ldiradigan HECH QANDAY mexanizm yo'q edi.
+
+**AskUserQuestion orqali tanlangan yechim: "Deterministic UUID + seed
+qadami"** (muqobillar — "Ledger FK'ni Name'ga o'tkazish" va "hozircha
+to'xtatish" — RAD ETILDI):
+
+- `metadata/accounting.go`: `ChartOfAccountsDef.AccountID(accountName
+string) uuid.UUID` — `uuid.NewSHA1(namespace, chart.Name+"/"+
+accountName)` — HECH QANDAY DB round-trip'siz, seeder VA posting yozuvchi
+  TOMONIDAN BIR XIL formula bilan mustaqil hisoblanadi.
+- `storage/postgres/seed.go` (yangi fayl): `SeedChartOfAccounts`/
+  `SeedAllChartsOfAccounts` — idempotent `INSERT ... ON CONFLICT (id) DO
+UPDATE`, parent-first topologik tartibda (`parentFirstOrder`, Kahn-style).
+  `cmd/irmoqdemo/main.go`ga ulandi (`ApplyDDL`dan keyin avtomatik seed).
+- **Qabul qilingan cheklov** (hujjatlashtirilgan, `seed.go`da): YAML'da
+  `AccountDef.Name`ni o'zgartirish YANGI UUID beradi (hash input
+  o'zgargani uchun) — eski qator "yetim" (orphaned) qoladi, avtomatik
+  o'chirilmaydi (zararsiz, lekin eskirgan holda qoladi).
+
+### 3 — `Document.PostLedgers`/`PostLedgerDefs()` — yangi, alohida metadata maydoni
+
+**Ishlash jarayonida aniqlangan ikkinchi tuynuk:** `Document.
+PostRegisters`/`PostRegisterDefs()` FAQAT oddiy `RegisterDef`larga
+bog'langan edi — `AccountingRegisterDef` uchun ekvivalent ruxsat
+mexanizmi yo'q edi, bu esa `posting.validatePostLedgers` (pastga
+qarang) ishlashi uchun SHART edi.
+
+Yechim — SEPARATE maydon (`PostRegisters`ga birlashtirilmaydi): `metadata/
+types.go`ga `DocumentDef.PostLedgers []string` + unexported `postLedgers
+[]*AccountingRegisterDef` + `PostLedgerDefs()` accessor; `metadata/
+loader.go`ga `post_ledgers` YAML kaliti, `link()`da `reg.
+AccountingRegisters`ga hal qilish. Nima uchun alohida: nomlar FAQAT o'z
+`kind`i ICHIDA global unikal (`claim()`, `kind+"."+name`) — "Stock" nomli
+Register VA "Stock" nomli AccountingRegister bir vaqtda mavjud bo'lishi
+mumkin, ular ikki butunlay boshqa Tengo adapteriga (`movements.X` vs
+`entries.X`) bog'lanadi.
+
+### 4 — `posting.Post()` integratsiyasi
+
+`posting/post.go`: `Result.Entries []businesslogic.Entry` qo'shildi.
+`postAttempt` `res.Entries`ni `validatePostLedgers(in.Document, res.
+Entries)` orqali tekshiradi (`validatePostRegisters`ning ledger tengdoshi).
+Qulflash — register VA ledger kalitlari BITTA `tx.Lock()` chaqiruvida
+(`storage.Tx.Lock`ning "barcha kerakli kalitlar bitta chaqiruvda" shartiga
+mos, aks holda ikki alohida chaqiruv teskari tartibda mos kelib deadlock
+xavfi tug'dirar edi): `lockKeysForLedgers` har Entry'dan IKKITA LockKey
+hosil qiladi (debit va credit hisob uchun alohida, subconto ATAYLAB
+kalitga kiritilmaydi — ortiqcha, lekin zararsiz qulflash), `ledger:`
+prefiksi bilan (`ledgerLockPrefix`) — Register/AccountingRegister nom
+to'qnashuvidan advisory-lock darajasida ajratish uchun. `buildLedgerRecords`
+— Entry'larni ledger bo'yicha guruhlab, `chart.AccountID(name)` orqali
+UUID FK'ga, `marshalSubconto` orqali kanonik JSON matnga aylantiradi,
+so'ng ledger nomi bo'yicha alifbo tartibida `tx.BulkInsert(ledger_<Nom>,
+...)`.
+
+**Ataylab hali qurilmagan** (hujjatlashtirilgan, `lockKeysForLedgers`
+doc-izohida): ledger-balansga asoslangan prefetch/micro-check — hozircha
+FAQAT Deterministic Lock Ordering ta'minlanadi, registrlardagi Smart
+Retry ledger uchun HALI yo'q ("printsip bir xil" talabiga mos, lekin
+haqiqiy balans tekshiruvi — kelajakdagi ish).
+
+Tekshiruv: `posting/post_ledger_integration_test.go` (yangi, haqiqiy
+PostgreSQL'ga qarshi) — `TestIntegration_PostDocument_WritesLedgerEntries`
+(AccountName -> AccountID tarjimasi to'g'ri, hujjat posted=true),
+`TestIntegration_PostDocument_LedgerNotInPostLedgers_Rejected`
+(`validatePostLedgers` hech narsa yozmasdan rad etadi).
+
+### 5 — `document.Unpost` kengaytmasi: `HasLaterLedgerEntry` (AskUserQuestion #2)
+
+**Aniqlangan uchinchi tuynuk:** `document.Unpost`ning mavjud xavfsizlik
+mexanizmi (`storage.Tx.HasLaterMovement`) `RegisterTable`ga va registr
+shaklidagi (bitta o'lchov to'plami) ustunlarga qattiq bog'langan edi —
+`ledger_<Nom>`ning ASIMMETRIK tuzilishiga (bitta qator debit VA credit
+hisobga, har birining o'z subconto ustuniga tegishli) butunlay mos
+kelmaydi.
+
+**AskUserQuestion orqali tanlangan yechim: "To'liq HasLaterMovement
+kengaytmasi hozir qurilsin"** (muqobillar — "oddiy o'chirish,
+tekshiruvsiz" va "hozircha Unpost'ga tegmaslik" — RAD ETILDI):
+
+- `storage/types.go`: `Tx.HasLaterLedgerEntry(ctx, checks
+[]LaterLedgerEntryCheck) ([]LaterMovement, error)` (natija turi
+  `HasLaterMovement`dagi bilan BIR XIL — qayta ishlatiladi), `
+LaterLedgerEntryCheck{Ledger, Account (AccountID UUID matni, AccountDef.
+Name EMAS), Subconto map[string]string, AfterPeriod, ExcludeRecorderID}`.
+- `storage/postgres/postgres.go`: `pgTx.HasLaterLedgerEntry` — SQL:
+  `((debit_account = $1 AND subconto_dt = $2::jsonb) OR (credit_account =
+$1 AND subconto_ct = $2::jsonb)) AND recorder_id <> $3 AND period > $4`
+  — subconto tengligi PostgreSQL JSONB'ning STRUKTURAVIY tengligiga
+  tayanadi (Go tomonidagi kalit tartibi ahamiyatsiz).
+- `document/document.go`, `Unpost()`: yangi 1.5-qadam — har bir `doc.
+PostLedgerDefs()` uchun shu hujjat yozgan `ledger_<Nom>` qatorlarini
+  o'qib, HAR BIR qatordan IKKITA "tegilgan tomon" (debit va credit,
+  o'z subconto'si bilan) chiqaradi, `AccountID -> AccountDef.Name`
+  (`chart.Accounts` xaritasidan qurilgan teskari xarita) orqali qulflash
+  kalitini `posting.lockKeysForLedgers`dagi BILAN BIR XIL granulyarlikda
+  (faqat hisob nomi, subconto'siz) quradi — **bu MUHIM**: agar Post() va
+  Unpost() bir xil real hisob uchun turli matn ko'rinishidan (nom vs UUID)
+  advisory-lock raqamini hisoblasa, ikkalasi bir-birini HAQIQATDA
+  bloklamay qolar edi (advisoryLockKey — Register+"|"+Key.Hash() matnini
+  hash qiladi). Xavfsizlik tekshiruvi esa (`HasLaterLedgerEntry`) — nozik
+  granulyarlikda, (ledger, AccountID, subconto) bo'yicha alohida. Qulflash
+  VA tekshiruv registr bilan BITTA `tx.Lock()`/ketma-ket chaqiruvda.
+  DELETE — 4.5-qadam, `tx.DeleteWhere(ledger_<Nom>, recorder_id=...)`,
+  registr DELETE bilan bir xil tranzaksiyada.
+- `ledgerLockPrefix = "ledger:"` konstantasi `document` paketida ALOHIDA
+  e'lon qilingan (`posting`dagi bilan bir xil qiymat, lekin paketlar
+  bir-birini import qilmaydi — import sikli xavfini yo'q qilish uchun,
+  `document` na `businesslogic`ni, na `posting`ni import qilmaydi degan
+  Bosqich A qaroriga mos). Ikkalasi HAM bir xil qiymatga ega bo'lishi
+  SHART — bu invariant kod-sharh orqali aniq belgilangan.
+
+Tekshiruv: `document/document_test.go`ga qo'shilgan
+`TestIntegration_FullLifecycle_WithLedger` (Create → Post → Unpost →
+qayta Post, ledger_JournalEntry to'liq tsikli) va
+`TestIntegration_Unpost_BlockedByLaterLedgerDocument`
+(`TestIntegration_Unpost_BlockedByLaterDocument`ning ledger tengdoshi —
+ikkinchi hujjat bir xil hisobga KEYINROQ yozgan bo'lsa, birinchisini
+Unpost qilish rad etiladi, aniq bloklovchi `recorder_id` bilan).
+
+**Tekshiruv (butun Bosqich B)**: `go build/vet/gofmt/test -race ./...` —
+toza (Windows cross-compile ham, `CGO_ENABLED=0 GOOS=windows go build
+./...`). Barcha yangi va eski testlar (`businesslogic`, `metadata`,
+`storage/postgres`, `posting`, `document`) o'tdi.
+
+**Hali ochiq** (ROADMAP.md §2.2'dan o'zgarmagan): ledger-balansga
+asoslangan prefetch/micro-check (Smart Retry); `Document.States` bilan
+bog'lash; SQLite backend (§2.3); `irmoq-build` CLI (§2.4); HTTP/API
+(§2.5).
+
+## Bosqich C — SQLite backend: FAQAT DDL generatsiyasi qurildi, Engine/Tx tarmoq cheklovi tufayli kutmoqda (2026-09-06)
+
+ROADMAP.md §2.3'da rejalashtirilgan SQLite backend (`storage/sqlite/`)
+ustida ish boshlangandan keyin, foydalanuvchi bilan `AskUserQuestion`
+orqali ikkita muhim bosqich bosib o'tildi.
+
+**1-savol — Bosqich B'dan keyin nima qilish kerak?** Bosqich B (yuqorida)
+to'liq tugagach, foydalanuvchiga ROADMAP.md'dagi navbatdagi qadam (Bosqich
+C — SQLite) hali faqat tahlil darajasida ekani va juda katta hajmli yangi
+ish ekani ochiq aytildi, davom etish so'raldi. Foydalanuvchi: **"Bosqich
+C'ni boshlash (SQLite backend)"** tanladi.
+
+**2-savol — tarmoq cheklovi aniqlangandan keyin.** ROADMAP.md §2.3'da
+tanlangan kutubxona — `modernc.org/sqlite` (pure Go, CGo yo'q — AGENTS.md
+rule 2, "Pure Go, no CGo"ga mos, `CGO_ENABLED=0 GOOS=windows go build
+./...` buzilmasligi SHART) — ish boshida DARHOL SINALDI (taxmin qilinmadi)
+va TASDIQLANDI: joriy ish muhitida (cloud sandbox) bu modulni HECH QANDAY
+yo'l bilan yuklab bo'lmaydi:
+
+- To'g'ridan-to'g'ri so'rov (`https://modernc.org/sqlite?go-get=1`) —
+  `403 Forbidden`, "Host not in allowlist".
+- `proxy.golang.org` orqali (`GOPROXY=https://proxy.golang.org`) — xuddi
+  shunday "Host not in allowlist" (bu — `lib/pq`/`tengo`/`decimal`
+  o'rnatilganda ISHLAGAN `GOPROXY=direct` yo'lidan FARQLI: o'sha uchtasi
+  to'g'ridan-to'g'ri GitHub'ga borgan, `modernc.org` esa GitHub emas,
+  boshqa domen).
+- GitHub orqali (kutubxonaning istalgan oynasi — masalan `github.com/
+cznic/sqlite`, yoki hatto ALLAQACHON `go.sum`da bor `google/uuid`ning
+  o'zi `codeload.github.com` orqali) — bu SESSIYADA "GitHub access to
+  this repository is not enabled... Use add_repo to request access" —
+  repo darajasidagi ruxsat cheklovi, `add_repo` degan vosita esa bu
+  sessiyada chaqiriladigan tool sifatida MAVJUD EMAS.
+- Foydalanuvchi kompyuteridagi `device_bash` orqali ham (bu — alohida,
+  desktop'dagi Linux VM, ODDIY internetga ega BO'LMAGAN) — "blocked-by-
+  allowlist" xatosi bilan ANIQ tasdiqlandi (tool doc-izohida ogohlantirgan
+  "bir xil yoki tarroq tarmoq cheklovi" bashorati to'g'ri chiqdi).
+- `gitlab.com` (modernc.org paketlarining haqiqiy manba joyi) — butunlay
+  ulanmaydi (DNS/TCP darajasida, ilova darajasidagi 403 ham emas).
+
+Bu — ANIQ, tasdiqlangan (taxmin emas) muhit cheklovi, arxitektura qarori
+emas. Loyihaning o'z intizomiga ko'ra ("`go build/vet/gofmt/test -race
+./...` har o'zgarishdan keyin toza bo'lishi SHART") — tekshirib
+bo'lmaydigan, kompilyatsiya qilinishi ISPOTLANMAGAN kod yozish (Engine/Tx
+runtime — haqiqiy `*sql.DB` ulanishi, `modernc.org/sqlite`ni import
+qiladigan qism) — soxta "tayyor" taassurot qoldirar edi, bu esa loyihaning
+"SINAB ANIQLANGAN fakt, taxmin emas" tamoyiliga to'g'ridan-to'g'ri zid.
+
+Foydalanuvchiga uchta variant taqdim etildi (AskUserQuestion): (a) faqat
+kutubxonaga muhtoj BO'LMAGAN qismni (DDL generatsiyasi) hozir yozish, (b)
+foydalanuvchining o'zi kutubxona manba kodini yuklab, suhbatga biriktirishi
+(keyin `go.mod replace` orqali lokal ulash), (c) Bosqich C'ni butunlay
+keyingi (tarmoq cheklovisiz) sessiyaga qoldirib, boshqa ishga o'tish.
+Foydalanuvchi **"Faqat DDL generatsiyasini yozish"**ni tanladi (tavsiya
+etilgan variant).
+
+### Amalga oshirilgan qism — `storage/sqlite/ddl.go`
+
+`storage/postgres/ddl.go`ning bevosita tengdoshi: `metadata` va Go
+standart kutubxonasidan boshqa HECH NARSAGA bog'liq emas (haqiqiy SQLite
+drayveriga HAM), shuning uchun BUGUNOQ to'liq build/vet/test qilindi.
+Jadval/ustun nomlash (`safeIdent`, `CatalogTable`, ...) — postgres bilan
+AYNAN BIR XIL (ataylab nusxa ko'chirilgan, import qilinmagan — ikkala
+backend ham bir-birining PEER'i, `posting`/`document` naqshiga o'xshab),
+`TestGenerateDDL_TableNamesMatchPostgres` bilan tasdiqlangan — bitta
+`metadata.SchemaRegistry` qaysi backend ishlatilishidan qat'iy nazar BIR
+XIL SQL identifikatorlariga ega bo'ladi.
+
+SQLite dialekti — PostgreSQL'dan YETTITA muhim, hammasi ataylab va
+hujjatlashtirilgan farq (to'liq izoh `ddl.go`ning fayl boshida):
+
+1. **Decimal ustunlar — qat'iy `TEXT`, HECH QACHON `NUMERIC(p,s)`/`REAL`
+   emas.** Bu — ENG MUHIM band: SQLite'da ustun turi qattiq tur emas,
+   "tur AFFINLIGI"ni belgilaydi — e'lon qilingan tur nomida "INT"/"CHAR"/
+   "CLOB"/"TEXT"/"BLOB"/"REAL"/"FLOA"/"DOUB" so'zlaridan BIRI ham
+   bo'lmasa, NUMERIC affinligiga tushadi va "10.50" kabi matnni JIM
+   RAVISHDA IEEE-754 float'ga aylantiradi. Bu — AGENTS.md rule 1'ni
+   ("hech qachon pul uchun float64 emas") STORAGE DARAJASIDA butunlay
+   buzgan bo'lardi — shuning uchun bu band ayniqsa qattiq test qilindi
+   (`ddl_test.go`, `TestGenerateDDL_Structural` — DDL matnida "NUMERIC"/
+   "REAL"/"DOUBLE"/"FLOAT" so'zlarining UMUMAN yo'qligini tekshiradi).
+2. Timestamp ustunlar — `TEXT` (RFC3339Nano, UTC) — drayverga bog'liq
+   "avtomatik" konversiyaga tayanilmaydi (hali TASDIQLANMAGAN xatti-
+   harakat), Go tomonida aniq formatlanadi (runtime yozilganda).
+3. Subconto (`subconto_dt`/`subconto_ct`) — `TEXT` (JSONB emas, SQLite'da
+   yo'q) — kanonik JSON serialize (yozish VA so'rov ikkalasida ham bir
+   xil, `posting`/`document`da ALLAQACHON qo'llanilayotgan konvensiya)
+   TEXT `=` orqali to'g'ri strukturaviy tenglik beradi, GIN indeks
+   tengdoshi kerak emas (hozircha funksional qidiruv yo'q).
+4. FK — CREATE TABLE ICHIDA (`ALTER TABLE ADD CONSTRAINT` SQLite'da
+   YO'Q), lekin SQLite forward-referensga to'liq ruxsat beradi — bitta
+   bosqichli DDL generatsiyasi, postgres'ning ikki bosqichli (avval
+   jadval, keyin FK) naqshidan SODDAROQ.
+5. `PRAGMA foreign_keys = ON;` — har ulanishda alohida yoqilishi shart
+   (runtime mas'uliyati, hali yozilmagan).
+6. VARCHAR(n) uzunligi SQLite'da tekshirilmaydi — ATAYLAB qabul qilingan
+   backend farqi.
+7. `created_at`/`updated_at`da `DEFAULT` yo'q (band 2 bilan bir xil sabab
+   — runtime aniq formatlaydi).
+
+### Testlar
+
+`storage/sqlite/ddl_test.go` — `storage/postgres/testdata/schema`ning
+O'ZINI (`../postgres/testdata/schema` orqali, nusxa ko'chirilmagan)
+ishlatadi: bitta sxema ikkala backend uchun ham bir xil natija berishini
+ENG QAT'IY tarzda tekshirish yo'li — postgres testdata o'zgarsa, sqlite
+testlari ham avtomatik shu o'zgargan sxema ustida ishlaydi. `go build/vet/
+gofmt/test -race ./...` — butun repo bo'yicha toza (Windows cross-compile
+ham).
+
+### Hali ochiq — Engine/Tx runtime (tarmoq orqali kutubxonaga kirish imkoni bo'lganda)
+
+`storage/sqlite/README.md`da to'liq ro'yxat: `Open`/`NewEngine`,
+`Insert`/`Update`/`Find`/`BulkInsert`/`DeleteWhere`/`BatchGetBalances`/
+`HasLaterMovement`/`HasLaterLedgerEntry`, xato tarjimasi (`errors.go`
+tengdoshi), Chart of Accounts seed (`seed.go` tengdoshi), va
+`storage/postgres`ning MAVJUD integratsion test ssenariylarini SQLite
+uchun takrorlash (ROADMAP.md §2.3 tayyorlik mezoni). **`Tx.Lock` uchun
+tahlil qilingan (lekin hali TASDIQLANMAGAN) yo'nalish**: SQLite'da
+haqiqiy parallel yozuvchilar yo'q (bitta fayl darajasidagi yozish qulfi),
+demak Deterministic Lock Ordering'ning o'zi (bir nechta kalit orasidagi
+tartib muammosi) SQLite uchun MAVZUSIZ bo'lishi kerak — `Lock()` NO-OP
+bo'lishi kutiladi, lekin bu haqiqiy implementatsiya yozilganda tasdiqlanishi
+kerak (hozircha faqat tahlil, "SINAB ANIQLANGAN" emas).
+
+## Bosqich F — Sxema-muallif AGENTS.md namunasi (buхгалтерлар uchun, ROADMAP.md §2.6/§4) QURILDI (2026-09-06)
+
+Foydalanuvchi bilan kelishilgan ketma-ketlik: Bosqich C (SQLite DDL)
+commit/sync/backup siklidan so'ng, keyingi tabiiy nomzod sifatida Bosqich
+F tanlandi — chunki u YANGI tashqi bog'liqlik talab qilmaydi (birinchi
+AskUserQuestion'da muqobil variant sifatida taklif qilingan edi) va
+foydalanuvchining "тухтамасдан давом этавер кунлик лимит тугагунча"
+ko'rsatmasiga ko'ra alohida tasdiq so'ralmadi.
+
+### Nima qurildi
+
+Yangi fayl: **`cmd/irmoqdemo/schema/AGENTS.md`** — repo ildizidagi
+`AGENTS.md`dan TUBDAN farqli auditoriya uchun: Go kontribyutor emas,
+faqat YAML/Tengo yozadigan buхгалтер/moliyachi uchun. Muhim me'moriy
+qaror: bu fayl ROADMAP.md §4'dagi abstrakt andozani so'zma-so'z
+ko'chirmadi — uni `cmd/irmoqdemo/schema/` papkasining O'ZIGA, mavjud,
+ishlaydigan namuna fayllar (`catalogs/units.yaml`, `catalogs/items.yaml`,
+`registers/stock.yaml`, `documents/sale.yaml`) yoniga joylashtirdi,
+chunki bu papka aslida allaqachon "foydalanuvchi sxema repozitoriysi"
+namunasi edi — endi u AI qoidalari bilan birga to'liq juftlik hosil
+qiladi. `metadata/loader.go`ning `.yaml`/`.yml`dan boshqa kengaytmani
+e'tiborsiz qoldirish xatti-harakati tekshirildi (`fs.WalkDir` +
+kengaytma filtri) — `AGENTS.md`ning shu papkada turishi `go:embed
+schema` orqali ichga o'ralsa ham sxema yuklashga (`metadata.LoadFS`)
+HECH QANDAY ta'sir qilmasligi tasdiqlandi (`go build ./cmd/irmoqdemo &&
+./irmoqdemo` ishga tushirilib tekshirildi).
+
+Mazmuni (8 ta qat'iy qoida): decimal-only pul/miqdor; Tengo
+arifmetikasida `decimal(...)` ikkala tomon; `movements.<Registr>.add`
+(bitta `fieldsMap` argumenti — ROADMAP.md §4'dagi dastlabki andozadan
+farqli, BU YERDA chin `businesslogic/adapter.go` imzosi asosida yozildi);
+`entries.<Registr>.add({debit, credit, ...})` — Bosqich B'da qurilgan
+ikki tomonlama yozuv uchun (§4'dagi andozada YO'Q edi, chunki §4
+Bosqich B'dan OLDIN yozilgan); `reject(msg)` biznes qoidasi rad etish
+uchun (oddiy Tengo xatosi emas); mavjud faylni namuna sifatida ochish;
+ingliz-lotin nomlash talabi; `irmoq-build --schema . --check` bilan har
+o'zgarishdan keyin tekshirish; yangi `kind:` qo'shishdan oldin "mavjudiga
+qo'shib bo'ladimi?" savoli.
+
+### Yon-tuzatish: `documents/sale.yaml`dagi eskirgan/noto'g'ri skript
+
+`AGENTS.md`ni yozish jarayonida `documents/sale.yaml`ning mavjud
+`script_inline`sida ANIQLANDI: `movements.Stock.add(-row.quantity,
+{item: row.item})` — IKKI pozitsion argument bilan chaqirilgan, holbuki
+`businesslogic/adapter.go` (Bosqich B'dan oldin, asl qurilishda
+qat'iylashtirilgan) FAQAT bitta `fieldsMap` argumentini qabul qiladi
+("movements.%s.add(fieldsMap) 1 ta argument talab qiladi"). Bu — yangi
+qaror emas, balki demo sxemaning o'zi ALLAQACHON MUZLATILGAN
+`adapter.go` xatti-harakatiga mos kelmagan, e'tiborga olinmagan eski xato
+edi (`posting`/`businesslogic` hali qurilmagan paytda yozilgan, hech
+qachon haqiqatan ishga tushirilmagan skript). Yangi yozilayotgan
+`AGENTS.md` aynan shu faylni "to'g'ri namuna" sifatida ko'rsatishi kerak
+edi — shuning uchun to'g'ri chaqiruvga (`movements.Stock.add({item:
+row.item, quantity: -row.quantity})`) tuzatildi va izoh ham yangilandi
+(eski izoh "PostDocument orkestratsiyasi hali qurilmagan" deb da'vo
+qilardi — bu ENDI noto'g'ri, chunki `posting` paketi Bosqich B'dan oldin
+allaqachon qurilgan; yangi izoh buni `irmoqdemo` CLI'ning o'zi
+`posting.Post()`ni chaqirmasligi bilan aniqlashtiradi). AskUserQuestion
+talab qilinmadi, chunki bu mavjud, muzlatilgan `adapter.go` shartnomasiga
+moslashtirish, yangi arxitektura qarori emas.
+
+### Tasdiqlash
+
+`go build -o /tmp/irmoqdemo ./cmd/irmoqdemo && /tmp/irmoqdemo` —
+o'zgarishsiz ishladi (10 ta SQL operator generatsiya qilindi, xatosiz).
+`go build/vet/gofmt -l . /test -race ./...` va `CGO_ENABLED=0
+GOOS=windows GOARCH=amd64 go build ./...` — butun repo bo'yicha toza.
+
+### Hali ochiq
+
+Bu fayl `cmd/irmoqdemo/schema/`da — YADRO repozitoriysi ichida, demo
+uchun. Haqiqiy foydalanuvchi buni O'Z sxema repozitoriysiga nusxalab
+ishlatishi kerak (ROADMAP.md §4: "Bu fayl foydalanuvchi sxema
+repozitoriyasida yashaydi, yadro repozitoriyida emas") — bu hali alohida
+tarqatish/joylashtirish mexanizmi (masalan `irmoq-build init` kabi
+skelet generatori) sifatida QURILMAGAN, ROADMAP.md §2.4 (`irmoq-build`
+CLI) doirasida kelajakda ko'rib chiqiladi.
+
+## Bosqich E — HTTP/JSON API (ROADMAP.md §2.5) QURILDI (2026-09-09)
+
+Sessiya davomiyligi: Bosqich C (SQLite DDL) va Bosqich F (sxema-muallif
+AGENTS.md) commit/sync/backup siklidan so'ng, foydalanuvchining "тухтамасдан
+давом этавер кунлик лимит тугагунча" ko'rsatmasiga ko'ra, ROADMAP.md
+§5'dagi navbatdagi band sifatida AVVAL Bosqich D (`irmoq-build` CLI)
+ko'rilgan edi — lekin u SQLite Engine/Tx runtime'ga (Bosqich C'da tarmoq
+cheklovi tufayli KUTILAYOTGAN) tayangani ANIQLANDI, shuning uchun bu haqiqiy
+tanlov nuqtasi sifatida foydalanuvchiga AskUserQuestion orqali ochiq
+qo'yildi: "ROADMAP.md o'zi belgilagan 'A-D tayyor bo'lmaguncha
+boshlanmaydi' tartibidan chetga chiqish kerakmi?" — javob: **"Bosqich E
+(HTTP/API)ni Postgres bilan boshlash"**. Ikkinchi savol — API ko'lami —
+ikki variant taklif qilindi: "Kichik, to'liq vertikal kesim (Recommended)"
+vs "Darhol to'liq umumiy REST qatlami"; foydalanuvchi **"Darhol to'liq
+umumiy REST qatlami"**ni tanladi. Uchinchi savol — autentifikatsiya —
+**"Hozircha yo'q (Recommended)"** tanlandi (AGENTS.md'dagi "yakka
+buхгалтер, o'z kompyuterida" pozitsiyasiga mos).
+
+### "To'liq REST" — investigatsiya orqali ANIQLANGAN haqiqiy qamrov
+
+Kod bazasi tekshirilgach (SQLite blokirovkasi kabi — taxmin emas,
+tasdiqlangan fakt): `storage/postgres/ddl.go`ning `GenerateDDL`si FAQAT 5
+ta `kind:` turi (Catalog, Register, Document, ChartOfAccounts,
+AccountingRegister) uchun DB jadvali quradi — qolgan 8 tasi
+(InformationRegister, ChartOfCharacteristics, Processor,
+ChartOfCalculations, CalculationRegister, Task, SubcontoType,
+ChartOfAccountsMapping) uchun BUTUN kodbazada HECH QANDAY saqlash/business-
+logic qatlami yo'q. Demak foydalanuvchi tanlagan "to'liq REST" AMALDA shu
+5 tага cheklanadi — bu yangi cheklov emas, mavjud, tekshirilgan holat;
+AskUserQuestion orqali qayta so'ralmadi (Bosqich C'dagi tarmoq blokirovkasi
+bilan bir xil toifadagi fakt topilishi — "buni qurib bo'lmaydi" emas,
+"buni HALI qurib bo'lmaydi, chunki poydevor yo'q").
+
+### Nega tashqi router yo'q — YANGI tekshiruv, eski blokirovka tasdiqlandi
+
+`curl -s -o /dev/null -w "%{http_code}" "https://proxy.golang.org/github.com/go-chi/chi/v5/@v/list"`
+— 403 ("Host not in allowlist"), Bosqich C'dagi (2026-09-06) topilma bilan
+bir xil, endi YANGI sana (2026-09-09) bilan qayta tasdiqlandi. Demak router
+tanlovi (`net/http` stdlib, Go 1.22+dagi `"METOD /yo'l/{param}"` pattern)
+tanlov emas — qattiq texnik cheklov.
+
+### `api/` paketi — qurilish
+
+`api/doc.go` — to'liq dizayn qarorlari (paket-darajali Go doc-izoh).
+Muhim texnik topilmalar (implementatsiya paytida investigatsiya orqali
+aniqlangan, taxmin qilinmagan):
+
+1. **`posting.Input.Period`/`.Prefetch` mijozdan ANIQ so'ralishi shart** —
+   `posting/post.go`ning o'z hujjatida ATAYLAB yozilgan: metadata
+   darajasida "qaysi header maydon sanani bildiradi" degan construct hali
+   yo'q, demak buni HTTP qatlami ham o'zi chiqarib ololmaydi. `POST
+.../post` so'rov tanasi shuning uchun `period`+`prefetch`ni ANIQ talab
+   qiladi (mavjud, muzlatilgan shartnomani sodiq aks ettirish, yangi
+   dizayn qarori emas).
+2. **Ledger "balans" so'rovi o'sha kunning o'zida (bir necha soatdan keyin)
+   YOPILDI** — dastlab yozilganda `storage/postgres/postgres.go`,
+   `batchGetBalances` funksiyasi `table := RegisterTable(bq.Register)`
+   qattiq yozilgan edi — ledger jadvalining assimetrik (debit_account/
+   credit_account) tuzilishiga mos EMAS edi, va bunday funksiya hech
+   qaerda qurilmagan edi. Foydalanuvchining keyingi (bir xil kundagi)
+   multi-select tanlovi bilan bu gap darhol yopildi — qarang pastda,
+   "Bosqich E kengaytmasi — Ledger balans funksiyasi QURILDI".
+3. **Chart of accounts — DB'dan emas, METADATA'dan o'qiladi** — hisoblar
+   YAML orqali e'lon qilinadi va deploy vaqtida bir marta seed qilinadi
+   (runtime'da o'zgarmaydi), shuning uchun `api/charts.go` to'g'ridan-
+   to'g'ri `metadata.ChartOfAccountsDef`dan o'qiydi — DB round-trip yo'q.
+4. **JSON son vs JSON matn — decimal maydonlar uchun AGENTS.md rule 1'ning
+   HTTP chegarasidagi davomi**: `api/coerce.go`ning `coerceValue`si
+   `TypeDecimal` uchun JSON SON (float64)ni ATAYLAB rad etadi, FAQAT JSON
+   MATN qabul qiladi — aks holda mijoz JSON marshal qilishdan OLDIN
+   IEEE-754 aniqlik yo'qotgan bo'lishi mumkin edi va buni Go darajasida
+   keyin ushlab bo'lmaydi.
+5. **Optimistic concurrency — `PUT .../catalogs/{name}/{id}` so'rov
+   tanasida `"version"` MAJBURIY** (yashirin qo'shimcha `Find` bilan
+   avtomatik olinmaydi) — mijoz avval `GET` bilan joriy qiymatni bilishi
+   SHART, bu poyga holatlarini HTTP darajasida ham shaffof qiladi.
+
+### Test paytida topilgan, TUZATILGAN uchta mustaqil bug (Bosqich F'dagi tuzatish TO'LIQ emas edi)
+
+`api`ning integratsion testi (`TestIntegration_DocumentFullLifecycle`)
+haqiqiy Tengo skriptini ISHGA TUSHIRIB tekshirgach, Bosqich F'da
+"to'g'rilangan" deb hisoblangan `cmd/irmoqdemo/schema/documents/sale.yaml`
+skriptida YANA UCHTA, mustaqil, ILGARI HECH QACHON haqiqatan ishga
+tushirilmagan (shuning uchun aniqlanmagan) bug topildi va tuzatildi:
+
+1. `for row in Document.rows` — NOTO'G'RI: `businesslogic/run.go`ning
+   `Run()`i tabel qismlarini `Document.<Nom>` emas, `<Nom>`ning O'ZI
+   (masalan oddiy `rows`) sifatida global qiladi. To'g'risi: `for row in
+rows`.
+2. `-row.quantity` (unar minus decimal ustida) — NOTO'G'RI: Tengo VM
+   `OpMinus`ni FAQAT `*Int`/`*Float` uchun qotirgan, custom `Decimal`
+   turi uchun HECH QANDAY unar operator yo'q (`businesslogic/decimal.go`,
+   BinaryOp doc-izohi, "Unar minus HAM qo'llab-quvvatlanmaydi"). To'g'risi:
+   `.neg()` metodi.
+3. `row.quantity` to'g'ridan-to'g'ri arifmetikada ishlatilgan — NOTO'G'RI:
+   `ScriptContext.Sections` orqali kelgan qiymat XOM MATN ("2.500"), Tengo
+   `Decimal` OBYEKTI emas — arifmetikadan OLDIN `decimal(...)`
+   konstruktori bilan albatta o'ralishi kerak.
+4. Skript izohlari `#` bilan yozilgan edi — NOTO'G'RI: Tengo (Go-ilhomlangan
+   til) FAQAT `//`/`/* */` qo'llab-quvvatlaydi (`d5/tengo/v2`, `parser/
+scanner.go`), `#` "illegal character" parse xatosi beradi.
+
+Bu to'rtta xato `go run` bilan skriptni HAQIQATAN ishga tushirib (kichik,
+bir martalik `/tmp` dagi tekshiruv dasturi orqali) BIR-BIR topildi va
+tuzatildi, keyin YANA ishga tushirib tasdiqlandi (`Movements:
+[{Register:Stock Fields:map[item:... quantity:-2.5]}]`). **Muhim saboq
+(loyihaning o'z intizomiga qo'shimcha eslatma sifatida yozib qo'yiladi):**
+Bosqich F'da bu skript FAQAT statik ko'rib chiqilgan (argument soni
+tuzatilgan), lekin HAQIQATAN ishga tushirilmagan edi — shuning uchun
+qolgan uchta bug o'sha paytda aniqlanmay qoldi. Bu — "тekshirilmagan"
+tuzatish "to'g'ri" deb da'vo qilinishi mumkin emasligini yana bir bor
+ko'rsatadi (xuddi shu sabab bilan `storage/sqlite` uchun ham DDL FAQAT
+kompilyatsiya qilinadigan, test qilinadigan qism sifatida qurilgan edi).
+
+### `cmd/irmoqapi/` — ishga tushiriladigan server
+
+`cmd/irmoqdemo`dan farqli, sxema O'RNATILMAGAN (embed qilinmagan) — `
+-schema`/`-db`/`-addr`/`-apply-ddl` flag'lari orqali ISTALGAN foydalanuvchi
+sxemasi bilan ishlaydi. Qo'lda tasdiqlandi: `irmoq_demo` bazasiga
+`-apply-ddl` bilan ishga tushirilib, `GET /api/v1/schema` va `POST
+/api/v1/catalogs/Units` haqiqiy HTTP so'rovlari bilan sinaldi — ikkalasi
+ham to'g'ri javob berdi.
+
+### Test — nima tekshirildi
+
+`api/api_integration_test.go` — haqiqiy PostgreSQL'ga qarshi (bu sessiyada
+mahalliy Postgres 16 klasteri `pg_ctlcluster 16 main start` bilan ishga
+tushirilib, oldingi sessiyalarda tayyorlangan `irmoq_test`/`irmoq` login
+topildi), `httptest.NewServer` orqali HAQIQIY HTTP so'rovlari bilan: 7 ta
+test — schema endpoint, Catalog to'liq CRUD (eskirgan `version` bilan 409
+ham), noma'lum catalog/document → 404, ChartOfAccounts o'qish, va eng
+muhimi — bitta hujjat orqali BUTUN qamrovni (Catalog → Document
+Create/Get → Post [registr VA ledger'ga BIR VAQTDA] → Register
+Find/Balances → Ledger Find → Unpost → tekshirish) uchidan-uchiga
+ishlatuvchi `TestIntegration_DocumentFullLifecycle`. Butun repo:
+`go build/vet/gofmt -l . /test -race -p 1 ./...` va Windows cross-build —
+toza (`-p 1` NEGA kerakligi — qarang AGENTS.md, "Build, test, verify":
+bir nechta paket BITTA test bazasini ulashadi, standart paket-darajasidagi
+parallellik ularning `DROP SCHEMA public CASCADE` reset'larini
+poygalashtirib qo'yishi mumkin — bu ham shu sessiyada, testlar birinchi
+marta `go test ./...` bilan ishga tushirilganda TOPILDI va tuzatildi).
+
+### Hali ochiq
+
+`api/doc.go`, "Hali ochiq" bo'limiga qarang: autentifikatsiya, qolgan 8 ta
+`kind:` turi (storage/business-logic qatlami hali qurilmagan), pagination
+(cursor/offset). (Ledger balans so'rovi — pastdagi bo'limda YOPILDI.)
+
+## Bosqich E kengaytmasi — Ledger balans funksiyasi QURILDI (2026-09-09)
+
+Bosqich E'ning "Hali ochiq" ro'yxati (yuqorida: autentifikatsiya, ledger
+balans, pagination, qo'shimcha testlar) foydalanuvchiga AskUserQuestion
+orqali (multiSelect) taklif qilindi — "API'ni qanday kengaytiraylik?".
+Foydalanuvchi UCHTASINI HAM tanladi: **"Ledger balans funksiyasi
+(Recommended), Ro'yxat endpoint'lariga pagination, Qo'shimcha test
+qamrovi"** — tavsiya qilingan tartibda bajarilmoqda, birinchi bo'lib
+ledger balans.
+
+### Dizayn — `BatchGetBalances`ning ledger tengdoshi
+
+`storage/types.go`ga ikkita yangi tur va bitta yangi `Engine` metodi
+qo'shildi:
+
+```go
+type LedgerBalanceQuery struct {
+    Ledger    string
+    Resources []string
+    Accounts  []string // AccountID (UUID matni) ro'yxati
+    AsOf      *time.Time
+}
+type LedgerBalance struct {
+    Debit  map[string]string
+    Credit map[string]string
+    Net    map[string]string
+}
+// Engine interfeysiga qo'shildi:
+BatchGetLedgerBalances(ctx, q LedgerBalanceQuery) (map[string]LedgerBalance, error)
+```
+
+**Tx'da SIBLING ATAYLAB YO'Q** — `BatchGetBalances`dan farqli. Sabab:
+`posting/post.go`ning `lockKeysForLedgers` doc-izohi ledger uchun
+prefetch/micro-check mexanizmini ATAYLAB qurmaslikni tasdiqlaydi (ROADMAP.md
+ham shunday), demak bu yangi metod tranzaksiya ICHIDA hech qachon kerak
+bo'lmaydi — faqat tashqi, hisobot/o'qish maqsadida (`api` paketi).
+
+**Arxitektura chegarasi tekshirildi va SAQLANDI**: `storage/types.go`ning
+`Balance` doc-izohi "aniq arifmetika bu paketning ishi emas — Tengo
+qatlamiga o'tkaziladi" deydi. Bu qoida Go-DARAJASIDAGI matn-arifmetikaga
+(masalan `shopspring/decimal` chaqiruvi shu paket ichida) tegishli ekani
+tasdiqlandi (grep: `shopspring/decimal` `storage`/`storage/postgres`
+ichida HECH QAERDA import qilinmagan — buzilmagan). Net (Debit − Kredit)
+shuning uchun Go'da EMAS, to'g'ridan-to'g'ri SQL `NUMERIC` ayirish orqali
+hisoblanadi — `BatchGetBalances`ning o'zi `SUM(...)`ni SQL'da (Go'da emas)
+bajarishi bilan BIR XIL pretsedent, yangi buzilish emas.
+
+**SQL — ikkita CTE + FULL OUTER JOIN**: ledger jadvali bitta qatorda IKKI
+hisobga (debit_account VA credit_account) tegishli, oddiy
+`SUM(...) GROUP BY` (BatchGetBalances'dagi kabi) yetarli emas —
+`storage/postgres/postgres.go`, `batchGetLedgerBalances`: `d` CTE (debit
+tomon, `GROUP BY debit_account`) va `cr` CTE (kredit tomon, `GROUP BY
+credit_account`), so'ng `FULL OUTER JOIN` (bironta hisob FAQAT bitta
+tomonda uchragan bo'lishi mumkin — masalan sof xarajat hisobi hech qachon
+kredit tomonda emas). `Accounts` filtri — `pq.Array([]string) + = ANY(
+$N::uuid[])`: bu loyihada ilgari e'lon qilingan (`storage.OpIn`,
+`buildWhere`), lekin HECH QAERDA ishlatilmagan naqshning BIRINCHI haqiqiy
+qo'llanilishi (grep bilan tasdiqlandi: avval faqat `pq.CopyIn` bor edi).
+`::uuid[]` cast ANIQ SHART — bo'lmasa PostgreSQL `pq.Array`ni `text[]` deb
+qabul qilib, UUID ustuni bilan solishtirishda xato beradi (bu HAM
+tekshirib ANIQLANGAN, taxmin emas — `/tmp`dagi bir martalik tekshiruv
+dasturi orqali: kassa/xarajat/daromad hisoblari, ikkita provodka,
+debit/kredit/net natijalar QO'LDA tasdiqlangandan keyin doimiy testga
+ko'chirildi).
+
+### HTTP endpoint — `api/ledgers.go`
+
+`POST /api/v1/ledgers/{name}/balances` — `handleRegisterBalances` bilan
+BIR XIL naqsh (`api/query.go`da `ledgerBalanceQueryRequest`/
+`buildLedgerBalanceQuery`/`ledgerBalanceResultItem`/`ledgerBalanceResults`,
+`balanceQueryRequest`-oilasi bilan BIR JOYDA). **`accounts` — hisob NOMI**
+(masalan `"acc_cash"`), UUID EMAS — `api/charts.go`dagi `GET
+/charts/{name}/{account}` bilan BIR XIL konvensiya (mijoz UUID hisoblashi
+shart emas); `buildLedgerBalanceQuery` har bir nomni
+`AccountingRegisterDef.Chart().Account(name)` orqali tekshiradi va
+`ChartOfAccountsDef.AccountID(...)` bilan storage darajasidagi UUID'ga
+aylantiradi. Noma'lum hisob nomi — 400 (validatsiya xatosi), noma'lum
+ledger — 404 (`storage.ErrNotFound`).
+
+### Test — nima tekshirildi
+
+- `storage/postgres/postgres_test.go`,
+  `TestIntegration_BatchGetLedgerBalances` — ikkita hisob (kassa, xarajat),
+  ikkita provodka (turli davrlarda), Debit/Kredit/Net to'g'riligi,
+  Point-in-Time `AsOf` filtri, so'ralgan-lekin-ishtirok-etmagan hisobning
+  natijada UMUMAN yo'qligi (nolga teng emas), va bo'sh `Accounts` uchun
+  bo'sh natija.
+- `api/api_integration_test.go`, `TestIntegration_DocumentFullLifecycle`
+  kengaytirildi: Post'dan keyin `POST .../ledgers/JournalEntry/balances`
+  bilan acc_cash (debit, net=+150000.00) va acc_expense (kredit,
+  net=-150000.00) tekshiriladi, Unpost'dan KEYIN esa ikkalasi ham
+  `found: false` bo'lishi qayta tasdiqlanadi.
+- `TestIntegration_LedgerBalances_UnknownLedger_404` va
+  `TestIntegration_LedgerBalances_UnknownAccount_400` — validatsiya
+  yo'llari.
+- `posting/post_test.go`dagi `fakeStore` — `storage.Engine` kontraktini
+  qondirish uchun `BatchGetLedgerBalances` qo'shildi, lekin ATAYLAB
+  `panic(...)` bilan (chaqirilsa — bu `posting`ning ledger uchun
+  prefetch/micro-check ISHLATMASLIK qarorini buzgan, kutilmagan yangi
+  bog'liqlik degani).
+
+Butun repo: `go build/vet/gofmt -l . /test -race -p 1 ./...` va Windows
+cross-build — toza.
+
+Hujjatlashtirish: `storage/README.md` ("Qilingan (2026-09-09):
+BatchGetLedgerBalances" bo'limi + Engine kontrakti jadvali + Testlar
+bo'limi), `storage/sqlite/README.md` ("Hali qilinmagan" ro'yxatiga
+qo'shildi — SQLite'da `pq.Array`/`ANY` o'rniga `IN (?, ?, ...)` kerak
+bo'ladi, degan eslatma bilan), `api/doc.go` (5-kind jadvalidagi eski
+"YO'Q" izohi olib tashlandi, "Hali ochiq"dan bu band chiqarildi),
+`api/README.md` (qamrov jadvali, yangi "Ledger balansi" misol bo'limi).
+
+Navbatdagi ikki band (foydalanuvchining bir xil multi-select tanlovidan):
+ro'yxat endpoint'lariga pagination, qo'shimcha test qamrovi.
+
+## Bosqich E kengaytmasi — Ro'yxat pagination (offset) QURILDI (2026-09-14)
+
+### Sessiya konteksti — birinchi marta foydalanuvchining O'Z Windows mashinasida
+
+Bu sessiya cloud sandbox'da EMAS, to'g'ridan-to'g'ri `E:\001Claude\irmoqdev`da
+(Windows 10, Go 1.26.5, git 2.55) ishladi. Foydalanuvchi ko'rsatmasi: "5
+soatlik sessiya tugaguncha o'zing davom etaver, oxirida hisobot berasan" —
+shuning uchun haqiqiy dizayn tanlovlarida AskUserQuestion O'RNIGA eng kichik,
+qaytariladigan variant tanlanib, sababi shu yerda yozildi.
+
+"Sessiyalararo uzluksizlik" protokoli mahalliy sharoitga moslashtirildi:
+`_git_backup/irmoqdev-repo.tar.gz` repo papkasiga EMAS, sessiyaning scratchpad
+katalogiga ochildi (`git --git-dir=<scratchpad>/.git --work-tree=E:\001Claude\
+irmoqdev`) — foydalanuvchi papkasiga `.git` qo'shilmadi; commit'lar shu tarzda
+qilinib, arxiv qayta yaratildi.
+
+### Topilgan va tuzatilgan muammo — `go.sum`dagi noto'g'ri `lib/pq` xeshi
+
+Birinchi `go build` `SECURITY ERROR ... checksum mismatch` bilan yiqildi:
+`go.sum`dagi `github.com/lib/pq v1.10.9` IKKALA qatori (`h1:` va `/go.mod
+h1:`) yuklab olingan modulga mos EMAS edi. Ko'r-ko'rona almashtirilmadi —
+rasmiy `sum.golang.org/lookup` bazasi bilan TEKSHIRILDI: yuklab olingan xesh
+rasmiy qiymat bilan bir xil, `go.sum`dagisi esa noto'g'ri (ehtimol cloud
+sandbox'ning tarmoq cheklovi davrida qo'lda/boshqa manbadan yozilgan). Qolgan
+4 ta modul xeshlari rasmiy baza bilan mos. Faqat shu ikki qator rasmiy
+qiymatga tuzatildi.
+
+### Integratsion testlar — foydalanuvchi serveriga TEGMASDAN
+
+Mashinada `postgresql-x64-16` servisi ishlaydi, lekin login ma'lumotlari
+noma'lum (parol so'raladi). Foydalanuvchi serveriga tegmaslik uchun o'rnatilgan
+PostgreSQL 16 binarlari bilan scratchpad'da VAQTINCHALIK, alohida klaster
+yaratildi (`initdb -A trust`, faqat `127.0.0.1:55432`, `irmoq_test` bazasi).
+Natija: butun repo `go test -count=1 -p 1 ./...` — **0 ta SKIP**, barcha
+integratsion testlar (storage/postgres, document, posting, api) haqiqatan
+ishladi va o'tdi.
+
+**Cheklov:** `go test -race` bu Windows mashinasida ishlamaydi — race
+detector cgo + C kompilyator talab qiladi, `gcc`/`clang` o'rnatilmagan. Testlar
+`-race`siz o'tkazildi; `CGO_ENABLED=0 GOOS=windows go build ./...` — toza.
+
+### Dizayn — offset, cursor EMAS
+
+`api/doc.go`dagi "Hali ochiq" bandi "cursor/offset" deb ochiq qoldirilgan edi.
+Tanlov: **offset** (`?limit=N&offset=M`). Sabablar (batafsil — `api/doc.go`,
+"Pagination"):
+
+1. Storage kontraktiga faqat BITTA maydon (`storage.Query.Offset int`) —
+   Engine/Tx interfeysi o'zgarmaydi. Keyset (cursor) esa kompozit
+   `(period, id) > ($1, $2)` taqqoslashini talab qilardi — `storage.
+Condition`ning hozirgi FAQAT-AND modelida ifodalab bo'lmaydi, ya'ni yangi
+   kontrakt konstruktsiyasi (katta, kamroq qaytariladigan qadam).
+2. SQLite backend'iga to'g'ridan-to'g'ri ko'chadi (`LIMIT -1 OFFSET N`
+   nozikligi `storage/sqlite/README.md`ga yozildi).
+3. "Yakka buxgalter, o'z kompyuterida" ssenariysida katta OFFSET narxi amaliy
+   muammo emas. Cursor keyin alohida `cursor` parametri sifatida, `offset`ni
+   buzmasdan qo'shilishi mumkin.
+
+Javob shakli O'ZGARMADI (oddiy JSON massiv) — mavjud mijozlar/testlar
+buzilmaydi. Oxiridan keyingi offset — 200 + `[]`.
+
+### Nima qurildi
+
+- `storage/types.go` — `Query.Offset` + doc-izoh (Offset > 0 bo'lsa OrderBy
+  majburiy, to'liq tartib — chaqiruvchining ishi).
+- `storage/postgres/postgres.go`, `Find` — `OFFSET N`; fail-fast: manfiy
+  `Limit`/`Offset` va `OrderBy`siz `Offset` — xato (jim noto'g'ri sahifa
+  o'rniga).
+- `api/query.go`, `applyListFilters` — `offset` (limit bilan bir xil
+  validatsiya).
+- **Barqaror tartib** (bu ILGARI yo'q edi): `api/catalogs.go` — catalog
+  ro'yxati umuman tartiblanmagan edi, endi `ORDER BY id` (UUIDv7 = yaratilish
+  tartibi); `api/registers.go`/`api/ledgers.go` — `period` → `period, id`
+  (bitta hujjatning barcha harakatlari bir xil period'ga ega — tie-breaker'siz
+  sahifa chegarasi beqaror edi).
+
+### Test — nima tekshirildi
+
+- `storage/postgres/pagination_test.go`: `TestFind_PagingValidation` (DB'SIZ,
+  `NewEngine(nil)` — tekshiruvlar SQL'dan oldin), `TestIntegration_Find_
+LimitOffset` (sahifalar birlashmasi = saralangan ID'lar, oxiridan keyingi
+  Offset = bo'sh, Limit'siz Offset).
+- `api/query_test.go` (DB'SIZ): limit/offset/filtr tahlili, `offset=0`,
+  noto'g'ri qiymatlar (`-1`, `abc`, `1.5`, bo'sh), noma'lum parametr.
+- `api/pagination_integration_test.go`: catalog sahifalari (id tartibi,
+  kesishmaslik, bo'sh oxirgi sahifa, manfiy offset → 400) va
+  `TestIntegration_RegisterAndLedgerFind_Pagination` — ikkita hujjat BIR XIL
+  period'da (3 ta harakat, 2 ta provodka) — aynan tie-breaker holatini
+  tekshiradi.
+
+Hujjatlashtirish: `storage/README.md` ("Qilingan (2026-09-14)"), `storage/
+sqlite/README.md`, `api/doc.go` ("Pagination" bo'limi, "Hali ochiq"),
+`api/README.md` ("Pagination" bo'limi, Testlar, Hali ochiq), `ROADMAP.md`.
+
+Navbatdagi band (xuddi shu multi-select tanlovidan): qo'shimcha test qamrovi.
+
+## Bosqich E kengaytmasi — Qo'shimcha test qamrovi (API) QURILDI (2026-09-14)
+
+Foydalanuvchining 2026-09-09 multi-select tanlovidagi uchinchi (oxirgi) band.
+`go test -coverprofile` bilan ANIQLANGAN bo'shliqlar (taxmin emas):
+`handleDocumentUpdate` — 0% (PUT /documents UMUMAN tekshirilmagan edi),
+`coerceValue` — 20% (AGENTS.md rule 1'ning HTTP chegarasidagi himoyasi —
+decimal JSON SON rad etilishi — hech qachon test qilinmagan edi),
+`parseQueryValue` — 11%, `parseVersion` — 28.6%, `statusFor` — 57%,
+`jsonKindOf` — 0%. `api` paket qamrovi: **66.1% → 80.8%**.
+
+Qo'shilgan fayllar: `api/coerce_test.go`, `api/response_test.go` (ikkalasi
+DB'SIZ — `IRMOQ_TEST_DATABASE_URL`siz ham ishlaydi),
+`api/validation_integration_test.go`. Tafsilot: `api/README.md`, "Testlar".
+
+**Kuzatuv (o'zgartirilmadi, faqat qayd):** o'tkazilgan hujjatni `PUT` bilan
+tahrirlash 400 qaytaradi — `document.Update` bu holatda sentinel xato EMAS,
+oddiy `fmt.Errorf` qaytaradi, `statusFor` esa uni default 400'ga
+xaritalaydi. HTTP semantikasi bo'yicha 409 Conflict (resurs holati bilan
+ziddiyat) aniqroq bo'lardi, lekin bu `document` paketiga yangi sentinel xato
+qo'shishni talab qiladi (`posting`dagi reject/xato farqi kabi ochiq savol) —
+test joriy xatti-harakatni (400) qayd etadi.
+
+Bu bilan 2026-09-09'dagi "API'ni qanday kengaytiraylik?" tanlovining uchala
+bandi ham yopildi.
+
+## Bosqich C — Engine/Tx: SQLite runtime QURILDI (2026-09-14)
+
+### Nega hozir — to'siq yo'qoldi, yangi qaror emas
+
+2026-09-06'da Engine/Tx FAQAT tarmoq cheklovi (cloud sandbox `modernc.org/
+sqlite`ni yuklay olmadi) tufayli qoldirilgan, yo'nalish esa allaqachon
+muzlatilgan edi (Faza 2 = SQLite, `modernc.org/sqlite`). Bu sessiya
+foydalanuvchining o'z mashinasida — `proxy.golang.org` ochiq. API
+kengaytmasining uchala bandi yopilgach, ROADMAP.md §5'dagi navbatdagi
+bloklangan band aynan shu edi.
+
+### Versiya tanlovi — Go direktivasini jim ko'tarmaslik
+
+Eng yangi `modernc.org/sqlite` v1.58.0 Go 1.25 talab qiladi, `go.mod` esa
+`go 1.24.7`. Versiyalar `go list -m -json` bilan tekshirildi: Go 1.24 bilan
+mos eng yangisi — **v1.46.1** (v1.46.2+ — Go 1.25). `go get`dan keyin
+`go 1.24.7` o'zgarmagani tasdiqlandi.
+
+### Prototip — drayver xatti-harakati TAXMIN qilinmadi
+
+Scratchpad'da ikkita bir martalik dastur bilan tekshirilgan faktlar (to'liq
+jadval: `storage/sqlite/README.md`): `SUM(TEXT)` → float64; `decimal_*`
+kengaytmasi yo'q; `BOOLEAN` → int64; `time.Time` Go `String()` ko'rinishida
+yoziladi; `DECIMAL_TEXT(18,3)` e'lon qilingan turi qavslari bilan
+saqlanadi va TEXT affinligini beradi; `_pragma`/`_txlock=immediate` DSN
+ishlaydi; WAL'da yozuv tranzaksiyasi o'qishni bloklamaydi; xato kodlari.
+
+### Asosiy dizayn qarorlari (foydalanuvchi "to'xtamasdan davom et" rejimida — eng kichik, qaytariladigan variantlar)
+
+1. **Ustun o'zini tasvirlaydi**: `ddl.go` decimal uchun `DECIMAL_TEXT(p,s)`,
+   vaqt uchun `TIMESTAMP_TEXT` (ikkalasi ham TEXT affinligi). Engine sxemani
+   (`SchemaRegistry`) SAQLAMAYDI — Postgres Engine kabi — ustun turlarini
+   `PRAGMA table_info`dan o'qib keshlaydi. Muqobil ("Engine'ga registry
+   berish") konstruktor imzosini backend'lar orasida farqlantirar edi.
+2. **Decimal aniqligi (rule 1)**: yozishda `StringFixed(scale)` (Postgres
+   `NUMERIC(p,s)` kabi yumaloqlash + sig'imdan oshishni rad etish); yig'indi
+   SQL ichida `SUM(CAST(REPLACE(col,'.','') AS INTEGER))` — kanonik shkala
+   tufayli aniq int64, to'lib ketsa SQLite XATO beradi. Muqobil ("barcha
+   qatorlarni Go'ga olib, shopspring bilan qo'shish") rad etildi: katta
+   registrda sekin va `storage.Balance`dagi "arifmetika DB ichida"
+   pretsedentidan chetga chiqardi.
+3. **Decimal ustunda faqat tenglik, ORDER BY yo'q** — matn tartibi sonli
+   emas; jim noto'g'ri natija o'rniga fail-fast xato.
+4. **`Tx.Lock` — NO-OP**, chunki `BEGIN IMMEDIATE` (ROADMAP.md §2.3'dagi
+   tahlil endi amalda tasdiqlandi: ikkinchi yozuvchi `BeginTx`da kutadi —
+   `TestSQLite_BeginTx_SerializesWriters`).
+5. **Faqat `Open(path)`** (Postgres'dagi `NewEngine(*sql.DB)` tengdoshi
+   ATAYLAB yo'q): tashqaridan berilgan ulanishda `foreign_keys`/`_txlock`
+   kafolatlanmasdi va `Lock` NO-OP'ining asosi yo'qolardi.
+
+### Test paytida topilgan xato — DDL hech qachon haqiqiy SQLite'ga qo'llanmagan edi
+
+`accountingRegisterDDL` FK cheklovlarini resurs ustunlaridan OLDIN yozardi →
+`near "amount": syntax error`. 2026-09-06'dagi `ddl_test.go` faqat SQL
+MATNINI tekshirgan. Tuzatildi (FK'lar barcha ustunlardan keyin); endi har
+SQLite testi DDL'ni haqiqiy faylga qo'llaydi. Saboq Bosqich E'dagi
+`sale.yaml` bilan bir xil: "matn sifatida tekshirilgan" ≠ "ishlaydi".
+
+### Nima qurildi
+
+- `storage/sqlite/sqlite.go` — Engine (Insert/Update/Find/BatchGetBalances/
+  BatchGetLedgerBalances/BeginTx) va Tx (Lock/BatchGetBalances/BulkInsert/
+  Update/DeleteWhere/HasLaterMovement/HasLaterLedgerEntry/Commit/Rollback);
+  `errors.go` (xato kodlari → `storage.Err*`); `seed.go` (Chart of Accounts
+  upsert, `parentFirstOrder` — postgres'dan ataylab nusxa).
+- `storage/sqlite/ddl.go` — yangi tur nomlari, ledger FK tartibi tuzatildi,
+  fayl boshidagi izohlar yangilandi.
+- `cmd/irmoqapi` — `-backend postgres|sqlite` (standart — postgres, mavjud
+  foydalanish buzilmadi). Qo'lda tasdiqlandi: `CGO_ENABLED=0` bilan yig'ilgan
+  `irmoqapi.exe -backend sqlite -apply-ddl` demo sxema bilan ishga tushib,
+  HTTP so'rovlarga javob berdi.
+- `go.mod`: `modernc.org/sqlite v1.46.1` (+ tranzitiv modernc/x/sys).
+
+### Test — nima tekshirildi
+
+- `storage/sqlite/sqlite_test.go` — Postgres kontrakt ssenariylarining SQLite
+  nusxasi + SQLite'ga xos himoyalar (ro'yxat: `storage/sqlite/README.md`).
+  Server kerak emas, testlar HAR DOIM ishlaydi.
+- `api/sqlite_integration_test.go` — API ssenariylari SQLite ustida,
+  jumladan **hujjatning to'liq hayot sikli (Create → Post [registr VA
+  ledger] → balanslar → Unpost)** — `posting`/`document` paketlari ikkinchi
+  backend'da o'zgarishsiz ishlashi uchidan-uchiga tasdiqlandi. Buning uchun
+  mavjud API testlari backend'dan mustaqil `run…(t, ts)` funksiyalariga
+  ajratildi (Postgres testlari xatti-harakati o'zgarmadi).
+- Butun repo: `go build/vet`, `gofmt -l .` toza, `CGO_ENABLED=0 GOOS=windows
+go build ./...` toza, `go test -count=1 -p 1 ./...` haqiqiy PostgreSQL 16
+  bilan — 0 SKIP, 0 FAIL. `-race` — Windows mashinada cgo yo'qligi sababli
+  ishga tushirilmadi.
+
+Hujjatlashtirish: `storage/sqlite/README.md` (to'liq qayta yozildi),
+`storage/README.md`, `posting/doc.go` ("faqat PostgreSQL bilan ishlaydi"
+izohi endi noto'g'ri edi), `api/doc.go`, `api/README.md`, `AGENTS.md`,
+`ROADMAP.md`.
+
+### Hali ochiq
+
+- `irmoq-build` (Bosqich D) — to'siq olib tashlandi, lekin o'zi qurilmagan;
+  `cmd/irmoqapi -backend sqlite` — serversiz binarning birinchi shakli
+  (sxema hali embed qilinmaydi).
+- Migratsiya va `_totals` jamlanmalari — ikkala backend'da ham yo'q.
+
+## Bosqich D — `irmoq-build` + `standalone`: sxema → bitta dastur QURILDI (2026-09-14)
+
+ROADMAP.md §2.4 / §3.2 A varianti (lokal CLI, allaqachon qaror qilingan).
+Yagona to'siq — SQLite runtime — shu kunning o'zida olib tashlangach
+boshlandi.
+
+### Dizayn qarorlari ("to'xtamasdan davom et" rejimida — kichik, qaytariladigan)
+
+1. **Mantiq `standalone` paketida, generatsiya qilingan kod 5 qatorli**
+   (`//go:embed all:schema` + `os.Exit(standalone.Main(schemaFS, "schema"))`).
+   Sabab: generatsiya qilingan kod testlanmaydi; paket esa oddiy Go testlari
+   bilan tekshiriladi. Yangi top-level paket — yangi `kind:` emas, yangi
+   arxitektura yo'nalishi ham emas (§2.4'da tasvirlangan CLI'ning ichki
+   tuzilishi).
+2. **Vaqtinchalik modul `replace` bilan lokal yadroga** + yadroning
+   `go.sum` nusxasi + `GOFLAGS=-mod=mod`, `GOWORK=off`, `-trimpath`
+   (foydalanuvchi yo'llari binarga yozilmaydi), `CGO_ENABLED=0`.
+   `--backend` flag'i YO'Q — Bosqich D'ning maqsadi serversiz dastur.
+3. **Standart manzil `127.0.0.1:8080`** — API'da autentifikatsiya yo'q
+   (2026-09-09 qarori "hozircha yo'q"), tarmoqqa jim ochilmasligi uchun.
+4. **Birinchi ishga tushishda** DDL + seed + `irmoq_meta.schema_version`
+   (`reg.Version`); xato bo'lsa chala fayl o'chiriladi. **Keyingi ishga
+   tushishda** versiya solishtiriladi: boshqa sxema bilan yaratilgan yoki
+   begona SQLite fayli — ANIQ xato bilan rad etiladi (migratsiya yo'q; eski
+   jadvallar ustida yangi sxema tushunarsiz SQL xatolariga yoki jim
+   nomuvofiqlikka olib kelardi). Bu — realistik holat: buxgalter sxemani
+   o'zgartirib qayta yig'adi.
+5. Buxgalter `cmd/irmoqdemo/schema/AGENTS.md`dagi 8-band mavjud bo'lmagan
+   ".exe'ning -check rejimi"ni va'da qilardi — haqiqiy buyruqqa tuzatildi,
+   9-band (yig'ish va sxema o'zgarganda nima bo'lishi) qo'shildi.
+
+### Test — nima tekshirildi
+
+- `standalone/standalone_test.go` — yangi fayl → API ishlaydi → to'xtatish →
+  qayta ishga tushirish (DDL qayta qo'llanmaydi, ma'lumot saqlangan);
+  o'zgargan sxema rad etiladi; noto'g'ri sxemada fayl yaratilmaydi; begona
+  SQLite fayli rad etiladi.
+- `cmd/irmoq-build/main_test.go` — `go.mod` tahlili (CRLF bilan ham), yadro
+  qidirish, modul tayyorlash (`.git`/nuqtali fayllar nusxalanmaydi), `-check`
+  (demo sxema o'tadi, noto'g'ri sxema — xato), va **uchidan-uchiga**: demo
+  sxemadan HAQIQIY dastur yig'iladi (~18s), ishga tushiriladi, `GET
+/api/v1/schema` javobi tekshiriladi (`-short`da o'tkazib yuboriladi).
+
+### Sessiyalararo uzluksizlik — yangi saboq (2026-09-14)
+
+Mahalliy sessiyada `_git_backup/irmoqdev-repo.tar.gz` scratchpad'ga (`%TEMP%`
+ichida) oddiy `tar -xzf` bilan ochilgan edi — tar fayllarning ASL
+(avgust/sentabr) sanalarini tiklaydi va taxminan bir soatdan keyin Temp
+tozalovchisi aynan shu "eski" fayllarni (`HEAD`, `config`, eski obyektlar)
+o'chirib yubordi; bugun yaratilgan obyektlar omon qoldi. Tiklandi: asl arxiv
+`tar -xmzf` (`-m` — sanalarni tiklamaslik) bilan qayta ochildi, omon qolgan
+bugungi obyektlar ko'chirildi, `git fsck` — toza, hech bir commit
+yo'qolmadi. **Qoida:** arxivni `%TEMP%`ga ochganda HAR DOIM `tar -xmzf`
+ishlating va har commitdan keyin arxivni DARHOL qayta yarating.
+Arxivlar: `irmoqdev-repo.tar.gz` (joriy), `irmoqdev-repo.prev-516bdf5.tar.gz`
+(bu sessiyadan oldingi holat).
+
+## Hujjat holati va xato semantikasi: qayta Post ikkilanishi TUZATILDI, reject → 422, holat ziddiyatlari → 409 (2026-09-14)
+
+### Qayta hosil qilingan ma'lumotlar yaxlitligi xatosi
+
+`api/state_integration_test.go` avval (tuzatishdan OLDIN) yozildi va SQLite
+ustida ishga tushirildi: o'tkazilgan hujjatga ikkinchi `POST .../post` —
+**200**, registr harakatlari **2 ta**, provodkalar **2 ta**. Sabab:
+`posting.postAttempt` hujjatning `posted` holatini umuman tekshirmas edi,
+`posted=true` yozuvi esa `expectVersion = -1` (tekshiruvsiz) edi. Bu —
+API'ning o'zidan ochiq (mijoz tugmani ikki marta bossa yetarli).
+
+### Tuzatish — mavjud naqshlar ichida, yangi kontraktsiz
+
+- **`posting`, 0-qadam**: skript va prefetch'dan OLDIN hujjat qatori
+  `store.Find` bilan o'qiladi: yo'q → `storage.ErrNotFound`; `posted=true`
+  → **`posting.ErrAlreadyPosted`** (skript ishga tushmaydi, hech narsa
+  yozilmaydi). O'qilgan `version` 6.5-qadamda `tx.Update(posted=true)`ga
+  beriladi — parallel ikkinchi Post/tahrir `storage.ErrStaleState` oladi va
+  Rollback bo'ladi (poyga varianti ham yopildi). Bu holat Smart Retry
+  QILINMAYDI: `Input.Header/Sections` chaqiruvchidan kelgan, hujjat
+  o'zgargan bo'lsa eskirgan. Bu `document.Unpost`dagi (find → tx.Update(
+  version)) naqshning o'zi.
+- **1C'dagi "qayta o'tkazish"** (Unpost + Post bir amalda) — ATAYLAB
+  qurilmadi (autonom rejimda eng kichik, ma'lumot o'zgartirmaydigan
+  variant — rad etish); chaqiruvchi avval Unpost qiladi.
+- **`businesslogic.ErrRejected`**: `reject(msg)` xatosi uni `%w` bilan
+  o'raydi (matn o'zgarmadi). Tengo VM (`"Runtime Error: %w"` — modul
+  keshidagi `vm.go`dan tekshirildi), `Run` va `posting` ham `%w` bilan
+  o'raydi — `errors.Is` zanjir oxirida ishlaydi. `reject()`ning noto'g'ri
+  chaqiruvi — dasturiy xato, ErrRejected emas. Bu `api/response.go` va
+  `posting/doc.go`da "hozircha farq yo'q" deb ochiq qoldirilgan bandni yopdi.
+- **`document`**: `ErrAlreadyPosted`, `ErrNotPosted`, `ErrLaterDocumentExists`
+  (xato matnlari aynan avvalgidek — `%w` bilan joyiga qo'yildi).
+- **`api/response.go`, `statusFor`**: `ErrRejected` → 422 (xuddi
+  `ErrInsufficientStock` kabi business qoida), barcha holat ziddiyatlari →
+  409; qolgan hammasi hamon 400.
+
+### Testlar
+
+- `api/state_integration_test.go` — qayta Post (409, harakat/provodka soni
+  1), `reject` (422, harakat yo'q, `posted=false`), o'tkazilmaganini Unpost
+  (409), keyingi hujjat bloklagan Unpost (409, xabarda bloklovchi id, tartib
+  bilan esa 204) — Postgres va SQLite ikkalasida.
+- `posting/posted_state_test.go` — o'tkazilgan hujjatda skript chaqirilmaydi
+  va hech narsa yozilmaydi; `posted=true` yozuvi o'qilgan version bilan.
+  `post_test.go`dagi `fakeStore.Find` endi hujjat qatorini modellashtiradi.
+- `businesslogic/reject_sentinel_test.go` — `reject` ErrRejected, nolga
+  bo'lish va `reject()`ning noto'g'ri chaqiruvi — yo'q.
+- `api/response_test.go` — yangi status holatlari; `validation_integration_
+test.go` — o'tkazilgan hujjatni PUT endi 409 kutadi.
+- `post_ledger_integration_test.go`dagi ad-hoc `NoLedger` hujjat turi (sxemada
+  va DDL'da yo'q) uchun minimal jadval/qator yaratiladi — Post endi
+  skriptdan oldin hujjat qatorini o'qiydi; testning maqsadi
+  (validatePostLedgers) o'zgarmadi.
+
+Hujjatlashtirish: `api/README.md` (status jadvali), `document/README.md`,
+`posting/doc.go`, `businesslogic/doc.go`.
+
+## SQLite: `#`/`%` belgili fayl yo'li jim ravishda boshqa faylga yozardi — TUZATILDI (2026-09-14)
+
+Bugungi yangi kodni real foydalanish sharoitiga qarshi o'z-o'zini tekshirish:
+buxgalter `standalone` dasturini istalgan papkaga (kirillcha, bo'sh joyli,
+maxsus belgili) qo'yishi mumkin, `.db` fayli esa dastur yonida yaratiladi.
+`storage/sqlite/path_test.go` TUZATISHDAN OLDIN yozildi: kirillcha, bo'sh
+joy va apostrof — muammosiz, lekin `Ҳисоб #1 (test)` papkasida `Open`
+**muvaffaqiyatli qaytdi, fayl esa boshqa joyda yaratildi** — SQLite `file:`
+URI'da `#`ni fragment deb qirqadi. Tuzatish: `dsn()` yo'ldagi `%` → `%25`,
+`?` → `%3F`, `#` → `%23` (SQLite URI qoidasi; `%` birinchi). Test `#`, `%`
+va literal `%23` ko'rinishli papkalar bilan kengaytirildi — hammasi o'tadi.
+
+Shu tekshiruvda hujjatlashtirilgan (kod o'zgarmadi) yana bir Postgres farqi:
+`uuid`/`ref` ustunlar SQLite'da TEXT — katta-kichik harfga sezgir
+(`storage/sqlite/README.md`).
+
+## `irmoq-build -check` go:embed'ga yaroqsiz fayl nomini o'tkazib yuborardi — TUZATILDI (2026-09-14)
+
+Xuddi shu o'z-o'zini tekshirish davomida qayta hosil qilindi (repo'dan
+tashqarida, demo sxema nusxasi bilan): o'zbek lotin yozuvida tabiiy
+`o'lchov_birliklari.yaml` nomli fayl bilan `-check` "Sxema to'g'ri" dedi,
+yig'ish esa `invalid name o'lchov_birliklari.yaml` bilan yiqildi — Go
+go:embed fayl nomlarini `golang.org/x/mod/module.CheckFilePath` qoidasiga
+tekshiradi (ASCII'da faqat harf/raqam va `!#$%&()+,-.=@[]^_{}~` hamda bo'sh
+joy; ASCII bo'lmaganda faqat harflar; Windows qurilma nomlari va `~raqam`
+qisqa nomlar taqiqlangan). Tuzatish: `checkSchema` avval `checkEmbedNames`
+chaqiradi — barcha yaroqsiz nomlar yo'li bilan va yechim bilan ("apostrof
+o'rniga ʻ yoki inglizcha nom") bitta xabarda. Kirillcha va `ʻ` (U+02BB)
+harflari ruxsat etiladi. Buxgalter `schema/AGENTS.md` 7-bandiga eslatma.
+
+Arxiv hajmi 1.9 MB → 0.47 MB ga tushgani tekshirildi: `git commit`dagi
+avtomatik `gc` obyektlarni bitta pack'ga siqqan; `gitrepo` va arxivdan
+qayta ochilgan nusxada `git fsck` toza, 32 commit — yo'qotish yo'q.
+
+## `GET /` — bazaviy manzil 404 o'rniga endpoint'lar ro'yxati (2026-09-14)
+
+Foydalanuvchi hisobotdan keyin `127.0.0.1:8080` "ishlamadi" dedi. Tekshiruv:
+(1) sessiya oxirida barcha test serverlari to'xtatilgan, foydalanuvchi uchun
+ishlayotgan dastur qoldirilmagan edi — hisobotda buni aniq aytish kerak edi;
+(2) server ishlaganda ham `/`da handler yo'q edi — brauzerda bazaviy manzil
+404 berardi, faqat `/api/v1/...` ishlardi. Tuzatish: `api/server.go`da
+`GET /{$}` (faqat aynan `/`) — nom, izoh va endpoint'lar ro'yxati (JSON);
+noma'lum yo'llar hamon 404 (`api/index_test.go`). `irmoq-build` bilan
+`dist/irmoq-demo.exe` (gitignore'da) yig'ilib 8080'da ishga tushirildi va
+`/`, `/api/v1/schema`, `/api/v1/catalogs/Units` so'rovlari bilan tekshirildi.
+
+**Uzluksizlik — qoida yangilandi:** bir necha soatdan keyin Temp tozalovchisi
+scratchpad'dagi deyarli HAMMA narsani (yangi sanali fayllarni ham — `tar -m`
+yetarli emas) o'chirdi, git ish nusxasi yana buzildi (arxiv butun edi,
+yo'qotish yo'q). Endi git ish nusxasi — `_git_backup/work/.git` (repo ichida,
+lekin gitignore'dagi `_git_backup/` ostida, %TEMP%dan tashqarida):
+`git --git-dir=_git_backup/work/.git --work-tree=. ...`; arxiv har commitdan
+keyin shu yerdan (`tar -czf ... -C _git_backup/work .git`) qayta yaratiladi.
+%TEMP%ga git nusxasini ochmang.
+
+## InformationRegister storage + API QURILDI (2026-09-14) — 13 tadan 6-kind
+
+Foydalanuvchi "давом этавер" dedi; ROADMAP'dagi "qolgan 8 ta kind" ichidan
+eng zaruri tanlandi (multi-valyuta core andozasi `InformationRegister.
+ExchangeRates`ga tayanadi, lekin uni saqlab bo'lmas edi). Asosiy dizayn
+yuqorida, "InformationRegisterDef" bo'limida 2026-08-21'da qaror qilingan;
+u yerda "implementatsiya vaqtida hal qilinadi" deb qoldirilganlari quyidagicha
+hal qilindi (autonom — eng kichik, qaytariladigan variantlar):
+
+1. **Jadval `info_<nom>`**; periodik — `PRIMARY KEY (o'lchovlar..., period)`
+   (dizayndagi `[period, dim...]` bilan bir xil yagonalik, lekin SliceLast
+   uchun indeks tartibi to'g'ri), noperiodik — `PRIMARY KEY (o'lchovlar...)`
+   - `updated_at`. Barcha o'lchov/maydonlar NOT NULL (Catalog atributlari
+     kabi), ref'lar FK bilan.
+2. **"isAppendOnly SchemaRegistry'dan Periodic so'rashi kerak" o'rniga —
+   registry'siz, storage darajasida majburlanadigan qoida**: `info_` prefiksi
+   isAppendOnly'ga qo'shildi (Update/DeleteWhere → ErrAppendOnly), yangi
+   `Engine.Upsert(rec, keyColumns)` FAQAT `info_` jadvallari uchun va kalitda
+   `period` bo'lsa ErrAppendOnly. Natija: periodik qator faqat Insert
+   (dublikat → ErrDuplicate), hech qaysi yo'l bilan qayta yozilmaydi;
+   noperiodik faqat Upsert. Engine sxemani bilmasligi saqlandi.
+3. **`Engine.SliceLast(SliceLastQuery{Register, Dimensions, Keys, AsOf})`** —
+   korrelyatsiyali `period = (SELECT MAX(period) ... <= AsOf)` so'rovi, ikkala
+   backend'da bir xil semantika (SQLite'da qat'iy formatlangan vaqt matni
+   tufayli MAX/<= to'g'ri). Tx'da sibling yo'q — posting ishlatmaydi
+   (`posting/fakestore_info_test.go` — panic stub).
+4. **`audit_trail: true` — GenerateDDL XATOSI** (ikkala backend):
+   sys_audit_log/trigger qurilmagan; audit talab qilingan registrning jim
+   ravishda auditsiz ishlashi ishga tushishda rad etilishidan yomonroq.
+5. **API** (`api/inforegisters.go`): `GET /api/v1/info-registers/{name}`
+   (filtr/limit/offset, tartib — PK), `POST` (periodik — 201 INSERT,
+   noperiodik — 200 UPSERT; javob bazadan qayta o'qilgan, decimal kanonik),
+   `POST .../slice-last` (faqat periodik; noperiodikda 400). `/api/v1/schema`
+   `info_registers` ro'yxatini beradi.
+
+**Ataylab qurilmagan:** hujjat tomonidan yoziladigan (recorder'li) ma'lumot
+registri (1C'da "подчинён регистратору"), noperiodik qatorni o'chirish,
+periodik qatorni tuzatish (hozir faqat yangi period bilan), audit_trail.
+
+**Testlar:** `storage/postgres/info_test.go` va `storage/sqlite/info_test.go`
+(DDL, audit_trail rad etilishi, periodik Insert/dublikat/SliceLast —
+joriy/AsOf/Keys/bo'sh, noperiodik Upsert/dublikat, Upsert/Update/DeleteWhere
+himoyalari), `api/info_integration_test.go` (Postgres + SQLite). Testdata:
+`storage/postgres/testdata/schema/information_registers/`.
+
+Hujjatlar: `api/README.md`, `api/doc.go`, `storage/README.md`, `AGENTS.md`.
+
+## Hujjatga bo'ysunuvchi ma'lumot registri (recorder: true) QURILDI (2026-09-14)
+
+Foydalanuvchi so'rovi: "hujjat yozadigan registrni qurishni boshla". To'rt
+haqiqiy tanlov AskUserQuestion bilan so'raldi — foydalanuvchi to'rttasida ham
+tavsiya etilgan variantni tanladi:
+
+1. **YAML**: registrda `recorder: true`, hujjatda alohida
+   `post_info_registers: [Nom]` (post_ledgers naqshi; Link bosqichida registr
+   mavjud VA recorder: true ekani tekshiriladi).
+2. **Tengo**: alohida `records.<Nom>.add({...})` (entries kabi; Register va
+   InformationRegister nomlari to'qnashmaydi). Barcha o'lchov/maydonlar
+   majburiy; recorder_id/recorder_type/line_no/period — skript bermaydi.
+3. **API**: recorder registrga to'g'ridan-to'g'ri `POST /info-registers/{name}`
+   → 409 (`errRecorderOnly`); qatorlar faqat Post orqali yoziladi, Unpost
+   o'chiradi (manbasi doim ma'lum).
+4. **Unikallik**: PK o'zgarmaydi (periodik — o'lchovlar+period, noperiodik —
+   o'lchovlar) — ikkinchi hujjat bir xil o'lchov(+sana) yozsa BulkInsert
+   ErrDuplicate → butun Post Rollback → 409 (1C unikallik nazorati).
+
+**Implementatsiya**: metadata (`InformationRegisterDef.Recorder`,
+`DocumentDef.PostInfoRegisters/PostInfoRegisterDefs`), businesslogic
+(`records.go` — `InfoRecord`, `validateInfoRecordFields`; `adapter.go` —
+`recordsNamespace`; `RunResult.Records`), posting (`postAttempt` endi
+`*businesslogic.RunResult` qaytaradi; 6.2-qadam — `buildInfoRecords`: period =
+Input.Period periodik registrda, line*no har registr ichida; qulf/micro-check
+yo'q — qoldiq yo'q; `Result.Records`), storage DDL (ikkala backend:
+recorder_id/recorder_type/line_no + `idx_info*<nom>_recorder`), document.Unpost
+(4.6-qadam — `DeleteWhere(recorder_id)`, `info_` prefiksi isAppendOnly'da
+bo'lgani uchun mavjud recorder_id istisnosi aynan shu yerda ishlaydi;
+HasLaterMovement tengdoshi ATAYLAB yo'q — ma'lumot registriga keyingi
+hujjatlar "tayanmaydi", slice-last oldingi qiymatga qaytadi), API (`records`
+Post javobida, GET'da recorder_id/recorder_type/line_no filtrlari).
+
+**Testlar**: `metadata/recorder_test.go`, `businesslogic/records_test.go`,
+`posting/records_test.go`, `storage/{postgres,sqlite}/recorder_ddl_test.go`,
+`api/recorder_integration_test.go` (Postgres + SQLite: Post → qatorlar
+recorder bilan → to'g'ridan-to'g'ri POST 409 → slice-last → takroriy
+o'lchov+sana 409 va hujjat o'tkazilmagan qoladi → Unpost → narx oldingisiga
+qaytadi → endi takroriy hujjat o'tadi).
+
+Shu jarayonda foydalanuvchi so'radi: UI qachon — "ko'rmasdan poydevor
+qurish muammo emasmi, interfeyssiz test qilish mantiqsiz". Javob va taklif
+(schema'dan avtomatik yasaladigan, dasturning o'ziga o'rnatilgan oddiy veb-
+interfeys) berildi; bu "Vue3 frontend MVP'dan tashqarida" eski qaroriga
+tegadi — tasdiq bu bo'lim commit qilingandan keyin so'raldi va olindi (keyingi
+bo'lim).
+
+## O'rnatilgan veb-interfeys QURILDI (2026-09-14)
+
+AskUserQuestion — tanlangan: "Dasturga o'rnatilgan oddiy veb-UI
+(Recommended)". Rad etilgan alternativalar: alohida Vue/React frontend
+(Node tulcheyni, alohida build, "bitta .exe" soddaligi yo'qoladi); hozircha
+UI yo'q, faqat tayyor API test ssenariylari (dastur ko'rinmaydi). "Vue 3
+frontend MVP'dan tashqarida" qarori BEKOR QILINMADI — bu yechim build
+bosqichisiz va tashqi kutubxonasiz.
+
+1. **`api/ui/`** — `index.html`, `app.js` (vanilla JS), `style.css`;
+   `api/ui.go`da `go:embed`. `GET /` — sahifa, `GET /ui/{file}` — faqat oq
+   ro'yxatdagi 2 fayl, Content-Type qo'lda (Windows'da `mime` reestrdan .js
+   uchun text/plain olishi mumkin). Endpoint ro'yxati (avval `GET /`) —
+   `GET /api/v1`.
+2. **Sxemadan avtomatik**: yangi `GET /api/v1/metadata` — maydon
+   turi/uzunlik/aniqlik, hal qilingan havola (`ref_kind`/`ref_name`), tabel
+   qismlari (TabularOrder), `post_*`, registr turi, periodic/recorder; nom
+   bo'yicha tartiblangan. `/api/v1/schema` o'zgarmadi.
+3. **Yangi `GET /api/v1/documents/{name}`** — ro'yxat: faqat sarlavhalar,
+   `deleted=false`, `ORDER BY id` (UUIDv7), filtr — sarlavha maydonlari +
+   `posted` (+ `state`), `limit`/`offset`.
+4. **CSRF** (dastur endi brauzerda ochiq turadi): `sameOriginMiddleware` —
+   GET/HEAD/OPTIONS'dan tashqari so'rovda `Sec-Fetch-Site` same-origin/none
+   bo'lmasa yoki `Origin` host'i `Host`ga teng bo'lmasa — 403. "same-site" ham
+   rad etiladi (shu kompyuterdagi boshqa port). Brauzer bo'lmagan mijozlar
+   (curl, testlar) bu sarlavhalarni yubormaydi — ta'sir yo'q.
+5. **UI qoidalari**: decimal butun yo'l davomida MATN (JS Number emas); kasr
+   xonalari `scale`dan ko'p bo'lsa — mijoz xatosi (bazada jim yumaloqlanmasin);
+   timestamp — "devor soati" (`YYYY-MM-DDTHH:MM:SSZ`, brauzer vaqt zonasi
+   siljitmaydi); `innerHTML` ishlatilmaydi; Post faqat `period` bilan
+   (prefetch talab qiladigan skriptga UI hali mos emas); yangi hujjat saqlanib,
+   o'tkazish xato bersa — id'li sahifaga o'tiladi (qayta bosish dublikat
+   yaratmasin); registr "joriy qoldig'i" — harakatlardagi o'lchov
+   kombinatsiyalari bo'yicha `balances`; spravochnik elementi nomi —
+   title/name/description yoki birinchi matn maydoni; til — o'zbek lotin
+   (API xato xabarlari bilan bir xil); label/i18n yo'q — maydon nomlari
+   (§22 deferred).
+6. **Demo sxema**: `documents/receipt.yaml` (kirim) qo'shildi — faqat Sale
+   bilan qoldiq faqat manfiy bo'lardi. Sxema versiyasi o'zgardi, eski
+   `dist/irmoq-demo.db` `irmoq-demo.eski-sxema-2026-09-14.db` nomiga
+   ko'chirildi (o'chirilmadi).
+7. `standalone` log: "brauzerda oching: http://<addr>/".
+
+**Tekshiruv**: `api/index_test.go` (`TestUI_Routes`,
+`TestSameOrigin_CrossOriginWritesRejected`), `api/metadata_test.go`,
+`api/document_list_integration_test.go` (Postgres + SQLite); to'liq
+379 PASS / 0 SKIP / 0 FAIL, Windows CGO=0 build OK; `node --check app.js`.
+Qayta yig'ilgan demo exe ustida: headless Chrome skrinshotlari va Chrome
+DevTools Protocol orqali brauzer ssenariysi — spravochnik forma orqali,
+kirim hujjati (2 qator, vergulli son) → saqlash va o'tkazish → hujjat
+sahifasida harakatlar → API qoldig'i → registr sahifasi → bekor qilish →
+harakatlar yo'q; kasr xatosi; 409 (eskirgan versiya) formada ko'rinadi; yangi
+hujjat bitta nusxada saqlanadi; konsolda JS xatosi yo'q. Bu skript repoga
+KIRITILMADI (Chrome + Node talab qiladi, CI yo'q). Ma'lumot registri,
+hisoblar rejasi va ledger sahifalari demo sxemada yo'q — brauzerda
+sinalmagan, faqat API testlari bor.
+
+**Hali yo'q**: prefetch va State Machine (holat o'zgartirish) UI'da,
+BasedOn, UI'da pagination (hamma yozuv bitta so'rovda), hujjat/element
+o'chirish (soft-delete qurilmagan), maydon label'lari, autentifikatsiya.
+
+## Tashqi chala o'zgarishlar qaytarildi; qoldiq nazorati (1C mantiqi) QURILDI (2026-09-16)
+
+### Boshqa vosita qoldirgan o'zgarishlar — qaytarildi
+
+Sessiya boshida oxirgi commit'dan keyin (2026-09-14 17:11) boshqa AI vosita
+qoldirgan commit qilinmagan ish topildi: i18n `synonyms` (`metadata/i18n.go`,
+uz-Cyrl/uz-Latn-2026/ru/en) va `_totals` (`RegisterDef.Totals`,
+`Tx/Engine.UpsertTotals`). Holati: build buzilgan (SQLite va test fake'larida
+metod yo'q), `metadata/loader.go`/`types.go`da 104 ta izoh qatori mojibake'ga
+aylangan, gofmt buzilgan, testlar yo'q, posting/Unpost'ga ulanmagan, Postgres
+`UpsertTotals`da parametr soni xatosi, totals jadvalida `period` yo'q. Ikkala
+mavzu Deferred (§22, §6.1). AskUserQuestion: **"Qaytarish, keyin davom"**.
+Patch va `i18n.go` saqlandi: `_git_backup/foreign/`. Git ish nusxasida
+`core.autocrlf=false` qilindi (checkout fayllarni CRLF bilan yozib, gofmt'ni
+buzgan edi).
+
+### Qoldiq nazorati
+
+AskUserQuestion (keyingi qadam): **"Qoldiq nazorati"**. Topilgan muammo:
+`prefetch` natijasi `BalanceKey.Hash()` kalitli — skript "shu tovar qoldig'i"
+ni so'ray olmasdi, UI esa prefetch umuman bermasdi. Ikkinchi savol (qaysi
+paytdagi qoldiq) — foydalanuvchi: **"1C'da qanday bo'lsa, shunday"**. 1C
+mantiqi: operativ o'tkazish (sana bugun) — joriy qoldiq (`Остатки()`
+davrsiz), nazorat skriptda (`РежимПроведения`); o'tgan sana bilan
+o'tkazishda namunaviy konfiguratsiyalar tekshirmaydi (ketma-ketlik — §6.2).
+
+- `businesslogic`: `balances.<Registr>.get(dims)` (`balances.go` —
+  `BalanceReader` callback, `validateBalanceDims`: faqat balance registr,
+  barcha va faqat o'lchovlar; adapter — har resurs `Decimal`, yo'q kalit —
+  nol), `operative` global (`ScriptContext.Balances/Operative`).
+  `businesslogic` storage'ni hamon import qilmaydi.
+- `posting`: `balanceReads` (`posting/balances.go`) — o'qishlar keshlanadi,
+  kalitlar Lock ro'yxatiga qo'shiladi, qulfdan keyin qayta o'qiladi (farq —
+  Smart Retry). `Input.Operative`. Eski `Input.Prefetch` o'zgarmadi.
+- `api`: `isOperative(period, now)` — period kun-oy-yili == serverning bugungi
+  kuni ("devor soati"; kelajak sana ham operativ emas); `Server.Now` (test
+  uchun); Post javobida `operative`. `reject` xatosi endi
+  `*businesslogic.RejectError{Message}` (`Unwrap` → `ErrRejected`), API
+  `error`ga faqat xabarni, `detail`ga to'liq zanjirni yozadi — brauzerda
+  buxgalter avval `posting: Sale: ... Runtime Error ... at (main):23:13`
+  ko'rardi.
+- UI: sana yonida "Operativ o'tkazish" / "Operativ emas (sana bugun emas)".
+- Demo `sale.yaml`: bir tovarning qatorlari yig'iladi, `if operative`da
+  `balances.Stock.get` bilan tekshiriladi. Sxema versiyasi o'zgardi —
+  eski `dist/irmoq-demo.db` → `irmoq-demo.eski-sxema-2026-09-16.db`.
+
+**Testlar**: `businesslogic/balances_test.go`, `reject_sentinel_test.go`
+(RejectError), `posting/balances_test.go` (yetarli/yetmaydi/operativ emas/
+qulfgacha o'zgarish → retry yangi qiymat bilan/kesh),
+`api/stock_control_test.go` — **demo sxemaning o'zi** ustida SQLite va
+Postgres'da (ikki qatorli rad etish 422 + aniq xabar, aynan yetadi, o'tgan
+sana manfiyga ketadi, kelajak sana operativ emas, manfiy qoldiqda operativ
+rad etiladi), `TestIsOperative`. To'liq: `go test -count=1 -p 1 ./...` scratchpad'dagi
+vaqtinchalik PostgreSQL 16 klasteri (`E:\Program Files\PostgreSQL\16\bin`,
+port 55432) bilan — 0 SKIP, 0 FAIL; Windows CGO=0 build toza; `-race` —
+cgo yo'q. Qayta yig'ilgan `dist/irmoq-demo.exe` brauzerda (patchright) sinaldi:
+rad etish xabari toza ko'rinadi, hujjat o'tkazilmaydi; o'tgan sana bilan
+o'tadi.
+
+**Hali yo'q**: `get` sanaga (AsOf) ko'ra; bir nechta kalitni bitta so'rovda
+o'qish; ledger qoldig'i uchun `get`; 1C'dagi "hujjat vaqtini joriy vaqtga
+surish" (operativ rejimda) — qilinmadi, sana o'zgarmaydi.
+
+## Hujjat raqami (`numbering:`) QURILDI (2026-09-17)
+
+AskUserQuestion (keyingi qadam): **"Hujjat raqami"**; ikkinchi savol (raqam
+qachon beriladi) — foydalanuvchi: **"Yaratilganda, 1C'dagidek"**. Ya'ni
+qoralama ham raqamli, raqam UI'da darhol ko'rinadi; buning qabul qilingan
+narxi — o'chirilgan/tashlab ketilgan hujjat raqami bo'sh qolishi (uzilish).
+Uzilishsiz (gapless, o'tkazishga bog'langan) ketma-ketlik RAD ETILMADI —
+alohida, keyingi qaror sifatida ochiq qoldirildi.
+
+- `metadata/numbering.go` (yangi): `NumberingDef{Prefix, Length, Period}`,
+  `NumberingPeriod` (none/year/month), `PeriodKey`, `Format`, `MaxLen`;
+  `DocumentDef.Numbering` (nil — raqam yo'q). `loader.go`: `numbering:`
+  bo'limi, standartlar (length 6, period year), validatsiya. **Davr kaliti
+  raqamning O'ZIGA kiritiladi** (`SAL-2026-000012`) — aks holda yil
+  almashganda raqam takrorlanib, UNIQUE cheklov buzilardi. `number` nomli
+  sarlavha maydoni bilan to'qnashuv yuklashda rad etiladi; `number`
+  `reservedFieldNames`ga QO'SHILMADI — raqamlash e'lon qilmagan mavjud
+  sxemalarda (jumladan `api` testlarida) u oddiy, qonuniy maydon nomi.
+- storage (ikkala backend): `number VARCHAR(n)/TEXT NOT NULL UNIQUE` —
+  faqat `numbering:` bo'lsa; butun sxema uchun bitta `irmoq_doc_numbers
+(doc_type, period_key, last_no)` hisoblagichi — faqat kamida bitta hujjat
+  raqamlangan bo'lsa (pay-as-you-go). `Tx.NextNumber` — UPSERT + RETURNING;
+  Engine darajasida sibling ATAYLAB yo'q (raqam doim hujjat bilan bir xil
+  tranzaksiyada). `posting`ning `fakeTx`ida — panic stub.
+- `document.Create`: raqam yozuvdan oldin, SHU tranzaksiyada ajratiladi;
+  davr kaliti YARATISH vaqtidan (hujjatdagi "sana" maydonidan emas —
+  metadata darajasida "qaysi maydon sana" konstruktsiyasi hali yo'q,
+  `posting.Input.Period` bilan bir xil sabab).
+- `api`: ro'yxatda `?number=` filtri, `/metadata`da `"numbered"` bayrog'i;
+  `POST`da raqam berib bo'lmaydi (noma'lum maydon -> 400). Create javobi
+  o'zgarmadi (`{"id":...}`) — mijoz raqamni GET bilan oladi.
+- UI: hujjatlar ro'yxatida "Raqam" ustuni (eng chapda), hujjat sahifasi
+  sarlavhasida `Receipt KIR-2026-000001`.
+- Demo sxema: `Sale` -> `SAL-`, `Receipt` -> `KIR-`, yillik. Sxema versiyasi
+  o'zgardi, eski `dist/irmoq-demo.db` -> `irmoq-demo.eski-sxema-2026-09-17.db`.
+
+**Testlar**: `metadata/numbering_test.go` (standartlar, 6 ta validatsiya
+holati, Format/PeriodKey/MaxLen, sig'maslik), `storage/sqlite/number_test.go`
+va `storage/postgres/number_test.go` (opt-in DDL, ketma-ketlik, davr/hujjat
+turi mustaqilligi, Rollback raqamni sarflamasligi, UNIQUE, va Postgres'da
+**parallel ikki tranzaksiya serializatsiyasi** — ikkinchisi birinchisi
+Commit qilguncha kutadi), `document/number_test.go` (Create raqam beradi,
+raqamlashsiz hujjatda ustun yo'q, sig'masa xato va hujjat yozilmaydi),
+`api/number_integration_test.go` (SQLite + Postgres, demo sxema ustida).
+To'liq `go test -count=1 -p 1 ./...` — 0 SKIP, 0 FAIL; Windows CGO=0 build
+toza. Qayta yig'ilgan demo exe brauzerda tekshirildi (patchright): "Raqam"
+ustuni, `KIR-2026-000002` qatori, sarlavhada raqam, konsolda xato yo'q.
+
+### Muhit saboqlari (2026-09-17)
+
+1. **`CLAUDE.md`ni joyida (truncate qilib) qayta yozib bo'lmaydi** — yozuv
+   jim ravishda bekor bo'ladi va fayl eski holatiga qaytadi (ehtimol uni
+   ochiq ushlab turgan tahrirgich/sinxronizator). Qo'shib yozish (append)
+   ishlaydi. Yechim: vaqtinchalik faylga yozib, keyin `os.replace`/`mv`.
+2. **Bash tool'ining heredoc'ida ikkilangan teskari chiziq siqiladi**
+   (matnda \\16 yozilsa, Python \16 ni ko'radi va uni chr(14) deb
+   o'qiydi). Aynan shu sabab 2026-09-16 yozuvida PostgreSQL 16 bin yo'li
+   ikkita boshqaruv belgisiga aylangan edi (2026-09-17'da tuzatildi).
+   Kod/matnda teskari chiziq kerak bo'lsa — Write/Edit tool'idan yoki
+   `chr(92)`dan foydalaning.
+
+## O'chirish belgisi (1C: "пометка удаления") QURILDI (2026-09-18)
+
+AskUserQuestion (keyingi qadam): **"O'chirish belgisi"**. Dizayn 1C
+mantiqiga moslab, alohida savolsiz tanlandi (foydalanuvchi oldingi ikki
+qarorda ham "1C'dagidek"ni tanlagan):
+
+- **Belgi — jismoniy o'chirish EMAS**: mavjud `deleted` ustuni (DDL'da
+  allaqachon bor edi) `true` bo'ladi, qator qoladi, havolalar buzilmaydi,
+  belgi qaytariladi. Belgilanganlarni bazadan butunlay o'chirish (1C'dagi
+  "Удаление помеченных объектов", havolalar tekshiruvi bilan) — QURILMADI.
+- **O'tkazilgan hujjatni belgilash** 1C'dagidek avval o'tkazishdan
+  chiqaradi — `document.Unpost` ichki `unpostDocument(..., extra)`ga
+  ajratildi, `SetDeletionMark` uni `{"deleted": true}` bilan chaqiradi:
+  BITTA tranzaksiya, Unpost'ning barcha xavfsizlik shartlari amal qiladi
+  (keyingi hujjat bloklasa — 409, hech narsa o'zgarmaydi).
+- **Belgilangan hujjatni o'tkazib bo'lmaydi**: `posting` 0-qadamda
+  `posting.ErrMarkedForDeletion` (409).
+- **API** (`api/deletion.go`): `POST .../catalogs/{name}/{id}/deletion-mark`
+  (200, yangilangan element) va `POST .../documents/{name}/{id}/deletion-
+mark` (204), tana `{"deleted": bool}` majburiy; takroriy chaqiruv xato
+  emas. Ro'yxatlar standart holda belgilanganlarni yashiradi,
+  `?include_deleted=true` — hammasi; belgisi yo'q ro'yxatda (registr,
+  ledger) bu parametr 400 (jim e'tiborsiz qoldirilmaydi).
+- **UI**: ro'yxatlarda "O'chirishga belgilanganlarni ham ko'rsatish"
+  belgisi, belgilangan qator chizilgan + "O'chirishga belgilangan" belgisi;
+  formalarda "O'chirishga belgilash"/"Belgini olib tashlash" (tasdiq
+  so'rovi bilan; o'tkazilgan hujjatda "o'tkazishdan chiqariladi" deb
+  ogohlantiradi); belgilangan hujjat tahrirlanmaydi va o'tkazilmaydi;
+  spravochnik tanlovida belgilangan element yangi qiymat sifatida chiqmaydi,
+  lekin eski yozuvda nomi "(o'chirilgan)" bilan ko'rinadi.
+- `AGENTS.md` — 10-qoida.
+
+**Testlar**: `api/deletion_integration_test.go` (SQLite + Postgres, demo
+sxema: element belgilash/ro'yxat/include_deleted/qaytarish/takroriy/400/404;
+o'tkazilgan kirimni belgilash -> posted=false + harakatlar o'chdi; belgilangan
+hujjatni Post -> 409; belgini olib tashlab qayta Post; keyingi sotuv
+bloklagan belgilash -> 409, bloklovchi id xabarda, hujjat va harakatlar
+o'zgarmagan; qoralamani belgilash; include_deleted xatolari),
+`posting/posted_state_test.go` (belgilangan hujjatda skript chaqirilmaydi).
+To'liq `go test -count=1 -p 1 ./...` — 422 PASS, 0 SKIP, 0 FAIL; Windows
+CGO=0 build toza. Qayta yig'ilgan demo exe brauzerda sinaldi (barcha
+ssenariylar, konsolda xato yo'q).
+
+**Muhit eslatmasi**: browser-automation skill'ining Chromium binari
+(ms-playwright chromium-1243) CodeGPT kengaytmasi yangilangach yo'qoldi;
+brauzer sinovi scratchpad'dagi kichik runner orqali tizimdagi Chrome
+(`C:/Program Files/Google/Chrome/Application/chrome.exe`, patchright
+`executablePath`) bilan o'tkazildi.
+
+## Buxgalteriya demo + UI brauzerda sinaldi va tuzatildi (2026-09-18)
+
+Foydalanuvchi "давом эт" dedi; qolgan ro'yxatdan buxgalteriya demo + UI
+tanlandi (hisoblar rejasi va provodka UI'da bor edi, lekin brauzerda HECH
+QACHON ko'rilmagan edi).
+
+**Demo sxema** (`cmd/irmoqdemo/schema/`): `catalogs/counterparties.yaml`
+(title, tin), `subconto_types/{counterparties,items}.yaml`,
+`charts/main.yaml` (BHMS 21 kodlari: guruh 2900, 2910 [Items], 4010 va
+6010 [Counterparties], 9020), `accounting_registers/journal.yaml`
+(amount). Receipt: `supplier` endi `ref: Catalog.Counterparties`, qatorda
+`price`; provodka Dt 2910 (tovar) / Kt 6010 (ta'minotchi), summa
+`(qty * price).round(2)`. Sale: `customer` — ref; Dt 4010 (xaridor) /
+Kt 9020. Sotilgan tovar tannarxi (9120/2910) ATAYLAB yo'q — o'rtacha
+tannarx hisobi kerak. Sxema versiyasi o'zgardi, eski baza ->
+`dist/irmoq-demo.eski-sxema-2026-09-18.db`.
+
+**Brauzerda topilgan va tuzatilgan UI kamchiliklari** (skrinshot bilan
+tasdiqlangan): (1) provodka jadvali ekranga sig'mas edi — Kredit, Subkonto
+Kt va summa ustunlari umuman ko'rinmas edi (uzun hisob nomlari + UUID'lar);
+endi Debet/Kredit'da faqat KOD, to'liq nomi `title` (sichqoncha ustida);
+(2) subkonto UUID bilan chiqardi — endi spravochnik nomi (`/metadata`ga
+`subconto_types` qo'shildi, UI `preloadSubcontoLabels`); (3) hujjat
+havolasi `Sale …73fee738` edi — endi raqam bilan (`preloadRecorderNumbers`,
+registr/ma'lumot registri/ledger sahifalarida); (4) hisoblar rejasida
+"Ota hisob" `acc_29` edi — endi kod. Qo'shildi: hisoblar rejasi sahifasida
+**aylanma-saldo** (1C: оборотно-сальдовая ведомость) — mavjud
+`POST /ledgers/{name}/balances` orqali, faqat barg hisoblar, summalar
+MATN bo'lib ko'rsatiladi (brauzerda arifmetika yo'q), saldo belgisi
+bo'yicha Dt/Kt ustuniga, nol — bo'sh katak. Guruh yig'indisi — hali yo'q.
+
+**Testlar**: `api/accounting_demo_test.go` (SQLite + Postgres, demo sxema:
+kirim ikki qator, `.round(2)` — 4999.995 -> 5000.00, sotuv, to'rt hisob
+bo'yicha net saldo, subkontoda xaridor, sotuvni Unpost -> 4010/9020
+yo'qoladi, 2910 qoladi, hisoblar rejasi 5 hisob). Demo sxema ustidagi
+eski testlar (qoldiq nazorati, raqam, o'chirish belgisi) kontragent
+havolasi va narxga moslandi (`demoCounterparty`). Test yordamchisi
+`testServerSQLiteDemo` hisoblar rejasini seed qilmasdi — provodka FK'ga
+urilardi (faqat testdagi kamchilik, standalone seed qiladi) — tuzatildi.
+To'liq `go test -count=1 -p 1 ./...` — 424 PASS, 0 SKIP, 0 FAIL; Windows
+CGO=0 build toza.
+
+**Muhit**: vaqtinchalik PostgreSQL klasteri %TEMP%da edi — Temp
+tozalovchisi `postmaster.pid`ni o'chirgach server o'zini to'xtatdi
+(git nusxasi bilan bo'lgan saboqning o'zi); qayta yaratildi (`pgdata2`).
+Brauzer sinovi runner'i ham shu sabab bilan o'chib ketdi — qayta yozildi.
+
+## Hisoblar rejasi — 1C modeli: oldindan belgilangan + dasturda qo'shilgan (2026-09-18) — AVVALGI QAROR ONGLI BEKOR QILINDI
+
+**Foydalanuvchi talabi:** "план счетовни дастурда қўшиш имконияти
+фундаментал ҳолатда бўлиш керак ... коробкада шу имконият бўлиш керак".
+Bu 2026-09-09'dagi qarorga ("Chart of accounts — DB'dan emas, METADATA'dan
+o'qiladi, runtime'da o'zgarmaydi", Bosqich E) zid edi — ziddiyat va ta'sir
+(6 ta joy metadata'ga bog'liq: businesslogic tekshiruvi, posting ID
+tarjimasi, document.Unpost, api charts/balances, chart jadvalida subkonto
+yo'qligi, hujjat maydoni hisobga havola qila olmasligi) foydalanuvchiga
+aytildi va AskUserQuestion bilan uch qaror olindi:
+
+1. **Model** — foydalanuvchi: "ҳам предопределенный бўлиши керак ҳам
+   қўшаолиши керак. Лекин пустой ҳолатда бўлмаслик керак. 1С кейс қилиб
+   олавер" — 1C namunaviy konfiguratsiyasi kabi: oldindan belgilangan
+   hisoblar sxemada (bo'sh hisoblar rejasi — hamon yuklash xatosi, mavjud
+   qoida o'zgarmadi), buxgalter dasturda qo'shadi.
+2. **Skript murojaati** — "Hujjat maydoni + kod": `ref: ChartOfAccounts.X`
+   maydoni (buxgalter formada tanlaydi, `debit: header.account`) va kod
+   (`debit: "9430"`); oldindan belgilanganlar nom bilan ham.
+3. **Subschyot** — "Faqat guruh ostiga": barg hisob hech qachon to'satdan
+   guruhga aylanmaydi, unga yozuvchi skriptlar buzilmaydi.
+
+**Implementatsiya (qatlamma-qatlam, har biri test bilan):**
+
+- storage: `chart_<Nom>` — `predefined`, `required_subconto` (JSON matn,
+  tartib saqlanadi), `version`; `name` NULL bo'lishi mumkin (dasturda
+  qo'shilgan hisob). Seed `predefined=true` va subkontoni yozadi.
+- businesslogic (`accounts.go`): `AccountInfo`, `AccountResolver` (nom ->
+  kod -> ID), `MetadataAccountResolver` (resolver berilmasa — faqat
+  sxemadagilar, eski testlar o'zgarmadi); `Entry.DebitAccountID/
+CreditAccountID`; subkonto talabi endi nomlar ro'yxatidan.
+- posting (`accounts.go`): `dbAccounts` — hisoblar bazadagi jadvaldan (bir
+  urinishda bir marta), `NewAccountResolver` (api uchun), provodka va
+  **qulf kaliti hisob ID'si bilan** (`entryAccountID`); `document.Unpost`
+  qulf kaliti ham ID'ga o'tdi (avval metadata orqali ID -> nom qilinar
+  edi — dasturda qo'shilgan hisobda nom yo'q; ikkalasi bir xil bo'lishi
+  SHART).
+- metadata: `resolveRef` — `ChartOfAccounts.X`, `FieldDef.RefChartOfAccounts`;
+  ikkala DDL'da FK `chart_<Nom>`ga; `/metadata`da `ref_kind: "chart"`.
+- api (`charts.go` qayta yozildi): ro'yxat/olish bazadan (nom, kod yoki
+  ID), `POST /charts/{name}`, `PUT /charts/{name}/{account}` (faqat
+  dasturda qo'shilgan; `errPredefinedAccount`, `errAccountCodeExists` ->
+  409), ledger balansi resolver orqali.
+- UI: hisoblar rejasida "+ Yangi hisob" (ota hisob tanlovida faqat
+  guruhlar, subkonto belgilari), "Turi" ustuni, qo'shilgan hisobni
+  tahrirlash/nofaol qilish, oldindan belgilangan — faqat ko'rish;
+  hujjatda hisob tanlash (faqat barg va faol), ko'rinishda "kod nom";
+  aylanma-saldo hisob ID'si bilan so'raydi.
+- Demo sxema: `9400` guruh + `9410`, `9420`; yangi `documents/expense.yaml`
+  (Xarajat, `XAR-`): hisob formada tanlanadi, Dt tanlangan / Kt 6010.
+- `AGENTS.md` — 11-qoida; buxgalter `schema/AGENTS.md`ga izoh.
+
+**Testlar**: `api/chart_accounts_test.go` (SQLite + Postgres: qo'shish,
+barg ostiga/takroriy kod/noma'lum subkonto/bo'sh kod/noma'lum ota rad
+etilishi, ro'yxatda ikki tur, kod bilan olish, hujjat maydoni orqali
+provodka qo'shilgan hisobga, skript kod bilan, balans kod bilan, guruh
+hisobga provodka rad etilishi, oldindan belgilanganni tahrirlash 409,
+tahrirlash va eskirgan version 409, nofaol hisobga provodka rad etilishi,
+Unpost, mavjud bo'lmagan hisob ID'si bilan hujjat yaratilmasligi).
+To'liq `go test -count=1 -p 1 ./...` — 426 PASS, 0 SKIP, 0 FAIL; Windows
+CGO=0 build toza. Brauzerda (tizimdagi Chrome): hisob qo'shish, takroriy
+kod xatosi, xarajat hujjatida tanlash va o'tkazish (`XAR-2026-000001`, Dt
+9430 / Kt 6010), aylanma-saldo, oldindan belgilangan — faqat ko'rish,
+tahrirlash va nofaol qilingach tanlovdan chiqishi — hammasi ishladi.
+
+**Hali yo'q**: hisobni o'chirish (hozir `is_active=false`); dasturda
+qo'shilgan hisobning subkontosi va guruh/barg turini tahrirlash;
+oldindan belgilangan hisob sarlavhasini dasturda o'zgartirish (1C'da
+mumkin); sxemadan hisob olib tashlansa bazadagi eski qator "yetim" qoladi
+(2026-09-06 seed cheklovi o'zgarmadi).
+
+## Konfigurator — sxema muharriri (Monaco, CDN) QURILDI (2026-09-18)
+
+Foydalanuvchi so'rovi (boshqa "irmokdev" nomli, React/Svelte + Monaco +
+o'z DSL + tashqi `onebase` repozitoriyasi asosidagi loyiha uchun yozilgan,
+umumiy shablon ko'rinishidagi katta prompt) IRMOQ'ning bir nechta
+MUZLATILGAN qarori bilan zid edi: (1) Vue3/Node frontend — MVP'dan
+tashqarida, 2026-09-14'da ataylab build-bosqichisiz vanilla JS + go:embed
+tanlangan; (2) vizual skripting/low-code — MVP'dan tashqarida (§13, §18);
+(3) skript tili — Tengo, "o'z DSL UMUMAN qurilmaydi" (2026-09-05
+muzlatilgan); (4) metadata manbai — YAML fayl, GUI-JSON emas; (5) tashqi
+`ivanarama/onebase` repozitoriyasi — bu loyiha tarixida hech qachon
+muhokama qilinmagan manba. Bular AskUserQuestion orqali aniq aytildi.
+
+Foydalanuvchi javobi ikki bosqichda keldi: avval "1С конфигуратор каби
+конфигуратор булишини бошидан билмас эдингми?" — bu KONSEPSIYANING o'zi
+(sxema muharriri, "AI-agentlar uchun ochiqlik" bo'limida, 2026-09-05,
+allaqachon eslatilgan) rad etilmaganini, faqat TEXNIK TANLOVLAR (Node,
+yangi DSL, tashqi repo) zid ekanini tasdiqladi. Keyin, kod muharriri
+haqida: **"Monaco кушавер!"** — aniq, ochiq ko'rsatma.
+
+**Yakuniy yechim (ikkalasini ham saqlaydi):**
+
+- **Konfigurator** — mavjud o'rnatilgan veb-UI'ning KENGAYTMASI (yangi
+  `GET /configurator`, `ui/configurator.{html,js,css}`, bir xil `go:embed`
+  naqshi), lekin `standalone`dan ALOHIDA sahifa/rejim: FAQAT `cmd/irmoqapi
+-schema <papka>` bilan ishlaydi (haqiqiy disk papkasi kerak — yozish
+  uchun). `Server.SchemaDir string` — bo'sh bo'lsa (masalan `standalone`,
+  `go:embed` FS'i o'qish-uchun) `/api/v1/configurator/*` 501 qaytaradi,
+  sahifaning o'zi (`GET /configurator`) baribir ochiladi (foydali xato
+  bilan).
+- **Kod muharriri — Monaco Editor, Node/npm/webpack'SIZ**: tayyor "min/vs"
+  tarqatilmasi to'g'ridan-to'g'ri CDN'dan (`cdn.jsdelivr.net`, AMD
+  `loader.js`) `<script>` bilan yuklanadi. Bu — FAQAT Konfigurator sahifasi
+  uchun (internet talab qiladi); asosiy runtime UI (`ui/index.html`,
+  `standalone`) hamon 100% offline, o'zgarmadi.
+- **Til — Tengo, yangi DSL EMAS**: Monaco uchun Monarch tokenizeri (kalit
+  so'zlar: func/if/else/for/return/true/false/undefined/error/var/const;
+  "builtin"lar: movements/entries/records/balances/decimal/reject/...) —
+  bu mavjud, 2026-09-05'da muzlatilgan Tengo sintaksisini bo'yash, YANGI
+  til yaratish emas.
+- **Metadata manbai — hamon YAML fayl**: Konfigurator ularni o'qiydi va
+  yozadi (`os.ReadFile`/`os.WriteFile`, `metadata.LoadDir` bilan HAR bir
+  yozuvdan keyin darhol validatsiya — xato bo'lsa fayl bekor
+  qilinadi/eski holatga qaytariladi), bazaga (Postgres/SQLite) YOZILMAYDI.
+  Git'da diff qilinadigan bo'lib qoladi.
+- **Kuchga kirishi — restart-based, live DDL EMAS**: yangi/tahrirlangan
+  YAML darhol amal qilmaydi (`s.Reg` jarayon boshida bir marta yuklanadi,
+  o'zgarmas) — `standalone`dagi "sxema o'zgarsa qayta yig'ish/ishga
+  tushirish kerak" konvensiyasining davomi. Bu — YANGI, sinalmagan
+  "canlı DDL o'zgartirish" (ALTER TABLE runtime'da, server qayta
+  tushirilmasdan) xavfini ATAYLAB oldini oladi; bu alohida, kelajakdagi
+  qaror bo'lishi mumkin.
+- **Forma dizayneri (drag-and-drop) — HALI QURILMAGAN**: metadata'da
+  "forma joylashuvi" konsepsiyasi umuman yo'q (DocumentDef'da maydon
+  pozitsiyasi/layout tushunchasi yo'q) — bu original so'rovning eng katta,
+  hali hal qilinmagan qismi, yangi `kind:` qo'shishdan oldingi cheklov
+  ro'yxati (CLAUDE.md) bo'yicha alohida muhokama talab qiladi.
+
+### Nima qurildi
+
+- `api/configurator.go`: `GET tree` (metadata'dan — daraxt, disk WalkDir
+  emas), `POST catalogs/documents` (minimal YAML + `writeNewSchemaFile` —
+  yozadi, `metadata.LoadDir` bilan validatsiya, xato bo'lsa faylni
+  o'chiradi), `GET/PUT file?path=` (`resolveSchemaFile` — path traversal
+  himoyasi: `..`, mutlaq yo'l, `SchemaDir`dan tashqari, `.yaml/.yml/.tengo`
+  dan boshqa kengaytma — rad etiladi; PUT xato bo'lsa ESKI mazmun
+  qaytariladi).
+- `api/ui/configurator.{html,js,css}` — 3 panelli IDE ko'rinishi (daraxt |
+  tab'lar + Monaco | xossalar), `ui.go`ga `go:embed` bilan qo'shildi.
+  "Fayl yo'li…" kiritish maydoni — daraxtda ko'rinmaydigan `.tengo`
+  fayllarni ochish uchun (metadata faqat `.yaml`/`.yml`ni biladi,
+  2026-09-06 konvensiyasi).
+- `cmd/irmoqapi/main.go`: `srv.SchemaDir = schemaDir` (bu buyruq HAR DOIM
+  haqiqiy disk papkasi bilan ishlaydi, shartsiz o'rnatiladi).
+- `api/response.go`: `errConfiguratorDisabled` -> 501.
+
+### Brauzerda topilgan va tuzatilgan ikkita bug
+
+1. `renderTabs()` — eski asboblar panelini ("Saqlash" tugmasi) o'chirish
+   mantig'i NOTO'G'RI edi (`$editorHost.before(bar)`dan KEYIN
+   `previousElementSibling`ni tekshirgan — bu endi bar'ning O'ZI edi,
+   shart hech qachon rost bo'lmagan): har fayl almashtirilganda YANA bitta
+   "Saqlash" tugmasi qo'shilib borardi. Tuzatildi: avval eski
+   `.toolbar`larni o'chirish, keyin yangisini qo'shish.
+2. `.tengo` fayllarni ochishning HECH QANDAY yo'li yo'q edi (daraxt faqat
+   metadata orqali quriladi, `.tengo` esa undan tashqarida) — "Fayl
+   yo'li…" input qo'shildi (amaliy, productionda ham kerak bo'ladigan
+   imkoniyat, sinov paytida ANIQLANGAN kamchilik).
+
+### Tekshiruv
+
+`api/configurator_test.go` — server yoki storage kerak emas (bu
+endpoint'lar `storage.Engine`ni umuman ishlatmaydi): SchemaDir bo'sh bo'lsa
+501 (sahifaning o'zi baribir 200); daraxt demo sxemadan to'g'ri quriladi;
+yangi Catalog/Document — fayl diskda, qayta `LoadDir` bilan tasdiqlangan,
+takroriy nom 409, noto'g'ri nom (bo'sh/raqam bilan boshlangan/bo'sh
+joy/kirillcha) 400; fayl GET/PUT — muvaffaqiyatli round-trip, NOTO'G'RI
+YAML rad etiladi va ESKI mazmun saqlanadi; path traversal (`..`, mutlaq
+yo'l, ruxsat etilmagan kengaytma, bo'sh) — barchasi 400.
+
+Brauzerda (tizimdagi Chrome, `cmd/irmoqapi` haqiqiy PostgreSQL bilan,
+vaqtinchalik yozib bo'ladigan sxema nusxasida) qo'lda sinaldi: Monaco
+YAML faylni to'liq sintaksis bo'yash bilan ko'rsatdi (skrinshot bilan
+tasdiqlangan), xossalar paneli to'g'ri maydonlarni ko'rsatdi, tahrirlash
+
+- `Ctrl+S` -> `PUT` 200 -> "dirty" belgisi yo'qoldi, yangi Catalog o'ng
+  tugma orqali yaratildi va daraxtda (server qayta ishga tushirilgandan
+  keyin) paydo bo'ldi, Tengo fayl (`func`/`if`/`return` — ko'k kalit so'z,
+  `movements`/`decimal` — boshqa rangdagi builtin, izoh — yashil) to'g'ri
+  bo'yaldi. Konsolda JS xatosi yo'q.
+
+To'liq `go test -count=1 -p 1 ./...` — 431 PASS, 0 SKIP, 0 FAIL; Windows
+CGO=0 build toza.
+
+### Hali ochiq
+
+Forma dizayneri (drag-and-drop, metadata'da yangi "forma joylashuvi"
+konsepsiyasi kerak); fayl o'chirish/ko'chirish Konfigurator orqali; live
+(server qayta tushirilmasdan) sxema qo'llash; FieldDef/subconto/hisoblar
+rejasi kabi murakkab obyektlarni GUI orqali (matn emas, forma bilan)
+tahrirlash — hozircha faqat xom YAML matni.
+
+## Launcher — bir nechta bazani boshqarish (1C "Список информационных баз" tengdoshi) QURILDI (2026-09-18)
+
+Foydalanuvchi 1C'ning "Информационные базы" (ma'lumot bazalari ro'yxati)
+oynasining skrinshotini yuborib: **"шунака нарса килиш керак. расмини
+ташлавораман. (киесан киласан)."** — shunga o'xshash narsa kerakligini
+bildirdi. Bitta bazani ishga tushiradigan `cmd/irmoqapi`/`standalone`dan
+farqli, Launcher — BIR NECHTA IRMOQ bazasini (turli sxema papkasi + backend
+
+- manzil kombinatsiyasi) bitta joydan ro'yxatlab, ishga tushirib/to'xtatib
+  turadigan, alohida, mustaqil vosita.
+
+### Dizayn qarorlari
+
+1. **Yangi, alohida `launcher/` paketi + `cmd/irmoq-launcher`** — `api`,
+   `standalone`, `document`, `posting`ning hech birini import qilmaydi;
+   faqat `os/exec` orqali `irmoqapi(.exe)`ni BOLA JARAYON sifatida ishga
+   tushiradi (xuddi 1C launcher `1cv8.exe`ni ishga tushirgani kabi).
+   `irmoqapi` shu bilan bitta papkada bo'lishi kerak (`resolveIrmoqAPIPath`).
+2. **Holat manbai — HTTP health-check, PID emas**: `IsRunning(addr)`
+   `GET http://<addr>/api/v1`ga so'rov yuboradi (400ms timeout, `<500` —
+   ishlayapti). Sabab: Launcher qayta ishga tushirilsa ham (PID xotirasi
+   yo'qolsa ham) haqiqiy holatni to'g'ri ko'rsatadi, qo'lda (Launcher'siz)
+   ishga tushirilgan bazani ham to'g'ri aniqlaydi. `TrackedByMe(id)` esa
+   FAQAT shu Launcher jarayoni o'zi ishga tushirgan bazalar uchun `true` —
+   "To'xtatish" tugmasi faqat shularda faol (boshqa jarayon boshqargan
+   bazani Launcher o'chirib qo'ymasin).
+3. **Konfiguratsiya — JSON fayl, `~/.irmoq/launcher.json`** (repo/loyiha
+   papkasidan MUSTAQIL, `os.UserHomeDir()`) — 1C launcher ham o'zining
+   ro'yxatini foydalanuvchi profilida saqlaydi, bitta kompyuterdagi bir
+   nechta TURLI loyihaning bazalarini bitta ro'yxatda ko'rish uchun.
+4. **`Store.Add` validatsiyasi** — nom bo'sh emas, sxema papkasi mavjud
+   (`os.Stat`), backend `sqlite`/`postgres`dan biri, `db`/`addr` bo'sh
+   emas, nom VA manzil takrorlanmaydi — fail-fast, noto'g'ri baza
+   ro'yxatga umuman tushmaydi.
+5. **UI — mavjud IRMOQ UI'lari bilan bir xil naqsh**: vanilla JS +
+   `go:embed` (`launcher/ui/`), Node/npm yo'q, build bosqichi yo'q, forma
+   HAR DOIM ko'rinadi (alohida "Qo'shish" tugmasi/modal yo'q — eng kichik
+   variant), 5 soniyada avtomatik yangilanadi (`setInterval`). Har bazada:
+   "Ochish" (`http://<addr>/`) va "Konfigurator" (`http://<addr>/configurator`)
+   havolalari — FAQAT ishlab turganda ko'rinadi.
+
+### Tekshiruv
+
+`launcher/store_test.go`, `launcher/process_test.go` (haqiqiy `go build
+./cmd/irmoqapi` bilan bitta marta qurilgan binariy — Manager.Start/Stop
+HAQIQIY jarayon bilan sinaladi, mock emas — jumladan mavjud bo'lmagan
+sxema papkasi bilan Start xato berishi), `launcher/server_test.go`
+(to'liq HTTP hayot sikli — add/list/start/stop/remove, ishlab turgan
+bazani o'chirishga urinish 409) — jami 10 ta yangi test.
+
+Brauzerda (tizimdagi Chrome, `patchright`) haqiqiy `irmoq-launcher.exe` +
+`irmoqapi.exe` juftligi ustida qo'lda sinaldi: forma orqali yangi baza
+qo'shildi -> ro'yxatda paydo bo'ldi -> "Ishga tushirish" -> holat
+"Ishlab turibdi"ga o'zgardi, "Ochish"/"Konfigurator" havolalari to'g'ri
+manzilga (`http://127.0.0.1:18090/...`) ishora qildi, haqiqiy runtime
+API (`GET /api/v1`) 200 va to'liq endpoint ro'yxati bilan javob berdi ->
+"To'xtatish" -> holat "To'xtagan"ga qaytdi -> "O'chirish" (tasdiqlash
+dialogi) -> ro'yxat bo'sh holatga qaytdi. Konsolda JS xatosi yo'q.
+
+To'liq `go test -count=1 -p 1 ./...` — 441 PASS, 0 SKIP, 0 FAIL (10 ta
+yangi Launcher testi bilan); Windows CGO=0 build toza.
+
+### Hali ochiq
+
+Bazani tahrirlash (hozir faqat qo'shish/o'chirish); jarayon log'ini
+UI'da ko'rsatish (hozir faqat serverning o'z konsolida); Launcher'ning
+o'zini avtostart/tray qilib o'rnatish; autentifikatsiya (boshqa IRMOQ
+UI'lari bilan bir xil sabab — hozircha yo'q).
+
+### Nima qo'shildi (2026-09-18, Antigravity tomonidan)
+
+- Konfigurator: Forma dizayneri (UI, Backend).
+- Launcher: Bazalarni tahrirlash (PUT /api/bases/{id}, UI).
+
+- Launcher jarayon log'ini UI'da ko'rsatish (GET /api/bases/{id}/logs orqali qo'shildi)
+
+- Launcher: O'zini avtostart va systray qilib o'rnatish (CGO'siz, gogpu/systray va Win32 API orqali).
+
+Hali ochiq:
+- Autentifikatsiya API va Launcherga qo'shildi (auth.json / launcher_auth.json, session-based Bearer token).
+
+
+
+
+## Forma dizayneri — `form:` bo'limi va Konfigurator dizayneri QURILDI (2026-09-18)
+
+Foydalanuvchi 1C "Управляемые формы" konstruktori skrinshotini yuborib, shunga
+o'xshash to'liq tizimni (vizual forma konstruktori, so'rov konstruktori,
+guruhlash/otbor/shartli formatlash bilan hisobotlar, diagramma, dashbord,
+bosma shakllar + PDF) so'radi. Bu katta qamrov bir nechta muzlatilgan qarorga
+tegishi (metadata'da "forma joylashuvi" yo'q; storage.Query faqat AND; PDF
+kutubxonasi tekshirilmagan; Vue/Node MVP'dan tashqarida) ochiq aytildi va
+AskUserQuestion bilan uch qaror olindi — hammasi tavsiya etilgan variant:
+**(1) birinchi bo'lib Forma dizayneri** (qolganlari — so'rov konstruktori,
+hisobotlar, dashbord, bosma shakl — HALI QURILMAGAN, alohida-alohida),
+**(2) vanilla JS + go:embed davom etadi**, **(3) `form:` mavjud kind
+YAML'ining bo'limi** (yangi top-daraja `kind` emas).
+
+### Nima qurildi (autonom eng kichik skop)
+
+- `metadata/form.go`: `FormDef{Groups, Sections}`; `form:` — Catalog va
+  Document YAML'ida IXTIYORIY (yo'q bo'lsa `Form == nil`, UI eski flat
+  ko'rinishni chizadi — pay-as-you-go, storage'ga ta'sir YO'Q: yangi ustun/
+  jadval yo'q). Validatsiya (parse bosqichida, `parseNumbering` naqshi):
+  guruhdagi maydon mavjud sarlavha maydoni bo'lishi, ikki guruhda
+  takrorlanmasligi, `columns` 1..4, tabel qismi/ustuni mavjud bo'lishi.
+  Formada TILGA OLINMAGAN maydon xato emas (yangi atribut formani buzmaydi).
+- `GET /api/v1/metadata` javobida `form` (yoki null).
+- Runtime UI (`api/ui/app.js`): guruhlar `form-grid cols-N` kartalarida,
+  tilga olinmaganlar "Boshqa" guruhida; `sectionEditor` ustunlarni
+  `form.sections`ga ko'ra TARTIBLAYDI, lekin HECH QACHON YASHIRMAYDI —
+  tabel qismi maydonlari `document.Create/Update`da majburiy, birortasini
+  UI'dan yashirish saqlashni buzardi (metadata modeli qism-ro'yxatga
+  ruxsat beradi, UI esa hozircha faqat tartib beradi).
+- Konfigurator (`configurator.js/css/html`): Catalog/Document tanlanganda
+  "Forma dizayneri" — maydonlar "chip"lari, guruhlar (sarlavha, 1-4 ustun,
+  tartib, o'chirish), drag-and-drop (pool <-> guruh <-> guruh) va ↑/↓
+  tugmalari (ichki tartib), tabel ustunlari tartibi, "Formani tozalash".
+- `api/configurator_form.go`: `PUT/DELETE/GET .../{catalogs|documents}/{name}/form`.
+  Brauzerda YAML parser yo'q, shuning uchun front STRUKTURALANGAN JSON
+  yuboradi; server `gopkg.in/yaml.v3` `yaml.Node` bilan FAQAT `form:`
+  kalitini almashtiradi (izohlar/boshqa kalitlar saqlanadi, chekinish 2),
+  so'ng `metadata.LoadDir` bilan validatsiya, xato bo'lsa ESKI matn
+  qaytariladi (mavjud `PUT file` naqshi). Yangi bog'liqlik YO'Q.
+  `findSchemaFile` — katta-kichik harfga sezgir bo'lmagan qidiruv (demo
+  sxemada `items.yaml` faylida `name: Items`).
+
+### Brauzerda (patchright + Chrome) topilgan va tuzatilgan nuqsonlar
+
+1. Monaco asboblar paneli dizayner ustiga qayta chiqardi: daraxtda bosilganda
+   `openFile()` va `showProps()` BIR VAQTDA ishlaydi, `openFile`ning kech
+   tugagan `renderTabs()`i panelni qaytarardi — endi dizayner ochiq bo'lsa
+   panel qo'yilmaydi.
+2. "Forma dizayneri" tugmasi ochilgach abadiy "Yuklanmoqda…" qolardi (yopgach
+   qayta ochib bo'lmasdi) — `restoreFormOpenButtons()`.
+3. **Dizayner ishlayotgan serverning xotiradagi reyestridan o'qirdi** (u
+   jarayon boshida yuklangan): saqlab qayta ochsangiz eski holat chiqib,
+   keyingi saqlash uni ustidan yozardi. Endi GET `.../form` diskdan
+   `metadata.LoadDir` bilan o'qiydi.
+4. yaml.v3 butun faylni 4 bo'sh joy bilan qayta formatlardi — chekinish 2.
+
+### Tekshiruv
+
+`metadata/form_test.go` (9 holat), `api/configurator_form_test.go`
+(set/get/delete, boshqa kalitlar saqlanishi, noto'g'ri forma -> 400 va ESKI
+fayl, Sale sections, 501, GET diskni ko'rsatishi, katta-kichik harf).
+Brauzer: ikki ketma-ket drag, ustunlar 2, saqlash, qayta ochish (diskdan),
+tabel ustunini ↑ bilan ko'chirish, server qayta ishga tushirilgach runtime
+UI guruhni (`cols-2`, "Asosiy" + "Boshqa") va tabel ustunlari tartibini
+(price, item, quantity) to'g'ri chizdi; konsolda xato yo'q. To'liq
+`go test -p 1 ./...` — 462 PASS, 0 FAIL; Windows CGO=0 build toza.
+
+**Muhit**: Windows'da `go test` vaqtinchalik `*.test.exe`ni ba'zan "Access is
+denied" bilan bloklaydi (antivirus) — `go test -c -o <yo'l>` bilan yig'ib
+to'g'ridan-to'g'ri ishga tushirish ishlaydi (paket papkasidan turib).
+Ikkinchi vosita (Antigravity) WIP holatimni commit qilib, autentifikatsiya
+qo'shgan — `withAuth` yangi GET marshrutlarimga ham qo'yildi.
+
+**Hali yo'q**: qism-ro'yxatli tabel ustunlarini yashirish, guruh va tabel
+qismlarining o'zaro tartibi, so'rov konstruktori, hisobotlar, diagramma/
+dashbord, bosma shakllar + PDF, forma label'lari (§22).
+
+## Hisobotlar (`kind: report`) QURILDI — 1C "Управляемые formalar" katta so'rovining 2-qismi (2026-09-18)
+
+Foydalanuvchi: "Antigravity commit qilgan bo'lishi kerak, bo'lmasa unut. Keyingi
+qadamlarni bajar va commit qilib yur — Claude limiti tugasa Antigravity o'tib
+davom etadi." Shuning uchun har qadam alohida commit va shu bo'limda
+**handoff** yozilgan. Antigravity'ning qolgan 2 ta fayli gofmt qilinib commit
+qilindi (`0b1eefb`).
+
+**Qaror (autonom, eng kichik skop, foydalanuvchi "tezroq davom et" dedi):** yangi
+top-daraja `kind: report` — MUSTAQIL obyekt (bitta jadvalga bog'lanmaydi),
+storage'ga ta'siri NOL (jadval yo'q, `reports/` papkasi bo'lmasa hech narsa
+o'zgarmaydi), yangi bog'liqlik YO'Q (shopspring/decimal allaqachon bor).
+
+- `metadata/report.go`: `ReportDef{Source, Columns, GroupBy, Totals, Sort,
+  Format}`; manba `Register|Catalog|Document|InformationRegister` (registr va
+  periodik ma'lumot registrida implicit `period`). Link'da barcha maydon
+  nomlari tekshiriladi: group_by decimal emas, totals son, guruhlangan
+  hisobotda ustun faqat group_by/totals'dan, format qoidasi son bo'lmagan
+  maydonda faqat eq/ne.
+- `api/reports.go`: `GET /api/v1/reports/{name}?<maydon>=<qiymat>` — mavjud
+  `storage.Engine.Find` (yangi storage kontrakti YO'Q), Go'da guruhlash/yig'ish
+  (decimal aniq, `StringFixed(scale)`), tartiblash, shartli formatlash
+  (`styles`, decimal taqqoslash serverda). Catalog/Document manbada
+  `deleted=false`. 100000 qatordan ortiq — aniq xato (filtr bering). DB
+  darajasidagi GROUP BY — kelajakdagi optimizatsiya.
+- `/api/v1/metadata` -> `reports` (nom, sarlavha, manba, filtr maydonlari).
+- UI (`app.js`): "Hisobotlar" menyusi, filtr formasi (mavjud `input()`),
+  jadval + "Jami" qatori, `cell-ok|warn|danger|muted` uslublari; Konfigurator
+  daraxtida "Reports".
+- Demo sxema: `reports/stock_by_item.yaml` (qoldiq, manfiy -> danger),
+  `reports/item_prices.yaml` (narx >= 10000 -> warn).
+
+**Testlar:** `metadata/report_test.go` (5 test, 13 validatsiya holati),
+`api/reports_test.go` (SQLite + Postgres: guruhlash -4.5/3, jami -1.500,
+uslublar, filtr, spravochnik ro'yxati, o'chirilgan chiqmaydi, 404/400,
+/metadata). Brauzer (patchright): menyu, jadval, danger/warn kataklari,
+ref-filtr, konsolda xato yo'q.
+
+### HANDOFF — keyingi qadamlar (Antigravity yoki keyingi Claude sessiyasi uchun)
+
+Katta so'rovning qolgan qismlari, taxminiy ustuvorlik tartibida (har biri
+alohida, kichik commit; avval metadata -> api -> UI -> test -> shu fayl):
+
+1. **Hisobot kengaytmalari**: davr guruhlash, oraliq filtr, CSV QURILDI; qolgan:
+    sonli
+   maydonlar uchun oraliq (SQLite decimal cheklovi tufayli storage o'zgarishi kerak).
+2. **Dashbord**: QURILDI (pastga qarang); qolgan: vidjet sozlamalari (o'lcham/joylashuv), avto-yangilash, filtr uzatish.
+3. **Bosma shakllar**: QURILDI (pastga qarang); qolgan: server tomonida PDF
+   (avval sof-Go, CGO'siz kutubxonani tarmoq orqali TEKSHIRIB ko'rish shart —
+   SQLite'dagi kabi), sahifa o'lchami/logotip sozlamalari, Catalog/Register
+   uchun bosma shakl.
+4. **So'rov konstruktori**: QURILDI (pastga qarang); qolgan: ustunlar tartibi (drag), bir nechta manba, hisoblangan maydonlar.
+5. **Forma dizayneri**: tabel ustunlarini yashirish (qism-ro'yxat),
+   guruh va tabel qismlarining o'zaro tartibi.
+
+Intizom (o'zgarmagan): `go build/vet/gofmt`, `go test -p 1 ./...` (Windows'da
+`Access is denied` bo'lsa `go test -c -o <yo'l>` bilan yig'ib to'g'ridan-to'g'ri
+ishga tushirish), brauzerda haqiqiy sinov, har qadamdan keyin commit.
+Fayl yozishda: satr oxirlarini (LF) buzmang (`git diff --stat` kichik
+bo'lishi kerak); bash heredoc'da `cat > f` stdin'ni kutib qotib qolishi mumkin.
+
+### Hisobot diagrammasi QURILDI (2026-09-18)
+
+`chart:` — hisobot YAML'ining ixtiyoriy bo'limi (yangi kind emas):
+`chart: {type: bar, label: item, value: quantity}`. Faqat `bar` (gorizontal
+ustunlar), label/value hisobot ustunlaridan, value — son (Link'da tekshiriladi).
+Taqdimot — storage'ga ta'siri yo'q. API javobida `chart`, UI'da inline SVG
+(`reportChart`, kutubxonasiz; manfiy qiymat — qizil, nol chizig'i; 30 qatorgacha;
+ranglar CSS o'zgaruvchilaridan). Qiymat matni serverdan aniq decimal;
+geometriya uchun FAQAT ko'rinish maqsadida `parseFloat` (pul hisobi emas).
+Testlar: `metadata/report_test.go` (chart turi/label/value/ustunda emas),
+`api/reports_test.go` (javobda chart). Brauzerda skrinshot bilan tasdiqlandi.
+Hali yo'q: `line`/`pie`, bir nechta qator (seriya), o'qlar/shkala yozuvlari.
+
+### Bosma shakllar (`print_forms:`) QURILDI (2026-09-18)
+
+Hujjat YAML'ining ixtiyoriy bo'limi (yangi kind emas): `print_forms: [{name,
+title, heading, fields, sections, footer}]`. **HTML shablon ATAYLAB yo'q** —
+sxema muallifidan kelgan HTML'ni sahifaga qo'yish XSS yuzasi; o'rniga tuzilma
+(sarlavha `{maydon}`/`{number}` o'rinbosarlari bilan, sarlavha maydonlari,
+tabel qismlari, quyi matn). `metadata/printform.go` — validatsiya (maydon/
+tabel qismi/o'rinbosar shu hujjatniki bo'lishi, takrorlanmasligi; `{number}`
+faqat `numbering:` bilan). `/metadata` -> `documents[].print_forms`. UI:
+saqlangan hujjat sahifasida "Chop etish: <sarlavha>" tugmasi ->
+`#/print/<Hujjat>/<id>/<Shakl>` — A4 varaq, "Chop etish / PDF" tugmasi
+`window.print()` (PDF — brauzerning "PDF sifatida saqlash"i; yangi Go
+kutubxonasi KERAK EMAS), `@media print` menyu/asboblarni yashiradi. Barcha
+matn `textContent` orqali (brauzerda `<b>` matn sifatida chiqishi tasdiqlandi).
+Demo: `Sale.print_forms[Invoice]`. Testlar: `metadata/printform_test.go`
+(3 test, 8 validatsiya holati), `api/printform_test.go`; brauzer: sahifa,
+raqam, escape, print-media'da menyu yashirinishi.
+Hali yo'q: sahifa o'lchami/yo'nalishi, logotip, ustun kengliklari, server PDF.
+
+### Dashbord (`kind: dashboard`) QURILDI (2026-09-18)
+
+`dashboards/*.yaml`: `widgets: [{report, title, view: table|chart|total, value}]`.
+MUSTAQIL kind (hisobotlarga havola qiladi), bazada saqlanmaydi, hisoblash
+mantig'i YO'Q — har vidjet mavjud hisobotni chaqiradi. Link'da: hisobot mavjud,
+`view: chart` uchun hisobotda `chart:`, `view: total` uchun `value` hisobot
+`totals`ida. `metadata/dashboard.go`; `/metadata` -> `dashboards`; UI: menyuda
+"Dashbordlar", `dashboardView` (kartalar to'ri, har vidjet `/api/v1/reports/...`,
+xato bir vidjetni buzsa boshqalari ishlaydi); Konfigurator daraxtida ham bor.
+Demo: `dashboards/main.yaml` (jami qoldiq, diagramma, narxlar jadvali).
+Testlar: `metadata/dashboard_test.go` (OK + 6 validatsiya), `api/dashboard_test.go`;
+brauzerda skrinshot bilan tasdiqlandi. Hali yo'q: vidjet o'lchami/joylashuvi,
+avto-yangilash, dashbord-darajasidagi umumiy filtr.
+
+### Hisobot CSV eksporti QURILDI (2026-09-18)
+
+Hisobot sahifasida "CSV yuklab olish" (brauzer tomonida, `downloadReportCsv`,
+server o'zgarmadi): ref/hujjat qiymatlari ekrandagidek yorliq bilan, decimal —
+serverdan kelgan aniq matn, "Jami" qatori bilan; ajratgich `;` va UTF-8 BOM
+(MDH'dagi Excel to'g'ri ochishi uchun). Brauzerda yuklab olingan fayl mazmuni
+tekshirildi. Hisobot kengaytmalari ro'yxatidan qolgan: davr bo'yicha
+guruhlash, AccountingRegister manbasi, oraliq filtrlar.
+
+### Hisobot konstruktori ("so'rov konstruktori") QURILDI (2026-09-18)
+
+Konfiguratorda hisobot tanlanganda "Hisobot konstruktori", daraxtdagi "Reports"
+guruhida o'ng tugma -> "+ Yangi Report". Vizual tanlash: manba (Register/
+Catalog/Document/InformationRegister), ustunlar, group_by, totals, tartib,
+shartli formatlash qoidalari, diagramma. Front STRUKTURALANGAN JSON yuboradi
+(`PUT /api/v1/configurator/reports/{nom}`, `GET` — diskdagi joriy holat +
+barcha manbalar/maydonlar, `DELETE`), YAML'ni server tuzadi
+(`api/configurator_report.go`), butun sxemani `metadata.LoadDir` bilan tekshiradi,
+xatoda ESKI holat qaytadi (yangi hisobot bo'lsa fayl o'chiriladi). Hisobot
+MUSTAQIL fayl, shuning uchun to'liq qayta yoziladi (qo'lda yozilgan izohlar
+yo'qoladi — qabul qilingan cheklov). Dashbord havola qilgan hisobotni o'chirish
+yoki totals/chart'ini buzish sxema validatsiyasi bilan rad etiladi (brauzerda
+tasdiqlangan). Yon tuzatish: `findSchemaFile` endi fayldagi `name:` kaliti
+bo'yicha ham qidiradi (`stock_by_item.yaml` ichida `name: StockByItem`), va
+Konfigurator daraxti HAQIQIY fayl yo'lini beradi (avval konvensiyadagi
+`reports/StockByItem.yaml` berilib, fayl ochilmasdi).
+Testlar: `api/configurator_report_test.go` (GET manbalar+joriy, yaratish/
+qayta yozish/noto'g'ri -> eski fayl/noto'g'ri yangi -> fayl yo'q/o'chirish/
+dashbord havolasi bilan o'chirish rad etilishi, daraxt yo'li). Brauzer: mavjud
+hisobotni ochish, yangisini menyu orqali yaratish, tahrirlash, saqlash, YAML.
+Hali yo'q: ustunlar tartibini drag bilan, bir nechta manba (JOIN), hisoblangan maydonlar.
+
+### Hisobot: davr bo'yicha guruhlash va sana oralig'i QURILDI (2026-09-18)
+
+- `group_by: [item, period:month]` — timestamp maydonini `day|month|year` bo'yicha
+  guruhlash (`ReportDef.GroupBucket`, `GroupByRaw()`); chiqishda ustun `string`
+  ("2026-01"), ISO tufayli leksik tartib to'g'ri. Link'da: davr faqat timestamp
+  maydon uchun, noma'lum davr rad etiladi. Konstruktorda timestamp maydon uchun
+  `nom:day/month/year` variantlari.
+- Oraliq filtr: `?period__from=<RFC3339>&period__to=<RFC3339>` (`>=`/`<=`),
+  faqat timestamp/int maydonlar (decimal'da SQLite matnli taqqoslash — rad
+  etiladi, 400). UI filtr formasida sana maydoni uchun "dan"/"gacha".
+- Demo: `reports/stock_by_month.yaml`. Testlar: `metadata/report_test.go`
+  (PeriodBucket + 2 validatsiya), `api/reports_test.go` (SQLite + Postgres:
+  oylar tartibi, yig'indilar, from/to, decimal oraliq 400, noma'lum maydon 400);
+  brauzerda oylik jadval va "dan" filtri tasdiqlandi.
+
+### Hisobot manbasi: AccountingRegister (provodkalar) QURILDI (2026-09-18)
+
+`source: AccountingRegister.Journal` — maydonlar: `debit_account`/`credit_account`
+(hisoblar rejasiga havola, UI "kod nom" bilan ko'rsatadi), resurslar, atributlar,
+`period`. Subkonto (JSON) ustunlari hisobotga kirmaydi. Topilgan nuqson: hisobotlar
+Link'i AccountingRegister'ning chart pointer'i hal qilinishidan OLDIN ishlaydi —
+hisoblar rejasi `reg.ChartsOfAccounts[nom]` orqali olinadi. Demo:
+`reports/journal_by_debit.yaml` (debet hisob bo'yicha jami + diagramma). Testlar:
+`api/reports_test.go` (SQLite + Postgres: 2 hisob, jami 3850, ref_kind chart);
+brauzerda "2910 Ombordagi tovarlar", "4010 ..." yorliqlari tasdiqlandi.
+Konstruktor manbalari ro'yxatida ham bor.
+
+### Hisobot chop etish / PDF QURILDI (2026-09-18)
+
+Hisobot sahifasida "Chop etish / PDF" (`window.print()`, brauzer PDF'i); `@media
+print` menyu, filtr va tugmalarni yashiradi, jadval/diagramma qoladi.
+Brauzerda print-media emulyatsiyasi bilan tasdiqlandi. Hisobot kengaytmalari
+ro'yxatidan qolgani: sonli (decimal) maydonlar uchun oraliq filtr.
+
+## Terminologiya: "spravochnik" -> "ma'lumotnoma" (2026-09-18)
+
+Foydalanuvchi "spravochnik" rus so'zi ekanini aytdi. UI'da (menyu, sarlavhalar,
+bosh sahifa) va buxgalter uchun `cmd/irmoqdemo/schema/AGENTS.md`da "Ma'lumotnoma"
+ishlatiladi (o'zbekcha; "jadval" bilan aralashmasligi uchun — jadval = tabel
+qismi/hisobot jadvali). Kod, YAML `kind: catalog`, API yo'llari (`/catalogs/`) va
+tarixiy yozuvlar O'ZGARMADI. Yangi UI matnlarida "spravochnik" yozilmasin.
+
+## Til (i18n) yo'nalishi — TAHLIL QILINDI, KOD HALI YO'Q (2026-09-18)
+
+Foydalanuvchi: 1С'ning kuchi — identifikator (`Имя`) va ko'rinadigan nom (`Синоним`)
+ajratilgani; IRMOQ fundamental INGLIZCHA (kod, YAML, Tengo), interfeys esa
+ruscha, o'zbek kirillcha va o'zbek lotincha; qo'shimcha tillar (qozoqcha,
+turkcha) keyin, alohida til paketi sifatida. §22 (i18n, "kechiktirilgan") shu bilan
+OCHILDI. Tanlangan tuzilma — uch qatlam:
+
+1. **Identifikatorlar** (kind, YAML kalitlari, Tengo, API yo'llari, maydon `name`)
+   — faqat inglizcha, HECH QACHON tarjima qilinmaydi.
+2. **Interfeys matni** — ichiga o'ralgan (`go:embed`) JSON kataloglar: `en` (manba va
+   zaxira), `ru`, `uz-Cyrl`, `uz-Latn`; UI'da `t("kalit")`, til almashtirgich;
+   kalitlar to'plami barcha kataloglarda bir xil ekani testda tekshiriladi.
+3. **Biznes nomlari** — sxemada `synonyms: {ru:.., uz-Cyrl:.., uz-Latn:.., en:..}`
+   (hujjat, maydon, hisobot, dashbord, enum qiymati...). Tillar zanjiri:
+   so'ralgan -> en -> identifikator.
+Qo'shimcha til = sxema repozitoriysidagi `i18n/<til>.json` (yadro o'zgarmaydi).
+Ruscha terminlar 1C lug'ati bilan bir xil bo'lsin (1C'dan o'tish osonlashadi).
+Boshqa vosita yozgan eski chala `metadata/i18n.go` (LocalizedString) qaytarilgan
+edi (`_git_backup/foreign/`) — g'oyasi to'g'ri, qayta, testlar bilan quriladi.
+
+Bosqichlar: (1) UI matnlari + `t()` + til almashtirgich; (2) `synonyms:` metadata/API/
+UI/Konfigurator; (3) xato kodlari (server hozir o'zbek lotinida qotirilgan
+xabarlar beradi -> barqaror `code` + UI tarjimasi), sana/son formatlari, "summa
+propis"; (4) til paketlari.
+
+### Yangi o'zbek lotin alifbosi (foydalanuvchi bergan jadval: "Takomillashtirilgan
+o'zbek alifbosi loyihasi") — `uz-Latn`
+
+28 harf + tutuq belgisi: A B D E F G **Ğ** H I J K L M N O **Ö** P Q R S **Ş** **Ç** T U V X Y Z
+(tartib aynan shu — Ç ikkinchi-oxirgi emas, S, Ş dan KEYIN, T dan oldin).
+Eski lotindan: `g‘`->Ğ, `o‘`->Ö, `sh`->Ş, `ch`->Ç. Kirilldan: Ғ->Ğ, Ў->Ö, Ш->Ş,
+Ч->Ç, Қ->Q, Ҳ->H, Х->X, Ж->J, Й->Y, Ъ->tutuq belgisi; Ё/Ю/Я -> yo/yu/ya, Ц -> ts
+(jadvalda yo'q, o'zlashma so'zlar uchun). Kichik/katta harf oddiy (I/i — turkcha
+nuqtasiz ı EMAS). **Muhim texnik xulosa:** saralash (collation) maxsus bo'lishi
+kerak — standart Unicode tartibi Ç ni B va D orasiga qo'yadi; alifbo tartibi
+ma'lumot (jadval) bo'lishi kerak. Hujjat nomi "loyiha" — rasmiy yakuniy jadval
+o'zgarsa, faqat ma'lumot faylini almashtirish yetarli bo'lsin. Tutuq belgisi
+kodpoynti (U+02BC yoki U+2019) hali tanlanmagan.
+
+## Til (i18n) 1-BOSQICH QURILDI: interfeys matni, til paketlari, `-lang` (2026-09-19)
+
+Foydalanuvchi qarorlari (tahlil bo'limidagi savollarga javob): tutuq belgisi
+**U+02BC**; eski lotin KERAK EMAS (yangi alifbo — `uz-Latn`); standart til
+**ruscha**, o'rnatishda tanlanadi (`-lang` / `IRMOQ_LANG`; Launcher'da "Til").
+
+- **Kataloglar** `api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json` (164 kalit, `go:embed`);
+  `en` — manba va zaxira. `ru` terminlari 1C lug'atiga mos (Справочник, Регистр
+  накопления/сведений, План счетов, Регистр бухгалтерии, Оборотно-сальдовая
+  ведомость, Пометка на удаление...). O'zbekchada rus so'zlari o'rniga o'zbekcha:
+  "Ma'lumotnoma", "Buxgalteriya yozuvlari" (provodka emas), "subhisob".
+- **uz-Latn / uz-Cyrl kataloglari bir martalik qoida asosida generatsiya
+  qilingan** (eski lotin manbadan: o'/g'->ö/ğ, sh/ch->ş/ç; kirill — harf-ma-harf
+  qoidalar + qo'lda tuzatishlar) va TABIIY TILDA SO'ZLOVCHI KO'ZDAN O'TISHI KERAK;
+  endi JSON'lar to'g'ridan-to'g'ri tahrirlanadi (generator commit qilinmagan).
+  `api/i18n_test.go` himoyalaydi: barcha kataloglarda kalitlar VA `{o'rinbosarlar}`
+  bir xil; `uz-Latn`da eski digraflar (sh/ch/o'/g') yo'q; `uz-Cyrl`da lotin
+  harflari yo'q. YANGI matn qo'shilganda — 4 katalogning hammasiga.
+- **Server**: `GET /api/v1/i18n` (tillar+standart), `GET /api/v1/i18n/<til>.json`
+  (yadro + sxema papkasidagi `i18n/<til>.json` paketi, paket ustun; yangi til —
+  masalan `kk.json` — yadroni o'zgartirmasdan, `_name` kaliti tanlagichdagi nom).
+  Autentifikatsiyasiz (parol so'rovi ham tarjima qilinadi). `Server.DefaultLang`,
+  `Server.PackFS`; standalone .exe'da paket — o'ralgan sxema ichidan.
+- **UI** (`app.js`): `t(key, {param})`, zanjir: til -> en -> kalit; yuqori o'ngda
+  til tanlagich (localStorage), `documentElement.lang`. Identifikatorlar (maydon,
+  kind nomlari) tarjima qilinmaydi — ular 2-bosqichda `synonyms:` bilan.
+- Brauzerda tasdiqlandi: standart ru, 4 til + `kk` paketi (yetishmagan kalitlar
+  inglizchaga tushadi), til almashtirish, hujjat sahifasi yangi lotinda.
+
+**Hali yo'q (keyingi bosqichlar):** Konfigurator va Launcher interfeysi hamon
+o'zbek lotin (eski alifbo)da; server xato xabarlari (Go kodida qotirilgan,
+o'zbek lotin) — 3-bosqich: barqaror `code` + UI tarjimasi; `synonyms:` (2-bosqich);
+sana/son formatlari, kirill alifbo tartibi (collation), "summa propis".
+
+## Til (i18n) 2-BOSQICH QURILDI: `synonyms:` — biznes nomlari (2026-09-19)
+
+Foydalanuvchi "ок бошла" dedi (1C "Синоним" tengdoshi). Uch qatlamning uchinchisi:
+identifikator (`name`) o'zgarmaydi, ko'rinadigan nom tilma-til sxemada.
+
+- `metadata/synonyms.go`: `LocalizedString map[string]string` (`Get(lang)`: til -> en -> ""),
+  `parseSynonyms` (til belgisi `ru`/`uz-Latn`/`uz-Cyrl`..., bo'sh emas, <=200 belgi;
+  xatolar yig'iladi), `parseSectionSynonyms`. YAML: `synonyms: {...}` — Catalog, Register,
+  Document, InformationRegister, ChartOfAccounts, AccountingRegister, Report, Dashboard va
+  har bir maydon (`FieldDef.Synonyms`); Document'da `section_synonyms: {<tabel qismi>: {...}}`.
+  Sinonimsiz obyektda `nil` — pay-as-you-go, storage'ga ta'siri NOL. subconto_type'lar
+  ATAYLAB belgilanmagan (qat'iy YAML ularni qo'llab-quvvatlamaydi).
+- API: `/api/v1/metadata` har obyekt/maydon/tabel qismida `synonyms` (yo'q — `null`),
+  hisobot natijasida ham.
+- UI (`api/ui/app.js`): `lbl(o)` = til -> en -> `title` -> identifikator; `metaLbl(group, name)`.
+  Menyu, sahifa sarlavhalari, maydon yorliqlari (kiritish, jadval ustunlari, filtr, CSV,
+  bosma shakl), tabel qismi sarlavhalari, hisobot/dashbord nomlari. Havolalar (`#/document/Sale`),
+  API yo'llari va Tengo identifikator bilan qoladi.
+- Demo sxema (`cmd/irmoqdemo/schema/**`) ru/uz-Cyrl/uz-Latn/en sinonimlari bilan
+  belgilangan (uz-Latn — yangi alifbo: "Boş panel", "Ölçov birliklari").
+  Tarjimalar qoida asosida generatsiya qilingan — TABIIY TILDA SO'ZLOVCHI TEKSHIRISHI KERAK.
+- Testlar: `metadata/synonyms_test.go`, `api/synonyms_test.go`; brauzerda 4 tilda menyu,
+  hujjat/ma'lumotnoma/hisobot/dashbord/registr sahifalari tasdiqlandi, konsolda xato yo'q.
+
+**Hali yo'q:** enum qiymatlari, holatlar (`states`), bosma shakl sarlavhasi uchun sinonimlar;
+subconto_type sinonimlari; Konfiguratorda sinonimlarni forma bilan tahrirlash (hozircha YAML);
+uz-Latn <-> uz-Cyrl avtomatik transliteratsiya zaxirasi (foydalanuvchi javob bermagan — hozir
+zanjir til -> en -> identifikator); Konfigurator/Launcher interfeysi va server xato xabarlari
+(3-bosqich: barqaror `code`); sana/son formatlari, kirill alifbo tartibi (collation), "summa propis".
+
+## Til (i18n): Launcher interfeysi tarjima qilindi (2026-09-19)
+
+`launcher/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json` (43 kalit, `go:embed`), `GET /ui/i18n/<til>.json`
+(autentifikatsiyasiz, fayl nomi faqat til belgisi shaklida). Launcher — alohida binar, `api`
+paketini import qilmaydi, shuning uchun UNING kataloglari alohida (`api/ui/i18n`dan mustaqil),
+lekin bir xil qoidalar va `t()`/zanjir (til -> en -> kalit). Til tanlagichi sarlavhada
+(`localStorage` `launcher_lang`, standart ruscha). "Baza tili" (`form.lang`) — Launcher
+interfeysi tili EMAS, u ishga tushiriladigan bazaning (`irmoqapi -lang`) tili.
+`launcher/i18n_test.go`: kalit/o'rinbosar butunligi, uz-Latn'da eski digraflar yo'qligi,
+uz-Cyrl'da lotin harflari yo'qligi, endpoint. Brauzerda 4 tilda tasdiqlandi.
+uz-Latn/uz-Cyrl matnlari qoida asosida generatsiya qilingan — tabiiy tilda so'zlovchi
+tekshirishi kerak. **Hali yo'q:** Konfigurator (`api/ui/configurator.*`, ~800 qator JS)
+interfeysi hamon eski lotin o'zbekchada; server xato xabarlari (3-bosqich).
+
+## Sinonimlar: enum qiymatlari va hujjat holatlari (2026-09-19)
+
+`value_synonyms: {<qiymat>: {til: nom}}` (faqat `type: enum` maydonda; kalitlar `values`da),
+`state_synonyms: {<holat>: {...}}` (hujjatda; kalitlar `states`da) — noma'lum kalit, enum
+bo'lmagan maydonda `value_synonyms` va noto'g'ri til belgisi yuklashda rad etiladi
+(`metadata/synonyms.go` `parseValueSynonyms`). `/metadata`: `fields[].value_synonyms`,
+`documents[].state_synonyms`. UI `valLbl(syn, v)` (til -> en -> qiymatning o'zi): enum tanlovi,
+enum ustuni, hujjatlar ro'yxatidagi "Bosqich" ustuni. Demo: `Expense.states: [draft, approved]`
+(4 tilda). Testlar: `metadata/synonyms_test.go` (+6 holat), `api/synonyms_test.go`; brauzerda
+4 tilda tasdiqlandi. **Hali yo'q:** holatni UI'dan o'zgartirish (State Machine UI), subconto_type
+sinonimlari, bosma shakl sarlavhasi sinonimi.
+
+## Til (i18n) 3-BOSQICH (qisman): xato kodlari (2026-09-19)
+
+Server xato matnlari Go kodida o'zbek lotinida qotirilgan — ularni tarjima qilmasdan, har javobga
+barqaror `code` qo'shildi (`errorBody.Code`, `api/response.go` `classify(err) (status, code)` —
+`statusFor` shu jadvaldan; `cross_origin` — `ui.go`). UI `apiError()` (`app.js`) `err.<kod>` katalog
+kalitidan sarlavhani chizadi (`err.*` — 16 kalit, 4 katalog); server matni faqat
+`DETAIL_CODES`da (invalid_request, later_document, account_code_exists, insufficient_stock) qo'shiladi
+(u yerda foydali aniqlik bor); `rejected` — skript muallifining matni o'zgarishsiz. `error` maydoni
+o'zgarmadi — mavjud mijozlar/testlar buzilmaydi. Testlar: `TestClassify_CodesAndBody`,
+`TestI18n_ErrorCodesMatchCatalog` (kodlar to'plami == katalog kalitlari). Brauzerda 4 tilda
+"Topilmadi" tasdiqlandi.
+**Hali yo'q:** `invalid_request` (validatsiya) matnlari hamon o'zbek lotinida (bu yerda aniq
+xato parametrlari bilan kod-shablon kerak — katta ish); Konfigurator interfeysi; sana/son
+formatlari; kirill alifbo tartibi; "summa propis".
+
+## Til (i18n): raqam va sana namunalari (2026-09-19)
+
+Ko'rsatish (jadval, hisobot jami, dashbord, aylanma-saldo, diagramma yorlig'i, bosma shakl) tilga
+qarab: `fmt.decimal`, `fmt.group` (`space` = ajralmaydigan bo'sh joy), `fmt.date` (YYYY/MM/DD
+tokenlari) katalog kalitlari — ru/uz-Latn/uz-Cyrl: `1 234 567,50`, `18.09.2026`; en: `1,234,567.50`,
+`2026-09-18`. Qo'shimcha til paketi shu 3 kalitni o'zi beradi (bo'lmasa en'ga tushadi).
+**Aniqlik (AGENTS.md qoida 1):** `fmtDec()` decimal MATNNI raqamlarini o'zgartirmasdan faqat
+ajratgichlarini almashtiradi (float'ga aylantirish yo'q); kiritish maydonlari va CSV eksporti XOM
+(nuqtali, ISO sana) qoladi — `fmt(f, v, refs, raw)`, `wall(v, raw)`. `int` maydonlar formatlanmaydi
+(kod/yil bo'lishi mumkin). Shuningdek topilgan/tuzatilgan: aylanma-saldo/registr sarlavhalarida hisoblar
+rejasi va provodka registri identifikator bilan chiqardi (endi `lbl`/`metaLbl`), registr qatoridagi
+hujjat havolasi hujjat nomi sinonimi bilan. Test: `TestI18n_FormatKeys`; brauzerda ru/uz-Latn/en'da
+`1 524 073 578,75` (= 1234.500 × 1234567.50, aniq) tasdiqlandi.
+**Hali yo'q:** kirill/yangi-lotin alifbo tartibi (collation) — saralash hozir server tartibida (id/PK);
+"summa propis"; Konfigurator interfeysi tarjimasi.
+
+## Til (i18n): Konfigurator interfeysi tarjima qilindi (2026-09-19)
+
+`api/ui/configurator.{js,html}` endi asosiy UI bilan BIR XIL kataloglar (`/api/v1/i18n`) va tanlovdan
+(`localStorage` `irmoq_lang`) foydalanadi; Konfigurator matnlari `cfg.*` kalitlarida (~75 kalit, 4 katalog,
+`api/ui/i18n/*.json`), xato sarlavhalari — `err.<kod>` (`apiError`), daraxt guruh nomlari — `nav.*`
+(`NAV_KEYS`). Sarlavhada til tanlagichi. Texnik atamalar tarjima qilinmaydi: kind nomlari (Catalog,
+Document, Report), YAML kalitlari (`group_by`, `totals`), `Ctrl+S`, `.tengo` — `api/i18n_test.go`
+`cfgKeepRe` ularni uz-Cyrl "lotin harflari yo'q" tekshiruvidan ozod qiladi.
+Sxema obyektlari daraxtda ATAYLAB identifikator bilan (Konfigurator — sxema muallifi uchun).
+**Hali yo'q:** server `note` matnlari (PUT/POST javobidagi "qayta yig'ing" xabarlari, hozir o'zbek
+lotin) va `subconto_type` guruh nomi — serverdan keladi; uz-Latn/uz-Cyrl `cfg.*` matnlari qoida
+asosida generatsiya qilingan — tabiiy tilda so'zlovchi tekshirishi kerak.
+Brauzerda ru/uz-Latn/en'da bosh sahifa, xossalar paneli va forma dizayneri tasdiqlandi.
+
+## Hujjat bosqichi (State Machine UI, 2026-09-19)
+
+`document.SetState(ctx, store, doc, id, state)` + `POST /api/v1/documents/{name}/{id}/state`. Qaror
+(2026-08-21) o'zgarmadi: strukturaviy o'tish grafigi YO'Q — tekshiruv faqat "holat `states`da bormi";
+o'tkazilgan hujjatda ham ruxsat; takroriy o'zgartirish xato emas; o'chirishga belgilangan hujjatda
+`document.ErrMarkedForDeletion` (409, kod `marked_for_deletion` — `posting`dagi bilan bir xil). UI:
+saqlangan, belgilanmagan hujjat sahifasida "Bosqich" tanlagichi (nomlari `state_synonyms` bilan), xato
+bo'lsa avvalgi qiymat qaytadi. Test: `api/state_change_test.go` (SQLite + Postgres, demo `Expense`).
+**Hali yo'q:** o'tish grafigi/ruxsat (rol) bilan cheklash, bosqich o'zgarishi tarixi, bosqichni
+ro'yxatdan filtrlash (API'da `?state=` filtri bor, UI'da yo'q), Tengo'da bosqichga bog'liq mantiq.
+
+**Muhit (2026-09-19):** Temp tozalovchisi scratchpad'ni (jumladan vaqtinchalik PostgreSQL klasteri va
+brauzer QA skriptlarini) yana o'chirdi. Endi ular repo ichidagi gitignore'langan papkada:
+`_git_backup/pgdata` (klaster: `pg_ctl -D _git_backup/pgdata -o "-p 55432 -c listen_addresses=127.0.0.1" start`,
+`initdb -A trust -U irmoq`, baza `irmoq_test`), `_git_backup/qa/` (`runqa.mjs` — patchright + tizim Chrome,
+demo server: `irmoqapi -schema schema -backend sqlite -db demo.db -addr 127.0.0.1:8083 -apply-ddl`).
+
+## UI sahifalash va `order=desc` (2026-09-19)
+
+`storage.Query.OrderDesc` (OrderBy'ning hamma ustunlari DESC; Postgres + SQLite, testlar
+`TestIntegration_Find_OrderDesc`/`TestSQLite_Find_OrderDesc`), API `order=asc|desc`
+(`applyListFilters`; noto'g'ri qiymat 400). UI (`app.js`): `PAGE_SIZE=50`, `pagedQuery`/`pageRows`/
+`pagerEl`; sahifa `state.pages` da ro'yxat kaliti bo'yicha, boshqa ro'yxatga o'tganda va "belgilanganlarni
+ko'rsatish" almashtirilganda tozalanadi; bo'shab qolgan sahifa (hujjat o'chirilgach) 1-sahifaga qaytadi.
+Hujjatlar va provodka jurnali "eng yangisi tepada" endi serverda (`order=desc`), butun ro'yxatni
+olib teskarilash yo'q. Brauzerda 55 hujjat bilan tasdiqlandi (50 + 5, "Далее" o'chadi, nav'dan
+qaytganda 1-sahifa). **Hali yo'q:** registr harakatlari va ma'lumot registri sahifalash (registr qoldig'i
+hozir harakatlar kalitlaridan quriladi — alohida "barcha qoldiqlar" endpoint'i kerak), `preloadRefs`
+(havola nomlari uchun butun ma'lumotnoma) hamon to'liq yuklanadi, hisobotlar (`reportMaxRows` bilan cheklangan).
+
+## SQLite: decimal ustunlarga kanonik-shakl CHECK (2026-09-19)
+
+Aniq yig'indi (`sumExpr`: `SUM(CAST(REPLACE(col,'.','') AS INTEGER))`) nuqtani olib tashlaydi — bir
+ustunda turli shkala ("10.5" va "10.500") aralashsa yig'indi JIM 10 barobar noto'g'ri chiqadi.
+Yozish yo'li (`toDBValue`) doim `StringFixed(scale)` beradi, lekin qo'lda tahrir, import yoki
+kelajakdagi migratsiya bundan o'tib ketishi mumkin. Shuning uchun `fieldColumn`da (yagona joy) har
+decimal ustun `sqliteDecimalCheck(col, scale)` oladi: faqat raqam/nuqta/minus, minus faqat boshida
+bitta, aynan bitta nuqta va aynan `scale` xonali kasr (scale 0 — nuqtasiz); NULL o'tadi. Ulchov
+(modernc, xotirada, indekssiz — eng yengil holat): +~0,85 mks/qator, baza kattalashganda o'smaydi
+(200k va 1M qatorda bir xil), o'qish/SUM ta'sirsiz. PostgreSQL'da kerak emas (`NUMERIC`).
+Eslatma: SQLite'da mavjud jadvalga `ALTER` bilan CHECK qo'shib bo'lmaydi — bu o'zgarishdan oldin
+yaratilgan bazalarda CHECK yo'q (sxema versiyasi YAML'dan hisoblanadi, DDL'dan emas). Test:
+`storage/sqlite/decimal_check_test.go` (26 holat, jumladan NULL). Kuzatuv: `_git_backup/ext/onebase`
+(tahlil uchun klon qilingan tashqi repo) `gofmt -l .` natijasini ifloslantiradi — `gofmt`ni papkalar
+bo'yicha ishga tushiring (`api businesslogic cmd document launcher metadata posting standalone storage`).
+Tahlil hujjati: `docs/register_balances_analysis.{md,html}` (OneBase/1С/SAP, `ListBalances` va `_totals` taklifi).
+
+## Registr qoldiqlari: Ibrohim qarorlari (2026-09-19) — MUZLATILGAN, OneBase namunasi
+
+Tahlil: `docs/register_balances_analysis.{md,html}` (OneBase/1C/SAP). Ibrohim quyidagilarni tanladi:
+
+1. **Ishora modeli — OneBase'dagidek, lekin INGLIZCHA**: resurs "kiritilgan" ko'rinishda, yo'nalish alohida
+   ustunda (`movement_kind`: `receipt` / `expense`; 1C English `RecordType.Receipt/Expense`), qoldiq =
+   `SUM(CASE WHEN movement_kind='receipt' THEN x ELSE -x END)`. (Hozirgi "ishorali resurs" modeli
+   O'ZGARADI — hali bajarilmagan; OneBase'dagi `ELSE -x` tuzog'i — noma'lum qiymatning jim chiqim
+   bo'lishi — bizda CHECK (faqat ikki qiymat) bilan yopiladi.)
+2. **Qatlamlar OneBase'dagidek** (avval "lyotda" hisob, ustiga ixtiyoriy `totals`), LEKIN **bitta qoldiq
+   generatori** — risk (ikki yo'lning ajralib ketishi) kerak emas: totals generator ichidagi optimizatsiya,
+   alohida yo'l emas; "totals == lyotda" invariant-testi va `check` buyrug'i majburiy.
+3. **Totals mazmuni — OneBase'dagidek**: oylik sof aylanma (o'lchovlar × `YYYY-MM`), `Ostatki(AsOf)` =
+   oldingi oylar + oy dumi. (Ibrohim "gibrid jorij-totals qatori"ni tanlamadi — qo'shilmaydi.) Yangilash —
+   delta (`+=`), OneBase'dagi tuple-qayta-hisob emas (Unpost/Post qatorlari aniq ma'lum).
+4. **Oy chegarasi — OneBase'dagidek**: UTC oy kaliti (`period` "devor soati" `Z` bilan, shuning uchun
+   foydalanuvchi ko'rgan oy bilan bir xil).
+5. **Buxgalteriya registri — bizniki (1C usuli) qoladi**: alohida `subconto_dt`/`subconto_ct`, hisobga
+   bog'liq subconto.
+6. **Bo'shliq YO'QOTILISHI SHART**: subconto kesimida qoldiq/aylanma — BAJARILDI (pastga qarang).
+
+Bajarish tartibi: (a) subconto aylanma-saldo [BAJARILDI 2026-09-19]; (b) `movement_kind` ishora modeli
+(barcha registrlar, ikkala backend, businesslogic `kind:`, demo sxema, API/UI); (c) yagona qoldiq
+generatori + `ListBalances` (sahifalanadigan) + ro'yxat UI; (d) registr `totals` (oylik aylanma, delta);
+(e) buxgalteriya totals (`account_id` + kanonik subconto kaliti + oy, dt/kt yarimlari). Tarixni siqish —
+kechiktirilgan (MVP'dan tashqari, faqat haqiqiy hajm muammosida).
+
+### (a) Aylanma-saldo subconto kesimida — QURILDI
+
+`storage.Engine.ListLedgerTurnover(LedgerTurnoverQuery)` → `[]LedgerTurnoverRow` (postgres: `turnover.go`,
+sqlite: `turnover.go`). Har provodka IKKI "yarim"ga (debit_account+subconto_dt / credit_account+
+subconto_ct, `UNION ALL`), guruhlash hisob + tanlangan subconto turlari (`sub ->> 'Tur'` /
+`json_extract`); opening = `From`dan oldin (net Dt−Kt), aylanma = [From, To], closing = To gacha;
+`HideZero`, filtr `Subconto{tur: qiymat}`, `Limit/Offset`. SQLite'da yig'indi aniq butun son
+(`scalarExpr`, `SUM` float emas), PostgreSQL'da NUMERIC. Subconto turi nomi SQL matniga yoziladi —
+qat'iy identifikator regexp'i bilan tekshiriladi (test: SQL-injection urinishi rad etiladi).
+API: `POST /api/v1/ledgers/{name}/turnover` (`resources`, `accounts` [nom/kod/ID], `by`, `subconto`,
+`from`, `to`, `hide_zero`, `limit`, `offset`; noma'lum subconto/hisob/sana/manfiy limit — 400).
+UI: `#/turnover/<Registr>` (davr, hisob, subconto turlari, nol qatorlarni yashirish, 50 tadan sahifa);
+havola ledger sahifasi va hisoblar rejasidagi aylanma-saldo sarlavhasida. Testlar: `storage/{sqlite,
+postgres}/turnover_test.go` (bir xil stsenariy), `api/turnover_integration_test.go` (demo sxema, ikkala
+backend), brauzerda tasdiqlandi (kontragent kesimida 6010: 12 000 / 5 000).
+**Hali yo'q:** aylanma-saldoda `subconto` bo'yicha QISMAN filtr indeksi (PostgreSQL GIN, SQLite normallashtirilgan
+jadval) — hozir JSON ifoda bo'yicha to'liq skan; hisoblar guruhi bo'yicha yig'indi; CSV eksport.
+
+### (b) `movement_kind` ishora modeli — QURILDI (2026-09-19)
+
+Accumulation registr jadvalida `movement_kind` (`receipt` | `expense`; PG `VARCHAR(8) NOT NULL CHECK`,
+SQLite `TEXT NOT NULL CHECK`); resurs qiymati kiritilganicha (manfiy = storno). Qoldiq =
+`SUM(CASE WHEN movement_kind='receipt' THEN x ELSE -x END)` — PG `NUMERIC`, SQLite aniq butun son
+(`signedSumExpr`). O'zgargan joylar: `metadata` (`MovementReceipt/Expense/MovementKinds/
+MovementKindColumn`, `movement_kind` `reservedFieldNames`da, `StorageFormat="2"` sxema versiyasi hash'iga
+kiradi — eski bazalar aniq "boshqa versiya" xatosi bilan rad etiladi), `storage/{postgres,sqlite}` (DDL,
+`BatchGetBalances` Engine+Tx), `businesslogic.validateMovementFields` (`movement_kind` MAJBURIY, faqat ikki
+qiymat, katta-kichik harf/bo'sh joy/rus so'zi rad etiladi), demo skriptlar (`Receipt`: `"receipt"`,
+`Sale`: `"expense"`, miqdor musbat, `.neg()` kerak emas), API (`GET /registers/*` javobida
+`movement_kind`, `?movement_kind=` filtri; enum filtri endi noto'g'ri qiymatda 400), hisobotlar (registr
+manbasi: `movement_kind` implicit maydon, resurslar hisobotda yo'nalish bo'yicha ISHORALANGAN —
+`signRegisterResources`), UI (harakatlar jadvalida "Вид движения/Harakat turi" ustuni, `movement.*` kalitlari),
+hujjatlar (AGENTS.md 12-qoida, buxgalter `schema/AGENTS.md`, `businesslogic/README.md`). Testlar:
+`TestRun_MovementsAdd_MovementKind`, `TestSQLite_/TestIntegration_MovementKind_SignedBalanceAndCheck`
+(qoldiq 100−30+(−5)−(−2)=67, CHECK), `TestSQLite_/TestIntegration_MovementKind` (API, demo sxema, hisobot
+jami 6 — xom 14 emas). **Eski bazalar** (`dist/irmoq-demo.db` va h.k.) yangi versiya bilan ochilmaydi —
+migratsiya yo'q, yangi baza kerak.
+Keyingi: (c) yagona qoldiq generatori + `ListBalances` + saralanadigan ro'yxat UI; (d) registr `totals`;
+(e) buxgalteriya totals.
+
+### (c) Yagona qoldiq generatori + `ListBalances` — QURILDI (2026-09-19)
+
+`storage.Engine.ListBalances(ListBalancesQuery{Register, Dimensions, Resources, Filter, AsOf, HideZero,
+Limit, Offset})` → `[]BalanceRow`. **Bitta generator (Ibrohim qarori)**: ikkala backend'da `balanceSQL`
+(SQL quruvchi) va `scanBalanceRows` (o'quvchi) `BatchGetBalances` bilan UMUMIY — yo'nalish bo'yicha
+ishoralangan yig'indi (`signedSumSQL` / `signedSumExpr`) YAGONA joyda. Invariant-test: har kalit uchun
+`ListBalances` == `BatchGetBalances` (`storage/{sqlite,postgres}/list_balances_test.go`, shu jumladan
+HideZero, filtr, AsOf, sahifalash, xato holatlari). API: `GET /api/v1/registers/{name}/balances`
+(qarang `api/README.md`); UI: registr sahifasi — "Joriy qoldiq" shu endpoint'dan, sahifalangan va
+harakatlar ro'yxatidan MUSTAQIL (avval qoldiq harakatlar kalitlaridan qurilar edi — sahifalash uni
+buzardi). Tuzatish: `pagedQuery` `include_deleted`ni faqat o'chirish belgisi bor ro'yxatlarga yuboradi
+(avval "belgilanganlarni ko'rsatish" yoqilgach ledger sahifasi 400 berishi mumkin edi). Testlar:
+`api/list_balances_integration_test.go` (demo sxema, ikkala backend); brauzerda 55 tovar bilan
+tasdiqlandi (50 + 5, harakatlar alohida sahifada).
+Keyingi: (d) registr `totals` (oylik aylanma, delta, `totals: {enabled: true}`, generator ichida);
+(e) buxgalteriya totals.
+
+### (d) Registr jamlanmalari (`totals`) — QURILDI (2026-09-19)
+
+Sxemada `totals: {enabled: true}` (faqat `type: balance` registr; turnover'da — yuklash xatosi; yoqish/o'chirish
+sxema versiyasini o'zgartiradi). Ibrohim qarorlari: OneBase namunasi, **oylik SOF ishorali aylanma**, UTC oy
+kaliti, generator BITTA (`planBalance` ichida optimizatsiya, alohida yo'l emas), xavf yo'q.
+
+- **Jadval** `totals_<Nom>`: o'lchovlar + `month` ("YYYY-MM", UTC) + resurslar (ishorali: receipt +, expense −)
+  + `mov_count` (harakatlar soni). Yangilash — DELTA, harakatlar bilan BIR tranzaksiyada (`Tx.BulkInsert`,
+  `Tx.DeleteWhere`/Unpost, `Engine.Insert`): PG — `INSERT ... ON CONFLICT DO UPDATE` (qo'shish), SQLite —
+  Go'da o'qib-yozish (bitta yozuvchi, `BEGIN IMMEDIATE`). `mov_count` 0 ga tushsa qator o'chiriladi — shunda
+  "harakati qolmagan kalit" jamlanma yo'lida ham ko'rinmaydi (lyotda yo'li bilan bir xil).
+- **O'qish**: `AsOf` yo'q — `SUM(totals)`; `AsOf` bor — oldingi oylar jamlanmasi (`month < AsOf oyi`) + oy
+  "dumi" harakatlardan (`period >= oy boshi AND <= AsOf`) `UNION ALL`. PostgreSQL `timestamptz` mikrosekundga
+  yumaloqlaydi — `TotalsSpec.PeriodPrecision` oy kalitini SAQLANGAN qiymatdan hisoblash uchun (aks holda
+  `23:59:59.999999999` oy chegarasida noto'g'ri oyga tushardi).
+- **Invariant-test** (`storage/{sqlite,postgres}/totals_test.go`): jamlanma yo'li == lyotda yo'li (ListBalances,
+  BatchGetBalances, filtr, HideZero, 10 ta AsOf lahzasi — oy chegaralari nanosekund aniqligida), Unpost,
+  orqa sana, storno, Engine.Insert, `CheckTotals` buzilishni topadi, `RebuildTotals` tuzatadi, `SyncTotals`.
+- **Ulash**: `Engine.ConfigureTotals(reg)` — ishga tushishda bir marta (`cmd/irmoqapi`, `standalone`,
+  `cmd/irmoqdemo`); `SyncTotals` — jamlanma bo'sh, harakatlar bor bo'lsa (totals keyin yoqilgan) qayta quradi.
+  Xizmat buyrug'i: `irmoqapi -totals check|rebuild` (bajarib to'xtaydi). Demo sxema `Stock`da yoqilgan —
+  barcha demo API testlari jamlanma yo'lidan o'tadi. Configure chaqirilmagan Engine jamlanmani YURITMAYDI va
+  ishlatmaydi (lyotda — to'g'ri, faqat totals jadvali eskiradi; shuning uchun har ishga tushirishda Configure).
+- `metadata/totals_test.go`: yoqilgan / o'chirilgan / yo'q, turnover rad etiladi, sxema versiyasi o'zgaradi.
+Hali yo'q: (e) buxgalteriya registri totals; jamlanmani API orqali `as_of`ni UI'da tanlash; tarixni siqish.
+
+### (e) Buxgalteriya registri jamlanmalari (`totals`) — QURILDI (2026-09-19)
+
+Sxemada `kind: accounting_register` YAML'ida `totals: {enabled: true}` (registr jamlanmasi bilan bir xil falsafa:
+OneBase namunasi, oylik aylanma, UTC oy kaliti, delta, generator BITTA, xavf yo'q). 1C usuli saqlanadi: debet va
+kredit ALOHIDA yarimlar.
+
+- **Jadval** `ltotals_<Nom>` (`totals_` emas — Register va AccountingRegister bir xil nomli bo'lishi mumkin):
+  `account` + `subconto` (kanonik JSON: PG `JSONB`, SQLite `TEXT`, kalitlar tartiblangan) + `month` ("YYYY-MM", UTC) +
+  har resurs uchun `<res>_dt` / `<res>_ct` + `mov_count` (yarimlar soni); PK (account, subconto, month). Har provodka IKKI
+  yarim beradi (debit_account+subconto_dt, credit_account+subconto_ct) — har biri o'z qatoriga delta bo'lib qo'shiladi,
+  `debit == credit` hisobda ham (ikki yarim bitta qatorga tushadi). `mov_count` 0 ga tushsa qator o'chadi.
+- **Yagona generator** — provodka "yarimlari" manbasi (`halvesSQL`, ikkala backend): ustunlar `account, sub, period,
+  d_<res>, c_<res>`. `BatchGetLedgerBalances` VA `ListLedgerTurnover` (subconto kesimidagi aylanma-saldo) bir xil manbadan
+  foydalanadi. Jamlanma yoqilgan bo'lsa: chegara oyidan oldingi oylar jamlanmadan (period = oy boshi), qolgani provodkalardan.
+  Chegara: `AsOf` (balans); `From` (aylanma), yo'q bo'lsa `To`; ikkalasi yo'q — hammasi jamlanmadan. Jamlanma qatorlari
+  chegara oyidan oldingi bo'lgani uchun "From'dan oldin/To'gacha" shartlari o'zgarishsiz ishlaydi (opening = jamlanma).
+  `To` chegara oyidan oldin (noto'g'ri diapazon) — jamlanma ishlatilmaydi.
+- **Yozish**: `Tx.BulkInsert` / `Tx.DeleteWhere` (Unpost) / `Engine.Insert` — provodka bilan BIR tranzaksiyada
+  (PG — `ON CONFLICT DO UPDATE` qo'shish, SQLite — Go'da o'qib-yozish). Qulf kaliti o'zgarmadi (hisob ID): jamlanma
+  Lock tartibiga yangi kalit qo'shmaydi. PG `timestamptz` mikrosekundi — registr jamlanmasidagi kabi (`PeriodPrecision`).
+- **Ulash/xizmat**: `Engine.ConfigureTotals(reg)` registr va ledger jamlanmalarini birga sozlaydi; `SyncTotals`,
+  `CheckTotals` ikkalasini ham qamraydi (ledger uchun `Register` maydonida registr nomi, `Dims: account/subconto`, kalitlar
+  `<res>_dt/_ct`); `RebuildLedgerTotals(ledger)` qo'shildi; `irmoqapi -totals check|rebuild` ledger'larni ham qayta quradi.
+  Demo `Journal`da yoqilgan — barcha demo API testlari (Post, balans, aylanma-saldo, Unpost) jamlanma yo'lidan o'tadi.
+- **Test**: `storage/{postgres,sqlite}/ledger_totals_test.go` — jamlanma yo'li == lyotda yo'li: hisob balansi (hozirgacha +
+  10 ta AsOf), aylanma-saldo (hammasi, hisob/subconto kesimi, HideZero, filtr, hisoblar, barcha From/To chegara juftliklari),
+  yozish/Unpost/qayta o'tkazish/`Engine.Insert`/orqa sana/storno/subconto o'tkazmasi (Dt==Kt hisob), `CheckTotals` buzilishni
+  topadi, `RebuildLedgerTotals` tuzatadi, `SyncTotals`. `metadata/totals_test.go`: yoqilgan/o'chirilgan/yo'q + versiya.
+- **Kuzatuv**: SQLite/PG'da provodka balansida yig'indisi NOL bo'lgan tomon "0" (SQLite) yoki ustun shkalasi (PG jamlanma
+  yo'lida "0.00") ko'rinishi mumkin — qiymat teng, faqat matn shakli farq qiladi (testlar decimal tenglik bilan tekshiriladi).
+Hali yo'q: ledger uchun `as_of` UI tanlovi, jamlanma bo'yicha hisoblar guruhi yig'indisi, subconto qismi filtri uchun indeks,
+tarixni siqish (svyortka) — Ibrohim qarori: hozircha kerak emas.
+
+## Ishlash o'lchovi (benchmark) va registr "qoldiq va aylanmalar" QURILDI (2026-09-19)
+
+### Benchmark — OneBase usulida (Go-mikrobenchmark, faqat `-bench` bilan)
+
+`internal/benchdata` (sun'iy ma'lumot generatori + ikkala backend uchun UMUMIY to'plam) va `storage/{postgres,sqlite}/bench_test.go`.
+Ishga tushirish: `IRMOQ_TEST_DATABASE_URL=... IRMOQ_BENCH_ROWS=1000000 go test -run NONE -bench Balances -benchtime 5x -timeout 90m
+./storage/postgres` (SQLite — URL kerak emas). Har senariy "plain" (jamlanmasiz) va "totals" variantida. Ma'lumot: 10 ombor x 1000 tovar,
+2 yil, `rows` ta harakat va `rows` ta provodka (62-hisob har provodkada — "issiq"). To'liq natijalar: `docs/bench/*_2026-09-19.txt`.
+
+1 000 000 harakat + 1 000 000 provodka (i5-9600K), ms/op, plain -> totals:
+
+| Senariy | PostgreSQL | SQLite |
+|---|---|---|
+| Qoldiq, bitta kalit | 0.35 -> 0.32 | 0.29 -> 0.11 |
+| Qoldiq, bitta kalit, AsOf | 0.35 -> 0.41 | 0.63 -> 0.51 |
+| ListBalances, 50 ta sahifa | 3.5 -> 0.56 | 41 -> 6.9 |
+| **ListBalances, 50 ta sahifa, AsOf** | **1.9 -> 117 (yomonlashdi)** | **18 -> 699 (yomonlashdi)** |
+| ListBalances, ombor filtri | 3.5 -> 0.61 | 36 -> 25 |
+| Ikkinchi o'lchov bo'yicha filtr | 67 -> 32 | 2.3 -> 2.6 |
+| Ledger balansi, issiq hisob | 584 -> 3.4 | 1857 -> 10 |
+| Ledger balansi, issiq hisob, AsOf | 196 -> 13 | 3654 -> 11 |
+| Ledger aylanma-saldo, issiq hisob, subconto, oy | 944 -> 42 | 1759 -> 201 |
+| Ledger aylanma-saldo, barcha hisoblar, oy | 557 -> 212 | 1969 -> 227 |
+| Post, 10 harakat | 2.0 -> 5.5 | 5.2 -> 10.8 |
+| Post, 10 provodka | 1.3 -> 3.9 | 2.1 -> 4.5 |
+
+Hajm (PG): register_stock 268 MB / totals_stock 34 MB (240 000 qator, siqish 4x); ledger 327 MB / ltotals 2.5 MB (12 048 qator, siqish 83x).
+
+**Xulosalar:** (1) bitta kalit qoldig'i jamlanmasiz ham tez (indeks) — jamlanma asosan "issiq" ledger hisoblari va ro'yxatlar uchun
+(ledger'da 50-1000 marta); (2) **topilgan nuqson**: totals yoqilgan registrda `ListBalances` + `AsOf` + `Limit` sahifasi plain'dan
+60-40 marta sekin (UNION ALL manba oqimli GROUP BY'ni buzadi, butun jadval yig'iladi) — tuzatish kerak; (3) Post 2-3 marta sekinroq (har delta
+alohida so'rov) — bitta so'rovga yig'ish mumkin; (4) SQLite 1M ma'lumotni yozish 5 daqiqa, PG 1 daqiqa (bir martalik).
+**Ehtiyot:** siqish (4x registr) `(kalit, oy)` boshiga harakat soniga bog'liq; ma'lumot shakli sun'iy.
+
+### Registr "qoldiq va aylanmalar" (1C: `ОстаткиИОбороты`) — OneBase usuli
+
+`storage.Engine.ListRegisterTurnover(RegisterTurnoverQuery{Register, Dimensions, Resources, Filter, From, To, HideZero, Limit, Offset})`
+-> `RegisterTurnoverRow{Dims, Opening, Receipt, Expense, Closing}` (ikkala backend, `register_turnover.go`). OneBase'dagi
+`genBalancesAndTurnoversFromTotals` bilan bir xil g'oya: bitta so'rov, uch manba UNION ALL — (1) From oyidan oldingi oylar jamlanmasi (jamlanma
+yoqilgan bo'lsa), (2) oy boshidan From'gacha "dum" harakatlar (ishorali; jamlanmasiz — From'dan oldingi BARCHA harakatlar), (3) [From, To]
+davr harakatlari (receipt va expense ALOHIDA) — so'ng o'lchovlar bo'yicha GROUP BY. Kirim/chiqim doim harakatlardan (jamlanma sof ishorali,
+Ibrohim qarori: jamlanmaga kirim/chiqim qo'shilmaydi). Closing = Opening + Receipt − Expense. `From` yo'q — boshlang'ich qoldiq nol; `To` yo'q —
+yuqori chegarasiz. `HideZero` — boshlang'ich, kirim va chiqimi nol kalitlar yashirinadi. Yig'indilar backend'da aniq. Tartib — o'lchovlar.
+API: `GET /api/v1/registers/{name}/turnover?from=&to=&hide_zero=&limit=&offset=&resources=&<o'lchov>=` (faqat balance registr).
+UI: `#/regturnover/<Registr>` (registr sahifasidagi "Qoldiq va aylanmalar: davr" tugmasi), davr, nol qatorlarni yashirish, 50 tadan sahifa.
+i18n: `regturn.*` (4 katalog). Testlar: `storage/{postgres,sqlite}/register_turnover_test.go` — mustaqil hisob (oracle) bilan solishtirish, jamlanmali
+va jamlanmasiz Engine, barcha From/To chegara juftliklari, storno, filtr, HideZero, sahifalash, xatolar; `api/register_turnover_integration_test.go`
+(demo sxema, ikkala backend); brauzerda tasdiqlandi.
+Hali yo'q: davriylik (kun/oy bo'yicha bo'lish), hisobot manbasi sifatida, CSV; yuqoridagi benchmark nuqsonlari (ListBalances+AsOf, Post delta).
+
+### Benchmark topilmalari — TUZATILDI (2026-09-19)
+
+1. **`ListBalances` + `AsOf` + `Limit`** (jamlanma yoqilgan registr): jamlanma yo'li ("oldingi oylar UNION ALL oy dumi") sahifadan
+   OLDIN butun jadvalni yig'ardi (UNION ALL oqimli GROUP BY + LIMIT ni buzadi). `totalsForList` (postgres/sqlite `totals.go`): AsOf + Limit
+   holatida sahifa harakatlardan oqimli hisoblanadi (nil jamlanma), jamlanma — sahifasiz yoki AsOf'siz so'rovlarda. PG 1M: 117 -> 2.3 ms.
+   Testlar: totals invariant testlariga "asof+sahifa" solishtirish qo'shildi. (SQLite 1M qayta o'lchanmagan; qoida bir xil.)
+2. **Post'dagi jamlanma xarajati**: PG — `storage/postgres/totals_batch.go`: delta'lar bo'laklab BITTA `INSERT ... VALUES (...),(...) ON CONFLICT
+   DO UPDATE` bilan (manfiy deltada bitta `DELETE ... IN`); 200k: registr Post 5.5 -> 2.0 ms (jamlanmasiz 1.05), ledger 3.9 -> 1.8 (1.1).
+   SQLite — `totals_stmt.go`: takroriy so'rovlar bir marta tayyorlanadi (3+ delta bo'lsa); 200k: registr 4.3 ms (jamlanmasiz 2.6),
+   ledger 3.6 (3.5). Mavjud invariant testlar (Unpost manfiy delta, mov_count=0 o'chirish) o'tdi.
+
+**Yangi topilma (hali tuzatilmagan):** `Register_Turnover_Month_Page50` (registr "qoldiq va aylanmalar", bir oy, barcha kalitlar, sahifa) 1M da PG'da
+~320-480 ms, jamlanma bilan ham deyarli farq yo'q: oy oralig'i (`period`) bo'yicha manba `(o'lchovlar, period)` indeksida period boshlovchi emas —
+butun jadval skanlanadi. Yo'l: registr jadvaliga `(period)` indeksi (yozishga ~1 ta indeks qo'shimcha xarajat) — o'lchab, alohida qaror.
+
+### Registr jadvalida `(period)` indeksi — o'lchandi va QO'SHILDI (2026-09-19)
+
+Sabab: `(o'lchovlar, period)` indeksida period boshlovchi emas — davr oralig'idagi so'rovlar (qoldiq va aylanmalar, jamlanma dumi)
+butun jadvalni skanlardi. Ikkala backend DDL'iga `idx_register_<nom>_period ON (period)` qo'shildi. A/B (benchmarkda
+`IRMOQ_BENCH_NO_PERIOD_INDEX=1` indeksni olib tashlaydi; natijalar `docs/bench/*period_index*`):
+
+| | PostgreSQL 1M | SQLite 300k |
+|---|---|---|
+| Aylanma, bir oy, barcha kalitlar (jamlanmasiz) | 551 -> 375 ms | 408 -> 244 ms |
+| Aylanma, bir oy, barcha kalitlar (jamlanma bilan) | 318 -> 166 ms | 689 -> 192 ms |
+| Post, 10 harakat (jamlanmasiz) | 1.60 -> 1.84 ms | 2.7 -> 3.7 ms |
+| Jadval hajmi | 267 -> 288 MB (+8%) | — |
+| Boshqa o'lchangan senariylar | o'zgarmadi | o'zgarmadi |
+
+Xulosa: davr bo'yicha hisobotlarda 1.5-3.6 marta tezroq; narxi — yozishda PG +10-15%, SQLite ~+30%, hajm +8%. Qolgan sekinlik
+(PG 166 ms) — asosiy tarkibiy: barcha 10 000 kalit uchun boshlang'ich qoldiq = oldingi oylar jamlanmasini yig'ish (O(kalitlar x oylar), OneBase
+va tanlangan "oylik sof aylanma" dizaynining tabiiy narxi). Indeks kerak bo'lmasa (faqat bitta kalit so'rovlari) uni opt-in qilish mumkin.
+
+### Registr aylanmasi davr bo'yicha (1C: `Обороты(..., Периодичность)`) — QURILDI (2026-09-19)
+
+`storage.Engine.ListRegisterPeriodTurnover(RegisterPeriodTurnoverQuery{Register, Period, Dimensions (guruhlash), Resources, Filter, From, To, HideZero,
+Limit, Offset})` -> `RegisterPeriodTurnoverRow{Period, RecorderType, Dims, Receipt, Expense, Turnover}` (ikkala backend, `period_turnover.go`).
+OneBase `Обороты()` darajasi: hisob FAQAT harakatlardan (jamlanma sof ishorali, kirim/chiqimni ajratmaydi), harakatsiz davr qatori CHIQMAYDI,
+boshlang'ich/oxirgi qoldiq YO'Q (yig'ma qoldiq talab qiladi; `ListRegisterTurnover` — davrsiz variant). Darajalar (`storage.PeriodLevels`): day, week,
+month, quarter, year, recorder (hujjat bo'yicha) — OneBase'da secund/daqiqa/soat/dekada/yarim yil yo'q, biz ham qo'shmadik (1C'da bor deb eslayman).
+Davr kaliti (UTC, "devor soati"): day `2026-09-05`, week — HAFTA BOSHI (dushanba) sanasi `2026-08-31` (ISO hafta raqami emas: yil chegarasida
+backend'lar farq qilmasligi uchun; PG `date_trunc('week')`, SQLite `date(p,'-6 days','weekday 1')`), month `2026-09`, quarter `2026-Q3`, year `2026`,
+recorder — hujjat id (+ `recorder_type`). Tartib: davr, keyin o'lchovlar (recorder — hujjatning birinchi harakati vaqti). `Dimensions` bo'sh — davr bo'yicha
+jami; filtr istalgan o'lchov bo'yicha (identifikator regexp bilan tekshiriladi).
+API: `GET /api/v1/registers/{name}/period-turnover?period=&by=<o'lchov,..>&from=&to=&hide_zero=&limit=&offset=&<o'lchov>=` (umumiy parametr tahlili
+`parseTurnoverParams` `/turnover` bilan bir xil). UI: "Qoldiq va aylanmalar" sahifasida "Davr bo'yicha bo'lish" tanlovi + "Guruhlash" (o'lchov katakchalari);
+hujjat darajasida hujjatga havola. i18n `regturn.period*`. Testlar: `storage/{postgres,sqlite}/period_turnover_test.go` (mustaqil hisob, yil/chorak/oy/hafta
+chegaralari, storno, bir kunda kirim=chiqim, filtr, HideZero, sahifalash, xatolar), `api/register_turnover_integration_test.go`; brauzerda tasdiqlandi.
+Hali yo'q: davr bo'yicha boshlang'ich/oxirgi qoldiq (yig'ma qoldiq), harakatsiz davrlarni to'ldirish (1C `МетодДополнения`), CSV, hisobot manbasi/diagramma.
+
+### Hisobot manbasi `RegisterTurnover.<Registr>` — QURILDI (2026-09-19)
+
+`kind: report`, `source: RegisterTurnover.Stock`, `period: day|week|month|quarter|year` (majburiy; faqat shu manbada; hujjat darajasi hisobotda yo'q).
+Maydonlar (`metadata.TurnoverReportFields`): `period` (matn, davr kaliti), registr o'lchovlari, har resurs uchun `<res>_receipt`, `<res>_expense`,
+`<res>_turnover` (resurs turi/shkalasi; sinonim "<resurs nomi> — Kirim/Chiqim/Aylanma"). Faqat `balance` registr. Hisob SQL'da
+(`ListRegisterPeriodTurnover` — 100 000 qatorli xotira chegarasi manba qatorlariga emas, natija qatorlariga tegishli), keyin mavjud hisobot mexanizmi
+(group_by, totals, sort, format, chart) natija ustida ishlaydi. Filtr: registr o'lchovlari (tenglik) va davr oralig'i `moment__from` / `moment__to` (UI
+"Davr" timestamp filtri). Demo: `reports/stock_turnover_by_month.yaml` (oy bo'yicha kirim/chiqim/aylanma + diagramma). Konfigurator hisobot konstruktori:
+manbalar ro'yxatida `RegisterTurnover.*`, "Davr" tanlovi, `period` saqlanadi. Testlar: `metadata/report_test.go`, `api/reports_test.go`,
+`api/configurator_report_test.go`; brauzerda tasdiqlandi.
+
+### Davr bo'yicha boshlang'ich/oxirgi qoldiq (`WithBalances`) — QURILDI (2026-09-19)
+
+`RegisterPeriodTurnoverQuery.WithBalances` (API `period-turnover?balances=true`): har (davr, o'lchovlar) qatori uchun `Opening`/`Closing` (1C:
+`ОстаткиИОбороты(..., Периодичность)`). Usul: OneBase `ОстаткиИОбороты` manbalari (jamlanma oldingi oylar + oy dumi, jamlanmasiz — From'dan oldingi barcha
+harakatlar; davr kaliti `''` sentinel) + [From, To] harakatlari davr kaliti bilan; GROUP BY (davr, o'lchovlar), so'ng OYNA FUNKSIYASI
+`SUM(sof aylanma) OVER (PARTITION BY o'lchovlar ORDER BY davr ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)` — boshlang'ich qoldiq = shu kalit
+bo'yicha oldingi qatorlar (sentinel ham) yig'indisi; oxirgi = boshlang'ich + kirim − chiqim; sentinel qatorlar chiqarilmaydi. Yig'indilar aniq (PG NUMERIC,
+SQLite butun). Faqat davrli darajalar (recorder — rad etiladi: hujjat bo'yicha qoldiq ma'nosiz). Harakatsiz davrlar chiqmaydi (1C `МетодДополнения` yo'q):
+oldingi davrlarning aylanmasi keyingi davr boshlang'ich qoldig'iga kiradi. `Dimensions` — guruhlash to'plami (qolgan o'lchovlar bo'yicha qoldiq jamlanadi).
+UI: "Davr bo'yicha bo'lish" tanlanganda "Har davr uchun boshlang'ich va oxirgi qoldiq" katakchasi (standart yoqilgan). Testlar: `storage/{postgres,sqlite}/
+period_turnover_test.go` (`..._WithBalances`: mustaqil hisob, jamlanmali/jamlanmasiz Engine, day/week/month/quarter/year x barcha From/To juftliklari, guruhlash,
+HideZero, filtr, recorder xatosi), `api/register_turnover_integration_test.go`; brauzerda tasdiqlandi.
+Hali yo'q: `RegisterTurnover` hisobotida opening/closing maydonlari, harakatsiz davrlarni to'ldirish.
+
+### UI bo'shliqlari yopildi (2026-09-19)
+
+1. **Ma'lumot registri ro'yxati sahifalanadi** (avval 55 yozuv bitta so'rovda edi): `pagedQuery` + `pagerEl`, 50 tadan, tartib — PK (API bilan bir xil).
+2. **Registr qoldig'i sanaga**: registr sahifasidagi "Joriy qoldiq" kartasida sana tanlash (`as_of`, bo'sh — hozirgacha); sarlavha "Остаток на <sana>".
+   (Buxgalteriya registri/leder uchun sana tanlovi hali yo'q.)
+Brauzerda tasdiqlandi (55 yozuv: 50 + 5; qoldiq 15 -> 31.08 sanasida 10). i18n: `reg.balance_at`.
+Eslatma: `go:embed` — UI o'zgargach `irmoqapi`ni QAYTA yig'ish shart (eski binar eski UI'ni beradi).
+
+### Hisobotda boshlang'ich/oxirgi qoldiq va harakatsiz davrlarni to'ldirish — QURILDI (2026-09-19)
+
+**`fill_gaps` / `FillGaps` (1C `МетодДополнения`)**: `RegisterPeriodTurnoverQuery.FillGaps`, API `period-turnover?fill=true`, hisobotda `fill_gaps: true`, UI katakchasi.
+Oraliqdagi (From/To yoki natijadagi eng erta/eng kech davr) HAR davr uchun har o'lchov guruhi qatori; harakatsiz davrda kirim/chiqim/aylanma nol, qoldiq
+(so'ralgan bo'lsa) oldingi davr oxiridan KO'CHIRILADI. Neytral `storage.FillPeriodGaps` (`storage/period_fill.go`): faqat matnlar bilan ishlaydi — qiymatlar ko'chiriladi,
+arifmetika YO'Q (decimal aniqligi buzilmaydi). Backend to'ldirishda sahifalash/HideZero'siz to'liq natija va (qoldiq so'ralsa) `Period == ""` "asos" qatorlarini
+(From'dan oldingi qoldig'i nolmas guruhlar) beradi; SQL'da `cl = op + nn + rc − ex` (nn — o'z sof aylanmasi, asos qatori uchun). HideZero va Limit/Offset to'ldirishdan
+KEYIN Go'da; davrlar soni `MaxFillPeriods` (20000) bilan cheklangan; natija tartibi — davr, keyin o'lchovlar (Go tartibi). Guruh = natijada harakati bor yoki
+boshlang'ich qoldig'i nolmas o'lchov kombinatsiyasi (harakatsiz VA qoldig'i nol guruh chiqmaydi). recorder darajasida qo'llanmaydi.
+**Nima uchun hisobot uchun shart**: to'ldirilmasa, davr bo'yicha yig'ilgan boshlang'ich qoldiq (hisobot totals'i) noto'g'ri bo'ladi — harakatsiz guruh o'sha davrda qatorsiz
+qolib, umumiy qoldiqdan tushib ketadi (testda topildi: fevral boshlang'ichi 3.000 chiqdi, to'g'risi -1.500).
+
+**Hisobot `balances: true`** (faqat `RegisterTurnover` manbasi): `<res>_opening`, `<res>_closing` maydonlari ("Количество — Начальный остаток"). Konfigurator: "Boshlang'ich/oxirgi
+qoldiq" va "Harakatsiz davrlarni to'ldirish" katakchalari (opening/closing maydonlari faqat balances yoqilganda ro'yxatda). Demo: `reports/stock_balances_by_month.yaml`
+(`balances` + `fill_gaps`). Cheklov: hisobotning "Итого" qatori davrlar bo'yicha oddiy yig'indi (opening/closing uchun ma'nosiz — yig'ma jamlanmaydi).
+Testlar: `storage/{postgres,sqlite}/period_turnover_test.go` (`..._FillGaps`: to'liq to'r oracle'i, day/week/month/quarter/year x oraliq/faqat from/oraliqsiz x qoldiq bor-yo'q x
+tovar kesimi bor-yo'q, filtr, sahifa, HideZero, recorder xatosi; jamlanmali/jamlanmasiz), `api/reports_test.go`, `api/register_turnover_integration_test.go`, `metadata/report_test.go`; brauzerda tasdiqlandi.
+
+### Hisoblar rejasi aylanma-saldosi: guruh hisoblar yig'indisi va sana — QURILDI (2026-09-19)
+
+`POST /api/v1/ledgers/{name}/balances` ga `"rollup": true`: so'ralgan GURUH hisoblar uchun barcha barg avlodlari (hisoblar rejasi bazadan, `parent_id`, dasturda qo'shilgan
+hisoblar ham) balansining ANIQ yig'indisi (Debit/Kredit/Net; shopspring, resurs shkalasi bilan) — `api/ledgers.go` `expandGroupAccounts` + `rollupBalances`. Avlodlarning birortasida
+provodka bo'lmasa guruh "topilmadi"; rollup'siz guruhning o'z balansi yo'q (guruhga provodka yozilmaydi). `as_of` avvaldan bor edi — rollup bilan birga ishlaydi.
+UI: hisoblar rejasi sahifasidagi "Оборотно-сальдовая ведомость"da guruh qatorlari (qalin) va "Qoldiq sanasi" tanlovi. Testlar: `api/ledger_rollup_test.go` (demo sxema, ikkala backend:
+9400 = 9410 + 9420 = 350.50, provodkasiz guruh, rollup'siz, as_of + rollup), brauzerda tasdiqlandi. Hali yo'q: ierarxik ko'rinish (daraxt/burma), guruh bo'yicha subconto kesimi.
+
+### Hisobot "Итого": boshlang'ich/oxirgi qoldiq uchun chekka qiymat (2026-09-19)
+
+`RegisterTurnover` hisobotida `<res>_opening` / `<res>_closing` "Итого" qiymati davrlar bo'yicha oddiy yig'indi EMAS: boshlang'ich = BIRINCHI davrning barcha qatorlari
+boshlang'ich qoldig'i yig'indisi, oxirgi = SO'NGGI davrniki (`api/report_turnover.go` `overrideEdgeTotals`, manba qatorlaridan, aniq decimal). Guruhlangan hisobotda bunday
+`totals` uchun `group_by`da `period` bo'lishi shart (metadata Link tekshiradi). Testlar: `api/reports_test.go` (opening jami 0.000, closing jami -0.500), `metadata/report_test.go`.
+
+### SQLite 1M qayta o'lchandi (2026-09-19, `docs/bench/sqlite_1m_v2_2026-09-19.txt`)
+
+Barcha tuzatishlar (totalsForList, period indeksi, tayyorlangan so'rovlar, ledger jamlanmasi) bilan, ms, plain -> totals:
+- `ListBalances` + AsOf + Limit: totals varianti 699 -> 26 ms (tuzatish ishladi; plain 17 ms — farq ikkinchi ulanishning sovuq kesh ta'siri, yo'l bir xil).
+- Ledger issiq hisob qoldig'i 1780 -> 9.8 ms, AsOf bilan 3357 -> 10.3 ms; aylanma-saldo (subconto, oy) 1537 -> 167 ms.
+- Registr `ListBalances` sahifa 33.5 -> 5.7 ms; oylik "qoldiq va aylanma" (barcha kalitlar) 803 -> 257 ms.
+- **Post (10 harakat): jamlanmasiz 2.5, jamlanma bilan 9.1 ms** (~3.6x) — SQLite'da jamlanma yozishi hamon ancha qimmat (delta = o'qish + UPSERT, decimal matn ustunlari
+  tufayli Go'da qo'shish). Bir foydalanuvchi uchun yetarli; yaxshilash yo'li — bitta SQL bilan butun-son arifmetikasi (hali qilinmagan).
+- 1M yozish 5 daqiqa 13 s (bir martalik), baza fayli 1.0 GB.
+
+## SQLite -> PostgreSQL ko'chirish va "serverga o'tish vaqti" ogohlantirishi QURILDI (2026-09-19)
+
+Ibrohim savoli: SQLite'da 3 yil ma'lumot to'plandi, baza sekinlashdi — client-server PostgreSQL'ga o'tilsa nima bo'ladi
+(1C fayl varianti -> client-server o'tishi kabi)? Javob (o'lchangan, docs/bench): kichik/o'rta hajmda SQLite tezroq
+(1M harakatda bitta kalit qoldig'i 0.11 vs 0.32 ms; 10 qatorli Post 9 vs 2.7 ms — bu Post'da PostgreSQL tezroq),
+katta hajm va ko'p yozuvchida PostgreSQL. Shuning uchun ikkita narsa qurildi ("кўчириш ва огоҳлантириш"):
+
+**1. Ko'chirish — `transfer` paketi** (`transfer.SQLiteToPostgres`, `transfer.FromFile`; buyruq: `irmoqapi -schema <papka>
+-backend sqlite -db <fayl> -transfer-to "<PostgreSQL DSN>"`, standalone .exe'da ham `-transfer-to`; bajarilgach dastur
+to'xtaydi). Eski test bazalari uchun EMAS — haqiqiy o'sish yo'li. Dizayn:
+- Umumiy: manba `storage.Engine.Find` (keyset `id > oxirgisi`; id-siz jadvallar — ma'lumot registri offset bilan, hujjat
+  tabel qismlari sarlavha sahifasi bilan `doc_id IN (...)`), nishon `Tx.BulkInsert` (COPY). id, version, deleted/posted,
+  period, decimal MATN — bir xil, float yo'q. Backend'larga yangi metod qo'shilmadi.
+- Tartib: nishon BO'SH bo'lishi shart (sxemadagi birorta jadval bor — xato, hech narsaga tegilmaydi) -> jadvallar (FK va
+  indekssiz) -> ma'lumot BITTA tranzaksiyada -> indekslar va FK'lar (FK yaxlitlikni ham tekshiradi) -> jamlanmalar
+  NUSXALANMAYDI, nishonda harakatlardan qayta quriladi (`RebuildTotals/RebuildLedgerTotals`) va `CheckTotals` bilan tekshiriladi
+  -> tekshiruv: har jadvalda qatorlar soni va har decimal ustunning aniq yig'indisi (manba butun son, nishon NUMERIC).
+- Har qanday xatoda nishonda yaratilgan jadvallar o'chiriladi (`TestTransfer_FailureLeavesTargetEmpty`). Manba o'zgarmaydi.
+  Ilova to'xtatilgan bo'lishi kerak; aks holda qatorlar soni tekshiruvi farqni topib xato beradi.
+- Dasturda qo'shilgan hisoblar, hujjat raqamlari hisoblagichi (`irmoq_doc_numbers`) ham ko'chadi — nishonda raqam
+  ketma-ketligi davom etadi (`api/transfer_integration_test.go`, demo sxema ustida to'liq hayot sikli: manba va nishondagi ALOHIDA
+  serverlar bir xil o'qish javoblarini beradi; keyin nishonda yangi hujjat, Unpost ishlaydi).
+- Topilgan va tuzatilgan xato: PostgreSQL API'da vaqtni server vaqt zonasida ("...+05:00") qaytarardi, SQLite esa UTC ("Z") —
+  UI "devor soati" `Z`ga tayanadi. `postgres.normalizeScanned` endi vaqtni UTC'ga keltiradi.
+
+**2. Ogohlantirish** — `storage.StatsProvider` (`Stats(ctx)`: backend, fayl hajmi, `register_*`+`ledger_*` qatorlari;
+SQLite va PostgreSQL), `storage.Assess` (faqat SQLite uchun `ok | notice | move`), `GET /api/v1/storage` (10 daqiqa keshlanadi,
+sxemadan mustaqil), ishga tushishda konsol ogohlantirishi (`Server.LogStorageAdvice`, irmoqapi va standalone), UI'da sahifa
+tepasida yopiladigan banner (4 tilda `storage.*` kalitlari; sessiya davomida yopilsa shu daraja qayta chiqmaydi).
+Chegaralar `storage/stats.go`da BITTA joyda: eslatma — 2M harakat yoki 2 GB, "o'tish vaqti" — 5M yoki 5 GB. **Bu TAXMINIY
+qiymatlar** (1M harakat ~ 1 GB o'lchangan; 5M o'lchovi `docs/bench/sqlite_5m_2026-09-19.txt` — natijaga qarab yangilanadi):
+haqiqiy sekinlashuv sxemaga, totals yoqilganiga va bir vaqtdagi foydalanuvchilarga bog'liq, shuning uchun bu majburiy emas, eslatma.
+**Hali yo'q:** teskari (PostgreSQL -> SQLite) ko'chirish; ilovani to'xtatmasdan (inkremental) ko'chirish; bir vaqtdagi
+yozuvchilar soniga qarab ogohlantirish; standalone .exe'ning o'zi PostgreSQL bilan ishlashi (ko'chirilgach `irmoqapi -backend postgres`).
+
+## So'rov tili (Query Language) — QAROR VA 1-BOSQICH QURILDI (2026-09-19)
+
+Ibrohim so'radi: 1C'dagidek so'rov konstruktori kerakmi, OneBase'da qanday? Tahlil (OneBase `internal/query/query.go` 4864 qator: rus tili,
+`.Остатки()/.Обороты()/.СрезПоследних()`, JOIN, ОБЪЕДИНИТЬ, ichki so'rov; `internal/ui/query_builder.go` — konstruktor til MATNINI yasaydi;
+hisobot "lite-SKD" alohida qatlam) asosida men "vizual hisobot konstruktorini kengaytirish"ni tavsiya qildim — Ibrohim RAD ETDI:
+**"айнан тил қурамиz"** (qulay bo'lmaydigan oson yo'l emas). AskUserQuestion bilan qaror (MUZLATILGAN): (1) inglizcha SQL-ga o'xshash
+sintaksis + 1C konstruksiyalari; (2) parser -> neytral AST -> backend SQL yasaydi (Business Logic SQL ko'rmaydi); (3) v1 TO'LIQ: JOIN,
+UNION, ichki so'rov, TOTALS, virtual jadvallar; (4) avval hisobot + konstruktor, keyin Tengo `query` obyekti. Bu 2026-09-05 "o'z DSL
+qurilmaydi" qaroriga zid emas (u SKRIPT tili haqida edi; so'rov tili faqat o'qish). To'liq dizayn, grammatika va 7 bosqichli reja:
+`docs/query_language.md`.
+
+**1-bosqich QURILDI** — `query/` paketi (sxemaga tegmaydi): `lexer.go` (izohlar, `''` satr, `"qo'shtirnoqli"` identifikator, aniq decimal
+MATN literal, `&Param`), `ast.go`, `parser.go` (rekursiv tushish; SELECT/DISTINCT/JOIN turlari/WHERE/GROUP/HAVING/UNION [ALL]/ORDER/LIMIT/
+OFFSET/TOTALS…BY…OVERALL, virtual jadval argumentlari, CASE/IN/BETWEEN/LIKE/IS NULL/EXISTS/skalyar ichki so'rov, `t.*`), `print.go`
+(kanonik `Format`, minimal qavs). Xatolar `*SyntaxError` (qator:ustun). Zaxiralangan so'z sxema nomi bo'lsa — `Catalog."Order"`.
+Testlar: 19 ta so'rov ROUND-TRIP (`Parse(Format(Parse(s)))` barqaror), kanonik shakl, tuzilma, literal aniqligi, 24 xato holati joyi bilan,
+har bir prefiks panic'siz. **Keyingi (2-bosqich): resolver** — sxema bilan tekshiruv (nom, tur, havola navigatsiyasi, agregat qoidalari) va
+`storage`ga neytral daraxt.
+
+### So'rov tili — 2-bosqich (resolver) QURILDI (2026-09-20)
+
+Ibrohim "давом эт, тил қолсин, менга ёқди" dedi; til faqat O'QIYDI (ommaviy amallar — `docs/query_language.md` "Kechiktirilgan"da). 3 tafsilot
+"taklif qilinganicha" qabul qilindi: `deleted` ko'rinadi, balans ustuni `<resurs>_balance`, tizim maydonlari nomi bilan ochiq.
+
+- `storage/plan.go` — NEYTRAL reja (`PlanQuery/PlanSelect/PlanTable/PlanSubquery`, ifodalar `PColumn/PLiteral/PParam/PCall/PBinary/…`,
+  `ColType{Kind, Precision, Scale}`, `Dump()`): to'liq hal qilingan (mantiqiy jadval/ustun nomlari, aniq turlar, yoyilgan havola JOIN'lari,
+  turlangan parametrlar). Backend'lar (3-bosqich) SQL'ni shundan yasaydi; Business Logic SQL ko'rmaydi.
+- `query/relations.go` — sxemadan jadval tavsiflari: Catalog, Document (+`.tabel_qismi`), Register, InfoRegister, Ledger, Chart; ustunlar
+  DDL bilan mos (tizim ustunlari bilan; ledger `subconto_*` JSON ustunlari ATAYLAB yo'q — virtual jadvallar orqali). Nomlar katta-kichik
+  harfga sezgir emas, xatoda mavjud nomlar ro'yxati beriladi.
+- `query/types.go` — tur qoidalari: aniq decimal arifmetika (`+ -` shkala=max, `*` shkala yig'indisi, `/` shkala max(6, chap)), `+` satrlarda —
+  birlashtirish, taqqoslash mosligi (havola faqat bir xil obyektga), YOPIQ funksiya ro'yxati (SUM, COUNT, MIN, MAX, AVG, COALESCE, ROUND,
+  ABS, LOWER, UPPER, TRIM, LENGTH, SUBSTRING, YEAR, MONTH, DAY; noma'lum — xato, bazaga xom ketmaydi).
+- `query/resolve.go` — `Prepare(src, reg)` / `Resolve(ast, reg)`: manba va ustunlar, taxallussiz ustun (noaniqlik xatosi), **havola bo'ylab
+  o'tish** (`e.supplier.title`, kop pog'onali — yashirin LEFT JOIN, bir xil yo'l bitta JOIN), `*`/`t.*`, ichki so'rovlar (FROM, IN, EXISTS,
+  skalyar; tashqi doiraga bog'langan), UNION (ustun soni/turi birlashtiriladi), ORDER BY (natija ustuni, tartib raqami, ifoda), agregat qoidalari
+  (GROUP BY'da ham agregat ichida ham bo'lmagan ustun — xato; agregat WHERE/ON/GROUP BY'da — xato), parametr turlari kontekstdan (`price >= &X`
+  -> decimal(18,2)); xatolar `*ResolveError` qator:ustun bilan.
+- **Hali yo'q (keyingi bosqichlar):** virtual jadvallar (4), TOTALS (5), API/hisobot (6), Tengo (7); SQL generatorlar (3) — shundan keyin so'rov
+  BAJARILADI. `JOIN … ON` ichida havola bo'ylab o'tish taqiqlangan (yashirin JOIN tartibi buzilmasligi uchun).
+- Testlar: 36 xato holati (xabar matni bilan), aniq turlar, parametr turlari, UNION, guruhlash (to'g'ri va noto'g'ri), 3-misol dump'lari,
+  `docs/query_examples.md` misollari sxema bilan tekshiruvdan o'tishi (virtual jadval/TOTALS bundan mustasno).
+
+### So'rov tili — 3-bosqich (SQL generatorlar) QURILDI (2026-09-20)
+
+`storage.Engine.RunQuery(plan, args, opts) (*QueryResult, error)` — ikkala backend'da (PostgreSQL READ ONLY tranzaksiya; SQLite `query_only`). `storage/sqlgen`
+(umumiy generator + `Dialect`, `BindArgs`, `Decode`), dialektlar `storage/{postgres,sqlite}/query.go`. **Ibrohim savoli — SQLite'da aniq decimal
+mumkinmi — drayver kodidan TEKSHIRILDI:** `modernc.org/sqlite` `FunctionImpl` (skalyar + agregat) va `RegisterCollationUtf8`ni qo'llab-quvvatlaydi;
+`storage/sqlite/decfuncs.go`da `irm_dec_*` (shopspring), `irm_int_*` (to'lib ketish XATO), `irm_like/lower/upper`, `IRM_DEC` kollatsiyasi ro'yxatdan
+o'tkaziladi (init'da, jarayon bo'yicha). To'liq semantika jadvali: `docs/query_language.md` "3-bosqich QURILDI".
+Sinov: `query/exec_test.go` — bir xil ma'lumot PostgreSQL va SQLite'da, 33 so'rov QATORMA-QATOR bir xil (decimal tartibi/tenglik "10.5"="10.50",
+bo'lish yaxlitlashi, agregatlar, DISTINCT, yashirin JOIN guruhlash, LIKE registri, Unicode LOWER/UPPER, UTC bo'laklari, UNION turlari, NULL tartibi,
+ichki so'rov/EXISTS/IN, LIMIT/OFFSET, parametrlar) + mustaqil oltin qiymatlar (shopspring) + xatolar (nolga bo'lish, float, natija chegarasi).
+Topilgan: PostgreSQL'da natija ustuni nomi bo'yicha ORDER BY'ga COLLATE qo'shib bo'lmaydi (satr tartibi tanlanadigan elementga o'rnatiladi —
+`Dialect.Item`); PostgreSQL xatolari lokalizatsiya qilinadi ("деление на ноль") — `translateError` `division_by_zero`ni neytral xabarga aylantiradi.
+Keyingi: 4-bosqich — virtual jadvallar (`Register.X.Balance(...)`, `Turnover`, `SliceLast`, Ledger) mavjud generatorlarga (jamlanmalar bilan) ulanadi.
+
+### So'rov tili — 4-bosqich (virtual jadvallar) QURILDI (2026-09-20)
+
+`Register.X.Balance(&AsOf[, shart])`, `Register.X.Turnover(&From,&To[,davr][,shart])`, `InfoRegister.X.SliceLast(&AsOf[,shart])` — resolver
+(`query/virtual.go`, `storage.PlanVirtual`) va SQL (`storage/sqlgen/virtual.go`, ikkala dialekt: `Totals`, `Precision`, `PeriodKey`). Balance jamlanma
+yoqilgan Engine'da `totals_*` + oy dumi (oy kaliti sana QIYMATIDAN — `Query.Extra`), yoqilmaganda harakatlardan; natija 4 variantda (SQLite/PostgreSQL x
+jamlanma bor/yo'q) BIR XIL va mavjud generatorlar (`ListBalances`, `ListRegisterTurnover`, `SliceLast`) bilan mos (`query/exec_virtual_test.go`).
+Tafsilotlar: `docs/query_language.md` "4-bosqich QURILDI". **Ibrohim: limit tugayapti, bir necha kundan keyin davom etamiz (2026-09-20).**
+**Keyingi qadamlar (davom ettirish uchun):** (a) `Ledger.X.Balance/Turnover` (subconto ochilishi; `ListLedgerTurnover` va `halvesSQL` generatorlari
+mavjud), (b) 5-bosqich `TOTALS` (tekis natija ustida Go'da ierarxik jamlanma, aniq decimal), (c) 6-bosqich: `POST /api/v1/query` (faqat o'qish,
+`MaxRows`, parametrlar JSON: decimal MATN), hisobotda `query:`, Konfigurator konstruktori (til matnini yasaydi), (d) 7: Tengo `query` obyekti, AGENTS.md.
+
+## So'rov tili 6–7-bosqich: API, konsol, hisobot manbasi, Konfigurator, skript (2026-09-20 / 2026-09-23)
+
+To'liq tafsilot va qarorlar — `docs/query_language.md` (shu bosqichlarning
+o'z bo'limlari). Qisqacha:
+
+**6-bosqich — `POST /api/v1/query` va UI so'rov konsoli.** Faqat o'qish
+(PostgreSQL READ ONLY, SQLite `query_only`), 30 soniya, `max_rows` <= 100 000.
+Parametrlar: decimal — MATN (float rad), sana — RFC3339, uuid — matn. Xatolar:
+sintaksis/sxema — 400 `query_error` (matnda `so'rov qator:ustun`), natija
+chegarasi — 413 `result_too_large`. UI'da "Консоль запросов" (`#/query`,
+Ctrl+Enter), natija jadvali (decimal tilga qarab formatlanadi) va TOTALS
+daraxti. Testlar: `api/query_lang_test.go` (ikkala backend).
+
+**Hisobot manbasi `query:`** (`kind: report`da `source:` o'rniga). Ustunlar,
+guruhlash, jami va tartib matnning O'ZIDA — YAML'da `columns`/`group_by`/
+`totals`/`sort`/`period`/`balances`/`fill_gaps` TAQIQLANADI; `format:`/`chart:`
+qoladi va so'rov ustunlariga qarab tekshiriladi. Filtr formasi — so'rovning
+`&Parametr`lari (hammasi majburiy). **Import sikli yechimi:** so'rov matni
+FINALIZE'dan keyingi lookup map'larga tayanadi va `query` paketini talab
+qiladi, `metadata` esa uni import qila olmaydi — shuning uchun
+`metadata.ReportQueryFields` hook'i (query/report.go `init()`) + loader'ning
+4-bosqichi (`resolveQueryReports`), fail-fast. Sxemani yuklaydigan dastur
+`query`ni import qilishi shart (`api` qiladi; `cmd/irmoq-build`,
+`cmd/irmoqdemo` — blank import), aks holda aniq xato. Demo:
+`reports/sales_by_customer.yaml` (hujjat qatoridan sarlavhaga, undan
+xaridorga havola bo'yicha o'tish + `SUM(quantity * price)` + OVERALL jami).
+Javob manbali hisobot bilan bir xil, TOTALS bo'lsa qo'shimcha `query_totals`.
+
+**Konfigurator:** hisobot konstruktorida manba tanlagichida `(query)` varianti
+— so'rov matni maydoni, format/diagrammada ustun nomi qo'lda. Shu bilan birga
+TUZATILDI: konstruktor faylni to'liq qayta yozgani uchun hisobotning
+`synonyms:` bo'limini JIMGINA o'chirib yuborardi — endi saqlaydi.
+
+**7-bosqich — skriptda `query.run(src, args)`** (`posting` ulaydi). Natija
+qatorlari ustun nomi bilan; decimal — `Decimal` (tabiiy operatorlar), vaqt —
+RFC3339 matn, NULL — `undefined`. Qatlam saqlandi: `businesslogic` na
+`storage`ni, na `query`ni import qiladi — `ScriptContext.Query` callback'i
+(`BalanceReader` naqshi). **ATAYLAB:** so'rov tranzaksiyadan OLDIN bajariladi
+va qulflanmaydi — qoldiq nazorati uchun hamon `balances.<Registr>.get(...)`
+(Smart Retry bilan), `query.run` emas; `scriptQueryMaxRows = 10000`.
+Hujjatlar: `AGENTS.md` 14-qoida, buxgalter `schema/AGENTS.md` 6-band.
+
+**Tekshiruv:** `go build/vet`, `gofmt` toza, Windows CGO=0 build toza,
+`go test -count=1 -p 1 ./...` haqiqiy PostgreSQL 16 bilan (0 SKIP, 0 FAIL);
+brauzerda (tizim Chrome, patchright) hisobot sahifasi — parametr so'ralishi,
+jadval (250,00000 / 30,00000), OVERALL 280,00000, diagramma, konsolda xato
+yo'q; Konfiguratorda `query` rejimi — matn ko'rinadi, tahrirlanadi, saqlanadi.
+
+**Hali ochiq (so'rov tili):** ustun sinonimlari (hisobot sarlavhalari AS nomi
+bilan), saqlangan so'rovlar kutubxonasi, Konfiguratorda so'rov uchun Monaco,
+`based_on` skriptlarida `query`, `Ledger.X.Balance` uchun `BalanceAndTurnover`
+kabi qo'shimcha virtual jadvallar, CAST (1C `ВЫРАЗИТЬ`).
+
+## Konfiguratorda "Play" — issiq qayta yuklash (2026-09-24)
+
+Foydalanuvchi savoli: "nima uchun Konfiguratorda saqlangandan keyin Play
+tugmasi yo'q?" (1C'dagi F5 tengdoshi). AskUserQuestion — tanlangan variant:
+**"Issiq qayta yuklash + ochish"** (rad etilganlar: avtomatik migratsiya bilan
+Play — "migratsiya yo'q" qarorini bekor qilardi; faqat Launcher'da restart).
+
+- `POST /api/v1/configurator/reload`: diskdagi sxema `metadata.LoadDir` bilan
+  qayta yuklanadi va ishlayotgan serverning reyestri ALMASHTIRILADI (jarayon
+  qayta ishga tushmaydi). Skript, hisobot, forma, sinonim, bosma shakl
+  o'zgarishlari darhol kuchga kiradi.
+- **Baza shakli o'zgarsa — rad etiladi**: `ddlChanged` eski va yangi reyestrdan
+  `postgres.GenerateDDL` operatorlarini solishtiradi (backend tanlovidan qat'iy
+  nazar to'g'ri javob — ikkala generator ham BIR XIL reyestrdan quriladi, bu
+  yerda DDL bajarilmaydi). Farq bo'lsa `errSchemaNeedsDB` -> 409, kod
+  `schema_db_change`, xabarda qaysi operator o'zgargani; reyestr almashmaydi.
+  Migratsiya hamon YO'Q (yangi baza + `-apply-ddl`).
+- **Data race yo'q**: `Server.Reg` maydonini handler'lar endi to'g'ridan-to'g'ri
+  o'qimaydi — `Server.reg()` (`atomic.Pointer`) orqali; almashtirish boshqa
+  goroutine'da bo'ladi. `api/*.go`dagi 82 ta `s.Reg` mexanik ravishda
+  `s.reg()`ga ko'chirildi (ehtiyot: `postgres.RegisterTable` ichidagi "s.Reg"
+  ham mos kelib qolgan edi — tuzatildi, build bilan tasdiqlandi).
+- Jamlanmalar: qayta yuklashda `ConfigureTotals` yangi reyestr bilan qayta
+  chaqiriladi (`totalsConfigurer` interfeysi orqali — `storage.Engine`da yo'q).
+- UI: Konfigurator sarlavhasida "▶ Sxemani qayta yuklab, ochish" tugmasi —
+  muvaffaqiyatda foydalanuvchi rejimi yangi oynada ochiladi; 409 bo'lsa server
+  matni ham ko'rsatiladi (`DETAIL_CODES`). i18n: `cfg.play`,
+  `err.schema_db_change` (4 katalog).
+- Yon tuzatish: Konfigurator saqlagan faylda oxirgi qator ko'chirish yo'q edi
+  ("No newline at end of file") — endi qo'shiladi.
+
+Testlar: `api/configurator_reload_test.go` (o'zgarishsiz -> changed:false;
+xavfsiz o'zgarish -> darhol `/metadata`da; yangi maydon -> 409 va reyestr
+o'zgarmaydi; buzuq YAML -> 400 va eski reyestr ishlaydi; SchemaDir'siz 501).
+Brauzerda (tizim Chrome) tasdiqlandi: tugma, yangi oyna `http://127.0.0.1:8080/`,
+uch holatning uchala xabari, konsolda kutilgan 409'dan boshqa xato yo'q.
+
+### So'rov hisobotining ustun sarlavhalari va Konfiguratorda Monaco (2026-09-24)
+
+- `kind: report`da `column_synonyms: {<ustun>: {ru: ..., uz-Cyrl: ..., uz-Latn: ..., en: ...}}`
+  (`metadata/report.go` + `checkReportPresentation`): `query:` hisobotida ustun
+  `AS` nomi bilan keladi va maydon sinonimini meros olmaydi — sarlavha shu
+  yerda beriladi; kalitlar hisobot ustunlari ekani tekshiriladi (query
+  hisobotida finalize'dan keyin). Manbali hisobotda ham ishlaydi. Demo:
+  `reports/sales_by_customer.yaml`. Konstruktor (`api/configurator_report.go`)
+  uni ham round-trip qiladi — aks holda saqlash sarlavhalarni o'chirardi.
+- Konfiguratorning hisobot konstruktorida so'rov matni endi **Monaco**da
+  (`irmoq-query` Monarch tokenizeri: kalit so'zlar, agregatlar, virtual jadval
+  metodlari, `&Parametr`, `'matn'`, `--` izoh). Monaco yuklanmasa matn maydoniga
+  qaytadi; host element bir marta yaratiladi (har chizishda kursor yo'qolmasin).
+- Saqlash xabarlari endi "dasturni qayta yig'ing" emas, "▶ (qayta yuklash)
+  bosing" deydi; yangi Catalog/Document uchun esa aniq: bu baza tuzilishiga
+  tegadi, yangi baza kerak.
+
+Tekshiruv: `metadata/report_query_test.go` (+ColumnSynonyms), `api/report_query_test.go`
+(javobdagi ustun sinonimlari), to'liq `go test -p 1 ./...` — 0 FAIL; brauzerda
+Monaco muharriri (bo'yash: `SELECT`/`AS` kalit so'z, `SUM` alohida rang),
+tahrirlab saqlash va `column_synonyms` saqlanib qolishi tasdiqlandi.
+
+### Konsoldagi so'rovni hisobot qilib saqlash (2026-09-24)
+
+"Saqlangan so'rovlar" uchun alohida ombor ATAYLAB qurilmadi — IRMOQ'da
+saqlangan so'rov bu HISOBOT: konsoldagi "Hisobot sifatida saqlash" tugmasi
+`PUT /api/v1/configurator/reports/{nom}` (`{title, query}`) va so'ng
+`POST .../reload` chaqiradi, keyin yangi hisobot sahifasiga o'tadi — so'rov
+darhol menyuda, filtri/CSV/diagramma/chop etishi bilan to'liq hisobot bo'ladi.
+Tugma faqat sxema papkasi diskda bo'lganda ko'rinadi: `/api/v1/metadata` endi
+`"configurator": <bool>` beradi (standalone .exe'da false).
+
+**Konsolda Monaco YO'Q — ataylab:** runtime UI 100% offline bo'lishi kerak
+(2026-09-14), Monaco esa CDN'dan keladi; shuning uchun Monaco faqat Konfigurator
+sahifasida. Test: `api/query_lang_test.go` `TestConfigurator_SaveQueryAsReport`
+(bayroq, yozish, qayta yuklash, /metadata'da ko'rinishi; standalone'da false).
+Brauzerda tasdiqlandi: konsolda so'rov -> tugma -> nom so'raladi -> fayl yozildi
+-> hisobot sahifasi ma'lumot bilan ochildi.
+
+### So'rov tili: `Register.X.BalanceAndTurnover` (1C `ОстаткиИОбороты`) — QURILDI (2026-09-24)
+
+`Register.X.BalanceAndTurnover(&From, &To[, shart])` — bitta so'rovda
+`<res>_opening`, `<res>_receipt`, `<res>_expense`, `<res>_closing`. Ta'rif MAVJUD
+generator (`ListRegisterTurnover`) bilan AYNAN bir xil (jamlanma yoqilgan bo'lsa
+oldingi oylar `totals_*`dan + oy dumi harakatlardan; kirim/chiqim har doim
+harakatlardan; oxirgi = boshlang'ich + kirim − chiqim). `query/virtual.go`
+(resolver) + `storage/sqlgen/virtual.go` `vBalanceAndTurnover` (UNION ALL manbalar
+-> o'lchovlar bo'yicha GROUP BY -> tashqi darajada `closing`). Davr bo'yicha
+bo'lish (Периодичность) ATAYLAB yo'q — u oyna funksiyasini talab qiladi
+(`ListRegisterPeriodTurnover`da bor), keyingi qadam.
+
+Test: `query/exec_virtual_test.go` — 3 ta davr oralig'i x 4 backend varianti
+(SQLite/PostgreSQL x jamlanma bor/yo'q) `ListRegisterTurnover` bilan solishtiriladi;
+`NULL, NULL` holatida oxirgi qoldiq `ListBalances` bilan mos. Hujjat:
+`docs/query_language.md` + `docs/query_examples.md` (misol test bilan tekshiriladi;
+o'sha faylning eskirgan "3 ta qaror kerak" bo'limi qabul qilingan qarorlar bilan
+almashtirildi). Monaco tokenizeriga ham qo'shildi.
+
+### So'rov tili: `CAST(... AS decimal(p,s))` (1C `ВЫРАЗИТЬ`) — QURILDI (2026-09-24)
+
+Son turini aniq o'zgartirish (shkalani oshirish/yaxlitlash). Nishon tur FAQAT
+`decimal(p,s)` — matn/sana/butun songa o'tkazish ATAYLAB yo'q (backend formati
+farqi va "yomon ma'lumot" xatosi sabab). Yaxlitlash ikkala backend'da bir xil
+("yarmi noldan uzoqqa"): PG `::numeric(p,s)`, SQLite `irm_dec_fmt` — ikkalasi
+ham dialektda ALLAQACHON bor edi (`Dialect.Cast`), shuning uchun yangi SQL
+imkoniyati qo'shilmadi. `CAST(&P AS decimal(p,s))` parametr turini ham aniqlaydi.
+Yangi AST/reja tugunlari: `query.Cast`, `storage.PCast` (Dump'da ham).
+Test: `query/exec_test.go` `TestExec_Cast`. Monaco tokenizeriga `cast` qo'shildi.
+
+### So'rov tili: muharrirda avtoto'ldirish va `GET /api/v1/query/schema` (2026-09-24)
+
+`query.Schema(reg)` (`query/schema_info.go`) — so'rovda manba bo'la oladigan
+BARCHA jadvallar, ularning ustunlari (tur + havola), virtual jadvallari,
+funksiyalar va kalit so'zlar. Manba — resolver ishlatadigan HAQIQIY
+`relations.go` tavsiflari (UI'da ro'yxatni qo'lda takrorlash xavfi yo'q;
+test har e'lon qilingan manbani `Prepare` bilan sinaydi). Endpoint:
+`GET /api/v1/query/schema`.
+
+Konfiguratordagi Monaco muharriri (hisobot konstruktori) shundan avtoto'ldirish
+quradi: `FROM`/`JOIN` dan keyin manbalar (virtual jadvallar argument shabloni
+bilan), `taxallus.` dan keyin ustunlar, `taxallus.havola.` — ko'p pog'onali
+havola bo'ylab. Brauzerda tasdiqlandi (uchala holat). Runtime konsolda Monaco
+yo'q (offline qoidasi), shuning uchun u yerda avtoto'ldirish ham yo'q.
+
+### So'rov tili: `BalanceAndTurnover` davr bo'yicha (oyna funksiyasi) — QURILDI (2026-09-26)
+
+`Register.X.BalanceAndTurnover(&From, &To, month[, shart])` — davr ustuni bilan
+(1C `ОстаткиИОбороты(..., Периодичность)`): har (davr, o'lchovlar) uchun qator,
+boshlang'ich qoldiq — oldingi davrlarning sof aylanmasi (OYNA funksiyasi,
+`ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING`), `From`dan oldingi qoldiq esa
+bo'sh kalitli ("urug'") qator sifatida qo'shiladi va natijaga chiqmaydi. Ta'rif
+`ListRegisterPeriodTurnover(WithBalances)` bilan AYNAN bir xil.
+
+**Yangi dialekt qismi — `ToExact`/`FromExact`** (`storage/sqlgen/gen.go` + ikkala
+backend): SQLite'da decimal yig'indisi maxsus agregat (`irm_dec_sum_sN`) orqali
+hisoblanadi, u esa OYNA funksiyasi sifatida ishlamaydi (`xInverse` yo'q) —
+shuning uchun bunday hisobda qiymat kanonik matndan shkalalangan BUTUN SONGA
+o'tkaziladi, o'rnatilgan `SUM`/`SUM() OVER` ishlatiladi, natija yangi
+`irm_dec_from_int(i, scale)` funksiyasi bilan qaytariladi (bu —
+`storage/sqlite/period_turnover.go`dagi usulning dialekt orqali umumlashtirilgani).
+PostgreSQL'da ikkalasi ham identity/`::numeric(p,s)`.
+
+Test: `query/exec_virtual_test.go` `..._BalanceAndTurnover_Period` — day/month/
+quarter/year x 3 davr oralig'i x 4 backend varianti mavjud generator bilan
+solishtiriladi; oylik qatorlar yig'indisi davrsiz variant bilan mos (kirim/chiqim,
+birinchi davr boshlang'ichi, oxirgi davr oxirgisi). Hali yo'q: harakatsiz
+davrlarni to'ldirish (`fill_gaps` — hisobot yo'lida bor), `Ledger.X.BalanceAndTurnover`.
+
+## "Asosida kiritish" (1C: Ввод на основании, `based_on:`) QURILDI (2026-09-26)
+
+Metadata darajasida `DocumentDef.BasedOn[i].FillScript` 2026-08'dan beri bor
+edi, lekin HECH QACHON bajarilmagan (ROADMAP'da ochiq band). Endi to'liq
+ishlaydi — yangi `kind:` yoki yangi bog'liqliksiz.
+
+- **`businesslogic`**: `fill.go` (core — `FillResult`, `FillContext`,
+  `validateFillHeader`/`validateFillRow`; nishon hujjat metadata'siga qarab
+  tekshiriladi, decimal — MATN), `adapter.go` (`fill` global: `fill.header.set({...})`
+  va `fill.<Qism>.add({...})`), `run.go` (`Engine.RunFill` + `TengoEngine.RunFill`).
+  **Run()'dan farqi:** `movements`/`entries`/`records` global'lari UMUMAN
+  berilmaydi — to'ldirish skripti bazaga hech narsa yoza olmaydi; berilgan
+  global'lar: `source` (manba sarlavhasi + `id`), manba tabel qismlari o'z nomi
+  bilan, `decimal`, `reject`, `query`. Nishon hujjatda `header` nomli tabel qism
+  bo'lsa — aniq xato (`fill.header` ikki ma'noli bo'lib qolardi).
+- **API**: `POST /api/v1/documents/{name}/based-on` `{source, source_id}` ->
+  `{header, sections, based_on}`. **HECH NARSA SAQLANMAYDI** (1C'dagidek: yangi,
+  hali mavjud bo'lmagan hujjat) — mijoz uni odatdagi `POST /documents/{name}`
+  bilan saqlaydi. Sxemada `based_on` e'lon qilinmagan juftlik — 400; manba
+  topilmasa — 404. `/api/v1/metadata`da `documents[].based_on` (UI teskari
+  yo'nalishni shundan quradi).
+- **UI**: saqlangan, belgilanmagan hujjat sahifasida "Asosida kiritish: <Hujjat>"
+  tugmasi (shu hujjatni manba deb e'lon qilgan HAR BIR hujjat turi uchun);
+  bosilganda `state.prefill` orqali yangi hujjat formasi TO'LDIRILGAN holda
+  ochiladi (bir martalik). i18n: `doc.based_on`.
+- **Demo sxema**: `Sale.based_on: [Receipt]` — kontragent va qatorlar ko'chiriladi.
+  Buxgalter uchun `schema/AGENTS.md`ga 7-band qo'shildi (raqamlash surildi).
+
+Testlar: `businesslogic/fill_test.go` (ko'chirish + 12 xato holati, jumladan
+`movements`/`entries`/`records` yo'qligi), `api/basedon_test.go` (SQLite +
+Postgres, demo sxema: kirim -> based-on -> hech narsa saqlanmagani ->
+to'ldirilgan ma'lumot bilan Sale yaratish va o'tkazish -> 5 xato holati).
+Brauzerda tasdiqlandi: tugma, to'ldirilgan forma (2 qator, miqdor/narx),
+saqlab o'tkazish -> `SAL-2026-000001`, `customer` manbadagi kontragent,
+konsolda xato yo'q.
+
+**Hali yo'q:** bir nechta manbadan (ko'p hujjatni birlashtirib) kiritish;
+"kiritish tarixi" (qaysi hujjat qaysi hujjat asosida yaratilgani — 1C'da
+bog'lanish saqlanmaydi, bizda ham yo'q); Konfiguratorda `based_on`ni forma
+bilan tahrirlash (hozircha YAML).
+
+## Sxema migratsiyasi: field-id restructuring, OneBase'dan ilhomlangan, TORROQ ko'lamda QURILDI (2026-09-26)
+
+Foydalanuvchi "onebase кандай?" deb so'radi — bu OneBase'ning sxema
+migratsiyasini qanday hal qilgani haqidagi savol edi, chunki IRMOQ'da
+avval hujjatlashtirilgan og'riqli nuqta bor edi: har qanday sxema
+o'zgarishi (masalan yangi maydon) YANGI baza talab qilardi (migratsiya
+UMUMAN yo'q edi). OneBase'ning field-id'ga asoslangan qayta qurish
+mexanizmi (`id:` maydon identifikatori, `_schema_fields` xaritasi,
+Add/Rename/Retype/Drop diff generatori) tahlil qilindi va uchta variant
+(oddiy qo'shish-only auto-ALTER; to'liq field-id qayta qurish; kechiktirish)
+`AskUserQuestion` bilan taqdim etildi. Foydalanuvchi **"Тўлиқ field-id
+реструктуризация"**ni tanladi.
+
+**IRMOQ'ning ko'lami OneBase'dan ATAYLAB TORROQ** (effort byudjetiga mos,
+lekin asosiy og'riq nuqtasini hal qiladi): FAQAT `Catalog` atributlari va
+`Document` sarlavha/tabel qism maydonlari migratsiya qilinadi (Register/
+InformationRegister/ChartOfAccounts/AccountingRegister — append-only,
+o'zgarish xavfli, ATAYLAB TASHQARIDA qoladi, hamon yangi baza talab
+qiladi). Qo'llab-quvvatlanadigan amallar: **CREATE TABLE** (yangi
+ma'lumotnoma/hujjat/tabel qism), **ADD COLUMN** (mos ustun topilmagan
+maydon, HAR DOIM NULLABLE — mavjud qatorlarda qiymat yo'q), **RENAME
+COLUMN** (faqat `id:` bilan belgilangan, nomi o'zgargan maydon uchun —
+ma'lumot saqlanadi). Bu safar ATAYLAB QURILMAGAN: RETYPE aniqlash (agar
+maydon turi rename bilan BIRGA o'zgarsa, ustun ESKI turida qoladi —
+keyingi mos kelmaydigan yozishda ANIQ DB xatosi chiqadi, jim buzilish
+EMAS) va DROP (yetim ustunlar joyida qoladi).
+
+- `metadata/types.go`: `FieldDef.ID string` (ixtiyoriy, barqaror
+  identifikator, `Name`dan mustaqil). `metadata/loader.go`: `id:` YAML
+  kaliti, `fieldIDRe = ^[A-Za-z0-9_-]+$` (DB identifikatoridan yumshoqroq —
+  `irmoq_schema_fields`da matn sifatida saqlanadi, SQL identifikator
+  sifatida ishlatilmaydi), `parseFields`dagi `seen` (nom) naqshiga o'xshab
+  `seenID` xaritasi bilan takrorlanish tekshiruvi.
+- `storage/postgres/migrate.go` va `storage/sqlite/migrate.go` (ataylab
+  nusxa ko'chirilgan, ikkala backend peer): `MigrateSchema(ctx, db/Engine,
+  reg, dryRun bool) ([]MigrateChange, error)` — `irmoq_schema_fields
+(table_name, field_id) -> column_name` xaritasiga qarab har maydon uchun
+  Add/Rename qarorini qabul qiladi; ikkalasi HAM ustun bir vaqtda ikkita
+  nomda topilsa (masalan qo'lda ALTER qilingan) aniq xato beradi
+  ("qo'lda hal qilinsin"). `dryRun` — BITTA tranzaksiya ichida bajariladi,
+  `dryRun` bo'lsa COMMIT o'rniga ROLLBACK (haqiqiy DB holatiga qarab,
+  lekin yon ta'sirsiz reja).
+- **SQLite'ga xos**: `MigrateSchema` `*sql.DB` emas, `*Engine`ni oladi —
+  muvaffaqiyatli (dryRun EMAS) COMMIT'dan keyin `Engine.cols` keshidagi
+  tegishli jadval yozuvlarini o'chiradi (`delete(e.cols, table)`), aks
+  holda keyingi so'rovlar yangi ustunni "ko'rmay" qolib ketardi. SQLite
+  `ALTER TABLE ... RENAME COLUMN` va `ALTER TABLE ADD COLUMN ...
+REFERENCES ...` (ustun darajasidagi inline FK) — HAQIQIY drayver bilan
+  SINALDI (taxmin qilinmadi), ikkalasi ham ishladi.
+- **Konfigurator "Play"ga ulash** (`api/configurator_reload.go`): oldingi
+  (2026-09-24) "HAR QANDAY DDL farqi — 409" xatti-harakati ikkiga
+  bo'lindi. `otherDDLChanged` (yangi funksiya, eski `ddlChanged`ning
+  o'rnini bosdi) — ikkala reyestrni `Catalogs`/`Documents`ni NOL qilib
+  (sayoz nusxa) solishtiradi, FAQAT shu ikkitasidan TASHQARIDAGI DDL farqi
+  bo'lsa 409 qaytaradi (bu xavfsiz: `postgres.GenerateDDL`ning register/
+  info-register/chart/ledger tsikllari `reg.Catalogs`/`reg.Documents`ga
+  hech qachon murojaat qilmaydi — FK/ref'lar Link bosqichida allaqachon
+  pointer'ga hal qilingan). Farq Catalog/Document'da bo'lsa —
+  `s.migrateCatalogsAndDocuments` (backend turiga qarab `postgres.
+MigrateSchema`/`sqlite.MigrateSchema`ni chaqiradi) haqiqiy migratsiyani
+  bajaradi, muvaffaqiyatli bo'lsa reyestr ALMASHTIRILADI va javobda har bir
+  o'zgarish (`MigrateChange.String()`) ko'rsatiladi. Migratsiya xato bersa —
+  reyestr ESKI holatida qoladi, 409 aniq xato bilan.
+
+**Testlar**: `metadata/field_id_test.go` (id yuklash + 3 validatsiya
+holati), `storage/postgres/migrate_test.go` va `storage/sqlite/
+migrate_test.go` (bir xil 6 ssenariy: yangi jadval, ustun qo'shish, id
+bo'yicha rename ma'lumotni saqlaydi — jumladan zanjirli ikkinchi rename,
+dry-run hech narsa yozmaydi, ziddiyat xatosi, hujjatga yangi tabel qism),
+`api/configurator_reload_test.go` yangilandi (Catalog'ga yangi maydon endi
+409 EMAS — migratsiya bilan qabul qilinadi va darhol ko'rinadi; yangi
+tekshiruv — Register o'zgarishi HAMON 409). `api/configurator_test.go`ning
+`testConfiguratorServer`i endi haqiqiy SQLite Engine bilan ishlaydi (avval
+`nil` Store edi — endi Play chaqirilganda migratsiya kerak).
+
+To'liq `go build/vet/gofmt` toza, `CGO_ENABLED=0 GOOS=windows go build
+./...` toza, `go test -count=1 -p 1 ./...` haqiqiy PostgreSQL 16 bilan —
+0 SKIP, 0 FAIL.
+
+**Brauzerda tasdiqlandi** (commit'dan keyin, `_git_backup/qa/qa_migrate.mjs`
+va `qa_migrate_reg.mjs`, tizim Chrome + patchright): haqiqiy `irmoqapi.exe`
+ustida — Catalog'ga yangi maydon (`id:` bilan) qo'shildi -> Play -> darhol
+ishlatildi (`POST /catalogs/Units` yangi maydon bilan) -> maydon nomi
+o'zgartirildi (rename, xuddi shu `id:`) -> Play -> avvalgi yozuvning
+qiymati SAQLANGAN holda yangi nom ostida qaytdi; Register'ga yangi resurs
+qo'shilganda Play hamon 409 (`"jadval tuzilishi o'zgardi (CREATE TABLE
+register_stock (...)"`) bilan rad etdi. Konsolda faqat kutilgan 409'dan
+boshqa xato yo'q.
+
+**Hali ochiq**: `standalone`ning qayta yig'ish oqimiga (`-apply-ddl`
+boshlang'ich sozlash) migratsiya ULANMAGAN — hamon "boshqa sxema versiyasi"
+aniq xato bilan rad etadi, yangi baza kerak; faqat Konfigurator "Play"
+(`cmd/irmoqapi -schema`) migratsiya qiladi. RETYPE (tur o'zgarishi rename
+bilan birga) aniqlash va DROP (yetim ustunlarni olib tashlash, `--allow-
+destructive` tengdoshi) — ataylab qurilmagan, OneBase'dagi keyingi
+qadamlar.
+
+## Sxema migratsiyasi: `standalone` (irmoq-build .exe) qayta yig'ishga ham ulandi (2026-09-27)
+
+Yuqoridagi "Hali ochiq" bandidan davom: `standalone`ning ilgari "boshqa
+sxema versiyasi — rad etiladi, yangi baza kerak" degan qattiq xatti-
+harakati endi Konfigurator "Play" bilan BIR XIL mantiqqa ega — farq faqat
+QAYERDAN solishtirish manbai olinishida.
+
+**Muhim farq Konfigurator'dan**: Play'da ESKI reyestr xotirada bor (server
+jarayoni davomida saqlanadi), shuning uchun `otherDDLChanged` ikki reyestrni
+solishtiradi. `standalone.Run()` esa BIR MARTA, dastur ishga tushganda
+chaqiriladi — eski sxema fayllari endi disk(lar)da yo'q bo'lishi mumkin,
+faqat sxema versiyasi HASH'i saqlangan. Shuning uchun yangi
+`otherTablesMatch(ctx, db, reg)` funksiyasi ikki reyestrni EMAS, YANGI
+reyestr talab qiladigan Catalog/Document'dan tashqari (Register/
+InformationRegister/ChartOfAccounts/AccountingRegister) har bir jadval/
+indeksni HAQIQIY bazadagi `sqlite_master.sql` bilan BAYTMA-BAYT
+solishtiradi — bu Configurator'dagi yondashuvdan HAM ISHONCHLIROQ (ikki
+reyestrni solishtirish "ular ikkalasi ham bir xil DDL generatoridan izchil
+qo'llangan" degan taxminga tayanadi; DB HAQIQATI bilan solishtirish bunday
+taxminga muhtoj emas).
+
+Mos bo'lsa `sqlite.MigrateSchema` chaqiriladi (Konfigurator bilan BIR XIL
+funksiya, kod nusxalanmagan), muvaffaqiyatli bo'lsa saqlangan sxema versiyasi
+yangilanadi va o'zgarishlar ro'yxati konsolga chiqadi; mos bo'lmasa yoki
+migratsiya xato bersa — aniq xato bilan (qaysi jadval/farq sababli) rad
+etiladi, hech narsa o'zgarmaydi.
+
+**Ishlab chiqarish paytida topilgan va TUZATILGAN bug** (haqiqiy `irmoq-build`
+bilan yig'ilgan `.exe` ustida qo'lda sinash orqali — statik tekshiruv bunday
+xatoni ko'rmas edi): `otherTablesMatch` DASTLAB Register haqiqatan
+O'ZGARMAGAN bo'lsa ham "o'zgargan" deb soxta xato berardi. Sabab: SQLite
+`sqlite_master.sql`ni saqlashda operator matnining YAKUNIY `;` belgisini
+OLIB TASHLAYDI, bizning generatorimiz esa uni matnga qo'shadi — oddiy
+`strings.TrimSpace` solishtiruvi bu farqni "tuzilish o'zgargan" deb
+noto'g'ri o'qirdi. Tuzatish: `normalizeSQLStmt` — solishtirishdan oldin
+ikkala tomondan ham yakuniy `;` kesib tashlanadi. Bu — 2026-09-05'dan beri
+takrorlanayotgan saboqning yana bir dalili: "matn sifatida to'g'ri" ≠
+"ishlaydi" — real `.exe` bilan (irmoq-build orqali, IKKI marta yig'ib,
+ikkinchi safar mavjud `.db` faylga qarshi) qo'lda sinamasdan bu topilmas edi.
+
+**Regressiya testi qo'shildi** (`TestRun_CatalogChanged_RegisterUnchanged_
+DoesNotFalselyReject`, `standalone/standalone_test.go`): Catalog VA Register
+ikkalasi ham bor sxemada, FAQAT Catalog o'zgarsa (Register bir xil qolsa)
+ham migratsiya muvaffaqiyatli o'tishi kerak — bu test tuzatishdan OLDIN
+haqiqatan FAIL bergani tasdiqlandi (fix vaqtincha bekor qilinib tekshirildi),
+keyin qaytarildi.
+
+Qo'lda sinov (real `irmoq-build` bilan ikki marta yig'ilgan `.exe`, real
+`.db` fayl): yangi maydon (`id:` bilan) qo'shildi -> qayta yig'ish -> qayta
+ishga tushirish -> konsolda "baza sxemasi moslashtirildi (... -> ..., 1
+o'zgarish): catalog_units.note: yangi ustun qo'shildi" -> eski yozuv
+`note: null` bilan saqlangan, yangi yozuv yangi maydonni ishlata oldi.
+
+Testlar: `standalone/standalone_test.go` — `TestRun_CatalogFieldAdded_
+MigratesInstead` (eski `TestRun_SchemaChanged_RefusesToStart`ning o'rnini
+bosdi — Catalog o'zgarishi endi rad etilmaydi), `TestRun_RegisterChanged_
+RefusesToStart` (Register o'zgarishi hamon rad etiladi), `TestRun_
+CatalogChanged_RegisterUnchanged_DoesNotFalselyReject` (yuqoridagi regressiya).
+To'liq `go build/vet/gofmt` toza, Windows CGO=0 build toza, `go test
+-count=1 -p 1 ./...` haqiqiy PostgreSQL 16 bilan — 0 SKIP, 0 FAIL.
+
+**Hali ochiq**: RETYPE aniqlash, DROP (yetim ustun/jadval olib tashlash) —
+ikkalasi ham Konfigurator VA `standalone` uchun bir xilda ataylab
+qurilmagan.
+
+## Launcher — native WebView2 oyna, OneBase'dagi `onebase-gui.exe` naqshi (2026-09-27) — "Pure Go, CGO yo'q" qoidasiga TOR istisno
+
+Foydalanuvchi OneBase'ning `onebase-gui.exe`sini so'radi: "улар CGO+webview2
+билан native ойна қила олади, irmoqdev хам худди шунака килаолсин ва
+коидага узгартириш кирит". Bu — 2026-09-05'dan beri MUZLATILGAN "Pure Go,
+CGO yo'q" qoidasiga (AGENTS.md qoida 2) TO'G'RIDAN-TO'G'RI zid so'rov edi —
+avval OneBase'ning o'zi qanday ishlashini (`_git_backup/ext/onebase`,
+oldindan boshqa maqsadda klonlangan tahlil nusxasi) ANIQ tekshirib, keyin
+qaror foydalanuvchiga aniq aytildi.
+
+### Tekshirilgan fakt (taxmin emas): bu muhitda C kompilyator UMUMAN yo'q edi
+
+`where gcc`/`where cc` — topilmadi; `/c/msys64`, `/c/TDM-GCC-64`,
+`/c/MinGW`, `/c/Program Files/LLVM` — hech biri yo'q; Git'ning o'z
+`mingw64/bin`sida faqat `libgcc_s_seh-1.dll` (runtime DLL) bor, `gcc.exe`
+yo'q. Demak CGO build ATAYLAB emas, IMKONSIZ edi — avval hal qilish kerak.
+
+Foydalanuvchiga uch variant taqdim etildi (AskUserQuestion): (a) MinGW-w64ni
+winget orqali o'rnatib berish (tavsiya), (b) faqat kodni yozib,
+kompilyatsiyasiz qoldirish, (c) foydalanuvchi o'zi GCC o'rnatib, keyin
+davom ettirish. Foydalanuvchi **(a)**ni tanladi.
+
+### O'rnatish — `winget install BrechtSanders.WinLibs.POSIX.UCRT`
+
+Muvaffaqiyatli o'rnatildi, lekin **muhim texnik cheklov**: joriy Claude
+Code jarayoni (va uning barcha Bash/PowerShell tool chaqiruvlari) o'z
+muhitini (PATH) sessiya boshida qotirib olgan — winget'ning registridagi
+PATH yangilanishi FAQAT yangi, tashqi jarayonlarda ko'rinadi. Shuning uchun
+har bir CGO build chaqiruvida GCC'ning TO'LIQ yo'li (`CC=<mingw64
+bin>/gcc.exe`) aniq beriladi — `export`/PATH'ga umuman tayanilmaydi (har
+Bash chaqiruvi — yangi shell, `export` saqlanmaydi — bu ham shu jarayonda
+tasdiqlandi).
+
+### Dizayn — OneBase'nikidek IKKI BOSQICHLI build, izolatsiya bilan
+
+`launcher/window_default.go` (`//go:build !webview`) — `NativeWindowSupported()
+false`, `OpenNativeWindow` aniq xato qaytaradi. `launcher/window_webview.go`
+(`//go:build webview`) — `github.com/webview/webview_go` orqali haqiqiy
+native oyna (`webview.New(false)`, `SetTitle`, `SetSize`, `Navigate`,
+`Run()` — OYNA YOPILGUNCHA BLOKLAYDI, Win32'ning "asosiy goroutine'da
+bo'lishi shart" talabi bilan, OneBase'dagi bilan bir xil sabab).
+
+**Muhim izolatsiya (AGENTS.md qoida 2'ning yangilangan matni shuni talab
+qiladi):** `webview` build tag'i standart `go build`/`go vet`/Windows
+cross-compile tekshiruvidan BUTUNLAY yashirin — bu fayllar hech qachon
+kompilyatsiya qilinmaydi, GCC talab qilinmaydi, agar aniq
+`-tags webview` berilmasa. `cmd/irmoq-launcher/main.go`ga faqat BITTA
+shart qo'shildi: `if launcher.NativeWindowSupported() { ... oyna ... return
+}` — standart build'da bu doim `false`, eski tray+brauzer oqimi (`launcher/
+browser.go`, `gogpu/systray` — ikkalasi ham Pure Go) O'ZGARISHSIZ ishlaydi.
+Yadro paketlari (`metadata`/`storage`/`businesslogic`/`posting`/`api`) bu
+o'zgarishga UMUMAN tegilmadi — CGO faqat `launcher`/`cmd/irmoq-launcher`
+qatlamiga, va faqat OPT-IN ravishda kiradi.
+
+### Haqiqiy build va sinov — "matn sifatida to'g'ri" emas, ISHLAYDI
+
+```
+CGO_ENABLED=1 CC=<mingw64>/gcc.exe go build -tags webview \
+  -ldflags="-H windowsgui" -o dist/irmoq-launcher-gui.exe ./cmd/irmoq-launcher
+```
+
+Muvaffaqiyatli yig'ildi (16.5 MB), ishga tushirildi, PowerShell orqali
+haqiqiy jarayon/oyna mavjudligi tasdiqlandi (`MainWindowTitle: "IRMOQ
+Launcher"`, haqiqiy `MainWindowHandle`), va **skrinshot olindi** —
+brauzer tab'lari/manzil satri YO'Q, faqat sarlavha panelli toza oyna,
+ichida to'liq Launcher UI ("Список информационных баз", "+ Добавить базу"
+formasi) render qilingan. Standart (CGO'siz, `-tags webview`siz) build
+ham qayta tasdiqlandi: `go build ./...`, `go vet ./...`, `CGO_ENABLED=0
+GOOS=windows go build ./...` — o'zgarishsiz toza.
+
+### Hali ochiq
+
+`cmd/irmoq-launcher` bazani (irmoqapi child jarayoni) ochganda ham shu
+native oynadan foydalanish (hozircha faqat Launcher'ning o'zi — ma'lumot
+bazasi sahifasi hamon tashqi brauzerda ochiladi, `launcher/server.go`dagi
+havolalar orqali); GUI build uchun alohida `build.bat`/`Makefile` maqsadi
+(hozircha qo'lda, yuqoridagi buyruq bilan); OneBase'dagi kabi bir nechta
+izolatsiyalangan oyna/profil (bir kompyuterda bir nechta foydalanuvchi) —
+ATAYLAB qurilmagan, hozircha kerak emas deb topildi; `standalone`/`irmoqapi`
+ning o'ziga ham xohlasa shu naqsh qo'shilishi mumkin (hozircha faqat
+Launcher'da, chunki OneBase'da ham aynan shu — bazaning o'zi emas,
+LAUNCHER native oyna oladi).
+
+## `standalone`ga ham native WebView2 oyna qo'shildi — "битта exe" so'roviga javob (2026-09-27)
+
+Foydalanuvchi "виндовс гуилик битта exe килиб берсанг" so'radi — Launcher
+(faqat baza ro'yxati) emas, DEMO DASTURNING O'ZI (sxema o'rnatilgan,
+bosib ochilganda darhol IRMOQ interfeysi ko'rinadigan) kerak edi.
+
+`standalone/window_default.go`/`window_webview.go` — `launcher/window_*.go`
+bilan AYNAN bir xil naqsh (ataylab nusxa, peer paket), `nativeWindowSupported()`/
+`openNativeWindow()`. `standalone.Main()`ga (faqat CLI darajasida, `Run()`ning
+o'zi O'ZGARMADI — mavjud testlar buzilmadi) bitta shart qo'shildi: agar
+`-tags webview` bilan yig'ilgan bo'lsa, server fonda ishga tushadi, tayyor
+bo'lgach native oyna ASOSIY goroutine'da ochiladi (`http://<addr>`ga
+Navigate) va OYNA YOPILGUNCHA bloklaydi; yopilsa — `ctx` bekor qilinadi,
+`Run()` o'zining odatdagi graceful shutdown yo'lidan o'tadi.
+
+**Qurish** (`cmd/irmoq-build` HALI bu bosqichni bilmaydi — u doim
+`CGO_ENABLED=0` bilan yig'adi, ataylab o'zgartirilmadi; GUI variant
+HOZIRCHA qo'lda, `irmoq-build`ning o'zi qurgan generatsiya qilingan
+main.go naqshini takrorlab):
+
+```
+mkdir cmd/irmoq-demo-gui && cp -r cmd/irmoqdemo/schema cmd/irmoq-demo-gui/
+# main.go: //go:embed all:schema + standalone.Main(schemaFS, "schema")
+CGO_ENABLED=1 CC=<mingw64>/gcc.exe go build -tags webview \
+  -ldflags="-H windowsgui" -o dist/IRMOQ-Demo-GUI.exe ./cmd/irmoq-demo-gui
+rm -rf cmd/irmoq-demo-gui  # vaqtinchalik, repoga KIRITILMAYDI
+```
+
+Muvaffaqiyatli yig'ildi (31 MB), ishga tushirildi, **PrintWindow Win32
+API orqali** (oddiy `SetForegroundWindow`+ekran skrinshoti ISHONCHSIZ
+chiqdi — fokus boshqa oynaga o'tib ketishi mumkin, birinchi urinishda
+aynan shu sabab bilan noto'g'ri oyna suratga tushdi) haqiqiy skrinshot
+olindi: to'liq IRMOQ demo interfeysi ("Главная", "Консоль запросов",
+Справочники/Документы/Регистры menyulari) native oynada, brauzersiz.
+
+Standart (CGO'siz) build va barcha `standalone` testlari qayta tasdiqlandi
+— o'zgarishsiz o'tadi.
+
+**Hali ochiq**: `irmoq-build` CLI'ning o'ziga `-tags webview` opsiyasini
+qo'shish (hozircha qo'lda takrorlanadigan qadam); GUI build uchun
+`build.bat`/skript (OneBase'dagi kabi ikki bosqichli, GCC topilmasa
+fallback bilan).
+
+## Native oyna: HAQIQIY sabab topildi — "port band" xatosi jim yo'qolib ketardi (2026-09-27)
+
+Foydalanuvchi debug (konsol) build orqali aniq xato oldi: `XATO: 127.0.0.1:8080
+manzilini tinglab bo'lmadi (port band emasmi?): ... bind: Only one usage of
+each socket address...`. Demak avvalgi "WebView2 Runtime yo'q" gumoni
+NOTO'G'RI edi (foydalanuvchi OneBase'ning `.exe`sini o'sha kompyuterda
+sinab ko'rgan — u ishlagan, demak runtime bor edi). Haqiqiy sabab: `-H
+windowsgui` bilan yig'ilgan `.exe`da KONSOL UMUMAN yo'q — `net.Listen`ning
+"port band" xatosi `fmt.Fprintf(os.Stderr, ...)`ga yozilardi, lekin buni
+HECH KIM ko'rmasdi (stderr hech qaerga bog'lanmagan) — foydalanuvchi "hech
+narsa chiqmadi" deb o'ylagan.
+
+### Tuzatish 1 — MessageBox (Win32, CGO'siz)
+
+`standalone/window_webview.go`ga `showErrorBox(title, msg string)` —
+`syscall.NewLazyDLL("user32.dll")` orqali (webview_go'dan MUSTAQIL, CGO
+kerak emas) — GUI yo'lidagi ISTALGAN startup xatosi endi MessageBox orqali
+ham ko'rinadi, konsol yo'qligidan qat'iy nazar. `window_default.go`da
+bo'sh no-op (u yerda konsol allaqachon bor).
+
+### Tuzatish 2 — port band bo'lsa avtomatik dinamik portga o'tish
+
+Agar `-addr` ANIQ berilmagan bo'lsa (yangi `flags.Visit` orqali aniqlash)
+va xato aynan "port band" bo'lsa — `standalone.Main()` avtomatik
+`127.0.0.1:0` (OS o'zi bo'sh port tanlaydi) bilan QAYTA urinadi
+(`runAndWaitReady` yangi helper funksiyasi). Foydalanuvchi `-addr` bergan
+bo'lsa — bu HURMAT qilinadi, avtomatik almashtirilmaydi.
+
+### Ishlab chiqarish paytida topilgan IKKINCHI, chuqurroq Go/Windows xatosi
+
+Birinchi implementatsiya `errors.Is(err, syscall.EADDRINUSE)` bilan "port
+band"ni aniqlamoqchi bo'ldi — lekin bu HECH QACHON `true` bermadi (real
+port-band holatida qo'lda sinab TOPILDI: PowerShell orqali portni band
+qilib, GUI'ning o'zi "IRMOQ - ishga tushmadi" MessageBox'ini ko'rsatgani,
+dinamik portga hech qachon o'tmagani orqali). Sabab — bir martalik
+tekshiruv dasturi bilan TASDIQLANDI: Go'ning `syscall.EADDRINUSE`
+doimiysi Windows'da xom WinSock xato kodiga (`WSAEADDRINUSE = 10048`)
+TENG EMAS — Go POSIX-emulyatsiya uchun butunlay boshqa, katta qiymat
+(536870914) ishlatadi. `net.Listen`ning haqiqiy xato zanjiri (`*net.
+OpError -> *os.SyscallError -> syscall.Errno(10048)`) shu sababli
+`errors.Is`orqali HECH QACHON mos kelmaydi.
+
+Tuzatish: `standalone/addrinuse_windows.go` (`//go:build windows`) — xom
+errno qiymatini (10048) TO'G'RIDAN-TO'G'RI solishtiradi (`errors.As` bilan
+zanjirni ochib); `standalone/addrinuse_other.go` (`//go:build !windows`)
+— boshqa platformalarda oddiy `errors.Is` yetarli (POSIX'da bu ikkalasi
+mos keladi).
+
+### Qayta sinov — HAQIQIY port band holatida
+
+PowerShell'da `TcpListener` bilan 127.0.0.1:8080 band qilinib (tasdiqlash
+fayli bilan sinxronlashtirilib), `IRMOQ-Demo-GUI.exe` ishga tushirildi:
+avtomatik `127.0.0.1:24689`ga o'tdi, native oyna to'liq ishlab ochildi
+(`MainWindowTitle: "IRMOQ"`, haqiqiy API so'rovlari log'da ko'rindi).
+Standart (CGO'siz) build va `standalone` testlari qayta tasdiqlandi.
+
+**Saboq (loyihaning "SINAB ANIQLANGAN fakt, taxmin emas" intizomiga yana
+bir dalil):** "matn sifatida to'g'ri ko'ringan" kod (`errors.Is(err,
+syscall.EADDRINUSE)`) HAQIQIY port-band holatida sinalmaguncha noto'g'ri
+ekani aniqlanmadi — bu ikkinchi marta shu sessiyada (birinchisi —
+migratsiya'dagi `;` normalizatsiya bug'i) xuddi shu naqsh bilan topildi.
+
+## `irmoq-build -gui` — sxemadan native oynali .exe (2026-10-01)
+
+Oldingi "Hali ochiq" bandi yopildi: `irmoq-build -schema <papka> -gui` sxemani
+`-tags webview`, `CGO_ENABLED=1`, `-ldflags=-H windowsgui` bilan yig'adi —
+natija brauzersiz, WebView2 oynali bitta .exe. Standart (`-gui`siz) oqim
+o'zgarmadi: `CGO_ENABLED=0`, kross-kompilyatsiya ishlaydi.
+
+- `cmd/irmoq-build/gui.go` `guiToolchain`: CGO kross-kompilyatsiya qilinmaydi
+  (maqsad = joriy OS/arxitektura, aks holda aniq xato); hozircha faqat Windows;
+  C kompilyator tartibi: `CC` muhit o'zgaruvchisi -> PATH'dagi `gcc` -> winget
+  WinLibs papkasi (o'rnatilgandan keyin terminal hali PATH'ni yangilamagan
+  holat) -> aniq o'rnatish ko'rsatmasi bilan xato.
+- Testlar: `TestGuiToolchain_RejectsCrossCompile`, `TestBuild_Gui` (haqiqiy
+  yig'ish; gcc yo'q bo'lsa o'tkazib yuboriladi; ishga tushirilmaydi — oyna ochadi).
+- Hali yo'q: Linux/macOS (WebKitGTK/WKWebView) uchun `-gui`; Launcher'ning o'zini
+  ham `irmoq-build` orqali yig'ish (hozircha qo'lda `-tags webview` buyrug'i).
+
+## OneBase (ivanarama/onebase, 2026-09-19..30) bilan solishtirish va qabul qilingan tuzatishlar (2026-10-01)
+
+Ibrohim "onebase" deganda aynan `github.com/ivanarama/onebase` loyihasini nazarda tutadi (`_git_backup/ext/onebase` —
+fetch qilingan nusxa, 4519 yangi commit). Solishtirishdan keyin, "2-7 gacha savolsiz bajar" ko'rsatmasi bilan quyidagilar
+qilindi (har biri alohida commit, testlar bilan):
+
+1. **`recorder_id` indeksi** — registr va ledger jadvallarida (PG+SQLite DDL): Unpost'dagi `DeleteWhere(recorder_id)` butun
+   jadvalni skanlamasin. `metadata.StorageFormat` "3" (tartibli raqam, pastga qarang).
+2. **PostgreSQL ulanish puli** — `storage/postgres.Open`: MaxOpen 25, MaxIdle 10, lifetime 30 daq; `IRMOQ_PG_MAX_CONNS` bilan.
+3. **FK xatosi maydon va qiymatni nomlaydi** — `storage.RefError` (`errors.Is(ErrBadReference)`; moslik uchun `ErrNotFound` ham true);
+   PG `Detail`dan (server tilidan mustaqil) ustun/qiymat/jadval, SQLite'da `PRAGMA foreign_key_list` + mavjudlik so'rovi
+   (`explainFK`). API: 400 `bad_reference` (avval 404 edi), 4 tilda `err.bad_reference`.
+4. **Login himoyasi** — API va Launcher: IP bo'yicha 5 noto'g'ri urinishdan keyin 1 daqiqa blok (429 `rate_limited`, `Retry-After`),
+   tana <= 4 KB, parol <= 72 bayt (bcrypt), login <= 128, yangi parol >= 8 belgi, mavjud bo'lmagan login uchun ham bcrypt xarajati
+   (vaqt orqali sezdirmaslik). `launcher/loginlimit.go` — `api/loginlimit.go`ning ataylab nusxasi (paketlar bir-birini import qilmaydi).
+5. **SQLite zaxira va tiklash** — `storage/sqlite/backup.go` (`VACUUM INTO`, butunlik tekshiruvi, `Rotate`, `Restore` joriy bazani
+   `.before-restore-<vaqt>` ga suradi, IRMOQ bazasi ekanini tekshiradi); `-backup <fayl|papka>`, `-backup-keep N`, `-restore <fayl>` —
+   `standalone` .exe va `irmoqapi -backend sqlite`da. PostgreSQL uchun pg_dump. **Hali yo'q:** API/UI tugmasi, rejalashtirilgan avto-zaxira.
+6. **Saqlash formati tartibli raqam** — baza `irmoq_meta.storage_format` ga yozadi; dastur o'zidan YANGIROQ formatdagi bazani ochmaydi
+   va TEGMAYDI (aks holda eski dastur uni "migratsiya qilib" buzardi). Yozuvi yo'q (eski) baza ochiladi va belgilanadi.
+7. **`choice_filter`** (faqat `type: ref` -> Catalog, interfeys yordamchisi, saqlashda tekshirilmaydi): `choice_filter: [{field, equals_field | value}]`
+   — metadata Link'da tekshiriladi (nishon rekviziti bor, `equals_field` — shu guruhdagi boshqa maydon), `/metadata`da beriladi, UI ro'yxatni
+   toraytiradi (sarlavha va tabel qatori), bog'lovchi o'zgarsa mos kelmagan tanlov tozalanadi. Brauzerda tasdiqlandi.
+
+**OneBase'dan HALI olinmaganlar (keyingi nomzodlar):** `datetime` hisobot parametri (bizda timestamp kiritish allaqachon vaqtni oladi — tekshirib ko'rish
+kerak), bosma shablonni Excel'dan import (excelize kerak), parol siyosati interfeysdan / TOTP / OIDC, RLS va rollar (§6.6/§26 bilan birga),
+`refresh_on` dashbord vidjetlari, `ПередЗакрытием`/yopishda tasdiq, serverda qidiruvli tanlov oynasi, qo'shimcha til paketi (`be`), `CheckRefs`
+(registr o'lchovlaridagi havolalar yaxlitligini tekshirish buyrug'i).
+
+## RBAC birinchi versiyasi: rollar, foydalanuvchilar, obyekt darajasidagi ruxsatlar (2026-10-01)
+
+AskUserQuestion — tanlangan ko'lam: **"Obyekt darajasi + foydalanuvchilar"** (rad etilgan: RLS bilan birga; faqat foydalanuvchilar).
+OneBase `roles/<rol>.yaml` namunasi (OneBase — asosiy namuna), lekin ingliz kalitlari.
+
+- **`kind: role`** (`metadata/role.go`): `permissions: {catalogs|documents|registers|info_registers|accounting_registers|charts|reports|dashboards:
+  {Nom|"*": [amallar]}, system: [query]}`. Amallar: read/write (hujjatda + post = o'tkazish VA bekor qilish), reports/dashboards — run.
+  Link'da obyekt nomlari tekshiriladi; `admin` nomi zaxiralangan (ichki, hamma narsaga ruxsat). Bazada saqlanmaydi; `roles/` bo'lmasa hech narsa o'zgarmaydi.
+- **Foydalanuvchilar** (`api/auth_handler.go`, `api/users.go`): `UserEntry{hash, roles, disabled}`; eski format (login -> oddiy bcrypt) o'qilganda admin
+  deb olinadi. Fayl: `Server.AuthPath` (standalone: `<baza>.auth.json`) yoki `SchemaDir/auth.json`; atomik yozuv, 0600. Fayl yo'q/bo'sh — OCHIQ rejim
+  (avvalgidek, hamma narsaga ruxsat). Birinchi yaratilgan foydalanuvchi majburan admin va kirishni yoqadi. Oxirgi faol adminni o'zgartirib/o'chirib bo'lmaydi
+  (409 `last_admin`). Bloklangan/o'chirilgan foydalanuvchining mavjud sessiyasi ham yaroqsiz (har so'rovda tekshiriladi).
+- **Ruxsat tekshiruvi** (`api/authz.go`): `r.Pattern` + metod -> (guruh, obyekt, amal); ro'yxatda YO'Q marshrut faqat admin uchun (xavfsiz standart).
+  `/metadata` javobi foydalanuvchiga ruxsat etilmagan obyektlarni chiqarib tashlaydi va `me{name,admin,query,auth_enabled}` beradi. So'rov konsoli
+  (`/query`) — alohida `system: [query]` ruxsati (u obyekt ruxsatlarini aylanib o'tadi). `/users`, `/roles`, `/configurator/*` — admin.
+- **Yangi endpoint'lar**: `GET/POST /users`, `PUT/DELETE /users/{nom}`, `GET /roles`, `GET /auth/me`, `POST /auth/password`; xato kodlari `auth_required` (401),
+  `login_failed` (401), `forbidden` (403), `last_admin` (409) — 4 tilda.
+- **UI**: kirish oynasi (avvalgi `prompt("admin")` o'rniga — login + parol), sarlavhada foydalanuvchi va "Chiqish", admin uchun "Foydalanuvchilar" sahifasi
+  (yaratish/rollar/bloklash/o'chirish/parol tiklash), hamma uchun "Mening hisobim" (parol almashtirish), ruxsati yo'q bo'limlar menyudan chiqariladi.
+  Brauzerda tasdiqlandi (birinchi foydalanuvchi -> kirish oynasi -> noto'g'ri parol -> omborchi roli faqat o'z bo'limlarini ko'radi).
+- **standalone**: endi u ham kirishni qo'llab-quvvatlaydi; `-backup`/`-restore` foydalanuvchilar faylini ham saqlaydi/tiklaydi.
+- Demo: `roles/storekeeper.yaml`, `roles/accountant.yaml`. Testlar: `metadata/role_test.go`, `api/rbac_test.go` (to'liq oqim: ruxsat matritsasi, metadata
+  filtri, bloklash, oxirgi admin, parol; eski auth.json), `standalone` (zaxira auth bilan).
+- **Hali yo'q**: qator darajasi (RLS, `row_access`), maydon maskalash, Launcher'dagi bazalar uchun foydalanuvchilar, TOTP/OIDC, parol siyosati interfeysdan,
+  sessiyalar diskda (restartda hamma qayta kiradi), rol o'zgarishi YAML'da — Konfigurator formasi yo'q (faqat YAML), hisobot/dashbord ichidagi vidjetlar uchun
+  alohida tekshiruv (vidjet hisobotiga `reports.run` kerak).
+
+## Uzluksiz (gapless) hujjat raqami: `numbering.assign: post` QURILDI (2026-10-02)
+
+Ibrohim "давом эт" dedi; Deferred'dagi §6.2 qismi (qonuniy uzluksiz raqam — Fransiya/Italiya/Saudiya) yopildi. `numbering: {assign: post}`
+(standart `create` — avvalgidek): raqam yaratishda EMAS, o'tkazish tranzaksiyasining eng oxirgi qadamida (`posting.postAttempt`, `tx.NextNumber`,
+davr kaliti — `Input.Period`) ajratiladi. Natija: muvaffaqiyatsiz o'tkazish (Rollback) raqam sarflamaydi — teshik yo'q; qoralama raqamsiz
+(`number` NULL, DDL'da `UNIQUE` NOT NULL'siz — ikkala backend); Unpost raqamni qaytarmaydi, qayta o'tkazishda u o'zgarmaydi va yangisi berilmaydi.
+`Result.Number` va Post javobida `number` (faqat shu o'tkazishda berilgan bo'lsa). Demo: `Expense` (`XAR-`).
+**Cheklov:** o'tkazilgan va keyin o'chirishga belgilangan hujjat raqami hisoblagichda "band" qoladi (qonun ham shuni talab qiladi, lekin
+uzilishsizlik faqat bekor qilinmagan hujjatlar uchun kafolatlanadi — bekor qilish hujjatlari qoidasi alohida qaror).
+Testlar: `metadata/numbering_test.go` (`_Assign`), `api/gapless_number_test.go` (SQLite + Postgres).
+
+## RBAC: qator darajasi (RLS) QURILDI (2026-10-02)
+
+Ibrohim "RBAC'ning qolgan qismi (RLS)"ni tanladi. Rol YAML'ida `row_access: {catalogs|documents: {Obyekt: [{field, value | user_attr}]}}`;
+foydalanuvchida `attrs` (auth.json, `POST/PUT /users`, Foydalanuvchilar sahifasida "Atributlar": har qatorda `nom=qiymat`). Maydon string/ref/enum
+(tenglik) — Link'da tekshiriladi (`metadata.RowRule`, `linkRowRules`). Demo: `roles/regional_seller.yaml` (Sale faqat o'z `customer`i).
+- **Qoidalar**: bir obyekt qoidalari — VA; foydalanuvchining bir necha roli — YOKI (bitta ruxsat beruvchi rol cheklovsiz bo'lsa — cheklov yo'q).
+  YOKI faqat BITTA umumiy maydon bo'yicha birlashadi (`OpIn`); aks holda 403 (fail-closed, `errRowConflict`). Foydalanuvchida kerakli atribut yo'q —
+  shu rol ruxsati bekor (ro'yxat bo'sh).
+- **Qayerda** (`api/rls.go`): ro'yxatlar (SQL sharti), `withAuth`da id'li marshrutlarning hammasi (o'qish/o'zgartirish/o'tkazish/belgilash/holat) —
+  doiradan tashqari yozuv 404 (mavjudligi oshkor bo'lmaydi), yaratish va yozuvni doiradan chiqaradigan o'zgartirish — 403, `based-on` manbasi.
+- **Qamrovdan TASHQARI (ataylab, hujjatlashtirilgan)**: registrlar, ledger, hisobotlar, dashbordlar, so'rov konsoli, `based_on` skriptidagi `query.run` —
+  ular agregat beradi; cheklangan foydalanuvchiga ularni (va `system: [query]`ni) bermang. Maydon maskalash (yashirish) — yo'q.
+- `postgres.buildWhere`: `OpIn` endi `[]string`ni `pq.Array` + `col::text = ANY($n)` bilan beradi (avval PostgreSQL'da ishlamasdi, ishlatilmagan edi).
+- Testlar: `metadata/role_test.go` (`_RowAccess`), `api/rls_test.go` (SQLite + Postgres), `storage/postgres` `_Find_OpIn`.
+**Hali yo'q**: registr/hisobot darajasidagi RLS, maydon maskalash, Konfiguratorda rol formasi, TOTP/OIDC, sessiyalarni diskda saqlash.
+**Muhit saboqi**: bash heredoc ichidagi python `open(...,'w')` Windows'da satr oxirini CRLF qiladi va `\n` ni haqiqiy yangi qatorga aylantiradi —
+fayllarni Write/Edit bilan yozing yoki `newline=''` bering.
+
+## RLS kengaytmasi: registrlar va hisobotlar (2026-10-02)
+
+`row_access` endi `registers` va `info_registers` uchun ham (qoidalar faqat O'LCHOV maydonlari bo'yicha, string/ref/enum — Link'da tekshiriladi;
+resurs bo'yicha rad etiladi). Qo'llanadi (`api/rls.go`): registr harakatlari (`Find`), qoldiq ro'yxati/aylanma/davr aylanmasi (doira o'lchov-filtriga
+aylanadi, mijoz filtri bilan birlashadi; cheklangan maydonni boshqa qiymatga filtrlasa — bo'sh), kalitli qoldiq so'rovi (begona kalit — 403),
+ma'lumot registri ro'yxati/yozish/slice-last, manbali hisobotlar (Register/Catalog/Document/InformationRegister/RegisterTurnover — manba obyektining
+doirasi bilan hisoblanadi, shuning uchun dashbordlar ham avtomatik). Registr va hisobotlarda doira faqat BITTA VA-to'plam (bir nechta cheklovchi rol —
+403 `errRowConflict`; ro'yxatli catalog/document'da OpIn bilan birlashadi).
+**Fail-closed**: `so'rov tilidagi hisobot` (`query:`) va so'rov konsoli (`POST /query`) qator cheklovi bor (har qanday `row_access`li roli bor)
+foydalanuvchiga 403 — ular RLS'ni aylanib o'tadi. Ledger/buxgalteriya registri (subconto JSON) va `query.run` skriptlari (ishonchli sxema kodi) qamrovdan tashqari.
+Demo `RegionalSeller`: Sale — o'z `customer`i, Stock + hisobotlar — o'z `item`i. Testlar: `api/rls_test.go` (`_RegistersAndReports`, SQLite + Postgres),
+`metadata/role_test.go`.
+**Hali yo'q**: ledger RLS (hisob/subconto bo'yicha), registr atributlari bo'yicha cheklov, bir nechta cheklovchi rolni registrda birlashtirish, maydon maskalash.
+
+## RLS: buxgalteriya registri, maydonni yashirish; TOTP; OIDC/SSO (2026-10-02)
+
+Ibrohim "RBAC'ning qolgan qismi"ni to'liq so'radi (ledger RLS, maydon maskalash, TOTP/OIDC) — hammasi qurildi.
+
+- **Ledger RLS** (`api/rls_ledger.go`): rolda `row_access: {accounting_registers: {Journal: [{accounts: ["9400", "acc_2910"]}, {accounts_attr: my_accounts}]}}`
+  (hisob kodi/nomi/ID; guruh — avlodlari bilan; `accounts_attr` — foydalanuvchi atributi, vergul bilan). Provodka ko'rinadi, agar debet YOKI kredit hisobi
+  ruxsat etilganlardan (`storage.OpAnyOf` — yangi YOKI sharti, ikkala backend). Balans/aylanma faqat ruxsat etilgan hisoblar uchun (aks holda 403;
+  aylanmada hisob ko'rsatilmasa — avtomatik toraytiriladi), manba `AccountingRegister` bo'lgan hisobotlar ham. Ro'yxatda provodkaning ikkinchi tomoni
+  ham ko'rinadi (qabul qilingan kelishuv). Demo: `roles/expense_accountant.yaml`.
+- **Maydonni yashirish** (`api/mask.go`): rolda `hidden_fields: {catalogs|documents|info_registers: {Obyekt: [maydon]}}` — javoblardan (ro'yxat, bitta yozuv,
+  `/metadata`, forma guruhlari) olib tashlanadi, yozishga urinish 403, uni ishlatadigan manbali hisobot 403. Maydon yashirin, agar o'qishga ruxsat beruvchi
+  BARCHA rollar yashirsa. Demo: `roles/items_clerk.yaml`. `restricted()` endi `hidden_fields` ni ham hisobga oladi (so'rov tili/konsoli berilmaydi).
+- **TOTP** (`api/totp.go`, RFC 6238, faqat stdlib): `POST /auth/totp/setup|enable|disable`, login `code` (yo'q bo'lsa 401 `totp_required`), replay himoyasi
+  (oxirgi qadam), admin `PUT /users/{n} {"reset_totp": true}`. UI: login oynasida kod maydoni, "Mening hisobim"da yoqish/o'chirish. RFC vektori testda.
+- **OIDC/SSO** (`api/oidc.go`, faqat stdlib): `oidc.json` (auth.json yonida; gitignore'da) — authorization code + PKCE (S256), discovery, JWKS (RS256, `none`
+  rad etiladi), iss/aud/exp/nonce, `allowed_email_domains`, `auto_create` + `default_roles` (admin bo'lishi mumkin emas), parolsiz (Hash bo'sh) foydalanuvchi,
+  bloklanganlar kirmaydi, auth yoqilmagan bo'lsa rad etiladi. Token UI'ga `#oidc_token=` bilan qaytadi. Soxta IdP bilan testlangan (`api/oidc_test.go`).
+  Qamrovdan tashqari: ES256/PS256, refresh token, single logout, guruh claim -> rol.
+
+## 6 ta `kind:` storage/API qatlami QURILDI (2026-10-02)
+
+Ibrohim "3 ni to'liq bajar" dedi. Natija: API 12/13 kind'ni qamraydi (`subconto_type` — lug'at). Har biri alohida commit, testlar SQLite + Postgres'da.
+
+1. **Task** (`task_<Nom>` jadvali: katalogga o'xshash + `completed`; `/tasks/...` CRUD, `complete`, `deletion-mark`; UI "Topshiriqlar"). Rol: `tasks: [read, write]`.
+2. **Processor** (bazada saqlanmaydi; `POST /processors/{n}/run`; Tengo: `params`, `catalogs.<Nom>.add({...})` BUFER — ishlov tugagach bitta tranzaksiyada yoziladi,
+   `log(...)`, `query`, `decimal`, `reject`; registr/hujjat yozish YO'Q). UI: forma + natija. Rol: `processors: [run]`. `businesslogic/processor.go`.
+3. **ПВХ** (`ref: ChartOfCharacteristics.X`): FK emas — ona jadvalning shu maydon nomli ustuni kanonik JSON (PG JSONB, SQLite matn; `DEFAULT '{}'`, ixtiyoriy).
+   API: yozishda obyekt (xususiyat turlari tekshiriladi, decimal MATN), o'qishda obyekt; `/metadata`da `chars`; UI: xususiyatlar sub-formasi. Qamrov: Catalog, Task,
+   Document sarlavhasi, ma'lumot registri. Skriptda hujjat sarlavhasidagi ПВХ maydoni hozircha JSON matn. GIN indeks va xususiyat bo'yicha filtr — yo'q.
+   (Eski dizayndagi alohida `<field>_values` ustuni o'rniga maydon nomining o'zi ishlatildi — FK yo'qligi uchun ikki ustun kerak emas.)
+4. **ПВР + Регистр расчета**: `calc_<Nom>` jadvali (Append-Only, faqat recorder_id bo'yicha o'chirish; `calculation_type` CHECK; davr CHECK), hujjat `post_calc_registers`
+   + `calculations.<Nom>.add({calculation_type, period_start, period_end, ...})`, Unpost o'chiradi. Siqib chiqarish (Displaces) hisobi `GET .../effective` (guruh —
+   `displace_by` rekvizitlari; `registered_before` — Перерасчет ko'rinishi), bazaviy davr yig'indisi `/base` (aniq decimal), tur formulasi `POST /evaluate` va skriptda
+   `calculations.<Nom>.evaluate(type, input)` (formula: `input` -> `result`). UI: "Hisob-kitob registrlari". Rol: `calc_registers: [read]`.
+   Demo: `PayrollTypes`/`Payroll`/`Accrual` (+`Employees`). Qamrovdan tashqari: avtomatik qayta hisoblash, chegaralarning ko'chma siqib chiqarilishi.
+5. **ChartOfAccountsMapping runtime**: `GET /chart-mappings/{n}/translate?ledger=&aggregate=` — manba reja provodkalari nishon rejaga (N:1, ixtiyoriy Tengo skripti:
+   `entry`, `emit({...})` — bo'lish), BAZAGA YOZILMAYDI (hisobot). Dasturda qo'shilgan (nomsiz) hisobga tegadigan provodka `untranslated`. Demo: `IFRS` + `NationalToIFRS`.
+   `businesslogic/mapping.go`. Rol: `mappings: [run]`.
+
+Eslatmalar: `.gitignore`ga `auth.json`/`oidc.json` qo'shildi (qa serveri sxema papkasiga auth.json yozgan edi — o'chirildi, commit'ga tushmagan).
+Brauzerda (tizim Chrome) tasdiqlandi: kalc/mapping/task/processor/ПВХ sahifalari, TOTP login oqimi. Hali yo'q: ПВХ/Task/Processor Konfigurator formalari (faqat YAML),
+mapping natijasini tarjima qilingan leder'ga yozish, `audit_trail`.
+
+## Etishmayotganlar: ПВХ filtri + GIN, audit_trail (2026-10-02)
+
+- **ПВХ xususiyati bo'yicha filtr**: `?properties.color=red` (enum/string/decimal MATN/bool/int; xususiyat turiga ko'ra qiymat tahlili, noma'lum — 400).
+  `storage.OpJSONHas` (PG: `col @> {"k": v}`, SQLite: `json_extract(col, '$."k"') = ?`); PostgreSQL'da ПВХ ustunlariga GIN (`jsonb_path_ops`) indeks avtomatik.
+  Decimal xususiyat YOZILGAN matn bilan solishtiriladi ("2.500" != "2.5").
+- **audit_trail** (noperiodik ma'lumot registri; avvalgi "DDL rad etadi" olib tashlandi): trigger o'rniga ILOVA darajasida (ikkala backend, foydalanuvchi nomini
+  bilish uchun). `Engine.Upsert` audit yoqilgan jadvalda BITTA tranzaksiyada: eski qator (PG: FOR UPDATE) -> upsert -> yangi qator -> farq -> `sys_audit_log`
+  (`id, table_name, record_pk, action INSERT|UPDATE, diff {ustun: {old,new}}, user_name, created_at`). O'zgarishsiz upsert yozilmaydi. Jadval Append-Only (`sys_`
+  prefiksi `isAppendOnly`'da: Update/DeleteWhere -> ErrAppendOnly). Foydalanuvchi: `storage.WithAuditUser(ctx, nom)` (`withAuth` o'rnatadi). `ConfigureTotals` auditli
+  jadvallarni belgilaydi. O'qish: `storage.AuditReader.ListAudit`; `GET /api/v1/info-registers/{n}/audit` (FAQAT admin: eski qiymatlar/yashirin maydonlarni ochadi);
+  UI: registr sahifasida "Tarix" jadvali. Demo: `ItemDefaultUnit`. transfer `sys_audit_log`ni ham ko'chiradi. **Yo'q:** oylik partition/BRIN, sovuq arxiv (S3/Parquet),
+  DELETE yozuvlari (noperiodik registr qatorini o'chirib bo'lmaydi), boshqa jadvallar uchun audit.
+- **Muhit**: C: diski to'ldi (go build cache) — `GOCACHE`/`GOTMPDIR`/`TEMP`ni E:\ ga yo'naltiring (`E:\gocache`, `E:\gotmp`).
+
+## Ledger RLS subkonto bo'yicha; Konfigurator yangi kind'lari (2026-10-02)
+
+- **Ledger RLS, subkonto**: `row_access.accounting_registers.<Reg>: [{subconto: {Counterparties: "<id>"}} | {subconto_attr: {Counterparties: customer}}]` (aynan BITTA tur).
+  Provodka ko'rinadi, agar debet YOKI kredit subkontosida shu tur qiymati teng (`storage.OpJSONHas` + `OpAnyOf`; ro'yxat va manbali hisobot). Aylanma-saldo shu
+  subkonto filtri bilan (faqat bitta subkonto qoidasi va hisob qoidasiz bo'lsa; mijoz begona qiymat filtrlasa — bo'sh; murakkab birlashma 403). Hisob balansi (`/balances`)
+  subkonto bo'yicha cheklangan foydalanuvchiga 403 (balans subkontoni bilmaydi). Demo: `roles/counterparty_accountant.yaml`. Qoidalar bir ro'yxatda YOKI bilan.
+- **Konfigurator**: daraxtda task, processor, ПВХ, ПВР, hisob-kitob registri, mapping va rollar; `POST /configurator/objects {kind, name}` shablonlari
+  (task, processor, chart_of_characteristics, role) — yoziladi, sxema tekshiriladi, xatoda fayl o'chadi.
+
+## Mapping materialize va Перерасчет (2026-10-02)
+
+- **Mapping materialize** (`api/mappings_materialize.go`): `POST /chart-mappings/{n}/materialize {ledger, into, from?, to?}` (faqat admin) — manba leder provodkalari
+  translate qoidasi bilan tarjima qilinib, nishon leder'ga (mapping.target_chart'ga bog'langan; resurslari manba resurslarini qamraydi, rekvizitlari manbada bor) yoziladi:
+  `recorder_id` = manba hujjat, `recorder_type` = `mapping:<Nom>`, subkonto o'zgarishsiz. Nishon hisob talab qilgan subkonto manbada yo'q bo'lsa — `untranslated`.
+  IDEMPOTENT: shu mapping avval yozgan qatorlar davr ichida recorder bo'yicha o'chiriladi (Append-Only istisnosi), keyin yangilari yoziladi — bitta tranzaksiya, ltotals yuritiladi.
+  Manba hujjat Unpost qilinsa nishon qatorlar o'zi o'chmaydi — qayta materialize kerak. Demo: `JournalIFRS` (IFRS rejasi). UI: "Jurnalga yozish" tugmasi.
+- **Перерасчет** (`api/calcrecalc.go`): tur YAML'ida `prorate: true` — yozuv summasi haqiqiy (siqib chiqarilmagan) davrga mutanosib: maqsad = summa × (haqiqiy soniyalar / to'liq soniyalar)
+  (decimal aniq, resurs shkalasiga yaxlitlanadi). `POST /calc-registers/{n}/recalculate {registration_period?, from?, to?}` (faqat admin): hisobdagi summa (yozuv + tuzatishlar)
+  maqsaddan farq qilsa, TUZATISH yozuvi QO'SHILADI (`source_id` = asl yozuv, `recorder_type` = `recalc`, `registration_period` = so'ralgan vaqt, manfiy ham mumkin); takroriy chaqiruv
+  hech narsa yozmaydi (idempotent); siqib chiqaruvchi bekor qilinsa keyingi chaqiruv teskari tuzatish yozadi; asl yozuvi Unpost qilingan (yetim) tuzatishlar o'chiriladi. `calc_` jadvaliga
+  nullable `source_id` ustuni qo'shildi (implicit, YAML'da e'lon qilib bo'lmaydi) — eski bazalar yangi sxema versiyasi bilan rad etiladi/migratsiya talab qiladi. `/base` yig'indisi tuzatishlarni
+  o'z ichiga oladi (= haqiqiy summa). Avtomatik ishga tushirish (post/unpost paytida) QILINMADI — qo'lda/rejalashtirilgan chaqiruv (UI "Qayta hisoblash"); sabab: Unpost/Post tranzaksiyasiga
+  katta qayta hisobni qo'shish xavfli. Demo: `Salary` (`prorate: true`).
+
+## Provodka uchun qoldiqqa asoslangan Smart Retry (2026-10-02) + OIDC guruh -> rol
+
+- **`ledger_balances.<Ledger>.get({account})`** (Tengo): hisob nomi/kodi/ID bo'yicha qoldiq — har resurs uchun `<res>` (Net = debet − kredit), `<res>_debit`, `<res>_credit` (Decimal),
+  provodkasiz hisob — nol. `balances.<Registr>.get` bilan BIR XIL intizom: o'qish tranzaksiyadan oldin, o'qilgan hisoblar qulflanadi (kalit `lockKeysForLedgers` bilan bir xil:
+  `ledger:<Nom>` + account ID), tranzaksiya ichida qayta o'qiladi; farq bo'lsa Smart Retry (butun oqim qaytadan, skript YANGI qoldiqni ko'radi). Kod: `businesslogic/ledgerbalances.go`,
+  `posting/ledgerbalances.go`; `storage.Tx.BatchGetLedgerBalances` (yangi, ikkala backend). Demo: `Settlement` hujjati (zachyot kreditorlik qarzidan oshmasin).
+  Test: `api/ledger_retry_test.go` — o'qish bilan qulf orasida boshqa hujjat qoldiqni o'zgartiradi, qayta urinishda ortiqcha zachyot RAD etiladi (SQLite + Postgres).
+  Eslatma: "Offset" so'rov tilida zaxiralangan so'z — hujjat nomi sifatida ishlatilmaydi.
+- **OIDC guruh -> rol**: `oidc.json`da `groups_claim` + `role_map` {IdP guruhi: rol}; har kirishda SSO-foydalanuvchi (parolsiz) rollari yangilanadi (mos guruh yo'q — `default_roles`),
+  parolli foydalanuvchilarga tegilmaydi, admin'ga xaritalash rad etiladi (`api/oidc.go`, `api/oidc_groups_test.go`).
+
+## Migratsiya: YANGI obyektlar jadvallari (2026-10-02)
+
+`MigrateSchema` (ikkala backend, `migrate_new.go`) endi Catalog/Document'dan tashqari sxemaga YANGI qo'shilgan har qanday obyekt uchun (registr, ma'lumot registri, topshiriq, hisob-kitob
+registri, hisoblar rejasi, leder, jamlanma, audit jurnali, raqam hisoblagichi ...) bazada jadval yo'q bo'lsa `GenerateDDL`dagi CREATE TABLE (+ FK, indeks) ni bajaradi (dry-run ham to'liq reja
+beradi). MAVJUD jadvallarga TEGILMAYDI. Natija: Konfigurator "Play" (`reload`) va `standalone` qayta yig'ish yangi registr/topshiriq/... qo'shilganda 409/rad emas — baza moslashadi.
+`otherDDLChanged`: endi faqat QO'SHILISH ruxsat (mavjud operator o'zgarsa/yo'qolsa — 409); FK cheklov nomidagi tartib raqami (generator sanaydi) solishtirishda e'tiborga olinmaydi
+(`normalizeFKName`), `standalone.otherTablesMatch`: "bazada yo'q" — farq emas. Testlar: `storage/postgres/migrate_new_test.go`, `standalone/migrate_new_test.go`, `api/configurator_newkind_test.go`.
+**Hali yo'q**: mavjud registr/hisoblar rejasi/leder jadvaliga ustun qo'shish, RETYPE, DROP; yangi `totals`ni mavjud registrda yoqish (jadval yaratiladi, SyncTotals ishga tushishda to'ldiradi).
+
+## Migratsiya: mavjud jadvalga ustun qo'shish; Konfigurator rol dizayneri (2026-10-08)
+
+- `MigrateSchema` (ikkala backend, `migrate_new.go`) endi MAVJUD har qanday jadvalga (registr, ma'lumot registri, hisob-kitob registri, leder, topshiriq ...) sxemada yangi qo'shilgan
+  ustunni `ALTER TABLE ADD COLUMN` bilan qo'shadi: har doim NULL qabul qiladi (DEFAULT'siz NOT NULL olib tashlanadi), FK cheklovi qo'shilmaydi. Mavjud ustunga tegilmaydi.
+  Ustunni OLIB TASHLASH / turini o'zgartirish hamon rad etiladi (Play 409, standalone — xato). Solishtirish: `postgres.StmtOnlyAdds` (Play), `columnsSubset` (standalone, `pragma_table_info`).
+- Konfigurator **rol dizayneri**: `GET/PUT /configurator/roles/{nom}` + UI (obyekt x amal matritsasi, tizim ruxsati `query`); server faqat `permissions:` kalitini almashtiradi
+  (row_access/hidden_fields saqlanadi), sxema validatsiyasi bilan, xatoda fayl qaytariladi. Testlar: `storage/sqlite/migrate_columns_test.go`, `api/configurator_role_test.go`.
+- Hali yo'q: Task/Processor/ПВХ vizual formalari (faqat YAML), PostgreSQL uchun ustun-migratsiya testi (kod umumiy, server kerak), qatordagi RLS/hidden_fields rol dizaynerida.
+- **Maydonlar muharriri** (Konfigurator, 2026-10-08): `GET/PUT /configurator/fields/{kind}/{nom}` (kind: task, processor, chart_of_characteristics, catalog) — maydon nomi/turi/uzunligi/aniqligi/havolasi/enum qiymatlari;
+  nom bo'yicha mavjud tugun yangilanadi (id, synonyms, choice_filter saqlanadi), sxema tekshiriladi, xatoda fayl qaytadi. Test: `api/configurator_fields_test.go`; brauzerda tasdiqlandi.
+  Muhit: brauzer sinovi `_git_backup/qa/runqa.mjs` (patchright yo'li CodeGPT kengaytmasi versiyasiga bog'liq — hozir 3.24.77).
+- **Rol dizayneri kengaytmasi** (2026-10-08): `row_access` (RLS: maydon + qiymat | foydalanuvchi atributi; murakkab qoidalar — buxgalteriya registri accounts/subconto — o'zgarishsiz saqlanadi va faqat o'chiriladi) va `hidden_fields` (maydon belgilari). PUT'da kalit yuborilmasa fayldagi qiymat saqlanadi, bo'sh obyekt — kalitni o'chiradi (`setTopKey`).
+- **Maydonlar muharriri kengaytmasi**: obyekt sinonimlari (ru/uz-Cyrl/uz-Latn/en) va ishlov skripti (`script_inline`; `script:` fayl bo'lsa faqat ko'rsatma). ПВХ va ishlov uchun alohida forma shu muharrir orqali (xususiyatlar/parametrlar + sinonim + skript).
+- **Buxgalteriya registri RLS qoidalari rol dizaynerida** (2026-10-08): `accounts` (kod ro'yxati, sxemadagi hisoblar datalist sifatida), `accounts_attr`, `subconto` (tur + qiymat), `subconto_attr` (tur + atribut). GET `ledgers` hisoblar va subkonto turlarini beradi (`roleLedgerInfo`). Dasturda qo'shilgan hisoblar ro'yxatda ko'rinmaydi (qo'lda yoziladi).
+
+## Buzuvchi migratsiya: DROP va RETYPE — opt-in (2026-10-08)
+
+`MigrateSchemaOpts(..., destructive bool)` (ikkala backend, `migrate_destructive.go`; `MigrateSchema` = `destructive=false`). Faqat aniq so'ralganda:
+- **DROP**: GenerateDDL'dagi har jadvalda sxemada yo'q ustun `ALTER TABLE DROP COLUMN` bilan ma'lumoti bilan o'chiriladi (`irmoq_*` xizmat jadvallariga tegilmaydi). Indeks/cheklovda ishtirok etgan ustun SQLite xatosi bilan tugaydi (tranzaksiya bekor).
+- **RETYPE**: PostgreSQL'da `ALTER COLUMN TYPE ... USING col::tur` (tur `format_type` bilan solishtiriladi; qiymat yangi turga o'tmasa xato, hamma narsa bekor). SQLite ustun turini o'zgartira olmaydi — `MigrateRetypeSkipped` sifatida faqat hisobotga yoziladi.
+- Ulanish: Konfigurator `POST /configurator/reload {"allow_destructive": true}` (UI: 409 `schema_db_change` bo'lsa tasdiq oynasi), `standalone -allow-destructive`. Bayroqsiz eski xatti-harakat saqlanadi (409 / rad). Avval zaxira oling (`-backup`). CHECK/indeks o'zgarishlari (ustun bo'lmagan) buzuvchi rejimda ham qo'llanmaydi.
+- Testlar: `storage/sqlite/migrate_destructive_test.go`, `storage/postgres/migrate_new_test.go` (`DropAndRetype`, haqiqiy PostgreSQL 16 bilan o'tdi), `api/configurator_reload_test.go`, `standalone` (`AllowDestructive`).
+
+## SQLite: ustun turini o'zgartirish — jadvalni qayta qurish (2026-10-09)
+
+Buzuvchi migratsiyada (`allow_destructive` / `-allow-destructive`) SQLite endi tur o'zgargan ustunni "faqat hisobot" qilmaydi (`MigrateRetypeSkipped` endi ishlatilmaydi, turi saqlandi): `rebuildTable` — kerakli `CREATE TABLE` bilan `<jadval>__rebuild`, umumiy ustunlarni ko'chirish (decimal ustun `irm_dec_fmt` bilan yangi shkalaga), eskisini o'chirish, qayta nomlash, jadval indekslarini qayta yaratish. FK qayta qurish uchun o'chiriladi: `MigrateSchemaOpts` destructive rejimda bitta ulanishda `PRAGMA foreign_keys=OFF` -> tranzaksiya -> `PRAGMA foreign_key_check` (buzilish bo'lsa xato, hammasi bekor) -> Commit -> `foreign_keys=ON`. Yangi turdagi CHECK (masalan decimal shakli) ko'chirishda tekshiriladi: sig'maydigan qiymat - xato va jadval o'zgarmaydi. Test: `TestSQLite_MigrateSchema_RetypeRebuildsTable`. Hali yo'q: boshqa jadvallarning indekslari/CHECK'lari o'zgarishi (ustun bo'lmagan), triggerlar (sxemada yo'q).
+
+## "Savdo" — yengil savdo dasturi (UNF'dan kichik) REJASI (2026-12-01)
+
+Ibrohim: IRMOQ'ning maqsadi — UNF katta bo'lgan kichik korxonalarga oddiy dastur; dastur qurish jarayonida
+platformaning o'zi takomillashadi, OneBase'dan (2026-12-01'da yangilandi, v0.15.0; `examples/trade` — eng yaqin
+namuna) o'rganiladi. AskUserQuestion: birinchi navbat — **savdo**; tannarx — **FIFO, partiyalar bo'yicha**.
+To'liq reja, platforma bo'shliqlari (P1 qism-kalit qoldig'i + qulf, P2 `lock_by`, P3 konstantalar, P4 Excel import,
+P5 jurnallar, P6 tannarxni qayta hisoblash) va 8 bosqich: `docs/savdo_plan.md`. Tasdiq kutilmoqda.
+
+### Savdo 1-bosqich QURILDI: FIFO poydevori (2026-12-01)
+
+Platforma: `balances.<Registr>.list(filter)` + `Tx.ListBalances` (micro-check), registrda `lock_by` (qulf granulyarligi —
+posting `lockKeysFor`, `balanceReads`, `document.Unpost` uchalasi `RegisterDef.LockKeyDims` orqali), skript global'lari
+`document_id`/`period`, UI'da hujjat-havola raqam bilan. Konfiguratsiya `configs/savdo/` (Purchase/Sale, Batches, GrossProfit).
+Tafsilot va kamchiliklar: `docs/savdo_plan.md`, "1-bosqich natijasi". OneBase nusxasi 2026-12-01'da yangilandi (v0.15.0).
+
+### Savdo 2-bosqich QURILDI: qarzlar, kassa/bank, pul oqimi (2026-12-01)
+
+`configs/savdo`: Settlements/Cash/CashFlow registrlari, CashIn/CashOut/CashTransfer hujjatlari (based_on Sale/Purchase).
+Platforma: `optional: true` maydon (faqat string, "" saqlanadi; `document.validateHeader`/qatorlar, `/metadata`, UI `input()`),
+`GET /favicon.ico` 204. Tafsilot: `docs/savdo_plan.md`, "2-bosqich natijasi".
+
+### Savdo 3-bosqich QURILDI: ombor amallari va umumiy skript modullari (2026-12-01)
+
+Platforma: `modules/<nom>.tengo` -> `reg.Modules`, skriptda `import("nom")` (`businesslogic.newScript`; versiyaga kiradi).
+`configs/savdo`: `modules/fifo.tengo`, Transfer/WriteOff/Inventory/CustomerReturn, Losses; Batches faqat `batch_date` bilan
+(OneBase namunasi). Tafsilot: `docs/savdo_plan.md`, "3-bosqich natijasi".
+
+### Savdo 4-bosqich QURILDI: konstantalar, default_constant, on_change, narxlar (2026-12-01)
+
+**Qaror o'zgarishi:** 2026-08-21'dagi "Konstantalar metadata'dan TASHQARIDA" qarori Savdo rejasi (P3, Ibrohim tasdiqlagan)
+bilan bekor qilindi — `kind: constants` (OneBase namunasi, `metadata/constants.go`, bitta qatorli `constants` jadvali).
+Qo'shimcha: `default_constant:`, hujjatda `on_change:` (`businesslogic.RunOnChange`, `POST /documents/{name}/on-change`),
+`posting.LoadConstants` (skriptlarda `constants`). Tafsilot: `docs/savdo_plan.md`, "4-bosqich natijasi".
+Keyingi: 4a — menyu bo'limlari (podsistemalar), Ibrohim skrinshoti bo'yicha.
+
+### Savdo 4a QURILDI: menyu bo'limlari — `kind: subsystem`, `kind: app` (2026-12-01)
+
+Ibrohim skrinshoti (1C/OneBase uslubi: yuqorida bo'limlar, chapda guruhlar, bosh sahifa KPI) bo'yicha. `metadata/subsystem.go`,
+`/metadata` -> `subsystems`, `app`; UI `buildNav` ikki rejimda (podsistemali / eski tekis). Dashbord `view: total` so'rov
+hisobotida ham. Tafsilot: `docs/savdo_plan.md`, "4a-bosqich natijasi".
+
+## Platforma versiyasi: v0.2.0 (2026-12-01)
+
+Ibrohim savoli ("IRMOQ'ning o'z versiyasi o'zgardimi?") — o'zgarmagan edi: yagona belgi git `v0.1.0` (2026-09-27),
+undan beri 49 commit. Endi: `version/version.go` (`Version = "0.2.0"`, semver), `CHANGELOG.md`, `-version` bayrog'i
+(irmoqapi, irmoq-build, yig'ilgan dasturlar), `/api/v1/metadata` -> `platform_version`, UI sarlavhasida "IRMOQ 0.2.0 · sxema ...",
+git teg `v0.2.0`. Qoida (AGENTS.md, Workflow discipline): yangi imkoniyatlar to'plami tugaganda MINOR, tuzatishda PATCH
+oshiriladi, CHANGELOG yoziladi (`version/version_test.go` tekshiradi), teg qo'yiladi.
+
+### Savdo 5-bosqich QURILDI: hisobotlar, bosma shakllar, rollar — IRMOQ 0.3.0 (2026-12-01)
+
+Platforma: o'rnatilgan sana parametrlari (`api/report_query.go` `builtinDateParam`), `PlanColumn.Ref` (so'rov havola ustunlari,
+`SchemaRegistry.RefField`), bosma shakl `translations`/`totals`, UI ruxsat bo'yicha filtr. Versiya 0.3.0, teg v0.3.0.
+Tafsilot: `docs/savdo_plan.md`, "5-bosqich natijasi"; `CHANGELOG.md`.
+
+### Savdo 6-bosqich QURILDI: buyurtmalar, rezerv, jurnallar — IRMOQ 0.4.0 (2026-12-01)
+
+Platforma: qidiruvli tanlov maydoni (`refCombo`, `chooseFromList`, `quickCreate`; Ibrohim 1C skrinshoti bo'yicha),
+hujjat-havola tanlovi, `kind: journal` (`metadata/journal.go`), `optional` havola (NULL), `sqlReservedWords` (metadata).
+Konfiguratsiya: CustomerOrder/SupplierOrder, Reserves/OrdersToShip/OrdersToReceive. Tafsilot: `docs/savdo_plan.md`,
+"6-bosqich natijasi"; `CHANGELOG.md`. Teg v0.4.0. OneBase UI sozlash imkoniyatlari (shaxsiy menyu, ustunlar, hisobot
+variantlari) tahlil qilindi — taklif qilingan, qaror kutilmoqda.
+
+## IRMOQ 0.5.0 — takomillashtirish ishi (2026-12-01, 04:18–12:18 rejasi)
+
+Ibrohim: "avval IRMOQ'ning o'zini takomillashtir; bugungi xatolarni tahlil qil; OneBase roadmap'idagi
+"готово" bandlarini tatbiq qil". Reja, xatolar jadvali va vaqtli jurnal: `docs/irmoq_improvement_plan.md`
+(har band alohida commit, ikkala bazada testlar, brauzerda tekshiruv). Natija — 0.5.0, `CHANGELOG.md`.
+Muhim qarorlar:
+- Taqiqlash sanasi `irmoq_settings` (kerak bo'lganda yaratiladigan kalit-qiymat jadvali, sxema DDL'iga
+  kirmaydi) da; ketma-ketlik belgisi `sequence_from` va qayta o'tkazish navbati ham shu yerda.
+- Ketma-ketlikni tiklash hujjat sanasini harakatlaridagi eng erta `period`dan oladi (hujjatda sana
+  maydoni yo'q); faqat qoldiq registrlari va buxgalteriyadagi keyingi harakat "buzilish" hisoblanadi.
+- HTTP servis skripti bazaga to'g'ridan-to'g'ri yozmaydi — bufer, bitta tranzaksiya (AGENTS.md 16-qoida).
+- Excel import tashqi kutubxonasiz (`internal/xlsx.Read`); son matni float'ga aylanmaydi.
+- Hisobot pivot natijasi oddiy ustunlar (`pv_*`) — CSV/Excel/chop etish o'zgarishsiz.
+- **Свёртка (tarixni qisqartirish) QILINMADI**: 2026-09-19 muzlatilgan qaror ("faqat haqiqiy hajm
+  muammosida") — OneBase'da "готово" bo'lsa ham alohida tasdiqsiz boshlanmaydi.
+Muhit: C: to'lgan — `GOCACHE=/e/gocache GOTMPDIR=/e/gotmp`; bash heredoc'da teskari chiziq siqiladi
+(`\x00` -> NUL bayt) — Go/JS satrlarini Edit tool bilan yozing yoki natijani `grep -c $'\x00'` bilan tekshiring.
+
+## IRMOQ 0.6.0 (2026-12-01) — yangi alifbo (alfavit.uz) va qo'shimchalar
+
+Ibrohim: "alfavit.uz/alphabet — IRMOQ'ni yangi alifbo bilan yangilab chiq; 0.6.0". Tekshiruv: IRMOQ `uz-Latn`
+harflari allaqachon yangi edi (Ğ Ö Ş Ç, 28 harf). Tuzatilgani: tutuq belgisi o'rnida oddiy `'` qolgan joylar -> `ʼ`
+(U+02BC), o'zlashma so'zlarda `ц` -> `s` (`-tsiya` -> `-siya`, alfavit.uz qoidasi), Savdo/demo sinonimlaridagi
+eski imlo. `api/i18n_test.go` (`TestI18n_UzLatnUsesNewAlphabet`, `TestSchemaSynonyms_UzLatnNewAlphabet`) qaytishiga
+yo'l qo'ymaydi. Go kodidagi xato/izoh matnlari ataylab eski lotinda qoldi (dasturchi uchun; UI ularni kod
+orqali tarjima qiladi). Boshqa qo'shimchalar — `CHANGELOG.md` 0.6.0.

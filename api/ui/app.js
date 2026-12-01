@@ -1,0 +1,4922 @@
+"use strict";
+// SSO (OIDC): server kirishdan keyin tokenni `#oidc_token=...` bilan qaytaradi — saqlab, manzildan olib tashlaymiz.
+(function () {
+  const m = /^#oidc_token=(.+)$/.exec(location.hash);
+  if (!m) return;
+  try { localStorage.setItem("irmoq_token", decodeURIComponent(m[1])); } catch (x) { /* saqlab bo'lmadi */ }
+  history.replaceState(null, "", location.pathname + location.search + "#/");
+})();
+
+// IRMOQ o'rnatilgan veb-interfeysi (2026-09-14).
+//
+// Butun interfeys sxemadan quriladi: GET /api/v1/metadata javobidagi maydon
+// ta'riflari (tur, uzunlik, havola) bo'yicha menyu, jadval va formalar
+// avtomatik chiziladi — sxemaga yangi spravochnik/hujjat qo'shilganda bu
+// faylni o'zgartirish kerak emas. Faqat mavjud JSON API chaqiriladi, biznes
+// qoida yo'q.
+//
+// Xavfsizlik: serverdan kelgan matn DOM'ga FAQAT textContent / DOM tugunlari
+// orqali qo'yiladi (innerHTML ishlatilmaydi).
+//
+// Pul/miqdor: decimal qiymatlar butun yo'l davomida MATN bo'lib qoladi
+// (JavaScript Number'ga aylantirilmaydi).
+//
+// Vaqt: timestamp "devor soati" sifatida ko'rsatiladi va yuboriladi
+// (kiritilgan 2026-09-14 10:00 -> "2026-09-14T10:00:00Z") — brauzer vaqt
+// zonasi bo'yicha siljitilmaydi, sana hech qachon kunga siljimaydi.
+
+const $main = document.getElementById("main");
+const $nav = document.getElementById("nav");
+const $toast = document.getElementById("toast");
+
+const state = {
+  meta: null,
+  refLbl: new Map(), // "katalog/id" -> nom (tanlov maydoni keshi, 2026-12-01)
+  sub: "", // joriy podsistema (2026-12-01): "" — bosh sahifa, "__other" — bo'limga kirmaganlar
+  refs: new Map(), // spravochnik nomi -> Promise<Map<id, nom>>
+  renderSeq: 0,
+  flash: null, // keyingi chizishda ko'rsatiladigan xato (sahifa almashganda yo'qolmasin)
+  calc: new Map(), // hisob-kitob registri davr filtri: nom -> {from, to}
+  turnover: new Map(), // aylanma-saldo sozlamalari: registr nomi -> {from,to,account,by,hideZero}
+  regAsOf: new Map(), // registr qoldig'i sanasi (ISO) — registr nomi -> qiymat (bo'sh: hozirgacha)
+  chartAsOf: new Map(), // hisoblar rejasi aylanma-saldo sanasi (ISO): reja nomi -> qiymat
+  regTurnover: new Map(), // registr "qoldiq va aylanmalar" sozlamalari: registr nomi -> {from,to,hideZero,period,by}
+  pages: new Map(), // ro'yxat kaliti -> sahifa raqami (0 dan), qarang pagedQuery
+  listQ: new Map(), // ro'yxat kaliti -> qidiruv matni (2026-12-01, server `?q=`)
+  listF: new Map(), // hujjatlar ro'yxati filtri (2026-12-01): {posted, from, to, ref}
+  listCols: new Map(), // ro'yxat ustunlari sozlamasi (B25): ro'yxat kaliti -> {order, hidden}
+  catGroup: new Map(), // ierarxik ma'lumotnoma: ro'yxat kaliti -> joriy guruh id (2026-12-01)
+  pageKey: "",
+  showDeleted: false, // ro'yxatlarda o'chirishga belgilanganlarni ham ko'rsatish (2026-09-18)
+  charts: new Map(), // hisoblar rejasi nomi -> Promise<hisoblar ro'yxati> (2026-09-18)
+};
+
+const enc = encodeURIComponent;
+
+// ---------------------------------------------------------------------------
+// Tillar (2026-09-19, qarang CLAUDE.md "Til (i18n)"): interfeys matni kalit
+// bo'yicha katalogdan olinadi. Katalog GET /api/v1/i18n/<til>.json (yadro +
+// sxema papkasidagi til paketi). Zanjir: tanlangan til -> en -> kalitning o'zi.
+// O'rinbosarlar {nom}. Identifikatorlar (kind, maydon nomlari) tarjima qilinmaydi.
+// ---------------------------------------------------------------------------
+
+const i18n = { lang: "ru", cat: {}, en: {}, languages: [] };
+
+function t(key, params) {
+  let s = i18n.cat[key];
+  if (s === undefined) s = i18n.en[key];
+  if (s === undefined) s = key;
+  if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+  return s;
+}
+
+async function initI18n() {
+  let idx = { default: "ru", languages: [] };
+  try {
+    const r = await fetch("/api/v1/i18n");
+    if (r.ok) idx = await r.json();
+  } catch (err) { /* aloqa yo'q — ru/kalit bilan davom etamiz */ }
+  const known = new Set((idx.languages || []).map((l) => l.tag));
+  let saved = null;
+  try { saved = localStorage.getItem("irmoq_lang"); } catch (err) { /* private rejim */ }
+  i18n.lang = saved && known.has(saved) ? saved : (idx.default || "ru");
+  i18n.languages = idx.languages || [];
+  const load = async (tag) => {
+    try {
+      const r = await fetch(`/api/v1/i18n/${encodeURIComponent(tag)}.json`);
+      return r.ok ? await r.json() : {};
+    } catch (err) { return {}; }
+  };
+  const [en, cat] = await Promise.all([load("en"), i18n.lang === "en" ? Promise.resolve(null) : load(i18n.lang)]);
+  i18n.en = en;
+  i18n.cat = cat || en;
+  document.documentElement.lang = i18n.lang;
+}
+
+// lbl — metadata obyektining ko'rinadigan nomi ({name, synonyms, title?}):
+// tanlangan til -> en -> title -> identifikator (2026-09-19, `synonyms:`).
+// Identifikator faqat zaxira: kod, YAML va API doim identifikator bilan ishlaydi.
+function lbl(o) {
+  if (!o) return "";
+  const sy = o.synonyms;
+  return (sy && (sy[i18n.lang] || sy.en)) || o.title || o.name;
+}
+
+// valLbl — enum qiymati / hujjat holati nomi (`value_synonyms` / `state_synonyms`):
+// til -> en -> qiymatning o'zi.
+function valLbl(syn, v) {
+  const s = syn && syn[v];
+  return (s && (s[i18n.lang] || s.en)) || String(v);
+}
+
+// metaLbl — nomi bo'yicha (metadata guruhidan) ko'rinadigan nom.
+function metaLbl(group, name) {
+  const o = state.meta && state.meta[group] && state.meta[group].find((x) => x.name === name);
+  return o ? lbl(o) : name;
+}
+
+// Masshtab (B35, 2026-12-01): butun interfeys CSS `zoom` bilan kattalashtiriladi/kichraytiriladi — platforma
+// darajasida, har qanday konfiguratsiyada; tanlov brauzerda (irmoq_zoom) eslab qolinadi. Ctrl+= / Ctrl+- / Ctrl+0.
+const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
+let zoomPct = ZOOM_STEPS.includes(Number(localStorage.getItem("irmoq_zoom"))) ? Number(localStorage.getItem("irmoq_zoom")) : 100;
+const zoomFactor = () => zoomPct / 100;
+function applyZoom() {
+  document.documentElement.style.zoom = zoomPct === 100 ? "" : String(zoomPct / 100);
+  const v = document.querySelector("#zoom .zoom-val");
+  if (v) v.textContent = zoomPct + "%";
+}
+function setZoom(pct) {
+  zoomPct = pct;
+  try { localStorage.setItem("irmoq_zoom", String(pct)); } catch (err) { /* private rejim */ }
+  applyZoom();
+}
+const zoomStep = (dir) => {
+  const i = ZOOM_STEPS.indexOf(zoomPct);
+  setZoom(ZOOM_STEPS[Math.min(Math.max(i + dir, 0), ZOOM_STEPS.length - 1)]);
+};
+function setupZoom() {
+  const box = document.getElementById("zoom");
+  if (!box) return;
+  const out = h("button", { type: "button", title: t("zoom.out") + " (Ctrl+-)", onclick: () => zoomStep(-1) }, "−");
+  const val = h("button", { type: "button", class: "zoom-val", title: t("zoom.reset") + " (Ctrl+0)", onclick: () => setZoom(100) }, zoomPct + "%");
+  const inn = h("button", { type: "button", title: t("zoom.in") + " (Ctrl+=)", onclick: () => zoomStep(1) }, "+");
+  box.replaceChildren(out, val, inn);
+  box.hidden = false;
+  applyZoom();
+}
+applyZoom();
+
+// Mavzu (B27, 2026-12-01): tizimdagidek (standart) / yorug' / qorong'i. Tanlov brauzerda (irmoq_theme) eslab
+// qolinadi; majburiy mavzu html[data-theme] bilan beriladi, "tizimdagidek"da atribut olib tashlanadi va CSS
+// prefers-color-scheme'ga ergashadi. Birinchi chizishdan oldin qo'llanadi (yaltirash bo'lmasligi uchun).
+const THEMES = ["system", "light", "dark"];
+let themeMode = (() => { try { const v = localStorage.getItem("irmoq_theme"); return THEMES.includes(v) ? v : "system"; } catch (err) { return "system"; } })();
+function applyTheme() {
+  if (themeMode === "system") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme = themeMode;
+}
+applyTheme();
+function renderThemeButton() {
+  const btn = document.getElementById("theme");
+  if (!btn) return;
+  const ic = themeMode === "light" ? "sun" : themeMode === "dark" ? "moon" : "monitor";
+  const label = t("theme." + themeMode);
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  btn.dataset.mode = themeMode;
+  btn.replaceChildren(icon(ic));
+  btn.hidden = false;
+}
+function setTheme(mode) {
+  themeMode = mode;
+  try { localStorage.setItem("irmoq_theme", mode); } catch (err) { /* private rejim */ }
+  applyTheme();
+  renderThemeButton();
+}
+function setupTheme() {
+  const btn = document.getElementById("theme");
+  if (!btn) return;
+  btn.onclick = () => setTheme(THEMES[(THEMES.indexOf(themeMode) + 1) % THEMES.length]);
+  renderThemeButton();
+}
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  if (e.key === "=" || e.key === "+" || e.code === "NumpadAdd") { e.preventDefault(); zoomStep(1); }
+  else if (e.key === "-" || e.code === "NumpadSubtract") { e.preventDefault(); zoomStep(-1); }
+  else if (e.key === "0" || e.code === "Numpad0") { e.preventDefault(); setZoom(100); }
+});
+
+function setupLanguageSelect() {
+  const sel = document.getElementById("lang");
+  if (!sel) return;
+  sel.setAttribute("aria-label", t("app.language"));
+  sel.replaceChildren(...i18n.languages.map((l) => h("option", { value: l.tag }, l.name)));
+  sel.value = i18n.lang;
+  sel.addEventListener("change", () => {
+    try { localStorage.setItem("irmoq_lang", sel.value); } catch (err) { /* private rejim */ }
+    location.reload();
+  });
+}
+
+
+// ---------------------------------------------------------------------------
+// DOM yordamchilari
+// ---------------------------------------------------------------------------
+
+function h(tag, props, ...children) {
+  const el = document.createElement(tag);
+  if (props) {
+    for (const [k, v] of Object.entries(props)) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (k === "class") el.className = v;
+      else if (k === "value") el.value = v;
+      else if (k === "checked") el.checked = v;
+      else el.setAttribute(k, v === true ? "" : v);
+    }
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : String(c));
+  }
+  return el;
+}
+
+// hotkey — tugmani klaviatura yorlig'i bilan belgilaydi (Ctrl+S: "save", Ctrl+Enter: "post").
+function hotkey(name, btn) {
+  btn.dataset.hotkey = name;
+  btn.title = name === "save" ? "Ctrl+S" : "Ctrl+Enter";
+  return btn;
+}
+
+function go(path, replace) {
+  dirtyGuard = null; // dasturning o'zi (saqlash, nusxa) — ogohlantirishsiz
+  const hash = "#/" + path.split("/").map(enc).join("/");
+  if (replace) location.replace(hash);
+  else location.hash = hash;
+}
+
+function pageHead(title, kicker, ...actions) {
+  return h("div", { class: "page-head" },
+    h("div", null, h("div", { class: "kicker" }, kicker), h("h1", null, title)),
+    h("div", { class: "actions" }, actions));
+}
+
+function errorBox(err) {
+  return h("div", { class: "alert err" }, err && err.message ? err.message : String(err));
+}
+
+function setError(slot, err) {
+  slot.replaceChildren();
+  if (err) slot.append(errorBox(err));
+}
+
+let toastTimer = 0;
+function toast(msg, kind) {
+  $toast.textContent = msg;
+  $toast.className = "toast " + (kind || "ok");
+  $toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $toast.hidden = true; }, kind === "err" ? 8000 : 3000);
+}
+
+// act — tugma bosilganda: xatoni tozalaydi, tugmalarni bloklaydi (ikki marta
+// bosib ikki hujjat yaratib qo'ymaslik uchun), xatoni slot'da ko'rsatadi.
+async function act(slot, buttons, fn) {
+  setError(slot, null);
+  buttons.forEach((b) => { b.disabled = true; });
+  try {
+    await fn();
+  } catch (err) {
+    setError(slot, err);
+  } finally {
+    buttons.forEach((b) => { b.disabled = false; });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// API
+// ---------------------------------------------------------------------------
+
+async function api(method, path, body) {
+  const opts = { method, headers: {} };
+  const token = localStorage.getItem("irmoq_token");
+  if (token) opts.headers["Authorization"] = "Bearer " + token;
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  let resp;
+  try {
+    resp = await fetch(path, opts);
+  } catch (err) {
+    throw new Error(t("errors.no_connection"));
+  }
+  const text = await resp.text();
+  let data = null;
+  if (text) {
+    try { data = JSON.parse(text); } catch (err) { data = text; }
+  }
+  if (resp.status === 401 && data && data.code === "auth_required") {
+    if (await loginDialog()) return api(method, path, body); // kirgach so'rovni qaytadan yuboramiz
+  }
+  if (!resp.ok) {
+    throw apiError(data, resp.status);
+  }
+  return data;
+}
+
+// apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
+// (i18n 3-bosqich, 2026-09-19): server `code` beradi, sarlavha — `err.<kod>`;
+// aniqlashtiruvchi server matni (o'zbek lotin) faqat DETAIL_CODES'da qo'shiladi
+// (u yerda kalit ma'lumot bor: hisob kodi, to'sib turgan hujjat...).
+// `reject(msg)` — sxema muallifining o'z xabari, o'zgarishsiz ko'rsatiladi.
+const DETAIL_CODES = new Set(["query_error", "invalid_request", "later_document", "account_code_exists", "insufficient_stock", "bad_reference", "period_locked"]);
+function apiError(data, status) {
+  const raw = data && data.error ? data.error : `HTTP ${status}`;
+  const code = data && data.code;
+  let msg = raw;
+  if (code && code !== "rejected") {
+    const head = t("err." + code);
+    if (head !== "err." + code) msg = DETAIL_CODES.has(code) ? `${head}: ${raw}` : head;
+  }
+  const err = new Error(msg);
+  err.code = code;
+  err.serverMessage = raw;
+  err.body = data; // to'liq javob (masalan import qator xatolari)
+  return err;
+}
+
+function metaOf(group, name) {
+  const item = state.meta[group].find((x) => x.name === name);
+  if (!item) throw new Error(t("errors.not_in_schema", { name }));
+  return item;
+}
+
+// ---------------------------------------------------------------------------
+// Qiymatlar: ko'rsatish va kiritish
+// ---------------------------------------------------------------------------
+
+const isNum = (f) => f.type === "decimal" || f.type === "int";
+const shortId = (id) => String(id).slice(-8);
+
+// wall — "devor soati" ko'rinishi. raw=true (CSV) — ISO sana; aks holda sana
+// tilning namunasida (`fmt.date`: YYYY/MM/DD tokenlari).
+function wall(v, raw) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})(:\d{2})?/.exec(String(v ?? ""));
+  if (!m) return v == null ? "" : String(v);
+  const date = raw ? `${m[1]}-${m[2]}-${m[3]}` : t("fmt.date").replace("YYYY", m[1]).replace("MM", m[2]).replace("DD", m[3]);
+  return date + " " + m[4] + (m[5] && m[5] !== ":00" ? m[5] : "");
+}
+
+// localTime — HAQIQIY vaqt nuqtasi (created_at, updated_at, audit: server UTC'da yozadi) brauzer
+// vaqt zonasida (2026-12-01, O1). Hujjat sanasi (`period`) esa "devor soati" — wall() bilan.
+function localTime(v) {
+  const d = new Date(v);
+  if (v == null || v === "" || isNaN(d)) return v == null ? "" : String(v);
+  const p2 = (n) => String(n).padStart(2, "0");
+  return wall(`${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`);
+}
+
+// fmtDec — aniq decimal MATNINI tilning raqam namunasida ko'rsatadi (2026-09-19):
+// faqat ajratgichlar (`fmt.group`, `fmt.decimal`) almashadi, raqamlar o'zgarmaydi —
+// float'ga aylantirish YO'Q (AGENTS.md qoida 1). Kiritish maydonlari va CSV xom (nuqtali) qoladi.
+function fmtDec(v) {
+  const s = String(v);
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
+  if (!m) return s;
+  const g = t("fmt.group");
+  const group = g === "space" ? " " : g; // "space" — ajralmaydigan bo'sh joy (katalogda bo'sh matn bo'lolmaydi)
+  const int = m[2].replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  return m[1] + int + (m[3] !== undefined ? t("fmt.decimal") + m[3] : "");
+}
+
+function toLocalInput(v) {
+  const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?)/.exec(String(v ?? ""));
+  return m ? m[1] : "";
+}
+
+function fromLocalInput(v) {
+  return (v.length === 16 ? v + ":00" : v) + "Z";
+}
+
+function nowLocalInput() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// labelField — spravochnik elementini ro'yxatda nima bilan ko'rsatish:
+// title/name/description, bo'lmasa birinchi matn maydoni.
+function labelField(cat) {
+  const strs = cat.fields.filter((f) => f.type === "string");
+  const pref = strs.find((f) => ["title", "name", "description"].includes(f.name));
+  return (pref || strs[0] || {}).name || null;
+}
+
+// importDialog (2026-12-01, Excel/CSV import): fayl tanlanadi, server uni matn jadvaliga o'qiydi
+// (/api/v1/import/parse), foydalanuvchi ustunlarni maydonlarga moslaydi (sarlavha nomi yoki sinonimi
+// bo'yicha avtomatik). onSubmit(rows, dryRun) — [{maydon: matn}] bilan; xato bo'lsa server ro'yxati ko'rsatiladi.
+function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit }) {
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const file = h("input", { type: "file", accept: ".xlsx,.csv,text/csv" });
+  const headerCb = h("input", { type: "checkbox", checked: true });
+  const body = h("div");
+  const slot = h("div");
+  let table = null;
+  const norm = (x) => String(x || "").trim().toLowerCase();
+  const draw = () => {
+    if (!table) { body.replaceChildren(); return; }
+    const head = headerCb.checked ? table[0] : table[0].map((_, i) => t("import.column", { n: i + 1 }));
+    const data = headerCb.checked ? table.slice(1) : table;
+    const sels = fields.map((f) => {
+      const sel = h("select", null, h("option", { value: "" }, "—"), head.map((c, i) => h("option", { value: String(i) }, c || t("import.column", { n: i + 1 }))));
+      const names = [f.name, lbl(f), ...Object.values(f.synonyms || {}), ...(f.type === "timestamp" ? ["дата", "date", "sana", "сана"] : [])].map(norm);
+      const hit = headerCb.checked ? head.findIndex((c) => names.includes(norm(c))) : -1;
+      sel.value = hit >= 0 ? String(hit) : "";
+      return [f, sel];
+    });
+    const rowsOf = () => data.map((r) => Object.fromEntries(sels.filter(([, s]) => s.value !== "").map(([f, s]) => [f.name, r[Number(s.value)] ?? ""])));
+    const preview = h("table", { class: "grid" },
+      h("thead", null, h("tr", null, head.map((c) => h("th", null, c)))),
+      h("tbody", null, data.slice(0, 5).map((r) => h("tr", null, r.map((c) => h("td", null, c))))));
+    const run = (dry) => async () => {
+      const btns = [...body.querySelectorAll("button")];
+      act(slot, btns, async () => {
+        const res = await onSubmit(rowsOf(), dry);
+        if (res === true) { close(); return; }
+        slot.replaceChildren(res || "");
+      });
+    };
+    body.replaceChildren(
+      h("p", { class: "muted small" }, t("import.rows", { n: data.length })),
+      formGrid(sels.map(([f, sel]) => [lbl(f) + (f.optional ? "" : " *"), sel])),
+      extra || null,
+      h("div", { class: "table-wrap" }, preview),
+      h("div", { class: "form-actions" },
+        dryRunLabel ? h("button", { type: "button", class: "btn", onclick: run(true) }, dryRunLabel) : null,
+        h("button", { type: "button", class: "btn primary", onclick: run(false) }, submitLabel)));
+  };
+  file.addEventListener("change", () => act(slot, [], async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const token = localStorage.getItem("irmoq_token");
+    const resp = await fetch("/api/v1/import/parse", { method: "POST", body: f, headers: token ? { Authorization: "Bearer " + token } : {} });
+    let d = null;
+    try { d = await resp.json(); } catch { /* */ }
+    if (!resp.ok) throw apiError(d, resp.status);
+    table = d.rows;
+    if (!table.length) throw new Error(t("import.empty"));
+    slot.replaceChildren();
+    draw();
+  }));
+  headerCb.addEventListener("change", draw);
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list" },
+      h("div", { class: "card-head" }, h("h2", null, title), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+      h("p", { class: "muted small" }, t("import.hint")),
+      formGrid([[t("import.file"), file], [t("import.header_row"), headerCb]]),
+      slot, body));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+}
+
+// importErrors — server qaytargan qator xatolari jadvali.
+function importErrors(err) {
+  const list = err && err.body && Array.isArray(err.body.errors) ? err.body.errors : null;
+  if (!list) return errorBox(err);
+  return h("div", { class: "alert err" }, h("p", null, err.message),
+    h("table", { class: "grid" }, h("tbody", null, list.map((e) => h("tr", null, h("td", null, String(e.row)), h("td", null, e.field || ""), h("td", null, e.error))))));
+}
+
+// refCombo — ma'lumotnomaga havola uchun qidiruvli tanlov maydoni (2026-12-01, 1C uslubi):
+// yozilgan matn nom va boshqa matn maydonlari (masalan STIR) bo'yicha qidiriladi, birinchi
+// REF_LIMIT ta moslik ko'rsatiladi; pastda "Показать все" (qidiruvli to'liq ro'yxat oynasi) va
+// "+" (yaratish, yozilgan matn nom maydoniga o'tadi); ⧉ — tanlangan elementni ochish.
+// Qiymat yashirin `input` elementida (rawValueOf/setInputValue va change hodisalari shu orqali).
+// choice_filter: setFilter(pred, keepCurrent) — avvalgidek.
+const REF_LIMIT = 8;
+
+// refRowLabel — ma'lumotnoma qatorining ko'rinadigan nomi (labelField, bo'lmasa qisqa id).
+function refRowLabel(catalog, row) {
+  const lf = labelField(metaOf("catalogs", catalog));
+  const base = lf && row[lf] != null && row[lf] !== "" ? String(row[lf]) : "…" + shortId(row.id);
+  return row.deleted ? base + t("ref.deleted_suffix") : base;
+}
+
+// refSearch — server tomonida qidiruv (2026-12-01, B2a; OneBase "server-side reference picker"):
+// butun ma'lumotnoma brauzerga yuklanmaydi. Natija: qatorlar (o'chirishga belgilanganlarsiz).
+function refSearch(catalog, q, limit, extra) {
+  const qs = `?limit=${limit}` + (q ? `&q=${enc(q)}` : "") + Object.entries(extra || {}).map(([k, v]) => `&${enc(k)}=${enc(v)}`).join("");
+  return api("GET", `/api/v1/catalogs/${enc(catalog)}${qs}`);
+}
+
+// refServerFilter (2026-12-01): tanlov serverda toraytiriladi — choice_filter'ning o'zgarmas qiymatli
+// shartlari va ierarxik ma'lumotnomada guruhlar chiqmaydi (o'zi guruh tanlaydigan `parent`dan tashqari).
+function refServerFilter(f) {
+  const out = {};
+  for (const c of f.choice_filter || []) if (c.value !== undefined && c.value !== null) out[c.field] = c.value;
+  let cat = null;
+  try { cat = metaOf("catalogs", f.ref_name); } catch { cat = null; }
+  if (cat && cat.hierarchical && !("is_group" in out)) out.is_group = "false";
+  return out;
+}
+
+// refLabelOf — bitta elementning nomi: avval keshdan (state.refLbl, refLabels yuklangan bo'lsa
+// undan), bo'lmasa id bo'yicha bitta so'rov.
+async function refLabelOf(catalog, id) {
+  if (!id) return "";
+  const key = `${catalog}/${id}`;
+  if (state.refLbl.has(key)) return state.refLbl.get(key);
+  if (state.refs.has(catalog)) {
+    const m = await state.refs.get(catalog).catch(() => null);
+    if (m && m.has(id)) { state.refLbl.set(key, m.get(id)); return m.get(id); }
+  }
+  try {
+    const row = await api("GET", `/api/v1/catalogs/${enc(catalog)}/${enc(id)}`);
+    const l = refRowLabel(catalog, row);
+    state.refLbl.set(key, l);
+    return l;
+  } catch {
+    return "…" + shortId(id);
+  }
+}
+
+function refCombo(f, value, opts, disabled, required) {
+  const holder = h("input", { type: "hidden", value: value ?? "" });
+  const txt = h("input", { type: "text", class: "ref-text", disabled, autocomplete: "off", placeholder: t("ref.search_placeholder") });
+  const list = h("div", { class: "ref-list" });
+  const items = h("div", { class: "ref-items" });
+  list.hidden = true;
+  let pred = null;
+  let shown = []; // [{id, label}]
+  let active = -1;
+  let curLabel = "";
+  let seq = 0;
+  let timer = null;
+  const remember = (row) => { const l = refRowLabel(f.ref_name, row); state.refLbl.set(`${f.ref_name}/${row.id}`, l); return l; };
+  const showLabel = async () => {
+    const id = holder.value;
+    const l = await refLabelOf(f.ref_name, id);
+    if (holder.value === id) { curLabel = l; if (document.activeElement !== txt) txt.value = l; }
+  };
+  const setVal = (id, fire, l) => {
+    holder.value = id || "";
+    curLabel = id ? (l || curLabel) : "";
+    txt.value = curLabel;
+    if (id && !l) showLabel();
+    if (fire) holder.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  holder.addEventListener("change", () => { showLabel(); });
+  const close = () => { list.hidden = true; active = -1; clearTimeout(timer); };
+  const place = () => {
+    // position: fixed — jadval (overflow) ichida ham kesilmaydi; joy maydonga qarab.
+    // Masshtabda (B35) fixed element koordinatalari zoom'ga ko'paytiriladi — shuning uchun bo'linadi.
+    const z = zoomFactor();
+    const r0 = txt.getBoundingClientRect();
+    const r = { left: r0.left / z, top: r0.top / z, bottom: r0.bottom / z, width: r0.width / z };
+    const vh = window.innerHeight / z;
+    list.style.left = r.left + "px";
+    list.style.width = Math.max(r.width, 280) + "px";
+    const below = vh - r.bottom;
+    if (below < 260 && r.top > below) { list.style.top = ""; list.style.bottom = (vh - r.top + 2) + "px"; } else { list.style.bottom = ""; list.style.top = (r.bottom + 2) + "px"; }
+  };
+  const draw = () => {
+    active = Math.min(active, shown.length - 1);
+    items.replaceChildren(...shown.map((it, i) => {
+      const el = h("div", { class: "ref-item" + (i === active ? " active" : "") + (it.id === holder.value ? " current" : "") }, it.label);
+      el.addEventListener("mousedown", (e) => { e.preventDefault(); setVal(it.id, true, it.label); close(); });
+      return el;
+    }));
+    if (!shown.length) items.replaceChildren(h("div", { class: "ref-empty muted" }, t("ref.nothing_found")));
+    place();
+    list.hidden = false;
+  };
+  const search = async () => {
+    const my = ++seq;
+    const typed = txt.value.trim();
+    const q = typed === curLabel ? "" : typed; // ochilganda (nom yozilgan) — hammasi
+    try {
+      // choice_filter bo'lsa ko'proq olib, brauzerda toraytiramiz.
+      const rows = await refSearch(f.ref_name, q, pred ? 100 : REF_LIMIT, refServerFilter(f));
+      if (my !== seq) return; // eskirgan javob
+      shown = rows.filter((r) => !pred || pred(r)).slice(0, REF_LIMIT).map((r) => ({ id: r.id, label: remember(r) }));
+      draw();
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  };
+  const searchSoon = () => { clearTimeout(timer); timer = setTimeout(search, 150); };
+  window.addEventListener("scroll", () => { if (!list.hidden && document.activeElement !== txt) close(); }, true);
+  const ready = showLabel();
+
+  const create = async () => {
+    close();
+    const cat = metaOf("catalogs", f.ref_name);
+    const lf = labelField(cat);
+    const typed = txt.value.trim();
+    const id = await quickCreate(f.ref_name, lf && typed && typed !== curLabel ? { [lf]: typed } : {});
+    if (!id) return;
+    state.refs.delete(f.ref_name); // to'liq ro'yxat keshi eskirdi
+    setVal(id, true);
+  };
+  const showAll = async () => {
+    close();
+    const id = await chooseFromList(f.ref_name, pred, opts.noCreate || disabled ? null : create, refServerFilter(f));
+    if (id) setVal(id, true);
+  };
+
+  if (!disabled) {
+    txt.addEventListener("focus", () => { txt.select(); active = -1; search(); });
+    txt.addEventListener("input", () => { active = 0; searchSoon(); });
+    txt.addEventListener("blur", () => {
+      close();
+      if (txt.value.trim() === "") { if (holder.value) setVal("", true); return; }
+      txt.value = curLabel; // tanlanmagan matn — oldingi qiymat qaytadi
+    });
+    txt.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (list.hidden) { search(); return; }
+        active = Math.max(0, Math.min(shown.length - 1, active + (e.key === "ArrowDown" ? 1 : -1)));
+        draw();
+      } else if (e.key === "Enter") {
+        if (!list.hidden && shown[active]) { e.preventDefault(); setVal(shown[active].id, true, shown[active].label); close(); }
+      } else if (e.key === "Escape") {
+        if (!list.hidden) { e.preventDefault(); txt.value = curLabel; close(); }
+      }
+    });
+  }
+  const foot = h("div", { class: "ref-foot" },
+    h("a", { href: "#", onmousedown: (e) => { e.preventDefault(); showAll(); } }, t("ref.show_all")),
+    opts.noCreate || disabled ? null : h("button", { type: "button", class: "btn ref-create", title: t("ref.create", { name: metaLbl("catalogs", f.ref_name) }),
+      onmousedown: (e) => { e.preventDefault(); create(); } }, "+"));
+  list.append(items, foot);
+  const openBtn = h("button", { type: "button", class: "btn ref-open", title: t("ref.open") }, "⧉");
+  openBtn.addEventListener("click", () => {
+    if (holder.value) window.open(`#/catalog/${enc(f.ref_name)}/${enc(holder.value)}`, "_blank");
+  });
+  const el = h("div", { class: "ref-field" }, h("div", { class: "ref-box" }, txt, list), holder, opts.noCreate ? null : openBtn);
+  return {
+    el, input: holder, ready,
+    get: () => (f.optional && holder.value === "" ? null : required(holder.value)), blank: () => holder.value === "",
+    setFilter: async (p, keepCurrent) => {
+      pred = p;
+      if (keepCurrent || !holder.value || !pred) return;
+      const row = await api("GET", `/api/v1/catalogs/${enc(f.ref_name)}/${enc(holder.value)}`).catch(() => null);
+      if (row && !pred(row)) setVal("", false);
+    },
+  };
+}
+
+// chooseFromList — "Показать все": serverdan qidiruv bilan (birinchi CHOOSE_LIMIT ta);
+// qator bosilsa tanlanadi. create — "+" (null bo'lsa ko'rsatilmaydi).
+const CHOOSE_LIMIT = 100;
+function chooseFromList(catalog, pred, create, extra) {
+  const cat = metaOf("catalogs", catalog);
+  const cols = cat.fields.filter((f) => f.type === "string" || f.type === "enum").slice(0, 4);
+  return new Promise((resolve) => {
+    const search = h("input", { type: "text", placeholder: t("ref.search_placeholder"), autocomplete: "off" });
+    const tbody = h("tbody");
+    const note = h("p", { class: "muted small" });
+    let seq = 0;
+    let timer = null;
+    const close = (id) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(id); };
+    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    const draw = async () => {
+      const my = ++seq;
+      let rows;
+      try { rows = await refSearch(catalog, search.value.trim(), CHOOSE_LIMIT + 1, extra); } catch (err) { toast(err.message, "err"); return; }
+      if (my !== seq) return;
+      note.textContent = rows.length > CHOOSE_LIMIT ? t("ref.first_n", { n: CHOOSE_LIMIT }) : "";
+      rows = rows.slice(0, CHOOSE_LIMIT).filter((r) => !pred || pred(r));
+      tbody.replaceChildren(...rows.map((r) => {
+        const tr = h("tr", { class: "clickable" }, cols.map((c) => h("td", null, String(r[c.name] ?? ""))));
+        tr.addEventListener("click", () => { state.refLbl.set(`${catalog}/${r.id}`, refRowLabel(catalog, r)); close(r.id); });
+        return tr;
+      }));
+      if (!rows.length) tbody.replaceChildren(h("tr", null, h("td", { class: "muted", colspan: String(cols.length || 1) }, t("ref.nothing_found"))));
+    };
+    search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(draw, 150); });
+    const actions = [h("button", { type: "button", class: "btn", onclick: () => close(null) }, t("common.cancel"))];
+    if (create) actions.unshift(h("button", { type: "button", class: "btn", onclick: () => { close(null); create(); } }, "+ " + t("common.create")));
+    const overlay = h("div", { class: "overlay" }, h("div", { class: "card choose-list" },
+      h("h2", null, lbl(cat)), search,
+      h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, h("tr", null, cols.map((c) => h("th", null, lbl(c))))), tbody)),
+      note,
+      h("div", { class: "form-actions" }, actions)));
+    document.addEventListener("keydown", onKey);
+    draw();
+    document.body.append(overlay);
+    search.focus();
+  });
+}
+
+// quickCreate — ma'lumotnoma elementini oynada yaratish (2026-12-01, havola maydonidagi "+").
+// Natija: yangi element id'si yoki null (bekor qilindi).
+function quickCreate(catalog, init = {}) {
+  const cat = metaOf("catalogs", catalog);
+  return new Promise((resolve) => {
+    const inputs = cat.fields.map((f) => [f, input(f, init[f.name])]);
+    const slot = h("div");
+    const save = h("button", { type: "submit", class: "btn primary" }, t("common.save"));
+    const cancel = h("button", { type: "button", class: "btn" }, t("common.cancel"));
+    const form = h("form", { class: "card quick-create" },
+      h("h2", null, t("ref.create", { name: lbl(cat) })), slot,
+      formGrid(inputs.map(([f, i]) => [lbl(f), i.el])),
+      h("div", { class: "form-actions" }, save, cancel));
+    const overlay = h("div", { class: "overlay" }, form);
+    const close = (id) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(id); };
+    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    document.addEventListener("keydown", onKey);
+    cancel.addEventListener("click", () => close(null));
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      act(slot, [save], async () => {
+        const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+        const res = await api("POST", `/api/v1/catalogs/${enc(catalog)}`, body);
+        toast(t("common.saved"));
+        close(res.id);
+      });
+    });
+    document.body.append(overlay);
+    const first = form.querySelector("input, select");
+    if (first) first.focus();
+  });
+}
+
+function refLabels(catalog) {
+  if (!state.refs.has(catalog)) {
+    // include_deleted=true: o'chirishga belgilangan element ham nomi bilan
+    // ko'rinsin (eski hujjatlar unga havola qiladi); yangi tanlov
+    // ro'yxatidan esa u chiqarib tashlanadi (map.deleted, qarang input()).
+    const p = api("GET", `/api/v1/catalogs/${enc(catalog)}?include_deleted=true`).then((rows) => {
+      const lf = labelField(metaOf("catalogs", catalog));
+      const map = new Map();
+      map.deleted = new Set();
+      map.rows = new Map(); // choice_filter uchun: id -> to'liq qator
+      for (const r of rows) {
+        map.rows.set(r.id, r);
+        let lbl = lf && r[lf] != null && r[lf] !== "" ? String(r[lf]) : "…" + shortId(r.id);
+        if (r.deleted) {
+          lbl += t("ref.deleted_suffix");
+          map.deleted.add(r.id);
+        }
+        map.set(r.id, lbl);
+      }
+      return map;
+    });
+    p.catch(() => state.refs.delete(catalog));
+    state.refs.set(catalog, p);
+  }
+  return state.refs.get(catalog);
+}
+
+// chartAccounts — hisoblar rejasining bazadagi to'liq ro'yxati (oldindan
+// belgilangan + dasturda qo'shilgan, 2026-09-18), kesh bilan; hisob qo'shilsa
+// yoki tahrirlansa state.charts'dan o'chiriladi.
+function chartAccounts(chart) {
+  if (!state.charts.has(chart)) {
+    const p = api("GET", `/api/v1/charts/${enc(chart)}`);
+    p.catch(() => state.charts.delete(chart));
+    state.charts.set(chart, p);
+  }
+  return state.charts.get(chart);
+}
+
+// preloadRefs — maydonlar havola qiladigan spravochnik va hisoblar
+// rejalarining nom xaritalari: kalit — spravochnik nomi yoki "chart:<nom>".
+// rowRefIds — qatorlardagi shu maydon qiymatlari (UUID): oddiy qator, hisobot `cells`, registr `dimensions`.
+function rowRefIds(rows, fields, refName, kind) {
+  const ids = new Set();
+  const names = fields.filter((f) => f.ref_kind === kind && f.ref_name === refName).map((f) => f.name);
+  for (const r of rows || []) {
+    for (const src of [r, r.cells, r.dimensions, r.dims, r.key, r.fields]) {
+      if (!src || typeof src !== "object") continue;
+      for (const n of names) {
+        const v = src[n];
+        if (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) ids.add(v);
+      }
+    }
+  }
+  return [...ids];
+}
+
+// fetchByIds — `?ids=` bilan bo'laklab (URL uzunligi), o'chirishga belgilanganlar ham.
+async function fetchByIds(kind, name, ids) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    out.push(...(await api("GET", `/api/v1/${kind}/${enc(name)}?include_deleted=true&limit=1000&ids=${ids.slice(i, i + 150).join(",")}`)));
+  }
+  return out;
+}
+
+// catalogLabelsFor — faqat kerakli id'lar uchun nomlar xaritasi (to'liq kesh bo'lsa — undan).
+async function catalogLabelsFor(catalog, ids) {
+  if (state.refs.has(catalog)) return state.refs.get(catalog);
+  const map = new Map();
+  map.deleted = new Set();
+  map.rows = new Map();
+  for (const r of await fetchByIds("catalogs", catalog, ids)) {
+    const l = refRowLabel(catalog, r);
+    map.set(r.id, l);
+    map.rows.set(r.id, r);
+    if (r.deleted) map.deleted.add(r.id);
+    state.refLbl.set(`${catalog}/${r.id}`, l);
+  }
+  return map;
+}
+
+// trimDecZeros — decimal matndagi kasr oxiridagi nollarni olib tashlaydi ("30.000" -> "30", "2.50" -> "2.5"):
+// diagramma yorlig'ida ru/uz formatida "30,000" ming deb o'qilmasin. Faqat matn ustida, float yo'q.
+function trimDecZeros(v) {
+  const t = String(v);
+  return /^-?\d+\.\d+$/.test(t) ? t.replace(/0+$/, "").replace(/\.$/, "") : t;
+}
+
+// preloadRefs — havola maydonlari nomlari. rows berilsa (2026-12-01, O2b) — faqat shu qatorlardagi
+// id'lar so'raladi (katta ma'lumotnomani brauzerga to'liq yuklamaslik uchun); berilmasa — avvalgidek to'liq.
+async function preloadRefs(fields, rows) {
+  const names = [...new Set(fields.filter((f) => f.ref_kind === "catalog").map((f) => f.ref_name))];
+  const charts = [...new Set(fields.filter((f) => f.ref_kind === "chart").map((f) => f.ref_name))];
+  // Hujjatga havola (2026-12-01, masalan partiya = kirim hujjati): raqamlangan hujjat raqami bilan ko'rinadi.
+  const docs = [...new Set(fields.filter((f) => f.ref_kind === "document").map((f) => f.ref_name))]
+    .filter((d) => { try { return metaOf("documents", d).numbered; } catch { return false; } });
+  const maps = await Promise.all(names.map((n) => (rows ? catalogLabelsFor(n, rowRefIds(rows, fields, n, "catalog")) : refLabels(n))));
+  const chartLists = await Promise.all(charts.map(chartAccounts));
+  const docLists = await Promise.all(docs.map((d) => (rows
+    ? fetchByIds("documents", d, rowRefIds(rows, fields, d, "document"))
+    : api("GET", `/api/v1/documents/${enc(d)}?include_deleted=true`))));
+  const out = new Map(names.map((n, i) => [n, maps[i]]));
+  charts.forEach((c, i) => out.set("chart:" + c, new Map(chartLists[i].map((a) => [a.id, `${a.code} ${a.title}`]))));
+  docs.forEach((d, i) => out.set("doc:" + d, new Map(docLists[i].map((x) => [x.id, x.number]))));
+  return out;
+}
+
+// choice_filter (2026-10-01): ref maydon tanlovini boshqa maydon qiymatiga yoki o'zgarmas qiymatga
+// qarab cheklaydi. Bog'lovchi maydon bo'sh bo'lsa shart qo'llanmaydi. Faqat interfeys yordamchisi.
+function rawValue(inp) {
+  const el = inp.input || inp.el;
+  return el.type === "checkbox" ? String(el.checked) : el.value;
+}
+
+function choicePred(f, sibling) {
+  return (row) => (f.choice_filter || []).every((c) => {
+    const want = c.equals_field ? sibling(c.equals_field) : c.value;
+    if (c.equals_field && (want === undefined || want === "")) return true;
+    return String(row[c.field] ?? "").toLowerCase() === String(want ?? "").toLowerCase();
+  });
+}
+
+// wireChoiceFilters — fields/inputsByName: bir xil obyektdagi (forma sarlavhasi yoki tabel qator) maydonlar.
+function wireChoiceFilters(fields, inputsByName) {
+  for (const f of fields) {
+    if (!f.choice_filter || !f.choice_filter.length) continue;
+    const me = inputsByName.get(f.name);
+    if (!me || !me.setFilter) continue;
+    const sibling = (n) => { const i = inputsByName.get(n); return i ? rawValue(i) : undefined; };
+    const pred = choicePred(f, sibling);
+    const deps = f.choice_filter.map((c) => inputsByName.get(c.equals_field)).filter(Boolean);
+    Promise.all([me.ready, ...deps.map((d) => d.ready)]).then(() => me.setFilter(pred, true));
+    for (const d of deps) d.el.addEventListener("change", () => me.setFilter(pred, false));
+  }
+}
+
+function fmt(f, v, refs, raw) {
+  if (v === null || v === undefined) return "";
+  switch (f.type) {
+    case "ref":
+      if (f.ref_kind === "catalog") {
+        const m = refs && refs.get(f.ref_name);
+        return (m && m.get(v)) || "…" + shortId(v);
+      }
+      if (f.ref_kind === "document") {
+        const num = refs && refs.get("doc:" + f.ref_name) && refs.get("doc:" + f.ref_name).get(v);
+        return h("a", { href: `#/document/${enc(f.ref_name)}/${enc(v)}` },
+          num ? `${metaLbl("documents", f.ref_name)} ${num}` : `${metaLbl("documents", f.ref_name)} …${shortId(v)}`);
+      }
+      if (f.ref_kind === "chart") {
+        const m = refs && refs.get("chart:" + f.ref_name);
+        return (m && m.get(String(v).toLowerCase())) || "…" + shortId(v);
+      }
+      if (f.ref_kind === "chart_of_characteristics") { // ПВХ: xususiyatlar obyekti -> "nom: qiymat, ..."
+        const parts = (f.chars || []).filter((c) => v[c.name] !== undefined && v[c.name] !== null)
+          .map((c) => `${lbl(c)}: ${fmt(c, v[c.name], refs, raw)}`);
+        return parts.join(", ");
+      }
+      return String(v);
+    case "bool":
+      return v ? t("common.yes") : t("common.no");
+    case "timestamp":
+      return wall(v, raw);
+    case "decimal":
+      return raw ? String(v) : fmtDec(v);
+    case "enum":
+      return valLbl(f.value_synonyms, v);
+    default:
+      if (typeof v === "object") return JSON.stringify(v);
+      return String(v);
+  }
+}
+
+// input — maydon turiga mos kiritish elementi: {el, get(), blank()}.
+// get() noto'g'ri yoki bo'sh qiymatda tushunarli xabar bilan xato tashlaydi
+// (barcha maydonlar bazada majburiy).
+function input(f, value, opts = {}) {
+  const disabled = !!opts.disabled;
+  const label = opts.label || lbl(f);
+  const required = (v) => {
+    if (v === "" && !f.optional) throw new Error(t("errors.enter_value", { label }));
+    return v;
+  };
+
+  if (f.type === "bool") {
+    const el = h("input", { type: "checkbox", checked: !!value, disabled });
+    return { el, get: () => el.checked, blank: () => !el.checked };
+  }
+  if (f.type === "enum") {
+    const el = h("select", { disabled }, h("option", { value: "" }, "—"), (f.values || []).map((v) => h("option", { value: v }, valLbl(f.value_synonyms, v))));
+    el.value = value ?? "";
+    return { el, get: () => (f.optional && el.value === "" ? null : required(el.value)), blank: () => el.value === "" };
+  }
+  if (f.type === "ref" && f.ref_kind === "chart_of_characteristics") {
+    // ПВХ (2026-10-02): har xususiyat uchun o'z kiritish elementi; bo'sh qoldirilganlar saqlanmaydi.
+    const cur = value && typeof value === "object" ? value : {};
+    const subs = (f.chars || []).map((c) => [c, input(c, cur[c.name], { disabled })]);
+    const el = formGrid(subs.map(([c, i]) => [lbl(c), i.el]));
+    return {
+      el, blank: () => subs.every(([, i]) => i.blank()),
+      get: () => Object.fromEntries(subs.filter(([, i]) => !i.blank()).map(([c, i]) => [c.name, i.get()])),
+    };
+  }
+  if (f.type === "ref" && f.ref_kind === "catalog") {
+    return refCombo(f, value, opts, disabled, required);
+  }
+  if (f.type === "ref" && f.ref_kind === "document") {
+    // Hujjatga havola (2026-12-01, masalan sotuvdagi "Заказ покупателя"): oxirgi 200 ta hujjat
+    // raqami va sanasi bilan; joriy qiymat ro'yxatda bo'lmasa ham saqlanadi.
+    const el = h("select", { disabled }, h("option", { value: "" }, f.optional ? "—" : t("common.select")));
+    const ready = api("GET", `/api/v1/documents/${enc(f.ref_name)}?order=desc&limit=200`).then((list) => {
+      for (const d of list) {
+        if (d.deleted && d.id !== value) continue;
+        el.append(h("option", { value: d.id }, `${d.number || "…" + shortId(d.id)} — ${localTime(d.created_at)}${d.posted ? "" : " (" + t("status.draft") + ")"}`));
+      }
+      if (value && !list.some((d) => d.id === value)) el.append(h("option", { value }, "…" + shortId(value)));
+      el.value = value ?? "";
+    }).catch((err) => toast(err.message, "err"));
+    return {
+      el, ready,
+      get: () => (f.optional && el.value === "" ? null : required(el.value)), blank: () => el.value === "",
+    };
+  }
+  if (f.type === "ref" && f.ref_kind === "chart") {
+    // Hisob tanlash (2026-09-18): faqat provodka yoziladigan (barg), faol
+    // hisoblar; joriy qiymat nofaol/guruh bo'lsa ham ko'rinib qoladi.
+    const el = h("select", { disabled }, h("option", { value: "" }, t("common.select_account")));
+    chartAccounts(f.ref_name).then((list) => {
+      const cur = value ? String(value).toLowerCase() : "";
+      for (const a of list) {
+        if ((a.is_group || !a.is_active) && a.id !== cur) continue;
+        el.append(h("option", { value: a.id }, `${a.code} ${a.title}`));
+      }
+      el.value = cur;
+    }).catch((err) => toast(err.message, "err"));
+    return { el, get: () => (f.optional && el.value === "" ? null : required(el.value)), blank: () => el.value === "" };
+  }
+  if (f.type === "timestamp") {
+    const el = h("input", { type: "datetime-local", step: "1", disabled });
+    el.value = toLocalInput(value);
+    return { el, get: () => (f.optional && el.value === "" ? null : fromLocalInput(required(el.value))), blank: () => el.value === "" };
+  }
+  if (f.type === "int") {
+    const el = h("input", { type: "text", inputmode: "numeric", class: "num", value: value ?? "", disabled });
+    return {
+      el,
+      blank: () => el.value.trim() === "",
+      get: () => {
+        if (f.optional && el.value.trim() === "") return null; // ixtiyoriy (2026-12-01) — NULL
+        const s = required(el.value.trim());
+        if (!/^-?\d+$/.test(s) || !Number.isSafeInteger(Number(s))) throw new Error(t("errors.enter_integer", { label }));
+        return Number(s);
+      },
+    };
+  }
+  if (f.type === "decimal") {
+    const scale = f.scale || 0;
+    const el = h("input", {
+      type: "text", inputmode: "decimal", class: "num", value: value ?? "", disabled,
+      placeholder: scale ? "0." + "0".repeat(scale) : "0",
+    });
+    return {
+      el,
+      blank: () => el.value.trim() === "",
+      get: () => {
+        if (f.optional && el.value.trim() === "") return null; // ixtiyoriy (2026-12-01) — NULL
+        const s = required(el.value.replace(/\s/g, "").replace(",", "."));
+        const m = /^-?\d+(?:\.(\d+))?$/.exec(s);
+        if (!m) throw new Error(t("errors.enter_number", { label }));
+        // Ko'p xonali kasr bazada jim yumaloqlanib ketmasligi uchun.
+        if (m[1] && m[1].replace(/0+$/, "").length > scale) {
+          throw new Error(t("errors.too_many_decimals", { label, scale }));
+        }
+        return s;
+      },
+    };
+  }
+  if (f.multiline) {
+    // Ko'p qatorli matn (2026-12-01, `multiline: true`).
+    const ta = h("textarea", { rows: 3, disabled, maxlength: f.length || null });
+    ta.value = value ?? "";
+    return { el: ta, get: () => required(ta.value), blank: () => ta.value === "" };
+  }
+  const el = h("input", { type: "text", value: value ?? "", disabled, maxlength: f.length || null });
+  return { el, get: () => required(el.value), blank: () => el.value === "" };
+}
+
+function formGrid(rows, columns) {
+  const cls = "form-grid" + (columns > 1 ? ` cols-${columns}` : "");
+  return h("div", { class: cls }, rows.map(([label, el]) => [h("label", null, label), el]));
+}
+
+// headerGroups — schema.form (metadata.FormDef, 2026-09-18, "Forma
+// dizayneri") bo'lsa, sarlavha maydonlarini e'lon qilingan guruhlarga
+// bo'ladi; `form` yo'q bo'lsa (yoki guruhlar bo'sh) — hammasi bitta,
+// sarlavhasiz guruhda (eski, flat xulq — pay-as-you-go). Formada
+// TILGA OLINMAGAN maydonlar (yangi qo'shilgan atribut kabi) yo'qolib
+// qolmasligi uchun oxirida sarlavhasiz qo'shimcha guruhga tushadi.
+function headerGroups(fields, form) {
+  if (!form || !form.groups.length) return [{ title: t("common.header"), columns: 1, fields }];
+  const rest = new Map(fields.map((f) => [f.name, f]));
+  const groups = form.groups.map((g) => {
+    const gf = [];
+    for (const n of g.fields) {
+      const f = rest.get(n);
+      if (f) { gf.push(f); rest.delete(n); }
+    }
+    return { title: g.title, columns: g.columns || 1, fields: gf, page: g.page || "" };
+  });
+  if (rest.size) groups.push({ title: t("common.other"), columns: 1, fields: [...rest.values()], page: "" });
+  return groups;
+}
+
+// formPages (2026-12-01): guruhlarda `page` bo'lsa — vkladkalar (bo'sh page — birinchi "Основное"
+// sahifasi); bo'lmasa elementlar o'zgarishsiz. els[i] — groups[i] ning DOM elementi.
+function formPages(groups, els) {
+  if (!groups.some((g) => g.page)) return els;
+  const names = [];
+  groups.forEach((g) => { const n = g.page || ""; if (!names.includes(n)) names.push(n); });
+  if (names.includes("")) { names.splice(names.indexOf(""), 1); names.unshift(""); }
+  const panes = names.map((n) => h("div", { class: "form-page" }, els.filter((_, i) => (groups[i].page || "") === n)));
+  const tabs = names.map((n, i) => h("button", { type: "button", class: "form-tab" + (i === 0 ? " active" : "") }, n || t("form.main_page")));
+  const show = (k) => {
+    panes.forEach((p, i) => { p.hidden = i !== k; });
+    tabs.forEach((b, i) => b.classList.toggle("active", i === k));
+  };
+  tabs.forEach((b, i) => b.addEventListener("click", () => show(i)));
+  show(0);
+  return [h("div", { class: "form-tabs" }, tabs), ...panes];
+}
+
+// formSectionOrder — schema.form.sections[name].columns bo'yicha
+// TARTIBLAYDI (hech qachon YASHIRMAYDI — tabel qismi maydonlari hujjat
+// saqlashda majburiy, birortasini UI'dan yashirish saqlashni buzardi).
+// Ro'yxatda yo'q maydonlar oxirida, o'z tartibida qoladi.
+function formSectionOrder(fields, form, sectionName) {
+  const order = form && form.sections && form.sections[sectionName] && form.sections[sectionName].columns;
+  if (!order || !order.length) return fields;
+  const rest = new Map(fields.map((f) => [f.name, f]));
+  const out = [];
+  for (const n of order) {
+    const f = rest.get(n);
+    if (f) { out.push(f); rest.delete(n); }
+  }
+  out.push(...rest.values());
+  return out;
+}
+
+// formGroupsEl — headerGroups()ni kartalar (har guruh — sarlavha + N
+// ustunli grid) sifatida chizadi. `inputOf(f)` — {el,get,blank} qaytaradi
+// (mavjud `input()` funksiyasi bilan bir xil shartnoma).
+function formGroupsEl(fields, form, inputOf) {
+  if (!fields.length) return null;
+  const groups = headerGroups(fields, form);
+  return formPages(groups, groups.map((g) => h("section", { class: "card" },
+    g.title ? h("h2", { class: "form-group-title" }, g.title) : null,
+    formGrid(g.fields.map((f) => [lbl(f), inputOf(f).el]), g.columns))));
+}
+
+// formGroupsInline — formGroupsEl'ga o'xshaydi, lekin har guruhni alohida
+// `.card`ga O'RAMAYDI (chaqiruvchi allaqachon o'z kartasi ichida —
+// catalogForm). `form:` yo'q bo'lsa — eski, sarlavhasiz flat formGrid
+// (catalogForm'ning avvalgi ko'rinishi, pay-as-you-go).
+function formGroupsInline(fields, form, inputOf) {
+  if (!fields.length) return null;
+  if (!form || !form.groups.length) return formGrid(fields.map((f) => [lbl(f), inputOf(f).el]));
+  const groups = headerGroups(fields, form);
+  return formPages(groups, groups.map((g) => h("div", { class: "form-group" },
+    g.title ? h("h3", { class: "form-group-title" }, g.title) : null,
+    formGrid(g.fields.map((f) => [lbl(f), inputOf(f).el]), g.columns))));
+}
+
+// ---------------------------------------------------------------------------
+// Jadval
+// ---------------------------------------------------------------------------
+
+function table(columns, rows, opts = {}) {
+  if (!rows.length) return h("p", { class: "muted empty" }, opts.empty || t("common.no_records_yet"));
+  const head = h("tr", null, columns.map((c) => {
+    if (!(opts.sort && c.sortKey)) return h("th", { class: c.num ? "num" : null }, c.label);
+    const on = opts.sort.cur && opts.sort.cur.field === c.sortKey;
+    const th = h("th", { class: (c.num ? "num " : "") + "sortable" + (on ? " sorted" : ""), title: t("list.sort_hint") },
+      c.label, h("span", { class: "sort-mark" }, on ? (opts.sort.cur.dir === "asc" ? " ↑" : " ↓") : " ↕"));
+    th.addEventListener("click", () => opts.sort.onSort(c.sortKey));
+    return th;
+  }));
+  const body = rows.map((r) => {
+    const cls = [opts.onClick ? "clickable" : "", r.deleted ? "deleted" : ""].join(" ").trim();
+    const tr = h("tr", { class: cls || null },
+      columns.map((c) => h("td", { class: c.num ? "num" : null }, c.value(r))));
+    if (opts.onClick) {
+      tr.addEventListener("click", (ev) => {
+        if (!ev.target.closest("a, input, label, button")) opts.onClick(r);
+      });
+    }
+    return tr;
+  });
+  // Jami qatori (B23, 2026-12-01): ustunda `total(rows)` bo'lsa — tfoot; yozuv — jamisiz birinchi nomli ustunda.
+  let foot = null;
+  if (columns.some((c) => c.total)) {
+    const li = columns.findIndex((c) => !c.total && c.label);
+    foot = h("tfoot", null, h("tr", { class: "sec-total" },
+      columns.map((c, i) => h("td", { class: c.num ? "num" : null }, c.total ? c.total(rows) : i === li ? opts.footLabel || t("common.total") : ""))));
+  }
+  return h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, head), h("tbody", null, body), foot));
+}
+
+const SORTABLE = new Set(["string", "int", "timestamp", "enum", "bool"]);
+const fieldCol = (f, refs) => ({ key: f.name, label: lbl(f), num: isNum(f), sortKey: SORTABLE.has(f.type) ? f.name : null, value: (r) => fmt(f, r[f.name], refs) });
+
+// Ustun bo'yicha saralash (B37, 2026-12-01): ro'yxat kaliti bo'yicha {field, dir}, brauzerda eslab qolinadi.
+// Server: `?sort=maydon&order=asc|desc` (decimal va havola saralanmaydi).
+function listSort(pkey) {
+  try { return JSON.parse(localStorage.getItem("irmoq_sort_" + pkey) || "null"); } catch { return null; }
+}
+function sortOpts(pkey) {
+  const cur = listSort(pkey);
+  return {
+    cur,
+    onSort: (field) => {
+      const next = !cur || cur.field !== field ? { field, dir: "asc" } : cur.dir === "asc" ? { field, dir: "desc" } : null;
+      if (next) localStorage.setItem("irmoq_sort_" + pkey, JSON.stringify(next)); else localStorage.removeItem("irmoq_sort_" + pkey);
+      state.pages.delete(pkey);
+      render();
+    },
+  };
+}
+const sortExtra = (pkey) => { const c = listSort(pkey); return c ? { sort: c.field, order: c.dir } : {}; };
+
+// recorderLink — registr/provodka qatoridagi hujjat havolasi. Hujjat turida
+// raqamlash bo'lsa (2026-09-18) — raqami bilan ("Sale SAL-2026-000001"),
+// aks holda qisqa id bilan. Raqamlar preloadRecorderNumbers() orqali
+// jadval chizilishidan OLDIN yuklanadi.
+function recorderLink(r) {
+  if (!r.recorder_id) return "";
+  const nums = state.recNums && state.recNums.get(r.recorder_type);
+  const num = nums && nums.get(r.recorder_id);
+  return h("a", { href: `#/document/${enc(r.recorder_type)}/${enc(r.recorder_id)}` },
+    num ? `${metaLbl("documents", r.recorder_type)} ${num}` : `${metaLbl("documents", r.recorder_type)} …${shortId(r.recorder_id)}`);
+}
+
+async function preloadRecorderNumbers(rows) {
+  const types = [...new Set(rows.map((r) => r.recorder_type).filter(Boolean))]
+    .filter((t) => { try { return metaOf("documents", t).numbered; } catch { return false; } });
+  const lists = await Promise.all(types.map((t) => api("GET", `/api/v1/documents/${enc(t)}?include_deleted=true`)));
+  state.recNums = new Map(types.map((t, i) => [t, new Map(lists[i].map((d) => [d.id, d.number]))]));
+}
+
+function statusBadge(posted, deleted) {
+  if (deleted) return h("span", { class: "badge del" }, t("status.marked_deleted"));
+  return h("span", { class: "badge " + (posted ? "ok" : "draft") }, posted ? t("status.posted") : t("status.draft"));
+}
+
+// O'chirish belgisi (2026-09-18) — ro'yxatlar standart holda belgilanganlarni
+// ko'rsatmaydi (API ham shunday); shu belgi bilan hammasi ko'rinadi.
+const listQuery = () => (state.showDeleted ? "?include_deleted=true" : "");
+
+// Sahifalash (2026-09-19): ro'yxat bir so'rovda emas, PAGE_SIZE'lik bo'laklarda
+// (`limit=N+1&offset=..&order=desc`; ortiqcha bitta qator — "keyingisi bor"mi
+// belgisi). Sahifa raqami ro'yxat kaliti (`kind/nom`) bo'yicha saqlanadi va
+// boshqa ro'yxatga o'tganda tozalanadi (render()).
+// Sahifa hajmi (B24, 2026-12-01): 20 / 50 / 100, tanlov brauzerda eslab qolinadi (hamma ro'yxatlar uchun bitta).
+const PAGE_SIZES = [20, 50, 100];
+let PAGE_SIZE = PAGE_SIZES.includes(Number(localStorage.getItem("irmoq_page_size"))) ? Number(localStorage.getItem("irmoq_page_size")) : 50;
+const pageOf = (key) => state.pages.get(key) || 0;
+// opts.deleted — "belgilanganlarni ko'rsatish" bayrog'i faqat o'chirish belgisi bor
+// ro'yxatlarda (ma'lumotnoma, hujjat) yuboriladi; registr/ledger uchun bu 400.
+// opts.extra — qo'shimcha query parametrlari (masalan hide_zero).
+function pagedQuery(key, desc, opts = {}) {
+  const p = new URLSearchParams();
+  p.set("limit", String(PAGE_SIZE + 1));
+  p.set("offset", String(pageOf(key) * PAGE_SIZE));
+  if (desc) p.set("order", "desc");
+  if (opts.deleted && state.showDeleted) p.set("include_deleted", "true");
+  for (const [k, v] of Object.entries(opts.extra || {})) p.set(k, v);
+  return "?" + p.toString();
+}
+// pageRows — ortiqcha qatorni kesadi; pagerEl — "oldingi/keyingi" (kerak bo'lmasa null).
+const pageRows = (rows) => rows.slice(0, PAGE_SIZE);
+function pagerEl(key, rows) {
+  const page = pageOf(key);
+  const hasNext = rows.length > PAGE_SIZE;
+  // Hajm tanlovi eng kichik hajmdan ko'p qator bo'lsa ham ko'rinadi (100 tanlangan bo'lsa qaytarib bo'lsin).
+  if (page === 0 && !hasNext && rows.length <= PAGE_SIZES[0]) return null;
+  const go2 = (n) => { state.pages.set(key, n); render(); };
+  const size = h("select", { class: "pager-size", title: t("pager.size") }, PAGE_SIZES.map((n) => h("option", { value: String(n) }, String(n))));
+  size.value = String(PAGE_SIZE);
+  size.addEventListener("change", () => {
+    PAGE_SIZE = Number(size.value);
+    localStorage.setItem("irmoq_page_size", size.value);
+    state.pages.clear();
+    render();
+  });
+  const sizeEl = h("label", { class: "muted pager-size-l" }, t("pager.size"), " ", size);
+  if (page === 0 && !hasNext) return h("div", { class: "pager" }, sizeEl);
+  const prev = h("button", { type: "button", class: "btn", disabled: page === 0 }, t("pager.prev"));
+  const next = h("button", { type: "button", class: "btn", disabled: !hasNext }, t("pager.next"));
+  prev.addEventListener("click", () => go2(page - 1));
+  next.addEventListener("click", () => go2(page + 1));
+  return h("div", { class: "pager" }, prev, h("span", { class: "muted" }, t("pager.page", { n: page + 1 })), next, sizeEl);
+}
+
+// listSearch (2026-12-01): ro'yxat qidiruvi — matn maydonlarida (va hujjat raqamida) qism-satr, serverda.
+// Enter yoki maydondan chiqqanda qo'llanadi; sahifalash boshidan.
+function listSearch(pkey) {
+  const inp = h("input", { type: "search", class: "list-search", placeholder: t("common.search"), value: state.listQ.get(pkey) || "" });
+  const apply = () => {
+    const v = inp.value.trim();
+    if (v === (state.listQ.get(pkey) || "")) return;
+    if (v) state.listQ.set(pkey, v); else state.listQ.delete(pkey);
+    state.pages.delete(pkey);
+    render();
+  };
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+  inp.addEventListener("change", apply);
+  return inp;
+}
+const listQExtra = (pkey) => (state.listQ.get(pkey) ? { q: state.listQ.get(pkey) } : {});
+
+// docListFilter (2026-12-01): hujjatlar ro'yxati filtri — holat (o'tkazilgan/yo'q), yaratilgan sana oralig'i va
+// birinchi ma'lumotnoma havolasi (masalan kontragent). Qiymatlar ro'yxat kaliti bo'yicha eslab qolinadi.
+function docListFilter(doc, pkey) {
+  const f = state.listF.get(pkey) || {};
+  const refField = doc.header.find((x) => x.type === "ref" && x.ref_kind === "catalog");
+  const posted = h("select", null, h("option", { value: "" }, t("doc.filter_all")),
+    h("option", { value: "true" }, t("doc.filter_posted")), h("option", { value: "false" }, t("doc.filter_draft")));
+  posted.value = f.posted || "";
+  const from = h("input", { type: "date", value: f.from || "" });
+  const to = h("input", { type: "date", value: f.to || "" });
+  const ref = refField ? input({ ...refField, optional: true }, f.ref || undefined, { noCreate: true }) : null;
+  const apply = h("button", { type: "button", class: "btn" }, t("common.apply"));
+  const reset = h("button", { type: "button", class: "btn" }, t("doc.filter_reset"));
+  apply.addEventListener("click", () => {
+    const nf = { posted: posted.value, from: from.value, to: to.value, ref: ref && !ref.blank() ? ref.get() : "", only_deleted: f.only_deleted || "" };
+    if (Object.values(nf).some(Boolean)) state.listF.set(pkey, nf); else state.listF.delete(pkey);
+    state.pages.delete(pkey);
+    render();
+  });
+  reset.addEventListener("click", () => { state.listF.delete(pkey); state.pages.delete(pkey); render(); });
+  return h("div", { class: "card doc-filter" },
+    h("label", null, t("doc.col_status"), posted),
+    h("label", null, t("doc.filter_from"), from),
+    h("label", null, t("doc.filter_to"), to),
+    ref ? h("label", { class: "doc-filter-ref" }, lbl(refField), ref.el) : null,
+    h("div", { class: "actions-bar" }, apply, state.listF.has(pkey) ? reset : null));
+}
+
+// docListExtra — filtr qiymatlari server parametrlariga (sana — mahalliy kun boshi/oxiri UTC'da).
+function docListExtra(doc, pkey) {
+  const f = state.listF.get(pkey);
+  if (!f) return {};
+  const out = {};
+  if (f.posted) out.posted = f.posted;
+  if (f.only_deleted) out.only_deleted = "true";
+  if (f.from) out.created_at__from = new Date(f.from + "T00:00:00").toISOString();
+  if (f.to) out.created_at__to = new Date(f.to + "T23:59:59.999").toISOString();
+  const refField = doc.header.find((x) => x.type === "ref" && x.ref_kind === "catalog");
+  if (f.ref && refField) out[refField.name] = f.ref;
+  return out;
+}
+
+// docCounters (B38, 2026-12-01): ro'yxat ustida sanagich kartochkalari (Hammasi / O'tkazilgan / Qoralama /
+// O'chirishga belgilangan). Sonlar ro'yxat bilan BIR XIL qidiruv va filtrlar bo'yicha (holat filtridan tashqari);
+// kartochka bosilsa holat filtri o'rnatiladi, faol kartochka ajratib ko'rsatiladi.
+function docCounters(pkey, c) {
+  const f = state.listF.get(pkey) || {};
+  const active = f.only_deleted ? "marked" : f.posted === "true" ? "posted" : f.posted === "false" ? "draft" : "all";
+  const pick = (key) => {
+    const nf = { ...f, posted: key === "posted" ? "true" : key === "draft" ? "false" : "", only_deleted: key === "marked" ? "true" : "" };
+    if (Object.values(nf).some(Boolean)) state.listF.set(pkey, nf); else state.listF.delete(pkey);
+    state.pages.delete(pkey);
+    render();
+  };
+  const items = [["all", t("doc.filter_all"), c.total], ["posted", t("doc.filter_posted"), c.posted], ["draft", t("doc.count_draft"), c.draft]];
+  if (c.deleted > 0 || state.showDeleted || active === "marked") items.push(["marked", t("doc.count_marked"), c.deleted]);
+  return h("div", { class: "doc-counters" }, items.map(([key, label, n]) => {
+    const b = h("button", { type: "button", class: "doc-counter" + (key === active ? " active" : ""), "aria-pressed": key === active ? "true" : "false" },
+      h("span", { class: "doc-counter-label" }, label), h("span", { class: "doc-counter-n" }, fmtDec(String(n))));
+    b.addEventListener("click", () => pick(key));
+    return b;
+  }));
+}
+
+// listXlsxButton (B21, 2026-12-01): ro'yxatni joriy filtr/qidiruv bilan Excel'ga (sahifalashsiz, server tomonida).
+// columns (B25) - foydalanuvchi sozlagan ko'rinadigan ustunlar kalitlari (tartib bilan); bo'sh/null - serverning standarti.
+function listXlsxButton(path, extra, fileName, columns) {
+  const btn = h("button", { type: "button", class: "btn", title: t("list.xlsx_title") }, t("list.xlsx"));
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      const p = new URLSearchParams({ format: "xlsx", lang: i18n.lang });
+      if (state.showDeleted) p.set("include_deleted", "true");
+      for (const [k, v] of Object.entries(extra || {})) p.set(k, v);
+      if (columns && columns.length) p.set("columns", columns.join(","));
+      const token = localStorage.getItem("irmoq_token");
+      const resp = await fetch(`${path}?${p}`, { headers: token ? { Authorization: "Bearer " + token } : {} });
+      if (!resp.ok) { let d = null; try { d = await resp.json(); } catch { /* */ } throw apiError(d, resp.status); }
+      const url = URL.createObjectURL(await resp.blob());
+      const a = h("a", { href: url, download: `${fileName}.xlsx` });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err) { toast(err.message, "err"); } finally { btn.disabled = false; }
+  });
+  return btn;
+}
+
+// Ro'yxat ustunlari sozlamasi (B25, 2026-12-01): foydalanuvchi ustunni yashiradi va tartiblaydi.
+// Sozlama serverda (`settings/user/list/<kind>.<nom>`: {order:[kalit], hidden:[kalit]}), xotirada keshlanadi;
+// so'rov xato bersa - jim standart. Ustun kaliti: maydon nomi yoki o'rnatilgan kalit (number, posted, state,
+// created_at, jami kaliti). Kalitsiz ustunlar (belgilash katagi, guruh belgisi, tahrir havolasi, o'chirish
+// belgisi) sozlanmaydi: `pos: "end"` bo'lsa oxirida, aks holda boshida turadi.
+const listColName = (pkey) => pkey.replace("/", ".");
+async function listColSettings(pkey) {
+  if (state.listCols.has(pkey)) return state.listCols.get(pkey);
+  let st = {};
+  try { st = (await api("GET", `/api/v1/settings/user/list/${enc(listColName(pkey))}`)) || {}; } catch { st = {}; }
+  state.listCols.set(pkey, st);
+  return st;
+}
+
+// arrangeCols - ustunlarni sozlama bo'yicha joylaydi: shown (jadvalga), all (sozlanadigan, joriy tartibda),
+// visible (ko'rinadigan kalitlar), custom (sozlama bor). Yangi (sozlamada yo'q) ustun oxirida ko'rinadi,
+// yo'qolgan kalitlar e'tiborsiz; hammasi yashirilgan bo'lsa - hammasi ko'rsatiladi.
+function arrangeCols(cols, st) {
+  const byKey = new Map(cols.filter((c) => c.key).map((c) => [c.key, c]));
+  const all = [];
+  for (const k of (st && st.order) || []) {
+    const c = byKey.get(k);
+    if (c) { all.push(c); byKey.delete(k); }
+  }
+  all.push(...byKey.values());
+  const hidden = new Set((st && st.hidden) || []);
+  let vis = all.filter((c) => !hidden.has(c.key));
+  if (!vis.length) vis = all;
+  const fixed = (end) => cols.filter((c) => !c.key && (c.pos === "end") === end);
+  return {
+    shown: [...fixed(false), ...vis, ...fixed(true)],
+    all,
+    visible: vis.map((c) => c.key),
+    custom: !!(st && ((st.order || []).length || (st.hidden || []).length)),
+  };
+}
+
+// listExportKeys - Excel uchun ustun kalitlari (sozlama bo'lmasa null: server standarti); extra - jadvalda
+// ko'rinmaydigan, lekin eksportda doim bo'ladigan ustunlar (ierarxiya: is_group, parent).
+const listExportKeys = (arr, extra) => (arr.custom ? [...arr.visible, ...(extra || [])] : null);
+
+function listColsButton(pkey, arr) {
+  const title = t("list.cols_title");
+  return h("button", { type: "button", class: "btn", title, "aria-label": title, onclick: () => listColsDialog(pkey, arr) }, "\u2699");
+}
+
+function listColsDialog(pkey, arr) {
+  const items = arr.all.map((c) => c.key);
+  const label = new Map(arr.all.map((c) => [c.key, c.label]));
+  const shownKeys = new Set(arr.visible);
+  const hidden = new Set(items.filter((k) => !shownKeys.has(k)));
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const slot = h("div");
+  const list = h("div", { class: "cols-list" });
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  const reset = h("button", { type: "button", class: "btn" }, t("list.cols_reset"));
+  const sync = () => { save.disabled = hidden.size >= items.length; };
+  const draw = () => {
+    list.replaceChildren(...items.map((k, i) => {
+      const cb = h("input", { type: "checkbox", checked: !hidden.has(k) });
+      cb.addEventListener("change", () => { if (cb.checked) hidden.delete(k); else hidden.add(k); sync(); });
+      const move = (d) => () => {
+        const j = i + d;
+        if (j < 0 || j >= items.length) return;
+        [items[i], items[j]] = [items[j], items[i]];
+        draw();
+      };
+      return h("label", { class: "setup-row" }, cb, h("span", null, label.get(k)),
+        h("button", { type: "button", class: "cols-move", disabled: i === 0, title: "\u2191", onclick: move(-1) }, "\u2191"),
+        h("button", { type: "button", class: "cols-move", disabled: i === items.length - 1, title: "\u2193", onclick: move(1) }, "\u2193"));
+    }));
+    sync();
+  };
+  const store = async (st) => {
+    await api("PUT", `/api/v1/settings/user/list/${enc(listColName(pkey))}`, st);
+    state.listCols.set(pkey, st);
+    close();
+    render();
+  };
+  save.addEventListener("click", () => act(slot, [save, reset], () => store({ order: items.slice(), hidden: items.filter((k) => hidden.has(k)) })));
+  reset.addEventListener("click", () => act(slot, [save, reset], () => store({})));
+  draw();
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card cols-dialog" },
+      h("div", { class: "card-head" }, h("h2", null, t("list.cols_title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "\u2715")),
+      h("p", { class: "muted small" }, t("list.cols_hint")), slot, list,
+      h("div", { class: "form-actions" }, save, reset, h("span", { class: "spacer" }), h("button", { type: "button", class: "btn", onclick: close }, t("common.cancel")))));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+}
+
+function deletedToggle() {
+  const cb = h("input", { type: "checkbox", checked: state.showDeleted });
+  cb.addEventListener("change", () => {
+    state.showDeleted = cb.checked;
+    state.pages.clear();
+    render();
+  });
+  return h("label", { class: "toggle muted" }, cb, t("deletion.show_marked"));
+}
+
+// deletionMarkButton — "O'chirishga belgilash" / "Belgini olib tashlash".
+// path — elementning API yo'li (…/{id}); slot — xato ko'rsatiladigan joy;
+// confirmText — belgilashdan oldingi tasdiq savoli (bo'sh bo'lsa so'ralmaydi);
+// onDone — muvaffaqiyatdan keyin.
+function deletionMarkButton(path, deleted, slot, confirmText, onDone) {
+  const b = h("button", { type: "button", class: "btn " + (deleted ? "" : "danger") },
+    deleted ? t("deletion.unmark") : t("deletion.mark"));
+  b.addEventListener("click", () => {
+    if (!deleted && confirmText && !window.confirm(confirmText)) return;
+    act(slot, [b], async () => {
+      await api("POST", path + "/deletion-mark", { deleted: !deleted });
+      toast(deleted ? t("deletion.unmarked_toast") : t("deletion.marked_toast"));
+      onDone();
+    });
+  });
+  return b;
+}
+
+// subcontoText — provodkadagi subkonto ({Tur: id, ...}) ni o'qiladigan
+// ko'rinishga keltiradi: id o'rniga spravochnikdagi nom (subLabels —
+// preloadSubcontoLabels() natijasi), tur nomi — sichqoncha ustida.
+function subcontoText(v, subLabels) {
+  if (!v || typeof v !== "object") return v ?? "";
+  const parts = Object.entries(v).map(([type, id]) => {
+    const maps = (subLabels && subLabels.get(type)) || [];
+    const lbl = maps.map((m) => m.get(id)).find(Boolean) || "…" + shortId(id);
+    return h("span", { title: type }, lbl);
+  });
+  return parts.flatMap((p, i) => (i ? [", ", p] : [p]));
+}
+
+// preloadSubcontoLabels — har subkonto turi uchun unga ruxsat etilgan
+// spravochniklarning nom xaritalari (refLabels keshidan).
+async function preloadSubcontoLabels() {
+  const types = state.meta.subconto_types || [];
+  const out = new Map();
+  await Promise.all(types.map(async (st) => {
+    const cats = st.refs.filter((r) => r.kind === "catalog").map((r) => r.name);
+    out.set(st.name, await Promise.all(cats.map(refLabels)));
+  }));
+  return out;
+}
+
+function registerColumns(reg, refs, withRecorder) {
+  const cols = [{ label: t("common.date"), value: (r) => wall(r.period) }];
+  if (withRecorder) cols.push({ label: t("common.document"), value: recorderLink });
+  // Yo'nalish (2026-09-19): receipt = kirim (+), expense = chiqim (−); resurs qiymati kiritilganicha.
+  cols.push({ label: t("reg.movement_kind"), value: (r) => (r.movement_kind ? t("movement." + r.movement_kind) : "") });
+  return cols.concat([...reg.dimensions, ...reg.resources, ...reg.attributes].map((f) => fieldCol(f, refs)));
+}
+
+function infoColumns(ir, refs, withRecorder) {
+  const cols = [];
+  if (ir.periodic) cols.push({ label: t("common.date"), value: (r) => wall(r.period) });
+  if (withRecorder && ir.recorder) cols.push({ label: t("common.document"), value: recorderLink });
+  return cols.concat([...ir.dimensions, ...ir.fields].map((f) => fieldCol(f, refs)));
+}
+
+// accountLabels — hisoblar rejasi: id -> {code, title}. Provodka jadvalida
+// faqat KOD ko'rsatiladi (1C jurnalidagidek, jadval ekranga sig'sin), to'liq
+// nomi — sichqoncha ustida.
+async function accountLabels(chart) {
+  const list = await api("GET", `/api/v1/charts/${enc(chart)}`);
+  return new Map(list.map((a) => [a.id, { code: a.code, title: a.title }]));
+}
+
+function accountCell(accounts, id) {
+  const a = accounts.get(id);
+  return a ? h("span", { title: `${a.code} ${a.title}` }, a.code) : id;
+}
+
+function ledgerColumns(lg, accounts, refs, withRecorder, subLabels) {
+  const cols = [{ label: t("common.date"), value: (r) => wall(r.period) }];
+  if (withRecorder) cols.push({ label: t("common.document"), value: recorderLink });
+  cols.push(
+    { label: t("ledger.debit"), value: (r) => accountCell(accounts, r.debit_account) },
+    { label: t("ledger.subconto_dt"), value: (r) => subcontoText(r.subconto_dt, subLabels) },
+    { label: t("ledger.credit"), value: (r) => accountCell(accounts, r.credit_account) },
+    { label: t("ledger.subconto_ct"), value: (r) => subcontoText(r.subconto_ct, subLabels) },
+  );
+  return cols.concat([...lg.resources, ...lg.attributes].map((f) => fieldCol(f, refs)));
+}
+
+// ---------------------------------------------------------------------------
+// Sahifalar
+// ---------------------------------------------------------------------------
+
+async function homeView() {
+  // Bosh sahifa dashbordi (2026-12-01, `kind: app` -> home_dashboard).
+  const app = state.meta.app;
+  if (app && app.home_dashboard && state.meta.dashboards.some((d) => d.name === app.home_dashboard)) {
+    return dashboardView(app.home_dashboard, lbl(app));
+  }
+  const m = state.meta;
+  const counts = [
+    [m.catalogs.length, t("nav.catalogs")], [m.documents.length, t("nav.documents")],
+    [m.registers.length, t("nav.registers")], [m.info_registers.length, t("nav.info_registers")],
+    [m.charts.length, t("nav.charts")], [m.ledgers.length, t("nav.ledgers")], [m.reports.length, t("nav.reports")], [m.dashboards.length, t("nav.dashboards")],
+  ].filter(([n]) => n > 0).map(([n, what]) => `${what}: ${n}`).join(", ");
+  return h("div", null,
+    pageHead(t("home.welcome"), "IRMOQ"),
+    h("section", { class: "card" },
+      h("p", null, t("home.built_from_schema"), counts || t("home.schema_empty"), "."),
+      h("h2", null, t("home.how_to")),
+      h("ol", { class: "steps" },
+        h("li", null, t("home.step1")),
+        h("li", null, t("home.step2")),
+        h("li", null, t("home.step3")),
+        h("li", null, t("home.step4")))));
+}
+
+async function catalogList(name) {
+  const cat = metaOf("catalogs", name);
+  const pkey = `catalog/${name}`;
+  // Ierarxik ma'lumotnoma (2026-12-01): joriy guruh ichidagilar (ichki guruhlar va elementlar); ildizda — hammasi.
+  const curGroup = cat.hierarchical ? state.catGroup.get(pkey) || "" : "";
+  const groups = cat.hierarchical ? await api("GET", `/api/v1/catalogs/${enc(name)}?is_group=true&limit=1000`) : [];
+  const all = await api("GET", `/api/v1/catalogs/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}), ...sortExtra(pkey) } })}`);
+  const refs = await preloadRefs(cat.fields, pageRows(all));
+  if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return catalogList(name); } // sahifa bo'shab qoldi
+  const rows = pageRows(all);
+  const hierCols = cat.hierarchical ? cat.fields.filter((f) => f.name !== "is_group" && f.name !== "parent") : cat.fields;
+  const cols = hierCols.map((f) => fieldCol(f, refs));
+  if (cat.hierarchical) {
+    cols.unshift({ label: "", value: (r) => (r.is_group ? h("span", { class: "folder", title: t("catalog.group") }, "📁") : "") });
+    cols.push({ label: "", pos: "end", value: (r) => (r.is_group ? h("a", { href: `#/catalog/${enc(name)}/${enc(r.id)}`, class: "small" }, "✎") : "") });
+  }
+  if (state.showDeleted) cols.push({ label: "", pos: "end", value: (r) => (r.deleted ? statusBadge(false, true) : "") });
+  const arr = arrangeCols(cols, await listColSettings(pkey)); // B25: foydalanuvchi ustunlari
+  const enterGroup = (id) => { if (id) state.catGroup.set(pkey, id); else state.catGroup.delete(pkey); state.pages.delete(pkey); render(); };
+  let crumbs = null;
+  if (cat.hierarchical) {
+    const byId = new Map(groups.map((g) => [g.id, g]));
+    const path = [];
+    for (let c = byId.get(curGroup), d = 0; c && d < 64; c = byId.get(c.parent), d++) path.unshift(c);
+    const children = groups.filter((g) => (g.parent || "") === curGroup && !g.deleted);
+    crumbs = h("div", { class: "card cat-groups" },
+      h("div", { class: "crumbs" },
+        h("a", { href: "#", onclick: (e) => { e.preventDefault(); enterGroup(""); } }, t("catalog.all_groups")),
+        path.map((g) => [" / ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); enterGroup(g.id); } }, refRowLabel(name, g))])),
+      children.length ? h("div", { class: "chips" }, children.map((g) => h("button", { type: "button", class: "btn", onclick: () => enterGroup(g.id) }, "📁 " + refRowLabel(name, g)))) : null);
+  }
+  return h("div", null,
+    pageHead(lbl(cat), t("catalog.kicker"), cat.fields.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
+    crumbs,
+    h("section", { class: "card flush" },
+      table(arr.shown, rows, {
+        sort: sortOpts(pkey),
+        onClick: (r) => (cat.hierarchical && r.is_group ? enterGroup(r.id) : go(`catalog/${name}/${r.id}`)),
+        empty: t("catalog.empty_hint"),
+      })),
+    pagerEl(pkey, all));
+}
+
+async function catalogForm(name, id) {
+  const cat = metaOf("catalogs", name);
+  const rec = id ? await api("GET", `/api/v1/catalogs/${enc(name)}/${enc(id)}`) : {};
+  // default_constant (2026-12-01, O5): yangi elementda standart qiymat konstantadan (hujjat formasidagi kabi).
+  const constVals = !id && cat.fields.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
+  const initOf = (f) => {
+    if (id) return rec[f.name];
+    // Ierarxik (2026-12-01): ro'yxatda tanlangan guruh ichida yaratilsa — shu guruh.
+    if (cat.hierarchical && f.name === "parent") return state.catGroup.get(`catalog/${name}`) || undefined;
+    return f.default_constant && constVals[f.default_constant] != null ? constVals[f.default_constant] : undefined;
+  };
+  const inputs = cat.fields.map((f) => [f, input(f, initOf(f))]);
+  const inputByName = new Map(inputs.map(([f, i]) => [f.name, i]));
+  wireChoiceFilters(cat.fields, inputByName);
+  const slot = h("div");
+  const save = hotkey("save", h("button", { class: "btn primary", type: "submit" }, t("common.save")));
+  // O'chirish belgisi (2026-09-18): bazadan o'chirmaydi — element eski
+  // hujjatlarda nomi bilan ko'rinib turadi, faqat yangi tanlovda chiqmaydi.
+  const markBtn = id
+    ? deletionMarkButton(`/api/v1/catalogs/${enc(name)}/${enc(id)}`, !!rec.deleted, slot,
+      t("catalog.confirm_mark"),
+      () => { state.refs.delete(name); render(); })
+    : null;
+  const form = h("form", { class: "card" },
+    slot,
+    rec.deleted ? h("div", { class: "alert info" }, t("catalog.marked_notice")) : null,
+    formGroupsInline(cat.fields, cat.form, (f) => inputByName.get(f.name)),
+    h("div", { class: "form-actions" }, save, h("a", { class: "btn", href: `#/catalog/${enc(name)}` }, t("common.cancel")),
+      markBtn ? h("span", { class: "spacer" }) : null, markBtn));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    act(slot, [save], async () => {
+      // Ierarxik ma'lumotnoma guruhi (2026-12-01): nomdan boshqa maydonlar bo'sh qolishi mumkin.
+      const grp = cat.hierarchical && inputByName.get("is_group") && inputByName.get("is_group").el.checked;
+      const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, grp && f.group_optional && i.blank() ? null : i.get()]));
+      if (id) {
+        body.version = rec.version;
+        await api("PUT", `/api/v1/catalogs/${enc(name)}/${enc(id)}`, body);
+      } else {
+        await api("POST", `/api/v1/catalogs/${enc(name)}`, body);
+      }
+      state.refs.delete(name);
+      toast(t("common.saved"));
+      go(`catalog/${name}`);
+    });
+  });
+  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? historyButton("catalog", name, id) : null), form);
+}
+
+// historyButton (2026-12-01; 1C "История изменений"): obyekt tarixi oynasi — kim, qachon, nima qildi.
+function historyButton(kind, name, id) {
+  return h("button", {
+    type: "button", class: "btn",
+    onclick: async () => {
+      let evs = [];
+      try { evs = await api("GET", `/api/v1/history/${kind}/${enc(name)}/${enc(id)}`); } catch (err) { toast(err.message, "err"); return; }
+      const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+      const onKey = (e) => { if (e.key === "Escape") close(); };
+      const body = evs.length
+        ? h("table", { class: "grid" },
+          h("thead", null, h("tr", null, h("th", null, t("history.at")), h("th", null, t("history.user")), h("th", null, t("history.action")))),
+          h("tbody", null, evs.map((e) => h("tr", null,
+            h("td", null, localTime(e.at)),
+            h("td", null, e.user || "—"),
+            h("td", null, t("history." + e.action) + (e.detail ? ` · ${e.action === "post" ? wall(e.detail) : e.detail}` : ""))))))
+        : h("p", { class: "muted" }, t("history.empty"));
+      const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+        h("div", { class: "card choose-list" },
+          h("div", { class: "card-head" }, h("h2", null, t("history.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+          h("div", { class: "table-wrap" }, body)));
+      document.addEventListener("keydown", onKey);
+      document.body.append(overlay);
+    },
+  }, t("history.title"));
+}
+
+// catalogImportButton — ma'lumotnomaga Excel/CSV'dan import (2026-12-01): avval tekshirish (dry_run), keyin
+// yozish; "takrorlanmasin" maydoni berilsa shu qiymatli mavjud elementlar o'tkazib yuboriladi.
+function catalogImportButton(cat) {
+  const fields = cat.fields.filter((f) => f.ref_kind !== "chart_of_characteristics");
+  return h("button", {
+    type: "button", class: "btn",
+    onclick: () => {
+      const keySel = h("select", null, h("option", { value: "" }, "—"),
+        fields.filter((f) => f.type === "string").map((f) => h("option", { value: f.name }, lbl(f))));
+      importDialog(fields, {
+        title: t("import.catalog_title", { name: lbl(cat) }), submitLabel: t("import.run"), dryRunLabel: t("import.check"),
+        extra: formGrid([[t("import.key"), keySel]]),
+        onSubmit: async (rows, dry) => {
+          try {
+            const res = await api("POST", `/api/v1/catalogs/${enc(cat.name)}/import`, { rows, key: keySel.value, dry_run: dry });
+            if (dry) return h("div", { class: "alert info" }, t("import.check_ok", { n: res.created, skipped: res.skipped }));
+            state.refs.delete(cat.name);
+            toast(t("import.done", { n: res.created, skipped: res.skipped }));
+            render();
+            return true;
+          } catch (err) {
+            return importErrors(err);
+          }
+        },
+      });
+    },
+  }, t("import.from_excel"));
+}
+
+// Ichki topshiriq (Task, 2026-10-02): ro'yxat (bajarilgan belgisi bilan) va forma ("Bajarildi" tugmasi).
+async function taskList(name) {
+  const task = metaOf("tasks", name);
+  const pkey = `task/${name}`;
+  const all = await api("GET", `/api/v1/tasks/${enc(name)}${pagedQuery(pkey, false, { deleted: true })}`);
+  const refs = await preloadRefs(task.fields, pageRows(all));
+  if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return taskList(name); }
+  const rows = pageRows(all);
+  const cols = [{ label: t("task.col_done"), value: (r) => (r.completed ? h("span", { class: "badge ok" }, t("task.col_done")) : "") }, ...task.fields.map((f) => fieldCol(f, refs))];
+  if (state.showDeleted) cols.push({ label: "", value: (r) => (r.deleted ? statusBadge(false, true) : "") });
+  return h("div", null,
+    pageHead(lbl(task), t("task.kicker"), deletedToggle(), h("a", { class: "btn primary", href: `#/task/${enc(name)}/new` }, t("common.new"))),
+    h("section", { class: "card flush" },
+      table(cols, rows, { onClick: (r) => go(`task/${name}/${r.id}`), empty: t("task.empty") })),
+    pagerEl(pkey, all));
+}
+
+async function taskForm(name, id) {
+  const task = metaOf("tasks", name);
+  const rec = id ? await api("GET", `/api/v1/tasks/${enc(name)}/${enc(id)}`) : {};
+  const inputs = task.fields.map((f) => [f, input(f, rec[f.name])]);
+  const slot = h("div");
+  const save = h("button", { class: "btn primary", type: "submit" }, t("common.save"));
+  const doneBtn = id ? h("button", { class: "btn", type: "button" }, rec.completed ? t("task.reopen") : t("task.complete")) : null;
+  if (doneBtn) {
+    doneBtn.addEventListener("click", () => act(slot, [doneBtn], async () => {
+      await api("POST", `/api/v1/tasks/${enc(name)}/${enc(id)}/complete`, { completed: !rec.completed });
+      toast(t("common.saved"));
+      render();
+    }));
+  }
+  const markBtn = id ? deletionMarkButton(`/api/v1/tasks/${enc(name)}/${enc(id)}`, !!rec.deleted, slot, t("catalog.confirm_mark"), () => render()) : null;
+  const form = h("form", { class: "card" },
+    slot,
+    rec.completed ? h("div", { class: "alert info" }, t("task.done_notice")) : null,
+    formGroupsInline(task.fields, null, (f) => (inputs.find(([x]) => x.name === f.name) || [])[1]),
+    h("div", { class: "form-actions" }, save, doneBtn, h("a", { class: "btn", href: `#/task/${enc(name)}` }, t("common.cancel")),
+      markBtn ? h("span", { class: "spacer" }) : null, markBtn));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    act(slot, [save], async () => {
+      const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+      if (id) {
+        body.version = rec.version;
+        await api("PUT", `/api/v1/tasks/${enc(name)}/${enc(id)}`, body);
+      } else {
+        await api("POST", `/api/v1/tasks/${enc(name)}`, body);
+      }
+      toast(t("common.saved"));
+      go(`task/${name}`);
+    });
+  });
+  return h("div", null, pageHead(id ? t("task.edit") : t("task.new"), t("task.page_kicker", { name: lbl(task) })), form);
+}
+
+// Ishlov (Processor, 2026-10-02): parametrlar formasi + "Bajarish"; natija — log va yaratilgan elementlar soni.
+async function processorView(name) {
+  const pr = metaOf("processors", name);
+  const inputs = pr.fields.map((f) => [f, input(f, undefined)]);
+  const slot = h("div");
+  const out = h("div");
+  const run = h("button", { class: "btn primary", type: "submit" }, t("processor.run"));
+  const form = h("form", { class: "card" }, slot, formGrid(inputs.map(([f, i]) => [lbl(f), i.el])), h("div", { class: "form-actions" }, run));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    act(slot, [run], async () => {
+      const params = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+      const res = await api("POST", `/api/v1/processors/${enc(name)}/run`, { params });
+      state.refs.clear();
+      out.replaceChildren(h("section", { class: "card" },
+        h("h3", null, t("processor.result")),
+        h("p", null, t("processor.created", { n: res.created })),
+        res.log.length ? h("pre", { class: "code" }, res.log.join("\n")) : null));
+      toast(t("processor.done"));
+    });
+  });
+  return h("div", null, pageHead(lbl(pr), t("processor.kicker")), form, out);
+}
+
+// Hisob-kitob registri (2026-10-02): haqiqiy davrlar (siqib chiqarish hisobga olingan) va bazaviy yig'indi.
+async function calcRegisterView(name) {
+  const cr = metaOf("calc_registers", name);
+  const chart = (state.meta.calc_charts || []).find((c) => c.name === cr.chart) || { types: [] };
+  const typeLbl = (n) => { const x = chart.types.find((t) => t.name === n); return x ? lbl(x) : n; };
+  const qs = new URLSearchParams();
+  const range = state.calc.get(name) || {};
+  if (range.from) qs.set("from", range.from);
+  if (range.to) qs.set("to", range.to);
+  const q = qs.toString() ? "?" + qs.toString() : "";
+  const [rows, base, refs] = await Promise.all([
+    api("GET", `/api/v1/calc-registers/${enc(name)}/effective${q}`),
+    api("GET", `/api/v1/calc-registers/${enc(name)}/base${q}${q ? "&" : "?"}by=${(cr.displace_by.length ? cr.displace_by : cr.attributes.map((a) => a.name)).join(",")}`),
+    preloadRefs(cr.attributes),
+  ]);
+  const from = h("input", { type: "date", value: range.from ? range.from.slice(0, 10) : "" });
+  const to = h("input", { type: "date", value: range.to ? range.to.slice(0, 10) : "" });
+  const apply = h("button", { class: "btn", type: "button" }, t("calc.apply"));
+  apply.addEventListener("click", () => {
+    state.calc.set(name, { from: from.value ? `${from.value}T00:00:00Z` : "", to: to.value ? `${to.value}T23:59:59Z` : "" });
+    render();
+  });
+  // Перерасчет (faqat admin): prorate turlar uchun tuzatish yozuvlari.
+  let recalcBtn = null;
+  if (!state.meta.me || state.meta.me.admin !== false) {
+    recalcBtn = h("button", { class: "btn", type: "button" }, t("calc.recalc"));
+    recalcBtn.addEventListener("click", () => act(h("div"), [recalcBtn], async () => {
+      const res = await api("POST", `/api/v1/calc-registers/${enc(name)}/recalculate`, {});
+      toast(t("calc.recalc_done", { n: res.created, m: res.orphans_removed }));
+      render();
+    }));
+  }
+  const day = (v) => wall(v).slice(0, 10);
+  const cols = [
+    { label: t("calc.type"), value: (r) => typeLbl(r.calculation_type) },
+    ...cr.attributes.map((f) => fieldCol(f, refs)),
+    { label: t("calc.period"), value: (r) => `${day(r.period_start)} — ${day(r.period_end)}` },
+    { label: t("calc.actual"), value: (r) => (r.actual.length ? r.actual.map((a) => `${day(a.start)} — ${day(a.end)}`).join("; ") : h("span", { class: "muted" }, t("calc.displaced"))) },
+    ...cr.resources.map((f) => fieldCol(f, refs)),
+  ];
+  const by = cr.displace_by.length ? cr.displace_by : cr.attributes.map((a) => a.name);
+  const baseCols = [
+    ...by.map((n) => { const f = cr.attributes.find((a) => a.name === n); return { label: lbl(f), value: (g) => fmt(f, g.key[n], refs) }; }),
+    ...cr.resources.map((f) => ({ label: lbl(f), value: (g) => fmt({ ...f, type: "decimal" }, g.resources[f.name]), cls: "num" })),
+    { label: t("calc.count"), value: (g) => String(g.count) },
+  ];
+  return h("div", null,
+    pageHead(lbl(cr), t("calc.kicker"), recalcBtn),
+    h("section", { class: "card" }, h("div", { class: "form-actions" }, h("label", null, t("calc.from")), from, h("label", null, t("calc.to")), to, apply)),
+    h("h3", null, t("calc.records")),
+    h("section", { class: "card flush" }, table(cols, rows, { empty: t("calc.empty") })),
+    h("h3", null, t("calc.base")),
+    h("section", { class: "card flush" }, table(baseCols, base, { empty: t("calc.empty") })));
+}
+
+// Multi-COA tarjimasi (2026-10-02): manba reja provodkalari nishon rejaga (agregat, hisobot ko'rinishi).
+async function mappingView(name) {
+  const mp = metaOf("chart_mappings", name);
+  const ledgers = (state.meta.ledgers || []).filter((l) => l.chart === mp.source_chart);
+  const cfg = state.calc.get("map:" + name) || { ledger: ledgers[0] ? ledgers[0].name : "", from: "", to: "" };
+  let result = null;
+  if (cfg.ledger) {
+    const qs = new URLSearchParams({ ledger: cfg.ledger, aggregate: "true" });
+    if (cfg.from) qs.set("from", cfg.from);
+    if (cfg.to) qs.set("to", cfg.to);
+    result = await api("GET", `/api/v1/chart-mappings/${enc(name)}/translate?${qs}`);
+  }
+  const ledgerSel = h("select", null, ledgers.map((l) => h("option", { value: l.name }, lbl(l))));
+  ledgerSel.value = cfg.ledger;
+  const from = h("input", { type: "date", value: cfg.from ? cfg.from.slice(0, 10) : "" });
+  const to = h("input", { type: "date", value: cfg.to ? cfg.to.slice(0, 10) : "" });
+  const apply = h("button", { class: "btn", type: "button" }, t("calc.apply"));
+  apply.addEventListener("click", () => {
+    state.calc.set("map:" + name, { ledger: ledgerSel.value, from: from.value ? `${from.value}T00:00:00Z` : "", to: to.value ? `${to.value}T23:59:59Z` : "" });
+    render();
+  });
+  // Nishon leder'ga yozish (faqat admin): tarjima natijasi bazaga yoziladi (idempotent).
+  const targets = (state.meta.ledgers || []).filter((l) => l.chart === mp.target_chart);
+  let writeBox = null;
+  if (targets.length && cfg.ledger && (!state.meta.me || state.meta.me.admin !== false)) {
+    const into = h("select", null, targets.map((l) => h("option", { value: l.name }, lbl(l))));
+    const wr = h("button", { class: "btn", type: "button" }, t("mapping.write"));
+    const slot = h("div");
+    wr.addEventListener("click", () => act(slot, [wr], async () => {
+      if (!confirm(t("mapping.confirm_write"))) return;
+      const body = { ledger: cfg.ledger, into: into.value };
+      if (cfg.from) body.from = cfg.from;
+      if (cfg.to) body.to = cfg.to;
+      const res = await api("POST", `/api/v1/chart-mappings/${enc(name)}/materialize`, body);
+      toast(t("mapping.written", { n: res.written, m: res.untranslated.length }));
+    }));
+    writeBox = h("section", { class: "card" }, slot, h("div", { class: "form-actions" }, h("label", null, t("mapping.into")), into, wr));
+  }
+  const acc = (a) => `${a.code || ""} ${a.title || a.name}`.trim();
+  const resNames = result && result.aggregate.length ? Object.keys(result.aggregate[0].resources) : [];
+  const cols = [
+    { label: t("mapping.debit"), value: (g) => acc(g.debit) },
+    { label: t("mapping.credit"), value: (g) => acc(g.credit) },
+    ...resNames.map((n) => ({ label: n, value: (g) => fmtDec(g.resources[n]), cls: "num" })),
+    { label: t("calc.count"), value: (g) => String(g.count) },
+  ];
+  return h("div", null,
+    pageHead(lbl(mp), t("mapping.kicker", { source: mp.source_chart, target: mp.target_chart })),
+    ledgers.length
+      ? h("section", { class: "card" }, h("div", { class: "form-actions" }, ledgerSel, h("label", null, t("calc.from")), from, h("label", null, t("calc.to")), to, apply))
+      : h("div", { class: "alert info" }, t("mapping.no_ledger")),
+    result ? h("section", { class: "card flush" }, table(cols, result.aggregate, { empty: t("calc.empty") })) : null,
+    writeBox,
+    result && result.untranslated.length ? h("div", { class: "alert info" }, t("mapping.untranslated", { n: result.untranslated.length })) : null);
+}
+
+async function documentList(name) {
+  const doc = metaOf("documents", name);
+  const pkey = `document/${name}`;
+  // Sanagichlar ro'yxat bilan parallel olinadi; xato bo'lsa (ruxsat, eski server) kartochkalar chizilmaydi.
+  const cextra = { ...listQExtra(pkey), ...docListExtra(doc, pkey) };
+  delete cextra.posted;
+  delete cextra.only_deleted;
+  const [all, counts] = await Promise.all([
+    api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, true, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...sortExtra(pkey) } })}`),
+    api("GET", `/api/v1/documents/${enc(name)}/counts?${new URLSearchParams(cextra)}`).catch(() => null),
+  ]);
+  const refs = await preloadRefs(doc.header, pageRows(all));
+  if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return documentList(name); } // sahifa bo'shab qoldi
+  const rows = pageRows(all); // eng yangisi tepada (server order=desc)
+  const cols = [];
+  // Raqam (2026-09-17) — sxemada `numbering:` bo'lsa, eng chap ustun: 1C'dagi
+  // kabi foydalanuvchi hujjatni aynan shu bo'yicha taniydi.
+  if (doc.numbered) cols.push({ key: "number", label: t("doc.col_number"), sortKey: "number", value: (r) => r.number ?? "" });
+  cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => statusBadge(r.posted, r.deleted) });
+  if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
+  cols.push(...doc.header.map((f) => fieldCol(f, refs)), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at) });
+  // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
+  for (const lt of doc.list_totals || []) {
+    const sc = lt.field.scale || 0;
+    cols.push({
+      key: lt.key, label: lbl(lt.field), num: true,
+      value: (r) => (r._totals && r._totals[lt.key] != null ? fmtDec(r._totals[lt.key]) : ""),
+      total: (rs) => fmtDec(decSum(rs.filter((r) => !r.deleted).map((r) => r._totals && r._totals[lt.key]), sc)),
+    });
+  }
+
+  const arr = arrangeCols(cols, await listColSettings(pkey)); // B25: foydalanuvchi ustunlari
+  const tcols = arr.shown;
+
+  // Guruhlab o'tkazish/bekor qilish (2026-12-01, 1C "Групповое перепроведение"): belgilangan hujjatlar ketma-ket,
+  // natija har biri bo'yicha; o'tkazish sanasi — tanlangan (standart — hozir).
+  const sel = new Set();
+  const bar = h("div", { class: "card group-bar" });
+  bar.hidden = true;
+  const periodInp = h("input", { type: "datetime-local", step: "1", value: nowLocalInput() });
+  const out = h("div");
+  const runAll = (action) => async () => {
+    const ids = [...sel];
+    const btns = [...bar.querySelectorAll("button")];
+    btns.forEach((b) => { b.disabled = true; });
+    const fails = [];
+    let ok = 0;
+    for (const id of ids) {
+      const r = rows.find((x) => x.id === id);
+      try {
+        if (action === "post") await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/post`, { period: fromLocalInput(periodInp.value) });
+        else await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
+        ok++;
+      } catch (err) {
+        fails.push(h("li", null, `${(r && r.number) || "…" + shortId(id)}: ${err.message}`));
+      }
+    }
+    btns.forEach((b) => { b.disabled = false; });
+    toast(t("doc.group_done", { ok, n: ids.length }), fails.length ? "err" : "ok");
+    if (!fails.length) { render(); return; }
+    out.replaceChildren(h("div", { class: "alert err" }, h("p", null, t("doc.group_failed", { n: fails.length })), h("ul", null, fails)));
+  };
+  const count = h("span", { class: "muted" });
+  const syncBar = () => { bar.hidden = !sel.size; count.textContent = t("doc.group_selected", { n: sel.size }); };
+  bar.append(count, h("label", null, t("doc.posting_date"), periodInp),
+    h("button", { type: "button", class: "btn primary", onclick: runAll("post") }, t("doc.group_post")),
+    h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")), out);
+  if (rows.length) {
+    const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
+    const boxes = new Map();
+    allCb.addEventListener("change", () => {
+      for (const [id, cb] of boxes) { cb.checked = allCb.checked; if (allCb.checked) sel.add(id); else sel.delete(id); }
+      syncBar();
+    });
+    tcols.unshift({
+      label: allCb,
+      value: (r) => {
+        const cb = h("input", { type: "checkbox" });
+        boxes.set(r.id, cb);
+        cb.addEventListener("change", () => { if (cb.checked) sel.add(r.id); else sel.delete(r.id); syncBar(); });
+        return cb;
+      },
+    });
+  }
+  return h("div", null,
+    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
+    counts ? docCounters(pkey, counts) : null,
+    docListFilter(doc, pkey),
+    bar,
+    h("section", { class: "card flush" },
+      table(tcols, rows, { sort: sortOpts(pkey), onClick: (r) => go(`document/${name}/${r.id}`), empty: t("doc.empty_hint"), footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
+    pagerEl(pkey, all));
+}
+
+// Hujjatlar jurnali (2026-12-01, `kind: journal`): ruxsat etilgan hujjat turlarining yozuvlari
+// bitta ro'yxatda, yaratilgan vaqti bo'yicha (eng yangisi tepada), sahifalab.
+async function journalView(name) {
+  const j = metaOf("journals", name);
+  const docs = j.documents.filter((d) => state.meta.documents.some((x) => x.name === d)).map((d) => metaOf("documents", d));
+  const colFields = (j.columns || []).map((c) => {
+    for (const d of docs) { const f = d.header.find((x) => x.name === c); if (f) return f; }
+    return null;
+  }).filter(Boolean);
+  // Sahifalash (2026-12-01, O6): k-sahifa uchun har turdan eng yangi (k+1)*PAGE_SIZE+1 ta olinadi,
+  // birlashtirilib saralanadi (id — UUIDv7, yaratilish tartibi) va k-sahifa kesiladi — to'g'ri natija,
+  // xarajat sahifa raqami bilan chiziqli o'sadi (jurnal odatda birinchi sahifalarda ko'riladi).
+  const jkey = `journal/${name}`;
+  const page = pageOf(jkey);
+  const need = (page + 1) * PAGE_SIZE + 1;
+  const lists = await Promise.all(docs.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?order=desc&limit=${need}`)));
+  const merged = lists.flatMap((list, i) => list.map((r) => ({ ...r, __doc: docs[i] })))
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)));
+  const slice = merged.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE + 1);
+  if (!slice.length && page > 0) { state.pages.delete(jkey); return journalView(name); }
+  const rows = pageRows(slice);
+  const refs = await preloadRefs(colFields, rows);
+  const cols = [
+    { label: t("doc.col_created"), value: (r) => localTime(r.created_at) },
+    { label: t("journal.col_type"), value: (r) => lbl(r.__doc) },
+    { label: t("doc.col_number"), value: (r) => r.number ?? "" },
+    { label: t("doc.col_status"), value: (r) => statusBadge(r.posted, r.deleted) },
+    ...colFields.map((f) => ({ label: lbl(f), num: isNum(f), value: (r) => (r.__doc.header.some((x) => x.name === f.name) ? fmt(f, r[f.name], refs) : "") })),
+  ];
+  const create = h("select", { class: "journal-new" }, h("option", { value: "" }, t("common.new_document")),
+    docs.map((d) => h("option", { value: d.name }, lbl(d))));
+  create.addEventListener("change", () => { if (create.value) go(`document/${create.value}/new`); });
+  return h("div", null,
+    pageHead(lbl(j), t("journal.kicker"), create),
+    h("section", { class: "card flush" }, table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), empty: t("doc.empty_hint") })),
+    pagerEl(jkey, slice));
+}
+
+// rawValueOf / setInputValue (2026-12-01, on_change): forma elementidan xom qiymat
+// (tekshiruvsiz, decimal — nuqtali matn) va server qaytargan qiymatni elementga yozish.
+function rawValueOf(f, inp) {
+  if (!inp) return "";
+  const el = inp.input || inp.el;
+  if (f.type === "bool") return el.checked;
+  if (f.type === "timestamp") return el.value ? fromLocalInput(el.value) : "";
+  if (f.type === "decimal") return el.value.replace(/\s/g, "").replace(",", ".");
+  return el.value === undefined ? "" : el.value;
+}
+
+function setInputValue(f, inp, v) {
+  if (!inp) return;
+  const el = inp.input || inp.el;
+  if (f.type === "bool") el.checked = !!v;
+  else if (f.type === "timestamp") el.value = toLocalInput(v);
+  else if (inp.ready) inp.ready.then(() => { el.value = v ?? ""; el.dispatchEvent(new Event("change")); });
+  else if (f.type === "decimal" && typeof v === "string") el.value = padScale(v, f.scale || 0);
+  else el.value = v ?? "";
+  // Jami qatori kabi tinglovchilar uchun (2026-12-01); "change" EMAS — on_change qayta ishga tushmasin.
+  if (f.type !== "bool" && !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+// padScale — decimal matnni shkalagacha nol bilan to'ldiradi ("120" -> "120.00"); raqamlar o'zgarmaydi.
+function padScale(s, scale) {
+  if (!scale || !/^-?\d+(\.\d*)?$/.test(s)) return s;
+  const [i, fr = ""] = s.split(".");
+  return fr.length >= scale ? s : i + "." + fr + "0".repeat(scale - fr.length);
+}
+
+// Zaxira nusxalar (2026-12-01, B1; OneBase auto-backup): holat, fayllar, "hozir zaxiralash".
+async function backupsView() {
+  const st = await api("GET", "/api/v1/backups");
+  const slot = h("div");
+  const head = pageHead(t("nav.backups"), t("const.kicker"));
+  if (!st.configured) return h("div", null, head, h("section", { class: "card" }, h("p", { class: "muted" }, t("backup.off")),
+    h("pre", { class: "muted small" }, "app.yaml:\nbackup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
+  const now = h("button", { type: "button", class: "btn primary" }, t("backup.now"));
+  now.addEventListener("click", () => act(slot, [now], async () => { await api("POST", "/api/v1/backups"); toast(t("common.saved")); render(); }));
+  const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
+  const info = [
+    [t("backup.dir"), st.dir], [t("backup.every"), st.every], [t("backup.keep"), String(st.keep_last || "∞")],
+    [t("backup.last"), st.last_at && !st.last_at.startsWith("0001") ? localTime(st.last_at) + (st.last_error ? " — " + st.last_error : "") : "—"],
+    [t("backup.next"), st.next_at && !st.next_at.startsWith("0001") ? localTime(st.next_at) : "—"],
+  ];
+  return h("div", null, head, slot,
+    h("section", { class: "card" }, formGrid(info.map(([k, v]) => [k, h("span", null, v)])), h("div", { class: "form-actions" }, now)),
+    h("section", { class: "card flush" }, table([
+      { label: t("backup.file"), value: (f) => f.name },
+      { label: t("backup.size"), num: true, value: (f) => kb(f.size) },
+      { label: t("doc.col_created"), value: (f) => localTime(f.modified) },
+    ], st.files, { empty: t("backup.none") })));
+}
+
+// Savat (B39, 2026-12-01; 1C "Удаление помеченных объектов"): o'chirishga belgilangan barcha
+// ma'lumotnoma elementlari, hujjatlar va topshiriqlar; tanlanganlar havolalar tekshiruvi bilan
+// jismoniy o'chiriladi (server: GET /api/v1/trash, POST /api/v1/trash/delete). Faqat admin.
+async function trashView() {
+  const items = await api("GET", "/api/v1/trash");
+  const group = { catalog: "catalogs", document: "documents", task: "tasks" };
+  const objName = (it) => lbl(metaOf(group[it.kind], it.name) || { name: it.name });
+  const key = (it) => `${it.kind}/${it.name}/${it.id}`;
+  const picked = new Set(items.map(key));
+  const slot = h("div");
+  const out = h("div");
+  const count = h("span", { class: "muted" });
+  const del = h("button", { type: "button", class: "btn danger" }, t("trash.delete"));
+  const upd = () => { count.textContent = t("trash.selected", { n: picked.size, total: items.length }); del.disabled = picked.size === 0; };
+  const boxes = [];
+  const all = h("input", { type: "checkbox", checked: true, title: t("trash.all") });
+  all.addEventListener("change", () => {
+    for (const [b, it] of boxes) { b.checked = all.checked; all.checked ? picked.add(key(it)) : picked.delete(key(it)); }
+    upd();
+  });
+  const box = (it) => {
+    const b = h("input", { type: "checkbox", checked: true });
+    b.addEventListener("change", () => { b.checked ? picked.add(key(it)) : picked.delete(key(it)); upd(); });
+    boxes.push([b, it]);
+    return b;
+  };
+  del.addEventListener("click", () => {
+    const sel = items.filter((it) => picked.has(key(it)));
+    if (!sel.length || !confirm(t("trash.confirm", { n: sel.length }))) return;
+    act(slot, [del], async () => {
+      const res = await api("POST", "/api/v1/trash/delete", { items: sel.map(({ kind, name, id, label }) => ({ kind, name, id, label })) });
+      const blocked = res.blocked || [];
+      toast(t("trash.done", { n: (res.deleted || []).length }));
+      if (!blocked.length) { render(); return; }
+      out.replaceChildren(h("div", { class: "alert err" },
+        h("p", null, t("trash.blocked", { n: blocked.length })),
+        h("ul", null, blocked.map((b) => h("li", null,
+          h("a", { href: `#/${b.kind}/${enc(b.name)}/${enc(b.id)}` }, `${objName(b)}: ${b.label || b.id.slice(0, 8)}`),
+          " - ",
+          b.error ? b.error : t("trash.refs", { refs: (b.refs || []).map((r) => `${r.object} (${r.count})`).join(", ") }))))));
+      const left = new Set(blocked.map(key));
+      for (let i = items.length - 1; i >= 0; i--) if (!left.has(key(items[i]))) items.splice(i, 1);
+      for (const k of [...picked]) if (!left.has(k)) picked.delete(k);
+      list.replaceChildren(grid());
+      upd();
+    });
+  });
+  const grid = () => {
+    boxes.length = 0;
+    return table([
+      { label: all, value: (it) => box(it) },
+      { label: t("trash.object"), value: (it) => objName(it) },
+      { label: t("trash.item"), value: (it) => h("a", { href: `#/${it.kind}/${enc(it.name)}/${enc(it.id)}` }, it.label || it.id.slice(0, 8)) },
+    ], items, { empty: t("trash.empty") });
+  };
+  const list = h("div", null, grid());
+  upd();
+  return h("div", null,
+    pageHead(t("nav.trash"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" },
+      h("p", { class: "muted" }, t("trash.hint")),
+      items.length ? h("div", { class: "form-actions" }, count, del) : null),
+    out,
+    h("section", { class: "card flush" }, list));
+}
+
+// Taqiqlash sanasi (2026-12-01, B2; 1C "Дата запрета изменения"): shu kungacha bo'lgan
+// hujjatlarni o'tkazish, bekor qilish va o'chirishga belgilash hamma uchun rad etiladi.
+async function lockDateView() {
+  const st = await api("GET", "/api/v1/settings/lock-date");
+  const inp = h("input", { type: "date", value: st.date || "" });
+  const slot = h("div");
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  save.addEventListener("click", () => act(slot, [save], async () => {
+    await api("PUT", "/api/v1/settings/lock-date", { date: inp.value });
+    toast(t("common.saved"));
+    render();
+  }));
+  return h("div", null,
+    pageHead(t("nav.lock_date"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" },
+      h("p", { class: "muted" }, t("lock.hint")),
+      formGrid([[t("lock.date"), inp]]),
+      h("div", { class: "form-actions" }, save)));
+}
+
+// Ketma-ketlikni tiklash (2026-12-01; 1C "Восстановление последовательности"): orqa sana bilan
+// o'tkazilgan hujjatdan keyingi hujjatlarni qayta o'tkazish (FIFO tannarx). Faqat admin.
+async function repostView() {
+  const st = await api("GET", "/api/v1/repost");
+  const inp = h("input", { type: "datetime-local", step: "1" });
+  inp.value = toLocalInput(st.sequence_from || "");
+  const slot = h("div");
+  const out = h("div");
+  const run = h("button", { type: "button", class: "btn primary" }, t("repost.run"));
+  const cont = h("button", { type: "button", class: "btn" }, t("repost.continue"));
+  cont.hidden = !st.pending;
+  run.hidden = !!st.pending;
+  const show = (res) => {
+    if (res.done) {
+      out.replaceChildren(h("div", { class: "alert info" }, t("repost.done", { n: res.reposted })));
+    } else {
+      const f = res.failed || {};
+      out.replaceChildren(h("div", { class: "alert err" },
+        h("p", null, t("repost.stopped", { n: res.pending })),
+        h("p", null, h("a", { href: `#/document/${enc(f.doc)}/${enc(f.id)}` }, `${lbl(metaOf("documents", f.doc))} · ${wall(f.period)}`)),
+        h("p", { class: "small" }, f.error || "")));
+    }
+  };
+  const go2 = (body) => act(slot, [run, cont], async () => {
+    const res = await api("POST", "/api/v1/repost", body);
+    show(res);
+    showRepostNotice();
+    cont.hidden = res.done;
+    run.hidden = !res.done;
+  });
+  run.addEventListener("click", () => go2(inp.value ? { from: fromLocalInput(inp.value) } : {}));
+  cont.addEventListener("click", () => go2({ continue: true }));
+  return h("div", null,
+    pageHead(t("nav.repost"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" },
+      h("p", { class: "muted" }, t("repost.hint")),
+      st.sequence_from ? h("div", { class: "alert warn" }, t("repost.broken", { date: wall(st.sequence_from) })) : h("p", null, t("repost.ok")),
+      st.pending ? h("div", { class: "alert warn" }, t("repost.pending", { n: st.pending })) : null,
+      formGrid([[t("repost.from"), inp]]),
+      h("div", { class: "form-actions" }, run, cont)),
+    out);
+}
+
+// showRepostNotice — admin uchun: ketma-ketlik buzilgan bo'lsa sahifa tepasida eslatma.
+async function showRepostNotice() {
+  let box = document.getElementById("repost-notice");
+  if (!box) {
+    box = h("div", { id: "repost-notice", class: "storage-notice notice" });
+    box.hidden = true;
+    document.getElementById("storage-notice").after(box);
+  }
+  if (!(state.meta.me || {}).admin) { box.hidden = true; return; }
+  try {
+    const st = await api("GET", "/api/v1/repost");
+    if (!st.sequence_from && !st.pending) { box.hidden = true; return; }
+    box.replaceChildren(h("span", null, st.pending ? t("repost.pending", { n: st.pending }) : t("repost.broken", { date: wall(st.sequence_from) })),
+      h("a", { class: "btn", href: "#/repost" }, t("nav.repost")));
+    box.hidden = false;
+  } catch (e) {
+    box.hidden = true; // ixtiyoriy eslatma
+  }
+}
+
+// Konstantalar sahifasi (2026-12-01): har konstanta — bitta maydon; bo'sh qoldirilgani tozalanadi (null).
+async function constantsView() {
+  const st = await api("GET", "/api/v1/constants");
+  const fields = state.meta.constants || [];
+  await preloadRefs(fields);
+  const inputs = fields.map((f) => [f, input(f, st.values[f.name] ?? undefined)]);
+  const slot = h("div");
+  const buttons = [];
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  save.addEventListener("click", () => act(slot, buttons, async () => {
+    const values = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.blank() ? null : i.get()]));
+    await api("PUT", "/api/v1/constants", { values, version: st.version });
+    toast(t("common.saved"));
+    render();
+  }));
+  buttons.push(save);
+  return h("div", null,
+    pageHead(t("nav.constants"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" }, formGrid(inputs.map(([f, i]) => [lbl(f), i.el])), h("div", { class: "form-actions" }, save)));
+}
+
+// hooks (2026-12-01): {defaults: {maydon: qiymat} — yangi qator uchun konstantalardan,
+// onChange(maydon, qatorInputlari) — `on_change` e'lon qilingan ustun o'zgarganda}.
+function sectionEditor(sec, rows, disabled, form, hooks = {}) {
+  // Ustunlar tartibi — schema.form.sections[sec.name].columns bo'lsa shunga
+  // ko'ra (2026-09-18, "Forma dizayneri"), hech qachon YASHIRMAYDI (tabel
+  // qismi maydonlari saqlashda majburiy — qarang formSectionOrder izohi).
+  const fields = formSectionOrder(sec.fields, form, sec.name);
+  const entries = [];
+  const tbody = h("tbody");
+  // Jami qatori (2026-12-01, 1C kabi): son ustunlari yig'indisi — aniq (BigInt), kiritilgan matndan;
+  // noto'g'ri yozilgan katak hisobga olinmaydi (saqlashda baribir xato beradi).
+  // Narx, kurs va foiz ustunlari yig'ilmaydi (1C'dagidek — ularning yig'indisi ma'nosiz).
+  const noTotal = /price|rate|percent|pct|narx|kurs/i;
+  const numIdx = fields.map((f, k) => ((f.type === "decimal" || f.type === "int") && !noTotal.test(f.name) ? k : -1)).filter((k) => k >= 0);
+  const footCells = new Map(numIdx.map((k) => [k, h("td", { class: "num" })]));
+  const recalc = () => {
+    for (const k of numIdx) {
+      const f = fields[k];
+      const scale = f.type === "decimal" ? f.scale || 0 : 0;
+      const vals = entries.map((e) => String(e.inputs[k].el.value || "").replace(/[\s\u00a0]/g, "").replace(",", "."))
+        .filter((v) => /^-?\d+(\.\d+)?$/.test(v) && (v.split(".")[1] || "").length <= Math.max(scale, 0));
+      footCells.get(k).textContent = vals.length ? fmtDec(decSum(vals, scale)) : "";
+    }
+  };
+  tbody.addEventListener("input", recalc);
+  tbody.addEventListener("change", recalc);
+  const renumber = () => { entries.forEach((e, i) => { e.no.textContent = String(i + 1); }); recalc(); };
+  const add = (row) => {
+    const no = h("td", { class: "num muted" });
+    const defaults = (!row && hooks.defaults) || {};
+    const inputs = fields.map((f) => input(f, row ? row[f.name] : defaults[f.name], { disabled, label: lbl(f) }));
+    const rowMap = new Map(fields.map((f, k) => [f.name, inputs[k]]));
+    wireChoiceFilters(fields, rowMap);
+    if (!disabled && hooks.onChange) {
+      fields.forEach((f, k) => {
+        if (hooks.watch && hooks.watch.has(f.name)) inputs[k].el.addEventListener("change", () => hooks.onChange(f.name, fields, rowMap));
+      });
+    }
+    const tr = h("tr", null, no, inputs.map((i) => h("td", null, i.el)));
+    const entry = { no, inputs, tr };
+    if (!disabled) {
+      tr.append(h("td", null, h("button", {
+        type: "button", class: "icon-btn", title: t("common.delete_row") + " (Ctrl+Delete)",
+        onclick: () => removeEntry(entry),
+      }, "✕")));
+    }
+    entries.push(entry);
+    tbody.append(tr);
+    renumber();
+    return entry;
+  };
+  const removeEntry = (entry) => { entries.splice(entries.indexOf(entry), 1); entry.tr.remove(); renumber(); };
+  // Klaviatura (B22, 2026-12-01, 1C kabi): Insert — yangi qator (oxiriga, birinchi katakka fokus),
+  // Ctrl+Delete — joriy qatorni o'chirish (fokus keyingi, bo'lmasa oldingi qatorning shu ustuniga).
+  const focusCell = (entry, k) => {
+    if (!entry) return;
+    const el = entry.inputs[Math.min(Math.max(k, 0), entry.inputs.length - 1)].el;
+    (el.matches("input,select,textarea") ? el : el.querySelector("input,select,textarea") || el).focus();
+  };
+  if (!disabled) {
+    tbody.addEventListener("keydown", (e) => {
+      if (e.key === "Insert" && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        focusCell(add(), 0);
+        return;
+      }
+      if (e.key === "Delete" && e.ctrlKey && !e.shiftKey && !e.altKey) {
+        const i = entries.findIndex((en) => en.tr.contains(e.target));
+        if (i < 0) return;
+        e.preventDefault();
+        const k = entries[i].inputs.findIndex((inp) => inp.el.contains(e.target));
+        removeEntry(entries[i]);
+        focusCell(entries[i] || entries[i - 1], k);
+      }
+    });
+  }
+  rows.forEach((r) => add(r));
+  if (!rows.length && !disabled) add();
+
+  const addBtn = disabled ? null : h("button", { type: "button", class: "btn", title: "Insert", onclick: () => focusCell(add(), 0) }, t("common.add_row"));
+  // Excel'dan to'ldirish (2026-12-01): qatorlar serverda tayyorlanadi (havolalar nom/kod bo'yicha), formaga qo'shiladi.
+  const xlsBtn = disabled || !hooks.docName ? null : h("button", {
+    type: "button", class: "btn",
+    onclick: () => importDialog(fields, {
+      title: t("import.fill_title", { name: lbl(sec) }), submitLabel: t("import.fill"),
+      onSubmit: async (rows) => {
+        try {
+          const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows });
+          for (let k = entries.length - 1; k >= 0; k--) {
+            if (entries[k].inputs.every((x) => x.blank())) { entries[k].tr.remove(); entries.splice(k, 1); }
+          }
+          res.rows.forEach((r) => add(r));
+          renumber();
+          toast(t("import.filled", { n: res.rows.length }));
+          return true;
+        } catch (err) {
+          return importErrors(err);
+        }
+      },
+    }),
+  }, t("import.from_excel"));
+  const el = h("section", { class: "card" },
+    h("div", { class: "card-head" }, h("h2", null, lbl(sec)), h("div", { class: "actions-bar" }, xlsBtn, addBtn)),
+    h("div", { class: "table-wrap" },
+      h("table", { class: "grid edit" },
+        h("thead", null, h("tr", null,
+          h("th", { class: "num" }, "№"),
+          fields.map((f) => h("th", { class: isNum(f) ? "num" : null }, lbl(f))),
+          disabled ? null : h("th"))),
+        tbody,
+        numIdx.length ? h("tfoot", null, h("tr", { class: "sec-total" },
+          h("td", { class: "muted" }, t("common.total")),
+          fields.map((f, k) => footCells.get(k) || h("td")),
+          disabled ? null : h("td"))) : null)));
+  recalc();
+
+  // Butunlay bo'sh qator (masalan yangi hujjatdagi birinchi bo'sh qator)
+  // yuborilmaydi; qisman to'ldirilgani — qator raqami bilan xato.
+  const get = () => entries
+    .filter((e) => !e.inputs.every((i) => i.blank()))
+    .map((e) => {
+      try {
+        return Object.fromEntries(fields.map((f, i) => [f.name, e.inputs[i].get()]));
+      } catch (err) {
+        throw new Error(t("doc.row_error", { section: lbl(sec), row: e.no.textContent, message: err.message }));
+      }
+    });
+  return { name: sec.name, el, get };
+}
+
+async function documentEffects(doc, id) {
+  const q = `?recorder_id=${enc(id)}`;
+  const parts = await Promise.all([
+    // Ruxsat etilmagan registrlar (masalan sotuvchiga tannarx) ko'rsatilmaydi (2026-12-01).
+    ...doc.post_registers.filter((rn) => state.meta.registers.some((x) => x.name === rn)).map(async (rn) => {
+      const reg = metaOf("registers", rn);
+      const rows = await api("GET", `/api/v1/registers/${enc(rn)}${q}`);
+      const refs = await preloadRefs([...reg.dimensions, ...reg.resources, ...reg.attributes], rows);
+      return [h("h3", null, t("doc.register_of", { name: lbl(reg) })), table(registerColumns(reg, refs, false), rows, { empty: t("doc.no_movements") })];
+    }),
+    ...doc.post_info_registers.filter((rn) => state.meta.info_registers.some((x) => x.name === rn)).map(async (rn) => {
+      const ir = metaOf("info_registers", rn);
+      const rows = await api("GET", `/api/v1/info-registers/${enc(rn)}${q}`);
+      const refs = await preloadRefs([...ir.dimensions, ...ir.fields], rows);
+      return [h("h3", null, t("doc.info_register_of", { name: lbl(ir) })), table(infoColumns(ir, refs, false), rows, { empty: t("doc.no_records") })];
+    }),
+    ...doc.post_ledgers.filter((ln) => state.meta.ledgers.some((x) => x.name === ln)).map(async (ln) => {
+      const lg = metaOf("ledgers", ln);
+      const [rows, accounts, refs, subLabels] = await Promise.all([
+        api("GET", `/api/v1/ledgers/${enc(ln)}${q}`),
+        accountLabels(lg.chart),
+        preloadRefs([...lg.resources, ...lg.attributes]),
+        preloadSubcontoLabels(),
+      ]);
+      return [h("h3", null, t("ledger.entries_of", { name: lbl(lg) })), table(ledgerColumns(lg, accounts, refs, false, subLabels), rows, { empty: t("ledger.no_entry") })];
+    }),
+  ]);
+  if (!parts.length) return null;
+  return h("section", { class: "card" }, h("h2", null, t("doc.effects")), parts);
+}
+
+async function documentForm(name, id) {
+  const doc = metaOf("documents", name);
+  const allFields = [...doc.header, ...doc.sections.flatMap((s) => s.fields)];
+  // "Asosida kiritish" (2026-09-26): yangi hujjat formasi serverdan kelgan
+  // to'ldirilgan ma'lumot bilan ochiladi (hali saqlanmagan — foydalanuvchi ko'rib,
+  // o'zi saqlaydi). Prefill FAQAT bir marta ishlatiladi.
+  let prefill = null;
+  if (!id && state.prefill && state.prefill.doc === name) {
+    prefill = state.prefill;
+    state.prefill = null;
+  }
+  const [data] = await Promise.all([
+    id ? api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}`)
+      : Promise.resolve({ header: (prefill && prefill.header) || {}, sections: (prefill && prefill.sections) || {} }),
+    // Ma'lumotnomalar butun holda yuklanmaydi (2026-12-01, B2a): tanlov maydoni serverdan qidiradi.
+    preloadRefs(allFields.filter((f) => f.ref_kind !== "catalog")),
+  ]);
+  const posted = !!data.header.posted;
+  const deleted = !!data.header.deleted;
+  const locked = posted || deleted;
+  const slot = h("div");
+  if (state.flash) {
+    setError(slot, state.flash);
+    state.flash = null;
+  }
+
+  // Konstantalardan standart qiymatlar (2026-12-01, `default_constant`) — faqat yangi hujjatda.
+  const constVals = !id && allFields.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
+  const defOf = (f) => (f.default_constant && constVals[f.default_constant] != null ? constVals[f.default_constant] : undefined);
+  if (!id) for (const f of doc.header) if (data.header[f.name] === undefined && defOf(f) !== undefined) data.header[f.name] = defOf(f);
+
+  const headerInputs = doc.header.map((f) => [f, input(f, data.header[f.name], { disabled: locked })]);
+  const inputByName = new Map(headerInputs.map(([f, i]) => [f.name, i]));
+  wireChoiceFilters(doc.header, inputByName);
+
+  // on_change (2026-12-01, 1C ПриИзменении): maydon o'zgarganda server skripti formani to'ldiradi.
+  const watched = new Set(doc.on_change || []);
+  const runOnChange = async (key, rowFields, rowMap) => {
+    try {
+      const res = await api("POST", `/api/v1/documents/${enc(name)}/on-change`, {
+        field: key,
+        header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])),
+        row: rowMap ? Object.fromEntries(rowFields.map((f) => [f.name, rawValueOf(f, rowMap.get(f.name))])) : undefined,
+      });
+      for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
+      if (rowMap) for (const [k, v] of Object.entries(res.row || {})) { const f = rowFields.find((x) => x.name === k); if (f) setInputValue(f, rowMap.get(k), v); }
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  };
+  if (!locked) for (const [f, i] of headerInputs) if (watched.has(f.name)) i.el.addEventListener("change", () => runOnChange(f.name));
+
+  const editors = doc.sections.map((sec) => sectionEditor(sec, (data.sections && data.sections[sec.name]) || [], locked, doc.form, {
+    defaults: Object.fromEntries(sec.fields.filter((f) => defOf(f) !== undefined).map((f) => [f.name, defOf(f)])),
+    watch: new Set([...watched].filter((k) => k.startsWith(sec.name + ".")).map((k) => k.slice(sec.name.length + 1))),
+    onChange: (field, rowFields, rowMap) => runOnChange(`${sec.name}.${field}`, rowFields, rowMap),
+    docName: name,
+  }));
+
+  const save = async () => {
+    const body = {
+      header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, i.get()])),
+      sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
+    };
+    if (id) {
+      await api("PUT", `/api/v1/documents/${enc(name)}/${enc(id)}`, body);
+      return id;
+    }
+    return (await api("POST", `/api/v1/documents/${enc(name)}`, body)).id;
+  };
+  const reopen = (docId) => {
+    if (docId === id) render();
+    else go(`document/${name}/${docId}`, true);
+  };
+
+  const buttons = [];
+  const button = (label, cls, fn) => {
+    const b = h("button", { type: "button", class: "btn " + cls }, label);
+    b.addEventListener("click", () => act(slot, buttons, fn));
+    buttons.push(b);
+    return b;
+  };
+
+  // O'chirish belgisi (2026-09-18). O'tkazilgan hujjatni belgilash 1C'dagidek
+  // avval o'tkazishdan chiqaradi (serverda, bitta tranzaksiyada).
+  const markBtn = id
+    ? deletionMarkButton(`/api/v1/documents/${enc(name)}/${enc(id)}`, deleted, slot,
+      posted
+        ? t("doc.confirm_mark_posted")
+        : t("doc.confirm_mark"),
+      () => render())
+    : null;
+
+  // Shu hujjat ASOSIDA kiritilishi mumkin bo'lgan hujjat turlari (metadata'dagi
+  // `based_on` ro'yxatining teskarisi). Faqat saqlangan va belgilanmagan hujjatda.
+  const basedOnTargets = id && !deleted
+    ? (state.meta.documents || []).filter((d) => (d.based_on || []).includes(name))
+    : [];
+  const basedOnButtons = basedOnTargets.map((tgt) => {
+    const b = h("button", { type: "button", class: "btn" }, t("doc.based_on", { doc: lbl(tgt) }));
+    b.addEventListener("click", () => act(slot, [b], async () => {
+      const res = await api("POST", `/api/v1/documents/${enc(tgt.name)}/based-on`, { source: name, source_id: id });
+      state.prefill = { doc: tgt.name, header: res.header, sections: res.sections };
+      go(`document/${tgt.name}/new`, true);
+    }));
+    return b;
+  });
+
+  // Nusxa olish (2026-12-01, 1C "Скопировать"): yangi hujjat shu sarlavha va qatorlar bilan — raqamsiz,
+  // o'tkazilmagan; foydalanuvchi tekshirib saqlaydi. Tizim maydonlari ko'chirilmaydi.
+  const copyBtn = id ? h("button", {
+    type: "button", class: "btn",
+    onclick: () => {
+      const known = new Set(doc.header.map((f) => f.name));
+      const header = Object.fromEntries(Object.entries(data.header).filter(([k]) => known.has(k)));
+      const sections = {};
+      for (const sec of doc.sections) {
+        const cols = new Set(sec.fields.map((f) => f.name));
+        sections[sec.name] = ((data.sections && data.sections[sec.name]) || []).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => cols.has(k))));
+      }
+      state.prefill = { doc: name, header, sections };
+      go(`document/${name}/new`, true);
+    },
+  }, t("doc.copy")) : null;
+
+  let actions;
+  if (deleted) {
+    actions = [h("span", { class: "spacer" }), markBtn];
+  } else if (posted) {
+    actions = [button(t("doc.unpost"), "danger", async () => {
+      await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
+      toast(t("doc.unposted_toast"));
+      render();
+    }), h("span", { class: "spacer" }), markBtn];
+  } else {
+    const period = h("input", { type: "datetime-local", step: "1", value: nowLocalInput() });
+    // 1C'dagi o'tkazish rejimi: sana bugun bo'lsa — operativ (server ham shu
+    // qoida bilan aniqlaydi, api/documents.go isOperative). Qoldiqni
+    // tekshirish-tekshirmaslikni hujjat skripti hal qiladi.
+    const mode = h("span", { class: "muted" });
+    const showMode = () => {
+      const operative = period.value.slice(0, 10) === nowLocalInput().slice(0, 10);
+      mode.textContent = operative ? t("doc.mode_operative") : t("doc.mode_not_operative");
+      mode.title = operative
+        ? t("doc.mode_tip_operative")
+        : t("doc.mode_tip_not_operative");
+    };
+    period.addEventListener("input", showMode);
+    showMode();
+    actions = [
+      hotkey("save", button(t("common.save"), "", async () => {
+        const docId = await save();
+        toast(t("common.saved"));
+        dirtyGuard = null;
+        reopen(docId);
+      })),
+      h("span", { class: "spacer" }),
+      h("label", { class: "period" }, t("doc.posting_date"), period),
+      mode,
+      hotkey("post", button(t("doc.save_and_post"), "primary", async () => {
+        if (!period.value) throw new Error(t("doc.enter_posting_date"));
+        const docId = await save();
+        try {
+          await api("POST", `/api/v1/documents/${enc(name)}/${enc(docId)}/post`, { period: fromLocalInput(period.value) });
+        } catch (err) {
+          // Hujjat saqlandi, lekin o'tkazilmadi: yangi hujjat sahifasida
+          // qolsak, qayta bosish IKKINCHI nusxa yaratardi.
+          if (docId !== id) {
+            state.flash = new Error(t("doc.saved_not_posted") + err.message);
+            go(`document/${name}/${docId}`, true);
+            return;
+          }
+          throw err;
+        }
+        toast(t("doc.posted_toast"));
+        dirtyGuard = null;
+        reopen(docId);
+      })),
+      markBtn,
+    ];
+  }
+
+  // Bosqich (Document.States, 2026-09-19): saqlangan, belgilanmagan hujjatda tanlash;
+  // o'tish grafigi yo'q — har qanday bosqich mumkin (qaror 2026-08-21).
+  let stageEl = null;
+  if (id && doc.states.length && !deleted) {
+    let current = data.header.state || doc.states[0];
+    const sel = h("select", null, doc.states.map((st) => h("option", { value: st }, valLbl(doc.state_synonyms, st))));
+    sel.value = current;
+    sel.addEventListener("change", async () => {
+      sel.disabled = true;
+      try {
+        await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/state`, { state: sel.value });
+        current = sel.value;
+        toast(t("doc.stage_changed_toast"));
+      } catch (err) {
+        sel.value = current;
+        toast(err.message, "err");
+      } finally {
+        sel.disabled = false;
+      }
+    });
+    stageEl = h("div", { class: "actions-bar card" }, h("b", null, t("doc.col_stage") + ": "), sel);
+  }
+
+  const effects = posted ? await documentEffects(doc, id) : null;
+  return h("div", null,
+    pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
+      id ? statusBadge(posted, deleted) : null,
+      id ? (doc.print_forms || []).map((pf) => h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title }))) : null,
+      basedOnButtons,
+      copyBtn,
+      id ? historyButton("document", name, id) : null,
+      h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))),
+    slot,
+    deleted
+      ? h("div", { class: "alert info" }, t("doc.marked_notice"))
+      : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null,
+    stageEl,
+    formGroupsEl(doc.header, doc.form, (f) => inputByName.get(f.name)),
+    editors.map((e) => e.el),
+    h("div", { class: "actions-bar card" }, actions),
+    effects);
+}
+
+async function registerView(name) {
+  const reg = metaOf("registers", name);
+  const mkey = `register/${name}`; // harakatlar sahifasi
+  const bkey = `balance/${name}`; // qoldiqlar sahifasi (mustaqil)
+  const showBalance = reg.kind === "balance" && reg.resources.length;
+  const asOfIso = state.regAsOf.get(name) || ""; // qoldiq sanasi (bo'sh — hozirgacha)
+  const [allMoves, allBal] = await Promise.all([
+    api("GET", `/api/v1/registers/${enc(name)}${pagedQuery(mkey, true)}`),
+    showBalance
+      ? api("GET", `/api/v1/registers/${enc(name)}/balances${pagedQuery(bkey, false, { extra: { hide_zero: "true", ...(asOfIso ? { as_of: asOfIso } : {}) } })}`)
+      : Promise.resolve([]),
+  ]);
+  const refs = await preloadRefs([...reg.dimensions, ...reg.resources, ...reg.attributes], [...pageRows(allMoves), ...pageRows(allBal)]);
+  if (!allMoves.length && pageOf(mkey) > 0) { state.pages.delete(mkey); return registerView(name); }
+  if (!allBal.length && pageOf(bkey) > 0) { state.pages.delete(bkey); return registerView(name); }
+  const moves = pageRows(allMoves);
+  const balRows = pageRows(allBal).map((b) => ({ ...b.key, ...b.resources }));
+  await preloadRecorderNumbers(moves);
+  const parts = [pageHead(lbl(reg), reg.kind === "balance" ? t("reg.kicker_balance") : t("reg.kicker_turnover"),
+    showBalance ? h("a", { class: "btn", href: `#/regturnover/${enc(name)}` }, t("regturn.link")) : null)];
+
+  if (showBalance) {
+    // Joriy qoldiq (2026-09-19): registrning o'zidan, o'lchov kalitlari bo'yicha
+    // sahifalangan (GET .../balances, nol qoldiqlar yashirin) — harakatlar
+    // ro'yxatiga bog'liq EMAS, shuning uchun harakatlarni sahifalash uni buzmaydi.
+    const asOfInp = input({ name: "as_of", type: "timestamp" }, asOfIso || undefined, { label: t("common.date") });
+    const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
+    const asOfErr = h("div");
+    asOfBtn.addEventListener("click", () => {
+      try { state.regAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
+      state.pages.delete(bkey);
+      render();
+    });
+    parts.push(h("section", { class: "card" }, h("h2", null, asOfIso ? t("reg.balance_at", { date: wall(asOfIso) }) : t("reg.current_balance")),
+      h("div", { class: "inline" }, h("label", { class: "period" }, t("common.date"), asOfInp.el), asOfBtn), asOfErr,
+      table([...reg.dimensions, ...reg.resources].map((f) => fieldCol(f, refs)), balRows, { empty: t("reg.balance_empty") }),
+      pagerEl(bkey, allBal)));
+  }
+
+  parts.push(h("section", { class: "card" }, h("h2", null, t("reg.movements")),
+    table(registerColumns(reg, refs, true), moves, {
+      empty: t("reg.no_movements_hint"),
+    }),
+    pagerEl(mkey, allMoves)));
+  return h("div", null, parts);
+}
+
+// Registr "qoldiq va aylanmalar" (2026-09-19, 1C: ОстаткиИОбороты / Обороты): davr tanlanmasa —
+// har o'lchov kaliti uchun davr boshidagi qoldiq, kirim, chiqim va oxirgi qoldiq; davr darajasi
+// (kun/hafta/oy/chorak/yil/hujjat) tanlansa — har davr uchun kirim, chiqim va aylanma (GET
+// .../period-turnover). Hisob serverda (decimal aniq) — brauzer faqat chizadi.
+const PERIOD_LEVELS = ["day", "week", "month", "quarter", "year", "recorder"];
+
+async function regTurnoverView(name) {
+  const reg = metaOf("registers", name);
+  const pkey = `regturn/${name}`;
+  const st = state.regTurnover.get(name) || { from: "", to: "", hideZero: true, period: "", balances: true, fill: false, by: reg.dimensions.map((d) => d.name) };
+  const tsField = { name: "period", type: "timestamp" };
+  const fromInp = input(tsField, st.from || undefined, { label: t("turnover.from") });
+  const toInp = input(tsField, st.to || undefined, { label: t("turnover.to") });
+  const hideCb = h("input", { type: "checkbox", checked: st.hideZero });
+  const balCb = h("input", { type: "checkbox", checked: st.balances });
+  const fillCb = h("input", { type: "checkbox", checked: st.fill });
+  const periodSel = h("select", null, h("option", { value: "" }, t("regturn.period_none")),
+    PERIOD_LEVELS.map((l) => h("option", { value: l }, t("regturn.period_" + l))));
+  periodSel.value = st.period;
+  const byBoxes = reg.dimensions.map((d) => ({ n: d.name, f: d, cb: h("input", { type: "checkbox", checked: st.by.includes(d.name) }) }));
+  const slot = h("div");
+  const show = h("button", { type: "button", class: "btn primary" }, t("common.show"));
+  show.addEventListener("click", () => {
+    try {
+      state.regTurnover.set(name, {
+        from: fromInp.blank() ? "" : fromInp.get(),
+        to: toInp.blank() ? "" : toInp.get(),
+        hideZero: hideCb.checked,
+        balances: balCb.checked,
+        fill: fillCb.checked,
+        period: periodSel.value,
+        by: byBoxes.filter((x) => x.cb.checked).map((x) => x.n),
+      });
+    } catch (err) {
+      setError(slot, err);
+      return;
+    }
+    state.pages.delete(pkey);
+    render();
+  });
+
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE + 1), offset: String(pageOf(pkey) * PAGE_SIZE), hide_zero: String(st.hideZero) });
+  if (st.from) params.set("from", st.from);
+  if (st.to) params.set("to", st.to);
+  let path = `/api/v1/registers/${enc(name)}/turnover`;
+  if (st.period) {
+    path = `/api/v1/registers/${enc(name)}/period-turnover`;
+    params.set("period", st.period);
+    if (st.balances && st.period !== "recorder") params.set("balances", "true");
+    if (st.fill && st.period !== "recorder") params.set("fill", "true");
+    if (st.by.length) params.set("by", st.by.join(","));
+  }
+  const all = await api("GET", `${path}?${params}`);
+  const refs = await preloadRefs(reg.dimensions, pageRows(all));
+  if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return regTurnoverView(name); } // sahifa bo'shab qoldi
+  const pageData = pageRows(all);
+
+  const nz = (v) => (v == null || /^-?0*(\.0*)?$/.test(String(v)) ? "" : fmtDec(v));
+  let cols;
+  let rows;
+  if (!st.period) {
+    rows = pageData.map((r) => ({ ...r.key, _o: r.opening, _p: r.receipt, _e: r.expense, _c: r.closing }));
+    cols = reg.dimensions.map((f) => fieldCol(f, refs));
+    for (const f of reg.resources) {
+      const sfx = reg.resources.length > 1 ? ` (${lbl(f)})` : "";
+      cols.push(
+        { label: t("regturn.opening") + sfx, num: true, value: (r) => nz(r._o[f.name]) },
+        { label: t("movement.receipt") + sfx, num: true, value: (r) => nz(r._p[f.name]) },
+        { label: t("movement.expense") + sfx, num: true, value: (r) => nz(r._e[f.name]) },
+        { label: t("regturn.closing") + sfx, num: true, value: (r) => nz(r._c[f.name]) },
+      );
+    }
+  } else {
+    const withBal = st.balances && st.period !== "recorder";
+    rows = pageData.map((r) => ({ ...r.key, _period: r.period, _rt: r.recorder_type, recorder_id: r.period, recorder_type: r.recorder_type, _o: r.opening, _p: r.receipt, _e: r.expense, _t: r.turnover, _c: r.closing }));
+    if (st.period === "recorder") await preloadRecorderNumbers(rows);
+    cols = [{ label: t("regturn.period_col"), value: (r) => (st.period === "recorder" ? recorderLink(r) : r._period) }];
+    cols.push(...byBoxes.filter((x) => st.by.includes(x.n)).map((x) => fieldCol(x.f, refs)));
+    for (const f of reg.resources) {
+      const sfx = reg.resources.length > 1 ? ` (${lbl(f)})` : "";
+      if (withBal) cols.push({ label: t("regturn.opening") + sfx, num: true, value: (r) => nz(r._o[f.name]) });
+      cols.push(
+        { label: t("movement.receipt") + sfx, num: true, value: (r) => nz(r._p[f.name]) },
+        { label: t("movement.expense") + sfx, num: true, value: (r) => nz(r._e[f.name]) },
+      );
+      cols.push(withBal
+        ? { label: t("regturn.closing") + sfx, num: true, value: (r) => nz(r._c[f.name]) }
+        : { label: t("regturn.turnover") + sfx, num: true, value: (r) => nz(r._t[f.name]) });
+    }
+  }
+
+  return h("div", null,
+    pageHead(lbl(reg), t("regturn.kicker"), h("a", { class: "btn", href: `#/register/${enc(name)}` }, t("common.to_list"))),
+    h("section", { class: "card" },
+      formGrid([
+        [t("turnover.from"), fromInp.el],
+        [t("turnover.to"), toInp.el],
+        [t("regturn.period"), periodSel],
+        [t("regturn.group_by"), h("div", { class: "checks" }, byBoxes.map(({ f, cb }) => h("label", { class: "toggle" }, cb, " " + lbl(f) + " ")))],
+        ["", h("label", { class: "toggle" }, hideCb, " " + t("turnover.hide_zero"))],
+        ["", h("label", { class: "toggle" }, balCb, " " + t("regturn.with_balances"))],
+        ["", h("label", { class: "toggle" }, fillCb, " " + t("regturn.fill_gaps"))],
+      ]),
+      slot, h("div", { class: "form-actions" }, show)),
+    h("section", { class: "card flush" }, table(cols, rows, { empty: t("turnover.empty") })),
+    pagerEl(pkey, all));
+}
+
+async function infoView(name) {
+  const ir = metaOf("info_registers", name);
+  const fields = [...ir.dimensions, ...ir.fields];
+  const ikey = `info/${name}`;
+  const allRows = await api("GET", `/api/v1/info-registers/${enc(name)}${pagedQuery(ikey, false)}`);
+  const refs = await preloadRefs(fields, pageRows(allRows));
+  if (!allRows.length && pageOf(ikey) > 0) { state.pages.delete(ikey); return infoView(name); } // sahifa bo'shab qoldi
+  const rows = pageRows(allRows);
+  if (ir.recorder) await preloadRecorderNumbers(rows);
+  const kicker = t("info.kicker") + (ir.periodic ? t("info.periodic") : "") + (ir.recorder ? t("info.by_document") : "");
+  // Excel'dan import (2026-12-01; masalan prays-list): faqat hujjatga bo'ysunmaydigan registr.
+  const impBtn = ir.recorder ? null : h("button", {
+    type: "button", class: "btn",
+    onclick: () => {
+      const impFields = [...(ir.periodic ? [{ name: "period", type: "timestamp", synonyms: { en: "Period", ru: "Период", "uz-Cyrl": "Давр", "uz-Latn": "Davr" } }] : []), ...fields];
+      importDialog(impFields, {
+        title: t("import.catalog_title", { name: lbl(ir) }), submitLabel: t("import.run"), dryRunLabel: t("import.check"),
+        onSubmit: async (rows, dry) => {
+          try {
+            const res = await api("POST", `/api/v1/info-registers/${enc(name)}/import`, { rows, dry_run: dry });
+            if (dry) return h("div", { class: "alert info" }, t("import.check_ok", { n: res.created, skipped: res.skipped }));
+            toast(t("import.done", { n: res.created, skipped: res.skipped }));
+            render();
+            return true;
+          } catch (err) {
+            return importErrors(err);
+          }
+        },
+      });
+    },
+  }, t("import.from_excel"));
+  const parts = [pageHead(lbl(ir), kicker, impBtn)];
+
+  if (ir.periodic) {
+    const asOf = h("input", { type: "datetime-local", step: "1", value: nowLocalInput() });
+    const out = h("div");
+    const slot = h("div");
+    const show = h("button", { type: "button", class: "btn" }, t("common.show"));
+    const load = () => act(slot, [show], async () => {
+      const res = await api("POST", `/api/v1/info-registers/${enc(name)}/slice-last`, asOf.value ? { as_of: fromLocalInput(asOf.value) } : {});
+      out.replaceChildren(table(infoColumns(ir, refs, true), res, { empty: t("info.no_value_at_date") }));
+    });
+    show.addEventListener("click", load);
+    parts.push(h("section", { class: "card" },
+      h("h2", null, t("info.latest_at_date")),
+      h("div", { class: "inline" }, h("label", { class: "period" }, t("common.date"), asOf), show),
+      slot, out));
+    load();
+  }
+
+  if (!ir.recorder) parts.push(infoWriteForm(ir));
+
+  // Audit izi (audit_trail: true, faqat admin): kim, qachon, nimani o'zgartirgani.
+  if (ir.audit && (!state.meta.me || state.meta.me.admin !== false)) {
+    try {
+      const log = await api("GET", `/api/v1/info-registers/${enc(name)}/audit?limit=50`);
+      parts.push(h("section", { class: "card" }, h("h2", null, t("audit.title")),
+        table([
+          { label: t("audit.when"), value: (e) => localTime(e.at) },
+          { label: t("audit.user"), value: (e) => e.user || "—" },
+          { label: t("audit.action"), value: (e) => t("audit." + e.action.toLowerCase()) },
+          { label: t("audit.key"), value: (e) => Object.entries(e.pk).map(([k, v]) => `${k}=${v}`).join(", ") },
+          { label: t("audit.diff"), value: (e) => Object.entries(e.diff).map(([k, d]) => ("old" in d ? `${k}: ${d.old} → ${d.new}` : `${k}: ${d.new}`)).join("; ") },
+        ], log, { empty: t("audit.empty") })));
+    } catch (x) { /* audit ruxsati yo'q yoki backend o'qiy olmaydi — bo'lim ko'rsatilmaydi */ }
+  }
+
+  parts.push(h("section", { class: "card" }, h("h2", null, ir.periodic ? t("info.all_records_history") : t("info.records")),
+    table(infoColumns(ir, refs, true), rows, { empty: t("common.no_records_yet") }),
+    pagerEl(ikey, allRows)));
+  return h("div", null, parts);
+}
+
+function infoWriteForm(ir) {
+  const period = ir.periodic ? input({ name: "period", type: "timestamp" }, null, { label: t("common.date") }) : null;
+  if (period) period.el.value = nowLocalInput();
+  const inputs = [...ir.dimensions, ...ir.fields].map((f) => [f, input(f, undefined)]);
+  const slot = h("div");
+  const submit = h("button", { type: "submit", class: "btn primary" }, ir.periodic ? t("common.add") : t("common.save"));
+  const form = h("form", { class: "card" },
+    h("h2", null, ir.periodic ? t("info.new_value") : t("info.write_value")),
+    slot,
+    formGrid([...(period ? [[t("common.date"), period.el]] : []), ...inputs.map(([f, i]) => [lbl(f), i.el])]),
+    h("div", { class: "form-actions" }, submit));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    act(slot, [submit], async () => {
+      const body = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
+      if (period) body.period = period.get();
+      await api("POST", `/api/v1/info-registers/${enc(ir.name)}`, body);
+      toast(t("common.written"));
+      render();
+    });
+  });
+  return form;
+}
+
+async function chartView(name) {
+  state.charts.delete(name); // ro'yxat har ochilganda yangidan
+  const accounts = await chartAccounts(name);
+  const parts = [pageHead(metaLbl("charts", name), t("chart.title"),
+    h("a", { class: "btn primary", href: `#/chart/${enc(name)}/new` }, t("common.new_account")))];
+
+  // Aylanma-saldo (1C: "оборотно-сальдовая ведомость", 2026-09-18) — shu
+  // hisoblar rejasiga bog'langan har bir buxgalteriya registri bo'yicha,
+  // faqat barg (provodka yoziladigan) hisoblar. Summalar serverdan MATN
+  // bo'lib keladi va shundayligicha ko'rsatiladi (brauzerda arifmetika yo'q);
+  // saldo belgisi bo'yicha Dt yoki Kt ustuniga qo'yiladi. Guruh hisoblar
+  // yig'indisi (2026-09-19): guruh hisoblar qatori ham chiqadi — server barcha avlod barglari
+  // yig'indisini ANIQ decimalda hisoblaydi (rollup). Sana tanlanadi (as_of, bo'sh — hozirgacha).
+  const ledgersOfChart = state.meta.ledgers.filter((l) => l.chart === name);
+  const asOfIso = state.chartAsOf.get(name) || "";
+  if (ledgersOfChart.length && accounts.length) {
+    const asOfInp = input({ name: "as_of", type: "timestamp" }, asOfIso || undefined, { label: t("common.date") });
+    const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
+    const asOfErr = h("div");
+    asOfBtn.addEventListener("click", () => {
+      try { state.chartAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
+      render();
+    });
+    parts.push(h("section", { class: "card" }, h("div", { class: "inline" }, h("label", { class: "period" }, t("chart.balance_date"), asOfInp.el), asOfBtn), asOfErr));
+  }
+  for (const lg of ledgersOfChart) {
+    if (!accounts.length || !lg.resources.length) continue;
+    const res = await api("POST", `/api/v1/ledgers/${enc(lg.name)}/balances`, {
+      resources: lg.resources.map((f) => f.name),
+      accounts: accounts.map((a) => a.id), // ID: dasturda qo'shilgan hisobning nomi yo'q
+      rollup: true,
+      ...(asOfIso ? { as_of: asOfIso } : {}),
+    });
+    const byAcc = new Map(res.map((b) => [b.account, b]));
+    const rows = accounts.map((a) => ({ a, b: byAcc.get(a.id) })).filter((x) => x.b && x.b.found);
+    const cols = [
+      { label: t("common.code"), value: (x) => (x.a.is_group ? h("strong", null, x.a.code) : x.a.code) },
+      { label: t("common.name"), value: (x) => (x.a.is_group ? h("strong", null, x.a.title) : x.a.title) },
+    ];
+    for (const f of lg.resources) {
+      const sfx = lg.resources.length > 1 ? ` (${lbl(f)})` : "";
+      // Nol summa — bo'sh katak (1C'dagidek); tekshiruv matn bo'yicha.
+      const nz = (v) => (v == null || /^-?0*(\.0*)?$/.test(String(v)) ? "" : String(v));
+      const shown = (v) => (v ? fmtDec(v) : "");
+      const net = (x) => nz(x.b.net[f.name]);
+      cols.push(
+        { label: t("ledger.debit_turnover") + sfx, num: true, value: (x) => shown(nz(x.b.debit[f.name])) },
+        { label: t("ledger.credit_turnover") + sfx, num: true, value: (x) => shown(nz(x.b.credit[f.name])) },
+        { label: t("ledger.balance_dt") + sfx, num: true, value: (x) => (net(x) && !net(x).startsWith("-") ? fmtDec(net(x)) : "") },
+        { label: t("ledger.balance_ct") + sfx, num: true, value: (x) => (net(x).startsWith("-") ? fmtDec(net(x).slice(1)) : "") },
+      );
+    }
+    parts.push(h("section", { class: "card" },
+      h("h2", null, t("ledger.turnover_balance", { name: lbl(lg) }), " ",
+        h("a", { class: "small", href: `#/turnover/${enc(lg.name)}` }, t("turnover.link"))),
+      table(cols, rows, { empty: t("ledger.no_entries") })));
+  }
+
+  parts.push(h("section", { class: "card flush" }, table([
+    { label: t("common.code"), value: (a) => a.code },
+    { label: t("common.name"), value: (a) => a.title },
+    { label: t("common.parent_account"), value: (a) => a.parent_code || "" },
+    { label: t("common.group"), value: (a) => (a.is_group ? t("common.yes") : "") },
+    { label: t("common.subconto"), value: (a) => (a.required_subconto || []).join(", ") },
+    { label: t("common.active"), value: (a) => (a.is_active ? t("common.yes") : t("common.no")) },
+    { label: t("common.type"), value: (a) => (a.predefined
+      ? h("span", { class: "badge draft", title: t("chart.predefined_tip") }, t("chart.predefined"))
+      : h("span", { class: "badge ok" }, t("chart.added"))) },
+  ], accounts, { empty: t("chart.no_accounts"), onClick: (a) => go(`chart/${name}/${a.id}`) })));
+  return h("div", null, parts);
+}
+
+// chartAccountForm — hisob qo'shish (id yo'q) yoki ko'rish/tahrirlash
+// (2026-09-18, 1C modeli). Oldindan belgilangan hisob faqat ko'riladi —
+// u sxemada o'zgartiriladi. Subschyot faqat GURUH hisob ostiga.
+async function chartAccountForm(name, id) {
+  state.charts.delete(name);
+  const accounts = await chartAccounts(name);
+  const acc = id ? accounts.find((a) => a.id === String(id).toLowerCase()) : null;
+  if (id && !acc) throw new Error(t("chart.account_not_found"));
+  const back = h("a", { class: "btn", href: `#/chart/${enc(name)}` }, t("chart.back"));
+  const slot = h("div");
+
+  if (acc && acc.predefined) {
+    return h("div", null, pageHead(`${acc.code} ${acc.title}`, t("chart.kicker", { name: metaLbl("charts", name) }), back),
+      h("div", { class: "alert info" }, t(acc.is_group ? "chart.predefined_notice_group" : "chart.predefined_notice_leaf", { name: acc.name })),
+      h("section", { class: "card" }, formGrid([
+        [t("common.code"), acc.code], [t("common.name"), acc.title], [t("common.parent_account"), acc.parent_code || "—"],
+        [t("common.group"), acc.is_group ? t("common.yes") : t("common.no")], [t("common.subconto"), (acc.required_subconto || []).join(", ") || "—"],
+        [t("common.active"), acc.is_active ? t("common.yes") : t("common.no")],
+      ])));
+  }
+
+  const code = h("input", { type: "text", value: acc ? acc.code : "" });
+  const title = h("input", { type: "text", value: acc ? acc.title : "" });
+  const active = h("input", { type: "checkbox", checked: acc ? acc.is_active : true });
+  const rows = [[t("common.code"), code], [t("common.name"), title]];
+  let parent = null, isGroup = null, subChecks = [];
+  if (!acc) {
+    parent = h("select", null, h("option", { value: "" }, t("chart.root")),
+      accounts.filter((a) => a.is_group).map((a) => h("option", { value: a.id }, `${a.code} ${a.title}`)));
+    isGroup = h("input", { type: "checkbox" });
+    subChecks = (state.meta.subconto_types || []).map((st) => {
+      const cb = h("input", { type: "checkbox", value: st.name });
+      return { cb, el: h("label", { class: "toggle" }, cb, " " + st.name) };
+    });
+    rows.push([t("chart.parent_group"), parent], [t("chart.group_account"), isGroup],
+      [t("common.subconto"), subChecks.length ? h("div", null, subChecks.map((s) => s.el)) : h("span", { class: "muted" }, t("chart.no_subconto_types"))]);
+  } else {
+    rows.push([t("common.parent_account"), acc.parent_code || "—"], [t("common.subconto"), (acc.required_subconto || []).join(", ") || "—"]);
+  }
+  rows.push([t("common.active"), active]);
+
+  const save = h("button", { class: "btn primary", type: "submit" }, t("common.save"));
+  const form = h("form", { class: "card" }, slot, formGrid(rows), h("div", { class: "form-actions" }, save, back));
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    act(slot, [save], async () => {
+      if (acc) {
+        await api("PUT", `/api/v1/charts/${enc(name)}/${enc(acc.id)}`, {
+          code: code.value, title: title.value, is_active: active.checked, version: acc.version,
+        });
+      } else {
+        await api("POST", `/api/v1/charts/${enc(name)}`, {
+          code: code.value, title: title.value, parent: parent.value, is_group: isGroup.checked,
+          is_active: active.checked, required_subconto: subChecks.filter((s) => s.cb.checked).map((s) => s.cb.value),
+        });
+      }
+      state.charts.delete(name);
+      toast(t("common.saved"));
+      go(`chart/${name}`);
+    });
+  });
+  return h("div", null, pageHead(acc ? `${acc.code} ${acc.title}` : t("chart.new_account"), t("chart.kicker", { name: metaLbl("charts", name) })), form);
+}
+
+async function ledgerView(name) {
+  const lg = metaOf("ledgers", name);
+  const pkey = `ledger/${name}`;
+  const [all, accounts, refs, subLabels] = await Promise.all([
+    api("GET", `/api/v1/ledgers/${enc(name)}${pagedQuery(pkey, true)}`),
+    accountLabels(lg.chart),
+    preloadRefs([...lg.resources, ...lg.attributes]),
+    preloadSubcontoLabels(),
+  ]);
+  if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return ledgerView(name); } // sahifa bo'shab qoldi
+  const rows = pageRows(all);
+  await preloadRecorderNumbers(rows);
+  return h("div", null,
+    pageHead(lbl(lg), t("ledger.register_title", { chart: metaLbl("charts", lg.chart) }),
+      h("a", { class: "btn", href: `#/turnover/${enc(name)}` }, t("turnover.link"))),
+    h("section", { class: "card flush" },
+      table(ledgerColumns(lg, accounts, refs, true, subLabels), rows, {
+        empty: t("ledger.no_entries_hint"),
+      })),
+    pagerEl(pkey, all));
+}
+
+
+// ---------------------------------------------------------------------------
+// Aylanma-saldo, subkonto kesimida (2026-09-19; 1C: "оборотно-сальдовая
+// ведомость"): davr, hisob, subkonto turlari bo'yicha guruhlash. Summalar
+// serverdan aniq decimal MATN bo'lib keladi (brauzerda arifmetika yo'q); net
+// (Dt−Kt) ishorasi bo'yicha Dt yoki Kt ustuniga qo'yiladi. 50 tadan sahifalanadi.
+// ---------------------------------------------------------------------------
+
+async function turnoverView(name) {
+  const lg = metaOf("ledgers", name);
+  const pkey = `turnover/${name}`;
+  const st = state.turnover.get(name) || { from: "", to: "", account: "", by: [], hideZero: true };
+  const [accounts, subLabels] = await Promise.all([chartAccounts(lg.chart), preloadSubcontoLabels()]);
+  const accountMap = new Map(accounts.map((a) => [String(a.id).toLowerCase(), a]));
+  const leaves = accounts.filter((a) => !a.is_group);
+
+  const tsField = { name: "period", type: "timestamp" };
+  const fromInp = input(tsField, st.from || undefined, { label: t("turnover.from") });
+  const toInp = input(tsField, st.to || undefined, { label: t("turnover.to") });
+  const acctSel = h("select", null, h("option", { value: "" }, t("turnover.all_accounts")),
+    leaves.map((a) => h("option", { value: a.id }, `${a.code} ${a.title}`)));
+  acctSel.value = st.account;
+  const byBoxes = (state.meta.subconto_types || []).map((s) => ({ n: s.name, cb: h("input", { type: "checkbox", checked: st.by.includes(s.name) }) }));
+  const hideCb = h("input", { type: "checkbox", checked: st.hideZero });
+  const slot = h("div");
+  const show = h("button", { type: "button", class: "btn primary" }, t("common.show"));
+  show.addEventListener("click", () => {
+    try {
+      state.turnover.set(name, {
+        from: fromInp.blank() ? "" : fromInp.get(),
+        to: toInp.blank() ? "" : toInp.get(),
+        account: acctSel.value,
+        by: byBoxes.filter((x) => x.cb.checked).map((x) => x.n),
+        hideZero: hideCb.checked,
+      });
+    } catch (err) {
+      setError(slot, err);
+      return;
+    }
+    state.pages.delete(pkey);
+    render();
+  });
+
+  const body = { by: st.by, hide_zero: st.hideZero, limit: PAGE_SIZE + 1, offset: pageOf(pkey) * PAGE_SIZE };
+  if (st.account) body.accounts = [st.account];
+  if (st.from) body.from = st.from;
+  if (st.to) body.to = st.to;
+  const all = await api("POST", `/api/v1/ledgers/${enc(name)}/turnover`, body);
+  if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return turnoverView(name); } // sahifa bo'shab qoldi
+  const rows = pageRows(all);
+
+  const subText = (type, id) => {
+    if (!id) return "—";
+    const maps = subLabels.get(type) || [];
+    return maps.map((m) => m.get(id)).find(Boolean) || "…" + shortId(id);
+  };
+  const nz = (v) => (v == null || /^-?0*(\.0*)?$/.test(String(v)) ? "" : String(v));
+  const dtOf = (v) => (nz(v) && !String(v).startsWith("-") ? fmtDec(v) : "");
+  const ctOf = (v) => (String(v).startsWith("-") && nz(v) ? fmtDec(String(v).slice(1)) : "");
+  const cols = [{ label: t("turnover.account"), value: (r) => accountCell(accountMap, String(r.account).toLowerCase()) }];
+  for (const type of st.by) cols.push({ label: type, value: (r) => subText(type, (r.subconto || {})[type]) });
+  for (const f of lg.resources) {
+    const sfx = lg.resources.length > 1 ? ` (${lbl(f)})` : "";
+    cols.push(
+      { label: t("turnover.opening_dt") + sfx, num: true, value: (r) => dtOf(r.opening[f.name]) },
+      { label: t("turnover.opening_ct") + sfx, num: true, value: (r) => ctOf(r.opening[f.name]) },
+      { label: t("ledger.debit_turnover") + sfx, num: true, value: (r) => (nz(r.debit[f.name]) ? fmtDec(r.debit[f.name]) : "") },
+      { label: t("ledger.credit_turnover") + sfx, num: true, value: (r) => (nz(r.credit[f.name]) ? fmtDec(r.credit[f.name]) : "") },
+      { label: t("ledger.balance_dt") + sfx, num: true, value: (r) => dtOf(r.closing[f.name]) },
+      { label: t("ledger.balance_ct") + sfx, num: true, value: (r) => ctOf(r.closing[f.name]) },
+    );
+  }
+
+  return h("div", null,
+    pageHead(lbl(lg), t("turnover.kicker"), h("a", { class: "btn", href: `#/ledger/${enc(name)}` }, t("common.to_list"))),
+    h("section", { class: "card" },
+      formGrid([
+        [t("turnover.from"), fromInp.el],
+        [t("turnover.to"), toInp.el],
+        [t("turnover.account"), acctSel],
+        [t("turnover.by"), h("div", { class: "checks" }, byBoxes.map(({ n, cb }) => h("label", { class: "toggle" }, cb, " " + n + " ")))],
+        ["", h("label", { class: "toggle" }, hideCb, " " + t("turnover.hide_zero"))],
+      ]),
+      slot, h("div", { class: "form-actions" }, show)),
+    h("section", { class: "card flush" }, table(cols, rows, { empty: t("turnover.empty") })),
+    pagerEl(pkey, all));
+}
+
+// ---------------------------------------------------------------------------
+// Hisobotlar (2026-09-18, qarang metadata/report.go). Guruhlash, yig'ish va
+// shartli formatlash SERVERDA hisoblanadi (decimal aniq) — brauzer faqat
+// chizadi: qiymatlar matn, uslub — `cell-<ok|warn|danger|muted>` klassi.
+// ---------------------------------------------------------------------------
+
+// svgEl - SVG element yaratish (diagramma yordamchisi).
+function svgEl(tag, attrs, text) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+// chartRows - hisobot qatorlaridan diagramma nuqtalari: belgi matni, ko'rsatiladigan
+// qiymat (aniq matndan, fmtDec) va FAQAT geometriya uchun parseFloat (B31).
+function chartRows(res, lf, vf, refs, limit) {
+  return res.rows.slice(0, limit).map((r) => {
+    const raw = fmt(lf, r.cells[lf.name], refs);
+    const src = r.cells[vf.name] ?? "";
+    return { label: raw instanceof Node ? raw.textContent : String(raw), src: String(src), text: fmtDec(trimDecZeros(src)), v: parseFloat(src) || 0 };
+  });
+}
+
+// reportChart - hisobot diagrammasi: bar (gorizontal ustunlar), line (chiziq), pie (halqa)
+// (inline SVG, kutubxonasiz). Qiymat matni serverdan kelgan aniq decimal; geometriya
+// uchun FAQAT ko'rinish maqsadida parseFloat ishlatiladi (pul hisobi emas).
+function reportChart(res, refs) {
+  const ch = res.chart;
+  const lf = res.columns.find((c) => c.name === ch.label);
+  const vf = res.columns.find((c) => c.name === ch.value);
+  if (!lf || !vf || !res.rows.length) return null;
+  const aria = t("report.chart_aria", { label: ch.label, value: ch.value });
+  if (ch.type === "line") return lineChart(chartRows(res, lf, vf, refs, 30), aria);
+  if (ch.type === "pie") return pieChart(chartRows(res, lf, vf, refs, res.rows.length), aria);
+  const rows = chartRows(res, lf, vf, refs, 30);
+  const maxAbs = Math.max(...rows.map((r) => Math.abs(r.v)), 1e-9);
+  const hasNeg = rows.some((r) => r.v < 0);
+  const rowH = 26, labelW = 150, plotW = 360, valW = 110;
+  const zeroX = labelW + (hasNeg ? plotW / 2 : 0);
+  const scale = (hasNeg ? plotW / 2 : plotW) / maxAbs;
+  const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${labelW + plotW + valW} ${rows.length * rowH + 8}`, role: "img", "aria-label": aria });
+  rows.forEach((r, i) => {
+    const y = i * rowH + 4;
+    const w = Math.abs(r.v) * scale;
+    svg.append(svgEl("text", { x: labelW - 8, y: y + 16, class: "chart-label", "text-anchor": "end" }, r.label.length > 22 ? r.label.slice(0, 21) + "…" : r.label));
+    svg.append(svgEl("rect", { x: r.v < 0 ? zeroX - w : zeroX, y: y + 3, width: Math.max(w, 1), height: rowH - 8, rx: 3, class: r.v < 0 ? "chart-bar neg" : "chart-bar" }));
+    svg.append(svgEl("text", { x: labelW + plotW + 8, y: y + 16, class: "chart-value" }, r.text));
+  });
+  svg.append(svgEl("line", { x1: zeroX, x2: zeroX, y1: 0, y2: rows.length * rowH + 8, class: "chart-axis" }));
+  return h("div", { class: "chart-wrap" }, svg);
+}
+
+// lineChart - chiziqli diagramma: polyline + nuqtalar, gorizontal setka, X belgilari
+// ko'p bo'lsa siyraklashtiriladi va qiyshaytiriladi. Y o'qi yozuvlari - ma'lumotdagi
+// eng katta/eng kichik qiymatning ASL matni (fmtDec) va nol chizig'i.
+function lineChart(rows, aria) {
+  const W = 680, H = 280, L = 84, R = 36, T = 22, B = rows.length > 6 ? 64 : 40;
+  const plotW = W - L - R, plotH = H - T - B;
+  const vals = rows.map((r) => r.v);
+  const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals);
+  const span = hi - lo || 1;
+  const yOf = (v) => T + plotH * (1 - (v - lo) / span);
+  const xOf = (i) => L + (rows.length === 1 ? plotW / 2 : (plotW * i) / (rows.length - 1));
+  const svg = svgEl("svg", { class: "chart chart-line-svg", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": aria });
+  for (let g = 0; g <= 4; g++) {
+    const y = T + (plotH * g) / 4;
+    svg.append(svgEl("line", { x1: L, x2: W - R, y1: y, y2: y, class: "chart-grid" }));
+  }
+  // Y yozuvlari: eng katta nuqta, nol va (manfiy bo'lsa) eng kichik nuqta.
+  const maxRow = rows.reduce((a, r) => (r.v > a.v ? r : a), rows[0]);
+  const minRow = rows.reduce((a, r) => (r.v < a.v ? r : a), rows[0]);
+  const yLabel = (y, text) => svg.append(svgEl("text", { x: L - 8, y: y + 4, class: "chart-value", "text-anchor": "end" }, text));
+  if (hi > 0) yLabel(yOf(hi), maxRow.text);
+  yLabel(yOf(0), "0");
+  if (lo < 0) yLabel(yOf(lo), minRow.text);
+  svg.append(svgEl("line", { x1: L, x2: W - R, y1: yOf(0), y2: yOf(0), class: "chart-axis" }));
+  svg.append(svgEl("polyline", { class: "chart-line", points: rows.map((r, i) => `${xOf(i).toFixed(1)},${yOf(r.v).toFixed(1)}`).join(" ") }));
+  const step = Math.max(1, Math.ceil(rows.length / 10)), rotate = rows.length > 6;
+  const showVals = rows.length <= 8;
+  rows.forEach((r, i) => {
+    const x = xOf(i), y = yOf(r.v);
+    const dot = svgEl("circle", { cx: x, cy: y, r: 4, class: "chart-dot" });
+    dot.append(svgEl("title", {}, `${r.label}: ${r.text}`));
+    svg.append(dot);
+    if (showVals) svg.append(svgEl("text", { x, y: y - 9, class: "chart-value", "text-anchor": "middle" }, r.text));
+    if (i % step === 0) {
+      const lab = r.label.length > 14 ? r.label.slice(0, 13) + "…" : r.label;
+      const ly = H - B + 16;
+      const tx = svgEl("text", rotate ? { x, y: ly, class: "chart-label", "text-anchor": "end", transform: `rotate(-35 ${x} ${ly})` } : { x, y: ly, class: "chart-label", "text-anchor": "middle" }, lab);
+      svg.append(tx);
+    }
+  });
+  return h("div", { class: "chart-wrap" }, svg);
+}
+
+// pieChart - halqa (donut) diagramma + legenda (belgi, qiymat, foiz). Ko'pi bilan 30 bo'lak:
+// 29 tasi alohida, qolganlari "Boshqalar"ga aniq (decSum) yig'iladi. Qiymati musbat
+// bo'lmagan bo'laklar chizilmaydi, legendada xira belgi bilan qoladi.
+function pieChart(all, aria) {
+  let rows = all;
+  if (all.length > 30) {
+    const rest = all.slice(29);
+    const scale = Math.max(0, ...rest.map((r) => (r.src.split(".")[1] || "").length));
+    const sum = decSum(rest.map((r) => r.src), scale);
+    rows = all.slice(0, 29).concat([{ label: t("report.chart_other"), src: sum, text: fmtDec(trimDecZeros(sum)), v: parseFloat(sum) || 0 }]);
+  }
+  const pos = rows.filter((r) => r.v > 0);
+  const totalF = pos.reduce((a, r) => a + r.v, 0);
+  const tScale = Math.max(0, ...pos.map((r) => (r.src.split(".")[1] || "").length));
+  const totalText = pos.length ? fmtDec(trimDecZeros(decSum(pos.map((r) => r.src), tScale))) : "";
+  const size = 220, cx = size / 2, cy = size / 2, Ro = 100, Ri = 58;
+  const svg = svgEl("svg", { class: "chart chart-pie-svg", viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": aria });
+  const pt = (rad, a) => `${(cx + rad * Math.sin(a)).toFixed(2)} ${(cy - rad * Math.cos(a)).toFixed(2)}`;
+  let acc = 0;
+  const idx = new Map();
+  rows.forEach((r, i) => {
+    if (!(r.v > 0)) return;
+    const frac = r.v / totalF, k = i % 8;
+    idx.set(r, k);
+    let d;
+    if (frac >= 0.9999) {
+      d = `M ${cx + Ro} ${cy} A ${Ro} ${Ro} 0 1 1 ${cx - Ro} ${cy} A ${Ro} ${Ro} 0 1 1 ${cx + Ro} ${cy} Z M ${cx + Ri} ${cy} A ${Ri} ${Ri} 0 1 0 ${cx - Ri} ${cy} A ${Ri} ${Ri} 0 1 0 ${cx + Ri} ${cy} Z`;
+    } else {
+      const a0 = acc * 2 * Math.PI, a1 = (acc + frac) * 2 * Math.PI, big = frac > 0.5 ? 1 : 0;
+      d = `M ${pt(Ro, a0)} A ${Ro} ${Ro} 0 ${big} 1 ${pt(Ro, a1)} L ${pt(Ri, a1)} A ${Ri} ${Ri} 0 ${big} 0 ${pt(Ri, a0)} Z`;
+    }
+    acc += frac;
+    const path = svgEl("path", { d, class: `chart-slice chart-c${k}`, "fill-rule": "evenodd" });
+    path.append(svgEl("title", {}, `${r.label}: ${r.text}`));
+    svg.append(path);
+  });
+  if (totalText) svg.append(svgEl("text", { x: cx, y: cy + 5, class: "chart-pie-total", "text-anchor": "middle" }, totalText));
+  const pctText = (v) => (v / totalF * 100).toFixed(1).replace(".", t("fmt.decimal")) + "%";
+  const legend = h("ul", { class: "chart-legend" }, rows.map((r) => {
+    const k = idx.get(r);
+    return h("li", { class: k === undefined ? "muted" : null },
+      h("span", { class: k === undefined ? "chart-swatch off" : `chart-swatch chart-c${k}` }),
+      h("span", { class: "chart-leg-label", title: r.label }, r.label),
+      h("span", { class: "chart-leg-value" }, r.text),
+      h("span", { class: "chart-leg-pct" }, k === undefined ? t("report.chart_skipped") : pctText(r.v)));
+  }));
+  return h("div", { class: "chart-wrap chart-pie" }, svg, legend);
+}
+
+function renderReport(res, refs, opts = {}) {
+  if (!res.rows.length) return h("p", { class: "muted empty" }, t("common.no_data"));
+  const showChart = opts.chart !== false, showTable = opts.table !== false;
+  const cols = opts.columns || res.columns; // foydalanuvchi sozlamasi (2026-12-01, B4)
+  const head = h("tr", null, cols.map((f) => h("th", { class: isNum(f) ? "num" : null }, lbl(f))));
+  const body = res.rows.map((r) => h("tr", opts.onRow ? { class: "clickable", title: t("report.drill_hint"), onclick: () => opts.onRow(r) } : null, cols.map((f) => {
+    const style = r.styles && r.styles[f.name];
+    const cls = [isNum(f) ? "num" : "", style ? "cell-" + style : ""].join(" ").trim();
+    return h("td", { class: cls || null }, fmt(f, r.cells[f.name], refs));
+  })));
+  const foot = res.totals
+    ? h("tfoot", null, h("tr", null, cols.map((f, i) => {
+      const v = res.totals[f.name];
+      return h("td", { class: isNum(f) ? "num" : null }, v !== undefined ? fmtDec(v) : (i === 0 ? t("common.total") : ""));
+    })))
+    : null;
+  return h("div", null,
+    res.chart && showChart ? reportChart(res, refs) : null,
+    showTable ? h("div", { class: "table-wrap" }, h("table", { class: "grid report" }, h("thead", null, head), h("tbody", null, body), foot)) : null,
+    showTable ? h("p", { class: "muted" }, t("report.source_rows", { n: res.source_rows })) : null);
+}
+
+// downloadReportCsv — natijani CSV qilib yuklab beradi (brauzer tomonida, server
+// ishtirokisiz): ref/hujjat qiymatlari ekrandagidek YORLIQ bilan, decimal —
+// serverdan kelgan aniq matn. Ajratgich ";" va UTF-8 BOM — MDH'dagi Excel
+// (ro'yxat ajratgichi ";") to'g'ri ochishi uchun.
+function downloadReportCsv(name, res, refs) {
+  const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
+  const cell = (v) => {
+    const s = plain(v);
+    return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const lines = [res.columns.map((f) => cell(lbl(f))).join(";")];
+  for (const r of res.rows) lines.push(res.columns.map((f) => cell(fmt(f, r.cells[f.name], refs, true))).join(";"));
+  if (res.totals) {
+    lines.push(res.columns.map((f, i) => cell(res.totals[f.name] !== undefined ? res.totals[f.name] : (i === 0 ? t("common.total") : ""))).join(";"));
+  }
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: name + ".csv" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// reportColumns — foydalanuvchi sozlamasi bo'yicha ko'rinadigan ustunlar (tartib bilan; hammasi
+// yashirilgan bo'lsa — asl ro'yxat).
+function reportColumns(columns, st) {
+  const hidden = new Set(st.hidden || []);
+  const order = st.order || [];
+  const pos = (c) => { const i = order.indexOf(c.name); return i < 0 ? 1e6 + columns.indexOf(c) : i; };
+  const cols = columns.filter((c) => !hidden.has(c.name)).sort((a, b) => pos(a) - pos(b));
+  return cols.length ? cols : columns;
+}
+
+// drillFor — drill-down (2026-12-01, B5; OneBase report drill-down): registr manbali guruhlangan
+// hisobotda qator bosilsa — shu guruh qiymatlari (ref/matn/enum ustunlar) bo'yicha registr
+// harakatlari oynada. Boshqa hisobotlarda null.
+function drillFor(res) {
+  const m = /^Register\.(.+)$/.exec(res.source || "");
+  if (!m || !res.grouped || !state.meta.registers.some((x) => x.name === m[1])) return null;
+  const reg = metaOf("registers", m[1]);
+  const dims = new Set(reg.dimensions.map((d) => d.name));
+  const keys = res.columns.filter((c) => dims.has(c.name) && !(res.totals && c.name in res.totals));
+  if (!keys.length) return null;
+  return (row) => drillDown(reg, Object.fromEntries(keys.map((c) => [c.name, row.cells[c.name]]).filter(([, v]) => v != null && v !== "")));
+}
+
+async function drillDown(reg, filter) {
+  const qs = Object.entries(filter).map(([k, v]) => `${enc(k)}=${enc(v)}`).join("&");
+  const rows = await api("GET", `/api/v1/registers/${enc(reg.name)}?order=desc&limit=${DRILL_LIMIT + 1}${qs ? "&" + qs : ""}`);
+  const refs = await preloadRefs([...reg.dimensions, ...reg.resources, ...reg.attributes], rows);
+  await preloadRecorderNumbers(rows);
+  const shown = rows.slice(0, DRILL_LIMIT);
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", close); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  window.addEventListener("hashchange", close); // hujjat havolasi bosilsa — oyna yopiladi
+  const crumbs = reg.dimensions.filter((d) => d.name in filter).map((d) => `${lbl(d)}: ${plainText(fmt(d, filter[d.name], refs))}`).join(" · ");
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list drill" },
+      h("h2", null, t("report.drill_title", { name: lbl(reg) })),
+      crumbs ? h("p", { class: "muted" }, crumbs) : null,
+      h("div", { class: "table-wrap" }, table(registerColumns(reg, refs, true), shown, { empty: t("doc.no_movements") })),
+      rows.length > DRILL_LIMIT ? h("p", { class: "muted small" }, t("ref.first_n", { n: DRILL_LIMIT })) : null,
+      h("div", { class: "form-actions" }, h("button", { type: "button", class: "btn", onclick: close }, t("common.close")))));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+}
+const DRILL_LIMIT = 200;
+const plainText = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
+
+async function reportView(name) {
+  const rep = metaOf("reports", name);
+  // Foydalanuvchining saqlangan sozlamasi (2026-12-01, B4): ustunlar va filtr qiymatlari.
+  let st = {};
+  try { st = (await api("GET", `/api/v1/settings/user/report/${enc(name)}`)) || {}; } catch { st = {}; }
+  // Nomlangan variantlar (2026-12-01; OneBase "варианты компоновки"): [{name, st}], foydalanuvchiniki.
+  let variants = [];
+  try { variants = ((await api("GET", `/api/v1/settings/user/report_variants/${enc(name)}`)) || {}).list || []; } catch { variants = []; }
+  // Umumiy variantlar (admin saqlaydi, hamma ko'radi): tanlovda "★" bilan, qiymati "*nom".
+  let shared = [];
+  try { shared = ((await api("GET", `/api/v1/settings/shared/report_variants/${enc(name)}`)) || {}).list || []; } catch { shared = []; }
+  const isAdmin = !!(state.meta.me || {}).admin;
+  const savedF = st.filters || {};
+  // `query:` hisobotida (2026-09-23) filtr — so'rovning &Parametrlari: oraliqqa
+  // bo'linmaydi (oraliq kerak bo'lsa so'rovda ikkita parametr yoziladi) va
+  // HAMMASI majburiy — biri bo'sh bo'lsa so'rov ishga tushirilmaydi.
+  const filters = (rep.filters || []).filter((f) => rep.query || f.type !== "bool");
+  const entries = [];
+  for (const f of filters) {
+    if (f.type === "timestamp" && !rep.query) {
+      entries.push({ param: f.name + "__from", label: t("common.from", { field: lbl(f) }), inp: input(f, savedF[f.name + "__from"], { label: t("common.from", { field: lbl(f) }) }) });
+      entries.push({ param: f.name + "__to", label: t("common.to", { field: lbl(f) }), inp: input(f, savedF[f.name + "__to"], { label: t("common.to", { field: lbl(f) }) }) });
+    } else {
+      entries.push({ param: f.name, label: lbl(f), inp: input(f, savedF[f.name] ?? (f.default || undefined), { label: lbl(f), noCreate: true }) });
+    }
+  }
+  const out = h("div");
+  const slot = h("div");
+  const run = h("button", { type: "button", class: "btn primary" }, t("common.show"));
+  let last = null; // oxirgi natija — CSV eksport uchun
+  const csv = h("button", { type: "button", class: "btn", disabled: true }, t("report.csv"));
+  // Excel (2026-12-01, B3): server .xlsx yasaydi; token bilan fetch, so'ng yuklab beriladi.
+  const xlsxBtn = h("button", { type: "button", class: "btn", disabled: true }, t("report.xlsx"));
+  let lastQs = "";
+  const printBtn = h("button", { type: "button", class: "btn", onclick: () => window.print() }, t("report.print"));
+  // Ish vaqtidagi guruhlash (2026-12-01, O8): foydalanuvchi varianti `_group` / `_totals` bilan yuboriladi.
+  const groupQs = () => (rep.query ? [] : [
+    ...(st.group || st.totals ? [`_group=${enc((st.group || rep.group_by || []).join(","))}`, `_totals=${enc((st.totals || rep.totals || []).join(","))}`] : []),
+    ...(st.pivot !== undefined ? [`_pivot=${enc(st.pivot)}`] : []),
+  ]);
+  const load = () => act(slot, [run], async () => {
+    const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()].join("&");
+    const res = await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
+    const refs = await preloadRefs(res.columns, res.rows);
+    last = { res, refs };
+    csv.disabled = !res.rows.length;
+    xlsxBtn.disabled = !res.rows.length;
+    lastQs = qs;
+    out.replaceChildren(renderReport(res, refs, { columns: reportColumns(res.columns, st), onRow: drillFor(res) }),
+      ...(res.query_totals ? [h("div", { class: "totals-block" }, h("h3", null, t("query.totals")), queryTotalsView(res.query_totals, { rows: false }))] : []));
+  });
+  const missing = () => rep.query && entries.some((e) => e.inp.blank());
+  run.addEventListener("click", () => {
+    if (missing()) { out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required"))); return; }
+    load();
+  });
+  csv.addEventListener("click", () => { if (last) downloadReportCsv(name, { ...last.res, columns: reportColumns(last.res.columns, st) }, last.refs); });
+  xlsxBtn.addEventListener("click", () => act(slot, [xlsxBtn], async () => {
+    const token = localStorage.getItem("irmoq_token");
+    const colsQs = last ? "&columns=" + enc(reportColumns(last.res.columns, st).map((c) => c.name).join(",")) : "";
+    const resp = await fetch(`/api/v1/reports/${enc(name)}?format=xlsx&lang=${enc(i18n.lang)}${colsQs}${lastQs ? "&" + lastQs : ""}`,
+      { headers: token ? { Authorization: "Bearer " + token } : {} });
+    if (!resp.ok) { let d = null; try { d = await resp.json(); } catch { /* */ } throw apiError(d, resp.status); }
+    const url = URL.createObjectURL(await resp.blob());
+    const a = h("a", { href: url, download: `${lbl(rep)}.xlsx` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }));
+  // Sozlash paneli (2026-12-01, B4): ustunlarni yashirish/tartiblash, filtr qiymatlarini saqlash.
+  const setupBox = h("section", { class: "card print-hide" });
+  setupBox.hidden = true;
+  const setupBtn = h("button", { type: "button", class: "btn" }, "⚙ " + t("report.setup"));
+  // groupingSetup — guruhlash maydonlari (timestamp uchun davr) va yig'iladigan ko'rsatkichlar (so'rov hisobotida yo'q).
+  const groupingSetup = () => {
+    if (rep.query) return [];
+    const cur = new Map((st.group || rep.group_by || []).map((g) => { const [n, b] = g.split(":"); return [n, b || ""]; }));
+    const tot = new Set(st.totals || rep.totals || []);
+    const apply = () => {
+      st = { ...st, group: [...cur].map(([n, b]) => (b ? `${n}:${b}` : n)), totals: [...tot] };
+      if (st.pivot && !cur.has(st.pivot)) st.pivot = ""; // pivot maydoni guruhdan olib tashlandi
+      drawSetup(); load();
+    };
+    const groupable = (rep.filters || []).filter((f) => f.name !== "moment" && f.type !== "bool");
+    const gRows = groupable.map((f) => {
+      const cb = h("input", { type: "checkbox", checked: cur.has(f.name) });
+      let bucket = null;
+      if (f.type === "timestamp") {
+        bucket = h("select", null, h("option", { value: "" }, "—"), ["day", "month", "year"].map((b) => h("option", { value: b }, t("regturn.period_" + b))));
+        bucket.value = cur.get(f.name) || "";
+        bucket.addEventListener("change", () => { if (cur.has(f.name)) { cur.set(f.name, bucket.value); apply(); } });
+      }
+      cb.addEventListener("change", () => { if (cb.checked) cur.set(f.name, bucket ? bucket.value : ""); else cur.delete(f.name); apply(); });
+      return h("div", { class: "setup-row" }, cb, h("span", null, lbl(f)), bucket);
+    });
+    const mRows = (rep.measures || []).map((f) => {
+      const cb = h("input", { type: "checkbox", checked: tot.has(f.name) });
+      cb.addEventListener("change", () => { if (cb.checked) tot.add(f.name); else tot.delete(f.name); apply(); });
+      return h("div", { class: "setup-row" }, cb, h("span", null, lbl(f)));
+    });
+    // Pivot (2026-12-01): guruhlash maydonlaridan biri ustunlarga yoyiladi (kataklarda birinchi ko'rsatkich).
+    const pivotSel = h("select", null, h("option", { value: "" }, "—"),
+      [...cur.keys()].map((n) => h("option", { value: n }, lbl(groupable.find((f) => f.name === n) || { name: n }))));
+    pivotSel.value = st.pivot !== undefined ? st.pivot : (rep.pivot || "");
+    pivotSel.addEventListener("change", () => { st = { ...st, pivot: pivotSel.value }; load(); });
+    return [h("h2", null, t("report.setup_grouping")), h("p", { class: "muted small" }, t("report.setup_grouping_hint")), ...gRows,
+      mRows.length ? h("h2", null, t("report.setup_measures")) : null, ...mRows,
+      cur.size ? formGrid([[t("report.setup_pivot"), pivotSel]]) : null];
+  };
+  const drawSetup = () => {
+    if (!last) { setupBox.replaceChildren(h("p", { class: "muted" }, t("report.setup_run_first"))); return; }
+    const all = last.res.columns;
+    const ordered = reportColumns(all, { order: st.order || [] });
+    const hidden = new Set(st.hidden || []);
+    const rows = ordered.map((c, i) => {
+      const cb = h("input", { type: "checkbox", checked: !hidden.has(c.name) });
+      cb.addEventListener("change", () => { if (cb.checked) hidden.delete(c.name); else hidden.add(c.name); st = { ...st, hidden: [...hidden] }; load(); });
+      const move = (d) => () => {
+        const names = ordered.map((x) => x.name);
+        const j = i + d;
+        if (j < 0 || j >= names.length) return;
+        [names[i], names[j]] = [names[j], names[i]];
+        st = { ...st, order: names };
+        drawSetup(); load();
+      };
+      return h("div", { class: "setup-row" }, cb, h("span", null, lbl(c)),
+        h("button", { type: "button", class: "icon-btn", onclick: move(-1) }, "↑"), h("button", { type: "button", class: "icon-btn", onclick: move(1) }, "↓"));
+    });
+    const save = h("button", { type: "button", class: "btn primary" }, t("report.setup_save"));
+    save.addEventListener("click", () => act(slot, [save], async () => {
+      const fv = Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]));
+      st = { hidden: st.hidden || [], order: st.order || [], filters: fv, ...(st.group ? { group: st.group } : {}), ...(st.totals ? { totals: st.totals } : {}), ...(st.pivot !== undefined ? { pivot: st.pivot } : {}) };
+      await api("PUT", `/api/v1/settings/user/report/${enc(name)}`, st);
+      toast(t("common.saved"));
+    }));
+    const reset = h("button", { type: "button", class: "btn" }, t("report.setup_reset"));
+    reset.addEventListener("click", () => act(slot, [reset], async () => {
+      st = {};
+      await api("PUT", `/api/v1/settings/user/report/${enc(name)}`, {});
+      drawSetup(); load();
+    }));
+    const saveAs = h("button", { type: "button", class: "btn" }, t("report.variant_save"));
+    saveAs.addEventListener("click", () => act(slot, [saveAs], async () => {
+      const vn = (window.prompt(t("report.variant_name"), st.variant || "") || "").trim();
+      if (!vn) return;
+      const fv = Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]));
+      const snap = { hidden: st.hidden || [], order: st.order || [], filters: fv };
+      for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
+      variants = [...variants.filter((v) => v.name !== vn), { name: vn, st: snap }].sort((a, b) => a.name.localeCompare(b.name));
+      await api("PUT", `/api/v1/settings/user/report_variants/${enc(name)}`, { list: variants });
+      st = { ...snap, variant: vn };
+      await api("PUT", `/api/v1/settings/user/report/${enc(name)}`, st);
+      fillVariants();
+      toast(t("common.saved"));
+    }));
+    const saveShared = isAdmin ? h("button", { type: "button", class: "btn" }, t("report.variant_save_shared")) : null;
+    if (saveShared) saveShared.addEventListener("click", () => act(slot, [saveShared], async () => {
+      const vn = (window.prompt(t("report.variant_name"), (st.variant || "").replace(/^\*/, "")) || "").trim();
+      if (!vn) return;
+      const fv = Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]));
+      const snap = { hidden: st.hidden || [], order: st.order || [], filters: fv };
+      for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
+      shared = [...shared.filter((v) => v.name !== vn), { name: vn, st: snap }].sort((a, b) => a.name.localeCompare(b.name));
+      await api("PUT", `/api/v1/settings/shared/report_variants/${enc(name)}`, { list: shared });
+      st = { ...snap, variant: "*" + vn };
+      await api("PUT", `/api/v1/settings/user/report/${enc(name)}`, st);
+      fillVariants();
+      toast(t("common.saved"));
+    }));
+    const ownShared = (st.variant || "").startsWith("*");
+    const delVar = st.variant && (!ownShared || isAdmin) ? h("button", { type: "button", class: "btn" }, t("report.variant_delete")) : null;
+    if (delVar) delVar.addEventListener("click", () => act(slot, [delVar], async () => {
+      if (ownShared) {
+        shared = shared.filter((v) => "*" + v.name !== st.variant);
+        await api("PUT", `/api/v1/settings/shared/report_variants/${enc(name)}`, { list: shared });
+      } else {
+        variants = variants.filter((v) => v.name !== st.variant);
+        await api("PUT", `/api/v1/settings/user/report_variants/${enc(name)}`, { list: variants });
+      }
+      st = {};
+      await api("PUT", `/api/v1/settings/user/report/${enc(name)}`, {});
+      render();
+    }));
+    setupBox.replaceChildren(...[h("h2", null, t("report.setup_columns")), ...rows, ...groupingSetup(), h("div", { class: "form-actions" }, save, saveAs, saveShared, delVar, reset)].filter(Boolean));
+  };
+  setupBtn.addEventListener("click", () => { setupBox.hidden = !setupBox.hidden; if (!setupBox.hidden) drawSetup(); });
+  const variantSel = h("select", { class: "variant-select", title: t("report.variant") });
+  const fillVariants = () => {
+    variantSel.replaceChildren(h("option", { value: "" }, t("report.variant_default")),
+      ...shared.map((v) => h("option", { value: "*" + v.name }, "★ " + v.name)),
+      ...variants.map((v) => h("option", { value: v.name }, v.name)));
+    variantSel.value = st.variant || "";
+    variantSel.hidden = !variants.length && !shared.length;
+  };
+  fillVariants();
+  variantSel.addEventListener("change", () => act(slot, [], async () => {
+    const sv = variantSel.value.startsWith("*") ? shared.find((x) => "*" + x.name === variantSel.value) : null;
+    const v = sv || variants.find((x) => x.name === variantSel.value);
+    st = v ? { ...v.st, variant: variantSel.value } : {};
+    await api("PUT", `/api/v1/settings/user/report/${enc(name)}`, st);
+    render(); // filtr qiymatlari ham variantdan
+  }));
+  // Davr tugmalari (2026-12-01): "Сегодня / Этот месяц / Этот год" — sana oralig'ini bir bosishda to'ldiradi.
+  // Manbali hisobotda `<maydon>__from` / `__to` (to — kun oxiri, ichiga oladi); so'rov hisobotida From/MonthStart va
+  // To/NextMonthStart (to — keyingi davr boshi, kirmaydi).
+  const FROM_Q = ["From", "DateFrom", "Begin", "MonthStart"];
+  const TO_Q = ["To", "DateTo", "End", "NextMonthStart"];
+  const fromE = entries.find((e) => (rep.query ? FROM_Q.includes(e.param) : e.param.endsWith("__from")));
+  const toE = fromE && entries.find((e) => (rep.query ? TO_Q.includes(e.param) : e.param === fromE.param.replace(/__from$/, "__to")));
+  const pad = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}Z`;
+  const preset = (kind) => () => {
+    const now = new Date();
+    const start = kind === "day" ? new Date(now.getFullYear(), now.getMonth(), now.getDate())
+      : kind === "month" ? new Date(now.getFullYear(), now.getMonth(), 1) : new Date(now.getFullYear(), 0, 1);
+    const next = kind === "day" ? new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1)
+      : kind === "month" ? new Date(start.getFullYear(), start.getMonth() + 1, 1) : new Date(start.getFullYear() + 1, 0, 1);
+    const end = rep.query ? next : new Date(next.getTime() - 1000); // manbali: kun oxiri 23:59:59 ham kiradi
+    setInputValue({ type: "timestamp" }, fromE.inp, iso(start));
+    if (toE) setInputValue({ type: "timestamp" }, toE.inp, iso(end));
+    if (!missing()) load();
+  };
+  const presets = fromE ? h("div", { class: "presets" },
+    ["day", "month", "year"].map((k) => h("button", { type: "button", class: "btn small", onclick: preset(k) }, t("report.preset_" + k)))) : null;
+  const filterCard = filters.length
+    ? h("section", { class: "card" }, h("h2", null, t("common.filter")),
+      formGrid(entries.map((e) => [e.label, e.inp.el])), presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, printBtn, setupBtn, variantSel))
+    : h("div", { class: "actions-bar" }, run, csv, xlsxBtn, printBtn, setupBtn, variantSel);
+  if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
+  else load();
+  return h("div", null,
+    pageHead(lbl(rep), t("report.kicker", { source: rep.source })),
+    slot, h("div", { class: "print-hide" }, filterCard), setupBox, h("section", { class: "card flush" }, out));
+}
+
+// ---------------------------------------------------------------------------
+// Dashbord (2026-09-18, qarang metadata/dashboard.go): har vidjet mavjud
+// hisobotni chaqiradi va jadval / diagramma / bitta jami qiymat sifatida
+// ko'rsatadi. Hisoblash mantig'i YO'Q — hammasi hisobotda.
+// ---------------------------------------------------------------------------
+
+// Tez amallar vidjeti (2026-12-01, `view: actions`; OneBase "страницы"): tugmalar — yangi hujjat,
+// hisobot, ro'yxat, ishlov. Foydalanuvchiga ruxsat etilmagan obyekt tugmasi ko'rsatilmaydi.
+const ACTION_ROUTES = {
+  document: ["documents", (n) => `#/document/${enc(n)}/new`], report: ["reports", (n) => `#/report/${enc(n)}`],
+  catalog: ["catalogs", (n) => `#/catalog/${enc(n)}`], journal: ["journals", (n) => `#/journal/${enc(n)}`],
+  register: ["registers", (n) => `#/register/${enc(n)}`], info_register: ["info_registers", (n) => `#/info/${enc(n)}`],
+  processor: ["processors", (n) => `#/processor/${enc(n)}`], task: ["tasks", (n) => `#/task/${enc(n)}`],
+};
+function actionsWidget(w) {
+  const btns = (w.actions || []).map((a) => {
+    const [group, href] = ACTION_ROUTES[a.kind] || [];
+    const obj = group && (state.meta[group] || []).find((x) => x.name === a.name);
+    if (!obj) return null;
+    const label = lbl({ name: a.name, synonyms: a.synonyms }) !== a.name ? lbl({ name: a.name, synonyms: a.synonyms })
+      : (a.kind === "document" ? t("dashboard.new_doc", { name: lbl(obj) }) : lbl(obj));
+    return h("a", { class: a.kind === "document" ? "btn primary" : "btn", href: href(a.name) }, label);
+  }).filter(Boolean);
+  if (!btns.length) return null;
+  return h("section", { class: "card dash-widget dash-actions" }, w.title ? h("h2", null, w.title) : null, h("div", { class: "actions-bar" }, btns));
+}
+
+async function dashboardWidget(w) {
+  if (w.view === "actions") return actionsWidget(w);
+  const res = await api("GET", `/api/v1/reports/${enc(w.report)}`);
+  const refs = await preloadRefs(res.columns, res.rows);
+  let body;
+  if (w.view === "total") {
+    const f = res.columns.find((c) => c.name === w.value);
+    // So'rov hisobotida (2026-12-01) totals yo'q — KPI birinchi qatordan.
+    const first = res.rows && res.rows[0] ? res.rows[0].cells || res.rows[0] : null;
+    const v = res.totals && res.totals[w.value] !== undefined ? res.totals[w.value] : (first ? first[w.value] : undefined);
+    // So'rov KPI'da ustun nomi texnik ("total") — sarlavha kartochkaning o'zida.
+    const unit = f && res.source !== "query" ? " " + lbl(f) : "";
+    body = h("div", { class: "dash-total" }, v === undefined || v === null ? "—" : fmtDec(v), unit ? h("span", { class: "muted small" }, unit) : null);
+  } else {
+    body = renderReport(res, refs, w.view === "chart" ? { table: false } : { chart: false });
+  }
+  return h("section", { class: "card dash-widget" + (w.view === "total" ? " dash-small" : "") },
+    h("h2", null, w.title || lbl(res) || w.report,
+      " ", h("a", { class: "small", href: `#/report/${enc(w.report)}` }, t("report.to_report"))),
+    body);
+}
+
+async function dashboardView(name, kicker) {
+  const d = metaOf("dashboards", name);
+  // Ruxsat etilmagan hisobot vidjetlari ko'rsatilmaydi (2026-12-01, rollar).
+  const widgets = d.widgets.filter((w) => w.view === "actions" || state.meta.reports.some((r) => r.name === w.report));
+  const els = await Promise.all(widgets.map((w) => dashboardWidget(w).catch((err) => h("section", { class: "card" }, errorBox(err)))));
+  // Avtomatik yangilash (2026-12-01, `refresh:` soniya): shu sahifa ochiq va oyna ko'rinib turganda.
+  if (d.refresh) {
+    const here = location.hash;
+    const token = (state.dashTick = {}); // faqat oxirgi ochilgan dashbordning taymeri ishlaydi
+    const tick = () => {
+      if (location.hash !== here || state.dashTick !== token) return;
+      if (document.hidden) { setTimeout(tick, d.refresh * 1000); return; }
+      render();
+    };
+    setTimeout(tick, d.refresh * 1000);
+  }
+  return h("div", null, pageHead(lbl(d), kicker || t("dashboard.kicker")), h("div", { class: "dash-grid" }, els));
+}
+
+// ---------------------------------------------------------------------------
+// Bosma shakl (2026-09-18, qarang metadata/printform.go): hujjat A4 ko'rinishida
+// chiziladi, chop etish/"PDF sifatida saqlash" — brauzerning o'zi (window.print,
+// @media print). Server tomonida PDF yo'q. Matn faqat textContent orqali qo'yiladi.
+// ---------------------------------------------------------------------------
+
+// decSum — decimal matnlar yig'indisi, aniq: shkalaga keltirilgan butun son (BigInt).
+function decSum(values, scale) {
+  let sum = 0n;
+  for (const v of values) {
+    if (v === null || v === undefined || v === "") continue;
+    const s = String(v).trim();
+    const neg = s.startsWith("-");
+    const [ip, fp = ""] = (neg ? s.slice(1) : s).split(".");
+    const n = BigInt(ip + (fp + "0".repeat(scale)).slice(0, scale));
+    sum += neg ? -n : n;
+  }
+  const neg = sum < 0n;
+  let digits = (neg ? -sum : sum).toString().padStart(scale + 1, "0");
+  const out = scale ? digits.slice(0, -scale) + "." + digits.slice(-scale) : digits;
+  return (neg ? "-" : "") + out;
+}
+
+async function printView(docName, id, formName) {
+  const doc = metaOf("documents", docName);
+  const pf = (doc.print_forms || []).find((p) => p.name === formName);
+  if (!pf) throw new Error(t("print.not_found", { name: formName }));
+  const data = await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}`);
+  const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header;
+  const order = pf.fields.length ? pf.fields : headerFields.map((f) => f.name);
+  const ordered = order.map((n) => headerFields.find((f) => f.name === n)).filter(Boolean);
+  const sections = pf.sections.length ? doc.sections.filter((s) => pf.sections.includes(s.name)) : doc.sections;
+  const refs = await preloadRefs([...doc.header, ...sections.flatMap((s) => s.fields)]);
+  const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
+  const fill = (text) => text.replace(/\{([^{}]*)\}/g, (_, n) => {
+    if (n === "number") return String(data.header.number ?? "");
+    const f = doc.header.find((x) => x.name === n);
+    return f ? plain(fmt(f, data.header[n], refs)) : "";
+  });
+  // Tillar bo'yicha matn (2026-12-01): joriy til tarjimasi, bo'lmasa asosiy matn (u sxema muallifi tanlagan til).
+  const tr = (pf.translations && pf.translations[i18n.lang]) || {};
+  const heading = fill(tr.heading || pf.heading || tr.title || pf.title);
+  const footer = tr.footer || pf.footer;
+  const secEls = sections.map((sec) => {
+    const rows = (data.sections && data.sections[sec.name]) || [];
+    return h("div", { class: "print-section" },
+      h("h3", null, lbl(sec)),
+      h("table", { class: "grid print-table" },
+        h("thead", null, h("tr", null, h("th", { class: "num" }, "№"), sec.fields.map((f) => h("th", { class: isNum(f) ? "num" : null }, lbl(f))))),
+        h("tbody", null, rows.map((r, i) => h("tr", null, h("td", { class: "num" }, String(i + 1)),
+          sec.fields.map((f) => h("td", { class: isNum(f) ? "num" : null }, fmt(f, r[f.name], refs)))))),
+        // "Jami" qatori (2026-12-01, `totals: true`): decimal ustunlar aniq yig'iladi (BigInt, float yo'q).
+        (pf.totals || []).length && rows.length ? h("tfoot", null, h("tr", null, h("td", null, ""),
+          sec.fields.map((f, k) => h("td", { class: isNum(f) ? "num" : null },
+            k === 0 ? t("common.total") : pf.totals.includes(f.name) ? fmtDec(decSum(rows.map((r) => r[f.name]), f.type === "decimal" ? f.scale || 0 : 0)) : ""))))
+          : null));
+  });
+  return h("div", null,
+    h("div", { class: "print-toolbar actions-bar" },
+      h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")),
+      h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+    h("div", { class: "print-page" },
+      h("h1", { class: "print-heading" }, heading),
+      ordered.length ? h("table", { class: "print-fields" }, h("tbody", null, ordered.map((f) =>
+        h("tr", null, h("th", null, lbl(f)), h("td", null, fmt(f, data.header[f.name], refs)))))) : null,
+      secEls,
+      footer ? h("p", { class: "print-footer" }, fill(footer)) : null));
+}
+
+// ---------------------------------------------------------------------------
+// Menyu va marshrutlash (#/<tur>/<nom>[/<id>|/new])
+// ---------------------------------------------------------------------------
+
+const GROUPS = [
+  ["catalogs", "catalog", "nav.catalogs"],
+  ["tasks", "task", "nav.tasks"],
+  ["processors", "processor", "nav.processors"],
+  ["documents", "document", "nav.documents"],
+  ["registers", "register", "nav.registers"],
+  ["calc_registers", "calcreg", "nav.calc_registers"],
+  ["info_registers", "info", "nav.info_registers"],
+  ["charts", "chart", "nav.charts"],
+  ["ledgers", "ledger", "nav.ledgers"],
+  ["chart_mappings", "mapping", "nav.mappings"],
+  ["reports", "report", "nav.reports"],
+  ["dashboards", "dashboard", "nav.dashboards"],
+  ["journals", "journal", "nav.journals"],
+];
+
+// ---------------------------------------------------------------------------
+// Kirish, foydalanuvchilar va rollar (2026-10-01, RBAC)
+// ---------------------------------------------------------------------------
+
+// loginDialog — 401 (auth_required) olinganda kirish oynasi. Bir vaqtda bitta oyna; muvaffaqiyatli
+// kirishda token saqlanadi va true qaytadi (chaqiruvchi so'rovni qaytadan yuboradi).
+let loginPromise = null;
+function loginDialog() {
+  if (loginPromise) return loginPromise;
+  loginPromise = new Promise((resolve) => {
+    const err = h("div", { class: "alert err", hidden: true });
+    const user = h("input", { type: "text", autocomplete: "username", required: true });
+    const pass = h("input", { type: "password", autocomplete: "current-password", required: true });
+    const code = h("input", { type: "text", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "6", pattern: "[0-9]{6}" });
+    const codeLabel = h("label", { class: "small muted", hidden: true }, t("auth.totp_code"));
+    code.hidden = true;
+    const submit = h("button", { class: "btn primary", type: "submit" }, t("auth.submit"));
+    const form = h("form", { class: "card login-card" },
+      h("h2", null, t("auth.title")), err,
+      h("label", { class: "small muted" }, t("auth.username")), user,
+      h("label", { class: "small muted" }, t("auth.password")), pass,
+      codeLabel, code,
+      h("div", { class: "form-actions" }, submit));
+    // SSO (OIDC) sozlangan bo'lsa — "SSO bilan kirish" havolasi.
+    fetch("/api/v1/auth/oidc/status").then((r) => r.json()).then((st) => {
+      if (st && st.enabled) form.append(h("div", { class: "form-actions" }, h("a", { class: "btn", href: "/api/v1/auth/oidc/login" }, t("auth.sso", { name: st.name || "SSO" }))));
+    }).catch(() => { /* SSO holati noma'lum — faqat parol bilan */ });
+    const overlay = h("div", { class: "overlay" }, form);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      err.hidden = true;
+      try {
+        const resp = await fetch("/api/v1/auth/login", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username: user.value.trim(), password: pass.value, code: code.value.trim() }),
+        });
+        let data = null;
+        try { data = await resp.json(); } catch (x) { /* bo'sh javob */ }
+        if (!resp.ok) {
+          if (data && data.code === "totp_required") { // parol to'g'ri — ikkinchi bosqich: kod
+            codeLabel.hidden = false;
+            code.hidden = false;
+            code.required = true;
+            code.focus();
+          }
+          throw apiError(data, resp.status);
+        }
+        localStorage.setItem("irmoq_token", data.token);
+        overlay.remove();
+        loginPromise = null;
+        resolve(true);
+      } catch (x) {
+        err.textContent = x.message;
+        err.hidden = false;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    document.body.append(overlay);
+    user.focus();
+  });
+  return loginPromise;
+}
+
+// setupUserChip — sarlavhada foydalanuvchi nomi va "Chiqish" (faqat kirish yoqilgan bo'lsa).
+function setupUserChip() {
+  const me = state.meta && state.meta.me;
+  if (!me || !me.auth_enabled) return;
+  const out = h("button", { class: "btn", type: "button" }, t("auth.logout"));
+  out.addEventListener("click", async () => {
+    try { await api("POST", "/api/v1/auth/logout"); } catch (e) { /* baribir chiqamiz */ }
+    localStorage.removeItem("irmoq_token");
+    location.hash = "#/"; // boshqa foydalanuvchi ruxsatsiz sahifada qolib ketmasin
+    location.reload();
+  });
+  const anchor = document.getElementById("menu-toggle");
+  document.querySelector(".topbar").insertBefore(h("span", { class: "muted small user-chip" }, me.name), anchor);
+  document.querySelector(".topbar").insertBefore(out, anchor);
+}
+
+async function usersView() {
+  const me = (state.meta && state.meta.me) || {};
+  const [users, roles] = await Promise.all([api("GET", "/api/v1/users"), api("GET", "/api/v1/roles")]);
+  const slot = h("div");
+  const editor = h("section", { class: "card" });
+  const roleLabel = (n) => { const d = roles.find((x) => x.name === n); return d ? lbl(d) : n; };
+
+  // editing — null: yangi foydalanuvchi; aks holda tahrirlanayotgan foydalanuvchi obyekti.
+  const openEditor = (editing) => {
+    setError(slot, null);
+    const name = h("input", { type: "text", value: editing ? editing.name : "", disabled: !!editing, autocomplete: "off" });
+    const pass = h("input", { type: "password", autocomplete: "new-password" });
+    const checks = roles.map((r) => {
+      const cb = h("input", { type: "checkbox", checked: editing ? (editing.roles || []).includes(r.name) : false });
+      return { r, cb, el: h("label", { class: "inline" }, cb, " " + lbl(r)) };
+    });
+    const disabled = h("input", { type: "checkbox", checked: editing ? !!editing.disabled : false });
+    // RLS atributlari (`user_attr` qoidalari): har qatorda nom=qiymat.
+    const attrs = h("textarea", { rows: 3, placeholder: "warehouse=...", value: editing ? Object.entries(editing.attrs || {}).map(([k, v]) => `${k}=${v}`).join("\n") : "" });
+    const parseAttrs = () => Object.fromEntries(attrs.value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf("="); return i < 0 ? [l, ""] : [l.slice(0, i).trim(), l.slice(i + 1).trim()]; }).filter(([k, v]) => k && v));
+    const save = h("button", { class: "btn primary", type: "button" }, t("common.save"));
+    const cancel = h("button", { class: "btn", type: "button" }, t("common.cancel"));
+    const del = editing ? h("button", { class: "btn danger", type: "button" }, t("users.delete")) : null;
+    const resetTotp = editing && editing.totp ? h("button", { class: "btn", type: "button" }, t("users.reset_totp")) : null;
+    if (resetTotp) {
+      resetTotp.addEventListener("click", () => act(slot, [resetTotp], async () => {
+        if (!confirm(t("users.confirm_reset_totp", { name: editing.name }))) return;
+        await api("PUT", `/api/v1/users/${enc(editing.name)}`, { reset_totp: true });
+        toast(t("users.saved"));
+        render();
+      }));
+    }
+    const chosen = () => checks.filter((c) => c.cb.checked).map((c) => c.r.name);
+
+    save.addEventListener("click", () => act(slot, [save], async () => {
+      if (editing) {
+        const body = { roles: chosen(), disabled: disabled.checked, attrs: parseAttrs() };
+        if (pass.value) body.password = pass.value;
+        await api("PUT", `/api/v1/users/${enc(editing.name)}`, body);
+      } else {
+        await api("POST", "/api/v1/users", { name: name.value.trim(), password: pass.value, roles: chosen(), attrs: parseAttrs() });
+        if (!me.auth_enabled) { // birinchi foydalanuvchi kirishni yoqdi — endi kirish kerak
+          localStorage.removeItem("irmoq_token");
+          location.reload();
+          return;
+        }
+      }
+      toast(t("users.saved"));
+      render();
+    }));
+    cancel.addEventListener("click", () => editor.replaceChildren());
+    if (del) {
+      del.addEventListener("click", () => act(slot, [del], async () => {
+        if (!confirm(t("users.confirm_delete", { name: editing.name }))) return;
+        await api("DELETE", `/api/v1/users/${enc(editing.name)}`);
+        render();
+      }));
+    }
+    editor.replaceChildren(
+      h("div", { class: "form-grid" },
+        h("label", null, t("auth.username")), name,
+        h("label", null, editing ? t("users.new_password") : t("auth.password")), pass,
+        me.auth_enabled ? h("label", null, t("users.roles")) : null,
+        me.auth_enabled ? h("div", null, ...checks.map((c) => c.el)) : null,
+        me.auth_enabled ? h("label", null, t("users.attrs")) : null,
+        me.auth_enabled ? attrs : null,
+        editing ? h("label", null, t("users.disabled")) : null,
+        editing ? disabled : null),
+      h("div", { class: "form-actions" }, save, cancel, resetTotp, del ? h("span", { class: "spacer" }) : null, del));
+    name.focus();
+  };
+
+  const rows = users.map((u) => {
+    const edit = h("button", { class: "btn", type: "button" }, t("users.edit"));
+    edit.addEventListener("click", () => openEditor(u));
+    return h("tr", null,
+      h("td", null, u.name),
+      h("td", null, (u.roles || []).length ? u.roles.map(roleLabel).join(", ") : h("span", { class: "muted" }, t("users.no_roles"))),
+      h("td", null, u.disabled ? t("users.disabled") : t("users.active")),
+      h("td", null, edit));
+  });
+  const add = h("button", { class: "btn primary", type: "button" }, t("users.add"));
+  add.addEventListener("click", () => openEditor(null));
+
+  return h("div", null,
+    pageHead(t("users.title"), "IRMOQ", add),
+    me.auth_enabled ? null : h("div", { class: "alert info" }, t("users.first_hint")),
+    slot,
+    users.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+      h("thead", null, h("tr", null, h("th", null, t("auth.username")), h("th", null, t("users.roles")), h("th", null, t("users.status")), h("th"))),
+      h("tbody", null, ...rows))) : null,
+    editor,
+    me.auth_enabled ? await tokensSection(users) : null);
+}
+
+// tokensSection — integratsiya API tokenlari (2026-12-01, B6): token foydalanuvchiga bog'lanadi
+// (uning rollari bilan ishlaydi); matni faqat yaratilganda bir marta ko'rsatiladi.
+async function tokensSection(users) {
+  const list = await api("GET", "/api/v1/tokens");
+  const slot = h("div");
+  const name = h("input", { type: "text", placeholder: t("tokens.name") });
+  const user = h("select", null, users.filter((u) => !u.disabled).map((u) => h("option", { value: u.name }, u.name)));
+  const shown = h("div");
+  const create = h("button", { type: "button", class: "btn primary" }, t("tokens.create"));
+  create.addEventListener("click", () => act(slot, [create], async () => {
+    const res = await api("POST", "/api/v1/tokens", { name: name.value, user: user.value });
+    const box = h("input", { type: "text", readonly: true, value: res.token, class: "token-box" });
+    shown.replaceChildren(h("div", { class: "alert info" }, t("tokens.copy_now"), box));
+    box.select();
+    list.push(res);
+    tbody.replaceChildren(...list.map(rowOf));
+  }));
+  const rowOf = (tk) => {
+    const del = h("button", { type: "button", class: "btn danger" }, t("common.delete"));
+    del.addEventListener("click", () => act(slot, [del], async () => {
+      if (!confirm(t("tokens.confirm_delete", { name: tk.name }))) return;
+      await api("DELETE", `/api/v1/tokens/${enc(tk.id)}`);
+      list.splice(list.indexOf(tk), 1);
+      tbody.replaceChildren(...list.map(rowOf));
+    }));
+    return h("tr", null, h("td", null, tk.name), h("td", null, tk.user), h("td", null, localTime(tk.created)), h("td", null, del));
+  };
+  const tbody = h("tbody", null, list.map(rowOf));
+  return h("section", { class: "card" },
+    h("h2", null, t("tokens.title")),
+    h("p", { class: "muted" }, t("tokens.hint")),
+    slot,
+    h("div", { class: "inline" }, name, user, create),
+    shown,
+    list.length || true ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+      h("thead", null, h("tr", null, h("th", null, t("tokens.name")), h("th", null, t("auth.username")), h("th", null, t("doc.col_created")), h("th"))),
+      tbody)) : null,
+    h("p", { class: "muted small" }, t("tokens.openapi"), " ", h("a", { href: "/api/v1/openapi.json", target: "_blank" }, "/api/v1/openapi.json")));
+}
+
+function accountView() {
+  const slot = h("div");
+  const old = h("input", { type: "password", autocomplete: "current-password" });
+  const neu = h("input", { type: "password", autocomplete: "new-password" });
+  const save = h("button", { class: "btn primary", type: "button" }, t("common.save"));
+  save.addEventListener("click", () => act(slot, [save], async () => {
+    await api("POST", "/api/v1/auth/password", { old_password: old.value, new_password: neu.value });
+    old.value = "";
+    neu.value = "";
+    toast(t("account.saved"));
+  }));
+
+  // Ikki bosqichli kirish (TOTP): yoqish — kalit ko'rsatiladi, ilovadagi kod bilan tasdiqlanadi; o'chirish — parol va kod.
+  const totpBox = h("section", { class: "card" });
+  const me = state.meta.me || {};
+  const renderTotp = () => {
+    totpBox.replaceChildren(h("h3", null, t("account.totp_title")));
+    const code = h("input", { type: "text", inputmode: "numeric", maxlength: "6", autocomplete: "one-time-code" });
+    if (me.totp) {
+      const pw = h("input", { type: "password", autocomplete: "current-password" });
+      const off = h("button", { class: "btn danger", type: "button" }, t("account.totp_disable"));
+      off.addEventListener("click", () => act(slot, [off], async () => {
+        await api("POST", "/api/v1/auth/totp/disable", { password: pw.value, code: code.value.trim() });
+        me.totp = false;
+        toast(t("account.saved"));
+        renderTotp();
+      }));
+      totpBox.append(h("p", { class: "muted" }, t("account.totp_on")),
+        h("div", { class: "form-grid" }, h("label", null, t("auth.password")), pw, h("label", null, t("auth.totp_code")), code),
+        h("div", { class: "form-actions" }, off));
+      return;
+    }
+    const start = h("button", { class: "btn", type: "button" }, t("account.totp_enable"));
+    start.addEventListener("click", () => act(slot, [start], async () => {
+      const setup = await api("POST", "/api/v1/auth/totp/setup");
+      const ok = h("button", { class: "btn primary", type: "button" }, t("account.totp_confirm"));
+      ok.addEventListener("click", () => act(slot, [ok], async () => {
+        await api("POST", "/api/v1/auth/totp/enable", { code: code.value.trim() });
+        me.totp = true;
+        toast(t("account.saved"));
+        renderTotp();
+      }));
+      totpBox.replaceChildren(h("h3", null, t("account.totp_title")),
+        h("p", null, t("account.totp_scan")),
+        h("p", null, h("code", null, setup.secret)),
+        h("p", { class: "small muted" }, setup.otpauth_url),
+        h("div", { class: "form-grid" }, h("label", null, t("auth.totp_code")), code),
+        h("div", { class: "form-actions" }, ok));
+    }));
+    totpBox.append(h("p", { class: "muted" }, t("account.totp_off")), h("div", { class: "form-actions" }, start));
+  };
+  if (me.auth_enabled) renderTotp();
+  return h("div", null,
+    pageHead(t("nav.account"), (state.meta.me && state.meta.me.name) || "IRMOQ"),
+    slot,
+    h("section", { class: "card" },
+      h("div", { class: "form-grid" },
+        h("label", null, t("account.old_password")), old,
+        h("label", null, t("account.new_password")), neu),
+      h("div", { class: "form-actions" }, save)),
+    me.auth_enabled ? totpBox : null);
+}
+
+// ---------------------------------------------------------------------------
+// Menyu: podsistemalar (2026-12-01, 1C подсистемы / OneBase subsystems/).
+// Sxemada `kind: subsystem` bo'lsa: yuqorida bo'limlar tablari, chapda tanlangan
+// bo'limning yig'iladigan guruhlari, o'ngda "Tizim" menyusi. Aks holda — avvalgi
+// tekis menyu. Ruxsat etilmagan obyektlar metadata'da yo'q, shuning uchun yashiriladi.
+// ---------------------------------------------------------------------------
+
+const KIND_GROUP = Object.fromEntries(GROUPS.map(([group, kind]) => [kind, group]));
+const ICONS = {
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3",
+  home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  cart: "M3 4h2l2.4 11h11.2L21 7H6.2M9 20a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm9 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2z",
+  truck: "M2 6h12v10H2zM14 10h4l3 3v3h-7zM6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+  cash: "M2 7h20v10H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM5 10v4M19 10v4",
+  warehouse: "M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10",
+  settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a1.7 1.7 0 0 0-1-.3H2a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 4.6V4a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 19.4 9H20a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-.5 2z",
+  chart: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+  box: "M21 8l-9-5-9 5 9 5zM3 8v8l9 5 9-5V8M12 13v8",
+  document: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8",
+  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
+  monitor: "M3 4h18v12H3zM8 20h8M12 16v4",
+  calculator: "M5 2h14v20H5zM8 6h8v4H8zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01",
+};
+
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", "ico");
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(NS, "path");
+  p.setAttribute("d", ICONS[name] || ICONS.document);
+  svg.append(p);
+  return svg;
+}
+
+const objVisible = (kind, name) => {
+  const g = KIND_GROUP[kind];
+  const o = g && (state.meta[g] || []).find((x) => x.name === name);
+  if (o && kind === "journal") return o.documents.some((d) => state.meta.documents.some((x) => x.name === d)); // ruxsat etilgan hujjati bor jurnal
+  return !!o;
+};
+const objLabel = (kind, name) => { try { return lbl(metaOf(KIND_GROUP[kind], name)); } catch { return name; } };
+const objHref = (kind, name) => `#/${kind}/${enc(name)}`;
+
+// visibleSubsystems — ruxsat etilgan elementlari bor bo'limlar (bo'sh guruhlar tashlanadi)
+// va oxirida "Boshqa": hech bir bo'limga kirmagan obyektlar.
+function visibleSubsystems() {
+  const subs = [];
+  const used = new Set();
+  for (const s of state.meta.subsystems || []) {
+    const groups = s.groups
+      .map((g) => ({ ...g, items: g.items.filter((it) => objVisible(it.kind, it.name)) }))
+      .filter((g) => g.items.length);
+    groups.forEach((g) => g.items.forEach((it) => used.add(`${it.kind}/${it.name}`)));
+    const dash = s.dashboard && objVisible("dashboard", s.dashboard) ? s.dashboard : "";
+    if (dash) used.add(`dashboard/${dash}`);
+    if (groups.length || dash) subs.push({ ...s, groups, dashboard: dash });
+  }
+  const homeDash = state.meta.app && state.meta.app.home_dashboard;
+  const other = [];
+  for (const [group, kind, title] of GROUPS) {
+    const items = (state.meta[group] || []).filter((o) => !used.has(`${kind}/${o.name}`) && !(kind === "dashboard" && o.name === homeDash))
+      .map((o) => ({ kind, name: o.name }));
+    if (items.length) other.push({ name: group, title: t(title), items });
+  }
+  if (other.length) subs.push({ name: "__other", title: t("nav.other"), icon: "box", groups: other });
+  return subs;
+}
+
+// pickSubsystem — marshrutga qarab joriy bo'lim: joriy bo'limda bo'lsa o'zgarmaydi,
+// aks holda obyektni o'z ichiga olgan birinchi bo'lim. Tizim sahifalarida o'zgarmaydi.
+function pickSubsystem(kind, name) {
+  if (!(state.meta.subsystems || []).length) return;
+  if (!kind) { state.sub = ""; return; }
+  if (!KIND_GROUP[kind]) return; // query, users, constants, account, print, turnover ...
+  const subs = visibleSubsystems();
+  const has = (s) => s.dashboard === name && kind === "dashboard" || s.groups.some((g) => g.items.some((it) => it.kind === kind && it.name === name));
+  const cur = subs.find((s) => s.name === state.sub);
+  if (cur && has(cur)) return;
+  const found = subs.find(has);
+  if (found) state.sub = found.name;
+}
+
+function subsystemHref(s) {
+  if (s.dashboard) return objHref("dashboard", s.dashboard);
+  const it = s.groups[0] && s.groups[0].items[0];
+  return it ? objHref(it.kind, it.name) : "#/";
+}
+
+function systemLinks() {
+  const me = state.meta.me || {};
+  const out = [];
+  if (me.query !== false) out.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
+  if ((state.meta.constants || []).length) out.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
+  if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
+  if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
+  if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
+  if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
+  if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
+  if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
+  out.push(aboutLink());
+  return out;
+}
+
+// "Dastur haqida" (B44, 1C "О программе"): hamma foydalanuvchiga ko'rinadi.
+function aboutLink() {
+  return h("a", { href: "#", onclick: (e) => { e.preventDefault(); showAbout(); } }, t("nav.about"));
+}
+
+// appShortName - dastur sarlavhasining qisqa qismi (" - " dan oldin): yuqori paneldagi "Savdo 1.0.0" uchun.
+function appShortName() {
+  const a = state.meta.about && state.meta.about.app;
+  const full = a && a.title ? lbl({ synonyms: a.title }) : "";
+  return full.split(/\s+[\u2014\u2013-]\s+/)[0];
+}
+
+function showAbout() {
+  const ab = state.meta.about || {};
+  const app = ab.app || {};
+  const title = app.title ? lbl({ synonyms: app.title }) : "IRMOQ";
+  const edition = app.edition ? lbl({ synonyms: app.edition }) : "";
+  const cfg = [title, edition].filter(Boolean).join(", ") + (app.version ? ` (${app.version})` : "");
+  const row = (label, value) => (value ? h("div", { class: "about-row" }, h("span", { class: "muted" }, label), h("span", null, value)) : null);
+  const lang = (i18n.languages || []).find((l) => l.tag === i18n.lang);
+  const mode = ab.backend === "sqlite" ? t("about.mode_file") : ab.backend === "postgres" ? t("about.mode_server") : "";
+  const site = app.website ? h("a", { href: app.website, target: "_blank", rel: "noopener noreferrer" }, app.website) : null;
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape" || e.key === "Enter") close(); };
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card about-dialog", role: "dialog", "aria-modal": "true" },
+      h("div", { class: "card-head" }, h("h2", null, t("nav.about")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+      // Ishlab chiqaruvchi logotipi (app.yaml logo:) - oq plitkada, qorong'i mavzuda ham ko'rinadi.
+      app.logo ? h("div", { class: "about-logo" }, h("img", { src: "/api/v1/app/logo", alt: app.vendor || "" })) : null,
+      row(t("about.config"), cfg),
+      row(t("about.vendor"), app.vendor),
+      app.copyright ? h("p", { class: "muted small about-copy" }, app.copyright) : null,
+      site ? h("div", { class: "about-row" }, h("span", { class: "muted" }, t("about.website")), site) : null,
+      h("hr"),
+      row(t("about.platform"), `${ab.platform || "IRMOQ"} ${ab.platform_version || ""}`.trim()),
+      row(t("about.schema"), String(ab.schema_version || "").slice(0, 12)),
+      row(t("about.mode"), mode),
+      row(t("about.db_path"), ab.db_path),
+      row(t("about.user"), ab.auth_enabled ? ab.user : ""),
+      row(t("about.lang"), lang ? lang.name : i18n.lang),
+      h("div", { class: "form-actions" }, h("span", { class: "spacer" }), h("button", { type: "button", class: "btn primary", onclick: close }, t("about.ok")))));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+  overlay.querySelector(".btn.primary").focus();
+}
+
+function buildNav() {
+  const me = state.meta.me || {};
+  const $tabs = document.getElementById("tabs");
+  const sysWrap = document.getElementById("sys-wrap");
+  const app = state.meta.app;
+  const brand = document.getElementById("brand");
+  brand.textContent = app ? lbl(app) : "IRMOQ";
+  document.title = app ? lbl(app) : "IRMOQ";
+  // Dastur belgisi (app.yaml icon:) - IRMOQ gradient belgisi o'rniga (B44).
+  const appIcon = state.meta.about && state.meta.about.app && state.meta.about.app.icon;
+  brand.classList.toggle("has-icon", !!appIcon);
+  if (appIcon) brand.prepend(h("img", { class: "brand-icon", src: "/api/v1/app/icon", alt: "" }));
+
+  if (!(state.meta.subsystems || []).length) {
+    // Avvalgi tekis menyu (podsistemasiz sxemalar).
+    $tabs.hidden = true;
+    sysWrap.hidden = true;
+    document.body.classList.remove("with-subsystems");
+    const links = [h("a", { href: "#/", "data-key": "" }, t("nav.home"))];
+    if (me.query !== false) links.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
+    for (const [group, kind, title] of GROUPS) {
+      if (!state.meta[group].length) continue;
+      links.push(h("div", { class: "nav-group" }, t(title)));
+      for (const it of state.meta[group]) {
+        links.push(h("a", { href: `#/${kind}/${enc(it.name)}`, "data-key": `${kind}/${it.name}` }, lbl(it)));
+      }
+    }
+    if ((state.meta.constants || []).length) links.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
+    if (me.admin) links.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
+    if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
+    if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
+    if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
+    if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
+    if (me.auth_enabled) links.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
+    links.push(aboutLink());
+    $nav.replaceChildren(...links);
+    return;
+  }
+
+  document.body.classList.add("with-subsystems");
+  const subs = visibleSubsystems();
+  $tabs.hidden = false;
+  $tabs.replaceChildren(
+    h("a", { href: "#/", "data-sub": "", "data-key": "" }, icon("home"), h("span", null, t("nav.home"))),
+    ...subs.map((s) => h("a", { href: subsystemHref(s), "data-sub": s.name }, icon(s.icon || "box"), h("span", null, s.title || lbl(s)))));
+
+  // Tizim menyusi (o'ngda).
+  const sys = systemLinks();
+  sysWrap.hidden = !sys.length;
+  document.getElementById("sys-menu").replaceChildren(...sys);
+
+  // Chap panel: joriy bo'lim (bosh sahifada — barcha bo'limlar guruhlari).
+  const collapsed = new Set(JSON.parse(localStorage.getItem("irmoq_nav_collapsed") || "[]"));
+  const section = (s) => {
+    const out = [];
+    if (s.dashboard) out.push(h("a", { href: objHref("dashboard", s.dashboard), "data-key": `dashboard/${s.dashboard}` }, objLabel("dashboard", s.dashboard)));
+    for (const g of s.groups) {
+      const gkey = `${s.name}/${g.name}`;
+      const closed = collapsed.has(gkey);
+      const items = h("div", { class: "nav-items" }, g.items.map((it) => h("a", { href: objHref(it.kind, it.name), "data-key": `${it.kind}/${it.name}` }, objLabel(it.kind, it.name))));
+      items.hidden = closed;
+      const head = h("button", { type: "button", class: "nav-group nav-toggle" + (closed ? " closed" : "") }, g.title || lbl(g));
+      head.addEventListener("click", () => {
+        items.hidden = !items.hidden;
+        head.classList.toggle("closed", items.hidden);
+        if (items.hidden) collapsed.add(gkey); else collapsed.delete(gkey);
+        localStorage.setItem("irmoq_nav_collapsed", JSON.stringify([...collapsed]));
+      });
+      out.push(head, items);
+    }
+    return out;
+  };
+  const cur = subs.find((s) => s.name === state.sub);
+  if (cur) {
+    $nav.replaceChildren(h("div", { class: "nav-title" }, icon(cur.icon || "box"), h("span", null, cur.title || lbl(cur))), ...section(cur));
+  } else {
+    $nav.replaceChildren(...subs.flatMap((s) => [h("div", { class: "nav-title" }, icon(s.icon || "box"), h("span", null, s.title || lbl(s))), ...section(s)]));
+  }
+}
+
+// So'rov konsoli (2026-09-20): so'rov tili matni -> POST /api/v1/query (faqat o'qish). Decimal butun yo'l davomida MATN.
+const QUERY_SAMPLE = "SELECT i.title, i.price\nFROM Catalog.Items AS i\nORDER BY i.title";
+
+// So'rov tarixi (2026-09-26) — FAQAT shu brauzerda (localStorage), serverga hech narsa
+// yozilmaydi: muvaffaqiyatli bajarilgan so'rovlar matni va parametrlari, eng yangisi tepada,
+// takrorlanmaydi. Saqlash ishlamasa (shaxsiy oyna, bloklangan saqlash) — jim o'tkazib yuboriladi.
+const QUERY_HISTORY_KEY = "irmoq_query_history";
+const QUERY_HISTORY_MAX = 20;
+
+function queryHistory() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(QUERY_HISTORY_KEY) || "[]");
+    return Array.isArray(raw) ? raw.filter((x) => x && typeof x.q === "string") : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function queryHistoryAdd(q, params) {
+  const item = { q, p: params, at: new Date().toISOString() };
+  const list = [item, ...queryHistory().filter((x) => x.q !== q)].slice(0, QUERY_HISTORY_MAX);
+  try {
+    localStorage.setItem(QUERY_HISTORY_KEY, JSON.stringify(list));
+  } catch (err) { /* saqlanmaydi — tarix shunchaki bo'sh qoladi */ }
+}
+
+function queryView() {
+  const text = h("textarea", { class: "code-area", rows: 9, spellcheck: "false" });
+  text.value = state.queryText || QUERY_SAMPLE;
+  const params = h("textarea", { class: "code-area", rows: 3, spellcheck: "false" });
+  params.value = state.queryParams || "{}";
+  const slot = h("div");
+  const out = h("div");
+  const run = h("button", { type: "button", class: "btn primary" }, t("query.run"));
+  const go = async () => {
+    setError(slot, null);
+    out.replaceChildren();
+    state.queryText = text.value;
+    state.queryParams = params.value;
+    let p;
+    try {
+      p = params.value.trim() ? JSON.parse(params.value) : {};
+      if (p === null || typeof p !== "object" || Array.isArray(p)) throw new Error();
+    } catch (e) {
+      setError(slot, new Error(t("query.bad_params")));
+      return;
+    }
+    run.disabled = true;
+    try {
+      const res = await api("POST", "/api/v1/query", { query: text.value, params: p });
+      queryHistoryAdd(text.value, params.value);
+      renderHistory();
+      out.replaceChildren(queryResultView(res));
+    } catch (err) {
+      setError(slot, err);
+    } finally {
+      run.disabled = false;
+    }
+  };
+  run.addEventListener("click", go);
+  text.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") go(); });
+
+  // "Hisobot sifatida saqlash" (2026-09-24): IRMOQ'da saqlangan so'rov — bu
+  // hisobot (`kind: report`, `query:`), shuning uchun alohida "saqlangan
+  // so'rovlar" ombori yo'q: konsoldagi matn Konfigurator orqali sxemaga
+  // yoziladi va darhol menyuda paydo bo'ladi (sxema issiq qayta yuklanadi).
+  // Faqat sxema papkasi diskda bo'lsa ko'rinadi (standalone .exe'da yo'q).
+  // Tarix: tanlash so'rov va parametrlarni maydonlarga qo'yadi (bajarmaydi — avval ko'rib chiqiladi).
+  const hist = h("select", { class: "query-history" });
+  const renderHistory = () => {
+    const list = queryHistory();
+    hist.replaceChildren(h("option", { value: "" }, t("query.history")),
+      ...list.map((it, i) => h("option", { value: String(i) }, it.q.replace(/\s+/g, " ").slice(0, 80))));
+    hist.value = "";
+    hist.disabled = !list.length;
+  };
+  hist.addEventListener("change", () => {
+    const it = queryHistory()[Number(hist.value)];
+    hist.value = "";
+    if (!it) return;
+    text.value = it.q;
+    params.value = it.p || "{}";
+    state.queryText = text.value;
+    state.queryParams = params.value;
+  });
+  renderHistory();
+
+  const save = h("button", { type: "button", class: "btn" }, t("query.save_as_report"));
+  save.addEventListener("click", async () => {
+    const name = (prompt(t("query.report_name")) || "").trim();
+    if (!name) return;
+    setError(slot, null);
+    save.disabled = true;
+    try {
+      await api("PUT", `/api/v1/configurator/reports/${enc(name)}`, { title: name, query: text.value });
+      await api("POST", "/api/v1/configurator/reload"); // darhol ko'rinishi uchun
+      state.meta = await api("GET", "/api/v1/metadata");
+      buildNav();
+      location.hash = "#/report/" + enc(name);
+    } catch (err) {
+      setError(slot, err);
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  return h("div", null,
+    pageHead(t("query.title"), "IRMOQ"),
+    h("section", { class: "card" },
+      h("p", { class: "muted small" }, t("query.hint")),
+      h("label", { class: "small muted" }, t("query.text")), text,
+      h("label", { class: "small muted" }, t("query.params")), params,
+      h("div", { class: "actions" }, run, state.meta && state.meta.configurator ? save : null, hist)),
+    slot, out);
+}
+
+function queryCell(v, col) {
+  if (v === null || v === undefined) return h("td", { class: "muted" }, "NULL");
+  if (col.type.startsWith("decimal")) return h("td", { class: "num" }, fmtDec(v));
+  if (col.type === "timestamp") return h("td", null, wall(v));
+  if (col.type === "bool") return h("td", null, v ? "✓" : "");
+  return h("td", null, String(v));
+}
+
+function queryTable(cols, rows) {
+  return h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+    h("thead", null, h("tr", null, ...cols.map((c) => h("th", { title: c.type }, c.name)))),
+    h("tbody", null, ...rows.map((r) => h("tr", null, ...r.map((v, i) => queryCell(v, cols[i])))))));
+}
+
+function queryResultView(res) {
+  const box = h("section", { class: "card" }, h("p", { class: "muted small" }, t("query.rows", { n: String(res.rows.length) })));
+  if (res.rows.length) {
+    const csv = h("button", { type: "button", class: "btn" }, t("report.csv"));
+    csv.addEventListener("click", () => downloadQueryCsv(res));
+    box.append(h("div", { class: "actions" }, csv));
+  }
+  if (res.totals) {
+    box.append(h("h3", null, t("query.totals")), queryTotalsView(res.totals));
+  } else if (!res.rows.length) {
+    box.append(h("p", { class: "muted" }, t("query.empty")));
+  } else {
+    box.append(queryTable(res.columns, res.rows));
+  }
+  return box;
+}
+
+// downloadQueryCsv — so'rov natijasi CSV bo'lib yuklanadi (brauzer tomonida,
+// server ishtirokisiz — hisobot CSV'si bilan bir xil qoida): decimal serverdan
+// kelgan ANIQ matn (formatlanmaydi), vaqt — RFC3339, NULL — bo'sh katak;
+// ajratgich ";" va UTF-8 BOM (MDH'dagi Excel to'g'ri ochishi uchun).
+function downloadQueryCsv(res) {
+  const cell = (s) => (/[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
+  const val = (v) => (v === null || v === undefined ? "" : String(v));
+  const lines = [res.columns.map((c) => cell(c.name)).join(";")];
+  for (const r of res.rows) lines.push(r.map((v) => cell(val(v))).join(";"));
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: "query.csv" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+// TOTALS daraxti: har tugun — darajasi, kaliti va jamlanma qiymatlari; eng pastki darajada batafsil qatorlar.
+function queryTotalsView(tr, opts = {}) {
+  const rows = [];
+  const showRows = opts.rows !== false;
+  const walk = (n, depth) => {
+    if (n.level) {
+      const label = n.level === "OVERALL" ? "OVERALL" : n.level + ": " + (n.key === null ? "NULL" : String(n.key));
+      const cells = [h("td", { style: "padding-left:" + (depth * 16 + 6) + "px;font-weight:600" }, label)];
+      (n.totals || []).forEach((v, i) => cells.push(queryCell(v, tr.totals_columns[i])));
+      rows.push(h("tr", { class: "total-row" }, ...cells));
+    }
+    for (const c of n.children || []) walk(c, depth + (n.level ? 1 : 0));
+    for (const r of showRows ? n.rows || [] : []) {
+      const cells = [h("td", { style: "padding-left:" + ((depth + 1) * 16 + 6) + "px", class: "muted small" }, r.map((v, i) => (v === null ? "NULL" : tr.columns[i].type.startsWith("decimal") ? fmtDec(v) : String(v))).join(" | "))];
+      rows.push(h("tr", null, ...cells));
+    }
+  };
+  walk(tr.root, 0);
+  return h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+    h("thead", null, h("tr", null, h("th", null, ""), ...tr.totals_columns.map((c) => h("th", { title: c.type }, c.name)))),
+    h("tbody", null, ...rows)));
+}
+
+// Saqlanmagan o'zgarishlar (2026-12-01, 1C "Данные были изменены"): forma ochilgach maydonlar qiymatlari
+// suratga olinadi; boshqa sahifaga o'tishda (havola, menyu, orqaga) farq bo'lsa tasdiq so'raladi. Dastur
+// o'zi qilgan o'tishlar (saqlagandan keyin go()) tekshirilmaydi.
+let dirtyGuard = null;
+function formSnapshot(root) {
+  return [...root.querySelectorAll("input, select, textarea")]
+    .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay"))
+    .map((e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : e.value)).join("\u0001");
+}
+function watchDirty(root) {
+  const g = { root, snap: null };
+  dirtyGuard = g;
+  setTimeout(() => { if (dirtyGuard === g) g.snap = formSnapshot(root); }, 900); // havola nomlari yuklangach
+}
+function isDirty() {
+  const g = dirtyGuard;
+  return !!(g && g.snap !== null && document.body.contains(g.root) && formSnapshot(g.root) !== g.snap);
+}
+let lastHash = location.hash;
+let ignoreHash = false;
+function onHashChange() {
+  if (ignoreHash) { ignoreHash = false; pendingTabClose = null; return; }
+  if (isDirty() && !window.confirm(t("form.unsaved"))) {
+    ignoreHash = true;
+    location.hash = lastHash;
+    return;
+  }
+  dirtyGuard = null;
+  lastHash = location.hash;
+  render();
+}
+window.addEventListener("beforeunload", (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
+// Klavishlar (2026-12-01): Ctrl+S — saqlash, Ctrl+Enter — saqlash va o'tkazish (formadagi tugmalar).
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const which = e.key === "s" || e.key === "S" || e.code === "KeyS" ? "save" : e.key === "Enter" ? "post" : "";
+  if (!which) return;
+  const b = document.querySelector(`main [data-hotkey="${which}"]`);
+  if (!b || b.disabled) return;
+  e.preventDefault();
+  b.click();
+});
+
+// ---------------------------------------------------------------------------
+// Ochiq sahifalar yorliqlari (B26, 2026-12-01): sahifa tepasidagi ingichka panel - oxirgi ochilgan
+// sahifalar (hash marshrutlar). Eng ko'pi 6 ta; 7-chisi ochilganda eng eski ishlatilgani tushadi,
+// takroriy ochish dublikat qo'shmaydi. Ro'yxat localStorage'da, baza (location.host) bo'yicha alohida.
+// Yorliq bosilganda oddiy havola kabi `location.hash` o'zgaradi - onHashChange himoyasi ishlaydi.
+// ---------------------------------------------------------------------------
+const PAGE_TABS_KEY = "irmoq_open_tabs";
+const PAGE_TABS_MAX = 6;
+const PAGE_TAB_LABEL_MAX = 32;
+let pendingTabClose = null; // faol yorliq yopilganda: o'tish muvaffaqiyatli bo'lgach ro'yxatdan olinadi
+
+function loadPageTabs() {
+  try {
+    const all = JSON.parse(localStorage.getItem(PAGE_TABS_KEY) || "{}");
+    const list = all && all[location.host];
+    return Array.isArray(list) ? list.filter((x) => x && typeof x.h === "string") : [];
+  } catch (_) { return []; }
+}
+function savePageTabs(list) {
+  try {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem(PAGE_TABS_KEY) || "{}") || {}; } catch (_) { all = {}; }
+    all[location.host] = list;
+    localStorage.setItem(PAGE_TABS_KEY, JSON.stringify(all));
+  } catch (_) { /* localStorage yo'q - yorliqlar saqlanmaydi, sahifa ishlayveradi */ }
+}
+function pageTabLabel(hash, view) {
+  const h1 = view && view.querySelector ? view.querySelector("h1") : null;
+  let txt = ((h1 && h1.textContent) || "").trim().replace(/\s+/g, " ");
+  if (!txt) { try { txt = decodeURIComponent(hash.replace(/^#\/?/, "")); } catch (_) { txt = hash; } }
+  return txt.length > PAGE_TAB_LABEL_MAX ? txt.slice(0, PAGE_TAB_LABEL_MAX - 1) + "…" : txt;
+}
+// rememberPageTab - joriy sahifani ro'yxatga qo'shadi/yangilaydi; ro'yxatni qaytaradi.
+function rememberPageTab(hash, label) {
+  let list = loadPageTabs();
+  if (pendingTabClose && pendingTabClose !== hash) list = list.filter((x) => x.h !== pendingTabClose);
+  pendingTabClose = null;
+  const now = Date.now();
+  const cur = list.find((x) => x.h === hash);
+  if (cur) { cur.l = label; cur.u = now; }
+  else list.push({ h: hash, l: label, u: now });
+  while (list.length > PAGE_TABS_MAX) {
+    let oldest = 0;
+    for (let i = 1; i < list.length; i++) if (list[i].u < list[oldest].u) oldest = i;
+    if (list[oldest].h === hash) break; // joriy sahifa hech qachon tushmaydi
+    list.splice(oldest, 1);
+  }
+  savePageTabs(list);
+  return list;
+}
+function pageTabsBar(list, active) {
+  if (!list.length) return null;
+  const items = list.map((x) => {
+    const on = x.h === active;
+    return h("div", { class: "ptab" + (on ? " active" : ""), title: x.l },
+      h("a", { class: "ptab-link", href: x.h, "aria-current": on ? "page" : false }, x.l),
+      h("button", { class: "ptab-x", type: "button", title: t("tabs.close"), "aria-label": t("tabs.close"), onclick: (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const i = list.findIndex((y) => y.h === x.h);
+        if (!on) {
+          const rest = list.filter((y) => y.h !== x.h);
+          savePageTabs(rest);
+          const bar = pageTabsBar(rest, active);
+          const old = document.getElementById("page-tabs");
+          if (bar) old.replaceWith(bar); else old.remove();
+          return;
+        }
+        pendingTabClose = x.h;
+        location.hash = i > 0 ? list[i - 1].h : "#/";
+      } }, "×"));
+  });
+  return h("nav", { id: "page-tabs", class: "page-tabs" }, items);
+}
+// pageTabsFor - render() uchun: yorliqlar panelini qaytaradi (bosh sahifa va bosma ko'rinish yorliqsiz).
+function pageTabsFor(kind, view) {
+  const hash = location.hash;
+  if (!kind || kind === "print") {
+    let list = loadPageTabs();
+    if (pendingTabClose) { // faol yorliq yopilib, bosh sahifaga o'tilgan
+      list = list.filter((x) => x.h !== pendingTabClose);
+      savePageTabs(list);
+    }
+    pendingTabClose = null;
+    return pageTabsBar(list, hash);
+  }
+  return pageTabsBar(rememberPageTab(hash, pageTabLabel(hash, view)), hash);
+}
+
+async function render() {
+  const seq = ++state.renderSeq;
+  const [kind, name, id, extra] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const key = kind ? `${kind}/${name}` : "";
+  if (key !== state.pageKey) { state.pages.clear(); state.pageKey = key; }
+  pickSubsystem(kind, name);
+  buildNav();
+  for (const a of document.querySelectorAll("#nav a, #tabs a, #sys-menu a")) a.classList.toggle("active", a.dataset.key === key || (a.dataset.sub !== undefined && a.dataset.sub === state.sub));
+  document.body.classList.remove("nav-open");
+
+  let view;
+  let failed = false;
+  try {
+    const recId = id === "new" ? null : id;
+    switch (kind) {
+      case undefined: view = await homeView(); break;
+      case "catalog": view = id ? await catalogForm(name, recId) : await catalogList(name); break;
+      case "processor": view = await processorView(name); break;
+      case "calcreg": view = await calcRegisterView(name); break;
+      case "mapping": view = await mappingView(name); break;
+      case "task": view = id ? await taskForm(name, recId) : await taskList(name); break;
+      case "document": view = id ? await documentForm(name, recId) : await documentList(name); break;
+      case "register": view = await registerView(name); break;
+      case "info": view = await infoView(name); break;
+      case "chart": view = id ? await chartAccountForm(name, recId) : await chartView(name); break;
+      case "ledger": view = await ledgerView(name); break;
+      case "turnover": view = await turnoverView(name); break;
+      case "regturnover": view = await regTurnoverView(name); break;
+      case "report": view = await reportView(name); break;
+      case "dashboard": view = await dashboardView(name); break;
+      case "journal": view = await journalView(name); break;
+      case "query": view = queryView(); break;
+      case "users": view = await usersView(); break;
+      case "constants": view = await constantsView(); break;
+      case "lockdate": view = await lockDateView(); break;
+      case "repost": view = await repostView(); break;
+      case "backups": view = await backupsView(); break;
+      case "trash": view = await trashView(); break;
+      case "account": view = accountView(); break;
+      case "print": view = await printView(name, id, extra); break;
+      default: throw new Error(t("common.page_not_found"));
+    }
+  } catch (err) {
+    failed = true;
+    view = h("div", null, pageHead(t("common.error"), ""), errorBox(err));
+  }
+  if (seq !== state.renderSeq) return; // foydalanuvchi boshqa sahifaga o'tib ulgurdi
+  const tabsBar = failed ? null : pageTabsFor(kind, view);
+  if (failed) pendingTabClose = null;
+  $main.replaceChildren(...(tabsBar ? [tabsBar, view] : [view]));
+  // Formalar (hujjat, ma'lumotnoma elementi, topshiriq) — saqlanmagan o'zgarishlarni kuzatish (2026-12-01).
+  if (id && (kind === "document" || kind === "catalog" || kind === "task")) watchDirty($main);
+  else dirtyGuard = null;
+}
+
+// ---------------------------------------------------------------------------
+// Global qidiruv paneli (B36, 2026-12-01): Ctrl+K / Cmd+K yoki yuqori paneldagi tugma.
+// Uch guruh: menyu obyektlari (brauzerda, darhol), ma'lumotnoma elementlari va raqamli hujjatlar
+// (serverda, `?q=`, 250 ms kechiktirib; eskirgan javoblar tashlanadi). Ruxsat etilmagan turlar
+// state.meta'da yo'q, bir tur xato bersa (masalan 403) panel buzilmaydi (Promise.allSettled).
+// Ochish `location.hash` orqali - "saqlanmagan o'zgarishlar" himoyasi (onHashChange) ishlaydi.
+// ---------------------------------------------------------------------------
+
+const SEARCH_MENU_MAX = 8;
+const SEARCH_HITS_PER_TYPE = 3;
+const SEARCH_GROUP_MAX = 10;
+const SEARCH_MIN_CHARS = 2;
+const SEARCH_DEBOUNCE_MS = 250;
+
+// searchMenuEntries - foydalanuvchi ko'radigan barcha obyektlar va tizim sahifalari (menyu bilan bir xil marshrutlar).
+function searchMenuEntries() {
+  const me = state.meta.me || {};
+  const out = [];
+  for (const [group, kind, title] of GROUPS) {
+    for (const o of state.meta[group] || []) {
+      if (!objVisible(kind, o.name)) continue;
+      out.push({ text: lbl(o), ident: o.name, hint: t(title), href: objHref(kind, o.name) });
+    }
+  }
+  const sys = (cond, path, key) => { if (cond) out.push({ text: t(key), ident: path, hint: t("nav.system"), href: "#/" + path }); };
+  sys(me.query !== false, "query", "nav.query");
+  sys((state.meta.constants || []).length > 0, "constants", "nav.constants");
+  sys(!!me.admin, "users", "nav.users");
+  sys(!!me.admin, "lockdate", "nav.lock_date");
+  sys(!!me.admin, "repost", "nav.repost");
+  sys(!!me.admin, "backups", "nav.backups");
+  sys(!!me.admin, "trash", "nav.trash");
+  sys(!!me.auth_enabled, "account", "nav.account");
+  return out;
+}
+
+// searchMenu - nom (lbl) yoki identifikator bo'yicha katta-kichik harfga sezgir bo'lmagan qism-satr;
+// nom boshidan mos kelganlar oldinda.
+function searchMenu(q) {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return [];
+  const hits = [];
+  for (const e of searchMenuEntries()) {
+    const name = e.text.toLowerCase();
+    const idx = name.indexOf(needle);
+    if (idx >= 0 || e.ident.toLowerCase().includes(needle)) hits.push({ e, rank: idx === 0 ? 0 : 1 });
+  }
+  hits.sort((a, b) => a.rank - b.rank);
+  return hits.slice(0, SEARCH_MENU_MAX).map((x) => x.e);
+}
+
+// searchRemote - ma'lumotnoma elementlari va raqamli hujjatlar; har tur alohida so'rov.
+async function searchRemote(q) {
+  const jobs = [];
+  for (const cat of state.meta.catalogs || []) {
+    if (!cat.fields.some((f) => f.type === "string")) continue; // `?q=` matn maydonisiz ro'yxatda xato beradi
+    jobs.push({
+      kind: "catalog",
+      req: api("GET", `/api/v1/catalogs/${enc(cat.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}`),
+      map: (r) => ({ text: refRowLabel(cat.name, r), ident: "", hint: lbl(cat), href: `#/catalog/${enc(cat.name)}/${enc(r.id)}` }),
+    });
+  }
+  for (const doc of state.meta.documents || []) {
+    if (!doc.numbered) continue;
+    jobs.push({
+      kind: "document",
+      req: api("GET", `/api/v1/documents/${enc(doc.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}&order=desc`),
+      map: (r) => ({ text: r.number || "…" + shortId(r.id), ident: "", hint: lbl(doc), href: `#/document/${enc(doc.name)}/${enc(r.id)}` }),
+    });
+  }
+  const settled = await Promise.allSettled(jobs.map((j) => j.req));
+  const res = { catalog: [], document: [] };
+  settled.forEach((s, i) => {
+    if (s.status !== "fulfilled" || !Array.isArray(s.value)) return;
+    for (const r of s.value) res[jobs[i].kind].push(jobs[i].map(r));
+  });
+  res.catalog = res.catalog.slice(0, SEARCH_GROUP_MAX);
+  res.document = res.document.slice(0, SEARCH_GROUP_MAX);
+  return res;
+}
+
+let searchPalette = null; // ochiq panel bo'lsa {close}
+
+function openSearchPalette() {
+  if (searchPalette || !state.meta) return;
+  const prevFocus = document.activeElement;
+  let seq = 0;
+  let timer = null;
+  let active = 0;
+  let loading = false;
+  let remote = { catalog: [], document: [] };
+  let menuHits = [];
+
+  const input = h("input", { type: "text", class: "search-input", autocomplete: "off", spellcheck: "false", placeholder: t("search.placeholder"), "aria-label": t("search.placeholder") });
+  const list = h("div", { class: "search-results", role: "listbox" });
+  const panel = h("div", { class: "search-panel", role: "dialog", "aria-modal": "true" }, input, list);
+  const overlay = h("div", { class: "search-overlay" }, panel);
+
+  const groups = () => [
+    { title: t("search.group_menu"), items: menuHits },
+    { title: t("search.group_catalogs"), items: remote.catalog },
+    { title: t("search.group_documents"), items: remote.document },
+  ].filter((g) => g.items.length);
+  const flat = () => groups().flatMap((g) => g.items);
+
+  const open = (item) => {
+    close();
+    location.hash = item.href;
+  };
+
+  const paint = () => {
+    const all = flat();
+    if (active >= all.length) active = Math.max(0, all.length - 1);
+    const q = input.value.trim();
+    const kids = [];
+    let n = 0;
+    for (const g of groups()) {
+      kids.push(h("div", { class: "search-group" }, g.title));
+      for (const it of g.items) {
+        const idx = n++;
+        const row = h("div", { class: "search-item" + (idx === active ? " active" : ""), role: "option", "data-idx": String(idx) },
+          h("span", { class: "search-text" }, it.text),
+          h("span", { class: "search-hint muted small" }, it.hint));
+        row.addEventListener("mouseenter", () => { active = idx; mark(); });
+        row.addEventListener("mousedown", (e) => e.preventDefault()); // kiritish maydonidan fokus ketmasin
+        row.addEventListener("click", () => open(it));
+        kids.push(row);
+      }
+    }
+    if (!q) kids.push(h("div", { class: "search-empty muted" }, t("search.hint")));
+    else if (!all.length) kids.push(h("div", { class: "search-empty muted" }, loading ? t("search.searching") : t("search.nothing")));
+    else if (loading) kids.push(h("div", { class: "search-empty muted small" }, t("search.searching")));
+    list.replaceChildren(...kids);
+    const cur = list.querySelector(".search-item.active");
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  };
+  const mark = () => {
+    for (const el of list.querySelectorAll(".search-item")) el.classList.toggle("active", Number(el.dataset.idx) === active);
+    const cur = list.querySelector(".search-item.active");
+    if (cur) cur.scrollIntoView({ block: "nearest" });
+  };
+
+  const onInput = () => {
+    const q = input.value.trim();
+    menuHits = searchMenu(q);
+    active = 0;
+    clearTimeout(timer);
+    const my = ++seq; // eskirgan javoblarni tashlash
+    remote = { catalog: [], document: [] };
+    loading = false;
+    if (q.length >= SEARCH_MIN_CHARS) {
+      loading = true;
+      timer = setTimeout(async () => {
+        let res;
+        try { res = await searchRemote(q); } catch (e) { res = { catalog: [], document: [] }; }
+        if (my !== seq || !searchPalette) return;
+        loading = false;
+        remote = res;
+        paint();
+      }, SEARCH_DEBOUNCE_MS);
+    }
+    paint();
+  };
+
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const all = flat();
+      if (!all.length) return;
+      e.preventDefault();
+      active = (active + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length;
+      mark();
+    } else if (e.key === "Enter") {
+      const it = flat()[active];
+      if (it) { e.preventDefault(); open(it); }
+    } else if (e.key === "Tab") {
+      e.preventDefault(); // fokus panel ichida qoladi
+    }
+  };
+
+  function close() {
+    clearTimeout(timer);
+    seq++;
+    document.removeEventListener("keydown", onKey, true);
+    overlay.remove();
+    searchPalette = null;
+    if (prevFocus && prevFocus.focus && document.body.contains(prevFocus)) prevFocus.focus();
+  }
+
+  input.addEventListener("input", onInput);
+  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
+  document.addEventListener("keydown", onKey, true);
+  searchPalette = { close };
+  document.body.append(overlay);
+  paint();
+  input.focus();
+}
+
+function setupSearch() {
+  const btn = document.getElementById("search-btn");
+  if (btn) {
+    btn.replaceChildren(icon("search"), h("span", { class: "search-label" }, t("search.button")), h("kbd", null, "Ctrl+K"));
+    btn.setAttribute("aria-label", t("search.button"));
+    btn.title = t("search.button") + " (Ctrl+K)";
+    btn.addEventListener("click", openSearchPalette);
+    btn.hidden = false;
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    if (!(e.key === "k" || e.key === "K" || e.code === "KeyK")) return;
+    e.preventDefault();
+    if (searchPalette) searchPalette.close(); else openSearchPalette();
+  });
+}
+
+async function init() {
+  await initI18n();
+  setupLanguageSelect();
+  setupZoom();
+  setupTheme();
+  document.getElementById("menu-toggle").setAttribute("aria-label", t("app.menu"));
+  $main.replaceChildren(h("p", { class: "muted" }, t("common.loading")));
+  document.getElementById("menu-toggle").addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 760px)").matches) document.body.classList.toggle("nav-open");
+    else document.body.classList.toggle("nav-collapsed");
+  });
+  const sysBtn = document.getElementById("sys-btn");
+  sysBtn.textContent = t("nav.system");
+  sysBtn.addEventListener("click", (e) => { e.stopPropagation(); document.getElementById("sys-menu").hidden ^= true; });
+  document.addEventListener("click", () => { document.getElementById("sys-menu").hidden = true; });
+  try {
+    state.meta = await api("GET", "/api/v1/metadata");
+  } catch (err) {
+    $main.replaceChildren(h("h1", null, t("app.schema_not_loaded")), errorBox(err));
+    return;
+  }
+  // Platforma versiyasi (2026-12-01) va konfiguratsiya (sxema) xeshi.
+  const cfgVer = state.meta.about && state.meta.about.app && state.meta.about.app.version;
+  const cfgName = appShortName();
+  document.getElementById("version").textContent = (cfgVer ? `${cfgName ? cfgName + " " : ""}${cfgVer} · ` : "") + (state.meta.platform_version ? `IRMOQ ${state.meta.platform_version} · ` : "") + t("app.schema_version", { version: String(state.meta.version).slice(0, 12) });
+  buildNav();
+  setupUserChip();
+  setupSearch();
+  window.addEventListener("hashchange", onHashChange);
+  render();
+  showStorageNotice();
+  showRepostNotice();
+}
+
+// Baza hajmi ogohlantirishi (2026-09-19): SQLite kattalashganda serverga o'tish eslatmasi.
+// Sessiya davomida yopilsa — shu daraja qayta chiqmaydi; daraja o'zgarsa (notice -> move) yana ko'rinadi.
+async function showStorageNotice() {
+  const box = document.getElementById("storage-notice");
+  try {
+    const st = await api("GET", "/api/v1/storage");
+    if (st.advice !== "notice" && st.advice !== "move") return;
+    let dismissed = "";
+    try { dismissed = sessionStorage.getItem("irmoq_storage_notice") || ""; } catch (e) { /* brauzer saqlashi yo'q */ }
+    if (dismissed === st.advice) return;
+    const group = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    const text = t("storage." + st.advice, {
+      rows: group(st.movement_rows),
+      size: (st.size_bytes / (1 << 30)).toFixed(1),
+      move: group(st.move_rows),
+    });
+    const close = h("button", { class: "btn", type: "button" }, t("storage.dismiss"));
+    close.addEventListener("click", () => {
+      box.hidden = true;
+      try { sessionStorage.setItem("irmoq_storage_notice", st.advice); } catch (e) { /* ixtiyoriy */ }
+    });
+    box.className = "storage-notice " + st.advice;
+    box.replaceChildren(h("span", null, text), close);
+    box.hidden = false;
+  } catch (e) {
+    // Ogohlantirish ixtiyoriy: xato bo'lsa jim o'tamiz.
+  }
+}
+
+init();

@@ -1,0 +1,197 @@
+package sqlgen
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Qiymatlarni o'tkazish qoidalari — ikkala backend uchun BIR XIL: parametr qiymati turga qarab tekshiriladi (float64 pul uchun
+// TAQIQ — AGENTS.md qoida 1), natija qiymatlari rejadagi turga keltiriladi (decimal — reja shkalasidagi aniq matn).
+
+// BindArgs — foydalanuvchi qiymatlarini (nom -> qiymat) reja parametrlari tartibida, turi tekshirilgan Go qiymatlariga aylantiradi:
+// decimal — aniq matn (string), int — int64, bool, string, uuid — kichik harfli matn, timestamp — UTC time.Time.
+// Yetishmagan parametr va rejada yo'q nom — xato (imloviy xato jim o'tib ketmasin).
+func BindArgs(params []storage.PlanParam, args map[string]any) ([]any, error) {
+	known := make(map[string]bool, len(params))
+	out := make([]any, len(params))
+	for i, p := range params {
+		known[p.Name] = true
+		v, ok := args[p.Name]
+		if !ok {
+			return nil, fmt.Errorf("&%s parametri qiymati berilmagan", p.Name)
+		}
+		nv, err := normalizeParam(p, v)
+		if err != nil {
+			return nil, fmt.Errorf("&%s parametri: %w", p.Name, err)
+		}
+		out[i] = nv
+	}
+	for name := range args {
+		if !known[name] {
+			return nil, fmt.Errorf("&%s parametri so'rovda yo'q", name)
+		}
+	}
+	return out, nil
+}
+
+func normalizeParam(p storage.PlanParam, v any) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	switch p.Type.Kind {
+	case storage.ValDecimal:
+		switch x := v.(type) {
+		case string:
+			d, err := decimal.NewFromString(x)
+			if err != nil {
+				return nil, fmt.Errorf("decimal matn tahlil qilinmadi (%q)", x)
+			}
+			return d.String(), nil
+		case decimal.Decimal:
+			return x.String(), nil
+		case int:
+			return strconv.Itoa(x), nil
+		case int64:
+			return strconv.FormatInt(x, 10), nil
+		}
+		return nil, fmt.Errorf("decimal uchun aniq o'nlik MATN kutiladi (float qabul qilinmaydi — AGENTS.md qoida 1), olingan tur %T", v)
+	case storage.ValInt:
+		switch x := v.(type) {
+		case int:
+			return int64(x), nil
+		case int64:
+			return x, nil
+		case string:
+			n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("butun son tahlil qilinmadi (%q)", x)
+			}
+			return n, nil
+		case float64:
+			if x == math.Trunc(x) && math.Abs(x) < 1<<53 {
+				return int64(x), nil // JSON sonlari float64 bo'lib keladi; butun qiymat aniq
+			}
+		}
+		return nil, fmt.Errorf("butun son kutiladi, olingan %T", v)
+	case storage.ValBool:
+		if b, ok := v.(bool); ok {
+			return b, nil
+		}
+		return nil, fmt.Errorf("bool kutiladi, olingan %T", v)
+	case storage.ValString:
+		if s, ok := v.(string); ok {
+			return s, nil
+		}
+		return nil, fmt.Errorf("satr kutiladi, olingan %T", v)
+	case storage.ValUUID:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("uuid matni kutiladi, olingan %T", v)
+		}
+		u, err := uuid.Parse(s)
+		if err != nil {
+			return nil, fmt.Errorf("uuid tahlil qilinmadi (%q)", s)
+		}
+		return u.String(), nil
+	case storage.ValTimestamp:
+		switch x := v.(type) {
+		case time.Time:
+			return x.UTC(), nil
+		case string:
+			t, err := time.Parse(time.RFC3339Nano, x)
+			if err != nil {
+				return nil, fmt.Errorf("vaqt RFC3339 sifatida tahlil qilinmadi (%q)", x)
+			}
+			return t.UTC(), nil
+		}
+		return nil, fmt.Errorf("vaqt (time.Time yoki RFC3339 matn) kutiladi, olingan %T", v)
+	}
+	return nil, fmt.Errorf("parametr turi noma'lum (%s)", p.Type)
+}
+
+// sqliteTimeLayout — SQLite'dagi vaqt matni formati (storage/sqlite.timeLayout bilan bir xil bo'lishi SHART).
+const sqliteTimeLayout = "2006-01-02T15:04:05.000000000Z"
+
+// Decode — backend'dan kelgan xom qiymatni rejadagi turga keltiradi. decimal — reja shkalasidagi aniq matn (shkalaga sig'masa —
+// xato: bu generator xatosi, jim yumaloqlash yo'q); vaqt — UTC time.Time; bool — bool; uuid — kichik harfli matn.
+func Decode(t storage.ColType, v any) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	if b, ok := v.([]byte); ok {
+		v = string(b)
+	}
+	switch t.Kind {
+	case storage.ValDecimal:
+		var d decimal.Decimal
+		switch x := v.(type) {
+		case string:
+			var err error
+			if d, err = decimal.NewFromString(x); err != nil {
+				return nil, fmt.Errorf("decimal natija tahlil qilinmadi (%q)", x)
+			}
+		case int64:
+			d = decimal.NewFromInt(x)
+		default:
+			return nil, fmt.Errorf("decimal natijada kutilmagan tur %T (float bo'lishi mumkin emas)", v)
+		}
+		if d.Exponent() < -int32(t.Scale) && !d.Equal(d.Round(int32(t.Scale))) {
+			return nil, fmt.Errorf("decimal natija %s reja shkalasiga (%d) sig'maydi — generator xatosi", d.String(), t.Scale)
+		}
+		return d.StringFixed(int32(t.Scale)), nil
+	case storage.ValInt:
+		switch x := v.(type) {
+		case int64:
+			return x, nil
+		case string:
+			n, err := strconv.ParseInt(x, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("butun natija tahlil qilinmadi (%q)", x)
+			}
+			return n, nil
+		}
+		return nil, fmt.Errorf("butun natijada kutilmagan tur %T", v)
+	case storage.ValBool:
+		switch x := v.(type) {
+		case bool:
+			return x, nil
+		case int64:
+			return x != 0, nil
+		}
+		return nil, fmt.Errorf("bool natijada kutilmagan tur %T", v)
+	case storage.ValTimestamp:
+		switch x := v.(type) {
+		case time.Time:
+			return x.UTC(), nil
+		case string:
+			tm, err := time.Parse(time.RFC3339Nano, x)
+			if err != nil {
+				return nil, fmt.Errorf("vaqt natija tahlil qilinmadi (%q)", x)
+			}
+			return tm.UTC(), nil
+		}
+		return nil, fmt.Errorf("vaqt natijada kutilmagan tur %T", v)
+	case storage.ValUUID:
+		if s, ok := v.(string); ok {
+			return strings.ToLower(s), nil
+		}
+		return nil, fmt.Errorf("uuid natijada kutilmagan tur %T", v)
+	case storage.ValString:
+		if s, ok := v.(string); ok {
+			return s, nil
+		}
+		return nil, fmt.Errorf("satr natijada kutilmagan tur %T", v)
+	}
+	return v, nil // ValNull (turi aniqlanmagan ustun)
+}
+
+// SQLiteTime — vaqtni SQLite'dagi qat'iy formatda yozadi (parametrlar va solishtirish uchun).
+func SQLiteTime(t time.Time) string { return t.UTC().Format(sqliteTimeLayout) }

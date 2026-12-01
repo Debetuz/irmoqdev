@@ -1,0 +1,12 @@
+kind: subsystem
+name: Purchases
+synonyms: {ru: "Закупки", uz-Cyrl: "Харид", uz-Latn: "Xarid", en: "Purchases"}
+icon: truck
+order: 20
+groups:
+  - name: documents
+    synonyms: {ru: "Поступления", uz-Cyrl: "Киримлар", uz-Latn: "Kirimlar", en: "Receipts"}
+    items: [Document.SupplierOrder, Document.Purchase, Register.OrdersToReceive]
+  - name: suppliers
+    synonyms: {ru: "Поставщики и расчёты", uz-Cyrl: "Таъминотчилар ва ҳисоб-китоб", uz-Latn: "Taʼminotçilar va hisob-kitob", en: "Suppliers and settlements"}
+    items: [Catalog.Counterparties, Register.Settlements, Report.Debts]

@@ -1,0 +1,440 @@
+package api
+
+import (
+	"maps"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+
+	"github.com/Debetuz/irmoqdev/version"
+)
+
+// GET /api/v1/metadata (2026-09-14) — sxemaning TO'LIQ maydon ta'riflari:
+// o'rnatilgan veb-interfeys (ui/) formalar va jadvallarni shu javobdan
+// avtomatik quradi. /api/v1/schema (faqat nomlar) o'zgarmadi — mavjud
+// mijozlar buzilmaydi. Barcha ro'yxatlar nom bo'yicha tartiblangan
+// (deterministik javob). API qamrab olmagan kind: turlari bu yerda ham yo'q.
+
+// fieldJSON — bitta metadata.FieldDef'ning JSON ko'rinishi. RefKind/RefName —
+// Link'da hal qilingan havola ("catalog"/"document"/"chart_of_characteristics").
+type fieldJSON struct {
+	Name      string   `json:"name"`
+	Type      string   `json:"type"`
+	Length    int      `json:"length,omitempty"`
+	Precision int      `json:"precision,omitempty"`
+	Scale     int      `json:"scale,omitempty"`
+	RefKind   string   `json:"ref_kind,omitempty"`
+	RefName   string   `json:"ref_name,omitempty"`
+	Values    []string `json:"values,omitempty"`
+	// Synonyms — ko'rinadigan nom tillar bo'yicha (2026-09-19); yo'q bo'lsa UI identifikatorni ko'rsatadi.
+	Synonyms map[string]string `json:"synonyms,omitempty"`
+	// ValueSynonyms — enum qiymati -> nom (tillar bo'yicha), faqat type: enum uchun.
+	ValueSynonyms map[string]map[string]string `json:"value_synonyms,omitempty"`
+	// ChoiceFilter — ref maydon tanlovini cheklash shartlari (faqat interfeys, 2026-10-01).
+	ChoiceFilter []choiceJSON `json:"choice_filter,omitempty"`
+	// Optional — ixtiyoriy maydon (2026-12-01): UI bo'sh qiymatni qabul qiladi.
+	Optional bool `json:"optional,omitempty"`
+	// DefaultConstant — yangi formada qiymat shu konstantadan (2026-12-01).
+	DefaultConstant string `json:"default_constant,omitempty"`
+	// Multiline — ko'p qatorli matn (textarea), 2026-12-01.
+	Multiline bool `json:"multiline,omitempty"`
+	// GroupOptional — ierarxik ma'lumotnoma guruhida bo'sh qoldirish mumkin (2026-12-01).
+	GroupOptional bool `json:"group_optional,omitempty"`
+	// Default — filtr formasidagi standart qiymat (2026-12-01: hisobotning o'rnatilgan sana parametrlari).
+	Default string `json:"default,omitempty"`
+	// Chars — ПВХ maydoni uchun xususiyatlar ta'rifi (ref_kind chart_of_characteristics, 2026-10-02).
+	Chars []fieldJSON `json:"chars,omitempty"`
+	// PivotValue — pivot ustuni qaysi qiymatga tegishli (2026-12-01, hisobot javobida).
+	PivotValue *string `json:"pivot_value,omitempty"`
+}
+
+type choiceJSON struct {
+	Field       string  `json:"field"`
+	EqualsField string  `json:"equals_field,omitempty"`
+	Value       *string `json:"value,omitempty"`
+}
+
+func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
+	if len(cs) == 0 {
+		return nil
+	}
+	out := make([]choiceJSON, len(cs))
+	for i, c := range cs {
+		out[i] = choiceJSON{Field: c.Field, EqualsField: c.EqualsField}
+		if c.HasValue {
+			v := c.Value
+			out[i].Value = &v
+		}
+	}
+	return out
+}
+
+func fieldsJSON(fields []metadata.FieldDef) []fieldJSON {
+	out := make([]fieldJSON, len(fields))
+	for i, f := range fields {
+		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, GroupOptional: f.GroupOptional}
+		if c, ok := f.RefCatalog(); ok {
+			fj.RefKind, fj.RefName = "catalog", c.Name
+		} else if d, ok := f.RefDocument(); ok {
+			fj.RefKind, fj.RefName = "document", d.Name
+		} else if ch, ok := f.RefChartOfCharacteristics(); ok {
+			fj.RefKind, fj.RefName = "chart_of_characteristics", ch.Name
+			fj.Chars = fieldsJSON(ch.Characteristics)
+		} else if ca, ok := f.RefChartOfAccounts(); ok {
+			fj.RefKind, fj.RefName = "chart", ca.Name
+		}
+		out[i] = fj
+	}
+	return out
+}
+
+// synJSON — LocalizedString -> JSON (bo'sh bo'lsa null: UI identifikatorga tushadi).
+func synJSON(ls metadata.LocalizedString) any {
+	if len(ls) == 0 {
+		return nil
+	}
+	return map[string]string(ls)
+}
+
+// valueSynJSON — qiymat/holat sinonimlari -> JSON (bo'sh bo'lsa nil: kalit chiqmaydi).
+func valueSynJSON(m map[string]metadata.LocalizedString) map[string]map[string]string {
+	if len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]map[string]string, len(m))
+	for k, ls := range m {
+		out[k] = map[string]string(ls)
+	}
+	return out
+}
+
+// nonNil — JSON'da null o'rniga [] chiqishi uchun (mijoz tekshiruvsiz
+// iteratsiya qila olsin).
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// formJSON — metadata.FormDef'ning JSON ko'rinishi (2026-09-18, "Forma
+// dizayneri"). `nil` bo'lsa — forma jamlashuvi yo'q, UI flat ro'yxatga
+// qaytadi (pay-as-you-go, qarang metadata/form.go).
+func formJSON(f *metadata.FormDef) any {
+	if f == nil {
+		return nil
+	}
+	groups := make([]map[string]any, len(f.Groups))
+	for i, g := range f.Groups {
+		groups[i] = map[string]any{"title": g.Title, "fields": nonNil(g.Fields), "columns": g.Columns, "page": g.Page}
+	}
+	sections := make(map[string]any, len(f.Sections))
+	for name, sec := range f.Sections {
+		sections[name] = map[string]any{"columns": nonNil(sec.Columns)}
+	}
+	return map[string]any{"groups": groups, "sections": sections}
+}
+
+func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
+	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
+		c := s.reg().Catalogs[n]
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical})
+	}
+
+	tasks := make([]map[string]any, 0, len(s.reg().Tasks))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Tasks)) {
+		t := s.reg().Tasks[n]
+		tasks = append(tasks, map[string]any{"name": t.Name, "synonyms": synJSON(t.Synonyms), "fields": fieldsJSON(t.HeaderFields)})
+	}
+
+	documents := make([]map[string]any, 0, len(s.reg().Documents))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Documents)) {
+		d := s.reg().Documents[n]
+		sections := make([]map[string]any, len(d.TabularOrder))
+		for i, sec := range d.TabularOrder {
+			sections[i] = map[string]any{"name": sec, "synonyms": synJSON(d.SectionSynonyms[sec]), "fields": fieldsJSON(d.TabularSections[sec])}
+		}
+		// numbered — hujjatda raqam bormi (2026-09-17). UI shunga qarab
+		// ro'yxatda "Raqam" ustunini va sahifa sarlavhasida raqamni ko'rsatadi;
+		// raqamning o'zi sarlavha maydonlari ichida EMAS (engine to'ldiradi,
+		// foydalanuvchi kiritmaydi), shuning uchun alohida bayroq.
+		documents = append(documents, map[string]any{
+			"name":                d.Name,
+			"synonyms":            synJSON(d.Synonyms),
+			"numbered":            d.Numbering != nil,
+			"header":              fieldsJSON(d.HeaderFields),
+			"sections":            sections,
+			"states":              nonNil(d.States),
+			"state_synonyms":      valueSynJSON(d.StateSynonyms),
+			"post_registers":      nonNil(d.PostRegisters),
+			"post_ledgers":        nonNil(d.PostLedgers),
+			"post_info_registers": nonNil(d.PostInfoRegisters),
+			"post_calc_registers": nonNil(d.PostCalcRegisters),
+			// based_on (2026-09-26) — shu hujjat QAYSI hujjatlar asosida kiritilishi
+			// mumkin; UI teskari yo'nalishni (manba sahifasida "asosida kiritish"
+			// tugmasi) shu ro'yxatdan quradi.
+			"based_on":    basedOnJSON(d),
+			"form":        formJSON(d.Form),
+			"print_forms": printFormsJSON(d.PrintForms),
+			// on_change (2026-12-01) — formada o'zgarganda serverga so'rov yuboriladigan maydonlar.
+			"on_change": slices.Sorted(maps.Keys(d.OnChange)),
+			// list_totals (B23, 2026-12-01) — ro'yxatdagi summa ustunlari.
+			"list_totals": listTotalsJSON(d),
+		})
+	}
+
+	registers := make([]map[string]any, 0, len(s.reg().Registers))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Registers)) {
+		rg := s.reg().Registers[n]
+		registers = append(registers, map[string]any{
+			"name":       rg.Name,
+			"synonyms":   synJSON(rg.Synonyms),
+			"kind":       rg.Kind.String(),
+			"dimensions": fieldsJSON(rg.Dimensions),
+			"resources":  fieldsJSON(rg.Resources),
+			"attributes": fieldsJSON(rg.Attributes),
+		})
+	}
+
+	infoRegisters := make([]map[string]any, 0, len(s.reg().InformationRegisters))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().InformationRegisters)) {
+		ir := s.reg().InformationRegisters[n]
+		infoRegisters = append(infoRegisters, map[string]any{
+			"name":       ir.Name,
+			"synonyms":   synJSON(ir.Synonyms),
+			"periodic":   ir.Periodic,
+			"audit":      ir.AuditTrail,
+			"recorder":   ir.Recorder,
+			"dimensions": fieldsJSON(ir.Dimensions),
+			"fields":     fieldsJSON(ir.Fields),
+		})
+	}
+
+	charts := make([]map[string]any, 0, len(s.reg().ChartsOfAccounts))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().ChartsOfAccounts)) {
+		charts = append(charts, map[string]any{"name": n, "synonyms": synJSON(s.reg().ChartsOfAccounts[n].Synonyms)})
+	}
+
+	ledgers := make([]map[string]any, 0, len(s.reg().AccountingRegisters))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().AccountingRegisters)) {
+		ar := s.reg().AccountingRegisters[n]
+		ledgers = append(ledgers, map[string]any{
+			"name":       ar.Name,
+			"synonyms":   synJSON(ar.Synonyms),
+			"chart":      ar.ChartName,
+			"resources":  fieldsJSON(ar.Resources),
+			"attributes": fieldsJSON(ar.Attributes),
+		})
+	}
+
+	// subconto_types (2026-09-18) — UI provodkadagi subkonto qiymatini (UUID)
+	// nomga aylantirishi uchun: har tur qaysi spravochnik/hujjatlarga havola
+	// bo'la olishi (polimorf — bir nechta bo'lishi mumkin).
+	subcontoTypes := make([]map[string]any, 0, len(s.reg().SubcontoTypes))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().SubcontoTypes)) {
+		st := s.reg().SubcontoTypes[n]
+		refs := make([]map[string]string, 0, len(st.AllowedTargets()))
+		for _, target := range st.AllowedTargets() {
+			switch x := target.(type) {
+			case *metadata.CatalogDef:
+				refs = append(refs, map[string]string{"kind": "catalog", "name": x.Name})
+			case *metadata.DocumentDef:
+				refs = append(refs, map[string]string{"kind": "document", "name": x.Name})
+			}
+		}
+		subcontoTypes = append(subcontoTypes, map[string]any{"name": st.Name, "refs": refs})
+	}
+
+	// reports (2026-09-18) — UI hisobotlar ro'yxatini shundan quradi.
+	reports := make([]map[string]any, 0, len(s.reg().Reports))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Reports)) {
+		rp := s.reg().Reports[n]
+		reports = append(reports, map[string]any{
+			"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
+			"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "query": rp.Query != "",
+			"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
+		})
+	}
+
+	// dashboards (2026-09-18) — vidjetlar hisobotlarga havola qiladi.
+	journals := make([]map[string]any, 0, len(s.reg().Journals))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Journals)) {
+		j := s.reg().Journals[n]
+		journals = append(journals, map[string]any{"name": j.Name, "synonyms": synJSON(j.Synonyms), "documents": nonNil(j.Documents), "columns": nonNil(j.Columns)})
+	}
+	dashboards := make([]map[string]any, 0, len(s.reg().Dashboards))
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Dashboards)) {
+		d := s.reg().Dashboards[n]
+		ws := make([]map[string]any, len(d.Widgets))
+		for i, w := range d.Widgets {
+			ws[i] = map[string]any{"report": w.Report, "title": w.Title, "view": w.View, "value": w.Value}
+			if len(w.Actions) > 0 {
+				acts := make([]map[string]any, len(w.Actions))
+				for j, a := range w.Actions {
+					acts[j] = map[string]any{"kind": a.Kind, "name": a.Name, "synonyms": synJSON(a.Synonyms)}
+				}
+				ws[i]["actions"] = acts
+			}
+		}
+		dashboards = append(dashboards, map[string]any{"name": d.Name, "title": d.Title, "synonyms": synJSON(d.Synonyms), "widgets": ws, "refresh": d.Refresh})
+	}
+
+	// RBAC (2026-10-01): foydalanuvchiga ruxsat etilmagan obyektlar ro'yxatdan chiqariladi (nil/admin — hammasi).
+	p := principalOf(r)
+	catalogs = filterByPerm(catalogs, p, metadata.PermCatalogs, metadata.ActionRead)
+	documents = filterByPerm(documents, p, metadata.PermDocuments, metadata.ActionRead)
+	registers = filterByPerm(registers, p, metadata.PermRegisters, metadata.ActionRead)
+	infoRegisters = filterByPerm(infoRegisters, p, metadata.PermInfoRegisters, metadata.ActionRead)
+	charts = filterByPerm(charts, p, metadata.PermCharts, metadata.ActionRead)
+	ledgers = filterByPerm(ledgers, p, metadata.PermAccountingRegisters, metadata.ActionRead)
+	reports = filterByPerm(reports, p, metadata.PermReports, metadata.ActionRun)
+	dashboards = filterByPerm(dashboards, p, metadata.PermDashboards, metadata.ActionRun)
+	tasks = filterByPerm(tasks, p, metadata.PermTasks, metadata.ActionRead)
+	processors := filterByPerm(s.processorsJSON(), p, metadata.PermProcessors, metadata.ActionRun)
+	httpServices := filterByPerm(s.httpServicesJSON(), p, metadata.PermHTTPServices, metadata.ActionRun)
+	mappings := filterByPerm(s.mappingsJSON(), p, metadata.PermMappings, metadata.ActionRun)
+	calcRegisters := filterByPerm(s.calcRegistersJSON(), p, metadata.PermCalcRegisters, metadata.ActionRead)
+	s.maskMetadata(p, metadata.PermCatalogs, catalogs, "fields")
+	s.maskMetadata(p, metadata.PermDocuments, documents, "header")
+	s.maskMetadata(p, metadata.PermInfoRegisters, infoRegisters, "fields")
+	me := map[string]any{"auth_enabled": false, "name": "", "admin": true, "query": true}
+	if p != nil {
+		me = map[string]any{"auth_enabled": true, "name": p.Name, "admin": p.Admin, "query": p.canSystem(metadata.SystemQuery)}
+	}
+
+	constFields := make([]metadata.FieldDef, len(s.reg().Constants))
+	for i, c := range s.reg().Constants {
+		constFields[i] = c.Field
+	}
+	subs := []map[string]any{}
+	for _, sub := range s.reg().SubsystemsOrdered() {
+		groups := make([]map[string]any, 0, len(sub.Groups))
+		for _, g := range sub.Groups {
+			items := make([]map[string]any, 0, len(g.Items))
+			for _, it := range g.Items {
+				items = append(items, map[string]any{"kind": metadata.SubsystemItemKinds[it.Kind], "name": it.Name})
+			}
+			groups = append(groups, map[string]any{"name": g.Name, "synonyms": synJSON(g.Synonyms), "items": items})
+		}
+		subs = append(subs, map[string]any{"name": sub.Name, "synonyms": synJSON(sub.Synonyms), "icon": sub.Icon, "dashboard": sub.Dashboard, "groups": groups})
+	}
+	var app any
+	if a := s.reg().App; a != nil {
+		app = map[string]any{"synonyms": synJSON(a.Synonyms), "home_dashboard": a.HomeDashboard}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"subsystems":       subs, // 2026-12-01: interfeys bo'limlari (ruxsatsiz elementlarni UI yashiradi)
+		"app":              app,
+		"about":            s.aboutJSON(r, p),       // B44: "Dastur haqida"
+		"constants":        fieldsJSON(constFields), // 2026-12-01
+		"me":               me,
+		"version":          s.reg().Version,
+		"platform_version": version.Version, // IRMOQ platformasi (2026-12-01)
+		// configurator — sxema papkasi diskda bormi (2026-09-24): UI shunga qarab
+		// "so'rovni hisobot sifatida saqlash" kabi yozadigan imkoniyatlarni ko'rsatadi.
+		// standalone .exe'da (go:embed, o'qish-uchun FS) — false.
+		"configurator":   s.SchemaDir != "",
+		"reports":        reports,
+		"dashboards":     dashboards,
+		"journals":       journals, // 2026-12-01 (UI ruxsat etilgan hujjat turlarini qoldiradi)
+		"catalogs":       catalogs,
+		"tasks":          tasks,
+		"processors":     processors,
+		"http_services":  httpServices,
+		"calc_registers": calcRegisters,
+		"chart_mappings": mappings,
+		"calc_charts":    s.calcChartsJSON(),
+		"documents":      documents,
+		"registers":      registers,
+		"info_registers": infoRegisters,
+		"charts":         charts,
+		"ledgers":        ledgers,
+		"subconto_types": subcontoTypes,
+	})
+}
+
+// reportFilterFields — hisobotni ochganda foydalanuvchi teng-filtr bera
+// oladigan maydonlar (manba maydonlari, decimal'dan tashqari — tenglik
+// bo'yicha filtr decimal'da ma'nosiz).
+// reportMeasureFields — yig'ilishi mumkin bo'lgan (son) manba maydonlari (2026-12-01, O8: UI guruhlash sozlamasi).
+func reportMeasureFields(rp *metadata.ReportDef) []fieldJSON {
+	if rp.Query != "" {
+		return []fieldJSON{}
+	}
+	var fs []metadata.FieldDef
+	for _, n := range rp.EffectiveSourceFields() {
+		if f, ok := rp.Field(n); ok && f.Type.IsNumeric() {
+			fs = append(fs, f)
+		}
+	}
+	return fieldsJSON(fs)
+}
+
+func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {
+	if rp.Query != "" {
+		// `query:` hisobotda filtr — so'rovning &Parametrlari (hammasi majburiy,
+		// decimal ham: tenglik emas, so'rovning o'z sharti).
+		out := fieldsJSON(rp.QueryParams())
+		for i := range out {
+			if out[i].Type == "timestamp" {
+				out[i].Default = builtinDateParam(out[i].Name, time.Now())
+				if syn, ok := builtinDateParamSynonyms[out[i].Name]; ok && len(out[i].Synonyms) == 0 {
+					out[i].Synonyms = syn
+				}
+			}
+		}
+		return out
+	}
+	var fs []metadata.FieldDef
+	for _, n := range rp.EffectiveSourceFields() {
+		if rp.SourceKind == "register_turnover" && n == "period" {
+			continue // davr kaliti — hisob natijasi; filtr o'rniga oraliq (moment)
+		}
+		if f, ok := rp.Field(n); ok && f.Type != metadata.TypeDecimal {
+			fs = append(fs, f)
+		}
+	}
+	out := fieldsJSON(fs)
+	if rp.SourceKind == "register_turnover" {
+		// Davr oralig'i: UI timestamp filtrini `moment__from` / `moment__to` ga aylantiradi.
+		out = append(out, fieldJSON{Name: turnoverMomentField, Type: "timestamp", Synonyms: map[string]string{
+			"en": "Period", "ru": "Период", "uz-Cyrl": "Давр", "uz-Latn": "Davr",
+		}})
+	}
+	return out
+}
+
+// reportChartJSON — hisobot diagrammasi (yoki nil).
+func reportChartJSON(rp *metadata.ReportDef) any {
+	if rp.Chart == nil {
+		return nil
+	}
+	return map[string]string{"type": rp.Chart.Type, "label": rp.Chart.Label, "value": rp.Chart.Value}
+}
+
+// printFormsJSON — hujjat bosma shakllari (2026-09-18, qarang metadata/printform.go).
+func printFormsJSON(pfs []metadata.PrintFormDef) []map[string]any {
+	out := make([]map[string]any, len(pfs))
+	for i, p := range pfs {
+		out[i] = map[string]any{
+			"name": p.Name, "title": p.Title, "heading": p.Heading,
+			"fields": nonNil(p.Fields), "sections": nonNil(p.Sections), "footer": p.Footer,
+			"translations": p.Translations, "totals": nonNil(p.Totals),
+		}
+	}
+	return out
+}
+
+// basedOnJSON — hujjatning `based_on:` manbalari (hal qilingan nomlar bilan).
+func basedOnJSON(d *metadata.DocumentDef) []string {
+	out := make([]string, 0, len(d.BasedOn))
+	for _, b := range d.BasedOn {
+		if src, ok := b.Source(); ok {
+			out = append(out, src.Name)
+		}
+	}
+	return out
+}

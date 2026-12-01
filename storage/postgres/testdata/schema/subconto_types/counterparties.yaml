@@ -1,0 +1,3 @@
+kind: subconto_type
+name: Counterparties
+allowed_refs: [Catalog.Counterparties]

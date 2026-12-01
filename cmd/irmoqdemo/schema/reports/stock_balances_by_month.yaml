@@ -1,0 +1,12 @@
+kind: report
+name: StockBalancesByMonth
+synonyms: {ru: "Остатки и обороты по месяцам", uz-Cyrl: "Ой бўйича қолдиқ ва айланмалар", uz-Latn: "Oy böyiça qoldiq va aylanmalar", en: "Balances and turnovers by month"}
+title: Oy bo'yicha qoldiq va aylanmalar
+source: RegisterTurnover.Stock
+period: month
+balances: true
+fill_gaps: true
+group_by: [period]
+totals: [quantity_opening, quantity_receipt, quantity_expense, quantity_closing]
+sort:
+  - field: period

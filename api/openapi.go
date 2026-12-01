@@ -1,0 +1,215 @@
+package api
+
+import (
+	"maps"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/version"
+)
+
+// OpenAPI 3.0 tavsifi (2026-12-01, B6; OneBase rest-api-v2 "OpenAPI"): sxemadan avtomatik —
+// ma'lumotnomalar va hujjatlar CRUD, o'tkazish/bekor qilish, registrlar, hisobotlar.
+// Decimal — matn (aniqlik, AGENTS.md qoida 1), havola — uuid matni.
+//
+//	GET /api/v1/openapi.json
+
+func oaField(f metadata.FieldDef) map[string]any {
+	syn := pickSyn(f.Synonyms, "ru", "")
+	m := map[string]any{}
+	switch f.Type {
+	case metadata.TypeDecimal:
+		m["type"], m["pattern"] = "string", `^-?\d+(\.\d+)?$`
+		m["description"] = "decimal (matn), aniqlik " + itoa(f.Precision) + "," + itoa(f.Scale)
+	case metadata.TypeInt64:
+		m["type"], m["format"] = "integer", "int64"
+	case metadata.TypeBool:
+		m["type"] = "boolean"
+	case metadata.TypeTimestamp:
+		m["type"], m["format"] = "string", "date-time"
+	case metadata.TypeEnum:
+		m["type"], m["enum"] = "string", f.Values
+	case metadata.TypeRef:
+		m["type"], m["format"] = "string", "uuid"
+		m["description"] = "havola: " + f.RefTarget
+	default:
+		m["type"] = "string"
+		if f.Length > 0 {
+			m["maxLength"] = f.Length
+		}
+	}
+	if syn != "" {
+		if d, ok := m["description"].(string); ok {
+			m["description"] = syn + " — " + d
+		} else {
+			m["description"] = syn
+		}
+	}
+	if f.Optional {
+		m["nullable"] = true
+	}
+	return m
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }
+
+func oaObject(fields []metadata.FieldDef) map[string]any {
+	props := map[string]any{}
+	var req []string
+	for _, f := range fields {
+		props[f.Name] = oaField(f)
+		if !f.Optional {
+			req = append(req, f.Name)
+		}
+	}
+	o := map[string]any{"type": "object", "properties": props}
+	if len(req) > 0 {
+		o["required"] = req
+	}
+	return o
+}
+
+func oaRef(name string) map[string]any { return map[string]any{"$ref": "#/components/schemas/" + name} }
+
+func oaJSON(schema any) map[string]any {
+	return map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": schema}}}
+}
+
+func oaOp(tag, summary string, params []any, body any, ok string, okSchema any) map[string]any {
+	op := map[string]any{"tags": []string{tag}, "summary": summary, "responses": map[string]any{}}
+	resp := map[string]any{"description": "OK"}
+	if okSchema != nil {
+		resp = map[string]any{"description": "OK", "content": map[string]any{"application/json": map[string]any{"schema": okSchema}}}
+	}
+	op["responses"].(map[string]any)[ok] = resp
+	op["responses"].(map[string]any)["default"] = map[string]any{"description": "Xato", "content": map[string]any{"application/json": map[string]any{"schema": oaRef("Error")}}}
+	if len(params) > 0 {
+		op["parameters"] = params
+	}
+	if body != nil {
+		op["requestBody"] = map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{"schema": body}}}
+	}
+	return op
+}
+
+func oaQuery(name, desc, typ string) map[string]any {
+	return map[string]any{"name": name, "in": "query", "required": false, "description": desc, "schema": map[string]any{"type": typ}}
+}
+
+var oaIDParam = map[string]any{"name": "id", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}}
+
+func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
+	reg := s.reg()
+	paths := map[string]any{}
+	schemas := map[string]any{
+		"Error": map[string]any{"type": "object", "properties": map[string]any{"error": map[string]any{"type": "string"}, "code": map[string]any{"type": "string"}}},
+	}
+	list := []any{oaQuery("limit", "sahifa hajmi", "integer"), oaQuery("offset", "siljish", "integer"), oaQuery("q", "matn maydonlari bo'yicha qidiruv", "string"), oaQuery("order", "asc | desc", "string")}
+
+	for _, n := range slices.Sorted(maps.Keys(reg.Catalogs)) {
+		c := reg.Catalogs[n]
+		sn := "Catalog_" + n
+		obj := oaObject(c.Attributes)
+		schemas[sn] = obj
+		tag := "Catalog." + n
+		item := map[string]any{"allOf": []any{oaRef(sn), map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string", "format": "uuid"}, "version": map[string]any{"type": "integer"}, "deleted": map[string]any{"type": "boolean"}}}}}
+		paths["/api/v1/catalogs/"+n] = map[string]any{
+			"get":  oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": item}),
+			"post": oaOp(tag, "Yaratish", nil, oaRef(sn), "201", item),
+		}
+		paths["/api/v1/catalogs/"+n+"/{id}"] = map[string]any{
+			"get": oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", item),
+			"put": oaOp(tag, "Yangilash (version majburiy)", []any{oaIDParam}, map[string]any{"type": "object", "properties": map[string]any{"version": map[string]any{"type": "integer"}}}, "200", item),
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Documents)) {
+		d := reg.Documents[n]
+		sn := "Document_" + n
+		secs := map[string]any{}
+		for _, sec := range d.TabularOrder {
+			secs[sec] = map[string]any{"type": "array", "items": oaObject(d.TabularSections[sec])}
+		}
+		schemas[sn] = map[string]any{"type": "object", "properties": map[string]any{"header": oaObject(d.HeaderFields), "sections": map[string]any{"type": "object", "properties": secs}}}
+		tag := "Document." + n
+		period := map[string]any{"type": "object", "required": []string{"period"}, "properties": map[string]any{"period": map[string]any{"type": "string", "format": "date-time"}}}
+		paths["/api/v1/documents/"+n] = map[string]any{
+			"get":  oaOp(tag, "Ro'yxat", list, nil, "200", map[string]any{"type": "array", "items": map[string]any{"type": "object"}}),
+			"post": oaOp(tag, "Yaratish (raqam avtomatik)", nil, oaRef(sn), "201", map[string]any{"type": "object", "properties": map[string]any{"id": map[string]any{"type": "string"}}}),
+		}
+		paths["/api/v1/documents/"+n+"/{id}"] = map[string]any{
+			"get": oaOp(tag, "Olish", []any{oaIDParam}, nil, "200", oaRef(sn)),
+			"put": oaOp(tag, "Yangilash (o'tkazilmagan)", []any{oaIDParam}, oaRef(sn), "200", nil),
+		}
+		paths["/api/v1/documents/"+n+"/{id}/post"] = map[string]any{"post": oaOp(tag, "O'tkazish", []any{oaIDParam}, period, "200", map[string]any{"type": "object"})}
+		paths["/api/v1/documents/"+n+"/{id}/unpost"] = map[string]any{"post": oaOp(tag, "O'tkazishni bekor qilish", []any{oaIDParam}, nil, "204", nil)}
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Registers)) {
+		rg := reg.Registers[n]
+		tag := "Register." + n
+		var dims []any
+		for _, d := range rg.Dimensions {
+			dims = append(dims, oaQuery(d.Name, "o'lchov filtri", "string"))
+		}
+		paths["/api/v1/registers/"+n] = map[string]any{"get": oaOp(tag, "Harakatlar", append(slices.Clone(list[:2]), dims...), nil, "200", map[string]any{"type": "array", "items": map[string]any{"type": "object"}})}
+		if rg.Kind == metadata.KindBalance {
+			paths["/api/v1/registers/"+n+"/balances"] = map[string]any{"get": oaOp(tag, "Qoldiqlar", append([]any{oaQuery("as_of", "sana (RFC3339)", "string"), oaQuery("hide_zero", "nolni yashirish", "boolean")}, dims...), nil, "200", map[string]any{"type": "array", "items": map[string]any{"type": "object"}})}
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(reg.Reports)) {
+		rp := reg.Reports[n]
+		var ps []any
+		for _, p := range rp.QueryParams() {
+			ps = append(ps, oaQuery(p.Name, "so'rov parametri", "string"))
+		}
+		ps = append(ps, oaQuery("format", "xlsx — Excel fayl", "string"))
+		paths["/api/v1/reports/"+n] = map[string]any{"get": oaOp("Report."+n, pickSyn(rp.Synonyms, "ru", n), ps, nil, "200", map[string]any{"type": "object"})}
+	}
+	// HTTP servislar: har ishlovchi — o'z yo'li ({nom} — path parametr), tana erkin JSON.
+	for _, n := range slices.Sorted(maps.Keys(reg.HTTPServices)) {
+		hs := reg.HTTPServices[n]
+		for _, hd := range hs.Handlers {
+			p := "/hs/" + hs.Name
+			if hd.Path != "" {
+				p += "/" + hd.Path
+			}
+			var ps []any
+			for _, sg := range hd.Segments {
+				if strings.HasPrefix(sg, "{") {
+					ps = append(ps, map[string]any{"name": sg[1 : len(sg)-1], "in": "path", "required": true, "schema": map[string]any{"type": "string"}})
+				}
+			}
+			var body any
+			if hd.Method == http.MethodPost || hd.Method == http.MethodPut {
+				body = map[string]any{"type": "object"}
+			}
+			item, _ := paths[p].(map[string]any)
+			if item == nil {
+				item = map[string]any{}
+				paths[p] = item
+			}
+			op := oaOp("HTTPService."+hs.Name, pickSyn(hs.Synonyms, "ru", hs.Name), ps, body, "200", map[string]any{})
+			if body != nil {
+				op["requestBody"].(map[string]any)["required"] = false
+			}
+			item[strings.ToLower(hd.Method)] = op
+		}
+	}
+	title := "IRMOQ API"
+	if reg.App != nil {
+		title = pickSyn(reg.App.Synonyms, "ru", title)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"openapi": "3.0.3",
+		"info":    map[string]any{"title": title, "version": version.Version + " (sxema " + reg.Version[:min(12, len(reg.Version))] + ")"},
+		"servers": []any{map[string]any{"url": "/"}},
+		"components": map[string]any{
+			"schemas":         schemas,
+			"securitySchemes": map[string]any{"bearer": map[string]any{"type": "http", "scheme": "bearer", "description": "Sessiya tokeni (/api/v1/auth/login) yoki API token (irmq_...)"}},
+		},
+		"security": []any{map[string]any{"bearer": []any{}}},
+		"paths":    paths,
+	})
+}

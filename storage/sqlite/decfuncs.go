@@ -1,0 +1,383 @@
+package sqlite
+
+import (
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/shopspring/decimal"
+	msqlite "modernc.org/sqlite"
+)
+
+// So'rov tili uchun SQLite funksiyalari (2026-09-20, 3-bosqich).
+//
+// Nega kerak: SQLite'da decimal ustunlar matn (DECIMAL_TEXT) — oddiy `SUM`, `*`, `<` ularni jim float'ga aylantiradi yoki matn kabi
+// solishtiradi ("10.5" > "10.25" ni noto'g'ri hal qiladi). Bu AGENTS.md qoida 1 (pul uchun float yo'q) buzilishi. Drayver
+// (modernc.org/sqlite) Go funksiyalari va agregatlarini ro'yxatdan o'tkazishga ruxsat beradi — shu yerda shopspring/decimal bilan ANIQ
+// arifmetika: irm_dec_* (matn -> matn, natija SHKALASI reja bilan bir xil), IRM_DEC kollatsiyasi (sonli solishtirish/saralash),
+// irm_int_* (butun son, to'lib ketsa XATO — jim float emas), irm_like/irm_lower/irm_upper (PostgreSQL semantikasi: LIKE registrga
+// sezgir, Unicode).
+//
+// Ro'yxatga olish jarayon bo'yicha global va init'da — barcha keyingi ulanishlar uchun mavjud.
+
+// maxScale — agregat funksiyalar ro'yxatga olinadigan eng katta shkala (decimal precision chegarasi bilan bir xil).
+const maxScale = 38
+
+func init() {
+	det := func(name string, n int32, f func(args []driver.Value) (driver.Value, error)) {
+		msqlite.MustRegisterFunction(name, &msqlite.FunctionImpl{
+			NArgs: n, Deterministic: true,
+			Scalar: func(_ *msqlite.FunctionContext, args []driver.Value) (driver.Value, error) { return f(args) },
+		})
+	}
+
+	det("irm_dec_fmt", 2, func(a []driver.Value) (driver.Value, error) {
+		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.StringFixed(sc), nil })
+	})
+	// irm_dec_from_int(i, scale) — SHKALALANGAN butun sondan kanonik decimal matn
+	// (2026-09-26, oyna funksiyasi yo'li: ToExact/FromExact — qarang storage/sqlite/query.go).
+	det("irm_dec_from_int", 2, func(a []driver.Value) (driver.Value, error) {
+		if a[0] == nil {
+			return nil, nil
+		}
+		n, ok := a[0].(int64)
+		if !ok {
+			return nil, fmt.Errorf("irm_dec_from_int: butun son kutilgan edi, %T", a[0])
+		}
+		sc, err := scaleOf(a[1])
+		if err != nil {
+			return nil, err
+		}
+		return decimal.New(n, -sc).StringFixed(sc), nil
+	})
+	det("irm_dec_neg", 2, func(a []driver.Value) (driver.Value, error) {
+		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.Neg().StringFixed(sc), nil })
+	})
+	det("irm_dec_abs", 2, func(a []driver.Value) (driver.Value, error) {
+		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.Abs().StringFixed(sc), nil })
+	})
+	det("irm_dec_add", 3, func(a []driver.Value) (driver.Value, error) {
+		return binary(a, func(x, y decimal.Decimal, sc int32) (driver.Value, error) { return x.Add(y).StringFixed(sc), nil })
+	})
+	det("irm_dec_sub", 3, func(a []driver.Value) (driver.Value, error) {
+		return binary(a, func(x, y decimal.Decimal, sc int32) (driver.Value, error) { return x.Sub(y).StringFixed(sc), nil })
+	})
+	det("irm_dec_mul", 3, func(a []driver.Value) (driver.Value, error) {
+		return binary(a, func(x, y decimal.Decimal, sc int32) (driver.Value, error) { return x.Mul(y).StringFixed(sc), nil })
+	})
+	det("irm_dec_div", 3, func(a []driver.Value) (driver.Value, error) {
+		return binary(a, func(x, y decimal.Decimal, sc int32) (driver.Value, error) {
+			if y.IsZero() {
+				return nil, errors.New("nolga bo'lish")
+			}
+			return x.DivRound(y, sc).StringFixed(sc), nil // yarimdan yuqoriga yaxlitlash (PostgreSQL ROUND bilan bir xil)
+		})
+	})
+	// irm_dec_round(x, raqamlar, natija_shkalasi)
+	det("irm_dec_round", 2, func(a []driver.Value) (driver.Value, error) {
+		return unary(a, func(d decimal.Decimal, digits int32) (driver.Value, error) {
+			return d.Round(digits).StringFixed(digits), nil
+		})
+	})
+
+	intOp := func(name string, f func(x, y int64) (int64, error)) {
+		det(name, 2, func(a []driver.Value) (driver.Value, error) {
+			if a[0] == nil || a[1] == nil {
+				return nil, nil
+			}
+			x, ok1 := a[0].(int64)
+			y, ok2 := a[1].(int64)
+			if !ok1 || !ok2 {
+				return nil, fmt.Errorf("%s: butun son kutiladi (%T, %T)", name, a[0], a[1])
+			}
+			r, err := f(x, y)
+			if err != nil {
+				return nil, err
+			}
+			return r, nil
+		})
+	}
+	errOverflow := errors.New("butun son to'lib ketdi")
+	intOp("irm_int_add", func(x, y int64) (int64, error) {
+		r := x + y
+		if (x > 0 && y > 0 && r < 0) || (x < 0 && y < 0 && r >= 0) {
+			return 0, errOverflow
+		}
+		return r, nil
+	})
+	intOp("irm_int_sub", func(x, y int64) (int64, error) {
+		r := x - y
+		if (x >= 0 && y < 0 && r < 0) || (x < 0 && y > 0 && r >= 0) {
+			return 0, errOverflow
+		}
+		return r, nil
+	})
+	intOp("irm_int_mul", func(x, y int64) (int64, error) {
+		if x == 0 || y == 0 {
+			return 0, nil
+		}
+		r := x * y
+		if r/y != x || (x == math.MinInt64 && y == -1) || (y == math.MinInt64 && x == -1) {
+			return 0, errOverflow
+		}
+		return r, nil
+	})
+	intOp("irm_int_mod", func(x, y int64) (int64, error) {
+		if y == 0 {
+			return 0, errors.New("nolga bo'lish")
+		}
+		if y == -1 {
+			return 0, nil
+		}
+		return x % y, nil
+	})
+
+	det("irm_lower", 1, func(a []driver.Value) (driver.Value, error) { return mapString(a[0], strings.ToLower) })
+	det("irm_upper", 1, func(a []driver.Value) (driver.Value, error) { return mapString(a[0], strings.ToUpper) })
+	det("irm_like", 2, func(a []driver.Value) (driver.Value, error) {
+		if a[0] == nil || a[1] == nil {
+			return nil, nil
+		}
+		p, ok1 := textOf(a[0])
+		v, ok2 := textOf(a[1])
+		if !ok1 || !ok2 {
+			return nil, fmt.Errorf("irm_like: satr kutiladi (%T, %T)", a[0], a[1])
+		}
+		re, err := likeRegexp(p)
+		if err != nil {
+			return nil, err
+		}
+		return re.MatchString(v), nil
+	})
+
+	// Aggregatlar: shkalasi nomida (irm_dec_sum_s2) — shunda DISTINCT ham ishlaydi (bitta argument).
+	for s := int32(0); s <= maxScale; s++ {
+		sc := s
+		msqlite.MustRegisterFunction(fmt.Sprintf("irm_dec_sum_s%d", s), &msqlite.FunctionImpl{
+			NArgs: 1, Deterministic: true,
+			MakeAggregate: func(msqlite.FunctionContext) (msqlite.AggregateFunction, error) {
+				return &decAgg{kind: aggSum, scale: sc}, nil
+			},
+		})
+		msqlite.MustRegisterFunction(fmt.Sprintf("irm_dec_avg_s%d", s), &msqlite.FunctionImpl{
+			NArgs: 1, Deterministic: true,
+			MakeAggregate: func(msqlite.FunctionContext) (msqlite.AggregateFunction, error) {
+				return &decAgg{kind: aggAvg, scale: sc}, nil
+			},
+		})
+	}
+	for name, k := range map[string]aggKind{"irm_dec_min": aggMin, "irm_dec_max": aggMax} {
+		kind := k
+		msqlite.MustRegisterFunction(name, &msqlite.FunctionImpl{
+			NArgs: 1, Deterministic: true,
+			MakeAggregate: func(msqlite.FunctionContext) (msqlite.AggregateFunction, error) { return &decAgg{kind: kind}, nil },
+		})
+	}
+
+	// IRM_DEC kollatsiyasi: decimal matnlarni SONLI solishtirish (tartib va tenglik: "10.5" = "10.50", "9" < "10").
+	msqlite.MustRegisterCollationUtf8("IRM_DEC", func(l, r string) int {
+		dl, e1 := decimal.NewFromString(l)
+		dr, e2 := decimal.NewFromString(r)
+		if e1 != nil || e2 != nil {
+			return strings.Compare(l, r)
+		}
+		return dl.Cmp(dr)
+	})
+}
+
+// decOf — SQL qiymatini decimal'ga aylantiradi (nil -> ok=false). float64 QABUL QILINMAYDI: u aniqlik yo'qotganini bildiradi.
+func decOf(v driver.Value) (d decimal.Decimal, ok bool, err error) {
+	switch x := v.(type) {
+	case nil:
+		return d, false, nil
+	case int64:
+		return decimal.NewFromInt(x), true, nil
+	case string:
+		d, err = decimal.NewFromString(x)
+		if err != nil {
+			return d, false, fmt.Errorf("decimal matn tahlil qilinmadi (%q)", x)
+		}
+		return d, true, nil
+	case []byte:
+		return decOf(string(x))
+	}
+	return d, false, fmt.Errorf("decimal argumentda kutilmagan tur %T (float bo'lishi mumkin emas — AGENTS.md qoida 1)", v)
+}
+
+func scaleOf(v driver.Value) (int32, error) {
+	n, ok := v.(int64)
+	if !ok || n < 0 || n > maxScale {
+		return 0, fmt.Errorf("shkala 0..%d oralig'ida butun son bo'lishi kerak, olingan %v", maxScale, v)
+	}
+	return int32(n), nil
+}
+
+func unary(a []driver.Value, f func(d decimal.Decimal, scale int32) (driver.Value, error)) (driver.Value, error) {
+	d, ok, err := decOf(a[0])
+	if err != nil || !ok {
+		return nil, err
+	}
+	sc, err := scaleOf(a[len(a)-1])
+	if err != nil {
+		return nil, err
+	}
+	return f(d, sc)
+}
+
+func binary(a []driver.Value, f func(x, y decimal.Decimal, scale int32) (driver.Value, error)) (driver.Value, error) {
+	x, ok1, err := decOf(a[0])
+	if err != nil {
+		return nil, err
+	}
+	y, ok2, err := decOf(a[1])
+	if err != nil {
+		return nil, err
+	}
+	if !ok1 || !ok2 {
+		return nil, nil
+	}
+	sc, err := scaleOf(a[2])
+	if err != nil {
+		return nil, err
+	}
+	return f(x, y, sc)
+}
+
+func textOf(v driver.Value) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return x, true
+	case []byte:
+		return string(x), true
+	}
+	return "", false
+}
+
+func mapString(v driver.Value, f func(string) string) (driver.Value, error) {
+	if v == nil {
+		return nil, nil
+	}
+	s, ok := textOf(v)
+	if !ok {
+		return nil, fmt.Errorf("satr kutiladi, olingan %T", v)
+	}
+	return f(s), nil
+}
+
+var (
+	likeMu    sync.Mutex
+	likeCache = map[string]*regexp.Regexp{}
+)
+
+// likeRegexp — SQL LIKE namunasi (% — istalgan, _ — bitta belgi, \ — qochirish) -> regexp; registrga sezgir (PostgreSQL bilan bir xil).
+func likeRegexp(pattern string) (*regexp.Regexp, error) {
+	likeMu.Lock()
+	defer likeMu.Unlock()
+	if re, ok := likeCache[pattern]; ok {
+		return re, nil
+	}
+	var b strings.Builder
+	b.WriteString(`(?s)\A`)
+	rs := []rune(pattern)
+	for i := 0; i < len(rs); i++ {
+		switch r := rs[i]; r {
+		case '%':
+			b.WriteString(`.*`)
+		case '_':
+			b.WriteString(`.`)
+		case '\\':
+			if i+1 < len(rs) {
+				i++
+				b.WriteString(regexp.QuoteMeta(string(rs[i])))
+			} else {
+				b.WriteString(regexp.QuoteMeta(`\`))
+			}
+		default:
+			b.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	b.WriteString(`\z`)
+	re, err := regexp.Compile(b.String())
+	if err != nil {
+		return nil, err
+	}
+	if len(likeCache) > 1000 {
+		likeCache = map[string]*regexp.Regexp{}
+	}
+	likeCache[pattern] = re
+	return re, nil
+}
+
+type aggKind int
+
+const (
+	aggSum aggKind = iota
+	aggAvg
+	aggMin
+	aggMax
+)
+
+// decAgg — aniq decimal agregati. SUM/AVG: shkalaga tayyor matn; MIN/MAX: kirish matni saqlanadi (shkalasi o'zgarmaydi).
+// Bo'sh kirishda — NULL (SQL semantikasi).
+type decAgg struct {
+	kind  aggKind
+	scale int32
+	sum   decimal.Decimal
+	n     int64
+	best  decimal.Decimal
+	bestS string
+	has   bool
+}
+
+func (a *decAgg) Step(_ *msqlite.FunctionContext, args []driver.Value) error {
+	d, ok, err := decOf(args[0])
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
+	switch a.kind {
+	case aggSum, aggAvg:
+		a.sum = a.sum.Add(d)
+		a.n++
+	case aggMin, aggMax:
+		s, _ := args[0].(string)
+		if !a.has || (a.kind == aggMin && d.Cmp(a.best) < 0) || (a.kind == aggMax && d.Cmp(a.best) > 0) {
+			a.best, a.bestS, a.has = d, s, true
+			if s == "" { // int64 kirish — matn ko'rinishi
+				a.bestS = d.String()
+			}
+		}
+	}
+	return nil
+}
+
+func (a *decAgg) WindowInverse(*msqlite.FunctionContext, []driver.Value) error {
+	return errors.New("decimal agregat oyna funksiyasi sifatida qo'llab-quvvatlanmaydi")
+}
+
+func (a *decAgg) WindowValue(*msqlite.FunctionContext) (driver.Value, error) {
+	switch a.kind {
+	case aggSum:
+		if a.n == 0 {
+			return nil, nil
+		}
+		return a.sum.StringFixed(a.scale), nil
+	case aggAvg:
+		if a.n == 0 {
+			return nil, nil
+		}
+		return a.sum.DivRound(decimal.NewFromInt(a.n), a.scale).StringFixed(a.scale), nil
+	}
+	if !a.has {
+		return nil, nil
+	}
+	return a.bestS, nil
+}
+
+func (a *decAgg) Final(*msqlite.FunctionContext) {}

@@ -1,0 +1,17 @@
+kind: chart_of_accounts_mapping
+name: NationalToIFRS
+source_chart: Main
+target_chart: IFRS
+# To'liq qamrov majburiy: Main'dagi har bir barg hisob shu yerda ishtirok etishi kerak (yuklashda tekshiriladi).
+# N:1 — ikkita xarajat hisobi bitta IFRS hisobiga.
+entries:
+  - source: [acc_2910]
+    target: ifrs_inventory
+  - source: [acc_4010]
+    target: ifrs_receivables
+  - source: [acc_6010]
+    target: ifrs_payables
+  - source: [acc_9020]
+    target: ifrs_revenue
+  - source: [acc_9410, acc_9420]
+    target: ifrs_opex

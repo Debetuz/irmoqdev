@@ -1,0 +1,21 @@
+kind: chart_of_accounts
+name: Main
+
+# Name — identifikator (DB kaliti). Code — ko'rinadigan hisob raqami
+# (identifikator emas, nuqta bilan yozilishi mumkin: "10.01").
+accounts:
+  - name: acc_10
+    code: "10"
+    title: "Materiallar"
+    is_group: true
+
+  - name: acc_10_01
+    code: "10.01"
+    title: "Xom ashyo va materiallar"
+    parent: acc_10
+    required_subconto: [Items]
+
+  - name: acc_60
+    code: "60"
+    title: "Ta'minotchilar va pudratchilar bilan hisob-kitoblar"
+    required_subconto: [Counterparties]

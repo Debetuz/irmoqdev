@@ -1,0 +1,16 @@
+# Sotuv narxlari (OneBase: ЦеныНоменклатуры). Davriy: har yangi narx — yangi sana bilan.
+kind: information_register
+name: Prices
+synonyms: {ru: "Цены номенклатуры", uz-Cyrl: "Товар нархлари", uz-Latn: "Tovar narxlari", en: "Item prices"}
+periodic: true
+dimensions:
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+fields:
+  - name: price
+    synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+    type: decimal
+    precision: 18
+    scale: 2

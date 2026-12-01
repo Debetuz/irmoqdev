@@ -1,0 +1,30 @@
+# build/test artifacts
+*.test
+*.out
+*.exe
+irmoq_ddl.sql
+
+# vaqtinchalik, IRMOQ'ga aloqasi yo'q ishlar (masalan 1C tashqi obrabotkalar)
+_vaqtinchalik/
+
+# to'liq repo (.git bilan) arxivi — sessiyalararo uzluksizlik uchun,
+# foydalanuvchi mashinasiga sinxronlanadi (qarang: CLAUDE.md, "Sessiyalararo
+# uzluksizlik / scheduled task" bo'limi). O'z-o'ziga rekursiv kirmasligi
+# uchun repo ICHIDA kuzatilmaydi.
+_git_backup/
+
+
+dist/
+_to_delete/
+
+# Foydalanuvchilar (parol xeshlari) va SSO sozlamasi — HECH QACHON commit qilinmaydi
+auth.json
+*.auth.json
+oidc.json
+*.oidc.json
+
+# Foydalanuvchi videolari (2026-12-01)
+/*.mp4
+
+# Pullik naşr qatlami (Savdo "Boşqaruv hisobi", FINSOFT XK) - alohida YOPIQ repozitoriy, ochiq repoga kirmaydi (2026-12-01).
+/configs/savdo-boshqaruv/

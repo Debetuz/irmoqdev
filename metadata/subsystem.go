@@ -1,0 +1,264 @@
+package metadata
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Podsistemalar (2026-12-01; 1C подсистемы, OneBase `subsystems/`): interfeys
+// bo'limlari — yuqori panelda tablar, chap panelda tanlangan bo'limning guruhlari.
+// Faqat interfeys tuzilishi: bazaga ta'siri yo'q, ruxsatlar rollarda qoladi.
+//
+//	kind: subsystem
+//	name: Sales
+//	synonyms: {ru: "Продажи", ...}
+//	icon: cart
+//	order: 20
+//	dashboard: Sales            # ixtiyoriy: bo'lim tabi bosilganda ochiladigan dashbord
+//	groups:
+//	  - name: documents
+//	    synonyms: {ru: "Документы", ...}
+//	    items: [Document.Sale, Document.CustomerReturn]
+//
+// `kind: app` (bitta fayl, ixtiyoriy): dastur sarlavhasi va bosh sahifa dashbordi.
+
+// SubsystemIcons — o'rnatilgan ikonkalar (UI ularni SVG bilan chizadi).
+var SubsystemIcons = []string{"home", "cart", "truck", "cash", "warehouse", "settings", "chart", "users", "box", "document", "book", "calculator"}
+
+// SubsystemItemKinds — guruh elementi turi (YAML) -> UI marshrut turi.
+var SubsystemItemKinds = map[string]string{
+	"Catalog": "catalog", "Document": "document", "Register": "register",
+	"InformationRegister": "info", "Report": "report", "Dashboard": "dashboard",
+	"Processor": "processor", "Task": "task", "ChartOfAccounts": "chart",
+	"AccountingRegister": "ledger", "CalculationRegister": "calcreg",
+	"ChartOfAccountsMapping": "mapping", "Journal": "journal",
+}
+
+type SubsystemItem struct {
+	Kind string // YAML turi: "Document", "Report", ...
+	Name string
+}
+
+type SubsystemGroup struct {
+	Name     string
+	Synonyms LocalizedString
+	Items    []SubsystemItem
+}
+
+type SubsystemDef struct {
+	Name      string
+	Synonyms  LocalizedString
+	Icon      string
+	Order     int
+	Dashboard string
+	Groups    []SubsystemGroup
+}
+
+// AppDef — `kind: app`: dastur sarlavhasi va bosh sahifa dashbordi.
+type AppDef struct {
+	Synonyms      LocalizedString
+	HomeDashboard string
+	// Backup — avtomatik zaxira nusxa (2026-12-01, OneBase auto-backup); nil — o'chiq.
+	Backup *BackupDef
+	// "Dastur haqida" oynasi ma'lumotlari (B44, 2026-12-01; 1C "О программе"); hammasi ixtiyoriy.
+	Vendor    string
+	Version   string // konfiguratsiya relizi: "1.0.0" yoki "1.0.0.1"
+	Copyright string
+	Website   string
+	Edition   LocalizedString
+	// Logo / Icon - sxema papkasidagi rasm yo'li (masalan assets/logo.svg); bo'sh - yo'q.
+	Logo string
+	Icon string
+}
+
+// BackupDef — `backup: {enabled: true, every: 24h, keep_last: 7, directory: ""}`.
+// Directory bo'sh — baza fayli yonidagi `backups` papkasi (PostgreSQL'da — ishchi papka).
+type BackupDef struct {
+	Every     time.Duration
+	KeepLast  int
+	Directory string
+}
+
+type rawSubsystem struct {
+	Kind      string            `yaml:"kind"`
+	Name      string            `yaml:"name"`
+	Synonyms  map[string]string `yaml:"synonyms"`
+	Icon      string            `yaml:"icon"`
+	Order     int               `yaml:"order"`
+	Dashboard string            `yaml:"dashboard"`
+	Groups    []struct {
+		Name     string            `yaml:"name"`
+		Synonyms map[string]string `yaml:"synonyms"`
+		Items    []string          `yaml:"items"`
+	} `yaml:"groups"`
+}
+
+type rawApp struct {
+	Kind          string            `yaml:"kind"`
+	Synonyms      map[string]string `yaml:"synonyms"`
+	HomeDashboard string            `yaml:"home_dashboard"`
+	Vendor        string            `yaml:"vendor"`
+	Version       string            `yaml:"version"`
+	Copyright     string            `yaml:"copyright"`
+	Website       string            `yaml:"website"`
+	Logo          string            `yaml:"logo"` // sxema ichidagi .svg/.png (B44, "Dastur haqida")
+	Icon          string            `yaml:"icon"` // kichik belgi (yuqori panel), .svg/.png
+	Edition       map[string]string `yaml:"edition"`
+	Backup        *struct {
+		Enabled   bool   `yaml:"enabled"`
+		Every     string `yaml:"every"`
+		KeepLast  int    `yaml:"keep_last"`
+		Directory string `yaml:"directory"`
+	} `yaml:"backup"`
+}
+
+// parseAppBackup — `backup:` bo'limi: every — Go davomiylik (masalan 24h, 6h, 30m), kamida 10m;
+// keep_last >= 0 (0 — o'chirilmaydi).
+func parseAppBackup(el errorList, ra rawApp) *BackupDef {
+	b := ra.Backup
+	if b == nil || !b.Enabled {
+		return nil
+	}
+	d := &BackupDef{Every: 24 * time.Hour, KeepLast: b.KeepLast, Directory: b.Directory}
+	if b.Every != "" {
+		v, err := time.ParseDuration(b.Every)
+		if err != nil || v < 10*time.Minute {
+			el.addf("backup.every", "App: backup.every %q — Go davomiyligi bo'lishi kerak (masalan 24h, 6h), kamida 10m", b.Every)
+			return nil
+		}
+		d.Every = v
+	}
+	if b.KeepLast < 0 {
+		el.addf("backup.keep_last", "App: backup.keep_last manfiy bo'lmasligi kerak")
+		return nil
+	}
+	return d
+}
+
+func parseSubsystem(el errorList, rs rawSubsystem) *SubsystemDef {
+	if !checkObjectName(el, "name", "Subsystem", rs.Name) {
+		return nil
+	}
+	s := &SubsystemDef{Name: rs.Name, Synonyms: parseSynonyms(el, "synonyms", "Subsystem."+rs.Name, rs.Synonyms),
+		Icon: rs.Icon, Order: rs.Order, Dashboard: rs.Dashboard}
+	if rs.Icon != "" && !contains(SubsystemIcons, rs.Icon) {
+		el.addf("icon", "Subsystem.%s: noma'lum ikonka %q (mavjudlari: %s)", rs.Name, rs.Icon, strings.Join(SubsystemIcons, ", "))
+	}
+	if len(rs.Groups) == 0 {
+		el.addf("groups", "Subsystem.%s: kamida bitta guruh bo'lishi kerak", rs.Name)
+	}
+	seen := map[string]bool{}
+	for i, g := range rs.Groups {
+		p := fmt.Sprintf("groups[%d]", i)
+		if !identRe.MatchString(g.Name) {
+			el.addf(p+".name", "Subsystem.%s: guruh nomi identifikator bo'lishi kerak: %q", rs.Name, g.Name)
+		}
+		if seen[g.Name] {
+			el.addf(p+".name", "Subsystem.%s: guruh %q takrorlangan", rs.Name, g.Name)
+		}
+		seen[g.Name] = true
+		grp := SubsystemGroup{Name: g.Name, Synonyms: parseSynonyms(el, p+".synonyms", "Subsystem."+rs.Name+"."+g.Name, g.Synonyms)}
+		for j, it := range g.Items {
+			kind, name, ok := strings.Cut(it, ".")
+			if _, known := SubsystemItemKinds[kind]; !ok || !known || name == "" {
+				el.addf(fmt.Sprintf("%s.items[%d]", p, j), "Subsystem.%s: %q — \"Tur.Nom\" ko'rinishida bo'lishi kerak (turlar: Catalog, Document, Journal, Register, InformationRegister, Report, Dashboard, Processor, Task, ChartOfAccounts, AccountingRegister, CalculationRegister, ChartOfAccountsMapping)", rs.Name, it)
+				continue
+			}
+			grp.Items = append(grp.Items, SubsystemItem{Kind: kind, Name: name})
+		}
+		s.Groups = append(s.Groups, grp)
+	}
+	return s
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// objectExists — podsistema elementi sxemada bormi.
+func objectExists(reg *SchemaRegistry, kind, name string) bool {
+	switch kind {
+	case "Catalog":
+		_, ok := reg.Catalogs[name]
+		return ok
+	case "Document":
+		_, ok := reg.Documents[name]
+		return ok
+	case "Register":
+		_, ok := reg.Registers[name]
+		return ok
+	case "InformationRegister":
+		_, ok := reg.InformationRegisters[name]
+		return ok
+	case "Report":
+		_, ok := reg.Reports[name]
+		return ok
+	case "Dashboard":
+		_, ok := reg.Dashboards[name]
+		return ok
+	case "Processor":
+		_, ok := reg.Processors[name]
+		return ok
+	case "Task":
+		_, ok := reg.Tasks[name]
+		return ok
+	case "ChartOfAccounts":
+		_, ok := reg.ChartsOfAccounts[name]
+		return ok
+	case "AccountingRegister":
+		_, ok := reg.AccountingRegisters[name]
+		return ok
+	case "CalculationRegister":
+		_, ok := reg.CalculationRegisters[name]
+		return ok
+	case "ChartOfAccountsMapping":
+		_, ok := reg.ChartsOfAccountsMappings[name]
+		return ok
+	case "Journal":
+		_, ok := reg.Journals[name]
+		return ok
+	}
+	return false
+}
+
+// linkSubsystems — elementlar va dashbordlar mavjudligini tekshiradi.
+func linkSubsystems(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	for _, s := range reg.SubsystemsOrdered() {
+		fel := el.withFile(fileOf["Subsystem."+s.Name])
+		if s.Dashboard != "" && !objectExists(reg, "Dashboard", s.Dashboard) {
+			fel.addf("dashboard", "Subsystem.%s: Dashboard.%s topilmadi", s.Name, s.Dashboard)
+		}
+		for gi, g := range s.Groups {
+			for ii, it := range g.Items {
+				if !objectExists(reg, it.Kind, it.Name) {
+					fel.addf(fmt.Sprintf("groups[%d].items[%d]", gi, ii), "Subsystem.%s: %s.%s topilmadi", s.Name, it.Kind, it.Name)
+				}
+			}
+		}
+	}
+	if reg.App != nil && reg.App.HomeDashboard != "" && !objectExists(reg, "Dashboard", reg.App.HomeDashboard) {
+		el.withFile(fileOf["App.app"]).addf("home_dashboard", "App: Dashboard.%s topilmadi", reg.App.HomeDashboard)
+	}
+}
+
+// SubsystemsOrdered — order, keyin nom bo'yicha.
+func (r *SchemaRegistry) SubsystemsOrdered() []*SubsystemDef {
+	out := make([]*SubsystemDef, 0, len(r.Subsystems))
+	for _, s := range r.Subsystems {
+		out = append(out, s)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Order != out[j].Order {
+			return out[i].Order < out[j].Order
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}

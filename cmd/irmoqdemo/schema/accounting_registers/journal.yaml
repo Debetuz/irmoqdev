@@ -1,0 +1,15 @@
+kind: accounting_register
+name: Journal
+synonyms: {ru: "Журнал проводок", uz-Cyrl: "Бухгалтерия ёзувлари журнали", uz-Latn: "Buxgalteriya yozuvlari jurnali", en: "Journal of entries"}
+chart: Main
+
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+
+# Oylik jamlanma (ltotals_Journal): hisob x subconto x oy x debet/kredit aylanma.
+totals:
+  enabled: true

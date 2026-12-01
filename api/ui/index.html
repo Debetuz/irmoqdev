@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-toggle" class="btn menu-toggle" type="button">☰</button>
+  <a href="#/" id="brand" class="brand">IRMOQ</a>
+  <span id="version" class="muted small"></span>
+  <button id="search-btn" class="btn search-btn" type="button" hidden></button>
+  <select id="lang" class="lang-select"></select>
+  <div id="zoom" class="zoom" hidden></div>
+  <button id="theme" class="theme-btn" type="button" hidden></button>
+  <div id="sys-wrap" class="sys-wrap" hidden>
+    <button id="sys-btn" class="btn sys-btn" type="button"></button>
+    <div id="sys-menu" class="sys-menu" hidden></div>
+  </div>
+</header>
+<nav id="tabs" class="tabs" hidden></nav>
+<div id="storage-notice" class="storage-notice" hidden></div>
+<div class="layout">
+  <nav id="nav" class="nav"></nav>
+  <main id="main" class="main"><p class="muted">…</p></main>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="/ui/app.js"></script>
+</body>
+</html>

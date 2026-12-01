@@ -1,0 +1,11 @@
+bench: 300000 harakat + 300000 provodka yozildi: 1m6.625s
+BenchmarkBalances/Register_ListBalances_Page50/plain-6             15.16 ms
+BenchmarkBalances/Register_ListBalances_Page50/totals-6             7.58 ms
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/plain-6         1.37 ms
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/totals-6        8.98 ms
+BenchmarkBalances/Register_Turnover_Month_Page50/plain-6          243.93 ms
+BenchmarkBalances/Register_Turnover_Month_Page50/totals-6         191.61 ms
+BenchmarkBalances/Register_Turnover_OneKey_Month/plain-6            0.30 ms
+BenchmarkBalances/Register_Turnover_OneKey_Month/totals-6           0.52 ms
+BenchmarkBalances/Register_Post_10rows/plain-6                      3.72 ms
+BenchmarkBalances/Register_Post_10rows/totals-6                     4.89 ms

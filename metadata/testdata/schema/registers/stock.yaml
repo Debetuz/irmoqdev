@@ -1,0 +1,25 @@
+kind: register
+name: Stock
+type: balance
+
+dimensions:
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses
+  - name: product
+    type: ref
+    ref: Catalog.Items
+
+resources:
+  - name: quantity
+    type: decimal
+    precision: 18
+    scale: 3
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+
+# Deterministic lock ordering shu tartibga tayanadi.
+# O'lchovlar to'plamining aynan permutatsiyasi bo'lishi shart.
+lock_order: [warehouse, product]

@@ -1,0 +1,13 @@
+kind: calculation_register
+name: PayrollEntries
+chart: Payroll
+
+resources:
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+
+attributes:
+  - name: days_count
+    type: int

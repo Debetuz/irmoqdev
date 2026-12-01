@@ -1,0 +1,140 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// O'chirish belgisi (1C: "пометка удаления", 2026-09-18).
+//
+// Belgi — JISMONIY o'chirish emas: yozuv `deleted=true` bilan qoladi, unga
+// havola qilgan hujjatlar buzilmaydi, belgi istalgan vaqt olib tashlanadi.
+// Ro'yxatlar standart holda belgilanganlarni qaytarmaydi
+// (`?include_deleted=true` — hammasi). Belgilangan yozuvlarni bazadan
+// butunlay olib tashlash (1C'dagi "Удаление помеченных объектов", havolalar
+// tekshiruvi bilan) — hali qurilmagan.
+
+// deletionMarkRequest — POST .../deletion-mark tanasi. `deleted` MAJBURIY
+// (tana bo'sh yoki maydon yo'q bo'lsa — jimgina "true" deb taxmin qilinmaydi).
+type deletionMarkRequest struct {
+	Deleted *bool `json:"deleted"`
+}
+
+func decodeDeletionMark(r *http.Request) (bool, error) {
+	var req deletionMarkRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return false, err
+	}
+	if req.Deleted == nil {
+		return false, fmt.Errorf("tana maydoni \"deleted\" (true yoki false) berilmagan")
+	}
+	return *req.Deleted, nil
+}
+
+// POST /api/v1/catalogs/{name}/{id}/deletion-mark {"deleted": true|false} —
+// spravochnik elementini o'chirishga belgilash yoki belgini olib tashlash.
+// Takroriy chaqiruv (belgi allaqachon shu holatda) — xato emas. Javob —
+// yangilangan element (belgi va yangi version bilan).
+func (s *Server) handleCatalogDeletionMark(w http.ResponseWriter, r *http.Request) {
+	cat, err := s.lookupCatalog(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	id := r.PathValue("id")
+	mark, err := decodeDeletionMark(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	table := postgres.CatalogTable(cat.Name)
+	find := func() (storage.Record, error) {
+		recs, err := s.Store.Find(r.Context(), storage.Query{
+			Table: table,
+			Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+		})
+		if err != nil {
+			return storage.Record{}, fmt.Errorf("catalog %q: o'qishda xato: %w", cat.Name, err)
+		}
+		if len(recs) == 0 {
+			return storage.Record{}, fmt.Errorf("%w: catalog %q, id=%s", storage.ErrNotFound, cat.Name, id)
+		}
+		return recs[0], nil
+	}
+
+	cur, err := find()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if deleted, _ := cur.Fields["deleted"].(bool); deleted != mark {
+		version, _ := cur.Fields["version"].(int64)
+		if err := s.Store.Update(r.Context(), table, id, map[string]any{"deleted": mark}, version); err != nil {
+			writeError(w, fmt.Errorf("catalog %q (%s): o'chirish belgisi: %w", cat.Name, id, err))
+			return
+		}
+		if cur, err = find(); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, recordJSON(cur))
+}
+
+// POST /api/v1/documents/{name}/{id}/deletion-mark {"deleted": true|false} —
+// document.SetDeletionMark ustidan yupqa qobiq. O'tkazilgan hujjat
+// belgilanganda 1C'dagidek AVVAL o'tkazishdan chiqariladi (bitta
+// tranzaksiyada); keyingi hujjat bloklasa — 409, hech narsa o'zgarmaydi.
+func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Request) {
+	doc, err := s.lookupDocument(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	id := r.PathValue("id")
+	mark, err := decodeDeletionMark(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := document.SetDeletionMark(r.Context(), s.Store, doc, id, mark); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// stateRequest — POST .../state tanasi. `state` MAJBURIY.
+type stateRequest struct {
+	State string `json:"state"`
+}
+
+// POST /api/v1/documents/{name}/{id}/state {"state": "approved"} — hujjat
+// holatini (Document.States) o'zgartiradi; document.SetState ustidan yupqa
+// qobiq. O'tish grafigi yo'q — har qanday e'lon qilingan holat mumkin.
+func (s *Server) handleDocumentState(w http.ResponseWriter, r *http.Request) {
+	doc, err := s.lookupDocument(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var req stateRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	if req.State == "" {
+		writeError(w, fmt.Errorf("tana maydoni \"state\" berilmagan"))
+		return
+	}
+	if err := document.SetState(r.Context(), s.Store, doc, r.PathValue("id"), req.State); err != nil {
+		writeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

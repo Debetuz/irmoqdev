@@ -1,0 +1,21 @@
+bench: period indeksi OLIB TASHLANDI (A/B)
+bench: 1000000 harakat + 1000000 provodka yozildi: 1m5.393s
+bench: register_stock           qatorlar 1000000   hajm 267 MB
+BenchmarkBalances/Register_Balance_OneKey/plain-6                   0.30 ms
+BenchmarkBalances/Register_Balance_OneKey/totals-6                  0.21 ms
+BenchmarkBalances/Register_Balance_OneKey_AsOf/plain-6              0.28 ms
+BenchmarkBalances/Register_Balance_OneKey_AsOf/totals-6             0.40 ms
+BenchmarkBalances/Register_ListBalances_Page50/plain-6              3.74 ms
+BenchmarkBalances/Register_ListBalances_Page50/totals-6             0.62 ms
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/plain-6         2.44 ms
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/totals-6        2.36 ms
+BenchmarkBalances/Register_ListBalances_FilterWarehouse/plain-6      4.09 ms
+BenchmarkBalances/Register_ListBalances_FilterWarehouse/totals-6      0.74 ms
+BenchmarkBalances/Register_Balance_Filter_SecondDim/plain-6        85.08 ms
+BenchmarkBalances/Register_Balance_Filter_SecondDim/totals-6       36.36 ms
+BenchmarkBalances/Register_Turnover_Month_Page50/plain-6          550.79 ms
+BenchmarkBalances/Register_Turnover_Month_Page50/totals-6         317.71 ms
+BenchmarkBalances/Register_Turnover_OneKey_Month/plain-6            0.84 ms
+BenchmarkBalances/Register_Turnover_OneKey_Month/totals-6           0.75 ms
+BenchmarkBalances/Register_Post_10rows/plain-6                      1.60 ms
+BenchmarkBalances/Register_Post_10rows/totals-6                     2.39 ms

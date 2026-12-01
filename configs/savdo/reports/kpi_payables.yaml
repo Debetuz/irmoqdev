@@ -1,0 +1,7 @@
+kind: report
+name: KpiPayables
+synonyms: {ru: "Наш долг поставщикам", uz-Cyrl: "Таъминотчиларга қарзимиз", uz-Latn: "Taʼminotçilarga qarzimiz", en: "Payables"}
+query: |
+  SELECT COALESCE(SUM(0 - s.amount_balance), 0) AS total
+  FROM Register.Settlements.Balance(NULL) AS s
+  WHERE s.amount_balance < 0

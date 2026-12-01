@@ -1,0 +1,21 @@
+kind: chart_of_accounts
+name: IFRS
+synonyms: {ru: "План счетов МСФО", uz-Cyrl: "ХҲМС ҳисоблар режаси", uz-Latn: "XHMS hisoblar rejasi", en: "IFRS chart of accounts"}
+# Ikkinchi hisoblar rejasi — Multi-COA tarjimasi uchun (mapping: NationalToIFRS). Provodkalar hamon Main rejasida
+# yoziladi; nishon reja faqat tarjima ko'rinishi (hisobot) uchun.
+accounts:
+  - name: ifrs_inventory
+    code: "1300"
+    title: "Inventories"
+  - name: ifrs_receivables
+    code: "1200"
+    title: "Trade receivables"
+  - name: ifrs_payables
+    code: "2100"
+    title: "Trade payables"
+  - name: ifrs_revenue
+    code: "4000"
+    title: "Revenue"
+  - name: ifrs_opex
+    code: "5000"
+    title: "Operating expenses"

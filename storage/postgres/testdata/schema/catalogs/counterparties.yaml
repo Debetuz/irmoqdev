@@ -1,0 +1,6 @@
+kind: catalog
+name: Counterparties
+attributes:
+  - name: title
+    type: string
+    length: 200

@@ -1,0 +1,10 @@
+kind: catalog
+name: Items
+attributes:
+  - name: code
+    type: string
+    length: 20
+    indexed: true
+  - name: title
+    type: string
+    length: 150

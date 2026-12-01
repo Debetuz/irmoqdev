@@ -1,0 +1,29 @@
+kind: catalog
+name: Counterparties
+synonyms: {ru: "Контрагенты", uz-Cyrl: "Контрагентлар", uz-Latn: "Kontragentlar", en: "Counterparties"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
+    type: string
+    length: 20
+  - name: phone
+    id: cp-phone
+    synonyms: {ru: "Телефон", uz-Cyrl: "Телефон", uz-Latn: "Telefon", en: "Phone"}
+    type: string
+    length: 50
+    optional: true
+  - name: address
+    id: cp-address
+    synonyms: {ru: "Адрес", uz-Cyrl: "Манзил", uz-Latn: "Manzil", en: "Address"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+form:
+  groups:
+    - {title: "", fields: [title, tin], columns: 2}
+    - {title: "", fields: [phone, address], columns: 1, page: "Контакты"}

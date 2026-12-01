@@ -1,0 +1,11 @@
+kind: report
+name: JournalByDebit
+synonyms: {ru: "Проводки по счетам дебета", uz-Cyrl: "Ёзувлар дебет ҳисоб бўйича", uz-Latn: "Yozuvlar debet hisob böyiça", en: "Entries by debit account"}
+title: "Provodkalar (debet hisoblar bo'yicha)"
+source: AccountingRegister.Journal
+group_by: [debit_account]
+totals: [amount]
+chart:
+  type: bar
+  label: debit_account
+  value: amount

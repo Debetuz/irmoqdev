@@ -1,0 +1,185 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/posting"
+	"github.com/Debetuz/irmoqdev/query"
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// errorBody — barcha xato javoblarining yagona JSON shakli.
+//
+// Detail (2026-09-16) — faqat Error qisqartirilganda: skriptning `reject(msg)`
+// rad etishida Error = skript muallifining xabari (foydalanuvchiga
+// ko'rsatiladi), Detail = to'liq ichki xato zanjiri (diagnostika uchun).
+//
+// Code (2026-09-19, i18n 3-bosqich) — barqaror, mashina o'qiydigan xato turi
+// (`not_found`, `already_posted`, ...): `error` matni o'zbek lotinida qotirilgan
+// (Go kodida), UI esa Code bo'yicha o'z tilidagi sarlavhani ko'rsatadi.
+// Kodlar to'plami — `classify`da; yangi kod qo'shilsa `api/ui/i18n/*.json`ning
+// 4 katalogiga ham `err.<kod>` qo'shiladi (api/i18n_test.go tekshiradi).
+type errorBody struct {
+	Error  string `json:"error"`
+	Code   string `json:"code,omitempty"`
+	Detail string `json:"detail,omitempty"`
+}
+
+// writeJSON — muvaffaqiyatli javobni JSON sifatida yozadi. body nil bo'lsa,
+// faqat status kod bilan (tana yo'q) javob beriladi (masalan 204 No Content).
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if body == nil {
+		return
+	}
+	// Xato encoderdan chiqsa ham (masalan mijoz aloqani uzgan bo'lsa) —
+	// javob sarlavhasi allaqachon yozilgan, bu yerda qilishimiz mumkin
+	// bo'lgan yagona narsa — jim o'tkazib yuborish (log qatlami hali yo'q).
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// writeError — Go xatosini statusFor() orqali mos HTTP status kodiga
+// xaritalab, {"error": "..."} shaklida yozadi.
+func writeError(w http.ResponseWriter, err error) {
+	status, code := classify(err)
+	var rejected *businesslogic.RejectError
+	if errors.As(err, &rejected) {
+		writeJSON(w, status, errorBody{Error: rejected.Message, Code: code, Detail: err.Error()})
+		return
+	}
+	writeJSON(w, status, errorBody{Error: err.Error(), Code: code})
+}
+
+// statusFor — Go xatosini HTTP status kodiga aylantiradi.
+//
+// storage paketining neytral sentinel xatolari (ErrNotFound, ErrDuplicate,
+// ErrStaleState, ErrAppendOnly, ErrInsufficientStock) document/posting
+// paketlari tomonidan har doim %w bilan o'raladi (masalan
+// document.findByID -> Unpost -> bu yerga) — shuning uchun errors.Is
+// zanjirning istalgan chuqurligida ham ishlaydi.
+//
+// 2026-09-14: skriptning ATAYLAB business rad etishi (`reject(msg)`,
+// businesslogic.ErrRejected) endi dasturiy/skript xatosidan farqlanadi — 422;
+// hujjat holati ziddiyatlari (qayta Post, o'tkazilgan hujjatni tahrirlash,
+// o'tkazilmaganini Unpost, keyingi hujjat bloklagan Unpost) — 409. Qolgan
+// hammasi (validatsiya, skript bug'i) — 400.
+func statusFor(err error) int {
+	status, _ := classify(err)
+	return status
+}
+
+// errorCodes — barcha xato kodlari (UI kataloglaridagi `err.<kod>` kalitlari
+// shu ro'yxat bilan bir xil bo'lishi shart — api/i18n_test.go).
+var errorCodes = []string{
+	"invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "stale_state", "period_locked", "append_only", "schema_db_change",
+	"recorder_only", "predefined_account", "account_code_exists",
+	"already_posted", "marked_for_deletion", "not_posted", "later_document",
+	"insufficient_stock", "rejected", "configurator_disabled", "cross_origin",
+	"query_error", "result_too_large",
+}
+
+// classify — Go xatosini (HTTP status, barqaror kod) juftiga aylantiradi;
+// statusFor va writeError shu bitta jadvaldan foydalanadi.
+func classify(err error) (int, string) {
+	switch {
+	case errors.Is(err, storage.ErrBadReference):
+		return http.StatusBadRequest, "bad_reference"
+	case errors.Is(err, storage.ErrNotFound):
+		return http.StatusNotFound, "not_found"
+	case errors.Is(err, storage.ErrDuplicate):
+		return http.StatusConflict, "duplicate"
+	case errors.Is(err, storage.ErrStaleState):
+		return http.StatusConflict, "stale_state"
+	case errors.Is(err, storage.ErrPeriodLocked):
+		return http.StatusConflict, "period_locked"
+	case errors.Is(err, storage.ErrAppendOnly):
+		return http.StatusConflict, "append_only"
+	case errors.Is(err, errRecorderOnly):
+		return http.StatusConflict, "recorder_only"
+	case errors.Is(err, errPredefinedAccount):
+		return http.StatusConflict, "predefined_account"
+	case errors.Is(err, errAccountCodeExists):
+		return http.StatusConflict, "account_code_exists"
+	case errors.Is(err, posting.ErrAlreadyPosted), errors.Is(err, document.ErrAlreadyPosted):
+		return http.StatusConflict, "already_posted"
+	case errors.Is(err, posting.ErrMarkedForDeletion), errors.Is(err, document.ErrMarkedForDeletion):
+		return http.StatusConflict, "marked_for_deletion"
+	case errors.Is(err, document.ErrNotPosted):
+		return http.StatusConflict, "not_posted"
+	case errors.Is(err, document.ErrLaterDocumentExists):
+		return http.StatusConflict, "later_document"
+	case errors.Is(err, storage.ErrInsufficientStock):
+		return http.StatusUnprocessableEntity, "insufficient_stock"
+	case errors.Is(err, businesslogic.ErrRejected):
+		return http.StatusUnprocessableEntity, "rejected"
+	case errors.Is(err, storage.ErrResultTooLarge):
+		return http.StatusRequestEntityTooLarge, "result_too_large"
+	case isQueryError(err):
+		return http.StatusBadRequest, "query_error"
+	case errors.Is(err, errSchemaNeedsDB):
+		// Konfigurator "Play": sxema o'zgarishi bazani ham o'zgartiradi (migratsiya yo'q).
+		return http.StatusConflict, "schema_db_change"
+	case errors.Is(err, errConfiguratorDisabled):
+		return http.StatusNotImplemented, "configurator_disabled"
+	default:
+		return http.StatusBadRequest, "invalid_request"
+	}
+}
+
+// decodeJSON — so'rov tanasini v'ga dekodlaydi, aniq (Uzbek) xato xabari
+// bilan. Raqamlar json.Number sifatida saqlanishi kerak bo'lgan joylarda
+// (masalan map[string]any ichidagi maydon xaritalari) chaqiruvchi o'zi
+// json.Decoder yaratib UseNumber() chaqiradi (qarang coerceFields) — bu
+// funksiya oddiy, tipланган struct'lar uchun.
+func decodeJSON(r *http.Request, v any) error {
+	if r.Body == nil {
+		return fmt.Errorf("so'rov tanasi bo'sh")
+	}
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err)
+	}
+	return nil
+}
+
+// decodeJSONFields — so'rov tanasini map[string]any'ga, raqamlarni
+// json.Number sifatida saqlab, dekodlaydi (coerceFields shu bilan ishlaydi
+// — qarang coerce.go). target nil bo'lishi mumkin (masalan tana umuman
+// yo'q/bo'sh bo'lishi joiz joylarda) — bunday holda bo'sh xarita qaytadi.
+func decodeJSONFields(r *http.Request) (map[string]any, error) {
+	if r.Body == nil || r.ContentLength == 0 {
+		return map[string]any{}, nil
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	var raw map[string]any
+	if err := dec.Decode(&raw); err != nil {
+		return nil, fmt.Errorf("so'rov tanasi (JSON obyekt) noto'g'ri: %w", err)
+	}
+	if raw == nil {
+		raw = map[string]any{}
+	}
+	return raw, nil
+}
+
+// decodeJSONRawObject — decodeJSONFields bilan bir xil (raqamlar
+// json.Number), lekin ICHKI (nested) obyekt/massivlarni ham saqlaydi —
+// documentBody kabi "header"/"sections" ikki darajali strukturalar uchun
+// (encoding/json.Decoder.UseNumber() butun daraxt bo'ylab amal qiladi,
+// faqat eng tashqi darajada emas).
+func decodeJSONRawObject(r *http.Request) (map[string]any, error) {
+	return decodeJSONFields(r)
+}
+
+// isQueryError — so'rov tilining sintaksis yoki sxema tekshiruvi xatosi (matnda qator:ustun bor).
+func isQueryError(err error) bool {
+	var se *query.SyntaxError
+	var re *query.ResolveError
+	return errors.As(err, &se) || errors.As(err, &re)
+}

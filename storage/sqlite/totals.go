@@ -1,0 +1,531 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/shopspring/decimal"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Registr jamlanmalari (2026-09-19) — qarang storage/totals.go. Jadval
+// `totals_<Nom>`: o'lchovlar + `month` (UTC "YYYY-MM") + resurslar (oylik sof
+// ishorali aylanma; decimal — kanonik shkalali matn, butun — INTEGER),
+// PRIMARY KEY (o'lchovlar, month). Yozish: o'qish-o'zgartirish-yozish Go'da
+// (shopspring — aniq); SQLite'da yagona yozuvchi (BEGIN IMMEDIATE) shuning
+// uchun poyga yo'q. O'qish: aniq butun-son yig'indi (scalarExpr) — float yo'q.
+
+const totalsMonthCol = "month"
+
+// RegisterTotalsTable — registrning jamlanma jadvali nomi.
+func RegisterTotalsTable(name string) string { return safeIdent("totals", name) }
+
+// registerTotalsDDL — jamlanma jadvali (faqat r.Totals bo'lsa chaqiriladi).
+func registerTotalsDDL(r *metadata.RegisterDef) (string, error) {
+	table := RegisterTotalsTable(r.Name)
+	var cols, pk []string
+	for _, f := range r.Dimensions {
+		typ, err := sqliteColumnType(f)
+		if err != nil {
+			return "", fmt.Errorf("Register.%s totals: %w", r.Name, err)
+		}
+		cols = append(cols, sqliteColumnName(f.Name)+" "+typ+" NOT NULL")
+		pk = append(pk, sqliteColumnName(f.Name))
+	}
+	cols = append(cols, totalsMonthCol+" TEXT NOT NULL")
+	pk = append(pk, totalsMonthCol)
+	for _, f := range r.Resources {
+		typ, err := sqliteColumnType(f)
+		if err != nil {
+			return "", fmt.Errorf("Register.%s totals: %w", r.Name, err)
+		}
+		col := sqliteColumnName(f.Name) + " " + typ + " NOT NULL"
+		if f.Type == metadata.TypeDecimal {
+			col += " " + sqliteDecimalCheck(sqliteColumnName(f.Name), f.Scale)
+		}
+		cols = append(cols, col)
+	}
+	cols = append(cols, storage.TotalsCountCol+" INTEGER NOT NULL DEFAULT 0")
+	cols = append(cols, "PRIMARY KEY ("+strings.Join(pk, ", ")+")")
+	return createTable(table, cols), nil
+}
+
+// sqlTotals — bitta registrning ish vaqtidagi jamlanma tavsifi.
+type sqlTotals struct {
+	spec        storage.TotalsSpec
+	table       string
+	totalsTable string
+	dimCols     []string
+	dimKinds    []column
+	resCols     []string
+	resKinds    []column
+}
+
+// ConfigureTotals — sxemadagi `totals: {enabled: true}` registrlar uchun
+// jamlanmani yoqadi (qarang postgres tengdoshi). Parallel foydalanishdan
+// OLDIN bir marta chaqiriladi.
+func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
+	e.audited = map[string]bool{}
+	for _, ir := range reg.InformationRegisters {
+		if ir.AuditTrail {
+			e.audited[InfoRegisterTable(ir.Name)] = true
+		}
+	}
+	if err := e.configureLedgerTotals(reg); err != nil {
+		return err
+	}
+	e.totals = map[string]*sqlTotals{}
+	for _, name := range sortedKeys2(reg.Registers) {
+		r := reg.Registers[name]
+		if !r.Totals {
+			continue
+		}
+		tt := &sqlTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
+		tt.spec.Register = r.Name
+		for _, d := range r.Dimensions {
+			typ, err := sqliteColumnType(d)
+			if err != nil {
+				return err
+			}
+			k, err := parseDeclType(typ)
+			if err != nil {
+				return err
+			}
+			tt.spec.Dimensions = append(tt.spec.Dimensions, d.Name)
+			tt.dimCols = append(tt.dimCols, sqliteColumnName(d.Name))
+			tt.dimKinds = append(tt.dimKinds, k)
+		}
+		for _, f := range r.Resources {
+			typ, err := sqliteColumnType(f)
+			if err != nil {
+				return err
+			}
+			k, err := parseDeclType(typ)
+			if err != nil {
+				return err
+			}
+			tt.spec.Resources = append(tt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
+			tt.resCols = append(tt.resCols, sqliteColumnName(f.Name))
+			tt.resKinds = append(tt.resKinds, k)
+		}
+		e.totals[tt.table] = tt
+	}
+	return nil
+}
+
+// apply — deltalarni jamlanmaga qo'shadi: o'qish (mavjud qiymat) -> Go'da aniq
+// qo'shish -> UPSERT (mutlaq qiymat).
+func (tt *sqlTotals) apply(ctx context.Context, conn execQuerier, deltas []storage.TotalsDelta) error {
+	cols := append(append(append([]string{}, tt.dimCols...), totalsMonthCol), tt.resCols...)
+	cols = append(cols, storage.TotalsCountCol)
+	pk := append(append([]string{}, tt.dimCols...), totalsMonthCol)
+	sets := make([]string, len(tt.resCols)+1)
+	for i, c := range tt.resCols {
+		sets[i] = c + " = excluded." + c
+	}
+	sets[len(tt.resCols)] = storage.TotalsCountCol + " = excluded." + storage.TotalsCountCol
+	deleteSQL := fmt.Sprintf("DELETE FROM %s WHERE %s", tt.totalsTable, strings.Join(func() []string {
+		var w []string
+		for _, c := range pk {
+			w = append(w, c+" = ?")
+		}
+		return w
+	}(), " AND "))
+	var whereParts []string
+	for _, c := range tt.dimCols {
+		whereParts = append(whereParts, c+" = ?")
+	}
+	whereParts = append(whereParts, totalsMonthCol+" = ?")
+	selectSQL := fmt.Sprintf("SELECT %s, %s FROM %s WHERE %s", strings.Join(tt.resCols, ", "), storage.TotalsCountCol, tt.totalsTable, strings.Join(whereParts, " AND "))
+	upsertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s",
+		tt.totalsTable, strings.Join(cols, ", "),
+		strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", "), strings.Join(pk, ", "), strings.Join(sets, ", "))
+
+	selStmt := newTotalsStmt(ctx, conn, selectSQL, len(deltas))
+	delStmt := newTotalsStmt(ctx, conn, deleteSQL, len(deltas))
+	upsStmt := newTotalsStmt(ctx, conn, upsertSQL, len(deltas))
+	defer selStmt.close()
+	defer delStmt.close()
+	defer upsStmt.close()
+
+	for _, d := range deltas {
+		keyArgs := make([]any, 0, len(tt.dimCols)+1)
+		for i, v := range d.Dims {
+			dv, err := toDBValue(tt.dimKinds[i], v)
+			if err != nil {
+				return fmt.Errorf("sqlite: totals %s.%s: %w", tt.totalsTable, tt.dimCols[i], err)
+			}
+			keyArgs = append(keyArgs, dv)
+		}
+		keyArgs = append(keyArgs, d.Month)
+
+		raw := make([]any, len(tt.resCols)+1)
+		ptrs := make([]any, len(raw))
+		for i := range raw {
+			ptrs[i] = &raw[i]
+		}
+		current := make([]decimal.Decimal, len(tt.resCols))
+		var curCount int64
+		err := selStmt.queryRow(ctx, keyArgs...).Scan(ptrs...)
+		switch {
+		case err == nil:
+			curCount, _ = raw[len(tt.resCols)].(int64)
+			for i := range tt.resCols {
+				v := raw[i]
+				if b, ok := v.([]byte); ok {
+					v = string(b)
+				}
+				switch x := v.(type) {
+				case string:
+					dd, perr := decimal.NewFromString(x)
+					if perr != nil {
+						return fmt.Errorf("sqlite: totals %s: %q decimal emas: %w", tt.totalsTable, x, perr)
+					}
+					current[i] = dd
+				case int64:
+					current[i] = decimal.NewFromInt(x)
+				default:
+					return fmt.Errorf("sqlite: totals %s: kutilmagan qiymat turi %T", tt.totalsTable, v)
+				}
+			}
+		case isNoRows(err):
+			// yangi qator: 0 dan boshlanadi
+		default:
+			return translateError(err)
+		}
+
+		newCount := curCount + d.Count
+		if newCount <= 0 {
+			// Harakat soni 0 ga tushdi: qator o'chiriladi (kalit "yo'q" bo'ladi).
+			if _, err := delStmt.exec(ctx, keyArgs...); err != nil {
+				return translateError(err)
+			}
+			continue
+		}
+		args := append([]any{}, keyArgs...)
+		for i, r := range tt.spec.Resources {
+			nv := current[i].Add(d.Res[i])
+			if r.Decimal {
+				args = append(args, nv.StringFixed(r.Scale))
+			} else {
+				args = append(args, nv.IntPart())
+			}
+		}
+		args = append(args, newCount)
+		if _, err := upsStmt.exec(ctx, args...); err != nil {
+			return translateError(err)
+		}
+	}
+	return nil
+}
+
+func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }
+
+// applyRecords — yozilgan (sign=+1) yoki o'chiriladigan (sign=−1) qatorlar
+// uchun jamlanmani yangilaydi.
+func (tt *sqlTotals) applyRecords(ctx context.Context, conn execQuerier, recs []storage.Record, sign int) error {
+	deltas, err := storage.MovementDeltas(tt.spec, recs, sign)
+	if err != nil {
+		return err
+	}
+	return tt.apply(ctx, conn, deltas)
+}
+
+// movementRecords — register jadvalidan (shart bo'yicha) qatorlarni jamlanma
+// hisobi uchun o'qiydi: o'lchovlar, period, movement_kind, resurslar.
+func (e *Engine) movementRecords(ctx context.Context, conn execQuerier, tt *sqlTotals, clause string, args []any) ([]storage.Record, error) {
+	cols := append(append(append([]string{}, tt.dimCols...), colPeriod, colMovementKind), tt.resCols...)
+	q := fmt.Sprintf("SELECT %s FROM %s", strings.Join(cols, ", "), tt.table)
+	if clause != "" {
+		q += " WHERE " + clause
+	}
+	rows, err := conn.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+	var out []storage.Record
+	for rows.Next() {
+		raw := make([]any, len(cols))
+		ptrs := make([]any, len(raw))
+		for i := range raw {
+			ptrs[i] = &raw[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, translateError(err)
+		}
+		f := map[string]any{}
+		for i, n := range tt.spec.Dimensions {
+			v, err := fromDBValue(tt.dimKinds[i], raw[i])
+			if err != nil {
+				return nil, err
+			}
+			f[n] = v
+		}
+		p, err := fromDBValue(column{kind: kindTimestamp}, raw[len(tt.dimCols)])
+		if err != nil {
+			return nil, err
+		}
+		f["period"] = p
+		k, _ := fromDBValue(column{kind: kindText}, raw[len(tt.dimCols)+1])
+		f[colMovementKind] = k
+		for i, r := range tt.spec.Resources {
+			v := raw[len(tt.dimCols)+2+i]
+			if b, ok := v.([]byte); ok {
+				v = string(b)
+			}
+			f[r.Name] = v
+		}
+		out = append(out, storage.Record{Fields: f})
+	}
+	return out, translateError(rows.Err())
+}
+
+// deleteWithTotals — jamlanmali registrda DeleteWhere: o'chiriladigan qatorlar
+// avval o'qiladi, manfiy delta qo'llanadi, keyin qatorlar o'chiriladi.
+func (e *Engine) deleteWithTotals(ctx context.Context, conn execQuerier, tt *sqlTotals, table string, where []storage.Condition) (int64, error) {
+	if err := assertDeleteAllowed(table, where); err != nil {
+		return 0, err
+	}
+	cols, err := e.tableColumns(ctx, conn, table)
+	if err != nil {
+		return 0, err
+	}
+	clause, args, err := buildWhere(table, cols, where)
+	if err != nil {
+		return 0, err
+	}
+	recs, err := e.movementRecords(ctx, conn, tt, clause, args)
+	if err != nil {
+		return 0, err
+	}
+	if err := tt.applyRecords(ctx, conn, recs, -1); err != nil {
+		return 0, err
+	}
+	return e.deleteWhere(ctx, conn, table, where)
+}
+
+// SyncTotals — jamlanma bo'sh, lekin harakatlar bor bo'lsa (masalan totals keyin
+// yoqilgan) — bir martalik qayta qurish. DDL'dan keyin chaqiriladi.
+func (e *Engine) SyncTotals(ctx context.Context) error {
+	if err := e.syncLedgerTotals(ctx); err != nil {
+		return err
+	}
+	for _, name := range sortedKeys2(e.totals) {
+		tt := e.totals[name]
+		var hasTotals, hasMoves bool
+		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+tt.totalsTable+")").Scan(&hasTotals); err != nil {
+			return translateError(err)
+		}
+		if hasTotals {
+			continue
+		}
+		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+tt.table+")").Scan(&hasMoves); err != nil {
+			return translateError(err)
+		}
+		if hasMoves {
+			if err := e.rebuildTotals(ctx, tt); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// RebuildTotals — registr jamlanmasini harakatlardan noldan qayta quradi.
+func (e *Engine) RebuildTotals(ctx context.Context, register string) error {
+	tt := e.totals[RegisterTable(register)]
+	if tt == nil {
+		return fmt.Errorf("sqlite: RebuildTotals: %q registrida totals yoqilmagan", register)
+	}
+	return e.rebuildTotals(ctx, tt)
+}
+
+func (e *Engine) rebuildTotals(ctx context.Context, tt *sqlTotals) error {
+	tx, err := e.BeginTx(ctx)
+	if err != nil {
+		return err
+	}
+	st := tx.(*sqliteTx)
+	if _, err := st.tx.ExecContext(ctx, "DELETE FROM "+tt.totalsTable); err != nil {
+		_ = tx.Rollback(ctx)
+		return translateError(err)
+	}
+	recs, err := e.movementRecords(ctx, st.tx, tt, "", nil)
+	if err != nil {
+		_ = tx.Rollback(ctx)
+		return err
+	}
+	if err := tt.applyRecords(ctx, st.tx, recs, +1); err != nil {
+		_ = tx.Rollback(ctx)
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// CheckTotals — barcha jamlanmali registrlar uchun jamlanma harakatlar
+// yig'indisiga mosligini tekshiradi (oflayn, to'liq skan).
+func (e *Engine) CheckTotals(ctx context.Context) ([]storage.TotalsMismatch, error) {
+	out, err := e.checkLedgerTotals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range sortedKeys2(e.totals) {
+		tt := e.totals[name]
+		recs, err := e.movementRecords(ctx, e.db, tt, "", nil)
+		if err != nil {
+			return nil, err
+		}
+		deltas, err := storage.MovementDeltas(tt.spec, recs, +1)
+		if err != nil {
+			return nil, err
+		}
+		type entry struct {
+			dims  map[string]any
+			month string
+			res   map[string]decimal.Decimal
+			count int64
+		}
+		key := func(dims []any, month string) string {
+			var b strings.Builder
+			for _, v := range dims {
+				fmt.Fprintf(&b, "%v\x00", v)
+			}
+			return b.String() + month
+		}
+		expected := map[string]entry{}
+		for _, d := range deltas {
+			m := map[string]decimal.Decimal{}
+			dm := map[string]any{}
+			for i, r := range tt.spec.Resources {
+				m[r.Name] = d.Res[i]
+			}
+			for i, n := range tt.spec.Dimensions {
+				dm[n] = d.Dims[i]
+			}
+			expected[key(d.Dims, d.Month)] = entry{dims: dm, month: d.Month, res: m, count: d.Count}
+		}
+
+		// Jamlanma jadvali.
+		cols := append(append(append([]string{}, tt.dimCols...), totalsMonthCol), tt.resCols...)
+		cols = append(cols, storage.TotalsCountCol)
+		rows, err := e.db.QueryContext(ctx, fmt.Sprintf("SELECT %s FROM %s", strings.Join(cols, ", "), tt.totalsTable))
+		if err != nil {
+			return nil, translateError(err)
+		}
+		actual := map[string]entry{}
+		for rows.Next() {
+			raw := make([]any, len(cols))
+			ptrs := make([]any, len(raw))
+			for i := range raw {
+				ptrs[i] = &raw[i]
+			}
+			if err := rows.Scan(ptrs...); err != nil {
+				rows.Close()
+				return nil, translateError(err)
+			}
+			dims := make([]any, len(tt.dimCols))
+			dm := map[string]any{}
+			for i, n := range tt.spec.Dimensions {
+				v, ferr := fromDBValue(tt.dimKinds[i], raw[i])
+				if ferr != nil {
+					rows.Close()
+					return nil, ferr
+				}
+				dims[i], dm[n] = v, v
+			}
+			month := fmt.Sprintf("%v", raw[len(tt.dimCols)])
+			if b, ok := raw[len(tt.dimCols)].([]byte); ok {
+				month = string(b)
+			}
+			m := map[string]decimal.Decimal{}
+			for i, r := range tt.spec.Resources {
+				v := raw[len(tt.dimCols)+1+i]
+				if b, ok := v.([]byte); ok {
+					v = string(b)
+				}
+				var d decimal.Decimal
+				switch x := v.(type) {
+				case string:
+					d, err = decimal.NewFromString(x)
+					if err != nil {
+						rows.Close()
+						return nil, err
+					}
+				case int64:
+					d = decimal.NewFromInt(x)
+				}
+				m[r.Name] = d
+			}
+			cn, _ := raw[len(raw)-1].(int64)
+			actual[key(dims, month)] = entry{dims: dm, month: month, res: m, count: cn}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, translateError(err)
+		}
+		rows.Close()
+
+		keys := map[string]bool{}
+		for k := range expected {
+			keys[k] = true
+		}
+		for k := range actual {
+			keys[k] = true
+		}
+		sorted := make([]string, 0, len(keys))
+		for k := range keys {
+			sorted = append(sorted, k)
+		}
+		sort.Strings(sorted)
+		for _, k := range sorted {
+			ex, hasEx := expected[k]
+			ac, hasAc := actual[k]
+			same := ex.count == ac.count
+			for _, r := range tt.spec.Resources {
+				if !ex.res[r.Name].Equal(ac.res[r.Name]) { // yo'q qator = 0 (Decimal nol qiymat)
+					same = false
+				}
+			}
+			if same {
+				continue
+			}
+			base := ex
+			if !hasEx {
+				base = ac
+			}
+			mm := storage.TotalsMismatch{Register: tt.spec.Register, Dims: base.dims, Month: base.month}
+			toStr := func(m map[string]decimal.Decimal, has bool) map[string]string {
+				if !has {
+					return nil
+				}
+				o := map[string]string{}
+				for _, r := range tt.spec.Resources {
+					o[r.Name] = storage.FormatTotalsValue(r, m[r.Name])
+				}
+				return o
+			}
+			mm.Expected, mm.Actual = toStr(ex.res, hasEx), toStr(ac.res, hasAc)
+			mm.ExpectedCount, mm.ActualCount = ex.count, ac.count
+			out = append(out, mm)
+		}
+	}
+	return out, nil
+}
+
+// totalsForList — postgres tengdoshi bilan bir xil qoida (sabab va o'lchov natijalari
+// uchun qarang storage/postgres/totals.go): AsOf + Limit holatida sahifa harakatlardan
+// oqimli hisoblanadi, jamlanmadan emas.
+func totalsForList(tt *sqlTotals, asOf *time.Time, limit int) *sqlTotals {
+	if asOf != nil && limit > 0 {
+		return nil
+	}
+	return tt
+}

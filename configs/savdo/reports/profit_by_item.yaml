@@ -1,0 +1,22 @@
+kind: report
+name: ProfitByItem
+synonyms: {ru: "Валовая прибыль по товарам", uz-Cyrl: "Товарлар бўйича ялпи фойда", uz-Latn: "Tovarlar böyiça yalpi foyda", en: "Gross profit by item"}
+query: |
+  SELECT g.item AS item,
+         SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.quantity ELSE 0 - g.quantity END) AS quantity,
+         SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue ELSE 0 - g.revenue END) AS revenue,
+         SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.cost ELSE 0 - g.cost END) AS cost,
+         SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue - g.cost ELSE g.cost - g.revenue END) AS profit
+  FROM Register.GrossProfit AS g
+  WHERE g.period >= &From AND g.period < &To
+  GROUP BY g.item
+  ORDER BY profit DESC
+column_synonyms:
+  item: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+  quantity: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+  revenue: {ru: "Выручка", uz-Cyrl: "Тушум", uz-Latn: "Tuşum", en: "Revenue"}
+  cost: {ru: "Себестоимость", uz-Cyrl: "Таннарх", uz-Latn: "Tannarx", en: "Cost"}
+  profit: {ru: "Валовая прибыль", uz-Cyrl: "Ялпи фойда", uz-Latn: "Yalpi foyda", en: "Gross profit"}
+format:
+  - {field: profit, op: lt, value: "0", style: danger}
+chart: {type: bar, label: item, value: profit}

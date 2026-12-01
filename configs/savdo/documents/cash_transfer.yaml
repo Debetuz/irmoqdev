@@ -1,0 +1,35 @@
+kind: document
+name: CashTransfer
+synonyms: {ru: "Перемещение денежных средств", uz-Cyrl: "Пул ўтказмаси", uz-Latn: "Pul ötkazmasi", en: "Cash transfer"}
+header:
+  - name: from_account
+    synonyms: {ru: "Откуда", uz-Cyrl: "Қаердан", uz-Latn: "Qayerdan", en: "From"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: to_account
+    synonyms: {ru: "Куда", uz-Cyrl: "Қаерга", uz-Latn: "Qayerga", en: "To"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+numbering:
+  prefix: "PO-"
+  length: 6
+  period: year
+post_registers: [Cash]
+script_inline: |
+  // Hisoblar o'rtasida o'tkazma (kassadan bankka va h.k.) — pul oqimiga kirmaydi.
+  amount := decimal(header.amount)
+  if amount <= decimal("0") { reject("Summa musbat bo'lishi kerak") }
+  if header.from_account == header.to_account { reject("Bir hisobning o'ziga o'tkazib bo'lmaydi") }
+  if operative {
+      bal := balances.Cash.get({cash_account: header.from_account})
+      if bal.amount < amount {
+          reject("Hisobda pul yetarli emas: bor " + string(bal.amount) + ", kerak " + string(amount))
+      }
+  }
+  movements.Cash.add({movement_kind: "expense", cash_account: header.from_account, amount: amount})
+  movements.Cash.add({movement_kind: "receipt", cash_account: header.to_account, amount: amount})

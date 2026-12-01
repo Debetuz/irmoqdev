@@ -1,0 +1,106 @@
+kind: document
+name: CustomerReturn
+synonyms: {ru: "Возврат от покупателя", uz-Cyrl: "Харидордан қайтариш", uz-Latn: "Xaridordan qaytariş", en: "Customer return"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: sale
+    synonyms: {ru: "Документ реализации", uz-Cyrl: "Сотув ҳужжати", uz-Latn: "Sotuv hujjati", en: "Sale document"}
+    type: ref
+    ref: Document.Sale
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: vat_rate
+      synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+      type: decimal
+      precision: 5
+      scale: 2
+      optional: true
+    - name: vat_amount
+      synonyms: {ru: "Сумма НДС", uz-Cyrl: "ҚҚС суммаси", uz-Latn: "QQS summasi", en: "VAT amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "QT-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, GrossProfit, Settlements, Returnable, VatTurnover]
+based_on:
+  - source: Sale
+    script_inline: |
+      fill.header.set({customer: source.customer, warehouse: source.warehouse, sale: source.id})
+      for r in rows {
+          line := {item: r.item, quantity: r.quantity, price: r.price}
+          if !is_undefined(r.vat_amount) && r.vat_amount != "" { line.vat_rate = r.vat_rate; line.vat_amount = r.vat_amount }
+          fill.rows.add(line)
+      }
+script_inline: |
+  // Xaridordan qaytarish: tovar sotuvdagi tannarxi bilan omborga qaytadi (yangi partiya,
+  // sana = o'tkazish sanasi), tushum va tannarx kamayadi, xaridor qarzi kamayadi.
+  zero := decimal("0")
+  total := zero
+  used_q := {}
+  used_c := {}
+  for row in rows {
+      qty := decimal(row.quantity)
+      if qty <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      // Qaytarish mumkin bo'lgan qoldiq (S2): qulf + Smart Retry bilan o'qiladi; bir tovar bir necha
+      // qatorda bo'lsa, oldingi qatorlar olgani ayriladi.
+      left := balances.Returnable.get({sale: header.sale, item: row.item})
+      if is_undefined(used_q[row.item]) { used_q[row.item] = zero; used_c[row.item] = zero }
+      avail_q := left.quantity - used_q[row.item]
+      avail_c := left.cost - used_c[row.item]
+      if avail_q.is_zero() {
+          reject("Bu tovar ko'rsatilgan sotuvda yo'q yoki to'liq qaytarilgan")
+      }
+      if qty > avail_q {
+          reject("Qaytarilayotgan miqdor qaytarish mumkin bo'lganidan ko'p: qolgan " + string(avail_q))
+      }
+      // Tannarx qolgan qism bo'yicha mutanosib; oxirgi qaytarish qolgan tannarxni to'liq oladi (yaxlitlash qoldig'i qolmasin).
+      cost := avail_c
+      if qty < avail_q { cost = (avail_c * qty / avail_q).round(2) }
+      used_q[row.item] = used_q[row.item] + qty
+      used_c[row.item] = used_c[row.item] + cost
+      revenue := (qty * decimal(row.price)).round(2)
+      // QQS (B42): qaytarishda hisoblangan QQS kamayadi (VatTurnover output - chiqim), tushum QQSsiz.
+      vat := zero
+      if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
+      if vat < zero || vat > revenue { reject("QQS summasi noto'g'ri: " + string(vat)) }
+      net := revenue - vat
+      movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+          batch_date: period, quantity: qty, amount: cost})
+      movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: qty})
+      movements.GrossProfit.add({movement_kind: "expense", item: row.item, customer: header.customer,
+          quantity: qty, revenue: net, cost: cost})
+      if vat > zero {
+          movements.VatTurnover.add({movement_kind: "expense", vat_kind: "output", counterparty: header.customer, base: net, vat: vat})
+      }
+      movements.Returnable.add({movement_kind: "expense", sale: header.sale, item: row.item, quantity: qty, cost: cost})
+      total = total + revenue
+  }
+  movements.Settlements.add({movement_kind: "expense", counterparty: header.customer, amount: total})

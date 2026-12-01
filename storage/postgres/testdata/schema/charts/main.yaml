@@ -1,0 +1,18 @@
+kind: chart_of_accounts
+name: Main
+
+accounts:
+  - name: acc_10
+    code: "10"
+    title: "Materiallar"
+    is_group: true
+
+  - name: acc_10_01
+    code: "10.01"
+    title: "Xom ashyo va materiallar"
+    parent: acc_10
+
+  - name: acc_60
+    code: "60"
+    title: "Ta'minotchilar bilan hisob-kitoblar"
+    required_subconto: [Counterparties]

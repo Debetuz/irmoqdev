@@ -1,0 +1,5 @@
+// Обработка: bazada saqlanmaydi, faqat bir martalik vazifani bajaradi.
+for item in catalog("Items") {
+    item.price = item.price + item.price * params.percent / 100
+    save(item)
+}

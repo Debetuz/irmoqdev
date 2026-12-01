@@ -1,0 +1,242 @@
+# AGENTS.md — Sizning IRMOQ sxemangiz
+
+Bu papka — sizning bухгалтерия mantig'ingiz yashaydigan joy: qanday
+ma'lumotnomalaringiz (`catalogs/`), qanday hisob-kitob registrlaringiz
+(`registers/`), qanday hujjatlaringiz (`documents/`) bor — barchasi
+`.yaml` fayllar bilan e'lon qilinadi, kerak bo'lsa `.tengo` skript bilan
+(yoki `.yaml` ichida `script_inline:` orqali) mantiq qo'shiladi.
+
+**Siz IRMOQ dvigatelining Go kodini HECH QACHON o'chirmaysiz yoki
+o'zgartirmaysiz** — faqat shu papkadagi (va uning ichidagi papkalardagi)
+`.yaml`/`.tengo` fayllarni yozasiz. Agar AI yordamchingiz sizga Go kodi
+yozishni yoki mavjud Go faylini o'zgartirishni taklif qilsa — bu noto'g'ri
+yo'nalish, to'xtating va qaytadan so'rang.
+
+Bu papkaning o'zi ishlaydigan NAMUNA: `catalogs/units.yaml`,
+`catalogs/items.yaml`, `catalogs/counterparties.yaml` (kontragentlar),
+`registers/stock.yaml`, `charts/main.yaml` (hisoblar rejasi),
+`subconto_types/*.yaml`, `accounting_registers/journal.yaml` (provodkalar),
+`documents/receipt.yaml` (kirim: Dt 2910 / Kt 6010), `documents/sale.yaml`
+(savdo: Dt 4010 / Kt 9020) —
+ularning har biri quyidagi qoidalarga real misol. Yangi narsa
+qo'shishdan oldin ENG YAQIN o'xshash faylni oching va bir xil uslubda
+yozing (5-qoidaga qarang).
+
+## Qat'iy qoidalar
+
+1. **Pul/miqdor — HAR DOIM `type: decimal`** (`precision`/`scale` bilan),
+   hech qachon `type: int`/`float` emas. Skript ichida ham son sifatida
+   emas — `decimal("123.45")` orqali o'raladi (masalan
+   `catalogs/items.yaml`dagi `price` maydoniga qarang).
+2. **Tengo skriptida arifmetika** — har ikkala tomon `decimal(...)`
+   bo'lishi shart, oddiy `+`/`-`/`*`/`/` operatorlari tabiiy ishlaydi:
+   `decimal("10.50") + decimal("5.25")`, `narx * decimal("2")`. Chap
+   tomon HAR DOIM `decimal` bo'lsin — `2 * narx` emas, `narx * 2`
+   ISHLAMAYDI (chap operand decimal bo'lishi shart).
+3. **Registrga (ombor, qoldiq va h.k.) yozish** —
+   `movements.<RegistrNomi>.add({...})`, FAQAT bitta argument: barcha
+   dimension va resurs qiymatlari BITTA map ichida beriladi (namuna:
+   `documents/sale.yaml`). `movement_kind` MAJBURIY: `"receipt"` (kirim,
+   qoldiqni oshiradi) yoki `"expense"` (chiqim, kamaytiradi); resurs
+   qiymati kiritilganicha yoziladi (odatda musbat) — chiqim uchun
+   manfiy son yozilmaydi. Boshqa qiymat (`"in"`, `"Receipt"`, rus so'zi)
+   rad etiladi. Hujjat bilan belgilanadigan ma'lumotga (masalan
+   "narx belgilash" hujjati bilan tovar narxi) — `records.<RegistrNomi>.
+   add({...})`: registr faylida `recorder: true`, hujjatda
+   `post_info_registers: [RegistrNomi]`, barcha o'lchov va maydonlar
+   majburiy, sana — hujjatning o'tkazish sanasi (skript bermaydi). Bir xil
+   tovar va sana uchun ikkinchi hujjat o'tkazilmaydi.
+4. **Hisoblar rejasiga (Bosh kitob, ikki tomonlama yozuv) provodka
+   yozish** — agar sxemangizda `chart_of_accounts` va
+   `accounting_register` bo'lsa: `entries.<RegistrNomi>.add({debit:
+   "hisob_nomi", credit: "hisob_nomi", <resurslar>: ...})`. Hisob nomi —
+   `chart_of_accounts` faylidagi hisobning `name`si (guruh hisobga emas,
+   faqat oxirgi — barglar darajasidagi hisobga provodka yozish mumkin).
+   Agar hisob `required_subconto` talab qilsa, `subconto_dt`/`subconto_ct`
+   maydonlarini ham map ichida bering — kalit subkonto turi nomi, qiymat
+   ma'lumotnoma elementi: `subconto_ct: {Counterparties: header.supplier}`.
+   Summani `.round(2)` bilan yaxlitlang (masalan `(qty * price).round(2)`)
+   — aks holda ko'p xonali kasr pul ustuniga sig'maydi. Namuna:
+   `documents/receipt.yaml`.
+   **Hisoblar rejasi 1C'dagidek ikki xil**: YAML'dagi hisoblar —
+   "oldindan belgilangan" (skriptda nomi bilan: `"acc_6010"`); buxgalter
+   dasturning o'zida (Hisoblar rejasi → "+ Yangi hisob") qo'shimcha
+   hisob/subschyot qo'shadi — faqat GURUH hisob ostiga (`is_group: true`).
+   Bunday hisobga skript KOD bilan (`debit: "9430"`) yoki hujjat maydoni
+   orqali yozadi: maydon `type: ref`, `ref: ChartOfAccounts.Main`, skriptda
+   `debit: header.account` (namuna: `documents/expense.yaml`). Buxgalter
+   kelajakda subschyot qo'shishi mumkin bo'lgan hisobni sxemada guruh qilib
+   e'lon qiling (masalan 9400 "Davr xarajatlari").
+5. **Biznes qoidani rad etish** (masalan "qoldiq yetarli emas", "limit
+   oshib ketdi") — `reject("xabar matni")` bilan, oddiy Tengo
+   `error(...)`/`panic(...)` bilan EMAS. `reject(...)` butun hujjatni
+   o'tkazishni (Post) bekor qiladi va foydalanuvchiga aynan shu xabarni
+   ko'rsatadi; boshqa har qanday xato texnik nosozlik sifatida ko'riladi.
+   **Qoldiqni tekshirish** (1C'dagidek): `balances.<RegistrNomi>.get({...})`
+   — registrning barcha o'lchovlari bilan, har bir resurs uchun joriy
+   qoldiqni `decimal` qilib qaytaradi. `operative` — hujjat sanasi bugun
+   bo'lsa `true`; 1C namunaviy konfiguratsiyalaridagidek qoldiqni odatda
+   faqat `if operative { ... }` ichida tekshiring (o'tgan sana bilan
+   o'tkazilgan hujjat tekshirilmaydi). Bitta tovar bir necha qatorda
+   kelishi mumkin — avval miqdorlarni yig'ing (namuna: `documents/sale.yaml`).
+   **Hujjat sanasidagi qoldiq**: `balances.<Registr>.get({...}, period)` — shu
+   sanagacha bo'lgan harakatlar (orqa sana bilan inventarizatsiya kabi hujjatlar
+   uchun; namuna: `configs/savdo/documents/inventory.yaml`).
+   **Partiyalar / FIFO**: bitta tovarning BARCHA partiyalarini o'qish uchun
+   `balances.<Registr>.list({item: ..., warehouse: ...})` — eng eskisi birinchi
+   (o'lchovlar tartibida). Registr YAML'ida `lock_by: [item, warehouse]` bo'lishi
+   shart. Skriptda `document_id` (shu hujjat) va `period` (o'tkazish sanasi) ham bor.
+   To'liq namuna: `configs/savdo/documents/sale.yaml`.
+6. **So'rov tili** (kerak bo'lganda): skript ichida bazadan o'qish —
+   `query.run("SELECT ...", {Parametr: qiymat})`. Natija — qatorlar
+   ro'yxati, har qator ustun nomi bilan (`rows[0].price`); decimal ustun
+   `decimal` bo'lib keladi, ya'ni darhol `*`/`+` qilish mumkin. Faqat
+   O'QIYDI (SELECT), yozish yo'q. Misol:
+   ```
+   rows := query.run("SELECT i.price AS price FROM Catalog.Items AS i WHERE i.id = &Id", {Id: row.item})
+   if len(rows) != 1 { reject("tovar topilmadi") }
+   summa := (decimal(row.quantity) * rows[0].price).round(2)
+   ```
+   **Muhim:** so'rov natijasi qulflanmaydi — qoldiqni tekshirish uchun
+   `query.run` emas, `balances.<Registr>.get(...)` ishlating (5-band).
+   Xuddi shu til hisobotda ham ishlatiladi: hisobot faylida `source:`
+   o'rniga `query:` yozilsa, ustunlar, guruhlash va jami so'rov matnining
+   o'zida bo'ladi (namuna: `reports/sales_by_customer.yaml`).
+7. **Asosida kiritish** (1C: «Ввести на основании») — hujjat faylida:
+   ```yaml
+   based_on:
+     - source: Receipt          # qaysi hujjat asosida
+       script_inline: |
+         fill.header.set({customer: source.supplier})
+         for r in rows {        # `rows` — MANBA hujjatning tabel qismi
+             fill.rows.add({item: r.item, quantity: r.quantity, price: r.price})
+         }
+   ```
+   Manba hujjat sahifasida "Asosida kiritish: <Hujjat>" tugmasi paydo bo'ladi;
+   bosilganda YANGI, hali saqlanmagan hujjat formasi to'ldirilgan holda
+   ochiladi — foydalanuvchi ko'rib, o'zi saqlaydi. Skriptda: `source` —
+   manba sarlavhasi (`id`, `number`, `posted` ham bor), manba tabel qismlari
+   o'z nomi bilan, `fill.header.set({...})` va `fill.<Qism>.add({...})` —
+   yangi hujjatni to'ldirish. Registrga yozish (`movements`/`entries`) bu
+   skriptda YO'Q — u faqat to'ldiradi.
+8. **Hujjat raqami** — hujjat faylida `numbering:` bo'limi bo'lsa, raqam
+   hujjat saqlanganda AVTOMATIK beriladi (1C'dagi kabi), qo'lda kiritilmaydi
+   va `header:` ichida `number` nomli maydon bo'lishi mumkin emas:
+   ```yaml
+   numbering:
+     prefix: "SAL-"   # ixtiyoriy
+     length: 6        # xona soni (standart 6)
+     period: year     # none | year | month — raqam qachon 1'dan boshlanishi
+   ```
+   Natija: `SAL-2026-000001`. Har hujjat turi o'z hisoblagichiga ega.
+   Hujjat o'chirilsa raqam bo'sh qoladi (uzilish bo'lishi mumkin) — bu
+   1C'dagi xulqning o'zi. Namuna: `documents/sale.yaml`,
+   `documents/receipt.yaml`.
+9. **Yangi maydon/registr/hujjat/ma'lumotnoma qo'shishdan oldin** — shu
+   papkadagi o'xshash mavjud faylni namuna sifatida oching va bir xil
+   struktura/nomlash uslubida yozing (masalan yangi ma'lumotnoma —
+   `catalogs/items.yaml`ning nusxasi, faqat `name`/`attributes`
+   o'zgargan).
+10. **Fayl va maydon nomlari — inglizcha, lotin harflarida** (`name`,
+   `title`, `quantity`), hatto izohlar/`title`larning matni o'zbek yoki
+   boshqa tilda bo'lsa ham. Bu — IRMOQ dvigatelining o'zi qanday nomlash
+   kutishiga bog'liq qoida, tarjima emas. Fayl nomida apostrof (`'`),
+   qo'shtirnoq va `* ? < > | : ;` belgilari bo'lmasin — dasturni yig'ib
+   bo'lmaydi (`irmoq-build -check` buni aniq fayl nomi bilan aytadi).
+11. **Har o'zgarishdan keyin tekshiring**: `irmoq-build -schema . -check`
+   (IRMOQ yadro repozitoriysi ichidan: `go run ./cmd/irmoq-build -schema
+   <sxema papkasi> -check`) — sxema xato bo'lsa, `.exe` yasalmasdan oldin
+   ANIQ xato xabari chiqadi (qaysi fayl, qaysi qator, nima noto'g'ri).
+   Xato xabarini AI yordamchingizga to'liq nusxa ko'chirib bering — u
+   odatda muammoni bittasiga aniq ko'rsatadi.
+12. **Dasturni yig'ish**: `irmoq-build -schema . -out MyAccounting.exe`.
+   Dastur ishga tushganda o'z yonida `MyAccounting.db` faylini yaratadi.
+   Brauzerda `http://127.0.0.1:8080/` oching — ma'lumotnomalar, hujjatlar va
+   registrlar sxemangizdan avtomatik ko'rinadi (alohida interfeys yozish
+   kerak emas): element qo'shing, hujjat yarating, o'tkazing va qoldiqni
+   tekshiring.
+   Sxemani o'zgartirib qayta yig'sangiz, dastur eski `.db` faylini
+   ma'lumotnoma/hujjatdagi o'zgarish (yangi maydon, `id:` bilan nomni
+   o'zgartirish) bo'lsa o'zi moslashtiradi (13-band); registr/hisoblar
+   rejasi o'zgarsa ATAYLAB ishga tushmaydi — eski faylni zaxiralab
+   qo'ying va yangi fayl bilan ishlang. Dastur o'zidan YANGIROQ
+   versiya yaratgan faylni ham ochmaydi (dasturni yangilang).
+   Batafsil: yadro repozitoriysidagi `standalone/README.md`.
+13. **Konfiguratorning "▶ (qayta yuklash)" tugmasi ma'lumotnoma/hujjat
+   o'zgarishini ko'chirib bazani YANGI qilmasdan moslashtiradi
+   (2026-09-26).** Bu FAQAT `irmoqapi -schema <papka>` (Konfigurator
+   rejimida) ishlaydi, `standalone` (12-band) qayta yig'ilganda EMAS.
+   Yangi maydon qo'shish va (agar maydonda `id: barqaror-nom` berilgan
+   bo'lsa) uni keyinchalik nomini o'zgartirish — ikkalasi ham ma'lumot
+   yo'qotmasdan ishlaydi; `id:`siz nomi o'zgargan maydon eski qo'shish
+   sifatida ko'riladi (eski ustun bo'sh, "yetim" qoladi). Registr/hisoblar
+   rejasi/registrga o'xshash obyektlar o'zgarishi bunga kirmaydi — ular
+   hamon yangi baza talab qiladi (Play xato beradi, hech narsa buzilmaydi).
+14. **Tanlovni cheklash — `choice_filter` (2026-10-01).** `type: ref`
+   (Catalog) maydonga qo'shiladi: formada shu maydon ro'yxati boshqa
+   maydonga qarab toraytiriladi. Masalan, hujjatda tanlangan birlikka
+   tegishli tovarlargina ko'rinsin:
+   ```yaml
+   - name: item
+     type: ref
+     ref: Catalog.Items
+     choice_filter:
+       - {field: unit, equals_field: unit}   # Items.unit == shu hujjatning `unit` maydoni
+       - {field: active, value: "true"}      # yoki o'zgarmas qiymat
+   ```
+   Har shartda `equals_field` yoki `value`dan AYNAN bittasi. Bog'lovchi
+   maydon bo'sh bo'lsa shart qo'llanmaydi; u o'zgarsa mos kelmay qolgan
+   tanlov tozalanadi. Bu FAQAT interfeys qulayligi — saqlashda tekshirilmaydi;
+   majburiy qoida kerak bo'lsa hujjat skriptida `reject(...)` yozing.
+15. **Zaxira nusxa (SQLite).** `MyAccounting.exe -backup zaxira\` — baza
+   ishlab turganda ham izchil nusxa oladi (nom vaqtdan hosil bo'ladi,
+   `-backup-keep 7` eng yangi 7 tasini qoldiradi). Tiklash: dasturni
+   to'xtatib `MyAccounting.exe -restore zaxira\fayl.db` — joriy baza
+   o'chirilmaydi, `.before-restore-...` nomiga suriladi.
+
+## Bu papkada kind: turlari nima uchun ishlatiladi
+
+- `catalog` — o'zgarmas (yoki kamdan-kam o'zgaradigan) ro'yxatlar:
+  mahsulotlar, birliklar, kontragentlar, ombor va hokazo.
+- `register` — vaqt bo'yicha to'planadigan qoldiq/aylanma (masalan ombor
+  qoldig'i) — hujjat postланganda `movements.<Nom>.add(...)` orqali
+  yoziladi, hech qachon to'g'ridan-to'g'ri UPDATE qilinmaydi.
+- `document` — bitta xo'jalik operatsiyasi (savdo, kirim, chiqim): sarlavha
+  maydonlari (`header`) + jadval qismlari (`tabular_sections`) +
+  qaysi registr/hisoblar rejasiga ta'sir qilishi (`post_registers`/
+  `post_ledgers`/`post_info_registers`) + shu ta'sirni yozuvchi skript.
+- `chart_of_accounts` / `accounting_register` — agar sizga to'liq
+  bухгалтерия (Bosh kitob, debit/kredit) kerak bo'lsa: birinchisi hisoblar
+  ro'yxatini (masalan "10_01 — Xomashyo", "60_01 — Yetkazib beruvchilar")
+  e'lon qiladi, ikkinchisi shu hisoblar orasida provodka yozadigan
+  registrni.
+
+Muhim: yangi `kind:` turi (yuqoridagi ro'yxatda yo'q) kerak bo'lib
+qolganini his qilsangiz — odatda bu noto'g'ri belgi. Deyarli har doim
+kerakli narsa MAVJUD `kind:`ga yangi maydon/bo'lim sifatida qo'shiladi.
+AI yordamchingizga aynan shu savolni bering: "buni mavjud kind: turlaridan
+biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
+16. **Rollar va ruxsatlar — `roles/<nom>.yaml` (2026-10-01).** Kim nimani
+   ko'ra olishi va o'zgartira olishini rol belgilaydi. Namunalar:
+   `roles/storekeeper.yaml`, `roles/accountant.yaml`.
+   ```yaml
+   kind: role
+   name: Storekeeper
+   permissions:
+     catalogs:  {Items: [read, write], Units: [read]}
+     documents: {Receipt: [read, write, post]}     # post = o'tkazish va bekor qilish
+     registers: {Stock: [read]}
+     reports:   {StockByItem: [run]}
+     system:    [query]                            # so'rov konsoli (u hamma narsani o'qiydi!)
+   ```
+   Guruhlar: `catalogs`, `documents`, `registers`, `info_registers`,
+   `accounting_registers`, `charts` (`read`/`write`; hujjatda yana `post`),
+   `reports`, `dashboards` (`run`). `"*"` — guruhdagi hamma obyekt.
+   `admin` nomli rol ichki (hamma narsaga ruxsat, foydalanuvchilar va
+   Konfigurator) — uni YAML'da e'lon qilib bo'lmaydi. Foydalanuvchilarni
+   dasturning "Foydalanuvchilar" sahifasidan yarating: **birinchi yaratilgan
+   foydalanuvchi avtomatik admin bo'ladi va kirishni yoqadi** (shundan oldin
+   dastur parolsiz ochiq). Hujjatda yozish/o'tkazish ruxsati bo'lsa, unda
+   tanlanadigan ma'lumotnomalarni o'qish ruxsati ham kerak. Faqat OBYEKT
+   darajasi; qator darajasidagi cheklov (RLS) hali yo'q. Foydalanuvchilar
+   fayli baza yonida (`<baza>.auth.json`), `-backup` uni ham saqlaydi.

@@ -1,0 +1,134 @@
+package metadata
+
+import "fmt"
+
+// `query:` manbali hisobot (2026-09-23) — hisobot manbasi sifatida so'rov tili
+// matni (docs/query_language.md). `source:` manbalaridan farqi:
+//
+//   - ustunlar, guruhlash, jami va tartib til matnining O'ZIDA yoziladi
+//     (SELECT / GROUP BY / TOTALS / ORDER BY), shuning uchun YAML'dagi
+//     `columns`/`group_by`/`totals`/`sort`/`period`/`balances`/`fill_gaps`
+//     TAQIQLANADI (ikkita joyda ikki xil guruhlash — chalkashlik);
+//   - filtr formasi so'rovning `&Parametr`laridan quriladi (manba maydonlari
+//     bo'yicha teng-filtr emas);
+//   - YAML'da faqat taqdimot qoladi: `format:` (shartli formatlash) va `chart:`.
+//
+// Ustunlar Parse/Link bosqichida aniqlanmaydi: so'rov matnini tahlil qilish
+// sxemaning FINALIZE'dan keyingi lookup map'lariga tayanadi va `query` paketini
+// talab qiladi — metadata uni import qila olmaydi (query metadata'ga bog'liq,
+// aylanma bog'liqlik bo'lardi). Shuning uchun hook: ReportQueryFields.
+
+// ReportQuerySchema — so'rov matnidan chiqadigan ustunlar va parametrlar.
+type ReportQuerySchema struct {
+	Fields []FieldDef // natija ustunlari, tartib bilan
+	Params []FieldDef // &Parametrlar (filtr formasi uchun), tartib bilan
+}
+
+// ReportQueryFields — so'rov matnini sxema bo'yicha tekshirib, ustunlari va
+// parametrlarini qaytaradi. `query` paketi init()da o'rnatadi (qarang
+// query/report.go). O'rnatilmagan bo'lsa — `query:` manbali hisobot yuklashda
+// ANIQ xato bilan rad etiladi (jim e'tiborsiz qoldirilmaydi).
+var ReportQueryFields func(src string, reg *SchemaRegistry) (*ReportQuerySchema, error)
+
+// QueryParams — `query:` hisobotining parametrlari (&Nom), tartib bilan; boshqa
+// hisobotlarda bo'sh.
+func (r *ReportDef) QueryParams() []FieldDef { return r.queryParams }
+
+// checkQueryReport — `query:` berilganda taqiqlangan kalitlar (Parse bosqichi).
+func checkQueryReport(el errorList, rr rawReport, r *ReportDef) {
+	if rr.Source != "" {
+		el.addf("query", "Report.%s: query va source bir vaqtda berilmaydi — so'rov o'z manbasini o'zi tanlaydi (FROM)", rr.Name)
+	}
+	forbidden := []struct {
+		path, key string
+		empty     bool
+	}{
+		{"columns", "columns", len(rr.Columns) == 0},
+		{"group_by", "group_by", len(rr.GroupBy) == 0},
+		{"totals", "totals", len(rr.Totals) == 0},
+		{"sort", "sort", len(rr.Sort) == 0},
+		{"period", "period", rr.Period == ""},
+		{"balances", "balances", !rr.Balances},
+		{"fill_gaps", "fill_gaps", !rr.FillGaps},
+	}
+	for _, f := range forbidden {
+		if !f.empty {
+			el.addf(f.path, "Report.%s: query manbasida %s ishlatilmaydi — buni so'rov matnining o'zida yozing (SELECT / GROUP BY / TOTALS / ORDER BY)", rr.Name, f.key)
+		}
+	}
+}
+
+// resolveQueryReports — Finalize'dan KEYINGI bosqich: har `query:` hisobotining
+// so'rov matni tahlil qilinadi, natija ustunlari hisobot maydonlariga aylanadi
+// va taqdimot (format/chart) shu ustunlarga qarab tekshiriladi.
+func resolveQueryReports(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	for _, name := range sortedKeys(reg.Reports) {
+		r := reg.Reports[name]
+		if r.Query == "" {
+			continue
+		}
+		fel := el.withFile(fileOf["Report."+name])
+		if ReportQueryFields == nil {
+			fel.addf("query", "Report.%s: query manbali hisobot uchun so'rov tili ulanmagan (dastur `query` paketini import qilishi kerak)", name)
+			continue
+		}
+		sch, err := ReportQueryFields(r.Query, reg)
+		if err != nil {
+			fel.addf("query", "Report.%s: %v", name, err)
+			continue
+		}
+		r.fields = indexFields(sch.Fields)
+		r.order = r.order[:0]
+		for _, f := range sch.Fields {
+			r.order = append(r.order, f.Name)
+		}
+		r.queryParams = sch.Params
+		if len(sch.Fields) == 0 {
+			fel.addf("query", "Report.%s: so'rov birorta ustun qaytarmaydi", name)
+			continue
+		}
+		checkReportPresentation(fel, r)
+	}
+}
+
+// checkReportPresentation — taqdimot qoidalari (shartli formatlash va
+// diagramma) hisobot ustunlariga mos ekanini tekshiradi. Manbali hisobotda
+// Link bosqichida, `query:` hisobotida — so'rov ustunlari aniqlangandan keyin
+// chaqiriladi (ikkalasi ham r.fields/EffectiveColumns ustida ishlaydi).
+func checkReportPresentation(el errorList, r *ReportDef) {
+	// Ustun sarlavhalari (2026-09-24): kalit hisobot maydoni bo'lishi shart;
+	// mos maydonning sinonimi ALMASHTIRILADI (UI `lbl()` shuni ko'rsatadi).
+	for _, name := range sortedKeys(r.ColumnSynonyms) {
+		f, ok := r.fields[name]
+		if !ok {
+			el.addf("column_synonyms."+name, "Report.%s: column_synonyms'da %q — bunday ustun yo'q", r.Name, name)
+			continue
+		}
+		f.Synonyms = r.ColumnSynonyms[name]
+		r.fields[name] = f
+	}
+	for i, f := range r.Format {
+		fd, ok := r.fields[f.Field]
+		if !ok {
+			el.addf(fmt.Sprintf("format[%d].field", i), "Report.%s: format maydoni %q manbada yo'q", r.Name, f.Field)
+			continue
+		}
+		if !fd.Type.IsNumeric() && f.Op != "eq" && f.Op != "ne" {
+			el.addf(fmt.Sprintf("format[%d].op", i), "Report.%s: %q maydoni son emas — faqat eq/ne mumkin", r.Name, f.Field)
+		}
+	}
+	if r.Chart != nil {
+		cols := map[string]bool{}
+		for _, c := range r.EffectiveColumns() {
+			cols[c] = true
+		}
+		if !cols[r.Chart.Label] {
+			el.addf("chart.label", "Report.%s: chart.label %q hisobot ustunlarida yo'q", r.Name, r.Chart.Label)
+		}
+		if !cols[r.Chart.Value] {
+			el.addf("chart.value", "Report.%s: chart.value %q hisobot ustunlarida yo'q", r.Name, r.Chart.Value)
+		} else if fd := r.fields[r.Chart.Value]; !fd.Type.IsNumeric() {
+			el.addf("chart.value", "Report.%s: chart.value %q son bo'lishi kerak (turi: %s)", r.Name, r.Chart.Value, fd.Type)
+		}
+	}
+}

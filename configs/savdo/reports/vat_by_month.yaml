@@ -1,0 +1,7 @@
+kind: report
+name: VatByMonth
+synonyms: {ru: "НДС по месяцам", uz-Cyrl: "ҚҚС ойлар бўйича", uz-Latn: "QQS oylar böyiça", en: "VAT by month"}
+title: "НДС по месяцам"
+source: Register.VatTurnover
+group_by: [period:month, vat_kind]
+totals: [base, vat]

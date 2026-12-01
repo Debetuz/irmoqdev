@@ -1,0 +1,42 @@
+bench: 1000000 harakat + 1000000 provodka yozildi: 5m13.252s
+bench: totals_stock qayta qurildi: 12.083s
+bench: ltotals_journalentry qayta qurildi: 4.959s
+bench: register_stock           qatorlar 1000000
+bench: totals_stock             qatorlar 240000
+bench: ledger_journalentry      qatorlar 1000000
+bench: ltotals_journalentry     qatorlar 12048
+bench: baza fayli 1022.0 MB
+goos: windows
+goarch: amd64
+pkg: github.com/Debetuz/irmoqdev/storage/sqlite
+cpu: Intel(R) Core(TM) i5-9600K CPU @ 3.70GHz
+BenchmarkBalances/Register_Balance_OneKey/plain-6         	       5	    309280 ns/op	    5843 B/op	      92 allocs/op
+BenchmarkBalances/Register_Balance_OneKey/totals-6        	       5	    117760 ns/op	    4344 B/op	      84 allocs/op
+BenchmarkBalances/Register_Balance_OneKey_AsOf/plain-6    	       5	    656880 ns/op	    6361 B/op	      99 allocs/op
+BenchmarkBalances/Register_Balance_OneKey_AsOf/totals-6   	       5	    607680 ns/op	    8289 B/op	     120 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50/plain-6    	       5	  33527760 ns/op	  323915 B/op	    6828 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50/totals-6   	       5	   5664680 ns/op	  108664 B/op	    2374 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/plain-6         	       5	  17047980 ns/op	  188987 B/op	    4016 allocs/op
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/totals-6        	       5	  26007440 ns/op	  314035 B/op	    6622 allocs/op
+BenchmarkBalances/Register_ListBalances_FilterWarehouse/plain-6     	       5	  34581980 ns/op	  314251 B/op	    6621 allocs/op
+BenchmarkBalances/Register_ListBalances_FilterWarehouse/totals-6    	       5	  11443960 ns/op	  181892 B/op	    3893 allocs/op
+BenchmarkBalances/Register_Balance_Filter_SecondDim/plain-6         	       5	   1413080 ns/op	   17419 B/op	     339 allocs/op
+BenchmarkBalances/Register_Balance_Filter_SecondDim/totals-6        	       5	   2479240 ns/op	   42188 B/op	     890 allocs/op
+BenchmarkBalances/Register_Turnover_Month_Page50/plain-6            	       5	 803216860 ns/op	 1924313 B/op	   40536 allocs/op
+BenchmarkBalances/Register_Turnover_Month_Page50/totals-6           	       5	 257102900 ns/op	  744756 B/op	   15947 allocs/op
+BenchmarkBalances/Register_Turnover_OneKey_Month/plain-6            	       5	    364360 ns/op	   17763 B/op	     229 allocs/op
+BenchmarkBalances/Register_Turnover_OneKey_Month/totals-6           	       5	    655360 ns/op	   23680 B/op	     314 allocs/op
+BenchmarkBalances/Register_Post_10rows/plain-6                      	       5	   2515340 ns/op	   34681 B/op	     707 allocs/op
+BenchmarkBalances/Register_Post_10rows/totals-6                     	       5	   9083420 ns/op	   97692 B/op	    2240 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount/plain-6                 	       5	1779780020 ns/op	 8488766 B/op	  176811 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount/totals-6                	       5	   9823680 ns/op	    4499 B/op	      92 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount_AsOf/plain-6            	       5	3357110300 ns/op	48951952 B/op	 1019848 allocs/op
+BenchmarkBalances/Ledger_Balance_HotAccount_AsOf/totals-6           	       5	  10303940 ns/op	    8230 B/op	     146 allocs/op
+BenchmarkBalances/Ledger_Turnover_HotAccount_BySubconto_Month/plain-6         	       5	1537429260 ns/op	 4754236 B/op	   98462 allocs/op
+BenchmarkBalances/Ledger_Turnover_HotAccount_BySubconto_Month/totals-6        	       5	 166901320 ns/op	  572115 B/op	   11339 allocs/op
+BenchmarkBalances/Ledger_Turnover_AllAccounts_Page50/plain-6                  	       5	1784718100 ns/op	 9064982 B/op	  188753 allocs/op
+BenchmarkBalances/Ledger_Turnover_AllAccounts_Page50/totals-6                 	       5	 205365320 ns/op	  792459 B/op	   16414 allocs/op
+BenchmarkBalances/Ledger_Post_10entries/plain-6                               	       5	   3215440 ns/op	   35262 B/op	     638 allocs/op
+BenchmarkBalances/Ledger_Post_10entries/totals-6                              	       5	   2446860 ns/op	   80756 B/op	    1796 allocs/op
+PASS
+ok  	github.com/Debetuz/irmoqdev/storage/sqlite	406.308s

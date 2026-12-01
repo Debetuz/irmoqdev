@@ -1,0 +1,15 @@
+kind: dashboard
+name: Main
+synonyms: {ru: "Главная панель", uz-Cyrl: "Бош панел", uz-Latn: "Boş panel", en: "Home panel"}
+title: Bosh panel
+widgets:
+  - report: StockByItem
+    view: total
+    value: quantity
+    title: Jami qoldiq
+  - report: StockByItem
+    view: chart
+    title: Tovar qoldig'i
+  - report: ItemPrices
+    view: table
+    title: Narxlar

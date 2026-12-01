@@ -1,0 +1,14 @@
+kind: report
+name: TopCustomers
+synonyms: {ru: "Покупатели по выручке", uz-Cyrl: "Харидорлар тушум бўйича", uz-Latn: "Xaridorlar tuşum böyiça", en: "Customers by revenue"}
+query: |
+  SELECT g.customer AS customer,
+         SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue ELSE 0 - g.revenue END) AS revenue
+  FROM Register.GrossProfit AS g
+  GROUP BY g.customer
+  ORDER BY revenue DESC
+  LIMIT 10
+column_synonyms:
+  customer: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+  revenue: {ru: "Выручка", uz-Cyrl: "Тушум", uz-Latn: "Tuşum", en: "Revenue"}
+chart: {type: pie, label: customer, value: revenue}

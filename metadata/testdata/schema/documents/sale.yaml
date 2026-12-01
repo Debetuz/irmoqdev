@@ -1,0 +1,40 @@
+kind: document
+name: Sale
+
+header:
+  - name: number
+    type: string
+    length: 20
+    indexed: true
+  - name: doc_date
+    type: timestamp
+    indexed: true
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses
+  - name: base_doc
+    type: ref
+    ref: Document.GoodsReceipt
+
+tabular_sections:
+  items:
+    - name: product
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      type: decimal
+      precision: 18
+      scale: 2
+
+post_registers: [Stock, Sales]
+script: scripts/sale.tengo
+
+states: [Draft, ManagerApproval, ReadyForPayment]
+
+based_on:
+  - source: GoodsReceipt
+    script: scripts/sale_from_goods_receipt.tengo

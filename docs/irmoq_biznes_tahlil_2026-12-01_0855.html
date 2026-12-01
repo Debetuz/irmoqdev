@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ ва Savdo: бизнес модели таҳлили (2026-12-01 08:55)</title>
+<style>
+ :root { --bg:#f4f6fb; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --acc:#4f46e5; --accs:#eef2ff; --ok:#15803d; --okbg:#dcfce7; --warn:#a16207; --warnbg:#fef9c3; --bad:#b91c1c; --badbg:#fee2e2; }
+ @media (prefers-color-scheme: dark) { :root { --bg:#0b1020; --card:#131a2b; --ink:#e2e8f0; --muted:#94a3b8; --line:#24304a; --acc:#818cf8; --accs:rgba(129,140,248,.16); --ok:#86efac; --okbg:rgba(34,197,94,.16); --warn:#fde68a; --warnbg:rgba(234,179,8,.16); --bad:#fca5a5; --badbg:rgba(239,68,68,.16); } }
+ * { box-sizing: border-box; }
+ body { margin:0; font:15px/1.6 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+ main { max-width:1080px; margin:0 auto; padding:30px 20px 70px; }
+ h1 { font-size:27px; margin:0 0 6px; } h2 { font-size:20px; margin:38px 0 12px; } h3 { font-size:16px; margin:16px 0 8px; }
+ .sub { color:var(--muted); margin:0 0 20px; }
+ .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+ .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:820px) { .grid2 { grid-template-columns:1fr; } }
+ .verdict { border-left:5px solid var(--acc); background:var(--accs); }
+ table { width:100%; border-collapse:collapse; } th, td { padding:7px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+ th { font-size:12px; text-transform:uppercase; color:var(--muted); background:var(--bg); }
+ td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+ .tablewrap { overflow-x:auto; padding:0; }
+ ul { margin:6px 0; padding-left:22px; } li { margin:4px 0; }
+ .pill { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; }
+ .ok { background:var(--okbg); color:var(--ok); } .warn { background:var(--warnbg); color:var(--warn); } .bad { background:var(--badbg); color:var(--bad); }
+ .calc label { display:flex; justify-content:space-between; gap:10px; align-items:center; margin:6px 0; font-size:14px; }
+ .calc input { width:150px; padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); font:inherit; text-align:right; }
+ .big { font-size:26px; font-weight:700; }
+ .note { color:var(--muted); font-size:13px; }
+ code { font-family:Consolas,monospace; font-size:13px; background:var(--bg); padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<main>
+<h1>IRMOQ платформасини бепул қилиш: тўғри қарорми?</h1>
+<p class="sub">Таҳлил: 2026-12-01 08:55. Савол: платформани бепул қилсак, у ривожланадими ва лойиҳа молиявий жиҳатдан яшай оладими? Ҳужжатдаги ҳисоб-китоблар тахминий - пастдаги ҳисоблагичда ўз рақамларингизни киритинг.</p>
+
+<div class="card verdict">
+<h3 style="margin-top:0">Қисқа жавоб</h3>
+<p><b>Ҳа, платформани бепул қилиш тўғри қарор - лекин фақат «очиқ ядро» (open core) модели билан.</b> Платформа (IRMOQ) бепул ва очиқ бўлади, пулни платформа эмас, унинг устидаги маҳсулот ва хизматлар топади: пуллик нашрлар (Savdo «Бошқарув ҳисоби», келажакда НСФО), булут (онлайн) обунаси, жорий этиш ва қўллаб-қувватлаш. Бу дунёда исботланган йўл: масалан Odoo (Community бепул + Enterprise пуллик + Odoo.sh булути), ERPNext/Frappe (тўлиқ очиқ, пул булут ва хизматдан), GitLab (open core).</p>
+<p><b>Платформа ҳам, конфигурациялар ҳам бепул бўлса</b> - лойиҳа фақат сизнинг шахсий вақтингиз ҳисобидан яшайди ва ривожланиш секинлашади. Бу модель ишламайди.</p>
+</div>
+
+<h2>1. Ҳозирги ҳолат (муҳим топилма)</h2>
+<div class="card"><ul>
+<li>Репозиторий GitHub'да очиқ (<code>Debetuz/irmoqdev</code>), лекин <b>LICENSE файли йўқ</b>. Ҳуқуқий жиҳатдан бу «барча ҳуқуқлар ҳимояланган» дегани: бошқалар кодни кўра олади, лекин фойдаланишга, ўзгартиришга, тарқатишга ҳақи йўқ. Яъни ҳозир платформа амалда <b>бепул ҳам эмас, очиқ ҳам эмас</b>. Қарор қабул қилингач, лицензияни аниқ ёзиш керак.</li>
+<li>Платформа ишлайдиган маҳсулот: 13 турдаги метамаълумот, ҳужжат ўтказиш, регистрлар, бухгалтерия, сўров тили, ҳисоботлар, дашбордлар, роллар ва RLS, API, бир .exe ли дастур йиғиш, нашрлар (қатламлар). Ўхшаш платформа OneBase (MIT лицензияси, бепул) билан ўхшашлик ~71%.</li>
+<li>Биринчи тижорий маҳсулот тайёр: Savdo (Стандарт бепул + «Бошқарув ҳисоби» пуллик, БҲМС 21, ҚҚС).</li>
+</ul></div>
+
+<h2>2. Бепул қилишнинг фойдаси ва хавфи</h2>
+<div class="grid2">
+<div class="card"><h3><span class="pill ok">Фойда</span></h3><ul>
+<li><b>Тарқалиш:</b> бепул платформани кўпроқ одам синайди, ўрганади, мақолалар ва видеолар пайдо бўлади.</li>
+<li><b>Ишонч:</b> мижоз «эртага сотувчи йўқолса нима бўлади?» деб қўрқмайди - код очиқ, бошқа дастурчи давом эттира олади. Бу 1С'дан ўтишдаги асосий тўсиқни олиб ташлайди.</li>
+<li><b>Экотизим:</b> бухгалтерлар ва дастурчилар ўз конфигурацияларини ёзади (ИИ ёрдамида ҳам - AGENTS.md шунинг учун ёзилган), ҳамкорлар пайдо бўлади, улар мижоз олиб келади.</li>
+<li><b>Сифат:</b> кўп фойдаланувчи - кўп хато хабари ва таклиф, тест бепул.</li>
+<li><b>Ракобат:</b> OneBase ҳам бепул (MIT); пуллик платформа бепул рақиб олдида қийналади.</li>
+</ul></div>
+<div class="card"><h3><span class="pill bad">Хавф</span></h3><ul>
+<li><b>Платформадан тўғридан-тўғри пул йўқ</b> - даромад фақат устидаги маҳсулот ва хизматдан.</li>
+<li><b>Бепул фойдаланувчилар ҳам ёрдам сўрайди</b> - қўллаб-қувватлашга вақт кетади, пул келмайди (ечим: бепулга фақат ҳамжамият ва ҳужжатлар, шахсий ёрдам - пуллик).</li>
+<li><b>Бошқалар сизнинг кодингиздан пул топади</b> (булут хизмати очиб) - лицензия танлови билан қисман ҳимояланади.</li>
+<li><b>Бир кишига боғлиқлик:</b> ҳозир лойиҳа сиз ва ИИ ёрдамчиларга таянади; молия бўлмаса, ривожланиш сизнинг бўш вақтингизга қолади.</li>
+<li><b>Тарқатилган кодни қайтариб олиб бўлмайди</b> - бир марта очиқ лицензия берилса, у версия абадий очиқ қолади.</li>
+</ul></div>
+</div>
+
+<h2>3. Даромад манбалари (очиқ ядро модели)</h2>
+<div class="card tablewrap"><table>
+<thead><tr><th>Манба</th><th>Нима сотилади</th><th>Баҳо</th></tr></thead>
+<tbody>
+<tr><td>Пуллик нашрлар</td><td>Savdo «Бошқарув ҳисоби», келажакда НСФО, ишлаб чиқариш, умумий овқатланиш ва бошқа соҳа конфигурациялари. Стандарт нашр бепул - мижоз жалб қилади.</td><td><span class="pill ok">асосий</span></td></tr>
+<tr><td>Булут (онлайн) обунаси</td><td>Мижоз ўрнатмайди, браузердан ишлайди; заҳира, янгиланиш сизнинг зиммангизда. Ойлик тўлов - барқарор даромад.</td><td><span class="pill ok">асосий</span></td></tr>
+<tr><td>Компьютер лицензияси</td><td>Бир марталик тўлов + йиллик янгиланиш обунаси (интернетсиз ишлайдиган мижозлар учун).</td><td><span class="pill ok">қўшимча</span></td></tr>
+<tr><td>Жорий этиш ва мослаштириш</td><td>Мижознинг жараёнига мослаш, маълумот кўчириш (1С'дан), ўқитиш.</td><td><span class="pill ok">юқори маржа</span></td></tr>
+<tr><td>Қўллаб-қувватлаш шартномаси</td><td>Жавоб бериш вақти кафолатланган ёрдам (SLA).</td><td><span class="pill warn">ўрта</span></td></tr>
+<tr><td>Ҳамкорлар дастури</td><td>Ҳамкор сотади ва жорий этади, сиз улушини оласиз; сертификатлаш пуллик.</td><td><span class="pill warn">кейинроқ</span></td></tr>
+</tbody></table></div>
+
+<h2>4. Нарх таклифи: рақибдан тахминан 50% арзон</h2>
+<div class="card tablewrap"><table>
+<thead><tr><th>Муддат</th><th class="num">Рақиб: Базовый<br>(1 база, 1 фойд.)</th><th class="num">Savdo Бошқарув: Базавий</th><th class="num">Рақиб: Стандарт<br>(2 база, 2 фойд.)</th><th class="num">Savdo Бошқарув: Стандарт</th><th class="num">Рақиб: Проф<br>(10 база, 5 фойд.)</th><th class="num">Savdo Бошқарув: Проф</th></tr></thead>
+<tbody>
+<tr><td>1 ой</td><td class="num">220 000</td><td class="num"><b>110 000</b></td><td class="num">396 000</td><td class="num"><b>198 000</b></td><td class="num">473 000</td><td class="num"><b>237 000</b></td></tr>
+<tr><td>3 ой</td><td class="num">594 000</td><td class="num"><b>297 000</b></td><td class="num">1 069 000</td><td class="num"><b>535 000</b></td><td class="num">1 277 100</td><td class="num"><b>639 000</b></td></tr>
+<tr><td>6 ой</td><td class="num">1 122 000</td><td class="num"><b>561 000</b></td><td class="num">2 020 000</td><td class="num"><b>1 010 000</b></td><td class="num">2 412 300</td><td class="num"><b>1 206 000</b></td></tr>
+<tr><td>12 ой</td><td class="num">2 112 000</td><td class="num"><b>1 056 000</b></td><td class="num">3 812 000</td><td class="num"><b>1 906 000</b></td><td class="num">4 541 000</td><td class="num"><b>2 271 000</b></td></tr>
+<tr><td>24 ой</td><td class="num">3 696 000</td><td class="num"><b>1 848 000</b></td><td class="num">6 653 000</td><td class="num"><b>3 327 000</b></td><td class="num">7 946 000</td><td class="num"><b>3 973 000</b></td></tr>
+</tbody></table>
+<p class="note" style="padding:0 10px">Нархлар сўмда, расмдаги рақиб нархларининг ярми (минг сўмгача яхлитланган). Узоқ муддатли тўловдаги чегирма рақибники каби сақланди.</p></div>
+
+<div class="grid2" style="margin-top:14px">
+<div class="card"><h3>Онлайн (булут) вариант</h3><ul>
+<li>Юқоридаги ойлик/муддатли тарифлар; Стандарт нашр булутда ҳам рамзий нархда (масалан ойига 30-50 минг) ёки 1 ой бепул синов.</li>
+<li>Харажат: сервер (битта сервер ўнлаб кичик базани кўтаради), заҳира, HTTPS, мониторинг; асосий харажат - қўллаб-қувватлаш вақти.</li>
+<li>Техник тайёргарлик: кўп мижозли сервер, тариф чекловлари ва обуна тугаганда фақат ўқиш режими - режада B45.</li>
+</ul></div>
+<div class="card"><h3>Компьютер варианти</h3><ul>
+<li>Доимий лицензия - тахминан булутнинг 12 ойлик нархи (Базавий ~1 056 000), кейинги йиллар учун янгиланиш обунаси ~35% (Базавий ~370 000/йил).</li>
+<li>Стандарт нашр бепул қолади (мижоз жалб қилади).</li>
+<li>Лицензия калити (компьютерга боғланган, офлайн текширилади) - режада B41/B46. Калитсиз пуллик нашр нусхаланиб кетиши мумкин.</li>
+</ul></div>
+</div>
+
+<h2>5. Харажатларни қоплаш ҳисоблагичи</h2>
+<div class="grid2">
+<div class="card calc">
+<h3>Ойлик харажатлар (сўм)</h3>
+<label>Қўллаб-қувватлаш мутахассиси <input id="c_support" value="6000000"></label>
+<label>Қўшимча дастурчи (бўлмаса 0) <input id="c_dev" value="0"></label>
+<label>Сервер ва заҳира <input id="c_host" value="800000"></label>
+<label>ИИ воситалари обунаси <input id="c_ai" value="2600000"></label>
+<label>Реклама ва маркетинг <input id="c_mkt" value="2000000"></label>
+<label>Бошқа (ҳисобчи, офис, алоқа) <input id="c_other" value="1500000"></label>
+<label>Даромаддан солиқ, % <input id="c_tax" value="4"></label>
+<h3>Мижозлар (ойлик тўловчи)</h3>
+<label>Базавий (110 000) <input id="n_base" value="40"></label>
+<label>Стандарт (198 000) <input id="n_std" value="15"></label>
+<label>Проф (237 000) <input id="n_prof" value="5"></label>
+<label>Жорий этиш хизмати, ойига (сўм) <input id="r_impl" value="3000000"></label>
+</div>
+<div class="card">
+<h3>Натижа</h3>
+<p>Ойлик даромад: <span class="big" id="o_rev">-</span></p>
+<p>Ойлик харажат (солиқ билан): <span class="big" id="o_cost">-</span></p>
+<p>Фойда/зарар: <span class="big" id="o_profit">-</span></p>
+<p>Зарарсизлик нуқтаси: <span class="big" id="o_be">-</span> <span class="note">та Базавий мижоз (фақат обунадан)</span></p>
+<p class="note">Бошланғич қийматлар - тахмин (2026 й. Тошкент учун тахминий иш ҳақи ва хизматлар нархи), аниқ эмас. Ўз рақамларингизни киритинг. Сизнинг ўз вақтингиз (асосчи иш ҳақи) бу ерда ҳисобга олинмаган.</p>
+</div>
+</div>
+
+<h2>6. Ривожланиш сценарийлари</h2>
+<div class="card tablewrap"><table>
+<thead><tr><th>Сценарий</th><th>Нима бўлади</th><th>Ривожланиш</th></tr></thead>
+<tbody>
+<tr><td>Ҳаммаси бепул (платформа ҳам, Savdo ҳам)</td><td>Даромад йўқ; фойдаланувчи бор, лекин қўллаб-қувватлаш сизнинг вақтингизни ейди.</td><td><span class="pill bad">секин, хавфли</span></td></tr>
+<tr><td>Ҳаммаси пуллик (ёпиқ платформа)</td><td>Ҳар бир мижоз қийин топилади: 1С ва бепул OneBase олдида номаълум пуллик платформа.</td><td><span class="pill warn">секин</span></td></tr>
+<tr><td><b>Очиқ ядро</b>: платформа бепул, пуллик нашрлар + булут + хизмат</td><td>Бепул Стандарт мижоз олиб келади, бир қисми пуллик нашр ва булутга ўтади; хизматдан тез пул.</td><td><span class="pill ok">тавсия этилади</span></td></tr>
+</tbody></table></div>
+
+<h2>7. Тавсия ва кейинги қадамлар</h2>
+<div class="card"><ol>
+<li><b>Лицензия танланг ва LICENSE файлини қўшинг.</b> Икки вариант:
+ <ul>
+ <li><b>Apache-2.0</b> - энг кенг тарқалиш, патент ҳимояси, бизнес учун қулай; рақиб сизнинг кодингиз билан булут очиши мумкин.</li>
+ <li><b>AGPL-3.0</b> - ким сервер (булут) сифатида тарқатса, ўз ўзгаришларини очиши шарт; рақиб булутни сиздан кўчиришидан ҳимоя. Баъзи йирик мижозлар AGPL'дан қочади.</li>
+ </ul>
+ Тавсия: платформа - <b>Apache-2.0</b>, пуллик конфигурациялар (Savdo «Бошқарув ҳисоби») - <b>ёпиқ, тижорий лицензия</b> билан алоҳида репозиторийда. Бу Odoo ва бошқа очиқ ядро лойиҳалари йўли. Танлов юридик оқибатли - юрист билан маслаҳатлашинг.</li>
+<li><b>«IRMOQ» номини товар белгиси сифатида рўйхатдан ўтказинг</b> - код очиқ бўлса ҳам, ном ва логотип сизники қолади.</li>
+<li><b>Биринчи 10 та тўловчи мижоз</b> - асосий мақсад: аввал танишлар ва ҳозирги 1С мижозлари орасидан, жорий этиш хизмати билан бирга.</li>
+<li><b>Булут вариантини биринчи қилинг (B45)</b> - ойлик тўлов барқарор даромад беради ва нусхалашдан ҳимоя талаб қилмайди. Компьютер лицензияси (B41/B46) иккинчи навбатда.</li>
+<li><b>Бепул фойдаланувчиларга ёрдам</b> - фақат ҳужжатлар, видео ва ҳамжамият (Telegram гуруҳи); шахсий ёрдам - пуллик.</li>
+<li><b>Ҳар 3 ойда текширинг:</b> мижозлар сони, ойлик даромад, қўллаб-қувватлашга кетган вақт. Зарарсизлик нуқтасига 12 ойда етмаса - нархни ёки моделни қайта кўриб чиқинг.</li>
+</ol></div>
+
+<p class="note" style="margin-top:20px">Бу ҳужжат бизнес таҳлили, юридик ёки молиявий маслаҳат эмас. Лицензия ва солиқ масалаларида мутахассис билан маслаҳатлашинг.</p>
+</main>
+<script>
+(function () {
+  const ids = ["c_support","c_dev","c_host","c_ai","c_mkt","c_other","c_tax","n_base","n_std","n_prof","r_impl"];
+  const v = (id) => { const n = Number(String(document.getElementById(id).value).replace(/\s/g, "").replace(",", ".")); return isFinite(n) ? n : 0; };
+  const fmt = (n) => Math.round(n).toLocaleString("ru-RU") + " сўм";
+  const calc = () => {
+    const rev = v("n_base") * 110000 + v("n_std") * 198000 + v("n_prof") * 237000 + v("r_impl");
+    const fixed = v("c_support") + v("c_dev") + v("c_host") + v("c_ai") + v("c_mkt") + v("c_other");
+    const tax = rev * v("c_tax") / 100;
+    const cost = fixed + tax;
+    const profit = rev - cost;
+    const be = Math.ceil(fixed / (110000 * (1 - v("c_tax") / 100)));
+    document.getElementById("o_rev").textContent = fmt(rev);
+    document.getElementById("o_cost").textContent = fmt(cost);
+    const p = document.getElementById("o_profit");
+    p.textContent = fmt(profit);
+    p.style.color = profit >= 0 ? "var(--ok)" : "var(--bad)";
+    document.getElementById("o_be").textContent = String(be);
+  };
+  ids.forEach((id) => document.getElementById(id).addEventListener("input", calc));
+  calc();
+})();
+</script>
+</body>
+</html>

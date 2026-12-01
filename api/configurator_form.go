@@ -1,0 +1,240 @@
+package api
+
+import (
+	"bytes"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Forma dizayneri — Konfigurator kengaytmasi (2026-09-18, ROADMAP/CLAUDE.md
+// "AskUserQuestion: Boshlash -> Forma dizayneri" tanlovi). Front-end
+// (ui/configurator.js) fieldlarni drag-and-drop bilan guruhlarga joylaydi va
+// bu yerga STRUKTURALANGAN JSON (formPayload) yuboradi — xom YAML matnini
+// (Monaco'dagi PUT /configurator/file'dan farqli) o'zi tuzmaydi, chunki
+// brauzerda YAML parser/serializer YO'Q (yangi tashqi JS kutubxona kerak
+// bo'lardi, ataylab qochilgan) — YAML manipulyatsiyasi butunlay SERVERDA,
+// allaqachon go.mod'da bor gopkg.in/yaml.v3 orqali (yangi bog'liqlik YO'Q).
+//
+// yaml.Node (Unmarshal -> topilgan `form:` kalitni yangilash/qo'shish/
+// o'chirish -> Marshal) — bu FAYLNING QOLGAN QISMINI (izohlar, boshqa
+// kalitlar tartibi) DEYARLI o'zgarishsiz saqlaydi, xuddi handleConfigurator
+// FilePut'ning "faqat shu faylni yoz, keyin butun sxemani LoadDir bilan
+// tasdiqla, xato bo'lsa ESKI matnga qaytar" naqshini takrorlaydi — yangi
+// validatsiya yo'li YO'Q, mavjud metadata.LoadDir/parseForm ishlatiladi.
+
+// formPayload — /configurator/{catalogs|documents}/{name}/form so'rov
+// tanasi. JSON (front-end'dan) VA YAML (faylga yozishda) ikkalasi ham shu
+// bitta strukturadan — metadata.FormDef bilan bir xil shakl.
+type formPayload struct {
+	Groups   []formGroupPayload            `json:"groups" yaml:"groups"`
+	Sections map[string]formSectionPayload `json:"sections,omitempty" yaml:"sections,omitempty"`
+}
+
+type formGroupPayload struct {
+	Title   string   `json:"title" yaml:"title,omitempty"`
+	Fields  []string `json:"fields" yaml:"fields"`
+	Columns int      `json:"columns,omitempty" yaml:"columns,omitempty"`
+	Page    string   `json:"page,omitempty" yaml:"page,omitempty"`
+}
+
+type formSectionPayload struct {
+	Columns []string `json:"columns" yaml:"columns"`
+}
+
+// findSchemaFile — schemaDir/<folder> papkasida `name`ga mos YAML faylni
+// topadi. Avval aniq `<name>.yaml`/`<name>.yml` tekshiriladi (tez yo'l,
+// yangi obyektlar — writeNewSchemaFile — doim shu shaklda yozadi), keyin
+// katta-kichik harfga SEZGIR BO'LMAGAN qidiruv (masalan sxema muallifi
+// faylni "items.yaml" deb, obyektni esa `name: Items` deb yozgan bo'lishi
+// mumkin — bu ikkalasi ham amaldagi demo sxemada uchraydi).
+func findSchemaFile(schemaDir, folder, name string) (string, error) {
+	dir := filepath.Join(schemaDir, folder)
+	for _, ext := range []string{".yaml", ".yml"} {
+		if _, err := os.Stat(filepath.Join(dir, name+ext)); err == nil {
+			return folder + "/" + name + ext, nil
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", fmt.Errorf("papka o'qilmadi: %w", err)
+	}
+	target := strings.ToLower(name)
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if ext != ".yaml" && ext != ".yml" {
+			continue
+		}
+		if strings.ToLower(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))) == target {
+			return folder + "/" + e.Name(), nil
+		}
+	}
+	// Fayl nomi obyekt nomiga o'xshamasligi mumkin (stock_by_item.yaml ichida
+	// `name: StockByItem`): oxirgi chora — fayllarning `name:` kaliti bo'yicha.
+	for _, e := range entries {
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if e.IsDir() || (ext != ".yaml" && ext != ".yml") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		var head struct {
+			Name string `yaml:"name"`
+		}
+		if yaml.Unmarshal(data, &head) == nil && strings.ToLower(head.Name) == target {
+			return folder + "/" + e.Name(), nil
+		}
+	}
+	return "", fmt.Errorf("%s uchun fayl topilmadi (%s papkasida)", name, folder)
+}
+
+// setYAMLForm — schemaDir/<folder> papkasidagi `name`ga mos faylda `form:`
+// kalitini (mavjud bo'lsa) yangi qiymatga almashtiradi yoki (mavjud
+// bo'lmasa) oxiriga qo'shadi. `payload == nil` — kalit BUTUNLAY o'chiriladi
+// (Forma dizayneridan "Formani tozalash").
+func setYAMLForm(schemaDir, folder, name string, payload *formPayload) error {
+	relPath, err := findSchemaFile(schemaDir, folder, name)
+	if err != nil {
+		return err
+	}
+	full, err := resolveSchemaFile(schemaDir, relPath)
+	if err != nil {
+		return err
+	}
+	old, err := os.ReadFile(full)
+	if err != nil {
+		return fmt.Errorf("fayl o'qilmadi: %w", err)
+	}
+
+	var doc yaml.Node
+	if err := yaml.Unmarshal(old, &doc); err != nil {
+		return fmt.Errorf("mavjud YAML tahlil qilinmadi: %w", err)
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return fmt.Errorf("kutilmagan YAML tuzilishi: %s", full)
+	}
+	mapping := doc.Content[0]
+
+	idx := -1
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].Value == "form" {
+			idx = i
+			break
+		}
+	}
+	switch {
+	case payload == nil && idx >= 0:
+		mapping.Content = append(mapping.Content[:idx], mapping.Content[idx+2:]...)
+	case payload == nil:
+		// form: allaqachon yo'q — o'chirishga hojat yo'q.
+	default:
+		valueNode := &yaml.Node{}
+		if err := valueNode.Encode(payload); err != nil {
+			return fmt.Errorf("forma kodlanmadi: %w", err)
+		}
+		if idx >= 0 {
+			mapping.Content[idx+1] = valueNode
+		} else {
+			keyNode := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "form"}
+			mapping.Content = append(mapping.Content, keyNode, valueNode)
+		}
+	}
+
+	// Chekinish 2 (loyiha YAML fayllari shunday yozilgan; yaml.v3 standarti 4
+	// bo'lib, butun faylni qayta formatlab, keraksiz diff hosil qilardi).
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return fmt.Errorf("YAML yig'ilmadi: %w", err)
+	}
+	if err := enc.Close(); err != nil {
+		return fmt.Errorf("YAML yig'ilmadi: %w", err)
+	}
+	if err := os.WriteFile(full, buf.Bytes(), 0o644); err != nil {
+		return fmt.Errorf("fayl yozilmadi: %w", err)
+	}
+	if _, err := metadata.LoadDir(schemaDir); err != nil {
+		_ = os.WriteFile(full, old, 0o644)
+		return fmt.Errorf("forma sxemaga mos emas (o'zgarish bekor qilindi): %w", err)
+	}
+	return nil
+}
+
+func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, folder string) {
+	schemaDir, err := s.requireSchemaDir()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	name := r.PathValue("name")
+
+	var payload *formPayload
+	if r.Method == http.MethodPut {
+		var p formPayload
+		if err := decodeJSON(r, &p); err != nil {
+			writeError(w, err)
+			return
+		}
+		payload = &p
+	}
+
+	if err := setYAMLForm(schemaDir, folder, name, payload); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"note": "Forma yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing.",
+	})
+}
+
+// GET /api/v1/configurator/{catalogs|documents}/{name}/form — dizayner uchun
+// DISKDAGI joriy holat: butun sxema metadata.LoadDir bilan qayta yuklanadi
+// (ishlayotgan serverning s.reg()'i jarayon boshida yuklangan va o'zgarmas —
+// saqlangan formani qayta ochganda eski holat chiqib, keyingi saqlash uni
+// ustidan yozib yuborardi; brauzerda topilgan haqiqiy nuqson).
+func (s *Server) handleConfiguratorFormGet(w http.ResponseWriter, r *http.Request, kind string) {
+	schemaDir, err := s.requireSchemaDir()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	reg, err := metadata.LoadDir(schemaDir)
+	if err != nil {
+		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
+		return
+	}
+	name := r.PathValue("name")
+	switch kind {
+	case "catalog":
+		c, ok := reg.Catalogs[name]
+		if !ok {
+			writeError(w, fmt.Errorf("%w: Catalog %s", storage.ErrNotFound, name))
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"fields": fieldsJSON(c.Attributes), "sections": []any{}, "form": formJSON(c.Form)})
+	default:
+		d, ok := reg.Documents[name]
+		if !ok {
+			writeError(w, fmt.Errorf("%w: Document %s", storage.ErrNotFound, name))
+			return
+		}
+		sections := make([]map[string]any, len(d.TabularOrder))
+		for i, sec := range d.TabularOrder {
+			sections[i] = map[string]any{"name": sec, "fields": fieldsJSON(d.TabularSections[sec])}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"fields": fieldsJSON(d.HeaderFields), "sections": sections, "form": formJSON(d.Form)})
+	}
+}

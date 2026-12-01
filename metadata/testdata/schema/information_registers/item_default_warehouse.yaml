@@ -1,0 +1,14 @@
+kind: information_register
+name: ItemDefaultWarehouse
+periodic: false
+audit_trail: true
+
+dimensions:
+  - name: item
+    type: ref
+    ref: Catalog.Items
+
+fields:
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses

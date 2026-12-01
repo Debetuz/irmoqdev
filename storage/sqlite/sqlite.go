@@ -1,0 +1,1332 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/shopspring/decimal"
+	_ "modernc.org/sqlite" // "sqlite" database/sql drayveri (pure Go, CGo yo'q)
+
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Kompilyatsiya vaqtidagi kontrakt tekshiruvi.
+var (
+	_ storage.Engine = (*Engine)(nil)
+	_ storage.Tx     = (*sqliteTx)(nil)
+)
+
+// timeLayout — TIMESTAMP_TEXT ustunlarining YAGONA yozish formati: har doim
+// UTC, har doim 9 xonali nanosekund (ddl.go, 2-band). time.RFC3339Nano EMAS:
+// u oxirgi nollarni tashlaydi ("…:00Z" va "…:00.5Z" matn sifatida teskari
+// tartiblanadi, chunki '.' < 'Z').
+const timeLayout = "2006-01-02T15:04:05.000000000Z"
+
+func formatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
+
+// Engine — storage.Engine kontraktining SQLite implementatsiyasi (Bosqich C,
+// 2026-09-14). `storage/postgres.Engine` bilan BIR XIL semantika; farqlar —
+// SQLite'ning tur tizimi tufayli (ddl.go boshidagi bandlar):
+//
+//   - Qiymat konversiyasi ustunning E'LON QILINGAN TURI bo'yicha
+//     (PRAGMA table_info — jadval bo'yicha keshlanadi): decimal shkalaga
+//     kanonik keltiriladi, vaqt qat'iy formatlanadi, bool 0/1; o'qishda
+//     teskari (bool -> bool, vaqt -> time.Time) — yuqori qatlamlar Postgres
+//     bilan BIR XIL Go turlarini oladi (masalan `document` paketi
+//     `posted.(bool)` tekshiradi).
+//   - Decimal ustunlar ustida faqat tenglik (=, <>, IN) shartlari va
+//     ORDER BY'siz ishlash ruxsat etiladi: matn solishtirishi sonli tartib
+//     bermaydi ("10.00" < "9.00") — jim noto'g'ri natija o'rniga xato.
+//   - Yig'indilar SQL ichida ANIQ int64 arifmetikasi bilan (qarang sumExpr).
+//
+// Kesh haqida: ustun turlari birinchi murojaatda o'qiladi va Engine umri
+// davomida saqlanadi — ApplyDDL Engine'dan foydalanishdan OLDIN bajarilishi
+// kerak (jadval tuzilishi runtime'da o'zgarmaydi; migratsiya mexanizmi yo'q).
+type Engine struct {
+	db *sql.DB
+
+	mu   sync.RWMutex
+	cols map[string]map[string]column
+
+	totals map[string]*sqlTotals // register jadvali nomi -> jamlanma (ConfigureTotals)
+	// ledgerTotals — ledger jadvali nomi -> jamlanma (ConfigureTotals).
+	ledgerTotals map[string]*sqlLedgerTotals
+	// settingsOnce — irmoq_settings jadvali bir marta yaratiladi (settings.go).
+	settingsOnce sync.Once
+	settingsErr  error
+	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
+	eventsOnce sync.Once
+	eventsErr  error
+	// audited — audit_trail yoqilgan ma'lumot registri jadvallari (ConfigureTotals, qarang audit.go).
+	audited map[string]bool
+}
+
+// Open — SQLite faylini ochadi (yo'q bo'lsa yaratiladi). Har bir ulanishda
+// (database/sql pool) quyidagilar yoqiladi — prototipda tasdiqlangan:
+//
+//   - foreign_keys(1) — SQLite'da FK har ulanishda alohida yoqilishi shart
+//     (ddl.go, 5-band);
+//   - journal_mode(WAL) — yozuvchi tranzaksiya o'quvchilarni bloklamaydi;
+//   - busy_timeout(5000) — band fayl qulfida darhol xato o'rniga 5s kutish;
+//   - _txlock=immediate — BeginTx "BEGIN IMMEDIATE" bajaradi: yozish qulfi
+//     tranzaksiya BOSHIDA olinadi, shuning uchun Tx.Lock NO-OP (qarang).
+func Open(path string) (*Engine, error) {
+	db, err := sql.Open("sqlite", dsn(path))
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: ochib bo'lmadi: %w", err)
+	}
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("sqlite: ping muvaffaqiyatsiz: %w", err)
+	}
+	return &Engine{db: db, cols: make(map[string]map[string]column)}, nil
+}
+
+// dsn — `file:` URI. Yo'l ichidagi `%`, `?`, `#` SQLite URI qoidasiga ko'ra
+// escape qilinadi: aks holda `#` fragment deb qirqiladi va Open MUVAFFAQIYATLI
+// qaytib, ma'lumot jim ravishda BOSHQA faylga yoziladi (2026-09-14'da
+// "Ҳисоб #1" papkasi bilan test orqali topilgan), `?` esa so'rov qismini
+// noto'g'ri joydan boshlaydi. `%` birinchi almashtiriladi (ikki marta
+// escape bo'lmasligi uchun).
+func dsn(path string) string {
+	escaped := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
+	return "file:" + escaped +
+		"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
+}
+
+// Close — ulanish poolini yopadi.
+func (e *Engine) Close() error { return e.db.Close() }
+
+// DB — pastki *sql.DB (ApplyDDL/Seed uchun; oddiy CRUD yo'lida ishlatilmaydi).
+func (e *Engine) DB() *sql.DB { return e.db }
+
+// ApplyDDL — GenerateDDL bayonotlarini BITTA tranzaksiyada bajaradi.
+func ApplyDDL(ctx context.Context, db *sql.DB, stmts []string) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return translateError(err)
+	}
+	for _, s := range stmts {
+		if _, err := tx.ExecContext(ctx, s); err != nil {
+			_ = tx.Rollback()
+			return translateError(err)
+		}
+	}
+	return translateError(tx.Commit())
+}
+
+// execQuerier — *sql.DB va *sql.Tx ikkalasi ham qondiradi (Engine va Tx bir
+// xil mantiqni qayta ishlatishi uchun, postgres paketidagi kabi).
+type execQuerier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// ---------------------------------------------------------------------------
+// Ustun turlari
+// ---------------------------------------------------------------------------
+
+type colKind uint8
+
+const (
+	kindText colKind = iota
+	kindInteger
+	kindBool
+	kindTimestamp
+	kindDecimal
+)
+
+type column struct {
+	kind      colKind
+	precision int32 // faqat kindDecimal
+	scale     int32 // faqat kindDecimal
+}
+
+// parseDeclType — e'lon qilingan tur matnini (ddl.go konstantalari) ustun
+// turiga aylantiradi. Noto'g'ri shakldagi DECIMAL_TEXT — xato (jim "text"ga
+// tushib qolsa, decimal himoyasi chetlab o'tilgan bo'lardi).
+func parseDeclType(decl string) (column, error) {
+	d := strings.ToUpper(strings.TrimSpace(decl))
+	switch {
+	case strings.HasPrefix(d, declDecimal):
+		args := strings.TrimSuffix(strings.TrimPrefix(d[len(declDecimal):], "("), ")")
+		parts := strings.Split(args, ",")
+		if len(parts) != 2 {
+			return column{}, fmt.Errorf("noto'g'ri decimal tur %q (kutilgan %s(p,s))", decl, declDecimal)
+		}
+		p, err1 := strconv.Atoi(strings.TrimSpace(parts[0]))
+		s, err2 := strconv.Atoi(strings.TrimSpace(parts[1]))
+		if err1 != nil || err2 != nil || p <= 0 || s < 0 || s > p {
+			return column{}, fmt.Errorf("noto'g'ri decimal tur %q (kutilgan %s(p,s))", decl, declDecimal)
+		}
+		return column{kind: kindDecimal, precision: int32(p), scale: int32(s)}, nil
+	case d == declTimestamp:
+		return column{kind: kindTimestamp}, nil
+	case d == declBoolean:
+		return column{kind: kindBool}, nil
+	case d == declInteger:
+		return column{kind: kindInteger}, nil
+	default:
+		return column{kind: kindText}, nil
+	}
+}
+
+// tableColumns — jadval ustunlari (nom -> tur), PRAGMA table_info orqali,
+// Engine bo'yicha keshlangan. Jadval topilmasa — xato (keshlanmaydi).
+func (e *Engine) tableColumns(ctx context.Context, q execQuerier, table string) (map[string]column, error) {
+	e.mu.RLock()
+	cached, ok := e.cols[table]
+	e.mu.RUnlock()
+	if ok {
+		return cached, nil
+	}
+
+	rows, err := q.QueryContext(ctx, "SELECT name, type FROM pragma_table_info(?)", table)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+	out := make(map[string]column)
+	for rows.Next() {
+		var name, decl string
+		if err := rows.Scan(&name, &decl); err != nil {
+			return nil, translateError(err)
+		}
+		col, err := parseDeclType(decl)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+		}
+		out[strings.ToLower(name)] = col
+	}
+	if err := rows.Err(); err != nil {
+		return nil, translateError(err)
+	}
+	if len(out) == 0 {
+		return nil, &Error{Op: "sql", Err: fmt.Errorf("jadval %q topilmadi", table)}
+	}
+
+	e.mu.Lock()
+	e.cols[table] = out
+	e.mu.Unlock()
+	return out, nil
+}
+
+func lookupColumn(cols map[string]column, table, name string) (column, error) {
+	col, ok := cols[sqliteColumnName(name)]
+	if !ok {
+		return column{}, fmt.Errorf("sqlite: %s: noma'lum ustun %q", table, name)
+	}
+	return col, nil
+}
+
+// toDBValue — Go qiymatini ustun turiga mos SQLite qiymatiga aylantiradi.
+func toDBValue(c column, v any) (any, error) {
+	if v == nil {
+		return nil, nil
+	}
+	switch c.kind {
+	case kindDecimal:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("decimal ustun uchun aniq o'nlik MATN kutiladi (float64 qabul qilinmaydi — AGENTS.md rule 1), olingan tur: %T", v)
+		}
+		d, err := decimal.NewFromString(s)
+		if err != nil {
+			return nil, fmt.Errorf("decimal matn tahlil qilinmadi (%q): %w", s, err)
+		}
+		// PostgreSQL NUMERIC(p,s) bilan bir xil: shkalagacha yumaloqlanadi,
+		// butun qism sig'imdan oshsa — rad etiladi.
+		d = d.Round(c.scale)
+		if d.Abs().GreaterThanOrEqual(decimal.New(1, c.precision-c.scale)) {
+			return nil, fmt.Errorf("decimal qiymat %q %s(%d,%d) sig'imidan oshadi", s, declDecimal, c.precision, c.scale)
+		}
+		return d.StringFixed(c.scale), nil
+	case kindTimestamp:
+		switch t := v.(type) {
+		case time.Time:
+			return formatTime(t), nil
+		case string:
+			parsed, err := time.Parse(time.RFC3339Nano, t)
+			if err != nil {
+				return nil, fmt.Errorf("vaqt matni RFC3339 sifatida tahlil qilinmadi (%q): %w", t, err)
+			}
+			return formatTime(parsed), nil
+		default:
+			return nil, fmt.Errorf("vaqt ustuni uchun time.Time kutiladi, olingan tur: %T", v)
+		}
+	case kindBool:
+		b, ok := v.(bool)
+		if !ok {
+			return nil, fmt.Errorf("bool ustun uchun bool kutiladi, olingan tur: %T", v)
+		}
+		return boolToInt(b), nil
+	default:
+		return v, nil
+	}
+}
+
+// fromDBValue — scan qilingan SQLite qiymatini Postgres backend beradigan
+// Go turiga qaytaradi (bool, time.Time, int64, string).
+func fromDBValue(c column, v any) (any, error) {
+	if b, ok := v.([]byte); ok {
+		v = string(b)
+	}
+	if v == nil {
+		return nil, nil
+	}
+	switch c.kind {
+	case kindBool:
+		switch x := v.(type) {
+		case int64:
+			return x != 0, nil
+		case bool:
+			return x, nil
+		}
+		return nil, fmt.Errorf("bool ustunda kutilmagan qiymat turi %T", v)
+	case kindTimestamp:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("vaqt ustunida kutilmagan qiymat turi %T", v)
+		}
+		t, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			return nil, fmt.Errorf("vaqt ustunidagi matn tahlil qilinmadi (%q): %w", s, err)
+		}
+		return t.UTC(), nil
+	case kindDecimal:
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("decimal ustunda matn bo'lmagan qiymat (%T) — float bilan yozilganmi?", v)
+		}
+		return s, nil
+	default:
+		return v, nil
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Insert / BulkInsert
+// ---------------------------------------------------------------------------
+
+func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
+	if e.totals[rec.Table] != nil || e.ledgerTotals[rec.Table] != nil {
+		// Jamlanmali registr: yozuv va jamlanma BIR tranzaksiyada.
+		tx, err := e.BeginTx(ctx)
+		if err != nil {
+			return err
+		}
+		if err := tx.BulkInsert(ctx, rec.Table, []storage.Record{rec}); err != nil {
+			_ = tx.Rollback(ctx)
+			return err
+		}
+		return tx.Commit(ctx)
+	}
+	return e.insertRecords(ctx, e.db, rec.Table, []storage.Record{rec})
+}
+
+// insertRecords — Insert va Tx.BulkInsert uchun umumiy yo'l. SQLite'da COPY
+// yo'q; jarayon ichidagi (in-process) drayver bo'lgani uchun tranzaksiya
+// ichida qator-baqator INSERT tarmoq round-trip'isiz arzon. Barcha recs bir
+// xil ustunlar to'plamiga ega bo'lishi shart (postgres BulkInsert kabi).
+// created_at/updated_at jadvalda bo'lsa va berilmagan bo'lsa — joriy vaqt.
+func (e *Engine) insertRecords(ctx context.Context, conn execQuerier, table string, recs []storage.Record) error {
+	if len(recs) == 0 {
+		return nil
+	}
+	cols, err := e.tableColumns(ctx, conn, table)
+	if err != nil {
+		return err
+	}
+
+	hasID := recs[0].ID != ""
+	fieldNames := sortedKeys2(recs[0].Fields)
+	colNames := make([]string, 0, len(fieldNames)+3)
+	fieldCols := make([]column, 0, len(fieldNames))
+	provided := make(map[string]bool, len(fieldNames))
+	if hasID {
+		colNames = append(colNames, colID)
+	}
+	for _, f := range fieldNames {
+		col, err := lookupColumn(cols, table, f)
+		if err != nil {
+			return err
+		}
+		name := sqliteColumnName(f)
+		colNames = append(colNames, name)
+		fieldCols = append(fieldCols, col)
+		provided[name] = true
+	}
+	autoTS := 0
+	for _, c := range []string{colCreatedAt, colUpdatedAt} {
+		if _, ok := cols[c]; ok && !provided[c] {
+			colNames = append(colNames, c)
+			autoTS++
+		}
+	}
+
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(colNames)), ", ")
+	q := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", table, strings.Join(colNames, ", "), placeholders)
+	now := formatTime(time.Now())
+
+	for _, r := range recs {
+		if (r.ID != "") != hasID || len(r.Fields) != len(fieldNames) {
+			return fmt.Errorf("sqlite: %q jadvaliga yozishda barcha yozuvlar bir xil ustunlar to'plamiga (id bor/yo'q) ega bo'lishi shart", table)
+		}
+		args := make([]any, 0, len(colNames))
+		if hasID {
+			args = append(args, r.ID)
+		}
+		for i, f := range fieldNames {
+			raw, ok := r.Fields[f]
+			if !ok {
+				return fmt.Errorf("sqlite: %q jadvaliga yozishda barcha yozuvlar bir xil ustunlar to'plamiga ega bo'lishi shart (%q yo'q)", table, f)
+			}
+			v, err := toDBValue(fieldCols[i], raw)
+			if err != nil {
+				return fmt.Errorf("sqlite: %s.%s: %w", table, sqliteColumnName(f), err)
+			}
+			args = append(args, v)
+		}
+		for i := 0; i < autoTS; i++ {
+			args = append(args, now)
+		}
+		if _, err := conn.ExecContext(ctx, q, args...); err != nil {
+			vals := make(map[string]any, len(colNames))
+			for i, n := range colNames {
+				vals[n] = args[i]
+			}
+			return explainFK(ctx, conn, table, vals, err)
+		}
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------------
+
+func (e *Engine) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
+	return e.updateRecord(ctx, e.db, table, id, fields, expectVersion)
+}
+
+// updateRecord — postgres.updateRecord bilan bir xil semantika (Append-Only
+// -> ErrAppendOnly, 0 qator: ErrNotFound yoki ErrStaleState).
+func (e *Engine) updateRecord(ctx context.Context, conn execQuerier, table, id string, fields map[string]any, expectVersion int64) error {
+	if isAppendOnly(table) {
+		return storage.ErrAppendOnly
+	}
+	if len(fields) == 0 {
+		return fmt.Errorf("sqlite: Update: fields bo'sh")
+	}
+	cols, err := e.tableColumns(ctx, conn, table)
+	if err != nil {
+		return err
+	}
+
+	keys := sortedKeys2(fields)
+	setParts := make([]string, 0, len(keys)+2)
+	args := make([]any, 0, len(keys)+3)
+	for _, k := range keys {
+		col, err := lookupColumn(cols, table, k)
+		if err != nil {
+			return err
+		}
+		v, err := toDBValue(col, fields[k])
+		if err != nil {
+			return fmt.Errorf("sqlite: %s.%s: %w", table, sqliteColumnName(k), err)
+		}
+		setParts = append(setParts, sqliteColumnName(k)+" = ?")
+		args = append(args, v)
+	}
+	if _, ok := cols[colVersion]; ok {
+		setParts = append(setParts, colVersion+" = "+colVersion+" + 1")
+	} else if expectVersion >= 0 {
+		return fmt.Errorf("sqlite: Update: %q jadvalida %q ustuni yo'q — expectVersion ishlatib bo'lmaydi", table, colVersion)
+	}
+	if _, ok := cols[colUpdatedAt]; ok {
+		setParts = append(setParts, colUpdatedAt+" = ?")
+		args = append(args, formatTime(time.Now()))
+	}
+
+	where := colID + " = ?"
+	args = append(args, id)
+	if expectVersion >= 0 {
+		where += " AND " + colVersion + " = ?"
+		args = append(args, expectVersion)
+	}
+
+	res, err := conn.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET %s WHERE %s", table, strings.Join(setParts, ", "), where), args...)
+	if err != nil {
+		vals := make(map[string]any, len(keys))
+		for i, k := range keys {
+			vals[sqliteColumnName(k)] = args[i]
+		}
+		return explainFK(ctx, conn, table, vals, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return translateError(err)
+	}
+	if n > 0 {
+		return nil
+	}
+
+	var one int
+	qerr := conn.QueryRowContext(ctx, fmt.Sprintf("SELECT 1 FROM %s WHERE %s = ?", table, colID), id).Scan(&one)
+	switch {
+	case errors.Is(qerr, sql.ErrNoRows):
+		return storage.ErrNotFound
+	case qerr != nil:
+		return translateError(qerr)
+	case expectVersion >= 0:
+		return storage.ErrStaleState
+	default:
+		return storage.ErrNotFound
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Find / DeleteWhere
+// ---------------------------------------------------------------------------
+
+// buildWhere — shartlarni "col op ? AND ..." bo'lagiga aylantiradi, qiymatlarni
+// ustun turi bo'yicha konvertatsiya qilib. Decimal ustunda faqat tenglik
+// operatorlari (Engine doc-izohi).
+func buildWhere(table string, cols map[string]column, conds []storage.Condition) (string, []any, error) {
+	var where []string
+	var args []any
+	for _, c := range conds {
+		if c.Op == storage.OpContains {
+			sv, ok := c.Value.(string)
+			if !ok {
+				return "", nil, fmt.Errorf("sqlite: OpContains qiymati matn bo'lishi kerak")
+			}
+			if _, err := lookupColumn(cols, table, c.Column); err != nil {
+				return "", nil, err
+			}
+			where = append(where, fmt.Sprintf("instr(irm_lower(%s), irm_lower(?)) > 0", sqliteColumnName(c.Column)))
+			args = append(args, sv)
+			continue
+		}
+		if c.Op == storage.OpJSONHas {
+			kv, ok := c.Value.([2]any)
+			key, isStr := kv[0].(string)
+			if !ok || !isStr {
+				return "", nil, fmt.Errorf("sqlite: OpJSONHas qiymati [2]any{kalit, qiymat} bo'lishi kerak")
+			}
+			if _, err := lookupColumn(cols, table, c.Column); err != nil {
+				return "", nil, err
+			}
+			val := kv[1]
+			if b, isBool := val.(bool); isBool { // json_extract true/false -> 1/0
+				val = int64(0)
+				if b {
+					val = int64(1)
+				}
+			}
+			jp, _ := json.Marshal(key)
+			where = append(where, fmt.Sprintf("json_extract(%s, ?) = ?", sqliteColumnName(c.Column)))
+			args = append(args, "$."+string(jp), val)
+			continue
+		}
+		if c.Op == storage.OpAnyOf {
+			subs, ok := c.Value.([]storage.Condition)
+			if !ok || len(subs) == 0 {
+				return "", nil, fmt.Errorf("sqlite: OpAnyOf qiymati bo'sh bo'lmagan []Condition bo'lishi kerak")
+			}
+			var parts []string
+			for _, sc := range subs {
+				sql, sargs, err := buildWhere(table, cols, []storage.Condition{sc})
+				if err != nil {
+					return "", nil, err
+				}
+				parts = append(parts, sql)
+				args = append(args, sargs...)
+			}
+			where = append(where, "("+strings.Join(parts, " OR ")+")")
+			continue
+		}
+		col, err := lookupColumn(cols, table, c.Column)
+		if err != nil {
+			return "", nil, err
+		}
+		name := sqliteColumnName(c.Column)
+		var op string
+		switch c.Op {
+		case storage.OpEq:
+			op = "="
+		case storage.OpNeq:
+			op = "<>"
+		case storage.OpGt:
+			op = ">"
+		case storage.OpGte:
+			op = ">="
+		case storage.OpLt:
+			op = "<"
+		case storage.OpLte:
+			op = "<="
+		case storage.OpIn:
+			vals, err := inValues(c.Value)
+			if err != nil {
+				return "", nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+			}
+			if len(vals) == 0 {
+				where = append(where, "1 = 0")
+				continue
+			}
+			for _, v := range vals {
+				dv, err := toDBValue(col, v)
+				if err != nil {
+					return "", nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+				}
+				args = append(args, dv)
+			}
+			where = append(where, fmt.Sprintf("%s IN (%s)", name, strings.TrimSuffix(strings.Repeat("?, ", len(vals)), ", ")))
+			continue
+		default:
+			return "", nil, fmt.Errorf("sqlite: noma'lum Op: %v", c.Op)
+		}
+		if col.kind == kindDecimal && c.Op != storage.OpEq && c.Op != storage.OpNeq {
+			return "", nil, fmt.Errorf("sqlite: %s.%s: decimal ustunda faqat tenglik shartlari qo'llab-quvvatlanadi (matn solishtirishi sonli tartib bermaydi)", table, name)
+		}
+		dv, err := toDBValue(col, c.Value)
+		if err != nil {
+			return "", nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+		}
+		where = append(where, fmt.Sprintf("%s %s ?", name, op))
+		args = append(args, dv)
+	}
+	return strings.Join(where, " AND "), args, nil
+}
+
+func inValues(v any) ([]any, error) {
+	switch x := v.(type) {
+	case []any:
+		return x, nil
+	case []string:
+		out := make([]any, len(x))
+		for i, s := range x {
+			out[i] = s
+		}
+		return out, nil
+	case []int64:
+		out := make([]any, len(x))
+		for i, n := range x {
+			out[i] = n
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("OpIn qiymati slice bo'lishi kerak, olingan tur: %T", v)
+	}
+}
+
+func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, error) {
+	if q.Limit < 0 || q.Offset < 0 {
+		return nil, fmt.Errorf("sqlite: Find: Limit/Offset manfiy bo'lishi mumkin emas (Limit=%d, Offset=%d)", q.Limit, q.Offset)
+	}
+	if q.Offset > 0 && len(q.OrderBy) == 0 {
+		return nil, fmt.Errorf("sqlite: Find: Offset OrderBy'siz berildi — tartibsiz so'rovda sahifa aniqlanmagan (qarang storage.Query doc-izohi)")
+	}
+	cols, err := e.tableColumns(ctx, e.db, q.Table)
+	if err != nil {
+		return nil, err
+	}
+	whereClause, args, err := buildWhere(q.Table, cols, q.Where)
+	if err != nil {
+		return nil, err
+	}
+
+	query := "SELECT * FROM " + q.Table
+	if whereClause != "" {
+		query += " WHERE " + whereClause
+	}
+	if len(q.OrderBy) > 0 {
+		order := make([]string, len(q.OrderBy))
+		for i, c := range q.OrderBy {
+			col, err := lookupColumn(cols, q.Table, c)
+			if err != nil {
+				return nil, err
+			}
+			if col.kind == kindDecimal {
+				return nil, fmt.Errorf("sqlite: Find: %s.%s: decimal ustun bo'yicha ORDER BY qo'llab-quvvatlanmaydi (matn tartibi sonli emas)", q.Table, c)
+			}
+			dir := ""
+			if q.OrderDesc {
+				dir = " DESC"
+			}
+			order[i] = sqliteColumnName(c) + dir
+			if col.kind == kindText && !sqliteTechnicalOrderCol[c] {
+				// Matn ustuni (B37, 2026-12-01): registrga sezgir emas, Unicode (kirill ham) — PostgreSQL
+				// tartibiga yaqin; teng bo'lsa asl qiymat bo'yicha (barqaror). Texnik ustunlar (id ...) indeks bilan.
+				order[i] = "irm_lower(" + sqliteColumnName(c) + ")" + dir + ", " + order[i]
+			}
+		}
+		query += " ORDER BY " + strings.Join(order, ", ")
+	}
+	switch {
+	case q.Limit > 0:
+		query += fmt.Sprintf(" LIMIT %d", q.Limit)
+	case q.Offset > 0:
+		// SQLite OFFSET'ni faqat LIMIT bilan qabul qiladi; -1 — cheksiz.
+		query += " LIMIT -1"
+	}
+	if q.Offset > 0 {
+		query += fmt.Sprintf(" OFFSET %d", q.Offset)
+	}
+
+	rows, err := e.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+	return scanRecords(rows, q.Table)
+}
+
+// Count - q.Where shartiga mos qatorlar soni (B38). Limit/Offset/OrderBy e'tiborga olinmaydi.
+func (e *Engine) Count(ctx context.Context, q storage.Query) (int64, error) {
+	cols, err := e.tableColumns(ctx, e.db, q.Table)
+	if err != nil {
+		return 0, err
+	}
+	whereClause, args, err := buildWhere(q.Table, cols, q.Where)
+	if err != nil {
+		return 0, err
+	}
+	query := "SELECT COUNT(*) FROM " + q.Table
+	if whereClause != "" {
+		query += " WHERE " + whereClause
+	}
+	var n int64
+	if err := e.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, translateError(err)
+	}
+	return n, nil
+}
+
+func scanRecords(rows *sql.Rows, table string) ([]storage.Record, error) {
+	cts, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, translateError(err)
+	}
+	names := make([]string, len(cts))
+	kinds := make([]column, len(cts))
+	for i, ct := range cts {
+		names[i] = strings.ToLower(ct.Name())
+		col, err := parseDeclType(ct.DatabaseTypeName())
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: %s.%s: %w", table, names[i], err)
+		}
+		kinds[i] = col
+	}
+
+	var out []storage.Record
+	for rows.Next() {
+		raw := make([]any, len(cts))
+		ptrs := make([]any, len(cts))
+		for i := range raw {
+			ptrs[i] = &raw[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, translateError(err)
+		}
+		rec := storage.Record{Table: table, Fields: make(map[string]any, len(cts))}
+		for i, name := range names {
+			v, err := fromDBValue(kinds[i], raw[i])
+			if err != nil {
+				return nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+			}
+			if name == colID {
+				rec.ID, _ = v.(string)
+				continue
+			}
+			rec.Fields[name] = v
+		}
+		out = append(out, rec)
+	}
+	return out, translateError(rows.Err())
+}
+
+// isAppendOnly — postgres paketidagi bilan bir xil nomlash konvensiyasi.
+// 2026-09-14: `info_` (ma'lumot registri) ham — qarang info.go.
+func isAppendOnly(table string) bool {
+	return strings.HasPrefix(table, "register_") || strings.HasPrefix(table, "ledger_") || strings.HasPrefix(table, "info_") || strings.HasPrefix(table, "calc_") || strings.HasPrefix(table, "sys_")
+}
+
+// assertDeleteAllowed — postgres paketidagi bilan AYNAN bir xil qoida
+// (AGENTS.md rule 8): Append-Only jadvalda faqat recorder_id tengligiga
+// toraytirilgan o'chirish; bo'sh where — hech qaysi jadvalda.
+func assertDeleteAllowed(table string, where []storage.Condition) error {
+	if len(where) == 0 {
+		return fmt.Errorf("sqlite: DeleteWhere: where bo'sh — butun jadvalni o'chirish taqiqlangan")
+	}
+	if !isAppendOnly(table) {
+		return nil
+	}
+	hasRecorderEq := false
+	for _, c := range where {
+		col := sqliteColumnName(c.Column)
+		if col != colRecorderID && col != colRecorderType {
+			return storage.ErrAppendOnly
+		}
+		if col == colRecorderID && c.Op == storage.OpEq {
+			hasRecorderEq = true
+		}
+	}
+	if !hasRecorderEq {
+		return storage.ErrAppendOnly
+	}
+	return nil
+}
+
+func (e *Engine) deleteWhere(ctx context.Context, conn execQuerier, table string, where []storage.Condition) (int64, error) {
+	if err := assertDeleteAllowed(table, where); err != nil {
+		return 0, err
+	}
+	cols, err := e.tableColumns(ctx, conn, table)
+	if err != nil {
+		return 0, err
+	}
+	clause, args, err := buildWhere(table, cols, where)
+	if err != nil {
+		return 0, err
+	}
+	res, err := conn.ExecContext(ctx, "DELETE FROM "+table+" WHERE "+clause, args...)
+	if err != nil {
+		return 0, translateError(err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, translateError(err)
+	}
+	return n, nil
+}
+
+// ---------------------------------------------------------------------------
+// Balanslar
+// ---------------------------------------------------------------------------
+
+// sumExpr — resurs ustuni uchun ANIQ yig'indi ifodasi. Decimal: yozishda
+// qiymat HAR DOIM StringFixed(scale) ko'rinishiga keltirilgani (toDBValue)
+// sababli nuqtani olib tashlash qiymatni 10^scale marta kattalashtirilgan
+// butun songa aylantiradi ("-2.500" -> -2500) — SQLite'ning int64 SUM'i
+// aniq, to'lib ketsa esa "integer overflow" XATOSI beradi (jim float emas).
+// SUM(TEXT) to'g'ridan-to'g'ri ISHLATILMAYDI — u float qaytaradi.
+func sumExpr(table, name string, col column) (string, error) {
+	switch col.kind {
+	case kindDecimal:
+		return fmt.Sprintf("SUM(CAST(REPLACE(%s, '.', '') AS INTEGER))", name), nil
+	case kindInteger:
+		return fmt.Sprintf("SUM(%s)", name), nil
+	default:
+		return "", fmt.Errorf("sqlite: %s.%s: yig'indi faqat decimal/int ustun uchun", table, name)
+	}
+}
+
+// signedSumExpr — registr resursi uchun yo'nalish bo'yicha ishoralangan ANIQ
+// yig'indi: receipt = +, expense = − (2026-09-19). Butun-son arifmetikasi
+// (scalarExpr) — float yo'q.
+func signedSumExpr(table, name string, col column) (string, error) {
+	inner, err := scalarExpr(table, name, col)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("SUM(CASE WHEN %s = 'receipt' THEN %s ELSE -(%s) END)", colMovementKind, inner, inner), nil
+}
+
+// scaledDecimal — sumExpr natijasini (int64 yoki NULL) decimal'ga qaytaradi.
+func scaledDecimal(v any, col column) (decimal.Decimal, bool, error) {
+	if v == nil {
+		return decimal.Zero, false, nil
+	}
+	n, ok := v.(int64)
+	if !ok {
+		return decimal.Zero, false, fmt.Errorf("yig'indi natijasi kutilmagan turda: %T", v)
+	}
+	if col.kind == kindDecimal {
+		return decimal.New(n, -col.scale), true, nil
+	}
+	return decimal.New(n, 0), true, nil
+}
+
+func formatDecimal(d decimal.Decimal, col column) string {
+	if col.kind == kindDecimal {
+		return d.StringFixed(col.scale)
+	}
+	return d.String()
+}
+
+func (e *Engine) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
+	return e.batchGetBalances(ctx, e.db, q)
+}
+
+func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq storage.BalanceQuery) (map[string]storage.Balance, error) {
+	if len(bq.Keys) == 0 {
+		return map[string]storage.Balance{}, nil
+	}
+	if len(bq.Resources) == 0 {
+		return nil, fmt.Errorf("sqlite: BatchGetBalances: Resources bo'sh")
+	}
+	dimNames := sortedKeys2(bq.Keys[0].Dims)
+	if len(dimNames) == 0 {
+		return nil, fmt.Errorf("sqlite: BatchGetBalances: kalitda o'lchov yo'q")
+	}
+	for _, k := range bq.Keys {
+		if !sameKeySet(dimNames, k.Dims) {
+			return nil, fmt.Errorf("sqlite: BatchGetBalances: barcha kalitlar bir xil o'lchov to'plamiga ega bo'lishi kerak")
+		}
+	}
+
+	table := RegisterTable(bq.Register)
+	cols, err := e.tableColumns(ctx, conn, table)
+	if err != nil {
+		return nil, err
+	}
+	dimCols := make([]string, len(dimNames))
+	dimKinds := make([]column, len(dimNames))
+	for i, n := range dimNames {
+		col, err := lookupColumn(cols, table, n)
+		if err != nil {
+			return nil, err
+		}
+		dimCols[i] = sqliteColumnName(n)
+		dimKinds[i] = col
+	}
+	resCols := make([]string, len(bq.Resources))
+	resKinds := make([]column, len(bq.Resources))
+	for i, r := range bq.Resources {
+		col, err := lookupColumn(cols, table, r)
+		if err != nil {
+			return nil, err
+		}
+		resCols[i], resKinds[i] = sqliteColumnName(r), col
+	}
+
+	var condArgs []any
+	tuples := make([]string, len(bq.Keys))
+	for ki, k := range bq.Keys {
+		for di, dn := range dimNames {
+			v, err := toDBValue(dimKinds[di], k.Dims[dn])
+			if err != nil {
+				return nil, fmt.Errorf("sqlite: BatchGetBalances: %s.%s: %w", table, dimCols[di], err)
+			}
+			condArgs = append(condArgs, v)
+		}
+		tuples[ki] = "(" + strings.TrimSuffix(strings.Repeat("?, ", len(dimNames)), ", ") + ")"
+	}
+	var cond string
+	if len(dimCols) == 1 {
+		cond = fmt.Sprintf("%s IN (%s)", dimCols[0], strings.TrimSuffix(strings.Repeat("?, ", len(bq.Keys)), ", "))
+	} else {
+		cond = fmt.Sprintf("(%s) IN (VALUES %s)", strings.Join(dimCols, ", "), strings.Join(tuples, ", "))
+	}
+
+	plan, err := planBalance(e.totals[table], table, dimCols, resCols, resKinds, cond, condArgs, bq.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := scanBalanceRows(ctx, conn, balanceSQL(plan, dimCols, false, ""), plan.args, dimNames, dimKinds, bq.Resources, resKinds, table)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]storage.Balance, len(bq.Keys))
+	for _, r := range rows {
+		out[(storage.BalanceKey{Dims: r.Dims}).Hash()] = storage.Balance{Resources: r.Resources}
+	}
+	return out, nil
+}
+
+// balancePlan — qoldiq o'qish rejasi (postgres bilan bir xil g'oya): manba —
+// harakatlar jadvali ("lyotda") yoki jamlanma (AsOf bilan: oldingi oylar
+// jamlanmasi UNION ALL oy dumi harakatlardan). sums — TAYYOR aggregat
+// ifodalar (aniq butun son yig'indisi); generator (balanceSQL) YAGONA.
+type balancePlan struct {
+	from  string
+	where string
+	sums  []string
+	args  []any
+}
+
+// planBalance — cond/condArgs: o'lchovlar bo'yicha tayyor shart ("?" belgilari
+// bilan) va uning argumentlari; asOf nil bo'lsa cheklovsiz.
+func planBalance(tt *sqlTotals, table string, dimCols, resCols []string, resKinds []column, cond string, condArgs []any, asOf *time.Time) (balancePlan, error) {
+	scalars := make([]string, len(resCols))
+	for i, c := range resCols {
+		sc, err := scalarExpr(table, c, resKinds[i])
+		if err != nil {
+			return balancePlan{}, err
+		}
+		scalars[i] = sc
+	}
+	if tt == nil {
+		sums := make([]string, len(resCols))
+		for i, c := range resCols {
+			expr, err := signedSumExpr(table, c, resKinds[i])
+			if err != nil {
+				return balancePlan{}, err
+			}
+			sums[i] = expr
+		}
+		where, args := cond, append([]any{}, condArgs...)
+		if asOf != nil {
+			w := colPeriod + " <= ?"
+			if where != "" {
+				where += " AND " + w
+			} else {
+				where = w
+			}
+			args = append(args, formatTime(*asOf))
+		}
+		return balancePlan{from: table, where: where, sums: sums, args: args}, nil
+	}
+	if asOf == nil {
+		sums := make([]string, len(resCols))
+		for i := range resCols {
+			sums[i] = "SUM(" + scalars[i] + ")"
+		}
+		return balancePlan{from: tt.totalsTable, where: cond, sums: sums, args: append([]any{}, condArgs...)}, nil
+	}
+	andCond := ""
+	if cond != "" {
+		andCond = " AND " + cond
+	}
+	priorCols := append([]string{}, dimCols...)
+	tailCols := append([]string{}, dimCols...)
+	sums := make([]string, len(resCols))
+	for i, c := range resCols {
+		priorCols = append(priorCols, scalars[i]+" AS "+c)
+		tailCols = append(tailCols, fmt.Sprintf("CASE WHEN %s = 'receipt' THEN %s ELSE -(%s) END AS %s", colMovementKind, scalars[i], scalars[i], c))
+		sums[i] = "SUM(" + c + ")"
+	}
+	from := fmt.Sprintf("(SELECT %s FROM %s WHERE %s < ?%s UNION ALL SELECT %s FROM %s WHERE %s >= ? AND %s <= ?%s) u",
+		strings.Join(priorCols, ", "), tt.totalsTable, totalsMonthCol, andCond,
+		strings.Join(tailCols, ", "), table, colPeriod, colPeriod, andCond)
+	// "?" tartibi: prior (oy kaliti, cond), tail (oy boshi, moment, cond).
+	args := []any{storage.TotalsMonthKey(*asOf)}
+	args = append(args, condArgs...)
+	args = append(args, formatTime(storage.TotalsMonthStart(*asOf)), formatTime(*asOf))
+	args = append(args, condArgs...)
+	return balancePlan{from: from, sums: sums, args: args}, nil
+}
+
+// balanceSQL — qoldiq generatori: BatchGetBalances ham, ListBalances ham shu
+// funksiya orqali SQL quradi (Ibrohim qarori 2026-09-19: bitta generator).
+// where va tail (ORDER BY/LIMIT/OFFSET) bo'sh bo'lishi mumkin.
+func balanceSQL(p balancePlan, dimCols []string, hideZero bool, tail string) string {
+	sel := append([]string{}, dimCols...)
+	var nonZero []string
+	for _, e := range p.sums {
+		sel = append(sel, e)
+		nonZero = append(nonZero, e+" <> 0")
+	}
+	q := fmt.Sprintf("SELECT %s FROM %s", strings.Join(sel, ", "), p.from)
+	if p.where != "" {
+		q += " WHERE " + p.where
+	}
+	if len(dimCols) > 0 {
+		q += " GROUP BY " + strings.Join(dimCols, ", ")
+	}
+	if hideZero {
+		q += " HAVING " + strings.Join(nonZero, " OR ")
+	}
+	return q + tail
+}
+
+// scanBalanceRows — balanceSQL natijasini o'qiydi.
+func scanBalanceRows(ctx context.Context, conn execQuerier, query string, args []any, dimNames []string, dimKinds []column, resNames []string, resKinds []column, table string) ([]storage.BalanceRow, error) {
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+
+	var out []storage.BalanceRow
+	for rows.Next() {
+		raw := make([]any, len(dimNames)+len(resNames))
+		ptrs := make([]any, len(raw))
+		for i := range raw {
+			ptrs[i] = &raw[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			return nil, translateError(err)
+		}
+		dims := make(map[string]any, len(dimNames))
+		for i, n := range dimNames {
+			v, err := fromDBValue(dimKinds[i], raw[i])
+			if err != nil {
+				return nil, fmt.Errorf("sqlite: balans: %s.%s: %w", table, n, err)
+			}
+			dims[n] = v
+		}
+		res := make(map[string]string, len(resNames))
+		for i, r := range resNames {
+			d, _, err := scaledDecimal(raw[len(dimNames)+i], resKinds[i])
+			if err != nil {
+				return nil, fmt.Errorf("sqlite: balans: %s.%s: %w", table, r, err)
+			}
+			res[r] = formatDecimal(d, resKinds[i])
+		}
+		out = append(out, storage.BalanceRow{Dims: dims, Resources: res})
+	}
+	return out, translateError(rows.Err())
+}
+
+// ListBalances — registr qoldiqlari o'lchov kalitlari bo'yicha sahifalab (qarang
+// storage.ListBalancesQuery). Tartib — o'lchovlar (to'liq, barqaror sahifalash).
+func (e *Engine) ListBalances(ctx context.Context, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
+	return e.listBalances(ctx, e.db, lq)
+}
+
+func (e *Engine) listBalances(ctx context.Context, conn execQuerier, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
+	if len(lq.Resources) == 0 {
+		return nil, fmt.Errorf("sqlite: ListBalances: Resources bo'sh")
+	}
+	if lq.Limit < 0 || lq.Offset < 0 {
+		return nil, fmt.Errorf("sqlite: ListBalances: Limit/Offset manfiy bo'lishi mumkin emas")
+	}
+	table := RegisterTable(lq.Register)
+	cols, err := e.tableColumns(ctx, conn, table)
+	if err != nil {
+		return nil, err
+	}
+	dimCols := make([]string, len(lq.Dimensions))
+	dimKinds := make([]column, len(lq.Dimensions))
+	kindOf := map[string]column{}
+	for i, n := range lq.Dimensions {
+		col, err := lookupColumn(cols, table, n)
+		if err != nil {
+			return nil, err
+		}
+		dimCols[i], dimKinds[i] = sqliteColumnName(n), col
+		kindOf[n] = col
+	}
+	resCols := make([]string, len(lq.Resources))
+	resKinds := make([]column, len(lq.Resources))
+	for i, r := range lq.Resources {
+		col, err := lookupColumn(cols, table, r)
+		if err != nil {
+			return nil, err
+		}
+		resCols[i], resKinds[i] = sqliteColumnName(r), col
+	}
+
+	var condArgs []any
+	var conds []string
+	filterNames := make([]string, 0, len(lq.Filter))
+	for n := range lq.Filter {
+		filterNames = append(filterNames, n)
+	}
+	sort.Strings(filterNames)
+	for _, n := range filterNames {
+		col, ok := kindOf[n]
+		if !ok {
+			return nil, fmt.Errorf("sqlite: ListBalances: filtr %q registr o'lchovi emas", n)
+		}
+		v, err := toDBValue(col, lq.Filter[n])
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: ListBalances: %s.%s: %w", table, n, err)
+		}
+		condArgs = append(condArgs, v)
+		conds = append(conds, sqliteColumnName(n)+" = ?")
+	}
+	plan, err := planBalance(totalsForList(e.totals[table], lq.AsOf, lq.Limit), table, dimCols, resCols, resKinds, strings.Join(conds, " AND "), condArgs, lq.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	tail := ""
+	if len(dimCols) > 0 {
+		tail = " ORDER BY " + strings.Join(dimCols, ", ")
+	}
+	switch {
+	case lq.Limit > 0:
+		tail += fmt.Sprintf(" LIMIT %d", lq.Limit)
+		if lq.Offset > 0 {
+			tail += fmt.Sprintf(" OFFSET %d", lq.Offset)
+		}
+	case lq.Offset > 0:
+		tail += fmt.Sprintf(" LIMIT -1 OFFSET %d", lq.Offset)
+	}
+	return scanBalanceRows(ctx, conn, balanceSQL(plan, dimCols, lq.HideZero, tail), plan.args, lq.Dimensions, dimKinds, lq.Resources, resKinds, table)
+}
+
+func sameKeySet(names []string, m map[string]any) bool {
+	if len(names) != len(m) {
+		return false
+	}
+	for _, n := range names {
+		if _, ok := m[n]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// ---------------------------------------------------------------------------
+// Transaction
+// ---------------------------------------------------------------------------
+
+func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	return &sqliteTx{e: e, tx: tx}, nil
+}
+
+type sqliteTx struct {
+	e  *Engine
+	tx *sql.Tx
+}
+
+// Lock — SQLite'da NO-OP (ROADMAP.md §2.3 tahlili, endi amalda): Open'dagi
+// _txlock=immediate tufayli har bir tranzaksiya "BEGIN IMMEDIATE" bilan
+// boshlanadi va fayl darajasidagi YAGONA yozish qulfini darhol oladi —
+// ikkinchi yozuvchi tranzaksiya BeginTx'da (busy_timeout doirasida) kutadi.
+// Demak ikki tranzaksiya bir vaqtda kalitlar ustida ishlashi jismonan
+// mumkin emas, Deterministic Lock Ordering (kalitlar orasidagi tartib) bu
+// backend uchun mavzusiz; micro-check (Tx.BatchGetBalances) esa baribir
+// shu tranzaksiya ichida ishlaydi.
+func (t *sqliteTx) Lock(ctx context.Context, keys []storage.LockKey) error { return nil }
+
+func (t *sqliteTx) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
+	return t.e.batchGetBalances(ctx, t.tx, q)
+}
+
+// ListBalances — storage.Tx: Engine.ListBalances bilan bir xil SQL, USHBU tranzaksiya ichida.
+func (t *sqliteTx) ListBalances(ctx context.Context, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
+	return t.e.listBalances(ctx, t.tx, lq)
+}
+
+func (t *sqliteTx) BulkInsert(ctx context.Context, table string, recs []storage.Record) error {
+	if err := t.e.insertRecords(ctx, t.tx, table, recs); err != nil {
+		return err
+	}
+	if tt := t.e.totals[table]; tt != nil {
+		// Jamlanma harakatlar bilan BIR tranzaksiyada (delta).
+		return tt.applyRecords(ctx, t.tx, recs, +1)
+	}
+	if lt := t.e.ledgerTotals[table]; lt != nil {
+		return lt.applyRecords(ctx, t.tx, recs, +1)
+	}
+	return nil
+}
+
+func (t *sqliteTx) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
+	return t.e.updateRecord(ctx, t.tx, table, id, fields, expectVersion)
+}
+
+func (t *sqliteTx) DeleteWhere(ctx context.Context, table string, where []storage.Condition) (int64, error) {
+	if tt := t.e.totals[table]; tt != nil {
+		return t.e.deleteWithTotals(ctx, t.tx, tt, table, where)
+	}
+	if lt := t.e.ledgerTotals[table]; lt != nil {
+		return t.e.deleteWithLedgerTotals(ctx, t.tx, lt, table, where)
+	}
+	return t.e.deleteWhere(ctx, t.tx, table, where)
+}
+
+// HasLaterMovement — postgres tengdoshi bilan bir xil so'rov mantig'i;
+// period solishtirishi qat'iy formatlangan matn ustida (timeLayout).
+func (t *sqliteTx) HasLaterMovement(ctx context.Context, checks []storage.LaterMovementCheck) ([]storage.LaterMovement, error) {
+	out := make([]storage.LaterMovement, len(checks))
+	for i, c := range checks {
+		table := RegisterTable(c.Register)
+		cols, err := t.e.tableColumns(ctx, t.tx, table)
+		if err != nil {
+			return nil, err
+		}
+		var conds []string
+		var args []any
+		for _, n := range sortedKeys2(c.Key.Dims) {
+			col, err := lookupColumn(cols, table, n)
+			if err != nil {
+				return nil, err
+			}
+			v, err := toDBValue(col, c.Key.Dims[n])
+			if err != nil {
+				return nil, fmt.Errorf("sqlite: HasLaterMovement: %s.%s: %w", table, n, err)
+			}
+			conds = append(conds, sqliteColumnName(n)+" = ?")
+			args = append(args, v)
+		}
+		conds = append(conds, colRecorderID+" <> ?", colPeriod+" > ?")
+		args = append(args, c.ExcludeRecorderID, formatTime(c.AfterPeriod))
+
+		q := fmt.Sprintf("SELECT %s FROM %s WHERE %s LIMIT 1", colRecorderID, table, strings.Join(conds, " AND "))
+		var blockingID string
+		err = t.tx.QueryRowContext(ctx, q, args...).Scan(&blockingID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			out[i] = storage.LaterMovement{Found: false}
+		case err != nil:
+			return nil, fmt.Errorf("sqlite: HasLaterMovement (registr %q): %w", c.Register, translateError(err))
+		default:
+			out[i] = storage.LaterMovement{Found: true, BlockingRecorderID: blockingID}
+		}
+	}
+	return out, nil
+}
+
+// HasLaterLedgerEntry — postgres tengdoshidan yagona farq: subconto tengligi
+// JSONB strukturaviy tengligi emas, KANONIK JSON matni tengligi (ddl.go,
+// 3-band) — posting.marshalSubconto ham, bu yer ham encoding/json.Marshal
+// (map kalitlari alifbo tartibida, ixcham) ishlatadi.
+func (t *sqliteTx) HasLaterLedgerEntry(ctx context.Context, checks []storage.LaterLedgerEntryCheck) ([]storage.LaterMovement, error) {
+	out := make([]storage.LaterMovement, len(checks))
+	for i, c := range checks {
+		table := LedgerTable(c.Ledger)
+		subconto := c.Subconto
+		if subconto == nil {
+			subconto = map[string]string{}
+		}
+		subJSON, err := json.Marshal(subconto)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: HasLaterLedgerEntry (ledger %q): subconto seriализация xatosi: %w", c.Ledger, err)
+		}
+		q := fmt.Sprintf(
+			`SELECT %s FROM %s WHERE ((debit_account = ? AND subconto_dt = ?) OR (credit_account = ? AND subconto_ct = ?)) AND %s <> ? AND %s > ? LIMIT 1`,
+			colRecorderID, table, colRecorderID, colPeriod,
+		)
+		var blockingID string
+		err = t.tx.QueryRowContext(ctx, q, c.Account, string(subJSON), c.Account, string(subJSON), c.ExcludeRecorderID, formatTime(c.AfterPeriod)).Scan(&blockingID)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			out[i] = storage.LaterMovement{Found: false}
+		case err != nil:
+			return nil, fmt.Errorf("sqlite: HasLaterLedgerEntry (ledger %q): %w", c.Ledger, translateError(err))
+		default:
+			out[i] = storage.LaterMovement{Found: true, BlockingRecorderID: blockingID}
+		}
+	}
+	return out, nil
+}
+
+// NextNumber — postgres tengdoshi bilan bir xil semantika (UPSERT +
+// RETURNING; SQLite 3.35+). Qulflash alohida kerak emas: yozuv tranzaksiyasi
+// SQLite'da baribir yagona (BEGIN IMMEDIATE, qarang Tx.Lock izohi).
+func (t *sqliteTx) NextNumber(ctx context.Context, docType, periodKey string) (int64, error) {
+	const q = `INSERT INTO ` + docNumberTable + ` (doc_type, period_key, last_no)
+VALUES (?, ?, 1)
+ON CONFLICT (doc_type, period_key) DO UPDATE SET last_no = last_no + 1
+RETURNING last_no`
+	var n int64
+	if err := t.tx.QueryRowContext(ctx, q, docType, periodKey).Scan(&n); err != nil {
+		return 0, fmt.Errorf("sqlite: NextNumber (%s/%s): %w", docType, periodKey, translateError(err))
+	}
+	return n, nil
+}
+
+func (t *sqliteTx) Commit(ctx context.Context) error   { return translateError(t.tx.Commit()) }
+func (t *sqliteTx) Rollback(ctx context.Context) error { return translateError(t.tx.Rollback()) }
+
+// sqliteTechnicalOrderCol — tartiblashda asl (binar) ko'rinishi qoladigan texnik ustunlar (indeks ishlatilsin).
+var sqliteTechnicalOrderCol = map[string]bool{"id": true, "doc_id": true, "recorder_id": true, "recorder_type": true, "period": true, "created_at": true, "updated_at": true, "month": true}

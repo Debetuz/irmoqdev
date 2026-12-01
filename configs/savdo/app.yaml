@@ -1,0 +1,16 @@
+kind: app
+synonyms: {ru: "Савдо - управление торговлей", uz-Cyrl: "Савдо - савдони бошқариш", uz-Latn: "Savdo - savdoni boşqariş", en: "Savdo - trade management"}
+home_dashboard: Home
+# "Dastur haqida" oynasi (B44): ishlab chiquvchi, reliz raqami, nashr.
+vendor: FINSOFT XK
+version: "1.0.0"
+copyright: "© FINSOFT XK, 2026"
+edition: {ru: "Стандарт", uz-Cyrl: "Стандарт", uz-Latn: "Standart", en: "Standard"}
+# Logotip va dastur belgisi (FINSOFT brendbuki: 00 FINSOFT_logo/README.txt; ranglarni o'zgartirmang).
+logo: assets/finsoft-logo.svg
+icon: assets/finsoft-icon.svg
+# Avtomatik zaxira (IRMOQ 0.5): har kuni, oxirgi 14 ta nusxa baza yonidagi backups/ papkasida.
+backup:
+  enabled: true
+  every: 24h
+  keep_last: 14

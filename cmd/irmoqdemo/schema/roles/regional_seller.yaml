@@ -1,0 +1,27 @@
+kind: role
+name: RegionalSeller
+description: Seller who sees only their own customer's sales and the stock of their own item (row-level access example)
+synonyms: {ru: "Региональный продавец", uz-Cyrl: "Ҳудудий сотувчи", uz-Latn: "Hudud sotuvçisi", en: "Regional seller"}
+permissions:
+  catalogs:
+    Items: [read]
+    Units: [read]
+    Counterparties: [read]
+  documents:
+    Sale: [read, write, post]
+  registers:
+    Stock: [read]
+  reports:
+    StockByItem: [run]
+    StockTurnoverByMonth: [run]
+# Qator darajasi (RLS): sotuvlar — faqat o'z xaridori bilan, qoldiq/hisobotlar — faqat o'z tovari.
+# `customer` va `item` — foydalanuvchi atributlari (Foydalanuvchilar sahifasida: customer=<id>, item=<id>).
+# Registrlar va hisobotlarda cheklov o'lchov maydonlari bo'yicha; so'rov tilidagi hisobotlar va
+# so'rov konsoli cheklangan foydalanuvchiga ochilmaydi.
+row_access:
+  documents:
+    Sale:
+      - {field: customer, user_attr: customer}
+  registers:
+    Stock:
+      - {field: item, user_attr: item}

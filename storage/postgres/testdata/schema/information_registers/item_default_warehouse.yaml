@@ -1,0 +1,15 @@
+kind: information_register
+name: ItemDefaultWarehouse
+# noperiodik: har tovar uchun doim bitta joriy qator (UPSERT). audit_trail
+# ATAYLAB yo'q — u hali qurilmagan va DDL uni rad etadi (2026-09-14).
+periodic: false
+
+dimensions:
+  - name: item
+    type: ref
+    ref: Catalog.Items
+
+fields:
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses

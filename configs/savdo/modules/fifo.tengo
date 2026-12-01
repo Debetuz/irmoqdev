@@ -1,0 +1,51 @@
+// FIFO tannarx yordamchilari (OneBase: СписатьТоварыФИФО). Sof funksiyalar:
+// partiyalarni hujjat skripti o'qiydi (balances.Batches.list — qulf bilan),
+// bu modul ularni taqsimlaydi. Modul global'larni ko'rmaydi, shuning uchun
+// decimal qiymatlar faqat argumentlardan olinadi.
+
+// lots — balances.Batches.list(...) natijasidan o'zgartiriladigan nusxa
+// (faqat musbat miqdorli partiyalar, eng eskisi birinchi).
+lots := func(rows) {
+	out := []
+	for p in rows {
+		if p.quantity > p.quantity - p.quantity {
+			out = append(out, {batch_date: p.batch_date, quantity: p.quantity, amount: p.amount})
+		}
+	}
+	return out
+}
+
+// available — partiyalardagi jami miqdor; zero — nol decimal (chaqiruvchidan).
+available := func(list, zero) {
+	sum := zero
+	for p in list { sum = sum + p.quantity }
+	return sum
+}
+
+// take — qty miqdorni eng eski partiyalardan oladi (list o'zgaradi).
+// Natija: {parts: [{batch_date, quantity, amount}], cost}. Qisman olingan
+// partiya summasi proporsional, 2 xonagacha yaxlitlanadi; partiya oxirigacha
+// olinsa — qolgan summasi to'liq (tiyin "osilib" qolmaydi).
+take := func(list, qty, zero) {
+	parts := []
+	cost := zero
+	left := qty
+	for p in list {
+		if left.is_zero() { break }
+		if p.quantity.is_zero() { continue }
+		q := p.quantity
+		a := p.amount
+		if q > left {
+			q = left
+			a = (p.amount * q / p.quantity).round(2)
+		}
+		parts = append(parts, {batch_date: p.batch_date, quantity: q, amount: a})
+		p.quantity = p.quantity - q
+		p.amount = p.amount - a
+		cost = cost + a
+		left = left - q
+	}
+	return {parts: parts, cost: cost}
+}
+
+export {lots: lots, available: available, take: take}

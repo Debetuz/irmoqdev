@@ -1,0 +1,5 @@
+kind: journal
+name: WarehouseDocs
+synonyms: {ru: "Складские документы", uz-Cyrl: "Омбор ҳужжатлари", uz-Latn: "Ombor hujjatlari", en: "Warehouse documents"}
+documents: [Purchase, Sale, CustomerReturn, Transfer, WriteOff, Inventory]
+columns: [warehouse]

@@ -1,0 +1,24 @@
+# Pul oqimi (1C: Движения денежных средств) — modda bo'yicha aylanma; kirim — receipt, chiqim — expense.
+kind: register
+name: CashFlow
+synonyms: {ru: "Движение денежных средств", uz-Cyrl: "Пул оқими", uz-Latn: "Pul oqimi", en: "Cash flow"}
+type: turnover
+dimensions:
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: flow_item
+    synonyms: {ru: "Статья", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Item"}
+    type: ref
+    ref: Catalog.CashFlowItems
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ - бош режа (2026-12-01)</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2330; --muted:#6b7385; --line:#e3e6ec; --ok:#1f8a4c; --okbg:#e6f5ec; --todo:#a35b00; --todobg:#fff3e0; --acc:#2563eb; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2028; --ink:#e6e9ef; --muted:#9aa3b5; --line:#2c323d; --ok:#5fd08f; --okbg:#173325; --todo:#f0b35a; --todobg:#3a2a12; --acc:#7aa7ff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.55 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 19px; margin: 34px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .kpi b { display: block; font-size: 26px; }
+  .kpi span { color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--bg); }
+  tr:last-child td { border-bottom: 0; }
+  td.id { font-weight: 600; white-space: nowrap; }
+  td.t { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .done { background: var(--okbg); color: var(--ok); }
+  .todo { background: var(--todobg); color: var(--todo); }
+  code { font-family: Consolas, monospace; font-size: 13px; background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  ul { margin: 6px 0; padding-left: 22px; }
+  li { margin: 3px 0; }
+  .note { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--acc); border-radius: 8px; padding: 12px 16px; }
+  .group td { background: var(--bg); font-weight: 600; color: var(--muted); font-size: 13px; }
+  .models { white-space: nowrap; }
+  .mdl { display: inline-block; padding: 1px 7px; margin: 1px 3px 1px 0; border-radius: 6px; font-size: 11.5px; border: 1px solid var(--line); color: var(--muted); }
+  .mdl.rec { font-weight: 700; color: var(--ink); }
+  .mdl-haiku.rec { border-color: #0ea5e9; } .mdl-sonnet.rec { border-color: #8b5cf6; } .mdl-opus.rec { border-color: #f59e0b; } .mdl-fable.rec { border-color: #ec4899; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+  .flabel { color: var(--muted); font-size: 13px; }
+  .fbtn, .sbtn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .fbtn.on, .sbtn.on { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .fcheck { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
+  .fcount { margin-left: auto; color: var(--muted); font-size: 13px; }
+  tr.hide { display: none; }
+</style>
+</head>
+<body>
+<main>
+<h1>IRMOQ платформасини такомиллаштириш - бош режа</h1>
+<p class="sub">Ҳолат: 2026-12-01, 08:53. Манба: <code>docs/irmoq_improvement_plan.md</code> (иш режаси ва журнал шу файлда юритилади).</p>
+
+<div class="kpis">
+  <div class="kpi"><b>38 / 49</b><span>банд бажарилди</span></div>
+  <div class="kpi"><b>0.6.2</b><span>GitHub'даги охирги версия</span></div>
+  <div class="kpi"><b>0.7.0</b><span>кейинги версия (соат 12:00 дан кейин, бир марта push)</span></div>
+  <div class="kpi"><b>11</b><span>қолган банд: B28-B30, B32, B33, B39, B41, B43, B45, B46 ва B18</span></div>
+</div>
+
+<h2>1. Иш режаси</h2>
+<div class="filters" id="mfilter">
+ <span class="flabel">Модел бўйича:</span>
+ <button type="button" class="fbtn on" data-m="">Ҳаммаси</button>
+ <button type="button" class="fbtn" data-m="haiku">Haiku 5.5</button>
+ <button type="button" class="fbtn" data-m="sonnet">Sonnet 5.5</button>
+ <button type="button" class="fbtn" data-m="opus">Opus 5.5</button>
+ <button type="button" class="fbtn" data-m="fable">Fable 5.2</button>
+ <label class="fcheck"><input type="checkbox" id="mrec"> фақат тавсия этилган модел</label>
+ <span class="flabel" style="margin-left:12px">Ҳолат:</span>
+ <button type="button" class="sbtn on" data-s="">ҳаммаси</button>
+ <button type="button" class="sbtn" data-s="todo">қолганлари</button>
+ <button type="button" class="sbtn" data-s="done">бажарилганлари</button>
+ <span class="fcount" id="fcount"></span>
+</div>
+<div class="note" style="margin-bottom:12px"><b>Моделлар устуни:</b> вазифани ишончли бажара оладиган Claude моделлари; биринчиси (қалин) - тавсия этилади.
+<ul>
+<li><b>Haiku 5.5</b> - фақат оддий бандлар (кичик UI, ҳужжат, версия): арзон ва тез, лекин мураккаб кодда хато қилиши мумкин.</li>
+<li><b>Sonnet 5.5</b> - фақат оддий ва ўрта бандлар (API + UI + тест бир нечта қатламда). Мураккаб бандларга (сақлаш, транзакция, алмашув, ИИ) берилмайди.</li>
+<li><b>Opus 5.5</b> - барча бандлар; хавфсизлик (токенлар, ҳуқуқлар) фақат Opus.</li>
+<li><b>Fable 5.2</b> - мураккаб ва узоқ автоном ишлар (алмашув, ИИ/MCP, кўп босқичли тузатишлар); Opus'дан икки баравар қиммат, хавфсизлик бандларига берилмайди.</li>
+</ul>
+Код кросс-ревюси (Codex / Grok) ҳар бандда алоҳида, бу устунда кўрсатилмаган.<br><b>Қоида:</b> "фақат Sonnet бандларини бажар" буйруғида (ёки сессия модели Sonnet бўлса) агент фақат Sonnet кўрсатилган бандларни олади; Opus ва Fable бандларига тегмайди, улар "навбатда" ҳолатида қолади. Бу қоида агент ишлайдиган асосий режа файлида (<code>docs/irmoq_improvement_plan.md</code>) ҳам ёзилган.</div>
+<div class="card"><table>
+<thead><tr><th>Банд</th><th>Мазмуни</th><th>Моделлар</th><th>Ҳолат</th><th>Вақт</th></tr></thead>
+<tbody>
+<tr class="group"><td colspan="5">Асосий режа (OneBase roadmap'идаги "готово" бандлари ва бугунги хатолар)</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B0</td><td>Рўйхатларда яратилган вақт маҳаллий вақтда кўрсатилади (аввал UTC эди).</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">04:21</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B2a</td><td>Танлов майдони серверда қидиради (<code>?q=</code>), катта маълумотномани браузерга тўлиқ юкламайди.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">04:27</td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B2</td><td>Тақиқлаш санаси: ёпилган давр ҳужжатларини ўтказиш, бекор қилиш ва таҳрирлаш рад этилади.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">04:33</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B1</td><td>Автоматик заҳира нусха: жадвал бўйича, охирги N тасини сақлаш, UI'да рўйхат.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">04:40</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B3</td><td>Ҳисоботни Excel (.xlsx) га юклаш, аниқ ўнли сонлар билан.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">04:43</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B4</td><td>Ҳисобот созламалари: устунларни яшириш ва тартиблаш, гуруҳлаш, фильтр қийматлари фойдаланувчи учун сақланади.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">04:52</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B5</td><td>Расшифровка (drill-down): ҳисобот қаторидан регистр ҳаракатлари ва ҳужжатларга ўтиш.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">04:55</td></tr>
+<tr data-models="opus" data-cat="SEC"><td class="id">B6</td><td>API токенлар (админ яратади, рол билан) ва <code>/api/v1/openapi.json</code>.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span></td><td><span class="chip done">бажарилди</span></td><td class="t">05:00</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B7</td><td><code>/metrics</code> (Prometheus) ва тузилган лог, пароль ва токенлар яширилади.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">05:04</td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B8</td><td>HTTP сервислар: <code>kind: http_service</code>, <code>/hs/...</code>, Tengo ишловчи.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">05:15</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B9</td><td>Версия 0.5.0, CHANGELOG, Savdo.exe, GitHub'га юклаш.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">06:10</td></tr>
+<tr class="group"><td colspan="5">Қўшимча: очиқ масалалар ва Savdo тузатишлари (режадан ташқари, бажарилган)</td></tr>
+<tr data-models="fable opus" data-cat="XL"><td class="id">O5-O8, S1-S4</td><td>Ихтиёрий майдонлар барча турларда, ҳисоботда гуруҳлашни иш вақтида ўзгартириш, буюртмани ёпиш, қайтаришда қулф, санага кўра қолдиқ, кетма-кетликни тиклаш, Excel/CSV импорт, ҳисобланадиган кўрсаткичлар, сводная (pivot), ҳисобот вариантлари, тез амаллар, объект тарихи, янги алифбо (0.6.0).</td><td class="models"><span class="mdl mdl-fable rec" title="тавсия этилади">Fable 5.2</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip done">бажарилди</span></td><td class="t">05:17-06:50</td></tr>
+<tr class="group"><td colspan="5">Иккинчи тўплам (1С каби қулайликлар)</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B10</td><td>Ҳужжатдан нусха олиш ("Скопировать").</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">06:53</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B11</td><td>Ҳужжатлар рўйхатида фильтр: ўтказилган/ўтказилмаган, сана оралиғи, контрагент.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">06:53</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B12</td><td>Белгиланган ҳужжатларни гуруҳлаб ўтказиш ва бекор қилиш.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">06:58</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B13</td><td>0.6.0 GitHub'га юкланганини текшириш.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">06:58</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B14</td><td>Жадвал қисми пастида "Итого" (сон устунлари йиғиндиси).</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:11</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B15</td><td>Сақланмаган ўзгаришлар огоҳлантириши, Ctrl+S ва Ctrl+Enter.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:15</td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B16</td><td>Иерархик маълумотнома (гуруҳлар, папкалар), Savdo'да товар гуруҳлари.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:20</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B17</td><td>Дашбордни автоматик янгилаш (<code>refresh</code>).</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:26</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B19</td><td>Маълумотнома гуруҳида фақат ном мажбурий.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:27</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B20</td><td>Ҳисобот фильтрида "Сегодня / Этот месяц / Этот год" тугмалари.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:28</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B21</td><td>Маълумотнома ва ҳужжатлар рўйхатини жорий фильтр ва қидирув билан Excel'га юклаш ("Excel" тугмаси).</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:35</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B22</td><td>Жадвал қисмида Insert - янги қатор, Ctrl+Delete - жорий қаторни ўчириш.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:36</td></tr>
+<tr class="group"><td colspan="5">Учинчи тўплам (Zavod Control видеосидан олинган ғоялар)</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B23</td><td>Ҳужжатлар рўйхатида ҳужжат суммаси устуни ва пастида "Итого" қатори (YAML: <code>list_totals: [rows.amount]</code>).</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:46</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B24</td><td>Рўйхатда саҳифа ҳажми танлови: 20 / 50 / 100.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:47</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B34</td><td>Замонавий мавзу (IRMOQ'нинг ўзи): ёруғ панеллар, индиго урғу ранги, юмшоқ сояли карталар, KPI карталарида рангли чизиқ.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:52</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B35</td><td>Масштаб 70-200%: юқори панелда "− 100% +", Ctrl+= / Ctrl+- / Ctrl+0; платформа даражасида, ҳамма конфигурацияларда.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:52</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B36</td><td>Глобал қидирув (Ctrl+K): меню, маълумотнома элементлари ва ҳужжат рақамлари бўйича (Document Control видеосидан).</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Sonnet)</span></td><td class="t">08:09</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B37</td><td>Рўйхат устунини босиб саралаш (↕), SQLite'да ҳам ҳарф катталигига сезгир эмас.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">07:58</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B38</td><td>Рўйхат тепасида ҳисоблагич карталари (ҳаммаси / ўтказилган / қоралама / белгиланган), босилса фильтр.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Sonnet)</span></td><td class="t">08:15</td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B39</td><td>Сават (Корзина) ва белгиланганларни ўчириш (1С "Удаление помеченных объектов"), ҳаволалар текшируви билан.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">навбатда</span></td><td class="t"></td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B25</td><td>Рўйхат устунларини созлаш: яшириш ва тартиб, фойдаланувчи учун сақланади.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Sonnet)</span></td><td class="t">08:22</td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B26</td><td>Очиқ саҳифалар ёрлиқлари юқори панелда (охирги 5 таси, × билан ёпиш).</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Sonnet)</span></td><td class="t">08:35</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B27</td><td>Мавзу танлови: ёруғ / қоронғи / тизимдагидек.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Sonnet)</span></td><td class="t">08:38</td></tr>
+<tr class="group"><td colspan="5">Тўртинчи тўплам (OneBase таққослашидан, устуворлик бўйича)</td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B28</td><td>Регламент ишлари (умумий, нафақат заҳира): жадвал бўйича Tengo скрипт, натижа ва хатолар журнали, "ҳозир ишга тушириш".</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">навбатда</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B29</td><td>Илова файллар: ҳужжат ва маълумотномага файл бириктириш.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">навбатда</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B30</td><td>Босма шакл учун Excel бланк.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">навбатда</span></td><td class="t"></td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B31</td><td>Диаграмма турлари: чизиқли ва доиравий.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Sonnet)</span></td><td class="t">08:46</td></tr>
+<tr data-models="fable opus" data-cat="XL"><td class="id">B32</td><td>Базалар орасида алмашув (филиаллар) - катта иш, аввал дизайн ҳужжати.</td><td class="models"><span class="mdl mdl-fable rec" title="тавсия этилади">Fable 5.2</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">навбатда</span></td><td class="t"></td></tr>
+<tr data-models="fable opus" data-cat="XL"><td class="id">B33</td><td>ИИ ёрдамчи ва MCP сервер - алоҳида қарор билан (тасдиғингизсиз бошланмайди).</td><td class="models"><span class="mdl mdl-fable rec" title="тавсия этилади">Fable 5.2</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">қарор кутилади</span></td><td class="t"></td></tr>
+<tr class="group"><td colspan="5">Бешинчи тўплам: Savdo нашрлари</td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B40</td><td>Savdo икки нашрда: <b>Стандарт</b> (бепул, <code>configs/savdo</code>) ва <b>Бошқарув ҳисоби</b> (пуллик, <code>configs/savdo-boshqaruv</code> қатлами). Платформа: <code>document_extension</code> (асос ҳужжатга проводка қўшиш, асос скрипт ўзгармайди), схема қатламлари (<code>-overlay</code>). Конфигурация: БҲМС 21 ҳисоблар режаси (2910, 4010, 5010, 5110, 6010, 9020, 9040, 9120, 9390, 9430), 9 та ҳужжатга проводкалар, ҳисоботлар. Стандарт базани Бошқарув нашрига ўтказиш - маълумот сақланади.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Opus)</span></td><td class="t">08:36</td></tr>
+<tr data-models="opus" data-cat="SEC"><td class="id">B41</td><td>Пуллик нашр учун лицензия калити (қандай ҳимоялаш - алоҳида қарор: фақат алоҳида дастур сифатида тарқатиш ёки калит текшируви).</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span></td><td><span class="chip todo">қарор кутилади</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B42</td><td>Savdo ҚҚС: созламада солиқ режими (айланмадан солиқ / соддалаштирилган ҚҚС / умумий режим) ва ставкалар (12% - СК 258-модда; 6% - ПФ-100; 4% - СК 467-модда), товарда ставка, ҳужжатларда ҚҚС устунлари, ҚҚС айланмаси регистри, "НДС по месяцам" ҳисоботи; Бошқарув нашрида 4410/6410.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Opus)</span></td><td class="t">08:53</td></tr>
+<tr data-models="fable opus" data-cat="XL"><td class="id">B43</td><td>НСФО (Ўзбекистоннинг янги, МҲХС асосидаги бухгалтерия стандартлари): аввал тадқиқот ва дизайн ҳужжати, кейин жорий этиш.</td><td class="models"><span class="mdl mdl-fable rec" title="тавсия этилади">Fable 5.2</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">навбатда</span></td><td class="t"></td></tr>
+<tr data-models="sonnet opus fable" data-cat="M"><td class="id">B44</td><td>"О программе" ойнаси: IRMOQ версияси, конфигурация, нашр ва релиз, ишлаб чиқарувчи (Savdo: FINSOFT XK), copyright, иш режими, база, фойдаланувчи, тил.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди (Sonnet)</span></td><td class="t">08:59</td></tr>
+<tr data-models="fable opus" data-cat="XL"><td class="id">B45</td><td>Savdo онлайн (булут) варианти: битта серверда кўп мижоз базаси, HTTPS, автоматик заҳира, мижоз қўшиш/блоклаш панели; тариф бўйича база ва фойдаланувчи чегараси (Базавий 1/1, Стандарт 2/2, Проф 10/5), обуна тугаса - фақат ўқиш режими.</td><td class="models"><span class="mdl mdl-fable rec" title="тавсия этилади">Fable 5.2</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">қарор кутилади</span></td><td class="t"></td></tr>
+<tr data-models="opus" data-cat="SEC"><td class="id">B46</td><td>Компьютер варианти лицензияси (B41 билан бирга): доимий лицензия + йиллик янгиланиш обунаси, калит компьютерга боғланади, офлайн текширилади.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span></td><td><span class="chip todo">қарор кутилади</span></td><td class="t"></td></tr>
+<tr class="group"><td colspan="5">Якун</td></tr>
+<tr data-models="sonnet haiku opus fable" data-cat="S"><td class="id">B18</td><td>Соат 12:00 дан кейин: версия 0.7.0, CHANGELOG, тег, GitHub'га бир марта push (AI қаторларисиз), Savdo.exe қайта йиғиш, якуний ҳисобот.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-haiku" title="қила олади">Haiku 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">12:00 дан кейин</span></td><td class="t"></td></tr>
+</tbody></table></div>
+
+<h2>2. Чиқарилган версиялар</h2>
+<div class="card"><table>
+<thead><tr><th>Версия</th><th>Асосий мазмуни</th></tr></thead>
+<tbody>
+<tr><td class="id">0.5.0</td><td>B0-B8: заҳира, тақиқлаш санаси, Excel, ҳисобот созламалари, расшифровка, API токенлар, метрикалар, HTTP сервислар, импорт, кетма-кетликни тиклаш.</td></tr>
+<tr><td class="id">0.6.0</td><td>Янги алифбо (alfavit.uz): тутуқ белгиси ʼ, "-siya"; сводная, вариантлар, тез амаллар, объект тарихи, форма вкладкалари.</td></tr>
+<tr><td class="id">0.6.1</td><td>B10-B12: ҳужжатдан нусха, рўйхат фильтри, гуруҳлаб ўтказиш.</td></tr>
+<tr><td class="id">0.6.2</td><td>Ҳисоботлар чиқмаслиги текширувида топилган 2 хато тузатилди.</td></tr>
+<tr><td class="id">0.7.0</td><td>Режада: B14-B27 (12:00 дан кейин).</td></tr>
+</tbody></table></div>
+
+<h2>3. Ҳал қилинмаган, алоҳида қарор кутадиган масалалар</h2>
+<div class="note"><ul>
+<li><b>Регистр тузилиши ўзгарганда эски маълумотни кўчириш</b> (O4) - ҳозир фақат "янги база билан бошлаш".</li>
+<li><b>Тарихни қисқартириш (свёртка базы)</b> - 2026-09-19 даги қарор бўйича "фақат ҳақиқий ҳажм муаммосида"; тасдиқсиз бошланмайди.</li>
+<li><b>Банк кўчирмасини юклаш</b> (Zavod Control'даги "Банк клиент" каби: файл формати автоматик аниқланади, мослаштириш қоидалари, ҳар қаторда операция тури ва ДДС моддаси) - катта иш, Savdo учун алоҳида босқич сифатида таклиф.</li>
+<li><b>ЭДО (Didox) интеграцияси</b> - ташқи хизмат, калит ва шартнома керак; ҳозир режада йўқ.</li>
+</ul></div>
+
+<h2>4. Zavod Control видеосидан нималар олинди</h2>
+<div class="card"><table>
+<thead><tr><th>Видеода кўрилган</th><th>IRMOQ'да</th></tr></thead>
+<tbody>
+<tr><td>Ҳужжатлар рўйхатида "Сумма" устуни ва "Итого по выборке"</td><td>B23</td></tr>
+<tr><td>Саҳифада 20 / 40 / 60 / 100 қатор, "1-100 из 281"</td><td>B24</td></tr>
+<tr><td>"Настройка таблицы": устунни кўз белгиси билан яшириш, стрелкалар билан тартиблаш</td><td>B25 (ҳисоботда B4 да бор)</td></tr>
+<tr><td>Юқорида очиқ саҳифалар ёрлиқлари ("Макс. 3 - новая закроет самую старую")</td><td>B26</td></tr>
+<tr><td>Қоронғи мавзу тугмаси</td><td>B27 (ҳозир тизимга қараб автоматик)</td></tr>
+<tr><td>Excel'га юклаш, ҳолат белгилари (Проведен / Черновик), нусха олиш, асосида киритиш, боғлиқ танлов ("Сначала укажите контрагента")</td><td>бор (B21, B10, <code>based_on</code>, <code>choice_filter</code>)</td></tr>
+<tr><td>Номенклатурани мослаштириш ойнаси ("Выбрать существующую / Создать новую")</td><td>маълумотнома импортида калит бўйича мослаштириш бор; ЭДО учун алоҳида</td></tr>
+</tbody></table></div>
+
+<p class="sub" style="margin-top:28px">Тузатиш учун: режа ва журнал <code>docs/irmoq_improvement_plan.md</code> да янгиланади, бу саҳифа B18 да қайта яратилади.</p>
+</main>
+<script>
+(function () {
+  let m = "", st = "", rec = false;
+  const rows = [...document.querySelectorAll("tr[data-models]")];
+  const apply = () => {
+    let n = 0;
+    for (const r of rows) {
+      const ms = r.dataset.models.split(" ");
+      const okM = !m || (rec ? ms[0] === m : ms.includes(m));
+      const done = !!r.querySelector(".chip.done");
+      const okS = !st || (st === "done" ? done : !done);
+      r.classList.toggle("hide", !(okM && okS));
+      if (okM && okS) n++;
+    }
+    for (const g of document.querySelectorAll("tr.group")) {
+      let x = g.nextElementSibling, any = false;
+      while (x && !x.classList.contains("group")) { if (x.dataset.models && !x.classList.contains("hide")) any = true; x = x.nextElementSibling; }
+      g.classList.toggle("hide", !any);
+    }
+    document.getElementById("fcount").textContent = n + " / " + rows.length + " банд";
+  };
+  document.querySelectorAll(".fbtn").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".fbtn").forEach((x) => x.classList.toggle("on", x === b)); m = b.dataset.m; apply();
+  }));
+  document.querySelectorAll(".sbtn").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll(".sbtn").forEach((x) => x.classList.toggle("on", x === b)); st = b.dataset.s; apply();
+  }));
+  document.getElementById("mrec").addEventListener("change", (e) => { rec = e.target.checked; apply(); });
+  apply();
+})();
+</script>
+</body>
+</html>

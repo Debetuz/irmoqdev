@@ -1,0 +1,15 @@
+kind: chart_of_accounts_mapping
+name: NationalToIFRS
+source_chart: National
+target_chart: IFRS
+entries:
+  # N:1 — ikkita batafsil milliy subhisob bitta IFRS hisobiga tushadi.
+  - source: [acc_10_01, acc_10_02]
+    target: inventory
+  - source: [acc_60]
+    target: payables
+    script_inline: |
+      # misol uchun: real dunyoda bu yerda subconto (valyuta shartnomasi va
+      # h.k.) asosida shartli mantiq bo'lishi mumkin — hozircha faqat matn
+      # sifatida saqlanadi, BAJARILMAYDI.
+      result := target_account

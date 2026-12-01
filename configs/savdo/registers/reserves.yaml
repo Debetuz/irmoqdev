@@ -1,0 +1,27 @@
+# Rezervlar: xaridor buyurtmasi uchun ajratilgan tovar. Bo'sh qoldiq = ombor qoldig'i - rezervlar.
+# lock_by: (tovar, ombor) — buyurtma va sotuv bir xil qulfni oladi.
+kind: register
+name: Reserves
+synonyms: {ru: "Резервы товаров", uz-Cyrl: "Товар резервлари", uz-Latn: "Tovar rezervlari", en: "Reserves"}
+type: balance
+dimensions:
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+  - name: customer_order
+    synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
+    type: ref
+    ref: Document.CustomerOrder
+lock_order: [item, warehouse, customer_order]
+lock_by: [item, warehouse]
+resources:
+  - name: quantity
+    synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+    type: decimal
+    precision: 18
+    scale: 3

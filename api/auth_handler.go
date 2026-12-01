@@ -1,0 +1,367 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/Debetuz/irmoqdev/storage"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/internal/auth"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"golang.org/x/crypto/bcrypt"
+)
+
+var sessionManager = auth.NewManager(24 * time.Hour)
+
+// UserEntry — auth.json dagi foydalanuvchi (2026-10-01, RBAC): parol xeshi va rollar. Eski format
+// (login -> oddiy bcrypt matni) o'qilganda to'liq huquqli (`admin`) foydalanuvchi deb olinadi —
+// shunda RBAC'dan oldin yaratilgan auth.json ishlashda davom etadi.
+type UserEntry struct {
+	Hash     string   `json:"hash"`
+	Roles    []string `json:"roles,omitempty"`
+	Disabled bool     `json:"disabled,omitempty"`
+	// Attrs — foydalanuvchi atributlari (RLS `user_attr` qoidalari uchun: masalan warehouse -> ombor id).
+	Attrs map[string]string `json:"attrs,omitempty"`
+	// TOTP (qarang totp.go): faollashgan maxfiy kalit va yoqish kutilayotgan kalit (base32).
+	TOTPSecret  string `json:"totp_secret,omitempty"`
+	TOTPPending string `json:"totp_pending,omitempty"`
+}
+
+func (u *UserEntry) UnmarshalJSON(b []byte) error {
+	var legacy string
+	if err := json.Unmarshal(b, &legacy); err == nil {
+		*u = UserEntry{Hash: legacy, Roles: []string{metadata.AdminRole}}
+		return nil
+	}
+	type plain UserEntry
+	return json.Unmarshal(b, (*plain)(u))
+}
+
+type AuthConfig struct {
+	Users map[string]UserEntry `json:"users"`
+	// Tokens — integratsiya API tokenlari (2026-12-01, api_tokens.go): id -> yozuv.
+	Tokens map[string]APIToken `json:"api_tokens,omitempty"`
+}
+
+func (c *AuthConfig) enabled() bool { return c != nil && len(c.Users) > 0 }
+
+// authFile — auth sozlamalari fayli: Server.AuthPath, bo'lmasa sxema papkasidagi auth.json;
+// ikkalasi ham yo'q bo'lsa "" (autentifikatsiya UMUMAN yo'q — ochiq rejim).
+func (s *Server) authFile() string {
+	if s.AuthPath != "" {
+		return s.AuthPath
+	}
+	if s.SchemaDir != "" {
+		return filepath.Join(s.SchemaDir, "auth.json")
+	}
+	return ""
+}
+
+// loadAuthConfig auth faylini o'qiydi. Agar yo'q bo'lsa nil qaytaradi.
+func loadAuthConfig(path string) (*AuthConfig, error) {
+	if path == "" {
+		return nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var cfg AuthConfig
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+// saveAuthConfig — atomik yozadi (vaqtinchalik fayl + rename): yarim yozilgan auth.json kirishni
+// butunlay yopib qo'ymasin. Fayl faqat egasi o'qiydi (parol xeshlari).
+func saveAuthConfig(path string, cfg *AuthConfig) error {
+	if path == "" {
+		return fmt.Errorf("auth fayli yo'li bo'sh")
+	}
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// decodeCredentials — login/setup tanasini o'qiydi: hajm va uzunlik chegaralari bilan.
+func decodeCredentials(w http.ResponseWriter, r *http.Request) (username, password string, ok bool) {
+	username, password, _, ok = decodeLogin(w, r)
+	return
+}
+
+// decodeLogin — decodeCredentials + ixtiyoriy TOTP kodi.
+func decodeLogin(w http.ResponseWriter, r *http.Request) (username, password, code string, ok bool) {
+	var req struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+		Code     string `json:"code"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, loginBodyLimit)
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "noto'g'ri so'rov tanasi", "code": "invalid_request"})
+		return "", "", "", false
+	}
+	if len(req.Username) > loginNameMaxLen || len(req.Password) > loginPassMaxLen || len(req.Code) > 16 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "login yoki parol juda uzun", "code": "invalid_request"})
+		return "", "", "", false
+	}
+	return req.Username, req.Password, req.Code, true
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	if wait, blocked := s.login.blocked(ip, s.loginNow()); blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "juda ko'p noto'g'ri urinish — birozdan keyin qayta urining", "code": "rate_limited"})
+		return
+	}
+	username, password, code, ok := decodeLogin(w, r)
+	if !ok {
+		return
+	}
+
+	cfg, err := loadAuthConfig(s.authFile())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	// Agar auth o'rnatilmagan bo'lsa (fayl yo'q yoki bo'sh), login doim o'tadi
+	if !cfg.enabled() {
+		token, _ := sessionManager.CreateSession("admin")
+		writeJSON(w, http.StatusOK, map[string]string{"token": token, "note": "Auth o'rnatilmagan, admin sifatida kirildi"})
+		return
+	}
+
+	user, found := cfg.Users[username]
+	if !found {
+		// Foydalanuvchi yo'q bo'lsa ham bcrypt xarajati sarflanadi — javob vaqti login mavjudligini oshkor qilmasin.
+		_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(password))
+	}
+	if !found || user.Disabled || bcrypt.CompareHashAndPassword([]byte(user.Hash), []byte(password)) != nil {
+		s.login.fail(ip, s.loginNow())
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login yoki parol noto'g'ri", "code": "login_failed"})
+		return
+	}
+
+	if user.TOTPSecret != "" { // ikki bosqichli kirish (totp.go): parol to'g'ri, endi kod
+		if code == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "ikki bosqichli kod kerak", "code": "totp_required"})
+			return
+		}
+		if !s.checkTOTP(username, user.TOTPSecret, code) {
+			s.login.fail(ip, s.loginNow())
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login, parol yoki kod noto'g'ri", "code": "login_failed"})
+			return
+		}
+	}
+	s.login.success(ip)
+	token, _ := sessionManager.CreateSession(username)
+	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	token := extractToken(r)
+	if token != "" {
+		sessionManager.DeleteSession(token)
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// handleSetupAuth birinchi marta (auth yo'q bo'lganda) admin parolini o'rnatish uchun
+func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
+	cfg, err := loadAuthConfig(s.authFile())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if cfg.enabled() {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "autentifikatsiya allaqachon o'rnatilgan", "code": "duplicate"})
+		return
+	}
+
+	username, password, ok := decodeCredentials(w, r)
+	if !ok {
+		return
+	}
+	if username == "" || password == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "username va password talab qilinadi", "code": "invalid_request"})
+		return
+	}
+	if len(password) < loginPassMinLen {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "parol kamida 8 belgidan iborat bo'lishi kerak", "code": "invalid_request"})
+		return
+	}
+	if s.authFile() == "" {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "bu rejimda autentifikatsiya sozlab bo'lmaydi (auth fayli yo'li yo'q)", "code": "invalid_request"})
+		return
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	newCfg := &AuthConfig{Users: map[string]UserEntry{username: {Hash: string(hash), Roles: []string{metadata.AdminRole}}}}
+	if err := saveAuthConfig(s.authFile(), newCfg); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func extractToken(r *http.Request) string {
+	authHeader := r.Header.Get("Authorization")
+	if strings.HasPrefix(authHeader, "Bearer ") {
+		return strings.TrimPrefix(authHeader, "Bearer ")
+	}
+	// Agar cookie kerak bo'lsa
+	c, err := r.Cookie("irmoq_session")
+	if err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+// principal — so'rovni yuborgan autentifikatsiyadan o'tgan foydalanuvchi. nil principal —
+// ochiq rejim (auth sozlanmagan): hamma narsaga ruxsat.
+type principal struct {
+	Name  string
+	Roles []string
+	Admin bool
+	TOTP  bool
+	Attrs map[string]string
+	defs  []*metadata.RoleDef
+}
+
+type principalKey struct{}
+
+func principalOf(r *http.Request) *principal {
+	p, _ := r.Context().Value(principalKey{}).(*principal)
+	return p
+}
+
+// can — foydalanuvchining istalgan roli shu amalga ruxsat berishini tekshiradi; nil (ochiq rejim) va
+// admin — har doim ha.
+func (p *principal) can(group, object, action string) bool {
+	if p == nil || p.Admin {
+		return true
+	}
+	for _, d := range p.defs {
+		if d.Can(group, object, action) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *principal) canSystem(perm string) bool {
+	if p == nil || p.Admin {
+		return true
+	}
+	for _, d := range p.defs {
+		if d.CanSystem(perm) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) newPrincipal(name string, u UserEntry) *principal {
+	p := &principal{Name: name, Roles: u.Roles, Attrs: u.Attrs, TOTP: u.TOTPSecret != ""}
+	for _, rn := range u.Roles {
+		if strings.EqualFold(rn, metadata.AdminRole) {
+			p.Admin = true
+			continue
+		}
+		if def, ok := s.reg().Roles[rn]; ok {
+			p.defs = append(p.defs, def)
+		} // sxemadan olib tashlangan rol — ruxsat bermaydi (jim e'tiborsiz)
+	}
+	return p
+}
+
+func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := loadAuthConfig(s.authFile())
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+
+		// Agar auth sozlanmagan bo'lsa (fayl yo'q yoki bo'sh) - himoyalanmagan
+		if !cfg.enabled() {
+			next(w, r)
+			return
+		}
+
+		token := extractToken(r)
+		if token == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "autentifikatsiya talab qilinadi", "code": "auth_required"})
+			return
+		}
+
+		var username string
+		if strings.HasPrefix(token, apiTokenPrefix) { // integratsiya API tokeni (2026-12-01, B6)
+			u, ok := apiTokenUser(cfg, token)
+			if !ok {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "API token yaroqsiz", "code": "auth_required"})
+				return
+			}
+			username = u
+		} else {
+			session, ok := sessionManager.GetSession(token)
+			if !ok {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sessiya muddati tugagan yoki yaroqsiz", "code": "auth_required"})
+				return
+			}
+			username = session.Username
+		}
+		user, exists := cfg.Users[username]
+		if !exists || user.Disabled { // foydalanuvchi o'chirilgan/bloklangan — mavjud sessiya/token ham yaroqsiz
+			if !strings.HasPrefix(token, apiTokenPrefix) {
+				sessionManager.DeleteSession(token)
+			}
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sessiya yaroqsiz", "code": "auth_required"})
+			return
+		}
+
+		p := s.newPrincipal(username, user)
+		if !authorize(r, p) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "bu amal uchun ruxsat yo'q", "code": "forbidden"})
+			return
+		}
+		if !p.Admin {
+			if id := r.PathValue("id"); id != "" && !s.checkRowAccess(r.Context(), p, needFor(r), id) {
+				writeJSON(w, http.StatusNotFound, map[string]string{"error": "topilmadi", "code": "not_found"})
+				return
+			}
+		}
+		ctx := context.WithValue(r.Context(), principalKey{}, p)
+		next(w, r.WithContext(storage.WithAuditUser(ctx, p.Name))) // audit izi: kim o'zgartirdi
+	}
+}
+
+// dummyBcryptHash — mavjud bo'lmagan login uchun bir xil xarajatli soxta tekshiruv (vaqt orqali sezdirmaslik).
+var dummyBcryptHash, _ = bcrypt.GenerateFromPassword([]byte("irmoq-dummy-password"), bcrypt.DefaultCost)

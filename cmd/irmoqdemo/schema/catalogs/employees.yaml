@@ -1,0 +1,8 @@
+kind: catalog
+name: Employees
+synonyms: {ru: "Сотрудники", uz-Cyrl: "Ходимлар", uz-Latn: "Xodimlar", en: "Employees"}
+attributes:
+  - name: title
+    synonyms: {ru: "ФИО", uz-Cyrl: "Ф.И.Ш.", uz-Latn: "F.I.Ş.", en: "Full name"}
+    type: string
+    length: 120

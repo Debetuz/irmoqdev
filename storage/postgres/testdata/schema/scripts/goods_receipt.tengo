@@ -1,0 +1,9 @@
+// Kirim hujjati: omborga qo'shadi, qoldiq tekshiruvi kerak emas.
+for row in doc.items {
+    movements.Stock.add_receipt({
+        warehouse: doc.warehouse,
+        product:   row.product,
+        quantity:  row.quantity,
+        amount:    row.quantity * row.price
+    })
+}

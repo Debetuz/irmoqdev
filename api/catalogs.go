@@ -1,0 +1,304 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// lookupCatalog — nomi bo'yicha CatalogDef'ni topadi, topilmasa
+// storage.ErrNotFound bilan (HTTP 404'ga xaritalanadi — qarang statusFor).
+func (s *Server) lookupCatalog(name string) (*metadata.CatalogDef, error) {
+	cat, ok := s.reg().Catalog(name)
+	if !ok {
+		return nil, fmt.Errorf("%w: catalog %q sxemada yo'q", storage.ErrNotFound, name)
+	}
+	return cat, nil
+}
+
+// recordJSON — storage.Record'ni JSON javob uchun tekis xaritaga aylantiradi
+// (Record.ID alohida struct maydoni — Fields ichiga emas, shuning uchun
+// bu yerda birlashtiriladi).
+func recordJSON(rec storage.Record) map[string]any {
+	out := make(map[string]any, len(rec.Fields)+1)
+	for k, v := range rec.Fields {
+		out[k] = v
+	}
+	if rec.ID != "" {
+		out["id"] = rec.ID
+	}
+	return out
+}
+
+// POST /api/v1/catalogs/{name} — yangi spravochnik elementi yaratadi. So'rov
+// tanasi — TEKIS JSON obyekt (barcha CatalogDef.Attributes uchun aniq bitta
+// qiymat, chunki ular DB darajasida NOT NULL — qarang storage/postgres/
+// ddl.go, catalogDDL). ID doim server tomonidan (UUIDv7) generatsiya
+// qilinadi — StorageEngine hech qachon mijozdan ID kutmaydi (storage/
+// types.go, Record doc-izohi).
+func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	cat, err := s.lookupCatalog(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	raw, err := decodeJSONFields(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	known := fieldMap(cat.Attributes)
+	isGroup, _ := raw[metadata.HierarchyIsGroup].(bool)
+	for _, f := range cat.Attributes {
+		if _, ok := raw[f.Name]; !ok && cat.Hierarchical && f.Name == metadata.HierarchyIsGroup {
+			raw[f.Name] = false // ierarxik ma'lumotnoma: berilmasa — element (2026-12-01)
+			continue
+		}
+		if v, ok := raw[f.Name]; f.GroupOptional && (!ok || v == nil || v == "") {
+			if !isGroup {
+				writeError(w, fmt.Errorf("maydon %q berilmagan", f.Name))
+				return
+			}
+			if f.Type == metadata.TypeString {
+				raw[f.Name] = "" // guruhda bo'sh (2026-12-01)
+			} else {
+				raw[f.Name] = nil
+			}
+			continue
+		}
+		if _, ok := raw[f.Name]; !ok && f.Optional {
+			if f.Type == metadata.TypeString {
+				raw[f.Name] = "" // ixtiyoriy matn maydoni (2026-12-01)
+			} else {
+				raw[f.Name] = nil // ixtiyoriy son/sana/havola — NULL
+			}
+			continue
+		}
+		if _, ok := raw[f.Name]; !ok && len(charFieldNames([]metadata.FieldDef{f})) == 0 { // ПВХ maydoni ixtiyoriy
+			writeError(w, fmt.Errorf("maydon %q berilmagan", f.Name))
+			return
+		}
+	}
+	fields, err := coerceFields(known, raw)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	if !s.writeHiddenOK(w, r, metadata.PermCatalogs, cat.Name, fields) {
+		return
+	}
+	if !s.rowWriteOK(r, metadata.PermCatalogs, cat.Name, nil, fields) {
+		writeRowForbidden(w, nil)
+		return
+	}
+
+	if err := s.checkHierarchyParent(r, cat, "", fields); err != nil {
+		writeError(w, err)
+		return
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		writeError(w, fmt.Errorf("UUIDv7 generatsiyasida xato: %w", err))
+		return
+	}
+	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
+	if err := s.Store.Insert(r.Context(), rec); err != nil {
+		writeError(w, fmt.Errorf("catalog %q: yozib bo'lmadi: %w", cat.Name, err))
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, expandChars(recordJSON(rec), charFieldNames(cat.Attributes)))
+}
+
+// GET /api/v1/catalogs/{name}/{id}
+func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	id := r.PathValue("id")
+	cat, err := s.lookupCatalog(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	recs, err := s.Store.Find(r.Context(), storage.Query{
+		Table: postgres.CatalogTable(cat.Name),
+		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+	})
+	if err != nil {
+		writeError(w, fmt.Errorf("catalog %q: o'qishda xato: %w", cat.Name, err))
+		return
+	}
+	if len(recs) == 0 {
+		writeError(w, fmt.Errorf("%w: catalog %q, id=%s", storage.ErrNotFound, cat.Name, id))
+		return
+	}
+	writeJSON(w, http.StatusOK, maskMap(expandChars(recordJSON(recs[0]), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name)))
+}
+
+// GET /api/v1/catalogs/{name}?<attr>=<qiymat>&limit=N&offset=M — ro'yxat,
+// ixtiyoriy tenglik filtrlari bilan (faqat CatalogDef.Attributes'da e'lon
+// qilingan maydonlar bo'yicha; noma'lum query parametri — xato). O'chirishga
+// belgilangan (deleted=true, qarang deletion.go) yozuvlar standart holda
+// qaytarilmaydi; `include_deleted=true` — hammasi. Tartib — "id" bo'yicha
+// (UUIDv7 — yaratilish tartibi, unikal), shuning uchun offset sahifalari
+// barqaror.
+func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
+	r, lang, xl, wantCols := s.listExportRequest(r) // ?format=xlsx (B21), columns (B25)
+	name := r.PathValue("name")
+	cat, err := s.lookupCatalog(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	q := storage.Query{
+		Table:   postgres.CatalogTable(cat.Name),
+		Where:   []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
+		OrderBy: []string{"id"},
+	}
+	known := fieldMap(cat.Attributes)
+	if err := applyListFilters(&q, r, known); err != nil {
+		writeError(w, err)
+		return
+	}
+	if !s.applyRowScope(w, r, &q, metadata.PermCatalogs, cat.Name) {
+		return
+	}
+
+	recs, err := s.Store.Find(r.Context(), q)
+	if err != nil {
+		writeError(w, fmt.Errorf("catalog %q: o'qishda xato: %w", cat.Name, err))
+		return
+	}
+	out := make([]map[string]any, len(recs))
+	for i, rec := range recs {
+		out[i] = recordJSON(rec)
+	}
+	hidden := s.hiddenFor(r, metadata.PermCatalogs, cat.Name)
+	if xl {
+		s.writeListXLSX(w, r, cat.Name, pickSyn(cat.Synonyms, lang, cat.Name), lang, pickListCols(fieldCols(cat.Attributes, hidden, lang), wantCols), maskList(out, hidden))
+		return
+	}
+	writeJSON(w, http.StatusOK, maskList(expandCharsList(out, charFieldNames(cat.Attributes)), hidden))
+}
+
+// PUT /api/v1/catalogs/{name}/{id} — QISMAN yangilash: tanadagi
+// `"version"` maydoni MAJBURIY (optimistic concurrency — storage.Engine.
+// Update expectVersion parametri; mijoz avval GET orqali joriy version'ni
+// bilishi kerak). Qolgan maydonlar — faqat berilganlari o'zgaradi.
+func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	id := r.PathValue("id")
+	cat, err := s.lookupCatalog(name)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	raw, err := decodeJSONFields(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	rawVersion, ok := raw["version"]
+	if !ok {
+		writeError(w, fmt.Errorf("tana maydoni \"version\" berilmagan (optimistic concurrency uchun majburiy — avval GET bilan joriy qiymatni oling)"))
+		return
+	}
+	delete(raw, "version")
+	version, err := parseVersion(rawVersion)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	fields, err := coerceFields(fieldMap(cat.Attributes), raw)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if len(fields) == 0 {
+		writeError(w, fmt.Errorf("o'zgartiriladigan hech qanday maydon berilmadi (\"version\"dan tashqari)"))
+		return
+	}
+
+	if !s.writeHiddenOK(w, r, metadata.PermCatalogs, cat.Name, fields) {
+		return
+	}
+	if !s.rowWriteOK(r, metadata.PermCatalogs, cat.Name, s.existingFields(r.Context(), metadata.PermCatalogs, cat.Name, id), fields) {
+		writeRowForbidden(w, nil)
+		return
+	}
+
+	if err := s.checkHierarchyParent(r, cat, id, fields); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.Store.Update(r.Context(), postgres.CatalogTable(cat.Name), id, fields, version); err != nil {
+		writeError(w, fmt.Errorf("catalog %q (id=%s): yangilanmadi: %w", cat.Name, id, err))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// parseVersion — JSON'dan kelgan "version" qiymatini int64'ga aylantiradi
+// (json.Number yoki oddiy raqamli matn ham qabul qilinadi — qulaylik uchun).
+func parseVersion(v any) (int64, error) {
+	switch x := v.(type) {
+	case interface{ Int64() (int64, error) }: // json.Number
+		return x.Int64()
+	case string:
+		n, err := strconv.ParseInt(x, 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("\"version\" butun son emas: %q", x)
+		}
+		return n, nil
+	default:
+		return 0, fmt.Errorf("\"version\" — son bo'lishi kerak, olingan JSON turi: %s", jsonKindOf(v))
+	}
+}
+
+// checkHierarchyParent — ierarxik ma'lumotnomada `parent` (2026-12-01): faqat guruh (is_group) bo'lishi, o'ziga
+// va o'z avlodiga ishora qilmasligi shart (aylana bo'lmasin).
+func (s *Server) checkHierarchyParent(r *http.Request, cat *metadata.CatalogDef, selfID string, fields map[string]any) error {
+	if !cat.Hierarchical {
+		return nil
+	}
+	pid, _ := fields[metadata.HierarchyParent].(string)
+	if pid == "" {
+		return nil
+	}
+	table := postgres.CatalogTable(cat.Name)
+	for cur, depth := pid, 0; cur != ""; depth++ {
+		if strings.EqualFold(cur, selfID) {
+			return fmt.Errorf("guruh o'ziga yoki o'z ichidagi guruhga joylashtirilmaydi (aylana)")
+		}
+		if depth > 64 {
+			return fmt.Errorf("guruhlar ierarxiyasi juda chuqur yoki aylana")
+		}
+		recs, err := s.Store.Find(r.Context(), storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: cur}}, Limit: 1})
+		if err != nil {
+			return err
+		}
+		if len(recs) == 0 {
+			return fmt.Errorf("%w: guruh %s topilmadi", storage.ErrNotFound, cur)
+		}
+		if depth == 0 {
+			if g, _ := recs[0].Fields[metadata.HierarchyIsGroup].(bool); !g {
+				return fmt.Errorf("\"%s\" — guruh emas: element faqat guruh ichiga joylashtiriladi", metadata.HierarchyParent)
+			}
+		}
+		cur, _ = recs[0].Fields[metadata.HierarchyParent].(string)
+	}
+	return nil
+}

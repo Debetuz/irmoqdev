@@ -1,0 +1,14 @@
+kind: chart_of_calculations
+name: Payroll
+
+types:
+  - name: Salary
+    displaces: []
+    script: scripts/payroll_salary.tengo
+  - name: SickLeave
+    displaces: [Salary]
+    script_inline: |
+      result := base.avg_daily_rate * days_count
+  - name: Vacation
+    displaces: [Salary]
+    # formula hali yozilmagan — bu ixtiyoriy, faqat Вытесняющие grafigi uchun ham yetarli

@@ -1,0 +1,15 @@
+kind: role
+name: CounterpartyAccountant
+description: Accountant who sees only entries of their own counterparty (accounting register, subconto-level row access)
+synonyms: {ru: "Бухгалтер по контрагенту", uz-Cyrl: "Контрагент бухгалтери", uz-Latn: "Kontragent buxgalteri", en: "Counterparty accountant"}
+permissions:
+  accounting_registers:
+    Journal: [read]
+  reports:
+    JournalByDebit: [run]
+# Subkonto bo'yicha RLS: provodka ko'rinadi, agar debet YOKI kredit subkontosida Counterparties = foydalanuvchi atributi `customer`.
+# Aylanma-saldo shu subkonto filtri bilan; hisob balansi (subkontoni bilmaydi) ochilmaydi.
+row_access:
+  accounting_registers:
+    Journal:
+      - subconto_attr: {Counterparties: customer}

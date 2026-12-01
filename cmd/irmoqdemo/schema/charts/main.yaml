@@ -1,0 +1,48 @@
+kind: chart_of_accounts
+name: Main
+synonyms: {ru: "Основной план счетов", uz-Cyrl: "Асосий ҳисоблар режаси", uz-Latn: "Asosiy hisoblar rejasi", en: "Main chart of accounts"}
+
+# Hisoblar rejasi (O'zbekiston BHMS 21 kodlari asosida, demo uchun qisqa).
+# name — skriptda ishlatiladigan identifikator, code — ko'rinadigan raqam.
+# required_subconto — shu hisobga yozilgan har bir provodka qaysi
+# tahliliy o'lchovni (subconto) albatta ko'rsatishi kerak.
+accounts:
+  - name: acc_29
+    code: "2900"
+    title: "Tovarlar"
+    is_group: true
+
+  - name: acc_2910
+    code: "2910"
+    title: "Ombordagi tovarlar"
+    parent: acc_29
+    required_subconto: [Items]
+
+  - name: acc_4010
+    code: "4010"
+    title: "Xaridorlar va buyurtmachilardan olinadigan schyotlar"
+    required_subconto: [Counterparties]
+
+  - name: acc_6010
+    code: "6010"
+    title: "Mol yetkazib beruvchilar va pudratchilarga to'lanadigan schyotlar"
+    required_subconto: [Counterparties]
+
+  - name: acc_9020
+    code: "9020"
+    title: "Tovarlarni sotishdan daromadlar"
+
+  - name: acc_94
+    code: "9400"
+    title: "Davr xarajatlari"
+    is_group: true
+
+  - name: acc_9410
+    code: "9410"
+    title: "Sotish xarajatlari"
+    parent: acc_94
+
+  - name: acc_9420
+    code: "9420"
+    title: "Ma'muriy xarajatlar"
+    parent: acc_94

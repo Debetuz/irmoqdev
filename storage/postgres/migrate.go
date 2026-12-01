@@ -1,0 +1,448 @@
+package postgres
+
+// Schema migratsiyasi (2026-09-26) — mavjud bazani metadata'ga MOSLASHTIRISH,
+// yangi baza talab qilmasdan. OneBase'dagi field-id restructuring'dan
+// ilhomlangan (docs: E:\...\_git_backup\ext\onebase, internal/storage/
+// schemaplan.go), lekin TORROQ ko'lamda — bu yerda faqat quyidagilar
+// bajariladi:
+//
+//   - YANGI Catalog/Document — jadval(lar) yaratiladi (CREATE TABLE).
+//   - Mavjud Catalog/Document'ga YANGI maydon — ustun qo'shiladi (ALTER TABLE
+//     ADD COLUMN, HAR DOIM NULLABLE — eski qatorlarda qiymat yo'q, buni
+//     to'ldirish administrator ishi; yangi yozuvlar validatsiyasi
+//     o'zgarmaydi, document.Create/Catalog POST hamon majburiy talab qiladi).
+//   - Maydon `id:` bilan e'lon qilingan va nomi O'ZGARGAN bo'lsa — ustun
+//     QAYTA NOMLANADI (ALTER TABLE RENAME COLUMN), MA'LUMOT SAQLANADI. `id:`
+//     yo'q maydon nomi o'zgarsa — eski xatti-harakat (eski ustun "yetim"
+//     qoladi, yangi bo'sh ustun ochiladi).
+//   - Maydon TURI o'zgargani KUZATILMAYDI (OneBase'dagi kabi "narrowing"
+//     tekshiruvi — hali qurilmagan): agar `id:` bilan bir vaqtda tur ham
+//     o'zgargan bo'lsa, ustun QAYTA NOMLANADI-YU, eski TURIDA qoladi — keyingi
+//     yozuv DB xatosi bilan ANIQ to'xtaydi (jim buzilish emas).
+//
+// ATAYLAB TASHQARIDA: Register/InformationRegister/ChartOfAccounts/
+// AccountingRegister DDL'i (append-only, o'zgarish ancha xavfli — alohida,
+// hali qaror qilinmagan ish) va ustunni O'CHIRISH (o'zi metadata'dan olib
+// tashlansa, ustun "yetim" qoladi — OneBase'dagi --allow-destructive
+// tengdoshi hali qurilmagan).
+//
+// `irmoq_schema_fields` — `id:` xaritasi: (table_name, field_id) -> column_name.
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+const schemaFieldsTable = "irmoq_schema_fields"
+
+// MigrateChangeKind — bitta bajarilgan (yoki rejalashtirilgan) o'zgarish turi.
+type MigrateChangeKind string
+
+const (
+	MigrateCreateTable  MigrateChangeKind = "create_table"
+	MigrateAddColumn    MigrateChangeKind = "add_column"
+	MigrateRenameColumn MigrateChangeKind = "rename_column"
+	MigrateDropColumn   MigrateChangeKind = "drop_column"
+	MigrateRetypeColumn MigrateChangeKind = "retype_column"
+	// MigrateRetypeSkipped - tur o'zgargan, lekin backend uni o'zgartira olmaydi (faqat hisobot).
+	MigrateRetypeSkipped MigrateChangeKind = "retype_skipped"
+)
+
+// MigrateChange — bitta o'zgarish (hisobot uchun — Konfigurator "Play"da
+// ko'rsatiladi).
+type MigrateChange struct {
+	Table  string
+	Kind   MigrateChangeKind
+	Column string // add/rename uchun YANGI ustun nomi
+	From   string // rename uchun ESKI ustun nomi; retype uchun eski tur
+	To     string // retype uchun yangi tur
+}
+
+func (c MigrateChange) String() string {
+	switch c.Kind {
+	case MigrateCreateTable:
+		return fmt.Sprintf("%s: yangi jadval yaratildi", c.Table)
+	case MigrateAddColumn:
+		return fmt.Sprintf("%s.%s: yangi ustun qo'shildi", c.Table, c.Column)
+	case MigrateRenameColumn:
+		return fmt.Sprintf("%s: %s -> %s (ma'lumot saqlandi)", c.Table, c.From, c.Column)
+	case MigrateDropColumn:
+		return fmt.Sprintf("%s.%s: ustun O'CHIRILDI (ma'lumoti bilan)", c.Table, c.Column)
+	case MigrateRetypeColumn:
+		return fmt.Sprintf("%s.%s: tur o'zgartirildi (%s -> %s)", c.Table, c.Column, c.From, c.To)
+	case MigrateRetypeSkipped:
+		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
+	}
+	return ""
+}
+
+// MigrateSchema — bazani reg'dagi Catalog/Document ta'rifiga moslashtiradi.
+// dryRun=true — HECH NARSA saqlanmaydi (bitta tranzaksiyada bajarilib,
+// COMMIT o'rniga ROLLBACK qilinadi — shu bilan reja HAQIQIY DB holatiga
+// qarab, ammo yon ta'sirsiz hisoblanadi).
+func MigrateSchema(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry, dryRun bool) ([]MigrateChange, error) {
+	return MigrateSchemaOpts(ctx, db, reg, dryRun, false)
+}
+
+// MigrateSchemaOpts - destructive=true bo'lsa sxemada yo'q ustunlar O'CHIRILADI (ma'lumoti bilan), turi o'zgarganlari
+// o'zgartiriladi (SQLite: faqat hisobot). Qarang migrate_destructive.go.
+func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry, dryRun, destructive bool) ([]MigrateChange, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer func() { _ = tx.Rollback() }() // Commit'dan keyin xatosiz jim o'tadi (sql.ErrTxDone)
+
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+schemaFieldsTable+` (
+		table_name TEXT NOT NULL,
+		field_id TEXT NOT NULL,
+		column_name TEXT NOT NULL,
+		PRIMARY KEY (table_name, field_id)
+	);`); err != nil {
+		return nil, fmt.Errorf("migrate: %s: %w", schemaFieldsTable, translateError(err))
+	}
+
+	var changes []MigrateChange
+	for _, name := range sortedKeys2(reg.Catalogs) {
+		cs, err := migrateCatalog(ctx, tx, reg.Catalogs[name])
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, cs...)
+	}
+	for _, name := range sortedKeys2(reg.Documents) {
+		cs, err := migrateDocument(ctx, tx, reg.Documents[name])
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, cs...)
+	}
+
+	// Sxemaga yangi qo'shilgan boshqa obyektlar (registr, topshiriq, leder, ...) jadvallari.
+	newTables, err := migrateNewTables(ctx, tx, reg)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, newTables...)
+
+	if destructive {
+		ds, err := migrateDestructive(ctx, tx, reg)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, ds...)
+	}
+
+	if dryRun {
+		return changes, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, translateError(err)
+	}
+	return changes, nil
+}
+
+func migrateCatalog(ctx context.Context, tx *sql.Tx, c *metadata.CatalogDef) ([]MigrateChange, error) {
+	table := CatalogTable(c.Name)
+	exists, err := tableExists(ctx, tx, table)
+	if err != nil {
+		return nil, fmt.Errorf("migrate %s: %w", table, err)
+	}
+	if !exists {
+		stmt, fks, err := catalogDDL(c)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return nil, fmt.Errorf("migrate %s: create: %w", table, translateError(err))
+		}
+		if err := applyFKs(ctx, tx, fks); err != nil {
+			return nil, err
+		}
+		if err := registerIDFields(ctx, tx, table, c.Attributes); err != nil {
+			return nil, err
+		}
+		return []MigrateChange{{Table: table, Kind: MigrateCreateTable}}, nil
+	}
+	fieldMap, err := loadSchemaFieldMap(ctx, tx, table)
+	if err != nil {
+		return nil, err
+	}
+	return migrateTableFields(ctx, tx, table, c.Attributes, fieldMap)
+}
+
+func migrateDocument(ctx context.Context, tx *sql.Tx, d *metadata.DocumentDef) ([]MigrateChange, error) {
+	table := DocumentTable(d.Name)
+	exists, err := tableExists(ctx, tx, table)
+	if err != nil {
+		return nil, fmt.Errorf("migrate %s: %w", table, err)
+	}
+	if !exists {
+		stmts, _, fks, err := documentDDL(d) // idx — migratsiyada hali qo'shilmaydi (IsIndexed keyingi qadam)
+		if err != nil {
+			return nil, err
+		}
+		var changes []MigrateChange
+		for i, stmt := range stmts {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return nil, fmt.Errorf("migrate %s: create: %w", table, translateError(err))
+			}
+			tbl := table
+			if i > 0 {
+				tbl = DocumentSectionTable(d.Name, d.TabularOrder[i-1])
+			}
+			changes = append(changes, MigrateChange{Table: tbl, Kind: MigrateCreateTable})
+		}
+		if err := applyFKs(ctx, tx, fks); err != nil {
+			return nil, err
+		}
+		if err := registerIDFields(ctx, tx, table, d.HeaderFields); err != nil {
+			return nil, err
+		}
+		for _, sec := range d.TabularOrder {
+			if err := registerIDFields(ctx, tx, DocumentSectionTable(d.Name, sec), d.TabularSections[sec]); err != nil {
+				return nil, err
+			}
+		}
+		return changes, nil
+	}
+
+	fieldMap, err := loadSchemaFieldMap(ctx, tx, table)
+	if err != nil {
+		return nil, err
+	}
+	changes, err := migrateTableFields(ctx, tx, table, d.HeaderFields, fieldMap)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, sec := range d.TabularOrder {
+		secTable := DocumentSectionTable(d.Name, sec)
+		secExists, err := tableExists(ctx, tx, secTable)
+		if err != nil {
+			return nil, err
+		}
+		if !secExists {
+			stmt, fks, err := sectionCreateStmt(d, sec)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return nil, fmt.Errorf("migrate %s: create: %w", secTable, translateError(err))
+			}
+			if err := applyFKs(ctx, tx, fks); err != nil {
+				return nil, err
+			}
+			if err := registerIDFields(ctx, tx, secTable, d.TabularSections[sec]); err != nil {
+				return nil, err
+			}
+			changes = append(changes, MigrateChange{Table: secTable, Kind: MigrateCreateTable})
+			continue
+		}
+		secMap, err := loadSchemaFieldMap(ctx, tx, secTable)
+		if err != nil {
+			return nil, err
+		}
+		cs, err := migrateTableFields(ctx, tx, secTable, d.TabularSections[sec], secMap)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, cs...)
+	}
+	return changes, nil
+}
+
+// sectionCreateStmt — bitta tabel qism jadvalining CREATE TABLE matni
+// (documentDDL'dagi bilan bir xil qoida, FAQAT bitta qism uchun — mavjud
+// hujjatga YANGI tabel qism qo'shilganda ishlatiladi).
+func sectionCreateStmt(d *metadata.DocumentDef, secName string) (string, []fkRef, error) {
+	table := DocumentTable(d.Name)
+	secTable := DocumentSectionTable(d.Name, secName)
+	var fks []fkRef
+	cols := []string{colDocID + " UUID NOT NULL", colLineNo + " INT NOT NULL"}
+	for _, f := range d.TabularSections[secName] {
+		col, fk, err := fieldColumn(secTable, f, true)
+		if err != nil {
+			return "", nil, fmt.Errorf("Document.%s.%s: %w", d.Name, secName, err)
+		}
+		cols = append(cols, col)
+		if fk != nil {
+			fks = append(fks, *fk)
+		}
+	}
+	cols = append(cols, fmt.Sprintf("PRIMARY KEY (%s, %s)", colDocID, colLineNo))
+	fks = append(fks, fkRef{fromTable: secTable, fromColumn: colDocID, toTable: table, onDelete: "CASCADE"})
+	return createTable(secTable, cols), fks, nil
+}
+
+// migrateTableFields — bitta jadval uchun har bir maydonni tekshiradi: yo'q
+// bo'lsa qo'shadi, `id:` bilan nomi o'zgargan bo'lsa — qayta nomlaydi.
+func migrateTableFields(ctx context.Context, tx *sql.Tx, table string, fields []metadata.FieldDef, fieldMap map[string]string) ([]MigrateChange, error) {
+	var changes []MigrateChange
+	for _, f := range fields {
+		desired := pgColumnName(f.Name)
+		if f.ID == "" {
+			exists, err := columnExists(ctx, tx, table, desired)
+			if err != nil {
+				return nil, err
+			}
+			if !exists {
+				if err := addColumn(ctx, tx, table, f); err != nil {
+					return nil, err
+				}
+				changes = append(changes, MigrateChange{Table: table, Kind: MigrateAddColumn, Column: desired})
+			}
+			continue
+		}
+
+		stored, known := fieldMap[f.ID]
+		if !known {
+			exists, err := columnExists(ctx, tx, table, desired)
+			if err != nil {
+				return nil, err
+			}
+			if !exists {
+				if err := addColumn(ctx, tx, table, f); err != nil {
+					return nil, err
+				}
+				changes = append(changes, MigrateChange{Table: table, Kind: MigrateAddColumn, Column: desired})
+			}
+			if err := setSchemaField(ctx, tx, table, f.ID, desired); err != nil {
+				return nil, err
+			}
+			continue
+		}
+
+		if stored == desired {
+			exists, err := columnExists(ctx, tx, table, desired)
+			if err != nil {
+				return nil, err
+			}
+			if !exists {
+				// Xarita bor, lekin ustun yo'q (masalan qo'lda o'chirilgan) — qayta qo'shamiz.
+				if err := addColumn(ctx, tx, table, f); err != nil {
+					return nil, err
+				}
+				changes = append(changes, MigrateChange{Table: table, Kind: MigrateAddColumn, Column: desired})
+			}
+			continue
+		}
+
+		// stored != desired — nomi o'zgargan.
+		oldExists, err := columnExists(ctx, tx, table, stored)
+		if err != nil {
+			return nil, err
+		}
+		newExists, err := columnExists(ctx, tx, table, desired)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case oldExists && newExists:
+			return nil, fmt.Errorf("migrate %s: id=%q uchun HAM %q, HAM %q ustuni bor — qo'lda hal qilinsin", table, f.ID, stored, desired)
+		case oldExists && !newExists:
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s RENAME COLUMN %s TO %s;", table, stored, desired)); err != nil {
+				return nil, fmt.Errorf("migrate %s: rename %s->%s: %w", table, stored, desired, translateError(err))
+			}
+			changes = append(changes, MigrateChange{Table: table, Kind: MigrateRenameColumn, From: stored, Column: desired})
+		case !oldExists && newExists:
+			// Allaqachon o'zgargan (masalan qo'lda) — xaritani sinxronlaymiz, DDL kerak emas.
+		default: // ikkalasi ham yo'q
+			if err := addColumn(ctx, tx, table, f); err != nil {
+				return nil, err
+			}
+			changes = append(changes, MigrateChange{Table: table, Kind: MigrateAddColumn, Column: desired})
+		}
+		if err := setSchemaField(ctx, tx, table, f.ID, desired); err != nil {
+			return nil, err
+		}
+	}
+	return changes, nil
+}
+
+// addColumn — yangi ustun (HAR DOIM NULLABLE — qarang fayl boshidagi izoh).
+func addColumn(ctx context.Context, tx *sql.Tx, table string, f metadata.FieldDef) error {
+	col, fk, err := fieldColumn(table, f, false)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+col+";"); err != nil {
+		return fmt.Errorf("migrate %s: add column: %w", table, translateError(err))
+	}
+	if fk != nil {
+		if err := applyFKs(ctx, tx, []fkRef{*fk}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyFKs(ctx context.Context, tx *sql.Tx, fks []fkRef) error {
+	for _, fk := range fks {
+		stmt := fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s(%s) ON DELETE %s;",
+			fk.fromTable, safeIdent("fk", fk.fromTable, fk.fromColumn), fk.fromColumn, fk.toTable, colID, fk.onDelete)
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("migrate %s: FK %s: %w", fk.fromTable, fk.fromColumn, translateError(err))
+		}
+	}
+	return nil
+}
+
+func registerIDFields(ctx context.Context, tx *sql.Tx, table string, fields []metadata.FieldDef) error {
+	for _, f := range fields {
+		if f.ID == "" {
+			continue
+		}
+		if err := setSchemaField(ctx, tx, table, f.ID, pgColumnName(f.Name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func tableExists(ctx context.Context, tx *sql.Tx, table string) (bool, error) {
+	var exists bool
+	err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS(SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = $1)`,
+		table).Scan(&exists)
+	return exists, translateError(err)
+}
+
+func columnExists(ctx context.Context, tx *sql.Tx, table, column string) (bool, error) {
+	var exists bool
+	err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2)`,
+		table, column).Scan(&exists)
+	return exists, translateError(err)
+}
+
+func loadSchemaFieldMap(ctx context.Context, tx *sql.Tx, table string) (map[string]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT field_id, column_name FROM `+schemaFieldsTable+` WHERE table_name = $1`, table)
+	if err != nil {
+		return nil, fmt.Errorf("migrate %s: schema map: %w", table, translateError(err))
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, col string
+		if err := rows.Scan(&id, &col); err != nil {
+			return nil, err
+		}
+		out[id] = col
+	}
+	return out, rows.Err()
+}
+
+func setSchemaField(ctx context.Context, tx *sql.Tx, table, fieldID, column string) error {
+	_, err := tx.ExecContext(ctx,
+		`INSERT INTO `+schemaFieldsTable+` (table_name, field_id, column_name) VALUES ($1, $2, $3)
+		 ON CONFLICT (table_name, field_id) DO UPDATE SET column_name = EXCLUDED.column_name`,
+		table, fieldID, column)
+	if err != nil {
+		return fmt.Errorf("migrate %s: schema map: %w", table, translateError(err))
+	}
+	return nil
+}

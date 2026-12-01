@@ -1,0 +1,31 @@
+kind: document
+name: Settlement
+synonyms: {ru: "Взаимозачёт", uz-Cyrl: "Ўзаро ҳисоб-китоб", uz-Latn: "Özaro hisob-kitob", en: "Offset"}
+header:
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+numbering:
+  prefix: "ZCH-"
+  length: 6
+  period: year
+post_ledgers: [Journal]
+script_inline: |
+  // Взаимозачёт: Dt 6010 (кредиторка) / Kt 4010 (дебиторка) — сумма не больше всей кредиторской задолженности.
+  // `ledger_balances` — остаток счёта; он читается до транзакции, затем счёт блокируется и значение
+  // перепроверяется (Smart Retry), поэтому проверка корректна и при параллельных проводках.
+  payables := ledger_balances.Journal.get({account: "acc_6010"})   // net = дебет − кредит; кредиторка — отрицательная
+  if decimal(header.amount) > payables.amount.neg() {
+      reject("взаимозачёт больше кредиторской задолженности")
+  }
+  entries.Journal.add({
+      debit: "acc_6010", subconto_dt: {Counterparties: header.counterparty},
+      credit: "acc_4010", subconto_ct: {Counterparties: header.counterparty},
+      amount: decimal(header.amount)
+  })

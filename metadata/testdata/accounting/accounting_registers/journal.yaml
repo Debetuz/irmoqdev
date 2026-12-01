@@ -1,0 +1,15 @@
+kind: accounting_register
+name: JournalEntry
+chart: Main
+
+resources:
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+
+attributes:
+  - name: quantity
+    type: decimal
+    precision: 18
+    scale: 3

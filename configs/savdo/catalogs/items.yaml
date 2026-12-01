@@ -1,0 +1,25 @@
+kind: catalog
+name: Items
+# Guruhlar (papkalar) bilan — 1C "Иерархический справочник" (2026-12-01): implicit parent va is_group.
+hierarchical: true
+synonyms: {ru: "Номенклатура", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: sku
+    synonyms: {ru: "Артикул", uz-Cyrl: "Артикул", uz-Latn: "Artikul", en: "SKU"}
+    type: string
+    length: 50
+  - name: unit
+    synonyms: {ru: "Единица измерения", uz-Cyrl: "Ўлчов бирлиги", uz-Latn: "Ölçov birligi", en: "Unit"}
+    type: ref
+    ref: Catalog.Units
+  # QQS stavkasi (B42): bo'sh - "QQS stavkasi" konstantasi; 0 - QQS solinmaydigan tovar.
+  - name: vat_rate
+    synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+    type: decimal
+    precision: 5
+    scale: 2
+    optional: true

@@ -1,0 +1,161 @@
+# IRMOQ — o'zgarishlar jurnali
+
+Platforma versiyasi: `version/version.go` (`Version`), git teg `vX.Y.Z`.
+Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yoziladi
+(`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
+Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
+
+## 0.6.2 (2026-12-01)
+
+- Hisobot: bo'sh natijada va sozlash panelida ortiqcha "null" yozuvi chiqmaydi.
+- So'rov hisobotlarining `&From`/`&To` (shuningdek `DateFrom`/`DateTo`, `Begin`/`End`) sana parametrlari o'rnatilgan:
+  berilmasa joriy oy (boshi / keyingi oy boshi), filtr formasida "Период с / Период по" nomi bilan; avval
+  ular to'ldirilmaguncha hisobot hech narsa ko'rsatmasdi.
+
+## 0.6.1 (2026-12-01)
+
+- Hujjatdan nusxa olish ("Скопировать", 1C): yangi hujjat shu sarlavha va qatorlar bilan (raqamsiz, o'tkazilmagan).
+- Hujjatlar ro'yxatida filtr: holat (o'tkazilgan/o'tkazilmagan), yaratilgan sana oralig'i, kontragent;
+  API ro'yxatlarida umumiy oraliq filtri `maydon__from` / `maydon__to` (sana va butun son maydonlari).
+- Guruhlab o'tkazish va o'tkazishni bekor qilish: ro'yxatda belgilangan hujjatlar, natija har biri bo'yicha.
+
+## 0.6.0 (2026-12-01)
+
+- Yangi o'zbek lotin alifbosi (alfavit.uz, 2026): interfeys (`uz-Latn`) va Savdo/demo sinonimlarida
+  tutuq belgisi `ʼ` (U+02BC; oddiy `'` emas), o'zlashma so'zlarda `ц` -> `s` (`-tsiya` -> `-siya`), qolgan
+  eski imlo izlari tuzatildi; test buni katalog va sxema sinonimlari uchun tekshiradi.
+- Obyekt tarixi (1C "История изменений"): hujjat va ma'lumotnoma elementi ustidagi amallar (yaratish,
+  tahrirlash, o'tkazish, bekor qilish, belgilash, bosqich) foydalanuvchi va vaqt bilan; formada "История".
+- Forma vkladkalari (`form.groups[].page`) va ko'p qatorli matn (`multiline: true`).
+- Ro'yxatlarda qidiruv maydoni (ma'lumotnoma, hujjatlar; server `?q=`).
+- Ma'lumot registriga Excel/CSV'dan import (masalan narxlar ro'yxati).
+- Hisobot: umumiy (admin) variantlar; Konfigurator konstruktorida hisoblanadigan ko'rsatkichlar va pivot.
+- Konfigurator daraxtida jurnallar, bo'limlar, HTTP servislar; yangi HTTP servis shabloni.
+- Barcha Tengo skriptlariga vaqt chegarasi (60 s; HTTP servis 30 s) — cheksiz tsikl so'rovni osib qo'ymaydi.
+- Telefon ekranida hujjat formasi gorizontal toshib ketmaydi.
+- Savdo: kontragentda telefon va manzil ("Контакты" vkladkasi), izohlar ko'p qatorli.
+
+## 0.5.0 (2026-12-01)
+
+Takomillashtirish ishi (reja va jurnal: `docs/irmoq_improvement_plan.md`).
+
+Platforma:
+- Taqiqlash sanasi (1C "Дата запрета изменения"): shu sanagacha hujjatni o'tkazish, bekor
+  qilish va o'chirishga belgilash rad etiladi (409 `period_locked`); "Tizim" menyusida.
+- Ketma-ketlikni tiklash (1C "Восстановление последовательности"): orqa sana bilan
+  o'tkazilganda buzilgan sana belgilanadi; `POST /api/v1/repost` sanadan keyingi hujjatlarni
+  xronologik qayta o'tkazadi (FIFO tannarx to'g'rilanadi), xatoda to'xtab davom ettiriladi.
+- Skriptda sanaga ko'ra qoldiq: `balances.<R>.get(dims, sana)` (qulf va Smart Retry bilan).
+- Avtomatik zaxira (`kind: app` -> `backup:`; SQLite VACUUM INTO, PostgreSQL pg_dump),
+  "Резервные копии" sahifasi.
+- Excel/CSV import: ma'lumotnomaga (hammasi yoki hech narsa, takrorlarni o'tkazish) va hujjat
+  tabel qismiga; havolalar nom/artikul/STIR bo'yicha topiladi; tashqi kutubxonasiz xlsx o'quvchi.
+- HTTP servislar: `kind: http_service`, `/hs/<servis>/<yo'l>`, Tengo ishlovchi (`request`,
+  `respond`, `query`, bufer orqali ma'lumotnoma/hujjat yaratish), rol `http_services`.
+- API tokenlar (integratsiya, Bearer) va sxemadan `GET /api/v1/openapi.json`.
+- Kuzatuvchanlik: `slog` so'rov logi, `GET /metrics` (Prometheus), maxfiy qiymatlarni yashirish.
+- Hisobotlar: Excel (.xlsx) eksport, foydalanuvchi sozlamalari (ustunlar, tartib, filtrlar),
+  ish vaqtida guruhlash va ko'rsatkichlar, pivot (ustunlarga yoyish), hisoblanadigan
+  ko'rsatkichlar (`calculated:`, aniq decimal), nomlangan variantlar, drill-down (guruhdan
+  registr harakatlariga).
+- Dashbordda tez amallar vidjeti (`view: actions`).
+- `optional: true` barcha turlar uchun (bo'sh — NULL; bool bundan mustasno);
+  `default_constant` ma'lumotnoma formasida; ПВР formulalari va mapping skriptlarida modullar.
+- Tanlov maydoni va ro'yxatlar serverda qidiradi va faqat ko'rinayotgan havolalar nomini
+  so'raydi (`?q=`, `?ids=`) — katta ma'lumotnomalar brauzerga to'liq yuklanmaydi; jurnal sahifalanadi.
+- Ro'yxatlarda yaratilgan vaqti mahalliy vaqtda; audit yozuvlari UUIDv7 (barqaror tartib).
+- `transfer` (SQLite -> PostgreSQL) tizim sozlamalarini ham ko'chiradi.
+- Tabel qismi nomi skript global'i (`period`, `header` ...) bilan to'qnashsa — yuklash xatosi.
+
+Savdo:
+- Buyurtmani yopish hujjati (qolgan rezerv va jo'natilmagan qoldiq bo'shaydi).
+- Qaytarish "qaytarish mumkin bo'lgan sotuvlar" registri bilan (qulf ostida tekshiruv).
+- Inventarizatsiya hisob qoldig'ini hujjat sanasidan oladi.
+- Internet-do'kon HTTP servisi (`Shop`: SKU bo'yicha qoldiq, buyurtma qabul qilish) va `ShopBot` roli.
+- Xaridorlar bo'yicha rentabellik hisoboti, bosh sahifada tez amallar, avtomatik zaxira yoqilgan.
+
+## 0.4.0 (2026-12-01)
+
+- Ma'lumotnoma havolasi — qidiruvli tanlov maydoni (1C uslubi): nom va boshqa matn
+  maydonlari (STIR) bo'yicha qidiruv, 8 ta moslik, "Показать все" (qidiruvli to'liq ro'yxat
+  oynasi), "+" (oynada yaratish, yozilgan matn nomga o'tadi, ichma-ich ham), ⧉ (ochish),
+  klaviatura (↑/↓, Enter, Esc). Barcha dasturlarda avtomatik.
+- Hujjatga havola maydoni — hujjatlar ro'yxatidan (raqam va sana) tanlash.
+- `kind: journal` — hujjatlar jurnali (bir nechta hujjat turi bitta ro'yxatda, umumiy
+  ustunlar, ruxsat bo'yicha), bo'limlarda `Journal.X` elementi.
+- `optional: true` endi havola maydonida ham (bazada NULL, FK saqlanadi).
+- SQL zaxira so'zlari (`order`, `group`, `user` ...) maydon nomi sifatida sxema yuklashda
+  aniq xato bilan rad etiladi (avval DDL bazada yiqilardi).
+- Savdo: xaridor buyurtmasi (rezerv, bo'sh qoldiq nazorati), ta'minotchiga buyurtma,
+  buyurtma asosida sotuv/kirim, jo'natiladigan buyurtmalar va rezervlar hisobotlari,
+  hujjatlar jurnallari, umumiy `pricing` moduli.
+
+## 0.3.0 (2026-12-01)
+
+- Hisobot so'rovida o'rnatilgan sana parametrlari: `&Now`, `&Today`, `&MonthStart`,
+  `&NextMonthStart`, `&QuarterStart`, `&YearStart` — berilmasa server joriy sanadan
+  to'ldiradi; filtr formasida standart qiymat bo'lib chiqadi ("shu oy" KPI'lari).
+- So'rov natijasidagi havola ustunlari turini saqlaydi (`PlanColumn.Ref`): hisobot va
+  diagrammada UUID o'rniga nom.
+- Bosma shakl: `translations` (sarlavha, heading, footer tillar bo'yicha) va
+  `totals: [ustunlar]` — "Jami" qatori, decimal aniq yig'iladi.
+- UI: hujjat harakatlari va dashbord vidjetlari foydalanuvchiga ruxsat etilganlari bilan
+  cheklanadi (masalan sotuvchiga tannarx ko'rinmaydi).
+- Savdo konfiguratsiyasi: oy KPI'lari, rentabellik, sotuv va foyda hisobotlari, qarzlar
+  qaydnomasi, pul oqimi, nakladnoylar, rollar (sotuvchi, omborchi, rahbar), qatorda summa.
+
+## 0.2.0 (2026-12-01)
+
+`v0.1.0`dan (2026-09-27) beri 49 ta commit.
+
+### Skript va o'tkazish
+- `balances.<Registr>.list(filter)` — qism-kalit bo'yicha barcha qoldiq qatorlari (FIFO
+  partiyalari), qulf va Smart Retry bilan; `Tx.ListBalances`.
+- Registrda `lock_by` — qulf granulyarligi (o'tkazish, qoldiq o'qish, Unpost bir xil).
+- Skriptda `document_id`, `period`, `constants` global'lari.
+- Umumiy skript modullari: sxemadagi `modules/<nom>.tengo`, `import("nom")`.
+- `ledger_balances.<Ledger>.get` — provodka qoldig'i, Smart Retry bilan.
+- Hujjatda `on_change:` — maydon o'zgarganda formani to'ldiradigan skript (1C ПриИзменении).
+- Uzluksiz hujjat raqami: `numbering.assign: post`.
+
+### Metadata
+- `kind: constants` — konstantalar (bitta qatorli jadval, `default:`), maydonda `default_constant:`.
+- `kind: subsystem`, `kind: app` — interfeys bo'limlari, dastur sarlavhasi, bosh sahifa dashbordi.
+- `optional: true` — ixtiyoriy matn maydoni.
+- `choice_filter` — havola tanlovini cheklash.
+- Yangi turlar storage/API/UI bilan: `task`, `processor`, ПВХ (`chart_of_characteristics`,
+  filtr va GIN indeks), ПВР + `calculation_register` (siqib chiqarish, Перерасчет),
+  `chart_of_accounts_mapping` (tarjima va jurnalga yozish).
+- `audit_trail` (noperiodik ma'lumot registri, `sys_audit_log`).
+
+### Xavfsizlik
+- RBAC: rollar (`roles/*.yaml`), foydalanuvchilar, ruxsat tekshiruvi; qator darajasi (RLS:
+  hujjat, ma'lumotnoma, registr, ma'lumot registri, buxgalteriya registri — hisob va
+  subkonto bo'yicha); maydonni yashirish (`hidden_fields`).
+- TOTP (ikki bosqichli kirish), OIDC/SSO (PKCE, guruh -> rol), login urinishlari cheklovi.
+
+### Saqlash va migratsiya
+- Migratsiya: yangi obyekt jadvallari, mavjud jadvalga ustun qo'shish; buzuvchi rejim
+  (DROP, RETYPE; SQLite'da jadvalni qayta qurish) — faqat `allow_destructive`.
+- Saqlash formati tartibli raqam (yangiroq bazani eski dastur ochmaydi).
+- SQLite zaxira va tiklash (`-backup`, `-restore`, `-backup-keep`).
+- FK xatosi maydon va qiymatni nomlaydi (`bad_reference`); PostgreSQL ulanish puli;
+  registr/ledger jadvallarida `recorder_id` indeksi.
+
+### Interfeys
+- Menyu bo'limlari: yuqorida tablar, chapda yig'iladigan guruhlar, "Tizim" menyusi.
+- Dashbordda KPI kartochkalari (`view: total` so'rov hisobotida ham).
+- Konstantalar sahifasi, hujjat havolasi raqami bilan, platforma versiyasi sarlavhada.
+- Konfigurator: rol dizayneri (RLS bilan), maydonlar muharriri, yangi turlar shablonlari.
+- `irmoq-build -gui` — native WebView2 oynali `.exe`; mos kelmaydigan eski bazani
+  zaxiraga olib, yangi baza bilan boshlash taklifi.
+- `-version` bayrog'i: `irmoqapi`, `irmoq-build`, yig'ilgan dasturlar.
+
+### Konfiguratsiyalar
+- `configs/savdo` — kichik savdo korxonasi uchun dastur (FIFO tannarx, qarzlar,
+  kassa/bank, ombor amallari, narxlar, bo'limlar), qarang `docs/savdo_plan.md`.
+
+## 0.1.0 (2026-09-27)
+
+Birinchi belgilangan holat: metadata (13 tur), PostgreSQL va SQLite, o'tkazish va bekor
+qilish, so'rov tili, HTTP/JSON API, veb-UI, Konfigurator, Launcher, `irmoq-build`, i18n.

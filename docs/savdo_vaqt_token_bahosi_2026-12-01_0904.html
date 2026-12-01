@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savdo: Go/Python'да нолдан ва IRMOQ билан - вақт ва токен баҳоси (2026-12-01 09:04)</title>
+<style>
+ :root { --bg:#f4f6fb; --card:#fff; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --acc:#4f46e5; --accs:#eef2ff; --a:#94a3b8; --b:#4f46e5; --c:#10b981; --warnbg:#fef9c3; --warn:#a16207; }
+ @media (prefers-color-scheme: dark) { :root { --bg:#0b1020; --card:#131a2b; --ink:#e2e8f0; --muted:#94a3b8; --line:#24304a; --acc:#818cf8; --accs:rgba(129,140,248,.16); --a:#64748b; --b:#818cf8; --c:#34d399; --warnbg:rgba(234,179,8,.16); --warn:#fde68a; } }
+ * { box-sizing:border-box; }
+ body { margin:0; font:15px/1.6 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+ main { max-width:1080px; margin:0 auto; padding:30px 20px 70px; }
+ h1 { font-size:26px; margin:0 0 6px; } h2 { font-size:20px; margin:36px 0 12px; } h3 { font-size:16px; margin:14px 0 8px; }
+ .sub { color:var(--muted); margin:0 0 20px; }
+ .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+ .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+ .kpi b { display:block; font-size:28px; line-height:1.2; } .kpi span { color:var(--muted); font-size:13px; }
+ .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; } @media (max-width:820px) { .grid2 { grid-template-columns:1fr; } }
+ table { width:100%; border-collapse:collapse; } th, td { padding:7px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+ th { font-size:12px; text-transform:uppercase; color:var(--muted); background:var(--bg); }
+ td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+ .tablewrap { overflow-x:auto; padding:0; }
+ .warn { background:var(--warnbg); color:var(--warn); border-radius:10px; padding:10px 14px; }
+ svg { width:100%; height:auto; display:block; }
+ svg .lbl { font-size:13px; fill:var(--ink); } svg .val { font-size:12px; fill:var(--muted); } svg .ttl { font-size:14px; font-weight:700; fill:var(--ink); }
+ svg .ra { fill:var(--a); } svg .rb { fill:var(--b); } svg .rc { fill:var(--c); }
+ svg .box { fill:var(--card); stroke:var(--line); } svg .boxa { fill:var(--accs); stroke:var(--acc); }
+ svg .arrow { stroke:var(--muted); stroke-width:2; fill:none; marker-end:url(#ar); }
+ .legend span { display:inline-block; margin-right:16px; font-size:13px; color:var(--muted); } .dot { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+ ul { margin:6px 0; padding-left:22px; } li { margin:4px 0; }
+ code { font-family:Consolas,monospace; font-size:13px; background:var(--bg); padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8a93a5"/></marker></defs></svg>
+<main>
+<h1>Savdo дастурини яратиш: Go/Python'да нолдан ва IRMOQ билан</h1>
+<p class="sub">Баҳо: 2026-12-01 09:04. Иккала вариантда ҳам Claude ёрдамида ишланади. IRMOQ бўйича рақамлар - <b>ҳақиқий ўлчов</b> (git тарихи ва бугунги иш), нолдан ёзиш бўйича - <b>тахмин</b>.</p>
+
+<div class="kpis">
+ <div class="card kpi"><b>~2 соат</b><span>Savdo Стандарт IRMOQ устида (ҳақиқий: 02:00 - 04:06)</span></div>
+ <div class="card kpi"><b>~45 дақиқа</b><span>Бошқарув нашри + ҚҚС (ҳақиқий: 08:10 - 08:38 ва 08:48 - 09:00)</span></div>
+ <div class="card kpi"><b>50-90 соат</b><span>Шу иккаласи Go/Python'да нолдан, Claude билан (тахмин)</span></div>
+ <div class="card kpi"><b>~25-40 марта</b><span>IRMOQ билан тезроқ (платформа тайёр бўлгани учун)</span></div>
+</div>
+
+<h2>1. Нима учун фарқ бунча катта: схема</h2>
+<div class="card">
+<svg viewBox="0 0 960 330" role="img" aria-label="Нолдан ва IRMOQ билан">
+ <text x="230" y="24" class="ttl" text-anchor="middle">Go/Python'да нолдан</text>
+ <text x="730" y="24" class="ttl" text-anchor="middle">IRMOQ билан</text>
+ <g>
+  <rect x="40" y="40" width="380" height="34" rx="7" class="box"/><text x="230" y="62" class="lbl" text-anchor="middle">Савдо мантиғи: ҳужжатлар, FIFO, қарзлар, ҚҚС</text>
+  <rect x="40" y="80" width="380" height="34" rx="7" class="box"/><text x="230" y="102" class="lbl" text-anchor="middle">Регистрлар, қолдиқ, ўтказиш, бекор қилиш</text>
+  <rect x="40" y="120" width="380" height="34" rx="7" class="box"/><text x="230" y="142" class="lbl" text-anchor="middle">Ҳисоботлар, дашборд, чоп этиш, Excel</text>
+  <rect x="40" y="160" width="380" height="34" rx="7" class="box"/><text x="230" y="182" class="lbl" text-anchor="middle">Веб-интерфейс, формалар, 4 тил</text>
+  <rect x="40" y="200" width="380" height="34" rx="7" class="box"/><text x="230" y="222" class="lbl" text-anchor="middle">Роллар, кириш, заҳира, миграция</text>
+  <rect x="40" y="240" width="380" height="34" rx="7" class="box"/><text x="230" y="262" class="lbl" text-anchor="middle">База (SQLite/PostgreSQL), API, битта .exe</text>
+  <text x="230" y="300" class="val" text-anchor="middle">ҳаммасини ёзиш ва тестлаш керак</text>
+ </g>
+ <g>
+  <rect x="540" y="40" width="380" height="34" rx="7" class="boxa"/><text x="730" y="62" class="lbl" text-anchor="middle">Савдо мантиғи: YAML + Tengo скриптлар (~2 400 қатор)</text>
+  <rect x="540" y="80" width="380" height="194" rx="7" class="box"/>
+  <text x="730" y="150" class="lbl" text-anchor="middle">IRMOQ платформаси - тайёр:</text>
+  <text x="730" y="172" class="val" text-anchor="middle">регистрлар, ўтказиш, ҳисоботлар, UI, роллар,</text>
+  <text x="730" y="192" class="val" text-anchor="middle">заҳира, миграция, API, irmoq-build (.exe)</text>
+  <text x="730" y="214" class="val" text-anchor="middle">~53 минг қатор Go + 6 минг JS + 31 минг тест</text>
+  <text x="730" y="300" class="val" text-anchor="middle">фақат юқори қатлам ёзилади</text>
+ </g>
+ <path d="M430 160 L530 160" class="arrow"/><text x="480" y="150" class="val" text-anchor="middle">бир хил натижа</text>
+</svg>
+</div>
+
+<h2>2. Вақт баҳоси (фаол иш соатлари)</h2>
+<div class="card">
+<svg viewBox="0 0 960 250" role="img" aria-label="Вақт таққоси">
+ <text x="0" y="40" class="lbl">Стандарт: нолдан (Go/Python)</text>
+ <rect x="270" y="24" width="440" height="24" rx="4" class="ra"/><text x="718" y="41" class="val">35-60 соат</text>
+ <text x="0" y="78" class="lbl">Стандарт: IRMOQ билан</text>
+ <rect x="270" y="62" width="17" height="24" rx="4" class="rc"/><text x="295" y="79" class="val">~2 соат (ҳақиқий)</text>
+ <text x="0" y="128" class="lbl">Бошқарув + ҚҚС: нолдан</text>
+ <rect x="270" y="112" width="250" height="24" rx="4" class="ra"/><text x="528" y="129" class="val">15-30 соат</text>
+ <text x="0" y="166" class="lbl">Бошқарув + ҚҚС: IRMOQ билан</text>
+ <rect x="270" y="150" width="7" height="24" rx="4" class="rc"/><text x="285" y="167" class="val">~45 дақиқа (ҳақиқий)</text>
+ <text x="0" y="216" class="lbl">Янги фойдаланувчи IRMOQ билан</text>
+ <rect x="270" y="200" width="60" height="24" rx="4" class="rb"/><text x="338" y="217" class="val">1-2 кун (платформани ўрганиш билан)</text>
+</svg>
+<p class="legend"><span><i class="dot" style="background:var(--a)"></i>нолдан (тахмин)</span><span><i class="dot" style="background:var(--c)"></i>IRMOQ, ҳақиқий ўлчов</span><span><i class="dot" style="background:var(--b)"></i>IRMOQ, бошқа фойдаланувчи учун тахмин</span></p>
+</div>
+
+<div class="card tablewrap" style="margin-top:14px"><table>
+<thead><tr><th>Қисм</th><th class="num">Нолдан, Claude билан (соат)</th><th class="num">IRMOQ билан, Claude (соат)</th></tr></thead>
+<tbody>
+<tr><td>База, API, миграция, заҳира, битта .exe</td><td class="num">8-12</td><td class="num">0 (тайёр)</td></tr>
+<tr><td>Веб-интерфейс, формалар, рўйхатлар, 4 тил</td><td class="num">10-18</td><td class="num">0 (схемадан ўзи)</td></tr>
+<tr><td>Роллар, кириш, ҳуқуқлар</td><td class="num">4-6</td><td class="num">0,2</td></tr>
+<tr><td>Регистрлар, ўтказиш/бекор қилиш, FIFO, қарзлар, касса</td><td class="num">8-14</td><td class="num">1,2</td></tr>
+<tr><td>Ҳисоботлар, дашборд, чоп этиш, Excel</td><td class="num">5-10</td><td class="num">0,6</td></tr>
+<tr><td><b>Стандарт жами</b></td><td class="num"><b>35-60</b></td><td class="num"><b>~2</b></td></tr>
+<tr><td>Бошқарув ҳисоби: ҳисоблар режаси, проводкалар, айланма-сальдо</td><td class="num">10-20</td><td class="num">0,5</td></tr>
+<tr><td>ҚҚС: режимлар, ставкалар, регистр, проводкалар</td><td class="num">5-10</td><td class="num">0,25</td></tr>
+<tr><td><b>Иккала нашр жами</b></td><td class="num"><b>50-90</b></td><td class="num"><b>~2,75</b></td></tr>
+<tr><td>Календарь муддат (кунига 4-6 соат фаол иш)</td><td class="num">2-4 ҳафта</td><td class="num">1 кун</td></tr>
+</tbody></table></div>
+
+<h2>3. Токен баҳоси</h2>
+<div class="card">
+<p><b>Ҳақиқий калибрлаш (бугун):</b> Sonnet ёрдамчи агентларининг ҳар бир ўрта банди (масалан Ctrl+K қидирув, рўйхат устунларини созлаш, мавзу танлови) <b>280-330 минг токен</b> ва <b>2-8 дақиқа</b> сарфлади (агент ҳисоботларидаги <code>subagent_tokens</code>). Claude Code'да токенларнинг катта қисми - кешдан қайта ўқилган контекст, ёзилган жавоб (output) уларнинг 2-5%.</p>
+<p>Ўртача ҳисоб: фаол ишнинг 1 соатига <b>2-4 млн токен</b> (асосан кеш), шундан <b>60-150 минг</b> output.</p>
+</div>
+<div class="card tablewrap" style="margin-top:14px"><table>
+<thead><tr><th>Вариант</th><th class="num">Фаол соат</th><th class="num">Жами токен (тахмин)</th><th class="num">Output токен</th></tr></thead>
+<tbody>
+<tr><td>Стандарт, IRMOQ билан</td><td class="num">~2</td><td class="num">4-8 млн</td><td class="num">0,1-0,3 млн</td></tr>
+<tr><td>Иккала нашр, IRMOQ билан</td><td class="num">~2,75</td><td class="num">6-11 млн</td><td class="num">0,2-0,4 млн</td></tr>
+<tr><td>Стандарт, нолдан</td><td class="num">35-60</td><td class="num">70-240 млн</td><td class="num">2-9 млн</td></tr>
+<tr><td>Иккала нашр, нолдан</td><td class="num">50-90</td><td class="num">100-360 млн</td><td class="num">3-13 млн</td></tr>
+</tbody></table></div>
+
+<h2>4. Pro ва Max тарифининг неча фоизи кетади</h2>
+<div class="warn"><b>Муҳим:</b> Anthropic тариф чегараларини токенда эмас, вақт ва фойдаланиш улушида беради (5 соатлик ойна ва ҳафталик чегара). Пастдаги фоизлар 2025 йилда эълон қилинган тахминий ҳафталик чегараларга асосланган: <b>Pro</b> ~40-80 соат Sonnet; <b>Max 5x</b> ~140-280 соат Sonnet ёки ~15-35 соат Opus; <b>Max 20x</b> ~240-480 соат Sonnet ёки ~24-40 соат Opus. Ҳозирги чегаралар ўзгарган бўлиши мумкин - аниқ рақамни Claude ҳисобингиздаги «Usage» саҳифасида кўринг.</div>
+<div class="card tablewrap" style="margin-top:14px"><table>
+<thead><tr><th>Вариант</th><th class="num">Pro (Sonnet)</th><th class="num">Max 5x (Opus)</th><th class="num">Max 20x (Opus)</th></tr></thead>
+<tbody>
+<tr><td>Стандарт, IRMOQ билан (~2 соат)</td><td class="num">ҳафталикнинг 3-5%</td><td class="num">6-13%</td><td class="num">5-8%</td></tr>
+<tr><td>Иккала нашр, IRMOQ билан (~2,75 соат)</td><td class="num">4-7%</td><td class="num">8-18%</td><td class="num">7-11%</td></tr>
+<tr><td>Стандарт, нолдан (35-60 соат)</td><td class="num">45-150% (1-2 ҳафта)</td><td class="num">100-400% (1-4 ҳафта)</td><td class="num">90-250% (1-3 ҳафта)</td></tr>
+<tr><td>Иккала нашр, нолдан (50-90 соат)</td><td class="num">65-225% (1-3 ҳафта)</td><td class="num">140-600% (2-6 ҳафта)</td><td class="num">125-375% (2-4 ҳафта)</td></tr>
+</tbody></table>
+<p class="sub" style="padding:0 10px">Нолдан ёзишда фақат Sonnet ишлатилса, Max 20x нинг Sonnet чегараси (240-480 соат) етади: иккала нашр - ҳафталикнинг 10-40%. Мураккаб қисмлар (ҳисоб-китоб, хавфсизлик) учун Opus тавсия этилади, шунинг учун жадвалда Max учун Opus ҳисобланган.</p>
+</div>
+
+<h2>5. Хулоса</h2>
+<div class="card"><ul>
+<li><b>IRMOQ билан Savdo каби дастур 1 кунда</b> (тажрибали фойдаланувчи - бир неча соатда) ва Pro тарифининг ҳафталик улушидан <b>5% атрофида</b> ресурс билан ясалади.</li>
+<li><b>Нолдан Go/Python'да</b> Claude ёрдамида ҳам <b>2-4 ҳафта</b> ва бир неча ҳафталик тариф чегараси кетади. Бундан ташқари, кейин ҳар бир хатони, янгиланишни, хавфсизликни ўзингиз сақлайсиз.</li>
+<li>Фарқнинг сабаби - IRMOQ платформасининг ўзи (база, ўтказиш, ҳисобот, UI, роллар, .exe) аллақачон ёзилган ва тестланган; унга бир неча ой иш кетган. Шунинг учун IRMOQ'нинг асосий қиммати - <b>янги дастурни соатларда чиқариш</b>.</li>
+<li>Эслатма: IRMOQ бўйича ҳақиқий рақамлар платформа муаллифи (сиз) ва уни яхши биладиган Claude сессияси учун. Платформани биринчи кўраётган одамга 2-5 баробар кўпроқ вақт кетади.</li>
+</ul></div>
+<p class="sub" style="margin-top:16px">Манбалар: git commit вақтлари (Savdo 1-6 босқичлар 02:32-04:06; B40 08:38; B42 09:00), агент ҳисоботларидаги токен сони, код ҳажми (<code>wc -l</code>). Тариф чегаралари - тахминий, ҳисобингизда текширинг.</p>
+</main>
+</body>
+</html>

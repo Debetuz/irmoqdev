@@ -1,0 +1,14 @@
+kind: chart_of_characteristics
+name: ItemProperties
+
+characteristics:
+  - name: color
+    type: string
+    length: 30
+  - name: weight
+    type: decimal
+    precision: 10
+    scale: 2
+  - name: package_unit
+    type: ref
+    ref: Catalog.Units

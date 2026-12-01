@@ -1,0 +1,751 @@
+// Package metadata IRMOQ platformasining 1-qatlami: In-Memory Metadata Schema.
+//
+// Bu paket faqat "nima yozish kerak"ni biladi: sxema, tiplar, validatsiya,
+// obyektlar orasidagi bog'lanishlar. SQL sintaksisi, tranzaksiya, dialekt —
+// bularning hech biri bu yerda yo'q (ular StorageEngine'ning ishi).
+//
+// Yuklash ikki bosqichli: Parse -> Link. Link bosqichida topilmagan har qanday
+// havola serverni darhol (fail-fast) yiqitadi, runtime'da emas.
+package metadata
+
+import "fmt"
+
+// DataType — sxema darajasidagi neytral tip. DB tipiga (numeric, varchar, uuid...)
+// aylantirish StorageEngine'ning vazifasi.
+type DataType uint8
+
+const (
+	TypeUnknown DataType = iota
+	TypeString
+	TypeInt64
+	TypeDecimal
+	TypeBool
+	TypeTimestamp
+	TypeUUID
+	TypeRef
+	TypeEnum
+)
+
+var typeNames = map[DataType]string{
+	TypeUnknown:   "unknown",
+	TypeString:    "string",
+	TypeInt64:     "int",
+	TypeDecimal:   "decimal",
+	TypeBool:      "bool",
+	TypeTimestamp: "timestamp",
+	TypeUUID:      "uuid",
+	TypeRef:       "ref",
+	TypeEnum:      "enum",
+}
+
+var typeByName = func() map[string]DataType {
+	m := make(map[string]DataType, len(typeNames))
+	for t, n := range typeNames {
+		if t != TypeUnknown {
+			m[n] = t
+		}
+	}
+	// qulaylik uchun taqiqlanmagan sinonimlar
+	m["int64"] = TypeInt64
+	m["integer"] = TypeInt64
+	m["boolean"] = TypeBool
+	m["datetime"] = TypeTimestamp
+	return m
+}()
+
+func (t DataType) String() string {
+	if n, ok := typeNames[t]; ok {
+		return n
+	}
+	return fmt.Sprintf("DataType(%d)", uint8(t))
+}
+
+// ParseDataType matnli tip nomini DataType'ga aylantiradi.
+func ParseDataType(s string) (DataType, bool) {
+	t, ok := typeByName[s]
+	return t, ok
+}
+
+// IsNumeric — resurs sifatida ishlatilishi mumkin bo'lgan tiplar.
+func (t DataType) IsNumeric() bool { return t == TypeInt64 || t == TypeDecimal }
+
+// IsDimensionable — registr o'lchovi (Dimension) sifatida ishlatilishi mumkin
+// bo'lgan tiplar. Faqat DISKRET tiplarga ruxsat: UUID, Int64, String, Timestamp,
+// Bool, Ref (Ref — DB darajasida UUID FK bo'lgani uchun diskret hisoblanadi).
+//
+// TypeDecimal ATAYLAB chiqarib tashlangan: qat'iy qaror (2026-08-20, muzlatilgan).
+// Sabab — ikki qatlamli xavf:
+//  1. Tenglik: DECIMAL(p,s) qiymatlarini "=" bo'yicha solishtirish trailing-zero
+//     va scale normalizatsiyasi tufayli register/DB motoriga qarab beqaror bo'lishi
+//     mumkin — GROUP BY / composite index bo'yicha noaniq guruhlash xavfi.
+//  2. Deterministic Lock Ordering: lock kaliti = dim qiymatlaridan hash. Decimal
+//     qiymat hash'ga kirsa, xuddi shu miqdorning ikki xil matnli/ikkilik ko'rinishi
+//     (masalan "10.50" va "10.5000") boshqa hash berib, deadlock nazariy nolga
+//     tushishi kafolatlanmay qoladi.
+func (t DataType) IsDimensionable() bool {
+	switch t {
+	case TypeUUID, TypeInt64, TypeString, TypeTimestamp, TypeBool, TypeRef, TypeEnum:
+		return true
+	default:
+		return false
+	}
+}
+
+// FieldDef — har qanday maydon (rekvizit, o'lchov, resurs) ta'rifi.
+//
+// MUHIM: resolved maydoni Link bosqichida to'ldiriladi. Shu sababli barcha
+// lookup map'lar (attrMap, dimMap, ...) FAQAT Link tugagandan keyin quriladi —
+// aks holda map ichidagi nusxalarda resolved bo'sh qolib ketadi.
+type FieldDef struct {
+	Name string
+	// ID — ustuvor (barqaror) identifikator (2026-09-26, OneBase'dagi field-id
+	// restructuring'idan ilhomlangan, TORROQ ko'lamda — qarang storage/postgres/
+	// migrate.go, storage/sqlite/migrate.go). IXTIYORIY: bo'sh bo'lsa (standart),
+	// maydon FAQAT qo'shiladigan deb hisoblanadi — nomi o'zgarsa eski ustun
+	// "yetim" qoladi (avvalgi, hamon amaldagi xatti-harakat). `id:` berilsa,
+	// nomi keyinchalik o'zgarganda ham storage migratsiyasi ustunni QAYTA
+	// NOMLAYDI (ma'lumot saqlanadi) — chunki `irmoq_schema_fields` xaritasida
+	// shu id qaysi ustunga tegishli ekani eslab qolinadi. Faqat Catalog
+	// atributlari va Document sarlavha/tabel qism maydonlarida ma'noli
+	// (migratsiya faqat shu ikkitasini qamraydi).
+	ID string
+	// Synonyms — ko'rinadigan nom tillar bo'yicha (2026-09-19, qarang synonyms.go).
+	Synonyms  LocalizedString
+	Type      DataType
+	RefTarget string // xom: "Catalog.Items" — Link bosqichida hal qilinadi
+	resolved  any    // Link'dan keyin: *CatalogDef yoki *DocumentDef
+	Length    int
+	Precision int
+	Scale     int
+	IsIndexed bool
+	// Optional — ixtiyoriy maydon (2026-12-01, Savdo: izoh): yaratishda berilmasa
+	// yoki bo'sh bo'lsa "" saqlanadi, UI majburiy deb talab qilmaydi. Hozircha
+	// faqat string (ustun NOT NULL qoladi, NULL semantikasi kerak emas).
+	Optional bool
+	// DefaultConstant — yangi hujjat/element formasida maydon shu konstanta qiymati
+	// bilan to'ldiriladi (2026-12-01; faqat UI, saqlashda tekshirilmaydi). Konstanta
+	// turi va havolasi maydonnikiga teng bo'lishi shart (Link tekshiradi).
+	DefaultConstant string
+	// Multiline — ko'p qatorli matn (2026-12-01; izoh, manzil): faqat string, formada textarea.
+	Multiline bool
+	// GroupOptional — ierarxik ma'lumotnoma guruhida bo'sh bo'lishi mumkin (2026-12-01): nom maydonidan
+	// boshqa majburiy rekvizitlar. Bazada ustun bo'sh qabul qiladi; element uchun majburiylikni API tekshiradi.
+	GroupOptional bool
+
+	// Values — §12.2 "Перечисления": faqat Type == TypeEnum uchun, qat'iy
+	// ruxsat etilgan qiymatlar ro'yxati (e'lon qilingan tartibda). MAHALLIY —
+	// Document.States'ga o'xshab, har maydon o'z ro'yxatini e'lon qiladi;
+	// bir nechta maydon orasida QAYTA ISHLATILADIGAN, nomlangan enum
+	// (masalan "ChartOfCharacteristics"ga o'xshash mustaqil kind) 2026-08-21
+	// qarori bilan ATAYLAB qurilmadi — hozircha shunga extiyoj yo'q edi.
+	Values []string
+	// ValueSynonyms — enum qiymati -> ko'rinadigan nom (tillar bo'yicha); faqat
+	// TypeEnum uchun, kalitlar Values'da bo'lishi shart (2026-09-19).
+	ValueSynonyms map[string]LocalizedString
+	// ChoiceFilter — tanlov cheklovi (2026-10-01, OneBase `choice_filter` tajribasi): faqat type: ref
+	// (Catalog) maydon uchun. Shartlar VA bilan birlashadi: UI tanlov ro'yxatida faqat shartga mos
+	// elementlarni ko'rsatadi. FAQAT interfeys yordamchisi — saqlashda tekshirilmaydi (qoidaning
+	// o'zi, agar kerak bo'lsa, hujjat skriptida reject() bilan).
+	ChoiceFilter []ChoiceCondition
+}
+
+// ChoiceCondition — bitta tanlov sharti: nishon ma'lumotnoma elementining Field rekviziti yoki shu
+// obyektning EqualsField maydonining joriy qiymatiga, yoki Value o'zgarmas qiymatga teng bo'lishi
+// kerak (ikkalasidan aynan bittasi beriladi). EqualsField maydoni bo'sh bo'lsa shart qo'llanmaydi.
+type ChoiceCondition struct {
+	Field       string
+	EqualsField string
+	Value       string
+	HasValue    bool // Value aniq berilgan (bo'sh qator ham qiymat bo'lishi mumkin)
+}
+
+// Resolved — havola qilingan obyekt (*CatalogDef yoki *DocumentDef), yoki nil.
+func (f FieldDef) Resolved() any { return f.resolved }
+
+// RefCatalog — maydon spravochnikka havola qilsa, o'sha spravochnikni qaytaradi.
+func (f FieldDef) RefCatalog() (*CatalogDef, bool) {
+	c, ok := f.resolved.(*CatalogDef)
+	return c, ok
+}
+
+// RefDocument — maydon hujjatga havola qilsa, o'sha hujjatni qaytaradi.
+func (f FieldDef) RefDocument() (*DocumentDef, bool) {
+	d, ok := f.resolved.(*DocumentDef)
+	return d, ok
+}
+
+// RefChartOfCharacteristics — maydon Plan vidov harakteristik'ka (ПВХ) havola
+// qilsa, o'sha chart'ni qaytaradi (masalan Catalog.Items'ning bitta atributi
+// "qaysi ПВХ orqali dinamik xususiyatlarga ega" deb e'lon qiladi).
+func (f FieldDef) RefChartOfCharacteristics() (*ChartOfCharacteristicsDef, bool) {
+	c, ok := f.resolved.(*ChartOfCharacteristicsDef)
+	return c, ok
+}
+
+// RefChartOfAccounts — maydon hisoblar rejasiga havola qilsa (2026-09-18),
+// o'sha hisoblar rejasini qaytaradi. Qiymat — hisob ID'si (UUID).
+func (f FieldDef) RefChartOfAccounts() (*ChartOfAccountsDef, bool) {
+	c, ok := f.resolved.(*ChartOfAccountsDef)
+	return c, ok
+}
+
+// CatalogDef — spravochnik (1С: Справочник).
+type CatalogDef struct {
+	Name       string
+	Synonyms   LocalizedString
+	Attributes []FieldDef
+
+	// Form — forma joylashuvi (2026-09-18, ixtiyoriy). nil — UI eski,
+	// flat maydonlar ro'yxatini avtomatik chizadi (pay-as-you-go).
+	Form *FormDef
+
+	// Hierarchical — guruhlar bilan ma'lumotnoma (2026-12-01): Attributes oxirida implicit `parent` va
+	// `is_group` (HierarchyParent, HierarchyIsGroup). Element yaratishda is_group berilmasa — false.
+	Hierarchical bool
+
+	attrMap map[string]FieldDef // O(1) lookup, Link'dan keyin quriladi
+}
+
+// ListTotalDef — hujjatlar ro'yxatidagi summa ustuni: Section qismining Field maydoni yig'indisi.
+type ListTotalDef struct {
+	Section string
+	Field   FieldDef
+}
+
+// Key — API javobidagi kalit ("rows.amount").
+func (l ListTotalDef) Key() string { return l.Section + "." + l.Field.Name }
+
+// CatalogLabelField — elementning nomi sifatida ko'rsatiladigan maydon (UI `labelField` bilan bir xil):
+// title | name | description, bo'lmasa birinchi matn maydoni.
+func CatalogLabelField(attrs []FieldDef) string {
+	first := ""
+	for _, f := range attrs {
+		if f.Type != TypeString {
+			continue
+		}
+		if f.Name == "title" || f.Name == "name" || f.Name == "description" {
+			return f.Name
+		}
+		if first == "" {
+			first = f.Name
+		}
+	}
+	return first
+}
+
+// Ierarxik ma'lumotnomaning implicit rekvizitlari (2026-12-01).
+const (
+	HierarchyParent  = "parent"
+	HierarchyIsGroup = "is_group"
+)
+
+// Attr — rekvizitni nomi bo'yicha O(1) topadi.
+func (c *CatalogDef) Attr(name string) (FieldDef, bool) {
+	f, ok := c.attrMap[name]
+	return f, ok
+}
+
+// ChartOfCharacteristicsDef — Plan vidov harakteristik (ПВХ, 1С: План видов
+// характеристик, §7.1). Dinamik xususiyatlar (masalan "Rang", "O'lcham")
+// ro'yxatini e'lon qiladi: DB sxemasini o'zgartirmasdan, katalog/hujjat
+// elementlariga turli guruhlarda turlicha bo'ladigan qo'shimcha (EAV)
+// xususiyat biriktirish imkonini beradi (masalan kiyimda "Rang" bor, lekin
+// televizorda "Ekran o'lchami" bor — bittasi ikkalasini ham ushlab
+// turmaydi).
+//
+// Har bir xususiyat oddiy FieldDef bilan ifodalanadi — CatalogDef.Attributes
+// bilan bir xil mexanizm (parseFields, validateFieldShape, Link'dagi Ref hal
+// qilish) qayta ishlatiladi: xususiyat qiymati istalgan tipda (shu jumladan
+// ref) bo'lishi mumkin, decimal'ga hech qanday cheklov yo'q (Register.Dimensions
+// dan farqli — xususiyat lock/guruhlash kaliti sifatida ishlatilmaydi).
+//
+// MUHIM: bu yerda faqat SXEMA (qaysi xususiyatlar mavjud va ularning tipi)
+// bor. Haqiqiy element-xususiyat-qiymat (EAV) saqlash va runtime validatsiyasi
+// — StorageEngine/Business Logic qatlamining vazifasi (hali qurilmagan).
+type ChartOfCharacteristicsDef struct {
+	Name            string
+	Characteristics []FieldDef
+
+	charMap map[string]FieldDef // O(1) lookup, Link'dan keyin quriladi
+}
+
+// Characteristic — xususiyatni nomi bo'yicha O(1) topadi.
+func (c *ChartOfCharacteristicsDef) Characteristic(name string) (FieldDef, bool) {
+	f, ok := c.charMap[name]
+	return f, ok
+}
+
+// RegisterKind — registr turi.
+// Registr harakatining yo'nalishi (2026-09-19, Ibrohim qarori — OneBase
+// namunasi, inglizcha nomlar; 1C English: RecordType.Receipt / Expense).
+// Accumulation registr jadvalida `movement_kind` ustuni; resurs qiymati
+// "kiritilgan ko'rinishda" (manfiy ham bo'lishi mumkin — sторно), qoldiq
+// esa yo'nalish bo'yicha ishoralanadi: receipt = +, expense = −.
+const (
+	MovementReceipt = "receipt"
+	MovementExpense = "expense"
+)
+
+// MovementKinds — ruxsat etilgan yo'nalishlar (DDL CHECK va skript validatsiyasi).
+var MovementKinds = []string{MovementReceipt, MovementExpense}
+
+// MovementKindColumn — registr jadvalidagi yo'nalish ustuni va skript
+// `movements.X.add({movement_kind: ...})` kaliti nomi.
+const MovementKindColumn = "movement_kind"
+
+type RegisterKind uint8
+
+const (
+	KindUnknown  RegisterKind = iota
+	KindBalance               // Регистр накопления (Остатки)
+	KindTurnover              // Регистр накопления (Обороты)
+)
+
+var kindNames = map[RegisterKind]string{
+	KindUnknown:  "unknown",
+	KindBalance:  "balance",
+	KindTurnover: "turnover",
+}
+
+func (k RegisterKind) String() string {
+	if n, ok := kindNames[k]; ok {
+		return n
+	}
+	return "unknown"
+}
+
+// ParseRegisterKind matnli registr turini aylantiradi.
+func ParseRegisterKind(s string) (RegisterKind, bool) {
+	switch s {
+	case "balance", "Balance", "остатки":
+		return KindBalance, true
+	case "turnover", "Turnover", "обороты":
+		return KindTurnover, true
+	}
+	return KindUnknown, false
+}
+
+// RegisterDef — jamg'aruvchi registr.
+type RegisterDef struct {
+	Name       string
+	Synonyms   LocalizedString
+	Kind       RegisterKind
+	Dimensions []FieldDef
+	Resources  []FieldDef
+	Attributes []FieldDef
+
+	// Totals — ixtiyoriy jamlanmalar (2026-09-19, OneBase namunasi): `totals:
+	// {enabled: true}`. Yoqilsa registr uchun `totals_<Nom>` jadvali (o'lchovlar
+	// x oy (UTC, YYYY-MM) x oylik sof aylanma) yuritiladi — qoldiq shu jadvaldan
+	// va oy "dumi"dan o'qiladi. Faqat balance turi. pay-as-you-go: yoqilmasa
+	// jadval yaratilmaydi.
+	Totals bool
+
+	// LockDimensionOrder — faqat TARTIB. Deterministic lock ordering shu tartibga
+	// tayanadi: lock kaliti = RegisterName + shu tartibdagi dim qiymatlari hash'i.
+	// Balance registrlar uchun majburiy va o'lchovlar to'plamining aynan
+	// permutatsiyasi bo'lishi shart.
+	LockDimensionOrder []string
+
+	// LockBy — qulf granulyarligi (2026-12-01, FIFO): `lock_by: [item, warehouse]`.
+	// Berilsa, registrning BARCHA qulf kalitlari (harakat yozish, balances.get/list,
+	// Unpost) faqat shu o'lchovlardan tuziladi — yirikroq qulf. Bu shart: skript
+	// `balances.X.list({item, warehouse})` bilan barcha partiyalarni o'qisa, sotuv
+	// partiya-darajali harakat yozadigan boshqa hujjat bilan AYNAN bir qulfni olishi
+	// kerak, aks holda ikki parallel o'tkazish bitta partiyani ikki marta hisobdan
+	// chiqaradi. Bo'sh — barcha o'lchovlar (avvalgi xatti-harakat).
+	LockBy []string
+
+	dimMap  map[string]FieldDef
+	resMap  map[string]FieldDef
+	attrMap map[string]FieldDef
+}
+
+// LockDims — qulf kaliti tuziladigan o'lchov nomlari: LockBy yoki barcha o'lchovlar.
+func (r *RegisterDef) LockDims() []string {
+	if len(r.LockBy) > 0 {
+		return r.LockBy
+	}
+	out := make([]string, len(r.Dimensions))
+	for i, d := range r.Dimensions {
+		out[i] = d.Name
+	}
+	return out
+}
+
+// LockKeyDims — o'lchov qiymatlari xaritasidan qulf kaliti qismini ajratadi
+// (LockDims bo'yicha). dims'da yo'q o'lchov natijaga kirmaydi.
+func (r *RegisterDef) LockKeyDims(dims map[string]any) map[string]any {
+	names := r.LockDims()
+	out := make(map[string]any, len(names))
+	for _, n := range names {
+		if v, ok := dims[n]; ok {
+			out[n] = v
+		}
+	}
+	return out
+}
+
+// Dim — o'lchovni nomi bo'yicha O(1) topadi.
+func (r *RegisterDef) Dim(name string) (FieldDef, bool) {
+	f, ok := r.dimMap[name]
+	return f, ok
+}
+
+// Res — resursni nomi bo'yicha O(1) topadi.
+func (r *RegisterDef) Res(name string) (FieldDef, bool) {
+	f, ok := r.resMap[name]
+	return f, ok
+}
+
+// Attr — registr rekvizitini nomi bo'yicha O(1) topadi.
+func (r *RegisterDef) Attr(name string) (FieldDef, bool) {
+	f, ok := r.attrMap[name]
+	return f, ok
+}
+
+// DocumentDef — hujjat (1С: Документ).
+type DocumentDef struct {
+	Name            string
+	Synonyms        LocalizedString
+	HeaderFields    []FieldDef
+	TabularSections map[string][]FieldDef
+	// SectionSynonyms — tabel qismi nomi -> ko'rinadigan nom (tillar bo'yicha).
+	SectionSynonyms map[string]LocalizedString
+	// StateSynonyms — holat nomi (States) -> ko'rinadigan nom (tillar bo'yicha).
+	StateSynonyms map[string]LocalizedString
+
+	// TabularOrder — tabel qismlarining deterministik (alifbo) tartibi.
+	// Map bo'yicha iteratsiya Go'da tasodifiy bo'lgani uchun DDL generatsiyasi,
+	// hash va xato xabarlari shu ro'yxatga tayanishi kerak.
+	TabularOrder []string
+
+	PostRegisters []string
+	// PostLedgers — AccountingRegister'lar (Bosqich B, 2026-09-05), Document
+	// TengoScript'i ichida `entries.<Nom>.add(...)` orqali provodka yozishga
+	// haqli bo'lgan ro'yxat. PostRegisters'dan ATAYLAB alohida maydon: ikkisi
+	// turli map'larga (SchemaRegistry.Registers / .AccountingRegisters)
+	// bog'lanadi va turli Tengo adapteriga mos keladi (movements.<Nom> /
+	// entries.<Nom>, qarang businesslogic/adapter.go) — birlashtirilgan
+	// ro'yxat ikki xil turdagi obyektni bitta nomlar makonida aralashtirib,
+	// tip xavfsizligini yo'qotgan bo'lardi.
+	PostLedgers []string
+	// PostInfoRegisters — hujjatga bo'ysunuvchi ma'lumot registrlari
+	// (InformationRegisterDef.Recorder, 2026-09-14): skript `records.<Nom>.
+	// add(...)` orqali yozishga haqli ro'yxat. PostLedgers bilan bir xil sabab
+	// bilan alohida maydon (nomlar faqat o'z kind'i ichida unikal).
+	PostInfoRegisters []string
+	// PostCalcRegisters — hujjat hisob-kitob yozuvlarini yozadigan CalculationRegister'lar
+	// (2026-10-02): skript `calculations.<Nom>.add(...)` bilan yozishga haqli ro'yxat.
+	PostCalcRegisters []string
+	TengoScript       string
+
+	// BasedOn — "Асосида яратиш": ushbu hujjat qaysi boshqa hujjat turlari
+	// ASOSIDA yaratilishi mumkinligi va har biri uchun to'ldirish (fill)
+	// skripti. E'TIBOR: bu — metadata darajasidagi deklarativ construct
+	// (UI/orkestratsiya uchun), oddiy data-darajasidagi Ref(Document.X)
+	// maydonidan (masalan Sale.base_doc) FARQ QILADI — o'sha maydon faqat
+	// "qaysi hujjatdan yaratilgan edi" izini saqlaydi, bu yerda esa "qaysi
+	// hujjatlardan yaratish MUMKIN va qanday to'ldiriladi" e'lon qilinadi.
+	BasedOn []BasedOnDef
+	// OnChange — maydon o'zgarganda formada bajariladigan skriptlar (1C ПриИзменении,
+	// 2026-12-01): kalit "maydon" (sarlavha) yoki "qism.maydon"; qiymat — Tengo matni.
+	OnChange map[string]string
+	// ListTotals — ro'yxatda ko'rsatiladigan hujjat summalari (2026-12-01, B23): har biri tabel qismining
+	// decimal maydoni yig'indisi ("rows.amount"). Faqat ko'rinish uchun, bazada saqlanmaydi.
+	ListTotals []ListTotalDef
+	// Extensions — shu hujjatning kengaytmalari (B40, extension.go): asos skriptdan keyin nom
+	// tartibida bajariladi. Bo'sh — kengaytma yo'q.
+	Extensions []*DocumentExtensionDef
+
+	// States — State Machine (§10.1, "og'ir BPMN emas, yengil"): hujjatning
+	// harakatlanish zanjiri, e'lon qilingan TARTIBDA (birinchisi = boshlang'ich
+	// holat). Bu FAQAT nomlar ro'yxati — ChartOfCalculations.Displaces'dan
+	// farqli, strukturaviy o'tish grafigi (qaysi holatdan qaysi holatga
+	// o'tish mumkin) METADATA darajasida YO'Q (2026-08-21 qaror) — buni
+	// TengoScript o'zi nazorat qiladi. Implicit `state` ustuni (qarang:
+	// reservedFieldNames) shu ro'yxatga tayanadi. IXTIYORIY — bo'sh bo'lsa,
+	// hujjatda State Machine yo'q (oddiy hujjat).
+	States []string
+
+	// Numbering — hujjat raqami (2026-09-17, qarang numbering.go). IXTIYORIY:
+	// nil bo'lsa, hujjatda raqam YO'Q va `number` ustuni ham yaratilmaydi
+	// (pay-as-you-go). Raqam hujjat YARATILGANDA beriladi (document.Create).
+	Numbering *NumberingDef
+
+	// Form — forma joylashuvi (2026-09-18, ixtiyoriy). nil — UI eski,
+	// flat maydonlar ro'yxatini avtomatik chizadi (pay-as-you-go).
+	Form *FormDef
+
+	// PrintForms — bosma shakllar (2026-09-18, qarang printform.go). Bo'sh —
+	// hujjatda bosma shakl yo'q (pay-as-you-go).
+	PrintForms []PrintFormDef
+
+	headerMap map[string]FieldDef
+	tableMaps map[string]map[string]FieldDef
+
+	postRegs    []*RegisterDef           // Link'dan keyin
+	postLedgers []*AccountingRegisterDef // Link'dan keyin (Bosqich B)
+
+	postInfoRegs []*InformationRegisterDef // Link'dan keyin (2026-09-14)
+	postCalcRegs []*CalculationRegisterDef // Link'dan keyin (2026-10-02)
+
+	// dependsOn/dependents — Боғланиш дарахти (§6.4). Deyarli bepul: Header
+	// va TabularSections'dagi Ref(Document.X) maydonlari Link bosqichida
+	// allaqachon *DocumentDef pointer'iga hal qilingan (RefDocument()) —
+	// Finalize bosqichida shu pointer'lar shunchaki yig'ib, deduplikatsiya
+	// qilinadi. O'z-o'ziga ishora (self-loop) ATAYLAB chiqarib tashlanadi.
+	dependsOn  []*DocumentDef
+	dependents []*DocumentDef
+}
+
+// DependsOn — ushbu hujjat to'g'ridan-to'g'ri Ref() orqali ishora qiladigan
+// boshqa hujjat turlari (nomi bo'yicha alifbo tartibida, deterministik).
+func (d *DocumentDef) DependsOn() []*DocumentDef { return d.dependsOn }
+
+// Dependents — ushbu hujjatga Ref() orqali ishora qiladigan boshqa hujjat
+// turlari (teskari qirralar, nomi bo'yicha alifbo tartibida).
+func (d *DocumentDef) Dependents() []*DocumentDef { return d.dependents }
+
+// Header — sarlavha maydonini O(1) topadi.
+func (d *DocumentDef) Header(name string) (FieldDef, bool) {
+	f, ok := d.headerMap[name]
+	return f, ok
+}
+
+// TableField — tabel qismi maydonini O(1) topadi.
+func (d *DocumentDef) TableField(section, name string) (FieldDef, bool) {
+	m, ok := d.tableMaps[section]
+	if !ok {
+		return FieldDef{}, false
+	}
+	f, ok := m[name]
+	return f, ok
+}
+
+// PostRegisterDefs — hujjat harakat yozadigan registrlar (Link'dan keyin).
+func (d *DocumentDef) PostRegisterDefs() []*RegisterDef { return d.postRegs }
+
+// PostLedgerDefs — hujjat provodka yozadigan AccountingRegister'lar
+// (Link'dan keyin, Bosqich B — 2026-09-05).
+func (d *DocumentDef) PostLedgerDefs() []*AccountingRegisterDef { return d.postLedgers }
+
+// PostInfoRegisterDefs — hujjat qator yozadigan (recorder: true) ma'lumot
+// registrlari (Link'dan keyin, 2026-09-14).
+func (d *DocumentDef) PostInfoRegisterDefs() []*InformationRegisterDef { return d.postInfoRegs }
+
+// PostCalcRegisterDefs — hujjat yozuv yozadigan hisob-kitob registrlari (Link'dan keyin).
+func (d *DocumentDef) PostCalcRegisterDefs() []*CalculationRegisterDef { return d.postCalcRegs }
+
+// BasedOnDef — bitta manba hujjat turi va unga mos "to'ldirish" (fill) Tengo
+// skripti ("Асосида яратиш", §6.5). Masalan Sale hujjati GoodsReceipt
+// ASOSIDA yaratilishi mumkin bo'lsa: SourceName="GoodsReceipt", FillScript —
+// GoodsReceipt'ning tabel qismidan Sale'ning tabel qismini to'ldiruvchi Tengo
+// kodi. Bu — PostRegisters/TengoScript (provodka skripti)dan MUSTAQIL,
+// alohida maqsad uchun alohida skript.
+type BasedOnDef struct {
+	SourceName string // xom: "GoodsReceipt" — Link bosqichida hal qilinadi
+	FillScript string
+
+	source *DocumentDef
+}
+
+// Source — manba hujjat turi (Link'dan keyin).
+func (b BasedOnDef) Source() (*DocumentDef, bool) { return b.source, b.source != nil }
+
+// InformationRegisterDef — Ma'lumot registri (1С: Регистр сведений, §6.3).
+// PeriodicRegisterDef'ning o'rnini bosadi (2026-08-21 qaror, CLAUDE.md'dagi
+// "Qaror qilingan dizaynlar" bo'limiga qarang) — 1С'dagi kabi IKKI rejimda
+// ishlaydi:
+//
+//   - Periodic: true (standart) — ORQAGA QARAB HOLAT: "shu o'lchov(lar) uchun
+//     berilgan sanadagi eng so'nggi ma'lum qiymat qanday edi?" (valyuta kursi,
+//     narx). Append-only (faqat INSERT), tarix jadvalning o'zida saqlanadi.
+//     get_slice_last() semantikasi runtime'da (StorageEngine, hali
+//     qurilmagan) dims + period bo'yicha DESC saralab, birinchi mos yozuvni
+//     oladi.
+//   - Periodic: false — 1С/OneBase'dagi HAQIQIY nоperiodik xulq: jadvalda har
+//     doim faqat 1 ta joriy qator (UPSERT, `period` ustuni yo'q). Masalan
+//     "tovarning birlamchi ombori". AuditTrail: true bo'lsa, o'zgarish
+//     bo'lganda diff sys_audit_log'ga yoziladi (StorageEngine, hali
+//     qurilmagan) — GoBD/SOX talabini asosiy jadvalni append-only qilmasdan
+//     qoplaydi.
+//
+// RegisterDef (Balance/Turnover) bilan ikkita muhim farq o'zgarmaydi:
+//  1. Kind (Balance/Turnover) yo'q — bu konsepsiya ma'lumot registriga
+//     tegishli emas.
+//  2. Fields (Resources emas) ISTALGAN tipda bo'lishi mumkin — faqat son
+//     emas (narx/kurs son bo'lishi mumkin, lekin masalan "valyuta kodi"
+//     yoki "shartnoma holati" ham bo'lishi mumkin).
+type InformationRegisterDef struct {
+	Name       string
+	Synonyms   LocalizedString
+	Dimensions []FieldDef
+	Fields     []FieldDef
+	Periodic   bool // standart: true (parseInformationRegister'da o'rnatiladi)
+	AuditTrail bool // faqat Periodic == false bo'lganda ma'noli
+
+	// Recorder — hujjatga bo'ysunuvchi registr (1C: "подчинён регистратору",
+	// YAML `recorder: true`, 2026-09-14): qatorlarni FAQAT hujjat skripti
+	// (`records.<Nom>.add`, Document.PostInfoRegisters) yozadi, Unpost ularni
+	// o'chiradi; API orqali to'g'ridan-to'g'ri yozish taqiqlangan. Jadvalda
+	// recorder_id/recorder_type/line_no ustunlari bor, lekin PK o'zgarmaydi
+	// (bir xil o'lchov+period ikkinchi hujjat tomonidan yozilsa — xato).
+	Recorder bool
+
+	dimMap   map[string]FieldDef
+	fieldMap map[string]FieldDef
+}
+
+// Dim — o'lchovni nomi bo'yicha O(1) topadi.
+func (r *InformationRegisterDef) Dim(name string) (FieldDef, bool) {
+	f, ok := r.dimMap[name]
+	return f, ok
+}
+
+// Field — maydonni nomi bo'yicha O(1) topadi.
+func (r *InformationRegisterDef) Field(name string) (FieldDef, bool) {
+	f, ok := r.fieldMap[name]
+	return f, ok
+}
+
+// SchemaRegistry — butun konfiguratsiyaning immutable snapshot'i.
+// Yuklangandan keyin HECH QACHON o'zgartirilmaydi; yangilash = yangi registry
+// qurib, atomic swap qilish (qarang: SchemaHolder).
+type SchemaRegistry struct {
+	Version string // barcha sxema fayllari mazmunidan olingan deterministik hash
+	// Modules — umumiy skript modullari (2026-12-01; OneBase `.module.os` tengdoshi):
+	// sxemadagi `modules/<nom>.tengo` fayllari, nom -> manba matn. Skriptda
+	// `m := import("nom")` bilan ulanadi (Tengo source module). Bo'sh — modul yo'q.
+	Modules map[string]string
+	// Constants — konstantalar (2026-12-01, qarang constants.go), e'lon tartibida.
+	Constants []ConstantDef
+	// Subsystems / App — interfeys bo'limlari va dastur sarlavhasi (2026-12-01, subsystem.go).
+	Subsystems   map[string]*SubsystemDef
+	HTTPServices map[string]*HTTPServiceDef // HTTP servislar (2026-12-01, httpservice.go)
+	Journals     map[string]*JournalDef     // hujjatlar jurnallari (2026-12-01, journal.go)
+	// DocumentExtensions — hujjat kengaytmalari (B40, extension.go); bo'lmasa nil.
+	DocumentExtensions map[string]*DocumentExtensionDef
+	App                *AppDef
+	AppEdition         *AppEditionDef // `kind: app_edition` (B44): app.edition/version'ni almashtiradi
+	Documents          map[string]*DocumentDef
+	Registers          map[string]*RegisterDef
+	Catalogs           map[string]*CatalogDef
+
+	// InformationRegisters — Ma'lumot registrlari (§6.3, qarang:
+	// InformationRegisterDef).
+	InformationRegisters map[string]*InformationRegisterDef
+
+	// ChartsOfCharacteristics — Планы видов характеристик (§7.1, qarang:
+	// ChartOfCharacteristicsDef).
+	ChartsOfCharacteristics map[string]*ChartOfCharacteristicsDef
+
+	// Processors — Обработки, bazada saqlanmaydigan algoritmlar (§8.2, qarang:
+	// processors.go).
+	Processors map[string]*ProcessorDef
+
+	// Reports — Hisobotlar (2026-09-18, qarang report.go). Bazada saqlanmaydi.
+	Reports map[string]*ReportDef
+
+	// Dashboards — Dashbordlar (2026-09-18, qarang dashboard.go). Bazada saqlanmaydi.
+	Dashboards map[string]*DashboardDef
+
+	// Roles — Rollar (2026-10-01, qarang role.go). Bazada saqlanmaydi.
+	Roles map[string]*RoleDef
+
+	// Ish haqi va hisob-kitoblar (§9, qarang: calculations.go).
+	ChartsOfCalculations map[string]*ChartOfCalculationsDef
+	CalculationRegisters map[string]*CalculationRegisterDef
+
+	// Tasks — Ички Топшириқлар (§10.2, qarang: tasks.go). Bazada saqlanadi
+	// (Processor'dan farqli), lekin Document'dan TUBDAN sodda: TabularSections/
+	// PostRegisters/BasedOn yo'q.
+	Tasks map[string]*TaskDef
+
+	// Buxgalteriya yadrosi (qarang: accounting.go).
+	ChartsOfAccounts    map[string]*ChartOfAccountsDef
+	SubcontoTypes       map[string]*SubcontoTypeDef
+	AccountingRegisters map[string]*AccountingRegisterDef
+
+	// ChartsOfAccountsMappings — Ko'p Hisoblar Rejasi (Multi-COA) tarjima
+	// sxemalari (qarang: coa_mapping.go).
+	ChartsOfAccountsMappings map[string]*ChartOfAccountsMappingDef
+}
+
+// Document — hujjatni nomi bo'yicha topadi.
+func (s *SchemaRegistry) Document(name string) (*DocumentDef, bool) {
+	d, ok := s.Documents[name]
+	return d, ok
+}
+
+// Register — registrni nomi bo'yicha topadi.
+func (s *SchemaRegistry) Register(name string) (*RegisterDef, bool) {
+	r, ok := s.Registers[name]
+	return r, ok
+}
+
+// Catalog — spravochnikni nomi bo'yicha topadi.
+func (s *SchemaRegistry) Catalog(name string) (*CatalogDef, bool) {
+	c, ok := s.Catalogs[name]
+	return c, ok
+}
+
+// InformationRegister — ma'lumot registrini nomi bo'yicha topadi.
+func (s *SchemaRegistry) InformationRegister(name string) (*InformationRegisterDef, bool) {
+	r, ok := s.InformationRegisters[name]
+	return r, ok
+}
+
+// ChartOfCharacteristics — ПВХ'ni nomi bo'yicha topadi.
+func (s *SchemaRegistry) ChartOfCharacteristics(name string) (*ChartOfCharacteristicsDef, bool) {
+	c, ok := s.ChartsOfCharacteristics[name]
+	return c, ok
+}
+
+// Processor — Обработка'ni nomi bo'yicha topadi.
+func (s *SchemaRegistry) Processor(name string) (*ProcessorDef, bool) {
+	p, ok := s.Processors[name]
+	return p, ok
+}
+
+// Task — Топшириқ'ni nomi bo'yicha topadi.
+func (s *SchemaRegistry) Task(name string) (*TaskDef, bool) {
+	t, ok := s.Tasks[name]
+	return t, ok
+}
+
+// ChartOfCalculations — ПВР'ni nomi bo'yicha topadi.
+func (s *SchemaRegistry) ChartOfCalculations(name string) (*ChartOfCalculationsDef, bool) {
+	c, ok := s.ChartsOfCalculations[name]
+	return c, ok
+}
+
+// CalculationRegister — Регистр расчета'ni nomi bo'yicha topadi.
+func (s *SchemaRegistry) CalculationRegister(name string) (*CalculationRegisterDef, bool) {
+	r, ok := s.CalculationRegisters[name]
+	return r, ok
+}
+
+// ChartOfAccounts — hisoblar rejasini nomi bo'yicha topadi.
+func (s *SchemaRegistry) ChartOfAccounts(name string) (*ChartOfAccountsDef, bool) {
+	c, ok := s.ChartsOfAccounts[name]
+	return c, ok
+}
+
+// SubcontoType — subconto turini nomi bo'yicha topadi.
+func (s *SchemaRegistry) SubcontoType(name string) (*SubcontoTypeDef, bool) {
+	t, ok := s.SubcontoTypes[name]
+	return t, ok
+}
+
+// AccountingRegister — provodka registrini nomi bo'yicha topadi.
+func (s *SchemaRegistry) AccountingRegister(name string) (*AccountingRegisterDef, bool) {
+	r, ok := s.AccountingRegisters[name]
+	return r, ok
+}
+
+// ChartOfAccountsMapping — Multi-COA tarjima sxemasini nomi bo'yicha topadi.
+func (s *SchemaRegistry) ChartOfAccountsMapping(name string) (*ChartOfAccountsMappingDef, bool) {
+	m, ok := s.ChartsOfAccountsMappings[name]
+	return m, ok
+}

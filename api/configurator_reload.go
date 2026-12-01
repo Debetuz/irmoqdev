@@ -1,0 +1,228 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+	"github.com/Debetuz/irmoqdev/storage/sqlite"
+)
+
+// Konfigurator "Play" — issiq qayta yuklash (2026-09-24, migratsiya bilan
+// kengaytirildi 2026-09-26).
+//
+// POST /api/v1/configurator/reload: diskdagi sxema qayta yuklanadi va ishlayotgan
+// serverning reyestri ALMASHTIRILADI (jarayon qayta ishga tushirilmaydi) — shundan
+// keyin foydalanuvchi rejimi yangi skript/hisobot/forma/sinonimni darhol ko'radi.
+//
+// **Catalog/Document DDL o'zgargan bo'lsa — MIGRATSIYA qilinadi** (qarang
+// storage/{postgres,sqlite}/migrate.go): yangi ma'lumotnoma/hujjat — jadval
+// yaratiladi, yangi maydon — ustun qo'shiladi, `id:` bilan nomi o'zgargan
+// maydon — ustun QAYTA NOMLANADI (ma'lumot saqlanadi). Bazaga hech qachon
+// YANGI baza yaratmasdan moslashtiriladi.
+//
+// **Faqat shu ikkitasidan TASHQARIDAGI DDL (Register/InformationRegister/
+// ChartOfAccounts/AccountingRegister — append-only, o'zgarish xavfli) hamon
+// rad etiladi (409)**: bunday o'zgarish uchun hamon yangi baza kerak. Shuningdek
+// migratsiyaning o'zi xato bersa (masalan bitta `id:`ga ikki ustun da'vogar
+// bo'lib qolsa) — reyestr ALMASHTIRILMAYDI, aniq xato qaytadi.
+//
+// DDL farqini aniqlash uchun PostgreSQL generatori ishlatiladi — u backend tanlovidan
+// QAT'IY NAZAR to'g'ri javob beradi: ikkala backend ham BIR XIL reyestrdan quriladi,
+// ya'ni reyestrda baza shakliga tegadigan o'zgarish bo'lsa, ikkala generator natijasi
+// ham o'zgaradi (bu yerda DDL bajarilmaydi, faqat solishtiriladi).
+
+// errSchemaNeedsDB — sxema o'zgarishi bazani ham o'zgartirishni talab qiladi.
+var errSchemaNeedsDB = errors.New("sxema o'zgarishi baza tuzilishini ham o'zgartiradi")
+
+// totalsConfigurer — jamlanmalarni sozlaydigan Engine (postgres/sqlite ikkalasi ham).
+// storage.Engine interfeysida yo'q, shuning uchun ixtiyoriy imkoniyat sifatida.
+type totalsConfigurer interface {
+	ConfigureTotals(reg *metadata.SchemaRegistry) error
+}
+
+func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request) {
+	schemaDir, err := s.requireSchemaDir()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	newReg, err := metadata.LoadDir(schemaDir)
+	if err != nil {
+		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
+		return
+	}
+	// Ixtiyoriy tana: {"allow_destructive": true} - sxemada yo'q ustunlar O'CHIRILADI, turi o'zgarganlari o'zgartiriladi.
+	var opts struct {
+		AllowDestructive bool `json:"allow_destructive"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&opts); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, fmt.Errorf("so'rov tanasi (JSON) noto'g'ri: %w", err))
+			return
+		}
+	}
+	cur := s.reg()
+	if newReg.Version == cur.Version {
+		writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": false,
+			"note": "Sxema o'zgarmagan — qayta yuklash kerak emas."})
+		return
+	}
+	// Register/InformationRegister/ChartOfAccounts/AccountingRegister DDL'i —
+	// migratsiya ATAYLAB qamramaydi (append-only, o'zgarish xavfli). Bu qism
+	// o'zgargan bo'lsa hamon rad etiladi, Catalog/Document o'zgarishidan qat'iy
+	// nazar (shuning uchun bu tekshiruv birinchi).
+	if diff, err := otherDDLChanged(cur, newReg); err != nil {
+		writeError(w, err)
+		return
+	} else if diff != "" && !opts.AllowDestructive {
+		writeError(w, fmt.Errorf("%w: %s. Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi", errSchemaNeedsDB, diff))
+		return
+	}
+	// Catalog/Document DDL o'zgargan bo'lsa — MIGRATSIYA (qarang fayl boshi izohi).
+	// Reyestr ALMASHTIRILGUNCHA tranzaksiya ichida: xato bo'lsa hech narsa saqlanmaydi
+	// (masalan bitta `id:`ga ikki ustun da'vogar bo'lib qolsa — qo'lda hal qilinsin).
+	changes, err := s.migrateCatalogsAndDocuments(r.Context(), newReg, opts.AllowDestructive)
+	if err != nil {
+		writeError(w, fmt.Errorf("%w: migratsiya muvaffaqiyatsiz, hech narsa saqlanmadi: %v", errSchemaNeedsDB, err))
+		return
+	}
+	if tc, ok := s.Store.(totalsConfigurer); ok && s.Store != nil {
+		if err := tc.ConfigureTotals(newReg); err != nil {
+			writeError(w, fmt.Errorf("jamlanmalar sozlanmadi: %w", err))
+			return
+		}
+	}
+	s.regv.Store(newReg)
+	note := "Sxema qayta yuklandi — foydalanuvchi rejimida yangilang (F5)."
+	if len(changes) > 0 {
+		lines := make([]string, len(changes))
+		for i, c := range changes {
+			lines[i] = c.String()
+		}
+		note = fmt.Sprintf("Baza moslashtirildi (%d o'zgarish):\n%s\n\n%s", len(changes), strings.Join(lines, "\n"), note)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": true,
+		"migrated": len(changes), "note": note})
+}
+
+// migrateCatalogsAndDocuments — s.Store'ning HAQIQIY backend'iga qarab
+// storage/{postgres,sqlite}.MigrateSchema'ni chaqiradi. Ikkalasining
+// MigrateChange turi bir xil shaklda (ataylab nusxa), shuning uchun natija
+// umumiy `[]migrateChange` interfeysiga moslanadi.
+func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metadata.SchemaRegistry, destructive bool) ([]migrateChange, error) {
+	switch eng := s.Store.(type) {
+	case *postgres.Engine:
+		cs, err := postgres.MigrateSchemaOpts(ctx, eng.DB(), newReg, false, destructive)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]migrateChange, len(cs))
+		for i, c := range cs {
+			out[i] = c
+		}
+		return out, nil
+	case *sqlite.Engine:
+		cs, err := sqlite.MigrateSchemaOpts(ctx, eng, newReg, false, destructive)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]migrateChange, len(cs))
+		for i, c := range cs {
+			out[i] = c
+		}
+		return out, nil
+	default:
+		return nil, fmt.Errorf("noma'lum backend turi (%T) — migratsiya qo'llab-quvvatlanmaydi", eng)
+	}
+}
+
+// migrateChange — postgres.MigrateChange va sqlite.MigrateChange umumiy shakli
+// (ikkalasi ham bir xil String() beradi — ataylab nusxa, API bir xil hisobot
+// chiqarishi uchun).
+type migrateChange interface {
+	String() string
+}
+
+// otherDDLChanged — ikki reyestrning Catalog/Document'dan TASHQARIDAGI baza
+// shakli (Register/InformationRegister/ChartOfAccounts/AccountingRegister)
+// farq qiladimi. Farq bo'lsa, birinchi farqni tushunarli matn bilan qaytaradi
+// (bo'sh matn — farq yo'q).
+//
+// Usul: Catalogs/Documents'ni NOL qilib qo'yib (sayoz nusxa — reg'ning o'zi
+// o'zgarmaydi), `postgres.GenerateDDL`ni ikkalasi uchun ham chaqiramiz. Bu
+// xavfsiz: GenerateDDL'ning register/info-register/chart/ledger tsikllari
+// FAQAT o'z top-daraja map'larini aylanadi, `reg.Catalogs`/`reg.Documents`ga
+// hech qachon murojaat qilmaydi (FK/ref'lar Link bosqichida allaqachon
+// pointer'ga hal qilingan — map'ning o'zi kerak emas). Shu tufayli mavjud,
+// yaxshi test qilingan GenerateDDL'ning o'ziga tegilmaydi.
+func otherDDLChanged(oldReg, newReg *metadata.SchemaRegistry) (string, error) {
+	strip := func(reg *metadata.SchemaRegistry) *metadata.SchemaRegistry {
+		cp := *reg
+		cp.Catalogs = nil
+		cp.Documents = nil
+		return &cp
+	}
+	oldDDL, err := postgres.GenerateDDL(strip(oldReg))
+	if err != nil {
+		return "", fmt.Errorf("joriy sxema DDL'i: %w", err)
+	}
+	newDDL, err := postgres.GenerateDDL(strip(newReg))
+	if err != nil {
+		return "", fmt.Errorf("yangi sxema DDL'i: %w", err)
+	}
+	// 2026-10-02: YANGI jadval/indeks/cheklov qo'shilishi ruxsat etiladi (migratsiya yaratadi); MAVJUD operator
+	// o'zgarsa yoki olib tashlansa — rad etiladi.
+	have := map[string]bool{}
+	for _, st := range newDDL.Statements() {
+		have[normalizeFKName(st)] = true
+	}
+	newByTable := map[string]string{}
+	for _, st := range newDDL.CreateTables {
+		newByTable[tableOf(st)] = st
+	}
+	for _, st := range oldDDL.Statements() {
+		if !have[normalizeFKName(st)] {
+			// mavjud jadvalga faqat yangi ustun qo'shilgan bo'lsa — migratsiya ADD COLUMN qiladi
+			if nt, ok := newByTable[tableOf(st)]; ok && tableOf(st) != "" && postgres.StmtOnlyAdds(st, nt) {
+				continue
+			}
+			return "jadval tuzilishi o'zgardi yoki olib tashlandi (" + firstLine(st) + ")", nil
+		}
+	}
+	return "", nil
+}
+
+// firstLine — DDL operatorining birinchi qatori (masalan "CREATE TABLE catalog_items (").
+func firstLine(stmt string) string {
+	line := strings.TrimSpace(stmt)
+	if i := strings.IndexByte(line, '\n'); i >= 0 {
+		line = strings.TrimSpace(line[:i])
+	}
+	if len(line) > 120 {
+		line = line[:120] + "…"
+	}
+	return line
+}
+
+var fkNameRe = regexp.MustCompile(`ADD CONSTRAINT \S+ `)
+
+// normalizeFKName — FK cheklov nomidagi tartib raqami (generator sanaydi) yangi obyekt qo'shilganda siljiydi;
+// solishtirishda nom e'tiborga olinmaydi.
+func normalizeFKName(stmt string) string { return fkNameRe.ReplaceAllString(stmt, "ADD CONSTRAINT _ ") }
+
+// tableOf — "CREATE TABLE <nom> (" operatoridan jadval nomi (boshqa operatorlar uchun bo'sh).
+func tableOf(stmt string) string {
+	f := strings.Fields(stmt)
+	if len(f) >= 3 && f[0] == "CREATE" && f[1] == "TABLE" {
+		return strings.TrimSuffix(f[2], "(")
+	}
+	return ""
+}

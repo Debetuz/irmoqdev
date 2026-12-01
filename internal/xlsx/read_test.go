@@ -1,0 +1,85 @@
+package xlsx
+
+import (
+	"archive/zip"
+	"bytes"
+	"reflect"
+	"testing"
+)
+
+func TestRead_RoundTrip(t *testing.T) {
+	var buf bytes.Buffer
+	if err := Write(&buf, "S", []string{"title", "price"}, [][]Cell{
+		{{Text: "Daftar"}, {Text: "1234.50", Num: true, Scale: 2}},
+		{{Text: "Ruchka & qalam"}, {Text: "0.10", Num: true, Scale: 2}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := Read(buf.Bytes(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{{"title", "price"}, {"Daftar", "1234.50"}, {"Ruchka & qalam", "0.10"}}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows = %q", rows)
+	}
+	if _, err := Read(buf.Bytes(), 2); err == nil {
+		t.Error("maxRows oshdi — xato kutilgandi")
+	}
+}
+
+// Excel'ning odatiy fayli: sharedStrings, bo'sh kataklar, sana uslubi, bool.
+func TestRead_SharedStringsDatesGaps(t *testing.T) {
+	files := map[string]string{
+		"xl/workbook.xml":            `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="x" Target="worksheets/data.xml"/></Relationships>`,
+		"xl/sharedStrings.xml":       `<sst><si><t>Nomi</t></si><si><r><t>Sa</t></r><r><t>na</t></r></si><si><t>Олма</t></si></sst>`,
+		"xl/styles.xml":              `<styleSheet><numFmts><numFmt numFmtId="170" formatCode="dd/mm/yyyy"/></numFmts><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="170"/><xf numFmtId="4"/></cellXfs></styleSheet>`,
+		"xl/worksheets/data.xml": `<worksheet><sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="C1" t="s"><v>1</v></c></row>
+<row r="2"></row>
+<row r="3"><c r="A3" t="s"><v>2</v></c><c r="B3" t="b"><v>1</v></c><c r="C3" s="1"><v>46023</v></c><c r="D3" s="3"><v>1234.5</v></c></row>
+<row r="4"><c r="C4" s="2"><v>46023.5</v></c></row>
+</sheetData></worksheet>`,
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for n, body := range files {
+		w, _ := zw.Create(n)
+		_, _ = w.Write([]byte(body))
+	}
+	_ = zw.Close()
+	rows, err := Read(buf.Bytes(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{
+		{"Nomi", "", "Sana", ""},
+		{"Олма", "true", "2026-01-01", "1234.5"},
+		{"", "", "2026-01-01T12:00:00", ""},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows = %q", rows)
+	}
+	if _, err := Read([]byte("not a zip"), 0); err == nil {
+		t.Error("zip emas — xato kutilgandi")
+	}
+}
+
+func TestReadCSV(t *testing.T) {
+	rows, err := ReadCSV([]byte("\xef\xbb\xbfnomi;narx\nDaftar;\"1 234,50\"\n\n;;\nRuchka;10\n"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{{"nomi", "narx"}, {"Daftar", "1 234,50"}, {"Ruchka", "10"}}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows = %q", rows)
+	}
+	rows, _ = ReadCSV([]byte("a,b\n1,2\n"), 0)
+	if !reflect.DeepEqual(rows, [][]string{{"a", "b"}, {"1", "2"}}) {
+		t.Errorf("vergul: %q", rows)
+	}
+	if _, err := ReadCSV([]byte{0xff, 0xfe, 'a'}, 0); err == nil {
+		t.Error("UTF-8 emas — xato kutilgandi")
+	}
+}

@@ -1,0 +1,149 @@
+:root {
+  --bg: #1e1e1e; --panel: #252526; --border: #3c3c3c; --text: #d4d4d4;
+  --muted: #8a8a8a; --accent: #3794ff; --hover: #2a2d2e; --active: #094771;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font: 13px/1.4 -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg); color: var(--text);
+  display: flex; flex-direction: column;
+}
+.muted { color: var(--muted); }
+.pad { padding: 12px; }
+
+#topbar {
+  display: flex; align-items: center; gap: 12px; padding: 6px 14px;
+  background: #333333; border-bottom: 1px solid var(--border); flex: none;
+}
+#topbar .brand { color: #fff; font-weight: 700; text-decoration: none; }
+#topbar .kicker { color: var(--muted); font-size: 12px; }
+#topbar .status { margin-left: auto; font-size: 12px; }
+#topbar .status.err { color: #f48771; }
+#topbar .status.ok { color: #89d185; }
+
+#layout { flex: 1; display: flex; min-height: 0; }
+
+#tree-panel {
+  width: 260px; flex: none; display: flex; flex-direction: column; min-height: 0;
+  background: var(--panel); border-right: 1px solid var(--border);
+}
+#tree-panel .pad { flex: none; padding-bottom: 6px; }
+#tree { flex: 1; overflow: auto; }
+#openpath {
+  width: 100%; background: #3c3c3c; border: 1px solid var(--border); color: var(--text);
+  padding: 5px 8px; border-radius: 3px; font-size: 12px;
+}
+#tree .group { user-select: none; }
+#tree .group-head {
+  padding: 6px 10px; font-size: 11px; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--muted); cursor: pointer;
+  display: flex; align-items: center; gap: 6px;
+}
+#tree .group-head:hover { background: var(--hover); }
+#tree .item {
+  padding: 4px 10px 4px 24px; cursor: pointer; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+#tree .item:hover { background: var(--hover); }
+#tree .item.active { background: var(--active); }
+#tree .empty { padding: 2px 10px 6px 24px; color: var(--muted); font-style: italic; }
+
+#workspace { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#tabs { display: flex; background: var(--panel); border-bottom: 1px solid var(--border); overflow-x: auto; flex: none; }
+#tabs .tab {
+  padding: 7px 10px; border-right: 1px solid var(--border); cursor: pointer;
+  white-space: nowrap; display: flex; align-items: center; gap: 8px; font-size: 12px;
+}
+#tabs .tab.active { background: var(--bg); border-bottom: 2px solid var(--accent); }
+#tabs .tab .dirty { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+#tabs .tab .close { color: var(--muted); padding: 0 2px; }
+#tabs .tab .close:hover { color: #fff; }
+#editor-host { flex: 1; min-height: 0; }
+#editor-host .placeholder { padding: 20px; color: var(--muted); }
+
+#props { width: 280px; flex: none; overflow: auto; background: var(--panel); border-left: 1px solid var(--border); }
+#props h3 { margin: 0; padding: 10px 12px; font-size: 12px; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
+#props table { width: 100%; border-collapse: collapse; font-size: 12px; }
+#props td { padding: 5px 12px; border-bottom: 1px solid var(--border); vertical-align: top; word-break: break-word; }
+#props td.k { color: var(--muted); width: 40%; }
+
+#ctxmenu {
+  position: fixed; z-index: 1000; background: #383838; border: 1px solid var(--border);
+  border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.4); min-width: 180px; padding: 4px 0;
+}
+#ctxmenu .mi { padding: 6px 14px; cursor: pointer; }
+#ctxmenu .mi:hover { background: var(--accent); }
+
+.toolbar { display: flex; gap: 8px; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--border); flex: none; align-items: center; }
+.toolbar button {
+  background: #0e639c; color: #fff; border: none; border-radius: 3px; padding: 5px 12px;
+  cursor: pointer; font-size: 12px;
+}
+.toolbar button:hover { background: #1177bb; }
+.toolbar button:disabled { opacity: .5; cursor: default; }
+.toolbar .note { color: var(--muted); font-size: 12px; }
+
+/* Forma dizayneri (2026-09-18) — qarang CLAUDE.md, "Форма дизайнери". */
+#form-designer { flex: 1; overflow: auto; display: flex; flex-direction: column; min-height: 0; }
+#form-designer[hidden] { display: none; }
+.fd-open-btn {
+  width: 100%; margin-top: 8px; background: #0e639c; color: #fff; border: none;
+  border-radius: 3px; padding: 7px 10px; cursor: pointer; font-size: 12px;
+}
+.fd-open-btn:hover { background: #1177bb; }
+.fd-body { padding: 14px; overflow: auto; }
+.fd-body h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 0 8px; }
+.fd-body h3:first-child { margin-top: 0; }
+.fd-pool, .fd-drop {
+  display: flex; flex-wrap: wrap; gap: 6px; min-height: 34px; padding: 8px;
+  border: 1px dashed var(--border); border-radius: 4px; background: var(--bg);
+}
+.fd-group { margin-bottom: 10px; padding: 10px; }
+.fd-group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.fd-group-head input[type=text] {
+  flex: 1; background: #3c3c3c; border: 1px solid var(--border); color: var(--text);
+  padding: 5px 8px; border-radius: 3px; font-size: 12px;
+}
+.fd-group-head input.fd-page { flex: 0 0 150px; }
+.fd-cols { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.fd-cols select { background: #3c3c3c; border: 1px solid var(--border); color: var(--text); border-radius: 3px; }
+.fd-icon {
+  background: none; border: 1px solid var(--border); color: var(--text); border-radius: 3px;
+  width: 24px; height: 24px; cursor: pointer; font-size: 12px; line-height: 1;
+}
+.fd-icon:hover { background: var(--hover); }
+.fd-icon.danger:hover { background: #5a1d1d; }
+.fd-chip {
+  display: inline-flex; align-items: center; gap: 4px; background: #37373d;
+  border: 1px solid var(--border); border-radius: 12px; padding: 3px 8px 3px 10px;
+  font-size: 12px; cursor: grab; user-select: none;
+}
+.fd-chip.dragging { opacity: .4; }
+.fd-chip .fd-mini {
+  background: none; border: none; color: var(--muted); cursor: pointer; font-size: 11px; padding: 0 2px;
+}
+.fd-chip .fd-mini:hover { color: #fff; }
+.fd-chip .fd-x { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 2px; }
+.fd-chip .fd-x:hover { color: #f48771; }
+
+/* Hisobot konstruktori (2026-09-18) */
+.rd-block { margin-bottom: 14px; }
+.rd-block h3 { margin: 14px 0 8px; }
+.rd-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.rd-query { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.45; padding: 8px; box-sizing: border-box; }
+.rd-check { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; cursor: pointer; }
+.rd-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.rd-row input[type=text], .rd-row select, .rd-block select {
+  background: #3c3c3c; border: 1px solid var(--border); color: var(--text);
+  padding: 4px 8px; border-radius: 3px; font-size: 12px;
+}
+.rd-row input[type=text] { min-width: 180px; }
+#topbar .lang { margin-left: 12px; padding: 2px 6px; font-size: 12px; }
+
+/* "Play" — issiq qayta yuklash va foydalanuvchi rejimini ochish (2026-09-24). */
+.play { margin-left: auto; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+.play[disabled] { opacity: .6; cursor: progress; }
+
+/* Hisobot konstruktoridagi so'rov muharriri (Monaco host, 2026-09-24). */
+.rd-query-host { height: 260px; border: 1px solid var(--line, #444); border-radius: 4px; overflow: hidden; }

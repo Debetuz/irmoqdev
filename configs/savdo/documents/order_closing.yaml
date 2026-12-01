@@ -1,0 +1,46 @@
+kind: document
+name: OrderClosing
+synonyms: {ru: "Закрытие заказа", uz-Cyrl: "Буюртмани ёпиш", uz-Latn: "Buyurtmani yopiş", en: "Order closing"}
+# Xaridor buyurtmasini yopish (1C UNF "Закрытие заказов"): jo'natilmagan qoldiq (OrdersToShip) va
+# hali ishlatilmagan rezerv (Reserves) chiqim qilinadi — tovar boshqa xaridorlar uchun bo'shaydi.
+# Bekor qilinsa (unpost) buyurtma qoldig'i va rezerv qaytadi. Buyurtma holatini "Yopilgan" qilish — alohida.
+header:
+  - name: customer_order
+    synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
+    type: ref
+    ref: Document.CustomerOrder
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "ZY-"
+  length: 6
+  period: year
+based_on:
+  - source: CustomerOrder
+    script_inline: |
+      fill.header.set({customer_order: source.id, comment: ""})
+post_registers: [OrdersToShip, Reserves]
+script_inline: |
+  zero := decimal("0")
+  ord := query.run("SELECT o.warehouse AS wh, o.posted AS posted FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
+  if len(ord) == 0 || !ord[0].posted { reject("Buyurtma o'tkazilmagan") }
+  wh := ord[0].wh
+  items := query.run("SELECT DISTINCT r.item AS item FROM Document.CustomerOrder.rows AS r WHERE r.doc_id = &Id", {Id: header.customer_order})
+  closed := 0
+  for it in items {
+      left := balances.OrdersToShip.get({customer_order: header.customer_order, item: it.item})
+      if left.quantity > zero || left.amount > zero {
+          movements.OrdersToShip.add({movement_kind: "expense", customer_order: header.customer_order, item: it.item, quantity: left.quantity, amount: left.amount})
+          closed = closed + 1
+      }
+      res := balances.Reserves.get({item: it.item, warehouse: wh, customer_order: header.customer_order}).quantity
+      if res > zero {
+          movements.Reserves.add({movement_kind: "expense", item: it.item, warehouse: wh, customer_order: header.customer_order, quantity: res})
+          closed = closed + 1
+      }
+  }
+  if closed == 0 { reject("Buyurtmada yopiladigan qoldiq yo'q (to'liq jo'natilgan yoki allaqachon yopilgan)") }

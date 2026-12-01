@@ -1,0 +1,651 @@
+// Package standalone — Bosqich D (ROADMAP.md §2.4): sxemasi dastur ichiga
+// o'rnatilgan (go:embed), serversiz, bitta faylli IRMOQ ilovasi.
+//
+// `cmd/irmoq-build` foydalanuvchi sxema papkasidan kichik main.go
+// generatsiya qiladi — u faqat shu paketning Main funksiyasini chaqiradi.
+// Butun mantiq shu yerda (generatsiya qilingan kodda EMAS), shuning uchun
+// oddiy Go testlari bilan tekshiriladi.
+//
+// Ishga tushganda: sxemani yuklaydi -> SQLite faylini ochadi (fayl yangi
+// bo'lsa: DDL + Hisoblar rejasi seed + sxema versiyasi yoziladi; mavjud
+// bo'lsa: sxema versiyasi solishtiriladi) -> HTTP/JSON API'ni (api paketi)
+// tinglaydi. Standart manzil — 127.0.0.1:8080: API'da autentifikatsiya yo'q
+// (api/doc.go), shuning uchun tashqi tarmoqqa ataylab ochilmaydi.
+package standalone
+
+import (
+	"bufio"
+	"context"
+	"database/sql"
+	"errors"
+	"flag"
+	"fmt"
+	"github.com/Debetuz/irmoqdev/autobackup"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/api"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage/sqlite"
+	"github.com/Debetuz/irmoqdev/transfer"
+
+	"github.com/Debetuz/irmoqdev/version"
+)
+
+// DefaultAddr — standart tinglash manzili (faqat shu kompyuter).
+const DefaultAddr = "127.0.0.1:8080"
+
+// metaTable — ilova darajasidagi xizmat jadvali. Foydalanuvchi jadvallari
+// har doim kind prefiksi bilan nomlanadi (catalog_, register_, ...), shuning
+// uchun to'qnashuv yo'q.
+const (
+	metaTable         = "irmoq_meta"
+	metaSchemaVersion = "schema_version"
+	metaStorageFormat = "storage_format"
+)
+
+// Options — Run sozlamalari.
+type Options struct {
+	// Addr — tinglash manzili; bo'sh bo'lsa DefaultAddr.
+	Addr string
+	// DBPath — SQLite ma'lumotlar fayli (majburiy; yo'q bo'lsa yaratiladi).
+	DBPath string
+	// Ready — ixtiyoriy: server tinglashni boshlagach haqiqiy manzil bilan
+	// chaqiriladi (masalan Addr "127.0.0.1:0" bo'lganda).
+	Ready func(addr string)
+	// Logf — ixtiyoriy log funksiyasi (nil bo'lsa log.Printf).
+	Logf func(format string, args ...any)
+	// Lang — interfeysning standart tili (ru | uz-Latn | uz-Cyrl | en yoki
+	// sxemadagi `i18n/<til>.json` paketi); bo'sh bo'lsa ru.
+	Lang string
+	// AllowDestructive - sxemada yo'q ustunlarni ma'lumoti bilan O'CHIRISHga va ustun turini o'zgartirishga ruxsat
+	// (-allow-destructive). Standart - yo'q: bunday sxema o'zgarishi rad etiladi.
+	AllowDestructive bool
+}
+
+// Run — ilovani ctx bekor qilinguncha ishga tushiradi; bekor qilinganda
+// serverni to'xtatib nil qaytaradi. Ishga tushish xatolari (sxema, fayl,
+// port) darhol qaytadi.
+//
+// Mavjud ma'lumotlar fayli BOSHQA sxema versiyasi bilan yaratilgan bo'lsa
+// (2026-09-27'dan beri) avval Catalog/Document'dan TASHQARIDAGI jadvallar
+// (Register/InformationRegister/ChartOfAccounts/AccountingRegister) haqiqiy
+// bazadagi bilan BAYTMA-BAYT mos ekani tekshiriladi (`otherTablesMatch` —
+// Konfigurator "Play"dagi `otherDDLChanged`ning standalone tengdoshi, lekin
+// eski reyestr saqlanmagani uchun ikki reyestrni emas, to'g'ridan-to'g'ri
+// DB HAQIQATINI reg bilan solishtiradi). Mos bo'lsa, Catalog/Document
+// tomoni `sqlite.MigrateSchema` bilan YANGI baza yaratmasdan moslashtiriladi
+// (qarang storage/sqlite/migrate.go). Mos bo'lmasa — hamon rad etiladi:
+// bunday o'zgarish migratsiya qamrovidan tashqarida, yangi baza kerak.
+func Run(ctx context.Context, schema fs.FS, opts Options) error {
+	logf := opts.Logf
+	if logf == nil {
+		logf = log.Printf
+	}
+	addr := opts.Addr
+	if addr == "" {
+		addr = DefaultAddr
+	}
+	if opts.DBPath == "" {
+		return fmt.Errorf("standalone: ma'lumotlar fayli (DBPath) ko'rsatilmagan")
+	}
+
+	reg, err := metadata.LoadFS(schema, ".")
+	if err != nil {
+		return fmt.Errorf("sxema yuklashda xato:\n%w", err)
+	}
+
+	_, statErr := os.Stat(opts.DBPath)
+	fresh := errors.Is(statErr, fs.ErrNotExist)
+	if statErr != nil && !fresh {
+		return fmt.Errorf("ma'lumotlar fayli tekshirilmadi (%s): %w", opts.DBPath, statErr)
+	}
+
+	eng, err := sqlite.Open(opts.DBPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = eng.Close() }()
+
+	if fresh {
+		if err := initDatabase(ctx, eng, reg); err != nil {
+			_ = eng.Close()
+			removeDBFiles(opts.DBPath)
+			return fmt.Errorf("yangi ma'lumotlar fayli tayyorlanmadi (chala fayl o'chirildi): %w", err)
+		}
+		logf("yangi ma'lumotlar fayli yaratildi: %s", opts.DBPath)
+	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, logf); err != nil {
+		return err
+	}
+
+	if err := eng.ConfigureTotals(reg); err != nil {
+		return fmt.Errorf("jamlanmalarni sozlashda xato: %w", err)
+	}
+	if err := eng.SyncTotals(ctx); err != nil {
+		return fmt.Errorf("jamlanmalarni sinxronlashda xato: %w", err)
+	}
+
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("%s manzilini tinglab bo'lmadi (port band emasmi?): %w", addr, err)
+	}
+	apiSrv := api.NewServer(reg, eng)
+	apiSrv.DefaultLang = opts.Lang
+	apiSrv.PackFS = schema
+	apiSrv.Backend = "sqlite"
+	apiSrv.DBPath = opts.DBPath
+	// Foydalanuvchilar va rollar biriktirilishi baza fayli yonida (2026-10-01, RBAC). Fayl yo'q bo'lsa — ochiq rejim.
+	apiSrv.AuthPath = authFilePath(opts.DBPath)
+	apiSrv.LogStorageAdvice()
+	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup; foydalanuvchilar fayli ham nusxalanadi.
+	if reg.App != nil && reg.App.Backup != nil {
+		apiSrv.Backups = autobackup.ForSQLite(opts.DBPath, reg.App.Backup, backupAuth)
+		apiSrv.Backups.Start(ctx, time.Minute)
+		logf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, apiSrv.Backups.Dir, reg.App.Backup.KeepLast)
+	}
+	srv := &http.Server{Handler: apiSrv.Routes(), ReadHeaderTimeout: 10 * time.Second}
+	logf("IRMOQ ishga tushdi — brauzerda oching: http://%s/ (ma'lumotlar: %s)", ln.Addr(), opts.DBPath)
+	if opts.Ready != nil {
+		opts.Ready(ln.Addr().String())
+	}
+
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- srv.Serve(ln) }()
+
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("HTTP server to'xtadi: %w", err)
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			return fmt.Errorf("server to'xtatilmadi: %w", err)
+		}
+		<-serveErr
+		return nil
+	}
+}
+
+// initDatabase — yangi faylga DDL, Hisoblar rejasi seed va sxema versiyasini
+// yozadi.
+func initDatabase(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry) error {
+	ddl, err := sqlite.GenerateDDL(reg)
+	if err != nil {
+		return fmt.Errorf("DDL generatsiyasida xato: %w", err)
+	}
+	stmts := append(ddl.Statements(), fmt.Sprintf("CREATE TABLE %s (key TEXT PRIMARY KEY, value TEXT NOT NULL);", metaTable))
+	if err := sqlite.ApplyDDL(ctx, eng.DB(), stmts); err != nil {
+		return fmt.Errorf("DDL qo'llashda xato: %w", err)
+	}
+	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
+		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
+	}
+	if _, err := eng.DB().ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?)", metaSchemaVersion, reg.Version); err != nil {
+		return fmt.Errorf("sxema versiyasi yozilmadi: %w", err)
+	}
+	if _, err := eng.DB().ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?)", metaStorageFormat, metadata.StorageFormat); err != nil {
+		return fmt.Errorf("saqlash formati yozilmadi: %w", err)
+	}
+	return nil
+}
+
+// checkStorageFormat — baza fayli dasturdan YANGIROQ saqlash formatida bo'lsa xato (eski dastur
+// uni migratsiya qilishga urinmasligi uchun). Yozuv yo'q (format kiritilishidan oldingi baza) —
+// xato emas. O'qilgan qiymatni qaytaradi ("" — yozuv yo'q).
+func checkStorageFormat(ctx context.Context, eng *sqlite.Engine, path string) (string, error) {
+	var stored string
+	err := eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaStorageFormat).Scan(&stored)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("saqlash formati o'qilmadi: %w", err)
+	}
+	have, err1 := strconv.Atoi(stored)
+	cur, err2 := strconv.Atoi(metadata.StorageFormat)
+	if err1 != nil || err2 != nil {
+		return stored, fmt.Errorf("%s: saqlash formati tushunarsiz (%q)", path, stored)
+	}
+	if have > cur {
+		return stored, fmt.Errorf("%s dasturdan yangiroq saqlash formatida (faylda %d, dasturda %d) — bu fayl dasturning keyinroq versiyasi bilan yaratilgan. Dasturni yangilang; fayl o'zgartirilmadi", path, have, cur)
+	}
+	return stored, nil
+}
+
+// writeStorageFormat — baza fayli hozirgi dastur formatiga keltirilganini qayd etadi.
+func writeStorageFormat(ctx context.Context, eng *sqlite.Engine) error {
+	_, err := eng.DB().ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", metaStorageFormat, metadata.StorageFormat)
+	return err
+}
+
+func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive bool, logf func(format string, args ...any)) error {
+	var stored string
+	err := eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaSchemaVersion).Scan(&stored)
+	if err != nil {
+		return fmt.Errorf("%s — IRMOQ ilovasi ma'lumotlar fayli emas yoki shikastlangan (sxema versiyasi o'qilmadi): %w", path, err)
+	}
+	if _, err := checkStorageFormat(ctx, eng, path); err != nil {
+		return err
+	}
+	if stored == reg.Version {
+		return writeStorageFormat(ctx, eng)
+	}
+	if diff, err := otherTablesMatch(ctx, eng.DB(), reg); err != nil {
+		return fmt.Errorf("baza tuzilishi tekshirilmadi: %w", err)
+	} else if diff != "" && !destructive {
+		return fmt.Errorf("%w: %s boshqa sxema versiyasi bilan yaratilgan (faylda %s, dasturda %s) va bu farq migratsiya qamrovidan tashqarida (%s — faqat Ma'lumotnoma/Hujjat o'zgarishlari migratsiya qilinadi). Eski faylni zaxiralab qo'ying va dasturni yangi fayl bilan ishga tushiring (-db)", ErrSchemaIncompatible, path, stored, reg.Version, diff)
+	}
+	changes, err := sqlite.MigrateSchemaOpts(ctx, eng, reg, false, destructive)
+	if err != nil {
+		return fmt.Errorf("%s sxema migratsiyasi (%s -> %s) muvaffaqiyatsiz, hech narsa saqlanmadi: %w", path, stored, reg.Version, err)
+	}
+	// Hisoblar rejasi (B40): yangi qo'shilgan reja (masalan Standart -> Boshqaruv nashri) yoki sxemada
+	// qo'shilgan hisoblar - idempotent seed (oldindan belgilangan hisoblar yangilanadi, dasturda
+	// qo'shilganlarga tegilmaydi).
+	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
+		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
+	}
+	if _, err := eng.DB().ExecContext(ctx, "UPDATE "+metaTable+" SET value = ? WHERE key = ?", reg.Version, metaSchemaVersion); err != nil {
+		return fmt.Errorf("sxema versiyasi yangilanmadi: %w", err)
+	}
+	if err := writeStorageFormat(ctx, eng); err != nil {
+		return fmt.Errorf("saqlash formati yangilanmadi: %w", err)
+	}
+	logf("baza sxemasi moslashtirildi (%s -> %s, %d o'zgarish):", stored, reg.Version, len(changes))
+	for _, c := range changes {
+		logf("  - %s", c.String())
+	}
+	return nil
+}
+
+// otherTablesMatch — reg'ning Catalog/Document'dan TASHQARIDAGI (Register/
+// InformationRegister/ChartOfAccounts/AccountingRegister) har bir jadval/
+// indeksi haqiqiy bazadagi bilan BAYTMA-BAYT bir xilligini tekshiradi.
+// Konfigurator "Play"dagi `otherDDLChanged`ning bir farqi bilan tengdoshi:
+// u yerda ESKI reyestr xotirada bor (server jarayoni davomida), bu yerda
+// yo'q (standalone bitta marta ishga tushadi) — shuning uchun ikki reyestrni
+// solishtirish o'rniga to'g'ridan-to'g'ri sqlite_master (DB HAQIQATI) bilan
+// solishtiramiz. Farq topilsa qisqa tavsif qaytadi (bo'sh — farq yo'q).
+func otherTablesMatch(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry) (string, error) {
+	cp := *reg
+	cp.Catalogs = nil
+	cp.Documents = nil
+	ddl, err := sqlite.GenerateDDL(&cp)
+	if err != nil {
+		return "", fmt.Errorf("DDL generatsiyasida xato: %w", err)
+	}
+	check := func(kind, stmt string) (string, error) {
+		name := sqliteObjectName(stmt)
+		if name == "" {
+			return "", nil
+		}
+		var actual string
+		err := db.QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type = ? AND name = ?", kind, name).Scan(&actual)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", nil // yangi obyekt: migratsiya jadvalni yaratadi (2026-10-02)
+		}
+		if err != nil {
+			return "", err
+		}
+		if normalizeSQLStmt(actual) != normalizeSQLStmt(stmt) {
+			// ustun qo'shilgan jadval (migratsiya ADD COLUMN) matni boshqacha saqlanadi: bazadagi har bir ustun
+			// sxemada hamon bo'lsa — faqat yangi ustun qo'shilgan, xavfsiz.
+			if kind == "table" {
+				ok, err := columnsSubset(ctx, db, name, stmt)
+				if err != nil {
+					return "", err
+				}
+				if ok {
+					return "", nil
+				}
+			}
+			return name + " tuzilishi o'zgargan", nil
+		}
+		return "", nil
+	}
+	for _, stmt := range ddl.CreateTables {
+		if diff, err := check("table", stmt); err != nil {
+			return "", err
+		} else if diff != "" {
+			return diff, nil
+		}
+	}
+	for _, stmt := range ddl.CreateIndexes {
+		if diff, err := check("index", stmt); err != nil {
+			return "", err
+		} else if diff != "" {
+			return diff, nil
+		}
+	}
+	return "", nil
+}
+
+// normalizeSQLStmt — SQLite `sqlite_master.sql` operator matnini bizning
+// generatorimiz chiqargan matn bilan solishtirish uchun tayyorlaydi: SQLite
+// saqlashda YAKUNIY `;` ni OLIB TASHLAYDI (bu — sinab ANIQLANGAN fakt, taxmin
+// emas — `sqlite_master.sql` har doim `;`siz qaytadi), shuning uchun ikkala
+// tomonda ham kesib tashlanadi, aks holda bir xil jadval "o'zgargan" deb
+// jimgina noto'g'ri topilar edi.
+func normalizeSQLStmt(stmt string) string {
+	return strings.TrimSuffix(strings.TrimSpace(stmt), ";")
+}
+
+// sqliteObjectName — "CREATE TABLE name (" yoki "CREATE INDEX name ON ..."
+// operatorining nomini chiqaradi.
+func sqliteObjectName(stmt string) string {
+	fields := strings.Fields(stmt)
+	for i, f := range fields {
+		if (strings.EqualFold(f, "TABLE") || strings.EqualFold(f, "INDEX")) && i+1 < len(fields) {
+			return strings.TrimSuffix(fields[i+1], "(")
+		}
+	}
+	return ""
+}
+
+func removeDBFiles(path string) {
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		_ = os.Remove(p)
+	}
+}
+
+// Main — generatsiya qilingan main.go'ning yagona chaqiruvi: embedded —
+// go:embed FS, dir — undagi sxema papkasi nomi. Qaytadi — jarayon chiqish
+// kodi. Flag'lar: -addr (standart DefaultAddr), -db (standart: dastur
+// yonida, dastur nomi bilan .db).
+func Main(embedded fs.FS, dir string) int {
+	schema, err := fs.Sub(embedded, dir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "XATO: o'rnatilgan sxema ochilmadi: %v\n", err)
+		return 1
+	}
+
+	flags := flag.NewFlagSet(filepath.Base(os.Args[0]), flag.ContinueOnError)
+	addr := flags.String("addr", DefaultAddr, "HTTP API manzili (standart — faqat shu kompyuter)")
+	db := flags.String("db", defaultDBPath(), "SQLite ma'lumotlar fayli (yo'q bo'lsa yaratiladi)")
+	lang := flags.String("lang", os.Getenv("IRMOQ_LANG"), "Interfeys tili: ru (standart) | uz-Latn | uz-Cyrl | en | sxemadagi til paketi")
+	transferTo := flags.String("transfer-to", "", "Barcha ma'lumotni BO'SH PostgreSQL bazasiga ko'chiradi (DSN) va to'xtaydi; ilovani to'xtatib ishlating")
+	showVersion := flags.Bool("version", false, "IRMOQ platforma versiyasini chiqarib, to'xtaydi")
+	allowDestructive := flags.Bool("allow-destructive", false, "Sxemadan olib tashlangan ustunlarni ma'lumoti bilan O'CHIRADI (avval zaxira oling: -backup)")
+	backupTo := flags.String("backup", "", "Zaxira nusxa: fayl yoki papka yo'li (papka bo'lsa nom vaqtdan hosil bo'ladi); bajarilgach to'xtaydi")
+	backupKeep := flags.Int("backup-keep", 0, "-backup papkasida eng yangi N nusxani qoldirish (0 — hech narsa o'chirilmaydi)")
+	restoreFrom := flags.String("restore", "", "Zaxira fayldan bazani tiklaydi (joriy baza .before-restore-... nomiga suriladi) va to'xtaydi; ilovani to'xtatib ishlating")
+	if err := flags.Parse(os.Args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if *showVersion {
+		fmt.Println("IRMOQ " + version.Version)
+		return 0
+	}
+	addrFlagGiven := false
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "addr" {
+			addrFlagGiven = true
+		}
+	})
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if *backupTo != "" || *restoreFrom != "" {
+		if err := backupCommand(ctx, *db, *backupTo, *backupKeep, *restoreFrom); err != nil {
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			pauseOnWindows()
+			return 1
+		}
+		return 0
+	}
+	if *transferTo != "" {
+		if err := transferData(ctx, schema, *db, *transferTo); err != nil {
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			pauseOnWindows()
+			return 1
+		}
+		return 0
+	}
+	if !nativeWindowSupported() {
+		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive}); err != nil {
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			pauseOnWindows()
+			return 1
+		}
+		return 0
+	}
+
+	// `-tags webview` bilan yig'ilgan bo'lsa (2026-09-27, OneBase'dagi
+	// onebase-gui.exe naqshi — qarang window_webview.go): server FONDA
+	// ishga tushadi, tayyor bo'lgach native oyna ASOSIY goroutine'da
+	// ochiladi (Win32 talabi) va OYNA YOPILGUNCHA bloklaydi; oyna yopilsa
+	// — ctx bekor qilinadi, Run() o'zining odatdagi graceful shutdown
+	// yo'lidan o'tadi (o'zgarishsiz, qarang Run()).
+	//
+	// HAQIQIY topilgan muammo (2026-09-27): `-H windowsgui`da konsol
+	// UMUMAN yo'q — `net.Listen` "port band" xatosi (masalan eski nusxa
+	// hali ishlab turgani uchun) STDERR'ga yozilardi, lekin buni HECH KIM
+	// ko'rmasdi — foydalanuvchi "hech narsa chiqmadi" deb o'ylardi. Endi:
+	// (a) xato `showErrorBox` orqali ham (MessageBox, konsolsiz ham
+	// ko'rinadi) ko'rsatiladi, (b) agar `-addr` ANIQ berilmagan bo'lsa va
+	// xato aynan "port band" bo'lsa — avtomatik DINAMIK portga (127.0.0.1:0)
+	// o'tiladi (foydalanuvchi -addr bergan bo'lsa, bu hurmat qilinadi —
+	// avtomatik almashtirilmaydi).
+	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive})
+	if readyAddr == "" {
+		err := <-runErrCh
+		if !addrFlagGiven && isAddrInUseErr(err) {
+			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive})
+			if readyAddr == "" {
+				err = <-runErrCh
+			}
+		}
+		// Baza boshqa (mos kelmaydigan) sxema bilan yaratilgan (2026-12-01, Savdo sinovi):
+		// konsolsiz foydalanuvchiga texnik xato o'rniga taklif — eski faylni zaxira nomiga
+		// o'tkazib (o'chirmasdan), yangi bo'sh baza bilan boshlash.
+		if readyAddr == "" && errors.Is(err, ErrSchemaIncompatible) &&
+			askYesNo("IRMOQ — baza eski versiyada", "Ma'lumotlar fayli dasturning eski versiyasida yaratilgan va yangi versiyaga avtomatik moslashtirib bo'lmaydi:\n\n"+*db+
+				"\n\nEski faylni zaxira nomiga o'tkazib (o'chirilmaydi), yangi bo'sh baza bilan boshlaymi?\n\n\"Yo'q\" — dastur yopiladi, fayl o'zgarmaydi.") {
+			if backup, berr := backupDBFiles(*db); berr != nil {
+				err = fmt.Errorf("eski faylni zaxiralab bo'lmadi: %w", berr)
+			} else {
+				fmt.Fprintf(os.Stderr, "eski baza zaxiralandi: %s\n", backup)
+				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive})
+				if readyAddr == "" {
+					err = <-runErrCh
+				}
+			}
+		}
+		if readyAddr == "" {
+			showErrorBox("IRMOQ — ishga tushmadi", err.Error())
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			pauseOnWindows()
+			return 1
+		}
+	}
+	if err := openNativeWindow("http://"+readyAddr, "IRMOQ"); err != nil {
+		msg := fmt.Sprintf("%v\n\nBrauzerda qo'lda oching: http://%s/", err, readyAddr)
+		fmt.Fprintf(os.Stderr, "OGOHLANTIRISH: %s\n", msg)
+		showErrorBox("IRMOQ — brauzerda ochildi", msg)
+		openBrowser("http://" + readyAddr)
+		<-ctx.Done()
+	}
+	stop()
+	if err := <-runErrCh; err != nil {
+		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+		pauseOnWindows()
+		return 1
+	}
+	return 0
+}
+
+// runAndWaitReady — Run()ni fonda ishga tushiradi va ikkitadan BIRINI
+// qaytaradi: server tayyor bo'lgan manzil (`addr != ""`, `runErr` hali
+// hech narsa yubormagan — server ishlab turibdi) YOKI ishga tushishda
+// darhol muvaffaqiyatsizlik (`addr == ""`, xato `runErr`da BUFERLANGAN,
+// darhol o'qib olish mumkin). Faqat GUI (`nativeWindowSupported()`) yo'lida
+// ishlatiladi — `Run()`ning o'zi va uning testlari o'zgarmadi.
+func runAndWaitReady(ctx context.Context, schema fs.FS, opts Options) (addr string, runErr <-chan error) {
+	ready := make(chan string, 1)
+	errCh := make(chan error, 1)
+	opts.Ready = func(a string) { ready <- a }
+	go func() { errCh <- Run(ctx, schema, opts) }()
+	select {
+	case a := <-ready:
+		return a, errCh
+	case err := <-errCh:
+		out := make(chan error, 1)
+		out <- err
+		return "", out
+	}
+}
+
+// transferData — `-transfer-to`: SQLite faylidan PostgreSQL'ga ko'chirish (transfer paketi).
+func transferData(ctx context.Context, schema fs.FS, dbPath, pgDSN string) error {
+	reg, err := metadata.LoadFS(schema, ".")
+	if err != nil {
+		return fmt.Errorf("sxema yuklashda xato:\n%w", err)
+	}
+	return transfer.FromFile(ctx, reg, dbPath, pgDSN, log.Printf)
+}
+
+// backupCommand — `-backup` / `-restore` (storage/sqlite/backup.go).
+func backupCommand(ctx context.Context, dbPath, backupTo string, keep int, restoreFrom string) error {
+	if backupTo != "" && restoreFrom != "" {
+		return fmt.Errorf("-backup va -restore birga berilmaydi")
+	}
+	if restoreFrom != "" {
+		moved, err := sqlite.Restore(ctx, restoreFrom, dbPath, time.Now())
+		if err != nil {
+			return err
+		}
+		if moved != "" {
+			log.Printf("eski baza saqlandi: %s", moved)
+		}
+		if err := restoreAuth(restoreFrom, dbPath); err != nil {
+			return err
+		}
+		log.Printf("baza tiklandi: %s <- %s", dbPath, restoreFrom)
+		return nil
+	}
+	path, removed, err := sqlite.BackupAndRotate(ctx, dbPath, backupTo, keep, time.Now())
+	if err != nil {
+		return err
+	}
+	log.Printf("zaxira nusxa tayyor: %s", path)
+	if err := backupAuth(dbPath, path); err != nil {
+		return err
+	}
+	for _, r := range removed {
+		log.Printf("eski nusxa o'chirildi: %s", r)
+		_ = os.Remove(authFilePath(r)) // nusxa bilan birga uning foydalanuvchilar fayli ham
+	}
+	return nil
+}
+
+// authFilePath — baza fayli yonidagi foydalanuvchilar fayli (qarang api.Server.AuthPath).
+func authFilePath(dbPath string) string { return dbPath + ".auth.json" }
+
+// backupAuth — zaxira nusxa bilan birga foydalanuvchilar/rollar faylini ham saqlaydi (bo'lsa): usiz
+// boshqa kompyuterda tiklangan baza ochiq rejimda qolib, hamma kirib ketardi.
+func backupAuth(dbPath, backupPath string) error {
+	data, err := os.ReadFile(authFilePath(dbPath))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("foydalanuvchilar fayli o'qilmadi: %w", err)
+	}
+	return os.WriteFile(authFilePath(backupPath), data, 0o600)
+}
+
+// restoreAuth — zaxira yonida foydalanuvchilar fayli bo'lsa uni tiklaydi (joriysi .before-restore nomiga suriladi).
+func restoreAuth(backupPath, dbPath string) error {
+	data, err := os.ReadFile(authFilePath(backupPath))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("zaxiradagi foydalanuvchilar fayli o'qilmadi: %w", err)
+	}
+	dst := authFilePath(dbPath)
+	if _, err := os.Stat(dst); err == nil {
+		if err := os.Rename(dst, dst+".before-restore-"+time.Now().Format("20060102-150405")); err != nil {
+			return err
+		}
+	}
+	log.Printf("foydalanuvchilar fayli tiklandi: %s", dst)
+	return os.WriteFile(dst, data, 0o600)
+}
+
+// ErrSchemaIncompatible — baza fayli mos kelmaydigan (migratsiya qamrovidan tashqari) sxema
+// versiyasida yaratilgan (2026-12-01).
+var ErrSchemaIncompatible = errors.New("baza boshqa sxema versiyasida")
+
+// backupDBFiles — SQLite fayli va uning -wal/-shm yo'ldoshlarini `<nom>.old-YYYYMMDD-HHMMSS.db`
+// nomiga o'tkazadi (o'chirmaydi). Foydalanuvchilar fayli (`<db>.auth.json`) joyida qoladi —
+// yangi baza ham shu foydalanuvchilar bilan ishlaydi. Qaytaradi: zaxira fayl yo'li.
+func backupDBFiles(path string) (string, error) {
+	ext := filepath.Ext(path)
+	backup := strings.TrimSuffix(path, ext) + ".old-" + time.Now().Format("20060102-150405") + ext
+	if err := os.Rename(path, backup); err != nil {
+		return "", err
+	}
+	for _, suf := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(path + suf); err == nil {
+			if err := os.Rename(path+suf, backup+suf); err != nil {
+				return backup, err
+			}
+		}
+	}
+	return backup, nil
+}
+
+func defaultDBPath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "irmoq.db"
+	}
+	return strings.TrimSuffix(exe, filepath.Ext(exe)) + ".db"
+}
+
+// pauseOnWindows — .exe ikki marta bosib ochilganda xato matni konsol
+// yopilishidan oldin o'qilishi uchun (cmd/irmoqdemo'dagi kabi).
+func pauseOnWindows() {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	fmt.Fprint(os.Stderr, "Chiqish uchun Enter tugmasini bosing...")
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+}
+
+// columnsSubset — bazadagi jadvalning har bir ustuni stmt (kerakli CREATE TABLE) ustunlari ichida bormi.
+func columnsSubset(ctx context.Context, db *sql.DB, table, stmt string) (bool, error) {
+	names, _ := sqlite.TableColumnDefs(stmt)
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	rows, err := db.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return false, err
+		}
+		if !want[n] {
+			return false, nil
+		}
+	}
+	return true, rows.Err()
+}

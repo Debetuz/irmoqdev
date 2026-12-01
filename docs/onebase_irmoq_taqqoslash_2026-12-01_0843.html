@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OneBase ва IRMOQ: чуқур таққослаш (2026-12-01 08:43)</title>
+<style>
+ :root { --bg:#f5f6f8; --card:#fff; --ink:#1d2330; --muted:#667085; --line:#e3e6ec; --ob:#7c5cd6; --ir:#1f8a6e; --obs:rgba(124,92,214,.18); --irs:rgba(31,138,110,.18); --track:#eceff3; --acc:#2563eb; }
+ @media (prefers-color-scheme: dark) { :root { --bg:#14171d; --card:#1c2028; --ink:#e6e9ef; --muted:#9aa3b5; --line:#2c323d; --ob:#a78bfa; --ir:#4fd1a8; --obs:rgba(167,139,250,.2); --irs:rgba(79,209,168,.2); --track:#262b35; --acc:#7aa7ff; } }
+ * { box-sizing:border-box; }
+ body { margin:0; font:15px/1.6 "Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+ main { max-width:1120px; margin:0 auto; padding:30px 20px 70px; }
+ h1 { font-size:27px; margin:0 0 6px; } h2 { font-size:20px; margin:40px 0 12px; } h3 { font-size:16px; margin:18px 0 8px; }
+ .sub { color:var(--muted); margin:0 0 22px; }
+ .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+ .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+ .kpi b { display:block; font-size:30px; line-height:1.2; } .kpi span { color:var(--muted); font-size:13px; }
+ .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+ @media (max-width:820px) { .grid2 { grid-template-columns:1fr; } }
+ figure { margin:0; } figure img { width:100%; border:1px solid var(--line); border-radius:10px; display:block; }
+ figcaption { color:var(--muted); font-size:13px; margin-top:6px; }
+ .chart { width:100%; height:auto; display:block; }
+ .chart .lbl, .chart .val { font-size:13px; fill:var(--ink); } .chart .val { font-weight:600; }
+ .chart .track { fill:var(--track); } .chart .bar { fill:var(--acc); }
+ .chart .bar-ob { fill:var(--ob); } .chart .bar-ir { fill:var(--ir); }
+ .chart .c-ob { fill:var(--obs); stroke:var(--ob); stroke-width:2; } .chart .c-ir { fill:var(--irs); stroke:var(--ir); stroke-width:2; }
+ .chart .vt { font-size:16px; font-weight:700; fill:var(--ink); } .chart .vn { font-size:34px; font-weight:700; fill:var(--ink); } .chart .vs { font-size:12px; fill:var(--muted); }
+ .chart .l-ob { fill:var(--obs); stroke:var(--ob); } .chart .l-ir { fill:var(--irs); stroke:var(--ir); } .chart .l-both { fill:var(--track); stroke:var(--muted); }
+ .chart .ln { font-size:13px; font-weight:600; fill:var(--ink); } .chart .ls { font-size:11px; fill:var(--muted); }
+ .chart .arrow { stroke:var(--muted); stroke-width:2; fill:none; marker-end:url(#a); }
+ table { width:100%; border-collapse:collapse; } th, td { padding:7px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+ th { font-size:12px; text-transform:uppercase; color:var(--muted); background:var(--bg); }
+ tr.grp td { background:var(--bg); font-weight:700; }
+ td.c { text-align:center; width:80px; } td.num { text-align:right; white-space:nowrap; width:70px; font-variant-numeric:tabular-nums; }
+ td.note { color:var(--muted); font-size:13px; }
+ .m { font-weight:700; } .ok { color:var(--ir); } .half { color:#c98a12; } .no { color:var(--muted); }
+ .tablewrap { overflow-x:auto; padding:0; }
+ ul { margin:6px 0; padding-left:22px; } li { margin:4px 0; }
+ .legend span { display:inline-block; margin-right:16px; font-size:13px; color:var(--muted); }
+ .dot { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+ code { font-family:Consolas,monospace; font-size:13px; background:var(--bg); padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#8a93a5"/></marker></defs></svg>
+<main>
+<h1>OneBase ва IRMOQ: фарқлар, ўхшашликлар ва ўхшашлик фоизи</h1>
+<p class="sub">Таҳлил вақти: 2026-12-01 08:43. OneBase: <code>ivanarama/onebase</code>, 2026-12-01 03:32 ҳолати (коммит 02b20303). IRMOQ: 0.6.2 + 0.7.0 учун локал ўзгаришлар.
+Ҳар иккала код қайта ўлчанди ва 69 та имконият бўйича матрица тузилди. Олдинги таққослаш: <code>docs/onebase_irmoq_taqqoslash.html</code> (бугун 07:40).</p>
+
+<div class="kpis">
+ <div class="card kpi"><b>71%</b><span>имкониятлар бўйича умумий ўхшашлик (69 та имконият)</span></div>
+ <div class="card kpi"><b>79%</b><span>OneBase имкониятларининг IRMOQ'даги қамрови</span></div>
+ <div class="card kpi"><b>90%</b><span>IRMOQ имкониятларининг OneBase'даги қамрови</span></div>
+ <div class="card kpi"><b>0%</b><span>умумий код: иккаласи мустақил ёзилган, IRMOQ OneBase кодини олмаган</span></div>
+</div>
+
+<h2>0. Олдинги таққослашдан бери нима ўзгарди</h2>
+<div class="card"><table>
+<thead><tr><th>Кўрсаткич</th><th>07:40</th><th>08:43</th></tr></thead>
+<tbody>
+<tr><td>Имкониятлар сони</td><td class="num">65</td><td class="num">69</td></tr>
+<tr><td>Умумий ўхшашлик</td><td class="num">72%</td><td class="num">71%</td></tr>
+<tr><td>OneBase имкониятларининг IRMOQ'даги қамрови</td><td class="num">79%</td><td class="num">79%</td></tr>
+<tr><td>IRMOQ имкониятларининг OneBase'даги қамрови</td><td class="num">91%</td><td class="num">90%</td></tr>
+</tbody></table>
+<ul>
+<li><b>OneBase'да</b> (15 та коммит): форма очилиши ва ҳодисалари учун Server-Timing ўлчови, ҳисоботда сатр устунларининг UUID'ини сақлаш. Таққослаш матрицасига таъсир қилмайди.</li>
+<li><b>IRMOQ'да</b> матрицага 4 та имконият қўшилди: глобал қидирув (Ctrl+K) ва рўйхат устунларини созлаш (иккаласида бор), белгиланганларни ўчириш (IRMOQ'да сервер тайёр, интерфейс навбатда), конфигурация кенгайтмаси ва нашрлар (фақат IRMOQ'да).</li>
+<li>Матрицадан ташқари IRMOQ янгиликлари: замонавий мавзу, масштаб, мавзу танлови, очиқ саҳифалар ёрлиқлари, рўйхатда сумма устуни ва ҳисоблагичлар, устун бўйича саралаш, саҳифа ҳажми, Excel'га юклаш, жадвал қисмида Insert / Ctrl+Delete, Savdo "Бошқарув ҳисоби" нашри (БҲМС 21).</li>
+</ul></div>
+
+<h2>1. Қисқача хулоса</h2>
+<div class="card"><ul>
+<li><b>Ғоя ва ҳисоб модели деярли бир хил.</b> Иккаласи ҳам 1С:Предприятие моделини Go'да қайта қуради: ҳужжат ўтказилади, регистрга ҳаракат ёзилади, қолдиқ ва айланма виртуал жадваллардан олинади, ҳисобот ва дашборд шуларга таянади.</li>
+<li><b>Тил ва ёндашув фарқли.</b> OneBase 1С дастурчисига мўлжалланган: русча номлар ва BSL'га ўхшаш ўз DSL'и, 1С'дан импорт. IRMOQ халқаро ва ИИ-агентларга мўлжалланган: инглизча идентификаторлар, Tengo скрипти, кўп тилли синонимлар (ўзбек кирилл ва янги лотин алифбоси билан).</li>
+<li><b>Ҳажм фарқи катта.</b> OneBase коди IRMOQ'дан тахминан 5.6 баробар катта (297 345 ва 52 776 қатор), тестлари 11 баробар кўп. Фарқнинг асосий қисми интеграциялар (ИИ, MCP, алмашув, 1С импорт, ускуналар) ва бой интерфейс.</li>
+<li><b>IRMOQ'нинг ўзига хос томонлари:</b> ПВХ, ПВР ва ҳисоб-китоб регистри, ҳисоблар режалари орасида таржима (IFRS), кетма-кетликни тиклаш, схемани ичига олган битта .exe (irmoq-build), конфигурация кенгайтмаси ва нашрлар (асос конфигурация устига пуллик қатлам).</li>
+</ul></div>
+
+<h2>2. Бўлимлар бўйича ўхшашлик</h2>
+<div class="card"><svg viewBox="0 0 860 286" class="chart" role="img" aria-label="Бўлимлар бўйича ўхшашлик">
+<text x="0" y="28" class="lbl">Платформа асоси</text>
+<rect x="220" y="10" width="560" height="26" rx="5" class="track"/>
+<rect x="220" y="10" width="385" height="26" rx="5" class="bar"/>
+<text x="790" y="28" class="val">69%</text>
+<text x="0" y="66" class="lbl">Метамаълумот турлари</text>
+<rect x="220" y="48" width="560" height="26" rx="5" class="track"/>
+<rect x="220" y="48" width="346" height="26" rx="5" class="bar"/>
+<text x="790" y="66" class="val">62%</text>
+<text x="0" y="104" class="lbl">Ҳисоб механизми</text>
+<rect x="220" y="86" width="560" height="26" rx="5" class="track"/>
+<rect x="220" y="86" width="498" height="26" rx="5" class="bar"/>
+<text x="790" y="104" class="val">89%</text>
+<text x="0" y="142" class="lbl">Интерфейс</text>
+<rect x="220" y="124" width="560" height="26" rx="5" class="track"/>
+<rect x="220" y="124" width="460" height="26" rx="5" class="bar"/>
+<text x="790" y="142" class="val">82%</text>
+<text x="0" y="180" class="lbl">Хавфсизлик ва кириш</text>
+<rect x="220" y="162" width="560" height="26" rx="5" class="track"/>
+<rect x="220" y="162" width="560" height="26" rx="5" class="bar"/>
+<text x="790" y="180" class="val">100%</text>
+<text x="0" y="218" class="lbl">Интеграция</text>
+<rect x="220" y="200" width="560" height="26" rx="5" class="track"/>
+<rect x="220" y="200" width="240" height="26" rx="5" class="bar"/>
+<text x="790" y="218" class="val">43%</text>
+<text x="0" y="256" class="lbl">Эксплуатация</text>
+<rect x="220" y="238" width="560" height="26" rx="5" class="track"/>
+<rect x="220" y="238" width="315" height="26" rx="5" class="bar"/>
+<text x="790" y="256" class="val">56%</text>
+</svg></div>
+
+<h2>3. Умумий ва ўзига хос имкониятлар</h2>
+<div class="grid2">
+ <div class="card"><svg viewBox="0 0 620 300" class="chart" role="img" aria-label="Умумий ва ўзига хос имкониятлар">
+ <circle cx="230" cy="150" r="125" class="c-ob"/>
+ <circle cx="390" cy="150" r="125" class="c-ir"/>
+ <text x="150" y="40" class="vt">OneBase</text>
+ <text x="430" y="40" class="vt">IRMOQ</text>
+ <text x="160" y="155" class="vn">9</text><text x="140" y="180" class="vs">фақат OneBase</text>
+ <text x="310" y="155" class="vn" text-anchor="middle">55</text><text x="310" y="180" class="vs" text-anchor="middle">иккаласида</text>
+ <text x="450" y="155" class="vn">5</text><text x="430" y="180" class="vs">фақат IRMOQ</text>
+</svg></div>
+ <div class="card"><h3>Ҳисоблаш усули</h3><ul>
+ <li>Ҳар бир имконият учун: тўлиқ бор - 1, қисман - 0.5, йўқ - 0.</li>
+ <li>Ўхшашлик: иккаласида бир хил даражада - 100%, бирида қисман ёки "вазифа бир, ечим бошқа" - 50%, фақат биттасида - 0%.</li>
+ <li>Умумий фоиз - 69 та имконият ўхшашлигининг ўртачаси.</li>
+ <li>Қамров - иккаласидаги минимал баллар йиғиндиси бир томоннинг баллар йиғиндисига нисбати.</li>
+ <li>Чекловлар: рўйхат қўлда тузилган, имкониятларнинг вазни бир хил олинган; OneBase'нинг 340 та кичик имкониятидан йириклари олинди.</li>
+ </ul></div>
+</div>
+
+<h2>4. Архитектура</h2>
+<div class="card"><svg viewBox="0 0 760 400" class="chart" role="img" aria-label="Архитектура"><text x="170" y="22" class="vt" text-anchor="middle">OneBase</text><rect x="20" y="36" width="300" height="48" rx="8" class="l-ob"/><text x="170" y="56" class="ln" text-anchor="middle">Интерфейс</text><text x="170" y="74" class="ls" text-anchor="middle">сервер HTML + SlickGrid, ECharts, Monaco</text><rect x="20" y="94" width="300" height="48" rx="8" class="l-ob"/><text x="170" y="114" class="ln" text-anchor="middle">ИИ, MCP, алмашув, 1С импорт</text><text x="170" y="132" class="ls" text-anchor="middle">кўп интеграция</text><rect x="20" y="152" width="300" height="48" rx="8" class="l-ob"/><text x="170" y="172" class="ln" text-anchor="middle">DSL интерпретатори</text><text x="170" y="190" class="ls" text-anchor="middle">BSL-га ўхшаш, рус тилида</text><rect x="20" y="210" width="300" height="48" rx="8" class="l-ob"/><text x="170" y="230" class="ln" text-anchor="middle">Метамаълумот</text><text x="170" y="248" class="ls" text-anchor="middle">YAML, рус номлари</text><rect x="20" y="268" width="300" height="48" rx="8" class="l-ob"/><text x="170" y="288" class="ln" text-anchor="middle">Сақлаш</text><text x="170" y="306" class="ls" text-anchor="middle">SQLite / PostgreSQL (pgx)</text><rect x="20" y="326" width="300" height="48" rx="8" class="l-ob"/><text x="170" y="346" class="ln" text-anchor="middle">Бинар</text><text x="170" y="364" class="ls" text-anchor="middle">onebase, лаунчер, webview</text><text x="590" y="22" class="vt" text-anchor="middle">IRMOQ</text><rect x="440" y="36" width="300" height="48" rx="8" class="l-ir"/><text x="590" y="56" class="ln" text-anchor="middle">Интерфейс</text><text x="590" y="74" class="ls" text-anchor="middle">vanilla JS, go:embed, ўз SVG</text><rect x="440" y="94" width="300" height="48" rx="8" class="l-ir"/><text x="590" y="114" class="ln" text-anchor="middle">HTTP/JSON API</text><text x="590" y="132" class="ls" text-anchor="middle">/api/v1, /hs, OpenAPI</text><rect x="440" y="152" width="300" height="48" rx="8" class="l-ir"/><text x="590" y="172" class="ln" text-anchor="middle">Бизнес мантиқ</text><text x="590" y="190" class="ls" text-anchor="middle">Tengo (инглизча), posting, document</text><rect x="440" y="210" width="300" height="48" rx="8" class="l-ir"/><text x="590" y="230" class="ln" text-anchor="middle">Метамаълумот</text><text x="590" y="248" class="ls" text-anchor="middle">YAML, инглизча номлар + synonyms</text><rect x="440" y="268" width="300" height="48" rx="8" class="l-ir"/><text x="590" y="288" class="ln" text-anchor="middle">Сақлаш</text><text x="590" y="306" class="ls" text-anchor="middle">SQLite / PostgreSQL (lib/pq)</text><rect x="440" y="326" width="300" height="48" rx="8" class="l-ir"/><text x="590" y="346" class="ln" text-anchor="middle">Бинар</text><text x="590" y="364" class="ls" text-anchor="middle">irmoq-build: схема ичида .exe</text><path d="M325 205 L435 205" class="arrow"/><text x="380" y="198" class="ls" text-anchor="middle">бир хил модел</text></svg></div>
+<h3>Иккаласида бир хил ҳисоб модели</h3>
+<div class="card"><svg viewBox="0 0 900 120" class="chart" role="img" aria-label="Ҳисоб модели"><rect x="5" y="30" width="130" height="56" rx="10" class="l-both"/><text x="70" y="63" class="ln" text-anchor="middle">Ҳужжат</text><rect x="155" y="30" width="130" height="56" rx="10" class="l-both"/><text x="220" y="63" class="ln" text-anchor="middle">Ўтказиш скрипти</text><path d="M137 58 L153 58" class="arrow"/><rect x="305" y="30" width="130" height="56" rx="10" class="l-both"/><text x="370" y="63" class="ln" text-anchor="middle">Ҳаракатлар (регистр)</text><path d="M287 58 L303 58" class="arrow"/><rect x="455" y="30" width="130" height="56" rx="10" class="l-both"/><text x="520" y="63" class="ln" text-anchor="middle">Жамланмалар</text><path d="M437 58 L453 58" class="arrow"/><rect x="605" y="30" width="130" height="56" rx="10" class="l-both"/><text x="670" y="63" class="ln" text-anchor="middle">Виртуал жадвал</text><path d="M587 58 L603 58" class="arrow"/><rect x="755" y="30" width="130" height="56" rx="10" class="l-both"/><text x="820" y="63" class="ln" text-anchor="middle">Ҳисобот / дашборд</text><path d="M737 58 L753 58" class="arrow"/></svg></div>
+
+<h2>5. Код ҳажми</h2>
+<div class="card"><svg viewBox="0 0 860 190" class="chart" role="img" aria-label="Код ҳажми"><text x="0" y="27" class="lbl">OneBase: код</text><rect x="200" y="10" width="460" height="24" rx="4" class="bar-ob"/><text x="668" y="27" class="val">297 345</text><text x="0" y="65" class="lbl">IRMOQ: код</text><rect x="200" y="48" width="82" height="24" rx="4" class="bar-ir"/><text x="290" y="65" class="val">52 776</text><text x="0" y="117" class="lbl">OneBase: тестлар</text><rect x="200" y="100" width="520" height="24" rx="4" class="bar-ob"/><text x="728" y="117" class="val">336 282</text><text x="0" y="155" class="lbl">IRMOQ: тестлар</text><rect x="200" y="138" width="49" height="24" rx="4" class="bar-ir"/><text x="257" y="155" class="val">31 423</text></svg>
+<p class="legend"><span><i class="dot" style="background:var(--ob)"></i>OneBase (2801 та .go файл)</span><span><i class="dot" style="background:var(--ir)"></i>IRMOQ (411 та .go файл)</span></p>
+<p class="sub" style="margin:0">Қаторлар: тестсиз Go коди ва Go тестлари, бўш қаторлар билан. OneBase'нинг ташқи кутубхоналари: chi, pgx, excelize, fpdf, cobra, goldmark, websocket ва бошқалар (~40). IRMOQ: tengo, decimal, sqlite, lib/pq, webview (~19), ташқи кутубхонасиз xlsx ва HTTP роутер.</p></div>
+
+<h2>6. Интерфейс: кўриниш</h2>
+<div class="grid2">
+ <figure><img src="images/compare/onebase_dashboard.png" alt="OneBase бош саҳифаси"><figcaption>OneBase: "Торговля" бош саҳифаси (демо маълумот билан). Манба: OneBase репозиторийси, MIT.</figcaption></figure>
+ <figure><img src="images/compare/irmoq_home_2026-12-01_0843.png" alt="IRMOQ бош саҳифаси"><figcaption>IRMOQ: Savdo бош саҳифаси, янги замонавий мавзу (B34) ва масштаб (B35), бўш синов базаси.</figcaption></figure>
+ <figure><img src="images/compare/onebase_doc.png" alt="OneBase ҳужжат формаси"><figcaption>OneBase: ҳужжат формаси (SlickGrid жадвал, вкладкалар, ҳаракатлар шапкада).</figcaption></figure>
+ <figure><img src="images/compare/irmoq_list_2026-12-01_0843.png" alt="IRMOQ ҳужжатлар рўйхати"><figcaption>IRMOQ: ҳужжатлар рўйхати - Excel, сумма устуни ва "Итого" (B21, B23).</figcaption></figure>
+</div>
+
+<h2>7. Тўлиқ таққослаш матрицаси</h2>
+<div class="card tablewrap"><table>
+<thead><tr><th>Имконият</th><th>OneBase</th><th>IRMOQ</th><th>Изоҳ</th><th>Ўхшашлик</th></tr></thead>
+<tbody>
+<tr class="grp"><td colspan="4">Платформа асоси</td><td class="num">69%</td></tr>
+<tr><td>Go тилида, битта бажарилувчи файл</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>SQLite ва PostgreSQL</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Метамаълумот YAML&#x27;да</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Аниқ ўнли сон (shopspring/decimal, float йўқ)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Скрипт тили</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">OneBase: ўз DSL&#x27;и, 1С (BSL) га ўхшаш, рус тилида. IRMOQ: Tengo, инглизча</td><td class="num">50%</td></tr>
+<tr><td>Идентификаторлар тили</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">OneBase: русча номлар (Номенклатура). IRMOQ: инглизча номлар + synonyms (4 тил)</td><td class="num">50%</td></tr>
+<tr><td>Конфигурацияни базада сақлаш (конфигуратор режими)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">IRMOQ&#x27;да фақат файл (git)</td><td class="num">0%</td></tr>
+<tr><td>Ўзгаришни дарҳол қўллаш (hot reload)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">IRMOQ: Конфигуратордаги ▶ (reload)</td><td class="num">50%</td></tr>
+<tr class="grp"><td colspan="4">Метамаълумот турлари</td><td class="num">62%</td></tr>
+<tr><td>Маълумотнома (иерархик ҳам)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Ҳужжат, жадвал қисми, рақамлаш</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Жамғарувчи регистр (қолдиқ ва айланма)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Маълумот регистри (даврий/даврсиз)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Ҳисоблар режаси ва бухгалтерия регистри (субконто)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Константалар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Санаб ўтиш (enum)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">IRMOQ: enum майдон тури, алоҳида kind эмас</td><td class="num">50%</td></tr>
+<tr><td>Ҳужжатлар журнали</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Ишлов бериш (обработка)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Бўлимлар (подсистемалар), роллар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>ПВХ (характеристикалар режаси)</td><td class="c"><span class="m no">—</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">фақат IRMOQ&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>ПВР ва ҳисоб-китоб регистри</td><td class="c"><span class="m no">—</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">фақат IRMOQ&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>Вазифалар (task)</td><td class="c"><span class="m half">◐</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">OneBase&#x27;да мисол конфигурация сифатида</td><td class="num">50%</td></tr>
+<tr><td>Алмашув режалари (план обмена)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">фақат OneBase&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>Регламент ишлари (scheduled)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">IRMOQ: фақат автоматик заҳира</td><td class="num">50%</td></tr>
+<tr><td>Ҳисоблар режалари орасида таржима (mapping)</td><td class="c"><span class="m no">—</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">фақат IRMOQ&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>Конфигурация кенгайтмаси ва нашрлар (қатлам)</td><td class="c"><span class="m no">—</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">фақат IRMOQ&#x27;да: document_extension, -overlay (Savdo Стандарт / Бошқарув)</td><td class="num">0%</td></tr>
+<tr class="grp"><td colspan="4">Ҳисоб механизми</td><td class="num">89%</td></tr>
+<tr><td>Ўтказиш ва ўтказишни бекор қилиш, ҳаракатлар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Жамланмалар (totals) жадваллари</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Виртуал жадваллар (қолдиқ, айланма, кесим)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>FIFO партиялар (конфигурацияда)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Тақиқлаш санаси</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Кетма-кетликни тиклаш</td><td class="c"><span class="m no">—</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">фақат IRMOQ&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>Қолдиқ назорати, қулф ва қайта уриниш</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Сўров тили ва сўров консоли</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">OneBase: русча 1С синтаксиси; IRMOQ: инглизча SQL-га ўхшаш</td><td class="num">100%</td></tr>
+<tr><td>Тузилма ўзгарганда базани мослаштириш (миграция)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr class="grp"><td colspan="4">Интерфейс</td><td class="num">82%</td></tr>
+<tr><td>Схемадан автоматик формалар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Визуал форма конструктори</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">OneBase: ҳолст ва ҳодисалар; IRMOQ: гуруҳ, устун, вкладка</td><td class="num">50%</td></tr>
+<tr><td>Ҳисобот: гуруҳлаш, жами, фильтр, шартли безак</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Сводная, ҳисобланадиган кўрсаткичлар, вариантлар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Фойдаланувчи ҳисобот созламаси</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Дашборд ва виджетлар, KPI</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Диаграммалар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">OneBase: ECharts (кўп тур); IRMOQ: ўз SVG, устунли; чизиқли ва доиравий қўшилмоқда (B31)</td><td class="num">50%</td></tr>
+<tr><td>Босма шакллар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">OneBase: Excel бланк, PDF импорт, макет муҳаррири; IRMOQ: тузилмали + браузер PDF</td><td class="num">50%</td></tr>
+<tr><td>Excel&#x27;га юклаш</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Интерфейс тиллари</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">OneBase: 16 тил; IRMOQ: 4 тил (рус, ўзбек кирилл/лотин, инглиз)</td><td class="num">50%</td></tr>
+<tr><td>Объект тарихи</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Глобал қидирув (бутун база бўйича)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">IRMOQ: Ctrl+K (B36)</td><td class="num">100%</td></tr>
+<tr><td>Рўйхат устунларини фойдаланувчи созлаши</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note">IRMOQ: B25</td><td class="num">100%</td></tr>
+<tr><td>Белгиланганларни ўчириш (ҳаволалар текшируви)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">IRMOQ: сервер қисми тайёр, интерфейс навбатда (B39)</td><td class="num">50%</td></tr>
+<tr class="grp"><td colspan="4">Хавфсизлик ва кириш</td><td class="num">100%</td></tr>
+<tr><td>Роллар ва ҳуқуқлар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Ёзув даражасида чеклов (RLS)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Майдонни яшириш (маскалаш)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Икки босқичли кириш (TOTP)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>SSO (OIDC)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>API токенлар</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr class="grp"><td colspan="4">Интеграция</td><td class="num">43%</td></tr>
+<tr><td>REST API ва OpenAPI</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>HTTP сервислар (/hs)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Excel/CSV импорт</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Базалар орасида алмашув</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">IRMOQ: фақат SQLite -&gt; PostgreSQL кўчириш</td><td class="num">0%</td></tr>
+<tr><td>1С&#x27;дан импорт (XML, формалар конвертери)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">фақат OneBase&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>MCP сервер ва ИИ ёрдамчи</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">фақат OneBase&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>Webhook, почта, ускуналар (тарози, сканер)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">фақат OneBase&#x27;да</td><td class="num">0%</td></tr>
+<tr class="grp"><td colspan="4">Эксплуатация</td><td class="num">56%</td></tr>
+<tr><td>Лаунчер (базалар рўйхати)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Натив ойна (WebView2)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Автоматик заҳира ва тиклаш</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Метрикалар ва тузилган лог</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m ok">✔</span></td><td class="note"></td><td class="num">100%</td></tr>
+<tr><td>Тўлиқ матнли қидирув</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m half">◐</span></td><td class="note">IRMOQ: майдонлар бўйича қисм-сатр қидирув</td><td class="num">50%</td></tr>
+<tr><td>Илова файллар (вложения)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">фақат OneBase&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>Ўзини янгилаш (self-update)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">фақат OneBase&#x27;да</td><td class="num">0%</td></tr>
+<tr><td>Реал вақт (websocket)</td><td class="c"><span class="m ok">✔</span></td><td class="c"><span class="m no">—</span></td><td class="note">фақат OneBase&#x27;да</td><td class="num">0%</td></tr>
+</tbody></table></div>
+
+<h2>8. Хулоса ва тавсиялар</h2>
+<div class="grid2">
+ <div class="card"><h3>IRMOQ'га олиш керак бўлганлар (устуворлик бўйича)</h3><ul>
+ <li>Регламент ишлари (умумий, нафақат заҳира).</li>
+ <li>Илова файллар: ҳужжат ва маълумотномага файл бириктириш.</li>
+ <li>Босма шакл учун Excel бланк.</li>
+ <li>Диаграмма турлари (чизиқли, доиравий) - бажарилмоқда (B31).</li>
+ <li>Базалар орасида алмашув (филиаллар).</li>
+ <li>ИИ ёрдамчи ва MCP сервер - алоҳида қарор билан.</li>
+ </ul></div>
+ <div class="card"><h3>IRMOQ'нинг сақлаб қолиш керак бўлган фарқлари</h3><ul>
+ <li>Инглизча идентификаторлар + синонимлар: ҳар қандай тил ва ИИ-агент учун очиқ.</li>
+ <li>Tengo: ўз DSL'ини юритиш шарт эмас, Pure Go.</li>
+ <li>Кичик ядро: ўргатиш ва текшириш осон (код ~52 минг қатор).</li>
+ <li>ПВХ, ПВР, IFRS таржимаси, кетма-кетликни тиклаш.</li>
+ <li>Схема ичидаги битта .exe - мижозга бериш осон.</li>
+ </ul></div>
+</div>
+</main>
+</body>
+</html>

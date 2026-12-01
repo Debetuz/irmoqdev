@@ -1,0 +1,67 @@
+// Package storage IRMOQ platformasining 2-qatlami: StorageEngine.
+//
+// Bu paket "qanday yozish kerak"ni biladi: SQL dialekt, tranzaksiya, driver.
+// Bizneс ma'nosini bilmaydi — Metadata Engine ustidan (metadata paketi) hech
+// qachon import qilmaydi, faqat neytral Record/Query orqali gaplashadi.
+//
+// DB'ning xom xatosi hech qachon yuqoriga (Business Logic'ga) uzatilmaydi —
+// har bir backend (masalan storage/postgres) uni shu paketdagi neytral
+// turlarga o'giradi (§1.2, Master Decision Log).
+package storage
+
+import (
+	"errors"
+	"fmt"
+)
+
+var (
+	// ErrDuplicate — unique constraint buzildi (masalan bir xil ID yoki
+	// unique-field kollizyasi).
+	ErrDuplicate = errors.New("record already exists")
+
+	// ErrNotFound — so'ralgan yozuv topilmadi.
+	ErrNotFound = errors.New("record not found")
+
+	// ErrStaleState — optimistic concurrency: yozuv boshqa tranzaksiya
+	// tomonidan allaqachon o'zgartirilgan. Chaqiruvchi Smart Retry qoidasiga
+	// ko'ra BUTUN Tengo bosqichidan qayta boshlashi kerak (§1.4).
+	ErrStaleState = errors.New("stale state — retry kerak")
+
+	// ErrInsufficientStock — biznes xato (masalan qoldiq yetarli emas).
+	// Bu TRANSIENT emas — retry qilinmaydi, darhol to'xtatiladi (§1.4).
+	ErrInsufficientStock = errors.New("qoldiq yetarli emas — business xato, retry emas")
+
+	// ErrAppendOnly — Append-Only jadvalga (Register / AccountingRegister
+	// harakatlari) Update/Delete qilishga urinish. Bu jadvallar faqat INSERT
+	// qabul qiladi — tuzatish sторно (qarama-qarshi) yozuv qo'shish orqali
+	// bo'ladi, mavjud qatorni o'zgartirish orqali emas (Sync Decision Log,
+	// Conflict Resolution: Append-Only).
+	ErrAppendOnly = errors.New("append-only jadval: faqat INSERT, Update/Delete taqiqlangan")
+
+	// ErrResultTooLarge — so'rov natijasi QueryOptions.MaxRows dan oshdi (filtr yoki LIMIT bering).
+	ErrResultTooLarge = errors.New("so'rov natijasi juda katta — filtr yoki LIMIT bering")
+)
+
+// ErrBadReference — yozuvdagi havola mavjud bo'lmagan yozuvga ishora qiladi (FK buzilishi).
+// *RefError errors.Is(err, ErrBadReference) bilan aniqlanadi; moslik uchun errors.Is(err, ErrNotFound)
+// ham true (FK buzilishi avval shunday xaritalangan — 2026-10-01'gacha).
+var ErrBadReference = errors.New("noto'g'ri havola")
+
+// RefError — FK buzilishining tafsiloti: qaysi jadval/maydon va qaysi qiymat topilmadi.
+// Bo'sh maydonlar backend aniqlay olmagan degani (masalan o'chirishda "hali tayanilgan").
+type RefError struct {
+	Table, Column, Value, RefTable string
+}
+
+func (e *RefError) Error() string {
+	switch {
+	case e.Column != "" && e.RefTable != "":
+		return fmt.Sprintf("noto'g'ri havola: %s.%s = %q — %s'da bunday yozuv yo'q", e.Table, e.Column, e.Value, e.RefTable)
+	case e.Column != "":
+		return fmt.Sprintf("noto'g'ri havola: %s.%s = %q", e.Table, e.Column, e.Value)
+	default:
+		return "noto'g'ri havola (bog'langan yozuv yo'q yoki unga tayanilgan)"
+	}
+}
+
+func (e *RefError) Is(target error) bool { return target == ErrBadReference || target == ErrNotFound }

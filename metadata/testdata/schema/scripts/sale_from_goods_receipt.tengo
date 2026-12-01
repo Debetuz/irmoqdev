@@ -1,0 +1,11 @@
+// "Асосида яратиш": Sale hujjatining tabel qismini manba GoodsReceipt
+// hujjatining tabel qismidan to'ldiradi. E'TIBOR: bu — PostDocument (post
+// vaqtidagi) skriptidan (sale.tengo) MUSTAQIL, alohida bosqichda ishlaydi
+// (hujjat hali yaratilmagan, DB tranzaksiyasi ochilmagan).
+for row in source.items {
+    result.items = append(result.items, {
+        product:  row.product,
+        quantity: row.quantity,
+        price:    row.price
+    })
+}

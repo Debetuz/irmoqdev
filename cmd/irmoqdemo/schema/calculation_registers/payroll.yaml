@@ -1,0 +1,20 @@
+kind: calculation_register
+name: Payroll
+synonyms: {ru: "Расчёт зарплаты", uz-Cyrl: "Иш ҳақи ҳисоби", uz-Latn: "Iş haqi hisobi", en: "Payroll"}
+chart: PayrollTypes
+# Siqib chiqarish xodim bo'yicha guruhlanadi.
+displace_by: [employee]
+attributes:
+  - name: employee
+    synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+    type: ref
+    ref: Catalog.Employees
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: days
+    synonyms: {ru: "Дней", uz-Cyrl: "Кунлар", uz-Latn: "Kunlar", en: "Days"}
+    type: int

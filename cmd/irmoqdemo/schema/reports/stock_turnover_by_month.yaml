@@ -1,0 +1,14 @@
+kind: report
+name: StockTurnoverByMonth
+synonyms: {ru: "Приход и расход по месяцам", uz-Cyrl: "Ой бўйича кирим ва чиқим", uz-Latn: "Oy böyiça kirim va çiqim", en: "Receipt and expense by month"}
+title: Oy bo'yicha kirim va chiqim
+source: RegisterTurnover.Stock
+period: month
+group_by: [period]
+totals: [quantity_receipt, quantity_expense, quantity_turnover]
+sort:
+  - field: period
+chart:
+  type: bar
+  label: period
+  value: quantity_turnover

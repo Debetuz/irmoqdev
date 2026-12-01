@@ -1,0 +1,153 @@
+kind: document
+name: Purchase
+synonyms: {ru: "Поступление товаров", uz-Cyrl: "Товар кирими", uz-Latn: "Tovar kirimi", en: "Purchase"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: supplier
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotçi", en: "Supplier"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: supplier_order
+    synonyms: {ru: "Заказ поставщику", uz-Cyrl: "Таъминотчига буюртма", uz-Latn: "Taʼminotçiga buyurtma", en: "Supplier order"}
+    type: ref
+    ref: Document.SupplierOrder
+    optional: true
+# Ro'yxatda hujjat summasi (B23).
+list_totals: [rows.amount]
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: vat_rate
+      synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+      type: decimal
+      precision: 5
+      scale: 2
+      optional: true
+    - name: vat_amount
+      synonyms: {ru: "Сумма НДС", uz-Cyrl: "ҚҚС суммаси", uz-Latn: "QQS summasi", en: "VAT amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+# Summa = miqdor x narx (formada o'zi hisoblanadi; o'tkazishda tekshiriladi).
+on_change:
+  rows.item: |
+    pricing := import("pricing")
+    if row.item != "" && row.amount != "" {
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, row.amount, true))
+    }
+  rows.quantity: |
+    if row.quantity != "" && row.price != "" {
+        a := (decimal(row.quantity) * decimal(row.price)).round(2)
+        set_row({amount: a})
+        if row.vat_rate != "" && !is_undefined(row.vat_rate) {
+            set_row({vat_amount: import("pricing").vat_amount(decimal, a, row.vat_rate)})
+        } else {
+            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true))
+        }
+    }
+  rows.price: |
+    if row.quantity != "" && row.price != "" {
+        a := (decimal(row.quantity) * decimal(row.price)).round(2)
+        set_row({amount: a})
+        if row.vat_rate != "" && !is_undefined(row.vat_rate) {
+            set_row({vat_amount: import("pricing").vat_amount(decimal, a, row.vat_rate)})
+        } else {
+            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true))
+        }
+    }
+  rows.vat_rate: |
+    v := import("pricing").vat_amount(decimal, row.amount, row.vat_rate)
+    if is_undefined(v) { set_row({vat_amount: ""}) } else { set_row({vat_amount: v}) }
+print_forms:
+  - name: Receipt
+    title: Приходная накладная
+    heading: "Приходная накладная № {number}"
+    fields: [supplier, warehouse]
+    sections: [rows]
+    totals: [quantity, amount, vat_amount]
+    footer: "Принял: ____________   Сдал: ____________"
+    translations:
+      uz-Cyrl: {title: "Кирим юк хати", heading: "Кирим юк хати № {number}", footer: "Қабул қилди: ____________   Топширди: ____________"}
+      uz-Latn: {title: "Kirim yuk xati", heading: "Kirim yuk xati № {number}", footer: "Qabul qildi: ____________   Topşirdi: ____________"}
+      en: {title: "Goods receipt", heading: "Goods receipt No. {number}", footer: "Received by: ____________   Delivered by: ____________"}
+based_on:
+  - source: SupplierOrder
+    script_inline: |
+      // Buyurtmaning hali kelmagan qismi (OrdersToReceive qoldig'i).
+      fill.header.set({supplier: source.supplier, warehouse: source.warehouse, supplier_order: source.id})
+      left := query.run("SELECT b.item AS item, b.quantity_balance AS q, b.amount_balance AS a FROM Register.OrdersToReceive.Balance(NULL, supplier_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id})
+      for r in left {
+          price := (r.a / r.q).round(2)
+          fill.rows.add({item: r.item, quantity: r.q, price: price, amount: (r.q * price).round(2)})
+      }
+numbering:
+  prefix: "KIR-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, Settlements, OrdersToReceive, VatTurnover]
+script_inline: |
+  // Kirim: har qator omborga qo'shiladi va yangi partiya ochadi.
+  // Partiya = o'tkazish sanasi (batch_date).
+  // Ta'minotchiga qarzimiz hujjat summasiga oshadi (Settlements — expense).
+  // QQS (B42): summa QQS bilan. Umumiy rejimda (QQS to'lovchi) kiruvchi QQS tannarxga kirmaydi va
+  // hisobga olinadi (VatTurnover input); soddalashtirilgan va aylanma rejimida tannarx QQS bilan.
+  general := constants.tax_regime == "general_vat"
+  total := decimal("0")
+  for row in rows {
+      qty := decimal(row.quantity)
+      if qty <= decimal("0") { reject("Miqdor musbat bo'lishi kerak") }
+      amount := (qty * decimal(row.price)).round(2)
+      if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
+      vat := decimal("0")
+      if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
+      if vat < decimal("0") || vat > amount { reject("QQS summasi noto'g'ri: " + string(vat)) }
+      cost := amount
+      if general { cost = amount - vat }
+      movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: qty})
+      movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+          batch_date: period, quantity: qty, amount: cost})
+      if general && vat > decimal("0") {
+          movements.VatTurnover.add({movement_kind: "receipt", vat_kind: "input", counterparty: header.supplier, base: cost, vat: vat})
+      }
+      total = total + amount
+  }
+  movements.Settlements.add({movement_kind: "expense", counterparty: header.supplier, amount: total})
+  // Ta'minotchiga buyurtma bo'yicha bo'lsa — kelgan qism buyurtmadan yechiladi.
+  if !is_undefined(header.supplier_order) && header.supplier_order != "" {
+      for row in rows {
+          qty := decimal(row.quantity)
+          left := balances.OrdersToReceive.get({supplier_order: header.supplier_order, item: row.item})
+          got := qty
+          if left.quantity < got { got = left.quantity }
+          if got > decimal("0") {
+              amt := left.amount
+              if got < left.quantity { amt = (left.amount * got / left.quantity).round(2) }
+              movements.OrdersToReceive.add({movement_kind: "expense", supplier_order: header.supplier_order, item: row.item, quantity: got, amount: amt})
+          }
+      }
+  }

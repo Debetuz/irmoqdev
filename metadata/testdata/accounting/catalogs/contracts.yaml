@@ -1,0 +1,6 @@
+kind: catalog
+name: Contracts
+attributes:
+  - name: title
+    type: string
+    length: 200

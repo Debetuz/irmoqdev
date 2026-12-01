@@ -1,0 +1,28 @@
+kind: register
+name: Stock
+type: balance
+
+dimensions:
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses
+  - name: product
+    type: ref
+    ref: Catalog.Items
+
+resources:
+  - name: quantity
+    type: decimal
+    precision: 18
+    scale: 3
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+
+lock_order: [warehouse, product]
+
+# Jamlanmalar (2026-09-19): totals_stock jadvali yaratiladi; Engine.ConfigureTotals
+# chaqirilgandagina yuritiladi/ishlatiladi (test: totals_test.go).
+totals:
+  enabled: true

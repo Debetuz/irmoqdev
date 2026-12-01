@@ -1,0 +1,31 @@
+kind: document
+name: GoodsReceipt
+
+header:
+  - name: number
+    type: string
+    length: 20
+    indexed: true
+  - name: doc_date
+    type: timestamp
+    indexed: true
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses
+
+tabular_sections:
+  items:
+    - name: product
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      type: decimal
+      precision: 18
+      scale: 2
+
+post_registers: [Stock]
+script: scripts/goods_receipt.tengo

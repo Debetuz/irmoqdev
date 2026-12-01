@@ -1,0 +1,870 @@
+package document
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// ---------------------------------------------------------------------------
+// Create
+// ---------------------------------------------------------------------------
+
+// Create — yangi hujjat yozuvi yaratadi: sarlavha (header) + tabel qismlar
+// (sections), bitta tranzaksiyada (atomik). Yaratilgan hujjat boshlang'ich
+// holatda: posted=false, deleted=false, version=1 (bularni chaqiruvchi
+// ALOHIDA bermaydi — DDL DEFAULT orqali o'rnatiladi, xuddi Catalog Insert'i
+// kabi).
+//
+// header — Document.HeaderFields'da e'lon qilingan HAR BIR maydon uchun
+// aniq bitta qiymat (barcha header maydonlar NOT NULL — qarang: ddl.go,
+// documentDDL). sections — Document.TabularOrder'dagi HAR BIR bo'lim uchun
+// (bo'sh bo'lishi mumkin — qatorlar yo'q degani, lekin xarita kaliti sifatida
+// bo'lishi shart emas, faqat mavjud bo'lganlari tekshiriladi).
+//
+// Qaytadi: yangi hujjatning ID'si (UUIDv7).
+func Create(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) (string, error) {
+	if doc == nil {
+		return "", fmt.Errorf("document: Create: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+	}
+	if err := validateHeader(doc, header, true); err != nil {
+		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+	}
+	if err := validateSections(doc, sections); err != nil {
+		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+	}
+
+	tx, err := store.BeginTx(ctx)
+	if err != nil {
+		return "", fmt.Errorf("document: Create: %s: tranzaksiya ochilmadi: %w", doc.Name, err)
+	}
+	finished := false
+	defer func() {
+		if !finished {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+	id, err := createInTx(ctx, tx, doc, header, sections)
+	if err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("document: Create: %s: commit xatosi: %w", doc.Name, err)
+	}
+	finished = true
+	return id, nil
+}
+
+// CreateTx — Create'ning chaqiruvchi tranzaksiyasi ichidagi varianti (2026-12-01, HTTP servislar:
+// bir nechta element va hujjat bitta tranzaksiyada). Commit/Rollback — chaqiruvchining ishi.
+func CreateTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) (string, error) {
+	if doc == nil {
+		return "", fmt.Errorf("document: CreateTx: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+	}
+	if err := validateHeader(doc, header, true); err != nil {
+		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+	}
+	if err := validateSections(doc, sections); err != nil {
+		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+	}
+	return createInTx(ctx, tx, doc, header, sections)
+}
+
+func createInTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) (string, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return "", fmt.Errorf("document: Create: UUIDv7 generatsiyasida xato: %w", err)
+	}
+
+	docTable := postgres.DocumentTable(doc.Name)
+
+	// Hujjat raqami (2026-09-17) — FAQAT `numbering:` e'lon qilingan bo'lsa,
+	// SHU tranzaksiya ichida ajratiladi: hisoblagich qatori qulflanadi, ya'ni
+	// parallel ikki hujjat bir xil raqam olmaydi; yozuv muvaffaqiyatsiz bo'lsa
+	// (Rollback) raqam ham berilmagan holicha qoladi.
+	//
+	// Davr kaliti YARATISH VAQTIga qarab hisoblanadi (hujjat sarlavhasidagi
+	// "sana" maydoniga EMAS): metadata darajasida "qaysi header maydon sanani
+	// bildiradi" degan konstruktsiya hali yo'q — xuddi posting.Input.Period
+	// chaqiruvchidan ANIQ so'ralishining sababi (qarang posting/post.go).
+	fields := header
+	if doc.Numbering != nil && !doc.Numbering.AssignOnPost { // assign: post — raqam o'tkazishda (posting.Post)
+		now := time.Now()
+		seq, err := tx.NextNumber(ctx, doc.Name, doc.Numbering.PeriodKey(now))
+		if err != nil {
+			return "", fmt.Errorf("document: Create: %s: raqam ajratilmadi: %w", doc.Name, err)
+		}
+		number, err := doc.Numbering.Format(seq, now)
+		if err != nil {
+			return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+		}
+		fields = make(map[string]any, len(header)+1)
+		for k, v := range header {
+			fields[k] = v
+		}
+		fields[colNumber] = number
+	}
+
+	headerRec := storage.Record{Table: docTable, ID: id.String(), Fields: fields}
+	if err := tx.BulkInsert(ctx, docTable, []storage.Record{headerRec}); err != nil {
+		return "", fmt.Errorf("document: Create: %s: sarlavha yozilmadi: %w", doc.Name, err)
+	}
+
+	for _, secName := range doc.TabularOrder {
+		rows := sections[secName]
+		if len(rows) == 0 {
+			continue
+		}
+		secTable := postgres.DocumentSectionTable(doc.Name, secName)
+		recs := sectionRecords(secTable, id.String(), rows)
+		if err := tx.BulkInsert(ctx, secTable, recs); err != nil {
+			return "", fmt.Errorf("document: Create: %s.%s: %w", doc.Name, secName, err)
+		}
+	}
+
+	return id.String(), nil
+}
+
+// sectionRecords — bitta tabel qismining qator xaritalarini storage.Record'ga
+// aylantiradi: "doc_id" va "line_no" (1'dan boshlab, berilgan tartibda)
+// implicit maydonlar sifatida qo'shiladi. Record.ID ATAYLAB bo'sh ("") —
+// bu jadvalda sinтетик id ustuni yo'q (kompozit PRIMARY KEY (doc_id,
+// line_no), qarang: storage/types.go, Record doc-izohi).
+func sectionRecords(table, docID string, rows []map[string]any) []storage.Record {
+	recs := make([]storage.Record, len(rows))
+	for i, row := range rows {
+		fields := make(map[string]any, len(row)+2)
+		for k, v := range row {
+			fields[k] = v
+		}
+		fields["doc_id"] = docID
+		fields["line_no"] = int64(i + 1)
+		recs[i] = storage.Record{Table: table, ID: "", Fields: fields}
+	}
+	return recs
+}
+
+// ---------------------------------------------------------------------------
+// Update
+// ---------------------------------------------------------------------------
+
+// Update — mavjud hujjatni tahrirlaydi. FAQAT posted == false bo'lganda
+// ruxsat etiladi (1С'dagi "ўтказилган ҳужжат таҳрирланмайди" qoidasi —
+// business rule emas, STRUCTURAL invariant, chunki colPosted ustuni
+// allaqachon DDL'da bor).
+//
+// header — QISMAN yangilanadi: faqat shu xaritada berilgan maydonlar
+// o'zgaradi (bo'sh/nil bo'lsa — header umuman o'zgarmaydi). Optimistic
+// concurrency avtomatik: joriy version o'qilib, storage.Tx.Update'ga
+// uzatiladi (boshqa parallel tahrir bo'lsa — storage.ErrStaleState).
+//
+// sections — bu xaritada NOMI KO'RSATILGAN har bir bo'lim TO'LIQ
+// almashtiriladi (eski qatorlar o'chirilib, yangilari — 1'dan qayta
+// raqamlanib — yoziladi); xaritada YO'Q bo'lim o'zgarmaydi. Bo'limni
+// bo'shatish uchun bo'sh (lekin nil emas) slice bering.
+func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any) error {
+	if doc == nil {
+		return fmt.Errorf("document: Update: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+	}
+	if id == "" {
+		return fmt.Errorf("document: Update: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
+	}
+	if len(header) > 0 {
+		if err := validateHeader(doc, header, false); err != nil {
+			return fmt.Errorf("document: Update: %s: %w", doc.Name, err)
+		}
+	}
+	for secName, rows := range sections {
+		if _, ok := doc.TabularSections[secName]; !ok {
+			return fmt.Errorf("document: Update: %s: noma'lum tabel qismi %q", doc.Name, secName)
+		}
+		if err := validateSectionRows(doc, secName, rows); err != nil {
+			return fmt.Errorf("document: Update: %s: %w", doc.Name, err)
+		}
+	}
+
+	docTable := postgres.DocumentTable(doc.Name)
+	cur, err := findByID(ctx, store, docTable, id)
+	if err != nil {
+		return fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
+	}
+	if posted, _ := cur.Fields["posted"].(bool); posted {
+		return fmt.Errorf("document: Update: %s (%s): %w — tahrirlashdan oldin Unpost qiling", doc.Name, id, ErrAlreadyPosted)
+	}
+	version, _ := cur.Fields["version"].(int64)
+
+	tx, err := store.BeginTx(ctx)
+	if err != nil {
+		return fmt.Errorf("document: Update: %s (%s): tranzaksiya ochilmadi: %w", doc.Name, id, err)
+	}
+	finished := false
+	defer func() {
+		if !finished {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	if len(header) > 0 {
+		if err := tx.Update(ctx, docTable, id, header, version); err != nil {
+			return fmt.Errorf("document: Update: %s (%s): sarlavha: %w", doc.Name, id, err)
+		}
+	}
+
+	for secName, rows := range sections {
+		secTable := postgres.DocumentSectionTable(doc.Name, secName)
+		if _, err := tx.DeleteWhere(ctx, secTable, []storage.Condition{
+			{Column: "doc_id", Op: storage.OpEq, Value: id},
+		}); err != nil {
+			return fmt.Errorf("document: Update: %s (%s): %s eski qatorlarini o'chirishda xato: %w", doc.Name, id, secName, err)
+		}
+		if len(rows) == 0 {
+			continue
+		}
+		recs := sectionRecords(secTable, id, rows)
+		if err := tx.BulkInsert(ctx, secTable, recs); err != nil {
+			return fmt.Errorf("document: Update: %s (%s): %s yozishda xato: %w", doc.Name, id, secName, err)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("document: Update: %s (%s): commit xatosi: %w", doc.Name, id, err)
+	}
+	finished = true
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// Unpost
+// ---------------------------------------------------------------------------
+
+// Unpost — hujjatning "ўтказилган" holatini bekor qiladi: haqiqiy DELETE
+// (сторно EMAS — qarang: CLAUDE.md, "Unpost va Append-Only qoidasi",
+// 2026-09-05, avvalgi qarorning ONGLI ravishda bekor qilinishi), lekin
+// QAT'IY xavfsizlik sharti bilan:
+//
+//	Ushbu hujjatning har bir Movement'i tegishli (registr, o'lchov) kaliti
+//	bo'yicha — shu hujjatning davridan (period) KEYIN, BOSHQA hech qanday
+//	hujjat o'sha kalitga harakat yozmagan bo'lsagina ruxsat etiladi.
+//
+// Shart bajarilmasa — rad etiladi, ANIQ xato bilan (qaysi hujjatni oldin
+// Unpost qilish kerakligi ko'rsatilgan holda — qarang: storage.LaterMovement.
+// BlockingRecorderID). Bu — to'liq Sequence Tracker (hali qurilmagan, qarang:
+// ROADMAP.md §6.2) TALAB QILMAYDIGAN, lekin baribir xavfsiz oraliq yechim.
+//
+// Bosqich B (2026-09-06) — AYNAN SHU XAVFSIZLIK SHARTI endi `Document.
+// PostLedgerDefs()` orqali e'lon qilingan har bir AccountingRegister
+// (ledger_<Nom>) uchun ham qo'llaniladi: har bir provodkaning debit VA
+// credit tomoni (o'z subconto to'plami bilan) alohida "tegilgan kalit"
+// sifatida tekshiriladi (`storage.LaterLedgerEntryCheck` — ledger jadvali
+// ASIMMETRIK, bitta qator IKKI hisobga tegishli, qarang: storage/types.go).
+// Qulflash (Lock) BITTA chaqiruvda — registr VA ledger kalitlari birga
+// (`Tx.Lock`ning "barcha kerakli kalitlar bitta chaqiruvda" shartiga mos,
+// qarang: posting/post.go, xuddi shunday Post() ichida).
+func Unpost(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string) error {
+	if doc == nil {
+		return fmt.Errorf("document: Unpost: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+	}
+	if id == "" {
+		return fmt.Errorf("document: Unpost: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
+	}
+
+	docTable := postgres.DocumentTable(doc.Name)
+	cur, err := findByID(ctx, store, docTable, id)
+	if err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	posted, _ := cur.Fields["posted"].(bool)
+	if !posted {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, ErrNotPosted)
+	}
+	return unpostDocument(ctx, store, doc, id, cur, nil)
+}
+
+// unpostDocument — Unpost'ning asosiy qismi: `cur` — allaqachon o'qilgan va
+// posted=true ekani tekshirilgan hujjat qatori. extra — oxirgi (5-qadam)
+// hujjat yozuviga "posted": false bilan BIRGA yoziladigan qo'shimcha
+// maydonlar (masalan SetDeletionMark uchun "deleted": true) — shu tufayli
+// "o'tkazishni bekor qilish + o'chirishga belgilash" BITTA tranzaksiyada,
+// atomik bajariladi (2026-09-18).
+func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, cur storage.Record, extra map[string]any) error {
+	docTable := postgres.DocumentTable(doc.Name)
+	version, _ := cur.Fields["version"].(int64)
+
+	// 1-qadam: ushbu hujjat HAR BIR post_register'ga yozgan harakatlarini
+	// topish, (registr, kalit) bo'yicha deduplikatsiya qilib — har bir kalit
+	// uchun ENG KECHKI period'ni saqlab (odatda barchasi bir xil — bitta
+	// PostDocument chaqiruvi BIR XIL Input.Period ishlatadi, lekin bir nechta
+	// Post chaqiruvi bir xil kalitga qayta yozgan nazariy holat uchun ham
+	// to'g'ri ishlaydi).
+	type touchedKey struct {
+		register string
+		key      storage.BalanceKey
+		period   time.Time
+	}
+	byHash := make(map[string]touchedKey)
+	regByName := make(map[string]*metadata.RegisterDef, len(doc.PostRegisterDefs()))
+	for _, r := range doc.PostRegisterDefs() {
+		regByName[r.Name] = r
+		movRecs, err := store.Find(ctx, storage.Query{
+			Table: postgres.RegisterTable(r.Name),
+			Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}},
+		})
+		if err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): registr %q harakatlarini o'qishda xato: %w", doc.Name, id, r.Name, err)
+		}
+		for _, mr := range movRecs {
+			dims := make(map[string]any, len(r.Dimensions))
+			for _, d := range r.Dimensions {
+				dims[d.Name] = mr.Fields[d.Name]
+			}
+			key := storage.BalanceKey{Dims: dims}
+			period, _ := mr.Fields["period"].(time.Time)
+			hash := r.Name + "|" + key.Hash()
+			if existing, ok := byHash[hash]; !ok || period.After(existing.period) {
+				byHash[hash] = touchedKey{register: r.Name, key: key, period: period}
+			}
+		}
+	}
+
+	// 1.1-qadam: taqiqlash sanasi (2026-12-01, B2) — yopilgan davrdagi harakatlarni o'chirib
+	// bo'lmaydi (bekor qilish va o'chirishga belgilash shu yerdan o'tadi).
+	for _, tk := range byHash {
+		if err := storage.CheckPeriodLock(ctx, store, tk.period); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+	}
+
+	// 1.5-qadam: xuddi shu narsa — ledger (AccountingRegister) tomonida.
+	// Ledger jadvali ASIMMETRIK: bitta qator IKKITA hisobga (debit va
+	// credit) tegishli, har birining O'Z subconto to'plami bilan — shuning
+	// uchun har bir qator IKKI alohida "tegilgan tomon" beradi (touchedSide).
+	// Qulflash kaliti (lockKeys) FAQAT hisob nomi bo'yicha (subconto'siz —
+	// posting/post.go, lockKeysForLedgers bilan BIR XIL granulyarlik,
+	// aks holda Post() va Unpost() bir xil hisob uchun turli advisory-lock
+	// raqamiga tushib, bir-birini haqiqatan bloklamay qo'yardi), lekin
+	// xavfsizlik tekshiruvi (HasLaterLedgerEntry) subconto DARAJASIDA
+	// (storage.LaterLedgerEntryCheck.Subconto) — bu ikkisi ATAYLAB turli
+	// granulyarlikda.
+	type touchedSide struct {
+		ledger   string
+		account  string // storage darajasidagi AccountID (UUID matni)
+		subconto map[string]string
+		period   time.Time
+	}
+	ledgerChecksByHash := make(map[string]touchedSide)
+	ledgerLockByHash := make(map[string]storage.LockKey)
+	for _, ar := range doc.PostLedgerDefs() {
+		ledgerRecs, err := store.Find(ctx, storage.Query{
+			Table: postgres.LedgerTable(ar.Name),
+			Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}},
+		})
+		if err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): ledger %q harakatlarini o'qishda xato: %w", doc.Name, id, ar.Name, err)
+		}
+
+		// Qulf kaliti — hisob ID'si (2026-09-18, hisoblar rejasi 1C modeli:
+		// dasturda qo'shilgan hisobning nomi yo'q). posting.lockKeysForLedgers
+		// ham AYNAN shu kalitni ishlatadi — ikkalasi bir xil bo'lishi SHART.
+		addSide := func(accountID string, subconto map[string]string, period time.Time) error {
+			accountID = strings.ToLower(accountID)
+			lockHash := ar.Name + "|" + accountID
+			if _, ok := ledgerLockByHash[lockHash]; !ok {
+				ledgerLockByHash[lockHash] = storage.LockKey{
+					Register: ledgerLockPrefix + ar.Name,
+					Key:      storage.BalanceKey{Dims: map[string]any{"account": accountID}},
+				}
+			}
+			subJSON, err := json.Marshal(subconto)
+			if err != nil {
+				return fmt.Errorf("subconto kanonikallashtirish xatosi: %w", err)
+			}
+			checkHash := ar.Name + "|" + accountID + "|" + string(subJSON)
+			if existing, ok := ledgerChecksByHash[checkHash]; !ok || period.After(existing.period) {
+				ledgerChecksByHash[checkHash] = touchedSide{ledger: ar.Name, account: accountID, subconto: subconto, period: period}
+			}
+			return nil
+		}
+
+		for _, lr := range ledgerRecs {
+			period, _ := lr.Fields["period"].(time.Time)
+			debitID, _ := lr.Fields["debit_account"].(string)
+			creditID, _ := lr.Fields["credit_account"].(string)
+			subDt, err := unmarshalSubconto(lr.Fields["subconto_dt"])
+			if err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: subconto_dt dekod xatosi: %w", doc.Name, id, ar.Name, err)
+			}
+			subCt, err := unmarshalSubconto(lr.Fields["subconto_ct"])
+			if err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: subconto_ct dekod xatosi: %w", doc.Name, id, ar.Name, err)
+			}
+			if err := addSide(debitID, subDt, period); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: %w", doc.Name, id, ar.Name, err)
+			}
+			if err := addSide(creditID, subCt, period); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: %w", doc.Name, id, ar.Name, err)
+			}
+		}
+	}
+
+	tx, err := store.BeginTx(ctx)
+	if err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): tranzaksiya ochilmadi: %w", doc.Name, id, err)
+	}
+	finished := false
+	defer func() {
+		if !finished {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+
+	// 2-qadam: Lock (Deterministic Lock Ordering) — boshqa parallel
+	// Post/Unpost bilan poyga holatining oldini olish uchun, xuddi
+	// posting.Post()dagi kabi. Registr VA ledger kalitlari BITTA
+	// chaqiruvda (Tx.Lock doc-izohi: "barcha kerakli kalitlar bitta
+	// chaqiruvda berilishi SHART" — aks holda teskari tartibda mos kelib
+	// deadlock xavfi bor).
+	if len(byHash) > 0 || len(ledgerLockByHash) > 0 {
+		lockKeys := make([]storage.LockKey, 0, len(byHash)+len(ledgerLockByHash))
+		for _, t := range byHash {
+			key := t.key
+			if rd, ok := regByName[t.register]; ok {
+				// lock_by — Post bilan BIR XIL granulyarlik (aks holda qulflar to'qnashmaydi).
+				key = storage.BalanceKey{Dims: rd.LockKeyDims(t.key.Dims)}
+			}
+			lockKeys = append(lockKeys, storage.LockKey{Register: t.register, Key: key})
+		}
+		for _, lk := range ledgerLockByHash {
+			lockKeys = append(lockKeys, lk)
+		}
+		if err := tx.Lock(ctx, lockKeys); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): qulflashda xato: %w", doc.Name, id, err)
+		}
+
+		// 3-qadam: xavfsizlik sharti — HAR BIR kalit bo'yicha, Lock()dan
+		// KEYIN (boshqa tranzaksiya bilan poyga holati bo'lmasligi uchun).
+		if len(byHash) > 0 {
+			checks := make([]storage.LaterMovementCheck, 0, len(byHash))
+			order := make([]touchedKey, 0, len(byHash))
+			for _, t := range byHash {
+				checks = append(checks, storage.LaterMovementCheck{
+					Register: t.register, Key: t.key, AfterPeriod: t.period, ExcludeRecorderID: id,
+				})
+				order = append(order, t)
+			}
+			results, err := tx.HasLaterMovement(ctx, checks)
+			if err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): xavfsizlik tekshiruvida xato: %w", doc.Name, id, err)
+			}
+			for i, res := range results {
+				if res.Found {
+					return fmt.Errorf(
+						"document: Unpost: %s (%s): registr %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
+						doc.Name, id, order[i].register, ErrLaterDocumentExists, res.BlockingRecorderID,
+					)
+				}
+			}
+		}
+
+		// 3.5-qadam: xuddi shu narsa — ledger tomonida (HasLaterLedgerEntry).
+		if len(ledgerChecksByHash) > 0 {
+			ledgerChecks := make([]storage.LaterLedgerEntryCheck, 0, len(ledgerChecksByHash))
+			ledgerOrder := make([]touchedSide, 0, len(ledgerChecksByHash))
+			for _, t := range ledgerChecksByHash {
+				ledgerChecks = append(ledgerChecks, storage.LaterLedgerEntryCheck{
+					Ledger: t.ledger, Account: t.account, Subconto: t.subconto,
+					AfterPeriod: t.period, ExcludeRecorderID: id,
+				})
+				ledgerOrder = append(ledgerOrder, t)
+			}
+			results, err := tx.HasLaterLedgerEntry(ctx, ledgerChecks)
+			if err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): ledger xavfsizlik tekshiruvida xato: %w", doc.Name, id, err)
+			}
+			for i, res := range results {
+				if res.Found {
+					return fmt.Errorf(
+						"document: Unpost: %s (%s): ledger %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
+						doc.Name, id, ledgerOrder[i].ledger, ErrLaterDocumentExists, res.BlockingRecorderID,
+					)
+				}
+			}
+		}
+	}
+
+	// 4-qadam: DELETE — har bir post_register bo'yicha, FAQAT shu
+	// recorder_id'ga tegishli qatorlar (AGENTS.md rule 8'ning tor istisnosi).
+	for _, r := range doc.PostRegisterDefs() {
+		if _, err := tx.DeleteWhere(ctx, postgres.RegisterTable(r.Name), []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpEq, Value: id},
+		}); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): registr %q harakatlarini o'chirishda xato: %w", doc.Name, id, r.Name, err)
+		}
+	}
+
+	// 4.5-qadam: xuddi shu narsa — har bir post_ledger bo'yicha.
+	for _, ar := range doc.PostLedgerDefs() {
+		if _, err := tx.DeleteWhere(ctx, postgres.LedgerTable(ar.Name), []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpEq, Value: id},
+		}); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): ledger %q harakatlarini o'chirishda xato: %w", doc.Name, id, ar.Name, err)
+		}
+	}
+
+	// 4.6-qadam (2026-09-14): hujjatga bo'ysunuvchi ma'lumot registrlari —
+	// shu hujjat yozgan qatorlar o'chiriladi. HasLaterMovement tengdoshi
+	// ATAYLAB yo'q: ma'lumot registrida qoldiq tushunchasi yo'q, keyingi
+	// hujjatlar bu qatorga tayanmaydi (slice-last shunchaki oldingi qiymatga
+	// qaytadi).
+	for _, ir := range doc.PostInfoRegisterDefs() {
+		if _, err := tx.DeleteWhere(ctx, postgres.InfoRegisterTable(ir.Name), []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpEq, Value: id},
+		}); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): ma'lumot registri %q qatorlarini o'chirishda xato: %w", doc.Name, id, ir.Name, err)
+		}
+	}
+
+	// 4.7-qadam (2026-10-02): hisob-kitob registri yozuvlari — shu hujjat yozganlari o'chiriladi.
+	for _, cr := range doc.PostCalcRegisterDefs() {
+		if _, err := tx.DeleteWhere(ctx, postgres.CalcRegisterTable(cr.Name), []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpEq, Value: id},
+		}); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): hisob-kitob registri %q yozuvlarini o'chirishda xato: %w", doc.Name, id, cr.Name, err)
+		}
+	}
+
+	// 5-qadam: hujjatning o'zini "posted=false" deb belgilash (va, agar
+	// berilgan bo'lsa, extra maydonlar — masalan o'chirish belgisi).
+	final := map[string]any{"posted": false}
+	for k, v := range extra {
+		final[k] = v
+	}
+	if err := tx.Update(ctx, docTable, id, final, version); err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): hujjatni belgilashda xato: %w", doc.Name, id, err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): commit xatosi: %w", doc.Name, id, err)
+	}
+	finished = true
+	return nil
+}
+
+// ---------------------------------------------------------------------------
+// O'chirish belgisi (1C: "пометка удаления", 2026-09-18)
+// ---------------------------------------------------------------------------
+
+// SetDeletionMark — hujjatni o'chirishga belgilaydi (mark=true) yoki belgini
+// olib tashlaydi (mark=false). Bu JISMONIY o'chirish EMAS: qator `deleted=true`
+// bilan qoladi, unga havola qilgan boshqa yozuvlar buzilmaydi, belgi istalgan
+// vaqt olib tashlanadi (1C bilan bir xil).
+//
+// 1C xulqi: o'tkazilgan hujjatni belgilash uni AVVAL o'tkazishdan chiqaradi —
+// bu yerda BITTA tranzaksiyada (unpostDocument + "deleted": true), ya'ni
+// Unpost'ning barcha xavfsizlik shartlari amal qiladi: keyingi hujjat
+// bloklasa, belgilash ham ErrLaterDocumentExists bilan rad etiladi va hech
+// narsa o'zgarmaydi.
+//
+// Belgi allaqachon kerakli holatda bo'lsa — hech narsa qilinmaydi (xato emas:
+// ikki marta bosilgan tugma ma'lumotni buzmaydi). Belgilangan hujjatni
+// o'tkazib bo'lmaydi — buni posting paketi tekshiradi
+// (posting.ErrMarkedForDeletion).
+func SetDeletionMark(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, mark bool) error {
+	if doc == nil {
+		return fmt.Errorf("document: SetDeletionMark: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+	}
+	if id == "" {
+		return fmt.Errorf("document: SetDeletionMark: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
+	}
+	docTable := postgres.DocumentTable(doc.Name)
+	cur, err := findByID(ctx, store, docTable, id)
+	if err != nil {
+		return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
+	}
+	if deleted, _ := cur.Fields["deleted"].(bool); deleted == mark {
+		return nil
+	}
+	if posted, _ := cur.Fields["posted"].(bool); mark && posted {
+		if err := unpostDocument(ctx, store, doc, id, cur, map[string]any{"deleted": true}); err != nil {
+			return fmt.Errorf("document: SetDeletionMark: %w", err)
+		}
+		return nil
+	}
+	version, _ := cur.Fields["version"].(int64)
+	if err := store.Update(ctx, docTable, id, map[string]any{"deleted": mark}, version); err != nil {
+		return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
+	}
+	return nil
+}
+
+// SetState — hujjat holatini (Document.States, §10.1) o'zgartiradi (2026-09-19).
+// Qarorga ko'ra (2026-08-21) strukturaviy o'tish grafigi YO'Q: har qanday e'lon
+// qilingan holatga o'tish mumkin; tekshiruv — holat States ro'yxatida bo'lishi.
+// O'tkazilgan hujjatda ham ruxsat (tasdiqlash bosqichi o'tkazishdan keyin ham
+// bo'lishi mumkin); o'chirishga belgilangan hujjatda — ErrMarkedForDeletion.
+// Holat allaqachon shunday bo'lsa — xato emas (hech narsa yozilmaydi).
+func SetState(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id, state string) error {
+	if doc == nil {
+		return fmt.Errorf("document: SetState: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+	}
+	if id == "" {
+		return fmt.Errorf("document: SetState: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
+	}
+	if len(doc.States) == 0 {
+		return fmt.Errorf("document: SetState: %s hujjatida holatlar (states) e'lon qilinmagan", doc.Name)
+	}
+	if !slices.Contains(doc.States, state) {
+		return fmt.Errorf("document: SetState: %s: %q holati yo'q (mumkin: %s)", doc.Name, state, strings.Join(doc.States, ", "))
+	}
+	docTable := postgres.DocumentTable(doc.Name)
+	cur, err := findByID(ctx, store, docTable, id)
+	if err != nil {
+		return fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
+	}
+	if deleted, _ := cur.Fields["deleted"].(bool); deleted {
+		return fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, ErrMarkedForDeletion)
+	}
+	if cur.Fields["state"] == state {
+		return nil
+	}
+	version, _ := cur.Fields["version"].(int64)
+	if err := store.Update(ctx, docTable, id, map[string]any{"state": state}, version); err != nil {
+		return fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
+	}
+	return nil
+}
+
+// ledgerLockPrefix — posting/post.go'dagi bir xil nomli konstantaning
+// TENGDOSHI (paketlar orasida umumiy const yo'q, ataylab: `document` na
+// `businesslogic`ni, na `posting`ni import qilmaydi — import sikli xavfini
+// yo'q qilish uchun, qarang: CLAUDE.md, "Bosqich A" bo'limi). Ikkalasi ham
+// bir xil qiymatga ega bo'lishi SHART — aks holda Post() va Unpost() bir
+// xil hisob uchun turli advisory-lock raqamiga tushib, bir-birini haqiqatan
+// bloklamay qo'yardi.
+const ledgerLockPrefix = "ledger:"
+
+// colNumber — hujjat raqami ustuni (2026-09-17). Qiymat storage/postgres va
+// storage/sqlite paketlaridagi bir xil nomli (unexported) konstanta bilan
+// AYNAN bir xil bo'lishi SHART — ular export qilinmagani uchun bu yerda
+// alohida e'lon qilinadi (ledgerLockPrefix bilan bir xil sabab).
+const colNumber = "number"
+
+// unmarshalSubconto — ledger_<Nom> jadvalidan o'qilgan subconto_dt/
+// subconto_ct ustunini (storage.Record.Fields'da JSONB matn — qarang:
+// storage/postgres/postgres.go, normalizeScanned) map[string]string'ga
+// dekod qiladi. nil/bo'sh qiymat — bo'sh xarita (xato emas), chunki ustun
+// NOT NULL DEFAULT '{}'::jsonb (hisob subconto talab qilmasa ham qator bor).
+func unmarshalSubconto(v any) (map[string]string, error) {
+	s, _ := v.(string)
+	if s == "" {
+		return map[string]string{}, nil
+	}
+	var m map[string]string
+	if err := json.Unmarshal([]byte(s), &m); err != nil {
+		return nil, err
+	}
+	if m == nil {
+		m = map[string]string{}
+	}
+	return m, nil
+}
+
+// findByID — bitta jadvaldan id bo'yicha BITTA yozuvni topadi.
+// storage.ErrNotFound — topilmasa.
+func findByID(ctx context.Context, store storage.Engine, table, id string) (storage.Record, error) {
+	recs, err := store.Find(ctx, storage.Query{
+		Table: table,
+		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+	})
+	if err != nil {
+		return storage.Record{}, err
+	}
+	if len(recs) == 0 {
+		return storage.Record{}, storage.ErrNotFound
+	}
+	return recs[0], nil
+}
+
+// ---------------------------------------------------------------------------
+// Validatsiya
+// ---------------------------------------------------------------------------
+
+// errUnknownField — Create/Update'ga Document sxemasida e'lon qilinmagan
+// maydon nomi berilganda (masalan AI skriptidagi tipografik xato).
+// Hujjat holati ziddiyatlari (2026-09-14) — errors.Is bilan tanib olinadi,
+// `api` ularni 409 Conflict'ga xaritalaydi (api/response.go, statusFor).
+// Xato matnlari 2026-09-14'gacha bo'lganidek.
+var (
+	// ErrAlreadyPosted — o'tkazilgan hujjatni tahrirlashga urinish.
+	ErrAlreadyPosted = errors.New("hujjat allaqachon o'tkazilgan (posted)")
+	// ErrNotPosted — o'tkazilmagan hujjatni Unpost qilishga urinish.
+	ErrNotPosted = errors.New("hujjat allaqachon o'tkazilmagan (posted=false)")
+
+	// ErrMarkedForDeletion — hujjat o'chirishga belgilangan (holatini o'zgartirib
+	// bo'lmaydi). posting.ErrMarkedForDeletion'ning tengdoshi (paketlar bir-birini
+	// import qilmaydi); API ikkalasini bir xil kod/status bilan xaritalaydi.
+	ErrMarkedForDeletion = errors.New("hujjat o'chirishga belgilangan")
+	// ErrLaterDocumentExists — Unpost xavfsizlik sharti buzildi: shu kalit/
+	// hisob bo'yicha bu hujjatdan KEYIN yozilgan boshqa hujjat bor.
+	ErrLaterDocumentExists = errors.New("bu hujjatdan KEYIN yozilgan boshqa hujjat bor")
+)
+
+var errUnknownField = errors.New("noma'lum maydon")
+
+// validateFieldValue — bitta qiymatning FieldDef.Type'ga mos ekanini
+// tekshiradi. AGENTS.md rule 1 ("float64 QABUL QILINMAYDI") shu yerda ham
+// amal qiladi: decimal maydon FAQAT string sifatida qabul qilinadi.
+// optionalEmpty — ixtiyoriy maydonning bo'sh qiymati: matn — "" (ustun NOT NULL), havola — NULL.
+func optionalEmpty(f metadata.FieldDef) any {
+	if f.Type != metadata.TypeString {
+		return nil // ixtiyoriy havola/son/sana — NULL (2026-12-01)
+	}
+	return ""
+}
+
+func validateFieldValue(f metadata.FieldDef, v any) error {
+	if f.Optional && (v == nil || v == "") {
+		return nil // ixtiyoriy maydon bo'sh (2026-12-01)
+	}
+	switch f.Type {
+	case metadata.TypeDecimal:
+		if _, ok := v.(string); !ok {
+			return fmt.Errorf("maydon %q — decimal, matn (\"123.45\") sifatida berilishi shart, olingan turi: %T", f.Name, v)
+		}
+	case metadata.TypeInt64:
+		switch v.(type) {
+		case int64, int:
+		default:
+			return fmt.Errorf("maydon %q — int, olingan turi: %T", f.Name, v)
+		}
+	case metadata.TypeBool:
+		if _, ok := v.(bool); !ok {
+			return fmt.Errorf("maydon %q — bool, olingan turi: %T", f.Name, v)
+		}
+	case metadata.TypeTimestamp:
+		if _, ok := v.(time.Time); !ok {
+			return fmt.Errorf("maydon %q — timestamp (time.Time), olingan turi: %T", f.Name, v)
+		}
+	case metadata.TypeString, metadata.TypeUUID, metadata.TypeRef, metadata.TypeEnum:
+		if _, ok := v.(string); !ok {
+			return fmt.Errorf("maydon %q — matn, olingan turi: %T", f.Name, v)
+		}
+	default:
+		return fmt.Errorf("maydon %q: noma'lum DataType: %v", f.Name, f.Type)
+	}
+	return nil
+}
+
+// validateHeader — header xaritasini Document.HeaderFields'ga solishtiradi.
+// requireAll == true (Create) — HAR BIR HeaderField berilgan bo'lishi SHART
+// (NOT NULL ustunlarga mos). requireAll == false (Update) — faqat berilgan
+// maydonlar tekshiriladi (qisman yangilash). Ikkala holatda ham — xaritadagi
+// noma'lum (Document'da e'lon qilinmagan) maydon DARHOL rad etiladi.
+func validateHeader(doc *metadata.DocumentDef, header map[string]any, requireAll bool) error {
+	known := make(map[string]metadata.FieldDef, len(doc.HeaderFields))
+	for _, f := range doc.HeaderFields {
+		known[f.Name] = f
+		if v, ok := header[f.Name]; ok && f.Optional && f.Type != metadata.TypeString && v == "" {
+			header[f.Name] = nil // bo'sh ixtiyoriy havola — NULL (2026-12-01)
+		}
+	}
+
+	if requireAll {
+		for _, f := range doc.HeaderFields {
+			v, ok := header[f.Name]
+			if !ok {
+				if _, isChars := f.RefChartOfCharacteristics(); isChars && f.Type == metadata.TypeRef {
+					continue // ПВХ xususiyatlari — ixtiyoriy (ustun standarti: bo'sh obyekt)
+				}
+				if f.Optional {
+					header[f.Name] = optionalEmpty(f) // ixtiyoriy maydon (2026-12-01)
+					continue
+				}
+				return fmt.Errorf("header maydoni %q berilmagan", f.Name)
+			}
+			if err := validateFieldValue(f, v); err != nil {
+				return err
+			}
+		}
+	}
+
+	for k, v := range header {
+		f, ok := known[k]
+		if !ok {
+			return fmt.Errorf("%w: header.%q (Document.%s.HeaderFields'da yo'q)", errUnknownField, k, doc.Name)
+		}
+		if !requireAll {
+			if err := validateFieldValue(f, v); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// validateSections — Create uchun: sections xaritasidagi HAR BIR bo'lim
+// Document.TabularSections'da e'lon qilingan bo'lishi va har bir qatorda
+// BARCHA maydonlar to'liq berilgan bo'lishi kerak.
+func validateSections(doc *metadata.DocumentDef, sections map[string][]map[string]any) error {
+	known := make(map[string]bool, len(doc.TabularOrder))
+	for _, s := range doc.TabularOrder {
+		known[s] = true
+	}
+	for secName, rows := range sections {
+		if !known[secName] {
+			return fmt.Errorf("noma'lum tabel qismi %q", secName)
+		}
+		if err := validateSectionRows(doc, secName, rows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateSectionRows — bitta tabel qismining qatorlarini tekshiradi: har
+// bir qatorda Document.TabularSections[secName]'dagi HAR BIR maydon aniq
+// bitta bor bo'lishi (to'liq, qisman EMAS — tabel qatori har doim BUTUN
+// almashtiriladi, qarang: Update doc-izohi) va noma'lum maydon yo'qligi.
+func validateSectionRows(doc *metadata.DocumentDef, secName string, rows []map[string]any) error {
+	fields, ok := doc.TabularSections[secName]
+	if !ok {
+		return fmt.Errorf("noma'lum tabel qismi %q", secName)
+	}
+	known := make(map[string]metadata.FieldDef, len(fields))
+	for _, f := range fields {
+		known[f.Name] = f
+	}
+	for i, row := range rows {
+		for _, f := range fields {
+			if v, ok := row[f.Name]; ok && f.Optional && f.Type != metadata.TypeString && v == "" {
+				row[f.Name] = nil // bo'sh ixtiyoriy havola — NULL (2026-12-01)
+			}
+			v, ok := row[f.Name]
+			if !ok {
+				if f.Optional {
+					row[f.Name] = optionalEmpty(f)
+					continue
+				}
+				return fmt.Errorf("%s[%d]: maydon %q berilmagan", secName, i, f.Name)
+			}
+			if err := validateFieldValue(f, v); err != nil {
+				return fmt.Errorf("%s[%d]: %w", secName, i, err)
+			}
+		}
+		for k := range row {
+			if _, ok := known[k]; !ok {
+				return fmt.Errorf("%w: %s[%d].%q", errUnknownField, secName, i, k)
+			}
+		}
+	}
+	return nil
+}

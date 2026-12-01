@@ -1,0 +1,1487 @@
+"use strict";
+// IRMOQ Konfigurator (2026-09-18) — sxema (YAML/Tengo) muharriri.
+//
+// Vanilla JS, Node/npm/webpack YO'Q — o'rnatilgan asosiy interfeys (app.js)
+// bilan bir xil tamoyil. Yagona farq: Monaco Editor tashqi CDN'dan (AMD
+// `loader.js` orqali) yuklanadi — bu sahifa (index.html'dan farqli) 100%
+// offline emas, faqat sxema yozish paytida internet talab qiladi.
+//
+// Manba — HAMON YAML/Tengo fayllar diskda: bu sahifa ularni o'qiydi/yozadi,
+// hech qanday runtime metadata bazaga (Postgres/SQLite) YOZILMAYDI.
+// Yozilgan o'zgarish DARHOL kuchga kirmaydi — dastur qayta yig'ilishi/ishga
+// tushirilishi kerak (server buni PUT/POST javobidagi "note"da aytadi).
+
+const enc = encodeURIComponent;
+
+// Interfeys tili (2026-09-19): asosiy UI bilan BIR XIL kataloglar
+// (/api/v1/i18n) va tanlov (localStorage `irmoq_lang`); Konfigurator matnlari
+// `cfg.*` kalitlarida. Server xabarlari (`note`) va daraxt guruh nomlari hali
+// serverdan o'zbek lotin/inglizcha keladi.
+const i18n = { lang: "ru", cat: {}, en: {}, languages: [] };
+function t(key, params) {
+  let s = i18n.cat[key];
+  if (s === undefined) s = i18n.en[key];
+  if (s === undefined) s = key;
+  if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+  return s;
+}
+async function initI18n() {
+  let idx = { default: "ru", languages: [] };
+  try {
+    const r = await fetch("/api/v1/i18n");
+    if (r.ok) idx = await r.json();
+  } catch (err) { /* aloqa yo'q — kalit bilan davom etamiz */ }
+  const known = new Set((idx.languages || []).map((l) => l.tag));
+  let saved = null;
+  try { saved = localStorage.getItem("irmoq_lang"); } catch (err) { /* private rejim */ }
+  i18n.lang = saved && known.has(saved) ? saved : (idx.default || "ru");
+  i18n.languages = idx.languages || [];
+  const load = async (tag) => {
+    try {
+      const r = await fetch(`/api/v1/i18n/${encodeURIComponent(tag)}.json`);
+      return r.ok ? await r.json() : {};
+    } catch (err) { return {}; }
+  };
+  const [en, cat] = await Promise.all([load("en"), i18n.lang === "en" ? Promise.resolve(null) : load(i18n.lang)]);
+  i18n.en = en;
+  i18n.cat = cat || en;
+  document.documentElement.lang = i18n.lang;
+}
+
+// apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
+// (asosiy UI'dagi apiError bilan bir xil qoida; `err.<kod>` sarlavhalari).
+const DETAIL_CODES = new Set(["schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
+function apiError(data, status) {
+  const raw = data && data.error ? data.error : `HTTP ${status}`;
+  const code = data && data.code;
+  let msg = raw;
+  if (code && code !== "rejected") {
+    const head = t("err." + code);
+    if (head !== "err." + code) msg = DETAIL_CODES.has(code) ? `${head}: ${raw}` : head;
+  }
+  const err = new Error(msg);
+  err.code = code;
+  err.serverMessage = raw;
+  return err;
+}
+
+// applyStaticText — HTML'dagi qotirilgan matnlar (sarlavha, kirish maydoni, til tanlagichi).
+function applyStaticText() {
+  document.title = t("cfg.title");
+  const k = document.getElementById("cfg-kicker");
+  if (k) k.textContent = t("cfg.subtitle");
+  const op = document.getElementById("openpath");
+  op.placeholder = t("cfg.open_path_placeholder");
+  op.title = t("cfg.open_path_title");
+  $tree.replaceChildren(el("p", { class: "muted pad" }, t("cfg.loading")));
+  $props.replaceChildren(el("p", { class: "muted pad" }, t("cfg.pick_object")));
+  const play = document.getElementById("play");
+  if (play && !play.dataset.wired) {
+    play.textContent = t("cfg.play");
+    play.title = t("cfg.play");
+    play.dataset.wired = "1";
+    play.addEventListener("click", playSchema);
+  }
+  const sel = document.getElementById("lang");
+  if (sel) {
+    sel.replaceChildren(...i18n.languages.map((l) => el("option", { value: l.tag }, l.name)));
+    sel.value = i18n.lang;
+    sel.addEventListener("change", () => {
+      try { localStorage.setItem("irmoq_lang", sel.value); } catch (err) { /* saqlanmaydi */ }
+      location.reload();
+    });
+  }
+}
+
+const state = {
+  tree: null,
+  activePath: null,
+  tabs: new Map(), // path -> {model, viewState, dirty, saveBtn}
+};
+
+const $tree = document.getElementById("tree");
+const $tabs = document.getElementById("tabs");
+const $editorHost = document.getElementById("editor-host");
+const $props = document.getElementById("props");
+const $status = document.getElementById("status");
+const $ctx = document.getElementById("ctxmenu");
+
+// ---------------------------------------------------------------------------
+// API
+// ---------------------------------------------------------------------------
+
+async function api(method, path, body) {
+  const opts = { method, headers: {} };
+  const token = localStorage.getItem("irmoq_token");
+  if (token) opts.headers["Authorization"] = "Bearer " + token;
+  if (body !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(body);
+  }
+  const resp = await fetch(path, opts);
+  const text = await resp.text();
+  const data = text ? JSON.parse(text) : null;
+  if (resp.status === 401) {
+    const user = prompt(t("auth.username"), "admin");
+    const pw = user ? prompt(t("cfg.auth_prompt")) : null;
+    if (pw) {
+      const loginResp = await fetch("/api/v1/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: user, password: pw })
+      });
+      if (loginResp.ok) {
+        const loginData = await loginResp.json();
+        localStorage.setItem("irmoq_token", loginData.token);
+        return api(method, path, body);
+      } else {
+        alert(t("errors.wrong_password"));
+      }
+    }
+    throw new Error(t("errors.auth_required"));
+  }
+  if (!resp.ok) throw apiError(data, resp.status);
+  return data;
+}
+
+// "Play" (2026-09-24) — Konfigurator ichidan ishga tushirish: server sxemani
+// diskdan QAYTA YUKLAYDI (jarayon qayta ishga tushmaydi) va foydalanuvchi rejimi
+// yangi oynada ochiladi. Sxema o'zgarishi bazani ham o'zgartirsa — server 409
+// qaytaradi (migratsiya yo'q, yangi baza kerak), bu xabar status satrida chiqadi.
+async function playSchema() {
+  const btn = document.getElementById("play");
+  btn.disabled = true;
+  setStatus(t("cfg.saving"));
+  try {
+    const res = await api("POST", "/api/v1/configurator/reload");
+    setStatus(res.note, "ok");
+    window.open("/", "_blank");
+  } catch (err) {
+    // Baza tuzilishi o'zgargan (ustun olib tashlangan va h.k.): foydalanuvchi tasdiqlasa — buzuvchi migratsiya.
+    if (err.code === "schema_db_change" && confirm(t("cfg.destructive_confirm", { detail: err.message }))) {
+      try {
+        const res = await api("POST", "/api/v1/configurator/reload", { allow_destructive: true });
+        setStatus(res.note, "ok");
+        window.open("/", "_blank");
+      } catch (err2) {
+        setStatus(err2.message, "err");
+      }
+    } else {
+      setStatus(err.message, "err");
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function setStatus(msg, kind) {
+  $status.textContent = msg;
+  $status.className = "status " + (kind || "");
+}
+
+// ---------------------------------------------------------------------------
+// Metadata daraxti (chap panel)
+// ---------------------------------------------------------------------------
+
+async function loadTree() {
+  try {
+    state.tree = await api("GET", "/api/v1/configurator/tree");
+    renderTree();
+    setStatus(t("cfg.schema_version", { version: state.tree.version.slice(0, 12) }), "ok");
+  } catch (err) {
+    $tree.innerHTML = "";
+    $tree.append(el("p", { class: "muted pad" }, err.message));
+    setStatus(err.message, "err");
+  }
+}
+
+function el(tag, props, ...children) {
+  const n = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "class") n.className = v;
+    else n.setAttribute(k, v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c == null || c === false) continue;
+    n.append(c instanceof Node ? c : String(c));
+  }
+  return n;
+}
+
+// NAV_KEYS — daraxt guruhi turi -> asosiy interfeys menyusidagi katalog kaliti
+// (yo'q turlar — subconto_type — serverdan kelgan inglizcha nom bilan qoladi).
+const NAV_KEYS = {
+  catalog: "nav.catalogs", document: "nav.documents", register: "nav.registers",
+  information_register: "nav.info_registers", chart_of_accounts: "nav.charts",
+  accounting_register: "nav.ledgers", report: "nav.reports", dashboard: "nav.dashboards",
+  task: "nav.tasks", processor: "nav.processors", calculation_register: "nav.calc_registers", chart_of_accounts_mapping: "nav.mappings",
+  journal: "nav.journals", http_service: "nav.http_services",
+};
+// Yangi obyekt shabloni bor turlar (POST /configurator/objects): task, processor, chart_of_characteristics, role.
+const GENERIC_NEW = ["task", "processor", "chart_of_characteristics", "role", "http_service"];
+
+function renderTree() {
+  $tree.replaceChildren();
+  for (const g of state.tree.groups) {
+    const list = el("div", { class: "items" });
+    if (!g.items.length) list.append(el("div", { class: "empty" }, t("cfg.empty_group")));
+    for (const item of g.items) {
+      const row = el("div", { class: "item" }, item.name);
+      row.dataset.path = item.path;
+      row.addEventListener("click", () => selectNode(g.kind, item));
+      list.append(row);
+    }
+    const navKey = NAV_KEYS[g.kind]; // daraxt guruhi nomi — asosiy UI menyusi bilan bir xil katalog kaliti
+    const head = el("div", { class: "group-head" }, (navKey ? t(navKey) : g.label) + " (" + g.items.length + ")");
+    head.addEventListener("contextmenu", (ev) => showTreeMenu(ev, g.kind));
+    $tree.append(el("div", { class: "group" }, head, list));
+  }
+}
+
+function selectNode(kind, item) {
+  for (const row of $tree.querySelectorAll(".item.active")) row.classList.remove("active");
+  const row = $tree.querySelector(`.item[data-path="${CSS.escape(item.path)}"]`);
+  if (row) row.classList.add("active");
+  openFile(item.path);
+  showProps(kind, item.name);
+}
+
+// Faqat guruh sarlavhasida o'ng tugma bilan: "+ Yangi Catalog/Document"
+// (hozircha — boshqa kind'lar uchun qo'shish hali qurilmagan, faylni
+// muharrirda qo'lda yaratish mumkin).
+function showTreeMenu(ev, kind) {
+  ev.preventDefault();
+  const actions = [];
+  if (kind === "catalog") actions.push([t("cfg.new_catalog"), () => createObject("catalog")]);
+  if (kind === "document") actions.push([t("cfg.new_document"), () => createObject("document")]);
+  if (kind === "report") actions.push([t("cfg.new_report"), () => {
+    const name = prompt(t("cfg.prompt_report_name"));
+    if (name) openReportDesigner(name.trim());
+  }]);
+  if (GENERIC_NEW.includes(kind)) actions.push([t("cfg.new_object", { kind }), () => createGeneric(kind)]);
+  if (!actions.length) return;
+  $ctx.replaceChildren(...actions.map(([label, fn]) =>
+    el("div", { class: "mi", onclick: () => { hideCtx(); fn(); } }, label)));
+  $ctx.style.left = ev.clientX + "px";
+  $ctx.style.top = ev.clientY + "px";
+  $ctx.hidden = false;
+}
+function hideCtx() { $ctx.hidden = true; }
+document.addEventListener("click", hideCtx);
+
+async function createGeneric(kind) {
+  const name = prompt(t("cfg.prompt_object_name", { kind }));
+  if (!name) return;
+  try {
+    const res = await api("POST", "/api/v1/configurator/objects", { kind, name: name.trim() });
+    setStatus(res.note, "ok");
+    await loadTree();
+    openFile(res.path);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function createObject(kind) {
+  const name = prompt(kind === "catalog" ? t("cfg.prompt_catalog_name") : t("cfg.prompt_document_name"));
+  if (!name) return;
+  try {
+    const res = await api("POST", `/api/v1/configurator/${kind === "catalog" ? "catalogs" : "documents"}`, { name });
+    setStatus(res.note, "ok");
+    await loadTree();
+    openFile(res.path);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Xossalar (o'ng panel) — GET /api/v1/metadata'dan, faqat o'qish
+// ---------------------------------------------------------------------------
+
+async function showProps(kind, name) {
+  $props.replaceChildren(el("p", { class: "muted pad" }, t("cfg.loading")));
+  try {
+    if (kind === "role") {
+      $props.replaceChildren(el("h3", null, name), el("div", { class: "pad" },
+        el("button", { type: "button", class: "fd-open-btn", onclick: () => openRoleDesigner(name) }, t("cfg.open_role_designer"))));
+      return;
+    }
+    const meta = await api("GET", "/api/v1/metadata");
+    const groupKey = { catalog: "catalogs", document: "documents", register: "registers", chart_of_accounts: "charts", accounting_register: "ledgers", information_register: "info_registers", subconto_type: "subconto_types", report: "reports", dashboard: "dashboards", task: "tasks", processor: "processors", calculation_register: "calc_registers", chart_of_accounts_mapping: "chart_mappings" }[kind];
+    const obj = (meta[groupKey] || []).find((x) => x.name === name);
+    if (!obj) { $props.replaceChildren(el("p", { class: "muted pad" }, t("cfg.not_in_runtime"))); return; }
+    const rows = [[t("cfg.prop_name"), obj.name], [t("cfg.prop_kind"), kind]];
+    const fields = obj.fields || obj.header || obj.attributes || obj.dimensions || obj.accounts;
+    const table = el("table", null, rows.map(([k, v]) => el("tr", null, el("td", { class: "k" }, k), el("td", null, String(v)))));
+    $props.replaceChildren(el("h3", null, name), table);
+    if (Array.isArray(fields) && fields.length) {
+      const fRows = fields.map((f) => el("tr", null,
+        el("td", { class: "k" }, f.name || f.code), el("td", null, (f.type || f.title || "") + (f.ref_name ? " → " + f.ref_name : ""))));
+      $props.append(el("h3", null, t("cfg.fields")), el("table", null, fRows));
+    }
+    // Forma dizayneri (2026-09-18) — faqat Catalog/Document (form: bo'limi
+    // shu ikki kind uchun bor, qarang metadata/form.go).
+    if (kind === "catalog" || kind === "document") {
+      $props.append(el("div", { class: "pad" },
+        el("button", { type: "button", class: "fd-open-btn", onclick: () => openFormDesigner(kind, name) }, t("cfg.open_form_designer"))));
+    }
+    if (["task", "processor", "chart_of_characteristics", "catalog"].includes(kind)) {
+      $props.append(el("div", { class: "pad" },
+        el("button", { type: "button", class: "fd-open-btn", onclick: () => openFieldsEditor(kind, name) }, t("cfg.open_fields_editor"))));
+    }
+    if (kind === "report") {
+      $props.append(el("div", { class: "pad" },
+        el("button", { type: "button", class: "fd-open-btn", onclick: () => openReportDesigner(name) }, t("cfg.open_report_designer"))));
+    }
+  } catch (err) {
+    $props.replaceChildren(el("p", { class: "muted pad err" }, err.message));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Forma dizayneri (2026-09-18, "Форма дизайнери" — AskUserQuestion orqali
+// tanlangan skop: sarlavha maydonlarini guruhlarga joylashtirish + N ustunli
+// grid, tabel qismi ustunlarining TARTIBI (hech qachon yashirmaydi — qarang
+// PUT /configurator/{catalogs|documents}/{name}/form, configurator_form.go).
+// Drag-and-drop — pool<->guruh/guruhlar orasida ko'chirish uchun; ↑/↓
+// tugmalari — guruh/maydon ICHIDAGI tartib uchun (aniq, sinash oson,
+// pointer-drag'ning nozik pozitsiya hisoblashisiz).
+// ---------------------------------------------------------------------------
+
+const $formDesigner = document.getElementById("form-designer");
+let fd = null; // {kind, name, headerFields, sections, groups, sectionOrder, dirty, hadForm}
+let fdDrag = null; // {field, origin} — joriy drag qilinayotgan chip
+
+// restoreFormOpenButtons — "🎨 Forma dizayneri" tugmasini (openFormDesigner
+// bosilganda disable qilingan) asl holatiga qaytaradi. openFormDesigner'ning
+// HAR bir chiqish yo'lida (xato, topilmadi, muvaffaqiyat) va closeFormDesigner'da
+// chaqiriladi — aks holda tugma "Yuklanmoqda…" holatida abadiy qolib
+// qolardi (2026-09-18, brauzerda topilgan haqiqiy bug: "Yopish" bosilgach
+// SHU tugma orqali qayta ochib bo'lmasdi).
+function restoreFormOpenButtons() {
+  $props.querySelectorAll(".fd-open-btn").forEach((b) => { b.disabled = false; b.textContent = t("cfg.open_form_designer"); });
+}
+
+async function openFormDesigner(kind, name) {
+  $props.querySelectorAll(".fd-open-btn").forEach((b) => { b.disabled = true; b.textContent = t("cfg.loading"); });
+  // Diskdagi JORIY holat (ishlayotgan serverning xotiradagi reyestri emas —
+  // saqlangan formani qayta ochganda eski holat chiqmasligi uchun).
+  let obj;
+  try {
+    obj = await api("GET", `/api/v1/configurator/${kind === "catalog" ? "catalogs" : "documents"}/${enc(name)}/form`);
+  } catch (err) {
+    alert(err.message);
+    restoreFormOpenButtons();
+    return;
+  }
+
+  const headerFields = obj.fields || [];
+  const sections = obj.sections || [];
+
+  const groups = ((obj.form && obj.form.groups) || []).map((g) => ({
+    title: g.title || "", columns: g.columns || 1, fields: g.fields.slice(), page: g.page || "",
+  }));
+  const sectionOrder = {};
+  for (const sec of sections) {
+    const cfg = obj.form && obj.form.sections && obj.form.sections[sec.name];
+    const given = cfg && cfg.columns && cfg.columns.length ? cfg.columns : [];
+    const known = new Set(given);
+    sectionOrder[sec.name] = [...given, ...sec.fields.filter((f) => !known.has(f.name)).map((f) => f.name)];
+  }
+
+  fd = { kind, name, headerFields, sections, groups, sectionOrder, dirty: false, hadForm: !!obj.form };
+  $editorHost.hidden = true;
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  $formDesigner.hidden = false;
+  renderFormDesigner();
+}
+
+function closeFormDesigner() {
+  fd = null;
+  $formDesigner.hidden = true;
+  $formDesigner.replaceChildren();
+  $editorHost.hidden = false;
+  renderTabs(); // Monaco asboblar panelini (agar faol tab bo'lsa) qaytaradi.
+  restoreFormOpenButtons();
+}
+
+function fdMarkDirty() { fd.dirty = true; renderFormDesigner(); }
+
+// fieldChip — bitta maydon "chip"i. opts: {origin, onUp, onDown, onRemove}.
+// `origin` — qayerdan kelgani ("pool" | guruh indeksi matni | "sec:<nom>"),
+// drag boshlanganda saqlanadi va tushirilganda qayerdan olib tashlash
+// kerakligini bildiradi.
+function fieldChip(name, opts) {
+  opts = opts || {};
+  const chip = el("span", { class: "fd-chip", draggable: "true" },
+    opts.onUp ? el("button", { type: "button", class: "fd-mini", title: t("cfg.up"), onclick: (ev) => { ev.stopPropagation(); opts.onUp(); } }, "↑") : null,
+    opts.onDown ? el("button", { type: "button", class: "fd-mini", title: t("cfg.down"), onclick: (ev) => { ev.stopPropagation(); opts.onDown(); } }, "↓") : null,
+    el("span", null, name),
+    opts.onRemove ? el("button", { type: "button", class: "fd-x", title: t("cfg.remove"), onclick: (ev) => { ev.stopPropagation(); opts.onRemove(); } }, "×") : null);
+  chip.dataset.field = name;
+  chip.dataset.origin = opts.origin || "pool";
+  return chip;
+}
+
+function renderFormDesigner() {
+  const placed = new Set(fd.groups.flatMap((g) => g.fields));
+  const pool = fd.headerFields.filter((f) => !placed.has(f.name));
+  const poolEl = el("div", { class: "fd-pool", "data-drop": "pool" },
+    pool.length ? pool.map((f) => fieldChip(f.name, { origin: "pool" })) : el("span", { class: "muted" }, t("cfg.fd.all_placed")));
+
+  const groupsEl = fd.groups.map((g, gi) => el("div", { class: "fd-group card" },
+    el("div", { class: "fd-group-head" },
+      el("input", {
+        type: "text", placeholder: t("cfg.fd.group_title_placeholder"), value: g.title,
+        oninput: (ev) => { g.title = ev.target.value; fd.dirty = true; },
+      }),
+      el("input", {
+        type: "text", class: "fd-page", placeholder: t("cfg.fd.page_placeholder"), value: g.page || "", title: t("cfg.fd.page_placeholder"),
+        oninput: (ev) => { g.page = ev.target.value; fd.dirty = true; },
+      }),
+      el("label", { class: "fd-cols" }, t("cfg.fd.columns"),
+        el("select", { onchange: (ev) => { g.columns = Number(ev.target.value); fdMarkDirty(); } },
+          [1, 2, 3, 4].map((n) => el("option", { value: String(n), ...(n === g.columns ? { selected: "" } : {}) }, String(n))))),
+      el("button", {
+        type: "button", class: "fd-icon", title: t("cfg.fd.group_up"),
+        onclick: () => { if (gi > 0) { [fd.groups[gi - 1], fd.groups[gi]] = [fd.groups[gi], fd.groups[gi - 1]]; fdMarkDirty(); } },
+      }, "↑"),
+      el("button", {
+        type: "button", class: "fd-icon", title: t("cfg.fd.group_down"),
+        onclick: () => { if (gi < fd.groups.length - 1) { [fd.groups[gi + 1], fd.groups[gi]] = [fd.groups[gi], fd.groups[gi + 1]]; fdMarkDirty(); } },
+      }, "↓"),
+      el("button", {
+        type: "button", class: "fd-icon danger", title: t("cfg.fd.group_delete"),
+        onclick: () => { fd.groups.splice(gi, 1); fdMarkDirty(); },
+      }, "🗑")),
+    el("div", { class: "fd-drop", "data-drop": "group", "data-gi": String(gi) },
+      g.fields.length
+        ? g.fields.map((n, i) => fieldChip(n, {
+          origin: String(gi),
+          onUp: i > 0 ? () => { [g.fields[i - 1], g.fields[i]] = [g.fields[i], g.fields[i - 1]]; fdMarkDirty(); } : null,
+          onDown: i < g.fields.length - 1 ? () => { [g.fields[i + 1], g.fields[i]] = [g.fields[i], g.fields[i + 1]]; fdMarkDirty(); } : null,
+          onRemove: () => { g.fields.splice(i, 1); fdMarkDirty(); },
+        }))
+        : el("span", { class: "muted" }, t("cfg.fd.drop_here")))));
+
+  const sectionsEl = fd.sections.map((sec) => {
+    const arr = fd.sectionOrder[sec.name];
+    return el("div", { class: "fd-group card" },
+      el("div", { class: "fd-group-head" }, el("b", null, t("cfg.fd.section", { name: sec.name })), el("span", { class: "muted" }, t("cfg.fd.section_hint"))),
+      el("div", { class: "fd-drop", "data-drop": "section", "data-sec": sec.name },
+        arr.map((n, i) => fieldChip(n, {
+          origin: "sec:" + sec.name,
+          onUp: i > 0 ? () => { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; fdMarkDirty(); } : null,
+          onDown: i < arr.length - 1 ? () => { [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; fdMarkDirty(); } : null,
+        }))));
+  });
+
+  const addGroupBtn = el("button", { type: "button", class: "btn", onclick: () => { fd.groups.push({ title: "", columns: 1, fields: [] }); fdMarkDirty(); } }, t("cfg.fd.add_group"));
+
+  const saveBtn = el("button", { onclick: saveFormDesigner }, t("cfg.save"));
+  const clearBtn = fd.hadForm ? el("button", { onclick: clearFormDesigner }, t("cfg.fd.clear")) : null;
+  const closeBtn = el("button", {
+    onclick: () => { if (!fd.dirty || confirm(t("cfg.confirm_unsaved"))) closeFormDesigner(); },
+  }, t("cfg.close"));
+
+  $formDesigner.replaceChildren(
+    el("div", { class: "toolbar" }, saveBtn, clearBtn, closeBtn,
+      el("span", { class: "note" }, fd.kind + ": " + fd.name + (fd.dirty ? " " + t("cfg.unsaved_mark") : ""))),
+    el("div", { class: "fd-body" },
+      el("h3", null, t("cfg.fd.pool_title")), poolEl,
+      el("h3", null, t("cfg.fd.groups_title")), groupsEl, addGroupBtn,
+      fd.sections.length ? [el("h3", null, t("cfg.fd.sections_title")), sectionsEl] : null));
+
+  wireFormDnD();
+}
+
+function wireFormDnD() {
+  $formDesigner.querySelectorAll(".fd-chip").forEach((chip) => {
+    chip.addEventListener("dragstart", (ev) => {
+      fdDrag = { field: chip.dataset.field, origin: chip.dataset.origin };
+      ev.dataTransfer.effectAllowed = "move";
+      ev.dataTransfer.setData("text/plain", chip.dataset.field); // Firefox — dataTransfer bo'sh bo'lsa drag boshlanmaydi
+      chip.classList.add("dragging");
+    });
+    chip.addEventListener("dragend", () => chip.classList.remove("dragging"));
+  });
+  $formDesigner.querySelectorAll("[data-drop]").forEach((zone) => {
+    zone.addEventListener("dragover", (ev) => ev.preventDefault());
+    zone.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      if (fdDrag) handleFieldDrop(zone, fdDrag);
+      fdDrag = null;
+    });
+  });
+}
+
+function removeFieldFromOrigin(origin, field) {
+  if (!origin || origin === "pool") return;
+  if (origin.startsWith("sec:")) {
+    const arr = fd.sectionOrder[origin.slice(4)];
+    arr.splice(arr.indexOf(field), 1);
+    return;
+  }
+  const arr = fd.groups[Number(origin)].fields;
+  arr.splice(arr.indexOf(field), 1);
+}
+
+function handleFieldDrop(zone, info) {
+  const kindZone = zone.dataset.drop;
+  if (kindZone === "pool") {
+    if (info.origin === "pool") return;
+    removeFieldFromOrigin(info.origin, info.field);
+  } else if (kindZone === "group") {
+    const gi = Number(zone.dataset.gi);
+    if (info.origin === String(gi) || info.origin.startsWith("sec:")) return; // o'zida yoki tabel maydoni — guruhga tushmaydi
+    removeFieldFromOrigin(info.origin, info.field);
+    if (!fd.groups[gi].fields.includes(info.field)) fd.groups[gi].fields.push(info.field);
+  } else if (kindZone === "section") {
+    // Tabel qismi ustunlari FAQAT o'z bo'limi ichida qayta tartiblanadi
+    // (boshqa maydonlar tushirilmaydi — sxemada mavjud emas).
+    const secName = zone.dataset.sec;
+    if (info.origin !== "sec:" + secName) return;
+    const arr = fd.sectionOrder[secName];
+    arr.splice(arr.indexOf(info.field), 1);
+    arr.push(info.field);
+  }
+  fdMarkDirty();
+}
+
+async function saveFormDesigner() {
+  const groups = fd.groups.filter((g) => g.fields.length > 0).map((g) => ({ title: g.title || "", fields: g.fields, columns: g.columns, ...(g.page ? { page: g.page } : {}) }));
+  const sections = {};
+  for (const sec of fd.sections) {
+    const natural = sec.fields.map((f) => f.name).join("");
+    const current = fd.sectionOrder[sec.name].join("");
+    if (current !== natural) sections[sec.name] = { columns: fd.sectionOrder[sec.name] };
+  }
+  const hasSections = Object.keys(sections).length > 0;
+  const endpoint = `/api/v1/configurator/${fd.kind === "catalog" ? "catalogs" : "documents"}/${enc(fd.name)}/form`;
+  try {
+    if (!groups.length && !hasSections) {
+      await api("DELETE", endpoint);
+    } else {
+      const payload = { groups };
+      if (hasSections) payload.sections = sections;
+      await api("PUT", endpoint, payload);
+    }
+    fd.dirty = false;
+    fd.hadForm = groups.length > 0 || hasSections;
+    setStatus(t("cfg.fd.saved"), "ok");
+    renderFormDesigner();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function clearFormDesigner() {
+  if (!confirm(t("cfg.fd.confirm_clear"))) return;
+  try {
+    await api("DELETE", `/api/v1/configurator/${fd.kind === "catalog" ? "catalogs" : "documents"}/${enc(fd.name)}/form`);
+    fd.groups = [];
+    for (const sec of fd.sections) fd.sectionOrder[sec.name] = sec.fields.map((f) => f.name);
+    fd.hadForm = false;
+    fd.dirty = false;
+    setStatus(t("cfg.fd.cleared"), "ok");
+    renderFormDesigner();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Monaco Editor — CDN AMD loader
+// ---------------------------------------------------------------------------
+
+let monacoReady = null;
+function loadMonaco() {
+  if (monacoReady) return monacoReady;
+  monacoReady = new Promise((resolve, reject) => {
+    if (typeof require === "undefined" || !require.config) {
+      reject(new Error(t("cfg.monaco_failed")));
+      return;
+    }
+    require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@latest/min/vs" } });
+    require(["vs/editor/editor.main"], () => {
+      registerTengoLanguage();
+      registerQueryLanguage();
+      registerQueryCompletion();
+      resolve(window.monaco);
+    }, reject);
+  });
+  return monacoReady;
+}
+
+// Tengo — 2026-09-05'da MUZLATILGAN skript tili (o'zi CLAUDE.md'da: "O'z
+// DSL UMUMAN qurilmaydi"). Bu — YANGI til EMAS, faqat Go'ga o'xshash mavjud
+// Tengo sintaksisi uchun Monaco'ning Monarch tokenizeri (asosiy kalit
+// so'zlar + businesslogic'ning `movements`/`entries`/`records`/`balances`/
+// `reject`/`decimal` global'lari — highlight uchun, validatsiya EMAS).
+function registerTengoLanguage() {
+  monaco.languages.register({ id: "tengo" });
+  monaco.languages.setMonarchTokensProvider("tengo", {
+    keywords: [
+      "func", "if", "else", "for", "in", "return", "break", "continue",
+      "import", "export", "true", "false", "undefined", "error",
+      "var", "const",
+    ],
+    builtins: [
+      "movements", "entries", "records", "balances", "prefetch", "header",
+      "operative", "decimal", "reject", "len", "append", "string", "int",
+      "float", "bool", "is_undefined", "type_name",
+    ],
+    tokenizer: {
+      root: [
+        [/\/\/.*$/, "comment"],
+        [/\/\*/, "comment", "@comment"],
+        [/"([^"\\]|\\.)*"/, "string"],
+        [/\d+\.\d+|\d+/, "number"],
+        [/[a-zA-Z_]\w*/, {
+          cases: { "@keywords": "keyword", "@builtins": "type.identifier", "@default": "identifier" },
+        }],
+        [/[{}()\[\]]/, "@brackets"],
+        [/[<>=!+\-*/%]+/, "operator"],
+      ],
+      comment: [
+        [/[^/*]+/, "comment"],
+        [/\*\//, "comment", "@pop"],
+        [/[/*]/, "comment"],
+      ],
+    },
+  });
+}
+
+// IRMOQ so'rov tili (2026-09-24, docs/query_language.md) — Monaco uchun Monarch
+// tokenizeri: kalit so'zlar, virtual jadval metodlari va `&Parametr`. Bu — faqat
+// bo'yash; haqiqiy tekshiruvni server qiladi (saqlashda butun sxema yuklanadi).
+function registerQueryLanguage() {
+  monaco.languages.register({ id: "irmoq-query" });
+  monaco.languages.setMonarchTokensProvider("irmoq-query", {
+    ignoreCase: true,
+    keywords: [
+      "select", "distinct", "as", "from", "join", "left", "right", "full", "inner", "outer", "on",
+      "where", "group", "by", "having", "order", "asc", "desc", "limit", "offset",
+      "union", "all", "totals", "overall", "case", "when", "then", "else", "end",
+      "and", "or", "not", "in", "is", "null", "between", "like", "exists", "true", "false", "cast",
+    ],
+    builtins: [
+      "sum", "count", "min", "max", "avg", "coalesce", "round", "abs", "lower", "upper",
+      "trim", "length", "substring", "year", "month", "day",
+      "balance", "turnover", "balanceandturnover", "slicelast",
+    ],
+    tokenizer: {
+      root: [
+        [/--.*$/, "comment"],
+        [/\/\*/, "comment", "@comment"],
+        [/'([^'\\]|\\.)*'/, "string"],
+        [/&[a-zA-Z_]\w*/, "type.identifier"],
+        [/\d+\.\d+|\d+/, "number"],
+        [/[a-zA-Z_]\w*/, {
+          cases: { "@keywords": "keyword", "@builtins": "type.identifier", "@default": "identifier" },
+        }],
+        [/[{}()\[\]]/, "@brackets"],
+        [/[<>=!+\-*/%|]+/, "operator"],
+      ],
+      comment: [
+        [/[^/*]+/, "comment"],
+        [/\*\//, "comment", "@pop"],
+        [/[/*]/, "comment"],
+      ],
+    },
+  });
+}
+
+
+// ---------------------------------------------------------------------------
+// So'rov tili avtoto'ldirishi (2026-09-24): takliflar SERVERDAN keladi
+// (GET /api/v1/query/schema — query paketining haqiqiy jadval tavsiflari),
+// shuning uchun til o'zgarsa ro'yxat ham o'zgaradi.
+//
+//   FROM / JOIN dan keyin — manbalar (Catalog.Items, Document.Sale.rows,
+//   Register.Stock.Balance(&AsOf) …); `taxallus.` dan keyin — o'sha manbaning
+//   ustunlari (havola ustunidan keyin yana bir pog'ona: e.supplier.title);
+//   qolgan joyda — kalit so'zlar va funksiyalar.
+// ---------------------------------------------------------------------------
+
+let querySchema = null;
+async function loadQuerySchema() {
+  if (!querySchema) {
+    try {
+      querySchema = await api("GET", "/api/v1/query/schema");
+    } catch (err) {
+      querySchema = { relations: [], functions: [], keywords: [] };
+    }
+  }
+  return querySchema;
+}
+
+// qlAliases — matndan `FROM <manba> AS <taxallus>` / `JOIN …` juftliklarini yig'adi
+// (oddiy regexp — parser emas: taklif uchun yetarli, xato bo'lsa faqat taklif kamayadi).
+function qlAliases(text) {
+  const out = new Map();
+  const re = /\b(?:FROM|JOIN)\s+([A-Za-z_][\w.]*)\s*(?:\([^)]*\))?\s*(?:AS\s+)?([A-Za-z_]\w*)?/gi;
+  let m;
+  while ((m = re.exec(text))) {
+    const path = m[1];
+    const alias = m[2] && !/^(AS|ON|WHERE|GROUP|ORDER|LEFT|RIGHT|FULL|INNER|JOIN|UNION|LIMIT|TOTALS|HAVING)$/i.test(m[2]) ? m[2] : path.split(".").pop();
+    out.set(alias.toLowerCase(), path);
+  }
+  return out;
+}
+
+// qlRelation — yo'l bo'yicha manbani topadi; virtual jadval bo'lsa (…​.Balance)
+// asosiy manbaga tushadi (virtual ustunlar alohida — pastda qo'shiladi).
+function qlRelation(path) {
+  const rels = (querySchema && querySchema.relations) || [];
+  const low = path.toLowerCase();
+  let r = rels.find((x) => x.name.toLowerCase() === low);
+  if (r) return { rel: r, virtual: null };
+  const parts = path.split(".");
+  const last = parts.pop();
+  r = rels.find((x) => x.name.toLowerCase() === parts.join(".").toLowerCase());
+  if (r && (r.virtual || []).some((v) => v.toLowerCase() === last.toLowerCase())) return { rel: r, virtual: last };
+  return { rel: null, virtual: null };
+}
+
+// qlVirtualColumns — virtual jadval natija ustunlari (resolver bilan bir xil qoida).
+function qlVirtualColumns(rel, virtual) {
+  const dims = rel.columns.filter((c) => !/^(id|recorder_id|recorder_type|line_no|period|movement_kind|created_at|updated_at|version|deleted)$/.test(c.name));
+  const res = [];
+  const v = virtual.toLowerCase();
+  for (const c of dims) {
+    if (!c.type.startsWith("decimal") && !(c.type === "int")) continue;
+    const add = (suffix) => res.push({ name: c.name + suffix, type: c.type });
+    if (v === "balance") add("_balance");
+    else if (v === "turnover") ["_receipt", "_expense", "_turnover"].forEach(add);
+    else if (v === "balanceandturnover") ["_opening", "_receipt", "_expense", "_closing"].forEach(add);
+  }
+  const keys = dims.filter((c) => !c.type.startsWith("decimal") && c.type !== "int");
+  if (v === "slicelast") return rel.columns;
+  return keys.concat(res);
+}
+
+function registerQueryCompletion() {
+  monaco.languages.registerCompletionItemProvider("irmoq-query", {
+    triggerCharacters: [".", " ", "&"],
+    provideCompletionItems: async (model, position) => {
+      const schema = await loadQuerySchema();
+      const line = model.getValueInRange({ startLineNumber: position.lineNumber, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });
+      const all = model.getValue();
+      const K = monaco.languages.CompletionItemKind;
+      const word = model.getWordUntilPosition(position);
+      const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+      const items = [];
+
+      // 1) `taxallus.` yoki `taxallus.havola.` — ustunlar.
+      const dot = /([A-Za-z_]\w*(?:\.\w+)*)\.\s*$/.exec(line);
+      if (dot) {
+        const parts = dot[1].split(".");
+        const aliases = qlAliases(all);
+        const path = aliases.get(parts[0].toLowerCase());
+        if (path) {
+          let { rel, virtual } = qlRelation(path);
+          let cols = rel ? (virtual ? qlVirtualColumns(rel, virtual) : rel.columns) : [];
+          for (let i = 1; i < parts.length && rel; i++) {
+            const c = cols.find((x) => x.name.toLowerCase() === parts[i].toLowerCase());
+            if (!c || !c.ref_kind) { cols = []; break; }
+            const kindPrefix = { catalog: "Catalog.", document: "Document.", chart: "Chart." }[c.ref_kind];
+            const target = qlRelation(kindPrefix + c.ref_name);
+            rel = target.rel;
+            cols = rel ? rel.columns : [];
+          }
+          for (const c of cols) {
+            items.push({ label: c.name, kind: c.ref_kind ? K.Reference : K.Field, detail: c.type + (c.ref_name ? " -> " + c.ref_name : ""), insertText: c.name, range });
+          }
+          return { suggestions: items };
+        }
+      }
+
+      // 2) FROM / JOIN dan keyin — manbalar (virtual jadvallar bilan).
+      if (/\b(FROM|JOIN)\s+[\w.]*$/i.test(line)) {
+        for (const r of schema.relations) {
+          items.push({ label: r.name, kind: K.Struct, detail: r.kind, insertText: r.name, range });
+          for (const v of r.virtual || []) {
+            const args = v === "SliceLast" || v === "Balance" ? "(&AsOf)" : "(&From, &To)";
+            items.push({ label: r.name + "." + v + args, kind: K.Function, detail: "virtual", insertText: r.name + "." + v + args, range });
+          }
+        }
+        return { suggestions: items };
+      }
+
+      // 3) Qolgan joyda — kalit so'zlar va funksiyalar.
+      for (const k of schema.keywords) items.push({ label: k, kind: K.Keyword, insertText: k, range });
+      for (const f of schema.functions) items.push({ label: f, kind: K.Function, insertText: f + "(", detail: "funksiya", range });
+      return { suggestions: items };
+    },
+  });
+}
+
+function languageFor(path) {
+  if (path.endsWith(".tengo")) return "tengo";
+  if (path.endsWith(".yaml") || path.endsWith(".yml")) return "yaml";
+  return "plaintext";
+}
+
+let editor = null;
+async function ensureEditor() {
+  if (editor) return editor;
+  const monaco = await loadMonaco();
+  $editorHost.replaceChildren();
+  editor = monaco.editor.create($editorHost, {
+    theme: "vs-dark", automaticLayout: true, minimap: { enabled: false },
+    fontSize: 13,
+  });
+  editor.onDidChangeModelContent(() => {
+    const tab = state.tabs.get(state.activePath);
+    if (tab && !tab.dirty) { tab.dirty = true; renderTabs(); }
+  });
+  window.addEventListener("keydown", (ev) => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") { ev.preventDefault(); saveActive(); }
+  });
+  return editor;
+}
+
+// ---------------------------------------------------------------------------
+// Tab'lar
+// ---------------------------------------------------------------------------
+
+async function openFile(path) {
+  try {
+    const monaco = await loadMonaco();
+    await ensureEditor();
+    if (!state.tabs.has(path)) {
+      const res = await api("GET", `/api/v1/configurator/file?path=${enc(path)}`);
+      const model = monaco.editor.createModel(res.content, languageFor(path));
+      state.tabs.set(path, { model, viewState: null, dirty: false });
+    }
+    activateTab(path);
+  } catch (err) {
+    setStatus(err.message, "err");
+    alert(err.message);
+  }
+}
+
+function activateTab(path) {
+  if (state.activePath && state.tabs.has(state.activePath)) {
+    state.tabs.get(state.activePath).viewState = editor.saveViewState();
+  }
+  state.activePath = path;
+  const tab = state.tabs.get(path);
+  editor.setModel(tab.model);
+  if (tab.viewState) editor.restoreViewState(tab.viewState);
+  editor.focus();
+  renderTabs();
+}
+
+function closeTab(path, ev) {
+  if (ev) ev.stopPropagation();
+  const tab = state.tabs.get(path);
+  if (tab && tab.dirty && !confirm(t("cfg.confirm_unsaved"))) return;
+  if (tab) tab.model.dispose();
+  state.tabs.delete(path);
+  if (state.activePath === path) {
+    state.activePath = null;
+    const next = [...state.tabs.keys()].pop();
+    if (next) activateTab(next);
+    else if (editor) editor.setModel(null);
+  }
+  renderTabs();
+}
+
+function renderTabs() {
+  $tabs.replaceChildren();
+  for (const [path, tab] of state.tabs) {
+    const short = path.split("/").pop();
+    const tabEl = el("div", { class: "tab" + (path === state.activePath ? " active" : "") },
+      tab.dirty ? el("span", { class: "dirty" }) : null,
+      short,
+      el("span", { class: "close", onclick: (ev) => closeTab(path, ev) }, "×"));
+    tabEl.addEventListener("click", () => activateTab(path));
+    $tabs.append(tabEl);
+  }
+  // Eski toolbar (bo'lsa) avval o'chiriladi, keyin yangisi qo'yiladi — aks
+  // holda har chizishda yana bitta "Saqlash" tugmasi qo'shilib qolardi.
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  // Forma dizayneri ochiq bo'lsa — Monaco asboblar panelini QO'YMAYMIZ (2026-09-18,
+  // brauzerda topilgan poyga holati: daraxtda bosilganda openFile()/showProps()
+  // BIR VAQTDA ishga tushadi — agar foydalanuvchi shu orada dizaynerni ochsa,
+  // openFile()ning keyinroq tugagan renderTabs() chaqiruvi eski Monaco panelini
+  // dizayner ustiga qayta chiqarib qo'yardi).
+  if (state.activePath && $formDesigner.hidden) {
+    const bar = el("div", { class: "toolbar" },
+      el("button", { onclick: saveActive }, t("cfg.save_ctrl_s")),
+      el("span", { class: "note" }, state.activePath));
+    $editorHost.before(bar);
+  }
+}
+
+async function saveActive() {
+  const path = state.activePath;
+  if (!path) return;
+  const tab = state.tabs.get(path);
+  try {
+    setStatus(t("cfg.saving"));
+    const res = await api("PUT", `/api/v1/configurator/file?path=${enc(path)}`, { content: tab.model.getValue() });
+    tab.dirty = false;
+    renderTabs();
+    setStatus(res.note, "ok");
+  } catch (err) {
+    setStatus(err.message, "err");
+    alert(err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+// "Fayl yo'li…" maydoni — daraxtda ko'rinmaydigan fayllarni (masalan
+// script_inline'siz, alohida .tengo fayl) qo'lda ochish uchun. Metadata
+// faqat .yaml/.yml o'qiydi (2026-09-06 konvensiyasi), shuning uchun daraxt
+// .tengo fayllarni bilmaydi — bu yerdan ular ham ochiladi.
+const $openPath = document.getElementById("openpath");
+$openPath.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter") return;
+  const path = $openPath.value.trim();
+  if (path) openFile(path);
+});
+
+initI18n().then(() => {
+  applyStaticText();
+  $editorHost.append(el("div", { class: "placeholder" }, t("cfg.placeholder_open")));
+  loadTree();
+});
+
+// window.openFile — konsoldan/tashqi skriptdan ham chaqirish uchun.
+window.openFile = openFile;
+window.openReportDesigner = openReportDesigner;
+window.openRoleDesigner = openRoleDesigner;
+
+// ---------------------------------------------------------------------------
+// Hisobot konstruktori (2026-09-18, "so'rov konstruktori" tengdoshi): manba,
+// ustunlar, guruhlash, jami, tartib, shartli formatlash, diagramma — vizual
+// tanlash. Front STRUKTURALANGAN JSON yuboradi (PUT /configurator/reports/{nom},
+// configurator_report.go); YAML'ni server tuzadi va sxemani tekshiradi.
+// ---------------------------------------------------------------------------
+
+let rd = null; // {name, isNew, sources, p, dirty}
+
+async function openReportDesigner(name) {
+  let res;
+  try {
+    res = await api("GET", `/api/v1/configurator/reports/${enc(name)}`);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  const cur = res.report;
+  const p = cur
+    ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null }
+    : { title: "", synonyms: null, column_synonyms: null, query: "", source: res.sources.length ? res.sources[0].ref : "", period: "", balances: false, fill_gaps: false, columns: [], group_by: [], totals: [], sort: [], format: [], chart: null };
+  if (p.query) p.source = RD_QUERY;
+  rd = { name, isNew: !cur, sources: res.sources, p, dirty: false };
+  $editorHost.hidden = true;
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  $formDesigner.hidden = false;
+  renderReportDesigner();
+}
+
+// rdQueryEditor — hisobot konstruktoridagi so'rov matni uchun Monaco muharriri
+// (2026-09-24). Host элемент BIR MARTA yaratiladi va har renderда qayta
+// biriktiriladi — aks holda muharrir har chizishda yo'q qilinib, kursor/fokus
+// yo'qolardi. Monaco yuklanmasa (internet yo'q) — oddiy matn maydoni qoladi.
+let rdQueryEditor = null;
+let rdQueryHost = null;
+
+function rdQueryBlockBody() {
+  if (!rdQueryHost) {
+    rdQueryHost = el("div", { class: "rd-query-host" });
+    loadMonaco().then((monaco) => {
+      rdQueryEditor = monaco.editor.create(rdQueryHost, {
+        value: rd ? rd.p.query : "", language: "irmoq-query", theme: "vs-dark",
+        automaticLayout: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false,
+      });
+      rdQueryEditor.onDidChangeModelContent(() => {
+        if (rd) { rd.p.query = rdQueryEditor.getValue(); rd.dirty = true; }
+      });
+    }).catch(() => {
+      const ta = el("textarea", { class: "rd-query", rows: "12", spellcheck: "false",
+        oninput: (ev) => { if (rd) { rd.p.query = ev.target.value; rd.dirty = true; } } }, rd ? rd.p.query : "");
+      rdQueryHost.replaceChildren(ta);
+    });
+  } else if (rdQueryEditor && rd && rdQueryEditor.getValue() !== rd.p.query) {
+    rdQueryEditor.setValue(rd.p.query);
+  }
+  if (rdQueryEditor) setTimeout(() => rdQueryEditor.layout(), 0);
+  return rdQueryHost;
+}
+
+function disposeRdQuery() {
+  if (rdQueryEditor) { rdQueryEditor.dispose(); rdQueryEditor = null; }
+  rdQueryHost = null;
+}
+
+function closeReportDesigner() {
+  disposeRdQuery();
+  rd = null;
+  $formDesigner.hidden = true;
+  $formDesigner.replaceChildren();
+  $editorHost.hidden = false;
+  renderTabs();
+}
+
+function rdDirty() { rd.dirty = true; renderReportDesigner(); }
+
+// rdIsQuery — `query:` manbali hisobot (2026-09-23): ustunlar, guruhlash, jami va
+// tartib so'rov matnining O'ZIDA yoziladi, shuning uchun konstruktorda faqat matn +
+// taqdimot (format/chart) ko'rsatiladi; maydon nomlari qo'lda yoziladi (ustunlar
+// so'rov saqlanib, sxema qayta yuklanmaguncha ma'lum emas).
+const RD_QUERY = "(query)";
+
+function rdIsQuery() { return rd.p.source === RD_QUERY; }
+
+function rdIsTurnover() {
+  const s = rd.sources.find((x) => x.ref === rd.p.source);
+  return !!s && s.kind === "register_turnover";
+}
+
+function rdFieldList() {
+  const s = rd.sources.find((x) => x.ref === rd.p.source);
+  if (!s) return [];
+  // RegisterTurnover: opening/closing maydonlari faqat balances yoqilgan bo'lsa mavjud.
+  if (s.kind === "register_turnover" && !rd.p.balances) return s.fields.filter((f) => !/_(opening|closing)$/.test(f.name));
+  return s.fields;
+}
+
+function rdEffectiveColumns() {
+  const p = rd.p;
+  if (p.columns.length) return p.columns;
+  if (p.group_by.length) return [...p.group_by.map((g) => g.split(":")[0]), ...p.totals];
+  return rdFieldList().map((f) => f.name);
+}
+
+function rdChecks(title, hint, names, selected, onToggle) {
+  return el("div", { class: "rd-block" },
+    el("h3", null, title, hint ? el("span", { class: "muted" }, " — " + hint) : null),
+    el("div", { class: "rd-checks" }, names.length
+      ? names.map((n) => el("label", { class: "rd-check" },
+        el("input", { type: "checkbox", ...(selected.includes(n) ? { checked: "" } : {}), onchange: () => onToggle(n) }), n))
+      : el("span", { class: "muted" }, t("cfg.rd.no_fields"))));
+}
+
+function rdSelect(options, value, onchange) {
+  return el("select", { onchange: (ev) => onchange(ev.target.value) },
+    options.map((o) => el("option", { value: o, ...(o === value ? { selected: "" } : {}) }, o)));
+}
+
+function renderReportDesigner() {
+  const p = rd.p;
+  const fields = rdFieldList();
+  const names = fields.map((f) => f.name);
+  const numeric = fields.filter((f) => f.type === "int" || f.type === "decimal").map((f) => f.name);
+  // Guruhlash: decimal'dan tashqari; timestamp uchun davr variantlari (kun/oy/yil).
+  const discrete = fields.filter((f) => f.type !== "decimal").flatMap((f) =>
+    f.type === "timestamp" ? [f.name, `${f.name}:day`, `${f.name}:month`, `${f.name}:year`] : [f.name]);
+  const toggle = (key) => (n) => {
+    const list = p[key];
+    const i = list.indexOf(n);
+    if (i >= 0) list.splice(i, 1); else list.push(n);
+    rdDirty();
+  };
+
+  const sortRows = p.sort.map((s, i) => el("div", { class: "rd-row" },
+    rdSelect(names, s.field, (v) => { s.field = v; rd.dirty = true; }),
+    el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(s.desc ? { checked: "" } : {}), onchange: (ev) => { s.desc = ev.target.checked; rd.dirty = true; } }), t("cfg.rd.desc")),
+    el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.sort.splice(i, 1); rdDirty(); } }, "×")));
+
+  const fieldPick = (value, onchange) => rdIsQuery()
+    ? el("input", { type: "text", value, placeholder: t("cfg.rd.field_placeholder"), oninput: (ev) => onchange(ev.target.value) })
+    : rdSelect(names, value, onchange);
+
+  const fmtRows = p.format.map((f, i) => el("div", { class: "rd-row" },
+    fieldPick(f.field, (v) => { f.field = v; rd.dirty = true; }),
+    rdSelect(["eq", "ne", "lt", "le", "gt", "ge"], f.op, (v) => { f.op = v; rd.dirty = true; }),
+    el("input", { type: "text", value: f.value, placeholder: t("cfg.rd.value_placeholder"), oninput: (ev) => { f.value = ev.target.value; rd.dirty = true; } }),
+    rdSelect(["ok", "warn", "danger", "muted"], f.style, (v) => { f.style = v; rd.dirty = true; }),
+    el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.format.splice(i, 1); rdDirty(); } }, "×")));
+
+  const eff = rdEffectiveColumns();
+  const effNumeric = eff.filter((n) => numeric.includes(n));
+  const chartBlock = el("div", { class: "rd-block" },
+    el("h3", null, t("cfg.rd.chart")),
+    el("label", { class: "rd-check" },
+      el("input", { type: "checkbox", ...(p.chart ? { checked: "" } : {}), onchange: (ev) => {
+        p.chart = ev.target.checked ? { type: "bar", label: rdIsQuery() ? "" : eff[0] || "", value: rdIsQuery() ? "" : effNumeric[0] || "" } : null;
+        rdDirty();
+      } }), t("cfg.rd.chart_show")),
+    p.chart ? el("div", { class: "rd-row" },
+      el("span", { class: "muted" }, t("cfg.rd.chart_type")), rdSelect(["bar", "line", "pie"], p.chart.type || "bar", (v) => { p.chart.type = v; rd.dirty = true; }),
+      el("span", { class: "muted" }, t("cfg.rd.chart_label")), fieldPick(p.chart.label, (v) => { p.chart.label = v; rd.dirty = true; }),
+      el("span", { class: "muted" }, t("cfg.rd.chart_value")),
+      rdIsQuery() ? fieldPick(p.chart.value, (v) => { p.chart.value = v; rd.dirty = true; })
+        : rdSelect(effNumeric.length ? effNumeric : [""], p.chart.value, (v) => { p.chart.value = v; rd.dirty = true; })) : null);
+
+  // Hisoblanadigan ko'rsatkichlar va pivot (2026-12-01): faqat manbali hisobotda.
+  if (!p.calculated) p.calculated = [];
+  const calcRows = p.calculated.map((c, i) => el("div", { class: "rd-row" },
+    el("input", { type: "text", value: c.name || "", placeholder: t("cfg.rd.calc_name"), oninput: (ev) => { c.name = ev.target.value.trim(); rd.dirty = true; } }),
+    el("input", { type: "text", value: c.expr || "", placeholder: t("cfg.rd.calc_expr"), oninput: (ev) => { c.expr = ev.target.value; rd.dirty = true; } }),
+    el("input", { type: "number", min: "0", max: "10", value: c.scale ?? 2, title: t("cfg.rd.calc_scale"), style: "width: 64px",
+      oninput: (ev) => { c.scale = Number(ev.target.value); rd.dirty = true; } }),
+    el("button", { type: "button", class: "fd-icon danger", onclick: () => { p.calculated.splice(i, 1); rdDirty(); } }, "×")));
+  const calcBlock = rdIsQuery() ? null : el("div", { class: "rd-block" },
+    el("h3", null, t("cfg.rd.calc"), el("span", { class: "muted" }, " — " + t("cfg.rd.calc_hint"))), ...calcRows,
+    el("button", { type: "button", class: "btn", onclick: () => { p.calculated.push({ name: "", expr: "", scale: 2 }); rdDirty(); } }, t("cfg.rd.calc_add")));
+  const groupBare = (p.group_by || []).map((g) => g.split(":")[0]);
+  const pivotBlock = rdIsQuery() || !groupBare.length ? null : el("div", { class: "rd-block" },
+    el("h3", null, t("cfg.rd.pivot")),
+    el("div", { class: "rd-row" },
+      el("span", { class: "muted" }, t("cfg.rd.pivot_field")),
+      rdSelect(["", ...groupBare], (p.pivot && p.pivot.field) || "", (v) => { p.pivot = v ? { field: v, value: (p.pivot && p.pivot.value) || p.totals[0] || "" } : null; rdDirty(); }),
+      p.pivot ? el("span", { class: "muted" }, t("cfg.rd.pivot_value")) : null,
+      p.pivot ? rdSelect(p.totals.length ? p.totals : [""], p.pivot.value, (v) => { p.pivot.value = v; rd.dirty = true; }) : null));
+
+  const saveBtn = el("button", { onclick: saveReportDesigner }, t("cfg.save"));
+  const delBtn = rd.isNew ? null : el("button", { onclick: deleteReportDesigner }, t("cfg.rd.delete"));
+  const closeBtn = el("button", { onclick: () => { if (!rd.dirty || confirm(t("cfg.confirm_unsaved"))) closeReportDesigner(); } }, t("cfg.close"));
+
+  $formDesigner.replaceChildren(
+    el("div", { class: "toolbar" }, saveBtn, delBtn, closeBtn,
+      el("span", { class: "note" }, "report: " + rd.name + (rd.isNew ? " " + t("cfg.new_mark") : "") + (rd.dirty ? " " + t("cfg.unsaved_mark") : ""))),
+    el("div", { class: "fd-body" },
+      el("div", { class: "rd-row" },
+        el("span", { class: "muted" }, t("cfg.rd.title_label")),
+        el("input", { type: "text", value: p.title, placeholder: t("cfg.rd.title_placeholder"), oninput: (ev) => { p.title = ev.target.value; rd.dirty = true; } }),
+        el("span", { class: "muted" }, t("cfg.rd.source")),
+        rdSelect([...rd.sources.map((s) => s.ref), RD_QUERY], p.source, (v) => {
+          if (v !== RD_QUERY) disposeRdQuery();
+          p.source = v; p.columns = []; p.group_by = []; p.totals = []; p.sort = []; p.format = []; p.chart = null;
+          p.period = rdIsTurnover() ? "month" : "";
+          p.balances = false; p.fill_gaps = false;
+          rdDirty();
+        }),
+        rdIsTurnover() ? el("span", { class: "muted" }, t("cfg.rd.period")) : null,
+        rdIsTurnover() ? rdSelect(["day", "week", "month", "quarter", "year"], p.period || "month", (v) => { p.period = v; rd.dirty = true; }) : null,
+        rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.balances ? { checked: "" } : {}), onchange: (ev) => { p.balances = ev.target.checked; if (!p.balances) { const drop = (n) => !/_(opening|closing)$/.test(n); p.columns = p.columns.filter(drop); p.totals = p.totals.filter(drop); p.sort = p.sort.filter((x) => drop(x.field)); p.format = p.format.filter((x) => drop(x.field)); if (p.chart && (!drop(p.chart.value))) p.chart = null; } rdDirty(); } }), t("cfg.rd.balances")) : null,
+        rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.fill_gaps ? { checked: "" } : {}), onchange: (ev) => { p.fill_gaps = ev.target.checked; rdDirty(); } }), t("cfg.rd.fill_gaps")) : null),
+      rdIsQuery() ? el("div", { class: "rd-block" },
+        el("h3", null, t("cfg.rd.query"), el("span", { class: "muted" }, " — " + t("cfg.rd.query_hint"))),
+        rdQueryBlockBody()) : null,
+      rdIsQuery() ? null : rdChecks(t("cfg.rd.columns"), t("cfg.rd.columns_hint"), names, p.columns, toggle("columns")),
+      rdIsQuery() ? null : rdChecks(t("cfg.rd.group"), t("cfg.rd.group_hint"), discrete, p.group_by, toggle("group_by")),
+      rdIsQuery() ? null : rdChecks(t("cfg.rd.totals"), t("cfg.rd.totals_hint"), numeric, p.totals, toggle("totals")),
+      rdIsQuery() ? null : el("div", { class: "rd-block" }, el("h3", null, t("cfg.rd.sort")), sortRows,
+        el("button", { type: "button", class: "btn", onclick: () => { p.sort.push({ field: names[0] || "", desc: false }); rdDirty(); } }, t("cfg.rd.add_sort"))),
+      el("div", { class: "rd-block" }, el("h3", null, t("cfg.rd.format")), fmtRows,
+        el("button", { type: "button", class: "btn", onclick: () => { p.format.push({ field: rdIsQuery() ? "" : numeric[0] || names[0] || "", op: "lt", value: "0", style: "danger" }); rdDirty(); } }, t("cfg.rd.add_rule"))),
+      calcBlock, pivotBlock, chartBlock));
+}
+
+async function saveReportDesigner() {
+  const p = rd.p;
+  if (rdIsQuery() && rdQueryEditor) p.query = rdQueryEditor.getValue();
+  const body = rdIsQuery() ? { title: p.title, query: p.query } : { title: p.title, source: p.source };
+  if (p.synonyms) body.synonyms = p.synonyms; // konstruktor tahrirlamaydi, lekin yo'qotmaydi ham
+  if (p.column_synonyms) body.column_synonyms = p.column_synonyms;
+  const calcs = (p.calculated || []).filter((c) => c.name && c.expr);
+  if (calcs.length && !rdIsQuery()) body.calculated = calcs;
+  if (p.pivot && p.pivot.field && !rdIsQuery()) body.pivot = p.pivot;
+  if (rdIsTurnover()) {
+    body.period = p.period || "month";
+    if (p.balances) body.balances = true;
+    if (p.fill_gaps) body.fill_gaps = true;
+  }
+  if (!rdIsQuery()) {
+    if (p.columns.length) body.columns = p.columns;
+    if (p.group_by.length) body.group_by = p.group_by;
+    if (p.totals.length) body.totals = p.totals;
+    const sort = p.sort.filter((s) => s.field);
+    if (sort.length) body.sort = sort;
+  }
+  const fmtRules = p.format.filter((f) => f.field);
+  if (fmtRules.length) body.format = fmtRules;
+  if (p.chart) body.chart = p.chart;
+  try {
+    const res = await api("PUT", `/api/v1/configurator/reports/${enc(rd.name)}`, body);
+    rd.isNew = false;
+    rd.dirty = false;
+    setStatus(res.note, "ok");
+    renderReportDesigner();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+async function deleteReportDesigner() {
+  if (!confirm(t("cfg.rd.confirm_delete", { name: rd.name }))) return;
+  try {
+    await api("DELETE", `/api/v1/configurator/reports/${enc(rd.name)}`);
+    setStatus(t("cfg.rd.deleted"), "ok");
+    closeReportDesigner();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rol dizayneri (2026-10-08): ruxsatlar matritsasi (obyekt x amal). Front STRUKTURALANGAN JSON
+// yuboradi (PUT /configurator/roles/{nom}, configurator_role.go); server faqat `permissions:`
+// kalitini almashtiradi (row_access/hidden_fields saqlanadi) va sxemani tekshiradi.
+// ---------------------------------------------------------------------------
+
+let roled = null; // {name, groups:[{group, actions, objects, grants}], system, dirty}
+
+async function openRoleDesigner(name) {
+  let res;
+  try {
+    res = await api("GET", `/api/v1/configurator/roles/${enc(name)}`);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  roled = { name, groups: res.groups, system: res.system || [], dirty: false, rows: res.row_access || {}, hidden: res.hidden_fields || {}, fields: res.fields || {}, ledgers: res.ledgers || {} };
+  $editorHost.hidden = true;
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  $formDesigner.hidden = false;
+  renderRoleDesigner();
+}
+
+function closeRoleDesigner() {
+  roled = null;
+  $formDesigner.hidden = true;
+  $formDesigner.replaceChildren();
+  $editorHost.hidden = false;
+  renderTabs();
+}
+
+function roleToggle(g, obj, action, on) {
+  const cur = new Set(g.grants[obj] || []);
+  if (on) cur.add(action); else cur.delete(action);
+  const ordered = g.actions.filter((a) => cur.has(a));
+  if (ordered.length) g.grants[obj] = ordered; else delete g.grants[obj];
+  roled.dirty = true;
+  renderRoleDesigner();
+}
+
+function renderRoleDesigner() {
+  const bar = el("div", { class: "toolbar" },
+    el("strong", null, t("cfg.role_title", { name: roled.name }) + (roled.dirty ? " •" : "")),
+    el("button", { type: "button", onclick: saveRoleDesigner }, t("cfg.save")),
+    el("button", { type: "button", onclick: closeRoleDesigner }, t("cfg.close")));
+  const blocks = roled.groups.map((g) => {
+    const rows = ["*"].concat(g.objects);
+    // Sxemada yo'q, lekin rolda qolgan obyektlar ham ko'rinadi (yo'qolib qolmasligi uchun).
+    for (const o of Object.keys(g.grants)) if (!rows.includes(o)) rows.push(o);
+    const head = el("tr", null, el("th", null, ""), g.actions.map((a) => el("th", null, a)));
+    const body = rows.map((obj) => el("tr", null,
+      el("td", { class: "k" }, obj === "*" ? t("cfg.role_all") : obj),
+      g.actions.map((a) => el("td", null, el("input", {
+        type: "checkbox", checked: (g.grants[obj] || []).includes(a),
+        onchange: (ev) => roleToggle(g, obj, a, ev.target.checked),
+      })))));
+    return el("div", { class: "rd-block" }, el("h3", null, t("nav." + g.group) || g.group), el("table", null, head, body));
+  });
+  const sys = el("div", { class: "rd-block" }, el("h3", null, t("cfg.role_system")),
+    el("label", { class: "rd-check" }, el("input", {
+      type: "checkbox", checked: roled.system.includes("query"),
+      onchange: (ev) => { roled.system = ev.target.checked ? ["query"] : []; roled.dirty = true; renderRoleDesigner(); },
+    }), t("cfg.role_query")));
+  $formDesigner.replaceChildren(bar, ...blocks, sys, roleRowAccessBlock(), roleHiddenBlock());
+}
+
+const ROLE_RLS_GROUPS = ["catalogs", "documents", "registers", "info_registers", "accounting_registers"];
+const ROLE_HIDE_GROUPS = ["catalogs", "documents", "info_registers"];
+
+// roleCleanup — bo'sh ro'yxat/obyektlarni olib tashlaydi (server bo'sh kalitni YAML'dan o'chiradi).
+function roleCleanup(map) {
+  for (const g of Object.keys(map)) {
+    for (const o of Object.keys(map[g])) if (!map[g][o] || !map[g][o].length) delete map[g][o];
+    if (!Object.keys(map[g]).length) delete map[g];
+  }
+}
+
+function roleRowAccessBlock() {
+  const rows = roled.rows;
+  const blocks = [];
+  const groupNames = ROLE_RLS_GROUPS.concat(Object.keys(rows).filter((g) => !ROLE_RLS_GROUPS.includes(g)));
+  for (const g of groupNames) {
+    const objs = rows[g] || {};
+    const isLedger = g === "accounting_registers";
+    const fieldMap = isLedger ? Object.fromEntries(Object.keys(roled.ledgers).map((k) => [k, []])) : (roled.fields[g] || {});
+    const editable = ROLE_RLS_GROUPS.includes(g);
+    const parts = Object.keys(objs).map((obj) => el("div", { class: "rd-block" }, el("strong", null, `${t("nav." + g)} · ${obj}`),
+      ...objs[obj].map((rule, i) => {
+        const simple = editable && (rule.field !== undefined || Object.keys(rule).length === 0);
+        const del = el("button", { type: "button", onclick: () => { objs[obj].splice(i, 1); roled.dirty = true; roleCleanup(rows); renderRoleDesigner(); } }, "✕");
+        if (isLedger) return ledgerRuleRow(rule, roled.ledgers[obj] || { accounts: [], subconto_types: [] }, del);
+        if (!simple) return el("div", { class: "rd-row" }, el("code", null, JSON.stringify(rule)), del);
+        const mode = rule.user_attr !== undefined ? "user_attr" : "value";
+        return el("div", { class: "rd-row" },
+          el("select", { onchange: (ev) => { rule.field = ev.target.value; roled.dirty = true; } },
+            [el("option", { value: "" }, "—")].concat((fieldMap[obj] || []).map((n) => el("option", { value: n, selected: n === rule.field }, n)))),
+          el("select", { onchange: (ev) => { const v = rule.user_attr !== undefined ? rule.user_attr : rule.value; delete rule.value; delete rule.user_attr; rule[ev.target.value] = v || ""; roled.dirty = true; renderRoleDesigner(); } },
+            ["value", "user_attr"].map((m) => el("option", { value: m, selected: m === mode }, m === "value" ? t("cfg.role_rule_value") : t("cfg.role_rule_attr")))),
+          el("input", { type: "text", value: rule[mode] || "", oninput: (ev) => { rule[mode] = ev.target.value; roled.dirty = true; } }), del);
+      })));
+    blocks.push(...parts);
+    if (editable) {
+      const names = Object.keys(fieldMap).sort();
+      const sel = el("select", null, names.map((n) => el("option", { value: n }, n)));
+      blocks.push(el("div", { class: "rd-row" }, el("span", null, t("nav." + g)), sel,
+        el("button", { type: "button", onclick: () => { if (!sel.value) return; (rows[g] = rows[g] || {})[sel.value] = (rows[g][sel.value] || []).concat([isLedger ? { accounts: [] } : { field: "", value: "" }]); roled.dirty = true; renderRoleDesigner(); } }, "+ " + t("cfg.role_rule_add"))));
+    }
+  }
+  return el("div", { class: "rd-block" }, el("h3", null, t("cfg.role_rls")), el("p", { class: "muted" }, t("cfg.role_rls_hint")), ...blocks);
+}
+
+// ledgerRuleRow — buxgalteriya registri qoidasi: accounts | accounts_attr | subconto | subconto_attr (aynan bittasi).
+function ledgerRuleRow(rule, info, del) {
+  const kind = rule.accounts !== undefined ? "accounts" : rule.accounts_attr !== undefined ? "accounts_attr" : rule.subconto !== undefined ? "subconto" : "subconto_attr";
+  const dirty = () => { roled.dirty = true; };
+  const switchTo = (k) => {
+    for (const x of ["accounts", "accounts_attr", "subconto", "subconto_attr"]) delete rule[x];
+    rule[k] = k === "accounts" ? [] : k.startsWith("subconto") ? {} : "";
+    dirty(); renderRoleDesigner();
+  };
+  const kindSel = el("select", { onchange: (ev) => switchTo(ev.target.value) },
+    ["accounts", "accounts_attr", "subconto", "subconto_attr"].map((k) => el("option", { value: k, selected: k === kind }, t("cfg.role_lk_" + k))));
+  let body;
+  if (kind === "accounts") {
+    const dl = "dl-acc-" + Math.random().toString(36).slice(2);
+    body = [el("input", { type: "text", list: dl, size: 40, placeholder: "9410, 9420", value: (rule.accounts || []).join(", "),
+      oninput: (ev) => { rule.accounts = ev.target.value.split(",").map((v) => v.trim()).filter(Boolean); dirty(); } }),
+      el("datalist", { id: dl }, info.accounts.map((a) => el("option", { value: a })))];
+  } else if (kind === "accounts_attr") {
+    body = [el("input", { type: "text", value: rule.accounts_attr || "", oninput: (ev) => { rule.accounts_attr = ev.target.value; dirty(); } })];
+  } else {
+    const key = kind;
+    const cur = Object.entries(rule[key] || {})[0] || [info.subconto_types[0] || "", ""];
+    const set = (typ, val) => { rule[key] = typ ? { [typ]: val } : {}; dirty(); };
+    body = [el("select", { onchange: (ev) => { set(ev.target.value, cur[1]); renderRoleDesigner(); } },
+      info.subconto_types.map((n) => el("option", { value: n, selected: n === cur[0] }, n))),
+      el("input", { type: "text", value: cur[1], oninput: (ev) => set(cur[0], ev.target.value) })];
+    if (!Object.keys(rule[key] || {}).length && cur[0]) rule[key] = { [cur[0]]: "" };
+  }
+  return el("div", { class: "rd-row" }, kindSel, ...body, del);
+}
+
+function roleHiddenBlock() {
+  const hidden = roled.hidden;
+  const blocks = [];
+  for (const g of ROLE_HIDE_GROUPS) {
+    const fieldMap = roled.fields[g] || {};
+    const objs = Object.keys(fieldMap).sort();
+    const sel = el("select", null, objs.map((n) => el("option", { value: n }, n)));
+    for (const obj of Object.keys(hidden[g] || {})) {
+      const set = new Set(hidden[g][obj]);
+      blocks.push(el("div", { class: "rd-block" }, el("strong", null, `${t("nav." + g)} · ${obj}`),
+        el("div", { class: "rd-checks" }, (fieldMap[obj] || []).concat([...set].filter((n) => !(fieldMap[obj] || []).includes(n))).map((n) =>
+          el("label", { class: "rd-check" }, el("input", { type: "checkbox", checked: set.has(n), onchange: (ev) => {
+            if (ev.target.checked) set.add(n); else set.delete(n);
+            hidden[g][obj] = [...set]; roled.dirty = true; roleCleanup(hidden); renderRoleDesigner();
+          } }), n)))));
+    }
+    blocks.push(el("div", { class: "rd-row" }, el("span", null, t("nav." + g)), sel,
+      el("button", { type: "button", onclick: () => { if (!sel.value) return; (hidden[g] = hidden[g] || {})[sel.value] = hidden[g][sel.value] || []; const first = (fieldMap[sel.value] || [])[0]; if (first && !hidden[g][sel.value].length) hidden[g][sel.value] = [first]; roled.dirty = true; renderRoleDesigner(); } }, "+ " + t("cfg.role_hidden_add"))));
+  }
+  return el("div", { class: "rd-block" }, el("h3", null, t("cfg.role_hidden")), ...blocks);
+}
+
+async function saveRoleDesigner() {
+  roleCleanup(roled.rows);
+  roleCleanup(roled.hidden);
+  const permissions = {};
+  for (const g of roled.groups) if (Object.keys(g.grants).length) permissions[g.group] = g.grants;
+  try {
+    const res = await api("PUT", `/api/v1/configurator/roles/${enc(roled.name)}`, { permissions, system: roled.system, row_access: roled.rows, hidden_fields: roled.hidden });
+    roled.dirty = false;
+    setStatus(res.note, "ok");
+    renderRoleDesigner();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Maydonlar muharriri (2026-10-08): topshiriq/ishlov/ПВХ/ma'lumotnoma maydon ro'yxati (nom, tur, uzunlik,
+// aniqlik, havola, enum qiymatlari). Server nom bo'yicha mavjud tugunni yangilaydi — id/synonyms saqlanadi.
+// ---------------------------------------------------------------------------
+
+let fe = null; // {kind, name, key, fields, refs, types, dirty}
+
+async function openFieldsEditor(kind, name) {
+  let res;
+  try {
+    res = await api("GET", `/api/v1/configurator/fields/${enc(kind)}/${enc(name)}`);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  fe = { kind, name, key: res.key, fields: res.fields, refs: res.refs, types: res.types, dirty: false, synonyms: res.synonyms || {}, script: res.script_inline == null ? null : res.script_inline, scriptFile: res.script || "" };
+  $editorHost.hidden = true;
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  $formDesigner.hidden = false;
+  renderFieldsEditor();
+}
+
+function closeFieldsEditor() {
+  fe = null;
+  $formDesigner.hidden = true;
+  $formDesigner.replaceChildren();
+  $editorHost.hidden = false;
+  renderTabs();
+}
+
+function feChange(fn) { fn(); fe.dirty = true; renderFieldsEditor(); }
+
+function renderFieldsEditor() {
+  const bar = el("div", { class: "toolbar" },
+    el("strong", null, `${fe.name} · ${fe.key}` + (fe.dirty ? " •" : "")),
+    el("button", { type: "button", onclick: saveFieldsEditor }, t("cfg.save")),
+    el("button", { type: "button", onclick: closeFieldsEditor }, t("cfg.close")));
+  const num = (f, k, w) => el("input", { type: "number", min: "0", value: f[k] || "", style: `width:${w}px`, title: k,
+    oninput: (ev) => { f[k] = parseInt(ev.target.value || "0", 10); fe.dirty = true; } });
+  const rows = fe.fields.map((f, i) => {
+    const typ = el("select", { onchange: (ev) => feChange(() => { f.type = ev.target.value; }) },
+      fe.types.map((x) => el("option", { value: x, selected: x === f.type }, x)));
+    const extra = [];
+    if (f.type === "string") extra.push(num(f, "length", 70));
+    if (f.type === "decimal") extra.push(num(f, "precision", 60), num(f, "scale", 50));
+    if (f.type === "ref") extra.push(el("select", { onchange: (ev) => feChange(() => { f.ref = ev.target.value; }) },
+      [el("option", { value: "" }, "—")].concat(fe.refs.map((r) => el("option", { value: r, selected: r === f.ref }, r)))));
+    if (f.type === "enum") extra.push(el("input", { type: "text", placeholder: "a, b, c", value: (f.values || []).join(", "),
+      oninput: (ev) => { f.values = ev.target.value.split(",").map((v) => v.trim()).filter(Boolean); fe.dirty = true; } }));
+    return el("div", { class: "rd-row" },
+      el("input", { type: "text", value: f.name, placeholder: "name", oninput: (ev) => { f.name = ev.target.value; fe.dirty = true; } }),
+      typ, ...extra,
+      el("button", { type: "button", disabled: i === 0, onclick: () => feChange(() => { [fe.fields[i - 1], fe.fields[i]] = [fe.fields[i], fe.fields[i - 1]]; }) }, "↑"),
+      el("button", { type: "button", disabled: i === fe.fields.length - 1, onclick: () => feChange(() => { [fe.fields[i + 1], fe.fields[i]] = [fe.fields[i], fe.fields[i + 1]]; }) }, "↓"),
+      el("button", { type: "button", onclick: () => feChange(() => { fe.fields.splice(i, 1); }) }, "✕"));
+  });
+  const add = el("button", { type: "button", onclick: () => feChange(() => { fe.fields.push({ name: "", type: "string", length: 100 }); }) }, "+ " + t("cfg.fe_add"));
+  const syn = el("div", { class: "rd-block" }, el("h3", null, t("cfg.fe_synonyms")),
+    ["ru", "uz-Cyrl", "uz-Latn", "en"].map((lang) => el("div", { class: "rd-row" }, el("span", null, lang),
+      el("input", { type: "text", value: fe.synonyms[lang] || "", oninput: (ev) => { fe.synonyms[lang] = ev.target.value; fe.dirty = true; } }))));
+  const parts = [bar, el("div", { class: "rd-block" }, ...rows, add), syn];
+  if (fe.kind === "processor") {
+    parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.fe_script")),
+      fe.scriptFile ? el("p", { class: "muted" }, t("cfg.fe_script_file", { path: fe.scriptFile }))
+        : el("textarea", { class: "rd-query", rows: "14", spellcheck: "false", oninput: (ev) => { fe.script = ev.target.value; fe.dirty = true; } }, fe.script || "")));
+  }
+  $formDesigner.replaceChildren(...parts);
+}
+
+async function saveFieldsEditor() {
+  try {
+    const res = await api("PUT", `/api/v1/configurator/fields/${enc(fe.kind)}/${enc(fe.name)}`, {
+      fields: fe.fields,
+      synonyms: Object.fromEntries(Object.entries(fe.synonyms).filter(([, v]) => v)),
+      ...(fe.kind === "processor" && !fe.scriptFile && fe.script !== null ? { script_inline: fe.script } : {}),
+    });
+    fe.dirty = false;
+    setStatus(res.note, "ok");
+    renderFieldsEditor();
+  } catch (err) {
+    alert(err.message);
+  }
+}

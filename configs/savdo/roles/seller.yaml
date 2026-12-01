@@ -1,0 +1,35 @@
+kind: role
+name: Seller
+description: Sotuv, xaridorlardan pul qabul qilish; tannarx va foydani ko'rmaydi
+synonyms: {ru: "Продавец", uz-Cyrl: "Сотувчи", uz-Latn: "Sotuvçi", en: "Seller"}
+permissions:
+  catalogs:
+    Counterparties: [read, write]
+    Items: [read]
+    Units: [read]
+    Warehouses: [read]
+    CashAccounts: [read]
+    CashFlowItems: [read]
+  documents:
+    CustomerOrder: [read, write, post]
+    OrderClosing: [read, write, post]
+    Sale: [read, write, post]
+    CustomerReturn: [read, write, post]
+    CashIn: [read, write, post]
+  registers:
+    Stock: [read]
+    Reserves: [read]
+    OrdersToShip: [read]
+    Settlements: [read]
+    Cash: [read]
+  info_registers:
+    Prices: [read]
+  reports:
+    StockByItem: [run]
+    KpiCash: [run]
+    KpiReceivables: [run]
+    Debts: [run]
+    OrdersToShipReport: [run]
+    ReservesReport: [run]
+  dashboards:
+    Home: [run]

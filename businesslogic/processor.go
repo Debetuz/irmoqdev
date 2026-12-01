@@ -1,0 +1,199 @@
+package businesslogic
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/d5/tengo/v2"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+// Ishlov (Processor, 1C: Обработка, §8.2) skripti (2026-10-02). Bazada saqlanmaydi: bir martalik algoritm
+// (import, ommaviy yaratish). Skript:
+//
+//	for i, row in params.names {       // params — kirish parametrlari (decimal — MATN: decimal(...) bilan o'rang)
+//	    catalogs.Items.add({title: row, unit: params.unit, price: decimal("0")})
+//	}
+//	log("tayyor")
+//
+// Global'lar: `params`, `catalogs.<Nom>.add({...})` (ma'lumotnoma elementi — BUFERGA, bazaga ishlov tugagach
+// chaqiruvchi bitta tranzaksiyada yozadi; barcha rekvizitlar majburiy), `log(...)` (natija xabarlari),
+// `query.run(...)`, `decimal`, `reject`. Registr harakati/provodka/hujjat yozish YO'Q — ular faqat hujjatni
+// o'tkazish orqali (Business Logic qoidalari buzilmasin). Xato holatida QISMAN natija qaytmaydi.
+
+const (
+	processorMaxCreates = 10000
+	processorMaxLog     = 1000
+)
+
+// CatalogCreate — ishlov yaratmoqchi bo'lgan ma'lumotnoma elementi (rekvizitlar kanonik shaklda: decimal — MATN).
+type CatalogCreate struct {
+	Catalog string
+	Fields  map[string]interface{}
+}
+
+// ProcessorContext — ishlov ijrosi uchun kirish.
+type ProcessorContext struct {
+	Processor *metadata.ProcessorDef
+	Params    map[string]interface{}
+	Query     QueryRunner
+	Constants map[string]interface{} // 2026-12-01, qarang ScriptContext.Constants
+}
+
+// ProcessorResult — ishlov natijasi.
+type ProcessorResult struct {
+	Log     []string
+	Creates []CatalogCreate
+}
+
+// validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
+func validateCatalogCreate(cat *metadata.CatalogDef, raw map[string]interface{}) (map[string]interface{}, error) {
+	out := make(map[string]interface{}, len(raw))
+	for name, v := range raw {
+		f, ok := cat.Attr(name)
+		if !ok {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.add: Catalog.%s'da %q rekviziti yo'q", cat.Name, cat.Name, name)
+		}
+		cv, err := convertFieldValue(f, v)
+		if err != nil {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.add: %s: %w", cat.Name, name, err)
+		}
+		out[name] = cv
+	}
+	for _, f := range cat.Attributes {
+		if _, ok := out[f.Name]; !ok {
+			if _, isChars := f.RefChartOfCharacteristics(); isChars && f.Type == metadata.TypeRef {
+				continue // ПВХ xususiyatlari ixtiyoriy
+			}
+			if cat.Hierarchical && f.Name == metadata.HierarchyIsGroup {
+				out[f.Name] = false // ierarxik: berilmasa — element (2026-12-01)
+				continue
+			}
+			if g, _ := out[metadata.HierarchyIsGroup].(bool); f.Optional || (g && f.GroupOptional) {
+				if f.Type == metadata.TypeString {
+					out[f.Name] = ""
+				} else {
+					out[f.Name] = nil
+				}
+				continue
+			}
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.add: %q rekviziti berilmagan (barcha rekvizitlar majburiy)", cat.Name, f.Name)
+		}
+	}
+	return out, nil
+}
+
+type processorCatalogs struct {
+	tengo.ObjectImpl
+	reg    *metadata.SchemaRegistry
+	result *ProcessorResult
+}
+
+func (p *processorCatalogs) TypeName() string   { return "catalogs" }
+func (p *processorCatalogs) String() string     { return "<catalogs>" }
+func (p *processorCatalogs) IsFalsy() bool      { return false }
+func (p *processorCatalogs) Copy() tengo.Object { return p }
+
+func (p *processorCatalogs) IndexGet(index tengo.Object) (tengo.Object, error) {
+	key, ok := index.(*tengo.String)
+	if !ok {
+		return nil, tengo.ErrInvalidIndexType
+	}
+	cat, ok := p.reg.Catalog(key.Value)
+	if !ok {
+		return nil, fmt.Errorf("businesslogic: catalogs.%s: sxemada bunday ma'lumotnoma yo'q", key.Value)
+	}
+	return &processorCatalogHandle{cat: cat, result: p.result}, nil
+}
+
+type processorCatalogHandle struct {
+	tengo.ObjectImpl
+	cat    *metadata.CatalogDef
+	result *ProcessorResult
+}
+
+func (h *processorCatalogHandle) TypeName() string   { return "catalog" }
+func (h *processorCatalogHandle) String() string     { return "<catalogs." + h.cat.Name + ">" }
+func (h *processorCatalogHandle) IsFalsy() bool      { return false }
+func (h *processorCatalogHandle) Copy() tengo.Object { return h }
+
+func (h *processorCatalogHandle) IndexGet(index tengo.Object) (tengo.Object, error) {
+	key, ok := index.(*tengo.String)
+	if !ok || key.Value != "add" {
+		return nil, fmt.Errorf("businesslogic: catalogs.%s: noma'lum metod (faqat .add(fields) bor)", h.cat.Name)
+	}
+	return &tengo.UserFunction{Name: "add", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 1 {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.add(fields) 1 ta argument talab qiladi, %d ta berildi", h.cat.Name, len(args))
+		}
+		raw, err := mapArgToGo(args[0])
+		if err != nil {
+			return nil, fmt.Errorf("businesslogic: catalogs.%s.add: %w", h.cat.Name, err)
+		}
+		fields, err := validateCatalogCreate(h.cat, raw)
+		if err != nil {
+			return nil, err
+		}
+		if len(h.result.Creates) >= processorMaxCreates {
+			return nil, fmt.Errorf("businesslogic: ishlov %d tadan ortiq element yarata olmaydi", processorMaxCreates)
+		}
+		h.result.Creates = append(h.result.Creates, CatalogCreate{Catalog: h.cat.Name, Fields: fields})
+		return tengo.UndefinedValue, nil
+	}}, nil
+}
+
+// RunProcessor — ishlov skriptini bajaradi.
+func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorContext) (*ProcessorResult, error) {
+	if reg == nil || ctx.Processor == nil {
+		return nil, fmt.Errorf("businesslogic: RunProcessor: reg va Processor majburiy")
+	}
+	s := newScript(reg, ctx.Processor.TengoScript)
+	params := ctx.Params
+	if params == nil {
+		params = map[string]interface{}{}
+	}
+	result := &ProcessorResult{}
+	adds := []struct {
+		name string
+		v    interface{}
+	}{
+		{"params", params},
+		{"decimal", NewDecimalConstructor()},
+		{"reject", newRejectFunction()},
+		{"query", newQueryGlobal(ctx.Query)},
+		{"catalogs", &processorCatalogs{reg: reg, result: result}},
+		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
+			parts := make([]string, len(args))
+			for i, a := range args {
+				if str, ok := a.(*tengo.String); ok {
+					parts[i] = str.Value
+				} else {
+					parts[i] = a.String()
+				}
+			}
+			if len(result.Log) >= processorMaxLog {
+				return tengo.UndefinedValue, nil // juda ko'p xabar — jim kesiladi
+			}
+			result.Log = append(result.Log, strings.Join(parts, " "))
+			return tengo.UndefinedValue, nil
+		}}},
+	}
+	for _, a := range adds {
+		if err := s.Add(a.name, a.v); err != nil {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: %s global'ini qo'shib bo'lmadi: %w", a.name, err)
+		}
+	}
+	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
+		return nil, err
+	}
+	if _, err := runScript(nil, s, ScriptTimeout); err != nil {
+		return nil, fmt.Errorf("businesslogic: RunProcessor: %s: skript ijrosida xato: %w", ctx.Processor.Name, err)
+	}
+	return result, nil
+}
+
+// RunProcessor — qulaylik uchun (Run bilan bir xil naqsh).
+func RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorContext) (*ProcessorResult, error) {
+	return NewTengoEngine().RunProcessor(reg, ctx)
+}

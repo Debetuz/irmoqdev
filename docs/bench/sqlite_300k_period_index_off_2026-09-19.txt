@@ -1,0 +1,12 @@
+bench: period indeksi OLIB TASHLANDI (A/B)
+bench: 300000 harakat + 300000 provodka yozildi: 1m6.332s
+BenchmarkBalances/Register_ListBalances_Page50/plain-6             15.34 ms
+BenchmarkBalances/Register_ListBalances_Page50/totals-6             6.89 ms
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/plain-6         1.47 ms
+BenchmarkBalances/Register_ListBalances_Page50_AsOf/totals-6        8.57 ms
+BenchmarkBalances/Register_Turnover_Month_Page50/plain-6          408.41 ms
+BenchmarkBalances/Register_Turnover_Month_Page50/totals-6         688.98 ms
+BenchmarkBalances/Register_Turnover_OneKey_Month/plain-6            0.34 ms
+BenchmarkBalances/Register_Turnover_OneKey_Month/totals-6           0.59 ms
+BenchmarkBalances/Register_Post_10rows/plain-6                      2.70 ms
+BenchmarkBalances/Register_Post_10rows/totals-6                     3.98 ms

@@ -1,0 +1,7 @@
+kind: report
+name: KpiReceivables
+synonyms: {ru: "Задолженность покупателей", uz-Cyrl: "Харидорлар қарзи", uz-Latn: "Xaridorlar qarzi", en: "Receivables"}
+query: |
+  SELECT COALESCE(SUM(s.amount_balance), 0) AS total
+  FROM Register.Settlements.Balance(NULL) AS s
+  WHERE s.amount_balance > 0

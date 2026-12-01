@@ -1,0 +1,165 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Zaxira nusxa va tiklash (2026-10-01, OneBase "backup" tajribasi). Nusxa `VACUUM INTO` bilan
+// olinadi: ishlab turgan bazadan ham bir butun (tranzaksiya jihatdan izchil) fayl beradi, WAL
+// ichidagi yozuvlar ham kiradi — oddiy fayl nusxasi (.db) buni kafolatlamaydi.
+
+// Backup — src bazadan dst'ga izchil nusxa oladi. dst papka (yoki / \ bilan tugasa) bo'lsa fayl
+// nomi `<baza>-YYYYMMDD-HHMMSS.db` bo'ladi. Mavjud faylni ustidan yozmaydi. Natija fayl
+// `PRAGMA integrity_check` bilan tekshiriladi; yakuniy yo'l qaytariladi.
+func Backup(ctx context.Context, src, dst string, now time.Time) (string, error) {
+	if _, err := os.Stat(src); err != nil {
+		return "", fmt.Errorf("backup: manba baza topilmadi: %w", err)
+	}
+	if st, err := os.Stat(dst); (err == nil && st.IsDir()) || strings.HasSuffix(dst, "/") || strings.HasSuffix(dst, `\`) {
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			return "", err
+		}
+		base := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
+		dst = filepath.Join(dst, base+"-"+now.Format("20060102-150405")+".db")
+	} else if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(dst); err == nil {
+		return "", fmt.Errorf("backup: %s allaqachon mavjud (ustidan yozilmaydi)", dst)
+	}
+
+	eng, err := Open(src)
+	if err != nil {
+		return "", err
+	}
+	defer eng.Close()
+	if _, err := eng.db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
+		_ = os.Remove(dst)
+		return "", fmt.Errorf("backup: VACUUM INTO: %w", err)
+	}
+	if err := verifyDB(ctx, dst); err != nil {
+		_ = os.Remove(dst)
+		return "", err
+	}
+	return dst, nil
+}
+
+// Rotate — dir papkadagi `<prefix>-*.db` nusxalardan eng yangi keep tasini qoldiradi; o'chirilganlar
+// ro'yxatini qaytaradi. keep <= 0 — hech narsa o'chirilmaydi.
+func Rotate(dir, prefix string, keep int) ([]string, error) {
+	if keep <= 0 {
+		return nil, nil
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, prefix+"-*.db"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(matches) // nom vaqt bilan tugaydi — leksik tartib = xronologik
+	var removed []string
+	for len(matches) > keep {
+		if err := os.Remove(matches[0]); err != nil {
+			return removed, err
+		}
+		removed = append(removed, matches[0])
+		matches = matches[1:]
+	}
+	return removed, nil
+}
+
+// Restore — zaxira faylni dbPath o'rniga qo'yadi. Avval zaxira tekshiriladi (butunlik + IRMOQ
+// bazasi ekani); mavjud baza o'chirilmaydi, `<db>.before-restore-<vaqt>` nomiga o'tkaziladi va
+// shu yo'l qaytariladi. Ilova to'xtatilgan bo'lishi kerak (Windows'da ochiq fayl ko'chirilmaydi).
+func Restore(ctx context.Context, backupPath, dbPath string, now time.Time) (string, error) {
+	if err := verifyDB(ctx, backupPath); err != nil {
+		return "", err
+	}
+	if err := requireIRMOQ(ctx, backupPath); err != nil {
+		return "", err
+	}
+	var moved string
+	if _, err := os.Stat(dbPath); err == nil {
+		moved = dbPath + ".before-restore-" + now.Format("20060102-150405")
+		if err := os.Rename(dbPath, moved); err != nil {
+			return "", fmt.Errorf("restore: joriy bazani chetga surib bo'lmadi (ilova ishlayotgan bo'lishi mumkin): %w", err)
+		}
+		for _, suffix := range []string{"-wal", "-shm"} {
+			_ = os.Rename(dbPath+suffix, moved+suffix)
+		}
+	}
+	if err := copyFile(backupPath, dbPath); err != nil {
+		if moved != "" { // joyiga qaytarish
+			_ = os.Remove(dbPath)
+			_ = os.Rename(moved, dbPath)
+		}
+		return "", fmt.Errorf("restore: nusxalash: %w", err)
+	}
+	return moved, nil
+}
+
+func verifyDB(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var res string
+	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&res); err != nil {
+		return fmt.Errorf("backup: %s SQLite bazasi emas yoki buzuq: %w", path, err)
+	}
+	if res != "ok" {
+		return fmt.Errorf("backup: %s butunlik tekshiruvidan o'tmadi: %s", path, res)
+	}
+	return nil
+}
+
+func requireIRMOQ(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", "file:"+strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND (name = 'irmoq_meta' OR name LIKE 'catalog!_%' ESCAPE '!' OR name LIKE 'document!_%' ESCAPE '!' OR name LIKE 'register!_%' ESCAPE '!')").Scan(&n); err != nil || n == 0 {
+		return fmt.Errorf("restore: %s IRMOQ bazasi emas (irmoq_meta yoki catalog_/document_/register_ jadvallari yo'q)", path)
+	}
+	return nil
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
+}
+
+// BackupAndRotate — Backup, so'ng dst papka bo'lsa (nom vaqtdan hosil bo'lgan) eng yangi keep
+// nusxani qoldirish. dst aniq fayl nomi bo'lsa rotatsiya qo'llanmaydi.
+func BackupAndRotate(ctx context.Context, src, dst string, keep int, now time.Time) (path string, removed []string, err error) {
+	path, err = Backup(ctx, src, dst, now)
+	if err != nil {
+		return "", nil, err
+	}
+	if keep > 0 && filepath.Dir(path) == filepath.Clean(dst) {
+		prefix := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
+		removed, err = Rotate(filepath.Dir(path), prefix, keep)
+	}
+	return path, removed, err
+}

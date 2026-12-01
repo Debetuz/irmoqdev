@@ -1,0 +1,12 @@
+kind: accounting_register
+name: JournalIFRS
+synonyms: {ru: "Журнал проводок МСФО", uz-Cyrl: "ХҲМС ёзувлари журнали", uz-Latn: "XHMS yozuvlari jurnali", en: "IFRS journal of entries"}
+# Nishon leder (IFRS rejasi): `NationalToIFRS` mapping natijasi bu yerga yoziladi
+# (POST /chart-mappings/NationalToIFRS/materialize {ledger: Journal, into: JournalIFRS}).
+chart: IFRS
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

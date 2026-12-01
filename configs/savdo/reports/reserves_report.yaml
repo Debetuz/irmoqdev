@@ -1,0 +1,18 @@
+kind: report
+name: ReservesReport
+synonyms: {ru: "Резервы и свободные остатки", uz-Cyrl: "Резервлар ва бўш қолдиқ", uz-Latn: "Rezervlar va böş qoldiq", en: "Reserves and free stock"}
+query: |
+  SELECT s.item AS item, s.warehouse AS warehouse, s.quantity_balance AS stock,
+         COALESCE(SUM(r.quantity_balance), 0) AS reserved,
+         s.quantity_balance - COALESCE(SUM(r.quantity_balance), 0) AS free
+  FROM Register.Stock.Balance(&Now) AS s
+  LEFT JOIN Register.Reserves.Balance(&Now) AS r ON r.item = s.item AND r.warehouse = s.warehouse
+  GROUP BY s.item, s.warehouse, s.quantity_balance
+column_synonyms:
+  item: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+  warehouse: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+  stock: {ru: "Остаток", uz-Cyrl: "Қолдиқ", uz-Latn: "Qoldiq", en: "In stock"}
+  reserved: {ru: "Резерв", uz-Cyrl: "Резерв", uz-Latn: "Rezerv", en: "Reserved"}
+  free: {ru: "Свободно", uz-Cyrl: "Бўш", uz-Latn: "Böş", en: "Free"}
+format:
+  - {field: free, op: le, value: "0", style: warn}

@@ -1,0 +1,20 @@
+kind: register
+name: Stock
+synonyms: {ru: "Остатки товаров", uz-Cyrl: "Товар қолдиқлари", uz-Latn: "Tovar qoldiqlari", en: "Stock balances"}
+type: balance
+dimensions:
+  - name: item
+    synonyms: {ru: "Товар", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+lock_order: [item]
+
+# Oylik jamlanma (totals_Stock): qoldiq = oldingi oylar jamlanmasi + oy "dumi".
+totals:
+  enabled: true
+resources:
+  - name: quantity
+    synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+    type: decimal
+    precision: 18
+    scale: 3

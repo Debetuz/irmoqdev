@@ -1,0 +1,255 @@
+<!doctype html><html lang="uz-Cyrl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Регистр қолдиқлари ва саҳифалаш — таҳлил</title><style>
+:root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--accent:#0b5cad;--code:#eef1f4}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1319;--fg:#e6edf3;--muted:#9aa4af;--line:#30363d;--soft:#161b22;--accent:#6cb2ff;--code:#1f2630}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:28px;line-height:1.25;margin:0 0 8px}
+h2{font-size:22px;margin:40px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:18px;margin:28px 0 8px}
+p{margin:10px 0}
+ul,ol{padding-left:24px;margin:8px 0}
+li{margin:4px 0}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+code{background:var(--code);padding:1px 6px;border-radius:5px;font:13.5px/1.4 Consolas,"SF Mono",monospace}
+.tw{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-weight:600;position:sticky;top:0}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}
+@media print{main{max-width:none;padding:0}h2{break-after:avoid}.tw{break-inside:avoid}}
+@media (max-width:640px){main{padding:20px 14px 60px}h1{font-size:23px}}
+</style></head><body><main><h1>Регистр қолдиқлари ва саҳифалаш: OneBase, 1С, SAP ва IRMOQ — чуқур таҳлил</h1>
+<p>Сана: 2026-09-19. Ёзилди: Claude (Иброҳим сўрови бўйича). Мавзу: регистрнинг <strong>"жорий қолдиғи"</strong> қандай ҳисобланади ва ҳаракатлар (movements) рўйхати катта ҳажмда қандай саҳифаланади.</p>
+<h2>0. Методика ва ишончлилик даражаси</h2>
+<div class="tw"><table><thead><tr><th>Манба</th><th>Қандай ўқилди</th><th>Ишончлилик</th></tr></thead><tbody>
+<tr><td><code>github.com/ivanarama/onebase</code></td><td>Repo клон қилиниб (<code>--depth 1</code>, commit <code>2aeb8c2</code>, 2026-09-19) <strong>код ва режалар ўқилди</strong>: <code>internal/storage/register.go</code>, <code>register_totals.go</code>, <code>account_totals.go</code>, <code>rollup.go</code>, <code>internal/query/query.go</code>, <code>internal/entityservice/service.go</code>, <code>internal/ui/handlers_registers.go</code>, <code>Plans/05, 80, 111, 151</code>, <code>docs/features.md</code></td><td><strong>Юқори</strong> (кодда текширилган). Файл номлари ва функциялар қуйида келтирилган</td></tr>
+<tr><td><code>infostart.ru/1c/articles/2694204/</code></td><td>Мақола ўқилди. У <strong>OneBase'нинг ўзи ҳақида умумий таништирув</strong> экан (итоги/қолдиқ ҳақида чуқур маълумот йўқ). Ундан фақат: PostgreSQL/SQLite, рўйхат лимити 100 (максимум 1000), 5–10 фойдаланувчи, чекловлар рўйхати</td><td>Ўрта. Мақола эскироқ: унда "RLS йўқ" дейилган, repoда эса <code>Plans/79-row-level-access.md</code> бор</td></tr>
+<tr><td>1С</td><td>Менинг билимим (платформа ҳужжатлари ва амалиёт). <strong>Ҳозир текширилмади</strong></td><td>Ўрта. Аниқ атамаларни расмий ҳужжат билан солиштиринг</td></tr>
+<tr><td>SAP</td><td>Менинг билимим. <strong>Ҳозир текширилмади</strong>, айниқса S/4HANA қисми</td><td>Паст-ўрта. Аниқ жадвал номларини SAP ҳужжати билан солиштиринг</td></tr>
+<tr><td>IRMOQ</td><td>Ўз кодимиз (<code>storage/</code>, <code>api/</code>, <code>posting/</code>, <code>document/</code>)</td><td>Юқори</td></tr>
+</tbody></table></div>
+<p>Қоида: қуйида ҳар бир даъво ёнида "кодда текширилган" ёки "хотирадан" деб белгиланган.</p>
+<hr>
+<h2>1. OneBase (ivanarama) қандай йўл тутган</h2>
+<h3>1.1 Сақлаш модели</h3>
+<ul><li><strong>Қатор эгаси:</strong> ҳар қаторда <code>recorder</code> (ҳужжат id) ва <code>recorder_type</code> (ҳужжат тури). Ҳужжатнинг барча ҳаракатлари шу жуфт бўйича топилади ва ўчирилади.
+</li><li>Ҳар накопительный регистр — битта жадвал <code>рег_&lt;Ном&gt;</code>: <code>id, recorder, recorder_type, line_number, period, вид_движения</code> + ўлчовлар + ресурслар + реквизитлар (<code>register.go</code>, <code>WriteMovements</code>).
+</li><li>Ресурснинг ишораси алоҳида <code>вид_движения</code> (<code>Приход</code>/<code>Расход</code>) устунида. Қолдиқ = ишорали йиғинди: <code>SUM(CASE WHEN вид_движения='Приход' THEN res ELSE -res END)</code> (<code>SignedResourceSum</code>, <code>register_totals.go</code>).
+</li><li>Ҳужжатни қайта ўтказишда шу ҳужжатнинг барча ҳаракатлари <strong>ўчирилиб қайта ёзилади</strong> (<code>DELETE ... WHERE recorder=? AND recorder_type=?</code> + <code>INSERT</code>), яъни 1С услуби. Бизда эса ҳаракатлар append-only ва Unpost'да рухсат этилган торайтирилган DELETE.
+</li></ul>
+<h3>1.2 Қолдиқ — 3 қатламли</h3>
+<p><strong>(а) Асосий йўл: "лётда" ҳисоблаш.</strong> <code>genBalances</code> (<code>query.go:1830</code>) ва <code>GetBalances</code> (<code>register.go:581</code>) бутун <code>рег_*</code> жадвалини <code>GROUP BY</code> қилади. Итоги ўчиқ бўлса ёки ишлатилмаса — шу.</p>
+<p><strong>(б) Итоги (План 80, opt-in).</strong> YAML'да <code>totals: { enabled: true }</code> ёзилса, ҳар регистр учун <code>итоги_&lt;рег&gt;</code> жадвали қурилади:</p>
+<ul><li>Устунлар: ўлчовлар + <code>месяц</code> (<code>TEXT</code>, <code>YYYY-MM</code>) + ресурслар (<code>NUMERIC</code>).
+</li><li>Мазмуни: <strong>ойлик соф ишорали айланма</strong> (қолдиқ эмас!) ҳар ўлчов комбинацияси бўйича. Индекс: <code>(ўлчовлар, месяц)</code>.
+</li><li>Жорий <code>Остатки()</code> = барча ойлар айланмаси йиғиндиси. <code>Остатки(&amp;Момент)</code> = момент ойидан олдинги ойларнинг итоги + момент ойидаги ҳаракатлар "думи" (<code>genBalancesFromTotalsAtMoment</code>, <code>buildTotalsMomentSQL</code>: <code>prior UNION ALL tail</code>).
+</li><li>Тестлар: итоги == лётда ҳисоб; бенчмарк "бухрегистр итоги ~150× тезроқ, 12k проводкада" (<code>Plans/80</code>).
+</li></ul>
+<p><strong>(в) Бухрегистр итоги.</strong> Проводка икки ҳисобга тегади, шунинг учун <code>итоги_акк_&lt;ном&gt;</code> (<code>счёт, субконто…, месяц, &lt;res&gt;_дт, &lt;res&gt;_кт</code>) ҳар проводкани дебет ва кредит "ярмига" ажратиб (<code>UNION ALL</code>) йиғади (<code>account_totals.go</code>).</p>
+<h3>1.3 Итогини янгилаш — қандай (кодда текширилган)</h3>
+<p><code>writeMovementsInTx</code> (<code>register.go:400</code>) ва <code>updateTotalsForRecorder</code> (<code>register_totals.go</code>):</p>
+<ol><li>ўчиришдан <strong>олдин</strong> ҳужжатнинг эски ўлчов кортежлари ("tuples") олинади;
+</li><li>ҳаракатлар ўчирилиб, янгилари ёзилади;
+</li><li>эски+янги кортежларнинг ҳар бири учун <code>recomputeTupleTotals</code>: ўша кортежнинг <strong>барча ой қаторлари ўчирилади ва ҳаракатлардан қайта йиғилади</strong> (<code>DELETE</code> + <code>INSERT ... SELECT ... GROUP BY ўлчовлар, ой</code>).
+</li></ol>
+<p>Демак янгилаш <strong>дельта эмас, қайта ҳисоб</strong>: ҳар ўтказишда шу кортежнинг бутун тарихи сканланади. Тарихи катта товар/омбор учун бу O(тарих).</p>
+<h3>1.4 Параллелик</h3>
+<ul><li>Итоги ёзувчи бутун регистр учун <strong>битта advisory-lock</strong>: калит <code>register-totals|&lt;ном&gt;</code> (<code>WriteMovements</code>, <code>totalsLockKeys</code>). Бир регистрга ёзувчи барча ўтказишлар навбатга туради, ўлчов калитига қараб ажратилмайди.
+</li><li>Deadlock'дан сақланиш: калитлар бир чақирувда, тартибланган ҳолда олинади (<code>service.go:1343</code>, issue #626).
+</li><li>Сақлаш қоидаси: итоги ҳаракатлар билан <strong>бир транзакцияда</strong> (<code>WithTxIfNeeded</code>).
+</li></ul>
+<h3>1.5 Итоги ишлатилмайдиган ҳоллар (чекловлар — кодда текширилган)</h3>
+<ul><li><strong>Отбор параметри бор бўлса</strong> (<code>Остатки(&amp;Дата, Склад = &amp;Склад)</code>) — <code>hasFilterArg</code> итогини ўчириб қўяди ва "лётда" йўл ишлайди (<code>query.go:1841</code>). Яъни энг кўп учрайдиган "битта товар қолдиғи" сўрови айнан итогидан фойда олмайди.
+</li><li>Регистрда <strong>реквизит</strong> бўлса итоги <strong>юритилмайди</strong> (<code>TotalsUsable()</code>: <code>TotalsEnabled() &amp;&amp; len(Attributes)==0</code>).
+<ul><li>Сабаби: OneBase реквизитни қолдиқ сўровига чиқаради (<code>MIN(реквизит)</code>, <code>genBalances</code>); итоги жадвали фақат ўлчов+ресурсни сақлайди ва реквизитни қайтара олмайди. Яъни бу онгли содда ечим, лекин фойдаланувчи учун тузоқ: битта реквизит қўшилса, итоги жимгина ўчади (кодда изоҳ: "чтобы не платить за поддержку без пользы").
+</li><li>1С'да реквизит <code>Остатки</code> виртуал жадвалида умуман йўқ (фақат ўлчов ва ресурс), шунинг учун низо туғилмайди. IRMOQ'да ҳам қолдиқ фақат ўлчов бўйича гуруҳланади.
+</li></ul>
+</li><li>Қатор даражасидаги рухсат (RLS) фаол бўлса — оддий йўл.
+</li><li>Оборотный тип регистрлар, "вид" — кейинги ишлар.
+</li></ul>
+<h3>1.6 Сиқиш ("Свёртка", План 151)</h3>
+<p>Йиғилган тарихни кичрайтириш учун 1С'даги "Свёртка"ни қайта яратган: сана <code>D</code> бўйича қолдиқлар <strong>опорные ҳаракатлар</strong>га (<code>recorder_type='_СвёрткаБазы'</code>) йиғилади, эски ҳаракатлар ва (ихтиёрий) ҳужжатлар ўчирилади. Хавфсизлик: бир транзакция, монопол кириш, <strong>пост-чек "қолдиқ олди == кейин"</strong> (акс ҳолда ROLLBACK), <strong>ўтказиш тақиқланган сана</strong> (posting lock date), журнал <code>_rollup</code>. Бухрегистр учун ёрдамчи ҳисоб орқали опорные проводкалар. Итогини қайта ҳисоблайди.</p>
+<h3>1.7 UI ва саҳифалаш (кодда текширилган)</h3>
+<ul><li>Ҳаракатлар ва қолдиқлар <strong>икки алоҳида саҳифа</strong>: <code>registerMovements</code> ва <code>registerBalances</code> (<code>handlers_registers.go</code>).
+</li><li><strong>Иккови ҳам саҳифаланмаган:</strong> <code>GetMovements</code> (<code>register.go:467</code>, <code>ORDER BY period, recorder, line_number</code>) ва <code>GetBalances</code> — <code>LIMIT</code> йўқ. Саҳифа лимити (<code>DefaultListPageSize=100</code>, <code>MaxListPageSize=1000</code>, <code>settings.go</code>) фақат справочник/ҳужжат рўйхатлари (<code>parseListParams</code>) учун.
+</li><li>Ахборот регистри рўйхати (<code>infoRegList</code>) ҳам лимитсиз.
+</li><li><code>GetBalances</code> итогидан <strong>фойдаланмайди</strong> (фақат <code>query</code> қатлами фойдаланади). Яъни UI'даги "Остатки" саҳифаси катта регистрда лётда <code>GROUP BY</code> қилади.
+</li><li>Хулоса: онебейс қолдиқни ҳаракат рўйхатидан қурмайди (бу бизнинг муаммомиз йўқ), лекин катта ҳаракатлар рўйхатини ҳам саҳифаламайди — ечими "фильтр билан торайтириш".
+</li></ul>
+<h3>1.8 Аниқлик (decimal)</h3>
+<p><code>shopspring/decimal</code> ишлатилади. Ўзларининг тестларида ёзишган: <strong>SQLite'да <code>SUM()</code> TEXT устунда <code>float64</code> қайтаради</strong>, аниқ йиғинди фақат PostgreSQL <code>NUMERIC</code>'да (<code>accountreg_decimal_test.go</code>). Яъни SQLite'да йиғинди даражасида "0.1×3 = 0.30000000000000004" муаммоси қабул қилинган.</p>
+<h3>1.9 Бошқа кузатувлар</h3>
+<ul><li><code>onebase doctor --check totals</code> итоги ва ҳаракатлар мослигини текширади ва тузатади; <code>recalc-totals</code> тўлиқ қайта ҳисоб.
+</li><li><code>Plans/111-scalability-review.md</code>: ишлаш кўпроқ пул (pool), auth ва N+1'да; регистр саҳифалаш алоҳида камчилик сифатида қайд қилинмаган.
+</li><li>Итоги "ой" гранулярлиги қатъий (<code>totals.period</code> созланмайди).
+</li></ul>
+<hr>
+<h2>2. 1С да қандай (хотирадан, ҳужжат билан текширинг)</h2>
+<ul><li><strong>Сақлаш:</strong> ҳаракатлар жадвали ва <strong>итоги жадвали</strong> алоҳида. Қолдиқ регистрида итоги <strong>ой чегарасидаги қолдиқларни</strong> (ва "жорий итоги"ни) сақлайди; айланма регистрида — айланмаларни. Итоги платформа томонидан ҳар ёзувда <strong>бир транзакцияда</strong> янгиланади.
+</li><li><strong>Виртуал жадваллар:</strong> <code>Остатки(Период, Условие)</code>, <code>Обороты(...)</code>, <code>ОстаткиИОбороты(...)</code>. Қолдиқ = "энг яқин ҳисобланган итоги + ундан кейинги ҳаракатлар дельтаси" (шунинг учун ҳисоб O(1) ой, O(ойлар сони) эмас).
+</li><li><strong>Условие параметри виртуал жадвал ичида</strong> — фильтр итоги жадвалига <strong>тушади</strong> (индекс бўйича ўлчов). Амалиёт қоидаси: фильтрни <code>ГДЕ</code>га эмас, виртуал жадвал параметрига қўйиш. OneBase'да эса отбор итогини ўчириб қўяди (1.5) — фарқ шу.
+</li><li><strong>Созламалар (хотирадан):</strong> "Использование итогов", "Период рассчитанных итогов", "Разделение итогов" (ўлчов қийматига қараб итоги қаторларини ажратиш — блокировка кураши камаяди). Айнан "разделение итогов" бизга 1.4 муаммосининг ечими.
+</li><li><strong>Блокировка:</strong> бошқариладиган блокировка (<code>БлокировкаДанных</code>) ўлчов қийматлари бўйича; қолдиқ назорати ўтказиш транзакциясида (ёзгандан кейин қолдиқни қайта ўқиш).
+</li><li><strong>Рўйхатлар:</strong> регистр "Записи" рўйхати <strong>динамик рўйхат</strong> — платформа бўлаклаб ўқийди. Қолдиқлар алоҳида ҳисобот/виртуал жадвал орқали, ҳаракатлар рўйхатидан эмас.
+</li><li><strong>Свёртка:</strong> типовой конфигурация даражасида (масалан ERP/БП, ёки учинчи томон ишланмаси); платформанинг ўзида "сиқиш" асбоби бор деб ишониб бўлмайди — текширинг.
+</li></ul>
+<h2>3. SAP да қандай (хотирадан, S/4HANA қисми ноаниқ)</h2>
+<p><strong>Классик ECC.</strong> Ҳужжат қаторлари (масалан <code>MKPF/MSEG</code>, <code>BKPF/BSEG</code>) ва <strong>йиғма жадваллар</strong> (жорий омбор қолдиғи <code>MARD</code> ва ҳ.к.; бош китоб <code>GLT0</code>), очиқ позициялар учун <code>BSIS/BSAS</code> каби индекс жадваллар. Йиғма жадвал ҳужжат ёзилаётган ўша "logical unit of work"да янгиланади (update task). Ёзиш параллелиги enqueue-блокировка (<code>SM12</code>) билан объект бўйича (материал, ҳисоб).</p>
+<p><strong>S/4HANA.</strong> Йўналиш "insert-only": ҳужжат қаторлари <code>MATDOC</code>/<code>ACDOCA</code> (universal journal). Қолдиқ ва айланма <strong>ўқиш пайтида</strong> хотирадаги устунли базада <code>SUM ... GROUP BY</code> билан ҳисобланади; эски <code>MARD</code>, <code>GLT0</code> каби жадваллар "compatibility view" бўлиб қолган. Тезлик учун баъзи олдиндан агрегатлар қолдирилган (масалан <code>MATDOC_EXTRACT</code> — аниқлигига ишончим тўлиқ эмас).</p>
+<p><strong>Рўйхат/ҳисобот саҳифалаш.</strong> Fiori/OData'да <code>$top/$skip/$count</code>, аналитик сўровлар <code>groupby</code> билан; классик ALV'да <code>OPEN CURSOR ... FETCH ... PACKAGE SIZE</code>.</p>
+<hr>
+<h2>4. Солиштирма жадвал</h2>
+<div class="tw"><table><thead><tr><th>Ўлчов</th><th>OneBase (кодда текширилган)</th><th>1С (хотирадан)</th><th>SAP ECC → S/4 (хотирадан)</th><th>IRMOQ ҳозир</th></tr></thead><tbody>
+<tr><td>Ҳаракатлар модели</td><td>Жадвал <code>рег_*</code>; қатор эгаси — <code>recorder</code> + <code>recorder_type</code>; ишора — <code>вид_движения</code>; қайта ўтказиш = регистратор бўйича ўчириб қайта ёзиш</td><td>Ҳаракатлар жадвали, регистратор бўйича ўчириб қайта ёзиш</td><td>Ҳужжат қаторлари; S/4: insert-only</td><td>Append-only; қатор эгаси — <code>recorder_id</code> + <code>recorder_type</code>; ишора ресурснинг ўзида; DELETE фақат Unpost'да (<code>recorder_id</code> бўйича)</td></tr>
+<tr><td>Қолдиқ ҳисоби</td><td>Лётда <code>GROUP BY</code> (стандарт), итоги — opt-in</td><td>Доим итоги + дельта</td><td>ECC: йиғма жадвал; S/4: ўқишда агрегат</td><td>Лётда <code>GROUP BY</code> (<code>BatchGetBalances</code>), итоги йўқ (§6.1 кечиктирилган)</td></tr>
+<tr><td>Итоги мазмуни</td><td>Ойлик соф айланма</td><td>Ой чегарасидаги қолдиқ + жорий итоги</td><td>ECC: давр бўйича йиғма</td><td>—</td></tr>
+<tr><td>Қолдиқни ўқиш мураккаблиги</td><td>O(ойлар) + ой думи</td><td>O(1 чегара) + дума</td><td>O(1) (ECC); S/4: O(қаторлар) HANA'да</td><td>O(барча ҳаракатлар калит бўйича)</td></tr>
+<tr><td>Итогини янгилаш</td><td>Кортежнинг <strong>бутун тарихини қайта ҳисоб</strong></td><td>Дельта (платформа ичида)</td><td>ECC: update-task; S/4: керак эмас</td><td>—</td></tr>
+<tr><td>Ёзиш блокировкаси</td><td>Бутун регистр (битта advisory-lock)</td><td>Итоги қатори/"разделение итогов"</td><td>Enqueue объект бўйича</td><td>Калит бўйича advisory-lock (<code>Tx.Lock</code>)</td></tr>
+<tr><td>Фильтр итогига тушадими</td><td><strong>Йўқ</strong> (<code>hasFilterArg</code> итогини ўчиради)</td><td>Ҳа (виртуал жадвал параметри)</td><td>ECC: индекс бўйича ҳа</td><td>Фильтр ишлатилади, лекин итоги йўқ: <code>(ўлчовлар, period)</code> индекси орқали шу калитнинг ҳаракатлари ўқилади (<code>BatchGetBalances</code>)</td></tr>
+<tr><td>Реквизитли регистр</td><td>Итоги ишламайди</td><td>Ишлайди (реквизит калитга кирмайди)</td><td>—</td><td>Реквизит калитга кирмайди</td></tr>
+<tr><td>Аниқ decimal</td><td>PG: аниқ; <strong>SQLite: SUM float64</strong></td><td>Платформа decimal</td><td>HANA decimal</td><td>PG: аниқ; SQLite: бутун сонга келтирилган аниқ йиғинди</td></tr>
+<tr><td>Ҳаракатлар рўйхати саҳифаси</td><td><strong>Йўқ</strong> (<code>LIMIT</code> йўқ)</td><td>Динамик рўйхат (бўлаклаб)</td><td>ALV/OData paging</td><td>API <code>limit/offset/order</code>; UI'да ҳали йўқ</td></tr>
+<tr><td>Қолдиқлар рўйхати саҳифаси</td><td><strong>Йўқ</strong> (<code>GetBalances</code> лимитсиз)</td><td>Виртуал жадвал сўрови (ҳисобот)</td><td>Аналитик сўров</td><td><strong>Ҳали йўқ</strong> (шу ҳужжат мақсади)</td></tr>
+<tr><td>Тарихни сиқиш</td><td>Ҳа (План 151: опорные, пост-чек, тақиқ санаси)</td><td>Типовой конфигурацияда</td><td>Архивлаш (ADK)</td><td>Йўқ</td></tr>
+<tr><td>Яхлитлик текшируви</td><td><code>doctor --check totals</code>, <code>recalc-totals</code></td><td>Итогини қайта ҳисоблаш, тест-ва-тузатиш</td><td>Реконсилиация ҳисоботлари</td><td>— (итоги йўқ)</td></tr>
+<tr><td>Опт-ин / нолга teng нарх</td><td>Ҳа (<code>totals: enabled</code>)</td><td>Ҳа (созлама)</td><td>Йўқ</td><td>Ҳа (pay-as-you-go)</td></tr>
+</tbody></table></div>
+<hr>
+<h2>5. Хулосалар (OneBase бўйича)</h2>
+<p><strong>Яхши томонлари</strong></p>
+<ol><li>Итоги ҳаракатлар билан <strong>бир транзакцияда</strong>, миграцияда fingerprint орқали қайта қурилади, <code>doctor</code> билан текширилади.
+</li><li>Ой чегарасидаги "prior + tail" схемаси орқа сана билан ўтказишда ҳам тўғри.
+</li><li>"Свёртка" — пост-чек ва ўтказиш тақиқ санаси билан ўйланган хавфсиз дизайн.
+</li></ol>
+<p><strong>Заиф томонлари (бизга сабоқ)</strong></p>
+<ol><li>Дельта эмас, <strong>кортеж тарихини қайта ҳисоблаш</strong>: ҳар ўтказиш O(тарих).
+</li><li><strong>Регистр даражасидаги битта лок</strong> — параллел ўтказишларни ёппасига кетма-кет қилади.
+</li><li>Отбор параметри итогини ўчиради — ҳақиқий сўровларнинг катта қисми фойдасиз.
+</li><li>UI'да ҳам ҳаракатлар, ҳам қолдиқлар рўйхати саҳифаланмаган.
+</li><li>Итоги айланма ойлик: қолдиқ учун барча ойларни йиғиш керак (1С чегара қолдиғи сақлайди).
+</li><li>SQLite'да йиғинди аниқ эмас (иқрор бўлган).
+</li><li>Реквизитли регистрда итоги йўқ.
+</li></ol>
+<hr>
+<h2>6. IRMOQ учун таклиф</h2>
+<p>Бизнинг афзалликларимиз: append-only, ишорали ресурс (<code>вид_движения</code> йўқ), калит бўйича лок, аниқ decimal, регистр реквизитлари калитга кирмайди.</p>
+<h3>6.1 1-босқич — <code>ListBalances</code> (итоги шарт эмас)</h3>
+<ul><li><code>storage</code>: <code>ListBalances(query{Register, Resources, Filter(калитлар бўйича equality), AsOf, Limit, Offset})</code> — <code>SELECT ўлчовлар, SUM(ресурс) FROM register_X [WHERE period&lt;=AsOf] GROUP BY ўлчовлар ORDER BY ўлчовлар LIMIT/OFFSET</code>.
+<ul><li>Тартиб: ўлчовлар бўйича тўлиқ (саҳифалаш барқарор бўлиши учун).
+</li><li>SQLite: <code>BatchGetBalances</code>даги каби бутун сонли аниқ йиғинди; decimal бўйича <code>ORDER BY</code> йўқ (фақат ўлчовлар).
+</li><li>Ноль қолдиқларни яшириш (<code>HAVING</code>) — параметр.
+</li></ul>
+</li><li>API: <code>GET /api/v1/registers/{name}/balances?limit&amp;offset&amp;as_of&amp;&lt;ўлчов&gt;=…</code> (ҳозирги <code>POST balances</code> — калитлар рўйхати учун қолади).
+</li><li>UI: "Жорий қолдиқ" — шу endpoint; ҳаракатлар — алоҳида саҳифаланган рўйхат (<code>order=desc</code>). "Саҳифалаш қолдиқни бузади" муаммоси йўқолади, чунки қолдиқ ҳаракатлардан қурилмайди.
+</li><li>Нарх: янги жадвал йўқ. Кичик/ўрта ҳажмда етарли.
+</li></ul>
+<h3>6.2 2-босқич — <code>_totals</code> (§6.1), OneBase сабоқлари билан</h3>
+<p>Таклиф қилинадиган дизайн:</p>
+<ul><li>Жадвал <code>totals_&lt;Ном&gt;</code>: <code>(ўлчовлар…, ой TEXT/DATE, ресурслар…)</code>, <code>PRIMARY KEY (ўлчовлар, ой)</code>. Опт-ин: <code>totals: {enabled: true}</code> YAML'да; ёқилмаса ҳеч нарса яратилмайди.
+</li><li><strong>Дельта янгилаш:</strong> ўтказишда ҳар ҳаракат учун <code>INSERT … ON CONFLICT (ўлчовлар, ой) DO UPDATE SET res = res + excluded.res</code>; Unpost'да ўчириладиган қаторлар (биз уларни ҳозир ҳам ўқиймиз) манфий дельта билан. Кортеж тарихини қайта ҳисоблаш йўқ.
+</li><li><strong>Лок:</strong> янги лок керак эмас — калит бўйича <code>Tx.Lock</code> ҳужжат транзакциясида олинган; итоги қатори ўша калитга тегишли.
+</li><li><strong>Ўқиш:</strong> <code>AsOf</code> ойидан олдинги ойлар итоги + ой думи ҳаракатлардан (OneBase схемаси); <strong>фильтр индексга тушади</strong> (equality) — OneBase'даги чекловсиз.
+</li><li><strong>Гибрид ўқиш:</strong> ҳар калит учун битта "жорий итоги" қатори (бутун йиғинди, дельта билан янгиланади — орқа сана билан ўтказишда ҳам фақат <code>+=</code>) ва ойлик айланма қаторлар. Жорий қолдиқ (ўтказиш назорати) — O(1); <code>as_of</code> қолдиқ ва айланма — ойлар + ой думи. Бу 1С'даги "жорий итоги" ғоясига яқин.
+</li><li><strong>Гранулярлик:</strong> ойлик айланма ёки ой чегарасидаги қолдиқ — иккаласининг нархи: айланма учун ўқишда O(ойлар); қолдиқ чегараси учун ўтказишда орқа сана "олдинги чегараларни силжитиш" (1С қилади). Тавсия: <strong>айланма (осон, дельта содда)</strong> + сиқиш (<code>rollup</code>) кейин.
+</li><li><strong>Аниқ decimal:</strong> SQLite'да ресурс бутун сон (масштаб бўйича), PG <code>NUMERIC</code>.
+</li><li><strong>Яхлитлик:</strong> <code>totals check</code> (итоги == ҳаракатлар йиғиндиси) ва <code>totals recalc</code> — OneBase'даги <code>doctor</code>га ўхшаш; тестларда инвариант: итоги йўли == лётда йўл, тасодифий ҳаракатлар устида.
+</li><li><strong>Ой чегараси:</strong> UTC ой калити (OneBase каби), <code>AsOf</code> ҳам UTC — вақт зонаси нозиқлиги ҳужжатлаштирилади.
+</li><li><strong>Регистр реквизитлари:</strong> калитга кирмайди, итоги ишлайверади (OneBase'дан фарқли).
+</li></ul>
+<h3>6.3 3-босқич (ихтиёрий) — сиқиш</h3>
+<p>"Свёртка" фақат ҳақиқий ҳажм муаммоси чиққанда: опорные ҳаракатлар + пост-чек + ўтказиш тақиқ санаси (OneBase 151 дизайнидан). Бизнинг append-only қоидамиз ва Unpost DELETE'нинг хавфсизлик шарти (<code>HasLaterMovement</code>) билан келишиш керак — алоҳида қарор.</p>
+<h3>6.4 Хавфлар</h3>
+<ul><li>Орқа сана билан ўтказиш ва Unpost итогини тўғри силжитиши — инвариант-тест ва <code>check</code>.
+</li><li>Итоги қатори ва ҳаракат ёзуви бир транзакцияда бўлиши шарт (Postgres ва SQLite'да ҳам).
+</li><li>Итоги ёқилганда мавжуд база учун бир марталик қайта қуриш (fingerprint орқали, OneBase каби).
+</li></ul>
+<h2>7. Очиқ саволлар (қарор Иброҳимдан)</h2>
+<ol><li>1-босқични (ListBalances + саҳифаланган ҳаракатлар) ҳозир қурамизми?
+</li><li>Итоги гранулярлиги: ойлик айланма (тавсия) ёки ой чегарасидаги қолдиқ?
+</li><li><code>_totals</code> ни қайси босқичда: ҳозир ёки ҳақиқий ҳажм муаммосидан кейин?
+</li><li>Сиқиш (свёртка) MVP'га кирадими?
+</li></ol>
+<h2>8. Манбалар (кодда текширилганлар)</h2>
+<ul><li><code>onebase/internal/storage/register.go</code> (<code>WriteMovements</code>, <code>writeMovementsInTx</code>, <code>GetBalances</code>, <code>GetMovements</code>)
+</li><li><code>onebase/internal/storage/register_totals.go</code>, <code>account_totals.go</code>
+</li><li><code>onebase/internal/query/query.go</code> (<code>genBalances</code>, <code>genBalancesFromTotals</code>, <code>genBalancesFromTotalsAtMoment</code>, <code>buildTotalsMomentSQL</code>, <code>hasFilterArg</code>)
+</li><li><code>onebase/internal/entityservice/service.go</code> (<code>totalsLockKeys</code>, <code>writeMovements</code>)
+</li><li><code>onebase/internal/ui/handlers_registers.go</code>, <code>internal/storage/settings.go</code>
+</li><li><code>onebase/Plans/05-virtual-tables.md</code>, <code>80-register-totals.md</code>, <code>111-scalability-review.md</code>, <code>151-database-rollup.md</code>
+</li><li><code>onebase/docs/features.md</code> ("Итоги регистров")
+</li><li><code>https://infostart.ru/1c/articles/2694204/</code> (умумий таништирув)
+</li></ul>
+<hr>
+<h2>9. Чуқур таҳлил: сақлаш модели ва қолдиқ қатламлари (1.1–1.2 бўлимлар бўйича)</h2>
+<p>Бу бўлим OneBase қарорларини алоҳида-алоҳида "нима беради / нимага олиб келади / бизга нима" тарзида кўриб чиқади. Кодда текширилганлар <strong>[код]</strong> деб белгиланган. Хулоса ва тахминлар — <strong>[таҳлил]</strong>.</p>
+<h3>9.1 Ишора модели: <code>вид_движения</code> (мусбат сон + йўналиш) ёки ишорали ресурс</h3>
+<div class="tw"><table><thead><tr><th></th><th>OneBase</th><th>IRMOQ</th></tr></thead><tbody>
+<tr><td>Қаторда</td><td>ресурс одатда мусбат, йўналиш — матн устуни <code>вид_движения</code></td><td>ресурснинг ўзи ишорали (мусбат/манфий)</td></tr>
+<tr><td>Йиғинди</td><td><code>SUM(CASE WHEN вид_движения='Приход' THEN x ELSE -x END)</code></td><td><code>SUM(x)</code></td></tr>
+<tr><td>Йўналиш хатоси</td><td><code>ELSE -x</code>: <strong><code>Приход</code>дан бошқа ҳар қандай қиймат</strong> (<code>приход</code>, <code>Приход </code>, <code>Расход</code>) жимгина чиқим ҳисобланади <strong>[код]</strong></td><td>йўналиш матни йўқ, бундай хато бўлмайди</td></tr>
+<tr><td>"Приход/Расход айланма" ҳисоботи</td><td>Бор, 1С каби алоҳида</td><td><strong>Йўқ:</strong> фақат соф ўзгариш; <code>−5</code> чиқим ёки кирим сторноси эканини ажратиб бўлмайди</td></tr>
+</tbody></table></div>
+<p>Хулоса <strong>[таҳлил]</strong>:</p>
+<ol><li>OneBase моделининг қулайлиги — 1С билан мослик ва "кирим/чиқим айланмаси" ҳисоботлари. Нархи — ҳар йиғиндида <code>CASE</code> (индекс билан "фақат индекс" ўқиш қийин) ва ишора хатоси хавфи (<code>Plans/05</code> ўзи "легко содержат ошибки в знаках" деб ёзган). Итоги қуришда ҳам шу ишора қайта ишлатилади.
+</li><li>Бизнинг модел содда ва тез, итоги дельтаси тривиал (<code>+=</code>). Лекин "Приход/Расход айланмаси" талаби чиқса, у ёпилмайди: сторно билан оддий чиқим ажратилмайди.
+</li><li>Вариантлар (қарор керак): (а) ҳозирги модел, "приход = мусбатлар йиғиндиси, расход = манфийлар модуллари йиғиндиси" деб келишиш (сторно фарқи йўқолади); (б) ихтиёрий <code>direction</code> устуни, фақат ёқилган регистрда; (в) икки ресурс устуни (<code>қўшилди</code> / <code>айирилди</code>), соф ўзгариш = фарқи.
+</li><li>Тавсия: <strong>ҳозир (а)</strong>, чунки бизда бу талаб ҳали йўқ. Қарорни ҳужжатлаштириб қўямиз.
+</li></ol>
+<h3>9.2 "Ўчириб қайта ёзиш" ва итоги</h3>
+<ul><li>OneBase ўтказишда ҳужжатнинг барча ҳаракатларини ўчириб қайта ёзади <strong>[код]</strong>. Итогини тўғри янгилаш учун ўчиришдан <strong>олдин</strong> эски ўлчов кортежларини эслаб қолиш (<code>distinctDimTuples</code>) ва кейин қайта ҳисоблаш керак <strong>[код]</strong>. Яъни итоги қатлами "ўчириш-ёзиш" ҳодисасига ёпишган.
+</li><li>Бизда ўчириш фақат <code>Unpost</code>да, ўчириладиган қаторлар аниқ маълум. Дельта осон: ўчириладиган ҳар қатор учун <code>−қиймат</code>, қайта ўтказишда янги қаторлар учун <code>+қиймат</code>. Қайта ҳисоб керак эмас <strong>[таҳлил]</strong>.
+</li></ul>
+<h3>9.3 Учта қатлам ва бир нечта код йўли</h3>
+<p>OneBase'да қолдиқ бир неча жойда ҳисобланади <strong>[код]</strong>: (1) <code>query</code> қатлами (<code>genBalances</code>) — итоги бор бўлса тезкор йўл; (2) <code>GetBalances</code> (UI саҳифаси) — <strong>ҳар доим лётда</strong>, итогини ишлатмайди; (3) бухрегистр учун алоҳида генератор. Хавфлари <strong>[таҳлил]</strong>:</p>
+<ul><li>Битта саволга икки йўл: итоги йўли ва лётда йўл бир хил сон бермаса, UI ва ҳисобот ҳар хил қолдиқ кўрсатади. Шунинг учун улар "итоги == лётда" тестларига ва <code>doctor --check totals</code> га таянади.
+</li><li>UI саҳифаси итогидан фойдаланмагани учун итогининг фойдаси фақат ҳисобот ва скриптларда. Катта регистрда "Остатки" саҳифаси ҳамон секин.
+</li><li><strong>Бизга сабоқ:</strong> қолдиқнинг <strong>бир</strong> генератори бўлсин (<code>ListBalances</code> / <code>BatchGetBalances</code> ва ўтказиш назорати ҳам шундан), итоги эса шу генератор ичидаги оптимизация бўлсин, алоҳида йўл эмас.
+</li></ul>
+<h3>9.4 Ойлик айланма итоги: ҳақиқий фойда қачон</h3>
+<p>Итоги қатор сони ≈ (калитлар) × (фаол ойлар). Сиқиш нисбати = (ҳаракатлар сони) / (қатор сони) <strong>[таҳлил]</strong>:</p>
+<ul><li>Калитда ойига <strong>кўп ҳаракат</strong> бўлса (маҳсулот ойига юзлаб марта ҳаракатланади), итоги ҳаракатларни ўнлаб-юзлаб марта қисқартиради.
+</li><li>Калитда ойига <strong>1–2 ҳаракат</strong> бўлса, итоги жадвали ҳаракатлар жадвалидан деярли фарқ қилмайди. "Барча олдинги ойларни йиғиш" барибир кўп қатор бўлади, фойда кичик.
+</li><li><strong>Жорий қолдиқ</strong> (энг кўп сўраладиган, ўтказиш назорати) OneBase'да барча ойларни йиғади, O(ойлар). Битта "жорий итоги" қатори (гибрид, 6.2 бўлим) буни O(1) қилади.
+</li><li><code>Plans/80</code> бенчмарки "бухрегистр итоги ~150× тезроқ, 12k проводкада" кичик ҳажмда. Катта ҳажмда нисбат ўзгаради. Уни IRMOQ'да ўз ҳажмимизда ўлчаш керак.
+</li></ul>
+<h3>9.5 Ой чегараси ва вақт зонаси</h3>
+<p>OneBase ой калитини <strong>UTC</strong>да ҳисоблайди (<code>to_char(period AT TIME ZONE 'UTC', 'YYYY-MM')</code>, <code>strftime('%Y-%m', …)</code>) <strong>[код]</strong>. Ҳужжат санаси маҳаллий вақтда киритилиб, базага UTC'га ўтказилса, Тошкентда (UTC+5) 1 октябрь 02:00 ҳужжат UTC'да 30 сентябрга тушади ва ойлик айланма нотўғри ойга ёзилади <strong>[таҳлил, аниқ текширилмаган]</strong>.</p>
+<p>Бизда UI санани "devor soati" (wall-clock) сифатида <code>Z</code> билан ёзади (2026-09-14 қарори), яъни <code>period</code>нинг "ой"и фойдаланувчи кўрган сана билан бир хил. <code>_totals</code>да ой калити шу <code>period</code>нинг UTC ойи бўлса, вақт зонаси муаммоси йўқ. Бу қоидани <code>_totals</code> дизайнига ёзиб қўйиш керак.</p>
+<h3>9.6 Бухрегистр итоги</h3>
+<p><strong>OneBase тузилмаси [код]:</strong> <code>акк_&lt;Ном&gt;</code> жадвали: <code>period, регистратор, регистратор_тип, счётдт, счёткт, ресурслар, субконто1…N</code>. Индекслар: <code>(счётдт, period)</code>, <code>(счёткт, period)</code>, <code>(регистратор)</code>, <code>(счётдт, субконто1, period)</code> ва кредит учун худди шундай.</p>
+<p><strong>Муҳим фарқ — субконто:</strong> OneBase'да проводкада <strong>бир тўпламли</strong> <code>субконто1…N</code> бор ва у дебет ҳамда кредит учун <strong>умумий</strong> (итогини қуришда иккала "ярим" бир хил субконто устунларини ишлатади). 1С ва бизда эса дебет ва кредит учун <strong>алоҳида</strong> субконто қийматлари бор (<code>subconto_dt</code>, <code>subconto_ct</code>). Демак OneBase'да "Дт 62 (Контрагент) / Кт 90 (Номенклатура)" каби ҳар томонда турли субконто тури бўлган проводкани тўғри ифодалаш қийин <strong>[таҳлил, DDL ва <code>UNION ALL</code> ярмидан келиб чиқиб]</strong>.</p>
+<p><strong>Итоги: ҳар проводка = икки "ярим" [код].</strong> Дебет ярми ва кредит ярми алоҳида йиғилади, сальдо <code>Σ(Дт − Кт)</code>. Хавфлари <strong>[таҳлил]</strong>:</p>
+<ol><li>Янгилаш кортеж бўйича қайта ҳисоб. Ҳар проводка <strong>икки ҳисоб</strong> кортежига тегади. Оммавий ҳисоблар (<code>50 Касса</code>, <code>51 Ҳисоб-китоб счёти</code>) ҳар ўтказишда қайта сканланади, яъни энг иссиқ жойда энг қиммат амал.
+</li><li>Лок — <strong>бутун регистр</strong> (<code>account-totals|&lt;ном&gt;</code>), яъни барча проводкаларни ёзиш кетма-кет.
+</li><li>Калит <code>(счёт, субконто1…N, ой)</code>, N ҳисоб-регистр даражасида қатъий. Субконтосиз ҳисоблар учун калит қисми <code>NULL</code>. <code>NULL</code> билан гуруҳлаш ва индексни ҳисобга олиш керак.
+</li><li>Сиқиш ("свёртка") учун опорные проводкалар икки томонлама бўлиши шарт, шунинг учун OneBase ёрдамчи ҳисоб (<code>000</code>) ишлатади <strong>[код]</strong>. Бу бизга ҳам тегишли келажакдаги масала.
+</li></ol>
+<p><strong>Бизнинг ҳолат [код, <code>storage</code> / <code>api</code>]:</strong></p>
+<ul><li><code>ledger_&lt;Ном&gt;</code>: <code>debit_account</code>, <code>credit_account</code> (UUID), <code>subconto_dt</code>, <code>subconto_ct</code> (JSONB / матн), <code>period</code>, ресурслар.
+</li><li>Қолдиқ (<code>BatchGetLedgerBalances</code>) <strong>фақат ҳисоб бўйича</strong>: иккита <code>GROUP BY</code> ва <code>FULL OUTER JOIN</code>.
+</li><li><strong>Бўшлиқ:</strong> субконто бўйича қолдиқ ва оборотка ("контрагент бўйича 62-ҳисоб қолдиғи") <strong>йўқ</strong>. Бухгалтер учун бу асосий ҳисобот. Итоги ундан кейин, аввал шу қобилият керак.
+</li></ul>
+<p><strong><code>_totals</code> бухрегистр учун таклиф [таҳлил]:</strong></p>
+<ul><li>Калит: <code>(account_id, subconto_key, ой)</code>, ресурслар <code>дт</code> / <code>кт</code> алоҳида. Ҳар проводка <strong>икки қатор</strong> (дебет ва кредит томони) дельта билан.
+</li><li><code>subconto_key</code> — субконтонинг <strong>каноник матни</strong> (бизда каноник JSON аллақачон бор). Турли ҳисобларда турли тур бўлгани учун қатъий устунлар ярамайди. Тенглик фильтри (<code>контрагент = X</code>) индексдан ўтади. <strong>Қисман</strong> субконто фильтри (иккидан фақат биттаси) индексга тушмайди. PostgreSQL'да GIN, SQLite'да нормаллаштирилган жадвал керак бўлади.
+</li><li>Орқа сана ва Unpost регистрдагидек дельта. Лок ҳисоб бўйича (<code>ledger:</code> калитлари бизда аллақачон шундай).
+</li></ul>
+<h3>9.7 Хулоса ва қарор рўйхати</h3>
+<div class="tw"><table><thead><tr><th>#</th><th>Масала</th><th>OneBase</th><th>Тавсия (IRMOQ)</th></tr></thead><tbody>
+<tr><td>1</td><td>Ишора модели</td><td><code>вид_движения</code> + мусбат</td><td>Ишорали ресурс (ҳозирги). "Приход/расход айланма" талаби чиқса қайта кўриш</td></tr>
+<tr><td>2</td><td>Қолдиқ генератори</td><td>Бир неча йўл (<code>query</code> ва <code>GetBalances</code>)</td><td>Битта генератор, итоги унинг ичида</td></tr>
+<tr><td>3</td><td>Итоги мазмуни</td><td>Ойлик айланма</td><td>Ойлик айланма + "жорий итоги" қатори</td></tr>
+<tr><td>4</td><td>Янгилаш</td><td>Кортеж тарихини қайта ҳисоб</td><td>Дельта</td></tr>
+<tr><td>5</td><td>Лок</td><td>Бутун регистр</td><td>Калит бўйича (ҳозир ҳам шундай)</td></tr>
+<tr><td>6</td><td>Ой калити</td><td>UTC</td><td><code>period</code>нинг UTC ойи (wall-clock қоидаси билан)</td></tr>
+<tr><td>7</td><td>Бухрегистр субконто</td><td>Умумий <code>субконто1…N</code></td><td>Дт / Кт алоҳида, каноник калит</td></tr>
+<tr><td>8</td><td>Субконто бўйича қолдиқ</td><td>Бор (<code>субконто1</code> индекси)</td><td><strong>Ҳали йўқ. Аввал шуни қуриш керак</strong></td></tr>
+<tr><td>9</td><td>Сиқиш</td><td>Ёрдамчи ҳисоб орқали</td><td>Кечиктирилган</td></tr>
+</tbody></table></div>
+<p><strong>Очиқ саволлар (Иброҳимдан):</strong></p>
+<ol><li>Ишора моделини ҳозирги ҳолида қолдирамизми, ёки "приход/расход айланма"ни режага қўшамизми?
+</li><li>Бухрегистрда субконто бўйича қолдиқ (оборотно-сальдовая по субконто) — <code>ListBalances</code>дан олдин ёки кейин?
+</li></ol></main></body></html>

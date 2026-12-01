@@ -1,0 +1,20 @@
+kind: task
+name: FollowUp
+synonyms: {ru: "Связаться с контрагентом", uz-Cyrl: "Контрагент билан боғланиш", uz-Latn: "Kontragent bilan boğlaniş", en: "Follow up with a counterparty"}
+# Ichki topshiriq: `completed` (bajarilgan) engine tomonidan qo'shiladi. Kimga/muddat kabi maydonlar — oddiy maydonlar.
+header:
+  - name: title
+    synonyms: {ru: "Тема", uz-Cyrl: "Мавзу", uz-Latn: "Mavzu", en: "Subject"}
+    type: string
+    length: 120
+  - name: customer
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: priority
+    synonyms: {ru: "Приоритет", uz-Cyrl: "Устуворлик", uz-Latn: "Ustuvorlik", en: "Priority"}
+    type: enum
+    values: [low, normal, high]
+  - name: due
+    synonyms: {ru: "Срок", uz-Cyrl: "Муддат", uz-Latn: "Muddat", en: "Due"}
+    type: timestamp

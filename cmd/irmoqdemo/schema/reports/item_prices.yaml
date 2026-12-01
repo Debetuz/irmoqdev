@@ -1,0 +1,15 @@
+kind: report
+name: ItemPrices
+synonyms: {ru: "Цены товаров", uz-Cyrl: "Товарлар нархи", uz-Latn: "Tovarlar narxi", en: "Item prices"}
+title: Tovarlar narxi
+source: Catalog.Items
+columns: [title, price]
+sort:
+  - field: price
+    desc: true
+totals: [price]
+format:
+  - field: price
+    op: ge
+    value: "10000"
+    style: warn

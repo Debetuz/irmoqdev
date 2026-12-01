@@ -1,0 +1,9 @@
+kind: chart_of_accounts
+name: IFRS
+accounts:
+  - name: inventory
+    code: "1300"
+    title: Inventory
+  - name: payables
+    code: "2100"
+    title: Trade payables

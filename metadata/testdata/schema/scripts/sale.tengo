@@ -1,0 +1,19 @@
+// Sotuv: qoldiq prefetch qilingan snapshot'dan o'qiladi, jonli DB so'rovi yo'q.
+for row in doc.items {
+    have := get_balance("Stock", {warehouse: doc.warehouse, product: row.product}).quantity
+    if have < row.quantity {
+        fail("qoldiq yetarli emas", {product: row.product, have: have, need: row.quantity})
+    }
+    movements.Stock.add_expense({
+        warehouse: doc.warehouse,
+        product:   row.product,
+        quantity:  row.quantity,
+        amount:    row.quantity * row.price
+    })
+    movements.Sales.add_turnover({
+        product:   row.product,
+        warehouse: doc.warehouse,
+        quantity:  row.quantity,
+        revenue:   row.quantity * row.price
+    })
+}

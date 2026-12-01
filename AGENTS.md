@@ -1,0 +1,316 @@
+# AGENTS.md — IRMOQ
+
+This is the canonical, tool-agnostic instruction file for any AI coding
+agent working in this repository (Cursor, Google Antigravity/Gemini CLI,
+Codex, GitHub Copilot's coding agent, Devin, Windsurf, Aider, Claude Code,
+or any other). If your tool reads a different file (e.g. `CLAUDE.md`,
+`.cursorrules`, `GEMINI.md`), that file should point back here — this is
+where the rules live first. `CLAUDE.md` at the repo root carries the full,
+dated history of every architecture decision and *why* it was made; read
+it before any non-trivial change. This file is the short version: what you
+need to know before you touch code.
+
+## What this project is
+
+IRMOQ is a Go + Tengo + PostgreSQL/SQLite platform that reimplements
+1C:Enterprise's business logic (Metadata, Totals, Sequence numbering,
+Document Posting, dependency trees) as an open, AI-agent-friendly
+framework. Current state: eight Go libraries (`metadata`, `storage/postgres`,
+`storage/sqlite` — serverless single-file backend, see its README —
+`businesslogic`, `posting`, `document`, `api` — HTTP/JSON API, covers 6 of
+13 `kind:` types, see its README — and `standalone`, the embedded-schema
+single-file app that `cmd/irmoq-build` produces), plus a minimal built-in
+web UI (`api/ui/`, served at `/`, built at runtime from `GET /api/v1/metadata`
+— no build step, no JS framework, no npm; keep it that way).
+`cmd/irmoqdemo/` is a small CLI proving the metadata+storage libraries
+work end to end and cross-compiles cleanly to Windows. `cmd/irmoqapi/` runs
+the HTTP API against PostgreSQL or a single SQLite file.
+
+A deliberate goal of this project is that a non-programmer domain expert
+(an accountant, a financial controller) should be able to describe their
+own business rules to an AI coding agent and have it generate a correct,
+buildable extension of this repository — new YAML schema files and new
+Tengo scripts, following the conventions below. That is the reason for
+several of the rules in this file: they exist to make the repository
+*mechanically predictable* for an agent, not just for a human.
+
+## Build, test, verify
+
+```
+go build ./...
+go vet ./...
+gofmt -l .              # must print nothing
+go test -race ./...
+```
+
+Run all four after every change, before considering it done. To verify a
+Windows build still works (this must never break — see "Pure Go" below):
+
+```
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
+```
+
+PostgreSQL integration tests in `storage/postgres`, `document`, `posting`,
+and `api` auto-skip unless `IRMOQ_TEST_DATABASE_URL` is set — you don't
+need a live database to work on most of this repo. When it IS set, run
+`go test` with `-p 1` (e.g. `go test -race -p 1 ./...`): several packages'
+integration tests share ONE test database and each resets it with `DROP
+SCHEMA public CASCADE` at the start of every test — Go's default
+cross-package test parallelism can let two packages' resets race and wipe
+each other's tables mid-test, which is a test-harness artifact, not a
+product bug (confirmed 2026-09-09).
+
+`storage/sqlite` tests and the `TestSQLite_*` end-to-end tests in `api`
+need no database server and always run. On Windows without a C compiler
+`go test -race` is unavailable (the race detector needs cgo) — run the
+suite without `-race` there and say so in your report.
+
+## Rules that must never be broken
+
+1. **No float64 for money or quantities, anywhere.** All monetary/decimal
+   values are `github.com/shopspring/decimal`, passed across the Tengo
+   boundary as text or through the `businesslogic.Decimal` bridge type.
+   Never introduce a `float64` field or parameter for an amount.
+2. **Pure Go, no CGo — for the core and every default build.**
+   `CGO_ENABLED=0 GOOS=windows go build ./...` (no build tags) must ALWAYS
+   keep working and must NEVER require CGo. This is why the scripting engine
+   is Tengo (a pure-Go VM) and not something requiring a CGo bridge, and it
+   is why `metadata`/`storage`/`businesslogic`/`posting`/`api` — the core —
+   never import a CGo-requiring package.
+   **Scoped exception (2026-09-27, OneBase's `onebase-gui.exe` pattern):**
+   `launcher/window_webview.go`, gated by `//go:build webview`, wraps
+   `github.com/webview/webview_go` (Windows WebView2) to give
+   `cmd/irmoq-launcher` an optional native window instead of a browser tab.
+   This file is invisible to the default build tag set — plain `go build`,
+   `go vet`, and the Windows cross-compile check never see it, so rule 2's
+   guarantee for the DEFAULT build is untouched. It only compiles under an
+   explicit second build: `CGO_ENABLED=1 CC=<gcc path> go build -tags
+   webview -ldflags="-H windowsgui" ./cmd/irmoq-launcher` — which needs a
+   C compiler (MinGW-w64) present. `launcher/window_default.go` (no tag)
+   is the fallback used by every other build; `NativeWindowSupported()`
+   lets `cmd/irmoq-launcher` pick the right one at compile time without an
+   `if webview-build` conditional anywhere else. Do not add a second CGo
+   dependency without the same isolation (own build-tagged file, default
+   build unaffected, verified with a real GCC build before claiming it
+   works — "compiles as text" is not "runs").
+3. **Country- or business-specific rules are never hardcoded in Go.**
+   Chart of accounts, subconto types, calculation types, currencies —
+   all of it is declared by the user in YAML (structure) and optionally
+   Tengo (logic). `metadata` only knows *what* to store; `storage` only
+   knows *how*. If you find yourself adding a Go `switch` on a country or
+   industry name, stop — that belongs in a YAML/Tengo schema file instead.
+   The same goes for business checks such as "not enough stock": the
+   document script reads `balances.<Register>.get(dims)`, looks at
+   `operative` (document date is today, as in 1C) and calls `reject(msg)`;
+   Go only locks the keys it read and re-checks them before commit.
+   For FIFO-style reads of *all* rows under a partial key (e.g. every
+   batch of an item in a warehouse) use `balances.<Register>.list(filter)`;
+   the register must declare `lock_by: [dims...]` and the filter must cover
+   those dims, so every writer of that register takes the same lock
+   (see `configs/savdo/documents/sale.yaml`). Scripts also get
+   `document_id` and `period` (RFC3339) globals. Shared script code goes in
+   `modules/<name>.tengo` of the schema folder and is loaded with
+   `m := import("name")`; modules do not see script globals, pass values in.
+4. **Script syntax is Tengo, English-only.** No custom DSL, no
+   multi-language keyword aliasing. This was a deliberate, discussed
+   decision (see `CLAUDE.md`, "businesslogic paketi") — don't reopen it
+   without the project owner's explicit sign-off.
+5. **Code comments and error messages are written in Uzbek (Latin
+   script)** throughout the existing codebase, even though script/Go
+   keywords and identifiers are English. Match this convention in any
+   file you touch — don't switch existing Uzbek comments to English, and
+   don't write new comments in English in files that are otherwise Uzbek.
+   (This file, `AGENTS.md`, is the one intentional exception, since it
+   must be readable by tooling and contributors globally.)
+6. **Every `kind:` (metadata object type) follows the same four-stage
+   pipeline**: raw struct → `parseXxx()` (validation, errors collected,
+   never a single early panic) → `link()` (resolve references to
+   pointers) → `finalize()` (build O(1) lookup maps). Don't invent a
+   different pattern for a new kind.
+7. **Before adding a new top-level `kind:`**, check `CLAUDE.md`'s
+   "Yangi top-daraja `kind:` qo'shishdan OLDIN" checklist. Most new ideas
+   belong as a field/section on an *existing* kind, not a new one — this
+   keeps the "pay-as-you-go" cost model intact (a schema that doesn't use
+   a kind must incur zero runtime/schema cost for it).
+8. **Storage tables that are append-only stay append-only** (registers,
+   accounting registers — `storage/postgres/postgres.go`'s
+   `isAppendOnly()`). Never add an `UPDATE` path to these tables — that
+   part of the rule has no exception. Deletion is different: as of
+   2026-09-05 (a deliberate, discussed reversal of the original "storno
+   only" decision — see `CLAUDE.md`, "Unpost va Append-Only qoidasi"),
+   `storage.Tx.DeleteWhere` is allowed on these tables, but ONLY when
+   every condition targets `recorder_id`/`recorder_type` equality
+   (enforced by `assertDeleteAllowed` in `postgres.go`, not by caller
+   discipline). This exists solely to support `UnpostDocument` (the
+   `document` package) removing the rows a single document itself wrote.
+   Don't widen this — no broader `DeleteWhere` usage on these tables
+   without another explicit, discussed decision.
+9. **Document numbers are engine-assigned.** A document type that declares
+   `numbering:` gets its `number` column filled by `document.Create` inside
+   the same transaction (`Tx.NextNumber` — UPSERT on the shared
+   `irmoq_doc_numbers` counter). Callers never pass a number, and schemas
+   without `numbering:` get no column at all (pay-as-you-go). Numbers are
+   assigned at creation, as in 1C, so gaps are expected; a gapless,
+   posting-time sequence would be a separate, discussed decision.
+10. **Deletion is a mark, never a physical delete.** Catalog items and
+   documents are "deleted" by setting `deleted=true` (1C's deletion mark,
+   `document.SetDeletionMark` / `POST .../deletion-mark`); the row stays so
+   references keep working. Marking a posted document first unposts it in
+   the same transaction (all Unpost safety checks apply), and a marked
+   document cannot be posted (`posting.ErrMarkedForDeletion`). Lists hide
+   marked rows unless `include_deleted=true`. Physically purging marked
+   objects (with a reference check) is not built — don't add a `DELETE`
+   path for catalogs/documents without a discussed decision.
+11. **Chart of accounts follows the 1C model: predefined + user-added.**
+   Predefined accounts are declared in YAML (`name` is the script
+   identifier, deterministic UUID); an accountant adds more accounts at
+   runtime (`POST /api/v1/charts/{name}`), stored only in the database
+   (`predefined=false`, no `name`). Scripts reach an account by predefined
+   name, by code (`debit: "9410"`), or by ID from a document field typed
+   `ref: ChartOfAccounts.<Chart>`. Account knowledge at posting time comes
+   from the DATABASE (`posting.NewAccountResolver`), never from metadata
+   alone, and ledger lock keys use the account ID (Post and Unpost must
+   match). Sub-accounts may only be added under GROUP accounts (so a leaf a
+   script posts to never silently becomes a group); predefined accounts are
+   read-only at runtime (change them in YAML).
+12. **Accumulation register movements carry a direction (2026-09-19,
+   OneBase model, English names).** Every row has `movement_kind`
+   (`receipt` | `expense`, DB `CHECK`); scripts must pass it
+   (`movements.Stock.add({movement_kind: "expense", ...})`). The resource
+   value is stored as entered (normally positive, negative = storno), the
+   balance signs it by direction: `SUM(CASE WHEN movement_kind='receipt'
+   THEN x ELSE -x END)`. Never write a negative number to mean an expense;
+   reports over a register source show resources already signed. Changing
+   the stored format bumps `metadata.StorageFormat`, so old databases are
+   rejected with a clear "different schema version" error.
+13. **Register totals are an optimization, not a second source of truth
+   (2026-09-19).** `totals: {enabled: true}` on a balance register keeps a
+   monthly net-turnover table (`totals_<Name>`, UTC month key) updated by
+   delta in the same transaction as the movements. Balances are read by ONE
+   generator (`ListBalances`/`BatchGetBalances`); totals only replace the
+   "sum all movements" part with "prior months from totals + current month
+   tail". Never write to `totals_*` directly; call `Engine.ConfigureTotals`
+   at startup; repair with `irmoqapi -totals check|rebuild`. The same holds
+   for accounting registers (`totals:` in `kind: accounting_register`, table
+   `ltotals_<Name>`: account x subconto x month x debit/credit turnover,
+   read by the one "entry halves" generator behind `BatchGetLedgerBalances`
+   and `ListLedgerTurnover`).
+14. **The query language is read-only and layered (2026-09-20/23,
+   `docs/query_language.md`).** `query/` parses the text and resolves it
+   against the schema into a neutral `storage.PlanQuery`; backends generate
+   SQL from the plan (`storage/sqlgen` + dialects). Business logic never
+   sees SQL. There is no INSERT/UPDATE/DELETE/DDL — writes stay in
+   documents and posting. Three entry points share one path: `POST
+   /api/v1/query` (console), `kind: report` with `query:` instead of
+   `source:`, and `query.run(src, args)` inside a Tengo script (wired by
+   `posting`). Decimal parameters and results are exact text/`Decimal`,
+   never float. A script query runs BEFORE the transaction and takes no
+   locks — use `balances.<Register>.get(...)` for stock control, not
+   `query.run`.
+15. **Schema migration is scoped to Catalog/Document only (2026-09-26,
+   `storage/{postgres,sqlite}/migrate.go`).** Adding an optional `id:` (a
+   stable identifier, separate from `name`, validated by a looser
+   `[A-Za-z0-9_-]+` pattern) to a catalog attribute or a document
+   header/tabular-section field lets a later rename be applied as a real
+   `RENAME COLUMN` (data preserved) via `MigrateSchema`, called from
+   Konfigurator's "Play" (`POST /api/v1/configurator/reload`). Without
+   `id:`, a renamed field is treated as add-only and the old column is
+   orphaned (unchanged prior behavior). New tables and new columns (always
+   added `NULLABLE`, since existing rows have no value) work with or
+   without `id:`. Column DROP and type/RETYPE detection are NOT built —
+   if a field's type changes alongside a rename, the column keeps its OLD
+   type (surfaces as a DB error on the next incompatible write, not silent
+   corruption). Register/InformationRegister/ChartOfAccounts/
+   AccountingRegister DDL is explicitly OUT of migration's scope
+   (append-only, higher risk) — any change there still requires a new
+   database and Play still refuses it with 409.
+
+16. **HTTP services write through a buffer, never directly (2026-12-01,
+   `kind: http_service`, `/hs/<Service>/<path>`).** A handler script gets
+   `request` (method, path, params, query, body, user), `respond(status,
+   body)`, `query`, `constants`, `decimal`, `reject`, `log`, and the
+   buffers `catalogs.X.add({...})` / `documents.X.add({header, sections})`.
+   The buffers are written in ONE transaction after the script succeeds
+   (documents are created unposted). JSON numbers in the request body
+   reach the script as int64 (whole) or as the literal text (fractional) —
+   never float64. Access: role `http_services: {Service: [run]}` (admin
+   always); users with row restrictions are refused (the script can
+   `query` anything). Don't add direct storage access to the script.
+17. **Editions extend a base config, they don't copy it (2026-12-01, B40).**
+   A paid edition (e.g. a commercial layer over `configs/savdo`, kept in a
+   separate private repository and git-ignored here) is
+   a schema *layer*: `irmoqapi -overlay <dir>` / `irmoq-build -overlay <dir>`
+   load the base and the layer as one schema (same relative path in the
+   layer replaces the base file, everything else is added). Never fork the
+   base folder. To add posting logic to a base document, use
+   `kind: document_extension` (`extends: Sale`, `post_ledgers: [...]`,
+   `script_inline`): it runs after the base posting script in the same
+   context and gets `doc_movements` (the movements already written by the
+   base script, decimals as Decimal), so derived entries reuse the base
+   calculation (e.g. FIFO cost) instead of recomputing it. Its `post_*`
+   lists are merged into the document (unpost removes them too). In
+   overlay mode the Configurator is disabled; edit layer files directly.
+   An edition layer changes the name/release shown in "About" with a
+   tiny `kind: app_edition` file (`edition:` synonyms, `version:`) instead of
+   copying `app.yaml`; `kind: app` itself carries `vendor`, `version`,
+   `copyright`, `website`, `edition`.
+
+## Workflow discipline
+
+- Change one thing at a time, verify (`go build/vet/gofmt/test -race`),
+  then move to the next. Don't batch unrelated changes into one commit.
+- Don't implement a new architecture direction or a new top-level `kind:`
+  speculatively. If the right design isn't already settled in `CLAUDE.md`,
+  that's a sign to ask the project owner rather than guess — this project
+  is deliberately built by confirming scope before writing code for any
+  genuine fork in the design.
+- Update `CLAUDE.md` (and the relevant package `README.md`) in the same
+  change that makes a design decision real. An undocumented decision is
+  not considered finished here.
+- Commit messages and PR descriptions may be in Uzbek or English; code
+  itself follows rule 5 above regardless.
+- Platform version lives in `version/version.go` (semver). When a set of
+  user-visible platform features is finished, bump MINOR (fixes: PATCH),
+  add the section to `CHANGELOG.md` (the test in `version/` checks it) and
+  tag `vX.Y.Z`. The schema hash shown in the UI is the *configuration*
+  version, not the platform version.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `metadata/` | Schema loader/registry — YAML → validated, linked object model. Read `metadata/README.md`. |
+| `storage/`, `storage/postgres/` | Neutral storage contract + PostgreSQL DDL/CRUD backend. Read `storage/README.md`. |
+| `storage/sqlite/` | Second backend (serverless, single file — the standalone `.exe` path), `modernc.org/sqlite` (pure Go). Same `storage.Engine` contract, with deliberate differences forced by SQLite's type system (decimal columns: equality filters only, no ORDER BY; `Tx.Lock` is a no-op under `BEGIN IMMEDIATE`) — read `storage/sqlite/README.md` before relying on it. |
+| `businesslogic/` | Tengo script execution: decimal arithmetic, register movements. Read `businesslogic/README.md`. |
+| `posting/` | PostDocument orchestration (prefetch → Tengo → lock → commit, Smart Retry) — ties `businesslogic` and `storage` together. Read `posting/README.md`. |
+| `document/` | Document Lifecycle: Create/Update/Unpost — storage-only, no Tengo. Peer to `posting`, not a layer on top of it. Read `document/README.md`. |
+| `api/` | HTTP/JSON API — thin layer on top of `metadata`+`storage/postgres`+`businesslogic`+`posting`+`document`. Covers 12 of 13 `kind:` types (2026-10-02: also Task, Processor, ChartOfCharacteristics as a field type, ChartOfCalculations + CalculationRegister, ChartOfAccountsMapping runtime; only `subconto_type` is a dictionary) — the ones with real storage backing (Catalog, Register, Document, ChartOfAccounts, AccountingRegister, InformationRegister — the last without `audit_trail`) — read `api/README.md` and its `doc.go` before assuming an endpoint exists. Also serves `/configurator` (2026-09-18): a schema-editing dev tool, separate from the runtime UI, that reads/writes the same YAML files (not a runtime metadata store) and works only with `Server.SchemaDir` set (`cmd/irmoqapi -schema`, not `standalone`). Catalog/Document YAML may carry an optional presentation-only `form:` section (header field groups, tabular column order — `metadata/form.go`), edited from the configurator's form designer; it never affects storage. Reports (`kind: report`, 2026-09-18, `metadata/report.go`, `api/reports.go`) are read-only definitions over one source (Register/Catalog/Document/InformationRegister) with `group_by`/`totals`/`sort`/`format`; grouping and decimal sums run server-side in Go with exact decimals — no tables, no storage contract change. Documents may also declare `print_forms:` (structured, no HTML templates — printing/PDF goes through the browser). UI text is translated via key catalogs (`api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json`, English is the source; `api/i18n_test.go` enforces identical keys/placeholders); extra languages are packs `<schema>/i18n/<tag>.json`; default language `-lang` (ru). Business names (documents, fields, reports, dashboards) carry `synonyms: {ru: .., uz-Cyrl: .., uz-Latn: .., en: ..}` (1C "Synonym"; documents also `section_synonyms:` and `state_synonyms:`, enum fields `value_synonyms:`) — display-only, chain language -> en -> title -> identifier; identifiers are never translated (`metadata/synonyms.go`, `lbl()` in `api/ui/app.js`). API errors carry a stable `code` (`classify` in `api/response.go`); the UI shows the translated `err.<code>` headline — add new codes to `errorCodes` and all 4 catalogs. `kind: dashboard` (2026-09-18) is a list of widgets that each call an existing report (table / chart / single total) — no logic of its own. |
+| `cmd/irmoqdemo/` | Small demo binary proving `metadata`+`storage` work end to end. Its `schema/` subfolder doubles as a real, working example of a *user* schema repository — including `schema/AGENTS.md`, the accountant-facing rules template (narrower than this file, no Go). |
+| `cmd/irmoqapi/` | Runs the `api` package's HTTP server against PostgreSQL or a SQLite file (`-schema`, `-backend postgres\|sqlite`, `-db`, `-addr`, `-apply-ddl` flags). |
+| `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run, refuses a file created with a different schema version) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |
+| `cmd/irmoq-build/` | `irmoq-build -schema <dir> [-check] [-out X.exe]`: validates a user schema folder and compiles it into a standalone binary (temp module with `go:embed` + `replace` to this repo, `CGO_ENABLED=0 go build`). The generated `main.go` is five lines on purpose — keep logic in `standalone`. |
+| `launcher/`, `cmd/irmoq-launcher/` (2026-09-18) | Multi-base manager, the 1C "list of infobases" equivalent — lists bases (schema dir + backend + address) in `~/.irmoq/launcher.json`, starts/stops each as a child `irmoqapi` process via `os/exec`, status via HTTP health-check (`GET /api/v1`) not PID tracking. Standalone tool — imports neither `api` nor `standalone`. Read the Launcher section in `CLAUDE.md`. |
+| `CLAUDE.md` | Full, dated decision log — the authoritative "why" behind every rule above. |
+
+## Producing a runnable binary
+
+`go build ./cmd/irmoqdemo` (or `GOOS=windows GOARCH=amd64 go build
+./cmd/irmoqdemo` for a `.exe`) is the reference pattern for "compile this
+repo into something a non-programmer can double-click." Any new
+schema-only extension (new `catalogs/*.yaml`, `documents/*.yaml`, etc.)
+should still build with the exact same one-line command — if it doesn't,
+that's a bug in the extension, not a reason to change the build process.
+
+For an accountant-facing binary with the schema baked in, use
+`go run ./cmd/irmoq-build -schema <schema dir> -out MyAccounting.exe`
+(needs a Go toolchain and this repository on the machine; `-check` only
+validates). The result needs no database server — see
+`standalone/README.md`.
+
+The HTTP/JSON API (`api/`, `cmd/irmoqapi/`) now exists — see `api/README.md`.
+It covers 12 of 13 `kind:` types (all except the `subconto_type` dictionary) . There is still no web/
+Telegram-bot integration — if you are asked to add one, the intended shape
+(per `CLAUDE.md`'s deferred items) is a website, a Telegram bot, or
+anything else as a thin client calling this one API — not bespoke
+per-channel logic inside this repository.

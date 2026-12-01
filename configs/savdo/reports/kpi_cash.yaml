@@ -1,0 +1,6 @@
+kind: report
+name: KpiCash
+synonyms: {ru: "Денежные средства, итого", uz-Cyrl: "Пул маблағлари, жами", uz-Latn: "Pul mablağlari, jami", en: "Cash, total"}
+query: |
+  SELECT COALESCE(SUM(c.amount_balance), 0) AS total
+  FROM Register.Cash.Balance(NULL) AS c

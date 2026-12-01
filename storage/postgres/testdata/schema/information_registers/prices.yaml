@@ -1,0 +1,14 @@
+kind: information_register
+name: Prices
+# periodic ko'rsatilmagan -> standart true: har sana uchun narx append-only,
+# SliceLast "muayyan sana holatidagi narx"ni oladi (2026-09-14).
+dimensions:
+  - name: item
+    type: ref
+    ref: Catalog.Items
+
+fields:
+  - name: price
+    type: decimal
+    precision: 18
+    scale: 2

@@ -1,0 +1,8 @@
+kind: catalog
+name: Units
+synonyms: {ru: "Единицы измерения", uz-Cyrl: "Ўлчов бирликлари", uz-Latn: "Ölçov birliklari", en: "Units of measure"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 50

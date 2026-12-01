@@ -1,0 +1,13 @@
+kind: processor
+name: BulkPriceUpdate
+
+params:
+  - name: percent
+    type: decimal
+    precision: 5
+    scale: 2
+  - name: warehouse
+    type: ref
+    ref: Catalog.Warehouses
+
+script: scripts/bulk_price_update.tengo

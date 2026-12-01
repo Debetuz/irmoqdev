@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: irmoq
+          POSTGRES_PASSWORD: irmoq
+          POSTGRES_DB: irmoq_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U irmoq" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      IRMOQ_TEST_DATABASE_URL: postgres://irmoq:irmoq@127.0.0.1:5432/irmoq_test?sslmode=disable
+      CGO_ENABLED: "1" # faqat -race uchun; dasturning o'zi CGO'siz yig'iladi (pastga qarang)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build / vet / gofmt
+        run: |
+          go build ./...
+          go vet ./...
+          test -z "$(gofmt -l api businesslogic cmd document launcher metadata posting standalone storage query transfer internal)"
+      - name: Pure Go tekshiruvi (CGO yo'q, Windows)
+        run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
+      # Bir nechta paket bitta test bazasini ulashadi: -p 1 (AGENTS.md "Build, test, verify").
+      - name: testlar
+        run: go test -race -count=1 -p 1 ./...

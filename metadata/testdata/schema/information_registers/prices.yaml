@@ -1,0 +1,16 @@
+kind: information_register
+name: Prices
+# periodic ko'rsatilmagan -> standart true (append-only, get_slice_last())
+dimensions:
+  - name: item
+    type: ref
+    ref: Catalog.Items
+
+fields:
+  - name: price
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: currency
+    type: string
+    length: 3

@@ -1,0 +1,16 @@
+kind: information_register
+name: ExchangeRates
+# periodic ko'rsatilmagan -> standart true: har sana uchun kurs append-only
+# saqlanadi (tarix tabiiy saqlanadi), get_slice_last() "muayyan sana holatidagi
+# kurs"ni oladi. Multi-valyuta core andozasi — Catalog.Currencies bilan birga
+# (CLAUDE.md, "Ochiq ziddiyatlar" #6).
+dimensions:
+  - name: currency
+    type: ref
+    ref: Catalog.Currencies
+
+fields:
+  - name: rate
+    type: decimal
+    precision: 18
+    scale: 6 # ba'zi juftliklar uchun (masalan UZS/JPY) 2 xonali aniqlik yetmaydi
