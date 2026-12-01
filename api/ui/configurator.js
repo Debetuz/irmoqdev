@@ -232,6 +232,158 @@ async function showVersions() {
   await render();
 }
 
+// ---------------------------------------------------------------------------
+// Veb-otladchik (B53): o'tkazish skripti yoki ishlovni qadamlab bajarish. Bajarish "quruq" -
+// bazaga hech narsa yozilmaydi. Qator raqamiga bosish - to'xtash nuqtasi, o'ng tugma - shart.
+async function openDebugger(kind, name, obj) {
+  const overlay = el("div", { class: "cfg-overlay" });
+  const box = el("div", { class: "cfg-modal dbg-modal" });
+  overlay.append(box);
+  let alive = true, sid = null, hotkeys = null;
+  const close = async () => {
+    alive = false;
+    document.removeEventListener("keydown", hotkeys);
+    if (sid) { try { await api("POST", "/api/v1/configurator/debug/" + sid + "/command", { op: "stop" }); } catch (_) {} }
+    overlay.remove();
+  };
+  document.body.append(overlay);
+  let source = "";
+  try { source = (await api("GET", "/api/v1/configurator/debug/source?kind=" + kind + "&name=" + encodeURIComponent(name))).source || ""; }
+  catch (err) { box.replaceChildren(el("p", { class: "err pad" }, err.message)); return; }
+  const lines = source.replace(/\n$/, "").split("\n");
+  const bps = new Map(); // qator -> shart
+  const lineRows = [];
+  const srcTable = el("table", { class: "dbg-src" });
+  const paintBp = (i) => {
+    const td = lineRows[i].firstChild;
+    td.className = "dbg-ln" + (bps.has(i + 1) ? (bps.get(i + 1) ? " dbg-bp dbg-cond" : " dbg-bp") : "");
+    td.title = bps.get(i + 1) || "";
+  };
+  const sendBps = async () => {
+    if (!sid) return;
+    try { await api("POST", "/api/v1/configurator/debug/" + sid + "/command", { op: "breakpoints", breakpoints: bpList() }); } catch (_) {}
+  };
+  const bpList = () => [...bps].map(([line, condition]) => ({ line, condition }));
+  lines.forEach((text, i) => {
+    const ln = el("td", { class: "dbg-ln" }, String(i + 1));
+    ln.addEventListener("click", () => { if (bps.has(i + 1)) bps.delete(i + 1); else bps.set(i + 1, ""); paintBp(i); sendBps(); });
+    ln.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      const c = prompt(t("cfg.debug_cond"), bps.get(i + 1) || "");
+      if (c === null) return;
+      bps.set(i + 1, c.trim()); paintBp(i); sendBps();
+    });
+    const tr = el("tr", null, ln, el("td", { class: "dbg-code" }, text || " "));
+    lineRows.push(tr);
+    srcTable.append(tr);
+  });
+
+  // Kirish: hujjat tanlash yoki ishlov parametrlari.
+  let input;
+  if (kind === "document") {
+    input = el("select", { class: "dbg-input" });
+    try {
+      const docs = await api("GET", "/api/v1/documents/" + encodeURIComponent(name) + "?limit=100&order=desc");
+      for (const d of docs) input.append(el("option", { value: d.id }, (d.number || d.id) + (d.posted ? " ✓" : "")));
+      if (!docs.length) input.append(el("option", { value: "" }, t("cfg.debug_no_docs")));
+    } catch (err) { input.append(el("option", { value: "" }, err.message)); }
+  } else {
+    const tmpl = {};
+    for (const f of (obj && obj.fields) || []) tmpl[f.name] = f.type === "int" ? 0 : f.type === "bool" ? false : "";
+    input = el("textarea", { class: "dbg-input", rows: "4", spellcheck: "false" });
+    input.value = JSON.stringify(tmpl, null, 2);
+  }
+  const onEntry = el("input", { type: "checkbox" });
+  const status = el("div", { class: "dbg-status muted" });
+  const vars = el("div", { class: "dbg-vars" });
+  const evalIn = el("input", { type: "text", class: "dbg-eval", placeholder: "qty * decimal(row.price)" });
+  const evalOut = el("pre", { class: "dbg-evalout" });
+  const result = el("pre", { class: "dbg-result" });
+  const btn = (key, op, hot) => el("button", { type: "button", title: hot || "" , onclick: () => command(op) }, t(key));
+  const startBtn = el("button", { type: "button", class: "play" }, t("cfg.debug_start"));
+  const contBtn = btn("cfg.debug_continue", "continue", "F5");
+  const stepBtn = btn("cfg.debug_step", "step", "F10");
+  const stopBtn = btn("cfg.debug_stop", "stop");
+  const setButtons = (st) => {
+    const paused = st === "paused", running = st === "running";
+    startBtn.disabled = paused || running;
+    contBtn.disabled = stepBtn.disabled = !paused;
+    stopBtn.disabled = !(paused || running);
+    evalIn.disabled = !paused;
+  };
+  setButtons("");
+  const mark = (line) => {
+    for (const tr of lineRows) tr.classList.remove("dbg-cur");
+    if (line && lineRows[line - 1]) { lineRows[line - 1].classList.add("dbg-cur"); lineRows[line - 1].scrollIntoView({ block: "nearest" }); }
+  };
+  const render = (st) => {
+    setButtons(st.status);
+    status.textContent = t("cfg.debug_st_" + st.status) + (st.line ? " - " + t("cfg.debug_line", { n: st.line }) : "") + (st.note ? " (" + st.note + ")" : "");
+    status.className = "dbg-status " + (st.status === "error" ? "err" : st.status === "done" ? "ok" : "muted");
+    mark(st.status === "paused" ? st.line : 0);
+    vars.replaceChildren(st.vars && st.vars.length
+      ? el("table", { class: "cfg-table" }, el("tbody", null, st.vars.map((v) => el("tr", null, el("td", { class: "k" }, v.name), el("td", { class: "muted" }, v.type), el("td", { class: "dbg-val" }, v.value)))))
+      : "");
+    if (st.status === "error") result.textContent = st.error || "";
+    else if (st.status === "done") result.textContent = t("cfg.debug_result") + "\n" + JSON.stringify(st.result, null, 2);
+    else if (st.status === "stopped") result.textContent = "";
+  };
+  const poll = async (since) => {
+    while (alive && sid) {
+      let st;
+      try { st = await api("GET", "/api/v1/configurator/debug/" + sid + "?since=" + since); }
+      catch (err) { status.textContent = err.message; setButtons(""); return; }
+      since = st.version;
+      render(st);
+      if (["done", "error", "stopped"].includes(st.status)) { sid = null; return; }
+    }
+  };
+  async function command(op) {
+    if (!sid) return;
+    try { await api("POST", "/api/v1/configurator/debug/" + sid + "/command", { op }); }
+    catch (err) { status.textContent = err.message; }
+  }
+  startBtn.addEventListener("click", async () => {
+    const body = { kind, name, breakpoints: bpList(), stop_on_entry: onEntry.checked };
+    if (kind === "document") {
+      if (!input.value) return;
+      body.id = input.value;
+    } else {
+      try { body.params = JSON.parse(input.value || "{}"); } catch (err) { status.textContent = err.message; return; }
+    }
+    result.textContent = ""; evalOut.textContent = "";
+    try { sid = (await api("POST", "/api/v1/configurator/debug", body)).id; }
+    catch (err) { status.textContent = err.message; status.className = "dbg-status err"; return; }
+    poll(0);
+  });
+  evalIn.addEventListener("keydown", async (e) => {
+    if (e.key !== "Enter" || !sid) return;
+    try { const v = await api("POST", "/api/v1/configurator/debug/" + sid + "/eval", { expr: evalIn.value }); evalOut.textContent = v.value + "  (" + v.type + ")"; }
+    catch (err) { evalOut.textContent = err.message; }
+  });
+  // F5/F10 - butun sahifada (maydon o'chirilganda fokus body'ga o'tadi), oyna yopilganda olib tashlanadi.
+  hotkeys = (e) => {
+    if (e.key === "F5") { e.preventDefault(); command("continue"); }
+    else if (e.key === "F10") { e.preventDefault(); command("step"); }
+  };
+  document.addEventListener("keydown", hotkeys);
+  overlay.tabIndex = -1;
+  box.replaceChildren(
+    el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.debug") + ": " + name), el("button", { type: "button", onclick: close }, "✕")),
+    el("p", { class: "muted pad" }, t("cfg.debug_hint")),
+    el("div", { class: "dbg-body" },
+      el("div", { class: "dbg-left" }, srcTable),
+      el("div", { class: "dbg-right" },
+        el("label", null, kind === "document" ? t("cfg.debug_doc") : t("cfg.debug_params")), input,
+        el("label", { class: "dbg-check" }, onEntry, " ", t("cfg.debug_on_entry")),
+        el("div", { class: "dbg-btns" }, startBtn, contBtn, stepBtn, stopBtn),
+        status,
+        el("h4", null, t("cfg.debug_vars")), vars,
+        el("h4", null, t("cfg.debug_eval")), evalIn, evalOut,
+        result)));
+  overlay.focus();
+}
+
 // packProgram - joriy sxemani tayyor dasturga qadoqlaydi (POST /api/v1/configurator/pack). Avval
 // saqlanmagan o'zgarishlar bo'lsa ogohlantiriladi: qadoq diskdagi fayllardan tuziladi.
 async function packProgram() {
@@ -412,6 +564,10 @@ async function showProps(kind, name) {
     if (kind === "report") {
       $props.append(el("div", { class: "pad" },
         el("button", { type: "button", class: "fd-open-btn", onclick: () => openReportDesigner(name) }, t("cfg.open_report_designer"))));
+    }
+    if (kind === "document" || kind === "processor") {
+      $props.append(el("div", { class: "pad" },
+        el("button", { type: "button", class: "fd-open-btn", onclick: () => openDebugger(kind, name, obj) }, t("cfg.debug"))));
     }
   } catch (err) {
     $props.replaceChildren(el("p", { class: "muted pad err" }, err.message));

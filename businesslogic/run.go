@@ -82,6 +82,8 @@ type ScriptContext struct {
 	// Prior (B40, 2026-12-01) — hujjat kengaytmasi skripti uchun: asos skript (va oldingi kengaytmalar)
 	// natijasi; berilsa skriptga `doc_movements` global'i qo'shiladi (qarang extension.go).
 	Prior *RunResult
+	// Debug (B53) - veb-otladchik sessiyasi: berilsa skript asboblanadi (qarang debug.go).
+	Debug Debugger
 }
 
 // RunResult — bitta skript ijrosining natijasi.
@@ -159,7 +161,17 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 		return nil, fmt.Errorf("businesslogic: Run: reg (SchemaRegistry) nil bo'lishi mumkin emas")
 	}
 
-	s := newScript(reg, script)
+	globals := []string{"header", "prefetch", "constants", "document_id", "period", "operative"}
+	for name := range ctx.Sections {
+		globals = append(globals, name)
+	}
+	if ctx.Prior != nil {
+		globals = append(globals, "doc_movements")
+	}
+	s, limit, err := prepareDebug(reg, script, globals, ctx.Debug)
+	if err != nil {
+		return nil, fmt.Errorf("businesslogic: Run: %w", err)
+	}
 
 	header := ctx.Header
 	if header == nil {
@@ -254,7 +266,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 		return nil, fmt.Errorf("businesslogic: Run: calculations global'ini qo'shib bo'lmadi: %w", err)
 	}
 
-	if _, err := runScript(nil, s, ScriptTimeout); err != nil {
+	if _, err := runScript(nil, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: skript ijrosida xato: %w", err)
 	}
 

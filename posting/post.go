@@ -210,31 +210,9 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// so'raydigan shakli: o'qilgan har bir kalit reads'da qoladi, 4-qadamda
 	// qulflanadi va 5-qadamda qayta tekshiriladi (Prefetch bilan bir xil
 	// kafolat, lekin skript kalitlarni oldindan e'lon qilmaydi).
-	consts, err := LoadConstants(ctx, reg, store)
+	sctx, reads, lreads, err := scriptContext(ctx, reg, store, in, scriptPrefetch)
 	if err != nil {
-		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
-	}
-	reads := newBalanceReads(ctx, reg, store)
-	// Hisoblar (2026-09-18) — bazadagi hisoblar rejasidan: oldindan belgilangan
-	// va buxgalter dasturda qo'shgan hisoblar birdek (qarang accounts.go).
-	accounts := newDBAccounts(ctx, reg, store)
-	lreads := newLedgerReads(ctx, reg, store, accounts)
-	sctx := businesslogic.ScriptContext{
-		Header:         in.Header,
-		Sections:       in.Sections,
-		Prefetch:       scriptPrefetch,
-		Balances:       reads.read,
-		BalanceLists:   reads.list,
-		BalancesAt:     reads.readAt,
-		LedgerBalances: lreads.read,
-		Operative:      in.Operative,
-		DocumentID:     in.DocumentID,
-		Constants:      consts,
-		Period:         in.Period,
-		Accounts:       accounts.resolve,
-		// So'rov tili (2026-09-23): tranzaksiyadan OLDIN o'qiydi, qulflanmaydi —
-		// qarang query.go (qoldiq nazorati uchun `balances` ishlatiladi).
-		Query: newScriptQuery(ctx, reg, store),
+		return nil, false, err
 	}
 	res, err := engine.Run(reg, in.Document.TengoScript, sctx)
 	// Hujjat kengaytmalari (B40, 2026-12-01): asos skriptdan keyin, xuddi shu kontekstda, nom tartibida;
@@ -839,4 +817,35 @@ func buildCalcRecords(in Input, calcs []businesslogic.CalcEntry) (map[string][]s
 		out[c.Register] = append(out[c.Register], storage.Record{Table: postgres.CalcRegisterTable(c.Register), ID: id.String(), Fields: fields})
 	}
 	return out, nil
+}
+
+// scriptContext - o'tkazish skripti konteksti (B53: otladchik ham shundan foydalanadi).
+func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, in Input, scriptPrefetch map[string]interface{}) (businesslogic.ScriptContext, *balanceReads, *ledgerReads, error) {
+	consts, err := LoadConstants(ctx, reg, store)
+	if err != nil {
+		return businesslogic.ScriptContext{}, nil, nil, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+	}
+	reads := newBalanceReads(ctx, reg, store)
+	// Hisoblar (2026-09-18) — bazadagi hisoblar rejasidan: oldindan belgilangan
+	// va buxgalter dasturda qo'shgan hisoblar birdek (qarang accounts.go).
+	accounts := newDBAccounts(ctx, reg, store)
+	lreads := newLedgerReads(ctx, reg, store, accounts)
+	sctx := businesslogic.ScriptContext{
+		Header:         in.Header,
+		Sections:       in.Sections,
+		Prefetch:       scriptPrefetch,
+		Balances:       reads.read,
+		BalanceLists:   reads.list,
+		BalancesAt:     reads.readAt,
+		LedgerBalances: lreads.read,
+		Operative:      in.Operative,
+		DocumentID:     in.DocumentID,
+		Constants:      consts,
+		Period:         in.Period,
+		Accounts:       accounts.resolve,
+		// So'rov tili (2026-09-23): tranzaksiyadan OLDIN o'qiydi, qulflanmaydi —
+		// qarang query.go (qoldiq nazorati uchun `balances` ishlatiladi).
+		Query: newScriptQuery(ctx, reg, store),
+	}
+	return sctx, reads, lreads, nil
 }

@@ -23,6 +23,8 @@ type Server struct {
 	Reg   *metadata.SchemaRegistry
 	Store storage.Engine
 
+	debug debugRegistry // B53: veb-otladchik sessiyalari
+
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
 
@@ -134,6 +136,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/versions", s.withAuth(s.handleVersionsCreate))
 	mux.HandleFunc("GET /api/v1/configurator/versions/{id}/diff", s.withAuth(s.handleVersionsDiff))
 	mux.HandleFunc("POST /api/v1/configurator/versions/{id}/rollback", s.withAuth(s.handleVersionsRollback))
+	mux.HandleFunc("POST /api/v1/configurator/debug", s.withAuth(s.handleDebugStart)) // B53: veb-otladchik
+	mux.HandleFunc("GET /api/v1/configurator/debug/source", s.withAuth(s.handleDebugSource))
+	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}", s.withAuth(s.handleDebugState))
+	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/command", s.withAuth(s.handleDebugCommand))
+	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/eval", s.withAuth(s.handleDebugEval))
 	// Interfeys tillari (2026-09-19) — autentifikatsiyasiz: parol so'rovi ham tarjima qilinadi.
 	mux.HandleFunc("GET /api/v1/i18n", s.handleI18nIndex)
 	mux.HandleFunc("GET /api/v1/i18n/{file}", s.handleI18nCatalog)

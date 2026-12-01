@@ -155,3 +155,23 @@ body {
 .cfg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .cfg-table td { padding: 6px 10px; border-bottom: 1px solid #333; }
 .cfg-diff { margin: 0; padding: 10px 14px; font-size: 12px; white-space: pre-wrap; max-height: 45vh; overflow: auto; }
+
+/* Veb-otladchik (B53) */
+.dbg-modal { width: min(1200px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.dbg-body { display: flex; gap: 12px; min-height: 0; flex: 1; padding: 0 12px 12px; }
+.dbg-left { flex: 3; overflow: auto; border: 1px solid var(--line, #ccc); max-height: 70vh; }
+.dbg-right { flex: 2; display: flex; flex-direction: column; gap: 6px; overflow: auto; max-height: 70vh; min-width: 280px; }
+.dbg-src { border-collapse: collapse; font-family: Consolas, "Courier New", monospace; font-size: 12px; width: 100%; }
+.dbg-src td { padding: 0 6px; white-space: pre; vertical-align: top; }
+.dbg-ln { text-align: right; color: #888; cursor: pointer; user-select: none; width: 3em; border-right: 1px solid var(--line, #ccc); }
+.dbg-ln.dbg-bp { background: #d33; color: #fff; }
+.dbg-ln.dbg-cond { background: #e88b00; }
+.dbg-src tr.dbg-cur td.dbg-code { background: rgba(255, 200, 0, 0.32); }
+.dbg-input { width: 100%; font-family: Consolas, monospace; }
+.dbg-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.dbg-check { font-size: 12px; }
+.dbg-val { font-family: Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+.dbg-eval { width: 100%; font-family: Consolas, monospace; }
+.dbg-evalout, .dbg-result { margin: 0; white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; }
+.dbg-status.ok { color: #1a7f37; }
+.dbg-status.err { color: #c62828; }

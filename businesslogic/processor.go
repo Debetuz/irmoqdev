@@ -39,6 +39,7 @@ type ProcessorContext struct {
 	Params    map[string]interface{}
 	Query     QueryRunner
 	Constants map[string]interface{} // 2026-12-01, qarang ScriptContext.Constants
+	Debug     Debugger               // B53, qarang ScriptContext.Debug
 }
 
 // ProcessorResult — ishlov natijasi.
@@ -152,7 +153,10 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if reg == nil || ctx.Processor == nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: reg va Processor majburiy")
 	}
-	s := newScript(reg, ctx.Processor.TengoScript)
+	s, limit, err := prepareDebug(reg, ctx.Processor.TengoScript, []string{"params", "constants"}, ctx.Debug)
+	if err != nil {
+		return nil, fmt.Errorf("businesslogic: RunProcessor: %w", err)
+	}
 	params := ctx.Params
 	if params == nil {
 		params = map[string]interface{}{}
@@ -191,7 +195,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if _, err := runScript(nil, s, ScriptTimeout); err != nil {
+	if _, err := runScript(nil, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: %s: skript ijrosida xato: %w", ctx.Processor.Name, err)
 	}
 	return result, nil

@@ -87,7 +87,7 @@ func statusFor(err error) int {
 // errorCodes — barcha xato kodlari (UI kataloglaridagi `err.<kod>` kalitlari
 // shu ro'yxat bilan bir xil bo'lishi shart — api/i18n_test.go).
 var errorCodes = []string{
-	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "stale_state", "period_locked", "append_only", "schema_db_change",
+	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "stale_state", "period_locked", "append_only", "schema_db_change", "debug_state",
 	"recorder_only", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document",
 	"insufficient_stock", "rejected", "configurator_disabled", "cross_origin",
@@ -137,6 +137,8 @@ func classify(err error) (int, string) {
 	case errors.Is(err, errSchemaNeedsDB):
 		// Konfigurator "Play": sxema o'zgarishi bazani ham o'zgartiradi (migratsiya yo'q).
 		return http.StatusConflict, "schema_db_change"
+	case errors.Is(err, errDebugState):
+		return http.StatusConflict, "debug_state"
 	case errors.Is(err, errConfiguratorDisabled):
 		return http.StatusNotImplemented, "configurator_disabled"
 	default:
