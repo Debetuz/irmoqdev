@@ -48,12 +48,12 @@
 <body>
 <main>
 <h1>IRMOQ платформасини такомиллаштириш - бош режа</h1>
-<p class="sub">Ҳолат: 2026-12-01, 21:16. Манба: <code>docs/irmoq_improvement_plan.md</code> (иш режаси ва журнал шу файлда юритилади).</p>
+<p class="sub">Ҳолат: 2026-12-01, 21:27. Манба: <code>docs/irmoq_improvement_plan.md</code> (иш режаси ва журнал шу файлда юритилади).</p>
 
 <div class="kpis">
   <div class="kpi"><b>60 / 66</b><span>банд бажарилди</span></div>
   <div class="kpi"><b>0.12.0</b><span>GitHub'даги охирги версия</span></div>
-  <div class="kpi"><b>—</b><span>кейинги юклаш: Иброҳим айтганда</span></div>
+  <div class="kpi"><b>20</b><span>OneBase таҳлилидан таклиф (B65-B84), танлов кутилмоқда</span></div>
   <div class="kpi"><b>6</b><span>қолган банд: B32, B41, B46, B55, B56, B58; паст муҳимлик: B45, B49</span></div>
 </div>
 
@@ -153,6 +153,27 @@
 <tr data-models="opus fable" data-cat="M"><td class="id">B61</td><td>Майдон формати <code>pattern:</code>: СТИР, ЖШШИР, ҳисоб рақами YAML'да текширилади. 7-таклиф.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">17:32</td></tr>
 <tr data-models="opus fable" data-cat="M"><td class="id">B62</td><td>Паттернлар дафтари <code>docs/PATTERNS.md</code>: паттерн, код, тест. 8-таклиф.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">17:33</td></tr>
 <tr data-models="opus fable" data-cat="L"><td class="id">B64</td><td>Конфигурация базада - мижоз қатлами: асос ва нашр exe ичида (фақат ўқиш), мижоз ёки ҳамкор ўзгаришлари базадаги қатламда; Конфигуратор <code>Savdo.exe</code> да ҳам ишлайди, фақат шу қатламга ёзади; етказувчи янгилаганда асос алмашади, қатлам қолади, зиддиятлар рўйхати кўрсатилади. OneBase (<code>config_source: database</code>) янгиланишда конфигурацияни бутунлай алмаштиради - бизда бу камчилик бўлмайди. Таҳлил: <code>docs/b64_konfiguratsiya_bazada_tahlil.md</code>.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip done">бажарилди</span></td><td class="t">21:16</td></tr>
+<tr class="group"><td colspan="5">OneBase ҳужжатлари таҳлилидан таклифлар (2026-12-01, танлов кутилмоқда; батафсил - 5-бўлим)</td></tr>
+<tr data-models="sonnet opus" data-cat="S"><td class="id">B65</td><td>Рўйхат ва танловнинг стандарт тартиби <code>order_by</code>: фойдаланувчи устунни танламагунча; сонлар сон сифатида, бўшлари охирида.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">таклиф, 1-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="sonnet opus" data-cat="S"><td class="id">B66</td><td>Исталган реквизит бўйича ноёблик ва индекс <code>indexes:</code> (масалан СТИР такрорланмасин); миграция фақат қўшади.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">таклиф, 1-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B67</td><td>Ёзишдан олдинги текширув скрипти (<code>before_write</code>, <code>reject()</code>) ва ўтказишдан олдин фойдаланувчига савол.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 1-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B68</td><td>Офисда бир нечта компьютер: Launcher'да базани локал тармоққа очиш (логин мажбурий), Windows хизмати, <code>/healthz</code>.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 1-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B69</td><td>Расм майдони (<code>type: image</code>, товар расми) ва форматланган матн майдони.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 1-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B70</td><td>Бўйсунувчи маълумотномалар (<code>owner:</code>, масалан контрагент шартномалари).</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 1-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B71</td><td>Ҳужжат босқичлари маршрути: ўтишлар графиги, рол бўйича рухсат, «қаерда қотиб қолди».</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B72</td><td>Жонли рўйхат ва билдиришномалар (SSE): бошқа фойдаланувчи ўзгартирса рўйхат F5 сиз янгиланади.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B73</td><td>Email (SMTP) ва webhook хабарномалари outbox орқали (кафолатланган етказиш).</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B74</td><td>Платформани янгилаш: Launcher'да тугма, имзоланган релиз, офлайн янгилаш.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B75</td><td>Фон режимида ҳисобот экспорти ва «Менинг экспортларим».</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="L"><td class="id">B76</td><td>Босма шакл макетининг визуал муҳаррири, ностандарт саҳифа, сервер PDF.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B77</td><td>Заҳирани текшириш (тиклаб кўриш) ва S3 га заҳира.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B78</td><td>Конфигурация тестлари <code>irmoq test</code> ва рол/RLS тестлари.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B79</td><td>Рўйхат кўринишлари: дарахт, плитка; ён тафсилот панели.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 3-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="sonnet opus" data-cat="S"><td class="id">B80</td><td>Конфигурация бўйича фойдаланувчи қўлланмаси: объектларга ёрдам матни.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">таклиф, 3-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B81</td><td>Шахсий меню созламаси (севимлилар, тартиб) ва умумий созлама.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 3-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B82</td><td>Tengo'да HTTP мижоз (рухсат этилган манзиллар, вақт чегараси) - алоҳида хавфсизлик қарори.</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 3-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="sonnet opus" data-cat="S"><td class="id">B83</td><td>Linux ва ARM (Raspberry, мини-ПК) йиғмалари релиз скриптида.</td><td class="models"><span class="mdl mdl-sonnet rec" title="тавсия этилади">Sonnet 5.5</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">таклиф, 3-устуворлик</span></td><td class="t"></td></tr>
+<tr data-models="opus fable" data-cat="M"><td class="id">B84</td><td>ИИ чатдан ҳужжат қораламаси яратиш (фойдаланувчи тасдиғи билан, B33 давоми).</td><td class="models"><span class="mdl mdl-opus rec" title="тавсия этилади">Opus 5.5</span><span class="mdl mdl-fable" title="қила олади">Fable 5.2</span></td><td><span class="chip todo">таклиф, 2-устуворлик</span></td><td class="t"></td></tr>
 <tr class="group"><td colspan="5">Муҳимлик даражаси пастроқ (Иброҳим қарори, 2026-12-01: кейинга қолдирилди)</td></tr>
 <tr data-models="fable opus" data-cat="XL"><td class="id">B45</td><td>Savdo онлайн (булут) варианти: битта серверда кўп мижоз базаси, HTTPS, автоматик заҳира, мижоз қўшиш/блоклаш панели; тариф бўйича база ва фойдаланувчи чегараси (Базавий 1/1, Стандарт 2/2, Проф 10/5), обуна тугаса - фақат ўқиш режими.</td><td class="models"><span class="mdl mdl-fable rec" title="тавсия этилади">Fable 5.2</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">паст муҳимлик</span></td><td class="t"></td></tr>
 <tr data-models="fable opus" data-cat="XL"><td class="id">B49</td><td>НСФО жорий этиш (B43 дизайни: <code>docs/nsfo_tadqiqot_va_dizayn_2026-12-01_1047.html</code>): НСФО сатрлари режаси, БҲМС 21 → НСФО солиштириш, баланс ва молиявий натижалар, Excel шакллар, ҳисоб сиёсати; алоҳида пуллик қатлам. 17-25 соат.</td><td class="models"><span class="mdl mdl-fable rec" title="тавсия этилади">Fable 5.2</span><span class="mdl mdl-opus" title="қила олади">Opus 5.5</span></td><td><span class="chip todo">паст муҳимлик</span></td><td class="t"></td></tr>
@@ -197,6 +218,46 @@
 <tr><td>Қоронғи мавзу тугмаси</td><td>B27 (ҳозир тизимга қараб автоматик)</td></tr>
 <tr><td>Excel'га юклаш, ҳолат белгилари (Проведен / Черновик), нусха олиш, асосида киритиш, боғлиқ танлов ("Сначала укажите контрагента")</td><td>бор (B21, B10, <code>based_on</code>, <code>choice_filter</code>)</td></tr>
 <tr><td>Номенклатурани мослаштириш ойнаси ("Выбрать существующую / Создать новую")</td><td>маълумотнома импортида калит бўйича мослаштириш бор; ЭДО учун алоҳида</td></tr>
+</tbody></table></div>
+
+<h2>5. OneBase ҳужжатларидан (docs.html) нималар олиш мумкин</h2>
+<div class="note">Манба: <code>onebase.ivantitov.tech/docs.html</code>. Саҳифа OneBase репозиторийсидаги <code>docs/features.md</code> ни чизади: 341 имконият, 7 бўлим (ИИ; ҳисобот ва чоп этиш; формалар ва интерфейс; савдо ускуналари; маълумот ва интеграциялар; конфигуратор; маъмурият ва хавфсизлик). Солиштириш 2026-12-01 ҳолатидаги нусха бўйича.</div>
+<div class="card" style="margin-top:12px"><table>
+<thead><tr><th>OneBase'да</th><th>IRMOQ'да</th><th>Таклиф</th></tr></thead>
+<tbody>
+<tr><td>Порядок списка по умолчанию — order_by</td><td>йўқ ёки қисман</td><td><b>B65</b> (1-устуворлик, S)</td></tr>
+<tr><td>Уникальность и индексы по любому реквизиту (indexes:)</td><td>йўқ ёки қисман</td><td><b>B66</b> (1-устуворлик, S)</td></tr>
+<tr><td>Серверные события записи формы; Вопрос пользователю перед проведением документа</td><td>йўқ ёки қисман</td><td><b>B67</b> (1-устуворлик, M)</td></tr>
+<tr><td>Лаунчер: открыть базу в локальную сеть; Установка как службы Windows; /healthz</td><td>йўқ ёки қисман</td><td><b>B68</b> (1-устуворлик, M)</td></tr>
+<tr><td>Поле-картинка (image); RichText-поле</td><td>йўқ ёки қисман</td><td><b>B69</b> (1-устуворлик, M)</td></tr>
+<tr><td>Подчинённые справочники</td><td>йўқ ёки қисман</td><td><b>B70</b> (1-устуворлик, M)</td></tr>
+<tr><td>Этапы объекта: маршрут, гарантия переходов</td><td>йўқ ёки қисман</td><td><b>B71</b> (2-устуворлик, M)</td></tr>
+<tr><td>Живой список; Уведомления в реальном времени</td><td>йўқ ёки қисман</td><td><b>B72</b> (2-устуворлик, M)</td></tr>
+<tr><td>Email-уведомления (SMTP); Webhook-уведомления</td><td>йўқ ёки қисман</td><td><b>B73</b> (2-устуворлик, M)</td></tr>
+<tr><td>Обновление платформы: кнопка в лаунчере; Подпись обновлений; Offline-обновление</td><td>йўқ ёки қисман</td><td><b>B74</b> (2-устуворлик, L)</td></tr>
+<tr><td>Фоновые выгрузки отчётов; Мои выгрузки отчётов</td><td>йўқ ёки қисман</td><td><b>B75</b> (2-устуворлик, M)</td></tr>
+<tr><td>Визуальный редактор макетов печатных форм; Нестандартный размер страницы; Выгрузка отчёта в PDF</td><td>йўқ ёки қисман</td><td><b>B76</b> (2-устуворлик, L)</td></tr>
+<tr><td>Проверка восстановления резервной копии SQLite; Бэкап в S3</td><td>йўқ ёки қисман</td><td><b>B77</b> (2-устуворлик, M)</td></tr>
+<tr><td>Тесты уровня конфигурации (onebase test); Тесты прав ролей</td><td>йўқ ёки қисман</td><td><b>B78</b> (2-устуворлик, M)</td></tr>
+<tr><td>Режимы отображения списков; Боковая панель деталей записи</td><td>йўқ ёки қисман</td><td><b>B79</b> (3-устуворлик, M)</td></tr>
+<tr><td>Пользовательская справка конфигурации</td><td>йўқ ёки қисман</td><td><b>B80</b> (3-устуворлик, S)</td></tr>
+<tr><td>Личная настройка навигации; Общая настройка навигации</td><td>йўқ ёки қисман</td><td><b>B81</b> (3-устуворлик, M)</td></tr>
+<tr><td>HTTP-клиент в DSL; Сетевой предохранитель</td><td>йўқ ёки қисман</td><td><b>B82</b> (3-устуворлик, M)</td></tr>
+<tr><td>Сборки под ARM</td><td>йўқ ёки қисман</td><td><b>B83</b> (3-устуворлик, S)</td></tr>
+<tr><td>Действия из ИИ-чата: создание документов и переходы</td><td>йўқ ёки қисман</td><td><b>B84</b> (2-устуворлик, M)</td></tr>
+<tr><td>Обмен данными между базами; Внешние обработки, отчёты и печатные формы</td><td>режада (B32, B55)</td><td>OneBase'да stable - устуворлигини ошириш мумкин</td></tr>
+</tbody></table></div>
+<div class="card" style="margin-top:12px"><table>
+<thead><tr><th>IRMOQ'да аллақачон бор (OneBase билан тенг)</th></tr></thead>
+<tbody><tr><td>RBAC, қатор даражасидаги рухсат, майдонни яшириш, 2FA ва SSO; объект тарихи; конфигурация версиялари ва база ичидаги ўзгаришлар (B64); веб-отладчик, синтакс-ёрдамчи, MCP, ИИ чат; сводная жадвал, Excel экспорт, Excel бланк босма шакл; итоглар; асосида киритиш; рақамлаш; реквизитни номини ўзгартириш (миграция); заҳира ва автозаҳира; регламент ишлари; HTTP сервислар; идемпотентлик; эски платформа янги базани очмаслиги; «Сообщить об ошибке».</td></tr></tbody></table></div>
+<div class="card" style="margin-top:12px"><table>
+<thead><tr><th>Олинмайди</th><th>Сабаб</th></tr></thead>
+<tbody>
+<tr><td>Фискал ККТ 54-ФЗ, РМК драйверлари</td><td>Россия қонуни. Ўзбекистонда онлайн-ККМ / ОФД - алоҳида тадқиқот керак</td></tr>
+<tr><td>Телефония / CTI, Kerberos (Windows домен) билан кириш</td><td>кичик бизнес учун ҳозир эҳтиёж йўқ</td></tr>
+<tr><td>Свёртка базы</td><td>2026-09-19 музлатилган қарор: фақат ҳақиқий ҳажм муаммосида</td></tr>
+<tr><td>BSL сигнатуралари, 1С кодини замер қилиш, .cf импорти</td><td>IRMOQ тили BSL эмас (YAML + Tengo); 1С'дан кўчириш алоҳида катта лойиҳа</td></tr>
+<tr><td>CMS демо-сайт, белорус тили</td><td>мақсадли бозорга тегишли эмас</td></tr>
 </tbody></table></div>
 
 <p class="sub" style="margin-top:28px">Тузатиш учун: режа ва журнал <code>docs/irmoq_improvement_plan.md</code> да янгиланади, бу саҳифа B18 да қайта яратилади.</p>
