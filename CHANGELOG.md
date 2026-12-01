@@ -5,6 +5,27 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.9.0 (2026-12-01)
+
+Platforma:
+- SI yordamchi (B33, OneBase "ИИ-помощник" namunasi): baza ichidagi chat jonli ma'lumot bo'yicha javob beradi.
+  Standart holda O'CHIQ; admin sozlaydi (`#/ai`: protokol, manzil, model, kalit - kalit qayta ko'rsatilmaydi,
+  `${env:NOM}` mumkin). Ikki protokol: `anthropic` (rasmiy Go SDK, standart model `claude-opus-5-5`) va `openai`
+  (OpenAI-mos: DeepSeek, OpenAI, lokal Ollama / LM Studio). Model bazani faqat o'qiydi - so'rov tili orqali
+  (`describe_data`, `run_query`: 200 qator, 30 soniya); har manbaning o'qish ruxsati tekshiriladi
+  (`storage.PlanSources`: havola bo'ylab o'tish va ichki so'rovlar ham); qator cheklovi yoki yashirin maydoni bor
+  foydalanuvchiga ma'lumot asboblari berilmaydi. Yangi tizim ruxsati `system: [ai]`. Javob matni xavfsiz
+  chiziladi (faqat ichki `#/...` havolalar). Hujjat: `docs/ai_assistant.md`; AGENTS.md 20-qoida.
+- MCP server (`irmoq mcp -schema <papka> [-overlay] [-db <baza.db>]`, stdio): tashqi SI agentlar uchun `check`,
+  `describe`, `query`, `langref`, `check_script` - faqat o'qiydi.
+- Davr yopuvchi hujjat (`closes_period: true`, B57): o'tkazishdan oldin ketma-ketlik tekshiruvi (409
+  `sequence_broken`), o'tkazilgach taqiqlash sanasi, o'tkazishdan chiqarish - davr qayta ochiladi (faqat eng
+  so'nggi yopilish). Skriptda `ledger_balances.<Registr>.list({account, as_of})` - hisob qoldiqlari subkonto
+  kesimida. Tuzatish: faqat provodka yozgan hujjatni bekor qilishda taqiqlash sanasi tekshirilmasdi.
+- Moslik namunalari: 0.8.0 va 0.9.0 bazalari (`standalone/testdata/compat/`).
+
+Eslatma: Anthropic SDK bog'liqligi dastur hajmini taxminan 9 MB ga oshiradi (27 -> 36 MB).
+
 ## 0.8.0 (2026-12-01)
 
 Platforma:

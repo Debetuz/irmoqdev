@@ -272,6 +272,24 @@ suite without `-race` there and say so in your report.
    sample with the current platform and current Savdo, reads old data and
    posts a new document. Never delete old samples.
 
+20. **The AI assistant is off by default, read-only and permission-bound
+   (2026-12-01, B33).** Nothing is sent to an AI provider until an admin
+   enables it and enters a key (or a local model address). The chat
+   (`POST /api/v1/ai/chat`, `system: [ai]`) reaches data only through the
+   query language - never raw SQL, never a write path. Every source a query
+   touches (FROM/JOIN, reference navigation, subqueries -
+   `storage.PlanSources`) must pass the user's read permission; users with
+   row rules or hidden fields get no data tools at all (the query language
+   would bypass them). The API key is never returned by the API and never
+   written to the schema folder. New model tools must keep all four
+   properties: opt-in, read-only (or explicit user confirmation in the UI),
+   per-source permission check, fail-closed for restricted users. Provider
+   code lives in `internal/llm` (Anthropic via the official Go SDK,
+   OpenAI-compatible via stdlib HTTP); other packages never call a provider
+   directly. `irmoq mcp` (`internal/mcpserver`) is a read-only developer
+   tool over stdio - it must not gain file-writing or database-writing
+   tools without a separate decision.
+
 ## Workflow discipline
 
 - Change one thing at a time, verify (`go build/vet/gofmt/test -race`),
@@ -303,6 +321,8 @@ suite without `-race` there and say so in your report.
 | `posting/` | PostDocument orchestration (prefetch → Tengo → lock → commit, Smart Retry) — ties `businesslogic` and `storage` together. Read `posting/README.md`. |
 | `document/` | Document Lifecycle: Create/Update/Unpost — storage-only, no Tengo. Peer to `posting`, not a layer on top of it. Read `document/README.md`. |
 | `api/` | HTTP/JSON API — thin layer on top of `metadata`+`storage/postgres`+`businesslogic`+`posting`+`document`. Covers 12 of 13 `kind:` types (2026-10-02: also Task, Processor, ChartOfCharacteristics as a field type, ChartOfCalculations + CalculationRegister, ChartOfAccountsMapping runtime; only `subconto_type` is a dictionary) — the ones with real storage backing (Catalog, Register, Document, ChartOfAccounts, AccountingRegister, InformationRegister — the last without `audit_trail`) — read `api/README.md` and its `doc.go` before assuming an endpoint exists. Also serves `/configurator` (2026-09-18): a schema-editing dev tool, separate from the runtime UI, that reads/writes the same YAML files (not a runtime metadata store) and works only with `Server.SchemaDir` set (`cmd/irmoqapi -schema`, not `standalone`). Catalog/Document YAML may carry an optional presentation-only `form:` section (header field groups, tabular column order — `metadata/form.go`), edited from the configurator's form designer; it never affects storage. Reports (`kind: report`, 2026-09-18, `metadata/report.go`, `api/reports.go`) are read-only definitions over one source (Register/Catalog/Document/InformationRegister) with `group_by`/`totals`/`sort`/`format`; grouping and decimal sums run server-side in Go with exact decimals — no tables, no storage contract change. Documents may also declare `print_forms:` (structured, no HTML templates — printing/PDF goes through the browser). UI text is translated via key catalogs (`api/ui/i18n/{en,ru,uz-Cyrl,uz-Latn}.json`, English is the source; `api/i18n_test.go` enforces identical keys/placeholders); extra languages are packs `<schema>/i18n/<tag>.json`; default language `-lang` (ru). Business names (documents, fields, reports, dashboards) carry `synonyms: {ru: .., uz-Cyrl: .., uz-Latn: .., en: ..}` (1C "Synonym"; documents also `section_synonyms:` and `state_synonyms:`, enum fields `value_synonyms:`) — display-only, chain language -> en -> title -> identifier; identifiers are never translated (`metadata/synonyms.go`, `lbl()` in `api/ui/app.js`). API errors carry a stable `code` (`classify` in `api/response.go`); the UI shows the translated `err.<code>` headline — add new codes to `errorCodes` and all 4 catalogs. `kind: dashboard` (2026-09-18) is a list of widgets that each call an existing report (table / chart / single total) — no logic of its own. |
+| `internal/llm/` (2026-12-01) | LLM client with a tool-use loop: `anthropic` protocol (official Go SDK, default model `claude-opus-5-5`, server-side refusal fallbacks on Anthropic's own endpoint) and `openai` protocol (stdlib HTTP `/chat/completions` - DeepSeek, OpenAI, local Ollama / LM Studio). Knows nothing about IRMOQ; tools are supplied by the caller. Read `docs/ai_assistant.md`. |
+| `internal/mcpserver/` (2026-12-01) | `irmoq mcp -schema <dir> [-overlay <dir>] [-db <file.db>]`: MCP server over stdio for external AI agents - `check`, `describe`, `query`, `langref`, `check_script`. Read-only; the schema is reloaded from disk on every call. |
 | `cmd/irmoqdemo/` | Small demo binary proving `metadata`+`storage` work end to end. Its `schema/` subfolder doubles as a real, working example of a *user* schema repository — including `schema/AGENTS.md`, the accountant-facing rules template (narrower than this file, no Go). |
 | `cmd/irmoqapi/` | Runs the `api` package's HTTP server against PostgreSQL or a SQLite file (`-schema`, `-backend postgres\|sqlite`, `-db`, `-addr`, `-apply-ddl` flags). |
 | `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run, refuses a file created with a different schema version) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |

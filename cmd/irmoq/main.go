@@ -5,6 +5,7 @@
 //	irmoq run -schema <papka> ... konfiguratsiyani papkadan ishga tushirish (Konfigurator bilan; irmoqapi bayroqlari)
 //	irmoq pack -schema <papka> [-overlay <qatlam>] -out Savdo.exe [-lock]
 //	irmoq unpack <Savdo.exe> -out <papka>
+//	irmoq mcp -schema <papka> [-db <baza.db>]   SI agentlar uchun MCP server (stdio)
 //	irmoq version
 //
 // Agar fayl oxirida qadoq (pack) bo'lsa - dastur tayyor mahsulot sifatida ishlaydi (standalone: baza yonida,
@@ -12,6 +13,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +23,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/internal/apicmd"
 	"github.com/Debetuz/irmoqdev/internal/launchercmd"
+	"github.com/Debetuz/irmoqdev/internal/mcpserver"
 	"github.com/Debetuz/irmoqdev/internal/pack"
 	"github.com/Debetuz/irmoqdev/standalone"
 	"github.com/Debetuz/irmoqdev/version"
@@ -61,6 +64,8 @@ func run(args []string) int {
 		return 0
 	case "launcher":
 		return launchercmd.Main(args[1:], self, []string{"run"})
+	case "mcp":
+		return mcpCmd(args[1:])
 	}
 	if cmd != "" && !strings.HasPrefix(cmd, "-") {
 		fmt.Fprintf(os.Stderr, "noma'lum buyruq %q\n\n", cmd)
@@ -78,6 +83,8 @@ func usage() {
   irmoq pack -schema <papka> [-overlay <qatlam>] -out <Dastur.exe> [-lock] [-base <irmoq.exe>]
                                  konfiguratsiyani tayyor dasturga qadoqlash (Go kerak emas)
   irmoq unpack <Dastur.exe> -out <papka>   qadoqdagi konfiguratsiyani papkaga chiqarish
+  irmoq mcp -schema <papka> [-overlay <qatlam>] [-db <baza.db>]
+                                 SI agentlar uchun MCP server (stdio; faqat o'qiydi): check, describe, query, langref
   irmoq version
 `)
 }
@@ -156,4 +163,34 @@ func packBase(self string) string {
 		return gui
 	}
 	return self
+}
+
+// mcpCmd - `irmoq mcp`: MCP server (stdio). stdout - faqat protokol, xabarlar stderr'ga.
+func mcpCmd(args []string) int {
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	schema := fs.String("schema", "", "konfiguratsiya papkasi")
+	overlay := fs.String("overlay", "", "qatlam papkasi (ixtiyoriy)")
+	db := fs.String("db", "", "SQLite baza fayli (ixtiyoriy: `query` so'rovni bajarishi uchun)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	dirs := []string{*schema}
+	if *overlay != "" {
+		dirs = append(dirs, *overlay)
+	}
+	if *schema == "" {
+		fmt.Fprintln(os.Stderr, "XATO: -schema <papka> majburiy")
+		return 2
+	}
+	srv, err := mcpserver.New(mcpserver.Options{SchemaDirs: dirs, DBPath: *db})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "XATO:", err)
+		return 1
+	}
+	fmt.Fprintln(os.Stderr, "IRMOQ MCP server "+version.Version+" (stdio) - "+strings.Join(dirs, " + "))
+	if err := srv.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "XATO:", err)
+		return 1
+	}
+	return 0
 }

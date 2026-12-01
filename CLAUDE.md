@@ -4282,3 +4282,41 @@ platformada ochilishi SHART. `standalone/formatup.go`: `formatUpgrades[N]` - har
 xatoda hech narsa o'zgarmaydi); `TestFormatUpgradesComplete` qadamsiz formatni o'tkazmaydi. Format 1-2 bazalari
 (pilotdan oldin) qo'llab-quvvatlanmaydi. Hali yo'q: PostgreSQL server rejimida (`irmoqapi -backend postgres`)
 format belgisi va qadamlari.
+
+## SI yordamchi va MCP server (B33, 2026-12-01) - IRMOQ 0.9.0
+
+Ibrohim "B33 ni Fable 5.2 bilan bajar" dedi; reja bandi "alohida qaror bilan" edi, shuning uchun uch qaror
+AskUserQuestion bilan olindi (uchalasida tavsiya etilgan variant): (1) qamrov - **chat + MCP** (chat hujjat
+qoralamasini yaratishi keyingi qadamga qoldi), (2) protokollar - **Anthropic + OpenAI-mos**, (3) ruxsat -
+**admin + `system: [ai]` rollari**, RLS/yashirin maydonli foydalanuvchiga ma'lumot asbobi berilmaydi.
+To'liq hujjat: `docs/ai_assistant.md`; qoida: AGENTS.md 20.
+
+- `internal/llm`: `Client.Run(Request{System, Messages, Tools, MaxSteps})` - asboblar bilan agent tsikli.
+  `anthropic` protokoli **rasmiy Go SDK** bilan (claude-api ko'rsatmasi: SDK mavjud tilda xom HTTP emas;
+  standart model `claude-opus-5-5`; Anthropic'ning o'z manzilida `fallbacks: "default"` + beta sarlavha
+  `option.WithJSONSet`/`WithHeaderAdd` orqali, 400 bo'lsa parametrsiz qayta urinadi). `openai` protokoli
+  stdlib HTTP (bu Claude emas - boshqa provayderlar va lokal modellar uchun, Ibrohim qarori).
+  **Narxi:** SDK tranzitiv bog'liqliklari (otel, tidwall, jsonschema) dastur hajmini 27 -> 36 MB qildi.
+  Hajm muhim bo'lsa Anthropic qismini ham stdlib HTTP'ga o'tkazish mumkin (alohida qaror).
+- `api/ai.go`: sozlama `irmoq_settings.ai_config` (JSON; kalit API'da qaytarilmaydi, `${env:NOM}`),
+  `POST /api/v1/ai/chat`. Asboblar `describe_data` va `run_query` (so'rov tili, `query.Prepare` + faqat
+  o'qiydigan `RunPlan`, 200 qator). **So'rov konsolidan farqi:** har manbaning o'qish ruxsati tekshiriladi -
+  `storage.PlanSources` (reflection bilan butun reja daraxti: yashirin JOIN, virtual jadval, ichki so'rovlar;
+  yangi tugun turi qo'shilsa ham ko'zdan qochmaydi). `principal.restricted()` bo'lsa asboblar berilmaydi.
+  Testda soxta mijoz `Server.AIClient` orqali qo'yiladi.
+- UI: `#/ai` (admin), suzuvchi chat (`mountAIChat`; tarix faqat sahifa xotirasida; `aiRichText` - innerHTML'siz,
+  faqat `**qalin**`, ro'yxat va `#/...` havolalar - brauzerda `<b>` va `javascript:` havola matn bo'lib qolishi
+  tekshirildi). Konsolda Monaco yo'qligi kabi, chat ham offline UI qoidasini buzmaydi (tashqi skript yo'q).
+- `internal/mcpserver` + `irmoq mcp`: qo'lda yozilgan JSON-RPC 2.0 (stdio, qatorma-qator), protokol
+  versiyalari 2025-06-18 / 2025-03-26 / 2024-11-05. Asboblar faqat o'qiydi; mavjud bo'lmagan `-db` fayli
+  rad etiladi (sqlite.Open yangi fayl yaratib qo'ymasin).
+- Demo rollar: Storekeeper va RegionalSeller'ga `system: [ai]` (ikkinchisi - cheklangan foydalanuvchi namunasi).
+- **O'tkazib yuborilgan qoida tuzatildi:** 0.8.0 relizida moslik namunasi (AGENTS.md 19) qo'shilmagan edi -
+  `git worktree` bilan `v0.8.0` kodidan yasab qo'shildi; 0.9.0 namunasi ham. Reliz qilishda
+  `compatFixtureName`ni yangilab, namunani yozish - majburiy qadam.
+- SDK kuzatuvi: v2.16.0 kalitni `Authorization: Bearer` bilan yuboradi (API versiyasi 2026-10-21) -
+  Anthropic-mos uchinchi tomon manzillari `x-api-key` kutsa ishlamasligi mumkin (sinalmagan).
+
+**Hali yo'q:** chat qoralama yaratishi, streaming, kunlik token chegarasi, chat auditi jadvali, Tengo
+`ai.ask`, rasmdan hujjat tanish, MCP yozish asboblari va PostgreSQL'da `query`, B56 (Konfiguratordagi SI).
+Haqiqiy provayder (haqiqiy kalit) bilan sinov o'tkazilmagan - faqat soxta serverlar bilan.

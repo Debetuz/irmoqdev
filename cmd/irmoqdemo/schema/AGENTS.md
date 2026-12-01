@@ -227,7 +227,8 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
      documents: {Receipt: [read, write, post]}     # post = o'tkazish va bekor qilish
      registers: {Stock: [read]}
      reports:   {StockByItem: [run]}
-     system:    [query]                            # so'rov konsoli (u hamma narsani o'qiydi!)
+     system:    [query, ai]                        # query: so'rov konsoli (u hamma narsani o'qiydi!);
+                                                   # ai: SI yordamchi chati (faqat shu rol o'qiy oladigan obyektlar)
    ```
    Guruhlar: `catalogs`, `documents`, `registers`, `info_registers`,
    `accounting_registers`, `charts` (`read`/`write`; hujjatda yana `post`),
