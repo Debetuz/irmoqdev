@@ -16,10 +16,9 @@ IRMOQ ustida qurilgan savdo dasturi, ikki naşrda:
 | Naşr | Nima bor |
 |---|---|
 | **Standart** (`configs/savdo`) | Xarid, sotuv, qaytariş, buyurtmalar va rezerv, FIFO tannarx, omborlar, kassa va bank, qarzlar, QQS (aylanmadan soliq / soddalaştirilgan / umumiy rejim), hisobotlar, daşbord, bosma şakllar |
-| **Boşqaruv hisobi** (tijoriy naşr, FINSOFT XK; kodi bu repozitoriyda yöq) | Standart + BHMS 21 asosidagi hisoblar rejasi, har bir hujjatning provodkalari (QQS 4410/6410 bilan), aylanma-saldo vedomosti |
+| **Boşqaruv hisobi** (pullik naşr) | Standart + BHMS 21 asosidagi hisoblar rejasi, har bir hujjatning provodkalari (QQS 4410/6410 bilan), aylanma-saldo vedomosti |
 
-Boşqaruv naşri Standartdan nusxa köçirmaydi: u asos konfigurasiya ustidagi **qatlam** (1S dagi
-"rasşireniye" kabi). Hujjatlarning provodkalari asos skript yozgan registr harakatlaridan olinadi.
+**Boşqaruv hisobini sotib oliş uçun:** FINSOFT XK, tel. [+998 97 747 41 52](tel:+998977474152)
 
 ![Savdo: "Dastur haqida" oynasi](docs/images/readme/savdo_about.png)
 
