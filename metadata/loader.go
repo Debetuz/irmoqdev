@@ -219,9 +219,10 @@ type rawCalculationRegister struct {
 // ---- Buxgalteriya yadrosi (qarang: accounting.go) ----
 
 type rawSubcontoType struct {
-	Kind        string   `yaml:"kind"`
-	Name        string   `yaml:"name"`
-	AllowedRefs []string `yaml:"allowed_refs"`
+	Kind        string            `yaml:"kind"`
+	Name        string            `yaml:"name"`
+	Synonyms    map[string]string `yaml:"synonyms"`
+	AllowedRefs []string          `yaml:"allowed_refs"`
 }
 
 type rawAccount struct {
@@ -1728,7 +1729,7 @@ func parseSubcontoType(el errorList, rt rawSubcontoType) *SubcontoTypeDef {
 		seen[r] = true
 		out = append(out, r)
 	}
-	return &SubcontoTypeDef{Name: rt.Name, AllowedRefs: out}
+	return &SubcontoTypeDef{Name: rt.Name, Synonyms: parseSynonyms(el, "synonyms", "SubcontoType."+rt.Name, rt.Synonyms), AllowedRefs: out}
 }
 
 func parseChartOfAccounts(el errorList, rc rawChartOfAccounts) *ChartOfAccountsDef {

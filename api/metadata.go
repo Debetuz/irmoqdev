@@ -245,7 +245,15 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 				refs = append(refs, map[string]string{"kind": "document", "name": x.Name})
 			}
 		}
-		subcontoTypes = append(subcontoTypes, map[string]any{"name": st.Name, "refs": refs})
+		// Ko'rinadigan nom: o'z sinonimi; yo'q bo'lsa va tur bitta ma'lumotnomaga bog'langan bo'lsa - o'sha
+		// ma'lumotnomaning sinonimi (Items -> "Товары"), aks holda identifikator.
+		syn := st.Synonyms
+		if len(syn) == 0 && len(st.AllowedTargets()) == 1 {
+			if c, ok := st.AllowedTargets()[0].(*metadata.CatalogDef); ok {
+				syn = c.Synonyms
+			}
+		}
+		subcontoTypes = append(subcontoTypes, map[string]any{"name": st.Name, "synonyms": synJSON(syn), "refs": refs})
 	}
 
 	// reports (2026-09-18) — UI hisobotlar ro'yxatini shundan quradi.

@@ -32,7 +32,9 @@ import "github.com/google/uuid"
 // (masalan "Kontragentlar" turi HAM Catalog.Counterparties'ga HAM
 // Catalog.Contracts'ga ishora qila oladi).
 type SubcontoTypeDef struct {
-	Name        string
+	Name string
+	// Synonyms (2026-12-01) - ko'rinadigan nom tilma-til; yo'q bo'lsa UI yagona ma'lumotnoma sinonimini oladi.
+	Synonyms    LocalizedString
 	AllowedRefs []string // xom: ["Catalog.X", "Document.Y"], Link'da hal qilinadi
 
 	allowedTargets []any // Link'dan keyin: *CatalogDef / *DocumentDef aralash

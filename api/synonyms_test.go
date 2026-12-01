@@ -139,3 +139,18 @@ func TestMetadata_StateSynonyms(t *testing.T) {
 		}
 	}
 }
+
+// 2026-12-01: subkonto turi nomi - o'z sinonimi, yo'q bo'lsa yagona ma'lumotnomaning sinonimi.
+func TestMetadata_SubcontoTypeSynonyms(t *testing.T) {
+	ts := testServerSQLiteDemo(t, fixedNow)
+	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
+	got := map[string]any{}
+	for _, x := range meta["subconto_types"].([]any) {
+		m := x.(map[string]any)
+		got[m["name"].(string)] = m["synonyms"]
+	}
+	syn, ok := got["Items"].(map[string]any)
+	if !ok || syn["ru"] == nil || syn["ru"] == "Items" {
+		t.Fatalf("Items subkonto sinonimi ma'lumotnomadan olinmadi: %v", got)
+	}
+}

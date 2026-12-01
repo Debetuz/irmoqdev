@@ -115,6 +115,10 @@ function metaLbl(group, name) {
   return o ? lbl(o) : name;
 }
 
+// subLbl - subkonto turi nomi (sinonim yoki ma'lumotnoma nomi, qarang /metadata subconto_types).
+function subLbl(name) { return metaLbl("subconto_types", name); }
+const subList = (names) => (names || []).map(subLbl).join(", ");
+
 // Masshtab (B35, 2026-12-01): butun interfeys CSS `zoom` bilan kattalashtiriladi/kichraytiriladi — platforma
 // darajasida, har qanday konfiguratsiyada; tanlov brauzerda (irmoq_zoom) eslab qolinadi. Ctrl+= / Ctrl+- / Ctrl+0.
 const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
@@ -1476,7 +1480,7 @@ function subcontoText(v, subLabels) {
   const parts = Object.entries(v).map(([type, id]) => {
     const maps = (subLabels && subLabels.get(type)) || [];
     const lbl = maps.map((m) => m.get(id)).find(Boolean) || "…" + shortId(id);
-    return h("span", { title: type }, lbl);
+    return h("span", { title: subLbl(type) }, lbl);
   });
   return parts.flatMap((p, i) => (i ? [", ", p] : [p]));
 }
@@ -3210,7 +3214,7 @@ async function chartView(name) {
     { label: t("common.name"), value: (a) => a.title },
     { label: t("common.parent_account"), value: (a) => a.parent_code || "" },
     { label: t("common.group"), value: (a) => (a.is_group ? t("common.yes") : "") },
-    { label: t("common.subconto"), value: (a) => (a.required_subconto || []).join(", ") },
+    { label: t("common.subconto"), value: (a) => subList(a.required_subconto) },
     { label: t("common.active"), value: (a) => (a.is_active ? t("common.yes") : t("common.no")) },
     { label: t("common.type"), value: (a) => (a.predefined
       ? h("span", { class: "badge draft", title: t("chart.predefined_tip") }, t("chart.predefined"))
@@ -3235,7 +3239,7 @@ async function chartAccountForm(name, id) {
       h("div", { class: "alert info" }, t(acc.is_group ? "chart.predefined_notice_group" : "chart.predefined_notice_leaf", { name: acc.name })),
       h("section", { class: "card" }, formGrid([
         [t("common.code"), acc.code], [t("common.name"), acc.title], [t("common.parent_account"), acc.parent_code || "—"],
-        [t("common.group"), acc.is_group ? t("common.yes") : t("common.no")], [t("common.subconto"), (acc.required_subconto || []).join(", ") || "—"],
+        [t("common.group"), acc.is_group ? t("common.yes") : t("common.no")], [t("common.subconto"), subList(acc.required_subconto) || "—"],
         [t("common.active"), acc.is_active ? t("common.yes") : t("common.no")],
       ])));
   }
@@ -3251,12 +3255,12 @@ async function chartAccountForm(name, id) {
     isGroup = h("input", { type: "checkbox" });
     subChecks = (state.meta.subconto_types || []).map((st) => {
       const cb = h("input", { type: "checkbox", value: st.name });
-      return { cb, el: h("label", { class: "toggle" }, cb, " " + st.name) };
+      return { cb, el: h("label", { class: "toggle", title: st.name }, cb, " " + subLbl(st.name)) };
     });
     rows.push([t("chart.parent_group"), parent], [t("chart.group_account"), isGroup],
       [t("common.subconto"), subChecks.length ? h("div", null, subChecks.map((s) => s.el)) : h("span", { class: "muted" }, t("chart.no_subconto_types"))]);
   } else {
-    rows.push([t("common.parent_account"), acc.parent_code || "—"], [t("common.subconto"), (acc.required_subconto || []).join(", ") || "—"]);
+    rows.push([t("common.parent_account"), acc.parent_code || "—"], [t("common.subconto"), subList(acc.required_subconto) || "—"]);
   }
   rows.push([t("common.active"), active]);
 
@@ -3365,7 +3369,7 @@ async function turnoverView(name) {
   const dtOf = (v) => (nz(v) && !String(v).startsWith("-") ? fmtDec(v) : "");
   const ctOf = (v) => (String(v).startsWith("-") && nz(v) ? fmtDec(String(v).slice(1)) : "");
   const cols = [{ label: t("turnover.account"), value: (r) => accountCell(accountMap, String(r.account).toLowerCase()) }];
-  for (const type of st.by) cols.push({ label: type, value: (r) => subText(type, (r.subconto || {})[type]) });
+  for (const type of st.by) cols.push({ label: subLbl(type), value: (r) => subText(type, (r.subconto || {})[type]) });
   for (const f of lg.resources) {
     const sfx = lg.resources.length > 1 ? ` (${lbl(f)})` : "";
     cols.push(
@@ -3385,7 +3389,7 @@ async function turnoverView(name) {
         [t("turnover.from"), fromInp.el],
         [t("turnover.to"), toInp.el],
         [t("turnover.account"), acctSel],
-        [t("turnover.by"), h("div", { class: "checks" }, byBoxes.map(({ n, cb }) => h("label", { class: "toggle" }, cb, " " + n + " ")))],
+        [t("turnover.by"), h("div", { class: "checks" }, byBoxes.map(({ n, cb }) => h("label", { class: "toggle" }, cb, " " + subLbl(n) + " ")))],
         ["", h("label", { class: "toggle" }, hideCb, " " + t("turnover.hide_zero"))],
       ]),
       slot, h("div", { class: "form-actions" }, show)),
