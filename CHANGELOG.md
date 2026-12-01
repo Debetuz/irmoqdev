@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Navbatdagi versiya
+## 0.13.0 (2026-12-01)
 
 Yangi:
 - `order_by:` (ma'lumotnoma va hujjat): ro'yxat va tanlovning standart tartibi; foydalanuvchi ustunni tanlasa uniki.
@@ -30,8 +30,8 @@ Yangi:
   bo'ysunuvchilar ro'yxati va egasi to'ldirilgan yangi element; hujjatda tanlov avtomatik ega bo'yicha toraytiriladi
   (ega tanlanmagan - ro'yxat bo'sh).
 - Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, ro'yxat nomi bo'yicha; tovar rasmi; kontragent shartnomalari (sotuv va
-  xaridda shartnoma tanlanadi). Relizda Savdo `min_platform` ni shu platforma
-  versiyasiga ko'tarish kerak (eski platforma `indexes:` kalitini bilmaydi).
+  xaridda shartnoma tanlanadi). Savdo `min_platform: "0.13"` (eski platforma `indexes:`, `owner:`, `format:` kalitlarini
+  bilmaydi - aniq xabar bilan ochilmaydi).
 
 ## 0.12.0 (2026-12-01)
 
