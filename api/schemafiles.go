@@ -1,0 +1,223 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"sync"
+	"testing/fstest"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+)
+
+// Konfigurator sxema fayllari bilan shu interfeys orqali ishlaydi (B64, 2026-12-01). Ikki rejim:
+//
+//   - papka (`irmoq run -schema <papka>`): fayllar diskda, git ostida - avvalgi xatti-harakat;
+//   - bazadagi qatlam (Savdo.exe va boshqa yig'ilgan dasturlar): asos konfiguratsiya dastur ichida
+//     (faqat o'qish), o'zgarishlar `irmoq_config_layer` jadvaliga yoziladi. Asos faylini o'zgartirish
+//     uning nusxasini qatlamga yozadi (asosdagi xeshi bilan - yetkazuvchi yangilanishida ziddiyatni
+//     aniqlash uchun). Asos faylini O'CHIRIB bo'lmaydi (Ibrohim qarori), qulflangan (pullik) nashrda
+//     asos fayli umuman qatlamga nusxalanmaydi - faqat yangi fayllar.
+//
+// Yo'llar - nisbiy, "/" bilan (catalogs/Items.yaml); tekshiruvi resolveSchemaFile'da.
+type schemaFiles interface {
+	Read(rel string) ([]byte, error) // yo'q bo'lsa fs.ErrNotExist
+	Write(rel string, data []byte) error
+	Remove(rel string) error
+	FS() (fs.FS, error) // amaldagi sxema ko'rinishi
+	Load() (*metadata.SchemaRegistry, error)
+}
+
+var (
+	// errBaseFileDelete — qatlam rejimida asos (yetkazuvchi) faylini o'chirishga urinish.
+	errBaseFileDelete = errors.New("asos konfiguratsiya faylini o'chirib bo'lmaydi (faqat o'zgartirish yoki yangi obyekt qo'shish mumkin)")
+	// errLockedBaseFile — qulflangan nashrda asos faylini o'zgartirishga urinish.
+	errLockedBaseFile = errors.New("bu nashrning konfiguratsiyasi yopiq: asos faylini o'zgartirib bo'lmaydi - yangi obyekt yoki document_extension qo'shing")
+)
+
+// dirFiles — papka rejimi.
+type dirFiles struct{ root string }
+
+func (d dirFiles) full(rel string) string { return filepath.Join(d.root, filepath.FromSlash(rel)) }
+
+func (d dirFiles) Read(rel string) ([]byte, error) { return os.ReadFile(d.full(rel)) }
+
+func (d dirFiles) Write(rel string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(d.full(rel)), 0o755); err != nil {
+		return fmt.Errorf("papka yaratilmadi: %w", err)
+	}
+	return os.WriteFile(d.full(rel), data, 0o644)
+}
+
+func (d dirFiles) Remove(rel string) error { return os.Remove(d.full(rel)) }
+
+func (d dirFiles) FS() (fs.FS, error) { return os.DirFS(d.root), nil }
+
+func (d dirFiles) Load() (*metadata.SchemaRegistry, error) { return metadata.LoadDir(d.root) }
+
+// layerFiles — bazadagi qatlam rejimi.
+type layerFiles struct {
+	base   fs.FS
+	store  storage.ConfigLayerStore
+	locked bool
+	mu     *sync.Mutex // bitta serverda yozuvlar ketma-ket (o'qib-yozish oralig'ida poyga bo'lmasin)
+}
+
+func layerFileMap(files []storage.ConfigLayerFile) map[string]storage.ConfigLayerFile {
+	m := make(map[string]storage.ConfigLayerFile, len(files))
+	for _, f := range files {
+		m[f.Path] = f
+	}
+	return m
+}
+
+func (l layerFiles) files() (map[string]storage.ConfigLayerFile, error) {
+	files, err := l.store.ConfigLayerFiles(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("konfiguratsiya qatlami o'qilmadi: %w", err)
+	}
+	return layerFileMap(files), nil
+}
+
+func (l layerFiles) Read(rel string) ([]byte, error) {
+	m, err := l.files()
+	if err != nil {
+		return nil, err
+	}
+	if f, ok := m[rel]; ok {
+		return f.Content, nil
+	}
+	if l.locked {
+		if _, err := fs.Stat(l.base, rel); err == nil {
+			return nil, errLockedBaseFile
+		}
+	}
+	return fs.ReadFile(l.base, rel)
+}
+
+func contentHash(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+
+func (l layerFiles) Write(rel string, data []byte) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	m, err := l.files()
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	baseData, baseErr := fs.ReadFile(l.base, rel)
+	if baseErr == nil {
+		if l.locked {
+			return errLockedBaseFile
+		}
+		if bytes.Equal(baseData, data) {
+			// Asos bilan bir xil - nusxa keraksiz (yetkazuvchi variantiga qaytarish ham shu).
+			if _, ok := m[rel]; ok {
+				return l.store.DeleteConfigLayerFile(ctx, rel)
+			}
+			return nil
+		}
+	}
+	f := storage.ConfigLayerFile{Path: rel, Content: data}
+	if old, ok := m[rel]; ok {
+		f.BaseHash = old.BaseHash // nusxa qaysi asos versiyasidan olingani o'zgarmaydi
+	} else if baseErr == nil {
+		f.BaseHash = contentHash(baseData)
+	}
+	return l.store.PutConfigLayerFile(ctx, f)
+}
+
+func (l layerFiles) Remove(rel string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, err := fs.Stat(l.base, rel); err == nil {
+		return errBaseFileDelete
+	}
+	m, err := l.files()
+	if err != nil {
+		return err
+	}
+	if _, ok := m[rel]; !ok {
+		return fs.ErrNotExist
+	}
+	return l.store.DeleteConfigLayerFile(context.Background(), rel)
+}
+
+func (l layerFiles) FS() (fs.FS, error) {
+	m, err := l.files()
+	if err != nil {
+		return nil, err
+	}
+	return metadata.NewOverlayFS(l.base, layerMapFS(m)), nil
+}
+
+func (l layerFiles) Load() (*metadata.SchemaRegistry, error) {
+	fsys, err := l.FS()
+	if err != nil {
+		return nil, err
+	}
+	return metadata.LoadFS(fsys, ".")
+}
+
+func layerMapFS(m map[string]storage.ConfigLayerFile) fs.FS {
+	out := fstest.MapFS{}
+	for p, f := range m {
+		out[path.Clean(p)] = &fstest.MapFile{Data: f.Content, Mode: 0o644}
+	}
+	return out
+}
+
+// LayerFS — qatlam fayllaridan fs.FS (standalone ishga tushishda sxemani yuklash uchun).
+func LayerFS(files []storage.ConfigLayerFile) fs.FS { return layerMapFS(layerFileMap(files)) }
+
+// schemaFiles — joriy rejimdagi fayllar; Konfigurator mavjud bo'lmasa errConfiguratorDisabled.
+func (s *Server) schemaFiles() (schemaFiles, error) {
+	if s.SchemaDir != "" {
+		return dirFiles{root: s.SchemaDir}, nil
+	}
+	if s.LayerBase != nil {
+		ls, ok := s.Store.(storage.ConfigLayerStore)
+		if !ok {
+			return nil, errConfiguratorDisabled
+		}
+		return layerFiles{base: s.LayerBase, store: ls, locked: s.LayerLocked, mu: &s.layerMu}, nil
+	}
+	return nil, errConfiguratorDisabled
+}
+
+// configuratorEnabled — /metadata uchun.
+func (s *Server) configuratorEnabled() bool {
+	_, err := s.schemaFiles()
+	return err == nil
+}
+
+// SetLayerError — qatlam bilan sxema yuklanmagani haqidagi xabar (bo'sh - xato yo'q).
+func (s *Server) SetLayerError(msg string) { s.setLayerError(msg) }
+
+func (s *Server) setLayerError(msg string) { s.layerErr.Store(&msg) }
+
+func (s *Server) layerError() string {
+	if p := s.layerErr.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// configLayerJSON — /metadata uchun: qatlam rejimi (papka rejimida va oddiy foydalanuvchiga - nil).
+func (s *Server) configLayerJSON(p *principal) any {
+	if s.SchemaDir != "" || s.LayerBase == nil || (p != nil && !p.Admin) {
+		return nil
+	}
+	return map[string]any{"locked": s.LayerLocked, "error": s.layerError()}
+}

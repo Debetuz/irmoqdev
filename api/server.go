@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"github.com/Debetuz/irmoqdev/autobackup"
 	"io/fs"
@@ -46,6 +47,20 @@ type Server struct {
 	// UMUMAN yo'q. Faqat `cmd/irmoqapi -schema <papka>` haqiqiy disk
 	// papkasi bilan ishlaganda o'rnatiladi — qarang configurator.go.
 	SchemaDir string
+
+	// LayerBase — bazadagi konfiguratsiya qatlami rejimi (B64): SchemaDir bo'sh, dastur ichidagi asos
+	// konfiguratsiya (faqat o'qish) shu FS'da, Konfigurator o'zgarishlarni Store'ning
+	// `irmoq_config_layer` jadvaliga yozadi (qarang schemafiles.go). LayerLocked — qulflangan (pullik)
+	// nashr: asos fayllari qatlamga nusxalanmaydi. Qatlam bilan sxema ishga tushishda yuklanmagan
+	// bo'lsa (dastur asos bilan ochilgan) xato SetLayerError bilan beriladi - administratorga ko'rinadi.
+	LayerBase   fs.FS
+	LayerLocked bool
+	layerErr    atomic.Pointer[string]
+	layerMu     sync.Mutex
+
+	// OnSchemaReloaded — Konfigurator "▶" yangi reyestrni qabul qilgach chaqiriladi (standalone baza
+	// faylidagi sxema versiyasini yangilaydi). Ixtiyoriy.
+	OnSchemaReloaded func(ctx context.Context, reg *metadata.SchemaRegistry) error
 
 	// PackBase - universal irmoq.exe yo'li (B48d): berilgan bo'lsa Konfiguratorda "Dastur yig'ish" ishlaydi.
 	// PackDir - natija papkasi (bo'sh - PackBase yonidagi dist).

@@ -175,3 +175,7 @@ body {
 .dbg-evalout, .dbg-result { margin: 0; white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; }
 .dbg-status.ok { color: #1a7f37; }
 .dbg-status.err { color: #c62828; }
+
+/* B64: bazadagi konfiguratsiya qatlami belgisi */
+.layer-badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #e8f0fe; color: #1a4fa0; border: 1px solid #b6cdf3; white-space: nowrap; cursor: help; }
+.layer-badge.bad { background: #fdecea; color: #a1281b; border-color: #f2b8b0; }

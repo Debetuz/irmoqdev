@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 
 	"gopkg.in/yaml.v3"
@@ -168,12 +167,12 @@ func roleObjectNames(reg *metadata.SchemaRegistry) map[string][]string {
 
 // GET /api/v1/configurator/roles/{name} — DISKDAGI joriy holat + sxemadagi obyektlar.
 func (s *Server) handleConfiguratorRoleGet(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	reg, err := metadata.LoadDir(schemaDir)
+	reg, err := sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
@@ -198,13 +197,11 @@ func (s *Server) handleConfiguratorRoleGet(w http.ResponseWriter, r *http.Reques
 		system = []string{}
 	}
 	var rowAccess, hidden any
-	if rel, err := findSchemaFile(schemaDir, "roles", name); err == nil {
-		if full, err := resolveSchemaFile(schemaDir, rel); err == nil {
-			if raw, err := os.ReadFile(full); err == nil {
-				var doc yaml.Node
-				if yaml.Unmarshal(raw, &doc) == nil && len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
-					rowAccess, hidden = yamlTopValue(&doc, "row_access"), yamlTopValue(&doc, "hidden_fields")
-				}
+	if rel, err := findFile(sf, "roles", name); err == nil {
+		if raw, err := sf.Read(rel); err == nil {
+			var doc yaml.Node
+			if yaml.Unmarshal(raw, &doc) == nil && len(doc.Content) > 0 && doc.Content[0].Kind == yaml.MappingNode {
+				rowAccess, hidden = yamlTopValue(&doc, "row_access"), yamlTopValue(&doc, "hidden_fields")
 			}
 		}
 	}
@@ -214,7 +211,7 @@ func (s *Server) handleConfiguratorRoleGet(w http.ResponseWriter, r *http.Reques
 
 // PUT /api/v1/configurator/roles/{name} — `permissions:` ni almashtiradi.
 func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -224,17 +221,12 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	rel, err := findSchemaFile(schemaDir, "roles", r.PathValue("name"))
+	full, err := findFile(sf, "roles", r.PathValue("name"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	full, err := resolveSchemaFile(schemaDir, rel)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	old, err := os.ReadFile(full)
+	old, err := sf.Read(full)
 	if err != nil {
 		writeError(w, fmt.Errorf("fayl o'qilmadi: %w", err))
 		return
@@ -289,12 +281,12 @@ func (s *Server) handleConfiguratorRolePut(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	_ = enc.Close()
-	if err := os.WriteFile(full, buf.Bytes(), 0o644); err != nil {
+	if err := sf.Write(full, buf.Bytes()); err != nil {
 		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
 		return
 	}
-	if _, err := metadata.LoadDir(schemaDir); err != nil {
-		_ = os.WriteFile(full, old, 0o644)
+	if _, err := sf.Load(); err != nil {
+		_ = sf.Write(full, old)
 		writeError(w, fmt.Errorf("rol sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
 		return
 	}

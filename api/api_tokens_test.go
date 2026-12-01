@@ -47,7 +47,13 @@ func TestSQLite_APITokens(t *testing.T) {
 		t.Errorf("tokenlar ro'yxati: %s", raw)
 	}
 	// Noto'g'ri maxfiy qism — 401.
-	bad := tok[:len(tok)-2] + "00"
+	// Oxirgi belgi albatta boshqasiga almashadi (avval "00" qo'yilardi - token tasodifan "00" bilan
+	// tugasa test 1/256 ehtimol bilan yiqilardi).
+	repl := "0"
+	if tok[len(tok)-1] == '0' {
+		repl = "1"
+	}
+	bad := tok[:len(tok)-1] + repl
 	if code, _ := rbacCall(t, "GET", base+"/api/v1/catalogs/Counterparties", bad, nil); code != http.StatusUnauthorized {
 		t.Errorf("noto'g'ri token: %d", code)
 	}

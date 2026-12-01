@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 
 	"gopkg.in/yaml.v3"
@@ -90,12 +88,12 @@ type reportFile struct {
 // bo'lsa null: yangi hisobot) va konstruktor uchun barcha manbalar/maydonlar
 // (butun sxema qayta yuklanadi — ishlayotgan reyestr eskirgan bo'lishi mumkin).
 func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	reg, err := metadata.LoadDir(schemaDir)
+	reg, err := sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
@@ -173,7 +171,7 @@ func reportSources(reg *metadata.SchemaRegistry) []map[string]any {
 // almashtiradi. DELETE — faylni o'chiradi (dashbord havola qilgan bo'lsa,
 // sxema validatsiyasi rad etadi va fayl qaytariladi).
 func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -194,17 +192,16 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	rel, ferr := findSchemaFile(schemaDir, "reports", name)
+	rel, ferr := findFile(sf, "reports", name)
 	isNew := ferr != nil
 	if isNew {
 		rel = "reports/" + name + ".yaml"
 	}
-	full, err := resolveSchemaFile(schemaDir, rel)
-	if err != nil {
+	old, err := sf.Read(rel)
+	if err != nil && !isNew {
 		writeError(w, err)
 		return
 	}
-	old, _ := os.ReadFile(full)
 
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -214,19 +211,15 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_ = enc.Close()
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		writeError(w, fmt.Errorf("papka yaratilmadi: %w", err))
-		return
-	}
-	if err := os.WriteFile(full, buf.Bytes(), 0o644); err != nil {
+	if err := sf.Write(rel, buf.Bytes()); err != nil {
 		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
 		return
 	}
-	if _, err := metadata.LoadDir(schemaDir); err != nil {
+	if _, err := sf.Load(); err != nil {
 		if isNew {
-			_ = os.Remove(full)
+			_ = sf.Remove(rel)
 		} else {
-			_ = os.WriteFile(full, old, 0o644)
+			_ = sf.Write(rel, old)
 		}
 		writeError(w, fmt.Errorf("hisobot sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
 		return
@@ -239,32 +232,27 @@ func (s *Server) handleConfiguratorReportPut(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) handleConfiguratorReportDelete(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	rel, err := findSchemaFile(schemaDir, "reports", r.PathValue("name"))
+	rel, err := findFile(sf, "reports", r.PathValue("name"))
 	if err != nil {
 		writeError(w, fmt.Errorf("%w: hisobot %q", storage.ErrNotFound, r.PathValue("name")))
 		return
 	}
-	full, err := resolveSchemaFile(schemaDir, rel)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	old, err := os.ReadFile(full)
+	old, err := sf.Read(rel)
 	if err != nil {
 		writeError(w, fmt.Errorf("fayl o'qilmadi: %w", err))
 		return
 	}
-	if err := os.Remove(full); err != nil {
+	if err := sf.Remove(rel); err != nil {
 		writeError(w, fmt.Errorf("fayl o'chirilmadi: %w", err))
 		return
 	}
-	if _, err := metadata.LoadDir(schemaDir); err != nil {
-		_ = os.WriteFile(full, old, 0o644)
+	if _, err := sf.Load(); err != nil {
+		_ = sf.Write(rel, old)
 		writeError(w, fmt.Errorf("hisobotni o'chirib bo'lmaydi (fayl qaytarildi): %w", err))
 		return
 	}

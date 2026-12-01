@@ -39,6 +39,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Expand/contract, схема эволюцияси | DDIA | миграция фақат қўшади (бузувчи - алоҳида рухсат), формат қадамлари заҳира билан (`standalone/formatup.go`), схема тили фақат ўсади | `standalone/compat_test.go` `TestCompat_OldReleaseDatabases` (ҳар релиз намунаси) | 2026-12-01 |
 | Якорли regex, чизиқли вақт | Фридл | Go `regexp` (RE2); идентификаторлар `^...$` (`metadata/loader.go`) | loader валидация тестлари | 2026-08 |
 | Маълумот формати (`pattern:`) | Фридл | `metadata/pattern.go` (якор мажбурий, RE2), API, импорт ва скриптда текширилади; Savdo: ИНН (9) ва ПИНФЛ (14) алоҳида | `metadata/pattern_test.go`, `api/pattern_test.go` (эски қиймат ўқилади) | 2026-12-01 |
+| Layered configuration, copy-on-write | DDD (Bounded Context), DDIA | асос конфигурация exe ичида (фақат ўқиш) + мижоз қатлами базада: `api/schemafiles.go` (`layerFiles`, `base_hash`), `metadata.NewOverlayFS`, `standalone/configlayer.go` | `api/config_layer_test.go` (2 база, қулфланган нашр), `standalone/configlayer_test.go` (қайта ишга тушиш, бузуқ қатлам) | 2026-12-01 |
 
 ## Янги қатор қўшишда
 

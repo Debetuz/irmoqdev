@@ -4,12 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Maydonlar muharriri (2026-10-08): topshiriq (header), ishlov (params), ПВХ (characteristics) va ma'lumotnoma (attributes)
@@ -35,8 +32,8 @@ type fieldEditPayload struct {
 	Values    []string `json:"values,omitempty"`
 }
 
-func fieldEditFile(s *Server, r *http.Request) (full, key string, doc *yaml.Node, raw []byte, schemaDir string, err error) {
-	schemaDir, err = s.requireSchemaDir()
+func fieldEditFile(s *Server, r *http.Request) (full, key string, doc *yaml.Node, raw []byte, sf schemaFiles, err error) {
+	sf, err = s.schemaFiles()
 	if err != nil {
 		return
 	}
@@ -45,15 +42,10 @@ func fieldEditFile(s *Server, r *http.Request) (full, key string, doc *yaml.Node
 		err = fmt.Errorf("bu turdagi obyektning maydonlari tahrirlanmaydi")
 		return
 	}
-	rel, e := findSchemaFile(schemaDir, target.folder, r.PathValue("name"))
-	if e != nil {
-		err = e
+	if full, err = findFile(sf, target.folder, r.PathValue("name")); err != nil {
 		return
 	}
-	if full, err = resolveSchemaFile(schemaDir, rel); err != nil {
-		return
-	}
-	if raw, err = os.ReadFile(full); err != nil {
+	if raw, err = sf.Read(full); err != nil {
 		return
 	}
 	doc = &yaml.Node{}
@@ -61,7 +53,7 @@ func fieldEditFile(s *Server, r *http.Request) (full, key string, doc *yaml.Node
 		err = fmt.Errorf("mavjud YAML tahlil qilinmadi")
 		return
 	}
-	return full, target.key, doc, raw, schemaDir, nil
+	return full, target.key, doc, raw, sf, nil
 }
 
 func mapKey(m *yaml.Node, key string) (idx int) {
@@ -75,7 +67,7 @@ func mapKey(m *yaml.Node, key string) (idx int) {
 
 // GET /api/v1/configurator/fields/{kind}/{name} — diskdagi joriy maydonlar + havola nishonlari.
 func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Request) {
-	_, key, doc, _, schemaDir, err := fieldEditFile(s, r)
+	_, key, doc, _, sf, err := fieldEditFile(s, r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -102,7 +94,7 @@ func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Requ
 		}
 		out = list
 	}
-	reg, err := metadata.LoadDir(schemaDir)
+	reg, err := sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
@@ -125,7 +117,7 @@ func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Requ
 
 // PUT /api/v1/configurator/fields/{kind}/{name} — {fields:[...]}: ro'yxat almashtiriladi, xatoda fayl qaytariladi.
 func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Request) {
-	full, key, doc, old, schemaDir, err := fieldEditFile(s, r)
+	full, key, doc, old, sf, err := fieldEditFile(s, r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -219,12 +211,12 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	_ = enc.Close()
-	if err := os.WriteFile(full, buf.Bytes(), 0o644); err != nil {
+	if err := sf.Write(full, buf.Bytes()); err != nil {
 		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
 		return
 	}
-	if _, err := metadata.LoadDir(schemaDir); err != nil {
-		_ = os.WriteFile(full, old, 0o644)
+	if _, err := sf.Load(); err != nil {
+		_ = sf.Write(full, old)
 		writeError(w, fmt.Errorf("maydonlar sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
 		return
 	}

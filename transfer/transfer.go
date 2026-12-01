@@ -174,6 +174,20 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 		logf("o'tkazishdan chiqarish izi ko'chirildi: %d ta", len(ulog))
 	}
 
+	// Konfiguratsiya qatlami (irmoq_config_layer, B64) — mijoz o'zgarishlari, sxema DDL'iga kirmaydi.
+	layer, err := src.ConfigLayerFiles(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("transfer: konfiguratsiya qatlamini o'qishda xato: %w", err)
+	}
+	for _, f := range layer {
+		if err := dst.PutConfigLayerFile(ctx, f); err != nil {
+			return nil, fmt.Errorf("transfer: konfiguratsiya qatlami %s: %w", f.Path, err)
+		}
+	}
+	if len(layer) > 0 {
+		logf("konfiguratsiya qatlami ko'chirildi: %d fayl", len(layer))
+	}
+
 	// Ilova fayllar (irmoq_attachments, B29) — sxema DDL'iga kirmaydi.
 	nAtt := 0
 	if err := src.AllAttachments(ctx, func(a storage.Attachment, data []byte) error {

@@ -70,6 +70,9 @@ type Options struct {
 	// AllowDestructive - sxemada yo'q ustunlarni ma'lumoti bilan O'CHIRISHga va ustun turini o'zgartirishga ruxsat
 	// (-allow-destructive). Standart - yo'q: bunday sxema o'zgarishi rad etiladi.
 	AllowDestructive bool
+	// LockedConfig - qulflangan (pullik) nashr (`irmoq pack -lock`, B64): Konfiguratorda asos fayllari
+	// ochilmaydi va o'zgartirilmaydi, faqat yangi obyektlar qo'shiladi.
+	LockedConfig bool
 }
 
 // Run — ilovani ctx bekor qilinguncha ishga tushiradi; bekor qilinganda
@@ -116,6 +119,18 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	}
 	defer func() { _ = eng.Close() }()
 
+	// Konfiguratsiya qatlami (B64): mijoz/hamkor o'zgarishlari bazada. Yangi faylda qatlam yo'q.
+	var layerErr error
+	if !fresh {
+		baseReg := reg
+		if reg, layerErr, err = effectiveSchema(ctx, eng, schema, baseReg); err != nil {
+			return err
+		}
+		if layerErr != nil {
+			logf("DIQQAT: konfiguratsiya qatlami bilan sxema yuklanmadi, dastur asos konfiguratsiya bilan ochildi (Konfiguratorda tuzating): %v", layerErr)
+		}
+	}
+
 	if fresh {
 		if err := initDatabase(ctx, eng, reg); err != nil {
 			_ = eng.Close()
@@ -123,7 +138,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 			return fmt.Errorf("yangi ma'lumotlar fayli tayyorlanmadi (chala fayl o'chirildi): %w", err)
 		}
 		logf("yangi ma'lumotlar fayli yaratildi: %s", opts.DBPath)
-	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, logf); err != nil {
+	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, layerErr != nil, logf); err != nil {
 		return err
 	}
 
@@ -145,6 +160,16 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	apiSrv.DBPath = opts.DBPath
 	// Foydalanuvchilar va rollar biriktirilishi baza fayli yonida (2026-10-01, RBAC). Fayl yo'q bo'lsa — ochiq rejim.
 	apiSrv.AuthPath = authFilePath(opts.DBPath)
+	// Konfigurator bazadagi qatlamga yozadi (B64); "▶" dan keyin bazadagi sxema versiyasi yangilanadi.
+	apiSrv.LayerBase = schema
+	apiSrv.LayerLocked = opts.LockedConfig
+	if layerErr != nil {
+		apiSrv.SetLayerError(layerErr.Error())
+	}
+	apiSrv.OnSchemaReloaded = func(ctx context.Context, r *metadata.SchemaRegistry) error {
+		_, err := eng.DB().ExecContext(ctx, "UPDATE "+metaTable+" SET value = ? WHERE key = ?", r.Version, metaSchemaVersion)
+		return err
+	}
 	apiSrv.LogStorageAdvice()
 	// Konfiguratsiya relizi (B50): yangi relizda yangilash ishlovchilari bir marta bajariladi.
 	if err := apiSrv.ApplyAppUpdate(ctx, logf); err != nil {
@@ -236,7 +261,10 @@ func writeStorageFormat(ctx context.Context, eng *sqlite.Engine) error {
 	return err
 }
 
-func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive bool, logf func(format string, args ...any)) error {
+// layerFallback - qatlam bilan sxema yuklanmagan, reg = asos (B64): bazada qatlam qo'shgan jadval/ustunlar
+// qolgan bo'lishi mumkin, shuning uchun tuzilma farqi rad etilmaydi (migratsiya baribir faqat qo'shadi) va
+// bazadagi sxema versiyasi yangilanmaydi - qatlam tuzatilgach keyingi ishga tushish qayta tekshiradi.
+func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, logf func(format string, args ...any)) error {
 	var stored string
 	err := eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaSchemaVersion).Scan(&stored)
 	if err != nil {
@@ -265,7 +293,7 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	}
 	if diff, err := otherTablesMatch(ctx, eng.DB(), reg); err != nil {
 		return fmt.Errorf("baza tuzilishi tekshirilmadi: %w", err)
-	} else if diff != "" && !destructive {
+	} else if diff != "" && !destructive && !layerFallback {
 		return fmt.Errorf("%w: %s boshqa sxema versiyasi bilan yaratilgan (faylda %s, dasturda %s) va bu farq migratsiya qamrovidan tashqarida (%s — faqat Ma'lumotnoma/Hujjat o'zgarishlari migratsiya qilinadi). Eski faylni zaxiralab qo'ying va dasturni yangi fayl bilan ishga tushiring (-db)", ErrSchemaIncompatible, path, stored, reg.Version, diff)
 	}
 	// Konfiguratsiya yangilanishi (B50c): tuzilma o'zgarishidan oldin avtomatik zaxira (1C "Обновление
@@ -285,6 +313,10 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	// qo'shilganlarga tegilmaydi).
 	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
 		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
+	}
+	if layerFallback {
+		logf("baza asos konfiguratsiyaga moslashtirildi (%d o'zgarish); sxema versiyasi qatlam tuzatilguncha yangilanmaydi", len(changes))
+		return writeStorageFormat(ctx, eng)
 	}
 	if _, err := eng.DB().ExecContext(ctx, "UPDATE "+metaTable+" SET value = ? WHERE key = ?", reg.Version, metaSchemaVersion); err != nil {
 		return fmt.Errorf("sxema versiyasi yangilanmadi: %w", err)
@@ -393,7 +425,11 @@ func removeDBFiles(path string) {
 // go:embed FS, dir — undagi sxema papkasi nomi. Qaytadi — jarayon chiqish
 // kodi. Flag'lar: -addr (standart DefaultAddr), -db (standart: dastur
 // yonida, dastur nomi bilan .db).
-func Main(embedded fs.FS, dir string) int {
+func Main(embedded fs.FS, dir string) int { return MainPacked(embedded, dir, false) }
+
+// MainPacked — Main, `irmoq pack` qadog'i uchun: locked - qulflangan (pullik) nashr (B64: Konfiguratorda
+// asos fayllari ochilmaydi).
+func MainPacked(embedded fs.FS, dir string, locked bool) int {
 	schema, err := fs.Sub(embedded, dir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "XATO: o'rnatilgan sxema ochilmadi: %v\n", err)
@@ -446,7 +482,7 @@ func Main(embedded fs.FS, dir string) int {
 		return 0
 	}
 	if !nativeWindowSupported() {
-		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive}); err != nil {
+		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked}); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1
@@ -470,11 +506,11 @@ func Main(embedded fs.FS, dir string) int {
 	// xato aynan "port band" bo'lsa — avtomatik DINAMIK portga (127.0.0.1:0)
 	// o'tiladi (foydalanuvchi -addr bergan bo'lsa, bu hurmat qilinadi —
 	// avtomatik almashtirilmaydi).
-	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive})
+	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked})
 	if readyAddr == "" {
 		err := <-runErrCh
 		if !addrFlagGiven && isAddrInUseErr(err) {
-			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive})
+			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked})
 			if readyAddr == "" {
 				err = <-runErrCh
 			}
@@ -489,7 +525,7 @@ func Main(embedded fs.FS, dir string) int {
 				err = fmt.Errorf("eski faylni zaxiralab bo'lmadi: %w", berr)
 			} else {
 				fmt.Fprintf(os.Stderr, "eski baza zaxiralandi: %s\n", backup)
-				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive})
+				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked})
 				if readyAddr == "" {
 					err = <-runErrCh
 				}
@@ -544,6 +580,22 @@ func transferData(ctx context.Context, schema fs.FS, dbPath, pgDSN string) error
 	reg, err := metadata.LoadFS(schema, ".")
 	if err != nil {
 		return fmt.Errorf("sxema yuklashda xato:\n%w", err)
+	}
+	// Konfiguratsiya qatlami (B64): qatlam qo'shgan jadvallar ham ko'chirilishi uchun sxema = asos + qatlam.
+	if _, statErr := os.Stat(dbPath); statErr == nil {
+		eng, err := sqlite.Open(dbPath)
+		if err != nil {
+			return err
+		}
+		layered, layerErr, err := effectiveSchema(ctx, eng, schema, reg)
+		_ = eng.Close()
+		if err != nil {
+			return err
+		}
+		if layerErr != nil {
+			return fmt.Errorf("konfiguratsiya qatlami bilan sxema yuklanmadi - avval Konfiguratorda tuzating: %w", layerErr)
+		}
+		reg = layered
 	}
 	return transfer.FromFile(ctx, reg, dbPath, pgDSN, log.Printf)
 }

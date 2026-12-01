@@ -3,13 +3,13 @@ package api
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
-	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 
-	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -43,14 +43,7 @@ import (
 //     CLAUDE.md, "Forma dizayneri").
 
 // errConfiguratorDisabled — SchemaDir bo'sh (standalone/embed rejimi).
-var errConfiguratorDisabled = errors.New("konfigurator bu rejimda mavjud emas — sxema disk papkasi berilmagan (faqat 'irmoqapi -schema <papka>' bilan ishlaydi)")
-
-func (s *Server) requireSchemaDir() (string, error) {
-	if s.SchemaDir == "" {
-		return "", errConfiguratorDisabled
-	}
-	return s.SchemaDir, nil
-}
+var errConfiguratorDisabled = errors.New("konfigurator bu rejimda mavjud emas — sxema disk papkasi berilmagan (faqat 'irmoq run -schema <papka>' yoki bazadagi konfiguratsiya qatlami bilan ishlaydi)")
 
 // treeNodeJSON — bitta metadata obyekti (Catalog, Document, ...) daraxt
 // tugunida. Path — konvensiya bo'yicha chiqarilgan fayl yo'li (masalan
@@ -99,7 +92,12 @@ var configuratorFolders = []struct {
 // ma'lumot). Yangi qo'shilgan Catalog/Document daraxtda ko'rinishi uchun
 // dastur qayta ishga tushishi kerak (yuqoridagi izohga qarang).
 func (s *Server) handleConfiguratorTree(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	fsys, err := sf.FS()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -191,7 +189,7 @@ func (s *Server) handleConfiguratorTree(w http.ResponseWriter, r *http.Request) 
 			// Haqiqiy fayl yo'li (nomi obyekt nomiga o'xshamasligi mumkin:
 			// stock_by_item.yaml ichida `name: StockByItem`); topilmasa — konvensiya.
 			path := f.folder + "/" + n + ".yaml"
-			if rel, ferr := findSchemaFile(schemaDir, f.folder, n); ferr == nil {
+			if rel, ferr := findSchemaFile(fsys, f.folder, n); ferr == nil {
 				path = rel
 			}
 			items[i] = treeNodeJSON{Name: n, Path: path}
@@ -234,20 +232,18 @@ func validateNewName(name string) error {
 // metadata.LoadDir bilan qayta yuklab VALIDATSIYA qiladi. Xato bo'lsa —
 // yangi fayl DARHOL o'chiriladi (yarim-yozilgan/noto'g'ri sxema diskda
 // qolib ketmasligi uchun) va xato qaytariladi.
-func writeNewSchemaFile(schemaDir, folder, name, content string) error {
-	dir := filepath.Join(schemaDir, folder)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("papka yaratilmadi: %w", err)
+func writeNewSchemaFile(sf schemaFiles, folder, name, content string) error {
+	rel := folder + "/" + name + ".yaml"
+	if fsys, err := sf.FS(); err != nil {
+		return err
+	} else if _, err := fs.Stat(fsys, rel); err == nil {
+		return fmt.Errorf("%w: %s allaqachon mavjud", storage.ErrDuplicate, rel)
 	}
-	path := filepath.Join(dir, name+".yaml")
-	if _, err := os.Stat(path); err == nil {
-		return fmt.Errorf("%w: %s allaqachon mavjud", storage.ErrDuplicate, path)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := sf.Write(rel, []byte(content)); err != nil {
 		return fmt.Errorf("fayl yozilmadi: %w", err)
 	}
-	if _, err := metadata.LoadDir(schemaDir); err != nil {
-		_ = os.Remove(path)
+	if _, err := sf.Load(); err != nil {
+		_ = sf.Remove(rel)
 		return fmt.Errorf("yangi sxema noto'g'ri (fayl bekor qilindi): %w", err)
 	}
 	return nil
@@ -258,7 +254,7 @@ func writeNewSchemaFile(schemaDir, folder, name, content string) error {
 // mumkin edi (metadata buni taqiqlamaydi), lekin amalda darhol foydali
 // bo'lishi uchun boshlang'ich maydon bilan yaratiladi.
 func (s *Server) handleConfiguratorNewCatalog(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -279,13 +275,13 @@ attributes:
     type: string
     length: 200
 `, req.Name)
-	if err := writeNewSchemaFile(schemaDir, "catalogs", req.Name, content); err != nil {
+	if err := writeNewSchemaFile(sf, "catalogs", req.Name, content); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"name": req.Name, "path": "catalogs/" + req.Name + ".yaml",
-		"note": "Yangi Catalog diskka yozildi. Bu — baza tuzilishiga tegadigan o'zgarish: yangi baza bilan ishga tushiring (-apply-ddl).",
+		"note": "Yangi Catalog yozildi. ▶ (qayta yuklash) bilan kuchga kiradi: bazaga yangi jadval qo'shiladi.",
 	})
 }
 
@@ -294,7 +290,7 @@ attributes:
 // header BO'SH bo'lishi TAQIQLANGAN (metadata/loader.go), shuning uchun
 // kamida bitta boshlang'ich maydon SHART.
 func (s *Server) handleConfiguratorNewDocument(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -315,13 +311,13 @@ header:
     type: string
     length: 50
 `, req.Name)
-	if err := writeNewSchemaFile(schemaDir, "documents", req.Name, content); err != nil {
+	if err := writeNewSchemaFile(sf, "documents", req.Name, content); err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"name": req.Name, "path": "documents/" + req.Name + ".yaml",
-		"note": "Yangi Document diskka yozildi. Bu — baza tuzilishiga tegadigan o'zgarish: yangi baza bilan ishga tushiring (-apply-ddl).",
+		"note": "Yangi Document yozildi. ▶ (qayta yuklash) bilan kuchga kiradi: bazaga yangi jadval qo'shiladi.",
 	})
 }
 
@@ -331,54 +327,49 @@ type fileWriteRequest struct {
 }
 
 // resolveSchemaFile — `path` query/tana parametrini (masalan
-// "catalogs/Items.yaml") schemaDir ICHIDAGI haqiqiy diskdagi yo'lga
-// aylantiradi. Path traversal ("..") va schemaDir'dan tashqariga chiqish
+// "catalogs/Items.yaml") sxema ICHIDAGI nisbiy "/" yo'lga
+// aylantiradi. Path traversal ("..") va sxemadan tashqariga chiqish
 // ANIQ rad etiladi — bu endpoint hujjatlashtirilmagan, lekin haqiqiy
 // fayl yozish imkoniyati berganidan, xavfsizlik tekshiruvi MAJBURIY.
-func resolveSchemaFile(schemaDir, rawPath string) (string, error) {
+func resolveSchemaFile(rawPath string) (string, error) {
 	if rawPath == "" {
 		return "", fmt.Errorf("\"path\" berilmagan")
 	}
-	clean := filepath.Clean(rawPath)
-	if filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
+	clean := path.Clean(strings.ReplaceAll(rawPath, "\\", "/"))
+	if path.IsAbs(clean) || filepath.IsAbs(rawPath) || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(clean, ":") {
 		return "", fmt.Errorf("noto'g'ri fayl yo'li: %q", rawPath)
-	}
-	full := filepath.Join(schemaDir, clean)
-	rel, err := filepath.Rel(schemaDir, full)
-	if err != nil || strings.HasPrefix(rel, "..") {
-		return "", fmt.Errorf("fayl yo'li sxema papkasidan tashqarida: %q", rawPath)
 	}
 	// Faqat .yaml/.yml/.tengo — boshqa (masalan .exe, .db) fayllarni
 	// konfigurator orqali o'qib/yozib bo'lmaydi.
-	ext := strings.ToLower(filepath.Ext(full))
+	ext := strings.ToLower(path.Ext(clean))
 	if ext != ".yaml" && ext != ".yml" && ext != ".tengo" {
 		return "", fmt.Errorf("faqat .yaml/.yml/.tengo fayllar ochiladi: %q", rawPath)
 	}
-	return full, nil
+	return clean, nil
 }
 
 // GET /api/v1/configurator/file?path=catalogs/Items.yaml — xom fayl matni.
 func (s *Server) handleConfiguratorFileGet(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	full, err := resolveSchemaFile(schemaDir, r.URL.Query().Get("path"))
+	rel, err := resolveSchemaFile(r.URL.Query().Get("path"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	b, err := os.ReadFile(full)
+	b, err := sf.Read(rel)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			writeError(w, fmt.Errorf("fayl topilmadi: %s", r.URL.Query().Get("path")))
 			return
 		}
 		writeError(w, fmt.Errorf("fayl o'qilmadi: %w", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": r.URL.Query().Get("path"), "content": string(b)})
+	writeJSON(w, http.StatusOK, map[string]any{"path": rel, "content": string(b)})
 }
 
 // PUT /api/v1/configurator/file?path=catalogs/Items.yaml {"content": "..."} —
@@ -386,12 +377,12 @@ func (s *Server) handleConfiguratorFileGet(w http.ResponseWriter, r *http.Reques
 // qiladi. Xato bo'lsa — ESKI matn qaytariladi (yozuv bekor qilinadi), diskda
 // noto'g'ri sxema QOLMAYDI.
 func (s *Server) handleConfiguratorFilePut(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	full, err := resolveSchemaFile(schemaDir, r.URL.Query().Get("path"))
+	rel, err := resolveSchemaFile(r.URL.Query().Get("path"))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -401,28 +392,28 @@ func (s *Server) handleConfiguratorFilePut(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
-	old, readErr := os.ReadFile(full) // Bo'lmasa ham xato emas — bu YANGI fayl bo'lishi mumkin.
+	old, readErr := sf.Read(rel) // Bo'lmasa ham xato emas — bu YANGI fayl bo'lishi mumkin.
 	// Fayl oxirida qator ko'chirish bo'lsin (2026-09-24): muharrirdan kelgan matnda
 	// u bo'lmasligi mumkin, git esa bunday faylni "No newline at end of file" deb belgilaydi.
 	content := req.Content
 	if content != "" && !strings.HasSuffix(content, "\n") {
 		content += "\n"
 	}
-	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+	if err := sf.Write(rel, []byte(content)); err != nil {
 		writeError(w, fmt.Errorf("fayl yozilmadi: %w", err))
 		return
 	}
-	if _, err := metadata.LoadDir(schemaDir); err != nil {
+	if _, err := sf.Load(); err != nil {
 		if readErr == nil {
-			_ = os.WriteFile(full, old, 0o644)
+			_ = sf.Write(rel, old)
 		} else {
-			_ = os.Remove(full)
+			_ = sf.Remove(rel)
 		}
 		writeError(w, fmt.Errorf("yangi sxema noto'g'ri (o'zgarish bekor qilindi): %w", err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"path": r.URL.Query().Get("path"),
+		"path": rel,
 		"note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing; baza tuzilishi o'zgargan bo'lsa — yangi baza kerak.",
 	})
 }
@@ -445,7 +436,7 @@ type newKindRequest struct {
 // POST /api/v1/configurator/objects {"kind": "task|processor|chart_of_characteristics|role", "name": "..."} —
 // yangi obyekt uchun minimal YAML yozadi va butun sxemani tekshiradi (xato bo'lsa fayl o'chiriladi).
 func (s *Server) handleConfiguratorNewObject(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -464,13 +455,13 @@ func (s *Server) handleConfiguratorNewObject(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	if err := writeNewSchemaFile(schemaDir, tpl.folder, req.Name, fmt.Sprintf(tpl.tmpl, req.Name)); err != nil {
+	if err := writeNewSchemaFile(sf, tpl.folder, req.Name, fmt.Sprintf(tpl.tmpl, req.Name)); err != nil {
 		writeError(w, err)
 		return
 	}
-	note := "Yangi obyekt diskka yozildi. ▶ (qayta yuklash) bilan kuchga kiradi; baza tuzilishiga tegsa (task, ПВХ maydoni) — yangi baza kerak."
+	note := "Yangi obyekt yozildi. ▶ (qayta yuklash) bilan kuchga kiradi; kerak bo'lsa bazaga yangi jadval qo'shiladi."
 	if req.Kind == "processor" || req.Kind == "role" || req.Kind == "http_service" {
-		note = "Yangi obyekt diskka yozildi. ▶ (qayta yuklash) bilan darhol kuchga kiradi."
+		note = "Yangi obyekt yozildi. ▶ (qayta yuklash) bilan darhol kuchga kiradi."
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"name": req.Name, "path": tpl.folder + "/" + req.Name + ".yaml", "note": note})
 }

@@ -289,6 +289,24 @@ suite without `-race` there and say so in your report.
    directly. `irmoq mcp` (`internal/mcpserver`) is a read-only developer
    tool over stdio - it must not gain file-writing or database-writing
    tools without a separate decision.
+21. **Customer changes live in a database layer, the shipped config stays
+   read-only (2026-12-01, B64).** In a built program (`irmoq pack`,
+   `standalone`) the Configurator writes only to the `irmoq_config_layer`
+   table of the customer's database; the schema is
+   `metadata.NewOverlayFS(packed base, layer)`. Editing a base file stores a
+   copy in the layer together with the SHA-256 of the base file it came from
+   (`base_hash`, used to detect conflicts after a vendor update); writing
+   content equal to the base removes the copy. Base files can never be
+   deleted through the layer (decision 2026-12-01: only add or replace); in a
+   locked edition (`pack -lock`) base files are neither shown nor copied -
+   only new files and `document_extension`. If the schema does not load with
+   the layer, the program starts with the base, keeps the database (additive
+   migration only, schema version not stamped) and shows the error to the
+   admin. Never write the customer's changes into the packed base or the
+   schema folder of a built program. All Configurator file access goes
+   through `api/schemafiles.go` (`dirFiles` for `irmoq run -schema`,
+   `layerFiles` for the layer); do not call `os.ReadFile`/`os.WriteFile` on
+   schema files in handlers.
 
 ## Workflow discipline
 

@@ -335,7 +335,7 @@ function rememberIncident(code, method, path, message) {
 // aniqlashtiruvchi server matni (o'zbek lotin) faqat DETAIL_CODES'da qo'shiladi
 // (u yerda kalit ma'lumot bor: hisob kodi, to'sib turgan hujjat...).
 // `reject(msg)` — sxema muallifining o'z xabari, o'zgarishsiz ko'rsatiladi.
-const DETAIL_CODES = new Set(["query_error", "invalid_request", "later_document", "account_code_exists", "insufficient_stock", "bad_reference", "period_locked", "sequence_broken", "ai_provider"]);
+const DETAIL_CODES = new Set(["config_protected", "query_error", "invalid_request", "later_document", "account_code_exists", "insufficient_stock", "bad_reference", "period_locked", "sequence_broken", "ai_provider"]);
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;
@@ -4585,6 +4585,8 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
   if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
   if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
+  // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
+  if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
   if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
@@ -5361,6 +5363,7 @@ async function init() {
   setupSearch();
   window.addEventListener("hashchange", onHashChange);
   render();
+  showLayerNotice();
   showStorageNotice();
   showRepostNotice();
   showWhatsNew();
@@ -5382,6 +5385,17 @@ function showWhatsNew() {
       items.map((it) => h("div", null, h("h3", null, it.version), h("div", { class: "whatsnew-text" }, it.text))),
       h("div", { class: "form-actions" }, h("span", { class: "spacer" }), h("button", { type: "button", class: "btn primary", onclick: close }, t("about.ok")))));
   document.body.append(overlay);
+}
+
+// Konfiguratsiya qatlami xatosi (B64): dastur asos konfiguratsiya bilan ochilgan - administratorga.
+function showLayerNotice() {
+  const box = document.getElementById("layer-notice");
+  const cl = state.meta && state.meta.config_layer;
+  if (!box || !cl || !cl.error) return;
+  box.replaceChildren(h("span", null, t("layer.error")),
+    h("a", { class: "btn", href: "/configurator", target: "_blank" }, t("nav.configurator")));
+  box.title = cl.error;
+  box.hidden = false;
 }
 
 // Baza hajmi ogohlantirishi (2026-09-19): SQLite kattalashganda serverga o'tish eslatmasi.

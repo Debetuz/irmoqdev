@@ -130,7 +130,7 @@ func TestFindSchemaFile_CaseInsensitive(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "catalogs", "items.yaml")); err != nil {
 		t.Fatalf("demo sxema kutilganidek emas: %v", err)
 	}
-	got, err := findSchemaFile(dir, "catalogs", "Items")
+	got, err := findSchemaFile(os.DirFS(dir), "catalogs", "Items")
 	if err != nil {
 		t.Fatalf("findSchemaFile: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestFindSchemaFile_CaseInsensitive(t *testing.T) {
 	if !strings.EqualFold(got, "catalogs/items.yaml") {
 		t.Errorf("kutilgan catalogs/items.yaml (katta-kichik harfsiz), olingani %s", got)
 	}
-	if _, err := findSchemaFile(dir, "catalogs", "MavjudEmas"); err == nil {
+	if _, err := findSchemaFile(os.DirFS(dir), "catalogs", "MavjudEmas"); err == nil {
 		t.Error("mavjud bo'lmagan nom uchun xato kutilgandi")
 	}
 }

@@ -58,8 +58,8 @@ func versionedFile(p string) bool {
 	return low != "auth.json" && low != "oidc.json"
 }
 
-// schemaFiles - papkadagi tarixga kiradigan fayllar (nisbiy yo'l -> mazmun).
-func schemaFiles(dir string) (map[string][]byte, error) {
+// historyFiles - papkadagi tarixga kiradigan fayllar (nisbiy yo'l -> mazmun).
+func historyFiles(dir string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	err := fs.WalkDir(os.DirFS(dir), ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -104,7 +104,7 @@ func (s *Server) historyIndex() ([]configVersion, error) {
 
 // snapshotSchema - joriy sxema papkasining surati; oxirgi versiya bilan bir xil bo'lsa yangisi yozilmaydi.
 func (s *Server) snapshotSchema(user, note string) (*configVersion, error) {
-	files, err := schemaFiles(s.SchemaDir)
+	files, err := historyFiles(s.SchemaDir)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +255,7 @@ func (s *Server) handleVersionsDiff(w http.ResponseWriter, r *http.Request) {
 	if t := r.URL.Query().Get("to"); t != "" && t != "current" {
 		to, err = s.versionFiles(t)
 	} else {
-		to, err = schemaFiles(s.SchemaDir)
+		to, err = historyFiles(s.SchemaDir)
 	}
 	if err != nil {
 		writeError(w, err)
@@ -394,7 +394,7 @@ func (s *Server) handleVersionsRollback(w http.ResponseWriter, r *http.Request) 
 		writeError(w, fmt.Errorf("joriy holat surati olinmadi, hech narsa o'zgarmadi: %w", err))
 		return
 	}
-	cur, err := schemaFiles(s.SchemaDir)
+	cur, err := historyFiles(s.SchemaDir)
 	if err != nil {
 		writeError(w, err)
 		return

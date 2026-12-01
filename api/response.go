@@ -90,7 +90,7 @@ var errorCodes = []string{
 	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "stale_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "ai_disabled", "ai_provider", "idempotency_mismatch",
 	"recorder_only", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document",
-	"insufficient_stock", "rejected", "configurator_disabled", "cross_origin",
+	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
 	"query_error", "result_too_large",
 }
 
@@ -134,6 +134,9 @@ func classify(err error) (int, string) {
 		return http.StatusRequestEntityTooLarge, "result_too_large"
 	case isQueryError(err):
 		return http.StatusBadRequest, "query_error"
+	case errors.Is(err, errBaseFileDelete), errors.Is(err, errLockedBaseFile):
+		// B64: qatlam rejimida asos konfiguratsiya himoyalangan.
+		return http.StatusConflict, "config_protected"
 	case errors.Is(err, errSchemaNeedsDB):
 		// Konfigurator "Play": sxema o'zgarishi bazani ham o'zgartiradi (migratsiya yo'q).
 		return http.StatusConflict, "schema_db_change"

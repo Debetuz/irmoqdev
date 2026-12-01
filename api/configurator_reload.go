@@ -49,12 +49,12 @@ type totalsConfigurer interface {
 }
 
 func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	newReg, err := metadata.LoadDir(schemaDir)
+	newReg, err := sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
@@ -100,7 +100,14 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
+	if s.OnSchemaReloaded != nil {
+		if err := s.OnSchemaReloaded(r.Context(), newReg); err != nil {
+			writeError(w, fmt.Errorf("sxema versiyasi bazaga yozilmadi: %w", err))
+			return
+		}
+	}
 	s.regv.Store(newReg)
+	s.setLayerError("")
 	note := "Sxema qayta yuklandi — foydalanuvchi rejimida yangilang (F5)."
 	if len(changes) > 0 {
 		lines := make([]string, len(changes))
@@ -110,7 +117,9 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 		note = fmt.Sprintf("Baza moslashtirildi (%d o'zgarish):\n%s\n\n%s", len(changes), strings.Join(lines, "\n"), note)
 	}
 	// Versiyalar tarixi (B54): muvaffaqiyatli "▶" dan keyin surat (o'zgarmagan bo'lsa yangisi yozilmaydi).
-	if _, err := s.snapshotSchema(principalName(r), "▶"); err != nil {
+	if s.SchemaDir == "" {
+		// Qatlam rejimi (B64): versiyalar tarixi hali papka rejimida.
+	} else if _, err := s.snapshotSchema(principalName(r), "▶"); err != nil {
 		note += "\n(versiya surati olinmadi: " + err.Error() + ")"
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": true,

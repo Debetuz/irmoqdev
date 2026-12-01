@@ -4350,3 +4350,30 @@ o'ngda mavzu, foydalanuvchi va "Система" (til tanlash shu menyu ichida, `
 "Главная" (`#home-tab`), ochiq formalar yorliqlari (`#ptabs`, avval sahifa ichida edi), eng o'ngda masshtab.
 Bo'limlar (podsistemalar) yuqori qatordan chap panelga ko'chdi: bo'lim sarlavhalari, joriysi ochiq. Podsistemasiz
 sxemada ham ikkala qator bor, "Система"da faqat til.
+
+## B64 - Konfiguratsiya bazada: mijoz qatlami (2026-12-01) - a, b, c QURILDI
+
+Ibrohim savoli: konfiguratsiya va baza alohida, OneBase'da konfiguratsiyani bazada saqlash mumkin - mijozga
+qaysi biri qulay? Tahlil `docs/b64_konfiguratsiya_bazada_tahlil.md`: OneBase `config_source: database`
+yetkazuvchi yangilanishida konfiguratsiyani BUTUNLAY almashtiradi (`DELETE FROM _onebase_config`), birlashtirish
+yo'q. Ibrohim qarori: **V varianti** - asos va nashr exe ichida (faqat o'qish), mijoz/hamkor o'zgarishlari bazadagi
+qatlamda; **asos obyektini o'chirish TAQIQLANADI** (faqat qo'shish va almashtirish, 1C kengaytmalari kabi).
+
+- `storage.ConfigLayerStore` (`irmoq_config_layer (path, content, base_hash, updated_at)`, SQLite BLOB, PG BYTEA,
+  kerak bo'lganda yaratiladi), `transfer` qatlamni ham ko'chiradi.
+- `api/schemafiles.go`: Konfiguratorning BARCHA fayl murojaatlari `schemaFiles` interfeysi orqali (`dirFiles` -
+  `irmoq run -schema`, `layerFiles` - qatlam). Asos faylini yozish = nusxa qatlamga + `base_hash` (asos faylining
+  SHA-256); asos bilan bir xil mazmun - nusxa o'chadi; asos faylini o'chirish `errBaseFileDelete`, qulflangan nashrda
+  asos fayli o'qilmaydi/yozilmaydi `errLockedBaseFile` (ikkalasi 409 `config_protected`). `Server.LayerBase`,
+  `LayerLocked`, `SetLayerError`, `OnSchemaReloaded`.
+- `standalone`: sxema = asos + qatlam (`configlayer.go`, jadval yo'q bo'lsa yaratilmaydi); qatlam yuklanmasa asos
+  bilan ochiladi (qo'shuvchi migratsiya, sxema versiyasi yozilmaydi, xato `/metadata` `config_layer.error` va UI
+  bannerida); "▶" dan keyin `irmoq_meta.schema_version` yangilanadi (keyingi ishga tushishda zaxira olinmaydi).
+  `irmoq pack -lock` -> `standalone.MainPacked(..., locked)`.
+- UI: "Система" -> "Конфигуратор" (admin, yangi oyna), Konfiguratorda "Доработки: в базе" belgisi (versiyalar
+  tugmasi qatlam rejimida yashirin - B64e).
+- Haqiqiy oqim tekshirildi: `irmoq pack` qilingan Savdo exe -> yangi ma'lumotnoma + "▶" -> qayta ishga tushish ->
+  yangi asos exe (yangi ma'lumotnoma bilan) mijoz o'zgarishini saqlab ochildi.
+- **Hali yo'q:** B64d (yangilanishda ziddiyatlar ro'yxati va tanlash), B64e (qatlamni papkaga chiqarish/qaytarish,
+  qatlam versiyalari tarixi), B64f (moslik namunasi, yakuniy hujjat). `irmoq run -schema` papka rejimi o'zgarmadi;
+  `-overlay` rejimida Konfigurator hamon yopiq.

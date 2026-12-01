@@ -34,14 +34,14 @@ func main() { os.Exit(run(os.Args[1:])) }
 func run(args []string) int {
 	self, err := os.Executable()
 	if err == nil {
-		fsys, _, ok, closer, perr := pack.Open(self)
+		fsys, info, ok, closer, perr := pack.Open(self)
 		if perr != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", perr)
 			return 1
 		}
 		if ok {
 			defer closer.Close()
-			return standalone.Main(fsys, ".")
+			return standalone.MainPacked(fsys, ".", info.Locked)
 		}
 	}
 	cmd := ""

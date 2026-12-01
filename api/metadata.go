@@ -349,7 +349,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// configurator — sxema papkasi diskda bormi (2026-09-24): UI shunga qarab
 		// "so'rovni hisobot sifatida saqlash" kabi yozadigan imkoniyatlarni ko'rsatadi.
 		// standalone .exe'da (go:embed, o'qish-uchun FS) — false.
-		"configurator":   s.SchemaDir != "",
+		"configurator":   s.configuratorEnabled(),
+		"config_layer":   s.configLayerJSON(p),                  // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
 		"can_pack":       s.SchemaDir != "" && s.PackBase != "", // B48d: Konfiguratorda "Dastur yig'ish"
 		"whats_new":      s.whatsNew(r.Context()),               // B50d: "Что нового" (oxirgi yangilashdagi relizlar)
 		"reports":        reports,

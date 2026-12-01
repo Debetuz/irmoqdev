@@ -25,6 +25,18 @@ function t(key, params) {
   if (params) s = s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
   return s;
 }
+// B64: bazadagi konfiguratsiya qatlami rejimi - o'zgarishlar bazaga (doработка) yoziladi, asos o'zgarmaydi.
+function showLayerMode(cl) {
+  const b = document.getElementById("layer-badge");
+  if (!b || !cl) return;
+  b.textContent = t(cl.locked ? "cfg.layer_locked" : "cfg.layer_mode");
+  b.title = t("cfg.layer_title") + (cl.error ? "\n\n" + t("layer.error") + "\n" + cl.error : "");
+  b.classList.toggle("bad", !!cl.error);
+  b.hidden = false;
+  const vb = document.getElementById("versionsbtn");
+  if (vb) vb.hidden = true; // versiyalar tarixi hozircha faqat papka rejimida
+}
+
 async function initI18n() {
   let idx = { default: "ru", languages: [] };
   try {
@@ -50,7 +62,7 @@ async function initI18n() {
 
 // apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
 // (asosiy UI'dagi apiError bilan bir xil qoida; `err.<kod>` sarlavhalari).
-const DETAIL_CODES = new Set(["schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
+const DETAIL_CODES = new Set(["config_protected", "schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;
@@ -96,7 +108,11 @@ function applyStaticText() {
     pb.textContent = t("cfg.pack");
     pb.title = t("cfg.pack_title");
     pb.addEventListener("click", packProgram);
-    api("GET", "/api/v1/metadata").then((m) => { pb.hidden = !m.can_pack; pb.dataset.app = (m.about && m.about.app && m.about.app.title && (m.about.app.title.en || m.about.app.title.ru)) || ""; }).catch(() => {});
+    api("GET", "/api/v1/metadata").then((m) => {
+      pb.hidden = !m.can_pack;
+      pb.dataset.app = (m.about && m.about.app && m.about.app.title && (m.about.app.title.en || m.about.app.title.ru)) || "";
+      showLayerMode(m.config_layer);
+    }).catch(() => {});
   }
   const sel = document.getElementById("lang");
   if (sel) {

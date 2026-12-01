@@ -3,14 +3,13 @@ package api
 import (
 	"bytes"
 	"fmt"
+	"io/fs"
 	"net/http"
-	"os"
-	"path/filepath"
+	"path"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -55,14 +54,13 @@ type formSectionPayload struct {
 // katta-kichik harfga SEZGIR BO'LMAGAN qidiruv (masalan sxema muallifi
 // faylni "items.yaml" deb, obyektni esa `name: Items` deb yozgan bo'lishi
 // mumkin — bu ikkalasi ham amaldagi demo sxemada uchraydi).
-func findSchemaFile(schemaDir, folder, name string) (string, error) {
-	dir := filepath.Join(schemaDir, folder)
+func findSchemaFile(fsys fs.FS, folder, name string) (string, error) {
 	for _, ext := range []string{".yaml", ".yml"} {
-		if _, err := os.Stat(filepath.Join(dir, name+ext)); err == nil {
+		if _, err := fs.Stat(fsys, folder+"/"+name+ext); err == nil {
 			return folder + "/" + name + ext, nil
 		}
 	}
-	entries, err := os.ReadDir(dir)
+	entries, err := fs.ReadDir(fsys, folder)
 	if err != nil {
 		return "", fmt.Errorf("papka o'qilmadi: %w", err)
 	}
@@ -71,22 +69,22 @@ func findSchemaFile(schemaDir, folder, name string) (string, error) {
 		if e.IsDir() {
 			continue
 		}
-		ext := strings.ToLower(filepath.Ext(e.Name()))
+		ext := strings.ToLower(path.Ext(e.Name()))
 		if ext != ".yaml" && ext != ".yml" {
 			continue
 		}
-		if strings.ToLower(strings.TrimSuffix(e.Name(), filepath.Ext(e.Name()))) == target {
+		if strings.ToLower(strings.TrimSuffix(e.Name(), path.Ext(e.Name()))) == target {
 			return folder + "/" + e.Name(), nil
 		}
 	}
 	// Fayl nomi obyekt nomiga o'xshamasligi mumkin (stock_by_item.yaml ichida
 	// `name: StockByItem`): oxirgi chora — fayllarning `name:` kaliti bo'yicha.
 	for _, e := range entries {
-		ext := strings.ToLower(filepath.Ext(e.Name()))
+		ext := strings.ToLower(path.Ext(e.Name()))
 		if e.IsDir() || (ext != ".yaml" && ext != ".yml") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		data, err := fs.ReadFile(fsys, folder+"/"+e.Name())
 		if err != nil {
 			continue
 		}
@@ -100,20 +98,25 @@ func findSchemaFile(schemaDir, folder, name string) (string, error) {
 	return "", fmt.Errorf("%s uchun fayl topilmadi (%s papkasida)", name, folder)
 }
 
+// findFile — sf ko'rinishida findSchemaFile.
+func findFile(sf schemaFiles, folder, name string) (string, error) {
+	fsys, err := sf.FS()
+	if err != nil {
+		return "", err
+	}
+	return findSchemaFile(fsys, folder, name)
+}
+
 // setYAMLForm — schemaDir/<folder> papkasidagi `name`ga mos faylda `form:`
 // kalitini (mavjud bo'lsa) yangi qiymatga almashtiradi yoki (mavjud
 // bo'lmasa) oxiriga qo'shadi. `payload == nil` — kalit BUTUNLAY o'chiriladi
 // (Forma dizayneridan "Formani tozalash").
-func setYAMLForm(schemaDir, folder, name string, payload *formPayload) error {
-	relPath, err := findSchemaFile(schemaDir, folder, name)
+func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) error {
+	full, err := findFile(sf, folder, name)
 	if err != nil {
 		return err
 	}
-	full, err := resolveSchemaFile(schemaDir, relPath)
-	if err != nil {
-		return err
-	}
-	old, err := os.ReadFile(full)
+	old, err := sf.Read(full)
 	if err != nil {
 		return fmt.Errorf("fayl o'qilmadi: %w", err)
 	}
@@ -163,18 +166,18 @@ func setYAMLForm(schemaDir, folder, name string, payload *formPayload) error {
 	if err := enc.Close(); err != nil {
 		return fmt.Errorf("YAML yig'ilmadi: %w", err)
 	}
-	if err := os.WriteFile(full, buf.Bytes(), 0o644); err != nil {
+	if err := sf.Write(full, buf.Bytes()); err != nil {
 		return fmt.Errorf("fayl yozilmadi: %w", err)
 	}
-	if _, err := metadata.LoadDir(schemaDir); err != nil {
-		_ = os.WriteFile(full, old, 0o644)
+	if _, err := sf.Load(); err != nil {
+		_ = sf.Write(full, old)
 		return fmt.Errorf("forma sxemaga mos emas (o'zgarish bekor qilindi): %w", err)
 	}
 	return nil
 }
 
 func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, folder string) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
@@ -191,7 +194,7 @@ func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, 
 		payload = &p
 	}
 
-	if err := setYAMLForm(schemaDir, folder, name, payload); err != nil {
+	if err := setYAMLForm(sf, folder, name, payload); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -206,12 +209,12 @@ func (s *Server) handleConfiguratorForm(w http.ResponseWriter, r *http.Request, 
 // saqlangan formani qayta ochganda eski holat chiqib, keyingi saqlash uni
 // ustidan yozib yuborardi; brauzerda topilgan haqiqiy nuqson).
 func (s *Server) handleConfiguratorFormGet(w http.ResponseWriter, r *http.Request, kind string) {
-	schemaDir, err := s.requireSchemaDir()
+	sf, err := s.schemaFiles()
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	reg, err := metadata.LoadDir(schemaDir)
+	reg, err := sf.Load()
 	if err != nil {
 		writeError(w, fmt.Errorf("sxema yuklanmadi: %w", err))
 		return
