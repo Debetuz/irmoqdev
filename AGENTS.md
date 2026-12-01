@@ -292,6 +292,10 @@ suite without `-race` there and say so in your report.
 
 ## Workflow discipline
 
+- Before building something new, read `docs/PATTERNS.md` (pattern -> code
+  -> test index): the mechanism may already exist. When a change applies
+  or changes a pattern, update its row (file and test name) in the same
+  commit.
 - Change one thing at a time, verify (`go build/vet/gofmt/test -race`),
   then move to the next. Don't batch unrelated changes into one commit.
 - Don't implement a new architecture direction or a new top-level `kind:`

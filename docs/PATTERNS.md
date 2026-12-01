@@ -1,0 +1,47 @@
+# Паттернлар дафтари
+
+IRMOQ'да қайси паттерн қаерда қўлланган ва уни қайси тест ушлаб турибди. Янги ишдан **олдин** ўқилади
+(бу паттерн ёки ўхшаш код аллақачон борми?), иш тугагач янги қатор қўшилади ёки бор қатор тузатилади.
+
+Манба: `docs/book-patterns-guide.md` (қўлланма) ва `docs/irmoq_kitob_patternlari_tahlil_2026-12-01_1710.html`
+(лойиҳа таҳлили). Нима учун шундай қарор қилингани - `CLAUDE.md`, қоидалар (ҳодиса билан) - `AGENTS.md`.
+Бу файл уларни такрорламайди: фақат «паттерн → код → тест» кўрсаткичи.
+
+Китоблар: PoEAA - Фаулер «Архитектура корпоративных программных приложений»; AP - Фаулер «Analysis Patterns»;
+DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграции»; DDIA - Клеппман; Фридл - «Регулярные выражения».
+
+| Паттерн | Китоб | Қаерда (код) | Текширув (тест) | Сана |
+|---|---|---|---|---|
+| Unit of Work, ACID транзакция | PoEAA, DDIA | `posting/post.go` (ҳаракат, проводка, ҳужжат белгиси битта транзакцияда); ишлов ва HTTP сервис буфер орқали (`api/processors.go`, `api/httpservices.go`) | `document/document_test.go` `TestIntegration_FullLifecycle`; `api/state_integration_test.go` `TestIntegration_ScriptReject_422` | 2026-09 |
+| Optimistic Offline Lock | PoEAA | `version` устуни, `storage.ErrStaleState` → 409 | `api/validation_integration_test.go` (эскирган версия) | 2026-09 |
+| Pessimistic Lock (тартибли), Smart Retry | PoEAA, DDIA | `posting/post.go`, `posting/balances.go`, `posting/ledgerbalances.go`; `storage.Tx.Lock` | `posting/balances_test.go`, `api/ledger_retry_test.go` | 2026-09, 2026-10 |
+| Money (аниқ ўнли сон) | PoEAA | decimal фақат матн: `api/coerce.go` (JSON сон рад), `storage/sqlite` (`DECIMAL_TEXT` + CHECK), PG `NUMERIC`; валюта жуфти йўқ - B58 | `storage/sqlite/decimal_check_test.go`, `api/coerce_test.go` | 2026-09 |
+| Identity Field | PoEAA | UUIDv7 (`google/uuid`) | сахифалаш тестлари (`api/pagination_integration_test.go`) | 2026-09 |
+| Metadata Mapping | PoEAA | `metadata/` (YAML → DDL ва API) | `metadata/*_test.go`, DDL тестлари | 2026-08 |
+| Query Object | PoEAA | `storage.Query`; сўров тили `query/` (нейтрал режа `storage/plan.go`) | `query/exec_test.go` (2 база қаторма-қатор) | 2026-09 |
+| Service Layer, Remote Facade | PoEAA | `api/` (юпқа қобиқ) | API интеграцион тестлари | 2026-09 |
+| Transaction Script | PoEAA | ҳужжат ўтказиш скрипти (Tengo, `businesslogic/run.go`) | демо ва Savdo сценарийлари | 2026-09 |
+| Accounting Entry (append-only) | AP | `register_*`, `ledger_*`, `info_*`, `calc_*`, `sys_*`: UPDATE таъқиқланган (`ErrAppendOnly`, `isAppendOnly`) | append-only ҳимоя тестлари (`storage/*`) | 2026-09 |
+| Posting Rule | AP | ўтказиш скрипти; ҳисоблар режаси маппинги (`api/mappings*.go`) | `api/mappings_materialize_test.go` | 2026-10 |
+| Reversal - из | AP | Unpost ҳақиқий DELETE (2026-09-05 қарори), ўчирилган қаторлар нусхаси шу транзакцияда `sys_unpost_log` га (`document/document.go`, `storage/*/unpostlog.go`) | `api/unpostlog_test.go` (из суммаси ўчирилганга тийинигача тенг, рад этилган Unpost из қолдирмайди) | 2026-12-01 |
+| Reversal - ёпилган давр | AP | давр ёпувчи ҳужжат `closes_period` (`storage/periodclose.go`); тузатувчи ҳужжат (сторно) - ҳали йўқ (таҳлил, 3-таклиф) | `api/period_close_test.go` | 2026-12-01 |
+| Derived data + сверка | DDIA | жамланмалар `totals_*`, `ltotals_*`; `CheckTotals`, `RebuildTotals`, `irmoqapi -totals check` | `storage/sqlite/totals_test.go` `TestSQLite_Totals_EqualsOnTheFly`, `storage/sqlite/ledger_totals_test.go` | 2026-09 |
+| Ubiquitous Language | DDD | инглизча идентификатор + синонимлар 4 тилда (`metadata/synonyms.go`) | `api/synonyms_test.go`, `api/i18n_test.go` | 2026-09 |
+| Bounded Context | DDD | пакетлар чегараси (import цикли йўқ); асос конфигурация + нашр қатламлари (`-overlay`) | компилятор; `api/about_test.go` | 2026-12 |
+| Aggregate | DDD | ҳужжат + табел қисмлари бир бутун (`document/document.go`) | `document/document_test.go` | 2026-09 |
+| Value Object | DDD | `businesslogic.Decimal`, `metadata.LocalizedString` | `businesslogic/*_test.go` | 2026-09 |
+| Anti-Corruption Layer | DDD | ИИ провайдерлари `internal/llm`; база хатолари нейтрал хатога (`storage/*/errors.go`, `api/response.go` `classify`) | `internal/llm/llm_test.go`, `api/response_test.go` | 2026-12-01 |
+| Normalizer | EIP | Excel/CSV импорт (`api/import.go`: "1 234,50", сана форматлари, синоним, калит бўйича) | `api/import_test.go` | 2026-12 |
+| Idempotent Receiver, idempotency key | EIP, DDIA | `Idempotency-Key`: `api/idempotency.go`, `storage/*/idempotency.go` (калит ёзув билан битта транзакцияда); такрор ўтказиш 409 (`posting.ErrAlreadyPosted`); импорт калит бўйича | `api/idempotency_test.go` (6 та параллел сўров → 1 ҳужжат), `api/state_integration_test.go` `TestIntegration_DocumentPostTwice_409` | 2026-12-01 |
+| Invalid Message Channel | EIP | импорт хатолари жавобда (сақланмайди); банк кўчирмаси буфери - ҳали йўқ (5-таклиф) | `api/import_test.go` | - |
+| Guaranteed Delivery (Outbox), Dead Letter | EIP | йўқ: ташқарига хабар юборилмайди (4-таклиф, эҳтиёж туғилганда) | - | - |
+| Resumable batch | DDIA | кетма-кетликни тиклаш навбати (`api/repost.go`, давом эттириш); SQLite → PostgreSQL битта транзакцияда (`transfer/`) | `api/repost_test.go`, `transfer/transfer_test.go` | 2026-09, 2026-12 |
+| Expand/contract, схема эволюцияси | DDIA | миграция фақат қўшади (бузувчи - алоҳида рухсат), формат қадамлари заҳира билан (`standalone/formatup.go`), схема тили фақат ўсади | `standalone/compat_test.go` `TestCompat_OldReleaseDatabases` (ҳар релиз намунаси) | 2026-12-01 |
+| Якорли regex, чизиқли вақт | Фридл | Go `regexp` (RE2); идентификаторлар `^...$` (`metadata/loader.go`) | loader валидация тестлари | 2026-08 |
+| Маълумот формати (`pattern:`) | Фридл | `metadata/pattern.go` (якор мажбурий, RE2), API, импорт ва скриптда текширилади; Savdo СТИР | `metadata/pattern_test.go`, `api/pattern_test.go` (эски қиймат ўқилади) | 2026-12-01 |
+
+## Янги қатор қўшишда
+
+- Паттерн номи китобдагидек (атамалар қўлланма билан бир хил).
+- «Қаерда» - файл ёки функция, «Текширув» - тестнинг аниқ номи. Тести йўқ паттерн «бор» ҳисобланмайди.
+- Йўқ ёки қисман бўлса - сабаби ва режадаги банд рақами.
