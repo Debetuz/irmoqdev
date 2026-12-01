@@ -160,6 +160,20 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 	}
 	rep.Settings = len(all)
 
+	// O'tkazishdan chiqarish izi (sys_unpost_log, B60) — sxema DDL'iga kirmaydi.
+	ulog, err := src.ListUnpostLog(ctx, storage.UnpostLogQuery{})
+	if err != nil {
+		return nil, fmt.Errorf("transfer: o'tkazishdan chiqarish izini o'qishda xato: %w", err)
+	}
+	for i := len(ulog) - 1; i >= 0; i-- {
+		if err := dst.AppendUnpostLog(ctx, ulog[i]); err != nil {
+			return nil, fmt.Errorf("transfer: o'tkazishdan chiqarish izi %s: %w", ulog[i].ID, err)
+		}
+	}
+	if len(ulog) > 0 {
+		logf("o'tkazishdan chiqarish izi ko'chirildi: %d ta", len(ulog))
+	}
+
 	// Ilova fayllar (irmoq_attachments, B29) — sxema DDL'iga kirmaydi.
 	nAtt := 0
 	if err := src.AllAttachments(ctx, func(a storage.Attachment, data []byte) error {

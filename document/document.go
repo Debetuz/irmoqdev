@@ -334,6 +334,8 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		period   time.Time
 	}
 	byHash := make(map[string]touchedKey)
+	// O'tkazishdan chiqarish izi (B60): o'chiriladigan qatorlar nusxasi (jadval -> qatorlar).
+	logRows := map[string][]map[string]any{}
 	regByName := make(map[string]*metadata.RegisterDef, len(doc.PostRegisterDefs()))
 	for _, r := range doc.PostRegisterDefs() {
 		regByName[r.Name] = r
@@ -345,6 +347,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			return fmt.Errorf("document: Unpost: %s (%s): registr %q harakatlarini o'qishda xato: %w", doc.Name, id, r.Name, err)
 		}
 		for _, mr := range movRecs {
+			logRows[postgres.RegisterTable(r.Name)] = append(logRows[postgres.RegisterTable(r.Name)], mr.Fields)
 			dims := make(map[string]any, len(r.Dimensions))
 			for _, d := range r.Dimensions {
 				dims[d.Name] = mr.Fields[d.Name]
@@ -421,6 +424,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 
 		for _, lr := range ledgerRecs {
+			logRows[postgres.LedgerTable(ar.Name)] = append(logRows[postgres.LedgerTable(ar.Name)], lr.Fields)
 			period, _ := lr.Fields["period"].(time.Time)
 			debitID, _ := lr.Fields["debit_account"].(string)
 			creditID, _ := lr.Fields["credit_account"].(string)
@@ -447,6 +451,18 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			if err := storage.CheckPeriodLock(ctx, store, sd.period); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 			}
+		}
+	}
+
+	// Ma'lumot va hisob-kitob registrlari yozuvlari ham izga (B60); ular shu hujjatnikidir, boshqa hujjat ularga
+	// tegmaydi (hujjat versiyasi 5-qadamda tekshiriladi), shuning uchun tranzaksiyadan oldin o'qish xavfsiz.
+	for _, tbl := range unpostSideTables(doc) {
+		recs, err := store.Find(ctx, storage.Query{Table: tbl, Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
+		if err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %s o'qishda xato: %w", doc.Name, id, tbl, err)
+		}
+		for _, r := range recs {
+			logRows[tbl] = append(logRows[tbl], r.Fields)
 		}
 	}
 
@@ -573,6 +589,19 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
 		}); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): hisob-kitob registri %q yozuvlarini o'chirishda xato: %w", doc.Name, id, cr.Name, err)
+		}
+	}
+
+	// 4.9-qadam (B60): o'chirilgan qatorlar izi - shu tranzaksiyada (commit bo'lmasa iz ham yo'q).
+	if lt, ok := tx.(storage.UnpostLogTx); ok && len(logRows) > 0 {
+		reason := "unpost"
+		if del, _ := extra["deleted"].(bool); del {
+			reason = "deletion_mark"
+		}
+		number, _ := cur.Fields[colNumber].(string)
+		if err := lt.LogUnpost(ctx, storage.UnpostEntry{Document: doc.Name, DocID: id, Number: number, Reason: reason,
+			User: storage.AuditUser(ctx), Rows: logRows}); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): o'tkazishdan chiqarish izini yozishda xato: %w", doc.Name, id, err)
 		}
 	}
 
@@ -906,4 +935,16 @@ func validateSectionRows(doc *metadata.DocumentDef, secName string, rows []map[s
 		}
 	}
 	return nil
+}
+
+// unpostSideTables - hujjat yozadigan ma'lumot va hisob-kitob registrlari jadvallari.
+func unpostSideTables(doc *metadata.DocumentDef) []string {
+	var out []string
+	for _, ir := range doc.PostInfoRegisterDefs() {
+		out = append(out, postgres.InfoRegisterTable(ir.Name))
+	}
+	for _, cr := range doc.PostCalcRegisterDefs() {
+		out = append(out, postgres.CalcRegisterTable(cr.Name))
+	}
+	return out
 }

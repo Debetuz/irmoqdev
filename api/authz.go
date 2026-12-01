@@ -67,6 +67,8 @@ func needFor(r *http.Request) routeNeed {
 		return routeNeed{group: metadata.PermCatalogs, object: name, action: metadata.ActionWrite}
 	case "documents":
 		switch {
+		case endsWith("/unpost-log"):
+			return routeNeed{} // o'chirilgan harakatlar izi - faqat admin (yashirin maydon va RLS'ni chetlab o'tadi)
 		case endsWith("/post"), endsWith("/unpost"):
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionPost}
 		case get:

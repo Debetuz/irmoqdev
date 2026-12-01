@@ -1760,6 +1760,17 @@ function historyButton(kind, name, id) {
     onclick: async () => {
       let evs = [];
       try { evs = await api("GET", `/api/v1/history/${kind}/${enc(name)}/${enc(id)}`); } catch (err) { toast(err.message, "err"); return; }
+      // O'tkazishdan chiqarish izi (B60): o'chirilgan harakatlar nusxasi - faqat admin.
+      let ulog = [];
+      if (kind === "document" && state.meta.me && state.meta.me.admin) {
+        try { ulog = await api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost-log`); } catch { ulog = []; }
+      }
+      const ulogEl = ulog.length ? h("div", null,
+        h("h3", null, t("history.unposted_rows")),
+        ulog.map((u) => h("details", { class: "unpost-log" },
+          h("summary", null, `${localTime(u.created_at)} · ${u.user || "—"} · ${t("history.reason_" + u.reason)} · ` +
+            Object.entries(u.rows).map(([tbl, rows]) => `${tbl}: ${rows.length}`).join(", ")),
+          h("pre", null, JSON.stringify(u.rows, null, 1))))) : null;
       const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
       const onKey = (e) => { if (e.key === "Escape") close(); };
       const body = evs.length
@@ -1773,7 +1784,7 @@ function historyButton(kind, name, id) {
       const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
         h("div", { class: "card choose-list" },
           h("div", { class: "card-head" }, h("h2", null, t("history.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
-          h("div", { class: "table-wrap" }, body)));
+          h("div", { class: "table-wrap" }, body, ulogEl)));
       document.addEventListener("keydown", onKey);
       document.body.append(overlay);
     },

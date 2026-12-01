@@ -232,6 +232,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}", s.withAuth(s.handleDocumentGet))
 	mux.HandleFunc("PUT /api/v1/documents/{name}/{id}", s.withAuth(s.logged("document", "update", s.handleDocumentUpdate)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/post", s.withAuth(s.logged("document", "post", s.handleDocumentPost)))
+	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/unpost-log", s.withAuth(s.handleUnpostLog)) // B60: faqat admin
+	mux.HandleFunc("GET /api/v1/unpost-log", s.withAuth(s.handleUnpostLog))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/unpost", s.withAuth(s.logged("document", "unpost", s.handleDocumentUnpost)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/deletion-mark", s.withAuth(s.logged("document", "mark", s.handleDocumentDeletionMark)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/state", s.withAuth(s.logged("document", "state", s.handleDocumentState)))

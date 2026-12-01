@@ -631,3 +631,5 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .ai-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
 .ai-input textarea { flex: 1; resize: none; }
 @media print { .ai-fab, .ai-panel { display: none !important; } }
+.unpost-log { margin: 6px 0; }
+.unpost-log pre { max-height: 260px; overflow: auto; font-size: 12px; background: var(--hover); padding: 8px; border-radius: 6px; }

@@ -17,6 +17,7 @@ import (
 	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
+	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/transfer"
 )
 
@@ -120,12 +121,23 @@ func TestIntegration_TransferSQLiteToPostgres(t *testing.T) {
 	}
 	pg := postgres.NewEngine(pgdb)
 	var logs []string
+	// O'tkazishdan chiqarish izi (B60) - ko'chirish yo'lini tekshirish uchun bitta yozuv.
+	if err := sq.AppendUnpostLog(ctx, storage.UnpostEntry{Document: "Sale", DocID: sale2, Reason: "unpost", User: "t",
+		Rows: map[string][]map[string]any{"register_stock": {{"quantity": "1.000"}}}}); err != nil {
+		t.Fatal(err)
+	}
 	rep, err := transfer.SQLiteToPostgres(ctx, reg, sq, pg, transfer.Options{PageSize: 2, Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
 	if err != nil {
 		t.Fatalf("transfer: %v\n%s", err, strings.Join(logs, "\n"))
 	}
 	if v, ok, err := pg.Setting(ctx, "lock_date"); err != nil || !ok || v != "2026-08-31" || rep.Settings < 2 {
 		t.Errorf("sozlamalar ko'chmadi: %q %v %v (Settings=%d)", v, ok, err, rep.Settings)
+	}
+	// O'tkazishdan chiqarish izi (B60) ham ko'chadi: manbada sale2 bekor qilingan.
+	if srcLog, _ := sq.ListUnpostLog(ctx, storage.UnpostLogQuery{}); len(srcLog) == 0 {
+		t.Errorf("manbada iz yo'q")
+	} else if dstLog, err := pg.ListUnpostLog(ctx, storage.UnpostLogQuery{}); err != nil || len(dstLog) != len(srcLog) || dstLog[0].ID != srcLog[0].ID || len(dstLog[0].Rows) == 0 {
+		t.Errorf("iz ko'chmadi: %d/%d %v", len(dstLog), len(srcLog), err)
 	}
 	// Obyekt tarixi ham ko'chadi (manbada hujjatlar yaratilgan va o'tkazilgan).
 	if evs, err := pg.AllEvents(ctx); err != nil || len(evs) == 0 {

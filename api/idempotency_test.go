@@ -35,8 +35,10 @@ func countList(t *testing.T, url string) int {
 	return len(list)
 }
 
-func TestSQLite_Idempotency(t *testing.T)      { runIdempotency(t, testServerSQLiteDemo(t, fixedNow)) }
-func TestIntegration_Idempotency(t *testing.T) { runIdempotency(t, testServerPostgresDemo(t, fixedNow)) }
+func TestSQLite_Idempotency(t *testing.T) { runIdempotency(t, testServerSQLiteDemo(t, fixedNow)) }
+func TestIntegration_Idempotency(t *testing.T) {
+	runIdempotency(t, testServerPostgresDemo(t, fixedNow))
+}
 
 // B59: bir kalit - bitta yozuv; boshqa tana - 422; muvaffaqiyatsiz so'rov kalitni band qilmaydi; parallel so'rovlar.
 func runIdempotency(t *testing.T, ts *httptest.Server) {
