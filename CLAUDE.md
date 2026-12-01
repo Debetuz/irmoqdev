@@ -4374,6 +4374,10 @@ qatlamda; **asos obyektini o'chirish TAQIQLANADI** (faqat qo'shish va almashtiri
   tugmasi qatlam rejimida yashirin - B64e).
 - Haqiqiy oqim tekshirildi: `irmoq pack` qilingan Savdo exe -> yangi ma'lumotnoma + "▶" -> qayta ishga tushish ->
   yangi asos exe (yangi ma'lumotnoma bilan) mijoz o'zgarishini saqlab ochildi.
-- **Hali yo'q:** B64d (yangilanishda ziddiyatlar ro'yxati va tanlash), B64e (qatlamni papkaga chiqarish/qaytarish,
+- **B64d QURILDI:** `api/configurator_layer.go` - `GET /configurator/layer` (new | changed | conflict: vendor_changed /
+  vendor_added / vendor_removed), `GET .../layer/diff` (asos -> qatlam; qulflangan nashrda mazmunsiz), `POST .../layer/resolve`
+  `{keep: mine | vendor}`; `/metadata` `config_layer.conflicts`; Konfiguratorda belgi -> "Доработки в базе" oynasi, ilovada banner.
+  Ziddiyatda mijoz nusxasi ishlashda davom etadi (o'zgarish yo'qolmaydi), yetkazuvchining shu fayldagi tuzatishi ko'rinmaydi.
+- **Hali yo'q:** B64e (qatlamni papkaga chiqarish/qaytarish,
   qatlam versiyalari tarixi), B64f (moslik namunasi, yakuniy hujjat). `irmoq run -schema` papka rejimi o'zgarmadi;
   `-overlay` rejimida Konfigurator hamon yopiq.
