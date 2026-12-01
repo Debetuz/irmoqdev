@@ -692,3 +692,12 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .rich-btn { min-width: 30px; padding: 2px 8px; }
 .rich-edit { min-height: 80px; padding: 8px 10px; outline: none; }
 .rich-edit ul, .rich-edit ol { margin: 4px 0 4px 20px; }
+
+/* B71: bosqichlar marshruti */
+.stage-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.stage-route { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.stage-chip { padding: 2px 10px; border-radius: 10px; border: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.stage-chip.current { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.stage-arrow { color: var(--muted); font-size: 12px; }
+.badge.danger { background: var(--err-bg); color: var(--err-text); }
+.badge.warn { background: var(--warn-bg); color: var(--warn-text); margin-left: 4px; }

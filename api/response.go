@@ -111,7 +111,7 @@ func statusFor(err error) int {
 var errorCodes = []string{
 	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "stale_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "ai_disabled", "ai_provider", "idempotency_mismatch",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
-	"already_posted", "marked_for_deletion", "not_posted", "later_document",
+	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
 	"query_error", "result_too_large",
 }
@@ -148,6 +148,10 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "already_posted"
 	case errors.Is(err, posting.ErrMarkedForDeletion), errors.Is(err, document.ErrMarkedForDeletion):
 		return http.StatusConflict, "marked_for_deletion"
+	case errors.Is(err, document.ErrStateTransition):
+		return http.StatusConflict, "state_transition"
+	case errors.Is(err, document.ErrStateRole):
+		return http.StatusForbidden, "forbidden"
 	case errors.Is(err, document.ErrNotPosted):
 		return http.StatusConflict, "not_posted"
 	case errors.Is(err, document.ErrLaterDocumentExists):

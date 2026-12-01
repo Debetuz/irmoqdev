@@ -44,6 +44,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Domain validation hook (1С ПередЗаписью) | PoEAA (Domain Model / Service Layer) | `before_write`, `post_question`: `businesslogic/hooks.go`, `api/hooks.go` - ёзишдан олдин бир жойда (форма, REST, импорт) | `api/hooks_test.go` (2 база) | 2026-12-01 |
 | Secure by default (fail-closed) | DDIA, Release It | тармоқдан анонимга рухсат йўқ: `api/lan.go` `lanGuard`; `/healthz` | `api/lan_test.go`, реал LAN IP орқали текширилди | 2026-12-01 |
 | Input sanitization, allow-list (defense in depth) | OWASP, Фридл | `format: richtext`: серверда `sanitizeRichText` (api/images.go), UI'да `richNodes` (innerHTML йўқ); расм - мазмун бўйича тур, SVG йўқ | `api/images_test.go` `TestSanitizeRichText`, `ImageAndRichText` (2 база) | 2026-12-01 |
+| State Machine (рухсат этилган ўтишлар), Guard | PoEAA, DDD | ҳужжат босқичлари маршрути: `metadata/stateroute.go`, ягона йўл `document.SetStateWith` (strict - 409, рол - 403); тарих `irmoq_events` | `api/stateroute_test.go` (SQLite + PostgreSQL, роллар, валидация) | 2026-12-02 |
 
 ## Янги қатор қўшишда
 

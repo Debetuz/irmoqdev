@@ -2,7 +2,9 @@ package api
 
 import (
 	"fmt"
+	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -114,9 +116,9 @@ type stateRequest struct {
 	State string `json:"state"`
 }
 
-// POST /api/v1/documents/{name}/{id}/state {"state": "approved"} — hujjat
-// holatini (Document.States) o'zgartiradi; document.SetState ustidan yupqa
-// qobiq. O'tish grafigi yo'q — har qanday e'lon qilingan holat mumkin.
+// POST /api/v1/documents/{name}/{id}/state {"state": "approved"} — hujjat bosqichini (Document.States) o'zgartiradi.
+// Marshrut (state_route, B71) bo'lsa o'tish va rol tekshiriladi. Javob: 200 {"from", "state", "changed", "off_route"}
+// (off_route - warn rejimida marshrutdan tashqari o'tish yozildi).
 func (s *Server) handleDocumentState(w http.ResponseWriter, r *http.Request) {
 	doc, err := s.lookupDocument(r.PathValue("name"))
 	if err != nil {
@@ -132,9 +134,29 @@ func (s *Server) handleDocumentState(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("tana maydoni \"state\" berilmagan"))
 		return
 	}
-	if err := document.SetState(r.Context(), s.Store, doc, r.PathValue("id"), req.State); err != nil {
+	p := principalOf(r)
+	ch, err := document.SetStateWith(r.Context(), s.Store, doc, r.PathValue("id"), req.State, document.StateOpts{CanRoles: p.hasAnyRole})
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	if ch.OffRoute {
+		slog.Warn("bosqich marshrutdan tashqari o'zgartirildi", "document", doc.Name, "id", r.PathValue("id"), "from", ch.From, "to", ch.To, "user", principalName(r))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"from": ch.From, "state": ch.To, "changed": ch.Changed, "off_route": ch.OffRoute})
+}
+
+// hasAnyRole — foydalanuvchida ko'rsatilgan rollardan biri bormi; ochiq rejim (nil) va admin - har doim ha.
+func (p *principal) hasAnyRole(roles []string) bool {
+	if p == nil || p.Admin {
+		return true
+	}
+	for _, want := range roles {
+		for _, have := range p.Roles {
+			if strings.EqualFold(want, have) {
+				return true
+			}
+		}
+	}
+	return false
 }

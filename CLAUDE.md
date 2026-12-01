@@ -4415,3 +4415,16 @@ o'rnatish administrator huquqi bilan Ibrohim tomonidan tekshirilishi kerak (sess
 yuklash/berish, `sanitizeRichText`), UI `imageThumb`/`richNodes`. `owner:` (`OwnerField = "owner"`, loader
 `autoOwnerFilter`, `ChoiceCondition.Required`), UI `subordinateLists`. Qoida: AGENTS.md 25. Savdo 1.0.2 da qo'llangan.
 Hali yo'q: tashlab ketilgan (forma bekor qilingan) rasmlarni tozalash, rasm o'lchamini kichraytirish (thumbnail).
+
+## B71 - hujjat bosqichlari marshruti (2026-12-02)
+
+OneBase "Этапы объекта" namunasi. `state_route:` (faqat `states:` bilan): `transitions: [{from, to: [...], roles: [...]}]`,
+`deadline_days`, `enforce: warn|strict` (standart warn - ishlab turgan bazada yoqish hech narsani buzmasin).
+`metadata/stateroute.go` (parse + rollar Link'da), `document.SetStateWith` (yagona yo'l: strict - `ErrStateTransition`
+409, rol - `ErrStateRole` 403; `SetState` - rolsiz qobiq), `api/stages.go` (`GET /documents/{name}/stages`: bosqichga
+kirgan vaqt - `irmoq_events` oxirgi `state`/`state_off`, yo'q bo'lsa created_at; RLS sharti bilan), tarix detali
+"from → to", marshrutdan tashqari - `state_off`. `/metadata`: `state_route`, `me.roles`. UI: formada faqat keyingi
+bosqichlar (rolga mos; warn'da qolganlari alohida guruhda), marshrut sxemasi, `#/stages`. AGENTS.md 26.
+Ish boshqa agentning tugallanmagan o'zgarishlari (configs/korxona va boshqalar) ishchi daraxtda turganda git worktree
+(`../irmoqdev-b71`, branch `b71`) da bajarildi. Hali yo'q: bosqich o'zgarganda skript (hook), bosqich bo'yicha xabarnoma,
+marshrut grafini Konfiguratorda chizish.

@@ -674,41 +674,89 @@ func SetDeletionMark(ctx context.Context, store storage.Engine, doc *metadata.Do
 	return nil
 }
 
-// SetState — hujjat holatini (Document.States, §10.1) o'zgartiradi (2026-09-19).
-// Qarorga ko'ra (2026-08-21) strukturaviy o'tish grafigi YO'Q: har qanday e'lon
-// qilingan holatga o'tish mumkin; tekshiruv — holat States ro'yxatida bo'lishi.
-// O'tkazilgan hujjatda ham ruxsat (tasdiqlash bosqichi o'tkazishdan keyin ham
-// bo'lishi mumkin); o'chirishga belgilangan hujjatda — ErrMarkedForDeletion.
-// Holat allaqachon shunday bo'lsa — xato emas (hech narsa yozilmaydi).
+// ErrStateTransition — o'tish bosqichlar marshrutida yo'q (strict rejim, B71). ErrStateRole — o'tish foydalanuvchi
+// rollariga ruxsat etilmagan.
+var (
+	ErrStateTransition = errors.New("bosqich o'tishi marshrutda yo'q")
+	ErrStateRole       = errors.New("bu bosqich o'tishiga rolingiz ruxsat bermaydi")
+)
+
+// StateOpts — SetStateWith parametrlari. CanRoles nil bo'lsa rol tekshirilmaydi (ishonchli chaqiruvchi: skript,
+// test); aks holda o'tishda rollar ko'rsatilgan bo'lsa, CanRoles(rollar) true qaytarishi shart.
+type StateOpts struct {
+	CanRoles func(roles []string) bool
+}
+
+// StateChange — SetStateWith natijasi: qaysi bosqichdan qaysiga va marshrutdan tashqarimi (warn rejimida yozildi).
+type StateChange struct {
+	From, To string
+	Changed  bool
+	OffRoute bool
+}
+
+// SetState — hujjat holatini (Document.States, §10.1) o'zgartiradi (2026-09-19); rol tekshiruvisiz SetStateWith.
 func SetState(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id, state string) error {
+	_, err := SetStateWith(ctx, store, doc, id, state, StateOpts{})
+	return err
+}
+
+// SetStateWith — hujjat bosqichini o'zgartiradi. Marshrut (state_route, B71) bo'lsa: joriy bosqichdan yangisiga o'tish
+// marshrutda bo'lishi kerak (strict - aks holda ErrStateTransition, warn - yoziladi va OffRoute=true), o'tishda rollar
+// ko'rsatilgan bo'lsa - ErrStateRole. Marshrutsiz hujjatda har qanday e'lon qilingan bosqich mumkin (2026-08-21).
+// O'tkazilgan hujjatda ham ruxsat; o'chirishga belgilangan hujjatda - ErrMarkedForDeletion. Bosqich allaqachon
+// shunday bo'lsa - xato emas, hech narsa yozilmaydi (Changed=false). Joriy bosqich bo'sh bo'lsa - boshlang'ich
+// (states[0]) hisoblanadi.
+func SetStateWith(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id, state string, opts StateOpts) (StateChange, error) {
+	var ch StateChange
 	if doc == nil {
-		return fmt.Errorf("document: SetState: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+		return ch, fmt.Errorf("document: SetState: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
 	}
 	if id == "" {
-		return fmt.Errorf("document: SetState: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
+		return ch, fmt.Errorf("document: SetState: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
 	}
 	if len(doc.States) == 0 {
-		return fmt.Errorf("document: SetState: %s hujjatida holatlar (states) e'lon qilinmagan", doc.Name)
+		return ch, fmt.Errorf("document: SetState: %s hujjatida holatlar (states) e'lon qilinmagan", doc.Name)
 	}
 	if !slices.Contains(doc.States, state) {
-		return fmt.Errorf("document: SetState: %s: %q holati yo'q (mumkin: %s)", doc.Name, state, strings.Join(doc.States, ", "))
+		return ch, fmt.Errorf("document: SetState: %s: %q holati yo'q (mumkin: %s)", doc.Name, state, strings.Join(doc.States, ", "))
 	}
 	docTable := postgres.DocumentTable(doc.Name)
 	cur, err := findByID(ctx, store, docTable, id)
 	if err != nil {
-		return fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
+		return ch, fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
 	}
 	if deleted, _ := cur.Fields["deleted"].(bool); deleted {
-		return fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, ErrMarkedForDeletion)
+		return ch, fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, ErrMarkedForDeletion)
 	}
-	if cur.Fields["state"] == state {
-		return nil
+	from, _ := cur.Fields["state"].(string)
+	if from == "" {
+		from = doc.States[0]
+	}
+	ch.From, ch.To = from, state
+	if from == state {
+		return ch, nil
+	}
+	if r := doc.StateRoute; r != nil {
+		if !r.Allowed(from, state) {
+			if r.Strict() {
+				next := r.Next(from)
+				hint := "hech qaysi"
+				if len(next) > 0 {
+					hint = strings.Join(next, ", ")
+				}
+				return ch, fmt.Errorf("document: SetState: %s: %s -> %s (mumkin: %s): %w", doc.Name, from, state, hint, ErrStateTransition)
+			}
+			ch.OffRoute = true
+		} else if roles := r.RolesFor(from, state); len(roles) > 0 && opts.CanRoles != nil && !opts.CanRoles(roles) {
+			return ch, fmt.Errorf("document: SetState: %s: %s -> %s (rollar: %s): %w", doc.Name, from, state, strings.Join(roles, ", "), ErrStateRole)
+		}
 	}
 	version, _ := cur.Fields["version"].(int64)
 	if err := store.Update(ctx, docTable, id, map[string]any{"state": state}, version); err != nil {
-		return fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
+		return ch, fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
 	}
-	return nil
+	ch.Changed = true
+	return ch, nil
 }
 
 // ledgerLockPrefix — posting/post.go'dagi bir xil nomli konstantaning

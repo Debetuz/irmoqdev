@@ -3194,27 +3194,48 @@ async function documentForm(name, id) {
     ];
   }
 
-  // Bosqich (Document.States, 2026-09-19): saqlangan, belgilanmagan hujjatda tanlash;
-  // o'tish grafigi yo'q — har qanday bosqich mumkin (qaror 2026-08-21).
+  // Bosqich (Document.States, 2026-09-19; marshrut B71): saqlangan, belgilanmagan hujjatda tanlash. Marshrut
+  // (state_route) bo'lsa - faqat joriy bosqichdan ruxsat etilgan va rolga mos o'tishlar; warn rejimida qolganlari
+  // "marshrutdan tashqari" guruhida. Yuqorida marshrut sxemasi (joriy bosqich ajratilgan).
   let stageEl = null;
   if (id && doc.states.length && !deleted) {
     let current = data.header.state || doc.states[0];
-    const sel = h("select", null, doc.states.map((st) => h("option", { value: st }, valLbl(doc.state_synonyms, st))));
-    sel.value = current;
-    sel.addEventListener("change", async () => {
-      sel.disabled = true;
-      try {
-        await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/state`, { state: sel.value });
-        current = sel.value;
-        toast(t("doc.stage_changed_toast"));
-      } catch (err) {
-        sel.value = current;
-        toast(err.message, "err");
-      } finally {
-        sel.disabled = false;
+    const box = h("div", { class: "actions-bar card stage-bar" });
+    const draw = () => {
+      box.replaceChildren(h("b", null, t("doc.col_stage") + ": "), stageSelect(), doc.state_route ? routeDiagram(doc, current) : null);
+    };
+    const stageSelect = () => {
+      const route = doc.state_route;
+      const opt = (st, label) => h("option", { value: st }, label || valLbl(doc.state_synonyms, st));
+      let children;
+      if (!route) {
+        children = doc.states.map((st) => opt(st));
+      } else {
+        const next = routeNext(route, current);
+        const others = doc.states.filter((st) => st !== current && !next.includes(st));
+        children = [opt(current), ...next.map((st) => opt(st, "→ " + valLbl(doc.state_synonyms, st)))];
+        if (route.enforce !== "strict" && others.length) {
+          children.push(h("optgroup", { label: t("stages.off_route_group") }, others.map((st) => opt(st))));
+        }
       }
-    });
-    stageEl = h("div", { class: "actions-bar card" }, h("b", null, t("doc.col_stage") + ": "), sel);
+      const sel = h("select", null, children);
+      sel.value = current;
+      sel.disabled = sel.options.length < 2;
+      sel.addEventListener("change", async () => {
+        sel.disabled = true;
+        try {
+          const res = await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/state`, { state: sel.value });
+          current = sel.value;
+          toast(res && res.off_route ? t("stages.off_route_toast") : t("doc.stage_changed_toast"), res && res.off_route ? "err" : undefined);
+        } catch (err) {
+          toast(err.message, "err");
+        }
+        draw();
+      });
+      return sel;
+    };
+    draw();
+    stageEl = box;
   }
 
   const effects = posted ? await documentEffects(doc, id) : null;
@@ -4739,11 +4760,78 @@ function subsystemHref(s) {
   return it ? objHref(it.kind, it.name) : "#/";
 }
 
+// B71: marshrut bo'yicha joriy bosqichdan keyingi bosqichlar (foydalanuvchi rollariga mos).
+function routeNext(route, from) {
+  const me = state.meta.me || {};
+  const roles = (me.roles || []).map((r) => String(r).toLowerCase());
+  const out = [];
+  for (const tr of route.transitions || []) {
+    if (tr.from !== from) continue;
+    if ((tr.roles || []).length && !me.admin && !tr.roles.some((r) => roles.includes(String(r).toLowerCase()))) continue;
+    for (const to of tr.to) if (!out.includes(to)) out.push(to);
+  }
+  return out;
+}
+
+// B71: marshrut sxemasi - bosqichlar ketma-ket, joriysi ajratilgan, muddati bor bosqichda kunlar.
+function routeDiagram(doc, current) {
+  const dl = (doc.state_route && doc.state_route.deadline_days) || {};
+  const items = [];
+  doc.states.forEach((st, i) => {
+    if (i) items.push(h("span", { class: "stage-arrow" }, "→"));
+    items.push(h("span", { class: "stage-chip" + (st === current ? " current" : ""), title: dl[st] ? t("stages.deadline", { days: dl[st] }) : "" },
+      valLbl(doc.state_synonyms, st) + (dl[st] ? ` · ${dl[st]}${t("stages.days_short")}` : "")));
+  });
+  return h("div", { class: "stage-route" }, items);
+}
+
+// B71: "Bosqichlar - qayerda qotib qoldi": marshruti bor har hujjat turi bo'yicha bosqichlar soni, muddati o'tgan va
+// marshrutdan tashqari hujjatlar.
+async function stagesView() {
+  const docs = (state.meta.documents || []).filter((d) => d.state_route);
+  const parts = [pageHead(t("stages.title"), t("stages.subtitle"))];
+  if (!docs.length) parts.push(h("div", { class: "card muted" }, t("stages.none")));
+  for (const doc of docs) {
+    let res;
+    try {
+      res = await api("GET", `/api/v1/documents/${enc(doc.name)}/stages`);
+    } catch (err) {
+      parts.push(h("div", { class: "card" }, h("h3", null, lbl(doc)), h("div", { class: "err" }, err.message)));
+      continue;
+    }
+    const rows = res.stages.map((st) => h("tr", null,
+      h("td", null, valLbl(doc.state_synonyms, st.state)),
+      h("td", { class: "num" }, String(st.count)),
+      h("td", { class: "num" }, st.deadline_days ? String(st.deadline_days) : ""),
+      h("td", { class: "num" + (st.overdue ? " cell-danger" : "") }, st.overdue ? String(st.overdue) : "")));
+    const card = h("div", { class: "card" },
+      h("h3", null, h("a", { href: `#/document/${enc(doc.name)}` }, lbl(doc)), " ", h("span", { class: "muted" }, doc.state_route.enforce === "strict" ? t("stages.strict") : t("stages.warn"))),
+      routeDiagram(doc, null),
+      h("table", { class: "grid" },
+        h("thead", null, h("tr", null, h("th", null, t("doc.col_stage")), h("th", null, t("stages.count")), h("th", null, t("stages.deadline_col")), h("th", null, t("stages.overdue")))),
+        h("tbody", null, rows)));
+    if (res.off_route) card.append(h("p", { class: "badge warn" }, t("stages.off_route_count", { n: res.off_route })));
+    if (res.items.length) {
+      card.append(h("table", { class: "grid" },
+        h("thead", null, h("tr", null, h("th", null, t("common.document")), h("th", null, t("doc.col_stage")), h("th", null, t("stages.since")), h("th", null, t("stages.days")), h("th", null, ""))),
+        h("tbody", null, res.items.map((it) => h("tr", null,
+          h("td", null, h("a", { href: `#/document/${enc(doc.name)}/${enc(it.id)}` }, it.number || "…" + shortId(it.id))),
+          h("td", null, valLbl(doc.state_synonyms, it.state)),
+          h("td", null, wall(it.since)),
+          h("td", { class: "num" }, String(it.days)),
+          h("td", null, [it.overdue ? h("span", { class: "badge danger" }, t("stages.overdue_badge")) : null, it.off_route ? h("span", { class: "badge warn" }, t("stages.off_route_badge")) : null]))))));
+    }
+    parts.push(card);
+  }
+  return h("div", null, parts);
+}
+
 function systemLinks() {
   const me = state.meta.me || {};
   const out = [];
   if (me.query !== false) out.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
   if ((state.meta.constants || []).length) out.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
+  if ((state.meta.documents || []).some((d) => d.state_route)) out.push(h("a", { href: "#/stages", "data-key": "stages/undefined" }, t("nav.stages")));
   if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
   if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
   if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
@@ -5252,6 +5340,7 @@ async function render() {
       case "trash": view = await trashView(); break;
       case "jobs": view = await jobsView(name); break;
       case "bugreport": view = await bugReportView(); break;
+      case "stages": view = await stagesView(); break;
       case "account": view = accountView(); break;
       case "print": view = await printView(name, id, extra); break;
       default: throw new Error(t("common.page_not_found"));

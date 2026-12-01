@@ -37,7 +37,8 @@ func (h *historyRecorder) Write(b []byte) (int, error) {
 	return h.ResponseWriter.Write(b)
 }
 
-// logged — handler muvaffaqiyatli (2xx) tugasa tarixga yozadi. action: create | update | post | unpost | mark | state.
+// logged — handler muvaffaqiyatli (2xx) tugasa tarixga yozadi. action: create | update | post | unpost | mark | state
+// (yoki state_off - marshrutdan tashqari o'tish, B71).
 func (s *Server) logged(kind, action string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		el, ok := s.Store.(storage.EventLog)
@@ -73,7 +74,25 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 				ev.Action = "unmark"
 			}
 		case "state":
-			ev.Detail, _ = req["state"].(string)
+			// B71: javobdan - qaysi bosqichdan qaysiga; o'zgarishsiz chaqiruv yozilmaydi, marshrutdan tashqari o'tish
+			// alohida amal (state_off) bo'lib qoladi ("qayerda qotib qoldi" hisobotida ko'rinadi).
+			var resp struct {
+				From     string `json:"from"`
+				State    string `json:"state"`
+				Changed  bool   `json:"changed"`
+				OffRoute bool   `json:"off_route"`
+			}
+			if json.Unmarshal(rec.body.Bytes(), &resp) == nil && resp.State != "" {
+				if !resp.Changed {
+					return
+				}
+				ev.Detail = resp.From + " → " + resp.State
+				if resp.OffRoute {
+					ev.Action = "state_off"
+				}
+			} else {
+				ev.Detail, _ = req["state"].(string)
+			}
 		case "post":
 			ev.Detail, _ = req["period"].(string)
 		}

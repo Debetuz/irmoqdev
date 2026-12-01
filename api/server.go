@@ -253,6 +253,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/documents/{name}", s.withAuth(s.logged("document", "create", s.handleDocumentCreate)))
 	mux.HandleFunc("GET /api/v1/documents/{name}", s.withAuth(s.handleDocumentList))
 	mux.HandleFunc("GET /api/v1/documents/{name}/counts", s.withAuth(s.handleDocumentCounts))
+	mux.HandleFunc("GET /api/v1/documents/{name}/stages", s.withAuth(s.handleDocumentStages))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}", s.withAuth(s.handleDocumentGet))
 	mux.HandleFunc("PUT /api/v1/documents/{name}/{id}", s.withAuth(s.logged("document", "update", s.handleDocumentUpdate)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/post", s.withAuth(s.logged("document", "post", s.handleDocumentPost)))
@@ -365,6 +366,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/documents/{name}",
 	"GET  /api/v1/documents/{name}?<sarlavha maydoni>=<qiymat>&posted=true&include_deleted=true&limit=N&offset=M",
 	"GET  /api/v1/documents/{name}/counts?<ro'yxat filtrlari>",
+	"GET  /api/v1/documents/{name}/stages",
 	"GET  /api/v1/documents/{name}/{id}",
 	"PUT  /api/v1/documents/{name}/{id}",
 	"POST /api/v1/documents/{name}/{id}/post",

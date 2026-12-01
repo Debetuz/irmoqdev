@@ -5,6 +5,20 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqarilmagan)
+
+Yangi:
+- Hujjat bosqichlari marshruti (`state_route:`, B71; OneBase "Этапы объекта"): ruxsat etilgan o'tishlar, o'tish uchun
+  rollar (administrator har doim o'tkaza oladi), bosqichdagi muddat (`deadline_days`), rejim `warn` (standart:
+  marshrutdan tashqari o'tish yoziladi va tarixda belgilanadi) yoki `strict` (rad etiladi, 409 `state_transition`).
+  Formada faqat mumkin bo'lgan bosqichlar va marshrut sxemasi; "Система" menyusida "Bosqichlar: qayerda qotib qoldi"
+  (`GET /api/v1/documents/{name}/stages`: bosqichlar bo'yicha soni, muddati o'tganlar, marshrutdan tashqarilar).
+  Bazada yangi jadval yo'q (o'tishlar tarixi - `irmoq_events`).
+
+O'zgarish:
+- `POST /api/v1/documents/{name}/{id}/state` endi 204 o'rniga 200 va `{from, state, changed, off_route}` qaytaradi;
+  tarixda bosqich o'zgarishi "qaysidan → qaysiga" ko'rinishida, o'zgarishsiz chaqiruv yozilmaydi.
+
 ## 0.13.0 (2026-12-01)
 
 Yangi:

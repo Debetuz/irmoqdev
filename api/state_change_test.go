@@ -60,17 +60,17 @@ func runDocumentState(t *testing.T, ts *httptest.Server) {
 		return resp.StatusCode, got
 	}
 
-	if code, got := post("approved"); code != http.StatusNoContent {
+	if code, got := post("approved"); code != http.StatusOK {
 		t.Fatalf("approved: %d %v", code, got)
 	}
 	if s := stateOf(); s != "approved" {
 		t.Errorf("holat = %q, kutilgan approved", s)
 	}
 	// Takroriy — xato emas; grafik yo'q — orqaga qaytish ham mumkin.
-	if code, got := post("approved"); code != http.StatusNoContent {
+	if code, got := post("approved"); code != http.StatusOK {
 		t.Errorf("takroriy: %d %v", code, got)
 	}
-	if code, got := post("draft"); code != http.StatusNoContent {
+	if code, got := post("draft"); code != http.StatusOK {
 		t.Errorf("orqaga: %d %v", code, got)
 	}
 

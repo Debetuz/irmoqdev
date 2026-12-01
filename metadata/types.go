@@ -439,6 +439,8 @@ type DocumentDef struct {
 	SectionSynonyms map[string]LocalizedString
 	// StateSynonyms — holat nomi (States) -> ko'rinadigan nom (tillar bo'yicha).
 	StateSynonyms map[string]LocalizedString
+	// StateRoute — bosqichlar marshruti (B71): ruxsat etilgan o'tishlar, rollar, muddat; nil - grafsiz (har qanday bosqich).
+	StateRoute *StateRoute
 
 	// TabularOrder — tabel qismlarining deterministik (alifbo) tartibi.
 	// Map bo'yicha iteratsiya Go'da tasodifiy bo'lgani uchun DDL generatsiyasi,

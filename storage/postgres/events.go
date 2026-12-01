@@ -88,3 +88,28 @@ func (e *Engine) AllEvents(ctx context.Context) ([]storage.ObjectEvent, error) {
 	}
 	return out, rows.Err()
 }
+
+// LatestStateMarks — storage.StateMarksReader: har hujjatning oxirgi "state"/"state_off" yozuvi (id - UUIDv7, vaqt
+// tartibida; keyingisi oldingisini almashtiradi).
+func (e *Engine) LatestStateMarks(ctx context.Context, object string) (map[string]storage.StateMark, error) {
+	if err := e.ensureEvents(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := e.db.QueryContext(ctx, "SELECT object_id, action, at FROM irmoq_events WHERE kind = 'document' AND object = $1 "+
+		"AND action IN ('state', 'state_off') ORDER BY id", object)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]storage.StateMark{}
+	for rows.Next() {
+		var id, action string
+		var t time.Time
+		if err := rows.Scan(&id, &action, &t); err != nil {
+			return nil, err
+		}
+		t = t.UTC()
+		out[id] = storage.StateMark{At: t, OffRoute: action == "state_off"}
+	}
+	return out, rows.Err()
+}

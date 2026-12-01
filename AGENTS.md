@@ -354,6 +354,16 @@ suite without `-race` there and say so in your report.
    attributes; a ref to the subordinate catalog gets an automatic required
    choice filter only when its field group has exactly one ref to the owner.
 
+26. **Stage routes are checked in one place (2026-12-02, B71).** A document
+   with `states:` may declare `state_route:` (transitions, optional `roles`
+   per transition, `deadline_days`, `enforce: warn|strict`, default warn).
+   The only way to change `state` is `document.SetStateWith`; it rejects an
+   off-route move in strict mode (`ErrStateTransition`, 409
+   `state_transition`) and a move whose roles the user lacks
+   (`ErrStateRole`, 403; admin and open mode always pass). Do not add another
+   path that writes the `state` column. Transition history is `irmoq_events`
+   (`state` / `state_off`, detail "from → to"); no new tables or columns.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

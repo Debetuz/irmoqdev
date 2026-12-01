@@ -176,6 +176,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"sections":            sections,
 			"states":              nonNil(d.States),
 			"state_synonyms":      valueSynJSON(d.StateSynonyms),
+			"state_route":         stateRouteJSON(d.StateRoute),
 			"post_registers":      nonNil(d.PostRegisters),
 			"post_ledgers":        nonNil(d.PostLedgers),
 			"post_info_registers": nonNil(d.PostInfoRegisters),
@@ -315,9 +316,13 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	s.maskMetadata(p, metadata.PermCatalogs, catalogs, "fields")
 	s.maskMetadata(p, metadata.PermDocuments, documents, "header")
 	s.maskMetadata(p, metadata.PermInfoRegisters, infoRegisters, "fields")
-	me := map[string]any{"auth_enabled": false, "name": "", "admin": true, "query": true}
+	me := map[string]any{"auth_enabled": false, "name": "", "admin": true, "query": true, "roles": []string{}}
 	if p != nil {
-		me = map[string]any{"auth_enabled": true, "name": p.Name, "admin": p.Admin, "query": p.canSystem(metadata.SystemQuery)}
+		roles := p.Roles
+		if roles == nil {
+			roles = []string{}
+		}
+		me = map[string]any{"auth_enabled": true, "name": p.Name, "admin": p.Admin, "query": p.canSystem(metadata.SystemQuery), "roles": roles}
 	}
 	// SI yordamchi (B33): chat tugmasi - yoqilgan va foydalanuvchida `ai` ruxsati bo'lsa.
 	me["ai"] = p.canSystem(metadata.SystemAI) && s.aiEnabled(r.Context())
@@ -471,4 +476,20 @@ func orderByJSON(keys []metadata.OrderKey) []map[string]any {
 		out[i] = map[string]any{"field": k.Field, "desc": k.Desc}
 	}
 	return out
+}
+
+// stateRouteJSON — bosqichlar marshruti (B71) UI uchun; nil - marshrut yo'q.
+func stateRouteJSON(r *metadata.StateRoute) any {
+	if r == nil {
+		return nil
+	}
+	tr := make([]map[string]any, 0, len(r.Transitions))
+	for _, t := range r.Transitions {
+		roles := t.Roles
+		if roles == nil {
+			roles = []string{}
+		}
+		tr = append(tr, map[string]any{"from": t.From, "to": t.To, "roles": roles})
+	}
+	return map[string]any{"transitions": tr, "deadline_days": r.DeadlineDays, "enforce": r.Enforce}
 }
