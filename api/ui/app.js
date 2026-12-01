@@ -328,7 +328,7 @@ function rememberIncident(code, method, path, message) {
 // aniqlashtiruvchi server matni (o'zbek lotin) faqat DETAIL_CODES'da qo'shiladi
 // (u yerda kalit ma'lumot bor: hisob kodi, to'sib turgan hujjat...).
 // `reject(msg)` — sxema muallifining o'z xabari, o'zgarishsiz ko'rsatiladi.
-const DETAIL_CODES = new Set(["query_error", "invalid_request", "later_document", "account_code_exists", "insufficient_stock", "bad_reference", "period_locked"]);
+const DETAIL_CODES = new Set(["query_error", "invalid_request", "later_document", "account_code_exists", "insufficient_stock", "bad_reference", "period_locked", "sequence_broken"]);
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;

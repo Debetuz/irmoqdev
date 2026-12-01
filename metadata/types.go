@@ -448,6 +448,10 @@ type DocumentDef struct {
 	// "qaysi hujjatdan yaratilgan edi" izini saqlaydi, bu yerda esa "qaysi
 	// hujjatlardan yaratish MUMKIN va qanday to'ldiriladi" e'lon qilinadi.
 	BasedOn []BasedOnDef
+	// ClosesPeriod (B57, 2026-12-01) — davr yopuvchi hujjat (1C "Закрытие месяца"): o'tkazishdan oldin ketma-ketlik
+	// tiklangan bo'lishi shart, o'tkazilgach taqiqlash sanasi hujjat sanasiga qo'yiladi; o'tkazishdan chiqarish
+	// faqat eng so'nggi yopilish uchun mumkin va avvalgi taqiqlash sanasini qaytaradi (oy qayta ochiladi).
+	ClosesPeriod bool
 	// OnChange — maydon o'zgarganda formada bajariladigan skriptlar (1C ПриИзменении,
 	// 2026-12-01): kalit "maydon" (sarlavha) yoki "qism.maydon"; qiymat — Tengo matni.
 	OnChange map[string]string

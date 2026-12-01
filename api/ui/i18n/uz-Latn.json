@@ -282,6 +282,7 @@
   "err.rejected": "Rad etildi",
   "err.schema_db_change": "Baza özgarişi talab qilinadi",
   "err.debug_state": "Otladçik hozir bu buyruqni bajara olmaydi",
+  "err.sequence_broken": "Hujjatlar ketma-ketligi buzilgan",
   "err.stale_state": "Yozuv boşqa tomonidan özgartirilgan — sahifani yangilab, qayta urinib köring",
   "errors.auth_required": "Autentifikasiya talab qilinadi",
   "errors.enter_integer": "{label}: butun son kiriting",

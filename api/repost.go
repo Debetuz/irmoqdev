@@ -29,7 +29,7 @@ import (
 // Hujjat sanasi — uning harakatlaridagi eng erta `period` (hujjatning o'zida sana maydoni yo'q).
 
 const (
-	settingSequenceFrom = "sequence_from" // RFC3339; bo'sh — ketma-ketlik buzilmagan
+	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan
 	settingRepostQueue  = "repost_queue"  // JSON navbat; bo'sh — navbat yo'q
 )
 
@@ -344,7 +344,7 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (failed map[stri
 // Xato o'tkazishni buzmaydi (faqat belgi).
 func (s *Server) markSequence(ctx context.Context, doc *metadata.DocumentDef, id string, period time.Time) {
 	ss, ok := s.Store.(storage.SettingsStore)
-	if !ok {
+	if !ok || doc.ClosesPeriod { // davr yopilishi tannarx ketma-ketligiga ta'sir qilmaydi (B57)
 		return
 	}
 	later := false

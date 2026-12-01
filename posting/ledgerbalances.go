@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -117,4 +119,36 @@ func (l *ledgerReads) changed(ctx context.Context, tx storage.Tx) (bool, error) 
 		}
 	}
 	return false, nil
+}
+
+// list - businesslogic.LedgerBalanceLister (B57): hisobning subkonto kesimidagi qoldiqlari asOf sanasiga
+// (ListLedgerTurnover'ning yakuniy qoldig'i, nol qatorlarsiz). Hisob read() orqali ham o'qiladi - shunda u
+// qulflanadi va tranzaksiya ichida qayta tekshiriladi (o'zgarsa Smart Retry).
+func (l *ledgerReads) list(ledger, ref string, asOf *time.Time) ([]businesslogic.LedgerSubcontoBalance, error) {
+	if _, err := l.read(ledger, ref); err != nil {
+		return nil, err
+	}
+	ar, _ := l.reg.AccountingRegister(ledger)
+	info, _, err := l.accounts.resolve(ar.Chart().Name, ref)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := l.store.ListLedgerTurnover(l.ctx, storage.LedgerTurnoverQuery{
+		Ledger: ledger, Resources: ledgerResourceNames(ar), Accounts: []string{strings.ToLower(info.ID)},
+		SubcontoBy: info.RequiredSubconto, To: asOf, HideZero: true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("hisob qoldiqlarini o'qishda xato: %w", err)
+	}
+	out := make([]businesslogic.LedgerSubcontoBalance, 0, len(rows))
+	for _, r := range rows {
+		sub := map[string]string{}
+		for k, v := range r.Subconto {
+			if v != "" {
+				sub[k] = v
+			}
+		}
+		out = append(out, businesslogic.LedgerSubcontoBalance{Subconto: sub, Net: r.Closing})
+	}
+	return out, nil
 }

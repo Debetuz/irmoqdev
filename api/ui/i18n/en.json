@@ -282,6 +282,7 @@
   "err.rejected": "Rejected",
   "err.schema_db_change": "Database change required",
   "err.debug_state": "Debugger state does not allow this",
+  "err.sequence_broken": "Document sequence is broken",
   "err.stale_state": "The record was changed by someone else — reload and try again",
   "errors.auth_required": "Authentication required",
   "errors.enter_integer": "{label}: enter an integer",

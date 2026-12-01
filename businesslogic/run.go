@@ -65,7 +65,9 @@ type ScriptContext struct {
 	// LedgerBalances (2026-10-02) — `ledger_balances.<Ledger>.get({account})` uchun hisob qoldig'ini o'qiydigan callback
 	// (qarang ledgerbalances.go). nil bo'lsa, get() aniq xato beradi.
 	LedgerBalances LedgerBalanceReader
-	Operative      bool
+	// LedgerBalanceLists (B57) - `ledger_balances.<L>.list({account, as_of})`; nil bo'lsa list() aniq xato beradi.
+	LedgerBalanceLists LedgerBalanceLister
+	Operative          bool
 	// DocumentID va Period (2026-12-01, FIFO: partiya kaliti) — skriptga
 	// `document_id` (matn) va `period` (RFC3339, UTC "devor soati") global'lari;
 	// 1C'dagi Ссылка va Дата. Bo'sh/nol bo'lsa — undefined.
@@ -208,7 +210,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	if err := s.Add("query", newQueryGlobal(ctx.Query)); err != nil {
 		return nil, fmt.Errorf("businesslogic: query global qo'shilmadi: %w", err)
 	}
-	if err := s.Add("ledger_balances", newLedgerBalancesGlobal(reg, ctx.LedgerBalances)); err != nil {
+	if err := s.Add("ledger_balances", newLedgerBalancesGlobal(reg, ctx.LedgerBalances, ctx.LedgerBalanceLists)); err != nil {
 		return nil, fmt.Errorf("businesslogic: ledger_balances global qo'shilmadi: %w", err)
 	}
 	var docID, period tengo.Object = tengo.UndefinedValue, tengo.UndefinedValue

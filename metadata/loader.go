@@ -118,6 +118,7 @@ type rawDocument struct {
 	ScriptInline      string                       `yaml:"script_inline"`       // yoki bevosita matn
 	BasedOn           []rawBasedOn                 `yaml:"based_on"`
 	ListTotals        []string                     `yaml:"list_totals"` // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
+	ClosesPeriod      bool                         `yaml:"closes_period"` // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
 	OnChange          map[string]string            `yaml:"on_change"`   // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
 	States            []string                     `yaml:"states"`      // §10.1, State Machine — birinchisi = boshlang'ich holat
 	Numbering         *rawNumbering                `yaml:"numbering"`   // hujjat raqami (2026-09-17), qarang numbering.go
@@ -1427,6 +1428,8 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 
 	// ---- print_forms (bosma shakllar, 2026-09-18) ----
 	d.PrintForms = parsePrintForms(el, rd.Name, rd.PrintForms, d.HeaderFields, d.TabularSections, d.Numbering != nil)
+
+	d.ClosesPeriod = rd.ClosesPeriod
 
 	// ---- on_change (1C ПриИзменении, 2026-12-01) ----
 	if len(rd.OnChange) > 0 {

@@ -56,7 +56,12 @@ func testServerSQLiteDemo(t *testing.T, now func() time.Time) *httptest.Server {
 // testServerSQLiteDemoWith — mod (nil bo'lmasa) Routes() dan oldin Server'ni sozlaydi (masalan AuthPath).
 func testServerSQLiteDemoWith(t *testing.T, now func() time.Time, mod func(*Server)) *httptest.Server {
 	t.Helper()
-	reg := demoSchema(t)
+	return testServerSQLiteReg(t, demoSchema(t), now, mod)
+}
+
+// testServerSQLiteReg — berilgan sxema ustida SQLite test serveri (DDL, hisoblar rejasi, jamlanmalar).
+func testServerSQLiteReg(t *testing.T, reg *metadata.SchemaRegistry, now func() time.Time, mod func(*Server)) *httptest.Server {
+	t.Helper()
 	eng, err := sqlite.Open(filepath.Join(testutil.TempDir(t), "irmoq.db"))
 	if err != nil {
 		t.Fatalf("sqlite.Open: %v", err)
@@ -95,8 +100,13 @@ func testServerPostgresDemo(t *testing.T, now func() time.Time) *httptest.Server
 
 func testServerPostgresDemoWith(t *testing.T, now func() time.Time, mod func(*Server)) *httptest.Server {
 	t.Helper()
+	return testServerPostgresReg(t, demoSchema(t), now, mod)
+}
+
+// testServerPostgresReg — berilgan sxema ustida PostgreSQL test serveri.
+func testServerPostgresReg(t *testing.T, reg *metadata.SchemaRegistry, now func() time.Time, mod func(*Server)) *httptest.Server {
+	t.Helper()
 	db := testDB(t)
-	reg := demoSchema(t)
 	freshSchema(t, db, reg)
 	eng := postgres.NewEngine(db)
 	eng.ConfigureTotals(reg)

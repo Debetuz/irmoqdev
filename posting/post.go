@@ -118,6 +118,13 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 		return nil, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 	}
 
+	// Davr yopuvchi hujjat (B57): ketma-ketlik shu sanagacha tiklangan bo'lishi shart (FIFO tannarxi to'g'ri).
+	if in.Document.ClosesPeriod {
+		if err := storage.CheckSequence(ctx, store, in.Period); err != nil {
+			return nil, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+	}
+
 	maxAttempts := in.MaxAttempts
 	if maxAttempts <= 0 {
 		maxAttempts = defaultMaxAttempts
@@ -128,6 +135,11 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 		res, committed, err := postAttempt(ctx, reg, store, engine, in, &number)
 		if err != nil {
 			return nil, err
+		}
+		if committed && in.Document.ClosesPeriod {
+			if err := storage.ClosePeriod(ctx, store, in.DocumentID, in.Period); err != nil {
+				return nil, fmt.Errorf("posting: %s o'tkazildi, lekin taqiqlash sanasi qo'yilmadi (qo'lda qo'ying): %w", in.Document.Name, err)
+			}
 		}
 		if committed {
 			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt}, nil
@@ -831,18 +843,19 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 	accounts := newDBAccounts(ctx, reg, store)
 	lreads := newLedgerReads(ctx, reg, store, accounts)
 	sctx := businesslogic.ScriptContext{
-		Header:         in.Header,
-		Sections:       in.Sections,
-		Prefetch:       scriptPrefetch,
-		Balances:       reads.read,
-		BalanceLists:   reads.list,
-		BalancesAt:     reads.readAt,
-		LedgerBalances: lreads.read,
-		Operative:      in.Operative,
-		DocumentID:     in.DocumentID,
-		Constants:      consts,
-		Period:         in.Period,
-		Accounts:       accounts.resolve,
+		Header:             in.Header,
+		Sections:           in.Sections,
+		Prefetch:           scriptPrefetch,
+		Balances:           reads.read,
+		BalanceLists:       reads.list,
+		BalancesAt:         reads.readAt,
+		LedgerBalances:     lreads.read,
+		LedgerBalanceLists: lreads.list,
+		Operative:          in.Operative,
+		DocumentID:         in.DocumentID,
+		Constants:          consts,
+		Period:             in.Period,
+		Accounts:           accounts.resolve,
 		// So'rov tili (2026-09-23): tranzaksiyadan OLDIN o'qiydi, qulflanmaydi —
 		// qarang query.go (qoldiq nazorati uchun `balances` ishlatiladi).
 		Query: newScriptQuery(ctx, reg, store),

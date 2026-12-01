@@ -300,6 +300,28 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	docTable := postgres.DocumentTable(doc.Name)
 	version, _ := cur.Fields["version"].(int64)
 
+	// 0-qadam: davr yopuvchi hujjat (B57). Faqat eng so'nggi yopilishni bekor qilish mumkin (taqiqlash sanasi
+	// aynan shu hujjat qo'ygan kun); shunda taqiq tekshiruvi o'tkazib yuboriladi va commit'dan keyin avvalgi
+	// taqiqlash sanasi qaytariladi - davr qayta ochiladi.
+	reopen, reopenPrev := false, ""
+	if doc.ClosesPeriod {
+		day, prev, ok, err := storage.ClosedPeriod(ctx, store, id)
+		if err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+		if ok {
+			lock, has, err := storage.LockDate(ctx, store)
+			if err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+			}
+			if has && lock.Format("2006-01-02") > day {
+				return fmt.Errorf("document: Unpost: %s (%s): %w: keyingi davr yopilgan (taqiqlash sanasi %s) - avval keyingi yopilishni bekor qiling",
+					doc.Name, id, storage.ErrPeriodLocked, lock.Format("02.01.2006"))
+			}
+			reopen, reopenPrev = has && lock.Format("2006-01-02") == day, prev
+		}
+	}
+
 	// 1-qadam: ushbu hujjat HAR BIR post_register'ga yozgan harakatlarini
 	// topish, (registr, kalit) bo'yicha deduplikatsiya qilib — har bir kalit
 	// uchun ENG KECHKI period'ni saqlab (odatda barchasi bir xil — bitta
@@ -339,6 +361,9 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	// 1.1-qadam: taqiqlash sanasi (2026-12-01, B2) — yopilgan davrdagi harakatlarni o'chirib
 	// bo'lmaydi (bekor qilish va o'chirishga belgilash shu yerdan o'tadi).
 	for _, tk := range byHash {
+		if reopen {
+			break
+		}
 		if err := storage.CheckPeriodLock(ctx, store, tk.period); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
@@ -412,6 +437,15 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			}
 			if err := addSide(creditID, subCt, period); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: %w", doc.Name, id, ar.Name, err)
+			}
+		}
+	}
+
+	// Taqiqlash sanasi provodkalar uchun ham (B57: faqat provodka yozgan hujjat avval bu tekshiruvdan o'tib ketardi).
+	if !reopen {
+		for _, sd := range ledgerChecksByHash {
+			if err := storage.CheckPeriodLock(ctx, store, sd.period); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 			}
 		}
 	}
@@ -556,6 +590,11 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		return fmt.Errorf("document: Unpost: %s (%s): commit xatosi: %w", doc.Name, id, err)
 	}
 	finished = true
+	if reopen {
+		if err := storage.ReopenPeriod(ctx, store, id, reopenPrev); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s) bekor qilindi, lekin taqiqlash sanasi qaytarilmadi (qo'lda qo'ying): %w", doc.Name, id, err)
+		}
+	}
 	return nil
 }
 
