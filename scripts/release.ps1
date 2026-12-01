@@ -1,0 +1,60 @@
+# IRMOQ Releases uchun tayyor arxiv (B48e, 2026-12-01): dist\irmoq-<versiya>-windows-amd64.zip
+#   irmoq.exe      - buyruq qatori (Go va C kompilyatorsiz yig'iladi): irmoq run / pack / unpack / version
+#   irmoq-gui.exe  - nativ oyna (WebView2): bazalar ro'yxati; qadoqlangan dasturlar ham oynali bo'ladi
+#   LICENSE, README.txt
+# Ishga tushirish (repozitoriy ildizidan): powershell -ExecutionPolicy Bypass -File scripts\release.ps1
+# irmoq-gui.exe uchun C kompilyator kerak (winget install BrechtSanders.WinLibs.POSIX.UCRT); topilmasa
+# faqat irmoq.exe bilan arxiv tuziladi va ogohlantiriladi.
+$ErrorActionPreference = "Stop"
+Set-Location (Split-Path $PSScriptRoot -Parent)
+
+$ver = (Select-String -Path version\version.go -Pattern 'const Version = "([^"]+)"').Matches[0].Groups[1].Value
+$name = "irmoq-$ver-windows-amd64"
+$stage = Join-Path "dist" $name
+if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+New-Item -ItemType Directory -Force $stage | Out-Null
+
+$env:GOOS = "windows"; $env:GOARCH = "amd64"
+Write-Host "irmoq.exe ..."
+$env:CGO_ENABLED = "0"
+& go build -trimpath -ldflags "-s -w" -o (Join-Path $stage "irmoq.exe") ./cmd/irmoq
+if ($LASTEXITCODE -ne 0) { throw "irmoq.exe yig'ilmadi" }
+
+$gcc = $env:CC
+if (-not $gcc) { $c = Get-Command gcc -ErrorAction SilentlyContinue; if ($c) { $gcc = $c.Source } }
+if (-not $gcc -and $env:LOCALAPPDATA) {
+    $m = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages") -Filter gcc.exe -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -like "*BrechtSanders.WinLibs*\mingw64\bin\gcc.exe" } | Select-Object -First 1
+    if ($m) { $gcc = $m.FullName }
+}
+if ($gcc) {
+    Write-Host "irmoq-gui.exe ($gcc) ..."
+    $env:CGO_ENABLED = "1"; $env:CC = $gcc
+    & go build -trimpath -tags webview -ldflags "-s -w -H windowsgui" -o (Join-Path $stage "irmoq-gui.exe") ./cmd/irmoq
+    if ($LASTEXITCODE -ne 0) { throw "irmoq-gui.exe yig'ilmadi" }
+} else {
+    Write-Warning "C kompilyator topilmadi: irmoq-gui.exe arxivga kirmaydi (faqat irmoq.exe)"
+}
+
+Copy-Item LICENSE $stage
+@"
+IRMOQ $ver - ochiq biznes-platforma (MIT, FINSOFT XK)
+
+irmoq-gui.exe            bazalar ro'yxati (nativ oyna)
+irmoq.exe run -schema <papka> -backend sqlite -db <fayl>.db -apply-ddl
+                         konfiguratsiyani papkadan ishga tushirish; brauzerda http://127.0.0.1:8080/configurator
+irmoq.exe pack -schema <papka> -out <Dastur>.exe [-lock]
+                         tayyor dasturni yig'ish (Go kerak emas; yonida irmoq-gui.exe bo'lsa - oynali dastur)
+irmoq.exe unpack <Dastur>.exe -out <papka>
+irmoq.exe version
+
+Hujjatlar: https://github.com/Debetuz/irmoqdev
+"@ | Set-Content -Encoding utf8 (Join-Path $stage "README.txt")
+
+$zip = Join-Path "dist" "$name.zip"
+if (Test-Path $zip) { Remove-Item -Force $zip }
+Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+"$hash  $name.zip" | Set-Content -Encoding ascii "$zip.sha256"
+Write-Host "Tayyor: $zip"
+Write-Host "SHA256: $hash"

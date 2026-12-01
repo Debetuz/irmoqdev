@@ -70,7 +70,12 @@ go run ./cmd/irmoq-build -schema cmd/irmoqdemo/schema -out demo.exe
 go run ./cmd/irmoq-build -schema configs/savdo -out Savdo.exe -gui
 # pullik qatlam bölsa: -overlay <qatlam papkasi>
 
-# 3. Sxemani jonli tahrirlaş (Konfigurator)
+# 3. Universal irmoq.exe (Go kerak emas): Releases'dan irmoq-<versiya>-windows-amd64.zip
+irmoq.exe pack -schema configs/savdo -out Savdo.exe     # 1-2 soniyada tayyor dastur
+irmoq.exe run -schema configs/savdo -backend sqlite -db dev.db -apply-ddl   # Konfigurator bilan
+irmoq-gui.exe                                            # bazalar röyxati (nativ oyna)
+
+# 4. Sxemani jonli tahrirlaş (Konfigurator)
 go run ./cmd/irmoqapi -schema cmd/irmoqdemo/schema -backend sqlite -db dev.db -apply-ddl
 # söng http://127.0.0.1:8080/configurator
 ```

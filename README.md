@@ -70,7 +70,12 @@ go run ./cmd/irmoq-build -schema cmd/irmoqdemo/schema -out demo.exe
 go run ./cmd/irmoq-build -schema configs/savdo -out Savdo.exe -gui
 # пуллик қатлам бўлса: -overlay <қатлам папкаси>
 
-# 3. Схемани жонли таҳрирлаш (Конфигуратор)
+# 3. Универсал irmoq.exe (Go керак эмас): Releases'дан irmoq-<версия>-windows-amd64.zip
+irmoq.exe pack -schema configs/savdo -out Savdo.exe     # 1-2 сонияда тайёр дастур
+irmoq.exe run -schema configs/savdo -backend sqlite -db dev.db -apply-ddl   # Конфигуратор билан
+irmoq-gui.exe                                            # базалар рўйхати (натив ойна)
+
+# 4. Схемани жонли таҳрирлаш (Конфигуратор)
 go run ./cmd/irmoqapi -schema cmd/irmoqdemo/schema -backend sqlite -db dev.db -apply-ddl
 # сўнг http://127.0.0.1:8080/configurator
 ```
