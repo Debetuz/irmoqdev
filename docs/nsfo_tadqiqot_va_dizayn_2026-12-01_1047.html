@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>НСФО: тадқиқот ва IRMOQ'да жорий этиш дизайни</title>
+<style>
+:root { --bg:#f6f7fb; --card:#fff; --text:#1d2433; --muted:#5b6475; --line:#d9deea; --a:#4f46e5; --a-soft:#eef0ff; --b:#0f9d7a; --b-soft:#e3f6f0; --c:#c2410c; --c-soft:#fdeee6; --d-soft:#eef1f5; --warn:#b45309; --warn-soft:#fff6e5; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12151c; --card:#1b2029; --text:#e6e9ef; --muted:#9aa3b2; --line:#2e3542; --a:#8b85ff; --a-soft:#262a4a; --b:#3fd0a8; --b-soft:#183a31; --c:#fb8a55; --c-soft:#3d2519; --d-soft:#262c36; --warn:#fbbf24; --warn-soft:#3a2f14; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 "Segoe UI", system-ui, sans-serif; }
+main { max-width:1000px; margin:0 auto; padding:32px 20px 80px; }
+h1 { font-size:28px; line-height:1.25; margin:0 0 8px; }
+h2 { font-size:21px; margin:40px 0 12px; padding-top:8px; border-top:1px solid var(--line); }
+.lead { color:var(--muted); margin:0 0 20px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:14px 0; }
+.tldr { border-left:5px solid var(--a); }
+.note { background:var(--warn-soft); border-color:transparent; border-left:5px solid var(--warn); }
+table { width:100%; border-collapse:collapse; font-size:15px; margin:10px 0; }
+th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+th { color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:.03em; }
+code { font-family:Consolas, monospace; font-size:14px; background:var(--d-soft); padding:1px 5px; border-radius:4px; }
+.fact { color:var(--b); font-weight:600; } .check { color:var(--warn); font-weight:600; }
+svg { width:100%; height:auto; display:block; }
+svg text { font-family:"Segoe UI", system-ui, sans-serif; fill:var(--text); }
+svg .muted { fill:var(--muted); }
+.box-a { fill:var(--a-soft); stroke:var(--a); } .box-b { fill:var(--b-soft); stroke:var(--b); } .box-c { fill:var(--c-soft); stroke:var(--c); } .box-d { fill:var(--d-soft); stroke:var(--muted); }
+.arrow { stroke:var(--muted); stroke-width:2; fill:none; marker-end:url(#ah); }
+a { color:var(--a); }
+</style>
+</head>
+<body>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs></svg>
+
+<h1>НСФО: тадқиқот ва IRMOQ'да жорий этиш дизайни</h1>
+<p class="lead">B43. Ўзбекистоннинг янги молиявий ҳисобот стандартлари (НСФО, МҲХС асосида) ва уларни Savdo «Бошқарув ҳисоби» нашрига қандай қўшиш. 2026-12-01, 10:47.</p>
+
+<div class="card tldr">
+<b>Қисқача.</b> 2027 йил 1 январдан НСФО №1, НСФО №2 ва «Концептуал асослар» кучга киради. Улар <b>молиявий ҳисобот таркиби ва ҳисоб сиёсатини</b> белгилайди, лекин <b>ҳисоблар режасини ўзгартирмайди</b>: БҲМС 21 ҳисоблар режаси ҳозирча амалда қолади. Шунинг учун IRMOQ'да асосий иш - <b>янги ҳисобот шакллари</b>. IRMOQ'да бунинг учун керакли механизм аллақачон бор: ҳисоблар режаси, бухгалтерия регистри, ҳисоб режаларини солиштириш (<code>chart_of_accounts_mapping</code>) ва сўров тилидаги ҳисоботлар. Go кодини ўзгартириш керак эмас: НСФО - бу схема (YAML) ва ҳисоботлар, яъни пуллик қатламнинг иши.
+</div>
+
+<h2>1. Нима ўзгаради (расмий манбалар)</h2>
+<table>
+<tr><th>Ҳужжат</th><th>Нима дейди</th><th>Ҳолат</th></tr>
+<tr><td><a href="https://www.lex.uz/ru/docs/7728927">ПП-282</a>, 15.09.2025 (кучга кирган 17.12.2025)</td><td>Бухгалтерия ҳисоби ислоҳоти: жамият учун муҳим ташкилотларга МҲХС мажбурий, НСФО бўйича таклифлар тайёрлаш. Ҳисоблар режаси ҳақида ҳеч нарса демайди.</td><td class="fact">lex.uz'да ўқилган</td></tr>
+<tr><td><a href="https://www.lex.uz/uz/docs/-8405084">НСФО №1</a> (МЮ рўйхат 3923, 13.08.2026)</td><td>Молиявий ҳисобот таркиби: молиявий ҳолат ҳақида ҳисобот (баланс), молиявий натижалар, капиталдаги ўзгаришлар, пул оқимлари, изоҳлар. НСБУ №1 ни алмаштиради. Ҳисоблар режаси ҳам, сатр кодли қатъий шакллар ҳам йўқ.</td><td class="fact">lex.uz'да ўқилган</td></tr>
+<tr><td><a href="https://lex.uz/ru/docs/8130720">НСФО №2</a> (МЮ рўйхат 3810, 11.04.2026)</td><td>«Молиявий ҳисоботни тайёрлаш асослари: ҳисоб сиёсати ва ҳисоб баҳолари».</td><td class="fact">номи lex.uz бўйича</td></tr>
+<tr><td><a href="https://lex.uz/docs/-8261487">Концептуал асослар</a></td><td>2024 йилдаги шу номли ҳужжатни алмаштиради.</td><td class="fact">lex.uz'да ўқилган</td></tr>
+<tr><td>Кучга кириш санаси</td><td>НСФО №1, №2 ва Концептуал асослар - <b>2027 йил 1 январь</b>.</td><td class="fact">расмий</td></tr>
+</table>
+<div class="card note"><b>Текширилиши керак (тахмин қилинмади).</b>
+<ul>
+<li>Кичик тадбиркорлик учун соддалаштирилган режим (НСБУ №20 ўрнига) бўладими ва қачон.</li>
+<li>Ҳисоблар режаси (БҲМС 21) қачон ва қандай янгиланади: ҳозирги ҳужжатларда муддат йўқ.</li>
+<li>Ҳисобот шаклларининг расмий намуналари (агар Молия вазирлиги алоҳида чиқарса) ва электрон топшириш форматлари (солиқ органлари, статистика).</li>
+<li>НСФО №3 ва кейингилари (захиралар, асосий воситалар, даромад ва бошқалар) қайси муддатда.</li>
+</ul>
+Бу саволлар ойига бир марта lex.uz орқали текширилади. Ҳар бир даъво ёнида манба кўрсатилади.</div>
+
+<h2>2. IRMOQ'да нима бор</h2>
+<svg viewBox="0 0 1000 250" role="img" aria-label="Мавжуд механизмлар">
+  <rect x="20" y="30" width="210" height="80" rx="10" class="box-b" stroke-width="2"/><text x="125" y="64" text-anchor="middle" font-weight="600">Ҳужжатлар</text><text x="125" y="86" text-anchor="middle" class="muted" font-size="13">сотув, харид, касса...</text>
+  <rect x="290" y="30" width="230" height="80" rx="10" class="box-a" stroke-width="2"/><text x="405" y="60" text-anchor="middle" font-weight="600">Бухгалтерия регистри</text><text x="405" y="82" text-anchor="middle" class="muted" font-size="13">проводкалар, БҲМС 21</text><text x="405" y="100" text-anchor="middle" class="muted" font-size="12">(Бошқарув қатлами)</text>
+  <rect x="580" y="30" width="190" height="80" rx="10" class="box-a" stroke-width="2"/><text x="675" y="60" text-anchor="middle" font-weight="600">Ҳисоб режаларини</text><text x="675" y="80" text-anchor="middle" font-weight="600">солиштириш</text><text x="675" y="100" text-anchor="middle" class="muted" font-size="12">chart_of_accounts_mapping</text>
+  <rect x="820" y="30" width="160" height="80" rx="10" class="box-c" stroke-width="2"/><text x="900" y="64" text-anchor="middle" font-weight="600">НСФО</text><text x="900" y="86" text-anchor="middle" font-weight="600">ҳисоботлари</text>
+  <path class="arrow" d="M230,70 L288,70"/><path class="arrow" d="M520,70 L578,70"/><path class="arrow" d="M770,70 L818,70"/>
+  <text x="500" y="150" text-anchor="middle" font-size="14">Ҳужжатлар проводка ёзади → проводкалар НСФО сатрларига солиштирилади → ҳисобот</text>
+  <text x="500" y="176" text-anchor="middle" class="muted" font-size="13">Ҳаммаси аллақачон ишлайди: 2026-09-05 да mapping, 2026-10-02 да materialize, сўров тили, Excel бланклар (B30)</text>
+  <rect x="290" y="200" width="420" height="40" rx="8" class="box-d" stroke-width="1.5"/><text x="500" y="226" text-anchor="middle" font-size="14">Янги Go коди керак эмас: фақат YAML ва ҳисоботлар</text>
+</svg>
+<table>
+<tr><th>Механизм</th><th>НСФО учун ишлатилиши</th></tr>
+<tr><td><code>chart_of_accounts</code> + <code>accounting_register</code></td><td>БҲМС 21 ҳисоблари ва проводкалари (Бошқарув нашрида аллақачон бор: 2910, 4010, 4410, 6010, 6410, 9020...).</td></tr>
+<tr><td><code>chart_of_accounts_mapping</code> (N:1, тўлиқ қамров мажбурий)</td><td>Ҳар бир БҲМС 21 ҳисобини НСФО ҳисоботи сатрига бириктириш («Пул маблағлари», «Савдо дебиторлик қарзи», «Захиралар»...). Тўлиқ қамров мажбурийлиги сабабли бирорта ҳисоб «унутилиб» қолмайди - схема юкланишда хато беради.</td></tr>
+<tr><td>Солиштириш натижасини журналга ёзиш (materialize)</td><td>Ҳисобот учун НСФО «сатр-ҳисоблари» бўйича алоҳида журнал (керак бўлса).</td></tr>
+<tr><td>Сўров тили ва ҳисоботлар (<code>kind: report</code>)</td><td>Баланс, молиявий натижалар, капитал ўзгариши: давр бошидаги ва охиридаги қолдиқ, айланма.</td></tr>
+<tr><td>Excel бланк (B30)</td><td>Ҳисоботларни расмий кўринишда Excel'га чиқариш (бланк катакларида <code>{сатр}</code> белгилари).</td></tr>
+</table>
+
+<h2>3. Дизайн: «НСФО ҳисоботи» пуллик қатлами</h2>
+<p>НСФО - соҳага боғлиқ бўлмаган, ҳар бир бухгалтерия дастурига керак бўладиган қисм. Шунинг учун у Savdo'нинг ичига эмас, <b>алоҳида қатлам</b> бўлади: Savdo Бошқарув устига ҳам, келажакдаги бошқа дастурлар (ишлаб чиқариш, хизматлар) устига ҳам қўйилади. Бу 2026-12-01 даги бизнес таҳлилидаги «пуллик нашрлар» йўлига мос.</p>
+<table>
+<tr><th>Қисм</th><th>Мазмуни</th></tr>
+<tr><td>1. НСФО сатрлари режаси</td><td><code>chart_of_accounts: NSFO</code> - баланс ва молиявий натижалар сатрлари иерархия кўринишида (гуруҳ - сатр). Расмий намуна чиқса, кодлар унга мосланади.</td></tr>
+<tr><td>2. Солиштириш</td><td><code>chart_of_accounts_mapping: BHMS21ToNSFO</code> - ҳар бир БҲМС 21 ҳисоби → НСФО сатри. Мураккаб ҳолатлар (масалан, дебиторлик қарзининг қисқа ва узоқ муддатлига бўлиниши) учун Tengo скрипт.</td></tr>
+<tr><td>3. Ҳисоботлар</td><td>Молиявий ҳолат ҳақида ҳисобот (давр боши / охири), молиявий натижалар (давр айланмаси), капиталдаги ўзгаришлар. Пул оқимлари ҳисоботи - касса ва банк ҳаракатларининг моддалари асосида (Savdo'да CashFlow регистри бор).</td></tr>
+<tr><td>4. Excel шакллар</td><td>Ҳар бир ҳисобот учун Excel бланк (B30 механизми ҳисоботларга ҳам кенгайтирилади).</td></tr>
+<tr><td>5. Ҳисоб сиёсати (НСФО №2)</td><td>Константалар: захираларни баҳолаш усули, амортизация усуллари ва бошқалар. Скриптлар шу константаларни ўқийди.</td></tr>
+</table>
+
+<h2>4. Босқичлар ва ҳажм</h2>
+<table>
+<tr><th>Босқич</th><th>Нима</th><th>Ҳажм</th><th>Шарт</th></tr>
+<tr><td>1</td><td>Расмий матнлар бўйича сатрлар рўйхати (баланс, молиявий натижалар) ва БҲМС 21 → НСФО солиштириш жадвали</td><td>4-6 соат</td><td>бухгалтер (сиз) текширади</td></tr>
+<tr><td>2</td><td>НСФО сатрлари режаси ва mapping YAML, схема текшируви (тўлиқ қамров)</td><td>2-3 соат</td><td>1-босқич</td></tr>
+<tr><td>3</td><td>Баланс ва молиявий натижалар ҳисоботлари, синовлар (SQLite + PostgreSQL)</td><td>4-6 соат</td><td>2-босқич</td></tr>
+<tr><td>4</td><td>Ҳисоботлар учун Excel бланклар (B30 ни ҳисоботларга кенгайтириш)</td><td>3-4 соат</td><td>3-босқич</td></tr>
+<tr><td>5</td><td>Капитал ўзгариши, пул оқимлари, ҳисоб сиёсати константалари</td><td>4-6 соат</td><td>3-босқич</td></tr>
+<tr><td colspan="2"><b>Жами</b></td><td><b>17-25 соат (2-3 кун)</b></td><td>2027 йил 1 январгача улгуради</td></tr>
+</table>
+
+<h2>5. Сиз ҳал қиладиган саволлар</h2>
+<ol>
+<li><b>Алоҳида «НСФО ҳисоботи» қатлами</b> (Бошқарувга қўшимча пуллик модул) ёки Бошқарув нашрининг ичида? Тавсия: алоҳида қатлам - уни бошқа дастурларга ҳам сотиш мумкин.</li>
+<li><b>1-босқичдаги солиштириш жадвали</b>ни сиз бухгалтер сифатида текширасизми? Бу ерда хато ҳисоботнинг ўзини нотўғри қилади, шунинг учун ИИ ёзган жадвални мутахассис кўриши шарт.</li>
+<li><b>Қачон бошлаймиз?</b> Тавсия: B48 (универсал irmoq.exe) дан кейин, декабрь ичида - 2027 йил 1 январга улгуриш учун.</li>
+</ol>
+
+<p class="lead" style="margin-top:28px">Манбалар: <a href="https://www.lex.uz/ru/docs/7728927">lex.uz - ПП-282</a> · <a href="https://www.lex.uz/uz/docs/-8405084">lex.uz - НСФО №1</a> · <a href="https://lex.uz/ru/docs/8130720">lex.uz - НСФО №2</a> · <a href="https://lex.uz/docs/-8261487">lex.uz - Концептуал асослар</a> · <a href="https://legalise.uz/nsfo-v-uzbekistane-s-2027-goda-chto-menyaetsya-v-finansovoy-otchetnosti">legalise.uz</a> (иккиламчи манба) · <a href="https://buxgalter.uz/publish/doc/text217811_nsbu_i_nsfo_kakie_standarty_budut_deystvovat_ichtoizmenitsya">buxgalter.uz</a> (иккиламчи манба).</p>
+</main>
+</body>
+</html>
