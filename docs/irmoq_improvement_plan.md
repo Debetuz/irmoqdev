@@ -130,6 +130,12 @@ Savdo konfiguratsiyasi:
 - [ ] B45. `[XL: Fable, Opus; Sonnet EMAS]` Savdo onlayn (bulut) varianti: bir serverda ko'p mijoz bazasi (har mijoz - alohida baza/jarayon), HTTPS, avtomatik zaxira, mijoz qo'shish/bloklash paneli; tarif bo'yicha baza va foydalanuvchi soni chegarasi (Bazaviy 1/1, Standart 2/2, Prof 10/5), obuna tugasa - faqat o'qish rejimi.
 - [ ] B46. `[SEC: faqat Opus]` Kompyuter varianti litsenziyasi (B41 bilan birga): doimiy litsenziya + yillik yangilanish obunasi, kalit kompyuterga bog'lanadi, oflayn tekshiriladi.
 - [x] B47. `[M: Opus, Fable; Sonnet EMAS]` "Сообщить об ошибке" (OneBase `internal/bugreport` namunasi): Tizim menyusida forma (nima qildim / nima kutdim / nima chiqdi), xato kodi `E-XXXXXX` (har server xatosiga, sessiya davomida ro'yxat), hisobot matni (platforma va konfiguratsiya versiyasi, OS, baza turi, oxirgi xato stek bilan), "Fayl yuklab olish" va "Matnni nusxalash"; kontaktlar: `app.yaml` `support:` (FINSOFT) birinchi, GitHub issues havolasi (`issues/new?title=&body=` oldindan to'ldirilgan, foydalanuvchi o'z akkaunti bilan, matnni ko'rib yuboradi). Dastur O'ZI tarmoqqa hech narsa yubormaydi (token yo'q, maxfiy ma'lumot ommaviy issue'ga tushmaydi). (Ibrohim tasdiqladi, aloqa: +998 97 747 41 52.)
+- [ ] B48. `[L: Opus, Fable; Sonnet EMAS]` Universal `irmoq.exe` (tahlil: `docs/irmoq_platforma_va_bitta_exe_2026-12-01_1011.html`). Ibrohim 2026-12-01 tavsiyalarga rozi: 0.7.0 dan keyin (ertaga) boshlanadi; Savdo Standart konfiguratsiyasini "ochish" ruxsat; raqamli imzo (code signing) - sotuv boshlanganda; hozircha faqat Windows. Jami 11-16 soat:
+  - [ ] B48a. Bitta `irmoq.exe`: irmoqapi + Konfigurator + launcher bitta dasturda (`irmoq run`, `irmoq launcher`, `irmoq pack`), nativ oyna bilan.
+  - [ ] B48b. `pack`: konfiguratsiya zip qilib nusxa oxiriga qo'shiladi, ishga tushganda o'z faylidan o'qiladi (Go va C kompilyatorsiz, 1-2 soniya); testlar (yo'q, buzilgan, boshqa versiya).
+  - [ ] B48c. Windows resurslari: belgi, nom, versiya (Go'da, tashqi dastursiz).
+  - [ ] B48d. Konfiguratorda "Dastur yig'ish" tugmasi va "Konfiguratsiyani ochish" (papkaga chiqarish; yopiq nashrda rad, B41 bilan).
+  - [ ] B48e. Releases: har versiyada tayyor `irmoq-windows-amd64.zip` (avval qo'lda, keyin GitHub Actions). `irmoq-build` o'chirilmaydi (dasturchi uchun qoladi).
 - [ ] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
 ## Jurnal
