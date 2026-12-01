@@ -215,9 +215,9 @@ func (s *Server) layerError() string {
 }
 
 // configLayerJSON — /metadata uchun: qatlam rejimi (papka rejimida va oddiy foydalanuvchiga - nil).
-func (s *Server) configLayerJSON(p *principal) any {
+func (s *Server) configLayerJSON(ctx context.Context, p *principal) any {
 	if s.SchemaDir != "" || s.LayerBase == nil || (p != nil && !p.Admin) {
 		return nil
 	}
-	return map[string]any{"locked": s.LayerLocked, "error": s.layerError()}
+	return map[string]any{"locked": s.LayerLocked, "error": s.layerError(), "conflicts": s.layerConflicts(ctx)}
 }

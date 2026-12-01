@@ -29,10 +29,14 @@ function t(key, params) {
 function showLayerMode(cl) {
   const b = document.getElementById("layer-badge");
   if (!b || !cl) return;
-  b.textContent = t(cl.locked ? "cfg.layer_locked" : "cfg.layer_mode");
+  b.textContent = t(cl.locked ? "cfg.layer_locked" : "cfg.layer_mode") + (cl.conflicts ? " · " + t("cfg.layer_conflicts", { n: cl.conflicts }) : "");
   b.title = t("cfg.layer_title") + (cl.error ? "\n\n" + t("layer.error") + "\n" + cl.error : "");
-  b.classList.toggle("bad", !!cl.error);
+  b.classList.toggle("bad", !!cl.error || !!cl.conflicts);
   b.hidden = false;
+  if (!b.dataset.wired) {
+    b.dataset.wired = "1";
+    b.addEventListener("click", showLayerChanges);
+  }
   const vb = document.getElementById("versionsbtn");
   if (vb) vb.hidden = true; // versiyalar tarixi hozircha faqat papka rejimida
 }
@@ -207,6 +211,67 @@ async function playSchema() {
 
 // showVersions - konfiguratsiya versiyalari oynasi (B54): ro'yxat, joriy holat bilan solishtirish, qaytarish,
 // qo'lda saqlash. Qaytarishdan keyin "▶" bosiladi (server avval joriy holat suratini oladi).
+// B64d: bazadagi qatlam - o'zgartirilgan va yangi fayllar, yetkazuvchi yangilanishidagi ziddiyatlar.
+async function showLayerChanges() {
+  const overlay = el("div", { class: "cfg-overlay" });
+  const box = el("div", { class: "cfg-modal" });
+  overlay.append(box);
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  document.body.append(overlay);
+  const diffBox = el("pre", { class: "cfg-diff" });
+  const resolve = async (path, keep) => {
+    if (keep === "vendor" && !confirm(t("cfg.layer_vendor_confirm", { path }))) return;
+    try {
+      const r = await api("POST", "/api/v1/configurator/layer/resolve", { path, keep });
+      setStatus(r.note, "ok");
+      await render();
+      refreshLayerBadge();
+    } catch (err) { setStatus(err.message, "err"); }
+  };
+  const render = async () => {
+    let data;
+    try { data = await api("GET", "/api/v1/configurator/layer"); } catch (err) { box.replaceChildren(el("p", { class: "err pad" }, err.message)); return; }
+    const files = data.files || [];
+    const rows = files.map((f) => {
+      const acts = [];
+      const open = el("a", { href: "#" }, f.path);
+      open.addEventListener("click", (e) => { e.preventDefault(); close(); openFile(f.path); });
+      if (f.status !== "new" && !data.locked) {
+        const cmp = el("button", { type: "button" }, t("cfg.versions_diff"));
+        cmp.addEventListener("click", async () => {
+          try { diffBox.textContent = (await api("GET", "/api/v1/configurator/layer/diff?path=" + encodeURIComponent(f.path))).diff || ""; }
+          catch (err) { diffBox.textContent = err.message; }
+        });
+        acts.push(cmp);
+      }
+      if (f.status === "conflict") {
+        const mine = el("button", { type: "button" }, t("cfg.layer_keep_mine"));
+        mine.addEventListener("click", () => resolve(f.path, "mine"));
+        acts.push(" ", mine);
+      }
+      if (f.status !== "new") {
+        const vendor = el("button", { type: "button" }, t("cfg.layer_take_vendor"));
+        vendor.addEventListener("click", () => resolve(f.path, "vendor"));
+        acts.push(" ", vendor);
+      }
+      const st = el("span", { class: "layer-st " + f.status }, t("cfg.layer_st_" + f.status) + (f.reason ? " (" + t("cfg.layer_why_" + f.reason) + ")" : ""));
+      return el("tr", null, el("td", null, open), el("td", null, st), el("td", null, ...acts));
+    });
+    box.replaceChildren(
+      el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.layer_changes")), el("button", { type: "button", onclick: close }, "✕")),
+      el("p", { class: "muted pad" }, t("cfg.layer_title")),
+      files.length ? el("table", { class: "cfg-table" }, el("tbody", null, rows)) : el("p", { class: "muted pad" }, t("cfg.layer_none")),
+      diffBox);
+  };
+  await render();
+}
+
+// refreshLayerBadge — belgidagi ziddiyatlar soni (o'zgarishdan keyin).
+function refreshLayerBadge() {
+  api("GET", "/api/v1/metadata").then((m) => showLayerMode(m.config_layer)).catch(() => {});
+}
+
 async function showVersions() {
   const overlay = el("div", { class: "cfg-overlay" });
   const box = el("div", { class: "cfg-modal" });

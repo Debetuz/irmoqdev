@@ -179,3 +179,7 @@ body {
 /* B64: bazadagi konfiguratsiya qatlami belgisi */
 .layer-badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #e8f0fe; color: #1a4fa0; border: 1px solid #b6cdf3; white-space: nowrap; cursor: help; }
 .layer-badge.bad { background: #fdecea; color: #a1281b; border-color: #f2b8b0; }
+.layer-st.conflict { color: #ff8a80; font-weight: 600; }
+.layer-st.changed { color: #8ab4f8; }
+.layer-st.new { color: #81c995; }
+.cfg-modal a { color: #8ab4f8; }

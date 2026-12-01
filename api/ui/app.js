@@ -5391,8 +5391,8 @@ function showWhatsNew() {
 function showLayerNotice() {
   const box = document.getElementById("layer-notice");
   const cl = state.meta && state.meta.config_layer;
-  if (!box || !cl || !cl.error) return;
-  box.replaceChildren(h("span", null, t("layer.error")),
+  if (!box || !cl || (!cl.error && !cl.conflicts)) return;
+  box.replaceChildren(h("span", null, cl.error ? t("layer.error") : t("layer.conflicts", { n: cl.conflicts })),
     h("a", { class: "btn", href: "/configurator", target: "_blank" }, t("nav.configurator")));
   box.title = cl.error;
   box.hidden = false;

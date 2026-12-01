@@ -168,3 +168,109 @@ func TestConfigLayer_DisabledWithoutBase(t *testing.T) {
 		t.Fatalf("501 kutilgan: %d", resp.StatusCode)
 	}
 }
+
+// B64d: yetkazuvchi yangilanishidagi ziddiyatlar - asos o'zgardi / fayl qo'shdi / olib tashladi.
+func TestSQLite_ConfigLayerConflicts(t *testing.T) {
+	base := copySchemaToTemp(t)
+	writeBase(t, base, "catalogs/extra.yaml", "kind: catalog\nname: Extra\nattributes:\n  - name: title\n    type: string\n    length: 20\n")
+	var store storage.Engine
+	ts := testServerSQLiteReg(t, mustLoad(t, base), nil, func(s *Server) { s.LayerBase = os.DirFS(base); store = s.Store })
+	runConfigLayerConflicts(t, ts, base, &store)
+}
+
+func TestIntegration_ConfigLayerConflicts(t *testing.T) {
+	base := copySchemaToTemp(t)
+	writeBase(t, base, "catalogs/extra.yaml", "kind: catalog\nname: Extra\nattributes:\n  - name: title\n    type: string\n    length: 20\n")
+	var store storage.Engine
+	ts := testServerPostgresReg(t, mustLoad(t, base), nil, func(s *Server) { s.LayerBase = os.DirFS(base); store = s.Store })
+	runConfigLayerConflicts(t, ts, base, &store)
+}
+
+func writeBase(t *testing.T, base, rel, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(base, filepath.FromSlash(rel)), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runConfigLayerConflicts(t *testing.T, ts *httptest.Server, base string, store *storage.Engine) {
+	cfg := ts.URL + "/api/v1/configurator"
+	put := func(rel, content string) {
+		t.Helper()
+		if resp, b := doJSON(t, http.MethodPut, cfg+"/file?path="+rel, map[string]any{"content": content}); resp.StatusCode != http.StatusOK {
+			t.Fatalf("PUT %s: %d %v", rel, resp.StatusCode, b)
+		}
+	}
+	statuses := func() map[string]string {
+		t.Helper()
+		_, b := doJSON(t, http.MethodGet, cfg+"/layer", nil)
+		out := map[string]string{}
+		for _, f := range b["files"].([]any) {
+			m := f.(map[string]any)
+			out[m["path"].(string)] = m["status"].(string) + "/" + func() string { r, _ := m["reason"].(string); return r }()
+		}
+		return out
+	}
+	units, _ := os.ReadFile(filepath.Join(base, "catalogs", "units.yaml"))
+	extra, _ := os.ReadFile(filepath.Join(base, "catalogs", "extra.yaml"))
+	mineUnits := string(units) + "  - name: short\n    type: string\n    length: 10\n"
+	put("catalogs/units.yaml", mineUnits)
+	put("catalogs/extra.yaml", string(extra)+"  - name: note\n    type: string\n    length: 30\n")
+	if resp, _ := doJSON(t, http.MethodPost, cfg+"/catalogs", map[string]any{"name": "Brands"}); resp.StatusCode != http.StatusCreated {
+		t.Fatal("yangi Catalog")
+	}
+	if got := statuses(); got["catalogs/units.yaml"] != "changed/" || got["catalogs/Brands.yaml"] != "new/" || got["catalogs/extra.yaml"] != "changed/" {
+		t.Fatalf("ziddiyatsiz holat: %v", got)
+	}
+
+	// Yetkazuvchining yangi asosi: units o'zgardi, Brands qo'shildi, extra olib tashlandi.
+	writeBase(t, base, "catalogs/units.yaml", string(units)+"  - name: code\n    type: string\n    length: 5\n")
+	writeBase(t, base, "catalogs/Brands.yaml", "kind: catalog\nname: Brands\nattributes:\n  - name: title\n    type: string\n    length: 99\n")
+	if err := os.Remove(filepath.Join(base, "catalogs", "extra.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	got := statuses()
+	if got["catalogs/units.yaml"] != "conflict/vendor_changed" || got["catalogs/Brands.yaml"] != "conflict/vendor_added" || got["catalogs/extra.yaml"] != "conflict/vendor_removed" {
+		t.Fatalf("ziddiyatlar: %v", got)
+	}
+	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
+	if n := meta["config_layer"].(map[string]any)["conflicts"]; n != float64(3) {
+		t.Fatalf("/metadata ziddiyatlar soni: %v", n)
+	}
+	_, d := doJSON(t, http.MethodGet, cfg+"/layer/diff?path=catalogs/units.yaml", nil)
+	if diff, _ := d["diff"].(string); !strings.Contains(diff, "short") || !strings.Contains(diff, "code") {
+		t.Fatalf("farq (asos -> qatlam): %v", d)
+	}
+
+	resolve := func(rel, keep string, want int) map[string]any {
+		t.Helper()
+		resp, b := doJSON(t, http.MethodPost, cfg+"/layer/resolve", map[string]any{"path": rel, "keep": keep})
+		if resp.StatusCode != want {
+			t.Fatalf("resolve %s %s: %d %v", rel, keep, resp.StatusCode, b)
+		}
+		return b
+	}
+	// "meniki": nusxa qoladi, ziddiyat yopiladi.
+	resolve("catalogs/units.yaml", "mine", http.StatusOK)
+	// "yetkazuvchiniki": nusxa o'chadi, asos fayli ishlaydi.
+	resolve("catalogs/Brands.yaml", "vendor", http.StatusOK)
+	// Olib tashlangan asos: "meniki" - fayl qatlamning o'z fayliga aylanadi.
+	if b := resolve("catalogs/extra.yaml", "mine", http.StatusOK); b["status"] != "new" {
+		t.Fatalf("olib tashlangan asos + meniki: %v", b)
+	}
+	got = statuses()
+	if got["catalogs/units.yaml"] != "changed/" || got["catalogs/extra.yaml"] != "new/" {
+		t.Fatalf("yopilgandan keyin: %v", got)
+	}
+	if _, ok := got["catalogs/Brands.yaml"]; ok {
+		t.Fatal("yetkazuvchi varianti tanlangan fayl qatlamda qolmasligi kerak")
+	}
+	if f := layerRows(t, *store)["catalogs/units.yaml"]; string(f.Content) != mineUnits {
+		t.Fatal("meniki: mijoz nusxasi o'zgarmasligi kerak")
+	}
+	resolve("catalogs/units.yaml", "both", http.StatusBadRequest)
+	resolve("catalogs/yoq.yaml", "mine", http.StatusNotFound)
+	if resp, b := doJSON(t, http.MethodPost, cfg+"/reload", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("reload: %d %v", resp.StatusCode, b)
+	}
+}

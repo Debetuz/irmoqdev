@@ -150,7 +150,7 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "sequence_broken"
 	case errors.Is(err, errDebugState):
 		return http.StatusConflict, "debug_state"
-	case errors.Is(err, errConfiguratorDisabled):
+	case errors.Is(err, errConfiguratorDisabled), errors.Is(err, errNotLayerMode):
 		return http.StatusNotImplemented, "configurator_disabled"
 	default:
 		return http.StatusBadRequest, "invalid_request"
