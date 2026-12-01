@@ -27,6 +27,9 @@ type Manager struct {
 	// o'zi joylashgan papkadan avtomatik topiladi (StartAll/Start chaqirilishi
 	// paytida).
 	IrmoqAPIPath string
+	// IrmoqAPIArgs - IrmoqAPIPath'dan keyin qo'yiladigan boshlang'ich argumentlar (B48a: universal
+	// `irmoq.exe` o'zini `run` buyrug'i bilan ishga tushiradi). Bo'sh - alohida irmoqapi.
+	IrmoqAPIArgs []string
 }
 
 func NewManager() *Manager {
@@ -88,7 +91,7 @@ func (m *Manager) Start(b Base) error {
 		apiPath = p
 	}
 
-	args := []string{"-schema", b.SchemaDir, "-backend", b.Backend, "-db", b.DB, "-addr", b.Addr}
+	args := append(append([]string{}, m.IrmoqAPIArgs...), "-schema", b.SchemaDir, "-backend", b.Backend, "-db", b.DB, "-addr", b.Addr)
 	if b.Backend == "sqlite" {
 		if _, err := os.Stat(b.DB); os.IsNotExist(err) {
 			args = append(args, "-apply-ddl")

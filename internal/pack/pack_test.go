@@ -1,0 +1,101 @@
+package pack
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Debetuz/irmoqdev/internal/testutil"
+)
+
+func TestPackOpenUnpack(t *testing.T) {
+	dir := testutil.TempDir(t)
+	base := filepath.Join(dir, "irmoq.exe")
+	exeBody := bytes.Repeat([]byte("MZ-sinov-dastur"), 1000)
+	if err := os.WriteFile(base, exeBody, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	schema := filepath.Join("..", "..", "cmd", "irmoqdemo", "schema")
+	// Qadoqqa kirmasligi kerak bo'lgan fayllar (vaqtinchalik nusxa papkada).
+	tmpSchema := filepath.Join(dir, "schema")
+	if err := os.CopyFS(tmpSchema, os.DirFS(schema)); err != nil {
+		t.Fatal(err)
+	}
+	for _, junk := range []string{"demo.db", ".git/HEAD", "auth.json", "x.log"} {
+		p := filepath.Join(tmpSchema, filepath.FromSlash(junk))
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte("x"), 0o644)
+	}
+
+	out := filepath.Join(dir, "Demo.exe")
+	res, err := Pack(base, []string{tmpSchema}, out, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(out)
+	if !bytes.HasPrefix(data, exeBody) {
+		t.Fatal("dastur qismi o'zgargan")
+	}
+	fsys, info, ok, closer, err := Open(out)
+	if err != nil || !ok || info.Locked {
+		t.Fatalf("Open: %v %v %+v", err, ok, info)
+	}
+	if _, err := fs.Stat(fsys, "catalogs/units.yaml"); err != nil {
+		closer.Close()
+		t.Fatalf("catalogs/units.yaml qadoqda yo'q: %v", err)
+	}
+	for _, junk := range []string{"demo.db", ".git/HEAD", "auth.json", "x.log"} {
+		if _, err := fs.Stat(fsys, junk); err == nil {
+			t.Errorf("%s qadoqqa kirmasligi kerak edi", junk)
+		}
+	}
+	closer.Close()
+	if res.Files == 0 || res.Schema == "" {
+		t.Fatalf("natija: %+v", res)
+	}
+
+	// Qadoqsiz fayl - ok=false.
+	if _, _, ok, _, err := Open(base); ok || err != nil {
+		t.Fatalf("qadoqsiz: %v %v", ok, err)
+	}
+	// Qadoqlangan dasturdan qayta qadoqlash - eski qadoq olib tashlanadi (ikki marta qo'shilmaydi).
+	out2 := filepath.Join(dir, "Demo2.exe")
+	if _, err := Pack(out, []string{tmpSchema}, out2, Options{Locked: true}); err != nil {
+		t.Fatal(err)
+	}
+	d2, _ := os.ReadFile(out2)
+	if len(d2) != len(data) {
+		t.Fatalf("qayta qadoq hajmi %d, kutilgan %d", len(d2), len(data))
+	}
+
+	// Ochish (unpack): ochiq - fayllar chiqadi, takroran - ustidan yozilmaydi; yopiq - ErrLocked.
+	udir := filepath.Join(dir, "out")
+	n, err := Unpack(out, udir)
+	if err != nil || n != res.Files {
+		t.Fatalf("Unpack: %d %v", n, err)
+	}
+	if _, err := Unpack(out, udir); err == nil || !strings.Contains(err.Error(), "allaqachon mavjud") {
+		t.Fatalf("ustidan yozish: %v", err)
+	}
+	if _, err := Unpack(out2, filepath.Join(dir, "out2")); !errors.Is(err, ErrLocked) {
+		t.Fatalf("yopiq: %v", err)
+	}
+
+	// Xatolar: noto'g'ri sxema - fayl yozilmaydi; natija = manba.
+	bad := filepath.Join(dir, "bad")
+	_ = os.MkdirAll(filepath.Join(bad, "catalogs"), 0o755)
+	_ = os.WriteFile(filepath.Join(bad, "catalogs", "x.yaml"), []byte("kind: catalog\nname: 1bad\n"), 0o644)
+	if _, err := Pack(base, []string{bad}, filepath.Join(dir, "Bad.exe"), Options{}); err == nil {
+		t.Fatal("noto'g'ri sxema xato berishi kerak")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Bad.exe")); err == nil {
+		t.Fatal("xatoda fayl yozilmasligi kerak")
+	}
+	if _, err := Pack(base, []string{tmpSchema}, base, Options{}); err == nil {
+		t.Fatal("natija = manba rad etilishi kerak")
+	}
+}
