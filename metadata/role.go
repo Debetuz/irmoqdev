@@ -71,6 +71,9 @@ const (
 	// SystemQuery — so'rov konsoli (`POST /api/v1/query`): u obyekt ruxsatlarini aylanib o'tadi,
 	// shuning uchun alohida, aniq ruxsat.
 	SystemQuery = "query"
+	// SystemAI (B33) — SI yordamchi chati (`POST /api/v1/ai/chat`). Ma'lumot asbobi har manbaning o'qish
+	// ruxsatini tekshiradi; qator cheklovi yoki yashirin maydoni bor foydalanuvchiga ma'lumot asbobi berilmaydi.
+	SystemAI = "ai"
 
 	// AdminRole — ichki rol nomi.
 	AdminRole = "admin"
@@ -256,8 +259,8 @@ func parseRole(el errorList, rr rawRole) *RoleDef {
 	}
 	sys := map[string]bool{}
 	for _, s := range rr.Permissions.System {
-		if s != SystemQuery {
-			el.addf("permissions.system", "Role.%s: system ruxsati %q noma'lum (ruxsat etilgan: %s)", rr.Name, s, SystemQuery)
+		if s != SystemQuery && s != SystemAI {
+			el.addf("permissions.system", "Role.%s: system ruxsati %q noma'lum (ruxsat etilgan: %s, %s)", rr.Name, s, SystemQuery, SystemAI)
 			continue
 		}
 		sys[s] = true

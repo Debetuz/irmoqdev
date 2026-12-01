@@ -1619,11 +1619,15 @@ function renderRoleDesigner() {
       })))));
     return el("div", { class: "rd-block" }, el("h3", null, t("nav." + g.group) || g.group), el("table", null, head, body));
   });
-  const sys = el("div", { class: "rd-block" }, el("h3", null, t("cfg.role_system")),
-    el("label", { class: "rd-check" }, el("input", {
-      type: "checkbox", checked: roled.system.includes("query"),
-      onchange: (ev) => { roled.system = ev.target.checked ? ["query"] : []; roled.dirty = true; renderRoleDesigner(); },
-    }), t("cfg.role_query")));
+  // Tizim ruxsatlari: so'rov konsoli (query) va SI yordamchi chati (ai, B33).
+  const sysBox = (perm, key) => el("label", { class: "rd-check" }, el("input", {
+    type: "checkbox", checked: roled.system.includes(perm),
+    onchange: (ev) => {
+      roled.system = roled.system.filter((x) => x !== perm).concat(ev.target.checked ? [perm] : []);
+      roled.dirty = true; renderRoleDesigner();
+    },
+  }), t(key));
+  const sys = el("div", { class: "rd-block" }, el("h3", null, t("cfg.role_system")), sysBox("query", "cfg.role_query"), sysBox("ai", "cfg.role_ai"));
   $formDesigner.replaceChildren(bar, ...blocks, sys, roleRowAccessBlock(), roleHiddenBlock());
 }
 

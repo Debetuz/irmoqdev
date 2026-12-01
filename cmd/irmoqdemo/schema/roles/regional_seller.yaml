@@ -14,6 +14,9 @@ permissions:
   reports:
     StockByItem: [run]
     StockTurnoverByMonth: [run]
+  # SI yordamchi chati (B33): ma'lumot asbobi faqat shu rol o'qiy oladigan obyektlarni ko'radi;
+  # qator cheklovi bor rolda (RegionalSeller) chat ma'lumotsiz ishlaydi.
+  system: [ai]
 # Qator darajasi (RLS): sotuvlar — faqat o'z xaridori bilan, qoldiq/hisobotlar — faqat o'z tovari.
 # `customer` va `item` — foydalanuvchi atributlari (Foydalanuvchilar sahifasida: customer=<id>, item=<id>).
 # Registrlar va hisobotlarda cheklov o'lchov maydonlari bo'yicha; so'rov tilidagi hisobotlar va

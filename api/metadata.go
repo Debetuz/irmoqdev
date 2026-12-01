@@ -312,6 +312,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	if p != nil {
 		me = map[string]any{"auth_enabled": true, "name": p.Name, "admin": p.Admin, "query": p.canSystem(metadata.SystemQuery)}
 	}
+	// SI yordamchi (B33): chat tugmasi - yoqilgan va foydalanuvchida `ai` ruxsati bo'lsa.
+	me["ai"] = p.canSystem(metadata.SystemAI) && s.aiEnabled(r.Context())
 
 	constFields := make([]metadata.FieldDef, len(s.reg().Constants))
 	for i, c := range s.reg().Constants {

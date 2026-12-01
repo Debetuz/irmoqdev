@@ -114,6 +114,11 @@ func needFor(r *http.Request) routeNeed {
 		return routeNeed{group: metadata.PermReports, object: name, action: metadata.ActionRun}
 	case "query":
 		return routeNeed{system: metadata.SystemQuery}
+	case "ai":
+		if endsWith("/chat") {
+			return routeNeed{system: metadata.SystemAI}
+		}
+		return routeNeed{} // sozlama va sinov - faqat admin
 	}
 	return routeNeed{} // users, roles, configurator va noma'lum — faqat admin
 }

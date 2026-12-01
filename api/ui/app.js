@@ -328,7 +328,7 @@ function rememberIncident(code, method, path, message) {
 // aniqlashtiruvchi server matni (o'zbek lotin) faqat DETAIL_CODES'da qo'shiladi
 // (u yerda kalit ma'lumot bor: hisob kodi, to'sib turgan hujjat...).
 // `reject(msg)` — sxema muallifining o'z xabari, o'zgarishsiz ko'rsatiladi.
-const DETAIL_CODES = new Set(["query_error", "invalid_request", "later_document", "account_code_exists", "insufficient_stock", "bad_reference", "period_locked", "sequence_broken"]);
+const DETAIL_CODES = new Set(["query_error", "invalid_request", "later_document", "account_code_exists", "insufficient_stock", "bad_reference", "period_locked", "sequence_broken", "ai_provider"]);
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;
@@ -2422,6 +2422,156 @@ async function lockDateView() {
       h("div", { class: "form-actions" }, save)));
 }
 
+// ---------------------------------------------------------------------------
+// SI yordamchi (B33): admin sozlamasi va suzuvchi chat. Suhbat tarixi faqat shu sahifa xotirasida
+// (serverda saqlanmaydi); javob matni xavfsiz chiziladi (innerHTML yo'q): **qalin**, ro'yxat va
+// faqat `#/...` ichki havolalar.
+async function aiSettingsView() {
+  const st = await api("GET", "/api/v1/ai/settings");
+  const enabled = h("input", { type: "checkbox", checked: !!st.enabled });
+  const protocol = h("select", null,
+    h("option", { value: "anthropic" }, "Anthropic (Claude)"),
+    h("option", { value: "openai" }, t("ai.proto_openai")));
+  protocol.value = st.protocol || "anthropic";
+  const baseUrl = h("input", { type: "text", value: st.base_url || "", placeholder: "https://api.deepseek.com/v1" });
+  const model = h("input", { type: "text", value: st.model || st.default_model || "" });
+  const key = h("input", { type: "password", autocomplete: "off", placeholder: st.has_key ? t("ai.key_saved") : "" });
+  const slot = h("div");
+  const out = h("div");
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  const test = h("button", { type: "button", class: "btn" }, t("ai.test"));
+  const urlHint = h("p", { class: "muted" });
+  const sync = () => {
+    const oa = protocol.value === "openai";
+    urlHint.textContent = t(oa ? "ai.url_hint_openai" : "ai.url_hint_anthropic");
+    if (!oa && !model.value) model.value = st.default_model || "";
+  };
+  protocol.addEventListener("change", sync);
+  sync();
+  const body = () => {
+    const b = { enabled: enabled.checked, protocol: protocol.value, base_url: baseUrl.value.trim(), model: model.value.trim() };
+    if (key.value.trim()) b.api_key = key.value.trim();
+    return b;
+  };
+  save.addEventListener("click", () => act(slot, [save, test], async () => {
+    await api("PUT", "/api/v1/ai/settings", body());
+    toast(t("common.saved"));
+    state.meta = await api("GET", "/api/v1/metadata");
+    mountAIChat();
+    render();
+  }));
+  test.addEventListener("click", () => act(slot, [save, test], async () => {
+    out.replaceChildren(h("p", { class: "muted" }, t("common.loading")));
+    try {
+      await api("PUT", "/api/v1/ai/settings", body());
+      const r = await api("POST", "/api/v1/ai/settings/test");
+      out.replaceChildren(h("div", { class: "alert ok" }, t("ai.test_ok", { model: r.model })));
+    } catch (err) { out.replaceChildren(); throw err; }
+  }));
+  return h("div", null,
+    pageHead(t("nav.ai"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" },
+      h("div", { class: "alert info" }, t("ai.privacy")),
+      formGrid([
+        [t("ai.enabled"), enabled], [t("ai.protocol"), protocol], [t("ai.base_url"), h("div", null, baseUrl, urlHint)],
+        [t("ai.model"), model], [t("ai.key"), h("div", null, key, h("p", { class: "muted" }, t("ai.key_hint"), " ", h("code", null, "${env:IRMOQ_AI_KEY}")))],
+      ]),
+      h("p", { class: "muted" }, t("ai.roles_hint")),
+      h("div", { class: "form-actions" }, save, test), out));
+}
+
+const aiChat = { messages: [], busy: false, open: false };
+
+// aiRichText - model javobini xavfsiz tugunlarga aylantiradi: qatorlar, **qalin**, [matn](#/yo'l) havolalari.
+function aiRichText(text) {
+  const frag = document.createDocumentFragment();
+  const inline = (line, into) => {
+    const re = /\*\*([^*]+)\*\*|\[([^\]]+)\]\((#\/[^)\s]*)\)/g;
+    let last = 0, m;
+    while ((m = re.exec(line))) {
+      if (m.index > last) into.append(line.slice(last, m.index));
+      if (m[1] !== undefined) into.append(h("b", null, m[1]));
+      else into.append(h("a", { href: m[3] }, m[2]));
+      last = re.lastIndex;
+    }
+    if (last < line.length) into.append(line.slice(last));
+  };
+  for (const line of String(text || "").split("\n")) {
+    const li = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
+    const el = h("div", { class: li ? "ai-li" : "ai-line" });
+    inline(li ? "• " + li[1] : line, el);
+    if (!line.trim()) el.className = "ai-gap";
+    frag.append(el);
+  }
+  return frag;
+}
+
+function mountAIChat() {
+  const on = !!(state.meta.me && state.meta.me.ai);
+  let btn = document.getElementById("ai-fab");
+  let panel = document.getElementById("ai-panel");
+  if (!on) { if (btn) btn.remove(); if (panel) panel.remove(); return; }
+  if (btn) return;
+  const log = h("div", { class: "ai-log" });
+  const input = h("textarea", { rows: "2", placeholder: t("ai.placeholder") });
+  const send = h("button", { type: "button", class: "btn primary" }, t("ai.send"));
+  const clear = h("button", { type: "button", class: "btn", title: t("ai.new_chat") }, "↺");
+  const close = h("button", { type: "button", class: "btn", "aria-label": t("common.close") }, "✕");
+  panel = h("div", { id: "ai-panel", class: "ai-panel", hidden: true },
+    h("div", { class: "ai-head" }, h("b", null, t("nav.ai_chat")), h("span", { class: "ai-head-btns" }, clear, close)),
+    log,
+    h("div", { class: "ai-input" }, input, send));
+  btn = h("button", { id: "ai-fab", type: "button", class: "ai-fab", title: t("nav.ai_chat"), "aria-label": t("nav.ai_chat") }, "AI");
+  const draw = () => {
+    log.replaceChildren();
+    if (!aiChat.messages.length) log.append(h("p", { class: "muted" }, t("ai.empty")));
+    for (const m of aiChat.messages) {
+      const bubble = h("div", { class: "ai-msg " + (m.role === "user" ? "ai-user" : m.error ? "ai-err" : "ai-bot") });
+      if (m.role === "user") bubble.textContent = m.text;
+      else bubble.append(aiRichText(m.text));
+      for (const st of m.steps || []) {
+        const q = st.tool === "run_query" ? (st.input && st.input.query) || "" : (st.input && st.input.sources ? st.input.sources.join(", ") : "");
+        const head = st.tool === "run_query"
+          ? (st.error ? t("ai.step_query_err") : t("ai.step_query", { n: st.summary || "0" }))
+          : t("ai.step_describe");
+        bubble.append(h("details", { class: "ai-step" + (st.error ? " err" : "") }, h("summary", null, head),
+          q ? h("pre", null, q) : null, st.error ? h("p", null, st.error) : null));
+      }
+      if (m.truncated) bubble.append(h("p", { class: "muted" }, t("ai.truncated")));
+      log.append(bubble);
+    }
+    if (aiChat.busy) log.append(h("div", { class: "ai-msg ai-bot muted" }, t("ai.thinking")));
+    log.scrollTop = log.scrollHeight;
+    send.disabled = aiChat.busy;
+  };
+  const submit = async () => {
+    const text = input.value.trim();
+    if (!text || aiChat.busy) return;
+    input.value = "";
+    aiChat.messages.push({ role: "user", text });
+    aiChat.busy = true;
+    draw();
+    try {
+      const history = aiChat.messages.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
+      const r = await api("POST", "/api/v1/ai/chat", { lang: i18n.lang, messages: history });
+      aiChat.messages.push({ role: "assistant", text: r.text || t("ai.no_answer"), steps: r.steps, truncated: r.truncated, error: !r.text });
+    } catch (err) {
+      aiChat.messages.push({ role: "assistant", text: err.message, error: true });
+    }
+    aiChat.busy = false;
+    draw();
+    input.focus();
+  };
+  send.addEventListener("click", submit);
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } });
+  clear.addEventListener("click", () => { aiChat.messages = []; draw(); });
+  const toggle = (open) => { aiChat.open = open; panel.hidden = !open; btn.hidden = open; if (open) { draw(); input.focus(); } };
+  btn.addEventListener("click", () => toggle(true));
+  close.addEventListener("click", () => toggle(false));
+  document.body.append(btn, panel);
+}
+
 // Ketma-ketlikni tiklash (2026-12-01; 1C "Восстановление последовательности"): orqa sana bilan
 // o'tkazilgan hujjatdan keyingi hujjatlarni qayta o'tkazish (FIFO tannarx). Faqat admin.
 async function repostView() {
@@ -4403,6 +4553,7 @@ function systemLinks() {
   if ((state.meta.constants || []).length) out.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
   if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
   if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
+  if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
   if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
@@ -4495,6 +4646,7 @@ function buildNav() {
     if ((state.meta.constants || []).length) links.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
     if (me.admin) links.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
     if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
+    if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
@@ -4900,6 +5052,7 @@ async function render() {
       case "users": view = await usersView(); break;
       case "constants": view = await constantsView(); break;
       case "lockdate": view = await lockDateView(); break;
+      case "ai": view = await aiSettingsView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "trash": view = await trashView(); break;
@@ -4951,6 +5104,7 @@ function searchMenuEntries() {
   sys((state.meta.constants || []).length > 0, "constants", "nav.constants");
   sys(!!me.admin, "users", "nav.users");
   sys(!!me.admin, "lockdate", "nav.lock_date");
+  sys(!!me.admin, "ai", "nav.ai");
   sys(!!me.admin, "repost", "nav.repost");
   sys(!!me.admin, "backups", "nav.backups");
   sys(!!me.admin, "trash", "nav.trash");
@@ -5172,6 +5326,7 @@ async function init() {
   showStorageNotice();
   showRepostNotice();
   showWhatsNew();
+  mountAIChat();
 }
 
 // "Что нового" (B50d): konfiguratsiya yangilangach birinchi kirishda bir marta - yangi relizlar matni

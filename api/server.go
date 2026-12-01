@@ -25,6 +25,9 @@ type Server struct {
 
 	debug debugRegistry // B53: veb-otladchik sessiyalari
 
+	// AIClient (B33) - SI mijozini yaratuvchi; nil - llm.New (testlar soxta mijoz qo'yadi).
+	AIClient aiClientFactory
+
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
 
@@ -136,6 +139,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/versions", s.withAuth(s.handleVersionsCreate))
 	mux.HandleFunc("GET /api/v1/configurator/versions/{id}/diff", s.withAuth(s.handleVersionsDiff))
 	mux.HandleFunc("POST /api/v1/configurator/versions/{id}/rollback", s.withAuth(s.handleVersionsRollback))
+	mux.HandleFunc("GET /api/v1/ai/settings", s.withAuth(s.handleAISettingsGet)) // B33: SI yordamchi
+	mux.HandleFunc("PUT /api/v1/ai/settings", s.withAuth(s.handleAISettingsPut))
+	mux.HandleFunc("POST /api/v1/ai/settings/test", s.withAuth(s.handleAISettingsTest))
+	mux.HandleFunc("POST /api/v1/ai/chat", s.withAuth(s.handleAIChat))
 	mux.HandleFunc("POST /api/v1/configurator/debug", s.withAuth(s.handleDebugStart)) // B53: veb-otladchik
 	mux.HandleFunc("GET /api/v1/configurator/debug/source", s.withAuth(s.handleDebugSource))
 	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}", s.withAuth(s.handleDebugState))
