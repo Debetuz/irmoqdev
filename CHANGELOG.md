@@ -29,7 +29,8 @@ Platforma:
 - Ro'yxatlar: Excel'ga yuklash, ustun bo'yicha saralash, ustunlarni sozlash, hisoblagich kartalari (Hammasi /
   O'tkazilgan / Qoralama / Belgilangan), "Строк на странице", ro'yxat jami (`list_totals`).
 - Interfeys: yangi zamonaviy mavzu (yorug' / qorong'i / tizimdagidek), masshtab, global qidiruv (Ctrl+K), ochiq
-  sahifalar yorliqlari, tabel qismida "Итого" va klaviatura (Insert, Ctrl+Delete), formalarda surat, hisobot
+  sahifalar yorliqlari, tabel qismida "Итого" va klaviatura (Insert, Ctrl+Delete), saqlanmagan o'zgarish
+  ogohlantirishi va Ctrl+S / Ctrl+Enter, hisobot
   diagrammalari (bar / line / pie), filtrda "Сегодня / Этот месяц / Этот год".
 - Ierarxik ma'lumotnoma (`hierarchical: true`), dashbordni avtomatik yangilash (`refresh:`).
 
