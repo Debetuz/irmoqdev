@@ -100,7 +100,7 @@ Buxgalter sxemasi uçun qoidalar: [`cmd/irmoqdemo/schema/AGENTS.md`](cmd/irmoqde
 Tahlil hujjatlari (HTML, yuklab brauzerda oçing):
 [OneBase bilan taqqoslaş](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.html) ·
 [biznes modeli tahlili](docs/irmoq_biznes_tahlil_2026-12-01_0855.html) ·
-[boş reja](docs/irmoq_bosh_reja.html).
+[boş reja](docs/bosh_reja_irmoqdev.html).
 
 ## Tekşiriş
 

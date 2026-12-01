@@ -100,7 +100,7 @@ go run ./cmd/irmoqapi -schema cmd/irmoqdemo/schema -backend sqlite -db dev.db -a
 Таҳлил ҳужжатлари (HTML, юклаб браузерда очинг):
 [OneBase билан таққослаш](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.html) ·
 [бизнес модели таҳлили](docs/irmoq_biznes_tahlil_2026-12-01_0855.html) ·
-[бош режа](docs/irmoq_bosh_reja.html).
+[бош режа](docs/bosh_reja_irmoqdev.html).
 
 ## Текшириш
 
