@@ -33,6 +33,8 @@ type errorBody struct {
 	Incident string `json:"incident,omitempty"`
 	// Unique (B66) - noyoblik buzilgan maydonlar va qiymatlar (UI maydon nomini tilda ko'rsatadi).
 	Unique *uniqueBody `json:"unique,omitempty"`
+	// Question (B67) - `post_question` savoli: foydalanuvchi rozi bo'lsa so'rov confirmed=true bilan qaytariladi.
+	Question string `json:"question,omitempty"`
 }
 
 type uniqueBody struct {
@@ -67,6 +69,10 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	var rejected *businesslogic.RejectError
 	if errors.As(err, &rejected) {
 		body = errorBody{Error: rejected.Message, Code: code, Detail: err.Error()}
+	}
+	var ce *confirmError
+	if errors.As(err, &ce) {
+		body.Question = ce.Question
 	}
 	var ue *storage.UniqueError
 	if errors.As(err, &ue) && ue.Declared {
@@ -104,7 +110,7 @@ func statusFor(err error) int {
 // shu ro'yxat bilan bir xil bo'lishi shart — api/i18n_test.go).
 var errorCodes = []string{
 	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "stale_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "ai_disabled", "ai_provider", "idempotency_mismatch",
-	"recorder_only", "predefined_account", "account_code_exists",
+	"recorder_only", "confirm_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
 	"query_error", "result_too_large",
@@ -120,6 +126,8 @@ func classify(err error) (int, string) {
 		return http.StatusBadRequest, "bad_reference"
 	case errors.Is(err, storage.ErrNotFound):
 		return http.StatusNotFound, "not_found"
+	case errors.Is(err, errConfirmRequired):
+		return http.StatusConflict, "confirm_required"
 	case isDeclaredUnique(err):
 		return http.StatusConflict, "unique_violation"
 	case errors.Is(err, storage.ErrDuplicate):

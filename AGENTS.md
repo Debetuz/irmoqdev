@@ -323,6 +323,18 @@ suite without `-race` there and say so in your report.
    not unique-checked), never a script check. `order_by:` applies only when
    the user has not chosen a column (`?sort=`); the UI sends `order=desc`
    ("newest first") only for lists without `order_by`.
+23. **`before_write` runs on every user write, `post_question` only in the
+   UI (2026-12-01, B67).** `before_write` (catalog, document) runs in the
+   API for create, update and catalog Excel import - forms and REST alike -
+   on the FINAL state (stored values + patch; sections not sent are read from
+   the database). `set({...})` values go through the same `coerceFields`
+   validation as user input; row-level access is re-checked after them.
+   Schema scripts (processors, HTTP services, `based_on`) are trusted and do
+   not trigger it. `post_question` runs only when the post request has
+   `"interactive": true` (the UI sends it); REST integrations post without a
+   question. 409 `confirm_required` + `question`, the UI asks and repeats
+   with `"confirmed": true`. Neither hook writes to the database. Uniqueness
+   belongs in `indexes:`, not in `before_write` (race between two users).
 
 ## Workflow discipline
 

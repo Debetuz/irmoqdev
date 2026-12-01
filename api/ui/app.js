@@ -367,6 +367,23 @@ function uniqueFieldLabel(column) {
   return column;
 }
 
+// postDocument — foydalanuvchi o'tkazishi (B67): hujjatning `post_question` savoli bo'lsa so'raladi, rozi bo'lsa
+// confirmed bilan qayta yuboriladi; rad etsa - err.cancelled.
+async function postDocument(name, id, period) {
+  const url = `/api/v1/documents/${enc(name)}/${enc(id)}/post`;
+  try {
+    return await api("POST", url, { period, interactive: true });
+  } catch (err) {
+    if (err.code !== "confirm_required" || !err.body || !err.body.question) throw err;
+    if (!window.confirm(err.body.question)) {
+      const c = new Error(t("doc.post_cancelled"));
+      c.cancelled = true;
+      throw c;
+    }
+    return api("POST", url, { period, interactive: true, confirmed: true });
+  }
+}
+
 function metaOf(group, name) {
   const item = state.meta[group].find((x) => x.name === name);
   if (!item) throw new Error(t("errors.not_in_schema", { name }));
@@ -2094,7 +2111,7 @@ async function documentList(name) {
     for (const id of ids) {
       const r = rows.find((x) => x.id === id);
       try {
-        if (action === "post") await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/post`, { period: fromLocalInput(periodInp.value) });
+        if (action === "post") await postDocument(name, id, fromLocalInput(periodInp.value));
         else await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         ok++;
       } catch (err) {
@@ -3027,8 +3044,14 @@ async function documentForm(name, id) {
         if (!period.value) throw new Error(t("doc.enter_posting_date"));
         const docId = await save();
         try {
-          await api("POST", `/api/v1/documents/${enc(name)}/${enc(docId)}/post`, { period: fromLocalInput(period.value) });
+          await postDocument(name, docId, fromLocalInput(period.value));
         } catch (err) {
+          if (err.cancelled) { // B67: foydalanuvchi savolga "yo'q" dedi - hujjat saqlangan, o'tkazilmagan
+            toast(t("doc.post_cancelled"));
+            dirtyGuard = null;
+            reopen(docId);
+            return;
+          }
           // Hujjat saqlandi, lekin o'tkazilmadi: yangi hujjat sahifasida
           // qolsak, qayta bosish IKKINCHI nusxa yaratardi.
           if (docId !== id) {

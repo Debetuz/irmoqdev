@@ -213,6 +213,23 @@ yozing (5-qoidaga qarang).
    emas (ikki foydalanuvchi bir vaqtda yozishi mumkin) - faqat `unique: true`. Bazada
    allaqachon takror bo'lsa dastur ochiladi, lekin noyoblik yoqilmaydi va
    administratorga ogohlantirish chiqadi - takrorlarni tuzatib qayta ishga tushiring.
+   **Yozishdan oldin tekshiruv va o'tkazishdan oldin savol (2026-12-01).**
+
+   ```yaml
+   before_write: |      # ma'lumotnoma yoki hujjat: har saqlashdan oldin (forma, REST, Excel importi)
+     if object.tin == "" && object.pinfl == "" { reject("ИНН ёки ПИНФЛ киритинг") }
+     if object.code == "" { set({code: "K-" + object.title}) }
+   post_question: |     # hujjat: foydalanuvchi "Провести" bosganda (REST integratsiyada so'ralmaydi)
+     total := decimal("0")
+     for r in rows { total = total + r.amount }
+     if total > decimal("100000000") { ask("Summa juda katta. O'tkazilsinmi?") }
+   ```
+
+   `object` - saqlanadigan yakuniy qiymatlar (tahrirda eski + yangi), hujjatda tabel
+   qismlari o'z nomi bilan (`rows`), `is_new`, `id`, `user`, `query`, `constants`.
+   Decimal maydon skriptda tayyor `decimal` son. `set({...})` saqlanadigan qiymatni
+   o'zgartiradi (foydalanuvchi kiritgani kabi tekshiriladi). `reject(...)` - saqlanmaydi,
+   matn foydalanuvchiga ko'rinadi. Noyoblikni bu yerda tekshirmang - `indexes:` ishlating.
 15. **Zaxira nusxa (SQLite).** `MyAccounting.exe -backup zaxira\` — baza
    ishlab turganda ham izchil nusxa oladi (nom vaqtdan hosil bo'ladi,
    `-backup-keep 7` eng yangi 7 tasini qoldiradi). Tiklash: dasturni

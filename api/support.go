@@ -93,7 +93,7 @@ func (l *incidentLog) get(code string) (incident, bool) {
 }
 
 // noIncident - kirish oqimining odatiy javoblari: ular xato emas, kod va yozuv kerak emas.
-var noIncident = map[string]bool{"auth_required": true, "login_failed": true, "totp_required": true, "rate_limited": true}
+var noIncident = map[string]bool{"confirm_required": true, "auth_required": true, "login_failed": true, "totp_required": true, "rate_limited": true}
 
 // IssuesURL - platforma xatolari uchun GitHub manzili (yangi issue sahifasi).
 const IssuesURL = "https://github.com/Debetuz/irmoqdev/issues/new"

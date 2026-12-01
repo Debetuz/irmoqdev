@@ -1,0 +1,173 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// Yozishdan oldingi tekshiruv (`before_write`) va o'tkazishdan oldingi savol (`post_question`), B67 - qarang
+// businesslogic/hooks.go. `before_write` foydalanuvchi va integratsiyaning HAR yozuvida ishlaydi (UI, REST, Excel
+// importi); sxema skriptlari (ishlov, HTTP servis) o'z yozuvlarini o'zi tekshiradi - u yerda chaqirilmaydi.
+
+// errConfirmRequired — `post_question` savol berdi, foydalanuvchi javobi kerak (409 confirm_required).
+type confirmError struct{ Question string }
+
+func (e *confirmError) Error() string { return "tasdiq kerak: " + e.Question }
+
+var errConfirmRequired = errors.New("confirm_required")
+
+func (e *confirmError) Is(target error) bool { return target == errConfirmRequired }
+
+// hookCall — bitta `before_write` chaqiruvi.
+type hookCall struct {
+	name        string // "Catalog.X" / "Document.X"
+	script      string
+	fields      []metadata.FieldDef
+	object      map[string]any // yoziladigan yakuniy holat (tahrirda: bazadagi + yangi)
+	sectionDefs map[string][]metadata.FieldDef
+	sections    map[string][]map[string]any
+	isNew       bool
+	id          string
+}
+
+// beforeWrite — skriptni bajaradi; `set` bilan berilgan qiymatlar API tekshiruvidan o'tkazilib qaytariladi
+// (chaqiruvchi ularni yoziladigan maydonlarga qo'shadi). Skript yo'q bo'lsa nil, nil.
+func (s *Server) beforeWrite(r *http.Request, c hookCall) (map[string]any, error) {
+	if c.script == "" {
+		return nil, nil
+	}
+	consts, err := s.scriptConstants(r)
+	if err != nil {
+		return nil, err
+	}
+	res, err := businesslogic.RunBeforeWrite(s.reg(), c.script, businesslogic.HookContext{
+		Name: c.name, Fields: c.fields, Object: c.object, SectionDefs: c.sectionDefs, Sections: c.sections,
+		IsNew: c.isNew, ID: c.id, User: principalName(r), Query: s.scriptQuery(r.Context()), Constants: consts,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(res.Set) == 0 {
+		return nil, nil
+	}
+	set, err := coerceFields(fieldMap(c.fields), res.Set)
+	if err != nil {
+		return nil, fmt.Errorf("%s: before_write set(): %w", c.name, err)
+	}
+	return set, nil
+}
+
+// existingRecord — tahrirdan oldingi yozuv maydonlari (before_write `object` uchun).
+func (s *Server) existingRecord(ctx context.Context, table, id string) (map[string]any, error) {
+	recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}, Limit: 1})
+	if err != nil {
+		return nil, err
+	}
+	if len(recs) == 0 {
+		return nil, fmt.Errorf("%w: %s %s", storage.ErrNotFound, table, id)
+	}
+	return recs[0].Fields, nil
+}
+
+func mergeFields(base, patch map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(patch))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range patch {
+		out[k] = v
+	}
+	return out
+}
+
+// catalogBeforeWrite — ma'lumotnoma yozuvidan oldin; fields'ga `set` qiymatlari qo'shiladi.
+func (s *Server) catalogBeforeWrite(r *http.Request, cat *metadata.CatalogDef, id string, isNew bool, fields map[string]any) error {
+	if cat.BeforeWrite == "" {
+		return nil
+	}
+	object := fields
+	if !isNew {
+		old, err := s.existingRecord(r.Context(), postgres.CatalogTable(cat.Name), id)
+		if err != nil {
+			return err
+		}
+		object = mergeFields(old, fields)
+	}
+	set, err := s.beforeWrite(r, hookCall{name: "Catalog." + cat.Name, script: cat.BeforeWrite, fields: cat.Attributes, object: object, isNew: isNew, id: id})
+	if err != nil {
+		return err
+	}
+	for k, v := range set {
+		fields[k] = v
+	}
+	return nil
+}
+
+// documentBeforeWrite — hujjat yozuvidan oldin (sarlavha va tabel qismlari - yoziladigan yakuniy holat).
+func (s *Server) documentBeforeWrite(r *http.Request, doc *metadata.DocumentDef, id string, isNew bool, header map[string]any, sections map[string][]map[string]any) error {
+	if doc.BeforeWrite == "" {
+		return nil
+	}
+	object, secs := header, sections
+	if !isNew {
+		oldHeader, oldSecs, err := s.fetchDocument(r.Context(), doc, id)
+		if err != nil {
+			return err
+		}
+		object = mergeFields(oldHeader.Fields, header)
+		secs = make(map[string][]map[string]any, len(oldSecs))
+		for k, v := range oldSecs {
+			secs[k] = v
+		}
+		for k, v := range sections {
+			secs[k] = v
+		}
+	}
+	set, err := s.beforeWrite(r, hookCall{name: "Document." + doc.Name, script: doc.BeforeWrite, fields: doc.HeaderFields, object: object,
+		sectionDefs: doc.TabularSections, sections: secs, isNew: isNew, id: id})
+	if err != nil {
+		return err
+	}
+	for k, v := range set {
+		header[k] = v
+	}
+	return nil
+}
+
+// postQuestion — `post_question`: savol bo'lsa *confirmError.
+func (s *Server) postQuestion(r *http.Request, doc *metadata.DocumentDef, id string, confirmed bool, header map[string]any, sections map[string][]map[string]any) error {
+	if doc.PostQuestion == "" {
+		return nil
+	}
+	consts, err := s.scriptConstants(r)
+	if err != nil {
+		return err
+	}
+	res, err := businesslogic.RunPostQuestion(s.reg(), doc.PostQuestion, businesslogic.HookContext{
+		Name: "Document." + doc.Name, Fields: doc.HeaderFields, Object: header, SectionDefs: doc.TabularSections, Sections: sections,
+		ID: id, User: principalName(r), Confirmed: confirmed, Query: s.scriptQuery(r.Context()), Constants: consts,
+	})
+	if err != nil {
+		return err
+	}
+	if res.Question != "" {
+		return &confirmError{Question: res.Question}
+	}
+	return nil
+}
+
+// hookMessage — import qatori xatosi: reject() bo'lsa skript muallifining matni.
+func hookMessage(err error) string {
+	var re *businesslogic.RejectError
+	if errors.As(err, &re) {
+		return re.Message
+	}
+	return err.Error()
+}

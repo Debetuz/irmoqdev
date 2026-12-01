@@ -71,6 +71,8 @@ type rawCatalog struct {
 	// OrderBy / Indexes — standart tartib (B65) va indekslar (B66), qarang listorder.go.
 	OrderBy stringList `yaml:"order_by"`
 	Indexes []rawIndex `yaml:"indexes"`
+	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67), qarang businesslogic/hooks.go.
+	BeforeWrite string `yaml:"before_write"`
 }
 
 // rawForm — `form:` bo'limi (Catalog/Document, 2026-09-18, "Forma dizayneri").
@@ -126,6 +128,8 @@ type rawDocument struct {
 	ListTotals        []string                     `yaml:"list_totals"`   // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
 	ClosesPeriod      bool                         `yaml:"closes_period"` // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
 	OrderBy           stringList                   `yaml:"order_by"`      // standart ro'yxat tartibi (B65)
+	BeforeWrite       string                       `yaml:"before_write"`  // yozishdan oldingi tekshiruv (B67)
+	PostQuestion      string                       `yaml:"post_question"` // o'tkazishdan oldin foydalanuvchiga savol (B67)
 	Indexes           []rawIndex                   `yaml:"indexes"`       // sarlavha indekslari (B66)
 	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
 	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
@@ -1142,6 +1146,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
+	c.BeforeWrite = checkHookScript(el, "before_write", rc.BeforeWrite)
 	return c
 }
 
@@ -1441,6 +1446,8 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	}
 	d.OrderBy = parseOrderBy(el, "order_by", rd.OrderBy, d.HeaderFields, orderExtra)
 	d.Indexes = parseIndexes(el, "indexes", rd.Indexes, d.HeaderFields)
+	d.BeforeWrite = checkHookScript(el, "before_write", rd.BeforeWrite)
+	d.PostQuestion = checkHookScript(el, "post_question", rd.PostQuestion)
 
 	// ---- form (forma joylashuvi, 2026-09-18) ----
 	d.Form = parseForm(el, "Document", rd.Name, rd.Form, d.HeaderFields, d.TabularSections)

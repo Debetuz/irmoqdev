@@ -133,6 +133,15 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		writeRowForbidden(w, nil)
 		return
 	}
+	// B67: yozishdan oldingi tekshiruv.
+	if err := s.documentBeforeWrite(r, doc, "", true, header, sections); err != nil {
+		writeError(w, err)
+		return
+	}
+	if doc.BeforeWrite != "" && !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, nil, header) {
+		writeRowForbidden(w, nil)
+		return
+	}
 
 	var id string
 	if idem != nil {
@@ -418,6 +427,10 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.documentBeforeWrite(r, doc, id, false, header, sections); err != nil { // B67
+		writeError(w, err)
+		return
+	}
 	if err := document.Update(r.Context(), s.Store, doc, id, header, sections); err != nil {
 		writeError(w, err)
 		return
@@ -432,6 +445,10 @@ type postRequest struct {
 	Period      string                `json:"period"`
 	Prefetch    []balanceQueryRequest `json:"prefetch,omitempty"`
 	MaxAttempts int                   `json:"max_attempts,omitempty"`
+	// Interactive / Confirmed (B67): foydalanuvchi interfeysdan o'tkazmoqda - `post_question` bajariladi;
+	// savolga "ha" deyilgan bo'lsa Confirmed. REST integratsiyalari (Interactive=false) savolsiz o'tkazadi.
+	Interactive bool `json:"interactive,omitempty"`
+	Confirmed   bool `json:"confirmed,omitempty"`
 }
 
 // POST /api/v1/documents/{name}/{id}/post — posting.PostDocument ustidan
@@ -476,6 +493,12 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if req.Interactive {
+		if err := s.postQuestion(r, doc, id, req.Confirmed, header.Fields, sections); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	headerVals := make(map[string]interface{}, len(header.Fields))
 	for k, v := range header.Fields {

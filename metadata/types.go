@@ -214,6 +214,8 @@ type CatalogDef struct {
 	OrderBy []OrderKey
 	// Indexes — e'lon qilingan indekslar va noyoblik (B66).
 	Indexes []IndexDef
+	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67, Tengo; bo'sh - yo'q).
+	BeforeWrite string
 
 	attrMap map[string]FieldDef // O(1) lookup, Link'dan keyin quriladi
 }
@@ -463,6 +465,9 @@ type DocumentDef struct {
 	// OrderBy / Indexes — standart ro'yxat tartibi (B65) va sarlavha indekslari (B66).
 	OrderBy []OrderKey
 	Indexes []IndexDef
+	// BeforeWrite / PostQuestion — yozishdan oldingi tekshiruv va o'tkazishdan oldingi savol (B67, Tengo).
+	BeforeWrite  string
+	PostQuestion string
 	// ClosesPeriod (B57, 2026-12-01) — davr yopuvchi hujjat (1C "Закрытие месяца"): o'tkazishdan oldin ketma-ketlik
 	// tiklangan bo'lishi shart, o'tkazilgach taqiqlash sanasi hujjat sanasiga qo'yiladi; o'tkazishdan chiqarish
 	// faqat eng so'nggi yopilish uchun mumkin va avvalgi taqiqlash sanasini qaytaradi (oy qayta ochiladi).

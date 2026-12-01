@@ -155,3 +155,11 @@ func parseIndexes(el errorList, path string, raw []rawIndex, fields []FieldDef) 
 	}
 	return out
 }
+
+// checkHookScript — B67 skripti: bo'sh qator bilan berilsa xato (kalit yozilgan, mazmun yo'q).
+func checkHookScript(el errorList, path, script string) string {
+	if script != "" && strings.TrimSpace(script) == "" {
+		el.addf(path, "skript bo'sh")
+	}
+	return strings.TrimSpace(script)
+}

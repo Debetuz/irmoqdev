@@ -115,6 +115,15 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("UUIDv7 generatsiyasida xato: %w", err))
 		return
 	}
+	// B67: yozishdan oldingi tekshiruv (set() qiymatlari qo'shiladi; qator ruxsati qayta tekshiriladi).
+	if err := s.catalogBeforeWrite(r, cat, "", true, fields); err != nil {
+		writeError(w, err)
+		return
+	}
+	if cat.BeforeWrite != "" && !s.rowWriteOK(r, metadata.PermCatalogs, cat.Name, nil, fields) {
+		writeRowForbidden(w, nil)
+		return
+	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
 	resp := expandChars(recordJSON(rec), charFieldNames(cat.Attributes))
 	if idem != nil {
@@ -265,6 +274,10 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.checkHierarchyParent(r, cat, id, fields); err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.catalogBeforeWrite(r, cat, id, false, fields); err != nil { // B67
 		writeError(w, err)
 		return
 	}

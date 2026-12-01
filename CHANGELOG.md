@@ -14,6 +14,10 @@ Yangi:
   nomi bilan (409 `unique_violation`). Mavjud bazada takrorlar bo'lsa dastur ochiladi, noyoblik yoqilmaydi va
   administratorga ogohlantirish; Konfigurator "▶" esa bunday sxemani qabul qilmaydi. SQLite -> PostgreSQL ko'chirish
   ham shu qoida bilan.
+- `before_write:` (ma'lumotnoma va hujjat): saqlashdan oldingi tekshiruv skripti - `reject()` saqlamaydi, `set({...})`
+  qiymatni to'ldiradi; forma, REST va Excel importida ishlaydi, tahrirda skript yakuniy holatni ko'radi.
+- `post_question:` (hujjat): "Провести" bosilganda foydalanuvchiga savol (`ask("...")`), rozi bo'lmasa hujjat
+  saqlangan, lekin o'tkazilmagan qoladi. REST integratsiyalari savolsiz o'tkazadi.
 - Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, ro'yxat nomi bo'yicha. Relizda Savdo `min_platform` ni shu platforma
   versiyasiga ko'tarish kerak (eski platforma `indexes:` kalitini bilmaydi).
 

@@ -191,6 +191,10 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, importRowError{Row: n, Error: err.Error()})
 			continue
 		}
+		if err := s.catalogBeforeWrite(r, cat, "", true, fields); err != nil { // B67
+			errs = append(errs, importRowError{Row: n, Error: hookMessage(err)})
+			continue
+		}
 		id, err := uuid.NewV7()
 		if err != nil {
 			writeError(w, err)

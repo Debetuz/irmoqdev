@@ -17,16 +17,18 @@ type LangItem struct {
 
 // Skript kontekstlari: qaysi skriptda qaysi global bor.
 const (
-	CtxPosting   = "posting"   // hujjatni o'tkazish (script_inline, document_extension)
-	CtxFill      = "fill"      // asosida kiritish (based_on)
-	CtxOnChange  = "on_change" // forma maydoni o'zgarganda
-	CtxProcessor = "processor" // ishlov, reglament ishi, yangilash ishlovchisi
-	CtxHTTP      = "http"      // HTTP servis
-	CtxMapping   = "mapping"   // hisoblar rejasi tarjimasi
-	CtxFormula   = "formula"   // hisob-kitob turi formulasi (ПВР)
+	CtxPosting   = "posting"       // hujjatni o'tkazish (script_inline, document_extension)
+	CtxFill      = "fill"          // asosida kiritish (based_on)
+	CtxOnChange  = "on_change"     // forma maydoni o'zgarganda
+	CtxProcessor = "processor"     // ishlov, reglament ishi, yangilash ishlovchisi
+	CtxHTTP      = "http"          // HTTP servis
+	CtxMapping   = "mapping"       // hisoblar rejasi tarjimasi
+	CtxFormula   = "formula"       // hisob-kitob turi formulasi (ПВР)
+	CtxWrite     = "before_write"  // yozishdan oldingi tekshiruv (B67)
+	CtxQuestion  = "post_question" // o'tkazishdan oldingi savol (B67)
 )
 
-var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula}
+var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion}
 
 func doc(ru, uz string) map[string]string { return map[string]string{"ru": ru, "uz-Cyrl": uz} }
 
@@ -73,6 +75,23 @@ var LangRef = []LangItem{
 	{Name: "set_row", Kind: "global", Contexts: []string{CtxOnChange}, Signature: "set_row({поле: значение})",
 		Doc: doc("Установить поля текущей строки.", "Жорий қатор майдонларини ўрнатиш.")},
 
+	// --- Yozishdan oldin va o'tkazishdan oldin (B67) ---
+	{Name: "object", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "object.<поле>",
+		Doc: doc("Записываемые значения: реквизиты справочника или шапка документа (decimal - число decimal, дата - строка RFC3339). Табличные части документа - глобалами по имени.",
+			"Ёзиладиган қийматлар: маълумотнома реквизитлари ёки ҳужжат шапкаси (decimal - decimal сон, сана - RFC3339 матн). Ҳужжат жадвал қисмлари - номи бўйича глобал.")},
+	{Name: "is_new", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "is_new",
+		Doc: doc("true - объект создается, false - изменяется.", "true - объект яратилмоқда, false - ўзгартирилмоқда.")},
+	{Name: "id", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "id",
+		Doc: doc("Идентификатор объекта (пусто при создании).", "Объект идентификатори (яратишда бўш).")},
+	{Name: "user", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "user",
+		Doc: doc("Имя пользователя (пусто, если вход не включен).", "Фойдаланувчи номи (кириш ёқилмаган бўлса бўш).")},
+	{Name: "set", Kind: "global", Contexts: []string{CtxWrite}, Signature: "set({поле: значение})",
+		Doc: doc("Изменить записываемые значения (проверяются как ввод пользователя).", "Ёзиладиган қийматларни ўзгартириш (фойдаланувчи киритгани каби текширилади).")},
+	{Name: "ask", Kind: "global", Contexts: []string{CtxQuestion}, Signature: "ask(\"вопрос\")",
+		Doc: doc("Спросить пользователя перед проведением: при согласии скрипт выполняется повторно с confirmed = true.", "Ўтказишдан олдин фойдаланувчидан сўраш: рози бўлса скрипт confirmed = true билан қайта бажарилади.")},
+	{Name: "confirmed", Kind: "global", Contexts: []string{CtxQuestion}, Signature: "confirmed",
+		Doc: doc("true - пользователь уже ответил \"да\" на вопрос ask.", "true - фойдаланувчи ask саволига \"ҳа\" деб жавоб берган.")},
+
 	// --- Ishlov ---
 	{Name: "params", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "params.<параметр>",
 		Doc: doc("Параметры обработки.", "Ишлов параметрлари.")},
@@ -102,13 +121,13 @@ var LangRef = []LangItem{
 		Doc: doc("Результат формулы: заполните ресурсы.", "Формула натижаси: ресурсларни тўлдиринг.")},
 
 	// --- Umumiy ---
-	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
+	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
 		Doc: doc("Запрос на языке запросов IRMOQ (только чтение). Для контроля остатков - balances, не query.", "IRMOQ сўров тилида сўров (фақат ўқиш). Қолдиқ назорати учун - balances, query эмас.")},
 	{Name: "decimal", Kind: "global", Contexts: allCtx, Signature: "decimal(\"10.50\")",
 		Doc: doc("Точное число. Деньги и количества - только decimal (не float). Операторы: + - * /, слева decimal.", "Аниқ сон. Пул ва миқдор - фақат decimal (float эмас). Операторлар: + - * /, чапда decimal.")},
 	{Name: "reject", Kind: "global", Contexts: allCtx, Signature: "reject(\"сообщение\")",
 		Doc: doc("Отказ: операция прерывается, сообщение показывается пользователю.", "Рад этиш: амал тўхтайди, хабар фойдаланувчига кўрсатилади.")},
-	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor}, Signature: "constants.<константа>",
+	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxWrite, CtxQuestion}, Signature: "constants.<константа>",
 		Doc: doc("Значения констант конфигурации.", "Конфигурация константалари қийматлари.")},
 
 	// --- Metodlar ---

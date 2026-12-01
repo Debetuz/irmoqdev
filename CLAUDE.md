@@ -4395,3 +4395,10 @@ OCHILADI (indeks o'tkazib yuboriladi, banner) - B51: yangi reliz mijoz bazasini 
 "▶" esa rad etadi (joriy indekslarga qaytaradi). Qatlam yuklanmagan holatda indeks o'chirilmaydi. UI'dagi "eng
 yangisi tepada" (order=desc) faqat order_by'siz ro'yxatlarda; "oxirgilari" kerak joylar aniq `sort=created_at`.
 Qoida: AGENTS.md 22. Savdo konfiguratsiyasiga (STIR noyobligi) HALI qo'shilmagan - Ibrohim bilan kelishiladi.
+
+## B67 - `before_write` va `post_question` (2026-12-01)
+
+`businesslogic/hooks.go` (RunBeforeWrite / RunPostQuestion), `api/hooks.go`. `before_write` - API'da (yaratish, tahrir,
+ma'lumotnoma importi), sxema skriptlari (ishlov, HTTP servis) chaqirmaydi - ular ishonchli. `post_question` - faqat
+`interactive: true` (UI), REST savolsiz (OneBase bilan bir xil: kod va HTTP API hodisani chaqirmaydi). Savdo'ga hali
+qo'shilmagan. Qoida: AGENTS.md 23. Savdo 1.0.2 relizida `min_platform` 0.13 ga ko'tariladi (CHANGELOG eslatmasi).
