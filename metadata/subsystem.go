@@ -67,6 +67,7 @@ type AppDef struct {
 	Version   string // konfiguratsiya relizi: "1.0.0" yoki "1.0.0.1"
 	Copyright string
 	Website   string
+	Support   string // qo'llab-quvvatlash aloqasi (telefon, Telegram, pochta), "Сообщить об ошибке" va "О программе" (B47)
 	Edition   LocalizedString
 	// Logo / Icon - sxema papkasidagi rasm yo'li (masalan assets/logo.svg); bo'sh - yo'q.
 	Logo string
@@ -103,6 +104,7 @@ type rawApp struct {
 	Version       string            `yaml:"version"`
 	Copyright     string            `yaml:"copyright"`
 	Website       string            `yaml:"website"`
+	Support       string            `yaml:"support"`
 	Logo          string            `yaml:"logo"` // sxema ichidagi .svg/.png (B44, "Dastur haqida")
 	Icon          string            `yaml:"icon"` // kichik belgi (yuqori panel), .svg/.png
 	Edition       map[string]string `yaml:"edition"`

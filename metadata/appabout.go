@@ -57,6 +57,11 @@ func parseAppAbout(el errorList, ra rawApp, app *AppDef) {
 	app.Vendor = ra.Vendor
 	app.Copyright = ra.Copyright
 	app.Website = checkAppWebsite(el, ra.Website)
+	app.Support = strings.TrimSpace(ra.Support)
+	if len([]rune(app.Support)) > 200 {
+		el.addf("support", "App: support 200 belgidan uzun")
+		app.Support = ""
+	}
 	app.Version = checkAppVersion(el, "App", ra.Version)
 	app.Edition = parseSynonyms(el, "edition", "App.edition", ra.Edition)
 	app.Logo = checkAppImage(el, "logo", ra.Logo)

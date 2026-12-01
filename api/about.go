@@ -34,6 +34,7 @@ func (s *Server) aboutJSON(r *http.Request, p *principal) map[string]any {
 			"version":   a.Version,
 			"copyright": a.Copyright,
 			"website":   a.Website,
+			"support":   a.Support,
 			"edition":   synJSON(a.Edition),
 			"logo":      a.Logo != "",
 			"icon":      a.Icon != "",

@@ -301,9 +301,22 @@ async function api(method, path, body) {
     if (await loginDialog()) return api(method, path, body); // kirgach so'rovni qaytadan yuboramiz
   }
   if (!resp.ok) {
-    throw apiError(data, resp.status);
+    const err = apiError(data, resp.status);
+    if (err.incident) rememberIncident(err.incident, method, path, err.message);
+    throw err;
   }
   return data;
+}
+
+// Xato kodlari (B47): har bir server xatosi `E-XXXXXX` kodi bilan keladi; shu seansdagi oxirgi kodlar
+// "Сообщить об ошибке" formasida tanlash uchun saqlanadi (sessionStorage, 20 ta).
+function sessionIncidents() {
+  try { return JSON.parse(sessionStorage.getItem("irmoq_incidents") || "[]"); } catch { return []; }
+}
+function rememberIncident(code, method, path, message) {
+  const list = sessionIncidents().filter((x) => x.code !== code);
+  list.unshift({ code, method, path: String(path).split("?")[0], message, at: new Date().toISOString() });
+  try { sessionStorage.setItem("irmoq_incidents", JSON.stringify(list.slice(0, 20))); } catch { /* to'la */ }
 }
 
 // apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
@@ -320,7 +333,9 @@ function apiError(data, status) {
     const head = t("err." + code);
     if (head !== "err." + code) msg = DETAIL_CODES.has(code) ? `${head}: ${raw}` : head;
   }
-  const err = new Error(msg);
+  const incident = data && data.incident;
+  const err = new Error(incident ? `${msg} (${t("report.code")}: ${incident})` : msg);
+  err.incident = incident;
   err.code = code;
   err.serverMessage = raw;
   err.body = data; // to'liq javob (masalan import qator xatolari)
@@ -2135,6 +2150,87 @@ async function trashView() {
       items.length ? h("div", { class: "form-actions" }, count, del) : null),
     out,
     h("section", { class: "card flush" }, list));
+}
+
+// "Сообщить об ошибке" (B47, 2026-12-01; OneBase bugreport namunasi): foydalanuvchi uch savolga javob
+// beradi, dastur muhit va xato tafsilotini (kod bo'yicha) qo'shib hisobot matnini tuzadi. Dastur hech
+// narsani o'zi yubormaydi: matn tahrirlanadi, fayl yoki nusxa sifatida olinadi, GitHub'da esa
+// foydalanuvchining o'z akkaunti bilan oldindan to'ldirilgan sahifa ochiladi.
+async function bugReportView() {
+  const recent = sessionIncidents();
+  const area = (ph) => h("textarea", { rows: 3, placeholder: ph || "" });
+  const did = area(), expected = area(), got = area();
+  const code = h("input", { type: "text", list: "report-incidents", placeholder: "E-3F7A2C", value: recent.length ? recent[0].code : "", style: "max-width:14em" });
+  const dl = h("datalist", { id: "report-incidents" }, recent.map((x) => h("option", { value: x.code }, `${x.code} · ${x.message}`)));
+  const slot = h("div");
+  const result = h("div");
+  const build = h("button", { type: "button", class: "btn primary" }, t("report.build"));
+  build.addEventListener("click", () => act(slot, [build], async () => {
+    const c = code.value.trim().toUpperCase();
+    const info = await api("GET", "/api/v1/support/info" + (c ? "?incident=" + encodeURIComponent(c) : ""));
+    const local = recent.find((x) => x.code === c);
+    const app = info.app || {};
+    const appName = [app.title ? lbl({ synonyms: app.title }) : "", app.edition ? lbl({ synonyms: app.edition }) : ""].filter(Boolean).join(", ");
+    const sec = (head, body) => `## ${head}\n\n${(body || "").trim() || "-"}\n`;
+    const inc = info.incident;
+    let errText = "";
+    if (inc) {
+      const head = [`${t("report.code")}: ${inc.code}`, `${t("report.time")}: ${localTime(inc.time)}`, `HTTP ${inc.status}${inc.error_code ? " · " + inc.error_code : ""}`,
+        local ? `${local.method} ${local.path}` : ""].filter(Boolean);
+      const body = [inc.message, inc.detail, inc.stack].filter(Boolean);
+      errText = [...head, "", "```", ...body, "```"].join("\n");
+    } else if (c) {
+      errText = `${t("report.code")}: ${c}\n${t("report.code_unknown")}` + (local ? `\n\n\`\`\`\n${local.message}\n\`\`\`` : "");
+    }
+    const env = [
+      `- ${t("about.config")}: ${appName || "-"}${app.version ? " " + app.version : ""}${app.vendor ? " (" + app.vendor + ")" : ""}`,
+      `- ${t("about.platform")}: ${info.platform} ${info.platform_version}`,
+      `- ${t("about.schema")}: ${String(info.schema_version || "").slice(0, 12)}`,
+      `- ${t("about.mode")}: ${info.backend || "-"}`,
+      `- OS: ${info.os} · ${info.go}`,
+      `- ${t("about.lang")}: ${i18n.lang}`,
+      `- ${t("report.browser")}: ${navigator.userAgent}`,
+    ].join("\n");
+    const text = [sec(t("report.did"), did.value), sec(t("report.expected"), expected.value), sec(t("report.got"), got.value),
+      errText ? sec(t("report.error"), errText) : "", sec(t("report.env"), env)].filter(Boolean).join("\n");
+    const firstLine = (got.value || did.value || (inc && inc.message) || "").trim().split("\n")[0].slice(0, 80);
+    const title = `[${appName || "IRMOQ"}${app.version ? " " + app.version : ""}] ${firstLine}`.trim();
+    const out = h("textarea", { rows: 18, class: "mono", spellcheck: "false" });
+    out.value = text;
+    const fileName = `xato-hisobot-${c || new Date().toISOString().slice(0, 10)}.md`;
+    const save = h("button", { type: "button", class: "btn primary" }, t("report.download"));
+    save.addEventListener("click", () => {
+      const a = h("a", { href: URL.createObjectURL(new Blob([out.value], { type: "text/markdown;charset=utf-8" })), download: fileName });
+      document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+    });
+    const copy = h("button", { type: "button", class: "btn" }, t("report.copy"));
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(out.value); } catch { out.select(); document.execCommand("copy"); }
+      toast(t("report.copied"));
+    });
+    // GitHub: manzil uzunligi cheklangan - matn qisqartiriladi (to'liq matn faylda).
+    const gh = h("a", { class: "btn", target: "_blank", rel: "noopener noreferrer" }, t("report.github"));
+    const updGh = () => { gh.href = `${info.issues_url}?title=${encodeURIComponent(title)}&body=${encodeURIComponent(out.value.slice(0, 5000))}`; };
+    out.addEventListener("input", updGh);
+    updGh();
+    result.replaceChildren(h("section", { class: "card" },
+      h("h3", null, t("report.result")),
+      h("p", { class: "muted small" }, t("report.check")),
+      out,
+      h("div", { class: "form-actions" }, save, copy),
+      h("h3", null, t("report.where")),
+      info.support ? h("p", null, h("b", null, t("about.support") + ": "), info.support) : null,
+      h("p", null, gh, " ", h("span", { class: "muted small" }, t("report.github_hint")))));
+  }));
+  return h("div", null,
+    pageHead(t("nav.report"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" },
+      h("p", { class: "muted" }, t("report.hint")),
+      formGrid([[t("report.did"), did], [t("report.expected"), expected], [t("report.got"), got],
+        [t("report.code"), h("div", null, code, dl, h("div", { class: "muted small" }, recent.length ? t("report.code_hint") : t("report.code_none")))]]),
+      h("div", { class: "form-actions" }, build)),
+    result);
 }
 
 // Taqiqlash sanasi (2026-12-01, B2; 1C "Дата запрета изменения"): shu kungacha bo'lgan
@@ -4138,8 +4234,14 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
   if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
+  out.push(reportLink());
   out.push(aboutLink());
   return out;
+}
+
+// "Сообщить об ошибке" (B47): hamma foydalanuvchiga.
+function reportLink() {
+  return h("a", { href: "#/bugreport", "data-key": "bugreport/undefined" }, t("nav.report"));
 }
 
 // "Dastur haqida" (B44, 1C "О программе"): hamma foydalanuvchiga ko'rinadi.
@@ -4175,6 +4277,7 @@ function showAbout() {
       row(t("about.vendor"), app.vendor),
       app.copyright ? h("p", { class: "muted small about-copy" }, app.copyright) : null,
       site ? h("div", { class: "about-row" }, h("span", { class: "muted" }, t("about.website")), site) : null,
+      row(t("about.support"), app.support),
       h("hr"),
       row(t("about.platform"), `${ab.platform || "IRMOQ"} ${ab.platform_version || ""}`.trim()),
       row(t("about.schema"), String(ab.schema_version || "").slice(0, 12)),
@@ -4222,6 +4325,7 @@ function buildNav() {
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
     if (me.auth_enabled) links.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
+    links.push(reportLink());
     links.push(aboutLink());
     $nav.replaceChildren(...links);
     return;
@@ -4624,6 +4728,7 @@ async function render() {
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "trash": view = await trashView(); break;
+      case "bugreport": view = await bugReportView(); break;
       case "account": view = accountView(); break;
       case "print": view = await printView(name, id, extra); break;
       default: throw new Error(t("common.page_not_found"));
@@ -4673,6 +4778,7 @@ function searchMenuEntries() {
   sys(!!me.admin, "repost", "nav.repost");
   sys(!!me.admin, "backups", "nav.backups");
   sys(!!me.admin, "trash", "nav.trash");
+  sys(true, "bugreport", "nav.report");
   sys(!!me.auth_enabled, "account", "nav.account");
   return out;
 }

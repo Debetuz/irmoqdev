@@ -28,6 +28,8 @@ type errorBody struct {
 	Error  string `json:"error"`
 	Code   string `json:"code,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Incident (B47) - xato kodi (`E-3F7A2C`), "Сообщить об ошибке" formasida tafsilot shu kod bo'yicha olinadi.
+	Incident string `json:"incident,omitempty"`
 }
 
 // writeJSON — muvaffaqiyatli javobni JSON sifatida yozadi. body nil bo'lsa,
@@ -47,13 +49,21 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 // writeError — Go xatosini statusFor() orqali mos HTTP status kodiga
 // xaritalab, {"error": "..."} shaklida yozadi.
 func writeError(w http.ResponseWriter, err error) {
+	writeErrorStack(w, err, "")
+}
+
+// writeErrorStack - writeError + xato kodi (B47); stack faqat panic'da (recoverMiddleware).
+func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	status, code := classify(err)
+	body := errorBody{Error: err.Error(), Code: code}
 	var rejected *businesslogic.RejectError
 	if errors.As(err, &rejected) {
-		writeJSON(w, status, errorBody{Error: rejected.Message, Code: code, Detail: err.Error()})
-		return
+		body = errorBody{Error: rejected.Message, Code: code, Detail: err.Error()}
 	}
-	writeJSON(w, status, errorBody{Error: err.Error(), Code: code})
+	if !noIncident[code] {
+		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: body.Detail, Stack: stack})
+	}
+	writeJSON(w, status, body)
 }
 
 // statusFor — Go xatosini HTTP status kodiga aylantiradi.
@@ -77,7 +87,7 @@ func statusFor(err error) int {
 // errorCodes — barcha xato kodlari (UI kataloglaridagi `err.<kod>` kalitlari
 // shu ro'yxat bilan bir xil bo'lishi shart — api/i18n_test.go).
 var errorCodes = []string{
-	"invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "stale_state", "period_locked", "append_only", "schema_db_change",
+	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "stale_state", "period_locked", "append_only", "schema_db_change",
 	"recorder_only", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document",
 	"insufficient_stock", "rejected", "configurator_disabled", "cross_origin",
@@ -88,6 +98,8 @@ var errorCodes = []string{
 // statusFor va writeError shu bitta jadvaldan foydalanadi.
 func classify(err error) (int, string) {
 	switch {
+	case errors.Is(err, errInternal):
+		return http.StatusInternalServerError, "internal"
 	case errors.Is(err, storage.ErrBadReference):
 		return http.StatusBadRequest, "bad_reference"
 	case errors.Is(err, storage.ErrNotFound):

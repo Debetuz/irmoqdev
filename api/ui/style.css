@@ -598,3 +598,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .about-logo img { max-width: 260px; max-height: 80px; width: auto; height: auto; }
 .brand.has-icon::before { display: none; }
 .brand-icon { width: 24px; height: 24px; border-radius: 6px; flex: none; }
+
+/* "Сообщить об ошибке" (B47): hisobot matni */
+textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }

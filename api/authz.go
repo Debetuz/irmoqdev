@@ -32,7 +32,7 @@ func needFor(r *http.Request) routeNeed {
 	endsWith := func(suffix string) bool { return strings.HasSuffix(pat, suffix) }
 
 	switch first {
-	case "", "schema", "metadata", "storage", "auth", "openapi.json":
+	case "", "schema", "metadata", "storage", "auth", "openapi.json", "support":
 		return routeNeed{open: true}
 	case "settings":
 		if len(seg) > 1 && seg[1] == "user" {

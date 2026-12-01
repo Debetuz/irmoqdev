@@ -5,6 +5,7 @@ import (
 	"github.com/Debetuz/irmoqdev/autobackup"
 	"io/fs"
 	"net/http"
+	"runtime/debug"
 	"sync/atomic"
 	"time"
 
@@ -127,6 +128,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/v1/auth/me", s.withAuth(s.handleMe))
+	mux.HandleFunc("GET /api/v1/support/info", s.withAuth(s.handleSupportInfo)) // B47, har bir kirgan foydalanuvchi
 	mux.HandleFunc("POST /api/v1/auth/password", s.withAuth(s.handleChangePassword))
 	mux.HandleFunc("GET /api/v1/auth/oidc/status", s.handleOIDCStatus)
 	mux.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
@@ -254,6 +256,7 @@ var indexEndpoints = []string{
 	"GET  /  (veb-interfeys)",
 	"GET  /api/v1/schema",
 	"GET  /api/v1/metadata",
+	"GET  /api/v1/support/info?incident=E-XXXXXX  (xato haqida hisobot uchun muhit va xato tafsiloti)",
 	"GET  /api/v1/storage  (baza hajmi va serverga o'tish ogohlantirishi)",
 	"POST /api/v1/query  {query, params, max_rows} — so'rov tili (faqat o'qish; docs/query_language.md)",
 	"GET  /api/v1/chart-mappings/{name}",
@@ -329,7 +332,7 @@ func recoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				writeError(w, fmt.Errorf("ichki xato (panic): %v", rec))
+				writeErrorStack(w, fmt.Errorf("%w (panic): %v", errInternal, rec), string(debug.Stack()))
 			}
 		}()
 		next.ServeHTTP(w, r)
