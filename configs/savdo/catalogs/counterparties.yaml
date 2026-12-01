@@ -36,6 +36,11 @@ attributes:
     length: 500
     optional: true
     multiline: true
+# Ноёблик (IRMOQ 0.12+, B66): бир ИНН ёки ПИНФЛ икки контрагентда бўлмайди; бўш қиймат такрорланиши мумкин.
+indexes:
+  - {fields: [tin], unique: true}
+  - {fields: [pinfl], unique: true}
+order_by: [title]
 form:
   groups:
     - {title: "", fields: [title, tin, pinfl], columns: 2}

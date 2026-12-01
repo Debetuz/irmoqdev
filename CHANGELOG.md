@@ -14,6 +14,8 @@ Yangi:
   nomi bilan (409 `unique_violation`). Mavjud bazada takrorlar bo'lsa dastur ochiladi, noyoblik yoqilmaydi va
   administratorga ogohlantirish; Konfigurator "▶" esa bunday sxemani qabul qilmaydi. SQLite -> PostgreSQL ko'chirish
   ham shu qoida bilan.
+- Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, ro'yxat nomi bo'yicha. Relizda Savdo `min_platform` ni shu platforma
+  versiyasiga ko'tarish kerak (eski platforma `indexes:` kalitini bilmaydi).
 
 ## 0.12.0 (2026-12-01)
 
