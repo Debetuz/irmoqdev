@@ -528,7 +528,8 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.markSequence(r.Context(), doc, id, period) // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
+	s.markSequence(r.Context(), doc, id, period)                   // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
+	s.publishNotifications(result.Notifications, principalName(r)) // B72: notify(...) - Commit'dan keyin
 	writeJSON(w, http.StatusOK, map[string]any{
 		"movements": result.Movements,
 		"entries":   result.Entries,

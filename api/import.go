@@ -212,6 +212,9 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !req.DryRun && len(recs) > 0 {
+		s.publishChange("catalog", r.PathValue("name"), "", "import", clientOf(r)) // B72
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"created": len(recs), "skipped": skipped, "dry_run": req.DryRun})
 }
 
@@ -528,6 +531,9 @@ func (s *Server) handleInfoRegisterImport(w http.ResponseWriter, r *http.Request
 				}
 			}
 		}
+	}
+	if !req.DryRun && len(recs) > 0 {
+		s.publishChange("info", r.PathValue("name"), "", "import", clientOf(r)) // B72
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"created": len(recs), "skipped": 0, "dry_run": req.DryRun})
 }

@@ -96,6 +96,18 @@ func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, ra
 			return nil, fmt.Errorf("processor %q: natijani yozishda xato: %w", name, err)
 		}
 	}
+	// B72: ro'yxatlar yangilansin va notify(...) yuborilsin - faqat muvaffaqiyatli yozuvdan keyin.
+	changed := map[string]bool{}
+	for _, c := range res.Creates {
+		changed[c.Catalog] = true
+	}
+	for _, u := range res.Updates {
+		changed[u.Catalog] = true
+	}
+	for _, c := range slices.Sorted(maps.Keys(changed)) {
+		s.publishChange("catalog", c, "", "processor", "")
+	}
+	s.publishNotifications(res.Notifications, storage.AuditUser(ctx))
 	log := res.Log
 	if log == nil {
 		log = []string{}

@@ -4428,3 +4428,17 @@ bosqichlar (rolga mos; warn'da qolganlari alohida guruhda), marshrut sxemasi, `#
 Ish boshqa agentning tugallanmagan o'zgarishlari (configs/korxona va boshqalar) ishchi daraxtda turganda git worktree
 (`../irmoqdev-b71`, branch `b71`) da bajarildi. Hali yo'q: bosqich o'zgarganda skript (hook), bosqich bo'yicha xabarnoma,
 marshrut grafini Konfiguratorda chizish.
+
+## B72 - jonli ro'yxat va bildirishnomalar (2026-12-02)
+
+`api/live.go`: jarayon ichidagi shina (`liveHub`, mijoz navbati 64, to'lsa tashlanadi - server kutmaydi), `GET /api/v1/events`
+(SSE; `ready`, `change`, `notify`, 25 s `ping`; `SetWriteDeadline` o'chiriladi; `StopLive` - `http.Server.RegisterOnShutdown`,
+aks holda Shutdown ochiq oqimni kutib qolardi). `change` {kind, object, id?, action, client?}: `logged` (forma amallari, tarix bilan
+bir joyda), `livePub` (topshiriqlar, ma'lumot registri), ishlov (id'siz), HTTP servis, import; hujjat o'tkazilsa/bekor qilinsa
+uning registrlari, ledger va ma'lumot registrlari ham. Filtr - `p.can(guruh, obyekt, read)`, RLS/yashirin maydonli foydalanuvchiga
+id'siz. `X-Irmoq-Client` (UI `CLIENT_ID`) - o'z o'zgarishi qayta yuklanmaydi. Skript `notify(kimga, matn)` (`businesslogic/notify.go`,
+`RunResult/ProcessorResult/HTTPServiceResult.Notifications`, `posting.Result.Notifications`) - bufer, Commit'dan keyin
+`publishNotifications`; ochiq rejimda (autentifikatsiyasiz) hammaga. UI: EventSource emas, `fetch` oqimi (token sarlavhada),
+2..30 s qayta ulanish, qayta ulanganda ro'yxat yangilanadi; ro'yxat 600 ms dan keyin qayta chiziladi (filtrga yozilayotgan
+bo'lsa yoki oyna ochiq bo'lsa kutadi), formada avtomatik emas - ogohlantirish. Hodisalar bazada saqlanmaydi; bir nechta
+server jarayoni (klaster) uchun tashqi shina kerak bo'ladi - hozir bitta jarayon. AGENTS.md 27.

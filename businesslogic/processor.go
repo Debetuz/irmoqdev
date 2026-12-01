@@ -47,6 +47,8 @@ type ProcessorResult struct {
 	Log     []string
 	Creates []CatalogCreate
 	Updates []CatalogUpdate // B50b: catalogs.<Nom>.set(id, fields)
+	// Notifications — `notify(...)` (B72): ishlov muvaffaqiyatli tugagach yuboriladi.
+	Notifications []Notification
 }
 
 // validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
@@ -191,6 +193,9 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		if err := s.Add(a.name, a.v); err != nil {
 			return nil, fmt.Errorf("businesslogic: RunProcessor: %s global'ini qo'shib bo'lmadi: %w", a.name, err)
 		}
+	}
+	if err := s.Add("notify", newNotifyFunction(&result.Notifications)); err != nil {
+		return nil, fmt.Errorf("businesslogic: RunProcessor: notify global'ini qo'shib bo'lmadi: %w", err)
 	}
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err

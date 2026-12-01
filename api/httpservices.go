@@ -121,6 +121,14 @@ func (s *Server) handleHTTPService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("HTTP servis %s: yozishda xato: %w", svc.Name, err))
 		return
 	}
+	for _, c := range created { // B72: jonli ro'yxat
+		if cat, ok := c["catalog"].(string); ok {
+			s.publishChange("catalog", cat, c["id"].(string), "create", "")
+		} else if d, ok := c["document"].(string); ok {
+			s.publishChange("document", d, c["id"].(string), "create", "")
+		}
+	}
+	s.publishNotifications(res.Notifications, "hs:"+svc.Name)
 	if len(created) > 0 {
 		if b, err := json.Marshal(created); err == nil {
 			w.Header().Set("X-Irmoq-Created", string(b))

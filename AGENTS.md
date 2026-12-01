@@ -364,6 +364,15 @@ suite without `-race` there and say so in your report.
    path that writes the `state` column. Transition history is `irmoq_events`
    (`state` / `state_off`, detail "from → to"); no new tables or columns.
 
+27. **Live events are advisory and post-commit (2026-12-02, B72).**
+   `GET /api/v1/events` (SSE, in-process `liveHub`) sends `change` and
+   `notify`. Publish only after the write succeeded (`logged`, `livePub`,
+   processor/HTTP-service/import paths, `publishNotifications` after
+   Commit). Every `change` is filtered by read permission and loses its id
+   for row-restricted users. Script `notify(to, msg)` only buffers; a
+   rejected or rolled-back action sends nothing. Nothing is stored; the UI
+   refetches lists on reconnect. New write endpoints must publish too.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

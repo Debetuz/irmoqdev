@@ -803,5 +803,7 @@
   "stages.deadline": "Bosqiçdagi muddat: {days} kun",
   "stages.days_short": " kun",
   "history.state_off": "Bosqiç (marşrutdan taşqari)",
-  "err.state_transition": "Bunday bosqiç ötişi marşrutda yöq"
+  "err.state_transition": "Bunday bosqiç ötişi marşrutda yöq",
+  "live.stale": "Bu yozuvni boşqa foydalanuvçi özgartirdi. Saqlanmagan özgarişlaringiz yangilagunça qoladi.",
+  "live.reload": "Yangilaş"
 }

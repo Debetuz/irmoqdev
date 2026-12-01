@@ -14,6 +14,12 @@ Yangi:
   Formada faqat mumkin bo'lgan bosqichlar va marshrut sxemasi; "Система" menyusida "Bosqichlar: qayerda qotib qoldi"
   (`GET /api/v1/documents/{name}/stages`: bosqichlar bo'yicha soni, muddati o'tganlar, marshrutdan tashqarilar).
   Bazada yangi jadval yo'q (o'tishlar tarixi - `irmoq_events`).
+- Jonli ro'yxat va bildirishnomalar (B72; OneBase "Живой список", "Уведомления в реальном времени"): server ->
+  brauzer SSE kanali `GET /api/v1/events`. Boshqa foydalanuvchi (yoki ishlov, HTTP servis, import) ma'lumotni
+  o'zgartirsa ochiq ro'yxat F5 siz yangilanadi, ochiq formada "boshqa foydalanuvchi o'zgartirdi" ogohlantirishi
+  chiqadi (kiritilgan ma'lumot yo'qolmaydi). Skriptda `notify(kimga, "matn")` (o'tkazish, ishlov, HTTP servis):
+  login, `"role:Nom"` yoki `"*"`; amal muvaffaqiyatli tugagachgina yuboriladi. Hodisalar o'qish huquqi bo'yicha
+  filtrlanadi.
 
 O'zgarish:
 - `POST /api/v1/documents/{name}/{id}/state` endi 204 o'rniga 200 va `{from, state, changed, off_route}` qaytaradi;

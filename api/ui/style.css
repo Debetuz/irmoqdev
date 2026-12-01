@@ -701,3 +701,7 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .stage-arrow { color: var(--muted); font-size: 12px; }
 .badge.danger { background: var(--err-bg); color: var(--err-text); }
 .badge.warn { background: var(--warn-bg); color: var(--warn-text); margin-left: 4px; }
+
+/* B72: jonli ro'yxat */
+.toast.info { background: var(--accent); color: var(--accent-text); }
+.live-stale { display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn-text); }

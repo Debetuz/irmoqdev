@@ -43,7 +43,11 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 	return func(w http.ResponseWriter, r *http.Request) {
 		el, ok := s.Store.(storage.EventLog)
 		if !ok {
-			next(w, r)
+			rec := &historyRecorder{ResponseWriter: w}
+			next(rec, r)
+			if rec.status >= 200 && rec.status <= 299 && r.PathValue("id") != "" {
+				s.publishLogged(r, kind, action, r.PathValue("id"))
+			}
 			return
 		}
 		var reqBody []byte
@@ -99,6 +103,7 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 		if ev.ObjectID == "" {
 			return
 		}
+		s.publishLogged(r, kind, ev.Action, ev.ObjectID)
 		if err := el.AppendEvent(r.Context(), ev); err != nil {
 			slog.Warn("tarixga yozib bo'lmadi", "object", ev.Object, "id", ev.ObjectID, "err", err)
 		}
@@ -133,3 +138,14 @@ type badKindError string
 func (e badKindError) Error() string { return "tarix faqat catalog va document uchun: " + string(e) }
 
 func errBadKind(k string) error { return badKindError(k) }
+
+// publishLogged — B72: muvaffaqiyatli forma amali haqida jonli hodisa (o'tkazish/bekor qilishda registrlar ham).
+func (s *Server) publishLogged(r *http.Request, kind, action, id string) {
+	client := clientOf(r)
+	s.publishChange(kind, r.PathValue("name"), id, action, client)
+	if kind == "document" && (action == "post" || action == "unpost") {
+		if doc, ok := s.reg().Document(r.PathValue("name")); ok {
+			s.publishPosting(doc, client)
+		}
+	}
+}

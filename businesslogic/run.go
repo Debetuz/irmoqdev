@@ -112,6 +112,8 @@ type RunResult struct {
 	Records []InfoRecord
 	// Calcs — `calculations.<Nom>.add(...)` orqali to'plangan hisob-kitob registri yozuvlari (2026-10-02, calc.go).
 	Calcs []CalcEntry
+	// Notifications — `notify(...)` (B72): o'tkazish muvaffaqiyatli tugagach yuboriladi.
+	Notifications []Notification
 }
 
 // Engine — skript motorini (hozircha faqat Tengo) chaqiruvchidan (masalan
@@ -268,11 +270,16 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 		return nil, fmt.Errorf("businesslogic: Run: calculations global'ini qo'shib bo'lmadi: %w", err)
 	}
 
+	var notes []Notification
+	if err := s.Add("notify", newNotifyFunction(&notes)); err != nil {
+		return nil, fmt.Errorf("businesslogic: Run: notify global'ini qo'shib bo'lmadi: %w", err)
+	}
+
 	if _, err := runScript(nil, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: skript ijrosida xato: %w", err)
 	}
 
-	return &RunResult{Movements: movements, Entries: entries, Records: records, Calcs: calcs}, nil
+	return &RunResult{Movements: movements, Entries: entries, Records: records, Calcs: calcs, Notifications: notes}, nil
 }
 
 // Run — qulaylik uchun: bevosita TengoEngine bilan ishga tushiradi (holatsiz

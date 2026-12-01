@@ -61,6 +61,8 @@ type HTTPServiceResult struct {
 	Log       []string
 	Creates   []CatalogCreate
 	Documents []DocumentCreate
+	// Notifications — `notify(...)` (B72): javob muvaffaqiyatli bo'lsa yuboriladi.
+	Notifications []Notification
 }
 
 const httpMaxDocuments = 1000
@@ -88,6 +90,7 @@ func RunHTTPService(reg *metadata.SchemaRegistry, ctx HTTPServiceContext) (*HTTP
 		{"query", newQueryGlobal(ctx.Query)},
 		{"catalogs", &processorCatalogs{reg: reg, result: pr}},
 		{"documents", &httpDocuments{reg: reg, result: res}},
+		{"notify", newNotifyFunction(&res.Notifications)},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(res.Log) < processorMaxLog {
 				line := ""

@@ -100,6 +100,8 @@ var LangRef = []LangItem{
 	{Name: "log", Kind: "global", Contexts: []string{CtxProcessor, CtxHTTP}, Signature: "log(значение, ...)",
 		Doc: doc("Сообщение в результат обработки (журнал).", "Ишлов натижасига хабар (журнал).")},
 
+	{Name: "notify", Kind: "global", Contexts: []string{CtxPosting, CtxProcessor, CtxHTTP}, Signature: "notify(кому, \"текст\")",
+		Doc: doc("Уведомление в браузер (кому: логин, \"role:Имя\" или \"*\" - все в сети); отправляется после успешного завершения действия.", "Браузерга билдиришнома (кимга: логин, \"role:Ном\" ёки \"*\" - ҳамма онлайн); амал муваффақиятли тугагач юборилади.")},
 	// --- HTTP servis ---
 	{Name: "request", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "request.method, .path, .params, .query, .body, .user",
 		Doc: doc("Входящий HTTP-запрос.", "Кирувчи HTTP сўров.")},

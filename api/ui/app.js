@@ -268,7 +268,7 @@ function toast(msg, kind) {
   $toast.className = "toast " + (kind || "ok");
   $toast.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $toast.hidden = true; }, kind === "err" ? 8000 : 3000);
+  toastTimer = setTimeout(() => { $toast.hidden = true; }, kind === "err" || kind === "info" ? 8000 : 3000);
 }
 
 // act — tugma bosilganda: xatoni tozalaydi, tugmalarni bloklaydi (ikki marta
@@ -289,10 +289,14 @@ async function act(slot, buttons, fn) {
 // API
 // ---------------------------------------------------------------------------
 
+// B72: shu brauzer yorlig'ining belgisi (jonli hodisalarda o'z o'zgarishini ajratish uchun).
+const CLIENT_ID = "c" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+
 async function api(method, path, body) {
   const opts = { method, headers: {} };
   const token = localStorage.getItem("irmoq_token");
   if (token) opts.headers["Authorization"] = "Bearer " + token;
+  opts.headers["X-Irmoq-Client"] = CLIENT_ID; // B72: o'z o'zgarishimiz jonli hodisada qaytib kelmasin
   if (body !== undefined) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(body);
@@ -4439,6 +4443,7 @@ function loginDialog() {
         localStorage.setItem("irmoq_token", data.token);
         overlay.remove();
         loginPromise = null;
+        liveStart();
         resolve(true);
       } catch (x) {
         err.textContent = x.message;
@@ -5580,6 +5585,120 @@ function setupSearch() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Jonli ro'yxat va bildirishnomalar (B72): server -> brauzer SSE (`/api/v1/events`), token sarlavhada bo'lgani uchun
+// EventSource emas, fetch oqimi. `change` - ochiq ro'yxat qayta chiziladi (o'z o'zgarishimiz va forma emas),
+// ochiq formada esa "boshqa foydalanuvchi o'zgartirdi" ogohlantirishi (kiritilgan ma'lumot yo'qolmasin).
+// `notify` - skriptdan xabar. Uzilsa 2..30 soniyada qayta ulanadi va ochiq ro'yxatni yangilaydi.
+// ---------------------------------------------------------------------------
+
+const live = { ctrl: null, delay: 2000, timer: 0, refreshTimer: 0, connectedOnce: false };
+
+// change hodisasi turi -> UI marshrut turlari (ro'yxatlar).
+const LIVE_ROUTES = { catalog: ["catalog"], document: ["document"], task: ["task"], register: ["register", "regturnover"], ledger: ["ledger", "turnover"], info: ["info"] };
+
+function liveStart() {
+  if (live.ctrl) live.ctrl.abort();
+  clearTimeout(live.timer);
+  live.ctrl = new AbortController();
+  liveConnect(live.ctrl.signal);
+}
+
+async function liveConnect(signal) {
+  const headers = { Accept: "text/event-stream" };
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  let resp;
+  try {
+    resp = await fetch("/api/v1/events", { headers, signal, cache: "no-store" });
+  } catch {
+    if (!signal.aborted) liveRetry(signal);
+    return;
+  }
+  if (resp.status === 401 || resp.status === 403) return; // kirgach (loginDialog) qayta boshlanadi
+  if (!resp.ok || !resp.body) { liveRetry(signal); return; }
+  live.delay = 2000;
+  if (live.connectedOnce) liveScheduleRefresh(); // uzilish paytidagi o'zgarishlar
+  live.connectedOnce = true;
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      buf = buf.replace(/\r\n/g, "\n");
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const frame = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        let type = "message";
+        const data = [];
+        for (const line of frame.split("\n")) {
+          if (line.startsWith("event:")) type = line.slice(6).trim();
+          else if (line.startsWith("data:")) data.push(line.slice(5).trim());
+        }
+        if (!data.length) continue;
+        let payload;
+        try { payload = JSON.parse(data.join("\n")); } catch { continue; }
+        liveDispatch(type, payload);
+      }
+    }
+  } catch { /* uzildi */ }
+  if (!signal.aborted) liveRetry(signal);
+}
+
+function liveRetry(signal) {
+  clearTimeout(live.timer);
+  live.timer = setTimeout(() => { if (!signal.aborted) liveConnect(signal); }, live.delay);
+  live.delay = Math.min(live.delay * 2, 30000);
+}
+
+function liveDispatch(type, ev) {
+  if (type === "notify") {
+    toast((ev.from ? ev.from + ": " : "") + ev.message, "info");
+    return;
+  }
+  if (type !== "change" || (ev.client && ev.client === CLIENT_ID)) return;
+  const [kind, name, id] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const routes = LIVE_ROUTES[ev.kind] || [];
+  if (kind === "journal" && ev.kind === "document") {
+    const j = (state.meta.journals || []).find((x) => x.name === name);
+    if (j && (j.documents || []).includes(ev.object)) liveScheduleRefresh();
+    return;
+  }
+  if (!routes.includes(kind) || name !== ev.object) return;
+  if (!id) { liveScheduleRefresh(); return; }
+  if (ev.id && ev.id === id) liveStaleBanner();
+}
+
+// liveScheduleRefresh - ochiq RO'YXATNI qayta chizish (yig'ib, 600 ms dan keyin; oyna yoki forma ochiq bo'lsa kutiladi).
+function liveScheduleRefresh() {
+  clearTimeout(live.refreshTimer);
+  live.refreshTimer = setTimeout(async () => {
+    const id = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean)[2];
+    if (id) return; // formada avtomatik yangilanmaydi
+    if (document.querySelector(".overlay") || document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && $main.contains(document.activeElement)) {
+      liveScheduleRefresh(); // foydalanuvchi filtr yozyapti yoki oyna ochiq - keyinroq
+      return;
+    }
+    const y = window.scrollY;
+    const my = $main.scrollTop;
+    await render();
+    window.scrollTo(0, y);
+    $main.scrollTop = my;
+  }, 600);
+}
+
+function liveStaleBanner() {
+  if ($main.querySelector(".live-stale")) return;
+  const bar = h("div", { class: "card live-stale", role: "status" },
+    h("span", null, t("live.stale")), " ",
+    h("button", { type: "button", class: "btn", onclick: () => { dirtyGuard = null; render(); } }, t("live.reload")));
+  $main.prepend(bar);
+}
+
 async function init() {
   await initI18n();
   setupLanguageSelect();
@@ -5621,6 +5740,7 @@ async function init() {
   showRepostNotice();
   showWhatsNew();
   mountAIChat();
+  liveStart();
 }
 
 // "Что нового" (B50d): konfiguratsiya yangilangach birinchi kirishda bir marta - yangi relizlar matni

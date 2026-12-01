@@ -103,6 +103,9 @@ type Result struct {
 	// Attempts — nechinchi urinishda muvaffaqiyatga erishilgani (1 —
 	// birinchi urinishdayoq, qayta urinish bo'lmagan).
 	Attempts int
+
+	// Notifications — skriptdagi `notify(...)` (B72); chaqiruvchi Commit'dan keyin yuboradi.
+	Notifications []businesslogic.Notification
 }
 
 // Post — PostDocument orkestratsiyasi (qarang: doc.go, "Kanonik oqim").
@@ -142,7 +145,7 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 			}
 		}
 		if committed {
-			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt}, nil
+			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt, Notifications: res.Notifications}, nil
 		}
 		// committed == false, err == nil: micro-check eskirgan holatni topdi
 		// (storage.ErrStaleState sinfidagi vaziyat) — Smart Retry, butun

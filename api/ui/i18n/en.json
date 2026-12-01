@@ -803,5 +803,7 @@
   "stages.deadline": "Stage deadline: {days} days",
   "stages.days_short": " d",
   "history.state_off": "Stage (off route)",
-  "err.state_transition": "This stage transition is not allowed by the route"
+  "err.state_transition": "This stage transition is not allowed by the route",
+  "live.stale": "Another user has changed this record. Your unsaved changes stay until you reload.",
+  "live.reload": "Reload"
 }

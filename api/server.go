@@ -36,6 +36,12 @@ type Server struct {
 	jobsOnce sync.Once
 	jobsSt   *jobState
 
+	// Jonli hodisalar shinasi (B72, live.go).
+	live         liveHub
+	liveInitOnce sync.Once
+	liveStopOnce sync.Once
+	liveStopCh   chan struct{}
+
 	// Now — joriy vaqt manbai (2026-09-16: operativ o'tkazishni aniqlash
 	// uchun). nil bo'lsa time.Now; testlar sanani qat'iy belgilash uchun
 	// almashtiradi.
@@ -232,12 +238,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/repost", s.withAuth(s.handleRepost))
 	mux.HandleFunc("/hs/{service}/{rest...}", s.withAuth(s.handleHTTPService))
 	mux.HandleFunc("/hs/{service}", s.withAuth(s.handleHTTPService))
-	mux.HandleFunc("POST /api/v1/tasks/{name}", s.withAuth(s.handleTaskCreate))
+	mux.HandleFunc("POST /api/v1/tasks/{name}", s.withAuth(s.livePub("task", "create", s.handleTaskCreate)))
 	mux.HandleFunc("GET /api/v1/tasks/{name}", s.withAuth(s.handleTaskList))
 	mux.HandleFunc("GET /api/v1/tasks/{name}/{id}", s.withAuth(s.handleTaskGet))
-	mux.HandleFunc("PUT /api/v1/tasks/{name}/{id}", s.withAuth(s.handleTaskUpdate))
-	mux.HandleFunc("POST /api/v1/tasks/{name}/{id}/complete", s.withAuth(s.handleTaskComplete))
-	mux.HandleFunc("POST /api/v1/tasks/{name}/{id}/deletion-mark", s.withAuth(s.handleTaskDeletionMark))
+	mux.HandleFunc("PUT /api/v1/tasks/{name}/{id}", s.withAuth(s.livePub("task", "update", s.handleTaskUpdate)))
+	mux.HandleFunc("POST /api/v1/tasks/{name}/{id}/complete", s.withAuth(s.livePub("task", "complete", s.handleTaskComplete)))
+	mux.HandleFunc("POST /api/v1/tasks/{name}/{id}/deletion-mark", s.withAuth(s.livePub("task", "mark", s.handleTaskDeletionMark)))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}", s.withAuth(s.logged("catalog", "create", s.handleCatalogCreate)))
 	mux.HandleFunc("GET /api/v1/catalogs/{name}", s.withAuth(s.handleCatalogList))
 	mux.HandleFunc("GET /api/v1/catalogs/{name}/{id}", s.withAuth(s.handleCatalogGet))
@@ -254,6 +260,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}", s.withAuth(s.handleDocumentList))
 	mux.HandleFunc("GET /api/v1/documents/{name}/counts", s.withAuth(s.handleDocumentCounts))
 	mux.HandleFunc("GET /api/v1/documents/{name}/stages", s.withAuth(s.handleDocumentStages))
+	mux.HandleFunc("GET /api/v1/events", s.withAuth(s.handleEvents))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}", s.withAuth(s.handleDocumentGet))
 	mux.HandleFunc("PUT /api/v1/documents/{name}/{id}", s.withAuth(s.logged("document", "update", s.handleDocumentUpdate)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/post", s.withAuth(s.logged("document", "post", s.handleDocumentPost)))
@@ -275,7 +282,7 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("GET /api/v1/info-registers/{name}/audit", s.withAuth(s.handleInfoRegisterAudit))
 	mux.HandleFunc("GET /api/v1/info-registers/{name}", s.withAuth(s.handleInfoRegisterFind))
-	mux.HandleFunc("POST /api/v1/info-registers/{name}", s.withAuth(s.handleInfoRegisterWrite))
+	mux.HandleFunc("POST /api/v1/info-registers/{name}", s.withAuth(s.livePub("info", "write", s.handleInfoRegisterWrite)))
 	mux.HandleFunc("POST /api/v1/info-registers/{name}/slice-last", s.withAuth(s.handleInfoRegisterSliceLast))
 
 	// Konfigurator (2026-09-18) - qarang configurator.go. Sahifaning o'zi
@@ -367,6 +374,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/documents/{name}?<sarlavha maydoni>=<qiymat>&posted=true&include_deleted=true&limit=N&offset=M",
 	"GET  /api/v1/documents/{name}/counts?<ro'yxat filtrlari>",
 	"GET  /api/v1/documents/{name}/stages",
+	"GET  /api/v1/events (SSE: change, notify)",
 	"GET  /api/v1/documents/{name}/{id}",
 	"PUT  /api/v1/documents/{name}/{id}",
 	"POST /api/v1/documents/{name}/{id}/post",
