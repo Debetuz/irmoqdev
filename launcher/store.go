@@ -35,7 +35,9 @@ type Base struct {
 	Addr      string `json:"addr"`    // masalan "127.0.0.1:8081"
 	// Lang — interfeys tili (irmoqapi -lang): ru | uz-Latn | uz-Cyrl | en |
 	// sxemadagi til paketi. Bo'sh — dasturning standarti (ruscha).
-	Lang      string    `json:"lang,omitempty"`
+	Lang string `json:"lang,omitempty"`
+	// LAN — lokal tarmoqqa ochish (B68): boshqa kompyuterlar brauzerdan kiradi (foydalanuvchilar majburiy).
+	LAN       bool      `json:"lan,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

@@ -25,6 +25,7 @@ import (
 	"github.com/Debetuz/irmoqdev/internal/launchercmd"
 	"github.com/Debetuz/irmoqdev/internal/mcpserver"
 	"github.com/Debetuz/irmoqdev/internal/pack"
+	"github.com/Debetuz/irmoqdev/internal/winsvc"
 	"github.com/Debetuz/irmoqdev/standalone"
 	"github.com/Debetuz/irmoqdev/version"
 )
@@ -49,6 +50,16 @@ func run(args []string) int {
 		cmd = args[0]
 	}
 	switch cmd {
+	case "service": // B68: Windows xizmati sifatida o'rnatish (irmoq run argumentlari bilan)
+		return winsvc.Command(args[1:], []string{"run"}, os.Stdout)
+	case winsvc.RunArg:
+		code, _ := winsvc.ServiceMain(args, func(ctx context.Context, rest []string) int {
+			if len(rest) > 0 && rest[0] == "run" {
+				rest = rest[1:]
+			}
+			return apicmd.MainContext(ctx, rest)
+		})
+		return code
 	case "run":
 		apicmd.PackBase = packBase(self)
 		return apicmd.Main(args[1:])
@@ -85,6 +96,9 @@ func usage() {
   irmoq unpack <Dastur.exe> -out <papka>   qadoqdagi konfiguratsiyani papkaga chiqarish
   irmoq mcp -schema <papka> [-overlay <qatlam>] [-db <baza.db>]
                                  SI agentlar uchun MCP server (stdio; faqat o'qiydi): check, describe, query, langref
+  irmoq service install [-name NOM] -- -schema <papka> -backend sqlite -db <baza.db> -addr 0.0.0.0:8080
+  irmoq service start|stop|status|uninstall [-name NOM]
+                                 Windows xizmati: kompyuter yoqilganda baza o'zi ishga tushadi (administrator huquqi kerak)
   irmoq version
 `)
 }

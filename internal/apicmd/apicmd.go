@@ -17,14 +17,16 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/Debetuz/irmoqdev/autobackup"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/autobackup"
 
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -35,8 +37,15 @@ import (
 	"github.com/Debetuz/irmoqdev/version"
 )
 
-// Main — buyruq qatori argumentlari (dastur nomisiz) bilan; chiqish kodini qaytaradi.
+// Main — buyruq qatori argumentlari (dastur nomisiz) bilan; chiqish kodini qaytaradi. Ctrl+C - serverni to'xtatadi.
 func Main(args []string) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return MainContext(ctx, args)
+}
+
+// MainContext — Main, ctx bekor qilinganda server to'xtaydi (Windows xizmati, B68).
+func MainContext(ctx context.Context, args []string) int {
 	flag := flag.NewFlagSet("irmoqapi", flag.ContinueOnError)
 	schemaDir := flag.String("schema", "", "Sxema papkasi (majburiy — masalan cmd/irmoqdemo/schema)")
 	overlay := flag.String("overlay", "", "Sxema ustidagi qo'shimcha papkalar, vergul bilan (B40; masalan configs/savdo-boshqaruv): bir xil yo'ldagi fayl almashtiriladi, qolganlari qo'shiladi. Bu rejimda Konfigurator o'chiriladi")
@@ -67,7 +76,7 @@ func Main(args []string) int {
 		return 0
 	}
 	overlayDirs = splitOverlay(*overlay)
-	if err := run(*schemaDir, *backend, *dsn, *addr, *lang, *applyDDL, *totalsCmd, *transferTo); err != nil {
+	if err := run(ctx, *schemaDir, *backend, *dsn, *addr, *lang, *applyDDL, *totalsCmd, *transferTo); err != nil {
 		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 		return 1
 	}
@@ -83,7 +92,7 @@ type totalsAdmin interface {
 	storage.IndexSyncer
 }
 
-func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, transferTo string) error {
+func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, transferTo string) error {
 	if schemaDir == "" {
 		return fmt.Errorf("-schema majburiy (sxema papkasi ko'rsatilmagan)")
 	}
@@ -101,7 +110,6 @@ func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, t
 	log.Printf("sxema yuklandi: %s (versiya %s) — %d catalog, %d register, %d document, %d chart_of_accounts, %d accounting_register",
 		schemaDir, reg.Version, len(reg.Catalogs), len(reg.Registers), len(reg.Documents), len(reg.ChartsOfAccounts), len(reg.AccountingRegisters))
 
-	ctx := context.Background()
 	if transferTo != "" {
 		return runTransfer(ctx, reg, backend, dsn, transferTo)
 	}
@@ -219,7 +227,18 @@ func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, t
 		log.Printf("reglament ishlari: %d ta (jadval bo'yicha, server mahalliy vaqti)", n)
 	}
 	log.Printf("IRMOQ API (%s): %s manzilida tinglanmoqda (konfigurator: http://%s/configurator)", backend, addr, addr)
-	return http.ListenAndServe(addr, srv.Routes())
+	hs := &http.Server{Addr: addr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
+	errCh := make(chan error, 1)
+	go func() { errCh <- hs.ListenAndServe() }()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		log.Printf("server to'xtatilmoqda")
+		return hs.Shutdown(sctx)
+	}
 }
 
 // runTotalsCmd — `-totals check|rebuild` buyrug'i.

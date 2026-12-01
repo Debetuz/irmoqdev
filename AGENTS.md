@@ -335,6 +335,14 @@ suite without `-race` there and say so in your report.
    question. 409 `confirm_required` + `question`, the UI asks and repeats
    with `"confirmed": true`. Neither hook writes to the database. Uniqueness
    belongs in `indexes:`, not in `before_write` (race between two users).
+24. **No anonymous access from the network (2026-12-01, B68).** `api.lanGuard`
+   refuses every non-loopback request (except `/healthz`) while no users
+   exist (open mode) - a base opened to the office LAN must never give
+   anonymous admin rights. Tests that call `Routes().ServeHTTP` directly use
+   `localReq` (httptest's default 192.0.2.1 counts as network). Windows
+   service code lives in `internal/winsvc` (x/sys/windows/svc, pure Go);
+   servers must stop on context cancel (`apicmd.MainContext`,
+   `standalone` `mainArgs`), not `http.ListenAndServe` forever.
 
 ## Workflow discipline
 

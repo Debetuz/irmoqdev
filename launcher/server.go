@@ -94,8 +94,9 @@ func serveFile(w http.ResponseWriter, name, ctype string) {
 // baseJSON — Base + runtime holat (JSON javob uchun).
 type baseJSON struct {
 	Base
-	Running     bool `json:"running"`
-	TrackedByMe bool `json:"tracked_by_me"`
+	Running     bool     `json:"running"`
+	TrackedByMe bool     `json:"tracked_by_me"`
+	LanURLs     []string `json:"lan_urls,omitempty"` // B68: boshqa kompyuterlar uchun manzillar
 }
 
 func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +107,7 @@ func (s *Server) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]baseJSON, len(bases))
 	for i, b := range bases {
-		out[i] = baseJSON{Base: b, Running: IsRunning(b.Addr), TrackedByMe: s.Manager.TrackedByMe(b.ID)}
+		out[i] = baseJSON{Base: b, Running: IsRunning(b.Addr), TrackedByMe: s.Manager.TrackedByMe(b.ID), LanURLs: lanURLs(b)}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

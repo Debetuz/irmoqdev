@@ -15,7 +15,7 @@ import (
 func TestMetadata_FieldDefinitions(t *testing.T) {
 	h := NewServer(testAPISchema(t), nil).Routes()
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/metadata", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/v1/metadata", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}

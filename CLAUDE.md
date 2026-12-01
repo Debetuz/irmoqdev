@@ -4402,3 +4402,9 @@ Qoida: AGENTS.md 22. Savdo konfiguratsiyasiga (STIR noyobligi) HALI qo'shilmagan
 ma'lumotnoma importi), sxema skriptlari (ishlov, HTTP servis) chaqirmaydi - ular ishonchli. `post_question` - faqat
 `interactive: true` (UI), REST savolsiz (OneBase bilan bir xil: kod va HTTP API hodisani chaqirmaydi). Savdo'ga hali
 qo'shilmagan. Qoida: AGENTS.md 23. Savdo 1.0.2 relizida `min_platform` 0.13 ga ko'tariladi (CHANGELOG eslatmasi).
+
+## B68 - Ofisda bir nechta kompyuter: LAN, Windows xizmati, /healthz (2026-12-01)
+
+`api/lan.go` (lanGuard - ochiq rejimda tarmoqdan 403; /healthz), `launcher/lan.go` (`Base.LAN`), `internal/winsvc`
+(o'rnatish va xizmat rejimi; `irmoq service ...`, `Savdo.exe service ...`). Qoida: AGENTS.md 24. Xizmatni haqiqiy
+o'rnatish administrator huquqi bilan Ibrohim tomonidan tekshirilishi kerak (sessiyada admin yo'q edi).

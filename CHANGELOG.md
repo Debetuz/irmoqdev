@@ -18,6 +18,11 @@ Yangi:
   qiymatni to'ldiradi; forma, REST va Excel importida ishlaydi, tahrirda skript yakuniy holatni ko'radi.
 - `post_question:` (hujjat): "Провести" bosilganda foydalanuvchiga savol (`ask("...")`), rozi bo'lmasa hujjat
   saqlangan, lekin o'tkazilmagan qoladi. REST integratsiyalari savolsiz o'tkazadi.
+- Ofisda bir nechta kompyuter (B68): Launcher'da "Локальная сеть" belgisi (baza 0.0.0.0 da tinglaydi, ro'yxatda
+  boshqa kompyuterlar uchun manzil); foydalanuvchilar yaratilmaguncha tarmoqdan kirish rad etiladi (faqat server
+  kompyuterining o'zida). Windows xizmati: `irmoq service install|uninstall|start|stop|status` va
+  `Savdo.exe service ...` - avtomatik ishga tushish, yiqilsa qayta ishga tushirish, LAN porti uchun brandmauer qoidasi,
+  jurnal `<nom>-service.log`. `GET /healthz` - tayyorlik tekshiruvi. `irmoq run` Ctrl+C da serverni to'g'ri to'xtatadi.
 - Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, ro'yxat nomi bo'yicha. Relizda Savdo `min_platform` ni shu platforma
   versiyasiga ko'tarish kerak (eski platforma `indexes:` kalitini bilmaydi).
 

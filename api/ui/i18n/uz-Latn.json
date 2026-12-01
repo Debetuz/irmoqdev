@@ -267,6 +267,7 @@
   "err.cross_origin": "Boşqa manbadan kelgan sörov rad etildi",
   "err.unique_violation": "Qiymat boşqa yozuvda band",
   "err.confirm_required": "Tasdiq talab qilinadi",
+  "err.lan_auth_required": "Tarmoqdan kiriş uçun avval foydalanuvçilar yaratilişi kerak",
   "err.duplicate": "Bunday yozuv allaqaçon mavjud",
   "err.insufficient_stock": "Qoldiq yetarli emas",
   "err.invalid_request": "Notöğri sörov",

@@ -230,6 +230,18 @@ yozing (5-qoidaga qarang).
    Decimal maydon skriptda tayyor `decimal` son. `set({...})` saqlanadigan qiymatni
    o'zgartiradi (foydalanuvchi kiritgani kabi tekshiriladi). `reject(...)` - saqlanmaydi,
    matn foydalanuvchiga ko'rinadi. Noyoblikni bu yerda tekshirmang - `indexes:` ishlating.
+   **Ofisda bir nechta kompyuter (2026-12-01).** Bitta kompyuter server bo'ladi:
+
+   ```
+   Savdo.exe service install -- -db D:\Savdo\Savdo.db -addr 0.0.0.0:8080   (administrator sifatida)
+   Savdo.exe service start
+   ```
+
+   Kompyuter yoqilganda baza o'zi ishga tushadi, boshqa kompyuterlar brauzerda
+   `http://<server IP>:8080/` ochadi (Launcher'da "Локальная сеть" belgisi ham shu).
+   Tarmoqdan kirish uchun foydalanuvchilar SHART: ular yaratilmaguncha baza faqat
+   server kompyuterining o'zida (127.0.0.1) ochiladi. Holat: `service status`,
+   o'chirish: `service uninstall`. Jurnal - dastur yonidagi `<nom>-service.log`.
 15. **Zaxira nusxa (SQLite).** `MyAccounting.exe -backup zaxira\` — baza
    ishlab turganda ham izchil nusxa oladi (nom vaqtdan hosil bo'ladi,
    `-backup-keep 7` eng yangi 7 tasini qoldiradi). Tiklash: dasturni

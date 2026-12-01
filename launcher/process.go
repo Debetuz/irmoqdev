@@ -59,7 +59,7 @@ func resolveIrmoqAPIPath() (string, error) {
 // ham to'g'ri "ishlab turibdi" deb ko'rsatadi).
 func IsRunning(addr string) bool {
 	client := http.Client{Timeout: 400 * time.Millisecond}
-	resp, err := client.Get("http://" + addr + "/api/v1")
+	resp, err := client.Get("http://" + localAddr(addr) + "/api/v1")
 	if err != nil {
 		return false
 	}
@@ -91,7 +91,7 @@ func (m *Manager) Start(b Base) error {
 		apiPath = p
 	}
 
-	args := append(append([]string{}, m.IrmoqAPIArgs...), "-schema", b.SchemaDir, "-backend", b.Backend, "-db", b.DB, "-addr", b.Addr)
+	args := append(append([]string{}, m.IrmoqAPIArgs...), "-schema", b.SchemaDir, "-backend", b.Backend, "-db", b.DB, "-addr", listenAddr(b))
 	if b.Backend == "sqlite" {
 		if _, err := os.Stat(b.DB); os.IsNotExist(err) {
 			args = append(args, "-apply-ddl")

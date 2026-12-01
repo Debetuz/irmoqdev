@@ -13,7 +13,7 @@ import (
 func TestMetadata_Synonyms(t *testing.T) {
 	h := NewServer(demoSchema(t), nil).Routes()
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/metadata", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/v1/metadata", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -97,7 +97,7 @@ func TestMetadata_Synonyms(t *testing.T) {
 func TestMetadata_NoSynonymsIsNull(t *testing.T) {
 	h := NewServer(testAPISchema(t), nil).Routes()
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/metadata", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/v1/metadata", nil))
 	var body struct {
 		Catalogs []map[string]any `json:"catalogs"`
 	}
@@ -115,7 +115,7 @@ func TestMetadata_NoSynonymsIsNull(t *testing.T) {
 func TestMetadata_StateSynonyms(t *testing.T) {
 	h := NewServer(demoSchema(t), nil).Routes()
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/metadata", nil))
+	h.ServeHTTP(rec, localReq(http.MethodGet, "/api/v1/metadata", nil))
 	var body struct {
 		Documents []struct {
 			Name          string                       `json:"name"`

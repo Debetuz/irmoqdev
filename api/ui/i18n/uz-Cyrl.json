@@ -267,6 +267,7 @@
   "err.cross_origin": "Бошқа манбадан келган сўров рад этилди",
   "err.unique_violation": "Қиймат бошқа ёзувда банд",
   "err.confirm_required": "Тасдиқ талаб қилинади",
+  "err.lan_auth_required": "Тармоқдан кириш учун аввал фойдаланувчилар яратилиши керак",
   "err.duplicate": "Бундай ёзув аллақачон мавжуд",
   "err.insufficient_stock": "Қолдиқ етарли эмас",
   "err.invalid_request": "Нотўғри сўров",

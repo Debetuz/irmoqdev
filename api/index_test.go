@@ -15,7 +15,7 @@ func TestUI_Routes(t *testing.T) {
 	h := NewServer(nil, nil).Routes()
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		h.ServeHTTP(rec, localReq(http.MethodGet, path, nil))
 		return rec
 	}
 
@@ -52,7 +52,7 @@ func TestUI_Routes(t *testing.T) {
 func TestSameOrigin_CrossOriginWritesRejected(t *testing.T) {
 	h := NewServer(testAPISchema(t), nil).Routes()
 	do := func(method string, hdr map[string]string) int {
-		req := httptest.NewRequest(method, "/api/v1/catalogs/Yoq", strings.NewReader("{}"))
+		req := localReq(method, "/api/v1/catalogs/Yoq", strings.NewReader("{}"))
 		for k, v := range hdr {
 			req.Header.Set(k, v)
 		}

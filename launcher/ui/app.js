@@ -147,7 +147,7 @@ function row(b) {
     h("td", null, status),
     h("td", { class: "muted" }, b.schema_dir),
     h("td", null, b.backend),
-    h("td", { class: "muted" }, b.addr),
+    h("td", { class: "muted" }, b.addr, ...(b.lan_urls || []).map((u) => h("div", { class: "lan", title: t("lan.title") }, "🖧 " + u))),
     h("td", null, actions));
 }
 
@@ -165,6 +165,9 @@ function baseForm() {
     h("option", { value: "uz-Cyrl" }, "Ўзбекча"),
     h("option", { value: "en" }, "English"));
   if (editingBase && editingBase.lang) lang.value = editingBase.lang;
+  // B68: lokal tarmoqqa ochish (boshqa kompyuterlar brauzerdan kiradi; foydalanuvchilar majburiy).
+  const lan = h("input", { type: "checkbox" });
+  lan.checked = !!(editingBase && editingBase.lan);
   const submit = h("button", { class: "primary" }, editingBase ? t("form.save") : t("form.add"));
 
   let cancelBtn = null;
@@ -180,11 +183,12 @@ function baseForm() {
     h("label", null, t("form.db")), db,
     h("label", null, t("form.addr")), addr,
     h("label", null, t("form.lang")), lang,
+    h("label", null, t("form.lan")), h("label", { class: "check", title: t("form.lan_hint") }, lan, " ", t("form.lan_hint")),
     h("span", null), h("div", { class: "actions" }, submit, cancelBtn));
 
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
-    const data = { name: name.value, schema_dir: schemaDir.value, backend: backend.value, db: db.value, addr: addr.value, lang: lang.value };
+    const data = { name: name.value, schema_dir: schemaDir.value, backend: backend.value, db: db.value, addr: addr.value, lang: lang.value, lan: lan.checked };
     act(submit, async () => {
       if (editingBase) {
         await api("PUT", `/api/bases/${editingBase.id}`, data);

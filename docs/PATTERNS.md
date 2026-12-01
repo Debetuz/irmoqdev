@@ -42,6 +42,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Layered configuration, copy-on-write | DDD (Bounded Context), DDIA | асос конфигурация exe ичида (фақат ўқиш) + мижоз қатлами базада: `api/schemafiles.go` (`layerFiles`, `base_hash`), `metadata.NewOverlayFS`, `standalone/configlayer.go` | `api/config_layer_test.go` (2 база, қулфланган нашр), `standalone/configlayer_test.go` (қайта ишга тушиш, бузуқ қатлам) | 2026-12-01 |
 | Declarative constraint, graceful degradation | DDIA, PoEAA | `indexes:` ноёблиги базада (`storage/indexes.go`, `storage/*/indexes.go` `SyncIndexes`): такрорда дастур очилади, индекс кутади | `internal/testutil/indexes.go` (2 база), `standalone/indexes_test.go`, `api/listorder_test.go` | 2026-12-01 |
 | Domain validation hook (1С ПередЗаписью) | PoEAA (Domain Model / Service Layer) | `before_write`, `post_question`: `businesslogic/hooks.go`, `api/hooks.go` - ёзишдан олдин бир жойда (форма, REST, импорт) | `api/hooks_test.go` (2 база) | 2026-12-01 |
+| Secure by default (fail-closed) | DDIA, Release It | тармоқдан анонимга рухсат йўқ: `api/lan.go` `lanGuard`; `/healthz` | `api/lan_test.go`, реал LAN IP орқали текширилди | 2026-12-01 |
 
 ## Янги қатор қўшишда
 

@@ -267,6 +267,7 @@
   "err.cross_origin": "Запрос с другого источника отклонён",
   "err.unique_violation": "Значение уже занято другой записью",
   "err.confirm_required": "Требуется подтверждение",
+  "err.lan_auth_required": "Вход по сети возможен после создания пользователей",
   "err.duplicate": "Такая запись уже существует",
   "err.insufficient_stock": "Недостаточно остатка",
   "err.invalid_request": "Некорректный запрос",

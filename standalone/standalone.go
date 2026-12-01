@@ -20,7 +20,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/Debetuz/irmoqdev/autobackup"
 	"io/fs"
 	"log"
 	"net"
@@ -32,6 +31,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/autobackup"
+	"github.com/Debetuz/irmoqdev/internal/winsvc"
 
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -445,7 +447,25 @@ func MainPacked(embedded fs.FS, dir string, locked bool) int {
 		fmt.Fprintf(os.Stderr, "XATO: o'rnatilgan sxema ochilmadi: %v\n", err)
 		return 1
 	}
+	// Windows xizmati (B68): `Savdo.exe service install|uninstall|start|stop|status ...` va xizmat boshqaruvchisi
+	// ishga tushirgan `service-run` (oynasiz, jurnal faylga).
+	if len(os.Args) > 1 && os.Args[1] == "service" {
+		return winsvc.Command(os.Args[2:], nil, os.Stdout)
+	}
+	if code, ok := winsvc.ServiceMain(os.Args[1:], func(ctx context.Context, args []string) int {
+		return mainArgs(ctx, schema, locked, args, true)
+	}); ok {
+		return code
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return mainArgs(ctx, schema, locked, os.Args[1:], false)
+}
 
+// mainArgs — buyruq qatori argumentlari bilan ishga tushirish; headless - oynasiz (Windows xizmati).
+func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, headless bool) int {
+	ctx, stop := context.WithCancel(ctx) // GUI: oyna yopilganda server to'xtatiladi
+	defer stop()
 	flags := flag.NewFlagSet(filepath.Base(os.Args[0]), flag.ContinueOnError)
 	addr := flags.String("addr", DefaultAddr, "HTTP API manzili (standart — faqat shu kompyuter)")
 	db := flags.String("db", defaultDBPath(), "SQLite ma'lumotlar fayli (yo'q bo'lsa yaratiladi)")
@@ -458,7 +478,7 @@ func MainPacked(embedded fs.FS, dir string, locked bool) int {
 	layerExportTo := flags.String("layer-export", "", "Bazadagi konfiguratsiya o'zgarishlarini (qatlam) papkaga chiqaradi va to'xtaydi")
 	layerImportFrom := flags.String("layer-import", "", "Konfiguratsiya o'zgarishlarini (qatlam) papkadan bazaga yuklaydi (avvalgisi almashadi) va to'xtaydi; ilovani to'xtatib ishlating")
 	restoreFrom := flags.String("restore", "", "Zaxira fayldan bazani tiklaydi (joriy baza .before-restore-... nomiga suriladi) va to'xtaydi; ilovani to'xtatib ishlating")
-	if err := flags.Parse(os.Args[1:]); err != nil {
+	if err := flags.Parse(argv); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
@@ -475,8 +495,6 @@ func MainPacked(embedded fs.FS, dir string, locked bool) int {
 		}
 	})
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
 	if *backupTo != "" || *restoreFrom != "" {
 		if err := backupCommand(ctx, *db, *backupTo, *backupKeep, *restoreFrom); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
@@ -509,7 +527,7 @@ func MainPacked(embedded fs.FS, dir string, locked bool) int {
 		}
 		return 0
 	}
-	if !nativeWindowSupported() {
+	if headless || !nativeWindowSupported() {
 		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked}); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
