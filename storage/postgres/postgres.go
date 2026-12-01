@@ -35,6 +35,9 @@ type Engine struct {
 	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
 	attachOnce sync.Once
 	attachErr  error
+	// idemOnce — irmoq_idempotency jadvali bir marta yaratiladi (idempotency.go, B59).
+	idemOnce sync.Once
+	idemErr  error
 	// settingsOnce — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsOnce sync.Once
 	settingsErr  error

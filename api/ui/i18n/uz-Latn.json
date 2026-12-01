@@ -284,6 +284,7 @@
   "err.debug_state": "Otladçik hozir bu buyruqni bajara olmaydi",
   "err.ai_disabled": "SI yordamçi yoqilmagan",
   "err.ai_provider": "SI xizmati xatosi",
+  "err.idempotency_mismatch": "Takror kaliti boşqa sörov bilan işlatilgan",
   "err.sequence_broken": "Hujjatlar ketma-ketligi buzilgan",
   "err.stale_state": "Yozuv boşqa tomonidan özgartirilgan — sahifani yangilab, qayta urinib köring",
   "errors.auth_required": "Autentifikasiya talab qilinadi",

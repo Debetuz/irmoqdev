@@ -63,6 +63,10 @@ func (s *Server) handleHTTPService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	idem, ok := s.idemBegin(w, r) // B59: Idempotency-Key (faqat yozuvi bor so'rovda saqlanadi)
+	if !ok {
+		return
+	}
 	var body any
 	if r.Body != nil {
 		data, err := io.ReadAll(io.LimitReader(r.Body, httpServiceMaxBody+1))
@@ -109,19 +113,17 @@ func (s *Server) handleHTTPService(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	created, err := s.writeHTTPServiceCreates(r, res)
+	created, err := s.writeHTTPServiceCreates(r, res, idem)
 	if err != nil {
+		if s.idemFail(w, r, idem, err) {
+			return
+		}
 		writeError(w, fmt.Errorf("HTTP servis %s: yozishda xato: %w", svc.Name, err))
 		return
 	}
 	if len(created) > 0 {
 		if b, err := json.Marshal(created); err == nil {
 			w.Header().Set("X-Irmoq-Created", string(b))
-		}
-	}
-	if m, ok := res.Body.(map[string]any); ok && len(created) > 0 {
-		if _, taken := m["created"]; !taken {
-			m["created"] = created // qulaylik: mijoz yaratilgan id'larni tanadan ham oladi
 		}
 	}
 	if !res.HasBody {
@@ -132,7 +134,7 @@ func (s *Server) handleHTTPService(w http.ResponseWriter, r *http.Request) {
 }
 
 // writeHTTPServiceCreates — bufer (elementlar, keyin hujjatlar) bitta tranzaksiyada.
-func (s *Server) writeHTTPServiceCreates(r *http.Request, res *businesslogic.HTTPServiceResult) ([]map[string]any, error) {
+func (s *Server) writeHTTPServiceCreates(r *http.Request, res *businesslogic.HTTPServiceResult, idem *idemReq) ([]map[string]any, error) {
 	if len(res.Creates) == 0 && len(res.Documents) == 0 {
 		return nil, nil
 	}
@@ -208,6 +210,20 @@ func (s *Server) writeHTTPServiceCreates(r *http.Request, res *businesslogic.HTT
 			return nil, err
 		}
 		created = append(created, map[string]any{"document": dc.Document, "id": id})
+	}
+	if m, ok := res.Body.(map[string]any); ok && len(created) > 0 {
+		if _, taken := m["created"]; !taken {
+			m["created"] = created // qulaylik: mijoz yaratilgan id'larni tanadan ham oladi
+		}
+	}
+	if idem != nil { // B59: kalit va javob shu tranzaksiyada
+		var body any
+		if res.HasBody {
+			body = res.Body
+		}
+		if err := idem.put(ctx, tx, res.Status, body); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

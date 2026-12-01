@@ -50,6 +50,10 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	idem, ok := s.idemBegin(w, r) // B59: Idempotency-Key
+	if !ok {
+		return
+	}
 
 	raw, err := decodeJSONFields(r)
 	if err != nil {
@@ -112,12 +116,27 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
-	if err := s.Store.Insert(r.Context(), rec); err != nil {
+	resp := expandChars(recordJSON(rec), charFieldNames(cat.Attributes))
+	if idem != nil {
+		// Kalit va element bitta tranzaksiyada (B59).
+		err = s.inTx(r.Context(), func(tx storage.Tx) error {
+			if err := tx.BulkInsert(r.Context(), rec.Table, []storage.Record{rec}); err != nil {
+				return err
+			}
+			return idem.put(r.Context(), tx, http.StatusCreated, resp)
+		})
+	} else {
+		err = s.Store.Insert(r.Context(), rec)
+	}
+	if err != nil {
+		if s.idemFail(w, r, idem, err) {
+			return
+		}
 		writeError(w, fmt.Errorf("catalog %q: yozib bo'lmadi: %w", cat.Name, err))
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, expandChars(recordJSON(rec), charFieldNames(cat.Attributes)))
+	writeJSON(w, http.StatusCreated, resp)
 }
 
 // GET /api/v1/catalogs/{name}/{id}

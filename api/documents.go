@@ -105,6 +105,10 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	idem, ok := s.idemBegin(w, r) // B59: Idempotency-Key
+	if !ok {
+		return
+	}
 
 	body, err := decodeDocumentBody(r)
 	if err != nil {
@@ -130,8 +134,23 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := document.Create(r.Context(), s.Store, doc, header, sections)
+	var id string
+	if idem != nil {
+		// Kalit va hujjat bitta tranzaksiyada (B59).
+		err = s.inTx(r.Context(), func(tx storage.Tx) error {
+			var cerr error
+			if id, cerr = document.CreateTx(r.Context(), tx, doc, header, sections); cerr != nil {
+				return cerr
+			}
+			return idem.put(r.Context(), tx, http.StatusCreated, map[string]any{"id": id})
+		})
+	} else {
+		id, err = document.Create(r.Context(), s.Store, doc, header, sections)
+	}
 	if err != nil {
+		if s.idemFail(w, r, idem, err) {
+			return
+		}
 		writeError(w, err)
 		return
 	}

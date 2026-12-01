@@ -31,6 +31,25 @@ go build -o irmoqapi ./cmd/irmoqapi
 `-apply-ddl` idempotent EMAS (`CREATE TABLE`, `IF NOT EXISTS`siz) —
 takroriy ishga tushirishlarda bermang (ikkala backend uchun ham).
 
+## Idempotentlik kaliti (2026-12-01, B59)
+
+Yozadigan so'rovni tarmoq uzilganda xavfsiz qayta yuborish uchun mijoz `Idempotency-Key: <matn>`
+sarlavhasini beradi (1..255 ko'rinadigan ASCII belgi, masalan buyurtma raqami yoki UUID):
+
+| Yo'l | Nima saqlanadi |
+|---|---|
+| `POST /api/v1/catalogs/{name}` | yaratilgan element javobi |
+| `POST /api/v1/documents/{name}` | `{"id": ...}` |
+| `/hs/<Servis>/...` | servis javobi (faqat yozuvi bo'lsa) |
+
+- Kalit va javob asosiy yozuv bilan **bitta tranzaksiyada** `irmoq_idempotency` ga yoziladi.
+- Shu kalit qayta kelsa - hech narsa yozilmaydi, avvalgi holat va tana qaytadi, sarlavha
+  `Idempotent-Replayed: true`. Parallel ikki so'rov ham bitta yozuv beradi (ikkinchisining tranzaksiyasi
+  bekor bo'ladi va u avvalgi javobni oladi).
+- Shu kalit boshqa tana yoki boshqa yo'l bilan - 422 `idempotency_mismatch`.
+- Muvaffaqiyatsiz so'rov (400, 409, 422) kalitni band qilmaydi - tuzatib qayta yuborish mumkin.
+- Kalit foydalanuvchi bo'yicha alohida, 24 soat saqlanadi. Sarlavhasiz so'rov avvalgidek ishlaydi.
+
 ## Konfigurator — sxema muharriri (2026-09-18)
 
 `GET /configurator` — `standalone`'dan ALOHIDA sahifa: YAML/Tengo fayllarni
