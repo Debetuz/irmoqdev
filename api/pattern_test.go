@@ -24,14 +24,25 @@ func TestIntegration_FieldPattern(t *testing.T) {
 // B61: Savdo kontragent STIR formati - API, import, HTTP servis; eski noto'g'ri qiymat o'qiladi.
 func runFieldPattern(t *testing.T, ts *httptest.Server, store *storage.Engine) {
 	cps := ts.URL + "/api/v1/catalogs/Counterparties"
-	for tin, want := range map[string]int{"123456789": 201, "12345678901234": 201, "": 201, "1": 400, "12345678a": 400, "1234567890": 400} {
-		resp, b := doJSON(t, http.MethodPost, cps, map[string]any{"title": "K " + tin, "tin": tin})
-		if resp.StatusCode != want {
-			t.Errorf("tin %q: %d %v", tin, resp.StatusCode, b)
+	// Korxona ИНН - 9 raqam; jismoniy shaxs ПИНФЛ - 14 raqam; ikkalasi ixtiyoriy.
+	for _, c := range []struct {
+		field, v, msg string
+		want          int
+	}{
+		{"tin", "123456789", "", 201}, {"tin", "", "", 201}, {"tin", "1", "STIR - 9 raqam", 400},
+		{"tin", "12345678a", "STIR - 9 raqam", 400}, {"tin", "12345678901234", "STIR - 9 raqam", 400},
+		{"pinfl", "12345678901234", "", 201}, {"pinfl", "123456789", "JŞŞIR - 14 raqam", 400},
+	} {
+		resp, b := doJSON(t, http.MethodPost, cps, map[string]any{"title": "K " + c.field + c.v, c.field: c.v})
+		if resp.StatusCode != c.want {
+			t.Errorf("%s %q: %d %v", c.field, c.v, resp.StatusCode, b)
 		}
-		if want == 400 && !strings.Contains(b["error"].(string), "STIR - 9 raqam") {
-			t.Errorf("tin %q xato matni: %v", tin, b["error"])
+		if c.want == 400 && !strings.Contains(b["error"].(string), c.msg) {
+			t.Errorf("%s %q xato matni: %v", c.field, c.v, b["error"])
 		}
+	}
+	if resp, b := doJSON(t, http.MethodPost, cps, map[string]any{"title": "Chakana xaridor"}); resp.StatusCode != http.StatusCreated {
+		t.Errorf("ИНН ва ПИНФЛsiz kontragent: %d %v", resp.StatusCode, b)
 	}
 	// /metadata UI uchun pattern va xabarni beradi.
 	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
@@ -43,7 +54,7 @@ func runFieldPattern(t *testing.T, ts *httptest.Server, store *storage.Engine) {
 		}
 		for _, f := range cm["fields"].([]any) {
 			fm := f.(map[string]any)
-			if fm["name"] == "tin" && fm["pattern"] == "^([0-9]{9}|[0-9]{14})?$" && fm["pattern_message"].(map[string]any)["ru"] != nil {
+			if fm["name"] == "tin" && fm["pattern"] == "^([0-9]{9})?$" && fm["pattern_message"].(map[string]any)["ru"] != nil {
 				found = true
 			}
 		}
@@ -60,7 +71,7 @@ func runFieldPattern(t *testing.T, ts *httptest.Server, store *storage.Engine) {
 	}
 	// Eski baza: formatga mos kelmaydigan qiymat (format qo'shilishidan oldin yozilgan) o'qiladi.
 	if err := (*store).Insert(context.Background(), storage.Record{Table: postgres.CatalogTable("Counterparties"), ID: "01a23190-0000-7000-8000-000000000001",
-		Fields: map[string]any{"title": "Eski", "tin": "1", "phone": "", "address": ""}}); err != nil {
+		Fields: map[string]any{"title": "Eski", "tin": "1", "pinfl": "", "phone": "", "address": ""}}); err != nil {
 		t.Fatal(err)
 	}
 	if resp, b := doJSON(t, http.MethodGet, cps+"/01a23190-0000-7000-8000-000000000001", nil); resp.StatusCode != http.StatusOK || b["tin"] != "1" {

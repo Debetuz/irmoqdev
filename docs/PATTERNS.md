@@ -38,7 +38,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Resumable batch | DDIA | кетма-кетликни тиклаш навбати (`api/repost.go`, давом эттириш); SQLite → PostgreSQL битта транзакцияда (`transfer/`) | `api/repost_test.go`, `transfer/transfer_test.go` | 2026-09, 2026-12 |
 | Expand/contract, схема эволюцияси | DDIA | миграция фақат қўшади (бузувчи - алоҳида рухсат), формат қадамлари заҳира билан (`standalone/formatup.go`), схема тили фақат ўсади | `standalone/compat_test.go` `TestCompat_OldReleaseDatabases` (ҳар релиз намунаси) | 2026-12-01 |
 | Якорли regex, чизиқли вақт | Фридл | Go `regexp` (RE2); идентификаторлар `^...$` (`metadata/loader.go`) | loader валидация тестлари | 2026-08 |
-| Маълумот формати (`pattern:`) | Фридл | `metadata/pattern.go` (якор мажбурий, RE2), API, импорт ва скриптда текширилади; Savdo СТИР | `metadata/pattern_test.go`, `api/pattern_test.go` (эски қиймат ўқилади) | 2026-12-01 |
+| Маълумот формати (`pattern:`) | Фридл | `metadata/pattern.go` (якор мажбурий, RE2), API, импорт ва скриптда текширилади; Savdo: ИНН (9) ва ПИНФЛ (14) алоҳида | `metadata/pattern_test.go`, `api/pattern_test.go` (эски қиймат ўқилади) | 2026-12-01 |
 
 ## Янги қатор қўшишда
 

@@ -114,6 +114,13 @@ func runHTTPServiceShop(t *testing.T, ts *httptest.Server) {
 		t.Errorf("order row = %v", r)
 	}
 
+	// Jismoniy shaxs: xaridor ПИНФЛ bo'yicha topiladi.
+	mk("Counterparties", map[string]any{"title": "Aliyev Vali", "pinfl": "31234567890123"})
+	if code, body, _ := hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders",
+		`{"customer_tin": "31234567890123", "rows": [{"sku": "D-001", "quantity": "1", "price": "100.00"}]}`); code != http.StatusCreated {
+		t.Fatalf("ПИНФЛ bo'yicha buyurtma: %d %v", code, body)
+	}
+
 	// reject -> 422, hech narsa yozilmaydi.
 	_, before := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/documents/CustomerOrder", nil)
 	if code, body, _ = hsDo(t, http.MethodPost, ts.URL+"/hs/Shop/orders", `{"customer_tin": "100000200", "rows": [{"sku": "NOPE", "quantity": "1", "price": "1"}]}`); code != http.StatusUnprocessableEntity {

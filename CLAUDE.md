@@ -4320,3 +4320,22 @@ To'liq hujjat: `docs/ai_assistant.md`; qoida: AGENTS.md 20.
 **Hali yo'q:** chat qoralama yaratishi, streaming, kunlik token chegarasi, chat auditi jadvali, Tengo
 `ai.ask`, rasmdan hujjat tanish, MCP yozish asboblari va PostgreSQL'da `query`, B56 (Konfiguratordagi SI).
 Haqiqiy provayder (haqiqiy kalit) bilan sinov o'tkazilmagan - faqat soxta serverlar bilan.
+
+## Patternlar tahlili va B59-B62 (2026-12-01)
+
+Ibrohim `docs/book-patterns-guide.md` (5 kitob: PoEAA, DDD, EIP, DDIA, Fridl) bo'yicha loyiha tahlilini so'radi:
+`docs/irmoq_kitob_patternlari_tahlil_2026-12-01_1710.html` (27 pattern: 20 bor, 5 qisman, 2 yo'q; 8 taklif).
+Tanlangan 1, 2, 7, 8 bajarildi; indeks - `docs/PATTERNS.md` (AGENTS.md: yangi ishdan oldin o'qiladi).
+
+- **B59 `Idempotency-Key`** (`api/idempotency.go`, `storage/*/idempotency.go`): POST catalogs/documents va `/hs/*`;
+  kalit + javob asosiy yozuv bilan BITTA tranzaksiyada `irmoq_idempotency` ga (24 soat, foydalanuvchi bo'yicha);
+  takror - `Idempotent-Replayed: true`, boshqa tana - 422 `idempotency_mismatch`; parallel poyga - PRIMARY KEY,
+  ikkinchi tranzaksiya bekor va avvalgi javob. Ma'lumotnoma kalit bilan kelganda `tx.BulkInsert` orqali yoziladi.
+- **B60 unpost izi** - `sys_unpost_log` (Append-Only, kerak bo'lganda yaratiladi). `sys_audit_log` ATAYLAB
+  ishlatilmadi: undagi `CHECK (action IN ('INSERT','UPDATE'))` eski bazalarni format yangilashga majbur qilardi.
+  DELETE qarori (2026-09-05) o'zgarmadi.
+- **B61 `pattern:`** (`metadata/pattern.go`): faqat string, anchor majburiy, RE2; tekshiruv yozishda (API, import,
+  skript), eski qiymatlar o'qiladi. Savdo: Ibrohim talabi bilan 1C'dagidek ikki maydon - `tin` (ИНН/СТИР, korxona,
+  9 raqam) va yangi `pinfl` (ПИНФЛ/ЖШШИР, jismoniy shaxs, 14 raqam, `id: cp-pinfl`), ikkalasi ixtiyoriy; Shop HTTP
+  servisi xaridorni ИНН yoki ПИНФЛ bo'yicha topadi. Savdo 1.0.1. "ИНН bo'yicha rekvizitlarni to'ldirish" (soliq
+  xizmatidan) - QURILMAGAN, alohida qaror (tashqi integratsiya).

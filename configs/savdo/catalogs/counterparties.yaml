@@ -10,9 +10,19 @@ attributes:
     synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
     type: string
     length: 20
-    # B61: STIR (ИНН) - 9 raqam (yuridik va jismoniy shaxs); JŞŞIR (ПИНФЛ) - 14 raqam, jismoniy shaxsda STIR o'rnida; bo'sh - noma'lum.
-    pattern: "^([0-9]{9}|[0-9]{14})?$"
-    pattern_message: {ru: "ИНН - 9 цифр (ПИНФЛ - 14 цифр) или пусто", uz-Cyrl: "СТИР - 9 рақам (ЖШШИР - 14 рақам) ёки бўш", uz-Latn: "STIR - 9 raqam (JŞŞIR - 14 raqam) yoki böş", en: "TIN: 9 digits (personal ID: 14 digits) or empty"}
+    optional: true
+    # B61: korxona (yuridik shaxs) STIR'i (ИНН) - 9 raqam; jismoniy shaxs uchun alohida `pinfl`.
+    pattern: "^([0-9]{9})?$"
+    pattern_message: {ru: "ИНН - 9 цифр", uz-Cyrl: "СТИР - 9 рақам", uz-Latn: "STIR - 9 raqam", en: "TIN: 9 digits"}
+  - name: pinfl
+    id: cp-pinfl
+    synonyms: {ru: "ПИНФЛ", uz-Cyrl: "ЖШШИР", uz-Latn: "JŞŞIR", en: "Personal ID (PINFL)"}
+    type: string
+    length: 14
+    optional: true
+    # Jismoniy shaxsning shaxsiy identifikatsiya raqami (ЖШШИР / ПИНФЛ) - 14 raqam.
+    pattern: "^([0-9]{14})?$"
+    pattern_message: {ru: "ПИНФЛ - 14 цифр", uz-Cyrl: "ЖШШИР - 14 рақам", uz-Latn: "JŞŞIR - 14 raqam", en: "PINFL: 14 digits"}
   - name: phone
     id: cp-phone
     synonyms: {ru: "Телефон", uz-Cyrl: "Телефон", uz-Latn: "Telefon", en: "Phone"}
@@ -28,5 +38,5 @@ attributes:
     multiline: true
 form:
   groups:
-    - {title: "", fields: [title, tin], columns: 2}
+    - {title: "", fields: [title, tin, pinfl], columns: 2}
     - {title: "", fields: [phone, address], columns: 1, page: "Контакты"}
