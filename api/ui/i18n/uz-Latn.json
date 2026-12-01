@@ -216,6 +216,7 @@
   "doc.posted_toast": "Hujjat ötkazildi",
   "doc.posting_date": "Ötkaziş sanasi",
   "doc.print": "Çop etiş: {title}",
+  "doc.print_excel": "Excel: {title}",
   "doc.register_of": "Registr: {name}",
   "doc.row_error": "{section}, {row}-qator — {message}",
   "doc.save_and_post": "Saqlaş va ötkaziş",

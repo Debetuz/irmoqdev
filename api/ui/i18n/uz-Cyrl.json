@@ -216,6 +216,7 @@
   "doc.posted_toast": "Ҳужжат ўтказилди",
   "doc.posting_date": "Ўтказиш санаси",
   "doc.print": "Чоп этиш: {title}",
+  "doc.print_excel": "Эксел: {title}",
   "doc.register_of": "Регистр: {name}",
   "doc.row_error": "{section}, {row}-қатор — {message}",
   "doc.save_and_post": "Сақлаш ва ўтказиш",

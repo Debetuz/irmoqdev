@@ -216,6 +216,7 @@
   "doc.posted_toast": "Документ проведён",
   "doc.posting_date": "Дата проведения",
   "doc.print": "Печать: {title}",
+  "doc.print_excel": "Excel: {title}",
   "doc.register_of": "Регистр: {name}",
   "doc.row_error": "{section}, строка {row} — {message}",
   "doc.save_and_post": "Сохранить и провести",

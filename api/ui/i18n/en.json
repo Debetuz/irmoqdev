@@ -216,6 +216,7 @@
   "doc.posted_toast": "Document posted",
   "doc.posting_date": "Posting date",
   "doc.print": "Print: {title}",
+  "doc.print_excel": "Excel: {title}",
   "doc.register_of": "Register: {name}",
   "doc.row_error": "{section}, row {row} — {message}",
   "doc.save_and_post": "Save and post",

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"io/fs"
 	"os"
 	"path"
@@ -891,6 +892,8 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			}
 		}
 	}
+	// Excel blanklar (B30): fayl o'qiladi, o'rinbosarlari tekshiriladi.
+	loadPrintTemplates(el, reg, fileOf, func(p string) ([]byte, error) { return fs.ReadFile(fsys, path.Join(root, p)) }, xlsx.Placeholders)
 	linkSubsystems(el, reg, fileOf)
 	resolveQueryReports(el, reg, fileOf)
 	checkDashboardQueryTotals(el, reg, fileOf)

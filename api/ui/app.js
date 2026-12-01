@@ -1653,6 +1653,25 @@ async function catalogForm(name, id) {
   return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? attachmentsButton("catalogs", name, id) : null, id ? historyButton("catalog", name, id) : null), form);
 }
 
+// downloadAuthed - faylni token bilan (Authorization) yuklab oladi; nom server Content-Disposition'idan.
+async function downloadAuthed(url) {
+  const headers = {};
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const resp = await fetch(url, { headers });
+  if (!resp.ok) {
+    let data = null;
+    try { data = JSON.parse(await resp.text()); } catch { /* matn emas */ }
+    throw apiError(data, resp.status);
+  }
+  const cd = resp.headers.get("Content-Disposition") || "";
+  const m = cd.match(/filename\*=UTF-8''([^;]+)/);
+  const name = m ? decodeURIComponent(m[1]) : "fayl";
+  const href = URL.createObjectURL(await resp.blob());
+  const a = h("a", { href, download: name });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(href); a.remove(); }, 0);
+}
+
 // attachmentsButton (B29, 2026-12-01; 1C "Присоединенные файлы"): obyektga biriktirilgan fayllar oynasi -
 // ro'yxat, yuklash (20 MB gacha), yuklab olish, rasm/PDF'ni ko'rish, o'chirish. kind: catalogs | documents | tasks.
 function attachmentsButton(kind, name, id, readOnly) {
@@ -2855,7 +2874,11 @@ async function documentForm(name, id) {
   return h("div", null,
     pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
       id ? statusBadge(posted, deleted) : null,
-      id ? (doc.print_forms || []).map((pf) => h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title }))) : null,
+      id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title }))) : null,
+      // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
+      id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => h("button", { type: "button", class: "btn", onclick: () =>
+        downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`).catch((err) => toast(err.message, "err")) },
+        t("doc.print_excel", { title: pf.title }))) : null,
       basedOnButtons,
       copyBtn,
       id ? attachmentsButton("documents", name, id) : null,
