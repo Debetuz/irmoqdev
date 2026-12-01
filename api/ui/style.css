@@ -633,3 +633,33 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 @media print { .ai-fab, .ai-panel { display: none !important; } }
 .unpost-log { margin: 6px 0; }
 .unpost-log pre { max-height: 260px; overflow: auto; font-size: 12px; background: var(--hover); padding: 8px; border-radius: 6px; }
+
+/* Yuqori qism, 1C uslubi (2026-12-01, platforma bo'yicha):
+   1-qator: dastur nomi, o'rtada qidiruv, o'ngda mavzu va "Система" (til shu menyu ichida);
+   2-qator: "Главная", ochiq formalar yorliqlari, eng o'ngda masshtab; bo'limlar - chap panelda. */
+.topbar-search { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.topbar-search .search-btn { margin-left: 0; width: min(560px, 100%); justify-content: flex-start; }
+.topbar-search .search-btn kbd { margin-left: auto; }
+.lang-select[hidden] { display: none; }
+.sys-lang { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--border); }
+.sys-lang .lang-select { width: 100%; margin: 0; }
+.tabs { display: flex; align-items: stretch; gap: 2px; height: 44px; padding: 0 12px; }
+.tabs .home-tab { flex: none; }
+.ptabs-slot { flex: 1; min-width: 0; display: flex; align-items: center; }
+.tabs .page-tabs { margin: 0; height: 100%; align-items: center; padding: 0 4px; }
+.tabs .ptab { height: 30px; }
+.tabs .zoom { flex: none; align-self: center; margin-left: auto; }
+.tabs .zoom[hidden] { display: none; }
+.nav, body.with-subsystems .nav { top: 92px; height: calc(100vh - 92px); }
+.nav-section {
+  display: flex !important; align-items: center; gap: 10px; padding: 8px 10px !important;
+  font-weight: 600; font-size: 14.5px;
+}
+.nav-section.active { box-shadow: inset 3px 0 0 var(--accent); }
+.nav-section-body { padding: 2px 0 8px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+.nav-section-body a { font-size: 14px; }
+@media (max-width: 760px) {
+  .nav, body.with-subsystems .nav { inset: 92px 0 0 0; height: auto; }
+  .topbar-search .search-btn { width: auto; }
+}
+@media print { .ptabs-slot { display: none !important; } }

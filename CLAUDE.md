@@ -4339,3 +4339,11 @@ Tanlangan 1, 2, 7, 8 bajarildi; indeks - `docs/PATTERNS.md` (AGENTS.md: yangi is
   9 raqam) va yangi `pinfl` (ПИНФЛ/ЖШШИР, jismoniy shaxs, 14 raqam, `id: cp-pinfl`), ikkalasi ixtiyoriy; Shop HTTP
   servisi xaridorni ИНН yoki ПИНФЛ bo'yicha topadi. Savdo 1.0.1. "ИНН bo'yicha rekvizitlarni to'ldirish" (soliq
   xizmatidan) - QURILMAGAN, alohida qaror (tashqi integratsiya).
+
+## UI yuqori qismi 1C uslubida (B63, 2026-12-01)
+
+Ibrohim (1C va Zavod Control skrinshotlari): platformaning o'zi bo'yicha. 1-qator - dastur nomi, o'rtada qidiruv,
+o'ngda mavzu, foydalanuvchi va "Система" (til tanlash shu menyu ichida, `langMenuBlock`); 2-qator (`#tabs`) -
+"Главная" (`#home-tab`), ochiq formalar yorliqlari (`#ptabs`, avval sahifa ichida edi), eng o'ngda masshtab.
+Bo'limlar (podsistemalar) yuqori qatordan chap panelga ko'chdi: bo'lim sarlavhalari, joriysi ochiq. Podsistemasiz
+sxemada ham ikkala qator bor, "Система"da faqat til.

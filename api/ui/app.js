@@ -190,6 +190,13 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "0" || e.code === "Numpad0") { e.preventDefault(); setZoom(100); }
 });
 
+// langMenuBlock - "Система" menyusidagi til tanlagichi (2026-12-01: yuqori paneldan shu yerga ko'chdi).
+function langMenuBlock() {
+  const sel = document.getElementById("lang");
+  sel.hidden = false;
+  return h("div", { class: "sys-lang" }, h("span", { class: "muted small" }, t("app.language")), sel);
+}
+
 function setupLanguageSelect() {
   const sel = document.getElementById("lang");
   if (!sel) return;
@@ -4274,7 +4281,7 @@ function setupUserChip() {
     location.hash = "#/"; // boshqa foydalanuvchi ruxsatsiz sahifada qolib ketmasin
     location.reload();
   });
-  const anchor = document.getElementById("menu-toggle");
+  const anchor = document.getElementById("sys-wrap"); // "Система" yonida (2026-12-01)
   document.querySelector(".topbar").insertBefore(h("span", { class: "muted small user-chip" }, me.name), anchor);
   document.querySelector(".topbar").insertBefore(out, anchor);
 }
@@ -4653,12 +4660,17 @@ function buildNav() {
   brand.classList.toggle("has-icon", !!appIcon);
   if (appIcon) brand.prepend(h("img", { class: "brand-icon", src: "/api/v1/app/icon", alt: "" }));
 
+  // Ikkinchi qator (1C uslubi, 2026-12-01): "Главная" + ochiq formalar yorliqlari (render) + masshtab.
+  const homeTab = document.getElementById("home-tab");
+  homeTab.replaceChildren(icon("home"), h("span", null, t("nav.home")));
+  $tabs.hidden = false;
+  sysWrap.hidden = false;
+
   if (!(state.meta.subsystems || []).length) {
-    // Avvalgi tekis menyu (podsistemasiz sxemalar).
-    $tabs.hidden = true;
-    sysWrap.hidden = true;
+    // Avvalgi tekis menyu (podsistemasiz sxemalar); Tizim menyusida faqat til.
     document.body.classList.remove("with-subsystems");
-    const links = [h("a", { href: "#/", "data-key": "" }, t("nav.home"))];
+    document.getElementById("sys-menu").replaceChildren(langMenuBlock());
+    const links = [];
     if (me.query !== false) links.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
     for (const [group, kind, title] of GROUPS) {
       if (!state.meta[group].length) continue;
@@ -4684,15 +4696,9 @@ function buildNav() {
 
   document.body.classList.add("with-subsystems");
   const subs = visibleSubsystems();
-  $tabs.hidden = false;
-  $tabs.replaceChildren(
-    h("a", { href: "#/", "data-sub": "", "data-key": "" }, icon("home"), h("span", null, t("nav.home"))),
-    ...subs.map((s) => h("a", { href: subsystemHref(s), "data-sub": s.name }, icon(s.icon || "box"), h("span", null, s.title || lbl(s)))));
 
-  // Tizim menyusi (o'ngda).
-  const sys = systemLinks();
-  sysWrap.hidden = !sys.length;
-  document.getElementById("sys-menu").replaceChildren(...sys);
+  // Tizim menyusi (o'ngda): tizim sahifalari va til.
+  document.getElementById("sys-menu").replaceChildren(...systemLinks(), langMenuBlock());
 
   // Chap panel: joriy bo'lim (bosh sahifada — barcha bo'limlar guruhlari).
   const collapsed = new Set(JSON.parse(localStorage.getItem("irmoq_nav_collapsed") || "[]"));
@@ -4715,12 +4721,11 @@ function buildNav() {
     }
     return out;
   };
-  const cur = subs.find((s) => s.name === state.sub);
-  if (cur) {
-    $nav.replaceChildren(h("div", { class: "nav-title" }, icon(cur.icon || "box"), h("span", null, cur.title || lbl(cur))), ...section(cur));
-  } else {
-    $nav.replaceChildren(...subs.flatMap((s) => [h("div", { class: "nav-title" }, icon(s.icon || "box"), h("span", null, s.title || lbl(s))), ...section(s)]));
-  }
+  // Chap panel (1C uslubi): bo'limlar ro'yxati; joriy bo'lim ochiq - uning guruhlari va obyektlari ostida.
+  $nav.replaceChildren(...subs.flatMap((s) => {
+    const head = h("a", { href: subsystemHref(s), class: "nav-section", "data-sub": s.name }, icon(s.icon || "box"), h("span", null, s.title || lbl(s)));
+    return s.name === state.sub ? [head, h("div", { class: "nav-section-body" }, section(s))] : [head];
+  }));
 }
 
 // So'rov konsoli (2026-09-20): so'rov tili matni -> POST /api/v1/query (faqat o'qish). Decimal butun yo'l davomida MATN.
@@ -5093,7 +5098,9 @@ async function render() {
   if (seq !== state.renderSeq) return; // foydalanuvchi boshqa sahifaga o'tib ulgurdi
   const tabsBar = failed ? null : pageTabsFor(kind, view);
   if (failed) pendingTabClose = null;
-  $main.replaceChildren(...(tabsBar ? [tabsBar, view] : [view]));
+  // Ochiq formalar yorliqlari - ikkinchi qatorda "Главная" yonida (2026-12-01).
+  document.getElementById("ptabs").replaceChildren(...(tabsBar ? [tabsBar] : []));
+  $main.replaceChildren(view);
   // Formalar (hujjat, ma'lumotnoma elementi, topshiriq) — saqlanmagan o'zgarishlarni kuzatish (2026-12-01).
   if (id && (kind === "document" || kind === "catalog" || kind === "task")) watchDirty($main);
   else dirtyGuard = null;
@@ -5331,7 +5338,10 @@ async function init() {
   const sysBtn = document.getElementById("sys-btn");
   sysBtn.textContent = t("nav.system");
   sysBtn.addEventListener("click", (e) => { e.stopPropagation(); document.getElementById("sys-menu").hidden ^= true; });
-  document.addEventListener("click", () => { document.getElementById("sys-menu").hidden = true; });
+  document.addEventListener("click", (e) => {
+    if (e.target.closest && e.target.closest(".sys-lang")) return; // til tanlanayotganda menyu yopilmasin
+    document.getElementById("sys-menu").hidden = true;
+  });
   try {
     state.meta = await api("GET", "/api/v1/metadata");
   } catch (err) {

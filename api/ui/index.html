@@ -11,16 +11,20 @@
   <button id="menu-toggle" class="btn menu-toggle" type="button">☰</button>
   <a href="#/" id="brand" class="brand">IRMOQ</a>
   <span id="version" class="muted small"></span>
-  <button id="search-btn" class="btn search-btn" type="button" hidden></button>
-  <select id="lang" class="lang-select"></select>
-  <div id="zoom" class="zoom" hidden></div>
+  <div class="topbar-search"><button id="search-btn" class="btn search-btn" type="button" hidden></button></div>
   <button id="theme" class="theme-btn" type="button" hidden></button>
   <div id="sys-wrap" class="sys-wrap" hidden>
     <button id="sys-btn" class="btn sys-btn" type="button"></button>
     <div id="sys-menu" class="sys-menu" hidden></div>
   </div>
+  <select id="lang" class="lang-select" hidden></select>
 </header>
-<nav id="tabs" class="tabs" hidden></nav>
+<!-- 2026-12-01 (1C uslubi): "Главная", ochiq formalar yorliqlari, o'ngda masshtab. Bo'limlar - chap panelda. -->
+<nav id="tabs" class="tabs">
+  <a href="#/" id="home-tab" class="home-tab" data-key=""></a>
+  <div id="ptabs" class="ptabs-slot"></div>
+  <div id="zoom" class="zoom" hidden></div>
+</nav>
 <div id="storage-notice" class="storage-notice" hidden></div>
 <div class="layout">
   <nav id="nav" class="nav"></nav>
