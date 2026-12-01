@@ -5,6 +5,39 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.7.0 (2026-12-01)
+
+Platforma:
+- Reglament ishlari (`kind: scheduled_job`, OneBase `scheduled/` namunasi): cron jadvali, ishlov (`processor`) va
+  parametr shablonlari ({{today}}, {{now}}, {{today|minus_days:N}}, {{today|start_of_month}}); ishga tushiruvchi
+  `irmoqapi` va bitta faylli dasturda; tarix (oxirgi 50), yoqish/o'chirish, "Запустить" (`/api/v1/jobs`, admin).
+- Ilova fayllar (1C "Присоединенные файлы"): ma'lumotnoma, hujjat va topshiriqqa fayl biriktirish (20 MB gacha,
+  bazada saqlanadi; ruxsat va RLS obyektnikidek; HTML/SVG hech qachon sahifa sifatida ochilmaydi); SQLite ->
+  PostgreSQL ko'chirishda fayllar ham ko'chadi; obyekt savatda o'chirilsa fayllari ham.
+- Excel blank bosma shakl: `print_forms[].template: templates/x.xlsx` - kataklarda {maydon}, {bo'lim.maydon}
+  (har qator uchun takrorlanadi), {sum:bo'lim.maydon}, {number}, {today}; uslub va birlashtirilgan kataklar
+  saqlanadi; o'rinbosarlar sxema yuklanganda tekshiriladi.
+- "Сообщить об ошибке" (OneBase namunasi): har xatoga kod (`E-XXXXXX`, xabarda ko'rinadi), hisobot matni (versiya,
+  muhit, xato tafsiloti), fayl / nusxa / GitHub; `app.yaml` `support:` (qo'llab-quvvatlash aloqasi). Dastur o'zi
+  hech narsa yubormaydi. Panic endi 500 `internal` (avval 400 edi).
+- Savat (1C "Удаление помеченных объектов"): o'chirishga belgilanganlar ro'yxati va havolalar tekshiruvi bilan
+  jismoniy o'chirish (admin).
+- Hujjat kengaytmasi (`kind: document_extension`) va sxema qatlamlari (`-overlay`): pullik nashr asos
+  konfiguratsiyani nusxalamasdan ustiga qo'yiladi; `kind: app_edition`.
+- "О программе": ishlab chiqaruvchi, reliz, nashr, logotip va belgi (`app.yaml` vendor/version/copyright/website/
+  edition/logo/icon).
+- Ro'yxatlar: Excel'ga yuklash, ustun bo'yicha saralash, ustunlarni sozlash, hisoblagich kartalari (Hammasi /
+  O'tkazilgan / Qoralama / Belgilangan), "Строк на странице", ro'yxat jami (`list_totals`).
+- Interfeys: yangi zamonaviy mavzu (yorug' / qorong'i / tizimdagidek), masshtab, global qidiruv (Ctrl+K), ochiq
+  sahifalar yorliqlari, tabel qismida "Итого" va klaviatura (Insert, Ctrl+Delete), formalarda surat, hisobot
+  diagrammalari (bar / line / pie), filtrda "Сегодня / Этот месяц / Этот год".
+- Ierarxik ma'lumotnoma (`hierarchical: true`), dashbordni avtomatik yangilash (`refresh:`).
+
+Savdo (konfiguratsiya, Standart):
+- QQS: soliq rejimi sozlamada (aylanmadan soliq / soddalashtirilgan / umumiy), stavkalar konstantalarda,
+  hujjat qatorlarida "Ставка НДС" va "Сумма НДС", `VatTurnover` registri, "НДС по месяцам".
+- FINSOFT XK "О программе" ma'lumotlari va logotipi; "Счет на оплату" Excel blanki.
+
 ## 0.6.2 (2026-12-01)
 
 - Hisobot: bo'sh natijada va sozlash panelida ortiqcha "null" yozuvi chiqmaydi.
