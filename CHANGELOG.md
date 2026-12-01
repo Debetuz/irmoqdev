@@ -5,6 +5,22 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.10.0 (2026-12-01)
+
+Platforma (patternlar tahlili, `docs/irmoq_kitob_patternlari_tahlil_2026-12-01_1710.html`):
+- Idempotentlik kaliti (B59): `Idempotency-Key` sarlavhasi `POST /catalogs/{name}`, `POST /documents/{name}` va
+  `/hs/*` uchun; kalit va javob yozuv bilan bitta tranzaksiyada; takror so'rov yozmaydi va avvalgi javobni
+  qaytaradi (`Idempotent-Replayed: true`), kalit boshqa so'rov bilan - 422 `idempotency_mismatch`.
+- O'tkazishdan chiqarish izi (B60): o'chirilgan harakat, provodka va yozuvlar nusxasi shu tranzaksiyada
+  `sys_unpost_log` ga (kim, qachon, sabab); admin uchun hujjatning "История" oynasi va `GET /api/v1/unpost-log`;
+  SQLite -> PostgreSQL ko'chirishda ham ko'chadi. DELETE xatti-harakati o'zgarmadi.
+- Maydon formati (B61): `pattern:` (anchorli RE2) va `pattern_message:` (tillar bo'yicha) - API, import va
+  skriptda tekshiriladi, UI saqlashdan oldin ham tekshiradi; bazadagi eski qiymatlar o'qiladi.
+- Patternlar daftari `docs/PATTERNS.md` (B62).
+
+Savdo 1.0.1: kontragentda alohida `ИНН` (9 raqam) va yangi `ПИНФЛ` (14 raqam), ikkalasi ixtiyoriy va
+formati tekshiriladi; sayt buyurtmasida xaridor ИНН yoki ПИНФЛ bo'yicha topiladi.
+
 ## 0.9.0 (2026-12-01)
 
 Platforma:
