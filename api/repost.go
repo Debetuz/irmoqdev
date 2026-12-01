@@ -30,7 +30,7 @@ import (
 
 const (
 	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan
-	settingRepostQueue  = "repost_queue"  // JSON navbat; bo'sh — navbat yo'q
+	settingRepostQueue  = "repost_queue"              // JSON navbat; bo'sh — navbat yo'q
 )
 
 type repostItem struct {

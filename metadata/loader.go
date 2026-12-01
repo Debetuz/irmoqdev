@@ -117,13 +117,13 @@ type rawDocument struct {
 	Script            string                       `yaml:"script"`              // fayl yo'li (root'ga nisbatan)
 	ScriptInline      string                       `yaml:"script_inline"`       // yoki bevosita matn
 	BasedOn           []rawBasedOn                 `yaml:"based_on"`
-	ListTotals        []string                     `yaml:"list_totals"` // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
+	ListTotals        []string                     `yaml:"list_totals"`   // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
 	ClosesPeriod      bool                         `yaml:"closes_period"` // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
-	OnChange          map[string]string            `yaml:"on_change"`   // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
-	States            []string                     `yaml:"states"`      // §10.1, State Machine — birinchisi = boshlang'ich holat
-	Numbering         *rawNumbering                `yaml:"numbering"`   // hujjat raqami (2026-09-17), qarang numbering.go
-	Form              *rawForm                     `yaml:"form"`        // forma joylashuvi (2026-09-18), qarang form.go
-	PrintForms        []rawPrintForm               `yaml:"print_forms"` // bosma shakllar (2026-09-18), qarang printform.go
+	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
+	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
+	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
+	Form              *rawForm                     `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
+	PrintForms        []rawPrintForm               `yaml:"print_forms"`   // bosma shakllar (2026-09-18), qarang printform.go
 }
 
 // rawNumbering — `numbering:` bo'limi. Length 0 bo'lsa standart qiymat
