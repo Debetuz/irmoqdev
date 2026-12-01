@@ -149,6 +149,11 @@ Savdo konfiguratsiyasi:
   - [x] B51c. Sxema (YAML) barqarorligi qoidasi: kalit/turi olib tashlanmaydi, faqat eskiradi (ogohlantirish + avtomatik moslashtirish); buzuvchi o'zgarish faqat MAJOR versiyada (AGENTS.md qoidasi).
   - [x] B51d. Moslik testlari: oldingi relizlarning (v0.7.0 dan boshlab) Savdo konfiguratsiyasi va namunaviy bazasi har yangi platformada ochilishi va o'tkazishi CI testida (saqlangan namuna bazalar).
   - [x] B51e. B48 `pack` bilan: yangi `irmoq.exe` mavjud konfiguratsiyani Go'siz qayta qadoqlaydi (yangi platforma + eski konfiguratsiya = yangi Savdo.exe).
+- [ ] B52. `[M: Opus, Fable]` Tengo uchun sintaks-yordamchi va avtoto'ldirish (OneBase "Синтакс-помощник DSL", `internal/dsl/langref` namunasi): yagona til ma'lumotnomasi (global'lar har kontekstda - o'tkazish, ishlov, asosida kiritish, on_change, HTTP servis, mapping; Decimal metodlari; Tengo builtin'lari), to'liqlik testi (kodda qo'shilgan har global tavsiflangan bo'lishi shart), Konfiguratorda Monaco avtoto'ldirish, hover va sxema obyektlari (`movements.<Registr>`, `catalogs.<Nom>`). Ibrohim so'rovi 2026-12-01.
+- [ ] B53. `[L: Opus, Fable; Sonnet EMAS]` Veb-otladchik (OneBase "Веб-отладчик DSL"): Konfiguratorda to'xtash nuqtalari, qadamlab bajarish, o'zgaruvchilarni ko'rish, shartli to'xtash nuqtalari.
+- [ ] B54. `[M: Opus, Fable]` Konfiguratsiya versiyalari tarixi (OneBase "История версий конфигурации"): Konfiguratorda har saqlashda surat, ikki versiyani solishtirish, qaytarish (rollback yangi versiya yaratadi).
+- [ ] B55. `[L: Opus, Fable; Sonnet EMAS]` Tashqi kontur (OneBase `extform`): mijozga xos bosma shakl, hisobot va ishlovni asosiy konfiguratsiyaga tegmasdan bazaga yuklash (admin), o'chirish, boshqa bazaga ko'chirish - yangilashda birlashtirish muammosisiz doработка.
+- [ ] B56. `[L: Opus, Fable; Sonnet EMAS]` Konfigurator ichida SI yordamchi (OneBase "ИИ-помощник в конфигураторе"): so'z bilan tavsifdan YAML/Tengo o'zgarishi, diff ko'rinishi, fayllarni tanlab qabul qilish, yozishdan oldin avtomatik tekshiruv (model va kalit sozlamasi bilan).
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
 ## Jurnal
