@@ -103,6 +103,25 @@ go build ./... && go vet ./... && go test -count=1 -p 1 ./...
 
 PostgreSQL integrasion testlari `IRMOQ_TEST_DATABASE_URL` berilsa işlaydi, aks holda ötkazib yuboriladi.
 
+## Ilhom manbalari va minnatdorçilik
+
+IRMOQ ikki manbadan ilhomlangan:
+
+- **1S:Predpriyatiye** - metamaʼlumotlar modeli (maʼlumotnoma, hujjat, registrlar, hisoblar rejasi,
+  ötkaziş, jamlanmalar), sörov tilidagi virtual jadvallar, kengaytmalar.
+- **[OneBase](https://github.com/ivanarama/onebase)** (Ivan Titov, MIT lisenziyasi) - Goda 1S
+  ğoyalarini oçiq qayta quriş. IRMOQning köp yeçimlari OneBase namunasida qilingan: registr
+  jamlanmalari, xato hisoboti, şakl va hisobot konstruktorlari, naşr qatlamlari va boşqalar.
+  Kod OneBasedan köçirilmagan, IRMOQda hammasi qaytadan yozilgan. Ğoyalar uçun muallifga katta rahmat.
+
+IRMOQning OneBasedan farqi:
+
+| | OneBase | IRMOQ |
+|---|---|---|
+| Mijozga yetkaziş | platforma (`onebase.exe`) + konfigurasiya papkasi yoki bazasi | bitta `.exe`: platforma va konfigurasiya içida, dastur nomi va versiyasi bilan |
+| Skript tili | rus tilidagi DSL (1S uslubida) | inglizça [Tengo](https://github.com/d5/tengo): SI agentlar maxsus örgatilmasdan yozadi |
+| Möljal | 1Sdan ötiş, MDH bozori | SI agent bilan yoziş (`AGENTS.md`), Özbekiston: BHMS 21, QQS rejimlari, özbek kirill va yangi lotin interfeysi |
+
 ## Lisenziya
 
 [MIT](LICENSE) © 2026 FINSOFT XK. Platformani bepul işlatiş, özgartiriş, tarqatiş va uning ustida dastur
