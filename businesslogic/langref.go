@@ -1,0 +1,146 @@
+package businesslogic
+
+// Tengo skriptlari uchun yagona til ma'lumotnomasi (B52, 2026-12-01; OneBase "Синтакс-помощник DSL",
+// `internal/dsl/langref` namunasi). Konfiguratorda avtoto'ldirish, hover va yordam shu ro'yxatdan quriladi.
+// To'liqlik testi (langref_test.go) skriptga kodda qo'shiladigan har global shu yerda tavsiflanganini tekshiradi:
+// yangi global qo'shsangiz - shu yerga ham yozing.
+
+// LangItem - global, metod, Tengo builtin yoki kalit so'z.
+type LangItem struct {
+	Name      string            `json:"name"`
+	Kind      string            `json:"kind"`            // global | method | builtin | keyword
+	Owner     string            `json:"owner,omitempty"` // metod egasi: "decimal", "movements", "catalogs", ...
+	Contexts  []string          `json:"contexts,omitempty"`
+	Signature string            `json:"signature,omitempty"`
+	Doc       map[string]string `json:"doc,omitempty"` // til -> matn (ru, uz-Cyrl; qolganlari ru ga tushadi)
+}
+
+// Skript kontekstlari: qaysi skriptda qaysi global bor.
+const (
+	CtxPosting   = "posting"   // hujjatni o'tkazish (script_inline, document_extension)
+	CtxFill      = "fill"      // asosida kiritish (based_on)
+	CtxOnChange  = "on_change" // forma maydoni o'zgarganda
+	CtxProcessor = "processor" // ishlov, reglament ishi, yangilash ishlovchisi
+	CtxHTTP      = "http"      // HTTP servis
+	CtxMapping   = "mapping"   // hisoblar rejasi tarjimasi
+	CtxFormula   = "formula"   // hisob-kitob turi formulasi (ПВР)
+)
+
+var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula}
+
+func doc(ru, uz string) map[string]string { return map[string]string{"ru": ru, "uz-Cyrl": uz} }
+
+// LangRef - ma'lumotnoma (tartib - ko'rsatish tartibi).
+var LangRef = []LangItem{
+	// --- Hujjatni o'tkazish ---
+	{Name: "movements", Kind: "global", Contexts: []string{CtxPosting}, Signature: "movements.<Регистр>.add({измерения, ресурсы, movement_kind})",
+		Doc: doc("Движения регистра накопления. movement_kind: \"receipt\" (приход) или \"expense\" (расход). Регистр должен быть в post_registers документа.",
+			"Жамғариш регистри ҳаракатлари. movement_kind: \"receipt\" (кирим) ёки \"expense\" (чиқим). Регистр ҳужжатнинг post_registers ида бўлиши шарт.")},
+	{Name: "entries", Kind: "global", Contexts: []string{CtxPosting}, Signature: "entries.<РегистрБухгалтерии>.add({debit, credit, subconto_dt, subconto_ct, ресурсы})",
+		Doc: doc("Проводки регистра бухгалтерии (дебет и кредит - код или имя счета).", "Бухгалтерия регистри проводкалари (дебет ва кредит - ҳисоб коди ёки номи).")},
+	{Name: "records", Kind: "global", Contexts: []string{CtxPosting}, Signature: "records.<РегистрСведений>.add({измерения, ресурсы})",
+		Doc: doc("Записи регистра сведений, подчиненного регистратору (recorder: true).", "Регистраторга бўйсунувчи маълумот регистри ёзувлари (recorder: true).")},
+	{Name: "calculations", Kind: "global", Contexts: []string{CtxPosting}, Signature: "calculations.<РегистрРасчета>.add({calculation_type, period_start, period_end, ...}) / .evaluate(тип, input)",
+		Doc: doc("Записи регистра расчета и вычисление формулы вида расчета.", "Ҳисоб-китоб регистри ёзувлари ва ҳисоб-китоб тури формуласини ҳисоблаш.")},
+	{Name: "balances", Kind: "global", Contexts: []string{CtxPosting}, Signature: "balances.<Регистр>.get({измерения}[, дата]) / .list({фильтр})",
+		Doc: doc("Остатки регистра накопления (с блокировкой и повторной проверкой при проведении).", "Жамғариш регистри қолдиқлари (ўтказишда қулф ва қайта текширув билан).")},
+	{Name: "ledger_balances", Kind: "global", Contexts: []string{CtxPosting}, Signature: "ledger_balances.<РегистрБухгалтерии>.get({account})",
+		Doc: doc("Остаток по счету: <ресурс> (дебет минус кредит), <ресурс>_debit, <ресурс>_credit.", "Ҳисоб қолдиғи: <ресурс> (дебет минус кредит), <ресурс>_debit, <ресурс>_credit.")},
+	{Name: "header", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange}, Signature: "header.<поле>",
+		Doc: doc("Реквизиты шапки документа (decimal - строкой: decimal(header.x)).", "Ҳужжат шапкаси реквизитлари (decimal - матн: decimal(header.x)).")},
+	{Name: "prefetch", Kind: "global", Contexts: []string{CtxPosting}, Signature: "prefetch",
+		Doc: doc("Заранее прочитанные остатки (устаревший способ; используйте balances.<Регистр>.get).", "Олдиндан ўқилган қолдиқлар (эски усул; balances.<Регистр>.get ишлатинг).")},
+	{Name: "operative", Kind: "global", Contexts: []string{CtxPosting}, Signature: "operative",
+		Doc: doc("true - оперативное проведение (дата документа = сегодня): контролируйте остатки.", "true - оператив ўтказиш (ҳужжат санаси = бугун): қолдиқни назорат қилинг.")},
+	{Name: "document_id", Kind: "global", Contexts: []string{CtxPosting}, Signature: "document_id",
+		Doc: doc("Идентификатор проводимого документа.", "Ўтказилаётган ҳужжат идентификатори.")},
+	{Name: "period", Kind: "global", Contexts: []string{CtxPosting}, Signature: "period",
+		Doc: doc("Дата проведения (RFC3339).", "Ўтказиш санаси (RFC3339).")},
+	{Name: "doc_movements", Kind: "global", Contexts: []string{CtxPosting}, Signature: "doc_movements.<Регистр>",
+		Doc: doc("Только в расширении документа: движения, уже записанные основным скриптом.", "Фақат ҳужжат кенгайтмасида: асосий скрипт ёзган ҳаракатлар.")},
+
+	// --- Asosida kiritish ---
+	{Name: "source", Kind: "global", Contexts: []string{CtxFill}, Signature: "source.<поле>, source.id",
+		Doc: doc("Документ-основание: шапка и id; табличные части - глобалами по имени.", "Асос ҳужжат: шапка ва id; жадвал қисмлари - номи бўйича глобал.")},
+	{Name: "fill", Kind: "global", Contexts: []string{CtxFill}, Signature: "fill.header.set({...}) / fill.<ТабличнаяЧасть>.add({...})",
+		Doc: doc("Заполнение нового документа (в базу ничего не пишется).", "Янги ҳужжатни тўлдириш (базага ҳеч нарса ёзилмайди).")},
+
+	// --- Forma maydoni o'zgarganda ---
+	{Name: "row", Kind: "global", Contexts: []string{CtxOnChange}, Signature: "row.<поле>",
+		Doc: doc("Текущая строка табличной части.", "Жадвал қисмининг жорий қатори.")},
+	{Name: "set_header", Kind: "global", Contexts: []string{CtxOnChange}, Signature: "set_header({поле: значение})",
+		Doc: doc("Установить реквизиты шапки в форме.", "Формада шапка реквизитларини ўрнатиш.")},
+	{Name: "set_row", Kind: "global", Contexts: []string{CtxOnChange}, Signature: "set_row({поле: значение})",
+		Doc: doc("Установить поля текущей строки.", "Жорий қатор майдонларини ўрнатиш.")},
+
+	// --- Ishlov ---
+	{Name: "params", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "params.<параметр>",
+		Doc: doc("Параметры обработки.", "Ишлов параметрлари.")},
+	{Name: "catalogs", Kind: "global", Contexts: []string{CtxProcessor, CtxHTTP}, Signature: "catalogs.<Справочник>.add({...}) / .set(id, {...})",
+		Doc: doc("Создание и изменение элементов справочника (записывается одной транзакцией после скрипта).", "Маълумотнома элементларини яратиш ва ўзгартириш (скриптдан кейин битта транзакцияда ёзилади).")},
+	{Name: "log", Kind: "global", Contexts: []string{CtxProcessor, CtxHTTP}, Signature: "log(значение, ...)",
+		Doc: doc("Сообщение в результат обработки (журнал).", "Ишлов натижасига хабар (журнал).")},
+
+	// --- HTTP servis ---
+	{Name: "request", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "request.method, .path, .params, .query, .body, .user",
+		Doc: doc("Входящий HTTP-запрос.", "Кирувчи HTTP сўров.")},
+	{Name: "respond", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "respond(статус[, тело])",
+		Doc: doc("Ответ HTTP-сервиса.", "HTTP сервис жавоби.")},
+	{Name: "documents", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "documents.<Документ>.add({header: {...}, sections: {...}})",
+		Doc: doc("Создание документа из HTTP-сервиса (через буфер, одной транзакцией).", "HTTP сервисдан ҳужжат яратиш (буфер орқали, битта транзакцияда).")},
+
+	// --- Mapping ---
+	{Name: "entry", Kind: "global", Contexts: []string{CtxMapping}, Signature: "entry.<поле>",
+		Doc: doc("Исходная проводка для перевода в другой план счетов.", "Бошқа ҳисоблар режасига ўгириладиган асл проводка.")},
+	{Name: "emit", Kind: "global", Contexts: []string{CtxMapping}, Signature: "emit({debit, credit, ...})",
+		Doc: doc("Выдать переведенную проводку (можно несколько).", "Ўгирилган проводкани бериш (бир нечта бўлиши мумкин).")},
+
+	// --- Hisob-kitob turi formulasi ---
+	{Name: "input", Kind: "global", Contexts: []string{CtxFormula}, Signature: "input.<поле>",
+		Doc: doc("Входные данные формулы вида расчета (decimal - строкой).", "Ҳисоб-китоб тури формуласининг кирувчи маълумотлари (decimal - матн).")},
+	{Name: "result", Kind: "global", Contexts: []string{CtxFormula}, Signature: "result.<ресурс> = значение",
+		Doc: doc("Результат формулы: заполните ресурсы.", "Формула натижаси: ресурсларни тўлдиринг.")},
+
+	// --- Umumiy ---
+	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
+		Doc: doc("Запрос на языке запросов IRMOQ (только чтение). Для контроля остатков - balances, не query.", "IRMOQ сўров тилида сўров (фақат ўқиш). Қолдиқ назорати учун - balances, query эмас.")},
+	{Name: "decimal", Kind: "global", Contexts: allCtx, Signature: "decimal(\"10.50\")",
+		Doc: doc("Точное число. Деньги и количества - только decimal (не float). Операторы: + - * /, слева decimal.", "Аниқ сон. Пул ва миқдор - фақат decimal (float эмас). Операторлар: + - * /, чапда decimal.")},
+	{Name: "reject", Kind: "global", Contexts: allCtx, Signature: "reject(\"сообщение\")",
+		Doc: doc("Отказ: операция прерывается, сообщение показывается пользователю.", "Рад этиш: амал тўхтайди, хабар фойдаланувчига кўрсатилади.")},
+	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor}, Signature: "constants.<константа>",
+		Doc: doc("Значения констант конфигурации.", "Конфигурация константалари қийматлари.")},
+
+	// --- Metodlar ---
+	{Name: "neg", Kind: "method", Owner: "decimal", Signature: ".neg()", Doc: doc("Смена знака (унарного минуса для decimal нет).", "Ишорани алмаштириш (decimal учун унар минус йўқ).")},
+	{Name: "round", Kind: "method", Owner: "decimal", Signature: ".round(n)", Doc: doc("Округление до n знаков.", "n хонагача яхлитлаш.")},
+	{Name: "is_zero", Kind: "method", Owner: "decimal", Signature: ".is_zero()", Doc: doc("Равно ли нулю.", "Нолга тенгми.")},
+	{Name: "cmp", Kind: "method", Owner: "decimal", Signature: ".cmp(b)", Doc: doc("Сравнение: -1, 0, 1.", "Солиштириш: -1, 0, 1.")},
+	{Name: "run", Kind: "method", Owner: "query", Signature: "query.run(текст, параметры)", Doc: doc("Выполнить запрос; строки - карты по именам колонок.", "Сўровни бажариш; қаторлар - устун номлари бўйича карта.")},
+	{Name: "add", Kind: "method", Owner: "movements", Signature: ".add({...})", Doc: doc("Добавить движение.", "Ҳаракат қўшиш.")},
+	{Name: "add", Kind: "method", Owner: "entries", Signature: ".add({debit, credit, ...})", Doc: doc("Добавить проводку.", "Проводка қўшиш.")},
+	{Name: "add", Kind: "method", Owner: "records", Signature: ".add({...})", Doc: doc("Добавить запись.", "Ёзув қўшиш.")},
+	{Name: "add", Kind: "method", Owner: "calculations", Signature: ".add({calculation_type, period_start, period_end, ...})", Doc: doc("Добавить запись расчета.", "Ҳисоб-китоб ёзуви қўшиш.")},
+	{Name: "evaluate", Kind: "method", Owner: "calculations", Signature: ".evaluate(тип, input)", Doc: doc("Вычислить формулу вида расчета.", "Ҳисоб-китоб тури формуласини ҳисоблаш.")},
+	{Name: "get", Kind: "method", Owner: "balances", Signature: ".get({измерения}[, дата])", Doc: doc("Остаток по ключу (каждый ресурс - decimal).", "Калит бўйича қолдиқ (ҳар ресурс - decimal).")},
+	{Name: "list", Kind: "method", Owner: "balances", Signature: ".list({фильтр})", Doc: doc("Остатки по части измерений.", "Ўлчовларнинг бир қисми бўйича қолдиқлар.")},
+	{Name: "get", Kind: "method", Owner: "ledger_balances", Signature: ".get({account})", Doc: doc("Остаток по счету.", "Ҳисоб бўйича қолдиқ.")},
+	{Name: "add", Kind: "method", Owner: "catalogs", Signature: ".add({...})", Doc: doc("Создать элемент (все реквизиты).", "Элемент яратиш (барча реквизитлар).")},
+	{Name: "set", Kind: "method", Owner: "catalogs", Signature: ".set(id, {...})", Doc: doc("Изменить реквизиты элемента.", "Элемент реквизитларини ўзгартириш.")},
+	{Name: "add", Kind: "method", Owner: "documents", Signature: ".add({header: {...}, sections: {...}})", Doc: doc("Создать документ (через буфер).", "Ҳужжат яратиш (буфер орқали).")},
+
+	// --- Tengo builtin'lari ---
+	{Name: "len", Kind: "builtin", Signature: "len(x)", Doc: doc("Длина строки, массива, карты.", "Матн, массив, карта узунлиги.")},
+	{Name: "append", Kind: "builtin", Signature: "append(массив, элемент, ...)", Doc: doc("Добавить в массив (возвращает новый).", "Массивга қўшиш (янгисини қайтаради).")},
+	{Name: "string", Kind: "builtin", Signature: "string(x)", Doc: doc("Преобразовать в строку.", "Матнга айлантириш.")},
+	{Name: "int", Kind: "builtin", Signature: "int(x)", Doc: doc("Целое число (не для денег).", "Бутун сон (пул учун эмас).")},
+	{Name: "bool", Kind: "builtin", Signature: "bool(x)", Doc: doc("Логическое значение.", "Мантиқий қиймат.")},
+	{Name: "is_undefined", Kind: "builtin", Signature: "is_undefined(x)", Doc: doc("Значение не задано.", "Қиймат берилмаган.")},
+	{Name: "type_name", Kind: "builtin", Signature: "type_name(x)", Doc: doc("Имя типа.", "Тур номи.")},
+	{Name: "copy", Kind: "builtin", Signature: "copy(x)", Doc: doc("Копия значения.", "Қиймат нусхаси.")},
+	{Name: "delete", Kind: "builtin", Signature: "delete(карта, ключ)", Doc: doc("Удалить ключ из карты.", "Картадан калитни ўчириш.")},
+	{Name: "format", Kind: "builtin", Signature: "format(шаблон, ...)", Doc: doc("Форматирование строки.", "Матнни форматлаш.")},
+}
+
+// TengoKeywords - Tengo kalit so'zlari.
+var TengoKeywords = []string{"func", "if", "else", "for", "in", "return", "break", "continue", "import", "export", "true", "false", "undefined", "error", "var", "const"}

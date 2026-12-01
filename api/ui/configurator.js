@@ -637,6 +637,7 @@ function loadMonaco() {
       registerTengoLanguage();
       registerQueryLanguage();
       registerQueryCompletion();
+      registerTengoCompletion();
       resolve(window.monaco);
     }, reject);
   });
@@ -845,6 +846,108 @@ function registerQueryCompletion() {
       return { suggestions: items };
     },
   });
+}
+
+// Tengo avtoto'ldirish va hover (B52, OneBase "Синтакс-помощник DSL"): ma'lumotnoma serverdan
+// (GET /api/v1/configurator/langref - businesslogic.LangRef va sxema nomlari). .tengo fayllarda va YAML ichidagi
+// `script_inline: |` / `*script: |` bloklarida ishlaydi. Kontekst fayldagi `kind:` dan aniqlanadi.
+let langRefPromise = null;
+function loadLangRef() {
+  if (!langRefPromise) langRefPromise = api("GET", "/api/v1/configurator/langref").catch(() => ({ items: [], keywords: [], schema: {} }));
+  return langRefPromise;
+}
+
+function tengoContexts(text) {
+  const m = /^kind:\s*(\w+)/m.exec(text);
+  switch (m && m[1]) {
+    case "document": return ["posting", "fill", "on_change"];
+    case "document_extension": return ["posting"];
+    case "processor": case "scheduled_job": case "update_handler": return ["processor"];
+    case "http_service": return ["http"];
+    case "chart_of_accounts_mapping": return ["mapping"];
+    case "chart_of_calculations": return ["formula"];
+  }
+  return null; // .tengo modul yoki noma'lum - hammasi
+}
+
+// inScriptBlock - YAML'da kursor `...script...: |` blokining ichidami.
+function inScriptBlock(model, lineNo) {
+  const ind = (s) => s.length - s.trimStart().length;
+  const cur = model.getLineContent(lineNo);
+  let curInd = cur.trim() ? ind(cur) : Infinity;
+  for (let i = lineNo - 1; i >= 1; i--) {
+    const l = model.getLineContent(i);
+    if (!l.trim()) continue;
+    if (ind(l) < curInd) {
+      if (/\w*script\w*:\s*[|>][-+]?\s*$/.test(l)) return true;
+      curInd = ind(l);
+      if (curInd === 0) return false;
+    }
+  }
+  return false;
+}
+
+function langDoc(it) {
+  const d = it.doc || {};
+  return d[i18n.lang] || d["uz-Cyrl"] && i18n.lang.startsWith("uz") && d["uz-Cyrl"] || d.ru || "";
+}
+
+function registerTengoCompletion() {
+  const K = monaco.languages.CompletionItemKind;
+  const provider = {
+    triggerCharacters: ["."],
+    provideCompletionItems: async (model, position) => {
+      const lang = model.getLanguageId();
+      if (lang === "yaml" && !inScriptBlock(model, position.lineNumber)) return { suggestions: [] };
+      const ref = await loadLangRef();
+      const line = model.getValueInRange({ startLineNumber: position.lineNumber, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });
+      const word = model.getWordUntilPosition(position);
+      const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+      const items = [];
+      const item = (it, label, insert) => ({ label, kind: it.kind === "method" ? K.Method : it.kind === "builtin" ? K.Function : K.Variable,
+        detail: it.signature, documentation: { value: langDoc(it) }, insertText: insert, range });
+      // `ns.Obyekt.` - shu global metodlari.
+      let m = /\b(\w+)\.(\w+)\.\w*$/.exec(line);
+      if (m && (ref.schema[m[1]] || []).includes(m[2])) {
+        for (const it of ref.items) if (it.kind === "method" && it.owner === m[1]) items.push(item(it, it.name, it.name + "("));
+        return { suggestions: items };
+      }
+      // `ns.` - sxema obyektlari yoki metodlar (decimal, query).
+      m = /\b(\w+)\.\w*$/.exec(line);
+      if (m) {
+        const objs = ref.schema[m[1]] || [];
+        for (const n of objs) items.push({ label: n, kind: K.Struct, detail: m[1] + "." + n, insertText: n, range });
+        // Sxema obyektli global'da (movements.<Registr>) metod obyekt nomidan keyin keladi.
+        if (!objs.length) for (const it of ref.items) if (it.kind === "method" && it.owner === m[1]) items.push(item(it, it.name, it.name + "("));
+        if (!items.length) for (const it of ref.items) if (it.kind === "method" && it.owner === "decimal") items.push(item(it, it.name, it.name + "("));
+        return { suggestions: items };
+      }
+      const ctx = tengoContexts(model.getValue());
+      for (const it of ref.items) {
+        if (it.kind === "global" && (!ctx || !it.contexts || it.contexts.some((c) => ctx.includes(c)))) items.push(item(it, it.name, it.name));
+        if (it.kind === "builtin") items.push(item(it, it.name, it.name + "("));
+      }
+      for (const k of ref.keywords) items.push({ label: k, kind: K.Keyword, insertText: k, range });
+      return { suggestions: items };
+    },
+  };
+  const hover = {
+    provideHover: async (model, position) => {
+      const w = model.getWordAtPosition(position);
+      if (!w) return null;
+      if (model.getLanguageId() === "yaml" && !inScriptBlock(model, position.lineNumber)) return null;
+      const ref = await loadLangRef();
+      const before = model.getLineContent(position.lineNumber).slice(0, w.startColumn - 1);
+      const owner = (/(\w+)\.(?:\w+\.)?$/.exec(before) || [])[1];
+      const it = ref.items.find((x) => x.name === w.word && (x.kind !== "method" || x.owner === owner)) || ref.items.find((x) => x.name === w.word);
+      if (!it) return null;
+      return { contents: [{ value: "**" + it.signature + "**" }, { value: langDoc(it) }] };
+    },
+  };
+  for (const id of ["tengo", "yaml"]) {
+    monaco.languages.registerCompletionItemProvider(id, provider);
+    monaco.languages.registerHoverProvider(id, hover);
+  }
 }
 
 function languageFor(path) {

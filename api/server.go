@@ -129,6 +129,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/query/schema", s.withAuth(s.handleQuerySchema))
 	mux.HandleFunc("POST /api/v1/configurator/reload", s.withAuth(s.handleConfiguratorReload))
 	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack)) // B48d
+	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))        // B52: Tengo ma'lumotnomasi
 	// Interfeys tillari (2026-09-19) — autentifikatsiyasiz: parol so'rovi ham tarjima qilinadi.
 	mux.HandleFunc("GET /api/v1/i18n", s.handleI18nIndex)
 	mux.HandleFunc("GET /api/v1/i18n/{file}", s.handleI18nCatalog)
