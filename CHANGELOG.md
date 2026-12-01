@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.11.1 (2026-12-01)
+
+Tuzatish:
+- Yuqori qism bitta qatorda (B63, Zavod Control uslubi): dastur nomi, "Главная" va ochiq formalar (ixcham yorliqlar),
+  o'ngda qidiruv, mavzu, "Система", eng o'ngda masshtab. 0.11.0 dagi ikki qatorli variant o'rniga. Versiya dastur nomi
+  ustidagi izohda; tor ekranda faol forma ko'rinish sohasiga suriladi.
+
 ## 0.11.0 (2026-12-01)
 
 Platforma:
