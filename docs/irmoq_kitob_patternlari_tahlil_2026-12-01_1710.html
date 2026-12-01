@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ - 5 та китоб паттернлари бўйича таҳлил ва таклифлар</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --line: #e2e5ea;
+    --blue: #2f6fed; --blue-bg: #e9f0fe; --green: #1f8a4c; --green-bg: #e6f5ec;
+    --amber: #b7791f; --amber-bg: #fdf3e1; --red: #c0392b; --red-bg: #fdecea; --violet: #7a4fd0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  p { margin: 8px 0; }
+  .lead { color: var(--muted); font-size: 16px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card b { display: block; font-size: 28px; line-height: 1.1; }
+  .card span { color: var(--muted); font-size: 13px; }
+  .card.g b { color: var(--green); } .card.a b { color: var(--amber); } .card.r b { color: var(--red); } .card.bl b { color: var(--blue); }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
+  .note { background: var(--blue-bg); border-left: 4px solid var(--blue); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .warn { background: var(--amber-bg); border-left: 4px solid var(--amber); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f0f2f5; font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 13px; background: #f0f2f5; padding: 1px 5px; border-radius: 4px; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .ok { background: var(--green-bg); color: var(--green); }
+  .part { background: var(--amber-bg); color: var(--amber); }
+  .no { background: var(--red-bg); color: var(--red); }
+  .pri { background: #ede7fb; color: var(--violet); }
+  figure { margin: 18px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+  .prop { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .prop h3 { margin-top: 0; }
+  .prop dl { display: grid; grid-template-columns: 170px 1fr; gap: 4px 14px; margin: 10px 0 0; }
+  .prop dt { color: var(--muted); }
+  .prop dd { margin: 0; }
+  ol li, ul li { margin: 3px 0; }
+  .toc { columns: 2; font-size: 14px; }
+  @media (max-width: 720px) { .toc { columns: 1; } .prop dl { grid-template-columns: 1fr; } }
+  @media print { body { background: #fff; } h2 { break-before: auto; } figure, .prop, table { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<p class="meta">IRMOQ 0.9.0 · таҳлил санаси 01.12.2026 · манба: <code>docs/book-patterns-guide.md</code></p>
+<h1>IRMOQ - 5 та китоб паттернлари бўйича таҳлил ва таклифлар</h1>
+<p class="lead">Лойиҳа Фаулер (PoEAA ва Analysis Patterns), Эванс (DDD), Хоп ва Вульф (EIP), Клеппман (DDIA) ва Фридл (регуляр ифодалар) китобларидаги паттернлар билан солиштирилди. Ҳар бир хулоса код файли ва уни текширадиган тест билан кўрсатилган. Охирида 8 та таклиф муҳимлик тартибида берилган.</p>
+
+<div class="cards">
+  <div class="card bl"><b>27</b><span>паттерн текширилди</span></div>
+  <div class="card g"><b>20</b><span>тўлиқ бор ва тест билан ҳимояланган</span></div>
+  <div class="card a"><b>5</b><span>қисман бор</span></div>
+  <div class="card r"><b>2</b><span>йўқ (ҳозирча керак бўлмаган)</span></div>
+</div>
+
+<div class="note"><b>Қисқа хулоса.</b> IRMOQ'нинг ядроси бу китобларнинг энг муҳим талабларига жавоб беради. Пул фақат аниқ ўнли сон, ўтказиш битта транзакцияда, ҳаракатлар ўзгармас ёзувлар, қолдиқ ёзувлардан ҳисобланади ва жамланмалар сверка билан текширилади. Схема ўзгариши эски базани бузмайди. Заиф жойлар ичкарида эмас, ташқи дунё билан чегарада: такрор келган сўров (идемпотентлик), ташқарига юбориладиган хабар (outbox), ўтказишдан чиқаришнинг изи ва ташқи маълумотни текшириш (СТИР, ҳисоб рақами).</div>
+
+<p><b>Мундарижа</b></p>
+<ol class="toc">
+  <li><a href="#map">IRMOQ қатламлари ва паттернлар (схема)</a></li>
+  <li><a href="#table">Паттернлар жадвали: бор, қисман, йўқ</a></li>
+  <li><a href="#books">Китоблар бўйича таҳлил</a></li>
+  <li><a href="#props">Таклифлар (8 та)</a></li>
+  <li><a href="#flows">Таклифлар схемаларда</a></li>
+  <li><a href="#process">Иш тартиби: паттернлар дафтари</a></li>
+  <li><a href="#decisions">Сиздан керакли қарорлар</a></li>
+</ol>
+
+<!-- ======================================================================= -->
+<h2 id="map">1. IRMOQ қатламлари ва паттернлар</h2>
+<p>Ҳар қатламда қайси паттерн ишлаётгани. Яшил - бор, сариқ - қисман, қизил - йўқ.</p>
+
+<figure>
+<svg viewBox="0 0 1000 560" role="img" aria-label="IRMOQ қатламлари ва паттернлар">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#98a2b3"/></marker>
+  </defs>
+  <!-- external world -->
+  <rect x="10" y="20" width="180" height="520" rx="10" fill="#fdf3e1" stroke="#e8c88a"/>
+  <text x="100" y="46" text-anchor="middle" font-size="15" font-weight="700" fill="#8a5a12">Ташқи дунё</text>
+  <g font-size="13" fill="#5b4a2b">
+    <rect x="26" y="66" width="148" height="44" rx="6" fill="#fff" stroke="#e8c88a"/><text x="100" y="93" text-anchor="middle">Браузер (UI)</text>
+    <rect x="26" y="122" width="148" height="44" rx="6" fill="#fff" stroke="#e8c88a"/><text x="100" y="142" text-anchor="middle">Сайт, бот, 1С</text><text x="100" y="158" text-anchor="middle" font-size="11">/hs/ HTTP сервис</text>
+    <rect x="26" y="178" width="148" height="44" rx="6" fill="#fff" stroke="#e8c88a"/><text x="100" y="205" text-anchor="middle">Excel импорт</text>
+    <rect x="26" y="234" width="148" height="44" rx="6" fill="#fff" stroke="#e8c88a"/><text x="100" y="261" text-anchor="middle">ИИ провайдер</text>
+    <rect x="26" y="290" width="148" height="44" rx="6" fill="#fff" stroke="#e8c88a" stroke-dasharray="5 4"/><text x="100" y="310" text-anchor="middle">Банк кўчирмаси</text><text x="100" y="326" text-anchor="middle" font-size="11">(ҳали йўқ)</text>
+    <rect x="26" y="346" width="148" height="44" rx="6" fill="#fff" stroke="#e8c88a" stroke-dasharray="5 4"/><text x="100" y="366" text-anchor="middle">Telegram, webhook</text><text x="100" y="382" text-anchor="middle" font-size="11">(ҳали йўқ)</text>
+  </g>
+  <!-- boundary band -->
+  <rect x="200" y="20" width="160" height="520" rx="10" fill="#fdecea" stroke="#f1b5ad"/>
+  <text x="280" y="46" text-anchor="middle" font-size="15" font-weight="700" fill="#9b1c1c">Чегара</text>
+  <g font-size="12">
+    <rect x="212" y="66" width="136" height="44" rx="6" fill="#e6f5ec" stroke="#9fd3b3"/><text x="280" y="86" text-anchor="middle">Optimistic Lock</text><text x="280" y="101" text-anchor="middle" font-size="11">version, 409</text>
+    <rect x="212" y="122" width="136" height="44" rx="6" fill="#fdf3e1" stroke="#e8c88a"/><text x="280" y="142" text-anchor="middle">Idempotent Receiver</text><text x="280" y="157" text-anchor="middle" font-size="11">қисман</text>
+    <rect x="212" y="178" width="136" height="44" rx="6" fill="#e6f5ec" stroke="#9fd3b3"/><text x="280" y="198" text-anchor="middle">Normalizer</text><text x="280" y="213" text-anchor="middle" font-size="11">калит бўйича</text>
+    <rect x="212" y="234" width="136" height="44" rx="6" fill="#e6f5ec" stroke="#9fd3b3"/><text x="280" y="254" text-anchor="middle">Anti-Corruption</text><text x="280" y="269" text-anchor="middle" font-size="11">internal/llm</text>
+    <rect x="212" y="290" width="136" height="44" rx="6" fill="#fdecea" stroke="#f1b5ad"/><text x="280" y="310" text-anchor="middle">Invalid Message</text><text x="280" y="325" text-anchor="middle" font-size="11">Channel - йўқ</text>
+    <rect x="212" y="346" width="136" height="44" rx="6" fill="#fdecea" stroke="#f1b5ad"/><text x="280" y="366" text-anchor="middle">Outbox</text><text x="280" y="381" text-anchor="middle" font-size="11">йўқ</text>
+    <rect x="212" y="402" width="136" height="44" rx="6" fill="#fdf3e1" stroke="#e8c88a"/><text x="280" y="422" text-anchor="middle">Маълумот текшируви</text><text x="280" y="437" text-anchor="middle" font-size="11">СТИР, ҳисоб - йўқ</text>
+  </g>
+  <!-- core layers -->
+  <g font-size="13">
+    <rect x="380" y="20" width="610" height="80" rx="10" fill="#fff" stroke="#c9d3e6"/>
+    <text x="396" y="44" font-weight="700" font-size="14">api/ - Service Layer</text>
+    <text x="396" y="66" fill="#475467">HTTP қобиқ, рухсатлар (RBAC, RLS), хато кодлари; бизнес-мантиқ бу ерда йўқ</text>
+    <text x="396" y="86" fill="#1f8a4c">✓ Service Layer · ✓ Remote Facade · ✓ Optimistic Offline Lock</text>
+
+    <rect x="380" y="112" width="300" height="130" rx="10" fill="#fff" stroke="#c9d3e6"/>
+    <text x="396" y="136" font-weight="700" font-size="14">posting/ - ўтказиш</text>
+    <text x="396" y="158" fill="#475467">prefetch → скрипт → қулф → текширув</text>
+    <text x="396" y="176" fill="#475467">→ битта транзакцияда ёзиш, Smart Retry</text>
+    <text x="396" y="200" fill="#1f8a4c">✓ Unit of Work · ✓ ACID</text>
+    <text x="396" y="220" fill="#1f8a4c">✓ Pessimistic Lock (тартибли)</text>
+
+    <rect x="690" y="112" width="300" height="130" rx="10" fill="#fff" stroke="#c9d3e6"/>
+    <text x="706" y="136" font-weight="700" font-size="14">document/ - ҳаёт цикли</text>
+    <text x="706" y="158" fill="#475467">Create, Update, Unpost, давр ёпиш</text>
+    <text x="706" y="200" fill="#1f8a4c">✓ Aggregate (сарлавҳа + қаторлар)</text>
+    <text x="706" y="220" fill="#b7791f">◐ Reversal: DELETE, из қолмайди</text>
+
+    <rect x="380" y="254" width="610" height="80" rx="10" fill="#fff" stroke="#c9d3e6"/>
+    <text x="396" y="278" font-weight="700" font-size="14">businesslogic/ - Tengo скриптлари</text>
+    <text x="396" y="300" fill="#475467">movements / entries / records буфери, decimal, reject(), қолдиқ ўқиш</text>
+    <text x="396" y="320" fill="#1f8a4c">✓ Posting Rule · ✓ Transaction Script · ✓ Value Object (Decimal)</text>
+
+    <rect x="380" y="346" width="610" height="80" rx="10" fill="#fff" stroke="#c9d3e6"/>
+    <text x="396" y="370" font-weight="700" font-size="14">metadata/ - YAML схема</text>
+    <text x="396" y="392" fill="#475467">Parse → Link → Finalize; синонимлар 4 тилда; қатламлар (overlay)</text>
+    <text x="396" y="412" fill="#1f8a4c">✓ Metadata Mapping · ✓ Ubiquitous Language · ✓ Bounded Context · ✓ Expand/contract</text>
+
+    <rect x="380" y="438" width="610" height="102" rx="10" fill="#fff" stroke="#c9d3e6"/>
+    <text x="396" y="462" font-weight="700" font-size="14">storage/ - SQLite ва PostgreSQL</text>
+    <text x="396" y="484" fill="#475467">нейтрал контракт, append-only ҳаракатлар, жамланмалар, ҳар ойлик totals</text>
+    <text x="396" y="504" fill="#1f8a4c">✓ Accounting Entry · ✓ Money (DECIMAL + CHECK) · ✓ Derived data + сверка</text>
+    <text x="396" y="524" fill="#b7791f">◐ Money: валюта жуфти йўқ (B58)</text>
+  </g>
+  <line x1="190" y1="88" x2="208" y2="88" stroke="#98a2b3" stroke-width="1.5" marker-end="url(#ar)"/>
+  <line x1="348" y1="88" x2="376" y2="60" stroke="#98a2b3" stroke-width="1.5" marker-end="url(#ar)"/>
+</svg>
+<figcaption>1-схема. Ядро (ўнгда) деярли тўлиқ яшил. Камчиликлар чегара қатламида тўпланган: ташқаридан келган сўров ва ташқарига кетадиган хабар.</figcaption>
+</figure>
+
+<!-- ======================================================================= -->
+<h2 id="table">2. Паттернлар жадвали</h2>
+<p>Ҳар қатор: паттерн, IRMOQ'да қаерда, уни қайси тест ушлаб турибди.</p>
+
+<table>
+<tr><th>Паттерн</th><th>Китоб</th><th>IRMOQ'да</th><th>Текширув (тест)</th><th>Ҳолат</th></tr>
+<tr><td>Unit of Work, ACID</td><td>PoEAA, DDIA</td><td><code>posting/post.go</code>: ҳаракат, проводка, ҳужжат белгиси битта транзакцияда; ишлов ва HTTP сервис буфер орқали</td><td><code>TestIntegration_FullLifecycle</code>, <code>TestIntegration_ScriptReject_422</code></td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Optimistic Offline Lock</td><td>PoEAA</td><td><code>version</code> устуни, <code>storage.ErrStaleState</code> → 409</td><td>эскирган версия билан PUT 409 тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Pessimistic Lock (тартибли)</td><td>PoEAA, DDIA</td><td>advisory lock, калитлар тартиби, қулфдан кейин қайта ўқиш (Smart Retry)</td><td><code>posting/balances_test.go</code>, ledger retry тести</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Money</td><td>PoEAA</td><td>decimal фақат матн; JSON сон рад этилади; SQLite'да кўриниш CHECK; PG <code>NUMERIC</code></td><td><code>decimal_check_test.go</code>, <code>coerce_test.go</code></td><td><span class="chip part">қисман</span> валюта йўқ</td></tr>
+<tr><td>Identity Field</td><td>PoEAA</td><td>UUIDv7 (яратилиш тартибида)</td><td>сахифалаш тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Metadata Mapping</td><td>PoEAA</td><td>YAML → DDL ва API; Go'да мамлакатга хос тип йўқ</td><td>DDL ва loader тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Query Object</td><td>PoEAA</td><td><code>storage.Query</code>, сўров тили (нейтрал режа)</td><td><code>query/exec_test.go</code> (2 база қаторма-қатор)</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Service Layer, Remote Facade</td><td>PoEAA</td><td><code>api/</code> юпқа қобиқ</td><td>API интеграцион тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Transaction Script</td><td>PoEAA</td><td>ҳужжат ўтказиш скрипти (Tengo)</td><td>демо схема сценарийлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Accounting Entry</td><td>Analysis Patterns</td><td>append-only ҳаракатлар; UPDATE таъқиқланган (<code>ErrAppendOnly</code>)</td><td>append-only ҳимоя тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Posting Rule</td><td>Analysis Patterns</td><td>ўтказиш скрипти; ҳисоблар режаси маппинги</td><td><code>mappings_materialize_test.go</code></td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Reversal (сторно)</td><td>Analysis Patterns</td><td>Unpost ҳақиқий DELETE қилади (2026-09-05 онгли қарор), фақат кейинги ҳаракат бўлмаса</td><td><code>TestIntegration_Unpost_BlockedByLaterDocument</code></td><td><span class="chip part">қисман</span> из қолмайди</td></tr>
+<tr><td>Derived data + сверка</td><td>DDIA</td><td><code>totals_*</code>, <code>CheckTotals</code>, <code>RebuildTotals</code>, <code>-totals check</code></td><td><code>TestSQLite_Totals_EqualsOnTheFly</code></td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Ubiquitous Language</td><td>DDD</td><td>инглизча идентификатор + 4 тилда синоним</td><td><code>synonyms_test.go</code>, i18n тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Bounded Context</td><td>DDD</td><td>пакетлар чегараси; асос ва пуллик нашр қатламлари</td><td>import циклсизлиги (компилятор)</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Aggregate</td><td>DDD</td><td>ҳужжат + табел қисмлари битта бутун</td><td><code>document</code> тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Value Object</td><td>DDD</td><td><code>Decimal</code>, <code>LocalizedString</code></td><td>businesslogic тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Anti-Corruption Layer</td><td>DDD</td><td><code>internal/llm</code>; база хатолари нейтрал хатога айланади</td><td><code>llm_test.go</code>, <code>classify</code> тести</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Normalizer</td><td>EIP</td><td>Excel/CSV импорт: "1 234,50", сана форматлари, синоним, калит бўйича</td><td>импорт тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Idempotent Receiver</td><td>EIP, DDIA</td><td>қайта ўтказиш 409; импорт калит бўйича ўтказиб юборади. Янги ҳужжат POST ва <code>/hs/</code> учун йўқ</td><td><code>TestIntegration_DocumentPostTwice_409</code></td><td><span class="chip part">қисман</span></td></tr>
+<tr><td>Invalid Message Channel</td><td>EIP</td><td>импорт хатоси жавобда қайтади, лекин сақланмайди</td><td>-</td><td><span class="chip part">қисман</span></td></tr>
+<tr><td>Dead Letter Channel</td><td>EIP</td><td>регламент ишлари тарихи (охирги 50)</td><td>jobs тестлари</td><td><span class="chip part">қисман</span></td></tr>
+<tr><td>Guaranteed Delivery (Outbox)</td><td>EIP</td><td>ташқарига хабар юбориш йўқ</td><td>-</td><td><span class="chip no">йўқ</span></td></tr>
+<tr><td>Resumable batch</td><td>DDIA</td><td>кетма-кетликни тиклаш навбати (давом эттириш), SQLite → PG битта транзакцияда</td><td>repost тестлари, <code>transfer</code> тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Expand/contract</td><td>DDIA</td><td>миграция фақат қўшади; бузувчи - алоҳида рухсат; формат қадамлари заҳира билан; мослик намуналари</td><td><code>TestCompat_OldReleaseDatabases</code></td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Якорли regex, чизиқли вақт</td><td>Фридл</td><td>Go <code>regexp</code> (RE2) - ҳалокатли ортга қайтиш йўқ; идентификаторлар <code>^...$</code></td><td>loader валидация тестлари</td><td><span class="chip ok">бор</span></td></tr>
+<tr><td>Маълумот форматини текшириш</td><td>Фридл</td><td>СТИР <code>string(20)</code>, формати текширилмайди</td><td>-</td><td><span class="chip no">йўқ</span></td></tr>
+</table>
+
+<!-- ======================================================================= -->
+<h2 id="books">3. Китоблар бўйича таҳлил</h2>
+
+<h3>3.1. Фаулер, PoEAA: ядро тўлиқ мос</h3>
+<p><b>Кучли томонлар.</b> Ўтказиш китобдагидек бутун амал (Unit of Work): скрипт ҳаракатларни хотирада йиғади, база эса фақат транзакция муваффақиятли бўлса ёзади. Бир вақтда икки ходим бир ёзувни ўзгартирса, иккинчиси 409 олади. Пул ҳеч қаерда <code>float</code> эмас, ҳатто HTTP чегарасида JSON сон рад этилади (кўпчилик ERP'да йўқ ҳимоя).</p>
+<p><b>Камчилик.</b> Фаулернинг Money паттерни «сумма + валюта» жуфтидир. IRMOQ'да сумма бор, валюта йўқ. Бу режадаги B58 билан бир хил иш. Валюта қўшилганда уни алоҳида майдон эмас, жуфт сифатида қуриш тавсия этилади (6-таклиф).</p>
+
+<h3>3.2. Фаулер, Analysis Patterns: битта онгли четланиш</h3>
+<p>Accounting Entry китобдагидек: ҳаракат ўзгармас ёзув, қолдиқ ёзувлардан ҳисобланади, UPDATE таъқиқланган. Posting Rule бу ўтказиш скрипти ва ҳисоблар режаси маппинги.</p>
+<div class="warn"><b>Китобдан четланиш:</b> Фаулер хатони ўчириш билан эмас, тескари ёзув (Reversal, сторно) билан тузатишни талаб қилади. IRMOQ'да 2026-09-05 да сиз <b>онгли равишда</b> бошқа йўлни танлагансиз: Unpost ҳаракатларни ҳақиқий DELETE қилади, лекин фақат шу калит бўйича кейинги ҳаракат бўлмаса. Бу қарорни бекор қилишни таклиф қилмайман. Унинг ягона салбий томони шуки, ўчирилган ҳаракатлардан из қолмайди: ким, қачон, қайси суммани ўчирди. 2-таклиф шу изни қўшади ва қарорнинг ўзига тегмайди.</div>
+<p>B57 дан кейин янги вазият пайдо бўлди: ёпилган ойдаги хатони энди Unpost қилиб бўлмайди (тақиқ санаси). 1С'даги каби очиқ ойда тузатувчи ҳужжат керак. Бу ерда Reversal паттерни ўз ўрнида (3-таклиф).</p>
+
+<h3>3.3. Эванс, DDD: тил ва чегаралар яхши</h3>
+<p>Ubiquitous Language IRMOQ'да ўзига хос ҳал қилинган: код, YAML ва скриптда инглизча идентификатор, бухгалтер эса синонимни ўз тилида кўради. Bounded Context пакетлар чегарасида ва асос ҳамда пуллик нашр қатламларида. Anti-Corruption Layer ИИ провайдерлари учун бор (<code>internal/llm</code>): провайдер алмашса, фақат шу пакет ўзгаради.</p>
+<p><b>Камчилик.</b> Банк кўчирмаси, Didox ёки 1С каби ташқи тизимлар билан интеграция ҳали йўқ. Улар пайдо бўлганда ҳар бири учун ACL шаблони керак: ташқи формат ичкарига кирмайди, у ерда нормаллаштирилади (5-таклиф).</p>
+
+<h3>3.4. Хоп ва Вульф, EIP: камчиликлар шу ерда</h3>
+<p>IRMOQ ҳозирча асосан ўзи билан гаплашади, шунинг учун EIP паттернлари кам керак бўлган. Лекин 0.7.0 дан бошлаб <code>/hs/</code> HTTP сервислари бор (сайт, бот, 1С сўров юборади). Бу ерда энг катта хавф бор: тармоқ узилса, ташқи тизим сўровни <b>қайта юборади</b> ва база иккита бир хил ҳужжат олади. Ҳужжатни такрор ўтказиш 409 билан ҳимояланган, лекин янги ҳужжат яратиш ҳимояланмаган (1-таклиф).</p>
+<p>Outbox ва Dead Letter ҳали керак эмас, чунки IRMOQ ташқарига хабар юбормайди. Telegram ёки webhook пайдо бўлса, улар бирданига керак бўлади (4-таклиф: ҳозир фақат лойиҳа, қуриш эҳтиёж туғилганда).</p>
+
+<h3>3.5. Клеппман, DDIA: энг кучли томон</h3>
+<p>Схема эволюцияси китобдагидан ҳам қаттиқроқ: миграция фақат қўшади, бузувчи ўзгариш алоҳида рухсат билан, формат янгиланиши заҳира ва битта транзакция билан, ҳар релизда эски база намунаси тест қилинади (AGENTS.md 18-19). Жамланмалар (totals) ҳосилавий маълумот ва ҳар доим «ёзувлардан ҳисобланган натижа билан тенг» деган тест билан текширилади. Кетма-кетликни тиклаш узилса, тўхтаган жойидан давом этади.</p>
+<p><b>Камчилик:</b> идемпотентлик калити (1-таклиф билан бир хил).</p>
+
+<h3>3.6. Фридл, регуляр ифодалар: хавф йўқ, фойдаси ишлатилмаган</h3>
+<p>Go'нинг <code>regexp</code> пакети RE2 алгоритмида ишлайди: вақт ҳар доим чизиқли, ҳалокатли ортга қайтиш (catastrophic backtracking) умуман бўлмайди. Фридл огоҳлантирадиган асосий хавф IRMOQ'да тузилмавий жиҳатдан йўқ. Ҳамма идентификатор текширувлари якорли (<code>^...$</code>).</p>
+<p><b>Камчилик:</b> регуляр ифода маълумотни текширишда ишлатилмайди. Контрагентнинг СТИР'и 20 белгили ихтиёрий матн, «12345» ҳам, «abc» ҳам қабул қилинади. Бу хато ҳисобот ва солиқ ҳужжатларига ўтади (7-таклиф).</p>
+
+<!-- ======================================================================= -->
+<h2 id="props">4. Таклифлар</h2>
+<p>Муҳимлик тартибида. Ҳар таклифда: паттерн, нима учун, нима қилинади, қайси инвариант тест билан текширилади, қанча иш.</p>
+
+<div class="prop">
+<h3><span class="chip pri">1</span> HTTP сервислар ва ҳужжат яратиш учун идемпотентлик калити</h3>
+<dl>
+<dt>Паттерн</dt><dd>Idempotent Receiver (EIP), idempotency key (DDIA)</dd>
+<dt>Муаммо</dt><dd>Сайт ёки бот <code>/hs/orders</code> га буюртма юборди, жавобни кутаётганда тармоқ узилди ва у қайта юборди. Базада иккита бир хил буюртма пайдо бўлади. UI'даги «икки марта босиш» ҳимояси фақат браузерда ишлайди.</dd>
+<dt>Ечим</dt><dd>Мижоз <code>Idempotency-Key: &lt;уникал матн&gt;</code> сарлавҳасини юборади. Сервер калит ва жавобни <code>irmoq_idempotency</code> жадвалига асосий ёзув билан <b>битта транзакцияда</b> ёзади. Шу калит қайта келса, ёзилмасдан аввалги жавоб қайтади. Калитни 24 соатдан кейин тозалаш мумкин. Сарлавҳа юборилмаса, ҳаммаси ҳозиргидек ишлайди: эски мижозлар бузилмайди. Жадвал биринчи калит келганда яратилади (pay-as-you-go).</dd>
+<dt>Инвариантлар (тест)</dt><dd>1) бир калит билан икки сўров → битта ҳужжат ва бир хил жавоб; 2) бир калит, бошқа тана → 422; 3) биринчи сўров rollback бўлса, калит ҳам сақланмайди ва қайта уриниш ишлайди; 4) калитсиз сўров ўзгармайди. Ҳаммаси SQLite ва PostgreSQL'да.</dd>
+<dt>Ҳажм</dt><dd>2-3 соат. Қамров: <code>POST /documents/{name}</code>, <code>POST /catalogs/{name}</code>, <code>/hs/*</code>.</dd>
+</dl>
+</div>
+
+<div class="prop">
+<h3><span class="chip pri">2</span> Ўтказишдан чиқаришнинг изи (Unpost журнали)</h3>
+<dl>
+<dt>Паттерн</dt><dd>Reversal (Analysis Patterns) нинг вазифаси, қарорингизни ўзгартирмасдан</dd>
+<dt>Муаммо</dt><dd>Unpost ҳаракат ва проводкаларни ўчиради. Кейин «бу ҳужжат кечаги ҳисоботда 5 млн эди, бугун йўқ, ким ўчирди?» деган саволга жавоб йўқ. Аудитор (ГоБД, SOX талаби) учун бу заиф жой.</dd>
+<dt>Ечим</dt><dd>Unpost ўчирадиган ҳар бир ҳаракат ва проводканинг нусхаси ўша транзакцияда <code>sys_audit_log</code> га ёзилади (бу жадвал аллақачон бор ва append-only). Ёзувда: ким, қачон, ҳужжат, ўчирилган қаторлар (JSON). Админ учун «Ҳужжат тарихи» кўриниши. DELETE қарори ўзгармайди: регистрлар тоза қолади, из алоҳида жойда.</dd>
+<dt>Инвариантлар (тест)</dt><dd>1) Unpost'дан кейин журналдаги қаторлар суммаси ўчирилган ҳаракатлар суммасига тийинигача тенг; 2) Unpost рад этилса (кейинги ҳужжат бор), журналга ҳеч нарса ёзилмайди; 3) журнални UPDATE ёки DELETE қилиб бўлмайди.</dd>
+<dt>Ҳажм</dt><dd>3-4 соат.</dd>
+</dl>
+</div>
+
+<div class="prop">
+<h3><span class="chip pri">3</span> Ёпилган ойдаги хато учун тузатувчи ҳужжат (сторно)</h3>
+<dl>
+<dt>Паттерн</dt><dd>Reversal (Analysis Patterns)</dd>
+<dt>Муаммо</dt><dd>B57 дан кейин ноябрь ёпилган бўлса, ноябрдаги хато сотувни Unpost қилиб бўлмайди. Бухгалтер учун тўғри йўл: декабрда тескари ёзув.</dd>
+<dt>Ечим</dt><dd>Savdo'да «Корректировка» ҳужжати: асос ҳужжатни танлайди (<code>based_on</code>), унинг ҳаракат ва проводкаларини тескари белги билан очиқ даврга ёзади (<code>movement_kind</code> алмашади, проводкада дебет ва кредит алмашади). Платформага ўзгариш керак эмас: <code>doc_movements</code> ва <code>based_on</code> бор.</dd>
+<dt>Инвариантлар (тест)</dt><dd>1) асос + корректировка → регистр ва ҳисоб қолдиғи нол; 2) ёпилган ой ҳисоботлари ўзгармайди; 3) корректировканинг ўзини ўтказишдан чиқарса, асос таъсири қайтади.</dd>
+<dt>Ҳажм</dt><dd>3 соат (конфигурация, платформа эмас).</dd>
+</dl>
+</div>
+
+<div class="prop">
+<h3><span class="chip pri">4</span> Outbox: ташқарига хабар (керак бўлганда)</h3>
+<dl>
+<dt>Паттерн</dt><dd>Guaranteed Delivery, Transactional Outbox, Dead Letter Channel (EIP)</dd>
+<dt>Муаммо</dt><dd>Келажакда «ҳужжат ўтказилса Telegram'га хабар» ёки «буюртма 1С'га кетсин» каби талаблар келади. Агар скрипт хабарни тўғридан-тўғри юборса, транзакция rollback бўлса ҳам хабар кетиб қолади ёки тармоқ узилса йўқолади.</dd>
+<dt>Ечим</dt><dd>Скрипт <code>outbox.send(channel, payload)</code> чақиради, у хабарни ўтказиш транзакциясида <code>irmoq_outbox</code> га ёзади (movements буфери каби). Алоҳида ишчи (регламент иш механизми бор) юборади ва муваффақиятсиз бўлса оралиғи ошиб борадиган кутиш билан қайта уринади. N уринишдан кейин хабар «ўлик хатлар» рўйхатига ўтади: админ кўради ва қайта юборади. Каналлар (webhook URL, Telegram токен) YAML'да эмас, база созламасида, худди ИИ калити каби.</dd>
+<dt>Инвариантлар (тест)</dt><dd>1) транзакция rollback → хабар йўқ; 2) тармоқ хатоси → хабар навбатда қолади; 3) N уринишдан кейин ўлик хатлар рўйхатида; 4) қабул қилувчи томонга <code>Idempotency-Key</code> юборилади (1-таклиф билан бир хил қоида).</dd>
+<dt>Ҳажм</dt><dd>1 кун. Ҳозир фақат лойиҳа, қуриш биринчи ҳақиқий талаб келганда.</dd>
+</dl>
+</div>
+
+<div class="prop">
+<h3><span class="chip pri">5</span> Банк кўчирмаси: Normalizer + ACL + «ноаниқ тўловлар буфери»</h3>
+<dl>
+<dt>Паттерн</dt><dd>Normalizer, Invalid Message Channel, Message Store (EIP); Anti-Corruption Layer (DDD)</dd>
+<dt>Муаммо</dt><dd>Кичик корхонанинг энг кўп қўл меҳнати: банк тушумларини мижозга боғлаш. Ҳар банкнинг формати бошқа.</dd>
+<dt>Ечим</dt><dd>Ҳар банк формати учун битта ўқувчи (ACL), ҳаммаси бир хил ички шаклга келади (сана, сумма, СТИР, ҳисоб, мақсад матни). Мижоз СТИР ёки ҳисоб рақами бўйича топилади. Топилмаганлари ташланмайди: «Ноаниқ тўловлар» рўйхатига тушади, ходим уни қўлда боғлайди. Такрор юкланган кўчирма (банк + сана + ҳужжат рақами калити) иккинчи марта ёзилмайди.</dd>
+<dt>Инвариантлар (тест)</dt><dd>1) кўчирмадаги ҳар қатор ё ўтказилган ҳужжатда, ё ноаниқлар рўйхатида: N/N, йўқолган 0; 2) бир файл икки марта юкланса, ҳужжатлар сони ўзгармайди; 3) суммалар йиғиндиси кўчирма якунига тийинигача тенг. Ҳар банк форматида ҳақиқий файллар архивида сверка (қўлланмадаги 1204 файл сабоғи).</dd>
+<dt>Ҳажм</dt><dd>2-3 кун, биринчи банк формати билан. Бу янги функция, алоҳида қарор керак.</dd>
+</dl>
+</div>
+
+<div class="prop">
+<h3><span class="chip pri">6</span> Валюта: Money жуфти (B58 билан бирга)</h3>
+<dl>
+<dt>Паттерн</dt><dd>Money (PoEAA)</dd>
+<dt>Ечим</dt><dd>B58 қурилганда валютали ресурс «сумма + валюта + сўмдаги сумма» учлиги сифатида эълон қилинади ва скриптда <code>money(сумма, валюта)</code> объекти бўлади: ҳар хил валютадаги иккита пулни қўшиш хато беради (жим нотўғри йиғинди ўрнига). Курс фарқи БҲМС 22 бўйича (ҳар ой монетар моддалар).</dd>
+<dt>Инвариант</dt><dd>USD + UZS қўшиш → скрипт хатоси; сўмдаги йиғинди курс × валюта суммасига тийинигача мос.</dd>
+<dt>Ҳажм</dt><dd>B58 ичида.</dd>
+</dl>
+</div>
+
+<div class="prop">
+<h3><span class="chip pri">7</span> Майдон форматини текшириш (<code>pattern:</code>)</h3>
+<dl>
+<dt>Паттерн</dt><dd>Якорли регуляр ифода, ҳақиқий маълумотда синаш (Фридл)</dd>
+<dt>Ечим</dt><dd>Сатр майдонига ихтиёрий <code>pattern:</code> ва хато матни (4 тилда):
+<pre><code>- name: tin
+  type: string
+  length: 9
+  pattern: "^[0-9]{9}$"
+  pattern_message: {ru: "ИНН - 9 цифр", uz-Cyrl: "СТИР - 9 рақам", ...}</code></pre>
+Схема юкланганда ифода компиляция қилинади ва якорлар мажбурий (якорсиз ифода қисман мос келиб қолади, бу Фридлнинг асосий огоҳлантириши). Ёзишда текширилади: API, импорт, ишлов. UI'да майдон остида хато. Бу мамлакатга хос қоида Go'да эмас, YAML'да бўлади. Савдо учун тайёр қийматлар: СТИР 9 рақам, ЖШШИР (ПИНФЛ) 14 рақам, ҳисоб рақами 20 рақам, МФО 5 рақам (рақамлар сонини ишлатишдан олдин текшириб олинг).</dd>
+<dt>Инвариантлар (тест)</dt><dd>1) нотўғри СТИР билан яратиш 400 ва аниқ хато; 2) импортда хато қатор рақами билан; 3) эски базадаги нотўғри қийматлар ўқилади (бузилмайди), фақат янги ёзув текширилади (expand/contract); 4) якорсиз <code>pattern</code> схема юкланишида рад этилади.</dd>
+<dt>Ҳажм</dt><dd>3-4 соат. Схема тили фақат ўсади (19-қоида), янги калит ихтиёрий.</dd>
+</dl>
+</div>
+
+<div class="prop">
+<h3><span class="chip pri">8</span> Паттернлар дафтари (<code>docs/PATTERNS.md</code>)</h3>
+<dl>
+<dt>Манба</dt><dd>Қўлланманинг 3- ва 7-бўлими</dd>
+<dt>Ечим</dt><dd>2-бўлимдаги жадвал асосида: паттерн, китоб, код файли, текширувчи тест, сана. Ҳар бир иш олдидан агент шуни ўқийди. IRMOQ'да CLAUDE.md (қарорлар тарихи) ва AGENTS.md (ҳодиса билан ёзилган қоидалар) бор, шунинг учун дафтар уларни такрорламайди, фақат «паттерн → код → тест» кўрсаткичи бўлади. Скилл (<code>.claude/skills/book-patterns</code>) шарт эмас, IRMOQ иш тартиби (тест, икки база, брузер, журнал) уни аллақачон бажаради.</dd>
+<dt>Ҳажм</dt><dd>1 соат.</dd>
+</dl>
+</div>
+
+<!-- ======================================================================= -->
+<h2 id="flows">5. Таклифлар схемаларда</h2>
+
+<figure>
+<svg viewBox="0 0 1000 400" role="img" aria-label="Идемпотентлик калити">
+  <defs>
+    <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker>
+    <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+  </defs>
+  <g font-size="14" font-weight="700" text-anchor="middle">
+    <rect x="40" y="16" width="200" height="40" rx="8" fill="#fdf3e1" stroke="#e8c88a"/><text x="140" y="41">Сайт ёки бот</text>
+    <rect x="400" y="16" width="200" height="40" rx="8" fill="#e9f0fe" stroke="#9db8f2"/><text x="500" y="41">IRMOQ /hs/orders</text>
+    <rect x="760" y="16" width="200" height="40" rx="8" fill="#e6f5ec" stroke="#9fd3b3"/><text x="860" y="41">База</text>
+  </g>
+  <g stroke="#c9d0db" stroke-dasharray="4 4"><line x1="140" y1="56" x2="140" y2="390"/><line x1="500" y1="56" x2="500" y2="390"/><line x1="860" y1="56" x2="860" y2="390"/></g>
+  <g font-size="13" fill="#1d2330">
+    <line x1="140" y1="90" x2="494" y2="90" stroke="#475467" stroke-width="1.6" marker-end="url(#a2)"/>
+    <text x="150" y="82">POST, Idempotency-Key: ord-77</text>
+    <line x1="500" y1="125" x2="854" y2="125" stroke="#475467" stroke-width="1.6" marker-end="url(#a2)"/>
+    <text x="510" y="117">битта транзакция: ҳужжат + калит + жавоб</text>
+    <line x1="500" y1="160" x2="146" y2="160" stroke="#c0392b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#a3)"/>
+    <text x="250" y="152" fill="#c0392b">жавоб тармоқда йўқолди ✕</text>
+    <line x1="140" y1="215" x2="494" y2="215" stroke="#475467" stroke-width="1.6" marker-end="url(#a2)"/>
+    <text x="150" y="207">қайта юбориш, ўша калит: ord-77</text>
+    <line x1="500" y1="250" x2="854" y2="250" stroke="#475467" stroke-width="1.6" marker-end="url(#a2)"/>
+    <text x="510" y="242">калит бор → ёзилмайди</text>
+    <line x1="854" y1="285" x2="506" y2="285" stroke="#475467" stroke-width="1.6" marker-end="url(#a2)"/>
+    <text x="580" y="277">аввалги жавоб</text>
+    <line x1="500" y1="320" x2="146" y2="320" stroke="#1f8a4c" stroke-width="1.8" marker-end="url(#a2)"/>
+    <text x="230" y="312" fill="#1f8a4c">201, ўша ҳужжат рақами</text>
+    <rect x="610" y="335" width="360" height="44" rx="8" fill="#e6f5ec" stroke="#9fd3b3"/>
+    <text x="790" y="362" text-anchor="middle" font-weight="700" fill="#1f8a4c">Натижа: базада битта буюртма</text>
+  </g>
+</svg>
+<figcaption>2-схема (1-таклиф). Калит ва ҳужжат бир транзакцияда ёзилгани учун «ҳужжат бор, калит йўқ» ёки аксинча ҳолат бўлмайди.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 1000 300" role="img" aria-label="Unpost изи ва тузатувчи ҳужжат">
+  <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <text x="20" y="28" font-size="15" font-weight="700">Очиқ ой: Unpost (2-таклиф)</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="20" y="44" width="200" height="58" rx="8" fill="#fff" stroke="#c9d3e6"/><text x="120" y="68">Сотув СОТ-41</text><text x="120" y="88" fill="#667085">3 ҳаракат, 2 проводка</text>
+    <rect x="300" y="44" width="200" height="58" rx="8" fill="#fdecea" stroke="#f1b5ad"/><text x="400" y="68">Регистрлардан DELETE</text><text x="400" y="88" fill="#667085">ҳозиргидек</text>
+    <rect x="580" y="44" width="230" height="58" rx="8" fill="#e6f5ec" stroke="#9fd3b3"/><text x="695" y="68">sys_audit_log (янги)</text><text x="695" y="88" fill="#667085">ким, қачон, нусха JSON</text>
+  </g>
+  <line x1="220" y1="73" x2="294" y2="73" stroke="#475467" stroke-width="1.6" marker-end="url(#a4)"/>
+  <line x1="500" y1="73" x2="574" y2="73" stroke="#475467" stroke-width="1.6" marker-end="url(#a4)"/>
+  <text x="840" y="70" font-size="12" fill="#667085">битта</text><text x="840" y="86" font-size="12" fill="#667085">транзакцияда</text>
+
+  <text x="20" y="152" font-size="15" font-weight="700">Ёпилган ой: тузатувчи ҳужжат (3-таклиф)</text>
+  <line x1="40" y1="230" x2="960" y2="230" stroke="#98a2b3" stroke-width="2"/>
+  <rect x="40" y="214" width="420" height="32" fill="#f0f2f5" stroke="#c9d0db"/>
+  <text x="250" y="235" font-size="13" text-anchor="middle" fill="#475467">Ноябрь - ёпилган (тақиқ санаси 30.11)</text>
+  <rect x="460" y="214" width="500" height="32" fill="#e9f0fe" stroke="#9db8f2"/>
+  <text x="710" y="235" font-size="13" text-anchor="middle" fill="#174ea6">Декабрь - очиқ</text>
+  <g font-size="12" text-anchor="middle">
+    <circle cx="200" cy="200" r="7" fill="#c0392b"/><text x="188" y="205" text-anchor="end">20.11: хато сотув</text>
+    <circle cx="640" cy="200" r="7" fill="#1f8a4c"/><text x="652" y="205" text-anchor="start">05.12: Корректировка</text>
+    <text x="640" y="272" fill="#1f8a4c">тескари ҳаракат ва проводка, асос ҳужжатга ҳавола</text>
+    <text x="200" y="272" fill="#667085">ноябрь ҳисоботлари ўзгармайди</text>
+  </g>
+  <path d="M640,192 C560,165 300,165 207,192" fill="none" stroke="#1f8a4c" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a4)"/>
+</svg>
+<figcaption>3-схема. Тепада: DELETE қарори қолади, из алоҳида журналда. Пастда: ёпилган ойдаги хато очиқ ойда тескари ёзув билан тузатилади.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 1000 300" role="img" aria-label="Outbox оқими">
+  <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <rect x="20" y="30" width="420" height="150" rx="10" fill="#e9f0fe" stroke="#9db8f2" stroke-dasharray="6 4"/>
+  <text x="34" y="52" font-size="13" font-weight="700" fill="#174ea6">битта транзакция</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="40" y="70" width="170" height="56" rx="8" fill="#fff" stroke="#c9d3e6"/><text x="125" y="94">Ҳужжат ўтказилди</text><text x="125" y="112" fill="#667085">ҳаракатлар</text>
+    <rect x="250" y="70" width="170" height="56" rx="8" fill="#fff" stroke="#c9d3e6"/><text x="335" y="94">irmoq_outbox</text><text x="335" y="112" fill="#667085">outbox.send(...)</text>
+    <rect x="510" y="70" width="170" height="56" rx="8" fill="#fff" stroke="#c9d3e6"/><text x="595" y="94">Ишчи (регламент)</text><text x="595" y="112" fill="#667085">ҳар дақиқа</text>
+    <rect x="780" y="40" width="190" height="50" rx="8" fill="#e6f5ec" stroke="#9fd3b3"/><text x="875" y="70">Telegram / webhook</text>
+    <rect x="780" y="120" width="190" height="56" rx="8" fill="#fdecea" stroke="#f1b5ad"/><text x="875" y="144">Ўлик хатлар</text><text x="875" y="162" fill="#667085">админ қайта юборади</text>
+  </g>
+  <line x1="210" y1="98" x2="244" y2="98" stroke="#475467" stroke-width="1.6" marker-end="url(#a5)"/>
+  <line x1="420" y1="98" x2="504" y2="98" stroke="#475467" stroke-width="1.6" marker-end="url(#a5)"/>
+  <line x1="680" y1="88" x2="774" y2="66" stroke="#1f8a4c" stroke-width="1.6" marker-end="url(#a5)"/>
+  <text x="772" y="44" font-size="12" fill="#1f8a4c" text-anchor="end">муваффақият</text>
+  <line x1="680" y1="110" x2="774" y2="146" stroke="#c0392b" stroke-width="1.6" marker-end="url(#a5)"/>
+  <text x="760" y="176" font-size="12" fill="#c0392b" text-anchor="end">N уринишдан кейин</text>
+  <path d="M560,126 C540,200 650,200 630,130" fill="none" stroke="#b7791f" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#a5)"/>
+  <text x="595" y="212" font-size="12" fill="#b7791f" text-anchor="middle">хато: 1, 5, 30 дақиқадан кейин қайта</text>
+  <text x="20" y="270" font-size="13" fill="#475467">Rollback бўлса хабар ҳам йўқ; тармоқ узилса хабар йўқолмайди; қабул қилувчига Idempotency-Key юборилади.</text>
+</svg>
+<figcaption>4-схема (4-таклиф). Хабар ҳужжат билан бирга ёзилади, юборишни алоҳида ишчи бажаради.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 1000 300" role="img" aria-label="Банк кўчирмаси оқими">
+  <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#475467"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect x="20" y="30" width="150" height="40" rx="8" fill="#fdf3e1" stroke="#e8c88a"/><text x="95" y="55">Банк A формати</text>
+    <rect x="20" y="85" width="150" height="40" rx="8" fill="#fdf3e1" stroke="#e8c88a"/><text x="95" y="110">Банк B формати</text>
+    <rect x="20" y="140" width="150" height="40" rx="8" fill="#fdf3e1" stroke="#e8c88a"/><text x="95" y="165">1С выписка</text>
+    <rect x="230" y="70" width="170" height="70" rx="8" fill="#fff" stroke="#c9d3e6"/><text x="315" y="96" font-weight="700">ACL ўқувчилар</text><text x="315" y="116" fill="#667085">Normalizer</text>
+    <rect x="460" y="70" width="170" height="70" rx="8" fill="#fff" stroke="#c9d3e6"/><text x="545" y="96" font-weight="700">Ички шакл</text><text x="545" y="116" fill="#667085">сана, сумма, СТИР, ҳисоб</text>
+    <rect x="690" y="70" width="140" height="70" rx="8" fill="#fff" stroke="#c9d3e6"/><text x="760" y="96" font-weight="700">Мижозни</text><text x="760" y="116" font-weight="700">топиш</text>
+    <rect x="860" y="30" width="120" height="56" rx="8" fill="#e6f5ec" stroke="#9fd3b3"/><text x="920" y="54">Касса кирими</text><text x="920" y="72" fill="#667085">ўтказилди</text>
+    <rect x="860" y="110" width="120" height="70" rx="8" fill="#fdf3e1" stroke="#e8c88a"/><text x="920" y="134">Ноаниқ</text><text x="920" y="152">тўловлар</text><text x="920" y="170" fill="#667085">ходим боғлайди</text>
+  </g>
+  <line x1="170" y1="50" x2="226" y2="90" stroke="#475467" stroke-width="1.4" marker-end="url(#a6)"/>
+  <line x1="170" y1="105" x2="226" y2="105" stroke="#475467" stroke-width="1.4" marker-end="url(#a6)"/>
+  <line x1="170" y1="160" x2="226" y2="122" stroke="#475467" stroke-width="1.4" marker-end="url(#a6)"/>
+  <line x1="400" y1="105" x2="456" y2="105" stroke="#475467" stroke-width="1.6" marker-end="url(#a6)"/>
+  <line x1="630" y1="105" x2="686" y2="105" stroke="#475467" stroke-width="1.6" marker-end="url(#a6)"/>
+  <line x1="830" y1="95" x2="856" y2="62" stroke="#1f8a4c" stroke-width="1.6" marker-end="url(#a6)"/>
+  <line x1="830" y1="118" x2="856" y2="140" stroke="#b7791f" stroke-width="1.6" marker-end="url(#a6)"/>
+  <text x="20" y="230" font-size="13" fill="#475467">Сверка: кўчирмадаги ҳар қатор ё ўтказилган, ё ноаниқлар рўйхатида (N/N, йўқолган 0); суммалар кўчирма якунига тийинигача тенг;</text>
+  <text x="20" y="252" font-size="13" fill="#475467">бир файл икки марта юкланса, ҳеч нарса такрорланмайди (банк + сана + ҳужжат рақами калити).</text>
+</svg>
+<figcaption>5-схема (5-таклиф). Банк формати ичкарига кирмайди. Тушунарсиз ёки мижози топилмаган тўлов ташланмайди, рўйхатда кутади.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 1000 260" role="img" aria-label="Таклифлар: фойда ва иш ҳажми">
+  <line x1="80" y1="220" x2="960" y2="220" stroke="#98a2b3"/>
+  <line x1="80" y1="220" x2="80" y2="20" stroke="#98a2b3"/>
+  <text x="520" y="252" font-size="13" text-anchor="middle" fill="#667085">иш ҳажми →</text>
+  <text x="24" y="120" font-size="13" fill="#667085" transform="rotate(-90 24 120)" text-anchor="middle">фойда →</text>
+  <rect x="80" y="20" width="440" height="100" fill="#e6f5ec" opacity="0.55"/>
+  <text x="90" y="38" font-size="12" fill="#1f8a4c" font-weight="700">аввал шулар</text>
+  <g font-size="12" text-anchor="middle">
+    <circle cx="230" cy="55" r="20" fill="#7a4fd0"/><text x="230" y="60" fill="#fff" font-weight="700">1</text><text x="230" y="92">Идемпотентлик</text>
+    <circle cx="300" cy="105" r="18" fill="#7a4fd0"/><text x="300" y="110" fill="#fff" font-weight="700">2</text><text x="345" y="140">Unpost изи</text>
+    <circle cx="260" cy="160" r="16" fill="#7a4fd0"/><text x="260" y="165" fill="#fff" font-weight="700">3</text><text x="260" y="194">Корректировка</text>
+    <circle cx="330" cy="70" r="16" fill="#7a4fd0"/><text x="330" y="75" fill="#fff" font-weight="700">7</text><text x="395" y="66">СТИР текшируви</text>
+    <circle cx="130" cy="150" r="14" fill="#7a4fd0"/><text x="130" y="155" fill="#fff" font-weight="700">8</text><text x="130" y="182">Дафтар</text>
+    <circle cx="640" cy="150" r="16" fill="#98a2b3"/><text x="640" y="155" fill="#fff" font-weight="700">4</text><text x="640" y="184">Outbox (эҳтиёжда)</text>
+    <circle cx="820" cy="50" r="20" fill="#98a2b3"/><text x="820" y="55" fill="#fff" font-weight="700">5</text><text x="820" y="86">Банк кўчирмаси</text>
+    <circle cx="890" cy="130" r="16" fill="#98a2b3"/><text x="890" y="135" fill="#fff" font-weight="700">6</text><text x="890" y="165">Валюта (B58)</text>
+  </g>
+</svg>
+<figcaption>6-схема. Чап юқори бурчак: кам иш, катта фойда. Бинафша - ҳозир бошлаш мумкин, кулранг - алоҳида қарор ёки эҳтиёж кутади.</figcaption>
+</figure>
+
+<!-- ======================================================================= -->
+<h2 id="process">6. Иш тартиби: қўлланма IRMOQ'га қанчалик мос</h2>
+<table>
+<tr><th>Қўлланма талаби</th><th>IRMOQ'да ҳозир</th><th>Таклиф</th></tr>
+<tr><td>Паттернлар дафтари (<code>docs/PATTERNS.md</code>)</td><td>йўқ; маълумот CLAUDE.md ва AGENTS.md да тарқоқ</td><td>8-таклиф: 2-бўлимдаги жадвалдан ясаш</td></tr>
+<tr><td>Скилл (қадамлар ва «қачон тугади»)</td><td>иш тартиби бор: код → тест 2 базада → брузер → коммит → журнал</td><td>алоҳида скилл шарт эмас</td></tr>
+<tr><td>Қоида ҳодиса билан</td><td>AGENTS.md 1-20 қоидалар сана ва сабаб билан ёзилган</td><td>мос; давом этиш</td></tr>
+<tr><td>Аввал тест, инвариантлар</td><td>инвариант тестлари бор (totals = ёзувлардан ҳисоб, такрор ўтказиш 409, rollback)</td><td>ҳар таклифда инвариантлар рўйхати берилди</td></tr>
+<tr><td>Бутун тўпламда сверка (N/N)</td><td>мослик намуналари, жамланма сверкаси, импорт; ҳақиқий мижоз файллари архиви йўқ</td><td>банк кўчирмаси пайдо бўлганда ҳақиқий файллар архиви билан</td></tr>
+<tr><td>Push ва деплой фақат одам айтса</td><td>шундай (белгиланган вақт ёки кўрсатма)</td><td>мос</td></tr>
+</table>
+
+<!-- ======================================================================= -->
+<h2 id="decisions">7. Сиздан керакли қарорлар</h2>
+<ol>
+  <li><b>Бошлаш тартиби.</b> Тавсия: 1 → 2 → 7 → 8 (ҳаммаси платформада, жами тахминан 1 иш куни), кейин 3 (Savdo конфигурацияси).</li>
+  <li><b>2-таклиф.</b> Unpost'нинг ўзи ўзгармайди, фақат из қўшилади. Шунга розимисиз? Ёки «ёпиқ ойни тузатиш фақат сторно билан» қоидасини кенгайтирамизми?</li>
+  <li><b>5-таклиф (банк кўчирмаси).</b> Янги катта функция. Биринчи қайси банк формати керак ва ҳақиқий файл намуналари борми?</li>
+  <li><b>4-таклиф (Outbox).</b> Ҳозир қуриш керакми, ёки биринчи Telegram/webhook талабини кутамизми? Тавсия: кутиш.</li>
+  <li><b>Қўлланманинг ўзи</b> (<code>docs/book-patterns-guide.md</code>) ҳали git'да эмас. Репога қўшайми ёки сизнинг шахсий файлингизми?</li>
+</ol>
+
+<p class="meta">Манбалар: лойиҳа коди ва тестлари (IRMOQ 0.9.0, коммит ba8e135), <code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>docs/book-patterns-guide.md</code>. Китоб номлари ва паттерн атамалари қўлланмадагидек.</p>
+
+</main>
+</body>
+</html>
