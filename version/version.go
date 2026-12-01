@@ -7,4 +7,4 @@
 package version
 
 // Version — joriy platforma versiyasi.
-const Version = "0.6.2"
+const Version = "0.7.0"
