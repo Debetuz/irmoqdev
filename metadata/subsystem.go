@@ -63,12 +63,13 @@ type AppDef struct {
 	// Backup — avtomatik zaxira nusxa (2026-12-01, OneBase auto-backup); nil — o'chiq.
 	Backup *BackupDef
 	// "Dastur haqida" oynasi ma'lumotlari (B44, 2026-12-01; 1C "О программе"); hammasi ixtiyoriy.
-	Vendor    string
-	Version   string // konfiguratsiya relizi: "1.0.0" yoki "1.0.0.1"
-	Copyright string
-	Website   string
-	Support   string // qo'llab-quvvatlash aloqasi (telefon, Telegram, pochta), "Сообщить об ошибке" va "О программе" (B47)
-	Edition   LocalizedString
+	Vendor      string
+	Version     string // konfiguratsiya relizi: "1.0.0" yoki "1.0.0.1"
+	Copyright   string
+	Website     string
+	MinPlatform string // B51b: konfiguratsiya talab qiladigan eng past IRMOQ versiyasi ("0.7"); bo'sh - cheklovsiz
+	Support     string // qo'llab-quvvatlash aloqasi (telefon, Telegram, pochta), "Сообщить об ошибке" va "О программе" (B47)
+	Edition     LocalizedString
 	// Logo / Icon - sxema papkasidagi rasm yo'li (masalan assets/logo.svg); bo'sh - yo'q.
 	Logo string
 	Icon string
@@ -102,6 +103,7 @@ type rawApp struct {
 	HomeDashboard string            `yaml:"home_dashboard"`
 	Vendor        string            `yaml:"vendor"`
 	Version       string            `yaml:"version"`
+	MinPlatform   string            `yaml:"min_platform"` // B51b: talab qilinadigan eng past IRMOQ versiyasi
 	Copyright     string            `yaml:"copyright"`
 	Website       string            `yaml:"website"`
 	Support       string            `yaml:"support"`

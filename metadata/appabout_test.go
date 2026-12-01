@@ -97,3 +97,28 @@ func TestApp_LogoIcon(t *testing.T) {
 		}
 	}
 }
+
+// B51b: min_platform - konfiguratsiya yangiroq IRMOQ talab qilsa yuklash rad etiladi; nashr qatlami
+// asosnikidan yuqori talabni qo'yishi mumkin.
+func TestLoad_MinPlatform(t *testing.T) {
+	load := func(files map[string]string) error {
+		fs := fstest.MapFS{}
+		for k, v := range files {
+			fs[k] = &fstest.MapFile{Data: []byte(v)}
+		}
+		_, err := LoadFS(fs, ".")
+		return err
+	}
+	if err := load(map[string]string{"app.yaml": aboutApp + "min_platform: \"0.1\"\n"}); err != nil {
+		t.Fatalf("0.1: %v", err)
+	}
+	if err := load(map[string]string{"app.yaml": aboutApp + "min_platform: \"99.0\"\n"}); err == nil || !strings.Contains(err.Error(), "IRMOQ 99.0") {
+		t.Fatalf("99.0: %v", err)
+	}
+	if err := load(map[string]string{"app.yaml": aboutApp + "min_platform: \"0.1\"\n", "app_edition.yaml": "kind: app_edition\nmin_platform: \"98.1\"\n"}); err == nil || !strings.Contains(err.Error(), "IRMOQ 98.1") {
+		t.Fatalf("nashr qatlami: %v", err)
+	}
+	if err := load(map[string]string{"app.yaml": aboutApp + "min_platform: \"x\"\n"}); err == nil {
+		t.Fatal("noto'g'ri min_platform xato berishi kerak")
+	}
+}

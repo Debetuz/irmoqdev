@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"github.com/Debetuz/irmoqdev/version"
 	"regexp"
 	"strings"
 )
@@ -18,14 +19,16 @@ var appVersionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,3}$`)
 
 // AppEditionDef - `kind: app_edition` (bitta fayl, ixtiyoriy): app.edition/app.version'ni almashtiradi.
 type AppEditionDef struct {
-	Edition LocalizedString
-	Version string
+	Edition     LocalizedString
+	Version     string
+	MinPlatform string // B51b: pullik qatlam talab qiladigan platforma (asosnikidan yuqori bo'lsa shu olinadi)
 }
 
 type rawAppEdition struct {
-	Kind    string            `yaml:"kind"`
-	Edition map[string]string `yaml:"edition"`
-	Version string            `yaml:"version"`
+	Kind        string            `yaml:"kind"`
+	Edition     map[string]string `yaml:"edition"`
+	Version     string            `yaml:"version"`
+	MinPlatform string            `yaml:"min_platform"`
 }
 
 // checkAppVersion - bo'sh bo'lishi mumkin; aks holda 2..4 ta nuqta bilan ajratilgan raqam.
@@ -63,6 +66,7 @@ func parseAppAbout(el errorList, ra rawApp, app *AppDef) {
 		app.Support = ""
 	}
 	app.Version = checkAppVersion(el, "App", ra.Version)
+	app.MinPlatform = checkAppVersion(el, "App.min_platform", ra.MinPlatform)
 	app.Edition = parseSynonyms(el, "edition", "App.edition", ra.Edition)
 	app.Logo = checkAppImage(el, "logo", ra.Logo)
 	app.Icon = checkAppImage(el, "icon", ra.Icon)
@@ -85,10 +89,11 @@ func checkAppImage(el errorList, field, v string) string {
 
 func parseAppEdition(el errorList, re rawAppEdition) *AppEditionDef {
 	e := &AppEditionDef{
-		Edition: parseSynonyms(el, "edition", "AppEdition.edition", re.Edition),
-		Version: checkAppVersion(el, "AppEdition", re.Version),
+		Edition:     parseSynonyms(el, "edition", "AppEdition.edition", re.Edition),
+		Version:     checkAppVersion(el, "AppEdition", re.Version),
+		MinPlatform: checkAppVersion(el, "AppEdition.min_platform", re.MinPlatform),
 	}
-	if e.Edition == nil && e.Version == "" {
+	if e.Edition == nil && e.Version == "" && e.MinPlatform == "" {
 		el.addf("edition", "AppEdition: edition yoki version ko'rsatilishi kerak")
 		return nil
 	}
@@ -109,5 +114,19 @@ func applyAppEdition(el errorList, reg *SchemaRegistry, fileOf map[string]string
 	}
 	if reg.AppEdition.Version != "" {
 		reg.App.Version = reg.AppEdition.Version
+	}
+	if mp := reg.AppEdition.MinPlatform; mp != "" && version.Compare(mp, reg.App.MinPlatform) > 0 {
+		reg.App.MinPlatform = mp
+	}
+}
+
+// checkMinPlatform - B51b (1C "Режим совместимости" ning teskari tomoni): konfiguratsiya joriy IRMOQ'dan
+// yangiroq platformani talab qilsa yuklash aniq xabar bilan rad etiladi (yarim ishlaydigan dastur o'rniga).
+func checkMinPlatform(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	if reg.App == nil || reg.App.MinPlatform == "" {
+		return
+	}
+	if version.Compare(version.Version, reg.App.MinPlatform) < 0 {
+		el.withFile(fileOf["App.app"]).addf("min_platform", "bu konfiguratsiya IRMOQ %s yoki yangiroq platformani talab qiladi, joriy platforma %s - platformani yangilang", reg.App.MinPlatform, version.Version)
 	}
 }
