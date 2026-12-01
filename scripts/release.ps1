@@ -5,6 +5,9 @@
 # Ishga tushirish (repozitoriy ildizidan): powershell -ExecutionPolicy Bypass -File scripts\release.ps1
 # irmoq-gui.exe uchun C kompilyator kerak (winget install BrechtSanders.WinLibs.POSIX.UCRT); topilmasa
 # faqat irmoq.exe bilan arxiv tuziladi va ogohlantiriladi.
+# -InstallDir <papka> (ixtiyoriy): tayyor fayllar shu doimiy papkaga ham ko'chiriladi (kundalik ishlatiladigan
+# platforma; konfiguratsiyalar va bazalar o'z joyida qoladi). Masalan: -InstallDir E:\IRMOQ\Configurator
+param([string]$InstallDir = "")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
@@ -58,3 +61,12 @@ $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$hash  $name.zip" | Set-Content -Encoding ascii "$zip.sha256"
 Write-Host "Tayyor: $zip"
 Write-Host "SHA256: $hash"
+
+if ($InstallDir) {
+    New-Item -ItemType Directory -Force $InstallDir | Out-Null
+    foreach ($f in Get-ChildItem $stage) {
+        try { Copy-Item $f.FullName (Join-Path $InstallDir $f.Name) -Force }
+        catch { throw "$($f.Name) ko'chirilmadi ($InstallDir): dastur ochiq bo'lishi mumkin - yopib, qayta urinib ko'ring" }
+    }
+    Write-Host "O'rnatildi: $InstallDir (IRMOQ $ver)"
+}
