@@ -22,6 +22,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -174,6 +175,7 @@ func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, t
 	srv.Backend = backend
 	if backend == "sqlite" {
 		srv.DBPath = dsn
+		srv.AuthPath = sqliteAuthPath(dsn, schemaDir)
 	}
 	srv.PackFS = os.DirFS(schemaDir)
 	if len(overlayDirs) > 0 {
@@ -306,4 +308,19 @@ func splitOverlay(v string) []string {
 		}
 	}
 	return out
+}
+
+// sqliteAuthPath — foydalanuvchilar fayli (2026-12-01): SQLite bazasining yonidagi `<baza>.auth.json` -
+// qadoqlangan dastur (standalone) ham shu faylni ishlatadi, shuning uchun bir baza `Savdo.exe` bilan ham,
+// `irmoq run` bilan ham bir xil foydalanuvchilar bilan ochiladi. Faqat bazada fayl yo'q va sxema papkasida
+// eski `auth.json` bor bo'lsa - o'sha (oldingi xatti-harakat; mavjud o'rnatishlar buzilmasin). "" - sxema papkasi.
+func sqliteAuthPath(dbPath, schemaDir string) string {
+	dbAuth := dbPath + ".auth.json"
+	if _, err := os.Stat(dbAuth); err == nil {
+		return dbAuth
+	}
+	if _, err := os.Stat(filepath.Join(schemaDir, "auth.json")); err == nil {
+		return ""
+	}
+	return dbAuth
 }

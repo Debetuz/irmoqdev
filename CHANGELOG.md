@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.11.2 (2026-12-01)
+
+Tuzatish:
+- `irmoq run -backend sqlite` foydalanuvchilarni baza yonidagi `<baza>.auth.json` dan o'qiydi (qadoqlangan dastur bilan
+  bir xil): bitta baza `Savdo.exe` bilan ham, Launcher / `irmoq run` bilan ham bir xil login va parollar bilan ochiladi.
+  Sxema papkasida eski `auth.json` bo'lsa va baza yonida fayl bo'lmasa - avvalgidek o'sha.
+- `scripts/release.ps1 -InstallDir <papka>`: tayyor fayllarni doimiy papkaga ham ko'chiradi.
+
 ## 0.11.1 (2026-12-01)
 
 Tuzatish:
