@@ -56,7 +56,8 @@ func TestAbout_EditionOverlayAndPaths(t *testing.T) {
 		t.Errorf("PostgreSQL rejimida db_path bo'lmasligi kerak: %v", about)
 	}
 	app := about["app"].(map[string]any)
-	if ed := app["edition"].(map[string]any); ed["uz-Latn"] != "Boşqaruv hisobi" || app["version"] != "1.0.0" || app["vendor"] != "FINSOFT XK" {
+	// Nashr relizi - pullik qatlamning app_edition.yaml'idan (qatlam o'z relizlarini mustaqil oshiradi).
+	if ed := app["edition"].(map[string]any); ed["uz-Latn"] != "Boşqaruv hisobi" || reg.AppEdition == nil || app["version"] != reg.AppEdition.Version || app["version"] == "" || app["vendor"] != "FINSOFT XK" {
 		t.Errorf("nashr almashmadi: %v", app)
 	}
 
