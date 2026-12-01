@@ -126,7 +126,15 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 	}
 
 	logf("indekslar va FK'lar qo'shilmoqda")
-	if err := postgres.ApplyDDL(ctx, dst.DB(), append(append([]string{}, ddl.CreateIndexes...), ddl.AddForeignKeys...)); err != nil {
+	// E'lon qilingan indekslar (B66) alohida: manbada takrorlar tufayli noyoblik yoqilmagan bo'lsa, nishonda ham
+	// ko'chirish yiqilmasdan o'sha indeks o'tkazib yuboriladi (SyncIndexes quyida).
+	var plainIndexes []string
+	for _, stmt := range ddl.CreateIndexes {
+		if !isDeclaredIndex(stmt) {
+			plainIndexes = append(plainIndexes, stmt)
+		}
+	}
+	if err := postgres.ApplyDDL(ctx, dst.DB(), append(plainIndexes, ddl.AddForeignKeys...)); err != nil {
 		return nil, fmt.Errorf("transfer: indeks/FK qo'shishda xato (ma'lumot yaxlitligi buzilgan bo'lishi mumkin): %w", err)
 	}
 
@@ -144,6 +152,14 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 		rep.Tables = append(rep.Tables, TableReport{Table: sp.name, Rows: n})
 		rep.Rows += n
 	}
+	indexProblems, err := dst.SyncIndexes(ctx, reg, false)
+	if err != nil {
+		return nil, fmt.Errorf("transfer: indekslar: %w", err)
+	}
+	for _, p := range indexProblems {
+		logf("DIQQAT: %s", p.String())
+	}
+
 	// Tizim sozlamalari (taqiqlash sanasi, foydalanuvchi hisobot sozlamalari) — irmoq_settings
 	// sxema DDL'iga kirmaydi (kerak bo'lganda yaratiladi), shuning uchun alohida ko'chiriladi.
 	all, err := src.AllSettings(ctx)
@@ -535,4 +551,14 @@ func sortedKeys[V any](m map[string]V) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// isDeclaredIndex — sxemadagi `indexes:` indeksi (nomi uq_ / dix_ bilan boshlanadi).
+func isDeclaredIndex(stmt string) bool {
+	for _, prefix := range []string{"INDEX " + storage.IndexPrefixUnique, "INDEX " + storage.IndexPrefixPlain} {
+		if strings.Contains(stmt, prefix) {
+			return true
+		}
+	}
+	return false
 }

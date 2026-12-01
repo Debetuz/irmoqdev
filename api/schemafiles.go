@@ -221,3 +221,22 @@ func (s *Server) configLayerJSON(ctx context.Context, p *principal) any {
 	}
 	return map[string]any{"locked": s.LayerLocked, "error": s.layerError(), "conflicts": s.layerConflicts(ctx)}
 }
+
+// SetIndexProblems — takrorlar tufayli yoqilmagan noyob indekslar (B66), administratorga ko'rsatiladi.
+func (s *Server) SetIndexProblems(problems []storage.IndexProblem) {
+	lines := make([]string, len(problems))
+	for i, p := range problems {
+		lines[i] = p.String()
+	}
+	s.ixProblems.Store(&lines)
+}
+
+func (s *Server) indexProblems(p *principal) []string {
+	if p != nil && !p.Admin {
+		return nil
+	}
+	if v := s.ixProblems.Load(); v != nil && len(*v) > 0 {
+		return *v
+	}
+	return nil
+}

@@ -312,6 +312,17 @@ suite without `-race` there and say so in your report.
    always validates the schema first and snapshots the current layer.
    Since 0.12.0 the compatibility fixture carries a layer - a new platform
    must open customer databases with customizations.
+22. **Declared indexes never block startup (2026-12-01, B65/B66).**
+   `indexes:` are synced on every start (`storage.IndexSyncer.SyncIndexes`,
+   names `uq_*` / `dix_*`), not only when the schema version changes. If
+   existing data has duplicates, the unique index is skipped and reported
+   (log + admin banner `index_problems`) - a new release must still open the
+   customer database. The Configurator "▶" instead rejects such a schema.
+   While the layer failed to load, nothing is dropped (`keepExtra`).
+   Uniqueness is a database constraint (partial index: empty strings are
+   not unique-checked), never a script check. `order_by:` applies only when
+   the user has not chosen a column (`?sort=`); the UI sends `order=desc`
+   ("newest first") only for lists without `order_by`.
 
 ## Workflow discipline
 

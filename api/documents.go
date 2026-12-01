@@ -161,9 +161,10 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 // filtr uchun ma'lum maydonlar. handleDocumentList va handleDocumentCounts (B38) umumiy.
 func documentListQuery(doc *metadata.DocumentDef, r *http.Request) (storage.Query, map[string]metadata.FieldDef, error) {
 	q := storage.Query{
-		Table:   postgres.DocumentTable(doc.Name),
-		Where:   []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
-		OrderBy: []string{"id"},
+		Table:     postgres.DocumentTable(doc.Name),
+		Where:     []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
+		OrderBy:   []string{"id"},
+		OrderKeys: defaultOrder(doc.OrderBy),
 	}
 	known := fieldMap(doc.HeaderFields)
 	known["posted"] = metadata.FieldDef{Name: "posted", Type: metadata.TypeBool}
@@ -213,7 +214,7 @@ func (s *Server) handleDocumentCounts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
-	base.OrderBy = nil
+	base.OrderBy, base.OrderKeys = nil, nil
 	base.Where = append(base.Where, conds...)
 
 	// with - base shartlariga qo'shimcha shartlar bilan nusxa (deleted=false o'rniga ixtiyoriy qiymat).

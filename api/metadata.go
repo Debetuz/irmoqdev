@@ -144,7 +144,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy)})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))
@@ -168,6 +168,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"name":                d.Name,
 			"synonyms":            synJSON(d.Synonyms),
 			"numbered":            d.Numbering != nil,
+			"order_by":            orderByJSON(d.OrderBy),
 			"header":              fieldsJSON(d.HeaderFields),
 			"sections":            sections,
 			"states":              nonNil(d.States),
@@ -350,6 +351,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// "so'rovni hisobot sifatida saqlash" kabi yozadigan imkoniyatlarni ko'rsatadi.
 		// standalone .exe'da (go:embed, o'qish-uchun FS) — false.
 		"configurator":   s.configuratorEnabled(),
+		"index_problems": s.indexProblems(p),                    // B66
 		"config_layer":   s.configLayerJSON(r.Context(), p),     // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
 		"can_pack":       s.SchemaDir != "" && s.PackBase != "", // B48d: Konfiguratorda "Dastur yig'ish"
 		"whats_new":      s.whatsNew(r.Context()),               // B50d: "Что нового" (oxirgi yangilashdagi relizlar)
@@ -452,6 +454,18 @@ func basedOnJSON(d *metadata.DocumentDef) []string {
 		if src, ok := b.Source(); ok {
 			out = append(out, src.Name)
 		}
+	}
+	return out
+}
+
+// orderByJSON — sxemaning standart tartibi (B65): UI shunga qarab "eng yangisi tepada"ni qo'llamaydi.
+func orderByJSON(keys []metadata.OrderKey) []map[string]any {
+	if len(keys) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, len(keys))
+	for i, k := range keys {
+		out[i] = map[string]any{"field": k.Field, "desc": k.Desc}
 	}
 	return out
 }

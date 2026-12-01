@@ -200,6 +200,19 @@ yozing (5-qoidaga qarang).
    Ifoda `^` bilan boshlanib `$` bilan tugashi SHART (aks holda qiymatning
    bir qismi mos kelib qoladi). Avval yozilgan noto'g'ri qiymatlar o'qiladi;
    ularni o'zgartirganda format so'raladi.
+   **Ro'yxat tartibi va noyoblik (2026-12-01).** Ma'lumotnoma yoki hujjatga:
+
+   ```yaml
+   order_by: [report_order, title desc]   # ro'yxat va tanlov shu tartibda (foydalanuvchi ustunni tanlamaguncha)
+   indexes:
+     - {fields: [tin], unique: true}       # STIR takrorlanmaydi; bo'sh STIR ko'p bo'lishi mumkin
+     - {fields: [title]}                   # oddiy indeks: qidiruv tezlashadi (har indeks yozishni sekinlashtiradi)
+   ```
+
+   Havola (`ref`) maydoni bo'yicha tartib yo'q. Noyoblikni skriptda tekshirish himoya
+   emas (ikki foydalanuvchi bir vaqtda yozishi mumkin) - faqat `unique: true`. Bazada
+   allaqachon takror bo'lsa dastur ochiladi, lekin noyoblik yoqilmaydi va
+   administratorga ogohlantirish chiqadi - takrorlarni tuzatib qayta ishga tushiring.
 15. **Zaxira nusxa (SQLite).** `MyAccounting.exe -backup zaxira\` — baza
    ishlab turganda ham izchil nusxa oladi (nom vaqtdan hosil bo'ladi,
    `-backup-keep 7` eng yangi 7 tasini qoldiradi). Tiklash: dasturni

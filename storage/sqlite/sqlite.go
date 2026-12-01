@@ -656,7 +656,11 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 	if whereClause != "" {
 		query += " WHERE " + whereClause
 	}
-	if len(q.OrderBy) > 0 {
+	if len(q.OrderBy)+len(q.OrderKeys) > 0 {
+		keys, err := orderKeySQL(cols, q)
+		if err != nil {
+			return nil, err
+		}
 		order := make([]string, len(q.OrderBy))
 		for i, c := range q.OrderBy {
 			col, err := lookupColumn(cols, q.Table, c)
@@ -677,7 +681,7 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 				order[i] = "irm_lower(" + sqliteColumnName(c) + ")" + dir + ", " + order[i]
 			}
 		}
-		query += " ORDER BY " + strings.Join(order, ", ")
+		query += " ORDER BY " + strings.Join(append(keys, order...), ", ")
 	}
 	switch {
 	case q.Limit > 0:
@@ -1336,3 +1340,30 @@ func (t *sqliteTx) Rollback(ctx context.Context) error { return translateError(t
 
 // sqliteTechnicalOrderCol — tartiblashda asl (binar) ko'rinishi qoladigan texnik ustunlar (indeks ishlatilsin).
 var sqliteTechnicalOrderCol = map[string]bool{"id": true, "doc_id": true, "recorder_id": true, "recorder_type": true, "period": true, "created_at": true, "updated_at": true, "month": true}
+
+// orderKeySQL — standart tartib (storage.OrderKey, B65): bo'sh qiymatlar oxirida, matn registrga sezgir emas,
+// decimal sonli (IRM_DEC kollatsiyasi).
+func orderKeySQL(cols map[string]column, q storage.Query) ([]string, error) {
+	var out []string
+	for _, k := range q.OrderKeys {
+		col, err := lookupColumn(cols, q.Table, k.Column)
+		if err != nil {
+			return nil, err
+		}
+		name := sqliteColumnName(k.Column)
+		dir := ""
+		if k.Desc != q.OrderDesc {
+			dir = " DESC"
+		}
+		out = append(out, "("+name+" IS NULL OR "+name+" = '')")
+		switch col.kind {
+		case kindDecimal:
+			out = append(out, name+" COLLATE IRM_DEC"+dir)
+		case kindText:
+			out = append(out, "irm_lower("+name+")"+dir, name+dir)
+		default:
+			out = append(out, name+dir)
+		}
+	}
+	return out, nil
+}

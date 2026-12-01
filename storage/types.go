@@ -88,6 +88,9 @@ type Query struct {
 	Where     []Condition
 	OrderBy   []string
 	OrderDesc bool
+	// OrderKeys (B65) - sxemaning standart tartibi (`order_by`), OrderBy'dan OLDIN; bo'sh qiymatlar oxirida.
+	// OrderDesc ularning yo'nalishini ham teskarilaydi.
+	OrderKeys []OrderKey
 	Limit     int
 	Offset    int
 }

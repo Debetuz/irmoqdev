@@ -80,6 +80,7 @@ type totalsAdmin interface {
 	RebuildTotals(ctx context.Context, register string) error
 	RebuildLedgerTotals(ctx context.Context, ledger string) error
 	CheckTotals(ctx context.Context) ([]storage.TotalsMismatch, error)
+	storage.IndexSyncer
 }
 
 func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, transferTo string) error {
@@ -162,8 +163,17 @@ func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, t
 	if err := admin.SyncTotals(ctx); err != nil {
 		return fmt.Errorf("jamlanmalarni sinxronlashda xato: %w", err)
 	}
+	// E'lon qilingan indekslar (B66).
+	indexProblems, err := admin.SyncIndexes(ctx, reg, false)
+	if err != nil {
+		return fmt.Errorf("indekslarni sinxronlashda xato: %w", err)
+	}
+	for _, p := range indexProblems {
+		log.Printf("DIQQAT: %s", p.String())
+	}
 
 	srv := api.NewServer(reg, store)
+	srv.SetIndexProblems(indexProblems)
 	// SchemaDir (2026-09-18, Konfigurator) — `-schema` HAR DOIM haqiqiy disk
 	// papkasi (irmoqapi go:embed ishlatmaydi, cmd/irmoqdemo'dan farqli),
 	// shuning uchun bu yerda shartsiz o'rnatiladi: `GET /configurator`

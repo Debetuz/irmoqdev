@@ -56,6 +56,7 @@ type Server struct {
 	LayerBase   fs.FS
 	LayerLocked bool
 	layerErr    atomic.Pointer[string]
+	ixProblems  atomic.Pointer[[]string] // B66: yoqilmagan noyob indekslar
 	layerMu     sync.Mutex
 
 	// OnSchemaReloaded — Konfigurator "▶" yangi reyestrni qabul qilgach chaqiriladi (standalone baza

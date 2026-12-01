@@ -4385,3 +4385,13 @@ qatlamda; **asos obyektini o'chirish TAQIQLANADI** (faqat qo'shish va almashtiri
 - **B64f QURILDI:** moslik namunasi `savdo-1.0.1-irmoq-0.12.0.db` qatlam bilan; reliz 0.12.0.
 - Hali yo'q: `irmoq run -overlay` rejimida Konfigurator (papka rejimi o'zgarmadi), qatlamdagi asos obyektini "yashirish"
   (qaror bilan taqiqlangan).
+
+## B65 / B66 - `order_by` va `indexes:` (2026-12-01)
+
+OneBase tahlilidan (Ibrohim tanlovi). `metadata/listorder.go` (parser, ref va ПВХ order_by'da taqiqlangan, bool va
+ПВХ indekslanmaydi), `storage/indexes.go` (`DeclaredIndex`, `OrderKey`, `UniqueError`, `IndexSyncer`),
+`storage/*/indexes.go`. Muhim qaror: indekslar HAR ishga tushishda sinxronlanadi va takrorlar bo'lsa dastur
+OCHILADI (indeks o'tkazib yuboriladi, banner) - B51: yangi reliz mijoz bazasini ochmay qo'ymasin. Konfigurator
+"▶" esa rad etadi (joriy indekslarga qaytaradi). Qatlam yuklanmagan holatda indeks o'chirilmaydi. UI'dagi "eng
+yangisi tepada" (order=desc) faqat order_by'siz ro'yxatlarda; "oxirgilari" kerak joylar aniq `sort=created_at`.
+Qoida: AGENTS.md 22. Savdo konfiguratsiyasiga (STIR noyobligi) HALI qo'shilmagan - Ibrohim bilan kelishiladi.

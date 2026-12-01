@@ -361,13 +361,23 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 	if whereClause != "" {
 		query += " WHERE " + whereClause
 	}
-	if len(q.OrderBy) > 0 {
-		cols := make([]string, len(q.OrderBy))
-		for i, c := range q.OrderBy {
-			cols[i] = pgColumnName(c)
-			if q.OrderDesc {
-				cols[i] += " DESC"
+	if len(q.OrderBy)+len(q.OrderKeys) > 0 {
+		// Standart tartib (storage.OrderKey, B65): bo'sh qiymatlar oxirida.
+		var cols []string
+		for _, k := range q.OrderKeys {
+			name := pgColumnName(k.Column)
+			dir := ""
+			if k.Desc != q.OrderDesc {
+				dir = " DESC"
 			}
+			cols = append(cols, "("+name+" IS NULL OR "+name+"::text = '')", name+dir)
+		}
+		for _, c := range q.OrderBy {
+			col := pgColumnName(c)
+			if q.OrderDesc {
+				col += " DESC"
+			}
+			cols = append(cols, col)
 		}
 		query += " ORDER BY " + strings.Join(cols, ", ")
 	}

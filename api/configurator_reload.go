@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
@@ -93,6 +94,26 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		writeError(w, fmt.Errorf("%w: migratsiya muvaffaqiyatsiz, hech narsa saqlanmadi: %v", errSchemaNeedsDB, err))
 		return
+	}
+	// E'lon qilingan indekslar (B66). Takrorlar tufayli noyoblik yoqilmasa - yangi sxema qabul qilinmaydi
+	// (administrator shu yerda tuzatadi), indekslar joriy sxemaga qaytariladi.
+	if ix, ok := s.Store.(storage.IndexSyncer); ok && s.Store != nil {
+		problems, err := ix.SyncIndexes(r.Context(), newReg, false)
+		if err == nil && len(problems) > 0 {
+			var lines []string
+			for _, p := range problems {
+				lines = append(lines, p.String())
+			}
+			err = errors.New(strings.Join(lines, "\n"))
+		}
+		if err != nil {
+			if _, rerr := ix.SyncIndexes(r.Context(), cur, false); rerr != nil {
+				err = fmt.Errorf("%w (indekslarni qaytarishda xato: %v)", err, rerr)
+			}
+			writeError(w, fmt.Errorf("%w: %v", errSchemaNeedsDB, err))
+			return
+		}
+		s.SetIndexProblems(nil)
 	}
 	if tc, ok := s.Store.(totalsConfigurer); ok && s.Store != nil {
 		if err := tc.ConfigureTotals(newReg); err != nil {

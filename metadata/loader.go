@@ -68,6 +68,9 @@ type rawCatalog struct {
 	Form       *rawForm          `yaml:"form"` // forma joylashuvi (2026-09-18), qarang form.go
 	// Hierarchical — guruhlar (papkalar) bilan ma'lumotnoma (2026-12-01, 1C "Иерархический справочник").
 	Hierarchical bool `yaml:"hierarchical"`
+	// OrderBy / Indexes — standart tartib (B65) va indekslar (B66), qarang listorder.go.
+	OrderBy stringList `yaml:"order_by"`
+	Indexes []rawIndex `yaml:"indexes"`
 }
 
 // rawForm — `form:` bo'limi (Catalog/Document, 2026-09-18, "Forma dizayneri").
@@ -122,6 +125,8 @@ type rawDocument struct {
 	BasedOn           []rawBasedOn                 `yaml:"based_on"`
 	ListTotals        []string                     `yaml:"list_totals"`   // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
 	ClosesPeriod      bool                         `yaml:"closes_period"` // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
+	OrderBy           stringList                   `yaml:"order_by"`      // standart ro'yxat tartibi (B65)
+	Indexes           []rawIndex                   `yaml:"indexes"`       // sarlavha indekslari (B66)
 	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
 	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
 	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
@@ -1135,6 +1140,8 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 		)
 	}
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
+	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
+	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
 	return c
 }
 
@@ -1425,6 +1432,15 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 
 	// ---- numbering (hujjat raqami, 2026-09-17) ----
 	d.Numbering = parseNumbering(el, rd.Name, rd.Numbering, d.HeaderFields)
+	orderExtra := map[string]DataType{"created_at": TypeTimestamp, "posted": TypeBool}
+	if d.Numbering != nil {
+		orderExtra["number"] = TypeString
+	}
+	if len(rd.States) > 0 {
+		orderExtra["state"] = TypeEnum
+	}
+	d.OrderBy = parseOrderBy(el, "order_by", rd.OrderBy, d.HeaderFields, orderExtra)
+	d.Indexes = parseIndexes(el, "indexes", rd.Indexes, d.HeaderFields)
 
 	// ---- form (forma joylashuvi, 2026-09-18) ----
 	d.Form = parseForm(el, "Document", rd.Name, rd.Form, d.HeaderFields, d.TabularSections)

@@ -148,6 +148,15 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	if err := eng.SyncTotals(ctx); err != nil {
 		return fmt.Errorf("jamlanmalarni sinxronlashda xato: %w", err)
 	}
+	// E'lon qilingan indekslar (B66). Takrorlar bo'lsa noyoblik yoqilmaydi, dastur ochiladi (yangi reliz
+	// mijoz bazasini ochmay qo'ymasligi kerak) - administratorga ogohlantirish.
+	indexProblems, err := eng.SyncIndexes(ctx, reg, layerErr != nil)
+	if err != nil {
+		return fmt.Errorf("indekslarni sinxronlashda xato: %w", err)
+	}
+	for _, p := range indexProblems {
+		logf("DIQQAT: %s", p.String())
+	}
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -161,6 +170,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	// Foydalanuvchilar va rollar biriktirilishi baza fayli yonida (2026-10-01, RBAC). Fayl yo'q bo'lsa — ochiq rejim.
 	apiSrv.AuthPath = authFilePath(opts.DBPath)
 	// Konfigurator bazadagi qatlamga yozadi (B64); "▶" dan keyin bazadagi sxema versiyasi yangilanadi.
+	apiSrv.SetIndexProblems(indexProblems)
 	apiSrv.LayerBase = schema
 	apiSrv.LayerLocked = opts.LockedConfig
 	if layerErr != nil {

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // maxPgIdent — PostgreSQL identifikator chegarasi (NAMEDATALEN=64, 63 foydali
@@ -337,6 +338,10 @@ func GenerateDDL(reg *metadata.SchemaRegistry) (DDL, error) {
 	}
 	for _, n := range sortedKeys2(reg.Documents) {
 		d.CreateIndexes = append(d.CreateIndexes, charIndexes(DocumentTable(n), reg.Documents[n].HeaderFields)...)
+	}
+	// E'lon qilingan indekslar va noyoblik (B66, `indexes:`).
+	for _, ix := range storage.DeclaredIndexes(reg, indexNaming()) {
+		d.CreateIndexes = append(d.CreateIndexes, ix.SQL())
 	}
 	return d, nil
 }

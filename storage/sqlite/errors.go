@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	msqlite "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -37,8 +38,11 @@ func translateError(err error) error {
 	var se *msqlite.Error
 	if errors.As(err, &se) {
 		switch se.Code() {
-		case sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY, sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+		case sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
 			return fmt.Errorf("%w: %v", storage.ErrDuplicate, se)
+		case sqlite3.SQLITE_CONSTRAINT_UNIQUE:
+			table, cols := uniqueColumns(se.Error())
+			return &storage.UniqueError{Table: table, Columns: cols, Err: se}
 		case sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
 			return &storage.RefError{}
 		}
@@ -51,6 +55,11 @@ func translateError(err error) error {
 // FK xatosi bo'lmasa oddiy translateError.
 func explainFK(ctx context.Context, conn execQuerier, table string, vals map[string]any, err error) error {
 	out := translateError(err)
+	var ue *storage.UniqueError
+	if errors.As(out, &ue) {
+		explainUnique(ctx, conn, ue, vals)
+		return ue
+	}
 	var re *storage.RefError
 	if !errors.As(out, &re) {
 		return out
@@ -81,4 +90,66 @@ func explainFK(ctx context.Context, conn execQuerier, table string, vals map[str
 		}
 	}
 	return out
+}
+
+// uniqueColumns — "UNIQUE constraint failed: jadval.a, jadval.b (2067)" xabaridan jadval va ustunlar.
+func uniqueColumns(msg string) (string, []string) {
+	const mark = "UNIQUE constraint failed: "
+	i := strings.Index(msg, mark)
+	if i < 0 {
+		return "", nil
+	}
+	rest := msg[i+len(mark):]
+	if j := strings.Index(rest, " ("); j >= 0 {
+		rest = rest[:j]
+	}
+	table := ""
+	var cols []string
+	for _, part := range strings.Split(rest, ",") {
+		part = strings.TrimSpace(part)
+		if k := strings.LastIndex(part, "."); k >= 0 {
+			table, part = part[:k], part[k+1:]
+		}
+		cols = append(cols, part)
+	}
+	return table, cols
+}
+
+// explainUnique — noyoblik sxemadagi `indexes:` dan kelganmi (uq_ indeksi) va qaysi qiymatlar bilan.
+func explainUnique(ctx context.Context, conn execQuerier, ue *storage.UniqueError, vals map[string]any) {
+	rows, err := conn.QueryContext(ctx, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND substr(name,1,3) = ?", ue.Table, storage.IndexPrefixUnique)
+	if err != nil {
+		return
+	}
+	var names []string
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil {
+			names = append(names, n)
+		}
+	}
+	_ = rows.Close()
+	for _, n := range names {
+		info, err := conn.QueryContext(ctx, "SELECT name FROM pragma_index_info(?) ORDER BY seqno", n)
+		if err != nil {
+			continue
+		}
+		var cols []string
+		for info.Next() {
+			var c string
+			if info.Scan(&c) == nil {
+				cols = append(cols, c)
+			}
+		}
+		_ = info.Close()
+		if strings.Join(cols, ",") == strings.Join(ue.Columns, ",") {
+			ue.Declared = true
+			for _, c := range ue.Columns {
+				if v, ok := vals[c]; ok {
+					ue.Values = append(ue.Values, fmt.Sprintf("«%v»", v))
+				}
+			}
+			return
+		}
+	}
 }

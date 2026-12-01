@@ -91,6 +91,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // maxSQLiteIdent — SQLite'ning o'zi identifikator uzunligiga qattiq chegara
@@ -410,6 +411,10 @@ func GenerateDDL(reg *metadata.SchemaRegistry) (DDL, error) {
 		}
 	}
 
+	// E'lon qilingan indekslar va noyoblik (B66, `indexes:`).
+	for _, ix := range storage.DeclaredIndexes(reg, indexNaming()) {
+		d.CreateIndexes = append(d.CreateIndexes, ix.SQL())
+	}
 	return d, nil
 }
 

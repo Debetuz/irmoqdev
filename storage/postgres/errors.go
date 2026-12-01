@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/lib/pq"
 
@@ -43,7 +44,16 @@ func translateError(err error) error {
 		case "division_by_zero":
 			return &Error{Op: "sql", Err: errors.New("nolga bo'lish")}
 		case "unique_violation":
-			return fmt.Errorf("%w: %s", storage.ErrDuplicate, pqErr.Constraint)
+			ue := &storage.UniqueError{Table: pqErr.Table, Err: fmt.Errorf("%s", pqErr.Constraint), Declared: strings.HasPrefix(pqErr.Constraint, storage.IndexPrefixUnique)}
+			if m := pgKeyRe.FindStringSubmatch(pqErr.Detail); m != nil {
+				for _, c := range strings.Split(m[1], ", ") {
+					ue.Columns = append(ue.Columns, c)
+				}
+				for _, v := range strings.Split(m[2], ", ") {
+					ue.Values = append(ue.Values, "«"+v+"»")
+				}
+			}
+			return ue
 		case "foreign_key_violation":
 			return pgRefError(pqErr)
 		}

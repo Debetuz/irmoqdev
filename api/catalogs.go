@@ -181,9 +181,14 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := storage.Query{
-		Table:   postgres.CatalogTable(cat.Name),
-		Where:   []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
-		OrderBy: []string{"id"},
+		Table:     postgres.CatalogTable(cat.Name),
+		Where:     []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
+		OrderBy:   []string{"id"},
+		OrderKeys: defaultOrder(cat.OrderBy),
+	}
+	if cat.Hierarchical && len(q.OrderKeys) > 0 {
+		// Ierarxik ma'lumotnomada papkalar baribir birinchi (1C va OneBase odati).
+		q.OrderKeys = append([]storage.OrderKey{{Column: metadata.HierarchyIsGroup, Desc: true}}, q.OrderKeys...)
 	}
 	known := fieldMap(cat.Attributes)
 	if err := applyListFilters(&q, r, known); err != nil {

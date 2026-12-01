@@ -5,6 +5,16 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Navbatdagi versiya
+
+Yangi:
+- `order_by:` (ma'lumotnoma va hujjat): ro'yxat va tanlovning standart tartibi; foydalanuvchi ustunni tanlasa uniki.
+  Bo'sh qiymatlar oxirida, `decimal` sonli saralanadi (SQLite'da ham), ierarxik ma'lumotnomada papkalar birinchi.
+- `indexes:`: istalgan rekvizit bo'yicha indeks va noyoblik (bo'sh matn takrorlanishi mumkin). Takrorda aniq xato maydon
+  nomi bilan (409 `unique_violation`). Mavjud bazada takrorlar bo'lsa dastur ochiladi, noyoblik yoqilmaydi va
+  administratorga ogohlantirish; Konfigurator "▶" esa bunday sxemani qabul qilmaydi. SQLite -> PostgreSQL ko'chirish
+  ham shu qoida bilan.
+
 ## 0.12.0 (2026-12-01)
 
 Yangi (B64 - konfiguratsiya bazada, mijoz qatlami; tahlil `docs/b64_konfiguratsiya_bazada_tahlil.md`):

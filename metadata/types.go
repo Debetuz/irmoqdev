@@ -210,6 +210,11 @@ type CatalogDef struct {
 	// `is_group` (HierarchyParent, HierarchyIsGroup). Element yaratishda is_group berilmasa — false.
 	Hierarchical bool
 
+	// OrderBy — ro'yxat va tanlovning standart tartibi (B65); foydalanuvchi ustunni tanlasa - uniki.
+	OrderBy []OrderKey
+	// Indexes — e'lon qilingan indekslar va noyoblik (B66).
+	Indexes []IndexDef
+
 	attrMap map[string]FieldDef // O(1) lookup, Link'dan keyin quriladi
 }
 
@@ -455,6 +460,9 @@ type DocumentDef struct {
 	// "qaysi hujjatdan yaratilgan edi" izini saqlaydi, bu yerda esa "qaysi
 	// hujjatlardan yaratish MUMKIN va qanday to'ldiriladi" e'lon qilinadi.
 	BasedOn []BasedOnDef
+	// OrderBy / Indexes — standart ro'yxat tartibi (B65) va sarlavha indekslari (B66).
+	OrderBy []OrderKey
+	Indexes []IndexDef
 	// ClosesPeriod (B57, 2026-12-01) — davr yopuvchi hujjat (1C "Закрытие месяца"): o'tkazishdan oldin ketma-ketlik
 	// tiklangan bo'lishi shart, o'tkazilgach taqiqlash sanasi hujjat sanasiga qo'yiladi; o'tkazishdan chiqarish
 	// faqat eng so'nggi yopilish uchun mumkin va avvalgi taqiqlash sanasini qaytaradi (oy qayta ochiladi).

@@ -29,6 +29,10 @@ import (
 // aks holda storage.Query.Offset sahifalari barqaror bo'lmaydi (qarang
 // storage.Query doc-izohi va doc.go, "Pagination").
 func applyListFilters(q *storage.Query, r *http.Request, known map[string]metadata.FieldDef) error {
+	// Foydalanuvchi ustunni o'zi tanlagan bo'lsa sxemaning standart tartibi (`order_by`, B65) qo'llanmaydi.
+	if r.URL.Query().Get("sort") != "" {
+		q.OrderKeys = nil
+	}
 	onlyDeleted, includeSeen := false, false
 	for key, vals := range r.URL.Query() {
 		if len(vals) == 0 {
@@ -473,5 +477,17 @@ func sortedFieldNames(m map[string]metadata.FieldDef) []string {
 		out = append(out, k)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// defaultOrder — sxemadagi `order_by` (B65) -> storage tartib kalitlari.
+func defaultOrder(keys []metadata.OrderKey) []storage.OrderKey {
+	if len(keys) == 0 {
+		return nil
+	}
+	out := make([]storage.OrderKey, len(keys))
+	for i, k := range keys {
+		out[i] = storage.OrderKey{Column: k.Field, Desc: k.Desc}
+	}
 	return out
 }

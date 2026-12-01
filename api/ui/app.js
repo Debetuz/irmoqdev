@@ -340,7 +340,11 @@ function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;
   let msg = raw;
-  if (code && code !== "rejected") {
+  if (code === "unique_violation" && data.unique) {
+    // B66: maydon nomi foydalanuvchi tilida (sxemadagi istalgan obyektdan shu nomli maydon).
+    const names = data.unique.fields.map((n, i) => `${uniqueFieldLabel(n)}${data.unique.values && data.unique.values[i] ? " " + data.unique.values[i] : ""}`);
+    msg = `${t("err.unique_violation")}: ${names.join(", ")}`;
+  } else if (code && code !== "rejected") {
     const head = t("err." + code);
     if (head !== "err." + code) msg = DETAIL_CODES.has(code) ? `${head}: ${raw}` : head;
   }
@@ -351,6 +355,16 @@ function apiError(data, status) {
   err.serverMessage = raw;
   err.body = data; // to'liq javob (masalan import qator xatolari)
   return err;
+}
+
+function uniqueFieldLabel(column) {
+  const m = state.meta || {};
+  const groups = [...(m.catalogs || []).map((c) => c.fields), ...(m.documents || []).map((d) => d.header)];
+  for (const fields of groups) {
+    const f = (fields || []).find((x) => x.name.toLowerCase() === column);
+    if (f) return lbl(f);
+  }
+  return column;
 }
 
 function metaOf(group, name) {
@@ -963,7 +977,7 @@ function input(f, value, opts = {}) {
     // Hujjatga havola (2026-12-01, masalan sotuvdagi "Заказ покупателя"): oxirgi 200 ta hujjat
     // raqami va sanasi bilan; joriy qiymat ro'yxatda bo'lmasa ham saqlanadi.
     const el = h("select", { disabled }, h("option", { value: "" }, f.optional ? "—" : t("common.select")));
-    const ready = api("GET", `/api/v1/documents/${enc(f.ref_name)}?order=desc&limit=200`).then((list) => {
+    const ready = api("GET", `/api/v1/documents/${enc(f.ref_name)}?sort=created_at&order=desc&limit=200`).then((list) => {
       for (const d of list) {
         if (d.deleted && d.id !== value) continue;
         el.append(h("option", { value: d.id }, `${d.number || "…" + shortId(d.id)} — ${localTime(d.created_at)}${d.posted ? "" : " (" + t("status.draft") + ")"}`));
@@ -2038,12 +2052,12 @@ async function documentList(name) {
   delete cextra.posted;
   delete cextra.only_deleted;
   const [all, counts] = await Promise.all([
-    api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, true, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...sortExtra(pkey) } })}`),
+    api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...sortExtra(pkey) } })}`),
     api("GET", `/api/v1/documents/${enc(name)}/counts?${new URLSearchParams(cextra)}`).catch(() => null),
   ]);
   const refs = await preloadRefs(doc.header, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return documentList(name); } // sahifa bo'shab qoldi
-  const rows = pageRows(all); // eng yangisi tepada (server order=desc)
+  const rows = pageRows(all); // eng yangisi tepada (order=desc) yoki sxemaning order_by tartibi (B65)
   const cols = [];
   // Raqam (2026-09-17) — sxemada `numbering:` bo'lsa, eng chap ustun: 1C'dagi
   // kabi foydalanuvchi hujjatni aynan shu bo'yicha taniydi.
@@ -2139,7 +2153,7 @@ async function journalView(name) {
   const jkey = `journal/${name}`;
   const page = pageOf(jkey);
   const need = (page + 1) * PAGE_SIZE + 1;
-  const lists = await Promise.all(docs.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?order=desc&limit=${need}`)));
+  const lists = await Promise.all(docs.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?sort=created_at&order=desc&limit=${need}`)));
   const merged = lists.flatMap((list, i) => list.map((r) => ({ ...r, __doc: docs[i] })))
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)));
   const slice = merged.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE + 1);
@@ -5179,7 +5193,7 @@ async function searchRemote(q) {
     if (!doc.numbered) continue;
     jobs.push({
       kind: "document",
-      req: api("GET", `/api/v1/documents/${enc(doc.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}&order=desc`),
+      req: api("GET", `/api/v1/documents/${enc(doc.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}&sort=created_at&order=desc`),
       map: (r) => ({ text: r.number || "…" + shortId(r.id), ident: "", hint: lbl(doc), href: `#/document/${enc(doc.name)}/${enc(r.id)}` }),
     });
   }
@@ -5364,6 +5378,7 @@ async function init() {
   window.addEventListener("hashchange", onHashChange);
   render();
   showLayerNotice();
+  showIndexNotice();
   showStorageNotice();
   showRepostNotice();
   showWhatsNew();
@@ -5385,6 +5400,16 @@ function showWhatsNew() {
       items.map((it) => h("div", null, h("h3", null, it.version), h("div", { class: "whatsnew-text" }, it.text))),
       h("div", { class: "form-actions" }, h("span", { class: "spacer" }), h("button", { type: "button", class: "btn primary", onclick: close }, t("about.ok")))));
   document.body.append(overlay);
+}
+
+// B66: takrorlar tufayli yoqilmagan noyob indekslar - administratorga (matn serverdan, tafsilot sarlavha ustida).
+function showIndexNotice() {
+  const box = document.getElementById("index-notice");
+  const list = state.meta && state.meta.index_problems;
+  if (!box || !list || !list.length) return;
+  box.replaceChildren(h("span", null, t("index.problems", { n: list.length })));
+  box.title = list.join("\n");
+  box.hidden = false;
 }
 
 // Konfiguratsiya qatlami xatosi (B64): dastur asos konfiguratsiya bilan ochilgan - administratorga.
