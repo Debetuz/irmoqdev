@@ -1,0 +1,20 @@
+kind: processor
+name: EnsureUnit
+synonyms: {ru: "Проверка единицы измерения", uz-Cyrl: "Ўлчов бирлигини текшириш", uz-Latn: "Ölçov birligini tekşiriş", en: "Ensure unit of measure"}
+# Reglament ishi namunasi (B28): bunday nomli birlik bo'lmasa yaratadi.
+params:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 50
+  - name: as_of
+    synonyms: {ru: "На дату", uz-Cyrl: "Санага", uz-Latn: "Sanaga", en: "As of"}
+    type: timestamp
+script_inline: |
+  rows := query.run("SELECT u.id AS id FROM Catalog.Units AS u WHERE u.title = &T", {T: params.title})
+  if len(rows) == 0 {
+      catalogs.Units.add({title: params.title})
+      log(params.title + ": yaratildi")
+  } else {
+      log(params.title + ": bor")
+  }

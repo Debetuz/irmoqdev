@@ -353,6 +353,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"charts":         charts,
 		"ledgers":        ledgers,
 		"subconto_types": subcontoTypes,
+		"scheduled_jobs": len(s.reg().ScheduledJobs), // B28: soni (ro'yxat - GET /api/v1/jobs, faqat admin)
 	})
 }
 

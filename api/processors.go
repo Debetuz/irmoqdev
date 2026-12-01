@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -9,6 +10,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
@@ -44,63 +47,72 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Params = m
 	}
+	out, err := s.execProcessor(r.Context(), p, req.Params)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// execProcessor — ishlovni bajaradi (HTTP so'rovi va reglament ishi uchun umumiy, B28): parametrlar
+// tekshiriladi va kanonik shaklga keltiriladi, skript ishlaydi, yaratilgan ma'lumotnoma elementlari bitta
+// tranzaksiyada yoziladi. Natija: {"log", "created", "items"}.
+func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
+	name := p.Name
 	for _, f := range p.Params {
-		if _, ok := req.Params[f.Name]; !ok {
-			writeError(w, fmt.Errorf("parametr %q berilmagan", f.Name))
-			return
+		if _, ok := raw[f.Name]; !ok {
+			return nil, fmt.Errorf("parametr %q berilmagan", f.Name)
 		}
 	}
-	params, err := coerceFields(fieldMap(p.Params), req.Params)
+	params, err := coerceFields(fieldMap(p.Params), raw)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-
-	consts, err := s.scriptConstants(r)
+	consts, err := posting.LoadConstants(ctx, s.reg(), s.Store)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(r.Context()), Constants: consts})
+	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts})
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-
 	items := make([]map[string]any, 0, len(res.Creates))
 	if len(res.Creates) > 0 {
 		recs := make([]storage.Record, len(res.Creates))
 		for i, c := range res.Creates {
 			id, err := uuid.NewV7()
 			if err != nil {
-				writeError(w, err)
-				return
+				return nil, err
 			}
 			recs[i] = storage.Record{Table: postgres.CatalogTable(c.Catalog), ID: id.String(), Fields: c.Fields}
 			items = append(items, map[string]any{"catalog": c.Catalog, "id": id.String()})
 		}
-		if err := s.insertAll(r, recs); err != nil {
-			writeError(w, fmt.Errorf("processor %q: yaratilgan elementlarni yozishda xato: %w", name, err))
-			return
+		if err := s.insertAllCtx(ctx, recs); err != nil {
+			return nil, fmt.Errorf("processor %q: yaratilgan elementlarni yozishda xato: %w", name, err)
 		}
 	}
 	log := res.Log
 	if log == nil {
 		log = []string{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"log": log, "created": len(items), "items": items})
+	return map[string]any{"log": log, "created": len(items), "items": items}, nil
 }
 
 // insertAll — yozuvlarni bitta tranzaksiyada qo'shadi (jadval bo'yicha guruhlab BulkInsert).
 func (s *Server) insertAll(r *http.Request, recs []storage.Record) error {
-	tx, err := s.Store.BeginTx(r.Context())
+	return s.insertAllCtx(r.Context(), recs)
+}
+
+func (s *Server) insertAllCtx(ctx context.Context, recs []storage.Record) error {
+	tx, err := s.Store.BeginTx(ctx)
 	if err != nil {
 		return err
 	}
 	committed := false
 	defer func() {
 		if !committed {
-			_ = tx.Rollback(r.Context())
+			_ = tx.Rollback(ctx)
 		}
 	}()
 	byTable := map[string][]storage.Record{}
@@ -112,11 +124,11 @@ func (s *Server) insertAll(r *http.Request, recs []storage.Record) error {
 		byTable[rec.Table] = append(byTable[rec.Table], rec)
 	}
 	for _, t := range order {
-		if err := tx.BulkInsert(r.Context(), t, byTable[t]); err != nil {
+		if err := tx.BulkInsert(ctx, t, byTable[t]); err != nil {
 			return err
 		}
 	}
-	if err := tx.Commit(r.Context()); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	committed = true

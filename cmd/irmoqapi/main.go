@@ -189,6 +189,11 @@ func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, t
 		srv.Backups.Start(ctx, time.Minute)
 		log.Printf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, srv.Backups.Dir, reg.App.Backup.KeepLast)
 	}
+	// Reglament ishlari (B28): sxemada scheduled_job bo'lsa fonda ishga tushiruvchi.
+	if n := len(reg.ScheduledJobs); n > 0 {
+		srv.StartJobs(ctx)
+		log.Printf("reglament ishlari: %d ta (jadval bo'yicha, server mahalliy vaqti)", n)
+	}
 	log.Printf("IRMOQ API (%s): %s manzilida tinglanmoqda (konfigurator: http://%s/configurator)", backend, addr, addr)
 	return http.ListenAndServe(addr, srv.Routes())
 }

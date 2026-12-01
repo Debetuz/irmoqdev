@@ -152,6 +152,11 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		apiSrv.Backups.Start(ctx, time.Minute)
 		logf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, apiSrv.Backups.Dir, reg.App.Backup.KeepLast)
 	}
+	// Reglament ishlari (B28).
+	if n := len(reg.ScheduledJobs); n > 0 {
+		apiSrv.StartJobs(ctx)
+		logf("reglament ishlari: %d ta", n)
+	}
 	srv := &http.Server{Handler: apiSrv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	logf("IRMOQ ishga tushdi — brauzerda oching: http://%s/ (ma'lumotlar: %s)", ln.Addr(), opts.DBPath)
 	if opts.Ready != nil {

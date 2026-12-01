@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"runtime/debug"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -24,6 +25,10 @@ type Server struct {
 
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
+
+	// Reglament ishlari holati (B28, jobs.go): ishlayotganlar va xotiradagi zaxira sozlamalar.
+	jobsOnce sync.Once
+	jobsSt   *jobState
 
 	// Now — joriy vaqt manbai (2026-09-16: operativ o'tkazishni aniqlash
 	// uchun). nil bo'lsa time.Now; testlar sanani qat'iy belgilash uchun
@@ -129,6 +134,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/v1/auth/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("GET /api/v1/support/info", s.withAuth(s.handleSupportInfo)) // B47, har bir kirgan foydalanuvchi
+	mux.HandleFunc("GET /api/v1/jobs", s.withAuth(s.handleJobsList))            // B28, faqat admin
+	mux.HandleFunc("GET /api/v1/jobs/{name}", s.withAuth(s.handleJobGet))
+	mux.HandleFunc("POST /api/v1/jobs/{name}/run", s.withAuth(s.handleJobRun))
+	mux.HandleFunc("PUT /api/v1/jobs/{name}", s.withAuth(s.handleJobUpdate))
 	mux.HandleFunc("POST /api/v1/auth/password", s.withAuth(s.handleChangePassword))
 	mux.HandleFunc("GET /api/v1/auth/oidc/status", s.handleOIDCStatus)
 	mux.HandleFunc("GET /api/v1/auth/oidc/login", s.handleOIDCLogin)
@@ -257,6 +266,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/schema",
 	"GET  /api/v1/metadata",
 	"GET  /api/v1/support/info?incident=E-XXXXXX  (xato haqida hisobot uchun muhit va xato tafsiloti)",
+	"GET  /api/v1/jobs | GET /api/v1/jobs/{name} | POST /api/v1/jobs/{name}/run | PUT /api/v1/jobs/{name} {enabled}  (reglament ishlari, admin)",
 	"GET  /api/v1/storage  (baza hajmi va serverga o'tish ogohlantirishi)",
 	"POST /api/v1/query  {query, params, max_rows} — so'rov tili (faqat o'qish; docs/query_language.md)",
 	"GET  /api/v1/chart-mappings/{name}",

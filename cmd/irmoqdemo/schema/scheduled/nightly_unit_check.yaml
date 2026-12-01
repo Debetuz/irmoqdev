@@ -1,0 +1,9 @@
+kind: scheduled_job
+name: NightlyUnitCheck
+synonyms: {ru: "Ночная проверка единиц", uz-Cyrl: "Тунги бирлик текшируви", uz-Latn: "Tungi birlik tekşiruvi", en: "Nightly unit check"}
+# Reglament ishi (B28): har kuni 02:30 da (server mahalliy vaqti). Cron: daqiqa soat kun oy hafta_kuni.
+schedule: "30 2 * * *"
+processor: EnsureUnit
+params:
+  title: "dona"
+  as_of: "{{today}}"

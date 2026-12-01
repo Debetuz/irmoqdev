@@ -364,6 +364,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		Roles:                   make(map[string]*RoleDef),
 		Subsystems:              make(map[string]*SubsystemDef),
 		Journals:                make(map[string]*JournalDef),
+		ScheduledJobs:           make(map[string]*ScheduledJobDef),
 		HTTPServices:            make(map[string]*HTTPServiceDef),
 
 		ChartsOfCalculations: make(map[string]*ChartOfCalculationsDef),
@@ -555,6 +556,17 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 				continue
 			}
 			reg.Journals[j.Name] = j
+
+		case "scheduled_job":
+			rsj := rawScheduledJob{}
+			if !strictUnmarshal(fel, data, &rsj) {
+				continue
+			}
+			sj := parseScheduledJob(fel, rsj)
+			if sj == nil || !claim(fel, "ScheduledJob", sj.Name, f.rel) {
+				continue
+			}
+			reg.ScheduledJobs[sj.Name] = sj
 
 		case "subsystem":
 			rs := rawSubsystem{}
@@ -866,6 +878,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	// (metadata uni import qila olmaydi — qarang report_query.go).
 	checkDefaultConstants(el, reg, fileOf)
 	linkJournals(el, reg, fileOf)
+	linkScheduledJobs(el, reg, fileOf)
 	applyAppEdition(el, reg, fileOf)
 	if reg.App != nil {
 		// Logo / icon fayli sxemada bo'lishi shart (B44): yo'q faylga havola - yuklash xatosi.
@@ -1019,6 +1032,8 @@ func inferKind(rel string) string {
 		return "constants"
 	case "journals", "journal":
 		return "journal"
+	case "scheduled", "scheduled_jobs", "scheduled_job":
+		return "scheduled_job"
 	case "extensions", "document_extensions":
 		return "document_extension"
 	case "http_services", "http_service":

@@ -2233,6 +2233,74 @@ async function bugReportView() {
     result);
 }
 
+// Reglament ishlari (B28, 2026-12-01; 1C "Регламентные задания", OneBase namunasi): ro'yxat, yoqish/o'chirish,
+// "hozir bajarish" va bajarilish tarixi. Faqat admin.
+async function jobsView(name) {
+  if (name) return jobView(name);
+  const jobs = await api("GET", "/api/v1/jobs");
+  const slot = h("div");
+  const runBtn = (j) => {
+    const b = h("button", { type: "button", class: "btn small" }, t("jobs.run_now"));
+    b.addEventListener("click", () => act(slot, [b], async () => {
+      const r = await api("POST", `/api/v1/jobs/${enc(j.name)}/run`);
+      toast(r.ok ? t("jobs.run_ok", { n: r.created }) : t("jobs.run_failed") + ": " + r.error);
+      render();
+    }));
+    return b;
+  };
+  const toggle = (j) => {
+    const c = h("input", { type: "checkbox", checked: !!j.enabled, title: t("jobs.enabled") });
+    c.addEventListener("change", () => act(slot, [], async () => { await api("PUT", `/api/v1/jobs/${enc(j.name)}`, { enabled: c.checked }); render(); }));
+    return c;
+  };
+  return h("div", null,
+    pageHead(t("nav.jobs"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" }, h("p", { class: "muted" }, t("jobs.hint"))),
+    h("section", { class: "card flush" }, table([
+      { label: t("jobs.enabled"), value: (j) => toggle(j) },
+      { label: t("jobs.name"), value: (j) => h("a", { href: `#/jobs/${enc(j.name)}` }, lbl(j)) },
+      { label: t("jobs.schedule"), value: (j) => h("code", null, j.schedule) },
+      { label: t("jobs.next"), value: (j) => (j.next_run ? localTime(j.next_run) : "-") },
+      { label: t("jobs.last"), value: (j) => jobRunCell(j.last_run) },
+      { label: "", value: (j) => (j.running ? h("span", { class: "muted" }, t("jobs.running")) : runBtn(j)) },
+    ], jobs, { empty: t("jobs.none") })));
+}
+
+function jobRunCell(r) {
+  if (!r) return "-";
+  return h("span", { class: r.ok ? "" : "danger", title: r.error || "" }, `${localTime(r.started_at)} · ${r.ok ? t("jobs.ok") : t("jobs.failed")}`);
+}
+
+async function jobView(name) {
+  const j = await api("GET", `/api/v1/jobs/${enc(name)}`);
+  const slot = h("div");
+  const run = h("button", { type: "button", class: "btn primary" }, t("jobs.run_now"));
+  run.addEventListener("click", () => act(slot, [run], async () => {
+    const r = await api("POST", `/api/v1/jobs/${enc(name)}/run`);
+    toast(r.ok ? t("jobs.run_ok", { n: r.created }) : t("jobs.run_failed"));
+    render();
+  }));
+  const info = [
+    [t("jobs.schedule"), h("code", null, j.schedule)],
+    [t("jobs.processor"), h("span", null, (() => { try { return lbl(metaOf("processors", j.processor)); } catch { return j.processor; } })())],
+    [t("jobs.enabled"), h("span", null, j.enabled ? t("common.yes") : t("common.no"))],
+    [t("jobs.next"), h("span", null, j.next_run ? localTime(j.next_run) : "-")],
+  ];
+  return h("div", null,
+    pageHead(lbl(j), t("nav.jobs")),
+    slot,
+    h("section", { class: "card" }, formGrid(info), h("div", { class: "form-actions" }, h("a", { href: "#/jobs", class: "btn" }, t("jobs.back")), run)),
+    h("section", { class: "card flush" }, table([
+      { label: t("jobs.started"), value: (r) => localTime(r.started_at) },
+      { label: t("jobs.trigger"), value: (r) => (r.trigger === "manual" ? t("jobs.manual") + (r.user ? ` (${r.user})` : "") : t("jobs.by_schedule")) },
+      { label: t("jobs.duration"), num: true, value: (r) => `${r.duration_ms} ms` },
+      { label: t("jobs.result"), value: (r) => h("span", { class: r.ok ? "" : "danger" }, r.ok ? t("jobs.ok") : t("jobs.failed")) },
+      { label: t("jobs.created"), num: true, value: (r) => String(r.created || 0) },
+      { label: t("jobs.output"), value: (r) => h("span", { class: "small" }, r.error || (r.log || []).join("; ")) },
+    ], j.runs || [], { empty: t("jobs.no_runs") })));
+}
+
 // Taqiqlash sanasi (2026-12-01, B2; 1C "Дата запрета изменения"): shu kungacha bo'lgan
 // hujjatlarni o'tkazish, bekor qilish va o'chirishga belgilash hamma uchun rad etiladi.
 async function lockDateView() {
@@ -4233,6 +4301,7 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
   if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
+  if (me.admin && state.meta.scheduled_jobs) out.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
   if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
   out.push(reportLink());
   out.push(aboutLink());
@@ -4324,6 +4393,7 @@ function buildNav() {
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
+    if (me.admin && state.meta.scheduled_jobs) links.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
     if (me.auth_enabled) links.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
     links.push(reportLink());
     links.push(aboutLink());
@@ -4728,6 +4798,7 @@ async function render() {
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "trash": view = await trashView(); break;
+      case "jobs": view = await jobsView(name); break;
       case "bugreport": view = await bugReportView(); break;
       case "account": view = accountView(); break;
       case "print": view = await printView(name, id, extra); break;
@@ -4778,6 +4849,7 @@ function searchMenuEntries() {
   sys(!!me.admin, "repost", "nav.repost");
   sys(!!me.admin, "backups", "nav.backups");
   sys(!!me.admin, "trash", "nav.trash");
+  sys(!!me.admin && !!state.meta.scheduled_jobs, "jobs", "nav.jobs");
   sys(true, "bugreport", "nav.report");
   sys(!!me.auth_enabled, "account", "nav.account");
   return out;
