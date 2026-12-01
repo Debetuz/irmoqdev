@@ -622,7 +622,7 @@ tufayli) bo'lsa ham loyiha oldinga siljib turishi uchun.
 
 Foydalanuvchining "Product & Architectural Directive" so'rovi bo'yicha
 (faqat tahlil, kod yozilmadi) repozitoriy ildiziga `ROADMAP.md` qo'shildi
-— IRMOQ'ni ochiq ERP platformasi sifatida (buxgalter/moliyachi AI chat
+— IRMOQ'ni ochiq platforma sifatida (buxgalter/moliyachi AI chat
 yordamida o'z sxemasini yozib, mustaqil `.exe` chiqarib oladi) qurish
 uchun: repozitoriy tuzilishi taklifi (`documentlifecycle/`,
 `accountingposting/`, `storage/sqlite/`, `cmd/irmoq-build/`, alohida
