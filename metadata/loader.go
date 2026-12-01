@@ -44,6 +44,8 @@ type rawField struct {
 	DefaultConstant string `yaml:"default_constant"`
 	// Multiline — ko'p qatorli matn (faqat string).
 	Multiline bool `yaml:"multiline"`
+	// Format — string maydonning ko'rinishi (B69): image (rasm) | richtext (formatlangan matn).
+	Format string `yaml:"format"`
 	// Pattern — qiymat formati (B61, faqat string): anchorli RE2 ifoda; PatternMessage - xato matni tillar bo'yicha.
 	Pattern        string            `yaml:"pattern"`
 	PatternMessage map[string]string `yaml:"pattern_message"`
@@ -73,6 +75,8 @@ type rawCatalog struct {
 	Indexes []rawIndex `yaml:"indexes"`
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67), qarang businesslogic/hooks.go.
 	BeforeWrite string `yaml:"before_write"`
+	// Owner — bo'ysunuvchi ma'lumotnoma egasi (B70): "Counterparties" yoki "Catalog.Counterparties".
+	Owner string `yaml:"owner"`
 }
 
 // rawForm — `form:` bo'limi (Catalog/Document, 2026-09-18, "Forma dizayneri").
@@ -1143,6 +1147,20 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 				Synonyms: LocalizedString{"en": "Is a group", "ru": "Это группа", "uz-Cyrl": "Гуруҳ (папка)", "uz-Latn": "Guruh (papka)"}},
 		)
 	}
+	if owner := strings.TrimPrefix(strings.TrimSpace(rc.Owner), "Catalog."); owner != "" {
+		// B70: egasi rekviziti - birinchi (formada tepada), barqaror id (migratsiya yangi ustun deb o'ylamasin).
+		for _, f := range c.Attributes {
+			if strings.EqualFold(f.Name, OwnerField) {
+				el.addf("attributes", "Catalog.%s: owner: da %q nomi band (egasi rekviziti)", rc.Name, OwnerField)
+			}
+		}
+		if strings.EqualFold(owner, rc.Name) {
+			el.addf("owner", "Catalog.%s: ma'lumotnoma o'ziga bo'ysunmaydi (guruhlar uchun hierarchical: true)", rc.Name)
+		}
+		c.Owner = owner
+		c.Attributes = append([]FieldDef{{Name: OwnerField, ID: "owner", Type: TypeRef, RefTarget: "Catalog." + owner,
+			Synonyms: LocalizedString{"en": "Owner", "ru": "Владелец", "uz-Cyrl": "Эгаси", "uz-Latn": "Egasi"}}}, c.Attributes...)
+	}
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
@@ -1967,6 +1985,7 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 			Values:          rf.Values,
 			DefaultConstant: rf.DefaultConstant,
 			Multiline:       rf.Multiline,
+			Format:          rf.Format,
 			Synonyms:        parseSynonyms(el, p+".synonyms", "maydon "+rf.Name, rf.Synonyms),
 		}
 
@@ -2046,6 +2065,7 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 				f.ChoiceFilter = append(f.ChoiceFilter, c)
 			}
 		}
+		checkFieldFormat(el, p+".format", &f)
 		validateFieldShape(el, p, f)
 		if rf.Multiline && f.Type != TypeString {
 			el.addf(p+".multiline", "%q: multiline faqat string maydon uchun", rf.Name)
@@ -2195,6 +2215,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				continue
 			}
 			fields[i].resolved = target
+			autoOwnerFilter(fields, i)
 			checkChoiceFilter(fel, obj, fmt.Sprintf("%s[%d]", path, i), fields, i)
 		}
 	}
@@ -2819,4 +2840,27 @@ func (reg *SchemaRegistry) RefField(name, target string) (FieldDef, bool) {
 		return FieldDef{}, false
 	}
 	return FieldDef{Name: name, Type: TypeRef, RefTarget: target, resolved: obj}, true
+}
+
+// autoOwnerFilter — B70: bo'ysunuvchi ma'lumotnomaga havola (choice_filter'siz) va shu maydonlar guruhida egasiga
+// AYNAN BITTA havola bo'lsa - tanlov avtomatik shu ega bo'yicha (egasi tanlanmagan - ro'yxat bo'sh). Bir nechta
+// bo'lsa avtomatik shart qo'yilmaydi (sxema muallifi choice_filter bilan aniq ko'rsatadi).
+func autoOwnerFilter(fields []FieldDef, idx int) {
+	target, ok := fields[idx].resolved.(*CatalogDef)
+	if !ok || target.Owner == "" || len(fields[idx].ChoiceFilter) > 0 {
+		return
+	}
+	src := ""
+	for k, g := range fields {
+		if k == idx || g.Type != TypeRef || !strings.EqualFold(strings.TrimPrefix(g.RefTarget, "Catalog."), target.Owner) || !strings.HasPrefix(g.RefTarget, "Catalog.") {
+			continue
+		}
+		if src != "" {
+			return
+		}
+		src = g.Name
+	}
+	if src != "" {
+		fields[idx].ChoiceFilter = []ChoiceCondition{{Field: OwnerField, EqualsField: src, Required: true}}
+	}
 }

@@ -23,7 +23,14 @@ Yangi:
   kompyuterining o'zida). Windows xizmati: `irmoq service install|uninstall|start|stop|status` va
   `Savdo.exe service ...` - avtomatik ishga tushish, yiqilsa qayta ishga tushirish, LAN porti uchun brandmauer qoidasi,
   jurnal `<nom>-service.log`. `GET /healthz` - tayyorlik tekshiruvi. `irmoq run` Ctrl+C da serverni to'g'ri to'xtatadi.
-- Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, ro'yxat nomi bo'yicha. Relizda Savdo `min_platform` ni shu platforma
+- Rasm maydoni (`format: image`, B69): kartochkada yuklash va ko'rish, ro'yxatda kichik rasm; faqat PNG, JPEG, GIF,
+  WebP (5 MB gacha), mazmuni bazada. Formatlangan matn (`format: richtext`): qalin, kursiv, tagiga chizilgan, ro'yxatlar;
+  server xavfsiz teglargacha tozalaydi.
+- Bo'ysunuvchi ma'lumotnoma (`owner:`, B70; 1C "Владельцы"): elementda "Владелец" rekviziti, ega kartochkasida
+  bo'ysunuvchilar ro'yxati va egasi to'ldirilgan yangi element; hujjatda tanlov avtomatik ega bo'yicha toraytiriladi
+  (ega tanlanmagan - ro'yxat bo'sh).
+- Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, ro'yxat nomi bo'yicha; tovar rasmi; kontragent shartnomalari (sotuv va
+  xaridda shartnoma tanlanadi). Relizda Savdo `min_platform` ni shu platforma
   versiyasiga ko'tarish kerak (eski platforma `indexes:` kalitini bilmaydi).
 
 ## 0.12.0 (2026-12-01)

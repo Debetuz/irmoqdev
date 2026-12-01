@@ -12,7 +12,7 @@ groups:
     items: [Report.OrdersToShipReport, Register.OrdersToShip, Register.Reserves]
   - name: customers
     synonyms: {ru: "Клиенты и расчёты", uz-Cyrl: "Мижозлар ва ҳисоб-китоб", uz-Latn: "Mijozlar va hisob-kitob", en: "Customers and settlements"}
-    items: [Catalog.Counterparties, Register.Settlements, Report.Debts]
+    items: [Catalog.Counterparties, Catalog.Contracts, Register.Settlements, Report.Debts]
   - name: prices
     synonyms: {ru: "Товары и цены", uz-Cyrl: "Товарлар ва нархлар", uz-Latn: "Tovarlar va narxlar", en: "Items and prices"}
     items: [Catalog.Items, InformationRegister.Prices, Report.ReservesReport]

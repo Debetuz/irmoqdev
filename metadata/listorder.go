@@ -163,3 +163,33 @@ func checkHookScript(el errorList, path, script string) string {
 	}
 	return strings.TrimSpace(script)
 }
+
+// Maydon formatlari (B69).
+const (
+	FormatImage    = "image"
+	FormatRichText = "richtext"
+)
+
+// checkFieldFormat — `format:` faqat string maydonda; rasm maydoni uzunligi identifikatorga yetarli.
+func checkFieldFormat(el errorList, path string, f *FieldDef) {
+	switch f.Format {
+	case "":
+		return
+	case FormatImage:
+		if f.Length == 0 {
+			f.Length = 36
+		} else if f.Length < 36 {
+			el.addf(path, "format: image - length kamida 36 (rasm identifikatori) yoki berilmasin")
+		}
+	case FormatRichText:
+	default:
+		el.addf(path, "format: %q noma'lum (image yoki richtext)", f.Format)
+		return
+	}
+	if f.Type != TypeString {
+		el.addf(path, "format: %s faqat type: string maydonda", f.Format)
+	}
+	if f.Multiline || f.Pattern != "" {
+		el.addf(path, "format: %s bilan multiline va pattern birga ishlatilmaydi", f.Format)
+	}
+}

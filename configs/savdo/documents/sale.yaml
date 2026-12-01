@@ -13,6 +13,12 @@ header:
     type: ref
     ref: Catalog.Warehouses
     default_constant: main_warehouse
+  - name: contract
+    id: sale-contract
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Contract"}
+    type: ref
+    ref: Catalog.Contracts
+    optional: true
   - name: customer_order
     synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
     type: ref

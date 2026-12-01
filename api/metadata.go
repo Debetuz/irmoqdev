@@ -40,6 +40,8 @@ type fieldJSON struct {
 	DefaultConstant string `json:"default_constant,omitempty"`
 	// Multiline — ko'p qatorli matn (textarea), 2026-12-01.
 	Multiline bool `json:"multiline,omitempty"`
+	// Format — image | richtext (B69).
+	Format string `json:"format,omitempty"`
 	// GroupOptional — ierarxik ma'lumotnoma guruhida bo'sh qoldirish mumkin (2026-12-01).
 	GroupOptional bool `json:"group_optional,omitempty"`
 	// Pattern, PatternMessage — qiymat formati (B61): UI saqlashdan oldin tekshiradi, server baribir tekshiradi.
@@ -57,6 +59,7 @@ type choiceJSON struct {
 	Field       string  `json:"field"`
 	EqualsField string  `json:"equals_field,omitempty"`
 	Value       *string `json:"value,omitempty"`
+	Required    bool    `json:"required,omitempty"` // B70: bog'lovchi bo'sh - ro'yxat bo'sh
 }
 
 func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
@@ -65,7 +68,7 @@ func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
 	}
 	out := make([]choiceJSON, len(cs))
 	for i, c := range cs {
-		out[i] = choiceJSON{Field: c.Field, EqualsField: c.EqualsField}
+		out[i] = choiceJSON{Field: c.Field, EqualsField: c.EqualsField, Required: c.Required}
 		if c.HasValue {
 			v := c.Value
 			out[i].Value = &v
@@ -77,7 +80,7 @@ func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
 func fieldsJSON(fields []metadata.FieldDef) []fieldJSON {
 	out := make([]fieldJSON, len(fields))
 	for i, f := range fields {
-		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
+		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, Format: f.Format, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
 		if c, ok := f.RefCatalog(); ok {
 			fj.RefKind, fj.RefName = "catalog", c.Name
 		} else if d, ok := f.RefDocument(); ok {
@@ -144,7 +147,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy)})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))

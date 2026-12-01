@@ -110,6 +110,17 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		if err := f.CheckPattern(s); err != nil { // B61: pattern (faqat string maydonda e'lon qilinadi)
 			return nil, err
 		}
+		switch f.Format { // B69
+		case metadata.FormatImage:
+			if s != "" && !uuidRe.MatchString(s) {
+				return nil, fmt.Errorf("rasm identifikatori noto'g'ri: %q", s)
+			}
+		case metadata.FormatRichText:
+			s = sanitizeRichText(s)
+			if f.Length > 0 && len([]rune(s)) > f.Length {
+				return nil, fmt.Errorf("matn juda uzun (%d belgi, ruxsat: %d)", len([]rune(s)), f.Length)
+			}
+		}
 		return s, nil
 
 	case metadata.TypeEnum:

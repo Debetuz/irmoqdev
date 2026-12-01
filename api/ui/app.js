@@ -384,6 +384,61 @@ async function postDocument(name, id, period) {
   }
 }
 
+// --- B69: rasm maydoni va formatlangan matn ---
+// Rasm token bilan olinadi (img src Authorization yubora olmaydi) va blob manzil sifatida keshlanadi.
+const imageCache = new Map();
+function imageURL(id) {
+  if (!imageCache.has(id)) {
+    const headers = {};
+    const token = localStorage.getItem("irmoq_token");
+    if (token) headers["Authorization"] = "Bearer " + token;
+    imageCache.set(id, fetch(`/api/v1/images/${enc(id)}`, { headers }).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null));
+  }
+  return imageCache.get(id);
+}
+function imageThumb(id, cls) {
+  const img = h("img", { class: cls || "img-thumb", alt: "" });
+  if (id) imageURL(id).then((u) => { if (u) img.src = u; else img.remove(); });
+  return img;
+}
+async function uploadImage(file) {
+  const headers = { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name || "image") };
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const r = await fetch("/api/v1/images", { method: "POST", headers, body: file });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw apiError(data, r.status);
+  return data.id;
+}
+// Formatlangan matn: faqat ruxsat etilgan teglar DOM elementlari sifatida quriladi (innerHTML ishlatilmaydi).
+const RICH_TAGS = new Set(["B", "STRONG", "I", "EM", "U", "P", "BR", "UL", "OL", "LI", "H3", "H4", "A", "DIV"]);
+function richNodes(html) {
+  const doc = new DOMParser().parseFromString(`<body>${html || ""}</body>`, "text/html");
+  const walk = (src, dst) => {
+    for (const n of src.childNodes) {
+      if (n.nodeType === Node.TEXT_NODE) { dst.append(document.createTextNode(n.nodeValue)); continue; }
+      if (n.nodeType !== Node.ELEMENT_NODE) continue;
+      if (!RICH_TAGS.has(n.tagName)) { if (!/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|TEMPLATE)$/.test(n.tagName)) walk(n, dst); continue; }
+      const el = document.createElement(n.tagName.toLowerCase());
+      if (n.tagName === "A") {
+        const href = n.getAttribute("href") || "";
+        if (/^(https?:|mailto:)/i.test(href.trim())) { el.setAttribute("href", href.trim()); el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener"); }
+      }
+      walk(n, el);
+      dst.append(el);
+    }
+  };
+  const frag = document.createDocumentFragment();
+  walk(doc.body, frag);
+  return frag;
+}
+function richHTML(root) { // muharrirdan saqlanadigan HTML: faqat ruxsat etilgan teglar
+  const box = document.createElement("div");
+  box.append(richNodes(root.innerHTML));
+  return box.innerHTML.trim();
+}
+const richPlain = (html) => { const d = document.createElement("div"); d.append(richNodes(html)); return d.textContent.trim(); };
+
 function metaOf(group, name) {
   const item = state.meta[group].find((x) => x.name === name);
   if (!item) throw new Error(t("errors.not_in_schema", { name }));
@@ -901,7 +956,7 @@ function rawValue(inp) {
 function choicePred(f, sibling) {
   return (row) => (f.choice_filter || []).every((c) => {
     const want = c.equals_field ? sibling(c.equals_field) : c.value;
-    if (c.equals_field && (want === undefined || want === "")) return true;
+    if (c.equals_field && (want === undefined || want === "")) return !c.required; // B70: egasi tanlanmagan - bo'sh
     return String(row[c.field] ?? "").toLowerCase() === String(want ?? "").toLowerCase();
   });
 }
@@ -922,6 +977,8 @@ function wireChoiceFilters(fields, inputsByName) {
 
 function fmt(f, v, refs, raw) {
   if (v === null || v === undefined) return "";
+  if (f.format === "image") return raw ? v : (v ? imageThumb(v) : ""); // B69
+  if (f.format === "richtext") return richPlain(v);
   switch (f.type) {
     case "ref":
       if (f.ref_kind === "catalog") {
@@ -1060,6 +1117,46 @@ function input(f, value, opts = {}) {
         return s;
       },
     };
+  }
+  if (f.format === "image") {
+    // B69: rasm - ko'rinish, yuklash, olib tashlash; qiymat - rasm identifikatori.
+    let cur = value || "";
+    const view = h("div", { class: "img-field" });
+    const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", hidden: true });
+    const pick = h("button", { type: "button", class: "btn", disabled }, t("image.choose"));
+    const clear = h("button", { type: "button", class: "btn", disabled }, "✕");
+    const show = () => {
+      view.replaceChildren(cur ? imageThumb(cur, "img-preview") : h("span", { class: "muted" }, t("image.none")));
+      clear.hidden = !cur;
+    };
+    pick.addEventListener("click", () => file.click());
+    clear.addEventListener("click", () => { cur = ""; show(); view.dispatchEvent(new Event("input", { bubbles: true })); });
+    file.addEventListener("change", async () => {
+      const fl = file.files && file.files[0];
+      file.value = "";
+      if (!fl) return;
+      pick.disabled = true;
+      try { cur = await uploadImage(fl); show(); view.dispatchEvent(new Event("input", { bubbles: true })); }
+      catch (err) { toast(err.message); }
+      finally { pick.disabled = disabled; }
+    });
+    show();
+    const el = h("div", { class: "img-input" }, view, h("div", { class: "img-actions" }, pick, clear, file));
+    return { el, get: () => required(cur), blank: () => cur === "" };
+  }
+  if (f.format === "richtext") {
+    // B69: formatlangan matn - qalin, kursiv, tagiga chizilgan, ro'yxatlar.
+    const ed = h("div", { class: "rich-edit", contenteditable: disabled ? "false" : "true" });
+    ed.append(richNodes(value || ""));
+    const cmd = (c, label, title) => {
+      const b = h("button", { type: "button", class: "btn rich-btn", title, disabled }, label);
+      b.addEventListener("mousedown", (e) => { e.preventDefault(); document.execCommand(c); ed.dispatchEvent(new Event("input", { bubbles: true })); });
+      return b;
+    };
+    const bar = h("div", { class: "rich-bar" }, cmd("bold", h("b", null, "B"), t("rich.bold")), cmd("italic", h("i", null, "I"), t("rich.italic")),
+      cmd("underline", h("u", null, "U"), t("rich.underline")), cmd("insertUnorderedList", "•", t("rich.ul")), cmd("insertOrderedList", "1.", t("rich.ol")));
+    const el = h("div", { class: "rich-input" }, disabled ? null : bar, ed);
+    return { el, get: () => required(ed.textContent.trim() === "" ? "" : richHTML(ed)), blank: () => ed.textContent.trim() === "" };
   }
   if (f.multiline) {
     // Ko'p qatorli matn (2026-12-01, `multiline: true`).
@@ -1668,6 +1765,8 @@ async function catalogForm(name, id) {
     if (id) return rec[f.name];
     // Ierarxik (2026-12-01): ro'yxatda tanlangan guruh ichida yaratilsa — shu guruh.
     if (cat.hierarchical && f.name === "parent") return state.catGroup.get(`catalog/${name}`) || undefined;
+    // B70: ega elementi sahifasidan "qo'shish" - egasi to'ldirilgan.
+    if (cat.owner && f.name === "owner" && state.ownerPrefill && state.ownerPrefill.hash === location.hash) return state.ownerPrefill.id;
     return f.default_constant && constVals[f.default_constant] != null ? constVals[f.default_constant] : undefined;
   };
   const inputs = cat.fields.map((f) => [f, input(f, initOf(f))]);
@@ -1705,7 +1804,33 @@ async function catalogForm(name, id) {
       go(`catalog/${name}`);
     });
   });
-  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? attachmentsButton("catalogs", name, id) : null, id ? historyButton("catalog", name, id) : null), form);
+  const subs = id ? await subordinateLists(name, id) : [];
+  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? attachmentsButton("catalogs", name, id) : null, id ? historyButton("catalog", name, id) : null), form, ...subs);
+}
+
+// subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
+// ro'yxat (ruxsat bo'lsa) va egasi to'ldirilgan yangi element.
+async function subordinateLists(owner, id) {
+  const out = [];
+  for (const sub of state.meta.catalogs.filter((c) => c.owner === owner)) {
+    let rows;
+    try { rows = await api("GET", `/api/v1/catalogs/${enc(sub.name)}?owner=${enc(id)}&limit=200`); } catch { continue; } // ruxsat yo'q
+    const cols = sub.fields.filter((f) => f.name !== "owner" && f.name !== "is_group").slice(0, 4);
+    const refs = await preloadRefs(cols, rows);
+    const add = h("a", { class: "btn", href: `#/catalog/${enc(sub.name)}/new` }, t("common.new"));
+    add.addEventListener("click", () => { state.ownerPrefill = { hash: `#/catalog/${enc(sub.name)}/new`, id }; });
+    out.push(h("div", { class: "card subordinate" },
+      h("div", { class: "card-head" }, h("h3", null, lbl(sub)), add),
+      rows.length
+        ? h("table", { class: "grid" }, h("thead", null, h("tr", null, cols.map((f) => h("th", null, lbl(f))))),
+          h("tbody", null, rows.map((r) => {
+            const tr = h("tr", { class: "clickable" + (r.deleted ? " deleted" : "") }, cols.map((f) => h("td", null, fmt(f, r[f.name], refs))));
+            tr.addEventListener("click", () => go(`catalog/${sub.name}/${r.id}`));
+            return tr;
+          })))
+        : h("p", { class: "muted" }, t("catalog.empty_hint"))));
+  }
+  return out;
 }
 
 // downloadAuthed - faylni token bilan (Authorization) yuklab oladi; nom server Content-Disposition'idan.
@@ -4982,6 +5107,7 @@ function onHashChange() {
   }
   dirtyGuard = null;
   lastHash = location.hash;
+  if (state.ownerPrefill && state.ownerPrefill.hash !== location.hash) state.ownerPrefill = null; // B70
   render();
 }
 window.addEventListener("beforeunload", (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });

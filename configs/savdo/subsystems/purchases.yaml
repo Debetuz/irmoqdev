@@ -9,4 +9,4 @@ groups:
     items: [Document.SupplierOrder, Document.Purchase, Register.OrdersToReceive]
   - name: suppliers
     synonyms: {ru: "Поставщики и расчёты", uz-Cyrl: "Таъминотчилар ва ҳисоб-китоб", uz-Latn: "Taʼminotçilar va hisob-kitob", en: "Suppliers and settlements"}
-    items: [Catalog.Counterparties, Register.Settlements, Report.Debts]
+    items: [Catalog.Counterparties, Catalog.Contracts, Register.Settlements, Report.Debts]

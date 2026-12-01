@@ -5,6 +5,7 @@ synonyms: {ru: "Продавец", uz-Cyrl: "Сотувчи", uz-Latn: "Sotuvçi
 permissions:
   catalogs:
     Counterparties: [read, write]
+    Contracts: [read, write]
     Items: [read]
     Units: [read]
     Warehouses: [read]

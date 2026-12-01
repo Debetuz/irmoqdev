@@ -123,7 +123,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.handleUIIndex)
 	mux.HandleFunc("GET /ui/{file}", s.handleUIAsset)
 	// Brauzer har sahifada so'raydi; ikonka yo'q — 204 (konsolda 404 xatosi chiqmasin).
-	mux.HandleFunc("GET /healthz", s.handleHealthz) // B68
+	mux.HandleFunc("GET /healthz", s.handleHealthz)                        // B68
+	mux.HandleFunc("POST /api/v1/images", s.withAuth(s.handleImageUpload)) // B69: rasm maydoni
+	mux.HandleFunc("GET /api/v1/images/{id}", s.withAuth(s.handleImageGet))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 
 	mux.HandleFunc("GET /api/v1", s.withAuth(s.handleIndex))

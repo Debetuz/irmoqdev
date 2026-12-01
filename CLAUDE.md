@@ -4408,3 +4408,10 @@ qo'shilmagan. Qoida: AGENTS.md 23. Savdo 1.0.2 relizida `min_platform` 0.13 ga k
 `api/lan.go` (lanGuard - ochiq rejimda tarmoqdan 403; /healthz), `launcher/lan.go` (`Base.LAN`), `internal/winsvc`
 (o'rnatish va xizmat rejimi; `irmoq service ...`, `Savdo.exe service ...`). Qoida: AGENTS.md 24. Xizmatni haqiqiy
 o'rnatish administrator huquqi bilan Ibrohim tomonidan tekshirilishi kerak (sessiyada admin yo'q edi).
+
+## B69 / B70 - rasm, formatlangan matn, bo'ysunuvchi ma'lumotnoma (2026-12-01)
+
+`format: image | richtext` (string maydon belgisi, `metadata/listorder.go` checkFieldFormat), `api/images.go` (rasm
+yuklash/berish, `sanitizeRichText`), UI `imageThumb`/`richNodes`. `owner:` (`OwnerField = "owner"`, loader
+`autoOwnerFilter`, `ChoiceCondition.Required`), UI `subordinateLists`. Qoida: AGENTS.md 25. Savdo 1.0.2 da qo'llangan.
+Hali yo'q: tashlab ketilgan (forma bekor qilingan) rasmlarni tozalash, rasm o'lchamini kichraytirish (thumbnail).

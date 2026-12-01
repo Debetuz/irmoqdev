@@ -131,6 +131,9 @@ type FieldDef struct {
 	DefaultConstant string
 	// Multiline — ko'p qatorli matn (2026-12-01; izoh, manzil): faqat string, formada textarea.
 	Multiline bool
+	// Format — string maydonning ko'rinishi (B69): FormatImage - rasm (qiymat - rasm identifikatori, mazmuni
+	// irmoq_attachments da), FormatRichText - formatlangan matn (xavfsiz HTML qismi, server tozalaydi).
+	Format string
 	// GroupOptional — ierarxik ma'lumotnoma guruhida bo'sh bo'lishi mumkin (2026-12-01): nom maydonidan
 	// boshqa majburiy rekvizitlar. Bazada ustun bo'sh qabul qiladi; element uchun majburiylikni API tekshiradi.
 	GroupOptional bool
@@ -164,6 +167,9 @@ type ChoiceCondition struct {
 	EqualsField string
 	Value       string
 	HasValue    bool // Value aniq berilgan (bo'sh qator ham qiymat bo'lishi mumkin)
+	// Required — bog'lovchi maydon bo'sh bo'lsa ro'yxat BO'SH (B70, egasi tanlanmagan bo'ysunuvchi ma'lumotnoma:
+	// to'liq ro'yxat "boshqa kontragentning shartnomasini" tanlashga olib kelardi).
+	Required bool
 }
 
 // Resolved — havola qilingan obyekt (*CatalogDef yoki *DocumentDef), yoki nil.
@@ -210,6 +216,9 @@ type CatalogDef struct {
 	// `is_group` (HierarchyParent, HierarchyIsGroup). Element yaratishda is_group berilmasa — false.
 	Hierarchical bool
 
+	// Owner — bo'ysunuvchi ma'lumotnoma egasi (B70, 1C "Владельцы"): ma'lumotnoma nomi; elementda yashirin
+	// OwnerField rekviziti (majburiy havola).
+	Owner string
 	// OrderBy — ro'yxat va tanlovning standart tartibi (B65); foydalanuvchi ustunni tanlasa - uniki.
 	OrderBy []OrderKey
 	// Indexes — e'lon qilingan indekslar va noyoblik (B66).
@@ -249,7 +258,9 @@ func CatalogLabelField(attrs []FieldDef) string {
 
 // Ierarxik ma'lumotnomaning implicit rekvizitlari (2026-12-01).
 const (
-	HierarchyParent  = "parent"
+	HierarchyParent = "parent"
+	// OwnerField — bo'ysunuvchi ma'lumotnomaning egasi rekviziti (B70, `owner:`).
+	OwnerField       = "owner"
 	HierarchyIsGroup = "is_group"
 )
 

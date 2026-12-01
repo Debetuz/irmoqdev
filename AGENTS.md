@@ -343,6 +343,16 @@ suite without `-race` there and say so in your report.
    service code lives in `internal/winsvc` (x/sys/windows/svc, pure Go);
    servers must stop on context cancel (`apicmd.MainContext`,
    `standalone` `mainArgs`), not `http.ListenAndServe` forever.
+25. **Images and rich text are string formats, not new types (2026-12-01,
+   B69/B70).** `format: image` stores an image id (bytes in
+   `irmoq_attachments`, owner `irmoq_images`; only PNG/JPEG/GIF/WebP by
+   content sniffing - never SVG; `GET /api/v1/images/{id}` serves only that
+   owner). `format: richtext` is sanitized on the server (`sanitizeRichText`,
+   tag allow-list, no attributes except safe `a href`) AND rendered in the UI
+   by rebuilding allowed DOM nodes (`richNodes`) - never assign innerHTML.
+   `owner:` adds an implicit required `owner` ref (id `owner`) first in the
+   attributes; a ref to the subordinate catalog gets an automatic required
+   choice filter only when its field group has exactly one ref to the owner.
 
 ## Workflow discipline
 

@@ -242,6 +242,23 @@ yozing (5-qoidaga qarang).
    Tarmoqdan kirish uchun foydalanuvchilar SHART: ular yaratilmaguncha baza faqat
    server kompyuterining o'zida (127.0.0.1) ochiladi. Holat: `service status`,
    o'chirish: `service uninstall`. Jurnal - dastur yonidagi `<nom>-service.log`.
+   **Rasm, formatlangan matn va bo'ysunuvchi ma'lumotnoma (2026-12-01).**
+
+   ```yaml
+   - {name: photo, type: string, format: image, optional: true}      # tovar rasmi (PNG/JPEG/GIF/WebP, 5 MB gacha)
+   - {name: terms, type: string, format: richtext, optional: true}   # qalin, kursiv, ro'yxat
+   ```
+
+   ```yaml
+   kind: catalog
+   name: Contracts
+   owner: Counterparties     # har shartnoma bitta kontragentga tegishli (elementda "Владелец" rekviziti)
+   ```
+
+   Hujjatda kontragent va shartnoma maydoni bo'lsa, shartnoma tanlovi avtomatik shu
+   kontragent bo'yicha toraytiriladi (kontragent tanlanmagan - ro'yxat bo'sh).
+   Kontragentga ikki havola bo'lsa (masalan xaridor va to'lovchi) - `choice_filter`
+   bilan qaysi biri ekanini ko'rsating.
 15. **Zaxira nusxa (SQLite).** `MyAccounting.exe -backup zaxira\` — baza
    ishlab turganda ham izchil nusxa oladi (nom vaqtdan hosil bo'ladi,
    `-backup-keep 7` eng yangi 7 tasini qoldiradi). Tiklash: dasturni
