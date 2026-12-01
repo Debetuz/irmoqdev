@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ: платформа, конфигуратор ва битта .exe</title>
+<style>
+:root {
+  --bg: #f6f7fb; --card: #ffffff; --text: #1d2433; --muted: #5b6475; --line: #d9deea;
+  --a: #4f46e5; --a-soft: #eef0ff; --b: #0f9d7a; --b-soft: #e3f6f0; --c: #c2410c; --c-soft: #fdeee6;
+  --d: #64748b; --d-soft: #eef1f5; --warn: #b45309; --warn-soft: #fff6e5;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12151c; --card: #1b2029; --text: #e6e9ef; --muted: #9aa3b2; --line: #2e3542;
+    --a: #8b85ff; --a-soft: #262a4a; --b: #3fd0a8; --b-soft: #183a31; --c: #fb8a55; --c-soft: #3d2519;
+    --d: #9aa7ba; --d-soft: #262c36; --warn: #fbbf24; --warn-soft: #3a2f14;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 80px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+h2 { font-size: 22px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+h3 { font-size: 18px; margin: 24px 0 8px; }
+.lead { color: var(--muted); font-size: 17px; margin: 0 0 24px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; margin: 16px 0; }
+.tldr { border-left: 5px solid var(--a); }
+.note { background: var(--warn-soft); border-color: transparent; border-left: 5px solid var(--warn); }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
+code { font-family: Consolas, ui-monospace, monospace; font-size: 14px; background: var(--d-soft); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--d-soft); padding: 12px 14px; border-radius: 8px; overflow-x: auto; font-size: 14px; }
+.yes { color: var(--b); font-weight: 600; } .no { color: var(--c); font-weight: 600; } .part { color: var(--warn); font-weight: 600; }
+svg { width: 100%; height: auto; display: block; }
+svg text { font-family: "Segoe UI", system-ui, sans-serif; fill: var(--text); }
+svg .muted { fill: var(--muted); }
+.box-a { fill: var(--a-soft); stroke: var(--a); } .box-b { fill: var(--b-soft); stroke: var(--b); }
+.box-c { fill: var(--c-soft); stroke: var(--c); } .box-d { fill: var(--d-soft); stroke: var(--d); }
+.arrow { stroke: var(--muted); stroke-width: 2; fill: none; marker-end: url(#ah); }
+.arrow-a { stroke: var(--a); } .arrow-b { stroke: var(--b); } .arrow-c { stroke: var(--c); }
+.cap { color: var(--muted); font-size: 14px; margin-top: 6px; }
+.steps { counter-reset: s; list-style: none; padding: 0; }
+.steps li { counter-increment: s; position: relative; padding: 6px 0 6px 42px; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 6px; width: 28px; height: 28px; border-radius: 50%; background: var(--a); color: #fff; text-align: center; line-height: 28px; font-weight: 600; font-size: 14px; }
+.toc a { color: var(--a); text-decoration: none; } .toc li { margin: 2px 0; }
+</style>
+</head>
+<body>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor" style="fill: var(--muted)"/></marker></defs>
+</svg>
+
+<h1>IRMOQ: платформа, конфигуратор ва битта .exe</h1>
+<p class="lead">Конфигурацияни алоҳида папкада сақлаб, жойида ўзгартириш (1С ва OneBase каби) ва тайёр маҳсулотни битта файл қилиб бериш (ҳозирги Savdo.exe каби) иккаласини битта дастурда қандай бирлаштириш мумкинлиги. 2026-12-01, 10:11.</p>
+
+<div class="card tldr">
+<b>Қисқача.</b> IRMOQ'да иккала йўл ҳам аллақачон бор, лекин улар учта алоҳида дастурга бўлинган ва ҳар бирини йиғиш учун Go керак. Таклиф: битта универсал <code>irmoq.exe</code>. У тайёр ҳолда юклаб олинади ва ичида тўрт иш бор: конфигурация папкасини очиб ишлатиш, конфигуратор, базалар рўйхати (лаунчер) ва <b>Go'сиз</b> тайёр маҳсулот (<code>Savdo.exe</code>) йиғиш. Мижоз фақат тайёр маҳсулотни олади, ҳамкор ва дастурчи эса <code>irmoq.exe</code> билан ишлайди.
+</div>
+
+<ol class="toc">
+  <li><a href="#s1">Икки йўл: «платформа + конфигурация» ва «битта маҳсулот»</a></li>
+  <li><a href="#s2">1С ва OneBase қандай қилади</a></li>
+  <li><a href="#s3">IRMOQ'да ҳозир нима бор</a></li>
+  <li><a href="#s4">Таклиф: битта универсал irmoq.exe</a></li>
+  <li><a href="#s5">«Йиғиш» Go'сиз қандай ишлайди (pack)</a></li>
+  <li><a href="#s6">Ким нима қилади: учта сценарий</a></li>
+  <li><a href="#s7">Пуллик нашр ва конфигурацияни ёпиш</a></li>
+  <li><a href="#s8">Янгиланиш</a></li>
+  <li><a href="#s9">Иш ҳажми ва босқичлар</a></li>
+  <li><a href="#s10">Сиз ҳал қиладиган саволлар</a></li>
+</ol>
+
+<h2 id="s1">1. Икки йўл</h2>
+<p>Ҳар қандай бизнес-платформада икки нарса бор: <b>платформа</b> (дастурнинг ўзи: база, формалар, ҳисоботлар, ўтказиш механизми) ва <b>конфигурация</b> (аниқ соҳа: савдо, омбор, иш ҳақи; IRMOQ'да бу YAML ва Tengo файллари). Уларни мижозга икки хил етказиш мумкин.</p>
+
+<svg viewBox="0 0 1000 300" role="img" aria-label="Икки йўл">
+  <rect x="20" y="20" width="460" height="260" rx="14" class="box-d" stroke-width="1.5"/>
+  <text x="250" y="52" text-anchor="middle" font-weight="700" font-size="18">А. Платформа + конфигурация</text>
+  <rect x="50" y="80" width="180" height="90" rx="10" class="box-a" stroke-width="2"/>
+  <text x="140" y="118" text-anchor="middle" font-weight="600">platforma.exe</text>
+  <text x="140" y="142" text-anchor="middle" class="muted" font-size="13">ҳамма соҳа учун битта</text>
+  <rect x="270" y="80" width="180" height="90" rx="10" class="box-b" stroke-width="2"/>
+  <text x="360" y="112" text-anchor="middle" font-weight="600">📁 savdo/</text>
+  <text x="360" y="136" text-anchor="middle" class="muted" font-size="13">YAML + скриптлар</text>
+  <text x="360" y="156" text-anchor="middle" class="muted" font-size="13">ўзгартириш мумкин</text>
+  <text x="250" y="210" text-anchor="middle" font-size="14">Мижоз иккаласини олади ва боғлайди.</text>
+  <text x="250" y="234" text-anchor="middle" font-size="14">Конфигураторда жойида ўзгартиради.</text>
+  <text x="250" y="258" text-anchor="middle" class="muted" font-size="13">1С, OneBase шундай</text>
+
+  <rect x="520" y="20" width="460" height="260" rx="14" class="box-d" stroke-width="1.5"/>
+  <text x="750" y="52" text-anchor="middle" font-weight="700" font-size="18">Б. Битта маҳсулот</text>
+  <rect x="610" y="78" width="280" height="100" rx="10" class="box-c" stroke-width="2"/>
+  <text x="750" y="106" text-anchor="middle" font-weight="700" font-size="17">Savdo.exe</text>
+  <rect x="630" y="118" width="110" height="44" rx="6" class="box-a" stroke-width="1.5"/>
+  <text x="685" y="145" text-anchor="middle" font-size="13">платформа</text>
+  <rect x="760" y="118" width="110" height="44" rx="6" class="box-b" stroke-width="1.5"/>
+  <text x="815" y="145" text-anchor="middle" font-size="13">конфигурация</text>
+  <text x="750" y="210" text-anchor="middle" font-size="14">Мижоз битта файлни икки марта босади.</text>
+  <text x="750" y="234" text-anchor="middle" font-size="14">Ном, белги, версия маҳсулотники.</text>
+  <text x="750" y="258" text-anchor="middle" class="muted" font-size="13">IRMOQ'нинг irmoq-build шундай</text>
+</svg>
+<p class="cap">Иккала йўлнинг ўз фойдаси бор: А мослашувчан, Б оддий. Энг яхшиси иккаласига ҳам имкон бериш.</p>
+
+<table>
+<tr><th></th><th>А. Платформа + конфигурация</th><th>Б. Битта маҳсулот</th></tr>
+<tr><td>Мижозга етказиш</td><td>дастур + папка + созлаш</td><td>битта файл</td></tr>
+<tr><td>Конфигурацияни жойида ўзгартириш</td><td class="yes">мумкин</td><td class="no">мумкин эмас</td></tr>
+<tr><td>Платформа янгиланса</td><td>бир марта, ҳамма конфигурацияга</td><td>ҳар бир маҳсулот қайта йиғилади</td></tr>
+<tr><td>Маҳсулот номи ва бренди</td><td>платформа номи</td><td>маҳсулот номи (FINSOFT XK, Savdo)</td></tr>
+<tr><td>Кимга қулай</td><td>дастурчи, ҳамкор, катта корхона</td><td>кичик дўкон, бухгалтер</td></tr>
+</table>
+
+<h2 id="s2">2. 1С ва OneBase қандай қилади</h2>
+<svg viewBox="0 0 1000 230" role="img" aria-label="1С ва OneBase">
+  <rect x="20" y="20" width="460" height="190" rx="14" class="box-d" stroke-width="1.5"/>
+  <text x="250" y="50" text-anchor="middle" font-weight="700" font-size="17">1С:Предприятие</text>
+  <rect x="45" y="70" width="170" height="70" rx="10" class="box-a" stroke-width="2"/>
+  <text x="130" y="102" text-anchor="middle" font-weight="600">1cv8.exe</text>
+  <text x="130" y="124" text-anchor="middle" class="muted" font-size="13">платформа</text>
+  <rect x="285" y="70" width="170" height="70" rx="10" class="box-b" stroke-width="2"/>
+  <text x="370" y="96" text-anchor="middle" font-weight="600">1Cv8.1CD</text>
+  <text x="370" y="118" text-anchor="middle" class="muted" font-size="13">маълумот +</text>
+  <text x="370" y="134" text-anchor="middle" class="muted" font-size="13">конфигурация ичида</text>
+  <path class="arrow" d="M215,105 L283,105"/>
+  <text x="250" y="180" text-anchor="middle" font-size="14">Конфигурация базада, Конфигуратор очади.</text>
+
+  <rect x="520" y="20" width="460" height="190" rx="14" class="box-d" stroke-width="1.5"/>
+  <text x="750" y="50" text-anchor="middle" font-weight="700" font-size="17">OneBase (Иван Титов)</text>
+  <rect x="545" y="70" width="170" height="70" rx="10" class="box-a" stroke-width="2"/>
+  <text x="630" y="98" text-anchor="middle" font-weight="600">onebase-gui.exe</text>
+  <text x="630" y="122" text-anchor="middle" class="muted" font-size="13">платформа</text>
+  <rect x="785" y="70" width="170" height="70" rx="10" class="box-b" stroke-width="2"/>
+  <text x="870" y="96" text-anchor="middle" font-weight="600">📁 папка</text>
+  <text x="870" y="118" text-anchor="middle" class="muted" font-size="13">ёки PostgreSQL</text>
+  <text x="870" y="134" text-anchor="middle" class="muted" font-size="13">(onebase deploy)</text>
+  <path class="arrow" d="M715,105 L783,105"/>
+  <text x="750" y="172" text-anchor="middle" font-size="14">«onebase build» (битта файл) ҳозирча</text>
+  <text x="750" y="194" text-anchor="middle" font-size="14">«келажакда бўлади» деб ёзади.</text>
+</svg>
+<p class="cap">1С ҳам, OneBase ҳам А йўлида: платформа битта, конфигурация алоҳида. OneBase'нинг Releases саҳифасида тайёр <code>onebase-windows-amd64.zip</code> бор, Go керак эмас.</p>
+
+<h2 id="s3">3. IRMOQ'да ҳозир нима бор</h2>
+<p>IRMOQ'да иккала йўл ҳам ишлайди, лекин учта алоҳида дастурга бўлинган:</p>
+<table>
+<tr><th>Дастур</th><th>Нима қилади</th><th>Йўл</th><th>Олиш учун</th></tr>
+<tr><td><code>irmoqapi</code></td><td>конфигурация папкасини очиб ишлатади; <code>/configurator</code> да таҳрирлаш, «▶» билан қайта юклаш</td><td>А</td><td class="no">Go билан йиғиш</td></tr>
+<tr><td><code>irmoq-launcher</code></td><td>базалар рўйхати (1С'даги «Информационные базы»), натив ойна</td><td>А</td><td class="no">Go + C компилятор</td></tr>
+<tr><td><code>irmoq-build</code></td><td>конфигурацияни ичига солиб, битта <code>Savdo.exe</code> ясайди</td><td>Б</td><td class="no">Go (натив ойна учун C компилятор ҳам)</td></tr>
+</table>
+
+<svg viewBox="0 0 1000 250" role="img" aria-label="Ҳозирги ҳолат">
+  <rect x="20" y="85" width="170" height="80" rx="10" class="box-b" stroke-width="2"/>
+  <text x="105" y="120" text-anchor="middle" font-weight="600">📁 configs/savdo</text>
+  <text x="105" y="142" text-anchor="middle" class="muted" font-size="13">YAML + Tengo</text>
+
+  <rect x="290" y="20" width="230" height="64" rx="10" class="box-a" stroke-width="2"/>
+  <text x="405" y="48" text-anchor="middle" font-weight="600">irmoqapi + конфигуратор</text>
+  <text x="405" y="68" text-anchor="middle" class="muted" font-size="13">папкадан ишлайди</text>
+  <rect x="290" y="96" width="230" height="64" rx="10" class="box-a" stroke-width="2"/>
+  <text x="405" y="124" text-anchor="middle" font-weight="600">irmoq-launcher</text>
+  <text x="405" y="144" text-anchor="middle" class="muted" font-size="13">базалар рўйхати</text>
+  <rect x="290" y="172" width="230" height="64" rx="10" class="box-a" stroke-width="2"/>
+  <text x="405" y="200" text-anchor="middle" font-weight="600">irmoq-build</text>
+  <text x="405" y="220" text-anchor="middle" class="muted" font-size="13">Go компилятори орқали</text>
+
+  <path class="arrow" d="M190,115 L288,55"/>
+  <path class="arrow" d="M190,135 L288,200"/>
+
+  <rect x="640" y="172" width="170" height="64" rx="10" class="box-c" stroke-width="2"/>
+  <text x="725" y="210" text-anchor="middle" font-weight="700">Savdo.exe</text>
+  <path class="arrow" d="M520,204 L638,204"/>
+
+  <rect x="840" y="20" width="140" height="216" rx="10" class="box-d" stroke-width="1.5"/>
+  <text x="910" y="60" text-anchor="middle" font-weight="600" font-size="14">Ҳар бири</text>
+  <text x="910" y="82" text-anchor="middle" font-weight="600" font-size="14">учун керак:</text>
+  <text x="910" y="120" text-anchor="middle" font-size="14">Go 1.24+</text>
+  <text x="910" y="146" text-anchor="middle" font-size="14">C компилятор</text>
+  <text x="910" y="166" text-anchor="middle" class="muted" font-size="12">(натив ойна)</text>
+  <text x="910" y="200" text-anchor="middle" class="muted" font-size="12">бухгалтерда</text>
+  <text x="910" y="216" text-anchor="middle" class="muted" font-size="12">бу йўқ</text>
+</svg>
+
+<div class="card note"><b>Учта камчилик.</b>
+<ol>
+<li>Тайёр платформа файли йўқ: <code>irmoqapi</code> ва лаунчерни фақат дастурчи йиға олади.</li>
+<li>Тайёр маҳсулот йиғиш учун ҳам Go керак: ҳамкор ёки илғор бухгалтер ўзи йиға олмайди.</li>
+<li><code>Savdo.exe</code> дан конфигураторга ўтиб бўлмайди: ичидаги конфигурацияни очиб ўзгартириш йўли йўқ.</li>
+</ol></div>
+
+<h2 id="s4">4. Таклиф: битта универсал irmoq.exe</h2>
+<p>Учала дастурни битта тайёр файлга бирлаштирамиз. У GitHub'нинг Releases саҳифасида тайёр туради, Go ва C компилятор керак эмас.</p>
+
+<svg viewBox="0 0 1000 360" role="img" aria-label="Универсал irmoq.exe">
+  <rect x="330" y="20" width="340" height="80" rx="14" class="box-a" stroke-width="2.5"/>
+  <text x="500" y="54" text-anchor="middle" font-weight="700" font-size="20">irmoq.exe</text>
+  <text x="500" y="80" text-anchor="middle" class="muted" font-size="13">GitHub Releases'дан тайёр, бепул (MIT)</text>
+
+  <rect x="20" y="170" width="220" height="110" rx="10" class="box-b" stroke-width="2"/>
+  <text x="130" y="200" text-anchor="middle" font-weight="600">1. Ишлатиш</text>
+  <text x="130" y="224" text-anchor="middle" font-size="13">папкадаги конфигурацияни</text>
+  <text x="130" y="244" text-anchor="middle" font-size="13">очиб ишлайди</text>
+  <text x="130" y="266" text-anchor="middle" class="muted" font-size="12">(ҳозирги irmoqapi)</text>
+
+  <rect x="265" y="170" width="220" height="110" rx="10" class="box-b" stroke-width="2"/>
+  <text x="375" y="200" text-anchor="middle" font-weight="600">2. Конфигуратор</text>
+  <text x="375" y="224" text-anchor="middle" font-size="13">схема, формалар,</text>
+  <text x="375" y="244" text-anchor="middle" font-size="13">ҳисоботлар, «▶»</text>
+  <text x="375" y="266" text-anchor="middle" class="muted" font-size="12">(ҳозир бор)</text>
+
+  <rect x="510" y="170" width="220" height="110" rx="10" class="box-b" stroke-width="2"/>
+  <text x="620" y="200" text-anchor="middle" font-weight="600">3. Базалар рўйхати</text>
+  <text x="620" y="224" text-anchor="middle" font-size="13">бир нечта база,</text>
+  <text x="620" y="244" text-anchor="middle" font-size="13">натив ойна</text>
+  <text x="620" y="266" text-anchor="middle" class="muted" font-size="12">(ҳозирги лаунчер)</text>
+
+  <rect x="755" y="170" width="225" height="110" rx="10" class="box-c" stroke-width="2"/>
+  <text x="867" y="200" text-anchor="middle" font-weight="600">4. Дастур йиғиш</text>
+  <text x="867" y="224" text-anchor="middle" font-size="13">«pack»: Go'сиз</text>
+  <text x="867" y="244" text-anchor="middle" font-size="13">Savdo.exe ясайди</text>
+  <text x="867" y="266" text-anchor="middle" class="muted" font-size="12">(ЯНГИ)</text>
+
+  <path class="arrow" d="M400,100 L140,168"/>
+  <path class="arrow" d="M460,100 L380,168"/>
+  <path class="arrow" d="M540,100 L615,168"/>
+  <path class="arrow" d="M600,100 L860,168"/>
+
+  <rect x="780" y="310" width="175" height="44" rx="8" class="box-c" stroke-width="2"/>
+  <text x="867" y="338" text-anchor="middle" font-weight="700">Savdo.exe</text>
+  <path class="arrow arrow-c" d="M867,280 L867,308"/>
+</svg>
+<p class="cap">Бир файл, тўртта иш. 1-3 ҳозир бор, фақат битта тайёр файлга бирлашади. 4-иш янги.</p>
+
+<h2 id="s5">5. «Дастур йиғиш» Go'сиз қандай ишлайди</h2>
+<p>Ҳозир <code>irmoq-build</code> Go компилятори билан бутун дастурни қайтадан йиғади (бир неча дақиқа, Go керак). Янги йўл анча оддий: <code>irmoq.exe</code> ўзининг нусхасини олиб, <b>охирига конфигурацияни архив қилиб қўшади</b>. Ишга тушганда дастур ўз файлининг охирига қарайди: архив бўлса, ўша конфигурация билан тайёр маҳсулот бўлиб ишлайди, архив бўлмаса, оддий <code>irmoq.exe</code> бўлиб ишлайди.</p>
+
+<svg viewBox="0 0 1000 250" role="img" aria-label="pack: файл тузилиши">
+  <text x="20" y="34" font-weight="700" font-size="16">irmoq.exe</text>
+  <rect x="20" y="46" width="520" height="56" rx="8" class="box-a" stroke-width="2"/>
+  <text x="280" y="80" text-anchor="middle" font-weight="600">платформа (бир хил код)</text>
+
+  <path class="arrow" d="M280,108 L280,140"/>
+  <text x="300" y="130" class="muted" font-size="13">irmoq pack -schema configs/savdo -out Savdo.exe</text>
+
+  <text x="20" y="166" font-weight="700" font-size="16">Savdo.exe</text>
+  <rect x="20" y="178" width="520" height="56" rx="8" class="box-a" stroke-width="2"/>
+  <text x="280" y="212" text-anchor="middle" font-weight="600">платформа (айнан ўша нусха)</text>
+  <rect x="540" y="178" width="230" height="56" rx="8" class="box-b" stroke-width="2"/>
+  <text x="655" y="202" text-anchor="middle" font-weight="600">+ конфигурация</text>
+  <text x="655" y="222" text-anchor="middle" class="muted" font-size="12">zip архив</text>
+  <rect x="770" y="178" width="210" height="56" rx="8" class="box-d" stroke-width="2"/>
+  <text x="875" y="202" text-anchor="middle" font-weight="600">+ белги ва ном</text>
+  <text x="875" y="222" text-anchor="middle" class="muted" font-size="12">иконка, версия</text>
+</svg>
+
+<table>
+<tr><th></th><th>Ҳозирги irmoq-build</th><th>Янги pack</th></tr>
+<tr><td>Нима керак</td><td>Go 1.24+, натив ойна учун C компилятор</td><td class="yes">фақат irmoq.exe</td></tr>
+<tr><td>Вақт</td><td>1-3 дақиқа</td><td class="yes">1-2 сония</td></tr>
+<tr><td>Ким қила олади</td><td>дастурчи</td><td class="yes">ҳамкор, илғор бухгалтер</td></tr>
+<tr><td>Натижа</td><td>битта .exe</td><td>битта .exe (худди шундай ишлайди)</td></tr>
+</table>
+
+<div class="card note"><b>Иккита техник эслатма.</b>
+<ul>
+<li><b>Белги ва ном.</b> Файлнинг Windows'даги белгиси (иконка) ва «Свойства» даги ном ва версия файл ичидаги алоҳида бўлимда туради. Уни ўзгартириш учун Go'да ёзилган ресурс муҳаррири керак, ташқи дастур талаб қилинмайди.</li>
+<li><b>Антивирус ва имзо.</b> Охирига маълумот қўшилган .exe файлларини айрим антивируслар шубҳали деб белгилаши мумкин. Энг ишончли ечим - FINSOFT номидан рақамли имзо (code signing сертификати, йиллик тўлов). Бусиз ҳам ишлайди, лекин Windows «номаълум ношир» деб огоҳлантиради. Ҳозирги Savdo.exe да ҳам шундай.</li>
+</ul></div>
+
+<h2 id="s6">6. Ким нима қилади: учта сценарий</h2>
+
+<svg viewBox="0 0 1000 300" role="img" aria-label="Сценарийлар">
+  <rect x="20" y="20" width="300" height="260" rx="12" class="box-d" stroke-width="1.5"/>
+  <text x="170" y="50" text-anchor="middle" font-weight="700">FINSOFT (сиз)</text>
+  <text x="40" y="84" font-size="14">• irmoq.exe ни очади</text>
+  <text x="40" y="110" font-size="14">• Savdo конфигурациясини</text>
+  <text x="52" y="130" font-size="14">конфигураторда ёзади</text>
+  <text x="40" y="156" font-size="14">• «Дастур йиғиш» тугмаси</text>
+  <text x="40" y="182" font-size="14">• Savdo.exe ни мижозга</text>
+  <text x="52" y="202" font-size="14">сотади ёки беради</text>
+  <text x="170" y="252" text-anchor="middle" class="muted" font-size="13">ИИ ёрдамчи билан ёки қўлда</text>
+
+  <rect x="350" y="20" width="300" height="260" rx="12" class="box-d" stroke-width="1.5"/>
+  <text x="500" y="50" text-anchor="middle" font-weight="700">Ҳамкор (франчайзи)</text>
+  <text x="370" y="84" font-size="14">• irmoq.exe ни юклайди</text>
+  <text x="370" y="110" font-size="14">• Savdo Стандарт папкасини</text>
+  <text x="382" y="130" font-size="14">олиб, мижозга мослайди</text>
+  <text x="370" y="156" font-size="14">• ёки ўз дастурини ясайди</text>
+  <text x="370" y="182" font-size="14">• мижозга .exe йиғиб беради</text>
+  <text x="500" y="252" text-anchor="middle" class="muted" font-size="13">Go ўрнатмасдан</text>
+
+  <rect x="680" y="20" width="300" height="260" rx="12" class="box-d" stroke-width="1.5"/>
+  <text x="830" y="50" text-anchor="middle" font-weight="700">Мижоз (дўкон)</text>
+  <text x="700" y="84" font-size="14">• Savdo.exe ни олади</text>
+  <text x="700" y="110" font-size="14">• икки марта босади</text>
+  <text x="700" y="136" font-size="14">• база ёнида яратилади</text>
+  <text x="700" y="162" font-size="14">• ишлайди, захира олади</text>
+  <text x="700" y="188" font-size="14">• хато бўлса: «Сообщить</text>
+  <text x="712" y="208" font-size="14">об ошибке» (B47)</text>
+  <text x="830" y="252" text-anchor="middle" class="muted" font-size="13">конфигураторни кўрмайди</text>
+</svg>
+
+<h2 id="s7">7. Пуллик нашр ва конфигурацияни ёпиш</h2>
+<p>Битта .exe ичидаги конфигурацияни «очиш» (папкага чиқариб, конфигураторда ўзгартириш) имконияти очиқ нашрлар учун фойдали, пуллик нашр учун эса хавфли. Шунинг учун йиғишда белгилаб қўйилади:</p>
+<table>
+<tr><th>Нашр</th><th>Конфигурацияни очиш</th><th>Изоҳ</th></tr>
+<tr><td>Savdo Стандарт (бепул)</td><td class="yes">мумкин</td><td>ҳамкор ўзгартириб, ўз дастурини қилади</td></tr>
+<tr><td>Бошқарув ҳисоби (пуллик)</td><td class="no">ёпиқ</td><td>фақат FINSOFT ўзгартиради; лицензия калити билан (B41, B46)</td></tr>
+</table>
+<div class="card note"><b>Ҳалол огоҳлантириш.</b> «Ёпиқ» дегани «оддий фойдаланувчи очолмайди» деганидир. Тажрибали дастурчи .exe ичидан файлларни барибир чиқариб олиши мумкин (1С'да ҳам «поставка без исходных текстов» тўлиқ ҳимоя эмас). Асосий ҳимоя код эмас, лицензия калити (B41/B46), шартнома ва FINSOFT'нинг қўллаб-қувватлаши. Хохласангиз, конфигурацияни шифрлаш ҳам мумкин, бу ҳимояни кучайтиради, лекин 100% эмас.</div>
+
+<h2 id="s8">8. Янгиланиш</h2>
+<ul class="steps">
+<li><b>Платформа янгиланди</b> (масалан IRMOQ 0.7.0 → 0.8.0): янги <code>irmoq.exe</code> Releases'га қўйилади.</li>
+<li><b>Ҳамкор ва дастурчи</b> янги <code>irmoq.exe</code> ни юклаб, «Дастур йиғиш» тугмасини босади: Savdo.exe янги платформада 1-2 сонияда тайёр.</li>
+<li><b>Мижоз</b> янги Savdo.exe ни эскисининг ўрнига қўяди. База ўша жойда қолади, жадвалларни мавжуд миграция механизми ўзи мослайди. Олдин захира олинади.</li>
+<li>Кейинчалик: Savdo.exe ўзи «янги версия бор» деб айтиши мумкин (OneBase'да бор, IRMOQ'да ҳали йўқ).</li>
+</ul>
+
+<h2 id="s9">9. Иш ҳажми ва босқичлар</h2>
+<table>
+<tr><th>Босқич</th><th>Нима</th><th>Ҳажм</th></tr>
+<tr><td>B48а</td><td>Битта <code>irmoq.exe</code>: irmoqapi, конфигуратор ва лаунчерни битта дастурга бирлаштириш (буйруқлар: <code>irmoq run</code>, <code>irmoq launcher</code>, <code>irmoq pack</code>); натив ойна билан</td><td>3-4 соат</td></tr>
+<tr><td>B48б</td><td><code>pack</code>: конфигурацияни архив қилиб нусха охирига қўшиш, ишга тушганда ўқиш; синовлар (сиқилган ва бузилган архив, бошқа версия)</td><td>3-4 соат</td></tr>
+<tr><td>B48в</td><td>Белги, ном ва версияни .exe ичига ёзиш (Windows ресурслари, Go'да)</td><td>2-3 соат</td></tr>
+<tr><td>B48г</td><td>Конфигураторда «Дастур йиғиш» тугмаси ва «Конфигурацияни очиш» (папкага чиқариш, ёпиқ нашрда рад этилади)</td><td>2-3 соат</td></tr>
+<tr><td>B48д</td><td>Releases: ҳар версияда тайёр <code>irmoq-windows-amd64.zip</code> (ҳозирча қўлда, кейин GitHub Actions)</td><td>1-2 соат</td></tr>
+<tr><td colspan="2"><b>Жами</b></td><td><b>11-16 соат, 1,5-2 кун</b></td></tr>
+</table>
+<p>Ҳозирги <code>irmoq-build</code> ўчирилмайди: дастурчи учун (Linux/macOS, ўзгартирилган платформа билан йиғиш) у қолади.</p>
+
+<h2 id="s10">10. Сиз ҳал қиладиган саволлар</h2>
+<ol>
+<li><b>Бошлаймизми?</b> Режага B48 бўлиб қўшилади. Тавсия: бугунги 0.7.0 юклангандан кейин, эртага.</li>
+<li><b>Ҳамкорлар учун Savdo Стандарт конфигурациясини «очиш» рухсатими?</b> Тавсия: ҳа (у бари бир очиқ репода турибди).</li>
+<li><b>Рақамли имзо (code signing) олиш</b> керакми? Бу FINSOFT номидан сертификат, йиллик тўлов. Тавсия: сотув бошланганда.</li>
+<li><b>Linux ва macOS</b> учун ҳам тайёр файл керакми? Тавсия: ҳозирча фақат Windows, кейин сўров бўлса.</li>
+</ol>
+
+</main>
+</body>
+</html>
