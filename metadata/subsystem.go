@@ -73,6 +73,8 @@ type AppDef struct {
 	// Logo / Icon - sxema papkasidagi rasm yo'li (masalan assets/logo.svg); bo'sh - yo'q.
 	Logo string
 	Icon string
+	// ExeIcon - Windows dastur belgisi (.ico), `irmoq pack` .exe resursiga yozadi (B48c).
+	ExeIcon string
 }
 
 // BackupDef — `backup: {enabled: true, every: 24h, keep_last: 7, directory: ""}`.
@@ -108,7 +110,8 @@ type rawApp struct {
 	Website       string            `yaml:"website"`
 	Support       string            `yaml:"support"`
 	Logo          string            `yaml:"logo"` // sxema ichidagi .svg/.png (B44, "Dastur haqida")
-	Icon          string            `yaml:"icon"` // kichik belgi (yuqori panel), .svg/.png
+	Icon          string            `yaml:"icon"`
+	ExeIcon       string            `yaml:"exe_icon"` // B48c: .ico // kichik belgi (yuqori panel), .svg/.png
 	Edition       map[string]string `yaml:"edition"`
 	Backup        *struct {
 		Enabled   bool   `yaml:"enabled"`

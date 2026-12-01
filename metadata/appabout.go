@@ -70,6 +70,13 @@ func parseAppAbout(el errorList, ra rawApp, app *AppDef) {
 	app.Edition = parseSynonyms(el, "edition", "App.edition", ra.Edition)
 	app.Logo = checkAppImage(el, "logo", ra.Logo)
 	app.Icon = checkAppImage(el, "icon", ra.Icon)
+	if ra.ExeIcon != "" {
+		if !strings.HasSuffix(strings.ToLower(ra.ExeIcon), ".ico") || strings.Contains(ra.ExeIcon, "..") || strings.HasPrefix(ra.ExeIcon, "/") || strings.Contains(ra.ExeIcon, ":") {
+			el.addf("exe_icon", "App: exe_icon %q - sxema ichidagi nisbiy .ico yo'l bo'lishi kerak", ra.ExeIcon)
+		} else {
+			app.ExeIcon = ra.ExeIcon
+		}
+	}
 }
 
 // checkAppImage - sxema ichidagi nisbiy yo'l: .svg yoki .png, ".." va mutlaq yo'lsiz.

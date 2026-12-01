@@ -11,6 +11,7 @@ edition: {ru: "Стандарт", uz-Cyrl: "Стандарт", uz-Latn: "Standar
 # Logotip va dastur belgisi (FINSOFT brendbuki: 00 FINSOFT_logo/README.txt; ranglarni o'zgartirmang).
 logo: assets/finsoft-logo.svg
 icon: assets/finsoft-icon.svg
+exe_icon: assets/finsoft.ico   # B48c: Windows dastur belgisi (irmoq pack .exe ga yozadi)
 # Avtomatik zaxira (IRMOQ 0.5): har kuni, oxirgi 14 ta nusxa baza yonidagi backups/ papkasida.
 backup:
   enabled: true

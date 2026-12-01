@@ -884,7 +884,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	checkMinPlatform(el, reg, fileOf)
 	if reg.App != nil {
 		// Logo / icon fayli sxemada bo'lishi shart (B44): yo'q faylga havola - yuklash xatosi.
-		for _, p := range []struct{ field, v string }{{"logo", reg.App.Logo}, {"icon", reg.App.Icon}} {
+		for _, p := range []struct{ field, v string }{{"logo", reg.App.Logo}, {"icon", reg.App.Icon}, {"exe_icon", reg.App.ExeIcon}} {
 			if p.v == "" {
 				continue
 			}

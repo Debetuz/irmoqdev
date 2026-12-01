@@ -159,6 +159,9 @@ func Pack(baseExe string, layers []string, out string, opts Options) (Result, er
 		fss[i] = os.DirFS(l)
 	}
 	src := metadata.NewOverlayFS(fss...)
+	if base, err = applyResources(base, reg, src, filepath.Base(absOut)); err != nil {
+		return Result{}, err
+	}
 	var zbuf bytes.Buffer
 	zw := zip.NewWriter(&zbuf)
 	files := 0
