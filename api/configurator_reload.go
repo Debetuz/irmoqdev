@@ -109,6 +109,10 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 		}
 		note = fmt.Sprintf("Baza moslashtirildi (%d o'zgarish):\n%s\n\n%s", len(changes), strings.Join(lines, "\n"), note)
 	}
+	// Versiyalar tarixi (B54): muvaffaqiyatli "▶" dan keyin surat (o'zgarmagan bo'lsa yangisi yozilmaydi).
+	if _, err := s.snapshotSchema(principalName(r), "▶"); err != nil {
+		note += "\n(versiya surati olinmadi: " + err.Error() + ")"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": true,
 		"migrated": len(changes), "note": note})
 }

@@ -28,3 +28,6 @@ oidc.json
 
 # Pullik naşr qatlami (Savdo "Boşqaruv hisobi", FINSOFT XK) - alohida YOPIQ repozitoriy, ochiq repoga kirmaydi (2026-12-01).
 /configs/savdo-boshqaruv/
+
+# Konfiguratsiya versiyalari tarixi (B54): sxema papkasi ichida, git'ga kirmaydi
+.irmoq-history/

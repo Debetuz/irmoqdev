@@ -82,6 +82,13 @@ function applyStaticText() {
     play.dataset.wired = "1";
     play.addEventListener("click", playSchema);
   }
+  // Versiyalar tarixi (B54).
+  const vb = document.getElementById("versionsbtn");
+  if (vb && !vb.dataset.wired) {
+    vb.dataset.wired = "1";
+    vb.textContent = t("cfg.versions");
+    vb.addEventListener("click", showVersions);
+  }
   // "Dastur yig'ish" (B48d): faqat universal irmoq.exe rejimida (server can_pack beradi).
   const pb = document.getElementById("packbtn");
   if (pb && !pb.dataset.wired) {
@@ -180,6 +187,49 @@ async function playSchema() {
   } finally {
     btn.disabled = false;
   }
+}
+
+// showVersions - konfiguratsiya versiyalari oynasi (B54): ro'yxat, joriy holat bilan solishtirish, qaytarish,
+// qo'lda saqlash. Qaytarishdan keyin "▶" bosiladi (server avval joriy holat suratini oladi).
+async function showVersions() {
+  const overlay = el("div", { class: "cfg-overlay" });
+  const box = el("div", { class: "cfg-modal" });
+  overlay.append(box);
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  document.body.append(overlay);
+  const diffBox = el("pre", { class: "cfg-diff" });
+  const render = async () => {
+    let list = [];
+    try { list = await api("GET", "/api/v1/configurator/versions"); } catch (err) { box.replaceChildren(el("p", { class: "err" }, err.message)); return; }
+    const save = el("button", { type: "button" }, t("cfg.versions_save"));
+    save.addEventListener("click", async () => {
+      const note = prompt(t("cfg.versions_note"), "") ;
+      if (note === null) return;
+      try { await api("POST", "/api/v1/configurator/versions", { note }); await render(); } catch (err) { setStatus(err.message, "err"); }
+    });
+    const rows = list.map((v) => {
+      const cmp = el("button", { type: "button" }, t("cfg.versions_diff"));
+      cmp.addEventListener("click", async () => {
+        try {
+          const d = await api("GET", "/api/v1/configurator/versions/" + encodeURIComponent(v.id) + "/diff");
+          diffBox.textContent = d.length ? d.map((f) => "=== " + f.path + " (" + f.status + ")\n" + (f.diff || "")).join("\n") : t("cfg.versions_same");
+        } catch (err) { diffBox.textContent = err.message; }
+      });
+      const rb = el("button", { type: "button" }, t("cfg.versions_rollback"));
+      rb.addEventListener("click", async () => {
+        if (!confirm(t("cfg.versions_rollback_confirm", { id: v.id }))) return;
+        try { const r = await api("POST", "/api/v1/configurator/versions/" + encodeURIComponent(v.id) + "/rollback"); setStatus(r.note, "ok"); close(); } catch (err) { setStatus(err.message, "err"); }
+      });
+      return el("tr", null, el("td", null, new Date(v.created_at).toLocaleString()), el("td", null, v.user || ""), el("td", null, v.note || ""), el("td", null, String(v.files)), el("td", null, cmp, " ", rb));
+    });
+    box.replaceChildren(
+      el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.versions")), el("button", { type: "button", onclick: close }, "✕")),
+      el("div", { class: "pad" }, save),
+      list.length ? el("table", { class: "cfg-table" }, el("tbody", null, rows)) : el("p", { class: "muted pad" }, t("cfg.versions_none")),
+      diffBox);
+  };
+  await render();
 }
 
 // packProgram - joriy sxemani tayyor dasturga qadoqlaydi (POST /api/v1/configurator/pack). Avval
