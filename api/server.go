@@ -134,7 +134,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/v1/auth/me", s.withAuth(s.handleMe))
 	mux.HandleFunc("GET /api/v1/support/info", s.withAuth(s.handleSupportInfo)) // B47, har bir kirgan foydalanuvchi
-	mux.HandleFunc("GET /api/v1/jobs", s.withAuth(s.handleJobsList))            // B28, faqat admin
+	// Ilova fayllar (B29): obyekt yo'lida - ruxsat va RLS obyektnikidek.
+	for _, kind := range []string{"catalogs", "documents", "tasks"} {
+		base := "/api/v1/" + kind + "/{name}/{id}/attachments"
+		mux.HandleFunc("GET "+base, s.withAuth(s.handleAttachmentList))
+		mux.HandleFunc("POST "+base, s.withAuth(s.handleAttachmentUpload))
+		mux.HandleFunc("GET "+base+"/{aid}", s.withAuth(s.handleAttachmentGet))
+		mux.HandleFunc("DELETE "+base+"/{aid}", s.withAuth(s.handleAttachmentDelete))
+	}
+	mux.HandleFunc("GET /api/v1/jobs", s.withAuth(s.handleJobsList)) // B28, faqat admin
 	mux.HandleFunc("GET /api/v1/jobs/{name}", s.withAuth(s.handleJobGet))
 	mux.HandleFunc("POST /api/v1/jobs/{name}/run", s.withAuth(s.handleJobRun))
 	mux.HandleFunc("PUT /api/v1/jobs/{name}", s.withAuth(s.handleJobUpdate))
@@ -266,6 +274,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/schema",
 	"GET  /api/v1/metadata",
 	"GET  /api/v1/support/info?incident=E-XXXXXX  (xato haqida hisobot uchun muhit va xato tafsiloti)",
+	"GET|POST /api/v1/{catalogs|documents|tasks}/{name}/{id}/attachments | GET|DELETE .../attachments/{aid}  (ilova fayllar, 20 MB gacha)",
 	"GET  /api/v1/jobs | GET /api/v1/jobs/{name} | POST /api/v1/jobs/{name}/run | PUT /api/v1/jobs/{name} {enabled}  (reglament ishlari, admin)",
 	"GET  /api/v1/storage  (baza hajmi va serverga o'tish ogohlantirishi)",
 	"POST /api/v1/query  {query, params, max_rows} — so'rov tili (faqat o'qish; docs/query_language.md)",

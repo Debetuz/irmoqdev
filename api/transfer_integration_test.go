@@ -107,6 +107,10 @@ func TestIntegration_TransferSQLiteToPostgres(t *testing.T) {
 	if _, err := pgdb.ExecContext(ctx, "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"); err != nil {
 		t.Fatalf("nishonni tozalab bo'lmadi: %v", err)
 	}
+	// Ilova fayl (B29) ham ko'chadi.
+	if resp, _ := uploadFile(t, src.URL+"/api/v1/catalogs/Units/"+unit["id"].(string)+"/attachments", "a.txt", "text/plain", []byte("salom")); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("ilova fayl: %d", resp.StatusCode)
+	}
 	// Tizim sozlamalari (2026-12-01, O7): taqiqlash sanasi va foydalanuvchi sozlamasi ham ko'chadi.
 	if err := sq.SetSetting(ctx, "lock_date", "2026-08-31"); err != nil {
 		t.Fatal(err)
@@ -126,6 +130,11 @@ func TestIntegration_TransferSQLiteToPostgres(t *testing.T) {
 	// Obyekt tarixi ham ko'chadi (manbada hujjatlar yaratilgan va o'tkazilgan).
 	if evs, err := pg.AllEvents(ctx); err != nil || len(evs) == 0 {
 		t.Errorf("tarix ko'chmadi: %d %v", len(evs), err)
+	}
+	if list, err := pg.ListAttachments(ctx, "catalog_units", unit["id"].(string)); err != nil || len(list) != 1 || list[0].FileName != "a.txt" {
+		t.Errorf("ilova fayl ko'chmadi: %v %v", list, err)
+	} else if _, data, err := pg.GetAttachment(ctx, list[0].ID); err != nil || string(data) != "salom" {
+		t.Errorf("ilova fayl mazmuni: %q %v", data, err)
 	}
 	if rep.Rows == 0 || len(rep.Tables) == 0 {
 		t.Fatalf("hisobot bo'sh: %+v", rep)

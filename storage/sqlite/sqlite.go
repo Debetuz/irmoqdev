@@ -60,6 +60,9 @@ type Engine struct {
 	totals map[string]*sqlTotals // register jadvali nomi -> jamlanma (ConfigureTotals)
 	// ledgerTotals — ledger jadvali nomi -> jamlanma (ConfigureTotals).
 	ledgerTotals map[string]*sqlLedgerTotals
+	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
+	attachOnce sync.Once
+	attachErr  error
 	// settingsOnce — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsOnce sync.Once
 	settingsErr  error

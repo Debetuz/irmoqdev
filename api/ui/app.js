@@ -1650,7 +1650,84 @@ async function catalogForm(name, id) {
       go(`catalog/${name}`);
     });
   });
-  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? historyButton("catalog", name, id) : null), form);
+  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? attachmentsButton("catalogs", name, id) : null, id ? historyButton("catalog", name, id) : null), form);
+}
+
+// attachmentsButton (B29, 2026-12-01; 1C "Присоединенные файлы"): obyektga biriktirilgan fayllar oynasi -
+// ro'yxat, yuklash (20 MB gacha), yuklab olish, rasm/PDF'ni ko'rish, o'chirish. kind: catalogs | documents | tasks.
+function attachmentsButton(kind, name, id, readOnly) {
+  const base = `/api/v1/${kind}/${enc(name)}/${enc(id)}/attachments`;
+  const btn = h("button", { type: "button", class: "btn" }, t("files.title"));
+  const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.ceil(n / 1024)) + " KB");
+  // Yuklab olish token bilan (Authorization sarlavhasi) - fetch + Blob orqali.
+  const fetchFile = async (a, inline) => {
+    const headers = {};
+    const token = localStorage.getItem("irmoq_token");
+    if (token) headers["Authorization"] = "Bearer " + token;
+    const resp = await fetch(`${base}/${enc(a.id)}${inline ? "?inline=1" : ""}`, { headers });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const url = URL.createObjectURL(new Blob([await resp.arrayBuffer()], { type: resp.headers.get("Content-Type") || "application/octet-stream" }));
+    if (inline) { window.open(url, "_blank", "noopener"); setTimeout(() => URL.revokeObjectURL(url), 60000); return; }
+    const link = h("a", { href: url, download: a.file_name });
+    document.body.append(link); link.click(); setTimeout(() => { URL.revokeObjectURL(url); link.remove(); }, 0);
+  };
+  btn.addEventListener("click", async () => {
+    const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const listEl = h("div", { class: "table-wrap" });
+    const slot = h("div");
+    const refresh = async () => {
+      let files = [];
+      try { files = await api("GET", base); } catch (err) { slot.replaceChildren(h("div", { class: "alert err" }, err.message)); return; }
+      btn.textContent = files.length ? `${t("files.title")} (${files.length})` : t("files.title");
+      listEl.replaceChildren(files.length ? h("table", { class: "grid" },
+        h("thead", null, h("tr", null, h("th", null, t("files.name")), h("th", { class: "num" }, t("files.size")), h("th", null, t("files.added")), h("th", null, ""))),
+        h("tbody", null, files.map((a) => h("tr", null,
+          h("td", null, h("a", { href: "#", onclick: (e) => { e.preventDefault(); fetchFile(a, false).catch((err) => toast(err.message, "err")); } }, a.file_name)),
+          h("td", { class: "num" }, size(a.size)),
+          h("td", null, localTime(a.created_at) + (a.created_by ? ` · ${a.created_by}` : "")),
+          h("td", null,
+            /^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(a.content_type)
+              ? h("button", { type: "button", class: "btn small", onclick: () => fetchFile(a, true).catch((err) => toast(err.message, "err")) }, t("files.view")) : null,
+            readOnly ? null : h("button", { type: "button", class: "btn small danger", onclick: async () => {
+              if (!confirm(t("files.confirm_delete", { name: a.file_name }))) return;
+              try { await api("DELETE", `${base}/${enc(a.id)}`); refresh(); } catch (err) { toast(err.message, "err"); }
+            } }, "✕"))))))
+        : h("p", { class: "muted" }, t("files.empty")));
+    };
+    const fileInp = h("input", { type: "file" });
+    const up = h("button", { type: "button", class: "btn primary" }, t("files.upload"));
+    up.addEventListener("click", () => {
+      const f = fileInp.files && fileInp.files[0];
+      if (!f) return;
+      if (f.size > 20 * 1048576) { slot.replaceChildren(h("div", { class: "alert err" }, t("files.too_big"))); return; }
+      act(slot, [up], async () => {
+        const fd = new FormData();
+        fd.append("file", f, f.name);
+        const headers = {};
+        const token = localStorage.getItem("irmoq_token");
+        if (token) headers["Authorization"] = "Bearer " + token;
+        const resp = await fetch(base, { method: "POST", body: fd, headers });
+        const text = await resp.text();
+        let data = null;
+        try { data = JSON.parse(text); } catch { data = text; }
+        if (!resp.ok) throw apiError(data, resp.status);
+        fileInp.value = "";
+        toast(t("files.uploaded"));
+        await refresh();
+      });
+    });
+    const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+      h("div", { class: "card choose-list" },
+        h("div", { class: "card-head" }, h("h2", null, t("files.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+        slot,
+        readOnly ? null : h("div", { class: "form-actions" }, fileInp, up, h("span", { class: "muted small" }, t("files.limit"))),
+        listEl));
+    document.addEventListener("keydown", onKey);
+    document.body.append(overlay);
+    refresh();
+  });
+  return btn;
 }
 
 // historyButton (2026-12-01; 1C "История изменений"): obyekt tarixi oynasi — kim, qachon, nima qildi.
@@ -1761,7 +1838,7 @@ async function taskForm(name, id) {
       go(`task/${name}`);
     });
   });
-  return h("div", null, pageHead(id ? t("task.edit") : t("task.new"), t("task.page_kicker", { name: lbl(task) })), form);
+  return h("div", null, pageHead(id ? t("task.edit") : t("task.new"), t("task.page_kicker", { name: lbl(task) }), id ? attachmentsButton("tasks", name, id) : null), form);
 }
 
 // Ishlov (Processor, 2026-10-02): parametrlar formasi + "Bajarish"; natija — log va yaratilgan elementlar soni.
@@ -2781,6 +2858,7 @@ async function documentForm(name, id) {
       id ? (doc.print_forms || []).map((pf) => h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title }))) : null,
       basedOnButtons,
       copyBtn,
+      id ? attachmentsButton("documents", name, id) : null,
       id ? historyButton("document", name, id) : null,
       h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))),
     slot,

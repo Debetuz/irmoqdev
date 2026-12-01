@@ -32,6 +32,9 @@ type Engine struct {
 	ledgerTotals map[string]*pgLedgerTotals
 	// audited — audit_trail yoqilgan ma'lumot registri jadvallari (ConfigureTotals, qarang audit.go).
 	audited map[string]bool
+	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
+	attachOnce sync.Once
+	attachErr  error
 	// settingsOnce — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsOnce sync.Once
 	settingsErr  error

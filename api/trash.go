@@ -354,6 +354,10 @@ func (s *Server) trashDeleteOne(ctx context.Context, it trashItem) error {
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
+	// Ilova fayllar (B29) obyekt bilan birga o'chadi (alohida so'rov: irmoq_attachments tranzaksiya API'sidan tashqarida).
+	if as, ok := s.Store.(storage.AttachmentStore); ok {
+		_ = as.DeleteAttachmentsOf(ctx, table, it.ID)
+	}
 	if el, ok := s.Store.(storage.EventLog); ok {
 		_ = el.AppendEvent(ctx, storage.ObjectEvent{Kind: it.Kind, Object: it.Name, ObjectID: it.ID, Action: "delete",
 			User: storage.AuditUser(ctx), At: time.Now().UTC()})

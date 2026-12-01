@@ -160,6 +160,18 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 	}
 	rep.Settings = len(all)
 
+	// Ilova fayllar (irmoq_attachments, B29) — sxema DDL'iga kirmaydi.
+	nAtt := 0
+	if err := src.AllAttachments(ctx, func(a storage.Attachment, data []byte) error {
+		nAtt++
+		return dst.AddAttachment(ctx, a, data)
+	}); err != nil {
+		return nil, fmt.Errorf("transfer: ilova fayllar: %w", err)
+	}
+	if nAtt > 0 {
+		logf("ilova fayllar ko'chirildi: %d ta", nAtt)
+	}
+
 	// Obyekt tarixi (irmoq_events, 2026-12-01) — ham sxema DDL'iga kirmaydi.
 	evs, err := src.AllEvents(ctx)
 	if err != nil {
