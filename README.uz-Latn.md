@@ -106,4 +106,7 @@ PostgreSQL integrasion testlari `IRMOQ_TEST_DATABASE_URL` berilsa işlaydi, aks 
 
 ## Lisenziya
 
-Lisenziya hali tanlanmagan: hozirça barça huquqlar muallifga tegişli.
+[MIT](LICENSE) © 2026 FINSOFT XK. Platformani bepul işlatiş, özgartiriş, tarqatiş va uning ustida dastur
+sotiş mumkin; şart bitta: mualliflik yozuvi va lisenziya matni saqlanadi. Öz konfigurasiyangiz va
+naşringizni (masalan, pullik qatlamni) oçiş majburiyati yöq, unga öz şartlaringizni qöyasiz.
+Özgartirilgan yiğmani öz nomi va versiyasi bilan çiqaring, toki foydalanuvçi uni asl IRMOQdan ajrata olsin.
