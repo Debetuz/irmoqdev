@@ -254,6 +254,13 @@ suite without `-race` there and say so in your report.
    tiny `kind: app_edition` file (`edition:` synonyms, `version:`) instead of
    copying `app.yaml`; `kind: app` itself carries `vendor`, `version`,
    `copyright`, `website`, `edition`.
+18. **Customer databases survive platform upgrades (2026-12-01, B51).**
+   From v0.7.0 (`metadata.StorageFormat` "3") on, real customers' databases
+   exist. Bumping `StorageFormat` without a migration step breaks them.
+   Every new format N needs an upgrade step `formatUpgrades[N]` in
+   `standalone/formatup.go` (runs once, in one transaction, after an
+   automatic backup; `TestFormatUpgradesComplete` fails without it).
+   Databases older than format 3 (pre-pilot test data) need no support.
 
 ## Workflow discipline
 

@@ -4272,3 +4272,13 @@ harflari allaqachon yangi edi (Ğ Ö Ş Ç, 28 harf). Tuzatilgani: tutuq belgisi
 eski imlo. `api/i18n_test.go` (`TestI18n_UzLatnUsesNewAlphabet`, `TestSchemaSynonyms_UzLatnNewAlphabet`) qaytishiga
 yo'l qo'ymaydi. Go kodidagi xato/izoh matnlari ataylab eski lotinda qoldi (dasturchi uchun; UI ularni kod
 orqali tarjima qiladi). Boshqa qo'shimchalar — `CHANGELOG.md` 0.6.0.
+
+## Saqlash formatini yangilash (B51a, 2026-12-01) — AGENTS.md 18-qoida
+
+Ibrohim B51 ni so'radi (platforma yangilanganda mijoz bazasi ochilishi): 2026-09-19 dagi "eski baza haqida o'ylama"
+ko'rsatmasi pilotdan oldingi davr uchun edi; **v0.7.0 (StorageFormat "3") dan boshlab** mijoz bazasi yangi
+platformada ochilishi SHART. `standalone/formatup.go`: `formatUpgrades[N]` - har yangi format uchun qadam
+(oldin avtomatik zaxira `<baza>.before-format-<eski>-<vaqt>.db`, keyin barcha qadamlar bitta tranzaksiyada,
+xatoda hech narsa o'zgarmaydi); `TestFormatUpgradesComplete` qadamsiz formatni o'tkazmaydi. Format 1-2 bazalari
+(pilotdan oldin) qo'llab-quvvatlanmaydi. Hali yo'q: PostgreSQL server rejimida (`irmoqapi -backend postgres`)
+format belgisi va qadamlari.

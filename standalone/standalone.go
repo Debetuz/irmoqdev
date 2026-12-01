@@ -238,8 +238,17 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	if err != nil {
 		return fmt.Errorf("%s — IRMOQ ilovasi ma'lumotlar fayli emas yoki shikastlangan (sxema versiyasi o'qilmadi): %w", path, err)
 	}
-	if _, err := checkStorageFormat(ctx, eng, path); err != nil {
+	storedFmt, err := checkStorageFormat(ctx, eng, path)
+	if err != nil {
 		return err
+	}
+	// Platforma yangilangan (B51a): v0.7.0 dan keyingi eski formatdagi baza yangi formatga keltiriladi.
+	if have, err := strconv.Atoi(storedFmt); err == nil && have >= baselineStorageFormat {
+		if cur, _ := strconv.Atoi(metadata.StorageFormat); have < cur {
+			if _, err := upgradeStorageFormat(ctx, eng, path, reg, have, cur, formatUpgrades, time.Now(), logf); err != nil {
+				return err
+			}
+		}
 	}
 	if stored == reg.Version {
 		return writeStorageFormat(ctx, eng)

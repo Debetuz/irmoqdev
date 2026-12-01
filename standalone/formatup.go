@@ -1,0 +1,70 @@
+package standalone
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage/sqlite"
+)
+
+// Saqlash formatini yangilash (B51a, 2026-12-01; 1C "Режим совместимости" ning bir qismi): platforma
+// yangilanib `metadata.StorageFormat` oshganda mijozning bazasi YANGI BAZA TALAB QILINMASDAN yangi formatga
+// keltiriladi. v0.7.0 (format "3") - boshlang'ich nuqta: undan oldingi sinov bazalari (pilotdan oldingi
+// davr) uchun moslik kerak emas, keyingi har bir format uchun esa yangilash qadami MAJBURIY
+// (TestFormatUpgradesComplete va AGENTS.md 18-qoida).
+//
+// Tartib: avval zaxira (`<baza>.before-format-<eski>-<vaqt>.db`, VACUUM INTO), keyin har qadam
+// (eski+1 .. joriy) BITTA tranzaksiyada; xato bo'lsa hech narsa o'zgarmaydi va zaxira qoladi.
+
+// baselineStorageFormat - v0.7.0 dagi format: shundan boshlab yangilash qadamlari yoziladi.
+const baselineStorageFormat = 3
+
+// formatUpgrade - bazani (format-1) dan formatga keltiruvchi qadam (tranzaksiya ichida).
+type formatUpgrade func(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry) error
+
+// formatUpgrades - kalit: MAQSAD format. Yangi format qo'shilganda shu yerga qadam yoziladi, masalan:
+//
+//	4: func(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry) error {
+//		_, err := tx.ExecContext(ctx, "ALTER TABLE ... ADD COLUMN ...")
+//		return err
+//	},
+var formatUpgrades = map[int]formatUpgrade{}
+
+// upgradeStorageFormat - bazani have formatdan cur formatga keltiradi (have < cur). steps - qadamlar
+// (testlarda soxta qadamlar beriladi). Zaxira yo'lini qaytaradi.
+func upgradeStorageFormat(ctx context.Context, eng *sqlite.Engine, dbPath string, reg *metadata.SchemaRegistry, have, cur int, steps map[int]formatUpgrade, now time.Time, logf func(string, ...any)) (string, error) {
+	for f := have + 1; f <= cur; f++ {
+		if steps[f] == nil {
+			return "", fmt.Errorf("%s: saqlash formatini %d dan %d ga yangilash qadami dasturda yo'q (dastur xatosi); baza o'zgartirilmadi", dbPath, f-1, f)
+		}
+	}
+	base := strings.TrimSuffix(dbPath, filepath.Ext(dbPath))
+	backup, err := sqlite.Backup(ctx, dbPath, fmt.Sprintf("%s.before-format-%d-%s.db", base, have, now.Format("20060102-150405")), now)
+	if err != nil {
+		return "", fmt.Errorf("%s: yangilashdan oldin zaxira olinmadi, baza o'zgartirilmadi: %w", dbPath, err)
+	}
+	tx, err := eng.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return backup, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for f := have + 1; f <= cur; f++ {
+		if err := steps[f](ctx, tx, reg); err != nil {
+			return backup, fmt.Errorf("%s: saqlash formatini %d dan %d ga yangilashda xato, baza o'zgartirilmadi (zaxira: %s): %w", dbPath, f-1, f, backup, err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", metaStorageFormat, strconv.Itoa(cur)); err != nil {
+		return backup, err
+	}
+	if err := tx.Commit(); err != nil {
+		return backup, err
+	}
+	logf("saqlash formati yangilandi: %d -> %d (zaxira: %s)", have, cur, backup)
+	return backup, nil
+}
