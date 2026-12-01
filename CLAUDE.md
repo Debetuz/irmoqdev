@@ -4378,6 +4378,10 @@ qatlamda; **asos obyektini o'chirish TAQIQLANADI** (faqat qo'shish va almashtiri
   vendor_added / vendor_removed), `GET .../layer/diff` (asos -> qatlam; qulflangan nashrda mazmunsiz), `POST .../layer/resolve`
   `{keep: mine | vendor}`; `/metadata` `config_layer.conflicts`; Konfiguratorda belgi -> "Доработки в базе" oynasi, ilovada banner.
   Ziddiyatda mijoz nusxasi ishlashda davom etadi (o'zgarish yo'qolmaydi), yetkazuvchining shu fayldagi tuzatishi ko'rinmaydi.
-- **Hali yo'q:** B64e (qatlamni papkaga chiqarish/qaytarish,
-  qatlam versiyalari tarixi), B64f (moslik namunasi, yakuniy hujjat). `irmoq run -schema` papka rejimi o'zgarmadi;
-  `-overlay` rejimida Konfigurator hamon yopiq.
+- **B64e QURILDI:** `api/configurator_layer_versions.go` - qatlam surati zip (fayllar + `.irmoq-layer.json` manifesti
+  yo'l -> base_hash), `irmoq_config_layer_versions` jadvali; B54 versiyalar endpoint'lari qatlam rejimida bazadan; "▶" dan
+  keyin surat; `GET/POST /configurator/layer/export|import` (import avval sxemani tekshiradi, joriy holatni tarixga yozadi,
+  README kabi sxema bo'lmagan fayllarni olmaydi); `Savdo.exe -layer-export/-layer-import <papka>` (`standalone/layercmd.go`).
+- **B64f QURILDI:** moslik namunasi `savdo-1.0.1-irmoq-0.12.0.db` qatlam bilan; reliz 0.12.0.
+- Hali yo'q: `irmoq run -overlay` rejimida Konfigurator (papka rejimi o'zgarmadi), qatlamdagi asos obyektini "yashirish"
+  (qaror bilan taqiqlangan).

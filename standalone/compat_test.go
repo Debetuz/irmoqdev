@@ -23,7 +23,7 @@ import (
 //
 //	IRMOQ_WRITE_COMPAT_FIXTURE=1 go test ./standalone -run TestWriteCompatFixture
 
-const compatFixtureName = "savdo-1.0.1-irmoq-0.11.2.db"
+const compatFixtureName = "savdo-1.0.1-irmoq-0.12.0.db"
 
 func savdoSchema(t *testing.T) string {
 	return filepath.Join("..", "configs", "savdo")
@@ -83,6 +83,14 @@ func compatScenario(c compatClient) {
 	c.do("POST", fmt.Sprintf("/api/v1/documents/Sale/%v/post", s), map[string]any{"period": "2026-11-30T12:00:00Z"})
 }
 
+// compatLayerScenario - mijozning o'z o'zgarishi bazadagi qatlamda (B64, IRMOQ 0.12.0 dan): yangi ma'lumotnoma
+// Konfigurator orqali, "▶" va yozuv. Keyingi platformalar bunday bazani ham ochishi shart.
+func compatLayerScenario(c compatClient) {
+	c.do("POST", "/api/v1/configurator/catalogs", map[string]any{"name": "Brands"})
+	c.do("POST", "/api/v1/configurator/reload", nil)
+	c.do("POST", "/api/v1/catalogs/Brands", map[string]any{"title": "Acme"})
+}
+
 func stockQty(c compatClient) string {
 	rows := c.list("/api/v1/registers/Stock/balances")
 	if len(rows) != 1 {
@@ -102,6 +110,7 @@ func TestWriteCompatFixture(t *testing.T) {
 	url, stop := startApp(t, os.DirFS(savdoSchema(t)), db)
 	c := compatClient{t, url}
 	compatScenario(c)
+	compatLayerScenario(c)
 	if q := stockQty(c); !strings.HasPrefix(q, "6") {
 		t.Fatalf("qoldiq %s, kutilgan 6", q)
 	}
@@ -134,6 +143,14 @@ func TestCompat_OldReleaseDatabases(t *testing.T) {
 			if err := os.WriteFile(db, data, 0o644); err != nil {
 				t.Fatal(err)
 			}
+			hasLayer := false
+			if eng, err := sqlite.Open(db); err == nil {
+				files, _ := readLayer(context.Background(), eng)
+				_ = eng.Close()
+				for _, f := range files {
+					hasLayer = hasLayer || f.Path == "catalogs/Brands.yaml"
+				}
+			}
 			url, stop := startApp(t, os.DirFS(savdoSchema(t)), db)
 			defer func() { _ = stop() }()
 			c := compatClient{t, url}
@@ -142,6 +159,11 @@ func TestCompat_OldReleaseDatabases(t *testing.T) {
 			}
 			if n := len(c.list("/api/v1/documents/Sale")); n != 1 {
 				t.Fatalf("eski sotuvlar: %d", n)
+			}
+			if hasLayer { // B64: mijoz qatlami (0.12.0 dan) yangi platformada ham yuklanadi
+				if b := c.list("/api/v1/catalogs/Brands"); len(b) != 1 || b[0]["title"] != "Acme" {
+					t.Fatalf("qatlamdagi ma'lumotnoma: %v", b)
+				}
 			}
 			items := c.list("/api/v1/catalogs/Items")
 			wh := c.list("/api/v1/catalogs/Warehouses")

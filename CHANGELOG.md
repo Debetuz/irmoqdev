@@ -5,6 +5,25 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.12.0 (2026-12-01)
+
+Yangi (B64 - konfiguratsiya bazada, mijoz qatlami; tahlil `docs/b64_konfiguratsiya_bazada_tahlil.md`):
+- Yig'ilgan dasturda (`irmoq pack`, masalan `Savdo.exe`) Konfigurator ishlaydi: o'zgarishlar dastur ichidagi asos
+  konfiguratsiyaga emas, mijoz bazasining `irmoq_config_layer` jadvaliga yoziladi; sxema = asos + qatlam. Asos faylini
+  o'zgartirish uning nusxasini qatlamga yozadi (asos variantining xeshi bilan), asos bilan bir xil mazmun - nusxa o'chadi.
+  Asos obyektini o'chirib bo'lmaydi (409 `config_protected`); qulflangan nashrda (`pack -lock`) asos fayllari ochilmaydi,
+  faqat yangi obyektlar qo'shiladi. "Система" menyusida administrator uchun "Конфигуратор".
+- Yetkazuvchi yangilanishi: yangi exe asosni almashtiradi, mijoz o'zgarishlari qoladi. Ikkala tomon bir faylni
+  o'zgartirgan bo'lsa (yoki yetkazuvchi faylni qo'shgan / olib tashlagan) - ziddiyat: ilovada banner, Konfiguratorda
+  "Доработки в базе" oynasi, farq, "Оставить мое" / "Взять поставщика". Mijoz o'zgarishi o'z-o'zidan yo'qolmaydi.
+- Qatlam bilan sxema yuklanmasa dastur asos bilan ochiladi (baza o'zgarmaydi, xato administratorga ko'rsatiladi).
+- Qatlam versiyalari tarixi bazada ("Версии": surat, farq, qaytarish), faylga chiqarish va fayldan yuklash (zip),
+  `Savdo.exe -layer-export <papka>` / `-layer-import <papka>` (hamkor o'zgarishlarni git'da saqlashi va boshqa bazaga
+  ko'chirishi uchun). SQLite -> PostgreSQL ko'chirish qatlam va versiyalarni ham ko'chiradi.
+
+Tuzatish:
+- `TestSQLite_APITokens` taxminan 256 ishga tushirishdan birida yiqilardi (token "00" bilan tugasa).
+
 ## 0.11.2 (2026-12-01)
 
 Tuzatish:

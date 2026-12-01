@@ -307,6 +307,11 @@ suite without `-race` there and say so in your report.
    through `api/schemafiles.go` (`dirFiles` for `irmoq run -schema`,
    `layerFiles` for the layer); do not call `os.ReadFile`/`os.WriteFile` on
    schema files in handlers.
+   Layer versions, export and import use one zip format (layer files +
+   `.irmoq-layer.json` path -> base_hash manifest); replacing the layer
+   always validates the schema first and snapshots the current layer.
+   Since 0.12.0 the compatibility fixture carries a layer - a new platform
+   must open customer databases with customizations.
 
 ## Workflow discipline
 
