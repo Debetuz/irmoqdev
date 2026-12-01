@@ -82,6 +82,15 @@ function applyStaticText() {
     play.dataset.wired = "1";
     play.addEventListener("click", playSchema);
   }
+  // "Dastur yig'ish" (B48d): faqat universal irmoq.exe rejimida (server can_pack beradi).
+  const pb = document.getElementById("packbtn");
+  if (pb && !pb.dataset.wired) {
+    pb.dataset.wired = "1";
+    pb.textContent = t("cfg.pack");
+    pb.title = t("cfg.pack_title");
+    pb.addEventListener("click", packProgram);
+    api("GET", "/api/v1/metadata").then((m) => { pb.hidden = !m.can_pack; pb.dataset.app = (m.about && m.about.app && m.about.app.title && (m.about.app.title.en || m.about.app.title.ru)) || ""; }).catch(() => {});
+  }
   const sel = document.getElementById("lang");
   if (sel) {
     sel.replaceChildren(...i18n.languages.map((l) => el("option", { value: l.tag }, l.name)));
@@ -168,6 +177,26 @@ async function playSchema() {
     } else {
       setStatus(err.message, "err");
     }
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// packProgram - joriy sxemani tayyor dasturga qadoqlaydi (POST /api/v1/configurator/pack). Avval
+// saqlanmagan o'zgarishlar bo'lsa ogohlantiriladi: qadoq diskdagi fayllardan tuziladi.
+async function packProgram() {
+  const btn = document.getElementById("packbtn");
+  const guess = (btn.dataset.app || "Dastur").split(/\s+[-\u2013\u2014]\s+/)[0].replace(/[^\p{L}\p{N} ._-]/gu, "").trim() || "Dastur";
+  const name = prompt(t("cfg.pack_prompt"), guess + ".exe");
+  if (!name) return;
+  const lock = confirm(t("cfg.pack_lock"));
+  btn.disabled = true;
+  setStatus(t("cfg.pack_running"));
+  try {
+    const res = await api("POST", "/api/v1/configurator/pack", { out: name, lock });
+    setStatus(t("cfg.pack_done", { path: res.path }), "ok");
+  } catch (err) {
+    setStatus(err.message, "err");
   } finally {
     btn.disabled = false;
   }

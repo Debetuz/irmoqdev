@@ -88,6 +88,12 @@ func TestConfigurator_DisabledWithoutSchemaDir(t *testing.T) {
 // ular uchun bu haqiqiy Engine zararsiz, faqat qo'shimcha.
 func testConfiguratorServer(t *testing.T) (*httptest.Server, string) {
 	t.Helper()
+	return testConfiguratorServerWith(t, nil)
+}
+
+// testConfiguratorServerWith - mod (nil bo'lmasa) Routes() dan oldin Server'ni sozlaydi.
+func testConfiguratorServerWith(t *testing.T, mod func(*Server)) (*httptest.Server, string) {
+	t.Helper()
 	dir := copySchemaToTemp(t)
 	reg, err := metadata.LoadDir(dir)
 	if err != nil {
@@ -114,6 +120,9 @@ func testConfiguratorServer(t *testing.T) (*httptest.Server, string) {
 	}
 	srv := NewServer(reg, eng)
 	srv.SchemaDir = dir
+	if mod != nil {
+		mod(srv)
+	}
 	ts := httptest.NewServer(srv.Routes())
 	t.Cleanup(ts.Close)
 	return ts, dir

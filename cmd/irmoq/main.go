@@ -47,6 +47,7 @@ func run(args []string) int {
 	}
 	switch cmd {
 	case "run":
+		apicmd.PackBase = packBase(self)
 		return apicmd.Main(args[1:])
 	case "pack":
 		return packCmd(self, args[1:])
@@ -103,11 +104,7 @@ func packCmd(self string, args []string) int {
 	}
 	b := *base
 	if b == "" {
-		b = self
-		// Nativ oynali (webview) nusxa yonida bo'lsa - mahsulot ham oynali bo'ladi.
-		if gui := filepath.Join(filepath.Dir(self), "irmoq-gui.exe"); fileExists(gui) && !strings.EqualFold(filepath.Base(self), "irmoq-gui.exe") {
-			b = gui
-		}
+		b = packBase(self)
 	}
 	res, err := pack.Pack(b, layers, *out, pack.Options{Locked: *lock})
 	if err != nil {
@@ -151,3 +148,12 @@ func unpackCmd(args []string) int {
 }
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// packBase - qadoqlash uchun asos dastur: yonida nativ oynali (webview) irmoq-gui.exe bo'lsa u (mahsulot ham
+// oynali bo'ladi), aks holda shu dasturning o'zi.
+func packBase(self string) string {
+	if gui := filepath.Join(filepath.Dir(self), "irmoq-gui.exe"); fileExists(gui) {
+		return gui
+	}
+	return self
+}

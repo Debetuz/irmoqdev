@@ -42,6 +42,11 @@ type Server struct {
 	// papkasi bilan ishlaganda o'rnatiladi — qarang configurator.go.
 	SchemaDir string
 
+	// PackBase - universal irmoq.exe yo'li (B48d): berilgan bo'lsa Konfiguratorda "Dastur yig'ish" ishlaydi.
+	// PackDir - natija papkasi (bo'sh - PackBase yonidagi dist).
+	PackBase string
+	PackDir  string
+
 	// AuthPath — foydalanuvchilar/rollar fayli (auth.json). Bo'sh bo'lsa SchemaDir/auth.json; ikkalasi
 	// ham bo'lmasa autentifikatsiya yo'q (ochiq rejim). standalone .exe uni baza fayli yoniga qo'yadi.
 	AuthPath string
@@ -123,6 +128,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/constants", s.withAuth(s.handleConstantsPut))
 	mux.HandleFunc("GET /api/v1/query/schema", s.withAuth(s.handleQuerySchema))
 	mux.HandleFunc("POST /api/v1/configurator/reload", s.withAuth(s.handleConfiguratorReload))
+	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack)) // B48d
 	// Interfeys tillari (2026-09-19) — autentifikatsiyasiz: parol so'rovi ham tarjima qilinadi.
 	mux.HandleFunc("GET /api/v1/i18n", s.handleI18nIndex)
 	mux.HandleFunc("GET /api/v1/i18n/{file}", s.handleI18nCatalog)

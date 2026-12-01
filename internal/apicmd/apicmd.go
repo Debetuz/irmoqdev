@@ -169,6 +169,7 @@ func run(schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, t
 	// har doim ishlaydi (`standalone`da esa SchemaDir bo'sh qoladi, chunki
 	// u faylni disk'dan emas, go:embed FS'dan o'qiydi — 501).
 	srv.SchemaDir = schemaDir
+	srv.PackBase = PackBase
 	srv.DefaultLang = lang
 	srv.Backend = backend
 	if backend == "sqlite" {
@@ -285,6 +286,10 @@ func backupCommand(backend, dbPath, backupTo string, keep int, restoreFrom strin
 	}
 	return nil
 }
+
+// PackBase — universal irmoq.exe yo'li (B48d): cmd/irmoq o'rnatadi, Konfiguratorda "Dastur yig'ish" yoqiladi.
+// Alohida irmoqapi.exe da bo'sh (undan tayyor mahsulot chiqmaydi).
+var PackBase string
 
 // overlayDirs — `-overlay` qatlamlari (B40).
 var overlayDirs []string

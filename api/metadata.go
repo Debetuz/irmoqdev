@@ -337,6 +337,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// "so'rovni hisobot sifatida saqlash" kabi yozadigan imkoniyatlarni ko'rsatadi.
 		// standalone .exe'da (go:embed, o'qish-uchun FS) — false.
 		"configurator":   s.SchemaDir != "",
+		"can_pack":       s.SchemaDir != "" && s.PackBase != "", // B48d: Konfiguratorda "Dastur yig'ish"
 		"reports":        reports,
 		"dashboards":     dashboards,
 		"journals":       journals, // 2026-12-01 (UI ruxsat etilgan hujjat turlarini qoldiradi)
