@@ -4342,7 +4342,10 @@ Tanlangan 1, 2, 7, 8 bajarildi; indeks - `docs/PATTERNS.md` (AGENTS.md: yangi is
 
 ## UI yuqori qismi 1C uslubida (B63, 2026-12-01)
 
-Ibrohim (1C va Zavod Control skrinshotlari): platformaning o'zi bo'yicha. 1-qator - dastur nomi, o'rtada qidiruv,
+**Tuzatildi (o'sha kuni, Ibrohim Zavod Control bilan solishtirdi): BITTA qator** - dastur nomi, "Главная" va ochiq
+formalar, o'ngda qidiruv, mavzu, "Система", eng o'ngda masshtab (`index.html` - `#tabs` topbar ichida). Quyidagi ikki
+qatorli birinchi variant bekor qilindi.
+Birinchi variant: 1-qator - dastur nomi, o'rtada qidiruv,
 o'ngda mavzu, foydalanuvchi va "Система" (til tanlash shu menyu ichida, `langMenuBlock`); 2-qator (`#tabs`) -
 "Главная" (`#home-tab`), ochiq formalar yorliqlari (`#ptabs`, avval sahifa ichida edi), eng o'ngda masshtab.
 Bo'limlar (podsistemalar) yuqori qatordan chap panelga ko'chdi: bo'lim sarlavhalari, joriysi ochiq. Podsistemasiz

@@ -634,23 +634,39 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .unpost-log { margin: 6px 0; }
 .unpost-log pre { max-height: 260px; overflow: auto; font-size: 12px; background: var(--hover); padding: 8px; border-radius: 6px; }
 
-/* Yuqori qism, 1C uslubi (2026-12-01, platforma bo'yicha):
-   1-qator: dastur nomi, o'rtada qidiruv, o'ngda mavzu va "Система" (til shu menyu ichida);
-   2-qator: "Главная", ochiq formalar yorliqlari, eng o'ngda masshtab; bo'limlar - chap panelda. */
-.topbar-search { flex: 1; min-width: 0; display: flex; justify-content: center; }
-.topbar-search .search-btn { margin-left: 0; width: min(560px, 100%); justify-content: flex-start; }
-.topbar-search .search-btn kbd { margin-left: auto; }
+/* Yuqori qism (2026-12-01, platforma bo'yicha; Zavod Control / 1C uslubi): BITTA qator -
+   dastur nomi, "Главная" va ochiq formalar, o'ngda qidiruv, mavzu, "Система" (til ichida), eng o'ngda masshtab.
+   Bo'limlar - chap panelda. */
+.topbar { height: 52px; gap: 10px; }
+.brand { flex: none; white-space: nowrap; }
+.tabs, body.with-subsystems .tabs {
+  position: static; flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px;
+  height: 100%; padding: 0 0 0 14px; margin-left: 6px; background: transparent; border: 0; border-left: 1px solid var(--border);
+  overflow: hidden;
+}
+.tabs a.home-tab, .tabs .ptab-link {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
+  border: 0; border-radius: 8px; font-size: 13.5px; font-weight: 500; color: var(--muted); white-space: nowrap;
+}
+.tabs a.home-tab:hover { background: var(--hover); color: var(--text); text-decoration: none; }
+.tabs a.home-tab.active { color: var(--text); font-weight: 600; background: var(--hover); border: 0; }
+.tabs a.home-tab .ico { width: 16px; height: 16px; }
+.ptabs-slot { flex: 1; min-width: 0; display: flex; align-items: center; overflow: hidden; }
+.tabs .page-tabs { margin: 0; height: auto; align-items: center; gap: 2px; padding: 0; overflow-x: auto; scrollbar-width: none; }
+.tabs .page-tabs::-webkit-scrollbar { display: none; }
+.tabs .ptab { height: 32px; border: 0; border-radius: 8px; background: transparent; }
+.tabs .ptab .ptab-link { padding: 0 2px 0 10px; height: 32px; line-height: 32px; }
+.tabs .ptab:hover { background: var(--hover); }
+.tabs .ptab.active { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent); }
+.tabs .ptab.active .ptab-link { color: var(--accent); font-weight: 600; }
+.search-btn { flex: none; margin-left: 4px; }
+.zoom { flex: none; }
+.zoom[hidden] { display: none; }
 .lang-select[hidden] { display: none; }
 .sys-lang { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px 10px 4px; border-top: 1px solid var(--border); }
 .sys-lang .lang-select { width: 100%; margin: 0; }
-.tabs { display: flex; align-items: stretch; gap: 2px; height: 44px; padding: 0 12px; }
-.tabs .home-tab { flex: none; }
-.ptabs-slot { flex: 1; min-width: 0; display: flex; align-items: center; }
-.tabs .page-tabs { margin: 0; height: 100%; align-items: center; padding: 0 4px; }
-.tabs .ptab { height: 30px; }
-.tabs .zoom { flex: none; align-self: center; margin-left: auto; }
-.tabs .zoom[hidden] { display: none; }
-.nav, body.with-subsystems .nav { top: 92px; height: calc(100vh - 92px); }
+.sys-menu { top: 44px; }
+.nav, body.with-subsystems .nav { top: 52px; height: calc(100vh - 52px); }
 .nav-section {
   display: flex !important; align-items: center; gap: 10px; padding: 8px 10px !important;
   font-weight: 600; font-size: 14.5px;
@@ -658,8 +674,10 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .nav-section.active { box-shadow: inset 3px 0 0 var(--accent); }
 .nav-section-body { padding: 2px 0 8px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .nav-section-body a { font-size: 14px; }
+@media (max-width: 1200px) { .search-btn .search-label, .search-btn kbd { display: none; } }
+@media (max-width: 900px) { .zoom { display: none !important; } }
 @media (max-width: 760px) {
-  .nav, body.with-subsystems .nav { inset: 92px 0 0 0; height: auto; }
-  .topbar-search .search-btn { width: auto; }
+  .nav, body.with-subsystems .nav { inset: 52px 0 0 0; height: auto; }
+  .brand span, .brand { font-size: 0; gap: 0; }
 }
-@media print { .ptabs-slot { display: none !important; } }
+@media print { .tabs, .ptabs-slot { display: none !important; } }

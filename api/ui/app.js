@@ -5100,6 +5100,8 @@ async function render() {
   if (failed) pendingTabClose = null;
   // Ochiq formalar yorliqlari - ikkinchi qatorda "Главная" yonida (2026-12-01).
   document.getElementById("ptabs").replaceChildren(...(tabsBar ? [tabsBar] : []));
+  const activeTab = document.querySelector("#ptabs .ptab.active");
+  if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "nearest" }); // tor ekranda faol forma ko'rinsin
   $main.replaceChildren(view);
   // Formalar (hujjat, ma'lumotnoma elementi, topshiriq) — saqlanmagan o'zgarishlarni kuzatish (2026-12-01).
   if (id && (kind === "document" || kind === "catalog" || kind === "task")) watchDirty($main);
@@ -5351,7 +5353,9 @@ async function init() {
   // Platforma versiyasi (2026-12-01) va konfiguratsiya (sxema) xeshi.
   const cfgVer = state.meta.about && state.meta.about.app && state.meta.about.app.version;
   const cfgName = appShortName();
-  document.getElementById("version").textContent = (cfgVer ? `${cfgName ? cfgName + " " : ""}${cfgVer} · ` : "") + (state.meta.platform_version ? `IRMOQ ${state.meta.platform_version} · ` : "") + t("app.schema_version", { version: String(state.meta.version).slice(0, 12) });
+  const verText = (cfgVer ? `${cfgName ? cfgName + " " : ""}${cfgVer} · ` : "") + (state.meta.platform_version ? `IRMOQ ${state.meta.platform_version} · ` : "") + t("app.schema_version", { version: String(state.meta.version).slice(0, 12) });
+  document.getElementById("version").textContent = verText;
+  document.getElementById("brand").title = verText; // versiya - nom ustida (qator joyini band qilmasin)
   buildNav();
   setupUserChip();
   setupSearch();
