@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ: платформа ва конфигурацияни ишлатиш бўйича йўриқнома</title>
+<style>
+:root { --bg:#f6f7fb; --card:#fff; --text:#1d2433; --muted:#5b6475; --line:#d9deea; --a:#4f46e5; --a-soft:#eef0ff; --b:#0f9d7a; --b-soft:#e3f6f0; --c:#c2410c; --c-soft:#fdeee6; --d-soft:#eef1f5; --warn:#b45309; --warn-soft:#fff6e5; }
+@media (prefers-color-scheme: dark) { :root { --bg:#12151c; --card:#1b2029; --text:#e6e9ef; --muted:#9aa3b2; --line:#2e3542; --a:#8b85ff; --a-soft:#262a4a; --b:#3fd0a8; --b-soft:#183a31; --c:#fb8a55; --c-soft:#3d2519; --d-soft:#262c36; --warn:#fbbf24; --warn-soft:#3a2f14; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 "Segoe UI", system-ui, sans-serif; }
+main { max-width:1040px; margin:0 auto; padding:32px 20px 80px; }
+h1 { font-size:30px; line-height:1.25; margin:0 0 8px; }
+h2 { font-size:22px; margin:44px 0 12px; padding-top:8px; border-top:1px solid var(--line); }
+h3 { font-size:18px; margin:22px 0 8px; }
+.lead { color:var(--muted); font-size:17px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 20px; margin:14px 0; }
+.tldr { border-left:5px solid var(--a); }
+.note { background:var(--warn-soft); border-color:transparent; border-left:5px solid var(--warn); }
+table { width:100%; border-collapse:collapse; font-size:15px; margin:10px 0; }
+th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line); }
+th { color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:.03em; }
+code { font-family:Consolas, monospace; font-size:14px; background:var(--d-soft); padding:1px 5px; border-radius:4px; }
+pre { background:var(--d-soft); padding:12px 14px; border-radius:8px; overflow-x:auto; font-size:14px; line-height:1.5; }
+figure { margin:14px 0; } figure img { width:100%; border:1px solid var(--line); border-radius:10px; display:block; }
+figcaption { color:var(--muted); font-size:14px; margin-top:6px; }
+svg { width:100%; height:auto; display:block; }
+svg text { font-family:"Segoe UI", system-ui, sans-serif; fill:var(--text); } svg .muted { fill:var(--muted); }
+.box-a { fill:var(--a-soft); stroke:var(--a); } .box-b { fill:var(--b-soft); stroke:var(--b); } .box-c { fill:var(--c-soft); stroke:var(--c); } .box-d { fill:var(--d-soft); stroke:var(--muted); }
+.arrow { stroke:var(--muted); stroke-width:2; fill:none; marker-end:url(#ah); }
+.steps { counter-reset:s; list-style:none; padding:0; }
+.steps li { counter-increment:s; position:relative; padding:6px 0 6px 42px; }
+.steps li::before { content:counter(s); position:absolute; left:0; top:6px; width:28px; height:28px; border-radius:50%; background:var(--a); color:#fff; text-align:center; line-height:28px; font-weight:600; font-size:14px; }
+.toc a, a { color:var(--a); }
+</style>
+</head>
+<body>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs></svg>
+
+<h1>IRMOQ: платформа ва конфигурацияни ишлатиш бўйича йўриқнома</h1>
+<p class="lead">IRMOQ 0.7.0 ва Savdo 1.0.0 мисолида. Ким учун: дастурни ишлатадиган бухгалтер ва сотувчи, конфигурацияни мослайдиган ҳамкор, дастур чиқарадиган FINSOFT. 2026-12-01.</p>
+
+<div class="card tldr">
+<b>Қисқача.</b> IRMOQ икки қисмдан иборат: <b>платформа</b> (дастурнинг ўзи) ва <b>конфигурация</b> (соҳа: савдо, омбор ва бошқалар). Мижоз тайёр <code>Savdo.exe</code> ни икки марта босиб ишлатади. Ҳамкор ва дастурчи <code>irmoq.exe</code> билан конфигурацияни Конфигураторда ўзгартиради ва бир тугма билан янги <code>Savdo.exe</code> йиғади.
+</div>
+
+<ol class="toc">
+<li><a href="#s1">Асосий тушунчалар</a></li>
+<li><a href="#s2">Ўрнатиш: нимани қаердан олиш</a></li>
+<li><a href="#s3">Мижоз учун: тайёр дастурни ишлатиш</a></li>
+<li><a href="#s4">Кундалик иш: маълумотнома, ҳужжат, ҳисобот</a></li>
+<li><a href="#s5">Бир нечта база: базалар рўйхати</a></li>
+<li><a href="#s6">Конфигурацияни ўзгартириш: Конфигуратор</a></li>
+<li><a href="#s7">Тайёр дастур йиғиш</a></li>
+<li><a href="#s8">Янгилаш: конфигурация ва платформа</a></li>
+<li><a href="#s9">Заҳира нусха ва тиклаш</a></li>
+<li><a href="#s10">Сервер варианти (PostgreSQL)</a></li>
+<li><a href="#s11">Муаммолар ва ечимлар</a></li>
+</ol>
+
+<h2 id="s1">1. Асосий тушунчалар</h2>
+<svg viewBox="0 0 1000 300" role="img" aria-label="Платформа ва конфигурация">
+  <rect x="20" y="40" width="260" height="110" rx="12" class="box-a" stroke-width="2"/>
+  <text x="150" y="80" text-anchor="middle" font-weight="700" font-size="18">Платформа</text>
+  <text x="150" y="106" text-anchor="middle" font-size="14">irmoq.exe (IRMOQ 0.7.0)</text>
+  <text x="150" y="130" text-anchor="middle" class="muted" font-size="13">база, формалар, ҳисоботлар, ўтказиш</text>
+  <rect x="20" y="170" width="260" height="110" rx="12" class="box-b" stroke-width="2"/>
+  <text x="150" y="210" text-anchor="middle" font-weight="700" font-size="18">Конфигурация</text>
+  <text x="150" y="236" text-anchor="middle" font-size="14">configs/savdo (Savdo 1.0.0)</text>
+  <text x="150" y="260" text-anchor="middle" class="muted" font-size="13">YAML ва Tengo файллари</text>
+  <path class="arrow" d="M280,95 L398,140"/><path class="arrow" d="M280,225 L398,180"/>
+  <rect x="400" y="100" width="230" height="120" rx="12" class="box-c" stroke-width="2"/>
+  <text x="515" y="148" text-anchor="middle" font-weight="700" font-size="20">Savdo.exe</text>
+  <text x="515" y="174" text-anchor="middle" class="muted" font-size="13">тайёр дастур (иккаласи ичида)</text>
+  <path class="arrow" d="M630,160 L728,160"/>
+  <rect x="730" y="100" width="250" height="120" rx="12" class="box-d" stroke-width="1.5"/>
+  <text x="855" y="140" text-anchor="middle" font-weight="700" font-size="18">Savdo.db</text>
+  <text x="855" y="166" text-anchor="middle" font-size="14">маълумотлар базаси</text>
+  <text x="855" y="190" text-anchor="middle" class="muted" font-size="13">дастур ёнида ўзи яратилади</text>
+</svg>
+<table>
+<tr><th>Тушунча</th><th>Нима</th><th>1С'даги ўхшаши</th></tr>
+<tr><td>Платформа</td><td>IRMOQ: ҳамма соҳа учун битта дастур</td><td>1С:Предприятие платформаси</td></tr>
+<tr><td>Конфигурация</td><td>соҳа қоидалари: маълумотномалар, ҳужжатлар, регистрлар, ҳисоботлар (YAML + Tengo)</td><td>конфигурация (УНФ, БП)</td></tr>
+<tr><td>Тайёр дастур</td><td>платформа ва конфигурация битта <code>.exe</code> да</td><td>«поставка»</td></tr>
+<tr><td>Нашр</td><td>конфигурация устидаги қатлам (Стандарт → Бошқарув ҳисоби)</td><td>расширение</td></tr>
+<tr><td>База</td><td><code>.db</code> файл (SQLite) ёки PostgreSQL сервери</td><td>файл ёки клиент-сервер база</td></tr>
+</table>
+
+<h2 id="s2">2. Ўрнатиш: нимани қаердан олиш</h2>
+<table>
+<tr><th>Ким</th><th>Нима керак</th><th>Қаердан</th></tr>
+<tr><td>Мижоз (дўкон)</td><td><code>Savdo.exe</code> (битта файл)</td><td>FINSOFT беради (тел. +998 97 747 41 52)</td></tr>
+<tr><td>Ҳамкор, дастурчи</td><td><code>irmoq-0.7.0-windows-amd64.zip</code>: <code>irmoq.exe</code> ва <code>irmoq-gui.exe</code></td><td>GitHub: <a href="https://github.com/Debetuz/irmoqdev/releases">Debetuz/irmoqdev, Releases</a></td></tr>
+<tr><td>Конфигурация (очиқ)</td><td><code>configs/savdo</code> папкаси</td><td>GitHub репозиторийси</td></tr>
+</table>
+<p>Ҳеч нарса ўрнатилмайди: архивни бирор папкага очиш етарли. Натив ойна учун Windows'да WebView2 керак (Windows 10/11 да одатда бор). Go ва C компилятори фақат IRMOQ'нинг ўзини ривожлантирувчиларга керак.</p>
+
+<h2 id="s3">3. Мижоз учун: тайёр дастурни ишлатиш</h2>
+<ul class="steps">
+<li><code>Savdo.exe</code> ни бирор папкага қўйинг (масалан <code>C:\Savdo</code>). Иш столидаги вақтинчалик папка ёки «Загрузки» эмас, доимий жой бўлсин.</li>
+<li>Икки марта босинг. Биринчи ишга тушишда ёнида <code>Savdo.db</code> (маълумотлар) яратилади ва дастур ойнаси очилади.</li>
+<li>Тилни юқори ўнгдаги рўйхатдан танланг: рус, ўзбек (кирилл ва янги лотин), инглиз.</li>
+<li>«Настройки» бўлимида константаларни тўлдиринг: ташкилот, асосий омбор, солиқ режими (айланмадан солиқ / соддалаштирилган ҚҚС / умумий ҚҚС).</li>
+<li>Бир нечта одам ишласа, «Система → Пользователи» дан фойдаланувчилар ва роллар қўшинг (биринчи фойдаланувчи администратор бўлади).</li>
+</ul>
+<figure><img src="images/yoriqnoma/home.jpg" alt="Savdo бош саҳифаси"><figcaption>Бош саҳифа: юқорида бўлимлар (Продажи, Закупки, Касса и банк, Склад, Отчёты), чапда бўлим менюси, марказда тез амаллар ва кўрсаткичлар. Ctrl+K - ҳамма жойдан қидирув.</figcaption></figure>
+
+<h2 id="s4">4. Кундалик иш: маълумотнома, ҳужжат, ҳисобот</h2>
+<svg viewBox="0 0 1000 170" role="img" aria-label="Иш тартиби">
+  <rect x="10" y="40" width="220" height="90" rx="10" class="box-b" stroke-width="2"/><text x="120" y="78" text-anchor="middle" font-weight="600">1. Маълумотномалар</text><text x="120" y="102" text-anchor="middle" class="muted" font-size="13">товар, контрагент, омбор</text>
+  <rect x="265" y="40" width="220" height="90" rx="10" class="box-a" stroke-width="2"/><text x="375" y="78" text-anchor="middle" font-weight="600">2. Ҳужжат яратиш</text><text x="375" y="102" text-anchor="middle" class="muted" font-size="13">кирим, сотув, тўлов</text>
+  <rect x="520" y="40" width="220" height="90" rx="10" class="box-a" stroke-width="2"/><text x="630" y="78" text-anchor="middle" font-weight="600">3. Ўтказиш</text><text x="630" y="102" text-anchor="middle" class="muted" font-size="13">қолдиқ, қарз, касса ўзгаради</text>
+  <rect x="775" y="40" width="215" height="90" rx="10" class="box-c" stroke-width="2"/><text x="882" y="78" text-anchor="middle" font-weight="600">4. Ҳисобот</text><text x="882" y="102" text-anchor="middle" class="muted" font-size="13">қолдиқ, фойда, Excel</text>
+  <path class="arrow" d="M230,85 L263,85"/><path class="arrow" d="M485,85 L518,85"/><path class="arrow" d="M740,85 L773,85"/>
+</svg>
+<figure><img src="images/yoriqnoma/document.jpg" alt="Сотув ҳужжати"><figcaption>Ҳужжат формаси: «Шапка» ва «Товары» қисмлари. Тепада: босма шакл, Excel бланк («Счет на оплату»), «на основании» киритиш, нусха, файллар, тарих. Пастда: «Сохранить» ва «Сохранить и провести» (Ctrl+Enter).</figcaption></figure>
+<table>
+<tr><th>Амал</th><th>Қаерда</th></tr>
+<tr><td>Ҳужжатни ўтказиш / бекор қилиш</td><td>ҳужжат формаси ёки рўйхатда белгилаб гуруҳлаб</td></tr>
+<tr><td>Файл бириктириш (шартнома, накладная сурати)</td><td>формада «Файлы» (20 МБ гача)</td></tr>
+<tr><td>Чоп этиш ва PDF</td><td>«Печать: ...» ёки «Excel: ...»</td></tr>
+<tr><td>Рўйхатни Excel'га</td><td>рўйхат тепасидаги Excel тугмаси</td></tr>
+<tr><td>Ўчириш</td><td>аввал «Пометить на удаление», кейин администратор «Удаление помеченных объектов»</td></tr>
+<tr><td>Хато бўлса</td><td>«Система → Сообщить об ошибке»: матн тайёрланади, FINSOFT'га юборасиз</td></tr>
+</table>
+<figure><img src="images/yoriqnoma/files.jpg" alt="Файллар"><figcaption>Ҳужжат ёки маълумотномага файл бириктириш ойнаси.</figcaption></figure>
+
+<h2 id="s5">5. Бир нечта база: базалар рўйхати</h2>
+<p>Битта компьютерда бир нечта корхона ёки синов базаси бўлса - <code>irmoq-gui.exe</code> ни ишга туширинг (1С'даги «Список информационных баз»). Ҳар база учун: номи, конфигурация папкаси, база файли ва порт. «Запустить» - база очилади, «Остановить» - тўхтайди.</p>
+<svg viewBox="0 0 1000 170" role="img" aria-label="Базалар рўйхати">
+  <rect x="20" y="40" width="250" height="90" rx="10" class="box-a" stroke-width="2"/><text x="145" y="78" text-anchor="middle" font-weight="600">irmoq-gui.exe</text><text x="145" y="102" text-anchor="middle" class="muted" font-size="13">базалар рўйхати</text>
+  <rect x="380" y="10" width="270" height="60" rx="8" class="box-b" stroke-width="1.5"/><text x="515" y="46" text-anchor="middle" font-size="14">«Дўкон» - savdo, dukon.db, :8086</text>
+  <rect x="380" y="90" width="270" height="60" rx="8" class="box-b" stroke-width="1.5"/><text x="515" y="126" text-anchor="middle" font-size="14">«Синов» - savdo, sinov.db, :8087</text>
+  <path class="arrow" d="M270,75 L378,42"/><path class="arrow" d="M270,90 L378,120"/>
+  <text x="820" y="80" text-anchor="middle" class="muted" font-size="14">ҳар бири алоҳида жараён,</text>
+  <text x="820" y="102" text-anchor="middle" class="muted" font-size="14">браузерда ёки ойнада</text>
+</svg>
+
+<h2 id="s6">6. Конфигурацияни ўзгартириш: Конфигуратор</h2>
+<pre>irmoq.exe run -schema C:\Savdo\config -backend sqlite -db sinov.db -apply-ddl
+браузерда: http://127.0.0.1:8080/configurator</pre>
+<figure><img src="images/yoriqnoma/configurator.jpg" alt="Конфигуратор"><figcaption>Конфигуратор: чапда объектлар дарахти, марказда YAML/Tengo муҳаррири (Ctrl+S - сақлаш), ўнгда хоссалар ва «Конструктор формы». Тепада «▶ Перезагрузить схему и открыть» ва «Собрать программу».</figcaption></figure>
+<ul class="steps">
+<li>Объектни танланг ва ўзгартиринг (майдон, синоним, скрипт). Ctrl+S - сақлаш; хато бўлса файл сақланмайди ва хато сабаби кўрсатилади.</li>
+<li>«▶ Перезагрузить схему и открыть» - ўзгариш дарҳол кучга киради. Янги майдон ва объектлар учун база ўзи мослашади (маълумот сақланади).</li>
+<li>Майдон ёки устунни олиб ташлаш каби бузувчи ўзгаришда тасдиқ сўралади. Олдин заҳира олинг.</li>
+<li>ИИ ёрдамчи билан ишлаш тартиби ва тайёр промтлар: <code>docs/qollanma_yangi_dastur.md</code>.</li>
+</ul>
+<figure><img src="images/yoriqnoma/jobs.jpg" alt="Регламент ишлари"><figcaption>Регламент ишлари (жадвал бўйича ўзи бажариладиган ишлов): рўйхат, ёқиш/ўчириш, «Запустить», тарих.</figcaption></figure>
+
+<h2 id="s7">7. Тайёр дастур йиғиш</h2>
+<pre>irmoq.exe pack -schema C:\Savdo\config -out Savdo.exe          очиқ нашр
+irmoq.exe pack -schema config -overlay pro -out Savdo-Pro.exe -lock   пуллик нашр (қатлам, ёпиқ)
+irmoq.exe unpack Savdo.exe -out C:\Savdo\config                 очиқ нашрни қайта папкага</pre>
+<p>Ёки Конфигураторда «Собрать программу» тугмаси. 1-2 сония, Go керак эмас. <code>irmoq-gui.exe</code> ёнида бўлса, дастур натив ойнали бўлади. Белги ва «Свойства» даги ном, ишлаб чиқарувчи, версия <code>app.yaml</code> дан олинади (<code>exe_icon</code>, <code>vendor</code>, <code>version</code>).</p>
+<div class="card note"><b>Эслатма.</b> <code>-lock</code> оддий фойдаланувчини тўхтатади, тажрибали дастурчини эмас: асосий ҳимоя - лицензия ва шартнома. Windows «номаълум ношир» деб огоҳлантирса - бу имзосиз дастурлар учун одатий ҳол (рақамли имзо сотув бошланганда олинади).</div>
+
+<h2 id="s8">8. Янгилаш: конфигурация ва платформа</h2>
+<svg viewBox="0 0 1000 220" role="img" aria-label="Янгилаш">
+  <rect x="20" y="70" width="200" height="80" rx="10" class="box-c" stroke-width="2"/><text x="120" y="104" text-anchor="middle" font-weight="600">Янги Savdo.exe</text><text x="120" y="126" text-anchor="middle" class="muted" font-size="13">1.0.0 → 1.1.0</text>
+  <rect x="270" y="20" width="200" height="60" rx="8" class="box-d" stroke-width="1.5"/><text x="370" y="56" text-anchor="middle" font-size="14">1. Автоматик заҳира</text>
+  <rect x="270" y="90" width="200" height="60" rx="8" class="box-d" stroke-width="1.5"/><text x="370" y="126" text-anchor="middle" font-size="14">2. Тузилма миграцияси</text>
+  <rect x="270" y="160" width="200" height="60" rx="8" class="box-d" stroke-width="1.5"/><text x="370" y="196" text-anchor="middle" font-size="14">3. Янгилаш ишловчилари</text>
+  <rect x="540" y="90" width="200" height="60" rx="8" class="box-b" stroke-width="1.5"/><text x="640" y="126" text-anchor="middle" font-size="14">4. «Что нового»</text>
+  <rect x="790" y="70" width="190" height="80" rx="10" class="box-a" stroke-width="2"/><text x="885" y="104" text-anchor="middle" font-weight="600">Маълумот</text><text x="885" y="126" text-anchor="middle" class="muted" font-size="13">сақланган</text>
+  <path class="arrow" d="M220,100 L268,52"/><path class="arrow" d="M370,80 L370,88"/><path class="arrow" d="M370,150 L370,158"/><path class="arrow" d="M470,190 L538,128"/><path class="arrow" d="M740,120 L788,112"/>
+</svg>
+<ul class="steps">
+<li>Эски <code>Savdo.exe</code> ни ёпинг ва янгисини унинг ўрнига қўйинг (<code>Savdo.db</code> ёнида қолади).</li>
+<li>Ишга туширинг. Дастур ўзи: заҳира олади (<code>Savdo.before-update-....db</code>), база тузилмасини мослайди, янги реализнинг янгилаш ишловчиларини бир марта бажаради.</li>
+<li>Биринчи киришда «Что нового» ойнаси янгиликларни кўрсатади.</li>
+<li>Эски реализни янги базада очиш рад этилади (маълумот бузилмасин). Платформа янгиланса ҳам база ўзи мослашади (сақлаш форматининг қадамлари, олдиндан заҳира билан).</li>
+</ul>
+
+<h2 id="s9">9. Заҳира нусха ва тиклаш</h2>
+<pre>Savdo.exe -backup C:\Zaxira\                      нусха олиш (папкага, вақт номи билан)
+Savdo.exe -backup C:\Zaxira\ -backup-keep 14      охирги 14 тасини қолдириш
+Savdo.exe -restore C:\Zaxira\Savdo-20261201-180000.db   тиклаш (дастур ёпиқ бўлсин)</pre>
+<p>Автоматик заҳира <code>app.yaml</code> да ёқилган бўлса (Savdo'да: кунига бир марта, 14 та), «Система → Резервные копии» да кўринади. Энг ишончлиси - заҳирани бошқа дискка ёки флешкага ҳам кўчириш.</p>
+
+<h2 id="s10">10. Сервер варианти (PostgreSQL)</h2>
+<p>Кўп фойдаланувчи ва катта ҳажм учун. SQLite базани бир буйруқ билан кўчириш мумкин:</p>
+<pre>Savdo.exe -transfer-to "host=server user=irmoq password=... dbname=savdo sslmode=disable"
+irmoq.exe run -schema config -backend postgres -db "host=server ... dbname=savdo" -addr 0.0.0.0:8080</pre>
+<p>Нишон база бўш бўлиши керак. Кўчиришдан кейин қаторлар сони ва суммалар ўзи текширилади.</p>
+
+<h2 id="s11">11. Муаммолар ва ечимлар</h2>
+<table>
+<tr><th>Белги</th><th>Сабаб ва ечим</th></tr>
+<tr><td>«Порт банд» ёки ойна очилмади</td><td>Дастур аввалги нусхаси ишлаб турибди. Ойнали дастур бошқа портни ўзи танлайди. Вазифалар менежерида эски нусхани ёпинг.</td></tr>
+<tr><td>Ойна бўш</td><td>WebView2 йўқ. Microsoft'дан «WebView2 Runtime» ни ўрнатинг ёки дастурни браузерда очинг.</td></tr>
+<tr><td>«Бу конфигурация IRMOQ X ни талаб қилади»</td><td>Платформа эски. Янги <code>irmoq.exe</code> ёки янги <code>Savdo.exe</code> олинг.</td></tr>
+<tr><td>«База янгироқ релизда ишлатилган»</td><td>Эски Savdo.exe очилган. Янги релизни ишлатинг; база ўзгартирилмаган.</td></tr>
+<tr><td>Хато коди (E-XXXXXX)</td><td>«Система → Сообщить об ошибке»: код ўзи қўйилади, матнни FINSOFT'га юборинг.</td></tr>
+<tr><td>Ўтказишда «омборда етарли эмас»</td><td>Бу хато эмас, ҳужжат қоидаси: аввал кирим ҳужжатини ўтказинг ёки миқдорни камайтиринг.</td></tr>
+</table>
+
+<p class="lead" style="margin-top:28px">Қўшимча: <code>README.md</code> (умумий), <code>docs/qollanma_yangi_dastur.md</code> (янги дастур яратиш ва промтлар), <code>AGENTS.md</code> (ИИ агентлар учун қоидалар). Қўллаб-қувватлаш: FINSOFT XK, тел. +998 97 747 41 52.</p>
+</main>
+</body>
+</html>

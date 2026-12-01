@@ -22,6 +22,8 @@ IRMOQ устида қурилган савдо дастури, икки нашр
 
 ![Savdo: «О программе» ойнаси](docs/images/readme/savdo_about.png)
 
+**Ишлатиш бўйича йўриқнома** (расм ва схемалар билан): [`docs/irmoq_yoriqnoma_2026-12-01_1412.html`](docs/irmoq_yoriqnoma_2026-12-01_1412.html) (файлни юклаб, браузерда очинг).
+
 **Ўз дастурингизни яратиш:** қадамлар ва тайёр промтлар - [`docs/qollanma_yangi_dastur.md`](docs/qollanma_yangi_dastur.md).
 
 ## Нолдан ёзиш ва IRMOQ билан: вақт ва токен

@@ -22,6 +22,8 @@ IRMOQ ustida qurilgan savdo dasturi, ikki naşrda:
 
 ![Savdo: "Dastur haqida" oynasi](docs/images/readme/savdo_about.png)
 
+**Işlatiş böyiça yöriqnoma** (rasm va sxemalar bilan, kirill yozuvida): [`docs/irmoq_yoriqnoma_2026-12-01_1412.html`](docs/irmoq_yoriqnoma_2026-12-01_1412.html) (faylni yuklab, brauzerda oçing).
+
 **Öz dasturingizni yaratiş:** qadamlar va tayyor promtlar - [`docs/qollanma_yangi_dastur.uz-Latn.md`](docs/qollanma_yangi_dastur.uz-Latn.md).
 
 ## Noldan yoziş va IRMOQ bilan: vaqt va token
