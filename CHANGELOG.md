@@ -5,6 +5,28 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.8.0 (2026-12-01)
+
+Platforma:
+- Universal `irmoq.exe` (B48): bitta dastur - `run`, `pack`, `unpack`, `version`, `launcher`. Konfiguratsiya
+  `pack` bilan tayyor dasturga Go'siz qadoqlanadi (sxema exe oxiriga zip sifatida qo'shiladi, `-lock` - ochib
+  bo'lmaydigan), Windows belgisi va versiya ma'lumoti bilan; Konfiguratorda "Собрать программу"; reliz arxivi
+  skripti (`scripts/release.ps1`: konsol va oynali dastur, sha256).
+- Konfiguratsiyani yangilash (B50, 1C "Обновление конфигурации" namunasi): bazada konfiguratsiya relizi
+  (`app_version`) saqlanadi, eski relizga qaytish rad etiladi (migratsiyadan oldin); yangilashdan oldin avtomatik
+  zaxira; `kind: update_handler` (reliz bo'yicha bir martalik ishlov), ishlovda `catalogs.<X>.set(id, fields)`;
+  `releases/<versiya>.md` - "Что нового" oynasi.
+- Platforma yangilanganda moslik (B51): saqlash formatini bosqichma-bosqich yangilash (zaxira, bitta tranzaksiya),
+  `min_platform` (konfiguratsiya talab qiladigan platforma versiyasi), 0.7.0 bazasi namunasi va moslik testi;
+  AGENTS.md 18-19-qoidalar.
+- Konfigurator: Tengo sintaks-yordamchi (B52) - til ma'lumotnomasi (har kontekst global'lari), avtoto'ldirish va
+  izoh (hover); konfiguratsiya versiyalari tarixi (B54) - surat ("▶" dan keyin avtomatik va qo'lda), solishtirish,
+  qaytarish; veb-otladchik (B53) - hujjat o'tkazish skripti va ishlovda to'xtash nuqtalari (shartli ham), qadam,
+  o'zgaruvchilar, ifoda hisoblash; bajarish quruq, bazaga yozilmaydi.
+- Subkonto turi nomi: `subconto_type`da `synonyms:`; yo'q bo'lsa yagona ma'lumotnomaning sinonimi (interfeysda
+  identifikator o'rniga).
+- Hujjatlar: platforma va konfiguratsiyani ishlatish yo'riqnomasi (`docs/irmoq_yoriqnoma_*.html`).
+
 ## 0.7.0 (2026-12-01)
 
 Platforma:
