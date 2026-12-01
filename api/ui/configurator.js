@@ -37,8 +37,31 @@ function showLayerMode(cl) {
     b.dataset.wired = "1";
     b.addEventListener("click", showLayerChanges);
   }
-  const vb = document.getElementById("versionsbtn");
-  if (vb) vb.hidden = true; // versiyalar tarixi hozircha faqat papka rejimida
+}
+
+// B64e: qatlamni zip qilib yuklab olish va zip'dan yuklash (Bearer token bilan, shuning uchun fetch orqali).
+async function layerExport() {
+  const headers = {};
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const r = await fetch("/api/v1/configurator/layer/export", { headers });
+  if (!r.ok) throw apiError(await r.json().catch(() => null), r.status);
+  const cd = r.headers.get("Content-Disposition") || "";
+  const m = cd.match(/filename="([^"]+)"/);
+  const a = el("a", { href: URL.createObjectURL(await r.blob()), download: m ? m[1] : "layer.zip" });
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+async function layerImport(file) {
+  const headers = { "Content-Type": "application/zip" };
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const r = await fetch("/api/v1/configurator/layer/import", { method: "POST", headers, body: file });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw apiError(data, r.status);
+  return data;
 }
 
 async function initI18n() {
@@ -258,9 +281,22 @@ async function showLayerChanges() {
       const st = el("span", { class: "layer-st " + f.status }, t("cfg.layer_st_" + f.status) + (f.reason ? " (" + t("cfg.layer_why_" + f.reason) + ")" : ""));
       return el("tr", null, el("td", null, open), el("td", null, st), el("td", null, ...acts));
     });
+    const exp = el("button", { type: "button", title: t("cfg.layer_export_title") }, t("cfg.layer_export"));
+    exp.addEventListener("click", async () => { try { await layerExport(); } catch (err) { setStatus(err.message, "err"); } });
+    const picker = el("input", { type: "file", accept: ".zip,application/zip", hidden: true });
+    picker.addEventListener("change", async () => {
+      const f = picker.files && picker.files[0];
+      picker.value = "";
+      if (!f || !confirm(t("cfg.layer_import_confirm", { name: f.name }))) return;
+      try { const res = await layerImport(f); setStatus(res.note, "ok"); await render(); refreshLayerBadge(); }
+      catch (err) { setStatus(err.message, "err"); diffBox.textContent = err.message; }
+    });
+    const imp = el("button", { type: "button", title: t("cfg.layer_import_title") }, t("cfg.layer_import"));
+    imp.addEventListener("click", () => picker.click());
     box.replaceChildren(
       el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.layer_changes")), el("button", { type: "button", onclick: close }, "✕")),
       el("p", { class: "muted pad" }, t("cfg.layer_title")),
+      el("div", { class: "pad" }, exp, " ", imp, picker),
       files.length ? el("table", { class: "cfg-table" }, el("tbody", null, rows)) : el("p", { class: "muted pad" }, t("cfg.layer_none")),
       diffBox);
   };

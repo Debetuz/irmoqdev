@@ -35,4 +35,24 @@ type ConfigLayerStore interface {
 	PutConfigLayerFile(ctx context.Context, f ConfigLayerFile) error
 	// DeleteConfigLayerFile — faylni o'chiradi (yo'q bo'lsa xato emas).
 	DeleteConfigLayerFile(ctx context.Context, path string) error
+	// ReplaceConfigLayerFiles — butun qatlamni BITTA tranzaksiyada almashtiradi (versiyaga qaytarish, import).
+	ReplaceConfigLayerFiles(ctx context.Context, files []ConfigLayerFile) error
+
+	// Qatlam versiyalari tarixi (B64e): har versiya - qatlamning zip surati (fayllar + base_hash manifesti).
+	ConfigLayerVersions(ctx context.Context) ([]ConfigLayerVersion, error) // eng yangisi birinchi
+	ConfigLayerVersion(ctx context.Context, id string) (ConfigLayerVersion, []byte, error)
+	AddConfigLayerVersion(ctx context.Context, v ConfigLayerVersion, data []byte) error
+}
+
+// ConfigLayerVersionsTable — qatlam versiyalari jadvali (kerak bo'lganda yaratiladi).
+const ConfigLayerVersionsTable = "irmoq_config_layer_versions"
+
+// ConfigLayerVersion — qatlam versiyasi (surat mazmunisiz).
+type ConfigLayerVersion struct {
+	ID        string    `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	User      string    `json:"user,omitempty"`
+	Note      string    `json:"note,omitempty"`
+	Files     int       `json:"files"`
+	Size      int64     `json:"size"`
 }

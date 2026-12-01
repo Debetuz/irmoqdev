@@ -187,6 +187,19 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 	if len(layer) > 0 {
 		logf("konfiguratsiya qatlami ko'chirildi: %d fayl", len(layer))
 	}
+	lvers, err := src.ConfigLayerVersions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("transfer: qatlam versiyalarini o'qishda xato: %w", err)
+	}
+	for i := len(lvers) - 1; i >= 0; i-- {
+		v, data, err := src.ConfigLayerVersion(ctx, lvers[i].ID)
+		if err != nil {
+			return nil, fmt.Errorf("transfer: qatlam versiyasi %s: %w", lvers[i].ID, err)
+		}
+		if err := dst.AddConfigLayerVersion(ctx, v, data); err != nil {
+			return nil, fmt.Errorf("transfer: qatlam versiyasi %s: %w", v.ID, err)
+		}
+	}
 
 	// Ilova fayllar (irmoq_attachments, B29) — sxema DDL'iga kirmaydi.
 	nAtt := 0

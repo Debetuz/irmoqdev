@@ -445,6 +445,8 @@ func MainPacked(embedded fs.FS, dir string, locked bool) int {
 	allowDestructive := flags.Bool("allow-destructive", false, "Sxemadan olib tashlangan ustunlarni ma'lumoti bilan O'CHIRADI (avval zaxira oling: -backup)")
 	backupTo := flags.String("backup", "", "Zaxira nusxa: fayl yoki papka yo'li (papka bo'lsa nom vaqtdan hosil bo'ladi); bajarilgach to'xtaydi")
 	backupKeep := flags.Int("backup-keep", 0, "-backup papkasida eng yangi N nusxani qoldirish (0 — hech narsa o'chirilmaydi)")
+	layerExportTo := flags.String("layer-export", "", "Bazadagi konfiguratsiya o'zgarishlarini (qatlam) papkaga chiqaradi va to'xtaydi")
+	layerImportFrom := flags.String("layer-import", "", "Konfiguratsiya o'zgarishlarini (qatlam) papkadan bazaga yuklaydi (avvalgisi almashadi) va to'xtaydi; ilovani to'xtatib ishlating")
 	restoreFrom := flags.String("restore", "", "Zaxira fayldan bazani tiklaydi (joriy baza .before-restore-... nomiga suriladi) va to'xtaydi; ilovani to'xtatib ishlating")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -471,6 +473,22 @@ func MainPacked(embedded fs.FS, dir string, locked bool) int {
 			pauseOnWindows()
 			return 1
 		}
+		return 0
+	}
+	if *layerExportTo != "" || *layerImportFrom != "" {
+		var n int
+		var err error
+		if *layerExportTo != "" {
+			n, err = layerExport(ctx, *db, *layerExportTo)
+		} else {
+			n, err = layerImport(ctx, schema, *db, *layerImportFrom, locked)
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			pauseOnWindows()
+			return 1
+		}
+		fmt.Printf("konfiguratsiya qatlami: %d fayl\n", n)
 		return 0
 	}
 	if *transferTo != "" {

@@ -153,6 +153,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/configurator/layer", s.withAuth(s.handleLayerList))        // B64d: bazadagi qatlam va ziddiyatlar
 	mux.HandleFunc("GET /api/v1/configurator/layer/diff", s.withAuth(s.handleLayerDiff))
 	mux.HandleFunc("POST /api/v1/configurator/layer/resolve", s.withAuth(s.handleLayerResolve))
+	mux.HandleFunc("GET /api/v1/configurator/layer/export", s.withAuth(s.handleLayerExport)) // B64e
+	mux.HandleFunc("POST /api/v1/configurator/layer/import", s.withAuth(s.handleLayerImport))
 	mux.HandleFunc("GET /api/v1/configurator/versions", s.withAuth(s.handleVersionsList)) // B54: versiyalar tarixi
 	mux.HandleFunc("POST /api/v1/configurator/versions", s.withAuth(s.handleVersionsCreate))
 	mux.HandleFunc("GET /api/v1/configurator/versions/{id}/diff", s.withAuth(s.handleVersionsDiff))

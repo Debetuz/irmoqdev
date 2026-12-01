@@ -2,6 +2,9 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/storage"
@@ -11,8 +14,14 @@ import (
 const configLayerDDL = "CREATE TABLE IF NOT EXISTS " + storage.ConfigLayerTable +
 	" (path TEXT PRIMARY KEY, content BLOB NOT NULL, base_hash TEXT NOT NULL, updated_at TEXT NOT NULL)"
 
+const configLayerVersionsDDL = "CREATE TABLE IF NOT EXISTS " + storage.ConfigLayerVersionsTable +
+	" (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, user_name TEXT NOT NULL, note TEXT NOT NULL, files INTEGER NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL)"
+
 func (e *Engine) ensureConfigLayer(ctx context.Context) error {
-	_, err := e.db.ExecContext(ctx, configLayerDDL)
+	if _, err := e.db.ExecContext(ctx, configLayerDDL); err != nil {
+		return translateError(err)
+	}
+	_, err := e.db.ExecContext(ctx, configLayerVersionsDDL)
 	return translateError(err)
 }
 
@@ -39,21 +48,25 @@ func (e *Engine) ConfigLayerFiles(ctx context.Context) ([]storage.ConfigLayerFil
 	return out, translateError(rows.Err())
 }
 
-// PutConfigLayerFile — storage.ConfigLayerStore.
-func (e *Engine) PutConfigLayerFile(ctx context.Context, f storage.ConfigLayerFile) error {
-	if err := e.ensureConfigLayer(ctx); err != nil {
-		return err
-	}
+func putConfigLayer(ctx context.Context, db execer, f storage.ConfigLayerFile) error {
 	if f.UpdatedAt.IsZero() {
 		f.UpdatedAt = time.Now()
 	}
 	if f.Content == nil {
 		f.Content = []byte{}
 	}
-	_, err := e.db.ExecContext(ctx, "INSERT INTO "+storage.ConfigLayerTable+" (path, content, base_hash, updated_at) VALUES (?, ?, ?, ?) "+
+	_, err := db.ExecContext(ctx, "INSERT INTO "+storage.ConfigLayerTable+" (path, content, base_hash, updated_at) VALUES (?, ?, ?, ?) "+
 		"ON CONFLICT (path) DO UPDATE SET content = excluded.content, base_hash = excluded.base_hash, updated_at = excluded.updated_at",
 		f.Path, f.Content, f.BaseHash, f.UpdatedAt.UTC().Format(time.RFC3339Nano))
 	return translateError(err)
+}
+
+// PutConfigLayerFile — storage.ConfigLayerStore.
+func (e *Engine) PutConfigLayerFile(ctx context.Context, f storage.ConfigLayerFile) error {
+	if err := e.ensureConfigLayer(ctx); err != nil {
+		return err
+	}
+	return putConfigLayer(ctx, e.db, f)
 }
 
 // DeleteConfigLayerFile — storage.ConfigLayerStore.
@@ -62,5 +75,82 @@ func (e *Engine) DeleteConfigLayerFile(ctx context.Context, path string) error {
 		return err
 	}
 	_, err := e.db.ExecContext(ctx, "DELETE FROM "+storage.ConfigLayerTable+" WHERE path = ?", path)
+	return translateError(err)
+}
+
+// ReplaceConfigLayerFiles — storage.ConfigLayerStore: eski qatlam o'chiriladi va yangisi yoziladi, bitta tranzaksiyada.
+func (e *Engine) ReplaceConfigLayerFiles(ctx context.Context, files []storage.ConfigLayerFile) error {
+	if err := e.ensureConfigLayer(ctx); err != nil {
+		return err
+	}
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return translateError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM "+storage.ConfigLayerTable); err != nil {
+		return translateError(err)
+	}
+	for _, f := range files {
+		if err := putConfigLayer(ctx, tx, f); err != nil {
+			return fmt.Errorf("%s: %w", f.Path, err)
+		}
+	}
+	return translateError(tx.Commit())
+}
+
+// ConfigLayerVersions — storage.ConfigLayerStore: eng yangisi birinchi.
+func (e *Engine) ConfigLayerVersions(ctx context.Context) ([]storage.ConfigLayerVersion, error) {
+	if err := e.ensureConfigLayer(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := e.db.QueryContext(ctx, "SELECT id, created_at, user_name, note, files, size FROM "+storage.ConfigLayerVersionsTable+" ORDER BY id DESC")
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+	out := []storage.ConfigLayerVersion{}
+	for rows.Next() {
+		var v storage.ConfigLayerVersion
+		var at string
+		if err := rows.Scan(&v.ID, &at, &v.User, &v.Note, &v.Files, &v.Size); err != nil {
+			return nil, translateError(err)
+		}
+		v.CreatedAt, _ = time.Parse(time.RFC3339Nano, at)
+		out = append(out, v)
+	}
+	return out, translateError(rows.Err())
+}
+
+// ConfigLayerVersion — storage.ConfigLayerStore.
+func (e *Engine) ConfigLayerVersion(ctx context.Context, id string) (storage.ConfigLayerVersion, []byte, error) {
+	var v storage.ConfigLayerVersion
+	if err := e.ensureConfigLayer(ctx); err != nil {
+		return v, nil, err
+	}
+	var at string
+	var data []byte
+	err := e.db.QueryRowContext(ctx, "SELECT id, created_at, user_name, note, files, size, data FROM "+storage.ConfigLayerVersionsTable+" WHERE id = ?", id).
+		Scan(&v.ID, &at, &v.User, &v.Note, &v.Files, &v.Size, &data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, nil, fmt.Errorf("%w: qatlam versiyasi %s", storage.ErrNotFound, id)
+	}
+	if err != nil {
+		return v, nil, translateError(err)
+	}
+	v.CreatedAt, _ = time.Parse(time.RFC3339Nano, at)
+	return v, data, nil
+}
+
+// AddConfigLayerVersion — storage.ConfigLayerStore.
+func (e *Engine) AddConfigLayerVersion(ctx context.Context, v storage.ConfigLayerVersion, data []byte) error {
+	if err := e.ensureConfigLayer(ctx); err != nil {
+		return err
+	}
+	if v.CreatedAt.IsZero() {
+		v.CreatedAt = time.Now()
+	}
+	_, err := e.db.ExecContext(ctx, "INSERT INTO "+storage.ConfigLayerVersionsTable+" (id, created_at, user_name, note, files, size, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		v.ID, v.CreatedAt.UTC().Format(time.RFC3339Nano), v.User, v.Note, v.Files, v.Size, data)
 	return translateError(err)
 }

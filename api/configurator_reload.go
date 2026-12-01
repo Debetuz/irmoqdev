@@ -117,8 +117,14 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 		note = fmt.Sprintf("Baza moslashtirildi (%d o'zgarish):\n%s\n\n%s", len(changes), strings.Join(lines, "\n"), note)
 	}
 	// Versiyalar tarixi (B54): muvaffaqiyatli "▶" dan keyin surat (o'zgarmagan bo'lsa yangisi yozilmaydi).
-	if s.SchemaDir == "" {
-		// Qatlam rejimi (B64): versiyalar tarixi hali papka rejimida.
+	if l, lerr := s.layerMode(); lerr == nil {
+		// Qatlam rejimi (B64e): surat bazadagi qatlam versiyalari tarixiga.
+		l.mu.Lock()
+		_, err := snapshotLayer(r.Context(), l, principalName(r), "▶")
+		l.mu.Unlock()
+		if err != nil {
+			note += "\n(versiya surati olinmadi: " + err.Error() + ")"
+		}
 	} else if _, err := s.snapshotSchema(principalName(r), "▶"); err != nil {
 		note += "\n(versiya surati olinmadi: " + err.Error() + ")"
 	}

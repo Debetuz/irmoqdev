@@ -200,6 +200,10 @@ func (s *Server) versionFiles(id string) (map[string][]byte, error) {
 
 func (s *Server) handleVersionsList(w http.ResponseWriter, r *http.Request) {
 	if s.SchemaDir == "" {
+		if l, err := s.layerMode(); err == nil {
+			s.layerVersionsList(w, r, l)
+			return
+		}
 		writeError(w, errConfiguratorDisabled)
 		return
 	}
@@ -212,14 +216,18 @@ func (s *Server) handleVersionsList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleVersionsCreate(w http.ResponseWriter, r *http.Request) {
-	if s.SchemaDir == "" {
-		writeError(w, errConfiguratorDisabled)
-		return
-	}
 	var body struct {
 		Note string `json:"note"`
 	}
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	if s.SchemaDir == "" {
+		if l, err := s.layerMode(); err == nil {
+			s.layerVersionsCreate(w, r, l, strings.TrimSpace(body.Note))
+			return
+		}
+		writeError(w, errConfiguratorDisabled)
+		return
+	}
 	v, err := s.snapshotSchema(principalName(r), strings.TrimSpace(body.Note))
 	if err != nil {
 		writeError(w, err)
@@ -243,6 +251,10 @@ type fileDiff struct {
 
 func (s *Server) handleVersionsDiff(w http.ResponseWriter, r *http.Request) {
 	if s.SchemaDir == "" {
+		if l, err := s.layerMode(); err == nil {
+			s.layerVersionsDiff(w, r, l)
+			return
+		}
 		writeError(w, errConfiguratorDisabled)
 		return
 	}
@@ -380,6 +392,10 @@ func lineDiff(a, b []byte) string {
 
 func (s *Server) handleVersionsRollback(w http.ResponseWriter, r *http.Request) {
 	if s.SchemaDir == "" {
+		if l, err := s.layerMode(); err == nil {
+			s.layerVersionsRollback(w, r, l)
+			return
+		}
 		writeError(w, errConfiguratorDisabled)
 		return
 	}
