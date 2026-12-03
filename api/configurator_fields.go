@@ -18,6 +18,7 @@ var fieldEditTargets = map[string]struct{ folder, key string }{
 	"processor":                {"processors", "params"},
 	"chart_of_characteristics": {"charts_of_characteristics", "characteristics"},
 	"catalog":                  {"catalogs", "attributes"},
+	"document":                 {"documents", "header"}, // ?section=<tabel qismi> - tabular_sections.<qism>
 }
 
 var fieldEditKeys = []string{"type", "length", "precision", "scale", "ref", "values"}
@@ -32,7 +33,9 @@ type fieldEditPayload struct {
 	Values    []string `json:"values,omitempty"`
 }
 
-func fieldEditFile(s *Server, r *http.Request) (full, key string, doc *yaml.Node, raw []byte, sf schemaFiles, err error) {
+// fieldEditFile - fayl, maydonlar ro'yxati turgan xarita (m) va kalit. Hujjatda `?section=<qism>` bo'lsa ro'yxat
+// `tabular_sections.<qism>` da (create - PUT'da yo'q tabel qismini yaratish uchun).
+func fieldEditFile(s *Server, r *http.Request, create bool) (full, key string, m *yaml.Node, doc *yaml.Node, raw []byte, sf schemaFiles, err error) {
 	sf, err = s.schemaFiles()
 	if err != nil {
 		return
@@ -53,7 +56,51 @@ func fieldEditFile(s *Server, r *http.Request) (full, key string, doc *yaml.Node
 		err = fmt.Errorf("mavjud YAML tahlil qilinmadi")
 		return
 	}
-	return full, target.key, doc, raw, sf, nil
+	m, key = doc.Content[0], target.key
+	if sec := r.URL.Query().Get("section"); sec != "" {
+		if r.PathValue("kind") != "document" {
+			err = fmt.Errorf("tabel qismi faqat hujjatda bo'ladi")
+			return
+		}
+		if !identLike(sec) {
+			err = fmt.Errorf("tabel qismi nomi noto'g'ri: %q", sec)
+			return
+		}
+		i := mapKey(m, "tabular_sections")
+		if i < 0 {
+			if !create {
+				err = fmt.Errorf("%s hujjatida tabel qismlari yo'q", r.PathValue("name"))
+				return
+			}
+			m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "tabular_sections"}, &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
+			i = len(m.Content) - 2
+		}
+		ts := m.Content[i+1]
+		if ts.Kind != yaml.MappingNode {
+			err = fmt.Errorf("tabular_sections xarita bo'lishi kerak")
+			return
+		}
+		if mapKey(ts, sec) < 0 && !create {
+			err = fmt.Errorf("%s hujjatida %q tabel qismi yo'q", r.PathValue("name"), sec)
+			return
+		}
+		m, key = ts, sec
+	}
+	return full, key, m, doc, raw, sf, nil
+}
+
+// identLike - YAML kalit sifatida xavfsiz nom (harf bilan boshlanadi; harf, raqam, _).
+func identLike(s string) bool {
+	if s == "" || len(s) > 63 {
+		return false
+	}
+	for i, c := range s {
+		ok := c == '_' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || i > 0 && c >= '0' && c <= '9'
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func mapKey(m *yaml.Node, key string) (idx int) {
@@ -67,13 +114,12 @@ func mapKey(m *yaml.Node, key string) (idx int) {
 
 // GET /api/v1/configurator/fields/{kind}/{name} — diskdagi joriy maydonlar + havola nishonlari.
 func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Request) {
-	_, key, doc, _, sf, err := fieldEditFile(s, r)
+	_, key, m, doc, _, sf, err := fieldEditFile(s, r, false)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	out := []fieldEditPayload{}
-	m := doc.Content[0]
 	if i := mapKey(m, key); i >= 0 {
 		var list []fieldEditPayload
 		var raw []struct {
@@ -109,19 +155,33 @@ func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Requ
 	for n := range reg.ChartsOfAccounts {
 		refs = append(refs, "ChartOfAccounts."+n)
 	}
+	for n := range reg.Documents {
+		refs = append(refs, "Document."+n)
+	}
 	sort.Strings(refs)
-	writeJSON(w, http.StatusOK, map[string]any{"key": key, "fields": out, "refs": refs,
+	// Hujjat: tabel qismlari nomlari (fayldagi tartibda) - UI har birini alohida tahrirlaydi.
+	sections := []string{}
+	if r.PathValue("kind") == "document" {
+		if i := mapKey(doc.Content[0], "tabular_sections"); i >= 0 && doc.Content[0].Content[i+1].Kind == yaml.MappingNode {
+			ts := doc.Content[0].Content[i+1]
+			for j := 0; j+1 < len(ts.Content); j += 2 {
+				sections = append(sections, ts.Content[j].Value)
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"key": key, "fields": out, "refs": refs, "sections": sections,
 		"synonyms": yamlTopValue(doc, "synonyms"), "script_inline": yamlTopValue(doc, "script_inline"), "script": yamlTopValue(doc, "script"),
 		"types": []string{"string", "int", "decimal", "bool", "timestamp", "uuid", "ref", "enum"}})
 }
 
 // PUT /api/v1/configurator/fields/{kind}/{name} — {fields:[...]}: ro'yxat almashtiriladi, xatoda fayl qaytariladi.
 func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Request) {
-	full, key, doc, old, sf, err := fieldEditFile(s, r)
+	full, key, m, doc, old, sf, err := fieldEditFile(s, r, true)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	top := doc.Content[0]
 	var body struct {
 		Fields   []fieldEditPayload `json:"fields"`
 		Synonyms map[string]any     `json:"synonyms"`      // nil — o'zgarmaydi; bo'sh — olib tashlanadi
@@ -131,7 +191,6 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	m := doc.Content[0]
 	idx := mapKey(m, key)
 	existing := map[string]*yaml.Node{}
 	if idx >= 0 && m.Content[idx+1].Kind == yaml.SequenceNode {
@@ -192,13 +251,13 @@ func (s *Server) handleConfiguratorFieldsPut(w http.ResponseWriter, r *http.Requ
 		m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, seq)
 	}
 	if body.Synonyms != nil {
-		if err := setTopKey(m, "synonyms", body.Synonyms); err != nil {
+		if err := setTopKey(top, "synonyms", body.Synonyms); err != nil {
 			writeError(w, err)
 			return
 		}
 	}
 	if body.Script != nil && r.PathValue("kind") == "processor" {
-		if err := setTopKey(m, "script_inline", *body.Script); err != nil {
+		if err := setTopKey(top, "script_inline", *body.Script); err != nil {
 			writeError(w, err)
 			return
 		}

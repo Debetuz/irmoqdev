@@ -532,7 +532,9 @@ function setStatus(msg, kind) {
 
 async function loadTree() {
   try {
-    state.tree = await api("GET", "/api/v1/configurator/tree");
+    const [tree, meta] = await Promise.all([api("GET", "/api/v1/configurator/tree"), api("GET", "/api/v1/metadata").catch(() => null)]);
+    state.tree = tree;
+    state.meta = meta;
     renderTree();
     setStatus(t("cfg.schema_version", { version: state.tree.version.slice(0, 12) }), "ok");
   } catch (err) {
@@ -547,6 +549,8 @@ function el(tag, props, ...children) {
   if (props) for (const [k, v] of Object.entries(props)) {
     if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else if (k === "class") n.className = v;
+    else if (v === false || v == null) continue; // mantiqiy atribut (selected, disabled, checked): false - qo'yilmaydi
+    else if (v === true) n.setAttribute(k, "");
     else n.setAttribute(k, v);
   }
   for (const c of children.flat(Infinity)) {
@@ -567,32 +571,6 @@ const NAV_KEYS = {
 };
 // Yangi obyekt shabloni bor turlar (POST /configurator/objects): task, processor, chart_of_characteristics, role.
 const GENERIC_NEW = ["task", "processor", "chart_of_characteristics", "role", "http_service"];
-
-function renderTree() {
-  $tree.replaceChildren();
-  for (const g of state.tree.groups) {
-    const list = el("div", { class: "items" });
-    if (!g.items.length) list.append(el("div", { class: "empty" }, t("cfg.empty_group")));
-    for (const item of g.items) {
-      const row = el("div", { class: "item" }, item.name);
-      row.dataset.path = item.path;
-      row.addEventListener("click", () => selectNode(g.kind, item));
-      list.append(row);
-    }
-    const navKey = NAV_KEYS[g.kind]; // daraxt guruhi nomi — asosiy UI menyusi bilan bir xil katalog kaliti
-    const head = el("div", { class: "group-head" }, (navKey ? t(navKey) : g.label) + " (" + g.items.length + ")");
-    head.addEventListener("contextmenu", (ev) => showTreeMenu(ev, g.kind));
-    $tree.append(el("div", { class: "group" }, head, list));
-  }
-}
-
-function selectNode(kind, item) {
-  for (const row of $tree.querySelectorAll(".item.active")) row.classList.remove("active");
-  const row = $tree.querySelector(`.item[data-path="${CSS.escape(item.path)}"]`);
-  if (row) row.classList.add("active");
-  openFile(item.path);
-  showProps(kind, item.name);
-}
 
 // Faqat guruh sarlavhasida o'ng tugma bilan: "+ Yangi Catalog/Document"
 // (hozircha — boshqa kind'lar uchun qo'shish hali qurilmagan, faylni
@@ -624,7 +602,7 @@ async function createGeneric(kind) {
     const res = await api("POST", "/api/v1/configurator/objects", { kind, name: name.trim() });
     setStatus(res.note, "ok");
     await loadTree();
-    openFile(res.path);
+    openText(res.path);
   } catch (err) {
     alert(err.message);
   }
@@ -637,7 +615,7 @@ async function createObject(kind) {
     const res = await api("POST", `/api/v1/configurator/${kind === "catalog" ? "catalogs" : "documents"}`, { name });
     setStatus(res.note, "ok");
     await loadTree();
-    openFile(res.path);
+    openText(res.path);
   } catch (err) {
     alert(err.message);
   }
@@ -753,8 +731,7 @@ function closeFormDesigner() {
   fd = null;
   $formDesigner.hidden = true;
   $formDesigner.replaceChildren();
-  $editorHost.hidden = false;
-  renderTabs(); // Monaco asboblar panelini (agar faol tab bo'lsa) qaytaradi.
+  designerClosed(); // xossalar oynasi ochiq bo'lsa - unga, aks holda Monaco (matn) rejimiga
   restoreFormOpenButtons();
 }
 
@@ -1364,7 +1341,7 @@ function renderTabs() {
   // BIR VAQTDA ishga tushadi — agar foydalanuvchi shu orada dizaynerni ochsa,
   // openFile()ning keyinroq tugagan renderTabs() chaqiruvi eski Monaco panelini
   // dizayner ustiga qayta chiqarib qo'yardi).
-  if (state.activePath && $formDesigner.hidden) {
+  if (state.activePath && $formDesigner.hidden && !ow.open) {
     const bar = el("div", { class: "toolbar" },
       el("button", { onclick: saveActive }, t("cfg.save_ctrl_s")),
       el("span", { class: "note" }, state.activePath));
@@ -1398,11 +1375,12 @@ const $openPath = document.getElementById("openpath");
 $openPath.addEventListener("keydown", (ev) => {
   if (ev.key !== "Enter") return;
   const path = $openPath.value.trim();
-  if (path) openFile(path);
+  if (path) openText(path);
 });
 
 initI18n().then(() => {
   applyStaticText();
+  setupTreeToolbar();
   $editorHost.append(el("div", { class: "placeholder" }, t("cfg.placeholder_open")));
   loadTree();
 });
@@ -1481,8 +1459,7 @@ function closeReportDesigner() {
   rd = null;
   $formDesigner.hidden = true;
   $formDesigner.replaceChildren();
-  $editorHost.hidden = false;
-  renderTabs();
+  designerClosed();
 }
 
 function rdDirty() { rd.dirty = true; renderReportDesigner(); }
@@ -1705,8 +1682,7 @@ function closeRoleDesigner() {
   roled = null;
   $formDesigner.hidden = true;
   $formDesigner.replaceChildren();
-  $editorHost.hidden = false;
-  renderTabs();
+  designerClosed();
 }
 
 function roleToggle(g, obj, action, on) {
@@ -1868,15 +1844,20 @@ async function saveRoleDesigner() {
 
 let fe = null; // {kind, name, key, fields, refs, types, dirty}
 
-async function openFieldsEditor(kind, name) {
+// section - hujjat tabel qismi nomi (yoki {name, isNew} - hali yo'q qism); inWin - xossalar oynasi ichida (sinonimlar
+// "Основные" vkladkasida tahrirlanadi, bu yerda ko'rsatilmaydi va yuborilmaydi).
+async function openFieldsEditor(kind, name, section, inWin) {
+  const sec = section && typeof section === "object" ? section.name : section || null;
+  const isNew = !!(section && typeof section === "object" && section.isNew);
   let res;
   try {
-    res = await api("GET", `/api/v1/configurator/fields/${enc(kind)}/${enc(name)}`);
+    res = await api("GET", `/api/v1/configurator/fields/${enc(kind)}/${enc(name)}` + (sec && !isNew ? `?section=${enc(sec)}` : ""));
+    if (isNew) res = Object.assign({}, res, { key: sec, fields: [] });
   } catch (err) {
     alert(err.message);
     return;
   }
-  fe = { kind, name, key: res.key, fields: res.fields, refs: res.refs, types: res.types, dirty: false, synonyms: res.synonyms || {}, script: res.script_inline == null ? null : res.script_inline, scriptFile: res.script || "" };
+  fe = { kind, name, section: sec, inWin: !!inWin, key: res.key, fields: res.fields, refs: res.refs, types: res.types, dirty: isNew, synonyms: res.synonyms || {}, script: res.script_inline == null ? null : res.script_inline, scriptFile: res.script || "" };
   $editorHost.hidden = true;
   document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
   $formDesigner.hidden = false;
@@ -1887,8 +1868,7 @@ function closeFieldsEditor() {
   fe = null;
   $formDesigner.hidden = true;
   $formDesigner.replaceChildren();
-  $editorHost.hidden = false;
-  renderTabs();
+  designerClosed();
 }
 
 function feChange(fn) { fn(); fe.dirty = true; renderFieldsEditor(); }
@@ -1921,7 +1901,8 @@ function renderFieldsEditor() {
   const syn = el("div", { class: "rd-block" }, el("h3", null, t("cfg.fe_synonyms")),
     ["ru", "uz-Cyrl", "uz-Latn", "en"].map((lang) => el("div", { class: "rd-row" }, el("span", null, lang),
       el("input", { type: "text", value: fe.synonyms[lang] || "", oninput: (ev) => { fe.synonyms[lang] = ev.target.value; fe.dirty = true; } }))));
-  const parts = [bar, el("div", { class: "rd-block" }, ...rows, add), syn];
+  const parts = [bar, el("div", { class: "rd-block" }, ...rows, add)];
+  if (!fe.inWin && !fe.section) parts.push(syn);
   if (fe.kind === "processor") {
     parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.fe_script")),
       fe.scriptFile ? el("p", { class: "muted" }, t("cfg.fe_script_file", { path: fe.scriptFile }))
@@ -1932,14 +1913,492 @@ function renderFieldsEditor() {
 
 async function saveFieldsEditor() {
   try {
-    const res = await api("PUT", `/api/v1/configurator/fields/${enc(fe.kind)}/${enc(fe.name)}`, {
+    const res = await api("PUT", `/api/v1/configurator/fields/${enc(fe.kind)}/${enc(fe.name)}` + (fe.section ? `?section=${enc(fe.section)}` : ""), {
       fields: fe.fields,
-      synonyms: Object.fromEntries(Object.entries(fe.synonyms).filter(([, v]) => v)),
+      ...(fe.inWin || fe.section ? {} : { synonyms: Object.fromEntries(Object.entries(fe.synonyms).filter(([, v]) => v)) }),
       ...(fe.kind === "processor" && !fe.scriptFile && fe.script !== null ? { script_inline: fe.script } : {}),
     });
     fe.dirty = false;
     setStatus(res.note, "ok");
     renderFieldsEditor();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 1C Konfigurator ko'rinishi (2026-12-03, 1-bosqich): chapda yig'iladigan metadata daraxti (1C tartibida, belgilar
+// bilan, obyekt ichida rekvizitlar / tabel qismlari / formalar / maketlar), ustida asboblar paneli va qidiruv;
+// obyekt tanlanganda ish maydonida xossalar oynasi - chapda vkladkalar: Основные, Данные, Формы, Права, Текст.
+// Dizaynerlar ($formDesigner) vkladka ichiga ko'chiriladi; YAML matni (Monaco) - alohida "Текст" rejimi.
+// ---------------------------------------------------------------------------
+
+const $objwin = document.getElementById("objwin");
+const $workspace = document.getElementById("workspace");
+
+// TREE_LAYOUT - daraxt tartibi (1C Konfiguratori kabi). label - i18n kaliti.
+const TREE_LAYOUT = [
+  { folder: "common", label: "cfg.g_common", kinds: ["subsystem", "role", "http_service", "subconto_type", "chart_of_accounts_mapping"] },
+  { kind: "catalog" }, { kind: "document" }, { kind: "journal" }, { kind: "report" }, { kind: "dashboard" },
+  { kind: "processor" }, { kind: "chart_of_characteristics" }, { kind: "chart_of_accounts" }, { kind: "chart_of_calculations" },
+  { kind: "information_register" }, { kind: "register" }, { kind: "accounting_register" }, { kind: "calculation_register" },
+  { kind: "task" },
+];
+const GROUP_LABEL = {
+  catalog: "nav.catalogs", document: "nav.documents", journal: "nav.journals", report: "nav.reports", dashboard: "nav.dashboards",
+  processor: "nav.processors", chart_of_characteristics: "cfg.g_characteristics", chart_of_accounts: "nav.charts",
+  chart_of_calculations: "cfg.g_calc_charts", information_register: "nav.info_registers", register: "nav.registers",
+  accounting_register: "nav.ledgers", calculation_register: "nav.calc_registers", task: "nav.tasks",
+  subsystem: "cfg.g_subsystems", role: "cfg.g_roles", http_service: "nav.http_services", subconto_type: "cfg.g_subconto",
+  chart_of_accounts_mapping: "nav.mappings",
+};
+// META_GROUP - /api/v1/metadata dagi ro'yxat nomi.
+const META_GROUP = {
+  catalog: "catalogs", document: "documents", register: "registers", chart_of_accounts: "charts", accounting_register: "ledgers",
+  information_register: "info_registers", subconto_type: "subconto_types", report: "reports", dashboard: "dashboards", task: "tasks",
+  processor: "processors", calculation_register: "calc_registers", chart_of_accounts_mapping: "chart_mappings", journal: "journals",
+  http_service: "http_services",
+};
+// RIGHTS_GROUP - rol ruxsatlari guruhi (role.permissions kaliti).
+const RIGHTS_GROUP = {
+  catalog: "catalogs", document: "documents", register: "registers", information_register: "info_registers",
+  accounting_register: "accounting_registers", report: "reports", dashboard: "dashboards", task: "tasks", processor: "processors",
+  calculation_register: "calc_registers", chart_of_accounts: "charts", chart_of_accounts_mapping: "mappings", http_service: "http_services",
+};
+const FIELDS_EDITABLE = ["catalog", "document", "task", "processor", "chart_of_characteristics"];
+const FORMS_KINDS = ["catalog", "document"];
+// DATA_KINDS - "Данные" vkladkasi bor turlar (tahrirlanadigan yoki faqat ko'riladigan tuzilma).
+const DATA_KINDS = FIELDS_EDITABLE.concat(["register", "information_register", "accounting_register"]);
+
+// Belgilar - 16x16 SVG (stroke = currentColor; rang CSS'dagi .ic-<tur> dan).
+const ICONS = {
+  root: '<circle cx="8" cy="8" r="5.5" fill="currentColor" stroke="none"/>',
+  folder: '<path d="M1.5 4h5l1.5 1.5h6.5v7.5h-13z"/>',
+  subsystem: '<rect x="2" y="2" width="5" height="5"/><rect x="9" y="2" width="5" height="5"/><rect x="2" y="9" width="5" height="5"/><rect x="9" y="9" width="5" height="5"/>',
+  role: '<circle cx="8" cy="5" r="2.6"/><path d="M3 14c0-3 2.2-4.6 5-4.6s5 1.6 5 4.6"/>',
+  http_service: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c2 2 2 10 0 12M8 2c-2 2-2 10 0 12"/>',
+  subconto_type: '<path d="M2 2h6l6 6-6 6-6-6z"/><circle cx="5" cy="5" r="1"/>',
+  chart_of_accounts_mapping: '<path d="M2 5h10l-2-2M14 11H4l2 2"/>',
+  catalog: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M1.5 6h13M6 6v7.5M10 6v7.5"/>',
+  document: '<path d="M3 1.5h7l3 3v10H3z"/><path d="M5.5 7h5M5.5 9.5h5M5.5 12h3"/>',
+  journal: '<path d="M4 3.5h9v10H4z"/><path d="M2 1.5h9M2 1.5v10"/><path d="M6 7h5M6 10h5"/>',
+  report: '<path d="M2 14h12"/><path d="M4 12V8M8 12V4M12 12V6" stroke-width="2.2"/>',
+  dashboard: '<path d="M2 12a6 6 0 0 1 12 0"/><path d="M8 12l3-4"/>',
+  processor: '<circle cx="8" cy="8" r="2.4"/><path d="M8 1.5v2.5M8 12v2.5M1.5 8H4M12 8h2.5M3.4 3.4l1.8 1.8M10.8 10.8l1.8 1.8M3.4 12.6l1.8-1.8M10.8 5.2l1.8-1.8"/>',
+  chart_of_characteristics: '<path d="M5 3.5h9M5 8h9M5 12.5h9"/><circle cx="2.5" cy="3.5" r=".8"/><circle cx="2.5" cy="8" r=".8"/><circle cx="2.5" cy="12.5" r=".8"/>',
+  chart_of_accounts: '<path d="M2.5 3h11M8 3v11"/><path d="M4 7h2M10 7h2"/>',
+  chart_of_calculations: '<path d="M8 2l6 3.5-6 3.5-6-3.5z"/><path d="M2 9l6 3.5 6-3.5"/>',
+  information_register: '<rect x="1.5" y="2" width="13" height="12"/><path d="M1.5 6h13M1.5 10h13M6 2v12"/>',
+  register: '<ellipse cx="8" cy="4" rx="5.5" ry="2"/><path d="M2.5 4v4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V4M2.5 8v4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V8"/>',
+  accounting_register: '<rect x="1.5" y="2" width="13" height="12"/><path d="M4 5h8M8 5v7"/>',
+  calculation_register: '<path d="M8 2l6 6-6 6-6-6z"/><path d="M5 8h6"/>',
+  task: '<rect x="2" y="2" width="12" height="12"/><path d="M5 8l2 2 4-4"/>',
+  attr: '<path d="M4 8h8"/>',
+  tabular: '<rect x="2" y="3" width="12" height="10"/><path d="M2 6.5h12M6 3v10"/>',
+  form: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M1.5 5.5h13"/>',
+  template: '<path d="M3 1.5h7l3 3v10H3z"/><path d="M5 9h6"/>',
+};
+function icon(kind) {
+  const span = el("span", { class: "ic ic-" + kind });
+  span.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">' + (ICONS[kind] || ICONS.folder) + "</svg>";
+  return span;
+}
+
+const ow = { open: false, kind: null, name: null, tab: "main", section: null, rights: null };
+const treeUI = { expanded: new Set(JSON.parse(localStorage.getItem("irmoq_cfg_tree") || '["root"]')), filter: "", sel: null };
+function saveExpanded() { try { localStorage.setItem("irmoq_cfg_tree", JSON.stringify([...treeUI.expanded])); } catch (_) { /* saqlanmaydi */ } }
+
+function kindLabel(kind) { return t("cfg.k_" + kind); }
+function metaObj(kind, name) {
+  const g = META_GROUP[kind];
+  return g && state.meta ? (state.meta[g] || []).find((x) => x.name === name) : null;
+}
+function synText(o) {
+  if (!o || !o.synonyms) return "";
+  return o.synonyms[i18n.lang] || o.synonyms.en || o.synonyms.ru || "";
+}
+
+// objChildren - obyekt ichidagi tugunlar (1C: Реквизиты, Табличные части, Формы, Макеты).
+function objChildren(kind, name) {
+  const o = metaObj(kind, name);
+  if (!o) return [];
+  const out = [];
+  const fieldsNode = (key, list, tab, section) => (list && list.length ? [{ key, label: t(key), ic: "attr", tab, section, items: list.map((f) => ({ label: f.name, ic: "attr", tab, section })) }] : []);
+  if (kind === "document") {
+    out.push(...fieldsNode("cfg.n_attributes", o.header, "data", null));
+    if ((o.sections || []).length) out.push({ key: "cfg.n_tabular", label: t("cfg.n_tabular"), ic: "tabular", tab: "data",
+      items: o.sections.map((s) => ({ label: s.name, ic: "tabular", tab: "data", section: s.name, items: (s.fields || []).map((f) => ({ label: f.name, ic: "attr", tab: "data", section: s.name })) })) });
+  } else if (kind === "register") {
+    out.push(...fieldsNode("cfg.n_dimensions", o.dimensions, "data"), ...fieldsNode("cfg.n_resources", o.resources, "data"), ...fieldsNode("cfg.n_attributes", o.attributes, "data"));
+  } else if (kind === "information_register") {
+    out.push(...fieldsNode("cfg.n_dimensions", o.dimensions, "data"), ...fieldsNode("cfg.n_resources", o.fields, "data"));
+  } else if (kind === "accounting_register") {
+    out.push(...fieldsNode("cfg.n_resources", o.resources, "data"), ...fieldsNode("cfg.n_attributes", o.attributes, "data"));
+  } else if (o.fields) {
+    out.push(...fieldsNode("cfg.n_attributes", o.fields, "data"));
+  }
+  if (FORMS_KINDS.includes(kind)) out.push({ key: "cfg.n_forms", label: t("cfg.n_forms"), ic: "form", tab: "forms", items: [{ label: t("cfg.n_form_main"), ic: "form", tab: "forms" }] });
+  if (kind === "document" && (o.print_forms || []).length) out.push({ key: "cfg.n_templates", label: t("cfg.n_templates"), ic: "template", tab: "text", items: o.print_forms.map((p) => ({ label: p.name, ic: "template", tab: "text" })) });
+  return out;
+}
+
+function groupsByKind() {
+  const m = {};
+  for (const g of (state.tree && state.tree.groups) || []) m[g.kind] = g;
+  return m;
+}
+
+function treeRow(depth, opts) {
+  const key = opts.key;
+  // Qidiruvda guruhlar ochiladi, obyekt ichidagi tugunlar esa yopiq qoladi (natija ixcham bo'lsin).
+  const open = treeUI.filter ? !key.startsWith("o:") : treeUI.expanded.has(key);
+  const row = el("div", { class: "tn" + (opts.active ? " active" : "") + (opts.strong ? " strong" : ""), style: `padding-left:${4 + depth * 16}px`, title: opts.title || "" });
+  const tw = el("span", { class: "tw" }, opts.hasKids ? (open ? "−" : "+") : "");
+  if (opts.hasKids) tw.addEventListener("click", (ev) => { ev.stopPropagation(); toggleNode(key); });
+  row.append(tw, icon(opts.ic), el("span", { class: "tl" }, opts.label));
+  if (opts.count != null) row.append(el("span", { class: "tc" }, " " + opts.count));
+  if (opts.onclick) row.addEventListener("click", opts.onclick);
+  if (opts.ondbl) row.addEventListener("dblclick", opts.ondbl);
+  else if (opts.hasKids) row.addEventListener("dblclick", () => toggleNode(key));
+  if (opts.oncontext) row.addEventListener("contextmenu", opts.oncontext);
+  return { row, open };
+}
+
+function toggleNode(key) {
+  if (treeUI.expanded.has(key)) treeUI.expanded.delete(key); else treeUI.expanded.add(key);
+  saveExpanded();
+  renderTree();
+}
+
+function renderTree() {
+  const frag = [];
+  const q = treeUI.filter.trim().toLowerCase();
+  const byKind = groupsByKind();
+  const matches = (kind, item) => !q || item.name.toLowerCase().includes(q) || synText(metaObj(kind, item.name)).toLowerCase().includes(q);
+  const rootTitle = (state.meta && state.meta.about && state.meta.about.app && state.meta.about.app.title && (state.meta.about.app.title[i18n.lang] || state.meta.about.app.title.en)) || t("cfg.root");
+  const root = treeRow(0, { key: "root", label: rootTitle, ic: "root", hasKids: true, strong: true });
+  frag.push(root.row);
+  if (root.open) {
+    const addKind = (kind, depth) => {
+      const g = byKind[kind];
+      if (!g) return;
+      const items = g.items.filter((it) => matches(kind, it));
+      if (q && !items.length) return;
+      const gk = "g:" + kind;
+      const head = treeRow(depth, { key: gk, label: t(GROUP_LABEL[kind] || g.label), ic: kind, hasKids: items.length > 0, count: g.items.length ? `(${g.items.length})` : null,
+        active: treeUI.sel === gk, onclick: () => { treeUI.sel = gk; renderTree(); }, oncontext: (ev) => { treeUI.sel = gk; showTreeMenu(ev, kind); } });
+      frag.push(head.row);
+      if (!head.open) return;
+      for (const it of items) {
+        const ok = "o:" + kind + ":" + it.name;
+        const kids = objChildren(kind, it.name);
+        const syn = synText(metaObj(kind, it.name));
+        const node = treeRow(depth + 1, { key: ok, label: it.name, ic: kind, hasKids: kids.length > 0, title: syn,
+          active: ow.open && ow.kind === kind && ow.name === it.name && treeUI.sel === ok,
+          onclick: () => { treeUI.sel = ok; openObject(kind, it.name, "main"); },
+          ondbl: () => toggleNode(ok),
+          oncontext: (ev) => { treeUI.sel = ok; showObjectMenu(ev, kind, it); } });
+        frag.push(node.row);
+        if (node.open) addChildren(kids, depth + 2, ok, kind, it.name);
+      }
+    };
+    const addChildren = (kids, depth, parentKey, kind, name) => {
+      for (const c of kids) {
+        const ck = parentKey + "/" + (c.key || c.label);
+        const n = treeRow(depth, { key: ck, label: c.label, ic: c.ic, hasKids: !!(c.items && c.items.length),
+          onclick: () => { treeUI.sel = ck; openObject(kind, name, c.tab, c.section); } });
+        frag.push(n.row);
+        if (n.open && c.items) addChildren(c.items, depth + 1, ck, kind, name);
+      }
+    };
+    for (const entry of TREE_LAYOUT) {
+      if (entry.folder) {
+        const fk = "f:" + entry.folder;
+        const any = entry.kinds.some((k) => byKind[k] && (!q || byKind[k].items.some((it) => matches(k, it))));
+        if (q && !any) continue;
+        const f = treeRow(1, { key: fk, label: t(entry.label), ic: "folder", hasKids: true });
+        frag.push(f.row);
+        if (f.open) for (const k of entry.kinds) addKind(k, 2);
+      } else {
+        addKind(entry.kind, 1);
+      }
+    }
+  }
+  $tree.replaceChildren(...frag);
+}
+
+// Obyekt ustida o'ng tugma: ochish, matn, (guruhdagi) yangi obyekt.
+function showObjectMenu(ev, kind, item) {
+  ev.preventDefault();
+  const actions = [[t("cfg.tb_edit"), () => openObject(kind, item.name, "main")], [t("cfg.tb_text"), () => openText(item.path)]];
+  $ctx.replaceChildren(...actions.map(([label, fn]) => el("div", { class: "mi", onclick: () => { hideCtx(); fn(); } }, label)));
+  $ctx.style.left = ev.clientX + "px";
+  $ctx.style.top = ev.clientY + "px";
+  $ctx.hidden = false;
+}
+
+function treeItem(kind, name) {
+  const g = groupsByKind()[kind];
+  return g ? g.items.find((x) => x.name === name) : null;
+}
+
+// Asboblar paneli va qidiruv.
+function setupTreeToolbar() {
+  const tb = document.getElementById("tree-toolbar");
+  const btn = (txt, title, fn) => el("button", { type: "button", class: "tbb", title, onclick: fn }, txt);
+  const selKind = () => {
+    const s = treeUI.sel || "";
+    if (s.startsWith("g:")) return s.slice(2);
+    if (s.startsWith("o:")) return s.split(":")[1];
+    return null;
+  };
+  const selObj = () => {
+    const s = treeUI.sel || "";
+    if (!s.startsWith("o:")) return null;
+    const [, kind, rest] = s.split(":");
+    return { kind, name: rest.split("/")[0] };
+  };
+  tb.replaceChildren(
+    btn("+", t("cfg.tb_add"), (ev) => { ev.stopPropagation(); const k = selKind(); if (k) showTreeMenu(ev, k); else setStatus(t("cfg.tb_pick_group"), "err"); }),
+    btn("✎", t("cfg.tb_edit"), () => { const o = selObj(); if (o) openObject(o.kind, o.name, "main"); }),
+    btn("{ }", t("cfg.tb_text"), () => { const o = selObj(); const it = o && treeItem(o.kind, o.name); if (it) openText(it.path); }),
+    btn("⟳", t("cfg.tb_refresh"), () => loadTree()),
+    btn("⊟", t("cfg.tb_collapse"), () => { treeUI.expanded = new Set(["root"]); saveExpanded(); renderTree(); }));
+  const search = document.getElementById("tree-search");
+  search.placeholder = t("cfg.search_placeholder");
+  search.addEventListener("input", () => { treeUI.filter = search.value; renderTree(); });
+}
+
+// --- Rejimlar ---------------------------------------------------------------
+
+function anyDesignerDirty() {
+  return (fd && fd.dirty) || (fe && fe.dirty) || (roled && roled.dirty) || (rd && rd.dirty) || (ow.rights && ow.rights.dirty) || ow.mainDirty;
+}
+
+// resetDesigners - dizayner holatini tozalab, $formDesigner'ni ish maydoniga qaytaradi.
+function resetDesigners() {
+  if (typeof disposeRdQuery === "function" && rd) disposeRdQuery();
+  fd = null; fe = null; roled = null; rd = null;
+  $formDesigner.hidden = true;
+  $formDesigner.replaceChildren();
+  if ($formDesigner.parentNode !== $workspace) $workspace.append($formDesigner);
+}
+
+// designerClosed - dizayner "Yopish" bosilganda: xossalar oynasi ochiq bo'lsa unga, aks holda matn rejimiga.
+function designerClosed() {
+  if (ow.open) {
+    resetDesigners();
+    owShowTab("main");
+    return;
+  }
+  $editorHost.hidden = false;
+  renderTabs();
+}
+
+function openText(path) {
+  if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
+  resetDesigners();
+  ow.open = false;
+  ow.mainDirty = false;
+  $objwin.hidden = true;
+  $tabs.hidden = false;
+  $editorHost.hidden = false;
+  renderTree();
+  openFile(path);
+}
+
+function openObject(kind, name, tab, section) {
+  const same = ow.open && ow.kind === kind && ow.name === name;
+  if (!same && anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
+  if (!same) { ow.rights = null; ow.mainDirty = false; }
+  ow.open = true; ow.kind = kind; ow.name = name;
+  $tabs.hidden = true;
+  $editorHost.hidden = true;
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  $objwin.hidden = false;
+  renderTree();
+  if (tab === "text") { const it = treeItem(kind, name); if (it) openText(it.path); return; }
+  owShowTab(tab || "main", section);
+}
+
+function owTabs(kind) {
+  const tabs = [["main", "cfg.ow_main"]];
+  if (DATA_KINDS.includes(kind)) tabs.push(["data", "cfg.ow_data"]);
+  if (FORMS_KINDS.includes(kind)) tabs.push(["forms", "cfg.ow_forms"]);
+  if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
+  tabs.push(["text", "cfg.ow_text"]);
+  return tabs;
+}
+
+function owShowTab(tab, section) {
+  if (ow.tab !== tab || (tab === "data" && section !== undefined && section !== ow.section)) {
+    if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
+    ow.mainDirty = false;
+    if (ow.rights) ow.rights.dirty = false;
+  }
+  resetDesigners();
+  ow.tab = tab;
+  if (tab === "data") ow.section = section || null;
+  const o = metaObj(ow.kind, ow.name);
+  const head = el("div", { class: "ow-head" }, icon(ow.kind), el("b", null, kindLabel(ow.kind) + " " + ow.name), synText(o) ? el("span", { class: "muted" }, " · " + synText(o)) : null);
+  const list = el("div", { class: "ow-tabs" }, owTabs(ow.kind).map(([k, label]) => el("div", { class: "ow-tab" + (k === tab ? " active" : ""), onclick: () => {
+    if (k === "text") { const it = treeItem(ow.kind, ow.name); if (it) openText(it.path); return; }
+    owShowTab(k);
+  } }, t(label))));
+  const pane = el("div", { class: "ow-pane" });
+  $objwin.replaceChildren(head, el("div", { class: "ow-body" }, list, pane));
+  ({ main: owMain, data: owData, forms: owForms, rights: owRights })[tab](pane);
+}
+
+// --- Основные ---------------------------------------------------------------
+
+async function owMain(pane) {
+  const kind = ow.kind, name = ow.name;
+  pane.append(el("p", { class: "muted" }, t("cfg.loading")));
+  let res;
+  try { res = await api("GET", `/api/v1/configurator/object/${enc(kind)}/${enc(name)}`); } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
+  if (ow.kind !== kind || ow.name !== name || ow.tab !== "main") return;
+  const syn = Object.assign({}, res.synonyms || {});
+  const row = (label, ctl) => el("div", { class: "ow-row" }, el("label", null, label), ctl);
+  const ro = (v) => el("input", { type: "text", value: v, readonly: "readonly" });
+  const parts = [row(t("cfg.ow_name"), ro(name)), row(t("cfg.ow_kind"), ro(kindLabel(kind)))];
+  const saveBtn = el("button", { type: "button", class: "ow-save", disabled: "disabled" }, t("cfg.save"));
+  if (res.synonyms_supported) {
+    parts.push(el("div", { class: "ow-sub" }, t("cfg.ow_synonyms")));
+    for (const lang of ["ru", "uz-Cyrl", "uz-Latn", "en"]) {
+      parts.push(row(lang, el("input", { type: "text", value: syn[lang] || "", oninput: (ev) => { syn[lang] = ev.target.value; ow.mainDirty = true; saveBtn.disabled = false; } })));
+    }
+    saveBtn.addEventListener("click", async () => {
+      try {
+        const r = await api("PUT", `/api/v1/configurator/object/${enc(kind)}/${enc(name)}`, { synonyms: syn });
+        ow.mainDirty = false; saveBtn.disabled = true; setStatus(r.note, "ok");
+      } catch (err) { alert(err.message); }
+    });
+    parts.push(el("div", { class: "ow-actions" }, saveBtn));
+  } else {
+    parts.push(el("p", { class: "muted" }, t("cfg.ow_no_synonyms")));
+  }
+  parts.push(row(t("cfg.ow_file"), ro(res.path)));
+  const extra = [];
+  if (kind === "report") extra.push(el("button", { type: "button", onclick: () => { pane.replaceChildren($formDesigner); openReportDesigner(name); } }, t("cfg.open_report_designer")));
+  if (kind === "role") extra.push(el("button", { type: "button", onclick: () => { pane.replaceChildren($formDesigner); openRoleDesigner(name); } }, t("cfg.open_role_designer")));
+  if (kind === "document" || kind === "processor") extra.push(el("button", { type: "button", onclick: () => openDebugger(kind, name, metaObj(kind, name)) }, t("cfg.debug")));
+  if (extra.length) parts.push(el("div", { class: "ow-actions" }, extra));
+  pane.replaceChildren(...parts);
+}
+
+// --- Данные -----------------------------------------------------------------
+
+async function owData(pane) {
+  const kind = ow.kind, name = ow.name;
+  if (!FIELDS_EDITABLE.includes(kind)) {
+    const o = metaObj(kind, name);
+    const block = (title, list) => (list && list.length ? el("div", { class: "rd-block" }, el("h3", null, title),
+      el("table", { class: "ow-grid" }, list.map((f) => el("tr", null, el("td", { class: "k" }, f.name || f.code), el("td", null, (f.type || f.title || "") + (f.ref_name ? " → " + f.ref_name : "")))))) : null);
+    const parts = [];
+    if (o) {
+      if (kind === "information_register") parts.push(block(t("cfg.n_dimensions"), o.dimensions), block(t("cfg.n_resources"), o.fields));
+      else if (kind === "register") parts.push(block(t("cfg.n_dimensions"), o.dimensions), block(t("cfg.n_resources"), o.resources), block(t("cfg.n_attributes"), o.attributes));
+      else if (kind === "accounting_register") parts.push(block(t("cfg.n_resources"), o.resources), block(t("cfg.n_attributes"), o.attributes));
+      else if (kind === "chart_of_accounts") parts.push(block(t("cfg.n_accounts"), o.accounts));
+      else parts.push(block(t("cfg.fields"), o.fields || o.header || o.attributes));
+    }
+    parts.push(el("p", { class: "muted" }, t("cfg.ow_readonly_data")));
+    pane.replaceChildren(...parts.filter(Boolean));
+    return;
+  }
+  if (kind !== "document") {
+    pane.replaceChildren($formDesigner);
+    openFieldsEditor(kind, name, null, true);
+    return;
+  }
+  // Hujjat: sarlavha rekvizitlari va har bir tabel qismi alohida (1C: Реквизиты / Табличные части).
+  let sections = [];
+  try { sections = (await api("GET", `/api/v1/configurator/fields/document/${enc(name)}`)).sections || []; } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
+  if (ow.kind !== kind || ow.name !== name || ow.tab !== "data") return;
+  const cur = ow.section;
+  const chip = (label, sec) => el("button", { type: "button", class: "ow-chip" + (cur === sec ? " active" : ""), onclick: () => owShowTab("data", sec) }, label);
+  const strip = el("div", { class: "ow-strip" }, chip(t("cfg.n_attributes"), null), sections.map((s) => chip(t("cfg.n_tabular_one") + ": " + s, s)),
+    el("button", { type: "button", class: "ow-chip", onclick: () => {
+      const n = (prompt(t("cfg.ow_prompt_section")) || "").trim();
+      if (n) owShowTab("data", n);
+    } }, "+ " + t("cfg.ow_new_section")));
+  pane.replaceChildren(strip, $formDesigner);
+  openFieldsEditor("document", name, cur && !sections.includes(cur) ? { name: cur, isNew: true } : cur, true);
+}
+
+// --- Формы ------------------------------------------------------------------
+
+function owForms(pane) {
+  pane.replaceChildren($formDesigner);
+  openFormDesigner(ow.kind, ow.name);
+}
+
+// --- Права ------------------------------------------------------------------
+
+async function owRights(pane) {
+  const kind = ow.kind, name = ow.name, group = RIGHTS_GROUP[kind];
+  if (!ow.rights) {
+    pane.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
+    const roleNames = ((groupsByKind().role || {}).items || []).map((x) => x.name);
+    const roles = [];
+    try {
+      for (const rn of roleNames) {
+        const res = await api("GET", `/api/v1/configurator/roles/${enc(rn)}`);
+        roles.push({ name: rn, groups: res.groups, system: res.system || [], changed: false });
+      }
+    } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
+    if (ow.kind !== kind || ow.name !== name) return;
+    ow.rights = { roles, dirty: false };
+  }
+  renderRights(pane, group, name);
+}
+
+function renderRights(pane, group, name) {
+  const R = ow.rights;
+  if (!R.roles.length) { pane.replaceChildren(el("p", { class: "muted" }, t("cfg.ow_no_roles"))); return; }
+  const g0 = R.roles.map((r) => r.groups.find((g) => g.group === group)).find(Boolean);
+  if (!g0) { pane.replaceChildren(el("p", { class: "muted" }, t("cfg.ow_no_rights"))); return; }
+  const actions = g0.actions;
+  const saveBtn = el("button", { type: "button", class: "ow-save", onclick: saveRights }, t("cfg.save"));
+  saveBtn.disabled = !R.dirty;
+  const head = el("tr", null, el("th", null, t("cfg.ow_rights_role")), actions.map((a) => el("th", null, a)));
+  const body = R.roles.map((r) => {
+    const g = r.groups.find((x) => x.group === group);
+    return el("tr", null, el("td", { class: "k" }, r.name), actions.map((a) => {
+      if (!g) return el("td", null, "");
+      const wild = (g.grants["*"] || []).includes(a);
+      const on = wild || (g.grants[name] || []).includes(a);
+      const cb = el("input", { type: "checkbox", title: wild ? t("cfg.ow_rights_wildcard") : "" });
+      cb.checked = on;
+      if (wild) cb.disabled = true;
+      cb.addEventListener("change", () => {
+        const cur = new Set(g.grants[name] || []);
+        if (cb.checked) cur.add(a); else cur.delete(a);
+        const ordered = g.actions.filter((x) => cur.has(x));
+        if (ordered.length) g.grants[name] = ordered; else delete g.grants[name];
+        r.changed = true; R.dirty = true;
+        renderRights(pane, group, name);
+      });
+      return el("td", { class: "c" }, cb);
+    }));
+  });
+  pane.replaceChildren(el("table", { class: "ow-grid rights" }, head, body),
+    el("p", { class: "muted" }, t("cfg.ow_rights_hint")), el("div", { class: "ow-actions" }, saveBtn));
+}
+
+async function saveRights() {
+  const R = ow.rights;
+  try {
+    for (const r of R.roles.filter((x) => x.changed)) {
+      const permissions = {};
+      for (const g of r.groups) if (Object.keys(g.grants).length) permissions[g.group] = g.grants;
+      const res = await api("PUT", `/api/v1/configurator/roles/${enc(r.name)}`, { permissions, system: r.system });
+      r.changed = false;
+      setStatus(res.note, "ok");
+    }
+    R.dirty = false;
+    owShowTab("rights");
   } catch (err) {
     alert(err.message);
   }

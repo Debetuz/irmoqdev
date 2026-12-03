@@ -21,6 +21,15 @@ Yangi:
   login, `"role:Nom"` yoki `"*"`; amal muvaffaqiyatli tugagachgina yuboriladi. Hodisalar o'qish huquqi bo'yicha
   filtrlanadi.
 
+- Konfigurator 1C ko'rinishida (1-bosqich): chapda yig'iladigan metadata daraxti 1C tartibida (Общие, Справочники,
+  Документы, Журналы, Отчеты, Обработки, ПВХ, Планы счетов, ПВР, регистрлар, Задачи), belgilar bilan, obyekt ichida
+  rekvizitlar, tabel qismlari, formalar va maketlar; asboblar paneli (qo'shish, xossalar, matn, yangilash, yig'ish) va
+  nom/sinonim bo'yicha qidiruv. Obyekt tanlanganda xossalar oynasi, chapda vkladkalar: Основные (nom, tur, 4 tilda
+  sinonim - `PUT /api/v1/configurator/object/{kind}/{name}`), Данные (rekvizitlar; hujjatda sarlavha va har bir tabel
+  qismi alohida, yangi tabel qismi - `?section=`), Формы (forma dizayneri), Права (rollar x amallar matritsasi, shu obyekt
+  bo'yicha), Текст (YAML). Tuzatildi: Konfiguratorda `false` qiymatli mantiqiy atributlar (selected, disabled, checked)
+  qo'yilib qolardi - maydonlar muharririda turlar noto'g'ri ko'rinardi, ↑/↓ tugmalari o'chiq edi.
+
 O'zgarish:
 - `POST /api/v1/documents/{name}/{id}/state` endi 204 o'rniga 200 va `{from, state, changed, off_route}` qaytaradi;
   tarixda bosqich o'zgarishi "qaysidan → qaysiga" ko'rinishida, o'zgarishsiz chaqiruv yozilmaydi.

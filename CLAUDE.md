@@ -4442,3 +4442,20 @@ id'siz. `X-Irmoq-Client` (UI `CLIENT_ID`) - o'z o'zgarishi qayta yuklanmaydi. Sk
 2..30 s qayta ulanish, qayta ulanganda ro'yxat yangilanadi; ro'yxat 600 ms dan keyin qayta chiziladi (filtrga yozilayotgan
 bo'lsa yoki oyna ochiq bo'lsa kutadi), formada avtomatik emas - ogohlantirish. Hodisalar bazada saqlanmaydi; bir nechta
 server jarayoni (klaster) uchun tashqi shina kerak bo'ladi - hozir bitta jarayon. AGENTS.md 27.
+
+## Konfigurator 1C ko'rinishida - 1-bosqich (2026-12-03)
+
+Ibrohim 1C Konfiguratori skrinshotlarini yuborib, shunga yaqin ko'rinish so'radi; tahlil javobidan keyin ikki bosqich kelishildi.
+**1-bosqich QURILDI**: `api/ui/configurator.js` oxiridagi bo'lim - `TREE_LAYOUT` (1C tartibi, "Общие" papkasi: subsystem, role,
+http_service, subconto_type, mapping), `ICONS` (inline SVG, rang - CSS `.ic-<tur>`), `objChildren` (rekvizitlar/tabel qismlari/
+formalar/maketlar - runtime `/metadata`dan), ochiq tugunlar `localStorage irmoq_cfg_tree`, qidiruv (nom + sinonim; obyekt ichi
+yopiq). Xossalar oynasi `#objwin` (`ow` holati): Основные (`api/configurator_object.go`, faqat `synonyms:` almashtiriladi, nom
+o'zgartirilmaydi - havolalar kaskadi alohida ish; `chart_of_characteristics`/mapping'da sinonim yo'q), Данные (maydonlar muharriri;
+hujjat uchun `configurator_fields.go` `?section=` - tabular_sections.<qism>, yo'q qism PUT'da yaratiladi; registrlar - faqat ko'rish),
+Формы (forma dizayneri), Права (barcha rollar GET, o'zgarganlari PUT - faqat permissions/system, row_access/hidden_fields saqlanadi;
+`*` ruxsati o'chirilgan katakcha), Текст (Monaco). Dizaynerlar `$formDesigner` vkladka ichiga ko'chiriladi; "Закрыть" -
+`designerClosed()` (oyna ochiq bo'lsa "Основные"ga). Saqlanmagan o'zgarish bo'lsa boshqa obyekt/vkladkaga o'tishda so'raladi.
+Yon tuzatish: `el()` endi `false/null` atributni qo'ymaydi (`selected/disabled/checked` - oldin har doim qo'yilardi).
+Testlar: `api/configurator_object_test.go`; brauzerda: daraxt, sinonim saqlash, hujjat tabel qismi, forma, huquqlar saqlash,
+qidiruv, registr (faqat ko'rish), matn, rol/hisobot konstruktori oyna ichida, "+" bilan yangi ma'lumotnoma.
+**2-bosqich (hali qilinmagan): "Нумерация, Движения, Макеты, Ввод на основании, Прочее" vkladkalari.**

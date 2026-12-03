@@ -302,6 +302,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/configurator/roles/{name}", s.withAuth(s.handleConfiguratorRolePut))
 	mux.HandleFunc("GET /api/v1/configurator/fields/{kind}/{name}", s.withAuth(s.handleConfiguratorFieldsGet))
 	mux.HandleFunc("PUT /api/v1/configurator/fields/{kind}/{name}", s.withAuth(s.handleConfiguratorFieldsPut))
+	mux.HandleFunc("GET /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectGet))
+	mux.HandleFunc("PUT /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectPut))
 	mux.HandleFunc("GET /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportGet))
 	mux.HandleFunc("PUT /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportPut))
 	mux.HandleFunc("DELETE /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportDelete))

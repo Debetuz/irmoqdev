@@ -183,3 +183,56 @@ body {
 .layer-st.changed { color: #8ab4f8; }
 .layer-st.new { color: #81c995; }
 .cfg-modal a { color: #8ab4f8; }
+
+/* 1C Konfigurator ko'rinishi (2026-12-03): daraxt, asboblar paneli, xossalar oynasi */
+#props { display: none; }
+.tree-head { flex: none; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--border); }
+.tree-toolbar { display: flex; gap: 4px; }
+.tree-toolbar .tbb { background: #3c3c3c; color: var(--text); border: 1px solid var(--border); border-radius: 3px; min-width: 28px; height: 26px; cursor: pointer; font-size: 13px; padding: 0 6px; }
+.tree-toolbar .tbb:hover { background: var(--hover); border-color: var(--accent); }
+#tree-search { width: 100%; background: #3c3c3c; border: 1px solid var(--border); color: var(--text); padding: 5px 8px; border-radius: 3px; font-size: 12px; }
+#tree { padding: 4px 0; }
+#tree .tn { display: flex; align-items: center; gap: 4px; padding-top: 2px; padding-bottom: 2px; padding-right: 8px; cursor: pointer; white-space: nowrap; user-select: none; }
+#tree .tn:hover { background: var(--hover); }
+#tree .tn.active { background: var(--active); }
+#tree .tn.strong .tl { font-weight: 600; }
+#tree .tw { width: 14px; flex: none; text-align: center; color: var(--muted); font-size: 12px; line-height: 1; }
+#tree .tw:hover { color: #fff; }
+#tree .tl { overflow: hidden; text-overflow: ellipsis; }
+#tree .tc { color: var(--muted); font-size: 11px; }
+.ic { display: inline-flex; flex: none; width: 16px; height: 16px; }
+.ic-root { color: #e8b923; } .ic-folder { color: #c9a227; }
+.ic-catalog { color: #4fa3e0; } .ic-document { color: #9db6d4; } .ic-journal { color: #6bbf59; }
+.ic-report { color: #e06c75; } .ic-dashboard { color: #e5a04f; } .ic-processor { color: #d19a66; }
+.ic-chart_of_characteristics { color: #61afef; } .ic-chart_of_accounts { color: #56b6c2; } .ic-chart_of_calculations { color: #98c379; }
+.ic-information_register { color: #7fb07f; } .ic-register { color: #e5c07b; } .ic-accounting_register { color: #56b6c2; }
+.ic-calculation_register { color: #98c379; } .ic-task { color: #c678dd; } .ic-subsystem { color: #61afef; }
+.ic-role { color: #e5c07b; } .ic-http_service { color: #56b6c2; } .ic-subconto_type { color: #d19a66; } .ic-chart_of_accounts_mapping { color: #c678dd; }
+.ic-attr, .ic-tabular, .ic-form, .ic-template { color: var(--muted); }
+
+#objwin { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#objwin[hidden] { display: none; }
+.ow-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); flex: none; }
+.ow-body { flex: 1; display: flex; min-height: 0; }
+.ow-tabs { width: 190px; flex: none; background: var(--panel); border-right: 1px solid var(--border); padding: 6px 0; overflow: auto; }
+.ow-tab { padding: 7px 14px; cursor: pointer; border-left: 3px solid transparent; }
+.ow-tab:hover { background: var(--hover); }
+.ow-tab.active { background: var(--bg); border-left-color: var(--accent); font-weight: 600; }
+.ow-pane { flex: 1; overflow: auto; padding: 14px 18px; min-width: 0; }
+.ow-pane #form-designer { padding: 0; }
+.ow-row { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; max-width: 760px; }
+.ow-row label { width: 150px; flex: none; color: var(--muted); }
+.ow-row input { flex: 1; background: #3c3c3c; border: 1px solid var(--border); color: var(--text); padding: 5px 8px; border-radius: 3px; }
+.ow-row input[readonly] { background: transparent; }
+.ow-sub { margin: 14px 0 8px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.ow-actions { display: flex; gap: 8px; margin: 10px 0 16px; }
+.ow-actions button, .ow-strip .ow-chip { background: #0e639c; color: #fff; border: none; border-radius: 3px; padding: 6px 12px; cursor: pointer; }
+.ow-actions button:disabled { opacity: .45; cursor: default; }
+.ow-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ow-strip .ow-chip { background: #3c3c3c; border: 1px solid var(--border); color: var(--text); }
+.ow-strip .ow-chip.active { background: var(--active); border-color: var(--accent); }
+.ow-grid { border-collapse: collapse; min-width: 360px; }
+.ow-grid th, .ow-grid td { border-bottom: 1px solid var(--border); padding: 5px 10px; text-align: left; }
+.ow-grid td.k { color: var(--text); }
+.ow-grid td.c { text-align: center; }
+.ow-grid th { color: var(--muted); font-weight: 500; font-size: 12px; }
