@@ -236,3 +236,14 @@ body {
 .ow-grid td.k { color: var(--text); }
 .ow-grid td.c { text-align: center; }
 .ow-grid th { color: var(--muted); font-weight: 500; font-size: 12px; }
+
+/* Xossalar oynasi, 2-bosqich */
+.ow-script { border: 1px solid var(--border); border-radius: 4px; overflow: hidden; margin: 4px 0 12px; max-width: 980px; }
+.ow-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.ow-pane .rd-block h3 { display: flex; align-items: center; gap: 10px; }
+.ow-pane .ow-del { margin-left: auto; background: transparent; border: 1px solid var(--border); color: var(--muted); border-radius: 3px; cursor: pointer; }
+.ow-pane .ow-del:hover { color: #f48771; border-color: #f48771; }
+.ow-pane textarea { flex: 1; background: #3c3c3c; border: 1px solid var(--border); color: var(--text); border-radius: 3px; padding: 5px 8px; font: inherit; }
+.ow-pane .ow-row select, .ow-pane .rd-block select { background: #3c3c3c; border: 1px solid var(--border); color: var(--text); border-radius: 3px; padding: 4px 6px; }
+.ow-row input[type=checkbox] { flex: none; }
+.ow-row .ow-checks { flex: 1; }

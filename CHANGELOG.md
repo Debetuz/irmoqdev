@@ -30,6 +30,13 @@ Yangi:
   bo'yicha), Текст (YAML). Tuzatildi: Konfiguratorda `false` qiymatli mantiqiy atributlar (selected, disabled, checked)
   qo'yilib qolardi - maydonlar muharririda turlar noto'g'ri ko'rinardi, ↑/↓ tugmalari o'chiq edi.
 
+- Konfigurator, 2-bosqich: xossalar oynasida yangi vkladkalar - Нумерация (prefiks, uzunlik, davriylik, qachon beriladi),
+  Движения (qaysi registrlar, buxgalteriya, ma'lumot va hisob-kitob registrlariga yozadi + o'tkazish moduli Monaco'da),
+  Макеты (bosma shakllar: nom, sarlavha, maydonlar, tabel qismlari, pastki matn; tarjima va Excel blank saqlanadi),
+  Ввод на основании (manba hujjat va to'ldirish skripti), Прочее (standart tartib, indekslar, `before_write`,
+  `post_question`, `on_change`, davr yopuvchi hujjat, ierarxik ma'lumotnoma). `PUT /api/v1/configurator/object/{kind}/{name}`
+  `set` bilan faqat shu kalitlarni almashtiradi, xatoda fayl qaytadi.
+
 O'zgarish:
 - `POST /api/v1/documents/{name}/{id}/state` endi 204 o'rniga 200 va `{from, state, changed, off_route}` qaytaradi;
   tarixda bosqich o'zgarishi "qaysidan → qaysiga" ko'rinishida, o'zgarishsiz chaqiruv yozilmaydi.

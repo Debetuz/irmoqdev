@@ -74,3 +74,57 @@ func TestConfiguratorFields_DocumentSections(t *testing.T) {
 		t.Errorf("ma'lumotnomada qism: %d", resp.StatusCode)
 	}
 }
+
+// 2-bosqich: Нумерация, Движения, Макеты, Ввод на основании, Прочее - `set` bilan YAML kalitlari.
+func TestConfiguratorObject_SetProps(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	url := ts.URL + "/api/v1/configurator/object/document/Sale"
+	_, body := doJSON(t, http.MethodGet, url, nil)
+	props := body["props"].(map[string]any)
+	if props["numbering"] == nil || props["based_on"] == nil || props["script_inline"] == nil || props["post_registers"] == nil {
+		t.Fatalf("props: %v", props)
+	}
+	file := filepath.Join(dir, "documents", "sale.yaml")
+	script := props["script_inline"].(string) + "// izoh\n"
+	resp, b := doJSON(t, http.MethodPut, url, map[string]any{"set": map[string]any{
+		"numbering":     map[string]any{"prefix": "S-", "length": 8, "period": "month", "assign": "create"},
+		"script_inline": script,
+		"order_by":      []any{"created_at desc"},
+		"indexes":       []any{},
+		"closes_period": false,
+	}})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("PUT: %d %v", resp.StatusCode, b)
+	}
+	raw, _ := os.ReadFile(file)
+	text := string(raw)
+	for _, want := range []string{"prefix: S-", "length: 8", "period: month", "// izoh", "created_at desc", "script_inline: |"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("%q yo'q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "closes_period") || strings.Contains(text, "indexes") {
+		t.Fatalf("bo'sh qiymat kalitni olib tashlashi kerak:\n%s", text)
+	}
+	// Noto'g'ri qiymat (mavjud bo'lmagan registr) - 400 va fayl o'zgarmaydi; ruxsatsiz kalit - 400.
+	for _, set := range []map[string]any{{"post_registers": []any{"Nope"}}, {"name": "X"}, {"numbering": map[string]any{"period": "week"}}} {
+		if resp, _ := doJSON(t, http.MethodPut, url, map[string]any{"set": set}); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%v: %d", set, resp.StatusCode)
+		}
+	}
+	if now, _ := os.ReadFile(file); string(now) != text {
+		t.Error("xatoda fayl eski holatida qolishi kerak")
+	}
+	// Ma'lumotnoma: hierarchical va order_by.
+	cat := ts.URL + "/api/v1/configurator/object/catalog/Units"
+	if resp, b := doJSON(t, http.MethodPut, cat, map[string]any{"set": map[string]any{"hierarchical": true, "order_by": []any{"title"}}}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("catalog PUT: %d %v", resp.StatusCode, b)
+	}
+	_, body = doJSON(t, http.MethodGet, cat, nil)
+	if p := body["props"].(map[string]any); p["hierarchical"] != true || jsonText(p["order_by"]) != jsonText([]any{"title"}) {
+		t.Fatalf("catalog props: %v", body["props"])
+	}
+	if resp, _ := doJSON(t, http.MethodPut, cat, map[string]any{"set": map[string]any{"numbering": map[string]any{"prefix": "X"}}}); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("ma'lumotnomada numbering: %d", resp.StatusCode)
+	}
+}

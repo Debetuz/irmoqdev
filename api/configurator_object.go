@@ -10,12 +10,20 @@ import (
 
 // Konfigurator: obyekt xossalari oynasining "Основные" vkladkasi (2026-12-03, 1C "Свойства объекта" ko'rinishi).
 //
-//	GET /api/v1/configurator/object/{kind}/{name}  -> {kind, name, path, synonyms, synonyms_supported}
-//	PUT /api/v1/configurator/object/{kind}/{name}  {synonyms: {til: nom}} - faqat `synonyms:` kaliti almashtiriladi
+//	GET /api/v1/configurator/object/{kind}/{name}  -> {kind, name, path, synonyms, synonyms_supported, props, prop_keys, script_file}
+//	PUT /api/v1/configurator/object/{kind}/{name}  {synonyms?: {til: nom}, set?: {kalit: qiymat}} - faqat shu kalitlar almashtiriladi
 //
 // Nom (identifikator) bu yerda o'zgartirilmaydi: unga havolalar (ref, post_registers, rollar, skriptlar) butun sxemada
 // tarqalgan, nomni o'zgartirish alohida, kaskadli amal bo'ladi. Fayl boshqa kalitlari saqlanadi; yozilgach sxema
 // tekshiriladi, xato bo'lsa eski matn qaytariladi (forma/rol dizaynerlari bilan bir xil tartib).
+
+// objectPropKeys - xossalar oynasining 2-bosqich vkladkalari (Нумерация, Движения, Макеты, Ввод на основании, Прочее)
+// tahrirlaydigan YAML kalitlari, obyekt turi bo'yicha. `script` (tashqi fayl yo'li) faqat o'qiladi.
+var objectPropKeys = map[string][]string{
+	"document": {"numbering", "post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline",
+		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period"},
+	"catalog": {"order_by", "indexes", "before_write", "hierarchical"},
+}
 
 // synonymsUnsupported — YAML'ida `synonyms:` kaliti yo'q turlar (qat'iy yuklagich uni rad etadi).
 var synonymsUnsupported = map[string]bool{"chart_of_characteristics": true, "chart_of_accounts_mapping": true}
@@ -62,8 +70,15 @@ func (s *Server) handleConfiguratorObjectGet(w http.ResponseWriter, r *http.Requ
 	if syn == nil {
 		syn = map[string]any{}
 	}
+	props := map[string]any{}
+	for _, k := range objectPropKeys[kind] {
+		if v := yamlTopValue(doc, k); v != nil {
+			props[k] = v
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "name": r.PathValue("name"), "path": full,
-		"synonyms": syn, "synonyms_supported": !synonymsUnsupported[kind]})
+		"synonyms": syn, "synonyms_supported": !synonymsUnsupported[kind], "props": props, "prop_keys": nonNil(objectPropKeys[kind]),
+		"script_file": yamlTopValue(doc, "script")})
 }
 
 func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Request) {
@@ -72,26 +87,52 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 		writeError(w, err)
 		return
 	}
-	if synonymsUnsupported[r.PathValue("kind")] {
-		writeError(w, fmt.Errorf("bu turdagi obyektda sinonimlar (synonyms:) yo'q"))
-		return
-	}
+	kind := r.PathValue("kind")
 	var body struct {
-		Synonyms map[string]string `json:"synonyms"`
+		Synonyms map[string]string `json:"synonyms"` // nil - o'zgarmaydi
+		Set      map[string]any    `json:"set"`      // kalit -> qiymat (null, "", false, bo'sh ro'yxat - kalit olib tashlanadi)
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		writeError(w, err)
 		return
 	}
-	syn := map[string]any{}
-	for k, v := range body.Synonyms {
-		if v != "" {
-			syn[k] = v
+	if body.Synonyms != nil {
+		if synonymsUnsupported[kind] {
+			writeError(w, fmt.Errorf("bu turdagi obyektda sinonimlar (synonyms:) yo'q"))
+			return
+		}
+		syn := map[string]any{}
+		for k, v := range body.Synonyms {
+			if v != "" {
+				syn[k] = v
+			}
+		}
+		if err := setTopKey(doc.Content[0], "synonyms", syn); err != nil {
+			writeError(w, err)
+			return
 		}
 	}
-	if err := setTopKey(doc.Content[0], "synonyms", syn); err != nil {
-		writeError(w, err)
-		return
+	allowed := map[string]bool{}
+	for _, k := range objectPropKeys[kind] {
+		allowed[k] = true
+	}
+	for _, k := range sortedMapKeys(body.Set) {
+		if !allowed[k] {
+			writeError(w, fmt.Errorf("%q kaliti bu yerda tahrirlanmaydi (%s)", k, kind))
+			return
+		}
+		v := body.Set[k]
+		if propEmpty(v) {
+			v = nil
+		}
+		if k == "script_inline" && v != nil && yamlTopValue(doc, "script") != nil {
+			writeError(w, fmt.Errorf("o'tkazish skripti tashqi faylda (script:) - uni fayl muharririda o'zgartiring"))
+			return
+		}
+		if err := setTopKey(doc.Content[0], k, v); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -107,8 +148,34 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 	}
 	if _, err := sf.Load(); err != nil {
 		_ = sf.Write(full, old)
-		writeError(w, fmt.Errorf("sinonimlar sxemaga mos emas (o'zgarish bekor qilindi): %w", err))
+		writeError(w, fmt.Errorf("o'zgarish sxemaga mos emas (bekor qilindi): %w", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"note": "Sinonimlar yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+	writeJSON(w, http.StatusOK, map[string]any{"note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Kuchga kirishi uchun ▶ (qayta yuklash) bosing."})
+}
+
+// propEmpty - kalitni olib tashlash belgisi: null, bo'sh matn, false, bo'sh ro'yxat yoki xarita.
+func propEmpty(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return x == ""
+	case bool:
+		return !x
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
+}
+
+func sortedMapKeys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sortStrings(out)
+	return out
 }

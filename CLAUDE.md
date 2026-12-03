@@ -4458,4 +4458,10 @@ hujjat uchun `configurator_fields.go` `?section=` - tabular_sections.<qism>, yo'
 Yon tuzatish: `el()` endi `false/null` atributni qo'ymaydi (`selected/disabled/checked` - oldin har doim qo'yilardi).
 Testlar: `api/configurator_object_test.go`; brauzerda: daraxt, sinonim saqlash, hujjat tabel qismi, forma, huquqlar saqlash,
 qidiruv, registr (faqat ko'rish), matn, rol/hisobot konstruktori oyna ichida, "+" bilan yangi ma'lumotnoma.
-**2-bosqich (hali qilinmagan): "Нумерация, Движения, Макеты, Ввод на основании, Прочее" vkladkalari.**
+**2-bosqich QURILDI (2026-12-03)**: Нумерация, Движения, Макеты, Ввод на основании, Прочее. Server: `configurator_object.go`
+`objectPropKeys` (hujjat: numbering, post_*, script_inline, based_on, print_forms, order_by, indexes, before_write, post_question,
+on_change, closes_period; ma'lumotnoma: order_by, indexes, before_write, hierarchical), `PUT {set}` - bo'sh qiymat (null, "", false,
+bo'sh ro'yxat) kalitni olib tashlaydi, `script:` (tashqi fayl) bo'lsa `script_inline` yozilmaydi, xatoda eski matn. UI: `PROP_TABS`,
+`owPropTab` (GET -> `ow.edit` nusxa -> vkladka -> PUT faqat shu kalitlar), skriptlar `scriptBox` (Monaco "tengo", `ow.editors`
+vkladka almashganda dispose). Tartib ro'yxatida faqat saralanadigan turlar (havola/ПВХ yo'q). Bosma shaklning `translations`,
+`totals`, `template` kalitlari o'zgarishsiz qaytariladi. Test: `TestConfiguratorObject_SetProps`; brauzerda beshala vkladka.

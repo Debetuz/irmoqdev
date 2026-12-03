@@ -2178,6 +2178,7 @@ function anyDesignerDirty() {
 // resetDesigners - dizayner holatini tozalab, $formDesigner'ni ish maydoniga qaytaradi.
 function resetDesigners() {
   if (typeof disposeRdQuery === "function" && rd) disposeRdQuery();
+  if (ow.editors) disposeOwEditors();
   fd = null; fe = null; roled = null; rd = null;
   $formDesigner.hidden = true;
   $formDesigner.replaceChildren();
@@ -2221,11 +2222,16 @@ function openObject(kind, name, tab, section) {
   owShowTab(tab || "main", section);
 }
 
+// owTabs - 1C "Свойства объекта" vkladkalari tartibi (faqat IRMOQ'da bor xossalar).
 function owTabs(kind) {
+  const doc = kind === "document";
   const tabs = [["main", "cfg.ow_main"]];
   if (DATA_KINDS.includes(kind)) tabs.push(["data", "cfg.ow_data"]);
+  if (doc) tabs.push(["numbering", "cfg.ow_numbering"], ["movements", "cfg.ow_movements"]);
   if (FORMS_KINDS.includes(kind)) tabs.push(["forms", "cfg.ow_forms"]);
+  if (doc) tabs.push(["templates", "cfg.ow_templates"], ["based_on", "cfg.ow_based_on"]);
   if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
+  if (doc || kind === "catalog") tabs.push(["other", "cfg.ow_other"]);
   tabs.push(["text", "cfg.ow_text"]);
   return tabs;
 }
@@ -2247,7 +2253,8 @@ function owShowTab(tab, section) {
   } }, t(label))));
   const pane = el("div", { class: "ow-pane" });
   $objwin.replaceChildren(head, el("div", { class: "ow-body" }, list, pane));
-  ({ main: owMain, data: owData, forms: owForms, rights: owRights })[tab](pane);
+  ({ main: owMain, data: owData, forms: owForms, rights: owRights, numbering: owNumbering, movements: owMovements,
+    templates: owTemplates, based_on: owBasedOn, other: owOther })[tab](pane);
 }
 
 // --- Основные ---------------------------------------------------------------
@@ -2402,4 +2409,289 @@ async function saveRights() {
   } catch (err) {
     alert(err.message);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Xossalar oynasi, 2-bosqich (2026-12-03): Нумерация, Движения, Макеты, Ввод на основании, Прочее.
+// Hammasi bitta endpoint: GET /configurator/object -> props; PUT {set: {kalit: qiymat}} - faqat shu vkladka kalitlari.
+// Skriptlar (o'tkazish moduli, to'ldirish, before_write ...) - Monaco (yuklanmasa textarea).
+// ---------------------------------------------------------------------------
+
+const PROP_TABS = {
+  numbering: ["numbering"],
+  movements: ["post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline"],
+  templates: ["print_forms"],
+  based_on: ["based_on"],
+  other: ["order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "hierarchical"],
+};
+ow.editors = [];
+
+function disposeOwEditors() {
+  for (const e of ow.editors) { try { e.dispose(); } catch (_) { /* yopilgan */ } }
+  ow.editors = [];
+}
+
+// scriptBox - Tengo matni uchun muharrir (Monaco; yuklanmasa textarea).
+function scriptBox(value, onChange, height) {
+  const host = el("div", { class: "ow-script", style: `height:${height || 220}px` });
+  loadMonaco().then((monaco) => {
+    if (!host.isConnected && !document.body.contains(host)) { /* hali DOM'da emas - baribir yaratamiz */ }
+    const ed = monaco.editor.create(host, { value: value || "", language: "tengo", theme: "vs-dark", automaticLayout: true,
+      minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false });
+    ed.onDidChangeModelContent(() => onChange(ed.getValue()));
+    ow.editors.push(ed);
+  }).catch(() => {
+    host.replaceChildren(el("textarea", { class: "rd-query", spellcheck: "false", style: "width:100%;height:100%",
+      oninput: (ev) => onChange(ev.target.value) }, value || ""));
+  });
+  return host;
+}
+
+async function owLoadProps() {
+  ow.obj = await api("GET", `/api/v1/configurator/object/${enc(ow.kind)}/${enc(ow.name)}`);
+  ow.edit = JSON.parse(JSON.stringify(ow.obj.props || {}));
+}
+
+function owDirty(btn) { ow.mainDirty = true; if (btn) btn.disabled = false; }
+
+function owSaveBar(tab) {
+  const btn = el("button", { type: "button", class: "ow-save" }, t("cfg.save"));
+  btn.disabled = true;
+  btn.addEventListener("click", async () => {
+    const set = {};
+    for (const k of PROP_TABS[tab]) if ((ow.obj.prop_keys || []).includes(k)) set[k] = ow.edit[k] === undefined ? null : ow.edit[k];
+    if (tab === "movements" && ow.obj.script_file) delete set.script_inline;
+    try {
+      const r = await api("PUT", `/api/v1/configurator/object/${enc(ow.kind)}/${enc(ow.name)}`, { set });
+      ow.mainDirty = false;
+      setStatus(r.note, "ok");
+      owShowTab(tab);
+    } catch (err) { setStatus(err.message, "err"); alert(err.message); }
+  });
+  return btn;
+}
+
+// Hujjat/ma'lumotnoma sarlavha maydonlari (runtime metadata).
+function owHeaderFields() {
+  const o = metaObj(ow.kind, ow.name) || {};
+  return (ow.kind === "document" ? o.header : o.fields) || [];
+}
+function owSections() {
+  const o = metaObj(ow.kind, ow.name) || {};
+  return o.sections || [];
+}
+
+async function owPropTab(pane, tab, render) {
+  pane.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
+  const kind = ow.kind, name = ow.name;
+  try { await owLoadProps(); } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
+  if (ow.kind !== kind || ow.name !== name || ow.tab !== tab) return;
+  const save = owSaveBar(tab);
+  const body = render(() => owDirty(save));
+  pane.replaceChildren(...[].concat(body).filter(Boolean), el("div", { class: "ow-actions" }, save));
+}
+
+const owSub = (key) => el("div", { class: "ow-sub" }, t(key));
+const owRowEl = (label, ctl) => el("div", { class: "ow-row" }, el("label", null, label), ctl);
+
+// --- Нумерация --------------------------------------------------------------
+
+function owNumbering(pane) {
+  owPropTab(pane, "numbering", (dirty) => {
+    const n = ow.edit.numbering;
+    const on = el("input", { type: "checkbox", checked: !!n });
+    on.addEventListener("change", () => { ow.edit.numbering = on.checked ? { prefix: "", length: 6, period: "year", assign: "create" } : null; dirty(); owRefill(); });
+    const box = el("div");
+    const owRefill = () => {
+      const v = ow.edit.numbering;
+      if (!v) { box.replaceChildren(el("p", { class: "muted" }, t("cfg.num_off"))); return; }
+      const inp = (k, type) => el("input", { type, value: v[k] == null ? "" : String(v[k]), oninput: (ev) => { v[k] = type === "number" ? parseInt(ev.target.value || "0", 10) : ev.target.value; dirty(); } });
+      const sel = (k, opts) => {
+        const s = el("select", { onchange: (ev) => { v[k] = ev.target.value; dirty(); } }, opts.map(([val, lab]) => el("option", { value: val, selected: (v[k] || opts[0][0]) === val }, t(lab))));
+        return s;
+      };
+      box.replaceChildren(
+        owRowEl(t("cfg.num_prefix"), inp("prefix", "text")),
+        owRowEl(t("cfg.num_length"), inp("length", "number")),
+        owRowEl(t("cfg.num_period"), sel("period", [["year", "cfg.num_p_year"], ["month", "cfg.num_p_month"], ["none", "cfg.num_p_none"]])),
+        owRowEl(t("cfg.num_assign"), sel("assign", [["create", "cfg.num_a_create"], ["post", "cfg.num_a_post"]])),
+        el("p", { class: "muted" }, t("cfg.num_hint")));
+    };
+    owRefill();
+    return [el("label", { class: "rd-check" }, on, " " + t("cfg.num_on")), box];
+  });
+}
+
+// --- Движения ---------------------------------------------------------------
+
+function owMovements(pane) {
+  owPropTab(pane, "movements", (dirty) => {
+    const m = state.meta || {};
+    const group = (key, title, list) => {
+      const cur = new Set(ow.edit[key] || []);
+      if (!list.length && !cur.size) return null;
+      const names = [...new Set(list.concat([...cur]))];
+      return el("div", { class: "rd-block" }, el("h3", null, t(title)), names.map((n) => {
+        const cb = el("input", { type: "checkbox", checked: cur.has(n) });
+        cb.addEventListener("change", () => {
+          if (cb.checked) cur.add(n); else cur.delete(n);
+          ow.edit[key] = names.filter((x) => cur.has(x));
+          dirty();
+        });
+        return el("label", { class: "rd-check" }, cb, " " + n);
+      }));
+    };
+    const parts = [
+      group("post_registers", "nav.registers", (m.registers || []).map((x) => x.name)),
+      group("post_ledgers", "nav.ledgers", (m.ledgers || []).map((x) => x.name)),
+      group("post_info_registers", "cfg.mv_info_recorder", (m.info_registers || []).filter((x) => x.recorder).map((x) => x.name)),
+      group("post_calc_registers", "nav.calc_registers", (m.calc_registers || []).map((x) => x.name)),
+      owSub("cfg.mv_module"),
+    ].filter(Boolean);
+    if (ow.obj.script_file) {
+      parts.push(el("p", { class: "muted" }, t("cfg.mv_script_file", { path: ow.obj.script_file })),
+        el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => openText(ow.obj.script_file) }, t("cfg.tb_text"))));
+    } else {
+      parts.push(scriptBox(ow.edit.script_inline, (v) => { ow.edit.script_inline = v; dirty(); }, 340),
+        el("p", { class: "muted" }, t("cfg.mv_hint")));
+    }
+    return parts;
+  });
+}
+
+// --- Макеты (bosma shakllar) -----------------------------------------------
+
+function owTemplates(pane) {
+  owPropTab(pane, "templates", (dirty) => {
+    const list = ow.edit.print_forms = ow.edit.print_forms || [];
+    const box = el("div");
+    const fields = owHeaderFields().map((f) => f.name);
+    const sections = owSections().map((s) => s.name);
+    const redraw = () => {
+      box.replaceChildren(...list.map((pf, i) => {
+        const txt = (k, ph) => el("input", { type: "text", value: pf[k] || "", placeholder: ph || "", oninput: (ev) => { pf[k] = ev.target.value; if (!pf[k]) delete pf[k]; dirty(); } });
+        const checks = (key, all) => el("div", { class: "ow-checks" }, all.map((n) => {
+          const cb = el("input", { type: "checkbox", checked: (pf[key] || []).includes(n) });
+          cb.addEventListener("change", () => {
+            const cur = new Set(pf[key] || []);
+            if (cb.checked) cur.add(n); else cur.delete(n);
+            pf[key] = all.filter((x) => cur.has(x));
+            if (!pf[key].length) delete pf[key];
+            dirty();
+          });
+          return el("label", { class: "rd-check" }, cb, " " + n);
+        }));
+        return el("div", { class: "rd-block" },
+          el("h3", null, (pf.name || "?") + (pf.template ? " · Excel" : ""),
+            el("button", { type: "button", class: "ow-del", title: t("cfg.tpl_delete"), onclick: () => { if (confirm(t("cfg.tpl_delete") + "?")) { list.splice(i, 1); dirty(); redraw(); } } }, "✕")),
+          owRowEl(t("cfg.ow_name"), txt("name")),
+          owRowEl(t("cfg.tpl_title"), txt("title")),
+          owRowEl(t("cfg.tpl_heading"), txt("heading", "{number}")),
+          owRowEl(t("cfg.tpl_fields"), checks("fields", fields)),
+          sections.length ? owRowEl(t("cfg.n_tabular"), checks("sections", sections)) : null,
+          owRowEl(t("cfg.tpl_footer"), el("textarea", { rows: "2", oninput: (ev) => { pf.footer = ev.target.value; if (!pf.footer) delete pf.footer; dirty(); } }, pf.footer || "")),
+          pf.template ? el("p", { class: "muted" }, t("cfg.tpl_excel", { path: pf.template })) : null,
+          pf.translations ? el("p", { class: "muted" }, t("cfg.tpl_kept")) : null);
+      }), el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => {
+        const n = (prompt(t("cfg.tpl_prompt")) || "").trim();
+        if (!n) return;
+        list.push({ name: n, title: n, fields: fields.slice(0, 3) });
+        dirty(); redraw();
+      } }, "+ " + t("cfg.tpl_add"))));
+    };
+    redraw();
+    return [el("p", { class: "muted" }, t("cfg.tpl_hint")), box];
+  });
+}
+
+// --- Ввод на основании ------------------------------------------------------
+
+function owBasedOn(pane) {
+  owPropTab(pane, "based_on", (dirty) => {
+    const list = ow.edit.based_on = ow.edit.based_on || [];
+    const docs = ((state.meta && state.meta.documents) || []).map((d) => d.name);
+    const box = el("div");
+    const redraw = () => {
+      disposeOwEditors();
+      box.replaceChildren(...list.map((b, i) => el("div", { class: "rd-block" },
+        el("h3", null, t("cfg.bo_from") + ": ",
+          el("select", { onchange: (ev) => { b.source = ev.target.value; dirty(); } }, [...new Set(docs.concat(b.source ? [b.source] : []))].map((d) => el("option", { value: d, selected: d === b.source }, d))),
+          el("button", { type: "button", class: "ow-del", title: t("cfg.bo_delete"), onclick: () => { list.splice(i, 1); dirty(); redraw(); } }, "✕")),
+        b.script ? el("p", { class: "muted" }, t("cfg.mv_script_file", { path: b.script }))
+          : scriptBox(b.script_inline, (v) => { b.script_inline = v; dirty(); }, 180))),
+      el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => {
+        list.push({ source: docs.find((d) => d !== ow.name) || docs[0] || "", script_inline: "// fill.header.set({...})\n" });
+        dirty(); redraw();
+      } }, "+ " + t("cfg.bo_add"))));
+    };
+    redraw();
+    return [el("p", { class: "muted" }, t("cfg.bo_hint")), box];
+  });
+}
+
+// --- Прочее -----------------------------------------------------------------
+
+function owOther(pane) {
+  owPropTab(pane, "other", (dirty) => {
+    const isDoc = ow.kind === "document";
+    // Saralash mumkin bo'lgan turlar (havola va ПВХ - yo'q; qarang metadata/listorder.go orderableType).
+    const ORDERABLE = ["string", "int", "decimal", "bool", "timestamp", "enum"];
+    const fieldNames = owHeaderFields().filter((f) => ORDERABLE.includes(f.type)).map((f) => f.name).concat(isDoc ? ["created_at", "number", "posted"] : ["created_at"]);
+    const parts = [];
+    if (ow.kind === "catalog") {
+      const h = el("input", { type: "checkbox", checked: !!ow.edit.hierarchical });
+      h.addEventListener("change", () => { ow.edit.hierarchical = h.checked; dirty(); });
+      parts.push(el("label", { class: "rd-check" }, h, " " + t("cfg.ot_hierarchical")));
+    }
+    if (isDoc) {
+      const c = el("input", { type: "checkbox", checked: !!ow.edit.closes_period });
+      c.addEventListener("change", () => { ow.edit.closes_period = c.checked; dirty(); });
+      parts.push(el("label", { class: "rd-check" }, c, " " + t("cfg.ot_closes_period")));
+    }
+    // order_by: ["maydon", "maydon desc"]
+    const orderBox = el("div");
+    const orderList = (Array.isArray(ow.edit.order_by) ? ow.edit.order_by : ow.edit.order_by ? [ow.edit.order_by] : []).map((s) => {
+      const [f, d] = String(s).trim().split(/\s+/);
+      return { f, desc: (d || "").toLowerCase() === "desc" };
+    });
+    const syncOrder = () => { ow.edit.order_by = orderList.filter((x) => x.f).map((x) => x.f + (x.desc ? " desc" : "")); dirty(); };
+    const drawOrder = () => orderBox.replaceChildren(...orderList.map((o, i) => el("div", { class: "rd-row" },
+      el("select", { onchange: (ev) => { o.f = ev.target.value; syncOrder(); } }, [...new Set(fieldNames.concat(o.f ? [o.f] : []))].map((n) => el("option", { value: n, selected: n === o.f }, n))),
+      el("label", { class: "rd-check" }, (() => { const cb = el("input", { type: "checkbox", checked: o.desc }); cb.addEventListener("change", () => { o.desc = cb.checked; syncOrder(); }); return cb; })(), " " + t("cfg.ot_desc")),
+      el("button", { type: "button", onclick: () => { orderList.splice(i, 1); syncOrder(); drawOrder(); } }, "✕"))),
+    el("button", { type: "button", onclick: () => { orderList.push({ f: fieldNames[0], desc: false }); syncOrder(); drawOrder(); } }, "+ " + t("cfg.ot_add")));
+    drawOrder();
+    parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.ot_order")), orderBox));
+    // indexes: [{fields: [...], unique}]
+    const idx = ow.edit.indexes = Array.isArray(ow.edit.indexes) ? ow.edit.indexes : [];
+    const idxBox = el("div");
+    const drawIdx = () => idxBox.replaceChildren(...idx.map((ix, i) => el("div", { class: "rd-row" },
+      el("input", { type: "text", value: (ix.fields || []).join(", "), placeholder: "sku, title", oninput: (ev) => { ix.fields = ev.target.value.split(",").map((x) => x.trim()).filter(Boolean); dirty(); } }),
+      el("label", { class: "rd-check" }, (() => { const cb = el("input", { type: "checkbox", checked: !!ix.unique }); cb.addEventListener("change", () => { if (cb.checked) ix.unique = true; else delete ix.unique; dirty(); }); return cb; })(), " " + t("cfg.ot_unique")),
+      el("button", { type: "button", onclick: () => { idx.splice(i, 1); dirty(); drawIdx(); } }, "✕"))),
+    el("button", { type: "button", onclick: () => { idx.push({ fields: [] }); dirty(); drawIdx(); } }, "+ " + t("cfg.ot_add")));
+    drawIdx();
+    parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.ot_indexes")), idxBox));
+    // Hodisa skriptlari.
+    parts.push(owSub("cfg.ot_before_write"), scriptBox(ow.edit.before_write, (v) => { ow.edit.before_write = v; dirty(); }, 160));
+    if (isDoc) {
+      parts.push(owSub("cfg.ot_post_question"), scriptBox(ow.edit.post_question, (v) => { ow.edit.post_question = v; dirty(); }, 140));
+      // on_change: {"maydon" | "qism.maydon": skript}
+      const oc = ow.edit.on_change = ow.edit.on_change && typeof ow.edit.on_change === "object" ? ow.edit.on_change : {};
+      const keysAll = owHeaderFields().map((f) => f.name).concat(...owSections().map((s) => (s.fields || []).map((f) => s.name + "." + f.name)));
+      const ocBox = el("div");
+      const drawOc = () => {
+        ocBox.replaceChildren(...Object.keys(oc).map((k) => el("div", { class: "rd-block" },
+          el("h3", null, k, el("button", { type: "button", class: "ow-del", onclick: () => { delete oc[k]; dirty(); drawOc(); } }, "✕")),
+          scriptBox(oc[k], (v) => { oc[k] = v; dirty(); }, 120))),
+        el("div", { class: "rd-row" }, (() => {
+          const s = el("select", null, keysAll.filter((k) => !(k in oc)).map((k) => el("option", { value: k }, k)));
+          return [s, el("button", { type: "button", onclick: () => { if (s.value) { oc[s.value] = "// set({...})\n"; dirty(); drawOc(); } } }, "+ " + t("cfg.ot_add"))];
+        })()));
+      };
+      drawOc();
+      parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.ot_on_change")), ocBox));
+    }
+    return parts;
+  });
 }
