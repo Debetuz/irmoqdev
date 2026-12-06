@@ -8,6 +8,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -196,4 +197,63 @@ func jsonPlain(m map[string]any) map[string]any {
 		out[k] = v
 	}
 	return out
+}
+
+// handleDocumentCompute — hisoblanadigan maydonlar (2026-12-07): forma joriy qiymatlarini yuboradi, server
+// formulalarni hisoblab faqat hisoblangan maydonlarni qaytaradi ({header: {...}, sections: {qism: [{...}]}}).
+// Hech narsa saqlanmaydi; saqlashda server baribir qayta hisoblaydi (forma qiymatiga tayanmaydi).
+func (s *Server) handleDocumentCompute(w http.ResponseWriter, r *http.Request) {
+	doc, ok := s.reg().Documents[r.PathValue("name")]
+	if !ok {
+		writeError(w, fmt.Errorf("%w: document %q", storage.ErrNotFound, r.PathValue("name")))
+		return
+	}
+	var req struct {
+		Header   map[string]any              `json:"header"`
+		Sections map[string][]map[string]any `json:"sections"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+		return
+	}
+	if req.Header == nil {
+		req.Header = map[string]any{}
+	}
+	for sec := range req.Sections {
+		if _, ok := doc.TabularSections[sec]; !ok {
+			writeError(w, fmt.Errorf("noma'lum tabel qismi %q", sec))
+			return
+		}
+	}
+	if err := document.ApplyFormulas(doc, req.Header, nil, req.Sections, nil); err != nil {
+		writeError(w, err)
+		return
+	}
+	outH := map[string]any{}
+	for _, f := range doc.HeaderFields {
+		if f.Formula != nil {
+			outH[f.Name] = req.Header[f.Name]
+		}
+	}
+	outS := map[string][]map[string]any{}
+	for sec, rows := range req.Sections {
+		var cols []string
+		for _, f := range doc.TabularSections[sec] {
+			if f.Formula != nil {
+				cols = append(cols, f.Name)
+			}
+		}
+		list := make([]map[string]any, len(rows))
+		for i, row := range rows {
+			m := map[string]any{}
+			for _, c := range cols {
+				m[c] = row[c]
+			}
+			list[i] = m
+		}
+		outS[sec] = list
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"header": outH, "sections": outS})
 }

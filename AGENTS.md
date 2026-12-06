@@ -447,6 +447,22 @@ suite without `-race` there and say so in your report.
    a background processor. Scheduled jobs (`/api/v1/jobs`, B28) are a
    different thing: they call processors on a cron.
 
+34. **Computed fields are computed by the server; form conditions are
+   declarative (2026-12-07).** `formula:` on a document header field or
+   tabular column (decimal/int only) is an arithmetic expression (`formula/`
+   package: `+ - * /`, parentheses, earlier fields, `sum(section.column)`
+   in the header, `round/abs/min/max`; exact decimal, no float). The
+   `document` package evaluates it on EVERY create/update (rows first, then
+   header; on update merged with the stored state, so a rows-only edit
+   refreshes totals); client values for formula fields are ignored
+   (`coerceFields` drops them). `visible_when` / `required_when` /
+   `readonly_when` (document header, catalog attributes) are lists of
+   `{field, equals|not_equals|in|empty}` conditions (AND); the server
+   enforces `required_when` (`document.ErrRequiredWhen`), visibility and
+   read-only are UI-only. `POST /documents/{name}/compute` returns live
+   values for the form and saves nothing. Do not add a second calculation
+   path in Tengo for the same field.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

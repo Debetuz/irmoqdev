@@ -53,6 +53,11 @@ type rawField struct {
 	// Pattern — qiymat formati (B61, faqat string): anchorli RE2 ifoda; PatternMessage - xato matni tillar bo'yicha.
 	Pattern        string            `yaml:"pattern"`
 	PatternMessage map[string]string `yaml:"pattern_message"`
+	// Forma mantig'i (2026-12-07, qarang fieldlogic.go).
+	Formula      string              `yaml:"formula"`
+	VisibleWhen  []rawFieldCondition `yaml:"visible_when"`
+	RequiredWhen []rawFieldCondition `yaml:"required_when"`
+	ReadonlyWhen []rawFieldCondition `yaml:"readonly_when"`
 }
 
 type rawChoiceCondition struct {
@@ -936,6 +941,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	// keyingi lookup map'lariga tayanadi va `query` paketi orqali bajariladi
 	// (metadata uni import qila olmaydi — qarang report_query.go).
 	checkDefaultConstants(el, reg, fileOf)
+	checkFieldLogic(el, reg, fileOf)
 	linkJournals(el, reg, fileOf)
 	linkOneCSync(el, reg, fileOf)
 	linkScheduledJobs(el, reg, fileOf)
@@ -2139,6 +2145,7 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 			}
 		}
 		checkFieldFormat(el, p+".format", &f)
+		parseFieldLogic(el, p, &f, rf)
 		validateFieldShape(el, p, f)
 		if rf.Multiline && f.Type != TypeString {
 			el.addf(p+".multiline", "%q: multiline faqat string maydon uchun", rf.Name)

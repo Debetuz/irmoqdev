@@ -12,6 +12,14 @@ Yangi:
   - debet hisob x kredit hisob kesimida `<res>_turnover` (har provodka bir marta), ixtiyoriy davr ustuni
   (`day..year`), subconto turlari ikki tomonda (`<Tur>_dt`, `<Tur>_ct`), shart hisob va subconto ustunlari
   bo'yicha. Muharrir avtoto'ldirishi va SI yordamchi tavsifida ham.
+- Hisoblanadigan maydonlar: hujjat sarlavhasi yoki tabel qismi ustunida `formula: "quantity * price"`
+  (decimal/int maydon; `+ - * /`, qavs, oldin e'lon qilingan maydonlar, sarlavhada `sum(rows.amount)`,
+  `round(x, 2)`, `abs`, `min`, `max`; aniq decimal, natija maydon shkalasiga yaxlitlanadi). Qiymatni server har
+  yozuvda hisoblaydi (mijoz yuborgani e'tiborsiz; faqat tabel qismi o'zgarsa ham sarlavha jamisi yangilanadi),
+  formada maydon faqat o'qish uchun va kiritish o'zgarganda jonli yangilanadi (`POST /documents/{name}/compute`).
+- Shartli forma: `visible_when`, `required_when`, `readonly_when` (hujjat sarlavhasi va ma'lumotnoma rekviziti):
+  `[{field: kind, equals: goods}]`, `not_equals`, `in: [...]`, `empty: true|false` (VA bilan). `required_when`
+  serverda ham tekshiriladi (faqat `optional: true` maydonda), ko'rinish va faqat o'qish - formada.
 - Fon ishlovi: ishlov YAML'ida `background: true` (+ `timeout: 30m`, standart 1 soat, ko'pi bilan 24 soat).
   `POST /processors/{name}/run` darhol 202 `{"job": id}` qaytaradi, skript alohida bajariladi va
   `progress(bajarildi, jami[, matn])` bilan holatini bildiradi; natija skript tugagach bitta tranzaksiyada

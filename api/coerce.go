@@ -39,6 +39,9 @@ func coerceFields(known map[string]metadata.FieldDef, raw map[string]any) (map[s
 		if !ok {
 			return nil, fmt.Errorf("noma'lum maydon %q", name)
 		}
+		if f.Formula != nil {
+			continue // hisoblanadigan maydon (2026-12-07): qiymatni server hisoblaydi, mijoznikiga qaralmaydi
+		}
 		if f.Optional && f.Type != metadata.TypeString && (v == nil || v == "") {
 			out[name] = nil // ixtiyoriy maydon bo'sh — NULL (2026-12-01, O5)
 			continue

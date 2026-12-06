@@ -475,3 +475,19 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
 
     Foydalanuvchi sahifadan chiqib keta oladi, ishni bekor qila oladi (bekor qilinsa hech narsa yozilmaydi);
     natija skript tugagach bitta tranzaksiyada yoziladi.
+
+21. **Hisoblanadigan maydon va shartli forma (IRMOQ keyingi versiya).**
+
+    ```yaml
+    header:
+      - {name: kind, type: enum, values: [goods, service]}
+      - {name: warehouse, type: ref, ref: Catalog.Warehouses, optional: true,
+         visible_when: [{field: kind, equals: goods}], required_when: [{field: kind, equals: goods}]}
+      - {name: total, type: decimal, precision: 18, scale: 2, formula: "sum(rows.amount)"}
+    tabular_sections:
+      rows:
+        - {name: amount, type: decimal, precision: 18, scale: 2, formula: "quantity * price"}
+    ```
+
+    Formula faqat arifmetika (`+ - * /`, `round(x, 2)`, `abs`, `min`, `max`, sarlavhada `sum(qism.ustun)`);
+    murojaat faqat OLDIN yozilgan maydonga. Qiymatni dastur o'zi hisoblaydi - foydalanuvchi o'zgartira olmaydi.

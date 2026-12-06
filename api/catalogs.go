@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -106,6 +107,10 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := catalogRequiredWhen(cat, fields); err != nil { // 2026-12-07: shartli majburiylik
+		writeError(w, err)
+		return
+	}
 	if err := s.checkHierarchyParent(r, cat, "", fields); err != nil {
 		writeError(w, err)
 		return
@@ -273,6 +278,19 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if catalogHasRequiredWhen(cat) {
+		merged := map[string]any{}
+		for k, v := range s.existingFields(r.Context(), metadata.PermCatalogs, cat.Name, id) {
+			merged[k] = v
+		}
+		for k, v := range fields {
+			merged[k] = v
+		}
+		if err := catalogRequiredWhen(cat, merged); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if err := s.checkHierarchyParent(r, cat, id, fields); err != nil {
 		writeError(w, err)
 		return
@@ -336,6 +354,29 @@ func (s *Server) checkHierarchyParent(r *http.Request, cat *metadata.CatalogDef,
 			}
 		}
 		cur, _ = recs[0].Fields[metadata.HierarchyParent].(string)
+	}
+	return nil
+}
+
+func catalogHasRequiredWhen(cat *metadata.CatalogDef) bool {
+	for _, f := range cat.Attributes {
+		if len(f.RequiredWhen) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// catalogRequiredWhen — `required_when` (2026-12-07): shart bajarilsa maydon bo'sh bo'lmasligi kerak. values -
+// elementning to'liq qiymatlari (tahrirda joriy + o'zgarishlar).
+func catalogRequiredWhen(cat *metadata.CatalogDef, values map[string]any) error {
+	for _, f := range cat.Attributes {
+		if len(f.RequiredWhen) == 0 || !metadata.ConditionsMet(f.RequiredWhen, values, cat.Attributes) {
+			continue
+		}
+		if metadata.ValueString(values[f.Name]) == "" {
+			return fmt.Errorf("%w: %q", document.ErrRequiredWhen, f.Name)
+		}
 	}
 	return nil
 }

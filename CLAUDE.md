@@ -4719,3 +4719,17 @@ AGENTS.md 33. **Ehtiyot (shu ishda yuz berdi):** `api/jobs.go` allaqachon bor ed
 ustidan yozilib, git'dan tiklandi; yangi fayl yaratishdan oldin nomi bandligini tekshiring.
 **Hali yo'q:** fon ishlarini diskda saqlash (qayta ishga tushganda davom ettirish), HTTP servis/hisobotni fonda bajarish,
 "Фоновые задания" umumiy ro'yxat sahifasi UI'da (hozir ishlov sahifasida va xabarda).
+
+## Forma mantig'i: `formula:` va `visible_when/required_when/readonly_when` QURILDI (2026-12-07)
+
+Platforma tahlilining 4-bandi. Qarorlar (savolsiz): hisoblash ifodasi uchun Tengo EMAS, alohida kichik `formula/`
+paketi (faqat arifmetika, aniq decimal) - `document` paketi Tengo'ni import qilmaydi va formula Link bosqichida
+tekshiriladi (havola - shu guruhning OLDIN e'lon qilingan son maydoni, sarlavhada `sum(qism.ustun)`; sikl yo'q).
+Qiymat SERVERDA har yozuvda (create/update/CreateTx, demak forma, REST, ishlov, HTTP servis, 1C sinxronlash) -
+`document/fieldlogic.go`. Shartlar deklarativ (`choice_filter` kabi), faqat hujjat sarlavhasi va ma'lumotnoma
+rekvizitlarida (tabel ustunlarida hozircha yo'q - yuklashda aniq xato); `required_when` serverda, qolgani UI.
+Boshqa obyektlarda bu kalitlar - sxema xatosi. AGENTS.md 34.
+**Ish jarayoni (2026-12-07):** shu vaqtda boshqa agent asosiy papkada `businesslogic/helpers.go` va 5 ta faylda
+yakunlanmagan ish olib borgani (yig'ish buzilgan) sabab 4-band `../irmoqdev-f4` worktree'da (`f4` shoxcha) qilindi.
+**Hali yo'q:** tabel ustunlarida shartlar, ma'lumotnoma maydonlarida formula, ifodada matn/sana funksiyalari,
+shartli formatlash (rang) forma maydonlarida.

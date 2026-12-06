@@ -2068,6 +2068,7 @@ async function catalogForm(name, id) {
   const inputs = cat.fields.map((f) => [f, input(f, initVals[f.name])]);
   const inputByName = new Map(inputs.map(([f, i]) => [f.name, i]));
   wireChoiceFilters(cat.fields, inputByName);
+  wireFieldLogic(cat.fields, inputByName); // 2026-12-07: visible_when / required_when / readonly_when
   const slot = h("div");
   const save = hotkey("save", h("button", { class: "btn primary", type: "submit" }, t("common.save")));
   // O'chirish belgisi (2026-09-18): bazadan o'chirmaydi — element eski
@@ -3141,6 +3142,66 @@ async function journalSummary(j, jf) {
 
 // rawValueOf / setInputValue (2026-12-01, on_change): forma elementidan xom qiymat
 // (tekshiruvsiz, decimal — nuqtali matn) va server qaytargan qiymatni elementga yozish.
+// Forma mantig'i (2026-12-07, metadata/fieldlogic.go bilan bir xil qoida): shart maydon qiymatiga qarab.
+function decNorm(x) {
+  let s = String(x).trim();
+  const neg = s.startsWith("-");
+  if (neg) s = s.slice(1);
+  let [a, b = ""] = s.split(".");
+  a = a.replace(/^0+(?=\d)/, "");
+  b = b.replace(/0+$/, "");
+  const out = b ? a + "." + b : a;
+  return neg && out !== "0" ? "-" + out : out;
+}
+function condMatch(c, values, fields) {
+  const f = fields.find((x) => x.name.toLowerCase() === c.field.toLowerCase()) || {};
+  const raw = Object.entries(values).find(([k]) => k.toLowerCase() === c.field.toLowerCase());
+  const s = raw && raw[1] != null ? String(raw[1]) : "";
+  const num = /^-?\d+(\.\d+)?$/;
+  const eq = (w) => {
+    if ((f.type === "decimal" || f.type === "int") && num.test(normNum(s)) && num.test(w)) return decNorm(normNum(s)) === decNorm(w);
+    if (f.type === "ref") return s.toLowerCase() === String(w).toLowerCase();
+    return s === w;
+  };
+  switch (c.op) {
+    case "equals": return eq(c.values[0]);
+    case "not_equals": return !eq(c.values[0]);
+    case "in": return c.values.some(eq);
+    case "empty": return (s === "" || (f.type === "bool" && s === "false")) === (c.values[0] === "true");
+  }
+  return false;
+}
+function condsMet(conds, values, fields) { return (conds || []).every((c) => condMatch(c, values, fields)); }
+
+// wireFieldLogic — visible_when (maydon va yorlig'i yashiriladi), required_when (yorliqda "*"), readonly_when
+// (boshqaruvlar o'chiriladi). Har qanday maydon o'zgarganda qayta baholanadi; server required_when'ni baribir tekshiradi.
+function wireFieldLogic(fields, inputByName) {
+  const ruled = fields.filter((f) => (f.visible_when || f.required_when || f.readonly_when) && inputByName.get(f.name));
+  if (!ruled.length) return;
+  const controls = (el) => (el.matches && el.matches("input,select,textarea,button") ? [el] : [...el.querySelectorAll("input,select,textarea,button")]);
+  const initial = new Map(ruled.map((f) => [f.name, controls(inputByName.get(f.name).el).map((c) => c.disabled)]));
+  const labelOf = (el) => { const p = el.previousElementSibling; return p && p.tagName === "LABEL" ? p : null; };
+  const apply = () => {
+    const values = Object.fromEntries(fields.map((f) => [f.name, rawValueOf(f, inputByName.get(f.name))]));
+    for (const f of ruled) {
+      const el = inputByName.get(f.name).el;
+      const lab = labelOf(el);
+      if (f.visible_when) {
+        const vis = condsMet(f.visible_when, values, fields);
+        el.hidden = !vis;
+        if (lab) lab.hidden = !vis;
+      }
+      if (f.required_when && lab) lab.classList.toggle("req", condsMet(f.required_when, values, fields));
+      if (f.readonly_when) {
+        const ro = condsMet(f.readonly_when, values, fields);
+        controls(el).forEach((c, k) => { c.disabled = ro || (initial.get(f.name)[k] || false); });
+      }
+    }
+  };
+  for (const [, i] of inputByName) { i.el.addEventListener("input", apply); i.el.addEventListener("change", apply); }
+  setTimeout(apply, 0); // yorliqlar DOM'ga qo'yilgach
+}
+
 function rawValueOf(f, inp) {
   if (!inp) return "";
   const el = inp.input || inp.el;
@@ -3892,14 +3953,19 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   };
   tbody.addEventListener("input", recalc);
   tbody.addEventListener("change", recalc);
-  const renumber = () => { entries.forEach((e, i) => { e.no.textContent = String(i + 1); }); recalc(); };
+  const renumber = () => { entries.forEach((e, i) => { e.no.textContent = String(i + 1); }); recalc(); if (hooks.onEdit) hooks.onEdit(); };
+  // Qator bo'shmi: yashirin (avtomatik) va hisoblanadigan ustunlar hisobga olinmaydi.
+  const isBlank = (e) => e.inputs.every((x, j) => hideK.has(j) || fields[j].formula || x.blank());
   const add = (row) => {
     const no = h("td", { class: "num muted" });
     const defaults = (!row && hooks.defaults) || {};
     const inputs = fields.map((f, k) => {
       let v = row ? row[f.name] : defaults[f.name];
       if (hideK.has(k) && !disabled && (v == null || v === "")) v = single.get(f.name);
-      return input(f, v, { disabled, label: lbl(f) });
+      // Hisoblanadigan ustun (2026-12-07, formula) - faqat o'qish, qiymatni server hisoblaydi.
+      const inp = input(f, v, { disabled: disabled || !!f.formula, label: lbl(f) });
+      if (f.formula) { inp.el.dataset.formula = "1"; inp.el.title = "= " + f.formula; }
+      return inp;
     });
     const rowMap = new Map(fields.map((f, k) => [f.name, inputs[k]]));
     wireChoiceFilters(fields, rowMap);
@@ -3959,7 +4025,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         try {
           const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows });
           for (let k = entries.length - 1; k >= 0; k--) {
-            if (entries[k].inputs.every((x, j) => hideK.has(j) || x.blank())) { entries[k].tr.remove(); entries.splice(k, 1); }
+            if (isBlank(entries[k])) { entries[k].tr.remove(); entries.splice(k, 1); }
           }
           res.rows.forEach((r) => add(r));
           renumber();
@@ -3996,7 +4062,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     const rows = data.map((r) => Object.fromEntries(cols.map((f, i) => (f ? [f.name, r[i] ?? ""] : null)).filter(Boolean)));
     const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows, partial: true });
     for (let k = entries.length - 1; k >= 0; k--) {
-      if (entries[k].inputs.every((x, j) => hideK.has(j) || x.blank())) { entries[k].tr.remove(); entries.splice(k, 1); }
+      if (isBlank(entries[k])) { entries[k].tr.remove(); entries.splice(k, 1); }
     }
     const added = res.rows.map((r) => add(r));
     for (const e of res.errors || []) {
@@ -4060,15 +4126,34 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   // Butunlay bo'sh qator (masalan yangi hujjatdagi birinchi bo'sh qator)
   // yuborilmaydi; qisman to'ldirilgani — qator raqami bilan xato.
   const get = () => entries
-    .filter((e) => !e.inputs.every((i, k) => hideK.has(k) || i.blank())) // yashirin (avtomatik) ustun hisobga olinmaydi
+    .filter((e) => !isBlank(e)) // yashirin (avtomatik) va hisoblanadigan ustun hisobga olinmaydi
     .map((e) => {
       try {
-        return Object.fromEntries(fields.map((f, i) => [f.name, e.inputs[i].get()]));
+        // Hisoblanadigan ustun yuborilmaydi - server hisoblaydi (2026-12-07).
+        return Object.fromEntries(fields.map((f, i) => (f.formula ? null : [f.name, e.inputs[i].get()])).filter(Boolean));
       } catch (err) {
         throw new Error(t("doc.row_error", { section: secLbl(sec), row: e.no.textContent, message: err.message }));
       }
     });
-  return { name: sec.name, el, get };
+  // rawRows / setFormulaRows - jonli hisoblash uchun (2026-12-07): kiritilgan xom qiymatlar va server qaytargan
+  // hisoblangan ustunlar (qatorlar tartibi bir xil; bo'sh qatorlar ham yuboriladi).
+  const rawRows = () => entries.map((e) => Object.fromEntries(fields.map((f, i) => [f.name, rawValueOf(f, e.inputs[i])])));
+  const setFormulaRows = (list) => {
+    (list || []).forEach((vals, i) => {
+      const e = entries[i];
+      if (!e) return;
+      for (const [k, v] of Object.entries(vals)) {
+        const j = fields.findIndex((f) => f.name === k);
+        if (j >= 0) setInputValue(fields[j], e.inputs[j], isBlank(e) ? "" : v);
+      }
+    });
+  };
+  if (!disabled && hooks.onEdit) {
+    const fire = (ev) => { if (!(ev.target.closest && ev.target.closest("[data-formula]"))) hooks.onEdit(); };
+    tbody.addEventListener("input", fire);
+    tbody.addEventListener("change", fire);
+  }
+  return { name: sec.name, el, get, rawRows, setFormulaRows };
 }
 
 async function documentEffects(doc, id) {
@@ -4132,6 +4217,8 @@ async function documentForm(name, id) {
   const constVals = !id && allFields.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
   const defOf = (f) => (f.default_constant && constVals[f.default_constant] != null ? constVals[f.default_constant] : undefined);
   if (!id) for (const f of doc.header) if (data.header[f.name] === undefined && defOf(f) !== undefined) data.header[f.name] = defOf(f);
+  const hasFormulas = allFields.some((f) => f.formula);
+  let computeTimer = null, computeSeq = 0;
   // auto_single (2026-12-06): yagona tashkilot/ombor... - yangi hujjatda o'zi tanlanadi, maydon yashiriladi.
   const singleCats = await autoSingleOf(allFields);
   const hiddenHead = applyAutoSingle(singleFields(doc.header, singleCats), data.header, !id);
@@ -4141,7 +4228,11 @@ async function documentForm(name, id) {
   const onecInfo = prefill && prefill.onec;
   if (onecInfo) for (const p of onecInfo.pending || []) state.refLbl.set(`${p.catalog}/${p.id}`, "+ " + (p.title || p.guid));
 
-  const headerInputs = doc.header.map((f) => [f, input(f, data.header[f.name], { disabled: locked })]);
+  const headerInputs = doc.header.map((f) => {
+    const inp = input(f, data.header[f.name], { disabled: locked || !!f.formula });
+    if (f.formula) { inp.el.dataset.formula = "1"; inp.el.title = "= " + f.formula; }
+    return [f, inp];
+  });
   // Hujjat sanasi (2026-12-06, 1C "Дата документа"): yangi hujjatda joriy vaqt. O'tkazishda harakatlar shu
   // sana bilan yoziladi (alohida "o'tkazish sanasi" yo'q), o'tkazilgan hujjatda o'zgartirilmaydi.
   const dateInput = input({ name: "date", type: "timestamp" }, data.header.date || fromLocalInput(nowLocalInput()), { disabled: locked, label: t("doc.col_date") });
@@ -4157,6 +4248,8 @@ async function documentForm(name, id) {
   showMode();
   const inputByName = new Map(headerInputs.map(([f, i]) => [f.name, i]));
   wireChoiceFilters(doc.header, inputByName);
+  // Shartli ko'rinish/majburiylik/faqat o'qish (2026-12-07, visible_when ...).
+  if (!locked) wireFieldLogic(doc.header, inputByName);
 
   // on_change (2026-12-01, 1C ПриИзменении): maydon o'zgarganda server skripti formani to'ldiradi.
   const watched = new Set(doc.on_change || []);
@@ -4182,10 +4275,33 @@ async function documentForm(name, id) {
     docName: name,
     single: singleFields(sec.fields, singleCats),
     isNew: !id,
+    onEdit: () => scheduleCompute(),
   }));
+  // Hisoblanadigan maydonlar (2026-12-07, formula): kiritish o'zgarganda server hisoblaydi (forma qiymatiga
+  // tayanmaydi - saqlashda ham qayta hisoblanadi); 300 ms kutib, oxirgi so'rov natijasi qo'yiladi.
+  function scheduleCompute() {
+    if (!hasFormulas || locked) return;
+    clearTimeout(computeTimer);
+    computeTimer = setTimeout(async () => {
+      const seq = ++computeSeq;
+      try {
+        const res = await api("POST", `/api/v1/documents/${enc(name)}/compute`, {
+          header: Object.fromEntries(headerInputs.filter(([f]) => !f.formula).map(([f, i]) => [f.name, rawValueOf(f, i)])),
+          sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
+        });
+        if (seq !== computeSeq) return;
+        for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
+        for (const e of editors) e.setFormulaRows((res.sections || {})[e.name]);
+      } catch (_) { /* kiritish hali to'liq emas (masalan "12," ) - keyingi o'zgarishda */ }
+    }, 300);
+  }
+  if (hasFormulas && !locked) {
+    for (const [f, i] of headerInputs) if (!f.formula) { i.el.addEventListener("input", scheduleCompute); i.el.addEventListener("change", scheduleCompute); }
+    if (!id) scheduleCompute();
+  }
 
   const capture = () => ({
-    header: { ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
+    header: { ...Object.fromEntries(headerInputs.filter(([f]) => !f.formula).map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
     sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
   });
   const save = async () => {

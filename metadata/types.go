@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/Debetuz/irmoqdev/formula"
 )
 
 // DataType — sxema darajasidagi neytral tip. DB tipiga (numeric, varchar, uuid...)
@@ -164,6 +166,13 @@ type FieldDef struct {
 	// elementlarni ko'rsatadi. FAQAT interfeys yordamchisi — saqlashda tekshirilmaydi (qoidaning
 	// o'zi, agar kerak bo'lsa, hujjat skriptida reject() bilan).
 	ChoiceFilter []ChoiceCondition
+	// Formula — hisoblanadigan maydon (2026-12-07, qarang fieldlogic.go): faqat hujjat maydonida, server har
+	// yozuvda hisoblaydi.
+	Formula *formula.Expr
+	// VisibleWhen / RequiredWhen / ReadonlyWhen — shartli ko'rinish, majburiylik, faqat o'qish (2026-12-07).
+	VisibleWhen  []FieldCondition
+	RequiredWhen []FieldCondition
+	ReadonlyWhen []FieldCondition
 }
 
 // ChoiceCondition — bitta tanlov sharti: nishon ma'lumotnoma elementining Field rekviziti yoki shu

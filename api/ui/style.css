@@ -960,3 +960,7 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .ver-add { color: #1b7f3b; }
 .ver-del { color: #b3261e; }
 .ver-chg { margin-top: 4px; }
+
+/* Forma mantig'i (2026-12-07): shartli majburiy yorliq va hisoblanadigan maydon */
+label.req::after { content: " *"; color: var(--danger); }
+[data-formula] input, input[data-formula] { font-style: italic; }

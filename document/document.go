@@ -40,10 +40,7 @@ func Create(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	if header == nil {
 		header = map[string]any{}
 	}
-	if err := validateHeader(doc, header, true); err != nil {
-		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
-	}
-	if err := validateSections(doc, sections); err != nil {
+	if err := prepareCreate(doc, header, sections); err != nil {
 		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
 	}
 
@@ -77,10 +74,7 @@ func CreateTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, hea
 	if header == nil {
 		header = map[string]any{}
 	}
-	if err := validateHeader(doc, header, true); err != nil {
-		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
-	}
-	if err := validateSections(doc, sections); err != nil {
+	if err := prepareCreate(doc, header, sections); err != nil {
 		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
 	}
 	return createInTx(ctx, tx, doc, "", header, sections)
@@ -98,10 +92,7 @@ func CreateTxWithID(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDe
 	if header == nil {
 		header = map[string]any{}
 	}
-	if err := validateHeader(doc, header, true); err != nil {
-		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
-	}
-	if err := validateSections(doc, sections); err != nil {
+	if err := prepareCreate(doc, header, sections); err != nil {
 		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
 	}
 	return createInTx(ctx, tx, doc, id, header, sections)
@@ -213,6 +204,12 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	if id == "" {
 		return fmt.Errorf("document: Update: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
 	}
+	if header == nil {
+		header = map[string]any{}
+	}
+	if err := applyRowFormulas(doc, sections); err != nil {
+		return fmt.Errorf("document: Update: %s: %w", doc.Name, err)
+	}
 	if len(header) > 0 {
 		if err := validateHeader(doc, header, false); err != nil {
 			return fmt.Errorf("document: Update: %s: %w", doc.Name, err)
@@ -236,6 +233,9 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 		return fmt.Errorf("document: Update: %s (%s): %w — tahrirlashdan oldin Unpost qiling", doc.Name, id, ErrAlreadyPosted)
 	}
 	version, _ := cur.Fields["version"].(int64)
+	if err := prepareUpdate(ctx, store, doc, id, cur, header, sections); err != nil {
+		return fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
+	}
 
 	tx, err := store.BeginTx(ctx)
 	if err != nil {

@@ -55,6 +55,28 @@ type fieldJSON struct {
 	Chars []fieldJSON `json:"chars,omitempty"`
 	// PivotValue — pivot ustuni qaysi qiymatga tegishli (2026-12-01, hisobot javobida).
 	PivotValue *string `json:"pivot_value,omitempty"`
+	// Forma mantig'i (2026-12-07): hisoblanadigan maydon va shartlar (qarang metadata/fieldlogic.go).
+	Formula      string     `json:"formula,omitempty"`
+	VisibleWhen  []condJSON `json:"visible_when,omitempty"`
+	RequiredWhen []condJSON `json:"required_when,omitempty"`
+	ReadonlyWhen []condJSON `json:"readonly_when,omitempty"`
+}
+
+type condJSON struct {
+	Field  string   `json:"field"`
+	Op     string   `json:"op"`
+	Values []string `json:"values"`
+}
+
+func condsJSON(cs []metadata.FieldCondition) []condJSON {
+	if len(cs) == 0 {
+		return nil
+	}
+	out := make([]condJSON, len(cs))
+	for i, c := range cs {
+		out[i] = condJSON{Field: c.Field, Op: c.Op, Values: c.Values}
+	}
+	return out
 }
 
 type choiceJSON struct {
@@ -83,6 +105,10 @@ func fieldsJSON(fields []metadata.FieldDef) []fieldJSON {
 	out := make([]fieldJSON, len(fields))
 	for i, f := range fields {
 		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, AutoSingle: f.AutoSingle, Format: f.Format, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
+		if f.Formula != nil {
+			fj.Formula = f.Formula.Source()
+		}
+		fj.VisibleWhen, fj.RequiredWhen, fj.ReadonlyWhen = condsJSON(f.VisibleWhen), condsJSON(f.RequiredWhen), condsJSON(f.ReadonlyWhen)
 		if c, ok := f.RefCatalog(); ok {
 			fj.RefKind, fj.RefName = "catalog", c.Name
 		} else if d, ok := f.RefDocument(); ok {
