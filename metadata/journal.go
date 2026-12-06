@@ -1,29 +1,123 @@
 package metadata
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+
+	"gopkg.in/yaml.v3"
+)
 
 // Hujjatlar jurnali (2026-12-01; 1C журнал документов, OneBase `journals/`): bir nechta hujjat
-// turini bitta ro'yxatda (sana bo'yicha) ko'rsatadi. Faqat interfeys: bazaga ta'siri yo'q,
+// turini bitta ro'yxatda ko'rsatadi. Faqat interfeys: bazaga ta'siri yo'q,
 // ruxsatlar har hujjat turi bo'yicha (ko'rish huquqi yo'q tur jurnalda ko'rinmaydi).
 //
 //	kind: journal
 //	name: WarehouseDocs
 //	synonyms: {ru: "Складские документы", ...}
 //	documents: [Purchase, Transfer, WriteOff, Inventory]
+//	columns: [warehouse]
+//
+// 1C "Банковские выписки" kabi jurnal (2026-12-06) - davr, filtrlar, hujjat turiga qarab ustun va
+// pastida registr qoldig'i (kun boshidagi qoldiq / kirim / chiqim / kun oxiridagi qoldiq):
+//
+//	period: day                      # davr filtri (day - standart bugun, month - joriy oy)
+//	filters: [cash_account]          # sarlavha maydonlari bo'yicha tanlov (hujjatda maydon bo'lmasa - u tur chiqmaydi)
+//	columns:
+//	  - counterparty                 # umumiy sarlavha maydoni
+//	  - {name: income, synonyms: {ru: "Поступление"}, from: {CashIn: amount}}
+//	  - {name: expense, synonyms: {ru: "Списание"}, from: {CashOut: amount}}
+//	summary:
+//	  register: Cash                 # balance turidagi registr
+//	  resource: amount
+//	  dimensions: {cash_account: cash_account}   # registr o'lchovi: jurnal filtri
+//
+// Jurnalda hujjat sanasi - yaratilgan vaqt (created_at); qoldiq esa registr harakatlari davri bo'yicha.
 type JournalDef struct {
 	Name      string
 	Synonyms  LocalizedString
 	Documents []string
 	// Columns — umumiy ustunlar: hujjatlarning sarlavha maydonlari (qaysi hujjatda bo'lmasa — bo'sh).
 	Columns []string
+	// Cols — barcha ustunlar e'lon tartibida (umumiylar va hujjat turiga qarab olinadiganlar).
+	Cols    []JournalColumn
+	Filters []string
+	Period  string // "" | day | month
+	Summary *JournalSummary
 }
 
+// JournalColumn — jurnal ustuni. From bo'sh bo'lsa - umumiy sarlavha maydoni (Name);
+// aks holda har hujjat turi uchun o'z maydoni (ro'yxatda yo'q tur uchun katak bo'sh).
+type JournalColumn struct {
+	Name     string
+	Synonyms LocalizedString
+	From     map[string]string
+}
+
+// JournalSummary — jurnal pastidagi qoldiq va aylanma (registr "qoldiq va aylanmalar" generatoridan).
+type JournalSummary struct {
+	Register   string
+	Resource   string
+	Dimensions map[string]string // registr o'lchovi -> jurnal filtri
+}
+
+// Jurnal davr turlari.
+const (
+	JournalPeriodDay   = "day"
+	JournalPeriodMonth = "month"
+)
+
 type rawJournal struct {
-	Kind      string            `yaml:"kind"`
-	Name      string            `yaml:"name"`
-	Synonyms  map[string]string `yaml:"synonyms"`
-	Documents []string          `yaml:"documents"`
-	Columns   []string          `yaml:"columns"`
+	Kind      string             `yaml:"kind"`
+	Name      string             `yaml:"name"`
+	Synonyms  map[string]string  `yaml:"synonyms"`
+	Documents []string           `yaml:"documents"`
+	Columns   []rawJournalColumn `yaml:"columns"`
+	Filters   []string           `yaml:"filters"`
+	Period    string             `yaml:"period"`
+	Summary   *rawJournalSummary `yaml:"summary"`
+}
+
+type rawJournalSummary struct {
+	Register   string            `yaml:"register"`
+	Resource   string            `yaml:"resource"`
+	Dimensions map[string]string `yaml:"dimensions"`
+}
+
+// rawJournalColumn — ustun: oddiy matn (sarlavha maydoni nomi) yoki {name, synonyms, from}.
+type rawJournalColumn struct {
+	Name     string
+	Synonyms map[string]string
+	From     map[string]string
+	mapped   bool
+	badKey   string
+}
+
+func (c *rawJournalColumn) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		return n.Decode(&c.Name)
+	}
+	if n.Kind != yaml.MappingNode {
+		return fmt.Errorf("jurnal ustuni matn yoki {name, synonyms, from} bo'lishi kerak")
+	}
+	var v struct {
+		Name     string            `yaml:"name"`
+		Synonyms map[string]string `yaml:"synonyms"`
+		From     map[string]string `yaml:"from"`
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		switch k := n.Content[i].Value; k {
+		case "name", "synonyms", "from":
+		default:
+			if c.badKey == "" {
+				c.badKey = k
+			}
+		}
+	}
+	if err := n.Decode(&v); err != nil {
+		return err
+	}
+	c.Name, c.Synonyms, c.From, c.mapped = v.Name, v.Synonyms, v.From, true
+	return nil
 }
 
 func parseJournal(el errorList, rj rawJournal) *JournalDef {
@@ -33,15 +127,58 @@ func parseJournal(el errorList, rj rawJournal) *JournalDef {
 	if len(rj.Documents) == 0 {
 		el.addf("documents", "Journal.%s: kamida bitta hujjat bo'lishi kerak", rj.Name)
 	}
-	return &JournalDef{Name: rj.Name, Synonyms: parseSynonyms(el, "synonyms", "Journal."+rj.Name, rj.Synonyms), Documents: rj.Documents, Columns: rj.Columns}
+	j := &JournalDef{Name: rj.Name, Synonyms: parseSynonyms(el, "synonyms", "Journal."+rj.Name, rj.Synonyms),
+		Documents: rj.Documents, Filters: rj.Filters, Period: rj.Period}
+	switch rj.Period {
+	case "", JournalPeriodDay, JournalPeriodMonth:
+	default:
+		el.addf("period", "Journal.%s: period day yoki month bo'lishi kerak (berilgani: %q)", rj.Name, rj.Period)
+	}
+	seen := map[string]bool{}
+	for i, rc := range rj.Columns {
+		p := fmt.Sprintf("columns[%d]", i)
+		if rc.badKey != "" {
+			el.addf(p, "Journal.%s: ustunda noma'lum kalit %q (name, synonyms, from)", rj.Name, rc.badKey)
+		}
+		if !identRe.MatchString(rc.Name) {
+			el.addf(p, "Journal.%s: ustun nomi %q identifikator bo'lishi kerak", rj.Name, rc.Name)
+			continue
+		}
+		if seen[rc.Name] {
+			el.addf(p, "Journal.%s: ustun %q takrorlangan", rj.Name, rc.Name)
+			continue
+		}
+		seen[rc.Name] = true
+		col := JournalColumn{Name: rc.Name}
+		if rc.mapped {
+			col.Synonyms = parseSynonyms(el, p+".synonyms", "Journal."+rj.Name, rc.Synonyms)
+			if len(rc.From) == 0 {
+				// {name: x} - from'siz obyekt shakli ham umumiy maydon.
+				col.From = nil
+			} else {
+				col.From = rc.From
+			}
+		}
+		j.Cols = append(j.Cols, col)
+		if col.From == nil {
+			j.Columns = append(j.Columns, col.Name)
+		}
+	}
+	if rs := rj.Summary; rs != nil {
+		j.Summary = &JournalSummary{Register: rs.Register, Resource: rs.Resource, Dimensions: rs.Dimensions}
+		if rs.Register == "" || rs.Resource == "" {
+			el.addf("summary", "Journal.%s: summary uchun register va resource majburiy", rj.Name)
+		}
+	}
+	return j
 }
 
 func linkJournals(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	for _, name := range sortedKeys(reg.Journals) {
 		j := reg.Journals[name]
+		fel := el.withFile(fileOf["Journal."+name])
 		seen := map[string]bool{}
 		for i, d := range j.Documents {
-			fel := el.withFile(fileOf["Journal."+name])
 			if _, ok := reg.Documents[d]; !ok {
 				fel.addf(fmt.Sprintf("documents[%d]", i), "Journal.%s: Document.%s topilmadi", name, d)
 			}
@@ -50,18 +187,117 @@ func linkJournals(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 			}
 			seen[d] = true
 		}
-		for i, c := range j.Columns {
-			found := false
+		inJournal := func(d string) bool { return seen[d] }
+		// headerIn — maydon jurnalning qaysi hujjatlarida bor (turi bilan).
+		headerIn := func(field string) []FieldDef {
+			var out []FieldDef
 			for _, d := range j.Documents {
 				if doc, ok := reg.Documents[d]; ok {
-					if _, ok := doc.Header(c); ok {
-						found = true
+					if f, ok := doc.Header(field); ok {
+						out = append(out, f)
 					}
 				}
 			}
-			if !found {
-				el.withFile(fileOf["Journal."+name]).addf(fmt.Sprintf("columns[%d]", i), "Journal.%s: %q hech bir hujjatning sarlavha maydoni emas", name, c)
+			return out
+		}
+		for i, c := range j.Cols {
+			p := fmt.Sprintf("columns[%d]", i)
+			if c.From == nil {
+				if len(headerIn(c.Name)) == 0 {
+					fel.addf(p, "Journal.%s: %q hech bir hujjatning sarlavha maydoni emas", name, c.Name)
+				}
+				continue
+			}
+			var first *FieldDef
+			for _, d := range sortedKeys(c.From) {
+				field := c.From[d]
+				if !inJournal(d) {
+					fel.addf(p+".from", "Journal.%s: %q ustuni: %s jurnal hujjatlari ro'yxatida yo'q", name, c.Name, d)
+					continue
+				}
+				doc := reg.Documents[d]
+				if doc == nil {
+					continue
+				}
+				f, ok := doc.Header(field)
+				if !ok {
+					fel.addf(p+".from", "Journal.%s: %q ustuni: Document.%s'da %q sarlavha maydoni yo'q", name, c.Name, d, field)
+					continue
+				}
+				if first == nil {
+					ff := f
+					first = &ff
+				} else if !sameJournalType(*first, f) {
+					fel.addf(p+".from", "Journal.%s: %q ustuni: maydonlar turi har xil (%s va %s)", name, c.Name, first.Type, f.Type)
+				}
+			}
+		}
+		filterType := map[string]FieldDef{}
+		for i, fl := range j.Filters {
+			p := fmt.Sprintf("filters[%d]", i)
+			fs := headerIn(fl)
+			if len(fs) == 0 {
+				fel.addf(p, "Journal.%s: filtr %q hech bir hujjatning sarlavha maydoni emas", name, fl)
+				continue
+			}
+			switch fs[0].Type {
+			case TypeRef, TypeEnum, TypeString, TypeBool:
+			default:
+				fel.addf(p, "Journal.%s: filtr %q turi %s - faqat ref, enum, string yoki bool", name, fl, fs[0].Type)
+				continue
+			}
+			for _, f := range fs[1:] {
+				if !sameJournalType(fs[0], f) {
+					fel.addf(p, "Journal.%s: filtr %q hujjatlarda har xil turda", name, fl)
+					break
+				}
+			}
+			filterType[fl] = fs[0]
+		}
+		if s := j.Summary; s != nil && s.Register != "" && s.Resource != "" {
+			r, ok := reg.Registers[s.Register]
+			if !ok {
+				fel.addf("summary.register", "Journal.%s: Register.%s topilmadi", name, s.Register)
+				continue
+			}
+			if r.Kind != KindBalance {
+				fel.addf("summary.register", "Journal.%s: Register.%s balance turida emas (qoldiq hisoblanmaydi)", name, s.Register)
+			}
+			if _, ok := r.Res(s.Resource); !ok {
+				fel.addf("summary.resource", "Journal.%s: Register.%s'da %q resursi yo'q", name, s.Register, s.Resource)
+			}
+			dims := make([]string, 0, len(s.Dimensions))
+			for k := range s.Dimensions {
+				dims = append(dims, k)
+			}
+			sort.Strings(dims)
+			for _, dim := range dims {
+				fl := s.Dimensions[dim]
+				df, ok := r.Dim(dim)
+				if !ok {
+					fel.addf("summary.dimensions", "Journal.%s: Register.%s'da %q o'lchovi yo'q", name, s.Register, dim)
+					continue
+				}
+				ft, ok := filterType[fl]
+				if !ok {
+					fel.addf("summary.dimensions", "Journal.%s: %q o'lchovi uchun %q jurnal filtrlari (filters) ro'yxatida yo'q", name, dim, fl)
+					continue
+				}
+				if !sameJournalType(df, ft) {
+					fel.addf("summary.dimensions", "Journal.%s: %q o'lchovi va %q filtri turi mos emas", name, dim, fl)
+				}
 			}
 		}
 	}
+}
+
+// sameJournalType — jurnal ustuni/filtri uchun ikki maydon bir turdami (havola - bir xil obyektga).
+func sameJournalType(a, b FieldDef) bool {
+	if a.Type != b.Type {
+		return false
+	}
+	if a.Type == TypeRef {
+		return a.RefTarget == b.RefTarget
+	}
+	return true
 }

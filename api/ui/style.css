@@ -758,3 +758,12 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .navset-items .ico { width: 14px; height: 14px; opacity: .6; }
 .fav-btn { border: 0; background: none; cursor: pointer; font-size: 16px; color: var(--muted); }
 .fav-btn.on { color: #d97706; }
+
+/* Jurnal pastidagi qoldiq (2026-12-06, 1C "Банковские выписки" kabi) */
+.journal-summary { margin-top: 12px; }
+.jsum-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 6px; }
+.jsum-cell { display: flex; flex-direction: column; gap: 2px; }
+.jsum-cell b { font-size: 1.15rem; }
+.jsum-cell.in b { color: var(--ok, #15803d); }
+.jsum-cell.out b { color: var(--danger, #b91c1c); }
+@media (max-width: 700px) { .jsum-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

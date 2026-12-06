@@ -7,6 +7,17 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Ve
 
 ## Keyingi versiya (chiqarilmagan)
 
+Yangi:
+- Hujjatlar jurnali 1C "Банковские выписки" kabi (`kind: journal`): `period: day | month` (davr filtri, standart
+  bugun yoki joriy oy), `filters: [maydon]` (sarlavha maydoni bo'yicha tanlov; maydoni yo'q hujjat turi
+  chiqmaydi), ustun hujjat turiga qarab (`{name: income, from: {CashIn: amount}}` - kirim va chiqim alohida
+  ustunda), `summary: {register, resource, dimensions}` - pastida davr boshidagi qoldiq, kirim, chiqim va davr
+  oxiridagi qoldiq (balance registrning "qoldiq va aylanmalar"idan, jurnal filtri bilan; bir nechta kalit aniq
+  yig'iladi). Eski jurnallar o'zgarishsiz ishlaydi; `/api/v1/metadata` `journals[]`ga `cols`, `filters`,
+  `period`, `summary` qo'shildi. Savdo "Платёжные документы" jurnali shunday bo'ldi. Cheklov: ro'yxat hujjat
+  yaratilgan sanasi bo'yicha (IRMOQ'da alohida "hujjat sanasi" yo'q), qoldiq esa o'tkazish sanasi bo'yicha.
+  Savdo keyingi relizida `min_platform` 0.16 ga ko'tariladi (eski platforma yangi jurnal kalitlarini o'qimaydi).
+
 Tuzatish:
 - O'zbek kirill interfeysida bir xil atamalar bir xil yoziladi: "Excel" (avval "Ексел" va "Эксел" aralash; endi
   ru, en va uz-Latn'dagi kabi "Excel", "Excelдан юклаш"), shuningdek "этилди", "заҳира", "объект", "сальдо",

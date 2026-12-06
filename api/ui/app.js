@@ -2442,40 +2442,125 @@ async function documentList(name) {
 
 // Hujjatlar jurnali (2026-12-01, `kind: journal`): ruxsat etilgan hujjat turlarining yozuvlari
 // bitta ro'yxatda, yaratilgan vaqti bo'yicha (eng yangisi tepada), sahifalab.
+// journalDefaults — jurnal davri (1C "Банковские выписки" kabi): day - bugun, month - joriy oy (mahalliy sana).
+function journalDefaults(j) {
+  const d = new Date();
+  const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  if (j.period === "day") return { from: ymd(d), to: ymd(d), f: {} };
+  if (j.period === "month") return { from: ymd(new Date(d.getFullYear(), d.getMonth(), 1)), to: ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0)), f: {} };
+  return { from: "", to: "", f: {} };
+}
+
 async function journalView(name) {
   const j = metaOf("journals", name);
   const docs = j.documents.filter((d) => state.meta.documents.some((x) => x.name === d)).map((d) => metaOf("documents", d));
-  const colFields = (j.columns || []).map((c) => {
-    for (const d of docs) { const f = d.header.find((x) => x.name === c); if (f) return f; }
-    return null;
-  }).filter(Boolean);
+  const jkey = `journal/${name}`;
+  // Davr va filtrlar (2026-12-06): jurnal kaliti bo'yicha eslab qolinadi.
+  if (!state.journalF) state.journalF = new Map();
+  const jf = state.journalF.get(jkey) || journalDefaults(j);
+  const headerOf = (d, field) => d.header.find((x) => x.name === field);
+  const fieldFor = (field) => { for (const d of docs) { const f = headerOf(d, field); if (f) return f; } return null; };
+  // Ustunlar: `cols` (yangi shakl - umumiy maydon yoki hujjat turiga qarab `from`), eski shaklda `columns`.
+  const colDefs = (j.cols && j.cols.length ? j.cols : (j.columns || []).map((c) => ({ name: c })))
+    .map((c) => {
+      if (!c.from) { const f = fieldFor(c.name); return f ? { c, f, of: (d) => (headerOf(d, c.name) ? c.name : null) } : null; }
+      const first = Object.entries(c.from).map(([d, fld]) => { const dm = docs.find((x) => x.name === d); return dm && headerOf(dm, fld); }).find(Boolean);
+      return first ? { c, f: first, of: (d) => (c.from[d.name] || null) } : null;
+    }).filter(Boolean);
   // Sahifalash (2026-12-01, O6): k-sahifa uchun har turdan eng yangi (k+1)*PAGE_SIZE+1 ta olinadi,
   // birlashtirilib saralanadi (id — UUIDv7, yaratilish tartibi) va k-sahifa kesiladi — to'g'ri natija,
   // xarajat sahifa raqami bilan chiziqli o'sadi (jurnal odatda birinchi sahifalarda ko'riladi).
-  const jkey = `journal/${name}`;
   const page = pageOf(jkey);
   const need = (page + 1) * PAGE_SIZE + 1;
-  const lists = await Promise.all(docs.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?sort=created_at&order=desc&limit=${need}`)));
-  const merged = lists.flatMap((list, i) => list.map((r) => ({ ...r, __doc: docs[i] })))
+  // Filtr o'rnatilgan maydoni yo'q hujjat turi jurnalda ko'rinmaydi (1C kabi: "банковский счет" filtri kassa hujjatlarini chiqarmaydi).
+  const active = Object.entries(jf.f).filter(([, v]) => v !== "" && v !== undefined);
+  const shown = docs.filter((d) => active.every(([fld]) => headerOf(d, fld)));
+  const qOf = (d) => {
+    const qs = new URLSearchParams({ sort: "created_at", order: "desc", limit: String(need) });
+    if (jf.from) qs.set("created_at__from", new Date(jf.from + "T00:00:00").toISOString());
+    if (jf.to) qs.set("created_at__to", new Date(jf.to + "T23:59:59.999").toISOString());
+    for (const [fld, v] of active) qs.set(fld, v);
+    return qs.toString();
+  };
+  const lists = await Promise.all(shown.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?${qOf(d)}`)));
+  const merged = lists.flatMap((list, i) => list.map((r) => ({ ...r, __doc: shown[i] })))
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)));
   const slice = merged.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE + 1);
   if (!slice.length && page > 0) { state.pages.delete(jkey); return journalView(name); }
   const rows = pageRows(slice);
-  const refs = await preloadRefs(colFields, rows);
+  const filterFields = (j.filters || []).map(fieldFor).filter(Boolean);
+  const refs = await preloadRefs([...colDefs.map((x) => x.f), ...filterFields], rows);
   const cols = [
     { label: t("doc.col_created"), value: (r) => localTime(r.created_at) },
     { label: t("journal.col_type"), value: (r) => lbl(r.__doc) },
     { label: t("doc.col_number"), value: (r) => r.number ?? "" },
     { label: t("doc.col_status"), value: (r) => statusBadge(r.posted, r.deleted) },
-    ...colFields.map((f) => ({ label: lbl(f), num: isNum(f), value: (r) => (r.__doc.header.some((x) => x.name === f.name) ? fmt(f, r[f.name], refs) : "") })),
+    ...colDefs.map(({ c, f, of }) => ({ label: c.from ? lbl(c) : lbl(c.synonyms ? c : f), num: isNum(f),
+      value: (r) => { const fld = of(r.__doc); return fld ? fmt(headerOf(r.__doc, fld) || f, r[fld], refs) : ""; } })),
   ];
   const create = h("select", { class: "journal-new" }, h("option", { value: "" }, t("common.new_document")),
     docs.map((d) => h("option", { value: d.name }, lbl(d))));
   create.addEventListener("change", () => { if (create.value) go(`document/${create.value}/new`); });
   return h("div", null,
     pageHead(lbl(j), t("journal.kicker"), create),
+    journalFilterBar(j, jkey, jf, filterFields),
     h("section", { class: "card flush" }, table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), empty: t("doc.empty_hint") })),
-    pagerEl(jkey, slice));
+    pagerEl(jkey, slice),
+    await journalSummary(j, jf));
+}
+
+// journalFilterBar — davr va filtr maydonlari (faqat jurnalda e'lon qilingan bo'lsa).
+function journalFilterBar(j, jkey, jf, filterFields) {
+  if (!j.period && !filterFields.length) return null;
+  const from = j.period ? h("input", { type: "date", value: jf.from || "" }) : null;
+  const to = j.period ? h("input", { type: "date", value: jf.to || "" }) : null;
+  const inputs = filterFields.map((f) => [f, input({ ...f, optional: true }, jf.f[f.name] || undefined, { noCreate: true })]);
+  const apply = h("button", { type: "button", class: "btn" }, t("common.apply"));
+  apply.addEventListener("click", () => {
+    const nf = { from: from ? from.value : "", to: to ? to.value : "", f: {} };
+    for (const [f, inp] of inputs) if (!inp.blank()) nf.f[f.name] = inp.get();
+    state.journalF.set(jkey, nf);
+    state.pages.delete(jkey);
+    render();
+  });
+  const reset = h("button", { type: "button", class: "btn" }, t("doc.filter_reset"));
+  reset.addEventListener("click", () => { state.journalF.delete(jkey); state.pages.delete(jkey); render(); });
+  return h("div", { class: "card doc-filter journal-filter" },
+    from ? h("label", null, t("doc.filter_from"), from) : null,
+    to ? h("label", null, t("doc.filter_to"), to) : null,
+    inputs.map(([f, inp]) => h("label", { class: "doc-filter-ref" }, lbl(f), inp.el)),
+    h("div", { class: "actions-bar" }, apply, state.journalF.has(jkey) ? reset : null));
+}
+
+// journalSummary — jurnal pastida registr qoldig'i davr uchun (1C "Банковские выписки": kun boshidagi qoldiq,
+// kirim, chiqim, kun oxiridagi qoldiq). Manba - registr "qoldiq va aylanmalar" (o'lchov filtrlari jurnal
+// filtrlaridan); bir nechta o'lchov kaliti bo'lsa aniq yig'iladi (BigInt). Registrni ko'rish huquqi bo'lmasa chiqmaydi.
+async function journalSummary(j, jf) {
+  const sm = j.summary;
+  if (!sm) return null;
+  const reg = (state.meta.registers || []).find((r) => r.name === sm.register);
+  if (!reg) return null;
+  const res = (reg.resources || []).find((r) => r.name === sm.resource);
+  if (!res) return null;
+  const qs = new URLSearchParams({ resources: sm.resource });
+  // Registr davri - "devor soati" (Z bilan yoziladi), shuning uchun mahalliy sana o'zgarishsiz.
+  if (jf.from) qs.set("from", `${jf.from}T00:00:00Z`);
+  if (jf.to) qs.set("to", `${jf.to}T23:59:59Z`);
+  for (const [dim, fl] of Object.entries(sm.dimensions || {})) if (jf.f[fl]) qs.set(dim, jf.f[fl]);
+  let rows;
+  try { rows = await api("GET", `/api/v1/registers/${enc(sm.register)}/turnover?${qs}`); } catch (err) {
+    return h("section", { class: "card journal-summary" }, h("p", { class: "muted" }, err.message));
+  }
+  const scale = res.scale || 0;
+  const sum = (k) => decSum(rows.map((r) => (r[k] || {})[sm.resource]), scale);
+  const cell = (label, v, cls) => h("div", { class: "jsum-cell" + (cls ? " " + cls : "") }, h("span", { class: "muted small" }, label), h("b", { class: "num" }, fmt({ ...res, type: "decimal" }, v)));
+  return h("section", { class: "card journal-summary" },
+    h("div", { class: "muted small" }, lbl(reg) + (jf.from || jf.to ? `: ${jf.from || "..."} - ${jf.to || "..."}` : "")),
+    h("div", { class: "jsum-row" },
+      cell(t("journal.sum_opening"), sum("opening")),
+      cell(t("journal.sum_receipt"), sum("receipt"), "in"),
+      cell(t("journal.sum_expense"), sum("expense"), "out"),
+      cell(t("journal.sum_closing"), sum("closing"))));
 }
 
 // rawValueOf / setInputValue (2026-12-01, on_change): forma elementidan xom qiymat

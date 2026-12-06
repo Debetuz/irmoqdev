@@ -312,3 +312,27 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
    tanlanadigan ma'lumotnomalarni o'qish ruxsati ham kerak. Faqat OBYEKT
    darajasi; qator darajasidagi cheklov (RLS) hali yo'q. Foydalanuvchilar
    fayli baza yonida (`<baza>.auth.json`), `-backup` uni ham saqlaydi.
+
+17. **Hujjatlar jurnali — `journals/<nom>.yaml` (1C «Журнал документов»).** Bir nechta hujjat
+    turini bitta ro'yxatda ko'rsatadi; bazaga ta'siri yo'q, ruxsat har hujjat turi bo'yicha.
+    1C «Банковские выписки» kabi oyna (IRMOQ 0.16) - davr, tanlov, kirim/chiqim ustunlari va
+    pastida qoldiq:
+
+    ```yaml
+    kind: journal
+    name: MoneyDocs
+    documents: [CashIn, CashOut]
+    period: day                     # day - bugun, month - joriy oy (yo'q bo'lsa davr filtri yo'q)
+    filters: [cash_account]         # sarlavha maydoni (ref/enum/string/bool); maydoni yo'q hujjat turi filtrda chiqmaydi
+    columns:
+      - counterparty                # umumiy sarlavha maydoni
+      - {name: income, synonyms: {ru: "Поступление"}, from: {CashIn: amount}}
+      - {name: expense, synonyms: {ru: "Списание"}, from: {CashOut: amount}}
+    summary:                        # pastda: boshlang'ich qoldiq, kirim, chiqim, oxirgi qoldiq
+      register: Cash                # faqat type: balance registr
+      resource: amount
+      dimensions: {cash_account: cash_account}   # registr o'lchovi: jurnal filtri
+    ```
+
+    Ro'yxat hujjat yaratilgan sanasi bo'yicha, qoldiq esa registr harakatlari sanasi bo'yicha
+    hisoblanadi: hujjat o'tgan sana bilan o'tkazilsa, ro'yxatda yaratilgan kuni ko'rinadi.

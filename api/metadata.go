@@ -279,7 +279,21 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	journals := make([]map[string]any, 0, len(s.reg().Journals))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Journals)) {
 		j := s.reg().Journals[n]
-		journals = append(journals, map[string]any{"name": j.Name, "synonyms": synJSON(j.Synonyms), "documents": nonNil(j.Documents), "columns": nonNil(j.Columns)})
+		// 2026-12-06 ("Банковские выписки" kabi): cols (hujjat turiga qarab ustun - from), filters, period, summary.
+		cols := make([]map[string]any, 0, len(j.Cols))
+		for _, c := range j.Cols {
+			col := map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms)}
+			if c.From != nil {
+				col["from"] = c.From
+			}
+			cols = append(cols, col)
+		}
+		jm := map[string]any{"name": j.Name, "synonyms": synJSON(j.Synonyms), "documents": nonNil(j.Documents), "columns": nonNil(j.Columns),
+			"cols": cols, "filters": nonNil(j.Filters), "period": j.Period}
+		if sm := j.Summary; sm != nil {
+			jm["summary"] = map[string]any{"register": sm.Register, "resource": sm.Resource, "dimensions": sm.Dimensions}
+		}
+		journals = append(journals, jm)
 	}
 	dashboards := make([]map[string]any, 0, len(s.reg().Dashboards))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Dashboards)) {
