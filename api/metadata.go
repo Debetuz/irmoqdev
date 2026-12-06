@@ -323,6 +323,25 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	for _, d := range documents {
 		d["can_write"] = p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionWrite)
 	}
+	// onec (2026-12-07): "Синхронизировать с 1С" tugmasi - e'lon bor va foydalanuvchi shu ma'lumotnomaga (va
+	// u bilan birga sinxronlanadiganlariga) yoza oladi; qator cheklovi bor foydalanuvchiga yo'q.
+	for _, c := range catalogs {
+		cd, ok := s.reg().Catalog(c["name"].(string))
+		if !ok || cd.OneC == nil {
+			continue
+		}
+		c["onec_key"] = cd.OneC.Key
+		if p.restricted() {
+			continue
+		}
+		allowed := true
+		for _, n := range s.reg().OneCSyncOrder(cd.Name) {
+			allowed = allowed && p.can(metadata.PermCatalogs, n, metadata.ActionWrite)
+		}
+		if allowed {
+			c["onec"] = map[string]any{"source": cd.OneC.Source, "object": cd.OneC.Object, "with": s.reg().OneCSyncOrder(cd.Name)}
+		}
+	}
 	registers = filterByPerm(registers, p, metadata.PermRegisters, metadata.ActionRead)
 	infoRegisters = filterByPerm(infoRegisters, p, metadata.PermInfoRegisters, metadata.ActionRead)
 	charts = filterByPerm(charts, p, metadata.PermCharts, metadata.ActionRead)

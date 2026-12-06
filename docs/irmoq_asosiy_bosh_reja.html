@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ - Асосий бош режа (2026-12-07)</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1d2330;--muted:#5d6678;--line:#d9dde5;--accent:#3a4fc4;
+--ok-bg:#dff3e4;--ok-fg:#175c2b;--wip-bg:#fff0cc;--wip-fg:#7a5200;--todo-bg:#e6e9f2;--todo-fg:#2c3556;
+--hist-bg:#ececec;--hist-fg:#444;--warn-bg:#fde0dd;--warn-fg:#8a1c12;--dup-bg:#efe1f7;--dup-fg:#58236f}
+@media (prefers-color-scheme:dark){:root{--bg:#14171e;--card:#1c212b;--text:#e4e7ee;--muted:#9aa3b5;--line:#343b4a;--accent:#8fa2ff;
+--ok-bg:#183a24;--ok-fg:#a6e3b7;--wip-bg:#47360c;--wip-fg:#ffd98a;--todo-bg:#2a3150;--todo-fg:#c3cdf5;
+--hist-bg:#2c2f36;--hist-fg:#bfc3cc;--warn-bg:#4a1d19;--warn-fg:#ffb4aa;--dup-bg:#3a2447;--dup-fg:#e3c3f3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"Segoe UI",Arial,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:16px}
+h1{font-size:26px;margin:8px 0}
+h2{font-size:20px;margin:28px 0 10px;padding-bottom:6px;border-bottom:2px solid var(--line)}
+h3{font-size:16px;margin:20px 0 6px}
+p{margin:8px 0}
+a{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:10px 0}
+.src{color:var(--muted);font-size:12px}
+.tw{overflow-x:auto;margin:8px 0}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:13.5px}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{background:var(--todo-bg);color:var(--todo-fg)}
+code{font-family:Consolas,monospace;font-size:12.5px;background:var(--todo-bg);color:var(--todo-fg);padding:1px 4px;border-radius:3px}
+.b{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}
+.ok{background:var(--ok-bg);color:var(--ok-fg)}
+.wip{background:var(--wip-bg);color:var(--wip-fg)}
+.todo{background:var(--todo-bg);color:var(--todo-fg)}
+.hist{background:var(--hist-bg);color:var(--hist-fg)}
+.warn{background:var(--warn-bg);color:var(--warn-fg)}
+.dup{background:var(--dup-bg);color:var(--dup-fg)}
+ul{margin:6px 0 6px 20px;padding:0}
+li{margin:2px 0}
+.kpi{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.kpi div{flex:1 1 150px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.kpi b{font-size:22px;display:block}
+nav ol{columns:2;margin:6px 0 6px 20px}
+@media (max-width:640px){nav ol{columns:1}h1{font-size:21px}}
+</style>
+</head>
+<body>
+<main>
+
+<h1>IRMOQ - Асосий бош режа</h1>
+<p class="src">Ҳолат сурати: 2026-12-07. Тайёрланди: <code>docs/</code> папкасидаги барча ҳужжатлар, <code>ROADMAP.md</code>, <code>CHANGELOG.md</code>, <code>AGENTS.md</code>, <code>version/version.go</code>, <code>configs/*/app.yaml</code> ва <code>git log</code> бўйича. Ҳар даъвонинг ёнида манба файл номи кўрсатилган. Бу ҳужжат фақат ўқиш асосида тузилган: бошқа ҳеч қандай файл ўзгартирилмаган.</p>
+
+<nav class="card">
+<b>Мундарижа</b>
+<ol>
+<li><a href="#holat">Умумий ҳолат</a></li>
+<li><a href="#xarita">Режалар хаританаси</a></li>
+<li><a href="#qurilgan">Нима қурилган</a></li>
+<li><a href="#faol">Фаол режалар ва прогресс</a></li>
+<li><a href="#qolgan">Қолган иш (устуворлик бўйича)</a></li>
+<li><a href="#qarorlar">Эгасининг қарорини кутаётганлар</a></li>
+<li><a href="#xatar">Чекловлар ва хатарлар</a></li>
+<li><a href="#tavsiya">Ягона манба бўйича таклиф</a></li>
+<li><a href="#konflikt">Топилган зиддиятлар ва аниқланмаган фактлар</a></li>
+</ol>
+</nav>
+
+<h2 id="holat">1. Умумий ҳолат</h2>
+<div class="kpi">
+<div><b>0.17.0</b>охирги чиқарилган платформа версияси (2026-12-06, тег <code>v0.17.0</code>) <span class="src">version.go, CHANGELOG.md, git tag</span></div>
+<div><b>21</b>версия чиқарилган (0.1.0 дан 0.17.0 гача; 0.2.0-0.17.0 - 2026-12-01...06) <span class="src">CHANGELOG.md</span></div>
+<div><b>66 / 85</b>бош режадаги B-бандлар бажарилган (тузатилган ҳисоб) <span class="src">irmoq_improvement_plan.md</span></div>
+<div><b>2 / 6</b>1С билан уланиш босқичлари бажарилган, 3-си жараёнда <span class="src">onec_bux_reja_2026-12-06.md</span></div>
+</div>
+<div class="card">
+<p><b>Қисқача.</b> IRMOQ - Go, Tengo ва PostgreSQL/SQLite асосидаги платформа: схема YAML ва Tengo маълумот сифатида ёзилади, платформа ҳужжат ўтказиш, регистрлар, ҳисоблар режаси, сўров тили, ҳисобот, UI, Конфигуратор, рол ва ҳуқуқлар, SI ёрдамчи ва MCP серверни беради. Охирги версия - 0.17.0 (<code>CHANGELOG.md</code>). Асосий иш режаси - <code>docs/irmoq_improvement_plan.md</code>: 85 та B-банддан 66 таси бажарилган, 19 таси очиқ. Савдо конфигурацияси режаси (<code>savdo_plan.md</code>) тўлиқ бажарилган. 1С:Бухгалтерия билан уланишнинг 3-босқичи (маълумотномаларни синхронлаш) ҳозир ёзилмоқда: коди ва тестлари бор, лекин коммит қилинмаган (<code>git status</code>: <code>api/onec_sync.go</code>, <code>metadata/onec_sync.go</code> ва уларнинг тестлари). УК аналоги режасининг (<code>uk_analog_reja_2026-12-02.md</code>) барча 55 чекбоксси белгиланмаган, лекин <code>configs/korxona</code> (версия 1.1.0, 168 файл, 48 ҳужжат) аллақачон мавжуд, шунинг учун режа ҳолати эскирган. Охирги коммит: <code>2d296be</code> (2026-12-06 23:49).</p>
+<p class="src">Манба: version/version.go, CHANGELOG.md, docs/irmoq_improvement_plan.md, docs/savdo_plan.md, docs/onec_bux_reja_2026-12-06.md, docs/uk_analog_reja_2026-12-02.md, git log, git status.</p>
+</div>
+
+<h2 id="xarita">2. Режалар хаританаси</h2>
+<p>Ҳолат белгилари: <span class="b ok">жорий</span> ишлатилаётган; <span class="b ok">бажарилган</span> режа тўлиқ амалга ошган; <span class="b hist">тарихий</span> эскирган, маълумот учун; <span class="b dup">нусха</span> бошқа файл билан бир хил; <span class="b warn">эскирган</span> ичидаги ҳолат ҳақиқатга мос эмас.</p>
+<div class="tw"><table>
+<thead><tr><th>Файл</th><th>Нима</th><th>Ҳолат</th><th>Охирги сана</th><th>Ўрнини босувчи / эслатма</th></tr></thead>
+<tbody>
+<tr><td><code>docs/irmoq_improvement_plan.md</code> (88 КБ)</td><td>Платформани такомиллаштириш режаси: B0-B84 бандлар, хатолар, OneBase солиштируви, журнал</td><td><span class="b ok">жорий (асосий иш режаси)</span> <span class="b warn">чекбокс эскирган</span></td><td>2026-12-06 (журнал охирги қатори B79, B81)</td><td>B79 ва B81 чекбоксда <code>[ ]</code>, лекин журнал ва CHANGELOG 0.15.0 да бажарилган. Журналда 0.15-0.17 релизлари қатори йўқ.</td></tr>
+<tr><td><code>docs/bosh_reja_irmoqdev.html</code></td><td>Юқоридаги режанинг кўргазмали HTML версияси</td><td><span class="b hist">тарихий</span></td><td>"2026-12-02, 02:20" (файл ичида)</td><td>Ичида 68/74 банд, B71-B72 бажарилган, B79/B81 йўқ. Ўрнини <code>irmoq_improvement_plan.md</code> ва шу ҳужжат босади.</td></tr>
+<tr><td><code>docs/onec_bux_reja_2026-12-06.md</code></td><td>1С:Бухгалтерия 65.1 билан тўғридан-тўғри уланиш режаси, 6 босқич</td><td><span class="b ok">жорий</span> <span class="b wip">1-2 бажарилган, 3 жараёнда</span></td><td>2026-12-06 (файл 23:49)</td><td>3-босқич чекбоксси <code>[ ]</code>, амалда код ёзилган (коммитсиз).</td></tr>
+<tr><td><code>docs/savdo_plan.md</code></td><td>Savdo (кичик савдо корхонаси) режаси, 8 босқич + 4a</td><td><span class="b ok">бажарилган</span> <span class="b warn">сарлавҳа эскирган</span></td><td>2026-12-01</td><td>Сарлавҳада "1-bosqich QURILDI" деб ёзилган, ичида 1-8 ва 4a бажарилган. "Kamchiliklar" рўйхатларининг бир қисми кейин тузатилган (<code>irmoq_improvement_plan.md</code> S1-S4, O1-O8).</td></tr>
+<tr><td><code>docs/uk_analog_reja_2026-12-02.md</code></td><td>"1С:Управление компанией" (УК) аналоги архитектураси, Ф0-Ф9, 55 банд</td><td><span class="b ok">жорий</span> <span class="b warn">чекбокслар эскирган</span></td><td>2026-12-06 (қарорлар С1, С2, С4)</td><td>Ҳамма банд <code>[ ]</code>, лекин П1, П6, П9, П10, П11 қурилган (CHANGELOG 0.15.0) ва <code>configs/korxona</code> бор.</td></tr>
+<tr><td><code>docs/uk_stages/01-...md</code>, <code>02-...md</code></td><td>Ф1.1-1.3 ва Ф1.4-1.7 этап карталари</td><td><span class="b ok">жорий</span> (маълумот)</td><td>2026-12-02</td><td>Фақат 2 карта; Ф1.8 дан кейинги этаплар учун карта йўқ.</td></tr>
+<tr><td><code>ROADMAP.md</code> (илдиз)</td><td>Асл йўл харитаси A-F босқичлар, 2026-09-05; "Жорий ҳолат" қисми 2026-10-02 да янгиланган</td><td><span class="b hist">тарихий</span></td><td>2026-10-02</td><td>Босқичлар A-F ҳаммаси бажарилган. Қолган иш жадвали (8 қатор) эскирган: ундан кейин B-режа ва CHANGELOG юритилган.</td></tr>
+<tr><td><code>docs/ROADMAP.md</code></td><td>Илдиз <code>ROADMAP.md</code> нинг айнан нусхаси</td><td><span class="b dup">нусха</span></td><td>2026-12-02 (файл), git да йўқ</td><td><code>diff</code> фарқ бермади; <code>git status</code>: <code>??</code> (кузатилмайди).</td></tr>
+<tr><td><code>CHANGELOG.md</code></td><td>Версиялар журнали, "Keyingi versiya" бўлими</td><td><span class="b ok">жорий</span></td><td>2026-12-06</td><td>"Keyingi versiya" да фақат 1С 2-босқичи; 3-босқич ишлари ёзилмаган.</td></tr>
+<tr><td><code>docs/PATTERNS.md</code></td><td>Паттернлар дафтари: паттерн -> код -> тест</td><td><span class="b ok">жорий</span></td><td>2026-12-06</td><td>AGENTS.md бўйича ҳар янги иш олдидан ўқилади.</td></tr>
+<tr><td><code>docs/book-patterns-guide.md</code></td><td>5 китоб бўйича қўлланма (PoEAA, DDD, EIP, DDIA, Фридл)</td><td><span class="b hist">маълумот</span></td><td>2026-12-02</td><td>Таҳлилнинг манбаси.</td></tr>
+<tr><td><code>docs/irmoq_kitob_patternlari_tahlil_2026-12-01_1710.html</code></td><td>27 паттерн таҳлили, 8 таклиф</td><td><span class="b wip">қисман бажарилган</span></td><td>2026-12-01 (IRMOQ 0.9.0)</td><td>Таклиф 1, 2, 7, 8 бажарилган (B59-B62); 3, 4, 5, 6 очиқ.</td></tr>
+<tr><td><code>docs/ai_assistant.md</code></td><td>SI ёрдамчи ва MCP сервер ҳужжати (B33)</td><td><span class="b ok">жорий</span> (функция ҳужжати)</td><td>2026-12-01</td><td>"Hali yo'q" бўлими очиқ ишлар рўйхати.</td></tr>
+<tr><td><code>docs/b64_konfiguratsiya_bazada_tahlil.md</code></td><td>Конфигурация базада: таҳлил ва тавсия</td><td><span class="b ok">бажарилган</span> <span class="b warn">ҳолат эскирган</span></td><td>2026-12-01</td><td>Сарлавҳада "qaror kutilmoqda", лекин B64 0.12.0 да қурилган (<code>irmoq_improvement_plan.md</code>, CHANGELOG).</td></tr>
+<tr><td><code>docs/nsfo_tadqiqot_va_dizayn_2026-12-01_1047.html</code></td><td>НСФО тадқиқоти ва дизайни (B43)</td><td><span class="b ok">бажарилган</span> (тадқиқот) <span class="b todo">жорий этиш кечиктирилган</span></td><td>2026-12-01</td><td>Жорий этиш - B49, паст муҳимлик.</td></tr>
+<tr><td><code>docs/irmoq_platforma_va_bitta_exe_2026-12-01_1011.html</code></td><td>Универсал <code>irmoq.exe</code> таҳлили</td><td><span class="b ok">бажарилган</span></td><td>2026-12-01</td><td>B48 (CHANGELOG 0.8.0).</td></tr>
+<tr><td><code>docs/irmoq_yoriqnoma_2026-12-01_1412.html</code></td><td>Йўриқнома, IRMOQ 0.7.0 ва Savdo 1.0.0 мисолида</td><td><span class="b hist">тарихий</span></td><td>2026-12-01</td><td>Версия эскирган (ҳозир 0.17.0).</td></tr>
+<tr><td><code>docs/qollanma_yangi_dastur.md</code> ва <code>.uz-Latn.md</code></td><td>Янги дастур яратиш қўлланмаси (кирилл ва лотин)</td><td><span class="b ok">жорий</span> (қўлланма)</td><td>2026-12-01</td><td>Икки алифбода бир хил мазмун. Версия эскирганлиги аниқланмади.</td></tr>
+<tr><td><code>docs/irmoq_biznes_tahlil_2026-12-01_0855.html</code></td><td>Бизнес модели таҳлили (очиқ ядро)</td><td><span class="b hist">таҳлил</span></td><td>2026-12-01</td><td>Қарор белгиси файлда аниқланмади.</td></tr>
+<tr><td><code>docs/savdo_vaqt_token_bahosi_2026-12-01_0904.html</code></td><td>Savdo вақт ва токен баҳоси</td><td><span class="b hist">тарихий</span></td><td>2026-12-01</td><td>-</td></tr>
+<tr><td><code>docs/onebase_irmoq_taqqoslash.html</code></td><td>OneBase ва IRMOQ таққослаш (65 имконият, 72%)</td><td><span class="b warn">ўрни босилган</span></td><td>2026-12-01</td><td>Ўрнини <code>..._2026-12-01_0843.html</code> (69 имконият, 71%) босган: у эски файлга ўзи ҳавола қилади.</td></tr>
+<tr><td><code>docs/onebase_irmoq_taqqoslash_2026-12-01_0843.html</code></td><td>Охирги таққослаш</td><td><span class="b ok">жорий</span> (таҳлил)</td><td>2026-12-01</td><td>Кейин OneBase <code>docs.html</code> бўйича B65-B84 таклифлар тузилган (журнал, 21:27).</td></tr>
+<tr><td><code>docs/register_balances_analysis.md</code> ва <code>.html</code></td><td>Регистр қолдиқлари ва саҳифалаш таҳлили</td><td><span class="b hist">тарихий</span> <span class="b dup">икки формат</span></td><td>2026-09-19</td><td>Таклиф қилинган жамланмалар (<code>totals</code>) қурилган (CLAUDE.md).</td></tr>
+<tr><td><code>docs/posting_engine_design.md</code></td><td>"Проведение" ядроси дизайни</td><td><span class="b hist">тарихий</span></td><td>2026-08-20</td><td><code>posting</code> пакети 2026-09 да қурилган (CLAUDE.md).</td></tr>
+<tr><td><code>docs/query_language.md</code>, <code>docs/query_examples.md</code></td><td>Сўров тили дизайни ва мисоллар</td><td><span class="b ok">бажарилган</span> <span class="b warn">сарлавҳа эскирган</span></td><td>2026-09-26 / 2026-09-24</td><td>Сарлавҳада "1-bosqich quriladi" ва "ҳали бажариб бўлмайди", лекин 7 босқич қурилган (файл ичида).</td></tr>
+<tr><td><code>docs/bench/</code> (8 файл)</td><td>PostgreSQL ва SQLite бенчмарк натижалари</td><td><span class="b hist">маълумот</span></td><td>2026-09-19</td><td>-</td></tr>
+<tr><td><code>docs/images/</code> (<code>compare</code>, <code>readme</code>, <code>yoriqnoma</code>)</td><td>Ҳужжатлар учун скриншотлар</td><td><span class="b hist">маълумот</span></td><td>2026-12-01...02</td><td>-</td></tr>
+<tr><td><code>AGENTS.md</code>, <code>CLAUDE.md</code> (илдиз)</td><td>Агент қоидалари ва тўлиқ қарорлар тарихи</td><td><span class="b ok">жорий</span></td><td>2026-12-06</td><td>CLAUDE.md жуда катта; манба сифатида фақат фактни тасдиқлаш учун ишлатилди.</td></tr>
+</tbody></table></div>
+<p class="src">Бундан ташқари <code>configs/</code> да 8 папка бор (Савдо ва бошқалар, 3-бўлимга қаранг). <code>bulut</code>, <code>hosting</code> конфигурациялари учун алоҳида режа ҳужжати <code>docs/</code> да топилмади.</p>
+
+<h2 id="qurilgan">3. Нима қурилган</h2>
+<p class="src">Умумий манба: CHANGELOG.md; версия кўрсатилмаган жойда - CLAUDE.md ёки irmoq_improvement_plan.md журнали (сана билан).</p>
+
+<h3>Платформа ядроси</h3>
+<ul>
+<li>Метадата 13 <code>kind:</code>, Parse-Link-Finalize; ҳужжат ҳаёт цикли, Unpost (шартли DELETE), AccountingRegister проводкаси, <code>posting</code> пакети (2026-09) <span class="src">ROADMAP.md, CLAUDE.md</span></li>
+<li>Регистр <code>movement_kind</code> моделли, регистр ва леджер жамланмалари <code>totals</code> (2026-09-19) <span class="src">CLAUDE.md</span></li>
+<li>Узлуксиз рақамлаш <code>numbering.assign: post</code>, ўчириш белгиси, "асосида киритиш", ҳолатлар (2026-09/10) <span class="src">CLAUDE.md</span></li>
+<li>Тақиқлаш санаси, кетма-кетликни тиклаш, санага кўра қолдиқ (0.5.0) <span class="src">CHANGELOG.md</span></li>
+<li>Ҳужжат санаси <code>date</code>, сақлаш формати 4, <code>auto_single</code>, ҳужжатлар журнали (0.16.0) <span class="src">CHANGELOG.md</span></li>
+<li>FIFO учун <code>balances.list</code>, <code>lock_by</code>, скрипт модуллари, константалар, <code>on_change</code> (0.2.0-0.4.0) <span class="src">CHANGELOG.md, savdo_plan.md</span></li>
+<li>Ҳужжат босқичлари маршрути (B71), жонли рўйхат SSE ва <code>notify</code> (B72) (0.14.0) <span class="src">CHANGELOG.md</span></li>
+<li>P9 маълумот миграцияси, P10 "ҳар қандай ҳужжат" ҳаволаси, P11 <code>allocate</code>, P1 ташқи HTTP (ишловда), P6 банк кўчирмаси (0.15.0) <span class="src">CHANGELOG.md</span></li>
+<li>Идемпотентлик калити, Unpost изи, <code>pattern:</code> (B59-B61, 0.10.0); <code>order_by</code>, <code>indexes:</code>, <code>before_write</code> (0.13.0) <span class="src">CHANGELOG.md</span></li>
+</ul>
+
+<h3>Сақлаш (storage)</h3>
+<ul>
+<li>PostgreSQL ва SQLite (2026-09-14), SQLite дан PostgreSQL га кўчириш ва "серверга ўтиш вақти" огоҳлантириши <span class="src">CLAUDE.md</span></li>
+<li>Схема миграцияси: field-id қайта қуриш (Catalog/Document), янги обьектлар жадваллари, мавжуд жадвалга устун қўшиш, опт-ин DROP/RETYPE (2026-09...10-08) <span class="src">CLAUDE.md</span></li>
+<li>Сақлаш формати миграциялари (B51), конфигурация версияси ва янгилаш ишловчилари (B50a-d) (0.8.0) <span class="src">CHANGELOG.md</span></li>
+<li>Автозаҳира, SQLite заҳира/тиклаш, <code>/healthz</code>, Windows хизмати (B1, B68) <span class="src">irmoq_improvement_plan.md</span></li>
+</ul>
+
+<h3>Сўров тили</h3>
+<ul>
+<li>7 босқич: лексика, resolver, SQL генераторлар, виртуал жадваллар, TOTALS, API ва консол, Tengo <code>query.run</code> (2026-09-19...23); <code>CAST</code>, <code>BalanceAndTurnover</code> (2026-09-24...26) <span class="src">query_language.md, CLAUDE.md</span></li>
+</ul>
+
+<h3>Интерфейс ва Конфигуратор</h3>
+<ul>
+<li>Ўрнатилган веб-UI, i18n (ru, uz-Cyrl, uz-Latn, en + пакетлар), синонимлар (2026-09) <span class="src">CLAUDE.md</span></li>
+<li>Янги ўзбек лотин алифбоси (alfavit.uz) (0.6.0) <span class="src">CHANGELOG.md</span></li>
+<li>Юқори қисм 1С услубида (B63, 0.11.0-0.11.1), масштаб, мавзу, Ctrl+K қидирув, юқори панел ёрлиқлари (B26, B27, B35, B36) <span class="src">irmoq_improvement_plan.md</span></li>
+<li>Рўйхат: сортировка, устун созламаси, Excel, ҳисоблагичлар, саҳифа ҳажми (B21-B25, B37, B38); Корзина (B39) <span class="src">irmoq_improvement_plan.md</span></li>
+<li>Ҳисобот: Excel, созламалар, drill-down, pivot, ҳисобланадиган кўрсаткичлар, вариантлар, диаграмма турлари (B3-B5, B31) <span class="src">irmoq_improvement_plan.md</span></li>
+<li>Конфигуратор: Monaco, форма дизайнери, ҳисобот конструктори, рол ва майдонлар муҳаррири; 1С кўринишида (1-2 босқич, 0.14.0); Tengo синтаксис ёрдамчиси (B52), веб-отладчик (B53), версиялар тарихи (B54) <span class="src">CLAUDE.md, CHANGELOG.md</span></li>
+<li>Рўйхат кўринишлари: Дерево/Плитка/панель (B79) ва менюни созлаш (B81) (0.15.0); менюни 1С тартибида (0.15.0) <span class="src">CHANGELOG.md</span></li>
+<li>Расм ва форматланган матн (B69), бўйсунувчи маълумотнома <code>owner:</code> (B70) (0.13.0) <span class="src">CHANGELOG.md</span></li>
+<li>Табель қисмига буфердан қўйиш, 5 ранг схемаси, ҳужжат тугмалари жойи (0.17.0) <span class="src">CHANGELOG.md</span></li>
+</ul>
+
+<h3>Хавфсизлик ва рол</h3>
+<ul>
+<li>Объект даражаси рол, фойдаланувчилар, қатор даражаси RLS (ҳужжат, маълумотнома, регистр, леджер, ҳисобот), майдон яшириш, TOTP, OIDC/SSO (2026-10-01...02) <span class="src">CLAUDE.md, ROADMAP.md</span></li>
+<li>API токенлар, <code>/metrics</code>, <code>slog</code> (B6, B7, 0.5.0); логин ҳимояси, скрипт вақти чегараси <span class="src">irmoq_improvement_plan.md</span></li>
+</ul>
+
+<h3>Интеграция ва 1С</h3>
+<ul>
+<li>HTTP/JSON API, OpenAPI, HTTP сервислар <code>/hs/*</code> (B8), реглам иш ва ишловлар (B28), файллар (B29), Excel бланк (B30) <span class="src">irmoq_improvement_plan.md, CHANGELOG.md 0.7.0</span></li>
+<li>1С нинг <code>1CClientBankExchange</code> форматини ўқиш (P6) <span class="src">CHANGELOG.md 0.15.0</span></li>
+<li>1С билан уланиш: 1-босқич (буфердан қўйиш, 0.17.0), 2-босқич (OData мижози <code>internal/onec</code>, <code>onec_sources</code>, <code>onec.&lt;уланиш&gt;.list/get</code>, жонли база Reliz_65.1 да синалган) - CHANGELOG "Keyingi versiya" <span class="src">onec_bux_reja_2026-12-06.md, CHANGELOG.md</span></li>
+</ul>
+
+<h3>SI ва MCP</h3>
+<ul>
+<li>SI чат (Anthropic ва OpenAI-мос протоколлар), <code>irmoq mcp</code> (stdio), ёрдамчи ва рухсат <code>system: [ai]</code> (B33, 0.9.0) <span class="src">ai_assistant.md, CHANGELOG.md</span></li>
+</ul>
+
+<h3>Йиғиш, чиқариш, Launcher</h3>
+<ul>
+<li>Универсал <code>irmoq.exe</code> (<code>run</code>, <code>pack</code>, <code>unpack</code>, <code>launcher</code>), Windows ресурслари, Go ва C компиляторсиз <code>Savdo.exe</code> йиғиш (B48, 0.8.0); <code>irmoq-build -gui</code> (native WebView2 ойна) <span class="src">CHANGELOG.md, CLAUDE.md</span></li>
+<li>Launcher: базалар рўйхати, локал тармоқ, log, systray <span class="src">CLAUDE.md</span></li>
+<li>Конфигурация базада: мижоз қатлами <code>irmoq_config_layer</code>, зиддиятлар, версиялар, экспорт/импорт (B64, 0.12.0) <span class="src">b64_konfiguratsiya_bazada_tahlil.md, CHANGELOG.md</span></li>
+<li>Мослик намуналари (<code>savdo-1.0.2-irmoq-0.14.0.db</code> ва бошқалар, 10 та) (B51d) <span class="src">irmoq_improvement_plan.md</span></li>
+</ul>
+
+<h3>Конфигурациялар (<code>configs/</code>)</h3>
+<div class="tw"><table>
+<thead><tr><th>Папка</th><th>Версия</th><th>min_platform</th><th>Эслатма</th><th>Манба</th></tr></thead>
+<tbody>
+<tr><td><code>savdo</code></td><td>1.0.2</td><td>0.13</td><td>Очиқ "Стандарт" нашр, 76 файл. <code>git status</code>: <code>app.yaml</code> ва 5 та маълумотнома ўзгартирилган (1С синхронлаш эълонлари, <code>onec_sources</code>), коммитсиз.</td><td>app.yaml, git status</td></tr>
+<tr><td><code>savdo-boshqaruv</code></td><td>(app.yaml йўқ)</td><td>-</td><td>Пуллик "Бошқарув ҳисоби" қатлами, 97 файл. Ёпиқ репо, <code>.gitignore</code> да; <code>app_edition.yaml</code> ва <code>README.md</code> бор.</td><td>.gitignore, README.md</td></tr>
+<tr><td><code>korxona</code></td><td>1.1.0</td><td>0.13</td><td>УК аналоги, 168 файл, 48 ҳужжат; коммит хабари "F1-F5". Тест: <code>api/korxona_test.go</code>.</td><td>app.yaml, git log</td></tr>
+<tr><td><code>hosting</code></td><td>1.0.0</td><td>0.13</td><td>1С хостинг ҳисоби ва сервер мониторинги, 21 файл.</td><td>app.yaml</td></tr>
+<tr><td><code>bulut</code></td><td>1.0.0</td><td>0.13</td><td>Булут 1С - аренда ва обуна, 18 файл (коммит a02a525).</td><td>app.yaml</td></tr>
+<tr><td><code>bulut_v2</code>, <code>bulut_v3</code>, <code>bulut_v4</code></td><td>2.0.0 / 3.0.0 / 4.0.0</td><td>0.14 / 0.15 / 0.17</td><td>Кузатилмайди (<code>git status</code>: <code>??</code>). v3 ва v4 да <code>migrations</code> бор; v4 да <code>ui: 1c-taxi</code> ва журнал.</td><td>app.yaml, git status</td></tr>
+</tbody></table></div>
+
+<h2 id="faol">4. Фаол режалар ва прогресс</h2>
+<div class="tw"><table>
+<thead><tr><th>Режа</th><th>Жами</th><th>Бажарилган</th><th>Жараёнда</th><th>Қолган</th><th>Манба</th></tr></thead>
+<tbody>
+<tr><td>Платформани такомиллаштириш (B-бандлар)</td><td>85 асосий банд (+21 кичик банд)</td><td>66 (чекбоксда 64 + B79, B81 журнал ва CHANGELOG бўйича)</td><td>1: B50 (кичик 4/5, B50e очиқ)</td><td>19</td><td>irmoq_improvement_plan.md, CHANGELOG.md</td></tr>
+<tr><td>1С:Бухгалтерия билан уланиш</td><td>6 босқич</td><td>2</td><td>1 (3-босқич, коммитсиз)</td><td>3 (4, 5, 6)</td><td>onec_bux_reja_2026-12-06.md, git status</td></tr>
+<tr><td>Savdo конфигурацияси</td><td>9 (1-8 ва 4a)</td><td>9</td><td>0</td><td>0</td><td>savdo_plan.md</td></tr>
+<tr><td>УК аналоги (Ф0-Ф9)</td><td>55 банд</td><td>0 (чекбоксда)</td><td>аниқланмади</td><td>55 чекбоксда; амалдаги ҳолат аниқланмади</td><td>uk_analog_reja_2026-12-02.md, configs/korxona</td></tr>
+<tr><td>УК платформа бандлари (П)</td><td>10 (П1-П7, П9-П11)</td><td>5 (П1, П6, П9, П10, П11)</td><td>0</td><td>5 (П2, П3, П4, П5, П7); П4 ва П7 қисман қопланган бўлиши мумкин - аниқланмади</td><td>uk_analog_reja_2026-12-02.md, CHANGELOG.md 0.15.0</td></tr>
+<tr><td>Китоб паттернлари таклифлари</td><td>8</td><td>4 (1, 2, 7, 8)</td><td>0</td><td>4 (3, 4, 5, 6)</td><td>irmoq_kitob_patternlari_tahlil_...html, PATTERNS.md</td></tr>
+<tr><td>Асл ROADMAP (A-F босқичлар)</td><td>6</td><td>6</td><td>0</td><td>0</td><td>ROADMAP.md</td></tr>
+</tbody></table></div>
+
+<h3>4.1. Платформа бош режаси (B-бандлар): қолган 19 банд</h3>
+<p class="src">Манба: docs/irmoq_improvement_plan.md, 5-бўлим. Тоифа: S/M - Sonnet 5.5 ҳам бажаради; L/XL - фақат Opus 5.5 ёки Fable 5.2; SEC - фақат Opus.</p>
+<div class="tw"><table>
+<thead><tr><th>Банд</th><th>Нима</th><th>Тоифа</th><th>Режадаги устуворлик</th></tr></thead>
+<tbody>
+<tr><td>B73</td><td>Email (SMTP) ва webhook хабарномалари outbox орқали (кафолатли етказиш)</td><td>M</td><td>2</td></tr>
+<tr><td>B74</td><td>Платформани янгилаш: Launcher да тугма, каналлар, имзоланган релиз, офлайн янгилаш</td><td>L</td><td>2</td></tr>
+<tr><td>B75</td><td>Фон режимида ҳисобот экспорти, "Менинг экспортларим"</td><td>M</td><td>2</td></tr>
+<tr><td>B76</td><td>Босма шакл макетининг визуал муҳаррири, ностандарт саҳифа, кўп саҳифали шакл, сервер PDF</td><td>L</td><td>2</td></tr>
+<tr><td>B77</td><td>Заҳирани текшириш (нусхадан тиклаб кўриш) ва S3 га заҳира</td><td>M</td><td>2</td></tr>
+<tr><td>B78</td><td>Конфигурация тестлари <code>irmoq test</code> ва рол/RLS тестлари</td><td>M</td><td>2</td></tr>
+<tr><td>B84</td><td>SI чатдан ҳужжат қоралама яратиш ва бўлимларга ўтиш</td><td>M</td><td>2</td></tr>
+<tr><td>B80</td><td>Конфигурация бўйича фойдаланувчи қўлланмаси (ёрдам матни, "?" тугмаси)</td><td>S</td><td>3</td></tr>
+<tr><td>B82</td><td>Tengo да HTTP мижоз (sandbox, рухсат этилган манзиллар). Алоҳида хавфсизлик қарори (§10.3) талаб қилинади</td><td>M</td><td>3</td></tr>
+<tr><td>B83</td><td>Linux ва ARM йиғмалари релиз скриптида</td><td>S</td><td>3</td></tr>
+<tr><td>B50 (B50e)</td><td>Конфигурацияни етказиб бериш: "Обновление" тугмаси, файл ёки манзилдан, <code>.exe</code> алмаштириш, қайтариш. Кичик банд a-d бажарилган</td><td>L</td><td>белгиланмаган</td></tr>
+<tr><td>B32</td><td>Базалар орасида алмашув (филиаллар): аввал дизайн ҳужжати</td><td>XL</td><td>5 (ўз ёзуви бўйича)</td></tr>
+<tr><td>B55</td><td>Ташқи контур (OneBase <code>extform</code>): мижозга хос босма шакл, ҳисобот, ишлов базага юклаш</td><td>L</td><td>белгиланмаган</td></tr>
+<tr><td>B56</td><td>Конфигуратор ичида SI ёрдамчи: тавсифдан YAML/Tengo ўзгариши, diff, тасдиқ</td><td>L</td><td>белгиланмаган</td></tr>
+<tr><td>B58</td><td>Кўп валюта (Savdo): келажак, алоҳида қарор билан</td><td>L</td><td>белгиланмаган</td></tr>
+<tr><td>B41</td><td>Пуллик нашр учун лицензия калити</td><td>SEC</td><td>белгиланмаган</td></tr>
+<tr><td>B46</td><td>Компьютер варианти лицензияси (B41 билан бирга)</td><td>SEC</td><td>белгиланмаган</td></tr>
+<tr><td>B45</td><td>Savdo онлайн (булут) варианти: бир серверда кўп мижоз базаси</td><td>XL</td><td>ПАСТ муҳимлик, Иброҳим 2026-12-01 кечиктирган</td></tr>
+<tr><td>B49</td><td>НСФО жорий этиш (B43 дизайни асосида), 17-25 соат</td><td>XL</td><td>ПАСТ муҳимлик, Иброҳим 2026-12-01 кечиктирган</td></tr>
+</tbody></table></div>
+<p class="src">Ичидаги ўтган ишлар (бажарилган деб белгиланган, масалан B48a-e, B51a-e, B64a-f) ва охирги сатр B18 ҳам бажарилган.</p>
+
+<h3>4.2. 1С:Бухгалтерия билан уланиш режаси</h3>
+<p class="src">Манба: docs/onec_bux_reja_2026-12-06.md. Талаб: 1С фойдаланувчиси маълумотни Excel орқали ўтказиб вақт йўқотмасин; фақат "1С:Бухгалтерия для Узбекистана" 65.1; барча 6 босқич бажарилади.</p>
+<ul>
+<li><span class="b ok">бажарилди</span> 1-босқич: буфердан қўйиш (Ctrl+V) - 0.17.0.</li>
+<li><span class="b ok">бажарилди</span> 2-босқич: OData мижози ва уланиш; жонли база <code>Reliz_65.1</code> билан синалган (<code>ibsrv</code> орқали; базада маълумот деярли йўқ). CHANGELOG да "Keyingi versiya" (чиқарилмаган).</li>
+<li><span class="b wip">жараёнда</span> 3-босқич: маълумотномаларни синхронлаш (<code>onec:</code> эълони, <code>POST /catalogs/{name}/onec-sync</code>). Файллар: <code>api/onec_sync.go</code> (605 қатор), <code>metadata/onec_sync.go</code> (328), 2 та тест файли; <code>configs/savdo</code> маълумотномалари <code>onec:</code> бўлими билан ўзгартирилган; ҳаммаси коммитсиз. Тестлар ўтиш-ўтмаслиги текширилмади (аниқланмади).</li>
+<li><span class="b todo">кутилмоқда</span> 4-босқич: "1С дан тўлдириш" (<code>based_on: onec</code>, 3 сиёсат: auto, ask, sync; Savdo намуналари: Реализация, Поступление, қайтаришлар, ПКО, РКО, банк ҳужжатлари).</li>
+<li><span class="b todo">кутилмоқда</span> 5-босқич: 1С кенгайтмаси (HTTP сервис <code>irmoq</code>); фақат 4-босқич OData етмаганда ва <code>Reliz_65.1</code> га ўрнатишдан олдин алоҳида айтилади.</li>
+<li><span class="b todo">кутилмоқда</span> 6-босқич: фойдаланувчи йўриқномаси, <code>schema/AGENTS.md</code> андозаси, CHANGELOG, версия.</li>
+</ul>
+<p>Тўсиқ: синов базасида 3-4-босқичларни жонли текшириш учун маълумот йўқ (Номенклатура 2 гуруҳ, Контрагентлар 0, ҳужжатлар 0) - 1С да синов маълумоти керак.</p>
+
+<h3>4.3. Савдо режаси</h3>
+<p>Барча 8 босқич ва 4a бажарилган (1-FIFO, 2-пул, 3-омбор, 4-константалар, 4a-менюлар, 5-ҳисобот, 6-буюртмалар, 7-Excel импорт, 8-кетма-кетликни тиклаш). Қолган иш йўқ. "Очиқ саволлар": ҚҚС (B42 да ёпилган), бир нечта ташкилот (УК режасида С1 - ечилган), валюта (B58 - очиқ). <span class="src">savdo_plan.md, irmoq_improvement_plan.md</span></p>
+
+<h3>4.4. УК аналоги режаси (Ф0-Ф9, 55 банд)</h3>
+<p class="src">Манба: uk_analog_reja_2026-12-02.md, uk_stages/, configs/korxona.</p>
+<div class="tw"><table>
+<thead><tr><th>Босқич</th><th>Банд сони</th><th>Мазмуни</th><th>Ҳолат</th></tr></thead>
+<tbody>
+<tr><td>Ф0 Пойдевор</td><td>4</td><td>П9 миграция, П10 ҳужжат ҳаволаси, <code>Organizations</code>, ташкилот бўйича RLS</td><td>П9, П10 платформада қурилган (0.15.0); 0.3-0.4 аниқланмади</td></tr>
+<tr><td>Ф1 Савдо ва омбор</td><td>12</td><td>характеристика, бирликлар, нарх турлари, ҳисоб-китоблар, даромад-харажат, омбор ҳужжатлари, хизмат акти, қўшимча харажатлар, серия, штрих-код</td><td><code>configs/korxona</code> да мос ҳужжат ва регистрлар бор; тўлиқлик аниқланмади</td></tr>
+<tr><td>Ф2 Пул</td><td>9</td><td>валюта, банк, П6, тўлов топшириқномаси, подотчёт, тўлов календари, кредит, курс фарқи, эквайринг</td><td>Конфигурацияда ҳужжатлар бор; аниқланмади</td></tr>
+<tr><td>Ф3 Асосий воситалар ва молия</td><td>7</td><td>АВ, амортизация, қўлда проводка, солиқ, ой ёпилиши, бошқарув ҳисоботлари</td><td>Конфигурацияда ҳужжатлар бор; аниқланмади</td></tr>
+<tr><td>Ф4 Кадрлар ва иш ҳақи</td><td>5</td><td>ходимлар, табель, ҳисоблаш, ведомост, тақсимлаш</td><td>Конфигурацияда ҳужжатлар бор; аниқланмади</td></tr>
+<tr><td>Ф5 Ишлаб чиқариш</td><td>5</td><td>BOM, буюртма, ишлаб чиқариш, таннарх, ишбай</td><td>Конфигурацияда ҳужжатлар бор; аниқланмади</td></tr>
+<tr><td>Ф6 Чакана савдо</td><td>4</td><td>кассир иш жойи (П3), POS, чегирма ва бонус, ускуна агенти (П2)</td><td><code>pos_receipt</code>, <code>shift_report</code>, <code>loyalty_cards</code> бор; П2, П3 платформада йўқ</td></tr>
+<tr><td>Ф7 Интеграциялар</td><td>4</td><td>ЭСФ, Асл белгиси, банк API, МБ курси</td><td><code>processors/esf_didox.yaml</code>, <code>cbu_rates.yaml</code>, <code>marking_codes</code> бор; аниқланмади</td></tr>
+<tr><td>Ф8 CRM ва иш/таъмир</td><td>3</td><td>мижоз алоқалари, иш буюртмаси, бизнес-жараён (П4)</td><td><code>crm_interaction</code>, <code>work_order</code>, <code>tasks/approval_task</code> бор; аниқланмади</td></tr>
+<tr><td>Ф9 Филиаллар</td><td>2</td><td>ташкилотлар орасида ўтказиш, алмашув (П5 / B32)</td><td><code>intercompany_transfer</code> бор; П5 очиқ</td></tr>
+</tbody></table></div>
+<p>Бу жадвалдаги "бор" ёзувлари <code>configs/korxona</code> папкасидаги файл номларига асосланган; уларнинг тўлиқ ишлаши тасдиқланмаган. Коммит хабари фақат "F1-F5" дейди (<code>git log a02a525</code>).</p>
+
+<h2 id="qolgan">5. Қолган иш: ягона рўйхат, устуворлик бўйича</h2>
+<p>Белги: <span class="b warn">қарор керак</span> - ишни бошлашдан олдин эгасининг қарори кутилади; <span class="b todo">қарорсиз</span> - бошлаш мумкин.</p>
+
+<h3>5.1. Манбаларда устуворлиги кўрсатилган</h3>
+<div class="tw"><table>
+<thead><tr><th>#</th><th>Банд</th><th>Устуворлик (манба сўзи)</th><th>Қарор</th><th>Манба</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>1С босқич 3: синхронлашни тугатиш, тест, коммит, чиқариш</td><td>жорий иш (режа 6 босқичнинг кейингиси)</td><td><span class="b todo">қарорсиз</span></td><td>onec_bux_reja_2026-12-06.md</td></tr>
+<tr><td>2</td><td>1С босқич 4: "1С дан тўлдириш"</td><td>режада кейинги, 3 га боғлиқ</td><td><span class="b warn">қарор керак</span>: жонли синов учун 1С да синов маълумоти</td><td>onec_bux_reja_2026-12-06.md</td></tr>
+<tr><td>3</td><td>B73 Email/webhook (outbox), B74 янгилаш, B75 фон экспорт, B76 босма макет муҳаррири, B77 заҳира текшируви, B78 <code>irmoq test</code>, B84 SI қоралама</td><td>"ustuvorlik 2"</td><td><span class="b todo">қарорсиз</span> (B73: паттернлар таҳлили - "биринчи Telegram/webhook талабини кутиш" тавсияси, яъни талаб келгунча кутиш)</td><td>irmoq_improvement_plan.md, irmoq_kitob_patternlari_tahlil_...html</td></tr>
+<tr><td>4</td><td>B80 қўлланма, B82 Tengo HTTP мижоз, B83 Linux/ARM</td><td>"ustuvorlik 3"</td><td>B82 <span class="b warn">қарор керак</span> (хавфсизлик §10.3); B80, B83 <span class="b todo">қарорсиз</span></td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>5</td><td>B32 базалар орасида алмашув</td><td>"ustuvorlik 5; katta - avval dizayn hujjati"</td><td><span class="b warn">қарор керак</span> (аввал дизайн)</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>6</td><td>B45 булут варианти, B49 НСФО жорий этиш</td><td>"PAST MUHIMLIK" (Иброҳим, кечиктирган)</td><td><span class="b warn">қарор керак</span> (қўйидаги 6-бўлим)</td><td>irmoq_improvement_plan.md</td></tr>
+</tbody></table></div>
+
+<h3>5.2. Устуворлик белгиланмаган</h3>
+<div class="tw"><table>
+<thead><tr><th>Банд</th><th>Қарор</th><th>Манба</th></tr></thead>
+<tbody>
+<tr><td>1С босқич 5 (1С кенгайтмаси), босқич 6 (йўриқнома, релиз)</td><td>5-босқичдан олдин алоҳида айтилади</td><td>onec_bux_reja_2026-12-06.md</td></tr>
+<tr><td>B50e: "Обновление" тугмаси (етказиш)</td><td><span class="b warn">қарор керак</span> (пуллик нашр лицензияси B41/B46 билан боғлиқ)</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>B55 ташқи контур, B56 Конфигуратор ичида SI</td><td><span class="b todo">қарорсиз</span> (режада қарор белгиси йўқ)</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>B58 кўп валюта</td><td><span class="b warn">қарор керак</span> ("alohida qaror bilan")</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>B41, B46 лицензия</td><td><span class="b warn">қарор керак</span> (қандай ҳимоялаш)</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>УК режаси: Ф0.3-0.4, Ф1.8 дан Ф9 гача, хусусан П2, П3, П4, П5, П7</td><td>С3, С5, С6 қарорлари керак</td><td>uk_analog_reja_2026-12-02.md</td></tr>
+<tr><td>Паттерн таклифи 3 (тузатувчи ҳужжат), 4 (outbox), 5 (банк кўчирмаси: ноаниқ тўловлар буфери), 6 (валюта жуфти)</td><td>3: <span class="b todo">қарорсиз</span> (конфигурация иши, ~3 соат); 4: кутиш тавсия этилган; 5: <span class="b warn">қарор керак</span> (қайси банк); 6: B58 ичида</td><td>irmoq_kitob_patternlari_tahlil_...html</td></tr>
+<tr><td>SI: чат қоралама, streaming, кунлик токен чегараси, чат аудити, <code>ai.ask</code>, MCP ёзиш асбоблари</td><td>B84 орқали қисман; қолгани белгиланмаган</td><td>ai_assistant.md</td></tr>
+<tr><td>Миграция: тип ўзгартириш SQLite да қайта қуриш билан қурилган; CHECK/индекс ўзгаришлари кўрилмайди</td><td>Аниқланмади: режалаштирилган банд йўқ</td><td>CLAUDE.md</td></tr>
+<tr><td>Қўшимча: RLS қамровидан ташқари жойлар (леджер баланси, сўров тили), maydon маскалаш</td><td>Белгиланмаган</td><td>CLAUDE.md</td></tr>
+</tbody></table></div>
+
+<h2 id="qarorlar">6. Эгасининг қарорини кутаётган саволлар</h2>
+<div class="tw"><table>
+<thead><tr><th>#</th><th>Савол</th><th>Манбадаги вариантлар</th><th>Манба файл</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Лицензия калити (B41, B46): пуллик нашрни қандай ҳимоялаш?</td><td>фақат алоҳида дастур; ёки калит текшируви; компьютер варианти: доимий лицензия + йиллик янгилаш обунаси, калит компьютерга боғланади, офлайн текширилади</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>2</td><td>УК режаси С3: нашрларга бўлиш</td><td>Стандарт (бепул): Ф1, Ф2 оператив қисми; пуллик "Бошқарув ҳисоби": проводкалар, ой ёпилиши, Ф3; пуллик модуллар: Ф4, Ф5, Ф6, Ф7</td><td>uk_analog_reja_2026-12-02.md</td></tr>
+<tr><td>3</td><td>УК режаси С5: ЭСФ провайдери</td><td>Didox / Faktura.uz / иккаласи (API ҳужжатлари ва шартномага боғлиқ)</td><td>uk_analog_reja_2026-12-02.md</td></tr>
+<tr><td>4</td><td>УК режаси С6: ташқи HTTP (CLAUDE.md §10.3)</td><td>Ф2 охиригача очиш керак. Ишловларда <code>http.get/post</code> 0.15.0 да қурилган; қарорнинг расмий ёпилиши режада белгиланмаган (зиддият, 9-бўлим)</td><td>uk_analog_reja_2026-12-02.md, CHANGELOG.md</td></tr>
+<tr><td>5</td><td>B49 НСФО жорий этиш: қатлам жойи, mapping жадвалини бухгалтер текширади, муддат</td><td>Иброҳим қарори кутилади; 17-25 соат</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>6</td><td>B45 булут варианти</td><td>тариф: Базавий 1/1, Стандарт 2/2, Проф 10/5 (база ва фойдаланувчи); обуна тугаса - фақат ўқиш; Иброҳим кечиктирган</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>7</td><td>B58 кўп валюта: қурилсинми?</td><td>"KELAJAK, alohida qaror bilan"; паттерн таклиф 6 билан бирга</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>8</td><td>B32 алмашув: дизайн ҳужжатини бошлаш</td><td>"avval dizayn hujjati"</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>9</td><td>B82 Tengo HTTP мижоз: хавфсизлик қарори</td><td>ruxsat етилган манзиллар, вақт чегараси; §10.3</td><td>irmoq_improvement_plan.md</td></tr>
+<tr><td>10</td><td>Паттерн таклифи 5: банк кўчирмаси - қайси банк формати биринчи, ҳақиқий файл намуналари борми?</td><td>1С <code>1CClientBankExchange</code> формати (P6) қурилган; банк-ўзига хос ўқувчилар - очиқ</td><td>irmoq_kitob_patternlari_tahlil_...html, CHANGELOG.md</td></tr>
+<tr><td>11</td><td>Паттерн таклифи 4 (outbox): ҳозир қурилсинми?</td><td>тавсия: биринчи Telegram/webhook талабини кутиш</td><td>irmoq_kitob_patternlari_tahlil_...html</td></tr>
+<tr><td>12</td><td>1С 5-босқич: <code>IRMOQ_Коннектор</code> кенгайтмасини <code>Reliz_65.1</code> га ўрнатишга рухсат</td><td>ўрнатишдан олдин алоҳида айтилади; OData етарли бўлса қурилмайди</td><td>onec_bux_reja_2026-12-06.md</td></tr>
+<tr><td>13</td><td>1С 3-4-босқичларни жонли текшириш: 1С базасига синов маълумоти (товар, контрагент, реализация) киритиш</td><td>1С фойдаланувчиси қадами</td><td>onec_bux_reja_2026-12-06.md</td></tr>
+<tr><td>14</td><td>Узлуксиз рақамлашда бекор қилиш ҳужжатлари қоидаси</td><td>"alohida qaror" (CLAUDE.md, ROADMAP.md)</td><td>ROADMAP.md</td></tr>
+<tr><td>15</td><td>Очиқ қарорлар (ROADMAP.md 8-қатор): ҳостингдаги йиғиш ("IRMOQ Cloud"), FDW (§11), HTTP интеграциялар (§10.3), тақсимланган синхронизация</td><td>дизайн/ёзув даражасида</td><td>ROADMAP.md</td></tr>
+</tbody></table></div>
+<p>Ёпилган қарорлар (маълумот учун): УК С1, С2, С4 вариант (а) 2026-12-06; <code>irmoq_improvement_plan.md</code>: B64 вариант V, B40 икки нашр; 1С режаси 2026-12-06 қарорлари (мақсад - платформа имконияти, 3 сиёсат, ҳужжатлар рўйхати, тугма орқали синхронлаш).</p>
+
+<h2 id="xatar">7. Маълум чекловлар ва хатарлар</h2>
+<div class="tw"><table>
+<thead><tr><th>Чеклов / хатар</th><th>Манба</th></tr></thead>
+<tbody>
+<tr><td>Linux/macOS учун native ойна йўқ; <code>-gui</code> фақат Windows ва C компилятор талаб қилади</td><td>ROADMAP.md, CLAUDE.md</td></tr>
+<tr><td>SQLite да жамлама ёзуви Post ни секинлаштиради (~3.5 баравар, 9 мс)</td><td>ROADMAP.md, CLAUDE.md</td></tr>
+<tr><td>P9 маълумот миграцияси фақат йиғилган дастурда (SQLite); <code>irmoq run</code> ва PostgreSQL да бажарилмайди</td><td>CHANGELOG.md 0.15.0</td></tr>
+<tr><td>P10 "ҳар қандай ҳужжат" ҳаволаси фақат жамғарувчи регистр майдонида</td><td>CHANGELOG.md 0.15.0</td></tr>
+<tr><td>P1 ташқи HTTP фақат ишловларда, ўтказиш скриптида йўқ; ҳужжатлаштирилган домен рўйхати <code>http_allowed_domains</code></td><td>CHANGELOG.md 0.15.0</td></tr>
+<tr><td>Сақлаш формати 1-2 бўлган (пилотдан олдинги) базалар қўллаб-қувватланмайди; PostgreSQL сервер режимида формат белгиси ва қадамлари йўқ</td><td>irmoq_improvement_plan.md (B51a), CLAUDE.md</td></tr>
+<tr><td>Платформа мижоз базасини очиши шарт: <code>min_platform</code>, мослик намуналари, AGENTS.md 18-19 қоидалари; релизда мослик намунасини қўшиш мажбурий (0.8.0 да ўтказиб юборилган)</td><td>CLAUDE.md (B51), AGENTS.md</td></tr>
+<tr><td>SI: ҳақиқий провайдер калити билан синов ўтказилмаган, фақат сохта серверлар; Anthropic Go SDK дастур ҳажмини 27 дан 36 МБ гача оширган; учинчи томон Anthropic-мос манзиллар синалмаган</td><td>CLAUDE.md (B33)</td></tr>
+<tr><td>Windows хизматини ҳақиқий ўрнатиш администратор ҳуқуқи билан Иброҳим томонидан текширилиши керак</td><td>CLAUDE.md (B68)</td></tr>
+<tr><td>Пуллик нашр <code>savdo-boshqaruv</code> ёпиқ репода; лицензия ҳимояси (B41/B46) йўқ</td><td>.gitignore, configs/savdo-boshqaruv/README.md, irmoq_improvement_plan.md</td></tr>
+<tr><td>Кросс-ревью: Codex ўрнатилмаган, иккинчи агент ишлари ревьюсиз қабул қилинган</td><td>CLAUDE.md (12-06)</td></tr>
+<tr><td>Иккинчи агент ёзган <code>configs/korxona</code> C2(a) қарорига кўра кейинчалик Savdo 2.0 га бирлаштирилиши керак (алоҳида маҳсулот бўлиб қолмаслиги учун)</td><td>CLAUDE.md, uk_analog_reja_2026-12-02.md</td></tr>
+<tr><td>Ишчи дарахтда коммитсиз ўзгаришлар: 1С 3-босқич, Savdo маълумотнома ўзгаришлари, <code>bulut_v2-v4</code>, <code>00 FINSOFT_logo/</code>, <code>*.exe~</code> нусхалар; йўқолиш хатари</td><td>git status</td></tr>
+<tr><td>1С синов базасида маълумот деярли йўқ; OData фақат ўқиш (1С га ёзилмайди); IIS эълони администратор ҳуқуқини талаб қилади</td><td>onec_bux_reja_2026-12-06.md</td></tr>
+<tr><td>УК режаси хатарлари: <code>org</code> ва ҳисоб-китоб ўлчовлари миграцияси, регистр ҳажми, ой ёпилиши мураккаблиги, солиқ ставкалари, ОФД/ЭСФ API ўзгариши, ҳажм (Ф1-Ф9 - бир неча ой)</td><td>uk_analog_reja_2026-12-02.md, 9-бўлим</td></tr>
+<tr><td>Муҳит: C: диски тўлган бўлиши мумкин (<code>GOCACHE</code> E:\ га); Windows да Temp тозалагичи вақтинчалик папкаларни ўчирган ҳоллар</td><td>CLAUDE.md</td></tr>
+</tbody></table></div>
+
+<h2 id="tavsiya">8. Ягона манба бўйича таклиф</h2>
+<p><b>Бу таклиф, бажарилган ўзгариш эмас.</b> Ҳозир ҳолат 3-4 жойга тарқалган: чекбоксда ҳолат (B79, B81, УК режаси) ҳақиқатдан орқада, иккита бир хил ROADMAP.md, иккита таққослаш HTML.</p>
+<ol>
+<li><b>Асосий иш режаси:</b> <code>docs/irmoq_improvement_plan.md</code> қолсин. Таклиф: B79, B81 чекбоксини <code>[x]</code> қилиш; журналга 0.15.0, 0.16.0, 0.17.0 ва 1С 1-2 босқич қаторларини қўшиш; B50 учун "a-d бажарилган, e очиқ" ёзув.</li>
+<li><b>Алоҳида соҳа режалари:</b> <code>onec_bux_reja_2026-12-06.md</code> (1С) ва <code>uk_analog_reja_2026-12-02.md</code> (УК) қолсин; 3-босқич ва УК чекбокслари ҳақиқий ҳолатга мослаштирилсин (УК учун <code>configs/korxona</code> бўйича сверка керак).</li>
+<li><b>Ҳолат кўрсаткичи:</b> шу ҳужжат (<code>irmoq_asosiy_bosh_reja.html</code>) - ўқиш учун умумий кўриниш; <code>docs/bosh_reja_irmoqdev.html</code> тарихий деб белгиланса бўлади (у ўз ичида 0.15.0 ҳолатини кўрсатади).</li>
+<li><b>Тарихий деб белгилаш таклифи:</b> илдиз <code>ROADMAP.md</code> (2026-10-02), <code>posting_engine_design.md</code>, <code>register_balances_analysis.*</code>, <code>onebase_irmoq_taqqoslash.html</code> (эски), <code>savdo_vaqt_token_bahosi_*.html</code>, <code>irmoq_yoriqnoma_*.html</code>.</li>
+<li><b>Нусха:</b> <code>docs/ROADMAP.md</code> илдиз файлнинг айнан нусхаси ва git да йўқ - ёки ўчириш, ёки илдиздагини <code>docs/</code> га кўчириш (бири қолсин).</li>
+<li><b>Эскирган сарлавҳалар:</b> <code>savdo_plan.md</code>, <code>b64_...md</code>, <code>query_language.md</code>, <code>query_examples.md</code> бошидаги "Holat" қаторини ҳақиқий ҳолатга ўзгартириш (кичик тузатиш).</li>
+<li>CHANGELOG "Keyingi versiya" бўлимига 1С 3-босқич ишларини, у тугаганда, қўшиш.</li>
+</ol>
+
+<h2 id="konflikt">9. Топилган зиддиятлар ва аниқланмаган фактлар</h2>
+<h3>Зиддиятлар</h3>
+<div class="tw"><table>
+<thead><tr><th>#</th><th>Зиддият</th><th>Манбалар</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>B79 ва B81: режада чекбокс <code>[ ]</code> (190, 192-қаторлар), журнал охирги қатори ва CHANGELOG 0.15.0 да бажарилган. Шу сабабли жами "64 бажарилган" эмас "66"</td><td>irmoq_improvement_plan.md, CHANGELOG.md</td></tr>
+<tr><td>2</td><td><code>bosh_reja_irmoqdev.html</code>: 68/74 банд, охирги версия 0.15.0; ҳозирги режа: 85 банд (B75-B84 қўшилган), версия 0.17.0</td><td>bosh_reja_irmoqdev.html, irmoq_improvement_plan.md</td></tr>
+<tr><td>3</td><td>1С режаси 3-босқич чекбоксси <code>[ ]</code>, амалда код ва тест файллари бор (коммитсиз)</td><td>onec_bux_reja_2026-12-06.md, git status</td></tr>
+<tr><td>4</td><td>УК режаси: ҳамма банд <code>[ ]</code>, лекин П1, П6, П9, П10, П11 қурилган ва <code>configs/korxona</code> мавжуд (коммит "F1-F5")</td><td>uk_analog_reja_2026-12-02.md, CHANGELOG.md, git log</td></tr>
+<tr><td>5</td><td>УК режаси 10-бўлим: С6 (ташқи HTTP) "иккинчи агент ёзган <code>http_client.go</code> кўриб чиқилганда ҳал қилинади"; кўриб чиқиш 2026-12-06 да ўтган ва П1 0.15.0 да чиқарилган, лекин С6 режада очиқ. Яна B82 (Tengo HTTP мижоз) режада очиқ, П1 билан кесишади</td><td>uk_analog_reja_2026-12-02.md, CHANGELOG.md, irmoq_improvement_plan.md</td></tr>
+<tr><td>6</td><td>Икки бир хил <code>ROADMAP.md</code> (илдиз ва <code>docs/</code>)</td><td>diff</td></tr>
+<tr><td>7</td><td>Икки таққослаш: <code>onebase_irmoq_taqqoslash.html</code> (65 имконият, 72%) ва <code>..._0843.html</code> (69, 71%) - кейингиси ўрнини босади</td><td>иккала файл</td></tr>
+<tr><td>8</td><td><code>b64_...md</code> "qaror kutilmoqda", амалда B64 бажарилган (0.12.0)</td><td>b64_...md, CHANGELOG.md</td></tr>
+<tr><td>9</td><td><code>savdo_plan.md</code> "Kamchiliklar" рўйхатлари (масалан, буюртмани ёпиш, <code>created_at</code> UTC) кейин тузатилган</td><td>savdo_plan.md, irmoq_improvement_plan.md (S1-S4, O1)</td></tr>
+<tr><td>10</td><td>Режада B48 "0.7.0 дан кейин бошланади", CHANGELOG да B48 0.8.0 бўлимида; йўриқнома 0.7.0 ни кўрсатади</td><td>irmoq_improvement_plan.md, CHANGELOG.md</td></tr>
+<tr><td>11</td><td>Илдиз <code>ROADMAP.md</code> қолган иш жадвалидаги "Миграция" ва "Аудит" қаторлари кейин қурилган (B50, B51, B64)</td><td>ROADMAP.md, CHANGELOG.md</td></tr>
+</tbody></table></div>
+
+<h3>Аниқланмаган фактлар</h3>
+<ul>
+<li>1С 3-босқич тестлари ўтиш-ўтмаслиги (бажарилмаган, текширилмаган).</li>
+<li>УК режаси Ф0-Ф9 бандларидан қайси бири <code>configs/korxona</code> да тўлиқ бажарилган (коммит хабари "F1-F5" деб ёзган).</li>
+<li>УК П4 (бизнес-жараён) ва П7 (ташкилот бўйича RLS) платформада тўлиқ қопланганми (B71 маршрут ва мавжуд RLS қисман ёпиши мумкин).</li>
+<li>GitHub да охирги юкланган версия: <code>origin/main</code> маҳаллий ҳавола йўқ; <code>git ls-remote</code> да охирги кўринган тег <code>v0.9.0</code> (чиқиш алфавит тартибида), 0.17.0 юкланганми - аниқланмади.</li>
+<li><code>bulut</code>, <code>hosting</code> конфигурациялари учун режа ҳужжати.</li>
+<li><code>irmoq_biznes_tahlil_*.html</code> даги қарор қабул қилинган-қилинмагани.</li>
+<li><code>qollanma_yangi_dastur.*</code> версияси бугунги платформага мослиги.</li>
+<li>Тест ва ишлаш: ҳужжатлардаги "testlar toza" каби даъволар қайта ишга туширилмади.</li>
+</ul>
+
+<p class="src">Ҳужжат 2026-12-07 ҳолатини акс эттиради. Янгилаш учун энг ишончли тартиб: <code>irmoq_improvement_plan.md</code> журнали, <code>CHANGELOG.md</code>, <code>git status</code>.</p>
+</main>
+</body>
+</html>

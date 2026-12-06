@@ -71,7 +71,7 @@ func runFieldPattern(t *testing.T, ts *httptest.Server, store *storage.Engine) {
 	}
 	// Eski baza: formatga mos kelmaydigan qiymat (format qo'shilishidan oldin yozilgan) o'qiladi.
 	if err := (*store).Insert(context.Background(), storage.Record{Table: postgres.CatalogTable("Counterparties"), ID: "01a23190-0000-7000-8000-000000000001",
-		Fields: map[string]any{"title": "Eski", "tin": "1", "pinfl": "", "phone": "", "address": ""}}); err != nil {
+		Fields: map[string]any{"title": "Eski", "tin": "1", "pinfl": "", "phone": "", "address": "", "onec_id": ""}}); err != nil {
 		t.Fatal(err)
 	}
 	if resp, b := doJSON(t, http.MethodGet, cps+"/01a23190-0000-7000-8000-000000000001", nil); resp.StatusCode != http.StatusOK || b["tin"] != "1" {

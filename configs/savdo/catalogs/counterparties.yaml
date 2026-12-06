@@ -37,11 +37,30 @@ attributes:
     optional: true
     multiline: true
 # Ноёблик (IRMOQ 0.12+, B66): бир ИНН ёки ПИНФЛ икки контрагентда бўлмайди; бўш қиймат такрорланиши мумкин.
+  # 1C bilan sinxronlash kaliti (2026-12-07): 1C elementining Ref_Key (GUID), qo'lda yaratilganda bo'sh.
+  - name: onec_id
+    id: cp-onec-id
+    synonyms: {ru: "Идентификатор 1С", uz-Cyrl: "1С идентификатори", uz-Latn: "1C identifikatori", en: "1C ID"}
+    type: string
+    length: 36
+    optional: true
 indexes:
   - {fields: [tin], unique: true}
+  - {fields: [onec_id], unique: true}
   - {fields: [pinfl], unique: true}
 order_by: [title]
 form:
   groups:
     - {title: "", fields: [title, tin, pinfl], columns: 2}
     - {title: "", fields: [phone, address], columns: 1, page: "Контакты"}
+    - {title: "", fields: [onec_id], columns: 1, page: "1С"}
+onec:
+  source: buh
+  object: Catalog_Контрагенты
+  key: onec_id
+  filter: "IsFolder eq false"
+  fields:
+    title: Description
+    tin: ИНН
+    pinfl: ПИНФЛ
+  match: [tin, pinfl]

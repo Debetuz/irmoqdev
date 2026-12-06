@@ -18,7 +18,21 @@ Yangi:
 - API: `GET/PUT /api/v1/onec/sources[/{name}]`, `POST /api/v1/onec/sources/{name}/check` (admin); xato kodlari
   `onec_not_configured`, `onec_error`. Paket `internal/onec`.
 
+- 1C bilan ulanish, 3-bosqich: ma'lumotnomani 1C bilan sinxronlash - sxemada e'lon qilinadi (`onec:` bo'limi:
+  `source`, `object`, `key`, `filter`, `groups`, `fields` - oddiy xossa, `{ref: X_Key}` havola, `{value, map}`
+  qiymatlar jadvali; `match`). Ro'yxat sahifasida "Синхронизировать с 1С": avval "Проверить" (hech narsa
+  yozilmaydi), keyin sinxronlash. Moslash avval 1C `Ref_Key` (kalit maydon, noyob indeks), keyin `match`
+  maydonlari bo'yicha; havola qilingan ma'lumotnomalar avval va hammasi bitta tranzaksiyada; 1C guruhlari ->
+  ierarxiya; 1C'dagi o'chirish belgisi IRMOQ'ga o'tadi; o'zgarmagan element qayta yozilmaydi. Yaroqsiz qiymat
+  (uzunlik, pattern, topilmagan havola, band noyob qiymat) butun ishni to'xtatmaydi - element o'tkazib
+  yuboriladi, sababi hisobotda. API: `POST /api/v1/catalogs/{name}/onec-sync {dry_run?}` (yozish huquqi bilan,
+  qator cheklovi bor foydalanuvchiga yo'q). 1C'ga hech narsa yozilmaydi.
+- Savdo: Units, Items, Counterparties, Warehouses, Contracts - `onec_id` maydoni va 1C:Бухгалтерия (Узбекистан)
+  bilan sinxronlash e'loni; `app.yaml` da `onec_sources: [buh]`.
+
 Tuzatildi:
+- 1C OData so'rovida bo'sh joy "+" bilan kodlanardi: 1C uni bo'sh joy deb o'qimaydi va `$filter` jimgina
+  noto'g'ri natija beradi (masalan "IsFolder eq false" bilan elementlar o'rniga guruhlar). Endi "%20".
 - `.alert.ok` uslubi yo'q edi ("Muvaffaqiyatli" xabarlari rangsiz chiqardi, masalan SI sozlamasi sinovida).
 
 ## 0.17.0 (2026-12-06)

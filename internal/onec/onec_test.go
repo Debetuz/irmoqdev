@@ -157,6 +157,10 @@ func TestList_Paging(t *testing.T) {
 	if len(*calls) != 3 || !strings.Contains((*calls)[1], "%24skip=500") || !strings.Contains((*calls)[0], "%24orderby=Ref_Key") {
 		t.Errorf("so'rovlar = %v", *calls)
 	}
+	// Bo'sh joy %20 bilan: 1C "+"ni bo'sh joy deb o'qimaydi va filtrni jimgina noto'g'ri bajaradi.
+	if q := (*calls)[0]; !strings.Contains(q, "DeletionMark%20eq%20false") || strings.Contains(q, "+") {
+		t.Errorf("filtr kodlanishi: %s", q)
+	}
 	// Top bilan: 700 ta (2 sahifa).
 	rows, err = c.List(context.Background(), "Catalog_Номенклатура", ListOptions{All: true, Top: 700})
 	if err != nil || len(rows) != 700 {

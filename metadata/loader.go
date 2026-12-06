@@ -80,6 +80,8 @@ type rawCatalog struct {
 	BeforeWrite string `yaml:"before_write"`
 	// Owner — bo'ysunuvchi ma'lumotnoma egasi (B70): "Counterparties" yoki "Catalog.Counterparties".
 	Owner string `yaml:"owner"`
+	// OneC — 1C bilan sinxronlash (2026-12-07), qarang onec_sync.go.
+	OneC *rawOneCSync `yaml:"onec"`
 }
 
 // rawForm — `form:` bo'limi (Catalog/Document, 2026-09-18, "Forma dizayneri").
@@ -921,6 +923,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	// (metadata uni import qila olmaydi — qarang report_query.go).
 	checkDefaultConstants(el, reg, fileOf)
 	linkJournals(el, reg, fileOf)
+	linkOneCSync(el, reg, fileOf)
 	linkScheduledJobs(el, reg, fileOf)
 	linkUpdateHandlers(el, reg, fileOf)
 	applyAppEdition(el, reg, fileOf)
@@ -1187,6 +1190,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
 	c.BeforeWrite = checkHookScript(el, "before_write", rc.BeforeWrite)
+	c.OneC = parseOneCSync(el, "Catalog."+rc.Name, rc.OneC)
 	return c
 }
 

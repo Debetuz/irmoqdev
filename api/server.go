@@ -241,6 +241,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/import/parse", s.withAuth(s.handleImportParse))
 	mux.HandleFunc("POST /api/v1/import/bank-statement", s.withAuth(s.handleBankStatementImport))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}/import", s.withAuth(s.handleCatalogImport))
+	mux.HandleFunc("POST /api/v1/catalogs/{name}/onec-sync", s.withAuth(s.handleCatalogOneCSync)) // 2026-12-07, 1C bilan sinxronlash
 	mux.HandleFunc("POST /api/v1/documents/{name}/import-rows", s.withAuth(s.handleDocumentImportRows))
 	mux.HandleFunc("POST /api/v1/info-registers/{name}/import", s.withAuth(s.handleInfoRegisterImport))
 	mux.HandleFunc("POST /api/v1/repost", s.withAuth(s.handleRepost))
@@ -362,6 +363,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
 	"POST /api/v1/import/parse  (xlsx/CSV fayl -> matn jadvali)",
 	"POST /api/v1/catalogs/{name}/import  {rows, key?, dry_run?}",
+	"POST /api/v1/catalogs/{name}/onec-sync  {dry_run?}",
 	"POST /api/v1/documents/{name}/import-rows  {section, rows}",
 	"POST /api/v1/repost  {from?, continue?} — hujjatlarni qayta o'tkazish (FIFO tannarx; faqat admin)",
 	"*    /hs/{servis}/{yo'l}   (HTTP servislar: kind: http_service, Tengo ishlovchi)",

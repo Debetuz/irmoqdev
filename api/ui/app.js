@@ -1936,7 +1936,8 @@ async function catalogList(name) {
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return catalogList(name); } // sahifa bo'shab qoldi
   const rows = pageRows(all);
   const hierCols = cat.hierarchical ? cat.fields.filter((f) => f.name !== "is_group" && f.name !== "parent") : cat.fields;
-  const cols = hierCols.map((f) => fieldCol(f, refs));
+  // 1C GUID (onec: kaliti, 2026-12-07) ro'yxatda ko'rsatilmaydi - formada bor.
+  const cols = hierCols.filter((f) => f.name !== cat.onec_key).map((f) => fieldCol(f, refs));
   if (cat.hierarchical) {
     cols.unshift({ label: "", value: (r) => (r.is_group ? h("span", { class: "folder", title: t("catalog.group") }, "📁") : "") });
     cols.push({ label: "", pos: "end", value: (r) => (r.is_group ? h("a", { href: `#/catalog/${enc(name)}/${enc(r.id)}`, class: "small" }, "✎") : "") });
@@ -1992,7 +1993,7 @@ async function catalogList(name) {
   }
   if (mode === "tree") content = h("div", { class: "tree-layout" }, groupTree(name, pkey, groups, curGroup, enterGroup), content);
   return h("div", null,
-    pageHead(lbl(cat), t("catalog.kicker"), cat.fields.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), viewModeSwitch(pkey, modes, mode), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
+    pageHead(lbl(cat), t("catalog.kicker"), cat.fields.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), viewModeSwitch(pkey, modes, mode), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), onecSyncButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
     crumbs,
     content);
 }
@@ -2238,6 +2239,56 @@ function catalogImportButton(cat) {
       });
     },
   }, t("import.from_excel"));
+}
+
+// onecSyncButton - 1C bilan sinxronlash (2026-12-07, onec: e'loni): avval tekshirish (dry_run, hech narsa
+// yozilmaydi), keyin sinxronlash. Natija - har ma'lumotnoma bo'yicha sonlar va o'tkazib yuborilganlar sababi.
+function onecSyncButton(cat) {
+  if (!cat.onec) return null;
+  return h("button", {
+    type: "button", class: "btn",
+    onclick: () => {
+      const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+      const onKey = (e) => { if (e.key === "Escape") close(); };
+      const slot = h("div");
+      const out = h("div");
+      const names = (cat.onec.with || [cat.name]).map((n) => { const c = state.meta.catalogs.find((x) => x.name === n); return c ? lbl(c) : n; });
+      const notes = (list, more) => list && list.length ? h("ul", { class: "small onec-notes" },
+        list.map((x) => h("li", null, (x.title || x.key) + ": " + x.reason)),
+        more > list.length ? h("li", { class: "muted" }, t("onec.sync_more", { n: more - list.length })) : null) : null;
+      const show = (res) => {
+        out.replaceChildren(
+          h("div", { class: "alert " + (res.dry_run ? "info" : "ok") }, res.dry_run ? t("onec.sync_checked") : t("onec.sync_done")),
+          h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+            h("thead", null, h("tr", null, [t("onec.sync_catalog"), t("onec.sync_read"), t("onec.sync_created"), t("onec.sync_updated"), t("onec.sync_unchanged"), t("onec.sync_marked"), t("onec.sync_skipped")].map((c) => h("th", null, c)))),
+            h("tbody", null, res.catalogs.map((r) => {
+              const c = state.meta.catalogs.find((x) => x.name === r.catalog);
+              return h("tr", null, [c ? lbl(c) : r.catalog, r.read, r.created, r.updated, r.unchanged, r.marked, r.skipped_count].map((v) => h("td", null, String(v))));
+            })))),
+          h("div", null, res.catalogs.map((r) => (r.skipped_count || r.warnings_count) ? h("div", { class: "onec-sync-notes" },
+            h("h3", null, (state.meta.catalogs.find((x) => x.name === r.catalog) ? lbl(state.meta.catalogs.find((x) => x.name === r.catalog)) : r.catalog)),
+            r.skipped_count ? [h("p", { class: "small" }, t("onec.sync_skipped_list", { n: r.skipped_count })), notes(r.skipped, r.skipped_count)] : null,
+            r.warnings_count ? [h("p", { class: "small" }, t("onec.sync_warnings", { n: r.warnings_count })), notes(r.warnings, r.warnings_count)] : null) : null)));
+      };
+      const run = (dry) => {
+        act(slot, [...overlay.querySelectorAll(".form-actions button")], async () => {
+          const res = await api("POST", `/api/v1/catalogs/${enc(cat.name)}/onec-sync`, { dry_run: dry });
+          show(res);
+          if (!dry) { (cat.onec.with || [cat.name]).forEach((n) => state.refs.delete(n)); render(); }
+        });
+      };
+      const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+        h("div", { class: "card choose-list onec-sync-dialog" },
+          h("div", { class: "card-head" }, h("h2", null, t("onec.sync_title", { name: lbl(cat) })), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+          h("p", { class: "muted small" }, t("onec.sync_hint", { object: cat.onec.object, list: names.join(", ") })),
+          h("div", { class: "form-actions" },
+            h("button", { type: "button", class: "btn", onclick: () => run(true) }, t("onec.sync_check")),
+            h("button", { type: "button", class: "btn primary", onclick: () => run(false) }, t("onec.sync_run"))),
+          slot, out));
+      document.addEventListener("keydown", onKey);
+      document.body.append(overlay);
+    },
+  }, t("onec.sync_button"));
 }
 
 // Ichki topshiriq (Task, 2026-10-02): ro'yxat (bajarilgan belgisi bilan) va forma ("Bajarildi" tugmasi).

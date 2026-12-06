@@ -383,6 +383,16 @@ suite without `-race` there and say so in your report.
    posted documents take their earliest movement period, others the
    wall clock of `created_at`. New insert paths into document tables must
    go through `document.Create` or pass `date`.
+29. **1C is read-only and catalog sync is declared, not coded (2026-12-07).**
+   A catalog's `onec:` block (`metadata/onec_sync.go`) maps 1C OData
+   properties to attributes; `POST /catalogs/{name}/onec-sync` reads 1C,
+   matches by the `key` field (1C `Ref_Key`, unique index required), then
+   by `match`, syncs referenced catalogs first and writes everything in ONE
+   transaction (`api/onec_sync.go`). Nothing is ever written to 1C. Invalid
+   values skip the element (or blank an optional field) with a reason in
+   the report; they never abort the run. OData query strings must encode
+   spaces as `%20`: 1C does not read `+` as a space and silently returns
+   wrong `$filter` results (`internal/onec`, caught on a live base).
 
 ## Workflow discipline
 

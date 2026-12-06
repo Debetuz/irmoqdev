@@ -347,7 +347,9 @@ func (c *Client) get(ctx context.Context, entity, path string, q url.Values) (an
 	} else {
 		u.Path = c.base.Path + "/"
 	}
-	u.RawQuery = q.Encode()
+	// Bo'sh joy %20 bilan (url.Values.Encode "+" beradi): 1C "+"ni bo'sh joy deb o'qimaydi va $filter
+	// jimgina noto'g'ri natija qaytaradi (2026-12-07, Reliz_65.1). Qiymatdagi haqiqiy "+" baribir %2B bo'ladi.
+	u.RawQuery = strings.ReplaceAll(q.Encode(), "+", "%20")
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, fmt.Errorf("1C: so'rov tuzilmadi: %w", err)

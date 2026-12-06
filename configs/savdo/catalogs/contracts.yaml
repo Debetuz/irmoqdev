@@ -31,4 +31,24 @@ attributes:
     type: string
     format: richtext
     optional: true
+  # 1C bilan sinxronlash kaliti (2026-12-07): 1C elementining Ref_Key (GUID), qo'lda yaratilganda bo'sh.
+  - name: onec_id
+    id: contract-onec-id
+    synonyms: {ru: "Идентификатор 1С", uz-Cyrl: "1С идентификатори", uz-Latn: "1C identifikatori", en: "1C ID"}
+    type: string
+    length: 36
+    optional: true
+indexes:
+  - {fields: [onec_id], unique: true}
 order_by: [title]
+onec:
+  source: buh
+  object: Catalog_ДоговорыКонтрагентов
+  key: onec_id
+  filter: "IsFolder eq false"
+  fields:
+    owner: {ref: Owner_Key}
+    title: Description
+    number: Номер
+    signed_at: Дата
+    valid_until: СрокДействия

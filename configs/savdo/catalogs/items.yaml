@@ -30,3 +30,25 @@ attributes:
     type: string
     format: image
     optional: true
+  # 1C bilan sinxronlash kaliti (2026-12-07): 1C elementining Ref_Key (GUID), qo'lda yaratilganda bo'sh.
+  - name: onec_id
+    id: item-onec-id
+    synonyms: {ru: "Идентификатор 1С", uz-Cyrl: "1С идентификатори", uz-Latn: "1C identifikatori", en: "1C ID"}
+    type: string
+    length: 36
+    optional: true
+indexes:
+  - {fields: [onec_id], unique: true}
+onec:
+  source: buh
+  object: Catalog_Номенклатура
+  key: onec_id
+  groups: true
+  fields:
+    title: Description
+    sku: Артикул
+    unit: {ref: ЕдиницаИзмерения_Key}
+    vat_rate:
+      value: СтавкаНДС
+      map: {НДС0: "0", БезНДС: "0", НДС12: "12", НДС12_112: "12", НДС15: "15", НДС15_115: "15", НДС20: "20", НДС20_120: "20"}
+  match: [sku]

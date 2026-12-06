@@ -6,3 +6,20 @@ attributes:
     synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
     type: string
     length: 200
+  # 1C bilan sinxronlash kaliti (2026-12-07): 1C elementining Ref_Key (GUID), qo'lda yaratilganda bo'sh.
+  - name: onec_id
+    id: wh-onec-id
+    synonyms: {ru: "Идентификатор 1С", uz-Cyrl: "1С идентификатори", uz-Latn: "1C identifikatori", en: "1C ID"}
+    type: string
+    length: 36
+    optional: true
+indexes:
+  - {fields: [onec_id], unique: true}
+onec:
+  source: buh
+  object: Catalog_Склады
+  key: onec_id
+  filter: "IsFolder eq false"
+  fields:
+    title: Description
+  match: [title]

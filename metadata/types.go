@@ -261,6 +261,8 @@ type CatalogDef struct {
 	Indexes []IndexDef
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67, Tengo; bo'sh - yo'q).
 	BeforeWrite string
+	// OneC — 1C bilan sinxronlash e'loni (2026-12-07, onec_sync.go); nil - yo'q.
+	OneC *OneCSyncDef
 
 	attrMap map[string]FieldDef // O(1) lookup, Link'dan keyin quriladi
 }

@@ -251,6 +251,31 @@ yozing (5-qoidaga qarang).
    for r in doc.Товары { total = total + r.Сумма }                // sonlar - decimal
    ```
    Faqat o'qiydi. Obyekt 1C'da "Настройка стандартного интерфейса OData"da belgilangan bo'lishi kerak.
+   **Ma'lumotnomani 1C bilan sinxronlash (2026-12-07).** Ma'lumotnoma YAML'ida `onec:` bo'limi -
+   ro'yxat sahifasida "Синхронизировать с 1С" tugmasi paydo bo'ladi (avval "Проверить" - hech narsa
+   yozmaydi). 1C'ga hech narsa yozilmaydi.
+   ```yaml
+   attributes:
+     - {name: onec_id, id: item-onec-id, type: string, length: 36, optional: true}  # 1C Ref_Key
+   indexes:
+     - {fields: [onec_id], unique: true}           # majburiy
+   onec:
+     source: buh                                   # app.yaml onec_sources
+     object: Catalog_Номенклатура                  # 1C OData obyekti
+     key: onec_id
+     groups: true                                  # 1C guruhlari -> hierarchical: true ma'lumotnoma
+     filter: "IsFolder eq false"                   # ixtiyoriy OData $filter (guruhlarsiz ma'lumotnomada)
+     fields:
+       title: Description                          # oddiy xossa
+       unit: {ref: ЕдиницаИзмерения_Key}           # havola: nishon ma'lumotnomada ham onec: bo'lsin
+       vat_rate: {value: СтавкаНДС, map: {НДС12: "12", БезНДС: "0"}}
+     match: [sku]                                  # onec_id bo'sh mavjud elementni biriktirish
+   ```
+   Majburiy rekvizitlarning hammasi `fields` da bo'lishi kerak. Havola qilingan ma'lumotnomalar avval va
+   birga (bitta tranzaksiyada) sinxronlanadi. 1C'da o'chirishga belgilangan element IRMOQ'da ham belgilanadi;
+   yaroqsiz qiymat (uzun matn, pattern, topilmagan havola, band noyob qiymat) - element o'tkazib yuboriladi
+   yoki ixtiyoriy maydon bo'sh qoladi, sababi hisobotda. Tayyor namuna: Savdo `catalogs/` (Units, Items,
+   Counterparties, Warehouses, Contracts).
    **1C yoki Excel'dan qatorlarni qo'yish (2026-12-06).** Hech narsa yozish shart emas:
    foydalanuvchi 1C/Excel jadvalini nusxalab (Ctrl+C), hujjat jadvalida Ctrl+V bosadi.
    Ustunlar sarlavha bo'yicha topiladi - shuning uchun maydonlarga 1C'dagi kabi ruscha

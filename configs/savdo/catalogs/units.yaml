@@ -6,3 +6,20 @@ attributes:
     synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
     type: string
     length: 50
+  # 1C bilan sinxronlash kaliti (2026-12-07): 1C elementining Ref_Key (GUID), qo'lda yaratilganda bo'sh.
+  - name: onec_id
+    id: unit-onec-id
+    synonyms: {ru: "Идентификатор 1С", uz-Cyrl: "1С идентификатори", uz-Latn: "1C identifikatori", en: "1C ID"}
+    type: string
+    length: 36
+    optional: true
+indexes:
+  - {fields: [onec_id], unique: true}
+# 1C:Бухгалтерия bilan sinxronlash ("Синхронизировать с 1С" tugmasi): faqat o'qiladi.
+onec:
+  source: buh
+  object: Catalog_КлассификаторЕдиницИзмерения
+  key: onec_id
+  fields:
+    title: Description
+  match: [title]

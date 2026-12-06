@@ -4571,3 +4571,20 @@ admin huquqi yo'q) - buyruq va OData tarkibini COM bilan belgilash usuli rejada 
 `internal/onec/live_test.go` (IRMOQ_ONEC_LIVE_URL/USER/PASSWORD bilan) va API "Проверить подключение" ishladi.
 Bazada ma'lumot deyarli yo'q - 3-4-bosqichlar jonli sinovi uchun 1C'da sinov ma'lumoti kerak.
 UX eslatma: bo'sh parol maydoni "o'zgartirmaslik" degani; parolsiz foydalanuvchiga o'tishda "удалить сохраненный пароль".
+
+## 1C bilan ulanish 3-bosqich: ma'lumotnomani sinxronlash (`onec:`) QURILDI (2026-12-07)
+
+Reja: `docs/onec_bux_reja_2026-12-06.md` (3-bosqich). Ma'lumotnoma YAML'ida `onec:` (`metadata/onec_sync.go`):
+`source` (app.yaml onec_sources), `object` (OData nomi), `key` (string >= 36, optional, noyob indeks shart),
+`filter`, `groups` (faqat hierarchical), `fields` (oddiy xossa | `{ref: X_Key}` - nishon ma'lumotnomada ham
+`onec:` | `{value, map}` - enum/string/decimal), `match` (string, oddiy xossa bilan moslangan). Majburiy
+rekvizitlar `fields` da bo'lishi shart; havolalar halqasi - xato. `api/onec_sync.go`: `POST /catalogs/{name}/
+onec-sync {dry_run}` - `OneCSyncOrder` (bog'liqlar avval), har biri: 1C'dan `All` (+`$select`), mavjudlar `Find`,
+moslash key -> match (bitta bo'sh nomzod), id oldindan (havola va ota guruh shu bo'yicha), qiymatlar turi bilan
+(uzunlik, pattern, decimal aniqligi - yaxlitlanmaydi, sana "devor soati", 0001-01-01 - bo'sh), noyob indeks
+oldindan tekshiriladi, yangi guruhlar avval (FK), hammasi `writeAllCtx` - BITTA tranzaksiya. O'zgarmagan qayta
+yozilmaydi; `deleted` 1C DeletionMark bo'yicha; before_write chaqirilmaydi. UI: `onecSyncButton` (metadata
+`onec` faqat yozish huquqi va qator cheklovi yo'q bo'lsa; `onec_key` ustuni ro'yxatda yashirin). Savdo: 5
+ma'lumotnoma. **Topilgan nuqson (2-bosqich):** `url.Values.Encode` bo'sh joyni "+" qiladi, 1C uni o'qimaydi
+va `$filter` jim noto'g'ri natija beradi - endi "%20" (AGENTS.md 29). Jonli `Reliz_65.1` (soxta korxona
+ma'lumoti, `ibsrv` 18314-port) bilan tasdiqlandi. Keyingi: 4-bosqich (`based_on: onec`).
