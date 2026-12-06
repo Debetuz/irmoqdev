@@ -201,7 +201,7 @@ function setupTheme() {
 // Rang sxemasi va hujjat tugmalari joyi (2026-12-06): app.yaml `ui:` standarti -> administrator
 // (settings/shared/ui/*) -> foydalanuvchi (settings/user/ui/*). Natija brauzerda keshlanadi (irmoq_scheme)
 // va sahifa ochilishi bilan qo'llanadi - ranglar "sakramaydi". Yorug'/qorong'i rejim (data-theme) alohida.
-const uiPrefs = { theme: "default", form_actions: "bottom", shared: {}, user: {} };
+const uiPrefs = { theme: "default", form_actions: "bottom", number: { group: "", decimal: "", zeros: "hide" }, shared: {}, user: {} };
 function applyScheme(name) {
   if (!name || name === "default") document.documentElement.removeAttribute("data-scheme");
   else document.documentElement.dataset.scheme = name;
@@ -212,17 +212,24 @@ function effectiveUI() {
   const pick = (key, list, def) => [uiPrefs.user[key], uiPrefs.shared[key], ui[key]].find((v) => v && (list || []).includes(v)) || def;
   uiPrefs.theme = pick("theme", ui.themes, "default");
   uiPrefs.form_actions = pick("form_actions", ui.form_actions_values, "bottom");
+  // Sonlar ko'rinishi (2026-12-07): bo'sh group/decimal - interfeys tilining namunasi.
+  uiPrefs.number = {
+    group: pick("number_group", ui.number_groups, ""),
+    decimal: pick("number_decimal", ui.number_decimals, ""),
+    zeros: pick("number_zeros", ui.number_zeros_values, "hide"),
+  };
   applyScheme(uiPrefs.theme);
   try { localStorage.setItem("irmoq_scheme", uiPrefs.theme); } catch (err) { /* private rejim */ }
 }
 async function loadUIPrefs() {
   const get = (path) => api("GET", path).then((v) => v || {}, () => ({}));
-  const [st, sf, ut, uf] = await Promise.all([
-    get("/api/v1/settings/shared/ui/theme"), get("/api/v1/settings/shared/ui/form_actions"),
-    get("/api/v1/settings/user/ui/theme"), get("/api/v1/settings/user/ui/form_actions"),
+  const [st, sf, sn, ut, uf, un] = await Promise.all([
+    get("/api/v1/settings/shared/ui/theme"), get("/api/v1/settings/shared/ui/form_actions"), get("/api/v1/settings/shared/ui/number"),
+    get("/api/v1/settings/user/ui/theme"), get("/api/v1/settings/user/ui/form_actions"), get("/api/v1/settings/user/ui/number"),
   ]);
-  uiPrefs.shared = { theme: st.theme, form_actions: sf.form_actions };
-  uiPrefs.user = { theme: ut.theme, form_actions: uf.form_actions };
+  const num = (n) => ({ number_group: n.group, number_decimal: n.decimal, number_zeros: n.zeros });
+  uiPrefs.shared = { theme: st.theme, form_actions: sf.form_actions, ...num(sn) };
+  uiPrefs.user = { theme: ut.theme, form_actions: uf.form_actions, ...num(un) };
   effectiveUI();
 }
 
@@ -524,10 +531,53 @@ function fmtDec(v) {
   const s = String(v);
   const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(s);
   if (!m) return s;
-  const g = t("fmt.group");
-  const group = g === "space" ? " " : g; // "space" — ajralmaydigan bo'sh joy (katalogda bo'sh matn bo'lolmaydi)
-  const int = m[2].replace(/\B(?=(\d{3})+(?!\d))/g, group);
-  return m[1] + int + (m[3] !== undefined ? t("fmt.decimal") + m[3] : "");
+  const nf = numFmt();
+  const int = m[2].replace(/\B(?=(\d{3})+(?!\d))/g, nf.group);
+  // Nol kasr (2026-12-07, "590 000"): faqat kasr butunlay nol bo'lsa yashiriladi; "12,50" o'zgarmaydi.
+  const frac = m[3] !== undefined && !(nf.zeros === "hide" && /^0+$/.test(m[3])) ? nf.decimal + m[3] : "";
+  return m[1] + int + frac;
+}
+
+// numFmt — joriy sonlar ko'rinishi (2026-12-07): foydalanuvchi -> administrator -> app.yaml `ui.number_*`,
+// berilmagani - interfeys tilining namunasi (`fmt.group`, `fmt.decimal`; "space" - ajralmaydigan bo'sh joy).
+const NUM_GROUP_CHARS = { space: " ", none: "", comma: ",", dot: ".", apostrophe: "'" };
+const NUM_DECIMAL_CHARS = { comma: ",", dot: "." };
+function numFmt() {
+  const p = uiPrefs.number || {};
+  const lg = t("fmt.group");
+  let group = p.group ? NUM_GROUP_CHARS[p.group] : (lg === "space" ? " " : lg);
+  const decimal = (p.decimal ? NUM_DECIMAL_CHARS[p.decimal] : t("fmt.decimal")) || ".";
+  if (group === decimal || group === undefined) group = " "; // bir xil belgi bilan son o'qib bo'lmaydi
+  return { group, decimal, zeros: p.zeros === "show" ? "show" : "hide" };
+}
+
+// normNum — kiritilgan son matni -> xom ko'rinish ("590000.00"): bo'sh joy va apostrof olib tashlanadi,
+// ming ajratgichi (nuqta yoki vergul) kasr belgisi ham bo'lsa yoki takrorlansa olib tashlanadi, vergul - nuqta.
+// Foydalanuvchi qaysi belgi bilan yozmasin ("12,5" ham "12.5" ham) to'g'ri o'qiladi.
+function normNum(s) {
+  let x = String(s ?? "").replace(/[\s '’]/g, "");
+  const nf = numFmt();
+  const g = nf.group;
+  if ((g === "." || g === ",") && g !== nf.decimal && (x.includes(nf.decimal) || x.split(g).length > 2)) x = x.split(g).join("");
+  return x.replace(",", ".");
+}
+
+// wireNumInput — decimal kiritish maydoni (2026-12-07): fokussiz - formatlangan ("5 300 000"), tahrirlashda -
+// ajratgichsiz, to'liq kasr bilan ("5300000,00"). Qiymat o'qilganda doim normNum orqali (formatdan mustaqil).
+const NUM_RAW_RE = /^-?\d+(\.\d+)?$/;
+function showNumInput(el) {
+  if (document.activeElement === el) return;
+  const n = normNum(el.value);
+  if (NUM_RAW_RE.test(n)) el.value = fmtDec(padScale(n, Number(el.dataset.scale) || 0));
+}
+function wireNumInput(el, scale) {
+  el.dataset.scale = String(scale || 0);
+  el.addEventListener("focus", () => {
+    const n = normNum(el.value);
+    if (NUM_RAW_RE.test(n)) el.value = padScale(n, scale || 0).replace(".", numFmt().decimal);
+  });
+  el.addEventListener("blur", () => showNumInput(el));
+  showNumInput(el);
 }
 
 function toLocalInput(v) {
@@ -1170,14 +1220,15 @@ function input(f, value, opts = {}) {
     const scale = f.scale || 0;
     const el = h("input", {
       type: "text", inputmode: "decimal", class: "num", value: value ?? "", disabled,
-      placeholder: scale ? "0." + "0".repeat(scale) : "0",
+      placeholder: scale ? "0" + numFmt().decimal + "0".repeat(scale) : "0",
     });
+    wireNumInput(el, scale);
     return {
       el,
       blank: () => el.value.trim() === "",
       get: () => {
         if (f.optional && el.value.trim() === "") return null; // ixtiyoriy (2026-12-01) — NULL
-        const s = required(el.value.replace(/\s/g, "").replace(",", "."));
+        const s = required(normNum(el.value));
         const m = /^-?\d+(?:\.(\d+))?$/.exec(s);
         if (!m) throw new Error(t("errors.enter_number", { label }));
         // Ko'p xonali kasr bazada jim yumaloqlanib ketmasligi uchun.
@@ -2864,7 +2915,7 @@ function rawValueOf(f, inp) {
   const el = inp.input || inp.el;
   if (f.type === "bool") return el.checked;
   if (f.type === "timestamp") return el.value ? fromLocalInput(el.value) : "";
-  if (f.type === "decimal") return el.value.replace(/\s/g, "").replace(",", ".");
+  if (f.type === "decimal") return normNum(el.value);
   return el.value === undefined ? "" : el.value;
 }
 
@@ -2874,7 +2925,7 @@ function setInputValue(f, inp, v) {
   if (f.type === "bool") el.checked = !!v;
   else if (f.type === "timestamp") el.value = toLocalInput(v);
   else if (inp.ready) inp.ready.then(() => { el.value = v ?? ""; el.dispatchEvent(new Event("change")); });
-  else if (f.type === "decimal" && typeof v === "string") el.value = padScale(v, f.scale || 0);
+  else if (f.type === "decimal" && typeof v === "string") { el.value = padScale(v, f.scale || 0); showNumInput(el); }
   else el.value = v ?? "";
   // Jami qatori kabi tinglovchilar uchun (2026-12-01); "change" EMAS — on_change qayta ishga tushmasin.
   if (f.type !== "bool" && !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -3470,7 +3521,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     for (const k of numIdx) {
       const f = fields[k];
       const scale = f.type === "decimal" ? f.scale || 0 : 0;
-      const vals = entries.map((e) => String(e.inputs[k].el.value || "").replace(/[\s\u00a0]/g, "").replace(",", "."))
+      const vals = entries.map((e) => normNum(e.inputs[k].el.value))
         .filter((v) => /^-?\d+(\.\d+)?$/.test(v) && (v.split(".")[1] || "").length <= Math.max(scale, 0));
       footCells.get(k).textContent = vals.length ? fmtDec(decSum(vals, scale)) : "";
     }
@@ -5746,6 +5797,7 @@ const SCHEME_SWATCH = {
 // showAppearance - "Внешний вид": rang sxemasi darhol (F5'siz) qo'llanadi, "Отмена" eski holatga qaytaradi.
 // Foydalanuvchi o'zi uchun saqlaydi; administrator "Для всех" qatlamida hamma uchun standartni belgilaydi
 // (foydalanuvchining o'z tanlovi bo'lsa, u ustun).
+const NUM_KEYS = ["number_group", "number_decimal", "number_zeros"];
 function showAppearance() {
   const me = state.meta.me || {};
   const ui = state.meta.ui || {};
@@ -5758,6 +5810,16 @@ function showAppearance() {
     const src = layer === "user" ? uiPrefs.user : uiPrefs.shared;
     draft.theme = src.theme || "";
     draft.form_actions = src.form_actions || "";
+    for (const k of NUM_KEYS) draft[k] = src[k] || "";
+  };
+  // Sonlar namunasi (2026-12-07): tanlov (yoki quyi qatlam) bilan "1 234 567,50" va "590 000".
+  const numSample = () => {
+    const keep = uiPrefs.number;
+    const eff = (k, def) => draft[k] || (layer === "user" ? uiPrefs.shared[k] : "") || ui[k] || def;
+    uiPrefs.number = { group: eff("number_group", ""), decimal: eff("number_decimal", ""), zeros: eff("number_zeros", "hide") };
+    const out = [fmtDec("1234567.50"), fmtDec("590000.00"), fmtDec("-2.500")].join("    ");
+    uiPrefs.number = keep;
+    return out;
   };
   // Oldindan ko'rish: shu qatlam tanlovi bo'lmasa - quyi qatlamdan keladigan qiymat.
   const preview = () => {
@@ -5773,6 +5835,7 @@ function showAppearance() {
   const slot = h("div");
   const tabs = h("div", { class: "seg" });
   const body = h("div");
+  const sample = h("div", { class: "num-fmt-sample" });
   const draw = () => {
     tabs.replaceChildren(...[["user", t("appearance.mine")], ...(me.admin ? [["shared", t("navset.all")]] : [])].map(([k, title]) =>
       h("button", { type: "button", class: "seg-btn" + (k === layer ? " active" : ""), onclick: () => { layer = k; load(); preview(); draw(); } }, title)));
@@ -5781,6 +5844,13 @@ function showAppearance() {
       type: "button", class: "scheme-opt" + (draft.theme === name ? " on" : ""), "aria-pressed": draft.theme === name ? "true" : "false",
       onclick: () => { draft.theme = name; preview(); draw(); },
     }, name ? h("span", { class: "scheme-sw" }, (SCHEME_SWATCH[name] || []).map((c) => h("i", { style: `background:${c}` }))) : null, h("span", null, title));
+    const numSelect = (key, values, title) => {
+      const def = key === "number_zeros" ? inherit : t("appearance.num_lang");
+      const sel = h("select", null, h("option", { value: "", selected: !draft[key] }, def),
+        values.map((v) => h("option", { value: v, selected: draft[key] === v }, t(`appearance.${key}_${v}`))));
+      sel.addEventListener("change", () => { draft[key] = sel.value; sample.textContent = numSample(); });
+      return h("label", { class: "num-fmt-opt" }, h("span", { class: "muted small" }, title), sel);
+    };
     const radio = (value, title) => {
       const r = h("input", { type: "radio", name: "form_actions", value, checked: draft.form_actions === value });
       r.addEventListener("change", () => { draft.form_actions = value; });
@@ -5791,7 +5861,14 @@ function showAppearance() {
         h("div", { class: "scheme-list" }, schemeBtn("", inherit), themes.map((n) => schemeBtn(n, t("appearance.scheme_" + n))))),
       h("fieldset", null, h("legend", null, t("appearance.form_actions")),
         h("div", { class: "radio-row" }, radio("", inherit), positions.map((v) => radio(v, t("appearance.fa_" + v))))),
+      h("fieldset", null, h("legend", null, t("appearance.numbers")),
+        h("div", { class: "num-fmt-row" },
+          numSelect("number_group", ui.number_groups || [], t("appearance.num_group")),
+          numSelect("number_decimal", ui.number_decimals || [], t("appearance.num_decimal")),
+          numSelect("number_zeros", ui.number_zeros_values || [], t("appearance.num_zeros"))),
+        sample),
       h("p", { class: "muted small" }, t("appearance.mode_hint")));
+    sample.textContent = numSample();
   };
   const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
   save.addEventListener("click", () => act(slot, [save], async () => {
@@ -5800,11 +5877,17 @@ function showAppearance() {
     const fa = draft.form_actions ? { form_actions: draft.form_actions } : {};
     await api("PUT", `/api/v1/settings/${scope}/ui/theme`, theme);
     await api("PUT", `/api/v1/settings/${scope}/ui/form_actions`, fa);
-    if (layer === "user") uiPrefs.user = { ...theme, ...fa }; else uiPrefs.shared = { ...theme, ...fa };
+    const num = {};
+    if (draft.number_group) num.group = draft.number_group;
+    if (draft.number_decimal) num.decimal = draft.number_decimal;
+    if (draft.number_zeros) num.zeros = draft.number_zeros;
+    await api("PUT", `/api/v1/settings/${scope}/ui/number`, num);
+    const numKeys = { number_group: num.group, number_decimal: num.decimal, number_zeros: num.zeros };
+    if (layer === "user") uiPrefs.user = { ...theme, ...fa, ...numKeys }; else uiPrefs.shared = { ...theme, ...fa, ...numKeys };
     effectiveUI();
     close(false);
     toast(t("common.saved"));
-    if (location.hash.startsWith("#/document/")) render(); // tugmalar joyi ochiq formada darhol
+    render(); // tugmalar joyi va sonlar ko'rinishi ochiq sahifada darhol
   }));
   load();
   draw();

@@ -5,6 +5,18 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqarilmagan)
+
+Yangi:
+- Sonlar ko'rinishi: standart - minglar bo'sh joy bilan, butunlay nol kasr ko'rsatilmaydi ("590 000"; "12,50"
+  o'zgarmaydi). Sozlash uch darajada (rang sxemasi kabi): `app.yaml` `ui: {number_group, number_decimal,
+  number_zeros}`, administrator ("Для всех") va foydalanuvchi ("Система -> Внешний вид -> Числа", jonli namuna
+  bilan). Minglar ajratgichi: bo'sh joy, yo'q, vergul, nuqta, apostrof; kasr belgisi: vergul yoki nuqta; berilmasa
+  - interfeys tili bo'yicha. Jadvallar, jami qatorlari, hisobotlar, dashbordlar, bosma shakllar va kiritish
+  maydonlari: maydon fokussiz - formatlangan ("5 300 000"), tahrirlashda - ajratgichsiz, to'liq kasr bilan
+  ("5300000,00"). Kiritishda nuqta ham, vergul ham, ajratgichli matn ham ("1,234.5") to'g'ri o'qiladi.
+  Faqat ko'rsatish: bazadagi qiymat, API va CSV/Excel eksport o'zgarmaydi.
+
 ## 0.18.0 (2026-12-07)
 
 Yangi:

@@ -397,7 +397,9 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"app":        app,
 		// ui (2026-12-06): app.yaml `ui:` standartlari; administrator (settings/shared/ui/*) va
 		// foydalanuvchi (settings/user/ui/*) tanlovi UI'da ustiga qo'yiladi.
-		"ui":               map[string]any{"theme": s.reg().UI().Theme, "form_actions": s.reg().UI().FormActions, "themes": metadata.AppThemes, "form_actions_values": metadata.AppFormActions},
+		"ui": map[string]any{"theme": s.reg().UI().Theme, "form_actions": s.reg().UI().FormActions, "themes": metadata.AppThemes, "form_actions_values": metadata.AppFormActions,
+			"number_group": s.reg().UI().NumberGroup, "number_decimal": s.reg().UI().NumberDecimal, "number_zeros": s.reg().UI().NumberZeros,
+			"number_groups": metadata.AppNumberGroups, "number_decimals": metadata.AppNumberDecimals, "number_zeros_values": metadata.AppNumberZeros},
 		"about":            s.aboutJSON(r, p),                      // B44: "Dastur haqida"
 		"constants":        fieldsJSON(constFields),                // 2026-12-01
 		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()), // 2026-12-06: 1C ulanishlari (nomlari)

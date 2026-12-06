@@ -914,3 +914,8 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .onec-fill-list li { padding: 4px 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .onec-fill-ctl { display: inline-flex; gap: 6px; align-items: center; }
 .onec-fill-ctl .ref-combo, .onec-fill-ctl > span > * { min-width: 220px; }
+
+/* Sonlar ko'rinishi (2026-12-07) */
+.num-fmt-row { display: flex; gap: 12px; flex-wrap: wrap; }
+.num-fmt-opt { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.num-fmt-sample { margin-top: 10px; font-variant-numeric: tabular-nums; font-size: 1.05em; white-space: pre; }

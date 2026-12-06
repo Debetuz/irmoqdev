@@ -19,6 +19,13 @@ func TestSQLite_MetadataUI(t *testing.T) {
 	if th, _ := ui["themes"].([]any); len(th) != len(metadata.AppThemes) {
 		t.Errorf("themes = %v", ui["themes"])
 	}
+	// Sonlar (2026-12-07): standart - til namunasi, nol kasr yashirin.
+	if ui["number_group"] != "" || ui["number_decimal"] != "" || ui["number_zeros"] != "hide" {
+		t.Errorf("sonlar standarti = %v", ui)
+	}
+	if g, _ := ui["number_groups"].([]any); len(g) != len(metadata.AppNumberGroups) {
+		t.Errorf("number_groups = %v", ui["number_groups"])
+	}
 
 	// app.yaml `ui:` bo'lsa - shu qiymatlar.
 	ts = testServerSQLiteSavdoWith(t, func(s *Server) {

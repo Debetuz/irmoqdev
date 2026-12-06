@@ -236,7 +236,11 @@ yozing (5-qoidaga qarang).
    ui:
      theme: 1c-taxi        # default | 1c-taxi | emerald | graphite | ocean
      form_actions: both    # bottom (standart) | top | both
+     number_group: space   # space | none | comma | dot | apostrophe (berilmasa - interfeys tili bo'yicha)
+     number_decimal: comma # comma | dot (berilmasa - interfeys tili bo'yicha)
+     number_zeros: hide    # hide (standart): 590 000 | show: 590 000,00
    ```
+   Sonlar ko'rinishi faqat ekranda: bazadagi qiymat o'zgarmaydi, kiritishda nuqta ham, vergul ham qabul qilinadi.
    **1C bazasidan o'qish (2026-12-06).** `app.yaml` da ulanish nomi e'lon qilinadi
    (manzil va parol sxemada EMAS - administrator "Система -> Подключение к 1С"da kiritadi):
    ```yaml

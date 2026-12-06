@@ -17,7 +17,7 @@ func TestLoad_AppUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yuklash: %v", err)
 	}
-	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom"}) {
+	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide"}) {
 		t.Errorf("standart ui = %+v", got)
 	}
 
@@ -46,12 +46,25 @@ func TestLoad_AppUI(t *testing.T) {
 	if got := reg.UI(); got.Theme != "default" || got.FormActions != "top" {
 		t.Errorf("faqat form_actions: %+v", got)
 	}
+
+	// Sonlar ko'rinishi (2026-12-07).
+	reg, err = load("kind: app\nui: {number_group: apostrophe, number_decimal: dot, number_zeros: show}\n")
+	if err != nil {
+		t.Fatalf("yuklash: %v", err)
+	}
+	if got := reg.UI(); got.NumberGroup != "apostrophe" || got.NumberDecimal != "dot" || got.NumberZeros != "show" {
+		t.Errorf("sonlar: %+v", got)
+	}
 }
 
 func TestLoad_AppUI_Errors(t *testing.T) {
 	cases := []struct{ app, want string }{
 		{"kind: app\nui: {theme: purple}\n", "ui.theme"},
 		{"kind: app\nui: {form_actions: left}\n", "ui.form_actions"},
+		{"kind: app\nui: {number_group: tab}\n", "ui.number_group"},
+		{"kind: app\nui: {number_decimal: space}\n", "ui.number_decimal"},
+		{"kind: app\nui: {number_zeros: always}\n", "ui.number_zeros"},
+		{"kind: app\nui: {number_group: comma, number_decimal: comma}\n", "bir xil"},
 		{"kind: app\nui: {form_action: top}\n", "form_action"}, // noma'lum kalit (qat'iy YAML)
 	}
 	for _, c := range cases {

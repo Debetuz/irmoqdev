@@ -4610,3 +4610,17 @@ qoralamani joriy qiymatlar bilan qayta chizadi), `onecCreateList`; `key` maydoni
 Keyingi: 5-bosqich (1C kengaytmasi - faqat OData yetmasa), 6-bosqich (yo'riqnoma). Hali yo'q: bir nechta 1C hujjatini
 bitta hujjatga birlashtirish, hujjat tahrirlashda (PUT) `onec_create`.
 
+
+## Sonlar ko'rinishi ("590 000") va uni sozlash QURILDI (2026-12-07)
+
+Ibrohim: standart "590 000" (minglar bo'sh joy, nol kasr yo'q), formatni o'zgartirish mumkin bo'lsin. Savolsiz
+standartlar tanlandi: nol kasr standart yashiriladi (faqat kasr butunlay nol bo'lsa; "12,50" o'zgarmaydi), minglar
+va kasr belgisi berilmasa - til namunasi (`fmt.group`, `fmt.decimal`). Uch daraja - rang sxemasi kabi:
+`app.yaml ui: {number_group, number_decimal, number_zeros}` (`metadata/appui.go`, bir xil belgi - xato) ->
+administrator `settings/shared/ui/number` -> foydalanuvchi `settings/user/ui/number` ({group, decimal, zeros}).
+UI: `numFmt()` (joriy belgi), `fmtDec` (yagona ko'rsatish formatlovchisi), `normNum` (kiritilgan matn -> xom:
+bo'sh joy/apostrof olinadi, ajratgich nuqta/vergul kasr belgisi bor bo'lsa yoki takrorlansa olinadi, vergul ->
+nuqta), `wireNumInput` (decimal maydon fokussiz formatlangan, fokusda ajratgichsiz to'liq kasr bilan;
+o'qish doim `normNum` orqali - `get`, `rawValueOf`, jami qatori). "Внешний вид -> Числа" jonli namuna bilan.
+int maydonlar formatlanmaydi (kod/yil). Faqat ko'rsatish: baza, API, CSV/Excel eksport o'zgarmaydi.
+Brauzerda: standart va en-uslub, "1,234.5" kiritish -> 1234.50, dialog saqlangach jadval darhol yangilanadi.

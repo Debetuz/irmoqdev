@@ -19,19 +19,36 @@ var AppThemes = []string{"default", "1c-taxi", "emerald", "graphite", "ocean"}
 // AppFormActions - hujjat formasi tugmalar paneli joylashuvi.
 var AppFormActions = []string{"bottom", "top", "both"}
 
+// Sonlar ko'rinishi (2026-12-07): ming ajratgichi, kasr belgisi va nol kasrni yashirish ("590 000").
+// Bo'sh group/decimal - interfeys tilining namunasi (fmt.group, fmt.decimal). Faqat ko'rsatish: bazadagi
+// qiymat va kiritish (nuqta yoki vergul) o'zgarmaydi.
+var (
+	AppNumberGroups   = []string{"space", "none", "comma", "dot", "apostrophe"}
+	AppNumberDecimals = []string{"comma", "dot"}
+	AppNumberZeros    = []string{"hide", "show"}
+)
+
 // AppUIDef - `app.yaml` `ui:` bo'limi; maydonlar doim to'ldirilgan (standart qiymatlar bilan).
 type AppUIDef struct {
-	Theme       string
-	FormActions string
+	Theme         string
+	FormActions   string
+	NumberGroup   string // "" - til namunasi
+	NumberDecimal string // "" - til namunasi
+	NumberZeros   string // hide (standart) | show
 }
 
 type rawAppUI struct {
-	Theme       string `yaml:"theme"`
-	FormActions string `yaml:"form_actions"`
+	Theme         string `yaml:"theme"`
+	FormActions   string `yaml:"form_actions"`
+	NumberGroup   string `yaml:"number_group"`
+	NumberDecimal string `yaml:"number_decimal"`
+	NumberZeros   string `yaml:"number_zeros"`
 }
 
 // DefaultAppUI - `ui:` yo'q yoki app.yaml yo'q bo'lganda.
-func DefaultAppUI() AppUIDef { return AppUIDef{Theme: "default", FormActions: "bottom"} }
+func DefaultAppUI() AppUIDef {
+	return AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide"}
+}
 
 func oneOf(v string, list []string) bool {
 	for _, x := range list {
@@ -60,6 +77,26 @@ func parseAppUI(el errorList, r *rawAppUI) AppUIDef {
 		} else {
 			el.addf("ui.form_actions", "App: ui.form_actions %q noma'lum - %s", v, strings.Join(AppFormActions, " | "))
 		}
+	}
+	for _, x := range []struct {
+		key, v string
+		list   []string
+		dst    *string
+	}{
+		{"number_group", r.NumberGroup, AppNumberGroups, &ui.NumberGroup},
+		{"number_decimal", r.NumberDecimal, AppNumberDecimals, &ui.NumberDecimal},
+		{"number_zeros", r.NumberZeros, AppNumberZeros, &ui.NumberZeros},
+	} {
+		if v := strings.TrimSpace(x.v); v != "" {
+			if oneOf(v, x.list) {
+				*x.dst = v
+			} else {
+				el.addf("ui."+x.key, "App: ui.%s %q noma'lum - %s", x.key, v, strings.Join(x.list, " | "))
+			}
+		}
+	}
+	if ui.NumberGroup != "" && ui.NumberGroup == ui.NumberDecimal {
+		el.addf("ui.number_group", "App: ui.number_group va ui.number_decimal bir xil (%s) - son o'qib bo'lmaydi", ui.NumberGroup)
 	}
 	return ui
 }
