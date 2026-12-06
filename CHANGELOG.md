@@ -17,8 +17,14 @@ Yangi:
   `period`, `summary` qo'shildi. Savdo "Платёжные документы" jurnali shunday bo'ldi. Cheklov: ro'yxat hujjat
   yaratilgan sanasi bo'yicha (IRMOQ'da alohida "hujjat sanasi" yo'q), qoldiq esa o'tkazish sanasi bo'yicha.
   Savdo keyingi relizida `min_platform` 0.16 ga ko'tariladi (eski platforma yangi jurnal kalitlarini o'qimaydi).
+- Nomsiz elementlarni tekshirish: `GET /api/v1/missing-names?lang=` (faqat admin) - joriy tilda sinonimi
+  (va en zaxirasi) yo'q ma'lumotnoma, hujjat, tabel qismi, maydon, registr, hisobot, jurnal, topshiriq va ishlov
+  ro'yxati (`SchemaRegistry.MissingNames`). Ilovada admin uchun yopiladigan ogohlantirish, Konfiguratorda "Aa"
+  tugmasi - ro'yxat, har band obyektning kerakli vkladkasini ochadi.
 
 Tuzatish:
+- Hujjat formasida sarlavha guruhi ("Шапка") nomsiz chiziladi; sinonimsiz tabel qismi identifikator ("rows")
+  o'rniga "Табличная часть" deb ko'rsatiladi (bir nechta bo'lsa nomi qavsda).
 - O'zbek kirill interfeysida bir xil atamalar bir xil yoziladi: "Excel" (avval "Ексел" va "Эксел" aralash; endi
   ru, en va uz-Latn'dagi kabi "Excel", "Excelдан юклаш"), shuningdek "этилди", "заҳира", "объект", "сальдо",
   "фильтр" (avval ikki xil yozilgan). Test kirill katalogida "Excel"ni ruxsat etilgan atama sifatida qabul qiladi.

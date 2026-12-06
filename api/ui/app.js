@@ -106,6 +106,17 @@ function lbl(o) {
   return (sy && (sy[i18n.lang] || sy.en)) || o.title || o.name;
 }
 
+// secLbl (2026-12-06) — tabel qismi nomi: sinonim (til -> en); yo'q bo'lsa identifikator emas, "Табличная часть"
+// (hujjatda bir nechta nomsiz qism bo'lsa - ajratish uchun identifikator qavsda).
+function secLbl(sec) {
+  const sy = sec && sec.synonyms;
+  const own = sy && (sy[i18n.lang] || sy.en);
+  if (own) return own;
+  const doc = ((state.meta && state.meta.documents) || []).find((d) => (d.sections || []).includes(sec));
+  const unnamed = ((doc && doc.sections) || []).filter((x) => !(x.synonyms && (x.synonyms[i18n.lang] || x.synonyms.en)));
+  return unnamed.length > 1 ? `${t("doc.section")} (${sec.name})` : t("doc.section");
+}
+
 // valLbl — enum qiymati / hujjat holati nomi (`value_synonyms` / `state_synonyms`):
 // til -> en -> qiymatning o'zi.
 function valLbl(syn, v) {
@@ -1201,7 +1212,8 @@ function formGrid(rows, columns) {
 // TILGA OLINMAGAN maydonlar (yangi qo'shilgan atribut kabi) yo'qolib
 // qolmasligi uchun oxirida sarlavhasiz qo'shimcha guruhga tushadi.
 function headerGroups(fields, form) {
-  if (!form || !form.groups.length) return [{ title: t("common.header"), columns: 1, fields }];
+  // Sarlavhasiz (2026-12-06): 1C kabi, yagona standart guruhda "Шапка" yozuvi chiqmaydi.
+  if (!form || !form.groups.length) return [{ title: "", columns: 1, fields }];
   const rest = new Map(fields.map((f) => [f.name, f]));
   const groups = form.groups.map((g) => {
     const gf = [];
@@ -3174,7 +3186,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   const xlsBtn = disabled || !hooks.docName ? null : h("button", {
     type: "button", class: "btn",
     onclick: () => importDialog(fields, {
-      title: t("import.fill_title", { name: lbl(sec) }), submitLabel: t("import.fill"),
+      title: t("import.fill_title", { name: secLbl(sec) }), submitLabel: t("import.fill"),
       onSubmit: async (rows) => {
         try {
           const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows });
@@ -3192,7 +3204,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     }),
   }, t("import.from_excel"));
   const el = h("section", { class: "card" },
-    h("div", { class: "card-head" }, h("h2", null, lbl(sec)), h("div", { class: "actions-bar" }, xlsBtn, addBtn)),
+    h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, xlsBtn, addBtn)),
     h("div", { class: "table-wrap" },
       h("table", { class: "grid edit" },
         h("thead", null, h("tr", null,
@@ -3214,7 +3226,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       try {
         return Object.fromEntries(fields.map((f, i) => [f.name, e.inputs[i].get()]));
       } catch (err) {
-        throw new Error(t("doc.row_error", { section: lbl(sec), row: e.no.textContent, message: err.message }));
+        throw new Error(t("doc.row_error", { section: secLbl(sec), row: e.no.textContent, message: err.message }));
       }
     });
   return { name: sec.name, el, get };
@@ -4590,7 +4602,7 @@ async function printView(docName, id, formName) {
   const secEls = sections.map((sec) => {
     const rows = (data.sections && data.sections[sec.name]) || [];
     return h("div", { class: "print-section" },
-      h("h3", null, lbl(sec)),
+      h("h3", null, secLbl(sec)),
       h("table", { class: "grid print-table" },
         h("thead", null, h("tr", null, h("th", { class: "num" }, "№"), sec.fields.map((f) => h("th", { class: isNum(f) ? "num" : null }, lbl(f))))),
         h("tbody", null, rows.map((r, i) => h("tr", null, h("td", { class: "num" }, String(i + 1)),
@@ -6202,6 +6214,7 @@ async function init() {
   showLayerNotice();
   showIndexNotice();
   showNavNotice();
+  showNamesNotice();
   showStorageNotice();
   showRepostNotice();
   showWhatsNew();
@@ -6243,6 +6256,32 @@ function showNavNotice() {
   if (!box || !list || !list.length) return;
   box.replaceChildren(h("span", null, t("nav.problems", { n: list.length })));
   box.title = list.join("\n");
+  box.hidden = false;
+}
+
+// Nomsiz elementlar (2026-12-06): joriy tilda sinonimi yo'q obyekt, maydon va tabel qismlari - foydalanuvchi
+// ularni identifikator bilan ko'radi ("rows"). Faqat administratorga; yopilsa shu til uchun sessiya davomida chiqmaydi.
+function missingNameText(m) {
+  if (m.what === "section") return `${m.object}: ${t("doc.section").toLowerCase()} ${m.name}`;
+  if (m.what === "field") return `${m.object}.${m.name}`;
+  return m.object;
+}
+
+async function showNamesNotice() {
+  const box = document.getElementById("names-notice");
+  const me = state.meta && state.meta.me;
+  if (!box || (me && me.admin === false)) return;
+  const key = "irmoq_names_notice_" + i18n.lang;
+  if (sessionStorage.getItem(key)) return;
+  let res;
+  try { res = await api("GET", `/api/v1/missing-names?lang=${enc(i18n.lang)}`); } catch { return; }
+  const items = (res && res.items) || [];
+  if (!items.length) { box.hidden = true; return; }
+  const close = h("button", { type: "button", class: "icon-btn", title: t("common.close") }, "✕");
+  close.addEventListener("click", () => { sessionStorage.setItem(key, "1"); box.hidden = true; });
+  box.replaceChildren(h("span", null, t("names.missing", { n: items.length })),
+    h("a", { class: "btn", href: "/configurator", target: "_blank" }, t("nav.configurator")), close);
+  box.title = items.slice(0, 40).map(missingNameText).join("\n") + (items.length > 40 ? "\n..." : "");
   box.hidden = false;
 }
 

@@ -247,3 +247,8 @@ body {
 .ow-pane .ow-row select, .ow-pane .rd-block select { background: #3c3c3c; border: 1px solid var(--border); color: var(--text); border-radius: 3px; padding: 4px 6px; }
 .ow-row input[type=checkbox] { flex: none; }
 .ow-row .ow-checks { flex: 1; }
+
+/* Nomlar tekshiruvi (2026-12-06) */
+.fd-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.names-list { line-height: 1.9; padding-left: 20px; }
+.names-list a { color: #8ab4f8; }

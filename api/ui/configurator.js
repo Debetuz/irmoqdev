@@ -2163,6 +2163,7 @@ function setupTreeToolbar() {
     btn("✎", t("cfg.tb_edit"), () => { const o = selObj(); if (o) openObject(o.kind, o.name, "main"); }),
     btn("{ }", t("cfg.tb_text"), () => { const o = selObj(); const it = o && treeItem(o.kind, o.name); if (it) openText(it.path); }),
     btn("⟳", t("cfg.tb_refresh"), () => loadTree()),
+    btn("Aa", t("cfg.tb_names"), () => showMissingNames()),
     btn("⊟", t("cfg.tb_collapse"), () => { treeUI.expanded = new Set(["root"]); saveExpanded(); renderTree(); }));
   const search = document.getElementById("tree-search");
   search.placeholder = t("cfg.search_placeholder");
@@ -2220,6 +2221,38 @@ function openObject(kind, name, tab, section) {
   renderTree();
   if (tab === "text") { const it = treeItem(kind, name); if (it) openText(it.path); return; }
   owShowTab(tab || "main", section);
+}
+
+// showMissingNames (2026-12-06) - "Nomlar tekshiruvi": joriy tilda sinonimi yo'q obyekt, maydon va tabel
+// qismlari (ishlab turgan sxema bo'yicha - "▶" dan keyin yangilanadi). Band bosilsa obyekt kerakli vkladkada ochiladi.
+const MISSING_KIND = { Catalog: "catalog", Document: "document", Register: "register", InformationRegister: "information_register",
+  Report: "report", Journal: "journal", Task: "task", Processor: "processor" };
+async function showMissingNames() {
+  let res;
+  try { res = await api("GET", `/api/v1/missing-names?lang=${encodeURIComponent(i18n.lang)}`); } catch (err) { setStatus(err.message, "err"); return; }
+  const items = res.items || [];
+  const rows = items.map((m) => {
+    const [kindName, objName, section] = m.object.split(".");
+    const kind = MISSING_KIND[kindName];
+    const label = m.what === "object" ? m.object : m.what === "section" ? `${m.object}: ${t("cfg.names_section")} ${m.name}` : `${m.object}.${m.name}`;
+    const tab = m.what === "object" || !kind ? "main" : "data";
+    return el("li", null, kind ? el("a", { href: "#", onclick: (e) => { e.preventDefault(); openObject(kind, objName, tab, m.what === "section" ? m.name : section); } }, label) : label);
+  });
+  if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
+  resetDesigners();
+  ow.open = false;
+  ow.mainDirty = false;
+  $objwin.hidden = true;
+  $tabs.hidden = true;
+  $editorHost.hidden = true;
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  $formDesigner.hidden = false;
+  $formDesigner.replaceChildren(el("div", { class: "pad" },
+    el("div", { class: "fd-head" }, el("h3", null, t("cfg.tb_names")),
+      el("button", { type: "button", class: "btn", onclick: () => { resetDesigners(); designerClosed(); } }, t("common.close"))),
+    el("p", { class: "muted" }, items.length ? t("cfg.names_found", { n: items.length }) : t("cfg.names_ok")),
+    items.length ? el("ul", { class: "names-list" }, rows) : null));
+  renderTree();
 }
 
 // owTabs - 1C "Свойства объекта" vkladkalari tartibi (faqat IRMOQ'da bor xossalar).

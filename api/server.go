@@ -137,6 +137,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1", s.withAuth(s.handleIndex))
 	mux.HandleFunc("GET /api/v1/schema", s.withAuth(s.handleSchema))
 	mux.HandleFunc("GET /api/v1/metadata", s.withAuth(s.handleMetadata))
+	mux.HandleFunc("GET /api/v1/missing-names", s.withAuth(s.handleMissingNames)) // 2026-12-06: nomi yo'q elementlar (faqat admin)
 	mux.HandleFunc("GET /api/v1/storage", s.withAuth(s.handleStorage))
 	mux.HandleFunc("POST /api/v1/query", s.withAuth(s.handleQuery))
 	mux.HandleFunc("POST /api/v1/documents/{name}/based-on", s.withAuth(s.handleDocumentBasedOn))
@@ -336,6 +337,7 @@ var indexEndpoints = []string{
 	"GET  /  (veb-interfeys)",
 	"GET  /api/v1/schema",
 	"GET  /api/v1/metadata",
+	"GET  /api/v1/missing-names",
 	"GET  /api/v1/support/info?incident=E-XXXXXX  (xato haqida hisobot uchun muhit va xato tafsiloti)",
 	"GET|POST /api/v1/{catalogs|documents|tasks}/{name}/{id}/attachments | GET|DELETE .../attachments/{aid}  (ilova fayllar, 20 MB gacha)",
 	"GET  /api/v1/jobs | GET /api/v1/jobs/{name} | POST /api/v1/jobs/{name}/run | PUT /api/v1/jobs/{name} {enabled}  (reglament ishlari, admin)",
