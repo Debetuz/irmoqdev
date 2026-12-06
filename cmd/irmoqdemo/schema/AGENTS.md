@@ -237,6 +237,20 @@ yozing (5-qoidaga qarang).
      theme: 1c-taxi        # default | 1c-taxi | emerald | graphite | ocean
      form_actions: both    # bottom (standart) | top | both
    ```
+   **1C bazasidan o'qish (2026-12-06).** `app.yaml` da ulanish nomi e'lon qilinadi
+   (manzil va parol sxemada EMAS - administrator "Система -> Подключение к 1С"da kiritadi):
+   ```yaml
+   onec_sources:
+     - name: buh
+       synonyms: {ru: "1С:Бухгалтерия"}
+   ```
+   Ishlov yoki "asosida kiritish" skriptida (1C obyekt nomlari - OData nomlari):
+   ```
+   items := onec.buh.list("Catalog_Номенклатура", {filter: "DeletionMark eq false", all: true})
+   doc := onec.buh.get("Document_РеализацияТоваровУслуг", guid)   // topilmasa undefined
+   for r in doc.Товары { total = total + r.Сумма }                // sonlar - decimal
+   ```
+   Faqat o'qiydi. Obyekt 1C'da "Настройка стандартного интерфейса OData"da belgilangan bo'lishi kerak.
    **1C yoki Excel'dan qatorlarni qo'yish (2026-12-06).** Hech narsa yozish shart emas:
    foydalanuvchi 1C/Excel jadvalini nusxalab (Ctrl+C), hujjat jadvalida Ctrl+V bosadi.
    Ustunlar sarlavha bo'yicha topiladi - shuning uchun maydonlarga 1C'dagi kabi ruscha

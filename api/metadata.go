@@ -378,8 +378,9 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// ui (2026-12-06): app.yaml `ui:` standartlari; administrator (settings/shared/ui/*) va
 		// foydalanuvchi (settings/user/ui/*) tanlovi UI'da ustiga qo'yiladi.
 		"ui":               map[string]any{"theme": s.reg().UI().Theme, "form_actions": s.reg().UI().FormActions, "themes": metadata.AppThemes, "form_actions_values": metadata.AppFormActions},
-		"about":            s.aboutJSON(r, p),       // B44: "Dastur haqida"
-		"constants":        fieldsJSON(constFields), // 2026-12-01
+		"about":            s.aboutJSON(r, p),                      // B44: "Dastur haqida"
+		"constants":        fieldsJSON(constFields),                // 2026-12-01
+		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()), // 2026-12-06: 1C ulanishlari (nomlari)
 		"me":               me,
 		"version":          s.reg().Version,
 		"platform_version": version.Version, // IRMOQ platformasi (2026-12-01)

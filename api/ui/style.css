@@ -198,6 +198,7 @@ tr.deleted td .badge { text-decoration: none; }
 .alert.err { background: var(--err-bg); color: var(--err-text); }
 .alert.info { background: var(--info-bg); color: var(--info-text); }
 .alert.warn { background: var(--warn-bg); color: var(--warn-text); }
+.alert.ok { background: var(--ok-bg); color: var(--ok-text); }
 .empty { margin: 4px 0; color: var(--muted); }
 .steps li { margin: 4px 0; }
 
@@ -895,3 +896,6 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .appearance-dialog .radio-row input { width: auto; margin: 0; }
 .appearance-dialog .seg { margin-bottom: 10px; }
 .actions-bar.top-actions { margin-bottom: 12px; position: sticky; top: 60px; z-index: 5; }
+
+/* Подключение к 1С (2026-12-06) */
+.onec-entities { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 0; font-size: 12.5px; max-height: 240px; overflow-y: auto; }

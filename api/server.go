@@ -29,6 +29,9 @@ type Server struct {
 	// AIClient (B33) - SI mijozini yaratuvchi; nil - llm.New (testlar soxta mijoz qo'yadi).
 	AIClient aiClientFactory
 
+	// OneCHTTP (2026-12-06) - 1C OData so'rovlari uchun http.Client; nil - onec ichki mijozi.
+	OneCHTTP *http.Client
+
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
 
@@ -170,6 +173,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/versions", s.withAuth(s.handleVersionsCreate))
 	mux.HandleFunc("GET /api/v1/configurator/versions/{id}/diff", s.withAuth(s.handleVersionsDiff))
 	mux.HandleFunc("POST /api/v1/configurator/versions/{id}/rollback", s.withAuth(s.handleVersionsRollback))
+	mux.HandleFunc("GET /api/v1/onec/sources", s.withAuth(s.handleOneCSources)) // 1C ulanishi (2026-12-06), admin
+	mux.HandleFunc("PUT /api/v1/onec/sources/{name}", s.withAuth(s.handleOneCSourcePut))
+	mux.HandleFunc("POST /api/v1/onec/sources/{name}/check", s.withAuth(s.handleOneCCheck))
 	mux.HandleFunc("GET /api/v1/ai/settings", s.withAuth(s.handleAISettingsGet)) // B33: SI yordamchi
 	mux.HandleFunc("PUT /api/v1/ai/settings", s.withAuth(s.handleAISettingsPut))
 	mux.HandleFunc("POST /api/v1/ai/settings/test", s.withAuth(s.handleAISettingsTest))

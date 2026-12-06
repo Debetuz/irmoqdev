@@ -90,6 +90,8 @@ type AppDef struct {
 	HTTPAllowedDomains []string
 	// UI - interfeys standartlari (2026-12-06): rang sxemasi va hujjat tugmalari joyi.
 	UI AppUIDef
+	// OneCSources - 1C bazalari ulanishlari (2026-12-06, metadata/onec.go): faqat nom, manzil - bazada.
+	OneCSources []OneCSourceDef
 }
 
 // AppMigrationDef — `app.yaml` dagi `migrations: [{version: "2.0.0", script: migrations/2_0_0.tengo}]`.
@@ -146,8 +148,9 @@ type rawApp struct {
 		Version string `yaml:"version"`
 		Script  string `yaml:"script"`
 	} `yaml:"migrations"`
-	HTTPAllowedDomains []string  `yaml:"http_allowed_domains"`
-	UI                 *rawAppUI `yaml:"ui"`
+	HTTPAllowedDomains []string        `yaml:"http_allowed_domains"`
+	UI                 *rawAppUI       `yaml:"ui"`
+	OneCSources        []rawOneCSource `yaml:"onec_sources"`
 }
 
 // parseAppBackup — `backup:` bo'limi: every — Go davomiylik (masalan 24h, 6h, 30m), kamida 10m;

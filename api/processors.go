@@ -73,7 +73,7 @@ func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, ra
 	if err != nil {
 		return nil, err
 	}
-	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts})
+	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, OneC: s.scriptOneC(ctx)})
 	if err != nil {
 		return nil, err
 	}

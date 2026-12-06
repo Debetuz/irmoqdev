@@ -43,6 +43,8 @@ type FillContext struct {
 	Query QueryRunner
 	// Constants — konstantalar (2026-12-01; qarang ScriptContext.Constants).
 	Constants map[string]interface{}
+	// OneC — `onec.<ulanish>.list/get` (2026-12-06, onec.go); nil - skript chaqirsa aniq xato.
+	OneC OneCReader
 }
 
 // fillHeaderSectionName — `fill.header.set(...)` uchun band nom: nishon hujjatda

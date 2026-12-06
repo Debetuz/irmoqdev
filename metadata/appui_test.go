@@ -61,3 +61,26 @@ func TestLoad_AppUI_Errors(t *testing.T) {
 		}
 	}
 }
+
+// app.yaml `onec_sources` (2026-12-06): faqat nom va sinonim; manzil sxemada emas.
+func TestLoad_OneCSources(t *testing.T) {
+	reg, err := LoadFS(fstest.MapFS{"app.yaml": &fstest.MapFile{Data: []byte("kind: app\nonec_sources:\n  - name: buh\n    synonyms: {ru: \"1С:Бухгалтерия\"}\n  - name: zup\n")}}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := reg.OneCSource("BUH"); s == nil || s.Name != "buh" || s.Synonyms["ru"] != "1С:Бухгалтерия" || len(reg.OneCSources()) != 2 {
+		t.Errorf("onec_sources = %+v", reg.OneCSources())
+	}
+	if reg.OneCSource("yoq") != nil || (&SchemaRegistry{}).OneCSource("buh") != nil {
+		t.Error("mavjud bo'lmagan ulanish topildi")
+	}
+	for _, bad := range []string{
+		"kind: app\nonec_sources: [{name: \"1buh\"}]\n",
+		"kind: app\nonec_sources: [{name: buh}, {name: Buh}]\n",
+		"kind: app\nonec_sources: [{name: buh, url: \"http://x\"}]\n", // manzil sxemada emas
+	} {
+		if _, err := LoadFS(fstest.MapFS{"app.yaml": &fstest.MapFile{Data: []byte(bad)}}, "."); err == nil {
+			t.Errorf("xatosiz o'tdi: %q", bad)
+		}
+	}
+}

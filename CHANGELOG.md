@@ -5,6 +5,22 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqarilmagan)
+
+Yangi:
+- 1C bilan ulanish, 2-bosqich: 1C standart OData interfeysi orqali FAQAT O'QISH. Sxemada `app.yaml`
+  `onec_sources: [{name: buh}]` (faqat nom); manzil, login va parol - "Система -> Подключение к 1С" sahifasida
+  (bazada saqlanadi, parol API javobida qaytarilmaydi, `${env:NOM}` mumkin), "Проверить подключение" OData
+  tarkibidagi obyektlarni ko'rsatadi yoki xato turi bo'yicha maslahat beradi (manzil, huquq, OData tarkibi).
+- Skriptda `onec.<ulanish>.list(obyekt, {filter, select, orderby, expand, top, skip, all})` va
+  `.get(obyekt, guid)` - ishlov va "asosida kiritish" skriptlarida (o'tkazish skriptida yo'q). Sonlar Decimal
+  (float yo'q), `all: true` sahifalab o'qiydi.
+- API: `GET/PUT /api/v1/onec/sources[/{name}]`, `POST /api/v1/onec/sources/{name}/check` (admin); xato kodlari
+  `onec_not_configured`, `onec_error`. Paket `internal/onec`.
+
+Tuzatildi:
+- `.alert.ok` uslubi yo'q edi ("Muvaffaqiyatli" xabarlari rangsiz chiqardi, masalan SI sozlamasi sinovida).
+
 ## 0.17.0 (2026-12-06)
 
 Yangi:

@@ -3022,6 +3022,65 @@ async function aiSettingsView() {
       h("div", { class: "form-actions" }, save, test), out));
 }
 
+// "Подключение к 1С" (2026-12-06, 1C bilan ulanish 2-bosqichi): app.yaml onec_sources dagi har ulanish uchun
+// manzil, login, parol va "Проверить подключение". Parol serverdan qaytmaydi (faqat "saqlangan" belgisi).
+async function onecView() {
+  const st = await api("GET", "/api/v1/onec/sources");
+  const cards = (st.sources || []).map((src) => {
+    const url = h("input", { type: "text", value: src.url || "", placeholder: "http://server/Baza" });
+    const user = h("input", { type: "text", value: src.user || "", autocomplete: "off" });
+    const pass = h("input", { type: "password", autocomplete: "new-password", placeholder: src.has_password ? t("onec.password_saved") : "" });
+    const clear = h("input", { type: "checkbox" });
+    const timeout = h("input", { type: "number", min: "0", max: "600", value: src.timeout_sec || "", placeholder: "30" });
+    const slot = h("div");
+    const out = h("div");
+    const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+    const check = h("button", { type: "button", class: "btn" }, t("onec.check"));
+    const body = () => {
+      const b = { url: url.value.trim(), user: user.value.trim(), timeout_sec: Number(timeout.value || 0), clear_password: clear.checked };
+      if (pass.value) b.password = pass.value;
+      return b;
+    };
+    const store = async () => {
+      const r = await api("PUT", `/api/v1/onec/sources/${enc(src.name)}`, body());
+      pass.value = "";
+      clear.checked = false;
+      pass.placeholder = r.has_password ? t("onec.password_saved") : "";
+    };
+    save.addEventListener("click", () => act(slot, [save, check], async () => { await store(); toast(t("common.saved")); }));
+    check.addEventListener("click", () => act(slot, [save, check], async () => {
+      out.replaceChildren(h("p", { class: "muted" }, t("common.loading")));
+      try {
+        await store();
+        const r = await api("POST", `/api/v1/onec/sources/${enc(src.name)}/check`);
+        if (r.ok) {
+          const list = h("details", null, h("summary", null, t("onec.entities")),
+            h("div", { class: "onec-entities" }, (r.entities || []).map((e) => h("code", null, e))));
+          out.replaceChildren(h("div", { class: "alert ok" }, t("onec.check_ok", { n: r.count, url: r.url })), r.count ? list : h("div", { class: "alert warn" }, t("onec.no_entities")));
+        } else {
+          const hintKey = "onec.hint_" + (r.kind || "connect");
+          out.replaceChildren(h("div", { class: "alert err" }, h("b", null, t(hintKey) !== hintKey ? t(hintKey) : t("onec.hint_connect")), h("div", { class: "muted small" }, r.error)));
+        }
+      } catch (err) { out.replaceChildren(); throw err; }
+    }));
+    return h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, lbl(src)), h("span", { class: "muted small" }, h("code", null, "onec." + src.name))),
+      slot,
+      formGrid([
+        [t("onec.url"), h("div", null, url, h("p", { class: "muted small" }, t("onec.url_hint")))],
+        [t("onec.user"), user],
+        [t("onec.password"), h("div", null, pass, h("label", { class: "muted small" }, clear, " ", t("onec.clear_password")),
+          h("p", { class: "muted small" }, t("onec.password_hint"), " ", h("code", null, "${env:IRMOQ_1C_PASSWORD}")))],
+        [t("onec.timeout"), timeout],
+      ]),
+      h("div", { class: "form-actions" }, save, check), out);
+  });
+  return h("div", null,
+    pageHead(t("nav.onec"), t("const.kicker")),
+    h("div", { class: "alert info" }, t("onec.intro")),
+    cards.length ? cards : h("p", { class: "muted" }, t("onec.none")));
+}
+
 const aiChat = { messages: [], busy: false, open: false };
 
 // aiRichText - model javobini xavfsiz tugunlarga aylantiradi: qatorlar, **qalin**, [matn](#/yo'l) havolalari.
@@ -5459,6 +5518,7 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
   if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
   if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
+  if (me.admin && (state.meta.onec_sources || []).length) out.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
   // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
   if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
@@ -5667,6 +5727,7 @@ function buildNav() {
     if (me.admin) links.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
     if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
     if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
+    if (me.admin && (state.meta.onec_sources || []).length) links.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
@@ -6117,6 +6178,7 @@ async function render() {
       case "constants": view = await constantsView(); break;
       case "lockdate": view = await lockDateView(); break;
       case "ai": view = await aiSettingsView(); break;
+      case "onec": view = await onecView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "trash": view = await trashView(); break;
@@ -6174,6 +6236,7 @@ function searchMenuEntries() {
   sys(!!me.admin, "users", "nav.users");
   sys(!!me.admin, "lockdate", "nav.lock_date");
   sys(!!me.admin, "ai", "nav.ai");
+  sys(!!me.admin && (state.meta.onec_sources || []).length > 0, "onec", "nav.onec");
   sys(!!me.admin, "repost", "nav.repost");
   sys(!!me.admin, "backups", "nav.backups");
   sys(!!me.admin, "trash", "nav.trash");

@@ -40,6 +40,7 @@ type ProcessorContext struct {
 	Query     QueryRunner
 	Constants map[string]interface{} // 2026-12-01, qarang ScriptContext.Constants
 	Debug     Debugger               // B53, qarang ScriptContext.Debug
+	OneC      OneCReader             // 2026-12-06: `onec.<ulanish>.list/get`; nil - aniq xato
 }
 
 // ProcessorResult — ishlov natijasi.
@@ -177,6 +178,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query)},
 		{"http", newHTTPGlobal(allowedDomains)},
+		{"onec", newOneCGlobal(ctx.OneC)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			parts := make([]string, len(args))

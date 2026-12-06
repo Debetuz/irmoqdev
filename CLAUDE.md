@@ -4556,3 +4556,18 @@ tokenlarga (`--accent`, `--panel`) bog'langan, butun CSS qayta nomlanmadi; chap 
 tokenlarni (`--text`, `--muted`, ...) `--sidebar-*` ga qayta belgilaydi. Hujjat formasi: `form_actions: both` da
 tepadagi panel `mirrorBar` - asl tugmalarni bosadi (data-hotkey faqat aslida). Hali yo'q: ma'lumotnoma/topshiriq
 formalarida tugmalar joyi, foydalanuvchi o'z ranglarini (palitra) berishi.
+
+## 1C bilan ulanish 2-bosqich: OData mijozi QURILDI (2026-12-06)
+
+Reja va qolgan bosqichlar (3 - ma'lumotnomalarni sinxronlash `onec:` e'loni, 4 - `based_on: onec`, 5 - kengaytma,
+6 - hujjatlar): `docs/onec_bux_reja_2026-12-06.md`. Qilingan: `internal/onec` (faqat GET, json.Number -> decimal,
+sahifalash `$top/$skip` + `Ref_Key` tartibi, 50 000 chegarasi - xato, obyekt nomi/GUID regex, boshqa xostga
+yo'naltirish yo'q, `Error{Kind}` + maslahat; element 404 maslahatsiz, to'plam 404 - "Настройка стандартного
+интерфейса OData"). `metadata/onec.go`: `app.yaml onec_sources` (faqat nom/sinonim; `url` kaliti - sxema xatosi).
+`api/onec.go`: sozlama `irmoq_settings` `onec_source.<nom>` (parol qaytarilmaydi, `${env:}`), admin endpoint'lar,
+`scriptOneC` -> `businesslogic.OneCReader` (ProcessorContext/FillContext `OneC`; posting'da YO'Q). `Server.OneCHTTP`
+testlar uchun. **Jonli baza sinalmagan:** sessiyada administrator huquqi yo'q (IIS); 1C avtonom serveri ishladi:
+`C:\Program Files\1cv8\8.3.27.2170\bin\ibsrv.exe --data=<vaqtinchalik> --db-path=E:\1CBASES\Reliz_65.1
+--http-port=18314 --schedule-jobs=deny --disable-direct-gate` (1541 port band) -> OData
+`http://localhost:18314/odata/standard.odata` 401 qaytardi; Reliz_65.1 dagi OData huquqli foydalanuvchi
+login/paroli kerak (Администратор/Admin/Админ parolsiz - o'tmadi).

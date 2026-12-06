@@ -343,6 +343,9 @@ func (e *TengoEngine) RunFill(reg *metadata.SchemaRegistry, script string, ctx F
 	if err := s.Add("query", newQueryGlobal(ctx.Query)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunFill: query global'ini qo'shib bo'lmadi: %w", err)
 	}
+	if err := s.Add("onec", newOneCGlobal(ctx.OneC)); err != nil {
+		return nil, fmt.Errorf("businesslogic: RunFill: onec global'ini qo'shib bo'lmadi: %w", err)
+	}
 
 	result := &FillResult{Header: map[string]interface{}{}, Sections: map[string][]map[string]interface{}{}}
 	if err := s.Add("fill", newFillGlobal(ctx.Target, result)); err != nil {

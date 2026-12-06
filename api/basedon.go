@@ -95,6 +95,7 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 		Sections:  srcSections,
 		Query:     s.scriptQuery(r.Context()),
 		Constants: consts,
+		OneC:      s.scriptOneC(r.Context()),
 	})
 	if err != nil {
 		writeError(w, err)
