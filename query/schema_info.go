@@ -97,7 +97,7 @@ func Schema(reg *metadata.SchemaRegistry) SchemaInfo {
 		add("inforegister", "InfoRegister."+n, ix.infoRegister(n), virt...)
 	}
 	for _, n := range names(ix.ledgers) {
-		add("ledger", "Ledger."+n, ix.ledger(n), "Balance", "Turnover")
+		add("ledger", "Ledger."+n, ix.ledger(n), "Balance", "Turnover", "TurnoverDrCr")
 	}
 	for _, n := range names(ix.charts) {
 		add("chart", "Chart."+n, ix.chart(n))

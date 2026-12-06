@@ -49,11 +49,11 @@ func TestSchemaInfo_DemoSchema(t *testing.T) {
 		t.Errorf("Register.Stock.movement_kind: %+v", c)
 	}
 
-	// Virtual jadvallar: balance registrda uchtasi, ledgerda ikkitasi.
+	// Virtual jadvallar: balance registrda uchtasi, ledgerda uchtasi.
 	if got := strings.Join(rels["Register.Stock"].Virtual, ","); got != "Balance,Turnover,BalanceAndTurnover" {
 		t.Errorf("Register.Stock virtual: %q", got)
 	}
-	if got := strings.Join(rels["Ledger.Journal"].Virtual, ","); got != "Balance,Turnover" {
+	if got := strings.Join(rels["Ledger.Journal"].Virtual, ","); got != "Balance,Turnover,TurnoverDrCr" {
 		t.Errorf("Ledger.Journal virtual: %q", got)
 	}
 	if len(rels["Catalog.Items"].Virtual) != 0 {

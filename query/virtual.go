@@ -39,7 +39,7 @@ func virtualKind(path []string) (kind, vt string, ok bool) {
 		}
 	case "ledger":
 		switch strings.ToLower(path[2]) {
-		case "balance", "turnover":
+		case "balance", "turnover", "turnoverdrcr":
 			return "ledger", strings.ToLower(path[2]), true
 		}
 	}
@@ -119,6 +119,19 @@ func (r *resolver) addVirtual(sc *scope, x *TableSource, kind, vt string) (stora
 		v.Register = name
 		label = "Ledger." + name + "." + x.Path[2]
 		v.Kind = "ledger_" + vt
+		if vt == "turnoverdrcr" {
+			// 1C "ОборотыДтКт" (2026-12-07): provodka korrespondensiyasi — debet hisob x kredit hisob kesimida aylanma.
+			// Har provodka BIR marta sanaladi (yarimlarga yoyilmaydi).
+			v.Kind = "ledger_turnover_drcr"
+			chart := refTyp("chart", def.ChartName)
+			relCols = []column{{name: "debit_account", t: chart}, {name: "credit_account", t: chart}}
+			for _, f := range def.Resources {
+				st := sumType(fieldTyp(f))
+				v.Resources = append(v.Resources, storage.PlanColumn{Name: f.Name, Type: st.ColType})
+				ledgerRes = append(ledgerRes, column{name: f.Name + "_turnover", t: st})
+			}
+			break
+		}
 		relCols = []column{{name: "account", t: refTyp("chart", def.ChartName)}}
 		for _, f := range def.Resources {
 			st := sumType(fieldTyp(f))
@@ -167,7 +180,7 @@ func (r *resolver) addVirtual(sc *scope, x *TableSource, kind, vt string) (stora
 		if v.AsOf, err = r.vtDate(a, label); err != nil {
 			return nil, nil, err
 		}
-	case "register_turnover", "ledger_turnover", "register_balance_turnover":
+	case "register_turnover", "ledger_turnover", "register_balance_turnover", "ledger_turnover_drcr":
 		a, err2 := take("boshlanish sanasi (&Param yoki NULL)")
 		if err2 != nil {
 			return nil, nil, err2
@@ -182,7 +195,7 @@ func (r *resolver) addVirtual(sc *scope, x *TableSource, kind, vt string) (stora
 		if v.To, err = r.vtDate(b, label); err != nil {
 			return nil, nil, err
 		}
-		if len(args) > 0 && (v.Kind == "register_turnover" || v.Kind == "register_balance_turnover") {
+		if len(args) > 0 && (v.Kind == "register_turnover" || v.Kind == "register_balance_turnover" || v.Kind == "ledger_turnover_drcr") {
 			if p, ok := args[0].(*Path); ok && len(p.Parts) == 1 && periodLevels[strings.ToLower(p.Parts[0])] {
 				v.Period = strings.ToLower(p.Parts[0])
 				args = args[1:]
@@ -201,14 +214,19 @@ func (r *resolver) addVirtual(sc *scope, x *TableSource, kind, vt string) (stora
 			if !found {
 				break
 			}
-			for _, c := range relCols {
-				if strings.EqualFold(c.name, st.Name) {
+			for _, sc := range v.Subconto {
+				if strings.EqualFold(sc.Name, st.Name) {
 					return nil, nil, errAt(p.P, "%s: subconto %q takrorlandi", label, st.Name)
 				}
 			}
-			col := column{name: st.Name, t: subcontoTyp(st)}
-			relCols = append(relCols, col)
-			v.Subconto = append(v.Subconto, storage.PlanColumn{Name: col.name, Type: col.t.ColType})
+			t := subcontoTyp(st)
+			if v.Kind == "ledger_turnover_drcr" {
+				// Korrespondensiyada subconto ikki tomonda alohida: <Tur>_dt va <Tur>_ct.
+				relCols = append(relCols, column{name: st.Name + "_dt", t: t}, column{name: st.Name + "_ct", t: t})
+			} else {
+				relCols = append(relCols, column{name: st.Name, t: t})
+			}
+			v.Subconto = append(v.Subconto, storage.PlanColumn{Name: st.Name, Type: t.ColType})
 			args = args[1:]
 		}
 		outCols = append(append(outCols, relCols...), ledgerRes...)

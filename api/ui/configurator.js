@@ -999,7 +999,7 @@ function registerQueryLanguage() {
     builtins: [
       "sum", "count", "min", "max", "avg", "coalesce", "round", "abs", "lower", "upper",
       "trim", "length", "substring", "year", "month", "day",
-      "balance", "turnover", "balanceandturnover", "slicelast",
+      "balance", "turnover", "balanceandturnover", "slicelast", "turnoverdrcr",
     ],
     tokenizer: {
       root: [
@@ -1077,6 +1077,21 @@ function qlRelation(path) {
 
 // qlVirtualColumns — virtual jadval natija ustunlari (resolver bilan bir xil qoida).
 function qlVirtualColumns(rel, virtual) {
+  const v0 = virtual.toLowerCase();
+  if (rel.kind === "ledger") {
+    // Buxgalteriya: Balance/Turnover — account + <res>_debit/_credit/_balance|_turnover;
+    // TurnoverDrCr — debit_account, credit_account + <res>_turnover (subconto ustunlari argumentga qarab).
+    const acc = rel.columns.find((c) => c.name === "debit_account");
+    const res = rel.columns.filter((c) => c.type.startsWith("decimal") || c.type === "int");
+    if (v0 === "turnoverdrcr") {
+      return rel.columns.filter((c) => c.name === "debit_account" || c.name === "credit_account")
+        .concat(res.map((c) => ({ name: c.name + "_turnover", type: c.type })));
+    }
+    const out = acc ? [{ ...acc, name: "account" }] : [];
+    const last = v0 === "balance" ? "_balance" : "_turnover";
+    for (const c of res) ["_debit", "_credit", last].forEach((s) => out.push({ name: c.name + s, type: c.type }));
+    return out;
+  }
   const dims = rel.columns.filter((c) => !/^(id|recorder_id|recorder_type|line_no|period|movement_kind|created_at|updated_at|version|deleted)$/.test(c.name));
   const res = [];
   const v = virtual.toLowerCase();

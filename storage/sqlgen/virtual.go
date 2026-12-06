@@ -28,6 +28,8 @@ func (g *gen) virtual(v *storage.PlanVirtual) (string, error) {
 		return g.vSliceLast(v)
 	case "ledger_balance", "ledger_turnover":
 		return g.vLedger(v)
+	case "ledger_turnover_drcr":
+		return g.vLedgerDrCr(v)
 	}
 	return "", fmt.Errorf("sqlgen: noma'lum virtual jadval %q", v.Kind)
 }
@@ -431,6 +433,75 @@ func (g *gen) vLedger(v *storage.PlanVirtual) (string, error) {
 		outer = append(outer, dc, cc, diff+" AS "+Ident(r.Name+suffix))
 	}
 	return "SELECT " + strings.Join(outer, ", ") + " FROM (" + agg + ") AS " + Ident("t"), nil
+}
+
+// vLedgerDrCr — korrespondensiya aylanmasi (1C "ОборотыДтКт", 2026-12-07): [From, To] davri provodkalari
+// debet hisob x kredit hisob (+ ixtiyoriy davr, + tanlangan subconto turlari ikki tomonda: <Tur>_dt, <Tur>_ct)
+// kesimida guruhlanadi, har resurs uchun <res>_turnover = yig'indi. Har provodka BIR marta sanaladi.
+// Jamlanma (ltotals) ishlatilmaydi: u hisob bo'yicha yarimlarni saqlaydi, korrespondensiyani emas.
+// Shart ichki tanlov ustida (hisob va subconto ustunlari) guruhlashdan OLDIN qo'llanadi.
+func (g *gen) vLedgerDrCr(v *storage.PlanVirtual) (string, error) {
+	from, hasFrom, err := g.constDate(v.From)
+	if err != nil {
+		return "", err
+	}
+	to, hasTo, err := g.constDate(v.To)
+	if err != nil {
+		return "", err
+	}
+	if hasFrom && hasTo && to.Before(from) {
+		return "", fmt.Errorf("sqlgen: TurnoverDrCr: tugash sanasi boshlanishdan oldin")
+	}
+	ledger, err := g.d.Table(&storage.PlanTable{Kind: "ledger", Name: v.Register})
+	if err != nil {
+		return "", err
+	}
+	cond, err := g.cond(v)
+	if err != nil {
+		return "", err
+	}
+	var bounds []string
+	if hasFrom {
+		bounds = append(bounds, Ident("period")+" >= "+g.arg(from, tsType()))
+	}
+	if hasTo {
+		bounds = append(bounds, Ident("period")+" <= "+g.arg(to, tsType()))
+	}
+
+	var keys []string // guruhlash kalitlari (ichki tanlov ustun nomlari)
+	var sel []string
+	if v.Period != "" {
+		keySQL, err := g.d.PeriodKey(v.Period)
+		if err != nil {
+			return "", err
+		}
+		sel = append(sel, keySQL+" AS "+Ident("period"))
+		keys = append(keys, Ident("period"))
+	}
+	for _, c := range []string{"debit_account", "credit_account"} {
+		sel = append(sel, Ident(c)+" AS "+Ident(c))
+		keys = append(keys, Ident(c))
+	}
+	for _, s := range v.Subconto {
+		dt, ct := Ident(s.Name+"_dt"), Ident(s.Name+"_ct")
+		sel = append(sel, g.d.SubcontoUUID(Ident("subconto_dt"), s.Name)+" AS "+dt, g.d.SubcontoUUID(Ident("subconto_ct"), s.Name)+" AS "+ct)
+		keys = append(keys, dt, ct)
+	}
+	for _, r := range v.Resources {
+		sel = append(sel, Ident(r.Name)+" AS "+Ident(r.Name))
+	}
+	src := "SELECT " + strings.Join(sel, ", ") + " FROM " + ledger + where(bounds...)
+
+	outer := append([]string{}, keys...)
+	for _, r := range v.Resources {
+		s, err := g.sum(Ident(r.Name), r.Type)
+		if err != nil {
+			return "", err
+		}
+		outer = append(outer, s+" AS "+Ident(r.Name+"_turnover"))
+	}
+	return "SELECT " + strings.Join(outer, ", ") + " FROM (" + src + ") AS " + Ident("h") + where(cond) +
+		" GROUP BY " + strings.Join(keys, ", ") + " HAVING COUNT(*) > 0", nil
 }
 
 // vBalanceAndTurnover — 1C "ОстаткиИОбороты" (2026-09-24): [From, To] davri uchun

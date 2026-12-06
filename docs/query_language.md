@@ -167,6 +167,18 @@ ishlaydi); hisobda bu subconto yo'q bo'lsa qiymat NULL. `<res>_balance/_turnover
 OLDIN. Jamlanma (`ltotals_*`) yoqilgan Engine'da Balance — oldingi oylar jamlanmadan + oy dumi provodkalardan. Mavjud `BatchGetLedgerBalances` va `ListLedgerTurnover`
 bilan 4 variantda bir xil (`query/exec_ledger_test.go`).
 
+### Korrespondensiya aylanmasi `Ledger.X.TurnoverDrCr` QURILDI (2026-12-07, 1C "ОборотыДтКт")
+
+```
+Ledger.X.TurnoverDrCr(&From, &To [, davr] [, subconto...] [, shart])
+  -> [period,] debit_account, credit_account, [<Tur>_dt, <Tur>_ct ...], <res>_turnover
+```
+Har provodka BIR marta sanaladi (yarimlarga yoyilmaydi) — debet hisob x kredit hisob kesimida yig'indi. Davr — `day|week|month|quarter|year`
+(registr aylanmasi bilan bir xil kalit). Subconto turi ikki tomonda alohida ustun beradi (`Counterparties_dt`, `Counterparties_ct`; tomonda bu tur
+bo'lmasa NULL). Shart: `debit_account`, `credit_account` va subconto ustunlari bo'yicha, guruhlashdan OLDIN. Jamlanma (`ltotals_*`) ishlatilmaydi —
+u hisob bo'yicha yarimlarni saqlaydi, korrespondensiyani emas, shuning uchun bu jadval doim provodkalardan o'qiydi (indeks `period` bo'yicha).
+Moslik testi (`query/exec_ledger_drcr_test.go`, 4 variant): debet hisob bo'yicha yig'indi = `Turnover`ning `<res>_debit`i, kredit bo'yicha — `_credit`.
+
 ## 5-bosqich QURILDI (2026-09-20): TOTALS
 
 `… TOTALS SUM(qty) AS total, COUNT(*) AS n BY OVERALL, item, warehouse` — 1C `ИТОГИ`. SQL'ga TA'SIR QILMAYDI: natija olingandan keyin Go'da (`query.BuildTotals`, aniq decimal —

@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqarilmagan)
+
+Yangi:
+- So'rov tilida korrespondensiya aylanmasi: `Ledger.X.TurnoverDrCr(&From, &To [, davr] [, subconto...] [, shart])`
+  - debet hisob x kredit hisob kesimida `<res>_turnover` (har provodka bir marta), ixtiyoriy davr ustuni
+  (`day..year`), subconto turlari ikki tomonda (`<Tur>_dt`, `<Tur>_ct`), shart hisob va subconto ustunlari
+  bo'yicha. Muharrir avtoto'ldirishi va SI yordamchi tavsifida ham.
+
 ## 0.22.0 (2026-12-07)
 
 Yangi:

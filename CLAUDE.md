@@ -4698,3 +4698,11 @@ qatorlar line_no bo'yicha), UI "История" oynasida "Версии объе�
 `irmoq_events` (kim nima qildi) o'zgarmadi. AGENTS.md 32. Demo `Items`, `Sale` - barcha demo testlari versiya
 yozilishini ham sinaydi. **Hali yo'q:** versiyadan tiklash, ikki ixtiyoriy versiyani solishtirish UI'da,
 saqlash muddati/tozalash, butunlay o'chirilgan obyektning so'nggi holati (savat), versiyalar bo'yicha hisobot.
+
+## Korrespondensiya aylanmasi `Ledger.X.TurnoverDrCr` QURILDI (2026-12-07)
+
+Platforma tahlilining 2-bandi (Ibrohim: "barcha bandlarni ketma-ket bajar"). `query/virtual.go` (`ledger_turnover_drcr`),
+`storage/sqlgen/virtual.go` `vLedgerDrCr`: provodkalar [From, To] bo'yicha debet x kredit hisob (+ ixtiyoriy davr, subconto
+turlari ikki tomonda `<Tur>_dt/_ct`) kesimida yig'iladi; jamlanma ishlatilmaydi (u korrespondensiyani saqlamaydi). Test:
+`query/exec_ledger_drcr_test.go` (4 variant, `Turnover` bilan moslik). Avtoto'ldirish (`schema_info.go`, configurator
+`qlVirtualColumns` ledger ustunlari tuzatildi), SI tavsifi, `docs/query_language.md`.

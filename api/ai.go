@@ -603,6 +603,7 @@ Virtual tables (date arguments are parameters or NULL, never literals):
   Register.<Name>.BalanceAndTurnover(&From, &To [, month]) -> [period,] dimensions + <resource>_opening, _receipt, _expense, _closing
   InfoRegister.<Name>.SliceLast(&AsOf)                 -> latest value per dimension key
   Ledger.<Name>.Balance(&AsOf) / .Turnover(&From, &To) -> account + <resource>_debit, _credit, _balance | _turnover
+  Ledger.<Name>.TurnoverDrCr(&From, &To [, month]) -> [period,] debit_account, credit_account + <resource>_turnover (account correspondence)
   Period keyword: day | week | month | quarter | year.
 
 Expressions: + - * /, = <> < <= > >=, AND OR NOT, IN (...), BETWEEN, LIKE, IS [NOT] NULL, CASE WHEN ... THEN ... ELSE ... END,
