@@ -73,7 +73,18 @@ func decodeDocumentBody(r *http.Request) (documentBody, error) {
 // (json.Number-saqlangan) qiymatlarini FieldDef'larga mos Go-native
 // qiymatlarga aylantiradi.
 func coerceDocumentHeader(doc *metadata.DocumentDef, raw map[string]any) (map[string]any, error) {
-	return coerceFields(fieldMap(doc.HeaderFields), raw)
+	return coerceFields(docHeaderFieldMap(doc), raw)
+}
+
+// docDateField - hujjat sanasi (2026-12-06, 1C "Дата документа") tizim maydoni sifatida: sarlavhada
+// e'lon qilinmaydi, lekin yaratish/tahrirda beriladi, ro'yxatda filtr va tartib.
+var docDateField = metadata.FieldDef{Name: metadata.DocumentDateColumn, Type: metadata.TypeTimestamp}
+
+// docHeaderFieldMap - sarlavha maydonlari + hujjat sanasi (yozish uchun).
+func docHeaderFieldMap(doc *metadata.DocumentDef) map[string]metadata.FieldDef {
+	m := fieldMap(doc.HeaderFields)
+	m[metadata.DocumentDateColumn] = docDateField
+	return m
 }
 
 func coerceDocumentSections(doc *metadata.DocumentDef, raw map[string][]map[string]any) (map[string][]map[string]any, error) {
@@ -172,10 +183,10 @@ func documentListQuery(doc *metadata.DocumentDef, r *http.Request) (storage.Quer
 	q := storage.Query{
 		Table:     postgres.DocumentTable(doc.Name),
 		Where:     []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
-		OrderBy:   []string{"id"},
+		OrderBy:   []string{metadata.DocumentDateColumn, "id"}, // hujjat sanasi bo'yicha (2026-12-06), teng sanada yaratilish tartibi
 		OrderKeys: defaultOrder(doc.OrderBy),
 	}
-	known := fieldMap(doc.HeaderFields)
+	known := docHeaderFieldMap(doc) // ?date__from=&date__to= (2026-12-06)
 	known["posted"] = metadata.FieldDef{Name: "posted", Type: metadata.TypeBool}
 	known["created_at"] = metadata.FieldDef{Name: "created_at", Type: metadata.TypeTimestamp} // ?created_at__from=&created_at__to= (2026-12-01)
 	// Hujjat raqami (2026-09-17) - sarlavha maydoni EMAS (engine to'ldiradi),
@@ -299,7 +310,7 @@ func (s *Server) handleDocumentList(w http.ResponseWriter, r *http.Request) {
 		if doc.Numbering != nil {
 			cols = append(cols, listCol{name: "number", label: word(xlsxNumberWord, lang), f: known["number"]})
 		}
-		cols = append(cols, listCol{name: "created_at", label: word(xlsxCreatedWord, lang), f: known["created_at"]})
+		cols = append(cols, listCol{name: metadata.DocumentDateColumn, label: word(xlsxCreatedWord, lang), f: known[metadata.DocumentDateColumn]})
 		cols = append(cols, fieldCols(doc.HeaderFields, hidden, lang)...)
 		if len(doc.States) > 0 {
 			st := known["state"]
@@ -408,7 +419,7 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	header, err := coerceFields(fieldMap(doc.HeaderFields), body.Header)
+	header, err := coerceFields(docHeaderFieldMap(doc), body.Header)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -469,14 +480,14 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if req.Period == "" {
-		writeError(w, fmt.Errorf("\"period\" berilmagan (RFC3339, masalan \"2026-09-09T00:00:00Z\")"))
-		return
-	}
-	period, err := time.Parse(time.RFC3339, req.Period)
-	if err != nil {
-		writeError(w, fmt.Errorf("\"period\" RFC3339 sifatida tahlil qilinmadi: %w", err))
-		return
+	// period ixtiyoriy (2026-12-06): berilmasa - hujjat sanasi (1C kabi, harakatlar hujjat sanasi bilan).
+	var period time.Time
+	if req.Period != "" {
+		period, err = time.Parse(time.RFC3339, req.Period)
+		if err != nil {
+			writeError(w, fmt.Errorf("\"period\" RFC3339 sifatida tahlil qilinmadi: %w", err))
+			return
+		}
 	}
 
 	prefetch := make([]storage.BalanceQuery, len(req.Prefetch))
@@ -493,6 +504,13 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	if period.IsZero() {
+		period, _ = header.Fields[metadata.DocumentDateColumn].(time.Time)
+		if period.IsZero() {
+			writeError(w, fmt.Errorf("\"period\" berilmagan va hujjat sanasi yo'q (RFC3339, masalan \"2026-09-09T00:00:00Z\")"))
+			return
+		}
 	}
 	if req.Interactive {
 		if err := s.postQuestion(r, doc, id, req.Confirmed, header.Fields, sections); err != nil {

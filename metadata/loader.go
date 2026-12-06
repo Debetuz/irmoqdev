@@ -314,10 +314,16 @@ const maxDecimalPrecision = 38
 //	"1" — boshlang'ich (2026-09-05...09-19)
 //	"2" — accumulation registrda movement_kind (2026-09-19)
 //	"3" — registr va ledger jadvallarida recorder_id indeksi (2026-10-01)
+//	"4" — hujjat jadvallarida `date` (hujjat sanasi, 1C "Дата документа") va uning indeksi (2026-12-06)
 //
 // Tartibli butun son: standalone baza fayliga yozadi va o'zidan YANGIROQ formatdagi bazani
 // ochishdan bosh tortadi (eski dastur yangi bazani "migratsiya qilib" buzib qo'ymasin).
-const StorageFormat = "3"
+const StorageFormat = "4"
+
+// DocumentDateColumn — hujjat sanasi (2026-12-06, 1C "Дата документа"): har hujjat jadvalidagi tizim ustuni
+// ("devor soati", registr `period`i bilan bir xil yozuv). Yaratishda beriladi (berilmasa - joriy vaqt),
+// o'tkazishda o'tkazish sanasiga tenglashtiriladi - ro'yxat, jurnal va registr qoldig'i bir sanaga tayanadi.
+const DocumentDateColumn = "date"
 
 // reservedFieldNames — engine o'zi qo'shadigan xizmat ustunlari. Foydalanuvchi
 // maydonlari bular bilan to'qnashmasligi kerak, aks holda DDL buziladi.
@@ -1466,9 +1472,16 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 		d.BasedOn = append(d.BasedOn, bo)
 	}
 
+	// ---- hujjat sanasi (2026-12-06, 1C "Дата документа"): har hujjatda tizim ustuni `date` ----
+	for i, f := range d.HeaderFields {
+		if strings.EqualFold(f.Name, DocumentDateColumn) {
+			el.addf(fmt.Sprintf("header[%d].name", i), "Document.%s: %q - hujjat sanasi uchun tizim maydoni (har hujjatda bor), sarlavhada e'lon qilinmaydi", rd.Name, f.Name)
+		}
+	}
+
 	// ---- numbering (hujjat raqami, 2026-09-17) ----
 	d.Numbering = parseNumbering(el, rd.Name, rd.Numbering, d.HeaderFields)
-	orderExtra := map[string]DataType{"created_at": TypeTimestamp, "posted": TypeBool}
+	orderExtra := map[string]DataType{"created_at": TypeTimestamp, "posted": TypeBool, DocumentDateColumn: TypeTimestamp}
 	if d.Numbering != nil {
 		orderExtra["number"] = TypeString
 	}

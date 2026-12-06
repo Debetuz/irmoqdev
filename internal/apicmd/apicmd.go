@@ -90,6 +90,7 @@ type totalsAdmin interface {
 	RebuildLedgerTotals(ctx context.Context, ledger string) error
 	CheckTotals(ctx context.Context) ([]storage.TotalsMismatch, error)
 	storage.IndexSyncer
+	EnsureDocumentDates(ctx context.Context, reg *metadata.SchemaRegistry) (int, error)
 }
 
 func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, transferTo string) error {
@@ -162,6 +163,13 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		store, admin = eng, eng
 	default:
 		return fmt.Errorf("noma'lum -backend %q (ruxsat etilgan: postgres, sqlite)", backend)
+	}
+
+	// Hujjat sanasi (2026-12-06, saqlash formati 4): eski bazada ustun qo'shiladi va to'ldiriladi (idempotent).
+	if n, err := admin.EnsureDocumentDates(ctx, reg); err != nil {
+		return fmt.Errorf("hujjat sanasini tayyorlashda xato: %w", err)
+	} else if n > 0 {
+		log.Printf("hujjat sanasi to'ldirildi: %d ta hujjat (o'tkazilganlari - harakatlar sanasi, qolganlari - yaratilgan vaqt)", n)
 	}
 
 	if totalsCmd != "" {

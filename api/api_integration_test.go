@@ -582,21 +582,43 @@ func runDocumentFullLifecycle(t *testing.T, ts *httptest.Server) {
 	}
 }
 
+// Hujjat sanasi (2026-12-06): "period" berilmasa hujjat sanasi bilan o'tkaziladi; boshqa period bilan
+// o'tkazilsa, hujjat sanasi shu period'ga tenglashadi (1C kabi - harakatlar hujjat sanasi bilan).
 func TestIntegration_DocumentPost_MissingPeriod(t *testing.T) {
 	ts, _ := testServer(t)
 	_, itemResp := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Items", map[string]any{"title": "X"})
 	itemID, _ := itemResp["id"].(string)
 
-	_, created := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale", map[string]any{
-		"header": map[string]any{"number": "S-0002", "warehouse": "M", "amount": "1.00"},
+	resp, created := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale", map[string]any{
+		"header": map[string]any{"number": "S-0002", "warehouse": "M", "amount": "1.00", "date": "2026-03-15T10:20:30Z"},
 		"sections": map[string]any{
 			"rows": []map[string]any{{"item": itemID, "qty": "1.000"}},
 		},
 	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create status=%d body=%v", resp.StatusCode, created)
+	}
 	docID, _ := created["id"].(string)
 
 	resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/"+docID+"/post", map[string]any{})
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("status=%d body=%v", resp.StatusCode, body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("post status=%d body=%v", resp.StatusCode, body)
+	}
+	_, moves := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/registers/Stock?recorder_id="+docID, nil)
+	if len(moves) == 0 || moves[0]["period"] != "2026-03-15T10:20:30Z" {
+		t.Fatalf("harakat hujjat sanasi bilan yozilmadi: %v", moves)
+	}
+
+	// Bekor qilib, boshqa sana bilan o'tkazish - hujjat sanasi ham o'zgaradi.
+	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/"+docID+"/unpost", nil); resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+		t.Fatalf("unpost status=%d body=%v", resp.StatusCode, b)
+	}
+	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/"+docID+"/post", map[string]any{"period": "2026-04-01T09:00:00Z"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("post status=%d body=%v", resp.StatusCode, b)
+	}
+	_, got := doJSON(t, http.MethodGet, ts.URL+"/api/v1/documents/Sale/"+docID, nil)
+	h, _ := got["header"].(map[string]any)
+	if h["date"] != "2026-04-01T09:00:00Z" {
+		t.Fatalf("o'tkazishdan keyin hujjat sanasi = %v, kutilgan 2026-04-01T09:00:00Z", h["date"])
 	}
 }

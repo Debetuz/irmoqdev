@@ -427,6 +427,11 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// yerda storage.ErrStaleState oladi va uning harakatlari Rollback bo'ladi —
 	// qayta Post ikkilanishining poyga holatdagi varianti ham yopiladi.
 	postedFields := map[string]any{"posted": true}
+	// Hujjat sanasi (2026-12-06, 1C kabi): o'tkazilgan hujjatning sanasi = harakatlar sanasi (period), shunda
+	// ro'yxat, jurnal va registr qoldig'i bitta sanaga tayanadi.
+	if !in.Period.IsZero() {
+		postedFields[metadata.DocumentDateColumn] = in.Period
+	}
 	// Uzluksiz raqamlash (2026-10-01, `numbering.assign: post`): raqam SHU tranzaksiyada, eng oxirgi
 	// qadamda (hisoblagich qatori Commit'gacha qulflanadi) ajratiladi. Raqam allaqachon bor bo'lsa
 	// (Unpost'dan keyingi qayta o'tkazish) — o'zgarmaydi: berilgan raqam qayta ishlatilmaydi.

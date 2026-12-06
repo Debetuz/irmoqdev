@@ -280,6 +280,7 @@ func (ix *schemaIndex) document(name string) *relation {
 		if def.Numbering != nil {
 			r.add("number", plain(storage.ValString))
 		}
+		r.add(metadata.DocumentDateColumn, plain(storage.ValTimestamp)) // hujjat sanasi (2026-12-06)
 		r.add("posted", plain(storage.ValBool))
 		r.add("deleted", plain(storage.ValBool))
 		r.add("version", plain(storage.ValInt))

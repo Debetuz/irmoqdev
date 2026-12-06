@@ -14,9 +14,20 @@ Yangi:
   ustunda), `summary: {register, resource, dimensions}` - pastida davr boshidagi qoldiq, kirim, chiqim va davr
   oxiridagi qoldiq (balance registrning "qoldiq va aylanmalar"idan, jurnal filtri bilan; bir nechta kalit aniq
   yig'iladi). Eski jurnallar o'zgarishsiz ishlaydi; `/api/v1/metadata` `journals[]`ga `cols`, `filters`,
-  `period`, `summary` qo'shildi. Savdo "Платёжные документы" jurnali shunday bo'ldi. Cheklov: ro'yxat hujjat
-  yaratilgan sanasi bo'yicha (IRMOQ'da alohida "hujjat sanasi" yo'q), qoldiq esa o'tkazish sanasi bo'yicha.
+  `period`, `summary` qo'shildi. Savdo "Платёжные документы" jurnali shunday bo'ldi. Ro'yxat va qoldiq bitta
+  sana - hujjat sanasi bo'yicha (pastga qarang).
   Savdo keyingi relizida `min_platform` 0.16 ga ko'tariladi (eski platforma yangi jurnal kalitlarini o'qimaydi).
+- Hujjat sanasi (1C "Дата документа", saqlash formati 4): har hujjat jadvalida tizim ustuni `date` ("devor
+  soati", indeks bilan). Formada "Номер ... Дата ..." qatori (yangi hujjatda joriy vaqt); o'tkazishda harakatlar
+  shu sana bilan yoziladi - alohida "Дата проведения" maydoni olib tashlandi, guruhlab o'tkazishda har hujjat o'z
+  sanasi bilan. Ro'yxat, jurnal, hujjat tanlovi va qidiruv `date` bo'yicha tartiblanadi va filtrlanadi
+  (`?date__from=&date__to=`, `sort=date`); "Создан" ustuni standart yashirin. API: `header.date` (yaratish va
+  tahrir), `POST .../post` da `period` endi ixtiyoriy (berilmasa - hujjat sanasi), boshqa period bilan
+  o'tkazilsa hujjat sanasi shunga tenglashadi. Raqam davri (`numbering` yil/oy) hujjat sanasidan. So'rov tilida
+  `Document.X.date`, bosma shaklda `{date}`. `date` nomli sarlavha maydoni endi sxema xatosi.
+  Eski bazalar o'zi yangilanadi: yig'ilgan dasturda format 3 -> 4 qadami (oldin zaxira), `irmoq run` da har
+  ishga tushishda tekshiruv (PostgreSQL ham); o'tkazilgan hujjat sanasi - harakatlarining eng erta sanasi,
+  qolganlari - yaratilgan vaqt.
 - Nomsiz elementlarni tekshirish: `GET /api/v1/missing-names?lang=` (faqat admin) - joriy tilda sinonimi
   (va en zaxirasi) yo'q ma'lumotnoma, hujjat, tabel qismi, maydon, registr, hisobot, jurnal, topshiriq va ishlov
   ro'yxati (`SchemaRegistry.MissingNames`). Ilovada admin uchun yopiladigan ogohlantirish, Konfiguratorda "Aa"

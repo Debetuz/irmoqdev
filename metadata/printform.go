@@ -137,7 +137,7 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 		for _, tpl := range tpls {
 			for _, m := range printPlaceholderRe.FindAllStringSubmatch(tpl.text, -1) {
 				n := m[1]
-				if !headerSet[n] && !(numbered && n == "number") {
+				if !headerSet[n] && !(numbered && n == "number") && n != DocumentDateColumn {
 					el.addf(tpl.path, "Document.%s: bosma shakl %s: o'rinbosar {%s} — bunday sarlavha maydoni yo'q", docName, rp.Name, n)
 				}
 			}
@@ -181,7 +181,7 @@ func loadPrintTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]str
 
 func checkTemplatePlaceholder(d *DocumentDef, ph string) string {
 	switch {
-	case ph == "today":
+	case ph == "today", ph == DocumentDateColumn: // {date} - hujjat sanasi (2026-12-06)
 		return ""
 	case ph == "number":
 		if d.Numbering == nil {

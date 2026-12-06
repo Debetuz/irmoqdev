@@ -373,6 +373,17 @@ suite without `-race` there and say so in your report.
    rejected or rolled-back action sends nothing. Nothing is stored; the UI
    refetches lists on reconnect. New write endpoints must publish too.
 
+28. **Document date is a system column (2026-12-06, storage format 4).**
+   Every document table has `date` (`metadata.DocumentDateColumn`, wall
+   clock like `period`); a header field named `date` is a schema error.
+   `document.Create` fills it (now if absent), posting sets it to the
+   posting period, lists/journals order and filter by it, Post without
+   `period` uses it. Old databases get it from `EnsureDocumentDates`
+   (both backends; standalone format step 4, `irmoq run` at startup):
+   posted documents take their earliest movement period, others the
+   wall clock of `created_at`. New insert paths into document tables must
+   go through `document.Create` or pass `date`.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

@@ -37,6 +37,9 @@ func Create(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	if doc == nil {
 		return "", fmt.Errorf("document: Create: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
 	}
+	if header == nil {
+		header = map[string]any{}
+	}
 	if err := validateHeader(doc, header, true); err != nil {
 		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
 	}
@@ -71,6 +74,9 @@ func CreateTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, hea
 	if doc == nil {
 		return "", fmt.Errorf("document: CreateTx: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
 	}
+	if header == nil {
+		header = map[string]any{}
+	}
 	if err := validateHeader(doc, header, true); err != nil {
 		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
 	}
@@ -99,7 +105,11 @@ func createInTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, h
 	// chaqiruvchidan ANIQ so'ralishining sababi (qarang posting/post.go).
 	fields := header
 	if doc.Numbering != nil && !doc.Numbering.AssignOnPost { // assign: post — raqam o'tkazishda (posting.Post)
-		now := time.Now()
+		// Davr kaliti hujjat sanasidan (2026-12-06, 1C kabi); validateHeader uni doim to'ldiradi.
+		now, _ := header[metadata.DocumentDateColumn].(time.Time)
+		if now.IsZero() {
+			now = metadata.WallClock(time.Now())
+		}
 		seq, err := tx.NextNumber(ctx, doc.Name, doc.Numbering.PeriodKey(now))
 		if err != nil {
 			return "", fmt.Errorf("document: Create: %s: raqam ajratilmadi: %w", doc.Name, err)
@@ -894,6 +904,17 @@ func validateHeader(doc *metadata.DocumentDef, header map[string]any, requireAll
 		}
 	}
 
+	// Hujjat sanasi (2026-12-06, tizim maydoni): berilsa - sana bo'lishi shart, yaratishda berilmasa - joriy
+	// "devor soati".
+	if v, ok := header[metadata.DocumentDateColumn]; ok {
+		t, isTime := v.(time.Time)
+		if !isTime || t.IsZero() {
+			return fmt.Errorf("header.%q (hujjat sanasi) sana bo'lishi kerak, berilgan: %T", metadata.DocumentDateColumn, v)
+		}
+	} else if requireAll {
+		header[metadata.DocumentDateColumn] = metadata.WallClock(time.Now())
+	}
+
 	if requireAll {
 		for _, f := range doc.HeaderFields {
 			v, ok := header[f.Name]
@@ -914,6 +935,9 @@ func validateHeader(doc *metadata.DocumentDef, header map[string]any, requireAll
 	}
 
 	for k, v := range header {
+		if k == metadata.DocumentDateColumn {
+			continue
+		}
 		f, ok := known[k]
 		if !ok {
 			return fmt.Errorf("%w: header.%q (Document.%s.HeaderFields'da yo'q)", errUnknownField, k, doc.Name)

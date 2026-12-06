@@ -4501,3 +4501,24 @@ elementni bosish - panel yoqilgan bo'lsa panelda, aks holda forma; ildizda "hamm
 `settings/shared/menu/nav` (admin) va `settings/user/menu/nav` (faqat farq: hidden/shown, hidden_sections/shown_sections,
 section_order, favorites); `navLayer`, `visibleSubsystems` (ustma-ust), `allSubsystems` (filtrsiz). Ruxsat o'zgarmaydi.
 Hali yo'q: tekis (podsistemasiz) menyuda sozlash, hujjat ro'yxatida plitka/daraxt, guruh ichidagi qidiruvni daraxtda saqlash.
+
+## Hujjat sanasi (1C "Дата документа") QURILDI (2026-12-06) - saqlash formati 4
+
+Ibrohim tasdiqladi (jurnal ishi paytida: ro'yxat `created_at` bo'yicha, qoldiq `period` bo'yicha edi - orqa sanada
+mos kelmasdi). Qarorlar:
+- **Tizim ustuni `date`** (`metadata.DocumentDateColumn`), sarlavha maydoni EMAS (`date` nomli maydon - sxema xatosi).
+  "Devor soati" (`metadata.WallClock`), registr `period`i bilan bir xil yozuv. DDL: NOT NULL + indeks; DEFAULT -
+  faqat zaxira (mahalliy vaqt), chunki testlar va eski yo'llar jadvalga to'g'ridan-to'g'ri yozadi; asosiy yo'l -
+  `document.Create` (berilmasa joriy vaqt).
+- **O'tkazish sanasi = hujjat sanasi**: UI'dagi alohida "Дата проведения" olib tashlandi; `POST .../post`da `period`
+  ixtiyoriy (berilmasa - hujjat sanasi), berilsa hujjat sanasi unga tenglashadi (posting 6.5-qadam). Guruhlab
+  o'tkazishda har hujjat o'z sanasi bilan (1C kabi).
+- Ro'yxat standart tartibi `date, id`; `?date__from/__to`, `sort=date`; jurnal, hujjat tanlovi, qidiruv - `date`.
+  Raqam davri (yil/oy) hujjat sanasidan. So'rov tilida `Document.X.date`, bosma shaklda `{date}`.
+- **Eski bazalar** (B51/AGENTS 18): standalone format 3 -> 4 qadami (`formatUpgrades[4]`, oldin zaxira),
+  `irmoq run` (SQLite va PostgreSQL) har ishga tushishda `EnsureDocumentDates` (idempotent; PG'da ustun NOT NULL
+  bo'lsa jadval qayta ko'rilmaydi). To'ldirish: o'tkazilgan - harakatlarining eng erta `period`i (registr, ledger,
+  periodik recorder ma'lumot registri; `recorder_type` = hujjat nomi), qolganlari - `created_at` devor soati.
+  Moslik namunalari (0.7..0.15) ochiladi, eski sotuv sanasi = harakat sanasi (`TestCompat_OldReleaseDatabases`).
+- Hali yo'q: manbali hisobotda (`source: Document.X`) `date` maydoni; ketma-ketlikni tiklash (repost) hamon harakatlar
+  sanasidan (`date` bilan bir xil, chunki o'tkazishda tenglashadi).

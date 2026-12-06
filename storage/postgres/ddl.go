@@ -611,6 +611,9 @@ func informationRegisterDDL(r *metadata.InformationRegisterDef) (string, []strin
 // Document (sarlavha + tabel qismlar)
 // ---------------------------------------------------------------------------
 
+// pgDocDateDefault - hujjat sanasi ustunining zaxira qiymati (devor soati).
+const pgDocDateDefault = "(date_trunc('second', localtimestamp) AT TIME ZONE 'UTC')"
+
 func documentDDL(d *metadata.DocumentDef) ([]string, []string, []fkRef, error) {
 	table := DocumentTable(d.Name)
 	var cols []string
@@ -645,6 +648,13 @@ func documentDDL(d *metadata.DocumentDef) ([]string, []string, []fkRef, error) {
 		}
 		cols = append(cols, fmt.Sprintf("%s VARCHAR(%d)%s UNIQUE", colNumber, d.Numbering.MaxLen(), null))
 	}
+
+	// Hujjat sanasi (2026-12-06, 1C "Дата документа", saqlash formati 4): "devor soati", har hujjatda.
+	// document.Create doim beradi; DEFAULT - faqat zaxira (to'g'ridan-to'g'ri yozuv): sessiya mahalliy vaqti
+	// soniyagacha, UTC deb belgilangan (devor soati).
+	cols = append(cols, metadata.DocumentDateColumn+" TIMESTAMPTZ NOT NULL DEFAULT "+pgDocDateDefault)
+	idx = append(idx, fmt.Sprintf("CREATE INDEX %s ON %s (%s);",
+		safeIdent("idx", table, metadata.DocumentDateColumn), table, metadata.DocumentDateColumn))
 
 	cols = append(cols,
 		colPosted+" BOOLEAN NOT NULL DEFAULT false",

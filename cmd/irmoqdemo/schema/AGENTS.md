@@ -334,5 +334,12 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
       dimensions: {cash_account: cash_account}   # registr o'lchovi: jurnal filtri
     ```
 
-    Ro'yxat hujjat yaratilgan sanasi bo'yicha, qoldiq esa registr harakatlari sanasi bo'yicha
-    hisoblanadi: hujjat o'tgan sana bilan o'tkazilsa, ro'yxatda yaratilgan kuni ko'rinadi.
+    Ro'yxat va qoldiq bitta sana bo'yicha - hujjat sanasi (18-band).
+
+18. **Hujjat sanasi (`date`, 1C «Дата документа», IRMOQ 0.16).** Har hujjatda tizim maydoni -
+    sarlavhada e'lon QILINMAYDI (`date` nomli maydon - sxema xatosi). Formada «Номер ... Дата ...»
+    qatorida; yangi hujjatda joriy vaqt. O'tkazishda harakatlar shu sana bilan yoziladi (alohida
+    «o'tkazish sanasi» yo'q), ro'yxat va jurnal shu sana bo'yicha tartiblanadi va filtrlanadi.
+    Bosma shaklda `{date}` (faqat kun): `heading: "Счёт-фактура № {number} от {date}"`. API'da
+    `"header": {"date": "2026-11-15T10:00:00Z"}`; `POST .../post` da `period` berilmasa hujjat
+    sanasi olinadi. Skriptda `header.date`.

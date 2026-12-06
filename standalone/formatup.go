@@ -34,7 +34,14 @@ type formatUpgrade func(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaReg
 //		_, err := tx.ExecContext(ctx, "ALTER TABLE ... ADD COLUMN ...")
 //		return err
 //	},
-var formatUpgrades = map[int]formatUpgrade{}
+var formatUpgrades = map[int]formatUpgrade{
+	// 4 (2026-12-06): hujjat sanasi (1C "Дата документа") - har hujjat jadvalida `date` ustuni va indeksi;
+	// eski hujjatlarda o'tkazilganlari harakatlar sanasi, qolganlari yaratilgan vaqt bilan to'ldiriladi.
+	4: func(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry) error {
+		_, err := sqlite.EnsureDocumentDates(ctx, tx, reg)
+		return err
+	},
+}
 
 // upgradeStorageFormat - bazani have formatdan cur formatga keltiradi (have < cur). steps - qadamlar
 // (testlarda soxta qadamlar beriladi). Zaxira yo'lini qaytaradi.
@@ -65,6 +72,7 @@ func upgradeStorageFormat(ctx context.Context, eng *sqlite.Engine, dbPath string
 	if err := tx.Commit(); err != nil {
 		return backup, err
 	}
+	eng.ForgetColumns()
 	logf("saqlash formati yangilandi: %d -> %d (zaxira: %s)", have, cur, backup)
 	return backup, nil
 }

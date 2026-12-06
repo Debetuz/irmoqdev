@@ -710,6 +710,13 @@ func documentDDL(d *metadata.DocumentDef) ([]string, []string, error) {
 		}
 	}
 
+	// Hujjat sanasi (2026-12-06, 1C "Дата документа", saqlash formati 4) - postgres bilan bir xil.
+	// document.Create doim beradi; DEFAULT - faqat zaxira (to'g'ridan-to'g'ri yozuv): mahalliy vaqt, engine
+	// formatida (timeLayout), devor soati. ALTER TABLE bilan qo'shilgan ustunda (eski baza) zaxira yo'q.
+	cols = append(cols, metadata.DocumentDateColumn+" "+declTimestamp+" NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S.000000000Z', 'now', 'localtime'))")
+	idx = append(idx, fmt.Sprintf("CREATE INDEX %s ON %s (%s);",
+		safeIdent("idx", table, metadata.DocumentDateColumn), table, metadata.DocumentDateColumn))
+
 	cols = append(cols,
 		colPosted+" BOOLEAN NOT NULL DEFAULT 0",
 		colDeleted+" BOOLEAN NOT NULL DEFAULT 0",

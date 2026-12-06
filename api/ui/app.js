@@ -1070,10 +1070,10 @@ function input(f, value, opts = {}) {
     // Hujjatga havola (2026-12-01, masalan sotuvdagi "Заказ покупателя"): oxirgi 200 ta hujjat
     // raqami va sanasi bilan; joriy qiymat ro'yxatda bo'lmasa ham saqlanadi.
     const el = h("select", { disabled }, h("option", { value: "" }, f.optional ? "—" : t("common.select")));
-    const ready = api("GET", `/api/v1/documents/${enc(f.ref_name)}?sort=created_at&order=desc&limit=200`).then((list) => {
+    const ready = api("GET", `/api/v1/documents/${enc(f.ref_name)}?sort=date&order=desc&limit=200`).then((list) => {
       for (const d of list) {
         if (d.deleted && d.id !== value) continue;
-        el.append(h("option", { value: d.id }, `${d.number || "…" + shortId(d.id)} — ${localTime(d.created_at)}${d.posted ? "" : " (" + t("status.draft") + ")"}`));
+        el.append(h("option", { value: d.id }, `${d.number || "…" + shortId(d.id)} — ${wall(d.date)}${d.posted ? "" : " (" + t("status.draft") + ")"}`));
       }
       if (value && !list.some((d) => d.id === value)) el.append(h("option", { value }, "…" + shortId(value)));
       el.value = value ?? "";
@@ -1474,8 +1474,9 @@ function docListExtra(doc, pkey) {
   const out = {};
   if (f.posted) out.posted = f.posted;
   if (f.only_deleted) out.only_deleted = "true";
-  if (f.from) out.created_at__from = new Date(f.from + "T00:00:00").toISOString();
-  if (f.to) out.created_at__to = new Date(f.to + "T23:59:59.999").toISOString();
+  // Hujjat sanasi (2026-12-06) - "devor soati", kun boshi/oxiri vaqt zonasiz.
+  if (f.from) out.date__from = f.from + "T00:00:00Z";
+  if (f.to) out.date__to = f.to + "T23:59:59Z";
   const refField = doc.header.find((x) => x.type === "ref" && x.ref_kind === "catalog");
   if (f.ref && refField) out[refField.name] = f.ref;
   return out;
@@ -1552,6 +1553,8 @@ function arrangeCols(cols, st) {
   }
   all.push(...byKey.values());
   const hidden = new Set((st && st.hidden) || []);
+  // hiddenByDefault (2026-12-06): foydalanuvchi sozlamasida tartibga kiritilmaguncha yashirin ustun.
+  for (const c of all) if (c.hiddenByDefault && !((st && st.order) || []).includes(c.key)) hidden.add(c.key);
   let vis = all.filter((c) => !hidden.has(c.key));
   if (!vis.length) vis = all;
   const fixed = (end) => cols.filter((c) => !c.key && (c.pos === "end") === end);
@@ -2352,10 +2355,12 @@ async function documentList(name) {
   const cols = [];
   // Raqam (2026-09-17) — sxemada `numbering:` bo'lsa, eng chap ustun: 1C'dagi
   // kabi foydalanuvchi hujjatni aynan shu bo'yicha taniydi.
+  // Hujjat sanasi (2026-12-06, 1C "Дата") - eng chap ustun, ro'yxat shu bo'yicha tartiblanadi.
+  cols.push({ key: "date", label: t("doc.col_date"), sortKey: "date", value: (r) => wall(r.date) });
   if (doc.numbered) cols.push({ key: "number", label: t("doc.col_number"), sortKey: "number", value: (r) => r.number ?? "" });
   cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => statusBadge(r.posted, r.deleted) });
   if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
-  cols.push(...doc.header.map((f) => fieldCol(f, refs)), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at) });
+  cols.push(...doc.header.map((f) => fieldCol(f, refs)), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
   // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
   for (const lt of doc.list_totals || []) {
     const sc = lt.field.scale || 0;
@@ -2373,6 +2378,7 @@ async function documentList(name) {
   const panel = vs.panel ? listPanel(pkey, (r) => [
     h("div", { class: "card-head" }, h("h3", null, r.number ? `${lbl(doc)} ${r.number}` : lbl(doc)), h("button", { type: "button", class: "icon-btn", title: t("common.cancel"), onclick: () => { state.panelSel.delete(pkey); render(); } }, "✕")),
     h("p", null, statusBadge(r.posted, r.deleted), doc.states.length && r.state != null ? [" ", h("span", { class: "muted" }, valLbl(doc.state_synonyms, r.state))] : null),
+    h("p", null, t("doc.col_date"), ": ", wall(r.date)),
     fieldPairs(doc.header, r, refs),
     h("p", { class: "muted small" }, t("doc.col_created"), ": ", localTime(r.created_at)),
     h("div", { class: "form-actions" }, h("a", { class: "btn primary", href: `#/document/${enc(name)}/${enc(r.id)}` }, t("view.open"))),
@@ -2380,11 +2386,10 @@ async function documentList(name) {
   const selId = state.panelSel.get(pkey);
 
   // Guruhlab o'tkazish/bekor qilish (2026-12-01, 1C "Групповое перепроведение"): belgilangan hujjatlar ketma-ket,
-  // natija har biri bo'yicha; o'tkazish sanasi — tanlangan (standart — hozir).
+  // natija har biri bo'yicha; har hujjat O'Z sanasi bilan o'tkaziladi (2026-12-06, 1C kabi).
   const sel = new Set();
   const bar = h("div", { class: "card group-bar" });
   bar.hidden = true;
-  const periodInp = h("input", { type: "datetime-local", step: "1", value: nowLocalInput() });
   const out = h("div");
   const runAll = (action) => async () => {
     const ids = [...sel];
@@ -2395,7 +2400,7 @@ async function documentList(name) {
     for (const id of ids) {
       const r = rows.find((x) => x.id === id);
       try {
-        if (action === "post") await postDocument(name, id, fromLocalInput(periodInp.value));
+        if (action === "post") await postDocument(name, id); // period berilmaydi - server hujjat sanasini oladi
         else await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         ok++;
       } catch (err) {
@@ -2409,7 +2414,7 @@ async function documentList(name) {
   };
   const count = h("span", { class: "muted" });
   const syncBar = () => { bar.hidden = !sel.size; count.textContent = t("doc.group_selected", { n: sel.size }); };
-  bar.append(count, h("label", null, t("doc.posting_date"), periodInp),
+  bar.append(count,
     h("button", { type: "button", class: "btn primary", onclick: runAll("post") }, t("doc.group_post")),
     h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")), out);
   if (rows.length) {
@@ -2488,22 +2493,22 @@ async function journalView(name) {
   const active = Object.entries(jf.f).filter(([, v]) => v !== "" && v !== undefined);
   const shown = docs.filter((d) => active.every(([fld]) => headerOf(d, fld)));
   const qOf = (d) => {
-    const qs = new URLSearchParams({ sort: "created_at", order: "desc", limit: String(need) });
-    if (jf.from) qs.set("created_at__from", new Date(jf.from + "T00:00:00").toISOString());
-    if (jf.to) qs.set("created_at__to", new Date(jf.to + "T23:59:59.999").toISOString());
+    const qs = new URLSearchParams({ sort: "date", order: "desc", limit: String(need) });
+    if (jf.from) qs.set("date__from", jf.from + "T00:00:00Z");
+    if (jf.to) qs.set("date__to", jf.to + "T23:59:59Z");
     for (const [fld, v] of active) qs.set(fld, v);
     return qs.toString();
   };
   const lists = await Promise.all(shown.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?${qOf(d)}`)));
   const merged = lists.flatMap((list, i) => list.map((r) => ({ ...r, __doc: shown[i] })))
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || String(b.id).localeCompare(String(a.id)));
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
   const slice = merged.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE + 1);
   if (!slice.length && page > 0) { state.pages.delete(jkey); return journalView(name); }
   const rows = pageRows(slice);
   const filterFields = (j.filters || []).map(fieldFor).filter(Boolean);
   const refs = await preloadRefs([...colDefs.map((x) => x.f), ...filterFields], rows);
   const cols = [
-    { label: t("doc.col_created"), value: (r) => localTime(r.created_at) },
+    { label: t("doc.col_date"), value: (r) => wall(r.date) },
     { label: t("journal.col_type"), value: (r) => lbl(r.__doc) },
     { label: t("doc.col_number"), value: (r) => r.number ?? "" },
     { label: t("doc.col_status"), value: (r) => statusBadge(r.posted, r.deleted) },
@@ -3295,6 +3300,19 @@ async function documentForm(name, id) {
   if (!id) for (const f of doc.header) if (data.header[f.name] === undefined && defOf(f) !== undefined) data.header[f.name] = defOf(f);
 
   const headerInputs = doc.header.map((f) => [f, input(f, data.header[f.name], { disabled: locked })]);
+  // Hujjat sanasi (2026-12-06, 1C "Дата документа"): yangi hujjatda joriy vaqt. O'tkazishda harakatlar shu
+  // sana bilan yoziladi (alohida "o'tkazish sanasi" yo'q), o'tkazilgan hujjatda o'zgartirilmaydi.
+  const dateInput = input({ name: "date", type: "timestamp" }, data.header.date || fromLocalInput(nowLocalInput()), { disabled: locked, label: t("doc.col_date") });
+  // 1C'dagi o'tkazish rejimi: sana bugun bo'lsa - operativ (server ham shu qoida bilan aniqlaydi,
+  // api/documents.go isOperative). Qoldiqni tekshirish-tekshirmaslikni hujjat skripti hal qiladi.
+  const mode = h("span", { class: "muted" });
+  const showMode = () => {
+    const operative = dateInput.el.value.slice(0, 10) === nowLocalInput().slice(0, 10);
+    mode.textContent = operative ? t("doc.mode_operative") : t("doc.mode_not_operative");
+    mode.title = operative ? t("doc.mode_tip_operative") : t("doc.mode_tip_not_operative");
+  };
+  dateInput.el.addEventListener("input", showMode);
+  showMode();
   const inputByName = new Map(headerInputs.map(([f, i]) => [f.name, i]));
   wireChoiceFilters(doc.header, inputByName);
 
@@ -3324,7 +3342,7 @@ async function documentForm(name, id) {
 
   const save = async () => {
     const body = {
-      header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, i.get()])),
+      header: { ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
       sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
     };
     if (id) {
@@ -3398,20 +3416,6 @@ async function documentForm(name, id) {
       render();
     }), h("span", { class: "spacer" }), markBtn];
   } else {
-    const period = h("input", { type: "datetime-local", step: "1", value: nowLocalInput() });
-    // 1C'dagi o'tkazish rejimi: sana bugun bo'lsa — operativ (server ham shu
-    // qoida bilan aniqlaydi, api/documents.go isOperative). Qoldiqni
-    // tekshirish-tekshirmaslikni hujjat skripti hal qiladi.
-    const mode = h("span", { class: "muted" });
-    const showMode = () => {
-      const operative = period.value.slice(0, 10) === nowLocalInput().slice(0, 10);
-      mode.textContent = operative ? t("doc.mode_operative") : t("doc.mode_not_operative");
-      mode.title = operative
-        ? t("doc.mode_tip_operative")
-        : t("doc.mode_tip_not_operative");
-    };
-    period.addEventListener("input", showMode);
-    showMode();
     actions = [
       hotkey("save", button(t("common.save"), "", async () => {
         const docId = await save();
@@ -3420,13 +3424,11 @@ async function documentForm(name, id) {
         reopen(docId);
       })),
       h("span", { class: "spacer" }),
-      h("label", { class: "period" }, t("doc.posting_date"), period),
-      mode,
       hotkey("post", button(t("doc.save_and_post"), "primary", async () => {
-        if (!period.value) throw new Error(t("doc.enter_posting_date"));
+        if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
         const docId = await save();
         try {
-          await postDocument(name, docId, fromLocalInput(period.value));
+          await postDocument(name, docId, fromLocalInput(dateInput.el.value));
         } catch (err) {
           if (err.cancelled) { // B67: foydalanuvchi savolga "yo'q" dedi - hujjat saqlangan, o'tkazilmagan
             toast(t("doc.post_cancelled"));
@@ -3514,6 +3516,10 @@ async function documentForm(name, id) {
       ? h("div", { class: "alert info" }, t("doc.marked_notice"))
       : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null,
     stageEl,
+    h("div", { class: "card doc-date-bar" },
+      data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
+      h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
+      locked ? null : mode),
     formGroupsEl(doc.header, doc.form, (f) => inputByName.get(f.name)),
     editors.map((e) => e.el),
     h("div", { class: "actions-bar card" }, actions),
@@ -4592,6 +4598,7 @@ async function printView(docName, id, formName) {
   const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
   const fill = (text) => text.replace(/\{([^{}]*)\}/g, (_, n) => {
     if (n === "number") return String(data.header.number ?? "");
+    if (n === "date") return wall(data.header.date).split(" ")[0]; // hujjat sanasi (2026-12-06), faqat kun
     const f = doc.header.find((x) => x.name === n);
     return f ? plain(fmt(f, data.header[n], refs)) : "";
   });
@@ -5912,7 +5919,7 @@ async function searchRemote(q) {
     if (!doc.numbered) continue;
     jobs.push({
       kind: "document",
-      req: api("GET", `/api/v1/documents/${enc(doc.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}&sort=created_at&order=desc`),
+      req: api("GET", `/api/v1/documents/${enc(doc.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}&sort=date&order=desc`),
       map: (r) => ({ text: r.number || "…" + shortId(r.id), ident: "", hint: lbl(doc), href: `#/document/${enc(doc.name)}/${enc(r.id)}` }),
     });
   }

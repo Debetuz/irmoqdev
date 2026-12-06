@@ -157,8 +157,13 @@ func TestCompat_OldReleaseDatabases(t *testing.T) {
 			if q := stockQty(c); !strings.HasPrefix(q, "6") {
 				t.Fatalf("eski qoldiq %s, kutilgan 6", q)
 			}
-			if n := len(c.list("/api/v1/documents/Sale")); n != 1 {
-				t.Fatalf("eski sotuvlar: %d", n)
+			old := c.list("/api/v1/documents/Sale")
+			if len(old) != 1 {
+				t.Fatalf("eski sotuvlar: %d", len(old))
+			}
+			// Hujjat sanasi (format 4, 2026-12-06): eski o'tkazilgan hujjatga harakatlari sanasi yoziladi.
+			if old[0]["date"] != "2026-11-30T12:00:00Z" {
+				t.Fatalf("eski sotuv sanasi %v, kutilgan 2026-11-30T12:00:00Z (harakatlar sanasi)", old[0]["date"])
 			}
 			if hasLayer { // B64: mijoz qatlami (0.12.0 dan) yangi platformada ham yuklanadi
 				if b := c.list("/api/v1/catalogs/Brands"); len(b) != 1 || b[0]["title"] != "Acme" {

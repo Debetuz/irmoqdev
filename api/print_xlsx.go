@@ -109,6 +109,9 @@ func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
 		data.Scalars["number"] = xlsx.Value{Text: fmt.Sprint(n)}
 	}
 	data.Scalars["today"] = xlsx.Value{Text: s.now().Format("02.01.2006")}
+	if d, ok := header.Fields[metadata.DocumentDateColumn].(time.Time); ok { // hujjat sanasi (2026-12-06)
+		data.Scalars[metadata.DocumentDateColumn] = xlsx.Value{Text: d.Format("02.01.2006")}
+	}
 	for sec, fields := range doc.TabularSections {
 		rows := sections[sec]
 		out := make([]map[string]xlsx.Value, 0, len(rows))
