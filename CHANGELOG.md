@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqarilmagan)
+
+Tuzatish:
+- O'zbek kirill interfeysida bir xil atamalar bir xil yoziladi: "Excel" (avval "Ексел" va "Эксел" aralash; endi
+  ru, en va uz-Latn'dagi kabi "Excel", "Excelдан юклаш"), shuningdek "этилди", "заҳира", "объект", "сальдо",
+  "фильтр" (avval ikki xil yozilgan). Test kirill katalogida "Excel"ni ruxsat etilgan atama sifatida qabul qiladi.
+
 ## 0.15.0 (2026-12-06)
 
 Yangi (UK rejasi platforma ishlari, ikkinchi agent yozgan, 2026-12-06 da ko'rib chiqilib qo'shildi):
