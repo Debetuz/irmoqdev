@@ -149,7 +149,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))
@@ -173,6 +173,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"name":                d.Name,
 			"synonyms":            synJSON(d.Synonyms),
 			"numbered":            d.Numbering != nil,
+			"history":             d.History,
 			"order_by":            orderByJSON(d.OrderBy),
 			"header":              fieldsJSON(d.HeaderFields),
 			"sections":            sections,

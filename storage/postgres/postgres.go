@@ -44,6 +44,10 @@ type Engine struct {
 	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
 	eventsOnce sync.Once
 	eventsErr  error
+	// history — `history: true` obyektlar (ConfigureTotals, qarang history.go); nil - hech qayerda yo'q.
+	history  *storage.HistoryIndex
+	histOnce sync.Once
+	histErr  error
 }
 
 // Open — dsn bo'yicha ulanadi va tayyor Engine qaytaradi (Ping bilan
@@ -129,8 +133,8 @@ func isAppendOnly(table string) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
-	if e.totals[rec.Table] != nil || e.ledgerTotals[rec.Table] != nil {
-		// Jamlanmali registr: yozuv va jamlanma BIR tranzaksiyada.
+	if e.totals[rec.Table] != nil || e.ledgerTotals[rec.Table] != nil || e.history.Touches(rec.Table) {
+		// Jamlanmali registr yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada.
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
 			return err
@@ -195,6 +199,18 @@ type execQuerier interface {
 }
 
 func (e *Engine) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
+	if e.history.Header(table) {
+		// Tarixli obyekt: o'zgarish va versiya BIR tranzaksiyada.
+		tx, err := e.BeginTx(ctx)
+		if err != nil {
+			return err
+		}
+		if err := tx.Update(ctx, table, id, fields, expectVersion); err != nil {
+			_ = tx.Rollback(ctx)
+			return err
+		}
+		return tx.Commit(ctx)
+	}
 	return updateRecord(ctx, e.db, table, id, fields, expectVersion)
 }
 
@@ -801,17 +817,25 @@ func sameKeySet(names []string, m map[string]any) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
+	if e.history != nil {
+		if err := e.ensureVersions(ctx); err != nil {
+			return nil, err
+		}
+	}
 	tx, err := e.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, translateError(err)
 	}
-	return &pgTx{tx: tx, totals: e.totals, ledgerTotals: e.ledgerTotals}, nil
+	return &pgTx{tx: tx, totals: e.totals, ledgerTotals: e.ledgerTotals, e: e, hist: storage.NewHistoryDirty(e.history)}, nil
 }
 
 type pgTx struct {
 	tx           *sql.Tx
 	totals       map[string]*pgTotals
 	ledgerTotals map[string]*pgLedgerTotals
+	e            *Engine
+	// hist — shu tranzaksiyada o'zgargan tarixli obyektlar (Commit'dan oldin versiya yoziladi).
+	hist *storage.HistoryDirty
 }
 
 // BatchGetBalances — storage.Tx kontraktini qondiradi: Engine.BatchGetBalances
@@ -928,6 +952,7 @@ func (t *pgTx) BulkInsert(ctx context.Context, table string, recs []storage.Reco
 	if _, err := stmt.ExecContext(ctx); err != nil {
 		return translateError(err)
 	}
+	t.hist.OnInsert(table, recs)
 	if tt := t.totals[table]; tt != nil {
 		// Jamlanma harakatlar bilan BIR tranzaksiyada (delta).
 		return tt.applyRecords(ctx, t.tx, recs, +1)
@@ -943,7 +968,11 @@ func (t *pgTx) BulkInsert(ctx context.Context, table string, recs []storage.Reco
 // integratsiyasi uchun). Engine.Update bilan AYNAN bir xil mantiq
 // (updateRecord), lekin USHBU tranzaksiya (t.tx) ichida.
 func (t *pgTx) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
-	return updateRecord(ctx, t.tx, table, id, fields, expectVersion)
+	if err := updateRecord(ctx, t.tx, table, id, fields, expectVersion); err != nil {
+		return err
+	}
+	t.hist.OnUpdate(table, id)
+	return nil
 }
 
 // DeleteWhere — storage.Tx kontraktini qondiradi (qarang: storage/types.go,
@@ -951,6 +980,7 @@ func (t *pgTx) Update(ctx context.Context, table, id string, fields map[string]a
 // cheklovi shu yerda, deleteWhere/assertDeleteAllowed orqali, MAJBURIY
 // tekshiriladi).
 func (t *pgTx) DeleteWhere(ctx context.Context, table string, where []storage.Condition) (int64, error) {
+	t.hist.OnDelete(table, where)
 	if tt := t.totals[table]; tt != nil {
 		return deleteWithTotals(ctx, t.tx, tt, table, where)
 	}
@@ -1065,7 +1095,15 @@ RETURNING last_no`
 	return n, nil
 }
 
-func (t *pgTx) Commit(ctx context.Context) error   { return translateError(t.tx.Commit()) }
+func (t *pgTx) Commit(ctx context.Context) error {
+	if t.e != nil {
+		if err := t.e.writeVersions(ctx, t.tx, t.hist); err != nil {
+			_ = t.tx.Rollback()
+			return err
+		}
+	}
+	return translateError(t.tx.Commit())
+}
 func (t *pgTx) Rollback(ctx context.Context) error { return translateError(t.tx.Rollback()) }
 
 func sortedMapKeysAny(m map[string]any) []string {

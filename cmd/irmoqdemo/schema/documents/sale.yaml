@@ -1,5 +1,6 @@
 kind: document
 name: Sale
+history: true
 synonyms: {ru: "Продажа", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sale"}
 section_synonyms:
   rows: {ru: "Строки", uz-Cyrl: "Қаторлар", uz-Latn: "Qatorlar", en: "Rows"}

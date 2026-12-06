@@ -244,6 +244,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/processors/{name}/run", s.withAuth(s.handleProcessorRun))
 	mux.HandleFunc("GET /api/v1/repost", s.withAuth(s.handleRepostStatus))
 	mux.HandleFunc("GET /api/v1/history/{kind}/{name}/{id}", s.withAuth(s.handleHistory))
+	mux.HandleFunc("GET /api/v1/history/{kind}/{name}/{id}/versions", s.withAuth(s.handleVersions))
+	mux.HandleFunc("GET /api/v1/history/{kind}/{name}/{id}/versions/{n}", s.withAuth(s.handleVersion))
 	// Savat va belgilanganlarni o'chirish (B39) - faqat admin (authz ro'yxatida yo'q marshrut).
 	mux.HandleFunc("GET /api/v1/trash", s.withAuth(s.handleTrashList))
 	mux.HandleFunc("POST /api/v1/trash/delete", s.withAuth(s.handleTrashDelete))
@@ -372,6 +374,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/processors/{name}/run",
 	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana va navbat)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
+	"GET  /api/v1/history/{catalog|document}/{name}/{id}/versions[/{n}]  (history: true - to'liq versiyalar va farqlar)",
 	"POST /api/v1/import/parse  (xlsx/CSV fayl -> matn jadvali)",
 	"POST /api/v1/catalogs/{name}/import  {rows, key?, dry_run?}",
 	"POST /api/v1/catalogs/{name}/onec-sync  {dry_run?}",

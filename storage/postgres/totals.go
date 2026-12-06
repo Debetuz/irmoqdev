@@ -60,6 +60,7 @@ type pgTotals struct {
 // o'qish esa jamlanmadan foydalanadi. Ishga tushirishda, parallel foydalanishdan
 // OLDIN bir marta chaqiriladi.
 func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) {
+	e.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
 	e.audited = map[string]bool{}
 	for _, ir := range reg.InformationRegisters {
 		if ir.AuditTrail {

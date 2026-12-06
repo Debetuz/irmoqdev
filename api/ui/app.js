@@ -2225,6 +2225,63 @@ function attachmentsButton(kind, name, id, readOnly) {
   return btn;
 }
 
+// versionsBlock (2026-12-07): versiyalar ro'yxati - har biri ochiladi: sarlavha maydonlari (bor edi -> bo'ldi)
+// va tabel qismi qatorlari (qo'shildi / o'chirildi / o'zgardi). Qiymatlar forma kabi formatlanadi (havola - nomi).
+async function versionsBlock(kind, meta, versions) {
+  if (!versions.length) return h("p", { class: "muted" }, t("history.no_versions"));
+  const sys = {
+    date: { name: "date", type: "timestamp", label: t("doc.col_date") },
+    number: { name: "number", type: "string", label: t("doc.col_number") },
+    posted: { name: "posted", type: "bool", label: t("history.f_posted") },
+    deleted: { name: "deleted", type: "bool", label: t("history.f_deleted") },
+    state: { name: "state", type: "string", label: t("doc.col_stage") },
+  };
+  const headerDefs = kind === "catalog" ? meta.fields : meta.header;
+  const secOf = (n) => (meta.sections || []).find((x) => x.name === n) || { name: n, fields: [] };
+  const fieldOf = (defs, n) => defs.find((f) => f.name === n) || sys[n] || { name: n, type: "string" };
+  const fieldLbl = (f) => f.label || lbl(f);
+  // Havola nomlari: barcha eski/yangi qiymatlardan bir yo'la.
+  const hdrRows = [];
+  const secRows = {};
+  for (const v of versions) {
+    for (const c of v.fields) hdrRows.push({ [c.name]: c.old }, { [c.name]: c.new });
+    for (const sd of v.sections) {
+      const list = secRows[sd.name] || (secRows[sd.name] = []);
+      list.push(...sd.added, ...sd.removed);
+      for (const rc of sd.changed) for (const c of rc.fields) list.push({ [c.name]: c.old }, { [c.name]: c.new });
+    }
+  }
+  const refs = await preloadRefs(headerDefs, hdrRows);
+  const secRefs = {};
+  for (const [sec, rows] of Object.entries(secRows)) secRefs[sec] = await preloadRefs(secOf(sec).fields, rows);
+  const val = (f, v, r) => { const x = fmt(f, v, r); return x === "" ? "—" : x; };
+  const changeRows = (defs, changes, r) => changes.map((c) => {
+    const f = fieldOf(defs, c.name);
+    return h("tr", null, h("td", null, fieldLbl(f)), h("td", { class: "ver-old" }, val(f, c.old, r)), h("td", { class: "ver-new" }, val(f, c.new, r)));
+  });
+  const secBlock = (sd) => {
+    const defs = secOf(sd.name).fields;
+    const rowText = (row) => defs.map((f) => row[f.name] === undefined || row[f.name] === null || row[f.name] === "" ? null : `${fieldLbl(f)}: ${fmt(f, row[f.name], secRefs[sd.name])}`)
+      .filter(Boolean).join("; ");
+    const secTitle = lbl(secOf(sd.name));
+    return h("div", { class: "ver-sec" },
+      h("div", { class: "ver-sec-title" }, secTitle),
+      sd.added.map((r) => h("div", { class: "ver-add" }, `+ ${t("history.row", { n: r.line_no })}: ${rowText(r)}`)),
+      sd.removed.map((r) => h("div", { class: "ver-del" }, `− ${t("history.row", { n: r.line_no })}: ${rowText(r)}`)),
+      sd.changed.map((rc) => h("div", null, h("div", { class: "ver-chg" }, t("history.row", { n: rc.line_no })),
+        h("table", { class: "grid ver-table" }, h("tbody", null, changeRows(defs, rc.fields, secRefs[sd.name]))))));
+  };
+  return h("div", { class: "versions" },
+    h("h3", null, t("history.versions")),
+    versions.map((v, i) => h("details", { class: "ver", open: i === 0 },
+      h("summary", null, `${t("history.version", { n: v.version })} · ${localTime(v.at)} · ${v.user || "—"}` +
+        (v.created ? ` · ${t("history.v_created")}` : "")),
+      v.fields.length ? h("table", { class: "grid ver-table" },
+        h("thead", null, h("tr", null, h("th", null, t("history.field")), h("th", null, t("history.old")), h("th", null, t("history.new")))),
+        h("tbody", null, changeRows(headerDefs, v.fields, refs))) : null,
+      v.sections.map(secBlock))));
+}
+
 // historyButton (2026-12-01; 1C "История изменений"): obyekt tarixi oynasi — kim, qachon, nima qildi.
 function historyButton(kind, name, id) {
   return h("button", {
@@ -2232,6 +2289,15 @@ function historyButton(kind, name, id) {
     onclick: async () => {
       let evs = [];
       try { evs = await api("GET", `/api/v1/history/${kind}/${enc(name)}/${enc(id)}`); } catch (err) { toast(err.message, "err"); return; }
+      // To'liq versiyalar (2026-12-07): `history: true` obyektlarda - har versiyada oldingisidan farqi.
+      let versEl = null;
+      const objMeta = (() => { try { return metaOf(kind === "catalog" ? "catalogs" : "documents", name); } catch { return null; } })();
+      if (objMeta && objMeta.history) {
+        try {
+          const res = await api("GET", `/api/v1/history/${kind}/${enc(name)}/${enc(id)}/versions`);
+          versEl = await versionsBlock(kind, objMeta, res.versions || []);
+        } catch (err) { toast(err.message, "err"); }
+      }
       // O'tkazishdan chiqarish izi (B60): o'chirilgan harakatlar nusxasi - faqat admin.
       let ulog = [];
       if (kind === "document" && state.meta.me && state.meta.me.admin) {
@@ -2256,7 +2322,7 @@ function historyButton(kind, name, id) {
       const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
         h("div", { class: "card choose-list" },
           h("div", { class: "card-head" }, h("h2", null, t("history.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
-          h("div", { class: "table-wrap" }, body, ulogEl)));
+          h("div", { class: "table-wrap" }, versEl, versEl ? h("h3", null, t("history.actions")) : null, body, ulogEl)));
       document.addEventListener("keydown", onKey);
       document.body.append(overlay);
     },

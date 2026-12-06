@@ -243,6 +243,21 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 		logf("obyekt tarixi ko'chirildi: %d ta yozuv", len(evs))
 	}
 
+	// O'zgarishlar tarixi - to'liq versiyalar (sys_object_versions, 2026-12-07): o'zgarishsiz ko'chiriladi
+	// (nishonda qayta hisoblanmaydi - versiya kim/qachon yozilgani bilan qimmatli).
+	vers, err := src.AllVersions(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("transfer: versiyalarni o'qishda xato: %w", err)
+	}
+	for _, v := range vers {
+		if err := dst.AppendVersion(ctx, v); err != nil {
+			return nil, fmt.Errorf("transfer: versiya %s: %w", v.ID, err)
+		}
+	}
+	if len(vers) > 0 {
+		logf("o'zgarishlar tarixi ko'chirildi: %d ta versiya", len(vers))
+	}
+
 	ok = true
 	rep.Duration = time.Since(start)
 	return rep, nil

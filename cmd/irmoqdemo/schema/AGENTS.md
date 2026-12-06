@@ -260,6 +260,10 @@ yozing (5-qoidaga qarang).
    for r in doc.Товары { total = total + r.Сумма }                // sonlar - decimal
    ```
    Faqat o'qiydi. Obyekt 1C'da "Настройка стандартного интерфейса OData"da belgilangan bo'lishi kerak.
+   **O'zgarishlar tarixi (2026-12-07).** Ma'lumotnoma yoki hujjatda `history: true` - har o'zgarishdan keyin
+   obyektning to'liq holati versiya bo'lib saqlanadi; formadagi "История" oynasida har versiya oldingisidan
+   farqi bilan ko'rinadi (kim, qachon, qaysi maydon edi -> bo'ldi, qaysi qator qo'shildi yoki o'chirildi).
+   Moliyaviy hujjatlar va muhim ma'lumotnomalar uchun yoqing.
    **Ishlovda hujjat yaratish (2026-12-07).** `catalogs.X.add` va `documents.X.add` yangi id'ni qaytaradi,
    hujjat shu ishlovda yaratilgan elementga havola qila oladi. Hammasi ishlov tugagach bitta tranzaksiyada
    yoziladi (biror xato - hech narsa yozilmaydi). `post: true` - yozilgach odatdagi o'tkazish; skript `reject`

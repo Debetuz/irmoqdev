@@ -4682,3 +4682,19 @@ matni). `before_write` va obyekt huquqi chaqirilmaydi (sxema kodi ishonchli, AGE
 create/post, jonli hodisalar. Testlar: `businesslogic/processor_documents_test.go`,
 `api/processor_documents_test.go` (ikkala backend: o'tkazish, qoldiq yetmasa qoralama, hujjat yozuvi yiqilsa
 element ham yozilmaydi); demo `OpeningStock`; brauzerda ishlov oynasi tekshirildi.
+
+## O'zgarishlar tarixi - to'liq versiyalar (`history: true`) QURILDI (2026-12-07)
+
+Platforma tahlilidan keyingi 1-band (Ibrohim tanlovi). AskUserQuestion: model - **to'liq versiyalar** (BSP
+"Версионирование объектов"; farq o'qishda hisoblanadi), qamrov - **obyektda yoqiladi** (`history: true`,
+pay-as-you-go). Asosiy qaror: tarix HTTP darajasida emas (avvalgi `irmoq_events` - `logged` o'ramchasi,
+tranzaksiyadan tashqarida, faqat HTTP yo'llari), SAQLASH qatlamida: `Tx.BulkInsert/Update/DeleteWhere` o'zgargan
+obyektni belgilaydi (`storage.HistoryDirty`, tabel qismi - `doc_id` bo'yicha), Commit'dan oldin shu tranzaksiyada
+to'liq holat o'qiladi (`storage.VersionData`: kanonik JSON, `version`/`updated_at` va `doc_id` kirmaydi, ПВХ qayta
+kanonik) va oxirgi versiyadan farq qilsa `sys_object_versions`ga yoziladi. `Engine.Insert/Update` tarixli
+jadvalda tranzaksiya orqali. Jadval `BeginTx`da (tranzaksiyadan tashqarida, SQLite DDL qulfi sabab) bir marta
+yaratiladi. `ConfigureTotals` history indeksini ham quradi. API `api/versions.go` (farqlar: sarlavha maydonlari,
+qatorlar line_no bo'yicha), UI "История" oynasida "Версии объекта". transfer versiyalarni o'zgarishsiz ko'chiradi.
+`irmoq_events` (kim nima qildi) o'zgarmadi. AGENTS.md 32. Demo `Items`, `Sale` - barcha demo testlari versiya
+yozilishini ham sinaydi. **Hali yo'q:** versiyadan tiklash, ikki ixtiyoriy versiyani solishtirish UI'da,
+saqlash muddati/tozalash, butunlay o'chirilgan obyektning so'nggi holati (savat), versiyalar bo'yicha hisobot.

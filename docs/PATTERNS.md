@@ -45,6 +45,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Secure by default (fail-closed) | DDIA, Release It | тармоқдан анонимга рухсат йўқ: `api/lan.go` `lanGuard`; `/healthz` | `api/lan_test.go`, реал LAN IP орқали текширилди | 2026-12-01 |
 | Input sanitization, allow-list (defense in depth) | OWASP, Фридл | `format: richtext`: серверда `sanitizeRichText` (api/images.go), UI'да `richNodes` (innerHTML йўқ); расм - мазмун бўйича тур, SVG йўқ | `api/images_test.go` `TestSanitizeRichText`, `ImageAndRichText` (2 база) | 2026-12-01 |
 | State Machine (рухсат этилган ўтишлар), Guard | PoEAA, DDD | ҳужжат босқичлари маршрути: `metadata/stateroute.go`, ягона йўл `document.SetStateWith` (strict - 409, рол - 403); тарих `irmoq_events` | `api/stateroute_test.go` (SQLite + PostgreSQL, роллар, валидация) | 2026-12-02 |
+| Audit Log / Temporal Object (тўлиқ версиялар) | PoEAA (Temporal Object), DDIA | `history: true`: `storage/history.go` (`HistoryDirty`, `VersionData`), backend'лар Commit'дан олдин шу транзакцияда `sys_object_versions`'га ёзади; фарқ ўқишда - `api/versions.go` | `storage/historytest` (SQLite + PostgreSQL), `api/versions_test.go`, `api/transfer_integration_test.go` | 2026-12-07 |
 | Publish-Subscribe Channel, Event Message (post-commit) | EIP | жонли рўйхат: `api/live.go` (`liveHub`, SSE `/api/v1/events`), фақат муваффақиятли ёзувдан кейин; скрипт `notify` - буфер | `api/live_test.go` (SQLite + PostgreSQL, RBAC фильтр, рад этилган амал - ҳодисасиз) | 2026-12-02 |
 
 ## Янги қатор қўшишда

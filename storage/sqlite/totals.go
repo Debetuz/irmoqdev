@@ -72,6 +72,7 @@ type sqlTotals struct {
 // jamlanmani yoqadi (qarang postgres tengdoshi). Parallel foydalanishdan
 // OLDIN bir marta chaqiriladi.
 func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
+	e.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
 	e.audited = map[string]bool{}
 	for _, ir := range reg.InformationRegisters {
 		if ir.AuditTrail {

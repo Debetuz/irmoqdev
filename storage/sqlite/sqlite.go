@@ -74,6 +74,10 @@ type Engine struct {
 	eventsErr  error
 	// audited — audit_trail yoqilgan ma'lumot registri jadvallari (ConfigureTotals, qarang audit.go).
 	audited map[string]bool
+	// history — `history: true` obyektlar (ConfigureTotals, qarang history.go); nil - hech qayerda yo'q.
+	history  *storage.HistoryIndex
+	histOnce sync.Once
+	histErr  error
 }
 
 // Open — SQLite faylini ochadi (yo'q bo'lsa yaratiladi). Har bir ulanishda
@@ -325,8 +329,8 @@ func fromDBValue(c column, v any) (any, error) {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
-	if e.totals[rec.Table] != nil || e.ledgerTotals[rec.Table] != nil {
-		// Jamlanmali registr: yozuv va jamlanma BIR tranzaksiyada.
+	if e.totals[rec.Table] != nil || e.ledgerTotals[rec.Table] != nil || e.history.Touches(rec.Table) {
+		// Jamlanmali registr yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada.
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
 			return err
@@ -422,6 +426,18 @@ func (e *Engine) insertRecords(ctx context.Context, conn execQuerier, table stri
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
+	if e.history.Header(table) {
+		// Tarixli obyekt: o'zgarish va versiya BIR tranzaksiyada.
+		tx, err := e.BeginTx(ctx)
+		if err != nil {
+			return err
+		}
+		if err := tx.Update(ctx, table, id, fields, expectVersion); err != nil {
+			_ = tx.Rollback(ctx)
+			return err
+		}
+		return tx.Commit(ctx)
+	}
 	return e.updateRecord(ctx, e.db, table, id, fields, expectVersion)
 }
 
@@ -1185,16 +1201,23 @@ func sameKeySet(names []string, m map[string]any) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
+	if e.history != nil {
+		if err := e.ensureVersions(ctx); err != nil {
+			return nil, err
+		}
+	}
 	tx, err := e.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, translateError(err)
 	}
-	return &sqliteTx{e: e, tx: tx}, nil
+	return &sqliteTx{e: e, tx: tx, hist: storage.NewHistoryDirty(e.history)}, nil
 }
 
 type sqliteTx struct {
 	e  *Engine
 	tx *sql.Tx
+	// hist — shu tranzaksiyada o'zgargan tarixli obyektlar (Commit'dan oldin versiya yoziladi).
+	hist *storage.HistoryDirty
 }
 
 // Lock — SQLite'da NO-OP (ROADMAP.md §2.3 tahlili, endi amalda): Open'dagi
@@ -1220,6 +1243,7 @@ func (t *sqliteTx) BulkInsert(ctx context.Context, table string, recs []storage.
 	if err := t.e.insertRecords(ctx, t.tx, table, recs); err != nil {
 		return err
 	}
+	t.hist.OnInsert(table, recs)
 	if tt := t.e.totals[table]; tt != nil {
 		// Jamlanma harakatlar bilan BIR tranzaksiyada (delta).
 		return tt.applyRecords(ctx, t.tx, recs, +1)
@@ -1231,10 +1255,15 @@ func (t *sqliteTx) BulkInsert(ctx context.Context, table string, recs []storage.
 }
 
 func (t *sqliteTx) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
-	return t.e.updateRecord(ctx, t.tx, table, id, fields, expectVersion)
+	if err := t.e.updateRecord(ctx, t.tx, table, id, fields, expectVersion); err != nil {
+		return err
+	}
+	t.hist.OnUpdate(table, id)
+	return nil
 }
 
 func (t *sqliteTx) DeleteWhere(ctx context.Context, table string, where []storage.Condition) (int64, error) {
+	t.hist.OnDelete(table, where)
 	if tt := t.e.totals[table]; tt != nil {
 		return t.e.deleteWithTotals(ctx, t.tx, tt, table, where)
 	}
@@ -1335,7 +1364,13 @@ RETURNING last_no`
 	return n, nil
 }
 
-func (t *sqliteTx) Commit(ctx context.Context) error   { return translateError(t.tx.Commit()) }
+func (t *sqliteTx) Commit(ctx context.Context) error {
+	if err := t.e.writeVersions(ctx, t.tx, t.hist); err != nil {
+		_ = t.tx.Rollback()
+		return err
+	}
+	return translateError(t.tx.Commit())
+}
 func (t *sqliteTx) Rollback(ctx context.Context) error { return translateError(t.tx.Rollback()) }
 
 // sqliteTechnicalOrderCol — tartiblashda asl (binar) ko'rinishi qoladigan texnik ustunlar (indeks ishlatilsin).

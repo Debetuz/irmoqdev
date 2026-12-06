@@ -1,5 +1,7 @@
 kind: catalog
 name: Items
+# O'zgarishlar tarixi (2026-12-07): har yozuvdan keyin to'liq holat versiya bo'lib saqlanadi.
+history: true
 synonyms: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 attributes:
   - name: title

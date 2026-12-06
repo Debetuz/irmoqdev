@@ -5,6 +5,20 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.22.0 (2026-12-07)
+
+Yangi:
+- O'zgarishlar tarixi - to'liq versiyalar (1C BSP "Версионирование объектов"): ma'lumotnoma yoki hujjat
+  YAML'ida `history: true`. Har yozuvdan keyin obyektning to'liq holati (sarlavha va tabel qismlari) O'SHA
+  tranzaksiyada `sys_object_versions`ga yoziladi - faqat oxirgi versiyadan farq qilsa. Yozish saqlash qatlamida
+  kuzatiladi, shuning uchun har qanday yo'l qamraladi: forma, REST, o'tkazish va bekor qilish, ishlov, HTTP
+  servis, Excel import, 1C sinxronlash; tranzaksiya bekor bo'lsa versiya ham yozilmaydi. Texnik ustunlar
+  (`version`, `updated_at`) versiyaga kirmaydi. `GET /api/v1/history/{kind}/{name}/{id}/versions` - versiyalar
+  oldingisidan farqi bilan (sarlavha maydonlari "edi -> bo'ldi", tabel qismi qatorlari qo'shildi / o'chirildi /
+  o'zgardi), `.../versions/{n}` - bitta versiyaning to'liq holati; o'qish huquqi, qator cheklovi va yashirin
+  maydonlar hisobga olinadi. Forma "История" oynasida "Версии объекта" bloki. SQLite -> PostgreSQL ko'chirishda
+  versiyalar o'zgarishsiz o'tadi. Yoqilmagan obyektga xarajat yo'q. Demo: `Items`, `Sale`.
+
 ## 0.21.0 (2026-12-07)
 
 Yangi:

@@ -946,3 +946,15 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .onec-all-docs > li { padding: 4px 0; border-bottom: 1px solid var(--border); }
 .onec-all-bar { height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; margin: 8px 0 4px; }
 .onec-all-bar > div { height: 100%; background: var(--accent); transition: width .3s; }
+
+/* O'zgarishlar tarixi - versiyalar (2026-12-07) */
+.versions details.ver { border: 1px solid var(--border); border-radius: 6px; margin: 6px 0; padding: 4px 8px; }
+.versions details.ver > summary { cursor: pointer; font-weight: 600; }
+.ver-table { margin: 6px 0; }
+.ver-old { color: var(--muted); text-decoration: line-through; }
+.ver-new { font-weight: 600; }
+.ver-sec { margin: 6px 0; }
+.ver-sec-title { font-weight: 600; margin-top: 4px; }
+.ver-add { color: #1b7f3b; }
+.ver-del { color: #b3261e; }
+.ver-chg { margin-top: 4px; }

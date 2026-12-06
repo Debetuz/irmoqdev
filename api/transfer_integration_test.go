@@ -143,6 +143,12 @@ func TestIntegration_TransferSQLiteToPostgres(t *testing.T) {
 	if evs, err := pg.AllEvents(ctx); err != nil || len(evs) == 0 {
 		t.Errorf("tarix ko'chmadi: %d %v", len(evs), err)
 	}
+	// O'zgarishlar tarixi (to'liq versiyalar, demo Items/Sale history: true) o'zgarishsiz ko'chadi.
+	if src, _ := sq.AllVersions(ctx); len(src) == 0 {
+		t.Errorf("manbada versiya yo'q")
+	} else if dst, err := pg.AllVersions(ctx); err != nil || len(dst) != len(src) || string(dst[0].Data) != string(src[0].Data) || dst[0].ID != src[0].ID {
+		t.Errorf("versiyalar ko'chmadi: %d/%d %v", len(dst), len(src), err)
+	}
 	if list, err := pg.ListAttachments(ctx, "catalog_units", unit["id"].(string)); err != nil || len(list) != 1 || list[0].FileName != "a.txt" {
 		t.Errorf("ilova fayl ko'chmadi: %v %v", list, err)
 	} else if _, data, err := pg.GetAttachment(ctx, list[0].ID); err != nil || string(data) != "salom" {

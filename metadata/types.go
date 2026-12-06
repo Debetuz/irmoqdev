@@ -252,6 +252,11 @@ type CatalogDef struct {
 	// `is_group` (HierarchyParent, HierarchyIsGroup). Element yaratishda is_group berilmasa — false.
 	Hierarchical bool
 
+	// History — o'zgarishlar tarixi (2026-12-07, 1C BSP "Версионирование объектов"): har yozuvdan keyin
+	// elementning to'liq holati shu tranzaksiyada `sys_object_versions`ga yoziladi (qarang storage/history.go).
+	// Ixtiyoriy (pay-as-you-go): yoqilmagan obyektga xarajat yo'q.
+	History bool
+
 	// Owner — bo'ysunuvchi ma'lumotnoma egasi (B70, 1C "Владельцы"): ma'lumotnoma nomi; elementda yashirin
 	// OwnerField rekviziti (majburiy havola).
 	Owner string
@@ -542,6 +547,10 @@ type DocumentDef struct {
 	// reservedFieldNames) shu ro'yxatga tayanadi. IXTIYORIY — bo'sh bo'lsa,
 	// hujjatda State Machine yo'q (oddiy hujjat).
 	States []string
+
+	// History — o'zgarishlar tarixi (2026-12-07): har yozuvdan keyin hujjatning to'liq holati (sarlavha va
+	// tabel qismlari) shu tranzaksiyada versiya bo'lib yoziladi; qarang CatalogDef.History.
+	History bool
 
 	// Numbering — hujjat raqami (2026-09-17, qarang numbering.go). IXTIYORIY:
 	// nil bo'lsa, hujjatda raqam YO'Q va `number` ustuni ham yaratilmaydi

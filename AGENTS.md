@@ -423,6 +423,18 @@ suite without `-race` there and say so in your report.
    movements or ledger entries from a processor directly. HTTP services share
    the same `documents.<Name>.add` but have no `post` (their response and
    idempotency key are committed in one transaction).
+32. **Object versions are captured in the storage transaction, not in
+   handlers (2026-12-07).** A catalog or document with `history: true`
+   (`metadata` `CatalogDef.History` / `DocumentDef.History`) gets a full
+   snapshot (header + tabular sections, `storage.VersionData`) in
+   `sys_object_versions` before every commit that touched it: `Tx.BulkInsert`
+   / `Update` / `DeleteWhere` mark the object (`storage.HistoryDirty`), Commit
+   reads its current state inside the same transaction and appends a version
+   only if it differs from the last one. `Engine.Insert/Update` on such
+   tables run through a transaction for this. Never add a second history
+   path in an API handler or a script - every write path is covered by the
+   storage layer. Diffs are computed on read (`api/versions.go`); hidden
+   fields are removed from versions too. `irmoq_events` (who did what) stays.
 
 ## Workflow discipline
 

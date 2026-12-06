@@ -82,6 +82,8 @@ type rawCatalog struct {
 	Owner string `yaml:"owner"`
 	// OneC — 1C bilan sinxronlash (2026-12-07), qarang onec_sync.go.
 	OneC *rawOneCSync `yaml:"onec"`
+	// History — o'zgarishlar tarixi (to'liq versiyalar, 2026-12-07), qarang CatalogDef.History.
+	History bool `yaml:"history"`
 }
 
 // rawForm — `form:` bo'limi (Catalog/Document, 2026-09-18, "Forma dizayneri").
@@ -136,6 +138,7 @@ type rawDocument struct {
 	BasedOn           []rawBasedOn                 `yaml:"based_on"`
 	ListTotals        []string                     `yaml:"list_totals"`   // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
 	ClosesPeriod      bool                         `yaml:"closes_period"` // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
+	History           bool                         `yaml:"history"`       // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
 	OrderBy           stringList                   `yaml:"order_by"`      // standart ro'yxat tartibi (B65)
 	BeforeWrite       string                       `yaml:"before_write"`  // yozishdan oldingi tekshiruv (B67)
 	PostQuestion      string                       `yaml:"post_question"` // o'tkazishdan oldin foydalanuvchiga savol (B67)
@@ -1155,7 +1158,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	if !checkObjectName(el, "name", "Catalog", rc.Name) {
 		return nil
 	}
-	c := &CatalogDef{Name: rc.Name, Synonyms: parseSynonyms(el, "synonyms", "Catalog."+rc.Name, rc.Synonyms)}
+	c := &CatalogDef{Name: rc.Name, Synonyms: parseSynonyms(el, "synonyms", "Catalog."+rc.Name, rc.Synonyms), History: rc.History}
 	c.Attributes = parseFields(el, "attributes", rc.Attributes)
 	if rc.Hierarchical {
 		// Ierarxiya (2026-12-01): implicit rekvizitlar — `parent` (shu ma'lumotnomadagi guruh, faqat guruh
@@ -1524,6 +1527,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.PrintForms = parsePrintForms(el, rd.Name, rd.PrintForms, d.HeaderFields, d.TabularSections, d.Numbering != nil)
 
 	d.ClosesPeriod = rd.ClosesPeriod
+	d.History = rd.History
 
 	// ---- on_change (1C ПриИзменении, 2026-12-01) ----
 	if len(rd.OnChange) > 0 {
