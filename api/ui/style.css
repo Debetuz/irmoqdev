@@ -904,3 +904,13 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .onec-sync-notes h3 { margin: 12px 0 4px; font-size: 14px; }
 .onec-notes { margin: 4px 0 8px; padding-left: 18px; max-height: 180px; overflow: auto; }
 .onec-sync-dialog { width: min(980px, 96vw); }
+
+/* 1C'dan to'ldirish (2026-12-07) */
+.onec-fill-filter { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.onec-fill-filter input[type="search"] { flex: 1; min-width: 160px; }
+.onec-sync-dialog tr.clickable { cursor: pointer; }
+.onec-sync-dialog tr.clickable:hover td { background: var(--hover, rgba(0,0,0,.04)); }
+.onec-fill-list { list-style: none; padding: 0; margin: 6px 0 0; }
+.onec-fill-list li { padding: 4px 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.onec-fill-ctl { display: inline-flex; gap: 6px; align-items: center; }
+.onec-fill-ctl .ref-combo, .onec-fill-ctl > span > * { min-width: 220px; }

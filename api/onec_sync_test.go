@@ -31,22 +31,62 @@ func fake1CSync(t *testing.T, d *fake1CData) *httptest.Server {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		entity := strings.TrimPrefix(r.URL.Path, "/Buh/odata/standard.odata/")
+		key := ""
+		if i := strings.Index(entity, "(guid'"); i > 0 && strings.HasSuffix(entity, "')") {
+			entity, key = entity[:i], entity[i+6:len(entity)-2]
+		}
 		d.mu.Lock()
 		rows, ok := d.rows[entity]
 		d.mu.Unlock()
-		if !ok {
+		notFound := func() {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"odata.error":{"code":"14","message":{"lang":"ru","value":"Не найден ресурс"}}}`))
+		}
+		if !ok {
+			notFound()
+			return
+		}
+		if key != "" { // bitta element: Entity(guid'...')
+			for _, row := range rows {
+				if row["Ref_Key"] == key {
+					_ = json.NewEncoder(w).Encode(row)
+					return
+				}
+			}
+			notFound()
 			return
 		}
 		q := r.URL.Query()
+		f := q.Get("$filter")
+		var guids []string // "Ref_Key eq guid'...' or ..."
+		for rest := f; ; {
+			i := strings.Index(rest, "Ref_Key eq guid'")
+			if i < 0 {
+				break
+			}
+			rest = rest[i+len("Ref_Key eq guid'"):]
+			guids = append(guids, rest[:36])
+		}
+		sub := ""
+		if i := strings.Index(f, "substringof('"); i >= 0 {
+			sub = f[i+len("substringof('"):]
+			sub = sub[:strings.Index(sub, "'")]
+		}
 		var out []map[string]any
 		for _, row := range rows {
-			f := q.Get("$filter")
 			if strings.Contains(f, "IsFolder eq false") && row["IsFolder"] == true {
 				continue
 			}
 			if strings.Contains(f, "DeletionMark eq false") && row["DeletionMark"] == true {
+				continue
+			}
+			if strings.Contains(f, "Posted eq true") && row["Posted"] != true {
+				continue
+			}
+			if guids != nil && !containsStr(guids, fmt.Sprint(row["Ref_Key"])) {
+				continue
+			}
+			if sub != "" && !strings.Contains(fmt.Sprint(row["Number"]), sub) {
 				continue
 			}
 			out = append(out, row)

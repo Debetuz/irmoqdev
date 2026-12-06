@@ -144,6 +144,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/storage", s.withAuth(s.handleStorage))
 	mux.HandleFunc("POST /api/v1/query", s.withAuth(s.handleQuery))
 	mux.HandleFunc("POST /api/v1/documents/{name}/based-on", s.withAuth(s.handleDocumentBasedOn))
+	mux.HandleFunc("GET /api/v1/documents/{name}/onec-choices", s.withAuth(s.handleDocumentOneCChoices))
 	mux.HandleFunc("POST /api/v1/documents/{name}/on-change", s.withAuth(s.handleDocumentOnChange))
 	mux.HandleFunc("GET /api/v1/constants", s.withAuth(s.handleConstantsGet))
 	mux.HandleFunc("GET /api/v1/settings/lock-date", s.withAuth(s.handleLockDateGet))

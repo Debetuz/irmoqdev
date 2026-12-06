@@ -621,6 +621,8 @@ func (d *DocumentDef) PostCalcRegisterDefs() []*CalculationRegisterDef { return 
 type BasedOnDef struct {
 	SourceName string // xom: "GoodsReceipt" — Link bosqichida hal qilinadi
 	FillScript string
+	// OneC - manba 1C hujjati (2026-12-07, onec_basedon.go); SourceName bo'sh.
+	OneC *OneCBasedOn
 
 	source *DocumentDef
 }

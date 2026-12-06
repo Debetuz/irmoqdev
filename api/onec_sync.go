@@ -74,6 +74,26 @@ type onecSyncRun struct {
 	creates []storage.Record
 	updates []storage.Record
 	reports []*onecSyncReport
+	// Faqat tanlangan elementlar (2026-12-07, 1C'dan to'ldirishda topilmagan elementlarni yaratish):
+	// only[ma'lumotnoma] != nil bo'lsa butun ro'yxat emas, faqat shu GUID'lar (rows - oldindan o'qilgan),
+	// preset - yangi element uchun oldindan berilgan id (hujjat qoralamasidagi id saqlansin).
+	only   map[string]map[string]bool
+	rows   map[string][]map[string]any
+	preset map[string]map[string]string
+}
+
+// onecSelect - 1C'dan o'qiladigan xossalar.
+func onecSelect(d *metadata.OneCSyncDef) []string {
+	sel := []string{"Ref_Key", "DeletionMark"}
+	if d.Groups {
+		sel = append(sel, "IsFolder", "Parent_Key")
+	}
+	for _, m := range d.Fields {
+		if !containsStr(sel, m.Prop) {
+			sel = append(sel, m.Prop)
+		}
+	}
+	return sel
 }
 
 func (s *Server) handleCatalogOneCSync(w http.ResponseWriter, r *http.Request) {
@@ -141,18 +161,15 @@ func (s *Server) onecSyncCatalog(ctx context.Context, cat *metadata.CatalogDef, 
 	if err != nil {
 		return err
 	}
-	sel := []string{"Ref_Key", "DeletionMark"}
-	if d.Groups {
-		sel = append(sel, "IsFolder", "Parent_Key")
-	}
-	for _, m := range d.Fields {
-		if !containsStr(sel, m.Prop) {
-			sel = append(sel, m.Prop)
+	only := run.only[cat.Name]
+	var rows []map[string]any
+	if only != nil {
+		rows = run.rows[cat.Name]
+	} else {
+		rows, err = cl.List(ctx, d.Object, onec.ListOptions{Filter: d.Filter, Select: strings.Join(onecSelect(d), ","), All: true})
+		if err != nil {
+			return fmt.Errorf("Catalog.%s: 1C'dan o'qib bo'lmadi: %w", cat.Name, err)
 		}
-	}
-	rows, err := cl.List(ctx, d.Object, onec.ListOptions{Filter: d.Filter, Select: strings.Join(sel, ","), All: true})
-	if err != nil {
-		return fmt.Errorf("Catalog.%s: 1C'dan o'qib bo'lmadi: %w", cat.Name, err)
 	}
 	rp.Read = len(rows)
 
@@ -177,6 +194,12 @@ func (s *Server) onecSyncCatalog(ctx context.Context, cat *metadata.CatalogDef, 
 				}
 				byMatch[mf][strings.ToLower(v)] = append(byMatch[mf][strings.ToLower(v)], rec.ID)
 			}
+		}
+	}
+
+	if only != nil { // mavjud elementlar havolalar uchun ham kerak (butun ro'yxat o'qilmagan)
+		for guid, id := range byKey {
+			ids[guid] = id
 		}
 	}
 
@@ -233,11 +256,15 @@ func (s *Server) onecSyncCatalog(ctx context.Context, cat *metadata.CatalogDef, 
 		}
 		isNew := !found
 		if isNew {
-			u, err := uuid.NewV7()
-			if err != nil {
-				return err
+			if p := run.preset[cat.Name][guid]; p != "" {
+				id = p
+			} else {
+				u, err := uuid.NewV7()
+				if err != nil {
+					return err
+				}
+				id = u.String()
 			}
-			id = u.String()
 		}
 		bound[id] = true
 		ids[guid] = id

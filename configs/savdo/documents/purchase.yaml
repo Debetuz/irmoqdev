@@ -24,6 +24,12 @@ header:
     type: ref
     ref: Document.SupplierOrder
     optional: true
+  - name: onec_id
+    id: purchase-onec-id
+    synonyms: {ru: "Документ 1С (GUID)", uz-Cyrl: "1С ҳужжати (GUID)", uz-Latn: "1C hujjati (GUID)", en: "1C document (GUID)"}
+    type: string
+    length: 36
+    optional: true
 # Ro'yxatda hujjat summasi (B23).
 list_totals: [rows.amount]
 tabular_sections:
@@ -110,6 +116,19 @@ based_on:
       for r in left {
           price := (r.a / r.q).round(2)
           fill.rows.add({item: r.item, quantity: r.q, price: price, amount: (r.q * price).round(2)})
+      }
+  - onec: buh
+    object: Document_ПоступлениеТоваровУслуг
+    filter: Posted eq true
+    list: {number: Number, date: Date, counterparty: Контрагент/Description, amount: СуммаДокумента, comment: Комментарий}
+    key: onec_id
+    missing: sync
+    script_inline: |
+      // 1C:Бухгалтерия hujjatidan (4-bosqich). Topilmagan tovar/kontragent - missing qoidasi bo'yicha.
+      b := import("onec_buh")
+      fill.header.set({supplier: onec_ref("Counterparties", source.Контрагент_Key), warehouse: onec_ref("Warehouses", source.Склад_Key), contract: onec_ref("Contracts", source.ДоговорКонтрагента_Key)})
+      for r in source.Товары {
+          fill.rows.add(b.line(decimal, onec_ref("Items", r.Номенклатура_Key), r, source.СуммаВключаетНДС))
       }
 numbering:
   prefix: "KIR-"

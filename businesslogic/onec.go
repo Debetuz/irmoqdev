@@ -215,3 +215,39 @@ func onecValue(v interface{}) (tengo.Object, error) {
 	}
 	return nil, fmt.Errorf("kutilmagan qiymat turi %T", v)
 }
+
+// newOneCRefFunction - `onec_ref(ma'lumotnoma, guid)` (2026-12-07, 1C'dan to'ldirish): 1C GUID bo'yicha
+// IRMOQ elementi id'si; bo'sh GUID yoki topilmasa - undefined. Faqat 1C hujjatidan to'ldirish skriptida.
+func newOneCRefFunction(fn func(catalog, guid string) (string, error)) *tengo.UserFunction {
+	return &tengo.UserFunction{Name: "onec_ref", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if fn == nil {
+			return nil, fmt.Errorf("businesslogic: onec_ref: faqat 1C hujjatidan to'ldirish skriptida ishlaydi (based_on: onec)")
+		}
+		if len(args) != 2 {
+			return nil, fmt.Errorf("businesslogic: onec_ref(ma'lumotnoma, guid) 2 ta argument talab qiladi")
+		}
+		cat, ok := tengo.ToString(args[0])
+		if !ok || cat == "" {
+			return nil, fmt.Errorf("businesslogic: onec_ref: ma'lumotnoma nomi matn bo'lishi kerak")
+		}
+		if args[1] == tengo.UndefinedValue {
+			return tengo.UndefinedValue, nil
+		}
+		guid, ok := tengo.ToString(args[1])
+		if !ok {
+			return nil, fmt.Errorf("businesslogic: onec_ref(%s): guid matn bo'lishi kerak", cat)
+		}
+		guid = strings.ToLower(strings.TrimSpace(guid))
+		if guid == "" || guid == "00000000-0000-0000-0000-000000000000" {
+			return tengo.UndefinedValue, nil
+		}
+		id, err := fn(cat, guid)
+		if err != nil {
+			return nil, fmt.Errorf("businesslogic: onec_ref(%s): %w", cat, err)
+		}
+		if id == "" {
+			return tengo.UndefinedValue, nil
+		}
+		return &tengo.String{Value: id}, nil
+	}}
+}

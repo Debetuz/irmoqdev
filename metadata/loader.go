@@ -172,6 +172,14 @@ type rawBasedOn struct {
 	Source       string `yaml:"source"`        // manba Document nomi
 	Script       string `yaml:"script"`        // fayl yo'li (root'ga nisbatan)
 	ScriptInline string `yaml:"script_inline"` // yoki bevosita matn
+	// 1C hujjatidan to'ldirish (2026-12-07, onec_basedon.go): source o'rniga.
+	OneC    string    `yaml:"onec"`
+	Object  string    `yaml:"object"`
+	Filter  string    `yaml:"filter"`
+	Expand  string    `yaml:"expand"`
+	List    yaml.Node `yaml:"list"`
+	Key     string    `yaml:"key"`
+	Missing string    `yaml:"missing"`
 }
 
 // rawInformationRegister — Ma'lumot registri (§6.3). Periodic — *bool,
@@ -1461,6 +1469,14 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 		bo := BasedOnDef{SourceName: rb.Source}
 
 		switch {
+		case rb.OneC != "":
+			bo.SourceName = ""
+			bo.OneC = parseOneCBasedOn(el, "Document."+rd.Name, p, rb)
+			k := "onec:" + strings.ToLower(rb.OneC+"/"+bo.OneC.Object)
+			if seenSource[k] {
+				el.addf(p+".object", "Document.%s: based_on 1C manbasi %s/%s takrorlangan", rd.Name, rb.OneC, bo.OneC.Object)
+			}
+			seenSource[k] = true
 		case rb.Source == "":
 			el.addf(p+".source", "Document.%s: based_on[%d].source bo'sh", rd.Name, i)
 		case seenSource[rb.Source]:
@@ -1475,7 +1491,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 		case rb.ScriptInline != "":
 			bo.FillScript = rb.ScriptInline
 		case rb.Script == "":
-			el.addf(p+".script", "Document.%s: based_on[%d] (%s) uchun to'ldirish skripti (script yoki script_inline) majburiy", rd.Name, i, rb.Source)
+			el.addf(p+".script", "Document.%s: based_on[%d] (%s) uchun to'ldirish skripti (script yoki script_inline) majburiy", rd.Name, i, rb.Source+rb.Object)
 		}
 		d.BasedOn = append(d.BasedOn, bo)
 	}
@@ -2488,6 +2504,10 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 		}
 		for i := range d.BasedOn {
 			bo := &d.BasedOn[i]
+			if bo.OneC != nil {
+				linkOneCBasedOn(fel, reg, d, i, bo.OneC)
+				continue
+			}
 			if bo.SourceName == "" {
 				continue // bo'sh source — Parse bosqichida allaqachon xato qayd etilgan
 			}

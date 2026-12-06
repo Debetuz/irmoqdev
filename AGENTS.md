@@ -394,6 +394,17 @@ suite without `-race` there and say so in your report.
    spaces as `%20`: 1C does not read `+` as a space and silently returns
    wrong `$filter` results (`internal/onec`, caught on a live base).
 
+30. **Filling a document from 1C never writes during the fill (2026-12-07).**
+   A document's `based_on: [{onec: <source>, object: Document_X, ...}]`
+   (`metadata/onec_basedon.go`) runs the fill script with `source` = the 1C
+   document (numbers Decimal) and `onec_ref(catalog, guid)`. The draft is not
+   saved. Catalog items `onec_ref` cannot find follow `missing`: `auto`/`ask`
+   give them a pre-assigned id in the draft and they are created from 1C data
+   only when the document is saved, in the SAME transaction
+   (`POST /documents/{name}` with `onec_create`, `api/onec_fill.go`); `sync`
+   runs the catalog sync first. The 1C GUID goes to the optional `key` field
+   (duplicate warning), the 1C date to `date`.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

@@ -45,6 +45,11 @@ type FillContext struct {
 	Constants map[string]interface{}
 	// OneC — `onec.<ulanish>.list/get` (2026-12-06, onec.go); nil - skript chaqirsa aniq xato.
 	OneC OneCReader
+	// OneCSource — manba 1C hujjati bo'lganda (2026-12-07, 4-bosqich): Source o'rniga `source` global'i
+	// (sonlar decimal.Decimal, tabel qismlari []any). OneCRef — `onec_ref(ma'lumotnoma, guid)`:
+	// IRMOQ id yoki "" (topilmadi - skriptda undefined).
+	OneCSource map[string]interface{}
+	OneCRef    func(catalog, guid string) (string, error)
 }
 
 // fillHeaderSectionName — `fill.header.set(...)` uchun band nom: nishon hujjatda
@@ -57,6 +62,17 @@ const fillHeaderSectionName = "header"
 func validateFillHeader(doc *metadata.DocumentDef, raw map[string]interface{}) (map[string]interface{}, error) {
 	out := make(map[string]interface{}, len(raw))
 	for name, v := range raw {
+		if _, known := doc.Header(name); v == nil && (known || name == metadata.DocumentDateColumn) {
+			continue // undefined (masalan topilmagan 1C havolasi) - maydon bo'sh qoladi, foydalanuvchi to'ldiradi
+		}
+		if name == metadata.DocumentDateColumn { // hujjat sanasi (tizim ustuni, 2026-12-07: 1C sanasi)
+			cv, err := convertFieldValue(metadata.FieldDef{Name: name, Type: metadata.TypeTimestamp}, v)
+			if err != nil {
+				return nil, fmt.Errorf("businesslogic: fill.header.set: Document.%s.%s: %w", doc.Name, name, err)
+			}
+			out[name] = cv
+			continue
+		}
 		f, ok := doc.Header(name)
 		if !ok {
 			return nil, fmt.Errorf("businesslogic: fill.header.set: Document.%s'da %q sarlavha maydoni yo'q", doc.Name, name)
@@ -80,6 +96,9 @@ func validateFillRow(doc *metadata.DocumentDef, section string, raw map[string]i
 	out := make(map[string]interface{}, len(raw))
 	for name, v := range raw {
 		f, ok := doc.TableField(section, name)
+		if ok && v == nil {
+			continue
+		}
 		if !ok {
 			return nil, fmt.Errorf("businesslogic: fill.%s.add: Document.%s.%s'da %q ustuni yo'q", section, doc.Name, section, name)
 		}

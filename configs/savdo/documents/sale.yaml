@@ -24,6 +24,12 @@ header:
     type: ref
     ref: Document.CustomerOrder
     optional: true
+  - name: onec_id
+    id: sale-onec-id
+    synonyms: {ru: "Документ 1С (GUID)", uz-Cyrl: "1С ҳужжати (GUID)", uz-Latn: "1C hujjati (GUID)", en: "1C document (GUID)"}
+    type: string
+    length: 36
+    optional: true
 # Ro'yxatda hujjat summasi (B23).
 list_totals: [rows.amount]
 tabular_sections:
@@ -137,6 +143,19 @@ based_on:
     script_inline: |
       fill.header.set({warehouse: source.warehouse})
       for r in rows { fill.rows.add({item: r.item, quantity: r.quantity, price: r.price, amount: r.amount}) }
+  - onec: buh
+    object: Document_РеализацияТоваровУслуг
+    filter: Posted eq true
+    list: {number: Number, date: Date, counterparty: Контрагент/Description, amount: СуммаДокумента, comment: Комментарий}
+    key: onec_id
+    missing: ask
+    script_inline: |
+      // 1C:Бухгалтерия hujjatidan (4-bosqich). Topilmagan tovar/kontragent - missing qoidasi bo'yicha.
+      b := import("onec_buh")
+      fill.header.set({customer: onec_ref("Counterparties", source.Контрагент_Key), warehouse: onec_ref("Warehouses", source.Склад_Key), contract: onec_ref("Contracts", source.ДоговорКонтрагента_Key)})
+      for r in source.Товары {
+          fill.rows.add(b.line(decimal, onec_ref("Items", r.Номенклатура_Key), r, source.СуммаВключаетНДС))
+      }
 script_inline: |
   // Sotuv, FIFO tannarx (modules/fifo.tengo; OneBase: СписатьТоварыФИФО).
   // Buyurtma bo'yicha bo'lsa — buyurtmadan jo'natilgan qism va rezerv yechiladi.

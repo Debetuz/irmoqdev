@@ -28,6 +28,10 @@ import (
 type basedOnRequest struct {
 	Source   string `json:"source"`
 	SourceID string `json:"source_id"`
+	// 1C hujjatidan (2026-12-07, onec_fill.go): ulanish, OData obyekti va hujjat GUID'i.
+	OneC   string `json:"onec"`
+	Object string `json:"object"`
+	Key    string `json:"key"`
 }
 
 // fillScriptTimeout — skript ichidagi `query.run` uchun kontekst chegarasi
@@ -41,6 +45,10 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 	var req basedOnRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
+		return
+	}
+	if req.OneC != "" {
+		s.handleDocumentBasedOnOneC(w, r, target, req)
 		return
 	}
 	if req.Source == "" || req.SourceID == "" {

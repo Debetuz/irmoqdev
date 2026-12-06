@@ -1,0 +1,37 @@
+// 1C:Бухгалтерия (Ўзбекистон, 65.1) hujjatlaridan to'ldirish (based_on: onec) uchun umumiy funksiyalar.
+
+// vat_rate - 1C QQS stavkasi (sanab o'tish qiymati) -> foiz; noma'lum - undefined.
+vat_rate := func(decimal, s) {
+	m := {"НДС12": "12", "НДС12_112": "12", "НДС15": "15", "НДС20": "20", "НДС10": "10", "НДС0": "0", "БезНДС": "0"}
+	v := m[s]
+	if is_undefined(v) { return undefined }
+	return decimal(v)
+}
+
+// line - 1C "Товары" qatori -> Savdo qatori. Savdo'da summa QQS bilan: 1C hujjatida "Сумма включает НДС"
+// o'chirilgan bo'lsa QQS summaga qo'shiladi va narx shundan hisoblanadi. QQS bo'lmasa vat_* bo'sh.
+line := func(decimal, item, r, incl) {
+	amt := r.Сумма
+	vat := r.СуммаНДС
+	if is_undefined(vat) { vat = decimal("0") }
+	price := r.Цена
+	if !incl {
+		amt = amt + vat
+		if !r.Количество.is_zero() { price = amt / r.Количество }
+	}
+	out := {item: item, quantity: r.Количество.round(3), price: price.round(2), amount: amt.round(2)}
+	rate := vat_rate(decimal, r.СтавкаНДС)
+	if !is_undefined(rate) && !rate.is_zero() {
+		out.vat_rate = rate
+		out.vat_amount = vat.round(2)
+	}
+	return out
+}
+
+// counterparty - tarkibiy turdagi "Контрагент" (kassa va bank hujjatlari): faqat Catalog_Контрагенты bo'lsa.
+counterparty := func(onec_ref, src) {
+	if src.Контрагент_Type != "StandardODATA.Catalog_Контрагенты" { return undefined }
+	return onec_ref("Counterparties", src.Контрагент)
+}
+
+export {vat_rate: vat_rate, line: line, counterparty: counterparty}

@@ -2291,6 +2291,140 @@ function onecSyncButton(cat) {
   }, t("onec.sync_button"));
 }
 
+// 1C'dan to'ldirish (2026-12-07, based_on: onec): hujjatlar ro'yxatida "Из 1С" tugmasi -> 1C hujjatlarini
+// tanlash oynasi -> qoralama (hech narsa saqlanmaydi) -> forma. Topilmagan elementlar formada (onecFillPanel).
+function onecFillButtons(doc) {
+  if (!doc.can_write || !(doc.onec_based_on || []).length) return null;
+  return doc.onec_based_on.map((src) => h("button", { type: "button", class: "btn", onclick: () => onecChooseDialog(doc, src) },
+    t("onec.fill_button", { object: onecObjectLabel(src.object) })));
+}
+
+// onecObjectLabel - "Document_РеализацияТоваровУслуг" -> "Реализация товаров услуг" (1C nomi so'zlarga bo'linadi).
+function onecObjectLabel(obj) {
+  const n = String(obj).replace(/^Document_/, "").replace(/([а-яёa-z])([А-ЯЁA-Z])/g, "$1 $2");
+  return n.charAt(0) + n.slice(1).toLowerCase();
+}
+
+function onecColLabel(c) {
+  const k = "onec.col_" + c;
+  const v = t(k);
+  return v === k ? c : v;
+}
+
+function onecChooseDialog(doc, src) {
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const slot = h("div");
+  const out = h("div", { class: "table-wrap" });
+  const today = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const from = h("input", { type: "date", value: iso(new Date(today.getFullYear(), today.getMonth() - 3, 1)) });
+  const to = h("input", { type: "date", value: iso(today) });
+  const q = h("input", { type: "search", placeholder: t("onec.fill_number") });
+  let skip = 0;
+  const pick = (row) => act(slot, [], async () => {
+    const res = await api("POST", `/api/v1/documents/${enc(doc.name)}/based-on`, { onec: src.onec, object: src.object, key: row.key });
+    state.prefill = { doc: doc.name, header: res.header, sections: res.sections, onec: { ...res, object: src.object } };
+    close();
+    go(`document/${doc.name}/new`, true);
+  });
+  const load = () => act(slot, [], async () => {
+    const qs = new URLSearchParams({ onec: src.onec, object: src.object, from: from.value, to: to.value, q: q.value.trim(), skip: String(skip) });
+    const res = await api("GET", `/api/v1/documents/${enc(doc.name)}/onec-choices?${qs}`);
+    const cols = res.columns.filter((c) => c !== "number" && c !== "date");
+    const val = (v) => (v == null ? "" : /^-?\d+(\.\d+)?$/.test(String(v)) ? fmtDec(v) : /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? wall(v) : String(v));
+    out.replaceChildren(h("table", { class: "grid" },
+      h("thead", null, h("tr", null, [t("onec.col_number"), t("onec.col_date"), ...cols.map(onecColLabel), ""].map((c) => h("th", null, c)))),
+      h("tbody", null, res.rows.length ? res.rows.map((r) => h("tr", { class: "clickable", onclick: () => pick(r) },
+        h("td", null, r.number), h("td", null, wall(r.date)), ...cols.map((c) => h("td", { class: /^-?\d+(\.\d+)?$/.test(String(r.values[c] ?? "")) ? "num" : null }, val(r.values[c]))),
+        h("td", null, r.imported ? h("span", { class: "badge warn", title: t("onec.fill_imported_tip") }, t("onec.fill_imported")) : null)))
+        : h("tr", null, h("td", { colspan: String(cols.length + 3), class: "muted" }, t("onec.fill_empty"))))),
+      h("div", { class: "form-actions" },
+        skip > 0 ? h("button", { type: "button", class: "btn", onclick: () => { skip = Math.max(0, skip - 50); load(); } }, "←") : null,
+        res.more ? h("button", { type: "button", class: "btn", onclick: () => { skip += 50; load(); } }, "→") : null));
+  });
+  const find = () => { skip = 0; load(); };
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") find(); });
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list onec-sync-dialog" },
+      h("div", { class: "card-head" }, h("h2", null, t("onec.fill_title", { object: onecObjectLabel(src.object) })), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+      h("p", { class: "muted small" }, t("onec.fill_hint", { doc: lbl(doc) })),
+      h("div", { class: "onec-fill-filter" }, from, h("span", null, "—"), to, q, h("button", { type: "button", class: "btn", onclick: find }, t("onec.fill_find"))),
+      slot, out));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+  find();
+}
+
+// onecFillPanel - 1C'dan to'ldirilgan qoralama: manba, avval olinganlar, topilmagan elementlar (missing) va
+// yaratiladiganlar (pending). ask - har biri uchun tanlov (yaratish / mavjudini tanlash / qatorlarni olib tashlash);
+// tanlov qoralamani joriy qiymatlar bilan qayta chizadi. capture() - formadagi joriy qiymatlar {header, sections}.
+function onecFillPanel(name, info, capture) {
+  const catLbl = (c) => { const m = state.meta.catalogs.find((x) => x.name === c); return m ? lbl(m) : c; };
+  const redraw = (fn) => {
+    const cur = capture();
+    fn(cur);
+    state.prefill = { doc: name, header: cur.header, sections: cur.sections, onec: info };
+    render();
+  };
+  const replaceId = (cur, from, to) => {
+    for (const [k, v] of Object.entries(cur.header)) if (v === from) cur.header[k] = to;
+    for (const rows of Object.values(cur.sections)) for (const r of rows) for (const [k, v] of Object.entries(r)) if (v === from) r[k] = to;
+  };
+  const items = (info.pending || []).map((p) => {
+    let ctl = null;
+    if (info.missing_policy === "ask") {
+      const sel = h("select", null,
+        h("option", { value: "", selected: !p.decision }, t("onec.fill_choose")),
+        h("option", { value: "create", selected: p.decision === "create" }, t("onec.fill_create")),
+        h("option", { value: "pick" }, t("onec.fill_pick")),
+        h("option", { value: "drop" }, t("onec.fill_drop")));
+      const pickHolder = h("span");
+      sel.addEventListener("change", () => {
+        if (sel.value === "create" || sel.value === "") { p.decision = sel.value || undefined; pickHolder.replaceChildren(); return; }
+        if (sel.value === "drop") {
+          redraw((cur) => {
+            for (const k of Object.keys(cur.header)) if (cur.header[k] === p.id) cur.header[k] = "";
+            for (const s of Object.keys(cur.sections)) cur.sections[s] = cur.sections[s].filter((r) => !Object.values(r).includes(p.id));
+            info.pending = info.pending.filter((x) => x !== p);
+          });
+          return;
+        }
+        const rc = refCombo({ name: "pick", type: "ref", ref_kind: "catalog", ref_name: p.catalog }, "", { noCreate: true }, false, (v) => v);
+        rc.input.addEventListener("change", () => {
+          const v = rc.input.value;
+          if (!v) return;
+          redraw((cur) => { replaceId(cur, p.id, v); info.pending = info.pending.filter((x) => x !== p); });
+        });
+        pickHolder.replaceChildren(rc.el);
+      });
+      ctl = h("span", { class: "onec-fill-ctl" }, sel, pickHolder);
+    } else {
+      ctl = h("span", { class: "badge ok" }, t("onec.fill_will_create"));
+    }
+    return h("li", null, h("b", null, catLbl(p.catalog)), ": ", p.title || p.guid, " ", ctl);
+  });
+  return h("div", { class: "card onec-fill-panel" },
+    h("div", { class: "alert info" }, t("onec.fill_from", { object: onecObjectLabel(info.object), number: (info.based_on && info.based_on.number) || "" })),
+    (info.duplicates || []).length ? h("div", { class: "alert warn" }, t("onec.fill_duplicate"), " ",
+      info.duplicates.map((d) => h("a", { href: `#/document/${enc(name)}/${enc(d.id)}` }, d.number || shortId(d.id)))) : null,
+    (info.missing || []).length ? h("div", { class: "alert warn" }, t("onec.fill_missing"),
+      h("ul", { class: "small" }, info.missing.map((m) => h("li", null, catLbl(m.catalog) + " " + m.guid + ": " + m.reason)))) : null,
+    items.length ? h("div", null, h("p", null, info.missing_policy === "ask" ? t("onec.fill_pending_ask") : t("onec.fill_pending_auto")), h("ul", { class: "onec-fill-list" }, items)) : null);
+}
+
+// onecCreateList - saqlashda yaratiladigan elementlar (formada hali ishlatilayotgani); ask - tanlovsiz qolgani xato.
+function onecCreateList(info, body) {
+  if (!info || !(info.pending || []).length) return undefined;
+  const used = new Set();
+  for (const v of Object.values(body.header)) used.add(v);
+  for (const rows of Object.values(body.sections)) for (const r of rows) for (const v of Object.values(r)) used.add(v);
+  const live = info.pending.filter((p) => used.has(p.id));
+  if (info.missing_policy === "ask" && live.some((p) => p.decision !== "create")) throw new Error(t("onec.fill_need_choice"));
+  return live.map((p) => ({ catalog: p.catalog, guid: p.guid, id: p.id }));
+}
+
 // Ichki topshiriq (Task, 2026-10-02): ro'yxat (bajarilgan belgisi bilan) va forma ("Bajarildi" tugmasi).
 async function taskList(name) {
   const task = metaOf("tasks", name);
@@ -2593,7 +2727,7 @@ async function documentList(name) {
     if (sel) panel.show(sel);
   }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
+    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecFillButtons(doc), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
     bar,
@@ -3586,6 +3720,11 @@ async function documentForm(name, id) {
   // auto_single (2026-12-06): yagona tashkilot/ombor... - yangi hujjatda o'zi tanlanadi, maydon yashiriladi.
   const singleCats = await autoSingleOf(allFields);
   const hiddenHead = applyAutoSingle(singleFields(doc.header, singleCats), data.header, !id);
+  // 1C hujjati GUID'i (based_on: onec key) - formada ko'rsatilmaydi, saqlashda yuboriladi.
+  for (const o of doc.onec_based_on || []) if (o.key) hiddenHead.add(o.key);
+  // 1C'dan to'ldirilgan qoralama: yaratiladigan elementlar nomi tanlov maydonlarida ko'rinsin.
+  const onecInfo = prefill && prefill.onec;
+  if (onecInfo) for (const p of onecInfo.pending || []) state.refLbl.set(`${p.catalog}/${p.id}`, "+ " + (p.title || p.guid));
 
   const headerInputs = doc.header.map((f) => [f, input(f, data.header[f.name], { disabled: locked })]);
   // Hujjat sanasi (2026-12-06, 1C "Дата документа"): yangi hujjatda joriy vaqt. O'tkazishda harakatlar shu
@@ -3630,16 +3769,22 @@ async function documentForm(name, id) {
     isNew: !id,
   }));
 
+  const capture = () => ({
+    header: { ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
+    sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
+  });
   const save = async () => {
-    const body = {
-      header: { ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
-      sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
-    };
+    const body = capture();
+    if (!id && onecInfo) body.onec_create = onecCreateList(onecInfo, body);
     if (id) {
       await api("PUT", `/api/v1/documents/${enc(name)}/${enc(id)}`, body);
       return id;
     }
-    return (await api("POST", `/api/v1/documents/${enc(name)}`, body)).id;
+    const newId = (await api("POST", `/api/v1/documents/${enc(name)}`, body)).id;
+    if (onecInfo) { // yaratilgan elementlar endi bazada - "+ nom" belgisi va eski ro'yxat keshi tozalanadi
+      for (const p of onecInfo.pending || []) { state.refLbl.delete(`${p.catalog}/${p.id}`); state.refs.delete(p.catalog); }
+    }
+    return newId;
   };
   const reopen = (docId) => {
     if (docId === id) render();
@@ -3810,6 +3955,7 @@ async function documentForm(name, id) {
     deleted
       ? h("div", { class: "alert info" }, t("doc.marked_notice"))
       : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null,
+    onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
     topBar,
     stageEl,
     h("div", { class: "card doc-date-bar" },

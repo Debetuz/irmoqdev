@@ -4588,3 +4588,25 @@ yozilmaydi; `deleted` 1C DeletionMark bo'yicha; before_write chaqirilmaydi. UI: 
 ma'lumotnoma. **Topilgan nuqson (2-bosqich):** `url.Values.Encode` bo'sh joyni "+" qiladi, 1C uni o'qimaydi
 va `$filter` jim noto'g'ri natija beradi - endi "%20" (AGENTS.md 29). Jonli `Reliz_65.1` (soxta korxona
 ma'lumoti, `ibsrv` 18314-port) bilan tasdiqlandi. Keyingi: 4-bosqich (`based_on: onec`).
+
+## 1C bilan ulanish 4-bosqich: hujjatni 1C'dan to'ldirish (`based_on: onec`) QURILDI - IRMOQ 0.18.0 (2026-12-07)
+
+Reja: `docs/onec_bux_reja_2026-12-06.md` (4-bosqich). Hujjat YAML'ida `based_on: [{onec, object: Document_X, filter,
+expand, list, key, missing, script}]` (`metadata/onec_basedon.go`; `object` faqat `Document_`, `key` - optional
+string >= 36, `missing` standart `ask`). Sintaksis: 5-bo'lim 1-qarordagi `source: "1C:Document.X"` o'rniga
+`onec: buh, object:` (stage 4 bo'limidagi ko'rinish). `api/onec_fill.go`: `GET /documents/{name}/onec-choices`
+(OData $filter: DeletionMark, e'lon filtri, `Date ge/le datetime'...'`, `substringof('q', Number)`; $expand list
+yo'llaridan avtomatik; 50 tadan, avval olinganlar `key` bo'yicha), `POST /based-on {onec, object, key}` (1C `Get` ->
+`FillContext.OneCSource` (onecValue bilan Decimal) va `OneCRef`). `onecResolver`: topilmasa auto/ask - oldindan
+UUIDv7 id va `pending`, sync - `onecSyncCatalogs` (to'liq sinxronlash, yozish huquqi) va skript qayta, qolganlari
+`missing`. Saqlash: `documentBody.OneCCreate` -> `onecPrepareCreate` (`onecSyncRun` "only" rejimi: faqat shu
+GUID'lar, teskari tartibda bog'liq yo'q elementlar - birlik, ota guruh - qo'shiladi; `preset` - qoralama id
+saqlanadi, match bo'yicha biriktirilsa id almashtiriladi) -> `inTx`: `writeAllTx` + `document.CreateTx`.
+`fill.header.set`: `date` qabul qilinadi, `undefined` maydon tashlanadi; timestamp zona belgisisiz bo'lsa `Z`
+qo'shiladi, `0001-01-01` - bo'sh. UI: `onecFillButtons`, `onecChooseDialog`, `onecFillPanel` (ask tanlovi
+qoralamani joriy qiymatlar bilan qayta chizadi), `onecCreateList`; `key` maydoni formada yashirin. Savdo 1.1.0:
+5 hujjat, 7 manba, `modules/onec_buh.tengo`. Jonli `Reliz_65.1` (ibsrv 18314) bilan summalar tiyinigacha mos;
+ПКО/РКО/qaytarishlar bazada yo'q - `$metadata` bo'yicha yozildi, jonli sinalmagan. AGENTS.md 30.
+Keyingi: 5-bosqich (1C kengaytmasi - faqat OData yetmasa), 6-bosqich (yo'riqnoma). Hali yo'q: bir nechta 1C hujjatini
+bitta hujjatga birlashtirish, hujjat tahrirlashda (PUT) `onec_create`.
+

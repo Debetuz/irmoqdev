@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (chiqarilmagan)
+## 0.18.0 (2026-12-07)
 
 Yangi:
 - 1C bilan ulanish, 2-bosqich: 1C standart OData interfeysi orqali FAQAT O'QISH. Sxemada `app.yaml`
@@ -29,6 +29,21 @@ Yangi:
   qator cheklovi bor foydalanuvchiga yo'q). 1C'ga hech narsa yozilmaydi.
 - Savdo: Units, Items, Counterparties, Warehouses, Contracts - `onec_id` maydoni va 1C:Бухгалтерия (Узбекистан)
   bilan sinxronlash e'loni; `app.yaml` da `onec_sources: [buh]`.
+
+- 1C bilan ulanish, 4-bosqich: hujjatni 1C hujjatidan to'ldirish - `based_on` da 1C manbasi (`onec`, `object`,
+  ixtiyoriy `filter`, `expand`, `list`, `key`, `missing: auto|ask|sync`). Ro'yxat sahifasida "Из 1С: ..." tugmasi
+  -> 1C hujjatlari ro'yxati (davr, raqam, avval olinganlar belgisi) -> qoralama forma (saqlanmaydi). Skriptda
+  `source` - 1C hujjati (sonlar Decimal, tabel qismlari massiv), `onec_ref(ma'lumotnoma, guid)`. Topilmagan
+  elementlar: `auto` - hujjat saqlanganda 1C ma'lumoti bilan (bog'liq elementlari bilan) BITTA tranzaksiyada
+  yaratiladi, `ask` - formada tanlov (yaratish / mavjudini tanlash / qatorlarni olib tashlash), `sync` - avval
+  ma'lumotnoma sinxronlanadi, baribir topilmasa sababi ko'rsatiladi. 1C sanasi hujjat sanasiga, GUID `key`
+  maydoniga yoziladi (takror olishda ogohlantirish). API: `GET /api/v1/documents/{name}/onec-choices`,
+  `POST /documents/{name}/based-on {onec, object, key}`, `POST /documents/{name}` da `onec_create`.
+  `fill.header.set` da `date` va zona belgisisiz 1C sanasi qabul qilinadi; `undefined` qiymat maydonni bo'sh qoldiradi.
+- Savdo 1.1.0: Sale <- Реализация, Purchase <- Поступление (`missing: sync`), CustomerReturn <- Возврат от
+  покупателя, CashIn <- ПКО va Поступление на расчётный счёт, CashOut <- РКО va Списание с расчётного счёта
+  (`onec_id` maydoni, `modules/onec_buh.tengo`); `min_platform` 0.18. Jonli 1C:Бухгалтерия bazasida summalar
+  tiyinigacha mos.
 
 Tuzatildi:
 - 1C OData so'rovida bo'sh joy "+" bilan kodlanardi: 1C uni bo'sh joy deb o'qimaydi va `$filter` jimgina

@@ -276,6 +276,30 @@ yozing (5-qoidaga qarang).
    yaroqsiz qiymat (uzun matn, pattern, topilmagan havola, band noyob qiymat) - element o'tkazib yuboriladi
    yoki ixtiyoriy maydon bo'sh qoladi, sababi hisobotda. Tayyor namuna: Savdo `catalogs/` (Units, Items,
    Counterparties, Warehouses, Contracts).
+   **Hujjatni 1C hujjatidan to'ldirish (2026-12-07).** Hujjat YAML'ida `based_on` ga 1C manbasi -
+   ro'yxat sahifasida "Из 1С: ..." tugmasi: 1C hujjatlari ro'yxati (davr, raqam bo'yicha qidiruv) -> tanlangan
+   hujjatdan qoralama forma. Qoralama saqlanmaydi, foydalanuvchi tekshirib saqlaydi.
+   ```yaml
+   header:
+     - {name: onec_id, id: sale-onec-id, type: string, length: 36, optional: true}   # 1C hujjati GUID'i
+   based_on:
+     - onec: buh
+       object: Document_РеализацияТоваровУслуг
+       filter: Posted eq true                       # ixtiyoriy: tanlash oynasidagi shart
+       list: {number: Number, date: Date, counterparty: Контрагент/Description, amount: СуммаДокумента}
+       key: onec_id                                 # avval olingan hujjat haqida ogohlantirish
+       missing: ask                                 # auto | ask | sync
+       script_inline: |
+         fill.header.set({customer: onec_ref("Counterparties", source.Контрагент_Key)})
+         for r in source.Товары {
+           fill.rows.add({item: onec_ref("Items", r.Номенклатура_Key), quantity: r.Количество, price: r.Цена})
+         }
+   ```
+   `onec_ref(ma'lumotnoma, guid)` - IRMOQ elementi (ma'lumotnomada `onec:` bo'lishi kerak). Topilmasa:
+   `auto` - hujjat saqlanganda 1C ma'lumoti bilan yaratiladi, `ask` - formada har biri uchun tanlov (yaratish /
+   mavjudini tanlash / qatorlarni olib tashlash), `sync` - avval ma'lumotnoma sinxronlanadi. 1C sanasi hujjat
+   sanasiga o'zi yoziladi. Tayyor namunalar: Savdo `documents/` (Sale, Purchase, CustomerReturn, CashIn,
+   CashOut) va `modules/onec_buh.tengo` (QQS stavkasi, "Сумма включает НДС").
    **1C yoki Excel'dan qatorlarni qo'yish (2026-12-06).** Hech narsa yozish shart emas:
    foydalanuvchi 1C/Excel jadvalini nusxalab (Ctrl+C), hujjat jadvalida Ctrl+V bosadi.
    Ustunlar sarlavha bo'yicha topiladi - shuning uchun maydonlarga 1C'dagi kabi ruscha

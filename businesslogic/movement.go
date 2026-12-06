@@ -264,6 +264,16 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 		if s == "" {
 			return nil, fmt.Errorf("bo'sh matn berildi")
 		}
+		// 1C sanasi zona belgisisiz ("2026-12-05T10:30:00") - IRMOQ "devor soati" sifatida Z bilan (2026-12-07).
+		if t, err := time.Parse("2006-01-02T15:04:05", s); err == nil {
+			if t.Year() <= 1 {
+				if f.Optional {
+					return nil, nil
+				}
+				return nil, fmt.Errorf("bo'sh sana berildi (%s)", s)
+			}
+			return t.Format("2006-01-02T15:04:05Z"), nil
+		}
 		return s, nil
 
 	case metadata.TypeString, metadata.TypeRef, metadata.TypeUUID:

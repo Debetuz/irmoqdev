@@ -137,6 +137,18 @@ func (s *Server) writeAllCtx(ctx context.Context, recs, updates []storage.Record
 			_ = tx.Rollback(ctx)
 		}
 	}()
+	if err := writeAllTx(ctx, tx, recs, updates); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	committed = true
+	return nil
+}
+
+// writeAllTx - yozuvlar (jadval bo'yicha BulkInsert, berilgan tartibda) va yangilashlar - berilgan tranzaksiyada.
+func writeAllTx(ctx context.Context, tx storage.Tx, recs, updates []storage.Record) error {
 	byTable := map[string][]storage.Record{}
 	var order []string
 	for _, rec := range recs {
@@ -155,10 +167,6 @@ func (s *Server) writeAllCtx(ctx context.Context, recs, updates []storage.Record
 			return fmt.Errorf("%s %s: %w", u.Table, u.ID, err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return err
-	}
-	committed = true
 	return nil
 }
 

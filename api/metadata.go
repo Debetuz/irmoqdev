@@ -186,9 +186,10 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			// based_on (2026-09-26) — shu hujjat QAYSI hujjatlar asosida kiritilishi
 			// mumkin; UI teskari yo'nalishni (manba sahifasida "asosida kiritish"
 			// tugmasi) shu ro'yxatdan quradi.
-			"based_on":    basedOnJSON(d),
-			"form":        formJSON(d.Form),
-			"print_forms": printFormsJSON(d.PrintForms),
+			"based_on":      basedOnJSON(d),
+			"onec_based_on": onecBasedOnJSON(d),
+			"form":          formJSON(d.Form),
+			"print_forms":   printFormsJSON(d.PrintForms),
 			// on_change (2026-12-01) — formada o'zgarganda serverga so'rov yuboriladigan maydonlar.
 			"on_change": slices.Sorted(maps.Keys(d.OnChange)),
 			// list_totals (B23, 2026-12-01) — ro'yxatdagi summa ustunlari.

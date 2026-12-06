@@ -26,6 +26,12 @@ header:
     length: 500
     optional: true
     multiline: true
+  - name: onec_id
+    id: cashout-onec-id
+    synonyms: {ru: "Документ 1С (GUID)", uz-Cyrl: "1С ҳужжати (GUID)", uz-Latn: "1C hujjati (GUID)", en: "1C document (GUID)"}
+    type: string
+    length: 36
+    optional: true
 numbering:
   prefix: "PC-"
   length: 6
@@ -37,6 +43,26 @@ based_on:
       total := decimal("0")
       for r in rows { total = total + decimal(r.amount) }
       fill.header.set({counterparty: source.supplier, amount: total})
+  - onec: buh
+    object: Document_РасходныйКассовыйОрдер
+    filter: Posted eq true
+    list: {number: Number, date: Date, counterparty: Контрагент, amount: СуммаДокумента, comment: Основание}
+    key: onec_id
+    missing: auto
+    script_inline: |
+      // 1C:Бухгалтерия hujjatidan (4-bosqich): kassa/hisob va modda formada tanlanadi.
+      b := import("onec_buh")
+      fill.header.set({counterparty: b.counterparty(onec_ref, source), amount: source.СуммаДокумента, comment: source.Основание})
+  - onec: buh
+    object: Document_СписаниеСРасчетногоСчета
+    filter: Posted eq true
+    list: {number: Number, date: Date, counterparty: Контрагент, amount: СуммаДокумента, comment: НазначениеПлатежа}
+    key: onec_id
+    missing: auto
+    script_inline: |
+      // 1C:Бухгалтерия hujjatidan (4-bosqich): kassa/hisob va modda formada tanlanadi.
+      b := import("onec_buh")
+      fill.header.set({counterparty: b.counterparty(onec_ref, source), amount: source.СуммаДокумента, comment: source.НазначениеПлатежа})
 script_inline: |
   // Pul chiqimi: hisobdan pul chiqadi; modda "hisob-kitob" bo'lsa qarzimiz kamayadi.
   // Operativ o'tkazishda (sana bugun) hisob qoldig'i tekshiriladi.

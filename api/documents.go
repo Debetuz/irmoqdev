@@ -25,6 +25,9 @@ func (s *Server) lookupDocument(name string) (*metadata.DocumentDef, error) {
 type documentBody struct {
 	Header   map[string]any              `json:"header"`
 	Sections map[string][]map[string]any `json:"sections,omitempty"`
+	// OneCCreate - 1C'dan to'ldirilgan qoralamadagi topilmagan elementlar (2026-12-07): hujjat bilan BITTA
+	// tranzaksiyada yaratiladi (faqat yaratishda).
+	OneCCreate []onecPending `json:"onec_create,omitempty"`
 }
 
 // decodeDocumentBody — documentBody'ni JSON'dan, raqamlarni json.Number
@@ -64,6 +67,19 @@ func decodeDocumentBody(r *http.Request) (documentBody, error) {
 				rows[i] = row
 			}
 			body.Sections[secName] = rows
+		}
+	}
+	if oc, ok := raw["onec_create"]; ok && oc != nil {
+		arr, ok := oc.([]any)
+		if !ok {
+			return documentBody{}, fmt.Errorf("\"onec_create\" — JSON massiv bo'lishi kerak")
+		}
+		for i, it := range arr {
+			m, ok := it.(map[string]any)
+			if !ok {
+				return documentBody{}, fmt.Errorf("\"onec_create[%d]\" — {catalog, guid, id} obyekt bo'lishi kerak", i)
+			}
+			body.OneCCreate = append(body.OneCCreate, onecPending{Catalog: asString(m["catalog"]), GUID: asString(m["guid"]), ID: asString(m["id"])})
 		}
 	}
 	return body, nil
@@ -126,6 +142,17 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// 1C'dan to'ldirilgan qoralamadagi topilmagan elementlar (2026-12-07): yaratish rejasi, id'lar almashtiriladi.
+	var onecRun *onecSyncRun
+	if len(body.OneCCreate) > 0 {
+		run, idmap, err := s.onecPrepareCreate(r, body.OneCCreate)
+		if err != nil {
+			s.writeOneCErr(w, err)
+			return
+		}
+		onecRun = run
+		onecReplaceIDs(&body, idmap)
+	}
 	header, err := coerceDocumentHeader(doc, body.Header)
 	if err != nil {
 		writeError(w, err)
@@ -155,12 +182,20 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var id string
-	if idem != nil {
-		// Kalit va hujjat bitta tranzaksiyada (B59).
+	if idem != nil || onecRun != nil {
+		// Kalit, 1C'dan yangi elementlar va hujjat bitta tranzaksiyada (B59, 2026-12-07).
 		err = s.inTx(r.Context(), func(tx storage.Tx) error {
+			if onecRun != nil {
+				if werr := writeAllTx(r.Context(), tx, onecRun.creates, onecRun.updates); werr != nil {
+					return fmt.Errorf("1C elementlarini yozishda xato: %w", werr)
+				}
+			}
 			var cerr error
 			if id, cerr = document.CreateTx(r.Context(), tx, doc, header, sections); cerr != nil {
 				return cerr
+			}
+			if idem == nil {
+				return nil
 			}
 			return idem.put(r.Context(), tx, http.StatusCreated, map[string]any{"id": id})
 		})
@@ -173,6 +208,13 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, err)
 		return
+	}
+	if onecRun != nil {
+		for _, rp := range onecRun.reports {
+			if rp.Created+rp.Updated > 0 {
+				s.publishChange("catalog", rp.Catalog, "", "onec-sync", clientOf(r))
+			}
+		}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }

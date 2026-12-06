@@ -315,12 +315,25 @@ func (e *TengoEngine) RunFill(reg *metadata.SchemaRegistry, script string, ctx F
 
 	s := newScript(reg, script)
 
-	source := ctx.Source
-	if source == nil {
-		source = map[string]interface{}{}
+	if ctx.OneCSource != nil {
+		obj, err := onecValue(ctx.OneCSource)
+		if err != nil {
+			return nil, fmt.Errorf("businesslogic: RunFill: 1C hujjati: %w", err)
+		}
+		if err := s.Add("source", obj); err != nil {
+			return nil, fmt.Errorf("businesslogic: RunFill: source global'ini qo'shib bo'lmadi: %w", err)
+		}
+	} else {
+		source := ctx.Source
+		if source == nil {
+			source = map[string]interface{}{}
+		}
+		if err := s.Add("source", source); err != nil {
+			return nil, fmt.Errorf("businesslogic: RunFill: source global'ini qo'shib bo'lmadi: %w", err)
+		}
 	}
-	if err := s.Add("source", source); err != nil {
-		return nil, fmt.Errorf("businesslogic: RunFill: source global'ini qo'shib bo'lmadi: %w", err)
+	if err := s.Add("onec_ref", newOneCRefFunction(ctx.OneCRef)); err != nil {
+		return nil, fmt.Errorf("businesslogic: RunFill: onec_ref funksiyasini qo'shib bo'lmadi: %w", err)
 	}
 	for name, rows := range ctx.Sections {
 		rowsIface := make([]interface{}, len(rows))

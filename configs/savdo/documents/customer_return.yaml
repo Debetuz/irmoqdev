@@ -17,6 +17,12 @@ header:
     synonyms: {ru: "Документ реализации", uz-Cyrl: "Сотув ҳужжати", uz-Latn: "Sotuv hujjati", en: "Sale document"}
     type: ref
     ref: Document.Sale
+  - name: onec_id
+    id: return-onec-id
+    synonyms: {ru: "Документ 1С (GUID)", uz-Cyrl: "1С ҳужжати (GUID)", uz-Latn: "1C hujjati (GUID)", en: "1C document (GUID)"}
+    type: string
+    length: 36
+    optional: true
 tabular_sections:
   rows:
     - name: item
@@ -58,6 +64,20 @@ based_on:
           line := {item: r.item, quantity: r.quantity, price: r.price}
           if !is_undefined(r.vat_amount) && r.vat_amount != "" { line.vat_rate = r.vat_rate; line.vat_amount = r.vat_amount }
           fill.rows.add(line)
+      }
+  - onec: buh
+    object: Document_ВозвратТоваровОтПокупателя
+    filter: Posted eq true
+    list: {number: Number, date: Date, counterparty: Контрагент/Description, amount: СуммаДокумента, comment: Комментарий}
+    key: onec_id
+    missing: ask
+    script_inline: |
+      // 1C:Бухгалтерия hujjatidan (4-bosqich). Topilmagan tovar/kontragent - missing qoidasi bo'yicha.
+      b := import("onec_buh")
+      fill.header.set({customer: onec_ref("Counterparties", source.Контрагент_Key), warehouse: onec_ref("Warehouses", source.Склад_Key)})
+      for r in source.Товары {
+          l := b.line(decimal, onec_ref("Items", r.Номенклатура_Key), r, source.СуммаВключаетНДС)
+          fill.rows.add({item: l.item, quantity: l.quantity, price: l.price, vat_rate: l.vat_rate, vat_amount: l.vat_amount})
       }
 script_inline: |
   // Xaridordan qaytarish: tovar sotuvdagi tannarxi bilan omborga qaytadi (yangi partiya,
