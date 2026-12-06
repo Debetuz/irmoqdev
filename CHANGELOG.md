@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (chiqarilmagan)
+## 0.17.0 (2026-12-06)
 
 Yangi:
 - Tabel qismiga buferdan qo'yish (1C bilan ulanishning 1-bosqichi): 1C yoki Excel jadvalidan nusxa (Ctrl+C) -
