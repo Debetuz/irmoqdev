@@ -17,7 +17,7 @@ func TestLoad_AppUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yuklash: %v", err)
 	}
-	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide"}) {
+	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar"}) {
 		t.Errorf("standart ui = %+v", got)
 	}
 
@@ -55,6 +55,17 @@ func TestLoad_AppUI(t *testing.T) {
 	if got := reg.UI(); got.NumberGroup != "apostrophe" || got.NumberDecimal != "dot" || got.NumberZeros != "show" {
 		t.Errorf("sonlar: %+v", got)
 	}
+
+	// Menyu uslubi (2026-12-07).
+	for _, ns := range AppNavStyles {
+		reg, err = load("kind: app\nui: {nav_style: " + ns + "}\n")
+		if err != nil {
+			t.Fatalf("nav_style %s: %v", ns, err)
+		}
+		if got := reg.UI(); got.NavStyle != ns || got.Theme != "default" {
+			t.Errorf("nav_style %s: %+v", ns, got)
+		}
+	}
 }
 
 func TestLoad_AppUI_Errors(t *testing.T) {
@@ -64,6 +75,7 @@ func TestLoad_AppUI_Errors(t *testing.T) {
 		{"kind: app\nui: {number_group: tab}\n", "ui.number_group"},
 		{"kind: app\nui: {number_decimal: space}\n", "ui.number_decimal"},
 		{"kind: app\nui: {number_zeros: always}\n", "ui.number_zeros"},
+		{"kind: app\nui: {nav_style: tabs}\n", "ui.nav_style"},
 		{"kind: app\nui: {number_group: comma, number_decimal: comma}\n", "bir xil"},
 		{"kind: app\nui: {form_action: top}\n", "form_action"}, // noma'lum kalit (qat'iy YAML)
 	}

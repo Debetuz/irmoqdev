@@ -239,8 +239,13 @@ yozing (5-qoidaga qarang).
      number_group: space   # space | none | comma | dot | apostrophe (berilmasa - interfeys tili bo'yicha)
      number_decimal: comma # comma | dot (berilmasa - interfeys tili bo'yicha)
      number_zeros: hide    # hide (standart): 590 000 | show: 590 000,00
+     nav_style: popover    # sidebar (standart): bo'lim tarkibi chapda, uning ostida |
+                           # popover: bo'lim bosilganda o'ngda bir necha ustunli keng panel
    ```
    Sonlar ko'rinishi faqat ekranda: bazadagi qiymat o'zgarmaydi, kiritishda nuqta ham, vergul ham qabul qilinadi.
+   Menyu bo'limida (`subsystems/*.yaml`) `important: [Document.X]` - obyekt o'z guruhi tepasida, qalin;
+   `hide_create: [Document.X]` - hujjat "Создать" blokida chiqmaydi (ro'yxati bo'limda qoladi). Ikkalasini
+   Konfiguratorda podsistemaning "Командный интерфейс" vkladkasida belgilash mumkin, menyu uslubini - "Общие"da.
    **1C bazasidan o'qish (2026-12-06).** `app.yaml` da ulanish nomi e'lon qilinadi
    (manzil va parol sxemada EMAS - administrator "Система -> Подключение к 1С"da kiritadi):
    ```yaml

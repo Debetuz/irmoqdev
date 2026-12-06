@@ -3427,12 +3427,145 @@ async function onecView() {
           h("p", { class: "muted small" }, t("onec.password_hint"), " ", h("code", null, "${env:IRMOQ_1C_PASSWORD}")))],
         [t("onec.timeout"), timeout],
       ]),
-      h("div", { class: "form-actions" }, save, check), out);
+      h("div", { class: "form-actions" }, save, check,
+        h("button", { type: "button", class: "btn", onclick: () => onecSyncAllDialog(src) }, t("onec.all_button"))), out);
   });
   return h("div", null,
     pageHead(t("nav.onec"), t("const.kicker")),
     h("div", { class: "alert info" }, t("onec.intro")),
     cards.length ? cards : h("p", { class: "muted" }, t("onec.none")));
+}
+
+// "Синхронизировать всё" (2026-12-07): ulanish bo'yicha ma'lumotnomalar, keyin hujjatlar - serverdagi fon ishi
+// (POST .../sync-all -> {job}, holati GET /onec/sync-all/{job}); oyna yopilsa ham ish davom etadi.
+async function onecSyncAllDialog(src) {
+  let alive = true;
+  let changed = false;
+  const close = () => { alive = false; overlay.remove(); document.removeEventListener("keydown", onKey); if (changed) { state.refs.clear(); render(); } };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const slot = h("div");
+  const planBox = h("div", null, h("p", { class: "muted" }, t("common.loading")));
+  const prog = h("div", { class: "onec-all-progress" });
+  const out = h("div");
+  const p2 = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const today = new Date();
+  const from = h("input", { type: "date", value: iso(new Date(today.getFullYear(), 0, 1)) });
+  const to = h("input", { type: "date", value: iso(today) });
+  const post = h("input", { type: "checkbox", checked: true });
+  const checkBtn = h("button", { type: "button", class: "btn" }, t("onec.sync_check"));
+  const runBtn = h("button", { type: "button", class: "btn primary", disabled: true }, t("onec.all_button"));
+  const docMeta = (n) => (state.meta.documents || []).find((d) => d.name === n);
+  const catLbl = (c) => { const m = (state.meta.catalogs || []).find((x) => x.name === c); return m ? lbl(m) : c; };
+  const docLbl = (n) => { const d = docMeta(n); return d ? lbl(d) : n; };
+  const defInputs = {}; // "Doc/Object" -> [[f, inp]]
+  const defBoxes = {};  // "Doc/Object" -> element
+  let plan = { catalogs: [], documents: [] };
+  const defaults = () => {
+    const out = {};
+    for (const [k, list] of Object.entries(defInputs)) {
+      const d = {};
+      for (const [f, inp] of list) {
+        const v = rawValueOf(f, inp);
+        if (v !== "" && v != null) d[f.name] = f.type === "int" ? Number(v) : v;
+      }
+      if (Object.keys(d).length) out[k] = d;
+    }
+    return out;
+  };
+  const showDefaults = (rep) => {
+    const k = `${rep.document}/${rep.object}`;
+    const box = defBoxes[k];
+    const doc = docMeta(rep.document);
+    if (!box || !doc) return;
+    const keep = {};
+    for (const [f, inp] of defInputs[k] || []) { const v = rawValueOf(f, inp); if (v !== "" && v != null) keep[f.name] = v; }
+    const names = Object.keys(rep.missing_fields || {});
+    for (const n of Object.keys(keep)) if (!names.includes(n)) names.push(n);
+    defInputs[k] = names.map((n) => doc.header.find((f) => f.name === n)).filter(Boolean)
+      .map((f) => [f, input(f, keep[f.name] ?? (rep.constant_defaults || {})[f.name] ?? "", { label: lbl(f) })]);
+    box.replaceChildren(...(defInputs[k].length ? [h("p", { class: "small muted" }, t("onec.all_defaults")),
+      h("div", { class: "form-grid" }, defInputs[k].flatMap(([f, inp]) => [h("label", null, lbl(f)), inp.el]))] : []));
+  };
+  const drawPlan = () => {
+    if (!plan.catalogs.length && !plan.documents.length) { planBox.replaceChildren(h("div", { class: "alert warn" }, t("onec.all_empty"))); return; }
+    planBox.replaceChildren(
+      plan.catalogs.length ? h("p", { class: "small" }, h("b", null, t("onec.all_catalogs") + ": "), plan.catalogs.map(catLbl).join(", ")) : null,
+      plan.documents.length ? h("div", null, h("p", { class: "small" }, h("b", null, t("onec.all_documents") + ":")),
+        h("ul", { class: "onec-all-docs" }, plan.documents.map((d) => {
+          const k = `${d.document}/${d.object}`;
+          defBoxes[k] = h("div", { class: "onec-dsync-defaults" });
+          return h("li", null, h("span", null, docLbl(d.document), " ", h("span", { class: "muted" }, "← " + onecObjectLabel(d.object))), defBoxes[k]);
+        }))) : null);
+  };
+  const report = (job) => {
+    const catRows = (job.catalogs || []).map((r) => h("tr", null, [catLbl(r.catalog), r.read, r.created, r.updated, r.unchanged, r.skipped_count].map((v, i) => h("td", { class: i ? "num" : null }, String(v)))));
+    const docRows = (job.documents || []).map((r) => h("tr", null,
+      h("td", null, docLbl(r.document), h("div", { class: "muted small" }, onecObjectLabel(r.object))),
+      ...[r.read, r.existing, r.new, job.dry_run ? r.ready : r.created, job.dry_run ? "" : r.posted, r.errors_count + (r.not_posted || 0)].map((v) => h("td", { class: "num" }, String(v))),
+      h("td", { class: "small" }, r.error ? h("span", { class: "onec-dsync-err" }, r.error) : "",
+        !r.error && (r.errors || []).length ? h("details", null, h("summary", null, t("onec.dsync_errors_list", { n: r.errors_count })),
+          h("ul", { class: "small" }, r.errors.map((e) => h("li", null, `${e.number} ${wall(e.date)}: ${e.error}`)))) : "",
+        (r.post_errors || []).length ? h("details", null, h("summary", null, t("onec.all_not_posted", { n: r.not_posted })),
+          h("ul", { class: "small" }, r.post_errors.map((d) => h("li", null, h("a", { href: `#/document/${enc(r.document)}/${enc(d.id)}` }, `${d.number} ${wall(d.date)}`), ": " + d.post_error)))) : "")));
+    return [
+      catRows.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+        h("thead", null, h("tr", null, [t("onec.sync_catalog"), t("onec.sync_read"), t("onec.sync_created"), t("onec.sync_updated"), t("onec.sync_unchanged"), t("onec.sync_skipped")].map((c) => h("th", null, c)))),
+        h("tbody", null, catRows))) : null,
+      docRows.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+        h("thead", null, h("tr", null, [t("onec.all_col_doc"), t("onec.all_col_in1c"), t("onec.all_col_existing"), t("onec.all_col_new"),
+          job.dry_run ? t("onec.all_col_ready") : t("onec.sync_created"), job.dry_run ? "" : t("onec.all_col_posted"), t("onec.all_col_errors"), ""].map((c) => h("th", null, c)))),
+        h("tbody", null, docRows))) : null,
+    ].filter(Boolean);
+  };
+  const progress = (job) => {
+    const frac = job.steps ? Math.min(1, (job.step + (job.current_total ? job.current_done / job.current_total : 0)) / job.steps) : 0;
+    prog.replaceChildren(
+      h("div", { class: "onec-all-bar" }, h("div", { style: `width:${Math.round(frac * 100)}%` })),
+      h("p", { class: "small muted" }, job.state === "running"
+        ? t("onec.all_running", { step: Math.min(job.step + 1, job.steps), steps: job.steps, cur: job.current || "" }) + (job.current_total ? ` (${job.current_done}/${job.current_total})` : "")
+        : ""));
+  };
+  const runJob = (dry) => act(slot, [checkBtn, runBtn], async () => {
+    out.replaceChildren();
+    const { job: id } = await api("POST", `/api/v1/onec/sources/${enc(src.name)}/sync-all`,
+      { from: from.value, to: to.value, defaults: defaults(), post: post.checked, dry_run: dry });
+    if (!dry) changed = true;
+    let job;
+    for (;;) {
+      job = await api("GET", `/api/v1/onec/sync-all/${enc(id)}`);
+      if (!alive) return;
+      progress(job);
+      out.replaceChildren(...report(job));
+      if (job.state !== "running") break;
+      await new Promise((res) => setTimeout(res, 700));
+    }
+    prog.replaceChildren();
+    out.prepend(job.state === "failed" ? h("div", { class: "alert err" }, t("onec.all_failed", { err: job.error }))
+      : h("div", { class: "alert " + (dry ? "info" : "ok") }, dry ? t("onec.sync_checked") : t("onec.all_done")));
+    for (const r of job.documents || []) showDefaults(r);
+    canRun = job.state === "done";
+  });
+  let canRun = false;
+  checkBtn.addEventListener("click", async () => { canRun = false; await runJob(true); runBtn.disabled = !canRun; });
+  runBtn.addEventListener("click", async () => { await runJob(false); runBtn.disabled = true; });
+  for (const el of [from, to]) el.addEventListener("change", () => { canRun = false; runBtn.disabled = true; });
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list onec-sync-dialog" },
+      h("div", { class: "card-head" }, h("h2", null, t("onec.all_title", { name: lbl(src) })), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+      h("p", { class: "muted small" }, t("onec.all_hint")),
+      h("div", { class: "onec-fill-filter" }, from, h("span", null, "—"), to),
+      planBox,
+      h("label", { class: "inline onec-dsync-post" }, post, " " + t("onec.dsync_post")),
+      h("div", { class: "form-actions" }, checkBtn, runBtn),
+      h("p", { class: "muted small" }, t("onec.all_bg")),
+      slot, prog, out));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+  try {
+    plan = await api("GET", `/api/v1/onec/sources/${enc(src.name)}/sync-plan`);
+    drawPlan();
+  } catch (err) { setError(slot, err); }
 }
 
 const aiChat = { messages: [], busy: false, open: false };
@@ -6090,6 +6223,9 @@ function showAbout() {
 }
 
 function buildNav() {
+  // Ochiq "Меню функций" paneli: jonli yangilanishda (render) sahifa manzili o'zgarmagan bo'lsa qayta ochiladi.
+  const keepPop = navPop && navPop.hash === location.hash ? navPop.name : null;
+  closeNavPopover();
   const me = state.meta.me || {};
   const $tabs = document.getElementById("tabs");
   const sysWrap = document.getElementById("sys-wrap");
@@ -6172,9 +6308,13 @@ function buildNav() {
     });
     return [head, items];
   };
+  // "Меню функций" (popover, 2026-12-07): bloklar yig'ilmaydi - har biri panelda alohida ustun.
+  const flatBlock = (gkey, title, links) => [h("div", { class: "nav-pop-col" }, h("div", { class: "nav-group" }, title), h("div", { class: "nav-items" }, links))];
   // Bo'lim ichi 1C tartibida: "Создать", muallif guruhlari (ro'yxatlar; important - tepada, qalin), "Отчёты",
   // "Сервис", yig'ilgan "См. также". Bir obyekt bitta blokda bir marta.
-  const section = (s) => {
+  const section = (s, flat) => {
+    const block2 = flat ? flatBlock : block;
+    const hidden = new Set(s.hide_create || []);
     const out = [];
     if (s.dashboard) out.push(h("a", { href: objHref("dashboard", s.dashboard), "data-key": `dashboard/${s.dashboard}` }, icon("grid"), h("span", null, objLabel("dashboard", s.dashboard))));
     const imp = new Set((s.important || []).map((it) => `${it.kind}/${it.name}`));
@@ -6184,13 +6324,13 @@ function buildNav() {
     const creates = [];
     for (const g of s.groups) {
       for (const it of g.items) {
-        if (it.kind !== "document" || creates.some((x) => x.name === it.name)) continue;
+        if (it.kind !== "document" || hidden.has(it.name) || creates.some((x) => x.name === it.name)) continue;
         const d = (state.meta.documents || []).find((x) => x.name === it.name);
         if (d && d.can_write !== false) creates.push(it);
       }
     }
     if (creates.length) {
-      out.push(...block(`${s.name}/__create`, t("nav.create"), creates.map((it) =>
+      out.push(...block2(`${s.name}/__create`, t("nav.create"), creates.map((it) =>
         h("a", { href: `#/document/${enc(it.name)}/new`, "data-key": `create/${it.name}`, class: "nav-create" }, icon("plus"), h("span", null, objLabel("document", it.name)))), false));
     }
     for (const g of s.groups) {
@@ -6203,11 +6343,11 @@ function buildNav() {
         main.push(it);
       }
       main.sort((a, b) => imp.has(`${b.kind}/${b.name}`) - imp.has(`${a.kind}/${a.name}`));
-      if (main.length) out.push(...block(`${s.name}/${g.name}`, g.title || lbl(g), main.map((it) => navLink(it, imp.has(`${it.kind}/${it.name}`))), false));
+      if (main.length) out.push(...block2(`${s.name}/${g.name}`, g.title || lbl(g), main.map((it) => navLink(it, imp.has(`${it.kind}/${it.name}`))), false));
     }
-    if (pool.reports.length) out.push(...block(`${s.name}/__reports`, t("nav.reports"), pool.reports.map((it) => navLink(it)), false));
-    if (pool.service.length) out.push(...block(`${s.name}/__service`, t("nav.service"), pool.service.map((it) => navLink(it)), false));
-    if (pool.seealso.length) out.push(...block(`${s.name}/__seealso`, t("nav.see_also"), pool.seealso.map((it) => navLink(it)), true));
+    if (pool.reports.length) out.push(...block2(`${s.name}/__reports`, t("nav.reports"), pool.reports.map((it) => navLink(it)), false));
+    if (pool.service.length) out.push(...block2(`${s.name}/__service`, t("nav.service"), pool.service.map((it) => navLink(it)), false));
+    if (pool.seealso.length) out.push(...block2(`${s.name}/__seealso`, t("nav.see_also"), pool.seealso.map((it) => navLink(it)), true));
     return out;
   };
   // B81: "Избранное" - bo'limlardan oldin, ruxsat etilgan (ko'rinadigan) elementlar.
@@ -6215,14 +6355,88 @@ function buildNav() {
     .filter((it) => objVisible(it.kind, it.name));
   const favBlock = favItems.length ? [h("div", { class: "nav-section-body nav-favs" }, ...block("__favorites", "★ " + t("navset.favorites"), favItems.map((it) => navLink(it)), false))] : [];
   // Chap panel (1C uslubi): bo'limlar ro'yxati; joriy bo'lim ochiq - uning guruhlari va obyektlari ostida.
+  const popover = (state.meta.ui || {}).nav_style === "popover";
+  document.body.classList.toggle("nav-popover-mode", popover);
   $nav.replaceChildren(...favBlock, ...subs.flatMap((s) => {
     const head = h("a", { href: subsystemHref(s), class: "nav-section", "data-sub": s.name }, icon(s.icon || "box"), h("span", null, s.title || lbl(s)));
+    if (popover) {
+      // "Меню функций": bo'lim bosilganda o'ngda bo'lim tarkibi bir necha ustunli panelda.
+      const open = (focus) => openNavPopover(s, head, () => section(s, true), focus);
+      head.addEventListener("click", (e) => { e.preventDefault(); open(true); });
+      if (keepPop === s.name) queueMicrotask(() => open(false));
+      return [head];
+    }
     return s.name === state.sub ? [head, h("div", { class: "nav-section-body" }, section(s))] : [head];
   }), h("button", { type: "button", class: "nav-setup", onclick: navSetupDialog }, icon("settings"), h("span", null, t("navset.title"))));
 }
 
+// "Меню функций" paneli (ui.nav_style: popover). Bitta panel: boshqa bo'lim bosilsa almashadi, o'sha bo'lim
+// qayta bosilsa, havola tanlansa, Esc, tashqariga bosish yoki sahifa o'zgarsa yopiladi.
+let navPop = null;
+function closeNavPopover() {
+  if (!navPop) return;
+  navPop.el.remove();
+  navPop.head.classList.remove("open");
+  document.removeEventListener("keydown", navPop.onKey);
+  document.removeEventListener("mousedown", navPop.onDown, true);
+  window.removeEventListener("hashchange", navPop.onHash);
+  navPop = null;
+}
+
+function openNavPopover(s, head, content, focus) {
+  const same = navPop && navPop.name === s.name;
+  closeNavPopover();
+  if (same) return;
+  const cols = h("div", { class: "nav-pop-cols nav-section-body" }, content());
+  const el = h("div", { class: "nav-popover", role: "dialog", "aria-label": s.title || lbl(s) },
+    h("div", { class: "nav-pop-head" }, icon(s.icon || "box"), h("b", null, s.title || lbl(s)),
+      h("button", { type: "button", class: "icon-btn", title: t("nav.close_menu"), "aria-label": t("nav.close_menu"), onclick: closeNavPopover }, "✕")),
+    cols);
+  const r = $nav.getBoundingClientRect();
+  el.style.left = Math.round(r.right) + "px";
+  el.style.top = Math.round(r.top) + "px";
+  el.style.maxHeight = `calc(100vh - ${Math.round(r.top) + 12}px)`;
+  el.addEventListener("click", (e) => { if (e.target.closest("a") && !e.target.closest(".fav-btn")) closeNavPopover(); });
+  const onKey = (e) => { if (e.key === "Escape") closeNavPopover(); };
+  const onDown = (e) => { if (!el.contains(e.target) && !head.contains(e.target)) closeNavPopover(); };
+  const onHash = () => closeNavPopover();
+  document.addEventListener("keydown", onKey);
+  document.addEventListener("mousedown", onDown, true);
+  window.addEventListener("hashchange", onHash);
+  head.classList.add("open");
+  document.body.append(el);
+  navPop = { name: s.name, hash: location.hash, el, head, onKey, onDown, onHash };
+  const first = focus && el.querySelector(".nav-pop-cols a");
+  if (first) first.focus();
+}
+
 // So'rov konsoli (2026-09-20): so'rov tili matni -> POST /api/v1/query (faqat o'qish). Decimal butun yo'l davomida MATN.
-const QUERY_SAMPLE = "SELECT i.title, i.price\nFROM Catalog.Items AS i\nORDER BY i.title";
+// Namuna so'rov (2026-12-07) - joriy sxemadan: foydalanuvchi ko'ra oladigan birinchi ma'lumotnoma (bo'lmasa hujjat)
+// va uning oddiy maydonlari. Qattiq yozilgan "Catalog.Items" boshqa konfiguratsiyada ishlamas edi.
+// Zaxiralangan so'z yoki oddiy bo'lmagan nom qo'shtirnoqqa olinadi (query/lexer.go reserved bilan bir xil ro'yxat).
+const QUERY_RESERVED = new Set(("SELECT DISTINCT FROM WHERE GROUP BY HAVING ORDER UNION ALL AS JOIN INNER LEFT RIGHT FULL OUTER ON AND OR NOT "
+  + "IN BETWEEN LIKE IS NULL TRUE FALSE CASE WHEN THEN ELSE END EXISTS ASC DESC LIMIT OFFSET TOTALS OVERALL").split(" "));
+const queryIdent = (n) => (QUERY_RESERVED.has(String(n).toUpperCase()) || !/^[\p{L}_][\p{L}\p{N}_]*$/u.test(n) ? `"${n}"` : n);
+
+function querySample() {
+  const m = state.meta || {};
+  const plain = (f) => ["string", "int", "decimal", "bool", "timestamp", "enum"].includes(f.type) && !f.format;
+  const build = (from, alias, first, fields) => {
+    const cols = [first, ...fields.filter(plain).map((f) => f.name).filter((n) => n !== first)].filter(Boolean).slice(0, 3);
+    if (!cols.length) return null;
+    const q = (n) => `${alias}.${queryIdent(n)}`;
+    return `SELECT ${cols.map(q).join(", ")}\nFROM ${from} AS ${alias}\nORDER BY ${q(cols[0])}\nLIMIT 100`;
+  };
+  for (const c of m.catalogs || []) {
+    const s = build(`Catalog.${queryIdent(c.name)}`, "c", labelField(c), c.fields || []);
+    if (s) return s;
+  }
+  for (const d of m.documents || []) {
+    const s = build(`Document.${queryIdent(d.name)}`, "d", "date", d.header || []);
+    if (s) return s;
+  }
+  return "";
+}
 
 // So'rov tarixi (2026-09-26) — FAQAT shu brauzerda (localStorage), serverga hech narsa
 // yozilmaydi: muvaffaqiyatli bajarilgan so'rovlar matni va parametrlari, eng yangisi tepada,
@@ -6249,7 +6463,7 @@ function queryHistoryAdd(q, params) {
 
 function queryView() {
   const text = h("textarea", { class: "code-area", rows: 9, spellcheck: "false" });
-  text.value = state.queryText || QUERY_SAMPLE;
+  text.value = state.queryText || querySample();
   const params = h("textarea", { class: "code-area", rows: 3, spellcheck: "false" });
   params.value = state.queryParams || "{}";
   const slot = h("div");

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -78,41 +79,48 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
-	def, script, err := s.onecFillDef(r, doc, req.OneC, req.Object)
-	if err != nil {
-		s.writeOneCErr(w, err)
-		return
-	}
-	if def.Key == "" {
-		writeError(w, fmt.Errorf("Document.%s: based_on %s/%s da `key` yo'q - avval olinganlarni ajratib bo'lmaydi, ommaviy sinxronlash ochilmaydi", doc.Name, def.Source, def.Object))
-		return
-	}
-	p := principalOf(r)
-	if p.restricted() {
-		s.writeOneCErr(w, fmt.Errorf("%w: 1C bilan sinxronlash qator cheklovi bor foydalanuvchiga ochilmaydi", errForbidden1C))
-		return
-	}
-	if req.Post && p != nil && !p.Admin && !p.can(metadata.PermDocuments, doc.Name, metadata.ActionPost) {
-		s.writeOneCErr(w, fmt.Errorf("%w: Document.%s ni o'tkazish huquqi yo'q", errForbidden1C, doc.Name))
-		return
-	}
-	defaults, err := onecDocSyncDefaults(doc, def, req.Defaults)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	if !req.DryRun {
 		if !s.onecBulk.TryLock() {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "1C bilan ommaviy sinxronlash allaqachon bajarilmoqda - tugashini kuting", "code": "duplicate"})
+			writeJSON(w, http.StatusConflict, map[string]string{"error": errOneCBusy.Error(), "code": "duplicate"})
 			return
 		}
 		defer s.onecBulk.Unlock()
 	}
+	out, err := s.onecDocSync(r, doc, req, nil)
+	if err != nil {
+		s.writeOneCErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+var errOneCBusy = errors.New("1C bilan ommaviy sinxronlash allaqachon bajarilmoqda - tugashini kuting")
+
+// onecDocSync - bitta hujjat turi va 1C manbasi bo'yicha ommaviy sinxronlash (yadro; qulf chaqiruvchida).
+// progress (nil bo'lishi mumkin) - har 1C hujjati ishlangach: (ishlangan, jami yangi).
+func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req onecDocSyncReq, progress func(done, total int)) (map[string]any, error) {
+	def, script, err := s.onecFillDef(r, doc, req.OneC, req.Object)
+	if err != nil {
+		return nil, err
+	}
+	if def.Key == "" {
+		return nil, fmt.Errorf("Document.%s: based_on %s/%s da `key` yo'q - avval olinganlarni ajratib bo'lmaydi, ommaviy sinxronlash ochilmaydi", doc.Name, def.Source, def.Object)
+	}
+	p := principalOf(r)
+	if p.restricted() {
+		return nil, fmt.Errorf("%w: 1C bilan sinxronlash qator cheklovi bor foydalanuvchiga ochilmaydi", errForbidden1C)
+	}
+	if req.Post && p != nil && !p.Admin && !p.can(metadata.PermDocuments, doc.Name, metadata.ActionPost) {
+		return nil, fmt.Errorf("%w: Document.%s ni o'tkazish huquqi yo'q", errForbidden1C, doc.Name)
+	}
+	defaults, err := onecDocSyncDefaults(doc, def, req.Defaults)
+	if err != nil {
+		return nil, err
+	}
 
 	cl, err := s.oneCClient(r.Context(), def.Source)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 	parts := []string{"DeletionMark eq false", "Date ge datetime'" + req.From + "T00:00:00'", "Date le datetime'" + req.To + "T23:59:59'"}
 	if def.Filter != "" {
@@ -123,8 +131,7 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 		All: true, MaxRows: onecDocSyncListMax,
 	})
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 	guids := make([]string, 0, len(list))
 	for _, row := range list {
@@ -134,8 +141,7 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 	for i := 0; i < len(guids); i += onecGUIDChunk * 10 {
 		part, err := s.onecImported(r.Context(), doc, def, guids[i:min(i+onecGUIDChunk*10, len(guids))])
 		if err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 		for k, v := range part {
 			imported[k] = v
@@ -154,14 +160,12 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 	}
 	consts, err := s.scriptConstants(r)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 
 	constDefaults, err := docConstDefaults(doc, consts)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 
 	out := map[string]any{
@@ -243,7 +247,10 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 		// Bitta umumiy resolver: bir xil topilmagan element bir marta sanaladi.
 		rv := &onecResolver{s: s, ctx: r.Context()}
 		ok := 0
-		for _, row := range fresh {
+		for i, row := range fresh {
+			if progress != nil {
+				progress(i, len(fresh))
+			}
 			plan, err := prepare(row, rv)
 			if err == nil {
 				_, _, err = check(plan.body)
@@ -269,7 +276,10 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 		posted := 0
 		touched := map[string]bool{}
 		el, hasLog := s.Store.(storage.EventLog)
-		for _, row := range fresh {
+		for i, row := range fresh {
+			if progress != nil {
+				progress(i, len(fresh))
+			}
 			rv := &onecResolver{s: s, ctx: r.Context()} // har hujjatga alohida: avvalgi hujjat tranzaksiyasi bekor bo'lgan bo'lishi mumkin
 			plan, err := prepare(row, rv)
 			if err != nil {
@@ -356,7 +366,7 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	out["constant_defaults"] = cd
-	writeJSON(w, http.StatusOK, out)
+	return out, nil
 }
 
 // decodeOneCDocSyncReq - so'rov tanasi; davr majburiy (YYYY-MM-DD, from <= to).

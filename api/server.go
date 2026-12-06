@@ -33,6 +33,8 @@ type Server struct {
 	OneCHTTP *http.Client
 	// onecBulk - 1C hujjatlarini ommaviy sinxronlash bir vaqtda bittadan (takroriy hujjatlar bo'lmasin).
 	onecBulk sync.Mutex
+	// onecJobs - "Синхронизировать всё" fon ishlari (xotirada, oxirgi onecJobsKeep ta).
+	onecJobs onecJobStore
 
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
@@ -180,6 +182,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/onec/sources", s.withAuth(s.handleOneCSources)) // 1C ulanishi (2026-12-06), admin
 	mux.HandleFunc("PUT /api/v1/onec/sources/{name}", s.withAuth(s.handleOneCSourcePut))
 	mux.HandleFunc("POST /api/v1/onec/sources/{name}/check", s.withAuth(s.handleOneCCheck))
+	mux.HandleFunc("GET /api/v1/onec/sources/{name}/sync-plan", s.withAuth(s.handleOneCSyncPlan)) // 2026-12-07: hammasini sinxronlash
+	mux.HandleFunc("POST /api/v1/onec/sources/{name}/sync-all", s.withAuth(s.handleOneCSyncAll))
+	mux.HandleFunc("GET /api/v1/onec/sync-all/{job}", s.withAuth(s.handleOneCSyncAllStatus))
 	mux.HandleFunc("GET /api/v1/ai/settings", s.withAuth(s.handleAISettingsGet)) // B33: SI yordamchi
 	mux.HandleFunc("PUT /api/v1/ai/settings", s.withAuth(s.handleAISettingsPut))
 	mux.HandleFunc("POST /api/v1/ai/settings/test", s.withAuth(s.handleAISettingsTest))
@@ -317,6 +322,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/configurator/fields/{kind}/{name}", s.withAuth(s.handleConfiguratorFieldsPut))
 	mux.HandleFunc("GET /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectGet))
 	mux.HandleFunc("PUT /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectPut))
+	mux.HandleFunc("GET /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIGet)) // 2026-12-07: menyu uslubi va boshqalar
+	mux.HandleFunc("PUT /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIPut))
 	mux.HandleFunc("GET /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportGet))
 	mux.HandleFunc("PUT /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportPut))
 	mux.HandleFunc("DELETE /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportDelete))
@@ -369,6 +376,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/catalogs/{name}/import  {rows, key?, dry_run?}",
 	"POST /api/v1/catalogs/{name}/onec-sync  {dry_run?}",
 	"POST /api/v1/documents/{name}/onec-sync  {onec, object, from, to, defaults?, dry_run?, post?}",
+	"POST /api/v1/onec/sources/{name}/sync-all  {from, to, defaults?, post?, dry_run?} -> {job}; GET /api/v1/onec/sync-all/{job}",
 	"POST /api/v1/documents/{name}/import-rows  {section, rows}",
 	"POST /api/v1/repost  {from?, continue?} — hujjatlarni qayta o'tkazish (FIFO tannarx; faqat admin)",
 	"*    /hs/{servis}/{yo'l}   (HTTP servislar: kind: http_service, Tengo ishlovchi)",

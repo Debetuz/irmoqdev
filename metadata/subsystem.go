@@ -22,6 +22,7 @@ import (
 //	    synonyms: {ru: "Документы", ...}
 //	    items: [Document.Sale, Document.CustomerReturn]
 //	important: [Register.Stock]  # ixtiyoriy (2026-12-06): o'z guruhida, tepada qoladi
+//	hide_create: [Document.Sale] # ixtiyoriy (2026-12-07): bu hujjat "Создать" blokida chiqmaydi (ro'yxati qoladi)
 //
 // Bo'lim ichini UI 1C tartibida quradi (2026-12-06, "Б" varianti): tepada "Создать" (bo'limdagi
 // hujjatlar, yozish huquqi bilan), keyin muallif guruhlari (ro'yxatlar: ma'lumotnoma, hujjat,
@@ -63,6 +64,9 @@ type SubsystemDef struct {
 	Groups    []SubsystemGroup
 	// Important - 1C tartibida boshqa blokka ko'chirilmaydigan elementlar (2026-12-06).
 	Important []SubsystemItem
+	// HideCreate - "Создать" blokida ko'rsatilmaydigan hujjatlar (2026-12-07, 1C "Командный интерфейс"):
+	// hujjat bo'limda qoladi (ro'yxati), faqat yangi hujjat yaratish havolasi chiqmaydi.
+	HideCreate []string
 }
 
 // AppDef — `kind: app`: dastur sarlavhasi va bosh sahifa dashbordi.
@@ -121,7 +125,8 @@ type rawSubsystem struct {
 		Synonyms map[string]string `yaml:"synonyms"`
 		Items    []string          `yaml:"items"`
 	} `yaml:"groups"`
-	Important []string `yaml:"important"`
+	Important  []string `yaml:"important"`
+	HideCreate []string `yaml:"hide_create"`
 }
 
 type rawApp struct {
@@ -226,6 +231,29 @@ func parseSubsystem(el errorList, rs rawSubsystem) *SubsystemDef {
 			continue
 		}
 		s.Important = append(s.Important, SubsystemItem{Kind: kind, Name: name})
+	}
+	for j, it := range rs.HideCreate {
+		p := fmt.Sprintf("hide_create[%d]", j)
+		kind, name, ok := strings.Cut(it, ".")
+		if !ok || kind != "Document" || name == "" {
+			el.addf(p, "Subsystem.%s: hide_create %q - \"Document.Nom\" ko'rinishida bo'lishi kerak (\"Создать\" faqat hujjatlar uchun)", rs.Name, it)
+			continue
+		}
+		in := false
+		for _, g := range s.Groups {
+			for _, gi := range g.Items {
+				in = in || (gi.Kind == kind && gi.Name == name)
+			}
+		}
+		if !in {
+			el.addf(p, "Subsystem.%s: hide_create %q bo'limning birorta guruhida yo'q", rs.Name, it)
+			continue
+		}
+		if contains(s.HideCreate, name) {
+			el.addf(p, "Subsystem.%s: hide_create %q takrorlangan", rs.Name, it)
+			continue
+		}
+		s.HideCreate = append(s.HideCreate, name)
 	}
 	return s
 }

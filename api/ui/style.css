@@ -924,3 +924,25 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .num-fmt-row { display: flex; gap: 12px; flex-wrap: wrap; }
 .num-fmt-opt { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
 .num-fmt-sample { margin-top: 10px; font-variant-numeric: tabular-nums; font-size: 1.05em; white-space: pre; }
+
+/* "Меню функций" (ui.nav_style: popover, 2026-12-07): bo'lim bosilganda o'ngda keng panel, bloklar ustunlarda. */
+.nav-popover {
+  position: fixed; z-index: 60; width: min(860px, calc(100vw - 260px)); overflow-y: auto;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 0 10px 10px 0;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .18); padding: 10px 16px 14px;
+}
+.nav-pop-head { display: flex; align-items: center; gap: 8px; padding: 4px 0 8px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+.nav-pop-head b { font-size: 15px; }
+.nav-pop-head .icon-btn { margin-left: auto; }
+.nav-pop-cols.nav-section-body { padding: 0; margin: 0; border: 0; columns: 3 220px; column-gap: 24px; }
+.nav-pop-cols > a { column-span: all; }
+.nav-pop-col { break-inside: avoid; margin-bottom: 10px; }
+.nav-pop-col .nav-group { margin: 10px 10px 4px; }
+.nav-popover a { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; color: var(--text); }
+.nav-popover a:hover { background: var(--hover); text-decoration: none; }
+.nav-popover a.nav-create { color: var(--accent); }
+.nav-section.open { background: var(--hover); }
+.onec-all-docs { list-style: none; padding: 0; margin: 4px 0 8px; }
+.onec-all-docs > li { padding: 4px 0; border-bottom: 1px solid var(--border); }
+.onec-all-bar { height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; margin: 8px 0 4px; }
+.onec-all-bar > div { height: 100%; background: var(--accent); transition: width .3s; }

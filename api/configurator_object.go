@@ -2,8 +2,10 @@ package api
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 
 	"gopkg.in/yaml.v3"
 )
@@ -23,6 +25,15 @@ var objectPropKeys = map[string][]string{
 	"document": {"numbering", "post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline",
 		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period"},
 	"catalog": {"order_by", "indexes", "before_write", "hierarchical"},
+	// "Командный интерфейс" vkladkasi (2026-12-07): bo'lim tarkibi, guruhlar, important, hide_create.
+	"subsystem": {"groups", "important", "hide_create"},
+}
+
+// cmdGroup - podsistema guruhi YAML'da o'qiladigan tartibda (name, synonyms, items - bir qatorda).
+type cmdGroup struct {
+	Name     string            `yaml:"name" json:"name"`
+	Synonyms map[string]string `yaml:"synonyms,omitempty" json:"synonyms,omitempty"`
+	Items    []string          `yaml:"items,flow" json:"items"`
 }
 
 // synonymsUnsupported — YAML'ida `synonyms:` kaliti yo'q turlar (qat'iy yuklagich uni rad etadi).
@@ -129,9 +140,36 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 			writeError(w, fmt.Errorf("o'tkazish skripti tashqi faylda (script:) - uni fayl muharririda o'zgartiring"))
 			return
 		}
+		if kind == "subsystem" && k == "groups" && v != nil {
+			// JSON tartibsiz xarita -> name/synonyms/items tartibli tuzilma (fayl qo'lda yozilgandek o'qilsin).
+			raw, err := json.Marshal(v)
+			var gs []cmdGroup
+			if err == nil {
+				err = json.Unmarshal(raw, &gs)
+			}
+			if err != nil {
+				writeError(w, fmt.Errorf("groups: [{name, synonyms, items}] ko'rinishida bo'lishi kerak: %w", err))
+				return
+			}
+			v = gs
+		}
 		if err := setTopKey(doc.Content[0], k, v); err != nil {
 			writeError(w, err)
 			return
+		}
+		if kind == "subsystem" && (k == "important" || k == "hide_create") {
+			if i := mapKey(doc.Content[0], k); i >= 0 {
+				doc.Content[0].Content[i+1].Style = yaml.FlowStyle // important: [Document.X, ...]
+			}
+		}
+		if kind == "subsystem" && k == "groups" {
+			if i := mapKey(doc.Content[0], k); i >= 0 {
+				for _, g := range doc.Content[0].Content[i+1].Content {
+					if j := mapKey(g, "synonyms"); j >= 0 {
+						flowSynonyms(g.Content[j+1])
+					}
+				}
+			}
 		}
 	}
 	var buf bytes.Buffer
@@ -178,4 +216,38 @@ func sortedMapKeys(m map[string]any) []string {
 	}
 	sortStrings(out)
 	return out
+}
+
+// synLangOrder - sinonimlar fayllarda yoziladigan tillar tartibi.
+var synLangOrder = map[string]int{"ru": 0, "uz-Cyrl": 1, "uz-Latn": 2, "en": 3}
+
+// flowSynonyms - `synonyms: {ru: ..., uz-Cyrl: ..., uz-Latn: ..., en: ...}` - bir qatorda, odatiy tillar tartibida
+// (qolgan tillar - keyin, alifbo bo'yicha).
+func flowSynonyms(m *yaml.Node) {
+	if m.Kind != yaml.MappingNode {
+		return
+	}
+	type pair struct{ k, v *yaml.Node }
+	ps := make([]pair, 0, len(m.Content)/2)
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		ps = append(ps, pair{m.Content[i], m.Content[i+1]})
+	}
+	rank := func(k string) int {
+		if r, ok := synLangOrder[k]; ok {
+			return r
+		}
+		return len(synLangOrder)
+	}
+	sort.SliceStable(ps, func(a, b int) bool {
+		ra, rb := rank(ps[a].k.Value), rank(ps[b].k.Value)
+		if ra != rb {
+			return ra < rb
+		}
+		return ps[a].k.Value < ps[b].k.Value
+	})
+	m.Content = m.Content[:0]
+	for _, p := range ps {
+		m.Content = append(m.Content, p.k, p.v)
+	}
+	m.Style = yaml.FlowStyle
 }

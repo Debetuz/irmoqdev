@@ -9,6 +9,7 @@ import (
 //	ui:
 //	  theme: emerald         # rang sxemasi; bo'sh - default
 //	  form_actions: both     # hujjat formasi tugmalari: top | bottom | both; bo'sh - bottom
+//	  nav_style: popover     # menyu: sidebar (chap daraxt) | popover (1C "Меню функций"); bo'sh - sidebar
 //
 // Bu faqat STANDART qiymatlar: administrator (hamma uchun) va foydalanuvchi (o'zi uchun)
 // interfeysda boshqasini tanlashi mumkin. Yorug'/qorong'i rejim alohida (foydalanuvchi tanlovi).
@@ -18,6 +19,10 @@ var AppThemes = []string{"default", "1c-taxi", "emerald", "graphite", "ocean"}
 
 // AppFormActions - hujjat formasi tugmalar paneli joylashuvi.
 var AppFormActions = []string{"bottom", "top", "both"}
+
+// AppNavStyles - bo'limlar menyusi (2026-12-07): sidebar - chap panelda joriy bo'lim daraxti; popover - 1C "Меню
+// функций" kabi: bo'lim bosilganda o'ngda bo'lim tarkibi bir necha ustunli keng panelda ochiladi.
+var AppNavStyles = []string{"sidebar", "popover"}
 
 // Sonlar ko'rinishi (2026-12-07): ming ajratgichi, kasr belgisi va nol kasrni yashirish ("590 000").
 // Bo'sh group/decimal - interfeys tilining namunasi (fmt.group, fmt.decimal). Faqat ko'rsatish: bazadagi
@@ -35,6 +40,7 @@ type AppUIDef struct {
 	NumberGroup   string // "" - til namunasi
 	NumberDecimal string // "" - til namunasi
 	NumberZeros   string // hide (standart) | show
+	NavStyle      string // sidebar (standart) | popover
 }
 
 type rawAppUI struct {
@@ -43,11 +49,12 @@ type rawAppUI struct {
 	NumberGroup   string `yaml:"number_group"`
 	NumberDecimal string `yaml:"number_decimal"`
 	NumberZeros   string `yaml:"number_zeros"`
+	NavStyle      string `yaml:"nav_style"`
 }
 
 // DefaultAppUI - `ui:` yo'q yoki app.yaml yo'q bo'lganda.
 func DefaultAppUI() AppUIDef {
-	return AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide"}
+	return AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar"}
 }
 
 func oneOf(v string, list []string) bool {
@@ -86,6 +93,7 @@ func parseAppUI(el errorList, r *rawAppUI) AppUIDef {
 		{"number_group", r.NumberGroup, AppNumberGroups, &ui.NumberGroup},
 		{"number_decimal", r.NumberDecimal, AppNumberDecimals, &ui.NumberDecimal},
 		{"number_zeros", r.NumberZeros, AppNumberZeros, &ui.NumberZeros},
+		{"nav_style", r.NavStyle, AppNavStyles, &ui.NavStyle},
 	} {
 		if v := strings.TrimSpace(x.v); v != "" {
 			if oneOf(v, x.list) {

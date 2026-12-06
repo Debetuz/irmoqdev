@@ -386,7 +386,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		for _, it := range sub.Important {
 			important = append(important, map[string]any{"kind": metadata.SubsystemItemKinds[it.Kind], "name": it.Name})
 		}
-		subs = append(subs, map[string]any{"name": sub.Name, "synonyms": synJSON(sub.Synonyms), "icon": sub.Icon, "dashboard": sub.Dashboard, "groups": groups, "important": important})
+		subs = append(subs, map[string]any{"name": sub.Name, "synonyms": synJSON(sub.Synonyms), "icon": sub.Icon, "dashboard": sub.Dashboard, "groups": groups, "important": important,
+			"hide_create": nonNil(sub.HideCreate)}) // 2026-12-07: "Создать" blokida chiqmaydigan hujjatlar
 	}
 	var app any
 	if a := s.reg().App; a != nil {
@@ -399,7 +400,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// foydalanuvchi (settings/user/ui/*) tanlovi UI'da ustiga qo'yiladi.
 		"ui": map[string]any{"theme": s.reg().UI().Theme, "form_actions": s.reg().UI().FormActions, "themes": metadata.AppThemes, "form_actions_values": metadata.AppFormActions,
 			"number_group": s.reg().UI().NumberGroup, "number_decimal": s.reg().UI().NumberDecimal, "number_zeros": s.reg().UI().NumberZeros,
-			"number_groups": metadata.AppNumberGroups, "number_decimals": metadata.AppNumberDecimals, "number_zeros_values": metadata.AppNumberZeros},
+			"number_groups": metadata.AppNumberGroups, "number_decimals": metadata.AppNumberDecimals, "number_zeros_values": metadata.AppNumberZeros,
+			"nav_style": s.reg().UI().NavStyle, "nav_styles": metadata.AppNavStyles}, // 2026-12-07: sidebar | popover
 		"about":            s.aboutJSON(r, p),                      // B44: "Dastur haqida"
 		"constants":        fieldsJSON(constFields),                // 2026-12-01
 		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()), // 2026-12-06: 1C ulanishlari (nomlari)

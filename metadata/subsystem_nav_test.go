@@ -50,3 +50,32 @@ func TestSubsystem_ImportantAndNameClashes(t *testing.T) {
 		}
 	}
 }
+
+// hide_create (2026-12-07): hujjat "Создать" blokida chiqmaydi; faqat bo'limdagi hujjat, takrorsiz.
+func TestSubsystem_HideCreate(t *testing.T) {
+	cat := &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n  - name: title\n    type: string\n")}
+	doc := func(n string) *fstest.MapFile {
+		return &fstest.MapFile{Data: []byte("kind: document\nname: " + n + "\nheader:\n  - name: item\n    type: ref\n    ref: Catalog.Items\n")}
+	}
+	load := func(sub string) (*SchemaRegistry, error) {
+		return LoadFS(fstest.MapFS{"catalogs/items.yaml": cat, "documents/sale.yaml": doc("Sale"), "documents/ret.yaml": doc("Ret"),
+			"subsystems/s.yaml": &fstest.MapFile{Data: []byte(sub)}}, ".")
+	}
+	reg, err := load("kind: subsystem\nname: S\nhide_create: [Document.Ret]\ngroups:\n  - name: g\n    items: [Document.Sale, Document.Ret, Catalog.Items]\n")
+	if err != nil {
+		t.Fatalf("yuklash: %v", err)
+	}
+	if got := reg.Subsystems["S"].HideCreate; len(got) != 1 || got[0] != "Ret" {
+		t.Errorf("hide_create = %v", got)
+	}
+	for sub, want := range map[string]string{
+		"kind: subsystem\nname: S\nhide_create: [Catalog.Items]\ngroups:\n  - name: g\n    items: [Catalog.Items]\n":                "Document.Nom",
+		"kind: subsystem\nname: S\nhide_create: [Sale]\ngroups:\n  - name: g\n    items: [Document.Sale]\n":                         "Document.Nom",
+		"kind: subsystem\nname: S\nhide_create: [Document.Ret]\ngroups:\n  - name: g\n    items: [Document.Sale]\n":                 "birorta guruhida yo'q",
+		"kind: subsystem\nname: S\nhide_create: [Document.Sale, Document.Sale]\ngroups:\n  - name: g\n    items: [Document.Sale]\n": "takrorlangan",
+	} {
+		if _, err := load(sub); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q kutilgandi, olingani %v", want, err)
+		}
+	}
+}

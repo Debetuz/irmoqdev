@@ -4644,3 +4644,28 @@ yoziladi, jonli hodisalar (catalog/document/posting). UI: `onecDocSyncButton`/`o
 6 ta bank kirimi (5 kontragent yaratildi, 6 o'tkazildi), takrorda 0 yangi; brauzerda tasdiqlandi.
 **Qilinmadi (qaror kerak):** ishlovda `documents.<Nom>.add(...)` - "ishlov faqat ma'lumotnomaga yozadi" (2026-10-02)
 qarorini o'zgartiradi; jurnal sahifasida tugma (jurnal bir nechta hujjat turini birlashtiradi).
+
+## Menyu uslubi va "Командный интерфейс" QURILDI (2026-12-07)
+
+`ui.nav_style: sidebar | popover` (`metadata/appui.go` `AppNavStyles`, standart sidebar), `/metadata` `ui.nav_style`.
+UI `buildNav`: popover rejimida chapda faqat bo'limlar, bosilganda `openNavPopover` - `section(s, true)` (bloklar
+`flatBlock` - yig'ilmaydi, CSS `columns`); bitta panel, Esc/tashqariga/havola/hashchange yopadi; `render()` har safar
+`buildNav` chaqiradi, shuning uchun sahifa manzili o'zgarmagan bo'lsa panel qayta ochiladi (jonli yangilanish
+yopib qo'ymasin). Podsistema `hide_create: [Document.X]` (`SubsystemDef.HideCreate`, faqat bo'limdagi hujjat).
+Konfigurator: podsistemada "Командный интерфейс" vkladkasi (`owCmdUI`) - umumiy obyekt endpoint'i orqali
+(`objectPropKeys["subsystem"] = groups, important, hide_create`; guruh `cmdGroup` - name/synonyms/items tartibida,
+sinonimlar bir qatorda `flowSynonyms`); "Общие" papkasi - `openCommonSettings` -> `GET/PUT /configurator/app-ui`
+(`api/configurator_appui.go`; `kind: app` fayli qidiriladi, yo'q bo'lsa `app.yaml` yaratiladi, xatoda qaytariladi).
+Foydalanuvchi darajasida menyu uslubini tanlash YO'Q (faqat konfiguratsiya). Testlar: `metadata/subsystem_nav_test.go`
+(`TestSubsystem_HideCreate`), `metadata/appui_test.go`, `api/configurator_cmdui_test.go`; brauzerda tasdiqlandi.
+
+## "Синхронизировать всё" - ulanish bo'yicha to'liq sinxronlash QURILDI (2026-12-07)
+
+`api/onec_syncall.go`: `onecPlan(source)` (ma'lumotnomalar `onecOrder` bo'yicha, hujjat manbalari - `key`li
+`based_on: onec`), `POST /onec/sources/{name}/sync-all` fon ishini boshlaydi (202, `job`; so'rov
+`context.WithoutCancel` bilan klonlanadi - principal va audit foydalanuvchisi saqlanadi; `onecBulk` mutex),
+holat xotirada (`onecJobStore`, oxirgi 10 ta), `GET /onec/sync-all/{job}`. Hujjatlar 5-bosqich yadrosi
+`onecDocSync` orqali (500 lik chegara bo'lsa qayta aylanadi). `defaults` kaliti `Hujjat` yoki `Hujjat/Obyekt`.
+Hisobotda o'tkazilmagan hujjatlar (`not_posted`, `post_errors`) alohida - jonli sinovda Savdo'da 6 sotuv
+konfiguratsiya qoidasi bilan rad etildi (aylanmadan soliq rejimida QQS), avval bu "0 xato" bo'lib ko'rinardi.
+Jonli `Reliz_65.1`: 5 ma'lumotnoma (39 element), 12 bank hujjati, 4 kirim, 9 sotuv bir bosishda.

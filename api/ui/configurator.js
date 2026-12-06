@@ -2116,7 +2116,8 @@ function renderTree() {
         const fk = "f:" + entry.folder;
         const any = entry.kinds.some((k) => byKind[k] && (!q || byKind[k].items.some((it) => matches(k, it))));
         if (q && !any) continue;
-        const f = treeRow(1, { key: fk, label: t(entry.label), ic: "folder", hasKids: true });
+        const f = treeRow(1, { key: fk, label: t(entry.label), ic: "folder", hasKids: true,
+          active: treeUI.sel === fk, onclick: entry.folder === "common" ? () => { treeUI.sel = fk; openCommonSettings(); renderTree(); } : undefined });
         frag.push(f.row);
         if (f.open) for (const k of entry.kinds) addKind(k, 2);
       } else {
@@ -2265,6 +2266,7 @@ function owTabs(kind) {
   if (doc) tabs.push(["templates", "cfg.ow_templates"], ["based_on", "cfg.ow_based_on"]);
   if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
   if (doc || kind === "catalog") tabs.push(["other", "cfg.ow_other"]);
+  if (kind === "subsystem") tabs.push(["cmdui", "cfg.ow_cmdui"]);
   tabs.push(["text", "cfg.ow_text"]);
   return tabs;
 }
@@ -2287,7 +2289,156 @@ function owShowTab(tab, section) {
   const pane = el("div", { class: "ow-pane" });
   $objwin.replaceChildren(head, el("div", { class: "ow-body" }, list, pane));
   ({ main: owMain, data: owData, forms: owForms, rights: owRights, numbering: owNumbering, movements: owMovements,
-    templates: owTemplates, based_on: owBasedOn, other: owOther })[tab](pane);
+    templates: owTemplates, based_on: owBasedOn, other: owOther, cmdui: owCmdUI })[tab](pane);
+}
+
+// --- Командный интерфейс (podsistema, 2026-12-07) --------------------------
+// Bo'lim tarkibi jadvali: obyekt, guruhi, "Создать" (faqat hujjat; hide_create), "Важное" (important), tartib.
+// Saqlash - PUT /configurator/object/subsystem/{nom} {set: {groups, important, hide_create}}.
+
+// CMD_KINDS - podsistema elementi turi (YAML) <-> Konfigurator turi.
+const CMD_KINDS = { Catalog: "catalog", Document: "document", Journal: "journal", Register: "register", InformationRegister: "information_register",
+  Report: "report", Dashboard: "dashboard", Processor: "processor", Task: "task", ChartOfAccounts: "chart_of_accounts",
+  AccountingRegister: "accounting_register", CalculationRegister: "calculation_register", ChartOfAccountsMapping: "chart_of_accounts_mapping" };
+
+async function owCmdUI(pane) {
+  pane.replaceChildren(el("p", { class: "muted" }, t("cfg.loading")));
+  const kind = ow.kind, name = ow.name;
+  try { await owLoadProps(); } catch (err) { pane.replaceChildren(el("p", { class: "err" }, err.message)); return; }
+  if (ow.kind !== kind || ow.name !== name || ow.tab !== "cmdui") return;
+  const groups = JSON.parse(JSON.stringify(ow.edit.groups || [])).map((g) => ({ name: g.name, synonyms: g.synonyms || undefined, items: [...(g.items || [])] }));
+  const important = new Set(ow.edit.important || []);
+  const hideCreate = new Set(ow.edit.hide_create || []);
+  const save = el("button", { type: "button", class: "ow-save", disabled: "disabled" }, t("cfg.save"));
+  const dirty = () => { ow.mainDirty = true; save.disabled = false; };
+  const groupLabel = (g) => (g.synonyms && (g.synonyms[i18n.lang] || g.synonyms.en || g.synonyms.ru)) || g.name;
+  const itemLabel = (it) => {
+    const [yk, n] = it.split(".");
+    const ck = CMD_KINDS[yk];
+    const syn = ck ? synText(metaObj(ck, n)) : "";
+    return el("span", { class: "cmd-obj" }, ck ? icon(ck) : null, el("span", null, n), syn ? el("span", { class: "muted" }, " · " + syn) : null);
+  };
+  const table = el("div");
+  const draw = () => {
+    const rows = [];
+    groups.forEach((g, gi) => {
+      g.items.forEach((it, ii) => {
+        const isDoc = it.startsWith("Document.");
+        const docName = it.slice("Document.".length);
+        const sel = el("select", { onchange: (ev) => {
+          const to = groups[Number(ev.target.value)];
+          g.items.splice(ii, 1);
+          to.items.push(it);
+          dirty(); draw();
+        } }, groups.map((x, xi) => el("option", { value: String(xi), selected: xi === gi }, groupLabel(x))));
+        const cr = isDoc ? el("input", { type: "checkbox", checked: !hideCreate.has(docName), onchange: (ev) => {
+          if (ev.target.checked) hideCreate.delete(docName); else hideCreate.add(docName);
+          dirty();
+        } }) : el("span", { class: "muted" }, "-");
+        const im = el("input", { type: "checkbox", checked: important.has(it), onchange: (ev) => {
+          if (ev.target.checked) important.add(it); else important.delete(it);
+          dirty();
+        } });
+        const mv = (d) => el("button", { type: "button", class: "ow-del", disabled: (d < 0 ? ii === 0 : ii === g.items.length - 1) || undefined, onclick: () => {
+          const j = ii + d;
+          [g.items[ii], g.items[j]] = [g.items[j], g.items[ii]];
+          dirty(); draw();
+        } }, d < 0 ? "↑" : "↓");
+        const rm = el("button", { type: "button", class: "ow-del", title: t("cfg.cmd_remove"), onclick: () => {
+          g.items.splice(ii, 1);
+          important.delete(it);
+          if (isDoc && !groups.some((x) => x.items.includes(it))) hideCreate.delete(docName);
+          dirty(); draw();
+        } }, "✕");
+        rows.push(el("tr", null, el("td", null, itemLabel(it)), el("td", null, sel), el("td", { class: "c" }, cr), el("td", { class: "c" }, im),
+          el("td", { class: "c" }, mv(-1), mv(1)), el("td", { class: "c" }, rm)));
+      });
+    });
+    table.replaceChildren(rows.length ? el("table", { class: "ow-grid cmd-table" },
+      el("thead", null, el("tr", null, [t("cfg.cmd_object"), t("cfg.cmd_group"), t("cfg.cmd_create"), t("cfg.cmd_important"), t("cfg.cmd_order"), ""].map((c) => el("th", null, c)))),
+      el("tbody", null, rows)) : el("p", { class: "muted" }, t("cfg.cmd_empty")));
+  };
+  // Qo'shish: sxemadagi, bo'limda hali yo'q obyektlar.
+  const used = () => new Set(groups.flatMap((g) => g.items));
+  const addSel = el("select");
+  const fillAdd = () => {
+    const u = used();
+    const byKind = groupsByKind();
+    addSel.replaceChildren(el("option", { value: "" }, t("cfg.cmd_add")), ...Object.entries(CMD_KINDS).flatMap(([yk, ck]) => {
+      const items = ((byKind[ck] || {}).items || []).filter((x) => !u.has(yk + "." + x.name));
+      return items.length ? [el("optgroup", { label: kindLabel(ck) }, items.map((x) => el("option", { value: yk + "." + x.name }, x.name + (synText(metaObj(ck, x.name)) ? " · " + synText(metaObj(ck, x.name)) : ""))))] : [];
+    }));
+  };
+  addSel.addEventListener("change", () => {
+    if (!addSel.value) return;
+    if (!groups.length) groups.push({ name: "main", items: [] });
+    groups[0].items.push(addSel.value);
+    dirty(); draw(); fillAdd();
+  });
+  const addGroup = el("button", { type: "button", onclick: () => {
+    const n = (prompt(t("cfg.cmd_group_name")) || "").trim();
+    if (!n) return;
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n) || groups.some((g) => g.name === n)) { alert(t("cfg.cmd_group_bad")); return; }
+    groups.push({ name: n, items: [] });
+    dirty(); draw();
+  } }, t("cfg.cmd_add_group"));
+  save.addEventListener("click", async () => {
+    const set = {
+      groups: groups.map((g) => (g.synonyms ? { name: g.name, synonyms: g.synonyms, items: g.items } : { name: g.name, items: g.items })),
+      important: [...important].filter((it) => groups.some((g) => g.items.includes(it))),
+      hide_create: [...hideCreate].filter((n) => groups.some((g) => g.items.includes("Document." + n))).map((n) => "Document." + n),
+    };
+    try {
+      const r = await api("PUT", `/api/v1/configurator/object/subsystem/${enc(name)}`, { set });
+      ow.mainDirty = false; save.disabled = true; setStatus(r.note, "ok");
+    } catch (err) { setStatus(err.message, "err"); alert(err.message); }
+  });
+  draw(); fillAdd();
+  pane.replaceChildren(el("p", { class: "muted small" }, t("cfg.cmd_hint")), table,
+    el("div", { class: "ow-actions cmd-add" }, addSel, addGroup), el("div", { class: "ow-actions" }, save));
+}
+
+// --- Общие: menyu uslubi va interfeys standartlari (2026-12-07) -------------
+const APP_UI_LABELS = {
+  nav_style: ["cfg.nav_style", (v) => t("cfg.nav_" + v)],
+  theme: ["appearance.scheme", (v) => t("appearance.scheme_" + v)],
+  form_actions: ["appearance.form_actions", (v) => t("appearance.fa_" + v)],
+};
+
+async function openCommonSettings() {
+  if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
+  resetDesigners();
+  ow.open = false;
+  ow.mainDirty = false;
+  $objwin.hidden = true;
+  $tabs.hidden = true;
+  $editorHost.hidden = true;
+  document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
+  $formDesigner.hidden = false;
+  $formDesigner.replaceChildren(el("p", { class: "muted pad" }, t("cfg.loading")));
+  let res;
+  try { res = await api("GET", "/api/v1/configurator/app-ui"); } catch (err) { $formDesigner.replaceChildren(el("p", { class: "err pad" }, err.message)); return; }
+  const vals = Object.assign({}, res.values || {});
+  const save = el("button", { type: "button", class: "ow-save", disabled: "disabled" }, t("cfg.save"));
+  const rows = Object.entries(APP_UI_LABELS).map(([k, [lk, valLbl]]) => el("div", { class: "ow-row" }, el("label", null, t(lk)),
+    el("select", { onchange: (ev) => { vals[k] = ev.target.value; ow.mainDirty = true; save.disabled = false; } },
+      el("option", { value: "", selected: !vals[k] }, t("cfg.default_value")),
+      ((res.options || {})[k] || []).map((v) => el("option", { value: v, selected: vals[k] === v }, valLbl(v))))));
+  save.addEventListener("click", async () => {
+    const body = {};
+    for (const k of Object.keys(APP_UI_LABELS)) body[k] = vals[k] || "";
+    try {
+      const r = await api("PUT", "/api/v1/configurator/app-ui", body);
+      ow.mainDirty = false; save.disabled = true; setStatus(r.note, "ok");
+    } catch (err) { setStatus(err.message, "err"); alert(err.message); }
+  });
+  $formDesigner.replaceChildren(el("div", { class: "pad" },
+    el("div", { class: "fd-head" }, el("h3", null, t("cfg.common_title")),
+      el("button", { type: "button", class: "btn", onclick: () => { resetDesigners(); designerClosed(); } }, t("common.close"))),
+    el("p", { class: "muted small" }, t("cfg.common_hint")),
+    ...rows,
+    el("p", { class: "muted small" }, t("cfg.file") + ": " + (res.path || "app.yaml")),
+    el("div", { class: "ow-actions" }, save)));
 }
 
 // --- Основные ---------------------------------------------------------------

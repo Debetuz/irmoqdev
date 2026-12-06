@@ -5,6 +5,33 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.20.0 (2026-12-07)
+
+Yangi:
+- Menyu uslubi: `app.yaml` `ui.nav_style: sidebar | popover` (standart `sidebar`). `popover` - bo'lim bosilganda
+  o'ngda bo'lim tarkibi ("Создать", guruhlar, "Отчёты", "Сервис", "См. также") bir necha ustunli keng panelda
+  ochiladi; havola tanlansa, Esc, tashqariga bosish yoki sahifa o'zgarsa yopiladi.
+- Podsistemada `hide_create: [Document.X]` - hujjat "Создать" blokida chiqmaydi (faqat bo'limdagi hujjat,
+  takrorsiz; aks holda sxema xatosi).
+- Konfigurator: podsistemaning "Командный интерфейс" vkladkasi - bo'lim tarkibi jadvali (guruhni almashtirish,
+  "Создать", "Важное", tartib, olib tashlash, obyekt va guruh qo'shish), `subsystems/*.yaml` ga yoziladi
+  (`groups`, `important`, `hide_create`; qolgan kalitlar va izohlar saqlanadi). Daraxtdagi "Общие" papkasi -
+  interfeys standartlari (menyu uslubi, rang sxemasi, hujjat tugmalari), `app.yaml` `ui:` ga
+  (`GET/PUT /api/v1/configurator/app-ui`; app fayli bo'lmasa yaratiladi).
+- "Подключение к 1С" sahifasida har ulanish uchun "Синхронизировать всё": avval shu ulanishdagi barcha `onec:`
+  ma'lumotnomalari bog'liqlik tartibida, so'ng `key` e'lon qilingan barcha `based_on: onec` hujjat manbalari tanlangan
+  davr bo'yicha (topilmagan elementlar yaratiladi, ixtiyoriy o'tkazish). Oyna: reja, "Проверить" (hech narsa
+  yozmaydi, 1C'da yo'q maydonlarni ko'rsatadi), har manba uchun standart qiymatlar, bitta umumiy progress va yakuniy
+  hisobot (ma'lumotnomalar: o'qildi/yaratildi/o'zgardi/o'tkazib yuborildi; hujjatlar: 1C'da/avval yuklangan/yangi/
+  yaratildi/o'tkazildi/xato, o'tkazilmaganlar sababi va havolasi bilan). Ish serverda fon rejimida bajariladi va
+  oyna yopilsa ham davom etadi: `GET /api/v1/onec/sources/{name}/sync-plan`, `POST .../sync-all` (202, `job`),
+  `GET /api/v1/onec/sync-all/{job}`; faqat administrator, bir vaqtda bitta ommaviy sinxronlash.
+
+Tuzatildi:
+- So'rov konsolidagi namuna so'rov endi joriy sxemadan tuziladi (foydalanuvchi ko'radigan birinchi ma'lumotnoma, bo'lmasa
+  hujjat, va uning oddiy maydonlari, `LIMIT 100`): avvalgi qattiq yozilgan `Catalog.Items` boshqa konfiguratsiyalarda
+  "jadval topilmadi" xatosi berardi. Zaxiralangan so'z nomli maydon qo'shtirnoqqa olinadi.
+
 ## 0.19.0 (2026-12-07)
 
 Yangi:
