@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (chiqarilmagan)
+## 0.16.0 (2026-12-06)
 
 Yangi:
 - Hujjatlar jurnali 1C "Банковские выписки" kabi (`kind: journal`): `period: day | month` (davr filtri, standart
