@@ -31,8 +31,9 @@ func (s *Server) userSettingKey(r *http.Request) (string, error) {
 	// Umumiy sozlama (2026-12-01): `/settings/shared/report_variants/<hisobot>` — barcha foydalanuvchilarga
 	// ko'rinadigan variantlar; o'qish — hamma, yozish — faqat admin (authz).
 	if strings.HasPrefix(r.URL.Path, "/api/v1/settings/shared/") {
-		if scope != "report_variants" {
-			return "", fmt.Errorf("umumiy sozlama faqat report_variants uchun")
+		// menu (B81, 2026-12-06): administrator hamma uchun menyu sozlamasi (yashirish, bo'limlar tartibi).
+		if scope != "report_variants" && scope != "menu" {
+			return "", fmt.Errorf("umumiy sozlama faqat report_variants va menu uchun")
 		}
 		return "shared:" + scope + ":" + name, nil
 	}

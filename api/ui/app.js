@@ -45,6 +45,10 @@ const state = {
   listQ: new Map(), // ro'yxat kaliti -> qidiruv matni (2026-12-01, server `?q=`)
   listF: new Map(), // hujjatlar ro'yxati filtri (2026-12-01): {posted, from, to, ref}
   listCols: new Map(), // ro'yxat ustunlari sozlamasi (B25): ro'yxat kaliti -> {order, hidden}
+  listViews: new Map(), // B79: ro'yxat kaliti -> {mode: list|tree|tiles, panel: bool}
+  treeOpen: new Map(), // B79: daraxt ko'rinishida ochiq guruhlar (ro'yxat kaliti -> Set)
+  panelSel: new Map(), // B79: yon panelda tanlangan yozuv (ro'yxat kaliti -> id)
+  nav: { user: {}, shared: {} }, // B81: menyu sozlamalari (shaxsiy va hamma uchun)
   catGroup: new Map(), // ierarxik ma'lumotnoma: ro'yxat kaliti -> joriy guruh id (2026-12-01)
   pageKey: "",
   showDeleted: false, // ro'yxatlarda o'chirishga belgilanganlarni ham ko'rsatish (2026-09-18)
@@ -1285,12 +1289,18 @@ function table(columns, rows, opts = {}) {
     return th;
   }));
   const body = rows.map((r) => {
-    const cls = [opts.onClick ? "clickable" : "", r.deleted ? "deleted" : ""].join(" ").trim();
+    const cls = [opts.onClick ? "clickable" : "", r.deleted ? "deleted" : "", opts.selected && r.id === opts.selected ? "selected" : ""].join(" ").trim();
     const tr = h("tr", { class: cls || null },
       columns.map((c) => h("td", { class: c.num ? "num" : null }, c.value(r))));
     if (opts.onClick) {
       tr.addEventListener("click", (ev) => {
-        if (!ev.target.closest("a, input, label, button")) opts.onClick(r);
+        if (!ev.target.closest("a, input, label, button")) opts.onClick(r, tr);
+      });
+    }
+    // B79: yon panel yoqilganda bitta bosish - tanlash, ikki marta - ochish.
+    if (opts.onOpen) {
+      tr.addEventListener("dblclick", (ev) => {
+        if (!ev.target.closest("a, input, label, button")) opts.onOpen(r);
       });
     }
     return tr;
@@ -1717,6 +1727,100 @@ async function homeView() {
         h("li", null, t("home.step4")))));
 }
 
+// ---------------------------------------------------------------------------
+// B79 (2026-12-06; OneBase "Режимы отображения списков", "Боковая панель деталей записи"): ro'yxat ko'rinishi -
+// jadval, daraxt (ierarxik ma'lumotnoma: chapda guruhlar daraxti) yoki plitka (rasm maydoni bor ma'lumotnoma) -
+// va yon tafsilot paneli (bitta bosish - panelda ko'rish, ikki marta - ochish). Foydalanuvchi sozlamasi:
+// `settings/user/list/<kind>.<nom>.view` = {mode, panel}.
+// ---------------------------------------------------------------------------
+async function listViewSettings(pkey) {
+  if (state.listViews.has(pkey)) return state.listViews.get(pkey);
+  let st = {};
+  try { st = (await api("GET", `/api/v1/settings/user/list/${enc(listColName(pkey))}.view`)) || {}; } catch { st = {}; }
+  state.listViews.set(pkey, st);
+  return st;
+}
+
+async function setListView(pkey, patch) {
+  const st = { ...(state.listViews.get(pkey) || {}), ...patch };
+  state.listViews.set(pkey, st);
+  try { await api("PUT", `/api/v1/settings/user/list/${enc(listColName(pkey))}.view`, st); } catch (err) { toast(err.message, "err"); }
+  render();
+}
+
+function viewModeSwitch(pkey, modes, cur) {
+  if (modes.length < 2) return null;
+  return h("div", { class: "seg", role: "group", "aria-label": t("view.mode") }, modes.map((m) =>
+    h("button", { type: "button", class: "seg-btn" + (m === cur ? " active" : ""), "aria-pressed": m === cur ? "true" : "false",
+      title: t("view." + m), onclick: () => { if (m !== cur) setListView(pkey, { mode: m }); } }, t("view." + m))));
+}
+
+function panelToggle(pkey, on) {
+  return h("button", { type: "button", class: "btn" + (on ? " active" : ""), "aria-pressed": on ? "true" : "false", title: t("view.panel_hint"),
+    onclick: () => setListView(pkey, { panel: !on }) }, t("view.panel"));
+}
+
+// listPanel - yon panel: tanlangan yozuvni ko'rsatadi; show(row) - panelni to'ldiradi.
+function listPanel(pkey, render1) {
+  const aside = h("aside", { class: "card list-panel" });
+  const empty = () => aside.replaceChildren(h("p", { class: "muted" }, t("view.panel_empty")));
+  const show = (r) => {
+    state.panelSel.set(pkey, r.id);
+    aside.replaceChildren(...render1(r));
+  };
+  empty();
+  return { aside, show };
+}
+
+// fieldPairs - yon panel uchun "nom: qiymat" qatorlari (rasm - katta).
+function fieldPairs(fields, r, refs) {
+  return h("dl", { class: "panel-fields" }, fields.flatMap((f) => {
+    if (f.format === "image") return r[f.name] ? [h("dt", null, lbl(f)), h("dd", null, imageThumb(r[f.name], "img-panel"))] : [];
+    const v = fmt(f, r[f.name], refs);
+    return [h("dt", null, lbl(f)), h("dd", null, v === "" ? "-" : v)];
+  }));
+}
+
+// groupTree - ierarxik ma'lumotnoma guruhlari daraxti (B79 "daraxt" ko'rinishi).
+function groupTree(name, pkey, groups, cur, enter) {
+  const open = state.treeOpen.get(pkey) || new Set();
+  state.treeOpen.set(pkey, open);
+  const live = groups.filter((g) => !g.deleted);
+  const kids = (pid) => live.filter((g) => (g.parent || "") === pid);
+  // Joriy guruhgacha bo'lgan yo'l ochiq bo'lsin.
+  const byId = new Map(live.map((g) => [g.id, g]));
+  for (let c = byId.get(cur), d = 0; c && d < 64; c = byId.get(c.parent), d++) if (c.parent) open.add(c.parent);
+  const node = (g, depth) => {
+    const ch = kids(g.id);
+    const isOpen = open.has(g.id);
+    const tog = h("button", { type: "button", class: "tree-tog", "aria-label": isOpen ? t("view.collapse") : t("view.expand") }, ch.length ? (isOpen ? "▾" : "▸") : "");
+    tog.disabled = !ch.length;
+    tog.addEventListener("click", (e) => { e.stopPropagation(); if (open.has(g.id)) open.delete(g.id); else open.add(g.id); render(); });
+    const row = h("div", { class: "tree-row" + (g.id === cur ? " current" : ""), style: `padding-left:${depth * 14}px` },
+      tog, h("a", { href: "#", onclick: (e) => { e.preventDefault(); enter(g.id); } }, "📁 " + refRowLabel(name, g)));
+    return [row, ...(isOpen ? ch.flatMap((c) => node(c, depth + 1)) : [])];
+  };
+  return h("nav", { class: "card group-tree", "aria-label": t("view.tree") },
+    h("div", { class: "tree-row" + (cur ? "" : " current") }, h("span", { class: "tree-tog" }),
+      h("a", { href: "#", onclick: (e) => { e.preventDefault(); enter(""); } }, t("catalog.all_groups"))),
+    ...kids("").flatMap((g) => node(g, 1)));
+}
+
+// tilesView - plitka ko'rinishi: rasm, nom va ikki maydon.
+function tilesView(name, rows, imgField, fields, refs, onClick, empty, onOpen) {
+  if (!rows.length) return h("p", { class: "muted empty" }, empty);
+  const extra = fields.filter((f) => f !== imgField && f.format !== "richtext").slice(0, 3);
+  return h("div", { class: "tiles" }, rows.map((r) => {
+    const pic = r.is_group ? h("div", { class: "tile-pic folder" }, "📁") : r[imgField.name] ? imageThumb(r[imgField.name], "tile-pic") : h("div", { class: "tile-pic none" });
+    const tile = h("button", { type: "button", class: "tile" + (r.deleted ? " deleted" : "") + (state.panelSel.get(`catalog/${name}`) === r.id ? " selected" : "") },
+      pic, h("div", { class: "tile-title" }, refRowLabel(name, r)),
+      r.is_group ? null : h("div", { class: "tile-sub muted small" }, extra.slice(1).map((f) => { const v = fmt(f, r[f.name], refs); return v === "" ? null : h("div", null, v); })));
+    tile.addEventListener("click", () => onClick(r, tile));
+    if (onOpen && !r.is_group) tile.addEventListener("dblclick", () => onOpen(r));
+    return tile;
+  }));
+}
+
 async function catalogList(name) {
   const cat = metaOf("catalogs", name);
   const pkey = `catalog/${name}`;
@@ -1736,8 +1840,25 @@ async function catalogList(name) {
   if (state.showDeleted) cols.push({ label: "", pos: "end", value: (r) => (r.deleted ? statusBadge(false, true) : "") });
   const arr = arrangeCols(cols, await listColSettings(pkey)); // B25: foydalanuvchi ustunlari
   const enterGroup = (id) => { if (id) state.catGroup.set(pkey, id); else state.catGroup.delete(pkey); state.pages.delete(pkey); render(); };
+  // B79: ko'rinish va yon panel.
+  const vs = await listViewSettings(pkey);
+  const imgField = cat.fields.find((f) => f.format === "image");
+  const modes = ["list", ...(cat.hierarchical ? ["tree"] : []), ...(imgField ? ["tiles"] : [])];
+  const mode = modes.includes(vs.mode) ? vs.mode : "list";
+  const panel = vs.panel ? listPanel(pkey, (r) => [
+    h("div", { class: "card-head" }, h("h3", null, refRowLabel(name, r)), h("button", { type: "button", class: "icon-btn", title: t("common.cancel"), onclick: () => { state.panelSel.delete(pkey); render(); } }, "✕")),
+    fieldPairs(hierCols, r, refs),
+    h("div", { class: "form-actions" }, h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/${enc(r.id)}` }, t("view.open"))),
+  ]) : null;
+  const pick = (r, el) => {
+    if (cat.hierarchical && r.is_group) { enterGroup(r.id); return; }
+    if (!panel) { go(`catalog/${name}/${r.id}`); return; }
+    el.parentElement.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
+    el.classList.add("selected");
+    panel.show(r);
+  };
   let crumbs = null;
-  if (cat.hierarchical) {
+  if (cat.hierarchical && mode !== "tree") {
     const byId = new Map(groups.map((g) => [g.id, g]));
     const path = [];
     for (let c = byId.get(curGroup), d = 0; c && d < 64; c = byId.get(c.parent), d++) path.unshift(c);
@@ -1748,16 +1869,28 @@ async function catalogList(name) {
         path.map((g) => [" / ", h("a", { href: "#", onclick: (e) => { e.preventDefault(); enterGroup(g.id); } }, refRowLabel(name, g))])),
       children.length ? h("div", { class: "chips" }, children.map((g) => h("button", { type: "button", class: "btn", onclick: () => enterGroup(g.id) }, "📁 " + refRowLabel(name, g)))) : null);
   }
-  return h("div", null,
-    pageHead(lbl(cat), t("catalog.kicker"), cat.fields.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
-    crumbs,
-    h("section", { class: "card flush" },
+  const selId = state.panelSel.get(pkey);
+  const body = mode === "tiles"
+    ? h("section", { class: "card" }, tilesView(name, rows, imgField, hierCols, refs, pick, t("catalog.empty_hint"), panel ? (r) => go(`catalog/${name}/${r.id}`) : null))
+    : h("section", { class: "card flush" },
       table(arr.shown, rows, {
         sort: sortOpts(pkey),
-        onClick: (r) => (cat.hierarchical && r.is_group ? enterGroup(r.id) : go(`catalog/${name}/${r.id}`)),
+        onClick: pick,
+        onOpen: panel ? (r) => go(`catalog/${name}/${r.id}`) : null,
+        selected: panel ? selId : null,
         empty: t("catalog.empty_hint"),
-      })),
-    pagerEl(pkey, all));
+      }));
+  let content = h("div", { class: "list-main" }, body, pagerEl(pkey, all));
+  if (panel) {
+    content = h("div", { class: "list-with-panel" }, content, panel.aside);
+    const sel = rows.find((r) => r.id === selId);
+    if (sel) panel.show(sel);
+  }
+  if (mode === "tree") content = h("div", { class: "tree-layout" }, groupTree(name, pkey, groups, curGroup, enterGroup), content);
+  return h("div", null,
+    pageHead(lbl(cat), t("catalog.kicker"), cat.fields.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), viewModeSwitch(pkey, modes, mode), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
+    crumbs,
+    content);
 }
 
 async function catalogForm(name, id) {
@@ -2223,6 +2356,16 @@ async function documentList(name) {
 
   const arr = arrangeCols(cols, await listColSettings(pkey)); // B25: foydalanuvchi ustunlari
   const tcols = arr.shown;
+  // B79: yon panel - sarlavha maydonlari, holat va "Ochish".
+  const vs = await listViewSettings(pkey);
+  const panel = vs.panel ? listPanel(pkey, (r) => [
+    h("div", { class: "card-head" }, h("h3", null, r.number ? `${lbl(doc)} ${r.number}` : lbl(doc)), h("button", { type: "button", class: "icon-btn", title: t("common.cancel"), onclick: () => { state.panelSel.delete(pkey); render(); } }, "✕")),
+    h("p", null, statusBadge(r.posted, r.deleted), doc.states.length && r.state != null ? [" ", h("span", { class: "muted" }, valLbl(doc.state_synonyms, r.state))] : null),
+    fieldPairs(doc.header, r, refs),
+    h("p", { class: "muted small" }, t("doc.col_created"), ": ", localTime(r.created_at)),
+    h("div", { class: "form-actions" }, h("a", { class: "btn primary", href: `#/document/${enc(name)}/${enc(r.id)}` }, t("view.open"))),
+  ]) : null;
+  const selId = state.panelSel.get(pkey);
 
   // Guruhlab o'tkazish/bekor qilish (2026-12-01, 1C "Групповое перепроведение"): belgilangan hujjatlar ketma-ket,
   // natija har biri bo'yicha; o'tkazish sanasi — tanlangan (standart — hozir).
@@ -2274,14 +2417,27 @@ async function documentList(name) {
       },
     });
   }
+  const pick = (r, tr) => {
+    if (!panel) { go(`document/${name}/${r.id}`); return; }
+    tr.parentElement.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
+    tr.classList.add("selected");
+    panel.show(r);
+  };
+  let content = h("div", { class: "list-main" },
+    h("section", { class: "card flush" },
+      table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: t("doc.empty_hint"), footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
+    pagerEl(pkey, all));
+  if (panel) {
+    content = h("div", { class: "list-with-panel" }, content, panel.aside);
+    const sel = rows.find((r) => r.id === selId);
+    if (sel) panel.show(sel);
+  }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
+    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
     bar,
-    h("section", { class: "card flush" },
-      table(tcols, rows, { sort: sortOpts(pkey), onClick: (r) => go(`document/${name}/${r.id}`), empty: t("doc.empty_hint"), footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
-    pagerEl(pkey, all));
+    content);
 }
 
 // Hujjatlar jurnali (2026-12-01, `kind: journal`): ruxsat etilgan hujjat turlarining yozuvlari
@@ -4738,7 +4894,7 @@ const objHref = (kind, name) => `#/${kind}/${enc(name)}`;
 
 // visibleSubsystems — ruxsat etilgan elementlari bor bo'limlar (bo'sh guruhlar tashlanadi)
 // va oxirida "Boshqa": hech bir bo'limga kirmagan obyektlar.
-function visibleSubsystems() {
+function allSubsystems() {
   const subs = [];
   const used = new Set();
   for (const s of state.meta.subsystems || []) {
@@ -4759,6 +4915,163 @@ function visibleSubsystems() {
   }
   if (other.length) subs.push({ name: "__other", title: t("nav.other"), icon: "box", groups: other });
   return subs;
+}
+
+// ---------------------------------------------------------------------------
+// B81 (2026-12-06; OneBase "Личная/Общая настройка навигации", 169-reja): menyu uch qatlamda - ishlab chiquvchi
+// (sxema), administrator hamma uchun (`settings/shared/menu/nav`) va foydalanuvchi (`settings/user/menu/nav`).
+// Har qatlam faqat farqni saqlaydi: hidden/shown (element "kind/nom"), hidden_sections/shown_sections, section_order;
+// shaxsiy qatlamda yana favorites ("Избранное"). Bu faqat interfeys - ruxsatlar rollarda qoladi.
+// ---------------------------------------------------------------------------
+async function loadNavSettings() {
+  const get = (u) => api("GET", u).then((v) => v || {}).catch(() => ({}));
+  const [user, shared] = await Promise.all([get("/api/v1/settings/user/menu/nav"), get("/api/v1/settings/shared/menu/nav")]);
+  state.nav = { user, shared };
+}
+
+// navLayer - qatlamlar bo'yicha natija: upto "shared" - faqat administrator qatlami (sozlash oynasida), aks holda ikkalasi.
+function navLayer(upto) {
+  const sh = state.nav.shared || {};
+  const us = upto === "shared" ? {} : state.nav.user || {};
+  const merge = (base, show, hide) => {
+    const out = new Set((base || []).filter((k) => !(show || []).includes(k)));
+    for (const k of hide || []) out.add(k);
+    return out;
+  };
+  return {
+    hidden: merge(sh.hidden, us.shown, us.hidden),
+    hiddenSections: merge(sh.hidden_sections, us.shown_sections, us.hidden_sections),
+    order: (us.section_order || []).length ? us.section_order : sh.section_order || [],
+    favorites: (state.nav.user || {}).favorites || [],
+  };
+}
+
+function orderSections(subs, order) {
+  const pos = new Map(order.map((n, i) => [n, i]));
+  return subs.map((s, i) => [s, pos.has(s.name) ? pos.get(s.name) : order.length + i]).sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+}
+
+// visibleSubsystems - menyuda ko'rinadigan bo'limlar: ruxsat (allSubsystems) + menyu sozlamasi (B81).
+function visibleSubsystems() {
+  const nv = navLayer();
+  const subs = allSubsystems()
+    .filter((s) => !nv.hiddenSections.has(s.name))
+    .map((s) => ({ ...s, groups: s.groups.map((g) => ({ ...g, items: g.items.filter((it) => !nv.hidden.has(`${it.kind}/${it.name}`)) })).filter((g) => g.items.length) }))
+    .filter((s) => s.groups.length || s.dashboard);
+  return orderSections(subs, nv.order);
+}
+
+async function toggleFavorite(it) {
+  const us = { ...(state.nav.user || {}) };
+  const k = `${it.kind}/${it.name}`;
+  const fav = new Set(us.favorites || []);
+  if (fav.has(k)) fav.delete(k); else fav.add(k);
+  us.favorites = [...fav];
+  try {
+    await api("PUT", "/api/v1/settings/user/menu/nav", us);
+    state.nav.user = us;
+    buildNav();
+    markActiveNav();
+  } catch (err) { toast(err.message, "err"); }
+}
+
+// navSetupDialog - "Настройка меню": "Моё меню" (shaxsiy) va administratorga "Для всех".
+function navSetupDialog() {
+  const me = state.meta.me || {};
+  const subs = allSubsystems();
+  let layer = "user";
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const slot = h("div");
+  const list = h("div", { class: "navset-list" });
+  const tabs = h("div", { class: "seg" });
+  let draft;
+  const load = () => {
+    // Joriy qatlam ko'rinishi: user - ikkala qatlam natijasi, shared - faqat administrator qatlami.
+    const nv = navLayer(layer === "shared" ? "shared" : undefined);
+    draft = {
+      order: orderSections(subs, nv.order).map((s) => s.name),
+      hiddenSections: new Set(nv.hiddenSections),
+      hidden: new Set(nv.hidden),
+      favorites: new Set(nv.favorites),
+      open: new Set(),
+    };
+  };
+  const draw = () => {
+    tabs.replaceChildren(...[["user", t("navset.mine")], ...(me.admin ? [["shared", t("navset.all")]] : [])].map(([k, title]) =>
+      h("button", { type: "button", class: "seg-btn" + (k === layer ? " active" : ""), onclick: () => { layer = k; load(); draw(); } }, title)));
+    const byName = new Map(subs.map((s) => [s.name, s]));
+    list.replaceChildren(...draft.order.map((n, i) => {
+      const s = byName.get(n);
+      const cb = h("input", { type: "checkbox", checked: !draft.hiddenSections.has(n) });
+      cb.addEventListener("change", () => { if (cb.checked) draft.hiddenSections.delete(n); else draft.hiddenSections.add(n); });
+      const move = (d) => () => { const j = i + d; if (j < 0 || j >= draft.order.length) return; [draft.order[i], draft.order[j]] = [draft.order[j], draft.order[i]]; draw(); };
+      const isOpen = draft.open.has(n);
+      const head = h("div", { class: "setup-row navset-sec" },
+        h("button", { type: "button", class: "tree-tog", onclick: () => { if (isOpen) draft.open.delete(n); else draft.open.add(n); draw(); } }, isOpen ? "▾" : "▸"),
+        h("label", null, cb, h("b", null, s.title || lbl(s))),
+        h("button", { type: "button", class: "cols-move", disabled: i === 0, title: "\u2191", onclick: move(-1) }, "\u2191"),
+        h("button", { type: "button", class: "cols-move", disabled: i === draft.order.length - 1, title: "\u2193", onclick: move(1) }, "\u2193"));
+      if (!isOpen) return head;
+      const seen = new Set();
+      const items = s.groups.flatMap((g) => g.items).filter((it) => { const k = `${it.kind}/${it.name}`; if (seen.has(k)) return false; seen.add(k); return true; });
+      return h("div", null, head, h("div", { class: "navset-items" }, items.map((it) => {
+        const k = `${it.kind}/${it.name}`;
+        const ic = h("input", { type: "checkbox", checked: !draft.hidden.has(k) });
+        ic.addEventListener("change", () => { if (ic.checked) draft.hidden.delete(k); else draft.hidden.add(k); });
+        const star = layer === "user" ? h("button", { type: "button", class: "fav-btn" + (draft.favorites.has(k) ? " on" : ""), title: t("navset.favorite"), "aria-pressed": draft.favorites.has(k) ? "true" : "false",
+          onclick: () => { if (draft.favorites.has(k)) draft.favorites.delete(k); else draft.favorites.add(k); draw(); } }, draft.favorites.has(k) ? "★" : "☆") : null;
+        return h("div", { class: "setup-row" }, h("label", null, ic, icon(KIND_ICON[it.kind] || "box"), h("span", null, objLabel(it.kind, it.name))), star);
+      })));
+    }));
+  };
+  // Saqlash - faqat farq: shaxsiy qatlam administrator qatlamiga nisbatan, administrator qatlami sxemaga nisbatan.
+  const delta = () => {
+    const base = layer === "user" ? navLayer("shared") : { hidden: new Set(), hiddenSections: new Set(), order: [] };
+    const baseOrder = orderSections(subs, base.order).map((s) => s.name);
+    const diff = (want, have) => ({ add: [...want].filter((k) => !have.has(k)), rem: [...have].filter((k) => !want.has(k)) });
+    const it = diff(draft.hidden, base.hidden);
+    const sec = diff(draft.hiddenSections, base.hiddenSections);
+    const out = {};
+    if (it.add.length) out.hidden = it.add;
+    if (sec.add.length) out.hidden_sections = sec.add;
+    if (layer === "user") {
+      if (it.rem.length) out.shown = it.rem;
+      if (sec.rem.length) out.shown_sections = sec.rem;
+      if (draft.favorites.size) out.favorites = [...draft.favorites];
+    }
+    if (draft.order.join("|") !== baseOrder.join("|")) out.section_order = draft.order.slice();
+    return out;
+  };
+  const url = () => (layer === "user" ? "/api/v1/settings/user/menu/nav" : "/api/v1/settings/shared/menu/nav");
+  const store = async (obj) => {
+    await api("PUT", url(), obj);
+    if (layer === "user") state.nav.user = obj; else state.nav.shared = obj;
+    close();
+    buildNav();
+    markActiveNav();
+    toast(t("common.saved"));
+  };
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  const reset = h("button", { type: "button", class: "btn", title: t("navset.reset_hint") }, t("navset.reset"));
+  save.addEventListener("click", () => act(slot, [save, reset], () => store(delta())));
+  // Tiklash: shaxsiy - administrator sozlamasiga (sevimlilar saqlanadi), administrator - sxemaga.
+  reset.addEventListener("click", () => act(slot, [save, reset], () => store(layer === "user" && draft.favorites.size ? { favorites: [...draft.favorites] } : {})));
+  load();
+  draw();
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card cols-dialog navset-dialog" },
+      h("div", { class: "card-head" }, h("h2", null, t("navset.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "\u2715")),
+      tabs, h("p", { class: "muted small" }, t("navset.hint")), slot, list,
+      h("div", { class: "form-actions" }, save, reset, h("span", { class: "spacer" }), h("button", { type: "button", class: "btn", onclick: close }, t("common.cancel")))));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+}
+
+function markActiveNav() {
+  const [kind, name] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const key = kind ? `${kind}/${name}` : "";
+  for (const a of document.querySelectorAll("#nav a, #tabs a, #sys-menu a")) a.classList.toggle("active", a.dataset.key === key || (a.dataset.sub !== undefined && a.dataset.sub === state.sub));
 }
 
 // pickSubsystem — marshrutga qarab joriy bo'lim: joriy bo'limda bo'lsa o'zgarmaydi,
@@ -4978,8 +5291,15 @@ function buildNav() {
   const collapsed = new Set(JSON.parse(localStorage.getItem("irmoq_nav_collapsed") || "[]"));
   const opened = new Set(JSON.parse(localStorage.getItem("irmoq_nav_opened") || "[]"));
   const kindTitle = (kind) => { const g = GROUPS.find((x) => x[1] === kind); return g ? t(g[2]) : kind; };
-  const navLink = (it, important) => h("a", { href: objHref(it.kind, it.name), "data-key": `${it.kind}/${it.name}`, class: important ? "nav-important" : null, title: kindTitle(it.kind) },
-    icon(KIND_ICON[it.kind] || "box"), h("span", null, objLabel(it.kind, it.name)));
+  const favs = new Set(navLayer().favorites);
+  const navLink = (it, important) => {
+    const k = `${it.kind}/${it.name}`;
+    // B81: yulduzcha - "Избранное"ga qo'shish/olib tashlash (sichqoncha ustida ko'rinadi).
+    const star = h("button", { type: "button", class: "fav-btn" + (favs.has(k) ? " on" : ""), title: t("navset.favorite"), "aria-label": t("navset.favorite"), "aria-pressed": favs.has(k) ? "true" : "false" }, favs.has(k) ? "★" : "☆");
+    star.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); toggleFavorite(it); });
+    return h("a", { href: objHref(it.kind, it.name), "data-key": k, class: important ? "nav-important" : null, title: kindTitle(it.kind) },
+      icon(KIND_ICON[it.kind] || "box"), h("span", null, objLabel(it.kind, it.name)), star);
+  };
   const block = (gkey, title, links, defaultClosed) => {
     const closed = defaultClosed ? !opened.has(gkey) : collapsed.has(gkey);
     const items = h("div", { class: "nav-items" }, links);
@@ -5033,11 +5353,15 @@ function buildNav() {
     if (pool.seealso.length) out.push(...block(`${s.name}/__seealso`, t("nav.see_also"), pool.seealso.map((it) => navLink(it)), true));
     return out;
   };
+  // B81: "Избранное" - bo'limlardan oldin, ruxsat etilgan (ko'rinadigan) elementlar.
+  const favItems = [...favs].map((k) => { const [kind, ...rest] = k.split("/"); return { kind, name: rest.join("/") }; })
+    .filter((it) => objVisible(it.kind, it.name));
+  const favBlock = favItems.length ? [h("div", { class: "nav-section-body nav-favs" }, ...block("__favorites", "★ " + t("navset.favorites"), favItems.map((it) => navLink(it)), false))] : [];
   // Chap panel (1C uslubi): bo'limlar ro'yxati; joriy bo'lim ochiq - uning guruhlari va obyektlari ostida.
-  $nav.replaceChildren(...subs.flatMap((s) => {
+  $nav.replaceChildren(...favBlock, ...subs.flatMap((s) => {
     const head = h("a", { href: subsystemHref(s), class: "nav-section", "data-sub": s.name }, icon(s.icon || "box"), h("span", null, s.title || lbl(s)));
     return s.name === state.sub ? [head, h("div", { class: "nav-section-body" }, section(s))] : [head];
-  }));
+  }), h("button", { type: "button", class: "nav-setup", onclick: navSetupDialog }, icon("settings"), h("span", null, t("navset.title"))));
 }
 
 // So'rov konsoli (2026-09-20): so'rov tili matni -> POST /api/v1/query (faqat o'qish). Decimal butun yo'l davomida MATN.
@@ -5784,6 +6108,7 @@ async function init() {
   const verText = (cfgVer ? `${cfgName ? cfgName + " " : ""}${cfgVer} · ` : "") + (state.meta.platform_version ? `IRMOQ ${state.meta.platform_version} · ` : "") + t("app.schema_version", { version: String(state.meta.version).slice(0, 12) });
   document.getElementById("version").textContent = verText;
   document.getElementById("brand").title = verText; // versiya - nom ustida (qator joyini band qilmasin)
+  if ((state.meta.subsystems || []).length) await loadNavSettings(); // B81
   buildNav();
   setupUserChip();
   setupSearch();

@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (chiqarilmagan)
+## 0.15.0 (2026-12-06)
 
 Yangi (UK rejasi platforma ishlari, ikkinchi agent yozgan, 2026-12-06 da ko'rib chiqilib qo'shildi):
 - P9 konfiguratsiya ma'lumot migratsiyasi (1C "обработчики обновления"): `app.yaml` `migrations: [{version, script}]`,
@@ -22,6 +22,18 @@ Yangi (UK rejasi platforma ishlari, ikkinchi agent yozgan, 2026-12-06 da ko'rib 
 - P6 bank ko'chirmasi: `POST /api/v1/import/bank-statement` - 1C `1CClientBankExchange` faylini (UTF-8 yoki
   Windows-1251) o'qib to'lovlar ro'yxatini qaytaradi (hujjat yaratmaydi).
 - Konfiguratsiyalar: `configs/korxona` (UK analogi, Ф1-Ф5 bosqichlari), `configs/hosting`, `configs/bulut`.
+
+Yangi (interfeys):
+- Ro'yxat ko'rinishlari (B79): ma'lumotnoma ro'yxatida "Список / Дерево / Плитка". "Дерево" - ierarxik
+  ma'lumotnomada chapda guruhlar daraxti, o'ngda tanlangan guruh ichi; "Плитка" - rasm maydoni (`format: image`)
+  bor ma'lumotnomada rasm, nom va ikki maydon. Ma'lumotnoma va hujjatlar ro'yxatida "Панель" - yon tafsilot paneli:
+  qatorni bosish yozuvni panelda ko'rsatadi, ikki marta bosish ochadi. Tanlov foydalanuvchi sozlamasida
+  (`settings/user/list/<ob'ekt>.view`) saqlanadi.
+- Menyuni sozlash (B81): chap panel pastida "Настройка меню". "Моё меню" - bo'limlar tartibi, bo'lim va bandlarni
+  yashirish, "Избранное" (bandning yulduzchasi; menyu tepasida alohida blok). "Для всех" (faqat administrator,
+  `settings/shared/menu/nav`) - hamma uchun yashirish va tartib; shaxsiy sozlama uning ustiga faqat farqni saqlaydi.
+  "Сбросить" - shaxsiyda administrator sozlamasiga (sevimlilar qoladi), umumiyda konfiguratsiyaga. Ruxsatlar
+  o'zgarmaydi - yashirilgan obyekt manzil bilan ochilaveradi. Hozircha faqat bo'limli (podsistemali) menyuda.
 
 O'zgarish:
 - Menyu 1C tartibida (bo'lim ichi): tepada "Создать" (bo'limdagi hujjatlar, faqat yaratish huquqi bilan), keyin

@@ -712,3 +712,49 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 /* B72: jonli ro'yxat */
 .toast.info { background: var(--accent); color: var(--accent-text); }
 .live-stale { display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn-text); }
+
+/* B79 (2026-12-06): ro'yxat ko'rinishlari va yon panel. */
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg-btn { border: 0; background: var(--panel); color: var(--text); padding: 6px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+.seg-btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.btn.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.list-with-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 12px; align-items: start; }
+.list-panel { position: sticky; top: 70px; max-height: calc(100vh - 90px); overflow-y: auto; }
+.list-panel .card-head h3 { margin: 0; font-size: 16px; }
+.panel-fields { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 8px 0; font-size: 14px; }
+.panel-fields dt { color: var(--muted); }
+.panel-fields dd { margin: 0; overflow-wrap: anywhere; }
+.img-panel { max-width: 100%; max-height: 220px; border-radius: 8px; object-fit: contain; }
+.grid tr.selected td { background: var(--accent-soft); }
+.tree-layout { display: grid; grid-template-columns: minmax(200px, 260px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.group-tree { padding: 8px; font-size: 14px; position: sticky; top: 70px; max-height: calc(100vh - 90px); overflow-y: auto; }
+.tree-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 6px; }
+.tree-row.current { background: var(--accent-soft); font-weight: 600; }
+.tree-row a { color: inherit; text-decoration: none; flex: 1; }
+.tree-tog { width: 18px; flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0; font-size: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.tile { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.tile:hover { border-color: var(--accent); }
+.tile.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.tile.deleted { opacity: .55; }
+.tile-pic { width: 100%; height: 120px; object-fit: contain; border-radius: 6px; background: var(--hover); display: flex; align-items: center; justify-content: center; font-size: 40px; }
+.tile-title { font-weight: 600; font-size: 14px; }
+@media (max-width: 900px) { .list-with-panel, .tree-layout { grid-template-columns: 1fr; } .list-panel, .group-tree { position: static; max-height: none; } }
+
+/* B81 (2026-12-06): menyu sozlamasi va sevimlilar. */
+.nav-section-body a .fav-btn { margin-left: auto; border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 2px; font-size: 14px; visibility: hidden; }
+.nav-section-body a:hover .fav-btn, .nav-section-body a .fav-btn.on { visibility: visible; }
+.nav-section-body a .fav-btn.on { color: #d97706; }
+.nav-favs { border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.nav-setup { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 8px; padding: 6px 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.nav-setup:hover { color: var(--accent); }
+.nav-setup .ico { width: 15px; height: 15px; }
+.navset-dialog { width: min(560px, 94vw); }
+.navset-list { overflow-y: auto; max-height: 56vh; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 4px 0; }
+.navset-sec label { display: flex; align-items: center; gap: 6px; flex: 1; }
+.navset-items { padding-left: 28px; }
+.navset-items label { display: flex; align-items: center; gap: 6px; flex: 1; }
+.navset-items .ico { width: 14px; height: 14px; opacity: .6; }
+.fav-btn { border: 0; background: none; cursor: pointer; font-size: 16px; color: var(--muted); }
+.fav-btn.on { color: #d97706; }

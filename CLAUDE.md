@@ -4492,3 +4492,12 @@ API/UI faqat registr harakatlarini bilardi - endi faqat jamg'aruvchi registrda, 
 (5) bank fayli faqat UTF-8 edi - Windows-1251 ham. Qolgan cheklovlar CHANGELOG'da. Codex o'rnatilmagan - kross-ревью
 o'tkazilmadi. `configs/korxona` C2(a) qaroriga ko'ra keyinchalik Savdo 2.0 ga birlashtirilishi kerak.
 
+
+## B79 ro'yxat ko'rinishlari va B81 menyuni sozlash (2026-12-06) - IRMOQ 0.15.0
+
+Faqat UI (`api/ui/app.js`) va `api/user_settings.go` (umumiy scope `menu`). B79: `listViewSettings`/`setListView`
+(`settings/user/list/<kind>.<nom>.view` {mode, panel}), `groupTree`, `tilesView`, `listPanel`; guruhni bosish uni ochadi,
+elementni bosish - panel yoqilgan bo'lsa panelda, aks holda forma; ildizda "hammasi" (avvalgi dizayn). B81: ikki qatlam -
+`settings/shared/menu/nav` (admin) va `settings/user/menu/nav` (faqat farq: hidden/shown, hidden_sections/shown_sections,
+section_order, favorites); `navLayer`, `visibleSubsystems` (ustma-ust), `allSubsystems` (filtrsiz). Ruxsat o'zgarmaydi.
+Hali yo'q: tekis (podsistemasiz) menyuda sozlash, hujjat ro'yxatida plitka/daraxt, guruh ichidagi qidiruvni daraxtda saqlash.

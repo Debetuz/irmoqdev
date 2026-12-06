@@ -62,7 +62,20 @@ func TestSQLite_SharedReportVariants(t *testing.T) {
 	if l, _ := got["list"].([]any); code != http.StatusOK || len(l) != 1 {
 		t.Errorf("sotuvchi o'qiy olmadi: %d %v", code, got)
 	}
-	if code, _ := rbacCall(t, "GET", base+"/api/v1/settings/shared/menu/x", admin, nil); code != http.StatusBadRequest {
-		t.Errorf("umumiy menu sozlamasi: %d", code)
+	// B81 (2026-12-06): umumiy menyu sozlamasi — yozish faqat admin, o'qish hamma.
+	menu := map[string]any{"hidden": []any{"document:Sale"}, "order": []any{"Sales"}}
+	if code, b := rbacCall(t, "PUT", base+"/api/v1/settings/shared/menu/main", seller, menu); code != http.StatusForbidden {
+		t.Errorf("sotuvchi umumiy menyuni yozdi: %d %v", code, b)
+	}
+	if code, b := rbacCall(t, "PUT", base+"/api/v1/settings/shared/menu/main", admin, menu); code != http.StatusOK && code != http.StatusNoContent {
+		t.Fatalf("admin menyu: %d %v", code, b)
+	}
+	code, got = rbacCall(t, "GET", base+"/api/v1/settings/shared/menu/main", seller, nil)
+	if h, _ := got["hidden"].([]any); code != http.StatusOK || len(h) != 1 {
+		t.Errorf("sotuvchi umumiy menyuni o'qiy olmadi: %d %v", code, got)
+	}
+	// Boshqa umumiy scope'lar hamon rad etiladi.
+	if code, _ := rbacCall(t, "GET", base+"/api/v1/settings/shared/list/x", admin, nil); code != http.StatusBadRequest {
+		t.Errorf("umumiy list sozlamasi: %d", code)
 	}
 }
