@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -215,6 +216,8 @@ type rawProcessor struct {
 	Params       []rawField        `yaml:"params"`
 	Script       string            `yaml:"script"`
 	ScriptInline string            `yaml:"script_inline"`
+	Background   bool              `yaml:"background"` // 2026-12-07: fonda bajariladi (ish + progress)
+	Timeout      string            `yaml:"timeout"`    // fon ishining vaqt chegarasi (Go davomiylik: 30m, 2h)
 }
 
 // ---- Ish haqi va hisob-kitoblar (qarang: calculations.go, §9) ----
@@ -1700,6 +1703,20 @@ func parseProcessor(el errorList, rp rawProcessor) *ProcessorDef {
 		p.TengoScript = rp.ScriptInline
 	case rp.Script == "":
 		el.addf("script", "Processor.%s: Tengo skripti (script yoki script_inline) majburiy", rp.Name)
+	}
+	p.Background = rp.Background
+	if rp.Timeout != "" {
+		d, err := time.ParseDuration(rp.Timeout)
+		switch {
+		case !rp.Background:
+			el.addf("timeout", "Processor.%s: timeout faqat background: true bilan (oddiy ishlov %s ichida tugaydi)", rp.Name, "60s")
+		case err != nil:
+			el.addf("timeout", "Processor.%s: timeout %q noto'g'ri (misol: 30m, 2h)", rp.Name, rp.Timeout)
+		case d < time.Second || d > MaxBackgroundTimeout:
+			el.addf("timeout", "Processor.%s: timeout 1s..%s oralig'ida bo'lishi kerak", rp.Name, MaxBackgroundTimeout)
+		default:
+			p.Timeout = d
+		}
 	}
 	return p
 }

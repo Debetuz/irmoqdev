@@ -1115,5 +1115,19 @@
   "cfg.ot_post_question": "Question before posting (ask)",
   "cfg.ot_on_change": "On field change",
   "err.onec_not_configured": "The 1C connection is not set up",
-  "err.onec_error": "1C error"
+  "err.onec_error": "1C error",
+  "err.jobs_busy": "Too many background jobs are running, wait for one to finish",
+  "err.job_finished": "The job cannot be canceled",
+  "processor.cancel": "Cancel",
+  "processor.bg_running": "Running in the background",
+  "processor.bg_progress": "{done} of {total}",
+  "processor.bg_writing": "Saving results",
+  "processor.bg_canceled": "The background job was canceled",
+  "processor.bg_failed": "Background job failed: {err}",
+  "processor.bg_started": "Started in the background",
+  "processor.bg_hint": "Runs in the background: you can leave this page, the result will be shown here and in a notification.",
+  "processor.bg_finished": "Background job finished: {name}",
+  "cfg.ot_background": "Run in the background (progress, cancel)",
+  "cfg.ot_timeout": "Time limit (30m, 2h; empty - 1h)",
+  "cfg.ot_background_hint": "The script reports progress with progress(done, total, \"text\"). Results are written in one transaction after it finishes."
 }

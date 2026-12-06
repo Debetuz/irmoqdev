@@ -54,6 +54,21 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Params = m
 	}
+	if p.Background {
+		// 2026-12-07: fon ishi - parametrlar shu yerda tekshiriladi (xato darhol 400), skript alohida bajariladi.
+		params, err := processorParams(p, req.Params)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		j, err := s.startProcessorJob(r, p, params)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID})
+		return
+	}
 	out, err := s.execProcessor(r.Context(), p, req.Params)
 	if err != nil {
 		writeError(w, err)
@@ -66,23 +81,45 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 // tekshiriladi va kanonik shaklga keltiriladi, skript ishlaydi, yaratilgan ma'lumotnoma elementlari bitta
 // tranzaksiyada yoziladi. Natija: {"log", "created", "items"}.
 func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
-	name := p.Name
+	params, err := processorParams(p, raw)
+	if err != nil {
+		return nil, err
+	}
+	return s.runProcessor(ctx, p, params, nil)
+}
+
+// processorParams — kirish parametrlari: hammasi majburiy, FieldDef turlariga keltiriladi.
+func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
 	for _, f := range p.Params {
 		if _, ok := raw[f.Name]; !ok {
 			return nil, fmt.Errorf("parametr %q berilmagan", f.Name)
 		}
 	}
-	params, err := coerceFields(fieldMap(p.Params), raw)
-	if err != nil {
-		return nil, err
-	}
+	return coerceFields(fieldMap(p.Params), raw)
+}
+
+// runProcessor — skript va natijani yozish. job berilsa (fon ishi): ctx bekor qilinishi skriptni to'xtatadi,
+// vaqt chegarasi ishlovning `timeout`i, `progress(...)` ishga yoziladi; natija YOZILISHI boshlangach bekor
+// qilish e'tiborsiz (tranzaksiya oxirigacha boradi, aks holda yarim natija bo'lardi).
+func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, params map[string]any, j *bgJob) (map[string]any, error) {
+	name := p.Name
 	consts, err := posting.LoadConstants(ctx, s.reg(), s.Store)
 	if err != nil {
 		return nil, err
 	}
-	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, OneC: s.scriptOneC(ctx)})
+	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, OneC: s.scriptOneC(ctx)}
+	if j != nil {
+		pc.Ctx, pc.Timeout, pc.Progress = ctx, p.RunTimeout(), j.progress
+	} else if p.Background {
+		pc.Ctx, pc.Timeout = ctx, p.RunTimeout() // reglament ishi (B28) fon ishlovini o'z vaqt chegarasi bilan bajaradi
+	}
+	res, err := businesslogic.RunProcessor(s.reg(), pc)
 	if err != nil {
 		return nil, err
+	}
+	if j != nil {
+		j.setStage("write")
+		ctx = context.WithoutCancel(ctx)
 	}
 	items := make([]map[string]any, 0, len(res.Creates)+len(res.Documents))
 	docs, err := s.coerceScriptDocuments(res.Documents)
@@ -300,7 +337,7 @@ func (s *Server) processorsJSON() []map[string]any {
 	out := make([]map[string]any, 0, len(s.reg().Processors))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Processors)) {
 		p := s.reg().Processors[n]
-		out = append(out, map[string]any{"name": p.Name, "synonyms": synJSON(p.Synonyms), "fields": fieldsJSON(p.Params)})
+		out = append(out, map[string]any{"name": p.Name, "synonyms": synJSON(p.Synonyms), "fields": fieldsJSON(p.Params), "background": p.Background})
 	}
 	return out
 }

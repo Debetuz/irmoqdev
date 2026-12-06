@@ -1115,5 +1115,19 @@
   "cfg.ot_post_question": "Вопрос перед проведением (ask)",
   "cfg.ot_on_change": "При изменении поля",
   "err.onec_not_configured": "Подключение к 1С не настроено",
-  "err.onec_error": "Ошибка 1С"
+  "err.onec_error": "Ошибка 1С",
+  "err.jobs_busy": "Слишком много фоновых заданий, дождитесь завершения одного из них",
+  "err.job_finished": "Задание нельзя отменить",
+  "processor.cancel": "Отменить",
+  "processor.bg_running": "Выполняется в фоне",
+  "processor.bg_progress": "{done} из {total}",
+  "processor.bg_writing": "Запись результата",
+  "processor.bg_canceled": "Фоновое задание отменено",
+  "processor.bg_failed": "Ошибка фонового задания: {err}",
+  "processor.bg_started": "Запущено в фоне",
+  "processor.bg_hint": "Выполняется в фоне: можно уйти со страницы, результат появится здесь и в уведомлении.",
+  "processor.bg_finished": "Фоновое задание завершено: {name}",
+  "cfg.ot_background": "Выполнять в фоне (прогресс, отмена)",
+  "cfg.ot_timeout": "Ограничение времени (30m, 2h; пусто - 1h)",
+  "cfg.ot_background_hint": "Скрипт сообщает ход выполнения через progress(done, total, \"текст\"). Результат записывается одной транзакцией после завершения."
 }

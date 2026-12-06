@@ -12,6 +12,14 @@ Yangi:
   - debet hisob x kredit hisob kesimida `<res>_turnover` (har provodka bir marta), ixtiyoriy davr ustuni
   (`day..year`), subconto turlari ikki tomonda (`<Tur>_dt`, `<Tur>_ct`), shart hisob va subconto ustunlari
   bo'yicha. Muharrir avtoto'ldirishi va SI yordamchi tavsifida ham.
+- Fon ishlovi: ishlov YAML'ida `background: true` (+ `timeout: 30m`, standart 1 soat, ko'pi bilan 24 soat).
+  `POST /processors/{name}/run` darhol 202 `{"job": id}` qaytaradi, skript alohida bajariladi va
+  `progress(bajarildi, jami[, matn])` bilan holatini bildiradi; natija skript tugagach bitta tranzaksiyada
+  yoziladi. `GET /api/v1/background` (o'zimniki, admin - hammasi), `GET /api/v1/background/{id}`,
+  `POST /api/v1/background/{id}/cancel` (bekor qilinganda hech narsa yozilmaydi; yozuv boshlangach bekor qilib
+  bo'lmaydi). Bir vaqtda 4 tagacha ish (`409 jobs_busy`). Ishlov sahifasida progress chizig'i va "Bekor qilish",
+  sahifadan chiqib ketilsa tugaganda xabar keladi. Konfigurator: ishlovning "Прочее" vkladkasi. Reglament ishi
+  fon ishlovini ham o'z vaqt chegarasi bilan bajaradi.
 
 ## 0.22.0 (2026-12-07)
 

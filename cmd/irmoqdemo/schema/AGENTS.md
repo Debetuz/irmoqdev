@@ -456,3 +456,22 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     header:
       - {name: organization, type: ref, ref: Catalog.Organizations, auto_single: true}
     ```
+
+20. **Uzoq ishlov - fonda (`background: true`, IRMOQ keyingi versiya).** Minglab element yoki hujjat
+    yaratadigan ishlov oddiy holda 60 soniyada to'xtatiladi. Fonda bajarilsin desangiz:
+
+    ```yaml
+    kind: processor
+    name: RecalcPrices
+    background: true
+    timeout: 30m          # ixtiyoriy, standart 1 soat
+    script_inline: |
+      list := query.run("SELECT i.id AS id FROM Catalog.Items AS i", {})
+      for k, row in list {
+        progress(k + 1, len(list), "narxlar")   // foydalanuvchi progress chizig'ini ko'radi
+        // ...
+      }
+    ```
+
+    Foydalanuvchi sahifadan chiqib keta oladi, ishni bekor qila oladi (bekor qilinsa hech narsa yozilmaydi);
+    natija skript tugagach bitta tranzaksiyada yoziladi.

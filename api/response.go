@@ -114,7 +114,7 @@ var errorCodes = []string{
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large",
+	"query_error", "result_too_large", "jobs_busy", "job_finished",
 }
 
 // classify — Go xatosini (HTTP status, barqaror kod) juftiga aylantiradi;
@@ -168,6 +168,10 @@ func classify(err error) (int, string) {
 	case errors.Is(err, errBaseFileDelete), errors.Is(err, errLockedBaseFile):
 		// B64: qatlam rejimida asos konfiguratsiya himoyalangan.
 		return http.StatusConflict, "config_protected"
+	case errors.Is(err, errJobsBusy):
+		return http.StatusConflict, "jobs_busy"
+	case errors.Is(err, errJobState):
+		return http.StatusConflict, "job_finished"
 	case errors.Is(err, errSchemaNeedsDB):
 		// Konfigurator "Play": sxema o'zgarishi bazani ham o'zgartiradi (migratsiya yo'q).
 		return http.StatusConflict, "schema_db_change"

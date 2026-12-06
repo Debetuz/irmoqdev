@@ -2280,7 +2280,7 @@ function owTabs(kind) {
   if (FORMS_KINDS.includes(kind)) tabs.push(["forms", "cfg.ow_forms"]);
   if (doc) tabs.push(["templates", "cfg.ow_templates"], ["based_on", "cfg.ow_based_on"]);
   if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
-  if (doc || kind === "catalog") tabs.push(["other", "cfg.ow_other"]);
+  if (doc || kind === "catalog" || kind === "processor") tabs.push(["other", "cfg.ow_other"]);
   if (kind === "subsystem") tabs.push(["cmdui", "cfg.ow_cmdui"]);
   tabs.push(["text", "cfg.ow_text"]);
   return tabs;
@@ -2621,7 +2621,7 @@ const PROP_TABS = {
   movements: ["post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline"],
   templates: ["print_forms"],
   based_on: ["based_on"],
-  other: ["order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "hierarchical"],
+  other: ["order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "hierarchical", "background", "timeout"],
 };
 ow.editors = [];
 
@@ -2832,6 +2832,16 @@ function owBasedOn(pane) {
 
 function owOther(pane) {
   owPropTab(pane, "other", (dirty) => {
+    if (ow.kind === "processor") {
+      // Fon ishlovi (2026-12-07): uzoq hisoblash HTTP so'rovini kutmaydi, progress va bekor qilish bilan.
+      const bg = el("input", { type: "checkbox", checked: !!ow.edit.background });
+      const to = el("input", { type: "text", placeholder: "1h", value: ow.edit.timeout || "", disabled: !ow.edit.background, style: "width:8em" });
+      bg.addEventListener("change", () => { ow.edit.background = bg.checked; to.disabled = !bg.checked; if (!bg.checked) { ow.edit.timeout = ""; to.value = ""; } dirty(); });
+      to.addEventListener("input", () => { ow.edit.timeout = to.value.trim(); dirty(); });
+      return [el("label", { class: "rd-check" }, bg, " " + t("cfg.ot_background")),
+        el("div", { class: "rd-row" }, el("span", null, t("cfg.ot_timeout")), to),
+        el("p", { class: "muted" }, t("cfg.ot_background_hint"))];
+    }
     const isDoc = ow.kind === "document";
     // Saralash mumkin bo'lgan turlar (havola va ПВХ - yo'q; qarang metadata/listorder.go orderableType).
     const ORDERABLE = ["string", "int", "decimal", "bool", "timestamp", "enum"];

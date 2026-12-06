@@ -4706,3 +4706,16 @@ Platforma tahlilining 2-bandi (Ibrohim: "barcha bandlarni ketma-ket bajar"). `qu
 turlari ikki tomonda `<Tur>_dt/_ct`) kesimida yig'iladi; jamlanma ishlatilmaydi (u korrespondensiyani saqlamaydi). Test:
 `query/exec_ledger_drcr_test.go` (4 variant, `Turnover` bilan moslik). Avtoto'ldirish (`schema_info.go`, configurator
 `qlVirtualColumns` ledger ustunlari tuzatildi), SI tavsifi, `docs/query_language.md`.
+
+## Fon ishlovi (`background: true`) QURILDI (2026-12-07)
+
+Platforma tahlilining 3-bandi. Qarorlar (savolsiz, eng kichik qaytariladigan variantlar): fon ishi = ishlovning
+xossasi (yangi kind emas); ishlar XOTIRADA (`api/bgjobs.go`, `/api/v1/background`; `/api/v1/jobs` reglament ishlari
+(B28) band bo'lgani uchun alohida yo'l) - jarayon qayta ishga tushsa holat yo'qoladi, natija esa bazada; skript
+bekor qilinadigan kontekst bilan (`ProcessorContext.Ctx/Timeout/Progress`, `businesslogic.ErrCanceled`), natija
+yozilishi boshlangach (`stage: write`) bekor qilish rad etiladi; bir vaqtda 4 ta ish; tugaganda egasiga jonli
+"job" hodisasi. `timeout` faqat `background` bilan (oddiy ishlov 60 s). Konfigurator "Прочее" vkladkasi.
+AGENTS.md 33. **Ehtiyot (shu ishda yuz berdi):** `api/jobs.go` allaqachon bor edi (reglament ishlari) - Write bilan
+ustidan yozilib, git'dan tiklandi; yangi fayl yaratishdan oldin nomi bandligini tekshiring.
+**Hali yo'q:** fon ishlarini diskda saqlash (qayta ishga tushganda davom ettirish), HTTP servis/hisobotni fonda bajarish,
+"Фоновые задания" umumiy ro'yxat sahifasi UI'da (hozir ishlov sahifasida va xabarda).

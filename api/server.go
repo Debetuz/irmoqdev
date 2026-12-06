@@ -35,6 +35,8 @@ type Server struct {
 	onecBulk sync.Mutex
 	// onecJobs - "Синхронизировать всё" fon ishlari (xotirada, oxirgi onecJobsKeep ta).
 	onecJobs onecJobStore
+	// bgJobs - fon ishlari (2026-12-07, bgjobs.go): fon ishlovlari, holati va bekor qilish.
+	bgJobs bgJobStore
 
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
@@ -242,6 +244,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/calc-registers/{name}/recalculate", s.withAuth(s.handleCalcRegisterRecalculate))
 	mux.HandleFunc("POST /api/v1/calc-registers/{name}/evaluate", s.withAuth(s.handleCalcRegisterEvaluate))
 	mux.HandleFunc("POST /api/v1/processors/{name}/run", s.withAuth(s.handleProcessorRun))
+	mux.HandleFunc("GET /api/v1/background", s.withAuth(s.handleBgJobsList))
+	mux.HandleFunc("GET /api/v1/background/{id}", s.withAuth(s.handleBgJobGet))
+	mux.HandleFunc("POST /api/v1/background/{id}/cancel", s.withAuth(s.handleBgJobCancel))
 	mux.HandleFunc("GET /api/v1/repost", s.withAuth(s.handleRepostStatus))
 	mux.HandleFunc("GET /api/v1/history/{kind}/{name}/{id}", s.withAuth(s.handleHistory))
 	mux.HandleFunc("GET /api/v1/history/{kind}/{name}/{id}/versions", s.withAuth(s.handleVersions))
@@ -371,7 +376,8 @@ var indexEndpoints = []string{
 	"GET  /api/v1/calc-registers/{name}/base?from=..&to=..&by=a,b&calculation_types=T1,T2&resources=r",
 	"POST /api/v1/calc-registers/{name}/evaluate",
 	"POST /api/v1/calc-registers/{name}/recalculate   (Перерасчет: prorate turlar uchun tuzatish yozuvlari; faqat admin)",
-	"POST /api/v1/processors/{name}/run",
+	"POST /api/v1/processors/{name}/run  (background: true -> 202 {job})",
+	"GET  /api/v1/background, GET /api/v1/background/{id}, POST /api/v1/background/{id}/cancel",
 	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana va navbat)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}/versions[/{n}]  (history: true - to'liq versiyalar va farqlar)",

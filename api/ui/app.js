@@ -2723,28 +2723,67 @@ async function processorView(name) {
   const out = h("div");
   const run = h("button", { class: "btn primary", type: "submit" }, t("processor.run"));
   const form = h("form", { class: "card" }, slot, formGrid(inputs.map(([f, i]) => [lbl(f), i.el])), h("div", { class: "form-actions" }, run));
+  const showResult = (res) => {
+    state.refs.clear();
+    // 2026-12-07: ishlov hujjat ham yaratadi (documents.X.add) - hujjatlar havola va o'tkazish holati bilan.
+    const docs = (res.items || []).filter((it) => it.document);
+    out.replaceChildren(h("section", { class: "card" },
+      h("h3", null, t("processor.result")),
+      h("p", null, t("processor.created", { n: res.created - docs.length })),
+      docs.length ? h("p", null, t("processor.documents", { n: docs.length, posted: res.posted || 0 })) : null,
+      docs.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+        h("tbody", null, docs.map((d) => h("tr", null,
+          h("td", null, h("a", { href: `#/document/${enc(d.document)}/${enc(d.id)}` }, metaLbl("documents", d.document) + " " + shortId(d.id))),
+          h("td", { class: "small" }, d.posted ? statusBadge(true, false)
+            : d.post_error ? h("span", { class: "badge warn", title: d.post_error }, t("onec.dsync_not_posted") + ": " + d.post_error) : "")))))) : null,
+      (res.log || []).length ? h("pre", { class: "code" }, res.log.join("\n")) : null));
+    toast(res.not_posted ? t("processor.not_posted", { n: res.not_posted }) : t("processor.done"));
+  };
+  // 2026-12-07: fon ishlovi - holat har soniyada so'raladi, "Bekor qilish" ishlayotgan ishni to'xtatadi.
+  let watching = null;
+  const watch = async (id) => {
+    watching = id;
+    const prog = h("div", { class: "onec-all-progress" });
+    const cancel = h("button", { type: "button", class: "btn" }, t("processor.cancel"));
+    cancel.addEventListener("click", () => act(slot, [cancel], async () => { await api("POST", `/api/v1/background/${enc(id)}/cancel`, {}); }));
+    out.replaceChildren(h("section", { class: "card" }, h("h3", null, t("processor.bg_running")), prog, h("div", { class: "form-actions" }, cancel)));
+    for (;;) {
+      if (watching !== id || !document.body.contains(prog)) return;
+      let job;
+      try { job = await api("GET", `/api/v1/background/${enc(id)}`); } catch (err) { setError(slot, err); return; }
+      const frac = job.total ? Math.min(1, job.done / job.total) : 0;
+      prog.replaceChildren(
+        h("div", { class: "onec-all-bar" + (job.total ? "" : " indeterminate") }, h("div", { style: `width:${job.total ? Math.round(frac * 100) : 100}%` })),
+        h("p", { class: "small muted" }, [job.total ? t("processor.bg_progress", { done: job.done, total: job.total }) : (job.done ? String(job.done) : ""),
+          job.stage === "write" ? t("processor.bg_writing") : job.message || ""].filter(Boolean).join(" · ")));
+      cancel.disabled = job.stage === "write";
+      if (job.state === "done") { run.disabled = false; showResult(job.result || {}); return; }
+      if (job.state !== "running") {
+        run.disabled = false;
+        out.replaceChildren(h("div", { class: "alert " + (job.state === "canceled" ? "warn" : "err") },
+          job.state === "canceled" ? t("processor.bg_canceled") : t("processor.bg_failed", { err: job.error || "" })));
+        return;
+      }
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+  };
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [run], async () => {
       const params = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
       const res = await api("POST", `/api/v1/processors/${enc(name)}/run`, { params });
-      state.refs.clear();
-      // 2026-12-07: ishlov hujjat ham yaratadi (documents.X.add) - hujjatlar havola va o'tkazish holati bilan.
-      const docs = (res.items || []).filter((it) => it.document);
-      out.replaceChildren(h("section", { class: "card" },
-        h("h3", null, t("processor.result")),
-        h("p", null, t("processor.created", { n: res.created - docs.length })),
-        docs.length ? h("p", null, t("processor.documents", { n: docs.length, posted: res.posted || 0 })) : null,
-        docs.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
-          h("tbody", null, docs.map((d) => h("tr", null,
-            h("td", null, h("a", { href: `#/document/${enc(d.document)}/${enc(d.id)}` }, metaLbl("documents", d.document) + " " + shortId(d.id))),
-            h("td", { class: "small" }, d.posted ? statusBadge(true, false)
-              : d.post_error ? h("span", { class: "badge warn", title: d.post_error }, t("onec.dsync_not_posted") + ": " + d.post_error) : "")))))) : null,
-        res.log.length ? h("pre", { class: "code" }, res.log.join("\n")) : null));
-      toast(res.not_posted ? t("processor.not_posted", { n: res.not_posted }) : t("processor.done"));
+      if (res.job) { toast(t("processor.bg_started"), "info"); run.disabled = true; watch(res.job); return; }
+      showResult(res);
     });
   });
-  return h("div", null, pageHead(lbl(pr), t("processor.kicker")), form, out);
+  if (pr.background) {
+    // Sahifaga qaytilganda shu ishlovning ishlayotgan fon ishi ko'rsatiladi.
+    api("GET", "/api/v1/background").then((list) => {
+      const cur = (list || []).find((j) => j.kind === "processor" && j.object === name && j.state === "running");
+      if (cur) { run.disabled = true; watch(cur.id); }
+    }).catch(() => {});
+  }
+  return h("div", null, pageHead(lbl(pr), t("processor.kicker")), pr.background ? h("p", { class: "muted small" }, t("processor.bg_hint")) : null, form, out);
 }
 
 // Hisob-kitob registri (2026-10-02): haqiqiy davrlar (siqib chiqarish hisobga olingan) va bazaviy yig'indi.
@@ -7184,6 +7223,14 @@ function liveRetry(signal) {
 function liveDispatch(type, ev) {
   if (type === "notify") {
     toast((ev.from ? ev.from + ": " : "") + ev.message, "info");
+    return;
+  }
+  if (type === "job") {
+    // 2026-12-07: fon ishi tugadi - ishlov sahifasida bo'lmasa xabar.
+    const [kind, name] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+    if (kind === "processor" && name === ev.object) return;
+    const title = metaLbl("processors", ev.object);
+    toast(ev.state === "done" ? t("processor.bg_finished", { name: title }) : ev.state === "canceled" ? t("processor.bg_canceled") : t("processor.bg_failed", { err: title }), ev.state === "done" ? "info" : "err");
     return;
   }
   if (type !== "change" || (ev.client && ev.client === CLIENT_ID)) return;

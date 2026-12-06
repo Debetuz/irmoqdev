@@ -946,6 +946,8 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .onec-all-docs > li { padding: 4px 0; border-bottom: 1px solid var(--border); }
 .onec-all-bar { height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; margin: 8px 0 4px; }
 .onec-all-bar > div { height: 100%; background: var(--accent); transition: width .3s; }
+.onec-all-bar.indeterminate > div { opacity: .45; animation: irmoq-pulse 1.2s ease-in-out infinite alternate; }
+@keyframes irmoq-pulse { from { opacity: .25; } to { opacity: .7; } }
 
 /* O'zgarishlar tarixi - versiyalar (2026-12-07) */
 .versions details.ver { border: 1px solid var(--border); border-radius: 6px; margin: 6px 0; padding: 4px 8px; }

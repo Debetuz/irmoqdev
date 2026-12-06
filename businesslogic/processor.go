@@ -1,8 +1,11 @@
 package businesslogic
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/d5/tengo/v2"
 	"github.com/google/uuid"
@@ -46,6 +49,11 @@ type ProcessorContext struct {
 	Constants map[string]interface{} // 2026-12-01, qarang ScriptContext.Constants
 	Debug     Debugger               // B53, qarang ScriptContext.Debug
 	OneC      OneCReader             // 2026-12-06: `onec.<ulanish>.list/get`; nil - aniq xato
+	// Fon ishi (2026-12-07): Ctx - bekor qilish (nil - bekor qilinmaydi), Timeout - vaqt chegarasi (0 - ScriptTimeout),
+	// Progress - `progress(done, total[, matn])` chaqiruvi (nil - jim e'tiborsiz qoldiriladi).
+	Ctx      context.Context
+	Timeout  time.Duration
+	Progress func(done, total int64, msg string)
 }
 
 // ProcessorResult — ishlov natijasi.
@@ -216,10 +224,19 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if err := s.Add("notify", newNotifyFunction(&result.Notifications)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: notify global'ini qo'shib bo'lmadi: %w", err)
 	}
+	if err := s.Add("progress", newProgressFunction(ctx.Progress)); err != nil {
+		return nil, fmt.Errorf("businesslogic: RunProcessor: progress global'ini qo'shib bo'lmadi: %w", err)
+	}
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if _, err := runScript(nil, s, limit); err != nil {
+	if ctx.Timeout > 0 && ctx.Debug == nil {
+		limit = ctx.Timeout
+	}
+	if _, err := runScript(ctx.Ctx, s, limit); err != nil {
+		if ctx.Ctx != nil && errors.Is(ctx.Ctx.Err(), context.Canceled) {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: %s: %w", ctx.Processor.Name, ErrCanceled)
+		}
 		return nil, fmt.Errorf("businesslogic: RunProcessor: %s: skript ijrosida xato: %w", ctx.Processor.Name, err)
 	}
 	return result, nil
@@ -272,6 +289,53 @@ func (h *processorCatalogHandle) setFunc() tengo.Object {
 			return nil, fmt.Errorf("businesslogic: ishlov %d tadan ortiq elementni o'zgartira olmaydi", processorMaxCreates)
 		}
 		h.result.Updates = append(h.result.Updates, CatalogUpdate{Catalog: h.cat.Name, ID: id.Value, Fields: fields})
+		return tengo.UndefinedValue, nil
+	}}
+}
+
+// ErrCanceled — fon ishi foydalanuvchi tomonidan bekor qilindi (2026-12-07).
+var ErrCanceled = errors.New("bekor qilindi")
+
+// newProgressFunction — `progress(done, total[, matn])`: fon ishining holati (2026-12-07). done/total — butun
+// sonlar (0 <= done, total >= 0; total 0 - noma'lum), matn ixtiyoriy. Oddiy (fon bo'lmagan) ishlovda ham
+// chaqirilishi mumkin — e'tiborsiz qoldiriladi, shuning uchun bir skript ikkala rejimda ishlaydi.
+func newProgressFunction(fn func(done, total int64, msg string)) *tengo.UserFunction {
+	return &tengo.UserFunction{Name: "progress", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) < 2 || len(args) > 3 {
+			return nil, fmt.Errorf("progress(done, total[, matn]) 2 yoki 3 ta argument talab qiladi, berildi %d", len(args))
+		}
+		num := func(i int, what string) (int64, error) {
+			switch v := args[i].(type) {
+			case *tengo.Int:
+				if v.Value < 0 {
+					return 0, fmt.Errorf("progress: %s manfiy bo'lmasligi kerak", what)
+				}
+				return v.Value, nil
+			}
+			return 0, fmt.Errorf("progress: %s butun son bo'lishi kerak, berildi %s", what, args[i].TypeName())
+		}
+		done, err := num(0, "done")
+		if err != nil {
+			return nil, err
+		}
+		total, err := num(1, "total")
+		if err != nil {
+			return nil, err
+		}
+		msg := ""
+		if len(args) == 3 {
+			str, ok := args[2].(*tengo.String)
+			if !ok {
+				return nil, fmt.Errorf("progress: matn satr bo'lishi kerak, berildi %s", args[2].TypeName())
+			}
+			msg = str.Value
+			if len(msg) > 500 {
+				msg = strings.ToValidUTF8(msg[:500], "")
+			}
+		}
+		if fn != nil {
+			fn(done, total, msg)
+		}
 		return tengo.UndefinedValue, nil
 	}}
 }

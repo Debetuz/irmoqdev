@@ -435,6 +435,17 @@ suite without `-race` there and say so in your report.
    path in an API handler or a script - every write path is covered by the
    storage layer. Diffs are computed on read (`api/versions.go`); hidden
    fields are removed from versions too. `irmoq_events` (who did what) stays.
+33. **Long computations run as background jobs, results still commit once
+   (2026-12-07).** A processor with `background: true` (optional `timeout:`,
+   default 1h, max 24h) returns 202 `{job}` from `/processors/{name}/run`; the
+   script runs in its own goroutine with a cancelable context, reports
+   `progress(done, total[, text])`, and its buffer is written in ONE
+   transaction after the script ends (cancel is refused once writing
+   started). Jobs live in memory (`api/bgjobs.go`, `/api/v1/background`),
+   visible to their owner and admins; at most 4 run at once (409
+   `jobs_busy`). Do not make an HTTP handler wait for minutes - make the work
+   a background processor. Scheduled jobs (`/api/v1/jobs`, B28) are a
+   different thing: they call processors on a cron.
 
 ## Workflow discipline
 

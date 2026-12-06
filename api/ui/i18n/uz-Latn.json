@@ -1115,5 +1115,19 @@
   "cfg.ot_post_question": "Ötkazişdan oldin savol",
   "cfg.ot_on_change": "Maydon özgarganda",
   "err.onec_not_configured": "1C bilan ulaniş sozlanmagan",
-  "err.onec_error": "1C xatosi"
+  "err.onec_error": "1C xatosi",
+  "err.jobs_busy": "Fon vazifalari juda köp, bittasi tugaşini kuting",
+  "err.job_finished": "Vazifani bekor qilib bölmaydi",
+  "processor.cancel": "Bekor qiliş",
+  "processor.bg_running": "Fonda bajarilmoqda",
+  "processor.bg_progress": "{done} / {total}",
+  "processor.bg_writing": "Natija yozilmoqda",
+  "processor.bg_canceled": "Fon vazifasi bekor qilindi",
+  "processor.bg_failed": "Fon vazifasida xato: {err}",
+  "processor.bg_started": "Fonda işga tuşirildi",
+  "processor.bg_hint": "Fonda bajariladi: sahifadan çiqib ketiş mumkin, natija şu yerda va xabarda körinadi.",
+  "processor.bg_finished": "Fon vazifasi tugadi: {name}",
+  "cfg.ot_background": "Fonda bajariş (progress, bekor qiliş)",
+  "cfg.ot_timeout": "Vaqt çegarasi (30m, 2h; böş - 1h)",
+  "cfg.ot_background_hint": "Skript holatini progress(done, total, \"matn\") bilan bildiradi. Natija tugagaç bitta tranzaksiyada yoziladi."
 }

@@ -1115,5 +1115,19 @@
   "cfg.ot_post_question": "Ўтказишдан олдин савол",
   "cfg.ot_on_change": "Майдон ўзгарганда",
   "err.onec_not_configured": "1С билан уланиш созланмаган",
-  "err.onec_error": "1С хатоси"
+  "err.onec_error": "1С хатоси",
+  "err.jobs_busy": "Фон вазифалари жуда кўп, биттаси тугашини кутинг",
+  "err.job_finished": "Вазифани бекор қилиб бўлмайди",
+  "processor.cancel": "Бекор қилиш",
+  "processor.bg_running": "Фонда бажарилмоқда",
+  "processor.bg_progress": "{done} / {total}",
+  "processor.bg_writing": "Натижа ёзилмоқда",
+  "processor.bg_canceled": "Фон вазифаси бекор қилинди",
+  "processor.bg_failed": "Фон вазифасида хато: {err}",
+  "processor.bg_started": "Фонда ишга туширилди",
+  "processor.bg_hint": "Фонда бажарилади: саҳифадан чиқиб кетиш мумкин, натижа шу ерда ва хабарда кўринади.",
+  "processor.bg_finished": "Фон вазифаси тугади: {name}",
+  "cfg.ot_background": "Фонда бажариш (прогресс, бекор қилиш)",
+  "cfg.ot_timeout": "Вақт чегараси (масалан 30 дақиқа ёки 2 соат; бўш - 1 соат)",
+  "cfg.ot_background_hint": "Скрипт ҳолатини progress функцияси билан билдиради. Натижа тугагач битта транзакцияда ёзилади."
 }

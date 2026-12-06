@@ -100,6 +100,8 @@ var LangRef = []LangItem{
 	{Name: "log", Kind: "global", Contexts: []string{CtxProcessor, CtxHTTP}, Signature: "log(значение, ...)",
 		Doc: doc("Сообщение в результат обработки (журнал).", "Ишлов натижасига хабар (журнал).")},
 
+	{Name: "progress", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "progress(выполнено, всего[, \"текст\"])",
+		Doc: doc("Ход фоновой обработки (background: true): полоса прогресса у пользователя; в обычной обработке игнорируется.", "Фон ишловининг ҳолати (background: true): фойдаланувчида прогресс чизиғи; оддий ишловда эътиборсиз қолдирилади.")},
 	{Name: "notify", Kind: "global", Contexts: []string{CtxPosting, CtxProcessor, CtxHTTP}, Signature: "notify(кому, \"текст\")",
 		Doc: doc("Уведомление в браузер (кому: логин, \"role:Имя\" или \"*\" - все в сети); отправляется после успешного завершения действия.", "Браузерга билдиришнома (кимга: логин, \"role:Ном\" ёки \"*\" - ҳамма онлайн); амал муваффақиятли тугагач юборилади.")},
 	// --- HTTP servis ---

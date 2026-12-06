@@ -25,6 +25,8 @@ var objectPropKeys = map[string][]string{
 	"document": {"numbering", "post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline",
 		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period"},
 	"catalog": {"order_by", "indexes", "before_write", "hierarchical"},
+	// Fon ishlovi (2026-12-07): background, timeout.
+	"processor": {"background", "timeout"},
 	// "Командный интерфейс" vkladkasi (2026-12-07): bo'lim tarkibi, guruhlar, important, hide_create.
 	"subsystem": {"groups", "important", "hide_create"},
 }
