@@ -35,6 +35,8 @@ type Server struct {
 	onecBulk sync.Mutex
 	// onecJobs - "Синхронизировать всё" fon ishlari (xotirada, oxirgi onecJobsKeep ta).
 	onecJobs onecJobStore
+	// approvalMu - kelishuv holatini o'qish-o'zgartirish-yozish ketma-ketligi (2026-12-07, approval.go).
+	approvalMu sync.Mutex
 	// bgJobs - fon ishlari (2026-12-07, bgjobs.go): fon ishlovlari, holati va bekor qilish.
 	bgJobs bgJobStore
 
@@ -154,6 +156,10 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/documents/{name}/onec-sync", s.withAuth(s.handleDocumentOneCSync)) // 2026-12-07, 5-bosqich
 	mux.HandleFunc("POST /api/v1/documents/{name}/on-change", s.withAuth(s.handleDocumentOnChange))
 	mux.HandleFunc("POST /api/v1/documents/{name}/compute", s.withAuth(s.handleDocumentCompute))
+	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/approval", s.withAuth(s.handleApprovalGet))
+	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/approval/submit", s.withAuth(s.handleApprovalSubmit))
+	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/approval/decide", s.withAuth(s.handleApprovalDecide))
+	mux.HandleFunc("GET /api/v1/approvals", s.withAuth(s.handleApprovalsMine))
 	mux.HandleFunc("GET /api/v1/constants", s.withAuth(s.handleConstantsGet))
 	mux.HandleFunc("GET /api/v1/settings/lock-date", s.withAuth(s.handleLockDateGet))
 	mux.HandleFunc("GET /api/v1/settings/user/{scope}/{name}", s.withAuth(s.handleUserSettingGet))
@@ -379,6 +385,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/calc-registers/{name}/recalculate   (Перерасчет: prorate turlar uchun tuzatish yozuvlari; faqat admin)",
 	"POST /api/v1/processors/{name}/run  (background: true -> 202 {job})",
 	"GET  /api/v1/background, GET /api/v1/background/{id}, POST /api/v1/background/{id}/cancel",
+	"GET  /api/v1/documents/{name}/{id}/approval, POST .../approval/submit, POST .../approval/decide {decision, comment}; GET /api/v1/approvals",
 	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana va navbat)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}/versions[/{n}]  (history: true - to'liq versiyalar va farqlar)",

@@ -152,6 +152,7 @@ type rawDocument struct {
 	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
 	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
 	StateRoute        *rawStateRoute               `yaml:"state_route"`   // bosqichlar marshruti (B71), qarang stateroute.go
+	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
 	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
 	Form              *rawForm                     `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
 	PrintForms        []rawPrintForm               `yaml:"print_forms"`   // bosma shakllar (2026-09-18), qarang printform.go
@@ -1455,6 +1456,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	}
 	d.StateSynonyms = parseValueSynonyms(el, "state_synonyms", "Document."+rd.Name, "holat", rd.StateSynonyms, d.States)
 	d.StateRoute = parseStateRoute(el, rd.Name, rd.StateRoute, d.States)
+	d.Approval = parseApproval(el, rd.Name, rd.Approval)
 
 	d.PostRegisters = dedupStrings(el, "post_registers", "Document."+rd.Name, rd.PostRegisters)
 	d.PostLedgers = dedupStrings(el, "post_ledgers", "Document."+rd.Name, rd.PostLedgers)
@@ -2393,6 +2395,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	}
 
 	linkStateRoutes(el, reg, fileOf)
+	linkApprovals(el, reg, fileOf)
 
 	for _, name := range sortedKeys(reg.Roles) {
 		linkRole(el.withFile(fileOf["Role."+name]), reg, reg.Roles[name])

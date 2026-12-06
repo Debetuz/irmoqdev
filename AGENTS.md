@@ -462,6 +462,19 @@ suite without `-race` there and say so in your report.
    read-only are UI-only. `POST /documents/{name}/compute` returns live
    values for the form and saves nothing. Do not add a second calculation
    path in Tengo for the same field.
+35. **Approval is a declarative route on the document (2026-12-07).**
+   `approval: {require_for_post, steps: [{name, role, when}]}` in a document
+   YAML (`metadata/approval.go`; roles are checked at Link, `when` uses the
+   same conditions as `visible_when` plus `gt/gte/lt/lte` for numbers).
+   State lives in `irmoq_settings` (`approval/<Doc>/<id>`), every action in
+   `irmoq_events`; all writes go through `api/approval.go` under
+   `approvalMu`. Steps are sequential; a step whose `when` fails is skipped
+   at submit. A save that changes the content (header or rows) cancels a
+   pending or approved approval; an unchanged save keeps it. With
+   `require_for_post: true` every post path (form, REST, external sync)
+   calls `approvalGate` (409 `approval_required`) - a new post path must
+   call it too. Approval is not a stage (`states`/`state_route`): it does
+   not change `state`.
 
 ## Workflow discipline
 

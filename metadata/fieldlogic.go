@@ -38,6 +38,11 @@ const (
 	CondNotEquals = "not_equals"
 	CondIn        = "in"
 	CondEmpty     = "empty" // qiymat bo'sh (Values[0] == "true") yoki to'ldirilgan ("false")
+	// Taqqoslash (2026-12-07, kelishuv chegaralari: summa >= 1 000 000) - faqat son maydonlar.
+	CondGt  = "gt"
+	CondGte = "gte"
+	CondLt  = "lt"
+	CondLte = "lte"
 )
 
 // FieldCondition — bitta shart.
@@ -53,6 +58,10 @@ type rawFieldCondition struct {
 	NotEquals any    `yaml:"not_equals"`
 	In        []any  `yaml:"in"`
 	Empty     *bool  `yaml:"empty"`
+	Gt        any    `yaml:"gt"`
+	Gte       any    `yaml:"gte"`
+	Lt        any    `yaml:"lt"`
+	Lte       any    `yaml:"lte"`
 }
 
 func scalarString(v any) (string, bool) {
@@ -115,11 +124,26 @@ func parseConditions(el errorList, path string, raw []rawFieldCondition) []Field
 			c.Op = CondEmpty
 			c.Values = []string{strconv.FormatBool(*rc.Empty)}
 		}
+		for _, cmp := range []struct {
+			op string
+			v  any
+		}{{CondGt, rc.Gt}, {CondGte, rc.Gte}, {CondLt, rc.Lt}, {CondLte, rc.Lte}} {
+			if cmp.v == nil {
+				continue
+			}
+			n++
+			c.Op = cmp.op
+			s, ok := scalarString(cmp.v)
+			if _, err := decimal.NewFromString(s); !ok || err != nil {
+				el.addf(p+"."+cmp.op, "qiymat son bo'lishi kerak")
+			}
+			c.Values = []string{s}
+		}
 		if rc.Field == "" || !identRe.MatchString(rc.Field) {
 			el.addf(p+".field", "field (shu obyekt maydoni) majburiy va identifikator bo'lishi kerak")
 		}
 		if n != 1 {
-			el.addf(p, "shartda equals, not_equals, in, empty dan AYNAN bittasi bo'lishi kerak")
+			el.addf(p, "shartda equals, not_equals, in, empty, gt, gte, lt, lte dan AYNAN bittasi bo'lishi kerak")
 		}
 		out = append(out, c)
 	}
@@ -175,23 +199,10 @@ func checkFieldLogic(el errorList, reg *SchemaRegistry, fileOf map[string]string
 			for j, c := range set.conds {
 				cp := fmt.Sprintf("%s[%d].%s[%d]", path, i, set.key, j)
 				g, ok := byName[strings.ToLower(c.Field)]
-				switch {
-				case !ok:
+				if !ok {
 					fel.addf(cp+".field", "%s: %q - shu obyektning boshqa maydoni bo'lishi kerak", obj, c.Field)
-				case !condFieldOK(g):
-					fel.addf(cp+".field", "%s: %q shartda ishlatilmaydi (turi: %s)", obj, c.Field, g.Type)
-				case g.Type == TypeEnum && c.Op != CondEmpty:
-					for _, v := range c.Values {
-						if !containsString(g.Values, v) {
-							fel.addf(cp, "%s: %q enum qiymatlarida %q yo'q", obj, c.Field, v)
-						}
-					}
-				case g.Type == TypeBool && (c.Op == CondEquals || c.Op == CondNotEquals || c.Op == CondIn):
-					for _, v := range c.Values {
-						if v != "true" && v != "false" {
-							fel.addf(cp, "%s: %q - bool, qiymat true yoki false", obj, c.Field)
-						}
-					}
+				} else if msg := condFieldProblem(g, c); msg != "" {
+					fel.addf(cp, "%s: %s", obj, msg)
 				}
 			}
 		}
@@ -319,6 +330,33 @@ func checkFieldLogic(el errorList, reg *SchemaRegistry, fileOf map[string]string
 	}
 }
 
+// condFieldProblem — shart maydon turiga mosmi (bo'sh - mos).
+func condFieldProblem(g FieldDef, c FieldCondition) string {
+	switch {
+	case !condFieldOK(g):
+		return fmt.Sprintf("%q shartda ishlatilmaydi (turi: %s)", c.Field, g.Type)
+	case isCompareOp(c.Op) && !numericField(g):
+		return fmt.Sprintf("%q: %s faqat son maydon uchun", c.Field, c.Op)
+	case g.Type == TypeEnum && c.Op != CondEmpty:
+		for _, v := range c.Values {
+			if !containsString(g.Values, v) {
+				return fmt.Sprintf("%q enum qiymatlarida %q yo'q", c.Field, v)
+			}
+		}
+	case g.Type == TypeBool && (c.Op == CondEquals || c.Op == CondNotEquals || c.Op == CondIn):
+		for _, v := range c.Values {
+			if v != "true" && v != "false" {
+				return fmt.Sprintf("%q - bool, qiymat true yoki false", c.Field)
+			}
+		}
+	}
+	return ""
+}
+
+func isCompareOp(op string) bool {
+	return op == CondGt || op == CondGte || op == CondLt || op == CondLte
+}
+
 func containsString(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
@@ -394,6 +432,26 @@ func (c FieldCondition) Match(values map[string]any, fields []FieldDef) bool {
 	case CondEmpty:
 		empty := s == "" || (f.Type == TypeBool && s == "false")
 		return empty == (c.Values[0] == "true")
+	case CondGt, CondGte, CondLt, CondLte:
+		a, err1 := decimal.NewFromString(s)
+		if s == "" {
+			a, err1 = decimal.Zero, nil // bo'sh son - nol
+		}
+		b, err2 := decimal.NewFromString(c.Values[0])
+		if err1 != nil || err2 != nil {
+			return false
+		}
+		k := a.Cmp(b)
+		switch c.Op {
+		case CondGt:
+			return k > 0
+		case CondGte:
+			return k >= 0
+		case CondLt:
+			return k < 0
+		default:
+			return k <= 0
+		}
 	}
 	return false
 }

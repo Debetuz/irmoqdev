@@ -28,6 +28,15 @@ Yangi:
   bo'lmaydi). Bir vaqtda 4 tagacha ish (`409 jobs_busy`). Ishlov sahifasida progress chizig'i va "Bekor qilish",
   sahifadan chiqib ketilsa tugaganda xabar keladi. Konfigurator: ishlovning "Прочее" vkladkasi. Reglament ishi
   fon ishlovini ham o'z vaqt chegarasi bilan bajaradi.
+- Kelishuv (согласование): hujjat YAML'ida `approval: {require_for_post: true, steps: [{name, role, when}]}`.
+  Qadamlar ketma-ket, har birini ko'rsatilgan rol kelishadi; `when` sharti (`equals`, `in`, `empty`, sonlar
+  uchun `gt/gte/lt/lte`) bajarilmagan qadam yuborishda o'tkazib yuboriladi (masalan "1000 dan katta bo'lsa -
+  moliya bo'limi"). `GET /documents/{name}/{id}/approval`, `POST .../approval/submit`, `POST .../approval/decide`
+  `{decision: approve|reject, comment}`, `GET /api/v1/approvals` - menga kelganlar. `require_for_post: true`
+  bo'lsa kelishilmagan hujjat hech qaysi yo'l bilan o'tkazilmaydi (409 `approval_required`); mazmun o'zgargan
+  saqlash kelishuvni bekor qiladi (o'zgarishsiz saqlash - yo'q). Har amal hujjat tarixida; kelishuvchiga va
+  natijada yuboruvchiga jonli xabar. Formada "Согласование" kartasi, "Система" menyusida "Согласования".
+  Shartlarda (`visible_when` va boshqalar) ham endi `gt/gte/lt/lte`.
 
 ## 0.22.0 (2026-12-07)
 

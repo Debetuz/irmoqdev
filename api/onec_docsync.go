@@ -510,6 +510,9 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	if err != nil {
 		return time.Time{}, err
 	}
+	if err := s.approvalGate(ctx, doc, id); err != nil { // kelishuv (2026-12-07)
+		return time.Time{}, err
+	}
 	period, _ := header.Fields[metadata.DocumentDateColumn].(time.Time)
 	if period.IsZero() {
 		return time.Time{}, fmt.Errorf("hujjat sanasi yo'q")

@@ -206,6 +206,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"states":              nonNil(d.States),
 			"state_synonyms":      valueSynJSON(d.StateSynonyms),
 			"state_route":         stateRouteJSON(d.StateRoute),
+			"approval":            approvalMetaJSON(d.Approval),
 			"post_registers":      nonNil(d.PostRegisters),
 			"post_ledgers":        nonNil(d.PostLedgers),
 			"post_info_registers": nonNil(d.PostInfoRegisters),

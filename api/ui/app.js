@@ -3168,8 +3168,23 @@ function condMatch(c, values, fields) {
     case "not_equals": return !eq(c.values[0]);
     case "in": return c.values.some(eq);
     case "empty": return (s === "" || (f.type === "bool" && s === "false")) === (c.values[0] === "true");
+    case "gt": case "gte": case "lt": case "lte": {
+      const v = s === "" ? "0" : normNum(s);
+      if (!num.test(v) || !num.test(c.values[0])) return false;
+      const r = cmpDecStr(v, c.values[0]);
+      return c.op === "gt" ? r > 0 : c.op === "gte" ? r >= 0 : c.op === "lt" ? r < 0 : r <= 0;
+    }
   }
   return false;
+}
+// cmpDecStr — ikki o'nlik matnni float'siz solishtiradi (-1, 0, 1).
+function cmpDecStr(a, b) {
+  const split = (x) => { const neg = x.startsWith("-"); const [i, f = ""] = x.replace(/^-/, "").split("."); return { neg, i, f }; };
+  const A = split(a), B = split(b);
+  const n = Math.max(A.f.length, B.f.length);
+  const big = (x) => BigInt((x.neg ? "-" : "") + (x.i || "0") + x.f.padEnd(n, "0"));
+  const d = big(A) - big(B);
+  return d > 0n ? 1 : d < 0n ? -1 : 0;
 }
 function condsMet(conds, values, fields) { return (conds || []).every((c) => condMatch(c, values, fields)); }
 
@@ -4427,7 +4442,7 @@ async function documentForm(name, id) {
     let current = data.header.state || doc.states[0];
     const box = h("div", { class: "actions-bar card stage-bar" });
     const draw = () => {
-      box.replaceChildren(h("b", null, t("doc.col_stage") + ": "), stageSelect(), doc.state_route ? routeDiagram(doc, current) : null);
+      box.replaceChildren(...[h("b", null, t("doc.col_stage") + ": "), stageSelect(), doc.state_route ? routeDiagram(doc, current) : null].filter(Boolean));
     };
     const stageSelect = () => {
       const route = doc.state_route;
@@ -4462,6 +4477,7 @@ async function documentForm(name, id) {
     draw();
     stageEl = box;
   }
+  const approvalEl = id && doc.approval ? approvalBox(doc, name, id, posted || deleted) : null;
 
   const effects = posted ? await documentEffects(doc, id) : null;
   // Tugmalar paneli joyi (2026-12-06, app.yaml `ui.form_actions`): bottom - pastda, top - tepada, both - ikkalasida.
@@ -4489,6 +4505,7 @@ async function documentForm(name, id) {
     onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
     topBar,
     stageEl,
+    approvalEl,
     h("div", { class: "card doc-date-bar" },
       data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
       h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
@@ -6237,12 +6254,98 @@ async function stagesView() {
   return h("div", null, parts);
 }
 
+// Kelishuv (2026-12-07): hujjat formasidagi karta - holat, qadamlar (kim, qachon, izoh), yuborish va qaror tugmalari.
+// Jonli "approval" hodisasi kelsa karta qayta chiziladi.
+function approvalBox(doc, name, id, closed) {
+  const box = h("div", { class: "card approval-card" }, h("span", { class: "muted" }, t("common.loading")));
+  const stepLbl = (sp) => valLbl(Object.fromEntries((doc.approval.steps || []).map((x) => [x.name, x.synonyms])), sp.name);
+  const decide = async (decision) => {
+    const comment = window.prompt(decision === "reject" ? t("approval.reject_prompt") : t("approval.comment_prompt"), "");
+    if (comment === null) return;
+    try {
+      await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/approval/decide`, { decision, comment });
+      toast(decision === "reject" ? t("approval.rejected_toast") : t("approval.approved_toast"));
+    } catch (err) { toast(err.message, "err"); }
+    load();
+  };
+  const draw = (st) => {
+    const status = st.status || "none";
+    const badge = h("span", { class: "badge " + ({ approved: "ok", rejected: "danger", pending: "warn" }[status] || "") }, t("approval.status_" + status));
+    const btns = [];
+    if (st.can_submit && !closed) {
+      btns.push(h("button", { type: "button", class: "btn primary", onclick: async () => {
+        try {
+          await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/approval/submit`, {});
+          toast(t("approval.submitted_toast"));
+        } catch (err) { toast(err.message, "err"); }
+        load();
+      } }, st.status === "rejected" ? t("approval.resubmit") : t("approval.submit")));
+    }
+    if (st.can_decide) {
+      btns.push(h("button", { type: "button", class: "btn primary", onclick: () => decide("approve") }, t("approval.approve")));
+      btns.push(h("button", { type: "button", class: "btn danger", onclick: () => decide("reject") }, t("approval.reject")));
+    }
+    const rows = (st.steps || []).map((sp) => h("tr", { class: "approval-" + sp.state },
+      h("td", null, stepLbl(sp)),
+      h("td", { class: "muted" }, sp.role),
+      h("td", null, t("approval.step_" + sp.state)),
+      h("td", null, sp.user || ""),
+      h("td", null, sp.at ? localTime(sp.at) : ""),
+      h("td", null, sp.comment || "")));
+    box.replaceChildren(...[
+      h("div", { class: "approval-head" }, h("b", null, t("approval.title") + ": "), badge,
+        st.round > 1 ? h("span", { class: "muted" }, " " + t("approval.round", { n: st.round })) : null,
+        st.submitted_by ? h("span", { class: "muted" }, " " + t("approval.submitted_by", { user: st.submitted_by })) : null,
+        ...btns),
+      st.require_for_post && st.status !== "approved" ? h("p", { class: "muted" }, t("approval.required_note")) : null,
+      rows.length ? h("table", { class: "grid" },
+        h("thead", null, h("tr", null, h("th", null, t("approval.col_step")), h("th", null, t("approval.col_role")), h("th", null, t("approval.col_state")),
+          h("th", null, t("approval.col_user")), h("th", null, t("approval.col_at")), h("th", null, t("approval.col_comment")))),
+        h("tbody", null, rows)) : null].filter(Boolean));
+  };
+  const load = () => api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}/approval`).then(draw).catch((err) => box.replaceChildren(errorBox(err)));
+  const onLive = (e) => {
+    if (!box.isConnected) { window.removeEventListener("irmoq-approval", onLive); return; }
+    if (e.detail.document === name && e.detail.id === id) load();
+  };
+  window.addEventListener("irmoq-approval", onLive);
+  load();
+  return box;
+}
+
+async function approvalsView() {
+  const items = await api("GET", "/api/v1/approvals");
+  const parts = [pageHead(t("approvals.title"), t("approvals.subtitle"))];
+  if (!items.length) {
+    parts.push(h("div", { class: "card muted" }, t("approvals.none")));
+    return h("div", null, parts);
+  }
+  const docOf = (n) => (state.meta.documents || []).find((d) => d.name === n) || { name: n };
+  const stepOf = (it) => {
+    const d = docOf(it.document);
+    const sp = ((d.approval || {}).steps || []).find((x) => x.name === it.step);
+    return sp ? valLbl({ [sp.name]: sp.synonyms }, sp.name) : it.step;
+  };
+  parts.push(h("div", { class: "card" }, h("table", { class: "grid" },
+    h("thead", null, h("tr", null, h("th", null, t("common.document")), h("th", null, t("doc.col_number")), h("th", null, t("doc.col_date")),
+      h("th", null, t("approval.col_step")), h("th", null, t("approvals.col_from")), h("th", null, t("approvals.col_since")))),
+    h("tbody", null, items.map((it) => h("tr", null,
+      h("td", null, lbl(docOf(it.document))),
+      h("td", null, h("a", { href: `#/document/${enc(it.document)}/${enc(it.id)}` }, it.number || "…" + shortId(it.id))),
+      h("td", null, it.date ? wall(it.date) : ""),
+      h("td", null, stepOf(it)),
+      h("td", null, it.submitted_by || ""),
+      h("td", null, it.submitted_at ? localTime(it.submitted_at) : "")))))));
+  return h("div", null, parts);
+}
+
 function systemLinks() {
   const me = state.meta.me || {};
   const out = [];
   if (me.query !== false) out.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
   if ((state.meta.constants || []).length) out.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
   if ((state.meta.documents || []).some((d) => d.state_route)) out.push(h("a", { href: "#/stages", "data-key": "stages/undefined" }, t("nav.stages")));
+  if ((state.meta.documents || []).some((d) => d.approval)) out.push(h("a", { href: "#/approvals", "data-key": "approvals/undefined" }, t("nav.approvals")));
   if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
   if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
   if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
@@ -6487,6 +6590,7 @@ function buildNav() {
       }
     }
     if ((state.meta.constants || []).length) links.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
+    if ((state.meta.documents || []).some((d) => d.approval)) links.push(h("a", { href: "#/approvals", "data-key": "approvals/undefined" }, t("nav.approvals")));
     if (me.admin) links.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
     if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
     if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
@@ -7026,6 +7130,7 @@ async function render() {
       case "jobs": view = await jobsView(name); break;
       case "bugreport": view = await bugReportView(); break;
       case "stages": view = await stagesView(); break;
+      case "approvals": view = await approvalsView(); break;
       case "account": view = accountView(); break;
       case "print": view = await printView(name, id, extra); break;
       default: throw new Error(t("common.page_not_found"));
@@ -7337,6 +7442,16 @@ function liveRetry(signal) {
 }
 
 function liveDispatch(type, ev) {
+  if (type === "approval") {
+    // Kelishuv: joriy qadam roliga so'rov, yuboruvchiga natija. Ochiq forma kartasi o'zi yangilanadi.
+    window.dispatchEvent(new CustomEvent("irmoq-approval", { detail: ev }));
+    const [kind, name, id] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+    if (kind === "approvals") liveScheduleRefresh();
+    if (kind === "document" && name === ev.document && id === ev.id) return;
+    const docName = metaLbl("documents", ev.document);
+    toast(ev.status === "pending" ? t("approval.request_toast", { doc: docName }) : ev.status === "approved" ? t("approval.done_approved", { doc: docName }) : t("approval.done_rejected", { doc: docName }), ev.status === "rejected" ? "err" : "info");
+    return;
+  }
   if (type === "notify") {
     toast((ev.from ? ev.from + ": " : "") + ev.message, "info");
     return;

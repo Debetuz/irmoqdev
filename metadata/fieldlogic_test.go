@@ -93,3 +93,24 @@ func TestFieldLogic_Errors(t *testing.T) {
 		t.Errorf("registr: %v", err)
 	}
 }
+
+func TestFieldCondition_Compare(t *testing.T) {
+	fields := []FieldDef{{Name: "amount", Type: TypeDecimal, Precision: 15, Scale: 2}}
+	cases := []struct {
+		op   string
+		v    any
+		want bool
+	}{
+		{"gte", "1000.00", true}, {"gte", "999.99", false}, {"gt", "1000", false}, {"gt", "1000.01", true},
+		{"lt", "-5", true}, {"lte", "1000.0", true}, {"lt", nil, true}, {"gte", "", false},
+	}
+	for _, c := range cases {
+		cond := FieldCondition{Field: "amount", Op: c.op, Values: []string{"1000"}}
+		if c.op == "lt" && c.v == "-5" || c.op == "lt" && c.v == nil {
+			cond.Values = []string{"0.5"}
+		}
+		if got := cond.Match(map[string]any{"amount": c.v}, fields); got != c.want {
+			t.Errorf("%s %v: %v, kutilgan %v", c.op, c.v, got, c.want)
+		}
+	}
+}

@@ -493,6 +493,8 @@ type DocumentDef struct {
 	StateSynonyms map[string]LocalizedString
 	// StateRoute — bosqichlar marshruti (B71): ruxsat etilgan o'tishlar, rollar, muddat; nil - grafsiz (har qanday bosqich).
 	StateRoute *StateRoute
+	// Approval — kelishuv (2026-12-07, qarang approval.go); nil - kelishuvsiz.
+	Approval *ApprovalDef
 
 	// TabularOrder — tabel qismlarining deterministik (alifbo) tartibi.
 	// Map bo'yicha iteratsiya Go'da tasodifiy bo'lgani uchun DDL generatsiyasi,

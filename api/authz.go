@@ -32,7 +32,7 @@ func needFor(r *http.Request) routeNeed {
 	endsWith := func(suffix string) bool { return strings.HasSuffix(pat, suffix) }
 
 	switch first {
-	case "", "schema", "metadata", "storage", "auth", "openapi.json", "support", "events", "background": // events: har hodisa o'qish huquqi bo'yicha filtrlanadi (live.go); background: faqat o'z fon ishlari (bgjobs.go)
+	case "", "schema", "metadata", "storage", "auth", "openapi.json", "support", "events", "background", "approvals": // events: har hodisa o'qish huquqi bo'yicha filtrlanadi (live.go); background: faqat o'z fon ishlari (bgjobs.go)
 		return routeNeed{open: true}
 	case "settings":
 		if len(seg) > 1 && seg[1] == "user" {
@@ -71,6 +71,8 @@ func needFor(r *http.Request) routeNeed {
 		switch {
 		case endsWith("/unpost-log"):
 			return routeNeed{} // o'chirilgan harakatlar izi - faqat admin (yashirin maydon va RLS'ni chetlab o'tadi)
+		case endsWith("/approval/decide"):
+			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionRead} // rol handler'da (approval.go)
 		case endsWith("/post"), endsWith("/unpost"):
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionPost}
 		case get:

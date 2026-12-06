@@ -964,3 +964,9 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 /* Forma mantig'i (2026-12-07): shartli majburiy yorliq va hisoblanadigan maydon */
 label.req::after { content: " *"; color: var(--danger); }
 [data-formula] input, input[data-formula] { font-style: italic; }
+
+/* Kelishuv kartasi (2026-12-07) */
+.approval-card .approval-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.approval-card .approval-head .btn:first-of-type { margin-left: auto; }
+.approval-card tr.approval-skipped td { color: var(--muted); }
+.approval-card tr.approval-rejected td { color: var(--err-text); }

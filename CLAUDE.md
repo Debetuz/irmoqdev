@@ -4733,3 +4733,17 @@ Boshqa obyektlarda bu kalitlar - sxema xatosi. AGENTS.md 34.
 yakunlanmagan ish olib borgani (yig'ish buzilgan) sabab 4-band `../irmoqdev-f4` worktree'da (`f4` shoxcha) qilindi.
 **Hali yo'q:** tabel ustunlarida shartlar, ma'lumotnoma maydonlarida formula, ifodada matn/sana funksiyalari,
 shartli formatlash (rang) forma maydonlarida.
+
+## Kelishuv (`approval:`) QURILDI (2026-12-07)
+
+Platforma tahlilining 5-bandi. Qarorlar (savolsiz): kelishuv - hujjatning xossasi (yangi kind emas, `state_route`dan
+alohida: bosqich `state`ni o'zgartirmaydi); holat `irmoq_settings` (`approval/<Hujjat>/<id>` -> JSON) - sxema DDL'i va
+saqlash formati o'zgarmaydi; tarix `irmoq_events` (`approval_submit/approve/reject/reset`). Qadamlar ketma-ket,
+`when` (shartlar, endi `gt/gte/lt/lte` ham) yuborishda baholanadi. `require_for_post` - `approvalGate` forma/REST
+va tashqi sinxronlash o'tkazishida. Tahrir: `approvalSnapshot` (sarlavha + qatorlar, version/updated_at'siz) farq
+qilsa bekor - brauzer sinovida "Сохранить и провести" o'zgarishsiz saqlab kelishuvni o'chirib qo'ygani topilib tuzatildi.
+Jonli "approval" hodisasi (joriy qadam roliga / yuboruvchiga). UI: formada karta, `#/approvals`. AGENTS.md 35.
+Yon tuzatish: bosqich panelida marshrut bo'lmaganda "null" yozuvi chiqardi.
+**Hali yo'q:** parallel qadamlar (bir nechtasidan biri/hammasi), muddat va eslatma, qadamni boshqa foydalanuvchiga
+topshirish, kelishuv tarixini davralar bo'yicha saqlash (hozir faqat oxirgi davra + irmoq_events), ishlov skriptidan
+`documents.X.add(..., post: true)` kelishuvni chetlab o'tmaydi (o'tkazish rad etiladi - qoralama qoladi).

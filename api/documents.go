@@ -490,9 +490,13 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	before := s.approvalSnapshot(r.Context(), doc, id)
 	if err := document.Update(r.Context(), s.Store, doc, id, header, sections); err != nil {
 		writeError(w, err)
 		return
+	}
+	if before != s.approvalSnapshot(r.Context(), doc, id) {
+		s.resetApprovalOnEdit(r.Context(), doc, id, principalName(r)) // kelishilgan mazmun o'zgardi (2026-12-07)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -550,6 +554,10 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 
 	header, sections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.approvalGate(r.Context(), doc, id); err != nil { // kelishuv (2026-12-07)
 		writeError(w, err)
 		return
 	}

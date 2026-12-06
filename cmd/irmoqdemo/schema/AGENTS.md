@@ -491,3 +491,17 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
 
     Formula faqat arifmetika (`+ - * /`, `round(x, 2)`, `abs`, `min`, `max`, sarlavhada `sum(qism.ustun)`);
     murojaat faqat OLDIN yozilgan maydonga. Qiymatni dastur o'zi hisoblaydi - foydalanuvchi o'zgartira olmaydi.
+
+22. **Kelishuv (согласование, IRMOQ keyingi versiya).** Hujjatni o'tkazishdan oldin rahbar (va kerak bo'lsa
+    boshqalar) kelishishi kerak bo'lsa:
+
+    ```yaml
+    approval:
+      require_for_post: true
+      steps:
+        - {name: head, role: Manager, synonyms: {ru: "Руководитель"}}
+        - {name: finance, role: Finance, when: [{field: amount, gte: "1000"}]}
+    ```
+
+    Rol `roles/` papkasida bo'lishi shart. Qadamlar tartib bilan; `when` bajarilmasa qadam o'tkazib yuboriladi.
+    Hujjat mazmuni o'zgartirilsa kelishuv qaytadan kerak bo'ladi.
