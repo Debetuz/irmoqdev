@@ -29,6 +29,7 @@ type rawField struct {
 	Synonyms  map[string]string `yaml:"synonyms"`
 	Type      string            `yaml:"type"`
 	Ref       string            `yaml:"ref"`
+	Refs      []string          `yaml:"refs"`
 	Length    int               `yaml:"length"`
 	Precision int               `yaml:"precision"`
 	Scale     int               `yaml:"scale"`
@@ -923,6 +924,16 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			if _, err := fs.Stat(fsys, path.Join(root, p.v)); err != nil {
 				el.withFile(fileOf["App.app"]).addf(p.field, "App: %s fayli topilmadi: %s", p.field, p.v)
 			}
+		}
+		// P9: konfiguratsiya ma'lumot migratsiya skriptlarini o'qish.
+		for i := range reg.App.Migrations {
+			m := &reg.App.Migrations[i]
+			b, err := fs.ReadFile(fsys, path.Join(root, m.Script))
+			if err != nil {
+				el.withFile(fileOf["App.app"]).addf(fmt.Sprintf("migrations[%d].script", i), "App: migratsiya skripti o'qilmadi (%s): %v", m.Script, err)
+				continue
+			}
+			m.Source = string(b)
 		}
 	}
 	// Excel blanklar (B30): fayl o'qiladi, o'rinbosarlari tekshiriladi.
@@ -1980,6 +1991,7 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 			Name:            rf.Name,
 			ID:              rf.ID,
 			RefTarget:       rf.Ref,
+			Refs:            rf.Refs,
 			Length:          rf.Length,
 			Precision:       rf.Precision,
 			Scale:           rf.Scale,
@@ -2087,11 +2099,17 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 
 // validateFieldShape — tipga mos kelmaydigan atributlarni ushlaydi.
 func validateFieldShape(el errorList, p string, f FieldDef) {
-	if f.Type == TypeRef && f.RefTarget == "" {
-		el.addf(p+".ref", "type: ref uchun ref majburiy (masalan \"Catalog.Items\")")
+	if f.Type == TypeRef && f.RefTarget == "" && len(f.Refs) == 0 {
+		el.addf(p+".ref", "type: ref uchun ref majburiy (masalan \"Catalog.Items\" yoki \"Document.*\")")
+	}
+	if f.Type == TypeRef && f.RefTarget != "" && len(f.Refs) > 0 {
+		el.addf(p+".refs", "ref va refs bir vaqtda berilmaydi")
 	}
 	if f.Type != TypeRef && f.RefTarget != "" {
 		el.addf(p+".ref", "ref faqat type: ref uchun beriladi (tip: %s)", f.Type)
+	}
+	if f.Type != TypeRef && len(f.Refs) > 0 {
+		el.addf(p+".refs", "refs faqat type: ref uchun beriladi (tip: %s)", f.Type)
 	}
 
 	if f.Length != 0 && f.Type != TypeString {
@@ -2211,6 +2229,26 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 			if fields[i].Type != TypeRef {
 				continue
 			}
+			// P10 tarkibiy hujjat havolasi hozircha faqat jamg'aruvchi registr maydonlarida ishlaydi (posting
+			// yozadi va tekshiradi); ma'lumotnoma, hujjat va boshqalarda API/UI uni bilmaydi (2026-12-06).
+			if fields[i].IsAnyDocRef() && !strings.HasPrefix(obj, "Register.") {
+				fel.addf(fmt.Sprintf("%s[%d].ref", path, i), "%s: \"Document.*\" / refs hozircha faqat jamg'aruvchi registr (kind: register) maydonlarida ishlatiladi", obj)
+				continue
+			}
+			if len(fields[i].Refs) > 0 {
+				for j, r := range fields[i].Refs {
+					kind, dname, ok := strings.Cut(r, ".")
+					if !ok || kind != "Document" || dname == "" || dname == "*" {
+						fel.addf(fmt.Sprintf("%s[%d].refs[%d]", path, i, j), "%s: refs faqat \"Document.<Nom>\" bo'lishi mumkin: %q", obj, r)
+						continue
+					}
+					if _, found := reg.Documents[dname]; !found {
+						fel.addf(fmt.Sprintf("%s[%d].refs[%d]", path, i, j), "%s: Document.%s topilmadi", obj, dname)
+					}
+				}
+				fields[i].resolved = "Document.*"
+				continue
+			}
 			target, err := resolveRef(reg, fields[i].RefTarget)
 			if err != "" {
 				fel.addf(fmt.Sprintf("%s[%d].ref", path, i), "%s: %s", obj, err)
@@ -2242,6 +2280,20 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 		resolveGroup(fel, "Register."+name, "dimensions", r.Dimensions)
 		resolveGroup(fel, "Register."+name, "resources", r.Resources)
 		resolveGroup(fel, "Register."+name, "attributes", r.Attributes)
+		// P10: tarkibiy havola ikkinchi ustun `<nom>_type` ni oladi - shu nomli maydon bilan to'qnashmasin.
+		names := map[string]bool{}
+		for _, grp := range [][]FieldDef{r.Dimensions, r.Resources, r.Attributes} {
+			for _, f := range grp {
+				names[strings.ToLower(f.Name)] = true
+			}
+		}
+		for _, grp := range [][]FieldDef{r.Dimensions, r.Resources, r.Attributes} {
+			for _, f := range grp {
+				if f.IsAnyDocRef() && names[strings.ToLower(f.Name)+"_type"] {
+					fel.addf("dimensions", "Register.%s: %q tarkibiy havolasi %q ustunini egallaydi - shu nomli maydon bo'lmasligi kerak", name, f.Name, f.Name+"_type")
+				}
+			}
+		}
 	}
 
 	for _, name := range sortedKeys(reg.InformationRegisters) {
@@ -2642,6 +2694,9 @@ func resolveRef(reg *SchemaRegistry, raw string) (any, string) {
 		}
 		return nil, fmt.Sprintf("Catalog.%s topilmadi", name)
 	case "Document":
+		if name == "*" {
+			return "Document.*", ""
+		}
 		if d, found := reg.Documents[name]; found {
 			return d, ""
 		}

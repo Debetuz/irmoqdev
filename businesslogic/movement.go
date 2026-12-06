@@ -3,6 +3,7 @@ package businesslogic
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -102,11 +103,20 @@ func validateMovementFields(r *metadata.RegisterDef, raw map[string]interface{})
 			return nil, fmt.Errorf("businesslogic: movements.%s.add: Register.%s'da %q nomli maydon yo'q (Dimensions/Resources/Attributes ro'yxatlarida topilmadi)", r.Name, r.Name, name)
 		}
 
-		converted, err := convertFieldValue(f, v)
-		if err != nil {
-			return nil, fmt.Errorf("businesslogic: movements.%s.add: Register.%s.%s: %w", r.Name, r.Name, name, err)
+		if f.IsAnyDocRef() {
+			id, docType, err := parseAnyDocRefValue(f, v)
+			if err != nil {
+				return nil, fmt.Errorf("businesslogic: movements.%s.add: Register.%s.%s: %w", r.Name, r.Name, name, err)
+			}
+			out[name] = id
+			out[name+"_type"] = docType
+		} else {
+			converted, err := convertFieldValue(f, v)
+			if err != nil {
+				return nil, fmt.Errorf("businesslogic: movements.%s.add: Register.%s.%s: %w", r.Name, r.Name, name, err)
+			}
+			out[name] = converted
 		}
-		out[name] = converted
 
 		switch kind {
 		case fieldKindDimension:
@@ -150,6 +160,45 @@ func lookupRegisterField(r *metadata.RegisterDef, name string) (metadata.FieldDe
 		return f, fieldKindAttribute, true
 	}
 	return metadata.FieldDef{}, 0, false
+}
+
+// parseAnyDocRefValue — P10 (2026-12-02): tarkibiy hujjat havolasini o'qiydi.
+// Qo'llab-quvvatlanadigan shakllar: "Document.Sale:<uuid>" yoki {id: "<uuid>", type: "Document.Sale"}.
+func parseAnyDocRefValue(f metadata.FieldDef, v interface{}) (id, docType string, err error) {
+	switch t := v.(type) {
+	case string:
+		dt, did, ok := strings.Cut(t, ":")
+		if !ok || dt == "" || did == "" {
+			return "", "", fmt.Errorf("tarkibiy hujjat havolasi \"Document.<Nom>:<uuid>\" ko'rinishida bo'lishi kerak, olindi: %q", t)
+		}
+		docType, id = dt, did
+	case map[string]interface{}:
+		dt, _ := t["type"].(string)
+		did, _ := t["id"].(string)
+		if dt == "" || did == "" {
+			return "", "", fmt.Errorf("tarkibiy hujjat havolasida {id, type} majburiy")
+		}
+		docType, id = dt, did
+	default:
+		return "", "", fmt.Errorf("tarkibiy hujjat havolasi matn yoki {id, type} bo'lishi kerak, %T berildi", v)
+	}
+	kind, dname, ok := strings.Cut(docType, ".")
+	if !ok || kind != "Document" || dname == "" || dname == "*" {
+		return "", "", fmt.Errorf("noto'g'ri hujjat turi %q (kutilgani \"Document.<Nom>\")", docType)
+	}
+	if len(f.Refs) > 0 {
+		allowed := false
+		for _, r := range f.Refs {
+			if r == docType {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return "", "", fmt.Errorf("hujjat turi %q ruxsat etilgan ro'yxatda yo'q (%v)", docType, f.Refs)
+		}
+	}
+	return id, docType, nil
 }
 
 // convertFieldValue — bitta maydon qiymatini (adapter.go'dagi
@@ -200,7 +249,24 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 		}
 		return b, nil
 
-	case metadata.TypeString, metadata.TypeRef, metadata.TypeUUID, metadata.TypeTimestamp:
+	case metadata.TypeTimestamp:
+		// Hujjat sarlavhasidagi timestamp maydoni skriptga time.Time bo'lib keladi.
+		if t, ok := v.(time.Time); ok {
+			if t.IsZero() {
+				return nil, fmt.Errorf("bo'sh vaqt berildi")
+			}
+			return t.UTC().Format(time.RFC3339Nano), nil
+		}
+		s, ok := v.(string)
+		if !ok {
+			return nil, fmt.Errorf("matn yoki vaqt kutilgan edi, %T berildi", v)
+		}
+		if s == "" {
+			return nil, fmt.Errorf("bo'sh matn berildi")
+		}
+		return s, nil
+
+	case metadata.TypeString, metadata.TypeRef, metadata.TypeUUID:
 		s, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("matn kutilgan edi, %T berildi", v)

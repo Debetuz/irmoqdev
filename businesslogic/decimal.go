@@ -224,3 +224,91 @@ func NewDecimalConstructor() *tengo.UserFunction {
 		},
 	}
 }
+
+// NewAllocateFunction — P11 (2026-12-02): `allocate(summa, bazalar[, scale])` Tengo funksiyasi.
+// Summani bazalar bo'yicha mutanosib taqsimlaydi, yaxlitlash qoldig'i oxirgi musbat
+// qatorga tushadi (masalan: allocate("100", [1, 1, 1]) -> [33.33, 33.33, 33.34]).
+func NewAllocateFunction() *tengo.UserFunction {
+	return &tengo.UserFunction{
+		Name: "allocate",
+		Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) < 2 || len(args) > 3 {
+				return nil, fmt.Errorf("businesslogic: allocate(summa, bazalar[, scale]) 2 yoki 3 ta argument talab qiladi, %d ta berildi", len(args))
+			}
+			amount, ok, err := decimalOperand(args[0])
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, fmt.Errorf("businesslogic: allocate(): summa noto'g'ri turda: %s", args[0].TypeName())
+			}
+			var rawBases []tengo.Object
+			switch arr := args[1].(type) {
+			case *tengo.Array:
+				rawBases = arr.Value
+			case *tengo.ImmutableArray:
+				rawBases = arr.Value
+			default:
+				return nil, fmt.Errorf("businesslogic: allocate(): bazalar massiv bo'lishi kerak, %s berildi", args[1].TypeName())
+			}
+			scale := int32(2)
+			if len(args) == 3 {
+				si, ok := tengo.ToInt64(args[2])
+				if !ok || si < 0 || si > 12 {
+					return nil, fmt.Errorf("businesslogic: allocate(): scale 0..12 butun son bo'lishi kerak")
+				}
+				scale = int32(si)
+			}
+			n := len(rawBases)
+			if n == 0 {
+				return &tengo.Array{Value: nil}, nil
+			}
+			bases := make([]decimal.Decimal, n)
+			totalBase := decimal.Zero
+			lastNonZero := -1
+			for i, b := range rawBases {
+				bv, ok, err := decimalOperand(b)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					return nil, fmt.Errorf("businesslogic: allocate(): baza[%d] noto'g'ri turda: %s", i, b.TypeName())
+				}
+				if bv.IsNegative() {
+					return nil, fmt.Errorf("businesslogic: allocate(): baza[%d] manfiy bo'lishi mumkin emas", i)
+				}
+				bases[i] = bv
+				totalBase = totalBase.Add(bv)
+				if !bv.IsZero() {
+					lastNonZero = i
+				}
+			}
+			out := make([]tengo.Object, n)
+			if totalBase.IsZero() {
+				if !amount.IsZero() {
+					return nil, fmt.Errorf("businesslogic: allocate(): bazalar yig'indisi nol, summani taqsimlab bo'lmaydi")
+				}
+				for i := range out {
+					out[i] = &Decimal{Value: decimal.Zero}
+				}
+				return &tengo.Array{Value: out}, nil
+			}
+			left := amount.Round(scale)
+			for i := 0; i < n; i++ {
+				if bases[i].IsZero() {
+					out[i] = &Decimal{Value: decimal.Zero}
+					continue
+				}
+				if i == lastNonZero {
+					out[i] = &Decimal{Value: left}
+					left = decimal.Zero
+				} else {
+					part := amount.Mul(bases[i]).Div(totalBase).Round(scale)
+					out[i] = &Decimal{Value: part}
+					left = left.Sub(part)
+				}
+			}
+			return &tengo.Array{Value: out}, nil
+		},
+	}
+}

@@ -1,0 +1,275 @@
+package standalone
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage/sqlite"
+	"github.com/Debetuz/irmoqdev/version"
+)
+
+const migrationSettingPrefix = "app_migration_"
+
+// runAppMigrations — P9 (2026-12-02): `app.yaml` dagi `migrations:` skriptlarini
+// versiya tartibida, bir marta va BITTA tranzaksiya ichida bajaradi.
+// Har qanday xatoda tranzaksiya bekor qilinadi — baza o'zgarmaydi.
+func runAppMigrations(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, logf func(string, ...any)) error {
+	if reg.App == nil || len(reg.App.Migrations) == 0 {
+		return nil
+	}
+	migs := make([]metadata.AppMigrationDef, len(reg.App.Migrations))
+	copy(migs, reg.App.Migrations)
+	sort.Slice(migs, func(i, j int) bool {
+		return version.Compare(migs[i].Version, migs[j].Version) < 0
+	})
+
+	var pending []metadata.AppMigrationDef
+	for _, m := range migs {
+		val, ok, err := eng.Setting(ctx, migrationSettingPrefix+m.Version)
+		if err != nil {
+			return fmt.Errorf("migratsiya holatini o'qishda xato (%s): %w", m.Version, err)
+		}
+		if ok && val == "1" {
+			continue
+		}
+		pending = append(pending, m)
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+
+	tx, err := eng.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("migratsiya tranzaksiyasini boshlashda xato: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	touched := map[string]bool{} // fill_null tegingan registrlar (jamlanmasi qayta quriladi)
+	cb := businesslogic.MigrationCallbacks{
+		FillNull: func(target, column string, value interface{}) (int64, error) {
+			table, ok := resolveMigrationTarget(reg, target, column)
+			if !ok {
+				return 0, fmt.Errorf("migratsiya: %q jadvalida %q ustuni topilmadi", target, column)
+			}
+			if kind, name, _ := strings.Cut(target, "."); kind == "Register" {
+				touched[name] = true
+			}
+			if value == nil || fmt.Sprint(value) == "" {
+				return 0, fmt.Errorf("migratsiya: %q.%s uchun bo'sh qiymat berildi", target, column)
+			}
+			col := strings.ToLower(column)
+			res, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE "%s" SET "%s" = ? WHERE "%s" IS NULL`, table, col, col), fmt.Sprint(value))
+			if err != nil {
+				return 0, fmt.Errorf("migratsiya fill_null(%s, %s): %w", target, column, err)
+			}
+			return res.RowsAffected()
+		},
+		EnsureCatalog: func(catalog, matchField string, matchVal interface{}, attrs map[string]interface{}) (string, error) {
+			cat, ok := reg.Catalogs[catalog]
+			if !ok {
+				return "", fmt.Errorf("migratsiya: Catalog.%s topilmadi", catalog)
+			}
+			if !hasCatalogCol(cat, matchField) {
+				return "", fmt.Errorf("migratsiya: Catalog.%s da %q maydoni yo'q", catalog, matchField)
+			}
+			tbl := sqlite.CatalogTable(catalog)
+			mf := strings.ToLower(matchField)
+			var existingID string
+			err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT id FROM "%s" WHERE "%s" = ? AND deleted = 0 LIMIT 1`, tbl, mf), fmt.Sprint(matchVal)).Scan(&existingID)
+			if err == nil {
+				return existingID, nil
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return "", fmt.Errorf("migratsiya ensure_catalog(%s): %w", catalog, err)
+			}
+			id := uuid.Must(uuid.NewV7()).String()
+			now := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+			cols := []string{"id", "deleted", "created_at", "updated_at"}
+			placeholders := []string{"?", "?", "?", "?"}
+			args := []any{id, 0, now, now}
+			seen := map[string]bool{"id": true, "deleted": true, "created_at": true, "updated_at": true}
+			cols = append(cols, `"`+mf+`"`)
+			placeholders = append(placeholders, "?")
+			args = append(args, fmt.Sprint(matchVal))
+			seen[mf] = true
+			for k, v := range attrs {
+				kl := strings.ToLower(k)
+				if seen[kl] || !hasCatalogCol(cat, k) {
+					continue
+				}
+				seen[kl] = true
+				cols = append(cols, `"`+kl+`"`)
+				placeholders = append(placeholders, "?")
+				args = append(args, v)
+			}
+			// Qolgan string/bool ustunlar SQLite'da NOT NULL bo'ladi (bo'sh matn "" / 0).
+			for _, a := range cat.Attributes {
+				al := strings.ToLower(a.Name)
+				if seen[al] {
+					continue
+				}
+				if a.Type == metadata.TypeString {
+					cols = append(cols, `"`+al+`"`)
+					placeholders = append(placeholders, "?")
+					args = append(args, "")
+				} else if a.Type == metadata.TypeBool {
+					cols = append(cols, `"`+al+`"`)
+					placeholders = append(placeholders, "?")
+					args = append(args, 0)
+				}
+			}
+			q := fmt.Sprintf(`INSERT INTO "%s" (%s) VALUES (%s)`, tbl, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
+			if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+				return "", fmt.Errorf("migratsiya ensure_catalog insert(%s): %w", catalog, err)
+			}
+			return id, nil
+		},
+	}
+
+	for _, m := range pending {
+		if err := businesslogic.RunMigration(ctx, reg, m.Source, cb); err != nil {
+			return fmt.Errorf("migratsiya %s (%s) xatosi: %w", m.Version, m.Script, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO irmoq_settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`,
+			migrationSettingPrefix+m.Version); err != nil {
+			return fmt.Errorf("migratsiya belgisini yozishda xato (%s): %w", m.Version, err)
+		}
+		logf("konfiguratsiya ma'lumot migratsiyasi bajarildi: %s (%s)", m.Version, m.Script)
+	}
+
+	// Jamlanma (totals) harakatlardan hosila: o'lchov to'ldirilgan registrning jamlanma jadvali yangi tuzilma
+	// bilan qayta yaratiladi (ADD COLUMN eski kalitni o'zgartirmaydi), bo'sh jadvalni ishga tushishdagi
+	// SyncTotals harakatlardan to'ldiradi. Shu tranzaksiyada - migratsiya bekor bo'lsa jamlanma ham joyida.
+	if err := resetTotalsTables(ctx, tx, reg, touched); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("migratsiya tranzaksiyasini saqlashda xato: %w", err)
+	}
+	return nil
+}
+
+// resetTotalsTables - registrlar jamlanma jadvallarini (va ularning indekslarini) sxema bo'yicha qayta yaratadi.
+func resetTotalsTables(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry, registers map[string]bool) error {
+	if len(registers) == 0 {
+		return nil
+	}
+	ddl, err := sqlite.GenerateDDL(reg)
+	if err != nil {
+		return fmt.Errorf("migratsiya: DDL generatsiyasida xato: %w", err)
+	}
+	for _, name := range sortedNames(registers) {
+		r := reg.Registers[name]
+		if r == nil || !r.Totals {
+			continue
+		}
+		tt := sqlite.RegisterTotalsTable(name)
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, tt)); err != nil {
+			return fmt.Errorf("migratsiya: %s jamlanmasi o'chirilmadi: %w", name, err)
+		}
+		var stmts []string
+		for _, stmt := range ddl.CreateTables {
+			if sqliteObjectName(stmt) == tt {
+				stmts = append(stmts, stmt)
+			}
+		}
+		for _, stmt := range ddl.CreateIndexes {
+			if strings.Contains(stmt, " ON "+tt+" ") || strings.Contains(stmt, " ON "+tt+"(") {
+				stmts = append(stmts, stmt)
+			}
+		}
+		if len(stmts) == 0 {
+			return fmt.Errorf("migratsiya: %s jamlanma jadvali DDL'da topilmadi", name)
+		}
+		for _, stmt := range stmts {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return fmt.Errorf("migratsiya: %s jamlanmasi yaratilmadi: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func sortedNames(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func resolveMigrationTarget(reg *metadata.SchemaRegistry, target, column string) (string, bool) {
+	kind, name, ok := strings.Cut(target, ".")
+	if !ok {
+		return "", false
+	}
+	switch kind {
+	case "Register":
+		r, ok := reg.Registers[name]
+		if !ok {
+			return "", false
+		}
+		for _, d := range r.Dimensions {
+			if d.Name == column {
+				return sqlite.RegisterTable(name), true
+			}
+		}
+		for _, res := range r.Resources {
+			if res.Name == column {
+				return sqlite.RegisterTable(name), true
+			}
+		}
+	case "InformationRegister":
+		r, ok := reg.InformationRegisters[name]
+		if !ok {
+			return "", false
+		}
+		for _, d := range r.Dimensions {
+			if d.Name == column {
+				return sqlite.InfoRegisterTable(name), true
+			}
+		}
+		for _, f := range r.Fields {
+			if f.Name == column {
+				return sqlite.InfoRegisterTable(name), true
+			}
+		}
+	case "Catalog":
+		c, ok := reg.Catalogs[name]
+		if !ok || !hasCatalogCol(c, column) {
+			return "", false
+		}
+		return sqlite.CatalogTable(name), true
+	case "Document":
+		d, ok := reg.Documents[name]
+		if !ok {
+			return "", false
+		}
+		for _, f := range d.HeaderFields {
+			if f.Name == column {
+				return sqlite.DocumentTable(name), true
+			}
+		}
+	}
+	return "", false
+}
+
+func hasCatalogCol(c *metadata.CatalogDef, name string) bool {
+	for _, a := range c.Attributes {
+		if a.Name == name {
+			return true
+		}
+	}
+	return false
+}

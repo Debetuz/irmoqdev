@@ -236,6 +236,9 @@ func initDatabase(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaR
 	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
 		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
 	}
+	if err := runAppMigrations(ctx, eng, reg, func(string, ...any) {}); err != nil {
+		return fmt.Errorf("ma'lumot migratsiyasida xato: %w", err)
+	}
 	if _, err := eng.DB().ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?)", metaSchemaVersion, reg.Version); err != nil {
 		return fmt.Errorf("sxema versiyasi yozilmadi: %w", err)
 	}
@@ -321,11 +324,21 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	if err != nil {
 		return fmt.Errorf("%s sxema migratsiyasi (%s -> %s) muvaffaqiyatsiz, hech narsa saqlanmadi (zaxira: %s): %w", path, stored, reg.Version, backup, err)
 	}
+	if err := syncStructuralIndexes(ctx, eng, reg); err != nil {
+		return fmt.Errorf("%s: indekslarni yangilashda xato (zaxira: %s): %w", path, backup, err)
+	}
 	// Hisoblar rejasi (B40): yangi qo'shilgan reja (masalan Standart -> Boshqaruv nashri) yoki sxemada
 	// qo'shilgan hisoblar - idempotent seed (oldindan belgilangan hisoblar yangilanadi, dasturda
 	// qo'shilganlarga tegilmaydi).
 	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
 		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
+	}
+	if !layerFallback {
+		if err := runAppMigrations(ctx, eng, reg, logf); err != nil {
+			// Tuzilma o'zgarishlari (yangi ustunlar) saqlangan, ma'lumot migratsiyasi bekor qilingan; sxema versiyasi
+			// yozilmaydi - keyingi ishga tushishda migratsiya qayta bajariladi.
+			return fmt.Errorf("%s ma'lumot migratsiyasi muvaffaqiyatsiz va bekor qilindi; tuzilma o'zgarishlari qo'llangan, keyingi ishga tushishda migratsiya qayta bajariladi (zaxira: %s): %w", path, backup, err)
+		}
 	}
 	if layerFallback {
 		logf("baza asos konfiguratsiyaga moslashtirildi (%d o'zgarish); sxema versiyasi qatlam tuzatilguncha yangilanmaydi", len(changes))
@@ -385,6 +398,11 @@ func otherTablesMatch(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegis
 					return "", nil
 				}
 			}
+			// Tuzilma indeksi (registr o'lchovlari, recorder) ma'lumot saqlamaydi: farqi to'siq emas,
+			// syncStructuralIndexes uni qayta quradi (2026-12-06; avval faqat P9 migratsiyasi bo'lsa o'tkazilardi).
+			if kind == "index" {
+				return "", nil
+			}
 			return name + " tuzilishi o'zgargan", nil
 		}
 		return "", nil
@@ -412,6 +430,46 @@ func otherTablesMatch(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegis
 // emas — `sqlite_master.sql` har doim `;`siz qaytadi), shuning uchun ikkala
 // tomonda ham kesib tashlanadi, aks holda bir xil jadval "o'zgargan" deb
 // jimgina noto'g'ri topilar edi.
+// syncStructuralIndexes - sxemadagi tuzilma indekslari (GenerateDDL) bazadagidan farq qilsa qayta quriladi
+// (masalan registrga o'lchov qo'shilganda uning indeksi o'zgaradi). Har indeks o'z tranzaksiyasida:
+// yangisi yaratilmasa eskisi ham o'chmaydi. E'lon qilingan indekslar (B66) bu yerda emas - SyncIndexes.
+func syncStructuralIndexes(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry) error {
+	ddl, err := sqlite.GenerateDDL(reg)
+	if err != nil {
+		return fmt.Errorf("DDL generatsiyasida xato: %w", err)
+	}
+	for _, stmt := range ddl.CreateIndexes {
+		name := sqliteObjectName(stmt)
+		if name == "" {
+			continue
+		}
+		var actual string
+		err := eng.DB().QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?", name).Scan(&actual)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && normalizeSQLStmt(actual) == normalizeSQLStmt(stmt)) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		tx, err := eng.DB().BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DROP INDEX IF EXISTS "%s"`, name)); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			_ = tx.Rollback()
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
 func normalizeSQLStmt(stmt string) string {
 	return strings.TrimSuffix(strings.TrimSpace(stmt), ";")
 }

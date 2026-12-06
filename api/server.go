@@ -232,6 +232,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/trash", s.withAuth(s.handleTrashList))
 	mux.HandleFunc("POST /api/v1/trash/delete", s.withAuth(s.handleTrashDelete))
 	mux.HandleFunc("POST /api/v1/import/parse", s.withAuth(s.handleImportParse))
+	mux.HandleFunc("POST /api/v1/import/bank-statement", s.withAuth(s.handleBankStatementImport))
 	mux.HandleFunc("POST /api/v1/catalogs/{name}/import", s.withAuth(s.handleCatalogImport))
 	mux.HandleFunc("POST /api/v1/documents/{name}/import-rows", s.withAuth(s.handleDocumentImportRows))
 	mux.HandleFunc("POST /api/v1/info-registers/{name}/import", s.withAuth(s.handleInfoRegisterImport))

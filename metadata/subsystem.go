@@ -84,6 +84,17 @@ type AppDef struct {
 	Icon string
 	// ExeIcon - Windows dastur belgisi (.ico), `irmoq pack` .exe resursiga yozadi (B48c).
 	ExeIcon string
+	// Migrations - konfiguratsiya ma'lumot migratsiyalari (P9, 1C "обработчики обновления").
+	Migrations []AppMigrationDef
+	// HTTPAllowedDomains - P1 (2026-12-02): ishlov (processor) skriptlarida ruxsat etilgan tashqi HTTP domenlari.
+	HTTPAllowedDomains []string
+}
+
+// AppMigrationDef — `app.yaml` dagi `migrations: [{version: "2.0.0", script: migrations/2_0_0.tengo}]`.
+type AppMigrationDef struct {
+	Version string
+	Script  string
+	Source  string
 }
 
 // BackupDef — `backup: {enabled: true, every: 24h, keep_last: 7, directory: ""}`.
@@ -129,6 +140,11 @@ type rawApp struct {
 		KeepLast  int    `yaml:"keep_last"`
 		Directory string `yaml:"directory"`
 	} `yaml:"backup"`
+	Migrations []struct {
+		Version string `yaml:"version"`
+		Script  string `yaml:"script"`
+	} `yaml:"migrations"`
+	HTTPAllowedDomains []string `yaml:"http_allowed_domains"`
 }
 
 // parseAppBackup — `backup:` bo'limi: every — Go davomiylik (masalan 24h, 6h, 30m), kamida 10m;

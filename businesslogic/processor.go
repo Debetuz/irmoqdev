@@ -164,6 +164,10 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		params = map[string]interface{}{}
 	}
 	result := &ProcessorResult{}
+	var allowedDomains []string
+	if reg.App != nil {
+		allowedDomains = reg.App.HTTPAllowedDomains
+	}
 	adds := []struct {
 		name string
 		v    interface{}
@@ -172,6 +176,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query)},
+		{"http", newHTTPGlobal(allowedDomains)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			parts := make([]string, len(args))

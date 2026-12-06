@@ -31,3 +31,9 @@ oidc.json
 
 # Konfiguratsiya versiyalari tarixi (B54): sxema papkasi ichida, git'ga kirmaydi
 .irmoq-history/
+
+# Ishchi bazalar va ularning avtomatik zaxiralari repo ildizida (2026-12-06) - commit qilinmaydi
+/*.db
+/*.db-wal
+/*.db-shm
+/backups/

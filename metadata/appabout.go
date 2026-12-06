@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"fmt"
 	"github.com/Debetuz/irmoqdev/version"
 	"regexp"
 	"strings"
@@ -76,6 +77,32 @@ func parseAppAbout(el errorList, ra rawApp, app *AppDef) {
 		} else {
 			app.ExeIcon = ra.ExeIcon
 		}
+	}
+	seenVer := map[string]bool{}
+	for i, m := range ra.Migrations {
+		p := fmt.Sprintf("migrations[%d]", i)
+		if m.Version == "" {
+			el.addf(p+".version", "App: migratsiya versiyasi bo'sh bo'lmasligi kerak")
+			continue
+		}
+		ver := checkAppVersion(el, p+".version", m.Version)
+		if ver != "" && seenVer[ver] {
+			el.addf(p+".version", "App: migratsiya versiyasi %q takrorlangan", ver)
+		}
+		seenVer[ver] = true
+		if m.Script == "" || strings.HasPrefix(m.Script, "/") || strings.Contains(m.Script, "\\") || strings.Contains(m.Script, "..") || strings.Contains(m.Script, ":") || !strings.HasSuffix(strings.ToLower(m.Script), ".tengo") {
+			el.addf(p+".script", "App: migratsiya skripti %q - sxema ichidagi nisbiy .tengo yo'l bo'lishi kerak", m.Script)
+			continue
+		}
+		app.Migrations = append(app.Migrations, AppMigrationDef{Version: ver, Script: m.Script})
+	}
+	for i, d := range ra.HTTPAllowedDomains {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if d == "" || strings.ContainsAny(d, "/:\\ ") {
+			el.addf(fmt.Sprintf("http_allowed_domains[%d]", i), "App: http_allowed_domains[%d] %q — faqat domen nomi bo'lishi kerak (masalan \"cbu.uz\")", i, ra.HTTPAllowedDomains[i])
+			continue
+		}
+		app.HTTPAllowedDomains = append(app.HTTPAllowedDomains, d)
 	}
 }
 

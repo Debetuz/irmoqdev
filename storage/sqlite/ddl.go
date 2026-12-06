@@ -871,6 +871,16 @@ func fieldColumn(table string, f metadata.FieldDef, notNull bool) (string, *inli
 	if _, ok := f.RefChartOfCharacteristics(); ok && f.Type == metadata.TypeRef {
 		return sqliteColumnName(f.Name) + " TEXT NOT NULL DEFAULT '{}'", nil, nil
 	}
+	// P10 (2026-12-02): "Har qanday hujjat" tarkibiy havolasi (`Document.*` / `refs: [...]`) —
+	// ikki ustun: `<nom>` (UUID matn) + `<nom>_type` ("Document.Sale"), FK yo'q.
+	if f.IsAnyDocRef() {
+		c := sqliteColumnName(f.Name)
+		nn := ""
+		if notNull {
+			nn = " NOT NULL"
+		}
+		return c + " TEXT" + nn + ",\n  " + c + "_type TEXT" + nn, nil, nil
+	}
 	typ, err := sqliteColumnType(f)
 	if err != nil {
 		return "", nil, err

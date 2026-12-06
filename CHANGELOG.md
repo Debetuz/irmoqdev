@@ -7,6 +7,22 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Ve
 
 ## Keyingi versiya (chiqarilmagan)
 
+Yangi (UK rejasi platforma ishlari, ikkinchi agent yozgan, 2026-12-06 da ko'rib chiqilib qo'shildi):
+- P9 konfiguratsiya ma'lumot migratsiyasi (1C "обработчики обновления"): `app.yaml` `migrations: [{version, script}]`,
+  skriptda `migrate.ensure_catalog(...)` va `migrate.fill_null(Register.X, ustun, qiymat)` (faqat NULL ustunni
+  to'ldiradi). Versiya bo'yicha bir marta, bitta tranzaksiyada, oldin zaxira; xatoda ma'lumot o'zgarmaydi. O'lchov
+  to'ldirilgan registrning jamlanmasi yangi tuzilma bilan qayta quriladi. Hozircha faqat yig'ilgan dasturda (Savdo.exe
+  kabi, SQLite); `irmoq run` va PostgreSQL'da bajarilmaydi.
+- P10 "har qanday hujjat" havolasi: registr maydonida `ref: Document.*` yoki `refs: [Document.A, Document.B]` -
+  ikki ustun (`<nom>`, `<nom>_type`), FK o'rniga o'tkazishda hujjat mavjudligi tekshiriladi. Hozircha faqat
+  jamg'aruvchi registr maydonlarida (boshqa joyda - sxema xatosi).
+- P11 `allocate(summa, bazalar[, scale])`: summani mutanosib taqsimlash, yaxlitlash qoldig'i oxirgi qatorga.
+- P1 ishlovlarda tashqi HTTP: `http.get` / `http.post`, faqat `app.yaml` `http_allowed_domains` dagi domenlarga
+  (yo'naltirish ham tekshiriladi), 15 soniya, javob 2 MB gacha.
+- P6 bank ko'chirmasi: `POST /api/v1/import/bank-statement` - 1C `1CClientBankExchange` faylini (UTF-8 yoki
+  Windows-1251) o'qib to'lovlar ro'yxatini qaytaradi (hujjat yaratmaydi).
+- Konfiguratsiyalar: `configs/korxona` (UK analogi, Ф1-Ф5 bosqichlari), `configs/hosting`, `configs/bulut`.
+
 O'zgarish:
 - Menyu 1C tartibida (bo'lim ichi): tepada "Создать" (bo'limdagi hujjatlar, faqat yaratish huquqi bilan), keyin
   muallif guruhlari (ro'yxatlar), "Отчёты" (hisobotlar), "Сервис" (ishlovlar) va yig'ilgan "См. также" (registrlar;

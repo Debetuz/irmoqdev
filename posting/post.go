@@ -351,6 +351,9 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	sort.Strings(registers) // deterministik tartib (log/debug, testlar uchun)
 
 	for _, r := range registers {
+		if err := verifyAnyDocRefs(ctx, store, reg, in.Document, r, byRegister[r]); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
 		if err := tx.BulkInsert(ctx, postgres.RegisterTable(r), byRegister[r]); err != nil {
 			return nil, false, fmt.Errorf("posting: %s: BulkInsert (registr %q): %w", in.Document.Name, r, err)
 		}
@@ -864,4 +867,66 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 		Query: newScriptQuery(ctx, reg, store),
 	}
 	return sctx, reads, lreads, nil
+}
+
+// verifyAnyDocRefs — P10 (2026-12-02): tarkibiy hujjat havolasi (`Document.*` / `refs:`)
+// uchun FK bo'lmagani sababli yozishdan oldin nishon hujjat bazada mavjudligini tekshiradi.
+func verifyAnyDocRefs(ctx context.Context, store storage.Engine, reg *metadata.SchemaRegistry, doc *metadata.DocumentDef, regName string, recs []storage.Record) error {
+	var rdef *metadata.RegisterDef
+	if reg != nil {
+		rdef = reg.Registers[regName]
+	}
+	if rdef == nil && doc != nil {
+		for _, rd := range doc.PostRegisterDefs() {
+			if rd.Name == regName {
+				rdef = rd
+				break
+			}
+		}
+	}
+	if rdef == nil {
+		return nil
+	}
+	var polyFields []metadata.FieldDef
+	for _, d := range rdef.Dimensions {
+		if d.IsAnyDocRef() {
+			polyFields = append(polyFields, d)
+		}
+	}
+	for _, a := range rdef.Attributes {
+		if a.IsAnyDocRef() {
+			polyFields = append(polyFields, a)
+		}
+	}
+	if len(polyFields) == 0 {
+		return nil
+	}
+	for _, rec := range recs {
+		for _, f := range polyFields {
+			id, _ := rec.Fields[f.Name].(string)
+			docType, _ := rec.Fields[f.Name+"_type"].(string)
+			if id == "" || docType == "" {
+				if f.Optional {
+					continue
+				}
+				return fmt.Errorf("%w: registr %q.%s uchun hujjat havolasi bo'sh", storage.ErrBadReference, regName, f.Name)
+			}
+			if reg != nil && !f.AllowedDocType(reg, docType) {
+				return fmt.Errorf("%w: registr %q.%s uchun ruxsat etilmagan hujjat turi %q", storage.ErrBadReference, regName, f.Name, docType)
+			}
+			_, dname, _ := strings.Cut(docType, ".")
+			found, err := store.Find(ctx, storage.Query{
+				Table: postgres.DocumentTable(dname),
+				Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+				Limit: 1,
+			})
+			if err != nil {
+				return fmt.Errorf("%w: %s (%s) tekshirilmadi: %v", storage.ErrBadReference, docType, id, err)
+			}
+			if len(found) == 0 {
+				return fmt.Errorf("%w: %s (%s) topilmadi", storage.ErrBadReference, docType, id)
+			}
+		}
+	}
+	return nil
 }

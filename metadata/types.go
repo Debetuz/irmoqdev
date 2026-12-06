@@ -11,6 +11,7 @@ package metadata
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // DataType — sxema darajasidagi neytral tip. DB tipiga (numeric, varchar, uuid...)
@@ -115,8 +116,9 @@ type FieldDef struct {
 	// Synonyms — ko'rinadigan nom tillar bo'yicha (2026-09-19, qarang synonyms.go).
 	Synonyms  LocalizedString
 	Type      DataType
-	RefTarget string // xom: "Catalog.Items" — Link bosqichida hal qilinadi
-	resolved  any    // Link'dan keyin: *CatalogDef yoki *DocumentDef
+	RefTarget string   // xom: "Catalog.Items" yoki "Document.*" — Link bosqichida hal qilinadi
+	Refs      []string // P10: tarkibiy hujjat havolasi ("refs: [Document.Sale, Document.ServiceAct]")
+	resolved  any      // Link'dan keyin: *CatalogDef, *DocumentDef yoki "Document.*"
 	Length    int
 	Precision int
 	Scale     int
@@ -185,6 +187,35 @@ func (f FieldDef) RefCatalog() (*CatalogDef, bool) {
 func (f FieldDef) RefDocument() (*DocumentDef, bool) {
 	d, ok := f.resolved.(*DocumentDef)
 	return d, ok
+}
+
+// IsAnyDocRef — P10 (2026-12-02): maydon har qanday hujjatga (`ref: Document.*`) yoki
+// hujjatlar ro'yxatiga (`refs: [Document.A, ...]`) tarkibiy havolami.
+func (f FieldDef) IsAnyDocRef() bool {
+	return f.Type == TypeRef && (f.RefTarget == "Document.*" || len(f.Refs) > 0)
+}
+
+// AllowedDocType — P10: `docType` (masalan "Document.Sale") ushbu maydon uchun ruxsat etilganmi.
+func (f FieldDef) AllowedDocType(reg *SchemaRegistry, docType string) bool {
+	if !f.IsAnyDocRef() {
+		return false
+	}
+	kind, name, ok := strings.Cut(docType, ".")
+	if !ok || kind != "Document" || name == "" {
+		return false
+	}
+	if _, exists := reg.Documents[name]; !exists {
+		return false
+	}
+	if f.RefTarget == "Document.*" {
+		return true
+	}
+	for _, r := range f.Refs {
+		if r == docType {
+			return true
+		}
+	}
+	return false
 }
 
 // RefChartOfCharacteristics — maydon Plan vidov harakteristik'ka (ПВХ) havola

@@ -235,6 +235,9 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	if err := s.Add("decimal", NewDecimalConstructor()); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: decimal konstruktorini qo'shib bo'lmadi: %w", err)
 	}
+	if err := s.Add("allocate", NewAllocateFunction()); err != nil {
+		return nil, fmt.Errorf("businesslogic: Run: allocate funksiyasini qo'shib bo'lmadi: %w", err)
+	}
 
 	if err := s.Add("reject", newRejectFunction()); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: reject funksiyasini qo'shib bo'lmadi: %w", err)

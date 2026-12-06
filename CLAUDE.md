@@ -4478,3 +4478,17 @@ katta-kichik harf farqlanmaydi) -> `/metadata nav_problems` (faqat admin), `docu
 shu tartibda ko'rinadi (konfiguratsiya o'zgarmadi). Bulut menyusini ish sohasi bo'yicha qayta tuzish - ikkinchi agent
 ishini ko'rib chiqishda.
 
+## Ikkinchi agent ishi ko'rib chiqildi va qo'shildi (2026-12-06)
+
+Ikkinchi agent (2026-12-02 va 12-06) UK rejasi platforma ishlarini (P1 HTTP, P6 bank, P9 migratsiya, P10 tarkibiy hujjat
+havolasi, P11 allocate) va `configs/korxona`, `configs/hosting`, `configs/bulut` ni commit qilmasdan qoldirgan edi.
+Ibrohim: "ko'rib chiq va commit qil". Asl holatda testlar toza edi. Ko'rib chiqishda topilib TUZATILGAN: (1) HTTP
+yo'naltirish ruxsat ro'yxatini chetlab o'tardi (CheckRedirect), javob 2 MB dan katta bo'lsa jim kesilardi; (2) P9 o'lchov
+to'ldirgandan keyin registr jamlanmasi eski kalit bilan qolardi (noto'g'ri qoldiq) - `resetTotalsTables` (jadval qayta
+yaratiladi, SyncTotals to'ldiradi), test tuzatishsiz yiqilishi tekshirildi; (3) tuzilma indeksi faqat P9 bo'lsa va
+xatolarni yutib (`_, _ =`) qayta qurilardi - endi `syncStructuralIndexes` har yangilashda, har indeks o'z tranzaksiyasida,
+xato qaytariladi; indeks farqi otherTablesMatch'da to'siq emas; (4) P10 metadata'da istalgan obyektda ruxsat edi, lekin
+API/UI faqat registr harakatlarini bilardi - endi faqat jamg'aruvchi registrda, `<nom>_type` to'qnashuvi tekshiriladi;
+(5) bank fayli faqat UTF-8 edi - Windows-1251 ham. Qolgan cheklovlar CHANGELOG'da. Codex o'rnatilmagan - kross-ревью
+o'tkazilmadi. `configs/korxona` C2(a) qaroriga ko'ra keyinchalik Savdo 2.0 ga birlashtirilishi kerak.
+
