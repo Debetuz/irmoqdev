@@ -4533,3 +4533,12 @@ maydonga qo'yiladi; qiymat shu elementga teng bo'lsa maydon (tabel qismida ustun
 saqlashda yuboriladi, yashirin ustun "bo'sh qator" tekshiruvida hisobga olinmaydi. Saqlangan yozuvda bo'sh yoki boshqa
 qiymat - maydon ko'rinadi (jim to'ldirilmaydi). Qamrov: hujjat sarlavhasi, tabel qismi, ma'lumotnoma formasi (topshiriq
 formasi - yo'q). Testlar: `metadata/autosingle_test.go`, `api/autosingle_test.go`; brauzerda tasdiqlandi.
+
+## 1C bilan ulanish 1-bosqich: tabel qismiga buferdan qo'yish QURILDI (2026-12-06)
+
+Reja: `docs/onec_bux_reja_2026-12-06.md`. Yangi endpoint EMAS - mavjud `POST /documents/{name}/import-rows`
+(Excel import) qayta ishlatildi, `partial: true` qo'shildi: xatoli qiymat qatorni rad etmaydi (maydonsiz qaytadi),
+xatolar `code` bilan (`not_found`/`ambiguous`, `errImportNotFound/Ambiguous` sentinel). UI `sectionEditor`: `paste`
+hodisasi (faqat tab yoki yangi qator bo'lsa - bitta katak odatdagidek), `parseTSV` (Excel qo'shtirnoqlari), ustun
+mosligi sarlavha (nom/sinonim) yoki tartib (1C "N" ustuni tashlanadi), auto_single yashirin ustunlar hisobga
+olinmaydi; topilmagan katak `.paste-err`, qo'yilgan matn placeholder'da. Keyingi: 2-bosqich (OData mijozi).

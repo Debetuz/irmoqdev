@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -75,6 +76,24 @@ type importRowError struct {
 	Row   int    `json:"row"` // 1'dan (ma'lumot qatori, sarlavhasiz)
 	Field string `json:"field,omitempty"`
 	Error string `json:"error"`
+	// Code (2026-12-06): havola uchun "not_found" yoki "ambiguous" - UI xabarni o'z tilida beradi.
+	Code string `json:"code,omitempty"`
+}
+
+var (
+	errImportNotFound  = errors.New("topilmadi")
+	errImportAmbiguous = errors.New("noaniq")
+)
+
+// importErrCode - qator xatosining barqaror kodi (havola topilmadi / noaniq), boshqa xatolarda bo'sh.
+func importErrCode(err error) string {
+	switch {
+	case errors.Is(err, errImportNotFound):
+		return "not_found"
+	case errors.Is(err, errImportAmbiguous):
+		return "ambiguous"
+	}
+	return ""
 }
 
 // POST /api/v1/catalogs/{name}/import
@@ -228,6 +247,9 @@ func optionalEmptyAPI(f metadata.FieldDef) any {
 type importRowsRequest struct {
 	Section string              `json:"section"`
 	Rows    []map[string]string `json:"rows"`
+	// Partial (2026-12-06, buferdan qo'yish - 1C jadvalidan Ctrl+V): xato bo'lsa ham hamma qator qaytariladi
+	// (xatoli maydon qiymatsiz), xatolar alohida ro'yxatda - UI qatorlarni qo'shadi va topilmaganini belgilaydi.
+	Partial bool `json:"partial"`
 }
 
 // POST /api/v1/documents/{name}/import-rows — tabel qismi qatorlarini matndan tayyorlaydi (saqlanmaydi):
@@ -266,7 +288,7 @@ func (s *Server) handleDocumentImportRows(w http.ResponseWriter, r *http.Request
 			}
 			v, err := rs.value(f, text)
 			if err != nil {
-				errs = append(errs, importRowError{Row: i + 1, Field: name, Error: err.Error()})
+				errs = append(errs, importRowError{Row: i + 1, Field: name, Error: err.Error(), Code: importErrCode(err)})
 				continue
 			}
 			if v != nil {
@@ -276,10 +298,17 @@ func (s *Server) handleDocumentImportRows(w http.ResponseWriter, r *http.Request
 				m[name] = v
 			}
 		}
-		if len(errs) >= importMaxErrs {
+		if len(errs) >= importMaxErrs && !req.Partial {
 			break
 		}
 		out = append(out, m)
+	}
+	if req.Partial {
+		if errs == nil {
+			errs = []importRowError{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"rows": out, "errors": errs})
+		return
 	}
 	if len(errs) > 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("%d ta xato", len(errs)), "code": "invalid_request", "errors": errs})
@@ -404,11 +433,11 @@ func (rs *refResolver) catalogID(cat *metadata.CatalogDef, text string) (any, er
 	ids := idx[strings.ToLower(text)]
 	switch len(ids) {
 	case 0:
-		return nil, fmt.Errorf("%s'da %q topilmadi", cat.Name, text)
+		return nil, fmt.Errorf("%w: %s'da %q topilmadi", errImportNotFound, cat.Name, text)
 	case 1:
 		return ids[0], nil
 	}
-	return nil, fmt.Errorf("%s'da %q bir nechta elementga mos (noaniq)", cat.Name, text)
+	return nil, fmt.Errorf("%w: %s'da %q bir nechta elementga mos (noaniq)", errImportAmbiguous, cat.Name, text)
 }
 
 func (rs *refResolver) accountID(chart, code string) (any, error) {
@@ -429,7 +458,7 @@ func (rs *refResolver) accountID(chart, code string) (any, error) {
 	if id, ok := idx[strings.ToLower(code)]; ok {
 		return id, nil
 	}
-	return nil, fmt.Errorf("%s hisoblar rejasida %q kodi topilmadi", chart, code)
+	return nil, fmt.Errorf("%w: %s hisoblar rejasida %q kodi topilmadi", errImportNotFound, chart, code)
 }
 
 // POST /api/v1/info-registers/{name}/import {rows: [{maydon: matn}], dry_run?} — masalan narxlar ro'yxati.

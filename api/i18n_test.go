@@ -83,7 +83,7 @@ func TestI18n_UzCyrlHasNoLatinLetters(t *testing.T) {
 			continue
 		}
 		text := placeholderRe.ReplaceAllString(v, "")
-		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "Excel", "", "YAML", "", "IRMOQ", "", "1C", "", "PostgreSQL", "", "SQLite", "", "-transfer-to", "", "DSN", "", "JSON", "", "LIMIT", "", "OpenAPI", "", "API", "", "Bearer", "").Replace(text)
+		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "Excel", "", "YAML", "", "IRMOQ", "", "1C", "", "PostgreSQL", "", "SQLite", "", "-transfer-to", "", "DSN", "", "JSON", "", "LIMIT", "", "OpenAPI", "", "API", "", "Bearer", "", "Ctrl+C", "", "Ctrl+V", "").Replace(text)
 		if strings.HasPrefix(k, "cfg.") { // Konfigurator: kind va sxema kalitlari — o'zgarmas texnik atamalar
 			text = cfgKeepRe.ReplaceAllString(text, "")
 		}

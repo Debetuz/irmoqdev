@@ -525,6 +525,29 @@ function labelField(cat) {
   return (pref || strs[0] || {}).name || null;
 }
 
+// parseTSV (2026-12-06, buferdan qo'yish): 1C/Excel nusxasi - qatorlar yangi qator bilan, kataklar tab bilan;
+// qo'shtirnoqli katak ichida tab/yangi qator va "" bo'lishi mumkin (Excel shunday yozadi). Bo'sh qatorlar tashlanadi.
+function parseTSV(text) {
+  const rows = [];
+  let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { cell += '"'; i++; } else q = false;
+      } else cell += c;
+      continue;
+    }
+    if (c === '"' && cell === "") { q = true; continue; }
+    if (c === "\t") { row.push(cell); cell = ""; continue; }
+    if (c === "\r") continue;
+    if (c === "\n") { row.push(cell); rows.push(row); row = []; cell = ""; continue; }
+    cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((c) => c.trim() !== ""));
+}
+
 // importDialog (2026-12-01, Excel/CSV import): fayl tanlanadi, server uni matn jadvaliga o'qiydi
 // (/api/v1/import/parse), foydalanuvchi ustunlarni maydonlarga moslaydi (sarlavha nomi yoki sinonimi
 // bo'yicha avtomatik). onSubmit(rows, dryRun) — [{maydon: matn}] bilan; xato bo'lsa server ro'yxati ko'rsatiladi.
@@ -3261,8 +3284,79 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       },
     }),
   }, t("import.from_excel"));
+  // Buferdan qo'yish (2026-12-06, 1C 1-bosqich): 1C/Excel jadvalidan nusxa (TSV) - Ctrl+V jadval ichida yoki tugma.
+  // Ustunlar birinchi qatordagi sarlavha (nom yoki sinonim) bo'yicha, bo'lmasa tartib bo'yicha; havolalar va sonlar
+  // serverda (import-rows, partial): topilmagan qiymat qatorni rad etmaydi - katak belgilanadi, foydalanuvchi tuzatadi.
+  const pasteSlot = h("div");
+  const pasteText = async (text) => {
+    const table = parseTSV(text);
+    if (!table.length) return;
+    const vis = fields.filter((_, k) => !hideK.has(k));
+    const norm = (x) => String(x ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+    const namesOf = (f) => [f.name, lbl(f), ...Object.values(f.synonyms || {})].map(norm);
+    const hits = table[0].map((c) => vis.find((f) => namesOf(f).includes(norm(c))) || null);
+    let cols, data;
+    if (hits.some(Boolean)) {
+      cols = hits;
+      data = table.slice(1);
+    } else {
+      data = table;
+      // 1C jadvalidan nusxada birinchi ustun ko'pincha qator raqami (N): 1, 2, 3...
+      const numbered = data.every((r, i) => norm(r[0]) === String(i + 1)) && (data[0] || []).length === vis.length + 1;
+      cols = numbered ? [null, ...vis] : vis;
+    }
+    if (!cols.some(Boolean) || !data.length) throw new Error(t("paste.no_columns"));
+    const rows = data.map((r) => Object.fromEntries(cols.map((f, i) => (f ? [f.name, r[i] ?? ""] : null)).filter(Boolean)));
+    const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows, partial: true });
+    for (let k = entries.length - 1; k >= 0; k--) {
+      if (entries[k].inputs.every((x, j) => hideK.has(j) || x.blank())) { entries[k].tr.remove(); entries.splice(k, 1); }
+    }
+    const added = res.rows.map((r) => add(r));
+    for (const e of res.errors || []) {
+      const en = added[e.row - 1];
+      const k = fields.findIndex((f) => f.name === e.field);
+      if (!en || k < 0) continue;
+      const td = en.inputs[k].el.closest("td");
+      if (!td) continue;
+      const f = fields[k];
+      const src = String(rows[e.row - 1][e.field] ?? "").trim();
+      td.classList.add("paste-err");
+      if (f.type === "ref" && f.ref_kind === "catalog" && (e.code === "not_found" || e.code === "ambiguous")) {
+        // Qo'yilgan matn ko'rinib tursin (tanlangan qiymat emas - placeholder): foydalanuvchi uni qidiradi yoki "+" bilan yaratadi.
+        td.title = t(e.code === "ambiguous" ? "paste.ref_ambiguous" : "paste.ref_not_found", { value: src, name: metaLbl("catalogs", f.ref_name) });
+        const txt = td.querySelector("input:not([type=hidden])");
+        if (txt) txt.placeholder = src;
+      } else {
+        td.title = (src ? src + ": " : "") + e.error;
+      }
+    }
+    renumber();
+    const nErr = (res.errors || []).length;
+    pasteSlot.replaceChildren(nErr
+      ? h("div", { class: "alert err" }, t("paste.done", { n: added.length }), " ", t("paste.not_found", { n: nErr }))
+      : "");
+    toast(t("paste.done", { n: added.length }), nErr ? "err" : "ok");
+  };
+  const pasteRun = (text) => pasteText(text).catch((err) => pasteSlot.replaceChildren(errorBox(err)));
+  if (!disabled && hooks.docName) {
+    tbody.addEventListener("paste", (e) => {
+      const text = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
+      if (!/[\t\n]/.test(text.replace(/[\r\n]+$/, ""))) return; // bitta katak - oddiy qo'yish
+      e.preventDefault();
+      pasteRun(text);
+    });
+  }
+  const pasteBtn = disabled || !hooks.docName || !(navigator.clipboard && navigator.clipboard.readText) ? null : h("button", {
+    type: "button", class: "btn", title: t("paste.hint"),
+    onclick: async () => {
+      let text = "";
+      try { text = await navigator.clipboard.readText(); } catch (err) { pasteSlot.replaceChildren(errorBox(new Error(t("paste.denied")))); return; }
+      pasteRun(text);
+    },
+  }, t("paste.button"));
   const el = h("section", { class: "card" },
-    h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, xlsBtn, addBtn)),
+    h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, pasteBtn, xlsBtn, addBtn)),
+    pasteSlot,
     h("div", { class: "table-wrap" },
       h("table", { class: "grid edit" },
         h("thead", null, h("tr", null,

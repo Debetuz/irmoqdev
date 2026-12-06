@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqarilmagan)
+
+Yangi:
+- Tabel qismiga buferdan qo'yish (1C bilan ulanishning 1-bosqichi): 1C yoki Excel jadvalidan nusxa (Ctrl+C) -
+  jadval ichida Ctrl+V yoki "Вставить из буфера" tugmasi. Ustunlar birinchi qatordagi sarlavha (maydon nomi yoki
+  sinonimi) bo'yicha, bo'lmasa tartib bo'yicha (1C nusxasidagi "N" ustuni tashlanadi). Havolalar nom, artikul,
+  STIR va boshqa matn maydonlari bo'yicha serverda topiladi; sonlar "1 234,50" (bo'linmas bo'sh joy bilan ham) aniq
+  matnga aylanadi, float yo'q. Topilmagan yoki noaniq qiymat qatorni rad etmaydi: katak belgilanadi, qo'yilgan matn
+  ko'rinadi, foydalanuvchi tanlaydi yoki yaratadi. Bitta katakni qo'yish odatdagidek. API: `import-rows` da
+  `partial: true` va xatoda `code` (`not_found`, `ambiguous`).
+
 ## 0.16.0 (2026-12-06)
 
 Yangi:
