@@ -88,6 +88,8 @@ type AppDef struct {
 	Migrations []AppMigrationDef
 	// HTTPAllowedDomains - P1 (2026-12-02): ishlov (processor) skriptlarida ruxsat etilgan tashqi HTTP domenlari.
 	HTTPAllowedDomains []string
+	// UI - interfeys standartlari (2026-12-06): rang sxemasi va hujjat tugmalari joyi.
+	UI AppUIDef
 }
 
 // AppMigrationDef — `app.yaml` dagi `migrations: [{version: "2.0.0", script: migrations/2_0_0.tengo}]`.
@@ -144,7 +146,8 @@ type rawApp struct {
 		Version string `yaml:"version"`
 		Script  string `yaml:"script"`
 	} `yaml:"migrations"`
-	HTTPAllowedDomains []string `yaml:"http_allowed_domains"`
+	HTTPAllowedDomains []string  `yaml:"http_allowed_domains"`
+	UI                 *rawAppUI `yaml:"ui"`
 }
 
 // parseAppBackup — `backup:` bo'limi: every — Go davomiylik (masalan 24h, 6h, 30m), kamida 10m;

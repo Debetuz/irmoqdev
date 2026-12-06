@@ -15,6 +15,18 @@ Yangi:
   matnga aylanadi, float yo'q. Topilmagan yoki noaniq qiymat qatorni rad etmaydi: katak belgilanadi, qo'yilgan matn
   ko'rinadi, foydalanuvchi tanlaydi yoki yaratadi. Bitta katakni qo'yish odatdagidek. API: `import-rows` da
   `partial: true` va xatoda `code` (`not_found`, `ambiguous`).
+- Rang sxemalari: "Индиго" (standart), "1С Такси", "Изумруд", "Графит", "Океан"; har biri yorug' va qorong'i
+  rejimda. "Система" -> "Внешний вид": sxema darhol (F5'siz) almashadi, "Отмена" qaytaradi. Foydalanuvchi o'zi
+  uchun, administrator "Для всех" qatlamida hamma uchun tanlaydi; konfiguratsiya standarti - `app.yaml`
+  `ui: {theme: emerald}`. Ustunlik: foydalanuvchi -> administrator -> konfiguratsiya. Yorug'/qorong'i rejim
+  avvalgidek alohida tugma.
+- Hujjat tugmalari joyi ("Сохранить", "Сохранить и провести", "Отменить проведение"): `ui: {form_actions: top |
+  bottom | both}` (standart `bottom` - avvalgidek), shu oynada foydalanuvchi yoki administrator o'zgartiradi.
+  `both` da tepadagi tugmalar pastdagilarni bosadi (mantiq bitta joyda, Ctrl+S/Ctrl+Enter o'zgarmaydi).
+- CSS tokenlari: `--primary`, `--primary-hover`, `--primary-text`, `--surface`, `--sidebar-bg`, `--sidebar-text`
+  va boshqalar (`api/ui/style.css`, "Rang sxemalari"); chap menyu o'z tokenlari bilan chiziladi.
+- API: `/api/v1/metadata` da `ui` (`theme`, `form_actions`, `themes`, `form_actions_values`); sozlamalar
+  `settings/user/ui/{theme,form_actions}` va `settings/shared/ui/{theme,form_actions}` (yozish - admin).
 
 ## 0.16.0 (2026-12-06)
 

@@ -198,6 +198,34 @@ function setupTheme() {
   btn.onclick = () => setTheme(THEMES[(THEMES.indexOf(themeMode) + 1) % THEMES.length]);
   renderThemeButton();
 }
+// Rang sxemasi va hujjat tugmalari joyi (2026-12-06): app.yaml `ui:` standarti -> administrator
+// (settings/shared/ui/*) -> foydalanuvchi (settings/user/ui/*). Natija brauzerda keshlanadi (irmoq_scheme)
+// va sahifa ochilishi bilan qo'llanadi - ranglar "sakramaydi". Yorug'/qorong'i rejim (data-theme) alohida.
+const uiPrefs = { theme: "default", form_actions: "bottom", shared: {}, user: {} };
+function applyScheme(name) {
+  if (!name || name === "default") document.documentElement.removeAttribute("data-scheme");
+  else document.documentElement.dataset.scheme = name;
+}
+try { applyScheme(localStorage.getItem("irmoq_scheme") || ""); } catch (err) { /* private rejim */ }
+function effectiveUI() {
+  const ui = (state.meta && state.meta.ui) || {};
+  const pick = (key, list, def) => [uiPrefs.user[key], uiPrefs.shared[key], ui[key]].find((v) => v && (list || []).includes(v)) || def;
+  uiPrefs.theme = pick("theme", ui.themes, "default");
+  uiPrefs.form_actions = pick("form_actions", ui.form_actions_values, "bottom");
+  applyScheme(uiPrefs.theme);
+  try { localStorage.setItem("irmoq_scheme", uiPrefs.theme); } catch (err) { /* private rejim */ }
+}
+async function loadUIPrefs() {
+  const get = (path) => api("GET", path).then((v) => v || {}, () => ({}));
+  const [st, sf, ut, uf] = await Promise.all([
+    get("/api/v1/settings/shared/ui/theme"), get("/api/v1/settings/shared/ui/form_actions"),
+    get("/api/v1/settings/user/ui/theme"), get("/api/v1/settings/user/ui/form_actions"),
+  ]);
+  uiPrefs.shared = { theme: st.theme, form_actions: sf.form_actions };
+  uiPrefs.user = { theme: ut.theme, form_actions: uf.form_actions };
+  effectiveUI();
+}
+
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   if (e.key === "=" || e.key === "+" || e.code === "NumpadAdd") { e.preventDefault(); zoomStep(1); }
@@ -3650,6 +3678,11 @@ async function documentForm(name, id) {
   }
 
   const effects = posted ? await documentEffects(doc, id) : null;
+  // Tugmalar paneli joyi (2026-12-06, app.yaml `ui.form_actions`): bottom - pastda, top - tepada, both - ikkalasida.
+  const actionsBar = h("div", { class: "actions-bar card" }, actions);
+  const fa = uiPrefs.form_actions;
+  if (fa === "top") actionsBar.classList.add("top-actions");
+  const topBar = fa === "top" ? actionsBar : fa === "both" ? mirrorBar(actionsBar) : null;
   return h("div", null,
     pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
       id ? statusBadge(posted, deleted) : null,
@@ -3667,6 +3700,7 @@ async function documentForm(name, id) {
     deleted
       ? h("div", { class: "alert info" }, t("doc.marked_notice"))
       : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null,
+    topBar,
     stageEl,
     h("div", { class: "card doc-date-bar" },
       data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
@@ -3674,7 +3708,7 @@ async function documentForm(name, id) {
       locked ? null : mode),
     formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)),
     editors.map((e) => e.el),
-    h("div", { class: "actions-bar card" }, actions),
+    fa === "top" ? null : actionsBar,
     effects);
 }
 
@@ -5432,9 +5466,117 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
   if (me.admin && state.meta.scheduled_jobs) out.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
   if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
+  out.push(appearanceLink());
   out.push(reportLink());
   out.push(aboutLink());
   return out;
+}
+
+// "Внешний вид" (2026-12-06): rang sxemasi va hujjat tugmalari joyi - hamma foydalanuvchiga.
+function appearanceLink() {
+  return h("a", { href: "#", onclick: (e) => { e.preventDefault(); showAppearance(); } }, t("appearance.title"));
+}
+
+// Swatch ranglari - style.css dagi sxemalar bilan bir xil (ko'rsatish uchun).
+const SCHEME_SWATCH = {
+  "default": ["#4f46e5", "#ffffff", "#f4f6fb"],
+  "1c-taxi": ["#fbd33a", "#fdf3c8", "#efefef"],
+  "emerald": ["#059669", "#ffffff", "#f6fbf8"],
+  "graphite": ["#374151", "#111827", "#1f2937"],
+  "ocean": ["#0e7490", "#ffffff", "#f3fafc"],
+};
+
+// showAppearance - "Внешний вид": rang sxemasi darhol (F5'siz) qo'llanadi, "Отмена" eski holatga qaytaradi.
+// Foydalanuvchi o'zi uchun saqlaydi; administrator "Для всех" qatlamida hamma uchun standartni belgilaydi
+// (foydalanuvchining o'z tanlovi bo'lsa, u ustun).
+function showAppearance() {
+  const me = state.meta.me || {};
+  const ui = state.meta.ui || {};
+  const themes = ui.themes || ["default"];
+  const positions = ui.form_actions_values || ["bottom", "top", "both"];
+  let layer = "user";
+  const before = uiPrefs.theme;
+  const draft = {};
+  const load = () => {
+    const src = layer === "user" ? uiPrefs.user : uiPrefs.shared;
+    draft.theme = src.theme || "";
+    draft.form_actions = src.form_actions || "";
+  };
+  // Oldindan ko'rish: shu qatlam tanlovi bo'lmasa - quyi qatlamdan keladigan qiymat.
+  const preview = () => {
+    const base = layer === "user" ? (uiPrefs.shared.theme || ui.theme) : ui.theme;
+    applyScheme(draft.theme || base || "default");
+  };
+  const close = (restore) => {
+    if (restore) applyScheme(before);
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(true); };
+  const slot = h("div");
+  const tabs = h("div", { class: "seg" });
+  const body = h("div");
+  const draw = () => {
+    tabs.replaceChildren(...[["user", t("appearance.mine")], ...(me.admin ? [["shared", t("navset.all")]] : [])].map(([k, title]) =>
+      h("button", { type: "button", class: "seg-btn" + (k === layer ? " active" : ""), onclick: () => { layer = k; load(); preview(); draw(); } }, title)));
+    const inherit = t(layer === "user" ? "appearance.inherit_admin" : "appearance.inherit_schema");
+    const schemeBtn = (name, title) => h("button", {
+      type: "button", class: "scheme-opt" + (draft.theme === name ? " on" : ""), "aria-pressed": draft.theme === name ? "true" : "false",
+      onclick: () => { draft.theme = name; preview(); draw(); },
+    }, name ? h("span", { class: "scheme-sw" }, (SCHEME_SWATCH[name] || []).map((c) => h("i", { style: `background:${c}` }))) : null, h("span", null, title));
+    const radio = (value, title) => {
+      const r = h("input", { type: "radio", name: "form_actions", value, checked: draft.form_actions === value });
+      r.addEventListener("change", () => { draft.form_actions = value; });
+      return h("label", null, r, " ", title);
+    };
+    body.replaceChildren(
+      h("fieldset", null, h("legend", null, t("appearance.scheme")),
+        h("div", { class: "scheme-list" }, schemeBtn("", inherit), themes.map((n) => schemeBtn(n, t("appearance.scheme_" + n))))),
+      h("fieldset", null, h("legend", null, t("appearance.form_actions")),
+        h("div", { class: "radio-row" }, radio("", inherit), positions.map((v) => radio(v, t("appearance.fa_" + v))))),
+      h("p", { class: "muted small" }, t("appearance.mode_hint")));
+  };
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  save.addEventListener("click", () => act(slot, [save], async () => {
+    const scope = layer === "user" ? "user" : "shared";
+    const theme = draft.theme ? { theme: draft.theme } : {};
+    const fa = draft.form_actions ? { form_actions: draft.form_actions } : {};
+    await api("PUT", `/api/v1/settings/${scope}/ui/theme`, theme);
+    await api("PUT", `/api/v1/settings/${scope}/ui/form_actions`, fa);
+    if (layer === "user") uiPrefs.user = { ...theme, ...fa }; else uiPrefs.shared = { ...theme, ...fa };
+    effectiveUI();
+    close(false);
+    toast(t("common.saved"));
+    if (location.hash.startsWith("#/document/")) render(); // tugmalar joyi ochiq formada darhol
+  }));
+  load();
+  draw();
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(true); } },
+    h("div", { class: "card appearance-dialog" },
+      h("div", { class: "card-head" }, h("h2", null, t("appearance.title")), h("button", { type: "button", class: "icon-btn", onclick: () => close(true) }, "\u2715")),
+      tabs, slot, body,
+      h("div", { class: "form-actions" }, save, h("span", { class: "spacer" }), h("button", { type: "button", class: "btn", onclick: () => close(true) }, t("common.cancel")))));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+}
+
+// mirrorBar - hujjat tugmalari panelining ikkinchi nusxasi (form_actions: both): har tugma asl tugmani bosadi,
+// shuning uchun mantiq bitta joyda qoladi; issiq tugmalar (Ctrl+S) faqat aslida.
+function mirrorBar(bar) {
+  const copy = bar.cloneNode(false);
+  copy.classList.add("top-actions");
+  for (const n of bar.childNodes) {
+    const c = n.cloneNode(true);
+    if (c.nodeType === 1) {
+      c.removeAttribute("data-hotkey");
+      if (n.tagName === "BUTTON") {
+        c.addEventListener("click", (e) => { e.preventDefault(); n.click(); });
+        new MutationObserver(() => { c.disabled = n.disabled; c.textContent = n.textContent; }).observe(n, { attributes: true, childList: true, characterData: true, subtree: true });
+      }
+    }
+    copy.append(c);
+  }
+  return copy;
 }
 
 // "Сообщить об ошибке" (B47): hamma foydalanuvchiga.
@@ -5511,7 +5653,7 @@ function buildNav() {
   if (!(state.meta.subsystems || []).length) {
     // Avvalgi tekis menyu (podsistemasiz sxemalar); Tizim menyusida faqat til.
     document.body.classList.remove("with-subsystems");
-    document.getElementById("sys-menu").replaceChildren(langMenuBlock());
+    document.getElementById("sys-menu").replaceChildren(appearanceLink(), langMenuBlock());
     const links = [];
     if (me.query !== false) links.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
     for (const [group, kind, title] of GROUPS) {
@@ -6364,6 +6506,7 @@ async function init() {
   const verText = (cfgVer ? `${cfgName ? cfgName + " " : ""}${cfgVer} · ` : "") + (state.meta.platform_version ? `IRMOQ ${state.meta.platform_version} · ` : "") + t("app.schema_version", { version: String(state.meta.version).slice(0, 12) });
   document.getElementById("version").textContent = verText;
   document.getElementById("brand").title = verText; // versiya - nom ustida (qator joyini band qilmasin)
+  await loadUIPrefs(); // rang sxemasi va tugmalar joyi (2026-12-06)
   if ((state.meta.subsystems || []).length) await loadNavSettings(); // B81
   buildNav();
   setupUserChip();

@@ -1,0 +1,63 @@
+package metadata
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// app.yaml `ui:` - rang sxemasi va hujjat tugmalari joyi (2026-12-06).
+func TestLoad_AppUI(t *testing.T) {
+	load := func(app string) (*SchemaRegistry, error) {
+		return LoadFS(fstest.MapFS{"app.yaml": &fstest.MapFile{Data: []byte(app)}}, ".")
+	}
+
+	// ui: yo'q - standart (eski sxemalar o'zgarmaydi).
+	reg, err := load("kind: app\n")
+	if err != nil {
+		t.Fatalf("yuklash: %v", err)
+	}
+	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom"}) {
+		t.Errorf("standart ui = %+v", got)
+	}
+
+	// app.yaml umuman yo'q - baribir standart.
+	if got := (&SchemaRegistry{}).UI(); got.Theme != "default" || got.FormActions != "bottom" {
+		t.Errorf("app.yaml'siz ui = %+v", got)
+	}
+
+	for _, th := range AppThemes {
+		for _, fa := range AppFormActions {
+			reg, err := load("kind: app\nui:\n  theme: " + th + "\n  form_actions: " + fa + "\n")
+			if err != nil {
+				t.Fatalf("%s/%s: %v", th, fa, err)
+			}
+			if got := reg.UI(); got.Theme != th || got.FormActions != fa {
+				t.Errorf("%s/%s: ui = %+v", th, fa, got)
+			}
+		}
+	}
+
+	// Faqat bittasi berilsa ikkinchisi standart.
+	reg, err = load("kind: app\nui: {form_actions: top}\n")
+	if err != nil {
+		t.Fatalf("yuklash: %v", err)
+	}
+	if got := reg.UI(); got.Theme != "default" || got.FormActions != "top" {
+		t.Errorf("faqat form_actions: %+v", got)
+	}
+}
+
+func TestLoad_AppUI_Errors(t *testing.T) {
+	cases := []struct{ app, want string }{
+		{"kind: app\nui: {theme: purple}\n", "ui.theme"},
+		{"kind: app\nui: {form_actions: left}\n", "ui.form_actions"},
+		{"kind: app\nui: {form_action: top}\n", "form_action"}, // noma'lum kalit (qat'iy YAML)
+	}
+	for _, c := range cases {
+		_, err := LoadFS(fstest.MapFS{"app.yaml": &fstest.MapFile{Data: []byte(c.app)}}, ".")
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: xato = %v, %q kutilgan edi", c.app, err, c.want)
+		}
+	}
+}

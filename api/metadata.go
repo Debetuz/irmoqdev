@@ -373,8 +373,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		app = map[string]any{"synonyms": synJSON(a.Synonyms), "home_dashboard": a.HomeDashboard}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"subsystems":       subs, // 2026-12-01: interfeys bo'limlari (ruxsatsiz elementlarni UI yashiradi)
-		"app":              app,
+		"subsystems": subs, // 2026-12-01: interfeys bo'limlari (ruxsatsiz elementlarni UI yashiradi)
+		"app":        app,
+		// ui (2026-12-06): app.yaml `ui:` standartlari; administrator (settings/shared/ui/*) va
+		// foydalanuvchi (settings/user/ui/*) tanlovi UI'da ustiga qo'yiladi.
+		"ui":               map[string]any{"theme": s.reg().UI().Theme, "form_actions": s.reg().UI().FormActions, "themes": metadata.AppThemes, "form_actions_values": metadata.AppFormActions},
 		"about":            s.aboutJSON(r, p),       // B44: "Dastur haqida"
 		"constants":        fieldsJSON(constFields), // 2026-12-01
 		"me":               me,

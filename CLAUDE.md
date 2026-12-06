@@ -4542,3 +4542,17 @@ xatolar `code` bilan (`not_found`/`ambiguous`, `errImportNotFound/Ambiguous` sen
 hodisasi (faqat tab yoki yangi qator bo'lsa - bitta katak odatdagidek), `parseTSV` (Excel qo'shtirnoqlari), ustun
 mosligi sarlavha (nom/sinonim) yoki tartib (1C "N" ustuni tashlanadi), auto_single yashirin ustunlar hisobga
 olinmaydi; topilmagan katak `.paste-err`, qo'yilgan matn placeholder'da. Keyingi: 2-bosqich (OData mijozi).
+
+## Rang sxemalari va hujjat tugmalari joyi (2026-12-06)
+
+Foydalanuvchi so'rovi (matn bilan berilgan ТЗ). `metadata/appui.go`: `app.yaml` `ui: {theme, form_actions}`
+(`AppThemes` = default, 1c-taxi, emerald, graphite, ocean; `AppFormActions` = bottom, top, both; noma'lum qiymat -
+sxema xatosi; `SchemaRegistry.UI()` doim to'liq qiymat beradi). `/metadata` -> `ui`. Sozlama scope `ui` (user va
+shared; shared yozish - admin): `ui/theme {theme}`, `ui/form_actions {form_actions}`. UI: `uiPrefs`,
+`effectiveUI` (foydalanuvchi -> admin -> sxema), `html[data-scheme]` (yorug'/qorong'i `data-theme` dan MUSTAQIL;
+oxirgi sxema `localStorage irmoq_scheme` da - ochilishda yaltirash yo'q), "Внешний вид" oynasi (`showAppearance`,
+jonli ko'rish, "Отмена" qaytaradi). CSS: so'ralgan nomlar (`--primary`, `--surface`, `--sidebar-bg` ...) mavjud
+tokenlarga (`--accent`, `--panel`) bog'langan, butun CSS qayta nomlanmadi; chap menyu `.nav` ichida umumiy
+tokenlarni (`--text`, `--muted`, ...) `--sidebar-*` ga qayta belgilaydi. Hujjat formasi: `form_actions: both` da
+tepadagi panel `mirrorBar` - asl tugmalarni bosadi (data-hotkey faqat aslida). Hali yo'q: ma'lumotnoma/topshiriq
+formalarida tugmalar joyi, foydalanuvchi o'z ranglarini (palitra) berishi.

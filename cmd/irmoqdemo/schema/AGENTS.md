@@ -230,6 +230,13 @@ yozing (5-qoidaga qarang).
    Decimal maydon skriptda tayyor `decimal` son. `set({...})` saqlanadigan qiymatni
    o'zgartiradi (foydalanuvchi kiritgani kabi tekshiriladi). `reject(...)` - saqlanmaydi,
    matn foydalanuvchiga ko'rinadi. Noyoblikni bu yerda tekshirmang - `indexes:` ishlating.
+   **Ranglar va hujjat tugmalari (2026-12-06).** `app.yaml` da standart beriladi
+   (foydalanuvchi "Система" -> "Внешний вид"da o'zgartira oladi):
+   ```yaml
+   ui:
+     theme: 1c-taxi        # default | 1c-taxi | emerald | graphite | ocean
+     form_actions: both    # bottom (standart) | top | both
+   ```
    **1C yoki Excel'dan qatorlarni qo'yish (2026-12-06).** Hech narsa yozish shart emas:
    foydalanuvchi 1C/Excel jadvalini nusxalab (Ctrl+C), hujjat jadvalida Ctrl+V bosadi.
    Ustunlar sarlavha bo'yicha topiladi - shuning uchun maydonlarga 1C'dagi kabi ruscha

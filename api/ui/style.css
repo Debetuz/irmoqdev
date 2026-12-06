@@ -773,3 +773,125 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 
 /* Buferdan qo'yish: topilmagan qiymat (2026-12-06) */
 .grid.edit td.paste-err { box-shadow: inset 0 0 0 2px var(--danger, #dc2626); background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent); }
+
+/* ===== Rang sxemalari (2026-12-06) =====
+   html[data-scheme] - rang sxemasi (app.yaml `ui.theme`, administrator yoki foydalanuvchi tanlovi);
+   html[data-theme] - yorug'/qorong'i rejim, alohida. Sxema faqat tokenlarni almashtiradi:
+   --primary (asosiy tugma), --primary-hover, --surface (panel), --sidebar-bg (chap menyu), --accent (urg'u).
+   Chap menyu va yuqori panel o'z ichida umumiy tokenlarni (--text, --muted, ...) qayta belgilaydi,
+   shuning uchun ulardagi barcha qoidalar sxemaga o'zi moslashadi. */
+:root {
+  --surface: var(--panel);
+  --primary: var(--accent);
+  --primary-text: var(--accent-text);
+  --primary-hover: color-mix(in srgb, var(--primary) 88%, #000);
+  --sidebar-bg: var(--panel);
+  --sidebar-text: var(--text);
+  --sidebar-muted: var(--muted);
+  --sidebar-border: var(--border);
+  --sidebar-hover: var(--hover);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-soft: var(--accent-soft);
+}
+.nav, body.with-subsystems .nav {
+  background: var(--sidebar-bg);
+  --text: var(--sidebar-text); --muted: var(--sidebar-muted); --border: var(--sidebar-border);
+  --hover: var(--sidebar-hover); --accent: var(--sidebar-accent); --accent-soft: var(--sidebar-accent-soft);
+}
+.btn.primary, .btn.primary:hover { background: var(--primary); border-color: var(--primary); color: var(--primary-text); filter: none; }
+.btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+/* 1C "Такси": sariq asosiy tugma, kulrang menyu, och-sariq yuqori panel. */
+:root[data-scheme="1c-taxi"] {
+  --accent: #a86f00; --accent-soft: #fff4cc; --info-bg: #fff4cc; --info-text: #7a5200;
+  --primary: #fbd33a; --primary-text: #1d1d1d; --primary-hover: #f2c20f;
+  --bg: #f7f7f5; --chrome: #fdf3c8; --chrome-2: #fdf3c8; --chrome-text: #3d3d3d; --chrome-accent: #a86f00;
+  --sidebar-bg: #efefef; --sidebar-hover: #e2e2e2; --sidebar-accent: #7a5200; --sidebar-accent-soft: #fde68a;
+}
+:root[data-scheme="1c-taxi"][data-theme="dark"] {
+  --accent: #f5c84a; --accent-soft: rgba(245, 200, 74, .16); --info-bg: rgba(245, 200, 74, .14); --info-text: #fbe3a0;
+  --primary: #f5c84a; --primary-text: #1d1d1d; --primary-hover: #e9b923;
+  --bg: #141414; --panel: #1e1e1e; --border: #343434; --hover: #262626;
+  --chrome: #262418; --chrome-2: #262418; --chrome-text: #e8e2cc;
+  --sidebar-bg: #1b1b1b; --sidebar-hover: #2a2a2a; --sidebar-accent: #f5c84a; --sidebar-accent-soft: rgba(245, 200, 74, .14);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-scheme="1c-taxi"]:not([data-theme="light"]) {
+    --accent: #f5c84a; --accent-soft: rgba(245, 200, 74, .16); --info-bg: rgba(245, 200, 74, .14); --info-text: #fbe3a0;
+    --primary: #f5c84a; --primary-text: #1d1d1d; --primary-hover: #e9b923;
+    --bg: #141414; --panel: #1e1e1e; --border: #343434; --hover: #262626;
+    --chrome: #262418; --chrome-2: #262418; --chrome-text: #e8e2cc;
+    --sidebar-bg: #1b1b1b; --sidebar-hover: #2a2a2a; --sidebar-accent: #f5c84a; --sidebar-accent-soft: rgba(245, 200, 74, .14);
+  }
+}
+
+/* Zumrad: yashil urg'u. */
+:root[data-scheme="emerald"] {
+  --accent: #059669; --accent-soft: #ecfdf5; --info-bg: #d1fae5; --info-text: #065f46; --chrome-accent: #059669;
+  --sidebar-bg: #f6fbf8;
+}
+:root[data-scheme="emerald"][data-theme="dark"] {
+  --accent: #34d399; --accent-text: #052e1f; --accent-soft: rgba(52, 211, 153, .15); --info-bg: rgba(52, 211, 153, .14); --info-text: #a7f3d0;
+  --chrome-accent: #34d399; --sidebar-bg: #0f1a17;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-scheme="emerald"]:not([data-theme="light"]) {
+    --accent: #34d399; --accent-text: #052e1f; --accent-soft: rgba(52, 211, 153, .15); --info-bg: rgba(52, 211, 153, .14); --info-text: #a7f3d0;
+    --chrome-accent: #34d399; --sidebar-bg: #0f1a17;
+  }
+}
+
+/* Okean: moviy-feruza urg'u. */
+:root[data-scheme="ocean"] {
+  --accent: #0e7490; --accent-soft: #ecfeff; --info-bg: #cffafe; --info-text: #155e75; --chrome-accent: #0e7490;
+  --sidebar-bg: #f3fafc;
+}
+:root[data-scheme="ocean"][data-theme="dark"] {
+  --accent: #22d3ee; --accent-text: #062a33; --accent-soft: rgba(34, 211, 238, .14); --info-bg: rgba(34, 211, 238, .13); --info-text: #a5f3fc;
+  --chrome-accent: #22d3ee; --sidebar-bg: #0c1a20;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-scheme="ocean"]:not([data-theme="light"]) {
+    --accent: #22d3ee; --accent-text: #062a33; --accent-soft: rgba(34, 211, 238, .14); --info-bg: rgba(34, 211, 238, .13); --info-text: #a5f3fc;
+    --chrome-accent: #22d3ee; --sidebar-bg: #0c1a20;
+  }
+}
+
+/* Grafit: kulrang urg'u, qorong'i menyu va yuqori panel (yorug' rejimda ham). */
+:root[data-scheme="graphite"] {
+  --accent: #374151; --accent-soft: #e5e7eb; --info-bg: #e5e7eb; --info-text: #1f2937; --chrome-accent: #9ca3af;
+  --chrome: #111827; --chrome-2: #111827; --chrome-text: #e5e7eb; --chrome-muted: #9ca3af;
+  --sidebar-bg: #1f2937; --sidebar-text: #e5e7eb; --sidebar-muted: #9ca3af; --sidebar-border: #374151;
+  --sidebar-hover: #2b3747; --sidebar-accent: #ffffff; --sidebar-accent-soft: rgba(255, 255, 255, .12);
+}
+:root[data-scheme="graphite"][data-theme="dark"] {
+  --accent: #d1d5db; --accent-text: #111827; --accent-soft: rgba(209, 213, 219, .14); --info-bg: rgba(209, 213, 219, .12); --info-text: #e5e7eb;
+  --bg: #0d0f12; --panel: #16191e; --border: #2a2f37; --hover: #1e2228;
+  --sidebar-bg: #111317; --sidebar-border: #2a2f37; --sidebar-hover: #1e2228;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-scheme="graphite"]:not([data-theme="light"]) {
+    --accent: #d1d5db; --accent-text: #111827; --accent-soft: rgba(209, 213, 219, .14); --info-bg: rgba(209, 213, 219, .12); --info-text: #e5e7eb;
+    --bg: #0d0f12; --panel: #16191e; --border: #2a2f37; --hover: #1e2228;
+    --sidebar-bg: #111317; --sidebar-border: #2a2f37; --sidebar-hover: #1e2228;
+  }
+}
+:root[data-scheme="graphite"] .topbar {
+  --text: #f3f4f6; --muted: #9ca3af; --bg: #1f2937; --panel: #111827; --border: #374151; --hover: #1f2937;
+  --accent: #ffffff; --accent-soft: rgba(255, 255, 255, .12);
+}
+
+/* Sxema tanlash oynasi (Внешний вид) */
+.scheme-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.scheme-opt { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; background: var(--panel); color: var(--text); font: inherit; text-align: left; }
+.scheme-opt.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.scheme-sw { display: inline-flex; flex: none; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0, 0, 0, .12); }
+.scheme-sw i { display: block; width: 12px; height: 22px; }
+.appearance-dialog { width: min(520px, 94vw); }
+.appearance-dialog fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+.appearance-dialog legend { font-weight: 600; margin-bottom: 6px; }
+.appearance-dialog .radio-row { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.appearance-dialog .radio-row label { display: inline-flex; align-items: center; gap: 6px; }
+.appearance-dialog .radio-row input { width: auto; margin: 0; }
+.appearance-dialog .seg { margin-bottom: 10px; }
+.actions-bar.top-actions { margin-bottom: 12px; position: sticky; top: 60px; z-index: 5; }

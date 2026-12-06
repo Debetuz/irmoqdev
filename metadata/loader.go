@@ -631,6 +631,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			}
 			reg.App = &AppDef{Synonyms: parseSynonyms(fel, "synonyms", "App", ra.Synonyms), HomeDashboard: ra.HomeDashboard, Backup: parseAppBackup(fel, ra)}
 			parseAppAbout(fel, ra, reg.App)
+			reg.App.UI = parseAppUI(fel, ra.UI)
 
 		case "app_edition":
 			rae := rawAppEdition{}

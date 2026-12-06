@@ -17,8 +17,9 @@ import (
 //	PUT /api/v1/settings/user/{scope}/{name}   tana — ixtiyoriy JSON obyekt (<= 32 KB)
 //
 // Har foydalanuvchi faqat O'ZINIKINI o'qiydi/yozadi (kalit: user:<login>:<scope>:<name>);
-// kirish o'chiq rejimda — umumiy "anon". scope: report | report_variants (nomlangan variantlar, 2026-12-01) | list | menu.
-var userSettingScopes = map[string]bool{"report": true, "report_variants": true, "list": true, "menu": true}
+// kirish o'chiq rejimda — umumiy "anon". scope: report | report_variants (nomlangan variantlar, 2026-12-01) | list | menu |
+// ui (2026-12-06: `ui/theme` {"theme"}, `ui/form_actions` {"form_actions"} - rang sxemasi va hujjat tugmalari joyi).
+var userSettingScopes = map[string]bool{"report": true, "report_variants": true, "list": true, "menu": true, "ui": true}
 var userSettingNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
 
 const userSettingMax = 32 << 10
@@ -32,8 +33,8 @@ func (s *Server) userSettingKey(r *http.Request) (string, error) {
 	// ko'rinadigan variantlar; o'qish — hamma, yozish — faqat admin (authz).
 	if strings.HasPrefix(r.URL.Path, "/api/v1/settings/shared/") {
 		// menu (B81, 2026-12-06): administrator hamma uchun menyu sozlamasi (yashirish, bo'limlar tartibi).
-		if scope != "report_variants" && scope != "menu" {
-			return "", fmt.Errorf("umumiy sozlama faqat report_variants va menu uchun")
+		if scope != "report_variants" && scope != "menu" && scope != "ui" {
+			return "", fmt.Errorf("umumiy sozlama faqat report_variants, menu va ui uchun")
 		}
 		return "shared:" + scope + ":" + name, nil
 	}
