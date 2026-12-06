@@ -674,6 +674,13 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .nav-section.active { box-shadow: inset 3px 0 0 var(--accent); }
 .nav-section-body { padding: 2px 0 8px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
 .nav-section-body a { font-size: 14px; }
+/* Menyu bandlari (2026-12-06): tur belgisi, important - qalin, "Создать" - urg'u rangida. */
+.nav-section-body .nav-items a, .nav-section-body > a { display: flex; align-items: center; gap: 8px; }
+.nav-section-body .nav-items a .ico, .nav-section-body > a .ico { width: 15px; height: 15px; flex: none; opacity: .55; }
+.nav-section-body a.nav-important { font-weight: 600; }
+.nav-section-body a.nav-important .ico { opacity: .85; }
+.nav-section-body a.nav-create { color: var(--accent); }
+.nav-section-body a.nav-create .ico { opacity: .9; }
 @media (max-width: 1200px) { .search-btn .search-label, .search-btn kbd { display: none; } }
 @media (max-width: 900px) { .zoom { display: none !important; } }
 @media (max-width: 760px) {

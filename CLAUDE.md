@@ -4465,3 +4465,16 @@ bo'sh ro'yxat) kalitni olib tashlaydi, `script:` (tashqi fayl) bo'lsa `script_in
 `owPropTab` (GET -> `ow.edit` nusxa -> vkladka -> PUT faqat shu kalitlar), skriptlar `scriptBox` (Monaco "tengo", `ow.editors`
 vkladka almashganda dispose). Tartib ro'yxatida faqat saralanadigan turlar (havola/ПВХ yo'q). Bosma shaklning `translations`,
 `totals`, `template` kalitlari o'zgarishsiz qaytariladi. Test: `TestConfiguratorObject_SetProps`; brauzerda beshala vkladka.
+
+## Menyu 1C tartibida - "А" va "Б" variantlari (2026-12-06)
+
+Ibrohim Bulut konfiguratsiyasi menyusini yoqtirmadi (bo'limlar obyekt turi bo'yicha, hujjat va registr bir xil nomda,
+registrlar asosiy menyuda, "Создать" yo'q). Tahlil: IRMOQ menyusi erkin guruhli (`groups`), OneBase avval tur bo'yicha
+(`contents`) edi, keyin 169-rejada erkin guruhlarga o'tdi. Ibrohim "А" va "Б" ni tanladi ("В" - uch qatlamli sozlash, B81 -
+keyin). Qilingan: UI `buildNav` bo'lim ichini 1C tartibida quradi (`NAV_ROLE`: Создать / muallif guruhlari / Отчёты /
+Сервис / См. также, yig'ilganlik `irmoq_nav_opened`), `KIND_ICON` tur belgilari, subsystem `important:` (metadata, link'da
+element bo'limda bo'lishi tekshiriladi), `SchemaRegistry.SubsystemNameClashes` (til -> en -> title -> identifikator,
+katta-kichik harf farqlanmaydi) -> `/metadata nav_problems` (faqat admin), `documents[].can_write`. Savdo menyusi ham
+shu tartibda ko'rinadi (konfiguratsiya o'zgarmadi). Bulut menyusini ish sohasi bo'yicha qayta tuzish - ikkinchi agent
+ishini ko'rib chiqishda.
+

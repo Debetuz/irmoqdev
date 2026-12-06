@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqarilmagan)
+
+O'zgarish:
+- Menyu 1C tartibida (bo'lim ichi): tepada "Создать" (bo'limdagi hujjatlar, faqat yaratish huquqi bilan), keyin
+  muallif guruhlari (ro'yxatlar), "Отчёты" (hisobotlar), "Сервис" (ishlovlar) va yig'ilgan "См. также" (registrlar;
+  ochilsa ochiq qoladi). Har bandda tur belgisi (hujjat, ma'lumotnoma, registr, hisobot...). Bo'limda `important:
+  [Register.Stock]` - element o'z guruhida, tepada va qalin qoladi. `/api/v1/metadata`: `subsystems[].important`,
+  `documents[].can_write`.
+- Bir bo'limda ikki xil element bir xil nom bilan ko'rinsa (masalan hujjat va registr "Оформление подписки")
+  administratorga ogohlantirish (`nav_problems`, sahifa tepasida). Xato emas - konfiguratsiya ochilaveradi.
+
 ## 0.14.0 (2026-12-06)
 
 Yangi:

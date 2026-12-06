@@ -302,6 +302,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r)
 	catalogs = filterByPerm(catalogs, p, metadata.PermCatalogs, metadata.ActionRead)
 	documents = filterByPerm(documents, p, metadata.PermDocuments, metadata.ActionRead)
+	// can_write (2026-12-06): menyudagi "Создать" bloki faqat yaratish huquqi bor hujjatlarni ko'rsatadi
+	// (server baribir tekshiradi - bu faqat interfeys).
+	for _, d := range documents {
+		d["can_write"] = p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionWrite)
+	}
 	registers = filterByPerm(registers, p, metadata.PermRegisters, metadata.ActionRead)
 	infoRegisters = filterByPerm(infoRegisters, p, metadata.PermInfoRegisters, metadata.ActionRead)
 	charts = filterByPerm(charts, p, metadata.PermCharts, metadata.ActionRead)
@@ -341,7 +346,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			}
 			groups = append(groups, map[string]any{"name": g.Name, "synonyms": synJSON(g.Synonyms), "items": items})
 		}
-		subs = append(subs, map[string]any{"name": sub.Name, "synonyms": synJSON(sub.Synonyms), "icon": sub.Icon, "dashboard": sub.Dashboard, "groups": groups})
+		important := make([]map[string]any, 0, len(sub.Important))
+		for _, it := range sub.Important {
+			important = append(important, map[string]any{"kind": metadata.SubsystemItemKinds[it.Kind], "name": it.Name})
+		}
+		subs = append(subs, map[string]any{"name": sub.Name, "synonyms": synJSON(sub.Synonyms), "icon": sub.Icon, "dashboard": sub.Dashboard, "groups": groups, "important": important})
 	}
 	var app any
 	if a := s.reg().App; a != nil {
@@ -360,6 +369,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// standalone .exe'da (go:embed, o'qish-uchun FS) — false.
 		"configurator":   s.configuratorEnabled(),
 		"index_problems": s.indexProblems(p),                    // B66
+		"nav_problems":   s.navProblems(p),                      // 2026-12-06: menyuda bir xil nomli elementlar
 		"config_layer":   s.configLayerJSON(r.Context(), p),     // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
 		"can_pack":       s.SchemaDir != "" && s.PackBase != "", // B48d: Konfiguratorda "Dastur yig'ish"
 		"whats_new":      s.whatsNew(r.Context()),               // B50d: "Что нового" (oxirgi yangilashdagi relizlar)
@@ -492,4 +502,12 @@ func stateRouteJSON(r *metadata.StateRoute) any {
 		tr = append(tr, map[string]any{"from": t.From, "to": t.To, "roles": roles})
 	}
 	return map[string]any{"transitions": tr, "deadline_days": r.DeadlineDays, "enforce": r.Enforce}
+}
+
+// navProblems - menyuda bir bo'limda bir xil nom bilan ko'rinadigan elementlar (faqat administratorga).
+func (s *Server) navProblems(p *principal) []string {
+	if p != nil && !p.Admin {
+		return nil
+	}
+	return s.reg().SubsystemNameClashes()
 }

@@ -21,7 +21,14 @@ import (
 //	  - name: documents
 //	    synonyms: {ru: "Документы", ...}
 //	    items: [Document.Sale, Document.CustomerReturn]
+//	important: [Register.Stock]  # ixtiyoriy (2026-12-06): o'z guruhida, tepada qoladi
 //
+// Bo'lim ichini UI 1C tartibida quradi (2026-12-06, "Б" varianti): tepada "Создать" (bo'limdagi
+// hujjatlar, yozish huquqi bilan), keyin muallif guruhlari (ro'yxatlar: ma'lumotnoma, hujjat,
+// jurnal, topshiriq, hisoblar rejasi, dashbord), "Отчёты" (hisobotlar), "Сервис" (ishlov, mapping)
+// va yig'ilgan "См. также" (registrlar). `important` dagi element ko'chirilmaydi - o'z guruhida
+// tepada, qalin. Bir bo'limda ikki xil element bir xil nom bilan ko'rinsa - SubsystemNameClashes
+// administratorga ogohlantirish beradi ("А" varianti).
 // `kind: app` (bitta fayl, ixtiyoriy): dastur sarlavhasi va bosh sahifa dashbordi.
 
 // SubsystemIcons — o'rnatilgan ikonkalar (UI ularni SVG bilan chizadi).
@@ -54,6 +61,8 @@ type SubsystemDef struct {
 	Order     int
 	Dashboard string
 	Groups    []SubsystemGroup
+	// Important - 1C tartibida boshqa blokka ko'chirilmaydigan elementlar (2026-12-06).
+	Important []SubsystemItem
 }
 
 // AppDef — `kind: app`: dastur sarlavhasi va bosh sahifa dashbordi.
@@ -97,6 +106,7 @@ type rawSubsystem struct {
 		Synonyms map[string]string `yaml:"synonyms"`
 		Items    []string          `yaml:"items"`
 	} `yaml:"groups"`
+	Important []string `yaml:"important"`
 }
 
 type rawApp struct {
@@ -177,7 +187,35 @@ func parseSubsystem(el errorList, rs rawSubsystem) *SubsystemDef {
 		}
 		s.Groups = append(s.Groups, grp)
 	}
+	for j, it := range rs.Important {
+		kind, name, ok := strings.Cut(it, ".")
+		if _, known := SubsystemItemKinds[kind]; !ok || !known || name == "" {
+			el.addf(fmt.Sprintf("important[%d]", j), "Subsystem.%s: important %q - \"Tur.Nom\" ko'rinishida bo'lishi kerak", rs.Name, it)
+			continue
+		}
+		in := false
+		for _, g := range s.Groups {
+			for _, gi := range g.Items {
+				in = in || (gi.Kind == kind && gi.Name == name)
+			}
+		}
+		if !in {
+			el.addf(fmt.Sprintf("important[%d]", j), "Subsystem.%s: important %q bo'limning birorta guruhida yo'q", rs.Name, it)
+			continue
+		}
+		s.Important = append(s.Important, SubsystemItem{Kind: kind, Name: name})
+	}
 	return s
+}
+
+// IsImportant - element `important` ro'yxatidami.
+func (s *SubsystemDef) IsImportant(kind, name string) bool {
+	for _, it := range s.Important {
+		if it.Kind == kind && it.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(list []string, s string) bool {
@@ -267,5 +305,126 @@ func (r *SchemaRegistry) SubsystemsOrdered() []*SubsystemDef {
 		}
 		return out[i].Name < out[j].Name
 	})
+	return out
+}
+
+// objectTitle - menyudagi ko'rinadigan nom manbai: sinonimlar va (hisobot, dashbordda) title.
+func objectTitle(reg *SchemaRegistry, kind, name string) (LocalizedString, string) {
+	switch kind {
+	case "Catalog":
+		if d := reg.Catalogs[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "Document":
+		if d := reg.Documents[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "Register":
+		if d := reg.Registers[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "InformationRegister":
+		if d := reg.InformationRegisters[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "Report":
+		if d := reg.Reports[name]; d != nil {
+			return d.Synonyms, d.Title
+		}
+	case "Dashboard":
+		if d := reg.Dashboards[name]; d != nil {
+			return d.Synonyms, d.Title
+		}
+	case "Processor":
+		if d := reg.Processors[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "Task":
+		if d := reg.Tasks[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "ChartOfAccounts":
+		if d := reg.ChartsOfAccounts[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "AccountingRegister":
+		if d := reg.AccountingRegisters[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "CalculationRegister":
+		if d := reg.CalculationRegisters[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	case "Journal":
+		if d := reg.Journals[name]; d != nil {
+			return d.Synonyms, ""
+		}
+	}
+	return nil, ""
+}
+
+// SubsystemNameClashes - "А" varianti (2026-12-06): bitta bo'limda ikki XIL element biror tilda bir xil
+// nom bilan ko'rinadi (masalan hujjat va registr "Оформление подписки"). Foydalanuvchi ularni ajrata
+// olmaydi. Xato emas (mavjud konfiguratsiyalar ochilaversin) - administratorga ogohlantirish.
+// Nom UI bilan bir xil zanjirda: til -> en -> title -> identifikator; katta-kichik harf farqlanmaydi.
+func (r *SchemaRegistry) SubsystemNameClashes() []string {
+	var out []string
+	for _, s := range r.SubsystemsOrdered() {
+		type obj struct {
+			key   string
+			syn   LocalizedString
+			title string
+			name  string
+		}
+		var objs []obj
+		seen := map[string]bool{}
+		langs := map[string]bool{"ru": true, "uz-Cyrl": true, "uz-Latn": true, "en": true}
+		for _, g := range s.Groups {
+			for _, it := range g.Items {
+				key := it.Kind + "." + it.Name
+				if seen[key] {
+					continue
+				}
+				seen[key] = true
+				syn, title := objectTitle(r, it.Kind, it.Name)
+				for l := range syn {
+					langs[l] = true
+				}
+				objs = append(objs, obj{key, syn, title, it.Name})
+			}
+		}
+		label := func(o obj, lang string) string {
+			for _, v := range []string{o.syn[lang], o.syn["en"], o.title, o.name} {
+				if strings.TrimSpace(v) != "" {
+					return v
+				}
+			}
+			return ""
+		}
+		langList := make([]string, 0, len(langs))
+		for l := range langs {
+			langList = append(langList, l)
+		}
+		sort.Strings(langList)
+		for i := 0; i < len(objs); i++ {
+			for j := i + 1; j < len(objs); j++ {
+				var hit []string
+				shown := ""
+				for _, l := range langList {
+					a := label(objs[i], l)
+					if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(label(objs[j], l))) {
+						hit = append(hit, l)
+						if shown == "" {
+							shown = a
+						}
+					}
+				}
+				if len(hit) > 0 {
+					out = append(out, fmt.Sprintf("Subsystem.%s: %s va %s menyuda bir xil nom bilan ko'rinadi: %q (%s)",
+						s.Name, objs[i].key, objs[j].key, shown, strings.Join(hit, ", ")))
+				}
+			}
+		}
+	}
 	return out
 }

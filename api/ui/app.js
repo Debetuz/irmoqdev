@@ -4697,7 +4697,23 @@ const ICONS = {
   moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
   monitor: "M3 4h18v12H3zM8 20h8M12 16v4",
   calculator: "M5 2h14v20H5zM8 6h8v4H8zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01",
+  // Menyu elementlari turlari (2026-12-06): har bandda tur belgisi.
+  layers: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5",
+  table: "M3 4h18v16H3zM3 10h18M3 15h18M9 4v16",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  play: "M6 4l14 8-14 8z",
+  check: "M4 4h16v16H4zM8 12l3 3 5-6",
+  grid: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
+  plus: "M12 5v14M5 12h14",
 };
+
+// Menyu (2026-12-06, 1C tartibi): element turi -> belgi va blok. main - muallif guruhlari (ro'yxatlar),
+// reports - "Отчёты", service - "Сервис", seealso - yig'ilgan "См. также" (registrlar).
+const KIND_ICON = {
+  catalog: "book", document: "document", journal: "list", task: "check", chart: "calculator", dashboard: "grid",
+  report: "chart", processor: "play", mapping: "play", register: "layers", info: "table", ledger: "layers", calcreg: "layers",
+};
+const NAV_ROLE = { report: "reports", processor: "service", mapping: "service", register: "seealso", info: "seealso", ledger: "seealso", calcreg: "seealso" };
 
 function icon(name) {
   const NS = "http://www.w3.org/2000/svg";
@@ -4958,24 +4974,63 @@ function buildNav() {
   document.getElementById("sys-menu").replaceChildren(...systemLinks(), langMenuBlock());
 
   // Chap panel: joriy bo'lim (bosh sahifada — barcha bo'limlar guruhlari).
+  // Yig'ilganlik localStorage'da: odatda ochiq guruhlar uchun "yopilganlar", odatda yopiq ("См. также") uchun "ochilganlar".
   const collapsed = new Set(JSON.parse(localStorage.getItem("irmoq_nav_collapsed") || "[]"));
+  const opened = new Set(JSON.parse(localStorage.getItem("irmoq_nav_opened") || "[]"));
+  const kindTitle = (kind) => { const g = GROUPS.find((x) => x[1] === kind); return g ? t(g[2]) : kind; };
+  const navLink = (it, important) => h("a", { href: objHref(it.kind, it.name), "data-key": `${it.kind}/${it.name}`, class: important ? "nav-important" : null, title: kindTitle(it.kind) },
+    icon(KIND_ICON[it.kind] || "box"), h("span", null, objLabel(it.kind, it.name)));
+  const block = (gkey, title, links, defaultClosed) => {
+    const closed = defaultClosed ? !opened.has(gkey) : collapsed.has(gkey);
+    const items = h("div", { class: "nav-items" }, links);
+    items.hidden = closed;
+    const head = h("button", { type: "button", class: "nav-group nav-toggle" + (closed ? " closed" : "") }, title);
+    head.addEventListener("click", () => {
+      items.hidden = !items.hidden;
+      head.classList.toggle("closed", items.hidden);
+      const set = defaultClosed ? opened : collapsed;
+      const open = !items.hidden;
+      if (defaultClosed ? open : !open) set.add(gkey); else set.delete(gkey);
+      localStorage.setItem(defaultClosed ? "irmoq_nav_opened" : "irmoq_nav_collapsed", JSON.stringify([...set]));
+    });
+    return [head, items];
+  };
+  // Bo'lim ichi 1C tartibida: "Создать", muallif guruhlari (ro'yxatlar; important - tepada, qalin), "Отчёты",
+  // "Сервис", yig'ilgan "См. также". Bir obyekt bitta blokda bir marta.
   const section = (s) => {
     const out = [];
-    if (s.dashboard) out.push(h("a", { href: objHref("dashboard", s.dashboard), "data-key": `dashboard/${s.dashboard}` }, objLabel("dashboard", s.dashboard)));
+    if (s.dashboard) out.push(h("a", { href: objHref("dashboard", s.dashboard), "data-key": `dashboard/${s.dashboard}` }, icon("grid"), h("span", null, objLabel("dashboard", s.dashboard))));
+    const imp = new Set((s.important || []).map((it) => `${it.kind}/${it.name}`));
+    const role = (it) => (imp.has(`${it.kind}/${it.name}`) ? "main" : NAV_ROLE[it.kind] || "main");
+    const pool = { reports: [], service: [], seealso: [] };
+    const seen = new Set();
+    const creates = [];
     for (const g of s.groups) {
-      const gkey = `${s.name}/${g.name}`;
-      const closed = collapsed.has(gkey);
-      const items = h("div", { class: "nav-items" }, g.items.map((it) => h("a", { href: objHref(it.kind, it.name), "data-key": `${it.kind}/${it.name}` }, objLabel(it.kind, it.name))));
-      items.hidden = closed;
-      const head = h("button", { type: "button", class: "nav-group nav-toggle" + (closed ? " closed" : "") }, g.title || lbl(g));
-      head.addEventListener("click", () => {
-        items.hidden = !items.hidden;
-        head.classList.toggle("closed", items.hidden);
-        if (items.hidden) collapsed.add(gkey); else collapsed.delete(gkey);
-        localStorage.setItem("irmoq_nav_collapsed", JSON.stringify([...collapsed]));
-      });
-      out.push(head, items);
+      for (const it of g.items) {
+        if (it.kind !== "document" || creates.some((x) => x.name === it.name)) continue;
+        const d = (state.meta.documents || []).find((x) => x.name === it.name);
+        if (d && d.can_write !== false) creates.push(it);
+      }
     }
+    if (creates.length) {
+      out.push(...block(`${s.name}/__create`, t("nav.create"), creates.map((it) =>
+        h("a", { href: `#/document/${enc(it.name)}/new`, "data-key": `create/${it.name}`, class: "nav-create" }, icon("plus"), h("span", null, objLabel("document", it.name)))), false));
+    }
+    for (const g of s.groups) {
+      const main = [];
+      for (const it of g.items) {
+        const k = `${it.kind}/${it.name}`;
+        const r = role(it);
+        if (r !== "main") { if (!seen.has(k)) { seen.add(k); pool[r].push(it); } continue; }
+        if (main.some((x) => `${x.kind}/${x.name}` === k)) continue;
+        main.push(it);
+      }
+      main.sort((a, b) => imp.has(`${b.kind}/${b.name}`) - imp.has(`${a.kind}/${a.name}`));
+      if (main.length) out.push(...block(`${s.name}/${g.name}`, g.title || lbl(g), main.map((it) => navLink(it, imp.has(`${it.kind}/${it.name}`))), false));
+    }
+    if (pool.reports.length) out.push(...block(`${s.name}/__reports`, t("nav.reports"), pool.reports.map((it) => navLink(it)), false));
+    if (pool.service.length) out.push(...block(`${s.name}/__service`, t("nav.service"), pool.service.map((it) => navLink(it)), false));
+    if (pool.seealso.length) out.push(...block(`${s.name}/__seealso`, t("nav.see_also"), pool.seealso.map((it) => navLink(it)), true));
     return out;
   };
   // Chap panel (1C uslubi): bo'limlar ro'yxati; joriy bo'lim ochiq - uning guruhlari va obyektlari ostida.
@@ -5736,6 +5791,7 @@ async function init() {
   render();
   showLayerNotice();
   showIndexNotice();
+  showNavNotice();
   showStorageNotice();
   showRepostNotice();
   showWhatsNew();
@@ -5766,6 +5822,16 @@ function showIndexNotice() {
   const list = state.meta && state.meta.index_problems;
   if (!box || !list || !list.length) return;
   box.replaceChildren(h("span", null, t("index.problems", { n: list.length })));
+  box.title = list.join("\n");
+  box.hidden = false;
+}
+
+// Menyuda bir bo'limda bir xil nom bilan ko'rinadigan elementlar (2026-12-06) - administratorga.
+function showNavNotice() {
+  const box = document.getElementById("nav-notice");
+  const list = state.meta && state.meta.nav_problems;
+  if (!box || !list || !list.length) return;
+  box.replaceChildren(h("span", null, t("nav.problems", { n: list.length })));
   box.title = list.join("\n");
   box.hidden = false;
 }
