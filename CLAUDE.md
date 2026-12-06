@@ -4566,8 +4566,8 @@ yo'naltirish yo'q, `Error{Kind}` + maslahat; element 404 maslahatsiz, to'plam 40
 интерфейса OData"). `metadata/onec.go`: `app.yaml onec_sources` (faqat nom/sinonim; `url` kaliti - sxema xatosi).
 `api/onec.go`: sozlama `irmoq_settings` `onec_source.<nom>` (parol qaytarilmaydi, `${env:}`), admin endpoint'lar,
 `scriptOneC` -> `businesslogic.OneCReader` (ProcessorContext/FillContext `OneC`; posting'da YO'Q). `Server.OneCHTTP`
-testlar uchun. **Jonli baza sinalmagan:** sessiyada administrator huquqi yo'q (IIS); 1C avtonom serveri ishladi:
-`C:\Program Files\1cv8\8.3.27.2170\bin\ibsrv.exe --data=<vaqtinchalik> --db-path=E:\1CBASES\Reliz_65.1
---http-port=18314 --schedule-jobs=deny --disable-direct-gate` (1541 port band) -> OData
-`http://localhost:18314/odata/standard.odata` 401 qaytardi; Reliz_65.1 dagi OData huquqli foydalanuvchi
-login/paroli kerak (Администратор/Admin/Админ parolsiz - o'tmadi).
+testlar uchun. **Jonli baza sinaldi (2026-12-06):** Reliz_65.1, foydalanuvchi `BoshBuxgalter` (parolsiz), `ibsrv` orqali (IIS uchun
+admin huquqi yo'q) - buyruq va OData tarkibini COM bilan belgilash usuli rejada (2-bosqich). OData 89 obyekt,
+`internal/onec/live_test.go` (IRMOQ_ONEC_LIVE_URL/USER/PASSWORD bilan) va API "Проверить подключение" ishladi.
+Bazada ma'lumot deyarli yo'q - 3-4-bosqichlar jonli sinovi uchun 1C'da sinov ma'lumoti kerak.
+UX eslatma: bo'sh parol maydoni "o'zgartirmaslik" degani; parolsiz foydalanuvchiga o'tishda "удалить сохраненный пароль".
