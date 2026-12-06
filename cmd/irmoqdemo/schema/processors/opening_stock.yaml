@@ -1,0 +1,50 @@
+kind: processor
+name: OpeningStock
+synonyms: {ru: "Ввод начального остатка товара", uz-Cyrl: "Товар бошланғич қолдиғини киритиш", uz-Latn: "Tovar boşlanğiç qoldiğini kiritiş", en: "Enter opening stock"}
+# Ishlov hujjat yaratadi (2026-12-07): ta'minotchi va tovar elementi, so'ng ular bilan kirim hujjati -
+# hammasi bitta tranzaksiyada; `post: true` - yozilgach odatdagi o'tkazish (harakat va provodka faqat shu yo'l
+# bilan). `sell` > 0 bo'lsa sotuv ham yaratiladi va o'tkaziladi; qoldiq yetmasa sotuv qoralama bo'lib qoladi.
+params:
+  - name: unit
+    synonyms: {ru: "Единица", uz-Cyrl: "Бирлик", uz-Latn: "Birlik", en: "Unit"}
+    type: ref
+    ref: Catalog.Units
+  - name: supplier
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotçi", en: "Supplier"}
+    type: string
+    length: 200
+  - name: item
+    synonyms: {ru: "Товар", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: string
+    length: 200
+  - name: quantity
+    synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+    type: decimal
+    precision: 18
+    scale: 3
+  - name: price
+    synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: sell
+    synonyms: {ru: "Продать", uz-Cyrl: "Сотиш", uz-Latn: "Sotiş", en: "Sell"}
+    type: decimal
+    precision: 18
+    scale: 3
+script_inline: |
+  sup := catalogs.Counterparties.add({title: params.supplier, tin: "000000000"})
+  item := catalogs.Items.add({title: params.item, unit: params.unit, price: decimal(params.price)})
+  rec := documents.Receipt.add({
+      header: {supplier: sup},
+      sections: {rows: [{item: item, quantity: decimal(params.quantity), price: decimal(params.price)}]},
+      post: true
+  })
+  log("kirim: " + rec)
+  if decimal(params.sell).cmp(decimal("0")) > 0 {
+      documents.Sale.add({
+          header: {customer: sup},
+          sections: {rows: [{item: item, quantity: decimal(params.sell), price: decimal(params.price)}]},
+          post: true
+      })
+  }

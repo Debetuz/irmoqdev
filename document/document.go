@@ -57,7 +57,7 @@ func Create(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 			_ = tx.Rollback(ctx)
 		}
 	}()
-	id, err := createInTx(ctx, tx, doc, header, sections)
+	id, err := createInTx(ctx, tx, doc, "", header, sections)
 	if err != nil {
 		return "", err
 	}
@@ -83,13 +83,37 @@ func CreateTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, hea
 	if err := validateSections(doc, sections); err != nil {
 		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
 	}
-	return createInTx(ctx, tx, doc, header, sections)
+	return createInTx(ctx, tx, doc, "", header, sections)
 }
 
-func createInTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) (string, error) {
+// CreateTxWithID — CreateTx, lekin id chaqiruvchidan (2026-12-07: skript `documents.X.add` id'ni oldindan
+// qaytaradi). id UUID bo'lishi shart.
+func CreateTxWithID(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any) (string, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return "", fmt.Errorf("document: Create: id UUID emas: %q", id)
+	}
+	if doc == nil {
+		return "", fmt.Errorf("document: CreateTx: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+	}
+	if header == nil {
+		header = map[string]any{}
+	}
+	if err := validateHeader(doc, header, true); err != nil {
+		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+	}
+	if err := validateSections(doc, sections); err != nil {
+		return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
+	}
+	return createInTx(ctx, tx, doc, id, header, sections)
+}
+
+func createInTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, givenID string, header map[string]any, sections map[string][]map[string]any) (string, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
 		return "", fmt.Errorf("document: Create: UUIDv7 generatsiyasida xato: %w", err)
+	}
+	if givenID != "" {
+		id = uuid.MustParse(givenID)
 	}
 
 	docTable := postgres.DocumentTable(doc.Name)

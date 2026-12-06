@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/d5/tengo/v2"
+	"github.com/google/uuid"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -49,8 +50,10 @@ type HTTPServiceContext struct {
 // decimal — matn; tekshiruv yozishda, api tomonidan).
 type DocumentCreate struct {
 	Document string
+	ID       string // 2026-12-07: add() vaqtida beriladi (UUIDv7) va skriptga qaytariladi
 	Header   map[string]interface{}
 	Sections map[string]interface{}
+	Post     bool // faqat ishlovda (`post: true`): yozilgach o'tkaziladi
 }
 
 // HTTPServiceResult — ishlovchi natijasi.
@@ -89,7 +92,7 @@ func RunHTTPService(reg *metadata.SchemaRegistry, ctx HTTPServiceContext) (*HTTP
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query)},
 		{"catalogs", &processorCatalogs{reg: reg, result: pr}},
-		{"documents", &httpDocuments{reg: reg, result: res}},
+		{"documents", &scriptDocuments{reg: reg, list: &res.Documents, max: httpMaxDocuments}},
 		{"notify", newNotifyFunction(&res.Notifications)},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(res.Log) < processorMaxLog {
@@ -212,18 +215,24 @@ func normalizeJSON(v interface{}) (interface{}, error) {
 	}
 }
 
-type httpDocuments struct {
+// scriptDocuments — `documents.<Nom>.add({header, sections[, post]})` (HTTP servis va ishlov uchun umumiy):
+// hujjat BUFERGA yoziladi, yangi id qaytariladi. Maydonlar tekshiruvi yozishda (api, qo'lda saqlash bilan bir xil).
+// `post` faqat allowPost bo'lsa (ishlov): HTTP servis javobi va idempotentlik kaliti bitta tranzaksiyada,
+// o'tkazish esa o'z tranzaksiyasida bo'ladi.
+type scriptDocuments struct {
 	tengo.ObjectImpl
-	reg    *metadata.SchemaRegistry
-	result *HTTPServiceResult
+	reg       *metadata.SchemaRegistry
+	list      *[]DocumentCreate
+	max       int
+	allowPost bool
 }
 
-func (p *httpDocuments) TypeName() string   { return "documents" }
-func (p *httpDocuments) String() string     { return "<documents>" }
-func (p *httpDocuments) IsFalsy() bool      { return false }
-func (p *httpDocuments) Copy() tengo.Object { return p }
+func (p *scriptDocuments) TypeName() string   { return "documents" }
+func (p *scriptDocuments) String() string     { return "<documents>" }
+func (p *scriptDocuments) IsFalsy() bool      { return false }
+func (p *scriptDocuments) Copy() tengo.Object { return p }
 
-func (p *httpDocuments) IndexGet(index tengo.Object) (tengo.Object, error) {
+func (p *scriptDocuments) IndexGet(index tengo.Object) (tengo.Object, error) {
 	key, ok := index.(*tengo.String)
 	if !ok {
 		return nil, tengo.ErrInvalidIndexType
@@ -232,10 +241,14 @@ func (p *httpDocuments) IndexGet(index tengo.Object) (tengo.Object, error) {
 	if !ok {
 		return nil, fmt.Errorf("businesslogic: documents.%s: sxemada bunday hujjat yo'q", key.Value)
 	}
+	keys := "header | sections"
+	if p.allowPost {
+		keys += " | post"
+	}
 	return &tengo.ImmutableMap{Value: map[string]tengo.Object{
 		"add": &tengo.UserFunction{Name: "add", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) != 1 {
-				return nil, fmt.Errorf("documents.%s.add({header, sections}) 1 ta argument talab qiladi", doc.Name)
+				return nil, fmt.Errorf("documents.%s.add({%s}) 1 ta argument talab qiladi", doc.Name, keys)
 			}
 			raw, err := tengoToJSON(args[0])
 			if err != nil {
@@ -247,28 +260,39 @@ func (p *httpDocuments) IndexGet(index tengo.Object) (tengo.Object, error) {
 			}
 			dc := DocumentCreate{Document: doc.Name, Header: map[string]interface{}{}, Sections: map[string]interface{}{}}
 			for k, v := range m {
-				switch k {
-				case "header":
+				switch {
+				case k == "header":
 					h, ok := v.(map[string]interface{})
 					if !ok {
 						return nil, fmt.Errorf("documents.%s.add: header map bo'lishi kerak", doc.Name)
 					}
 					dc.Header = h
-				case "sections":
+				case k == "sections":
 					sc, ok := v.(map[string]interface{})
 					if !ok {
 						return nil, fmt.Errorf("documents.%s.add: sections map bo'lishi kerak", doc.Name)
 					}
 					dc.Sections = sc
+				case k == "post" && p.allowPost:
+					b, ok := v.(bool)
+					if !ok {
+						return nil, fmt.Errorf("documents.%s.add: post true yoki false bo'lishi kerak", doc.Name)
+					}
+					dc.Post = b
 				default:
-					return nil, fmt.Errorf("documents.%s.add: noma'lum kalit %q (header | sections)", doc.Name, k)
+					return nil, fmt.Errorf("documents.%s.add: noma'lum kalit %q (%s)", doc.Name, k, keys)
 				}
 			}
-			if len(p.result.Documents) >= httpMaxDocuments {
-				return nil, fmt.Errorf("businesslogic: ishlovchi %d tadan ortiq hujjat yarata olmaydi", httpMaxDocuments)
+			if len(*p.list) >= p.max {
+				return nil, fmt.Errorf("businesslogic: skript %d tadan ortiq hujjat yarata olmaydi", p.max)
 			}
-			p.result.Documents = append(p.result.Documents, dc)
-			return tengo.UndefinedValue, nil
+			id, err := uuid.NewV7()
+			if err != nil {
+				return nil, err
+			}
+			dc.ID = id.String()
+			*p.list = append(*p.list, dc)
+			return &tengo.String{Value: dc.ID}, nil
 		}},
 	}}, nil
 }

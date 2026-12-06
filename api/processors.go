@@ -6,10 +6,12 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -17,10 +19,15 @@ import (
 )
 
 // Ishlov (Processor, 2026-10-02): POST /api/v1/processors/{name}/run {"params": {...}} — Tengo skriptini
-// bajaradi (qarang businesslogic/processor.go). Skript yaratmoqchi bo'lgan ma'lumotnoma elementlari ishlov
-// TUGAGACH BITTA tranzaksiyada yoziladi (biri yiqilsa — hech biri). Javob: {"log": [...], "created": N,
-// "items": [{"catalog": "...", "id": "..."}]}. Parametrlar sxemadagi `params:` bo'yicha (hammasi majburiy;
-// decimal — MATN). Ruxsat: rolning `processors: {Nom: [run]}`.
+// bajaradi (qarang businesslogic/processor.go). Skript yaratmoqchi bo'lgan ma'lumotnoma elementlari va
+// hujjatlar (2026-12-07) ishlov TUGAGACH BITTA tranzaksiyada yoziladi (biri yiqilsa — hech biri; avval
+// elementlar, keyin hujjatlar - hujjat shu ishlovda yaratilgan elementga havola qila oladi). `post: true`
+// hujjatlar commit'dan keyin bittadan odatdagi o'tkazish bilan o'tkaziladi (qulf, Smart Retry, qoldiq nazorati):
+// o'tkazilmagani qoralama bo'lib qoladi va javobda sababi bilan ko'rsatiladi. Javob: {"log": [...], "created": N,
+// "updated": N, "posted": N, "not_posted": N, "items": [{"catalog"|"document": "...", "id": "...", "posted",
+// "post_error"}]}. Parametrlar sxemadagi `params:` bo'yicha (hammasi majburiy; decimal — MATN). Ruxsat: rolning
+// `processors: {Nom: [run]}` (ishlov - sxema kodi, ishonchli: yaratilayotgan obyektlar huquqi va `before_write`
+// tekshirilmaydi, HTTP servis kabi).
 
 type processorRunRequest struct {
 	Params map[string]any `json:"params"`
@@ -77,24 +84,65 @@ func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, ra
 	if err != nil {
 		return nil, err
 	}
-	items := make([]map[string]any, 0, len(res.Creates))
-	if len(res.Creates) > 0 || len(res.Updates) > 0 {
+	items := make([]map[string]any, 0, len(res.Creates)+len(res.Documents))
+	docs, err := s.coerceScriptDocuments(res.Documents)
+	if err != nil {
+		return nil, fmt.Errorf("processor %q: %w", name, err)
+	}
+	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 {
 		recs := make([]storage.Record, len(res.Creates))
 		for i, c := range res.Creates {
-			id, err := uuid.NewV7()
+			id, err := scriptRecordID(c.ID)
 			if err != nil {
 				return nil, err
 			}
-			recs[i] = storage.Record{Table: postgres.CatalogTable(c.Catalog), ID: id.String(), Fields: c.Fields}
-			items = append(items, map[string]any{"catalog": c.Catalog, "id": id.String()})
+			recs[i] = storage.Record{Table: postgres.CatalogTable(c.Catalog), ID: id, Fields: c.Fields}
+			items = append(items, map[string]any{"catalog": c.Catalog, "id": id})
 		}
 		ups := make([]storage.Record, len(res.Updates))
 		for i, u := range res.Updates {
 			ups[i] = storage.Record{Table: postgres.CatalogTable(u.Catalog), ID: u.ID, Fields: u.Fields}
 		}
-		if err := s.writeAllCtx(ctx, recs, ups); err != nil {
+		err := s.inTx(ctx, func(tx storage.Tx) error {
+			if err := writeAllTx(ctx, tx, recs, ups); err != nil {
+				return err
+			}
+			for i := range docs {
+				id, err := createScriptDocument(ctx, tx, docs[i])
+				if err != nil {
+					return fmt.Errorf("documents.%s.add: %w", docs[i].doc.Name, err)
+				}
+				docs[i].id = id
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, fmt.Errorf("processor %q: natijani yozishda xato: %w", name, err)
 		}
+	}
+	posted, notPosted := 0, 0
+	el, hasLog := s.Store.(storage.EventLog)
+	user := storage.AuditUser(ctx)
+	postedDocs := map[string]*metadata.DocumentDef{}
+	for _, d := range docs {
+		item := map[string]any{"document": d.doc.Name, "id": d.id}
+		if hasLog {
+			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "create", User: user, Detail: "processor " + name})
+		}
+		if d.post {
+			if period, perr := s.postStoredCtx(ctx, user, d.doc, d.id); perr != nil {
+				item["posted"], item["post_error"] = false, hookMessage(perr)
+				notPosted++
+			} else {
+				item["posted"] = true
+				posted++
+				postedDocs[d.doc.Name] = d.doc
+				if hasLog {
+					s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "post", User: user, Detail: period.Format(time.RFC3339)})
+				}
+			}
+		}
+		items = append(items, item)
 	}
 	// B72: ro'yxatlar yangilansin va notify(...) yuborilsin - faqat muvaffaqiyatli yozuvdan keyin.
 	changed := map[string]bool{}
@@ -107,12 +155,89 @@ func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, ra
 	for _, c := range slices.Sorted(maps.Keys(changed)) {
 		s.publishChange("catalog", c, "", "processor", "")
 	}
+	docNames := map[string]bool{}
+	for _, d := range docs {
+		docNames[d.doc.Name] = true
+	}
+	for _, n := range slices.Sorted(maps.Keys(docNames)) {
+		s.publishChange("document", n, "", "processor", "")
+	}
+	for _, n := range slices.Sorted(maps.Keys(postedDocs)) {
+		s.publishPosting(postedDocs[n], "")
+	}
 	s.publishNotifications(res.Notifications, storage.AuditUser(ctx))
 	log := res.Log
 	if log == nil {
 		log = []string{}
 	}
-	return map[string]any{"log": log, "created": len(items), "updated": len(res.Updates), "items": items}, nil
+	return map[string]any{"log": log, "created": len(items), "updated": len(res.Updates), "posted": posted, "not_posted": notPosted, "items": items}, nil
+}
+
+// scriptDoc — skript buferidagi hujjat, yozishga tayyor (qiymatlar FieldDef turlariga keltirilgan).
+type scriptDoc struct {
+	doc      *metadata.DocumentDef
+	id       string
+	header   map[string]any
+	sections map[string][]map[string]any
+	post     bool
+}
+
+// coerceScriptDocuments — `documents.X.add` buferini qo'lda saqlash bilan bir xil tekshiruvdan o'tkazadi
+// (HTTP servis va ishlov uchun umumiy). Tranzaksiyadan OLDIN: xato bo'lsa hech narsa yozilmaydi.
+func (s *Server) coerceScriptDocuments(list []businesslogic.DocumentCreate) ([]scriptDoc, error) {
+	out := make([]scriptDoc, len(list))
+	for i, dc := range list {
+		doc, ok := s.reg().Document(dc.Document)
+		if !ok {
+			return nil, fmt.Errorf("documents.%s.add: sxemada bunday hujjat yo'q", dc.Document)
+		}
+		h, err := coerceDocumentHeader(doc, jsonNumbersForCoerce(dc.Header).(map[string]any))
+		if err != nil {
+			return nil, fmt.Errorf("documents.%s.add: %w", dc.Document, err)
+		}
+		raw := map[string][]map[string]any{}
+		for sec, v := range dc.Sections {
+			list, ok := v.([]any)
+			if !ok {
+				return nil, fmt.Errorf("documents.%s.add: sections.%s massiv bo'lishi kerak", dc.Document, sec)
+			}
+			rows := make([]map[string]any, len(list))
+			for j, e := range list {
+				m, ok := jsonNumbersForCoerce(e).(map[string]any)
+				if !ok {
+					return nil, fmt.Errorf("documents.%s.add: sections.%s[%d] map bo'lishi kerak", dc.Document, sec, j)
+				}
+				rows[j] = m
+			}
+			raw[sec] = rows
+		}
+		secs, err := coerceDocumentSections(doc, raw)
+		if err != nil {
+			return nil, fmt.Errorf("documents.%s.add: %w", dc.Document, err)
+		}
+		out[i] = scriptDoc{doc: doc, id: dc.ID, header: h, sections: secs, post: dc.Post}
+	}
+	return out, nil
+}
+
+// createScriptDocument — skript bergan id bilan (bo'lmasa yangi) hujjat yaratadi.
+func createScriptDocument(ctx context.Context, tx storage.Tx, d scriptDoc) (string, error) {
+	if d.id == "" {
+		return document.CreateTx(ctx, tx, d.doc, d.header, d.sections)
+	}
+	return document.CreateTxWithID(ctx, tx, d.doc, d.id, d.header, d.sections)
+}
+
+// scriptRecordID — skript add() da bergan id (bo'lmasa yangi UUIDv7).
+func scriptRecordID(id string) (string, error) {
+	if id != "" {
+		return id, nil
+	}
+	u, err := uuid.NewV7()
+	if err != nil {
+		return "", err
+	}
+	return u.String(), nil
 }
 
 // insertAll — yozuvlarni bitta tranzaksiyada qo'shadi (jadval bo'yicha guruhlab BulkInsert).

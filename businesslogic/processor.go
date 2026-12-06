@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/d5/tengo/v2"
+	"github.com/google/uuid"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -18,9 +19,12 @@ import (
 //	log("tayyor")
 //
 // Global'lar: `params`, `catalogs.<Nom>.add({...})` (ma'lumotnoma elementi — BUFERGA, bazaga ishlov tugagach
-// chaqiruvchi bitta tranzaksiyada yozadi; barcha rekvizitlar majburiy), `log(...)` (natija xabarlari),
-// `query.run(...)`, `decimal`, `reject`. Registr harakati/provodka/hujjat yozish YO'Q — ular faqat hujjatni
-// o'tkazish orqali (Business Logic qoidalari buzilmasin). Xato holatida QISMAN natija qaytmaydi.
+// chaqiruvchi bitta tranzaksiyada yozadi; barcha rekvizitlar majburiy; yangi elementning id'sini qaytaradi),
+// `documents.<Nom>.add({header, sections, post})` (2026-12-07: hujjat — BUFERGA, elementlar bilan bitta
+// tranzaksiyada yoziladi, id qaytaradi; `post: true` - yozilgach odatdagi o'tkazish bilan o'tkaziladi),
+// `log(...)` (natija xabarlari), `query.run(...)`, `decimal`, `reject`. Registr harakati va provodka to'g'ridan-
+// to'g'ri yozilmaydi — faqat hujjatni o'tkazish orqali (Business Logic qoidalari buzilmasin). Xato holatida
+// QISMAN natija qaytmaydi.
 
 const (
 	processorMaxCreates = 10000
@@ -30,6 +34,7 @@ const (
 // CatalogCreate — ishlov yaratmoqchi bo'lgan ma'lumotnoma elementi (rekvizitlar kanonik shaklda: decimal — MATN).
 type CatalogCreate struct {
 	Catalog string
+	ID      string // 2026-12-07: add() vaqtida beriladi (UUIDv7) va skriptga qaytariladi - hujjat unga havola qila oladi
 	Fields  map[string]interface{}
 }
 
@@ -48,6 +53,8 @@ type ProcessorResult struct {
 	Log     []string
 	Creates []CatalogCreate
 	Updates []CatalogUpdate // B50b: catalogs.<Nom>.set(id, fields)
+	// Documents — `documents.<Nom>.add({...})` (2026-12-07): elementlardan KEYIN, shu tranzaksiyada yoziladi.
+	Documents []DocumentCreate
 	// Notifications — `notify(...)` (B72): ishlov muvaffaqiyatli tugagach yuboriladi.
 	Notifications []Notification
 }
@@ -146,8 +153,12 @@ func (h *processorCatalogHandle) IndexGet(index tengo.Object) (tengo.Object, err
 		if len(h.result.Creates) >= processorMaxCreates {
 			return nil, fmt.Errorf("businesslogic: ishlov %d tadan ortiq element yarata olmaydi", processorMaxCreates)
 		}
-		h.result.Creates = append(h.result.Creates, CatalogCreate{Catalog: h.cat.Name, Fields: fields})
-		return tengo.UndefinedValue, nil
+		id, err := uuid.NewV7()
+		if err != nil {
+			return nil, err
+		}
+		h.result.Creates = append(h.result.Creates, CatalogCreate{Catalog: h.cat.Name, ID: id.String(), Fields: fields})
+		return &tengo.String{Value: id.String()}, nil
 	}}, nil
 }
 
@@ -180,6 +191,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"http", newHTTPGlobal(allowedDomains)},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
+		{"documents", &scriptDocuments{reg: reg, list: &result.Documents, max: processorMaxCreates, allowPost: true}},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			parts := make([]string, len(args))
 			for i, a := range args {

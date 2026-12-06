@@ -260,6 +260,19 @@ yozing (5-qoidaga qarang).
    for r in doc.Товары { total = total + r.Сумма }                // sonlar - decimal
    ```
    Faqat o'qiydi. Obyekt 1C'da "Настройка стандартного интерфейса OData"da belgilangan bo'lishi kerak.
+   **Ishlovda hujjat yaratish (2026-12-07).** `catalogs.X.add` va `documents.X.add` yangi id'ni qaytaradi,
+   hujjat shu ishlovda yaratilgan elementga havola qila oladi. Hammasi ishlov tugagach bitta tranzaksiyada
+   yoziladi (biror xato - hech narsa yozilmaydi). `post: true` - yozilgach odatdagi o'tkazish; skript `reject`
+   qilsa hujjat qoralama bo'lib qoladi va natijada sababi bilan ko'rinadi. Registrga harakatni ishlovdan
+   to'g'ridan-to'g'ri yozib bo'lmaydi - faqat hujjat o'tkazish orqali.
+   ```
+   sup := catalogs.Counterparties.add({title: "Ta'minotchi", tin: "123456789"})
+   documents.Receipt.add({
+       header: {supplier: sup, date: "2026-01-01T00:00:00Z"},
+       sections: {rows: [{item: item, quantity: decimal("5"), price: decimal("10.00")}]},
+       post: true
+   })
+   ```
    **Ma'lumotnomani 1C bilan sinxronlash (2026-12-07).** Ma'lumotnoma YAML'ida `onec:` bo'limi -
    ro'yxat sahifasida "Синхронизировать с 1С" tugmasi paydo bo'ladi (avval "Проверить" - hech narsa
    yozmaydi). 1C'ga hech narsa yozilmaydi.

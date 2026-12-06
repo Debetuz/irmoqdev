@@ -5,6 +5,19 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
+## 0.21.0 (2026-12-07)
+
+Yangi:
+- Ishlov (`kind: processor`) hujjat yaratadi: `documents.<Nom>.add({header, sections, post})`. Elementlar,
+  ularning o'zgarishlari va hujjatlar ishlov tugagach bitta tranzaksiyada yoziladi (biror xato - hech narsa
+  yozilmaydi; avval elementlar, keyin hujjatlar). `post: true` hujjatlar yozilgach odatdagi o'tkazish bilan
+  bittadan o'tkaziladi (qulf, Smart Retry, qoldiq nazorati); rad etilgani qoralama bo'lib qoladi. Javobda
+  `posted`, `not_posted`, `items[].post_error` (skript `reject` matni); ishlov oynasida hujjatlar havola va
+  o'tkazish holati bilan. Registr harakati va provodka ishlovdan to'g'ridan-to'g'ri yozilmaydi (o'zgarmadi).
+- `catalogs.<Nom>.add` va `documents.<Nom>.add` (ishlov va HTTP servisda) yangi yozuv id'sini qaytaradi -
+  hujjat shu skriptda yaratilgan elementga havola qila oladi. HTTP servisda `post` yo'q.
+- Demo sxema: `OpeningStock` ishlovi (ta'minotchi, tovar, kirim va ixtiyoriy sotuv).
+
 ## 0.20.0 (2026-12-07)
 
 Yangi:

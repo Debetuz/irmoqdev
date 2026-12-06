@@ -4669,3 +4669,16 @@ holat xotirada (`onecJobStore`, oxirgi 10 ta), `GET /onec/sync-all/{job}`. Hujja
 Hisobotda o'tkazilmagan hujjatlar (`not_posted`, `post_errors`) alohida - jonli sinovda Savdo'da 6 sotuv
 konfiguratsiya qoidasi bilan rad etildi (aylanmadan soliq rejimida QQS), avval bu "0 xato" bo'lib ko'rinardi.
 Jonli `Reliz_65.1`: 5 ma'lumotnoma (39 element), 12 bank hujjati, 4 kirim, 9 sotuv bir bosishda.
+
+## Ishlov hujjat yaratadi (`documents.X.add`) QURILDI (2026-12-07)
+
+Ibrohim so'rovi: 2026-10-02 dagi "ishlov faqat ma'lumotnomaga yozadi" qarori shu qadar o'zgardi - ishlov
+HUJJAT yaratadi va o'tkaza oladi, lekin registr harakati/provodka hamon faqat o'tkazish orqali (AGENTS.md 31).
+`businesslogic.scriptDocuments` (HTTP servis bilan umumiy; `allowPost` faqat ishlovda), `add` id'ni oldindan
+beradi (UUIDv7; `catalogs.add` ham), `document.CreateTxWithID`. `api/processors.go`: `coerceScriptDocuments`
+(tranzaksiyadan oldin, HTTP servis bilan umumiy), bitta `inTx` (elementlar, yangilashlar, hujjatlar), so'ng
+`post: true` lar `postStoredCtx` bilan bittadan; rad etilgani qoralama, `post_error` = `hookMessage` (reject
+matni). `before_write` va obyekt huquqi chaqirilmaydi (sxema kodi ishonchli, AGENTS.md 23). Tarixga
+create/post, jonli hodisalar. Testlar: `businesslogic/processor_documents_test.go`,
+`api/processor_documents_test.go` (ikkala backend: o'tkazish, qoldiq yetmasa qoralama, hujjat yozuvi yiqilsa
+element ham yozilmaydi); demo `OpeningStock`; brauzerda ishlov oynasi tekshirildi.

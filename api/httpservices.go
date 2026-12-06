@@ -11,10 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/uuid"
-
 	"github.com/Debetuz/irmoqdev/businesslogic"
-	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
@@ -147,38 +144,9 @@ func (s *Server) writeHTTPServiceCreates(r *http.Request, res *businesslogic.HTT
 		return nil, nil
 	}
 	ctx := r.Context()
-	type docIn struct {
-		header   map[string]any
-		sections map[string][]map[string]any
-	}
-	docs := make([]docIn, len(res.Documents))
-	for i, dc := range res.Documents {
-		doc, _ := s.reg().Document(dc.Document)
-		h, err := coerceDocumentHeader(doc, jsonNumbersForCoerce(dc.Header).(map[string]any))
-		if err != nil {
-			return nil, fmt.Errorf("documents.%s.add: %w", dc.Document, err)
-		}
-		raw := map[string][]map[string]any{}
-		for sec, v := range dc.Sections {
-			list, ok := v.([]any)
-			if !ok {
-				return nil, fmt.Errorf("documents.%s.add: sections.%s massiv bo'lishi kerak", dc.Document, sec)
-			}
-			rows := make([]map[string]any, len(list))
-			for j, e := range list {
-				m, ok := jsonNumbersForCoerce(e).(map[string]any)
-				if !ok {
-					return nil, fmt.Errorf("documents.%s.add: sections.%s[%d] map bo'lishi kerak", dc.Document, sec, j)
-				}
-				rows[j] = m
-			}
-			raw[sec] = rows
-		}
-		secs, err := coerceDocumentSections(doc, raw)
-		if err != nil {
-			return nil, fmt.Errorf("documents.%s.add: %w", dc.Document, err)
-		}
-		docs[i] = docIn{h, secs}
+	docs, err := s.coerceScriptDocuments(res.Documents)
+	if err != nil {
+		return nil, err
 	}
 
 	tx, err := s.Store.BeginTx(ctx)
@@ -195,7 +163,7 @@ func (s *Server) writeHTTPServiceCreates(r *http.Request, res *businesslogic.HTT
 	byTable := map[string][]storage.Record{}
 	var order []string
 	for _, c := range res.Creates {
-		id, err := uuid.NewV7()
+		id, err := scriptRecordID(c.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -203,8 +171,8 @@ func (s *Server) writeHTTPServiceCreates(r *http.Request, res *businesslogic.HTT
 		if _, ok := byTable[t]; !ok {
 			order = append(order, t)
 		}
-		byTable[t] = append(byTable[t], storage.Record{Table: t, ID: id.String(), Fields: c.Fields})
-		created = append(created, map[string]any{"catalog": c.Catalog, "id": id.String()})
+		byTable[t] = append(byTable[t], storage.Record{Table: t, ID: id, Fields: c.Fields})
+		created = append(created, map[string]any{"catalog": c.Catalog, "id": id})
 	}
 	for _, t := range order {
 		if err := tx.BulkInsert(ctx, t, byTable[t]); err != nil {
@@ -212,10 +180,9 @@ func (s *Server) writeHTTPServiceCreates(r *http.Request, res *businesslogic.HTT
 		}
 	}
 	for i, dc := range res.Documents {
-		doc, _ := s.reg().Document(dc.Document)
-		id, err := document.CreateTx(ctx, tx, doc, docs[i].header, docs[i].sections)
+		id, err := createScriptDocument(ctx, tx, docs[i])
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("documents.%s.add: %w", dc.Document, err)
 		}
 		created = append(created, map[string]any{"document": dc.Document, "id": id})
 	}

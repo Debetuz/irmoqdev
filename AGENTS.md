@@ -410,6 +410,19 @@ suite without `-race` there and say so in your report.
    document (with its new items) is its own transaction, `defaults` fill only
    empty header fields (user value before `default_constant:`), `dry_run`
    writes nothing. Do not add a second fill path for bulk import.
+31. **A processor may create documents, but movements come only from posting
+   (2026-12-07).** In a processor script `documents.<Name>.add({header,
+   sections, post})` buffers a document and returns its id (UUIDv7, assigned at
+   `add`); `catalogs.<Name>.add` also returns the new id, so a document can
+   reference an item created in the same run. After the script, items, updates
+   and documents are written in ONE transaction (`api/processors.go`, items
+   first); any failure writes nothing. `post: true` documents are then posted
+   one by one by the normal posting path (locks, Smart Retry, stock control) -
+   a rejected one stays a draft and the response lists it with the `reject()`
+   message (`not_posted`, `items[].post_error`). Never write register
+   movements or ledger entries from a processor directly. HTTP services share
+   the same `documents.<Name>.add` but have no `post` (their response and
+   idempotency key are committed in one transaction).
 
 ## Workflow discipline
 

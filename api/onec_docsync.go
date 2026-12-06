@@ -501,7 +501,11 @@ func jsonRoundTrip(v any) (map[string]any, error) {
 
 // postStored - saqlangan hujjatni o'z sanasi bilan o'tkazish (POST .../post kabi, savolsiz - REST).
 func (s *Server) postStored(r *http.Request, doc *metadata.DocumentDef, id string) (time.Time, error) {
-	ctx := r.Context()
+	return s.postStoredCtx(r.Context(), principalName(r), doc, id)
+}
+
+// postStoredCtx - postStored, so'rovsiz (ishlov, reglament ishi): user - bildirishnomalar yuboruvchisi.
+func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.DocumentDef, id string) (time.Time, error) {
 	header, sections, err := s.fetchDocument(ctx, doc, id)
 	if err != nil {
 		return time.Time{}, err
@@ -526,7 +530,7 @@ func (s *Server) postStored(r *http.Request, doc *metadata.DocumentDef, id strin
 		return time.Time{}, err
 	}
 	s.markSequence(ctx, doc, id, period)
-	s.publishNotifications(res.Notifications, principalName(r))
+	s.publishNotifications(res.Notifications, user)
 	return period, nil
 }
 

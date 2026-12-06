@@ -2663,11 +2663,19 @@ async function processorView(name) {
       const params = Object.fromEntries(inputs.map(([f, i]) => [f.name, i.get()]));
       const res = await api("POST", `/api/v1/processors/${enc(name)}/run`, { params });
       state.refs.clear();
+      // 2026-12-07: ishlov hujjat ham yaratadi (documents.X.add) - hujjatlar havola va o'tkazish holati bilan.
+      const docs = (res.items || []).filter((it) => it.document);
       out.replaceChildren(h("section", { class: "card" },
         h("h3", null, t("processor.result")),
-        h("p", null, t("processor.created", { n: res.created })),
+        h("p", null, t("processor.created", { n: res.created - docs.length })),
+        docs.length ? h("p", null, t("processor.documents", { n: docs.length, posted: res.posted || 0 })) : null,
+        docs.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+          h("tbody", null, docs.map((d) => h("tr", null,
+            h("td", null, h("a", { href: `#/document/${enc(d.document)}/${enc(d.id)}` }, metaLbl("documents", d.document) + " " + shortId(d.id))),
+            h("td", { class: "small" }, d.posted ? statusBadge(true, false)
+              : d.post_error ? h("span", { class: "badge warn", title: d.post_error }, t("onec.dsync_not_posted") + ": " + d.post_error) : "")))))) : null,
         res.log.length ? h("pre", { class: "code" }, res.log.join("\n")) : null));
-      toast(t("processor.done"));
+      toast(res.not_posted ? t("processor.not_posted", { n: res.not_posted }) : t("processor.done"));
     });
   });
   return h("div", null, pageHead(lbl(pr), t("processor.kicker")), form, out);

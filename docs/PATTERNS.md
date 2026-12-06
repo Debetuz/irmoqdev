@@ -12,7 +12,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 
 | Паттерн | Китоб | Қаерда (код) | Текширув (тест) | Сана |
 |---|---|---|---|---|
-| Unit of Work, ACID транзакция | PoEAA, DDIA | `posting/post.go` (ҳаракат, проводка, ҳужжат белгиси битта транзакцияда); ишлов ва HTTP сервис буфер орқали (`api/processors.go`, `api/httpservices.go`) | `document/document_test.go` `TestIntegration_FullLifecycle`; `api/state_integration_test.go` `TestIntegration_ScriptReject_422` | 2026-09 |
+| Unit of Work, ACID транзакция | PoEAA, DDIA | `posting/post.go` (ҳаракат, проводка, ҳужжат белгиси битта транзакцияда); ишлов ва HTTP сервис буфер орқали (`api/processors.go`, `api/httpservices.go`) | `document/document_test.go` `TestIntegration_FullLifecycle`; `api/state_integration_test.go` `TestIntegration_ScriptReject_422`; `api/processor_documents_test.go` (ишлов: элемент ва ҳужжат битта транзакцияда, ҳужжат йиқилса элемент ҳам ёзилмайди) | 2026-09 |
 | Optimistic Offline Lock | PoEAA | `version` устуни, `storage.ErrStaleState` → 409 | `api/validation_integration_test.go` (эскирган версия) | 2026-09 |
 | Pessimistic Lock (тартибли), Smart Retry | PoEAA, DDIA | `posting/post.go`, `posting/balances.go`, `posting/ledgerbalances.go`; `storage.Tx.Lock` | `posting/balances_test.go`, `api/ledger_retry_test.go` | 2026-09, 2026-10 |
 | Money (аниқ ўнли сон) | PoEAA | decimal фақат матн: `api/coerce.go` (JSON сон рад), `storage/sqlite` (`DECIMAL_TEXT` + CHECK), PG `NUMERIC`; валюта жуфти йўқ - B58 | `storage/sqlite/decimal_check_test.go`, `api/coerce_test.go` | 2026-09 |

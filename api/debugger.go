@@ -319,7 +319,7 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"log": res.Log, "creates": res.Creates, "updates": res.Updates}, nil
+			return map[string]any{"log": res.Log, "creates": res.Creates, "updates": res.Updates, "documents": res.Documents}, nil
 		}
 	default:
 		writeError(w, fmt.Errorf("\"kind\" - \"document\" yoki \"processor\" bo'lishi kerak"))
