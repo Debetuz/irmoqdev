@@ -4522,3 +4522,14 @@ mos kelmasdi). Qarorlar:
   Moslik namunalari (0.7..0.15) ochiladi, eski sotuv sanasi = harakat sanasi (`TestCompat_OldReleaseDatabases`).
 - Hali yo'q: manbali hisobotda (`source: Document.X`) `date` maydoni; ketma-ketlikni tiklash (repost) hamon harakatlar
   sanasidan (`date` bilan bir xil, chunki o'tkazishda tenglashadi).
+
+## `auto_single` - yagona elementli maydonni yashirish (1C "Несколько организаций") QURILDI (2026-12-06)
+
+Ibrohim so'rovi (matn bilan berilgan ТЗ). `FieldDef.AutoSingle` (YAML `auto_single`, faqat `ref: Catalog.X`, aks holda
+sxema xatosi; `hide_if_single` sinonimi ATAYLAB qo'shilmadi - bitta kalit). Faqat interfeys (`api/ui/app.js`
+`autoSingleOf`/`singleFields`/`applyAutoSingle`): forma ochilganda har ma'lumotnomaga `?limit=2` (ierarxikda
+`is_group=false`; o'chirilganlar va RLS bo'yicha ko'rinmaydiganlar sanalmaydi). Aynan 1 ta bo'lsa: yangi yozuvda bo'sh
+maydonga qo'yiladi; qiymat shu elementga teng bo'lsa maydon (tabel qismida ustun, `td hidden`) yashiriladi, qiymat
+saqlashda yuboriladi, yashirin ustun "bo'sh qator" tekshiruvida hisobga olinmaydi. Saqlangan yozuvda bo'sh yoki boshqa
+qiymat - maydon ko'rinadi (jim to'ldirilmaydi). Qamrov: hujjat sarlavhasi, tabel qismi, ma'lumotnoma formasi (topshiriq
+formasi - yo'q). Testlar: `metadata/autosingle_test.go`, `api/autosingle_test.go`; brauzerda tasdiqlandi.

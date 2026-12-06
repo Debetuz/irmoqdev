@@ -343,3 +343,12 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     Bosma shaklda `{date}` (faqat kun): `heading: "Счёт-фактура № {number} от {date}"`. API'da
     `"header": {"date": "2026-11-15T10:00:00Z"}`; `POST .../post` da `period` berilmasa hujjat
     sanasi olinadi. Skriptda `header.date`.
+
+19. **Yagona tashkilot/ombor - maydonni yashirish (`auto_single`, 1C «Несколько организаций», IRMOQ 0.16).**
+    `ref: Catalog.X` maydoniga `auto_single: true`: ma'lumotnomada bitta faol element bo'lsa forma uni
+    yangi hujjatga o'zi qo'yadi va maydonni ko'rsatmaydi (ikkinchisi qo'shilgach maydon yana ko'rinadi):
+
+    ```yaml
+    header:
+      - {name: organization, type: ref, ref: Catalog.Organizations, auto_single: true}
+    ```

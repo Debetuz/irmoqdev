@@ -40,6 +40,8 @@ type fieldJSON struct {
 	DefaultConstant string `json:"default_constant,omitempty"`
 	// Multiline — ko'p qatorli matn (textarea), 2026-12-01.
 	Multiline bool `json:"multiline,omitempty"`
+	// AutoSingle — yagona faol element bo'lsa formada avtomatik tanlanadi va yashiriladi (2026-12-06).
+	AutoSingle bool `json:"auto_single,omitempty"`
 	// Format — image | richtext (B69).
 	Format string `json:"format,omitempty"`
 	// GroupOptional — ierarxik ma'lumotnoma guruhida bo'sh qoldirish mumkin (2026-12-01).
@@ -80,7 +82,7 @@ func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
 func fieldsJSON(fields []metadata.FieldDef) []fieldJSON {
 	out := make([]fieldJSON, len(fields))
 	for i, f := range fields {
-		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, Format: f.Format, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
+		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, AutoSingle: f.AutoSingle, Format: f.Format, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
 		if c, ok := f.RefCatalog(); ok {
 			fj.RefKind, fj.RefName = "catalog", c.Name
 		} else if d, ok := f.RefDocument(); ok {

@@ -1265,9 +1265,47 @@ function formSectionOrder(fields, form, sectionName) {
 // formGroupsEl — headerGroups()ni kartalar (har guruh — sarlavha + N
 // ustunli grid) sifatida chizadi. `inputOf(f)` — {el,get,blank} qaytaradi
 // (mavjud `input()` funksiyasi bilan bir xil shartnoma).
+// autoSingleOf (2026-12-06, 1C "Несколько организаций"): `auto_single` maydonlar havola qilgan ma'lumotnomalarda
+// AYNAN bitta faol element (o'chirishga belgilanmagan, guruh emas, foydalanuvchiga ko'rinadigan) bo'lsa - Map
+// ma'lumotnoma -> shu elementning id'si. Har ma'lumotnomaga bitta so'rov (limit=2). Xato bo'lsa - yo'q (maydon
+// odatdagidek). singleFields - shu natijadan Map maydon nomi -> id.
+async function autoSingleOf(fields) {
+  const targets = [...new Set(fields.filter((f) => f.auto_single && f.ref_kind === "catalog").map((f) => f.ref_name))];
+  if (!targets.length) return new Map();
+  return new Map(await Promise.all(targets.map(async (c) => {
+    const cm = (state.meta.catalogs || []).find((x) => x.name === c);
+    const qs = new URLSearchParams({ limit: "2" });
+    if (cm && cm.hierarchical) qs.set("is_group", "false");
+    try {
+      const list = await api("GET", `/api/v1/catalogs/${enc(c)}?${qs}`);
+      return [c, list.length === 1 ? list[0].id : null];
+    } catch {
+      return [c, null];
+    }
+  })));
+}
+
+function singleFields(fields, cats) {
+  const out = new Map();
+  for (const f of fields) if (f.auto_single && f.ref_kind === "catalog" && cats.get(f.ref_name)) out.set(f.name, cats.get(f.ref_name));
+  return out;
+}
+
+// applyAutoSingle - YANGI yozuvda bo'sh maydonga yagona elementni qo'yadi va formadan yashiriladigan maydonlar
+// to'plamini qaytaradi: qiymat yagona elementga teng bo'lsa. Saqlangan yozuvda boshqa qiymat (yoki bo'sh) turgan
+// bo'lsa maydon ko'rinadi - foydalanuvchi uni ko'rishi va o'zgartirishi kerak, jim to'ldirilmaydi.
+function applyAutoSingle(single, values, isNew) {
+  const hidden = new Set();
+  for (const [name, id] of single) {
+    if (isNew && (values[name] == null || values[name] === "")) values[name] = id;
+    if (values[name] === id) hidden.add(name);
+  }
+  return hidden;
+}
+
 function formGroupsEl(fields, form, inputOf) {
   if (!fields.length) return null;
-  const groups = headerGroups(fields, form);
+  const groups = headerGroups(fields, form).filter((g) => g.fields.length); // auto_single yashirgan guruh chiqmaydi
   return formPages(groups, groups.map((g) => h("section", { class: "card" },
     g.title ? h("h2", { class: "form-group-title" }, g.title) : null,
     formGrid(g.fields.map((f) => [lbl(f), inputOf(f).el]), g.columns))));
@@ -1280,7 +1318,7 @@ function formGroupsEl(fields, form, inputOf) {
 function formGroupsInline(fields, form, inputOf) {
   if (!fields.length) return null;
   if (!form || !form.groups.length) return formGrid(fields.map((f) => [lbl(f), inputOf(f).el]));
-  const groups = headerGroups(fields, form);
+  const groups = headerGroups(fields, form).filter((g) => g.fields.length);
   return formPages(groups, groups.map((g) => h("div", { class: "form-group" },
     g.title ? h("h3", { class: "form-group-title" }, g.title) : null,
     formGrid(g.fields.map((f) => [lbl(f), inputOf(f).el]), g.columns))));
@@ -1921,7 +1959,10 @@ async function catalogForm(name, id) {
     if (cat.owner && f.name === "owner" && state.ownerPrefill && state.ownerPrefill.hash === location.hash) return state.ownerPrefill.id;
     return f.default_constant && constVals[f.default_constant] != null ? constVals[f.default_constant] : undefined;
   };
-  const inputs = cat.fields.map((f) => [f, input(f, initOf(f))]);
+  // auto_single (2026-12-06): yagona element bo'lsa yangi elementda o'zi tanlanadi va maydon yashiriladi.
+  const initVals = Object.fromEntries(cat.fields.map((f) => [f.name, initOf(f)]));
+  const hiddenAttrs = applyAutoSingle(singleFields(cat.fields, await autoSingleOf(cat.fields)), initVals, !id);
+  const inputs = cat.fields.map((f) => [f, input(f, initVals[f.name])]);
   const inputByName = new Map(inputs.map(([f, i]) => [f.name, i]));
   wireChoiceFilters(cat.fields, inputByName);
   const slot = h("div");
@@ -1936,7 +1977,7 @@ async function catalogForm(name, id) {
   const form = h("form", { class: "card" },
     slot,
     rec.deleted ? h("div", { class: "alert info" }, t("catalog.marked_notice")) : null,
-    formGroupsInline(cat.fields, cat.form, (f) => inputByName.get(f.name)),
+    formGroupsInline(cat.fields.filter((f) => !hiddenAttrs.has(f.name)), cat.form, (f) => inputByName.get(f.name)),
     h("div", { class: "form-actions" }, save, h("a", { class: "btn", href: `#/catalog/${enc(name)}` }, t("common.cancel")),
       markBtn ? h("span", { class: "spacer" }) : null, markBtn));
   form.addEventListener("submit", (ev) => {
@@ -3114,6 +3155,14 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   // ko'ra (2026-09-18, "Forma dizayneri"), hech qachon YASHIRMAYDI (tabel
   // qismi maydonlari saqlashda majburiy — qarang formSectionOrder izohi).
   const fields = formSectionOrder(sec.fields, form, sec.name);
+  // auto_single (2026-12-06): yagona element bo'lgan ustun yashiriladi, agar barcha qatorlarda qiymat shu element
+  // (yangi hujjatda bo'sh qatorlar ham); yangi qatorlarga o'zi qo'yiladi, saqlashda yuboriladi.
+  const single = hooks.single || new Map();
+  const hideK = new Set(fields.map((f, k) => {
+    const id = single.get(f.name);
+    const ok = id && rows.every((r) => r[f.name] === id || (hooks.isNew && (r[f.name] == null || r[f.name] === "")));
+    return ok ? k : -1;
+  }).filter((k) => k >= 0));
   const entries = [];
   const tbody = h("tbody");
   // Jami qatori (2026-12-01, 1C kabi): son ustunlari yig'indisi — aniq (BigInt), kiritilgan matndan;
@@ -3137,7 +3186,11 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   const add = (row) => {
     const no = h("td", { class: "num muted" });
     const defaults = (!row && hooks.defaults) || {};
-    const inputs = fields.map((f) => input(f, row ? row[f.name] : defaults[f.name], { disabled, label: lbl(f) }));
+    const inputs = fields.map((f, k) => {
+      let v = row ? row[f.name] : defaults[f.name];
+      if (hideK.has(k) && !disabled && (v == null || v === "")) v = single.get(f.name);
+      return input(f, v, { disabled, label: lbl(f) });
+    });
     const rowMap = new Map(fields.map((f, k) => [f.name, inputs[k]]));
     wireChoiceFilters(fields, rowMap);
     if (!disabled && hooks.onChange) {
@@ -3145,7 +3198,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         if (hooks.watch && hooks.watch.has(f.name)) inputs[k].el.addEventListener("change", () => hooks.onChange(f.name, fields, rowMap));
       });
     }
-    const tr = h("tr", null, no, inputs.map((i) => h("td", null, i.el)));
+    const tr = h("tr", null, no, inputs.map((i, k) => h("td", { hidden: hideK.has(k) }, i.el)));
     const entry = { no, inputs, tr };
     if (!disabled) {
       tr.append(h("td", null, h("button", {
@@ -3196,7 +3249,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         try {
           const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows });
           for (let k = entries.length - 1; k >= 0; k--) {
-            if (entries[k].inputs.every((x) => x.blank())) { entries[k].tr.remove(); entries.splice(k, 1); }
+            if (entries[k].inputs.every((x, j) => hideK.has(j) || x.blank())) { entries[k].tr.remove(); entries.splice(k, 1); }
           }
           res.rows.forEach((r) => add(r));
           renumber();
@@ -3214,19 +3267,19 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       h("table", { class: "grid edit" },
         h("thead", null, h("tr", null,
           h("th", { class: "num" }, "№"),
-          fields.map((f) => h("th", { class: isNum(f) ? "num" : null }, lbl(f))),
+          fields.map((f, k) => h("th", { class: isNum(f) ? "num" : null, hidden: hideK.has(k) }, lbl(f))),
           disabled ? null : h("th"))),
         tbody,
         numIdx.length ? h("tfoot", null, h("tr", { class: "sec-total" },
           h("td", { class: "muted" }, t("common.total")),
-          fields.map((f, k) => footCells.get(k) || h("td")),
+          fields.map((f, k) => footCells.get(k) || h("td", { hidden: hideK.has(k) })),
           disabled ? null : h("td"))) : null)));
   recalc();
 
   // Butunlay bo'sh qator (masalan yangi hujjatdagi birinchi bo'sh qator)
   // yuborilmaydi; qisman to'ldirilgani — qator raqami bilan xato.
   const get = () => entries
-    .filter((e) => !e.inputs.every((i) => i.blank()))
+    .filter((e) => !e.inputs.every((i, k) => hideK.has(k) || i.blank())) // yashirin (avtomatik) ustun hisobga olinmaydi
     .map((e) => {
       try {
         return Object.fromEntries(fields.map((f, i) => [f.name, e.inputs[i].get()]));
@@ -3298,6 +3351,9 @@ async function documentForm(name, id) {
   const constVals = !id && allFields.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
   const defOf = (f) => (f.default_constant && constVals[f.default_constant] != null ? constVals[f.default_constant] : undefined);
   if (!id) for (const f of doc.header) if (data.header[f.name] === undefined && defOf(f) !== undefined) data.header[f.name] = defOf(f);
+  // auto_single (2026-12-06): yagona tashkilot/ombor... - yangi hujjatda o'zi tanlanadi, maydon yashiriladi.
+  const singleCats = await autoSingleOf(allFields);
+  const hiddenHead = applyAutoSingle(singleFields(doc.header, singleCats), data.header, !id);
 
   const headerInputs = doc.header.map((f) => [f, input(f, data.header[f.name], { disabled: locked })]);
   // Hujjat sanasi (2026-12-06, 1C "Дата документа"): yangi hujjatda joriy vaqt. O'tkazishda harakatlar shu
@@ -3338,6 +3394,8 @@ async function documentForm(name, id) {
     watch: new Set([...watched].filter((k) => k.startsWith(sec.name + ".")).map((k) => k.slice(sec.name.length + 1))),
     onChange: (field, rowFields, rowMap) => runOnChange(`${sec.name}.${field}`, rowFields, rowMap),
     docName: name,
+    single: singleFields(sec.fields, singleCats),
+    isNew: !id,
   }));
 
   const save = async () => {
@@ -3520,7 +3578,7 @@ async function documentForm(name, id) {
       data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
       h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
       locked ? null : mode),
-    formGroupsEl(doc.header, doc.form, (f) => inputByName.get(f.name)),
+    formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)),
     editors.map((e) => e.el),
     h("div", { class: "actions-bar card" }, actions),
     effects);

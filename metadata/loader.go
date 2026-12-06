@@ -43,6 +43,8 @@ type rawField struct {
 	Optional bool `yaml:"optional"`
 	// DefaultConstant — formada standart qiymat konstantadan (2026-12-01).
 	DefaultConstant string `yaml:"default_constant"`
+	// AutoSingle — yagona element bo'lsa formada avtomatik tanlash va yashirish (2026-12-06, qarang FieldDef.AutoSingle).
+	AutoSingle bool `yaml:"auto_single"`
 	// Multiline — ko'p qatorli matn (faqat string).
 	Multiline bool `yaml:"multiline"`
 	// Format — string maydonning ko'rinishi (B69): image (rasm) | richtext (formatlangan matn).
@@ -2012,6 +2014,7 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 			Values:          rf.Values,
 			DefaultConstant: rf.DefaultConstant,
 			Multiline:       rf.Multiline,
+			AutoSingle:      rf.AutoSingle,
 			Format:          rf.Format,
 			Synonyms:        parseSynonyms(el, p+".synonyms", "maydon "+rf.Name, rf.Synonyms),
 		}
@@ -2096,6 +2099,9 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 		validateFieldShape(el, p, f)
 		if rf.Multiline && f.Type != TypeString {
 			el.addf(p+".multiline", "%q: multiline faqat string maydon uchun", rf.Name)
+		}
+		if rf.AutoSingle && (f.Type != TypeRef || !strings.HasPrefix(f.RefTarget, "Catalog.")) {
+			el.addf(p+".auto_single", "%q: auto_single faqat ma'lumotnomaga havola (ref: Catalog.X) uchun", rf.Name)
 		}
 		if rf.Optional {
 			// string — bo'sh "" (NOT NULL); qolgan turlar (2026-12-01, O5) — NULL. bool (har doim

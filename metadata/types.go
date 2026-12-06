@@ -133,6 +133,11 @@ type FieldDef struct {
 	DefaultConstant string
 	// Multiline — ko'p qatorli matn (2026-12-01; izoh, manzil): faqat string, formada textarea.
 	Multiline bool
+	// AutoSingle — 1C "Несколько организаций" (2026-12-06): faqat `ref: Catalog.X`. Ma'lumotnomada aynan
+	// bitta faol (o'chirishga belgilanmagan, guruh emas) element bo'lsa, forma uni yangi yozuvga o'zi qo'yadi
+	// va maydonni yashiradi (qiymat baribir saqlanadi). 0 yoki 2+ element, yoki yozuvda boshqa qiymat bo'lsa -
+	// maydon odatdagidek. Faqat interfeys; bazaga va API tekshiruviga ta'siri yo'q.
+	AutoSingle bool
 	// Format — string maydonning ko'rinishi (B69): FormatImage - rasm (qiymat - rasm identifikatori, mazmuni
 	// irmoq_attachments da), FormatRichText - formatlangan matn (xavfsiz HTML qismi, server tozalaydi).
 	Format string

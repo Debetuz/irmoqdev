@@ -28,6 +28,12 @@ Yangi:
   Eski bazalar o'zi yangilanadi: yig'ilgan dasturda format 3 -> 4 qadami (oldin zaxira), `irmoq run` da har
   ishga tushishda tekshiruv (PostgreSQL ham); o'tkazilgan hujjat sanasi - harakatlarining eng erta sanasi,
   qolganlari - yaratilgan vaqt.
+- Yagona elementli maydonni yashirish (1C "Несколько организаций"): `ref: Catalog.X` maydonida (sarlavha, tabel
+  qismi, ma'lumotnoma rekviziti) `auto_single: true`. Ma'lumotnomada aynan bitta faol element (o'chirishga
+  belgilanmagan, guruh emas, foydalanuvchiga ko'rinadigan) bo'lsa, yangi yozuvda u o'zi tanlanadi va maydon
+  (tabel qismida - ustun) formadan yashiriladi, qiymat saqlashda yuboriladi. 0 yoki 2+ element, yoki saqlangan
+  yozuvda boshqa qiymat (yoki bo'sh) bo'lsa - maydon odatdagidek. Faqat interfeys: bazaga va API tekshiruviga
+  ta'siri yo'q, standart - false. `/api/v1/metadata` maydonida `auto_single`. Boshqa turdagi maydonda - sxema xatosi.
 - Nomsiz elementlarni tekshirish: `GET /api/v1/missing-names?lang=` (faqat admin) - joriy tilda sinonimi
   (va en zaxirasi) yo'q ma'lumotnoma, hujjat, tabel qismi, maydon, registr, hisobot, jurnal, topshiriq va ishlov
   ro'yxati (`SchemaRegistry.MissingNames`). Ilovada admin uchun yopiladigan ogohlantirish, Konfiguratorda "Aa"
