@@ -283,6 +283,9 @@ yozing (5-qoidaga qarang).
    **Hujjatni 1C hujjatidan to'ldirish (2026-12-07).** Hujjat YAML'ida `based_on` ga 1C manbasi -
    ro'yxat sahifasida "Из 1С: ..." tugmasi: 1C hujjatlari ro'yxati (davr, raqam bo'yicha qidiruv) -> tanlangan
    hujjatdan qoralama forma. Qoralama saqlanmaydi, foydalanuvchi tekshirib saqlaydi.
+   `key` e'lon qilingan manba uchun ro'yxatda "Синхронизировать с 1С" ham chiqadi: davrdagi barcha yangi 1C
+   hujjatlari shu skript bilan birdaniga yaratiladi (va ixtiyoriy o'tkaziladi), avval olinganlari o'tkazib
+   yuboriladi. Skript to'ldirmaydigan majburiy maydonlar (masalan kassa/hisob) oynada bir marta so'raladi.
    ```yaml
    header:
      - {name: onec_id, id: sale-onec-id, type: string, length: 36, optional: true}   # 1C hujjati GUID'i

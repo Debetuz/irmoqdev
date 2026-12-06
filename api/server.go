@@ -31,6 +31,8 @@ type Server struct {
 
 	// OneCHTTP (2026-12-06) - 1C OData so'rovlari uchun http.Client; nil - onec ichki mijozi.
 	OneCHTTP *http.Client
+	// onecBulk - 1C hujjatlarini ommaviy sinxronlash bir vaqtda bittadan (takroriy hujjatlar bo'lmasin).
+	onecBulk sync.Mutex
 
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
@@ -145,6 +147,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/query", s.withAuth(s.handleQuery))
 	mux.HandleFunc("POST /api/v1/documents/{name}/based-on", s.withAuth(s.handleDocumentBasedOn))
 	mux.HandleFunc("GET /api/v1/documents/{name}/onec-choices", s.withAuth(s.handleDocumentOneCChoices))
+	mux.HandleFunc("POST /api/v1/documents/{name}/onec-sync", s.withAuth(s.handleDocumentOneCSync)) // 2026-12-07, 5-bosqich
 	mux.HandleFunc("POST /api/v1/documents/{name}/on-change", s.withAuth(s.handleDocumentOnChange))
 	mux.HandleFunc("GET /api/v1/constants", s.withAuth(s.handleConstantsGet))
 	mux.HandleFunc("GET /api/v1/settings/lock-date", s.withAuth(s.handleLockDateGet))
@@ -365,6 +368,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/import/parse  (xlsx/CSV fayl -> matn jadvali)",
 	"POST /api/v1/catalogs/{name}/import  {rows, key?, dry_run?}",
 	"POST /api/v1/catalogs/{name}/onec-sync  {dry_run?}",
+	"POST /api/v1/documents/{name}/onec-sync  {onec, object, from, to, defaults?, dry_run?, post?}",
 	"POST /api/v1/documents/{name}/import-rows  {section, rows}",
 	"POST /api/v1/repost  {from?, continue?} — hujjatlarni qayta o'tkazish (FIFO tannarx; faqat admin)",
 	"*    /hs/{servis}/{yo'l}   (HTTP servislar: kind: http_service, Tengo ishlovchi)",

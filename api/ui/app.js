@@ -2350,6 +2350,124 @@ function onecFillButtons(doc) {
     t("onec.fill_button", { object: onecObjectLabel(src.object) })));
 }
 
+// 1C hujjatlarini ommaviy sinxronlash (2026-12-07, 5-bosqich): ro'yxatda "Синхронизировать с 1С" -> davr va
+// manba -> "Проверить" (hech narsa yozilmaydi; 1C da yo'q maydonlar uchun standart qiymatlar so'raladi) ->
+// "Синхронизировать" (yangi hujjatlar yaratiladi, ixtiyoriy - o'tkaziladi). Faqat `key` e'lon qilingan manbalar.
+function onecDocSyncButton(doc) {
+  const srcs = (doc.onec_based_on || []).filter((s) => s.key);
+  if (!doc.can_write || !srcs.length) return null;
+  return h("button", { type: "button", class: "btn", onclick: () => onecDocSyncDialog(doc, srcs) }, t("onec.sync_button"));
+}
+
+function onecDocSyncDialog(doc, srcs) {
+  let changed = false;
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); if (changed) render(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const slot = h("div");
+  const out = h("div");
+  const defsBox = h("div");
+  const p2 = (n) => String(n).padStart(2, "0");
+  const iso = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  const today = new Date();
+  const from = h("input", { type: "date", value: iso(new Date(today.getFullYear(), today.getMonth(), 1)) });
+  const to = h("input", { type: "date", value: iso(today) });
+  const src = h("select", null, srcs.map((s, i) => h("option", { value: String(i) }, onecObjectLabel(s.object))));
+  const post = h("input", { type: "checkbox" });
+  const runBtn = h("button", { type: "button", class: "btn primary", disabled: true }, t("onec.sync_run"));
+  const checkBtn = h("button", { type: "button", class: "btn" }, t("onec.sync_check"));
+  let defInputs = []; // [[f, inp]]
+  const fieldOf = (n) => doc.header.find((f) => f.name === n);
+  const defaults = () => {
+    const d = {};
+    for (const [f, inp] of defInputs) {
+      const v = rawValueOf(f, inp);
+      if (v === "" || v == null) continue;
+      d[f.name] = f.type === "int" ? Number(v) : v;
+    }
+    return d;
+  };
+  const body = (dry) => {
+    const s = srcs[Number(src.value)];
+    return { onec: s.onec, object: s.object, from: from.value, to: to.value, defaults: defaults(), dry_run: dry, post: post.checked };
+  };
+  const errTable = (res) => (res.errors || []).length ? h("div", null,
+    h("p", { class: "small" }, t("onec.dsync_errors_list", { n: res.errors_count })),
+    h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+      h("thead", null, h("tr", null, [t("onec.col_number"), t("onec.col_date"), t("onec.dsync_col_error")].map((c) => h("th", null, c)))),
+      h("tbody", null, res.errors.map((e) => h("tr", null, h("td", null, e.number), h("td", null, wall(e.date)), h("td", { class: "small" }, e.error)))))),
+    res.errors_count > res.errors.length ? h("p", { class: "muted small" }, t("onec.sync_more", { n: res.errors_count - res.errors.length })) : null) : null;
+  const catLbl = (c) => { const m = state.meta.catalogs.find((x) => x.name === c); return m ? lbl(m) : c; };
+  // Skript bo'sh qoldirgan majburiy maydonlar - standart qiymat kiritish (oldingi kiritilgani saqlanadi).
+  const showDefaults = (res) => {
+    const keep = defaults();
+    const names = Object.keys(res.missing_fields || {}).filter(fieldOf);
+    for (const n of Object.keys(keep)) if (!names.includes(n)) names.push(n);
+    defInputs = names.map((n) => { const f = fieldOf(n); return [f, input(f, keep[n] ?? (res.constant_defaults || {})[n] ?? "", { label: lbl(f) })]; });
+    defsBox.replaceChildren(...[defInputs.length ? h("div", { class: "onec-dsync-defaults" },
+      h("p", { class: "small" }, t("onec.dsync_defaults")),
+      h("div", { class: "form-grid" }, defInputs.flatMap(([f, inp]) => [h("label", null, lbl(f)), inp.el]))) : null].filter(Boolean));
+  };
+  const show = (res) => {
+    const els = Object.entries(res.create_elements || {});
+    if (res.dry_run) {
+      out.replaceChildren(...[
+        h("div", { class: "alert info" }, t("onec.sync_checked")),
+        h("ul", { class: "onec-dsync-stats" },
+          h("li", null, t("onec.dsync_read", { n: res.read })), h("li", null, t("onec.dsync_existing", { n: res.existing })),
+          h("li", null, t("onec.dsync_new", { n: res.new })), h("li", null, h("b", null, t("onec.dsync_ready", { n: res.ready }))),
+          res.errors_count ? h("li", { class: "onec-dsync-err" }, t("onec.dsync_errors", { n: res.errors_count })) : null),
+        els.length ? h("p", { class: "small" }, t("onec.dsync_elements"), " ", els.map(([c, n]) => `${catLbl(c)}: ${n}`).join(", ")) : null,
+        res.elements_error ? h("div", { class: "alert warn small" }, res.elements_error) : null,
+        res.remaining ? h("p", { class: "muted small" }, t("onec.dsync_limit", { n: res.new - res.remaining })) : null,
+        errTable(res)].filter(Boolean));
+      showDefaults(res);
+      canRun = res.ready > 0;
+      return;
+    }
+    out.replaceChildren(...[
+      h("div", { class: "alert " + (res.errors_count ? "warn" : "ok") }, t("onec.sync_done"), " ", t("onec.dsync_created", { n: res.created, posted: res.posted })),
+      res.remaining ? h("div", { class: "alert info" }, t("onec.dsync_remaining", { n: res.remaining })) : null,
+      (res.documents || []).length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+        h("thead", null, h("tr", null, [t("onec.col_number"), t("onec.col_date"), ""].map((c) => h("th", null, c)))),
+        h("tbody", null, res.documents.map((d) => h("tr", null,
+          h("td", null, h("a", { href: `#/document/${enc(doc.name)}/${enc(d.id)}`, onclick: close }, d.onec_number || shortId(d.id))),
+          h("td", null, wall(d.date)),
+          h("td", { class: "small" }, d.posted ? statusBadge(true, false) : d.post_error ? h("span", { class: "badge warn", title: d.post_error }, t("onec.dsync_not_posted") + ": " + d.post_error) : "")))))) : null,
+      errTable(res)].filter(Boolean));
+  };
+  // "Синхронизировать" faqat oxirgi tekshiruvda tayyor hujjat bo'lsa (davr yoki manba o'zgarsa - qayta tekshirish).
+  let canRun = false;
+  const reset = () => { canRun = false; runBtn.disabled = true; out.replaceChildren(); };
+  for (const el of [from, to, src]) el.addEventListener("change", reset);
+  checkBtn.addEventListener("click", async () => {
+    await act(slot, [checkBtn, runBtn], async () => {
+      canRun = false;
+      show(await api("POST", `/api/v1/documents/${enc(doc.name)}/onec-sync`, body(true)));
+    });
+    runBtn.disabled = !canRun;
+  });
+  runBtn.addEventListener("click", async () => {
+    await act(slot, [checkBtn, runBtn], async () => {
+      const res = await api("POST", `/api/v1/documents/${enc(doc.name)}/onec-sync`, body(false));
+      if (res.created) { changed = true; state.refs.clear(); }
+      canRun = false;
+      show(res);
+    });
+    runBtn.disabled = !canRun;
+  });
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list onec-sync-dialog" },
+      h("div", { class: "card-head" }, h("h2", null, t("onec.dsync_title", { doc: lbl(doc) })), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+      h("p", { class: "muted small" }, t("onec.dsync_hint", { doc: lbl(doc) })),
+      h("div", { class: "onec-fill-filter" }, srcs.length > 1 ? src : h("b", null, onecObjectLabel(srcs[0].object)), from, h("span", null, "—"), to),
+      defsBox,
+      h("label", { class: "inline onec-dsync-post" }, post, " " + t("onec.dsync_post")),
+      h("div", { class: "form-actions" }, checkBtn, runBtn),
+      slot, out));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+}
+
 // onecObjectLabel - "Document_РеализацияТоваровУслуг" -> "Реализация товаров услуг" (1C nomi so'zlarga bo'linadi).
 function onecObjectLabel(obj) {
   const n = String(obj).replace(/^Document_/, "").replace(/([а-яёa-z])([А-ЯЁA-Z])/g, "$1 $2");
@@ -2778,7 +2896,7 @@ async function documentList(name) {
     if (sel) panel.show(sel);
   }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecFillButtons(doc), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
+    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
     bar,

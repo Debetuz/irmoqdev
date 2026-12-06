@@ -404,6 +404,12 @@ suite without `-race` there and say so in your report.
    (`POST /documents/{name}` with `onec_create`, `api/onec_fill.go`); `sync`
    runs the catalog sync first. The 1C GUID goes to the optional `key` field
    (duplicate warning), the 1C date to `date`.
+   Bulk sync (`POST /documents/{name}/onec-sync`, `api/onec_docsync.go`, only
+   sources with `key`) reuses the same script: documents whose GUID is already
+   in `key` are skipped, missing items are always created as with `auto`, each
+   document (with its new items) is its own transaction, `defaults` fill only
+   empty header fields (user value before `default_constant:`), `dry_run`
+   writes nothing. Do not add a second fill path for bulk import.
 
 ## Workflow discipline
 

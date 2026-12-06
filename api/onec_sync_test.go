@@ -72,8 +72,19 @@ func fake1CSync(t *testing.T, d *fake1CData) *httptest.Server {
 			sub = f[i+len("substringof('"):]
 			sub = sub[:strings.Index(sub, "'")]
 		}
+		dateBound := func(op string) string { // "Date ge datetime'2026-02-01T00:00:00'"
+			i := strings.Index(f, "Date "+op+" datetime'")
+			if i < 0 {
+				return ""
+			}
+			return f[i+len("Date "+op+" datetime'") : i+len("Date "+op+" datetime'")+19]
+		}
+		from, to := dateBound("ge"), dateBound("le")
 		var out []map[string]any
 		for _, row := range rows {
+			if d := fmt.Sprint(row["Date"]); (from != "" && d < from) || (to != "" && d > to) {
+				continue
+			}
 			if strings.Contains(f, "IsFolder eq false") && row["IsFolder"] == true {
 				continue
 			}

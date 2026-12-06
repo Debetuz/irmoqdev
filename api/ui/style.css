@@ -908,6 +908,11 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 /* 1C'dan to'ldirish (2026-12-07) */
 .onec-fill-filter { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .onec-fill-filter input[type="search"] { flex: 1; min-width: 160px; }
+.onec-fill-filter > select, .onec-fill-filter > input[type="date"] { width: auto; flex: 0 0 auto; }
+.onec-dsync-defaults { margin: 4px 0 10px; }
+.onec-dsync-post { display: block; margin: 6px 0; }
+.onec-dsync-stats { margin: 6px 0; padding-left: 18px; }
+.onec-dsync-err { color: var(--danger, #c0392b); }
 .onec-sync-dialog tr.clickable { cursor: pointer; }
 .onec-sync-dialog tr.clickable:hover td { background: var(--hover, rgba(0,0,0,.04)); }
 .onec-fill-list { list-style: none; padding: 0; margin: 6px 0 0; }

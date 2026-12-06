@@ -4624,3 +4624,23 @@ nuqta), `wireNumInput` (decimal maydon fokussiz formatlangan, fokusda ajratgichs
 o'qish doim `normNum` orqali - `get`, `rawValueOf`, jami qatori). "Внешний вид -> Числа" jonli namuna bilan.
 int maydonlar formatlanmaydi (kod/yil). Faqat ko'rsatish: baza, API, CSV/Excel eksport o'zgarmaydi.
 Brauzerda: standart va en-uslub, "1,234.5" kiritish -> 1234.50, dialog saqlangach jadval darhol yangilanadi.
+
+## 1C bilan ulanish 5-bosqich: hujjatlarni ommaviy sinxronlash QURILDI (2026-12-07)
+
+Ibrohim so'rovi (bank ko'chirmalari). Reja hujjatida yangi 5-bosqich qo'shildi, 1C kengaytmasi 6-, yo'riqnoma
+7-bosqichga surildi (`docs/onec_bux_reja_2026-12-06.md`). `api/onec_docsync.go`: `POST /documents/{name}/onec-sync
+{onec, object, from, to, defaults, dry_run, post}` - faqat `key` e'lon qilingan `based_on: onec` manbasi; 1C ro'yxati
+(`Date ge/le datetime'...'`, `OrderBy "Date,Ref_Key"`, 5000 chegara), `onecImported` bo'yicha avval olinganlar
+o'tkazib yuboriladi; har yangi hujjat: `cl.Get` -> `RunFill` (4-bosqich skripti) -> JSON round-trip
+(`documentBodyFromRaw` - qo'lda saqlash bilan bir xil tekshiruv) -> `defaults` (bo'sh maydonga) -> `default_constant`
+-> majburiy maydon tekshiruvi -> coerce -> `documentBeforeWrite` -> `onecPrepareCreate` + `inTx(writeAllTx +
+CreateTx)` -> ixtiyoriy `postStored` (o'tkazish xatosi - `post_error`, hujjat qoralama). Topilmaganlar doim `auto`.
+dry_run: umumiy resolver (element bir marta sanaladi), `onecPrepareCreate` birlashma bilan bir marta
+(`elements_error`). Chegaralar: 500 hujjat/chaqiruv (`remaining`), `Server.onecBulk` mutex (ikkinchi haqiqiy
+chaqiruv 409). Qator cheklovi bor foydalanuvchiga - 403; `post: true` uchun o'tkazish huquqi. Tarixga create/post
+yoziladi, jonli hodisalar (catalog/document/posting). UI: `onecDocSyncButton`/`onecDocSyncDialog` (manba, davr,
+1C'da yo'q maydonlar uchun `input()`, "Провести", natija havolalari), i18n `onec.dsync_*`. Testlar:
+`api/onec_docsync_test.go` (ikkala backend; soxta 1C endi `Date ge/le` filtrini ham tushunadi). Jonli `Reliz_65.1`:
+6 ta bank kirimi (5 kontragent yaratildi, 6 o'tkazildi), takrorda 0 yangi; brauzerda tasdiqlandi.
+**Qilinmadi (qaror kerak):** ishlovda `documents.<Nom>.add(...)` - "ishlov faqat ma'lumotnomaga yozadi" (2026-10-02)
+qarorini o'zgartiradi; jurnal sahifasida tugma (jurnal bir nechta hujjat turini birlashtiradi).

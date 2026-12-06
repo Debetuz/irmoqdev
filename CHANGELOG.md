@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (chiqarilmagan)
+## 0.19.0 (2026-12-07)
 
 Yangi:
 - Sonlar ko'rinishi: standart - minglar bo'sh joy bilan, butunlay nol kasr ko'rsatilmaydi ("590 000"; "12,50"
@@ -16,6 +16,16 @@ Yangi:
   maydonlari: maydon fokussiz - formatlangan ("5 300 000"), tahrirlashda - ajratgichsiz, to'liq kasr bilan
   ("5300000,00"). Kiritishda nuqta ham, vergul ham, ajratgichli matn ham ("1,234.5") to'g'ri o'qiladi.
   Faqat ko'rsatish: bazadagi qiymat, API va CSV/Excel eksport o'zgarmaydi.
+- 1C bilan ulanish, 5-bosqich: hujjatlarni 1C dan ommaviy sinxronlash (masalan bank ko'chirmalari).
+  `POST /api/v1/documents/{name}/onec-sync {onec, object, from, to, defaults?, dry_run?, post?}` va ro'yxat
+  sahifasida "Синхронизировать с 1С" oynasi. Davrdagi 1C hujjatlari (`based_on: onec` manbasi, `key` e'lon
+  qilingan bo'lishi shart) 4-bosqichdagi to'ldirish skripti bilan yaratiladi; `key` bo'yicha avval olinganlari
+  qayta yaratilmaydi; topilmagan ma'lumotnoma elementlari doim `missing: auto` kabi hujjat bilan bitta
+  tranzaksiyada yaratiladi. "Проверить" (`dry_run`) hech narsa yozmaydi va 1C hujjatlarida yo'q majburiy
+  maydonlarni ko'rsatadi - ular uchun standart qiymat (`defaults`) kiritiladi (`default_constant:` qiymati
+  oldindan qo'yiladi). Har hujjat o'z tranzaksiyasida: bittasining xatosi qolganlarini to'xtatmaydi; `post: true` -
+  o'tkazish, o'tkazilmagan hujjat qoralama qoladi (`post_error`). Bir chaqiruvda 500 tagacha hujjat
+  (`remaining`), bir vaqtda bitta ommaviy sinxronlash (ikkinchisi 409).
 
 ## 0.18.0 (2026-12-07)
 

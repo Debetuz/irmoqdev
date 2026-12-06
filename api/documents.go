@@ -37,6 +37,12 @@ func decodeDocumentBody(r *http.Request) (documentBody, error) {
 	if err != nil {
 		return documentBody{}, err
 	}
+	return documentBodyFromRaw(raw)
+}
+
+// documentBodyFromRaw - JSON'dan (json.Number bilan) o'qilgan obyektdan documentBody (2026-12-07: 1C'dan
+// ommaviy sinxronlash ham shu yo'ldan o'tadi - qo'lda saqlash bilan bir xil tekshiruv).
+func documentBodyFromRaw(raw map[string]any) (documentBody, error) {
 	var body documentBody
 	if h, ok := raw["header"]; ok {
 		m, ok := h.(map[string]any)
