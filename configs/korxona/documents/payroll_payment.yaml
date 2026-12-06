@@ -1,0 +1,63 @@
+# Ish haqi to'lash vedomosti (kassa yoki bank kartalariga o'tkazish).
+kind: document
+name: PayrollPayment
+synonyms: {ru: "Выплата зарплаты", uz-Cyrl: "Иш ҳақи тўлаш", uz-Latn: "Ish haqi tölash", en: "Payroll payment"}
+section_synonyms:
+  rows: {ru: "Ведомость", uz-Cyrl: "Тўлов ведомости", uz-Latn: "Tölov vedomosti", en: "Payment sheet"}
+header:
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+    default_constant: main_cash_account
+  - name: flow_item
+    synonyms: {ru: "Статья ДДС", uz-Cyrl: "Пул оқими моддаси", uz-Latn: "Pul oqimi moddasi", en: "Cash flow item"}
+    type: ref
+    ref: Catalog.CashFlowItems
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: employee
+      synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+      type: ref
+      ref: Catalog.Employees
+    - name: amount
+      synonyms: {ru: "Сумма к выплате", uz-Cyrl: "Тўланадиган сумма", uz-Latn: "Tölanadigan summa", en: "Amount paid"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "IT-"
+  length: 6
+  period: year
+post_registers: [PayrollBalance, Cash, CashFlow]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  total := zero
+  for row in rows {
+      amt := decimal(row.amount)
+      if amt <= zero { reject("To'lov summasi musbat bo'lishi kerak") }
+      total = total + amt
+  }
+  bal := balances.Cash.get({cash_account: header.cash_account}, period).amount
+  if bal < total { reject("Hisobda ish haqi to'lash uchun mablag' yetarli emas") }
+
+  acc := query.run("SELECT a.kind AS kind FROM Catalog.CashAccounts AS a WHERE a.id = &Id", {Id: header.cash_account})
+  cashAcc := "acc_5010"
+  if len(acc) == 1 && acc[0].kind == "bank" { cashAcc = "acc_5110" }
+
+  movements.Cash.add({movement_kind: "expense", cash_account: header.cash_account, amount: total})
+  for row in rows {
+      amt := decimal(row.amount)
+      movements.PayrollBalance.add({movement_kind: "expense", employee: row.employee, net_payable: amt})
+      entries.Accounting.add({
+          debit: "acc_6710", subconto_dt: {Employees: row.employee},
+          credit: cashAcc, subconto_ct: {CashAccounts: header.cash_account},
+          amount: amt})
+  }

@@ -1,0 +1,50 @@
+# Булут серверлари (7+ сервер ва уларнинг ойлик харажати).
+kind: catalog
+name: Servers
+synonyms: {uz-Cyrl: "Серверлар", uz-Latn: "Serverlar", ru: "Серверы", en: "Servers"}
+attributes:
+  - name: title
+    synonyms: {uz-Cyrl: "Сервер номи", uz-Latn: "Server nomi", ru: "Название сервера", en: "Server name"}
+    type: string
+    length: 100
+  - name: ip_address
+    synonyms: {uz-Cyrl: "IP манзил", uz-Latn: "IP manzil", ru: "IP-адрес", en: "IP address"}
+    type: string
+    length: 60
+  - name: provider
+    synonyms: {uz-Cyrl: "Провайдер", uz-Latn: "Provayder", ru: "Провайдер", en: "Provider"}
+    type: string
+    length: 100
+    optional: true
+  - name: monthly_cost
+    synonyms: {uz-Cyrl: "Ойлик аренда (сўм)", uz-Latn: "Oylik arenda (söm)", ru: "Аренда в месяц (UZS)", en: "Monthly cost"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: cpu_cores
+    synonyms: {uz-Cyrl: "CPU ядро", uz-Latn: "CPU yadro", ru: "Ядра CPU", en: "CPU cores"}
+    type: decimal
+    precision: 6
+    scale: 0
+    optional: true
+  - name: ram_gb
+    synonyms: {uz-Cyrl: "RAM (ГБ)", uz-Latn: "RAM (GB)", ru: "RAM (ГБ)", en: "RAM (GB)"}
+    type: decimal
+    precision: 6
+    scale: 0
+    optional: true
+  - name: disk_gb
+    synonyms: {uz-Cyrl: "Диск (ГБ)", uz-Latn: "Disk (GB)", ru: "Диск (ГБ)", en: "Disk (GB)"}
+    type: decimal
+    precision: 8
+    scale: 0
+    optional: true
+  - name: is_active
+    synonyms: {uz-Cyrl: "Фаол", uz-Latn: "Faol", ru: "Активен", en: "Active"}
+    type: bool
+  - name: note
+    synonyms: {uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", ru: "Примечание", en: "Note"}
+    type: string
+    length: 300
+    optional: true
+

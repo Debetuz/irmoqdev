@@ -1,0 +1,40 @@
+# Oylik xizmat tan olish: avansdan shu oyning 1 oylik tarifini yechib, server daromadiga yozish.
+kind: document
+name: MonthlyAccrual
+synonyms: {ru: "Начисление за месяц (выручка)", uz-Cyrl: "Ойлик хизмат ёпиш (даромад)", uz-Latn: "Oylik xizmat yopish", en: "Monthly revenue recognition"}
+section_synonyms:
+  rows: {ru: "Базы 1С", uz-Cyrl: "1С Базалар", uz-Latn: "1C Bazalar", en: "Databases"}
+header:
+  - name: comment
+    synonyms: {ru: "Месяц / комментарий", uz-Cyrl: "Ой / изоҳ", uz-Latn: "Oy / izoh", en: "Period / comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: database
+      synonyms: {ru: "База 1С", uz-Cyrl: "1С База", uz-Latn: "1C Baza", en: "Database"}
+      type: ref
+      ref: Catalog.Databases
+    - name: amount
+      synonyms: {ru: "Тариф за месяц (UZS)", uz-Cyrl: "Ойлик тариф (сўм)", uz-Latn: "Oylik tarif (söm)", en: "Monthly fee"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "OH-"
+  length: 6
+  period: year
+post_registers: [ClientAdvances, HostingPnL]
+script_inline: |
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Bazalar ro'yxati bo'sh") }
+  for row in rows {
+      amt := decimal(row.amount)
+      if amt <= zero { reject("Tarif musbat bo'lishi kerak") }
+      dbInfo := query.run("SELECT d.client AS cl, d.server AS srv FROM Catalog.Databases AS d WHERE d.id = &Id", {Id: row.database})
+      if len(dbInfo) != 1 { reject("Baza topilmadi") }
+      movements.ClientAdvances.add({movement_kind: "expense", client: dbInfo[0].cl, database: row.database, amount: amt})
+      movements.HostingPnL.add({movement_kind: "receipt", server: dbInfo[0].srv, database: row.database, revenue: amt, cost: zero})
+  }

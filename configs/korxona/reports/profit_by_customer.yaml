@@ -1,0 +1,22 @@
+kind: report
+name: ProfitByCustomer
+synonyms: {ru: "Рентабельность по покупателям", uz-Cyrl: "Харидорлар бўйича рентабеллик", uz-Latn: "Xaridorlar böyiça rentabellik", en: "Profitability by customer"}
+# Manba — registr: qaytarishlar (expense) avtomatik ayiriladi. Marja va rentabellik — hisoblanadigan
+# ko'rsatkichlar (guruh va jami qatorida yig'indilardan, aniq decimal).
+source: Register.GrossProfit
+group_by: [customer]
+totals: [quantity, revenue, cost]
+calculated:
+  - name: margin
+    synonyms: {ru: "Валовая прибыль", uz-Cyrl: "Ялпи фойда", uz-Latn: "Yalpi foyda", en: "Gross profit"}
+    expr: revenue - cost
+  - name: margin_pct
+    synonyms: {ru: "Рентабельность, %", uz-Cyrl: "Рентабеллик, %", uz-Latn: "Rentabellik, %", en: "Margin, %"}
+    expr: margin / revenue * 100
+    scale: 1
+sort:
+  - {field: margin, desc: true}
+format:
+  - {field: margin, op: lt, value: "0", style: danger}
+  - {field: margin_pct, op: lt, value: "10", style: warn}
+chart: {type: bar, label: customer, value: margin}

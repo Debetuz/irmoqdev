@@ -1,0 +1,34 @@
+# Serverlardan monitoring agentlari ma'lumot yuborishi uchun HTTP-servis:
+# POST /hs/Monitor/heartbeat {"server_title": "SRV-01", "cpu_pct": "42.5", "ram_pct": "68.0", "disk_pct": "55.0", "active_sessions": 18, "response_ms": 12}
+kind: http_service
+name: Monitor
+synonyms: {ru: "Агент мониторинга серверов", uz-Cyrl: "Сервер мониторинг агенти", uz-Latn: "Server monitoring agenti", en: "Server monitor API"}
+handlers:
+  - method: POST
+    path: heartbeat
+    script_inline: |
+      body := request.body
+      if body == undefined || body.server_title == undefined {
+          reject("server_title majburiy")
+      }
+      srvs := query.run("SELECT s.id AS id FROM Catalog.Servers AS s WHERE s.title = &Title AND s.deleted = FALSE", {Title: body.server_title})
+      if len(srvs) != 1 {
+          reject("Server topilmadi: " + body.server_title)
+      }
+      st := "online"
+      if decimal(body.ram_pct) >= decimal("90") || decimal(body.disk_pct) >= decimal("90") || decimal(body.cpu_pct) >= decimal("95") {
+          st = "warning"
+      }
+      documents.ServerCheck.add({
+          header: {source: "agent:" + body.server_title},
+          sections: {rows: [{
+              server: srvs[0].id,
+              status: st,
+              cpu_pct: string(body.cpu_pct),
+              ram_pct: string(body.ram_pct),
+              disk_pct: string(body.disk_pct),
+              active_sessions: string(body.active_sessions),
+              response_ms: string(body.response_ms)
+          }]}
+      })
+      respond(200, {ok: true, server: body.server_title, status: st})

@@ -1,0 +1,23 @@
+kind: report
+name: ServerHealth
+synonyms: {ru: "Текущее состояние серверов", uz-Cyrl: "Серверлар жорий ҳолати", uz-Latn: "Serverlar joriy holati", en: "Server health status"}
+query: |
+  SELECT m.server.title AS server_name,
+         m.server.ip_address AS ip,
+         m.status AS status,
+         m.cpu_pct AS cpu_pct,
+         m.ram_pct AS ram_pct,
+         m.disk_pct AS disk_pct,
+         m.active_sessions AS sessions,
+         m.response_ms AS ms
+  FROM InfoRegister.ServerMetrics.SliceLast(&Now) AS m
+  ORDER BY m.server.title
+column_synonyms:
+  server_name: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+  ip: {ru: "IP", uz-Cyrl: "IP", uz-Latn: "IP", en: "IP"}
+  status: {ru: "Статус", uz-Cyrl: "Ҳолати", uz-Latn: "Holati", en: "Status"}
+  cpu_pct: {ru: "CPU %", uz-Cyrl: "CPU %", uz-Latn: "CPU %", en: "CPU %"}
+  ram_pct: {ru: "RAM %", uz-Cyrl: "RAM %", uz-Latn: "RAM %", en: "RAM %"}
+  disk_pct: {ru: "Disk %", uz-Cyrl: "Disk %", uz-Latn: "Disk %", en: "Disk %"}
+  sessions: {ru: "Сеансы 1С", uz-Cyrl: "1С сеанслар", uz-Latn: "1C seanslar", en: "1C sessions"}
+  ms: {ru: "Отклик (мс)", uz-Cyrl: "Жавоб (мс)", uz-Latn: "Javob (ms)", en: "Response (ms)"}

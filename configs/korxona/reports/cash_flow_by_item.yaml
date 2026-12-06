@@ -1,0 +1,15 @@
+kind: report
+name: CashFlowByItem
+synonyms: {ru: "Движение денег по статьям", uz-Cyrl: "Моддалар бўйича пул оқими", uz-Latn: "Moddalar böyiça pul oqimi", en: "Cash flow by item"}
+query: |
+  SELECT f.flow_item AS flow_item,
+         SUM(CASE WHEN f.movement_kind = 'receipt' THEN f.amount ELSE 0 END) AS amount_in,
+         SUM(CASE WHEN f.movement_kind = 'expense' THEN f.amount ELSE 0 END) AS amount_out
+  FROM Register.CashFlow AS f
+  WHERE f.period >= &From AND f.period < &To
+  GROUP BY f.flow_item, f.flow_item.title
+  ORDER BY f.flow_item.title
+column_synonyms:
+  flow_item: {ru: "Статья", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Item"}
+  amount_in: {ru: "Поступление", uz-Cyrl: "Кирим", uz-Latn: "Kirim", en: "In"}
+  amount_out: {ru: "Расход", uz-Cyrl: "Чиқим", uz-Latn: "Çiqim", en: "Out"}

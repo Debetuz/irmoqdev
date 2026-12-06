@@ -1,0 +1,100 @@
+# Ish / ta'mir buyurtmasi (1C Заказ-наряд): xizmatlar + sarflangan materiallar.
+kind: document
+name: WorkOrder
+synonyms: {ru: "Заказ-наряд (работы / ремонт)", uz-Cyrl: "Иш буюртмаси (таъмир)", uz-Latn: "Ish buyurtmasi (ta'mir)", en: "Work order"}
+section_synonyms:
+  services: {ru: "Работы и услуги", uz-Cyrl: "Иш ва хизматлар", uz-Latn: "Ish va xizmatlar", en: "Services"}
+  materials: {ru: "Материалы", uz-Cyrl: "Материаллар", uz-Latn: "Materiallar", en: "Materials"}
+header:
+  - name: customer
+    synonyms: {ru: "Заказчик", uz-Cyrl: "Буюртмачи", uz-Latn: "Buyurtmachi", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад материалов", uz-Cyrl: "Материаллар омбори", uz-Latn: "Materiallar ombori", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: executor
+    synonyms: {ru: "Исполнитель", uz-Cyrl: "Ижрочи", uz-Latn: "Ijrochi", en: "Executor"}
+    type: ref
+    ref: Catalog.Employees
+    optional: true
+  - name: comment
+    synonyms: {ru: "Описание работ", uz-Cyrl: "Иш тавсифи", uz-Latn: "Ish tavsifi", en: "Description"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  services:
+    - name: item
+      synonyms: {ru: "Работа / Услуга", uz-Cyrl: "Иш / Хизмат", uz-Latn: "Ish / Xizmat", en: "Service"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+  materials:
+    - name: item
+      synonyms: {ru: "Материал", uz-Cyrl: "Материал", uz-Latn: "Material", en: "Material"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена для клиента", uz-Cyrl: "Мижоз нархи", uz-Latn: "Mijoz narxi", en: "Client price"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "ZN-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, Settlements, GrossProfit]
+script_inline: |
+  fifo := import("fifo")
+  zero := decimal("0")
+  total := zero
+  for s in services {
+      q := decimal(s.quantity)
+      p := decimal(s.price)
+      if q <= zero || p < zero { reject("Ish miqdori musbat bo'lishi kerak") }
+      amt := (q * p).round(2)
+      total = total + amt
+      movements.GrossProfit.add({movement_kind: "receipt", item: s.item, customer: header.customer,
+          quantity: q, revenue: amt, cost: zero})
+  }
+  cache := {}
+  for m in materials {
+      q := decimal(m.quantity)
+      p := decimal(m.price)
+      if q <= zero || p < zero { reject("Material miqdori musbat bo'lishi kerak") }
+      if is_undefined(cache[m.item]) {
+          cache[m.item] = fifo.lots(balances.Batches.list({item: m.item, warehouse: header.warehouse}))
+      }
+      if fifo.available(cache[m.item], zero) < q { reject("Omborda material yetarli emas") }
+      got := fifo.take(cache[m.item], q, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: m.item, warehouse: header.warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: m.item, warehouse: header.warehouse, quantity: q})
+      amt := (q * p).round(2)
+      total = total + amt
+      movements.GrossProfit.add({movement_kind: "receipt", item: m.item, customer: header.customer,
+          quantity: q, revenue: amt, cost: got.cost})
+  }
+  if total > zero {
+      movements.Settlements.add({movement_kind: "receipt", counterparty: header.customer, amount: total})
+  }

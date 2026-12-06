@@ -1,0 +1,23 @@
+# Chakana KKM kassalaridagi pul qoldig'i (1C Денежные средства в кассах ККМ).
+kind: register
+name: PosCash
+synonyms: {ru: "Деньги в кассах ККМ", uz-Cyrl: "ККМ кассаларидаги пул", uz-Latn: "KKM kassalaridagi pul", en: "POS cash"}
+type: balance
+dimensions:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+  - name: pos_terminal
+    synonyms: {ru: "Касса ККМ", uz-Cyrl: "ККМ кассаси", uz-Latn: "KKM kassasi", en: "POS terminal"}
+    type: ref
+    ref: Catalog.PosTerminals
+lock_order: [org, pos_terminal]
+totals:
+  enabled: true
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

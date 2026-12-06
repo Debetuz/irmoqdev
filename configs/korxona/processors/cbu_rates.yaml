@@ -1,0 +1,19 @@
+# P1 + F7.4 (2026-12-02): O'zbekiston Markaziy Bankidan valyuta kurslarini yuklash (cbu.uz).
+kind: processor
+name: CbuRates
+synonyms: {ru: "Курсы валют ЦБ РУз (cbu.uz)", uz-Cyrl: "МБ валюта курслари (cbu.uz)", uz-Latn: "MB valyuta kurslari (cbu.uz)", en: "CBU exchange rates"}
+params:
+  - name: ccy
+    synonyms: {ru: "Код валюты (USD, EUR, RUB)", uz-Cyrl: "Валюта коди (USD, EUR, RUB)", uz-Latn: "Valyuta kodi (USD, EUR, RUB)", en: "Currency ISO code"}
+    type: string
+    length: 3
+script_inline: |
+  res := http.get("https://cbu.uz/uz/arkhiv-kursov-valyut/json/" + params.ccy + "/")
+  if res.status != 200 {
+      reject("Markaziy Bank API javob bermadi: HTTP " + string(res.status))
+  }
+  if is_undefined(res.json) || len(res.json) == 0 {
+      reject("Valyuta kursi topilmadi: " + params.ccy)
+  }
+  row := res.json[0]
+  log("MB kursi:", row.Ccy, row.Rate, "sana:", row.Date)

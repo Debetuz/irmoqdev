@@ -1,0 +1,48 @@
+# Qo'lda buxgalteriya provodkasi (1C Операция, введенная вручную).
+kind: document
+name: ManualOperation
+synonyms: {ru: "Операция (введённая вручную)", uz-Cyrl: "Қўлда проводка", uz-Latn: "Qölda provodka", en: "Manual journal entry"}
+section_synonyms:
+  rows: {ru: "Проводки", uz-Cyrl: "Проводкалар", uz-Latn: "Provodkalar", en: "Entries"}
+header:
+  - name: comment
+    synonyms: {ru: "Содержание операции", uz-Cyrl: "Амалиёт мазмуни", uz-Latn: "Amaliyot mazmuni", en: "Description"}
+    type: string
+    length: 500
+    multiline: true
+tabular_sections:
+  rows:
+    - name: debit_account
+      synonyms: {ru: "Счёт Дт", uz-Cyrl: "Дт счёт", uz-Latn: "Dt schyot", en: "Debit account"}
+      type: ref
+      ref: ChartOfAccounts.Accounting
+    - name: credit_account
+      synonyms: {ru: "Счёт Кт", uz-Cyrl: "Кт счёт", uz-Latn: "Kt schyot", en: "Credit account"}
+      type: ref
+      ref: ChartOfAccounts.Accounting
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: note
+      synonyms: {ru: "Примечание", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Note"}
+      type: string
+      length: 200
+      optional: true
+numbering:
+  prefix: "OP-"
+  length: 6
+  period: year
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Kamida bitta provodka kiritilishi kerak") }
+  for row in rows {
+      amt := decimal(row.amount)
+      if amt <= zero { reject("Provodka summasi musbat bo'lishi kerak") }
+      entries.Accounting.add({
+          debit: row.debit_account,
+          credit: row.credit_account,
+          amount: amt})
+  }

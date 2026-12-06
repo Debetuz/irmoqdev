@@ -1,0 +1,65 @@
+kind: document
+name: Inventory
+synonyms: {ru: "Инвентаризация товаров", uz-Cyrl: "Товар инвентаризацияси", uz-Latn: "Tovar inventarizasiyasi", en: "Stock count"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество (факт)", uz-Cyrl: "Миқдор (ҳақиқий)", uz-Latn: "Miqdor (haqiqiy)", en: "Counted quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена излишка", uz-Cyrl: "Ортиқча нархи", uz-Latn: "Ortiqça narxi", en: "Surplus price"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "INV-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, Losses]
+script_inline: |
+  // Inventarizatsiya: hisobdagi qoldiq (HUJJAT SANASIDAGI, 2026-12-01 S3 — orqa sana bilan ham to'g'ri)
+  // bilan sanalgan miqdor farqi. Kamomad tannarxi — joriy partiyalardan (orqa sanada FIFO qayta hisobi — S4).
+  // Kamomad — eng eski partiyadan FIFO bo'yicha hisobdan chiqariladi (Losses: shortage);
+  // ortiqcha — yangi partiya (sana = o'tkazish sanasi, narx = "Ortiqcha narxi"), Losses'da minus.
+  fifo := import("fifo")
+  zero := decimal("0")
+  seen := {}
+  for row in rows {
+      if !is_undefined(seen[row.item]) { reject("Bitta tovar ikki marta kiritilgan — bitta qatorga jamlang") }
+      seen[row.item] = true
+      fact := decimal(row.quantity)
+      if fact < zero { reject("Miqdor manfiy bo'lishi mumkin emas") }
+      list := fifo.lots(balances.Batches.list({item: row.item, warehouse: header.warehouse}))
+      book := balances.Stock.get({item: row.item, warehouse: header.warehouse}, period).quantity
+      diff := fact - book
+      if diff < zero {
+          short := diff.neg()
+          got := fifo.take(list, short, zero)
+          for part in got.parts {
+              movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+                  batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+          }
+          movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: short})
+          movements.Losses.add({movement_kind: "receipt", item: row.item, reason: "shortage", quantity: short, amount: got.cost})
+      } else if diff > zero {
+          amount := (diff * decimal(row.price)).round(2)
+          movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+              batch_date: period, quantity: diff, amount: amount})
+          movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: diff})
+          movements.Losses.add({movement_kind: "expense", item: row.item, reason: "surplus", quantity: diff, amount: amount})
+      }
+  }

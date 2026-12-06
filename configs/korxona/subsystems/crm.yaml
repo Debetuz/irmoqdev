@@ -1,0 +1,9 @@
+kind: subsystem
+name: CRM
+synonyms: {ru: "CRM и заказы", uz-Cyrl: "CRM ва хизматлар", uz-Latn: "CRM va xizmatlar", en: "CRM & Services"}
+icon: users
+order: 18
+groups:
+  - name: crm
+    synonyms: {ru: "Работа с клиентами", uz-Cyrl: "Мижозлар билан ишлаш", uz-Latn: "Mijozlar bilan ishlash", en: "Customer relations"}
+    items: [Document.CrmInteraction, Document.CustomerOrder, Document.WorkOrder, Task.ApprovalTask, Catalog.Counterparties, Processor.EsfDidox]

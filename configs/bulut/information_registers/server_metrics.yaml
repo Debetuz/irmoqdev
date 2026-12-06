@@ -1,0 +1,45 @@
+# Серверлар мониторинги (CPU, RAM, Диск, сеанслар, ҳолат).
+kind: information_register
+name: ServerMetrics
+synonyms: {uz-Cyrl: "Серверлар мониторинги", uz-Latn: "Serverlar monitoringi", ru: "Мониторинг серверов", en: "Server metrics"}
+periodic: true
+recorder: true
+dimensions:
+  - name: server
+    synonyms: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+    type: ref
+    ref: Catalog.Servers
+fields:
+  - name: status
+    synonyms: {uz-Cyrl: "Ҳолати", uz-Latn: "Holati", ru: "Статус", en: "Status"}
+    type: enum
+    values: [online, warning, offline]
+    value_synonyms:
+      online: {uz-Cyrl: "Онлайн", uz-Latn: "Onlayn", ru: "Онлайн", en: "Online"}
+      warning: {uz-Cyrl: "Юклама юқори", uz-Latn: "Yuklama yuqori", ru: "Нагрузка высокая", en: "High load"}
+      offline: {uz-Cyrl: "Офлайн", uz-Latn: "Oflayn", ru: "Офлайн", en: "Offline"}
+  - name: cpu_pct
+    synonyms: {uz-Cyrl: "CPU, %", uz-Latn: "CPU, %", ru: "CPU, %", en: "CPU %"}
+    type: decimal
+    precision: 5
+    scale: 1
+  - name: ram_pct
+    synonyms: {uz-Cyrl: "RAM, %", uz-Latn: "RAM, %", ru: "RAM, %", en: "RAM %"}
+    type: decimal
+    precision: 5
+    scale: 1
+  - name: disk_pct
+    synonyms: {uz-Cyrl: "Диск, %", uz-Latn: "Disk, %", ru: "Диск, %", en: "Disk %"}
+    type: decimal
+    precision: 5
+    scale: 1
+  - name: active_sessions
+    synonyms: {uz-Cyrl: "Фаол 1С сеанслар", uz-Latn: "Faol 1C seanslar", ru: "Активные сеансы 1С", en: "Active 1C sessions"}
+    type: decimal
+    precision: 6
+    scale: 0
+  - name: response_ms
+    synonyms: {uz-Cyrl: "Жавоб вақти (мс)", uz-Latn: "Javob vaqti (ms)", ru: "Отклик (мс)", en: "Response (ms)"}
+    type: decimal
+    precision: 8
+    scale: 0

@@ -1,0 +1,16 @@
+kind: subsystem
+name: Hosting
+synonyms: {ru: "1С Хостинг и Серверы", uz-Cyrl: "1С Хостинг ва Серверлар", uz-Latn: "1C Xosting va Serverlar", en: "1C Hosting & Servers"}
+icon: home
+order: 10
+dashboard: Home
+groups:
+  - name: fleet
+    synonyms: {ru: "Серверы и базы 1С", uz-Cyrl: "Сервер ва базалар", uz-Latn: "Server va bazalar", en: "Servers & DBs"}
+    items: [Catalog.Servers, Catalog.Databases, Catalog.Clients, Document.ServerCheck, InformationRegister.ServerMetrics, Report.ServerHealth, Report.ExpiringDatabases]
+  - name: finance
+    synonyms: {ru: "Финансы", uz-Cyrl: "Молия ва аванслар", uz-Latn: "Moliya va avanslar", en: "Finance"}
+    items: [Document.ClientPayment, Document.MonthlyAccrual, Document.ServerExpense, Register.Cash, Register.ClientAdvances, Register.HostingPnL, Report.ServerProfitability, Report.ClientAdvancesReport]
+  - name: setup
+    synonyms: {ru: "Организации и счета", uz-Cyrl: "Корхона ва ҳисоблар", uz-Latn: "Korxona va hisoblar", en: "Companies & Accounts"}
+    items: [Catalog.Companies, Catalog.CashAccounts]

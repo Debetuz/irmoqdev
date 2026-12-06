@@ -1,0 +1,22 @@
+# Kassa (KKM) terminallari (1C Кассы ККМ).
+kind: catalog
+name: PosTerminals
+synonyms: {ru: "Кассы ККМ", uz-Cyrl: "ККМ кассалари", uz-Latn: "KKM kassalari", en: "POS terminals"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 120
+  - name: warehouse
+    synonyms: {ru: "Магазин / Склад", uz-Cyrl: "Дўкон / Омбор", uz-Latn: "Dökon / Ombor", en: "Store / Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+  - name: cash_account
+    synonyms: {ru: "Основная касса / счёт инкассации", uz-Cyrl: "Инкассация счёти", uz-Latn: "Inkassatsiya schyoti", en: "Collection account"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: fiscal_id
+    synonyms: {ru: "Номер фискального модуля", uz-Cyrl: "Фискал модул рақами", uz-Latn: "Fiskal modul raqami", en: "Fiscal module ID"}
+    type: string
+    length: 64
+    optional: true

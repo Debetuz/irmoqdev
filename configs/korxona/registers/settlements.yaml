@@ -1,0 +1,20 @@
+# Kontragentlar bilan hisob-kitob. Qoldiq ishorasi: + kontragent bizga qarz
+# (debitorlik), − biz kontragentga qarzmiz (kreditorlik).
+kind: register
+name: Settlements
+synonyms: {ru: "Взаиморасчёты с контрагентами", uz-Cyrl: "Контрагентлар билан ҳисоб-китоб", uz-Latn: "Kontragentlar bilan hisob-kitob", en: "Settlements"}
+type: balance
+dimensions:
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+lock_order: [counterparty]
+totals:
+  enabled: true
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

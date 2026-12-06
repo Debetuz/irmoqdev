@@ -1,0 +1,5 @@
+kind: journal
+name: MoneyDocs
+synonyms: {ru: "Платёжные документы", uz-Cyrl: "Тўлов ҳужжатлари", uz-Latn: "Tölov hujjatlari", en: "Payment documents"}
+documents: [CashIn, CashOut, CashTransfer]
+columns: [cash_account, counterparty, amount]

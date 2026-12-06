@@ -1,0 +1,23 @@
+kind: report
+name: ExpiringSubscriptions
+synonyms: {uz-Cyrl: "Обуна тугаётганлар", uz-Latn: "Obuna tugayotganlar", ru: "Заканчивающиеся подписки", en: "Expiring Subscriptions"}
+query: |
+  SELECT s.end_date AS end_date,
+         s.cloud.title AS cloud_name,
+         s.client.title AS client_name,
+         s.client.phone AS phone,
+         s.client.telegram AS telegram,
+         s.cloud.server.title AS server_name,
+         s.months AS months,
+         s.amount AS amount
+  FROM InfoRegister.Subscriptions.SliceLast(&Now) AS s
+  ORDER BY s.end_date
+column_synonyms:
+  end_date: {uz-Cyrl: "Тугаш санаси", uz-Latn: "Tugash sanasi", ru: "Дата окончания", en: "End date"}
+  cloud_name: {uz-Cyrl: "Булут база", uz-Latn: "Bulut baza", ru: "Булут", en: "Cloud DB"}
+  client_name: {uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", ru: "Контрагент", en: "Client"}
+  phone: {uz-Cyrl: "Телефон", uz-Latn: "Telefon", ru: "Телефон", en: "Phone"}
+  telegram: {uz-Cyrl: "Телеграм", uz-Latn: "Telegram", ru: "Телеграмм", en: "Telegram"}
+  server_name: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+  months: {uz-Cyrl: "Охирги муддат", uz-Latn: "Oxirgi muddat", ru: "Срок", en: "Months"}
+  amount: {uz-Cyrl: "Сумма", uz-Latn: "Summa", ru: "Сумма", en: "Amount"}

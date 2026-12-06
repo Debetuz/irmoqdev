@@ -1,0 +1,27 @@
+# Xodimlar (hisobdor shaxslar, kadrlar va ish haqi uchun asosiy ma'lumotnoma).
+kind: catalog
+name: Employees
+synonyms: {ru: "Сотрудники", uz-Cyrl: "Ходимлар", uz-Latn: "Xodimlar", en: "Employees"}
+attributes:
+  - name: title
+    synonyms: {ru: "ФИО", uz-Cyrl: "Ф.И.Ш.", uz-Latn: "F.I.Sh.", en: "Full name"}
+    type: string
+    length: 200
+  - name: pinfl
+    synonyms: {ru: "ПИНФЛ", uz-Cyrl: "ЖШШИР (ПИНФЛ)", uz-Latn: "JShShIR (PINFL)", en: "PINFL"}
+    type: string
+    length: 14
+    optional: true
+  - name: position
+    synonyms: {ru: "Должность", uz-Cyrl: "Лавозими", uz-Latn: "Lavozimi", en: "Position"}
+    type: string
+    length: 120
+    optional: true
+  - name: phone
+    synonyms: {ru: "Телефон", uz-Cyrl: "Телефон", uz-Latn: "Telefon", en: "Phone"}
+    type: string
+    length: 40
+    optional: true
+  - name: is_working
+    synonyms: {ru: "Работает", uz-Cyrl: "Ишлайди", uz-Latn: "Ishlaydi", en: "Active"}
+    type: bool

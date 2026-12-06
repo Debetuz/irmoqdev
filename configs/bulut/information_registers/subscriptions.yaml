@@ -1,0 +1,42 @@
+# Обуналар регистри (1С РегистрСведений.ОформлениеПодписки аналоги).
+kind: information_register
+name: Subscriptions
+synonyms: {uz-Cyrl: "Обуналар регистри", uz-Latn: "Obunalar registri", ru: "Оформление подписки", en: "Subscriptions Register"}
+periodic: true
+recorder: true
+dimensions:
+  - name: client
+    synonyms: {uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", ru: "Контрагент", en: "Client"}
+    type: ref
+    ref: Catalog.Clients
+  - name: cloud
+    synonyms: {uz-Cyrl: "Булут база", uz-Latn: "Bulut baza", ru: "Булут", en: "Cloud DB"}
+    type: ref
+    ref: Catalog.Clouds
+fields:
+  - name: start_date
+    synonyms: {uz-Cyrl: "Бошланиш санаси", uz-Latn: "Boshlanish sanasi", ru: "Дата начала", en: "Start date"}
+    type: timestamp
+  - name: end_date
+    synonyms: {uz-Cyrl: "Тугаш санаси", uz-Latn: "Tugash sanasi", ru: "Дата окончания", en: "End date"}
+    type: timestamp
+  - name: months
+    synonyms: {uz-Cyrl: "Муддат (ой)", uz-Latn: "Muddat (oy)", ru: "Срок (мес.)", en: "Months"}
+    type: decimal
+    precision: 3
+    scale: 0
+  - name: amount
+    synonyms: {uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", ru: "Сумма (UZS)", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: monthly_rate
+    synonyms: {uz-Cyrl: "Ойлик даромад (MRR)", uz-Latn: "Oylik daromad (MRR)", ru: "Месячный доход (MRR)", en: "Monthly rate (MRR)"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: note
+    synonyms: {uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", ru: "Примечание", en: "Note"}
+    type: string
+    length: 400
+    optional: true

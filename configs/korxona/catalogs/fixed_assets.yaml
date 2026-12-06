@@ -1,0 +1,31 @@
+# Asosiy vositalar va nomoddiy aktivlar (BHMS 5 va BHMS 7).
+kind: catalog
+name: FixedAssets
+synonyms: {ru: "Основные средства и НМА", uz-Cyrl: "Асосий воситалар ва НМА", uz-Latn: "Asosiy vositalar va NMA", en: "Fixed assets & intangibles"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: inventory_number
+    synonyms: {ru: "Инвентарный номер", uz-Cyrl: "Инвентар рақами", uz-Latn: "Inventar raqami", en: "Inventory number"}
+    type: string
+    length: 50
+  - name: asset_kind
+    synonyms: {ru: "Вид актива", uz-Cyrl: "Актив тури", uz-Latn: "Aktiv turi", en: "Asset kind"}
+    type: enum
+    values: [fixed_asset, intangible]
+    value_synonyms:
+      fixed_asset: {ru: "Основное средство", uz-Cyrl: "Асосий восита", uz-Latn: "Asosiy vosita", en: "Fixed asset"}
+      intangible: {ru: "Нематериальный актив", uz-Cyrl: "Номоддий актив", uz-Latn: "Nomoddiy aktiv", en: "Intangible asset"}
+  - name: useful_life_months
+    synonyms: {ru: "Срок полезного использования (мес.)", uz-Cyrl: "Фойдали хизмат муддати (ой)", uz-Latn: "Foydali xizmat muddati (oy)", en: "Useful life (months)"}
+    type: decimal
+    precision: 6
+    scale: 0
+  - name: liquidation_value
+    synonyms: {ru: "Ликвидационная стоимость", uz-Cyrl: "Тугатиш қиймати", uz-Latn: "Tugatish qiymati", en: "Residual value"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true

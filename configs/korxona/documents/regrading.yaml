@@ -1,0 +1,63 @@
+# Qayta navlash (1C Пересортица запасов): eski tovarni FIFO bo'yicha hisobdan chiqarib, yangi tovarni kirim qilish.
+kind: document
+name: Regrading
+synonyms: {ru: "Пересортица запасов", uz-Cyrl: "Товарларни қайта навлаш", uz-Latn: "Tovarlarni qayta navlash", en: "Stock regrading"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: old_item
+      synonyms: {ru: "Списываемый товар", uz-Cyrl: "Чиқариладиган товар", uz-Latn: "Chiqariladigan tovar", en: "Old item"}
+      type: ref
+      ref: Catalog.Items
+    - name: new_item
+      synonyms: {ru: "Оприходуемый товар", uz-Cyrl: "Кирим қилинадиган товар", uz-Latn: "Kirim qilinadigan tovar", en: "New item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+numbering:
+  prefix: "QN-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches]
+script_inline: |
+  fifo := import("fifo")
+  zero := decimal("0")
+  // Avval barcha eski tovarlar qoldig'ini tekshiramiz va partiyalarni olamiz
+  cache := {}
+  for row in rows {
+      if row.old_item == row.new_item { reject("Chiqariladigan va kirim qilinadigan tovar bir xil bo'lishi mumkin emas") }
+      qty := decimal(row.quantity)
+      if qty <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if is_undefined(cache[row.old_item]) {
+          cache[row.old_item] = fifo.lots(balances.Batches.list({item: row.old_item, warehouse: header.warehouse}))
+      }
+      avail := fifo.available(cache[row.old_item], zero)
+      if avail < qty { reject("Omborda qayta navlash uchun tovar yetarli emas") }
+      got := fifo.take(cache[row.old_item], qty, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: row.old_item, warehouse: header.warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: row.old_item, warehouse: header.warehouse, quantity: qty})
+      // Yangi tovar eski tovarning FIFO tannarxida kirim qilinadi
+      movements.Stock.add({movement_kind: "receipt", item: row.new_item, warehouse: header.warehouse, quantity: qty})
+      movements.Batches.add({movement_kind: "receipt", item: row.new_item, warehouse: header.warehouse,
+          batch_date: period, quantity: qty, amount: got.cost})
+  }

@@ -1,0 +1,89 @@
+# Ish haqi hisoblash (O'zbekiston Soliq kodeksi: JShDS 12%, INPS 0.1% JShDS ichidan, Ijtimoiy soliq 12%).
+kind: document
+name: PayrollAccrual
+synonyms: {ru: "Начисление зарплаты", uz-Cyrl: "Иш ҳақи ҳисоблаш", uz-Latn: "Ish haqi hisoblash", en: "Payroll accrual"}
+section_synonyms:
+  rows: {ru: "Начисления сотрудникам", uz-Cyrl: "Ходимлар рўйхати", uz-Latn: "Xodimlar röyxati", en: "Employee accruals"}
+header:
+  - name: month_days
+    synonyms: {ru: "Рабочих дней в месяце", uz-Cyrl: "Ойдаги иш кунлари", uz-Latn: "Oydagi ish kunlari", en: "Working days in month"}
+    type: decimal
+    precision: 5
+    scale: 1
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: employee
+      synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+      type: ref
+      ref: Catalog.Employees
+    - name: base_salary
+      synonyms: {ru: "Оклад", uz-Cyrl: "Оклад", uz-Latn: "Oklad", en: "Base salary"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: worked_days
+      synonyms: {ru: "Отработано дней", uz-Cyrl: "Ишланган кунлар", uz-Latn: "Ishlangan kunlar", en: "Worked days"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: bonus
+      synonyms: {ru: "Премия / доплата", uz-Cyrl: "Мукофот / қўшимча", uz-Latn: "Mukofot / qöshimcha", en: "Bonus"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "IH-"
+  length: 6
+  period: year
+post_registers: [PayrollBalance]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  hundred := decimal("100")
+  md := decimal(header.month_days)
+  if md <= zero { reject("Oydagi ish kunlari musbat bo'lishi kerak") }
+
+  for row in rows {
+      sal := decimal(row.base_salary)
+      wd := decimal(row.worked_days)
+      if sal < zero || wd < zero { reject("Oklad va ishlangan kunlar manfiy bo'lishi mumkin emas") }
+      bonus := zero
+      if !is_undefined(row.bonus) && row.bonus != "" { bonus = decimal(row.bonus) }
+      gross := (sal * wd / md).round(2) + bonus
+      if gross <= zero { continue }
+
+      // O'zbekiston soliq stavkalari:
+      // JShDS = 12%, shundan INPS (ShJBPH) = 0.1% JShDS hisobidan, byudjetga JShDS = 11.9%
+      // Ijtimoiy soliq (ish beruvchi hisobidan) = 12%
+      ndflTotal := (gross * decimal("12") / hundred).round(2)
+      inps := (gross * decimal("0.1") / hundred).round(2)
+      ndflBudget := ndflTotal - inps
+      net := gross - ndflTotal
+      socialTax := (gross * decimal("12") / hundred).round(2)
+
+      movements.PayrollBalance.add({movement_kind: "receipt", employee: row.employee, net_payable: net})
+
+      entries.Accounting.add({
+          debit: "acc_9420",
+          credit: "acc_6710", subconto_ct: {Employees: row.employee},
+          amount: gross})
+      entries.Accounting.add({
+          debit: "acc_6710", subconto_dt: {Employees: row.employee},
+          credit: "acc_6410",
+          amount: ndflBudget})
+      entries.Accounting.add({
+          debit: "acc_6710", subconto_dt: {Employees: row.employee},
+          credit: "acc_6520",
+          amount: inps})
+      entries.Accounting.add({
+          debit: "acc_9420",
+          credit: "acc_6520",
+          amount: socialTax})
+  }

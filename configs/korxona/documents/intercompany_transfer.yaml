@@ -1,0 +1,92 @@
+# Tashkilotlar orasida tovar o'tkazish (F9.1: 1C Передача товаров между организациями).
+kind: document
+name: IntercompanyTransfer
+synonyms: {ru: "Передача товаров между организациями", uz-Cyrl: "Ташкилотлар орасида ўтказиш", uz-Latn: "Tashkilotlar orasida ötkazish", en: "Intercompany transfer"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: from_org
+    synonyms: {ru: "Организация-отправитель", uz-Cyrl: "Жўнатувчи ташкилот", uz-Latn: "Jönatuvchi tashkilot", en: "From organization"}
+    type: ref
+    ref: Catalog.Organizations
+  - name: to_org
+    synonyms: {ru: "Организация-получатель", uz-Cyrl: "Қабул қилувчи ташкилот", uz-Latn: "Qabul qiluvchi tashkilot", en: "To organization"}
+    type: ref
+    ref: Catalog.Organizations
+  - name: from_warehouse
+    synonyms: {ru: "Склад-отправитель", uz-Cyrl: "Жўнатувчи омбор", uz-Latn: "Jönatuvchi ombor", en: "From warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+  - name: to_warehouse
+    synonyms: {ru: "Склад-получатель", uz-Cyrl: "Қабул қилувчи омбор", uz-Latn: "Qabul qiluvchi ombor", en: "To warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+  - name: counterparty
+    synonyms: {ru: "Внутренний контрагент", uz-Cyrl: "Ички контрагент", uz-Latn: "Ichki kontragent", en: "Intercompany partner"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: contract
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    type: ref
+    ref: Catalog.Contracts
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена передачи", uz-Cyrl: "Ўтказиш нархи", uz-Latn: "Ötkazish narxi", en: "Transfer price"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "TO-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, CustomerSettlements, SupplierSettlements]
+script_inline: |
+  fifo := import("fifo")
+  zero := decimal("0")
+  if header.from_org == header.to_org { reject("Jo'natuvchi va qabul qiluvchi tashkilot bir xil bo'lishi mumkin emas") }
+  if len(rows) == 0 { reject("Tovarlar ro'yxati bo'sh") }
+
+  total := zero
+  cache := {}
+  for row in rows {
+      q := decimal(row.quantity)
+      p := decimal(row.price)
+      if q <= zero || p < zero { reject("Miqdor musbat, narx manfiy emas bo'lishi kerak") }
+      if is_undefined(cache[row.item]) {
+          cache[row.item] = fifo.lots(balances.Batches.list({item: row.item, warehouse: header.from_warehouse}))
+      }
+      if fifo.available(cache[row.item], zero) < q { reject("Jo'natuvchi omborda tovar yetarli emas") }
+      got := fifo.take(cache[row.item], q, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.from_warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.from_warehouse, quantity: q})
+
+      amt := (q * p).round(2)
+      total = total + amt
+      movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.to_warehouse, quantity: q})
+      movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.to_warehouse,
+          batch_date: period, quantity: q, amount: amt})
+  }
+  docRef := "Document.IntercompanyTransfer:" + document_id
+  movements.CustomerSettlements.add({movement_kind: "receipt", org: header.from_org, counterparty: header.counterparty,
+      contract: header.contract, document: docRef, settlement_type: "debt", amount: total, amount_cur: zero})
+  movements.SupplierSettlements.add({movement_kind: "receipt", org: header.to_org, counterparty: header.counterparty,
+      contract: header.contract, document: docRef, settlement_type: "debt", amount: total, amount_cur: zero})

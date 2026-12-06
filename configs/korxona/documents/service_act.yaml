@@ -1,0 +1,100 @@
+# Bajarilgan ishlar dalolatnomasi (1C Акт выполненных работ).
+kind: document
+name: ServiceAct
+synonyms: {ru: "Акт выполненных работ", uz-Cyrl: "Бажарилган ишлар далолатномаси", uz-Latn: "Bajarilgan ishlar dalolatnomasi", en: "Service completion act"}
+section_synonyms:
+  rows: {ru: "Услуги и работы", uz-Cyrl: "Хизмат ва ишлар", uz-Latn: "Xizmat va ishlar", en: "Services"}
+header:
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: contract
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    type: ref
+    ref: Catalog.Contracts
+    optional: true
+  - name: vat_included
+    synonyms: {ru: "Сумма включает НДС", uz-Cyrl: "Сумма ҚҚСни ўз ичига олади", uz-Latn: "Summa QQSni öz ichiga oladi", en: "VAT included"}
+    type: bool
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Услуга / Работа", uz-Cyrl: "Хизмат / Иш", uz-Latn: "Xizmat / Ish", en: "Service"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: vat_rate
+      synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+      type: decimal
+      precision: 5
+      scale: 2
+      optional: true
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "AKT-"
+  length: 6
+  period: year
+post_registers: [Settlements, GrossProfit, VatTurnover]
+script_inline: |
+  zero := decimal("0")
+  hundred := decimal("100")
+  total := zero
+  totalVat := zero
+  totalBase := zero
+  for row in rows {
+      qty := decimal(row.quantity)
+      price := decimal(row.price)
+      if qty <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if price < zero { reject("Narx manfiy bo'lishi mumkin emas") }
+      amt := (qty * price).round(2)
+      if !is_undefined(row.amount) && row.amount != "" && decimal(row.amount) > zero {
+          amt = decimal(row.amount)
+      }
+      rate := decimal("12") // O'zbekiston standart QQS stavkasi 12%
+      if !is_undefined(row.vat_rate) && row.vat_rate != "" {
+          rate = decimal(row.vat_rate)
+      }
+      vat := zero
+      base := amt
+      if rate > zero {
+          if header.vat_included {
+              vat = (amt * rate / (hundred + rate)).round(2)
+              base = amt - vat
+          } else {
+              vat = (amt * rate / hundred).round(2)
+              base = amt
+              amt = base + vat
+          }
+      }
+      movements.GrossProfit.add({movement_kind: "receipt", item: row.item, customer: header.customer,
+          quantity: qty, revenue: base, cost: zero})
+      total = total + amt
+      totalVat = totalVat + vat
+      totalBase = totalBase + base
+  }
+  movements.Settlements.add({movement_kind: "receipt", counterparty: header.customer, amount: total})
+  if totalVat > zero {
+      movements.VatTurnover.add({movement_kind: "receipt", vat_kind: "output", counterparty: header.customer,
+          base: totalBase, vat: totalVat})
+  }

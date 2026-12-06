@@ -1,0 +1,19 @@
+# Hisobdor shaxslar bilan hisob-kitob (avanglar va xarajatlar qoldig'i).
+kind: register
+name: EmployeeAdvances
+synonyms: {ru: "Расчеты с подотчетными лицами", uz-Cyrl: "Ҳисобдор шахслар билан ҳисоб-китоб", uz-Latn: "Hisobdor shaxslar bilan hisob-kitob", en: "Employee advances"}
+type: balance
+dimensions:
+  - name: employee
+    synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+    type: ref
+    ref: Catalog.Employees
+lock_order: [employee]
+totals:
+  enabled: true
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

@@ -1,0 +1,14 @@
+# 2 ta korxona (pul tushumlari tushadigan yuridik shaxslar).
+kind: catalog
+name: Companies
+synonyms: {ru: "Наши организации", uz-Cyrl: "Корхоналаримиз", uz-Latn: "Korxonalarimiz", en: "Our companies"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 150
+  - name: tin
+    synonyms: {ru: "ИНН (СТИР)", uz-Cyrl: "СТИР (ИНН)", uz-Latn: "STIR (INN)", en: "TIN"}
+    type: string
+    length: 9
+    optional: true

@@ -1,0 +1,15 @@
+kind: subsystem
+name: Warehouse
+synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+icon: warehouse
+order: 40
+groups:
+  - name: documents
+    synonyms: {ru: "Складские документы", uz-Cyrl: "Омбор ҳужжатлари", uz-Latn: "Ombor hujjatlari", en: "Warehouse documents"}
+    items: [Journal.WarehouseDocs, Document.StockSurplus, Document.Transfer, Document.IntercompanyTransfer, Document.WriteOff, Document.Inventory, Document.Regrading, Document.Assembly]
+  - name: balances
+    synonyms: {ru: "Остатки", uz-Cyrl: "Қолдиқлар", uz-Latn: "Qoldiqlar", en: "Balances"}
+    items: [Register.Stock, Register.Batches, Register.SeriesStock, Register.Reserves, Register.Losses, Report.StockByItem, Report.ReservesReport]
+  - name: setup
+    synonyms: {ru: "Справочники", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
+    items: [Catalog.Warehouses, Catalog.Items, Catalog.ItemVariants, Catalog.ItemSeries, Catalog.Units, InformationRegister.Barcodes]

@@ -1,0 +1,70 @@
+# Valyuta qayta baholash (1C Переоценка валютных средств — BHMS 22 bo'yicha kurs farqi).
+kind: document
+name: CurrencyRevaluation
+synonyms: {ru: "Переоценка валюты", uz-Cyrl: "Валюта қайта баҳолаш", uz-Latn: "Valyuta qayta baholash", en: "Currency revaluation"}
+section_synonyms:
+  rows: {ru: "Переоценка счетов и расчётов", uz-Cyrl: "Ҳисоб ва қарзларни қайта баҳолаш", uz-Latn: "Hisob va qarzlarni qayta baholash", en: "Revaluation lines"}
+header:
+  - name: currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    type: ref
+    ref: Catalog.Currencies
+  - name: rate
+    synonyms: {ru: "Новый курс (UZS)", uz-Cyrl: "Янги курс (сўм)", uz-Latn: "Yangi kurs (söm)", en: "New rate (UZS)"}
+    type: decimal
+    precision: 18
+    scale: 4
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: counterparty
+      synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+      type: ref
+      ref: Catalog.Counterparties
+      optional: true
+    - name: cash_account
+      synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+      type: ref
+      ref: Catalog.CashAccounts
+      optional: true
+    - name: foreign_balance
+      synonyms: {ru: "Остаток в валюте", uz-Cyrl: "Валютадаги қолдиқ", uz-Latn: "Valyutadagi qoldiq", en: "Foreign balance"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: diff_uzs
+      synonyms: {ru: "Курсовая разница (UZS)", uz-Cyrl: "Курс фарқи (сўм)", uz-Latn: "Kurs farqi (söm)", en: "FX difference (UZS)"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "VQ-"
+  length: 6
+  period: year
+post_registers: [Cash, Settlements]
+script_inline: |
+  zero := decimal("0")
+  if decimal(header.rate) <= zero { reject("Kurs musbat bo'lishi kerak") }
+  for row in rows {
+      diff := decimal(row.diff_uzs)
+      if diff == zero { continue }
+      if !is_undefined(row.cash_account) && row.cash_account != "" {
+          if diff > zero {
+              movements.Cash.add({movement_kind: "receipt", cash_account: row.cash_account, amount: diff})
+          } else {
+              movements.Cash.add({movement_kind: "expense", cash_account: row.cash_account, amount: diff.neg()})
+          }
+      }
+      if !is_undefined(row.counterparty) && row.counterparty != "" {
+          if diff > zero {
+              movements.Settlements.add({movement_kind: "receipt", counterparty: row.counterparty, amount: diff})
+          } else {
+              movements.Settlements.add({movement_kind: "expense", counterparty: row.counterparty, amount: diff.neg()})
+          }
+      }
+  }

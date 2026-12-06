@@ -1,0 +1,11 @@
+kind: app
+synonyms: {ru: "1С Хостинг — учёт и мониторинг серверов", uz-Cyrl: "1С Хостинг — молия ва сервер мониторинги", uz-Latn: "1C Xosting — moliya va server monitoringi", en: "1C Hosting & Server Monitor"}
+home_dashboard: Home
+vendor: FINSOFT XK
+version: "1.0.0"
+copyright: "© FINSOFT XK, 2026"
+min_platform: "0.13"
+backup:
+  enabled: true
+  every: 24h
+  keep_last: 14

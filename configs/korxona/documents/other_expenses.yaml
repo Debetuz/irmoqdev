@@ -1,0 +1,53 @@
+# Boshqa xarajatlar (ijara, kommunal, reklama, xizmatlar — 1C Прочие расходы).
+kind: document
+name: OtherExpenses
+synonyms: {ru: "Прочие расходы", uz-Cyrl: "Бошқа харажатлар", uz-Latn: "Boshqa xarajatlar", en: "Other expenses"}
+section_synonyms:
+  rows: {ru: "Статьи расходов", uz-Cyrl: "Харажат моддалари", uz-Latn: "Xarajat moddalari", en: "Expense lines"}
+header:
+  - name: supplier
+    synonyms: {ru: "Поставщик / Получатель", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotchi", en: "Supplier"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: description
+      synonyms: {ru: "Содержание расхода", uz-Cyrl: "Харажат мазмуни", uz-Latn: "Xarajat mazmuni", en: "Description"}
+      type: string
+      length: 250
+    - name: expense_account
+      synonyms: {ru: "Счёт затрат", uz-Cyrl: "Харажат счёти", uz-Latn: "Xarajat schyoti", en: "Expense account"}
+      type: ref
+      ref: ChartOfAccounts.Accounting
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "BX-"
+  length: 6
+  period: year
+post_registers: [Settlements]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  total := zero
+  for row in rows {
+      amt := decimal(row.amount)
+      if amt <= zero { reject("Xarajat summasi musbat bo'lishi kerak") }
+      total = total + amt
+      entries.Accounting.add({
+          debit: row.expense_account,
+          credit: "acc_6010", subconto_ct: {Counterparties: header.supplier},
+          amount: amt})
+  }
+  if total > zero {
+      movements.Settlements.add({movement_kind: "expense", counterparty: header.supplier, amount: total})
+  }

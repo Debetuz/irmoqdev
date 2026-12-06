@@ -1,0 +1,14 @@
+kind: report
+name: TaxBalancesReport
+synonyms: {ru: "Остатки по налогам", uz-Cyrl: "Солиқлар қолдиғи", uz-Latn: "Soliqlar qoldig'i", en: "Tax balances"}
+query: |
+  SELECT t.org.title AS org_name,
+         t.tax_kind AS tax_kind,
+         t.amount_balance AS balance
+  FROM Register.TaxSettlements.Balance(&Now) AS t
+  WHERE t.amount_balance <> 0
+  ORDER BY t.org.title, t.tax_kind
+column_synonyms:
+  org_name: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+  tax_kind: {ru: "Вид налога", uz-Cyrl: "Солиқ тури", uz-Latn: "Soliq turi", en: "Tax kind"}
+  balance: {ru: "К уплате", uz-Cyrl: "Тўланадиган", uz-Latn: "Tölanadigan", en: "Payable"}

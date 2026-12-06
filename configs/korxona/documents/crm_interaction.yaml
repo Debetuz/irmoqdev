@@ -1,0 +1,49 @@
+# Mijoz bilan aloqa / CRM hodisasi (1C Событие).
+kind: document
+name: CrmInteraction
+synonyms: {ru: "Событие (CRM)", uz-Cyrl: "Мижоз билан алоқа (CRM)", uz-Latn: "Mijoz bilan aloqa (CRM)", en: "CRM interaction"}
+header:
+  - name: customer
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Мижоз / Контрагент", uz-Latn: "Mijoz / Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: manager
+    synonyms: {ru: "Менеджер", uz-Cyrl: "Менеджер", uz-Latn: "Menejer", en: "Manager"}
+    type: ref
+    ref: Catalog.Employees
+    optional: true
+  - name: channel
+    synonyms: {ru: "Канал связи", uz-Cyrl: "Алоқа тури", uz-Latn: "Aloqa turi", en: "Channel"}
+    type: enum
+    values: [call, meeting, telegram, email]
+    value_synonyms:
+      call: {ru: "Телефонный звонок", uz-Cyrl: "Қўнғироқ", uz-Latn: "Qöng'iroq", en: "Phone call"}
+      meeting: {ru: "Встреча", uz-Cyrl: "Учрашув", uz-Latn: "Uchrashuv", en: "Meeting"}
+      telegram: {ru: "Telegram / мессенджер", uz-Cyrl: "Telegram", uz-Latn: "Telegram", en: "Telegram"}
+      email: {ru: "Электронная почта", uz-Cyrl: "Электрон почта", uz-Latn: "Elektron pochta", en: "Email"}
+  - name: stage
+    synonyms: {ru: "Этап воронки", uz-Cyrl: "Сотув босқичи", uz-Latn: "Sotuv bosqichi", en: "Pipeline stage"}
+    type: enum
+    values: [lead, proposal, negotiation, won, lost]
+    value_synonyms:
+      lead: {ru: "Лид (первичный контакт)", uz-Cyrl: "Лид (илк алоқа)", uz-Latn: "Lid (ilk aloqa)", en: "Lead"}
+      proposal: {ru: "Коммерческое предложение", uz-Cyrl: "Таклиф юборилди", uz-Latn: "Taklif yuborildi", en: "Proposal"}
+      negotiation: {ru: "Переговоры", uz-Cyrl: "Музокара", uz-Latn: "Muzokara", en: "Negotiation"}
+      won: {ru: "Сделка успешна", uz-Cyrl: "Муваффақиятли", uz-Latn: "Muvaffaqiyatli", en: "Won"}
+      lost: {ru: "Отказ", uz-Cyrl: "Рад этилди", uz-Latn: "Rad etildi", en: "Lost"}
+  - name: next_contact
+    synonyms: {ru: "Следующий контакт", uz-Cyrl: "Кейинги алоқа санаси", uz-Latn: "Keyingi aloqa sanasi", en: "Next follow-up"}
+    type: timestamp
+    optional: true
+  - name: summary
+    synonyms: {ru: "Содержание / результат", uz-Cyrl: "Мазмуни / натижа", uz-Latn: "Mazmuni / natija", en: "Summary"}
+    type: string
+    length: 1000
+    multiline: true
+numbering:
+  prefix: "CRM-"
+  length: 6
+  period: year
+post_registers: []
+script_inline: |
+  if header.summary == "" { reject("Aloqa mazmuni kiritilishi kerak") }

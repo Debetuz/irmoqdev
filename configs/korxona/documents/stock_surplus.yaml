@@ -1,0 +1,71 @@
+# Tovarlarni kirim qilish (1C Оприходование запасов): omborga kirim va yangi partiya.
+kind: document
+name: StockSurplus
+synonyms: {ru: "Оприходование запасов", uz-Cyrl: "Товарларни кирим қилиш", uz-Latn: "Tovarlarni kirim qilish", en: "Stock receipt (surplus)"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: variant
+      synonyms: {ru: "Характеристика", uz-Cyrl: "Хусусият", uz-Latn: "Xususiyat", en: "Variant"}
+      type: ref
+      ref: Catalog.ItemVariants
+      optional: true
+    - name: series
+      synonyms: {ru: "Серия", uz-Cyrl: "Серия", uz-Latn: "Seriya", en: "Series"}
+      type: ref
+      ref: Catalog.ItemSeries
+      optional: true
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "OK-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, Losses]
+script_inline: |
+  zero := decimal("0")
+  for row in rows {
+      qty := decimal(row.quantity)
+      price := decimal(row.price)
+      if qty <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if price < zero { reject("Nарx manfiy bo'lishi mumkin emas") }
+      amount := (qty * price).round(2)
+      if !is_undefined(row.amount) && row.amount != "" && decimal(row.amount) > zero {
+          amount = decimal(row.amount)
+      }
+      movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: qty})
+      movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+          batch_date: period, quantity: qty, amount: amount})
+      movements.Losses.add({movement_kind: "expense", item: row.item, reason: "surplus", quantity: qty, amount: amount})
+  }

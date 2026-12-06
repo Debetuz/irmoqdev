@@ -1,0 +1,54 @@
+# O'zaro hisob-kitob / Qarzni tuzatish (1C Взаимозачет / Корректировка долга).
+kind: document
+name: Offsetting
+synonyms: {ru: "Взаимозачет задолженности", uz-Cyrl: "Ўзаро ҳисоб-китоб", uz-Latn: "Özaro hisob-kitob", en: "Debt offsetting"}
+header:
+  - name: operation
+    synonyms: {ru: "Вид операции", uz-Cyrl: "Амалиёт тури", uz-Latn: "Amaliyot turi", en: "Operation"}
+    type: enum
+    values: [mutual_offset, debt_transfer, write_off_receivable, write_off_payable]
+    value_synonyms:
+      mutual_offset: {ru: "Зачет взаимных требований", uz-Cyrl: "Ўзаро талабларни ҳисобга олиш", uz-Latn: "Özaro talablarni hisobga olish", en: "Mutual offset"}
+      debt_transfer: {ru: "Перенос долга", uz-Cyrl: "Қарзни ўтказиш", uz-Latn: "Qarzni ötkazish", en: "Debt transfer"}
+      write_off_receivable: {ru: "Списание дебиторской задолженности", uz-Cyrl: "Дебиторлик қарзни ҳисобдан чиқариш", uz-Latn: "Debitorlik qarzni hisobdan chiqarish", en: "Write off receivable"}
+      write_off_payable: {ru: "Списание кредиторской задолженности", uz-Cyrl: "Кредиторлик қарзни ҳисобдан чиқариш", uz-Latn: "Kreditorlik qarzni hisobdan chiqarish", en: "Write off payable"}
+  - name: counterparty_from
+    synonyms: {ru: "Контрагент (дебитор / откуда)", uz-Cyrl: "Контрагент (дебитор / қаердан)", uz-Latn: "Kontragent (debitor / qaerdan)", en: "Counterparty from"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: counterparty_to
+    synonyms: {ru: "Контрагент (кредитор / куда)", uz-Cyrl: "Контрагент (кредитор / қаерга)", uz-Latn: "Kontragent (kreditor / qaerga)", en: "Counterparty to"}
+    type: ref
+    ref: Catalog.Counterparties
+    optional: true
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "OZ-"
+  length: 6
+  period: year
+post_registers: [Settlements]
+script_inline: |
+  amt := decimal(header.amount)
+  if amt <= decimal("0") { reject("Summa musbat bo'lishi kerak") }
+  if header.operation == "mutual_offset" || header.operation == "debt_transfer" {
+      if is_undefined(header.counterparty_to) || header.counterparty_to == "" {
+          reject("Ikkinchi kontragent tanlanishi kerak")
+      }
+      // counterparty_from debitor qarzi kamayadi (-), counterparty_to kreditor qarzi yopiladi (+)
+      movements.Settlements.add({movement_kind: "expense", counterparty: header.counterparty_from, amount: amt})
+      movements.Settlements.add({movement_kind: "receipt", counterparty: header.counterparty_to, amount: amt})
+  } else if header.operation == "write_off_receivable" {
+      movements.Settlements.add({movement_kind: "expense", counterparty: header.counterparty_from, amount: amt})
+  } else {
+      movements.Settlements.add({movement_kind: "receipt", counterparty: header.counterparty_from, amount: amt})
+  }

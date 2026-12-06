@@ -1,0 +1,44 @@
+# Smena hisoboti / Inkassatsiya (1C Отчет о розничных продажах): KKM kassadan asosiy kassaga o'tkazish.
+kind: document
+name: ShiftReport
+synonyms: {ru: "Отчёт о розничных продажах (смена)", uz-Cyrl: "Смена ҳисоботи (инкассация)", uz-Latn: "Smena hisoboti (inkassatsiya)", en: "Retail shift report"}
+header:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_org
+  - name: pos_terminal
+    synonyms: {ru: "Касса ККМ", uz-Cyrl: "ККМ кассаси", uz-Latn: "KKM kassasi", en: "POS terminal"}
+    type: ref
+    ref: Catalog.PosTerminals
+  - name: flow_item
+    synonyms: {ru: "Статья ДДС", uz-Cyrl: "Пул оқими моддаси", uz-Latn: "Pul oqimi moddasi", en: "Cash flow item"}
+    type: ref
+    ref: Catalog.CashFlowItems
+  - name: amount
+    synonyms: {ru: "Сумма инкассации", uz-Cyrl: "Инкассация суммаси", uz-Latn: "Inkassatsiya summasi", en: "Collected amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "SM-"
+  length: 6
+  period: year
+post_registers: [PosCash, Cash]
+script_inline: |
+  zero := decimal("0")
+  amt := decimal(header.amount)
+  if amt <= zero { reject("Inkassatsiya summasi musbat bo'lishi kerak") }
+  posRows := query.run("SELECT p.cash_account AS ca FROM Catalog.PosTerminals AS p WHERE p.id = &Id", {Id: header.pos_terminal})
+  if len(posRows) != 1 { reject("KKM kassa topilmadi") }
+  bal := balances.PosCash.get({org: header.org, pos_terminal: header.pos_terminal}, period).amount
+  if bal < amt { reject("KKM kassada yetarli pul yo'q") }
+  movements.PosCash.add({movement_kind: "expense", org: header.org, pos_terminal: header.pos_terminal, amount: amt})
+  movements.Cash.add({movement_kind: "receipt", cash_account: posRows[0].ca, amount: amt})

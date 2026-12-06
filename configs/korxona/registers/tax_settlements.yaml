@@ -1,0 +1,30 @@
+# Soliqlar bo'yicha byudjet bilan hisob-kitob (1C Расчеты по налогам).
+kind: register
+name: TaxSettlements
+synonyms: {ru: "Расчёты по налогам", uz-Cyrl: "Солиқлар бўйича ҳисоб-китоб", uz-Latn: "Soliqlar böyicha hisob-kitob", en: "Tax settlements"}
+type: balance
+dimensions:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+  - name: tax_kind
+    synonyms: {ru: "Вид налога", uz-Cyrl: "Солиқ тури", uz-Latn: "Soliq turi", en: "Tax kind"}
+    type: enum
+    values: [vat, profit_tax, turnover_tax, ndfl, social_tax, property_tax]
+    value_synonyms:
+      vat: {ru: "НДС (12%)", uz-Cyrl: "ҚҚС (12%)", uz-Latn: "QQS (12%)", en: "VAT (12%)"}
+      profit_tax: {ru: "Налог на прибыль", uz-Cyrl: "Фойда солиғи", uz-Latn: "Foyda solig'i", en: "Profit tax"}
+      turnover_tax: {ru: "Налог с оборота", uz-Cyrl: "Айланмадан солиқ", uz-Latn: "Aylanmadan soliq", en: "Turnover tax"}
+      ndfl: {ru: "НДФЛ (ЖШДС 12%)", uz-Cyrl: "ЖШДС (12%)", uz-Latn: "JShDS (12%)", en: "PIT (12%)"}
+      social_tax: {ru: "Социальный налог (12%)", uz-Cyrl: "Ижтимоий солиқ (12%)", uz-Latn: "Ijtimoiy soliq (12%)", en: "Social tax (12%)"}
+      property_tax: {ru: "Налог на имущество", uz-Cyrl: "Мол-мулк солиғи", uz-Latn: "Mol-mulk solig'i", en: "Property tax"}
+lock_order: [org, tax_kind]
+totals:
+  enabled: true
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма к уплате", uz-Cyrl: "Тўланадиган сумма", uz-Latn: "Tölanadigan summa", en: "Tax payable"}
+    type: decimal
+    precision: 18
+    scale: 2

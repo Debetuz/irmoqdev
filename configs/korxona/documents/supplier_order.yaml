@@ -1,0 +1,88 @@
+kind: document
+name: SupplierOrder
+synonyms: {ru: "Заказ поставщику", uz-Cyrl: "Таъминотчига буюртма", uz-Latn: "Taʼminotçiga buyurtma", en: "Supplier order"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: supplier
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotçi", en: "Supplier"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+# Ro'yxatda hujjat summasi (B23).
+list_totals: [rows.amount]
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: vat_rate
+      synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+      type: decimal
+      precision: 5
+      scale: 2
+      optional: true
+    - name: vat_amount
+      synonyms: {ru: "Сумма НДС", uz-Cyrl: "ҚҚС суммаси", uz-Latn: "QQS summasi", en: "VAT amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "BZ-"
+  length: 6
+  period: year
+post_registers: [OrdersToReceive]
+on_change:
+  rows.item: |
+    pricing := import("pricing")
+    if row.item != "" {
+        p := pricing.purchase_price(query, row.item)
+        if !is_undefined(p) {
+            set_row({price: p})
+            a := pricing.amount(decimal, row.quantity, string(p))
+            if !is_undefined(a) { set_row({amount: a}) }
+        }
+    }
+  rows.quantity: |
+    a := import("pricing").amount(decimal, row.quantity, row.price)
+    if !is_undefined(a) { set_row({amount: a}) }
+  rows.price: |
+    a := import("pricing").amount(decimal, row.quantity, row.price)
+    if !is_undefined(a) { set_row({amount: a}) }
+script_inline: |
+  // Ta'minotchiga buyurtma: keladigan miqdor (OrdersToReceive). Ombor va qarzga ta'siri yo'q.
+  zero := decimal("0")
+  for row in rows {
+      qty := decimal(row.quantity)
+      if qty <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      amount := (qty * decimal(row.price)).round(2)
+      if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
+      movements.OrdersToReceive.add({movement_kind: "receipt", supplier_order: document_id, item: row.item, quantity: qty, amount: amount})
+  }

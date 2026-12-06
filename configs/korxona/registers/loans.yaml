@@ -1,0 +1,24 @@
+# Kredit va qarzlar qoldig'i (asosiy qarz va hisoblangan foiz).
+kind: register
+name: Loans
+synonyms: {ru: "Кредиты и займы", uz-Cyrl: "Кредит ва қарзлар", uz-Latn: "Kredit va qarzlar", en: "Loans"}
+type: balance
+dimensions:
+  - name: loan_contract
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Loan contract"}
+    type: ref
+    ref: Catalog.LoanContracts
+lock_order: [loan_contract]
+totals:
+  enabled: true
+resources:
+  - name: principal
+    synonyms: {ru: "Основной долг", uz-Cyrl: "Асосий қарз", uz-Latn: "Asosiy qarz", en: "Principal"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: interest
+    synonyms: {ru: "Проценты", uz-Cyrl: "Фоизлар", uz-Latn: "Foizlar", en: "Interest"}
+    type: decimal
+    precision: 18
+    scale: 2

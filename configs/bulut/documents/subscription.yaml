@@ -1,0 +1,57 @@
+# Обуна расмийлаштириш (1С Документ.ОбунаниШакллантир аналоги).
+kind: document
+name: Subscription
+synonyms: {uz-Cyrl: "Обунани шакллантириш", uz-Latn: "Obunani shakllantirish", ru: "Оформление подписки", en: "Subscription"}
+header:
+  - name: client
+    synonyms: {uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", ru: "Контрагент", en: "Client"}
+    type: ref
+    ref: Catalog.Clients
+  - name: cloud
+    synonyms: {uz-Cyrl: "Булут база", uz-Latn: "Bulut baza", ru: "Булут", en: "Cloud DB"}
+    type: ref
+    ref: Catalog.Clouds
+  - name: amount
+    synonyms: {uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", ru: "Сумма (UZS)", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: start_date
+    synonyms: {uz-Cyrl: "Бошланиш санаси", uz-Latn: "Boshlanish sanasi", ru: "Дата начала", en: "Start date"}
+    type: timestamp
+  - name: end_date
+    synonyms: {uz-Cyrl: "Тугаш санаси", uz-Latn: "Tugash sanasi", ru: "Дата окончания", en: "End date"}
+    type: timestamp
+  - name: months
+    synonyms: {uz-Cyrl: "Муддат (ой)", uz-Latn: "Muddat (oy)", ru: "Срок (мес.)", en: "Months"}
+    type: decimal
+    precision: 3
+    scale: 0
+  - name: note
+    synonyms: {uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", ru: "Комментарий", en: "Note"}
+    type: string
+    length: 400
+    optional: true
+    multiline: true
+numbering:
+  prefix: "OB-"
+  length: 6
+  period: year
+post_info_registers: [Subscriptions]
+script_inline: |
+  zero := decimal("0")
+  amt := decimal(header.amount)
+  m := decimal(header.months)
+  if amt <= zero { reject("Сумма 0 дан катта бўлиши керак") }
+  if m <= zero { reject("Муддат (ой) 0 дан катта бўлиши керак") }
+  rate := amt / m
+  records.Subscriptions.add({
+      client: header.client,
+      cloud: header.cloud,
+      start_date: header.start_date,
+      end_date: header.end_date,
+      months: m,
+      amount: amt,
+      monthly_rate: rate,
+      note: header.note
+  })

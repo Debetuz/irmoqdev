@@ -1,0 +1,39 @@
+# Булут 1С базалари (Справочник.Булут аналоги, Контрагентга бўйсундирилган + Сервер).
+kind: catalog
+name: Clouds
+synonyms: {uz-Cyrl: "Булут базалар", uz-Latn: "Bulut bazalar", ru: "Облачные базы (Булут)", en: "Cloud Databases"}
+owner: Clients
+attributes:
+  - name: title
+    synonyms: {uz-Cyrl: "Номи", uz-Latn: "Nomi", ru: "Наименование", en: "Name"}
+    type: string
+    length: 120
+  - name: baza_nomi
+    synonyms: {uz-Cyrl: "База номи (1С)", uz-Latn: "Baza nomi (1C)", ru: "Имя базы (BazaNomi)", en: "DB identifier"}
+    type: string
+    length: 60
+    optional: true
+  - name: server
+    synonyms: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+    type: ref
+    ref: Catalog.Servers
+    optional: true
+  - name: main_sessions
+    synonyms: {uz-Cyrl: "Асосий сеанс", uz-Latn: "Asosiy seans", ru: "Основной сеанс", en: "Main sessions"}
+    type: decimal
+    precision: 4
+    scale: 0
+    optional: true
+  - name: extra_sessions
+    synonyms: {uz-Cyrl: "Қўшимча сеанс", uz-Latn: "Qöshimcha seans", ru: "Доп. сеансы", en: "Extra sessions"}
+    type: decimal
+    precision: 4
+    scale: 0
+    optional: true
+  - name: note
+    synonyms: {uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", ru: "Комментарий", en: "Note"}
+    type: string
+    length: 300
+    optional: true
+    multiline: true
+

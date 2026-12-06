@@ -1,0 +1,24 @@
+# 4 та Отчёт + 1 Дашборд + 3 Подсистема (1С Булут каби).
+kind: report
+name: SubscriptionsList
+synonyms: {uz-Cyrl: "Обуналар рўйхати", uz-Latn: "Obunalar röyxati", ru: "Список подписок", en: "Subscriptions List"}
+query: |
+  SELECT s.cloud.title AS cloud_name,
+         s.client.title AS client_name,
+         s.cloud.server.title AS server_name,
+         s.start_date AS start_date,
+         s.end_date AS end_date,
+         s.months AS months,
+         s.amount AS amount,
+         s.monthly_rate AS monthly_rate
+  FROM InfoRegister.Subscriptions.SliceLast(&Now) AS s
+  ORDER BY s.client.title, s.cloud.title
+column_synonyms:
+  cloud_name: {uz-Cyrl: "Булут база", uz-Latn: "Bulut baza", ru: "Булут", en: "Cloud DB"}
+  client_name: {uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", ru: "Контрагент", en: "Client"}
+  server_name: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+  start_date: {uz-Cyrl: "Бошланиш", uz-Latn: "Boshlanish", ru: "Начало", en: "Start"}
+  end_date: {uz-Cyrl: "Тугаш санаси", uz-Latn: "Tugash sanasi", ru: "Окончание", en: "End date"}
+  months: {uz-Cyrl: "Муддат (ой)", uz-Latn: "Muddat", ru: "Срок", en: "Months"}
+  amount: {uz-Cyrl: "Сумма", uz-Latn: "Summa", ru: "Сумма", en: "Amount"}
+  monthly_rate: {uz-Cyrl: "Ойлик (MRR)", uz-Latn: "Oylik (MRR)", ru: "В месяц (MRR)", en: "MRR"}

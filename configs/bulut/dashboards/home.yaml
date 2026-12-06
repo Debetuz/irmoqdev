@@ -1,0 +1,17 @@
+kind: dashboard
+name: Home
+synonyms: {uz-Cyrl: "Булут 1С — Асосий ойна", uz-Latn: "Bulut 1C — Asosiy oyna", ru: "Булут 1С — Главная", en: "Bulut 1C — Home"}
+refresh: 60
+widgets:
+  - view: actions
+    actions:
+      - {open: Document.Subscription}
+      - {open: Catalog.Clients}
+      - {open: Catalog.Clouds}
+      - {open: Catalog.Servers}
+      - {open: Document.ServerCheck}
+      - {open: Document.ServerExpense}
+  - {report: ExpiringSubscriptions, view: table}
+  - {report: ServerProfitability, view: table}
+  - {report: ServerHealth, view: table}
+  - {report: SubscriptionsList, view: table}

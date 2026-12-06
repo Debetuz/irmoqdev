@@ -1,0 +1,17 @@
+# Kassa va bank hisoblari (2 ta korxona kesimida).
+kind: catalog
+name: CashAccounts
+synonyms: {ru: "Кассы и счета", uz-Cyrl: "Касса ва ҳисоблар", uz-Latn: "Kassa va hisoblar", en: "Cash & Bank accounts"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 150
+  - name: company
+    synonyms: {ru: "Организация", uz-Cyrl: "Корхона", uz-Latn: "Korxona", en: "Company"}
+    type: ref
+    ref: Catalog.Companies
+  - name: kind
+    synonyms: {ru: "Тип", uz-Cyrl: "Тури", uz-Latn: "Turi", en: "Kind"}
+    type: enum
+    values: [bank, cash, card]

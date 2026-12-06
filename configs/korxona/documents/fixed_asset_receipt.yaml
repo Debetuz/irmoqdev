@@ -1,0 +1,53 @@
+# Asosiy vosita yoki NMA ni hisobga qabul qilish (BHMS 5 / BHMS 7).
+kind: document
+name: FixedAssetReceipt
+synonyms: {ru: "Принятие к учёту ОС / НМА", uz-Cyrl: "АВ / НМАни ҳисобга қабул қилиш", uz-Latn: "AV / NMAni hisobga qabul qilish", en: "Fixed asset receipt"}
+header:
+  - name: asset
+    synonyms: {ru: "Объект ОС / НМА", uz-Cyrl: "АВ / НМА объекти", uz-Latn: "AV / NMA obyekti", en: "Asset"}
+    type: ref
+    ref: Catalog.FixedAssets
+  - name: supplier
+    synonyms: {ru: "Поставщик (если покупка)", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotchi", en: "Supplier"}
+    type: ref
+    ref: Catalog.Counterparties
+    optional: true
+  - name: initial_cost
+    synonyms: {ru: "Первоначальная стоимость", uz-Cyrl: "Бошланғич қиймати", uz-Latn: "Boshlang'ich qiymati", en: "Initial cost"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "AVK-"
+  length: 6
+  period: year
+post_registers: [FixedAssetBalances, Settlements]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  cost := decimal(header.initial_cost)
+  if cost <= zero { reject("Boshlang'ich qiymat musbat bo'lishi kerak") }
+  rows := query.run("SELECT a.asset_kind AS kind FROM Catalog.FixedAssets AS a WHERE a.id = &Id", {Id: header.asset})
+  if len(rows) != 1 { reject("AV / NMA obyekti topilmadi") }
+  accDt := "acc_0110"
+  if rows[0].kind == "intangible" { accDt = "acc_0410" }
+
+  movements.FixedAssetBalances.add({movement_kind: "receipt", asset: header.asset, initial_cost: cost, accumulated_dep: zero})
+  if !is_undefined(header.supplier) && header.supplier != "" {
+      movements.Settlements.add({movement_kind: "expense", counterparty: header.supplier, amount: cost})
+      entries.Accounting.add({
+          debit: accDt, subconto_dt: {FixedAssets: header.asset},
+          credit: "acc_6010", subconto_ct: {Counterparties: header.supplier},
+          amount: cost})
+  } else {
+      entries.Accounting.add({
+          debit: accDt, subconto_dt: {FixedAssets: header.asset},
+          credit: "acc_0820",
+          amount: cost})
+  }

@@ -1,0 +1,14 @@
+kind: report
+name: PosCashReport
+synonyms: {ru: "Остатки в кассах ККМ", uz-Cyrl: "ККМ кассалари қолдиғи", uz-Latn: "KKM kassalari qoldig'i", en: "POS cash balances"}
+query: |
+  SELECT p.org.title AS org_name,
+         p.pos_terminal.title AS pos_name,
+         p.amount_balance AS balance
+  FROM Register.PosCash.Balance(&Now) AS p
+  WHERE p.amount_balance <> 0
+  ORDER BY p.org.title, p.pos_terminal.title
+column_synonyms:
+  org_name: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+  pos_name: {ru: "Касса ККМ", uz-Cyrl: "ККМ кассаси", uz-Latn: "KKM kassasi", en: "POS terminal"}
+  balance: {ru: "Остаток", uz-Cyrl: "Қолдиқ", uz-Latn: "Qoldiq", en: "Balance"}

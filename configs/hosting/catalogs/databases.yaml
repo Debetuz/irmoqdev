@@ -1,0 +1,34 @@
+# 1C bazalari (70+ baza: qaysi serverda, oylik tarif, to'langan muddat).
+kind: catalog
+name: Databases
+synonyms: {ru: "Базы 1С", uz-Cyrl: "1С Базалар", uz-Latn: "1C Bazalar", en: "1C Databases"}
+attributes:
+  - name: title
+    synonyms: {ru: "Название базы", uz-Cyrl: "База номи", uz-Latn: "Baza nomi", en: "Database name"}
+    type: string
+    length: 150
+  - name: client
+    synonyms: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+    type: ref
+    ref: Catalog.Clients
+  - name: server
+    synonyms: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+    type: ref
+    ref: Catalog.Servers
+  - name: monthly_fee
+    synonyms: {ru: "Тариф в месяц (UZS)", uz-Cyrl: "Ойлик тариф (сўм)", uz-Latn: "Oylik tarif (söm)", en: "Monthly fee"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: paid_until
+    synonyms: {ru: "Оплачено по", uz-Cyrl: "Тўланган муддат", uz-Latn: "Tölangan muddat", en: "Paid until"}
+    type: timestamp
+    optional: true
+  - name: pub_url
+    synonyms: {ru: "URL публикации 1С", uz-Cyrl: "Публикация манзили", uz-Latn: "Publikatsiya manzili", en: "Publish URL"}
+    type: string
+    length: 250
+    optional: true
+  - name: is_working
+    synonyms: {ru: "Активна", uz-Cyrl: "Фаол", uz-Latn: "Faol", en: "Active"}
+    type: bool

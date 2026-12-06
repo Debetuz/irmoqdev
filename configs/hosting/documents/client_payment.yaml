@@ -1,0 +1,49 @@
+# Mijozdan to'lov (1, 3, 6, 12 oy): kassaga tushum va avans qoldig'iga yozish.
+kind: document
+name: ClientPayment
+synonyms: {ru: "Оплата клиента за 1С", uz-Cyrl: "Мижоз тўлови (аванс)", uz-Latn: "Mijoz tölovi (avans)", en: "Client payment"}
+header:
+  - name: company
+    synonyms: {ru: "Организация (получатель)", uz-Cyrl: "Корхона", uz-Latn: "Korxona", en: "Company"}
+    type: ref
+    ref: Catalog.Companies
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: client
+    synonyms: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+    type: ref
+    ref: Catalog.Clients
+  - name: database
+    synonyms: {ru: "База 1С", uz-Cyrl: "1С База", uz-Latn: "1C Baza", en: "Database"}
+    type: ref
+    ref: Catalog.Databases
+  - name: months
+    synonyms: {ru: "Оплачено месяцев (1/3/6/12)", uz-Cyrl: "Тўланган ойлар сони", uz-Latn: "Tölangan oylar soni", en: "Months prepaid"}
+    type: decimal
+    precision: 3
+    scale: 0
+  - name: amount
+    synonyms: {ru: "Сумма (UZS)", uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", en: "Amount (UZS)"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "MT-"
+  length: 6
+  period: year
+post_registers: [Cash, ClientAdvances]
+script_inline: |
+  zero := decimal("0")
+  amt := decimal(header.amount)
+  if amt <= zero { reject("To'lov summasi musbat bo'lishi kerak") }
+  if decimal(header.months) <= zero { reject("Oylar soni musbat bo'lishi kerak") }
+  movements.Cash.add({movement_kind: "receipt", company: header.company, cash_account: header.cash_account, amount: amt})
+  movements.ClientAdvances.add({movement_kind: "receipt", client: header.client, database: header.database, amount: amt})

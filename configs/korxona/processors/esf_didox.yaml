@@ -1,0 +1,19 @@
+# F7.1 (2026-12-02): ESF (Didox.uz) bilan integratsiya — P1 http.get/post orqali.
+kind: processor
+name: EsfDidox
+synonyms: {ru: "ЭСФ (Didox.uz)", uz-Cyrl: "ЭСФ (Didox.uz)", uz-Latn: "ESF (Didox.uz)", en: "E-Invoice (Didox.uz)"}
+params:
+  - name: doc_id
+    synonyms: {ru: "Идентификатор ЭСФ", uz-Cyrl: "ЭСФ идентификатори", uz-Latn: "ESF identifikatori", en: "ESF document ID"}
+    type: string
+    length: 100
+  - name: token
+    synonyms: {ru: "API токен", uz-Cyrl: "API токен", uz-Latn: "API token", en: "API token"}
+    type: string
+    length: 500
+script_inline: |
+  if params.doc_id == "" || params.token == "" {
+      reject("ESF ID va API token kiritilishi shart")
+  }
+  res := http.get("https://api.didox.uz/v1/documents/" + params.doc_id, {"user-key": params.token})
+  log("Didox HTTP status:", string(res.status))

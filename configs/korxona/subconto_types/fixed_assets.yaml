@@ -1,0 +1,3 @@
+kind: subconto_type
+name: FixedAssets
+allowed_refs: [Catalog.FixedAssets]

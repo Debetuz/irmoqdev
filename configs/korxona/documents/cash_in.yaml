@@ -1,0 +1,52 @@
+kind: document
+name: CashIn
+synonyms: {ru: "Поступление денежных средств", uz-Cyrl: "Пул кирими", uz-Latn: "Pul kirimi", en: "Cash receipt"}
+header:
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+    default_constant: main_cash_account
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: flow_item
+    synonyms: {ru: "Статья", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Item"}
+    type: ref
+    ref: Catalog.CashFlowItems
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "PK-"
+  length: 6
+  period: year
+post_registers: [Cash, CashFlow, Settlements]
+based_on:
+  - source: Sale
+    script_inline: |
+      total := decimal("0")
+      for r in rows { total = total + decimal(r.amount) }
+      fill.header.set({counterparty: source.customer, amount: total})
+script_inline: |
+  // Pul kirimi: hisobga pul tushadi; modda "hisob-kitob" bo'lsa kontragent qarzi kamayadi.
+  amount := decimal(header.amount)
+  if amount <= decimal("0") { reject("Summa musbat bo'lishi kerak") }
+  items := query.run("SELECT f.kind AS kind FROM Catalog.CashFlowItems AS f WHERE f.id = &Id", {Id: header.flow_item})
+  if len(items) != 1 { reject("Modda topilmadi") }
+  if items[0].kind == "expense" { reject("Pul kirimida xarajat moddasini tanlab bo'lmaydi") }
+  movements.Cash.add({movement_kind: "receipt", cash_account: header.cash_account, amount: amount})
+  movements.CashFlow.add({movement_kind: "receipt", cash_account: header.cash_account,
+      flow_item: header.flow_item, counterparty: header.counterparty, amount: amount})
+  if items[0].kind == "settlements" {
+      movements.Settlements.add({movement_kind: "expense", counterparty: header.counterparty, amount: amount})
+  }

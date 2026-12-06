@@ -1,0 +1,19 @@
+# Invariant I7: ob'ekt -> boshqaruv schyoti xaritasi (kodda emas, ma'lumotda).
+kind: information_register
+name: AccountMapping
+synonyms: {ru: "Счета учёта объектов", uz-Cyrl: "Объект счётлари харитаси", uz-Latn: "Obyekt schyotlari xaritasi", en: "Account mapping"}
+periodic: false
+dimensions:
+  - name: object_kind
+    synonyms: {ru: "Вид объекта", uz-Cyrl: "Объект тури", uz-Latn: "Obyekt turi", en: "Object kind"}
+    type: enum
+    values: [item_group, fixed_asset, counterparty, cash_account, income_expense]
+  - name: object_key
+    synonyms: {ru: "Ключ / группа", uz-Cyrl: "Калит / гуруҳ", uz-Latn: "Kalit / guruh", en: "Object key"}
+    type: string
+    length: 120
+fields:
+  - name: account
+    synonyms: {ru: "Счёт учёта", uz-Cyrl: "Ҳисоб счёти", uz-Latn: "Hisob schyoti", en: "Account"}
+    type: ref
+    ref: ChartOfAccounts.Accounting

@@ -1,0 +1,144 @@
+# Ishlab chiqarish (1C Производство / Отчет производства за смену):
+# materiallarni FIFO bo'yicha sarflab, tayyor mahsulotni tannarx bilan omborga chiqarish.
+kind: document
+name: Production
+synonyms: {ru: "Производство", uz-Cyrl: "Ишлаб чиқариш", uz-Latn: "Ishlab chiqarish", en: "Production"}
+section_synonyms:
+  products: {ru: "Выпуск продукции", uz-Cyrl: "Тайёр маҳсулот", uz-Latn: "Tayyor mahsulot", en: "Finished goods"}
+  materials: {ru: "Списание материалов", uz-Cyrl: "Сарфланган материаллар", uz-Latn: "Sarflangan materiallar", en: "Consumed materials"}
+header:
+  - name: material_warehouse
+    synonyms: {ru: "Склад материалов", uz-Cyrl: "Материаллар омбори", uz-Latn: "Materiallar ombori", en: "Material warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: product_warehouse
+    synonyms: {ru: "Склад готовой продукции", uz-Cyrl: "Маҳсулот омбори", uz-Latn: "Mahsulot ombori", en: "Finished goods warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: overhead_cost
+    synonyms: {ru: "Накладные расходы", uz-Cyrl: "Устама харажатлар", uz-Latn: "Ustama xarajatlar", en: "Overhead cost"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  products:
+    - name: item
+      synonyms: {ru: "Продукция", uz-Cyrl: "Тайёр маҳсулот", uz-Latn: "Tayyor mahsulot", en: "Product"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: cost_share
+      synonyms: {ru: "Доля стоимости", uz-Cyrl: "Қиймат улуши", uz-Latn: "Qiymat ulushi", en: "Cost share"}
+      type: decimal
+      precision: 18
+      scale: 4
+      optional: true
+  materials:
+    - name: item
+      synonyms: {ru: "Материал", uz-Cyrl: "Материал", uz-Latn: "Material", en: "Material"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+numbering:
+  prefix: "PR-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, ProductionOrders]
+post_ledgers: [Accounting]
+script_inline: |
+  fifo := import("fifo")
+  zero := decimal("0")
+  if len(products) == 0 { reject("Chiqariladigan mahsulot kiritilmagan") }
+  if len(materials) == 0 { reject("Sarflanadigan materiallar kiritilmagan") }
+
+  // 1. Materiallarni FIFO bo'yicha hisobdan chiqarish (Dt 2010 - Kt 1010)
+  totalCost := zero
+  cache := {}
+  for mat in materials {
+      mq := decimal(mat.quantity)
+      if mq <= zero { reject("Material miqdori musbat bo'lishi kerak") }
+      if is_undefined(cache[mat.item]) {
+          cache[mat.item] = fifo.lots(balances.Batches.list({item: mat.item, warehouse: header.material_warehouse}))
+      }
+      if fifo.available(cache[mat.item], zero) < mq {
+          reject("Omborda ishlab chiqarish uchun material yetarli emas")
+      }
+      got := fifo.take(cache[mat.item], mq, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: mat.item, warehouse: header.material_warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: mat.item, warehouse: header.material_warehouse, quantity: mq})
+      totalCost = totalCost + got.cost
+      entries.Accounting.add({
+          debit: "acc_2010",
+          credit: "acc_1010", subconto_ct: {Items: mat.item, Warehouses: header.material_warehouse},
+          amount: got.cost})
+  }
+
+  if !is_undefined(header.overhead_cost) && header.overhead_cost != "" {
+      ov := decimal(header.overhead_cost)
+      if ov < zero { reject("Ustama xarajat manfiy bo'lishi mumkin emas") }
+      totalCost = totalCost + ov
+  }
+
+  // 2. Umumiy tannarxni tayyor mahsulotlarga taqsimlash (Dt 2810 - Kt 2010)
+  totalWeight := zero
+  for p in products {
+      pq := decimal(p.quantity)
+      if pq <= zero { reject("Mahsulot miqdori musbat bo'lishi kerak") }
+      w := pq
+      if !is_undefined(p.cost_share) && p.cost_share != "" && decimal(p.cost_share) > zero {
+          w = decimal(p.cost_share)
+      }
+      totalWeight = totalWeight + w
+  }
+
+  leftCost := totalCost
+  n := len(products)
+  for i := 0; i < n; i++ {
+      p := products[i]
+      pq := decimal(p.quantity)
+      w := pq
+      if !is_undefined(p.cost_share) && p.cost_share != "" && decimal(p.cost_share) > zero {
+          w = decimal(p.cost_share)
+      }
+      pCost := leftCost
+      if i < n - 1 {
+          pCost = (totalCost * w / totalWeight).round(2)
+          leftCost = leftCost - pCost
+      }
+      movements.Stock.add({movement_kind: "receipt", item: p.item, warehouse: header.product_warehouse, quantity: pq})
+      movements.Batches.add({movement_kind: "receipt", item: p.item, warehouse: header.product_warehouse,
+          batch_date: period, quantity: pq, amount: pCost})
+
+      // Agar ishlab chiqarish buyurtmasi bo'lsa, buyurtma qoldig'ini yopamiz
+      ordBal := balances.ProductionOrders.get({item: p.item}, period).quantity
+      if ordBal > zero {
+          closeQty := pq
+          if closeQty > ordBal { closeQty = ordBal }
+          movements.ProductionOrders.add({movement_kind: "expense", item: p.item, quantity: closeQty})
+      }
+
+      entries.Accounting.add({
+          debit: "acc_2810", subconto_dt: {Items: p.item, Warehouses: header.product_warehouse},
+          credit: "acc_2010",
+          amount: pCost})
+  }

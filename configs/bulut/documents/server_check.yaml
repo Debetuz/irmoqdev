@@ -1,0 +1,62 @@
+# Серверлар ҳолатини текшириш (қўлда ёки агент орқали).
+kind: document
+name: ServerCheck
+synonyms: {uz-Cyrl: "Сервер мониторинги", uz-Latn: "Server monitoringi", ru: "Проверка серверов", en: "Server health check"}
+header:
+  - name: note
+    synonyms: {uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", ru: "Примечание", en: "Note"}
+    type: string
+    length: 300
+    optional: true
+tabular_sections:
+  rows:
+    - name: server
+      synonyms: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+      type: ref
+      ref: Catalog.Servers
+    - name: status
+      synonyms: {uz-Cyrl: "Ҳолати", uz-Latn: "Holati", ru: "Статус", en: "Status"}
+      type: enum
+      values: [online, warning, offline]
+    - name: cpu_pct
+      synonyms: {uz-Cyrl: "CPU, %", uz-Latn: "CPU, %", ru: "CPU, %", en: "CPU %"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: ram_pct
+      synonyms: {uz-Cyrl: "RAM, %", uz-Latn: "RAM, %", ru: "RAM, %", en: "RAM %"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: disk_pct
+      synonyms: {uz-Cyrl: "Диск, %", uz-Latn: "Disk, %", ru: "Диск, %", en: "Disk %"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: active_sessions
+      synonyms: {uz-Cyrl: "Фаол сеанслар", uz-Latn: "Faol seanslar", ru: "Активные сеансы", en: "Active sessions"}
+      type: decimal
+      precision: 6
+      scale: 0
+    - name: response_ms
+      synonyms: {uz-Cyrl: "Жавоб (мс)", uz-Latn: "Javob (ms)", ru: "Отклик (мс)", en: "Response (ms)"}
+      type: decimal
+      precision: 8
+      scale: 0
+numbering:
+  prefix: "SM-"
+  length: 6
+  period: month
+post_info_registers: [ServerMetrics]
+script_inline: |
+  for row in rows {
+      records.ServerMetrics.add({
+          server: row.server,
+          status: row.status,
+          cpu_pct: decimal(row.cpu_pct),
+          ram_pct: decimal(row.ram_pct),
+          disk_pct: decimal(row.disk_pct),
+          active_sessions: decimal(row.active_sessions),
+          response_ms: decimal(row.response_ms)
+      })
+  }

@@ -1,0 +1,229 @@
+kind: document
+name: Sale
+synonyms: {ru: "Реализация товаров", uz-Cyrl: "Товар сотуви", uz-Latn: "Tovar sotuvi", en: "Sale"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: contract
+    id: sale-contract
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Contract"}
+    type: ref
+    ref: Catalog.Contracts
+    optional: true
+  - name: customer_order
+    synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
+    type: ref
+    ref: Document.CustomerOrder
+    optional: true
+# Ro'yxatda hujjat summasi (B23).
+list_totals: [rows.amount]
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: vat_rate
+      synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+      type: decimal
+      precision: 5
+      scale: 2
+      optional: true
+    - name: vat_amount
+      synonyms: {ru: "Сумма НДС", uz-Cyrl: "ҚҚС суммаси", uz-Latn: "QQS summasi", en: "VAT amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+print_forms:
+  - name: Invoice
+    title: Расходная накладная
+    heading: "Расходная накладная № {number}"
+    fields: [customer, warehouse]
+    sections: [rows]
+    totals: [quantity, amount, vat_amount]
+    footer: "Отпустил: ____________   Получил: ____________"
+    translations:
+      uz-Cyrl: {title: "Чиқим юк хати", heading: "Чиқим юк хати № {number}", footer: "Берди: ____________   Олди: ____________"}
+      uz-Latn: {title: "Çiqim yuk xati", heading: "Çiqim yuk xati № {number}", footer: "Berdi: ____________   Oldi: ____________"}
+      en: {title: "Delivery note", heading: "Delivery note No. {number}", footer: "Released by: ____________   Received by: ____________"}
+  # Excel blank (B30): templates/sale_invoice.xlsx - kataklarda {maydon}, {rows.maydon} (har qator uchun), {sum:rows.amount}.
+  - name: InvoiceExcel
+    title: Счет на оплату
+    template: templates/sale_invoice.xlsx
+    translations:
+      uz-Cyrl: {title: "Ҳисоб-фактура"}
+      uz-Latn: {title: "Hisob-faktura"}
+      en: {title: "Invoice"}
+numbering:
+  prefix: "SOT-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, GrossProfit, Settlements, OrdersToShip, Reserves, Returnable, VatTurnover]
+# Tovar tanlanganda narx "Tovar narxlari"dan (joriy sana bo'yicha oxirgi), bo'lmasa —
+# oxirgi kirim narxi + standart ustama (konstanta). 1C: ПриИзменении.
+# Tovar tanlanganda narx (modules/pricing.tengo: "Tovar narxlari", bo'lmasa oxirgi kirim + ustama);
+# miqdor yoki narx o'zgarsa summa. 1C: ПриИзменении.
+on_change:
+  rows.item: |
+    pricing := import("pricing")
+    if row.item != "" {
+        p := pricing.sale_price(query, constants, decimal, row.item)
+        if !is_undefined(p) {
+            set_row({price: p})
+            a := pricing.amount(decimal, row.quantity, string(p))
+            if !is_undefined(a) {
+                set_row({amount: a})
+                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false))
+            }
+        }
+    }
+  rows.quantity: |
+    pricing := import("pricing")
+    a := pricing.amount(decimal, row.quantity, row.price)
+    if !is_undefined(a) {
+        set_row({amount: a})
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false))
+    }
+  rows.price: |
+    pricing := import("pricing")
+    a := pricing.amount(decimal, row.quantity, row.price)
+    if !is_undefined(a) {
+        set_row({amount: a})
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false))
+    }
+  rows.vat_rate: |
+    v := import("pricing").vat_amount(decimal, row.amount, row.vat_rate)
+    if is_undefined(v) { set_row({vat_amount: ""}) } else { set_row({vat_amount: v}) }
+based_on:
+  - source: CustomerOrder
+    script_inline: |
+      // Buyurtmaning hali jo'natilmagan qismi (OrdersToShip qoldig'i).
+      fill.header.set({customer: source.customer, warehouse: source.warehouse, customer_order: source.id})
+      left := query.run("SELECT b.item AS item, b.quantity_balance AS q, b.amount_balance AS a FROM Register.OrdersToShip.Balance(NULL, customer_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id})
+      for r in left {
+          price := (r.a / r.q).round(2)
+          amt := (r.q * price).round(2)
+          line := {item: r.item, quantity: r.q, price: price, amount: amt}
+          v := import("pricing").vat_fields(query, constants, decimal, r.item, amt, false)
+          if v.vat_amount != "" { line.vat_rate = v.vat_rate; line.vat_amount = v.vat_amount }
+          fill.rows.add(line)
+      }
+  - source: Purchase
+    script_inline: |
+      fill.header.set({warehouse: source.warehouse})
+      for r in rows { fill.rows.add({item: r.item, quantity: r.quantity, price: r.price, amount: r.amount}) }
+script_inline: |
+  // Sotuv, FIFO tannarx (modules/fifo.tengo; OneBase: СписатьТоварыФИФО).
+  // Buyurtma bo'yicha bo'lsa — buyurtmadan jo'natilgan qism va rezerv yechiladi.
+  // Boshqa buyurtmalar rezervidagi tovarni sotib bo'lmaydi (bo'sh qoldiq = partiyalar - ularning rezervi).
+  fifo := import("fifo")
+  zero := decimal("0")
+  min := func(a, b) { if a < b { return a }; return b }
+  has_order := !is_undefined(header.customer_order) && header.customer_order != ""
+  if has_order {
+      o := query.run("SELECT o.customer AS c, o.posted AS p FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
+      if len(o) == 0 || !o[0].p { reject("Buyurtma o'tkazilmagan") }
+      if o[0].c != header.customer { reject("Buyurtma boshqa xaridorga tegishli") }
+  }
+  // 1) Har tovar bo'yicha jami kerakli miqdor.
+  need := {}
+  order := []
+  for row in rows {
+      q := decimal(row.quantity)
+      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if is_undefined(need[row.item]) {
+          need[row.item] = q
+          order = append(order, row.item)
+      } else {
+          need[row.item] = need[row.item] + q
+      }
+  }
+  // 2) Partiyalar va rezervlar — o'qish qulflanadi (tovar, ombor) va o'tkazishda qayta tekshiriladi.
+  lots := {}
+  mine := {}
+  for item in order {
+      list := fifo.lots(balances.Batches.list({item: item, warehouse: header.warehouse}))
+      others := zero
+      mine[item] = zero
+      for r in balances.Reserves.list({item: item, warehouse: header.warehouse}) {
+          if has_order && r.customer_order == header.customer_order { mine[item] = mine[item] + r.quantity } else { others = others + r.quantity }
+      }
+      avail := fifo.available(list, zero) - others
+      if avail < need[item] {
+          title := item
+          found := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
+          if len(found) > 0 { title = found[0].t }
+          reject("Omborda yetarli emas: " + title + " — kerak " + string(need[item]) + ", bo'sh " + string(avail) + " (boshqa buyurtmalar rezervi: " + string(others) + ")")
+      }
+      lots[item] = list
+  }
+  // 3) Qatorma-qator eng eski partiyadan hisobdan chiqarish.
+  // QQS (B42): summa QQS bilan; QQS to'lovchida (umumiy va soddalashtirilgan rejim) tushum QQSsiz,
+  // QQS - VatTurnover output. Aylanmadan soliq rejimida QQS bo'lmaydi.
+  regime := constants.tax_regime
+  vat_payer := regime == "general_vat" || regime == "simplified_vat"
+  total := zero
+  for row in rows {
+      qty := decimal(row.quantity)
+      revenue := (qty * decimal(row.price)).round(2)
+      if decimal(row.amount) != revenue { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(revenue)) }
+      vat := zero
+      if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
+      if vat < zero || vat > revenue { reject("QQS summasi noto'g'ri: " + string(vat)) }
+      if !vat_payer && vat > zero { reject("Aylanmadan soliq rejimida QQS bo'lmaydi: qatorda QQS summasini o'chiring yoki soliq rejimini o'zgartiring") }
+      net := revenue - vat
+      got := fifo.take(lots[row.item], qty, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: qty})
+      movements.GrossProfit.add({movement_kind: "receipt", item: row.item, customer: header.customer,
+          quantity: qty, revenue: net, cost: got.cost})
+      if vat > zero {
+          movements.VatTurnover.add({movement_kind: "receipt", vat_kind: "output", counterparty: header.customer, base: net, vat: vat})
+      }
+      movements.Returnable.add({movement_kind: "receipt", sale: document_id, item: row.item, quantity: qty, cost: got.cost})
+      total = total + revenue
+      if has_order {
+          left := balances.OrdersToShip.get({customer_order: header.customer_order, item: row.item})
+          ship := min(qty, left.quantity)
+          if ship > zero {
+              amt := left.amount
+              if ship < left.quantity { amt = (left.amount * ship / left.quantity).round(2) }
+              movements.OrdersToShip.add({movement_kind: "expense", customer_order: header.customer_order, item: row.item, quantity: ship, amount: amt})
+          }
+          free := min(qty, mine[row.item])
+          if free > zero {
+              movements.Reserves.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, customer_order: header.customer_order, quantity: free})
+              mine[row.item] = mine[row.item] - free
+          }
+      }
+  }
+  // 4) Xaridor bizga qarz bo'ladi (Settlements — receipt).
+  movements.Settlements.add({movement_kind: "receipt", counterparty: header.customer, amount: total})

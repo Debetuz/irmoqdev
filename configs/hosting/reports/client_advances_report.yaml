@@ -1,0 +1,14 @@
+kind: report
+name: ClientAdvancesReport
+synonyms: {ru: "Остатки авансов клиентов", uz-Cyrl: "Мижозлар аванс қолдиғи", uz-Latn: "Mijozlar avans qoldig'i", en: "Client advance balances"}
+query: |
+  SELECT a.client.title AS client_name,
+         a.database.title AS db_name,
+         a.amount_balance AS advance_balance
+  FROM Register.ClientAdvances.Balance(&Now) AS a
+  WHERE a.amount_balance <> 0
+  ORDER BY a.client.title, a.database.title
+column_synonyms:
+  client_name: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+  db_name: {ru: "База 1С", uz-Cyrl: "База 1С", uz-Latn: "Baza 1C", en: "Database"}
+  advance_balance: {ru: "Остаток аванса", uz-Cyrl: "Аванс қолдиғи", uz-Latn: "Avans qoldig'i", en: "Advance balance"}

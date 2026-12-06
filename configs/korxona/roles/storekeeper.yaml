@@ -1,0 +1,28 @@
+kind: role
+name: Storekeeper
+description: Ombor - kirim, ko'chirish, hisobdan chiqarish, inventarizatsiya
+synonyms: {ru: "Кладовщик", uz-Cyrl: "Омборчи", uz-Latn: "Omborçi", en: "Storekeeper"}
+permissions:
+  catalogs:
+    Items: [read, write]
+    Units: [read, write]
+    Warehouses: [read]
+    Counterparties: [read]
+    Contracts: [read]
+  documents:
+    SupplierOrder: [read, write, post]
+    Purchase: [read, write, post]
+    Transfer: [read, write, post]
+    WriteOff: [read, write, post]
+    Inventory: [read, write, post]
+  registers:
+    Stock: [read]
+    Batches: [read]
+    Losses: [read]
+    Reserves: [read]
+    OrdersToReceive: [read]
+  reports:
+    StockByItem: [run]
+    KpiStockValue: [run]
+  dashboards:
+    Home: [run]

@@ -1,0 +1,32 @@
+# Сервер арендаси ва хизмат харажати.
+kind: document
+name: ServerExpense
+synonyms: {uz-Cyrl: "Сервер харажати", uz-Latn: "Server xarajati", ru: "Расход на сервер", en: "Server expense"}
+header:
+  - name: server
+    synonyms: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+    type: ref
+    ref: Catalog.Servers
+  - name: period_month
+    synonyms: {uz-Cyrl: "Давр (ой)", uz-Latn: "Davr (oy)", ru: "Период (месяц)", en: "Period (month)"}
+    type: string
+    length: 7
+  - name: amount
+    synonyms: {uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", ru: "Сумма (UZS)", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: note
+    synonyms: {uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", ru: "Примечание", en: "Note"}
+    type: string
+    length: 300
+    optional: true
+numbering:
+  prefix: "SX-"
+  length: 6
+  period: year
+post_registers: [ServerCosts]
+script_inline: |
+  amt := decimal(header.amount)
+  if amt <= decimal("0") { reject("Сумма мусбат бўлиши керак") }
+  movements.ServerCosts.add({movement_kind: "receipt", server: header.server, amount: amt})

@@ -1,0 +1,65 @@
+# To'lov uchun hisob (1C Счет на оплату): mijozga to'lov hisobi chiqarish.
+kind: document
+name: InvoiceForPayment
+synonyms: {ru: "Счет на оплату", uz-Cyrl: "Тўлов учун ҳисоб", uz-Latn: "Tölov uchun hisob", en: "Invoice for payment"}
+section_synonyms:
+  rows: {ru: "Товары и услуги", uz-Cyrl: "Товар ва хизматлар", uz-Latn: "Tovar va xizmatlar", en: "Items and services"}
+header:
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: contract
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    type: ref
+    ref: Catalog.Contracts
+    optional: true
+  - name: cash_account
+    synonyms: {ru: "Банковский счёт", uz-Cyrl: "Ҳисоб рақами", uz-Latn: "Hisob raqami", en: "Bank account"}
+    type: ref
+    ref: Catalog.CashAccounts
+    default_constant: main_cash_account
+  - name: due_date
+    synonyms: {ru: "Оплата до", uz-Cyrl: "Тўлов муддати", uz-Latn: "Tölov muddati", en: "Due date"}
+    type: timestamp
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар / хизмат", uz-Latn: "Tovar / xizmat", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "SH-"
+  length: 6
+  period: year
+post_registers: []
+script_inline: |
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Hisob satrlari bo'sh bo'lishi mumkin emas") }
+  for row in rows {
+      if decimal(row.quantity) <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      if decimal(row.price) < zero { reject("Narx manfiy bo'lishi mumkin emas") }
+  }

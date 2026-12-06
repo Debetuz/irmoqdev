@@ -1,0 +1,58 @@
+# To'lov topshiriqnomasi (1C Платежное поручение): to'lov rejasi va bank orqali o'tkazish.
+kind: document
+name: PaymentOrder
+synonyms: {ru: "Платежное поручение", uz-Cyrl: "Тўлов топшириқномаси", uz-Latn: "Tölov topshiriqnomasi", en: "Payment order"}
+header:
+  - name: cash_account
+    synonyms: {ru: "Банковский счёт", uz-Cyrl: "Ҳисоб рақами", uz-Latn: "Hisob raqami", en: "Bank account"}
+    type: ref
+    ref: Catalog.CashAccounts
+    default_constant: main_cash_account
+  - name: counterparty
+    synonyms: {ru: "Получатель", uz-Cyrl: "Олувчи", uz-Latn: "Oluvchi", en: "Recipient"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: flow_item
+    synonyms: {ru: "Статья ДДС", uz-Cyrl: "Пул оқими моддаси", uz-Latn: "Pul oqimi moddasi", en: "Cash flow item"}
+    type: ref
+    ref: Catalog.CashFlowItems
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: purpose
+    synonyms: {ru: "Назначение платежа", uz-Cyrl: "Тўлов мақсади", uz-Latn: "Tölov maqsadi", en: "Payment purpose"}
+    type: string
+    length: 500
+    multiline: true
+  - name: executed
+    synonyms: {ru: "Оплачено банком", uz-Cyrl: "Банк томонидан тўланган", uz-Latn: "Bank tomonidan tölangan", en: "Executed by bank"}
+    type: bool
+numbering:
+  prefix: "TT-"
+  length: 6
+  period: year
+post_registers: [Cash, CashFlow, Settlements, PaymentCalendar]
+script_inline: |
+  zero := decimal("0")
+  amt := decimal(header.amount)
+  if amt <= zero { reject("Summa musbat bo'lishi kerak") }
+  items := query.run("SELECT f.kind AS kind FROM Catalog.CashFlowItems AS f WHERE f.id = &Id", {Id: header.flow_item})
+  if len(items) != 1 { reject("Modda topilmadi") }
+  if items[0].kind == "income" { reject("To'lov topshiriqnomasida kirim moddasini tanlab bo'lmaydi") }
+
+  if header.executed {
+      bal := balances.Cash.get({cash_account: header.cash_account}, period).amount
+      if bal < amt { reject("Hisob raqamida mablag' yetarli emas") }
+      movements.Cash.add({movement_kind: "expense", cash_account: header.cash_account, amount: amt})
+      movements.CashFlow.add({movement_kind: "expense", cash_account: header.cash_account,
+          flow_item: header.flow_item, counterparty: header.counterparty, amount: amt})
+      if items[0].kind == "settlements" {
+          movements.Settlements.add({movement_kind: "receipt", counterparty: header.counterparty, amount: amt})
+      }
+  } else {
+      // To'lanmagan topshiriqnoma to'lov kalendariga reja sifatida tushadi
+      movements.PaymentCalendar.add({movement_kind: "receipt", cash_account: header.cash_account,
+          counterparty: header.counterparty, planned_in: zero, planned_out: amt})
+  }

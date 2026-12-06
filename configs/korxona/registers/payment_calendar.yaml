@@ -1,0 +1,28 @@
+# To'lov kalendari (rejalashtirilgan tushumlar + va to'lovlar -).
+kind: register
+name: PaymentCalendar
+synonyms: {ru: "Платежный календарь", uz-Cyrl: "Тўлов календари", uz-Latn: "Tölov kalendari", en: "Payment calendar"}
+type: balance
+dimensions:
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+lock_order: [cash_account, counterparty]
+totals:
+  enabled: true
+resources:
+  - name: planned_in
+    synonyms: {ru: "План поступления", uz-Cyrl: "Кирим режаси", uz-Latn: "Kirim rejasi", en: "Planned receipt"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: planned_out
+    synonyms: {ru: "План расхода", uz-Cyrl: "Тўлов режаси", uz-Latn: "Tölov rejasi", en: "Planned payment"}
+    type: decimal
+    precision: 18
+    scale: 2

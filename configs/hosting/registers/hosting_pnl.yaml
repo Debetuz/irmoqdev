@@ -1,0 +1,26 @@
+# Serverlar bo'yicha oylik daromad va xarajatlar (P&L).
+kind: register
+name: HostingPnL
+synonyms: {ru: "Доходы и расходы по серверам", uz-Cyrl: "Серверлар фойда-зарари", uz-Latn: "Serverlar foyda-zarari", en: "Hosting P&L"}
+type: turnover
+dimensions:
+  - name: server
+    synonyms: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+    type: ref
+    ref: Catalog.Servers
+  - name: database
+    synonyms: {ru: "База 1С", uz-Cyrl: "1С База", uz-Latn: "1C Baza", en: "Database"}
+    type: ref
+    ref: Catalog.Databases
+    optional: true
+resources:
+  - name: revenue
+    synonyms: {ru: "Доход (признанный)", uz-Cyrl: "Даромад (ойлик)", uz-Latn: "Daromad (oylik)", en: "Revenue"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: cost
+    synonyms: {ru: "Расход (аренда сервера)", uz-Cyrl: "Харажат (аренда)", uz-Latn: "Xarajat (arenda)", en: "Cost"}
+    type: decimal
+    precision: 18
+    scale: 2

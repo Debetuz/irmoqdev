@@ -1,0 +1,9 @@
+kind: report
+name: KpiMarginMonth
+synonyms: {ru: "Рентабельность продаж за месяц, %", uz-Cyrl: "Ой рентабеллиги, %", uz-Latn: "Oy rentabelligi, %", en: "Margin this month, %"}
+query: |
+  SELECT CAST(CASE WHEN COALESCE(SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue ELSE 0 - g.revenue END), 0) = 0 THEN 0
+         ELSE SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue - g.cost ELSE g.cost - g.revenue END) * 100
+              / SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue ELSE 0 - g.revenue END) END AS decimal(9, 1)) AS total
+  FROM Register.GrossProfit AS g
+  WHERE g.period >= &MonthStart AND g.period < &NextMonthStart

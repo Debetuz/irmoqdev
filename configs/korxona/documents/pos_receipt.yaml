@@ -1,0 +1,88 @@
+# Chakana savdo cheki (1C Чек ККМ): tezkor sotuv, FIFO tannarx, bonus ballari va KKM kassa.
+kind: document
+name: PosReceipt
+synonyms: {ru: "Чек ККМ", uz-Cyrl: "Чек ККМ (чакана)", uz-Latn: "Chek KKM (chakana)", en: "POS receipt"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_org
+  - name: pos_terminal
+    synonyms: {ru: "Касса ККМ", uz-Cyrl: "ККМ кассаси", uz-Latn: "KKM kassasi", en: "POS terminal"}
+    type: ref
+    ref: Catalog.PosTerminals
+  - name: loyalty_card
+    synonyms: {ru: "Дисконтная карта", uz-Cyrl: "Бонус картаси", uz-Latn: "Bonus kartasi", en: "Loyalty card"}
+    type: ref
+    ref: Catalog.LoyaltyCards
+    optional: true
+  - name: payment_kind
+    synonyms: {ru: "Способ оплаты", uz-Cyrl: "Тўлов тури", uz-Latn: "Tölov turi", en: "Payment method"}
+    type: enum
+    values: [cash, card, mixed]
+    value_synonyms:
+      cash: {ru: "Наличные", uz-Cyrl: "Нақд", uz-Latn: "Naqd", en: "Cash"}
+      card: {ru: "Банковская карта", uz-Cyrl: "Пластик карта", uz-Latn: "Plastik karta", en: "Card"}
+      mixed: {ru: "Смешанная", uz-Cyrl: "Аралаш", uz-Latn: "Aralash", en: "Mixed"}
+  - name: fiscal_sign
+    synonyms: {ru: "Фискальный признак (ОФД)", uz-Cyrl: "Фискал белги (ОФД)", uz-Latn: "Fiskal belgi (OFD)", en: "Fiscal sign"}
+    type: string
+    length: 64
+    optional: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "CHK-"
+  length: 6
+  period: month
+post_registers: [Stock, Batches, PosCash, Bonuses]
+script_inline: |
+  fifo := import("fifo")
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Chek satrlari bo'sh bo'lishi mumkin emas") }
+  posRows := query.run("SELECT p.warehouse AS wh FROM Catalog.PosTerminals AS p WHERE p.id = &Id", {Id: header.pos_terminal})
+  if len(posRows) != 1 { reject("KKM kassa topilmadi") }
+  wh := posRows[0].wh
+
+  total := zero
+  cache := {}
+  for row in rows {
+      q := decimal(row.quantity)
+      p := decimal(row.price)
+      if q <= zero || p < zero { reject("Miqdor musbat, narx manfiy emas bo'lishi kerak") }
+      if is_undefined(cache[row.item]) {
+          cache[row.item] = fifo.lots(balances.Batches.list({item: row.item, warehouse: wh}))
+      }
+      if fifo.available(cache[row.item], zero) < q { reject("Omborda tovar yetarli emas") }
+      got := fifo.take(cache[row.item], q, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: wh,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: wh, quantity: q})
+      total = total + (q * p).round(2)
+  }
+  movements.PosCash.add({movement_kind: "receipt", org: header.org, pos_terminal: header.pos_terminal, amount: total})
+  if !is_undefined(header.loyalty_card) && header.loyalty_card != "" {
+      pts := (total * decimal("0.01")).round(2) // 1% keshbek/bonus
+      if pts > zero {
+          movements.Bonuses.add({movement_kind: "receipt", card: header.loyalty_card, points: pts})
+      }
+  }

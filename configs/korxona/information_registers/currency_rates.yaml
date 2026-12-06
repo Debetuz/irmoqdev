@@ -1,0 +1,21 @@
+# Valyuta kurslari (kunlik davriy registr — O'zbekiston Markaziy banki kursi).
+kind: information_register
+name: CurrencyRates
+synonyms: {ru: "Курсы валют", uz-Cyrl: "Валюта курслари", uz-Latn: "Valyuta kurslari", en: "Currency rates"}
+periodic: true
+dimensions:
+  - name: currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    type: ref
+    ref: Catalog.Currencies
+fields:
+  - name: rate
+    synonyms: {ru: "Курс (UZS)", uz-Cyrl: "Курс (сўм)", uz-Latn: "Kurs (söm)", en: "Rate (UZS)"}
+    type: decimal
+    precision: 18
+    scale: 4
+  - name: multiplicity
+    synonyms: {ru: "Кратность", uz-Cyrl: "Карралик", uz-Latn: "Karralik", en: "Multiplicity"}
+    type: decimal
+    precision: 10
+    scale: 0

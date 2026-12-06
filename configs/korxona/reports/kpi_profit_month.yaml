@@ -1,0 +1,7 @@
+kind: report
+name: KpiProfitMonth
+synonyms: {ru: "Валовая прибыль за месяц", uz-Cyrl: "Ой ялпи фойдаси", uz-Latn: "Oy yalpi foydasi", en: "Gross profit this month"}
+query: |
+  SELECT COALESCE(SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue - g.cost ELSE g.cost - g.revenue END), 0) AS total
+  FROM Register.GrossProfit AS g
+  WHERE g.period >= &MonthStart AND g.period < &NextMonthStart

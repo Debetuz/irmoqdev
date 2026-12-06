@@ -1,0 +1,14 @@
+kind: report
+name: OrdersToShipReport
+synonyms: {ru: "Заказы к отгрузке", uz-Cyrl: "Жўнатиладиган буюртмалар", uz-Latn: "Jönatiladigan buyurtmalar", en: "Orders to ship"}
+query: |
+  SELECT b.customer_order AS customer_order, b.customer_order.customer AS customer, b.item AS item,
+         b.quantity_balance AS quantity, b.amount_balance AS amount
+  FROM Register.OrdersToShip.Balance(&Now) AS b
+  WHERE b.quantity_balance > 0
+column_synonyms:
+  customer_order: {ru: "Заказ", uz-Cyrl: "Буюртма", uz-Latn: "Buyurtma", en: "Order"}
+  customer: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+  item: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+  quantity: {ru: "Осталось отгрузить", uz-Cyrl: "Жўнатиш қолди", uz-Latn: "Jönatiş qoldi", en: "To ship"}
+  amount: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}

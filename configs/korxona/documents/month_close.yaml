@@ -1,0 +1,38 @@
+# Oy yopilishi (1C Закрытие месяца): daromad/xarajat schyotlarini 9910 va 8710 ga yopish.
+kind: document
+name: MonthClose
+synonyms: {ru: "Закрытие месяца", uz-Cyrl: "Ой ёпилиши", uz-Latn: "Oy yopilishi", en: "Month-end close"}
+header:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_org
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "OY-"
+  length: 6
+  period: year
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  // Daromad schyotlari (kredit qoldig'i manfiy balance sifatida keladi) -> 9910
+  for acc in ["acc_9010", "acc_9020", "acc_9390"] {
+      b := ledger_balances.Accounting.get({account: acc}).amount
+      if b < zero {
+          val := b.neg()
+          entries.Accounting.add({debit: acc, credit: "acc_9910", amount: val})
+      }
+  }
+  // Xarajat schyotlari (debet qoldig'i musbat balance) -> 9910
+  for acc in ["acc_9120", "acc_9420", "acc_9430"] {
+      b := ledger_balances.Accounting.get({account: acc}).amount
+      if b > zero {
+          entries.Accounting.add({debit: "acc_9910", credit: acc, amount: b})
+      }
+  }

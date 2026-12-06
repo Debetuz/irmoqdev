@@ -1,0 +1,54 @@
+# Ekvayring amaliyoti (terminal/plastik karta orqali tushum va bank komissiyasi).
+kind: document
+name: AcquiringOperation
+synonyms: {ru: "Операция по эквайрингу", uz-Cyrl: "Эквайринг амалиёти", uz-Latn: "Ekvayring amaliyoti", en: "Acquiring operation"}
+header:
+  - name: cash_account
+    synonyms: {ru: "Банковский счёт", uz-Cyrl: "Ҳисоб рақами", uz-Latn: "Hisob raqami", en: "Bank account"}
+    type: ref
+    ref: Catalog.CashAccounts
+    default_constant: main_cash_account
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: flow_item
+    synonyms: {ru: "Статья ДДС", uz-Cyrl: "Пул оқими моддаси", uz-Latn: "Pul oqimi moddasi", en: "Cash flow item"}
+    type: ref
+    ref: Catalog.CashFlowItems
+  - name: gross_amount
+    synonyms: {ru: "Сумма оплаты", uz-Cyrl: "Тўлов суммаси", uz-Latn: "Tölov summasi", en: "Gross amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: commission
+    synonyms: {ru: "Комиссия банка", uz-Cyrl: "Банк комиссияси", uz-Latn: "Bank komissiyasi", en: "Bank commission"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "EK-"
+  length: 6
+  period: year
+post_registers: [Cash, CashFlow, Settlements]
+script_inline: |
+  zero := decimal("0")
+  gross := decimal(header.gross_amount)
+  if gross <= zero { reject("To'lov summasi musbat bo'lishi kerak") }
+  comm := zero
+  if !is_undefined(header.commission) && header.commission != "" {
+      comm = decimal(header.commission)
+      if comm < zero || comm >= gross { reject("Komissiya noto'g'ri") }
+  }
+  net := gross - comm
+  movements.Cash.add({movement_kind: "receipt", cash_account: header.cash_account, amount: net})
+  movements.CashFlow.add({movement_kind: "receipt", cash_account: header.cash_account,
+      flow_item: header.flow_item, counterparty: header.customer, amount: net})
+  movements.Settlements.add({movement_kind: "expense", counterparty: header.customer, amount: gross})

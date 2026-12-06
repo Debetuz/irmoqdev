@@ -1,0 +1,20 @@
+# Pul oqimi moddalari (1C: Статьи движения денежных средств). `kind`:
+#   settlements — kontragent bilan hisob-kitob (qarzni o'zgartiradi);
+#   expense     — xarajat (ijara, maosh ...), qarz yozilmaydi;
+#   income      — boshqa daromad, qarz yozilmaydi.
+kind: catalog
+name: CashFlowItems
+synonyms: {ru: "Статьи движения денежных средств", uz-Cyrl: "Пул оқими моддалари", uz-Latn: "Pul oqimi moddalari", en: "Cash flow items"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: kind
+    synonyms: {ru: "Вид", uz-Cyrl: "Тури", uz-Latn: "Turi", en: "Kind"}
+    type: enum
+    values: [settlements, expense, income]
+    value_synonyms:
+      settlements: {ru: "Расчёты с контрагентами", uz-Cyrl: "Контрагентлар билан ҳисоб-китоб", uz-Latn: "Kontragentlar bilan hisob-kitob", en: "Settlements"}
+      expense: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+      income: {ru: "Прочий доход", uz-Cyrl: "Бошқа даромад", uz-Latn: "Boşqa daromad", en: "Other income"}

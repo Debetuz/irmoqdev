@@ -1,0 +1,25 @@
+# Tovar shtrix-kodlari (1C Штрихкоды номенклатуры).
+kind: information_register
+name: Barcodes
+synonyms: {ru: "Штрихкоды номенклатуры", uz-Cyrl: "Товар штрих-кодлари", uz-Latn: "Tovar shtrix-kodlari", en: "Barcodes"}
+periodic: false
+dimensions:
+  - name: barcode
+    synonyms: {ru: "Штрихкод", uz-Cyrl: "Штрих-код", uz-Latn: "Shtrix-kod", en: "Barcode"}
+    type: string
+    length: 64
+fields:
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+  - name: variant
+    synonyms: {ru: "Характеристика", uz-Cyrl: "Хусусият", uz-Latn: "Xususiyat", en: "Variant"}
+    type: ref
+    ref: Catalog.ItemVariants
+    optional: true
+  - name: unit
+    synonyms: {ru: "Единица измерения", uz-Cyrl: "Қадоқ / бирлик", uz-Latn: "Qadoq / birlik", en: "Unit"}
+    type: ref
+    ref: Catalog.ItemUnits
+    optional: true

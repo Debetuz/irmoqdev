@@ -1,0 +1,19 @@
+# Ish haqi bo'yicha xodimlar bilan hisob-kitob (O'zbekiston: JShDS 12%, INPS 0.1%).
+kind: register
+name: PayrollBalance
+synonyms: {ru: "Расчёты с персоналом по оплате труда", uz-Cyrl: "Иш ҳақи бўйича ҳисоб-китоб", uz-Latn: "Ish haqi böyicha hisob-kitob", en: "Payroll balance"}
+type: balance
+dimensions:
+  - name: employee
+    synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+    type: ref
+    ref: Catalog.Employees
+lock_order: [employee]
+totals:
+  enabled: true
+resources:
+  - name: net_payable
+    synonyms: {ru: "К выплате", uz-Cyrl: "Тўланиши керак", uz-Latn: "Tölanishi kerak", en: "Net payable"}
+    type: decimal
+    precision: 18
+    scale: 2

@@ -1,0 +1,46 @@
+# Ishlab chiqarishga buyurtma (1C Заказ на производство).
+kind: document
+name: ProductionOrder
+synonyms: {ru: "Заказ на производство", uz-Cyrl: "Ишлаб чиқаришга буюртма", uz-Latn: "Ishlab chiqarishga buyurtma", en: "Production order"}
+section_synonyms:
+  rows: {ru: "Продукция", uz-Cyrl: "Маҳсулотлар", uz-Latn: "Mahsulotlar", en: "Products"}
+header:
+  - name: department
+    synonyms: {ru: "Цех / Подразделение", uz-Cyrl: "Цех / Бўлим", uz-Latn: "Tsex / Bölim", en: "Department"}
+    type: ref
+    ref: Catalog.Departments
+    optional: true
+  - name: due_date
+    synonyms: {ru: "Плановая дата выпуска", uz-Cyrl: "Режавий чиқариш санаси", uz-Latn: "Rejaviy chiqarish sanasi", en: "Planned date"}
+    type: timestamp
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Продукция", uz-Cyrl: "Маҳсулот", uz-Latn: "Mahsulot", en: "Product"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+numbering:
+  prefix: "IB-"
+  length: 6
+  period: year
+post_registers: [ProductionOrders]
+script_inline: |
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Mahsulotlar ro'yxati bo'sh") }
+  for row in rows {
+      q := decimal(row.quantity)
+      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      movements.ProductionOrders.add({movement_kind: "receipt", item: row.item, quantity: q})
+  }

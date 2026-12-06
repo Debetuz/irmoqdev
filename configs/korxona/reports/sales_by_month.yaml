@@ -1,0 +1,7 @@
+kind: report
+name: SalesByMonth
+synonyms: {ru: "Продажи по месяцам", uz-Cyrl: "Ойлар бўйича сотув", uz-Latn: "Oylar böyiça sotuv", en: "Sales by month"}
+source: Register.GrossProfit
+group_by: [period:month]
+totals: [quantity, revenue, cost]
+chart: {type: line, label: period, value: revenue}

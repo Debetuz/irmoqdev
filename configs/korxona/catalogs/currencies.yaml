@@ -1,0 +1,13 @@
+# Valyutalar (O'zbekiston MB kurslari va valyuta operatsiyalari uchun).
+kind: catalog
+name: Currencies
+synonyms: {ru: "Валюты", uz-Cyrl: "Валюталар", uz-Latn: "Valyutalar", en: "Currencies"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 80
+  - name: iso_code
+    synonyms: {ru: "Код (ISO)", uz-Cyrl: "Код (ISO)", uz-Latn: "Kod (ISO)", en: "ISO code"}
+    type: string
+    length: 3

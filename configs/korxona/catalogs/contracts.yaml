@@ -1,0 +1,34 @@
+kind: catalog
+name: Contracts
+# Kontragent shartnomalari (IRMOQ 0.13, B70; 1C "Договоры контрагентов"): kontragentga bo'ysunuvchi ma'lumotnoma.
+# Hujjatda shartnoma tanlovi avtomatik shu hujjatning kontragenti bo'yicha toraytiriladi.
+owner: Counterparties
+synonyms: {ru: "Договоры", uz-Cyrl: "Шартномалар", uz-Latn: "Şartnomalar", en: "Contracts"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: number
+    id: contract-number
+    synonyms: {ru: "Номер договора", uz-Cyrl: "Шартнома рақами", uz-Latn: "Şartnoma raqami", en: "Contract No."}
+    type: string
+    length: 50
+    optional: true
+  - name: signed_at
+    id: contract-signed
+    synonyms: {ru: "Дата договора", uz-Cyrl: "Шартнома санаси", uz-Latn: "Şartnoma sanasi", en: "Contract date"}
+    type: timestamp
+    optional: true
+  - name: valid_until
+    id: contract-until
+    synonyms: {ru: "Действует до", uz-Cyrl: "Амал қилиш муддати", uz-Latn: "Amal qiliş muddati", en: "Valid until"}
+    type: timestamp
+    optional: true
+  - name: note
+    id: contract-note
+    synonyms: {ru: "Условия", uz-Cyrl: "Шартлар", uz-Latn: "Şartlar", en: "Terms"}
+    type: string
+    format: richtext
+    optional: true
+order_by: [title]

@@ -1,0 +1,20 @@
+# Diskont va bonus kartalari (1C Дисконтные карты).
+kind: catalog
+name: LoyaltyCards
+synonyms: {ru: "Дисконтные карты", uz-Cyrl: "Бонус / чегирма карталари", uz-Latn: "Bonus / chegirma kartalari", en: "Loyalty cards"}
+attributes:
+  - name: title
+    synonyms: {ru: "Номер / код карты", uz-Cyrl: "Карта рақами", uz-Latn: "Karta raqami", en: "Card number"}
+    type: string
+    length: 64
+  - name: holder
+    synonyms: {ru: "Владелец", uz-Cyrl: "Эгаси", uz-Latn: "Egasi", en: "Holder"}
+    type: ref
+    ref: Catalog.Counterparties
+    optional: true
+  - name: discount_pct
+    synonyms: {ru: "Скидка, %", uz-Cyrl: "Чегирма, %", uz-Latn: "Chegirma, %", en: "Discount, %"}
+    type: decimal
+    precision: 5
+    scale: 2
+    optional: true

@@ -1,0 +1,70 @@
+# 1C Контрагентлар (мижозлар, алоқа ва AnyDesk маълумотлари).
+kind: catalog
+name: Clients
+synonyms: {uz-Cyrl: "Контрагентлар", uz-Latn: "Kontragentlar", ru: "Контрагенты", en: "Clients"}
+attributes:
+  - name: title
+    synonyms: {uz-Cyrl: "Номи", uz-Latn: "Nomi", ru: "Наименование", en: "Name"}
+    type: string
+    length: 150
+  - name: inn
+    synonyms: {uz-Cyrl: "СТИР (ИНН)", uz-Latn: "STIR (INN)", ru: "ИНН", en: "TIN / INN"}
+    type: string
+    length: 20
+    optional: true
+  - name: phone
+    synonyms: {uz-Cyrl: "Телефон", uz-Latn: "Telefon", ru: "Телефон", en: "Phone"}
+    type: string
+    length: 50
+    optional: true
+  - name: director
+    synonyms: {uz-Cyrl: "Директор", uz-Latn: "Direktor", ru: "Директор", en: "Director"}
+    type: string
+    length: 120
+    optional: true
+  - name: contact_person
+    synonyms: {uz-Cyrl: "Масъул шахс", uz-Latn: "Mas'ul shaxs", ru: "Ответственное лицо", en: "Contact person"}
+    type: string
+    length: 120
+    optional: true
+  - name: contact_phone
+    synonyms: {uz-Cyrl: "Масъул телефони", uz-Latn: "Mas'ul telefoni", ru: "Телефон ответственного", en: "Contact phone"}
+    type: string
+    length: 50
+    optional: true
+  - name: telegram
+    synonyms: {uz-Cyrl: "Телеграм", uz-Latn: "Telegram", ru: "Телеграмм", en: "Telegram"}
+    type: string
+    length: 80
+    optional: true
+  - name: anydesk
+    synonyms: {uz-Cyrl: "AnyDesk", uz-Latn: "AnyDesk", ru: "AnyDesk", en: "AnyDesk"}
+    type: string
+    length: 50
+    optional: true
+  - name: city
+    synonyms: {uz-Cyrl: "Шаҳар", uz-Latn: "Shahar", ru: "Город", en: "City"}
+    type: string
+    length: 80
+    optional: true
+  - name: district
+    synonyms: {uz-Cyrl: "Туман", uz-Latn: "Tuman", ru: "Район", en: "District"}
+    type: string
+    length: 80
+    optional: true
+  - name: street
+    synonyms: {uz-Cyrl: "Кўча", uz-Latn: "Köcha", ru: "Улица", en: "Street"}
+    type: string
+    length: 120
+    optional: true
+  - name: house
+    synonyms: {uz-Cyrl: "Уй рақами", uz-Latn: "Uy raqami", ru: "Дом", en: "House"}
+    type: string
+    length: 20
+    optional: true
+  - name: apartment
+    synonyms: {uz-Cyrl: "Хонадон", uz-Latn: "Xonadon", ru: "Квартира", en: "Apartment"}
+    type: string
+    length: 20
+    optional: true
+

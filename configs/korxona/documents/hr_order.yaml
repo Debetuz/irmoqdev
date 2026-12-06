@@ -1,0 +1,50 @@
+# Kadr buyrug'i (ishga qabul qilish, boshqa ishga o'tkazish, bo'shatish).
+kind: document
+name: HROrder
+synonyms: {ru: "Кадровый приказ", uz-Cyrl: "Кадр буйруғи", uz-Latn: "Kadr buyruği", en: "HR order"}
+header:
+  - name: employee
+    synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+    type: ref
+    ref: Catalog.Employees
+  - name: operation
+    synonyms: {ru: "Вид приказа", uz-Cyrl: "Буйруқ тури", uz-Latn: "Buyruq turi", en: "Order kind"}
+    type: enum
+    values: [hire, transfer, dismiss]
+    value_synonyms:
+      hire: {ru: "Приём на работу", uz-Cyrl: "Ишга қабул қилиш", uz-Latn: "Ishga qabul qilish", en: "Hire"}
+      transfer: {ru: "Кадровое перемещение", uz-Cyrl: "Лавозим / бўлим ўзгариши", uz-Latn: "Lavozim / bölim özgarishi", en: "Transfer"}
+      dismiss: {ru: "Увольнение", uz-Cyrl: "Ишдан бўшатиш", uz-Latn: "Ishdan böshatish", en: "Dismiss"}
+  - name: department
+    synonyms: {ru: "Подразделение", uz-Cyrl: "Бўлим", uz-Latn: "Bölim", en: "Department"}
+    type: ref
+    ref: Catalog.Departments
+  - name: position
+    synonyms: {ru: "Должность", uz-Cyrl: "Лавозими", uz-Latn: "Lavozimi", en: "Position"}
+    type: string
+    length: 120
+  - name: base_salary
+    synonyms: {ru: "Оклад", uz-Cyrl: "Оклад", uz-Latn: "Oklad", en: "Base salary"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: comment
+    synonyms: {ru: "Основание / комментарий", uz-Cyrl: "Асос / изоҳ", uz-Latn: "Asos / izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "KD-"
+  length: 6
+  period: year
+post_info_registers: [EmployeePositions]
+script_inline: |
+  if decimal(header.base_salary) < decimal("0") { reject("Oklad manfiy bo'lishi mumkin emas") }
+  active := header.operation != "dismiss"
+  records.EmployeePositions.add({
+      employee: header.employee,
+      department: header.department,
+      position: header.position,
+      base_salary: decimal(header.base_salary),
+      is_active: active})

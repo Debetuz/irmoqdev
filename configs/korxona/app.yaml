@@ -1,0 +1,23 @@
+kind: app
+synonyms: {ru: "Корхона - управление бизнесом", uz-Cyrl: "Корхона - бизнесни бошқариш", uz-Latn: "Korxona - biznesni boshqarish", en: "Korxona - business management"}
+home_dashboard: Home
+# "Dastur haqida" oynasi (B44): ishlab chiquvchi, reliz raqami, nashr.
+vendor: FINSOFT XK
+version: "1.1.0"
+migrations:
+  - version: "1.1.0"
+    script: migrations/1_1_0.tengo
+http_allowed_domains: ["cbu.uz", "api.didox.uz"]
+copyright: "© FINSOFT XK, 2026"
+support: "FINSOFT XK, тел. +998 97 747 41 52"
+min_platform: "0.13"   # B51b: shu IRMOQ versiyasidan eskirog'ida ochilmaydi (aniq xabar bilan)
+edition: {ru: "Стандарт", uz-Cyrl: "Стандарт", uz-Latn: "Standart", en: "Standard"}
+# Logotip va dastur belgisi (FINSOFT brendbuki: 00 FINSOFT_logo/README.txt; ranglarni o'zgartirmang).
+logo: assets/finsoft-logo.svg
+icon: assets/finsoft-icon.svg
+exe_icon: assets/finsoft.ico   # B48c: Windows dastur belgisi (irmoq pack .exe ga yozadi)
+# Avtomatik zaxira (IRMOQ 0.5): har kuni, oxirgi 14 ta nusxa baza yonidagi backups/ papkasida.
+backup:
+  enabled: true
+  every: 24h
+  keep_last: 14

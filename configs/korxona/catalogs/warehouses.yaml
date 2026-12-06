@@ -1,0 +1,8 @@
+kind: catalog
+name: Warehouses
+synonyms: {ru: "Склады", uz-Cyrl: "Омборлар", uz-Latn: "Omborlar", en: "Warehouses"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200

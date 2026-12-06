@@ -1,0 +1,23 @@
+# P7 (2026-12-02): Tashkilot bo'yicha qator darajasidagi ruxsat (RLS).
+kind: role
+name: OrgUser
+description: Foydalanuvchi faqat o'z tashkiloti hisob-kitoblari va daromad-xarajatlarini ko'radi
+synonyms: {ru: "Пользователь организации", uz-Cyrl: "Ташкилот фойдаланувчиси", uz-Latn: "Tashkilot foydalanuvchisi", en: "Organization user"}
+permissions:
+  catalogs:
+    Organizations: [read]
+    Counterparties: [read]
+    Contracts: [read]
+    Items: [read]
+  registers:
+    CustomerSettlements: [read]
+    SupplierSettlements: [read]
+    IncomeExpenses: [read]
+row_access:
+  registers:
+    CustomerSettlements:
+      - {field: org, user_attr: org}
+    SupplierSettlements:
+      - {field: org, user_attr: org}
+    IncomeExpenses:
+      - {field: org, user_attr: org}

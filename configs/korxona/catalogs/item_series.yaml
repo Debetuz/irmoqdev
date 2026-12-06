@@ -1,0 +1,18 @@
+# Tovar seriyalari (partiya seriyasi va yaroqlilik muddati — 1C Серии номенклатуры).
+kind: catalog
+name: ItemSeries
+owner: Catalog.Items
+synonyms: {ru: "Серии номенклатуры", uz-Cyrl: "Товар сериялари", uz-Latn: "Tovar seriyalari", en: "Item series"}
+attributes:
+  - name: title
+    synonyms: {ru: "Серия", uz-Cyrl: "Серия", uz-Latn: "Seriya", en: "Series"}
+    type: string
+    length: 100
+  - name: expires_at
+    synonyms: {ru: "Срок годности", uz-Cyrl: "Яроқлилик муддати", uz-Latn: "Yaroqlilik muddati", en: "Expiration date"}
+    type: timestamp
+    optional: true
+  - name: manufacturer_date
+    synonyms: {ru: "Дата производства", uz-Cyrl: "Ишлаб чиқарилган сана", uz-Latn: "Ishlab chiqarilgan sana", en: "Manufacture date"}
+    type: timestamp
+    optional: true

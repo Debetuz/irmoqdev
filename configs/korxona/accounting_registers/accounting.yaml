@@ -1,0 +1,14 @@
+kind: accounting_register
+name: Accounting
+synonyms: {ru: "Журнал проводок (НСБУ РУз)", uz-Cyrl: "Проводкалар журнали", uz-Latn: "Provodkalar jurnali", en: "General ledger"}
+chart: Accounting
+
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+
+totals:
+  enabled: true

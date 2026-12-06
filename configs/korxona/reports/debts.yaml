@@ -1,0 +1,14 @@
+kind: report
+name: Debts
+synonyms: {ru: "Ведомость взаиморасчётов", uz-Cyrl: "Ҳисоб-китоблар қайдномаси", uz-Latn: "Hisob-kitoblar qaydnomasi", en: "Settlements statement"}
+query: |
+  SELECT s.counterparty AS counterparty,
+         CASE WHEN s.amount_balance > 0 THEN s.amount_balance ELSE 0 END AS receivable,
+         CASE WHEN s.amount_balance < 0 THEN 0 - s.amount_balance ELSE 0 END AS payable
+  FROM Register.Settlements.Balance(&Now) AS s
+  WHERE s.amount_balance <> 0
+  ORDER BY s.counterparty.title
+column_synonyms:
+  counterparty: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+  receivable: {ru: "Должен нам", uz-Cyrl: "Бизга қарз", uz-Latn: "Bizga qarz", en: "Owes us"}
+  payable: {ru: "Мы должны", uz-Cyrl: "Биз қарзмиз", uz-Latn: "Biz qarzmiz", en: "We owe"}

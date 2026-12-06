@@ -1,0 +1,125 @@
+# Tovarlarni jamlash / qismlarga ajratish (1C Комплектация запасов).
+kind: document
+name: Assembly
+synonyms: {ru: "Комплектация запасов", uz-Cyrl: "Товарларни жамлаш", uz-Latn: "Tovarlarni jamlash", en: "Stock assembly"}
+section_synonyms:
+  components: {ru: "Комплектующие", uz-Cyrl: "Таркибий қисмлар", uz-Latn: "Tarkibiy qismlar", en: "Components"}
+header:
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: operation
+    synonyms: {ru: "Вид операции", uz-Cyrl: "Амалиёт тури", uz-Latn: "Amaliyot turi", en: "Operation"}
+    type: enum
+    values: [assembly, disassembly]
+    value_synonyms:
+      assembly: {ru: "Комплектация", uz-Cyrl: "Жамлаш", uz-Latn: "Jamlash", en: "Assembly"}
+      disassembly: {ru: "Разукомплектация", uz-Cyrl: "Қисмларга ажратиш", uz-Latn: "Qismlarga ajratish", en: "Disassembly"}
+  - name: item
+    synonyms: {ru: "Комплект", uz-Cyrl: "Жамланма", uz-Latn: "Jamlanma", en: "Kit item"}
+    type: ref
+    ref: Catalog.Items
+  - name: quantity
+    synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+    type: decimal
+    precision: 18
+    scale: 3
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  components:
+    - name: item
+      synonyms: {ru: "Комплектующая", uz-Cyrl: "Таркибий қисм", uz-Latn: "Tarkibiy qism", en: "Component"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: share
+      synonyms: {ru: "Доля стоимости", uz-Cyrl: "Қиймат улуши", uz-Latn: "Qiymat ulushi", en: "Cost share"}
+      type: decimal
+      precision: 18
+      scale: 4
+      optional: true
+numbering:
+  prefix: "KM-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches]
+script_inline: |
+  fifo := import("fifo")
+  zero := decimal("0")
+  kitQty := decimal(header.quantity)
+  if kitQty <= zero { reject("Jamlanma miqdori musbat bo'lishi kerak") }
+  if len(components) == 0 { reject("Tarkibiy qismlar bo'sh bo'lishi mumkin emas") }
+
+  if header.operation == "assembly" {
+      totalCost := zero
+      cache := {}
+      for row in components {
+          if row.item == header.item { reject("Jamlanma o'z tarkibiga kira olmaydi") }
+          q := decimal(row.quantity)
+          if q <= zero { reject("Tarkibiy qism miqdori musbat bo'lishi kerak") }
+          if is_undefined(cache[row.item]) {
+              cache[row.item] = fifo.lots(balances.Batches.list({item: row.item, warehouse: header.warehouse}))
+          }
+          if fifo.available(cache[row.item], zero) < q { reject("Omborda tarkibiy qism yetarli emas") }
+          got := fifo.take(cache[row.item], q, zero)
+          for part in got.parts {
+              movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+                  batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+          }
+          movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: q})
+          totalCost = totalCost + got.cost
+      }
+      movements.Stock.add({movement_kind: "receipt", item: header.item, warehouse: header.warehouse, quantity: kitQty})
+      movements.Batches.add({movement_kind: "receipt", item: header.item, warehouse: header.warehouse,
+          batch_date: period, quantity: kitQty, amount: totalCost})
+  } else {
+      kitLots := fifo.lots(balances.Batches.list({item: header.item, warehouse: header.warehouse}))
+      if fifo.available(kitLots, zero) < kitQty { reject("Omborda jamlanma yetarli emas") }
+      got := fifo.take(kitLots, kitQty, zero)
+      for part in got.parts {
+          movements.Batches.add({movement_kind: "expense", item: header.item, warehouse: header.warehouse,
+              batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+      }
+      movements.Stock.add({movement_kind: "expense", item: header.item, warehouse: header.warehouse, quantity: kitQty})
+
+      // Tannarxni tarkibiy qismlarga ulush (yoki miqdor) bo'yicha taqsimlash
+      totalWeight := zero
+      for row in components {
+          q := decimal(row.quantity)
+          if q <= zero { reject("Tarkibiy qism miqdori musbat bo'lishi kerak") }
+          w := q
+          if !is_undefined(row.share) && row.share != "" && decimal(row.share) > zero {
+              w = decimal(row.share)
+          }
+          totalWeight = totalWeight + w
+      }
+      leftCost := got.cost
+      n := len(components)
+      for i := 0; i < n; i++ {
+          row := components[i]
+          q := decimal(row.quantity)
+          w := q
+          if !is_undefined(row.share) && row.share != "" && decimal(row.share) > zero {
+              w = decimal(row.share)
+          }
+          partCost := leftCost
+          if i < n - 1 {
+              partCost = (got.cost * w / totalWeight).round(2)
+              leftCost = leftCost - partCost
+          }
+          movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: q})
+          movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+              batch_date: period, quantity: q, amount: partCost})
+      }
+  }

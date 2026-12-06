@@ -1,0 +1,13 @@
+kind: report
+name: CashFlowStatement
+synonyms: {ru: "Отчёт о движении денежных средств", uz-Cyrl: "Пул оқими ҳисоботи", uz-Latn: "Pul oqimi hisoboti", en: "Cash flow statement"}
+query: |
+  SELECT cf.flow_item.title AS item_name,
+         SUM(cf.amount) AS total_amount
+  FROM Register.CashFlow AS cf
+  WHERE cf.period >= &BeginOfPeriod AND cf.period <= &EndOfPeriod
+  GROUP BY cf.flow_item.title
+  ORDER BY cf.flow_item.title
+column_synonyms:
+  item_name: {ru: "Статья ДДС", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Cash flow item"}
+  total_amount: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}

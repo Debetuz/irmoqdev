@@ -1,0 +1,48 @@
+# Server arendasi xarajati (7+ server x 700 000 so'm).
+kind: document
+name: ServerExpense
+synonyms: {ru: "Расход на аренду серверов", uz-Cyrl: "Сервер аренда харажати", uz-Latn: "Server arenda xarajati", en: "Server rental expense"}
+section_synonyms:
+  rows: {ru: "Серверы", uz-Cyrl: "Серверлар", uz-Latn: "Serverlar", en: "Servers"}
+header:
+  - name: company
+    synonyms: {ru: "Организация (плательщик)", uz-Cyrl: "Корхона", uz-Latn: "Korxona", en: "Company"}
+    type: ref
+    ref: Catalog.Companies
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: server
+      synonyms: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+      type: ref
+      ref: Catalog.Servers
+    - name: amount
+      synonyms: {ru: "Сумма аренды (UZS)", uz-Cyrl: "Аренда суммаси (сўм)", uz-Latn: "Arenda summasi (söm)", en: "Rental cost"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "SX-"
+  length: 6
+  period: year
+post_registers: [Cash, HostingPnL]
+script_inline: |
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Serverlar ro'yxati bo'sh") }
+  total := zero
+  for row in rows {
+      amt := decimal(row.amount)
+      if amt <= zero { reject("Arenda summasi musbat bo'lishi kerak") }
+      total = total + amt
+      movements.HostingPnL.add({movement_kind: "receipt", server: row.server, database: "", revenue: zero, cost: amt})
+  }
+  movements.Cash.add({movement_kind: "expense", company: header.company, cash_account: header.cash_account, amount: total})

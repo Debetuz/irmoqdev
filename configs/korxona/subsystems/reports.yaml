@@ -1,0 +1,19 @@
+kind: subsystem
+name: Reports
+synonyms: {ru: "Отчёты", uz-Cyrl: "Ҳисоботлар", uz-Latn: "Hisobotlar", en: "Reports"}
+icon: chart
+order: 50
+dashboard: Home
+groups:
+  - name: indicators
+    synonyms: {ru: "Показатели", uz-Cyrl: "Кўрсаткичлар", uz-Latn: "Körsatkiçlar", en: "Indicators"}
+    items: [Report.KpiRevenueMonth, Report.KpiProfitMonth, Report.KpiMarginMonth, Report.KpiRevenue, Report.KpiGrossProfit, Report.KpiCash, Report.KpiStockValue, Report.KpiReceivables, Report.KpiPayables]
+  - name: sales
+    synonyms: {ru: "Продажи", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sales"}
+    items: [Report.SalesByMonth, Report.ProfitByItem, Report.ProfitByCustomer, Report.TopCustomers]
+  - name: money
+    synonyms: {ru: "Деньги и расчёты", uz-Cyrl: "Пул ва ҳисоб-китоб", uz-Latn: "Pul va hisob-kitob", en: "Money and settlements"}
+    items: [Report.Debts, Report.CashFlowByItem, Report.VatByMonth]
+  - name: stock
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    items: [Report.StockByItem]

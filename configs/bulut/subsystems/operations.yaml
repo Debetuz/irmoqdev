@@ -1,0 +1,13 @@
+kind: subsystem
+name: Operations
+synonyms: {uz-Cyrl: "Операциялар", uz-Latn: "Operatsiyalar", ru: "Операции", en: "Operations"}
+icon: document
+order: 10
+dashboard: Home
+groups:
+  - name: subscriptions
+    synonyms: {uz-Cyrl: "Обуналар", uz-Latn: "Obunalar", ru: "Подписки", en: "Subscriptions"}
+    items: [Document.Subscription, InformationRegister.Subscriptions]
+  - name: servers
+    synonyms: {uz-Cyrl: "Серверлар ва мониторинг", uz-Latn: "Serverlar va monitoring", ru: "Серверы и мониторинг", en: "Servers & Monitoring"}
+    items: [Document.ServerExpense, Document.ServerCheck, InformationRegister.ServerMetrics, Register.ServerCosts]

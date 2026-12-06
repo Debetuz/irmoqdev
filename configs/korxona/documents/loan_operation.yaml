@@ -1,0 +1,68 @@
+# Kredit va qarzlar bo'yicha operatsiya (olish, asosiy qarz to'lash, foiz hisoblash/to'lash).
+kind: document
+name: LoanOperation
+synonyms: {ru: "Операция по кредиту / займу", uz-Cyrl: "Кредит / қарз амалиёти", uz-Latn: "Kredit / qarz amaliyoti", en: "Loan operation"}
+header:
+  - name: loan_contract
+    synonyms: {ru: "Договор кредита", uz-Cyrl: "Кредит шартномаси", uz-Latn: "Kredit shartnomasi", en: "Loan contract"}
+    type: ref
+    ref: Catalog.LoanContracts
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+    default_constant: main_cash_account
+  - name: flow_item
+    synonyms: {ru: "Статья ДДС", uz-Cyrl: "Пул оқими моддаси", uz-Latn: "Pul oqimi moddasi", en: "Cash flow item"}
+    type: ref
+    ref: Catalog.CashFlowItems
+  - name: operation
+    synonyms: {ru: "Вид операции", uz-Cyrl: "Амалиёт тури", uz-Latn: "Amaliyot turi", en: "Operation"}
+    type: enum
+    values: [receive, repay_principal, accrue_interest, pay_interest]
+    value_synonyms:
+      receive: {ru: "Получение кредита", uz-Cyrl: "Кредит олиш", uz-Latn: "Kredit olish", en: "Receive loan"}
+      repay_principal: {ru: "Погашение основного долга", uz-Cyrl: "Асосий қарзни сўндириш", uz-Latn: "Asosiy qarzni söndirish", en: "Repay principal"}
+      accrue_interest: {ru: "Начисление процентов", uz-Cyrl: "Фоиз ҳисоблаш", uz-Latn: "Foiz hisoblash", en: "Accrue interest"}
+      pay_interest: {ru: "Уплата процентов", uz-Cyrl: "Фоиз тўлаш", uz-Latn: "Foiz tölash", en: "Pay interest"}
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "KR-"
+  length: 6
+  period: year
+post_registers: [Loans, Cash, CashFlow]
+script_inline: |
+  zero := decimal("0")
+  amt := decimal(header.amount)
+  if amt <= zero { reject("Summa musbat bo'lishi kerak") }
+  rows := query.run("SELECT l.counterparty AS cp FROM Catalog.LoanContracts AS l WHERE l.id = &Id", {Id: header.loan_contract})
+  if len(rows) != 1 { reject("Kredit shartnomasi topilmadi") }
+  cp := rows[0].cp
+  if header.operation == "receive" {
+      movements.Loans.add({movement_kind: "receipt", loan_contract: header.loan_contract, principal: amt, interest: zero})
+      movements.Cash.add({movement_kind: "receipt", cash_account: header.cash_account, amount: amt})
+      movements.CashFlow.add({movement_kind: "receipt", cash_account: header.cash_account,
+          flow_item: header.flow_item, counterparty: cp, amount: amt})
+  } else if header.operation == "repay_principal" {
+      movements.Loans.add({movement_kind: "expense", loan_contract: header.loan_contract, principal: amt, interest: zero})
+      movements.Cash.add({movement_kind: "expense", cash_account: header.cash_account, amount: amt})
+      movements.CashFlow.add({movement_kind: "expense", cash_account: header.cash_account,
+          flow_item: header.flow_item, counterparty: cp, amount: amt})
+  } else if header.operation == "accrue_interest" {
+      movements.Loans.add({movement_kind: "receipt", loan_contract: header.loan_contract, principal: zero, interest: amt})
+  } else {
+      movements.Loans.add({movement_kind: "expense", loan_contract: header.loan_contract, principal: zero, interest: amt})
+      movements.Cash.add({movement_kind: "expense", cash_account: header.cash_account, amount: amt})
+      movements.CashFlow.add({movement_kind: "expense", cash_account: header.cash_account,
+          flow_item: header.flow_item, counterparty: cp, amount: amt})
+  }

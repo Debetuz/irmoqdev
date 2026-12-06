@@ -1,0 +1,47 @@
+kind: catalog
+name: Counterparties
+synonyms: {ru: "Контрагенты", uz-Cyrl: "Контрагентлар", uz-Latn: "Kontragentlar", en: "Counterparties"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
+    type: string
+    length: 20
+    optional: true
+    # B61: korxona (yuridik shaxs) STIR'i (ИНН) - 9 raqam; jismoniy shaxs uchun alohida `pinfl`.
+    pattern: "^([0-9]{9})?$"
+    pattern_message: {ru: "ИНН - 9 цифр", uz-Cyrl: "СТИР - 9 рақам", uz-Latn: "STIR - 9 raqam", en: "TIN: 9 digits"}
+  - name: pinfl
+    id: cp-pinfl
+    synonyms: {ru: "ПИНФЛ", uz-Cyrl: "ЖШШИР", uz-Latn: "JŞŞIR", en: "Personal ID (PINFL)"}
+    type: string
+    length: 14
+    optional: true
+    # Jismoniy shaxsning shaxsiy identifikatsiya raqami (ЖШШИР / ПИНФЛ) - 14 raqam.
+    pattern: "^([0-9]{14})?$"
+    pattern_message: {ru: "ПИНФЛ - 14 цифр", uz-Cyrl: "ЖШШИР - 14 рақам", uz-Latn: "JŞŞIR - 14 raqam", en: "PINFL: 14 digits"}
+  - name: phone
+    id: cp-phone
+    synonyms: {ru: "Телефон", uz-Cyrl: "Телефон", uz-Latn: "Telefon", en: "Phone"}
+    type: string
+    length: 50
+    optional: true
+  - name: address
+    id: cp-address
+    synonyms: {ru: "Адрес", uz-Cyrl: "Манзил", uz-Latn: "Manzil", en: "Address"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+# Ноёблик (IRMOQ 0.12+, B66): бир ИНН ёки ПИНФЛ икки контрагентда бўлмайди; бўш қиймат такрорланиши мумкин.
+indexes:
+  - {fields: [tin], unique: true}
+  - {fields: [pinfl], unique: true}
+order_by: [title]
+form:
+  groups:
+    - {title: "", fields: [title, tin, pinfl], columns: 2}
+    - {title: "", fields: [phone, address], columns: 1, page: "Контакты"}

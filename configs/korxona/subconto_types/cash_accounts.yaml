@@ -1,0 +1,3 @@
+kind: subconto_type
+name: CashAccounts
+allowed_refs: [Catalog.CashAccounts]

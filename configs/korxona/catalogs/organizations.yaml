@@ -1,0 +1,24 @@
+# Tashkilotlar (ko'p tashkilotli hisob uchun — 1C Организации).
+kind: catalog
+name: Organizations
+synonyms: {ru: "Организации", uz-Cyrl: "Ташкилотлар", uz-Latn: "Tashkilotlar", en: "Organizations"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: tin
+    synonyms: {ru: "ИНН (СТИР)", uz-Cyrl: "СТИР (ИНН)", uz-Latn: "STIR (INN)", en: "TIN"}
+    type: string
+    length: 9
+    optional: true
+  - name: director
+    synonyms: {ru: "Руководитель", uz-Cyrl: "Раҳбар", uz-Latn: "Rahbar", en: "Director"}
+    type: string
+    length: 150
+    optional: true
+  - name: chief_accountant
+    synonyms: {ru: "Главный бухгалтер", uz-Cyrl: "Бош ҳисобчи", uz-Latn: "Bosh hisobchi", en: "Chief accountant"}
+    type: string
+    length: 150
+    optional: true

@@ -1,0 +1,3 @@
+kind: subconto_type
+name: Employees
+allowed_refs: [Catalog.Employees]

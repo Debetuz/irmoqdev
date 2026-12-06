@@ -1,0 +1,24 @@
+# Asosiy vositalar va NMA qoldig'i (boshlang'ich qiymat va jamg'arilgan eskirish).
+kind: register
+name: FixedAssetBalances
+synonyms: {ru: "Стоимость и износ ОС/НМА", uz-Cyrl: "АВ ва НМА қиймати ва эскириши", uz-Latn: "AV va NMA qiymati va eskirishi", en: "Fixed asset balances"}
+type: balance
+dimensions:
+  - name: asset
+    synonyms: {ru: "Объект ОС / НМА", uz-Cyrl: "АВ / НМА объекти", uz-Latn: "AV / NMA obyekti", en: "Asset"}
+    type: ref
+    ref: Catalog.FixedAssets
+lock_order: [asset]
+totals:
+  enabled: true
+resources:
+  - name: initial_cost
+    synonyms: {ru: "Первоначальная стоимость", uz-Cyrl: "Бошланғич қиймат", uz-Latn: "Boshlang'ich qiymat", en: "Initial cost"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: accumulated_dep
+    synonyms: {ru: "Накопленный износ", uz-Cyrl: "Жамғарилган эскириш", uz-Latn: "Jamg'arilgan eskirish", en: "Accumulated depreciation"}
+    type: decimal
+    precision: 18
+    scale: 2

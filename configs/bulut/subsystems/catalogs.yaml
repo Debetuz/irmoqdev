@@ -1,0 +1,9 @@
+kind: subsystem
+name: Catalogs
+synonyms: {uz-Cyrl: "Справочник", uz-Latn: "Spravochnik", ru: "Справочники", en: "Catalogs"}
+icon: book
+order: 20
+groups:
+  - name: main
+    synonyms: {uz-Cyrl: "Асосий маълумотномалар", uz-Latn: "Asosiy ma'lumotnomalar", ru: "Основные справочники", en: "Master Data"}
+    items: [Catalog.Clients, Catalog.Clouds, Catalog.Servers]

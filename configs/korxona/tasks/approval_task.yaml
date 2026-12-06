@@ -1,0 +1,25 @@
+# Tasdiqlash va CRM vazifasi (F2.6 / F8.3).
+kind: task
+name: ApprovalTask
+synonyms: {ru: "Задача согласования", uz-Cyrl: "Тасдиқлаш вазифаси", uz-Latn: "Tasdiqlash vazifasi", en: "Approval task"}
+header:
+  - name: assignee_role
+    synonyms: {ru: "Исполнитель (роль)", uz-Cyrl: "Бажарувчи (рол)", uz-Latn: "Bajaruvchi (rol)", en: "Assignee role"}
+    type: string
+    length: 50
+  - name: title
+    synonyms: {ru: "Суть задачи", uz-Cyrl: "Вазифа мазмуни", uz-Latn: "Vazifa mazmuni", en: "Task title"}
+    type: string
+    length: 250
+  - name: payment_request
+    synonyms: {ru: "Заявка на оплату", uz-Cyrl: "Тўлов сўрови", uz-Latn: "Tölov sörovi", en: "Payment request"}
+    type: ref
+    ref: Document.PaymentRequest
+    optional: true
+  - name: due_date
+    synonyms: {ru: "Срок", uz-Cyrl: "Муддат", uz-Latn: "Muddat", en: "Due date"}
+    type: timestamp
+  - name: priority
+    synonyms: {ru: "Приоритет", uz-Cyrl: "Устуворлик", uz-Latn: "Ustuvorlik", en: "Priority"}
+    type: enum
+    values: [low, medium, high]

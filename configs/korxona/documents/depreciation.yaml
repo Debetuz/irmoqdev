@@ -1,0 +1,62 @@
+# Oylik amortizatsiya hisoblash (BHMS 5 va BHMS 7 — to'g'ri chiziqli usul).
+kind: document
+name: Depreciation
+synonyms: {ru: "Амортизация ОС / НМА", uz-Cyrl: "Амортизация ҳисоблаш", uz-Latn: "Amortizatsiya hisoblash", en: "Depreciation"}
+section_synonyms:
+  rows: {ru: "Основные средства и НМА", uz-Cyrl: "АВ ва НМА рўйхати", uz-Latn: "AV va NMA röyxati", en: "Assets"}
+header:
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: asset
+      synonyms: {ru: "Объект ОС / НМА", uz-Cyrl: "АВ / НМА объекти", uz-Latn: "AV / NMA obyekti", en: "Asset"}
+      type: ref
+      ref: Catalog.FixedAssets
+    - name: amount
+      synonyms: {ru: "Сумма амортизации (0 = авто)", uz-Cyrl: "Амортизация суммаси (0 = авто)", uz-Latn: "Amortizatsiya summasi (0 = avto)", en: "Amount (0 = auto)"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "AMR-"
+  length: 6
+  period: year
+post_registers: [FixedAssetBalances]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  for row in rows {
+      info := query.run("SELECT a.asset_kind AS kind, a.useful_life_months AS life, a.liquidation_value AS liq FROM Catalog.FixedAssets AS a WHERE a.id = &Id", {Id: row.asset})
+      if len(info) != 1 { reject("AV / NMA obyekti topilmadi") }
+      bal := balances.FixedAssetBalances.get({asset: row.asset}, period)
+      netBook := bal.initial_cost - bal.accumulated_dep
+      liq := zero
+      if !is_undefined(info[0].liq) && info[0].liq != "" { liq = decimal(info[0].liq) }
+      remaining := netBook - liq
+      if remaining <= zero { continue }
+
+      dep := zero
+      if !is_undefined(row.amount) && row.amount != "" && decimal(row.amount) > zero {
+          dep = decimal(row.amount)
+      } else {
+          life := decimal(info[0].life)
+          if life <= zero { reject("Foydali xizmat muddati musbat bo'lishi kerak") }
+          dep = ((bal.initial_cost - liq) / life).round(2)
+      }
+      if dep > remaining { dep = remaining }
+      if dep <= zero { continue }
+
+      movements.FixedAssetBalances.add({movement_kind: "receipt", asset: row.asset, initial_cost: zero, accumulated_dep: dep})
+      accCt := "acc_0210"
+      if info[0].kind == "intangible" { accCt = "acc_0510" }
+      entries.Accounting.add({
+          debit: "acc_9420",
+          credit: accCt, subconto_ct: {FixedAssets: row.asset},
+          amount: dep})
+  }

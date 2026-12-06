@@ -1,0 +1,17 @@
+# Narx turlari (ulgurji, chakana, VIP — 1C Виды цен).
+kind: catalog
+name: PriceTypes
+synonyms: {ru: "Виды цен", uz-Cyrl: "Нарх турлари", uz-Latn: "Narx turlari", en: "Price types"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 120
+  - name: currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    type: ref
+    ref: Catalog.Currencies
+    optional: true
+  - name: vat_included
+    synonyms: {ru: "Цена включает НДС", uz-Cyrl: "Нарх ҚҚСни ўз ичига олади", uz-Latn: "Narx QQSni öz ichiga oladi", en: "VAT included"}
+    type: bool

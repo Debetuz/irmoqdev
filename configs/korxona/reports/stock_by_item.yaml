@@ -1,0 +1,9 @@
+kind: report
+name: StockByItem
+synonyms: {ru: "Остатки товаров", uz-Cyrl: "Товар қолдиқлари", uz-Latn: "Tovar qoldiqlari", en: "Stock by item"}
+source: Register.Stock
+columns: [item, quantity]
+group_by: [item]
+totals: [quantity]
+sort: [{field: item}]
+chart: {type: bar, label: item, value: quantity}

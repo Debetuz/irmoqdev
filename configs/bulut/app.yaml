@@ -1,0 +1,15 @@
+kind: app
+synonyms:
+  uz-Cyrl: "Булут 1С — Аренда ва Обуна"
+  uz-Latn: "Bulut 1C — Arenda va Obuna"
+  ru: "Булут 1С — Аренда и Подписки"
+  en: "Bulut 1C — Cloud Rental & Subscriptions"
+home_dashboard: Home
+vendor: FINSOFT XK
+version: "1.0.0"
+copyright: "© FINSOFT XK, 2026"
+min_platform: "0.13"
+backup:
+  enabled: true
+  every: 24h
+  keep_last: 14

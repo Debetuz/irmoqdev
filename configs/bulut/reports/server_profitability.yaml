@@ -1,0 +1,17 @@
+kind: report
+name: ServerProfitability
+synonyms: {uz-Cyrl: "Серверлар рентабеллиги", uz-Latn: "Serverlar rentabelligi", ru: "Рентабельность серверов", en: "Server Profitability"}
+query: |
+  SELECT s.cloud.server.title AS server_name,
+         COUNT(s.cloud) AS db_count,
+         SUM(s.monthly_rate) AS mrr,
+         s.cloud.server.monthly_cost AS server_cost
+  FROM InfoRegister.Subscriptions.SliceLast(&Now) AS s
+  WHERE s.end_date >= &Now
+  GROUP BY s.cloud.server.title, s.cloud.server.monthly_cost
+  ORDER BY s.cloud.server.title
+column_synonyms:
+  server_name: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+  db_count: {uz-Cyrl: "Актив базалар", uz-Latn: "Aktiv bazalar", ru: "Активных баз", en: "Active DBs"}
+  mrr: {uz-Cyrl: "Ойлик даромад (MRR)", uz-Latn: "Oylik daromad (MRR)", ru: "Доход/мес (MRR)", en: "MRR"}
+  server_cost: {uz-Cyrl: "Сервер арендаси", uz-Latn: "Server arendasi", ru: "Аренда сервера", en: "Server cost"}

@@ -1,0 +1,81 @@
+# Avans hisoboti (1C Авансовый отчет): hisobdor shaxsga berilgan pul va xarid/xarajat hisoboti.
+kind: document
+name: AdvanceReport
+synonyms: {ru: "Авансовый отчет", uz-Cyrl: "Аванс ҳисоботи", uz-Latn: "Avans hisoboti", en: "Advance report"}
+section_synonyms:
+  rows: {ru: "Товары и расходы", uz-Cyrl: "Товар ва харажатлар", uz-Latn: "Tovar va xarajatlar", en: "Items and expenses"}
+header:
+  - name: employee
+    synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+    type: ref
+    ref: Catalog.Employees
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: advance_given
+    synonyms: {ru: "Выдано под отчет (если сразу)", uz-Cyrl: "Берилган аванс", uz-Latn: "Berilgan avans", en: "Advance issued"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура / Услуга", uz-Cyrl: "Товар / Хизмат", uz-Latn: "Tovar / Xizmat", en: "Item / Service"}
+      type: ref
+      ref: Catalog.Items
+      optional: true
+    - name: description
+      synonyms: {ru: "Содержание расхода", uz-Cyrl: "Харажат мазмуни", uz-Latn: "Xarajat mazmuni", en: "Description"}
+      type: string
+      length: 250
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+      optional: true
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "AH-"
+  length: 6
+  period: year
+post_registers: [EmployeeAdvances, Stock, Batches]
+script_inline: |
+  zero := decimal("0")
+  if !is_undefined(header.advance_given) && header.advance_given != "" {
+      adv := decimal(header.advance_given)
+      if adv > zero {
+          movements.EmployeeAdvances.add({movement_kind: "receipt", employee: header.employee, amount: adv})
+      }
+  }
+  totalSpent := zero
+  for row in rows {
+      amt := decimal(row.amount)
+      if amt <= zero { reject("Xarajat summasi musbat bo'lishi kerak") }
+      totalSpent = totalSpent + amt
+      if !is_undefined(row.item) && row.item != "" {
+          qty := decimal("1")
+          if !is_undefined(row.quantity) && row.quantity != "" && decimal(row.quantity) > zero {
+              qty = decimal(row.quantity)
+          }
+          movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: qty})
+          movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+              batch_date: period, quantity: qty, amount: amt})
+      }
+  }
+  if totalSpent > zero {
+      movements.EmployeeAdvances.add({movement_kind: "expense", employee: header.employee, amount: totalSpent})
+  }

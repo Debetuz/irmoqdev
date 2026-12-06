@@ -1,0 +1,64 @@
+# Ishbay naryad (1C Сдельный наряд): ishlab chiqarish xodimlariga ishbay haq hisoblash.
+kind: document
+name: PieceworkOrder
+synonyms: {ru: "Сдельный наряд", uz-Cyrl: "Ишбай наряд", uz-Latn: "Ishbay naryad", en: "Piecework order"}
+section_synonyms:
+  rows: {ru: "Выполненные работы", uz-Cyrl: "Бажарилган ишлар", uz-Latn: "Bajarilgan ishlar", en: "Completed work"}
+header:
+  - name: department
+    synonyms: {ru: "Цех / Подразделение", uz-Cyrl: "Цех / Бўлим", uz-Latn: "Tsex / Bölim", en: "Department"}
+    type: ref
+    ref: Catalog.Departments
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: employee
+      synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+      type: ref
+      ref: Catalog.Employees
+    - name: item
+      synonyms: {ru: "Продукция / Работа", uz-Cyrl: "Маҳсулот / Иш", uz-Latn: "Mahsulot / Ish", en: "Product / Work"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: rate
+      synonyms: {ru: "Расценка", uz-Cyrl: "Тариф (нарх)", uz-Latn: "Tarif (narx)", en: "Piece rate"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "IN-"
+  length: 6
+  period: year
+post_registers: [PayrollBalance]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  hundred := decimal("100")
+  if len(rows) == 0 { reject("Ishlar ro'yxati bo'sh") }
+  for row in rows {
+      q := decimal(row.quantity)
+      r := decimal(row.rate)
+      if q <= zero || r <= zero { reject("Miqdor va tarif musbat bo'lishi kerak") }
+      gross := (q * r).round(2)
+      ndflTotal := (gross * decimal("12") / hundred).round(2)
+      inps := (gross * decimal("0.1") / hundred).round(2)
+      ndflBudget := ndflTotal - inps
+      net := gross - ndflTotal
+      socialTax := (gross * decimal("12") / hundred).round(2)
+
+      movements.PayrollBalance.add({movement_kind: "receipt", employee: row.employee, net_payable: net})
+      entries.Accounting.add({debit: "acc_2010", credit: "acc_6710", subconto_ct: {Employees: row.employee}, amount: gross})
+      entries.Accounting.add({debit: "acc_6710", subconto_dt: {Employees: row.employee}, credit: "acc_6410", amount: ndflBudget})
+      entries.Accounting.add({debit: "acc_6710", subconto_dt: {Employees: row.employee}, credit: "acc_6520", amount: inps})
+      entries.Accounting.add({debit: "acc_2010", credit: "acc_6520", amount: socialTax})
+  }

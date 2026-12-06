@@ -1,0 +1,5 @@
+// P9 (2026-12-02): Korxona 1.1.0 ma'lumot migratsiyasi — asosiy tashkilotni yaratish.
+orgID := migrate.ensure_catalog("Organizations", "title", "Asosiy tashkilot")
+migrate.fill_null("Register.CustomerSettlements", "org", orgID)
+migrate.fill_null("Register.SupplierSettlements", "org", orgID)
+migrate.fill_null("Register.IncomeExpenses", "org", orgID)

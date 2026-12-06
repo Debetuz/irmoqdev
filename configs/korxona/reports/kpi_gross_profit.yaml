@@ -1,0 +1,6 @@
+kind: report
+name: KpiGrossProfit
+synonyms: {ru: "Валовая прибыль, итого", uz-Cyrl: "Ялпи фойда, жами", uz-Latn: "Yalpi foyda, jami", en: "Gross profit, total"}
+query: |
+  SELECT COALESCE(SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue - g.cost ELSE g.cost - g.revenue END), 0) AS total
+  FROM Register.GrossProfit AS g

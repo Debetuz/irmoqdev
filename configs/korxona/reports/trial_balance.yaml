@@ -1,0 +1,11 @@
+kind: report
+name: TrialBalance
+synonyms: {ru: "Обороты по дебету счетов (БҲМС 21)", uz-Cyrl: "Ҳисоблар айланмаси (БҲМС 21)", uz-Latn: "Hisoblar aylanmasi (BHMS 21)", en: "Account debit turnovers"}
+title: "Ҳисоблар айланмаси (БҲМС 21)"
+source: AccountingRegister.Accounting
+group_by: [debit_account]
+totals: [amount]
+chart:
+  type: bar
+  label: debit_account
+  value: amount

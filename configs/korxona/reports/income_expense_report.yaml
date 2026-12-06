@@ -1,0 +1,17 @@
+kind: report
+name: IncomeExpenseReport
+synonyms: {ru: "Доходы и расходы", uz-Cyrl: "Даромад ва харажатлар", uz-Latn: "Daromad va xarajatlar", en: "Income and expenses"}
+query: |
+  SELECT ie.org.title AS org_name,
+         ie.item_ie.title AS item_name,
+         SUM(ie.income) AS total_income,
+         SUM(ie.expense) AS total_expense
+  FROM Register.IncomeExpenses AS ie
+  WHERE ie.period >= &BeginOfPeriod AND ie.period <= &EndOfPeriod
+  GROUP BY ie.org.title, ie.item_ie.title
+  ORDER BY ie.org.title, ie.item_ie.title
+column_synonyms:
+  org_name: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+  item_name: {ru: "Статья", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Item"}
+  total_income: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Income"}
+  total_expense: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}

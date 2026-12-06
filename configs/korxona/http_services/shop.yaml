@@ -1,0 +1,55 @@
+kind: http_service
+name: Shop
+synonyms: {ru: "Интернет-магазин", uz-Cyrl: "Интернет-дўкон", uz-Latn: "Internet-dökon", en: "Online shop"}
+# Sayt yoki Telegram bot uchun: /hs/Shop/...
+# Kirish: API token (Authorization: Bearer irmq_...), rolda http_services: {Shop: [run]}.
+handlers:
+  # Tovar qoldig'i SKU bo'yicha (barcha omborlar): GET /hs/Shop/stock/D-001
+  - method: GET
+    path: stock/{sku}
+    script_inline: |
+      items := query.run("SELECT i.id AS id, i.title AS title FROM Catalog.Items AS i WHERE i.sku = &Sku AND i.deleted = FALSE", {Sku: request.params.sku})
+      if len(items) == 0 {
+        respond(404, {"error": "tovar topilmadi", sku: request.params.sku})
+      } else {
+        bal := query.run("SELECT SUM(s.quantity_balance) AS q FROM Register.Stock.Balance(NULL) AS s WHERE s.item = &Item", {Item: items[0].id})
+        q := decimal("0")
+        if len(bal) > 0 && bal[0].q != undefined {
+          q = bal[0].q
+        }
+        respond(200, {sku: request.params.sku, title: items[0].title, quantity: q})
+      }
+
+  # Buyurtma qabul qilish: POST /hs/Shop/orders
+  # {"customer_tin": "123456789" (korxona STIR) yoki 14 raqamli JŞŞIR (jismoniy shaxs), "comment": "...", "rows": [{"sku": "D-001", "quantity": "2", "price": "15000.00"}]}
+  # Buyurtma "Yangi" holatida, o'tkazilmagan holda yaratiladi (menejer tekshirib o'tkazadi).
+  - method: POST
+    path: orders
+    script_inline: |
+      body := request.body
+      if body == undefined || body.rows == undefined || len(body.rows) == 0 {
+        reject("rows bo'sh")
+      }
+      cus := query.run("SELECT c.id AS id FROM Catalog.Counterparties AS c WHERE (c.tin = &Tin OR c.pinfl = &Tin) AND c.deleted = FALSE", {Tin: body.customer_tin})
+      if len(cus) == 0 {
+        reject("xaridor topilmadi (customer_tin): " + body.customer_tin)
+      }
+      rows := []
+      for r in body.rows {
+        it := query.run("SELECT i.id AS id FROM Catalog.Items AS i WHERE i.sku = &Sku AND i.deleted = FALSE", {Sku: r.sku})
+        if len(it) == 0 {
+          reject("tovar topilmadi: " + r.sku)
+        }
+        qty := decimal(r.quantity)
+        price := decimal(r.price)
+        rows = append(rows, {item: it[0].id, quantity: qty, price: price, amount: (qty * price).round(2), reserve: decimal("0")})
+      }
+      comment := body.comment
+      if comment == undefined {
+        comment = ""
+      }
+      documents.CustomerOrder.add({
+        header: {customer: cus[0].id, warehouse: constants.main_warehouse, comment: comment},
+        sections: {rows: rows}
+      })
+      respond(201, {accepted: len(rows)})

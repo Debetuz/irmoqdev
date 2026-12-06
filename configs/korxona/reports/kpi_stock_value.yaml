@@ -1,0 +1,6 @@
+kind: report
+name: KpiStockValue
+synonyms: {ru: "Стоимость склада", uz-Cyrl: "Омбор қиймати", uz-Latn: "Ombor qiymati", en: "Stock value"}
+query: |
+  SELECT COALESCE(SUM(b.amount_balance), 0) AS total
+  FROM Register.Batches.Balance(NULL) AS b

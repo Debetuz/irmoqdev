@@ -1,0 +1,9 @@
+# Faoliyat yo'nalishlari (1C Направления деятельности).
+kind: catalog
+name: BusinessLines
+synonyms: {ru: "Направления деятельности", uz-Cyrl: "Фаолият йўналишлари", uz-Latn: "Faoliyat yönalishlari", en: "Business lines"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 150

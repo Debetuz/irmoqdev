@@ -1,0 +1,9 @@
+# Bo'limlar (tashkilot tuzilmasi).
+kind: catalog
+name: Departments
+synonyms: {ru: "Подразделения", uz-Cyrl: "Бўлимлар", uz-Latn: "Bölimlar", en: "Departments"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 150

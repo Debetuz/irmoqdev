@@ -1,0 +1,19 @@
+# Bonus ballari qoldig'i.
+kind: register
+name: Bonuses
+synonyms: {ru: "Бонусные баллы", uz-Cyrl: "Бонус баллари", uz-Latn: "Bonus ballari", en: "Loyalty bonuses"}
+type: balance
+dimensions:
+  - name: card
+    synonyms: {ru: "Карта", uz-Cyrl: "Карта", uz-Latn: "Karta", en: "Loyalty card"}
+    type: ref
+    ref: Catalog.LoyaltyCards
+lock_order: [card]
+totals:
+  enabled: true
+resources:
+  - name: points
+    synonyms: {ru: "Баллы", uz-Cyrl: "Баллар", uz-Latn: "Ballar", en: "Points"}
+    type: decimal
+    precision: 18
+    scale: 2

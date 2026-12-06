@@ -1,0 +1,53 @@
+# To'lov so'rovi (F2.6: tasdiqlash marshruti va to'lov kalendari uchun — 1C Заявка на расход денег).
+kind: document
+name: PaymentRequest
+synonyms: {ru: "Заявка на расходование ДС", uz-Cyrl: "Тўлов сўрови", uz-Latn: "Tölov sörovi", en: "Payment request"}
+header:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_org
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+    default_constant: main_cash_account
+  - name: counterparty
+    synonyms: {ru: "Получатель", uz-Cyrl: "Олувчи", uz-Latn: "Oluvchi", en: "Recipient"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: due_date
+    synonyms: {ru: "Желаемая дата оплаты", uz-Cyrl: "Тўлов санаси", uz-Latn: "Tölov sanasi", en: "Due date"}
+    type: timestamp
+  - name: approval_status
+    synonyms: {ru: "Статус согласования", uz-Cyrl: "Тасдиқлаш ҳолати", uz-Latn: "Tasdiqlash holati", en: "Approval status"}
+    type: enum
+    values: [pending, approved, rejected]
+    value_synonyms:
+      pending: {ru: "На согласовании", uz-Cyrl: "Кўриб чиқилмоқда", uz-Latn: "Körib chiqilmoqda", en: "Pending"}
+      approved: {ru: "Утверждена", uz-Cyrl: "Тасдиқланди", uz-Latn: "Tasdiqlandi", en: "Approved"}
+      rejected: {ru: "Отклонена", uz-Cyrl: "Рад этилди", uz-Latn: "Rad etildi", en: "Rejected"}
+  - name: purpose
+    synonyms: {ru: "Назначение платежа", uz-Cyrl: "Тўлов мақсади", uz-Latn: "Tölov maqsadi", en: "Purpose"}
+    type: string
+    length: 500
+    multiline: true
+numbering:
+  prefix: "TS-"
+  length: 6
+  period: year
+post_registers: [PaymentCalendar]
+script_inline: |
+  zero := decimal("0")
+  amt := decimal(header.amount)
+  if amt <= zero { reject("Summa musbat bo'lishi kerak") }
+  if header.approval_status == "approved" {
+      movements.PaymentCalendar.add({movement_kind: "receipt", cash_account: header.cash_account,
+          counterparty: header.counterparty, planned_in: zero, planned_out: amt})
+  }

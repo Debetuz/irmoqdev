@@ -1,0 +1,18 @@
+kind: register
+name: Cash
+synonyms: {ru: "Денежные средства", uz-Cyrl: "Пул маблағлари", uz-Latn: "Pul mablağlari", en: "Cash"}
+type: balance
+dimensions:
+  - name: cash_account
+    synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+    type: ref
+    ref: Catalog.CashAccounts
+lock_order: [cash_account]
+totals:
+  enabled: true
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

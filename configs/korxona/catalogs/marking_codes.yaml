@@ -1,0 +1,21 @@
+# Asl Belgisi markirovka kodlari (F7.2: DataMatrix / raqamli markirovka).
+kind: catalog
+name: MarkingCodes
+synonyms: {ru: "Коды маркировки (Asl Belgisi)", uz-Cyrl: "Маркировка кодлари (Асл Белгиси)", uz-Latn: "Markirovka kodlari (Asl Belgisi)", en: "Marking codes"}
+attributes:
+  - name: title
+    synonyms: {ru: "Код маркировки (КИЗ)", uz-Cyrl: "Маркировка коди", uz-Latn: "Markirovka kodi", en: "Marking code"}
+    type: string
+    length: 150
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+  - name: status
+    synonyms: {ru: "Статус", uz-Cyrl: "Ҳолати", uz-Latn: "Holati", en: "Status"}
+    type: enum
+    values: [in_stock, sold, written_off]
+    value_synonyms:
+      in_stock: {ru: "В обороте (на складе)", uz-Cyrl: "Омборда", uz-Latn: "Omborda", en: "In stock"}
+      sold: {ru: "Выбыл (продан)", uz-Cyrl: "Сотилган", uz-Latn: "Sotilgan", en: "Sold"}
+      written_off: {ru: "Списан", uz-Cyrl: "Ҳисобдан чиқарилган", uz-Latn: "Hisobdan chiqarilgan", en: "Written off"}

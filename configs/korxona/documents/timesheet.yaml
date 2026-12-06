@@ -1,0 +1,51 @@
+# Ish vaqti tabeli (1C Табель учета рабочего времени).
+kind: document
+name: Timesheet
+synonyms: {ru: "Табель рабочего времени", uz-Cyrl: "Иш вақти табели", uz-Latn: "Ish vaqti tabeli", en: "Timesheet"}
+section_synonyms:
+  rows: {ru: "Сотрудники", uz-Cyrl: "Ходимлар", uz-Latn: "Xodimlar", en: "Employees"}
+header:
+  - name: department
+    synonyms: {ru: "Подразделение", uz-Cyrl: "Бўлим", uz-Latn: "Bölim", en: "Department"}
+    type: ref
+    ref: Catalog.Departments
+  - name: month_days
+    synonyms: {ru: "Норма дней", uz-Cyrl: "Ойлик иш кунлари", uz-Latn: "Oylik ish kunlari", en: "Standard days"}
+    type: decimal
+    precision: 5
+    scale: 1
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: employee
+      synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+      type: ref
+      ref: Catalog.Employees
+    - name: worked_days
+      synonyms: {ru: "Отработано дней", uz-Cyrl: "Ишланган кунлар", uz-Latn: "Ishlangan kunlar", en: "Worked days"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: worked_hours
+      synonyms: {ru: "Отработано часов", uz-Cyrl: "Ишланган соатлар", uz-Latn: "Ishlangan soatlar", en: "Worked hours"}
+      type: decimal
+      precision: 7
+      scale: 2
+numbering:
+  prefix: "TB-"
+  length: 6
+  period: year
+post_registers: []
+script_inline: |
+  zero := decimal("0")
+  if decimal(header.month_days) <= zero { reject("Oylik ish kunlari musbat bo'lishi kerak") }
+  for row in rows {
+      if decimal(row.worked_days) < zero || decimal(row.worked_hours) < zero {
+          reject("Ishlangan kun va soat manfiy bo'lishi mumkin emas")
+      }
+  }

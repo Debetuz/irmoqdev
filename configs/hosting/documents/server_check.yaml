@@ -1,0 +1,63 @@
+# Server monitoringi tekshiruvi (agent yoki qo'lda kiritish).
+kind: document
+name: ServerCheck
+synonyms: {ru: "Замер состояния серверов", uz-Cyrl: "Сервер ҳолати текшируви", uz-Latn: "Server holati tekshiruvi", en: "Server health check"}
+section_synonyms:
+  rows: {ru: "Метрики", uz-Cyrl: "Кўрсаткичлар", uz-Latn: "Körsatkichlar", en: "Metrics"}
+header:
+  - name: source
+    synonyms: {ru: "Источник", uz-Cyrl: "Манба", uz-Latn: "Manba", en: "Source"}
+    type: string
+    length: 100
+    optional: true
+tabular_sections:
+  rows:
+    - name: server
+      synonyms: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+      type: ref
+      ref: Catalog.Servers
+    - name: status
+      synonyms: {ru: "Статус", uz-Cyrl: "Ҳолати", uz-Latn: "Holati", en: "Status"}
+      type: enum
+      values: [online, warning, offline]
+    - name: cpu_pct
+      synonyms: {ru: "CPU, %", uz-Cyrl: "CPU, %", uz-Latn: "CPU, %", en: "CPU %"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: ram_pct
+      synonyms: {ru: "RAM, %", uz-Cyrl: "RAM, %", uz-Latn: "RAM, %", en: "RAM %"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: disk_pct
+      synonyms: {ru: "Диск, %", uz-Cyrl: "Диск, %", uz-Latn: "Disk, %", en: "Disk %"}
+      type: decimal
+      precision: 5
+      scale: 1
+    - name: active_sessions
+      synonyms: {ru: "Сеансы 1С", uz-Cyrl: "1С сеанслар", uz-Latn: "1C seanslar", en: "1C sessions"}
+      type: decimal
+      precision: 6
+      scale: 0
+    - name: response_ms
+      synonyms: {ru: "Отклик (мс)", uz-Cyrl: "Жавоб (мс)", uz-Latn: "Javob (ms)", en: "Response (ms)"}
+      type: decimal
+      precision: 8
+      scale: 0
+numbering:
+  prefix: "MN-"
+  length: 6
+  period: month
+post_info_registers: [ServerMetrics]
+script_inline: |
+  for row in rows {
+      records.ServerMetrics.add({
+          server: row.server,
+          status: row.status,
+          cpu_pct: decimal(row.cpu_pct),
+          ram_pct: decimal(row.ram_pct),
+          disk_pct: decimal(row.disk_pct),
+          active_sessions: decimal(row.active_sessions),
+          response_ms: decimal(row.response_ms)})
+  }

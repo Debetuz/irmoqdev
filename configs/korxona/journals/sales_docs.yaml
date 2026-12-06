@@ -1,0 +1,5 @@
+kind: journal
+name: SalesDocs
+synonyms: {ru: "Документы продаж", uz-Cyrl: "Сотув ҳужжатлари", uz-Latn: "Sotuv hujjatlari", en: "Sales documents"}
+documents: [CustomerOrder, Sale, CustomerReturn, OrderClosing]
+columns: [customer, warehouse]

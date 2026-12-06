@@ -1,0 +1,17 @@
+kind: report
+name: ServerProfitability
+synonyms: {ru: "Рентабельность серверов", uz-Cyrl: "Серверлар фойдаси (P&L)", uz-Latn: "Serverlar foydasi (P&L)", en: "Server profitability"}
+query: |
+  SELECT p.server.title AS server_name,
+         SUM(p.revenue) AS total_revenue,
+         SUM(p.cost) AS total_cost,
+         SUM(p.revenue) - SUM(p.cost) AS net_profit
+  FROM Register.HostingPnL AS p
+  WHERE p.period >= &BeginOfPeriod AND p.period <= &EndOfPeriod
+  GROUP BY p.server.title
+  ORDER BY p.server.title
+column_synonyms:
+  server_name: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+  total_revenue: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Revenue"}
+  total_cost: {ru: "Аренда", uz-Cyrl: "Аренда", uz-Latn: "Arenda", en: "Server cost"}
+  net_profit: {ru: "Чистая прибыль", uz-Cyrl: "Соф фойда", uz-Latn: "Sof foyda", en: "Net profit"}

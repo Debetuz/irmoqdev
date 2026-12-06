@@ -1,0 +1,53 @@
+# Soliq hisoblash (O'zbekiston Soliq kodeksi bo'yicha soliq majburiyatini qayd etish).
+kind: document
+name: TaxAccrual
+synonyms: {ru: "Начисление налогов", uz-Cyrl: "Солиқ ҳисоблаш", uz-Latn: "Soliq hisoblash", en: "Tax accrual"}
+section_synonyms:
+  rows: {ru: "Налоги", uz-Cyrl: "Солиқлар", uz-Latn: "Soliqlar", en: "Taxes"}
+header:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_org
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: tax_kind
+      synonyms: {ru: "Вид налога", uz-Cyrl: "Солиқ тури", uz-Latn: "Soliq turi", en: "Tax kind"}
+      type: enum
+      values: [vat, profit_tax, turnover_tax, ndfl, social_tax, property_tax]
+    - name: expense_account
+      synonyms: {ru: "Счёт затрат", uz-Cyrl: "Харажат счёти", uz-Latn: "Xarajat schyoti", en: "Expense account"}
+      type: ref
+      ref: ChartOfAccounts.Accounting
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "SHS-"
+  length: 6
+  period: year
+post_registers: [TaxSettlements]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Kamida bitta soliq qatori kiritilishi kerak") }
+  for row in rows {
+      amt := decimal(row.amount)
+      if amt <= zero { reject("Soliq summasi musbat bo'lishi kerak") }
+      movements.TaxSettlements.add({movement_kind: "receipt", org: header.org, tax_kind: row.tax_kind, amount: amt})
+      ctAcc := "acc_6410"
+      if row.tax_kind == "social_tax" { ctAcc = "acc_6520" }
+      entries.Accounting.add({
+          debit: row.expense_account,
+          credit: ctAcc,
+          amount: amt})
+  }

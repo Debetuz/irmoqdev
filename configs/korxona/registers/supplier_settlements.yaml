@@ -1,0 +1,44 @@
+# Ta'minotchilar bilan hisob-kitob (tashkilot x shartnoma x hujjat x tur: qarz/avans).
+kind: register
+name: SupplierSettlements
+synonyms: {ru: "Расчеты с поставщиками", uz-Cyrl: "Таъминотчилар билан ҳисоб-китоб", uz-Latn: "Taʼminotchilar bilan hisob-kitob", en: "Supplier settlements"}
+type: balance
+dimensions:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+  - name: counterparty
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotchi", en: "Supplier"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: contract
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    type: ref
+    ref: Catalog.Contracts
+    optional: true
+  - name: document
+    synonyms: {ru: "Документ расчётов", uz-Cyrl: "Ҳисоб-китоб ҳужжати", uz-Latn: "Hisob-kitob hujjati", en: "Settlement document"}
+    type: ref
+    ref: Document.*
+  - name: settlement_type
+    synonyms: {ru: "Вид расчёта", uz-Cyrl: "Ҳисоб-китоб тури", uz-Latn: "Hisob-kitob turi", en: "Type"}
+    type: enum
+    values: [debt, advance]
+    value_synonyms:
+      debt: {ru: "Долг (6010)", uz-Cyrl: "Қарз (6010)", uz-Latn: "Qarz (6010)", en: "Debt"}
+      advance: {ru: "Аванс (4310)", uz-Cyrl: "Аванс (4310)", uz-Latn: "Avans (4310)", en: "Advance"}
+lock_order: [org, counterparty, contract, document, settlement_type]
+totals:
+  enabled: false
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма (UZS)", uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", en: "Amount (UZS)"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: amount_cur
+    synonyms: {ru: "Сумма в валюте", uz-Cyrl: "Валютадаги сумма", uz-Latn: "Valyutadagi summa", en: "Foreign amount"}
+    type: decimal
+    precision: 18
+    scale: 2

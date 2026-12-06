@@ -1,0 +1,9 @@
+kind: subsystem
+name: Settings
+synonyms: {ru: "Настройки", uz-Cyrl: "Созламалар", uz-Latn: "Sozlamalar", en: "Settings"}
+icon: settings
+order: 90
+groups:
+  - name: catalogs
+    synonyms: {ru: "Справочники", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
+    items: [Catalog.Organizations, Catalog.Units, Catalog.Warehouses, Catalog.CashAccounts, Catalog.CashFlowItems]

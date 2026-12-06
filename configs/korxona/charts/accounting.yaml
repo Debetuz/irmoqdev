@@ -1,0 +1,77 @@
+kind: chart_of_accounts
+name: Accounting
+synonyms: {ru: "План счетов (НСБУ РУз)", uz-Cyrl: "Ҳисоблар режаси (БҲМС 21)", uz-Latn: "Hisoblar rejasi (BHMS 21)", en: "Chart of accounts (NSBU UZ)"}
+
+# O'zbekiston Respublikasi BHMS 21-son asosidagi hisoblar rejasi.
+accounts:
+  - {name: acc_0100, code: "0100", title: "Основные средства", is_group: true}
+  - {name: acc_0110, code: "0110", title: "Основные средства в эксплуатации", parent: acc_0100, required_subconto: [FixedAssets]}
+
+  - {name: acc_0200, code: "0200", title: "Износ основных средств", is_group: true}
+  - {name: acc_0210, code: "0210", title: "Износ основных средств", parent: acc_0200, required_subconto: [FixedAssets]}
+
+  - {name: acc_0400, code: "0400", title: "Нематериальные активы", is_group: true}
+  - {name: acc_0410, code: "0410", title: "Нематериальные активы", parent: acc_0400, required_subconto: [FixedAssets]}
+
+  - {name: acc_0500, code: "0500", title: "Амортизация нематериальных активов", is_group: true}
+  - {name: acc_0510, code: "0510", title: "Амортизация нематериальных активов", parent: acc_0500, required_subconto: [FixedAssets]}
+
+  - {name: acc_0800, code: "0800", title: "Капитальные вложения", is_group: true}
+  - {name: acc_0820, code: "0820", title: "Приобретение основных средств", parent: acc_0800}
+
+  - {name: acc_1000, code: "1000", title: "Материалы", is_group: true}
+  - {name: acc_1010, code: "1010", title: "Сырьё и материалы", parent: acc_1000, required_subconto: [Items, Warehouses]}
+
+  - {name: acc_2000, code: "2000", title: "Основное производство", is_group: true}
+  - {name: acc_2010, code: "2010", title: "Основное производство", parent: acc_2000}
+
+  - {name: acc_2800, code: "2800", title: "Готовая продукция", is_group: true}
+  - {name: acc_2810, code: "2810", title: "Готовая продукция на складе", parent: acc_2800, required_subconto: [Items, Warehouses]}
+
+  - {name: acc_2900, code: "2900", title: "Товары", is_group: true}
+  - {name: acc_2910, code: "2910", title: "Товары на складах", parent: acc_2900, required_subconto: [Items, Warehouses]}
+
+  - {name: acc_4000, code: "4000", title: "Счета к получению", is_group: true}
+  - {name: acc_4010, code: "4010", title: "Счета к получению от покупателей", parent: acc_4000, required_subconto: [Counterparties]}
+
+  - {name: acc_4400, code: "4400", title: "Авансовые платежи по налогам", is_group: true}
+  - {name: acc_4410, code: "4410", title: "НДС к зачёту", parent: acc_4400, required_subconto: [Counterparties]}
+
+  - {name: acc_5000, code: "5000", title: "Денежные средства", is_group: true}
+  - {name: acc_5010, code: "5010", title: "Касса", parent: acc_5000, required_subconto: [CashAccounts]}
+  - {name: acc_5110, code: "5110", title: "Расчётный счёт", parent: acc_5000, required_subconto: [CashAccounts]}
+
+  - {name: acc_6000, code: "6000", title: "Обязательства поставщикам", is_group: true}
+  - {name: acc_6010, code: "6010", title: "Счета к оплате поставщикам", parent: acc_6000, required_subconto: [Counterparties]}
+
+  - {name: acc_6400, code: "6400", title: "Задолженность по налогам", is_group: true}
+  - {name: acc_6410, code: "6410", title: "Задолженность по НДС и налогам (НДФЛ)", parent: acc_6400}
+
+  - {name: acc_6500, code: "6500", title: "Задолженность по страхованию и ИНПС", is_group: true}
+  - {name: acc_6520, code: "6520", title: "Социальный налог и ИНПС", parent: acc_6500}
+
+  - {name: acc_6700, code: "6700", title: "Расчёты с персоналом по оплате труда", is_group: true}
+  - {name: acc_6710, code: "6710", title: "Расчёты с персоналом по оплате труда", parent: acc_6700, required_subconto: [Employees]}
+
+  - {name: acc_8700, code: "8700", title: "Нераспределённая прибыль", is_group: true}
+  - {name: acc_8710, code: "8710", title: "Нераспределённая прибыль отчётного периода", parent: acc_8700}
+
+  - {name: acc_9000, code: "9000", title: "Доходы от основной деятельности", is_group: true}
+  - {name: acc_9010, code: "9010", title: "Доходы от реализации готовой продукции", parent: acc_9000, required_subconto: [Items]}
+  - {name: acc_9020, code: "9020", title: "Доходы от реализации товаров", parent: acc_9000, required_subconto: [Items]}
+
+  - {name: acc_9100, code: "9100", title: "Себестоимость реализации", is_group: true}
+  - {name: acc_9120, code: "9120", title: "Себестоимость реализованных товаров", parent: acc_9100, required_subconto: [Items]}
+
+  - {name: acc_9200, code: "9200", title: "Выбытие основных средств и активов", is_group: true}
+  - {name: acc_9210, code: "9210", title: "Выбытие основных средств", parent: acc_9200, required_subconto: [FixedAssets]}
+
+  - {name: acc_9300, code: "9300", title: "Прочие доходы", is_group: true}
+  - {name: acc_9390, code: "9390", title: "Прочие операционные доходы", parent: acc_9300}
+
+  - {name: acc_9400, code: "9400", title: "Расходы периода", is_group: true}
+  - {name: acc_9420, code: "9420", title: "Административные расходы (амортизация, зарплата)", parent: acc_9400}
+  - {name: acc_9430, code: "9430", title: "Прочие операционные расходы", parent: acc_9400}
+
+  - {name: acc_9900, code: "9900", title: "Конечный финансовый результат", is_group: true}
+  - {name: acc_9910, code: "9910", title: "Конечный финансовый результат", parent: acc_9900}

@@ -1,0 +1,15 @@
+# Tovar xususiyatlari (1C Характеристики номенклатуры: rang, o'lcham va b.).
+kind: catalog
+name: ItemVariants
+owner: Catalog.Items
+synonyms: {ru: "Характеристики номенклатуры", uz-Cyrl: "Товар хусусиятлари", uz-Latn: "Tovar xususiyatlari", en: "Item variants"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 150
+  - name: sku_suffix
+    synonyms: {ru: "Код / суффикс", uz-Cyrl: "Код / суффикс", uz-Latn: "Kod / suffiks", en: "Code / suffix"}
+    type: string
+    length: 40
+    optional: true

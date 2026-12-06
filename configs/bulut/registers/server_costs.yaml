@@ -1,0 +1,19 @@
+# Серверлар бўйича ҳақиқий аренда харажатлари.
+kind: register
+name: ServerCosts
+type: balance
+lock_order: [server]
+synonyms: {uz-Cyrl: "Сервер харажатлари", uz-Latn: "Server xarajatlari", ru: "Расходы на серверы", en: "Server costs"}
+dimensions:
+  - name: server
+    synonyms: {uz-Cyrl: "Сервер", uz-Latn: "Server", ru: "Сервер", en: "Server"}
+    type: ref
+    ref: Catalog.Servers
+resources:
+  - name: amount
+    synonyms: {uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", ru: "Сумма (UZS)", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+totals:
+  enabled: true

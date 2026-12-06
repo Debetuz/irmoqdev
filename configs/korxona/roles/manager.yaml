@@ -1,0 +1,12 @@
+kind: role
+name: Manager
+description: Rahbar - hamma narsani ko'radi, hisobotlar va so'rov konsoli; hujjat kiritmaydi
+synonyms: {ru: "Руководитель", uz-Cyrl: "Раҳбар", uz-Latn: "Rahbar", en: "Manager"}
+permissions:
+  catalogs: {"*": [read]}
+  documents: {"*": [read]}
+  registers: {"*": [read]}
+  info_registers: {"*": [read]}
+  reports: {"*": [run]}
+  dashboards: {"*": [run]}
+  system: [query]

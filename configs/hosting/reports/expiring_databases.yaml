@@ -1,0 +1,18 @@
+kind: report
+name: ExpiringDatabases
+synonyms: {ru: "Сроки оплаты баз 1С", uz-Cyrl: "Базалар тўлов муддати", uz-Latn: "Bazalar tölov muddati", en: "Database expiration"}
+query: |
+  SELECT d.title AS db_name,
+         d.client.title AS client_name,
+         d.server.title AS server_name,
+         d.monthly_fee AS monthly_fee,
+         d.paid_until AS paid_until
+  FROM Catalog.Databases AS d
+  WHERE d.deleted = FALSE AND d.is_working = TRUE
+  ORDER BY d.paid_until
+column_synonyms:
+  db_name: {ru: "База 1С", uz-Cyrl: "База 1С", uz-Latn: "Baza 1C", en: "Database"}
+  client_name: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+  server_name: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+  monthly_fee: {ru: "Тариф/мес", uz-Cyrl: "Ойлик тариф", uz-Latn: "Oylik tarif", en: "Monthly fee"}
+  paid_until: {ru: "Оплачено по", uz-Cyrl: "Тўланган муддат", uz-Latn: "Tölangan muddat", en: "Paid until"}

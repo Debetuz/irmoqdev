@@ -1,0 +1,35 @@
+# Boshqaruv foyda va zararlari (1C Доходы и расходы).
+kind: register
+name: IncomeExpenses
+synonyms: {ru: "Доходы и расходы", uz-Cyrl: "Даромад ва харажатлар", uz-Latn: "Daromad va xarajatlar", en: "Income and expenses"}
+type: turnover
+dimensions:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+  - name: department
+    synonyms: {ru: "Подразделение", uz-Cyrl: "Бўлим", uz-Latn: "Bölim", en: "Department"}
+    type: ref
+    ref: Catalog.Departments
+    optional: true
+  - name: business_line
+    synonyms: {ru: "Направление деятельности", uz-Cyrl: "Фаолият йўналиши", uz-Latn: "Faoliyat yönalishi", en: "Business line"}
+    type: ref
+    ref: Catalog.BusinessLines
+    optional: true
+  - name: item_ie
+    synonyms: {ru: "Статья доходов/расходов", uz-Cyrl: "Даромад/харажат моддаси", uz-Latn: "Daromad/xarajat moddasi", en: "Income/expense item"}
+    type: ref
+    ref: Catalog.IncomeExpenseItems
+resources:
+  - name: income
+    synonyms: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Income"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: expense
+    synonyms: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+    type: decimal
+    precision: 18
+    scale: 2

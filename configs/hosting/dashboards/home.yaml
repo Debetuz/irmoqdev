@@ -1,0 +1,17 @@
+kind: dashboard
+name: Home
+synonyms: {ru: "Панель управления хостингом", uz-Cyrl: "Хостинг бошқарув панели", uz-Latn: "Xosting boshqaruv paneli", en: "Hosting Dashboard"}
+refresh: 60
+widgets:
+  - view: actions
+    actions:
+      - {open: Document.ClientPayment}
+      - {open: Document.MonthlyAccrual}
+      - {open: Document.ServerExpense}
+      - {open: Document.ServerCheck}
+      - {open: Catalog.Servers}
+      - {open: Catalog.Databases}
+  - {report: ServerProfitability, view: table}
+  - {report: ServerHealth, view: table}
+  - {report: ExpiringDatabases, view: table}
+  - {report: ClientAdvancesReport, view: table}

@@ -1,0 +1,9 @@
+kind: subsystem
+name: Analytics
+synonyms: {uz-Cyrl: "Таҳлил", uz-Latn: "Tahlil", ru: "Анализ и отчёты", en: "Analytics"}
+icon: chart
+order: 30
+groups:
+  - name: reports
+    synonyms: {uz-Cyrl: "Ҳисоботлар", uz-Latn: "Hisobotlar", ru: "Отчёты", en: "Reports"}
+    items: [Report.ExpiringSubscriptions, Report.SubscriptionsList, Report.ServerProfitability, Report.ServerHealth]

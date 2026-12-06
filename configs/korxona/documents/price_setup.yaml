@@ -1,0 +1,41 @@
+# Narxlarni belgilash (1C Установка цен номенклатуры).
+kind: document
+name: PriceSetup
+synonyms: {ru: "Установка цен номенклатуры", uz-Cyrl: "Нархларни белгилаш", uz-Latn: "Narxlarni belgilash", en: "Price setup"}
+section_synonyms:
+  rows: {ru: "Цены", uz-Cyrl: "Нархлар", uz-Latn: "Narxlar", en: "Prices"}
+header:
+  - name: price_type
+    synonyms: {ru: "Вид цены", uz-Cyrl: "Нарх тури", uz-Latn: "Narx turi", en: "Price type"}
+    type: ref
+    ref: Catalog.PriceTypes
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "NB-"
+  length: 6
+  period: year
+post_info_registers: [Prices]
+script_inline: |
+  zero := decimal("0")
+  if len(rows) == 0 { reject("Narxlar jadvali bo'sh") }
+  for row in rows {
+      p := decimal(row.price)
+      if p < zero { reject("Narx manfiy bo'lishi mumkin emas") }
+      records.Prices.add({price_type: header.price_type, item: row.item, price: p})
+  }

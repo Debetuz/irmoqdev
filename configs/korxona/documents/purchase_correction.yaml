@@ -1,0 +1,105 @@
+# Xaridni tuzatish (1C Корректировка поступления): kirim miqdori yoki summasini tuzatish.
+kind: document
+name: PurchaseCorrection
+synonyms: {ru: "Корректировка поступления", uz-Cyrl: "Харидни тузатиш", uz-Latn: "Xaridni tuzatish", en: "Purchase correction"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: supplier
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Етказиб берувчи", uz-Latn: "Yetkazib beruvchi", en: "Supplier"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: base_purchase
+    synonyms: {ru: "Документ поступления", uz-Cyrl: "Харид ҳужжати", uz-Latn: "Xarid hujjati", en: "Base purchase"}
+    type: ref
+    ref: Document.Purchase
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: qty_delta
+      synonyms: {ru: "Изменение количества", uz-Cyrl: "Миқдор ўзгариши", uz-Latn: "Miqdor özgarishi", en: "Quantity delta"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: amount_delta
+      synonyms: {ru: "Изменение суммы", uz-Cyrl: "Сумма ўзгариши", uz-Latn: "Summa özgarishi", en: "Amount delta"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: vat_delta
+      synonyms: {ru: "Изменение НДС", uz-Cyrl: "ҚҚС ўзгариши", uz-Latn: "QQS özgarishi", en: "VAT delta"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "KT-"
+  length: 6
+  period: year
+post_registers: [Stock, Batches, Settlements, VatTurnover]
+script_inline: |
+  fifo := import("fifo")
+  zero := decimal("0")
+  totalDebtDelta := zero
+  totalBaseDelta := zero
+  totalVatDelta := zero
+  for row in rows {
+      dq := decimal(row.qty_delta)
+      da := decimal(row.amount_delta)
+      dv := zero
+      if !is_undefined(row.vat_delta) && row.vat_delta != "" { dv = decimal(row.vat_delta) }
+      if dq > zero {
+          movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: dq})
+          movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+              batch_date: period, quantity: dq, amount: da})
+      } else if dq < zero {
+          absQ := dq.neg()
+          lots := fifo.lots(balances.Batches.list({item: row.item, warehouse: header.warehouse}))
+          if fifo.available(lots, zero) < absQ { reject("Omborda kamaytirish uchun yetarli qoldiq yo'q") }
+          got := fifo.take(lots, absQ, zero)
+          for part in got.parts {
+              movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+                  batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
+          }
+          movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: absQ})
+      } else if da != zero {
+          // Faqat summa tuzatilganda partiya summasini tuzatish
+          if da > zero {
+              movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+                  batch_date: period, quantity: zero, amount: da})
+          } else {
+              movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+                  batch_date: period, quantity: zero, amount: da.neg()})
+          }
+      }
+      totalDebtDelta = totalDebtDelta + da + dv
+      totalBaseDelta = totalBaseDelta + da
+      totalVatDelta = totalVatDelta + dv
+  }
+  if totalDebtDelta > zero {
+      movements.Settlements.add({movement_kind: "expense", counterparty: header.supplier, amount: totalDebtDelta})
+  } else if totalDebtDelta < zero {
+      movements.Settlements.add({movement_kind: "receipt", counterparty: header.supplier, amount: totalDebtDelta.neg()})
+  }
+  if totalVatDelta > zero {
+      movements.VatTurnover.add({movement_kind: "receipt", vat_kind: "input", counterparty: header.supplier,
+          base: totalBaseDelta, vat: totalVatDelta})
+  } else if totalVatDelta < zero {
+      movements.VatTurnover.add({movement_kind: "expense", vat_kind: "input", counterparty: header.supplier,
+          base: totalBaseDelta.neg(), vat: totalVatDelta.neg()})
+  }

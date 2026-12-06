@@ -1,0 +1,9 @@
+kind: subsystem
+name: Production
+synonyms: {ru: "Производство", uz-Cyrl: "Ишлаб чиқариш", uz-Latn: "Ishlab chiqarish", en: "Production"}
+icon: box
+order: 35
+groups:
+  - name: docs
+    synonyms: {ru: "Производство", uz-Cyrl: "Ишлаб чиқариш ҳужжатлари", uz-Latn: "Ishlab chiqarish hujjatlari", en: "Production documents"}
+    items: [Document.ProductionOrder, Document.Production, Document.PieceworkOrder, Document.WorkOrder, Register.ProductionOrders]

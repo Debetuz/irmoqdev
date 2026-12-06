@@ -1,0 +1,51 @@
+# Solishtirish dalolatnomasi (1C Сверка взаиморасчетов).
+kind: document
+name: ReconciliationAct
+synonyms: {ru: "Акт сверки взаиморасчетов", uz-Cyrl: "Солиштириш далолатномаси", uz-Latn: "Solishtirish dalolatnomasi", en: "Reconciliation act"}
+section_synonyms:
+  rows: {ru: "Операции по данным организации", uz-Cyrl: "Ташкилот маълумотлари", uz-Latn: "Tashkilot ma'lumotlari", en: "Company entries"}
+header:
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: date_from
+    synonyms: {ru: "Начало периода", uz-Cyrl: "Давр боши", uz-Latn: "Davr boshi", en: "Period start"}
+    type: timestamp
+  - name: date_to
+    synonyms: {ru: "Конец периода", uz-Cyrl: "Давр охири", uz-Latn: "Davr oxiri", en: "Period end"}
+    type: timestamp
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: doc_title
+      synonyms: {ru: "Документ", uz-Cyrl: "Ҳужжат", uz-Latn: "Hujjat", en: "Document"}
+      type: string
+      length: 200
+    - name: doc_date
+      synonyms: {ru: "Дата", uz-Cyrl: "Сана", uz-Latn: "Sana", en: "Date"}
+      type: timestamp
+    - name: debit
+      synonyms: {ru: "Дебет", uz-Cyrl: "Дебет", uz-Latn: "Debet", en: "Debit"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+    - name: credit
+      synonyms: {ru: "Кредит", uz-Cyrl: "Кредит", uz-Latn: "Kredit", en: "Credit"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+numbering:
+  prefix: "SL-"
+  length: 6
+  period: year
+post_registers: []
+script_inline: |
+  if header.date_to < header.date_from { reject("Davr oxiri davr boshidan oldin bo'lishi mumkin emas") }

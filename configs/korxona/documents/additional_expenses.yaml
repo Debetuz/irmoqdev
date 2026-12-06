@@ -1,0 +1,93 @@
+# Qo'shimcha xarajatlar (1C Дополнительные расходы): yetkazib berish/bojxona xarajatini tovar tannarxiga qo'shish.
+kind: document
+name: AdditionalExpenses
+synonyms: {ru: "Дополнительные расходы", uz-Cyrl: "Қўшимча харажатлар", uz-Latn: "Qöşimça xarajatlar", en: "Additional expenses"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+    default_constant: main_warehouse
+  - name: expense_amount
+    synonyms: {ru: "Сумма расхода", uz-Cyrl: "Харажат суммаси", uz-Latn: "Xarajat summasi", en: "Expense amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: distribution
+    synonyms: {ru: "Способ распределения", uz-Cyrl: "Тақсимлаш усули", uz-Latn: "Taqsimlash usuli", en: "Distribution"}
+    type: enum
+    values: [by_amount, by_quantity]
+    value_synonyms:
+      by_amount: {ru: "По сумме", uz-Cyrl: "Сумма бўйича", uz-Latn: "Summa bo'yicha", en: "By amount"}
+      by_quantity: {ru: "По количеству", uz-Cyrl: "Миқдор бўйича", uz-Latn: "Miqdor bo'yicha", en: "By quantity"}
+  - name: vat_amount
+    synonyms: {ru: "НДС", uz-Cyrl: "ҚҚС", uz-Latn: "QQS", en: "VAT"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: base_amount
+      synonyms: {ru: "Сумма товара", uz-Cyrl: "Товар суммаси", uz-Latn: "Tovar summasi", en: "Base amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+numbering:
+  prefix: "QX-"
+  length: 6
+  period: year
+post_registers: [Batches, Settlements, VatTurnover]
+script_inline: |
+  zero := decimal("0")
+  exp := decimal(header.expense_amount)
+  if exp <= zero { reject("Xarajat summasi musbat bo'lishi kerak") }
+  if len(rows) == 0 { reject("Tovarlar ro'yxati bo'sh") }
+
+  bases := []
+  for row in rows {
+      w := decimal(row.base_amount)
+      if header.distribution == "by_quantity" { w = decimal(row.quantity) }
+      if w <= zero { reject("Taqsimlash bazasi musbat bo'lishi kerak") }
+      bases = append(bases, w)
+  }
+
+  shares := allocate(exp, bases)
+  for i := 0; i < len(rows); i++ {
+      row := rows[i]
+      // Miqdor 0, faqat partiya summasi oshiriladi (FIFO tannarxga qo'shiladi)
+      movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+          batch_date: period, quantity: zero, amount: shares[i]})
+  }
+
+  vat := zero
+  if !is_undefined(header.vat_amount) && header.vat_amount != "" {
+      vat = decimal(header.vat_amount)
+  }
+  totalPayable := exp + vat
+  movements.Settlements.add({movement_kind: "expense", counterparty: header.counterparty, amount: totalPayable})
+  if vat > zero {
+      movements.VatTurnover.add({movement_kind: "receipt", vat_kind: "input", counterparty: header.counterparty,
+          base: exp, vat: vat})
+  }

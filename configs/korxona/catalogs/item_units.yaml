@@ -1,0 +1,15 @@
+# Tovar o'lchov birliklari va qadoqlari (1C Единицы измерения: quti = 12 dona va b.).
+kind: catalog
+name: ItemUnits
+owner: Catalog.Items
+synonyms: {ru: "Единицы измерения (упаковки)", uz-Cyrl: "Ўлчов бирликлари (қадоқлар)", uz-Latn: "Ölchov birliklari (qadoqlar)", en: "Item units"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 80
+  - name: ratio
+    synonyms: {ru: "Коэффициент (к основной единице)", uz-Cyrl: "Коэффициент (асосий бирликка)", uz-Latn: "Koeffitsient (asosiy birlikka)", en: "Conversion ratio"}
+    type: decimal
+    precision: 18
+    scale: 4

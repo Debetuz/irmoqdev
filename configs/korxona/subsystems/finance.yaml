@@ -1,0 +1,12 @@
+kind: subsystem
+name: Finance
+synonyms: {ru: "Финансы и ОС", uz-Cyrl: "Молия ва АВ", uz-Latn: "Moliya va AV", en: "Finance & Assets"}
+icon: calculator
+order: 50
+groups:
+  - name: assets
+    synonyms: {ru: "Основные средства и НМА", uz-Cyrl: "Асосий воситалар ва НМА", uz-Latn: "Asosiy vositalar va NMA", en: "Fixed assets"}
+    items: [Catalog.FixedAssets, Document.FixedAssetReceipt, Document.Depreciation, Document.FixedAssetDisposal, Register.FixedAssetBalances]
+  - name: accounting
+    synonyms: {ru: "Финансовые операции", uz-Cyrl: "Молиявий амалиётлар", uz-Latn: "Moliyaviy amaliyotlar", en: "Financial operations"}
+    items: [Document.ManualOperation, Document.OtherExpenses, Document.TaxAccrual, Document.MonthClose, Catalog.IncomeExpenseItems, Catalog.BusinessLines, Register.IncomeExpenses, Register.TaxSettlements, Report.IncomeExpenseReport, Report.TaxBalancesReport, Report.TrialBalance, InformationRegister.AccountMapping, ChartOfAccounts.Accounting, AccountingRegister.Accounting]

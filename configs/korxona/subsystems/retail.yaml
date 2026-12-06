@@ -1,0 +1,12 @@
+kind: subsystem
+name: Retail
+synonyms: {ru: "Розница (ККМ)", uz-Cyrl: "Чакана савдо (ККМ)", uz-Latn: "Chakana savdo (KKM)", en: "Retail (POS)"}
+icon: cart
+order: 15
+groups:
+  - name: pos
+    synonyms: {ru: "Касса ККМ", uz-Cyrl: "ККМ ва чеклар", uz-Latn: "KKM va cheklar", en: "POS & Receipts"}
+    items: [Document.PosReceipt, Document.ShiftReport, Register.PosCash, Register.Bonuses, Report.PosCashReport]
+  - name: setup
+    synonyms: {ru: "Настройки розницы", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
+    items: [Catalog.PosTerminals, Catalog.LoyaltyCards, Catalog.MarkingCodes]

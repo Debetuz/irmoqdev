@@ -1,0 +1,28 @@
+# Xodimlarning kadr holati (bo'lim, lavozim, oklad).
+kind: information_register
+name: EmployeePositions
+synonyms: {ru: "Кадровые данные сотрудников", uz-Cyrl: "Ходимлар лавозими ва оклади", uz-Latn: "Xodimlar lavozimi va okladi", en: "Employee positions"}
+periodic: true
+recorder: true
+dimensions:
+  - name: employee
+    synonyms: {ru: "Сотрудник", uz-Cyrl: "Ходим", uz-Latn: "Xodim", en: "Employee"}
+    type: ref
+    ref: Catalog.Employees
+fields:
+  - name: department
+    synonyms: {ru: "Подразделение", uz-Cyrl: "Бўлим", uz-Latn: "Bölim", en: "Department"}
+    type: ref
+    ref: Catalog.Departments
+  - name: position
+    synonyms: {ru: "Должность", uz-Cyrl: "Лавозими", uz-Latn: "Lavozimi", en: "Position"}
+    type: string
+    length: 120
+  - name: base_salary
+    synonyms: {ru: "Оклад", uz-Cyrl: "Оклад (ойлик)", uz-Latn: "Oklad (oylik)", en: "Base salary"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: is_active
+    synonyms: {ru: "Работает", uz-Cyrl: "Ишлайди", uz-Latn: "Ishlaydi", en: "Active"}
+    type: bool

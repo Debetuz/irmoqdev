@@ -1,0 +1,69 @@
+# Asosiy vosita yoki NMA ni hisobdan chiqarish / sotish (BHMS 5).
+kind: document
+name: FixedAssetDisposal
+synonyms: {ru: "Выбытие / продажа ОС и НМА", uz-Cyrl: "АВ / НМАни чиқариш ва сотиш", uz-Latn: "AV / NMAni chiqarish va sotish", en: "Fixed asset disposal"}
+header:
+  - name: asset
+    synonyms: {ru: "Объект ОС / НМА", uz-Cyrl: "АВ / НМА объекти", uz-Latn: "AV / NMA obyekti", en: "Asset"}
+    type: ref
+    ref: Catalog.FixedAssets
+  - name: customer
+    synonyms: {ru: "Покупатель (при продаже)", uz-Cyrl: "Харидор (сотилганда)", uz-Latn: "Xaridor (sotilganda)", en: "Customer (if sold)"}
+    type: ref
+    ref: Catalog.Counterparties
+    optional: true
+  - name: sale_amount
+    synonyms: {ru: "Сумма реализации", uz-Cyrl: "Сотув суммаси", uz-Latn: "Sotuv summasi", en: "Sale amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "AVC-"
+  length: 6
+  period: year
+post_registers: [FixedAssetBalances, Settlements]
+post_ledgers: [Accounting]
+script_inline: |
+  zero := decimal("0")
+  info := query.run("SELECT a.asset_kind AS kind FROM Catalog.FixedAssets AS a WHERE a.id = &Id", {Id: header.asset})
+  if len(info) != 1 { reject("AV / NMA obyekti topilmadi") }
+  bal := balances.FixedAssetBalances.get({asset: header.asset}, period)
+  if bal.initial_cost <= zero { reject("Ushbu obyekt balansda mavjud emas") }
+
+  accAsset := "acc_0110"
+  accDep := "acc_0210"
+  if info[0].kind == "intangible" {
+      accAsset = "acc_0410"
+      accDep = "acc_0510"
+  }
+  // Balansdan boshlang'ich qiymat va jamg'arilgan eskirishni chiqarish (9210 hisobiga)
+  movements.FixedAssetBalances.add({movement_kind: "expense", asset: header.asset,
+      initial_cost: bal.initial_cost, accumulated_dep: bal.accumulated_dep})
+  entries.Accounting.add({
+      debit: "acc_9210", subconto_dt: {FixedAssets: header.asset},
+      credit: accAsset, subconto_ct: {FixedAssets: header.asset},
+      amount: bal.initial_cost})
+  if bal.accumulated_dep > zero {
+      entries.Accounting.add({
+          debit: accDep, subconto_dt: {FixedAssets: header.asset},
+          credit: "acc_9210", subconto_ct: {FixedAssets: header.asset},
+          amount: bal.accumulated_dep})
+  }
+  if !is_undefined(header.sale_amount) && header.sale_amount != "" && decimal(header.sale_amount) > zero {
+      if is_undefined(header.customer) || header.customer == "" {
+          reject("Sotuvda xaridor tanlanishi kerak")
+      }
+      saleAmt := decimal(header.sale_amount)
+      movements.Settlements.add({movement_kind: "receipt", counterparty: header.customer, amount: saleAmt})
+      entries.Accounting.add({
+          debit: "acc_4010", subconto_dt: {Counterparties: header.customer},
+          credit: "acc_9210", subconto_ct: {FixedAssets: header.asset},
+          amount: saleAmt})
+  }

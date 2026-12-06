@@ -1,0 +1,21 @@
+# Daromad va xarajat moddalari (1C Статьи доходов и расходов).
+kind: catalog
+name: IncomeExpenseItems
+synonyms: {ru: "Статьи доходов и расходов", uz-Cyrl: "Даромад ва харажат моддалари", uz-Latn: "Daromad va xarajat moddalari", en: "Income & expense items"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 150
+  - name: kind
+    synonyms: {ru: "Вид статьи", uz-Cyrl: "Модда тури", uz-Latn: "Modda turi", en: "Kind"}
+    type: enum
+    values: [income, expense]
+    value_synonyms:
+      income: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Income"}
+      expense: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+  - name: account
+    synonyms: {ru: "Счёт учёта", uz-Cyrl: "Ҳисоб счёти", uz-Latn: "Hisob schyoti", en: "Account"}
+    type: ref
+    ref: ChartOfAccounts.Accounting
+    optional: true

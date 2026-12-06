@@ -1,0 +1,52 @@
+# Arenda serverlari (7+ server, parametrlari, narxi va monitoring manzili).
+kind: catalog
+name: Servers
+synonyms: {ru: "Серверы", uz-Cyrl: "Серверлар", uz-Latn: "Serverlar", en: "Servers"}
+attributes:
+  - name: title
+    synonyms: {ru: "Имя сервера", uz-Cyrl: "Сервер номи", uz-Latn: "Server nomi", en: "Server name"}
+    type: string
+    length: 100
+  - name: ip_address
+    synonyms: {ru: "IP / Хост", uz-Cyrl: "IP / Хост", uz-Latn: "IP / Xost", en: "IP / Host"}
+    type: string
+    length: 100
+  - name: provider
+    synonyms: {ru: "Провайдер", uz-Cyrl: "Провайдер", uz-Latn: "Provayder", en: "Provider"}
+    type: string
+    length: 100
+    optional: true
+  - name: cpu_cores
+    synonyms: {ru: "CPU (ядер)", uz-Cyrl: "CPU (ядро)", uz-Latn: "CPU (yadro)", en: "CPU cores"}
+    type: decimal
+    precision: 5
+    scale: 0
+  - name: ram_gb
+    synonyms: {ru: "RAM (ГБ)", uz-Cyrl: "RAM (ГБ)", uz-Latn: "RAM (GB)", en: "RAM (GB)"}
+    type: decimal
+    precision: 6
+    scale: 0
+  - name: disk_gb
+    synonyms: {ru: "Диск (ГБ)", uz-Cyrl: "Диск (ГБ)", uz-Latn: "Disk (GB)", en: "Disk (GB)"}
+    type: decimal
+    precision: 8
+    scale: 0
+  - name: monthly_cost
+    synonyms: {ru: "Аренда в месяц (UZS)", uz-Cyrl: "Ойлик аренда (сўм)", uz-Latn: "Oylik arenda (söm)", en: "Monthly cost"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: max_databases
+    synonyms: {ru: "Макс. баз", uz-Cyrl: "Макс. база сони", uz-Latn: "Maks. baza soni", en: "Max databases"}
+    type: decimal
+    precision: 5
+    scale: 0
+    optional: true
+  - name: health_url
+    synonyms: {ru: "URL мониторинга", uz-Cyrl: "Мониторинг URL", uz-Latn: "Monitoring URL", en: "Health check URL"}
+    type: string
+    length: 250
+    optional: true
+  - name: is_working
+    synonyms: {ru: "Активен", uz-Cyrl: "Фаол", uz-Latn: "Faol", en: "Active"}
+    type: bool

@@ -1,0 +1,19 @@
+# Baza egalari (mijozlar).
+kind: catalog
+name: Clients
+synonyms: {ru: "Клиенты", uz-Cyrl: "Мижозлар", uz-Latn: "Mijozlar", en: "Clients"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: tin
+    synonyms: {ru: "ИНН (СТИР)", uz-Cyrl: "СТИР (ИНН)", uz-Latn: "STIR (INN)", en: "TIN"}
+    type: string
+    length: 14
+    optional: true
+  - name: phone
+    synonyms: {ru: "Телефон / Telegram", uz-Cyrl: "Телефон / Telegram", uz-Latn: "Telefon / Telegram", en: "Phone / Telegram"}
+    type: string
+    length: 80
+    optional: true
