@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (chiqarilmagan)
+## 0.14.0 (2026-12-06)
 
 Yangi:
 - Hujjat bosqichlari marshruti (`state_route:`, B71; OneBase "Этапы объекта"): ruxsat etilgan o'tishlar, o'tish uchun
