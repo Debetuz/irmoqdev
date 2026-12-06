@@ -109,6 +109,9 @@ func (s *Server) approvalGate(ctx context.Context, doc *metadata.DocumentDef, id
 	if doc.Approval == nil || !doc.Approval.RequireForPost {
 		return nil
 	}
+	if skip, _ := ctx.Value(noApprovalGateKey{}).(bool); skip {
+		return nil // almashuvdan kelgan hujjat manbada kelishilgan
+	}
 	st, err := s.loadApproval(ctx, doc.Name, id)
 	if err != nil {
 		return err

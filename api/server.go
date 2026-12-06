@@ -37,6 +37,9 @@ type Server struct {
 	onecJobs onecJobStore
 	// approvalMu - kelishuv holatini o'qish-o'zgartirish-yozish ketma-ketligi (2026-12-07, approval.go).
 	approvalMu sync.Mutex
+	// exchangeMu / basePfx — almashuv rejalari (2026-12-07, exchange.go).
+	exchangeMu sync.Mutex
+	basePfx    basePrefixCache
 	// bgJobs - fon ishlari (2026-12-07, bgjobs.go): fon ishlovlari, holati va bekor qilish.
 	bgJobs bgJobStore
 
@@ -160,6 +163,14 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/approval/submit", s.withAuth(s.handleApprovalSubmit))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/approval/decide", s.withAuth(s.handleApprovalDecide))
 	mux.HandleFunc("GET /api/v1/approvals", s.withAuth(s.handleApprovalsMine))
+	mux.HandleFunc("GET /api/v1/exchange", s.withAuth(s.handleExchangeList))
+	mux.HandleFunc("PUT /api/v1/exchange/base-prefix", s.withAuth(s.handleExchangeBasePrefix))
+	mux.HandleFunc("PUT /api/v1/exchange/{plan}/self", s.withAuth(s.handleExchangeSelf))
+	mux.HandleFunc("PUT /api/v1/exchange/{plan}/nodes/{code}", s.withAuth(s.handleExchangeNodePut))
+	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/nodes/{code}", s.withAuth(s.handleExchangeNodeDelete))
+	mux.HandleFunc("GET /api/v1/exchange/{plan}/nodes/{code}/export", s.withAuth(s.handleExchangeExport))
+	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/import", s.withAuth(s.handleExchangeImport))
+	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/sync", s.withAuth(s.handleExchangeSync))
 	mux.HandleFunc("GET /api/v1/constants", s.withAuth(s.handleConstantsGet))
 	mux.HandleFunc("GET /api/v1/settings/lock-date", s.withAuth(s.handleLockDateGet))
 	mux.HandleFunc("GET /api/v1/settings/user/{scope}/{name}", s.withAuth(s.handleUserSettingGet))
@@ -360,7 +371,7 @@ func (s *Server) Routes() http.Handler {
 		s.handleConfiguratorForm(w, r, "documents")
 	}))
 
-	return recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(mux))))
+	return recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(s.basePrefixMiddleware(mux)))))
 }
 
 // indexEndpoints — GET /api/v1 javobidagi yo'nalishlar ro'yxati (Routes bilan
@@ -386,6 +397,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/processors/{name}/run  (background: true -> 202 {job})",
 	"GET  /api/v1/background, GET /api/v1/background/{id}, POST /api/v1/background/{id}/cancel",
 	"GET  /api/v1/documents/{name}/{id}/approval, POST .../approval/submit, POST .../approval/decide {decision, comment}; GET /api/v1/approvals",
+	"GET  /api/v1/exchange; PUT /api/v1/exchange/base-prefix; PUT /api/v1/exchange/{plan}/self; PUT|DELETE /api/v1/exchange/{plan}/nodes/{code}; GET .../export[?full=true]; POST .../import; POST .../sync  (almashuv rejalari, admin)",
 	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana va navbat)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}/versions[/{n}]  (history: true - to'liq versiyalar va farqlar)",

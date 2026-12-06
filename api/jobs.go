@@ -149,6 +149,7 @@ func resolveJobParams(params map[string]any, now time.Time) (map[string]any, err
 
 // runJob - ishni bajaradi va tarixga yozadi. Ish allaqachon ishlayotgan bo'lsa - xato.
 func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigger, user string) (jobRun, error) {
+	ctx = s.withBasePrefix(ctx) // hujjat raqamlari prefiksi (almashuv, 2026-12-07)
 	st := s.jobs()
 	st.mu.Lock()
 	if st.running[j.Name] {

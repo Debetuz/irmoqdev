@@ -36,6 +36,10 @@ type HistorySpec struct {
 	Table      string // sarlavha (element) jadvali
 	Sections   []HistorySection
 	JSONFields map[string]bool
+	// Versioned — `history: true` (versiya yoziladi); Exchange — almashuv rejasi tarkibida (o'zgarishlar
+	// jurnaliga `irmoq_changes` yoziladi, qarang changes.go). Ikkalasi ham bo'lishi mumkin.
+	Versioned bool
+	Exchange  bool
 }
 
 // ObjectVersion — bitta versiya. Data - obyektning to'liq holati (VersionData shakli).
@@ -73,14 +77,16 @@ func HistorySpecs(reg *metadata.SchemaRegistry, catalogTable, documentTable func
 		}
 		return m
 	}
+	ex := reg.ExchangeObjects()
 	names := make([]string, 0, len(reg.Catalogs))
 	for n := range reg.Catalogs {
 		names = append(names, n)
 	}
 	sort.Strings(names)
 	for _, n := range names {
-		if c := reg.Catalogs[n]; c.History {
-			out = append(out, HistorySpec{Kind: "catalog", Object: c.Name, Table: catalogTable(c.Name), JSONFields: jsonOf(c.Attributes)})
+		if c := reg.Catalogs[n]; c.History || ex["catalog"][c.Name] {
+			out = append(out, HistorySpec{Kind: "catalog", Object: c.Name, Table: catalogTable(c.Name), JSONFields: jsonOf(c.Attributes),
+				Versioned: c.History, Exchange: ex["catalog"][c.Name]})
 		}
 	}
 	names = names[:0]
@@ -90,10 +96,11 @@ func HistorySpecs(reg *metadata.SchemaRegistry, catalogTable, documentTable func
 	sort.Strings(names)
 	for _, n := range names {
 		d := reg.Documents[n]
-		if !d.History {
+		if !d.History && !ex["document"][d.Name] {
 			continue
 		}
-		sp := HistorySpec{Kind: "document", Object: d.Name, Table: documentTable(d.Name), JSONFields: jsonOf(d.HeaderFields)}
+		sp := HistorySpec{Kind: "document", Object: d.Name, Table: documentTable(d.Name), JSONFields: jsonOf(d.HeaderFields),
+			Versioned: d.History, Exchange: ex["document"][d.Name]}
 		for _, sec := range d.TabularOrder {
 			sp.Sections = append(sp.Sections, HistorySection{Name: sec, Table: sectionTable(d.Name, sec), JSONFields: jsonOf(d.TabularSections[sec])})
 		}
@@ -106,7 +113,15 @@ func HistorySpecs(reg *metadata.SchemaRegistry, catalogTable, documentTable func
 type HistoryIndex struct {
 	byTable   map[string]*HistorySpec // sarlavha jadvali -> spec
 	bySection map[string]*HistorySpec // tabel qismi jadvali -> egasi
+	versioned bool                    // kamida bitta obyekt versiyalanadi
+	exchange  bool                    // kamida bitta obyekt almashuv rejasida
 }
+
+// Versioned — versiyalar jadvali kerakmi.
+func (ix *HistoryIndex) Versioned() bool { return ix != nil && ix.versioned }
+
+// Exchange — o'zgarishlar jurnali kerakmi.
+func (ix *HistoryIndex) Exchange() bool { return ix != nil && ix.exchange }
 
 // NewHistoryIndex — specs bo'sh bo'lsa nil (history hech qayerda yoqilmagan).
 func NewHistoryIndex(specs []HistorySpec) *HistoryIndex {
@@ -116,6 +131,8 @@ func NewHistoryIndex(specs []HistorySpec) *HistoryIndex {
 	ix := &HistoryIndex{byTable: map[string]*HistorySpec{}, bySection: map[string]*HistorySpec{}}
 	for i := range specs {
 		sp := &specs[i]
+		ix.versioned = ix.versioned || sp.Versioned
+		ix.exchange = ix.exchange || sp.Exchange
 		ix.byTable[sp.Table] = sp
 		for _, s := range sp.Sections {
 			ix.bySection[s.Table] = sp

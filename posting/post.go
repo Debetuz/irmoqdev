@@ -440,7 +440,7 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		if err != nil {
 			return nil, false, fmt.Errorf("posting: %s: raqam ajratilmadi: %w", in.Document.Name, err)
 		}
-		number, err := n.Format(seq, in.Period)
+		number, err := n.FormatCtx(ctx, seq, in.Period)
 		if err != nil {
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}

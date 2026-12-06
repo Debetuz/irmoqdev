@@ -1,0 +1,1229 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// Almashuv rejalari (2026-12-07; 1C "План обмена", sxema: metadata/exchange.go). Faqat administrator.
+//
+//	GET    /api/v1/exchange                                     rejalar, shu baza kodi, tugunlar, kutilayotganlar
+//	PUT    /api/v1/exchange/base-prefix                         {"prefix": "B1"} - hujjat raqamlari prefiksi
+//	PUT    /api/v1/exchange/{plan}/self                         {"code", "title"} - shu bazaning tugun kodi
+//	PUT    /api/v1/exchange/{plan}/nodes/{code}                 {"title", "url", "user", "password", "clear_password"}
+//	DELETE /api/v1/exchange/{plan}/nodes/{code}
+//	GET    /api/v1/exchange/{plan}/nodes/{code}/export[?full=true]   xabar (JSON)
+//	POST   /api/v1/exchange/{plan}/nodes/{code}/import          xabarni qabul qilish
+//	POST   /api/v1/exchange/{plan}/nodes/{code}/sync            url bo'lsa: yuborish va olish (HTTP)
+//
+// O'zgarishlar saqlash qatlamidagi `irmoq_changes` jurnalidan (storage/changes.go) olinadi; xabarda
+// obyektning JORIY to'liq holati (ma'lumotnoma qatori; hujjat sarlavhasi va tabel qismlari). Tasdiq: har
+// xabarda qabul qiluvchidan oxirgi olingan seq (`received`) qaytadi - shu chegaragacha bo'lgan o'zgarishlar
+// tugunga yetgan deb hisoblanadi, tasdiqlanmagani keyingi xabarda qayta yuboriladi (qo'llash idempotent).
+// Boshqa tugundan kelgan o'zgarish o'sha tugunga qaytarilmaydi (`origin`). Hujjat qabul qiluvchida qayta
+// o'tkaziladi: o'tkazilgan bo'lsa avval o'tkazish bekor qilinadi, ma'lumot yoziladi, so'ng manbada o'tkazilgan
+// bo'lsa yana o'tkaziladi - registr harakatlari uzatilmaydi.
+
+const (
+	exchangeFormat     = "irmoq-exchange/1"
+	exchangeKeyPrefix  = "exchange/"
+	exchangeBatchLimit = 20000     // bitta xabarga kiradigan jurnal yozuvlari
+	exchangeBodyLimit  = 256 << 20 // import xabari chegarasi
+)
+
+var (
+	errExchangeConfig = errors.New("almashuv sozlanmagan")
+	errExchangeReset  = errors.New("o'zgarishlar jurnali qayta boshlangan")
+	exchangeCodeRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+	exchangeIDRe      = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
+)
+
+type exNode struct {
+	Code         string     `json:"code"`
+	Title        string     `json:"title,omitempty"`
+	URL          string     `json:"url,omitempty"`
+	User         string     `json:"user,omitempty"`
+	Password     string     `json:"password,omitempty"`
+	AckedUpto    int64      `json:"acked_upto"`    // tugun tasdiqlagan bizning seq
+	ReceivedUpto int64      `json:"received_upto"` // tugundan qabul qilingan uning seq'i
+	SentUpto     int64      `json:"sent_upto"`
+	FullPending  bool       `json:"full_pending"` // birinchi (to'liq) yuborish hali tasdiqlanmagan
+	FullUpto     int64      `json:"full_upto"`
+	GotFull      bool       `json:"got_full"` // tugundan to'liq xabar qabul qilingan
+	LastExport   *time.Time `json:"last_export,omitempty"`
+	LastImport   *time.Time `json:"last_import,omitempty"`
+	LastSync     *time.Time `json:"last_sync,omitempty"`
+	LastError    string     `json:"last_error,omitempty"`
+}
+
+type exSelf struct {
+	Code  string `json:"code"`
+	Title string `json:"title,omitempty"`
+}
+
+type exObject struct {
+	Kind     string                      `json:"kind"`
+	Object   string                      `json:"object"`
+	ID       string                      `json:"id"`
+	Fields   map[string]any              `json:"fields"`
+	Sections map[string][]map[string]any `json:"sections,omitempty"`
+}
+
+type exMessage struct {
+	Format   string `json:"format"`
+	Plan     string `json:"plan"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Schema   string `json:"schema"`
+	Upto     int64  `json:"upto"`
+	Received int64  `json:"received"`
+	// ReceivedFull — yuboruvchi qabul qiluvchidan to'liq xabarni allaqachon olgan.
+	ReceivedFull bool       `json:"received_full,omitempty"`
+	Full         bool       `json:"full,omitempty"`
+	More         bool       `json:"more,omitempty"`
+	Created      time.Time  `json:"created"`
+	Objects      []exObject `json:"objects"`
+}
+
+type exResult struct {
+	Applied    int              `json:"applied"`
+	Unchanged  int              `json:"unchanged"`         // mazmuni shu bazadagidek - qo'llanmadi
+	Skipped    bool             `json:"skipped,omitempty"` // eski (allaqachon qabul qilingan) xabar
+	Posted     int              `json:"posted"`
+	PostErrors []map[string]any `json:"post_errors"`
+	Errors     []map[string]any `json:"errors"`
+	// Received / ReceivedFull — qabul qiluvchi yuboruvchidan shu raqamgacha oldi (yuboruvchi uchun tasdiq).
+	Received     int64 `json:"received"`
+	ReceivedFull bool  `json:"received_full"`
+}
+
+// ack — tugun bizdan `received`gacha olganini tasdiqladi (yuborilganidan katta raqam e'tiborsiz).
+func (n *exNode) ack(received int64, gotFull bool) {
+	if received > n.AckedUpto && received <= n.SentUpto {
+		n.AckedUpto = received
+	}
+	if n.FullPending && gotFull && n.LastExport != nil && received >= n.FullUpto {
+		n.FullPending = false
+	}
+}
+
+// exchangePlansMeta — /metadata uchun: rejalar nomi va sinonimi.
+func exchangePlansMeta(reg *metadata.SchemaRegistry) []map[string]any {
+	out := []map[string]any{}
+	names := make([]string, 0, len(reg.ExchangePlans))
+	for n := range reg.ExchangePlans {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		out = append(out, map[string]any{"name": n, "synonyms": synJSON(reg.ExchangePlans[n].Synonyms)})
+	}
+	return out
+}
+
+func nodeKey(plan, code string) string { return exchangeKeyPrefix + plan + "/node/" + code }
+func selfKey(plan string) string       { return exchangeKeyPrefix + plan + "/self" }
+
+const basePrefixKeyName = exchangeKeyPrefix + "base_prefix"
+
+// ---------------------------------------------------------------------------
+// Baza prefiksi (raqamlar) - kontekstga har so'rovda qo'yiladi.
+// ---------------------------------------------------------------------------
+
+type basePrefixCache struct {
+	mu     sync.Mutex
+	loaded bool
+	value  string
+}
+
+func (s *Server) basePrefix(ctx context.Context) string {
+	s.basePfx.mu.Lock()
+	defer s.basePfx.mu.Unlock()
+	if !s.basePfx.loaded {
+		if ss, ok := s.Store.(storage.SettingsStore); ok {
+			if v, ok, err := ss.Setting(ctx, basePrefixKeyName); err == nil && ok {
+				s.basePfx.value = v
+			}
+		}
+		s.basePfx.loaded = true
+	}
+	return s.basePfx.value
+}
+
+// withBasePrefix — hujjat raqamiga baza prefiksi (metadata.NumberingDef.BasePrefix) uchun kontekst.
+func (s *Server) withBasePrefix(ctx context.Context) context.Context {
+	if s.Store == nil {
+		return ctx
+	}
+	return metadata.WithBasePrefix(ctx, s.basePrefix(ctx))
+}
+
+func (s *Server) basePrefixMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/hs/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		r2 := r.WithContext(s.withBasePrefix(r.Context()))
+		next.ServeHTTP(w, r2)
+		r.Pattern = r2.Pattern // log va metrikalar marshrut nomini tashqi so'rovdan o'qiydi
+	})
+}
+
+func (s *Server) handleExchangeBasePrefix(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Prefix string `json:"prefix"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	body.Prefix = strings.ToUpper(strings.TrimSpace(body.Prefix))
+	if body.Prefix != "" && !metadata.ValidBasePrefix(body.Prefix) {
+		writeError(w, fmt.Errorf("prefiks 1-3 ta lotin harf yoki raqam bo'lishi kerak"))
+		return
+	}
+	ss, err := s.settingsStore()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := ss.SetSetting(r.Context(), basePrefixKeyName, body.Prefix); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.basePfx.mu.Lock()
+	s.basePfx.value, s.basePfx.loaded = body.Prefix, true
+	s.basePfx.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"prefix": body.Prefix})
+}
+
+// ---------------------------------------------------------------------------
+// Sozlamalar
+// ---------------------------------------------------------------------------
+
+func (s *Server) exchangePlan(name string) (*metadata.ExchangePlanDef, error) {
+	if p := s.reg().ExchangePlans[name]; p != nil {
+		return p, nil
+	}
+	return nil, fmt.Errorf("%w: almashuv rejasi %q", storage.ErrNotFound, name)
+}
+
+func (s *Server) loadJSONSetting(ctx context.Context, key string, v any) (bool, error) {
+	ss, err := s.settingsStore()
+	if err != nil {
+		return false, err
+	}
+	raw, ok, err := ss.Setting(ctx, key)
+	if err != nil || !ok || raw == "" {
+		return false, err
+	}
+	return true, json.Unmarshal([]byte(raw), v)
+}
+
+func (s *Server) saveJSONSetting(ctx context.Context, key string, v any) error {
+	ss, err := s.settingsStore()
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return ss.SetSetting(ctx, key, string(b))
+}
+
+func (s *Server) exchangeSelf(ctx context.Context, plan string) (exSelf, error) {
+	var self exSelf
+	ok, err := s.loadJSONSetting(ctx, selfKey(plan), &self)
+	if err != nil {
+		return self, err
+	}
+	if !ok || self.Code == "" {
+		return self, fmt.Errorf("%w: %s rejasida shu bazaning kodi berilmagan", errExchangeConfig, plan)
+	}
+	return self, nil
+}
+
+func (s *Server) exchangeNode(ctx context.Context, plan, code string) (*exNode, error) {
+	var n exNode
+	ok, err := s.loadJSONSetting(ctx, nodeKey(plan, code), &n)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("%w: %s rejasida %q tuguni", storage.ErrNotFound, plan, code)
+	}
+	return &n, nil
+}
+
+// exchangeNodes — barcha rejalar tugunlari (reja -> tugunlar, kod bo'yicha tartiblangan).
+func (s *Server) exchangeNodes(ctx context.Context) (map[string][]*exNode, error) {
+	out := map[string][]*exNode{}
+	sl, ok := s.Store.(storage.SettingsLister)
+	if !ok {
+		return out, nil
+	}
+	all, err := sl.AllSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range all {
+		rest, ok := strings.CutPrefix(k, exchangeKeyPrefix)
+		if !ok {
+			continue
+		}
+		plan, code, ok := strings.Cut(rest, "/node/")
+		if !ok || v == "" {
+			continue
+		}
+		var n exNode
+		if json.Unmarshal([]byte(v), &n) == nil && n.Code == code {
+			out[plan] = append(out[plan], &n)
+		}
+	}
+	for _, list := range out {
+		sort.Slice(list, func(i, j int) bool { return list[i].Code < list[j].Code })
+	}
+	return out, nil
+}
+
+func (s *Server) changeLog() (storage.ChangeLog, error) {
+	cl, ok := s.Store.(storage.ChangeLog)
+	if !ok {
+		return nil, fmt.Errorf("bu ombor o'zgarishlar jurnalini yuritmaydi")
+	}
+	return cl, nil
+}
+
+// purgeExchangeChanges — barcha tugunlar tasdiqlagan yozuvlar o'chiriladi. Tugun yo'q bo'lsa jurnal ham
+// saqlanmaydi (yangi tugun birinchi marta to'liq oladi).
+func (s *Server) purgeExchangeChanges(ctx context.Context) {
+	cl, err := s.changeLog()
+	if err != nil {
+		return
+	}
+	nodes, err := s.exchangeNodes(ctx)
+	if err != nil {
+		return
+	}
+	min := int64(-1)
+	for plan, list := range nodes {
+		if s.reg().ExchangePlans[plan] == nil {
+			continue
+		}
+		for _, n := range list {
+			if min < 0 || n.AckedUpto < min {
+				min = n.AckedUpto
+			}
+		}
+	}
+	if min < 0 {
+		if max, err := cl.MaxChangeSeq(ctx); err == nil {
+			min = max
+		}
+	}
+	if min > 0 {
+		_ = cl.PurgeChanges(ctx, min)
+	}
+}
+
+func secretValue(p string) string {
+	if strings.HasPrefix(p, "${env:") && strings.HasSuffix(p, "}") {
+		return os.Getenv(p[len("${env:") : len(p)-1])
+	}
+	return p
+}
+
+// ---------------------------------------------------------------------------
+// Ro'yxat va sozlash
+// ---------------------------------------------------------------------------
+
+func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	nodes, err := s.exchangeNodes(ctx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	reg := s.reg()
+	names := make([]string, 0, len(reg.ExchangePlans))
+	for n := range reg.ExchangePlans {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	plans := []map[string]any{}
+	for _, name := range names {
+		p := reg.ExchangePlans[name]
+		content := []string{}
+		for _, it := range p.Content {
+			content = append(content, map[string]string{"catalog": "Catalog.", "document": "Document."}[it.Kind]+it.Object)
+		}
+		var self exSelf
+		_, _ = s.loadJSONSetting(ctx, selfKey(name), &self)
+		list := []map[string]any{}
+		for _, n := range nodes[name] {
+			pending, _ := s.exchangePending(ctx, p, n)
+			m := map[string]any{"code": n.Code, "title": n.Title, "url": n.URL, "user": n.User, "has_password": n.Password != "",
+				"acked_upto": n.AckedUpto, "received_upto": n.ReceivedUpto, "sent_upto": n.SentUpto, "full_pending": n.FullPending,
+				"pending": pending, "last_error": n.LastError}
+			for k, t := range map[string]*time.Time{"last_export": n.LastExport, "last_import": n.LastImport, "last_sync": n.LastSync} {
+				if t != nil {
+					m[k] = *t
+				}
+			}
+			list = append(list, m)
+		}
+		plans = append(plans, map[string]any{"name": name, "synonyms": synJSON(p.Synonyms), "content": content, "self": self, "nodes": list})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"plans": plans, "base_prefix": s.basePrefix(ctx)})
+}
+
+// exchangePending — tugunga hali yuborilmagan (tasdiqlanmagan) o'zgargan obyektlar soni (chegara bilan).
+func (s *Server) exchangePending(ctx context.Context, p *metadata.ExchangePlanDef, n *exNode) (int, error) {
+	cl, err := s.changeLog()
+	if err != nil {
+		return 0, err
+	}
+	chs, err := cl.ChangesAfter(ctx, n.AckedUpto, exchangeBatchLimit)
+	if err != nil {
+		return 0, err
+	}
+	seen := map[string]bool{}
+	for _, c := range chs {
+		if c.Origin != n.Code && p.Has(c.Kind, c.Object) {
+			seen[c.Kind+"/"+c.Object+"/"+c.ObjectID] = true
+		}
+	}
+	return len(seen), nil
+}
+
+func (s *Server) handleExchangeSelf(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.exchangePlan(r.PathValue("plan"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var body exSelf
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if !exchangeCodeRe.MatchString(body.Code) {
+		writeError(w, fmt.Errorf("tugun kodi 1-32 ta lotin harf, raqam, _ yoki - bo'lishi kerak"))
+		return
+	}
+	if len(body.Title) > 200 {
+		writeError(w, fmt.Errorf("nom juda uzun"))
+		return
+	}
+	if _, err := s.exchangeNode(r.Context(), plan.Name, body.Code); err == nil {
+		writeError(w, fmt.Errorf("%q - boshqa tugunning kodi", body.Code))
+		return
+	}
+	if err := s.saveJSONSetting(r.Context(), selfKey(plan.Name), body); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.exchangePlan(r.PathValue("plan"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	code := r.PathValue("code")
+	if !exchangeCodeRe.MatchString(code) {
+		writeError(w, fmt.Errorf("tugun kodi 1-32 ta lotin harf, raqam, _ yoki - bo'lishi kerak"))
+		return
+	}
+	var body struct {
+		Title         string `json:"title"`
+		URL           string `json:"url"`
+		User          string `json:"user"`
+		Password      string `json:"password"`
+		ClearPassword bool   `json:"clear_password"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	if body.URL != "" {
+		u, err := url.Parse(body.URL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			writeError(w, fmt.Errorf("url http:// yoki https:// bilan boshlanadigan to'liq manzil bo'lishi kerak"))
+			return
+		}
+	}
+	if len(body.Title) > 200 || len(body.User) > 128 || len(body.Password) > 512 || len(body.URL) > 500 {
+		writeError(w, fmt.Errorf("qiymat juda uzun"))
+		return
+	}
+	s.exchangeMu.Lock()
+	defer s.exchangeMu.Unlock()
+	ctx := r.Context()
+	var self exSelf
+	if _, err := s.loadJSONSetting(ctx, selfKey(plan.Name), &self); err != nil {
+		writeError(w, err)
+		return
+	}
+	if strings.EqualFold(self.Code, code) {
+		writeError(w, fmt.Errorf("%q - shu bazaning o'z kodi", code))
+		return
+	}
+	n, err := s.exchangeNode(ctx, plan.Name, code)
+	created := false
+	if errors.Is(err, storage.ErrNotFound) {
+		// Yangi tugun: birinchi yuborish to'liq bo'ladi, jurnaldagi eski yozuvlar unga kerak emas.
+		n, created = &exNode{Code: code, FullPending: true}, true
+		if cl, err := s.changeLog(); err == nil {
+			if max, err := cl.MaxChangeSeq(ctx); err == nil {
+				n.AckedUpto = max
+			}
+		}
+	} else if err != nil {
+		writeError(w, err)
+		return
+	}
+	n.Title, n.URL, n.User = strings.TrimSpace(body.Title), strings.TrimSpace(body.URL), strings.TrimSpace(body.User)
+	if body.Password != "" {
+		n.Password = body.Password
+	}
+	if body.ClearPassword {
+		n.Password = ""
+	}
+	if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, code), n); err != nil {
+		writeError(w, err)
+		return
+	}
+	status := http.StatusOK
+	if created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{"code": n.Code, "title": n.Title, "url": n.URL, "user": n.User, "has_password": n.Password != ""})
+}
+
+func (s *Server) handleExchangeNodeDelete(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.exchangePlan(r.PathValue("plan"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.exchangeMu.Lock()
+	defer s.exchangeMu.Unlock()
+	if _, err := s.exchangeNode(r.Context(), plan.Name, r.PathValue("code")); err != nil {
+		writeError(w, err)
+		return
+	}
+	ss, err := s.settingsStore()
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := ss.SetSetting(r.Context(), nodeKey(plan.Name, r.PathValue("code")), ""); err != nil {
+		writeError(w, err)
+		return
+	}
+	s.purgeExchangeChanges(r.Context())
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------------------------------------------------------------------------
+// Eksport
+// ---------------------------------------------------------------------------
+
+func (s *Server) handleExchangeExport(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.exchangePlan(r.PathValue("plan"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	s.exchangeMu.Lock()
+	defer s.exchangeMu.Unlock()
+	msg, err := s.exchangeBuild(r.Context(), plan, r.PathValue("code"), r.URL.Query().Get("full") == "true")
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	fname := fmt.Sprintf("%s-%s-%s-%d.json", plan.Name, msg.From, msg.To, msg.Upto)
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q; filename*=UTF-8''%s", fname, url.PathEscape(fname)))
+	writeJSON(w, http.StatusOK, msg)
+}
+
+// exchangeBuild — tugun uchun xabar (exchangeMu ostida). Tugun holatiga sent_upto yoziladi.
+func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanDef, code string, full bool) (*exMessage, error) {
+	self, err := s.exchangeSelf(ctx, plan.Name)
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.exchangeNode(ctx, plan.Name, code)
+	if err != nil {
+		return nil, err
+	}
+	cl, err := s.changeLog()
+	if err != nil {
+		return nil, err
+	}
+	full = full || n.FullPending
+	msg := &exMessage{Format: exchangeFormat, Plan: plan.Name, From: self.Code, To: n.Code, Schema: s.reg().Version,
+		Received: n.ReceivedUpto, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}}
+	reg := s.reg()
+	if full {
+		// To'liq: avval chegara (shundan keyingi o'zgarishlar keyingi xabarga), so'ng barcha obyektlar.
+		upto := n.AckedUpto
+		for {
+			chs, err := cl.ChangesAfter(ctx, upto, exchangeBatchLimit)
+			if err != nil {
+				return nil, err
+			}
+			if len(chs) == 0 {
+				break
+			}
+			upto = chs[len(chs)-1].Seq
+		}
+		msg.Upto = upto
+		for _, it := range plan.Content {
+			table := postgres.CatalogTable(it.Object)
+			if it.Kind == "document" {
+				table = postgres.DocumentTable(it.Object)
+			}
+			recs, err := s.Store.Find(ctx, storage.Query{Table: table, OrderBy: []string{"id"}})
+			if err != nil {
+				return nil, err
+			}
+			for _, rec := range recs {
+				obj, err := s.exchangeObject(ctx, reg, it.Kind, it.Object, rec)
+				if err != nil {
+					return nil, err
+				}
+				msg.Objects = append(msg.Objects, obj)
+			}
+		}
+		n.FullUpto = upto
+	} else {
+		if max, err := cl.MaxChangeSeq(ctx); err == nil && max < n.AckedUpto {
+			return nil, fmt.Errorf("%w: %s tuguni tasdiqlagan raqam (%d) jurnaldagidan katta - to'liq yuboring (full=true)", errExchangeReset, n.Code, n.AckedUpto)
+		}
+		chs, err := cl.ChangesAfter(ctx, n.AckedUpto, exchangeBatchLimit)
+		if err != nil {
+			return nil, err
+		}
+		msg.Upto = n.AckedUpto
+		if len(chs) > 0 {
+			msg.Upto = chs[len(chs)-1].Seq
+		}
+		msg.More = len(chs) == exchangeBatchLimit
+		seen := map[string]bool{}
+		for _, c := range chs {
+			key := c.Kind + "/" + c.Object + "/" + c.ObjectID
+			if seen[key] || c.Origin == n.Code || !plan.Has(c.Kind, c.Object) {
+				continue
+			}
+			seen[key] = true
+			table := postgres.CatalogTable(c.Object)
+			if c.Kind == "document" {
+				table = postgres.DocumentTable(c.Object)
+			}
+			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: c.ObjectID}}})
+			if err != nil {
+				return nil, err
+			}
+			if len(recs) == 0 {
+				continue // butunlay o'chirilgan
+			}
+			obj, err := s.exchangeObject(ctx, reg, c.Kind, c.Object, recs[0])
+			if err != nil {
+				return nil, err
+			}
+			msg.Objects = append(msg.Objects, obj)
+		}
+	}
+	now := time.Now().UTC()
+	n.SentUpto, n.LastExport = msg.Upto, &now
+	if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, n.Code), n); err != nil {
+		return nil, err
+	}
+	return msg, nil
+}
+
+func exportValue(v any) any {
+	switch x := v.(type) {
+	case time.Time:
+		// Mikrosekund: PostgreSQL shu aniqlikda saqlaydi - ikki backend bir xil matn bersin.
+		return x.UTC().Round(time.Microsecond).Format(time.RFC3339Nano)
+	case []byte:
+		return string(x)
+	}
+	return v
+}
+
+func (s *Server) exchangeObject(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record) (exObject, error) {
+	obj := exObject{Kind: kind, Object: object, ID: rec.ID, Fields: map[string]any{}}
+	for k, v := range rec.Fields {
+		if k == "id" || k == "version" {
+			continue
+		}
+		obj.Fields[k] = exportValue(v)
+	}
+	if obj.ID == "" {
+		obj.ID, _ = rec.Fields["id"].(string)
+	}
+	if kind != "document" {
+		return obj, nil
+	}
+	doc := reg.Documents[object]
+	obj.Sections = map[string][]map[string]any{}
+	for _, sec := range doc.TabularOrder {
+		rows, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentSectionTable(object, sec),
+			Where: []storage.Condition{{Column: "doc_id", Op: storage.OpEq, Value: obj.ID}}, OrderBy: []string{"line_no"}})
+		if err != nil {
+			return obj, err
+		}
+		out := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			m := map[string]any{}
+			for k, v := range row.Fields {
+				if k != "doc_id" {
+					m[k] = exportValue(v)
+				}
+			}
+			out = append(out, m)
+		}
+		obj.Sections[sec] = out
+	}
+	return obj, nil
+}
+
+// ---------------------------------------------------------------------------
+// Import
+// ---------------------------------------------------------------------------
+
+func (s *Server) handleExchangeImport(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.exchangePlan(r.PathValue("plan"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	var msg exMessage
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, exchangeBodyLimit))
+	dec.UseNumber()
+	if err := dec.Decode(&msg); err != nil {
+		writeError(w, fmt.Errorf("xabar o'qilmadi: %w", err))
+		return
+	}
+	s.exchangeMu.Lock()
+	defer s.exchangeMu.Unlock()
+	res, err := s.exchangeApply(r.Context(), principalName(r), plan, r.PathValue("code"), &msg)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+type noApprovalGateKey struct{}
+
+// exchangeApply — xabarni qo'llaydi (exchangeMu ostida).
+func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string, msg *exMessage) (*exResult, error) {
+	self, err := s.exchangeSelf(ctx, plan.Name)
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.exchangeNode(ctx, plan.Name, code)
+	if err != nil {
+		return nil, err
+	}
+	reg := s.reg()
+	switch {
+	case msg.Format != exchangeFormat:
+		return nil, fmt.Errorf("xabar formati %q (kutilgan %s)", msg.Format, exchangeFormat)
+	case msg.Plan != plan.Name:
+		return nil, fmt.Errorf("xabar %q rejasi uchun", msg.Plan)
+	case !strings.EqualFold(msg.From, n.Code) || !strings.EqualFold(msg.To, self.Code):
+		return nil, fmt.Errorf("xabar %s -> %s uchun, bu yerda %s -> %s kutilgan", msg.From, msg.To, n.Code, self.Code)
+	case msg.Schema != reg.Version:
+		return nil, fmt.Errorf("%w: konfiguratsiya versiyasi farq qiladi (xabarda %s, bazada %s) - ikkala bazani bir xil yangilang", errExchangeConfig, msg.Schema, reg.Version)
+	}
+	res := &exResult{PostErrors: []map[string]any{}, Errors: []map[string]any{}}
+	ctx = storage.WithChangeOrigin(ctx, n.Code)
+	ctx = storage.WithAuditUser(ctx, user)
+	ctx = context.WithValue(ctx, noApprovalGateKey{}, true)
+
+	stale := msg.Upto < n.ReceivedUpto || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full)
+	if stale {
+		res.Skipped = true
+	} else if err := s.exchangeApplyObjects(ctx, user, plan, msg, res); err != nil {
+		now := time.Now().UTC()
+		n.LastError, n.LastImport = err.Error(), &now
+		_ = s.saveJSONSetting(ctx, nodeKey(plan.Name, n.Code), n)
+		return nil, err
+	} else {
+		n.ReceivedUpto = msg.Upto
+		n.GotFull = n.GotFull || msg.Full
+	}
+	// Tasdiq: tugun bizdan shu raqamgacha olgan.
+	n.ack(msg.Received, msg.ReceivedFull)
+	res.Received, res.ReceivedFull = n.ReceivedUpto, n.GotFull
+	now := time.Now().UTC()
+	n.LastImport, n.LastError = &now, ""
+	if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, n.Code), n); err != nil {
+		return nil, err
+	}
+	s.purgeExchangeChanges(ctx)
+	return res, nil
+}
+
+// exchangeFields — JSON qiymatlarini saqlash turlariga: butun son - int64, qolgani o'zgarishsiz (decimal,
+// vaqt va havolalar matn; backend vaqt matnini RFC3339 sifatida qabul qiladi).
+func exchangeFields(src map[string]any, skip ...string) map[string]any {
+	out := make(map[string]any, len(src))
+outer:
+	for k, v := range src {
+		for _, s := range skip {
+			if k == s {
+				continue outer
+			}
+		}
+		if n, ok := v.(json.Number); ok {
+			if i, err := strconv.ParseInt(string(n), 10, 64); err == nil {
+				out[k] = i
+			} else {
+				out[k] = string(n)
+			}
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
+
+// exchangeCatalogOrder — xabardagi ma'lumotnomalar: boshqasiga havola qilgani keyin (FK), har birida ota
+// element bolasidan oldin.
+func exchangeCatalogOrder(reg *metadata.SchemaRegistry, objs []exObject) []exObject {
+	byCat := map[string][]exObject{}
+	var names []string
+	for _, o := range objs {
+		if o.Kind != "catalog" {
+			continue
+		}
+		if byCat[o.Object] == nil {
+			names = append(names, o.Object)
+		}
+		byCat[o.Object] = append(byCat[o.Object], o)
+	}
+	sort.Strings(names)
+	deps := map[string][]string{}
+	selfRef := map[string][]string{}
+	for _, name := range names {
+		c := reg.Catalogs[name]
+		if c == nil {
+			continue
+		}
+		for _, f := range c.Attributes {
+			if rc, ok := f.RefCatalog(); ok {
+				if rc.Name == name {
+					selfRef[name] = append(selfRef[name], f.Name)
+				} else if byCat[rc.Name] != nil {
+					deps[name] = append(deps[name], rc.Name)
+				}
+			}
+		}
+	}
+	var out []exObject
+	done, visiting := map[string]bool{}, map[string]bool{}
+	var visit func(string)
+	visit = func(name string) {
+		if done[name] || visiting[name] {
+			return
+		}
+		visiting[name] = true
+		for _, d := range deps[name] {
+			visit(d)
+		}
+		visiting[name] = false
+		done[name] = true
+		rows := byCat[name]
+		if len(selfRef[name]) > 0 {
+			rows = parentsFirst(rows, selfRef[name])
+		}
+		out = append(out, rows...)
+	}
+	for _, name := range names {
+		visit(name)
+	}
+	return out
+}
+
+func parentsFirst(rows []exObject, refFields []string) []exObject {
+	ids := map[string]bool{}
+	for _, r := range rows {
+		ids[r.ID] = true
+	}
+	placed := map[string]bool{}
+	var out []exObject
+	for len(out) < len(rows) {
+		progress := false
+		for _, r := range rows {
+			if placed[r.ID] {
+				continue
+			}
+			ready := true
+			for _, f := range refFields {
+				if p, _ := r.Fields[f].(string); p != "" && p != r.ID && ids[p] && !placed[p] {
+					ready = false
+				}
+			}
+			if ready {
+				placed[r.ID], progress = true, true
+				out = append(out, r)
+			}
+		}
+		if !progress { // halqa - qolganlari o'z tartibida (FK xatosi aniq xabar beradi)
+			for _, r := range rows {
+				if !placed[r.ID] {
+					placed[r.ID] = true
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, msg *exMessage, res *exResult) error {
+	reg := s.reg()
+	for _, o := range msg.Objects {
+		if !plan.Has(o.Kind, o.Object) {
+			return fmt.Errorf("xabarda rejaga kirmagan obyekt: %s.%s", o.Kind, o.Object)
+		}
+		if !exchangeIDRe.MatchString(o.ID) {
+			return fmt.Errorf("xabarda noto'g'ri id (%s.%s %q)", o.Kind, o.Object, o.ID)
+		}
+	}
+	// Mazmuni shu bazadagidek obyektlar qo'llanmaydi (qayta yozilmaydi, hujjat qayta o'tkazilmaydi): to'liq
+	// xabar qaytib kelganda yoki takroriy yuborishda.
+	var changed []exObject
+	for _, o := range msg.Objects {
+		same, err := s.exchangeSame(ctx, reg, o)
+		if err != nil {
+			return err
+		}
+		if same {
+			res.Unchanged++
+			continue
+		}
+		changed = append(changed, o)
+	}
+	catalogs := exchangeCatalogOrder(reg, changed)
+	var docs []exObject
+	for _, o := range changed {
+		if o.Kind == "document" {
+			docs = append(docs, o)
+		}
+	}
+	// 0) O'tkazilgan hujjatlar avval o'tkazishdan chiqariladi (yangi ma'lumot bilan qayta o'tkaziladi).
+	skip := map[string]bool{}
+	for _, o := range docs {
+		doc := reg.Documents[o.Object]
+		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
+		if err != nil {
+			return err
+		}
+		if len(recs) == 0 {
+			continue
+		}
+		if posted, _ := recs[0].Fields["posted"].(bool); posted {
+			if err := document.Unpost(ctx, s.Store, doc, o.ID); err != nil {
+				skip[o.ID] = true
+				res.Errors = append(res.Errors, map[string]any{"document": doc.Name, "id": o.ID, "error": "o'tkazishdan chiqarilmadi: " + err.Error()})
+			}
+		}
+	}
+	// 1) Ma'lumot bitta tranzaksiyada.
+	err := s.inTx(ctx, func(tx storage.Tx) error {
+		exists := func(table, id string) (bool, error) {
+			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
+			return len(recs) > 0, err
+		}
+		upsert := func(table, id string, fields map[string]any) error {
+			ok, err := exists(table, id)
+			if err != nil {
+				return err
+			}
+			if ok {
+				delete(fields, "created_at")
+				return tx.Update(ctx, table, id, fields, -1)
+			}
+			return tx.BulkInsert(ctx, table, []storage.Record{{Table: table, ID: id, Fields: fields}})
+		}
+		for _, o := range catalogs {
+			if err := upsert(postgres.CatalogTable(o.Object), o.ID, exchangeFields(o.Fields, "id", "version", "updated_at")); err != nil {
+				return fmt.Errorf("Catalog.%s %s: %w", o.Object, o.ID, err)
+			}
+			res.Applied++
+		}
+		for _, o := range docs {
+			if skip[o.ID] {
+				continue
+			}
+			doc := reg.Documents[o.Object]
+			fields := exchangeFields(o.Fields, "id", "version", "updated_at")
+			fields["posted"] = false
+			if err := upsert(postgres.DocumentTable(doc.Name), o.ID, fields); err != nil {
+				return fmt.Errorf("Document.%s %s: %w", doc.Name, o.ID, err)
+			}
+			for _, sec := range doc.TabularOrder {
+				table := postgres.DocumentSectionTable(doc.Name, sec)
+				if _, err := tx.DeleteWhere(ctx, table, []storage.Condition{{Column: "doc_id", Op: storage.OpEq, Value: o.ID}}); err != nil {
+					return err
+				}
+				rows := o.Sections[sec]
+				if len(rows) == 0 {
+					continue
+				}
+				recs := make([]storage.Record, 0, len(rows))
+				for _, row := range rows {
+					f := exchangeFields(row, "doc_id")
+					f["doc_id"] = o.ID
+					recs = append(recs, storage.Record{Table: table, Fields: f})
+				}
+				if err := tx.BulkInsert(ctx, table, recs); err != nil {
+					return fmt.Errorf("Document.%s %s, %s: %w", doc.Name, o.ID, sec, err)
+				}
+			}
+			res.Applied++
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	// 2) Manbada o'tkazilganlar shu yerda o'tkaziladi.
+	for _, o := range docs {
+		if skip[o.ID] {
+			continue
+		}
+		posted, _ := o.Fields["posted"].(bool)
+		deleted, _ := o.Fields["deleted"].(bool)
+		if !posted || deleted {
+			continue
+		}
+		doc := reg.Documents[o.Object]
+		if _, err := s.postStoredCtx(ctx, user, doc, o.ID); err != nil {
+			res.PostErrors = append(res.PostErrors, map[string]any{"document": doc.Name, "id": o.ID, "number": o.Fields["number"], "error": hookMessage(err)})
+			continue
+		}
+		res.Posted++
+	}
+	for _, kind := range []string{"catalog", "document"} {
+		objs := map[string]bool{}
+		for _, o := range msg.Objects {
+			if o.Kind == kind {
+				objs[o.Object] = true
+			}
+		}
+		for name := range objs {
+			s.live.publish(liveEvent{Type: "change", Data: map[string]any{"kind": kind, "object": name, "action": "exchange"}, filter: func(p *principal) bool {
+				return p == nil || p.can(map[string]string{"catalog": metadata.PermCatalogs, "document": metadata.PermDocuments}[kind], name, metadata.ActionRead)
+			}})
+		}
+	}
+	return nil
+}
+
+// exchangeSame — kelgan obyekt shu bazadagi holat bilan bir xilmi (updated_at hisobga olinmaydi).
+func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry, o exObject) (bool, error) {
+	table := postgres.CatalogTable(o.Object)
+	if o.Kind == "document" {
+		table = postgres.DocumentTable(o.Object)
+	}
+	recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
+	if err != nil || len(recs) == 0 {
+		return false, err
+	}
+	local, err := s.exchangeObject(ctx, reg, o.Kind, o.Object, recs[0])
+	if err != nil {
+		return false, err
+	}
+	canon := func(x exObject) string {
+		f := map[string]any{}
+		for k, v := range x.Fields {
+			if k != "updated_at" {
+				f[k] = v
+			}
+		}
+		b, _ := json.Marshal(map[string]any{"f": f, "s": x.Sections})
+		return string(b)
+	}
+	return canon(local) == canon(o), nil
+}
+
+// ---------------------------------------------------------------------------
+// HTTP orqali sinxronlash (boshqa IRMOQ bazasi bilan)
+// ---------------------------------------------------------------------------
+
+var exchangeHTTP = &http.Client{
+	Timeout: 5 * time.Minute,
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return errors.New("yo'naltirishga ruxsat yo'q")
+	},
+}
+
+func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
+	plan, err := s.exchangePlan(r.PathValue("plan"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	code := r.PathValue("code")
+	s.exchangeMu.Lock()
+	defer s.exchangeMu.Unlock()
+	ctx := r.Context()
+	out, err := s.exchangeSync(ctx, principalName(r), plan, code)
+	n, nerr := s.exchangeNode(ctx, plan.Name, code)
+	if nerr == nil {
+		now := time.Now().UTC()
+		n.LastSync = &now
+		if err != nil {
+			n.LastError = err.Error()
+		} else {
+			n.LastError = ""
+		}
+		_ = s.saveJSONSetting(ctx, nodeKey(plan.Name, code), n)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string) (map[string]any, error) {
+	self, err := s.exchangeSelf(ctx, plan.Name)
+	if err != nil {
+		return nil, err
+	}
+	n, err := s.exchangeNode(ctx, plan.Name, code)
+	if err != nil {
+		return nil, err
+	}
+	if n.URL == "" {
+		return nil, fmt.Errorf("%w: %s tugunining manzili (url) berilmagan - fayl orqali almashing", errExchangeConfig, n.Code)
+	}
+	base := strings.TrimRight(n.URL, "/") + "/api/v1/exchange/" + url.PathEscape(plan.Name) + "/nodes/" + url.PathEscape(self.Code)
+	token := ""
+	if n.User != "" {
+		b, _ := json.Marshal(map[string]string{"username": n.User, "password": secretValue(n.Password)})
+		var lr struct {
+			Token string `json:"token"`
+		}
+		if err := exchangeCall(ctx, http.MethodPost, strings.TrimRight(n.URL, "/")+"/api/v1/auth/login", "", b, &lr); err != nil {
+			return nil, fmt.Errorf("%s: kirish: %w", n.Code, err)
+		}
+		token = lr.Token
+	}
+	out := map[string]any{}
+	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
+	sent := []any{}
+	for i := 0; i < 50; i++ {
+		msg, err := s.exchangeBuild(ctx, plan, code, false)
+		if err != nil {
+			return nil, err
+		}
+		b, err := json.Marshal(msg)
+		if err != nil {
+			return nil, err
+		}
+		var res exResult
+		if err := exchangeCall(ctx, http.MethodPost, base+"/import", token, b, &res); err != nil {
+			return nil, fmt.Errorf("%s: yuborish: %w", n.Code, err)
+		}
+		sent = append(sent, res)
+		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
+		if nn, err := s.exchangeNode(ctx, plan.Name, code); err == nil {
+			nn.ack(res.Received, res.ReceivedFull)
+			if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, code), nn); err != nil {
+				return nil, err
+			}
+		}
+		if !msg.More {
+			break
+		}
+	}
+	out["sent"] = sent
+	// 2) Olish.
+	received := []any{}
+	for i := 0; i < 50; i++ {
+		var msg exMessage
+		if err := exchangeCall(ctx, http.MethodGet, base+"/export", token, nil, &msg); err != nil {
+			return nil, fmt.Errorf("%s: olish: %w", n.Code, err)
+		}
+		res, err := s.exchangeApply(ctx, user, plan, code, &msg)
+		if err != nil {
+			return nil, err
+		}
+		received = append(received, res)
+		if !msg.More {
+			break
+		}
+	}
+	out["received"] = received
+	s.purgeExchangeChanges(ctx)
+	return out, nil
+}
+
+func exchangeCall(ctx context.Context, method, u, token string, body []byte, out any) error {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, rd)
+	if err != nil {
+		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	resp, err := exchangeHTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	lr := io.LimitReader(resp.Body, exchangeBodyLimit)
+	if resp.StatusCode >= 300 {
+		raw, _ := io.ReadAll(io.LimitReader(lr, 4096))
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
+			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error)
+		}
+		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	dec := json.NewDecoder(lr)
+	dec.UseNumber()
+	return dec.Decode(out)
+}

@@ -48,6 +48,8 @@ type Engine struct {
 	history  *storage.HistoryIndex
 	histOnce sync.Once
 	histErr  error
+	chgOnce  sync.Once
+	chgErr   error
 }
 
 // Open — dsn bo'yicha ulanadi va tayyor Engine qaytaradi (Ping bilan
@@ -817,8 +819,13 @@ func sameKeySet(names []string, m map[string]any) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
-	if e.history != nil {
+	if e.history.Versioned() {
 		if err := e.ensureVersions(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if e.history.Exchange() {
+		if err := e.ensureChanges(ctx); err != nil {
 			return nil, err
 		}
 	}

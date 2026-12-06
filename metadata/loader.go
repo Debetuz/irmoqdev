@@ -167,6 +167,8 @@ type rawNumbering struct {
 	Period string `yaml:"period"`
 	// Assign — raqam qachon beriladi: "create" (standart) | "post" (uzluksiz, qarang NumberingDef.AssignOnPost).
 	Assign string `yaml:"assign"`
+	// BasePrefix — raqamga baza prefiksi (filiallar almashuvi uchun, qarang NumberingDef.BasePrefix).
+	BasePrefix bool `yaml:"base_prefix"`
 }
 
 // rawTask — Ички Топшириқ (§10.2).
@@ -415,6 +417,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		Roles:                   make(map[string]*RoleDef),
 		Subsystems:              make(map[string]*SubsystemDef),
 		Journals:                make(map[string]*JournalDef),
+		ExchangePlans:           make(map[string]*ExchangePlanDef),
 		ScheduledJobs:           make(map[string]*ScheduledJobDef),
 		UpdateHandlers:          make(map[string]*UpdateHandlerDef),
 		HTTPServices:            make(map[string]*HTTPServiceDef),
@@ -608,6 +611,17 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 				continue
 			}
 			reg.Journals[j.Name] = j
+
+		case "exchange_plan":
+			rp := rawExchangePlan{}
+			if !strictUnmarshal(fel, data, &rp) {
+				continue
+			}
+			p := parseExchangePlan(fel, rp)
+			if p == nil || !claim(fel, "ExchangePlan", p.Name, f.rel) {
+				continue
+			}
+			reg.ExchangePlans[p.Name] = p
 
 		case "scheduled_job":
 			rsj := rawScheduledJob{}
@@ -944,6 +958,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	checkDefaultConstants(el, reg, fileOf)
 	checkFieldLogic(el, reg, fileOf)
 	linkJournals(el, reg, fileOf)
+	linkExchangePlans(el, reg, fileOf)
 	linkOneCSync(el, reg, fileOf)
 	linkScheduledJobs(el, reg, fileOf)
 	linkUpdateHandlers(el, reg, fileOf)
@@ -1113,6 +1128,8 @@ func inferKind(rel string) string {
 		return "constants"
 	case "journals", "journal":
 		return "journal"
+	case "exchange_plans", "exchange_plan":
+		return "exchange_plan"
 	case "scheduled", "scheduled_jobs", "scheduled_job":
 		return "scheduled_job"
 	case "updates", "update_handlers", "update_handler":
@@ -1611,7 +1628,7 @@ func parseNumbering(el errorList, docName string, rn *rawNumbering, header []Fie
 	if rn == nil {
 		return nil
 	}
-	n := &NumberingDef{Prefix: rn.Prefix, Length: rn.Length, Period: NumberingYear}
+	n := &NumberingDef{Prefix: rn.Prefix, Length: rn.Length, Period: NumberingYear, BasePrefix: rn.BasePrefix}
 
 	if rn.Period != "" {
 		p, ok := ParseNumberingPeriod(rn.Period)

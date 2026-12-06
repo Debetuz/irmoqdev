@@ -433,6 +433,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"about":            s.aboutJSON(r, p),                      // B44: "Dastur haqida"
 		"constants":        fieldsJSON(constFields),                // 2026-12-01
 		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()), // 2026-12-06: 1C ulanishlari (nomlari)
+		"exchange_plans":   exchangePlansMeta(s.reg()),             // 2026-12-07: almashuv rejalari (nomlari)
 		"me":               me,
 		"version":          s.reg().Version,
 		"platform_version": version.Version, // IRMOQ platformasi (2026-12-01)

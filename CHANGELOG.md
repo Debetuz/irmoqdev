@@ -37,6 +37,15 @@ Yangi:
   saqlash kelishuvni bekor qiladi (o'zgarishsiz saqlash - yo'q). Har amal hujjat tarixida; kelishuvchiga va
   natijada yuboruvchiga jonli xabar. Formada "Согласование" kartasi, "Система" menyusida "Согласования".
   Shartlarda (`visible_when` va boshqalar) ham endi `gt/gte/lt/lte`.
+- Ma'lumot almashuvi (filiallar, qurilmalar): `kind: exchange_plan` (`content: [Catalog.X, Document.Y]`). Rejadagi
+  obyektlarga har qanday yozuv shu tranzaksiyada o'zgarishlar jurnaliga (`irmoq_changes`) tushadi. "Система ->
+  Обмен данными": shu bazaning kodi va raqam prefiksi, tugunlar (boshqa IRMOQ bazasi manzili va foydalanuvchisi
+  yoki faqat fayl), "Синхронизировать" (HTTP orqali yuborish va olish), o'zgarishlarni faylga yuklab olish va
+  faylni yuklash, to'liq yuborish. Xabarda obyektning joriy to'liq holati; registr harakatlari uzatilmaydi -
+  hujjat qabul qiluvchida qayta o'tkaziladi. Tasdiq raqamlar bo'yicha (yetmagani qayta yuboriladi), boshqa
+  tugundan kelgan o'zgarish unga qaytarilmaydi, mazmuni bir xil obyekt qayta yozilmaydi, eski xabar qo'llanmaydi.
+  API: `/api/v1/exchange...` (admin). Hujjat raqamida baza prefiksi: `numbering: {prefix: "R-", base_prefix: true}`
+  -> "R-B1-2026-000001" (filiallar raqamlari to'qnashmaydi).
 
 ## 0.22.0 (2026-12-07)
 

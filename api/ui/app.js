@@ -6339,6 +6339,101 @@ async function approvalsView() {
   return h("div", null, parts);
 }
 
+// Almashuv rejalari (2026-12-07): shu bazaning kodi va raqam prefiksi, tugunlar, sinxronlash, fayl orqali
+// yuborish va qabul qilish. Faqat administrator.
+async function exchangeView() {
+  const data = await api("GET", "/api/v1/exchange");
+  const parts = [pageHead(t("exchange.title"), t("exchange.subtitle"))];
+  const reload = () => render();
+  const pfx = h("input", { value: data.base_prefix || "", size: 4, maxlength: 3, placeholder: "B1" });
+  parts.push(h("div", { class: "card" },
+    h("label", { class: "period" }, t("exchange.base_prefix"), pfx),
+    h("button", { type: "button", class: "btn", onclick: async () => {
+      try { await api("PUT", "/api/v1/exchange/base-prefix", { prefix: pfx.value }); toast(t("common.saved")); reload(); } catch (err) { toast(err.message, "err"); }
+    } }, t("common.save")),
+    h("p", { class: "muted" }, t("exchange.base_prefix_hint"))));
+  for (const plan of data.plans) {
+    const enc2 = (s) => encodeURIComponent(s);
+    const pbase = `/api/v1/exchange/${enc2(plan.name)}`;
+    const code = h("input", { value: plan.self.code || "", size: 10, maxlength: 32 });
+    const title = h("input", { value: plan.self.title || "", size: 24 });
+    const nodeRows = plan.nodes.map((n) => {
+      const nbase = `${pbase}/nodes/${enc2(n.code)}`;
+      const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
+      file.addEventListener("change", async () => {
+        if (!file.files.length) return;
+        try {
+          const res = await api("POST", nbase + "/import", JSON.parse(await file.files[0].text()));
+          toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : ""), res.post_errors.length || res.errors.length ? "err" : undefined);
+          if (res.post_errors.length || res.errors.length) window.alert([...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`).join("\n"));
+        } catch (err) { toast(err.message, "err"); }
+        reload();
+      });
+      const dl = (full) => downloadAuthed(nbase + "/export" + (full ? "?full=true" : "")).then(reload).catch((err) => toast(err.message, "err"));
+      return h("tr", null,
+        h("td", null, h("b", null, n.code), n.title ? h("div", { class: "muted" }, n.title) : null),
+        h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
+        h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null),
+        h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", n.last_error ? h("div", { class: "err" }, n.last_error) : null),
+        h("td", null,
+          n.url ? h("button", { type: "button", class: "btn primary", onclick: async (e) => {
+            e.target.disabled = true;
+            try {
+              const res = await api("POST", nbase + "/sync", {});
+              const cnt = (list) => list.reduce((a, r) => a + r.applied, 0);
+              const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
+              toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }), perr.length ? "err" : undefined);
+              if (perr.length) window.alert(perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`).join("\n"));
+            } catch (err) { toast(err.message, "err"); }
+            reload();
+          } }, t("exchange.sync")) : null,
+          h("button", { type: "button", class: "btn", onclick: () => dl(false) }, t("exchange.export")),
+          h("button", { type: "button", class: "btn", onclick: () => file.click() }, t("exchange.import")), file,
+          h("button", { type: "button", class: "btn", onclick: () => dl(true) }, t("exchange.export_full")),
+          h("button", { type: "button", class: "btn", onclick: () => nodeDialog(n) }, t("users.edit")),
+          h("button", { type: "button", class: "btn danger", onclick: async () => {
+            if (!window.confirm(t("exchange.delete_confirm", { code: n.code }))) return;
+            try { await api("DELETE", nbase); } catch (err) { toast(err.message, "err"); }
+            reload();
+          } }, t("common.delete"))));
+    });
+    const nodeDialog = (n) => {
+      const f = { code: h("input", { value: n ? n.code : "", disabled: !!n, maxlength: 32 }), title: h("input", { value: n ? n.title : "" }),
+        url: h("input", { value: n ? n.url : "", placeholder: "http://192.168.1.20:8080" }), user: h("input", { value: n ? n.user : "" }),
+        password: h("input", { type: "password", placeholder: n && n.has_password ? t("exchange.password_keep") : "" }) };
+      const box = h("div", { class: "card" },
+        h("h3", null, n ? n.code : t("exchange.add_node")),
+        ...[["code", "exchange.col_code"], ["title", "exchange.node_title"], ["url", "exchange.col_url"], ["user", "exchange.user"], ["password", "exchange.password"]]
+          .map(([k, lab]) => h("label", { class: "period" }, t(lab), f[k])),
+        h("p", { class: "muted" }, t("exchange.url_hint")),
+        h("button", { type: "button", class: "btn primary", onclick: async () => {
+          const c = n ? n.code : f.code.value.trim();
+          try {
+            await api("PUT", `${pbase}/nodes/${enc2(c)}`, { title: f.title.value, url: f.url.value, user: f.user.value, password: f.password.value });
+            reload();
+          } catch (err) { toast(err.message, "err"); }
+        } }, t("common.save")));
+      card.append(box);
+      f[n ? "title" : "code"].focus();
+    };
+    const card = h("div", { class: "card" },
+      h("h3", null, lbl(plan), " ", h("span", { class: "muted" }, plan.content.join(", "))),
+      h("div", { class: "actions-bar" },
+        h("label", { class: "period" }, t("exchange.self_code"), code),
+        h("label", { class: "period" }, t("exchange.node_title"), title),
+        h("button", { type: "button", class: "btn", onclick: async () => {
+          try { await api("PUT", pbase + "/self", { code: code.value.trim(), title: title.value }); toast(t("common.saved")); reload(); } catch (err) { toast(err.message, "err"); }
+        } }, t("common.save"))),
+      nodeRows.length ? h("table", { class: "grid" },
+        h("thead", null, h("tr", null, h("th", null, t("exchange.col_code")), h("th", null, t("exchange.col_url")), h("th", null, t("exchange.col_pending")),
+          h("th", null, t("exchange.col_last")), h("th", null, ""))),
+        h("tbody", null, nodeRows)) : h("p", { class: "muted" }, t("exchange.no_nodes")),
+      h("button", { type: "button", class: "btn", onclick: () => nodeDialog(null) }, t("exchange.add_node")));
+    parts.push(card);
+  }
+  return h("div", null, parts);
+}
+
 function systemLinks() {
   const me = state.meta.me || {};
   const out = [];
@@ -6350,6 +6445,7 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
   if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
   if (me.admin && (state.meta.onec_sources || []).length) out.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
+  if (me.admin && (state.meta.exchange_plans || []).length) out.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
   // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
   if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
@@ -6595,6 +6691,7 @@ function buildNav() {
     if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
     if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
     if (me.admin && (state.meta.onec_sources || []).length) links.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
+    if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
@@ -7131,6 +7228,7 @@ async function render() {
       case "bugreport": view = await bugReportView(); break;
       case "stages": view = await stagesView(); break;
       case "approvals": view = await approvalsView(); break;
+      case "exchange": view = await exchangeView(); break;
       case "account": view = accountView(); break;
       case "print": view = await printView(name, id, extra); break;
       default: throw new Error(t("common.page_not_found"));

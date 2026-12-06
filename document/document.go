@@ -129,7 +129,7 @@ func createInTx(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, g
 		if err != nil {
 			return "", fmt.Errorf("document: Create: %s: raqam ajratilmadi: %w", doc.Name, err)
 		}
-		number, err := doc.Numbering.Format(seq, now)
+		number, err := doc.Numbering.FormatCtx(ctx, seq, now)
 		if err != nil {
 			return "", fmt.Errorf("document: Create: %s: %w", doc.Name, err)
 		}

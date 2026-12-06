@@ -1,7 +1,9 @@
 package metadata
 
 import (
+	"context"
 	"fmt"
+	"regexp"
 	"time"
 )
 
@@ -77,6 +79,36 @@ type NumberingDef struct {
 	// qayta o'tkazishda o'zgarmaydi (qonun: berilgan raqam qayta ishlatilmaydi). Davr kaliti —
 	// o'tkazish sanasi (posting.Input.Period).
 	AssignOnPost bool
+
+	// BasePrefix — `base_prefix: true` (2026-12-07; 1C "префикс информационной базы"): raqamga shu bazaning
+	// prefiksi qo'shiladi ("SAL-B1-2026-000012"). Filiallar bir xil hujjat turini yaratib, almashuvda
+	// raqamlar to'qnashmasligi uchun. Prefiks baza sozlamasi (`exchange/base_prefix`), kontekst orqali
+	// beriladi; bo'sh bo'lsa raqam avvalgidek.
+	BasePrefix bool
+}
+
+// MaxBasePrefixLen — baza prefiksining eng katta uzunligi (number ustuni kengligi shunga hisoblanadi).
+const MaxBasePrefixLen = 3
+
+var basePrefixRe = regexp.MustCompile(`^[A-Z0-9]{1,3}$`)
+
+// ValidBasePrefix — 1..3 ta lotin katta harf yoki raqam.
+func ValidBasePrefix(p string) bool { return basePrefixRe.MatchString(p) }
+
+type basePrefixKey struct{}
+
+// WithBasePrefix — kontekstga shu bazaning raqam prefiksini qo'yadi.
+func WithBasePrefix(ctx context.Context, p string) context.Context {
+	if p == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, basePrefixKey{}, p)
+}
+
+// BasePrefixOf — kontekstdagi baza prefiksi ("" - yo'q).
+func BasePrefixOf(ctx context.Context) string {
+	s, _ := ctx.Value(basePrefixKey{}).(string)
+	return s
 }
 
 // maxNumberingPrefix — prefiks uzunligi chegarasi (ustun kengligi va
@@ -123,6 +155,19 @@ func (n *NumberingDef) Format(seq int64, t time.Time) (string, error) {
 	return n.Prefix + key + digits, nil
 }
 
+// FormatCtx — Format, `base_prefix: true` bo'lsa kontekstdagi baza prefiksi bilan ("SAL-" + "B1-" + ...).
+func (n *NumberingDef) FormatCtx(ctx context.Context, seq int64, t time.Time) (string, error) {
+	s, err := n.Format(seq, t)
+	if err != nil || !n.BasePrefix {
+		return s, err
+	}
+	bp := BasePrefixOf(ctx)
+	if bp == "" {
+		return s, nil
+	}
+	return n.Prefix + bp + "-" + s[len(n.Prefix):], nil
+}
+
 // MaxLen — `number` ustunining kengligi (VARCHAR): prefiks + davr kaliti
 // (va uning "-" ajratgichi) + tartib xonalari.
 func (n *NumberingDef) MaxLen() int {
@@ -133,5 +178,9 @@ func (n *NumberingDef) MaxLen() int {
 	case NumberingMonth:
 		periodPart = len("2026-09-")
 	}
-	return len(n.Prefix) + periodPart + n.Length
+	base := 0
+	if n.BasePrefix {
+		base = MaxBasePrefixLen + 1
+	}
+	return len(n.Prefix) + base + periodPart + n.Length
 }

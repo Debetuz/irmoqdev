@@ -475,6 +475,21 @@ suite without `-race` there and say so in your report.
    calls `approvalGate` (409 `approval_required`) - a new post path must
    call it too. Approval is not a stage (`states`/`state_route`): it does
    not change `state`.
+36. **Data exchange goes through the change log, never through a second
+   write path (2026-12-07).** `kind: exchange_plan` lists catalogs and
+   documents (`metadata/exchange.go`). Every write to them is appended to
+   `irmoq_changes` in the SAME transaction by the storage layer (the
+   `HistoryDirty` mechanism, `storage/changes.go`); a write applied from
+   another node carries `storage.WithChangeOrigin` and is not sent back to
+   that node. `api/exchange.go` builds messages with the CURRENT full state
+   of changed objects (registers are never sent: documents are re-posted on
+   the receiver - unpost, write, post), acknowledgements move by sequence
+   numbers, unchanged objects are skipped, PostgreSQL serializes change
+   writers with an advisory lock so sequence order equals commit order.
+   Node settings, self code and the base number prefix
+   (`numbering.base_prefix: true`) live in `irmoq_settings`. Do not add an
+   exchange-specific write path in business code - use the normal storage
+   writes.
 
 ## Workflow discipline
 

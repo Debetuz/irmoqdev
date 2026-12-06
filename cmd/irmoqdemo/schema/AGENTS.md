@@ -505,3 +505,16 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
 
     Rol `roles/` papkasida bo'lishi shart. Qadamlar tartib bilan; `when` bajarilmasa qadam o'tkazib yuboriladi.
     Hujjat mazmuni o'zgartirilsa kelishuv qaytadan kerak bo'ladi.
+
+23. **Filiallar bilan almashuv (IRMOQ keyingi versiya).** Bir nechta bazada (markaz, filial, ombor) bir xil
+    ma'lumotnoma va hujjatlar bilan ishlansa:
+
+    ```yaml
+    kind: exchange_plan
+    name: Branches
+    content: [Catalog.Units, Catalog.Items, Document.Receipt]
+    ```
+
+    Hujjat raqamlari to'qnashmasligi uchun hujjatda `numbering: {prefix: "R-", base_prefix: true}`, har bazada
+    "Обмен данными" sahifasida o'z prefiksi (masalan HQ, B1). Hujjat havola qiladigan ma'lumotnomalar ham rejaga
+    kirishi kerak. Barcha bazalar bir xil konfiguratsiya versiyasida bo'lishi shart.

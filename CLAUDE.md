@@ -4747,3 +4747,31 @@ Yon tuzatish: bosqich panelida marshrut bo'lmaganda "null" yozuvi chiqardi.
 **Hali yo'q:** parallel qadamlar (bir nechtasidan biri/hammasi), muddat va eslatma, qadamni boshqa foydalanuvchiga
 topshirish, kelishuv tarixini davralar bo'yicha saqlash (hozir faqat oxirgi davra + irmoq_events), ishlov skriptidan
 `documents.X.add(..., post: true)` kelishuvni chetlab o'tmaydi (o'tkazish rad etiladi - qoralama qoladi).
+
+## Ma'lumot almashuvi: `kind: exchange_plan` QURILDI (2026-12-07)
+
+Platforma tahlilining 6-bandi (filiallar va mobil qurilmalar). Qarorlar (savolsiz, eng kichik qaytariladigan):
+- O'zgarishlarni qayd qilish SAQLASH qatlamida, `history: true` bilan bir mexanizm (HistorySpec `Versioned`/`Exchange`
+  bayroqlari, Commit oldidan `logChange`): har qanday yozish yo'li qamraladi, tranzaksiya bekor bo'lsa yozuv yo'q.
+  `irmoq_changes` (seq o'suvchi, origin) kerak bo'lganda yaratiladi - sxema DDL'i va saqlash formati o'zgarmaydi.
+  PostgreSQL'da yozuvchilar `pg_advisory_xact_lock` bilan Commit'gacha ketma-ketlashtiriladi (aks holda kechroq
+  Commit qilingan kichik seq eksport chegarasidan keyin paydo bo'lib, tugunga yetmasdi).
+- Tugunlar, shu baza kodi, raqam prefiksi - `irmoq_settings`; parol qaytarilmaydi (`${env:NOM}` ham).
+- Xabar: obyektning joriy to'liq holati (1C kabi), registrlar yo'q - qabul qiluvchida hujjat qayta o'tkaziladi
+  (o'tkazilgan bo'lsa avval bekor; bekor qilib bo'lmasa shu hujjat o'tkazib yuboriladi va xato ro'yxatida).
+  Tasdiq: `received` = qabul qiluvchi olgan seq; tasdiqlanmagani qayta yuboriladi; eski xabar (`upto` kichik)
+  qo'llanmaydi; mazmuni bir xil obyekt qo'llanmaydi (to'liq xabar qaytib kelganda - brauzer sinovida topildi,
+  PostgreSQL vaqtni mikrosekundgacha yaxlitlagani uchun eksportda vaqt mikrosekundgacha). Yangi tugunga birinchi
+  yuborish to'liq. Konfiguratsiya versiyasi farq qilsa xabar rad etiladi. Ma'lumotnomalar FK tartibida (boshqasiga
+  havola qilgani keyin, ota element oldin).
+- Raqamlar: `numbering.base_prefix: true` - raqamga baza prefiksi (1C "префикс ИБ"); `number` ustuni kengligiga
+  4 belgi qo'shiladi (sxema versiyasi o'zgaradi). Prefiks kontekst orqali (`metadata.WithBasePrefix`, API
+  middleware va reglament ishlari).
+- Kelishuvli hujjat almashuvdan kelganda qabul qiluvchida kelishuv talab qilinmaydi (manbada kelishilgan).
+AGENTS.md 36. Testlar: `api/exchange_test.go` (SQLite<->SQLite va SQLite<->PostgreSQL), `storage/sqlite/changes_test.go`;
+brauzerda ikki baza bilan sinxronlash tasdiqlandi.
+**Hali yo'q:** registr/ma'lumot registri rejada; butunlay o'chirishni (savatdan) uzatish; ziddiyatni hal qilish
+(hozir oxirgi yozgan yutadi); boshqa bazada foydalanuvchi admin bo'lishi kerak (alohida `exchange` ruxsati yo'q);
+SQLite -> PostgreSQL ko'chirishda jurnal ko'chmaydi (jurnal qayta boshlanganini aniqlaydi va to'liq yuborishni so'raydi);
+filtrlangan almashuv (masalan faqat bitta omborning hujjatlari); Konfigurator daraxtida exchange_plan; avtomatik
+(reglament) sinxronlash; mobil ilovaning o'zi (API tayyor).
