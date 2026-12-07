@@ -661,6 +661,14 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 	}
 
+	// 4.10-qadam (outbox, 2026-12-07): hali yuborilmagan xabarlar bekor qilinadi - shu tranzaksiyada. Yuborilganlari
+	// o'zgarmaydi (tashqi tizimdagi hujjatni bekor qilish - sxema muallifining alohida xabari).
+	if ot, ok := tx.(storage.OutboxTx); ok {
+		if _, err := ot.CancelOutboxFor(ctx, doc.Name, id); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): navbatdagi xabarlarni bekor qilishda xato: %w", doc.Name, id, err)
+		}
+	}
+
 	// 5-qadam: hujjatning o'zini "posted=false" deb belgilash (va, agar
 	// berilgan bo'lsa, extra maydonlar — masalan o'chirish belgisi).
 	final := map[string]any{"posted": false}

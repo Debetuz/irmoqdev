@@ -108,6 +108,8 @@ type Result struct {
 	Notifications []businesslogic.Notification
 	// Messages — skriptdagi `user_message(...)` (2026-12-07); Commit'dan keyin foydalanuvchiga.
 	Messages []string
+	// Outbox — o'tkazishda navbatga qo'yilgan xabarlar soni (2026-12-07); chaqiruvchi yuboruvchini uyg'otadi.
+	Outbox int
 }
 
 // Post — PostDocument orkestratsiyasi (qarang: doc.go, "Kanonik oqim").
@@ -147,7 +149,7 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 			}
 		}
 		if committed {
-			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt, Notifications: res.Notifications, Messages: res.Messages}, nil
+			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt, Notifications: res.Notifications, Messages: res.Messages, Outbox: len(res.Outbox)}, nil
 		}
 		// committed == false, err == nil: micro-check eskirgan holatni topdi
 		// (storage.ErrStaleState sinfidagi vaziyat) — Smart Retry, butun
@@ -275,6 +277,17 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	}
 	if err := validatePostInfoRegisters(in.Document, res.Records); err != nil {
 		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+	}
+
+	// Outbox (2026-12-07): jadval tranzaksiyadan OLDIN yaratiladi (SQLite DDL qulfi; kerak bo'lgandagina).
+	if len(res.Outbox) > 0 {
+		ob, ok := store.(storage.OutboxStore)
+		if !ok {
+			return nil, false, fmt.Errorf("posting: %s: outbox.send - bu saqlash backend'i xabar navbatini qo'llamaydi", in.Document.Name)
+		}
+		if err := ob.EnsureOutbox(ctx); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: outbox jadvali: %w", in.Document.Name, err)
+		}
 	}
 
 	// ---- 3-qadam: BeginTx ----
@@ -451,6 +464,27 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	}
 	if err := tx.Update(ctx, docTable, in.DocumentID, postedFields, docVersion); err != nil {
 		return nil, false, fmt.Errorf("posting: %s: hujjatni 'posted=true' deb belgilashda xato: %w", in.Document.Name, err)
+	}
+
+	// Outbox (2026-12-07): xabarlar SHU tranzaksiyada - Rollback bo'lsa tashqi tizimga hech narsa ketmaydi.
+	if len(res.Outbox) > 0 {
+		otx, ok := tx.(storage.OutboxTx)
+		if !ok {
+			return nil, false, fmt.Errorf("posting: %s: outbox.send - tranzaksiya xabar navbatini qo'llamaydi", in.Document.Name)
+		}
+		now := time.Now().UTC()
+		msgs := make([]storage.OutboxMessage, 0, len(res.Outbox))
+		for _, m := range res.Outbox {
+			id, err := uuid.NewV7()
+			if err != nil {
+				return nil, false, err
+			}
+			msgs = append(msgs, storage.OutboxMessage{ID: id.String(), Endpoint: m.Endpoint, Method: m.Method, Path: m.Path, Body: m.Body,
+				Headers: m.Headers, Key: m.Key, RecorderType: in.Document.Name, RecorderID: in.DocumentID, NextAt: now, CreatedAt: now})
+		}
+		if _, err := otx.PutOutbox(ctx, msgs); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: outbox: %w", in.Document.Name, err)
+		}
 	}
 
 	// ---- 7-qadam: Commit ----

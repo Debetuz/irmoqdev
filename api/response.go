@@ -110,7 +110,7 @@ func statusFor(err error) int {
 // errorCodes — barcha xato kodlari (UI kataloglaridagi `err.<kod>` kalitlari
 // shu ro'yxat bilan bir xil bo'lishi shart — api/i18n_test.go).
 var errorCodes = []string{
-	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "stale_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch",
+	"internal", "invalid_request", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
@@ -135,6 +135,8 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "duplicate"
 	case errors.Is(err, storage.ErrStaleState):
 		return http.StatusConflict, "stale_state"
+	case errors.Is(err, storage.ErrOutboxState):
+		return http.StatusConflict, "outbox_state"
 	case errors.Is(err, storage.ErrPeriodLocked):
 		return http.StatusConflict, "period_locked"
 	case errors.Is(err, storage.ErrAppendOnly):

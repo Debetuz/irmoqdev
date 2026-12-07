@@ -3731,6 +3731,95 @@ async function onecView() {
     cards.length ? cards : h("p", { class: "muted" }, t("onec.none")));
 }
 
+// Outbox (2026-12-07): tashqi tizimlarga xabarlar navbati - manzil sozlamasi (URL, kalit sarlavhalari) va xabarlar ro'yxati.
+// Sarlavha QIYMATLARI serverdan qaytmaydi: bo'sh qoldirilgan maydon - saqlangan qiymat o'zgarmaydi (null yuboriladi).
+const OUTBOX_STATUS = { pending: "warn", sending: "warn", sent: "ok", failed: "danger", canceled: "draft" };
+
+async function outboxView() {
+  const st = await api("GET", "/api/v1/outbox/endpoints");
+  const cards = (st.endpoints || []).map((ep) => {
+    const url = h("input", { type: "text", value: ep.url || "", placeholder: "https://api.example.uz/v1" });
+    const timeout = h("input", { type: "number", min: "0", max: "300", value: ep.timeout_sec || "", placeholder: "30" });
+    const attempts = h("input", { type: "number", min: "0", max: "100", value: ep.max_attempts || "", placeholder: "10" });
+    const rows = h("div", { class: "outbox-headers" });
+    const addRow = (name, saved) => {
+      const n = h("input", { type: "text", value: name || "", placeholder: "Authorization" });
+      const v = h("input", { type: "password", autocomplete: "new-password", placeholder: saved ? t("outbox.header_saved") : "Bearer ..." });
+      const row = h("div", { class: "outbox-header" }, n, v, h("button", { type: "button", class: "icon-btn", onclick: () => row.remove() }, "✕"));
+      row._get = () => [n.value.trim(), v.value === "" && saved && n.value.trim() === name ? null : v.value];
+      rows.append(row);
+    };
+    (ep.headers || []).forEach((x) => addRow(x.name, true));
+    const slot = h("div");
+    const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+    save.addEventListener("click", () => act(slot, [save], async () => {
+      const headers = {};
+      for (const r of rows.children) {
+        const [k, v] = r._get();
+        if (k) headers[k] = v;
+      }
+      await api("PUT", `/api/v1/outbox/endpoints/${enc(ep.name)}`,
+        { url: url.value.trim(), timeout_sec: Number(timeout.value || 0), max_attempts: Number(attempts.value || 0), headers });
+      toast(t("common.saved"));
+      render();
+    }));
+    return h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, lbl(ep)), h("span", { class: "muted small" }, h("code", null, `outbox.send("${ep.name}", ...)`))),
+      slot,
+      formGrid([
+        [t("outbox.url"), h("div", null, url, h("p", { class: "muted small" }, t("outbox.url_hint")))],
+        [t("outbox.headers"), h("div", null, rows,
+          h("button", { type: "button", class: "btn small", onclick: () => addRow("", false) }, t("outbox.add_header")),
+          h("p", { class: "muted small" }, t("outbox.headers_hint"), " ", h("code", null, "${env:SOLIQ_TOKEN}")))],
+        [t("outbox.timeout"), timeout],
+        [t("outbox.attempts"), attempts],
+      ]),
+      h("div", { class: "form-actions" }, save));
+  });
+
+  const status = h("select", null, h("option", { value: "" }, t("outbox.all")),
+    ...Object.keys(OUTBOX_STATUS).map((s) => h("option", { value: s }, t("outbox.st_" + s))));
+  status.value = state.outboxStatus || "";
+  const listSlot = h("div");
+  const tableBox = h("div");
+  const docLbl = (n) => { const d = (state.meta.documents || []).find((x) => x.name === n); return d ? lbl(d) : n; };
+  const load = async () => {
+    state.outboxStatus = status.value;
+    const q = status.value ? "&status=" + enc(status.value) : "";
+    const list = await api("GET", "/api/v1/outbox?limit=200" + q);
+    if (!list.length) { tableBox.replaceChildren(h("p", { class: "muted" }, t("outbox.empty"))); return; }
+    const btn = (m, action) => h("button", { type: "button", class: "btn small", onclick: () => act(listSlot, [], async () => {
+      await api("POST", `/api/v1/outbox/${enc(m.id)}/${action}`); await load();
+    }) }, t("outbox." + action));
+    tableBox.replaceChildren(h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+      h("thead", null, h("tr", null, ...["created", "endpoint", "document", "status", "attempts", "next", "error", ""].map((k) => h("th", null, k ? t("outbox.col_" + k) : "")))),
+      h("tbody", null, ...list.map((m) => h("tr", null,
+        h("td", null, localTime(m.created_at)),
+        h("td", null, h("code", null, m.endpoint), " ", h("span", { class: "muted small" }, m.method + " " + (m.path || "/"))),
+        h("td", null, m.recorder_id ? h("a", { href: `#/document/${enc(m.recorder_type)}/${enc(m.recorder_id)}` }, docLbl(m.recorder_type) + " " + shortId(m.recorder_id)) : ""),
+        h("td", null, h("span", { class: "badge " + (OUTBOX_STATUS[m.status] || "") }, t("outbox.st_" + m.status))),
+        h("td", { class: "num" }, String(m.attempts)),
+        h("td", null, m.status === "pending" ? localTime(m.next_at) : m.sent_at ? localTime(m.sent_at) : ""),
+        h("td", { class: "muted small", title: m.response_body || "" }, [m.response_status ? "HTTP " + m.response_status : "", m.last_error || ""].filter(Boolean).join(" - ")),
+        h("td", null, ["failed", "canceled"].includes(m.status) ? btn(m, "retry") : null, ["pending", "failed"].includes(m.status) ? btn(m, "cancel") : null)))))));
+  };
+  status.addEventListener("change", () => act(listSlot, [], load));
+  const deliver = h("button", { type: "button", class: "btn" }, t("outbox.deliver"));
+  deliver.addEventListener("click", () => act(listSlot, [deliver], async () => {
+    const r = await api("POST", "/api/v1/outbox/deliver");
+    toast(t("outbox.delivered", { n: r.attempts }));
+    await load();
+  }));
+  await load();
+  return h("div", null,
+    pageHead(t("nav.outbox"), t("const.kicker")),
+    h("div", { class: "alert info" }, t("outbox.intro")),
+    ...cards,
+    h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, t("outbox.messages")), h("div", { class: "inline" }, status, deliver)),
+      listSlot, tableBox));
+}
+
 // "Синхронизировать всё" (2026-12-07): ulanish bo'yicha ma'lumotnomalar, keyin hujjatlar - serverdagi fon ishi
 // (POST .../sync-all -> {job}, holati GET /onec/sync-all/{job}); oyna yopilsa ham ish davom etadi.
 async function onecSyncAllDialog(src) {
@@ -6613,6 +6702,7 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
   if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
   if (me.admin && (state.meta.onec_sources || []).length) out.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
+  if (me.admin && (state.meta.outbox_endpoints || []).length) out.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
   if (me.admin && (state.meta.exchange_plans || []).length) out.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
   // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
   if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
@@ -6859,6 +6949,7 @@ function buildNav() {
     if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
     if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
     if (me.admin && (state.meta.onec_sources || []).length) links.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
+    if (me.admin && (state.meta.outbox_endpoints || []).length) links.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
     if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
@@ -7431,6 +7522,7 @@ async function render() {
       case "lockdate": view = await lockDateView(); break;
       case "ai": view = await aiSettingsView(); break;
       case "onec": view = await onecView(); break;
+      case "outbox": view = await outboxView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "trash": view = await trashView(); break;

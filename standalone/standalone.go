@@ -198,6 +198,11 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		apiSrv.StartJobs(ctx)
 		logf("reglament ishlari: %d ta", n)
 	}
+	// Outbox (2026-12-07).
+	if n := len(reg.OutboxEndpoints()); n > 0 {
+		apiSrv.StartOutbox(ctx)
+		logf("outbox: %d ta manzil", n)
+	}
 	srv := &http.Server{Handler: apiSrv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	srv.RegisterOnShutdown(apiSrv.StopLive) // B72: SSE ulanishlari Shutdown'ni kutib qolmasin
 	logf("IRMOQ ishga tushdi — brauzerda oching: http://%s/ (ma'lumotlar: %s)", ln.Addr(), opts.DBPath)

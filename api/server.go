@@ -31,6 +31,10 @@ type Server struct {
 
 	// OneCHTTP (2026-12-06) - 1C OData so'rovlari uchun http.Client; nil - onec ichki mijozi.
 	OneCHTTP *http.Client
+	// OutboxHTTP (2026-12-07) - outbox yuboruvchisi uchun http.Client; nil - standart (testlar soxta server qo'yadi).
+	OutboxHTTP *http.Client
+	outboxInit sync.Once
+	outbox     *outboxState
 	// onecBulk - 1C hujjatlarini ommaviy sinxronlash bir vaqtda bittadan (takroriy hujjatlar bo'lmasin).
 	onecBulk sync.Mutex
 	// onecJobs - "Синхронизировать всё" fon ishlari (xotirada, oxirgi onecJobsKeep ta).
@@ -204,6 +208,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/onec/sources", s.withAuth(s.handleOneCSources)) // 1C ulanishi (2026-12-06), admin
 	mux.HandleFunc("PUT /api/v1/onec/sources/{name}", s.withAuth(s.handleOneCSourcePut))
 	mux.HandleFunc("POST /api/v1/onec/sources/{name}/check", s.withAuth(s.handleOneCCheck))
+	// Outbox (2026-12-07): tashqi tizimlarga xabar navbati - faqat administrator (authz: ro'yxatda yo'q marshrut).
+	mux.HandleFunc("GET /api/v1/outbox/endpoints", s.withAuth(s.handleOutboxEndpoints))
+	mux.HandleFunc("PUT /api/v1/outbox/endpoints/{name}", s.withAuth(s.handleOutboxEndpointPut))
+	mux.HandleFunc("GET /api/v1/outbox", s.withAuth(s.handleOutboxList))
+	mux.HandleFunc("POST /api/v1/outbox/deliver", s.withAuth(s.handleOutboxDeliver))
+	mux.HandleFunc("GET /api/v1/outbox/{id}", s.withAuth(s.handleOutboxGet))
+	mux.HandleFunc("POST /api/v1/outbox/{id}/{action}", s.withAuth(s.handleOutboxAction))
 	mux.HandleFunc("GET /api/v1/onec/sources/{name}/sync-plan", s.withAuth(s.handleOneCSyncPlan)) // 2026-12-07: hammasini sinxronlash
 	mux.HandleFunc("POST /api/v1/onec/sources/{name}/sync-all", s.withAuth(s.handleOneCSyncAll))
 	mux.HandleFunc("GET /api/v1/onec/sync-all/{job}", s.withAuth(s.handleOneCSyncAllStatus))

@@ -542,3 +542,9 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
     şartli rang - `list_format:`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}`.
     Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.
+26. **Taşqi tizimga yuboriş (IRMOQ keyingi versiya).** E-hisob-faktura, kassa çeki, SMS - ötkaziş skriptida
+    `outbox.send("soliq", {path: "/invoices", body: {...}, key: "inv-" + document_id})`. Manzil nomi `app.yaml` da
+    (`outbox_endpoints: [{name: soliq}]`), URL va kalit - administrator "Исходящие сообщения" sahifasida (sxemaga
+    yozilmaydi). Xabar ötkaziş bilan birga saqlanadi va keyin yuboriladi; ötkaziş rad etilsa - hiç narsa ketmaydi.
+    `key` ni har doim bering: hujjat bekor qilinib qayta ötkazilganda xabar takror yuborilmaydi. Pul - `decimal(...)`.
+    Ötkaziş skriptida `http.post` yöq - taşqariga faqat `outbox` orqali.

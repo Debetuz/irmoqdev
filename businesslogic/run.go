@@ -116,6 +116,8 @@ type RunResult struct {
 	Notifications []Notification
 	// Messages — `user_message(...)` (2026-12-07): Commit'dan keyin foydalanuvchiga ko'rsatiladi.
 	Messages []string
+	// Outbox — `outbox.send(...)` (2026-12-07): o'tkazish tranzaksiyasida irmoq_outbox'ga yoziladi, Commit'dan keyin yuboriladi.
+	Outbox []OutboxMessage
 }
 
 // Engine — skript motorini (hozircha faqat Tengo) chaqiruvchidan (masalan
@@ -285,11 +287,16 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 		return nil, fmt.Errorf("businesslogic: Run: user_message global'ini qo'shib bo'lmadi: %w", err)
 	}
 
+	var outbox []OutboxMessage
+	if err := s.Add("outbox", newOutboxGlobal(reg, &outbox)); err != nil {
+		return nil, fmt.Errorf("businesslogic: Run: outbox global'ini qo'shib bo'lmadi: %w", err)
+	}
+
 	if _, err := runScript(nil, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: skript ijrosida xato: %w", err)
 	}
 
-	return &RunResult{Movements: movements, Entries: entries, Records: records, Calcs: calcs, Notifications: notes, Messages: msgs}, nil
+	return &RunResult{Movements: movements, Entries: entries, Records: records, Calcs: calcs, Notifications: notes, Messages: msgs, Outbox: outbox}, nil
 }
 
 // Run — qulaylik uchun: bevosita TengoEngine bilan ishga tushiradi (holatsiz

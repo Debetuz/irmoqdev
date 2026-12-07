@@ -523,6 +523,17 @@ suite without `-race` there and say so in your report.
     posting. DELETE sets the deletion mark. A computed decimal that does not
     fit the field scale is an error, never a silent rounding.
 
+40. **Side effects of posting go through the outbox (2026-12-07).** A posting
+    script never calls an external system directly (no `http.*` there). It
+    queues `outbox.send(endpoint, {...})`; `posting` writes the queue rows
+    (`irmoq_outbox`) in the posting transaction (rollback = nothing sent),
+    the sender (`api/outbox.go`) delivers after Commit with retries and an
+    `Idempotency-Key`. Unpost cancels pending messages in its transaction;
+    sent ones stay (compensation is the schema author's own message). The
+    endpoint URL and secrets live in settings, never in the schema; the
+    script cannot set `Authorization` or `Idempotency-Key` headers. Money in
+    a body is `decimal` (floats are rejected).
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

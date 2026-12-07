@@ -234,6 +234,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		srv.StartJobs(ctx)
 		log.Printf("reglament ishlari: %d ta (jadval bo'yicha, server mahalliy vaqti)", n)
 	}
+	// Outbox (2026-12-07): sxemada outbox_endpoints bo'lsa - tashqi tizimlarga xabar yuboruvchi.
+	if n := len(reg.OutboxEndpoints()); n > 0 {
+		srv.StartOutbox(ctx)
+		log.Printf("outbox: %d ta manzil, yuboruvchi ishga tushdi", n)
+	}
 	log.Printf("IRMOQ API (%s): %s manzilida tinglanmoqda (konfigurator: http://%s/configurator)", backend, addr, addr)
 	hs := &http.Server{Addr: addr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	hs.RegisterOnShutdown(srv.StopLive) // B72: SSE ulanishlari Shutdown'ni kutib qolmasin

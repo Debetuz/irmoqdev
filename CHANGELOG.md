@@ -52,6 +52,11 @@ Yangi:
 - Sörov tilida `INSERT` / `UPDATE` / `DELETE` (`POST /api/v1/query/exec`): obyekt modeli orqali - faqat maʼlumotnoma va hujjat,
   har yozuv oddiy tekşiruvlardan (turlar, `before_write`, ruxsat, tarix) bitta tranzaksiyada ötadi, DELETE - öçiriş belgisi,
   ötkazilgan hujjat va registrlar rad etiladi, aniqlikdan oşgan son jim yaxlitlanmaydi. Konsolda `dry_run` va tasdiq oynasi.
+- Taşqi tizimlarga xabar navbati (outbox): ötkaziş skriptida `outbox.send(manzil, {path, body, method, headers, key})` - xabar
+  ötkaziş tranzaksiyasida `irmoq_outbox` ga yoziladi (rad etilsa hiç narsa ketmaydi), Commit'dan keyin fonda yuboriladi: qayta uriniş
+  (30 s dan 1 soatgaça), `Idempotency-Key`, `key` böyiça takror yuborilmaydi, 4xx - `failed`. Unpost kutayotganlarni bekor qiladi.
+  Manzil nomi `app.yaml outbox_endpoints` da, URL va kalit sarlavhalari - "Исходящие сообщения" sahifasida (`${env:NOM}`), xabarlar
+  röyxati, qayta yuboriş va bekor qiliş. API: `/api/v1/outbox` (faqat administrator).
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
   (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).

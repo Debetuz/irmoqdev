@@ -674,6 +674,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			parseAppAbout(fel, ra, reg.App)
 			reg.App.UI = parseAppUI(fel, ra.UI)
 			reg.App.OneCSources = parseOneCSources(fel, ra.OneCSources)
+			reg.App.OutboxEndpoints = parseOutboxEndpoints(fel, ra.OutboxEndpoints)
 
 		case "app_edition":
 			rae := rawAppEdition{}

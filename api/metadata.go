@@ -435,10 +435,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"number_group": s.reg().UI().NumberGroup, "number_decimal": s.reg().UI().NumberDecimal, "number_zeros": s.reg().UI().NumberZeros,
 			"number_groups": metadata.AppNumberGroups, "number_decimals": metadata.AppNumberDecimals, "number_zeros_values": metadata.AppNumberZeros,
 			"nav_style": s.reg().UI().NavStyle, "nav_styles": metadata.AppNavStyles}, // 2026-12-07: sidebar | popover
-		"about":            s.aboutJSON(r, p),                      // B44: "Dastur haqida"
-		"constants":        fieldsJSON(constFields),                // 2026-12-01
-		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()), // 2026-12-06: 1C ulanishlari (nomlari)
-		"exchange_plans":   exchangePlansMeta(s.reg()),             // 2026-12-07: almashuv rejalari (nomlari)
+		"about":            s.aboutJSON(r, p),                              // B44: "Dastur haqida"
+		"constants":        fieldsJSON(constFields),                        // 2026-12-01
+		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()),         // 2026-12-06: 1C ulanishlari (nomlari)
+		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()), // 2026-12-07: tashqi tizim manzillari (nomlari)
+		"exchange_plans":   exchangePlansMeta(s.reg()),                     // 2026-12-07: almashuv rejalari (nomlari)
 		"me":               me,
 		"version":          s.reg().Version,
 		"platform_version": version.Version, // IRMOQ platformasi (2026-12-01)

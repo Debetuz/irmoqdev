@@ -534,6 +534,9 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	}
 	s.markSequence(ctx, doc, id, period)
 	s.publishNotifications(res.Notifications, user)
+	if res.Outbox > 0 {
+		s.wakeOutbox()
+	}
 	return period, nil
 }
 

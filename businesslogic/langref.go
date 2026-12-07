@@ -104,6 +104,9 @@ var LangRef = []LangItem{
 		Doc: doc("Ход фоновой обработки (background: true): полоса прогресса у пользователя; в обычной обработке игнорируется.", "Фон ишловининг ҳолати (background: true): фойдаланувчида прогресс чизиғи; оддий ишловда эътиборсиз қолдирилади.")},
 	{Name: "notify", Kind: "global", Contexts: []string{CtxPosting, CtxProcessor, CtxHTTP}, Signature: "notify(кому, \"текст\")",
 		Doc: doc("Уведомление в браузер (кому: логин, \"role:Имя\" или \"*\" - все в сети); отправляется после успешного завершения действия.", "Браузерга билдиришнома (кимга: логин, \"role:Ном\" ёки \"*\" - ҳамма онлайн); амал муваффақиятли тугагач юборилади.")},
+	{Name: "outbox", Kind: "global", Contexts: []string{CtxPosting}, Signature: "outbox.send(\"адрес\", {path, body, method, headers, key})",
+		Doc: doc("Сообщение во внешнюю систему (ЭСФ, чек, SMS): записывается в транзакции проведения, отправляется после фиксации с повторами и Idempotency-Key (key - защита от повторной отправки при перепроведении). Адрес объявлен в app.yaml outbox_endpoints, URL и ключ - в настройке администратора.",
+			"Ташқи тизимга хабар (ЭҲФ, чек, SMS): ўтказиш транзакциясида ёзилади, тасдиқлангандан кейин қайта уринишлар ва Idempotency-Key билан юборилади (key - қайта ўтказишда такрор юборилмаслиги учун). Манзил app.yaml outbox_endpoints да, URL ва калит - администратор созламасида.")},
 	// --- HTTP servis ---
 	{Name: "request", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "request.method, .path, .params, .query, .body, .user",
 		Doc: doc("Входящий HTTP-запрос.", "Кирувчи HTTP сўров.")},
