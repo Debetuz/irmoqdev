@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yo
 (`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (chiqarilmagan)
+## 0.23.0 (2026-12-07)
 
 Yangi:
 - So'rov tilida korrespondensiya aylanmasi: `Ledger.X.TurnoverDrCr(&From, &To [, davr] [, subconto...] [, shart])`
