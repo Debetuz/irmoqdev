@@ -275,7 +275,9 @@ func pgDateFunc(name string, a []sqlgen.Operand) (string, error) {
 		return back(utc(a[0]) + " + " + iv), nil
 	case "DATEDIFF":
 		ua, ub := utc(a[0]), utc(a[1])
-		ym := func(u string) string { return "(EXTRACT(YEAR FROM " + u + ")::bigint * 12 + EXTRACT(MONTH FROM " + u + ")::bigint)" }
+		ym := func(u string) string {
+			return "(EXTRACT(YEAR FROM " + u + ")::bigint * 12 + EXTRACT(MONTH FROM " + u + ")::bigint)"
+		}
 		yq := func(u string) string {
 			return "(EXTRACT(YEAR FROM " + u + ")::bigint * 4 + (EXTRACT(MONTH FROM " + u + ")::bigint - 1) / 3)"
 		}
