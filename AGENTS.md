@@ -504,6 +504,15 @@ suite without `-race` there and say so in your report.
    `os` and `rand` are not opened. Every new helper gets a `LangRef` entry
    (`langref_stdlib.go`) and a test in `stdlib_test.go`.
 
+38. **Form scripts change the form, never the database (2026-12-07).**
+    `on_change` scripts and `form_commands:` run in the same environment
+    (`businesslogic.RunOnChange`): they read the current header and table
+    rows (`section_rows`) and return changes (`set_header`, `set_row`,
+    `set_rows`, `add_row`, `clear_rows`) that the UI applies. They get no
+    `movements`, `catalogs.add` or `documents.add`; the user reviews and
+    saves. Row values pass `validateFillRow` (unknown column or float is an
+    error). A command that must write data is a processor, not a form command.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

@@ -13,7 +13,18 @@ func init() {
 	b := func(name, sig, ru, uz string) LangItem {
 		return LangItem{Name: name, Kind: "builtin", Contexts: allCtx, Signature: sig, Doc: doc(ru, uz)}
 	}
+	oc := func(name, sig, ru, uz string) LangItem {
+		return LangItem{Name: name, Kind: "global", Contexts: []string{CtxOnChange}, Signature: sig, Doc: doc(ru, uz)}
+	}
 	LangRef = append(LangRef,
+		// --- форма: табличные части и команды (form_commands:) ---
+		oc("section_rows", "section_rows(\"часть\")", "Текущие строки табличной части в форме (массив карт, значения как введены).",
+			"Формадаги жадвал қисмининг жорий қаторлари (карталар массиви, қийматлар киритилганидек)."),
+		oc("set_rows", "set_rows(\"часть\", [{поле: значение}, ...])", "Заменить все строки табличной части в форме.",
+			"Формада жадвал қисмининг барча қаторларини алмаштириш."),
+		oc("add_row", "add_row(\"часть\", {поле: значение})", "Добавить строку в конец табличной части (пустые строки формы удаляются).",
+			"Жадвал қисми охирига қатор қўшиш (формадаги бўш қаторлар олиб ташланади)."),
+		oc("clear_rows", "clear_rows(\"часть\")", "Очистить табличную часть в форме.", "Формада жадвал қисмини тозалаш."),
 		// --- значения и числа ---
 		g("is_filled", "is_filled(x)", "ЗначениеЗаполнено: undefined, пустая строка, нулевой UUID, 0, false, пустой массив или карта - не заполнено.",
 			"ЗначениеЗаполнено: undefined, бўш матн, нол UUID, 0, false, бўш массив ёки карта - тўлдирилмаган."),

@@ -159,6 +159,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/documents/{name}/onec-sync", s.withAuth(s.handleDocumentOneCSync)) // 2026-12-07, 5-bosqich
 	mux.HandleFunc("POST /api/v1/documents/{name}/on-change", s.withAuth(s.handleDocumentOnChange))
 	mux.HandleFunc("POST /api/v1/documents/{name}/compute", s.withAuth(s.handleDocumentCompute))
+	mux.HandleFunc("POST /api/v1/documents/{name}/command", s.withAuth(s.handleDocumentCommand))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/approval", s.withAuth(s.handleApprovalGet))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/approval/submit", s.withAuth(s.handleApprovalSubmit))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/approval/decide", s.withAuth(s.handleApprovalDecide))

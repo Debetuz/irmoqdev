@@ -1,0 +1,99 @@
+package businesslogic
+
+import (
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+// on_change / forma buyruqlarida tabel qismlari (2026-12-07, P2).
+
+func TestRunOnChange_Sections(t *testing.T) {
+	reg := fillRegistry(t)
+	doc := reg.Documents["Sale"]
+	cur := map[string][]map[string]interface{}{"rows": {
+		{"item": "i1", "quantity": "2.5"},
+		{"item": "i2", "quantity": "1"},
+	}}
+	run := func(src string) (*OnChangeResult, error) {
+		return RunOnChange(reg, src, OnChangeContext{Target: doc, Header: map[string]interface{}{"note": "x"}, Sections: cur})
+	}
+
+	// section_rows: joriy qatorlar; set_header bilan jami.
+	res, err := run(`
+total := decimal("0")
+for r in section_rows("rows") { total = total + decimal(r.quantity) }
+set_header({total: total})
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Header["total"] != "3.5" || res.Sections != nil {
+		t.Fatalf("total = %v, sections = %v", res.Header, res.Sections)
+	}
+
+	// set_rows almashtiradi (decimal kanonik matnga), add_row qo'shadi.
+	res, err = run(`
+rows := []
+for r in section_rows("rows") { rows = append(rows, {item: r.item, quantity: decimal(r.quantity) * decimal("2")}) }
+set_rows("rows", rows)
+add_row("rows", {item: "i3", quantity: decimal("1")})
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch := res.Sections["rows"]
+	if ch == nil || !ch.Replace || len(ch.Rows) != 3 || ch.Rows[0]["quantity"] != "5" || ch.Rows[2]["item"] != "i3" {
+		t.Fatalf("set_rows/add_row: %+v", ch)
+	}
+
+	// Faqat add_row - Replace false (formadagi qatorlar oxiriga).
+	res, err = run(`add_row("rows", {item: "i4"})`)
+	if err != nil || res.Sections["rows"].Replace || len(res.Sections["rows"].Rows) != 1 {
+		t.Fatalf("add_row: %v %+v", err, res)
+	}
+
+	// clear_rows - bo'sh almashtirish.
+	res, err = run(`clear_rows("rows")`)
+	if err != nil || !res.Sections["rows"].Replace || len(res.Sections["rows"].Rows) != 0 {
+		t.Fatalf("clear_rows: %v %+v", err, res)
+	}
+
+	// Xatolar: noma'lum qism, noma'lum ustun, float.
+	for src, want := range map[string]string{
+		`section_rows("lines")`:               `"lines" tabel qismi yo'q`,
+		`add_row("rows", {price: "1"})`:       `"price" ustuni yo'q`,
+		`set_rows("rows", [{quantity: 1.5}])`: "float",
+		`set_rows("rows", {item: "i1"})`:      "massiv",
+		`add_row(1, {item: "i1"})`:            "tabel qism nomi",
+		`clear_rows()`:                        "1 ta argument",
+	} {
+		_, err := run(src)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: xato %q kutilgandi, %v", src, want, err)
+		}
+	}
+}
+
+func TestFormCommands_Parse(t *testing.T) {
+	load := func(cmds string) error {
+		_, err := metadata.LoadFS(fstest.MapFS{
+			"documents/sale.yaml": &fstest.MapFile{Data: []byte("kind: document\nname: Sale\nheader:\n  - name: note\n    type: string\n    length: 50\n" + cmds)},
+		}, ".")
+		return err
+	}
+	if err := load("form_commands:\n  - name: fill\n    synonyms: {ru: \"Заполнить\"}\n    script: |\n      set_header({note: \"x\"})\n"); err != nil {
+		t.Fatal(err)
+	}
+	for cmds, want := range map[string]string{
+		"form_commands:\n  - name: \"bad name\"\n    script: x\n":                  "nomi",
+		"form_commands:\n  - name: a\n    script: x\n  - name: A\n    script: y\n": "takrorlangan",
+		"form_commands:\n  - name: a\n    script: \"  \"\n":                        "script bo'sh",
+	} {
+		if err := load(cmds); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %q kutilgandi, %v", cmds, want, err)
+		}
+	}
+}

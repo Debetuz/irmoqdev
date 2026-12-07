@@ -4168,7 +4168,18 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     tbody.addEventListener("input", fire);
     tbody.addEventListener("change", fire);
   }
-  return { name: sec.name, el, get, rawRows, setFormulaRows };
+  // applyChange (2026-12-07, P2): on_change / forma buyrug'i natijasi - {replace, rows}. replace bo'lsa barcha
+  // qatorlar almashtiriladi, aks holda bo'sh qatorlar olib tashlanib, yangilari oxiriga qo'shiladi.
+  const applyChange = (ch) => {
+    if (!ch || disabled) return;
+    for (let k = entries.length - 1; k >= 0; k--) {
+      if (ch.replace || isBlank(entries[k])) { entries[k].tr.remove(); entries.splice(k, 1); }
+    }
+    for (const r of ch.rows || []) add(r);
+    if (!entries.length) add();
+    renumber();
+  };
+  return { name: sec.name, el, get, rawRows, setFormulaRows, applyChange };
 }
 
 async function documentEffects(doc, id) {
@@ -4274,12 +4285,19 @@ async function documentForm(name, id) {
         field: key,
         header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])),
         row: rowMap ? Object.fromEntries(rowFields.map((f) => [f.name, rawValueOf(f, rowMap.get(f.name))])) : undefined,
+        sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
       });
       for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
       if (rowMap) for (const [k, v] of Object.entries(res.row || {})) { const f = rowFields.find((x) => x.name === k); if (f) setInputValue(f, rowMap.get(k), v); }
+      applySections(res.sections);
     } catch (err) {
       toast(err.message, "err");
     }
+  };
+  // Tabel qismi o'zgarishlari (2026-12-07, P2: set_rows / add_row / clear_rows).
+  const applySections = (secs) => {
+    for (const e of editors) if (secs && secs[e.name]) e.applyChange(secs[e.name]);
+    if (secs && Object.keys(secs).length) scheduleCompute();
   };
   if (!locked) for (const [f, i] of headerInputs) if (watched.has(f.name)) i.el.addEventListener("change", () => runOnChange(f.name));
 
@@ -4432,6 +4450,18 @@ async function documentForm(name, id) {
       })),
       markBtn,
     ];
+    // Forma buyruqlari (2026-12-07, form_commands:): server skripti joriy qiymatlar bilan bajariladi, natija
+    // formaga qo'llanadi (saqlanmaydi - foydalanuvchi tekshirib saqlaydi).
+    const cmdButtons = (doc.form_commands || []).map((c) => button(lbl(c), "", async () => {
+      const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, {
+        command: c.name,
+        header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])),
+        sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
+      });
+      for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
+      applySections(res.sections);
+    }));
+    if (cmdButtons.length) actions.splice(1, 0, ...cmdButtons);
   }
 
   // Bosqich (Document.States, 2026-09-19; marshrut B71): saqlangan, belgilanmagan hujjatda tanlash. Marshrut

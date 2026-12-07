@@ -150,6 +150,7 @@ type rawDocument struct {
 	PostQuestion      string                       `yaml:"post_question"` // o'tkazishdan oldin foydalanuvchiga savol (B67)
 	Indexes           []rawIndex                   `yaml:"indexes"`       // sarlavha indekslari (B66)
 	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
+	FormCommands      []rawFormCommand             `yaml:"form_commands"` // forma buyruqlari (2026-12-07, formcommand.go)
 	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
 	StateRoute        *rawStateRoute               `yaml:"state_route"`   // bosqichlar marshruti (B71), qarang stateroute.go
 	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
@@ -1583,6 +1584,8 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 			d.OnChange[key] = script
 		}
 	}
+
+	d.FormCommands = parseFormCommands(el, rd.Name, rd.FormCommands)
 
 	// ---- list_totals (B23, 2026-12-01) ----
 	seenLT := map[string]bool{}

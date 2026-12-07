@@ -42,6 +42,16 @@ based_on:
       for r in rows {
           fill.rows.add({item: r.item, quantity: r.quantity, price: r.price})
       }
+# Forma buyrug'i (2026-12-07): "Qoldiq bo'yicha to'ldirish" - qoldig'i bor barcha tovarlar qatorlarga
+# qoldiq miqdori bilan qo'yiladi (narxni foydalanuvchi kiritadi). Bazaga yozmaydi, formani to'ldiradi.
+form_commands:
+  - name: fill_by_stock
+    synonyms: {ru: "Заполнить по остаткам", uz-Cyrl: "Қолдиқ бўйича тўлдириш", uz-Latn: "Qoldiq böyiça töldiriş", en: "Fill by stock"}
+    script: |
+      clear_rows("rows")
+      for b in query.run("SELECT s.item AS item, s.quantity_balance AS quantity FROM Register.Stock.Balance(NULL) AS s WHERE s.quantity_balance > 0 ORDER BY s.item", {}) {
+          add_row("rows", {item: b.item, quantity: b.quantity})
+      }
 post_registers: [Stock]
 post_ledgers: [Journal]
 script_inline: |

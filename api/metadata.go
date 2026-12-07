@@ -220,6 +220,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"print_forms":   printFormsJSON(d.PrintForms),
 			// on_change (2026-12-01) — formada o'zgarganda serverga so'rov yuboriladigan maydonlar.
 			"on_change": slices.Sorted(maps.Keys(d.OnChange)),
+			// form_commands (2026-12-07) — formadagi buyruq tugmalari.
+			"form_commands": formCommandsJSON(d),
 			// list_totals (B23, 2026-12-01) — ro'yxatdagi summa ustunlari.
 			"list_totals": listTotalsJSON(d),
 		})
@@ -583,4 +585,12 @@ func (s *Server) navProblems(p *principal) []string {
 		return nil
 	}
 	return s.reg().SubsystemNameClashes()
+}
+
+func formCommandsJSON(d *metadata.DocumentDef) []map[string]any {
+	out := make([]map[string]any, 0, len(d.FormCommands))
+	for _, c := range d.FormCommands {
+		out = append(out, map[string]any{"name": c.Name, "synonyms": c.Synonyms})
+	}
+	return out
 }

@@ -142,9 +142,10 @@ func (s *Server) handleDocumentOnChange(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var req struct {
-		Field  string         `json:"field"`
-		Header map[string]any `json:"header"`
-		Row    map[string]any `json:"row"`
+		Field    string                      `json:"field"`
+		Header   map[string]any              `json:"header"`
+		Row      map[string]any              `json:"row"`
+		Sections map[string][]map[string]any `json:"sections"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.UseNumber()
@@ -161,13 +162,60 @@ func (s *Server) handleDocumentOnChange(w http.ResponseWriter, r *http.Request) 
 	if sec, _, inSec := cutDot(req.Field); inSec {
 		section = sec
 	}
+	s.runFormScript(w, r, doc, script, section, req.Header, req.Row, req.Sections)
+}
+
+// handleDocumentCommand — forma buyrug'i (2026-12-07, form_commands:): skript on_change muhitida
+// bajariladi, natija ({header, sections}) formaga qo'llanadi; bazaga hech narsa yozilmaydi.
+// Ruxsat — hujjatga yozish (forma tahrirlash amali).
+func (s *Server) handleDocumentCommand(w http.ResponseWriter, r *http.Request) {
+	reg := s.reg()
+	doc, ok := reg.Documents[r.PathValue("name")]
+	if !ok {
+		writeError(w, fmt.Errorf("%w: document %q", storage.ErrNotFound, r.PathValue("name")))
+		return
+	}
+	var req struct {
+		Command  string                      `json:"command"`
+		Header   map[string]any              `json:"header"`
+		Sections map[string][]map[string]any `json:"sections"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, fmt.Errorf("so'rov tanasi JSON emas: %w", err))
+		return
+	}
+	cmd, ok := doc.FormCommand(req.Command)
+	if !ok {
+		writeError(w, fmt.Errorf("%w: Document.%s'da %q buyrug'i yo'q", storage.ErrNotFound, doc.Name, req.Command))
+		return
+	}
+	s.runFormScript(w, r, doc, cmd.Script, "", req.Header, nil, req.Sections)
+}
+
+// runFormScript — on_change va forma buyruqlari uchun umumiy bajaruvchi.
+func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *metadata.DocumentDef, script, section string,
+	header, row map[string]any, sections map[string][]map[string]any) {
 	consts, err := s.scriptConstants(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	res, err := businesslogic.RunOnChange(reg, script, businesslogic.OnChangeContext{
-		Target: doc, Section: section, Header: jsonPlain(req.Header), Row: jsonPlain(req.Row),
+	secs := make(map[string][]map[string]interface{}, len(sections))
+	for name, rows := range sections {
+		if _, ok := doc.TabularSections[name]; !ok {
+			writeError(w, fmt.Errorf("Document.%s'da %q tabel qismi yo'q", doc.Name, name))
+			return
+		}
+		plain := make([]map[string]interface{}, 0, len(rows))
+		for _, rr := range rows {
+			plain = append(plain, jsonPlain(rr))
+		}
+		secs[name] = plain
+	}
+	res, err := businesslogic.RunOnChange(s.reg(), script, businesslogic.OnChangeContext{
+		Target: doc, Section: section, Header: jsonPlain(header), Row: jsonPlain(row), Sections: secs,
 		Query: s.scriptQuery(r.Context()), Constants: consts,
 	})
 	if err != nil {

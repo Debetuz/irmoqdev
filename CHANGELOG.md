@@ -26,6 +26,11 @@ Yangi:
 - `query` metodlari: `query.get(manba, id)`, `query.rows("Document.X.qism", id)`, `query.find(manba, {ustun: qiymat})`,
   `query.title(manba, id)`, `query.slice_last("InfoRegister.X", {ölçov: qiymat}[, sana])` - hammasi sörov tili
   orqali, parametrlar bilan, faqat öqiş.
+- Formada jadval qismlari bilan işlaş (`on_change` skriptlarida): `section_rows("qism")` - formadagi joriy qatorlar,
+  `set_rows("qism", [...])` - qatorlarni almaştiriş, `add_row("qism", {...})` - qator qöşiş, `clear_rows("qism")`.
+  Forma buyruqlari: hujjat YAML'ida `form_commands: [{name, synonyms, script}]` - formada tugma, skript şu muhitda
+  bajariladi (masalan "Qoldiq böyiça töldiriş"), natija formaga qöyiladi, bazaga heç narsa yozilmaydi.
+  API: `POST /api/v1/documents/{name}/command`, `on-change` sörovida `sections`. Demo: `Sale.fill_by_stock`.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
   (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).

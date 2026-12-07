@@ -22,6 +22,11 @@ import (
 // qism maydoni bo'lsa — shu qator, aks holda undefined), `constants`, `query`,
 // `decimal`, `reject`, `set_header({...})`, `set_row({...})`. Natija — formaga
 // qo'llanadigan o'zgarishlar; BAZAGA HECH NARSA YOZILMAYDI (asosida kiritish kabi).
+//
+// Tabel qismlari (2026-12-07, P2): `section_rows("rows")` — formadagi joriy qatorlar
+// (xom qiymatlar), `set_rows("rows", [...])` — qism qatorlarini almashtiradi,
+// `add_row("rows", {...})` — qator qo'shadi, `clear_rows("rows")` — tozalaydi.
+// Shu muhit forma buyruqlarida (`form_commands:`) ham ishlatiladi.
 
 // OnChangeContext — bitta chaqiruv konteksti.
 type OnChangeContext struct {
@@ -31,12 +36,23 @@ type OnChangeContext struct {
 	Row       map[string]interface{}
 	Query     QueryRunner
 	Constants map[string]interface{}
+	// Sections — formadagi joriy tabel qism qatorlari (xom; section_rows(...) shularni beradi).
+	Sections map[string][]map[string]interface{}
+}
+
+// SectionChange — tabel qismiga qo'llanadigan o'zgarish: Replace bo'lsa formadagi qatorlar
+// Rows bilan almashtiriladi (bo'sh Rows — tozalash), aks holda Rows oxiriga qo'shiladi.
+type SectionChange struct {
+	Replace bool                     `json:"replace"`
+	Rows    []map[string]interface{} `json:"rows"`
 }
 
 // OnChangeResult — formaga qo'llanadigan qiymatlar (kanonik: decimal — matn).
 type OnChangeResult struct {
 	Header map[string]interface{} `json:"header"`
 	Row    map[string]interface{} `json:"row,omitempty"`
+	// Sections — set_rows/add_row/clear_rows natijasi (faqat o'zgargan qismlar).
+	Sections map[string]*SectionChange `json:"sections,omitempty"`
 }
 
 // RunOnChange — on_change skriptini bajaradi.
@@ -109,12 +125,114 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		}
 		return tengo.UndefinedValue, nil
 	}}
+	sectionArg := func(fn string, o tengo.Object) (string, error) {
+		name, ok := tengo.ToString(o)
+		if _, isStr := o.(*tengo.String); !isStr || !ok {
+			return "", fmt.Errorf("%s: birinchi argument tabel qism nomi (matn) bo'lishi kerak", fn)
+		}
+		if _, exists := ctx.Target.TabularSections[name]; !exists {
+			return "", fmt.Errorf("%s: Document.%s'da %q tabel qismi yo'q", fn, ctx.Target.Name, name)
+		}
+		return name, nil
+	}
+	change := func(name string) *SectionChange {
+		if res.Sections == nil {
+			res.Sections = map[string]*SectionChange{}
+		}
+		c := res.Sections[name]
+		if c == nil {
+			c = &SectionChange{Rows: []map[string]interface{}{}}
+			res.Sections[name] = c
+		}
+		return c
+	}
+	rowOf := func(fn, name string, o tengo.Object) (map[string]interface{}, error) {
+		raw, err := mapArgToGo(o)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", fn, err)
+		}
+		return validateFillRow(ctx.Target, name, raw)
+	}
+	sectionRows := &tengo.UserFunction{Name: "section_rows", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 1 {
+			return nil, fmt.Errorf("section_rows(section) 1 ta argument talab qiladi")
+		}
+		name, err := sectionArg("section_rows", args[0])
+		if err != nil {
+			return nil, err
+		}
+		arr := &tengo.Array{}
+		for _, r := range ctx.Sections[name] {
+			o, err := tengo.FromInterface(r)
+			if err != nil {
+				return nil, fmt.Errorf("section_rows: %w", err)
+			}
+			arr.Value = append(arr.Value, o)
+		}
+		return arr, nil
+	}}
+	setRows := &tengo.UserFunction{Name: "set_rows", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 2 {
+			return nil, fmt.Errorf("set_rows(section, rows) 2 ta argument talab qiladi")
+		}
+		name, err := sectionArg("set_rows", args[0])
+		if err != nil {
+			return nil, err
+		}
+		elems, err := iterElems(args[1], "set_rows")
+		if err != nil {
+			return nil, err
+		}
+		rows := make([]map[string]interface{}, 0, len(elems))
+		for _, e := range elems {
+			r, err := rowOf("set_rows", name, e)
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, r)
+		}
+		c := change(name)
+		c.Replace, c.Rows = true, rows
+		return tengo.UndefinedValue, nil
+	}}
+	addRow := &tengo.UserFunction{Name: "add_row", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 2 {
+			return nil, fmt.Errorf("add_row(section, fields) 2 ta argument talab qiladi")
+		}
+		name, err := sectionArg("add_row", args[0])
+		if err != nil {
+			return nil, err
+		}
+		r, err := rowOf("add_row", name, args[1])
+		if err != nil {
+			return nil, err
+		}
+		c := change(name)
+		c.Rows = append(c.Rows, r)
+		return tengo.UndefinedValue, nil
+	}}
+	clearRows := &tengo.UserFunction{Name: "clear_rows", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) != 1 {
+			return nil, fmt.Errorf("clear_rows(section) 1 ta argument talab qiladi")
+		}
+		name, err := sectionArg("clear_rows", args[0])
+		if err != nil {
+			return nil, err
+		}
+		c := change(name)
+		c.Replace, c.Rows = true, []map[string]interface{}{}
+		return tengo.UndefinedValue, nil
+	}}
 	for _, a := range []struct {
 		name string
 		v    tengo.Object
 	}{
 		{"set_header", setHeader},
 		{"set_row", setRow},
+		{"section_rows", sectionRows},
+		{"set_rows", setRows},
+		{"add_row", addRow},
+		{"clear_rows", clearRows},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query)},
