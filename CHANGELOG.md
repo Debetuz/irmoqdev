@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.28.0 (2026-12-08)
 
 Yangi:
 - "Daftar" rang sxemasi - endi standart: soyasiz, ingiçka çiziqlar, radius 4px, bitta urğu rangi, sariq tanlangan
@@ -17,6 +17,7 @@ Yangi:
   nusxa, bosma şakllar, tarix, öçirişga belgilaş (yoziş huquqi böyiça).
 - Holat yozuvida belgi (✓ / ○ / ✕) - holat rangsiz ham öqiladi. Ötkazilgan yoki belgilangan hujjatning maydonlari
   oddiy matn bölib körinadi (tahrirlanadigan forma bilan adaştirilmaydi).
+- Moslik namunasi `savdo-1.3.0-irmoq-0.28.0.db`.
 
 ## 0.27.0 (2026-12-08)
 
