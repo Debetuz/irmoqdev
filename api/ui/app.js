@@ -925,6 +925,85 @@ function chooseFromList(catalog, pred, create, extra) {
   });
 }
 
+// pickDialog — Подбор (2026-12-07, P2; hujjat YAML'ida `pick:`): ma'lumotnomadan ko'plab element - har biriga
+// miqdor, yonida qoldiq (balance registri, tovar kesimida) va narx (price_from rekviziti). Tanlov qidiruvlar
+// orasida saqlanadi. Natija: tabel qismiga qo'yiladigan qatorlar (xom qiymatlar) yoki null.
+function pickDialog(pick) {
+  const cat = metaOf("catalogs", pick.catalog);
+  const lf = labelField(cat);
+  const chosen = new Map(); // id -> {row, qty}
+  return new Promise((resolve) => {
+    const search = h("input", { type: "text", placeholder: t("ref.search_placeholder"), autocomplete: "off" });
+    const tbody = h("tbody");
+    const note = h("p", { class: "muted small" });
+    const count = h("span", { class: "muted" });
+    const okBtn = h("button", { type: "button", class: "btn primary" }, t("pick.transfer"));
+    let balances = null; // id -> qoldiq matni
+    let seq = 0, timer = null;
+    const close = (rows) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(rows); };
+    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    const showCount = () => { count.textContent = t("pick.selected", { n: chosen.size }); okBtn.disabled = !chosen.size; };
+    const loadBalances = async () => {
+      if (!pick.balance) return new Map();
+      const b = pick.balance;
+      const rows = await api("GET", `/api/v1/registers/${enc(b.register)}/balances?dimensions=${enc(b.dimension)}&resources=${enc(b.resource)}&hide_zero=true&limit=100000`);
+      return new Map(rows.map((r) => [r.key[b.dimension], (r.resources || {})[b.resource]]));
+    };
+    const draw = async () => {
+      const my = ++seq;
+      let rows;
+      try {
+        if (!balances) balances = await loadBalances();
+        rows = await refSearch(pick.catalog, search.value.trim(), CHOOSE_LIMIT + 1, cat.hierarchical ? { is_group: "false" } : {});
+      } catch (err) { toast(err.message, "err"); return; }
+      if (my !== seq) return;
+      note.textContent = rows.length > CHOOSE_LIMIT ? t("ref.first_n", { n: CHOOSE_LIMIT }) : "";
+      rows = rows.slice(0, CHOOSE_LIMIT);
+      tbody.replaceChildren(...rows.map((r) => {
+        const qty = h("input", { type: "text", inputmode: "decimal", class: "num", size: "8", value: chosen.has(r.id) ? chosen.get(r.id).qty : "" });
+        qty.addEventListener("input", () => {
+          const v = normNum(qty.value);
+          const ok = v === "" || /^\d+(\.\d+)?$/.test(v);
+          qty.classList.toggle("invalid", !ok);
+          if (ok && v !== "" && Number(v) !== 0) chosen.set(r.id, { row: r, qty: v });
+          else chosen.delete(r.id);
+          showCount();
+        });
+        const bal = balances.get(r.id);
+        return h("tr", null,
+          h("td", null, refRowLabel(pick.catalog, r)),
+          pick.balance ? h("td", { class: "num" + (bal && bal.startsWith("-") ? " neg" : "") }, bal ? fmtDec(bal) : "") : null,
+          pick.price_from ? h("td", { class: "num" }, r[pick.price_from] != null ? fmtDec(String(r[pick.price_from])) : "") : null,
+          h("td", null, qty));
+      }));
+      if (!rows.length) tbody.replaceChildren(h("tr", null, h("td", { class: "muted", colspan: "4" }, t("ref.nothing_found"))));
+    };
+    search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(draw, 150); });
+    okBtn.addEventListener("click", () => {
+      close([...chosen.values()].map(({ row, qty }) => {
+        state.refLbl.set(`${pick.catalog}/${row.id}`, refRowLabel(pick.catalog, row));
+        const out = { [pick.item]: row.id, [pick.quantity]: qty };
+        if (pick.price && pick.price_from && row[pick.price_from] != null) out[pick.price] = String(row[pick.price_from]);
+        return out;
+      }));
+    });
+    const head = h("tr", null, h("th", null, lf ? lbl(cat.fields.find((f) => f.name === lf) || cat) : lbl(cat)),
+      pick.balance ? h("th", { class: "num" }, t("pick.balance")) : null,
+      pick.price_from ? h("th", { class: "num" }, t("pick.price")) : null,
+      h("th", null, t("pick.quantity")));
+    const overlay = h("div", { class: "overlay" }, h("div", { class: "card choose-list" },
+      h("h2", null, t("pick.title", { name: lbl(cat) })), search,
+      h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, head), tbody)),
+      note,
+      h("div", { class: "form-actions" }, okBtn, h("button", { type: "button", class: "btn", onclick: () => close(null) }, t("common.cancel")), count)));
+    document.addEventListener("keydown", onKey);
+    showCount();
+    draw();
+    document.body.append(overlay);
+    search.focus();
+  });
+}
+
 // quickCreate — ma'lumotnoma elementini oynada yaratish (2026-12-01, havola maydonidagi "+").
 // Natija: yangi element id'si yoki null (bekor qilindi).
 function quickCreate(catalog, init = {}) {
@@ -4031,6 +4110,14 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   if (!rows.length && !disabled) add();
 
   const addBtn = disabled ? null : h("button", { type: "button", class: "btn", title: "Insert", onclick: () => focusCell(add(), 0) }, t("common.add_row"));
+  // Подбор (2026-12-07, `pick:`): tanlangan elementlar qator sifatida oxiriga qo'shiladi.
+  const pickBtn = disabled || !hooks.pick ? null : h("button", {
+    type: "button", class: "btn",
+    onclick: async () => {
+      const picked = await pickDialog(hooks.pick);
+      if (picked && picked.length) { applyChange({ replace: false, rows: picked }); toast(t("pick.added", { n: picked.length })); }
+    },
+  }, t("pick.button"));
   // Excel'dan to'ldirish (2026-12-01): qatorlar serverda tayyorlanadi (havolalar nom/kod bo'yicha), formaga qo'shiladi.
   const xlsBtn = disabled || !hooks.docName ? null : h("button", {
     type: "button", class: "btn",
@@ -4123,7 +4210,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     },
   }, t("paste.button"));
   const el = h("section", { class: "card" },
-    h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, pasteBtn, xlsBtn, addBtn)),
+    h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, pickBtn, pasteBtn, xlsBtn, addBtn)),
     pasteSlot,
     h("div", { class: "table-wrap" },
       h("table", { class: "grid edit" },
@@ -4309,6 +4396,7 @@ async function documentForm(name, id) {
     single: singleFields(sec.fields, singleCats),
     isNew: !id,
     onEdit: () => scheduleCompute(),
+    pick: (doc.pick || []).find((p) => p.section === sec.name),
   }));
   // Hisoblanadigan maydonlar (2026-12-07, formula): kiritish o'zgarganda server hisoblaydi (forma qiymatiga
   // tayanmaydi - saqlashda ham qayta hisoblanadi); 300 ms kutib, oxirgi so'rov natijasi qo'yiladi.

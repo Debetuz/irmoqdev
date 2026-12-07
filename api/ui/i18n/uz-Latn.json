@@ -1196,5 +1196,13 @@
   "exchange.user": "U bazadagi foydalanuvçi",
   "exchange.password": "Parol",
   "exchange.password_keep": "böş - avvalgisi qoladi",
-  "exchange.url_hint": "Avtomatik sinxronlaş uçun boşqa IRMOQ bazasining manzili; böş - fayl orqali almaşuv."
+  "exchange.url_hint": "Avtomatik sinxronlaş uçun boşqa IRMOQ bazasining manzili; böş - fayl orqali almaşuv.",
+  "pick.button": "Tanlaş",
+  "pick.title": "Tanlaş: {name}",
+  "pick.transfer": "Hujjatga ötkaziş",
+  "pick.selected": "Tanlandi: {n}",
+  "pick.balance": "Qoldiq",
+  "pick.price": "Narx",
+  "pick.quantity": "Miqdor",
+  "pick.added": "Qatorlar qöşildi: {n}"
 }

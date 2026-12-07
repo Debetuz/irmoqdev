@@ -1196,5 +1196,13 @@
   "exchange.user": "У базадаги фойдаланувчи",
   "exchange.password": "Парол",
   "exchange.password_keep": "бўш - аввалгиси қолади",
-  "exchange.url_hint": "Автоматик синхронлаш учун бошқа IRMOQ базасининг манзили; бўш - файл орқали алмашув."
+  "exchange.url_hint": "Автоматик синхронлаш учун бошқа IRMOQ базасининг манзили; бўш - файл орқали алмашув.",
+  "pick.button": "Танлаш",
+  "pick.title": "Танлаш: {name}",
+  "pick.transfer": "Ҳужжатга ўтказиш",
+  "pick.selected": "Танланди: {n}",
+  "pick.balance": "Қолдиқ",
+  "pick.price": "Нарх",
+  "pick.quantity": "Миқдор",
+  "pick.added": "Қаторлар қўшилди: {n}"
 }

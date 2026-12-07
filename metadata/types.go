@@ -544,6 +544,8 @@ type DocumentDef struct {
 	OnChange map[string]string
 	// FormCommands — forma buyruqlari (2026-12-07): on_change muhitida bajariladigan tugmalar.
 	FormCommands []FormCommandDef
+	// Picks — подбор (2026-12-07, pick.go): tabel qismiga ko'plab element tanlash.
+	Picks []PickDef
 	// ListTotals — ro'yxatda ko'rsatiladigan hujjat summalari (2026-12-01, B23): har biri tabel qismining
 	// decimal maydoni yig'indisi ("rows.amount"). Faqat ko'rinish uchun, bazada saqlanmaydi.
 	ListTotals []ListTotalDef

@@ -176,6 +176,15 @@ func (s *Server) handleRegisterBalancesList(w http.ResponseWriter, r *http.Reque
 				}
 				lq.Resources = append(lq.Resources, n)
 			}
+		case "dimensions": // o'lchovlar qism-to'plami bo'yicha guruhlash (2026-12-07, подбор: tovar kesimida qoldiq)
+			lq.Dimensions = nil
+			for _, n := range strings.Split(raw, ",") {
+				if _, ok := reg.Dim(n); !ok {
+					writeError(w, fmt.Errorf("register %q: noma'lum o'lchov %q", reg.Name, n))
+					return
+				}
+				lq.Dimensions = append(lq.Dimensions, n)
+			}
 		default:
 			f, ok := reg.Dim(key)
 			if !ok {

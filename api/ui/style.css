@@ -970,3 +970,6 @@ label.req::after { content: " *"; color: var(--danger); }
 .approval-card .approval-head .btn:first-of-type { margin-left: auto; }
 .approval-card tr.approval-skipped td { color: var(--muted); }
 .approval-card tr.approval-rejected td { color: var(--err-text); }
+/* Подбор (2026-12-07) */
+.grid td.neg { color: var(--danger, #dc2626); }
+input.invalid { box-shadow: inset 0 0 0 2px var(--danger, #dc2626); }

@@ -1196,5 +1196,13 @@
   "exchange.user": "User at that base",
   "exchange.password": "Password",
   "exchange.password_keep": "leave empty to keep",
-  "exchange.url_hint": "Address of the other IRMOQ base for automatic synchronization; leave empty to exchange by files."
+  "exchange.url_hint": "Address of the other IRMOQ base for automatic synchronization; leave empty to exchange by files.",
+  "pick.button": "Pick",
+  "pick.title": "Pick: {name}",
+  "pick.transfer": "Add to document",
+  "pick.selected": "Selected: {n}",
+  "pick.balance": "Balance",
+  "pick.price": "Price",
+  "pick.quantity": "Quantity",
+  "pick.added": "Rows added: {n}"
 }

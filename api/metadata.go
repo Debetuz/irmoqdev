@@ -222,6 +222,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"on_change": slices.Sorted(maps.Keys(d.OnChange)),
 			// form_commands (2026-12-07) — formadagi buyruq tugmalari.
 			"form_commands": formCommandsJSON(d),
+			// pick (2026-12-07) — подбор: tabel qismiga ko'plab element tanlash.
+			"pick": picksJSON(d),
 			// list_totals (B23, 2026-12-01) — ro'yxatdagi summa ustunlari.
 			"list_totals": listTotalsJSON(d),
 		})
@@ -591,6 +593,24 @@ func formCommandsJSON(d *metadata.DocumentDef) []map[string]any {
 	out := make([]map[string]any, 0, len(d.FormCommands))
 	for _, c := range d.FormCommands {
 		out = append(out, map[string]any{"name": c.Name, "synonyms": c.Synonyms})
+	}
+	return out
+}
+
+func picksJSON(d *metadata.DocumentDef) []map[string]any {
+	out := make([]map[string]any, 0, len(d.Picks))
+	for _, p := range d.Picks {
+		m := map[string]any{"section": p.Section, "item": p.Item, "quantity": p.Quantity, "catalog": p.Catalog}
+		if p.Price != "" {
+			m["price"] = p.Price
+		}
+		if p.PriceFrom != "" {
+			m["price_from"] = p.PriceFrom
+		}
+		if p.BalanceRegister != "" {
+			m["balance"] = map[string]any{"register": p.BalanceRegister, "dimension": p.BalanceDim, "resource": p.BalanceResource}
+		}
+		out = append(out, m)
 	}
 	return out
 }

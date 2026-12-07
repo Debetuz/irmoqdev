@@ -97,3 +97,31 @@ func TestFormCommands_Parse(t *testing.T) {
 		}
 	}
 }
+
+func TestPick_Validation(t *testing.T) {
+	base := "kind: document\nname: Sale\nheader:\n  - name: memo\n    type: string\n    length: 10\ntabular_sections:\n  rows:\n    - name: item\n      type: ref\n      ref: Catalog.Items\n" +
+		"    - name: quantity\n      type: decimal\n      precision: 18\n      scale: 3\n    - name: note\n      type: string\n      length: 10\n"
+	load := func(pick string) error {
+		_, err := metadata.LoadFS(fstest.MapFS{
+			"catalogs/items.yaml":  &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n  - name: title\n    type: string\n    length: 50\n  - name: price\n    type: decimal\n    precision: 18\n    scale: 2\n")},
+			"registers/stock.yaml": &fstest.MapFile{Data: []byte("kind: register\nname: Stock\ntype: balance\ndimensions:\n  - name: item\n    type: ref\n    ref: Catalog.Items\nlock_order: [item]\nresources:\n  - name: quantity\n    type: decimal\n    precision: 18\n    scale: 3\n")},
+			"documents/sale.yaml":  &fstest.MapFile{Data: []byte(base + pick)},
+		}, ".")
+		return err
+	}
+	if err := load("pick:\n  - section: rows\n    item: item\n    quantity: quantity\n    balance: Stock.quantity\n"); err != nil {
+		t.Fatal(err)
+	}
+	for pick, want := range map[string]string{
+		"pick:\n  - section: lines\n    item: item\n    quantity: quantity\n":                       "tabel qismi yo'q",
+		"pick:\n  - section: rows\n    item: note\n    quantity: quantity\n":                        "havola ustuni",
+		"pick:\n  - section: rows\n    item: item\n    quantity: note\n":                            "son",
+		"pick:\n  - section: rows\n    item: item\n    quantity: quantity\n    price_from: price\n": "faqat price bilan",
+		"pick:\n  - section: rows\n    item: item\n    quantity: quantity\n    balance: Stock.x\n":  "resursi yo'q",
+		"pick:\n  - section: rows\n    item: item\n":                                                "majburiy",
+	} {
+		if err := load(pick); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %q kutilgandi, %v", pick, want, err)
+		}
+	}
+}

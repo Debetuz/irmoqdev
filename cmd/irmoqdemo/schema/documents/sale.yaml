@@ -42,6 +42,14 @@ based_on:
       for r in rows {
           fill.rows.add({item: r.item, quantity: r.quantity, price: r.price})
       }
+# Подбор (2026-12-07): "Tanlaş" tugmasi - tovarlarni köplab tanlaş, yonida qoldiq va narx.
+pick:
+  - section: rows
+    item: item
+    quantity: quantity
+    price: price
+    price_from: price
+    balance: Stock.quantity
 # Forma buyrug'i (2026-12-07): "Qoldiq bo'yicha to'ldirish" - qoldig'i bor barcha tovarlar qatorlarga
 # qoldiq miqdori bilan qo'yiladi (narxni foydalanuvchi kiritadi). Bazaga yozmaydi, formani to'ldiradi.
 form_commands:

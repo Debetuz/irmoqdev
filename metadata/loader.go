@@ -151,6 +151,7 @@ type rawDocument struct {
 	Indexes           []rawIndex                   `yaml:"indexes"`       // sarlavha indekslari (B66)
 	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
 	FormCommands      []rawFormCommand             `yaml:"form_commands"` // forma buyruqlari (2026-12-07, formcommand.go)
+	Pick              []rawPick                    `yaml:"pick"`          // подбор (2026-12-07, pick.go)
 	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
 	StateRoute        *rawStateRoute               `yaml:"state_route"`   // bosqichlar marshruti (B71), qarang stateroute.go
 	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
@@ -1586,6 +1587,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	}
 
 	d.FormCommands = parseFormCommands(el, rd.Name, rd.FormCommands)
+	d.Picks = parsePicks(el, rd.Name, rd.Pick)
 
 	// ---- list_totals (B23, 2026-12-01) ----
 	seenLT := map[string]bool{}
@@ -2573,6 +2575,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	}
 
 	linkAccounting(el, reg, fileOf, resolveGroup)
+	linkPicks(el, reg, fileOf) // tabel ustunlari va registr o'lchovlari hal qilingandan keyin
 }
 
 // linkAccounting — Buxgalteriya yadrosining havolalarini hal qiladi:

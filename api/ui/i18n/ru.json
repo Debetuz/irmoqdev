@@ -1196,5 +1196,13 @@
   "exchange.user": "Пользователь в той базе",
   "exchange.password": "Пароль",
   "exchange.password_keep": "пусто - оставить прежний",
-  "exchange.url_hint": "Адрес другой базы IRMOQ для автоматической синхронизации; пусто - обмен файлами."
+  "exchange.url_hint": "Адрес другой базы IRMOQ для автоматической синхронизации; пусто - обмен файлами.",
+  "pick.button": "Подбор",
+  "pick.title": "Подбор: {name}",
+  "pick.transfer": "Перенести в документ",
+  "pick.selected": "Выбрано: {n}",
+  "pick.balance": "Остаток",
+  "pick.price": "Цена",
+  "pick.quantity": "Количество",
+  "pick.added": "Добавлено строк: {n}"
 }

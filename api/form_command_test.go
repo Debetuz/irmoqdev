@@ -96,3 +96,28 @@ func runFormCommand(t *testing.T, ts *httptest.Server) {
 		t.Errorf("buyruq bazaga yozmasligi kerak: %d %v", resp.StatusCode, list)
 	}
 }
+
+// Подбор (2026-12-07, pick:): /metadata ta'rifi va qoldiq tovar kesimida (dimensions).
+func TestSQLite_Pick(t *testing.T) {
+	ts := testServerSQLiteDemo(t, fixedNow)
+	resp, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("metadata: %d", resp.StatusCode)
+	}
+	var pick map[string]any
+	for _, d := range meta["documents"].([]any) {
+		if dm := d.(map[string]any); dm["name"] == "Sale" {
+			pick = dm["pick"].([]any)[0].(map[string]any)
+		}
+	}
+	bal, _ := pick["balance"].(map[string]any)
+	if pick["catalog"] != "Items" || pick["price_from"] != "price" || bal["register"] != "Stock" || bal["dimension"] != "item" || bal["resource"] != "quantity" {
+		t.Fatalf("pick = %v", pick)
+	}
+	if resp, b := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/registers/Stock/balances?dimensions=item&hide_zero=true", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("dimensions: %d %v", resp.StatusCode, b)
+	}
+	if resp, _ := doJSON(t, http.MethodGet, ts.URL+"/api/v1/registers/Stock/balances?dimensions=nope", nil); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("noma'lum o'lchov: 400 kutilgandi, %d", resp.StatusCode)
+	}
+}
