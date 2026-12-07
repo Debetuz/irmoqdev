@@ -607,7 +607,7 @@ Virtual tables (date arguments are parameters or NULL, never literals):
   Period keyword: day | week | month | quarter | year.
 
 Expressions: + - * /, = <> < <= > >=, AND OR NOT, IN (...), BETWEEN, LIKE, IS [NOT] NULL, CASE WHEN ... THEN ... ELSE ... END,
-SUM COUNT MIN MAX AVG, COALESCE ROUND ABS LOWER UPPER TRIM LENGTH SUBSTRING YEAR MONTH DAY, CAST(x AS decimal(p,s)).
+SUM COUNT MIN MAX AVG, COALESCE ROUND ABS LOWER UPPER TRIM LENGTH SUBSTRING REPLACE STRPOS YEAR MONTH DAY, BEGINOFPERIOD(t,'month') ENDOFPERIOD DATEADD(t,'day',n) DATEDIFF(a,b,'day'), CAST(x AS decimal(p,s)).
 Literals: 'text', 123, 10.50, TRUE, FALSE, NULL. There are no date literals: pass dates as parameters (&From) with an
 RFC3339 value in params. In a register's raw movements a resource is unsigned; use Balance/Turnover virtual tables for totals.
 

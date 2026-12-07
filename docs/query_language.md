@@ -302,3 +302,19 @@ qilingan manbani `Prepare` bilan sinab ko'radi).
 Konfiguratordagi Monaco muharriri shu ro'yxatdan foydalanadi: `FROM`/`JOIN` dan keyin — manbalar (virtual jadvallar tayyor argumentlari bilan),
 `taxallus.` dan keyin — o'sha manbaning ustunlari, `taxallus.havola.` — havola qilingan obyektning ustunlari (ko'p pog'onali), qolgan joyda — kalit
 so'zlar va funksiyalar. Taxalluslar matndan oddiy regexp bilan olinadi (parser emas — noto'g'ri holatda faqat taklif kamayadi).
+
+## Sana arifmetikasi va matn funksiyalari (2026-12-07)
+
+| Funksiya | Maʼnosi |
+|---|---|
+| `BEGINOFPERIOD(t, 'month')` | davr boşi; birliklar `minute, hour, day, week` (duşanba), `month, quarter, halfyear, year` |
+| `ENDOFPERIOD(t, 'month')` | davr oxiri - keyingi davr boşi minus 1 soniya (`23:59:59`) |
+| `DATEADD(t, 'month', n)` | `second ... year`; oy qöşişda oy oxiriga qisiladi (31-yanvar + 1 oy = 28/29-fevral), `n` manfiy bölişi mumkin |
+| `DATEDIFF(a, b, 'day')` | `b - a`; `second/minute/hour` - töliq birliklar, `day/week/month/quarter/year` - kalendar çegaralari böyiça |
+| `REPLACE(s, a, b)` | matnda almaştiriş (registrga sezgir) |
+| `STRPOS(s, sub)` | qism-matn örni (1 dan; topilmasa 0) |
+
+Birlik - faqat matn literali (`'month'`), parametr emas: SQL sxema bosqiçida tekşiriladi. Hisob UTC "devor soati"da. Semantika bitta joyda -
+`storage/datefn.go`: SQLite uni Go funksiyalari (`irm_ts_*`) orqali çaqiradi, PostgreSQL esa SQL bilan aynan şu natijani beradi.
+Test: `query/exec_datefn_test.go` - 8 ta çegaraviy sana (oy oxiri, kabisa yili, yil almaşuvi) x barça birliklar x musbat va manfiy son,
+har backend natijasi Go natijasi bilan soliştiriladi.

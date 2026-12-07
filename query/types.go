@@ -141,9 +141,13 @@ var funcs = map[string]funcKind{
 	"COALESCE": fnScalar, "ROUND": fnScalar, "ABS": fnScalar,
 	"LOWER": fnScalar, "UPPER": fnScalar, "TRIM": fnScalar, "LENGTH": fnScalar, "SUBSTRING": fnScalar,
 	"YEAR": fnScalar, "MONTH": fnScalar, "DAY": fnScalar,
+	// 2026-12-07: sana arifmetikasi va matn (storage/datefn.go).
+	"BEGINOFPERIOD": fnScalar, "ENDOFPERIOD": fnScalar, "DATEADD": fnScalar, "DATEDIFF": fnScalar,
+	"REPLACE": fnScalar, "STRPOS": fnScalar,
 }
 
-const funcList = "SUM, COUNT, MIN, MAX, AVG, COALESCE, ROUND, ABS, LOWER, UPPER, TRIM, LENGTH, SUBSTRING, YEAR, MONTH, DAY"
+const funcList = "SUM, COUNT, MIN, MAX, AVG, COALESCE, ROUND, ABS, LOWER, UPPER, TRIM, LENGTH, SUBSTRING, YEAR, MONTH, DAY, " +
+	"BEGINOFPERIOD, ENDOFPERIOD, DATEADD, DATEDIFF, REPLACE, STRPOS"
 
 // unifyColumns — UNION shoxlari ustunlarining umumiy turi.
 func unifyColumns(a, b []storage.PlanColumn) ([]storage.PlanColumn, error) {

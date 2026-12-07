@@ -209,6 +209,95 @@ func (pgDialect) Func(name string, a []sqlgen.Operand, res storage.ColType) (str
 		return s + ")", nil
 	case "YEAR", "MONTH", "DAY":
 		return "EXTRACT(" + name + " FROM (" + a[0].SQL + " AT TIME ZONE 'UTC'))::bigint", nil
+	case "BEGINOFPERIOD", "ENDOFPERIOD", "DATEADD", "DATEDIFF":
+		return pgDateFunc(name, a)
+	case "REPLACE":
+		return "REPLACE(" + a[0].SQL + ", " + a[1].SQL + ", " + a[2].SQL + ")", nil
+	case "STRPOS":
+		return "STRPOS(" + a[0].SQL + ", " + a[1].SQL + ")::bigint", nil
+	}
+	return "", fmt.Errorf("postgres: noma'lum funksiya %s", name)
+}
+
+// pgDateFunc — sana arifmetikasi (2026-12-07): storage/datefn.go bilan aynan bir xil natija, UTC "devor soati"da.
+func pgDateFunc(name string, a []sqlgen.Operand) (string, error) {
+	unitOf := func(o sqlgen.Operand) string { return strings.Trim(o.SQL, "'") }
+	utc := func(o sqlgen.Operand) string { return "(" + o.SQL + " AT TIME ZONE 'UTC')" }
+	back := func(s string) string { return "((" + s + ") AT TIME ZONE 'UTC')" }
+	span := map[string]string{"minute": "1 minute", "hour": "1 hour", "day": "1 day", "week": "7 days",
+		"month": "1 month", "quarter": "3 months", "halfyear": "6 months", "year": "1 year"}
+	begin := func(o sqlgen.Operand, u string) (string, error) {
+		switch u {
+		case "minute", "hour", "day", "week", "month", "quarter", "year":
+			return "date_trunc('" + u + "', " + utc(o) + ")", nil
+		case "halfyear":
+			return "(date_trunc('year', " + utc(o) + ") + CASE WHEN EXTRACT(MONTH FROM " + utc(o) + ") > 6 THEN interval '6 months' ELSE interval '0' END)", nil
+		}
+		return "", fmt.Errorf("postgres: %s birligi %q", name, u)
+	}
+	switch name {
+	case "BEGINOFPERIOD":
+		b, err := begin(a[0], unitOf(a[1]))
+		if err != nil {
+			return "", err
+		}
+		return back(b), nil
+	case "ENDOFPERIOD":
+		u := unitOf(a[1])
+		b, err := begin(a[0], u)
+		if err != nil {
+			return "", err
+		}
+		return back(b + " + interval '" + span[u] + "' - interval '1 second'"), nil
+	case "DATEADD":
+		n := "(" + a[2].SQL + ")::int"
+		var iv string
+		switch unitOf(a[1]) {
+		case "second":
+			iv = "make_interval(secs => " + n + ")"
+		case "minute":
+			iv = "make_interval(mins => " + n + ")"
+		case "hour":
+			iv = "make_interval(hours => " + n + ")"
+		case "day":
+			iv = "make_interval(days => " + n + ")"
+		case "week":
+			iv = "make_interval(days => 7 * " + n + ")"
+		case "month":
+			iv = "make_interval(months => " + n + ")"
+		case "quarter":
+			iv = "make_interval(months => 3 * " + n + ")"
+		case "year":
+			iv = "make_interval(months => 12 * " + n + ")"
+		default:
+			return "", fmt.Errorf("postgres: DATEADD birligi %q", unitOf(a[1]))
+		}
+		return back(utc(a[0]) + " + " + iv), nil
+	case "DATEDIFF":
+		ua, ub := utc(a[0]), utc(a[1])
+		ym := func(u string) string { return "(EXTRACT(YEAR FROM " + u + ")::bigint * 12 + EXTRACT(MONTH FROM " + u + ")::bigint)" }
+		yq := func(u string) string {
+			return "(EXTRACT(YEAR FROM " + u + ")::bigint * 4 + (EXTRACT(MONTH FROM " + u + ")::bigint - 1) / 3)"
+		}
+		switch unitOf(a[2]) {
+		case "second":
+			return "TRUNC(EXTRACT(EPOCH FROM (" + a[1].SQL + " - " + a[0].SQL + ")))::bigint", nil
+		case "minute":
+			return "TRUNC(EXTRACT(EPOCH FROM (" + a[1].SQL + " - " + a[0].SQL + ")) / 60)::bigint", nil
+		case "hour":
+			return "TRUNC(EXTRACT(EPOCH FROM (" + a[1].SQL + " - " + a[0].SQL + ")) / 3600)::bigint", nil
+		case "day":
+			return "((" + ub + ")::date - (" + ua + ")::date)::bigint", nil
+		case "week":
+			return "(((" + ub + ")::date - (" + ua + ")::date) / 7)::bigint", nil
+		case "month":
+			return "(" + ym(ub) + " - " + ym(ua) + ")", nil
+		case "quarter":
+			return "(" + yq(ub) + " - " + yq(ua) + ")", nil
+		case "year":
+			return "(EXTRACT(YEAR FROM " + ub + ")::bigint - EXTRACT(YEAR FROM " + ua + ")::bigint)", nil
+		}
+		return "", fmt.Errorf("postgres: DATEDIFF birligi %q", unitOf(a[2]))
 	}
 	return "", fmt.Errorf("postgres: noma'lum funksiya %s", name)
 }

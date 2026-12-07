@@ -8,9 +8,12 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/shopspring/decimal"
 	msqlite "modernc.org/sqlite"
+
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // So'rov tili uchun SQLite funksiyalari (2026-09-20, 3-bosqich).
@@ -134,6 +137,66 @@ func init() {
 			return 0, nil
 		}
 		return x % y, nil
+	})
+
+	// Sana arifmetikasi (2026-12-07): storage/datefn.go; matn - timeLayout (UTC, 9 xonali nanosekund).
+	tsArg := func(v driver.Value) (time.Time, bool, error) {
+		if v == nil {
+			return time.Time{}, false, nil
+		}
+		s, ok := textOf(v)
+		if !ok {
+			return time.Time{}, false, fmt.Errorf("vaqt matni kutiladi, olingan %T", v)
+		}
+		t, err := time.Parse(time.RFC3339Nano, s)
+		if err != nil {
+			return time.Time{}, false, fmt.Errorf("vaqt %q: %w", s, err)
+		}
+		return t, true, nil
+	}
+	tsPeriod := func(fn func(time.Time, string) (time.Time, error)) func([]driver.Value) (driver.Value, error) {
+		return func(a []driver.Value) (driver.Value, error) {
+			t, ok, err := tsArg(a[0])
+			if err != nil || !ok || a[1] == nil {
+				return nil, err
+			}
+			u, _ := textOf(a[1])
+			r, err := fn(t, u)
+			if err != nil {
+				return nil, err
+			}
+			return formatTime(r), nil
+		}
+	}
+	det("irm_ts_begin", 2, tsPeriod(storage.BeginOfPeriod))
+	det("irm_ts_end", 2, tsPeriod(storage.EndOfPeriod))
+	det("irm_ts_add", 3, func(a []driver.Value) (driver.Value, error) {
+		t, ok, err := tsArg(a[0])
+		if err != nil || !ok || a[1] == nil || a[2] == nil {
+			return nil, err
+		}
+		u, _ := textOf(a[1])
+		n, isInt := a[2].(int64)
+		if !isInt {
+			return nil, fmt.Errorf("DATEADD: butun son kutiladi, olingan %T", a[2])
+		}
+		r, err := storage.DateAdd(t, u, n)
+		if err != nil {
+			return nil, err
+		}
+		return formatTime(r), nil
+	})
+	det("irm_ts_diff", 3, func(a []driver.Value) (driver.Value, error) {
+		ta, okA, err := tsArg(a[0])
+		if err != nil {
+			return nil, err
+		}
+		tb, okB, err := tsArg(a[1])
+		if err != nil || !okA || !okB || a[2] == nil {
+			return nil, err
+		}
+		u, _ := textOf(a[2])
+		return storage.DateDiff(ta, tb, u)
 	})
 
 	det("irm_lower", 1, func(a []driver.Value) (driver.Value, error) { return mapString(a[0], strings.ToLower) })

@@ -226,6 +226,18 @@ func (sqliteDialect) Func(name string, a []sqlgen.Operand, res storage.ColType) 
 		return "CAST(strftime('%m', " + a[0].SQL + ") AS INTEGER)", nil
 	case "DAY":
 		return "CAST(strftime('%d', " + a[0].SQL + ") AS INTEGER)", nil
+	case "BEGINOFPERIOD":
+		return "irm_ts_begin(" + a[0].SQL + ", " + a[1].SQL + ")", nil
+	case "ENDOFPERIOD":
+		return "irm_ts_end(" + a[0].SQL + ", " + a[1].SQL + ")", nil
+	case "DATEADD":
+		return "irm_ts_add(" + a[0].SQL + ", " + a[1].SQL + ", " + a[2].SQL + ")", nil
+	case "DATEDIFF":
+		return "irm_ts_diff(" + a[0].SQL + ", " + a[1].SQL + ", " + a[2].SQL + ")", nil
+	case "REPLACE":
+		return "REPLACE(" + a[0].SQL + ", " + a[1].SQL + ", " + a[2].SQL + ")", nil
+	case "STRPOS":
+		return "INSTR(" + a[0].SQL + ", " + a[1].SQL + ")", nil
 	}
 	return "", fmt.Errorf("sqlite: noma'lum funksiya %s", name)
 }

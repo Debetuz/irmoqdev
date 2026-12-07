@@ -1030,6 +1030,64 @@ func (r *resolver) resolveCall(sc *scope, c *Call) (storage.PlanExpr, typ, error
 			return nil, typ{}, err
 		}
 		res = plain(storage.ValInt)
+	case "BEGINOFPERIOD", "ENDOFPERIOD":
+		if err := count(2, 2); err != nil {
+			return nil, typ{}, err
+		}
+		if err := want(0, stamp, storage.ValTimestamp, "vaqt"); err != nil {
+			return nil, typ{}, err
+		}
+		if err := unitArg(c, name, args, 1, storage.PeriodUnits); err != nil {
+			return nil, typ{}, err
+		}
+		res = plain(storage.ValTimestamp)
+	case "DATEADD":
+		if err := count(3, 3); err != nil {
+			return nil, typ{}, err
+		}
+		if err := want(0, stamp, storage.ValTimestamp, "vaqt"); err != nil {
+			return nil, typ{}, err
+		}
+		if err := unitArg(c, name, args, 1, storage.AddUnits); err != nil {
+			return nil, typ{}, err
+		}
+		if err := want(2, integer, storage.ValInt, "butun son"); err != nil {
+			return nil, typ{}, err
+		}
+		res = plain(storage.ValTimestamp)
+	case "DATEDIFF":
+		if err := count(3, 3); err != nil {
+			return nil, typ{}, err
+		}
+		for i := 0; i < 2; i++ {
+			if err := want(i, stamp, storage.ValTimestamp, "vaqt"); err != nil {
+				return nil, typ{}, err
+			}
+		}
+		if err := unitArg(c, name, args, 2, storage.DiffUnits); err != nil {
+			return nil, typ{}, err
+		}
+		res = plain(storage.ValInt)
+	case "REPLACE":
+		if err := count(3, 3); err != nil {
+			return nil, typ{}, err
+		}
+		for i := 0; i < 3; i++ {
+			if err := want(i, str, storage.ValString, "satr"); err != nil {
+				return nil, typ{}, err
+			}
+		}
+		res = plain(storage.ValString)
+	case "STRPOS":
+		if err := count(2, 2); err != nil {
+			return nil, typ{}, err
+		}
+		for i := 0; i < 2; i++ {
+			if err := want(i, str, storage.ValString, "satr"); err != nil {
+				return nil, typ{}, err
+			}
+		}
+		res = plain(storage.ValInt)
 	}
 
 	return &storage.PCall{Func: name, Args: args, Star: c.Star, Distinct: c.Distinct, Agg: kind == fnAgg, T: res.ColType}, res, nil
@@ -1245,4 +1303,19 @@ func refTargetOf(t typ) string {
 		return k + "." + t.refName
 	}
 	return ""
+}
+
+// unitArg — sana funksiyasining birlik argumenti: faqat matn literal ('month' ...), ruxsat etilganlardan.
+func unitArg(c *Call, name string, args []storage.PlanExpr, i int, allowed []string) error {
+	lit, ok := args[i].(*storage.PLiteral)
+	if !ok || lit.T.Kind != storage.ValString {
+		return errAt(c.P, "%s %d-argumenti birlik matn literali bo'lishi kerak ('%s')", name, i+1, strings.Join(allowed, "', '"))
+	}
+	for _, u := range allowed {
+		if strings.EqualFold(lit.Text, u) {
+			lit.Text = u
+			return nil
+		}
+	}
+	return errAt(c.P, "%s: birlik %q noma'lum ('%s')", name, lit.Text, strings.Join(allowed, "', '"))
 }

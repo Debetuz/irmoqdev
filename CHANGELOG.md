@@ -46,6 +46,9 @@ Yangi:
 - `user_message(matn)` (Сообщить): bloklamaydigan xabar - `on_change`, forma buyrugʻi, `before_write`, işlov va
   ötkazişda; ötkazişda faqat muvaffaqiyatli Commit'dan keyin. Javobning `X-Irmoq-Messages` sarlavhasida
   (URL-kodlangan JSON massiv), ötkaziş va işlov javobida `messages`; interfeysda yopilguncha turadigan xabarlar.
+- Sörov tilida sana arifmetikasi: `BEGINOFPERIOD(t, 'month')`, `ENDOFPERIOD(t, 'month')` (davr oxiri 23:59:59),
+  `DATEADD(t, 'month', n)` (oy oxiriga qisiş bilan), `DATEDIFF(a, b, 'day')`; matn: `REPLACE(s, a, b)`, `STRPOS(s, sub)`.
+  Semantika `storage/datefn.go`da, SQLite va PostgreSQL natijasi Go hisobi bilan soliştirib tekşirilgan.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
   (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).

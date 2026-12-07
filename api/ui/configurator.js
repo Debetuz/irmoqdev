@@ -999,6 +999,7 @@ function registerQueryLanguage() {
     builtins: [
       "sum", "count", "min", "max", "avg", "coalesce", "round", "abs", "lower", "upper",
       "trim", "length", "substring", "year", "month", "day",
+      "beginofperiod", "endofperiod", "dateadd", "datediff", "replace", "strpos",
       "balance", "turnover", "balanceandturnover", "slicelast", "turnoverdrcr",
     ],
     tokenizer: {
