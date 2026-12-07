@@ -135,6 +135,12 @@ func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Kengaytirilgan o'rinbosarlar (2026-12-07): {customer.tin}, {const.x}, {words:total}.
+	if phs, err := xlsx.Placeholders(pf.TemplateData); err == nil {
+		for k, v := range s.printExtras(r, doc, header.Fields, sections, lang, phs) {
+			data.Scalars[k] = xlsx.Value{Text: v}
+		}
+	}
 	outData, err := xlsx.Fill(pf.TemplateData, data)
 	if err != nil {
 		writeError(w, err)

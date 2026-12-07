@@ -137,6 +137,9 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 		for _, tpl := range tpls {
 			for _, m := range printPlaceholderRe.FindAllStringSubmatch(tpl.text, -1) {
 				n := m[1]
+				if strings.HasPrefix(n, "const.") || strings.HasPrefix(n, "words:") || strings.Contains(n, ".") {
+					continue // kengaytirilgan o'rinbosar - link bosqichida (printextra.go)
+				}
 				if !headerSet[n] && !(numbered && n == "number") && n != DocumentDateColumn {
 					el.addf(tpl.path, "Document.%s: bosma shakl %s: o'rinbosar {%s} — bunday sarlavha maydoni yo'q", docName, rp.Name, n)
 				}
@@ -170,7 +173,11 @@ func loadPrintTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]str
 				continue
 			}
 			for _, ph := range phs {
-				if msg := checkTemplatePlaceholder(d, ph); msg != "" {
+				msg := checkTemplatePlaceholder(d, ph)
+				if handled, xmsg := checkPrintExtra(reg, d, ph); handled {
+					msg = xmsg
+				}
+				if msg != "" {
 					fel.addf("print_forms", "Document.%s: bosma shakl %s (%s): {%s} - %s", dn, pf.Name, pf.Template, ph, msg)
 				}
 			}

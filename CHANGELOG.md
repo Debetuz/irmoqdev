@@ -35,6 +35,11 @@ Yangi:
   maʼlumotnomadan köplab element tanlaş oynasi: har biriga miqdor, yonida qoldiq (`balance: Registr.resurs`,
   tovar kesimida) va narx (`price_from` - maʼlumotnoma rekviziti); tanlov qidiruvlar orasida saqlanadi, qatorlar
   formaga qöşiladi. Qoldiqlar röyxati API'sida `dimensions=` (ölçovlar qism-töplami böyiça guruhlaş).
+- Bosma şaklda yangi örinbosarlar: `{customer.tin}` (havola böylab maʼlumotnoma rekviziti, bir neça pogʻona:
+  `{customer.bank.title}`), `{const.company_name}` (konstanta), `{words:total}` va `{words:sum:rows.amount:USD}`
+  (summa söz bilan, valyuta UZS, USD, RUB). Qiymatni server hisoblaydi (`GET .../print-values`, Excel blankida ham);
+  har pogʻonada maʼlumotnomani öqiş ruxsati, qator çeklovi va yaşirin rekvizitlar tekşiriladi. Sxema yuklanişida
+  yöl, konstanta va valyuta tekşiriladi.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
   (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).

@@ -2576,6 +2576,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 
 	linkAccounting(el, reg, fileOf, resolveGroup)
 	linkPicks(el, reg, fileOf) // tabel ustunlari va registr o'lchovlari hal qilingandan keyin
+	linkPrintExtras(el, reg, fileOf)
 }
 
 // linkAccounting — Buxgalteriya yadrosining havolalarini hal qiladi:

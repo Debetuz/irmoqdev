@@ -5704,7 +5704,13 @@ async function printView(docName, id, formName) {
   const sections = pf.sections.length ? doc.sections.filter((s) => pf.sections.includes(s.name)) : doc.sections;
   const refs = await preloadRefs([...doc.header, ...sections.flatMap((s) => s.fields)]);
   const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
+  // Kengaytirilgan o'rinbosarlar (2026-12-07): {customer.tin}, {const.x}, {words:total} - qiymatini server beradi.
+  const tplTexts = [pf.heading, pf.footer, ...Object.values(pf.translations || {}).flatMap((x) => [x.heading, x.footer])].filter(Boolean).join(" ");
+  const extra = /\{[^{}]*[.:][^{}]*\}/.test(tplTexts)
+    ? (await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}/print-values?form=${enc(formName)}&lang=${enc(i18n.lang)}`)).values || {}
+    : {};
   const fill = (text) => text.replace(/\{([^{}]*)\}/g, (_, n) => {
+    if (n in extra) return extra[n];
     if (n === "number") return String(data.header.number ?? "");
     if (n === "date") return wall(data.header.date).split(" ")[0]; // hujjat sanasi (2026-12-06), faqat kun
     const f = doc.header.find((x) => x.name === n);

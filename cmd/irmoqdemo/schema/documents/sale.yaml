@@ -107,4 +107,4 @@ print_forms:
     heading: "Hisob-faktura {number}"
     fields: [customer]
     sections: [rows]
-    footer: "Xaridor: {customer}. Imzo: ____________"
+    footer: "Xaridor: {customer} (STIR {customer.tin}). Imzo: ____________"
