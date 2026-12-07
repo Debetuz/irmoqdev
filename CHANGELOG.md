@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.27.0 (2026-12-08)
 
 Yangi:
 - Interfeys ziçligi: `app.yaml ui.density: normal | compact`, administrator va foydalanuvçi "Внешний вид -> Плотность"
@@ -19,6 +19,7 @@ Yangi:
   (yangi / bor / eʼtibor kerak / xato), heç narsa yozilmaydi; belgilaş, "Только требующие внимания" filtri;
   "Выполнить" - skript qayta işlaydi, `selected(key)` faqat belgilangan qatorlar uçun true. Demo:
   `ImportCounterparties`.
+- Moslik namunasi `savdo-1.3.0-irmoq-0.27.0.db`.
 
 ## 0.26.0 (2026-12-07)
 

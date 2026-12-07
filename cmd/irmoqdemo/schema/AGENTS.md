@@ -575,3 +575,9 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
 31. **Qöllanma (IRMOQ 0.26).** `help/index.<til>.md` (umumiy) va `help/<guruh>/<Obyekt>.<til>.md` ("?"
     tugmasi, masalan `help/documents/Sale.ru.md`); 4 til: ru, uz-Cyrl, uz-Latn, en. Markdown, HTML işlamaydi.
     Konfiguratorda obyektning "Справка" vkladkasi; kuçga kiriş "▶" bilan.
+32. **Fayldan yuklaş (IRMOQ 0.27).** Işlov parametri `type: file` - skriptda `params.<nom>.text` (UTF-8 yoki
+    Windows-1251 özi aniqlanadi), `name`, `size`, `bytes`. `result:` (ustunlar) berilsa işlov ikki qadamli: "Прочитать" -
+    `result.add(kalit, {ustun: qiymat}, {status: "new"|"exists"|"attention"|"error", note: "..."})`, heç narsa
+    yozilmaydi (`preview` - true); "Выполнить" - skript qayta işlaydi, `if selected(kalit) { ... }` faqat belgilangan
+    qatorlar uçun. Ikkala qadamda qatorlar bir xil kalit bilan qöşilsin; avval `result.add`, keyin `selected`.
+    Namuna - `processors/import_counterparties.yaml`. Jurnal panelida tugma: `commands: [Processor.<nom>]`.
