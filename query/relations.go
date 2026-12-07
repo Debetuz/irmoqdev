@@ -14,6 +14,9 @@ type typ struct {
 	storage.ColType
 	refKind string // "catalog" | "document" | "chart" | "" (havola emas)
 	refName string
+	// json — ПВХ xususiyatlari ustuni (PostgreSQL'da JSONB): SQL'da matnga keltiriladi (2026-12-07; aks holda
+	// PostgreSQL satr ustuniga qo'yiladigan COLLATE "C" jsonb'da xato beradi).
+	json bool
 }
 
 func plain(k storage.ValueKind) typ { return typ{ColType: storage.ColType{Kind: k}} }
@@ -84,7 +87,7 @@ func fieldTyp(f metadata.FieldDef) typ {
 		return plain(storage.ValTimestamp)
 	case metadata.TypeRef:
 		if _, ok := f.RefChartOfCharacteristics(); ok {
-			return plain(storage.ValString) // JSON matn (ПВХ xususiyatlari)
+			return typ{ColType: storage.ColType{Kind: storage.ValString}, json: true} // JSON matn (ПВХ xususiyatlari)
 		}
 		if c, ok := f.RefCatalog(); ok {
 			return refTyp("catalog", c.Name)

@@ -551,3 +551,9 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     yozilmaydi). Xabar ötkaziş bilan birga saqlanadi va keyin yuboriladi; ötkaziş rad etilsa - hiç narsa ketmaydi.
     `key` ni har doim bering: hujjat bekor qilinib qayta ötkazilganda xabar takror yuborilmaydi. Pul - `decimal(...)`.
     Ötkaziş skriptida `http.post` yöq - taşqariga faqat `outbox` orqali.
+27. **Bosma şakl maketi (IRMOQ keyingi versiya).** `print_forms[].layout`: `page` (A4/A5/A3/A6/LETTER, `landscape`,
+    yoki `width`/`height` mm - masalan 80 mm çek), `columns` (ustunlar kengligi, mm), `areas` (nomli sohalar: qatorlar,
+    kataklar - `text`, `span`, `bold`, `italic`, `size`, `align`, `border: all|TB|...`, `fill: "#eeeeee"`). Skriptsiz
+    sohalar tartibda çiqadi, `each: rows` - har qator uçun (`{n}`, qator ustunlari). Murakkab şakl - `script`:
+    `sheet.put(layout.area("row", {item: query.title("Catalog.Items", r.item), sum: fmt_num(s, 2)}))`, `sheet.new_page()`.
+    Brauzerda va "Скачать PDF" da bir xil körinadi (namunalar - `documents/sale.yaml`: Waybill, Receipt80).

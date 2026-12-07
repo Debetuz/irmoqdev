@@ -9,6 +9,7 @@ require github.com/lib/pq v1.10.9
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.16.0
 	github.com/d5/tengo/v2 v2.17.0
+	github.com/go-pdf/fpdf v0.9.0
 	github.com/gogpu/systray v0.3.0
 	github.com/google/uuid v1.6.0
 	github.com/shopspring/decimal v1.4.0

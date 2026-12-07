@@ -534,6 +534,16 @@ suite without `-race` there and say so in your report.
     script cannot set `Authorization` or `Idempotency-Key` headers. Money in
     a body is `decimal` (floats are rejected).
 
+41. **Print layouts are structured, one sheet for screen and PDF (2026-12-07).**
+    `print_forms[].layout` (metadata/printlayout.go) is data: page, column
+    widths in mm, named areas of cells. `internal/printdoc` builds one neutral
+    `Sheet` from it; the browser draws that sheet as an HTML table and the
+    server renders the same sheet to PDF (go-pdf/fpdf + embedded DejaVu, which
+    covers Uzbek Latin and Cyrillic). Never add a second, divergent print
+    path. A layout script (`sheet.put(layout.area(...))`) only reads data;
+    numbers are formatted by the script (`fmt_num`) or, without a script, by
+    the server in the language pattern.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

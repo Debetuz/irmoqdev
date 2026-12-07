@@ -409,6 +409,7 @@
   "pager.page": "Page {n}",
   "pager.prev": "← Previous",
   "print.back": "Back to document",
+  "print.pdf": "Download PDF",
   "print.not_found": "Print form not found: {name}",
   "ref.deleted_suffix": " (deleted)",
   "reg.balance_at": "Balance as of {date}",

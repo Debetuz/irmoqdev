@@ -408,7 +408,7 @@ func (r *resolver) expandStar(sc *scope, it SelectItem) ([]storage.PlanItem, err
 	var out []storage.PlanItem
 	for _, e := range entries {
 		for _, c := range e.cols {
-			out = append(out, storage.PlanItem{Name: c.name, Expr: &storage.PColumn{Alias: e.alias, Column: c.name, T: c.t.ColType}})
+			out = append(out, storage.PlanItem{Name: c.name, Expr: &storage.PColumn{Alias: e.alias, Column: c.name, T: c.t.ColType, JSON: c.t.json}})
 		}
 	}
 	return out, nil
@@ -482,7 +482,7 @@ func (r *resolver) resolvePath(sc *scope, p *Path) (storage.PlanExpr, typ, error
 		}
 		curAlias, cur = navAlias, target
 	}
-	return &storage.PColumn{Alias: curAlias, Column: cur.name, T: cur.t.ColType}, cur.t, nil
+	return &storage.PColumn{Alias: curAlias, Column: cur.name, T: cur.t.ColType, JSON: cur.t.json}, cur.t, nil
 }
 
 // lookupBare — taxallussiz ustun nomi: eng yaqin doiradagi yagona manba (bir nechta bo'lsa — noaniqlik xatosi).

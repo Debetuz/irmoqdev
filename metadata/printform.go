@@ -38,6 +38,8 @@ type PrintFormDef struct {
 	// mazmuni (yuklashda o'qiladi va o'rinbosarlari tekshiriladi; server FS'ga murojaat qilmaydi).
 	Template     string
 	TemplateData []byte `json:"-"`
+	// Layout — tuzilmali maket (2026-12-07, printlayout.go): sahifa, ustunlar, sohalar; HTML va PDF.
+	Layout *LayoutDef
 }
 
 type rawPrintForm struct {
@@ -51,6 +53,7 @@ type rawPrintForm struct {
 	Translations map[string]PrintText `yaml:"translations"`
 	Totals       []string             `yaml:"totals"`
 	Template     string               `yaml:"template"` // B30: Excel blank (.xlsx)
+	Layout       *rawLayout           `yaml:"layout"`   // 2026-12-07: tuzilmali maket
 }
 
 // PrintText — bosma shakl matnlari bitta tilda (bo'sh maydon — asosiy matn ishlatiladi).
@@ -86,6 +89,7 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 		seenName[rp.Name] = true
 		pf := PrintFormDef{Name: rp.Name, Title: rp.Title, Heading: rp.Heading, Fields: rp.Fields, Sections: rp.Sections, Footer: rp.Footer,
 			Translations: rp.Translations, Totals: rp.Totals, Template: rp.Template}
+		pf.Layout = parseLayout(el, p+".layout", "Document."+docName+" bosma shakl "+rp.Name, rp.Layout)
 		if t := rp.Template; t != "" && (strings.HasPrefix(t, "/") || strings.Contains(t, "\\") || strings.Contains(t, "..") || strings.Contains(t, ":") || !strings.HasSuffix(strings.ToLower(t), ".xlsx")) {
 			el.addf(p+".template", "Document.%s: bosma shakl %s: template %q - sxema ichidagi nisbiy .xlsx yo'l bo'lishi kerak", docName, rp.Name, t)
 			pf.Template = ""

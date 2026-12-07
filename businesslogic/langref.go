@@ -26,9 +26,10 @@ const (
 	CtxFormula   = "formula"       // hisob-kitob turi formulasi (ПВР)
 	CtxWrite     = "before_write"  // yozishdan oldingi tekshiruv (B67)
 	CtxQuestion  = "post_question" // o'tkazishdan oldingi savol (B67)
+	CtxPrint     = "print"         // bosma shakl maketi skripti (print_forms[].layout.script)
 )
 
-var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion}
+var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion, CtxPrint}
 
 func doc(ru, uz string) map[string]string { return map[string]string{"ru": ru, "uz-Cyrl": uz} }
 
@@ -48,13 +49,13 @@ var LangRef = []LangItem{
 		Doc: doc("Остатки регистра накопления (с блокировкой и повторной проверкой при проведении).", "Жамғариш регистри қолдиқлари (ўтказишда қулф ва қайта текширув билан).")},
 	{Name: "ledger_balances", Kind: "global", Contexts: []string{CtxPosting}, Signature: "ledger_balances.<РегистрБухгалтерии>.get({account}) / .list({account, as_of})",
 		Doc: doc("Остаток по счету: <ресурс> (дебет минус кредит), <ресурс>_debit, <ресурс>_credit.", "Ҳисоб қолдиғи: <ресурс> (дебет минус кредит), <ресурс>_debit, <ресурс>_credit.")},
-	{Name: "header", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange}, Signature: "header.<поле>",
+	{Name: "header", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange, CtxPrint}, Signature: "header.<поле>",
 		Doc: doc("Реквизиты шапки документа (decimal - строкой: decimal(header.x)).", "Ҳужжат шапкаси реквизитлари (decimal - матн: decimal(header.x)).")},
 	{Name: "prefetch", Kind: "global", Contexts: []string{CtxPosting}, Signature: "prefetch",
 		Doc: doc("Заранее прочитанные остатки (устаревший способ; используйте balances.<Регистр>.get).", "Олдиндан ўқилган қолдиқлар (эски усул; balances.<Регистр>.get ишлатинг).")},
 	{Name: "operative", Kind: "global", Contexts: []string{CtxPosting}, Signature: "operative",
 		Doc: doc("true - оперативное проведение (дата документа = сегодня): контролируйте остатки.", "true - оператив ўтказиш (ҳужжат санаси = бугун): қолдиқни назорат қилинг.")},
-	{Name: "document_id", Kind: "global", Contexts: []string{CtxPosting}, Signature: "document_id",
+	{Name: "document_id", Kind: "global", Contexts: []string{CtxPosting, CtxPrint}, Signature: "document_id",
 		Doc: doc("Идентификатор проводимого документа.", "Ўтказилаётган ҳужжат идентификатори.")},
 	{Name: "period", Kind: "global", Contexts: []string{CtxPosting}, Signature: "period",
 		Doc: doc("Дата проведения (RFC3339).", "Ўтказиш санаси (RFC3339).")},
@@ -104,6 +105,11 @@ var LangRef = []LangItem{
 		Doc: doc("Ход фоновой обработки (background: true): полоса прогресса у пользователя; в обычной обработке игнорируется.", "Фон ишловининг ҳолати (background: true): фойдаланувчида прогресс чизиғи; оддий ишловда эътиборсиз қолдирилади.")},
 	{Name: "notify", Kind: "global", Contexts: []string{CtxPosting, CtxProcessor, CtxHTTP}, Signature: "notify(кому, \"текст\")",
 		Doc: doc("Уведомление в браузер (кому: логин, \"role:Имя\" или \"*\" - все в сети); отправляется после успешного завершения действия.", "Браузерга билдиришнома (кимга: логин, \"role:Ном\" ёки \"*\" - ҳамма онлайн); амал муваффақиятли тугагач юборилади.")},
+	// --- Bosma shakl maketi ---
+	{Name: "layout", Kind: "global", Contexts: []string{CtxPrint}, Signature: "layout.area(\"область\"[, {параметры}])",
+		Doc: doc("Область макета печатной формы: {area, params}; параметры можно дописать: a.params.item = ...", "Босма шакл макети соҳаси: {area, params}; параметрларни қўшиш мумкин: a.params.item = ...")},
+	{Name: "sheet", Kind: "global", Contexts: []string{CtxPrint}, Signature: "sheet.put(область) / sheet.new_page()",
+		Doc: doc("Табличный документ: вывести область (Вывести) или начать новую страницу. Числа форматируйте fmt_num.", "Жадвал ҳужжат: соҳани чиқариш ёки янги саҳифа. Сонларни fmt_num билан форматланг.")},
 	{Name: "outbox", Kind: "global", Contexts: []string{CtxPosting}, Signature: "outbox.send(\"адрес\", {path, body, method, headers, key})",
 		Doc: doc("Сообщение во внешнюю систему (ЭСФ, чек, SMS): записывается в транзакции проведения, отправляется после фиксации с повторами и Idempotency-Key (key - защита от повторной отправки при перепроведении). Адрес объявлен в app.yaml outbox_endpoints, URL и ключ - в настройке администратора.",
 			"Ташқи тизимга хабар (ЭҲФ, чек, SMS): ўтказиш транзакциясида ёзилади, тасдиқлангандан кейин қайта уринишлар ва Idempotency-Key билан юборилади (key - қайта ўтказишда такрор юборилмаслиги учун). Манзил app.yaml outbox_endpoints да, URL ва калит - администратор созламасида.")},
@@ -128,7 +134,7 @@ var LangRef = []LangItem{
 		Doc: doc("Результат формулы: заполните ресурсы.", "Формула натижаси: ресурсларни тўлдиринг.")},
 
 	// --- Umumiy ---
-	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
+	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxPrint}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
 		Doc: doc("Запрос на языке запросов IRMOQ (только чтение). Для контроля остатков - balances, не query.", "IRMOQ сўров тилида сўров (фақат ўқиш). Қолдиқ назорати учун - balances, query эмас.")},
 	{Name: "decimal", Kind: "global", Contexts: allCtx, Signature: "decimal(\"10.50\")",
 		Doc: doc("Точное число. Деньги и количества - только decimal (не float). Операторы: + - * /, слева decimal.", "Аниқ сон. Пул ва миқдор - фақат decimal (float эмас). Операторлар: + - * /, чапда decimal.")},
@@ -146,7 +152,7 @@ var LangRef = []LangItem{
 		Doc: doc("Заполнение из документа 1С (based_on: onec): элемент справочника IRMOQ по GUID 1С (справочник с onec:). Не найден - по правилу missing (auto/ask - будет создан при записи, sync - сначала синхронизация).", "1С ҳужжатидан тўлдириш (based_on: onec): 1С GUID бўйича IRMOQ маълумотнома элементи (onec: бор маълумотнома). Топилмаса - missing қоидаси бўйича (auto/ask - сақлашда яратилади, sync - аввал синхронлаш).")},
 	{Name: "reject", Kind: "global", Contexts: allCtx, Signature: "reject(\"сообщение\")",
 		Doc: doc("Отказ: операция прерывается, сообщение показывается пользователю.", "Рад этиш: амал тўхтайди, хабар фойдаланувчига кўрсатилади.")},
-	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxWrite, CtxQuestion}, Signature: "constants.<константа>",
+	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxWrite, CtxQuestion, CtxPrint}, Signature: "constants.<константа>",
 		Doc: doc("Значения констант конфигурации.", "Конфигурация константалари қийматлари.")},
 
 	// --- Metodlar ---

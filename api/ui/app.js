@@ -5826,10 +5826,49 @@ function decSum(values, scale) {
   return (neg ? "-" : "") + out;
 }
 
+// sheetView (2026-12-07, B76): maketli bosma shakl - server tayyorlagan varaq (print-sheet) HTML jadval sifatida;
+// sahifa o'lchami va ustunlar mm'da, chop etishda @page. PDF - serverdan (o'rnatilgan shrift, ko'rinish bir xil).
+function sheetView(sheet) {
+  const pg = sheet.page;
+  const style = h("style", null, `@page { size: ${pg.width}mm ${pg.height}mm; margin: ${pg.margins.map((m) => m + "mm").join(" ")}; }`);
+  const pages = [[]];
+  for (const r of sheet.rows || []) {
+    if (r.page_break && pages[pages.length - 1].length) pages.push([]);
+    pages[pages.length - 1].push(r);
+  }
+  const border = (b) => {
+    if (!b) return "";
+    const sides = b === "all" ? "TRBL" : b;
+    return [["T", "top"], ["R", "right"], ["B", "bottom"], ["L", "left"]].filter(([k]) => sides.includes(k)).map(([, s]) => `border-${s}: 0.2mm solid #000;`).join("");
+  };
+  const width = sheet.columns.reduce((a, b) => a + b, 0);
+  return h("div", null, style, ...pages.map((rows) => h("div", { class: "print-sheet-page", style: `width: ${pg.width - pg.margins[1] - pg.margins[3]}mm; min-height: ${pg.height - pg.margins[0] - pg.margins[2]}mm;` },
+    h("table", { class: "print-sheet", style: `width: ${width}mm; font-size: ${sheet.font_size}pt;` },
+      h("colgroup", null, ...sheet.columns.map((w) => h("col", { style: `width: ${w}mm` }))),
+      h("tbody", null, ...rows.map((r) => h("tr", { style: r.height ? `height: ${r.height}mm` : null },
+        ...r.cells.map((c) => h("td", {
+          colspan: c.span > 1 ? String(c.span) : null,
+          style: [c.bold ? "font-weight: bold;" : "", c.italic ? "font-style: italic;" : "", c.size ? `font-size: ${c.size}pt;` : "",
+            c.align ? `text-align: ${c.align};` : "", border(c.border), c.fill ? `background: ${c.fill};` : ""].join("") || null,
+        }, c.text || "")))))))));
+}
+
 async function printView(docName, id, formName) {
   const doc = metaOf("documents", docName);
   const pf = (doc.print_forms || []).find((p) => p.name === formName);
   if (!pf) throw new Error(t("print.not_found", { name: formName }));
+  if (pf.layout) {
+    const q = `form=${enc(formName)}&lang=${enc(i18n.lang)}`;
+    const sheet = await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}/print-sheet?${q}`);
+    const slot = h("div");
+    const pdf = h("button", { type: "button", class: "btn" }, t("print.pdf"));
+    pdf.addEventListener("click", () => act(slot, [pdf], () => downloadAuthed(`/api/v1/documents/${enc(docName)}/${enc(id)}/print.pdf?${q}`)));
+    return h("div", null,
+      h("div", { class: "print-toolbar actions-bar" },
+        h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")), pdf,
+        h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+      slot, sheetView(sheet));
+  }
   const data = await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}`);
   const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header;
   const order = pf.fields.length ? pf.fields : headerFields.map((f) => f.name);

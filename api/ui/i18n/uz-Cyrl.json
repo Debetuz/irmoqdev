@@ -409,6 +409,7 @@
   "pager.page": "{n}-саҳифа",
   "pager.prev": "← Олдинги",
   "print.back": "Ҳужжатга қайтиш",
+  "print.pdf": "PDF юклаб олиш",
   "print.not_found": "Босма шакл топилмади: {name}",
   "ref.deleted_suffix": " (ўчирилган)",
   "reg.balance_at": "{date} даги қолдиқ",

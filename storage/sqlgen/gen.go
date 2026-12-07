@@ -292,10 +292,14 @@ func (g *gen) exprs(es []storage.PlanExpr) ([]Operand, error) {
 func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 	switch x := e.(type) {
 	case *storage.PColumn:
+		col := Ident(x.Alias) + "." + Ident(x.Column)
 		if g.bare != "" && x.Alias == g.bare {
-			return Operand{SQL: Ident(x.Column), T: x.T}, nil
+			col = Ident(x.Column)
 		}
-		return Operand{SQL: Ident(x.Alias) + "." + Ident(x.Column), T: x.T}, nil
+		if x.JSON {
+			col = "CAST(" + col + " AS TEXT)" // PostgreSQL JSONB -> matn (SQLite'da allaqachon matn)
+		}
+		return Operand{SQL: col, T: x.T}, nil
 	case *storage.PResultColumn:
 		return Operand{SQL: Ident(x.Name), T: x.T, Alias: true}, nil
 	case *storage.PLiteral:

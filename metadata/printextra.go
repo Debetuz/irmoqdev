@@ -133,7 +133,11 @@ func linkPrintExtras(el errorList, reg *SchemaRegistry, fileOf map[string]string
 	for _, name := range sortedKeys(reg.Documents) {
 		d := reg.Documents[name]
 		fel := el.withFile(fileOf["Document."+name])
-		for _, pf := range d.PrintForms {
+		for i := range d.PrintForms {
+			pf := d.PrintForms[i]
+			for _, msg := range checkLayoutDoc(reg, d, &d.PrintForms[i]) {
+				fel.addf("print_forms", "Document.%s: bosma shakl %s maketi: %s", name, pf.Name, msg)
+			}
 			texts := []string{pf.Heading, pf.Footer}
 			for _, tr := range pf.Translations {
 				texts = append(texts, tr.Heading, tr.Footer)

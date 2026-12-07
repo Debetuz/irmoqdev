@@ -60,6 +60,11 @@ Yangi:
 - Skriptda `value_table(["ustun", ...])` (ТаблицаЗначений): `add`, `rows`, `get`, `set`, `remove`, `clear`, `copy`, `count`,
   `columns`, `unload`, `total` (decimal), `find`, `find_all`, `sort` (joyida), `group_by` (yangi jadval), `for r in t`.
   Ustunlar qatʼiy (nomaʼlum ustun va float - xato); `group_sum`/`sort_by`/`find_rows` bilan bir xil semantika.
+- Bosma şakl maketi (`print_forms[].layout`): sahifa (A3-A6, LETTER, albom yoki nostandart `width`/`height` mm - çek),
+  ustunlar mmʼda, nomli sohalar (kataklar: span, qalin/kursiv, ölçam, tekislaş, çegaralar, fon). Skriptsiz - sohalar tartibda,
+  `each` - har qator uçun; skript bilan - `sheet.put(layout.area(...))`, `sheet.new_page()`. Bitta varaqdan brauzerda HTML va
+  serverda PDF (`/print-sheet`, `/print.pdf`; örnatilgan DejaVu şrifti - özbek lotin va kirill harflari). Demo: Waybill, Receipt80.
+- Tuzatildi: sörov tilida ПВХ (xususiyatlar) ustunini tanlaş PostgreSQLʼda xato berardi (jsonb ustuniga COLLATE) - endi matnga keltiriladi.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
   (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).

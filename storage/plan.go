@@ -205,6 +205,8 @@ type PColumn struct {
 	Alias  string
 	Column string
 	T      ColType
+	// JSON — ustun bazada JSON (PostgreSQL JSONB, ПВХ xususiyatlari): SQL'da CAST(... AS TEXT).
+	JSON bool
 }
 
 // PLiteral — literal; Text — manba matni (decimal ANIQ matn, satr — dekodlangan, bool — TRUE/FALSE).

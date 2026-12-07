@@ -409,6 +409,7 @@
   "pager.page": "Страница {n}",
   "pager.prev": "← Назад",
   "print.back": "Вернуться к документу",
+  "print.pdf": "Скачать PDF",
   "print.not_found": "Печатная форма не найдена: {name}",
   "ref.deleted_suffix": " (удалён)",
   "reg.balance_at": "Остаток на {date}",

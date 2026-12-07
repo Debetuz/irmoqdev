@@ -409,6 +409,7 @@
   "pager.page": "{n}-sahifa",
   "pager.prev": "← Oldingi",
   "print.back": "Hujjatga qaytiş",
+  "print.pdf": "PDF yuklab oliş",
   "print.not_found": "Bosma şakl topilmadi: {name}",
   "ref.deleted_suffix": " (öçirilgan)",
   "reg.balance_at": "{date} dagi qoldiq",

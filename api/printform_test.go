@@ -23,12 +23,18 @@ func TestMetadata_PrintForms(t *testing.T) {
 		pfs, _ := dm["print_forms"].([]any)
 		switch dm["name"] {
 		case "Sale":
-			if len(pfs) != 1 {
-				t.Fatalf("Sale 1 ta bosma shaklli bo'lishi kerak: %v", pfs)
+			if len(pfs) != 3 {
+				t.Fatalf("Sale 3 ta bosma shaklli bo'lishi kerak: %v", pfs)
 			}
 			pf := pfs[0].(map[string]any)
-			if pf["name"] != "Invoice" || pf["heading"] != "Hisob-faktura {number}" {
+			if pf["name"] != "Invoice" || pf["heading"] != "Hisob-faktura {number}" || pf["layout"] != false {
 				t.Errorf("Invoice: %v", pf)
+			}
+			for i, name := range []string{"Waybill", "Receipt80"} {
+				m := pfs[i+1].(map[string]any)
+				if m["name"] != name || m["layout"] != true {
+					t.Errorf("%s: %v", name, m)
+				}
 			}
 			found = true
 		default:

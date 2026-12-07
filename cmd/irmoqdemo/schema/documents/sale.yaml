@@ -116,3 +116,64 @@ print_forms:
     fields: [customer]
     sections: [rows]
     footer: "Xaridor: {customer} (STIR {customer.tin}). Imzo: ____________"
+  # Maketli bosma shakl (2026-12-07): sahifa, ustunlar (mm), sohalar. Skriptsiz - sohalar tartibda,
+  # `each: rows` - har qator uchun. Brauzerda va PDF'da bir xil ko'rinish.
+  - name: Waybill
+    title: Nakladnoy
+    layout:
+      page: {size: A4, margins: [12, 10, 12, 15]}
+      columns: [10, 115, 30, 30]
+      areas:
+        - name: header
+          rows:
+            - cells: [{text: "Nakladnoy № {number} ({date})", span: 4, bold: true, size: 14, align: center}]
+            - cells: [{text: "Xaridor: {customer}, STIR {customer.tin}", span: 4}]
+            - height: 4
+              cells: []
+        - name: table_head
+          rows:
+            - cells:
+                - {text: "№", border: all, bold: true, align: center, fill: "#eeeeee"}
+                - {text: "Tovar", border: all, bold: true, fill: "#eeeeee"}
+                - {text: "Miqdor", border: all, bold: true, align: right, fill: "#eeeeee"}
+                - {text: "Narx", border: all, bold: true, align: right, fill: "#eeeeee"}
+        - name: row
+          each: rows
+          rows:
+            - cells:
+                - {text: "{n}", border: all, align: center}
+                - {text: "{item}", border: all}
+                - {text: "{quantity}", border: all, align: right}
+                - {text: "{price}", border: all, align: right}
+        - name: footer
+          rows:
+            - height: 8
+              cells: []
+            - cells: [{text: "Topşirdi: ____________", span: 2}, {text: "Qabul qildi: ____________", span: 2}]
+  # Chek (80 mm lenta, nostandart sahifa) - skript bilan: summa hisoblanadi va fmt_num bilan formatlanadi.
+  - name: Receipt80
+    title: Chek
+    layout:
+      page: {width: 80, height: 200, margins: [4, 4, 4, 4]}
+      columns: [44, 28]
+      font_size: 8
+      areas:
+        - name: title
+          rows:
+            - cells: [{text: "{shop}", span: 2, bold: true, align: center, size: 10}]
+            - cells: [{text: "Chek № {number}", span: 2, align: center}]
+        - name: line
+          rows:
+            - cells: [{text: "{item}"}, {text: "{sum}", align: right}]
+        - name: total
+          rows:
+            - cells: [{text: "JAMI", bold: true, border: T}, {text: "{total}", bold: true, align: right, border: T}]
+      script: |
+        sheet.put(layout.area("title", {shop: "IRMOQ demo", number: header.number}))
+        total := decimal(0)
+        for r in rows {
+          s := (decimal(r.quantity) * decimal(r.price)).round(2)
+          total += s
+          sheet.put(layout.area("line", {item: query.title("Catalog.Items", r.item), sum: fmt_num(s, 2)}))
+        }
+        sheet.put(layout.area("total", {total: fmt_num(total, 2)}))

@@ -240,6 +240,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/support/info", s.withAuth(s.handleSupportInfo))                       // B47, har bir kirgan foydalanuvchi
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print/{form}", s.withAuth(s.handlePrintXLSX))   // B30: Excel blank
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print-values", s.withAuth(s.handlePrintValues)) // 2026-12-07
+	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print-sheet", s.withAuth(s.handlePrintSheet))   // maket (2026-12-07, B76)
+	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print.pdf", s.withAuth(s.handlePrintPDF))
 	// Ilova fayllar (B29): obyekt yo'lida - ruxsat va RLS obyektnikidek.
 	for _, kind := range []string{"catalogs", "documents", "tasks"} {
 		base := "/api/v1/" + kind + "/{name}/{id}/attachments"

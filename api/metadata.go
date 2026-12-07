@@ -538,7 +538,7 @@ func printFormsJSON(pfs []metadata.PrintFormDef) []map[string]any {
 		out[i] = map[string]any{
 			"name": p.Name, "title": p.Title, "heading": p.Heading,
 			"fields": nonNil(p.Fields), "sections": nonNil(p.Sections), "footer": p.Footer,
-			"translations": p.Translations, "totals": nonNil(p.Totals), "excel": p.TemplateData != nil,
+			"translations": p.Translations, "totals": nonNil(p.Totals), "excel": p.TemplateData != nil, "layout": p.Layout != nil,
 		}
 	}
 	return out
