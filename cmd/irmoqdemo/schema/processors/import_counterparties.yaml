@@ -1,0 +1,58 @@
+kind: processor
+name: ImportCounterparties
+synonyms: {ru: "Загрузка контрагентов из файла", uz-Cyrl: "Контрагентларни файлдан юклаш", uz-Latn: "Kontragentlarni fayldan yuklaş", en: "Import counterparties from file"}
+# Fayl parametri va natija jadvali (IRMOQ 0.27): avval "Прочитать" - fayldagi qatorlar jadvalda holati bilan
+# (yangi / bazada bor / e'tibor kerak / xato), hech narsa yozilmaydi; foydalanuvchi belgilaydi va "Выполнить" -
+# skript qayta ishlaydi, selected(key) bilan faqat belgilanganlar yaratiladi (bitta tranzaksiyada).
+# Fayl: har qatorda "nomi;STIR" (UTF-8 yoki Windows-1251).
+params:
+  - name: file
+    synonyms: {ru: "Файл (наименование;ИНН)", uz-Cyrl: "Файл (номи;СТИР)", uz-Latn: "Fayl (nomi;STIR)", en: "File (name;TIN)"}
+    type: file
+result:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
+    type: string
+    length: 20
+script_inline: |
+  text := import("text")
+  existing := {}
+  for r in query.run("SELECT c.title AS title FROM Catalog.Counterparties AS c", {}) {
+      existing[r.title] = true
+  }
+  n := 0
+  for line in text.split(params.file.text, "\n") {
+      line = text.trim_space(line)
+      if line == "" { continue }
+      n += 1
+      parts := text.split(line, ";")
+      title := text.trim_space(parts[0])
+      tin := len(parts) > 1 ? text.trim_space(parts[1]) : ""
+      key := string(n)
+      if title == "" {
+          result.add(key, {title: "", tin: tin}, {status: "error", note: "nomi bo'sh"})
+          continue
+      }
+      if tin == "" || !text.re_match("^[0-9]+$", tin) || len(tin) > 20 {
+          result.add(key, {title: title, tin: ""}, {status: "error", note: "STIR faqat raqamlardan: " + tin})
+          continue
+      }
+      if existing[title] {
+          result.add(key, {title: title, tin: tin}, {status: "exists", note: "bazada bor"})
+      } else if len(tin) != 9 && len(tin) != 14 {
+          result.add(key, {title: title, tin: tin}, {status: "attention", note: "STIR 9 (korxona) yoki 14 (JShShIR) raqam emas"})
+      } else {
+          result.add(key, {title: title, tin: tin})
+      }
+      if selected(key) {
+          catalogs.Counterparties.add({title: title, tin: tin})
+          log("yaratildi: " + title)
+      }
+  }
+  if preview {
+      log(params.file.name + ": " + string(n) + " qator, kodlash " + params.file.encoding)
+  }

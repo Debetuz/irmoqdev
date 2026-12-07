@@ -2465,6 +2465,7 @@ const APP_UI_LABELS = {
   nav_style: ["cfg.nav_style", (v) => t("cfg.nav_" + v)],
   theme: ["appearance.scheme", (v) => t("appearance.scheme_" + v)],
   form_actions: ["appearance.form_actions", (v) => t("appearance.fa_" + v)],
+  density: ["appearance.density", (v) => t("appearance.density_" + v)],
 };
 
 async function openCommonSettings() {

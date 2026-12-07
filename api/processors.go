@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"maps"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/internal/textenc"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -31,7 +33,13 @@ import (
 
 type processorRunRequest struct {
 	Params map[string]any `json:"params"`
+	// Natija jadvali (2026-12-08): Mode "preview" - faqat o'qish; Selected - bajarishda belgilangan kalitlar.
+	Mode     string
+	Selected map[string]bool
 }
+
+// processorFileMax — `type: file` parametrining eng katta hajmi (dekodlangan baytlar).
+const processorFileMax = 8 << 20
 
 func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
@@ -40,6 +48,8 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: processor %q sxemada yo'q", storage.ErrNotFound, name))
 		return
 	}
+	// Fayl parametri base64 bilan keladi (8 MB fayl ~ 10.7 MB matn).
+	r.Body = http.MaxBytesReader(w, r.Body, processorFileMax*4/3+1<<20)
 	body, err := decodeJSONFields(r)
 	if err != nil {
 		writeError(w, err)
@@ -53,6 +63,19 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		req.Params = m
+	}
+	if err := parseResultRequest(p, body, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	if req.Mode == "preview" {
+		out, err := s.previewProcessor(r.Context(), p, req.Params)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
 	}
 	if p.Background {
 		// 2026-12-07: fon ishi - parametrlar shu yerda tekshiriladi (xato darhol 400), skript alohida bajariladi.
@@ -69,7 +92,7 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID})
 		return
 	}
-	out, err := s.execProcessor(r.Context(), p, req.Params)
+	out, err := s.execProcessorSelected(r.Context(), p, req.Params, req.Selected)
 	if msgs, ok := out["messages"].([]string); ok && err == nil {
 		addUserMessages(r.Context(), msgs)
 	}
@@ -84,21 +107,154 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 // tekshiriladi va kanonik shaklga keltiriladi, skript ishlaydi, yaratilgan ma'lumotnoma elementlari bitta
 // tranzaksiyada yoziladi. Natija: {"log", "created", "items"}.
 func (s *Server) execProcessor(ctx context.Context, p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
+	return s.execProcessorSelected(ctx, p, raw, nil)
+}
+
+// execProcessorSelected — execProcessor, natija jadvali bor ishlovda belgilangan qatorlar bilan (2026-12-08).
+// Natija jadvali bor ishlov belgilanmagan holda (reglament ishi, yangilash ishlovchisi) bajarilmaydi.
+func (s *Server) execProcessorSelected(ctx context.Context, p *metadata.ProcessorDef, raw map[string]any, selected map[string]bool) (map[string]any, error) {
+	if len(p.Result) > 0 && len(selected) == 0 {
+		return nil, fmt.Errorf("Processor.%s natija jadvali bilan ishlaydi: avval o'qing (mode: preview) va qatorlarni belgilang (selected)", p.Name)
+	}
 	params, err := processorParams(p, raw)
 	if err != nil {
 		return nil, err
 	}
+	ctx = withSelected(ctx, selected)
 	return s.runProcessor(ctx, p, params, nil)
 }
 
-// processorParams — kirish parametrlari: hammasi majburiy, FieldDef turlariga keltiriladi.
+// parseResultRequest — `mode` va `selected` (faqat `result:` e'lon qilingan ishlovda).
+func parseResultRequest(p *metadata.ProcessorDef, body map[string]any, req *processorRunRequest) error {
+	mode, hasMode := body["mode"]
+	sel, hasSel := body["selected"]
+	if len(p.Result) == 0 {
+		if hasMode || hasSel {
+			return fmt.Errorf("Processor.%s natija jadvalisiz (result:) - mode va selected berilmaydi", p.Name)
+		}
+		return nil
+	}
+	if hasMode {
+		m, ok := mode.(string)
+		if !ok || m != "preview" {
+			return fmt.Errorf("mode faqat \"preview\" bo'lishi mumkin")
+		}
+		if hasSel {
+			return fmt.Errorf("mode: preview bilan selected berilmaydi")
+		}
+		req.Mode = m
+		return nil
+	}
+	list, ok := sel.([]any)
+	if !hasSel || !ok {
+		return fmt.Errorf("Processor.%s: belgilangan qatorlar (selected: [kalit, ...]) yoki mode: \"preview\" kerak", p.Name)
+	}
+	if len(list) == 0 {
+		return fmt.Errorf("hech bir qator belgilanmagan")
+	}
+	req.Selected = make(map[string]bool, len(list))
+	for _, x := range list {
+		k, ok := x.(string)
+		if !ok || k == "" {
+			return fmt.Errorf("selected: kalitlar bo'sh bo'lmagan matn bo'lishi kerak")
+		}
+		req.Selected[k] = true
+	}
+	return nil
+}
+
+type selectedKey struct{}
+
+func withSelected(ctx context.Context, sel map[string]bool) context.Context {
+	if sel == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, selectedKey{}, sel)
+}
+
+// previewProcessor — "o'qish" bosqichi: skript bajariladi, natija jadvali qaytariladi, HECH NARSA yozilmaydi
+// (yaratish, yangilash, hujjatlar, xabarnomalar buferi tashlab yuboriladi).
+func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
+	params, err := processorParams(p, raw)
+	if err != nil {
+		return nil, err
+	}
+	consts, err := posting.LoadConstants(ctx, s.reg(), s.Store)
+	if err != nil {
+		return nil, err
+	}
+	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx),
+		Constants: consts, OneC: s.scriptOneC(ctx), Preview: true})
+	if err != nil {
+		return nil, err
+	}
+	log := res.Log
+	if log == nil {
+		log = []string{}
+	}
+	return map[string]any{"rows": res.Rows, "log": log, "messages": res.Messages}, nil
+}
+
+// processorParams — kirish parametrlari: hammasi majburiy, FieldDef turlariga keltiriladi. `type: file`
+// parametri {name, data: base64} ko'rinishida keladi va skriptga {name, size, text, encoding, bytes} bo'lib
+// beriladi (text - UTF-8 yoki Windows-1251 avtomatik aniqlanadi).
 func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
 	for _, f := range p.Params {
 		if _, ok := raw[f.Name]; !ok {
 			return nil, fmt.Errorf("parametr %q berilmagan", f.Name)
 		}
 	}
-	return coerceFields(fieldMap(p.Params), raw)
+	var plain []metadata.FieldDef
+	files := map[string]any{}
+	rest := make(map[string]any, len(raw))
+	for k, v := range raw {
+		rest[k] = v
+	}
+	for _, f := range p.Params {
+		if f.Format != metadata.FormatFile {
+			plain = append(plain, f)
+			continue
+		}
+		fv, err := decodeFileParam(f.Name, raw[f.Name])
+		if err != nil {
+			return nil, err
+		}
+		files[f.Name] = fv
+		delete(rest, f.Name)
+	}
+	out, err := coerceFields(fieldMap(plain), rest)
+	if err != nil {
+		return nil, err
+	}
+	for k, v := range files {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// decodeFileParam — {name: "ko'chirma.txt", data: "<base64>"} -> skript qiymati.
+func decodeFileParam(name string, v any) (map[string]any, error) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("parametr %q: fayl {name, data (base64)} obyekti bo'lishi kerak", name)
+	}
+	fname, _ := m["name"].(string)
+	data, ok := m["data"].(string)
+	if !ok {
+		return nil, fmt.Errorf("parametr %q: fayl mazmuni (data, base64) berilmagan", name)
+	}
+	if base64.StdEncoding.DecodedLen(len(data)) > processorFileMax+3 {
+		return nil, fmt.Errorf("parametr %q: fayl %d MB dan katta", name, processorFileMax>>20)
+	}
+	b, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return nil, fmt.Errorf("parametr %q: fayl mazmuni base64 emas: %w", name, err)
+	}
+	if len(b) > processorFileMax {
+		return nil, fmt.Errorf("parametr %q: fayl %d MB dan katta", name, processorFileMax>>20)
+	}
+	text, enc := textenc.Auto(b)
+	return map[string]any{"name": fname, "size": int64(len(b)), "text": text, "encoding": enc, "bytes": b}, nil
 }
 
 // runProcessor — skript va natijani yozish. job berilsa (fon ishi): ctx bekor qilinishi skriptni to'xtatadi,
@@ -111,6 +267,9 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, err
 	}
 	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, OneC: s.scriptOneC(ctx)}
+	if sel, ok := ctx.Value(selectedKey{}).(map[string]bool); ok {
+		pc.Selected = sel
+	}
 	if j != nil {
 		pc.Ctx, pc.Timeout, pc.Progress = ctx, p.RunTimeout(), j.progress
 	} else if p.Background {
@@ -340,7 +499,11 @@ func (s *Server) processorsJSON() []map[string]any {
 	out := make([]map[string]any, 0, len(s.reg().Processors))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Processors)) {
 		p := s.reg().Processors[n]
-		out = append(out, map[string]any{"name": p.Name, "synonyms": synJSON(p.Synonyms), "fields": fieldsJSON(p.Params), "background": p.Background})
+		pm := map[string]any{"name": p.Name, "synonyms": synJSON(p.Synonyms), "fields": fieldsJSON(p.Params), "background": p.Background}
+		if len(p.Result) > 0 {
+			pm["result"] = fieldsJSON(p.Result) // 2026-12-08: natija jadvali ustunlari
+		}
+		out = append(out, pm)
 	}
 	return out
 }

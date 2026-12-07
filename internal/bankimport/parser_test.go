@@ -1,6 +1,7 @@
 package bankimport
 
 import (
+	"github.com/Debetuz/irmoqdev/internal/textenc"
 	"strings"
 	"testing"
 
@@ -44,21 +45,7 @@ func TestParse1CClientBankExchange_P6(t *testing.T) {
 func TestParse1CClientBankExchange_CP1251(t *testing.T) {
 	utf := "1CClientBankExchange\nКодировка=Windows\nСекцияДокумент=Платежное поручение\nНомер=7\nСумма=10.50\n" +
 		"Плательщик=ООО Ёлка ўзбек\nКонецДокумента\nКонецФайла\n"
-	var enc []byte
-	for _, r := range utf {
-		switch {
-		case r < 0x80:
-			enc = append(enc, byte(r))
-		case r >= 0x0410 && r <= 0x044F:
-			enc = append(enc, byte(r-0x0410+0xC0))
-		default:
-			for i, x := range cp1251High {
-				if x == r {
-					enc = append(enc, byte(0x80+i))
-				}
-			}
-		}
-	}
+	enc, _ := textenc.EncodeCP1251(utf)
 	st, err := Parse1CClientBankExchange(strings.NewReader(string(enc)))
 	if err != nil {
 		t.Fatal(err)

@@ -54,6 +54,10 @@ type ProcessorContext struct {
 	Ctx      context.Context
 	Timeout  time.Duration
 	Progress func(done, total int64, msg string)
+	// Natija jadvali (2026-12-08, `result:`): Preview - "o'qish" bosqichi; Selected - "bajarish" bosqichida
+	// foydalanuvchi belgilagan qator kalitlari (processor_result.go).
+	Preview  bool
+	Selected map[string]bool
 }
 
 // ProcessorResult — ishlov natijasi.
@@ -67,6 +71,8 @@ type ProcessorResult struct {
 	Notifications []Notification
 	// Messages — `user_message(...)` (2026-12-07): javobda foydalanuvchiga.
 	Messages []string
+	// Rows — natija jadvali (`result.add`, 2026-12-08); `result:` e'lon qilinmagan ishlovda nil.
+	Rows []ResultRow
 }
 
 // validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
@@ -177,7 +183,11 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if reg == nil || ctx.Processor == nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: reg va Processor majburiy")
 	}
-	s, limit, err := prepareDebug(reg, ctx.Processor.TengoScript, []string{"params", "constants"}, ctx.Debug)
+	globals := []string{"params", "constants"}
+	if len(ctx.Processor.Result) > 0 {
+		globals = append(globals, "preview")
+	}
+	s, limit, err := prepareDebug(reg, ctx.Processor.TengoScript, globals, ctx.Debug)
 	if err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: %w", err)
 	}
@@ -234,6 +244,11 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	}
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
+	}
+	if len(ctx.Processor.Result) > 0 {
+		if err := addResultGlobals(s, ctx, result); err != nil {
+			return nil, err
+		}
 	}
 	if ctx.Timeout > 0 && ctx.Debug == nil {
 		limit = ctx.Timeout

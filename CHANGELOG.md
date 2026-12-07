@@ -5,6 +5,21 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- Interfeys ziçligi: `app.yaml ui.density: normal | compact`, administrator va foydalanuvçi "Внешний вид -> Плотность"
+  da tanlaydi (rang sxemasi kabi uç qatlam). Ixçam rejim - 13px şrift, past jadval qatorlari, kartoçka örniga
+  oddiy çiziqli bloklar, jurnal jamilari bir qatorda.
+- Jurnal formasi: asboblar panelida har hujjat turi uçun "+ <hujjat>" tugmasi (5 tadan köp bölsa röyxat),
+  `commands: [Processor.X, Report.Y]` tugmalari, `date_only: true` (sana vaqtsiz), filtr tanlanişi bilan darhol
+  qöllanadi va şu maydonning umumiy ustuni yaşiriladi, holat - belgi (✓ / ○ / ✕), matn ustunlari kesiladi.
+- Işlovda fayl parametri (`type: file`, 8 MB gaça; skriptda `params.<nom>.text` - UTF-8 yoki Windows-1251 avtomatik,
+  `name`, `size`, `encoding`, `bytes`) va natija jadvali (`result:`): "Прочитать" - qatorlar holati bilan
+  (yangi / bor / eʼtibor kerak / xato), heç narsa yozilmaydi; belgilaş, "Только требующие внимания" filtri;
+  "Выполнить" - skript qayta işlaydi, `selected(key)` faqat belgilangan qatorlar uçun true. Demo:
+  `ImportCounterparties`.
+
 ## 0.26.0 (2026-12-07)
 
 Yangi:

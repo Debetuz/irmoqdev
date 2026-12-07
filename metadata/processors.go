@@ -23,6 +23,10 @@ type ProcessorDef struct {
 	Background bool
 	// Timeout — fon ishining vaqt chegarasi (0 - DefaultBackgroundTimeout). Oddiy ishlovda berilmaydi.
 	Timeout time.Duration
+	// Result — natija jadvali ustunlari (2026-12-08). Berilsa ishlov ikki bosqichli: avval "o'qish" (preview:
+	// skript `result.add(key, {...})` bilan qatorlarni ko'rsatadi, hech narsa yozilmaydi), foydalanuvchi
+	// qatorlarni belgilaydi, so'ng "bajarish" - skript qayta ishlaydi va `selected(key)` belgilanganlarni beradi.
+	Result []FieldDef
 
 	paramMap map[string]FieldDef // O(1) lookup, Link'dan keyin quriladi
 }
@@ -45,4 +49,27 @@ func (p *ProcessorDef) RunTimeout() time.Duration {
 func (p *ProcessorDef) Param(name string) (FieldDef, bool) {
 	f, ok := p.paramMap[name]
 	return f, ok
+}
+
+// Natija qatori holatlari (2026-12-08, ishlovning `result:` jadvali): new - yangi (standart belgilangan),
+// exists - bazada bor (belgilanmagan), attention - e'tibor kerak (belgilangan, "Только требующие внимания"
+// filtri), error - bajarib bo'lmaydi (belgilab bo'lmaydi, `selected(key)` doim false).
+const (
+	ResultStatusNew       = "new"
+	ResultStatusExists    = "exists"
+	ResultStatusAttention = "attention"
+	ResultStatusError     = "error"
+)
+
+// ResultStatuses — ruxsat etilgan holatlar.
+var ResultStatuses = []string{ResultStatusNew, ResultStatusExists, ResultStatusAttention, ResultStatusError}
+
+// ResultField — natija jadvali ustuni nomi bo'yicha.
+func (p *ProcessorDef) ResultField(name string) (FieldDef, bool) {
+	for _, f := range p.Result {
+		if f.Name == name {
+			return f, true
+		}
+	}
+	return FieldDef{}, false
 }

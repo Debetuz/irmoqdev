@@ -588,6 +588,19 @@ suite without `-race` there and say so in your report.
     guide is open to everyone signed in. A help-only change is applied by
     the Configurator reload without touching the database.
 
+47. **A processor reads first, then runs only what the user marked
+    (2026-12-08).** A processor with `result:` runs twice: `mode: "preview"`
+    executes the script with `preview = true` and returns the rows added by
+    `result.add(key, fields, {status, note, mark})`; everything the script
+    buffered (catalogs, documents, notify) is discarded. The run with
+    `selected: [keys]` executes the script again; `selected(key)` is true
+    only for marked rows whose status is not `error`. The script must add the
+    same rows with the same keys in both runs. `type: file` exists only as a
+    processor parameter: the client sends `{name, data: base64}` (8 MB), the
+    script gets `{name, size, text, encoding, bytes}` (`text` is UTF-8 or
+    Windows-1251, `internal/textenc`). File formats (bank statements, price
+    lists) are parsed in the configuration, not in Go.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

@@ -65,17 +65,17 @@ func TestConfiguratorCmdUI_Subsystem(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || body["path"] != "" || len(body["values"].(map[string]any)) != 0 {
 		t.Fatalf("app-ui GET: %d %v", resp.StatusCode, body)
 	}
-	if resp, b := doJSON(t, http.MethodPut, appURL, map[string]any{"nav_style": "popover"}); resp.StatusCode != http.StatusOK || b["path"] != "app.yaml" {
+	if resp, b := doJSON(t, http.MethodPut, appURL, map[string]any{"nav_style": "popover", "density": "compact"}); resp.StatusCode != http.StatusOK || b["path"] != "app.yaml" {
 		t.Fatalf("app-ui PUT: %d %v", resp.StatusCode, b)
 	}
 	appRaw, _ := os.ReadFile(filepath.Join(dir, "app.yaml"))
-	if !strings.Contains(string(appRaw), "kind: app") || !strings.Contains(string(appRaw), "nav_style: popover") {
+	if !strings.Contains(string(appRaw), "kind: app") || !strings.Contains(string(appRaw), "nav_style: popover") || !strings.Contains(string(appRaw), "density: compact") {
 		t.Fatalf("app.yaml:\n%s", appRaw)
 	}
 	if _, b := doJSON(t, http.MethodGet, appURL, nil); b["values"].(map[string]any)["nav_style"] != "popover" {
 		t.Errorf("app-ui GET qiymat: %v", b)
 	}
-	for _, bad := range []map[string]any{{"nav_style": "tabs"}, {"number_group": "space"}} {
+	for _, bad := range []map[string]any{{"nav_style": "tabs"}, {"density": "tight"}, {"number_group": "space"}} {
 		if resp, _ := doJSON(t, http.MethodPut, appURL, bad); resp.StatusCode != http.StatusBadRequest {
 			t.Errorf("%v: %d", bad, resp.StatusCode)
 		}
@@ -86,7 +86,7 @@ func TestConfiguratorCmdUI_Subsystem(t *testing.T) {
 		t.Fatalf("reload: %d %v", resp.StatusCode, b)
 	}
 	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
-	if meta["ui"].(map[string]any)["nav_style"] != "popover" {
+	if mu := meta["ui"].(map[string]any); mu["nav_style"] != "popover" || mu["density"] != "compact" {
 		t.Errorf("metadata ui: %v", meta["ui"])
 	}
 	subs := meta["subsystems"].([]any)
@@ -95,7 +95,7 @@ func TestConfiguratorCmdUI_Subsystem(t *testing.T) {
 	}
 
 	// Standartga qaytarish - ui: bo'limi olib tashlanadi.
-	if resp, b := doJSON(t, http.MethodPut, appURL, map[string]any{"nav_style": ""}); resp.StatusCode != http.StatusOK {
+	if resp, b := doJSON(t, http.MethodPut, appURL, map[string]any{"nav_style": "", "density": ""}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("app-ui reset: %d %v", resp.StatusCode, b)
 	}
 	if appRaw, _ := os.ReadFile(filepath.Join(dir, "app.yaml")); strings.Contains(string(appRaw), "ui:") {

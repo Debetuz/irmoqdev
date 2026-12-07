@@ -169,9 +169,13 @@ func (s *Server) handleConfiguratorFieldsGet(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	}
+	types := []string{"string", "int", "decimal", "bool", "timestamp", "uuid", "ref", "enum"}
+	if r.PathValue("kind") == "processor" {
+		types = append(types, "file") // 2026-12-08: faqat ishlov parametri
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"key": key, "fields": out, "refs": refs, "sections": sections,
 		"synonyms": yamlTopValue(doc, "synonyms"), "script_inline": yamlTopValue(doc, "script_inline"), "script": yamlTopValue(doc, "script"),
-		"types": []string{"string", "int", "decimal", "bool", "timestamp", "uuid", "ref", "enum"}})
+		"types": types})
 }
 
 // PUT /api/v1/configurator/fields/{kind}/{name} — {fields:[...]}: ro'yxat almashtiriladi, xatoda fayl qaytariladi.

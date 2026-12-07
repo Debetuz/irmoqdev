@@ -4804,3 +4804,31 @@ böyiça, umumiy qöllanma oçiq), `api/configurator_help.go`; Konfigurator "▶
 reyestrni almaştiradi (`help_only`). UI: "?" (`attachHelp`), `#/help`, Markdown `mdNodes` (innerHTML yöq).
 Hujjat: `docs/config_tests.md`; AGENTS.md 45/46. Hali yöq: testlarni PostgreSQL bazada işlatiş, test qamrovi
 hisoboti, Konfiguratordan testlarni işga tuşiriş, yordam matnida rasm.
+
+## Ixçam köriniş, jurnal formasi, işlovda fayl va natija jadvali (2026-12-08)
+
+Ibrohim `bank.html` prototipini (1C "Такси", "Банковские выписки") körsatib, IRMOQ'da şunday köriniş mumkinmi deb
+söradi. Tahlilda ajratildi: platforma işi - ixçam köriniş, jurnal formasi va umumiy vositalar; bank köçirmasini
+yuklaş ekranining özi - konfiguratsiya işi (Savdo/Bulut, işlov sifatida). Ibrohim platformaga oid uç bandni tanladi.
+
+- **Ziçlik** `ui.density: normal | compact` (`metadata/appui.go`), uç qatlam (sxema -> administrator -> foydalanuvçi,
+  `settings/*/ui/density`), "Внешний вид -> Плотность" jonli köriş bilan, Konfigurator "Общие". CSS faqat ölçam va
+  oraliqlarni özgartiradi (`html[data-density=compact]`, `style.css` oxiri), ranglar - rang sxemasidan.
+- **Jurnal** (`metadata/journal.go`): `commands: [Processor.X | Report.Y]` (Link'da tekşiriladi), `date_only`. UI:
+  har hujjat turi uçun "+ <hujjat>" tugmasi (yoziş huquqi bilan; 5 tadan köp bölsa röyxat), filtr `change` hodisasi
+  bilan darhol qöllanadi (havola maydonining qidiruv matni hisobga olinmaydi), filtrlangan umumiy ustun yaşiriladi,
+  holat - `statusIcon`, matn ustunlari 260px da kesiladi.
+- **Işlovda fayl** `type: file` - faqat işlov parametri: `parseProcessor` uni string + `Format: file` qiladi
+  (`typeByName`da yöq, boşqa obyektlarda "noma'lum tur"). Mijoz `{name, data: base64}` yuboradi (8 MB), skript
+  `{name, size, text, encoding, bytes}` oladi; `text` - `internal/textenc.Auto` (UTF-8 BOM, aks holda Windows-1251;
+  bankimport ham şu paketni işlatadi).
+- **Natija jadvali** `result:` (FieldDef röyxati, `background` bilan birga emas): global'lar `preview`, `result.add`,
+  `selected` FAQAT `result:` e'lon qilingan işlovda qöşiladi (eski skriptlarning `result` özgaruvçisi buzilmaydi).
+  API `mode: "preview"` - hech narsa yozilmaydi; `selected: [kalit]` - bajariş; natija jadvali bor işlovni
+  belgilaşsiz (reglament işi) bajarib bölmaydi. AGENTS.md 47-qoida.
+- Demo: `processors/import_counterparties.yaml`. Testlar: `metadata/appui_test.go`, `journal_test.go`
+  `TestLoad_JournalCommands`, `processor_result_test.go`, `businesslogic/processor_result_test.go`,
+  `internal/textenc`, `api/processor_result_test.go` (SQLite + Postgres, Windows-1251 fayl). Brauzerda tekşirildi.
+- **Ataylab qilinmagan:** bank köçirmasi ekranining özi (konfiguratsiyada), `internal/bankimport` va
+  `/api/v1/import/bank-statement` hamon yadroda (Ibrohim qarori kutilmoqda: konfiguratsiyaga köçiriş yoki qoldiriş),
+  natija jadvalini fon işida bajariş, faylni ikkinçi marta yuborişsiz bajariş (hozir "Выполнить" faylni qayta yuboradi).

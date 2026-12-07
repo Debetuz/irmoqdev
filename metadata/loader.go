@@ -232,6 +232,7 @@ type rawProcessor struct {
 	ScriptInline string            `yaml:"script_inline"`
 	Background   bool              `yaml:"background"` // 2026-12-07: fonda bajariladi (ish + progress)
 	Timeout      string            `yaml:"timeout"`    // fon ishining vaqt chegarasi (Go davomiylik: 30m, 2h)
+	Result       []rawField        `yaml:"result"`     // 2026-12-08: natija jadvali (o'qish -> belgilash -> bajarish)
 }
 
 // ---- Ish haqi va hisob-kitoblar (qarang: calculations.go, §9) ----
@@ -1732,7 +1733,32 @@ func parseProcessor(el errorList, rp rawProcessor) *ProcessorDef {
 		return nil
 	}
 	p := &ProcessorDef{Name: rp.Name, Synonyms: parseSynonyms(el, "synonyms", "Processor."+rp.Name, rp.Synonyms)}
-	p.Params = parseFields(el, "params", rp.Params)
+	// `type: file` (2026-12-08) - faqat ishlov parametri: umumiy tahlilda string sifatida o'tadi, so'ng
+	// format: file belgisi qo'yiladi (boshqa obyektlarda bu tur yo'q - typeByName'da ham yo'q).
+	params := make([]rawField, len(rp.Params))
+	fileParams := map[string]bool{}
+	for i, rf := range rp.Params {
+		if rf.Type == "file" {
+			if rf.Format != "" || rf.Length != 0 || rf.Pattern != "" {
+				el.addf(fmt.Sprintf("params[%d]", i), "Processor.%s: %q - type: file bilan format, length va pattern berilmaydi", rp.Name, rf.Name)
+			}
+			rf.Type, rf.Format, rf.Length, rf.Pattern = "string", "", 0, ""
+			fileParams[rf.Name] = true
+		}
+		params[i] = rf
+	}
+	p.Params = parseFields(el, "params", params)
+	for i := range p.Params {
+		if fileParams[p.Params[i].Name] {
+			p.Params[i].Format = FormatFile
+		}
+	}
+	if len(rp.Result) > 0 {
+		p.Result = parseFields(el, "result", rp.Result)
+		if rp.Background {
+			el.addf("result", "Processor.%s: result (o'qish va belgilash) background bilan birga ishlatilmaydi", rp.Name)
+		}
+	}
 
 	// DocumentDef'dan farqli: skript SHARTSIZ majburiy — Processor'ning butun
 	// mazmuni shu skriptda, "skriptsiz Processor" ma'nosiz.
@@ -2416,6 +2442,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 		p := reg.Processors[name]
 		fel := el.withFile(fileOf["Processor."+name])
 		resolveGroup(fel, "Processor."+name, "params", p.Params)
+		resolveGroup(fel, "Processor."+name, "result", p.Result)
 	}
 
 	for _, name := range sortedKeys(reg.Reports) {

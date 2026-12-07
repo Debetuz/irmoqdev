@@ -168,6 +168,9 @@ func checkHookScript(el errorList, path, script string) string {
 const (
 	FormatImage    = "image"
 	FormatRichText = "richtext"
+	// FormatFile — ishlov parametri `type: file` (2026-12-08): faqat ishlovda, checkFieldFormat uni qabul
+	// qilmaydi (boshqa obyektlarda fayl saqlanmaydi). Qiymat - {name, size, text, bytes}.
+	FormatFile = "file"
 )
 
 // checkFieldFormat — `format:` faqat string maydonda; rasm maydoni uzunligi identifikatorga yetarli.

@@ -3,6 +3,7 @@ package metadata
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -31,7 +32,13 @@ import (
 //	  resource: amount
 //	  dimensions: {cash_account: cash_account}   # registr o'lchovi: jurnal filtri
 //
-// Jurnalda hujjat sanasi - yaratilgan vaqt (created_at); qoldiq esa registr harakatlari davri bo'yicha.
+// Jurnal formasi (2026-12-08):
+//
+//	date_only: true                  # sana ustunida vaqt ko'rsatilmaydi (bank ko'chirmasi kabi)
+//	commands: [Processor.BankStatementImport, Report.CashFlow]   # asboblar panelidagi tugmalar
+//
+// Asboblar panelida har hujjat turi uchun "yaratish" tugmasi chiqadi (turlar 5 tadan ko'p bo'lsa - ro'yxat);
+// filtr maydoni tepada, tanlansa jurnal darhol yangilanadi va shu maydonning umumiy ustuni yashiriladi.
 type JournalDef struct {
 	Name      string
 	Synonyms  LocalizedString
@@ -43,6 +50,10 @@ type JournalDef struct {
 	Filters []string
 	Period  string // "" | day | month
 	Summary *JournalSummary
+	// DateOnly — sana ustunida vaqtsiz (2026-12-08).
+	DateOnly bool
+	// Commands — asboblar paneli tugmalari: "Processor.X" (ishlov oynasi) yoki "Report.X" (hisobot).
+	Commands []string
 }
 
 // JournalColumn — jurnal ustuni. From bo'sh bo'lsa - umumiy sarlavha maydoni (Name);
@@ -75,6 +86,8 @@ type rawJournal struct {
 	Filters   []string           `yaml:"filters"`
 	Period    string             `yaml:"period"`
 	Summary   *rawJournalSummary `yaml:"summary"`
+	DateOnly  bool               `yaml:"date_only"`
+	Commands  []string           `yaml:"commands"`
 }
 
 type rawJournalSummary struct {
@@ -128,7 +141,7 @@ func parseJournal(el errorList, rj rawJournal) *JournalDef {
 		el.addf("documents", "Journal.%s: kamida bitta hujjat bo'lishi kerak", rj.Name)
 	}
 	j := &JournalDef{Name: rj.Name, Synonyms: parseSynonyms(el, "synonyms", "Journal."+rj.Name, rj.Synonyms),
-		Documents: rj.Documents, Filters: rj.Filters, Period: rj.Period}
+		Documents: rj.Documents, Filters: rj.Filters, Period: rj.Period, DateOnly: rj.DateOnly, Commands: rj.Commands}
 	switch rj.Period {
 	case "", JournalPeriodDay, JournalPeriodMonth:
 	default:
@@ -186,6 +199,28 @@ func linkJournals(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				fel.addf(fmt.Sprintf("documents[%d]", i), "Journal.%s: %s takrorlangan", name, d)
 			}
 			seen[d] = true
+		}
+		cmdSeen := map[string]bool{}
+		for i, c := range j.Commands {
+			p := fmt.Sprintf("commands[%d]", i)
+			kind, obj, _ := strings.Cut(c, ".")
+			ok := false
+			switch kind {
+			case "Processor":
+				_, ok = reg.Processors[obj]
+			case "Report":
+				_, ok = reg.Reports[obj]
+			default:
+				fel.addf(p, "Journal.%s: buyruq %q - Processor.<nom> yoki Report.<nom> bo'lishi kerak", name, c)
+				continue
+			}
+			if !ok {
+				fel.addf(p, "Journal.%s: buyruq %q topilmadi", name, c)
+			}
+			if cmdSeen[c] {
+				fel.addf(p, "Journal.%s: buyruq %q takrorlangan", name, c)
+			}
+			cmdSeen[c] = true
 		}
 		inJournal := func(d string) bool { return seen[d] }
 		// headerIn — maydon jurnalning qaysi hujjatlarida bor (turi bilan).

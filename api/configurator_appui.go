@@ -16,8 +16,8 @@ import (
 
 // Konfigurator: "Общие" - dastur interfeysi standartlari (2026-12-07), `kind: app` faylidagi `ui:` bo'limi.
 //
-//	GET /api/v1/configurator/app-ui  -> {path, values: {nav_style, theme, form_actions}, options: {...}}
-//	PUT /api/v1/configurator/app-ui  {nav_style?, theme?, form_actions?} - "" kalitni olib tashlaydi (standart)
+//	GET /api/v1/configurator/app-ui  -> {path, values: {nav_style, theme, form_actions, density}, options: {...}}
+//	PUT /api/v1/configurator/app-ui  {nav_style?, theme?, form_actions?, density?} - "" kalitni olib tashlaydi (standart)
 //
 // Faqat shu kalitlar almashtiriladi, `ui:` ning boshqa kalitlari (sonlar ko'rinishi ...) va faylning qolgani saqlanadi.
 // app fayli bo'lmasa `app.yaml` yaratiladi. Yozilgach sxema tekshiriladi, xato bo'lsa eski holat qaytariladi.
@@ -26,6 +26,7 @@ var appUIKeys = map[string][]string{
 	"nav_style":    metadata.AppNavStyles,
 	"theme":        metadata.AppThemes,
 	"form_actions": metadata.AppFormActions,
+	"density":      metadata.AppDensities,
 }
 
 // findAppFile - `kind: app` fayli (sxema ildizidan qidiriladi); yo'q bo'lsa "".
@@ -104,7 +105,7 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 	for k, v := range body {
 		opts, ok := appUIKeys[k]
 		if !ok {
-			writeError(w, fmt.Errorf("%q kaliti bu yerda tahrirlanmaydi (nav_style, theme, form_actions)", k))
+			writeError(w, fmt.Errorf("%q kaliti bu yerda tahrirlanmaydi (nav_style, theme, form_actions, density)", k))
 			return
 		}
 		if v != "" && !oneOfStr(v, opts) {

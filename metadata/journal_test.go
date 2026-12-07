@@ -90,3 +90,32 @@ func TestLoad_JournalStatement(t *testing.T) {
 		}
 	}
 }
+
+// Jurnal formasi (2026-12-08): date_only va commands (ishlov yoki hisobot tugmalari).
+func TestLoad_JournalCommands(t *testing.T) {
+	base := func(j string) fstest.MapFS {
+		return fstest.MapFS{
+			"documents/d.yaml":  &fstest.MapFile{Data: []byte("kind: document\nname: D\nheader:\n  - name: note\n    type: string\n")},
+			"processors/p.yaml": &fstest.MapFile{Data: []byte("kind: processor\nname: Load\nscript_inline: \"log(1)\"\n")},
+			"journals/j.yaml":   &fstest.MapFile{Data: []byte(j)},
+		}
+	}
+	reg, err := LoadFS(base("kind: journal\nname: J\ndocuments: [D]\ndate_only: true\ncommands: [Processor.Load]\n"), ".")
+	if err != nil {
+		t.Fatalf("yuklash: %v", err)
+	}
+	if j := reg.Journals["J"]; !j.DateOnly || len(j.Commands) != 1 || j.Commands[0] != "Processor.Load" {
+		t.Errorf("Journal = %+v", j)
+	}
+	for cmds, want := range map[string]string{
+		"[Processor.Yoq]":                  "topilmadi",
+		"[Report.Yoq]":                     "topilmadi",
+		"[Catalog.D]":                      "Processor.<nom> yoki Report.<nom>",
+		"[Load]":                           "Processor.<nom> yoki Report.<nom>",
+		"[Processor.Load, Processor.Load]": "takrorlangan",
+	} {
+		if _, err := LoadFS(base("kind: journal\nname: J\ndocuments: [D]\ncommands: "+cmds+"\n"), "."); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %q kutilgandi, olingani %v", cmds, want, err)
+		}
+	}
+}

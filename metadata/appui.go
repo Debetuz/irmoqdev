@@ -10,6 +10,7 @@ import (
 //	  theme: emerald         # rang sxemasi; bo'sh - default
 //	  form_actions: both     # hujjat formasi tugmalari: top | bottom | both; bo'sh - bottom
 //	  nav_style: popover     # menyu: sidebar (chap daraxt) | popover (1C "Меню функций"); bo'sh - sidebar
+//	  density: compact       # zichlik: normal | compact (13px, past qatorlar, kartochkasiz); bo'sh - normal
 //
 // Bu faqat STANDART qiymatlar: administrator (hamma uchun) va foydalanuvchi (o'zi uchun)
 // interfeysda boshqasini tanlashi mumkin. Yorug'/qorong'i rejim alohida (foydalanuvchi tanlovi).
@@ -23,6 +24,10 @@ var AppFormActions = []string{"bottom", "top", "both"}
 // AppNavStyles - bo'limlar menyusi (2026-12-07): sidebar - chap panelda joriy bo'lim daraxti; popover - 1C "Меню
 // функций" kabi: bo'lim bosilganda o'ngda bo'lim tarkibi bir necha ustunli keng panelda ochiladi.
 var AppNavStyles = []string{"sidebar", "popover"}
+
+// AppDensities - interfeys zichligi (2026-12-08): normal - kartochkalar, keng qatorlar; compact - hisob
+// dasturlari uslubi (13px shrift, past jadval qatorlari, kartochka o'rniga chiziqlar, jamilar bir qatorda).
+var AppDensities = []string{"normal", "compact"}
 
 // Sonlar ko'rinishi (2026-12-07): ming ajratgichi, kasr belgisi va nol kasrni yashirish ("590 000").
 // Bo'sh group/decimal - interfeys tilining namunasi (fmt.group, fmt.decimal). Faqat ko'rsatish: bazadagi
@@ -41,6 +46,7 @@ type AppUIDef struct {
 	NumberDecimal string // "" - til namunasi
 	NumberZeros   string // hide (standart) | show
 	NavStyle      string // sidebar (standart) | popover
+	Density       string // normal (standart) | compact
 }
 
 type rawAppUI struct {
@@ -50,11 +56,12 @@ type rawAppUI struct {
 	NumberDecimal string `yaml:"number_decimal"`
 	NumberZeros   string `yaml:"number_zeros"`
 	NavStyle      string `yaml:"nav_style"`
+	Density       string `yaml:"density"`
 }
 
 // DefaultAppUI - `ui:` yo'q yoki app.yaml yo'q bo'lganda.
 func DefaultAppUI() AppUIDef {
-	return AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar"}
+	return AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}
 }
 
 func oneOf(v string, list []string) bool {
@@ -94,6 +101,7 @@ func parseAppUI(el errorList, r *rawAppUI) AppUIDef {
 		{"number_decimal", r.NumberDecimal, AppNumberDecimals, &ui.NumberDecimal},
 		{"number_zeros", r.NumberZeros, AppNumberZeros, &ui.NumberZeros},
 		{"nav_style", r.NavStyle, AppNavStyles, &ui.NavStyle},
+		{"density", r.Density, AppDensities, &ui.Density},
 	} {
 		if v := strings.TrimSpace(x.v); v != "" {
 			if oneOf(v, x.list) {

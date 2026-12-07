@@ -17,7 +17,7 @@ func TestLoad_AppUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yuklash: %v", err)
 	}
-	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar"}) {
+	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}) {
 		t.Errorf("standart ui = %+v", got)
 	}
 
@@ -66,6 +66,17 @@ func TestLoad_AppUI(t *testing.T) {
 			t.Errorf("nav_style %s: %+v", ns, got)
 		}
 	}
+
+	// Zichlik (2026-12-08).
+	for _, d := range AppDensities {
+		reg, err = load("kind: app\nui: {density: " + d + "}\n")
+		if err != nil {
+			t.Fatalf("density %s: %v", d, err)
+		}
+		if got := reg.UI(); got.Density != d || got.NavStyle != "sidebar" {
+			t.Errorf("density %s: %+v", d, got)
+		}
+	}
 }
 
 func TestLoad_AppUI_Errors(t *testing.T) {
@@ -76,6 +87,7 @@ func TestLoad_AppUI_Errors(t *testing.T) {
 		{"kind: app\nui: {number_decimal: space}\n", "ui.number_decimal"},
 		{"kind: app\nui: {number_zeros: always}\n", "ui.number_zeros"},
 		{"kind: app\nui: {nav_style: tabs}\n", "ui.nav_style"},
+		{"kind: app\nui: {density: tight}\n", "ui.density"},
 		{"kind: app\nui: {number_group: comma, number_decimal: comma}\n", "bir xil"},
 		{"kind: app\nui: {form_action: top}\n", "form_action"}, // noma'lum kalit (qat'iy YAML)
 	}

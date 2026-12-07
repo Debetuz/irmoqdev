@@ -1014,3 +1014,63 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger, #dc2626); }
 .md .md-quote { border-left: 3px solid var(--accent); margin: 8px 0; padding: 2px 12px; color: var(--muted); }
 .md .md-table { margin: 8px 0; }
 .help-list { columns: 2; margin: 6px 0 0 18px; }
+
+/* Zichlik: compact (2026-12-08, app.yaml `ui.density`, "Внешний вид -> Плотность").
+   Hisob dasturlari uslubi: 13px shrift, past jadval qatorlari, kartochka o'rniga oddiy chiziqli bloklar
+   (yumaloq burchak va soyasiz), jamilar bir qatorda. Ranglar - rang sxemasidan (data-scheme), bu blok
+   faqat o'lcham va oraliqlarni o'zgartiradi. */
+html[data-density="compact"] body { font-size: 13px; line-height: 1.35; }
+html[data-density="compact"] h1 { font-size: 18px; }
+html[data-density="compact"] h2 { font-size: 13px; margin-bottom: 6px; }
+html[data-density="compact"] h3 { font-size: 12px; margin: 10px 0 4px; }
+html[data-density="compact"] .main { padding: 10px 14px 32px; max-width: none; }
+html[data-density="compact"] .page-head { margin-bottom: 8px; gap: 8px; }
+html[data-density="compact"] .card {
+  border-radius: 0; box-shadow: none; padding: 8px 10px; margin-bottom: 8px;
+}
+html[data-density="compact"] .card.flush { padding: 0; }
+html[data-density="compact"] .card-head { margin-bottom: 6px; }
+html[data-density="compact"] .btn { padding: 3px 10px; border-radius: 3px; font-size: 13px; }
+html[data-density="compact"] input, html[data-density="compact"] select, html[data-density="compact"] textarea {
+  padding: 3px 6px; border-radius: 3px; font-size: 13px;
+}
+html[data-density="compact"] input:focus, html[data-density="compact"] select:focus, html[data-density="compact"] textarea:focus { box-shadow: none; }
+html[data-density="compact"] .form-grid { gap: 4px 10px; }
+html[data-density="compact"] .form-actions { margin-top: 8px; }
+html[data-density="compact"] .grid th, html[data-density="compact"] .grid td { padding: 3px 8px; }
+html[data-density="compact"] .grid th { font-size: 12px; text-transform: none; letter-spacing: 0; }
+html[data-density="compact"] .grid td { border-bottom-color: var(--border); }
+html[data-density="compact"] .grid.edit td { padding: 1px 3px; }
+html[data-density="compact"] .badge { padding: 0 6px; font-size: 11.5px; }
+html[data-density="compact"] .doc-filter, html[data-density="compact"] .group-bar { padding: 6px 10px; gap: 6px 10px; }
+html[data-density="compact"] .doc-filter label { flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px; }
+html[data-density="compact"] .doc-filter .doc-filter-ref .ref-field { min-width: 260px; }
+html[data-density="compact"] .pager { margin: 6px 0; }
+html[data-density="compact"] .nav a { padding: 3px 10px; }
+html[data-density="compact"] body.with-subsystems .nav a { padding: 4px 12px 4px 26px; font-size: 13px; }
+html[data-density="compact"] .form-tab { padding: 5px 10px; }
+/* Jamilar bir qatorda: "Остаток на начало: ...  Поступило: ...  Списано: ...  Остаток на конец: ..." */
+html[data-density="compact"] .journal-summary { margin-top: 0; padding: 6px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; }
+html[data-density="compact"] .jsum-row { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 0; }
+html[data-density="compact"] .jsum-cell { flex-direction: row; align-items: baseline; gap: 6px; }
+html[data-density="compact"] .jsum-cell .muted.small::after { content: ":"; }
+html[data-density="compact"] .jsum-cell b { font-size: 13px; }
+html[data-density="compact"] .dash-total { font-size: 24px; }
+
+/* Jurnal (2026-12-08): holat belgisi va matn ustunlari kesiladi - summa ustunlari ekrandan chiqib ketmasin. */
+.st-icon { display: inline-block; width: 1.2em; text-align: center; font-weight: 700; }
+.st-icon.ok { color: var(--ok, #15803d); }
+.st-icon.draft { color: var(--muted); }
+.st-icon.del { color: var(--danger, #b91c1c); }
+.journal-grid td:not(.num) { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.journal-grid td:first-child, .journal-grid th:first-child { width: 1.6em; padding-right: 0; }
+
+/* Ishlov natija jadvali (2026-12-08): holat ranglari, "e'tibor kerak" qatori ajralib turadi. */
+.res-bar { border-bottom: 1px solid var(--border); }
+.res-st { font-size: 12px; white-space: nowrap; }
+.res-st-new { color: var(--ok, #15803d); }
+.res-st-exists { color: var(--muted); }
+.res-st-attention { color: var(--warn-text, #a16207); font-weight: 600; }
+.res-st-error { color: var(--danger, #b91c1c); font-weight: 600; }
+.res-grid tr.res-error td { color: var(--muted); }
+.res-grid td:first-child { width: 1.6em; }
