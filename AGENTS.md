@@ -571,6 +571,22 @@ suite without `-race` there and say so in your report.
     passed goes to S3 (internal/s3put, SigV4 without an SDK). The S3 secret
     lives in `irmoq_settings` (or `${env:NAME}`) and is never returned by
     the API.
+45. **Configuration tests run against the real API on a fresh database
+    (2026-12-07).** `irmoq test` (internal/conftest) runs every
+    `<schema>/tests/*.tengo` in its own temporary SQLite database with an
+    in-process server; helpers (`documents.X.post`, `users.add`, `login`,
+    `assert.*`) call the public HTTP API, so permissions and row access are
+    checked exactly as for a user. A helper failure returns a Tengo error
+    (checked with `assert.fails`), never stops the script. Tests are not part
+    of the schema version and `irmoq pack` does not include them.
+46. **Help text is data, never HTML, and never stops the program
+    (2026-12-07).** `help/index.<lang>.md` and `help/<group>/<Object>.<lang>.md`
+    are read into `reg.Help` (not in the schema version); a bad name or an
+    unknown object is a warning (`HelpWarnings`, shown to admins), not a load
+    error. The UI renders Markdown into DOM nodes (no innerHTML). Object help
+    is returned only to users who may read (or run) that object; the general
+    guide is open to everyone signed in. A help-only change is applied by
+    the Configurator reload without touching the database.
 
 ## Workflow discipline
 

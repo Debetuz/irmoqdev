@@ -125,7 +125,7 @@ func classify(err error) (int, string) {
 		return http.StatusInternalServerError, "internal"
 	case errors.Is(err, storage.ErrBadReference):
 		return http.StatusBadRequest, "bad_reference"
-	case errors.Is(err, storage.ErrNotFound):
+	case errors.Is(err, storage.ErrNotFound), errors.Is(err, errHelpNotFound):
 		return http.StatusNotFound, "not_found"
 	case errors.Is(err, errConfirmRequired):
 		return http.StatusConflict, "confirm_required"

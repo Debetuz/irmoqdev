@@ -729,6 +729,9 @@ type SchemaRegistry struct {
 	Subsystems   map[string]*SubsystemDef
 	HTTPServices map[string]*HTTPServiceDef // HTTP servislar (2026-12-01, httpservice.go)
 	Journals     map[string]*JournalDef     // hujjatlar jurnallari (2026-12-01, journal.go)
+	// Help - foydalanuvchi qo'llanmasi (B80, help.go): "index" yoki "<guruh>/<Obyekt>" -> til -> Markdown.
+	Help         map[string]HelpText
+	HelpWarnings []string
 	// ExchangePlans — almashuv rejalari (2026-12-07, exchange.go).
 	ExchangePlans map[string]*ExchangePlanDef
 	// ScheduledJobs — reglament ishlari (B28, scheduled.go).

@@ -54,6 +54,8 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Facade, Query Object (скрипт ёрдамчилари) | PoEAA | умумий ёрдамчилар `businesslogic/stdlib.go` (`newScript`: глобал ва `irmoq` модули), `query.get/rows/find/title/slice_last` - сўров тили устида параметрлар билан (`query_helpers.go`), decimal математика `decimal_math.go` | `businesslogic/stdlib_test.go`, `api/script_query_helpers_test.go` (SQLite + PostgreSQL) | 2026-12-07 |
 | Signed artifact, Rollback (алмаштириш ва қайтариш) | DDIA | `internal/selfupdate` (ed25519 тавсиф, `<exe>.old`, эски нусха назоратчи); `api/update.go`, `launcher/update.go` | `internal/selfupdate/selfupdate_test.go` `TestWatchdog`, `TestSignVerify`; `api/update_test.go` `TestUpdateAPI` | 2026-12 |
 | Backup verification (тиклаб текшириш), Off-site copy | DDIA | `storage/sqlite/verify_restore.go`, `autobackup` (Verify, Upload), `internal/s3put` | `storage/sqlite/verify_restore_test.go`, `api/backups_s3_test.go`, `internal/s3put/s3put_test.go` | 2026-12 |
+| Test Fixture (Fresh Fixture), Service Stub (жараён ичидаги сервер) | xUnit Test Patterns, PoEAA | `irmoq test`: `internal/conftest` (ҳар тест - янги вақтинчалик SQLite база, `httptest` орқали ҳақиқий API) | `internal/conftest/conftest_test.go` `TestRun`, `TestSavdoConfigTests` | 2026-12 |
+| Separated Presentation (ёрдам - маълумот, HTMLсиз чизиш) | PoEAA | `help/` - `metadata/help.go` (`reg.Help`, огоҳлантиришлар), `api/help.go` (рол бўйича), UI `mdNodes` | `metadata/help_test.go`, `api/help_test.go` `TestHelp_Savdo`, `TestConfigurator_Help` | 2026-12 |
 
 ## Янги қатор қўшишда
 

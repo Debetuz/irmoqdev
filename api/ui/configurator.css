@@ -280,3 +280,11 @@ body {
 .lay-chips .chip { font-size: 11px; padding: 1px 6px; }
 .lay-script { margin-top: 8px; }
 @media (max-width: 1100px) { .lay-main { grid-template-columns: 1fr; } }
+
+/* Справка (B80): til yorliqlari va Markdown matni. */
+.help-edit { display: flex; flex-direction: column; gap: 6px; }
+.help-langs { display: flex; gap: 4px; flex-wrap: wrap; }
+.help-lang { border: 1px solid var(--border, #ccc); background: transparent; padding: 3px 10px; border-radius: 4px; cursor: pointer; color: inherit; }
+.help-lang.active { background: var(--accent, #2563eb); color: #fff; border-color: var(--accent, #2563eb); }
+.help-lang.empty:not(.active) { opacity: 0.6; font-style: italic; }
+.help-text { width: 100%; min-height: 280px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; resize: vertical; box-sizing: border-box; }

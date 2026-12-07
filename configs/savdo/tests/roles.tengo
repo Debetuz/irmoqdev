@@ -1,0 +1,14 @@
+// Rollar: kim qaysi hujjatni o'tkaza oladi (rol ta'rifi bo'yicha va foydalanuvchi nomidan kirib).
+assert.role_can("Seller", "documents", "Sale", "post")
+assert.role_cannot("Storekeeper", "documents", "Sale", "post")
+assert.role_can("Storekeeper", "documents", "Purchase", "post")
+assert.role_cannot("Seller", "documents", "Purchase", "write")
+
+wh := catalogs.Warehouses.create({title: "Ombor"})
+users.add("omborchi", ["Storekeeper"])
+login("omborchi")
+assert.ok(documents.Purchase.list(), "omborchi kirimlar ro'yxatini ko'radi")
+assert.fails(documents.Sale.list(), "", "omborchi sotuvlarni ko'rmaydi")
+assert.fails(catalogs.Warehouses.create({title: "Yangi ombor"}), "", "omborchi ombor qo'sha olmaydi")
+logout()
+assert.ok(documents.Sale.list(), "administrator sotuvlarni ko'radi")

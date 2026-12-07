@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -72,6 +73,14 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 	}
 	cur := s.reg()
 	if newReg.Version == cur.Version {
+		// Yordam matnlari (B80) sxema versiyasiga kirmaydi: faqat ular o'zgargan bo'lsa reyestr almashtiriladi
+		// (baza tuzilishi, skriptlar va boshqa hamma narsa bir xil - xavfsiz).
+		if !reflect.DeepEqual(newReg.Help, cur.Help) || !reflect.DeepEqual(newReg.HelpWarnings, cur.HelpWarnings) {
+			s.regv.Store(newReg)
+			writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": true, "help_only": true,
+				"note": "Qo'llanma yangilandi — foydalanuvchi rejimida yangilang (F5)."})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": false,
 			"note": "Sxema o'zgarmagan — qayta yuklash kerak emas."})
 		return

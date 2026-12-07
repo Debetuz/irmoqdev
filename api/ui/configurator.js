@@ -2283,6 +2283,7 @@ function owTabs(kind) {
   if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
   if (doc || kind === "catalog" || kind === "processor") tabs.push(["other", "cfg.ow_other"]);
   if (kind === "subsystem") tabs.push(["cmdui", "cfg.ow_cmdui"]);
+  if (HELP_GROUP[kind]) tabs.push(["help", "cfg.ow_help"]);
   tabs.push(["text", "cfg.ow_text"]);
   return tabs;
 }
@@ -2305,7 +2306,52 @@ function owShowTab(tab, section) {
   const pane = el("div", { class: "ow-pane" });
   $objwin.replaceChildren(head, el("div", { class: "ow-body" }, list, pane));
   ({ main: owMain, data: owData, forms: owForms, rights: owRights, numbering: owNumbering, movements: owMovements,
-    templates: owTemplates, based_on: owBasedOn, other: owOther, cmdui: owCmdUI })[tab](pane);
+    templates: owTemplates, based_on: owBasedOn, other: owOther, cmdui: owCmdUI, help: owHelp })[tab](pane);
+}
+
+// --- Справка (B80, 2026-12-07) ----------------------------------------------
+// Foydalanuvchi qo'llanmasi: obyekt uchun `help/<guruh>/<Obyekt>.<til>.md`, umumiy - `help/index.<til>.md`.
+// Har til - alohida Markdown matn; bo'sh matn shu til faylini o'chiradi. Kuchga kirishi - "▶" bilan.
+const HELP_GROUP = { catalog: "catalogs", document: "documents", register: "registers", information_register: "info_registers",
+  accounting_register: "accounting_registers", report: "reports", dashboard: "dashboards", processor: "processors", task: "tasks",
+  journal: "journals" };
+const HELP_LANG_NAMES = { ru: "Русский", "uz-Cyrl": "Ўзбекча", "uz-Latn": "Özbekça", en: "English" };
+
+// helpEditor - kalit bo'yicha 4 tildagi matnlar muharriri (til yorliqlari + textarea + "Сохранить").
+function helpEditor(key) {
+  const box = el("div", { class: "help-edit" }, el("p", { class: "muted" }, t("cfg.loading")));
+  (async () => {
+    let res;
+    try { res = await api("GET", `/api/v1/configurator/help?key=${encodeURIComponent(key)}`); } catch (err) { box.replaceChildren(el("p", { class: "err" }, err.message)); return; }
+    const texts = Object.assign({}, res.texts || {});
+    const langs = res.langs || Object.keys(HELP_LANG_NAMES);
+    let cur = langs.includes(i18n.lang) ? i18n.lang : langs[0];
+    const save = el("button", { type: "button", class: "ow-save", disabled: "disabled" }, t("cfg.save"));
+    const area = el("textarea", { class: "help-text", rows: "18", spellcheck: "false", placeholder: t("cfg.help_placeholder") });
+    const tabs = el("div", { class: "help-langs" });
+    const drawTabs = () => tabs.replaceChildren(...langs.map((l) => el("button", { type: "button",
+      class: "help-lang" + (l === cur ? " active" : "") + ((texts[l] || "").trim() ? "" : " empty"),
+      onclick: () => { cur = l; area.value = texts[l] || ""; drawTabs(); } }, HELP_LANG_NAMES[l] || l)));
+    area.value = texts[cur] || "";
+    area.addEventListener("input", () => { texts[cur] = area.value; ow.mainDirty = true; save.disabled = false; drawTabs(); });
+    save.addEventListener("click", async () => {
+      const body = {};
+      for (const l of langs) body[l] = texts[l] || "";
+      try {
+        const r = await api("PUT", `/api/v1/configurator/help?key=${encodeURIComponent(key)}`, { texts: body });
+        ow.mainDirty = false; save.disabled = true; setStatus(r.note, "ok");
+      } catch (err) { setStatus(err.message, "err"); alert(err.message); }
+    });
+    drawTabs();
+    box.replaceChildren(el("p", { class: "muted small" }, t("cfg.help_hint")), tabs, area,
+      el("p", { class: "muted small" }, t("cfg.file") + ": help/" + (key === "index" ? "index" : key) + ".<lang>.md"),
+      el("div", { class: "ow-actions" }, save));
+  })();
+  return box;
+}
+
+function owHelp(pane) {
+  pane.replaceChildren(helpEditor(HELP_GROUP[ow.kind] + "/" + ow.name));
 }
 
 // --- Командный интерфейс (podsistema, 2026-12-07) --------------------------
@@ -2454,7 +2500,9 @@ async function openCommonSettings() {
     el("p", { class: "muted small" }, t("cfg.common_hint")),
     ...rows,
     el("p", { class: "muted small" }, t("cfg.file") + ": " + (res.path || "app.yaml")),
-    el("div", { class: "ow-actions" }, save)));
+    el("div", { class: "ow-actions" }, save),
+    el("h3", null, t("cfg.help_index_title")),
+    helpEditor("index")));
 }
 
 // --- Основные ---------------------------------------------------------------

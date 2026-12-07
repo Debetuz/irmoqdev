@@ -196,6 +196,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/backups/s3", s.withAuth(s.handleBackupS3Delete))
 	mux.HandleFunc("POST /api/v1/backups/s3/test", s.withAuth(s.handleBackupS3Test))
 	mux.HandleFunc("GET /api/v1/update", s.withAuth(s.handleUpdate("get"))) // B74: dasturni yangilash (faqat admin)
+	mux.HandleFunc("GET /api/v1/help", s.withAuth(s.handleHelpList))        // B80: foydalanuvchi qo'llanmasi
+	mux.HandleFunc("GET /api/v1/help/index", s.withAuth(s.handleHelpIndex))
+	mux.HandleFunc("GET /api/v1/help/{group}/{name}", s.withAuth(s.handleHelpObject))
 	mux.HandleFunc("POST /api/v1/update/check", s.withAuth(s.handleUpdate("check")))
 	mux.HandleFunc("POST /api/v1/update/install", s.withAuth(s.handleUpdate("install")))
 	mux.HandleFunc("POST /api/v1/update/upload", s.withAuth(s.handleUpdate("upload")))
@@ -375,6 +378,8 @@ func (s *Server) Routes() http.Handler {
 	// Forma dizayneri (2026-09-18) - qarang configurator_form.go. Struktura-
 	// langan JSON, xom YAML matn emas (front-endda YAML parser yo'q).
 	// Hisobot konstruktori (2026-09-18) - qarang configurator_report.go.
+	mux.HandleFunc("GET /api/v1/configurator/help", s.withAuth(s.handleConfiguratorHelpGet)) // B80
+	mux.HandleFunc("PUT /api/v1/configurator/help", s.withAuth(s.handleConfiguratorHelpPut))
 	mux.HandleFunc("GET /api/v1/configurator/roles/{name}", s.withAuth(s.handleConfiguratorRoleGet))
 	mux.HandleFunc("PUT /api/v1/configurator/roles/{name}", s.withAuth(s.handleConfiguratorRolePut))
 	mux.HandleFunc("GET /api/v1/configurator/fields/{kind}/{name}", s.withAuth(s.handleConfiguratorFieldsGet))

@@ -42,6 +42,8 @@ func needFor(r *http.Request) routeNeed {
 			return routeNeed{open: true} // UI ogohlantirishi uchun; o'zgartirish — faqat admin
 		}
 		return routeNeed{}
+	case "help": // B80: qo'llanma - har kirgan foydalanuvchi; obyekt yordami handler'da obyekt ruxsati bilan
+		return routeNeed{open: true}
 	case "images": // B69: rasm maydonlari - har qanday kirgan foydalanuvchi (yozish huquqi maydonni saqlashda tekshiriladi)
 		return routeNeed{open: true}
 	case "import": // faqat faylni jadvalga o'qiydi; yozish — catalogs/documents ruxsati bilan

@@ -567,3 +567,11 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     imzolangan tavsif manzili, `public_keys:` - öz imzo kalitingiz (base64). Yangi reliz `irmoq sign -key <kalit>
     <Dastur>.exe` bilan imzolanadi (yonida `<Dastur>.exe.update.json`); foydalanuvçi uni "Система -> Обновление
     программы" sahifasida tanlaydi. Maxfiy kalitni repozitoriyga qöymang.
+30. **Testlar (IRMOQ keyingi versiya).** `tests/<nom>.tengo` - har test yangi vaqtinçalik bazada; `irmoq test -schema .`
+    bilan işlatiladi (xato bölsa 1 kodi bilan tugaydi). Yordamçilar: `catalogs.X.create`, `documents.X.create/post/unpost`,
+    `registers.X.balance`, `reports.X.run`, `query(...)`, `users.add(nom, [rollar], {atributlar})`, `login`/`logout`,
+    `clock.set`; tekşiruvlar `assert.equal/ok/fails/role_can`. Özgariş kiritgandan keyin testlarni işlating.
+    Röyxat va misollar - `docs/config_tests.md`, namunalar - Savdo `tests/`.
+31. **Qöllanma (IRMOQ keyingi versiya).** `help/index.<til>.md` (umumiy) va `help/<guruh>/<Obyekt>.<til>.md` ("?"
+    tugmasi, masalan `help/documents/Sale.ru.md`); 4 til: ru, uz-Cyrl, uz-Latn, en. Markdown, HTML işlamaydi.
+    Konfiguratorda obyektning "Справка" vkladkasi; kuçga kiriş "▶" bilan.

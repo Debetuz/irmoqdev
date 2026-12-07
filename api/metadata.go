@@ -445,6 +445,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()), // 2026-12-07: tashqi tizim manzillari (nomlari)
 		"exchange_plans":   exchangePlansMeta(s.reg()),                     // 2026-12-07: almashuv rejalari (nomlari)
 		"me":               me,
+		"help":             s.helpKeys(p), // B80: yordam matni bor obyektlar ("documents/Sale")
+		"help_index":       s.reg().Help[metadata.HelpIndexKey] != nil,
 		"version":          s.reg().Version,
 		"platform_version": version.Version, // IRMOQ platformasi (2026-12-01)
 		// configurator — sxema papkasi diskda bormi (2026-09-24): UI shunga qarab

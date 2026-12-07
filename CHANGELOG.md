@@ -5,6 +5,23 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya
+
+Yangi:
+- Konfigurasiya testlari (B78): `irmoq test -schema <papka> [-run regexp] [-format pretty|tap|junit] [-out fayl]`.
+  Test - `tests/<nom>.tengo`, har biri yangi vaqtinçalik bazada; yordamçilar dasturning haqiqiy APIʼsini çaqiradi
+  (`catalogs.X.create`, `documents.X.create/post/unpost`, `registers.X.balance`, `reports.X.run`, `query`,
+  `users.add` + `login`/`logout` - rol va qator çeklovlari, `clock.set`), tekşiruvlar `assert.*`,
+  `assert.role_can/role_cannot`. Xato bölsa buyruq 1 kodi bilan tugaydi; `irmoq pack` testlarni qöşmaydi.
+  Röyxat: `docs/config_tests.md`.
+- Foydalanuvçi qöllanmasi (B80): `help/index.<til>.md` va `help/<guruh>/<Obyekt>.<til>.md` (Markdown, 4 til).
+  Formalar va röyxatlar sarlavhasida "?" tugmasi, "Справка" sahifasi (mundarija va obyektlar), obyekt yordami
+  faqat şu obyektni köra oladiganlarga. Konfiguratorda obyekt oynasidagi "Справка" vkladkasi va "Общие" oynasida
+  umumiy qöllanma; faqat matn özgarganda ham "▶" uni darhol qöllaydi (baza tegilmaydi). Yordam fayllari sxema
+  versiyasiga kirmaydi, xatosi dasturni töxtatmaydi (administratorga ogohlantiriş).
+- Savdo: testlar (`tests/fifo_sale.tengo`, `tests/roles.tengo`) va qöllanma (umumiy, Tovar sotuvi, Tovar kirimi,
+  Tovarlar - 4 tilda).
+
 ## 0.25.0 (2026-12-07)
 
 Yangi:

@@ -1018,6 +1018,8 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	}
 
 	reg.Version = hex.EncodeToString(hash.Sum(nil))[:32]
+	// Foydalanuvchi qo'llanmasi (B80) - versiyaga kirmaydi, xatosi faqat ogohlantirish.
+	reg.Help, reg.HelpWarnings = collectHelp(fsys, root, reg)
 	return reg, nil
 }
 

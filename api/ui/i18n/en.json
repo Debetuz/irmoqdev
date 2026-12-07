@@ -726,6 +726,14 @@
   "lock.date": "Locked through",
   "lock.hint": "Documents dated on or before this date cannot be posted, unposted or marked for deletion. Leave empty to remove the lock.",
   "err.period_locked": "The period is closed",
+  "nav.help": "Help",
+  "help.title": "Help",
+  "help.button_hint": "Help for this page",
+  "help.open_full": "Open in help",
+  "help.contents": "Contents",
+  "help.objects": "Help on objects",
+  "help.warnings": "Help file problems (visible to administrators)",
+  "help.none": "This configuration has no help yet.",
   "nav.backups": "Backups",
   "nav.trash": "Marked for deletion",
   "whatsnew.title": "What's new in {version}",
@@ -1321,5 +1329,9 @@
   "outbox.col_status": "Status",
   "outbox.col_attempts": "Attempts",
   "outbox.col_next": "Next / sent",
-  "outbox.col_error": "Result"
+  "outbox.col_error": "Result",
+  "cfg.ow_help": "Help",
+  "cfg.help_hint": "Help text for users (Markdown: # heading, - list, **bold**, `code`). Opens with the \"?\" button in the object form. Takes effect after ▶.",
+  "cfg.help_placeholder": "Empty - no help in this language",
+  "cfg.help_index_title": "General help (user guide)"
 }

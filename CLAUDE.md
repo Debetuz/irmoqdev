@@ -4791,3 +4791,16 @@ oçiş, integrity, har jadval, foreign_key_check, CheckTotals); faqat ötgan nus
 bitta PUT <= 5 GB, SDK yöq). S3 sozlamasi `irmoq_settings.backup_s3`, maxfiy kalit API'da qaytmaydi.
 Hali yöq: kanallar (stable/build) alohida, multipart S3 yuklaş (5 GB dan katta), S3 dan tiklaş, PostgreSQL
 nusxasini haqiqiy tiklab tekşiriş (hozir `pg_restore --list`), yangilanişlar serveri (kanal JSON'i qölda joylanadi).
+
+## Konfigurasiya testlari (B78) va qöllanma (B80) QURILDI (2026-12-07)
+
+`irmoq test` (`internal/conftest`, `cmd/irmoq/test.go`): har `tests/*.tengo` yangi vaqtinçalik SQLite bazada
+(GenerateDDL, seed, ConfigureTotals), jarayon içidagi `api.Server` + `httptest`; yordamçilar HAQIQIY HTTP APIʼni
+çaqiradi (rol va RLS foydalanuvçidagidek). Yordamçi xatosi Tengo `error` (test töxtamaydi, `assert.fails`).
+`assert.equal` decimal sifatida soliştiradi. `businesslogic.NewScript` - skript globallari (decimal va h.k.)
+uçun eksport. Testlar sxema versiyasiga kirmaydi, `irmoq pack` ularni olmaydi. Qöllanma: `metadata/help.go`
+(`reg.Help`, `HelpWarnings` - xato emas, ogohlantiriş), `api/help.go` (`/api/v1/help`, obyekt yordami ruxsat
+böyiça, umumiy qöllanma oçiq), `api/configurator_help.go`; Konfigurator "▶" faqat yordam özgarganda ham
+reyestrni almaştiradi (`help_only`). UI: "?" (`attachHelp`), `#/help`, Markdown `mdNodes` (innerHTML yöq).
+Hujjat: `docs/config_tests.md`; AGENTS.md 45/46. Hali yöq: testlarni PostgreSQL bazada işlatiş, test qamrovi
+hisoboti, Konfiguratordan testlarni işga tuşiriş, yordam matnida rasm.

@@ -1,0 +1,31 @@
+// Tovar kirimi va sotuvi: ombordagi qoldiq FIFO bo'yicha kamayadi, qoldiqdan ortiq sotib bo'lmaydi.
+// Ishga tushirish: irmoq test -schema configs/savdo -run fifo
+unit := catalogs.Units.create({title: "dona"})
+item := catalogs.Items.create({title: "Choynak", sku: "T-1", unit: unit})
+wh := catalogs.Warehouses.create({title: "Asosiy ombor"})
+supplier := catalogs.Counterparties.create({title: "Ta'minotchi MChJ"})
+customer := catalogs.Counterparties.create({title: "Xaridor"})
+assert.ok(item, "tovar yaratildi")
+
+p1 := documents.Purchase.create({supplier: supplier, warehouse: wh}, {rows: [{item: item, quantity: "10", price: "100", amount: "1000"}]})
+assert.ok(documents.Purchase.post(p1, "2026-03-01T09:00:00Z"), "1-kirim o'tkazildi")
+p2 := documents.Purchase.create({supplier: supplier, warehouse: wh}, {rows: [{item: item, quantity: "5", price: "120", amount: "600"}]})
+assert.ok(documents.Purchase.post(p2, "2026-03-02T09:00:00Z"), "2-kirim o'tkazildi")
+assert.equal(registers.Stock.balance({item: item, warehouse: wh}).quantity, "15", "kirimdan keyin qoldiq 15")
+
+s1 := documents.Sale.create({customer: customer, warehouse: wh}, {rows: [{item: item, quantity: "12", price: "150", amount: "1800"}]})
+assert.ok(documents.Sale.post(s1, "2026-03-03T10:00:00Z"), "sotuv o'tkazildi")
+assert.equal(registers.Stock.balance({item: item, warehouse: wh}).quantity, "3", "sotuvdan keyin qoldiq 3")
+
+// FIFO: 10 x 100 + 2 x 120 = 1240 tannarx, foyda 1800 - 1240 = 560.
+rows := query("SELECT SUM(g.cost) AS cost, SUM(g.revenue) AS revenue FROM Register.GrossProfit AS g")
+assert.equal(rows[0].cost, "1240", "FIFO tannarxi")
+assert.equal(rows[0].revenue, "1800", "tushum")
+
+s2 := documents.Sale.create({customer: customer, warehouse: wh}, {rows: [{item: item, quantity: "4", price: "150", amount: "600"}]})
+assert.fails(documents.Sale.post(s2, "2026-03-04T10:00:00Z"), "yetarli emas", "qoldiqdan ortiq sotib bo'lmaydi")
+assert.equal(registers.Stock.balance({item: item, warehouse: wh}).quantity, "3", "rad etilgan sotuv qoldiqni o'zgartirmadi")
+
+// Bekor qilingan sotuv qoldiqni qaytaradi.
+assert.ok(documents.Sale.unpost(s1), "sotuv bekor qilindi")
+assert.equal(registers.Stock.balance({item: item, warehouse: wh}).quantity, "15", "bekor qilingach qoldiq 15")

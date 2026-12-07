@@ -6948,6 +6948,7 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
   if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
   if (me.admin) out.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
+  if (state.meta.help_index || (state.meta.help || []).length) out.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
   if (me.admin && state.meta.scheduled_jobs) out.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
   if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
@@ -7194,6 +7195,7 @@ function buildNav() {
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
     if (me.admin) links.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
+    if (state.meta.help_index || (state.meta.help || []).length) links.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
     if (me.admin && state.meta.scheduled_jobs) links.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
     if (me.auth_enabled) links.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
@@ -7726,6 +7728,163 @@ function pageTabsFor(kind, view) {
   return pageTabsBar(rememberPageTab(hash, pageTabLabel(hash, view)), hash);
 }
 
+// ---------------------------------------------------------------------------
+// Foydalanuvchi qo'llanmasi (B80, 2026-12-07): sxemadagi `help/` Markdown matnlari. Markdown HTMLsiz chiziladi -
+// faqat DOM tugunlari va textContent (sarlavha, xatboshi, ro'yxat, iqtibos, kod, jadval, qalin/kursiv,
+// havola: http(s), mailto va ilova ichidagi "#/..."); matndagi HTML teglar oddiy matn bo'lib qoladi.
+
+const HELP_GROUPS = { catalog: "catalogs", document: "documents", register: "registers", info: "info_registers",
+  ledger: "accounting_registers", report: "reports", dashboard: "dashboards", processor: "processors", task: "tasks", journal: "journals" };
+
+function mdInline(text) {
+  const out = [];
+  const re = /(\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\s][^*]*)\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\))/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[2] !== undefined || m[3] !== undefined) out.push(h("strong", null, m[2] ?? m[3]));
+    else if (m[4] !== undefined) out.push(h("em", null, m[4]));
+    else if (m[5] !== undefined) out.push(h("code", null, m[5]));
+    else {
+      const href = m[7];
+      if (/^(https?:|mailto:)/i.test(href)) out.push(h("a", { href, target: "_blank", rel: "noopener noreferrer" }, m[6]));
+      else if (href.startsWith("#/")) out.push(h("a", { href }, m[6]));
+      else out.push(m[6]);
+    }
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function mdNodes(src) {
+  const lines = String(src || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let i = 0;
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const cells = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    if (line.startsWith("```")) {
+      const code = [];
+      i++;
+      while (i < lines.length && !lines[i].startsWith("```")) code.push(lines[i++]);
+      i++;
+      out.push(h("pre", { class: "md-code" }, code.join("\n")));
+      continue;
+    }
+    const hm = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (hm) { out.push(h("h" + Math.min(hm[1].length + 1, 5), null, mdInline(hm[2]))); i++; continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push(h("hr")); i++; continue; }
+    if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const head = cells(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim()) rows.push(cells(lines[i++]));
+      out.push(h("table", { class: "grid md-table" }, h("thead", null, h("tr", null, head.map((c) => h("th", null, mdInline(c))))),
+        h("tbody", null, rows.map((r) => h("tr", null, r.map((c) => h("td", null, mdInline(c))))))));
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      const q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
+      out.push(h("blockquote", { class: "md-quote" }, mdNodes(q.join("\n"))));
+      continue;
+    }
+    const lm = /^\s*([-*+]|\d+[.)])\s+/.exec(line);
+    if (lm) {
+      const ordered = /\d/.test(lm[1]);
+      const items = [];
+      while (i < lines.length) {
+        const m = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
+        if (!m || /\d/.test(m[1]) !== ordered) break;
+        items.push(h("li", null, mdInline(m[2])));
+        i++;
+      }
+      out.push(h(ordered ? "ol" : "ul", null, items));
+      continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|```|\s*>|\s*([-*+]|\d+[.)])\s+)/.test(lines[i])) para.push(lines[i++].trim());
+    if (!para.length) { para.push(line.trim()); i++; }
+    out.push(h("p", null, mdInline(para.join(" "))));
+  }
+  return out;
+}
+
+function metaOrNull(group, name) {
+  return (state.meta[group] || []).find((x) => x.name === name) || null;
+}
+
+async function fetchHelp(key) {
+  const path = key === "index" ? "/api/v1/help/index" : `/api/v1/help/${key.split("/").map(encodeURIComponent).join("/")}`;
+  return api("GET", `${path}?lang=${encodeURIComponent(i18n.lang || "")}`);
+}
+
+// helpKeyFor - joriy sahifa uchun yordam kaliti ("documents/Sale") yoki null.
+function helpKeyFor(kind, name) {
+  const g = HELP_GROUPS[kind];
+  if (!g || !name) return null;
+  const key = `${g}/${name}`;
+  return (state.meta.help || []).includes(key) ? key : null;
+}
+
+async function showHelpDialog(key) {
+  const d = await fetchHelp(key);
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const open = h("a", { href: `#/help/${key}`, class: "btn", onclick: () => close() }, t("help.open_full"));
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list help-dialog" },
+      h("div", { class: "card-head" }, h("h2", null, t("help.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+      h("div", { class: "md" }, mdNodes(d.text)),
+      h("div", { class: "form-actions" }, open)));
+  document.addEventListener("keydown", onKey);
+  document.body.append(overlay);
+}
+
+// attachHelp - sahifa sarlavhasiga "?" tugmasi (shu obyekt uchun yordam matni bo'lsa).
+function attachHelp(kind, name) {
+  const key = helpKeyFor(kind, name);
+  if (!key) return;
+  const actions = $main.querySelector(".page-head .actions");
+  if (!actions || actions.querySelector(".help-btn")) return;
+  actions.append(h("button", { type: "button", class: "btn help-btn", title: t("help.button_hint"), onclick: () => showHelpDialog(key).catch((err) => toast(err.message, "err")) }, "?"));
+}
+
+// helpView - "Система -> Справка": umumiy qo'llanma va obyektlar ro'yxati; `#/help/<guruh>/<Obyekt>` - bitta obyekt.
+async function helpView(group, name) {
+  if (group && name) {
+    const key = `${group}/${name}`;
+    const d = await fetchHelp(key);
+    const meta = { catalogs: "catalogs", documents: "documents", registers: "registers", info_registers: "info_registers",
+      accounting_registers: "ledgers", reports: "reports", dashboards: "dashboards", processors: "processors", tasks: "tasks", journals: "journals" }[group];
+    const obj = meta ? metaOrNull(meta, name) : null;
+    return h("div", null, pageHead(obj ? lbl(obj) : name, t("help.title"), h("a", { href: "#/help", class: "btn" }, t("help.contents"))),
+      h("section", { class: "card md" }, mdNodes(d.text)));
+  }
+  const list = await api("GET", "/api/v1/help");
+  const parts = [];
+  if ((list.index || []).length) {
+    const d = await fetchHelp("index");
+    parts.push(h("section", { class: "card md" }, mdNodes(d.text)));
+  }
+  if ((list.objects || []).length) {
+    const metaGroup = { accounting_registers: "ledgers" };
+    parts.push(h("section", { class: "card" }, h("h2", null, t("help.objects")),
+      h("ul", { class: "help-list" }, list.objects.map((o) => {
+        const obj = metaOrNull(metaGroup[o.group] || o.group, o.name);
+        return h("li", null, h("a", { href: `#/help/${o.group}/${encodeURIComponent(o.name)}` }, obj ? lbl(obj) : o.name));
+      }))));
+  }
+  if ((list.warnings || []).length) {
+    parts.push(h("section", { class: "card" }, h("h2", null, t("help.warnings")), h("ul", null, list.warnings.map((w) => h("li", { class: "muted small" }, w)))));
+  }
+  if (!parts.length) parts.push(h("section", { class: "card" }, h("p", { class: "muted" }, t("help.none"))));
+  return h("div", null, pageHead(t("nav.help"), t("const.kicker")), ...parts);
+}
+
 async function render() {
   const seq = ++state.renderSeq;
   const [kind, name, id, extra] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
@@ -7767,6 +7926,7 @@ async function render() {
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "update": view = await updateView(); break;
+      case "help": view = await helpView(name, id); break;
       case "trash": view = await trashView(); break;
       case "jobs": view = await jobsView(name); break;
       case "bugreport": view = await bugReportView(); break;
@@ -7789,6 +7949,7 @@ async function render() {
   const activeTab = document.querySelector("#ptabs .ptab.active");
   if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "nearest" }); // tor ekranda faol forma ko'rinsin
   $main.replaceChildren(view);
+  if (!failed) attachHelp(kind, name); // B80: "?" - shu obyekt uchun yordam
   // Formalar (hujjat, ma'lumotnoma elementi, topshiriq) — saqlanmagan o'zgarishlarni kuzatish (2026-12-01).
   if (id && (kind === "document" || kind === "catalog" || kind === "task")) watchDirty($main);
   else dirtyGuard = null;
@@ -7828,6 +7989,7 @@ function searchMenuEntries() {
   sys(!!me.admin, "repost", "nav.repost");
   sys(!!me.admin, "backups", "nav.backups");
   sys(!!me.admin, "update", "nav.update");
+  sys(!!state.meta.help_index || (state.meta.help || []).length > 0, "help", "nav.help");
   sys(!!me.admin, "trash", "nav.trash");
   sys(!!me.admin && !!state.meta.scheduled_jobs, "jobs", "nav.jobs");
   sys(true, "bugreport", "nav.report");

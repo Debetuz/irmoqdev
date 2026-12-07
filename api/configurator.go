@@ -339,11 +339,11 @@ func resolveSchemaFile(rawPath string) (string, error) {
 	if path.IsAbs(clean) || filepath.IsAbs(rawPath) || clean == ".." || strings.HasPrefix(clean, "../") || strings.Contains(clean, ":") {
 		return "", fmt.Errorf("noto'g'ri fayl yo'li: %q", rawPath)
 	}
-	// Faqat .yaml/.yml/.tengo — boshqa (masalan .exe, .db) fayllarni
+	// Faqat .yaml/.yml/.tengo va .md (yordam matni, B80) — boshqa (masalan .exe, .db) fayllarni
 	// konfigurator orqali o'qib/yozib bo'lmaydi.
 	ext := strings.ToLower(path.Ext(clean))
-	if ext != ".yaml" && ext != ".yml" && ext != ".tengo" {
-		return "", fmt.Errorf("faqat .yaml/.yml/.tengo fayllar ochiladi: %q", rawPath)
+	if ext != ".yaml" && ext != ".yml" && ext != ".tengo" && ext != ".md" {
+		return "", fmt.Errorf("faqat .yaml/.yml/.tengo/.md fayllar ochiladi: %q", rawPath)
 	}
 	return clean, nil
 }
