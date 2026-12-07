@@ -98,6 +98,8 @@ type AppDef struct {
 	OneCSources []OneCSourceDef
 	// OutboxEndpoints - tashqi tizimlarga xabar navbati manzillari (2026-12-07, metadata/outbox.go): faqat nom.
 	OutboxEndpoints []OutboxEndpointDef
+	// Update - dasturni o'zidan yangilash (2026-12-07, B74; appupdate.go); nil - sozlanmagan.
+	Update *AppUpdateDef
 }
 
 // AppMigrationDef — `app.yaml` dagi `migrations: [{version: "2.0.0", script: migrations/2_0_0.tengo}]`.
@@ -159,6 +161,7 @@ type rawApp struct {
 	UI                 *rawAppUI           `yaml:"ui"`
 	OneCSources        []rawOneCSource     `yaml:"onec_sources"`
 	OutboxEndpoints    []rawOutboxEndpoint `yaml:"outbox_endpoints"`
+	Update             *rawAppUpdate       `yaml:"update"`
 }
 
 // parseAppBackup — `backup:` bo'limi: every — Go davomiylik (masalan 24h, 6h, 30m), kamida 10m;

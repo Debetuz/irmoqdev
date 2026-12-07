@@ -201,6 +201,89 @@ function baseForm() {
   return form;
 }
 
+// Platformani yangilash (B74): bo'lim bir marta quriladi va har 5 soniyalik yangilanishda saqlanadi
+// (tanlangan fayllar yo'qolmasin). Server Host bermasa (masalan sinov rejimi) bo'lim ko'rinmaydi.
+let updateSection = null;
+
+function setAuthHeaders(headers) {
+  const token = localStorage.getItem("launcher_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  return headers;
+}
+
+async function buildUpdateSection() {
+  const st = await api("GET", "/api/platform-update");
+  if (!st.available) return null;
+  const sec = h("section", { class: "card" });
+  const msg = h("div");
+  const say = (text, cls) => msg.replaceChildren(h("div", { class: "alert" + (cls ? " " + cls : "") }, text));
+  const run = async (btn, fn) => {
+    btn.disabled = true;
+    try { await fn(); } catch (err) { say(err.message); } finally { btn.disabled = false; }
+  };
+  const restarting = (r) => {
+    say(t("upd.restarting", { version: r.installed }), "ok");
+    let n = 0;
+    const tick = async () => {
+      n++;
+      try { const resp = await fetch("/ui/app.js", { cache: "no-store" }); if (resp.ok && n > 2) { location.reload(); return; } } catch { /* hali yo'q */ }
+      if (n < 120) setTimeout(tick, 1500);
+    };
+    setTimeout(tick, 2000);
+  };
+  const info = st.info;
+  const url = h("input", { type: "text", placeholder: "https://.../irmoq.update.json", value: info.url || "" });
+  const saveUrl = h("button", { type: "button", class: "btn" }, t("upd.save_url"));
+  const check = h("button", { type: "button", class: "btn" }, t("upd.check"));
+  const install = h("button", { type: "button", class: "btn primary", hidden: true }, t("upd.install"));
+  const found = h("span", { class: "muted" });
+  saveUrl.addEventListener("click", () => run(saveUrl, async () => {
+    await api("PUT", "/api/platform-update/settings", { url: url.value.trim() });
+    say(t("upd.saved"), "ok");
+  }));
+  check.addEventListener("click", () => run(check, async () => {
+    const r = await api("POST", "/api/platform-update/check");
+    found.textContent = r.newer ? t("upd.newer", { version: r.manifest.version }) : t("upd.latest", { version: r.manifest.version });
+    install.hidden = !r.newer;
+  }));
+  install.addEventListener("click", () => run(install, async () => {
+    if (!confirm(t("upd.confirm"))) return;
+    restarting(await api("POST", "/api/platform-update/install"));
+  }));
+  const exeInp = h("input", { type: "file", accept: ".exe" });
+  const manInp = h("input", { type: "file", accept: ".json" });
+  const up = h("button", { type: "button", class: "btn primary" }, t("upd.upload"));
+  up.addEventListener("click", () => run(up, async () => {
+    const f = exeInp.files && exeInp.files[0];
+    const m = manInp.files && manInp.files[0];
+    if (!f || !m) throw new Error(t("upd.need_both"));
+    if (!confirm(t("upd.confirm"))) return;
+    const fd = new FormData();
+    fd.append("manifest", m, m.name);
+    fd.append("file", f, f.name);
+    const resp = await fetch("/api/platform-update/upload", { method: "POST", body: fd, headers: setAuthHeaders({}) });
+    const text = await resp.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch { data = null; }
+    if (!resp.ok) throw new Error((data && data.error) || `HTTP ${resp.status}`);
+    restarting(data);
+  }));
+  sec.append(
+    h("div", { class: "head" }, t("upd.title")),
+    h("div", { class: "body" },
+      msg,
+      h("p", { class: "muted" }, t("upd.current", { version: info.version, file: info.exe }), info.last ? h("br") : null, info.last || null),
+      info.disabled ? h("div", { class: "alert" }, info.disabled) : null,
+      h("p", { class: "muted" }, t("upd.busy_hint")),
+      h("div", { class: "formgrid" },
+        h("label", null, t("upd.channel")), h("div", { class: "actions" }, url, saveUrl),
+        h("span", null), h("div", { class: "actions" }, check, install, found),
+        h("label", null, t("upd.exe_file")), exeInp,
+        h("label", null, t("upd.manifest_file")), manInp,
+        h("span", null), h("div", { class: "actions" }, up))));
+  return sec;
+}
+
 async function render() {
   const bases = await api("GET", "/api/bases");
   const table = bases.length
@@ -227,9 +310,11 @@ async function render() {
       authBtn
   );
 
+  if (updateSection === null) updateSection = await buildUpdateSection().catch(() => false) || false;
   $main.replaceChildren(
     h("section", { class: "card" }, topBar, h("div", { class: "body" }, table)),
-    h("section", { class: "card" }, h("div", { class: "head" }, editingBase ? t("section.edit") : t("section.add")), h("div", { class: "body" }, baseForm())));
+    h("section", { class: "card" }, h("div", { class: "head" }, editingBase ? t("section.edit") : t("section.add")), h("div", { class: "body" }, baseForm())),
+    updateSection || "");
 }
 
 initI18n().then(() => render()).catch(showError);

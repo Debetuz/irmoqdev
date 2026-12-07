@@ -16,6 +16,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
+
+	"github.com/Debetuz/irmoqdev/internal/selfupdate"
+	"github.com/Debetuz/irmoqdev/version"
 
 	"github.com/Debetuz/irmoqdev/launcher"
 	"github.com/gogpu/systray"
@@ -45,6 +49,26 @@ func Main(args []string, apiExe string, apiArgs []string) int {
 	mgr := launcher.NewManager()
 	mgr.IrmoqAPIPath, mgr.IrmoqAPIArgs = apiExe, apiArgs
 	srv := launcher.NewServer(store, mgr)
+	// Platformani yangilash (B74): Launcher faylini imzolangan yangisiga almashtirib qayta ishga tushadi.
+	if exe, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = r
+		}
+		srv.UpdateSettings = launcher.UpdateSettingsPath(path)
+		srv.Platform = &selfupdate.Host{
+			Cur:    selfupdate.Current{Exe: exe, Product: selfupdate.PlatformProduct, Version: version.Version, Platform: version.Version, Keys: selfupdate.TrustedKeys()},
+			URL:    launcher.LoadUpdateURL(srv.UpdateSettings),
+			Args:   args,
+			Health: "http://" + *addr + "/",
+			Busy: func() string {
+				if n := mgr.RunningCount(); n > 0 {
+					return fmt.Sprintf("avval ishlab turgan bazalarni to'xtating (%d ta) - ular shu dastur faylidan ishga tushgan", n)
+				}
+				return ""
+			},
+			Exit: func() { os.Exit(0) },
+		}
+	}
 
 	go func() {
 		log.Printf("IRMOQ Launcher: http://%s/ (ro'yxat: %s)", *addr, path)

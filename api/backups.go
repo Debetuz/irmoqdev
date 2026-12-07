@@ -24,7 +24,9 @@ func (s *Server) handleBackupsGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"configured": true, "dir": st.Dir, "every": st.Every, "keep_last": st.KeepLast,
-		"last_at": st.LastAt, "last_error": st.LastError, "last_file": st.LastFile, "next_at": st.NextAt, "files": st.Files})
+		"last_at": st.LastAt, "last_error": st.LastError, "last_file": st.LastFile, "next_at": st.NextAt, "files": st.Files,
+		"verify_enabled": st.VerifyEnabled, "verified_at": st.VerifiedAt, "verified": st.Verified, "verify_error": st.VerifyError,
+		"uploaded_at": st.UploadedAt, "uploaded": st.Uploaded, "upload_error": st.UploadError})
 }
 
 func (s *Server) handleBackupsPost(w http.ResponseWriter, r *http.Request) {

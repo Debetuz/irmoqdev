@@ -562,3 +562,8 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     `{{if ...}}`, `{{with ...}}`. Qiymatlar tayyor matn (son, sana, havola nomi) va avtomatik ekranlanadi. `<script>` işlamaydi
     (sahifa skriptsiz körsatiladi), faqat `<style>` va oddiy HTML. Namunalar - `documents/sale.yaml` (InvoiceHTML, Summary),
     `catalogs/items.yaml` (Card).
+29. **Dasturni özidan yangilaş (IRMOQ 0.25).** Qadoqlangan dastur (`irmoq pack`) özini yangilay olişi uçun
+    `app.yaml` ga `update: {product: savdo}` (kiçik lotin harf, raqam, `-`, `_`) qöşiladi; ixtiyoriy `url:` -
+    imzolangan tavsif manzili, `public_keys:` - öz imzo kalitingiz (base64). Yangi reliz `irmoq sign -key <kalit>
+    <Dastur>.exe` bilan imzolanadi (yonida `<Dastur>.exe.update.json`); foydalanuvçi uni "Система -> Обновление
+    программы" sahifasida tanlaydi. Maxfiy kalitni repozitoriyga qöymang.

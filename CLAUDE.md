@@ -4775,3 +4775,19 @@ brauzerda ikki baza bilan sinxronlash tasdiqlandi.
 SQLite -> PostgreSQL ko'chirishda jurnal ko'chmaydi (jurnal qayta boshlanganini aniqlaydi va to'liq yuborishni so'raydi);
 filtrlangan almashuv (masalan faqat bitta omborning hujjatlari); Konfigurator daraxtida exchange_plan; avtomatik
 (reglament) sinxronlash; mobil ilovaning o'zi (API tayyor).
+
+## Özidan yangilaş (B74 / B50e) va zaxirani tekşiriş, S3 (B77) - IRMOQ 0.25.0 (2026-12-07)
+
+Qarorlar (savolsiz, eng kiçik qaytariladigan): yangi fayl faqat ed25519 imzoli tavsif bilan (`internal/selfupdate`,
+`<fayl>.update.json`: mahsulot, versiya, platforma, hajm, SHA-256; `url` va imzo imzolanmaydi); işonçli kalitlar -
+`selfupdate.PlatformKeys` (platforma kaliti, belgisi 21ac6c4d6850) + `app.yaml update.public_keys`. Maxfiy kalit
+repozitoriydan taşqarida (`E:\IRMOQ\keys`, `IRMOQ_SIGN_KEY`); yöqolsa, örnatilgan dasturlar yangi kalit
+bilan imzolangan relizni qabul qilmaydi (faylni qölda almaştiriş kerak) - kalit zaxirasi şart. Almaştiriş: ishlayotgan
+exe `.old` ga, yangisi örniga; eski nusxa `IRMOQ_UPDATE_WATCH` bilan nazoratçi bölib işga tuşadi, yangisini kutadi
+(`/healthz`, 90 s), javob bölmasa yangisini `.failed` ga surib eskisini qaytaradi. Windows xizmati rejimida va
+`irmoq run` da özidan yangilaş öçiq (Launcher yoki oflayn). Qadoqlangan dastur uçun `app.yaml update.product` şart
+(Savdo 1.2.0 da `savdo`). Zaxira: har avtomatik nusxadan keyin `sqlite.VerifyRestore` (vaqtinçalik papkaga tiklab
+oçiş, integrity, har jadval, foreign_key_check, CheckTotals); faqat ötgan nusxa S3 ga (`internal/s3put`, SigV4,
+bitta PUT <= 5 GB, SDK yöq). S3 sozlamasi `irmoq_settings.backup_s3`, maxfiy kalit API'da qaytmaydi.
+Hali yöq: kanallar (stable/build) alohida, multipart S3 yuklaş (5 GB dan katta), S3 dan tiklaş, PostgreSQL
+nusxasini haqiqiy tiklab tekşiriş (hozir `pg_restore --list`), yangilanişlar serveri (kanal JSON'i qölda joylanadi).

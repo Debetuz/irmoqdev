@@ -64,29 +64,39 @@ func readTrailer(f io.ReaderAt, size int64) (zipOff, zipLen int64, flags uint64,
 	return zipOff, zipLen, flags, true, nil
 }
 
+// MaxConfig - qadoqdagi konfiguratsiya chegarasi (xotiraga o'qiladi).
+const MaxConfig = 256 << 20
+
 // Open - exePath ichidagi konfiguratsiya (fs.FS, zip ildizi = sxema ildizi). Qadoq yo'q bo'lsa ok=false.
-// Qaytgan FS fayl ochiq turganda ishlaydi (dastur tugaguncha) - closer chaqiruvchida.
+// Konfiguratsiya xotiraga o'qiladi va fayl darhol yopiladi: ishlab turgan dastur o'z faylini ochiq ushlab
+// turmasligi kerak, aks holda Windows uni qayta nomlashga yo'l qo'ymaydi va dastur o'zini yangilay olmaydi
+// (B74, 2026-12-07 brauzer sinovida topilgan). closer moslik uchun qoldirilgan (hech narsa qilmaydi).
 func Open(exePath string) (fsys fs.FS, info Info, ok bool, closer io.Closer, err error) {
 	f, err := os.Open(exePath)
 	if err != nil {
 		return nil, Info{}, false, nil, err
 	}
+	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		f.Close()
 		return nil, Info{}, false, nil, err
 	}
 	off, n, flags, ok, err := readTrailer(f, st.Size())
 	if err != nil || !ok {
-		f.Close()
 		return nil, Info{}, false, nil, err
 	}
-	zr, err := zip.NewReader(io.NewSectionReader(f, off, n), n)
+	if n > MaxConfig {
+		return nil, Info{}, false, nil, fmt.Errorf("pack: qadoqdagi konfiguratsiya juda katta (%d bayt)", n)
+	}
+	buf := make([]byte, n)
+	if _, err := f.ReadAt(buf, off); err != nil {
+		return nil, Info{}, false, nil, fmt.Errorf("pack: qadoq o'qilmadi: %w", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf), n)
 	if err != nil {
-		f.Close()
 		return nil, Info{}, false, nil, fmt.Errorf("pack: qadoqdagi zip o'qilmadi: %w", err)
 	}
-	return zr, Info{Size: n, Locked: flags&FlagLocked != 0}, true, f, nil
+	return zr, Info{Size: n, Locked: flags&FlagLocked != 0}, true, io.NopCloser(nil), nil
 }
 
 // baseBytes - dastur fayli qadoqsiz (agar qadoqlangan bo'lsa - qadoq olib tashlanadi).

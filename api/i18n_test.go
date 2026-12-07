@@ -64,7 +64,7 @@ func TestI18n_UzLatnUsesNewAlphabet(t *testing.T) {
 	bad := regexp.MustCompile("(?i)(sh|ch|o'|g'|'|’|ʻ|tsiya|tsion)")
 	for k, v := range loadCore(t, "uz-Latn") {
 		text := placeholderRe.ReplaceAllString(v, "")
-		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "YAML", "", "IRMOQ", "").Replace(text)
+		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "YAML", "", "IRMOQ", "", "Launcher", "").Replace(text)
 		if m := bad.FindString(text); m != "" {
 			t.Errorf("uz-Latn %q eski alifbo izini saqlagan (%q): %s", k, m, v)
 		}
@@ -83,7 +83,7 @@ func TestI18n_UzCyrlHasNoLatinLetters(t *testing.T) {
 			continue
 		}
 		text := placeholderRe.ReplaceAllString(v, "")
-		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "Excel", "", "YAML", "", "IRMOQ", "", "1C", "", "PostgreSQL", "", "SQLite", "", "-transfer-to", "", "DSN", "", "JSON", "", "LIMIT", "", "OpenAPI", "", "API", "", "Bearer", "", "Ctrl+C", "", "Ctrl+V", "", "OData", "", "http://server/Buh", "", "/odata/standard.odata", "", "app.yaml onec_sources", "", "INSERT", "", "UPDATE", "", "DELETE", "", "before_write", "", "HTML", "", "Go ", "").Replace(text)
+		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "Excel", "", "YAML", "", "IRMOQ", "", "1C", "", "PostgreSQL", "", "SQLite", "", "-transfer-to", "", "DSN", "", "JSON", "", "LIMIT", "", "OpenAPI", "", "API", "", "Bearer", "", "Ctrl+C", "", "Ctrl+V", "", "OData", "", "http://server/Buh", "", "/odata/standard.odata", "", "app.yaml onec_sources", "", "INSERT", "", "UPDATE", "", "DELETE", "", "before_write", "", "HTML", "", "Go ", "", "S3", "", "Launcher", "").Replace(text)
 		if strings.HasPrefix(k, "cfg.") { // Konfigurator: kind va sxema kalitlari — o'zgarmas texnik atamalar
 			text = cfgKeepRe.ReplaceAllString(text, "")
 		}

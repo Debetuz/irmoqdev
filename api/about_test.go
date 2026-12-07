@@ -30,7 +30,7 @@ func TestAbout_SavdoBase(t *testing.T) {
 		t.Errorf("about = %v", about)
 	}
 	app, _ := about["app"].(map[string]any)
-	if app["vendor"] != "FINSOFT XK" || app["version"] != "1.1.0" || app["copyright"] == "" {
+	if app["vendor"] != "FINSOFT XK" || app["version"] != "1.2.0" || app["copyright"] == "" {
 		t.Errorf("about.app = %v", app)
 	}
 	if ed, _ := app["edition"].(map[string]any); ed["uz-Latn"] != "Standart" || ed["ru"] != "Стандарт" {

@@ -44,5 +44,21 @@
   "table.backend": "Backend",
   "table.name": "Nomi",
   "table.schema": "Sxema",
-  "table.status": "Holati"
+  "table.status": "Holati",
+  "upd.title": "Platformani yangilaş",
+  "upd.current": "Örnatilgan: {version} versiya ({file}).",
+  "upd.busy_hint": "Yangilaşdan oldin işlab turgan barça bazalarni töxtating: ular şu dastur faylidan işlaydi.",
+  "upd.channel": "Yangilaniş manzili",
+  "upd.save_url": "Saqlaş",
+  "upd.saved": "Saqlandi",
+  "upd.check": "Yangilanişni tekşiriş",
+  "upd.install": "Örnatiş va qayta işga tuşiriş",
+  "upd.newer": "{version} versiyasi mavjud.",
+  "upd.latest": "Oxirgi versiya örnatilgan (manzilda: {version}).",
+  "upd.confirm": "Launcher yangi versiya bilan qayta işga tuşadi. Işga tuşmasa, eskisi avtomatik qaytariladi. Davom etilsinmi?",
+  "upd.restarting": "{version} versiyasi örnatildi, qayta işga tuşmoqda. Sahifa özi yangilanadi.",
+  "upd.exe_file": "Yangi dastur fayli",
+  "upd.manifest_file": "Imzolangan tavsif (.update.json)",
+  "upd.upload": "Fayldan örnatiş",
+  "upd.need_both": "Ikkala faylni tanlang: dastur va uning tavsifi."
 }

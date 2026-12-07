@@ -60,6 +60,7 @@ func MainContext(ctx context.Context, args []string) int {
 	backupKeep := flag.Int("backup-keep", 0, "-backup papkasida eng yangi N nusxani qoldirish (0 — hech narsa o'chirilmaydi)")
 	restoreFrom := flag.String("restore", "", "SQLite zaxira fayldan tiklash (joriy baza .before-restore-... nomiga suriladi); faqat -backend sqlite; ilovani to'xtatib ishlating; bajarilgach dastur to'xtaydi")
 	showVersion := flag.Bool("version", false, "IRMOQ platforma versiyasini chiqarib, to'xtaydi")
+	backupVerify := flag.String("backup-verify", "", "SQLite zaxira nusxani vaqtinchalik joyga tiklab tekshiradi (butunlik, jadvallar, tashqi kalitlar, -schema berilsa jamlanmalar) va to'xtaydi")
 	if err := flag.Parse(args); err != nil {
 		return 2
 	}
@@ -68,6 +69,23 @@ func MainContext(ctx context.Context, args []string) int {
 		return 0
 	}
 
+	if *backupVerify != "" {
+		var reg *metadata.SchemaRegistry
+		if *schemaDir != "" {
+			r, err := metadata.LoadDir(*schemaDir)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "XATO: sxema: %v\n", err)
+				return 1
+			}
+			reg = r
+		}
+		rep, err := sqlite.VerifyRestore(ctx, *backupVerify, reg)
+		fmt.Println(rep.File + ": " + rep.Summary())
+		if err != nil {
+			return 1
+		}
+		return 0
+	}
 	if *backupTo != "" || *restoreFrom != "" {
 		if err := backupCommand(*backend, *dsn, *backupTo, *backupKeep, *restoreFrom); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
@@ -226,6 +244,7 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		} else {
 			srv.Backups = autobackup.ForPostgres(dsn, reg.App.Backup)
 		}
+		srv.WireBackupChecks() // B77: tiklash tekshiruvi va S3
 		srv.Backups.Start(ctx, time.Minute)
 		log.Printf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, srv.Backups.Dir, reg.App.Backup.KeepLast)
 	}

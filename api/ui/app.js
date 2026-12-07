@@ -3366,13 +3366,165 @@ async function backupsView() {
     [t("backup.last"), st.last_at && !st.last_at.startsWith("0001") ? localTime(st.last_at) + (st.last_error ? " — " + st.last_error : "") : "—"],
     [t("backup.next"), st.next_at && !st.next_at.startsWith("0001") ? localTime(st.next_at) : "—"],
   ];
+  // B77: oxirgi tiklash tekshiruvi va S3 ga yuklash natijasi.
+  const when = (at) => (at && !at.startsWith("0001") ? localTime(at) + " — " : "");
+  if (st.verify_enabled) info.push([t("backup.verified"), (st.verify_error ? when(st.verified_at) + t("backup.verify_failed") + ": " + st.verify_error : (st.verified ? when(st.verified_at) + verifyText(st.verified) : "—"))]);
+  if (st.uploaded || st.upload_error) info.push([t("backup.uploaded"), when(st.uploaded_at) + (st.upload_error ? t("backup.upload_failed") + ": " + st.upload_error : st.uploaded)]);
+  const rowSlot = h("div");
+  const fileBtn = (label, fn) => {
+    const b = h("button", { type: "button", class: "btn small" }, label);
+    b.addEventListener("click", () => act(rowSlot, [b], () => fn(b)));
+    return b;
+  };
+  const verify = (f) => fileBtn(t("backup.verify"), async () => {
+    const r = await api("POST", "/api/v1/backups/verify", { file: f.name });
+    const text = r.ok ? (r.report ? verifyText(JSON.stringify(r.report)) : r.summary)
+      : t("backup.verify_failed") + " — " + (r.report && r.report.error ? r.report.error : (r.error || r.summary));
+    rowSlot.replaceChildren(h("div", { class: "alert " + (r.ok ? "ok" : "err") }, f.name + ": " + text));
+  });
+  const upload = (f) => fileBtn(t("backup.upload"), async () => {
+    const r = await api("POST", "/api/v1/backups/upload", { file: f.name });
+    toast(t("backup.uploaded_to", { target: r.uploaded }));
+  });
+  const s3 = await api("GET", "/api/v1/backups/s3").catch(() => ({ configured: false }));
   return h("div", null, head, slot,
     h("section", { class: "card" }, formGrid(info.map(([k, v]) => [k, h("span", null, v)])), h("div", { class: "form-actions" }, now)),
+    rowSlot,
     h("section", { class: "card flush" }, table([
       { label: t("backup.file"), value: (f) => f.name },
       { label: t("backup.size"), num: true, value: (f) => kb(f.size) },
       { label: t("doc.col_created"), value: (f) => localTime(f.modified) },
-    ], st.files, { empty: t("backup.none") })));
+      { label: "", value: (f) => h("span", { class: "row-actions" }, verify(f), s3.configured ? upload(f) : null) },
+    ], st.files, { empty: t("backup.none") })),
+    backupS3Card(s3));
+}
+
+// verifyText - tiklash tekshiruvi hisobotini (server JSON, ixtiyoriy "<fayl>: " bilan) foydalanuvchi tilida.
+function verifyText(s) {
+  let name = "", js = s;
+  const i = s.indexOf(": {");
+  if (i >= 0) { name = s.slice(0, i) + ": "; js = s.slice(i + 2); }
+  try {
+    const r = JSON.parse(js);
+    if (r && typeof r.tables === "number") {
+      return name + t("backup.verify_ok", { tables: r.tables, rows: r.rows, docs: r.documents, moves: r.movements }) + (r.totals_checked ? t("backup.verify_totals") : "");
+    }
+  } catch { /* oddiy matn (masalan PostgreSQL nusxasi) */ }
+  return s;
+}
+
+// B77: S3 (yoki mos ombor) sozlamasi - maxfiy kalit serverdan qaytmaydi; bo'sh qoldirilsa eskisi saqlanadi.
+function backupS3Card(s3) {
+  const slot = h("div");
+  const inp = (name, ph) => h("input", { type: "text", name, value: s3[name] || "", placeholder: ph || "" });
+  const endpoint = inp("endpoint", "https://s3.amazonaws.com");
+  const region = inp("region", "us-east-1");
+  const bucket = inp("bucket");
+  const prefix = inp("prefix", "savdo/");
+  const access = inp("access_key", "${env:IRMOQ_S3_KEY}");
+  const secret = h("input", { type: "password", name: "secret_key", autocomplete: "new-password", placeholder: s3.secret_set ? t("backup.s3_secret_keep") : "" });
+  const pathStyle = h("input", { type: "checkbox", checked: !!s3.path_style });
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  const test = h("button", { type: "button", class: "btn" }, t("backup.s3_test"));
+  const del = h("button", { type: "button", class: "btn danger" }, t("backup.s3_delete"));
+  const all = [save, test, del];
+  save.addEventListener("click", () => act(slot, all, async () => {
+    await api("PUT", "/api/v1/backups/s3", { endpoint: endpoint.value.trim(), region: region.value.trim(), bucket: bucket.value.trim(),
+      prefix: prefix.value.trim(), access_key: access.value.trim(), secret_key: secret.value, path_style: pathStyle.checked });
+    toast(t("common.saved"));
+    render();
+  }));
+  test.addEventListener("click", () => act(slot, all, async () => {
+    const r = await api("POST", "/api/v1/backups/s3/test");
+    slot.replaceChildren(h("div", { class: "alert ok" }, t("backup.s3_test_ok", { object: r.object })));
+  }));
+  del.addEventListener("click", () => act(slot, all, async () => {
+    if (!confirm(t("backup.s3_delete_confirm"))) return;
+    await api("DELETE", "/api/v1/backups/s3");
+    render();
+  }));
+  if (!s3.configured) { test.hidden = true; del.hidden = true; }
+  return h("section", { class: "card" },
+    h("h2", null, t("backup.s3_title")),
+    h("p", { class: "muted small" }, t("backup.s3_hint")),
+    slot,
+    formGrid([
+      ["Endpoint", endpoint], [t("backup.s3_region"), region], ["Bucket", bucket], [t("backup.s3_prefix"), prefix],
+      ["Access key", access], ["Secret key", secret], [t("backup.s3_path_style"), pathStyle],
+    ]),
+    h("div", { class: "form-actions" }, save, test, del));
+}
+
+// B74 / B50e: dasturni o'zidan yangilash - joriy versiya, kanaldan tekshirish va o'rnatish, oflayn fayl bilan.
+async function updateView() {
+  const st = await api("GET", "/api/v1/update");
+  const head = pageHead(t("nav.update"), t("const.kicker"));
+  if (!st.available) return h("div", null, head, h("section", { class: "card" }, h("p", { class: "muted" }, t("update.unavailable"))));
+  const info = st.info;
+  const slot = h("div");
+  const rows = [
+    [t("update.product"), info.product || "—"], [t("update.version"), info.version], [t("update.platform"), info.platform],
+    [t("update.file"), info.exe], [t("update.channel"), info.url || "—"], [t("update.keys"), (info.keys || []).join(", ") || "—"],
+  ];
+  if (info.last) rows.push([t("update.last"), info.last]);
+  const restarting = (r) => {
+    slot.replaceChildren(h("div", { class: "alert ok" }, t("update.restarting", { version: r.installed })));
+    // Yangi nusxa ishga tushgach sahifa qayta yuklanadi.
+    let n = 0;
+    const tick = async () => {
+      n++;
+      try {
+        const resp = await fetch("/healthz", { cache: "no-store" });
+        if (resp.ok && n > 2) { location.reload(); return; }
+      } catch { /* hali ishga tushmagan */ }
+      if (n < 120) setTimeout(tick, 1500);
+    };
+    setTimeout(tick, 2000);
+  };
+  const check = h("button", { type: "button", class: "btn" }, t("update.check"));
+  const install = h("button", { type: "button", class: "btn primary" }, t("update.install"));
+  install.hidden = true;
+  const found = h("div");
+  check.disabled = !info.url || !!info.disabled;
+  check.addEventListener("click", () => act(slot, [check, install], async () => {
+    const r = await api("POST", "/api/v1/update/check");
+    const m = r.manifest;
+    found.replaceChildren(h("p", null, r.newer
+      ? t("update.newer", { version: m.version, platform: m.platform, size: Math.max(1, Math.round(m.size / 1048576)) + " MB" })
+      : t("update.latest", { version: m.version })));
+    install.hidden = !r.newer;
+  }));
+  install.addEventListener("click", () => act(slot, [check, install], async () => {
+    if (!confirm(t("update.confirm"))) return;
+    restarting(await api("POST", "/api/v1/update/install"));
+  }));
+  const exeInp = h("input", { type: "file", accept: ".exe" });
+  const manInp = h("input", { type: "file", accept: ".json" });
+  const up = h("button", { type: "button", class: "btn primary" }, t("update.upload"));
+  up.disabled = !!info.disabled;
+  up.addEventListener("click", () => act(slot, [up], async () => {
+    const f = exeInp.files && exeInp.files[0];
+    const m = manInp.files && manInp.files[0];
+    if (!f || !m) throw new Error(t("update.need_both"));
+    if (!confirm(t("update.confirm"))) return;
+    const fd = new FormData();
+    fd.append("manifest", m, m.name);
+    fd.append("file", f, f.name);
+    const headers = {};
+    const token = localStorage.getItem("irmoq_token");
+    if (token) headers["Authorization"] = "Bearer " + token;
+    const resp = await fetch("/api/v1/update/upload", { method: "POST", body: fd, headers });
+    const text = await resp.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch { data = text; }
+    if (!resp.ok) throw apiError(data, resp.status);
+    restarting(data);
+  }));
+  return h("div", null, head, slot,
+    info.disabled ? h("div", { class: "alert warn" }, info.disabled) : null,
+    h("section", { class: "card" }, formGrid(rows.map(([k, v]) => [k, h("span", null, v)])), found, h("div", { class: "form-actions" }, check, install)),
+    h("section", { class: "card" }, h("h2", null, t("update.offline_title")), h("p", { class: "muted small" }, t("update.offline_hint")),
+      formGrid([[t("update.exe_file"), exeInp], [t("update.manifest_file"), manInp]]), h("div", { class: "form-actions" }, up)));
 }
 
 // Savat (B39, 2026-12-01; 1C "Удаление помеченных объектов"): o'chirishga belgilangan barcha
@@ -6795,6 +6947,7 @@ function systemLinks() {
   if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
   if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
+  if (me.admin) out.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
   if (me.admin && state.meta.scheduled_jobs) out.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
   if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
@@ -7040,6 +7193,7 @@ function buildNav() {
     if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
+    if (me.admin) links.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
     if (me.admin && state.meta.scheduled_jobs) links.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
     if (me.auth_enabled) links.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
@@ -7612,6 +7766,7 @@ async function render() {
       case "outbox": view = await outboxView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
+      case "update": view = await updateView(); break;
       case "trash": view = await trashView(); break;
       case "jobs": view = await jobsView(name); break;
       case "bugreport": view = await bugReportView(); break;
@@ -7672,6 +7827,7 @@ function searchMenuEntries() {
   sys(!!me.admin && (state.meta.onec_sources || []).length > 0, "onec", "nav.onec");
   sys(!!me.admin, "repost", "nav.repost");
   sys(!!me.admin, "backups", "nav.backups");
+  sys(!!me.admin, "update", "nav.update");
   sys(!!me.admin, "trash", "nav.trash");
   sys(!!me.admin && !!state.meta.scheduled_jobs, "jobs", "nav.jobs");
   sys(true, "bugreport", "nav.report");

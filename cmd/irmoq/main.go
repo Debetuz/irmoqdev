@@ -25,6 +25,7 @@ import (
 	"github.com/Debetuz/irmoqdev/internal/launchercmd"
 	"github.com/Debetuz/irmoqdev/internal/mcpserver"
 	"github.com/Debetuz/irmoqdev/internal/pack"
+	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 	"github.com/Debetuz/irmoqdev/internal/winsvc"
 	"github.com/Debetuz/irmoqdev/standalone"
 	"github.com/Debetuz/irmoqdev/version"
@@ -33,6 +34,9 @@ import (
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
+	if ok, code := selfupdate.RunWatchdogIfRequested(); ok { // B74: yangilash nazoratchisi (eski nusxa)
+		return code
+	}
 	self, err := os.Executable()
 	if err == nil {
 		fsys, info, ok, closer, perr := pack.Open(self)
@@ -77,6 +81,12 @@ func run(args []string) int {
 		return launchercmd.Main(args[1:], self, []string{"run"})
 	case "mcp":
 		return mcpCmd(args[1:])
+	case "keygen":
+		return keygenCmd(args[1:])
+	case "sign":
+		return signCmd(args[1:])
+	case "update":
+		return updateCmd(self, args[1:])
 	}
 	if cmd != "" && !strings.HasPrefix(cmd, "-") {
 		fmt.Fprintf(os.Stderr, "noma'lum buyruq %q\n\n", cmd)
@@ -99,6 +109,10 @@ func usage() {
   irmoq service install [-name NOM] -- -schema <papka> -backend sqlite -db <baza.db> -addr 0.0.0.0:8080
   irmoq service start|stop|status|uninstall [-name NOM]
                                  Windows xizmati: kompyuter yoqilganda baza o'zi ishga tushadi (administrator huquqi kerak)
+  irmoq keygen -out <kalit.key>   relizlarni imzolash uchun kalit juftligi (maxfiy kalit faylga, ochiq kalit ekranga)
+  irmoq sign -key <kalit.key> [-version X] [-url U] <fayl.exe>
+                                 <fayl.exe>.update.json - imzolangan yangilanish tavsifi
+  irmoq update <yangi.exe>       shu irmoq faylini yangi versiyaga almashtirish (yonida .update.json; Launcher yopiq bo'lsin)
   irmoq version
 `)
 }

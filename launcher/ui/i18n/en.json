@@ -44,5 +44,21 @@
   "table.backend": "Backend",
   "table.name": "Name",
   "table.schema": "Schema",
-  "table.status": "Status"
+  "table.status": "Status",
+  "upd.title": "Platform update",
+  "upd.current": "Installed: version {version} ({file}).",
+  "upd.busy_hint": "Stop all running bases before updating: they run from the same program file.",
+  "upd.channel": "Update channel",
+  "upd.save_url": "Save",
+  "upd.saved": "Saved",
+  "upd.check": "Check for updates",
+  "upd.install": "Install and restart",
+  "upd.newer": "Version {version} is available.",
+  "upd.latest": "You have the latest version (channel: {version}).",
+  "upd.confirm": "Launcher will restart with the new version. If it does not start, the old version is restored automatically. Continue?",
+  "upd.restarting": "Version {version} is installed, restarting. The page reloads by itself.",
+  "upd.exe_file": "New program file",
+  "upd.manifest_file": "Signed description (.update.json)",
+  "upd.upload": "Install from file",
+  "upd.need_both": "Choose both files: the program and its description."
 }

@@ -52,6 +52,8 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Transactional Outbox, Change Data Capture, Idempotent Receiver, Guaranteed Delivery (ack) | EIP, DDIA | `exchange_plan`: `irmoq_changes` - `storage/changes.go` + backend `logChange` (HistoryDirty, Commit oldidan, PG maslahat qulfi); xabar, tasdiq, `origin`, bir xil mazmunni o'tkazib yuborish - `api/exchange.go` | `storage/sqlite/changes_test.go`, `api/exchange_test.go` (SQLite<->SQLite, SQLite<->PostgreSQL, HTTP sinxronlash, fayl, eski xabar) | 2026-12-07 |
 | Publish-Subscribe Channel, Event Message (post-commit) | EIP | жонли рўйхат: `api/live.go` (`liveHub`, SSE `/api/v1/events`), фақат муваффақиятли ёзувдан кейин; скрипт `notify` - буфер | `api/live_test.go` (SQLite + PostgreSQL, RBAC фильтр, рад этилган амал - ҳодисасиз) | 2026-12-02 |
 | Facade, Query Object (скрипт ёрдамчилари) | PoEAA | умумий ёрдамчилар `businesslogic/stdlib.go` (`newScript`: глобал ва `irmoq` модули), `query.get/rows/find/title/slice_last` - сўров тили устида параметрлар билан (`query_helpers.go`), decimal математика `decimal_math.go` | `businesslogic/stdlib_test.go`, `api/script_query_helpers_test.go` (SQLite + PostgreSQL) | 2026-12-07 |
+| Signed artifact, Rollback (алмаштириш ва қайтариш) | DDIA | `internal/selfupdate` (ed25519 тавсиф, `<exe>.old`, эски нусха назоратчи); `api/update.go`, `launcher/update.go` | `internal/selfupdate/selfupdate_test.go` `TestWatchdog`, `TestSignVerify`; `api/update_test.go` `TestUpdateAPI` | 2026-12 |
+| Backup verification (тиклаб текшириш), Off-site copy | DDIA | `storage/sqlite/verify_restore.go`, `autobackup` (Verify, Upload), `internal/s3put` | `storage/sqlite/verify_restore_test.go`, `api/backups_s3_test.go`, `internal/s3put/s3put_test.go` | 2026-12 |
 
 ## Янги қатор қўшишда
 

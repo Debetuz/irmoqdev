@@ -59,3 +59,23 @@ func ForPostgres(dsn string, def *metadata.BackupDef) *Runner {
 
 // pwdRe — xato matnida DSN paroli chiqib qolmasin (2026-12-01, B7).
 var pwdRe = regexp.MustCompile(`(?i)password=[^\s]+`)
+
+// VerifyPGDump - pg_dump arxivi o'qilishini tekshiradi (`pg_restore --list`): bazaga tiklanmaydi, lekin arxiv
+// tuzilishi va jadvallar ro'yxati to'liq o'qiladi (B77).
+func VerifyPGDump(ctx context.Context, path string) (string, error) {
+	bin, err := exec.LookPath("pg_restore")
+	if err != nil {
+		return "", fmt.Errorf("pg_restore topilmadi (PostgreSQL mijoz dasturlari PATH'da bo'lishi kerak): %w", err)
+	}
+	out, err := exec.CommandContext(ctx, bin, "--list", path).CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("pg_restore: arxiv o'qilmadi: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	n := 0
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.Contains(line, " TABLE DATA ") {
+			n++
+		}
+	}
+	return fmt.Sprintf("arxiv o'qildi: %d jadval ma'lumoti", n), nil
+}

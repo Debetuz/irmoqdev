@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/autobackup"
+	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 	"github.com/Debetuz/irmoqdev/internal/winsvc"
 
 	"github.com/Debetuz/irmoqdev/api"
@@ -75,6 +76,8 @@ type Options struct {
 	// LockedConfig - qulflangan (pullik) nashr (`irmoq pack -lock`, B64): Konfiguratorda asos fayllari
 	// ochilmaydi va o'zgartirilmaydi, faqat yangi obyektlar qo'shiladi.
 	LockedConfig bool
+	// Update - ixtiyoriy: dasturni o'zidan yangilash xizmati (B74); server manzili ma'lum bo'lgach chaqiriladi.
+	Update func(reg *metadata.SchemaRegistry, addr string) *selfupdate.Host
 }
 
 // Run — ilovani ctx bekor qilinguncha ishga tushiradi; bekor qilinganda
@@ -190,6 +193,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup; foydalanuvchilar fayli ham nusxalanadi.
 	if reg.App != nil && reg.App.Backup != nil {
 		apiSrv.Backups = autobackup.ForSQLite(opts.DBPath, reg.App.Backup, backupAuth)
+		apiSrv.WireBackupChecks() // B77: har nusxa tiklab tekshiriladi, sozlangan bo'lsa S3 ga yuklanadi
 		apiSrv.Backups.Start(ctx, time.Minute)
 		logf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, apiSrv.Backups.Dir, reg.App.Backup.KeepLast)
 	}
@@ -202,6 +206,9 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	if n := len(reg.OutboxEndpoints()); n > 0 {
 		apiSrv.StartOutbox(ctx)
 		logf("outbox: %d ta manzil", n)
+	}
+	if opts.Update != nil {
+		apiSrv.Update = opts.Update(reg, ln.Addr().String())
 	}
 	srv := &http.Server{Handler: apiSrv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	srv.RegisterOnShutdown(apiSrv.StopLive) // B72: SSE ulanishlari Shutdown'ni kutib qolmasin
@@ -506,6 +513,9 @@ func Main(embedded fs.FS, dir string) int { return MainPacked(embedded, dir, fal
 // MainPacked — Main, `irmoq pack` qadog'i uchun: locked - qulflangan (pullik) nashr (B64: Konfiguratorda
 // asos fayllari ochilmaydi).
 func MainPacked(embedded fs.FS, dir string, locked bool) int {
+	if ok, code := selfupdate.RunWatchdogIfRequested(); ok { // B74: yangilash nazoratchisi (eski nusxa)
+		return code
+	}
 	schema, err := fs.Sub(embedded, dir)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "XATO: o'rnatilgan sxema ochilmadi: %v\n", err)
@@ -541,6 +551,8 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	backupKeep := flags.Int("backup-keep", 0, "-backup papkasida eng yangi N nusxani qoldirish (0 — hech narsa o'chirilmaydi)")
 	layerExportTo := flags.String("layer-export", "", "Bazadagi konfiguratsiya o'zgarishlarini (qatlam) papkaga chiqaradi va to'xtaydi")
 	layerImportFrom := flags.String("layer-import", "", "Konfiguratsiya o'zgarishlarini (qatlam) papkadan bazaga yuklaydi (avvalgisi almashadi) va to'xtaydi; ilovani to'xtatib ishlating")
+	backupVerify := flags.String("backup-verify", "", "Zaxira nusxani vaqtinchalik joyga tiklab to'liq tekshiradi (butunlik, jadvallar, tashqi kalitlar, jamlanmalar) va to'xtaydi")
+	updateFrom := flags.String("update", "", "Dasturni yangi faylga almashtiradi (yonida <fayl>.update.json - imzolangan tavsif) va to'xtaydi; ilovani to'xtatib ishlating")
 	restoreFrom := flags.String("restore", "", "Zaxira fayldan bazani tiklaydi (joriy baza .before-restore-... nomiga suriladi) va to'xtaydi; ilovani to'xtatib ishlating")
 	if err := flags.Parse(argv); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -558,6 +570,52 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 			addrFlagGiven = true
 		}
 	})
+
+	if *backupVerify != "" {
+		reg, _ := metadata.LoadFS(schema, ".")
+		rep, err := sqlite.VerifyRestore(ctx, *backupVerify, reg)
+		fmt.Println(rep.File + ": " + rep.Summary())
+		if err != nil {
+			showErrorBox("IRMOQ - zaxira tekshiruvi", rep.Summary())
+			pauseOnWindows()
+			return 1
+		}
+		return 0
+	}
+	if *updateFrom != "" {
+		if err := offlineUpdate(schema, *updateFrom); err != nil {
+			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
+			showErrorBox("IRMOQ - yangilanmadi", err.Error())
+			pauseOnWindows()
+			return 1
+		}
+		return 0
+	}
+	updateHost := func(reg *metadata.SchemaRegistry, actual string) *selfupdate.Host {
+		exe, err := selfExe()
+		if err != nil {
+			return nil
+		}
+		h := &selfupdate.Host{Cur: appCurrent(exe, reg), Health: "http://" + loopbackAddr(actual) + "/healthz"}
+		h.Args = append([]string{}, argv...)
+		if !addrFlagGiven {
+			h.Args = append(h.Args, "-addr", actual)
+		}
+		if reg.App != nil && reg.App.Update != nil {
+			h.URL = reg.App.Update.URL
+		}
+		switch {
+		case headless:
+			h.Disabled = "Windows xizmati rejimida dastur o'zini yangilay olmaydi: xizmatni to'xtatib, -update bilan faylni almashtiring"
+		case h.Cur.Product == "":
+			h.Disabled = "konfiguratsiyada yangilash sozlanmagan (app.yaml: update: {product: ...})"
+		}
+		h.Exit = func() {
+			stop()
+			time.AfterFunc(5*time.Second, func() { os.Exit(0) }) // oyna (GUI) ochiq qolmasin
+		}
+		return h
+	}
 
 	if *backupTo != "" || *restoreFrom != "" {
 		if err := backupCommand(ctx, *db, *backupTo, *backupKeep, *restoreFrom); err != nil {
@@ -592,7 +650,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		return 0
 	}
 	if headless || !nativeWindowSupported() {
-		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked}); err != nil {
+		if err := Run(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost}); err != nil {
 			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 			pauseOnWindows()
 			return 1
@@ -616,11 +674,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	// xato aynan "port band" bo'lsa — avtomatik DINAMIK portga (127.0.0.1:0)
 	// o'tiladi (foydalanuvchi -addr bergan bo'lsa, bu hurmat qilinadi —
 	// avtomatik almashtirilmaydi).
-	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked})
+	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost})
 	if readyAddr == "" {
 		err := <-runErrCh
 		if !addrFlagGiven && isAddrInUseErr(err) {
-			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked})
+			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost})
 			if readyAddr == "" {
 				err = <-runErrCh
 			}
@@ -635,7 +693,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 				err = fmt.Errorf("eski faylni zaxiralab bo'lmadi: %w", berr)
 			} else {
 				fmt.Fprintf(os.Stderr, "eski baza zaxiralandi: %s\n", backup)
-				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked})
+				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost})
 				if readyAddr == "" {
 					err = <-runErrCh
 				}

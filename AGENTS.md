@@ -552,6 +552,25 @@ suite without `-race` there and say so in your report.
     submit) and the UI shows it in a sandboxed iframe without
     `allow-scripts`. Do not add template functions that return
     `template.HTML` or otherwise bypass escaping.
+43. **A program replaces itself only with a signed file (2026-12-07).**
+    Self-update (internal/selfupdate) accepts a new exe only with its
+    `<file>.update.json`: an ed25519 signature over product, version,
+    platform, size and SHA-256, made by a trusted key (the platform keys in
+    `selfupdate.PlatformKeys` plus `app.yaml update.public_keys`). The
+    product name must match (`irmoq` for the platform, `update.product` for a
+    packed app), the version must be newer, the GUI/console subsystem must
+    match. The swap keeps `<exe>.old`; the old binary watches the new one and
+    restores itself if it does not answer its health URL. Private keys never
+    enter the repository, logs or responses; `scripts/release.ps1` reads the
+    key from `IRMOQ_SIGN_KEY` or a path outside the repo.
+44. **A backup is trusted only after a restore check (2026-12-07).**
+    `sqlite.VerifyRestore` restores a copy into a temporary folder and opens
+    it as a database: integrity check, IRMOQ meta, every table read,
+    `foreign_key_check`, and the register totals against their movements.
+    Automatic backups run this check after each copy; only a copy that
+    passed goes to S3 (internal/s3put, SigV4 without an SDK). The S3 secret
+    lives in `irmoq_settings` (or `${env:NAME}`) and is never returned by
+    the API.
 
 ## Workflow discipline
 

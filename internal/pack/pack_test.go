@@ -53,6 +53,16 @@ func TestPackOpenUnpack(t *testing.T) {
 			t.Errorf("%s qadoqqa kirmasligi kerak edi", junk)
 		}
 	}
+	// B74: Open faylni ochiq ushlab turmaydi - ishlab turgan dastur o'z faylini qayta nomlay oladi (o'zini yangilash).
+	if err := os.Rename(out, out+".old"); err != nil {
+		t.Fatalf("Open'dan keyin fayl band: %v", err)
+	}
+	if _, err := fs.ReadFile(fsys, "catalogs/units.yaml"); err != nil {
+		t.Fatalf("qayta nomlangandan keyin o'qib bo'lmadi: %v", err)
+	}
+	if err := os.Rename(out+".old", out); err != nil {
+		t.Fatal(err)
+	}
 	closer.Close()
 	if res.Files == 0 || res.Schema == "" {
 		t.Fatalf("natija: %+v", res)

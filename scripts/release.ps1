@@ -39,6 +39,22 @@ if ($gcc) {
     Write-Warning "C kompilyator topilmadi: irmoq-gui.exe arxivga kirmaydi (faqat irmoq.exe)"
 }
 
+# B74: imzolangan yangilanish tavsiflari (<fayl>.update.json) - dasturni o'zidan yangilash va oflayn
+# almashtirish shu fayl bilan tekshiriladi. Maxfiy kalit repozitoriyda EMAS: IRMOQ_SIGN_KEY yoki
+# E:\IRMOQ\keys\irmoq-release-ed25519.key. Kalit topilmasa arxiv imzosiz tuziladi (ogohlantirish).
+$signKey = $env:IRMOQ_SIGN_KEY
+if (-not $signKey -and (Test-Path "E:\IRMOQ\keys\irmoq-release-ed25519.key")) { $signKey = "E:\IRMOQ\keys\irmoq-release-ed25519.key" }
+if ($signKey) {
+    foreach ($exe in @("irmoq.exe", "irmoq-gui.exe")) {
+        $p = Join-Path $stage $exe
+        if (-not (Test-Path $p)) { continue }
+        & (Join-Path $stage "irmoq.exe") sign -key $signKey -version $ver -url $exe $p
+        if ($LASTEXITCODE -ne 0) { throw "$exe imzolanmadi" }
+    }
+} else {
+    Write-Warning "Imzolash kaliti topilmadi (IRMOQ_SIGN_KEY): .update.json fayllarsiz arxiv"
+}
+
 Copy-Item LICENSE $stage
 @"
 IRMOQ $ver - ochiq biznes-platforma (MIT, FINSOFT XK)

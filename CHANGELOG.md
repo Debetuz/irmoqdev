@@ -5,6 +5,34 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.25.0 (2026-12-07)
+
+Yangi:
+- Dasturni özidan yangilaş (B74 / B50e): yangi fayl faqat imzolangan tavsif (`<fayl>.update.json`, ed25519) bilan
+  qabul qilinadi - mahsulot nomi, versiya, platforma, hajm va SHA-256 imzolanadi. Platforma (`irmoq.exe`,
+  `irmoq-gui.exe`) va qadoqlangan dastur (`app.yaml update: {product, url, public_keys}`) uçun bir xil mexanizm.
+  Eski fayl `<exe>.old` ga suriladi; eski nusxa nazoratçi bölib yangisini işga tuşiradi va `healthz` javobini
+  kutadi, javob bölmasa eski versiyani qaytarib işga tuşiradi. Jurnal `<exe>.update.log`.
+- Launcher: "Platformani yangilaş" bölimi - kanal manzili, tekşiriş, örnatiş, fayldan örnatiş; işlab turgan
+  bazalar bölsa rad etiladi. Ilovada "Система -> Обновление программы" (admin).
+- Oflayn yangilaş: `irmoq update <yangi irmoq.exe>`, qadoqlangan dasturda `-update <yangi.exe>` (yonida
+  `.update.json`). Buyruqlar: `irmoq keygen -out <kalit>`, `irmoq sign -key <kalit> [-version] [-url] <fayl.exe>`.
+  `scripts/release.ps1` relizni imzolaydi (kalit `IRMOQ_SIGN_KEY` yoki repozitoriydan taşqarida).
+- Zaxirani tiklab tekşiriş (B77): nusxa vaqtinçalik papkaga tiklanib oçiladi - butunlik, IRMOQ belgisi, har jadval
+  öqiladi, taşqi kalitlar, registr jamlanmalari harakatlar bilan soliştiriladi. Har avtomatik nusxadan keyin
+  bajariladi; "Резервные копии" sahifasida har fayl uçun "Проверить восстановление"; buyruq qatorida
+  `-backup-verify <fayl>`. PostgreSQL nusxasi (`.dump`) `pg_restore --list` bilan tekşiriladi.
+- S3 ga zaxira (B77): tekşiruvdan ötgan nusxa S3 bilan mos omborga yuklanadi (Amazon S3, Yandex Object Storage,
+  MinIO, Cloudflare R2; SDKʼsiz, AWS Signature V4). Sozlama "Резервные копии" sahifasida (sinov tugmasi bilan),
+  maxfiy kalit APIʼda qaytarilmaydi, `${env:NOM}` ham mumkin.
+- Savdo 1.2.0: `update: {product: savdo}` - Savdo.exe özini yangilay oladi; talab IRMOQ 0.25.
+
+Tuzatildi:
+- Qadoqlangan dastur (`irmoq pack`) öz faylini işlab turgan vaqt davomida oçiq uşlab turardi - Windows uni qayta
+  nomlaşga yöl qöymasdi. Endi konfiguratsiya xotiraga öqiladi va fayl darhol yopiladi (özidan yangilaş şunga tayanadi).
+
+Moslik namunasi: `standalone/testdata/compat/savdo-1.2.0-irmoq-0.25.0.db`.
+
 ## 0.24.0 (2026-12-07)
 
 Yangi:

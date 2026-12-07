@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Debetuz/irmoqdev/autobackup"
+	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 	"io/fs"
 	"net/http"
 	"runtime/debug"
@@ -49,6 +50,10 @@ type Server struct {
 
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
+	// Update - dasturni o'zidan yangilash (2026-12-07, B74; api/update.go); nil - bu rejimda yo'q.
+	Update *selfupdate.Host
+	// S3HTTP - zaxira S3 mijozi (B77; testlarda almashtiriladi); nil - standart.
+	S3HTTP *http.Client
 
 	// Reglament ishlari holati (B28, jobs.go): ishlayotganlar va xotiradagi zaxira sozlamalar.
 	jobsOnce sync.Once
@@ -184,6 +189,16 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/settings/shared/{scope}/{name}", s.withAuth(s.handleUserSettingGet))
 	mux.HandleFunc("PUT /api/v1/settings/shared/{scope}/{name}", s.withAuth(s.handleUserSettingPut))
 	mux.HandleFunc("GET /api/v1/backups", s.withAuth(s.handleBackupsGet))
+	mux.HandleFunc("POST /api/v1/backups/verify", s.withAuth(s.handleBackupVerify)) // B77
+	mux.HandleFunc("POST /api/v1/backups/upload", s.withAuth(s.handleBackupUpload))
+	mux.HandleFunc("GET /api/v1/backups/s3", s.withAuth(s.handleBackupS3Get))
+	mux.HandleFunc("PUT /api/v1/backups/s3", s.withAuth(s.handleBackupS3Put))
+	mux.HandleFunc("DELETE /api/v1/backups/s3", s.withAuth(s.handleBackupS3Delete))
+	mux.HandleFunc("POST /api/v1/backups/s3/test", s.withAuth(s.handleBackupS3Test))
+	mux.HandleFunc("GET /api/v1/update", s.withAuth(s.handleUpdate("get"))) // B74: dasturni yangilash (faqat admin)
+	mux.HandleFunc("POST /api/v1/update/check", s.withAuth(s.handleUpdate("check")))
+	mux.HandleFunc("POST /api/v1/update/install", s.withAuth(s.handleUpdate("install")))
+	mux.HandleFunc("POST /api/v1/update/upload", s.withAuth(s.handleUpdate("upload")))
 	mux.HandleFunc("GET /api/v1/tokens", s.withAuth(s.handleTokensList))
 	mux.HandleFunc("GET /metrics", s.withAuth(s.handleMetrics))
 	mux.HandleFunc("GET /api/v1/openapi.json", s.withAuth(s.handleOpenAPI))

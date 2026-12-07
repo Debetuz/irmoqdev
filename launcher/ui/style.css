@@ -4,6 +4,7 @@ body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", sans-serif; backgrou
 header { display: flex; align-items: baseline; gap: 10px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--border); }
 header .brand { font-weight: 700; font-size: 16px; }
 header .kicker { color: var(--muted); font-size: 13px; }
+.alert.ok { background: #dcfce7; color: #166534; }
 main { max-width: 900px; margin: 20px auto; padding: 0 16px; }
 
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 16px; }
@@ -38,3 +39,4 @@ header .lang { margin-left: auto; padding: 3px 6px; border: 1px solid var(--bord
 /* B68: lokal tarmoq manzillari */
 .lan { font-size: 12px; color: #2563eb; white-space: nowrap; }
 label.check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.btn[hidden], button[hidden] { display: none; }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+
+	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 )
 
 //go:embed ui/index.html ui/app.js ui/style.css ui/i18n/*.json
@@ -22,6 +24,9 @@ type Server struct {
 	Store   *Store
 	Manager *Manager
 	login   loginLimiter
+	// Platform - platformani yangilash (B74, update.go); nil - yo'q. UpdateSettings - kanal manzili fayli.
+	Platform       *selfupdate.Host
+	UpdateSettings string
 }
 
 func NewServer(store *Store, mgr *Manager) *Server { return &Server{Store: store, Manager: mgr} }
@@ -38,6 +43,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/bases/{id}/start", s.withAuth(s.handleStart))
 	mux.HandleFunc("POST /api/bases/{id}/stop", s.withAuth(s.handleStop))
 	mux.HandleFunc("GET /api/bases/{id}/logs", s.withAuth(s.handleLogs))
+	mux.HandleFunc("GET /api/platform-update", s.withAuth(s.platformUpdate("get")))
+	mux.HandleFunc("PUT /api/platform-update/settings", s.withAuth(s.platformUpdate("settings")))
+	mux.HandleFunc("POST /api/platform-update/check", s.withAuth(s.platformUpdate("check")))
+	mux.HandleFunc("POST /api/platform-update/install", s.withAuth(s.platformUpdate("install")))
+	mux.HandleFunc("POST /api/platform-update/upload", s.withAuth(s.platformUpdate("upload")))
 
 	mux.HandleFunc("POST /api/auth/setup", s.handleSetupAuth)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
