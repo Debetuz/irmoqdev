@@ -28,7 +28,7 @@ import (
 // stdlibNames — global yordamchilar (langref va test shu ro'yxatdan foydalanadi).
 var stdlibNames = []string{
 	"is_filled", "to_num", "min_of", "max_of", "percent_of",
-	"group_sum", "sort_by", "find_rows", "index_by",
+	"group_sum", "sort_by", "find_rows", "index_by", "value_table",
 	"fmt_num", "fmt_date",
 	"year_start", "year_end", "quarter_start", "quarter_end", "week_start", "week_end", "day_start", "day_end",
 	"year_of", "month_of", "day_of", "weekday_of",
@@ -46,6 +46,7 @@ func stdlibFuncs() map[string]tengo.Object {
 		"sort_by":         fnSortBy,
 		"find_rows":       fnFindRows,
 		"index_by":        fnIndexBy,
+		"value_table":     fnValueTable,
 		"fmt_num":         fnFmtNum,
 		"fmt_date":        fnFmtDate,
 		"year_start":      dateFn("year_start", func(t time.Time) time.Time { return time.Date(t.Year(), 1, 1, 0, 0, 0, 0, time.UTC) }),
@@ -278,6 +279,8 @@ func fnIsFilled(args ...tengo.Object) (tengo.Object, error) {
 		filled = len(t.Value) > 0
 	case *tengo.ImmutableMap:
 		filled = len(t.Value) > 0
+	case *ValueTable:
+		filled = len(t.rows) > 0
 	}
 	return nativeBool(filled), nil
 }

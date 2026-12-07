@@ -529,6 +529,9 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     nomi := query.title("Catalog.Items", r.item)
     reject("Qoldiq yetmaydi: " + nomi + ", kerak " + fmt_num(kerak, 3))
     matn := amount_in_words(header.total, "uz-Latn")              // "Bir ming ... söm 00 tiyin"
+    t := value_table(["item", "qty"])                            // ТаблицаЗначений: add, find, total, sort, group_by
+    for r in rows { t.add({item: r.item, qty: r.quantity}) }
+    jami_miqdor := t.total("qty")                                // decimal, aniq
     ```
 
     Umumiy modulda (`modules/*.tengo`) global'lar körinmaydi: `irmoq := import("irmoq")`, keyin
