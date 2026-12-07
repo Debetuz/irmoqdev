@@ -1,6 +1,9 @@
 package metadata
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // FormDef — форма жойлашуви (2026-09-18, "Форма дизайнери"). Бу СОФ
 // ТАҚДИМОТ (presentation) даражасидаги маълумот — storage'га ҳеч қандай
@@ -22,6 +25,8 @@ type FormDef struct {
 	// БЎЛМАГАН табел қисми ўзгаришсиз, ҲАММА устуни билан кўрсатилади
 	// (screenshot'даги "Состав не задан — показываются все колонки" хулқи).
 	Sections map[string]FormSectionDef
+	// HTML — formadagi HTML bloklar (2026-12-07, htmltemplate.go): saqlangan yozuv ma'lumoti bilan.
+	HTML []FormHTMLDef
 }
 
 // FormGroupDef — сарлавҳа майдонларининг битта гуруҳи (1C'даги "Группа").
@@ -129,6 +134,21 @@ func parseForm(el errorList, objKind, objName string, rf *rawForm, headerFields 
 			}
 		}
 		f.Sections[secName] = FormSectionDef{Columns: rs.Columns}
+	}
+
+	seenHTML := map[string]bool{}
+	for i, rh := range rf.HTML {
+		p := fmt.Sprintf("form.html[%d]", i)
+		switch {
+		case !identRe.MatchString(rh.Name):
+			el.addf(p+".name", "%s.%s: form.html[%d] nomi %q - lotin harf/raqam/_ bo'lsin", objKind, objName, i, rh.Name)
+			continue
+		case seenHTML[strings.ToLower(rh.Name)]:
+			el.addf(p+".name", "%s.%s: form.html %q takrorlangan", objKind, objName, rh.Name)
+			continue
+		}
+		seenHTML[strings.ToLower(rh.Name)] = true
+		f.HTML = append(f.HTML, FormHTMLDef{Name: rh.Name, Title: rh.Title, src: rh.Template})
 	}
 
 	return f

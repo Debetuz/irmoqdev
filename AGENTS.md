@@ -543,6 +543,15 @@ suite without `-race` there and say so in your report.
     path. A layout script (`sheet.put(layout.area(...))`) only reads data;
     numbers are formatted by the script (`fmt_num`) or, without a script, by
     the server in the language pattern.
+42. **Author HTML is a template, never raw markup (2026-12-07).** Print
+    forms (`print_forms[].html`) and form blocks (`form.html`) use Go
+    `html/template`: data is text only (`.Header`, `.Sections`, `.Title`),
+    escaped by context. Names are checked against the template tree at load
+    (metadata/htmltemplate.go); execution uses `missingkey=error`. The server
+    sends a full document with a strict CSP (no scripts, no network, no form
+    submit) and the UI shows it in a sandboxed iframe without
+    `allow-scripts`. Do not add template functions that return
+    `template.HTML` or otherwise bypass escaping.
 
 ## Workflow discipline
 

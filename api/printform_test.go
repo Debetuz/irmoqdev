@@ -23,8 +23,8 @@ func TestMetadata_PrintForms(t *testing.T) {
 		pfs, _ := dm["print_forms"].([]any)
 		switch dm["name"] {
 		case "Sale":
-			if len(pfs) != 3 {
-				t.Fatalf("Sale 3 ta bosma shaklli bo'lishi kerak: %v", pfs)
+			if len(pfs) != 4 {
+				t.Fatalf("Sale 4 ta bosma shaklli bo'lishi kerak: %v", pfs)
 			}
 			pf := pfs[0].(map[string]any)
 			if pf["name"] != "Invoice" || pf["heading"] != "Hisob-faktura {number}" || pf["layout"] != false {

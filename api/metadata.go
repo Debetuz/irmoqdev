@@ -168,7 +168,11 @@ func formJSON(f *metadata.FormDef) any {
 	for name, sec := range f.Sections {
 		sections[name] = map[string]any{"columns": nonNil(sec.Columns)}
 	}
-	return map[string]any{"groups": groups, "sections": sections}
+	html := make([]map[string]any, 0, len(f.HTML))
+	for _, b := range f.HTML {
+		html = append(html, map[string]any{"name": b.Name, "title": b.Title})
+	}
+	return map[string]any{"groups": groups, "sections": sections, "html": html}
 }
 
 func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
@@ -538,7 +542,7 @@ func printFormsJSON(pfs []metadata.PrintFormDef) []map[string]any {
 		out[i] = map[string]any{
 			"name": p.Name, "title": p.Title, "heading": p.Heading,
 			"fields": nonNil(p.Fields), "sections": nonNil(p.Sections), "footer": p.Footer,
-			"translations": p.Translations, "totals": nonNil(p.Totals), "excel": p.TemplateData != nil, "layout": p.Layout != nil,
+			"translations": p.Translations, "totals": nonNil(p.Totals), "excel": p.TemplateData != nil, "layout": p.Layout != nil, "html": p.HTML != nil,
 		}
 	}
 	return out

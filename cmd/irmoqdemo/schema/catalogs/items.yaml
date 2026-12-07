@@ -21,3 +21,12 @@ attributes:
     synonyms: {ru: "Свойства", uz-Cyrl: "Хусусиятлар", uz-Latn: "Xususiyatlar", en: "Properties"}
     type: ref
     ref: ChartOfCharacteristics.ItemProperties
+# Formadagi HTML blok (2026-12-07): tovar kartoçkasi.
+form:
+  html:
+    - name: Card
+      title: Kartoçka
+      template: |
+        <div style="border:1px solid #ccc;padding:8px;border-radius:6px">
+          <b>{{.Header.title}}</b><br>Narx: {{.Header.price}} / {{.Header.unit}}
+        </div>

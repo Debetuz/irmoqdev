@@ -177,3 +177,31 @@ print_forms:
           sheet.put(layout.area("line", {item: query.title("Catalog.Items", r.item), sum: fmt_num(s, 2)}))
         }
         sheet.put(layout.area("total", {total: fmt_num(total, 2)}))
+  # Muallif HTML shabloni (2026-12-07): Go html/template, qiymatlar avtomatik ekranlanadi. Ma'lumot -
+  # .Header (sarlavha maydonlari matn ko'rinişida), .Sections.rows (qatorlar, .n - tartib raqami),
+  # index .Header "customer.tin" - havola rekviziti.
+  - name: InvoiceHTML
+    title: Hisob-faktura (HTML)
+    html: |
+      <style>
+        h1 { font-size: 18px; margin: 0 0 4px }
+        .muted { color: #666 }
+        table.rows { width: 100%; margin-top: 10px }
+        table.rows th, table.rows td { border: 1px solid #999; padding: 3px 6px }
+        td.num { text-align: right; white-space: nowrap }
+      </style>
+      <h1>{{.Title}} № {{.Header.number}}</h1>
+      <div class="muted">{{.Header.date}}</div>
+      <p>Xaridor: <b>{{.Header.customer}}</b>{{with index .Header "customer.tin"}} (STIR {{.}}){{end}}</p>
+      <table class="rows">
+        <tr><th>№</th><th>Tovar</th><th>Miqdor</th><th>Narx</th></tr>
+        {{range .Sections.rows}}<tr><td>{{.n}}</td><td>{{.item}}</td><td class="num">{{.quantity}}</td><td class="num">{{.price}}</td></tr>
+        {{else}}<tr><td colspan="4" class="muted">Qatorlar yo'q</td></tr>{{end}}
+      </table>
+# Formadagi HTML blok: saqlangan hujjat sahifasida, skriptsiz iframe ichida.
+form:
+  html:
+    - name: Summary
+      title: Qisqa ma'lumot
+      template: |
+        <p>{{.Header.customer}}: {{len .Sections.rows}} ta qator</p>

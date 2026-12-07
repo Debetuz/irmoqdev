@@ -40,6 +40,9 @@ type PrintFormDef struct {
 	TemplateData []byte `json:"-"`
 	// Layout — tuzilmali maket (2026-12-07, printlayout.go): sahifa, ustunlar, sohalar; HTML va PDF.
 	Layout *LayoutDef
+	// HTML — muallif HTML shabloni (2026-12-07, htmltemplate.go); Layout bilan birga bo'lmaydi.
+	HTML    *HTMLTemplate
+	htmlSrc string
 }
 
 type rawPrintForm struct {
@@ -54,6 +57,7 @@ type rawPrintForm struct {
 	Totals       []string             `yaml:"totals"`
 	Template     string               `yaml:"template"` // B30: Excel blank (.xlsx)
 	Layout       *rawLayout           `yaml:"layout"`   // 2026-12-07: tuzilmali maket
+	HTML         string               `yaml:"html"`     // 2026-12-07: muallif HTML shabloni
 }
 
 // PrintText — bosma shakl matnlari bitta tilda (bo'sh maydon — asosiy matn ishlatiladi).
@@ -90,6 +94,11 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 		pf := PrintFormDef{Name: rp.Name, Title: rp.Title, Heading: rp.Heading, Fields: rp.Fields, Sections: rp.Sections, Footer: rp.Footer,
 			Translations: rp.Translations, Totals: rp.Totals, Template: rp.Template}
 		pf.Layout = parseLayout(el, p+".layout", "Document."+docName+" bosma shakl "+rp.Name, rp.Layout)
+		pf.htmlSrc = rp.HTML
+		if rp.HTML != "" && (rp.Layout != nil || rp.Template != "") {
+			el.addf(p+".html", "Document.%s bosma şakl %s: html layout va template bilan birga ishlatilmaydi", docName, rp.Name)
+			pf.htmlSrc = ""
+		}
 		if t := rp.Template; t != "" && (strings.HasPrefix(t, "/") || strings.Contains(t, "\\") || strings.Contains(t, "..") || strings.Contains(t, ":") || !strings.HasSuffix(strings.ToLower(t), ".xlsx")) {
 			el.addf(p+".template", "Document.%s: bosma shakl %s: template %q - sxema ichidagi nisbiy .xlsx yo'l bo'lishi kerak", docName, rp.Name, t)
 			pf.Template = ""

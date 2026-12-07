@@ -98,6 +98,7 @@ type rawCatalog struct {
 type rawForm struct {
 	Groups   []rawFormGroup            `yaml:"groups"`
 	Sections map[string]rawFormSection `yaml:"sections"`
+	HTML     []rawFormHTML             `yaml:"html"` // 2026-12-07: HTML bloklar (htmltemplate.go)
 }
 
 type rawFormGroup struct {
@@ -2583,6 +2584,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	linkAccounting(el, reg, fileOf, resolveGroup)
 	linkPicks(el, reg, fileOf) // tabel ustunlari va registr o'lchovlari hal qilingandan keyin
 	linkPrintExtras(el, reg, fileOf)
+	linkHTMLTemplates(el, reg, fileOf)
 }
 
 // linkAccounting — Buxgalteriya yadrosining havolalarini hal qiladi:

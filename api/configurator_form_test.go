@@ -58,13 +58,13 @@ func TestConfiguratorForm_SetGetDelete(t *testing.T) {
 		t.Error("noto'g'ri PUT'dan keyin eski forma saqlanmagan")
 	}
 
-	// O'chirish — `form:` kaliti butunlay yo'qoladi.
+	// O'chirish — guruhlar va ustunlar yo'qoladi; HTML bloklar (demo Items: Card) saqlanadi.
 	resp, body = doJSON(t, http.MethodDelete, ts.URL+"/api/v1/configurator/catalogs/Items/form", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("DELETE form: %d %v", resp.StatusCode, body)
 	}
-	if reg, err = metadata.LoadDir(dir); err != nil || reg.Catalogs["Items"].Form != nil {
-		t.Fatalf("o'chirishdan keyin Form nil bo'lishi kerak edi: %v, %v", reg.Catalogs["Items"].Form, err)
+	if reg, err = metadata.LoadDir(dir); err != nil || reg.Catalogs["Items"].Form == nil || len(reg.Catalogs["Items"].Form.Groups) != 0 || len(reg.Catalogs["Items"].Form.HTML) != 1 {
+		t.Fatalf("o'chirishdan keyin faqat HTML blok qolishi kerak edi: %v, %v", reg.Catalogs["Items"].Form, err)
 	}
 
 	// Ikkinchi DELETE — form allaqachon yo'q, xato emas (idempotent).
@@ -152,8 +152,9 @@ func TestConfiguratorForm_GetReflectsDiskNotStaleRegistry(t *testing.T) {
 	ts, _ := testConfiguratorServer(t)
 
 	resp, body := doJSON(t, http.MethodGet, ts.URL+"/api/v1/configurator/catalogs/Items/form", nil)
-	if resp.StatusCode != http.StatusOK || body["form"] != nil {
-		t.Fatalf("boshida form nil bo'lishi kerak: %d %v", resp.StatusCode, body)
+	// Demo Items'da faqat HTML blok bor (form.html: Card), guruhlar yo'q.
+	if f0, _ := body["form"].(map[string]any); resp.StatusCode != http.StatusOK || f0 == nil || len(f0["groups"].([]any)) != 0 {
+		t.Fatalf("boshida guruhsiz form kutilgan edi: %d %v", resp.StatusCode, body)
 	}
 	if f, _ := body["fields"].([]any); len(f) != 4 {
 		t.Fatalf("Items 4 ta maydonli bo'lishi kerak: %v", body["fields"])
@@ -170,12 +171,23 @@ func TestConfiguratorForm_GetReflectsDiskNotStaleRegistry(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || len(groups) != 1 {
 		t.Fatalf("saqlangandan keyin GET yangi formani ko'rsatishi kerak: %d %v", resp.StatusCode, body)
 	}
+	if hb, _ := form["html"].([]any); len(hb) != 1 {
+		t.Fatalf("dizayner HTML blokni saqlab qolishi kerak edi: %v", form)
+	}
+	// "Formani tozalash" ham HTML blokni o'chirmaydi.
+	if resp, body = doJSON(t, http.MethodDelete, ts.URL+"/api/v1/configurator/catalogs/Items/form", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("DELETE: %d %v", resp.StatusCode, body)
+	}
+	_, body = doJSON(t, http.MethodGet, ts.URL+"/api/v1/configurator/catalogs/Items/form", nil)
+	if f2, _ := body["form"].(map[string]any); f2 == nil || len(f2["groups"].([]any)) != 0 || len(f2["html"].([]any)) != 1 {
+		t.Fatalf("tozalashdan keyin faqat HTML blok qolishi kerak: %v", body["form"])
+	}
 
 	// Ishlayotgan reyestr (metadata endpoint'i) hamon eski — dizayner shunga
 	// tayanmasligining sababi.
 	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
 	for _, c := range meta["catalogs"].([]any) {
-		if cm := c.(map[string]any); cm["name"] == "Items" && cm["form"] != nil {
+		if cm := c.(map[string]any); cm["name"] == "Items" && cm["form"] != nil && len(cm["form"].(map[string]any)["groups"].([]any)) != 0 {
 			t.Error("ishlayotgan reyestrda form paydo bo'lmasligi kerak edi (restart talab qilinadi)")
 		}
 	}

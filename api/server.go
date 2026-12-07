@@ -242,6 +242,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print-values", s.withAuth(s.handlePrintValues)) // 2026-12-07
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print-sheet", s.withAuth(s.handlePrintSheet))   // maket (2026-12-07, B76)
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print.pdf", s.withAuth(s.handlePrintPDF))
+	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print.html", s.withAuth(s.handlePrintHTML)) // muallif HTML shabloni (2026-12-07, 4b)
+	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/form-html/{block}", s.withAuth(s.handleDocumentFormHTML))
+	mux.HandleFunc("GET /api/v1/catalogs/{name}/{id}/form-html/{block}", s.withAuth(s.handleCatalogFormHTML))
 	// Ilova fayllar (B29): obyekt yo'lida - ruxsat va RLS obyektnikidek.
 	for _, kind := range []string{"catalogs", "documents", "tasks"} {
 		base := "/api/v1/" + kind + "/{name}/{id}/attachments"

@@ -991,6 +991,8 @@ input.invalid { box-shadow: inset 0 0 0 2px var(--danger, #dc2626); }
 .outbox-header { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; align-items: center; }
 
 /* Bosma shakl maketi (2026-12-07, B76): varaq mm'da; ekranda oq qog'oz, chop etishda @page. */
+.html-frame { width: 100%; min-height: 60px; border: 0; background: #fff; display: block; }
+.print-html { max-width: 210mm; margin: 0 auto; box-shadow: 0 1px 4px rgba(0,0,0,.2); min-height: 297mm; }
 .print-sheet-page { background: #fff; color: #000; margin: 0 auto 16px; padding: 10mm; box-sizing: content-box; box-shadow: 0 1px 4px rgba(0,0,0,.2); font-family: "DejaVu Sans", Arial, sans-serif; }
 .print-sheet { border-collapse: collapse; table-layout: fixed; color: #000; }
 .print-sheet td { padding: 1mm; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -2207,7 +2207,7 @@ async function catalogForm(name, id) {
     });
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? attachmentsButton("catalogs", name, id) : null, id ? historyButton("catalog", name, id) : null), form, ...subs);
+  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? attachmentsButton("catalogs", name, id) : null, id ? historyButton("catalog", name, id) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -4763,6 +4763,7 @@ async function documentForm(name, id) {
       locked ? null : mode),
     formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)),
     editors.map((e) => e.el),
+    formHTMLBlocks("documents", name, id, doc.form),
     fa === "top" ? null : actionsBar,
     effects);
 }
@@ -5853,10 +5854,57 @@ function sheetView(sheet) {
         }, c.text || "")))))))));
 }
 
+// Muallif HTML shabloni (2026-12-07, 4b): server tayyor HTML beradi (qiymatlar ekranlangan, qat'iy CSP);
+// sahifa skriptsiz iframe ichida (sandbox: skript, forma, navigasiya yo'q; allow-same-origin - balandlikni
+// o'lçash va chop etish uchun).
+async function fetchHTMLText(url) {
+  const headers = {};
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  const resp = await fetch(url, { headers });
+  const text = await resp.text();
+  if (!resp.ok) {
+    let data = null;
+    try { data = JSON.parse(text); } catch { /* matn emas */ }
+    throw apiError(data, resp.status);
+  }
+  return text;
+}
+
+function htmlFrame(htmlText, cls) {
+  const frame = h("iframe", { class: "html-frame " + (cls || ""), sandbox: "allow-same-origin allow-modals", referrerpolicy: "no-referrer" });
+  frame.srcdoc = htmlText;
+  frame.addEventListener("load", () => {
+    try { frame.style.height = (frame.contentDocument.documentElement.scrollHeight + 4) + "px"; } catch { /* boshqa manba */ }
+  });
+  return frame;
+}
+
+// formHTMLBlocks - formadagi HTML bloklar (form.html:), faqat saqlangan yozuv uchun.
+function formHTMLBlocks(kind, name, id, form) {
+  if (!id || !form || !(form.html || []).length) return [];
+  return form.html.map((b) => {
+    const card = h("div", { class: "card html-block" }, b.title ? h("h3", null, b.title) : null);
+    fetchHTMLText(`/api/v1/${kind}/${enc(name)}/${enc(id)}/form-html/${enc(b.name)}?lang=${enc(i18n.lang)}`)
+      .then((text) => card.append(htmlFrame(text)))
+      .catch((err) => setError(card, err));
+    return card;
+  });
+}
+
 async function printView(docName, id, formName) {
   const doc = metaOf("documents", docName);
   const pf = (doc.print_forms || []).find((p) => p.name === formName);
   if (!pf) throw new Error(t("print.not_found", { name: formName }));
+  if (pf.html) {
+    const text = await fetchHTMLText(`/api/v1/documents/${enc(docName)}/${enc(id)}/print.html?form=${enc(formName)}&lang=${enc(i18n.lang)}`);
+    const frame = htmlFrame(text, "print-html");
+    return h("div", null,
+      h("div", { class: "print-toolbar actions-bar" },
+        h("button", { type: "button", class: "btn primary", onclick: () => frame.contentWindow.print() }, t("report.print")),
+        h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+      frame);
+  }
   if (pf.layout) {
     const q = `form=${enc(formName)}&lang=${enc(i18n.lang)}`;
     const sheet = await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}/print-sheet?${q}`);

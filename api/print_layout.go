@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/shopspring/decimal"
 
@@ -82,25 +81,8 @@ func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.S
 	if err != nil {
 		return nil, nil, "", err
 	}
-	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
-	for k := range header.Fields {
-		if hidden[k] {
-			delete(header.Fields, k)
-		}
-	}
-	for sec, rows := range sections {
-		for _, row := range rows {
-			for k := range row {
-				if hidden[sec+"."+k] {
-					delete(row, k)
-				}
-			}
-		}
-	}
-	lang := r.URL.Query().Get("lang")
-	if lang == "" {
-		lang = s.DefaultLang
-	}
+	s.maskDocumentHidden(r, doc, header, sections)
+	lang := s.printLang(r)
 	number, _ := header.Fields["number"].(string)
 	l := pf.Layout
 	var puts []printdoc.Put
@@ -123,23 +105,6 @@ func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.S
 			puts = append(puts, printdoc.Put{Area: p.Area, Params: p.Params, NewPage: p.NewPage})
 		}
 	} else {
-		labels := map[string]map[string]string{}
-		text := func(f metadata.FieldDef, v any) string {
-			if v == nil {
-				return ""
-			}
-			if f.Type == metadata.TypeDecimal || f.Type == metadata.TypeInt64 {
-				return printNumber(f, v, lang)
-			}
-			return s.printText(r.Context(), f, v, lang, labels)
-		}
-		hp := map[string]string{"number": number}
-		if t, ok := header.Fields[metadata.DocumentDateColumn].(time.Time); ok {
-			hp["date"] = t.UTC().Format("02.01.2006")
-		}
-		for _, f := range doc.HeaderFields {
-			hp[f.Name] = text(f, header.Fields[f.Name])
-		}
 		var texts []string
 		for _, a := range l.Areas {
 			for _, row := range a.Rows {
@@ -148,25 +113,7 @@ func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.S
 				}
 			}
 		}
-		for k, v := range s.printExtras(r, doc, header.Fields, sections, lang, metadata.PrintPlaceholders(texts...)) {
-			hp[k] = v
-		}
-		sp := map[string][]map[string]string{}
-		for _, a := range l.Areas {
-			if a.Each == "" || sp[a.Each] != nil {
-				continue
-			}
-			cols := doc.TabularSections[a.Each]
-			rows := make([]map[string]string, 0, len(sections[a.Each]))
-			for _, row := range sections[a.Each] {
-				m := make(map[string]string, len(cols))
-				for _, f := range cols {
-					m[f.Name] = text(f, row[f.Name])
-				}
-				rows = append(rows, m)
-			}
-			sp[a.Each] = rows
-		}
+		hp, sp := s.docPrintValues(r, doc, header, sections, lang, metadata.PrintPlaceholders(texts...))
 		puts = printdoc.Declarative(l, hp, sp)
 	}
 	sheet, err := printdoc.Build(l, puts)

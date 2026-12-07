@@ -137,6 +137,19 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) erro
 			break
 		}
 	}
+	// HTML bloklar (form.html, 2026-12-07) dizaynerga tegişli emas - o'zgarişsiz saqlanadi.
+	var htmlKey, htmlVal *yaml.Node
+	if idx >= 0 && mapping.Content[idx+1].Kind == yaml.MappingNode {
+		fm := mapping.Content[idx+1]
+		for i := 0; i+1 < len(fm.Content); i += 2 {
+			if fm.Content[i].Value == "html" {
+				htmlKey, htmlVal = fm.Content[i], fm.Content[i+1]
+			}
+		}
+	}
+	if payload == nil && htmlKey != nil {
+		payload = &formPayload{}
+	}
 	switch {
 	case payload == nil && idx >= 0:
 		mapping.Content = append(mapping.Content[:idx], mapping.Content[idx+2:]...)
@@ -146,6 +159,9 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) erro
 		valueNode := &yaml.Node{}
 		if err := valueNode.Encode(payload); err != nil {
 			return fmt.Errorf("forma kodlanmadi: %w", err)
+		}
+		if htmlKey != nil {
+			valueNode.Content = append(valueNode.Content, htmlKey, htmlVal)
 		}
 		if idx >= 0 {
 			mapping.Content[idx+1] = valueNode

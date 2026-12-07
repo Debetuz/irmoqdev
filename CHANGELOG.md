@@ -64,6 +64,11 @@ Yangi:
   ustunlar mmʼda, nomli sohalar (kataklar: span, qalin/kursiv, ölçam, tekislaş, çegaralar, fon). Skriptsiz - sohalar tartibda,
   `each` - har qator uçun; skript bilan - `sheet.put(layout.area(...))`, `sheet.new_page()`. Bitta varaqdan brauzerda HTML va
   serverda PDF (`/print-sheet`, `/print.pdf`; örnatilgan DejaVu şrifti - özbek lotin va kirill harflari). Demo: Waybill, Receipt80.
+- Muallif HTML shabloni: bosma şaklda `html:` va formada `form.html:` bloklari (hujjat va maʼlumotnoma). Go html/template -
+  qiymatlar kontekstga qarab avtomatik ekranlanadi; maʼlumot faqat matn (`.Header.<maydon>`, `index .Header "customer.tin"`,
+  `range .Sections.<qism>` va `.n`), nomlar yuklaşda şablon daraxti böyiça tekşiriladi, bajarilişda yöq kalit - xato.
+  Server töliq HTML beradi qatʼiy CSP bilan (skript, tarmoq, forma yuboriş yöq); UI skriptsiz sandbox iframe ichida
+  körsatadi. Yangi yöllar: `/documents/{name}/{id}/print.html`, `/documents|catalogs/{name}/{id}/form-html/{block}`.
 - Tuzatildi: sörov tilida ПВХ (xususiyatlar) ustunini tanlaş PostgreSQLʼda xato berardi (jsonb ustuniga COLLATE) - endi matnga keltiriladi.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
