@@ -54,6 +54,7 @@ func (s *Server) beforeWrite(r *http.Request, c hookCall) (map[string]any, error
 	if err != nil {
 		return nil, err
 	}
+	addUserMessages(r.Context(), res.Messages)
 	if len(res.Set) == 0 {
 		return nil, nil
 	}

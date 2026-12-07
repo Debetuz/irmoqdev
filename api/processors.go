@@ -70,6 +70,9 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := s.execProcessor(r.Context(), p, req.Params)
+	if msgs, ok := out["messages"].([]string); ok && err == nil {
+		addUserMessages(r.Context(), msgs)
+	}
 	if err != nil {
 		writeError(w, err)
 		return
@@ -207,7 +210,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	if log == nil {
 		log = []string{}
 	}
-	return map[string]any{"log": log, "created": len(items), "updated": len(res.Updates), "posted": posted, "not_posted": notPosted, "items": items}, nil
+	return map[string]any{"log": log, "messages": res.Messages, "created": len(items), "updated": len(res.Updates), "posted": posted, "not_posted": notPosted, "items": items}, nil
 }
 
 // scriptDoc — skript buferidagi hujjat, yozishga tayyor (qiymatlar FieldDef turlariga keltirilgan).

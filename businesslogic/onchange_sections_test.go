@@ -55,6 +55,16 @@ add_row("rows", {item: "i3", quantity: decimal("1")})
 		t.Fatalf("add_row: %v %+v", err, res)
 	}
 
+	// user_message - xabar natijada, skript davom etadi.
+	res, err = run(`user_message("diqqat")
+set_header({note: "y"})`)
+	if err != nil || len(res.Messages) != 1 || res.Messages[0] != "diqqat" || res.Header["note"] != "y" {
+		t.Fatalf("user_message: %v %+v", err, res)
+	}
+	if _, err := run(`user_message("")`); err == nil {
+		t.Errorf("bo'sh xabar xato bo'lishi kerak")
+	}
+
 	// clear_rows - bo'sh almashtirish.
 	res, err = run(`clear_rows("rows")`)
 	if err != nil || !res.Sections["rows"].Replace || len(res.Sections["rows"].Rows) != 0 {
@@ -94,6 +104,35 @@ func TestFormCommands_Parse(t *testing.T) {
 	} {
 		if err := load(cmds); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %q kutilgandi, %v", cmds, want, err)
+		}
+	}
+}
+
+func TestListFormat_Validation(t *testing.T) {
+	load := func(lf string) (*metadata.SchemaRegistry, error) {
+		return metadata.LoadFS(fstest.MapFS{
+			"documents/sale.yaml": &fstest.MapFile{Data: []byte("kind: document\nname: Sale\nheader:\n  - name: memo\n    type: string\n    length: 10\n" +
+				"tabular_sections:\n  rows:\n    - name: quantity\n      type: decimal\n      precision: 18\n      scale: 3\n" + lf)},
+		}, ".")
+	}
+	reg, err := load("list_format:\n  - when: [{field: posted, equals: false}]\n    style: muted\n  - section: rows\n    field: quantity\n    when: [{field: quantity, lt: 0}]\n    style: danger\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lf := reg.Documents["Sale"].ListFormat; len(lf) != 2 || lf[1].Section != "rows" || lf[1].When[0].Op != "lt" {
+		t.Fatalf("list_format = %+v", lf)
+	}
+	for lf, want := range map[string]string{
+		"list_format:\n  - when: [{field: memo, empty: true}]\n    style: pink\n":                     "style",
+		"list_format:\n  - style: warn\n":                                                             "majburiy",
+		"list_format:\n  - when: [{field: nope, empty: true}]\n    style: warn\n":                     "maydoni yo'q",
+		"list_format:\n  - when: [{field: memo, lt: 1}]\n    style: warn\n":                           "son maydon",
+		"list_format:\n  - section: lines\n    when: [{field: memo, empty: true}]\n    style: warn\n": "tabel qismi yo'q",
+		"list_format:\n  - field: nope\n    when: [{field: memo, empty: true}]\n    style: warn\n":    "maydoni yo'q",
+		"list_format:\n  - section: rows\n    when: [{field: memo, empty: true}]\n    style: warn\n":  "maydoni yo'q",
+	} {
+		if _, err := load(lf); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %q kutilgandi, %v", lf, want, err)
 		}
 	}
 }

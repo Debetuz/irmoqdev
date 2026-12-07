@@ -252,6 +252,8 @@ type CatalogDef struct {
 	Name       string
 	Synonyms   LocalizedString
 	Attributes []FieldDef
+	// ListFormat — şartli rang (2026-12-07, listformat.go).
+	ListFormat []ListFormatRule
 
 	// Form — forma joylashuvi (2026-09-18, ixtiyoriy). nil — UI eski,
 	// flat maydonlar ro'yxatini avtomatik chizadi (pay-as-you-go).
@@ -546,6 +548,8 @@ type DocumentDef struct {
 	FormCommands []FormCommandDef
 	// Picks — подбор (2026-12-07, pick.go): tabel qismiga ko'plab element tanlash.
 	Picks []PickDef
+	// ListFormat — şartli rang (2026-12-07, listformat.go).
+	ListFormat []ListFormatRule
 	// ListTotals — ro'yxatda ko'rsatiladigan hujjat summalari (2026-12-01, B23): har biri tabel qismining
 	// decimal maydoni yig'indisi ("rows.amount"). Faqat ko'rinish uchun, bazada saqlanmaydi.
 	ListTotals []ListTotalDef

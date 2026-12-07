@@ -535,3 +535,10 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     `irmoq.decimal(...)`, `irmoq.to_num(...)`. Matn bilan işlaş - `text := import("text")`, JSON - `import("json")`
     (sonlar decimal). Öz özgaruvçingizni `year`, `min`, `total` deb atasangiz bölaveradi - yordamçilar
     `year_of`, `min_of` kabi boşqa nomda.
+
+25. **Forma bilan işlaş (IRMOQ keyingi versiya).** `on_change` skriptida jadval qismi: `section_rows("rows")`
+    (joriy qatorlar), `set_rows("rows", [...])`, `add_row("rows", {...})`, `clear_rows("rows")`. Formada tugma -
+    `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
+    Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
+    şartli rang - `list_format:`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}`.
+    Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.

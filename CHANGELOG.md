@@ -40,6 +40,12 @@ Yangi:
   (summa söz bilan, valyuta UZS, USD, RUB). Qiymatni server hisoblaydi (`GET .../print-values`, Excel blankida ham);
   har pogʻonada maʼlumotnomani öqiş ruxsati, qator çeklovi va yaşirin rekvizitlar tekşiriladi. Sxema yuklanişida
   yöl, konstanta va valyuta tekşiriladi.
+- Şartli rang: maʼlumotnoma va hujjat YAML'ida `list_format: [{when, style, field?, section?}]` - röyxat qatori yoki
+  ustuni (hujjatda `posted` şarti ham), `section:` bilan formadagi jadval qismi qatorlari; uslublar `danger`,
+  `warn`, `ok`, `muted`, `bold`; şart sintaksisi `visible_when` bilan bir xil.
+- `user_message(matn)` (Сообщить): bloklamaydigan xabar - `on_change`, forma buyrugʻi, `before_write`, işlov va
+  ötkazişda; ötkazişda faqat muvaffaqiyatli Commit'dan keyin. Javobning `X-Irmoq-Messages` sarlavhasida
+  (URL-kodlangan JSON massiv), ötkaziş va işlov javobida `messages`; interfeysda yopilguncha turadigan xabarlar.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
   (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).

@@ -82,6 +82,8 @@ type rawCatalog struct {
 	// OrderBy / Indexes — standart tartib (B65) va indekslar (B66), qarang listorder.go.
 	OrderBy stringList `yaml:"order_by"`
 	Indexes []rawIndex `yaml:"indexes"`
+	// ListFormat — şartli rang (2026-12-07, listformat.go).
+	ListFormat []rawListFormat `yaml:"list_format"`
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67), qarang businesslogic/hooks.go.
 	BeforeWrite string `yaml:"before_write"`
 	// Owner — bo'ysunuvchi ma'lumotnoma egasi (B70): "Counterparties" yoki "Catalog.Counterparties".
@@ -152,6 +154,7 @@ type rawDocument struct {
 	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
 	FormCommands      []rawFormCommand             `yaml:"form_commands"` // forma buyruqlari (2026-12-07, formcommand.go)
 	Pick              []rawPick                    `yaml:"pick"`          // подбор (2026-12-07, pick.go)
+	ListFormat        []rawListFormat              `yaml:"list_format"`   // şartli rang (2026-12-07, listformat.go)
 	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
 	StateRoute        *rawStateRoute               `yaml:"state_route"`   // bosqichlar marshruti (B71), qarang stateroute.go
 	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
@@ -1228,6 +1231,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	}
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
+	c.ListFormat = parseListFormat(el, "Catalog."+rc.Name, rc.ListFormat, c.Attributes, nil, false)
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
 	c.BeforeWrite = checkHookScript(el, "before_write", rc.BeforeWrite)
 	c.OneC = parseOneCSync(el, "Catalog."+rc.Name, rc.OneC)
@@ -1588,6 +1592,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 
 	d.FormCommands = parseFormCommands(el, rd.Name, rd.FormCommands)
 	d.Picks = parsePicks(el, rd.Name, rd.Pick)
+	d.ListFormat = parseListFormat(el, "Document."+rd.Name, rd.ListFormat, d.HeaderFields, d.TabularSections, true)
 
 	// ---- list_totals (B23, 2026-12-01) ----
 	seenLT := map[string]bool{}

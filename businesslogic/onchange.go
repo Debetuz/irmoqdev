@@ -53,6 +53,8 @@ type OnChangeResult struct {
 	Row    map[string]interface{} `json:"row,omitempty"`
 	// Sections — set_rows/add_row/clear_rows natijasi (faqat o'zgargan qismlar).
 	Sections map[string]*SectionChange `json:"sections,omitempty"`
+	// Messages — user_message(...) (2026-12-07).
+	Messages []string `json:"messages,omitempty"`
 }
 
 // RunOnChange — on_change skriptini bajaradi.
@@ -230,6 +232,7 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		{"set_header", setHeader},
 		{"set_row", setRow},
 		{"section_rows", sectionRows},
+		{"user_message", newUserMessageFunction(&res.Messages)},
 		{"set_rows", setRows},
 		{"add_row", addRow},
 		{"clear_rows", clearRows},

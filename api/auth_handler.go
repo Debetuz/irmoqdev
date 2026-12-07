@@ -304,6 +304,7 @@ func (s *Server) newPrincipal(name string, u UserEntry) *principal {
 
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w, r = withUserMessages(w, r) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
 		cfg, err := loadAuthConfig(s.authFile())
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

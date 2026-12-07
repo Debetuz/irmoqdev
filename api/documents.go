@@ -604,7 +604,9 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	}
 	s.markSequence(r.Context(), doc, id, period)                   // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
 	s.publishNotifications(result.Notifications, principalName(r)) // B72: notify(...) - Commit'dan keyin
+	addUserMessages(r.Context(), result.Messages)                  // user_message(...) - Commit'dan keyin
 	writeJSON(w, http.StatusOK, map[string]any{
+		"messages":  result.Messages,
 		"movements": result.Movements,
 		"entries":   result.Entries,
 		"records":   result.Records,

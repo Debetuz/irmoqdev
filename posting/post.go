@@ -106,6 +106,8 @@ type Result struct {
 
 	// Notifications — skriptdagi `notify(...)` (B72); chaqiruvchi Commit'dan keyin yuboradi.
 	Notifications []businesslogic.Notification
+	// Messages — skriptdagi `user_message(...)` (2026-12-07); Commit'dan keyin foydalanuvchiga.
+	Messages []string
 }
 
 // Post — PostDocument orkestratsiyasi (qarang: doc.go, "Kanonik oqim").
@@ -145,7 +147,7 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 			}
 		}
 		if committed {
-			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt, Notifications: res.Notifications}, nil
+			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt, Notifications: res.Notifications, Messages: res.Messages}, nil
 		}
 		// committed == false, err == nil: micro-check eskirgan holatni topdi
 		// (storage.ErrStaleState sinfidagi vaziyat) — Smart Retry, butun

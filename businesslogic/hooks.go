@@ -51,6 +51,7 @@ type HookContext struct {
 type HookResult struct {
 	Set      map[string]interface{}
 	Question string
+	Messages []string // user_message(...) (2026-12-07, faqat before_write)
 }
 
 // RunBeforeWrite — `before_write` skripti.
@@ -88,6 +89,10 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, befor
 		known[f.Name] = f
 	}
 	if beforeWrite {
+		globals = append(globals, struct {
+			name string
+			v    interface{}
+		}{"user_message", newUserMessageFunction(&res.Messages)})
 		globals = append(globals, struct {
 			name string
 			v    interface{}

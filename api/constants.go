@@ -222,6 +222,7 @@ func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *meta
 		writeError(w, err)
 		return
 	}
+	addUserMessages(r.Context(), res.Messages)
 	writeJSON(w, http.StatusOK, res)
 }
 

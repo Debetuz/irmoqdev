@@ -321,6 +321,23 @@ function toast(msg, kind) {
   toastTimer = setTimeout(() => { $toast.hidden = true; }, kind === "err" || kind === "info" ? 8000 : 3000);
 }
 
+// showUserMessages — skriptdagi user_message(...) (2026-12-07, 1C "Сообщить"): toast'dan farqli, yopilguncha
+// turadi va yangilari qo'shilib boradi (keyingi "Saqlandi" xabari ularni bosib ketmaydi).
+function showUserMessages(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  let box = document.getElementById("user-msgs");
+  if (!box) {
+    box = h("div", { id: "user-msgs", class: "user-msgs", role: "status" });
+    document.body.append(box);
+  }
+  for (const m of list) {
+    const item = h("div", { class: "user-msg" }, h("span", null, String(m)),
+      h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => item.remove() }, "✕"));
+    box.append(item);
+  }
+  while (box.children.length > 10) box.firstChild.remove();
+}
+
 // act — tugma bosilganda: xatoni tozalaydi, tugmalarni bloklaydi (ikki marta
 // bosib ikki hujjat yaratib qo'ymaslik uchun), xatoni slot'da ko'rsatadi.
 async function act(slot, buttons, fn) {
@@ -356,6 +373,10 @@ async function api(method, path, body) {
     resp = await fetch(path, opts);
   } catch (err) {
     throw new Error(t("errors.no_connection"));
+  }
+  const hdrMsgs = resp.headers.get("X-Irmoq-Messages");
+  if (hdrMsgs) {
+    try { showUserMessages(JSON.parse(decodeURIComponent(hdrMsgs.replace(/\+/g, " ")))); } catch { /* buzilgan sarlavha - e'tiborsiz */ }
   }
   const text = await resp.text();
   let data = null;
@@ -1521,8 +1542,12 @@ function table(columns, rows, opts = {}) {
   }));
   const body = rows.map((r) => {
     const cls = [opts.onClick ? "clickable" : "", r.deleted ? "deleted" : "", opts.selected && r.id === opts.selected ? "selected" : ""].join(" ").trim();
-    const tr = h("tr", { class: cls || null },
-      columns.map((c) => h("td", { class: c.num ? "num" : null }, c.value(r))));
+    // Şartli rang (2026-12-07, list_format): qator yoki bitta ustun uslubi.
+    const fmtHit = opts.format ? (opts.format.rules || []).filter((x) => condsMet(x.when, r, opts.format.fields)) : [];
+    const rowCls = fmtHit.filter((x) => !x.field).map((x) => "lf-" + x.style);
+    const cellCls = (c) => fmtHit.filter((x) => x.field && x.field === c.key).map((x) => "lf-" + x.style).join(" ");
+    const tr = h("tr", { class: [cls, ...rowCls].join(" ").trim() || null },
+      columns.map((c) => h("td", { class: [c.num ? "num" : "", cellCls(c)].join(" ").trim() || null }, c.value(r))));
     if (opts.onClick) {
       tr.addEventListener("click", (ev) => {
         if (!ev.target.closest("a, input, label, button")) opts.onClick(r, tr);
@@ -2114,6 +2139,7 @@ async function catalogList(name) {
         onOpen: panel ? (r) => go(`catalog/${name}/${r.id}`) : null,
         selected: panel ? selId : null,
         empty: t("catalog.empty_hint"),
+        format: { rules: (cat.list_format || []).filter((r) => !r.section), fields: cat.fields },
       }));
   let content = h("div", { class: "list-main" }, body, pagerEl(pkey, all));
   if (panel) {
@@ -3081,7 +3107,7 @@ async function documentList(name) {
   };
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
-      table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: t("doc.empty_hint"), footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
+      table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: t("doc.empty_hint"), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
     pagerEl(pkey, all));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
@@ -3265,6 +3291,7 @@ function cmpDecStr(a, b) {
   const d = big(A) - big(B);
   return d > 0n ? 1 : d < 0n ? -1 : 0;
 }
+const ListStylesUI = ["danger", "warn", "ok", "muted", "bold"];
 function condsMet(conds, values, fields) { return (conds || []).every((c) => condMatch(c, values, fields)); }
 
 // wireFieldLogic — visible_when (maydon va yorlig'i yashiriladi), required_when (yorliqda "*"), readonly_when
@@ -4045,9 +4072,25 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       footCells.get(k).textContent = vals.length ? fmtDec(decSum(vals, scale)) : "";
     }
   };
+  // Şartli rang (2026-12-07, list_format: section): qator yoki ustun uslubi joriy qiymatlardan.
+  const fmtRules = hooks.format || [];
+  const paint = () => {
+    if (!fmtRules.length) return;
+    for (const e of entries) {
+      const vals = Object.fromEntries(fields.map((f, i) => [f.name, rawValueOf(f, e.inputs[i])]));
+      const hit = fmtRules.filter((x) => condsMet(x.when, vals, fields));
+      for (const st of ListStylesUI) e.tr.classList.toggle("lf-" + st, hit.some((x) => !x.field && x.style === st));
+      fields.forEach((f, i) => {
+        const td = e.inputs[i].el.closest("td");
+        if (td) for (const st of ListStylesUI) td.classList.toggle("lf-" + st, hit.some((x) => x.field === f.name && x.style === st));
+      });
+    }
+  };
   tbody.addEventListener("input", recalc);
   tbody.addEventListener("change", recalc);
-  const renumber = () => { entries.forEach((e, i) => { e.no.textContent = String(i + 1); }); recalc(); if (hooks.onEdit) hooks.onEdit(); };
+  tbody.addEventListener("input", paint);
+  tbody.addEventListener("change", paint);
+  const renumber = () => { entries.forEach((e, i) => { e.no.textContent = String(i + 1); }); recalc(); paint(); if (hooks.onEdit) hooks.onEdit(); };
   // Qator bo'shmi: yashirin (avtomatik) va hisoblanadigan ustunlar hisobga olinmaydi.
   const isBlank = (e) => e.inputs.every((x, j) => hideK.has(j) || fields[j].formula || x.blank());
   const add = (row) => {
@@ -4397,6 +4440,7 @@ async function documentForm(name, id) {
     isNew: !id,
     onEdit: () => scheduleCompute(),
     pick: (doc.pick || []).find((p) => p.section === sec.name),
+    format: (doc.list_format || []).filter((r) => r.section === sec.name),
   }));
   // Hisoblanadigan maydonlar (2026-12-07, formula): kiritish o'zgarganda server hisoblaydi (forma qiymatiga
   // tayanmaydi - saqlashda ham qayta hisoblanadi); 300 ms kutib, oxirgi so'rov natijasi qo'yiladi.

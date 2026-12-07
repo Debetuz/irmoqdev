@@ -114,6 +114,8 @@ type RunResult struct {
 	Calcs []CalcEntry
 	// Notifications — `notify(...)` (B72): o'tkazish muvaffaqiyatli tugagach yuboriladi.
 	Notifications []Notification
+	// Messages — `user_message(...)` (2026-12-07): Commit'dan keyin foydalanuvchiga ko'rsatiladi.
+	Messages []string
 }
 
 // Engine — skript motorini (hozircha faqat Tengo) chaqiruvchidan (masalan
@@ -278,11 +280,16 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 		return nil, fmt.Errorf("businesslogic: Run: notify global'ini qo'shib bo'lmadi: %w", err)
 	}
 
+	var msgs []string
+	if err := s.Add("user_message", newUserMessageFunction(&msgs)); err != nil {
+		return nil, fmt.Errorf("businesslogic: Run: user_message global'ini qo'shib bo'lmadi: %w", err)
+	}
+
 	if _, err := runScript(nil, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: skript ijrosida xato: %w", err)
 	}
 
-	return &RunResult{Movements: movements, Entries: entries, Records: records, Calcs: calcs, Notifications: notes}, nil
+	return &RunResult{Movements: movements, Entries: entries, Records: records, Calcs: calcs, Notifications: notes, Messages: msgs}, nil
 }
 
 // Run — qulaylik uchun: bevosita TengoEngine bilan ishga tushiradi (holatsiz

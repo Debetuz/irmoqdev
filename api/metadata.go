@@ -175,7 +175,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat)})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))
@@ -201,6 +201,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"numbered":            d.Numbering != nil,
 			"history":             d.History,
 			"order_by":            orderByJSON(d.OrderBy),
+			"list_format":         listFormatJSON(d.ListFormat), // şartli rang (2026-12-07)
 			"header":              fieldsJSON(d.HeaderFields),
 			"sections":            sections,
 			"states":              nonNil(d.States),
@@ -611,6 +612,14 @@ func picksJSON(d *metadata.DocumentDef) []map[string]any {
 			m["balance"] = map[string]any{"register": p.BalanceRegister, "dimension": p.BalanceDim, "resource": p.BalanceResource}
 		}
 		out = append(out, m)
+	}
+	return out
+}
+
+func listFormatJSON(rules []metadata.ListFormatRule) []map[string]any {
+	out := make([]map[string]any, 0, len(rules))
+	for _, r := range rules {
+		out = append(out, map[string]any{"section": r.Section, "field": r.Field, "style": r.Style, "when": condsJSON(r.When)})
 	}
 	return out
 }

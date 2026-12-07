@@ -42,6 +42,14 @@ based_on:
       for r in rows {
           fill.rows.add({item: r.item, quantity: r.quantity, price: r.price})
       }
+# Şartli rang (2026-12-07): ötkazilmagan sotuv röyxatda oç rangda; narxi kiritilmagan qator - sariq.
+list_format:
+  - when: [{field: posted, equals: false}]
+    style: muted
+  - section: rows
+    field: price
+    when: [{field: price, empty: true}]
+    style: warn
 # Подбор (2026-12-07): "Tanlaş" tugmasi - tovarlarni köplab tanlaş, yonida qoldiq va narx.
 pick:
   - section: rows

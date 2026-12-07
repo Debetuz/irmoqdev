@@ -973,3 +973,15 @@ label.req::after { content: " *"; color: var(--danger); }
 /* Подбор (2026-12-07) */
 .grid td.neg { color: var(--danger, #dc2626); }
 input.invalid { box-shadow: inset 0 0 0 2px var(--danger, #dc2626); }
+/* Şartli rang (2026-12-07, list_format) */
+.grid tr.lf-danger > td, .grid td.lf-danger { color: var(--danger, #dc2626); }
+.grid tr.lf-warn > td, .grid td.lf-warn { background: color-mix(in srgb, #f59e0b 14%, transparent); }
+.grid tr.lf-ok > td, .grid td.lf-ok { color: var(--ok, #15803d); }
+.grid tr.lf-muted > td, .grid td.lf-muted { color: var(--muted, #6b7280); }
+.grid tr.lf-bold > td, .grid td.lf-bold { font-weight: 600; }
+.grid td.lf-danger input, .grid tr.lf-danger input { color: var(--danger, #dc2626); }
+/* user_message (2026-12-07) */
+.user-msgs { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: flex; flex-direction: column; gap: 6px; max-width: min(420px, 90vw); }
+.user-msg { display: flex; gap: 8px; align-items: flex-start; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; padding: 8px 10px; box-shadow: 0 4px 14px rgba(0,0,0,.12); }
+.user-msg span { flex: 1; white-space: pre-wrap; }
+@media print { .user-msgs { display: none !important; } }
