@@ -993,7 +993,7 @@ function registerQueryLanguage() {
     keywords: [
       "select", "distinct", "as", "from", "join", "left", "right", "full", "inner", "outer", "on",
       "where", "group", "by", "having", "order", "asc", "desc", "limit", "offset",
-      "union", "all", "totals", "overall", "case", "when", "then", "else", "end",
+      "union", "all", "totals", "overall", "insert", "into", "values", "update", "set", "delete", "case", "when", "then", "else", "end",
       "and", "or", "not", "in", "is", "null", "between", "like", "exists", "true", "false", "cast",
     ],
     builtins: [

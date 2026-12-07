@@ -74,7 +74,7 @@ func runQueryEndpoint(t *testing.T, ts *httptest.Server) {
 		"parametr yo'q":     {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i WHERE i.price > &P"}, 400, "invalid_request", "&P"},
 		"bo'sh so'rov":      {map[string]any{"query": ""}, 400, "invalid_request", "bo'sh"},
 		"natija chegarasi":  {map[string]any{"query": "SELECT i.title FROM Catalog.Items AS i", "max_rows": 2}, 413, "result_too_large", "juda katta"},
-		"yozish urinishi":   {map[string]any{"query": "DELETE FROM Catalog.Items"}, 400, "query_error", "SELECT"},
+		"yozish urinishi":   {map[string]any{"query": "DELETE FROM Catalog.Items"}, 400, "invalid_request", "query/exec"},
 		"noma'lum funksiya": {map[string]any{"query": "SELECT LOAD_EXTENSION(i.title) FROM Catalog.Items AS i"}, 400, "query_error", "noma'lum funksiya"},
 	} {
 		st, body := run(c.body)

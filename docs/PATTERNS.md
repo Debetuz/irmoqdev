@@ -18,7 +18,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Money (аниқ ўнли сон) | PoEAA | decimal фақат матн: `api/coerce.go` (JSON сон рад), `storage/sqlite` (`DECIMAL_TEXT` + CHECK), PG `NUMERIC`; валюта жуфти йўқ - B58 | `storage/sqlite/decimal_check_test.go`, `api/coerce_test.go` | 2026-09 |
 | Identity Field | PoEAA | UUIDv7 (`google/uuid`) | сахифалаш тестлари (`api/pagination_integration_test.go`) | 2026-09 |
 | Metadata Mapping | PoEAA | `metadata/` (YAML → DDL ва API) | `metadata/*_test.go`, DDL тестлари | 2026-08 |
-| Query Object | PoEAA | `storage.Query`; сўров тили `query/` (нейтрал режа `storage/plan.go`) | `query/exec_test.go` (2 база қаторма-қатор) | 2026-09 |
+| Query Object | PoEAA | `storage.Query`; сўров тили `query/` (нейтрал режа `storage/plan.go`); INSERT/UPDATE/DELETE - `query/dml.go` -> `api/query_dml.go` (объект модели орқали) | `query/exec_test.go` (2 база қаторма-қатор), `api/query_dml_test.go` | 2026-12 |
 | Service Layer, Remote Facade | PoEAA | `api/` (юпқа қобиқ) | API интеграцион тестлари | 2026-09 |
 | Transaction Script | PoEAA | ҳужжат ўтказиш скрипти (Tengo, `businesslogic/run.go`) | демо ва Savdo сценарийлари | 2026-09 |
 | Accounting Entry (append-only) | AP | `register_*`, `ledger_*`, `info_*`, `calc_*`, `sys_*`: UPDATE таъқиқланган (`ErrAppendOnly`, `isAppendOnly`) | append-only ҳимоя тестлари (`storage/*`) | 2026-09 |

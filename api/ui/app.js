@@ -7059,6 +7059,37 @@ function queryHistoryAdd(q, params) {
   } catch (err) { /* saqlanmaydi — tarix shunchaki bo'sh qoladi */ }
 }
 
+// isQueryDML — matn (izohlardan keyin) INSERT/UPDATE/DELETE bilan boshlanadimi (query.IsDML bilan bir xil).
+function isQueryDML(src) {
+  const s = String(src).replace(/^(\s|--[^\n]*(\n|$)|\/\*[\s\S]*?\*\/)*/, "");
+  return /^(insert|update|delete)\b/i.test(s);
+}
+
+// confirmDML — sinov natijasi (nechta yozuv, namuna) bilan tasdiq oynasi. true - bajarish.
+function confirmDML(plan) {
+  return new Promise((resolve) => {
+    const done = (ok) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(ok); };
+    const onKey = (e) => { if (e.key === "Escape") done(false); };
+    const sample = plan.sample || [];
+    const cols = sample.length ? Object.keys(sample[0]) : [];
+    const table = sample.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+      h("thead", null, h("tr", null, ...cols.map((c) => h("th", null, c)))),
+      h("tbody", null, ...sample.map((r) => h("tr", null, ...cols.map((c) => h("td", null, r[c] == null ? "" : String(r[c])))))))) : null;
+    const yes = h("button", { type: "button", class: "btn primary", disabled: !plan.affected, onclick: () => done(true) }, t("query.dml_execute"));
+    const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) done(false); } },
+      h("div", { class: "card about-dialog", role: "dialog", "aria-modal": "true" },
+        h("div", { class: "card-head" }, h("h2", null, t("query.dml_title")), h("button", { type: "button", class: "icon-btn", onclick: () => done(false) }, "✕")),
+        h("p", null, t("query.dml_summary", { kind: plan.kind, object: plan.object, n: plan.affected })),
+        sample.length < plan.affected ? h("p", { class: "muted small" }, t("query.dml_sample", { n: sample.length })) : null,
+        table,
+        h("p", { class: "muted small" }, t("query.dml_note")),
+        h("div", { class: "actions" }, yes, h("button", { type: "button", class: "btn", onclick: () => done(false) }, t("common.cancel")))));
+    document.addEventListener("keydown", onKey);
+    document.body.append(overlay);
+    yes.focus();
+  });
+}
+
 function queryView() {
   const text = h("textarea", { class: "code-area", rows: 9, spellcheck: "false" });
   text.value = state.queryText || querySample();
@@ -7082,6 +7113,17 @@ function queryView() {
     }
     run.disabled = true;
     try {
+      // INSERT / UPDATE / DELETE (2026-12-07): avval sinov (dry_run), tasdiqdan keyin bajariladi.
+      if (isQueryDML(text.value)) {
+        const body = { query: text.value, params: p };
+        const plan = await api("POST", "/api/v1/query/exec", { ...body, dry_run: true });
+        if (!(await confirmDML(plan))) return;
+        const res = await api("POST", "/api/v1/query/exec", body);
+        queryHistoryAdd(text.value, params.value);
+        renderHistory();
+        out.replaceChildren(h("div", { class: "alert ok" }, t("query.dml_done", { n: res.affected, object: res.object })));
+        return;
+      }
       const res = await api("POST", "/api/v1/query", { query: text.value, params: p });
       queryHistoryAdd(text.value, params.value);
       renderHistory();

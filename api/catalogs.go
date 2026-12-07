@@ -62,36 +62,9 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	known := fieldMap(cat.Attributes)
-	isGroup, _ := raw[metadata.HierarchyIsGroup].(bool)
-	for _, f := range cat.Attributes {
-		if _, ok := raw[f.Name]; !ok && cat.Hierarchical && f.Name == metadata.HierarchyIsGroup {
-			raw[f.Name] = false // ierarxik ma'lumotnoma: berilmasa — element (2026-12-01)
-			continue
-		}
-		if v, ok := raw[f.Name]; f.GroupOptional && (!ok || v == nil || v == "") {
-			if !isGroup {
-				writeError(w, fmt.Errorf("maydon %q berilmagan", f.Name))
-				return
-			}
-			if f.Type == metadata.TypeString {
-				raw[f.Name] = "" // guruhda bo'sh (2026-12-01)
-			} else {
-				raw[f.Name] = nil
-			}
-			continue
-		}
-		if _, ok := raw[f.Name]; !ok && f.Optional {
-			if f.Type == metadata.TypeString {
-				raw[f.Name] = "" // ixtiyoriy matn maydoni (2026-12-01)
-			} else {
-				raw[f.Name] = nil // ixtiyoriy son/sana/havola — NULL
-			}
-			continue
-		}
-		if _, ok := raw[f.Name]; !ok && len(charFieldNames([]metadata.FieldDef{f})) == 0 { // ПВХ maydoni ixtiyoriy
-			writeError(w, fmt.Errorf("maydon %q berilmagan", f.Name))
-			return
-		}
+	if err := catalogCreateDefaults(cat, raw); err != nil {
+		writeError(w, err)
+		return
 	}
 	fields, err := coerceFields(known, raw)
 	if err != nil {
@@ -376,6 +349,41 @@ func catalogRequiredWhen(cat *metadata.CatalogDef, values map[string]any) error 
 		}
 		if metadata.ValueString(values[f.Name]) == "" {
 			return fmt.Errorf("%w: %q", document.ErrRequiredWhen, f.Name)
+		}
+	}
+	return nil
+}
+
+// catalogCreateDefaults — yangi element maydonlari: ierarxiyada is_group, guruhda ixtiyoriy maydonlar, `optional`
+// maydonlar bo'sh qiymat bilan to'ldiriladi; boshqa berilmagan maydon - xato (REST va so'rov tilidagi INSERT uchun umumiy).
+func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any) error {
+	isGroup, _ := raw[metadata.HierarchyIsGroup].(bool)
+	for _, f := range cat.Attributes {
+		if _, ok := raw[f.Name]; !ok && cat.Hierarchical && f.Name == metadata.HierarchyIsGroup {
+			raw[f.Name] = false // ierarxik ma'lumotnoma: berilmasa — element (2026-12-01)
+			continue
+		}
+		if v, ok := raw[f.Name]; f.GroupOptional && (!ok || v == nil || v == "") {
+			if !isGroup {
+				return fmt.Errorf("maydon %q berilmagan", f.Name)
+			}
+			if f.Type == metadata.TypeString {
+				raw[f.Name] = "" // guruhda bo'sh (2026-12-01)
+			} else {
+				raw[f.Name] = nil
+			}
+			continue
+		}
+		if _, ok := raw[f.Name]; !ok && f.Optional {
+			if f.Type == metadata.TypeString {
+				raw[f.Name] = "" // ixtiyoriy matn maydoni (2026-12-01)
+			} else {
+				raw[f.Name] = nil // ixtiyoriy son/sana/havola — NULL
+			}
+			continue
+		}
+		if _, ok := raw[f.Name]; !ok && len(charFieldNames([]metadata.FieldDef{f})) == 0 { // ПВХ maydoni ixtiyoriy
+			return fmt.Errorf("maydon %q berilmagan", f.Name)
 		}
 	}
 	return nil

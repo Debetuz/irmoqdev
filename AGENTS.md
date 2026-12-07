@@ -513,6 +513,16 @@ suite without `-race` there and say so in your report.
     saves. Row values pass `validateFillRow` (unknown column or float is an
     error). A command that must write data is a processor, not a form command.
 
+39. **Query-language DML goes through the object model (2026-12-07).**
+    `INSERT/UPDATE/DELETE` (`query.PrepareDML`, `POST /api/v1/query/exec`)
+    never becomes raw SQL: the plan is a SELECT that reads id, version and
+    the new values; every record is then written through the same path as
+    a form save (coerceFields, required_when, before_write, document
+    formulas, version check) in one transaction. Targets are catalogs and
+    documents only; registers/ledgers/calc registers are written only by
+    posting. DELETE sets the deletion mark. A computed decimal that does not
+    fit the field scale is an error, never a silent rounding.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

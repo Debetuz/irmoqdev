@@ -318,3 +318,32 @@ Birlik - faqat matn literali (`'month'`), parametr emas: SQL sxema bosqiçida te
 `storage/datefn.go`: SQLite uni Go funksiyalari (`irm_ts_*`) orqali çaqiradi, PostgreSQL esa SQL bilan aynan şu natijani beradi.
 Test: `query/exec_datefn_test.go` - 8 ta çegaraviy sana (oy oxiri, kabisa yili, yil almaşuvi) x barça birliklar x musbat va manfiy son,
 har backend natijasi Go natijasi bilan soliştiriladi.
+
+## INSERT / UPDATE / DELETE (2026-12-07)
+
+Ommaviy özgartiriş - SQL emas, obyekt modeli orqali: `POST /api/v1/query/exec {query, params, dry_run}`
+(`query/dml.go` - `PrepareDML`, `api/query_dml.go`). `POST /api/v1/query` DML'ni bajarmaydi (400, maslahat bilan).
+
+```sql
+UPDATE Catalog.Items AS i SET price = ROUND(i.price * 1.1, 2) WHERE i.unit = &U
+INSERT INTO Catalog.Units (title) VALUES ('kg'), (&T)
+INSERT INTO Catalog.Units (title) SELECT i.title FROM Catalog.Items AS i WHERE i.price > 300
+DELETE FROM Document.Sale AS s WHERE s.posted = FALSE AND s.date < &D
+```
+
+| Qoida | Nima uçun |
+|---|---|
+| Nişon - faqat `Catalog.X` va `Document.X` (INSERT - faqat maʼlumotnoma) | registr, buxgalteriya va hisob-kitob yozuvlari faqat hujjat ötkazişidan |
+| Har yozuv oddiy yöldan: turlar, `required_when`, ierarxiya, `before_write`, hujjatda formula | qölda saqlaş bilan bir xil natija |
+| Hammasi BITTA tranzaksiyada, versiya tekşiruvi bilan | bitta xato - hiç narsa özgarmaydi; boşqa foydalanuvçi özgartirgan yozuv - xato |
+| DELETE - öçiriş belgisi (`deleted = true`) | havolalar buzilmaydi, belgi qaytariladi |
+| Ötkazilgan hujjat - rad (409) | avval ötkazişdan çiqariş, yoki `WHERE ... posted = FALSE` |
+| Tizim ustunlari (`id`, `version`, `posted`, `number`, `date`, ...) - SET qilinmaydi | ular platforma tomonidan yuritiladi |
+| Hisoblangan son maydon aniqligidan oşsa - xato | jim yaxlitlanmaydi; soʼrovda `ROUND(..., n)` |
+| `SET maydon = &P` - &P turi maydon turidan olinadi | |
+| Bitta bajarişda 10 000 yozuvgaça | katta özgartiriş WHERE bilan bölaklanadi |
+| Ruxsat: konsol (`system: [query]`) VA nişonga yoziş; qator çeklovi yoki yaşirin maydoni bor foydalanuvçiga berilmaydi | |
+
+Har yozuv tarixga (`irmoq_events`, izoh `query`), `history: true` bölsa versiyalarga, almaşuv jurnaliga yoziladi; jonli roʼyxatlar
+yangilanadi. Konsol avval `dry_run` bilan nima özgarişini (soni va 20 ta namuna) körsatadi, tasdiqdan keyin bajaradi.
+Testlar: `query/dml_test.go`, `api/query_dml_test.go` (ikkala backend, ruxsatlar).

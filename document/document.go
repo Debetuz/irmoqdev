@@ -277,6 +277,28 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	return nil
 }
 
+// PrepareHeaderUpdate (2026-12-07, so'rov tilidagi UPDATE) — Update'ning sarlavha qismi YOZMASDAN: maydonlar
+// tekshiruvi, o'tkazilgan hujjat rad etiladi (ErrAlreadyPosted), formulalar va required_when (header'ga
+// hisoblangan qiymatlar qo'shiladi). Qaytgan version bilan chaqiruvchi o'z tranzaksiyasida tx.Update qiladi -
+// ko'p hujjatni bitta tranzaksiyada o'zgartirish uchun.
+func PrepareHeaderUpdate(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, header map[string]any) (int64, error) {
+	if err := validateHeader(doc, header, false); err != nil {
+		return 0, fmt.Errorf("document: %s: %w", doc.Name, err)
+	}
+	cur, err := findByID(ctx, store, postgres.DocumentTable(doc.Name), id)
+	if err != nil {
+		return 0, fmt.Errorf("document: %s (%s): %w", doc.Name, id, err)
+	}
+	if posted, _ := cur.Fields["posted"].(bool); posted {
+		return 0, fmt.Errorf("document: %s (%s): %w — avval o'tkazishdan chiqaring", doc.Name, id, ErrAlreadyPosted)
+	}
+	version, _ := cur.Fields["version"].(int64)
+	if err := prepareUpdate(ctx, store, doc, id, cur, header, nil); err != nil {
+		return 0, fmt.Errorf("document: %s (%s): %w", doc.Name, id, err)
+	}
+	return version, nil
+}
+
 // ---------------------------------------------------------------------------
 // Unpost
 // ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@ package query
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -33,7 +34,21 @@ func Prepare(src string, reg *metadata.SchemaRegistry) (*storage.PlanQuery, erro
 // Resolve — AST'ni sxema bilan tekshiradi: manbalar, ustunlar, havola bo'ylab o'tish (yashirin LEFT JOIN), turlar (decimal aniq),
 // agregat qoidalari, UNION mosligi, parametr turlari. Xatolar — *ResolveError (qator:ustun bilan).
 func Resolve(q *Query, reg *metadata.SchemaRegistry) (*storage.PlanQuery, error) {
+	return resolveWithParams(q, reg, nil)
+}
+
+// resolveWithParams — Resolve, lekin ba'zi parametrlar turi oldindan ma'lum (DML: `SET maydon = &P` - &P maydon turida).
+func resolveWithParams(q *Query, reg *metadata.SchemaRegistry, known map[string]storage.ColType) (*storage.PlanQuery, error) {
 	r := &resolver{idx: newSchemaIndex(reg), params: map[string]*paramInfo{}}
+	names := make([]string, 0, len(known))
+	for name := range known {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		r.params[name] = &paramInfo{t: known[name], known: true, pos: q.P}
+		r.paramOrder = append(r.paramOrder, name)
+	}
 	pq, err := r.resolveQuery(q, nil, true)
 	if err != nil {
 		return nil, err

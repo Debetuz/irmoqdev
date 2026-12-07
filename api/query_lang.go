@@ -50,6 +50,10 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errQueryEmpty)
 		return
 	}
+	if query.IsDML(req.Query) {
+		writeError(w, fmt.Errorf("INSERT/UPDATE/DELETE - POST /api/v1/query/exec orqali (konsolda tasdiq bilan)"))
+		return
+	}
 	opts := storage.QueryOptions{MaxRows: req.MaxRows}
 	if opts.MaxRows <= 0 || opts.MaxRows > storage.DefaultMaxQueryRows {
 		opts.MaxRows = storage.DefaultMaxQueryRows

@@ -49,6 +49,9 @@ Yangi:
 - Sörov tilida sana arifmetikasi: `BEGINOFPERIOD(t, 'month')`, `ENDOFPERIOD(t, 'month')` (davr oxiri 23:59:59),
   `DATEADD(t, 'month', n)` (oy oxiriga qisiş bilan), `DATEDIFF(a, b, 'day')`; matn: `REPLACE(s, a, b)`, `STRPOS(s, sub)`.
   Semantika `storage/datefn.go`da, SQLite va PostgreSQL natijasi Go hisobi bilan soliştirib tekşirilgan.
+- Sörov tilida `INSERT` / `UPDATE` / `DELETE` (`POST /api/v1/query/exec`): obyekt modeli orqali - faqat maʼlumotnoma va hujjat,
+  har yozuv oddiy tekşiruvlardan (turlar, `before_write`, ruxsat, tarix) bitta tranzaksiyada ötadi, DELETE - öçiriş belgisi,
+  ötkazilgan hujjat va registrlar rad etiladi, aniqlikdan oşgan son jim yaxlitlanmaydi. Konsolda `dry_run` va tasdiq oynasi.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
   (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).

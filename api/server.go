@@ -154,6 +154,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/missing-names", s.withAuth(s.handleMissingNames)) // 2026-12-06: nomi yo'q elementlar (faqat admin)
 	mux.HandleFunc("GET /api/v1/storage", s.withAuth(s.handleStorage))
 	mux.HandleFunc("POST /api/v1/query", s.withAuth(s.handleQuery))
+	mux.HandleFunc("POST /api/v1/query/exec", s.withAuth(s.handleQueryExec)) // INSERT/UPDATE/DELETE (2026-12-07)
 	mux.HandleFunc("POST /api/v1/documents/{name}/based-on", s.withAuth(s.handleDocumentBasedOn))
 	mux.HandleFunc("GET /api/v1/documents/{name}/onec-choices", s.withAuth(s.handleDocumentOneCChoices))
 	mux.HandleFunc("POST /api/v1/documents/{name}/onec-sync", s.withAuth(s.handleDocumentOneCSync)) // 2026-12-07, 5-bosqich
