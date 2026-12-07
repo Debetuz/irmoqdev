@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya
+## 0.26.0 (2026-12-07)
 
 Yangi:
 - Konfigurasiya testlari (B78): `irmoq test -schema <papka> [-run regexp] [-format pretty|tap|junit] [-out fayl]`.
@@ -19,8 +19,9 @@ Yangi:
   faqat şu obyektni köra oladiganlarga. Konfiguratorda obyekt oynasidagi "Справка" vkladkasi va "Общие" oynasida
   umumiy qöllanma; faqat matn özgarganda ham "▶" uni darhol qöllaydi (baza tegilmaydi). Yordam fayllari sxema
   versiyasiga kirmaydi, xatosi dasturni töxtatmaydi (administratorga ogohlantiriş).
-- Savdo: testlar (`tests/fifo_sale.tengo`, `tests/roles.tengo`) va qöllanma (umumiy, Tovar sotuvi, Tovar kirimi,
-  Tovarlar - 4 tilda).
+- Moslik namunasi `savdo-1.3.0-irmoq-0.26.0.db`.
+- Savdo 1.3.0: testlar (`tests/fifo_sale.tengo`, `tests/roles.tengo`) va qöllanma (umumiy, Tovar sotuvi, Tovar kirimi,
+  Tovarlar - 4 tilda); talab IRMOQ 0.26.
 
 ## 0.25.0 (2026-12-07)
 
