@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -164,6 +165,11 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 				doc.Content[0].Content[i+1].Style = yaml.FlowStyle // important: [Document.X, ...]
 			}
 		}
+		if k == "print_forms" {
+			if i := mapKey(doc.Content[0], k); i >= 0 {
+				tidyPrintForms(doc.Content[0].Content[i+1])
+			}
+		}
 		if kind == "subsystem" && k == "groups" {
 			if i := mapKey(doc.Content[0], k); i >= 0 {
 				for _, g := range doc.Content[0].Content[i+1].Content {
@@ -252,4 +258,94 @@ func flowSynonyms(m *yaml.Node) {
 		m.Content = append(m.Content, p.k, p.v)
 	}
 	m.Style = yaml.FlowStyle
+}
+
+// tidyPrintForms - JSON'dan kelgan (tartibsiz) bosma şakllarni qöldan yozilgandek qiladi: kalitlar tartibi,
+// sahifa/ustunlar/kataklar bir qatorda, köp qatorli HTML va skript - blok matn (2026-12-07, maket muharriri).
+func tidyPrintForms(list *yaml.Node) {
+	for _, pf := range list.Content {
+		orderKeys(pf, "name", "title", "heading", "fields", "sections", "footer", "totals", "translations", "template", "html", "layout")
+		if j := mapKey(pf, "html"); j >= 0 {
+			literalIfMultiline(pf.Content[j+1])
+		}
+		j := mapKey(pf, "layout")
+		if j < 0 {
+			continue
+		}
+		l := pf.Content[j+1]
+		orderKeys(l, "page", "columns", "font_size", "areas", "script")
+		for _, k := range []string{"page", "columns"} {
+			if i := mapKey(l, k); i >= 0 {
+				flowDeep(l.Content[i+1])
+			}
+		}
+		if i := mapKey(l, "script"); i >= 0 {
+			literalIfMultiline(l.Content[i+1])
+		}
+		if i := mapKey(l, "areas"); i >= 0 {
+			for _, a := range l.Content[i+1].Content {
+				orderKeys(a, "name", "each", "rows")
+				if r := mapKey(a, "rows"); r >= 0 {
+					for _, row := range a.Content[r+1].Content {
+						orderKeys(row, "height", "cells")
+						if c := mapKey(row, "cells"); c >= 0 {
+							for _, cell := range row.Content[c+1].Content {
+								orderKeys(cell, "text", "span", "bold", "italic", "size", "align", "border", "fill")
+								cell.Style = yaml.FlowStyle
+							}
+							if len(row.Content[c+1].Content) == 0 {
+								row.Content[c+1].Style = yaml.FlowStyle
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// orderKeys - xaritaning kalitlarini berilgan tartibga keltiradi (qolganlari oxirida, alifbo böyiça).
+func orderKeys(m *yaml.Node, order ...string) {
+	if m == nil || m.Kind != yaml.MappingNode {
+		return
+	}
+	rank := map[string]int{}
+	for i, k := range order {
+		rank[k] = i
+	}
+	type pair struct{ k, v *yaml.Node }
+	ps := make([]pair, 0, len(m.Content)/2)
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		ps = append(ps, pair{m.Content[i], m.Content[i+1]})
+	}
+	r := func(k string) int {
+		if x, ok := rank[k]; ok {
+			return x
+		}
+		return len(order)
+	}
+	sort.SliceStable(ps, func(a, b int) bool {
+		ra, rb := r(ps[a].k.Value), r(ps[b].k.Value)
+		if ra != rb {
+			return ra < rb
+		}
+		return ps[a].k.Value < ps[b].k.Value
+	})
+	m.Content = m.Content[:0]
+	for _, p := range ps {
+		m.Content = append(m.Content, p.k, p.v)
+	}
+}
+
+func flowDeep(n *yaml.Node) {
+	n.Style = yaml.FlowStyle
+	for _, c := range n.Content {
+		flowDeep(c)
+	}
+}
+
+func literalIfMultiline(n *yaml.Node) {
+	if n.Kind == yaml.ScalarNode && strings.Contains(n.Value, "\n") {
+		n.Style = yaml.LiteralStyle
+	}
 }

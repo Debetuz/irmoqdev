@@ -69,6 +69,11 @@ Yangi:
   `range .Sections.<qism>` va `.n`), nomlar yuklaşda şablon daraxti böyiça tekşiriladi, bajarilişda yöq kalit - xato.
   Server töliq HTML beradi qatʼiy CSP bilan (skript, tarmoq, forma yuboriş yöq); UI skriptsiz sandbox iframe ichida
   körsatadi. Yangi yöllar: `/documents/{name}/{id}/print.html`, `/documents|catalogs/{name}/{id}/form-html/{block}`.
+- Konfigurator: bosma şakl maketining vizual muharriri ("Макеты" vkladkasi). Şakl turi - oddiy, maket, HTML şablon;
+  maket uçun sahifa (ölçam, albom, nostandart mm, hoşiyalar, şrift), ustunlar (mm, sahifaga siğişi körsatiladi), sohalar
+  (nom, tabel qismi böyiça takrorlaş, tartib) va kataklar töri: matn va maydon tugmalari (`{number}`, ustunlar), birlaştiriş
+  va ajratiş, qalin/kursiv, ölçam, tekislaş, çegara, fon, qator balandligi; skript - Monaco. HTML şablon - Monaco (html).
+  Saqlangan YAML qöldan yozilgandek: kalitlar tartibi, kataklar bir qatorda, köp qatorli matn - blok.
 - Tuzatildi: sörov tilida ПВХ (xususiyatlar) ustunini tanlaş PostgreSQLʼda xato berardi (jsonb ustuniga COLLATE) - endi matnga keltiriladi.
 - Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
   (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`

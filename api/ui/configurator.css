@@ -260,3 +260,23 @@ body {
 .cmd-obj { display: inline-flex; align-items: center; gap: 6px; }
 .cmd-add select { min-width: 300px; background: #3c3c3c; border: 1px solid var(--border); color: var(--text); border-radius: 3px; padding: 4px 6px; }
 .ow-row select { background: #3c3c3c; border: 1px solid var(--border); color: var(--text); border-radius: 3px; padding: 4px 6px; }
+
+/* Maket muharriri (2026-12-07, B76) */
+.lay-ed { border: 1px solid var(--line, #3a3f4b); border-radius: 6px; padding: 8px; margin-top: 8px; }
+.lay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; }
+.lay-bar label { display: inline-flex; align-items: center; gap: 4px; }
+.lay-num { width: 58px; }
+.lay-name { width: 140px; }
+.lay-info .err { color: #e5534b; font-weight: 600; }
+.lay-main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; align-items: start; }
+.lay-area { margin-bottom: 10px; }
+.lay-grid { width: 100%; table-layout: fixed; border-collapse: collapse; background: #fff; color: #000; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 9pt; }
+.lay-grid td { outline: 1px dashed #c9ccd3; padding: 2px 4px; height: 20px; cursor: pointer; white-space: pre-wrap; word-break: break-word; vertical-align: top; }
+.lay-grid td.empty::after { content: "\00a0"; }
+.lay-grid td.sel { outline: 2px solid #3b82f6; outline-offset: -2px; }
+.lay-grid td.free { color: #9aa0a6; text-align: center; background: repeating-linear-gradient(45deg, #fff, #fff 4px, #f3f4f6 4px, #f3f4f6 8px); }
+.lay-panel textarea { width: 100%; box-sizing: border-box; }
+.lay-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.lay-chips .chip { font-size: 11px; padding: 1px 6px; }
+.lay-script { margin-top: 8px; }
+@media (max-width: 1100px) { .lay-main { grid-template-columns: 1fr; } }
