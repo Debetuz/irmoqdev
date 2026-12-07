@@ -382,13 +382,15 @@ func RunFill(reg *metadata.SchemaRegistry, script string, ctx FillContext) (*Fil
 // funksiya argumenti sifatida beriladi (sof funksiyalar, OneBase umumiy modullari kabi).
 func newScript(reg *metadata.SchemaRegistry, src string) *tengo.Script {
 	s := tengo.NewScript([]byte(src))
-	if reg != nil && len(reg.Modules) > 0 {
-		mm := tengo.NewModuleMap()
+	mm := tengo.NewModuleMap()
+	addStdlib(s, mm) // umumiy yordamchilar va irmoq/text/enum/json modullari (stdlib.go)
+	if reg != nil {
+		// Sxema modullari oxirida: muallif o'zi `json` yoki `text` nomli modul yozgan bo'lsa, u ustun.
 		for name, code := range reg.Modules {
 			mm.AddSourceModule(name, []byte(code))
 		}
-		s.SetImports(mm)
 	}
+	s.SetImports(mm)
 	return s
 }
 

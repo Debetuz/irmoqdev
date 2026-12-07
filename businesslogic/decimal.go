@@ -107,6 +107,7 @@ func (d *Decimal) BinaryOp(op token.Token, rhs tengo.Object) (tengo.Object, erro
 //	x.round(n)   — n xonagacha yaxlitlash.
 //	x.is_zero()  — nolga tengmi.
 //	x.cmp(y)     — uch holatli solishtirish: -1 / 0 / 1.
+//	x.abs(), x.sign(), x.floor(), x.ceil(), x.pow(...), x.sqrt(xona), x.ln(xona), x.exp(xona) — decimal_math.go.
 func (d *Decimal) IndexGet(index tengo.Object) (tengo.Object, error) {
 	key, ok := index.(*tengo.String)
 	if !ok {
@@ -153,6 +154,9 @@ func (d *Decimal) IndexGet(index tengo.Object) (tengo.Object, error) {
 			return &tengo.Int{Value: int64(d.Value.Cmp(r))}, nil
 		}}, nil
 	default:
+		if m := d.extraMethod(key.Value); m != nil {
+			return m, nil
+		}
 		return nil, fmt.Errorf("businesslogic: decimal: noma'lum metod/xususiyat %q", key.Value)
 	}
 }

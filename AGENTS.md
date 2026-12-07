@@ -490,6 +490,19 @@ suite without `-race` there and say so in your report.
    (`numbering.base_prefix: true`) live in `irmoq_settings`. Do not add an
    exchange-specific write path in business code - use the normal storage
    writes.
+37. **Script helpers: one place, distinctive names, decimal only
+   (2026-12-07).** Helpers available to every script context are added in
+   `businesslogic/stdlib.go` (`newScript` adds them as globals and as the
+   `irmoq` module, together with `text`, `enum` and a decimal `json`
+   module). Names must be distinctive (`year_of`, `min_of`, `to_num`,
+   `is_filled`), never short common words: Tengo rejects `year := ...` when
+   a global of that name exists, so a short global breaks existing customer
+   scripts (rule 19). Read-only data helpers go on the `query` namespace
+   (`query.get/rows/find/title/slice_last`, `query_helpers.go`) and are
+   built on the query language with parameters - never by pasting values
+   into the query text. Numeric helpers take and return decimal; `math`,
+   `os` and `rand` are not opened. Every new helper gets a `LangRef` entry
+   (`langref_stdlib.go`) and a test in `stdlib_test.go`.
 
 ## Workflow discipline
 

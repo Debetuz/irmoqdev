@@ -518,3 +518,20 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     Hujjat raqamlari to'qnashmasligi uchun hujjatda `numbering: {prefix: "R-", base_prefix: true}`, har bazada
     "Обмен данными" sahifasida o'z prefiksi (masalan HQ, B1). Hujjat havola qiladigan ma'lumotnomalar ham rejaga
     kirishi kerak. Barcha bazalar bir xil konfiguratsiya versiyasida bo'lishi shart.
+
+24. **Tayyor yordamçilar (IRMOQ keyingi versiya).** Qayta yozmang - skriptda bor:
+
+    ```
+    if !is_filled(header.customer) { reject("Xaridor tanlanmagan") }
+    jami := group_sum(rows, ["item"], ["quantity", "amount"])      // tovar böyiça yiğiş (Свернуть)
+    for r in sort_by(jami, "amount", true) { ... }                 // kamayiş tartibida
+    narx := query.slice_last("InfoRegister.Prices", {item: r.item}, period)
+    nomi := query.title("Catalog.Items", r.item)
+    reject("Qoldiq yetmaydi: " + nomi + ", kerak " + fmt_num(kerak, 3))
+    matn := amount_in_words(header.total, "uz-Latn")              // "Bir ming ... söm 00 tiyin"
+    ```
+
+    Umumiy modulda (`modules/*.tengo`) global'lar körinmaydi: `irmoq := import("irmoq")`, keyin
+    `irmoq.decimal(...)`, `irmoq.to_num(...)`. Matn bilan işlaş - `text := import("text")`, JSON - `import("json")`
+    (sonlar decimal). Öz özgaruvçingizni `year`, `min`, `total` deb atasangiz bölaveradi - yordamçilar
+    `year_of`, `min_of` kabi boşqa nomda.

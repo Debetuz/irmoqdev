@@ -552,10 +552,15 @@ func (q *queryNamespace) Copy() tengo.Object { return q }
 
 func (q *queryNamespace) IndexGet(index tengo.Object) (tengo.Object, error) {
 	key, ok := index.(*tengo.String)
-	if !ok || key.Value != "run" {
-		return nil, fmt.Errorf("businesslogic: query: noma'lum metod (faqat .run(src, args) bor)")
+	if ok && key.Value == "run" {
+		return &tengo.UserFunction{Name: "run", Value: q.run}, nil
 	}
-	return &tengo.UserFunction{Name: "run", Value: q.run}, nil
+	if ok {
+		if f := q.queryHelper(key.Value); f != nil {
+			return &tengo.UserFunction{Name: key.Value, Value: f}, nil
+		}
+	}
+	return nil, fmt.Errorf("businesslogic: query: noma'lum metod (bor: run, get, rows, find, title, slice_last)")
 }
 
 func (q *queryNamespace) run(args ...tengo.Object) (tengo.Object, error) {

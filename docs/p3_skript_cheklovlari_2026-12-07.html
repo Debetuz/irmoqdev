@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ: скриптга нима қўшилмайди ва нега - 7 та чеклов, ҳалол таққослаш</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --line: #e2e5ea;
+    --blue: #2f6fed; --blue-bg: #e9f0fe; --green: #1f8a4c; --green-bg: #e6f5ec;
+    --amber: #b7791f; --amber-bg: #fdf3e1; --red: #c0392b; --red-bg: #fdecea; --violet: #7a4fd0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  p { margin: 8px 0; }
+  .lead { color: var(--muted); font-size: 16px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card b { display: block; font-size: 28px; line-height: 1.1; }
+  .card span { color: var(--muted); font-size: 13px; }
+  .card.g b { color: var(--green); } .card.a b { color: var(--amber); } .card.r b { color: var(--red); } .card.bl b { color: var(--blue); }
+  .note { background: var(--blue-bg); border-left: 4px solid var(--blue); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .warn { background: var(--amber-bg); border-left: 4px solid var(--amber); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f0f2f5; font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { font-family: Consolas, "Courier New", monospace; font-size: 13px; white-space: nowrap; }
+  td.bad { color: var(--red); } td.good { color: var(--green); }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+  code { background: #f0f2f5; padding: 1px 5px; border-radius: 4px; }
+  pre { background: #f0f2f5; border-radius: 8px; padding: 10px 12px; margin: 0; overflow-x: auto; line-height: 1.45; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .ok { background: var(--green-bg); color: var(--green); }
+  .part { background: var(--amber-bg); color: var(--amber); }
+  .no { background: var(--red-bg); color: var(--red); }
+  figure { margin: 18px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0; }
+  .two > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  .two h4 { margin: 0 0 6px; font-size: 15px; }
+  .plus h4 { color: var(--green); } .minus h4 { color: var(--red); }
+  .verdict { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+  .toc { columns: 2; font-size: 14px; }
+  ol li, ul li { margin: 3px 0; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } .toc { columns: 1; } }
+  @media print { body { background: #fff; } figure, .item, table { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Скриптга нима қўшилмайди ва нега: 7 та чеклов, ҳалол таққослаш</h1>
+<p class="meta">IRMOQ 0.23.0 · 2026-12-07 · Асос: «Скрипт тили ва платформа: 1C / OneBase билан солиштириш»
+(<code>docs/skript_imkoniyatlari_tahlil_2026-12-07.md</code>), P3 рўйхати</p>
+<p class="lead">1C ва OneBase'да бор, лекин IRMOQ скриптига ҳозир қўшилмаган еттита имконият кўриб чиқилади. Ҳар
+бирида тўрт савол бор: қўшсак нима ютамиз, нима хавф туғилади, қўшмасак нима йўқотамиз, ўртада бошқа йўл борми.
+Сонлар тахмин эмас: float бўлимидаги ҳар бир натижа Go дастурида ҳисобланган, кодга оид даъволар файл
+номи билан берилган.</p>
+
+<div class="cards">
+  <div class="card bl"><b>7</b><span>кўриб чиқилган банд</span></div>
+  <div class="card r"><b>1</b><span>ҳеч қандай шаклда қўшилмайди: <code>eval</code></span></div>
+  <div class="card a"><b>6</b><span>тўғридан-тўғри шаклда эмас, лекин хавфсиз ўрта йўли бор</span></div>
+  <div class="card g"><b>2</b><span>ўрта йўли P2'га киради: decimal математика, <code>calc()</code></span></div>
+</div>
+
+<div class="note"><b>Асосий фикр.</b> Еттала чекловнинг кўпчилиги «бу кераксиз» дегани эмас, «бу шаклда хавфли»
+дегани. Ҳар бир 1C имконияти ортида ҳақиқий иш вазифаси бор. Савол фақат шуки: шу вазифани ҳисоб хатоси,
+икки марта ёзиш ёки маълумот ўғирланиши хавфисиз қандай бажариш мумкин.</div>
+
+<h2>Мундарижа</h2>
+<ol class="toc">
+  <li><a href="#flow">Ўтказиш қандай ишлайди (умумий схема)</a></li>
+  <li><a href="#tx">Қўлда транзакция ва блокировка</a></li>
+  <li><a href="#ext">Ўтказиш ичида http, onec, файл, email</a></li>
+  <li><a href="#float">Float математикаси</a></li>
+  <li><a href="#eval">eval ва хом HTML</a></li>
+  <li><a href="#vt">Алоҳида ТаблицаЗначений тури</a></li>
+  <li><a href="#write">Ўтказишдан объект ёзиш</a></li>
+  <li><a href="#tabdoc">Императив ТабличныйДокумент</a></li>
+  <li><a href="#sum">Якуний жадвал ва нима ўзгаради</a></li>
+</ol>
+
+<h2 id="flow">0. Ўтказиш қандай ишлайди</h2>
+<p>Бир нечта банднинг жавоби шу схемага боғлиқ. Ўтказиш скрипти транзакция очилишидан <b>олдин</b> ишлайди.
+Блокировкадан кейин ўқилган қолдиқ ўзгарган бўлса, бутун жараён бошидан бошланади, яъни скрипт яна
+ишлайди. Буни Smart Retry дейилади, у 5 мартагача такрорланади (<code>posting/post.go</code>,
+<code>defaultMaxAttempts = 5</code>).</p>
+<figure>
+<svg viewBox="0 0 1000 250" role="img" aria-label="Ўтказиш жараёни схемаси">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+  </defs>
+  <rect x="10" y="20" width="250" height="210" rx="10" fill="#fdf3e1" stroke="#b7791f" stroke-dasharray="5 4"/>
+  <text x="135" y="42" text-anchor="middle" font-size="13" fill="#b7791f" font-weight="600">транзакциядан ташқарида</text>
+  <rect x="290" y="20" width="560" height="210" rx="10" fill="#e9f0fe" stroke="#2f6fed" stroke-dasharray="5 4"/>
+  <text x="570" y="42" text-anchor="middle" font-size="13" fill="#2f6fed" font-weight="600">битта транзакция (ҳаммаси ёки ҳеч нарса)</text>
+  <g font-size="13" text-anchor="middle">
+    <rect x="30" y="70" width="100" height="56" rx="8" fill="#fff" stroke="#b7791f"/><text x="80" y="94">Қолдиқни</text><text x="80" y="111">ўқиш</text>
+    <rect x="150" y="70" width="100" height="56" rx="8" fill="#fff" stroke="#b7791f" stroke-width="2"/><text x="200" y="94" font-weight="600">Скрипт</text><text x="200" y="111">(Tengo)</text>
+    <rect x="300" y="70" width="90" height="56" rx="8" fill="#fff" stroke="#2f6fed"/><text x="345" y="102">BeginTx</text>
+    <rect x="405" y="70" width="100" height="56" rx="8" fill="#fff" stroke="#2f6fed"/><text x="455" y="94">Блокировка</text><text x="455" y="111">(тартибланган)</text>
+    <rect x="520" y="70" width="100" height="56" rx="8" fill="#fff" stroke="#2f6fed"/><text x="570" y="94">Қолдиқ</text><text x="570" y="111">ўзгардими?</text>
+    <rect x="635" y="70" width="95" height="56" rx="8" fill="#fff" stroke="#2f6fed"/><text x="682" y="94">Ҳаракатлар</text><text x="682" y="111">ёзилади</text>
+    <rect x="745" y="70" width="90" height="56" rx="8" fill="#fff" stroke="#1f8a4c" stroke-width="2"/><text x="790" y="102" font-weight="600">Commit</text>
+    <rect x="870" y="70" width="120" height="56" rx="8" fill="#e6f5ec" stroke="#1f8a4c"/><text x="930" y="94">notify, хабар</text><text x="930" y="111">(Commit'дан кейин)</text>
+  </g>
+  <g stroke="#667085" stroke-width="1.5" fill="none" marker-end="url(#ar)">
+    <line x1="130" y1="98" x2="148" y2="98"/><line x1="250" y1="98" x2="298" y2="98"/><line x1="390" y1="98" x2="403" y2="98"/>
+    <line x1="505" y1="98" x2="518" y2="98"/><line x1="620" y1="98" x2="633" y2="98"/><line x1="730" y1="98" x2="743" y2="98"/><line x1="835" y1="98" x2="868" y2="98"/>
+  </g>
+  <path d="M570,126 C570,200 200,200 200,128" stroke="#c0392b" stroke-width="2" fill="none" marker-end="url(#arr)"/>
+  <text x="385" y="205" text-anchor="middle" font-size="13" fill="#c0392b" font-weight="600">ўзгарган бўлса: Rollback ва бошидан, 5 мартагача (Smart Retry)</text>
+</svg>
+<figcaption>Скрипт 1 мартадан 5 мартагача ишлайди. Скрипт ичида бажарилган ҳар қандай ташқи иш (HTTP сўров, файл, хат)
+шунча марта такрорланади. Шунинг учун <code>notify</code> ҳам буферда йиғилади ва фақат Commit'дан кейин юборилади.</figcaption>
+</figure>
+
+<h2 id="tx">1. Қўлда транзакция ва блокировка</h2>
+<div class="item">
+<p><b>1C'да:</b> <code>НачатьТранзакцию()</code>, <code>ЗафиксироватьТранзакцию()</code>,
+<code>ОтменитьТранзакцию()</code>, <code>БлокировкаДанных</code> (управляемые блокировки).<br>
+<b>IRMOQ'да ҳозир:</b> ҳар бир ўтказиш ва ишловни платформанинг ўзи битта транзакцияда бажаради. Блокировка
+калитлари ҳаракатлардан ва <code>balances.get</code> ўқишларидан автоматик йиғилади, тартибланади ва бир чақирувда
+олинади. Регистр учун уларнинг даражаси <code>lock_by:</code> билан берилади.</p>
+
+<figure>
+<svg viewBox="0 0 1000 200" role="img" aria-label="Deadlock схемаси">
+  <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d2330"/></marker></defs>
+  <g font-size="13">
+    <text x="20" y="50" font-weight="600">Ҳужжат 1 (скрипт)</text>
+    <text x="20" y="150" font-weight="600">Ҳужжат 2 (скрипт)</text>
+    <rect x="190" y="28" width="170" height="36" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="275" y="51" text-anchor="middle">қулф: Товар А ✓</text>
+    <rect x="190" y="128" width="170" height="36" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="275" y="151" text-anchor="middle">қулф: Товар Б ✓</text>
+    <rect x="430" y="28" width="210" height="36" rx="6" fill="#fdecea" stroke="#c0392b"/><text x="535" y="51" text-anchor="middle">қулф: Товар Б ... кутади</text>
+    <rect x="430" y="128" width="210" height="36" rx="6" fill="#fdecea" stroke="#c0392b"/><text x="535" y="151" text-anchor="middle">қулф: Товар А ... кутади</text>
+    <line x1="560" y1="66" x2="300" y2="126" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a2)"/>
+    <line x1="560" y1="126" x2="300" y2="66" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a2)"/>
+    <rect x="690" y="70" width="290" height="60" rx="8" fill="#fdecea" stroke="#c0392b"/>
+    <text x="835" y="95" text-anchor="middle" font-weight="600" fill="#c0392b">Deadlock: иккаласи бир-бирини кутади</text>
+    <text x="835" y="115" text-anchor="middle" fill="#c0392b">база биттасини хато билан тўхтатади</text>
+  </g>
+</svg>
+<figcaption>Қулфни скрипт ўзи ва ўз тартибида олса, икки фойдаланувчи бир хил товарларни тескари тартибда ўтказганда
+шундай бўлади. Платформа калитларни ҳар доим бир хил тартибда олгани учун IRMOQ'да бу ҳолат ҳозир юз бермайди.</figcaption>
+</figure>
+
+<div class="two">
+<div class="plus"><h4>Қўшсак, нима ютамиз</h4><ul>
+<li>Катта ишлов натижасини (масалан 100 000 та ҳужжатни) битта улкан транзакция эмас, бўлакларга бўлиб ёзиш мумкин бўлади.</li>
+<li>Ўзига хос блокировка олиш мумкин бўлади, масалан ҳисоблагич элементига ёки регистрдан ташқари калитга.</li>
+<li>1C коди деярли сўзма-сўз кўчирилади, 1C дастурчисига ўрганиш керак бўлмайди.</li>
+</ul></div>
+<div class="minus"><h4>Қўшсак, нима хавф туғилади</h4><ul>
+<li><b>Deadlock:</b> қулф олиш тартибини энди ҳар бир скрипт муаллифи кузатиши керак бўлади (юқоридаги схема).</li>
+<li><b>Икки марта ёзиш:</b> Smart Retry скриптни қайта ишга туширади. Скрипт ўзи Commit қилган бўлак иккинчи марта ёзилади.</li>
+<li><b>Ярим ҳолат:</b> 3-бўлак Commit қилингач 4-бўлак хато берса, база ярим ёзилган ҳолда қолади. Unpost ҳам, қайта ўтказиш ҳам буни тўлиқ тузата олмайди.</li>
+<li><b>SQLite:</b> бу базада ёзувчи битта. Скрипт ишлаб турган бутун вақт давомида бошқа фойдаланувчиларнинг ёзиши кутиб туради.</li>
+</ul></div>
+</div>
+<p><b>Қўшмасак, нима йўқотамиз:</b> 1C'дан кўчирилган транзакцияли кодни қайта ёзишга тўғри келади. Жуда катта
+ишловда натижа битта транзакцияда сақланади, бу хотира ва узоқ блокировка дегани.</p>
+<p><b>Ўрта йўл:</b> (1) скриптга <code>lock("Stock", {item: x})</code> функцияси. У фақат калитни платформанинг
+тартибланган рўйхатига қўшади, тартибни ҳамон платформа белгилайди. (2) Ишлов учун <code>batch_size:</code>:
+натижани платформанинг ўзи бўлакларга бўлиб ёзади ва қаерда тўхтаганини эслаб қолади, скрипт Commit'га тегмайди.</p>
+<div class="verdict"><span class="chip no">Қўлда Commit: йўқ</span> <span class="chip part">lock() ва batch_size: келгусида, эҳтиёж бўлса</span></div>
+</div>
+
+<h2 id="ext">2. Ўтказиш ичида http, onec, файл, email</h2>
+<div class="item">
+<p><b>1C'да:</b> <code>ОбработкаПроведения</code> ичида <code>HTTPСоединение</code>, файл ёзиш, хат юбориш.<br>
+<b>IRMOQ'да ҳозир:</b> <code>http</code> фақат ишловда (processor) ишлайди. <code>onec</code> фақат ўқийди ва фақат
+ишлов ва «асосида киритиш»да ишлайди. <code>notify</code> буферга йиғилади ва Commit'дан кейин юборилади.</p>
+
+<figure>
+<svg viewBox="0 0 1000 230" role="img" aria-label="Ташқи таъсир такрорланиши">
+  <g font-size="13">
+    <text x="20" y="40" font-weight="600">1-уриниш</text>
+    <rect x="120" y="22" width="190" height="30" rx="6" fill="#fdf3e1" stroke="#b7791f"/><text x="215" y="42" text-anchor="middle">POST e-faktura → қабул ✓</text>
+    <rect x="330" y="22" width="250" height="30" rx="6" fill="#fdecea" stroke="#c0392b"/><text x="455" y="42" text-anchor="middle">қолдиқ ўзгарган → Rollback, бошидан</text>
+    <text x="20" y="100" font-weight="600">2-уриниш</text>
+    <rect x="120" y="82" width="190" height="30" rx="6" fill="#fdf3e1" stroke="#b7791f"/><text x="215" y="102" text-anchor="middle">POST e-faktura → қабул ✓</text>
+    <rect x="330" y="82" width="250" height="30" rx="6" fill="#fdecea" stroke="#c0392b"/><text x="455" y="102" text-anchor="middle">Commit хато (рақам банд) → Rollback</text>
+    <rect x="630" y="40" width="350" height="56" rx="8" fill="#fdecea" stroke="#c0392b"/>
+    <text x="805" y="63" text-anchor="middle" font-weight="600" fill="#c0392b">Ташқи тизимда: 2 та ҳисоб-фактура</text>
+    <text x="805" y="83" text-anchor="middle" fill="#c0392b">IRMOQ'да: ҳужжат ўтказилмаган, ҳаракат 0</text>
+    <text x="20" y="160" font-weight="600" fill="#1f8a4c">Ўрта йўл</text>
+    <rect x="120" y="142" width="220" height="30" rx="6" fill="#e9f0fe" stroke="#2f6fed"/><text x="230" y="162" text-anchor="middle">скрипт: outbox.add(...) (буфер)</text>
+    <rect x="360" y="142" width="220" height="30" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="470" y="162" text-anchor="middle">навбат ҳаракатлар билан Commit</text>
+    <rect x="600" y="142" width="380" height="30" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="790" y="162" text-anchor="middle">Commit'дан кейин юбориш, Idempotency-Key, қайта уриниш</text>
+    <text x="500" y="210" text-anchor="middle" fill="#667085">Ўтказиш муваффақиятсиз бўлса навбат ҳам ёзилмайди: ташқи тизимга ҳеч нарса кетмайди.</text>
+  </g>
+</svg>
+<figcaption>Скрипт бир нечта уринишда қайта ишлаганда ташқи сўров ҳар уринишда кетади. Ўтказишнинг ўзи эса барибир бекор бўлиши мумкин.</figcaption>
+</figure>
+
+<div class="two">
+<div class="plus"><h4>Қўшсак, нима ютамиз</h4><ul>
+<li>Кодни ёзиш осон: «ўтказиш» бир босишда электрон ҳисоб-фактурани юборади, фискал модулга чек беради, SMS жўнатади.</li>
+<li>1C'дагидек ёзилади, кўчиришда қайта ўйлаш керак бўлмайди.</li>
+</ul></div>
+<div class="minus"><h4>Қўшсак, нима хавф туғилади</h4><ul>
+<li><b>Такрорланиш:</b> битта ўтказишда ташқи амал 5 мартагача бажарилади.</li>
+<li><b>Атомарлик йўқ:</b> ташқи тизим ҳужжатни қабул қилади, IRMOQ эса уни рад этади (юқоридаги схема). Ортга қайтариш учун яна бир сўров керак, у ҳам муваффақиятсиз бўлиши мумкин.</li>
+<li><b>Боғлиқлик:</b> ташқи хизмат ишламаса ёки секинлашса, омбор ҳужжатлари ҳам ўтказилмай қолади.</li>
+</ul></div>
+</div>
+<p><b>Қўшмасак, нима йўқотамиз:</b> интеграция алоҳида қадамга айланади (ишлов, тугма). Фойдаланувчи ўтказгандан
+кейин уни алоҳида ишга туширади ёки буни регламент иши бажаради.</p>
+<p><b>Ўрта йўл:</b> outbox навбати. Скрипт сўровни буферга қўяди. Навбат ҳаракатлар билан <b>бир транзакцияда</b>
+ёзилади ва Commit'дан кейин алоҳида юборилади: қайта уриниш билан ва <code>Idempotency-Key</code> калити билан, бу
+механизм B59'да бор. <code>notify</code> бугун шу тамойил билан ишлайди. Фақат ўқийдиган сўровлар (масалан СТИР
+бўйича реквизитни олиш) формада ва ишловда ҳозир ҳам мумкин.</p>
+<div class="verdict"><span class="chip no">Ўтказиш ичида тўғридан-тўғри: йўқ</span> <span class="chip part">outbox: келгусидаги номзод</span></div>
+</div>
+
+<h2 id="float">3. Float математикаси</h2>
+<div class="item">
+<p><b>AGENTS.md 1-қоида:</b> «Пул ва миқдор учун ҳеч қаерда float64 йўқ». Ҳамма сон <code>shopspring/decimal</code>
+кутубхонасида сақланади. Скриптда <code>decimal("10.50")</code> ишлатилади. Tengo'нинг ўзида <code>1.5</code> float
+бўлади ва float'лар ўзаро қўшилади. Лекин float decimal билан аралашса ёки майдонга ёзилса, аниқ хато берилади
+(<code>businesslogic/decimal.go</code>, <code>decimalOperand</code>; <code>movement.go</code>, <code>convertFieldValue</code>).<br>
+<b>1C'да:</b> <code>Число</code> ўнлик тур. <code>Pow</code>, <code>Sqrt</code>, <code>Log</code>, <code>Exp</code>
+функциялари бор ва натижаси <code>Число</code> бўлади (ички ҳисоблаш усули бу таҳлилда текширилмади).<br>
+<b>OneBase'да:</b> оддий арифметика decimal'да ишлайди, лекин <code>Pow/Sqrt/Exp/Log</code> тўғридан-тўғри
+<code>math.Pow</code> ва бошқа float функцияларини чақиради (<code>internal/dsl/interpreter/builtins_stage_a.go</code>).
+<code>Распределить</code> ҳам float64'да ёзилган (<code>distribute.go</code>).</p>
+
+<h3>Ўлчанган натижалар</h3>
+<p>Go 1.24, <code>float64</code> ва <code>shopspring/decimal v1.4.0</code>. Қийматлар ишлаш вақтида матндан
+ўқилган. Go компилятори константаларни аниқ ҳисоблагани учун <code>0.1+0.2</code> каби ёзувда хато кўринмайди.</p>
+<table>
+<tr><th>Амал</th><th>float64</th><th>decimal</th><th>Бизнесда нима бўлади</th></tr>
+<tr><td>0.1 + 0.2</td><td class="num bad">0.30000000000000004</td><td class="num good">0.3</td><td><code>== 0.3</code> текшируви <b>false</b> беради</td></tr>
+<tr><td>0.1 ни 10 марта қўшиш</td><td class="num bad">0.9999999999999999</td><td class="num good">1</td><td>«жами 1 га тенгми?» деган текширув ўтмайди</td></tr>
+<tr><td>100 000 қатор × 0.10</td><td class="num bad">10000.000000018848</td><td class="num good">10000</td><td>қолдиқ «нол эмас» бўлиб қолади ва ҳисоботда пайдо бўлади</td></tr>
+<tr><td>round(1.005, 2)</td><td class="num bad">1</td><td class="num good">1.01</td><td>ҳисоб-фактурада 1 тийин фарқ</td></tr>
+<tr><td>round(1.015, 2)</td><td class="num bad">1.01</td><td class="num good">1.02</td><td>худди шундай</td></tr>
+<tr><td>4.35 × 100, бутунга</td><td class="num bad">434</td><td class="num good">435</td><td>сўмни тийинга айлантиришда 1 тийин йўқолади</td></tr>
+<tr><td>Pow(1.1, 2)</td><td class="num bad">1.2100000000000002</td><td class="num good">1.21</td><td>OneBase'да натижа decimal'га <b>шу кўринишда</b> ўтади: 1.2100000000000002</td></tr>
+<tr><td>9 007 199 254 740 993 (2<sup>53</sup>+1)</td><td class="num bad">9007199254740992</td><td class="num good">9007199254740993</td><td>катта бутун сон (код, ҳисоб рақами) жимгина ўзгаради</td></tr>
+<tr><td>sqrt(−1), log(0)</td><td class="num bad">NaN, −Inf</td><td class="num good">хато</td><td>float NaN билан ишлашни давом эттиради, decimal эса тўхтайди</td></tr>
+</table>
+
+<h3>Ҳалол қарама-қарши далиллар</h3>
+<table>
+<tr><th>Ҳолат</th><th>float64</th><th>decimal</th><th>Хулоса</th></tr>
+<tr><td>ҚҚС 12%: 1 234 567,85 × 0,12</td><td class="num">148148.142</td><td class="num">148148.142</td><td>бир хил</td></tr>
+<tr><td>19,99 × 3</td><td class="num">59.97</td><td class="num">59.97</td><td>бир хил</td></tr>
+<tr><td>Аннуитет: 100 000 000, йилига 24%, 12 ой</td><td class="num">9455959.6622951515</td><td class="num">9455959.6622951485</td><td>фарқ 9-хонада, тийингача иккаласи ҳам 9 455 959,66</td></tr>
+<tr><td>OneBase <code>Распределить</code> (float): 2 000 000 та тасодифий ҳолат, 1 тийиндан 1 млрд сўмгача, 2-6 улуш</td><td colspan="2">бирорта ҳам тийин фарқ топилмади</td><td>охирги улушда қолдиқни тузатиш ишлайди</td></tr>
+<tr><td>√2, ln(1,5)</td><td class="num">1.4142135623730951</td><td class="num">1.41421356237309504880…</td><td>иррационал натижа ҳеч қайси тизимда аниқ эмас</td></tr>
+</table>
+<div class="warn"><b>Ҳалол хулоса.</b> Float «ҳар доим хато» бермайди. Кўп амалда натижа яхлитлангандан кейин тўғри чиқади.
+Унинг хавфи бошқа жойда: хато <b>баъзан</b>, <b>жимгина</b> ва <b>олдиндан айтиб бўлмайдиган</b> жойда чиқади (1,005
+тўғри яхлитланмайди, 8,345 эса тўғри яхлитланади). Бухгалтерияда «баъзан 1 тийин» ҳам ҳисобни ёпмайди: баланс
+тенг чиқмайди, ҳисобот сверкадан ўтмайди. Decimal эса <b>ҳамиша бир хил</b> натижа беради, иррационал натижада ҳам:
+аниқлик ошкора кўрсатилади (масалан 20 хона) ва ҳар компьютерда бир хил бўлади.</div>
+
+<figure>
+<svg viewBox="0 0 1000 150" role="img" aria-label="Float хатосининг тарқалиши">
+  <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect x="10" y="40" width="170" height="60" rx="8" fill="#fdf3e1" stroke="#b7791f"/><text x="95" y="65">Pow(1.1, 2)</text><text x="95" y="84">= 1.2100000000000002</text>
+    <rect x="215" y="40" width="170" height="60" rx="8" fill="#fdf3e1" stroke="#b7791f"/><text x="300" y="65">× 1 000 000 сўм</text><text x="300" y="84">1210000.0000000002</text>
+    <rect x="420" y="40" width="170" height="60" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="505" y="65">регистрга ёзилди</text><text x="505" y="84">(decimal ичида)</text>
+    <rect x="625" y="40" width="170" height="60" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="710" y="65">− 1 210 000 = </text><text x="710" y="84">0.0000000002</text>
+    <rect x="830" y="40" width="160" height="60" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="910" y="65">is_zero() = false</text><text x="910" y="84">«ёпилмаган қарз»</text>
+  </g>
+  <g stroke="#c0392b" stroke-width="1.5" marker-end="url(#a3)"><line x1="180" y1="70" x2="213" y2="70"/><line x1="385" y1="70" x2="418" y2="70"/><line x1="590" y1="70" x2="623" y2="70"/><line x1="795" y1="70" x2="828" y2="70"/></g>
+  <text x="500" y="135" text-anchor="middle" font-size="13" fill="#667085">Битта float функцияси аралаш тизимда хатони decimal майдонларга олиб киради. У ерда хатони энди ушлаб бўлмайди.</text>
+</svg>
+<figcaption>Аралаш модель (арифметика decimal, математик функциялар float) OneBase'да бор. Ундаги хавф шу занжир.</figcaption>
+</figure>
+
+<div class="two">
+<div class="plus"><h4>Float қўшсак, нима ютамиз</h4><ul>
+<li>Даража, илдиз, экспонента, логарифм: кредит ва лизинг аннуитети, NPV ва IRR, геометрик амортизация.</li>
+<li>Статистика: ўртача четлашиш, хавфсизлик захираси, талабни прогноз қилиш.</li>
+<li>Тригонометрия: етказиб беришда масофани ҳисоблаш.</li>
+<li>Тезлик: float decimal'дан тез, лекин ERP скриптида бу сезилмайди.</li>
+</ul></div>
+<div class="minus"><h4>Float қўшсак, нима хавф туғилади</h4><ul>
+<li>Юқоридаги жадвалдаги жимгина хатолар пул майдонларига тушади.</li>
+<li>Ҳар бир амалда натижа қайси турда (float ёки decimal) экани ноаниқ бўлади, скрипт муаллифи буни назорат қилиши керак.</li>
+<li>Чегарадаги ҳимоя йўқолади: бугун <code>decimal(1.5)</code> ва float'ни майдонга ёзиш хато беради, float математикаси очилгач эса бу жимгина ўтиб кетади.</li>
+<li>NaN ва Inf базагача етиб бориши мумкин.</li>
+<li>AGENTS.md 1-қоида бузилади. Бу лойиҳанинг энг асосий кафолати.</li>
+</ul></div>
+</div>
+<p><b>Қўшмасак, нима йўқотамиз:</b> ҳозир скриптда даража, илдиз ва логарифм умуман йўқ. Аннуитет ёки мураккаб
+фоиз ёзиш учун бутун даража цикл билан ёзилади, илдиз ва логарифм эса умуман ёзиб бўлмайди. Бу ҳақиқий камчилик.</p>
+<p><b>Ўрта йўл (тавсия):</b> decimal математика. <code>shopspring/decimal</code>'да бу функциялар аллақачон бор:
+<code>PowWithPrecision</code>, <code>Ln</code>, <code>ExpTaylor</code>. Скриптга қуйидагилар қўшилади:
+<code>x.pow(n)</code> бутун даража учун (аниқ), <code>x.pow(y, хона)</code>, <code>x.sqrt(хона)</code>,
+<code>x.ln(хона)</code>, <code>x.exp(хона)</code>. Натижа ҳар доим decimal бўлади, аниқлиги ошкора берилади.
+Манфий сондан илдиз NaN бермайди, хато беради. Float скриптга ҳеч қачон кўринмайди.</p>
+<div class="verdict"><span class="chip no">float: йўқ</span> <span class="chip ok">decimal математика: P1 (бутун даража) ва P2 (аниқлик билан)</span></div>
+</div>
+
+<h2 id="eval">4. eval ва хом HTML</h2>
+<div class="item">
+<h3 style="margin-top:0">4а. eval (1C: Выполнить / Вычислить)</h3>
+<p>Матндаги кодни ишлаш пайтида бажариш. Асосий вазифаси шу: формулани маълумотномада сақлаш (тариф, бонус, иш ҳақи
+формуласи) ва уни дастурни ўзгартирмасдан алмаштириш.</p>
+<div class="two">
+<div class="plus"><h4>Қўшсак, нима ютамиз</h4><ul>
+<li>Формулани бухгалтер ўзи ўзгартиради, Конфигураторни очиш шарт бўлмайди.</li>
+<li>1C'дан кўчириш осонлашади.</li>
+</ul></div>
+<div class="minus"><h4>Қўшсак, нима хавф туғилади</h4><ul>
+<li><b>Маълумот кодга айланади:</b> маълумотномага ёзиш ҳуқуқи бор ҳар бир фойдаланувчи скрипт ёза олади. Ҳозир скрипт ёзиш фақат администраторга, Конфигуратор орқали очиқ.</li>
+<li>Скрипт платформа ҳуқуқлари билан ишлайди. Масалан <code>query.run</code> RLS'дан қатъи назар бутун базани ўқийди. Демак рол ва қатор чекловлари айланиб ўтилади.</li>
+<li>Бундай кодни ҳеч ким кўриб чиқмайди ва у тестланмайди. Хато фақат ўтказиш пайтида чиқади.</li>
+</ul></div>
+</div>
+<p><b>Ўрта йўл:</b> IRMOQ'да хавфсиз ифода тили аллақачон бор: <code>formula:</code> (<code>formula/</code> пакети). Унда
+фақат арифметика, <code>sum</code>, <code>round</code>, <code>min</code>, <code>max</code> бор ва ҳисоб аниқ decimal'да. Уни скриптга
+<code>calc("base * rate / 100", {base: x, rate: y})</code> кўринишида очсак, маълумотномадаги формула хавфсиз бажарилади:
+у на базага, на функцияларга етиб боради.</p>
+<div class="verdict"><span class="chip no">eval: ҳеч қачон</span> <span class="chip ok">calc(): P2</span></div>
+
+<h3>4б. Хом HTML (босма шакл ва формада)</h3>
+<figure>
+<svg viewBox="0 0 1000 170" role="img" aria-label="XSS схемаси">
+  <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect x="10" y="30" width="200" height="70" rx="8" fill="#fdf3e1" stroke="#b7791f"/><text x="110" y="55">Контрагент номи:</text><text x="110" y="75" font-family="Consolas,monospace" font-size="12">&lt;img src=x onerror=…&gt;</text>
+    <rect x="245" y="30" width="170" height="70" rx="8" fill="#fff" stroke="#667085"/><text x="330" y="60">базага сақланди</text><text x="330" y="80">(бу оддий матн)</text>
+    <rect x="450" y="30" width="170" height="70" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="535" y="60">босма шакл уни</text><text x="535" y="80">хом HTML қилиб чиқарди</text>
+    <rect x="655" y="30" width="160" height="70" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="735" y="60">бош бухгалтер</text><text x="735" y="80">ҳужжатни очди</text>
+    <rect x="850" y="30" width="140" height="70" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="920" y="55">localStorage'дан</text><text x="920" y="73">irmoq_token</text><text x="920" y="91">ўғирланди</text>
+  </g>
+  <g stroke="#c0392b" stroke-width="1.5" marker-end="url(#a4)"><line x1="210" y1="65" x2="243" y2="65"/><line x1="415" y1="65" x2="448" y2="65"/><line x1="620" y1="65" x2="653" y2="65"/><line x1="815" y1="65" x2="848" y2="65"/></g>
+  <text x="500" y="140" text-anchor="middle" font-size="13" fill="#667085">Ҳужум қилувчи бошқа фойдаланувчи ҳуқуқлари билан ишлай бошлайди. Кирувчида ҳатто тизимга кириш ҳуқуқи бўлмаслиги мумкин: номни HTTP сервис ёки импорт орқали юбориш етарли.</text>
+</svg>
+<figcaption>Фактлар: токен <code>localStorage</code>'да сақланади (<code>api/ui/app.js</code>), асосий саҳифада Content-Security-Policy
+йўқ. Бугун UI <code>innerHTML</code> ишлатмайди, <code>format: richtext</code> майдонлари эса тозаланади (<code>sanitizeRichText</code>).
+Шунинг учун бу йўл ҳозир ёпиқ.</figcaption>
+</figure>
+<div class="two">
+<div class="plus"><h4>Қўшсак, нима ютамиз</h4><ul>
+<li>Босма шаклни эркин безаш мумкин бўлади: логотип, мураккаб жадвал, шрифтлар. OneBase'да HTML шаблонлари бор.</li>
+<li>Веб-дизайнни биладиган одам шаклни тез ясайди.</li>
+</ul></div>
+<div class="minus"><h4>Қўшсак, нима хавф туғилади</h4><ul>
+<li>Маълумотдан келган HTML ишга тушса, юқоридаги ҳужум мумкин бўлади.</li>
+<li>Битта эътиборсиз ёзилган шаблон бутун базанинг хавфсизлигини очиб қўяди.</li>
+</ul></div>
+</div>
+<p><b>Ҳалол тузатиш.</b> Аввалги таҳлилда «хом HTML» битта банд бўлиб келган эди, лекин бу ерда икки нарса бор. Хавф
+шаблон <b>муаллифида</b> эмас: схемани ёзадиган администраторга скрипт ёзишда ҳам ишонилади. Хавф <b>маълумотни
+экранламасликда</b>. Шунинг учун муаллиф HTML шаблонини қўшиш мумкин, фақат маълумот автоматик экранланса
+(Go <code>html/template</code> буни ўзи қилади), шаблонда <code>&lt;script&gt;</code> тақиқланса ва натижа CSP билан
+алоҳида ойнада очилса.</p>
+<div class="verdict"><span class="chip no">маълумотдан хом HTML: ҳеч қачон</span> <span class="chip part">автоматик экранлайдиган HTML шаблон: келгусида</span></div>
+</div>
+
+<h2 id="vt">5. Алоҳида ТаблицаЗначений тури</h2>
+<div class="item">
+<table>
+<tr><th>1C</th><th>IRMOQ (P1 функциялари)</th></tr>
+<tr><td><pre>ТЗ.Свернуть("Товар", "Количество");
+ТЗ.Сортировать("Количество Убыв");
+Стр = ТЗ.НайтиСтроки(
+  Новый Структура("Склад", Склад));</pre></td>
+<td><pre>t := group_sum(rows, ["item"], ["quantity"])
+t = sort_by(t, "quantity", true)
+r := find_rows(rows, {warehouse: wh})</pre></td></tr>
+</table>
+<div class="two">
+<div class="plus"><h4>Алоҳида тур қўшсак, нима ютамиз</h4><ul>
+<li>1C дастурчисига таниш бўлади, код сўзма-сўз кўчирилади.</li>
+<li>Устунлар турланган бўлади (тўғри decimal шкаласи) ва катта жадвалда тез қидириш учун индекс ишлатиш мумкин.</li>
+<li>Методлар занжири (<code>t.group(...).sort(...)</code>) билан ёзиш мумкин.</li>
+</ul></div>
+<div class="minus"><h4>Алоҳида тур қўшсак, нима хавф туғилади</h4><ul>
+<li>Tengo кўпригида катта янги объект керак бўлади (<code>Decimal</code> каби): ўнлаб методлар, <code>langref</code> тавсифлари ва тестлар.</li>
+<li>Бир ишни қилишнинг икки йўли пайдо бўлади (массив ва ТЗ), улар орасида ҳар доим айлантириш керак бўлади.</li>
+<li>Сўров натижаси, жадвал қисми ва JSON аллақачон массив кўринишида. Янги тур уларни алмаштирмайди, уларга қўшимча бўлади.</li>
+</ul></div>
+</div>
+<p><b>Қўшмасак, нима йўқотамиз:</b> 1C кодини кўчирганда ТЗ методларини функцияларга алмаштиришга тўғри келади.
+Ўнлаб минг қатордан катта жадвалда индекс йўқ, лекин <code>index_by</code> шу ўринни қоплайди.</p>
+<div class="verdict"><span class="chip part">ҳозир: функциялар (P1)</span> <span class="chip part">1C'дан кўчириш асосий иш бўлса, қайта кўриб чиқилади</span></div>
+</div>
+
+<h2 id="write">6. Ўтказишдан объект ёзиш</h2>
+<div class="item">
+<p><b>1C'да:</b> <code>ОбработкаПроведения</code> ичида <code>Справочники.Партии.СоздатьЭлемент().Записать()</code>.
+Одатий вазифалари: кирим ҳужжатида партия ёки серия элементи яратиш, контрагентни автоматик яратиш, боғлиқ ҳужжат яратиш.</p>
+<figure>
+<svg viewBox="0 0 1000 150" role="img" aria-label="Етим объектлар">
+  <defs><marker id="a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect x="10" y="40" width="150" height="56" rx="8" fill="#fff" stroke="#2f6fed"/><text x="85" y="64">Ўтказиш</text><text x="85" y="82">(2 уриниш)</text>
+    <rect x="195" y="40" width="190" height="56" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="290" y="64">«Партия 15.03» × 2</text><text x="290" y="82">(ҳар уринишда биттадан)</text>
+    <rect x="420" y="40" width="150" height="56" rx="8" fill="#fff" stroke="#2f6fed"/><text x="495" y="64">Ўтказишни</text><text x="495" y="82">бекор қилиш</text>
+    <rect x="605" y="40" width="170" height="56" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="690" y="64">иккала партия</text><text x="690" y="82">қолди (етим)</text>
+    <rect x="810" y="40" width="180" height="56" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="900" y="64">қайта ўтказиш</text><text x="900" y="82">→ учинчи партия</text>
+  </g>
+  <g stroke="#667085" stroke-width="1.5" marker-end="url(#a5)"><line x1="160" y1="68" x2="193" y2="68"/><line x1="385" y1="68" x2="418" y2="68"/><line x1="570" y1="68" x2="603" y2="68"/><line x1="775" y1="68" x2="808" y2="68"/></g>
+  <text x="500" y="130" text-anchor="middle" font-size="13" fill="#667085">Объект ўтказиш ичида тўғридан-тўғри ёзилса, Smart Retry ва Unpost шу натижага олиб келади.</text>
+</svg>
+<figcaption>Ҳаракатлар, проводкалар ва ҳужжатга бўйсунувчи маълумот регистри ёзувлари <code>recorder_id</code> билан белгиланади, Unpost уларни ўчиради.
+Оддий маълумотнома элементида бундай боғланиш йўқ.</figcaption>
+</figure>
+<div class="two">
+<div class="plus"><h4>Қўшсак, нима ютамиз</h4><ul>
+<li>Партия ёки серия элементи кирим ҳужжатида автоматик пайдо бўлади.</li>
+<li>Боғлиқ ҳужжатлар (кирим асосида ҳисоб) бир босишда яратилади.</li>
+</ul></div>
+<div class="minus"><h4>Қўшсак, нима хавф туғилади</h4><ul>
+<li>Қайта уринишда объект такрорланади ва Unpost'дан кейин етим объектлар қолади (схема).</li>
+<li>Ким нимани яратгани ноаниқ бўлади, тарих ва маълумот алмашуви ҳам мураккаблашади.</li>
+<li>Ўтказиш бошқа ҳужжатни ҳам ўтказса, қулф тартиби ва ҳужжатлар кетма-кетлиги бузилади.</li>
+</ul></div>
+</div>
+<p><b>Ҳозирги муқобиллар:</b> партия сифатида ҳужжатнинг ўзи ишлатилади (Савдо FIFO'да <code>batch</code> = ҳужжат). Боғлиқ ҳужжат
+<code>based_on</code> орқали яратилади. Ишловда <code>documents.X.add(..., post: true)</code> бор. Ҳужжатга бўйсунувчи маълумот
+регистри (<code>recorder: true</code>) ҳам бор.<br>
+<b>Ўрта йўл:</b> ҳужжатга бўйсунувчи объектлар (<code>owned.Batches.add(...)</code>). Улар буферда йиғилади, ҳаракатлар
+билан бир транзакцияда ёзилади, <code>recorder_id</code> билан белгиланади ва Unpost'да ўчирилади, агар бошқа жойда
+ишлатилмаган бўлса.</p>
+<div class="verdict"><span class="chip no">тўғридан-тўғри ёзиш: йўқ</span> <span class="chip part">бўйсунувчи объектлар: ҳақиқий эҳтиёж бўлса</span></div>
+</div>
+
+<h2 id="tabdoc">7. Императив ТабличныйДокумент</h2>
+<div class="item">
+<p><b>1C'да:</b> <code>Обл = Макет.ПолучитьОбласть("Шапка"); Обл.Параметры.Заполнить(Данные); ТабДок.Вывести(Обл);</code>
+Босма шакл код билан катакма-катак йиғилади.<br>
+<b>IRMOQ'да ҳозир:</b> тузилмали <code>print_forms</code> (сарлавҳа, майдонлар, жадвал қисмлари, жами, таржималар) ва
+Excel бланк <code>template: blank.xlsx</code> (B30).</p>
+<figure>
+<svg viewBox="0 0 1000 170" role="img" aria-label="Императив ва декларатив босма шакл">
+  <defs><marker id="a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <text x="20" y="45" text-anchor="start" font-weight="600">Императив</text>
+    <rect x="130" y="22" width="220" height="40" rx="8" fill="#fdf3e1" stroke="#b7791f"/><text x="240" y="47">код: область, параметр, вывести</text>
+    <rect x="390" y="22" width="180" height="40" rx="8" fill="#fff" stroke="#667085"/><text x="480" y="47">катаклар, бирма-бир</text>
+    <rect x="610" y="22" width="370" height="40" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="795" y="47">шаклни ўзгартириш = кодни ўзгартириш (фақат дастурчи)</text>
+    <text x="20" y="125" text-anchor="start" font-weight="600">Декларатив</text>
+    <rect x="130" y="102" width="220" height="40" rx="8" fill="#e9f0fe" stroke="#2f6fed"/><text x="240" y="127">Excel шаблон + номли соҳалар</text>
+    <rect x="390" y="102" width="180" height="40" rx="8" fill="#fff" stroke="#667085"/><text x="480" y="127">маълумот</text>
+    <rect x="610" y="102" width="370" height="40" rx="8" fill="#e6f5ec" stroke="#1f8a4c"/><text x="795" y="127">шаклни Excel'да бухгалтер ўзгартиради</text>
+  </g>
+  <g stroke="#667085" stroke-width="1.5" marker-end="url(#a6)"><line x1="350" y1="42" x2="388" y2="42"/><line x1="570" y1="42" x2="608" y2="42"/><line x1="350" y1="122" x2="388" y2="122"/><line x1="570" y1="122" x2="608" y2="122"/></g>
+</svg>
+<figcaption>Иккала йўл ҳам ишлайдиган ҳужжат беради. Фарқи шундаки, шаклни ким ва қандай ўзгартира олади.</figcaption>
+</figure>
+<div class="two">
+<div class="plus"><h4>Қўшсак, нима ютамиз</h4><ul>
+<li>Ҳар қандай мураккаб давлат шаклини ясаш мумкин (ҳисоб-фактура, ТТН, иш ҳақи ведомости): шартли блоклар, саҳифага бўлиш, қатор баландлиги.</li>
+<li>1C макет кодини кўчириш осонлашади.</li>
+</ul></div>
+<div class="minus"><h4>Қўшсак, нима хавф туғилади</h4><ul>
+<li>Шакл кодда жойлашади: бухгалтер уни кўриб ўзгартира олмайди, сунъий интеллект уни ёмонроқ тушунади.</li>
+<li>Катта API пайдо бўлади (область, параметрлар, катак хоссалари, принтер ва саҳифа). Буни қўллаб-қувватлаш қиммат.</li>
+<li>Маълумот ва кўриниш аралашади, шунинг учун битта шаклни бир нечта тилга таржима қилиш қийинлашади.</li>
+</ul></div>
+</div>
+<p><b>Қўшмасак, нима йўқотамиз:</b> жуда мураккаб шакл (бир нечта шартли бўлим, ички жадваллар) ҳозирги тузилмали
+<code>print_forms</code>'да ёзилмайди. Excel бланк эса ҳозир фақат оддий тўлдиришни билади.</p>
+<p><b>Ўрта йўл:</b> Excel шаблонида номли соҳалар (1C макет областларининг декларатив шакли), такрорланадиган блоклар ва
+шартли соҳалар. Шаклни бухгалтер Excel'да ўзгартиради, маълумотни платформа қўяди.</p>
+<div class="verdict"><span class="chip no">императив API: йўқ</span> <span class="chip part">Excel соҳалари: келгусидаги номзод</span></div>
+</div>
+
+<h2 id="sum">8. Якуний жадвал</h2>
+<table>
+<tr><th>Банд</th><th>Қўшсак: асосий фойда</th><th>Қўшсак: асосий хавф</th><th>Қўшмасак: нимани йўқотамиз</th><th>Ўрта йўл</th><th>Хулоса</th></tr>
+<tr><td>Қўлда транзакция ва блокировка</td><td>бўлакларга бўлиб ёзиш, 1C коди кўчади</td><td>deadlock, икки марта ёзиш, ярим ҳолат</td><td>1C кодини қайта ёзиш</td><td><code>lock()</code>, <code>batch_size:</code></td><td><span class="chip no">йўқ</span></td></tr>
+<tr><td>Ўтказишда http/onec/файл/email</td><td>бир босишда интеграция</td><td>5 мартагача такрорланиш, атомарлик йўқ</td><td>интеграция алоҳида қадам бўлади</td><td>outbox навбати</td><td><span class="chip no">йўқ</span></td></tr>
+<tr><td>Float математикаси</td><td>pow, sqrt, ln, статистика</td><td>жимгина тийин хатолари, NaN</td><td>илдиз ва логарифм умуман йўқ</td><td>decimal математика</td><td><span class="chip ok">ўрта йўл: P1/P2</span></td></tr>
+<tr><td>eval</td><td>формула маълумотномада</td><td>маълумот кодга айланади, ҳуқуқлар айланиб ўтилади</td><td>формулани фақат админ ўзгартиради</td><td><code>calc()</code></td><td><span class="chip ok">calc: P2</span></td></tr>
+<tr><td>Хом HTML</td><td>эркин босма шакл</td><td>XSS, токен ўғирланиши</td><td>шакл тузилма билан чекланади</td><td>автоматик экранлайдиган шаблон</td><td><span class="chip part">келгусида</span></td></tr>
+<tr><td>ТаблицаЗначений</td><td>таниш, индекс</td><td>катта янги тур, икки йўл</td><td>1C коди сўзма-сўз кўчмайди</td><td>P1 функциялари</td><td><span class="chip part">функциялар</span></td></tr>
+<tr><td>Ўтказишдан объект ёзиш</td><td>партия, серия автоматик</td><td>такрор ва етим объектлар</td><td>ҳужжат = партия</td><td>бўйсунувчи объектлар</td><td><span class="chip part">эҳтиёж бўлса</span></td></tr>
+<tr><td>Императив ТабличныйДокумент</td><td>ҳар қандай шакл</td><td>шакл кодда, катта API</td><td>жуда мураккаб шакллар</td><td>Excel номли соҳалар</td><td><span class="chip part">келгусида</span></td></tr>
+</table>
+
+<h3>Бу таҳлилдан кейин нима ўзгаради</h3>
+<ul>
+<li><b>P1'га:</b> decimal'да бутун даража <code>x.pow(n)</code> (аниқ ҳисоб, янги хавф йўқ).</li>
+<li><b>P2'га:</b> аниқлик билан ишлайдиган decimal математика (<code>pow</code>, <code>sqrt</code>, <code>ln</code>, <code>exp</code>) ва хавфсиз формула <code>calc()</code>.</li>
+<li><b>Келгусидаги номзодлар</b> (алоҳида қарор билан): outbox навбати, автоматик экранлайдиган HTML шаблон, ҳужжатга бўйсунувчи объектлар, Excel шаблонда номли соҳалар, декларатив <code>lock()</code>.</li>
+<li><b>Ҳеч қачон:</b> <code>eval</code>, маълумотдан келган хом HTML, скриптда float.</li>
+</ul>
+<p class="meta">Float бўлимидаги ўлчов дастури: Go 1.24, <code>shopspring/decimal v1.4.0</code>, қийматлар
+<code>strconv.ParseFloat</code> орқали ишлаш вақтида ўқилган. <code>Распределить</code> текшируви: OneBase'нинг
+<code>DistributeAmount</code> функцияси сўзма-сўз нусхаланди, 2 000 000 та тасодифий ҳолат (seed 1) текширилди,
+ҳар бир улуш decimal'га айлантирилиб, йиғиндиси жами сумма билан солиштирилди.</p>
+
+</main>
+</body>
+</html>

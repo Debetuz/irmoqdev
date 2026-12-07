@@ -1,0 +1,86 @@
+package businesslogic
+
+// Umumiy yordamchilar, decimal va query metodlari tavsifi (2026-12-07, stdlib.go, decimal_math.go,
+// query_helpers.go, words.go). Alohida faylda: langref.go'ga init orqali qo'shiladi.
+
+func init() {
+	g := func(name, sig, ru, uz string) LangItem {
+		return LangItem{Name: name, Kind: "global", Contexts: allCtx, Signature: sig, Doc: doc(ru, uz)}
+	}
+	m := func(owner, name, sig, ru, uz string) LangItem {
+		return LangItem{Name: name, Kind: "method", Owner: owner, Signature: sig, Doc: doc(ru, uz)}
+	}
+	b := func(name, sig, ru, uz string) LangItem {
+		return LangItem{Name: name, Kind: "builtin", Contexts: allCtx, Signature: sig, Doc: doc(ru, uz)}
+	}
+	LangRef = append(LangRef,
+		// --- значения и числа ---
+		g("is_filled", "is_filled(x)", "ЗначениеЗаполнено: undefined, пустая строка, нулевой UUID, 0, false, пустой массив или карта - не заполнено.",
+			"ЗначениеЗаполнено: undefined, бўш матн, нол UUID, 0, false, бўш массив ёки карта - тўлдирилмаган."),
+		g("to_num", "to_num(x)", "Число (decimal): пустое значение (undefined, \"\") - ноль; строка с числом - число; иначе ошибка.",
+			"Сон (decimal): бўш қиймат (undefined, \"\") - нол; сонли матн - сон; бошқаси - хато."),
+		g("min_of", "min_of(a, b, ...) / min_of([...])", "Минимум чисел (результат decimal) или строк (например дат RFC3339).",
+			"Сонлар (натижа decimal) ёки матнлар (масалан RFC3339 саналар) минимуми."),
+		g("max_of", "max_of(a, b, ...) / max_of([...])", "Максимум чисел (результат decimal) или строк.", "Сонлар (натижа decimal) ёки матнлар максимуми."),
+		g("percent_of", "percent_of(база, ставка[, знаков])", "База * ставка / 100, точно; с округлением, если указано число знаков.",
+			"Асос * ставка / 100, аниқ; хоналар сони берилса яхлитланади."),
+		// --- таблицы ---
+		g("group_sum", "group_sum(строки, [\"ключ\", ...], [\"сумма\", ...])", "Свернуть: группировка массива карт по ключам с суммированием (decimal).",
+			"Свернуть: карталар массивини калитлар бўйича гуруҳлаш ва йиғиш (decimal)."),
+		g("sort_by", "sort_by(строки, \"колонка\" | [колонки][, убывание])", "Устойчивая сортировка массива карт: числа - как числа, строки - лексически.",
+			"Карталар массивини барқарор саралаш: сонлар - сон сифатида, матнлар - лексик."),
+		g("find_rows", "find_rows(строки, {колонка: значение, ...})", "НайтиСтроки: строки, у которых все указанные колонки равны значениям.",
+			"НайтиСтроки: кўрсатилган устунлари қийматларга тенг қаторлар."),
+		g("index_by", "index_by(строки, \"колонка\")", "Карта значение колонки -> строка (при повторе остается первая).",
+			"Устун қиймати -> қатор картаси (такрорда биринчиси қолади)."),
+		// --- представление ---
+		g("fmt_num", "fmt_num(число[, знаков[, {group: \" \", decimal: \",\"}]])", "Число строкой с разделителями: \"1 234 567,50\".",
+			"Сонни ажратгичлар билан матн қилиш: \"1 234 567,50\"."),
+		g("fmt_date", "fmt_date(дата[, \"DD.MM.YYYY hh:mm:ss\"])", "Дата строкой по шаблону (YYYY, YY, MM, DD, hh, mm, ss).",
+			"Санани намуна бўйича матн қилиш (YYYY, YY, MM, DD, hh, mm, ss)."),
+		g("amount_in_words", "amount_in_words(сумма[, \"ru\"|\"uz-Latn\"|\"uz-Cyrl\"|\"en\"[, \"UZS\"|\"USD\"|\"RUB\"]])",
+			"СуммаПрописью: \"Один миллион двести тысяч сумов 50 тийинов\".", "СуммаПрописью: \"Bir million ikki yuz ming söm 50 tiyin\"."),
+		// --- даты ---
+		g("year_start", "year_start(дата)", "НачалоГода (RFC3339, UTC).", "Йил боши (RFC3339, UTC)."),
+		g("year_end", "year_end(дата)", "КонецГода.", "Йил охири."),
+		g("quarter_start", "quarter_start(дата)", "НачалоКвартала.", "Чорак боши."),
+		g("quarter_end", "quarter_end(дата)", "КонецКвартала.", "Чорак охири."),
+		g("week_start", "week_start(дата)", "НачалоНедели (понедельник).", "Ҳафта боши (душанба)."),
+		g("week_end", "week_end(дата)", "КонецНедели (воскресенье 23:59:59).", "Ҳафта охири (якшанба 23:59:59)."),
+		g("day_start", "day_start(дата)", "НачалоДня.", "Кун боши."),
+		g("day_end", "day_end(дата)", "КонецДня (23:59:59).", "Кун охири (23:59:59)."),
+		g("year_of", "year_of(дата)", "Год (число).", "Йил (сон)."),
+		g("month_of", "month_of(дата)", "Месяц 1..12.", "Ой 1..12."),
+		g("day_of", "day_of(дата)", "День месяца.", "Ойнинг куни."),
+		g("weekday_of", "weekday_of(дата)", "ДеньНедели: 1 понедельник ... 7 воскресенье.", "Ҳафта куни: 1 душанба ... 7 якшанба."),
+		// --- формулы ---
+		g("calc_formula", "calc_formula(\"base * rate / 100\", {base: x, rate: y})",
+			"Безопасная арифметическая формула (язык formula:): + - * /, скобки, sum(таблица.колонка), round, abs, min, max. Для формул, хранящихся в данных (вместо Вычислить).",
+			"Хавфсиз арифметик формула (formula: тили): + - * /, қавс, sum(жадвал.устун), round, abs, min, max. Маълумотда сақланган формулалар учун (Вычислить ўрнига)."),
+		// --- модули ---
+		b("irmoq", "irmoq := import(\"irmoq\")", "Модуль для общих модулей (они не видят глобальные): decimal, reject, allocate и все функции выше.",
+			"Умумий модуллар учун модуль (улар глобалларни кўрмайди): decimal, reject, allocate ва юқоридаги барча функциялар."),
+		b("json", "json := import(\"json\")", "json.decode(строка) - числа становятся decimal; json.encode(значение).",
+			"json.decode(матн) - сонлар decimal бўлади; json.encode(қиймат)."),
+		b("text", "text := import(\"text\")", "Строки: contains, replace, split, join, trim, to_upper, to_lower, pad_left, re_match, re_replace и др.",
+			"Матн: contains, replace, split, join, trim, to_upper, to_lower, pad_left, re_match, re_replace ва б."),
+		b("enum", "enum := import(\"enum\")", "Перебор коллекций: all, any, chunk, filter, find, map, key, value.",
+			"Тўпламлар: all, any, chunk, filter, find, map, key, value."),
+		// --- decimal ---
+		m("decimal", "abs", "x.abs()", "Модуль числа.", "Сон модули."),
+		m("decimal", "sign", "x.sign()", "Знак: -1, 0, 1.", "Ишора: -1, 0, 1."),
+		m("decimal", "floor", "x.floor()", "Округление вниз до целого.", "Пастга бутунгача яхлитлаш."),
+		m("decimal", "ceil", "x.ceil()", "Округление вверх до целого.", "Юқорига бутунгача яхлитлаш."),
+		m("decimal", "pow", "x.pow(n) / x.pow(y, знаков)", "Степень: целая (0..1000) - точно; дробная или отрицательная - с указанной точностью.",
+			"Даража: бутун (0..1000) - аниқ; каср ёки манфий - кўрсатилган аниқлик билан."),
+		m("decimal", "sqrt", "x.sqrt(знаков)", "Квадратный корень с точностью; отрицательное число - ошибка.", "Квадрат илдиз, аниқлик билан; манфий сон - хато."),
+		m("decimal", "ln", "x.ln(знаков)", "Натуральный логарифм; число должно быть больше нуля.", "Натурал логарифм; сон нолдан катта бўлиши керак."),
+		m("decimal", "exp", "x.exp(знаков)", "Экспонента (аргумент -200..200).", "Экспонента (аргумент -200..200)."),
+		// --- query ---
+		m("query", "get", "query.get(\"Catalog.Items\", id)", "Одна запись по id (или undefined).", "id бўйича битта ёзув (ёки undefined)."),
+		m("query", "rows", "query.rows(\"Document.Sale.rows\", id_документа)", "Строки табличной части документа (по line_no).", "Ҳужжат жадвал қисми қаторлари (line_no бўйича)."),
+		m("query", "find", "query.find(\"Catalog.Items\", {code: \"A-1\"}[, limit])", "Записи по равенству колонок (не более 1000).", "Устунлар тенглиги бўйича ёзувлар (кўпи билан 1000)."),
+		m("query", "title", "query.title(\"Catalog.Items\", id)", "Представление: title, name, description, number или code.", "Кўриниш: title, name, description, number ёки code."),
+		m("query", "slice_last", "query.slice_last(\"InfoRegister.Prices\", {item: x}[, дата])", "СрезПоследних регистра сведений (массив строк).", "Маълумот регистрининг охирги қийматлари (қаторлар массиви)."),
+	)
+}

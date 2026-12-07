@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ сўров тили: 1C дастурчилари нимани сўрайди ва IRMOQ'га нима қўшиш керак</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085; --line: #e2e5ea;
+    --blue: #2f6fed; --blue-bg: #e9f0fe; --green: #1f8a4c; --green-bg: #e6f5ec;
+    --amber: #b7791f; --amber-bg: #fdf3e1; --red: #c0392b; --red-bg: #fdecea; --violet: #7a4fd0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI", Roboto, Arial, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 0 0 6px; }
+  h2 { font-size: 21px; margin: 44px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  p { margin: 8px 0; }
+  .lead { color: var(--muted); font-size: 16px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 20px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card b { display: block; font-size: 28px; line-height: 1.1; }
+  .card span { color: var(--muted); font-size: 13px; }
+  .card.g b { color: var(--green); } .card.a b { color: var(--amber); } .card.r b { color: var(--red); } .card.bl b { color: var(--blue); }
+  .note { background: var(--blue-bg); border-left: 4px solid var(--blue); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  .warn { background: var(--amber-bg); border-left: 4px solid var(--amber); border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f0f2f5; font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  code, pre { font-family: Consolas, "Courier New", monospace; font-size: 13px; }
+  code { background: #f0f2f5; padding: 1px 5px; border-radius: 4px; }
+  pre { background: #f0f2f5; border-radius: 8px; padding: 10px 12px; margin: 8px 0; overflow-x: auto; line-height: 1.45; }
+  .chip { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .ok { background: var(--green-bg); color: var(--green); }
+  .part { background: var(--amber-bg); color: var(--amber); }
+  .no { background: var(--red-bg); color: var(--red); }
+  .unk { background: #eef0f3; color: var(--muted); }
+  figure { margin: 18px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  figcaption { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  .item h3 { margin-top: 0; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 12px 0; }
+  .two > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  .two h4 { margin: 0 0 6px; font-size: 15px; }
+  .plus h4 { color: var(--green); } .minus h4 { color: var(--red); }
+  .verdict { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 10px; }
+  .src { font-size: 13px; color: var(--muted); }
+  .src a { color: var(--blue); }
+  ol li, ul li { margin: 3px 0; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  @media print { body { background: #fff; } figure, .item, table { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<h1>IRMOQ сўров тили: 1C дастурчилари нимани сўрайди ва IRMOQ'га нима қўшиш керак</h1>
+<p class="meta">IRMOQ 0.23.0 · 2026-12-07 · Асос: <code>docs/query_language.md</code>, <code>query/</code> коди, интернетдаги очиқ манбалар (охирида рўйхати)</p>
+<p class="lead">Бу ҳужжат уч саволга жавоб беради. Биринчиси: 1C дастурчилари сўров тилига нима қўшилишини сўрашади. Иккинчиси:
+шулардан нималар 1C'да ва IRMOQ'да бор. Учинчиси: ҳар бир қўшимча IRMOQ'да қандай янги имкониятлар очади ва унинг
+нархи қанча. Ҳар бир 1C даъвосининг ёнида манбаси турибди. Манбаси топилмаган ёки ўзаро зид бўлган даъволар <span class="chip unk">тасдиқланмаган</span>
+деб белгиланган.</p>
+
+<div class="cards">
+  <div class="card bl"><b>11</b><span>кўриб чиқилган тилак</span></div>
+  <div class="card g"><b>3</b><span>IRMOQ'да бор, 1C'да йўқ: OFFSET, SELECT ичида ички сўров, тўлиқ JOIN</span></div>
+  <div class="card a"><b>6</b><span>қўшиш тавсия этилади (P1: 3, P2: 3)</span></div>
+  <div class="card r"><b>1</b><span>қўшилмайди: INSERT / UPDATE / DELETE</span></div>
+</div>
+
+<div class="note"><b>Асосий топилма.</b> 1C ойна функциялари ва рекурсив CTE'ни узоқ вақт қўшмаганига бир сабаб айтилади: улар
+платформа қўллайдиган ҳар бир СУБД'да, жумладан 1C'нинг ўз файл базасида ишлаши шарт. IRMOQ'да эса фақат иккита база бор, PostgreSQL ва
+SQLite, ва иккаласи ҳам бу имкониятларни ўзи қўллайди. Шунинг учун 1C'да «қиммат» бўлган нарса IRMOQ'да анча арзон.
+Лекин нархи нолга тенг эмас: decimal аниқлиги ва иккала базада бир хил натижа кафолатини ҳар сафар алоҳида исботлаш керак.</div>
+
+<h2>1. IRMOQ сўров тили қандай ишлайди</h2>
+<figure>
+<svg viewBox="0 0 1000 210" role="img" aria-label="Сўров тили схемаси">
+  <defs><marker id="q1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#667085"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect x="10" y="40" width="140" height="60" rx="8" fill="#fff" stroke="#667085"/><text x="80" y="66">Сўров матни</text><text x="80" y="84" font-family="Consolas,monospace" font-size="11">SELECT … &amp;Param</text>
+    <rect x="180" y="40" width="130" height="60" rx="8" fill="#e9f0fe" stroke="#2f6fed"/><text x="245" y="66">Парсер</text><text x="245" y="84">синтаксис, AST</text>
+    <rect x="340" y="40" width="160" height="60" rx="8" fill="#e9f0fe" stroke="#2f6fed"/><text x="420" y="66">Резолвер</text><text x="420" y="84">схема, турлар, ҳуқуқ</text>
+    <rect x="530" y="40" width="140" height="60" rx="8" fill="#e9f0fe" stroke="#2f6fed"/><text x="600" y="66">Нейтрал режа</text><text x="600" y="84">storage.Plan</text>
+    <rect x="700" y="10" width="140" height="50" rx="8" fill="#e6f5ec" stroke="#1f8a4c"/><text x="770" y="40">PostgreSQL SQL</text>
+    <rect x="700" y="80" width="140" height="50" rx="8" fill="#e6f5ec" stroke="#1f8a4c"/><text x="770" y="110">SQLite SQL</text>
+    <rect x="870" y="40" width="120" height="60" rx="8" fill="#fff" stroke="#1f8a4c"/><text x="930" y="66">Фақат ўқиш</text><text x="930" y="84">транзакцияси</text>
+  </g>
+  <g stroke="#667085" stroke-width="1.5" marker-end="url(#q1)" fill="none">
+    <line x1="150" y1="70" x2="178" y2="70"/><line x1="310" y1="70" x2="338" y2="70"/><line x1="500" y1="70" x2="528" y2="70"/>
+    <line x1="670" y1="62" x2="698" y2="40"/><line x1="670" y1="78" x2="698" y2="105"/><line x1="840" y1="35" x2="868" y2="60"/><line x1="840" y1="105" x2="868" y2="82"/>
+  </g>
+  <text x="500" y="170" text-anchor="middle" font-size="13" fill="#667085">Ҳар бир янги имконият учун 4 нарса керак: парсер, резолвер, иккита SQL генератори ва «иккала базада бир хил натижа» тести.</text>
+  <text x="500" y="192" text-anchor="middle" font-size="13" fill="#667085">Хом SQL ҳеч қачон базага кетмайди; номаълум функция резолверда хато беради.</text>
+</svg>
+<figcaption>Шу тузилма туфайли қўшимча «бир марта ёзилади, иккала базада ишлайди». Нархи ҳам шу ерда: ҳар бир функция иккита
+SQL шевасида ёзилади ва бир хил натижа бериши тест билан исботланади.</figcaption>
+</figure>
+
+<h2>2. Нима учун 1C'да қийин нарса IRMOQ'да осонроқ</h2>
+<figure>
+<svg viewBox="0 0 1000 200" role="img" aria-label="1C ва IRMOQ базалари">
+  <g font-size="13" text-anchor="middle">
+    <text x="250" y="24" font-weight="600">1C:Предприятие 8</text>
+    <rect x="20" y="40" width="88" height="44" rx="6" fill="#fff" stroke="#667085"/><text x="64" y="66">MS SQL</text>
+    <rect x="114" y="40" width="88" height="44" rx="6" fill="#fff" stroke="#667085"/><text x="158" y="66">PostgreSQL</text>
+    <rect x="208" y="40" width="88" height="44" rx="6" fill="#fff" stroke="#667085"/><text x="252" y="66">IBM Db2</text>
+    <rect x="302" y="40" width="88" height="44" rx="6" fill="#fff" stroke="#667085"/><text x="346" y="66">Oracle</text>
+    <rect x="396" y="40" width="88" height="44" rx="6" fill="#fdecea" stroke="#c0392b"/><text x="440" y="60">ўз файл</text><text x="440" y="76">базаси</text>
+    <text x="250" y="118">янги имконият ҳамма бешта базада ишлаши шарт</text>
+    <text x="250" y="138" fill="#c0392b">ўз файл базасида ойна функциялари ва рекурсия ҳам ёзилиши керак</text>
+    <text x="750" y="24" font-weight="600">IRMOQ</text>
+    <rect x="610" y="40" width="130" height="44" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="675" y="60">PostgreSQL</text><text x="675" y="76">(сервер)</text>
+    <rect x="760" y="40" width="130" height="44" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="825" y="60">SQLite</text><text x="825" y="76">(битта файл)</text>
+    <text x="750" y="118">иккаласи ҳам OVER (...) ва WITH RECURSIVE'ни</text>
+    <text x="750" y="138">ўзи қўллайди</text>
+  </g>
+  <text x="500" y="185" text-anchor="middle" font-size="13" fill="#667085">Бешта базадан фақат 1C'нинг ўз файл базаси ҳақида ташқи манба бор (lsfusion, Habr). Бошқалари 1C'нинг ўзида бу ҳужжатда текширилмади.</text>
+</svg>
+<figcaption>SQLite ойна функцияларини 3.25 (2018) дан, <code>WITH RECURSIVE</code>'ни 3.8.3 (2014) дан бери қўллайди. IRMOQ ишлатадиган
+<code>modernc.org/sqlite</code> бундан анча янги. IRMOQ'нинг ўзи <code>BalanceAndTurnover</code> виртуал жадвалида ойна функциясини аллақачон ишлатади
+(<code>docs/query_language.md</code>), бу ҳолатда иккала базада ҳам натижа бир хил экани тест билан исботланган.</figcaption>
+</figure>
+
+<h2>3. 1C дастурчиларининг тилаклари ва ҳозирги ҳолат</h2>
+<table>
+<tr><th>Тилак</th><th>Қанча сўралади</th><th>1C'да</th><th>IRMOQ'да</th><th>Манба</th></tr>
+<tr><td>INSERT / UPDATE / DELETE</td><td>кўп сўралади</td><td><span class="chip no">йўқ</span> (фақат объект модели орқали)</td><td><span class="chip no">йўқ</span> (атайлаб)</td><td class="src"><a href="https://forum.infostart.ru/forum9/topic79299/">Инфостарт форуми</a>, <a href="https://habr.com/ru/companies/lsfusion/articles/468415/">Habr (lsfusion)</a>, <a href="https://infostart.ru/journal/news/mir-1s/anonsirovany-novye-funktsii-yazyka-zaprosov-i-sistemy-komponovki-dannykh-dlya-8-3-20_1347257/">8.3.20 эълонига изоҳлар</a></td></tr>
+<tr><td>Ойна функциялари (ROW_NUMBER, SUM OVER, LAG/LEAD)</td><td>кўп сўралади, ўрнини босадиган усуллар ёзилган</td><td><span class="chip no">йўқ</span> (СКД'да ўхшаши бор)</td><td><span class="chip no">тилда йўқ</span> (ички генераторда ишлатилади)</td><td class="src"><a href="https://infostart.ru/1c/articles/2238021/">Инфостарт: ROW_NUMBER, LAG, LEAD эмуляцияси</a>, <a href="https://infostart.ru/1c/articles/1695108/">қаторларни рақамлаш</a></td></tr>
+<tr><td>CTE (WITH) ва рекурсив сўров</td><td>баъзан сўралади</td><td><span class="chip no">йўқ</span></td><td><span class="chip no">йўқ</span></td><td class="src"><a href="https://habr.com/ru/companies/lsfusion/articles/468415/">Habr (lsfusion): файл базаси сабаб</a></td></tr>
+<tr><td>OFFSET (саҳифалаш)</td><td>кўп сўралади</td><td><span class="chip no">йўқ</span> (фақат ПЕРВЫЕ)</td><td><span class="chip ok">бор</span> <code>LIMIT n OFFSET m</code></td><td class="src"><a href="https://forum.mista.ru/topic.php?id=798154">mista: OFFSET аналоглари</a>, <a href="https://www.1cget.ru/product/paginaciya-v-1s/">1cget: пагинация</a></td></tr>
+<tr><td>SELECT ичида ички сўров, JOIN'да ички сўров</td><td>баъзан сўралади</td><td><span class="chip no">SELECT ичида йўқ</span></td><td><span class="chip ok">бор</span> (скаляр, IN, EXISTS, FROM)</td><td class="src"><a href="https://habr.com/ru/companies/1c/articles/334050/comments/">Habr: 1C мақоласига изоҳлар</a></td></tr>
+<tr><td>Турни ўзгартириш (сон ↔ матн)</td><td>баъзан сўралади</td><td><span class="chip part">ВЫРАЗИТЬ, чекланган</span></td><td><span class="chip part">CAST фақат decimal'га</span></td><td class="src"><a href="https://habr.com/ru/companies/1c/articles/334050/comments/">Habr изоҳлари</a>, <a href="https://itviar.ru/stati/dev/dev1c/stroku-v-chislo-v-zaprose-1s/">матнни сонга айлантириш</a></td></tr>
+<tr><td>Матн функциялари (алмаштириш, қидириш, кесиш)</td><td>кўп сўралган, 8.3.20 да қўшилган</td><td><span class="chip ok">бор</span> (8.3.20); <span class="chip unk">тўлиқ рўйхат тасдиқланмаган</span></td><td><span class="chip part">LOWER, UPPER, TRIM, LENGTH, SUBSTRING</span>; алмаштириш ва қидириш йўқ</td><td class="src"><a href="https://infostart.ru/public/1760453/">Инфостарт шпаргалкаси (8.3.20)</a>, <a href="https://infostart.ru/public/1733279/">8.3.20 имкониятлари</a></td></tr>
+<tr><td>Математика (Pow, Sqrt, Log, тригонометрия)</td><td>8.3.20 да қўшилган</td><td><span class="chip ok">бор</span> (тригонометрия тасдиқланган); <span class="chip unk">қолгани тасдиқланмаган</span></td><td><span class="chip part">ROUND, ABS</span></td><td class="src"><a href="https://habr.com/ru/articles/705800/">Habr: 8.3.20 функциялари</a></td></tr>
+<tr><td>Вақтинчалик жадвалда бир нечта индекс, қатор қўшиш</td><td>8.3.25 да қўшилган</td><td><span class="chip ok">бор</span> (8.3.25: ИНДЕКСИРОВАТЬ ПО НАБОРАМ, УНИКАЛЬНО)</td><td><span class="chip no">вақтинчалик жадвал йўқ</span></td><td class="src"><a href="https://wonderland.v8.1c.ru/blog/dopolnitelnye-vozmozhnosti-po-rabote-s-vremennymi-tablitsami/">Wonderland (1C блоги)</a>, <a href="https://infostart.ru/journal/news/mir-1s/v-1s-8-3-25-poyavyatsya-novye-vozmozhnosti-dlya-raboty-s-vremennymi-tablitsami_1897469/">Инфостарт янгилиги</a></td></tr>
+<tr><td>Сана арифметикаси (НАЧАЛОПЕРИОДА, ДОБАВИТЬКДАТЕ, РАЗНОСТЬДАТ)</td><td>1C'да кўпдан бор</td><td><span class="chip ok">бор</span> <span class="chip unk">манба бу ҳужжатда ўқилмаган</span></td><td><span class="chip part">фақат YEAR, MONTH, DAY</span></td><td class="src">1C сўров тилининг стандарт функциялари (ИТС ҳужжати бу ишда очилмади)</td></tr>
+<tr><td>Регуляр ифода сўровда</td><td>баъзан сўралади</td><td><span class="chip unk">тасдиқланмаган</span> (манбалар зид)</td><td><span class="chip no">йўқ</span> (фақат LIKE)</td><td class="src"><a href="https://infostart.ru/1c/tools/2260998/">Инфостарт: изоҳлар зид</a></td></tr>
+</table>
+<div class="warn"><b>Манбалар ҳақида ҳалол изоҳ.</b> «Сўров тилига нималар етишмайди» деган ягона, расмий рўйхат топилмади. Тилаклар
+Инфостарт, mista ва Habr'даги муҳокамалардан йиғилди, улар 2019–2025 йилларга тегишли. «Кўп сўралади» деган баҳо ўша муҳокамалардаги
+такрорланишга асосланган, ҳисобланган сон эмас. 8.3.20 да қўшилган функцияларнинг тўлиқ рўйхатини ИТС ҳужжатидан ўқий олмадим.
+Шунинг учун ҳар бир функциянинг аниқ номини бу ерда даъво қилмайман.</div>
+
+<h2>4. Ҳар бир қўшимча нима очади ва нархи қанча</h2>
+
+<div class="item">
+<h3>4.1. Сана функциялари: <code>BEGIN_OF(davr, sana)</code>, <code>END_OF</code>, <code>DATE_ADD</code>, <code>DATE_DIFF</code></h3>
+<pre>SELECT s.customer, DATE_DIFF('day', s.due_date, &amp;Today) AS overdue_days, s.amount
+FROM Document.Sale AS s WHERE s.due_date &lt; &amp;Today</pre>
+<div class="two">
+<div class="plus"><h4>Нима очилади</h4><ul>
+<li>Қарзларни муддат бўйича гуруҳлаш: «30 кунгача», «90 кундан ортиқ». Ҳозир бу ҳисоботни сўров тилида ёзиб бўлмайди.</li>
+<li>«Ойнинг бошидан», «ўтган чорак» каби даврли ҳисоботлар учун параметрлар ҳисоблаш шарт бўлмайди.</li>
+<li>1C коди кўчирилади: НАЧАЛОПЕРИОДА ва РАЗНОСТЬДАТ 1C ҳисоботларида энг кўп ишлатиладиган функциялар қаторида.</li>
+</ul></div>
+<div class="minus"><h4>Нархи ва хавфи</h4><ul>
+<li>Иккала базада бир хил натижа: «девор соати» қоидаси (UTC, <code>Z</code>), ҳафта душанбадан бошланади, ой охири.</li>
+<li>Ой қўшишда ой охиридаги кун масаласи: 31 январь + 1 ой қандай сана беради, буни аниқ белгилаш керак.</li>
+</ul></div>
+</div>
+<div class="verdict"><span class="chip ok">P1: қўшиш</span> нархи паст, фойдаси юқори</div>
+</div>
+
+<div class="item">
+<h3>4.2. Матн функциялари: <code>REPLACE</code>, <code>POSITION</code>, <code>LEFT</code>, <code>RIGHT</code>, <code>CONCAT</code></h3>
+<div class="two">
+<div class="plus"><h4>Нима очилади</h4><ul>
+<li>Маълумотни тозалаш: телефон рақамидан бўш жойларни олиб ташлаш, кодни бўлакларга ажратиш.</li>
+<li>Банк кўчирмасидаги изоҳ матнидан шартнома рақамини топиш.</li>
+</ul></div>
+<div class="minus"><h4>Нархи ва хавфи</h4><ul>
+<li>Икки базада катта-кичик ҳарф ва Unicode қоидаси бир хил бўлиши керак. IRMOQ'да бу <code>LOWER</code> ва <code>UPPER</code> учун аллақачон ҳал қилинган (SQLite'да ўз функцияси билан).</li>
+</ul></div>
+</div>
+<div class="verdict"><span class="chip ok">P1: қўшиш</span></div>
+</div>
+
+<div class="item">
+<h3>4.3. <code>IN HIERARCHY</code> (1C: В ИЕРАРХИИ)</h3>
+<figure>
+<svg viewBox="0 0 1000 170" role="img" aria-label="Иерархия">
+  <g font-size="13" text-anchor="middle">
+    <rect x="400" y="10" width="200" height="34" rx="6" fill="#e9f0fe" stroke="#2f6fed"/><text x="500" y="32">Озиқ-овқат (гуруҳ)</text>
+    <rect x="180" y="70" width="180" height="34" rx="6" fill="#e9f0fe" stroke="#2f6fed"/><text x="270" y="92">Мевалар (гуруҳ)</text>
+    <rect x="640" y="70" width="180" height="34" rx="6" fill="#e9f0fe" stroke="#2f6fed"/><text x="730" y="92">Ичимликлар (гуруҳ)</text>
+    <rect x="80" y="126" width="120" height="30" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="140" y="146">Олма</text>
+    <rect x="220" y="126" width="120" height="30" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="280" y="146">Беҳи</text>
+    <rect x="360" y="126" width="120" height="30" rx="6" fill="#e6f5ec" stroke="#1f8a4c"/><text x="420" y="146">Узум</text>
+    <rect x="670" y="126" width="120" height="30" rx="6" fill="#fff" stroke="#667085"/><text x="730" y="146">Шарбат</text>
+  </g>
+  <g stroke="#667085" stroke-width="1.2"><line x1="500" y1="44" x2="270" y2="70"/><line x1="500" y1="44" x2="730" y2="70"/><line x1="270" y1="104" x2="140" y2="126"/><line x1="270" y1="104" x2="280" y2="126"/><line x1="270" y1="104" x2="420" y2="126"/><line x1="730" y1="104" x2="730" y2="126"/></g>
+  <text x="900" y="30" font-size="12" fill="#1f8a4c" text-anchor="middle">item IN HIERARCHY</text>
+  <text x="900" y="46" font-size="12" fill="#1f8a4c" text-anchor="middle">(&amp;Мевалар)</text>
+</svg>
+<figcaption>Шарт «Мевалар» гуруҳи ва унинг ичидаги барча даражалардаги элементларни танлайди. SQL'да бу <code>WITH RECURSIVE</code> бўлиб
+ёзилади, иккала база ҳам уни қўллайди.</figcaption>
+</figure>
+<div class="two">
+<div class="plus"><h4>Нима очилади</h4><ul>
+<li>Товар гуруҳи бўйича сотув ва қолдиқ ҳисоботи, гуруҳнинг қанча ичкарида экани аҳамиятсиз бўлади.</li>
+<li>Ҳисоблар режасида «94-гуруҳ ва унинг субҳисоблари». Ҳозир бу фақат API'да (<code>rollup</code>) бор, сўров тилида йўқ.</li>
+</ul></div>
+<div class="minus"><h4>Нархи ва хавфи</h4><ul>
+<li>Даврли (цикли) иерархия бўлса, сўров тўхтамай қолиши мумкин. Ҳимоя сифатида чуқурлик чегараси керак, 1C'да ҳам худди шундай муаммо ёзилган (<a href="https://infostart.ru/public/447680/">Инфостарт</a>).</li>
+</ul></div>
+</div>
+<div class="verdict"><span class="chip ok">P1: қўшиш</span></div>
+</div>
+
+<div class="item">
+<h3>4.4. Ойна функциялари: <code>ROW_NUMBER()</code>, <code>SUM(...) OVER (...)</code>, <code>LAG</code>, <code>LEAD</code></h3>
+<pre>SELECT m.period, m.recorder_id, m.quantity,
+       SUM(m.quantity) OVER (PARTITION BY m.item ORDER BY m.period) AS running_qty
+FROM Register.Stock AS m WHERE m.item = &amp;Item</pre>
+<figure>
+<svg viewBox="0 0 1000 170" role="img" aria-label="Йиғма қолдиқ">
+  <g font-size="13">
+    <rect x="20" y="10" width="960" height="30" fill="#f0f2f5"/><text x="40" y="30" font-weight="600">Сана</text><text x="240" y="30" font-weight="600">Ҳужжат</text><text x="520" y="30" font-weight="600">Ҳаракат</text><text x="760" y="30" font-weight="600" fill="#1f8a4c">Шу ҳаракатдан кейинги қолдиқ (OVER)</text>
+    <text x="40" y="62">01.03</text><text x="240" y="62">Кирим К-1</text><text x="520" y="62">+10</text><text x="760" y="62" fill="#1f8a4c">10</text>
+    <text x="40" y="92">03.03</text><text x="240" y="92">Сотув С-1</text><text x="520" y="92">−4</text><text x="760" y="92" fill="#1f8a4c">6</text>
+    <text x="40" y="122">05.03</text><text x="240" y="122">Сотув С-2</text><text x="520" y="122">−7</text><text x="760" y="122" fill="#c0392b">−1  ← муаммо шу ерда</text>
+    <text x="40" y="152">06.03</text><text x="240" y="152">Кирим К-2</text><text x="520" y="152">+5</text><text x="760" y="152" fill="#1f8a4c">4</text>
+  </g>
+</svg>
+<figcaption>«Қолдиқ қайси ҳужжатда минусга тушди?» деган савол ҳар бир омборчига таниш. Ойна функцияси билан у битта сўровда ечилади.
+Ҳозир бунинг учун скрипт керак.</figcaption>
+</figure>
+<div class="two">
+<div class="plus"><h4>Нима очилади</h4><ul>
+<li>Йиғма қолдиқ ва ҳар операциядан кейинги қолдиқ (юқоридаги расм).</li>
+<li>ABC-таҳлил (улушларни йиғиб бориш), ҳар бир мижознинг энг йирик учта сотуви, олдинги нарх билан солиштириш (<code>LAG</code>).</li>
+<li>1C'да бу имконият йўқ. IRMOQ'нинг аниқ устунлиги бўлади.</li>
+</ul></div>
+<div class="minus"><h4>Нархи ва хавфи</h4><ul>
+<li>SQLite'да decimal йиғиндиси <code>OVER</code> билан ишлатилганда аниқликни сақлаш учун айлантириш керак. Бу усул IRMOQ'да бор (<code>ToExact/FromExact</code>), уни кенгайтириш керак.</li>
+<li>Катта жадвалда <code>OVER</code> секин бўлиши мумкин. Сўровга вақт чегараси ва қаторлар чегараси аллақачон қўйилган.</li>
+<li>Тилга кирадиган қисм кенг: PARTITION BY, ORDER BY, ROWS BETWEEN. Резолверда агрегат қоидалари мураккаблашади.</li>
+</ul></div>
+</div>
+<div class="verdict"><span class="chip ok">P2: қўшиш</span> аввал ROW_NUMBER, SUM/COUNT OVER, LAG/LEAD; ROWS BETWEEN кейинроқ</div>
+</div>
+
+<div class="item">
+<h3>4.5. CTE: <code>WITH t AS (...) SELECT ...</code></h3>
+<div class="two">
+<div class="plus"><h4>Нима очилади</h4><ul>
+<li>Ўқиш осонлашади. 1C'даги вақтинчалик жадвал (ПОМЕСТИТЬ ВТ_…) ўрнини бир сўров ичида босади: битта ички натижа бир неча марта ишлатилади.</li>
+<li>Рекурсив шакли иерархия ва «ҳужжат кетма-кетлиги» учун (4.3 шу асосда қурилади).</li>
+</ul></div>
+<div class="minus"><h4>Нархи ва хавфи</h4><ul>
+<li>Резолверда номлар доираси мураккаблашади: CTE номи жадвал номи билан тўқнашмаслиги керак.</li>
+<li>Индексли вақтинчалик жадвални тўлиқ алмаштирмайди: 1C 8.3.25'даги индексланган ВТ катта ҳажмда тезроқ.</li>
+</ul></div>
+</div>
+<div class="verdict"><span class="chip ok">P2: қўшиш</span></div>
+</div>
+
+<div class="item">
+<h3>4.6. Турни ўзгартириш: <code>CAST(x AS string)</code>, <code>CAST(s AS decimal(p,s))</code> матндан</h3>
+<div class="two">
+<div class="plus"><h4>Нима очилади</h4><ul>
+<li>Матн кўринишидаги кодни сон билан солиштириш, сонни матнга улаш.</li>
+</ul></div>
+<div class="minus"><h4>Нархи ва хавфи</h4><ul>
+<li>Сон бўлмаган матн учун хатти-ҳаракат бир хил бўлиши керак: PostgreSQL хато беради, SQLite эса жимгина 0 қайтариши мумкин. Иккаласида ҳам хато бўладиган қилиш керак.</li>
+<li>Сонни матнга айлантиришда шкала: «10.50» ми ёки «10.5» ми.</li>
+</ul></div>
+</div>
+<div class="verdict"><span class="chip ok">P2: қўшиш</span> фақат аниқ қоидалар ва иккала базада бир хил хатолик билан</div>
+</div>
+
+<div class="item">
+<h3>4.7. INSERT / UPDATE / DELETE сўров тилида</h3>
+<figure>
+<svg viewBox="0 0 1000 170" role="img" aria-label="DML айланиб ўтиши">
+  <defs><marker id="q7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+  <g font-size="13" text-anchor="middle">
+    <rect x="20" y="60" width="160" height="50" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="100" y="82">UPDATE register_stock</text><text x="100" y="100">SET quantity = …</text>
+    <rect x="240" y="10" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="340" y="30">ҳужжат ўтказиш қоидалари</text>
+    <rect x="240" y="50" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="340" y="70">Append-Only (регистр)</text>
+    <rect x="240" y="90" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="340" y="110">жамланмалар (totals)</text>
+    <rect x="240" y="130" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="340" y="150">before_write, ҳуқуқлар, RLS</text>
+    <rect x="460" y="10" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="560" y="30">тарих (history)</text>
+    <rect x="460" y="50" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="560" y="70">алмашув журнали</text>
+    <rect x="460" y="90" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="560" y="110">ёпилган давр санаси</text>
+    <rect x="460" y="130" width="200" height="30" rx="6" fill="#fff" stroke="#c0392b" stroke-dasharray="4 3"/><text x="560" y="150">ҳаракатлар кетма-кетлиги</text>
+    <rect x="720" y="60" width="260" height="50" rx="8" fill="#fdecea" stroke="#c0392b"/><text x="850" y="82">Ҳаммаси айланиб ўтилади:</text><text x="850" y="100">қолдиқ ва ҳисобот ишончсиз</text>
+  </g>
+  <line x1="180" y1="85" x2="718" y2="85" stroke="#c0392b" stroke-width="2" marker-end="url(#q7)"/>
+</svg>
+<figcaption>IRMOQ'да ҳар бир ёзиш платформанинг текширувларидан ўтади. Сўров тилидаги UPDATE уларнинг ҳаммасини айланиб ўтади. 1C ҳам айнан шу
+сабабли маълумотни фақат объект модели орқали ўзгартиришга рухсат беради.</figcaption>
+</figure>
+<div class="two">
+<div class="plus"><h4>Нима очилади</h4><ul>
+<li>Минглаб ёзувни битта буйруқ билан тез ўзгартириш, масалан нархларни 10 фоизга ошириш.</li>
+<li>Маълумотни кўчириш (миграция) осонлашади.</li>
+</ul></div>
+<div class="minus"><h4>Нархи ва хавфи</h4><ul>
+<li>Юқоридаги саккизта ҳимоя айланиб ўтилади. Регистр ва жамланмалар бир-бирига мос келмай қолади, бу эса ҳисоботда «жимгина» хато беради.</li>
+<li>Битта эҳтиётсиз <code>WHERE</code>'сиз буйруқ бутун базани бузади.</li>
+</ul></div>
+</div>
+<p><b>Ўрнини нима босади:</b> ишловда <code>catalogs.X.set(...)</code> ва <code>documents.X.add(..., post: true)</code> (бор), фон ишлови ва
+бўлаклаб ёзиш. Буларнинг ҳаммаси платформа текширувларидан ўтади.</p>
+<div class="verdict"><span class="chip no">Қўшилмайди</span></div>
+</div>
+
+<div class="item">
+<h3>4.8. Камроқ фойдали ёки кечиктириладиган бандлар</h3>
+<table>
+<tr><th>Тилак</th><th>Нима очади</th><th>Нима учун ҳозир эмас</th><th>Хулоса</th></tr>
+<tr><td>Регуляр ифода (<code>REGEXP</code>)</td><td>мураккаб матн текшируви</td><td>SQLite'да ўзи йўқ, Go функцияси билан қўшилади; PostgreSQL регексининг ишлаш вақти олдиндан маълум эмас (RE2 эмас)</td><td><span class="chip part">P3</span></td></tr>
+<tr><td>Математика (<code>POWER</code>, <code>SQRT</code>, <code>LN</code>)</td><td>аннуитет, статистика ҳисоботда</td><td>PostgreSQL <code>numeric</code> ва Go decimal охирги хоналарда фарқ қилиши мумкин; аниқликни ошкора бериш шарт. Скриптда энди бор (decimal математика)</td><td><span class="chip part">P3</span></td></tr>
+<tr><td>INTERSECT / EXCEPT</td><td>«А да бор, Б да йўқ» сверкаси</td><td><code>NOT EXISTS</code> билан ёзилади, у бор</td><td><span class="chip part">P3</span></td></tr>
+<tr><td>Вақтинчалик жадвал ва индекслар</td><td>жуда катта ҳажмда тезлик</td><td>CTE (4.5) кўп ҳолатни қоплайди; сўров ҳозир битта ўқиш транзакциясида</td><td><span class="chip part">CTE'дан кейин</span></td></tr>
+</table>
+</div>
+
+<h2>5. Хулоса</h2>
+<table>
+<tr><th>Устувор</th><th>Нима</th><th>Асосий фойдаси</th></tr>
+<tr><td><span class="chip ok">P1</span></td><td>сана функциялари, матн функциялари, <code>IN HIERARCHY</code></td><td>1C ҳисоботлари бевосита кўчади, қарзлар муддати, гуруҳ бўйича ҳисобот</td></tr>
+<tr><td><span class="chip ok">P2</span></td><td>ойна функциялари, CTE (рекурсивни ҳам), CAST кенгайтмаси</td><td>йиғма қолдиқ, ABC-таҳлил, ўқиладиган мураккаб сўровлар; 1C'дан устунлик</td></tr>
+<tr><td><span class="chip part">P3</span></td><td>REGEXP, математика, INTERSECT/EXCEPT, вақтинчалик жадвал</td><td>камдан-кам керак ёки ўрнини босадиган усул бор</td></tr>
+<tr><td><span class="chip no">йўқ</span></td><td>INSERT / UPDATE / DELETE</td><td>ҳисоб яхлитлигини бузади; ўрнига ишлов</td></tr>
+</table>
+<p>IRMOQ'да 1C'дан аллақачон ортиқ нарсалар бор: <code>LIMIT/OFFSET</code>, SELECT ичида ички сўров, RIGHT/FULL JOIN, номаълум функцияни
+базага юбормаслик (1C'да номаълум функция базага хом кетиши ҳақида OneBase'да хато қайд этилган, <code>query_language.md</code>).</p>
+
+<h2>Манбалар</h2>
+<ul class="src">
+<li><a href="https://forum.infostart.ru/forum9/topic79299/">Почему нет запросов на изменение данных в 1с? (Инфостарт форуми)</a></li>
+<li><a href="https://habr.com/ru/companies/lsfusion/articles/468415/">Почему не 1С? (Habr, lsfusion)</a></li>
+<li><a href="https://habr.com/ru/companies/1c/articles/334050/comments/">Как мы в 1С:Предприятии работаем с моделями данных (Habr, изоҳлар)</a></li>
+<li><a href="https://habr.com/ru/companies/1c/articles/753242/comments/">Как мы в 1С работаем с различными СУБД (Habr, изоҳлар)</a></li>
+<li><a href="https://infostart.ru/journal/news/mir-1s/anonsirovany-novye-funktsii-yazyka-zaprosov-i-sistemy-komponovki-dannykh-dlya-8-3-20_1347257/">Анонсированы новые функции языка запросов для 8.3.20 (Инфостарт)</a></li>
+<li><a href="https://infostart.ru/public/1760453/">Практическая шпаргалка по новым возможностям языка запросов (Инфостарт)</a></li>
+<li><a href="https://infostart.ru/public/1733279/">Новые возможности языка запросов в платформе 8.3.20 (Инфостарт)</a></li>
+<li><a href="https://habr.com/ru/articles/705800/">8.3.20 функциялари (Habr)</a></li>
+<li><a href="https://wonderland.v8.1c.ru/blog/dopolnitelnye-vozmozhnosti-po-rabote-s-vremennymi-tablitsami/">Дополнительные возможности по работе с временными таблицами (Wonderland, 1C)</a></li>
+<li><a href="https://infostart.ru/journal/news/mir-1s/v-1s-8-3-25-poyavyatsya-novye-vozmozhnosti-dlya-raboty-s-vremennymi-tablitsami_1897469/">В 1С 8.3.25 появятся новые возможности для временных таблиц (Инфостарт)</a></li>
+<li><a href="https://infostart.ru/1c/articles/2238021/">Создание ROW_NUMBER, LAG и LEAD простым запросом (Инфостарт)</a></li>
+<li><a href="https://infostart.ru/1c/articles/1695108/">Порядковый номер в запросе (Инфостарт)</a></li>
+<li><a href="https://forum.mista.ru/topic.php?id=798154">Язык запросов - аналоги SQL OFFSET и SKIP (mista)</a></li>
+<li><a href="https://www.1cget.ru/product/paginaciya-v-1s/">Пагинация в 1С (1cget)</a></li>
+<li><a href="https://infostart.ru/public/447680/">Рекурсивные запросы, зацикливание (Инфостарт)</a></li>
+<li><a href="https://infostart.ru/1c/tools/2260998/">Регулярные выражения: изоҳларда версиялар зид (Инфостарт)</a></li>
+<li><a href="https://itviar.ru/stati/dev/dev1c/stroku-v-chislo-v-zaprose-1s/">Как преобразовать строку в число в запросе 1С</a></li>
+</ul>
+<p class="meta">Изланиш 2026-12-07 да ўтказилди. ИТС (its.1c.ru) саҳифалари очилмади, шунинг учун 1C функцияларининг тўлиқ рўйхати ва
+версиялари уларнинг расмий ҳужжатидан текширилмаган.</p>
+
+</main>
+</body>
+</html>

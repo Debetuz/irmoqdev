@@ -1,625 +1,651 @@
-# IRMOQ — o'zgarishlar jurnali
+# IRMOQ — özgarişlar jurnali
 
 Platforma versiyasi: `version/version.go` (`Version`), git teg `vX.Y.Z`.
-Semver: yangi imkoniyat — MINOR, tuzatish — PATCH. Har versiya shu faylga yoziladi
-(`version/version_test.go` joriy versiya bo'limi borligini tekshiradi).
-Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeshi (`SchemaRegistry.Version`).
+Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yoziladi
+(`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
+Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
+
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- Skriptlar uçun umumiy yordamçilar (barça kontekstlarda va `import("irmoq")` modulida): `is_filled(x)`
+  (böş qiymat, nol UUID, 0, false, böş massiv - töldirilmagan), `to_num(x)` (böş - nol), `min_of`, `max_of`,
+  `percent_of(asos, stavka[, xona])`, jadvallar: `group_sum(qatorlar, kalitlar, yiğindilar)`, `sort_by`,
+  `find_rows`, `index_by`; körinişi: `fmt_num(son[, xona[, {group, decimal}]])` -> "1 234 567,50",
+  `fmt_date(sana[, "DD.MM.YYYY"])`; sanalar: `year_start/end`, `quarter_start/end`, `week_start/end`,
+  `day_start/end`, `year_of`, `month_of`, `day_of`, `weekday_of`; `calc_formula(ifoda, {özgaruvçilar})` -
+  maʼlumotda saqlangan formula uçun xavfsiz arifmetika (`formula:` tili); `amount_in_words(summa[, til[, valyuta]])`
+  - summa söz bilan (ru, uz-Latn, uz-Cyrl, en; UZS, USD, RUB). Nomlar ataylab öziga xos: Tengo `year := ...`
+  kabi global nom bilan bir xil özgaruvçini rad etadi, qisqa nomlar mavjud skriptlarni buzardi.
+- Modullar: `import("irmoq")` (umumiy modul global'larni körmaydi: `decimal`, `reject`, `allocate` va yuqoridagi
+  funksiyalar), `import("json")` (sonlar decimal böladi, float yozilmaydi), Tengo'ning `text` (matn, regex) va `enum`.
+  `math`, `os`, `rand` oçilmaydi. Sxema muallifining öz `json`/`text` moduli ustun.
+- Decimal metodlari: `.abs()`, `.sign()`, `.floor()`, `.ceil()`, `.pow(n)` (butun daraja, aniq), `.pow(y, xona)`,
+  `.sqrt(xona)`, `.ln(xona)`, `.exp(xona)` - hisob decimal'ning özida, float yöq; manfiy sondan ildiz va noldan
+  logarifm - xato.
+- `query` metodlari: `query.get(manba, id)`, `query.rows("Document.X.qism", id)`, `query.find(manba, {ustun: qiymat})`,
+  `query.title(manba, id)`, `query.slice_last("InfoRegister.X", {ölçov: qiymat}[, sana])` - hammasi sörov tili
+  orqali, parametrlar bilan, faqat öqiş.
+- Hujjatlar: `docs/skript_imkoniyatlari_tahlil_2026-12-07.md` (P1/P2/P3), `docs/p3_skript_cheklovlari_2026-12-07.html`
+  (qöşilmaydigan imkoniyatlar: halol taqqoslaş, ölçangan float misollari), `docs/sorov_tili_tahlil_2026-12-07.html`
+  (sörov tili: dasturçilar istaklari va IRMOQ'ga nima qöşiş kerak).
+- CHANGELOG yangi özbek lotin alifbosiga ötkazildi (ş, ç, ö, ğ, ʼ).
 
 ## 0.23.0 (2026-12-07)
 
 Yangi:
-- So'rov tilida korrespondensiya aylanmasi: `Ledger.X.TurnoverDrCr(&From, &To [, davr] [, subconto...] [, shart])`
+- Sörov tilida korrespondensiya aylanmasi: `Ledger.X.TurnoverDrCr(&From, &To [, davr] [, subconto...] [, shart])`
   - debet hisob x kredit hisob kesimida `<res>_turnover` (har provodka bir marta), ixtiyoriy davr ustuni
-  (`day..year`), subconto turlari ikki tomonda (`<Tur>_dt`, `<Tur>_ct`), shart hisob va subconto ustunlari
-  bo'yicha. Muharrir avtoto'ldirishi va SI yordamchi tavsifida ham.
+  (`day..year`), subconto turlari ikki tomonda (`<Tur>_dt`, `<Tur>_ct`), şart hisob va subconto ustunlari
+  böyiça. Muharrir avtotöldirişi va SI yordamçi tavsifida ham.
 - Hisoblanadigan maydonlar: hujjat sarlavhasi yoki tabel qismi ustunida `formula: "quantity * price"`
-  (decimal/int maydon; `+ - * /`, qavs, oldin e'lon qilingan maydonlar, sarlavhada `sum(rows.amount)`,
-  `round(x, 2)`, `abs`, `min`, `max`; aniq decimal, natija maydon shkalasiga yaxlitlanadi). Qiymatni server har
-  yozuvda hisoblaydi (mijoz yuborgani e'tiborsiz; faqat tabel qismi o'zgarsa ham sarlavha jamisi yangilanadi),
-  formada maydon faqat o'qish uchun va kiritish o'zgarganda jonli yangilanadi (`POST /documents/{name}/compute`).
-- Shartli forma: `visible_when`, `required_when`, `readonly_when` (hujjat sarlavhasi va ma'lumotnoma rekviziti):
+  (decimal/int maydon; `+ - * /`, qavs, oldin eʼlon qilingan maydonlar, sarlavhada `sum(rows.amount)`,
+  `round(x, 2)`, `abs`, `min`, `max`; aniq decimal, natija maydon şkalasiga yaxlitlanadi). Qiymatni server har
+  yozuvda hisoblaydi (mijoz yuborgani eʼtiborsiz; faqat tabel qismi özgarsa ham sarlavha jamisi yangilanadi),
+  formada maydon faqat öqiş uçun va kiritiş özgarganda jonli yangilanadi (`POST /documents/{name}/compute`).
+- Şartli forma: `visible_when`, `required_when`, `readonly_when` (hujjat sarlavhasi va maʼlumotnoma rekviziti):
   `[{field: kind, equals: goods}]`, `not_equals`, `in: [...]`, `empty: true|false` (VA bilan). `required_when`
-  serverda ham tekshiriladi (faqat `optional: true` maydonda), ko'rinish va faqat o'qish - formada.
-- Fon ishlovi: ishlov YAML'ida `background: true` (+ `timeout: 30m`, standart 1 soat, ko'pi bilan 24 soat).
+  serverda ham tekşiriladi (faqat `optional: true` maydonda), köriniş va faqat öqiş - formada.
+- Fon işlovi: işlov YAMLʼida `background: true` (+ `timeout: 30m`, standart 1 soat, köpi bilan 24 soat).
   `POST /processors/{name}/run` darhol 202 `{"job": id}` qaytaradi, skript alohida bajariladi va
-  `progress(bajarildi, jami[, matn])` bilan holatini bildiradi; natija skript tugagach bitta tranzaksiyada
-  yoziladi. `GET /api/v1/background` (o'zimniki, admin - hammasi), `GET /api/v1/background/{id}`,
-  `POST /api/v1/background/{id}/cancel` (bekor qilinganda hech narsa yozilmaydi; yozuv boshlangach bekor qilib
-  bo'lmaydi). Bir vaqtda 4 tagacha ish (`409 jobs_busy`). Ishlov sahifasida progress chizig'i va "Bekor qilish",
-  sahifadan chiqib ketilsa tugaganda xabar keladi. Konfigurator: ishlovning "Прочее" vkladkasi. Reglament ishi
-  fon ishlovini ham o'z vaqt chegarasi bilan bajaradi.
-- Kelishuv (согласование): hujjat YAML'ida `approval: {require_for_post: true, steps: [{name, role, when}]}`.
-  Qadamlar ketma-ket, har birini ko'rsatilgan rol kelishadi; `when` sharti (`equals`, `in`, `empty`, sonlar
-  uchun `gt/gte/lt/lte`) bajarilmagan qadam yuborishda o'tkazib yuboriladi (masalan "1000 dan katta bo'lsa -
-  moliya bo'limi"). `GET /documents/{name}/{id}/approval`, `POST .../approval/submit`, `POST .../approval/decide`
+  `progress(bajarildi, jami[, matn])` bilan holatini bildiradi; natija skript tugagaç bitta tranzaksiyada
+  yoziladi. `GET /api/v1/background` (özimniki, admin - hammasi), `GET /api/v1/background/{id}`,
+  `POST /api/v1/background/{id}/cancel` (bekor qilinganda heç narsa yozilmaydi; yozuv boşlangaç bekor qilib
+  bölmaydi). Bir vaqtda 4 tagaça iş (`409 jobs_busy`). Işlov sahifasida progress çiziği va "Bekor qiliş",
+  sahifadan çiqib ketilsa tugaganda xabar keladi. Konfigurator: işlovning "Прочее" vkladkasi. Reglament işi
+  fon işlovini ham öz vaqt çegarasi bilan bajaradi.
+- Kelişuv (согласование): hujjat YAMLʼida `approval: {require_for_post: true, steps: [{name, role, when}]}`.
+  Qadamlar ketma-ket, har birini körsatilgan rol kelişadi; `when` şarti (`equals`, `in`, `empty`, sonlar
+  uçun `gt/gte/lt/lte`) bajarilmagan qadam yuborişda ötkazib yuboriladi (masalan "1000 dan katta bölsa -
+  moliya bölimi"). `GET /documents/{name}/{id}/approval`, `POST .../approval/submit`, `POST .../approval/decide`
   `{decision: approve|reject, comment}`, `GET /api/v1/approvals` - menga kelganlar. `require_for_post: true`
-  bo'lsa kelishilmagan hujjat hech qaysi yo'l bilan o'tkazilmaydi (409 `approval_required`); mazmun o'zgargan
-  saqlash kelishuvni bekor qiladi (o'zgarishsiz saqlash - yo'q). Har amal hujjat tarixida; kelishuvchiga va
-  natijada yuboruvchiga jonli xabar. Formada "Согласование" kartasi, "Система" menyusida "Согласования".
-  Shartlarda (`visible_when` va boshqalar) ham endi `gt/gte/lt/lte`.
-- Ma'lumot almashuvi (filiallar, qurilmalar): `kind: exchange_plan` (`content: [Catalog.X, Document.Y]`). Rejadagi
-  obyektlarga har qanday yozuv shu tranzaksiyada o'zgarishlar jurnaliga (`irmoq_changes`) tushadi. "Система ->
-  Обмен данными": shu bazaning kodi va raqam prefiksi, tugunlar (boshqa IRMOQ bazasi manzili va foydalanuvchisi
-  yoki faqat fayl), "Синхронизировать" (HTTP orqali yuborish va olish), o'zgarishlarni faylga yuklab olish va
-  faylni yuklash, to'liq yuborish. Xabarda obyektning joriy to'liq holati; registr harakatlari uzatilmaydi -
-  hujjat qabul qiluvchida qayta o'tkaziladi. Tasdiq raqamlar bo'yicha (yetmagani qayta yuboriladi), boshqa
-  tugundan kelgan o'zgarish unga qaytarilmaydi, mazmuni bir xil obyekt qayta yozilmaydi, eski xabar qo'llanmaydi.
+  bölsa kelişilmagan hujjat heç qaysi yöl bilan ötkazilmaydi (409 `approval_required`); mazmun özgargan
+  saqlaş kelişuvni bekor qiladi (özgarişsiz saqlaş - yöq). Har amal hujjat tarixida; kelişuvçiga va
+  natijada yuboruvçiga jonli xabar. Formada "Согласование" kartasi, "Система" menyusida "Согласования".
+  Şartlarda (`visible_when` va boşqalar) ham endi `gt/gte/lt/lte`.
+- Maʼlumot almaşuvi (filiallar, qurilmalar): `kind: exchange_plan` (`content: [Catalog.X, Document.Y]`). Rejadagi
+  obyektlarga har qanday yozuv şu tranzaksiyada özgarişlar jurnaliga (`irmoq_changes`) tuşadi. "Система ->
+  Обмен данными": şu bazaning kodi va raqam prefiksi, tugunlar (boşqa IRMOQ bazasi manzili va foydalanuvçisi
+  yoki faqat fayl), "Синхронизировать" (HTTP orqali yuboriş va oliş), özgarişlarni faylga yuklab oliş va
+  faylni yuklaş, töliq yuboriş. Xabarda obyektning joriy töliq holati; registr harakatlari uzatilmaydi -
+  hujjat qabul qiluvçida qayta ötkaziladi. Tasdiq raqamlar böyiça (yetmagani qayta yuboriladi), boşqa
+  tugundan kelgan özgariş unga qaytarilmaydi, mazmuni bir xil obyekt qayta yozilmaydi, eski xabar qöllanmaydi.
   API: `/api/v1/exchange...` (admin). Hujjat raqamida baza prefiksi: `numbering: {prefix: "R-", base_prefix: true}`
-  -> "R-B1-2026-000001" (filiallar raqamlari to'qnashmaydi).
+  -> "R-B1-2026-000001" (filiallar raqamlari töqnaşmaydi).
 
 ## 0.22.0 (2026-12-07)
 
 Yangi:
-- O'zgarishlar tarixi - to'liq versiyalar (1C BSP "Версионирование объектов"): ma'lumotnoma yoki hujjat
-  YAML'ida `history: true`. Har yozuvdan keyin obyektning to'liq holati (sarlavha va tabel qismlari) O'SHA
-  tranzaksiyada `sys_object_versions`ga yoziladi - faqat oxirgi versiyadan farq qilsa. Yozish saqlash qatlamida
-  kuzatiladi, shuning uchun har qanday yo'l qamraladi: forma, REST, o'tkazish va bekor qilish, ishlov, HTTP
-  servis, Excel import, 1C sinxronlash; tranzaksiya bekor bo'lsa versiya ham yozilmaydi. Texnik ustunlar
+- Özgarişlar tarixi - töliq versiyalar (1C BSP "Версионирование объектов"): maʼlumotnoma yoki hujjat
+  YAMLʼida `history: true`. Har yozuvdan keyin obyektning töliq holati (sarlavha va tabel qismlari) ÖŞA
+  tranzaksiyada `sys_object_versions`ga yoziladi - faqat oxirgi versiyadan farq qilsa. Yoziş saqlaş qatlamida
+  kuzatiladi, şuning uçun har qanday yöl qamraladi: forma, REST, ötkaziş va bekor qiliş, işlov, HTTP
+  servis, Excel import, 1C sinxronlaş; tranzaksiya bekor bölsa versiya ham yozilmaydi. Texnik ustunlar
   (`version`, `updated_at`) versiyaga kirmaydi. `GET /api/v1/history/{kind}/{name}/{id}/versions` - versiyalar
-  oldingisidan farqi bilan (sarlavha maydonlari "edi -> bo'ldi", tabel qismi qatorlari qo'shildi / o'chirildi /
-  o'zgardi), `.../versions/{n}` - bitta versiyaning to'liq holati; o'qish huquqi, qator cheklovi va yashirin
-  maydonlar hisobga olinadi. Forma "История" oynasida "Версии объекта" bloki. SQLite -> PostgreSQL ko'chirishda
-  versiyalar o'zgarishsiz o'tadi. Yoqilmagan obyektga xarajat yo'q. Demo: `Items`, `Sale`.
+  oldingisidan farqi bilan (sarlavha maydonlari "edi -> böldi", tabel qismi qatorlari qöşildi / öçirildi /
+  özgardi), `.../versions/{n}` - bitta versiyaning töliq holati; öqiş huquqi, qator çeklovi va yaşirin
+  maydonlar hisobga olinadi. Forma "История" oynasida "Версии объекта" bloki. SQLite -> PostgreSQL köçirişda
+  versiyalar özgarişsiz ötadi. Yoqilmagan obyektga xarajat yöq. Demo: `Items`, `Sale`.
 
 ## 0.21.0 (2026-12-07)
 
 Yangi:
-- Ishlov (`kind: processor`) hujjat yaratadi: `documents.<Nom>.add({header, sections, post})`. Elementlar,
-  ularning o'zgarishlari va hujjatlar ishlov tugagach bitta tranzaksiyada yoziladi (biror xato - hech narsa
-  yozilmaydi; avval elementlar, keyin hujjatlar). `post: true` hujjatlar yozilgach odatdagi o'tkazish bilan
-  bittadan o'tkaziladi (qulf, Smart Retry, qoldiq nazorati); rad etilgani qoralama bo'lib qoladi. Javobda
-  `posted`, `not_posted`, `items[].post_error` (skript `reject` matni); ishlov oynasida hujjatlar havola va
-  o'tkazish holati bilan. Registr harakati va provodka ishlovdan to'g'ridan-to'g'ri yozilmaydi (o'zgarmadi).
-- `catalogs.<Nom>.add` va `documents.<Nom>.add` (ishlov va HTTP servisda) yangi yozuv id'sini qaytaradi -
-  hujjat shu skriptda yaratilgan elementga havola qila oladi. HTTP servisda `post` yo'q.
-- Demo sxema: `OpeningStock` ishlovi (ta'minotchi, tovar, kirim va ixtiyoriy sotuv).
+- Işlov (`kind: processor`) hujjat yaratadi: `documents.<Nom>.add({header, sections, post})`. Elementlar,
+  ularning özgarişlari va hujjatlar işlov tugagaç bitta tranzaksiyada yoziladi (biror xato - heç narsa
+  yozilmaydi; avval elementlar, keyin hujjatlar). `post: true` hujjatlar yozilgaç odatdagi ötkaziş bilan
+  bittadan ötkaziladi (qulf, Smart Retry, qoldiq nazorati); rad etilgani qoralama bölib qoladi. Javobda
+  `posted`, `not_posted`, `items[].post_error` (skript `reject` matni); işlov oynasida hujjatlar havola va
+  ötkaziş holati bilan. Registr harakati va provodka işlovdan töğridan-töğri yozilmaydi (özgarmadi).
+- `catalogs.<Nom>.add` va `documents.<Nom>.add` (işlov va HTTP servisda) yangi yozuv idʼsini qaytaradi -
+  hujjat şu skriptda yaratilgan elementga havola qila oladi. HTTP servisda `post` yöq.
+- Demo sxema: `OpeningStock` işlovi (taʼminotçi, tovar, kirim va ixtiyoriy sotuv).
 
 ## 0.20.0 (2026-12-07)
 
 Yangi:
-- Menyu uslubi: `app.yaml` `ui.nav_style: sidebar | popover` (standart `sidebar`). `popover` - bo'lim bosilganda
-  o'ngda bo'lim tarkibi ("Создать", guruhlar, "Отчёты", "Сервис", "См. также") bir necha ustunli keng panelda
-  ochiladi; havola tanlansa, Esc, tashqariga bosish yoki sahifa o'zgarsa yopiladi.
-- Podsistemada `hide_create: [Document.X]` - hujjat "Создать" blokida chiqmaydi (faqat bo'limdagi hujjat,
+- Menyu uslubi: `app.yaml` `ui.nav_style: sidebar | popover` (standart `sidebar`). `popover` - bölim bosilganda
+  öngda bölim tarkibi ("Создать", guruhlar, "Отчёты", "Сервис", "См. также") bir neça ustunli keng panelda
+  oçiladi; havola tanlansa, Esc, taşqariga bosiş yoki sahifa özgarsa yopiladi.
+- Podsistemada `hide_create: [Document.X]` - hujjat "Создать" blokida çiqmaydi (faqat bölimdagi hujjat,
   takrorsiz; aks holda sxema xatosi).
-- Konfigurator: podsistemaning "Командный интерфейс" vkladkasi - bo'lim tarkibi jadvali (guruhni almashtirish,
-  "Создать", "Важное", tartib, olib tashlash, obyekt va guruh qo'shish), `subsystems/*.yaml` ga yoziladi
+- Konfigurator: podsistemaning "Командный интерфейс" vkladkasi - bölim tarkibi jadvali (guruhni almaştiriş,
+  "Создать", "Важное", tartib, olib taşlaş, obyekt va guruh qöşiş), `subsystems/*.yaml` ga yoziladi
   (`groups`, `important`, `hide_create`; qolgan kalitlar va izohlar saqlanadi). Daraxtdagi "Общие" papkasi -
   interfeys standartlari (menyu uslubi, rang sxemasi, hujjat tugmalari), `app.yaml` `ui:` ga
-  (`GET/PUT /api/v1/configurator/app-ui`; app fayli bo'lmasa yaratiladi).
-- "Подключение к 1С" sahifasida har ulanish uchun "Синхронизировать всё": avval shu ulanishdagi barcha `onec:`
-  ma'lumotnomalari bog'liqlik tartibida, so'ng `key` e'lon qilingan barcha `based_on: onec` hujjat manbalari tanlangan
-  davr bo'yicha (topilmagan elementlar yaratiladi, ixtiyoriy o'tkazish). Oyna: reja, "Проверить" (hech narsa
-  yozmaydi, 1C'da yo'q maydonlarni ko'rsatadi), har manba uchun standart qiymatlar, bitta umumiy progress va yakuniy
-  hisobot (ma'lumotnomalar: o'qildi/yaratildi/o'zgardi/o'tkazib yuborildi; hujjatlar: 1C'da/avval yuklangan/yangi/
-  yaratildi/o'tkazildi/xato, o'tkazilmaganlar sababi va havolasi bilan). Ish serverda fon rejimida bajariladi va
+  (`GET/PUT /api/v1/configurator/app-ui`; app fayli bölmasa yaratiladi).
+- "Подключение к 1С" sahifasida har ulaniş uçun "Синхронизировать всё": avval şu ulanişdagi barça `onec:`
+  maʼlumotnomalari boğliqlik tartibida, söng `key` eʼlon qilingan barça `based_on: onec` hujjat manbalari tanlangan
+  davr böyiça (topilmagan elementlar yaratiladi, ixtiyoriy ötkaziş). Oyna: reja, "Проверить" (heç narsa
+  yozmaydi, 1Cʼda yöq maydonlarni körsatadi), har manba uçun standart qiymatlar, bitta umumiy progress va yakuniy
+  hisobot (maʼlumotnomalar: öqildi/yaratildi/özgardi/ötkazib yuborildi; hujjatlar: 1Cʼda/avval yuklangan/yangi/
+  yaratildi/ötkazildi/xato, ötkazilmaganlar sababi va havolasi bilan). Iş serverda fon rejimida bajariladi va
   oyna yopilsa ham davom etadi: `GET /api/v1/onec/sources/{name}/sync-plan`, `POST .../sync-all` (202, `job`),
-  `GET /api/v1/onec/sync-all/{job}`; faqat administrator, bir vaqtda bitta ommaviy sinxronlash.
+  `GET /api/v1/onec/sync-all/{job}`; faqat administrator, bir vaqtda bitta ommaviy sinxronlaş.
 
 Tuzatildi:
-- So'rov konsolidagi namuna so'rov endi joriy sxemadan tuziladi (foydalanuvchi ko'radigan birinchi ma'lumotnoma, bo'lmasa
-  hujjat, va uning oddiy maydonlari, `LIMIT 100`): avvalgi qattiq yozilgan `Catalog.Items` boshqa konfiguratsiyalarda
-  "jadval topilmadi" xatosi berardi. Zaxiralangan so'z nomli maydon qo'shtirnoqqa olinadi.
+- Sörov konsolidagi namuna sörov endi joriy sxemadan tuziladi (foydalanuvçi köradigan birinçi maʼlumotnoma, bölmasa
+  hujjat, va uning oddiy maydonlari, `LIMIT 100`): avvalgi qattiq yozilgan `Catalog.Items` boşqa konfiguratsiyalarda
+  "jadval topilmadi" xatosi berardi. Zaxiralangan söz nomli maydon qöştirnoqqa olinadi.
 
 ## 0.19.0 (2026-12-07)
 
 Yangi:
-- Sonlar ko'rinishi: standart - minglar bo'sh joy bilan, butunlay nol kasr ko'rsatilmaydi ("590 000"; "12,50"
-  o'zgarmaydi). Sozlash uch darajada (rang sxemasi kabi): `app.yaml` `ui: {number_group, number_decimal,
-  number_zeros}`, administrator ("Для всех") va foydalanuvchi ("Система -> Внешний вид -> Числа", jonli namuna
-  bilan). Minglar ajratgichi: bo'sh joy, yo'q, vergul, nuqta, apostrof; kasr belgisi: vergul yoki nuqta; berilmasa
-  - interfeys tili bo'yicha. Jadvallar, jami qatorlari, hisobotlar, dashbordlar, bosma shakllar va kiritish
-  maydonlari: maydon fokussiz - formatlangan ("5 300 000"), tahrirlashda - ajratgichsiz, to'liq kasr bilan
-  ("5300000,00"). Kiritishda nuqta ham, vergul ham, ajratgichli matn ham ("1,234.5") to'g'ri o'qiladi.
-  Faqat ko'rsatish: bazadagi qiymat, API va CSV/Excel eksport o'zgarmaydi.
-- 1C bilan ulanish, 5-bosqich: hujjatlarni 1C dan ommaviy sinxronlash (masalan bank ko'chirmalari).
-  `POST /api/v1/documents/{name}/onec-sync {onec, object, from, to, defaults?, dry_run?, post?}` va ro'yxat
-  sahifasida "Синхронизировать с 1С" oynasi. Davrdagi 1C hujjatlari (`based_on: onec` manbasi, `key` e'lon
-  qilingan bo'lishi shart) 4-bosqichdagi to'ldirish skripti bilan yaratiladi; `key` bo'yicha avval olinganlari
-  qayta yaratilmaydi; topilmagan ma'lumotnoma elementlari doim `missing: auto` kabi hujjat bilan bitta
-  tranzaksiyada yaratiladi. "Проверить" (`dry_run`) hech narsa yozmaydi va 1C hujjatlarida yo'q majburiy
-  maydonlarni ko'rsatadi - ular uchun standart qiymat (`defaults`) kiritiladi (`default_constant:` qiymati
-  oldindan qo'yiladi). Har hujjat o'z tranzaksiyasida: bittasining xatosi qolganlarini to'xtatmaydi; `post: true` -
-  o'tkazish, o'tkazilmagan hujjat qoralama qoladi (`post_error`). Bir chaqiruvda 500 tagacha hujjat
-  (`remaining`), bir vaqtda bitta ommaviy sinxronlash (ikkinchisi 409).
+- Sonlar körinişi: standart - minglar böş joy bilan, butunlay nol kasr körsatilmaydi ("590 000"; "12,50"
+  özgarmaydi). Sozlaş uç darajada (rang sxemasi kabi): `app.yaml` `ui: {number_group, number_decimal,
+  number_zeros}`, administrator ("Для всех") va foydalanuvçi ("Система -> Внешний вид -> Числа", jonli namuna
+  bilan). Minglar ajratgiçi: böş joy, yöq, vergul, nuqta, apostrof; kasr belgisi: vergul yoki nuqta; berilmasa
+  - interfeys tili böyiça. Jadvallar, jami qatorlari, hisobotlar, daşbordlar, bosma şakllar va kiritiş
+  maydonlari: maydon fokussiz - formatlangan ("5 300 000"), tahrirlaşda - ajratgiçsiz, töliq kasr bilan
+  ("5300000,00"). Kiritişda nuqta ham, vergul ham, ajratgiçli matn ham ("1,234.5") töğri öqiladi.
+  Faqat körsatiş: bazadagi qiymat, API va CSV/Excel eksport özgarmaydi.
+- 1C bilan ulaniş, 5-bosqiç: hujjatlarni 1C dan ommaviy sinxronlaş (masalan bank köçirmalari).
+  `POST /api/v1/documents/{name}/onec-sync {onec, object, from, to, defaults?, dry_run?, post?}` va röyxat
+  sahifasida "Синхронизировать с 1С" oynasi. Davrdagi 1C hujjatlari (`based_on: onec` manbasi, `key` eʼlon
+  qilingan bölişi şart) 4-bosqiçdagi töldiriş skripti bilan yaratiladi; `key` böyiça avval olinganlari
+  qayta yaratilmaydi; topilmagan maʼlumotnoma elementlari doim `missing: auto` kabi hujjat bilan bitta
+  tranzaksiyada yaratiladi. "Проверить" (`dry_run`) heç narsa yozmaydi va 1C hujjatlarida yöq majburiy
+  maydonlarni körsatadi - ular uçun standart qiymat (`defaults`) kiritiladi (`default_constant:` qiymati
+  oldindan qöyiladi). Har hujjat öz tranzaksiyasida: bittasining xatosi qolganlarini töxtatmaydi; `post: true` -
+  ötkaziş, ötkazilmagan hujjat qoralama qoladi (`post_error`). Bir çaqiruvda 500 tagaça hujjat
+  (`remaining`), bir vaqtda bitta ommaviy sinxronlaş (ikkinçisi 409).
 
 ## 0.18.0 (2026-12-07)
 
 Yangi:
-- 1C bilan ulanish, 2-bosqich: 1C standart OData interfeysi orqali FAQAT O'QISH. Sxemada `app.yaml`
+- 1C bilan ulaniş, 2-bosqiç: 1C standart OData interfeysi orqali FAQAT ÖQIŞ. Sxemada `app.yaml`
   `onec_sources: [{name: buh}]` (faqat nom); manzil, login va parol - "Система -> Подключение к 1С" sahifasida
   (bazada saqlanadi, parol API javobida qaytarilmaydi, `${env:NOM}` mumkin), "Проверить подключение" OData
-  tarkibidagi obyektlarni ko'rsatadi yoki xato turi bo'yicha maslahat beradi (manzil, huquq, OData tarkibi).
+  tarkibidagi obyektlarni körsatadi yoki xato turi böyiça maslahat beradi (manzil, huquq, OData tarkibi).
 - Skriptda `onec.<ulanish>.list(obyekt, {filter, select, orderby, expand, top, skip, all})` va
-  `.get(obyekt, guid)` - ishlov va "asosida kiritish" skriptlarida (o'tkazish skriptida yo'q). Sonlar Decimal
-  (float yo'q), `all: true` sahifalab o'qiydi.
+  `.get(obyekt, guid)` - işlov va "asosida kiritiş" skriptlarida (ötkaziş skriptida yöq). Sonlar Decimal
+  (float yöq), `all: true` sahifalab öqiydi.
 - API: `GET/PUT /api/v1/onec/sources[/{name}]`, `POST /api/v1/onec/sources/{name}/check` (admin); xato kodlari
   `onec_not_configured`, `onec_error`. Paket `internal/onec`.
 
-- 1C bilan ulanish, 3-bosqich: ma'lumotnomani 1C bilan sinxronlash - sxemada e'lon qilinadi (`onec:` bo'limi:
+- 1C bilan ulaniş, 3-bosqiç: maʼlumotnomani 1C bilan sinxronlaş - sxemada eʼlon qilinadi (`onec:` bölimi:
   `source`, `object`, `key`, `filter`, `groups`, `fields` - oddiy xossa, `{ref: X_Key}` havola, `{value, map}`
-  qiymatlar jadvali; `match`). Ro'yxat sahifasida "Синхронизировать с 1С": avval "Проверить" (hech narsa
-  yozilmaydi), keyin sinxronlash. Moslash avval 1C `Ref_Key` (kalit maydon, noyob indeks), keyin `match`
-  maydonlari bo'yicha; havola qilingan ma'lumotnomalar avval va hammasi bitta tranzaksiyada; 1C guruhlari ->
-  ierarxiya; 1C'dagi o'chirish belgisi IRMOQ'ga o'tadi; o'zgarmagan element qayta yozilmaydi. Yaroqsiz qiymat
-  (uzunlik, pattern, topilmagan havola, band noyob qiymat) butun ishni to'xtatmaydi - element o'tkazib
-  yuboriladi, sababi hisobotda. API: `POST /api/v1/catalogs/{name}/onec-sync {dry_run?}` (yozish huquqi bilan,
-  qator cheklovi bor foydalanuvchiga yo'q). 1C'ga hech narsa yozilmaydi.
+  qiymatlar jadvali; `match`). Röyxat sahifasida "Синхронизировать с 1С": avval "Проверить" (heç narsa
+  yozilmaydi), keyin sinxronlaş. Moslaş avval 1C `Ref_Key` (kalit maydon, noyob indeks), keyin `match`
+  maydonlari böyiça; havola qilingan maʼlumotnomalar avval va hammasi bitta tranzaksiyada; 1C guruhlari ->
+  ierarxiya; 1Cʼdagi öçiriş belgisi IRMOQʼga ötadi; özgarmagan element qayta yozilmaydi. Yaroqsiz qiymat
+  (uzunlik, pattern, topilmagan havola, band noyob qiymat) butun işni töxtatmaydi - element ötkazib
+  yuboriladi, sababi hisobotda. API: `POST /api/v1/catalogs/{name}/onec-sync {dry_run?}` (yoziş huquqi bilan,
+  qator çeklovi bor foydalanuvçiga yöq). 1Cʼga heç narsa yozilmaydi.
 - Savdo: Units, Items, Counterparties, Warehouses, Contracts - `onec_id` maydoni va 1C:Бухгалтерия (Узбекистан)
-  bilan sinxronlash e'loni; `app.yaml` da `onec_sources: [buh]`.
+  bilan sinxronlaş eʼloni; `app.yaml` da `onec_sources: [buh]`.
 
-- 1C bilan ulanish, 4-bosqich: hujjatni 1C hujjatidan to'ldirish - `based_on` da 1C manbasi (`onec`, `object`,
-  ixtiyoriy `filter`, `expand`, `list`, `key`, `missing: auto|ask|sync`). Ro'yxat sahifasida "Из 1С: ..." tugmasi
-  -> 1C hujjatlari ro'yxati (davr, raqam, avval olinganlar belgisi) -> qoralama forma (saqlanmaydi). Skriptda
+- 1C bilan ulaniş, 4-bosqiç: hujjatni 1C hujjatidan töldiriş - `based_on` da 1C manbasi (`onec`, `object`,
+  ixtiyoriy `filter`, `expand`, `list`, `key`, `missing: auto|ask|sync`). Röyxat sahifasida "Из 1С: ..." tugmasi
+  -> 1C hujjatlari röyxati (davr, raqam, avval olinganlar belgisi) -> qoralama forma (saqlanmaydi). Skriptda
   `source` - 1C hujjati (sonlar Decimal, tabel qismlari massiv), `onec_ref(ma'lumotnoma, guid)`. Topilmagan
-  elementlar: `auto` - hujjat saqlanganda 1C ma'lumoti bilan (bog'liq elementlari bilan) BITTA tranzaksiyada
-  yaratiladi, `ask` - formada tanlov (yaratish / mavjudini tanlash / qatorlarni olib tashlash), `sync` - avval
-  ma'lumotnoma sinxronlanadi, baribir topilmasa sababi ko'rsatiladi. 1C sanasi hujjat sanasiga, GUID `key`
-  maydoniga yoziladi (takror olishda ogohlantirish). API: `GET /api/v1/documents/{name}/onec-choices`,
+  elementlar: `auto` - hujjat saqlanganda 1C maʼlumoti bilan (boğliq elementlari bilan) BITTA tranzaksiyada
+  yaratiladi, `ask` - formada tanlov (yaratiş / mavjudini tanlaş / qatorlarni olib taşlaş), `sync` - avval
+  maʼlumotnoma sinxronlanadi, baribir topilmasa sababi körsatiladi. 1C sanasi hujjat sanasiga, GUID `key`
+  maydoniga yoziladi (takror olişda ogohlantiriş). API: `GET /api/v1/documents/{name}/onec-choices`,
   `POST /documents/{name}/based-on {onec, object, key}`, `POST /documents/{name}` da `onec_create`.
-  `fill.header.set` da `date` va zona belgisisiz 1C sanasi qabul qilinadi; `undefined` qiymat maydonni bo'sh qoldiradi.
+  `fill.header.set` da `date` va zona belgisisiz 1C sanasi qabul qilinadi; `undefined` qiymat maydonni böş qoldiradi.
 - Savdo 1.1.0: Sale <- Реализация, Purchase <- Поступление (`missing: sync`), CustomerReturn <- Возврат от
   покупателя, CashIn <- ПКО va Поступление на расчётный счёт, CashOut <- РКО va Списание с расчётного счёта
   (`onec_id` maydoni, `modules/onec_buh.tengo`); `min_platform` 0.18. Jonli 1C:Бухгалтерия bazasida summalar
-  tiyinigacha mos.
+  tiyinigaça mos.
 
 Tuzatildi:
-- 1C OData so'rovida bo'sh joy "+" bilan kodlanardi: 1C uni bo'sh joy deb o'qimaydi va `$filter` jimgina
-  noto'g'ri natija beradi (masalan "IsFolder eq false" bilan elementlar o'rniga guruhlar). Endi "%20".
-- `.alert.ok` uslubi yo'q edi ("Muvaffaqiyatli" xabarlari rangsiz chiqardi, masalan SI sozlamasi sinovida).
+- 1C OData sörovida böş joy "+" bilan kodlanardi: 1C uni böş joy deb öqimaydi va `$filter` jimgina
+  notöğri natija beradi (masalan "IsFolder eq false" bilan elementlar örniga guruhlar). Endi "%20".
+- `.alert.ok` uslubi yöq edi ("Muvaffaqiyatli" xabarlari rangsiz çiqardi, masalan SI sozlamasi sinovida).
 
 ## 0.17.0 (2026-12-06)
 
 Yangi:
-- Tabel qismiga buferdan qo'yish (1C bilan ulanishning 1-bosqichi): 1C yoki Excel jadvalidan nusxa (Ctrl+C) -
-  jadval ichida Ctrl+V yoki "Вставить из буфера" tugmasi. Ustunlar birinchi qatordagi sarlavha (maydon nomi yoki
-  sinonimi) bo'yicha, bo'lmasa tartib bo'yicha (1C nusxasidagi "N" ustuni tashlanadi). Havolalar nom, artikul,
-  STIR va boshqa matn maydonlari bo'yicha serverda topiladi; sonlar "1 234,50" (bo'linmas bo'sh joy bilan ham) aniq
-  matnga aylanadi, float yo'q. Topilmagan yoki noaniq qiymat qatorni rad etmaydi: katak belgilanadi, qo'yilgan matn
-  ko'rinadi, foydalanuvchi tanlaydi yoki yaratadi. Bitta katakni qo'yish odatdagidek. API: `import-rows` da
+- Tabel qismiga buferdan qöyiş (1C bilan ulanişning 1-bosqiçi): 1C yoki Excel jadvalidan nusxa (Ctrl+C) -
+  jadval içida Ctrl+V yoki "Вставить из буфера" tugmasi. Ustunlar birinçi qatordagi sarlavha (maydon nomi yoki
+  sinonimi) böyiça, bölmasa tartib böyiça (1C nusxasidagi "N" ustuni taşlanadi). Havolalar nom, artikul,
+  STIR va boşqa matn maydonlari böyiça serverda topiladi; sonlar "1 234,50" (bölinmas böş joy bilan ham) aniq
+  matnga aylanadi, float yöq. Topilmagan yoki noaniq qiymat qatorni rad etmaydi: katak belgilanadi, qöyilgan matn
+  körinadi, foydalanuvçi tanlaydi yoki yaratadi. Bitta katakni qöyiş odatdagidek. API: `import-rows` da
   `partial: true` va xatoda `code` (`not_found`, `ambiguous`).
-- Rang sxemalari: "Индиго" (standart), "1С Такси", "Изумруд", "Графит", "Океан"; har biri yorug' va qorong'i
-  rejimda. "Система" -> "Внешний вид": sxema darhol (F5'siz) almashadi, "Отмена" qaytaradi. Foydalanuvchi o'zi
-  uchun, administrator "Для всех" qatlamida hamma uchun tanlaydi; konfiguratsiya standarti - `app.yaml`
-  `ui: {theme: emerald}`. Ustunlik: foydalanuvchi -> administrator -> konfiguratsiya. Yorug'/qorong'i rejim
+- Rang sxemalari: "Индиго" (standart), "1С Такси", "Изумруд", "Графит", "Океан"; har biri yorug' va qoronği
+  rejimda. "Система" -> "Внешний вид": sxema darhol (F5'siz) almaşadi, "Отмена" qaytaradi. Foydalanuvçi özi
+  uçun, administrator "Для всех" qatlamida hamma uçun tanlaydi; konfiguratsiya standarti - `app.yaml`
+  `ui: {theme: emerald}`. Ustunlik: foydalanuvçi -> administrator -> konfiguratsiya. Yorug'/qoronği rejim
   avvalgidek alohida tugma.
 - Hujjat tugmalari joyi ("Сохранить", "Сохранить и провести", "Отменить проведение"): `ui: {form_actions: top |
-  bottom | both}` (standart `bottom` - avvalgidek), shu oynada foydalanuvchi yoki administrator o'zgartiradi.
-  `both` da tepadagi tugmalar pastdagilarni bosadi (mantiq bitta joyda, Ctrl+S/Ctrl+Enter o'zgarmaydi).
+  bottom | both}` (standart `bottom` - avvalgidek), şu oynada foydalanuvçi yoki administrator özgartiradi.
+  `both` da tepadagi tugmalar pastdagilarni bosadi (mantiq bitta joyda, Ctrl+S/Ctrl+Enter özgarmaydi).
 - CSS tokenlari: `--primary`, `--primary-hover`, `--primary-text`, `--surface`, `--sidebar-bg`, `--sidebar-text`
-  va boshqalar (`api/ui/style.css`, "Rang sxemalari"); chap menyu o'z tokenlari bilan chiziladi.
+  va boşqalar (`api/ui/style.css`, "Rang sxemalari"); çap menyu öz tokenlari bilan çiziladi.
 - API: `/api/v1/metadata` da `ui` (`theme`, `form_actions`, `themes`, `form_actions_values`); sozlamalar
-  `settings/user/ui/{theme,form_actions}` va `settings/shared/ui/{theme,form_actions}` (yozish - admin).
+  `settings/user/ui/{theme,form_actions}` va `settings/shared/ui/{theme,form_actions}` (yoziş - admin).
 
 ## 0.16.0 (2026-12-06)
 
 Yangi:
 - Hujjatlar jurnali 1C "Банковские выписки" kabi (`kind: journal`): `period: day | month` (davr filtri, standart
-  bugun yoki joriy oy), `filters: [maydon]` (sarlavha maydoni bo'yicha tanlov; maydoni yo'q hujjat turi
-  chiqmaydi), ustun hujjat turiga qarab (`{name: income, from: {CashIn: amount}}` - kirim va chiqim alohida
-  ustunda), `summary: {register, resource, dimensions}` - pastida davr boshidagi qoldiq, kirim, chiqim va davr
-  oxiridagi qoldiq (balance registrning "qoldiq va aylanmalar"idan, jurnal filtri bilan; bir nechta kalit aniq
-  yig'iladi). Eski jurnallar o'zgarishsiz ishlaydi; `/api/v1/metadata` `journals[]`ga `cols`, `filters`,
-  `period`, `summary` qo'shildi. Savdo "Платёжные документы" jurnali shunday bo'ldi. Ro'yxat va qoldiq bitta
-  sana - hujjat sanasi bo'yicha (pastga qarang).
-  Savdo keyingi relizida `min_platform` 0.16 ga ko'tariladi (eski platforma yangi jurnal kalitlarini o'qimaydi).
-- Hujjat sanasi (1C "Дата документа", saqlash formati 4): har hujjat jadvalida tizim ustuni `date` ("devor
-  soati", indeks bilan). Formada "Номер ... Дата ..." qatori (yangi hujjatda joriy vaqt); o'tkazishda harakatlar
-  shu sana bilan yoziladi - alohida "Дата проведения" maydoni olib tashlandi, guruhlab o'tkazishda har hujjat o'z
-  sanasi bilan. Ro'yxat, jurnal, hujjat tanlovi va qidiruv `date` bo'yicha tartiblanadi va filtrlanadi
-  (`?date__from=&date__to=`, `sort=date`); "Создан" ustuni standart yashirin. API: `header.date` (yaratish va
-  tahrir), `POST .../post` da `period` endi ixtiyoriy (berilmasa - hujjat sanasi), boshqa period bilan
-  o'tkazilsa hujjat sanasi shunga tenglashadi. Raqam davri (`numbering` yil/oy) hujjat sanasidan. So'rov tilida
-  `Document.X.date`, bosma shaklda `{date}`. `date` nomli sarlavha maydoni endi sxema xatosi.
-  Eski bazalar o'zi yangilanadi: yig'ilgan dasturda format 3 -> 4 qadami (oldin zaxira), `irmoq run` da har
-  ishga tushishda tekshiruv (PostgreSQL ham); o'tkazilgan hujjat sanasi - harakatlarining eng erta sanasi,
+  bugun yoki joriy oy), `filters: [maydon]` (sarlavha maydoni böyiça tanlov; maydoni yöq hujjat turi
+  çiqmaydi), ustun hujjat turiga qarab (`{name: income, from: {CashIn: amount}}` - kirim va çiqim alohida
+  ustunda), `summary: {register, resource, dimensions}` - pastida davr boşidagi qoldiq, kirim, çiqim va davr
+  oxiridagi qoldiq (balance registrning "qoldiq va aylanmalar"idan, jurnal filtri bilan; bir neçta kalit aniq
+  yiğiladi). Eski jurnallar özgarişsiz işlaydi; `/api/v1/metadata` `journals[]`ga `cols`, `filters`,
+  `period`, `summary` qöşildi. Savdo "Платёжные документы" jurnali şunday böldi. Röyxat va qoldiq bitta
+  sana - hujjat sanasi böyiça (pastga qarang).
+  Savdo keyingi relizida `min_platform` 0.16 ga kötariladi (eski platforma yangi jurnal kalitlarini öqimaydi).
+- Hujjat sanasi (1C "Дата документа", saqlaş formati 4): har hujjat jadvalida tizim ustuni `date` ("devor
+  soati", indeks bilan). Formada "Номер ... Дата ..." qatori (yangi hujjatda joriy vaqt); ötkazişda harakatlar
+  şu sana bilan yoziladi - alohida "Дата проведения" maydoni olib taşlandi, guruhlab ötkazişda har hujjat öz
+  sanasi bilan. Röyxat, jurnal, hujjat tanlovi va qidiruv `date` böyiça tartiblanadi va filtrlanadi
+  (`?date__from=&date__to=`, `sort=date`); "Создан" ustuni standart yaşirin. API: `header.date` (yaratiş va
+  tahrir), `POST .../post` da `period` endi ixtiyoriy (berilmasa - hujjat sanasi), boşqa period bilan
+  ötkazilsa hujjat sanasi şunga tenglaşadi. Raqam davri (`numbering` yil/oy) hujjat sanasidan. Sörov tilida
+  `Document.X.date`, bosma şaklda `{date}`. `date` nomli sarlavha maydoni endi sxema xatosi.
+  Eski bazalar özi yangilanadi: yiğilgan dasturda format 3 -> 4 qadami (oldin zaxira), `irmoq run` da har
+  işga tuşişda tekşiruv (PostgreSQL ham); ötkazilgan hujjat sanasi - harakatlarining eng erta sanasi,
   qolganlari - yaratilgan vaqt.
-- Yagona elementli maydonni yashirish (1C "Несколько организаций"): `ref: Catalog.X` maydonida (sarlavha, tabel
-  qismi, ma'lumotnoma rekviziti) `auto_single: true`. Ma'lumotnomada aynan bitta faol element (o'chirishga
-  belgilanmagan, guruh emas, foydalanuvchiga ko'rinadigan) bo'lsa, yangi yozuvda u o'zi tanlanadi va maydon
-  (tabel qismida - ustun) formadan yashiriladi, qiymat saqlashda yuboriladi. 0 yoki 2+ element, yoki saqlangan
-  yozuvda boshqa qiymat (yoki bo'sh) bo'lsa - maydon odatdagidek. Faqat interfeys: bazaga va API tekshiruviga
-  ta'siri yo'q, standart - false. `/api/v1/metadata` maydonida `auto_single`. Boshqa turdagi maydonda - sxema xatosi.
-- Nomsiz elementlarni tekshirish: `GET /api/v1/missing-names?lang=` (faqat admin) - joriy tilda sinonimi
-  (va en zaxirasi) yo'q ma'lumotnoma, hujjat, tabel qismi, maydon, registr, hisobot, jurnal, topshiriq va ishlov
-  ro'yxati (`SchemaRegistry.MissingNames`). Ilovada admin uchun yopiladigan ogohlantirish, Konfiguratorda "Aa"
-  tugmasi - ro'yxat, har band obyektning kerakli vkladkasini ochadi.
+- Yagona elementli maydonni yaşiriş (1C "Несколько организаций"): `ref: Catalog.X` maydonida (sarlavha, tabel
+  qismi, maʼlumotnoma rekviziti) `auto_single: true`. Maʼlumotnomada aynan bitta faol element (öçirişga
+  belgilanmagan, guruh emas, foydalanuvçiga körinadigan) bölsa, yangi yozuvda u özi tanlanadi va maydon
+  (tabel qismida - ustun) formadan yaşiriladi, qiymat saqlaşda yuboriladi. 0 yoki 2+ element, yoki saqlangan
+  yozuvda boşqa qiymat (yoki böş) bölsa - maydon odatdagidek. Faqat interfeys: bazaga va API tekşiruviga
+  taʼsiri yöq, standart - false. `/api/v1/metadata` maydonida `auto_single`. Boşqa turdagi maydonda - sxema xatosi.
+- Nomsiz elementlarni tekşiriş: `GET /api/v1/missing-names?lang=` (faqat admin) - joriy tilda sinonimi
+  (va en zaxirasi) yöq maʼlumotnoma, hujjat, tabel qismi, maydon, registr, hisobot, jurnal, topşiriq va işlov
+  röyxati (`SchemaRegistry.MissingNames`). Ilovada admin uçun yopiladigan ogohlantiriş, Konfiguratorda "Aa"
+  tugmasi - röyxat, har band obyektning kerakli vkladkasini oçadi.
 
-Tuzatish:
-- Hujjat formasida sarlavha guruhi ("Шапка") nomsiz chiziladi; sinonimsiz tabel qismi identifikator ("rows")
-  o'rniga "Табличная часть" deb ko'rsatiladi (bir nechta bo'lsa nomi qavsda).
-- O'zbek kirill interfeysida bir xil atamalar bir xil yoziladi: "Excel" (avval "Ексел" va "Эксел" aralash; endi
-  ru, en va uz-Latn'dagi kabi "Excel", "Excelдан юклаш"), shuningdek "этилди", "заҳира", "объект", "сальдо",
+Tuzatiş:
+- Hujjat formasida sarlavha guruhi ("Шапка") nomsiz çiziladi; sinonimsiz tabel qismi identifikator ("rows")
+  örniga "Табличная часть" deb körsatiladi (bir neçta bölsa nomi qavsda).
+- Özbek kirill interfeysida bir xil atamalar bir xil yoziladi: "Excel" (avval "Ексел" va "Эксел" aralaş; endi
+  ru, en va uz-Latnʼdagi kabi "Excel", "Excelдан юклаш"), şuningdek "этилди", "заҳира", "объект", "сальдо",
   "фильтр" (avval ikki xil yozilgan). Test kirill katalogida "Excel"ni ruxsat etilgan atama sifatida qabul qiladi.
 
 ## 0.15.0 (2026-12-06)
 
-Yangi (UK rejasi platforma ishlari, ikkinchi agent yozgan, 2026-12-06 da ko'rib chiqilib qo'shildi):
-- P9 konfiguratsiya ma'lumot migratsiyasi (1C "обработчики обновления"): `app.yaml` `migrations: [{version, script}]`,
+Yangi (UK rejasi platforma işlari, ikkinçi agent yozgan, 2026-12-06 da körib çiqilib qöşildi):
+- P9 konfiguratsiya maʼlumot migratsiyasi (1C "обработчики обновления"): `app.yaml` `migrations: [{version, script}]`,
   skriptda `migrate.ensure_catalog(...)` va `migrate.fill_null(Register.X, ustun, qiymat)` (faqat NULL ustunni
-  to'ldiradi). Versiya bo'yicha bir marta, bitta tranzaksiyada, oldin zaxira; xatoda ma'lumot o'zgarmaydi. O'lchov
-  to'ldirilgan registrning jamlanmasi yangi tuzilma bilan qayta quriladi. Hozircha faqat yig'ilgan dasturda (Savdo.exe
-  kabi, SQLite); `irmoq run` va PostgreSQL'da bajarilmaydi.
+  töldiradi). Versiya böyiça bir marta, bitta tranzaksiyada, oldin zaxira; xatoda maʼlumot özgarmaydi. Ölçov
+  töldirilgan registrning jamlanmasi yangi tuzilma bilan qayta quriladi. Hozirça faqat yiğilgan dasturda (Savdo.exe
+  kabi, SQLite); `irmoq run` va PostgreSQLʼda bajarilmaydi.
 - P10 "har qanday hujjat" havolasi: registr maydonida `ref: Document.*` yoki `refs: [Document.A, Document.B]` -
-  ikki ustun (`<nom>`, `<nom>_type`), FK o'rniga o'tkazishda hujjat mavjudligi tekshiriladi. Hozircha faqat
-  jamg'aruvchi registr maydonlarida (boshqa joyda - sxema xatosi).
-- P11 `allocate(summa, bazalar[, scale])`: summani mutanosib taqsimlash, yaxlitlash qoldig'i oxirgi qatorga.
-- P1 ishlovlarda tashqi HTTP: `http.get` / `http.post`, faqat `app.yaml` `http_allowed_domains` dagi domenlarga
-  (yo'naltirish ham tekshiriladi), 15 soniya, javob 2 MB gacha.
-- P6 bank ko'chirmasi: `POST /api/v1/import/bank-statement` - 1C `1CClientBankExchange` faylini (UTF-8 yoki
-  Windows-1251) o'qib to'lovlar ro'yxatini qaytaradi (hujjat yaratmaydi).
-- Konfiguratsiyalar: `configs/korxona` (UK analogi, Ф1-Ф5 bosqichlari), `configs/hosting`, `configs/bulut`.
+  ikki ustun (`<nom>`, `<nom>_type`), FK örniga ötkazişda hujjat mavjudligi tekşiriladi. Hozirça faqat
+  jamğaruvçi registr maydonlarida (boşqa joyda - sxema xatosi).
+- P11 `allocate(summa, bazalar[, scale])`: summani mutanosib taqsimlaş, yaxlitlaş qoldiği oxirgi qatorga.
+- P1 işlovlarda taşqi HTTP: `http.get` / `http.post`, faqat `app.yaml` `http_allowed_domains` dagi domenlarga
+  (yönaltiriş ham tekşiriladi), 15 soniya, javob 2 MB gaça.
+- P6 bank köçirmasi: `POST /api/v1/import/bank-statement` - 1C `1CClientBankExchange` faylini (UTF-8 yoki
+  Windows-1251) öqib tölovlar röyxatini qaytaradi (hujjat yaratmaydi).
+- Konfiguratsiyalar: `configs/korxona` (UK analogi, Ф1-Ф5 bosqiçlari), `configs/hosting`, `configs/bulut`.
 
 Yangi (interfeys):
-- Ro'yxat ko'rinishlari (B79): ma'lumotnoma ro'yxatida "Список / Дерево / Плитка". "Дерево" - ierarxik
-  ma'lumotnomada chapda guruhlar daraxti, o'ngda tanlangan guruh ichi; "Плитка" - rasm maydoni (`format: image`)
-  bor ma'lumotnomada rasm, nom va ikki maydon. Ma'lumotnoma va hujjatlar ro'yxatida "Панель" - yon tafsilot paneli:
-  qatorni bosish yozuvni panelda ko'rsatadi, ikki marta bosish ochadi. Tanlov foydalanuvchi sozlamasida
+- Röyxat körinişlari (B79): maʼlumotnoma röyxatida "Список / Дерево / Плитка". "Дерево" - ierarxik
+  maʼlumotnomada çapda guruhlar daraxti, öngda tanlangan guruh içi; "Плитка" - rasm maydoni (`format: image`)
+  bor maʼlumotnomada rasm, nom va ikki maydon. Maʼlumotnoma va hujjatlar röyxatida "Панель" - yon tafsilot paneli:
+  qatorni bosiş yozuvni panelda körsatadi, ikki marta bosiş oçadi. Tanlov foydalanuvçi sozlamasida
   (`settings/user/list/<ob'ekt>.view`) saqlanadi.
-- Menyuni sozlash (B81): chap panel pastida "Настройка меню". "Моё меню" - bo'limlar tartibi, bo'lim va bandlarni
-  yashirish, "Избранное" (bandning yulduzchasi; menyu tepasida alohida blok). "Для всех" (faqat administrator,
-  `settings/shared/menu/nav`) - hamma uchun yashirish va tartib; shaxsiy sozlama uning ustiga faqat farqni saqlaydi.
-  "Сбросить" - shaxsiyda administrator sozlamasiga (sevimlilar qoladi), umumiyda konfiguratsiyaga. Ruxsatlar
-  o'zgarmaydi - yashirilgan obyekt manzil bilan ochilaveradi. Hozircha faqat bo'limli (podsistemali) menyuda.
+- Menyuni sozlaş (B81): çap panel pastida "Настройка меню". "Моё меню" - bölimlar tartibi, bölim va bandlarni
+  yaşiriş, "Избранное" (bandning yulduzçasi; menyu tepasida alohida blok). "Для всех" (faqat administrator,
+  `settings/shared/menu/nav`) - hamma uçun yaşiriş va tartib; şaxsiy sozlama uning ustiga faqat farqni saqlaydi.
+  "Сбросить" - şaxsiyda administrator sozlamasiga (sevimlilar qoladi), umumiyda konfiguratsiyaga. Ruxsatlar
+  özgarmaydi - yaşirilgan obyekt manzil bilan oçilaveradi. Hozirça faqat bölimli (podsistemali) menyuda.
 
-O'zgarish:
-- Menyu 1C tartibida (bo'lim ichi): tepada "Создать" (bo'limdagi hujjatlar, faqat yaratish huquqi bilan), keyin
-  muallif guruhlari (ro'yxatlar), "Отчёты" (hisobotlar), "Сервис" (ishlovlar) va yig'ilgan "См. также" (registrlar;
-  ochilsa ochiq qoladi). Har bandda tur belgisi (hujjat, ma'lumotnoma, registr, hisobot...). Bo'limda `important:
+Özgariş:
+- Menyu 1C tartibida (bölim içi): tepada "Создать" (bölimdagi hujjatlar, faqat yaratiş huquqi bilan), keyin
+  muallif guruhlari (röyxatlar), "Отчёты" (hisobotlar), "Сервис" (işlovlar) va yiğilgan "См. также" (registrlar;
+  oçilsa oçiq qoladi). Har bandda tur belgisi (hujjat, maʼlumotnoma, registr, hisobot...). Bölimda `important:
   [Register.Stock]` - element o'z guruhida, tepada va qalin qoladi. `/api/v1/metadata`: `subsystems[].important`,
   `documents[].can_write`.
-- Bir bo'limda ikki xil element bir xil nom bilan ko'rinsa (masalan hujjat va registr "Оформление подписки")
-  administratorga ogohlantirish (`nav_problems`, sahifa tepasida). Xato emas - konfiguratsiya ochilaveradi.
+- Bir bölimda ikki xil element bir xil nom bilan körinsa (masalan hujjat va registr "Оформление подписки")
+  administratorga ogohlantiriş (`nav_problems`, sahifa tepasida). Xato emas - konfiguratsiya oçilaveradi.
 
 ## 0.14.0 (2026-12-06)
 
 Yangi:
-- Hujjat bosqichlari marshruti (`state_route:`, B71; OneBase "Этапы объекта"): ruxsat etilgan o'tishlar, o'tish uchun
-  rollar (administrator har doim o'tkaza oladi), bosqichdagi muddat (`deadline_days`), rejim `warn` (standart:
-  marshrutdan tashqari o'tish yoziladi va tarixda belgilanadi) yoki `strict` (rad etiladi, 409 `state_transition`).
-  Formada faqat mumkin bo'lgan bosqichlar va marshrut sxemasi; "Система" menyusida "Bosqichlar: qayerda qotib qoldi"
-  (`GET /api/v1/documents/{name}/stages`: bosqichlar bo'yicha soni, muddati o'tganlar, marshrutdan tashqarilar).
-  Bazada yangi jadval yo'q (o'tishlar tarixi - `irmoq_events`).
-- Jonli ro'yxat va bildirishnomalar (B72; OneBase "Живой список", "Уведомления в реальном времени"): server ->
-  brauzer SSE kanali `GET /api/v1/events`. Boshqa foydalanuvchi (yoki ishlov, HTTP servis, import) ma'lumotni
-  o'zgartirsa ochiq ro'yxat F5 siz yangilanadi, ochiq formada "boshqa foydalanuvchi o'zgartirdi" ogohlantirishi
-  chiqadi (kiritilgan ma'lumot yo'qolmaydi). Skriptda `notify(kimga, "matn")` (o'tkazish, ishlov, HTTP servis):
-  login, `"role:Nom"` yoki `"*"`; amal muvaffaqiyatli tugagachgina yuboriladi. Hodisalar o'qish huquqi bo'yicha
+- Hujjat bosqiçlari marşruti (`state_route:`, B71; OneBase "Этапы объекта"): ruxsat etilgan ötişlar, ötiş uçun
+  rollar (administrator har doim ötkaza oladi), bosqiçdagi muddat (`deadline_days`), rejim `warn` (standart:
+  marşrutdan taşqari ötiş yoziladi va tarixda belgilanadi) yoki `strict` (rad etiladi, 409 `state_transition`).
+  Formada faqat mumkin bölgan bosqiçlar va marşrut sxemasi; "Система" menyusida "Bosqiçlar: qayerda qotib qoldi"
+  (`GET /api/v1/documents/{name}/stages`: bosqiçlar böyiça soni, muddati ötganlar, marşrutdan taşqarilar).
+  Bazada yangi jadval yöq (ötişlar tarixi - `irmoq_events`).
+- Jonli röyxat va bildirişnomalar (B72; OneBase "Живой список", "Уведомления в реальном времени"): server ->
+  brauzer SSE kanali `GET /api/v1/events`. Boşqa foydalanuvçi (yoki işlov, HTTP servis, import) maʼlumotni
+  özgartirsa oçiq röyxat F5 siz yangilanadi, oçiq formada "boşqa foydalanuvçi özgartirdi" ogohlantirişi
+  çiqadi (kiritilgan maʼlumot yöqolmaydi). Skriptda `notify(kimga, "matn")` (ötkaziş, işlov, HTTP servis):
+  login, `"role:Nom"` yoki `"*"`; amal muvaffaqiyatli tugagaçgina yuboriladi. Hodisalar öqiş huquqi böyiça
   filtrlanadi.
 
-- Konfigurator 1C ko'rinishida (1-bosqich): chapda yig'iladigan metadata daraxti 1C tartibida (Общие, Справочники,
-  Документы, Журналы, Отчеты, Обработки, ПВХ, Планы счетов, ПВР, регистрлар, Задачи), belgilar bilan, obyekt ichida
-  rekvizitlar, tabel qismlari, formalar va maketlar; asboblar paneli (qo'shish, xossalar, matn, yangilash, yig'ish) va
-  nom/sinonim bo'yicha qidiruv. Obyekt tanlanganda xossalar oynasi, chapda vkladkalar: Основные (nom, tur, 4 tilda
+- Konfigurator 1C körinişida (1-bosqiç): çapda yiğiladigan metadata daraxti 1C tartibida (Общие, Справочники,
+  Документы, Журналы, Отчеты, Обработки, ПВХ, Планы счетов, ПВР, регистрлар, Задачи), belgilar bilan, obyekt içida
+  rekvizitlar, tabel qismlari, formalar va maketlar; asboblar paneli (qöşiş, xossalar, matn, yangilaş, yiğiş) va
+  nom/sinonim böyiça qidiruv. Obyekt tanlanganda xossalar oynasi, çapda vkladkalar: Основные (nom, tur, 4 tilda
   sinonim - `PUT /api/v1/configurator/object/{kind}/{name}`), Данные (rekvizitlar; hujjatda sarlavha va har bir tabel
-  qismi alohida, yangi tabel qismi - `?section=`), Формы (forma dizayneri), Права (rollar x amallar matritsasi, shu obyekt
-  bo'yicha), Текст (YAML). Tuzatildi: Konfiguratorda `false` qiymatli mantiqiy atributlar (selected, disabled, checked)
-  qo'yilib qolardi - maydonlar muharririda turlar noto'g'ri ko'rinardi, ↑/↓ tugmalari o'chiq edi.
+  qismi alohida, yangi tabel qismi - `?section=`), Формы (forma dizayneri), Права (rollar x amallar matritsasi, şu obyekt
+  böyiça), Текст (YAML). Tuzatildi: Konfiguratorda `false` qiymatli mantiqiy atributlar (selected, disabled, checked)
+  qöyilib qolardi - maydonlar muharririda turlar notöğri körinardi, ↑/↓ tugmalari öçiq edi.
 
-- Konfigurator, 2-bosqich: xossalar oynasida yangi vkladkalar - Нумерация (prefiks, uzunlik, davriylik, qachon beriladi),
-  Движения (qaysi registrlar, buxgalteriya, ma'lumot va hisob-kitob registrlariga yozadi + o'tkazish moduli Monaco'da),
-  Макеты (bosma shakllar: nom, sarlavha, maydonlar, tabel qismlari, pastki matn; tarjima va Excel blank saqlanadi),
-  Ввод на основании (manba hujjat va to'ldirish skripti), Прочее (standart tartib, indekslar, `before_write`,
-  `post_question`, `on_change`, davr yopuvchi hujjat, ierarxik ma'lumotnoma). `PUT /api/v1/configurator/object/{kind}/{name}`
-  `set` bilan faqat shu kalitlarni almashtiradi, xatoda fayl qaytadi.
+- Konfigurator, 2-bosqiç: xossalar oynasida yangi vkladkalar - Нумерация (prefiks, uzunlik, davriylik, qaçon beriladi),
+  Движения (qaysi registrlar, buxgalteriya, maʼlumot va hisob-kitob registrlariga yozadi + ötkaziş moduli Monacoʼda),
+  Макеты (bosma şakllar: nom, sarlavha, maydonlar, tabel qismlari, pastki matn; tarjima va Excel blank saqlanadi),
+  Ввод на основании (manba hujjat va töldiriş skripti), Прочее (standart tartib, indekslar, `before_write`,
+  `post_question`, `on_change`, davr yopuvçi hujjat, ierarxik maʼlumotnoma). `PUT /api/v1/configurator/object/{kind}/{name}`
+  `set` bilan faqat şu kalitlarni almaştiradi, xatoda fayl qaytadi.
 
-O'zgarish:
-- `POST /api/v1/documents/{name}/{id}/state` endi 204 o'rniga 200 va `{from, state, changed, off_route}` qaytaradi;
-  tarixda bosqich o'zgarishi "qaysidan → qaysiga" ko'rinishida, o'zgarishsiz chaqiruv yozilmaydi.
+Özgariş:
+- `POST /api/v1/documents/{name}/{id}/state` endi 204 örniga 200 va `{from, state, changed, off_route}` qaytaradi;
+  tarixda bosqiç özgarişi "qaysidan → qaysiga" körinişida, özgarişsiz çaqiruv yozilmaydi.
 
 ## 0.13.0 (2026-12-01)
 
 Yangi:
-- `order_by:` (ma'lumotnoma va hujjat): ro'yxat va tanlovning standart tartibi; foydalanuvchi ustunni tanlasa uniki.
-  Bo'sh qiymatlar oxirida, `decimal` sonli saralanadi (SQLite'da ham), ierarxik ma'lumotnomada papkalar birinchi.
-- `indexes:`: istalgan rekvizit bo'yicha indeks va noyoblik (bo'sh matn takrorlanishi mumkin). Takrorda aniq xato maydon
-  nomi bilan (409 `unique_violation`). Mavjud bazada takrorlar bo'lsa dastur ochiladi, noyoblik yoqilmaydi va
-  administratorga ogohlantirish; Konfigurator "▶" esa bunday sxemani qabul qilmaydi. SQLite -> PostgreSQL ko'chirish
-  ham shu qoida bilan.
-- `before_write:` (ma'lumotnoma va hujjat): saqlashdan oldingi tekshiruv skripti - `reject()` saqlamaydi, `set({...})`
-  qiymatni to'ldiradi; forma, REST va Excel importida ishlaydi, tahrirda skript yakuniy holatni ko'radi.
-- `post_question:` (hujjat): "Провести" bosilganda foydalanuvchiga savol (`ask("...")`), rozi bo'lmasa hujjat
-  saqlangan, lekin o'tkazilmagan qoladi. REST integratsiyalari savolsiz o'tkazadi.
-- Ofisda bir nechta kompyuter (B68): Launcher'da "Локальная сеть" belgisi (baza 0.0.0.0 da tinglaydi, ro'yxatda
-  boshqa kompyuterlar uchun manzil); foydalanuvchilar yaratilmaguncha tarmoqdan kirish rad etiladi (faqat server
-  kompyuterining o'zida). Windows xizmati: `irmoq service install|uninstall|start|stop|status` va
-  `Savdo.exe service ...` - avtomatik ishga tushish, yiqilsa qayta ishga tushirish, LAN porti uchun brandmauer qoidasi,
-  jurnal `<nom>-service.log`. `GET /healthz` - tayyorlik tekshiruvi. `irmoq run` Ctrl+C da serverni to'g'ri to'xtatadi.
-- Rasm maydoni (`format: image`, B69): kartochkada yuklash va ko'rish, ro'yxatda kichik rasm; faqat PNG, JPEG, GIF,
-  WebP (5 MB gacha), mazmuni bazada. Formatlangan matn (`format: richtext`): qalin, kursiv, tagiga chizilgan, ro'yxatlar;
-  server xavfsiz teglargacha tozalaydi.
-- Bo'ysunuvchi ma'lumotnoma (`owner:`, B70; 1C "Владельцы"): elementda "Владелец" rekviziti, ega kartochkasida
-  bo'ysunuvchilar ro'yxati va egasi to'ldirilgan yangi element; hujjatda tanlov avtomatik ega bo'yicha toraytiriladi
-  (ega tanlanmagan - ro'yxat bo'sh).
-- Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, ro'yxat nomi bo'yicha; tovar rasmi; kontragent shartnomalari (sotuv va
-  xaridda shartnoma tanlanadi). Savdo `min_platform: "0.13"` (eski platforma `indexes:`, `owner:`, `format:` kalitlarini
-  bilmaydi - aniq xabar bilan ochilmaydi).
+- `order_by:` (maʼlumotnoma va hujjat): röyxat va tanlovning standart tartibi; foydalanuvçi ustunni tanlasa uniki.
+  Böş qiymatlar oxirida, `decimal` sonli saralanadi (SQLiteʼda ham), ierarxik maʼlumotnomada papkalar birinçi.
+- `indexes:`: istalgan rekvizit böyiça indeks va noyoblik (böş matn takrorlanişi mumkin). Takrorda aniq xato maydon
+  nomi bilan (409 `unique_violation`). Mavjud bazada takrorlar bölsa dastur oçiladi, noyoblik yoqilmaydi va
+  administratorga ogohlantiriş; Konfigurator "▶" esa bunday sxemani qabul qilmaydi. SQLite -> PostgreSQL köçiriş
+  ham şu qoida bilan.
+- `before_write:` (maʼlumotnoma va hujjat): saqlaşdan oldingi tekşiruv skripti - `reject()` saqlamaydi, `set({...})`
+  qiymatni töldiradi; forma, REST va Excel importida işlaydi, tahrirda skript yakuniy holatni köradi.
+- `post_question:` (hujjat): "Провести" bosilganda foydalanuvçiga savol (`ask("...")`), rozi bölmasa hujjat
+  saqlangan, lekin ötkazilmagan qoladi. REST integratsiyalari savolsiz ötkazadi.
+- Ofisda bir neçta kompyuter (B68): Launcherʼda "Локальная сеть" belgisi (baza 0.0.0.0 da tinglaydi, röyxatda
+  boşqa kompyuterlar uçun manzil); foydalanuvçilar yaratilmagunça tarmoqdan kiriş rad etiladi (faqat server
+  kompyuterining özida). Windows xizmati: `irmoq service install|uninstall|start|stop|status` va
+  `Savdo.exe service ...` - avtomatik işga tuşiş, yiqilsa qayta işga tuşiriş, LAN porti uçun brandmauer qoidasi,
+  jurnal `<nom>-service.log`. `GET /healthz` - tayyorlik tekşiruvi. `irmoq run` Ctrl+C da serverni töğri töxtatadi.
+- Rasm maydoni (`format: image`, B69): kartoçkada yuklaş va köriş, röyxatda kiçik rasm; faqat PNG, JPEG, GIF,
+  WebP (5 MB gaça), mazmuni bazada. Formatlangan matn (`format: richtext`): qalin, kursiv, tagiga çizilgan, röyxatlar;
+  server xavfsiz teglargaça tozalaydi.
+- Böysunuvçi maʼlumotnoma (`owner:`, B70; 1C "Владельцы"): elementda "Владелец" rekviziti, ega kartoçkasida
+  böysunuvçilar röyxati va egasi töldirilgan yangi element; hujjatda tanlov avtomatik ega böyiça toraytiriladi
+  (ega tanlanmagan - röyxat böş).
+- Savdo 1.0.2: kontragent ИНН va ПИНФЛ noyob, röyxat nomi böyiça; tovar rasmi; kontragent şartnomalari (sotuv va
+  xaridda şartnoma tanlanadi). Savdo `min_platform: "0.13"` (eski platforma `indexes:`, `owner:`, `format:` kalitlarini
+  bilmaydi - aniq xabar bilan oçilmaydi).
 
 ## 0.12.0 (2026-12-01)
 
 Yangi (B64 - konfiguratsiya bazada, mijoz qatlami; tahlil `docs/b64_konfiguratsiya_bazada_tahlil.md`):
-- Yig'ilgan dasturda (`irmoq pack`, masalan `Savdo.exe`) Konfigurator ishlaydi: o'zgarishlar dastur ichidagi asos
+- Yiğilgan dasturda (`irmoq pack`, masalan `Savdo.exe`) Konfigurator işlaydi: özgarişlar dastur içidagi asos
   konfiguratsiyaga emas, mijoz bazasining `irmoq_config_layer` jadvaliga yoziladi; sxema = asos + qatlam. Asos faylini
-  o'zgartirish uning nusxasini qatlamga yozadi (asos variantining xeshi bilan), asos bilan bir xil mazmun - nusxa o'chadi.
-  Asos obyektini o'chirib bo'lmaydi (409 `config_protected`); qulflangan nashrda (`pack -lock`) asos fayllari ochilmaydi,
-  faqat yangi obyektlar qo'shiladi. "Система" menyusida administrator uchun "Конфигуратор".
-- Yetkazuvchi yangilanishi: yangi exe asosni almashtiradi, mijoz o'zgarishlari qoladi. Ikkala tomon bir faylni
-  o'zgartirgan bo'lsa (yoki yetkazuvchi faylni qo'shgan / olib tashlagan) - ziddiyat: ilovada banner, Konfiguratorda
-  "Доработки в базе" oynasi, farq, "Оставить мое" / "Взять поставщика". Mijoz o'zgarishi o'z-o'zidan yo'qolmaydi.
-- Qatlam bilan sxema yuklanmasa dastur asos bilan ochiladi (baza o'zgarmaydi, xato administratorga ko'rsatiladi).
-- Qatlam versiyalari tarixi bazada ("Версии": surat, farq, qaytarish), faylga chiqarish va fayldan yuklash (zip),
-  `Savdo.exe -layer-export <papka>` / `-layer-import <papka>` (hamkor o'zgarishlarni git'da saqlashi va boshqa bazaga
-  ko'chirishi uchun). SQLite -> PostgreSQL ko'chirish qatlam va versiyalarni ham ko'chiradi.
+  özgartiriş uning nusxasini qatlamga yozadi (asos variantining xeşi bilan), asos bilan bir xil mazmun - nusxa öçadi.
+  Asos obyektini öçirib bölmaydi (409 `config_protected`); qulflangan naşrda (`pack -lock`) asos fayllari oçilmaydi,
+  faqat yangi obyektlar qöşiladi. "Система" menyusida administrator uçun "Конфигуратор".
+- Yetkazuvçi yangilanişi: yangi exe asosni almaştiradi, mijoz özgarişlari qoladi. Ikkala tomon bir faylni
+  özgartirgan bölsa (yoki yetkazuvçi faylni qöşgan / olib taşlagan) - ziddiyat: ilovada banner, Konfiguratorda
+  "Доработки в базе" oynasi, farq, "Оставить мое" / "Взять поставщика". Mijoz özgarişi öz-özidan yöqolmaydi.
+- Qatlam bilan sxema yuklanmasa dastur asos bilan oçiladi (baza özgarmaydi, xato administratorga körsatiladi).
+- Qatlam versiyalari tarixi bazada ("Версии": surat, farq, qaytariş), faylga çiqariş va fayldan yuklaş (zip),
+  `Savdo.exe -layer-export <papka>` / `-layer-import <papka>` (hamkor özgarişlarni gitʼda saqlaşi va boşqa bazaga
+  köçirişi uçun). SQLite -> PostgreSQL köçiriş qatlam va versiyalarni ham köçiradi.
 
-Tuzatish:
-- `TestSQLite_APITokens` taxminan 256 ishga tushirishdan birida yiqilardi (token "00" bilan tugasa).
+Tuzatiş:
+- `TestSQLite_APITokens` taxminan 256 işga tuşirişdan birida yiqilardi (token "00" bilan tugasa).
 
 ## 0.11.2 (2026-12-01)
 
-Tuzatish:
-- `irmoq run -backend sqlite` foydalanuvchilarni baza yonidagi `<baza>.auth.json` dan o'qiydi (qadoqlangan dastur bilan
-  bir xil): bitta baza `Savdo.exe` bilan ham, Launcher / `irmoq run` bilan ham bir xil login va parollar bilan ochiladi.
-  Sxema papkasida eski `auth.json` bo'lsa va baza yonida fayl bo'lmasa - avvalgidek o'sha.
-- `scripts/release.ps1 -InstallDir <papka>`: tayyor fayllarni doimiy papkaga ham ko'chiradi.
+Tuzatiş:
+- `irmoq run -backend sqlite` foydalanuvçilarni baza yonidagi `<baza>.auth.json` dan öqiydi (qadoqlangan dastur bilan
+  bir xil): bitta baza `Savdo.exe` bilan ham, Launcher / `irmoq run` bilan ham bir xil login va parollar bilan oçiladi.
+  Sxema papkasida eski `auth.json` bölsa va baza yonida fayl bölmasa - avvalgidek öşa.
+- `scripts/release.ps1 -InstallDir <papka>`: tayyor fayllarni doimiy papkaga ham köçiradi.
 
 ## 0.11.1 (2026-12-01)
 
-Tuzatish:
-- Yuqori qism bitta qatorda (B63, Zavod Control uslubi): dastur nomi, "Главная" va ochiq formalar (ixcham yorliqlar),
-  o'ngda qidiruv, mavzu, "Система", eng o'ngda masshtab. 0.11.0 dagi ikki qatorli variant o'rniga. Versiya dastur nomi
-  ustidagi izohda; tor ekranda faol forma ko'rinish sohasiga suriladi.
+Tuzatiş:
+- Yuqori qism bitta qatorda (B63, Zavod Control uslubi): dastur nomi, "Главная" va oçiq formalar (ixçam yorliqlar),
+  öngda qidiruv, mavzu, "Система", eng öngda masştab. 0.11.0 dagi ikki qatorli variant örniga. Versiya dastur nomi
+  ustidagi izohda; tor ekranda faol forma köriniş sohasiga suriladi.
 
 ## 0.11.0 (2026-12-01)
 
 Platforma:
-- Yuqori qism 1C uslubida (B63, barcha konfiguratsiyalar): 1-qator - dastur nomi, o'rtada qidiruv (Ctrl+K), o'ngda
-  mavzu, foydalanuvchi va "Система" (til tanlash shu menyu ichida); 2-qator - "Главная", ochiq formalar yorliqlari,
-  eng o'ngda masshtab. Bo'limlar (podsistemalar) chap panelda: joriy bo'lim ochiq, qolganlari sarlavha.
+- Yuqori qism 1C uslubida (B63, barça konfiguratsiyalar): 1-qator - dastur nomi, örtada qidiruv (Ctrl+K), öngda
+  mavzu, foydalanuvçi va "Система" (til tanlaş şu menyu içida); 2-qator - "Главная", oçiq formalar yorliqlari,
+  eng öngda masştab. Bölimlar (podsistemalar) çap panelda: joriy bölim oçiq, qolganlari sarlavha.
 
 ## 0.10.0 (2026-12-01)
 
 Platforma (patternlar tahlili, `docs/irmoq_kitob_patternlari_tahlil_2026-12-01_1710.html`):
 - Idempotentlik kaliti (B59): `Idempotency-Key` sarlavhasi `POST /catalogs/{name}`, `POST /documents/{name}` va
-  `/hs/*` uchun; kalit va javob yozuv bilan bitta tranzaksiyada; takror so'rov yozmaydi va avvalgi javobni
-  qaytaradi (`Idempotent-Replayed: true`), kalit boshqa so'rov bilan - 422 `idempotency_mismatch`.
-- O'tkazishdan chiqarish izi (B60): o'chirilgan harakat, provodka va yozuvlar nusxasi shu tranzaksiyada
-  `sys_unpost_log` ga (kim, qachon, sabab); admin uchun hujjatning "История" oynasi va `GET /api/v1/unpost-log`;
-  SQLite -> PostgreSQL ko'chirishda ham ko'chadi. DELETE xatti-harakati o'zgarmadi.
-- Maydon formati (B61): `pattern:` (anchorli RE2) va `pattern_message:` (tillar bo'yicha) - API, import va
-  skriptda tekshiriladi, UI saqlashdan oldin ham tekshiradi; bazadagi eski qiymatlar o'qiladi.
+  `/hs/*` uçun; kalit va javob yozuv bilan bitta tranzaksiyada; takror sörov yozmaydi va avvalgi javobni
+  qaytaradi (`Idempotent-Replayed: true`), kalit boşqa sörov bilan - 422 `idempotency_mismatch`.
+- Ötkazişdan çiqariş izi (B60): öçirilgan harakat, provodka va yozuvlar nusxasi şu tranzaksiyada
+  `sys_unpost_log` ga (kim, qaçon, sabab); admin uçun hujjatning "История" oynasi va `GET /api/v1/unpost-log`;
+  SQLite -> PostgreSQL köçirişda ham köçadi. DELETE xatti-harakati özgarmadi.
+- Maydon formati (B61): `pattern:` (anchorli RE2) va `pattern_message:` (tillar böyiça) - API, import va
+  skriptda tekşiriladi, UI saqlaşdan oldin ham tekşiradi; bazadagi eski qiymatlar öqiladi.
 - Patternlar daftari `docs/PATTERNS.md` (B62).
 
 Savdo 1.0.1: kontragentda alohida `ИНН` (9 raqam) va yangi `ПИНФЛ` (14 raqam), ikkalasi ixtiyoriy va
-formati tekshiriladi; sayt buyurtmasida xaridor ИНН yoki ПИНФЛ bo'yicha topiladi.
+formati tekşiriladi; sayt buyurtmasida xaridor ИНН yoki ПИНФЛ böyiça topiladi.
 
 ## 0.9.0 (2026-12-01)
 
 Platforma:
-- SI yordamchi (B33, OneBase "ИИ-помощник" namunasi): baza ichidagi chat jonli ma'lumot bo'yicha javob beradi.
-  Standart holda O'CHIQ; admin sozlaydi (`#/ai`: protokol, manzil, model, kalit - kalit qayta ko'rsatilmaydi,
+- SI yordamçi (B33, OneBase "ИИ-помощник" namunasi): baza içidagi chat jonli maʼlumot böyiça javob beradi.
+  Standart holda ÖÇIQ; admin sozlaydi (`#/ai`: protokol, manzil, model, kalit - kalit qayta körsatilmaydi,
   `${env:NOM}` mumkin). Ikki protokol: `anthropic` (rasmiy Go SDK, standart model `claude-opus-5-5`) va `openai`
-  (OpenAI-mos: DeepSeek, OpenAI, lokal Ollama / LM Studio). Model bazani faqat o'qiydi - so'rov tili orqali
-  (`describe_data`, `run_query`: 200 qator, 30 soniya); har manbaning o'qish ruxsati tekshiriladi
-  (`storage.PlanSources`: havola bo'ylab o'tish va ichki so'rovlar ham); qator cheklovi yoki yashirin maydoni bor
-  foydalanuvchiga ma'lumot asboblari berilmaydi. Yangi tizim ruxsati `system: [ai]`. Javob matni xavfsiz
-  chiziladi (faqat ichki `#/...` havolalar). Hujjat: `docs/ai_assistant.md`; AGENTS.md 20-qoida.
-- MCP server (`irmoq mcp -schema <papka> [-overlay] [-db <baza.db>]`, stdio): tashqi SI agentlar uchun `check`,
-  `describe`, `query`, `langref`, `check_script` - faqat o'qiydi.
-- Davr yopuvchi hujjat (`closes_period: true`, B57): o'tkazishdan oldin ketma-ketlik tekshiruvi (409
-  `sequence_broken`), o'tkazilgach taqiqlash sanasi, o'tkazishdan chiqarish - davr qayta ochiladi (faqat eng
-  so'nggi yopilish). Skriptda `ledger_balances.<Registr>.list({account, as_of})` - hisob qoldiqlari subkonto
-  kesimida. Tuzatish: faqat provodka yozgan hujjatni bekor qilishda taqiqlash sanasi tekshirilmasdi.
+  (OpenAI-mos: DeepSeek, OpenAI, lokal Ollama / LM Studio). Model bazani faqat öqiydi - sörov tili orqali
+  (`describe_data`, `run_query`: 200 qator, 30 soniya); har manbaning öqiş ruxsati tekşiriladi
+  (`storage.PlanSources`: havola böylab ötiş va içki sörovlar ham); qator çeklovi yoki yaşirin maydoni bor
+  foydalanuvçiga maʼlumot asboblari berilmaydi. Yangi tizim ruxsati `system: [ai]`. Javob matni xavfsiz
+  çiziladi (faqat içki `#/...` havolalar). Hujjat: `docs/ai_assistant.md`; AGENTS.md 20-qoida.
+- MCP server (`irmoq mcp -schema <papka> [-overlay] [-db <baza.db>]`, stdio): taşqi SI agentlar uçun `check`,
+  `describe`, `query`, `langref`, `check_script` - faqat öqiydi.
+- Davr yopuvçi hujjat (`closes_period: true`, B57): ötkazişdan oldin ketma-ketlik tekşiruvi (409
+  `sequence_broken`), ötkazilgaç taqiqlaş sanasi, ötkazişdan çiqariş - davr qayta oçiladi (faqat eng
+  sönggi yopiliş). Skriptda `ledger_balances.<Registr>.list({account, as_of})` - hisob qoldiqlari subkonto
+  kesimida. Tuzatiş: faqat provodka yozgan hujjatni bekor qilişda taqiqlaş sanasi tekşirilmasdi.
 - Moslik namunalari: 0.8.0 va 0.9.0 bazalari (`standalone/testdata/compat/`).
 
-Eslatma: Anthropic SDK bog'liqligi dastur hajmini taxminan 9 MB ga oshiradi (27 -> 36 MB).
+Eslatma: Anthropic SDK boğliqligi dastur hajmini taxminan 9 MB ga oşiradi (27 -> 36 MB).
 
 ## 0.8.0 (2026-12-01)
 
 Platforma:
 - Universal `irmoq.exe` (B48): bitta dastur - `run`, `pack`, `unpack`, `version`, `launcher`. Konfiguratsiya
-  `pack` bilan tayyor dasturga Go'siz qadoqlanadi (sxema exe oxiriga zip sifatida qo'shiladi, `-lock` - ochib
-  bo'lmaydigan), Windows belgisi va versiya ma'lumoti bilan; Konfiguratorda "Собрать программу"; reliz arxivi
+  `pack` bilan tayyor dasturga Goʼsiz qadoqlanadi (sxema exe oxiriga zip sifatida qöşiladi, `-lock` - oçib
+  bölmaydigan), Windows belgisi va versiya maʼlumoti bilan; Konfiguratorda "Собрать программу"; reliz arxivi
   skripti (`scripts/release.ps1`: konsol va oynali dastur, sha256).
-- Konfiguratsiyani yangilash (B50, 1C "Обновление конфигурации" namunasi): bazada konfiguratsiya relizi
-  (`app_version`) saqlanadi, eski relizga qaytish rad etiladi (migratsiyadan oldin); yangilashdan oldin avtomatik
-  zaxira; `kind: update_handler` (reliz bo'yicha bir martalik ishlov), ishlovda `catalogs.<X>.set(id, fields)`;
+- Konfiguratsiyani yangilaş (B50, 1C "Обновление конфигурации" namunasi): bazada konfiguratsiya relizi
+  (`app_version`) saqlanadi, eski relizga qaytiş rad etiladi (migratsiyadan oldin); yangilaşdan oldin avtomatik
+  zaxira; `kind: update_handler` (reliz böyiça bir martalik işlov), işlovda `catalogs.<X>.set(id, fields)`;
   `releases/<versiya>.md` - "Что нового" oynasi.
-- Platforma yangilanganda moslik (B51): saqlash formatini bosqichma-bosqich yangilash (zaxira, bitta tranzaksiya),
+- Platforma yangilanganda moslik (B51): saqlaş formatini bosqiçma-bosqiç yangilaş (zaxira, bitta tranzaksiya),
   `min_platform` (konfiguratsiya talab qiladigan platforma versiyasi), 0.7.0 bazasi namunasi va moslik testi;
   AGENTS.md 18-19-qoidalar.
-- Konfigurator: Tengo sintaks-yordamchi (B52) - til ma'lumotnomasi (har kontekst global'lari), avtoto'ldirish va
-  izoh (hover); konfiguratsiya versiyalari tarixi (B54) - surat ("▶" dan keyin avtomatik va qo'lda), solishtirish,
-  qaytarish; veb-otladchik (B53) - hujjat o'tkazish skripti va ishlovda to'xtash nuqtalari (shartli ham), qadam,
-  o'zgaruvchilar, ifoda hisoblash; bajarish quruq, bazaga yozilmaydi.
-- Subkonto turi nomi: `subconto_type`da `synonyms:`; yo'q bo'lsa yagona ma'lumotnomaning sinonimi (interfeysda
-  identifikator o'rniga).
-- Hujjatlar: platforma va konfiguratsiyani ishlatish yo'riqnomasi (`docs/irmoq_yoriqnoma_*.html`).
+- Konfigurator: Tengo sintaks-yordamçi (B52) - til maʼlumotnomasi (har kontekst globalʼlari), avtotöldiriş va
+  izoh (hover); konfiguratsiya versiyalari tarixi (B54) - surat ("▶" dan keyin avtomatik va qölda), soliştiriş,
+  qaytariş; veb-otladchik (B53) - hujjat ötkaziş skripti va işlovda töxtaş nuqtalari (şartli ham), qadam,
+  özgaruvçilar, ifoda hisoblaş; bajariş quruq, bazaga yozilmaydi.
+- Subkonto turi nomi: `subconto_type`da `synonyms:`; yöq bölsa yagona maʼlumotnomaning sinonimi (interfeysda
+  identifikator örniga).
+- Hujjatlar: platforma va konfiguratsiyani işlatiş yöriqnomasi (`docs/irmoq_yoriqnoma_*.html`).
 
 ## 0.7.0 (2026-12-01)
 
 Platforma:
-- Reglament ishlari (`kind: scheduled_job`, OneBase `scheduled/` namunasi): cron jadvali, ishlov (`processor`) va
-  parametr shablonlari ({{today}}, {{now}}, {{today|minus_days:N}}, {{today|start_of_month}}); ishga tushiruvchi
-  `irmoqapi` va bitta faylli dasturda; tarix (oxirgi 50), yoqish/o'chirish, "Запустить" (`/api/v1/jobs`, admin).
-- Ilova fayllar (1C "Присоединенные файлы"): ma'lumotnoma, hujjat va topshiriqqa fayl biriktirish (20 MB gacha,
-  bazada saqlanadi; ruxsat va RLS obyektnikidek; HTML/SVG hech qachon sahifa sifatida ochilmaydi); SQLite ->
-  PostgreSQL ko'chirishda fayllar ham ko'chadi; obyekt savatda o'chirilsa fayllari ham.
-- Excel blank bosma shakl: `print_forms[].template: templates/x.xlsx` - kataklarda {maydon}, {bo'lim.maydon}
-  (har qator uchun takrorlanadi), {sum:bo'lim.maydon}, {number}, {today}; uslub va birlashtirilgan kataklar
-  saqlanadi; o'rinbosarlar sxema yuklanganda tekshiriladi.
-- "Сообщить об ошибке" (OneBase namunasi): har xatoga kod (`E-XXXXXX`, xabarda ko'rinadi), hisobot matni (versiya,
-  muhit, xato tafsiloti), fayl / nusxa / GitHub; `app.yaml` `support:` (qo'llab-quvvatlash aloqasi). Dastur o'zi
-  hech narsa yubormaydi. Panic endi 500 `internal` (avval 400 edi).
-- Savat (1C "Удаление помеченных объектов"): o'chirishga belgilanganlar ro'yxati va havolalar tekshiruvi bilan
-  jismoniy o'chirish (admin).
-- Hujjat kengaytmasi (`kind: document_extension`) va sxema qatlamlari (`-overlay`): pullik nashr asos
-  konfiguratsiyani nusxalamasdan ustiga qo'yiladi; `kind: app_edition`.
-- "О программе": ishlab chiqaruvchi, reliz, nashr, logotip va belgi (`app.yaml` vendor/version/copyright/website/
+- Reglament işlari (`kind: scheduled_job`, OneBase `scheduled/` namunasi): cron jadvali, işlov (`processor`) va
+  parametr şablonlari ({{today}}, {{now}}, {{today|minus_days:N}}, {{today|start_of_month}}); işga tuşiruvçi
+  `irmoqapi` va bitta faylli dasturda; tarix (oxirgi 50), yoqiş/öçiriş, "Запустить" (`/api/v1/jobs`, admin).
+- Ilova fayllar (1C "Присоединенные файлы"): maʼlumotnoma, hujjat va topşiriqqa fayl biriktiriş (20 MB gaça,
+  bazada saqlanadi; ruxsat va RLS obyektnikidek; HTML/SVG heç qaçon sahifa sifatida oçilmaydi); SQLite ->
+  PostgreSQL köçirişda fayllar ham köçadi; obyekt savatda öçirilsa fayllari ham.
+- Excel blank bosma şakl: `print_forms[].template: templates/x.xlsx` - kataklarda {maydon}, {bölim.maydon}
+  (har qator uçun takrorlanadi), {sum:bölim.maydon}, {number}, {today}; uslub va birlaştirilgan kataklar
+  saqlanadi; örinbosarlar sxema yuklanganda tekşiriladi.
+- "Сообщить об ошибке" (OneBase namunasi): har xatoga kod (`E-XXXXXX`, xabarda körinadi), hisobot matni (versiya,
+  muhit, xato tafsiloti), fayl / nusxa / GitHub; `app.yaml` `support:` (qöllab-quvvatlaş aloqasi). Dastur özi
+  heç narsa yubormaydi. Panic endi 500 `internal` (avval 400 edi).
+- Savat (1C "Удаление помеченных объектов"): öçirişga belgilanganlar röyxati va havolalar tekşiruvi bilan
+  jismoniy öçiriş (admin).
+- Hujjat kengaytmasi (`kind: document_extension`) va sxema qatlamlari (`-overlay`): pullik naşr asos
+  konfiguratsiyani nusxalamasdan ustiga qöyiladi; `kind: app_edition`.
+- "О программе": işlab çiqaruvçi, reliz, naşr, logotip va belgi (`app.yaml` vendor/version/copyright/website/
   edition/logo/icon).
-- Ro'yxatlar: Excel'ga yuklash, ustun bo'yicha saralash, ustunlarni sozlash, hisoblagich kartalari (Hammasi /
-  O'tkazilgan / Qoralama / Belgilangan), "Строк на странице", ro'yxat jami (`list_totals`).
-- Interfeys: yangi zamonaviy mavzu (yorug' / qorong'i / tizimdagidek), masshtab, global qidiruv (Ctrl+K), ochiq
-  sahifalar yorliqlari, tabel qismida "Итого" va klaviatura (Insert, Ctrl+Delete), saqlanmagan o'zgarish
-  ogohlantirishi va Ctrl+S / Ctrl+Enter, hisobot
+- Röyxatlar: Excelʼga yuklaş, ustun böyiça saralaş, ustunlarni sozlaş, hisoblagiç kartalari (Hammasi /
+  Ötkazilgan / Qoralama / Belgilangan), "Строк на странице", röyxat jami (`list_totals`).
+- Interfeys: yangi zamonaviy mavzu (yorug' / qoronği / tizimdagidek), masştab, global qidiruv (Ctrl+K), oçiq
+  sahifalar yorliqlari, tabel qismida "Итого" va klaviatura (Insert, Ctrl+Delete), saqlanmagan özgariş
+  ogohlantirişi va Ctrl+S / Ctrl+Enter, hisobot
   diagrammalari (bar / line / pie), filtrda "Сегодня / Этот месяц / Этот год".
-- Ierarxik ma'lumotnoma (`hierarchical: true`), dashbordni avtomatik yangilash (`refresh:`).
+- Ierarxik maʼlumotnoma (`hierarchical: true`), daşbordni avtomatik yangilaş (`refresh:`).
 
 Savdo (konfiguratsiya, Standart):
-- QQS: soliq rejimi sozlamada (aylanmadan soliq / soddalashtirilgan / umumiy), stavkalar konstantalarda,
+- QQS: soliq rejimi sozlamada (aylanmadan soliq / soddalaştirilgan / umumiy), stavkalar konstantalarda,
   hujjat qatorlarida "Ставка НДС" va "Сумма НДС", `VatTurnover` registri, "НДС по месяцам".
-- FINSOFT XK "О программе" ma'lumotlari va logotipi; "Счет на оплату" Excel blanki.
+- FINSOFT XK "О программе" maʼlumotlari va logotipi; "Счет на оплату" Excel blanki.
 
 ## 0.6.2 (2026-12-01)
 
-- Hisobot: bo'sh natijada va sozlash panelida ortiqcha "null" yozuvi chiqmaydi.
-- So'rov hisobotlarining `&From`/`&To` (shuningdek `DateFrom`/`DateTo`, `Begin`/`End`) sana parametrlari o'rnatilgan:
-  berilmasa joriy oy (boshi / keyingi oy boshi), filtr formasida "Период с / Период по" nomi bilan; avval
-  ular to'ldirilmaguncha hisobot hech narsa ko'rsatmasdi.
+- Hisobot: böş natijada va sozlaş panelida ortiqça "null" yozuvi çiqmaydi.
+- Sörov hisobotlarining `&From`/`&To` (şuningdek `DateFrom`/`DateTo`, `Begin`/`End`) sana parametrlari örnatilgan:
+  berilmasa joriy oy (boşi / keyingi oy boşi), filtr formasida "Период с / Период по" nomi bilan; avval
+  ular töldirilmagunça hisobot heç narsa körsatmasdi.
 
 ## 0.6.1 (2026-12-01)
 
-- Hujjatdan nusxa olish ("Скопировать", 1C): yangi hujjat shu sarlavha va qatorlar bilan (raqamsiz, o'tkazilmagan).
-- Hujjatlar ro'yxatida filtr: holat (o'tkazilgan/o'tkazilmagan), yaratilgan sana oralig'i, kontragent;
-  API ro'yxatlarida umumiy oraliq filtri `maydon__from` / `maydon__to` (sana va butun son maydonlari).
-- Guruhlab o'tkazish va o'tkazishni bekor qilish: ro'yxatda belgilangan hujjatlar, natija har biri bo'yicha.
+- Hujjatdan nusxa oliş ("Скопировать", 1C): yangi hujjat şu sarlavha va qatorlar bilan (raqamsiz, ötkazilmagan).
+- Hujjatlar röyxatida filtr: holat (ötkazilgan/ötkazilmagan), yaratilgan sana oraliği, kontragent;
+  API röyxatlarida umumiy oraliq filtri `maydon__from` / `maydon__to` (sana va butun son maydonlari).
+- Guruhlab ötkaziş va ötkazişni bekor qiliş: röyxatda belgilangan hujjatlar, natija har biri böyiça.
 
 ## 0.6.0 (2026-12-01)
 
-- Yangi o'zbek lotin alifbosi (alfavit.uz, 2026): interfeys (`uz-Latn`) va Savdo/demo sinonimlarida
-  tutuq belgisi `ʼ` (U+02BC; oddiy `'` emas), o'zlashma so'zlarda `ц` -> `s` (`-tsiya` -> `-siya`), qolgan
-  eski imlo izlari tuzatildi; test buni katalog va sxema sinonimlari uchun tekshiradi.
-- Obyekt tarixi (1C "История изменений"): hujjat va ma'lumotnoma elementi ustidagi amallar (yaratish,
-  tahrirlash, o'tkazish, bekor qilish, belgilash, bosqich) foydalanuvchi va vaqt bilan; formada "История".
-- Forma vkladkalari (`form.groups[].page`) va ko'p qatorli matn (`multiline: true`).
-- Ro'yxatlarda qidiruv maydoni (ma'lumotnoma, hujjatlar; server `?q=`).
-- Ma'lumot registriga Excel/CSV'dan import (masalan narxlar ro'yxati).
-- Hisobot: umumiy (admin) variantlar; Konfigurator konstruktorida hisoblanadigan ko'rsatkichlar va pivot.
-- Konfigurator daraxtida jurnallar, bo'limlar, HTTP servislar; yangi HTTP servis shabloni.
-- Barcha Tengo skriptlariga vaqt chegarasi (60 s; HTTP servis 30 s) — cheksiz tsikl so'rovni osib qo'ymaydi.
-- Telefon ekranida hujjat formasi gorizontal toshib ketmaydi.
-- Savdo: kontragentda telefon va manzil ("Контакты" vkladkasi), izohlar ko'p qatorli.
+- Yangi özbek lotin alifbosi (alfavit.uz, 2026): interfeys (`uz-Latn`) va Savdo/demo sinonimlarida
+  tutuq belgisi `ʼ` (U+02BC; oddiy `'` emas), özlaşma sözlarda `ц` -> `s` (`-tsiya` -> `-siya`), qolgan
+  eski imlo izlari tuzatildi; test buni katalog va sxema sinonimlari uçun tekşiradi.
+- Obyekt tarixi (1C "История изменений"): hujjat va maʼlumotnoma elementi ustidagi amallar (yaratiş,
+  tahrirlaş, ötkaziş, bekor qiliş, belgilaş, bosqiç) foydalanuvçi va vaqt bilan; formada "История".
+- Forma vkladkalari (`form.groups[].page`) va köp qatorli matn (`multiline: true`).
+- Röyxatlarda qidiruv maydoni (maʼlumotnoma, hujjatlar; server `?q=`).
+- Maʼlumot registriga Excel/CSVʼdan import (masalan narxlar röyxati).
+- Hisobot: umumiy (admin) variantlar; Konfigurator konstruktorida hisoblanadigan körsatkiçlar va pivot.
+- Konfigurator daraxtida jurnallar, bölimlar, HTTP servislar; yangi HTTP servis şabloni.
+- Barça Tengo skriptlariga vaqt çegarasi (60 s; HTTP servis 30 s) — çeksiz tsikl sörovni osib qöymaydi.
+- Telefon ekranida hujjat formasi gorizontal toşib ketmaydi.
+- Savdo: kontragentda telefon va manzil ("Контакты" vkladkasi), izohlar köp qatorli.
 
 ## 0.5.0 (2026-12-01)
 
-Takomillashtirish ishi (reja va jurnal: `docs/irmoq_improvement_plan.md`).
+Takomillaştiriş işi (reja va jurnal: `docs/irmoq_improvement_plan.md`).
 
 Platforma:
-- Taqiqlash sanasi (1C "Дата запрета изменения"): shu sanagacha hujjatni o'tkazish, bekor
-  qilish va o'chirishga belgilash rad etiladi (409 `period_locked`); "Tizim" menyusida.
-- Ketma-ketlikni tiklash (1C "Восстановление последовательности"): orqa sana bilan
-  o'tkazilganda buzilgan sana belgilanadi; `POST /api/v1/repost` sanadan keyingi hujjatlarni
-  xronologik qayta o'tkazadi (FIFO tannarx to'g'rilanadi), xatoda to'xtab davom ettiriladi.
-- Skriptda sanaga ko'ra qoldiq: `balances.<R>.get(dims, sana)` (qulf va Smart Retry bilan).
+- Taqiqlaş sanasi (1C "Дата запрета изменения"): şu sanagaça hujjatni ötkaziş, bekor
+  qiliş va öçirişga belgilaş rad etiladi (409 `period_locked`); "Tizim" menyusida.
+- Ketma-ketlikni tiklaş (1C "Восстановление последовательности"): orqa sana bilan
+  ötkazilganda buzilgan sana belgilanadi; `POST /api/v1/repost` sanadan keyingi hujjatlarni
+  xronologik qayta ötkazadi (FIFO tannarx töğrilanadi), xatoda töxtab davom ettiriladi.
+- Skriptda sanaga köra qoldiq: `balances.<R>.get(dims, sana)` (qulf va Smart Retry bilan).
 - Avtomatik zaxira (`kind: app` -> `backup:`; SQLite VACUUM INTO, PostgreSQL pg_dump),
   "Резервные копии" sahifasi.
-- Excel/CSV import: ma'lumotnomaga (hammasi yoki hech narsa, takrorlarni o'tkazish) va hujjat
-  tabel qismiga; havolalar nom/artikul/STIR bo'yicha topiladi; tashqi kutubxonasiz xlsx o'quvchi.
-- HTTP servislar: `kind: http_service`, `/hs/<servis>/<yo'l>`, Tengo ishlovchi (`request`,
-  `respond`, `query`, bufer orqali ma'lumotnoma/hujjat yaratish), rol `http_services`.
+- Excel/CSV import: maʼlumotnomaga (hammasi yoki heç narsa, takrorlarni ötkaziş) va hujjat
+  tabel qismiga; havolalar nom/artikul/STIR böyiça topiladi; taşqi kutubxonasiz xlsx öquvçi.
+- HTTP servislar: `kind: http_service`, `/hs/<servis>/<yo'l>`, Tengo işlovçi (`request`,
+  `respond`, `query`, bufer orqali maʼlumotnoma/hujjat yaratiş), rol `http_services`.
 - API tokenlar (integratsiya, Bearer) va sxemadan `GET /api/v1/openapi.json`.
-- Kuzatuvchanlik: `slog` so'rov logi, `GET /metrics` (Prometheus), maxfiy qiymatlarni yashirish.
-- Hisobotlar: Excel (.xlsx) eksport, foydalanuvchi sozlamalari (ustunlar, tartib, filtrlar),
-  ish vaqtida guruhlash va ko'rsatkichlar, pivot (ustunlarga yoyish), hisoblanadigan
-  ko'rsatkichlar (`calculated:`, aniq decimal), nomlangan variantlar, drill-down (guruhdan
+- Kuzatuvçanlik: `slog` sörov logi, `GET /metrics` (Prometheus), maxfiy qiymatlarni yaşiriş.
+- Hisobotlar: Excel (.xlsx) eksport, foydalanuvçi sozlamalari (ustunlar, tartib, filtrlar),
+  iş vaqtida guruhlaş va körsatkiçlar, pivot (ustunlarga yoyiş), hisoblanadigan
+  körsatkiçlar (`calculated:`, aniq decimal), nomlangan variantlar, drill-down (guruhdan
   registr harakatlariga).
-- Dashbordda tez amallar vidjeti (`view: actions`).
-- `optional: true` barcha turlar uchun (bo'sh — NULL; bool bundan mustasno);
-  `default_constant` ma'lumotnoma formasida; ПВР formulalari va mapping skriptlarida modullar.
-- Tanlov maydoni va ro'yxatlar serverda qidiradi va faqat ko'rinayotgan havolalar nomini
-  so'raydi (`?q=`, `?ids=`) — katta ma'lumotnomalar brauzerga to'liq yuklanmaydi; jurnal sahifalanadi.
-- Ro'yxatlarda yaratilgan vaqti mahalliy vaqtda; audit yozuvlari UUIDv7 (barqaror tartib).
-- `transfer` (SQLite -> PostgreSQL) tizim sozlamalarini ham ko'chiradi.
-- Tabel qismi nomi skript global'i (`period`, `header` ...) bilan to'qnashsa — yuklash xatosi.
+- Daşbordda tez amallar vidjeti (`view: actions`).
+- `optional: true` barça turlar uçun (böş — NULL; bool bundan mustasno);
+  `default_constant` maʼlumotnoma formasida; ПВР formulalari va mapping skriptlarida modullar.
+- Tanlov maydoni va röyxatlar serverda qidiradi va faqat körinayotgan havolalar nomini
+  söraydi (`?q=`, `?ids=`) — katta maʼlumotnomalar brauzerga töliq yuklanmaydi; jurnal sahifalanadi.
+- Röyxatlarda yaratilgan vaqti mahalliy vaqtda; audit yozuvlari UUIDv7 (barqaror tartib).
+- `transfer` (SQLite -> PostgreSQL) tizim sozlamalarini ham köçiradi.
+- Tabel qismi nomi skript globalʼi (`period`, `header` ...) bilan töqnaşsa — yuklaş xatosi.
 
 Savdo:
-- Buyurtmani yopish hujjati (qolgan rezerv va jo'natilmagan qoldiq bo'shaydi).
-- Qaytarish "qaytarish mumkin bo'lgan sotuvlar" registri bilan (qulf ostida tekshiruv).
-- Inventarizatsiya hisob qoldig'ini hujjat sanasidan oladi.
-- Internet-do'kon HTTP servisi (`Shop`: SKU bo'yicha qoldiq, buyurtma qabul qilish) va `ShopBot` roli.
-- Xaridorlar bo'yicha rentabellik hisoboti, bosh sahifada tez amallar, avtomatik zaxira yoqilgan.
+- Buyurtmani yopiş hujjati (qolgan rezerv va jönatilmagan qoldiq böşaydi).
+- Qaytariş "qaytariş mumkin bölgan sotuvlar" registri bilan (qulf ostida tekşiruv).
+- Inventarizatsiya hisob qoldiğini hujjat sanasidan oladi.
+- Internet-dökon HTTP servisi (`Shop`: SKU böyiça qoldiq, buyurtma qabul qiliş) va `ShopBot` roli.
+- Xaridorlar böyiça rentabellik hisoboti, boş sahifada tez amallar, avtomatik zaxira yoqilgan.
 
 ## 0.4.0 (2026-12-01)
 
-- Ma'lumotnoma havolasi — qidiruvli tanlov maydoni (1C uslubi): nom va boshqa matn
-  maydonlari (STIR) bo'yicha qidiruv, 8 ta moslik, "Показать все" (qidiruvli to'liq ro'yxat
-  oynasi), "+" (oynada yaratish, yozilgan matn nomga o'tadi, ichma-ich ham), ⧉ (ochish),
-  klaviatura (↑/↓, Enter, Esc). Barcha dasturlarda avtomatik.
-- Hujjatga havola maydoni — hujjatlar ro'yxatidan (raqam va sana) tanlash.
-- `kind: journal` — hujjatlar jurnali (bir nechta hujjat turi bitta ro'yxatda, umumiy
-  ustunlar, ruxsat bo'yicha), bo'limlarda `Journal.X` elementi.
+- Maʼlumotnoma havolasi — qidiruvli tanlov maydoni (1C uslubi): nom va boşqa matn
+  maydonlari (STIR) böyiça qidiruv, 8 ta moslik, "Показать все" (qidiruvli töliq röyxat
+  oynasi), "+" (oynada yaratiş, yozilgan matn nomga ötadi, içma-iç ham), ⧉ (oçiş),
+  klaviatura (↑/↓, Enter, Esc). Barça dasturlarda avtomatik.
+- Hujjatga havola maydoni — hujjatlar röyxatidan (raqam va sana) tanlaş.
+- `kind: journal` — hujjatlar jurnali (bir neçta hujjat turi bitta röyxatda, umumiy
+  ustunlar, ruxsat böyiça), bölimlarda `Journal.X` elementi.
 - `optional: true` endi havola maydonida ham (bazada NULL, FK saqlanadi).
-- SQL zaxira so'zlari (`order`, `group`, `user` ...) maydon nomi sifatida sxema yuklashda
+- SQL zaxira sözlari (`order`, `group`, `user` ...) maydon nomi sifatida sxema yuklaşda
   aniq xato bilan rad etiladi (avval DDL bazada yiqilardi).
-- Savdo: xaridor buyurtmasi (rezerv, bo'sh qoldiq nazorati), ta'minotchiga buyurtma,
-  buyurtma asosida sotuv/kirim, jo'natiladigan buyurtmalar va rezervlar hisobotlari,
+- Savdo: xaridor buyurtmasi (rezerv, böş qoldiq nazorati), taʼminotçiga buyurtma,
+  buyurtma asosida sotuv/kirim, jönatiladigan buyurtmalar va rezervlar hisobotlari,
   hujjatlar jurnallari, umumiy `pricing` moduli.
 
 ## 0.3.0 (2026-12-01)
 
-- Hisobot so'rovida o'rnatilgan sana parametrlari: `&Now`, `&Today`, `&MonthStart`,
+- Hisobot sörovida örnatilgan sana parametrlari: `&Now`, `&Today`, `&MonthStart`,
   `&NextMonthStart`, `&QuarterStart`, `&YearStart` — berilmasa server joriy sanadan
-  to'ldiradi; filtr formasida standart qiymat bo'lib chiqadi ("shu oy" KPI'lari).
-- So'rov natijasidagi havola ustunlari turini saqlaydi (`PlanColumn.Ref`): hisobot va
-  diagrammada UUID o'rniga nom.
-- Bosma shakl: `translations` (sarlavha, heading, footer tillar bo'yicha) va
-  `totals: [ustunlar]` — "Jami" qatori, decimal aniq yig'iladi.
-- UI: hujjat harakatlari va dashbord vidjetlari foydalanuvchiga ruxsat etilganlari bilan
-  cheklanadi (masalan sotuvchiga tannarx ko'rinmaydi).
-- Savdo konfiguratsiyasi: oy KPI'lari, rentabellik, sotuv va foyda hisobotlari, qarzlar
-  qaydnomasi, pul oqimi, nakladnoylar, rollar (sotuvchi, omborchi, rahbar), qatorda summa.
+  töldiradi; filtr formasida standart qiymat bölib çiqadi ("şu oy" KPIʼlari).
+- Sörov natijasidagi havola ustunlari turini saqlaydi (`PlanColumn.Ref`): hisobot va
+  diagrammada UUID örniga nom.
+- Bosma şakl: `translations` (sarlavha, heading, footer tillar böyiça) va
+  `totals: [ustunlar]` — "Jami" qatori, decimal aniq yiğiladi.
+- UI: hujjat harakatlari va daşbord vidjetlari foydalanuvçiga ruxsat etilganlari bilan
+  çeklanadi (masalan sotuvçiga tannarx körinmaydi).
+- Savdo konfiguratsiyasi: oy KPIʼlari, rentabellik, sotuv va foyda hisobotlari, qarzlar
+  qaydnomasi, pul oqimi, nakladnoylar, rollar (sotuvçi, omborçi, rahbar), qatorda summa.
 
 ## 0.2.0 (2026-12-01)
 
 `v0.1.0`dan (2026-09-27) beri 49 ta commit.
 
-### Skript va o'tkazish
-- `balances.<Registr>.list(filter)` — qism-kalit bo'yicha barcha qoldiq qatorlari (FIFO
+### Skript va ötkaziş
+- `balances.<Registr>.list(filter)` — qism-kalit böyiça barça qoldiq qatorlari (FIFO
   partiyalari), qulf va Smart Retry bilan; `Tx.ListBalances`.
-- Registrda `lock_by` — qulf granulyarligi (o'tkazish, qoldiq o'qish, Unpost bir xil).
-- Skriptda `document_id`, `period`, `constants` global'lari.
+- Registrda `lock_by` — qulf granulyarligi (ötkaziş, qoldiq öqiş, Unpost bir xil).
+- Skriptda `document_id`, `period`, `constants` globalʼlari.
 - Umumiy skript modullari: sxemadagi `modules/<nom>.tengo`, `import("nom")`.
-- `ledger_balances.<Ledger>.get` — provodka qoldig'i, Smart Retry bilan.
-- Hujjatda `on_change:` — maydon o'zgarganda formani to'ldiradigan skript (1C ПриИзменении).
+- `ledger_balances.<Ledger>.get` — provodka qoldiği, Smart Retry bilan.
+- Hujjatda `on_change:` — maydon özgarganda formani töldiradigan skript (1C ПриИзменении).
 - Uzluksiz hujjat raqami: `numbering.assign: post`.
 
 ### Metadata
 - `kind: constants` — konstantalar (bitta qatorli jadval, `default:`), maydonda `default_constant:`.
-- `kind: subsystem`, `kind: app` — interfeys bo'limlari, dastur sarlavhasi, bosh sahifa dashbordi.
+- `kind: subsystem`, `kind: app` — interfeys bölimlari, dastur sarlavhasi, boş sahifa daşbordi.
 - `optional: true` — ixtiyoriy matn maydoni.
-- `choice_filter` — havola tanlovini cheklash.
+- `choice_filter` — havola tanlovini çeklaş.
 - Yangi turlar storage/API/UI bilan: `task`, `processor`, ПВХ (`chart_of_characteristics`,
-  filtr va GIN indeks), ПВР + `calculation_register` (siqib chiqarish, Перерасчет),
-  `chart_of_accounts_mapping` (tarjima va jurnalga yozish).
-- `audit_trail` (noperiodik ma'lumot registri, `sys_audit_log`).
+  filtr va GIN indeks), ПВР + `calculation_register` (siqib çiqariş, Перерасчет),
+  `chart_of_accounts_mapping` (tarjima va jurnalga yoziş).
+- `audit_trail` (noperiodik maʼlumot registri, `sys_audit_log`).
 
 ### Xavfsizlik
-- RBAC: rollar (`roles/*.yaml`), foydalanuvchilar, ruxsat tekshiruvi; qator darajasi (RLS:
-  hujjat, ma'lumotnoma, registr, ma'lumot registri, buxgalteriya registri — hisob va
-  subkonto bo'yicha); maydonni yashirish (`hidden_fields`).
-- TOTP (ikki bosqichli kirish), OIDC/SSO (PKCE, guruh -> rol), login urinishlari cheklovi.
+- RBAC: rollar (`roles/*.yaml`), foydalanuvçilar, ruxsat tekşiruvi; qator darajasi (RLS:
+  hujjat, maʼlumotnoma, registr, maʼlumot registri, buxgalteriya registri — hisob va
+  subkonto böyiça); maydonni yaşiriş (`hidden_fields`).
+- TOTP (ikki bosqiçli kiriş), OIDC/SSO (PKCE, guruh -> rol), login urinişlari çeklovi.
 
-### Saqlash va migratsiya
-- Migratsiya: yangi obyekt jadvallari, mavjud jadvalga ustun qo'shish; buzuvchi rejim
-  (DROP, RETYPE; SQLite'da jadvalni qayta qurish) — faqat `allow_destructive`.
-- Saqlash formati tartibli raqam (yangiroq bazani eski dastur ochmaydi).
-- SQLite zaxira va tiklash (`-backup`, `-restore`, `-backup-keep`).
-- FK xatosi maydon va qiymatni nomlaydi (`bad_reference`); PostgreSQL ulanish puli;
+### Saqlaş va migratsiya
+- Migratsiya: yangi obyekt jadvallari, mavjud jadvalga ustun qöşiş; buzuvçi rejim
+  (DROP, RETYPE; SQLiteʼda jadvalni qayta quriş) — faqat `allow_destructive`.
+- Saqlaş formati tartibli raqam (yangiroq bazani eski dastur oçmaydi).
+- SQLite zaxira va tiklaş (`-backup`, `-restore`, `-backup-keep`).
+- FK xatosi maydon va qiymatni nomlaydi (`bad_reference`); PostgreSQL ulaniş puli;
   registr/ledger jadvallarida `recorder_id` indeksi.
 
 ### Interfeys
-- Menyu bo'limlari: yuqorida tablar, chapda yig'iladigan guruhlar, "Tizim" menyusi.
-- Dashbordda KPI kartochkalari (`view: total` so'rov hisobotida ham).
+- Menyu bölimlari: yuqorida tablar, çapda yiğiladigan guruhlar, "Tizim" menyusi.
+- Daşbordda KPI kartoçkalari (`view: total` sörov hisobotida ham).
 - Konstantalar sahifasi, hujjat havolasi raqami bilan, platforma versiyasi sarlavhada.
-- Konfigurator: rol dizayneri (RLS bilan), maydonlar muharriri, yangi turlar shablonlari.
+- Konfigurator: rol dizayneri (RLS bilan), maydonlar muharriri, yangi turlar şablonlari.
 - `irmoq-build -gui` — native WebView2 oynali `.exe`; mos kelmaydigan eski bazani
-  zaxiraga olib, yangi baza bilan boshlash taklifi.
-- `-version` bayrog'i: `irmoqapi`, `irmoq-build`, yig'ilgan dasturlar.
+  zaxiraga olib, yangi baza bilan boşlaş taklifi.
+- `-version` bayroği: `irmoqapi`, `irmoq-build`, yiğilgan dasturlar.
 
 ### Konfiguratsiyalar
-- `configs/savdo` — kichik savdo korxonasi uchun dastur (FIFO tannarx, qarzlar,
-  kassa/bank, ombor amallari, narxlar, bo'limlar), qarang `docs/savdo_plan.md`.
+- `configs/savdo` — kiçik savdo korxonasi uçun dastur (FIFO tannarx, qarzlar,
+  kassa/bank, ombor amallari, narxlar, bölimlar), qarang `docs/savdo_plan.md`.
 
 ## 0.1.0 (2026-09-27)
 
-Birinchi belgilangan holat: metadata (13 tur), PostgreSQL va SQLite, o'tkazish va bekor
-qilish, so'rov tili, HTTP/JSON API, veb-UI, Konfigurator, Launcher, `irmoq-build`, i18n.
+Birinçi belgilangan holat: metadata (13 tur), PostgreSQL va SQLite, ötkaziş va bekor
+qiliş, sörov tili, HTTP/JSON API, veb-UI, Konfigurator, Launcher, `irmoq-build`, i18n.
