@@ -17,12 +17,12 @@ func TestLoad_AppUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yuklash: %v", err)
 	}
-	if got := reg.UI(); got != (AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}) {
+	if got := reg.UI(); got != (AppUIDef{Theme: "daftar", FormActions: "panel", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}) {
 		t.Errorf("standart ui = %+v", got)
 	}
 
 	// app.yaml umuman yo'q - baribir standart.
-	if got := (&SchemaRegistry{}).UI(); got.Theme != "default" || got.FormActions != "bottom" {
+	if got := (&SchemaRegistry{}).UI(); got.Theme != "daftar" || got.FormActions != "panel" {
 		t.Errorf("app.yaml'siz ui = %+v", got)
 	}
 
@@ -43,7 +43,7 @@ func TestLoad_AppUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yuklash: %v", err)
 	}
-	if got := reg.UI(); got.Theme != "default" || got.FormActions != "top" {
+	if got := reg.UI(); got.Theme != "daftar" || got.FormActions != "top" {
 		t.Errorf("faqat form_actions: %+v", got)
 	}
 
@@ -62,7 +62,7 @@ func TestLoad_AppUI(t *testing.T) {
 		if err != nil {
 			t.Fatalf("nav_style %s: %v", ns, err)
 		}
-		if got := reg.UI(); got.NavStyle != ns || got.Theme != "default" {
+		if got := reg.UI(); got.NavStyle != ns || got.Theme != "daftar" {
 			t.Errorf("nav_style %s: %+v", ns, got)
 		}
 	}

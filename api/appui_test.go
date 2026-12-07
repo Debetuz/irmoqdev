@@ -13,7 +13,7 @@ func TestSQLite_MetadataUI(t *testing.T) {
 	ts := testServerSQLiteSavdo(t)
 	_, b := rbacCall(t, "GET", ts.URL+"/api/v1/metadata", "", nil)
 	ui, _ := b["ui"].(map[string]any)
-	if ui == nil || ui["theme"] != "default" || ui["form_actions"] != "bottom" {
+	if ui == nil || ui["theme"] != "daftar" || ui["form_actions"] != "panel" {
 		t.Fatalf("standart ui = %v", b["ui"])
 	}
 	if th, _ := ui["themes"].([]any); len(th) != len(metadata.AppThemes) {

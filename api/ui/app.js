@@ -201,7 +201,7 @@ function setupTheme() {
 // Rang sxemasi va hujjat tugmalari joyi (2026-12-06): app.yaml `ui:` standarti -> administrator
 // (settings/shared/ui/*) -> foydalanuvchi (settings/user/ui/*). Natija brauzerda keshlanadi (irmoq_scheme)
 // va sahifa ochilishi bilan qo'llanadi - ranglar "sakramaydi". Yorug'/qorong'i rejim (data-theme) alohida.
-const uiPrefs = { theme: "default", form_actions: "bottom", density: "normal", number: { group: "", decimal: "", zeros: "hide" }, shared: {}, user: {} };
+const uiPrefs = { theme: "daftar", form_actions: "panel", density: "normal", number: { group: "", decimal: "", zeros: "hide" }, shared: {}, user: {} };
 function applyScheme(name) {
   if (!name || name === "default") document.documentElement.removeAttribute("data-scheme");
   else document.documentElement.dataset.scheme = name;
@@ -211,12 +211,12 @@ function applyDensity(name) {
   if (name === "compact") document.documentElement.dataset.density = "compact";
   else document.documentElement.removeAttribute("data-density");
 }
-try { applyScheme(localStorage.getItem("irmoq_scheme") || ""); applyDensity(localStorage.getItem("irmoq_density") || ""); } catch (err) { /* private rejim */ }
+try { applyScheme(localStorage.getItem("irmoq_scheme") || "daftar"); applyDensity(localStorage.getItem("irmoq_density") || ""); } catch (err) { /* private rejim */ }
 function effectiveUI() {
   const ui = (state.meta && state.meta.ui) || {};
   const pick = (key, list, def) => [uiPrefs.user[key], uiPrefs.shared[key], ui[key]].find((v) => v && (list || []).includes(v)) || def;
-  uiPrefs.theme = pick("theme", ui.themes, "default");
-  uiPrefs.form_actions = pick("form_actions", ui.form_actions_values, "bottom");
+  uiPrefs.theme = pick("theme", ui.themes, "daftar");
+  uiPrefs.form_actions = pick("form_actions", ui.form_actions_values, "panel");
   uiPrefs.density = pick("density", ui.densities, "normal");
   // Sonlar ko'rinishi (2026-12-07): bo'sh group/decimal - interfeys tilining namunasi.
   uiPrefs.number = {
@@ -1552,7 +1552,7 @@ function formGroupsInline(fields, form, inputOf) {
 function table(columns, rows, opts = {}) {
   if (!rows.length) return h("p", { class: "muted empty" }, opts.empty || t("common.no_records_yet"));
   const head = h("tr", null, columns.map((c) => {
-    if (!(opts.sort && c.sortKey)) return h("th", { class: c.num ? "num" : null }, c.label);
+    if (!(opts.sort && c.sortKey)) return h("th", { class: [c.num ? "num" : "", c.cls || ""].join(" ").trim() || null }, c.label);
     const on = opts.sort.cur && opts.sort.cur.field === c.sortKey;
     const th = h("th", { class: (c.num ? "num " : "") + "sortable" + (on ? " sorted" : ""), title: t("list.sort_hint") },
       c.label, h("span", { class: "sort-mark" }, on ? (opts.sort.cur.dir === "asc" ? " ↑" : " ↓") : " ↕"));
@@ -1566,10 +1566,18 @@ function table(columns, rows, opts = {}) {
     const rowCls = fmtHit.filter((x) => !x.field).map((x) => "lf-" + x.style);
     const cellCls = (c) => fmtHit.filter((x) => x.field && x.field === c.key).map((x) => "lf-" + x.style).join(" ");
     const tr = h("tr", { class: [cls, ...rowCls].join(" ").trim() || null },
-      columns.map((c) => h("td", { class: [c.num ? "num" : "", cellCls(c)].join(" ").trim() || null }, c.value(r))));
+      columns.map((c) => h("td", { class: [c.num ? "num" : "", c.cls || "", cellCls(c)].join(" ").trim() || null }, c.value(r))));
     if (opts.onClick) {
       tr.addEventListener("click", (ev) => {
         if (!ev.target.closest("a, input, label, button")) opts.onClick(r, tr);
+      });
+    }
+    // Qator amallari menyusi (2026-12-08): o'ng tugma.
+    if (opts.onContext) {
+      tr.addEventListener("contextmenu", (ev) => {
+        if (ev.target.closest("a, input, button")) return;
+        ev.preventDefault();
+        opts.onContext(r, ev.clientX, ev.clientY);
       });
     }
     // B79: yon panel yoqilganda bitta bosish - tanlash, ikki marta - ochish.
@@ -1585,7 +1593,7 @@ function table(columns, rows, opts = {}) {
   if (columns.some((c) => c.total)) {
     const li = columns.findIndex((c) => !c.total && c.label);
     foot = h("tfoot", null, h("tr", { class: "sec-total" },
-      columns.map((c, i) => h("td", { class: c.num ? "num" : null }, c.total ? c.total(rows) : i === li ? opts.footLabel || t("common.total") : ""))));
+      columns.map((c, i) => h("td", { class: [c.num ? "num" : "", c.cls || ""].join(" ").trim() || null }, c.total ? c.total(rows) : i === li ? opts.footLabel || t("common.total") : ""))));
   }
   return h("div", { class: "table-wrap" }, h("table", { class: "grid" }, h("thead", null, head), h("tbody", null, body), foot));
 }
@@ -1638,9 +1646,42 @@ function statusIcon(posted, deleted) {
   return h("span", { class: "st-icon " + cls, title, "aria-label": title }, ch);
 }
 
+// statusBadge - holat yozuvi belgi bilan (2026-12-08): rang bilan birga ✓ / ○ / ✕ - rangsiz ham o'qiladi.
 function statusBadge(posted, deleted) {
-  if (deleted) return h("span", { class: "badge del" }, t("status.marked_deleted"));
-  return h("span", { class: "badge " + (posted ? "ok" : "draft") }, posted ? t("status.posted") : t("status.draft"));
+  const [cls, ic, txt] = deleted ? ["del", "✕", t("status.marked_deleted")]
+    : posted ? ["ok", "✓", t("status.posted")] : ["draft", "○", t("status.draft")];
+  return h("span", { class: "badge " + cls }, h("span", { class: "badge-ic", "aria-hidden": "true" }, ic), txt);
+}
+
+// rowMenu - qator amallari menyusi (2026-12-08): "⋯" tugmasi yoki o'ng tugma. items: [{label, onClick, danger}]
+// yoki "-" (ajratgich). Bitta menyu: tashqarini bosish, Esc, aylantirish yoki sahifa almashishi yopadi.
+let openRowMenu = null;
+function closeRowMenu() { if (openRowMenu) { openRowMenu(); openRowMenu = null; } }
+function rowMenu(x, y, items) {
+  closeRowMenu();
+  const menu = h("div", { class: "row-menu", role: "menu" }, items.map((it) => it === "-" ? h("hr") :
+    h("button", { type: "button", role: "menuitem", class: it.danger ? "danger" : null, onclick: () => { closeRowMenu(); it.onClick(); } }, it.label)));
+  document.body.append(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + "px";
+  menu.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + "px";
+  const onDown = (e) => { if (!menu.contains(e.target)) closeRowMenu(); };
+  const onKey = (e) => {
+    if (e.key === "Escape") { closeRowMenu(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const bs = [...menu.querySelectorAll("button")];
+    const i = bs.indexOf(document.activeElement);
+    bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length].focus();
+  };
+  setTimeout(() => { document.addEventListener("mousedown", onDown); document.addEventListener("keydown", onKey); addEventListener("scroll", closeRowMenu, true); addEventListener("hashchange", closeRowMenu); });
+  openRowMenu = () => {
+    menu.remove();
+    document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey);
+    removeEventListener("scroll", closeRowMenu, true); removeEventListener("hashchange", closeRowMenu);
+  };
+  const first = menu.querySelector("button");
+  if (first) first.focus();
 }
 
 // O'chirish belgisi (2026-09-18) — ro'yxatlar standart holda belgilanganlarni
@@ -3213,9 +3254,14 @@ async function documentList(name) {
     tr.classList.add("selected");
     panel.show(r);
   };
+  // Qator amallari (2026-12-08): o'ngda qotirilgan "⋯" ustuni va o'ng tugma - bir xil menyu.
+  tcols.push({ cls: "row-act", label: "", value: (r) => h("button", {
+    type: "button", class: "row-act-btn", title: t("doc.row_actions"), "aria-label": t("doc.row_actions"), "aria-haspopup": "menu",
+    onclick: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); docRowMenu(doc, name, r, b.right - 220, b.bottom + 4); },
+  }, "⋯") });
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
-      table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: t("doc.empty_hint"), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
+      table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, onContext: (r, x, y) => docRowMenu(doc, name, r, x, y), onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: t("doc.empty_hint"), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
     pagerEl(pkey, all));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
@@ -4722,6 +4768,47 @@ async function documentEffects(doc, id) {
   return h("section", { class: "card" }, h("h2", null, t("doc.effects")), parts);
 }
 
+// copyDocument - nusxa olish (2026-12-01, 1C "Скопировать"): yangi hujjat shu sarlavha va qatorlar bilan -
+// raqamsiz, o'tkazilmagan; foydalanuvchi tekshirib saqlaydi. Tizim maydonlari ko'chirilmaydi.
+function copyDocument(doc, name, data) {
+  const known = new Set(doc.header.map((f) => f.name));
+  const header = Object.fromEntries(Object.entries(data.header).filter(([k]) => known.has(k)));
+  const sections = {};
+  for (const sec of doc.sections) {
+    const cols = new Set(sec.fields.map((f) => f.name));
+    sections[sec.name] = ((data.sections && data.sections[sec.name]) || []).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => cols.has(k))));
+  }
+  state.prefill = { doc: name, header, sections };
+  go(`document/${name}/new`, true);
+}
+
+// docRowMenu - hujjatlar ro'yxatidagi qator amallari (2026-12-08): ochish, o'tkazish yoki bekor qilish, nusxa,
+// bosma shakllar, tarix, o'chirish belgisi. Yozish huquqi yo'q bo'lsa - faqat ko'rish amallari; server baribir
+// ruxsatni tekshiradi.
+function docRowMenu(doc, name, r, x, y) {
+  const base = `/api/v1/documents/${enc(name)}/${enc(r.id)}`;
+  const run = (fn, okText) => async () => {
+    try { await fn(); if (okText) toast(okText); render(); } catch (err) { if (!err.cancelled) toast(err.message, "err"); }
+  };
+  const items = [{ label: t("view.open"), onClick: () => go(`document/${name}/${r.id}`) }];
+  if (doc.can_write !== false && !r.deleted) {
+    items.push(r.posted
+      ? { label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) }
+      : { label: t("doc.post_action"), onClick: run(() => postDocument(name, r.id), t("doc.posted_toast")) });
+    items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
+  }
+  for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
+    items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
+  }
+  items.push({ label: t("history.title"), onClick: () => historyButton("document", name, r.id).click() });
+  if (doc.can_write !== false) {
+    items.push("-", r.deleted
+      ? { label: t("deletion.unmark"), onClick: run(() => api("POST", base + "/deletion-mark", { deleted: false }), t("deletion.unmarked_toast")) }
+      : { label: t("deletion.mark"), danger: true, onClick: () => { if (window.confirm(r.posted ? t("doc.confirm_mark_posted") : t("doc.confirm_mark"))) run(() => api("POST", base + "/deletion-mark", { deleted: true }), t("deletion.marked_toast"))(); } });
+  }
+  rowMenu(x, y, items);
+}
+
 async function documentForm(name, id) {
   const doc = metaOf("documents", name);
   const allFields = [...doc.header, ...doc.sections.flatMap((s) => s.fields)];
@@ -4901,20 +4988,7 @@ async function documentForm(name, id) {
 
   // Nusxa olish (2026-12-01, 1C "Скопировать"): yangi hujjat shu sarlavha va qatorlar bilan — raqamsiz,
   // o'tkazilmagan; foydalanuvchi tekshirib saqlaydi. Tizim maydonlari ko'chirilmaydi.
-  const copyBtn = id ? h("button", {
-    type: "button", class: "btn",
-    onclick: () => {
-      const known = new Set(doc.header.map((f) => f.name));
-      const header = Object.fromEntries(Object.entries(data.header).filter(([k]) => known.has(k)));
-      const sections = {};
-      for (const sec of doc.sections) {
-        const cols = new Set(sec.fields.map((f) => f.name));
-        sections[sec.name] = ((data.sections && data.sections[sec.name]) || []).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => cols.has(k))));
-      }
-      state.prefill = { doc: name, header, sections };
-      go(`document/${name}/new`, true);
-    },
-  }, t("doc.copy")) : null;
+  const copyBtn = id ? h("button", { type: "button", class: "btn", onclick: () => copyDocument(doc, name, data) }, t("doc.copy")) : null;
 
   let actions;
   if (deleted) {
@@ -5021,41 +5095,72 @@ async function documentForm(name, id) {
   const approvalEl = id && doc.approval ? approvalBox(doc, name, id, posted || deleted) : null;
 
   const effects = posted ? await documentEffects(doc, id) : null;
-  // Tugmalar paneli joyi (2026-12-06, app.yaml `ui.form_actions`): bottom - pastda, top - tepada, both - ikkalasida.
-  const actionsBar = h("div", { class: "actions-bar card" }, actions);
+  // Tugmalar paneli joyi (2026-12-06, app.yaml `ui.form_actions`): panel - o'ngdagi qotirilgan panel (2026-12-08,
+  // standart: holat, bosqich, kelişuv, amallar, so'nggi tarix), bottom - pastda, top - tepada, both - ikkalasida.
   const fa = uiPrefs.form_actions;
+  const panel = fa === "panel";
+  const head = pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
+    id && !panel ? statusBadge(posted, deleted) : null,
+    id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title }))) : null,
+    // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
+    id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => h("button", { type: "button", class: "btn", onclick: () =>
+      downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`).catch((err) => toast(err.message, "err")) },
+      t("doc.print_excel", { title: pf.title }))) : null,
+    basedOnButtons,
+    copyBtn,
+    id ? attachmentsButton("documents", name, id) : null,
+    id && !panel ? historyButton("document", name, id) : null,
+    h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list")));
+  const notice = deleted
+    ? h("div", { class: "alert info" }, t("doc.marked_notice"))
+    : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null;
+  const dateBar = h("div", { class: "card doc-date-bar" },
+    data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
+    h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
+    locked ? null : mode);
+  const body = [
+    formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)),
+    editors.map((e) => e.el),
+    formHTMLBlocks("documents", name, id, doc.form),
+  ];
+  if (panel) {
+    const aside = h("aside", { class: "card doc-aside", "aria-label": t("doc.panel_title") },
+      id ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted)) : null,
+      stageEl,
+      approvalEl,
+      h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),
+      id ? docAsideHistory(name, id) : null);
+    return h("div", { class: locked ? "doc-locked" : null },
+      head, slot, notice,
+      onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
+      h("div", { class: "doc-layout" }, h("div", { class: "doc-main" }, dateBar, body, effects), aside));
+  }
+  const actionsBar = h("div", { class: "actions-bar card" }, actions);
   if (fa === "top") actionsBar.classList.add("top-actions");
   const topBar = fa === "top" ? actionsBar : fa === "both" ? mirrorBar(actionsBar) : null;
-  return h("div", null,
-    pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
-      id ? statusBadge(posted, deleted) : null,
-      id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title }))) : null,
-      // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
-      id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => h("button", { type: "button", class: "btn", onclick: () =>
-        downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`).catch((err) => toast(err.message, "err")) },
-        t("doc.print_excel", { title: pf.title }))) : null,
-      basedOnButtons,
-      copyBtn,
-      id ? attachmentsButton("documents", name, id) : null,
-      id ? historyButton("document", name, id) : null,
-      h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))),
-    slot,
-    deleted
-      ? h("div", { class: "alert info" }, t("doc.marked_notice"))
-      : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null,
+  return h("div", { class: locked ? "doc-locked" : null },
+    head, slot, notice,
     onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
     topBar,
     stageEl,
     approvalEl,
-    h("div", { class: "card doc-date-bar" },
-      data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
-      h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
-      locked ? null : mode),
-    formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)),
-    editors.map((e) => e.el),
-    formHTMLBlocks("documents", name, id, doc.form),
+    dateBar,
+    body,
     fa === "top" ? null : actionsBar,
     effects);
+}
+
+// docAsideHistory - hujjat panelidagi so'nggi 3 ta voqea (2026-12-08); to'liq tarix - "История" oynasida.
+function docAsideHistory(name, id) {
+  const list = h("div", { class: "doc-aside-hist" }, h("span", { class: "muted" }, t("common.loading")));
+  api("GET", `/api/v1/history/document/${enc(name)}/${enc(id)}`).then((evs) => {
+    const last = (evs || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 3);
+    list.replaceChildren(...(last.length
+      ? last.map((e) => h("div", null, t("history." + e.action), h("span", { class: "muted" }, localTime(e.at) + " · " + (e.user || "—"))))
+      : [h("span", { class: "muted" }, t("history.empty"))]));
+  }, () => list.replaceChildren(h("span", { class: "muted" }, "—")));
+  return h("div", null, h("h4", null, t("history.title")), list,
+    h("button", { type: "button", class: "btn", style: "margin-top:6px", onclick: () => historyButton("document", name, id).click() }, t("doc.history_all")));
 }
 
 async function registerView(name) {
@@ -7103,6 +7208,7 @@ function appearanceLink() {
 
 // Swatch ranglari - style.css dagi sxemalar bilan bir xil (ko'rsatish uchun).
 const SCHEME_SWATCH = {
+  "daftar": ["#1d5fb8", "#1f2833", "#fff2b8"],
   "default": ["#4f46e5", "#ffffff", "#f4f6fb"],
   "1c-taxi": ["#fbd33a", "#fdf3c8", "#efefef"],
   "emerald": ["#059669", "#ffffff", "#f6fbf8"],
@@ -7118,7 +7224,7 @@ function showAppearance() {
   const me = state.meta.me || {};
   const ui = state.meta.ui || {};
   const themes = ui.themes || ["default"];
-  const positions = ui.form_actions_values || ["bottom", "top", "both"];
+  const positions = ui.form_actions_values || ["panel", "bottom", "top", "both"];
   let layer = "user";
   const before = uiPrefs.theme;
   const beforeDensity = uiPrefs.density;
@@ -7143,7 +7249,7 @@ function showAppearance() {
   // Oldindan ko'rish: shu qatlam tanlovi bo'lmasa - quyi qatlamdan keladigan qiymat.
   const preview = () => {
     const base = layer === "user" ? (uiPrefs.shared.theme || ui.theme) : ui.theme;
-    applyScheme(draft.theme || base || "default");
+    applyScheme(draft.theme || base || "daftar");
     const dbase = layer === "user" ? (uiPrefs.shared.density || ui.density) : ui.density;
     applyDensity(draft.density || dbase || "normal");
   };

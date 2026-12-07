@@ -4832,3 +4832,22 @@ yuklaş ekranining özi - konfiguratsiya işi (Savdo/Bulut, işlov sifatida). Ib
 - **Ataylab qilinmagan:** bank köçirmasi ekranining özi (konfiguratsiyada), `internal/bankimport` va
   `/api/v1/import/bank-statement` hamon yadroda (Ibrohim qarori kutilmoqda: konfiguratsiyaga köçiriş yoki qoldiriş),
   natija jadvalini fon işida bajariş, faylni ikkinçi marta yuborişsiz bajariş (hozir "Выполнить" faylni qayta yuboradi).
+
+## UI: "Daftar" sxemasi va hujjat kartoçkasi paneli - А + Б variantlar (2026-12-08)
+
+Ibrohim 6 ta manbani (Habr "16 qoida", Tilda dizayn-tizim kursi, vc.ru EDO UX va II uçun dizayn-tizimlar, Storybook 11,
+extract-taste) tahlil qildirib, 3 ta variant (А Daftar, Б Reestr + kartoçka, В Klaviatura va SI) maketini kördi va
+"А va Б aralaşmasini IRMOQ'ga qöş" dedi. Qarorlar (savolsiz, standart sifatida): `ui.theme` standarti `daftar`,
+`ui.form_actions` standarti `panel` - administrator yoki foydalanuvçi "Внешний вид"da avvalgisini (Индиго, pastda)
+tanlay oladi, aniq tanlov qilganlarga taʼsir qilmaydi.
+- `daftar`: `style.css` oxiri - tokenlar (radius 4px, soya yöq, `--row-sel` sariq, yorugʼ yuqori panel), qorongʼi
+  variant; tanlangan qator va menyu bandi sariq.
+- Kartoçka paneli (`documentForm`, `panel` rejimi): `aside.doc-aside` - holat, bosqiç (`stageEl`), kelişuv
+  (`approvalEl`), amallar (`actions` massivi, vertikal), `docAsideHistory` (söngi 3 voqea + "Вся история").
+  Tor ekranda (<1100px) panel tepada. Boşqa rejimlar (bottom/top/both) avvalgidek.
+- Röyxat: `docRowMenu` (`rowMenu` - bitta menyu, Esc, tashqariga bosiş, aylantiriş yopadi, ↑↓), `table()` `onContext`
+  va ustun `cls`; "⋯" ustuni `row-act` (öngda sticky). Amallar `doc.can_write` böyiça, server baribir tekşiradi.
+- `statusBadge` belgi bilan, `.doc-locked` - ötkazilgan/belgilangan hujjat maydonlari matn körinişida.
+- Ataylab qilinmagan: Б'dagi qoralama uçun alohida "Просмотр/Редактирование" rejimi (1C odati - qoralama darhol
+  tahrirlanadi; ötkazilgan hujjat allaqaçon faqat öqiş), filtrning ikkinçi darajasi (ustun filtrlari), uzun matnni
+  qatorda oçiş, В varianti (buyruqlar oynasi, master-detail, SI paneli) - keyingi bosqiç.

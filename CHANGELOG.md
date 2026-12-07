@@ -5,6 +5,19 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- "Daftar" rang sxemasi - endi standart: soyasiz, ingiçka çiziqlar, radius 4px, bitta urğu rangi, sariq tanlangan
+  qator. Avvalgi körinish "Внешний вид"da "Индиго" sifatida qoldi.
+- Hujjat kartoçkasida öng panel (`ui.form_actions: panel`, endi standart): holat, bosqiç, kelişuv, amallar va
+  söngi 3 ta voqea doim körinadi; tor ekranda panel formaning tepasiga tuşadi. Avvalgi joylar (pastda, tepada,
+  ikkalasida) "Внешний вид"da tanlanadi.
+- Hujjatlar röyxatida qator amallari: öngda qotirilgan "⋯" ustuni va öng tugma - oçiş, ötkaziş yoki bekor qiliş,
+  nusxa, bosma şakllar, tarix, öçirişga belgilaş (yoziş huquqi böyiça).
+- Holat yozuvida belgi (✓ / ○ / ✕) - holat rangsiz ham öqiladi. Ötkazilgan yoki belgilangan hujjatning maydonlari
+  oddiy matn bölib körinadi (tahrirlanadigan forma bilan adaştirilmaydi).
+
 ## 0.27.0 (2026-12-08)
 
 Yangi:

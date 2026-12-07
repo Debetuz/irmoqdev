@@ -1074,3 +1074,86 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .res-st-error { color: var(--danger, #b91c1c); font-weight: 600; }
 .res-grid tr.res-error td { color: var(--muted); }
 .res-grid td:first-child { width: 1.6em; }
+
+/* ===== "Daftar" rang sxemasi (2026-12-08, standart) =====
+   Qat'iy hisob daftari: soya yo'q, kartochka - ingichka chiziqli blok (radius 4px), bitta urg'u rangi faqat
+   bosiladigan elementlar uchun, tanlangan qator va menyu bandi - sariq (1C odati). */
+:root[data-scheme="daftar"] {
+  --bg: #f3f4f6; --panel: #ffffff; --text: #1d2127; --muted: #5d6570; --border: #dde1e6; --hover: #f1f3f6;
+  --accent: #1d5fb8; --accent-text: #ffffff; --accent-soft: #e7effa; --info-bg: #e7effa; --info-text: #174a8f;
+  --row-sel: #fff2b8;
+  --chrome: #ffffff; --chrome-2: #ffffff; --chrome-text: #1d2127; --chrome-muted: #5d6570; --chrome-accent: #1d5fb8;
+  --sidebar-bg: #ffffff; --sidebar-text: #1d2127; --sidebar-muted: #5d6570; --sidebar-border: #dde1e6;
+  --sidebar-hover: #f1f3f6; --sidebar-accent: #1d2127; --sidebar-accent-soft: #fff2b8;
+  --radius: 4px; --shadow-sm: none; --shadow: 0 6px 20px rgba(15, 23, 42, .14);
+}
+:root[data-scheme="daftar"][data-theme="dark"] {
+  --bg: #14171b; --panel: #1b1f25; --text: #e5e8ec; --muted: #99a2ad; --border: #2b3139; --hover: #222831;
+  --accent: #6fa2ee; --accent-text: #0c1420; --accent-soft: rgba(111, 162, 238, .15); --info-bg: rgba(111, 162, 238, .14); --info-text: #b5d0fa;
+  --row-sel: #3a3418;
+  --chrome: #1b1f25; --chrome-2: #1b1f25; --chrome-text: #e5e8ec; --chrome-muted: #99a2ad; --chrome-accent: #6fa2ee;
+  --sidebar-bg: #171b20; --sidebar-text: #e5e8ec; --sidebar-muted: #99a2ad; --sidebar-border: #2b3139;
+  --sidebar-hover: #222831; --sidebar-accent: #ffe48a; --sidebar-accent-soft: #3a3418;
+  --radius: 4px; --shadow-sm: none; --shadow: 0 8px 24px rgba(0, 0, 0, .45);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-scheme="daftar"]:not([data-theme="light"]) {
+    --bg: #14171b; --panel: #1b1f25; --text: #e5e8ec; --muted: #99a2ad; --border: #2b3139; --hover: #222831;
+    --accent: #6fa2ee; --accent-text: #0c1420; --accent-soft: rgba(111, 162, 238, .15); --info-bg: rgba(111, 162, 238, .14); --info-text: #b5d0fa;
+    --row-sel: #3a3418;
+    --chrome: #1b1f25; --chrome-2: #1b1f25; --chrome-text: #e5e8ec; --chrome-muted: #99a2ad; --chrome-accent: #6fa2ee;
+    --sidebar-bg: #171b20; --sidebar-text: #e5e8ec; --sidebar-muted: #99a2ad; --sidebar-border: #2b3139;
+    --sidebar-hover: #222831; --sidebar-accent: #ffe48a; --sidebar-accent-soft: #3a3418;
+    --radius: 4px; --shadow-sm: none; --shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  }
+}
+:root[data-scheme="daftar"] .grid tr.selected td { background: var(--row-sel); }
+:root[data-scheme="daftar"] .grid tr.clickable:hover td { background: color-mix(in srgb, var(--row-sel) 45%, transparent); }
+:root[data-scheme="daftar"] .grid th { text-transform: none; letter-spacing: 0; font-size: 12px; }
+:root[data-scheme="daftar"] .btn, :root[data-scheme="daftar"] input, :root[data-scheme="daftar"] select, :root[data-scheme="daftar"] textarea { border-radius: 4px; }
+:root[data-scheme="daftar"] .btn.primary { box-shadow: none; }
+:root[data-scheme="daftar"] .badge { border-radius: 4px; }
+
+/* Holat belgisi (2026-12-08): rang bilan birga belgi - holat rangsiz ham o'qiladi. */
+.badge-ic { display: inline-block; margin-right: 4px; font-weight: 700; }
+
+/* Hujjat kartochkasi, o'ng panel (2026-12-08, `ui.form_actions: panel`): holat, bosqich, kelişuv, amallar va
+   so'nggi tarix doim ko'rinadi. Tor ekranda panel formaning tepasiga tushadi. */
+.doc-layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 16px; align-items: start; }
+.doc-layout > .doc-main { min-width: 0; }
+.doc-aside { position: sticky; top: 64px; display: grid; gap: 14px; padding: 14px; max-height: calc(100vh - 80px); overflow-y: auto; }
+.doc-aside h4 { margin: 0 0 6px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.doc-aside .card { border: 0; box-shadow: none; padding: 0; margin: 0; background: transparent; }
+.doc-aside .stage-bar { flex-direction: column; align-items: stretch; gap: 6px; }
+.doc-aside .stage-bar select { width: 100%; }
+.doc-aside .approval-card .approval-head .btn:first-of-type { margin-left: 0; }
+.doc-aside .table-wrap { max-width: 100%; }
+.doc-aside-actions { display: grid; gap: 6px; }
+.doc-aside-actions .btn { width: 100%; justify-content: center; text-align: center; }
+.doc-aside-actions .spacer { display: none; }
+.doc-aside-hist { display: grid; gap: 6px; font-size: 12px; }
+.doc-aside-hist .muted { display: block; }
+@media (max-width: 1100px) {
+  .doc-layout { grid-template-columns: minmax(0, 1fr); }
+  .doc-aside { position: static; max-height: none; order: -1; }
+  .doc-aside-actions { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+}
+
+/* O'tkazilgan yoki o'chirishga belgilangan hujjat (2026-12-08): faqat o'qish - maydonlar matn bo'lib ko'rinadi,
+   tahrirlanadigan forma bilan adashtirilmaydi. */
+.doc-locked .form-grid input:disabled, .doc-locked .form-grid select:disabled, .doc-locked .form-grid textarea:disabled,
+.doc-locked .grid.edit input:disabled, .doc-locked .grid.edit select:disabled, .doc-locked .doc-date-bar input:disabled {
+  border-color: transparent; background: transparent; box-shadow: none; padding-left: 0; color: var(--text); -webkit-text-fill-color: var(--text);
+}
+.doc-locked .form-grid select:disabled, .doc-locked .grid.edit select:disabled { appearance: none; }
+.doc-locked .ref-field .ref-open, .doc-locked .ref-field .ref-create { display: none; }
+
+/* Ro'yxat qatori amallari (2026-12-08): "⋯" ustuni (o'ngda qotirilgan) va o'ng tugma menyusi. */
+.grid td.row-act, .grid th.row-act { position: sticky; right: 0; width: 36px; text-align: center; background: var(--panel); padding-left: 4px; padding-right: 4px; }
+.row-act-btn { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 16px; line-height: 1; padding: 2px 8px; border-radius: 4px; }
+.row-act-btn:hover, .row-act-btn:focus-visible { background: var(--hover); color: var(--text); }
+.row-menu { position: fixed; z-index: 120; min-width: 220px; background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px; }
+.row-menu button { display: flex; width: 100%; align-items: center; gap: 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+.row-menu button:hover, .row-menu button:focus-visible { background: var(--hover); outline: none; }
+.row-menu button.danger { color: var(--danger); }
+.row-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }

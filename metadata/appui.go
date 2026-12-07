@@ -7,8 +7,8 @@ import (
 // Interfeys sozlamalari (2026-12-06): `kind: app` da
 //
 //	ui:
-//	  theme: emerald         # rang sxemasi; bo'sh - default
-//	  form_actions: both     # hujjat formasi tugmalari: top | bottom | both; bo'sh - bottom
+//	  theme: emerald         # rang sxemasi; bo'sh - daftar
+//	  form_actions: both     # hujjat formasi tugmalari: panel | top | bottom | both; bo'sh - panel
 //	  nav_style: popover     # menyu: sidebar (chap daraxt) | popover (1C "Меню функций"); bo'sh - sidebar
 //	  density: compact       # zichlik: normal | compact (13px, past qatorlar, kartochkasiz); bo'sh - normal
 //
@@ -16,10 +16,13 @@ import (
 // interfeysda boshqasini tanlashi mumkin. Yorug'/qorong'i rejim alohida (foydalanuvchi tanlovi).
 
 // AppThemes - tayyor rang sxemalari (api/ui/style.css dagi html[data-scheme] bloklari bilan bir xil).
-var AppThemes = []string{"default", "1c-taxi", "emerald", "graphite", "ocean"}
+// daftar (2026-12-08, standart) - qat'iy hisob dafturi: soyasiz, ingichka chiziqlar, bitta urg'u rangi,
+// sariq tanlangan qator; default - avvalgi "Индиго" sxemasi.
+var AppThemes = []string{"daftar", "default", "1c-taxi", "emerald", "graphite", "ocean"}
 
-// AppFormActions - hujjat formasi tugmalar paneli joylashuvi.
-var AppFormActions = []string{"bottom", "top", "both"}
+// AppFormActions - hujjat formasi tugmalar paneli joylashuvi. panel (2026-12-08, standart) - o'ngdagi qotirilgan
+// panel: holat, bosqich, kelişuv, amallar va so'nggi tarix doim ko'rinadi (tor ekranda formaning tepasida).
+var AppFormActions = []string{"panel", "bottom", "top", "both"}
 
 // AppNavStyles - bo'limlar menyusi (2026-12-07): sidebar - chap panelda joriy bo'lim daraxti; popover - 1C "Меню
 // функций" kabi: bo'lim bosilganda o'ngda bo'lim tarkibi bir necha ustunli keng panelda ochiladi.
@@ -61,7 +64,7 @@ type rawAppUI struct {
 
 // DefaultAppUI - `ui:` yo'q yoki app.yaml yo'q bo'lganda.
 func DefaultAppUI() AppUIDef {
-	return AppUIDef{Theme: "default", FormActions: "bottom", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}
+	return AppUIDef{Theme: "daftar", FormActions: "panel", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}
 }
 
 func oneOf(v string, list []string) bool {
