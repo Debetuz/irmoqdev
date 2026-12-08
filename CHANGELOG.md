@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.30.0 (tayyorlanmoqda, reliz qilinmagan)
+## 0.30.0 (2026-12-08)
 
 Yangi (Mijoz va analiz):
 - Sörov tilida oyna funksiyalari: `SUM/COUNT/MIN/MAX/AVG(x) OVER (PARTITION BY ... ORDER BY ...)`, `ROW_NUMBER()`,

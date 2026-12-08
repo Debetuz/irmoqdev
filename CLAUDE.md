@@ -4881,7 +4881,7 @@ avtonom rejimda ötmaydi, `git push origin HEAD:main` ni Ibrohim qiladi.
 - **Hali yöq:** Telegram'da ommaviy yuboriş (buyurtma 4: segment, tezlik, statistika - hozir telegram.send sikl
   bilan va outbox), posting skriptida telegram.send (faqat işlovlarda), SI so'rovlari kunlik çegarasi, webhook rejimi.
 
-## IRMOQ 0.30 "Mijoz va analiz" va BI-0 (2026-12-08, reliz qilinmagan)
+## IRMOQ 0.30 "Mijoz va analiz" va BI-0..BI-3 (2026-12-08, reliz 0.30.0 - moslik namunasi `savdo-1.3.0-irmoq-0.30.0.db`)
 
 Reja: `~/.claude/plans/irmoqdev/030/plan.md`, BI-0: `.../030/bi0.md`. Buyurtmalar 4-9 qurildi (ommaviy yuboriş,
 `print.pdf`, KPI/trend, dashbord davri va drill, ko'p qatorli diagramma, oyna funksiyalari), Ibrohimning 1C
