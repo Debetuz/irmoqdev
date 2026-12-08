@@ -21,6 +21,28 @@ IRMOQ устида қурилган савдо дастури:
 
 **Ишлатиш бўйича йўриқнома** (расм ва схемалар билан): [`docs/irmoq_yoriqnoma_2026-12-01_1412.html`](docs/irmoq_yoriqnoma_2026-12-01_1412.html) (файлни юклаб, браузерда очинг).
 
+## Тайёр дастурни 5 дақиқада йиғиш (Go ва C++ керак эмас)
+
+Windows'да репозиторий ичида:
+
+```bat
+new-app.cmd Hisob -Title "Хисоб-китоб"
+```
+
+Натижа: `apps\Hisob\Hisob.exe` (~50 МБ, ўз ойнаси билан) ва таҳрирлаш учун `apps\Hisob\config\`. Платформа GitHub
+релизидан ўзи юкланади. Савдо, буюртма, харид, касса ва банк, омбор, қарзлар, бошқарув ҳисоботлари ва бўлимли
+меню шаблонда бор. Ўзгартиргандан кейин: `build-app.cmd Hisob`.
+
+ИИ восита (opencode, Claude Code, Cursor ва ҳ.к., кичик модель билан ҳам) учун йўриқнома: [`docs/BUILD_APP.md`](docs/BUILD_APP.md).
+Унга шундай промт беринг:
+
+```text
+Clone https://github.com/Debetuz/irmoqdev and read docs/BUILD_APP.md. Follow it exactly: do not install
+Go or a C compiler. Make a program named Hisob titled "Хисоб-китоб" for <бизнес тавсифи>.
+Build it with new-app.cmd, change only what the template does not have, rebuild with build-app.cmd
+until READY, and tell me the path to the .exe.
+```
+
 **Ўз дастурингизни яратиш:** қадамлар ва тайёр промтлар - [`docs/qollanma_yangi_dastur.md`](docs/qollanma_yangi_dastur.md).
 
 ## Нолдан ёзиш ва IRMOQ билан: вақт ва токен

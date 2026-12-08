@@ -1,0 +1,113 @@
+# Build a Windows program with IRMOQ (instructions for AI agents)
+
+You were asked to make a business program (accounting, trade, cash and bank, warehouse, orders...) "based on
+IRMOQ". This file is all you need. **Do not read `CLAUDE.md`, `ROADMAP.md` or the Go code** - they are for
+developers of the platform itself, not for building a program on it.
+
+## The 5 rules
+
+1. **Do not install or use Go, gcc, MinGW, MSYS, Visual Studio, C/C++, Node or npm.** Do not run `go build`,
+   `go run` or `irmoq-build`. Do not edit any `.go` file. The platform is downloaded ready-made.
+2. A program = **configuration** (YAML files, sometimes Tengo scripts) + the **IRMOQ platform** (`irmoq.exe`).
+   Two commands do everything: `new-app.cmd` (create) and `build-app.cmd` (check and rebuild).
+3. Edit files only inside `apps\<Name>\config\`. Never change `configs\` (templates) or other folders.
+4. The finished `.exe` is about **50 MB**. If you got ~90 MB, you compiled the platform yourself (wrong path) -
+   go back to rule 1.
+5. After every change run `build-app.cmd <Name>` and fix every reported error until it prints `READY`.
+
+These commands are Windows commands (cmd or PowerShell). If you work in Linux or macOS, prepare the
+configuration and tell the user to run `build-app.cmd <Name>` on Windows.
+
+## Step 1. Create the program (1-3 minutes)
+
+From the repository root:
+
+```bat
+new-app.cmd Hisob -Title "Хисоб-китоб"
+```
+
+In PowerShell write `.\new-app.cmd ...`. `Hisob` is the file name (Latin letters), `-Title` is the name shown in
+the window (any language). The command:
+
+- copies the template configuration to `apps\Hisob\config\`;
+- downloads the IRMOQ platform from GitHub releases into `.irmoq\` (once; later builds take seconds);
+- checks the configuration, runs its tests and packs `apps\Hisob\Hisob.exe`.
+
+If it prints `READY: ...Hisob.exe (50 MB)`, the program is done and working.
+
+**Template `savdo`** (default; `-Template savdo`): trade and money program, already contains everything usually asked:
+
+| Asked for | Already in the template |
+|---|---|
+| sales, customer orders, reservation | `documents/customer_order.yaml`, `sale.yaml`, `customer_return.yaml` |
+| purchases, supplier orders | `documents/purchase.yaml`, `supplier_order.yaml` |
+| cash (money) and bank accounts, money in / out | `documents/cash_in.yaml`, `cash_out.yaml`, `cash_transfer.yaml`, catalog `cash_accounts` |
+| warehouse, stock, FIFO cost | `registers/stock.yaml`, `batches.yaml`, `modules/fifo.tengo` |
+| debts of customers and to suppliers | `registers/settlements.yaml`, report `debts` |
+| management reports: profit, margin, cash flow, VAT | `reports/` (profit by item/customer, cash flow by item, ...), home dashboard |
+| sidebar menu by sections | `subsystems/*.yaml` (Sales, Purchases, Cash and bank, Warehouse, Reports, Settings) |
+| users and roles | `roles/` |
+
+So for a typical request **step 1 is enough**. Change things only if the user asked for something the template
+does not have.
+
+## Step 2. Adjust the configuration (only what was asked)
+
+Open the closest existing file, copy it, change it. Rules for writing YAML and scripts (money is `decimal`,
+`movement_kind`, `reject(...)` and others): [`cmd/irmoqdemo/schema/AGENTS.md`](../cmd/irmoqdemo/schema/AGENTS.md).
+
+| What to change | Where (inside `apps\<Name>\config\`) |
+|---|---|
+| program name, vendor, logo, version | `app.yaml` |
+| menu sections and their contents | `subsystems/*.yaml` (`groups`, `items`); menu style `ui: nav_style: popover` in `app.yaml` |
+| lists: products, customers, cash accounts... | `catalogs/*.yaml` |
+| documents and what they write when posted | `documents/*.yaml` (`script_inline`) |
+| balances and turnovers | `registers/*.yaml` |
+| reports, home page | `reports/*.yaml`, `dashboards/*.yaml` |
+| users' rights | `roles/*.yaml` |
+| default values (company name, main warehouse) | `constants/*.yaml` |
+
+Names of objects and fields: English, Latin letters (`customer_order`, `price`). Texts users see: `synonyms`
+in four languages (`ru`, `uz-Cyrl`, `uz-Latn`, `en`).
+
+## Step 3. Check and rebuild
+
+```bat
+build-app.cmd Hisob
+```
+
+It prints configuration errors with the file name, runs tests from `tests/`, and packs the `.exe`. Fix and
+repeat until `READY`. If the program is running, close it first.
+
+## Step 4. Hand it over
+
+Tell the user:
+
+- the program: `apps\<Name>\<Name>.exe` - copy it anywhere and double-click; the database (`<Name>.db`) is
+  created next to it;
+- the first user they create becomes the administrator; the configuration can later be changed inside the
+  program: **Система -> Конфигуратор**;
+- backups are made automatically (`backups\` next to the database).
+
+## When something goes wrong
+
+| Message | What to do |
+|---|---|
+| "Go not found", "gcc", "C compiler", "CGO" | You left the path. Use only `new-app.cmd` / `build-app.cmd`. |
+| "running scripts is disabled" (ExecutionPolicy) | Run the `.cmd` files, not the `.ps1` files. |
+| "No suitable GitHub release and Go is not installed" | The template needs a newer platform than the latest release. Ask the user to install Go from https://go.dev/dl (a C compiler is NOT needed) and run the same command again: the script builds the platform itself. |
+| `XATO (sxema): - documents/x.yaml: ...` | A configuration error: open that file, fix the named line. |
+| test `FAIL` | A business rule test failed: read the message, fix the document script or the test. |
+| the program opens in the web browser, not in its own window | `irmoq-gui.exe` was not available; the program works the same. |
+| `... is running` | Close the program and build again. |
+
+## A prompt for users
+
+Give this to any AI coding tool (opencode, Claude Code, Cursor, Codex...), even with a small model:
+
+```text
+Clone https://github.com/Debetuz/irmoqdev and read docs/BUILD_APP.md. Follow it exactly: do not install
+Go or a C compiler. Make a program named <Name> titled "<title>" for <what the business does>.
+Build it with new-app.cmd, change only what the template does not have, rebuild with build-app.cmd
+until READY, and tell me the path to the .exe.
+```

@@ -1,5 +1,9 @@
 # AGENTS.md — IRMOQ
 
+> **Asked to BUILD A PROGRAM (accounting, trade, cash, warehouse...) on IRMOQ, not to change the platform?**
+> Stop here and follow [`docs/BUILD_APP.md`](docs/BUILD_APP.md) only. No Go, no C/C++ compiler, no `go build`:
+> `new-app.cmd <Name>` creates and builds the program (~50 MB .exe), `build-app.cmd <Name>` rebuilds it.
+
 This is the canonical, tool-agnostic instruction file for any AI coding
 agent working in this repository (Cursor, Google Antigravity/Gemini CLI,
 Codex, GitHub Copilot's coding agent, Devin, Windsurf, Aider, Claude Code,

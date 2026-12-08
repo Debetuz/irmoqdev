@@ -17,7 +17,7 @@ func TestLoad_AppUI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yuklash: %v", err)
 	}
-	if got := reg.UI(); got != (AppUIDef{Theme: "daftar", FormActions: "panel", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}) {
+	if got := reg.UI(); got != (AppUIDef{Theme: "daftar", FormActions: "panel", NumberZeros: "hide", NavStyle: "popover", Density: "normal"}) {
 		t.Errorf("standart ui = %+v", got)
 	}
 
@@ -73,7 +73,7 @@ func TestLoad_AppUI(t *testing.T) {
 		if err != nil {
 			t.Fatalf("density %s: %v", d, err)
 		}
-		if got := reg.UI(); got.Density != d || got.NavStyle != "sidebar" {
+		if got := reg.UI(); got.Density != d || got.NavStyle != "popover" {
 			t.Errorf("density %s: %+v", d, got)
 		}
 	}

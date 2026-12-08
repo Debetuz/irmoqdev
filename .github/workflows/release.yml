@@ -1,0 +1,75 @@
+name: release
+
+# Teg (v*) yuborilganda Windows'da irmoq.exe va irmoq-gui.exe yiğilib, GitHub Releases'ga qöyiladi
+# (2026-12-09). new-app.cmd / build-app.cmd platformani şu yerdan yuklaydi - foydalanuvçiga Go va C
+# kompilyatori kerak emas. Imzo (dasturni özidan yangilaş uçun .update.json) - faqat repozitoriy
+# sirida IRMOQ_SIGN_KEY_B64 (kalit faylining base64 matni) bo'lsa; aks holda arxiv imzosiz.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Mavjud teg (masalan v0.33.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: C kompilyator (irmoq-gui.exe uchun)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command gcc -ErrorAction SilentlyContinue)) { choco install mingw -y --no-progress }
+          gcc --version
+      - name: Imzolash kaliti (ixtiyoriy)
+        shell: pwsh
+        env:
+          KEY_B64: ${{ secrets.IRMOQ_SIGN_KEY_B64 }}
+        run: |
+          if ($env:KEY_B64) {
+            $p = Join-Path $env:RUNNER_TEMP "irmoq-sign.key"
+            [IO.File]::WriteAllBytes($p, [Convert]::FromBase64String($env:KEY_B64))
+            "IRMOQ_SIGN_KEY=$p" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else { Write-Host "Imzolash kaliti yo'q: arxiv imzosiz" }
+      - name: Yiğiş
+        shell: pwsh
+        run: |
+          $gcc = (Get-Command gcc).Source
+          $env:CC = $gcc
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Reliz matni (CHANGELOG bölimi)
+        shell: pwsh
+        run: |
+          $ver = $env:TAG.TrimStart("v")
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $out = @(); $on = $false
+          foreach ($l in $lines) {
+            if ($l -match '^## ') { if ($on) { break }; if ($l -match ('^## ' + [regex]::Escape($ver) + '\b')) { $on = $true; continue } }
+            if ($on) { $out += $l }
+          }
+          $out += ""
+          $out += "Dastur yasaş (Go va C++ kerak emas): new-app.cmd - docs/BUILD_APP.md"
+          $out -join "`n" | Out-File dist/notes.md -Encoding utf8
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: IRMOQ ${{ env.TAG }}
+          body_path: dist/notes.md
+          files: |
+            dist/irmoq-*-windows-amd64.zip
+            dist/irmoq-*-windows-amd64.zip.sha256
+            dist/irmoq-windows-amd64.zip

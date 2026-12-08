@@ -11,6 +11,19 @@ Yangi:
 - Tugma matni (sinonim): buyruqlar panelida (hujjat, ma'lumotnoma, jurnal) har tugma uçun öz matni 4 tilda - ✎ bosilsa
   til maydonlari oçiladi, jonli formada darrov körinadi. YAML `command_panel.titles: {<kalit>: {ru: ..., uz-Cyrl: ...}}`;
   kalit (nom) özgarmaydi, bo'ş qoldirilsa - obyekt sinonimi. Obyektning öz sinonimi (masalan hisobot nomi menyuda) tegilmaydi.
+- Dastur yasaş Go va C++siz (SI agentlar, kiçik modellar uçun ham): repozitoriy ildizida `new-app.cmd <Nom> [-Title ...]
+  [-Template savdo]` - şablon konfiguratsiyani `apps\<Nom>\config` ga nusxalaydi, platformani GitHub relizidan yuklaydi
+  (`.irmoq\` keşi; reliz eski bo'lsa va Go bor bo'lsa - manbadan özi yiğadi), tekşiradi, testlarni işlatadi va
+  `apps\<Nom>\<Nom>.exe` (~50 MB) qadoqlaydi; `build-app.cmd <Nom> [-Overlay ...]` - özgarişdan keyin qayta yiğiş.
+  SI uçun yöriqnoma `docs/BUILD_APP.md`; `AGENTS.md`, `CLAUDE.md` va README boşida unga körsatma.
+- `irmoq check -schema <papka> [-overlay ...]` - konfiguratsiyani Go'siz tekşiriş (xatolar fayl nomi bilan, kod 1).
+- GitHub Actions `release` workflow'i: `v*` teg yuborilganda Windows'da `irmoq.exe` va `irmoq-gui.exe` yiğilib Releases'ga
+  qöyiladi (doimiy nomli `irmoq-windows-amd64.zip` ham); imzo - `IRMOQ_SIGN_KEY_B64` siri bo'lsa.
+- Menyuning standart körinişi endi `popover` (bölim bosilsa öngda bölim tarkibi ustunlarda); avvalgisi - `ui: nav_style: sidebar`.
+
+Tuzatildi:
+- `irmoq-build` dasturni nosozlik jadvallari bilan (`-s -w`siz) yiğardi: ~90 MB örniga endi ~50 MB.
+- Eski qöllanma (`docs/qollanma_yangi_dastur*.md`) Go va `irmoq-build` ni talab qilardi - endi `new-app.cmd` / `build-app.cmd`.
 
 ## 0.32.0 (2026-12-08)
 

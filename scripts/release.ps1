@@ -75,6 +75,8 @@ if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 "$hash  $name.zip" | Set-Content -Encoding ascii "$zip.sha256"
+# Doimiy nomli nusxa (0.33): new-app.cmd uni releases/latest/download/irmoq-windows-amd64.zip orqali topadi.
+Copy-Item -Force $zip (Join-Path "dist" "irmoq-windows-amd64.zip")
 Write-Host "Tayyor: $zip"
 Write-Host "SHA256: $hash"
 

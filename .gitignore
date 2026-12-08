@@ -37,3 +37,7 @@ oidc.json
 /*.db-wal
 /*.db-shm
 /backups/
+
+# SI va new-app.cmd yaratadigan dasturlar hamda yuklab olingan platforma (2026-12-09)
+/apps/
+/.irmoq/

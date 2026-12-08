@@ -24,6 +24,20 @@ IRMOQ ustida qurilgan savdo dasturi, ikki naşrda:
 
 **Işlatiş böyiça yöriqnoma** (rasm va sxemalar bilan, kirill yozuvida): [`docs/irmoq_yoriqnoma_2026-12-01_1412.html`](docs/irmoq_yoriqnoma_2026-12-01_1412.html) (faylni yuklab, brauzerda oçing).
 
+## Tayyor dasturni 5 daqiqada yiğiş (Go va C++ kerak emas)
+
+Windows'da repozitoriy içida:
+
+```bat
+new-app.cmd Hisob -Title "Hisob-kitob"
+```
+
+Natija: `apps\Hisob\Hisob.exe` (~50 MB, öz oynasi bilan) va tahrirlaş uçun `apps\Hisob\config\`. Platforma GitHub
+relizidan özi yuklanadi. Savdo, buyurtma, xarid, kassa va bank, ombor, qarzlar, boşqaruv hisobotlari va bölimli
+menyu şablonda bor. Özgartirgandan keyin: `build-app.cmd Hisob`.
+
+SI vosita (opencode, Claude Code, Cursor va h.k., kiçik model bilan ham) uçun yöriqnoma: [`docs/BUILD_APP.md`](docs/BUILD_APP.md).
+
 **Öz dasturingizni yaratiş:** qadamlar va tayyor promtlar - [`docs/qollanma_yangi_dastur.uz-Latn.md`](docs/qollanma_yangi_dastur.uz-Latn.md).
 
 ## Noldan yoziş va IRMOQ bilan: vaqt va token

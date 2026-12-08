@@ -11,10 +11,10 @@ qanday quriş mumkinligini körsatadi. Misol sifatida Savdo işlatilgan: u şu y
 
 | Nima | Nima uçun |
 |---|---|
-| [Go](https://go.dev/dl/) 1.24 yoki yangiroq | dasturni yiğiş (`irmoq-build`) va sinov serveri |
+| **Kerak emas:** Go, C/C++ kompilyatori | platforma (`irmoq.exe`) GitHub relizidan özi yuklanadi (`new-app.cmd`) |
 | [Git](https://git-scm.com/) | repozitoriyni oliş, özgarişlarni saqlaş |
 | Claude Code (Pro yoki Max tarif) yoki boşqa SI vosita | konfigurasiyani yoziş |
-| C kompilyatori (faqat nativ oyna uçun, Windows) | `-gui` bilan yiğiş; bölmasa dastur brauzerda oçiladi |
+| Windows | dastur va `new-app.cmd` / `build-app.cmd` buyruqlari |
 | Ixtiyoriy: PostgreSQL | köp foydalanuvçili server varianti |
 
 Repozitoriyni oliş:
@@ -67,9 +67,9 @@ Kod yozma, faqat rejani körsat va menga savollar ber.
 
 ```text
 Promt 2:
-configs/<nomi> papkasini yaratib, app.yaml yoz: dastur nomi (ru, uz-Cyrl, uz-Latn, en
+`new-app.cmd <Nomi> -Title "<nomi>"` bilan dastur yaratib (Savdo şabloni `apps/<Nomi>/config` ga nusxalanadi), app.yaml ni özgartir: dastur nomi (ru, uz-Cyrl, uz-Latn, en
 sinonimlari), vendor: <korxonangiz>, version: "1.0.0", copyright. cmd/irmoqdemo/schema/AGENTS.md
-ni şu papkaga nusxala. Keyin `go run ./cmd/irmoq-build -schema configs/<nomi> -check` bilan
+ni şu papkaga nusxala. Keyin `build-app.cmd <Nomi>` bilan
 tekşir.
 ```
 
@@ -124,11 +124,10 @@ sotuvçi (faqat sotuv va mijozlar), omborçi (kirim, köçiriş, qoldiq), buxgal
 ### 7-qadam. Tekşiriş
 
 ```bash
-# sxema xatosiz ekanini tekşiriş
-go run ./cmd/irmoq-build -schema configs/<nomi> -check
+# tekşiriş, testlar va .exe yiğiş (Go kerak emas)
+build-app.cmd <Nomi>
 
-# sinov serveri (brauzerda http://127.0.0.1:8080/ va /configurator)
-go run ./cmd/irmoqapi -schema configs/<nomi> -backend sqlite -db sinov.db -apply-ddl
+# sinov: tayyor dasturni oçing (apps\<Nomi>\<Nomi>.exe), Konfigurator - "Система" menyusida
 ```
 
 ```text
@@ -141,8 +140,7 @@ xatoni aniq ayt va tuzat. Natijani jadvalda körsat.
 ### 8-qadam. Bitta .exe yiğiş
 
 ```bash
-go run ./cmd/irmoq-build -schema configs/<nomi> -out <Nomi>.exe -gui   # nativ oyna
-go run ./cmd/irmoq-build -schema configs/<nomi> -out <Nomi>.exe        # brauzerda oçiladi
+build-app.cmd <Nomi>   # apps\<Nomi>\<Nomi>.exe, ~50 MB
 ```
 
 `.exe` ni işga tuşirganda yonida maʼlumotlar bazasi (`<Nomi>.db`) yaratiladi. Zaxira:
@@ -154,10 +152,10 @@ Asos konfigurasiyani nusxalamasdan, ustiga qatlam qöyiladi (Savdo "Boşqaruv hi
 
 ```text
 Promt 9:
-configs/<nomi>-pro qatlamini yasa (AGENTS.md 17-qoida): hisoblar rejasi (BHMS 21),
+apps/<Nomi>/pro qatlamini yasa (AGENTS.md 17-qoida): hisoblar rejasi (BHMS 21),
 buxgalteriya registri va har bir hujjatga document_extension orqali provodkalar.
 AGENTS.md 17-qoidadagi tavsif asosida. app_edition.yaml da naşr nomi. Keyin
-`go run ./cmd/irmoq-build -schema configs/<nomi> -overlay configs/<nomi>-pro -check`.
+`build-app.cmd <Nomi> -Overlay apps/<Nomi>/pro`.
 ```
 
 ## 4. Tez-tez uçraydigan xatolar

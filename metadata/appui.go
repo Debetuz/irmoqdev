@@ -24,7 +24,7 @@ var AppThemes = []string{"daftar", "default", "1c-taxi", "emerald", "graphite", 
 // panel: holat, bosqich, kelişuv, amallar va so'nggi tarix doim ko'rinadi (tor ekranda formaning tepasida).
 var AppFormActions = []string{"panel", "bottom", "top", "both"}
 
-// AppNavStyles - bo'limlar menyusi (2026-12-07): sidebar - chap panelda joriy bo'lim daraxti; popover - 1C "Меню
+// AppNavStyles - bo'limlar menyusi (2026-12-07; 0.33 dan standart - popover): sidebar - chap panelda joriy bo'lim daraxti; popover - 1C "Меню
 // функций" kabi: bo'lim bosilganda o'ngda bo'lim tarkibi bir necha ustunli keng panelda ochiladi.
 var AppNavStyles = []string{"sidebar", "popover"}
 
@@ -48,7 +48,7 @@ type AppUIDef struct {
 	NumberGroup   string // "" - til namunasi
 	NumberDecimal string // "" - til namunasi
 	NumberZeros   string // hide (standart) | show
-	NavStyle      string // sidebar (standart) | popover
+	NavStyle      string // popover (standart, 0.33) | sidebar
 	Density       string // normal (standart) | compact
 }
 
@@ -64,7 +64,7 @@ type rawAppUI struct {
 
 // DefaultAppUI - `ui:` yo'q yoki app.yaml yo'q bo'lganda.
 func DefaultAppUI() AppUIDef {
-	return AppUIDef{Theme: "daftar", FormActions: "panel", NumberZeros: "hide", NavStyle: "sidebar", Density: "normal"}
+	return AppUIDef{Theme: "daftar", FormActions: "panel", NumberZeros: "hide", NavStyle: "popover", Density: "normal"}
 }
 
 func oneOf(v string, list []string) bool {

@@ -368,16 +368,18 @@ func goBuild(work, out, goos, goarch string, gui bool, cc string, w io.Writer) e
 	if err != nil {
 		return fmt.Errorf("Go toolchain topilmadi (PATH'da \"go\" yo'q) — https://go.dev/dl dan o'rnating: %w", err)
 	}
+	// -s -w: nosozlik (debug) jadvallarisiz - dastur ~50 MB, ularsiz ~90 MB (0.33; relizdagi irmoq.exe bilan bir xil).
+	ldflags := "-s -w"
 	args := []string{"build", "-trimpath"}
 	env := append(os.Environ(), "CGO_ENABLED=0", "GOOS="+goos, "GOARCH="+goarch, "GOFLAGS=-mod=mod", "GOWORK=off")
 	if gui {
 		args = append(args, "-tags", "webview")
 		if goos == "windows" {
-			args = append(args, "-ldflags=-H windowsgui")
+			ldflags += " -H windowsgui"
 		}
 		env = append(env, "CGO_ENABLED=1", "CC="+cc) // oxirgi qiymat ustun
 	}
-	args = append(args, "-o", out, ".")
+	args = append(args, "-ldflags="+ldflags, "-o", out, ".")
 	cmd := exec.Command(gobin, args...)
 	cmd.Dir = work
 	cmd.Env = env

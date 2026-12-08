@@ -1,5 +1,9 @@
 # IRMOQ — loyiha xotirasi (CLAUDE.md)
 
+> **Asked to BUILD A PROGRAM (accounting, trade, cash, warehouse...) on IRMOQ, not to change the platform?**
+> Stop here and follow [`docs/BUILD_APP.md`](docs/BUILD_APP.md) only. No Go, no C/C++ compiler, no `go build`:
+> `new-app.cmd <Name>` creates and builds the program (~50 MB .exe), `build-app.cmd <Name>` rebuilds it.
+
 **2026-09-05'dan boshlab: `AGENTS.md` (repozitoriy ildizida) — ASOSIY,
 ko'p-vositali (Cursor, Antigravity/Gemini CLI, Codex, Copilot, va h.k.)
 ko'rsatma fayli.** U qisqa va inglizcha (chunki GitHub'dagi har qanday
@@ -4947,3 +4951,17 @@ Tugma matni `command_panel.titles` (0.33, tayyorlanmoqda): kalit -> sinonim (til
 textContent ni almaştiradi; Konfiguratorda `panelTitleRow` (✎, 4 til).
 Hali yo'q: jurnal `summary` muharriri (YAML), rasm/bo'ş joy dekoratsiyalari, forma
 rekvizitlari, SI'ning formani qisman özgartirişi (bütun formani qayta yozmasligi kerak).
+
+## SI uçun dastur yasaş: new-app.cmd / build-app.cmd (2026-12-09)
+
+Ibrohim: opencode (deepseek flash, claude haiku) "irmoqdev asosida hisob-kitob dasturi yasa" deganda yiğa olmadi - Go yo'q,
+C++ kerak deb qoldi yoki dastur ~90 MB çiqdi. Sabablar: (1) `docs/qollanma_yangi_dastur.md` Go va `irmoq-build -gui` ni
+körsatardi (CGO + gcc); (2) `irmoq-build` `-s -w`siz yiğardi (~90 MB); (3) GitHub'da faqat v0.23.0 reliz bor edi (qölda).
+Yeçim: `new-app.cmd` / `build-app.cmd` (scripts/new-app.ps1, build-app.ps1, irmoq-platform.ps1 - ASCII, PowerShell 5.1),
+platforma `releases/latest/download/irmoq-windows-amd64.zip` dan (yo'q bo'lsa versiyali nom), reliz `min_platform`dan eski
+bo'lsa va Go bor bo'lsa - manbadan `-trimpath -ldflags "-s -w"` (gcc bo'lsa irmoq-gui ham); keş `.irmoq\platform`,
+`.irmoq\platform-src` (repo version.go bilan bir xil bo'lsa qayta işlatiladi). Şablon - `configs/savdo`; app.yaml da sarlavha,
+`version: "1.0.0"`, `update.product` = nom kiçik harf, `ui: nav_style: popover`. Yöriqnoma `docs/BUILD_APP.md` (inglizça),
+AGENTS.md/CLAUDE.md/README boşida körsatma. `irmoq check` (cmd/irmoq/check.go). `.github/workflows/release.yml` - teg
+yuborilganda reliz (imzo - IRMOQ_SIGN_KEY_B64 siri). Menyu standarti `popover` (metadata/appui.go).
+Hali yo'q: Linux/macOS'da yiğiş (irmoq.exe faqat Windows), shablonlar tanlovi (hozir savdo; bulut_v10 ham işlaydi).

@@ -11,10 +11,10 @@ IRMOQ платформасида ИИ ёрдамчи (Claude Code ёки `AGENTS
 
 | Нима | Нима учун |
 |---|---|
-| [Go](https://go.dev/dl/) 1.24 ёки янгироқ | дастурни йиғиш (`irmoq-build`) ва синов сервери |
+| **Керак эмас:** Go, C/C++ компилятори | платформа (`irmoq.exe`) GitHub релизидан ўзи юкланади (`new-app.cmd`) |
 | [Git](https://git-scm.com/) | репозиторийни олиш, ўзгаришларни сақлаш |
 | Claude Code (Pro ёки Max тариф) ёки бошқа ИИ восита | конфигурацияни ёзиш |
-| C компилятори (фақат натив ойна учун, Windows) | `-gui` билан йиғиш; бўлмаса дастур браузерда очилади |
+| Windows | дастур ва `new-app.cmd` / `build-app.cmd` буйруқлари |
 | Ихтиёрий: PostgreSQL | кўп фойдаланувчили сервер варианти |
 
 Репозиторийни олиш:
@@ -67,9 +67,9 @@ configs/savdo ни кўриб чиқ. Кейин менга режа тузиб 
 
 ```text
 Промт 2:
-configs/<номи> папкасини яратиб, app.yaml ёз: дастур номи (ru, uz-Cyrl, uz-Latn, en
+`new-app.cmd <Номи> -Title "<номи>"` билан дастур яратиб (Savdo шаблони `apps/<Номи>/config` га нусхаланади), app.yaml ни ўзгартир: дастур номи (ru, uz-Cyrl, uz-Latn, en
 синонимлари), vendor: <корхонангиз>, version: "1.0.0", copyright. cmd/irmoqdemo/schema/AGENTS.md
-ни шу папкага нусхала. Кейин `go run ./cmd/irmoq-build -schema configs/<номи> -check` билан
+ни шу папкага нусхала. Кейин `build-app.cmd <Номи>` билан
 текшир.
 ```
 
@@ -124,11 +124,10 @@ configs/savdo/documents/purchase.yaml ва sale.yaml намуна. Талабл�
 ### 7-қадам. Текшириш
 
 ```bash
-# схема хатосиз эканини текшириш
-go run ./cmd/irmoq-build -schema configs/<номи> -check
+# текшириш, тестлар ва .exe йиғиш (Go керак эмас)
+build-app.cmd <Номи>
 
-# синов сервери (браузерда http://127.0.0.1:8080/ ва /configurator)
-go run ./cmd/irmoqapi -schema configs/<номи> -backend sqlite -db sinov.db -apply-ddl
+# синов: тайёр дастурни очинг (apps\<Номи>\<Номи>.exe), Конфигуратор - «Система» менюсида
 ```
 
 ```text
@@ -141,8 +140,7 @@ go run ./cmd/irmoqapi -schema configs/<номи> -backend sqlite -db sinov.db -a
 ### 8-қадам. Битта .exe йиғиш
 
 ```bash
-go run ./cmd/irmoq-build -schema configs/<номи> -out <Номи>.exe -gui   # натив ойна
-go run ./cmd/irmoq-build -schema configs/<номи> -out <Номи>.exe        # браузерда очилади
+build-app.cmd <Номи>   # apps\<Номи>\<Номи>.exe, ~50 МБ
 ```
 
 `.exe` ни ишга туширганда ёнида маълумотлар базаси (`<Номи>.db`) яратилади. Захира:
@@ -154,10 +152,10 @@ go run ./cmd/irmoq-build -schema configs/<номи> -out <Номи>.exe        #
 
 ```text
 Промт 9:
-configs/<номи>-pro қатламини яса (AGENTS.md 17-қоида): ҳисоблар режаси (БҲМС 21),
+apps/<Номи>/pro қатламини яса (AGENTS.md 17-қоида): ҳисоблар режаси (БҲМС 21),
 бухгалтерия регистри ва ҳар бир ҳужжатга document_extension орқали проводкалар.
 AGENTS.md 17-қоидадаги тавсиф асосида. app_edition.yaml да нашр номи. Кейин
-`go run ./cmd/irmoq-build -schema configs/<номи> -overlay configs/<номи>-pro -check`.
+`build-app.cmd <Номи> -Overlay apps/<Номи>/pro`.
 ```
 
 ## 4. Тез-тез учрайдиган хатолар

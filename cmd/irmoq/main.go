@@ -89,6 +89,8 @@ func run(args []string) int {
 		return updateCmd(self, args[1:])
 	case "test":
 		return testCmd(args[1:])
+	case "check":
+		return checkCmd(args[1:])
 	}
 	if cmd != "" && !strings.HasPrefix(cmd, "-") {
 		fmt.Fprintf(os.Stderr, "noma'lum buyruq %q\n\n", cmd)
@@ -115,6 +117,8 @@ func usage() {
   irmoq sign -key <kalit.key> [-version X] [-url U] <fayl.exe>
                                  <fayl.exe>.update.json - imzolangan yangilanish tavsifi
   irmoq update <yangi.exe>       shu irmoq faylini yangi versiyaga almashtirish (yonida .update.json; Launcher yopiq bo'lsin)
+  irmoq check -schema <papka> [-overlay <qatlam>]
+                                 konfiguratsiyani tekshirish (Go kerak emas): OK yoki xatolar fayl va joyi bilan
   irmoq test -schema <papka> [-run <regexp>] [-format pretty|tap|junit] [-out <fayl>]
                                  konfiguratsiya testlari (tests/*.tengo; har test vaqtinchalik bazada)
   irmoq version
