@@ -50,6 +50,9 @@ type ProcessorContext struct {
 	Debug     Debugger               // B53, qarang ScriptContext.Debug
 	OneC      OneCReader             // 2026-12-06: `onec.<ulanish>.list/get`; nil - aniq xato
 	Endpoints HTTPEndpointCaller     // 2026-12-08: `http.call(nom, ...)` - app.yaml http_endpoints; nil - aniq xato
+	AI        AIRunner               // 2026-12-08: `ai.ask` / `ai.extract`; nil - aniq xato (SI sozlanmagan)
+	Telegram  TelegramLinker         // 2026-12-08: `telegram.link_code`; nil - kontekstda yo'q
+	Bot       *BotMessage            // 2026-12-08: bot ishlovchisi sifatida ishga tushganda - `message` va `reply`
 	// Fon ishi (2026-12-07): Ctx - bekor qilish (nil - bekor qilinmaydi), Timeout - vaqt chegarasi (0 - ScriptTimeout),
 	// Progress - `progress(done, total[, matn])` chaqiruvi (nil - jim e'tiborsiz qoldiriladi).
 	Ctx      context.Context
@@ -74,6 +77,8 @@ type ProcessorResult struct {
 	Messages []string
 	// Rows — natija jadvali (`result.add`, 2026-12-08); `result:` e'lon qilinmagan ishlovda nil.
 	Rows []ResultRow
+	// Telegram — `telegram.send` / `reply` (2026-12-08): ishlov muvaffaqiyatli tugagach yuboriladi.
+	Telegram []TelegramSend
 }
 
 // validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
@@ -188,6 +193,9 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if len(ctx.Processor.Result) > 0 {
 		globals = append(globals, "preview")
 	}
+	if ctx.Bot != nil {
+		globals = append(globals, "message")
+	}
 	s, limit, err := prepareDebug(reg, ctx.Processor.TengoScript, globals, ctx.Debug)
 	if err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: %w", err)
@@ -211,6 +219,8 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"query", newQueryGlobal(ctx.Query)},
 		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
 		{"onec", newOneCGlobal(ctx.OneC)},
+		{"ai", newAIGlobal(ctx.AI)},
+		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"documents", &scriptDocuments{reg: reg, list: &result.Documents, max: processorMaxCreates, allowPost: true}},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
@@ -239,6 +249,18 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	}
 	if err := s.Add("notify", newNotifyFunction(&result.Notifications)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: notify global'ini qo'shib bo'lmadi: %w", err)
+	}
+	if ctx.Bot != nil {
+		msg, err := goToTengoSafe(ctx.Bot.Fields)
+		if err != nil {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: message: %w", err)
+		}
+		if err := s.Add("message", msg); err != nil {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: message: %w", err)
+		}
+		if err := s.Add("reply", newReplyFunction(&result.Telegram, ctx.Bot.Bot, ctx.Bot.ChatID)); err != nil {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: reply: %w", err)
+		}
 	}
 	if err := s.Add("progress", newProgressFunction(ctx.Progress)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: progress global'ini qo'shib bo'lmadi: %w", err)

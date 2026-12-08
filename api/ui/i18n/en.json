@@ -1360,5 +1360,19 @@
   "cfg.help_placeholder": "Empty - no help in this language",
   "cfg.help_index_title": "General help (user guide)",
   "nav.http_endpoints": "External services",
-  "httpep.intro": "Addresses of external services (Gemini, server provider, monitoring) that processors call with http.call. The configuration declares only the name; the address and keys are stored here and never reach the script."
+  "httpep.intro": "Addresses of external services (Gemini, server provider, monitoring) that processors call with http.call. The configuration declares only the name; the address and keys are stored here and never reach the script.",
+  "ai.step_tool": "Function: {name}",
+  "ai.step_tool_err": "Function: {name} - error",
+  "ai.act_processor": "Run: {name}",
+  "ai.act_create": "Create: {name}",
+  "ai.act_confirm": "Confirm",
+  "ai.act_cancel": "Cancel",
+  "ai.act_st_pending": "Awaiting confirmation",
+  "ai.act_st_done": "Done.",
+  "ai.act_st_failed": "Not done",
+  "ai.act_st_canceled": "Canceled.",
+  "ai.act_open": "Open",
+  "ai.draft": "draft",
+  "ai.proto_gemini": "Google Gemini (understands Uzbek speech, images, PDF)",
+  "ai.url_hint_gemini": "Empty - Google's default address. Key - from Google AI Studio. Model - a Gemini model name from its documentation."
 }

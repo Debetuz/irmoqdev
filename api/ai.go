@@ -135,8 +135,8 @@ func (s *Server) handleAISettingsPut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if cfg.Enabled && cfg.Protocol == llm.ProtocolAnthropic && cfg.ResolvedKey() == "" {
-		writeError(w, fmt.Errorf("anthropic protokoli uchun API kaliti kerak"))
+	if cfg.Enabled && (cfg.Protocol == llm.ProtocolAnthropic || cfg.Protocol == llm.ProtocolGemini) && cfg.ResolvedKey() == "" {
+		writeError(w, fmt.Errorf("%s protokoli uchun API kaliti kerak", cfg.Protocol))
 		return
 	}
 	raw, _ := json.Marshal(cfg)
@@ -245,8 +245,12 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 		steps[i] = aiStepJSON{Tool: st.Tool, Input: st.Input, Error: st.Error, Summary: aiStepSummary(st)}
 	}
 	slog.Info("ai chat", "user", principalName(r), "steps", len(res.Steps), "input_tokens", res.InputTokens, "output_tokens", res.OutputTokens)
+	actions := make([]map[string]any, 0, len(a.actions))
+	for _, act := range a.actions {
+		actions = append(actions, aiActionJSON(act))
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"text": res.Text, "steps": steps, "truncated": res.Truncated, "data_access": dataAllowed,
+		"text": res.Text, "steps": steps, "truncated": res.Truncated, "data_access": dataAllowed, "actions": actions,
 		"usage": map[string]any{"input_tokens": res.InputTokens, "output_tokens": res.OutputTokens},
 	})
 }
@@ -286,6 +290,8 @@ type aiSession struct {
 	p    *principal
 	lang string
 	reg  *metadata.SchemaRegistry
+	// actions - shu so'rovda tayyorlangan, tasdiq kutayotgan amallar (2026-12-08, ai_actions.go).
+	actions []*aiAction
 }
 
 // aiStepSummary - qadamning foydalanuvchiga ko'rsatiladigan qisqa natijasi: qatorlar yoki manbalar soni.
@@ -391,6 +397,15 @@ func (a *aiSession) relations() []query.RelationInfo {
 }
 
 func (a *aiSession) tools() []llm.Tool {
+	out := a.baseTools()
+	out = append(out, a.aiProcessorTools()...)
+	if t := a.draftTool(); t != nil {
+		out = append(out, *t)
+	}
+	return out
+}
+
+func (a *aiSession) baseTools() []llm.Tool {
 	return []llm.Tool{
 		{
 			Name: "describe_data",
@@ -573,8 +588,14 @@ func (a *aiSession) systemPrompt(dataAllowed bool, now time.Time) string {
 		return b.String()
 	}
 	b.WriteString("You can read the database (read-only) with two tools: `describe_data` (sources and columns) and `run_query`. " +
-		"Always check column names with `describe_data` before the first query on a source. You cannot create, change or post anything; " +
-		"if asked to, explain where in the application the user can do it.\n\n")
+		"Always check column names with `describe_data` before the first query on a source. ")
+	if len(a.tools()) > 2 {
+		b.WriteString("Other tools are application functions (calculations, analyses) - prefer them over your own arithmetic when one fits the question. " +
+			"Tools that change data (create_draft and tools described as preparing an action) never write by themselves: they prepare an action " +
+			"and the user confirms it with a button under your answer. Never claim that something was saved before the user confirms.\n\n")
+	} else {
+		b.WriteString("You cannot create, change or post anything; if asked to, explain where in the application the user can do it.\n\n")
+	}
 	b.WriteString(aiQueryGuide)
 	b.WriteString("\nLinks: you may point the user to a page with a markdown link whose target starts with `#/` - " +
 		"`#/catalog/<Name>`, `#/document/<Name>` (list), `#/document/<Name>/<id>` (one document), `#/register/<Name>`, `#/report/<Name>`, `#/ledger/<Name>`. " +

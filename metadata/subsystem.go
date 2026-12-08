@@ -100,6 +100,8 @@ type AppDef struct {
 	OutboxEndpoints []OutboxEndpointDef
 	// HTTPEndpoints - nomli tashqi HTTP manzillar (2026-12-08, metadata/httpendpoint.go): faqat nom.
 	HTTPEndpoints []HTTPEndpointDef
+	// TelegramBots - Telegram botlari (2026-12-08, metadata/telegram.go): nom va vazifa, token - bazada.
+	TelegramBots []TelegramBotDef
 	// Update - dasturni o'zidan yangilash (2026-12-07, B74; appupdate.go); nil - sozlanmagan.
 	Update *AppUpdateDef
 }
@@ -164,6 +166,7 @@ type rawApp struct {
 	OneCSources        []rawOneCSource     `yaml:"onec_sources"`
 	OutboxEndpoints    []rawOutboxEndpoint `yaml:"outbox_endpoints"`
 	HTTPEndpoints      []rawOutboxEndpoint `yaml:"http_endpoints"`
+	TelegramBots       []rawTelegramBot    `yaml:"telegram_bots"`
 	Update             *rawAppUpdate       `yaml:"update"`
 }
 

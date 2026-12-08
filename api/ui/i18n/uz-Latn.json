@@ -1360,5 +1360,19 @@
   "cfg.help_placeholder": "Böş - bu tilda yordam yöq",
   "cfg.help_index_title": "Umumiy qöllanma",
   "nav.http_endpoints": "Taşqi xizmatlar",
-  "httpep.intro": "Işlovlar http.call orqali murojaat qiladigan taşqi xizmatlar manzillari (Gemini, server provayderi, monitoring). Konfigurasiyada faqat nomi eʼlon qilingan; manzil va kalitlar şu yerda saqlanadi va skriptga tuşmaydi."
+  "httpep.intro": "Işlovlar http.call orqali murojaat qiladigan taşqi xizmatlar manzillari (Gemini, server provayderi, monitoring). Konfigurasiyada faqat nomi eʼlon qilingan; manzil va kalitlar şu yerda saqlanadi va skriptga tuşmaydi.",
+  "ai.step_tool": "Funksiya: {name}",
+  "ai.step_tool_err": "Funksiya: {name} - xato",
+  "ai.act_processor": "Bajariş: {name}",
+  "ai.act_create": "Yaratiş: {name}",
+  "ai.act_confirm": "Tasdiqlaş",
+  "ai.act_cancel": "Bekor qiliş",
+  "ai.act_st_pending": "Tasdiq kutilmoqda",
+  "ai.act_st_done": "Bajarildi.",
+  "ai.act_st_failed": "Bajarilmadi",
+  "ai.act_st_canceled": "Bekor qilindi.",
+  "ai.act_open": "Oçiş",
+  "ai.draft": "qoralama",
+  "ai.proto_gemini": "Google Gemini (özbekça nutq, rasm va PDFni tuşunadi)",
+  "ai.url_hint_gemini": "Böş - Google standart manzili. Kalit - Google AI Studio sahifasidan. Model - Gemini hujjatidagi model nomi."
 }

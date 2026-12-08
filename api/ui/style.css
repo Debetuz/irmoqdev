@@ -1157,3 +1157,11 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .row-menu button:hover, .row-menu button:focus-visible { background: var(--hover); outline: none; }
 .row-menu button.danger { color: var(--danger); }
 .row-menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+
+/* SI amallari (2026-12-08): tasdiqlanadigan kartochka chat javobi ostida. */
+.ai-action { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 4px; padding: 6px 8px; margin-top: 6px; background: var(--panel); }
+.ai-action.done { border-left-color: var(--ok, #1c7a42); }
+.ai-action.failed { border-left-color: var(--danger, #b42318); }
+.ai-action.canceled { opacity: .7; border-left-color: var(--muted); }
+.ai-action .inline { display: flex; gap: 6px; margin-top: 4px; }
+.ai-action p { margin: 4px 0 0; }

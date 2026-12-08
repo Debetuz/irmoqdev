@@ -47,6 +47,11 @@ type Server struct {
 	basePfx    basePrefixCache
 	// bgJobs - fon ishlari (2026-12-07, bgjobs.go): fon ishlovlari, holati va bekor qilish.
 	bgJobs bgJobStore
+	// internal - server ichidan foydalanuvchi nomidan API chaqiruvi uchun marshrutlar (2026-12-08, internal_call.go).
+	internalOnce sync.Once
+	internal     http.Handler
+	// aiActionMu - SI amallarini tasdiqlash ketma-ketligi (2026-12-08, ai_actions.go): bitta amal ikki marta bajarilmasin.
+	aiActionMu sync.Mutex
 
 	// Backups — avtomatik zaxira (2026-12-01, B1); nil — sozlanmagan.
 	Backups *autobackup.Runner
@@ -242,6 +247,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/ai/settings", s.withAuth(s.handleAISettingsPut))
 	mux.HandleFunc("POST /api/v1/ai/settings/test", s.withAuth(s.handleAISettingsTest))
 	mux.HandleFunc("POST /api/v1/ai/chat", s.withAuth(s.handleAIChat))
+	mux.HandleFunc("GET /api/v1/ai/actions/{id}", s.withAuth(s.handleAIActionGet)) // 2026-12-08: tasdiqlanadigan SI amallari
+	mux.HandleFunc("POST /api/v1/ai/actions/{id}/{action}", s.withAuth(s.handleAIAction))
 	mux.HandleFunc("POST /api/v1/configurator/debug", s.withAuth(s.handleDebugStart)) // B53: veb-otladchik
 	mux.HandleFunc("GET /api/v1/configurator/debug/source", s.withAuth(s.handleDebugSource))
 	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}", s.withAuth(s.handleDebugState))

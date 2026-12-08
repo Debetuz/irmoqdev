@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net"
@@ -51,9 +52,22 @@ func (c *anthropicClient) Run(ctx context.Context, req Request) (*Result, error)
 	for _, m := range req.Messages {
 		if m.Role == "assistant" {
 			messages = append(messages, anthropic.NewAssistantMessage(anthropic.NewTextBlock(m.Text)))
-		} else {
-			messages = append(messages, anthropic.NewUserMessage(anthropic.NewTextBlock(m.Text)))
+			continue
 		}
+		blocks := make([]anthropic.ContentBlockParamUnion, 0, len(m.Attachments)+1)
+		for _, a := range m.Attachments {
+			data := base64.StdEncoding.EncodeToString(a.Data)
+			switch a.Kind() {
+			case "image":
+				blocks = append(blocks, anthropic.NewImageBlockBase64(a.MIME, data))
+			case "pdf":
+				blocks = append(blocks, anthropic.NewDocumentBlock(anthropic.Base64PDFSourceParam{Data: data}))
+			default:
+				return nil, errAttachment(ProtocolAnthropic, a)
+			}
+		}
+		blocks = append(blocks, anthropic.NewTextBlock(m.Text))
+		messages = append(messages, anthropic.NewUserMessage(blocks...))
 	}
 	// Rad etilganda zaxira model (server-side fallbacks): faqat Anthropic'ning o'z manzili va mos modellarda.
 	useFallback := c.cfg.BaseURL == "" && fallbackModels[c.cfg.Model]

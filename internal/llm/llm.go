@@ -1,6 +1,7 @@
 // Package llm - katta til modellariga (LLM) murojaat (B33, 2026-12-01): asboblar (tool use) bilan
-// agent tsikli. Ikki protokol: "anthropic" (rasmiy Go SDK, Claude modellari) va "openai"
-// (OpenAI-mos /chat/completions: DeepSeek, OpenAI, Gemini mos endpoint, lokal Ollama / LM Studio).
+// agent tsikli. Uch protokol: "anthropic" (rasmiy Go SDK, Claude modellari), "openai"
+// (OpenAI-mos /chat/completions: DeepSeek, OpenAI, lokal Ollama / LM Studio) va "gemini" (2026-12-08,
+// Google Gemini'ning o'z generateContent protokoli: rasm, PDF va OVOZ ilovalari bilan).
 //
 // Paket IRMOQ'ning boshqa qatlamlarini bilmaydi: asboblar chaqiruvchi (api) tomonidan beriladi.
 // Standart holda SI O'CHIQ - admin sozlamaguncha hech qanday ma'lumot tashqariga ketmaydi.
@@ -19,6 +20,7 @@ import (
 const (
 	ProtocolAnthropic = "anthropic"
 	ProtocolOpenAI    = "openai"
+	ProtocolGemini    = "gemini"
 
 	// DefaultAnthropicModel - Anthropic protokoli uchun standart model.
 	DefaultAnthropicModel = "claude-opus-5-5"
@@ -33,7 +35,7 @@ const (
 // Config - SI sozlamalari (bazada `irmoq_settings` da saqlanadi, sxemaga va eksportga kirmaydi).
 type Config struct {
 	Enabled  bool   `json:"enabled"`
-	Protocol string `json:"protocol"`           // anthropic | openai
+	Protocol string `json:"protocol"`           // anthropic | openai | gemini
 	BaseURL  string `json:"base_url,omitempty"` // bo'sh - protokolning standart manzili
 	APIKey   string `json:"api_key,omitempty"`  // yoki "${env:NOM}" - muhit o'zgaruvchisidan
 	Model    string `json:"model"`
@@ -42,9 +44,9 @@ type Config struct {
 // Validate - sozlama to'liqligini tekshiradi (Enabled bo'lmasa ham shakl tekshiriladi).
 func (c Config) Validate() error {
 	switch c.Protocol {
-	case ProtocolAnthropic, ProtocolOpenAI:
+	case ProtocolAnthropic, ProtocolOpenAI, ProtocolGemini:
 	default:
-		return fmt.Errorf("protokol %q noma'lum (anthropic | openai)", c.Protocol)
+		return fmt.Errorf("protokol %q noma'lum (anthropic | openai | gemini)", c.Protocol)
 	}
 	if strings.TrimSpace(c.Model) == "" {
 		return errors.New("model ko'rsatilmagan")
@@ -67,10 +69,37 @@ func (c Config) ResolvedKey() string {
 	return k
 }
 
-// Message - suhbat tarixidagi bitta xabar (faqat matn; asbob chaqiruvlari tsikl ichida qoladi).
+// Message - suhbat tarixidagi bitta xabar (matn; asbob chaqiruvlari tsikl ichida qoladi). Attachments - faqat
+// dastur ichidan (skript, bot) beriladi, chat API'sidan JSON orqali kelmaydi.
 type Message struct {
-	Role string `json:"role"` // user | assistant
-	Text string `json:"text"`
+	Role        string       `json:"role"` // user | assistant
+	Text        string       `json:"text"`
+	Attachments []Attachment `json:"-"`
+}
+
+// Attachment - xabarga ilova (2026-12-08): rasm, PDF yoki ovoz. Protokol qo'llamaydigan tur - aniq xato.
+type Attachment struct {
+	Name string
+	MIME string // image/png, image/jpeg, image/webp, image/gif, application/pdf, audio/ogg, audio/mpeg, audio/wav ...
+	Data []byte
+}
+
+// Kind - "image" | "pdf" | "audio" | "" (noma'lum).
+func (a Attachment) Kind() string {
+	switch {
+	case strings.HasPrefix(a.MIME, "image/"):
+		return "image"
+	case a.MIME == "application/pdf":
+		return "pdf"
+	case strings.HasPrefix(a.MIME, "audio/"):
+		return "audio"
+	}
+	return ""
+}
+
+// errAttachment - protokol bu ilova turini qabul qilmaydi.
+func errAttachment(protocol string, a Attachment) error {
+	return &Error{Kind: "bad_request", Message: fmt.Sprintf("%s protokoli %q (%s) ilovasini qabul qilmaydi", protocol, a.Name, a.MIME)}
 }
 
 // Tool - modelga beriladigan asbob. Run xato qaytarsa, matni modelga is_error natija sifatida beriladi
@@ -129,6 +158,8 @@ func New(cfg Config) (Client, error) {
 	switch cfg.Protocol {
 	case ProtocolAnthropic:
 		return newAnthropic(cfg), nil
+	case ProtocolGemini:
+		return newGemini(cfg), nil
 	default:
 		return newOpenAI(cfg), nil
 	}

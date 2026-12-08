@@ -3,6 +3,7 @@ package llm
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +36,7 @@ type oaToolCall struct {
 
 type oaMessage struct {
 	Role       string       `json:"role"`
-	Content    *string      `json:"content"`
+	Content    any          `json:"content"` // matn (*string yoki string) yoki ilovali qismlar ro'yxati; null - asbob chaqiruvida
 	ToolCalls  []oaToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string       `json:"tool_call_id,omitempty"`
 }
@@ -71,7 +72,30 @@ func (c *openAIClient) Run(ctx context.Context, req Request) (*Result, error) {
 		messages = append(messages, oaMessage{Role: "system", Content: strPtr(req.System)})
 	}
 	for _, m := range req.Messages {
-		messages = append(messages, oaMessage{Role: m.Role, Content: strPtr(m.Text)})
+		if len(m.Attachments) == 0 {
+			messages = append(messages, oaMessage{Role: m.Role, Content: strPtr(m.Text)})
+			continue
+		}
+		parts := []map[string]any{}
+		for _, a := range m.Attachments {
+			data := base64.StdEncoding.EncodeToString(a.Data)
+			switch a.Kind() {
+			case "image":
+				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:" + a.MIME + ";base64," + data}})
+			case "pdf":
+				parts = append(parts, map[string]any{"type": "file", "file": map[string]any{"filename": a.Name, "file_data": "data:application/pdf;base64," + data}})
+			case "audio":
+				format := map[string]string{"audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/wav": "wav", "audio/x-wav": "wav"}[a.MIME]
+				if format == "" {
+					return nil, errAttachment(ProtocolOpenAI, a)
+				}
+				parts = append(parts, map[string]any{"type": "input_audio", "input_audio": map[string]any{"data": data, "format": format}})
+			default:
+				return nil, errAttachment(ProtocolOpenAI, a)
+			}
+		}
+		parts = append(parts, map[string]any{"type": "text", "text": m.Text})
+		messages = append(messages, oaMessage{Role: m.Role, Content: parts})
 	}
 	res := &Result{}
 	for step := 0; ; step++ {
@@ -89,10 +113,7 @@ func (c *openAIClient) Run(ctx context.Context, req Request) (*Result, error) {
 			return nil, &Error{Kind: "bad_request", Message: "SI xizmati bo'sh javob qaytardi"}
 		}
 		ch := resp.Choices[0]
-		text := ""
-		if ch.Message.Content != nil {
-			text = *ch.Message.Content
-		}
+		text, _ := ch.Message.Content.(string)
 		if len(ch.Message.ToolCalls) == 0 {
 			res.Text = text
 			res.Truncated = ch.FinishReason == "length"

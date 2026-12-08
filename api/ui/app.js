@@ -3957,6 +3957,7 @@ async function aiSettingsView() {
   const enabled = h("input", { type: "checkbox", checked: !!st.enabled });
   const protocol = h("select", null,
     h("option", { value: "anthropic" }, "Anthropic (Claude)"),
+    h("option", { value: "gemini" }, t("ai.proto_gemini")),
     h("option", { value: "openai" }, t("ai.proto_openai")));
   protocol.value = st.protocol || "anthropic";
   const baseUrl = h("input", { type: "text", value: st.base_url || "", placeholder: "https://api.deepseek.com/v1" });
@@ -3968,9 +3969,10 @@ async function aiSettingsView() {
   const test = h("button", { type: "button", class: "btn" }, t("ai.test"));
   const urlHint = h("p", { class: "muted" });
   const sync = () => {
-    const oa = protocol.value === "openai";
-    urlHint.textContent = t(oa ? "ai.url_hint_openai" : "ai.url_hint_anthropic");
-    if (!oa && !model.value) model.value = st.default_model || "";
+    const pr = protocol.value;
+    urlHint.textContent = t(pr === "openai" ? "ai.url_hint_openai" : pr === "gemini" ? "ai.url_hint_gemini" : "ai.url_hint_anthropic");
+    if (pr === "anthropic" && !model.value) model.value = st.default_model || "";
+    model.placeholder = pr === "gemini" ? "gemini-..." : "";
   };
   protocol.addEventListener("change", sync);
   sync();
@@ -4327,6 +4329,35 @@ function aiRichText(text) {
   return frag;
 }
 
+// aiActionCard — SI tayyorlagan amal (2026-12-08): nima qilinadi, "Tasdiqlash" / "Bekor qilish". Tasdiqlangach
+// odatdagi API orqali bajariladi; natija (havola yoki xato) shu kartochkada qoladi.
+function aiActionCard(it, redraw) {
+  const what = it.kind === "processor" ? t("ai.act_processor", { name: it.title || it.object })
+    : t("ai.act_create", { name: it.title || it.object });
+  const box = h("div", { class: "ai-action " + it.status });
+  box.append(h("div", { class: "ai-action-head" }, h("b", null, what), it.summary ? h("span", { class: "muted small" }, " " + it.summary) : null));
+  if (it.status === "pending") {
+    const slot = h("div");
+    const yes = h("button", { type: "button", class: "btn primary small" }, t("ai.act_confirm"));
+    const no = h("button", { type: "button", class: "btn small" }, t("ai.act_cancel"));
+    const decide = (d) => act(slot, [yes, no], async () => {
+      const r = await api("POST", `/api/v1/ai/actions/${enc(it.id)}/${d}`);
+      Object.assign(it, r);
+      if (r.status === "done") state.refs.clear();
+      redraw();
+    });
+    yes.addEventListener("click", () => decide("confirm"));
+    no.addEventListener("click", () => decide("cancel"));
+    box.append(slot, h("div", { class: "inline" }, yes, no));
+  } else {
+    const p = h("p", { class: "small" }, t("ai.act_st_" + it.status));
+    if (it.link) p.append(" ", h("a", { href: it.link }, t("ai.act_open")));
+    if (it.error) p.append(h("span", { class: "muted" }, " - " + it.error));
+    box.append(p);
+  }
+  return box;
+}
+
 function mountAIChat() {
   const on = !!(state.meta.me && state.meta.me.ai);
   let btn = document.getElementById("ai-fab");
@@ -4351,13 +4382,25 @@ function mountAIChat() {
       if (m.role === "user") bubble.textContent = m.text;
       else bubble.append(aiRichText(m.text));
       for (const st of m.steps || []) {
-        const q = st.tool === "run_query" ? (st.input && st.input.query) || "" : (st.input && st.input.sources ? st.input.sources.join(", ") : "");
-        const head = st.tool === "run_query"
-          ? (st.error ? t("ai.step_query_err") : t("ai.step_query", { n: st.summary || "0" }))
-          : t("ai.step_describe");
+        let q = "", head;
+        if (st.tool === "run_query") {
+          q = (st.input && st.input.query) || "";
+          head = st.error ? t("ai.step_query_err") : t("ai.step_query", { n: st.summary || "0" });
+        } else if (st.tool === "describe_data") {
+          q = st.input && st.input.sources ? st.input.sources.join(", ") : "";
+          head = t("ai.step_describe");
+        } else {
+          // 2026-12-08: ishlov asbobi (proc_<Nom>) yoki create_draft - nomi va argumentlari.
+          const pname = st.tool.startsWith("proc_") ? st.tool.slice(5) : "";
+          const pm = pname && (state.meta.processors || []).find((x) => x.name === pname);
+          const tname = pm ? lbl(pm) : st.tool === "create_draft" ? t("ai.draft") : st.tool;
+          head = t(st.error ? "ai.step_tool_err" : "ai.step_tool", { name: tname });
+          try { q = JSON.stringify(st.input, null, 1); } catch { q = ""; }
+        }
         bubble.append(h("details", { class: "ai-step" + (st.error ? " err" : "") }, h("summary", null, head),
           q ? h("pre", null, q) : null, st.error ? h("p", null, st.error) : null));
       }
+      for (const it of m.actions || []) bubble.append(aiActionCard(it, draw));
       if (m.truncated) bubble.append(h("p", { class: "muted" }, t("ai.truncated")));
       log.append(bubble);
     }
@@ -4375,7 +4418,7 @@ function mountAIChat() {
     try {
       const history = aiChat.messages.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
       const r = await api("POST", "/api/v1/ai/chat", { lang: i18n.lang, messages: history });
-      aiChat.messages.push({ role: "assistant", text: r.text || t("ai.no_answer"), steps: r.steps, truncated: r.truncated, error: !r.text });
+      aiChat.messages.push({ role: "assistant", text: r.text || t("ai.no_answer"), steps: r.steps, actions: r.actions, truncated: r.truncated, error: !r.text });
     } catch (err) {
       aiChat.messages.push({ role: "assistant", text: err.message, error: true });
     }

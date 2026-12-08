@@ -27,9 +27,26 @@ type ProcessorDef struct {
 	// skript `result.add(key, {...})` bilan qatorlarni ko'rsatadi, hech narsa yozilmaydi), foydalanuvchi
 	// qatorlarni belgilaydi, so'ng "bajarish" - skript qayta ishlaydi va `selected(key)` belgilanganlarni beradi.
 	Result []FieldDef
+	// AITool — SI asbobi (2026-12-08, IRMOQ 0.29): nil - SI bu ishlovni chaqira olmaydi.
+	AITool *ProcessorAITool
 
 	paramMap map[string]FieldDef // O(1) lookup, Link'dan keyin quriladi
 }
+
+// ProcessorAITool — `ai_tool: {description, mode}`: SI yordamchi ishlovni asbob sifatida chaqiradi.
+// Mode "read" - SI o'zi bajaradi, ishlov bazaga yozmasligi kerak (yozmoqchi bo'lsa natija rad etiladi);
+// "write" - SI faqat amal TAYYORLAYDI (natija jadvali bo'lsa o'qish bosqichi bilan), bajarish foydalanuvchining
+// "Tasdiqlash" tugmasi bilan, odatdagi ishga tushirish yo'li orqali.
+type ProcessorAITool struct {
+	Description string
+	Mode        string
+}
+
+// AI tool rejimlari.
+const (
+	AIToolRead  = "read"
+	AIToolWrite = "write"
+)
 
 // DefaultBackgroundTimeout / MaxBackgroundTimeout — fon ishlovining standart va eng katta vaqt chegarasi.
 const (

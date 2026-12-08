@@ -233,6 +233,10 @@ type rawProcessor struct {
 	Background   bool              `yaml:"background"` // 2026-12-07: fonda bajariladi (ish + progress)
 	Timeout      string            `yaml:"timeout"`    // fon ishining vaqt chegarasi (Go davomiylik: 30m, 2h)
 	Result       []rawField        `yaml:"result"`     // 2026-12-08: natija jadvali (o'qish -> belgilash -> bajarish)
+	AITool       *struct {
+		Description string `yaml:"description"`
+		Mode        string `yaml:"mode"`
+	} `yaml:"ai_tool"` // 2026-12-08: SI asbobi
 }
 
 // ---- Ish haqi va hisob-kitoblar (qarang: calculations.go, §9) ----
@@ -678,6 +682,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			reg.App.OneCSources = parseOneCSources(fel, ra.OneCSources)
 			reg.App.OutboxEndpoints = parseOutboxEndpoints(fel, ra.OutboxEndpoints)
 			reg.App.HTTPEndpoints = parseHTTPEndpoints(fel, ra.HTTPEndpoints)
+			reg.App.TelegramBots = parseTelegramBots(fel, ra.TelegramBots)
 			reg.App.Update = parseAppUpdate(fel, ra.Update)
 
 		case "app_edition":
@@ -971,6 +976,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	linkExchangePlans(el, reg, fileOf)
 	linkOneCSync(el, reg, fileOf)
 	linkScheduledJobs(el, reg, fileOf)
+	linkTelegramBots(el, reg, fileOf)
 	linkUpdateHandlers(el, reg, fileOf)
 	applyAppEdition(el, reg, fileOf)
 	checkMinPlatform(el, reg, fileOf)
@@ -1772,6 +1778,29 @@ func parseProcessor(el errorList, rp rawProcessor) *ProcessorDef {
 		el.addf("script", "Processor.%s: Tengo skripti (script yoki script_inline) majburiy", rp.Name)
 	}
 	p.Background = rp.Background
+	if t := rp.AITool; t != nil {
+		desc := strings.TrimSpace(t.Description)
+		mode := t.Mode
+		if mode == "" {
+			mode = AIToolRead
+		}
+		switch {
+		case desc == "":
+			el.addf("ai_tool.description", "Processor.%s: ai_tool.description majburiy - SI asbobni shu tavsif bo'yicha tanlaydi", rp.Name)
+		case len([]rune(desc)) > 1000:
+			el.addf("ai_tool.description", "Processor.%s: ai_tool.description 1000 belgidan oshmasin", rp.Name)
+		}
+		if mode != AIToolRead && mode != AIToolWrite {
+			el.addf("ai_tool.mode", "Processor.%s: ai_tool.mode %q noto'g'ri (read | write)", rp.Name, t.Mode)
+		}
+		if rp.Background {
+			el.addf("ai_tool", "Processor.%s: ai_tool background ishlov bilan ishlatilmaydi (SI javobni kutadi)", rp.Name)
+		}
+		if len(fileParams) > 0 {
+			el.addf("ai_tool", "Processor.%s: ai_tool fayl parametri (type: file) bor ishlov bilan ishlatilmaydi", rp.Name)
+		}
+		p.AITool = &ProcessorAITool{Description: desc, Mode: mode}
+	}
 	if rp.Timeout != "" {
 		d, err := time.ParseDuration(rp.Timeout)
 		switch {

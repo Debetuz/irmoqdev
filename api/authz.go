@@ -123,7 +123,7 @@ func needFor(r *http.Request) routeNeed {
 	case "query":
 		return routeNeed{system: metadata.SystemQuery}
 	case "ai":
-		if endsWith("/chat") {
+		if endsWith("/chat") || strings.Contains(r.URL.Path, "/ai/actions/") {
 			return routeNeed{system: metadata.SystemAI}
 		}
 		return routeNeed{} // sozlama va sinov - faqat admin
