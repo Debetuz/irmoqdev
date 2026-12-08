@@ -24,7 +24,12 @@ func (s *Server) datasetWidget(w http.ResponseWriter, r *http.Request, wd metada
 		writeError(w, err)
 		return
 	}
-	out, err := s.datasetKPI(r, ds, kpiSpec{measure: wd.Value, compare: wd.Compare, trend: wd.Trend, good: wd.Good, warn: wd.WarnAt}, cur, unit)
+	pf, err := paramFilters(ds, r.URL.Query()["filter"]) // BI-3: dashbord slayserlari
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out, err := s.datasetKPI(r, ds, kpiSpec{measure: wd.Value, compare: wd.Compare, trend: wd.Trend, good: wd.Good, warn: wd.WarnAt, filters: pf}, cur, unit)
 	if err != nil {
 		writeError(w, err)
 		return

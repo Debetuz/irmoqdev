@@ -121,11 +121,8 @@ func needFor(r *http.Request) routeNeed {
 	case "reports":
 		return routeNeed{group: metadata.PermReports, object: name, action: metadata.ActionRun}
 	case "bi": // 0.30 BI-0: röyxat - hamma (handler huquq böyiça filtrlaydi), dataset - o'qiş huquqi
-		if len(seg) > 1 && seg[1] == "charts" { // BI-2: diagramma huquqi - uning dataset'ini o'qiş (handler)
-			if endsWith("/preview") {
-				return routeNeed{} // saqlanmagan spetsifikatsiya - faqat admin
-			}
-			return routeNeed{open: true}
+		if len(seg) > 1 && seg[1] != "datasets" { // BI-2/3: diagramma, katalog, bazadagi obyektlar, dashbord - huquq handler'da
+			return routeNeed{open: true} // (dataset o'qiş, bi_author, egasi, admin)
 		}
 		if name == "" {
 			return routeNeed{open: true}

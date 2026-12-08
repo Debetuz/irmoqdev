@@ -338,39 +338,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	dashboards := make([]map[string]any, 0, len(s.reg().Dashboards))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Dashboards)) {
-		d := s.reg().Dashboards[n]
-		ws := make([]map[string]any, len(d.Widgets))
-		for i, w := range d.Widgets {
-			ws[i] = map[string]any{"report": w.Report, "title": w.Title, "view": w.View, "value": w.Value}
-			if w.View == "kpi" || w.View == "trend" { // 0.30 (dashboard_kpi.go)
-				ws[i]["compare"] = w.Compare
-				ws[i]["good"] = w.Good
-				if w.Trend != nil {
-					ws[i]["trend"] = map[string]any{"periods": w.Trend.Periods, "by": w.Trend.By, "type": w.Trend.Type}
-				}
-			}
-			if w.Drill != "" {
-				ws[i]["drill"] = map[string]any{"kind": w.DrillKind, "name": w.DrillName}
-			}
-			if w.Dataset != "" { // BI-0
-				ws[i]["dataset"], ws[i]["dimensions"], ws[i]["measures"], ws[i]["chart_type"] = w.Dataset, w.Dimensions, w.Measures, w.ChartType
-			}
-			if c, ok := s.reg().Charts[w.Chart]; ok { // BI-2: diagramma spetsifikatsiyasi (çizuvçi turi)
-				ws[i]["chart"] = chartJSON(c)
-			}
-			if len(w.Actions) > 0 {
-				acts := make([]map[string]any, len(w.Actions))
-				for j, a := range w.Actions {
-					acts[j] = map[string]any{"kind": a.Kind, "name": a.Name, "synonyms": synJSON(a.Synonyms)}
-				}
-				ws[i]["actions"] = acts
-			}
-		}
-		dm := map[string]any{"name": d.Name, "title": d.Title, "synonyms": synJSON(d.Synonyms), "widgets": ws, "refresh": d.Refresh}
-		if d.Period != nil {
-			dm["period"] = map[string]any{"default": d.Period.Default}
-		}
-		dashboards = append(dashboards, dm)
+		dashboards = append(dashboards, dashboardJSON(s.reg().Dashboards[n], func(c string) *metadata.ChartDef { return s.reg().Charts[c] }))
 	}
 
 	// RBAC (2026-10-01): foydalanuvchiga ruxsat etilmagan obyektlar ro'yxatdan chiqariladi (nil/admin — hammasi).
@@ -692,4 +660,49 @@ func listFormatJSON(rules []metadata.ListFormatRule) []map[string]any {
 		out = append(out, map[string]any{"section": r.Section, "field": r.Field, "style": r.Style, "when": condsJSON(r.When)})
 	}
 	return out
+}
+
+// dashboardJSON — dashbord UI uçun (/metadata va bazadagi dashbord, BI-3); chartOf - vidjet diagrammasi.
+func dashboardJSON(d *metadata.DashboardDef, chartOf func(string) *metadata.ChartDef) map[string]any {
+	ws := make([]map[string]any, len(d.Widgets))
+	for i, w := range d.Widgets {
+		ws[i] = map[string]any{"report": w.Report, "title": w.Title, "view": w.View, "value": w.Value}
+		if w.View == "kpi" || w.View == "trend" { // 0.30 (dashboard_kpi.go)
+			ws[i]["compare"] = w.Compare
+			ws[i]["good"] = w.Good
+			if w.Trend != nil {
+				ws[i]["trend"] = map[string]any{"periods": w.Trend.Periods, "by": w.Trend.By, "type": w.Trend.Type}
+			}
+		}
+		if w.Drill != "" {
+			ws[i]["drill"] = map[string]any{"kind": w.DrillKind, "name": w.DrillName}
+		}
+		if w.Dataset != "" { // BI-0
+			ws[i]["dataset"], ws[i]["dimensions"], ws[i]["measures"], ws[i]["chart_type"] = w.Dataset, w.Dimensions, w.Measures, w.ChartType
+		}
+		if c := chartOf(w.Chart); w.Chart != "" && c != nil { // BI-2: diagramma spetsifikatsiyasi (çizuvçi turi)
+			ws[i]["chart"] = chartJSON(c)
+		}
+		if w.Layout != nil { // BI-3: to'rdagi joyi
+			ws[i]["layout"] = w.Layout
+		}
+		if len(w.Actions) > 0 {
+			acts := make([]map[string]any, len(w.Actions))
+			for j, a := range w.Actions {
+				acts[j] = map[string]any{"kind": a.Kind, "name": a.Name, "synonyms": synJSON(a.Synonyms)}
+			}
+			ws[i]["actions"] = acts
+		}
+	}
+	dm := map[string]any{"name": d.Name, "title": d.Title, "synonyms": synJSON(d.Synonyms), "widgets": ws, "refresh": d.Refresh}
+	dm["folder"] = d.Folder
+	fl := make([]map[string]any, len(d.Filters))
+	for i, f := range d.Filters {
+		fl[i] = map[string]any{"field": f.Field, "synonyms": synJSON(f.Synonyms)}
+	}
+	dm["filters"] = fl
+	if d.Period != nil {
+		dm["period"] = map[string]any{"default": d.Period.Default}
+	}
+	return dm
 }

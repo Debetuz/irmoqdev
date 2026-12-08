@@ -71,38 +71,43 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 			return
 		}
 	}
+	out, err := s.reloadSchema(r, newReg, opts.AllowDestructive)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// reloadSchema — yangi reyestrni qabul qiliş (▶ va BI-3 naşri): migratsiya, indekslar, jamlanmalar, versiya surati.
+func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, allowDestructive bool) (map[string]any, error) {
 	cur := s.reg()
 	if newReg.Version == cur.Version {
 		// Yordam matnlari (B80) sxema versiyasiga kirmaydi: faqat ular o'zgargan bo'lsa reyestr almashtiriladi
 		// (baza tuzilishi, skriptlar va boshqa hamma narsa bir xil - xavfsiz).
 		if !reflect.DeepEqual(newReg.Help, cur.Help) || !reflect.DeepEqual(newReg.HelpWarnings, cur.HelpWarnings) {
 			s.regv.Store(newReg)
-			writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": true, "help_only": true,
-				"note": "Qo'llanma yangilandi — foydalanuvchi rejimida yangilang (F5)."})
-			return
+			return map[string]any{"version": newReg.Version, "changed": true, "help_only": true,
+				"note": "Qo'llanma yangilandi — foydalanuvchi rejimida yangilang (F5)."}, nil
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": false,
-			"note": "Sxema o'zgarmagan — qayta yuklash kerak emas."})
-		return
+		return map[string]any{"version": newReg.Version, "changed": false,
+			"note": "Sxema o'zgarmagan — qayta yuklash kerak emas."}, nil
 	}
 	// Register/InformationRegister/ChartOfAccounts/AccountingRegister DDL'i —
 	// migratsiya ATAYLAB qamramaydi (append-only, o'zgarish xavfli). Bu qism
 	// o'zgargan bo'lsa hamon rad etiladi, Catalog/Document o'zgarishidan qat'iy
 	// nazar (shuning uchun bu tekshiruv birinchi).
 	if diff, err := otherDDLChanged(cur, newReg); err != nil {
-		writeError(w, err)
-		return
-	} else if diff != "" && !opts.AllowDestructive {
-		writeError(w, fmt.Errorf("%w: %s. Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi", errSchemaNeedsDB, diff))
-		return
+		return nil, err
+	} else if diff != "" && !allowDestructive {
+		return nil, fmt.Errorf("%w: %s. Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi", errSchemaNeedsDB, diff)
 	}
 	// Catalog/Document DDL o'zgargan bo'lsa — MIGRATSIYA (qarang fayl boshi izohi).
 	// Reyestr ALMASHTIRILGUNCHA tranzaksiya ichida: xato bo'lsa hech narsa saqlanmaydi
 	// (masalan bitta `id:`ga ikki ustun da'vogar bo'lib qolsa — qo'lda hal qilinsin).
-	changes, err := s.migrateCatalogsAndDocuments(r.Context(), newReg, opts.AllowDestructive)
+	changes, err := s.migrateCatalogsAndDocuments(r.Context(), newReg, allowDestructive)
 	if err != nil {
-		writeError(w, fmt.Errorf("%w: migratsiya muvaffaqiyatsiz, hech narsa saqlanmadi: %v", errSchemaNeedsDB, err))
-		return
+		return nil, fmt.Errorf("%w: migratsiya muvaffaqiyatsiz, hech narsa saqlanmadi: %v", errSchemaNeedsDB, err)
 	}
 	// E'lon qilingan indekslar (B66). Takrorlar tufayli noyoblik yoqilmasa - yangi sxema qabul qilinmaydi
 	// (administrator shu yerda tuzatadi), indekslar joriy sxemaga qaytariladi.
@@ -119,21 +124,18 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 			if _, rerr := ix.SyncIndexes(r.Context(), cur, false); rerr != nil {
 				err = fmt.Errorf("%w (indekslarni qaytarishda xato: %v)", err, rerr)
 			}
-			writeError(w, fmt.Errorf("%w: %v", errSchemaNeedsDB, err))
-			return
+			return nil, fmt.Errorf("%w: %v", errSchemaNeedsDB, err)
 		}
 		s.SetIndexProblems(nil)
 	}
 	if tc, ok := s.Store.(totalsConfigurer); ok && s.Store != nil {
 		if err := tc.ConfigureTotals(newReg); err != nil {
-			writeError(w, fmt.Errorf("jamlanmalar sozlanmadi: %w", err))
-			return
+			return nil, fmt.Errorf("jamlanmalar sozlanmadi: %w", err)
 		}
 	}
 	if s.OnSchemaReloaded != nil {
 		if err := s.OnSchemaReloaded(r.Context(), newReg); err != nil {
-			writeError(w, fmt.Errorf("sxema versiyasi bazaga yozilmadi: %w", err))
-			return
+			return nil, fmt.Errorf("sxema versiyasi bazaga yozilmadi: %w", err)
 		}
 	}
 	s.regv.Store(newReg)
@@ -158,8 +160,8 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 	} else if _, err := s.snapshotSchema(principalName(r), "▶"); err != nil {
 		note += "\n(versiya surati olinmadi: " + err.Error() + ")"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"version": newReg.Version, "changed": true,
-		"migrated": len(changes), "note": note})
+	return map[string]any{"version": newReg.Version, "changed": true,
+		"migrated": len(changes), "note": note}, nil
 }
 
 // migrateCatalogsAndDocuments — s.Store'ning HAQIQIY backend'iga qarab

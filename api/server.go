@@ -38,6 +38,8 @@ type Server struct {
 	outbox     *outboxState
 	// onecBulk - 1C hujjatlarini ommaviy sinxronlash bir vaqtda bittadan (takroriy hujjatlar bo'lmasin).
 	onecBulk sync.Mutex
+	// biObjMu - bazadagi BI obyektlarini yoziş (BI-3, bi_objects.go): versiya tekşiruvi va naşr ketma-ket.
+	biObjMu sync.Mutex
 	// onecJobs - "Синхронизировать всё" fon ishlari (xotirada, oxirgi onecJobsKeep ta).
 	onecJobs onecJobStore
 	// approvalMu - kelishuv holatini o'qish-o'zgartirish-yozish ketma-ketligi (2026-12-07, approval.go).
@@ -249,6 +251,13 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/bi/datasets/{name}", s.withAuth(s.handleBIDataset))
 	mux.HandleFunc("POST /api/v1/bi/datasets/{name}/query", s.withAuth(s.handleBIQuery))
 	mux.HandleFunc("POST /api/v1/bi/datasets/{name}/refresh", s.withAuth(s.handleBIRefresh))
+	mux.HandleFunc("GET /api/v1/bi/datasets/{name}/values", s.withAuth(s.handleBIValues)) // BI-3 slayser qiymatlari
+	mux.HandleFunc("GET /api/v1/bi/catalog", s.withAuth(s.handleBICatalog))               // BI-3 (bi_objects.go)
+	mux.HandleFunc("GET /api/v1/bi/objects/{kind}/{name}", s.withAuth(s.handleBIObjectGet))
+	mux.HandleFunc("PUT /api/v1/bi/objects/{kind}/{name}", s.withAuth(s.handleBIObjectPut))
+	mux.HandleFunc("DELETE /api/v1/bi/objects/{kind}/{name}", s.withAuth(s.handleBIObjectDelete))
+	mux.HandleFunc("POST /api/v1/bi/objects/{kind}/{name}/publish", s.withAuth(s.handleBIObjectPublish))
+	mux.HandleFunc("GET /api/v1/bi/dashboards/{name}", s.withAuth(s.handleBIDashboard))
 	mux.HandleFunc("GET /api/v1/bi/charts", s.withAuth(s.handleBICharts)) // 0.30 BI-2 (bi_charts.go)
 	mux.HandleFunc("POST /api/v1/bi/charts/preview", s.withAuth(s.handleBIChartPreview))
 	mux.HandleFunc("GET /api/v1/bi/charts/{name}", s.withAuth(s.handleBIChart))

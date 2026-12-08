@@ -46,8 +46,8 @@ func chartJSON(c *metadata.ChartDef) map[string]any {
 
 // lookupBIChart — diagramma va uning dataset'i, o'qiş huquqi bilan.
 func (s *Server) lookupBIChart(r *http.Request, name string) (*metadata.ChartDef, *metadata.DatasetDef, error) {
-	c, ok := s.reg().Charts[name]
-	if !ok {
+	c := s.chartResolver(r)(name) // sxemadagi yoki bazadagi (BI-3, ko'rinadigan)
+	if c == nil {
 		return nil, nil, fmt.Errorf("%w: Chart.%s", storage.ErrNotFound, name)
 	}
 	if !principalOf(r).can(metadata.PermDatasets, c.Dataset, metadata.ActionRead) {
@@ -94,6 +94,10 @@ func (s *Server) handleBIChartData(w http.ResponseWriter, r *http.Request) {
 
 // handleBIChartPreview — saqlanmagan spetsifikatsiya (JSON yoki YAML tana) ma'lumoti; davr va yöl - URL'da.
 func (s *Server) handleBIChartPreview(w http.ResponseWriter, r *http.Request) {
+	if !principalOf(r).canSystem(metadata.SystemBIAuthor) {
+		writeError(w, fmt.Errorf("%w: oldindan köriş - diagramma yasovçi (system: [bi_author]) uçun", errForbidden))
+		return
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
 	if err != nil {
 		writeError(w, err)
@@ -102,6 +106,10 @@ func (s *Server) handleBIChartPreview(w http.ResponseWriter, r *http.Request) {
 	c, err := metadata.ParseChartSpec(s.reg(), body)
 	if err != nil {
 		writeError(w, fmt.Errorf("%w: %v", bi.ErrBadRequest, err))
+		return
+	}
+	if !principalOf(r).can(metadata.PermDatasets, c.Dataset, metadata.ActionRead) {
+		writeError(w, fmt.Errorf("%w: Dataset.%s", errForbidden, c.Dataset))
 		return
 	}
 	ds, err := s.lookupDataset(c.Dataset)
@@ -148,6 +156,11 @@ func (s *Server) chartData(r *http.Request, c *metadata.ChartDef, ds *metadata.D
 		}
 		filters = append(filters, bf)
 	}
+	pf, err := paramFilters(ds, q["filter"]) // BI-3: slayser va cross-filter
+	if err != nil {
+		return nil, err
+	}
+	filters = append(filters, pf...)
 	if c.Type == "kpi" {
 		if !hasPer {
 			now := s.now()
@@ -267,4 +280,62 @@ func bucketRange(key, bucket string) (time.Time, time.Time, error) {
 	}
 	t, err := time.Parse("2006-01-02", key)
 	return t, t.AddDate(0, 0, 1), err
+}
+
+// paramFilters — `filter=<ölçov>=<qiymat>` (takrorlanadi): dashbord slayserlari va cross-filter (BI-3). Dataset'da
+// ustuni yo'q ölçov e'tiborsiz (vidjet boşqa dataset'da); oddiy ustun - qiymatlar `in`, sana bo'lagi - bitta oraliq.
+func paramFilters(ds *metadata.DatasetDef, params []string) ([]bi.Filter, error) {
+	vals := map[string][]any{}
+	var order []string
+	for _, p := range params {
+		dim, val, ok := strings.Cut(p, "=")
+		if !ok || dim == "" {
+			return nil, fmt.Errorf("%w: filter %q - <ölçov>=<qiymat>", bi.ErrBadRequest, p)
+		}
+		col, _, _ := strings.Cut(dim, ":")
+		if _, ok := ds.Field(col); !ok {
+			continue
+		}
+		if _, seen := vals[dim]; !seen {
+			order = append(order, dim)
+		}
+		vals[dim] = append(vals[dim], val)
+	}
+	var out []bi.Filter
+	for _, dim := range order {
+		col, bucket, _ := strings.Cut(dim, ":")
+		if bucket != "" {
+			if len(vals[dim]) != 1 {
+				return nil, fmt.Errorf("%w: sana bo'lagi %s böyiça bitta qiymat", bi.ErrBadRequest, dim)
+			}
+			fs, err := drillFilters(dim, vals[dim][0].(string))
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, fs...)
+			continue
+		}
+		out = append(out, bi.Filter{Field: col, Op: "in", Values: vals[dim]})
+	}
+	return out, nil
+}
+
+// handleBIValues — slayser qiymatlari: dataset ustunining turli qiymatlari (huquq va qator çeklovi bilan).
+func (s *Server) handleBIValues(w http.ResponseWriter, r *http.Request) {
+	ds, err := s.lookupDataset(r.PathValue("name"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	field := r.URL.Query().Get("field")
+	if _, ok := ds.Field(field); !ok {
+		writeError(w, fmt.Errorf("%w: Dataset.%s da %q ustuni yo'q", bi.ErrBadRequest, ds.Name, field))
+		return
+	}
+	res, err := s.runBI(r, ds, bi.Request{Dimensions: []string{field}, Sort: []bi.Sort{{Key: field}}, Limit: 1000})
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
