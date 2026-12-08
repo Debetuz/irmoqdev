@@ -100,6 +100,10 @@ func newTGFake(t *testing.T) *tgFake {
 				_, _ = w.Write([]byte(`{"ok":false,"error_code":403,"description":"Forbidden: bot was blocked by the user"}`))
 				return
 			}
+			if method == "sendDocument" {
+				ok(map[string]any{"message_id": 1, "document": map[string]any{"file_id": "DOC1"}})
+				return
+			}
 			ok(map[string]any{"message_id": 1})
 		default:
 			ok(true)

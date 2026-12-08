@@ -80,6 +80,8 @@ type ProcessorResult struct {
 	Rows []ResultRow
 	// Telegram — `telegram.send` / `reply` (2026-12-08): ishlov muvaffaqiyatli tugagach yuboriladi.
 	Telegram []TelegramSend
+	// Broadcasts — `telegram.broadcast(...)` (0.30): ishlov muvaffaqiyatli tugagach navbatga qo'yiladi.
+	Broadcasts []TelegramBroadcast
 }
 
 // validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
@@ -221,7 +223,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},
-		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram)},
+		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram, &result.Broadcasts)},
 		{"print", newPrintGlobal(ctx.Print)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"documents", &scriptDocuments{reg: reg, list: &result.Documents, max: processorMaxCreates, allowPost: true}},

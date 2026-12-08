@@ -6790,7 +6790,68 @@ async function telegramView() {
     pageHead(t("nav.telegram"), t("const.kicker")),
     h("div", { class: "alert info" }, t("tg.intro")),
     ...cards,
+    (st.bots || []).length ? await broadcastsCard(st.bots) : null,
     (st.bots || []).some((b) => b.link === "users") ? myTelegramCard() : null);
+}
+
+// broadcastsCard — "Рассылки" (0.30): skriptsiz yuboriş barcha bog'langan chatlarga va yuboriş holati.
+async function broadcastsCard(bots) {
+  const list = await api("GET", "/api/v1/telegram/broadcasts");
+  const slot = h("div");
+  const bot = h("select", null, ...bots.map((b) => h("option", { value: b.name }, lbl(b))));
+  const kind = h("select", null, h("option", { value: "ad" }, t("tg.bc_ad")), h("option", { value: "service" }, t("tg.bc_service")));
+  const text = h("textarea", { rows: 4, maxlength: 4000 });
+  const at = h("input", { type: "datetime-local" });
+  const send = h("button", { type: "button", class: "btn primary" }, t("tg.bc_send"));
+  send.addEventListener("click", () => act(slot, [send], async () => {
+    if (!text.value.trim()) throw new Error(t("tg.bc_text_empty"));
+    if (!confirm(t("tg.bc_send_q", { bot: bot.selectedOptions[0].textContent }))) return;
+    const body = { bot: bot.value, kind: kind.value, text: text.value, to: "all" };
+    if (at.value) body.at = new Date(at.value).toISOString().replace(/\.\d+Z$/, "Z");
+    const rec = await api("POST", "/api/v1/telegram/broadcasts", body);
+    toast(t("tg.bc_queued", { n: String(rec.queued) }));
+    render();
+  }));
+  const detail = (b, cell) => act(slot, [], async () => {
+    const d = await api("GET", `/api/v1/telegram/broadcasts/${enc(b.id)}`);
+    const st = d.stats;
+    const badge = (k, cls) => st[k] ? h("span", { class: "badge " + (cls || "") }, t("tg.bc_" + k) + ": " + st[k]) : null;
+    const actions = [];
+    if (st.pending) actions.push(h("button", { type: "button", class: "btn small", onclick: () => act(slot, [], async () => {
+      if (!confirm(t("tg.bc_cancel_q"))) return;
+      await api("POST", `/api/v1/telegram/broadcasts/${enc(b.id)}/cancel`);
+      detail(b, cell);
+    }) }, t("tg.bc_cancel")));
+    if (st.failed) actions.push(h("button", { type: "button", class: "btn small", onclick: () => act(slot, [], async () => {
+      await api("POST", `/api/v1/telegram/broadcasts/${enc(b.id)}/retry`);
+      detail(b, cell);
+    }) }, t("tg.bc_retry")));
+    cell.replaceChildren(
+      h("div", null, badge("sent", "ok"), badge("pending"), badge("failed", "err"), badge("blocked", "warn"), badge("opted_out"), badge("canceled")),
+      h("p", { class: "muted small" }, t("tg.bc_skipped", { o: String(b.skipped_opt_out || 0), b: String(b.skipped_blocked || 0), n: String(b.no_chat || 0) })),
+      ...(d.errors.length ? [h("ul", { class: "small" }, ...d.errors.map((e) => h("li", null, e.chat + ": " + e.error)))] : []),
+      ...(actions.length ? [h("div", { class: "form-actions" }, ...actions)] : []));
+  });
+  const rows = list.map((b) => {
+    const cell = h("td", null, h("button", { type: "button", class: "btn small" }, t("tg.bc_details")));
+    cell.firstChild.addEventListener("click", () => detail(b, cell));
+    return h("tr", null,
+      h("td", null, localTime(b.created_at)),
+      h("td", null, b.bot),
+      h("td", null, b.kind === "ad" ? t("tg.bc_kind_ad") : t("tg.bc_kind_service")),
+      h("td", null, (b.text || "").slice(0, 80) + ((b.text || "").length > 80 ? "..." : "") + (b.file ? " [" + b.file + "]" : "")),
+      h("td", { class: "num" }, String(b.queued)),
+      cell);
+  });
+  return h("section", { class: "card" },
+    h("div", { class: "card-head" }, h("h2", null, t("tg.bc_title"))),
+    h("p", { class: "muted small" }, t("tg.bc_hint")),
+    slot,
+    formGrid([[t("tg.bc_bot"), bot], [t("tg.bc_kind"), kind], [t("tg.bc_text"), text], [t("tg.bc_at"), at]]),
+    h("div", { class: "form-actions" }, send),
+    list.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+      h("thead", null, h("tr", null, ...["col_created", "col_bot", "col_kind", "col_text", "col_queued", "col_state"].map((k) => h("th", null, t("tg.bc_" + k))))),
+      h("tbody", null, ...rows))) : h("p", { class: "muted" }, t("tg.bc_empty")));
 }
 
 

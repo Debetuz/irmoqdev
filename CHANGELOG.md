@@ -16,6 +16,13 @@ Yangi (Mijoz va analiz):
 - Işlov skriptida `print.pdf("Document.X", id, "Şakl"[, til])` - hujjatning maketli bosma şakli serverda PDF:
   `{name, bytes, mime, size}`, şu holiça `telegram.send(..., {file: f})` yoki `ai.extract(f, ...)` ga beriladi. Yöl
   `GET .../print.pdf` bilan bir xil (maket skripti, til, foydalanuvçining yaşirin maydonlari çiqmaydi); PDF 20 MB gaça.
+- Telegram'da ommaviy yuboriş: skriptda `telegram.broadcast(bot, {to: [id...] | "all", text, buttons, file, kind, at})`
+  (id qaytaradi) yoki "Система -> Telegram -> Рассылки" (skriptsiz, barça boğlangan çatlarga). Har çat - bitta outbox
+  xabari: qayta uriniş, 429 da kutiş, bot böyiça ~25 xabar/soniya va rejada yoyiş (boşqa xabarlar navbatda qolib ketmaydi).
+  `kind: ad` - /stop qilganlarga bormaydi (yuboriş paytida ham tekşiriladi), `service` - boradi; bloklaganlar ötkazib
+  yuboriladi, bir çatga bitta xabar, fayl bir marta yuklanadi (keyin file_id). Holat: yuborildi, navbatda, xato,
+  bloklagan, obunadan çiqqan, bekor qilingan; bekor qiliş va xatolarni qayta yuboriş. API (admin):
+  `GET/POST /api/v1/telegram/broadcasts`, `GET .../{id}`, `POST .../{id}/cancel|retry`.
 
 ## 0.29.0 (2026-12-08)
 

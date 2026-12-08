@@ -299,6 +299,20 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		return nil, fmt.Errorf("processor %q: %w", name, err)
 	}
 	res.Log = append(res.Log, tgNotes...)
+	// Ommaviy yuboriş (0.30): xabarlar yozuvlar bilan bir tranzaksiyada, yuboriş yozuvi - keyin.
+	type bcast struct {
+		rec  *tgBroadcast
+		file *tgBcFile
+	}
+	var bcasts []bcast
+	for _, b := range res.Broadcasts {
+		msgs, rec, file, err := s.tgBroadcastPlan(ctx, b, "processor "+name)
+		if err != nil {
+			return nil, fmt.Errorf("processor %q: %w", name, err)
+		}
+		tgMsgs = append(tgMsgs, msgs...)
+		bcasts = append(bcasts, bcast{rec, file})
+	}
 	if len(tgMsgs) > 0 {
 		ob, ok := s.Store.(storage.OutboxStore)
 		if !ok {
@@ -347,6 +361,13 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		if err != nil {
 			return nil, fmt.Errorf("processor %q: natijani yozishda xato: %w", name, err)
 		}
+	}
+	for _, b := range bcasts {
+		if err := s.tgBroadcastSave(ctx, b.rec, b.file); err != nil {
+			res.Log = append(res.Log, fmt.Sprintf("Telegram: ommaviy yuboriş %s yozuvi saqlanmadi: %v", b.rec.ID, err))
+			continue
+		}
+		res.Log = append(res.Log, fmt.Sprintf("Telegram (%s): ommaviy yuboriş %s - %d ta chat navbatda", b.rec.Bot, b.rec.ID, b.rec.Queued))
 	}
 	posted, notPosted := 0, 0
 	el, hasLog := s.Store.(storage.EventLog)

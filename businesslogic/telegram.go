@@ -108,8 +108,9 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	return t, nil
 }
 
-func newTelegramGlobal(list *[]TelegramSend, linker TelegramLinker) *tengo.ImmutableMap {
+func newTelegramGlobal(list *[]TelegramSend, linker TelegramLinker, casts *[]TelegramBroadcast) *tengo.ImmutableMap {
 	return &tengo.ImmutableMap{Value: map[string]tengo.Object{
+		"broadcast": newBroadcastFunction(casts),
 		"send": &tengo.UserFunction{Name: "send", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) != 3 {
 				return nil, fmt.Errorf("telegram.send(bot, to, xabar) 3 argument talab qiladi")

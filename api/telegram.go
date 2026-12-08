@@ -87,6 +87,7 @@ type tgState struct {
 	root    context.Context
 	loops   map[string]context.CancelFunc
 	history map[string]*tgHistory // bot/chat -> so'nggi xabarlar (assistant)
+	paced   map[string]time.Time  // bot -> so'nggi yuboriş (tgPace, telegram_broadcast.go)
 }
 
 type tgHistory struct {
@@ -280,6 +281,8 @@ type tgPayload struct {
 	Text    string                           `json:"text,omitempty"`
 	Buttons [][]businesslogic.TelegramButton `json:"buttons,omitempty"`
 	File    *tgFile                          `json:"file,omitempty"`
+	Ad      bool                             `json:"ad,omitempty"`     // ommaviy reklama: /stop qilganga yuborilmaydi
+	Shared  string                           `json:"shared,omitempty"` // ommaviy yuboriş fayli (telegram_bcfile/<id>)
 }
 
 type tgFile struct {
@@ -409,15 +412,45 @@ func (s *Server) tgSend(ctx context.Context, m storage.OutboxMessage) storage.Ou
 	}
 	if l, _ := s.tgLinkGet(ctx, bot, p.Chat); l != nil && l.Blocked {
 		return failed("foydalanuvchi botni bloklagan", 403, "")
+	} else if l != nil && l.OptOut && p.Ad {
+		return failed(tgOptOutErr, 0, "")
 	}
 	var res *tgResult
-	if p.File != nil {
+	if p.Shared != "" { // ommaviy yuboriş fayli: birinçi marta yuklanadi, keyin file_id bilan
+		f, ferr := s.tgBroadcastFile(ctx, p.Shared)
+		if ferr != nil || f == nil {
+			return retry("ommaviy yuboriş fayli hali saqlanmagan", 0, 5*time.Second)
+		}
+		s.tgPace(bot)
+		if f.FileID != "" {
+			body := map[string]any{"chat_id": p.Chat, "document": f.FileID}
+			if p.Text != "" {
+				body["caption"] = p.Text
+			}
+			if mk := tgMarkup(p.Buttons); mk != nil {
+				body["reply_markup"] = mk
+			}
+			res, err = s.tgCall(ctx, cfg.Token, "sendDocument", body)
+		} else {
+			data, derr := base64.StdEncoding.DecodeString(f.Data)
+			if derr != nil {
+				return failed("fayl noto'g'ri", 0, "")
+			}
+			p.File = &tgFile{Name: f.Name, MIME: f.MIME}
+			res, err = s.tgUpload(ctx, cfg.Token, p, data)
+			if err == nil && res.OK {
+				s.tgBroadcastFileID(ctx, p.Shared, f, res)
+			}
+		}
+	} else if p.File != nil {
+		s.tgPace(bot)
 		data, derr := base64.StdEncoding.DecodeString(p.File.Data)
 		if derr != nil {
 			return failed("fayl noto'g'ri", 0, "")
 		}
 		res, err = s.tgUpload(ctx, cfg.Token, p, data)
 	} else {
+		s.tgPace(bot)
 		body := map[string]any{"chat_id": p.Chat, "text": p.Text}
 		if mk := tgMarkup(p.Buttons); mk != nil {
 			body["reply_markup"] = mk
