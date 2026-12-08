@@ -5818,7 +5818,7 @@ function lineChart(rows, aria) {
 // pieChart - halqa (donut) diagramma + legenda (belgi, qiymat, foiz). Ko'pi bilan 30 bo'lak:
 // 29 tasi alohida, qolganlari "Boshqalar"ga aniq (decSum) yig'iladi. Qiymati musbat
 // bo'lmagan bo'laklar chizilmaydi, legendada xira belgi bilan qoladi.
-function pieChart(all, aria) {
+function pieChart(all, aria, opts = {}) {
   let rows = all;
   if (all.length > 30) {
     const rest = all.slice(29);
@@ -5830,7 +5830,7 @@ function pieChart(all, aria) {
   const totalF = pos.reduce((a, r) => a + r.v, 0);
   const tScale = Math.max(0, ...pos.map((r) => (r.src.split(".")[1] || "").length));
   const totalText = pos.length ? fmtDec(trimDecZeros(decSum(pos.map((r) => r.src), tScale))) : "";
-  const size = 220, cx = size / 2, cy = size / 2, Ro = 100, Ri = 58;
+  const size = 220, cx = size / 2, cy = size / 2, Ro = 100, Ri = opts.full ? 0 : 58; // BI-2: full - to'liq doira (pie)
   const svg = svgEl("svg", { class: "chart chart-pie-svg", viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": aria });
   const pt = (rad, a) => `${(cx + rad * Math.sin(a)).toFixed(2)} ${(cy - rad * Math.cos(a)).toFixed(2)}`;
   let acc = 0;
@@ -5847,11 +5847,13 @@ function pieChart(all, aria) {
       d = `M ${pt(Ro, a0)} A ${Ro} ${Ro} 0 ${big} 1 ${pt(Ro, a1)} L ${pt(Ri, a1)} A ${Ri} ${Ri} 0 ${big} 0 ${pt(Ri, a0)} Z`;
     }
     acc += frac;
-    const path = svgEl("path", { d, class: `chart-slice chart-c${k}`, "fill-rule": "evenodd" });
+    const pick = opts.onPick && (all.length <= 30 || i < 29); // "Boshqalar" bo'lagi drill qilinmaydi
+    const path = svgEl("path", { d, class: `chart-slice chart-c${k}` + (pick ? " pick" : ""), "fill-rule": "evenodd" });
     path.append(svgEl("title", {}, `${r.label}: ${r.text}`));
+    if (pick) path.addEventListener("click", () => opts.onPick(i));
     svg.append(path);
   });
-  if (totalText) svg.append(svgEl("text", { x: cx, y: cy + 5, class: "chart-pie-total", "text-anchor": "middle" }, totalText));
+  if (totalText && !opts.full) svg.append(svgEl("text", { x: cx, y: cy + 5, class: "chart-pie-total", "text-anchor": "middle" }, totalText));
   const pctText = (v) => (v / totalF * 100).toFixed(1).replace(".", t("fmt.decimal")) + "%";
   const legend = h("ul", { class: "chart-legend" }, rows.map((r) => {
     const k = idx.get(r);
@@ -5869,10 +5871,19 @@ function renderReport(res, refs, opts = {}) {
   const showChart = opts.chart !== false, showTable = opts.table !== false;
   const cols = opts.columns || res.columns; // foydalanuvchi sozlamasi (2026-12-01, B4)
   const head = h("tr", null, cols.map((f) => h("th", { class: isNum(f) ? "num" : null }, lbl(f))));
+  // BI-2: ustun içida gistogramma (data bars) - uzunlik FAQAT ko'rinish uçun parseFloat, matn - aniq qiymat.
+  const barMax = {};
+  for (const b of opts.bars || []) barMax[b] = Math.max(1e-9, ...res.rows.map((r) => Math.abs(parseFloat(r.cells[b]) || 0)));
   const body = res.rows.map((r) => h("tr", opts.onRow ? { class: "clickable", title: t("report.drill_hint"), onclick: () => opts.onRow(r) } : null, cols.map((f) => {
     const style = r.styles && r.styles[f.name];
     const cls = [isNum(f) ? "num" : "", style ? "cell-" + style : ""].join(" ").trim();
-    return h("td", { class: cls || null }, fmt(f, r.cells[f.name], refs));
+    const cell = fmt(f, r.cells[f.name], refs);
+    if (barMax[f.name]) {
+      const v = parseFloat(r.cells[f.name]) || 0;
+      return h("td", { class: cls || null }, h("div", { class: "cell-bar" },
+        h("span", { class: "cell-bar-fill" + (v < 0 ? " neg" : ""), style: `width: ${(Math.abs(v) / barMax[f.name] * 100).toFixed(1)}%` }), h("span", { class: "cell-bar-text" }, cell)));
+    }
+    return h("td", { class: cls || null }, cell);
   })));
   const foot = res.totals
     ? h("tfoot", null, h("tr", null, cols.map((f, i) => {
@@ -6459,9 +6470,11 @@ function seriesChart(res, refs, ch) {
         y0 = yOf(s.axis, 0); y1 = yOf(s.axis, v);
         x = xOf(i) - (bw * bars.length) / 2 + j * bw;
       }
-      const rect = svgEl("rect", { x, y: Math.min(y0, y1), width: Math.max(1, bw - 1), height: Math.max(1, Math.abs(y1 - y0)), class: s.cls + (v < 0 ? " chart-neg" : "") });
+      const rect = svgEl("rect", { x, y: Math.min(y0, y1), width: Math.max(1, bw - 1), height: Math.max(1, Math.abs(y1 - y0)), class: s.cls + (v < 0 ? " chart-neg" : "") + (ch.onPick ? " pick" : "") });
       rect.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(trimDecZeros(r.cells[s.value]))}`));
+      if (ch.onPick) rect.addEventListener("click", () => ch.onPick(i));
       svg.append(rect);
+      if (s.labels) svg.append(svgEl("text", { x: x + bw / 2, y: Math.min(y0, y1) - 3, class: "chart-value", "text-anchor": "middle" }, shortNum(v)));
     });
   });
   series.filter((s) => s.type !== "bar").forEach((s) => {
@@ -6475,9 +6488,11 @@ function seriesChart(res, refs, ch) {
     svg.append(svgEl("polyline", { class: "series-line " + s.cls, points: ok.map((p) => p.map((x) => x.toFixed(1)).join(",")).join(" ") }));
     pts.forEach((p, i) => {
       if (!p) return;
-      const c = svgEl("circle", { cx: p[0], cy: p[1], r: 3, class: "series-dot " + s.cls });
+      const c = svgEl("circle", { cx: p[0], cy: p[1], r: 3, class: "series-dot " + s.cls + (ch.onPick ? " pick" : "") });
       c.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(trimDecZeros(rows[i].cells[s.value]))}`));
+      if (ch.onPick) c.addEventListener("click", () => ch.onPick(i));
       svg.append(c);
+      if (s.labels) svg.append(svgEl("text", { x: p[0], y: p[1] - 8, class: "chart-value", "text-anchor": "middle" }, shortNum(val(rows[i], s))));
     });
   });
   const step = Math.max(1, Math.ceil(n / 12)), rotate = n > 6;
@@ -6490,8 +6505,145 @@ function seriesChart(res, refs, ch) {
   return h("div", { class: "chart-wrap" }, svg, legend);
 }
 
+// ---------------------------------------------------------------------------
+// BI-2 (0.30, docs/bi.md): kind: chart - diagramma alohida obyekt. Ma'lumot /api/v1/bi/charts/{name}/data dan,
+// çizuvçi spetsifikatsiya turiga qarab. Drill-down: ierarxiyali diagrammada ustun/bo'lak/qator bosilsa keyingi
+// daraja (path), sarlavha ostidagi yöl böyiça orqaga. Geometriya uçun parseFloat - FAQAT ko'rinish, matn - aniq qiymat.
+// ---------------------------------------------------------------------------
+
+async function biChartWidget(w, range) {
+  const c = w.chart;
+  const small = ["kpi", "progress", "gauge"].includes(c.type);
+  const sec = h("section", { class: "card dash-widget bi-chart" + (small ? " dash-small" : "") });
+  const head = h("h2", null, w.title || lbl(c), " ", w.drill ?
+    h("a", { class: "small", href: "#", onclick: (e) => { e.preventDefault(); openDrill(w.drill.kind, w.drill.name, {}, range); } }, t("report.to_report")) : null);
+  const path = []; // [{key, label}]
+  const draw = async () => {
+    const qs = new URLSearchParams();
+    if (range) { qs.set("start", range.start); qs.set("end", range.end); qs.set("unit", range.unit); }
+    for (const p of path) qs.append("path", p.key);
+    let body;
+    try {
+      const res = await api("GET", `/api/v1/bi/charts/${enc(c.name)}/data?${qs}`);
+      const canDrill = (c.hierarchy || []).length > path.length + 1;
+      body = await biChartRender(c, res, canDrill ? (key, label) => { path.push({ key, label }); draw(); } : null);
+    } catch (err) {
+      body = errorBox(err);
+    }
+    const crumbs = path.length ? h("div", { class: "bi-crumbs small" },
+      h("a", { href: "#", onclick: (e) => { e.preventDefault(); path.length = 0; draw(); } }, t("bi.top")),
+      ...path.flatMap((p, k) => [" › ", k === path.length - 1 ? h("span", null, p.label)
+        : h("a", { href: "#", onclick: (e) => { e.preventDefault(); path.length = k + 1; draw(); } }, p.label)])) : null;
+    sec.replaceChildren(...[head, crumbs, body].filter(Boolean));
+  };
+  await draw();
+  return sec;
+}
+
+// biChartRender — javobni turiga qarab çiziş; pick(key, label) - drill (null - drill yo'q).
+async function biChartRender(c, res, pick) {
+  if (c.type === "kpi") return kpiTile({ good: c.good }, res, "");
+  if (c.type === "progress") return progressChart(res);
+  if (c.type === "gauge") return gaugeChart(res);
+  if (!res.rows.length) return h("p", { class: "muted empty" }, t("common.no_data"));
+  const refs = await preloadRefs(res.columns, res.rows);
+  const dim = res.dimension || (c.dimensions || [])[0];
+  const lf = res.columns.find((x) => x.name === dim);
+  const vf = res.columns.find((x) => x.name === c.measures[0].measure);
+  const onPick = pick && lf ? (i) => {
+    const r = res.rows[i], raw = fmt(lf, r.cells[dim], refs);
+    pick(r.cells[dim], raw instanceof Node ? raw.textContent : String(raw));
+  } : null;
+  if (c.type === "table") {
+    return renderReport(res, refs, { chart: false, bars: c.bars || [], onRow: onPick ? (r) => onPick(res.rows.indexOf(r)) : null });
+  }
+  if (!lf || !vf) return h("p", { class: "muted empty" }, t("common.no_data"));
+  const aria = t("report.chart_aria", { label: lbl(lf), value: lbl(vf) });
+  if (c.type === "pie" || c.type === "donut") return pieChart(chartRows(res, lf, vf, refs, res.rows.length), aria, { full: c.type === "pie", onPick });
+  if (c.type === "funnel") return funnelChart(chartRows(res, lf, vf, refs, 30), aria, onPick);
+  if (c.type === "treemap") return treemapChart(chartRows(res, lf, vf, refs, 60), aria, onPick);
+  const series = c.measures.map((m) => ({ value: m.measure, type: m.type || (c.type === "combo" ? "bar" : c.type), axis: m.axis || "left", labels: m.labels }));
+  return seriesChart(res, refs, { label: dim, series, stacked: c.stacked, y_label: c.y_label, onPick });
+}
+
+// progressChart — fakt / maqsad: gorizontal çiziq (100% dan oşsa - to'la, rang "good").
+function progressChart(res) {
+  const pct = res.percent == null ? null : parseFloat(res.percent);
+  const fill = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+  return h("div", { class: "bi-progress" },
+    h("div", { class: "dash-total" }, res.value == null ? "—" : fmtDec(res.value)),
+    h("div", { class: "bi-progress-track" }, h("span", { class: "bi-progress-fill" + (pct != null && pct >= 100 ? " done" : ""), style: `width: ${fill}%` })),
+    h("div", { class: "muted small" }, t("bi.target") + ": " + (res.target == null ? "—" : fmtDec(res.target)) + (res.percent == null ? "" : " · " + fmtDec(res.percent) + "%")));
+}
+
+// gaugeChart — yarim doira spidometr: 0 .. maqsad (oşsa - to'la yoy), markazda foiz.
+function gaugeChart(res) {
+  const pct = res.percent == null ? null : parseFloat(res.percent);
+  const W = 220, H = 130, cx = 110, cy = 115, R = 95, sw = 18;
+  const pt = (f) => { const a = Math.PI * (1 - f); return `${(cx + R * Math.cos(a)).toFixed(2)} ${(cy - R * Math.sin(a)).toFixed(2)}`; };
+  const svg = svgEl("svg", { class: "chart bi-gauge", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("bi.target") });
+  svg.append(svgEl("path", { d: `M ${pt(0)} A ${R} ${R} 0 0 1 ${pt(1)}`, class: "bi-gauge-track", "stroke-width": sw }));
+  const f = pct == null ? 0 : Math.max(0, Math.min(1, pct / 100));
+  if (f > 0) svg.append(svgEl("path", { d: `M ${pt(0)} A ${R} ${R} 0 0 1 ${pt(f)}`, class: "bi-gauge-fill" + (f >= 1 ? " done" : ""), "stroke-width": sw }));
+  svg.append(svgEl("text", { x: cx, y: cy - 22, class: "chart-pie-total", "text-anchor": "middle" }, pct == null ? "—" : fmtDec(res.percent) + "%"));
+  return h("div", { class: "chart-wrap bi-gauge-wrap" }, svg,
+    h("div", { class: "muted small" }, (res.value == null ? "—" : fmtDec(res.value)) + " / " + (res.target == null ? "—" : fmtDec(res.target))));
+}
+
+// funnelChart — voronka: markazlaşgan ustunlar, birinçi bosqiçga nisbatan foiz.
+function funnelChart(rows, aria, onPick) {
+  const max = Math.max(1e-9, ...rows.map((r) => Math.abs(r.v)));
+  const first = rows.length ? rows[0].v : 0;
+  const rowH = 34, W = 560, mid = W / 2;
+  const svg = svgEl("svg", { class: "chart bi-funnel", viewBox: `0 0 ${W} ${rows.length * rowH + 4}`, role: "img", "aria-label": aria });
+  rows.forEach((r, i) => {
+    const w = Math.max(2, (Math.abs(r.v) / max) * (W - 20)), y = i * rowH + 2;
+    const rect = svgEl("rect", { x: mid - w / 2, y, width: w, height: rowH - 4, rx: 3, class: `chart-c${i % 8}` + (onPick ? " pick" : "") });
+    rect.append(svgEl("title", {}, `${r.label}: ${r.text}`));
+    if (onPick) rect.addEventListener("click", () => onPick(i));
+    svg.append(rect);
+    const pct = first ? " · " + (r.v / first * 100).toFixed(1).replace(".", t("fmt.decimal")) + "%" : "";
+    svg.append(svgEl("text", { x: mid, y: y + rowH / 2 + 2, class: "bi-funnel-text", "text-anchor": "middle" }, `${r.label}: ${r.text}${i ? pct : ""}`));
+  });
+  return h("div", { class: "chart-wrap" }, svg);
+}
+
+// treemapChart — to'rtburçaklar (ikkiga bölib joylaş): maydon qiymatga mutanosib; musbat bo'lmaganlar çizilmaydi.
+function treemapChart(rows, aria, onPick) {
+  const W = 680, H = 320;
+  const items = rows.map((r, i) => ({ r, i })).filter((x) => x.r.v > 0);
+  const svg = svgEl("svg", { class: "chart bi-treemap", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": aria });
+  const lay = (list, x, y, w, hh) => {
+    if (!list.length) return;
+    if (list.length === 1) {
+      const { r, i } = list[0];
+      const g = svgEl("g", { class: onPick ? "pick" : "" });
+      const rect = svgEl("rect", { x: x + 1, y: y + 1, width: Math.max(0, w - 2), height: Math.max(0, hh - 2), class: `chart-c${i % 8}` });
+      rect.append(svgEl("title", {}, `${r.label}: ${r.text}`));
+      g.append(rect);
+      if (w > 60 && hh > 28) {
+        g.append(svgEl("text", { x: x + 6, y: y + 16, class: "bi-treemap-text" }, r.label.length > w / 7 ? r.label.slice(0, Math.max(1, Math.floor(w / 7) - 1)) + "…" : r.label));
+        g.append(svgEl("text", { x: x + 6, y: y + 30, class: "bi-treemap-text" }, r.text));
+      }
+      if (onPick) g.addEventListener("click", () => onPick(i));
+      svg.append(g);
+      return;
+    }
+    const total = list.reduce((a, x) => a + x.r.v, 0);
+    let acc = 0, k = 0;
+    while (k < list.length - 1 && acc + list[k].r.v <= total / 2) acc += list[k++].r.v;
+    if (k === 0) acc = list[k++].r.v;
+    const f = acc / total;
+    if (w >= hh) { lay(list.slice(0, k), x, y, w * f, hh); lay(list.slice(k), x + w * f, y, w * (1 - f), hh); }
+    else { lay(list.slice(0, k), x, y, w, hh * f); lay(list.slice(k), x, y + hh * f, w, hh * (1 - f)); }
+  };
+  lay(items.sort((a, b) => b.r.v - a.r.v), 0, 0, W, H);
+  return h("div", { class: "chart-wrap" }, svg);
+}
+
 async function dashboardWidget(w, i, d, range) {
   if (w.view === "actions") return actionsWidget(w);
+  if (w.view === "bichart") return biChartWidget(w, range);
   const rep = w.report ? state.meta.reports.find((r) => r.name === w.report) : null;
   const dset = w.dataset ? (state.meta.datasets || []).find((x) => x.name === w.dataset) : null;
   const title = w.title || (rep ? lbl(rep) : dset ? (w.value ? lbl(dset.measures.find((m) => m.name === w.value) || { name: w.value }) : lbl(dset)) : w.report);
@@ -6541,7 +6693,7 @@ async function dashboardView(name, kicker) {
   const d = metaOf("dashboards", name);
   // Ruxsat etilmagan hisobot vidjetlari ko'rsatilmaydi (2026-12-01, rollar).
   const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" ||
-    (w.dataset ? (state.meta.datasets || []).some((x) => x.name === w.dataset) : state.meta.reports.some((r) => r.name === w.report)));
+    (w.view === "bichart" ? !!w.chart && (state.meta.bi_charts || []).some((x) => x.name === w.chart.name) : w.dataset ? (state.meta.datasets || []).some((x) => x.name === w.dataset) : state.meta.reports.some((r) => r.name === w.report)));
   // Dashbord davri (0.30): tanlov dashbord nomi böyiça eslab qolinadi (sahifa xotirasida).
   if (!state.dashPeriod) state.dashPeriod = new Map();
   let periodBar = null, range = null;

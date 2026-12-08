@@ -644,6 +644,11 @@ suite without `-race` there and say so in your report.
     other measures) and is exact decimal on the server. Snapshot datasets
     (BI-1: onec, http, excel, script) are replaced as a whole in one
     transaction; a bad value aborts the refresh and the old copy stays.
+    BI-2: a reusable chart is `kind: chart` (directory `bi_charts/`;
+    `charts/` is the chart of accounts). Its data comes from
+    `/api/v1/bi/charts/{name}/data` (period, drill `path`); access is read
+    on its dataset. A new chart type is a UI renderer plus an entry in
+    `metadata.ChartTypes` with its dimension/measure rule, nothing else.
 
 ## Workflow discipline
 

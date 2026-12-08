@@ -4898,5 +4898,10 @@ Ibrohim qarorlari (takliflar qabul): `bi_author` roli, objektlar bazada + naşr,
   (api/bi_refresh.go, `dataset.put`), `lookup: onec`, holat `bi_snapshot/<nom>` (ustunlar imzosi), refresh cron
   (tickJobs), `Dataset.X` so'rov tilida (query/relations.go; jonli - içki so'rov, çuqurlik 4), `row_access.datasets`
   (fail-closed), "Наборы данных" sahifasi. Dataset maydonlarida xizmat ustuni nomlari ruxsat (parseFieldsOpt).
-- Hali yöq: relations (dataset'lar orasida), inkremental yangilaş, BI-2 (`kind: chart`,
-  yangi çizuvçilar), BI-3 (muharrirlar, bazada saqlaş, naşr, cross-filter), BI-4 (PDF/PNG, obuna, SI create_chart).
+- **BI-2** (`docs/bi.md`): `kind: chart` (metadata/chart.go, papka `bi_charts/` - `charts/` hisoblar rejasi band;
+  `ParseChartSpec` - preview), dashbord vidjeti `{chart: Nom}` (view "bichart"), api/bi_charts.go (data, drill `path`
+  - sana bo'lagi oraliqqa `bucketRange`, sana darajasida xronologik; progress/gauge `value/target/percent`; kpi -
+  `datasetKPI` dashbord bilan umumiy). /metadata kaliti `bi_charts` ("charts" - hisoblar rejasi). UI çizuvçilar:
+  biChartWidget, pie (to'liq) / donut, combo yozuvlari, jadval data bars, progress, gauge, funnel, treemap.
+  Brauzer QA: SVG ichidagi elementni patchright `click` kutib qoladi - `dispatchEvent("click")` işlating.
+- Hali yöq: relations (dataset'lar orasida), inkremental yangilaş, Konfigurator daraxtida dataset/chart, BI-3 (muharrirlar, bazada saqlaş, naşr, cross-filter), BI-4 (PDF/PNG, obuna, SI create_chart).

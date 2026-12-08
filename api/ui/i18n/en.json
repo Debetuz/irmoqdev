@@ -1474,6 +1474,8 @@
   "dash.mln": "M",
   "dash.bn": "B",
   "dash.right_axis": "right axis",
+  "bi.top": "All",
+  "bi.target": "Target",
   "err.no_snapshot": "The dataset has no data yet",
   "err.bi_busy": "The dataset is being refreshed",
   "nav.datasets": "Datasets",

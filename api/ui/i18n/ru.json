@@ -1474,6 +1474,8 @@
   "dash.mln": "млн",
   "dash.bn": "млрд",
   "dash.right_axis": "правая ось",
+  "bi.top": "Все",
+  "bi.target": "Цель",
   "err.no_snapshot": "Набор данных ещё не загружен",
   "err.bi_busy": "Набор данных сейчас обновляется",
   "nav.datasets": "Наборы данных",

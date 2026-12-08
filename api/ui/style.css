@@ -1191,3 +1191,21 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .series-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; margin-top: 6px; }
 .legend-item { display: inline-flex; gap: 6px; align-items: center; }
 .legend-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+/* BI-2 (0.30): kind: chart çizuvçilari - drill (pick), yöl, jadval data bars, progress, gauge, funnel, treemap */
+.pick { cursor: pointer; }
+.pick:hover, g.pick:hover rect { opacity: 0.82; }
+.bi-crumbs { margin: -4px 0 8px; }
+.bi-crumbs a { text-decoration: none; }
+.cell-bar { position: relative; min-width: 90px; }
+.cell-bar-fill { position: absolute; right: 0; top: 2px; bottom: 2px; background: var(--chart-0); opacity: 0.28; border-radius: 3px; }
+.cell-bar-fill.neg { background: var(--danger); }
+.cell-bar-text { position: relative; }
+.bi-progress-track { height: 12px; border-radius: 6px; background: var(--border); overflow: hidden; margin: 8px 0 6px; }
+.bi-progress-fill { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+.bi-progress-fill.done, .bi-gauge-fill.done { background: var(--ok-text); stroke: var(--ok-text); }
+.bi-gauge { max-width: 260px; }
+.bi-gauge-track { fill: none; stroke: var(--border); stroke-linecap: round; }
+.bi-gauge-fill { fill: none; stroke: var(--accent); stroke-linecap: round; }
+.bi-gauge-wrap { text-align: center; }
+.bi-funnel-text, .bi-treemap-text { font-size: 12px; fill: #fff; paint-order: stroke; stroke: rgba(0, 0, 0, 0.35); stroke-width: 2px; }

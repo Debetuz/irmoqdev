@@ -184,7 +184,11 @@ func (s *Server) chartData(r *http.Request, c *metadata.ChartDef, ds *metadata.D
 	}
 	keys := append(append([]string{}, dims...), measures...)
 	var sort []bi.Sort
+	timeLevel := len(path) > 0 && strings.Contains(dims[0], ":") // drill sana bo'lagiga - xronologik tartib
 	for _, so := range c.Sort {
+		if timeLevel {
+			break
+		}
 		if slices.Contains(keys, so.Key) { // drill'da almaşgan ölçov böyiça saralaş taşlanadi
 			sort = append(sort, bi.Sort{Key: so.Key, Desc: so.Desc})
 		}

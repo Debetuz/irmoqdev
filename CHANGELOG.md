@@ -48,6 +48,13 @@ Yangi (Mijoz va analiz):
   xatoda eski nusxa qoladi; holat va xato `GET /api/v1/bi/datasets`, `POST .../refresh` (admin), kodlar
   `no_snapshot`, `bi_busy`. So'rov tilida `Dataset.X` (nusxa - jadval, jonli - içki so'rov). Qator çeklovi
   `row_access.datasets` (çeklangan foydalanuvçiga faqat dataset qoidasi bilan). "Наборы данных" sahifasi.
+- BI-2 - diagramma alohida obyekt (`docs/bi.md`): `kind: chart` (papka `bi_charts/`) - dataset, tur (bar, line, area,
+  combo, pie, donut, table, kpi, progress, gauge, funnel, treemap), ölçovlar, ko'rsatkiçlar (combo'da har birining turi,
+  öng o'q, nuqta yozuvlari), doimiy filtrlar, saralaş, `target` (progress, gauge), `bars` (jadvalda ustun içida
+  gistogramma), `hierarchy` (drill-down: ustun yoki bo'lakni bosganda keyingi daraja, sana bo'lagi - davr oralig'i,
+  yuqorida qaytiş yöli). Bir diagramma bir nechta dashbordda: vidjet `{chart: Nom}`. API `GET /api/v1/bi/charts[/{name}]`,
+  `GET .../{name}/data?start&end&unit&path=`, `POST /api/v1/bi/charts/preview` (admin, saqlanmagan spetsifikatsiya).
+  Huquq - diagramma dataset'ini o'qiş. `/metadata`da `bi_charts`.
 
 ## 0.29.0 (2026-12-08)
 

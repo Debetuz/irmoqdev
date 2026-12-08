@@ -130,7 +130,40 @@ measures:
   çeklovi bor foydalanuvçi dataset'ni faqat shu dataset uçun qoidasi bo'lsa ko'radi (fail-closed).
 - UI: "Система -> Наборы данных" (admin) - manba, holat, "Обновить", Excel/CSV yuklaş.
 
+## Diagramma - alohida obyekt (BI-2)
+
+```yaml
+kind: chart                         # papka bi_charts/ (charts/ - hisoblar rejasi)
+name: RevenueByClient
+synonyms: {ru: "Выручка по покупателям"}
+dataset: Sales
+type: bar                           # bar line area combo pie donut table kpi progress gauge funnel treemap
+dimensions: [customer]
+measures:
+  - revenue
+  - {measure: orders, type: line, axis: right, labels: true}   # combo: har biri o'z turi, öng o'q, nuqta yozuvlari
+filters: [{field: region, op: in, values: [North, South]}]      # doimiy filtr
+sort: [{key: revenue, desc: true}]
+limit: 20
+hierarchy: [customer, "date:month"]  # drill-down: birinçisi = dimensions[0]
+```
+
+| Tur | Ölçov / ko'rsatkiç | Qo'şimça |
+|---|---|---|
+| bar, line, area, combo | kamida 1 ölçov | `stacked`, `y_label`, ko'rsatkiç `type`/`axis`/`labels` |
+| pie, donut, funnel, treemap | aynan 1 va 1 | voronkada birinçi bosqiçga nisbatan foiz |
+| table | ixtiyoriy | `bars: [ko'rsatkiç]` - ustun içida gistogramma |
+| kpi | ölçovsiz, 1 ko'rsatkiç | `compare`, `trend`, `good`, `warn_at` (dashbord KPI'si bilan bir xil) |
+| progress, gauge | ölçovsiz, 1 ko'rsatkiç | `target: {measure}` yoki `target: {value: "500000"}`; javobda `value`, `target`, `percent` |
+
+- Dashbordda: `widgets: [{chart: RevenueByClient, title: ..., drill: Journal.X}]` - qolgani diagrammaning o'zida.
+- `GET /api/v1/bi/charts/{name}/data?start&end&unit&path=North&path=2026-11`: `path` - drill yöli (ierarxiya
+  darajalari qiymatlari). Oddiy ustun - tenglik filtri, sana bo'lagi (`2026-11`, `2026-Q4`, `2026`, kun/hafta) -
+  `[boşi, oxiri)` oralig'i. Sana darajasida tartib xronologik. Javob hisobot shaklida + `chart`, `level`, `path`.
+- `POST /api/v1/bi/charts/preview` - saqlanmagan spetsifikatsiya (JSON yoki YAML), faqat admin (BI-3 muharriri uçun).
+- Huquq - dataset o'qiş (qator çeklovi ham); röyxat va `/metadata` `bi_charts` - faqat ruxsat etilganlar.
+
 ## Keyingi bosqiçlar
 
-BI-2: `kind: chart` alohida obyekt va yangi çizuvçilar. BI-3: muharrirlar, katalog, bazada saqlaş, naşr,
+BI-3: muharrirlar, katalog, bazada saqlaş, naşr,
 cross-filter. BI-4: PDF/PNG, obuna, ogohlantiriş, SI `create_chart`.

@@ -119,7 +119,7 @@ func runBICharts(t *testing.T, server func(func(*Server)) *httptest.Server) {
 		t.Fatalf("bar: %d %v", code, b)
 	}
 	code, b = get("", "/bi/charts/ByRegion/data?path=North")
-	if code != http.StatusOK || rows(b, "date:month", "revenue") != "2026-11=250 2026-10=100 2025-11=80" || b["dimension"] != "date:month" {
+	if code != http.StatusOK || rows(b, "date:month", "revenue") != "2025-11=80 2026-10=100 2026-11=250" || b["dimension"] != "date:month" {
 		t.Fatalf("drill 1: %d %v", code, b)
 	}
 	code, b = get("", "/bi/charts/ByRegion/data?path=North&path=2026-11")
