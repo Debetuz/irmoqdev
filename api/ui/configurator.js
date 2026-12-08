@@ -2192,14 +2192,14 @@ function setupTreeToolbar() {
 // --- Rejimlar ---------------------------------------------------------------
 
 function anyDesignerDirty() {
-  return (fd && fd.dirty) || (ft && ft.dirty) || (lf && lf.dirty) || (jd && jd.dirty) || (fe && fe.dirty) || (roled && roled.dirty) || (rd && rd.dirty) || (ow.rights && ow.rights.dirty) || ow.mainDirty;
+  return (fd && fd.dirty) || (ft && ft.dirty) || (lf && lf.dirty) || (jd && jd.dirty) || (cp && cp.dirty) || (fe && fe.dirty) || (roled && roled.dirty) || (rd && rd.dirty) || (ow.rights && ow.rights.dirty) || ow.mainDirty;
 }
 
 // resetDesigners - dizayner holatini tozalab, $formDesigner'ni ish maydoniga qaytaradi.
 function resetDesigners() {
   if (typeof disposeRdQuery === "function" && rd) disposeRdQuery();
   if (ow.editors) disposeOwEditors();
-  fd = null; fe = null; roled = null; rd = null; ft = null; lf = null; jd = null;
+  fd = null; fe = null; roled = null; rd = null; ft = null; lf = null; jd = null; cp = null;
   $formDesigner.hidden = true;
   $formDesigner.replaceChildren();
   if ($formDesigner.parentNode !== $workspace) $workspace.append($formDesigner);
@@ -3629,9 +3629,10 @@ let jd = null; // jurnal formasi: {name, props, frame, dirty, err}
 function owFormsSwitch(pane, mode) {
   const kind = ow.kind, name = ow.name;
   const btn = (m, label) => el("button", { type: "button", class: "ow-chip" + (m === mode ? " active" : ""), onclick: () => { if (m !== mode) { if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return; resetDesigners(); owFormsSwitch(pane, m); } } }, label);
-  const strip = el("div", { class: "ow-strip" }, btn("item", t(kind === "document" ? "cfg.lf.doc_form" : "cfg.lf.item_form")), btn("list", t("cfg.lf.list_form")));
+  const strip = el("div", { class: "ow-strip" }, btn("item", t(kind === "document" ? "cfg.lf.doc_form" : "cfg.lf.item_form")), btn("list", t("cfg.lf.list_form")), btn("cmd", t("cfg.cp.title")));
   pane.replaceChildren(strip, $formDesigner);
   if (mode === "list") openListFormDesigner(kind, name);
+  else if (mode === "cmd") openCmdPanelDesigner(kind, name);
   else openFormDesigner(kind, name);
 }
 
@@ -3848,3 +3849,114 @@ async function jdSave() {
   }
 }
 
+// --- Buyruqlar paneli muharriri (0.31) ---------------------------------------
+// Tugmalar röyxati jonli formadan (iframe oxirgi yozuvni oçadi va mavjud tugmalarni `irmoq-cmd-list` bilan yuboradi):
+// körinadimi, "Ещё" menyusidami, tartibi. Saqlaş - command_panel (umumiy obyekt API).
+
+let cp = null; // {kind, name, cmds:[{key,label}], order:[key], hidden:Set, more:Set, frame, dirty}
+
+async function openCmdPanelDesigner(kind, name) {
+  let obj;
+  try {
+    obj = await api("GET", `/api/v1/configurator/object/${kind}/${enc(name)}`);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  const cur = (obj.props && obj.props.command_panel) || {};
+  cp = { kind, name, cmds: cpKnown(kind, name), order: (cur.order || []).slice(), hidden: new Set(cur.hidden || []), more: new Set(cur.more || []), frame: null, dirty: false };
+  $editorHost.hidden = true;
+  $formDesigner.hidden = false;
+  cpRender(true);
+}
+
+// cpKnown — barça mumkin bo'lgan tugmalar (holatdan qat'iy nazar): standartlar, form_commands, bosma şakllar,
+// "asosida kiritiş" maqsadlari. Jonli formadan kelgan röyxat yorliqlarni aniqlaştiradi.
+function cpKnown(kind, name) {
+  const syn = (o) => (o && o.synonyms && (o.synonyms[i18n.lang] || o.synonyms.ru)) || (o && (o.title || o.name)) || "";
+  const std = kind === "document" ? ["save", "post", "unpost", "mark", "copy", "attachments", "history", "list"] : ["save", "list", "mark", "attachments", "history"];
+  const out = std.map((k) => ({ key: k, label: t("cfg.cp.k_" + k) }));
+  if (kind === "document") {
+    const docs = (state.meta && state.meta.documents) || [];
+    const d = docs.find((x) => x.name === name) || {};
+    for (const c of d.form_commands || []) out.push({ key: "cmd:" + c.name, label: syn(c) });
+    for (const pf of d.print_forms || []) out.push({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (pf.title || pf.name) });
+    for (const tg of docs.filter((x) => (x.based_on || []).includes(name))) out.push({ key: "based_on:" + tg.name, label: t("cfg.cp.based_on") + ": " + syn(tg) });
+  }
+  return out;
+}
+
+function cpOrder() {
+  const keys = cp.cmds.map((c) => c.key);
+  const out = cp.order.filter((k) => keys.includes(k));
+  for (const k of keys) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
+function cpValue() {
+  const order = cpOrder();
+  return { order, hidden: order.filter((k) => cp.hidden.has(k)), more: order.filter((k) => cp.more.has(k)) };
+}
+
+function cpSend() {
+  if (!cp || !cp.frame || !cp.frame.contentWindow) return;
+  cp.frame.contentWindow.postMessage({ type: "irmoq-form", group: cp.kind + "s", name: cp.name, patch: { command_panel: cpValue() } }, location.origin);
+}
+
+let cpListHost = null, cpBarHost = null;
+function cpRender(first) {
+  if (first) {
+    cp.frame = el("iframe", { class: "ft-frame", src: `/#/formpreview/cmd-${cp.kind}/${enc(cp.name)}`, title: t("cfg.ft.preview") });
+    cpBarHost = el("div");
+    cpListHost = el("div", { class: "ft-left" });
+    $formDesigner.replaceChildren(cpBarHost, el("div", { class: "ft-main lf-main" }, cpListHost, el("div", { class: "ft-center" }, cp.frame)));
+  }
+  cpBarHost.replaceChildren(el("div", { class: "ft-bar" },
+    el("button", { type: "button", class: "primary", onclick: cpSave }, t("cfg.save")),
+    el("button", { type: "button", onclick: async () => {
+      if (!confirm(t("cfg.cp.reset_q"))) return;
+      try { await api("PUT", `/api/v1/configurator/object/${cp.kind}/${enc(cp.name)}`, { set: { command_panel: null } }); cp.order = []; cp.hidden = new Set(); cp.more = new Set(); cp.dirty = false; setStatus(t("cfg.ft.saved"), "ok"); cpRender(false); cpSend(); } catch (err) { alert(err.message); }
+    } }, t("cfg.cp.reset")),
+    el("span", { class: "muted small" }, cp.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
+    el("span", { class: "muted small ft-what" }, t("cfg.cp.hint"))));
+  const order = cpOrder();
+  const label = new Map(cp.cmds.map((c) => [c.key, c.label]));
+  cpListHost.replaceChildren(el("div", { class: "ft-h" }, t("cfg.cp.title")),
+    el("div", { class: "cp-head muted small" }, el("span", null, t("cfg.cp.visible")), el("span", null, t("cfg.cp.in_more"))),
+    ...(order.length ? order.map((k, i) => {
+      const vis = el("input", { type: "checkbox", checked: !cp.hidden.has(k), title: t("cfg.cp.visible") });
+      vis.addEventListener("change", () => { if (vis.checked) cp.hidden.delete(k); else cp.hidden.add(k); cpChanged(); });
+      const mo = el("input", { type: "checkbox", checked: cp.more.has(k), title: t("cfg.cp.in_more") });
+      mo.addEventListener("change", () => { if (mo.checked) cp.more.add(k); else cp.more.delete(k); cpChanged(); });
+      const move = (d) => () => { const o = cpOrder(); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; cp.order = o; cpChanged(); };
+      return el("div", { class: "ft-colrow" }, vis, mo, el("span", { title: k }, label.get(k) || k),
+        el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: move(-1) }, "↑"),
+        el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓"));
+    }) : [el("div", { class: "muted small" }, t("cfg.loading"))]),
+    el("div", { class: "muted small", style: "margin-top: 8px" }, t("cfg.cp.state_note")));
+}
+
+function cpChanged() { cp.dirty = true; cpRender(false); cpSend(); }
+
+async function cpSave() {
+  try {
+    await api("PUT", `/api/v1/configurator/object/${cp.kind}/${enc(cp.name)}`, { set: { command_panel: cpValue() } });
+    cp.dirty = false;
+    setStatus(t("cfg.ft.saved"), "ok");
+    cpRender(false);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (!cp || e.origin !== location.origin || !e.data || e.source !== (cp.frame && cp.frame.contentWindow)) return;
+  if (e.data.type === "irmoq-form-ready") cpSend();
+  if (e.data.type === "irmoq-cmd-list") {
+    // Yaşirilganlar iframe'da yo'q - avvalgi röyxatdagilarni saqlab qolamiz.
+    const prev = new Map(cp.cmds.map((c) => [c.key, c]));
+    for (const c of e.data.cmds || []) prev.set(c.key, c);
+    const keys = [...prev.keys()].join("|");
+    if (keys !== cp.cmds.map((c) => c.key).join("|")) { cp.cmds = [...prev.values()]; cpRender(false); }
+  }
+});

@@ -21,6 +21,11 @@ Yangi (forma muharriri):
 - Jurnal formasi muharriri (jurnalda "Формы" vkladkasi): hujjatlar, ustunlar (har hujjatda öz maydoni), röyxat
   ustidagi filtrlar, tugmalar (işlov va hisobotlar), davr, vaqtsiz sana; ortada jonli jurnal
   (`POST /api/v1/configurator/journals/{name}/preview` - saqlanmagan xossalar tekşiriladi).
+- Buyruqlar paneli muharriri ("Формы" -> "Командная панель", hujjat va ma'lumotnoma): formadagi har tugma
+  (Записать, Провести, Отменить проведение, Пометить на удаление, işlov buyruqlari, bosma şakllar, "Ввести на
+  основании", Скопировать, Файлы, История, К списку) uçun tartib, yaşiriş va "Ещё ▾" menyusiga ötkaziş; jonli formada
+  darrov körinadi. YAML `command_panel: {order, hidden, more}`; noma'lum buyruq yoki mavjud bo'lmagan işlov/bosma şakl -
+  sxema xatosi. Faqat taqdimot: yaşirilgan tugma ruxsatni özgartirmaydi (API orqali amal hamon mavjud).
 
 ## 0.30.0 (2026-12-08)
 

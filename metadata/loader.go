@@ -72,12 +72,13 @@ type rawKind struct {
 }
 
 type rawCatalog struct {
-	Kind       string            `yaml:"kind"`
-	Name       string            `yaml:"name"`
-	Synonyms   map[string]string `yaml:"synonyms"`
-	Attributes []rawField        `yaml:"attributes"`
-	Form       *rawForm          `yaml:"form"`      // forma joylashuvi (2026-09-18), qarang form.go
-	ListForm   *rawListForm      `yaml:"list_form"` // 0.31 röyxat formasi (listform.go)
+	Kind         string            `yaml:"kind"`
+	Name         string            `yaml:"name"`
+	Synonyms     map[string]string `yaml:"synonyms"`
+	Attributes   []rawField        `yaml:"attributes"`
+	Form         *rawForm          `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
+	ListForm     *rawListForm      `yaml:"list_form"`     // 0.31 röyxat formasi (listform.go)
+	CommandPanel *rawCommandPanel  `yaml:"command_panel"` // 0.31 buyruqlar paneli (cmdpanel.go)
 	// Hierarchical — guruhlar (papkalar) bilan ma'lumotnoma (2026-12-01, 1C "Иерархический справочник").
 	Hierarchical bool `yaml:"hierarchical"`
 	// OrderBy / Indexes — standart tartib (B65) va indekslar (B66), qarang listorder.go.
@@ -164,6 +165,7 @@ type rawDocument struct {
 	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
 	Form              *rawForm                     `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
 	ListForm          *rawListForm                 `yaml:"list_form"`     // 0.31 röyxat formasi (listform.go)
+	CommandPanel      *rawCommandPanel             `yaml:"command_panel"` // 0.31 buyruqlar paneli (cmdpanel.go)
 	PrintForms        []rawPrintForm               `yaml:"print_forms"`   // bosma shakllar (2026-09-18), qarang printform.go
 }
 
@@ -1280,6 +1282,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	}
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
 	c.ListForm = parseListForm(el, "Catalog."+rc.Name, rc.ListForm, c.Attributes)
+	c.CommandPanel = parseCommandPanel(el, "Catalog."+rc.Name, rc.CommandPanel, nil, nil)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.ListFormat = parseListFormat(el, "Catalog."+rc.Name, rc.ListFormat, c.Attributes, nil, false)
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
@@ -1642,6 +1645,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	}
 
 	d.FormCommands = parseFormCommands(el, rd.Name, rd.FormCommands)
+	d.CommandPanel = parseCommandPanel(el, "Document."+rd.Name, rd.CommandPanel, d.FormCommands, d.PrintForms)
 	d.Picks = parsePicks(el, rd.Name, rd.Pick)
 	d.ListFormat = parseListFormat(el, "Document."+rd.Name, rd.ListFormat, d.HeaderFields, d.TabularSections, true)
 

@@ -209,7 +209,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "list_form": listFormJSON(c.ListForm), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat)})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "list_form": listFormJSON(c.ListForm), "command_panel": cmdPanelJSON(c.CommandPanel), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat)})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))
@@ -253,6 +253,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"onec_based_on": onecBasedOnJSON(d),
 			"form":          formJSON(d.Form),
 			"list_form":     listFormJSON(d.ListForm),
+			"command_panel": cmdPanelJSON(d.CommandPanel),
 			"print_forms":   printFormsJSON(d.PrintForms),
 			// on_change (2026-12-01) — formada o'zgarganda serverga so'rov yuboriladigan maydonlar.
 			"on_change": slices.Sorted(maps.Keys(d.OnChange)),
@@ -748,4 +749,12 @@ func listFormJSON(f *metadata.ListFormDef) any {
 		return nil
 	}
 	return map[string]any{"columns": nonNil(f.Columns), "hidden": nonNil(f.Hidden)}
+}
+
+// cmdPanelJSON — forma buyruqlar paneli (0.31); nil - yo'q.
+func cmdPanelJSON(c *metadata.CommandPanelDef) any {
+	if c == nil {
+		return nil
+	}
+	return map[string]any{"order": nonNil(c.Order), "hidden": nonNil(c.Hidden), "more": nonNil(c.More)}
 }

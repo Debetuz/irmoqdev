@@ -1259,3 +1259,11 @@ body.form-preview .main { padding: 12px; max-width: none; }
 body.form-preview [data-fpath] { cursor: pointer; }
 body.form-preview [data-fpath]:hover { outline: 1px dashed var(--accent); outline-offset: 2px; }
 body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline-offset: 2px; }
+
+/* Buyruqlar paneli (0.31): "Ещё" menyusi */
+.cmd-more { position: relative; display: inline-block; }
+.cmd-more > summary { list-style: none; cursor: pointer; }
+.cmd-more > summary::-webkit-details-marker { display: none; }
+.cmd-more-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; display: flex; flex-direction: column; gap: 4px; padding: 6px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
+.cmd-more-list > .btn, .cmd-more-list > a.btn, .cmd-more-list > button { width: 100%; text-align: left; justify-content: flex-start; }

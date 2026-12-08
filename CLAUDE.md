@@ -4937,5 +4937,9 @@ formItemPayload.MarshalYAML (tur kaliti birinçi, oddiy element flow-uslubda). E
 (işlatilmaydi). Röyxat formasi `list_form` (metadata/listform.go; app.js listColSettings - foydalanuvçi sozlamasi
 bo'lmasa, form-preview'da doim) va jurnal formasi (objectPropKeys["journal"], metadata.ParseJournalSpec, journalJSON,
 configurator.js `lf`/`jd`; iframe röyxati ustunlarni `irmoq-list-cols` bilan yuboradi; metaOf override - `patch`).
-Hali yo'q: jurnal `summary` muharriri (YAML), buyruqlar paneli, rasm/bo'ş joy dekoratsiyalari, forma
+Buyruqlar paneli `command_panel: {order, hidden, more}` (metadata/cmdpanel.go; kalitlar save, post, unpost, mark, copy,
+attachments, history, list, cmd:X, print:X, based_on:X; app.js `cmdTag`/`applyCmdPanel` render oxirida, tugmalar `data-cmd`;
+configurator.js `cp`, to'liq röyxat `cpKnown` - metadata'dan). Ehtiyot: applyCmdPanel çaqirilganda view hali sahifada
+emas - `isConnected` emas, `parentNode` bilan tekşiriladi. Faqat taqdimot, ruxsatni özgartirmaydi.
+Hali yo'q: jurnal `summary` muharriri (YAML), rasm/bo'ş joy dekoratsiyalari, forma
 rekvizitlari, SI'ning formani qisman özgartirişi (bütun formani qayta yozmasligi kerak).

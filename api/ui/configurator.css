@@ -323,3 +323,4 @@ body {
 .ft-bar .err { color: #ef6461; }
 .ow-chip.active { outline: 2px solid #3b82f6; }
 @media (max-width: 1100px) { .ft-main.lf-main { grid-template-columns: 1fr; } }
+.cp-head { display: flex; gap: 14px; padding: 0 4px 4px; }

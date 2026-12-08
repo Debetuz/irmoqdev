@@ -84,3 +84,30 @@ func TestFormLayout_Validation(t *testing.T) {
 		}
 	}
 }
+
+// Buyruqlar paneli (0.31): kalitlar va form_commands / bosma şakl borligi tekşiriladi.
+func TestCommandPanel(t *testing.T) {
+	fs := layoutFS("  layout:\n    - {field: client}\n")
+	doc := string(fs["documents/d.yaml"].Data)
+	ok := doc + "form_commands:\n  - {name: Recalc, script: \"x := 1\"}\ncommand_panel:\n  order: [post, save, cmd:Recalc]\n  hidden: [copy]\n  more: [history, attachments]\n"
+	fs["documents/d.yaml"].Data = []byte(ok)
+	reg, err := LoadFS(fs, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp := reg.Documents["Pay"].CommandPanel; cp == nil || cp.Order[2] != "cmd:Recalc" || cp.More[0] != "history" {
+		t.Fatalf("panel: %+v", cp)
+	}
+	for bad, want := range map[string]string{
+		"command_panel:\n  order: [fly]\n":         "noma'lum",
+		"command_panel:\n  order: [cmd:Nope]\n":    "form_commands",
+		"command_panel:\n  hidden: [print:Nope]\n": "bosma şakl",
+		"command_panel:\n  more: [save, save]\n":   "takrorlangan",
+	} {
+		fs2 := layoutFS("  layout:\n    - {field: client}\n")
+		fs2["documents/d.yaml"].Data = []byte(string(fs2["documents/d.yaml"].Data) + bad)
+		if _, err := LoadFS(fs2, "."); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q kutilgan, olingan: %v", want, err)
+		}
+	}
+}

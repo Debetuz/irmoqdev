@@ -1548,6 +1548,45 @@ function formGroupsInline(fields, form, inputOf) {
 }
 
 // ---------------------------------------------------------------------------
+// Buyruqlar paneli (0.31, metadata/cmdpanel.go): forma tugmalari kalit bilan (data-cmd), konfiguratsiyadagi
+// command_panel {order, hidden, more} - tartib (har konteyner içida), yaşiriş, "Ещё" menyusiga olib qo'yiş.
+// ---------------------------------------------------------------------------
+
+function cmdTag(key, el) {
+  if (el && el.dataset) el.dataset.cmd = key;
+  return el;
+}
+
+function applyCmdPanel(root, cp) {
+  const els = [...root.querySelectorAll("[data-cmd]")];
+  if (document.body.classList.contains("form-preview")) {
+    const seen = new Map();
+    for (const e of els) if (!seen.has(e.dataset.cmd)) seen.set(e.dataset.cmd, e.textContent.trim() || e.title || e.dataset.cmd);
+    parent.postMessage({ type: "irmoq-cmd-list", cmds: [...seen].map(([key, label]) => ({ key, label })) }, location.origin);
+  }
+  if (!cp) return;
+  const hidden = new Set(cp.hidden || []), more = new Set(cp.more || []), order = cp.order || [];
+  for (const e of els) if (hidden.has(e.dataset.cmd)) e.remove();
+  const live = els.filter((e) => e.parentNode); // view hali sahifaga qöşilmagan bo'lishi mumkin - isConnected emas
+  const rank = (e) => { const i = order.indexOf(e.dataset.cmd); return i < 0 ? order.length : i; };
+  for (const p of new Set(live.map((e) => e.parentNode))) {
+    const kids = [...p.children].filter((c) => c.dataset && c.dataset.cmd);
+    const sorted = kids.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+    const marks = kids.map((k) => { const m = document.createComment("c"); p.insertBefore(m, k); return m; });
+    kids.forEach((k) => k.remove());
+    marks.forEach((m, i) => m.replaceWith(sorted[i]));
+  }
+  const moved = live.filter((e) => e.parentNode && more.has(e.dataset.cmd)).sort((a, b) => rank(a) - rank(b));
+  if (!moved.length) return;
+  const list = h("div", { class: "cmd-more-list" });
+  const menu = h("details", { class: "cmd-more" }, h("summary", { class: "btn" }, t("form.more")), list);
+  for (const e of moved) list.append(e);
+  list.addEventListener("click", () => { menu.open = false; });
+  const host = root.querySelector(".page-head .actions") || root;
+  host.append(menu);
+}
+
+// ---------------------------------------------------------------------------
 // Forma muharriri 2 (0.31, metadata/formlayout.go): form.layout - elementlar daraxti. Joylaşuv avtomatik: vertikal
 // guruh - yorliq+maydon juftlari N ustunda, gorizontal guruh - bolalar yonma-yon, sahifalar - vkladkalar, yiğiladigan
 // guruh - <details>. Har element ildizida data-fpath (Konfigurator jonli körinişida bosiş uçun). Formada joylanmagan
@@ -1695,6 +1734,12 @@ async function formPreviewView(kind, objName) {
     }, true);
     document.addEventListener("submit", (e) => { if (document.body.classList.contains("form-preview")) e.preventDefault(); }, true);
     parent.postMessage({ type: "irmoq-form-ready" }, location.origin);
+  }
+  if (kind === "cmd-document" || kind === "cmd-catalog") { // buyruqlar paneli: oxirgi yozuv (barça tugmalar körinsin)
+    const g = kind === "cmd-document" ? "documents" : "catalogs";
+    let last = null;
+    try { const l = await api("GET", `/api/v1/${g}/${enc(objName)}?limit=1&order=desc`); last = l && l[0] && l[0].id; } catch { last = null; }
+    return g === "documents" ? documentForm(objName, last) : catalogForm(objName, last);
   }
   if (kind === "catalog") return catalogForm(objName, null);
   if (kind === "list-catalog") return catalogList(objName);
@@ -2424,8 +2469,8 @@ async function catalogForm(name, id) {
     cat.form && (cat.form.layout || []).length // 0.31: elementlar daraxti
       ? formTreeEl(cat.form, cat.fields.filter((f) => !hiddenAttrs.has(f.name)), (f) => inputByName.get(f.name), new Map(), false)
       : formGroupsInline(cat.fields.filter((f) => !hiddenAttrs.has(f.name)), cat.form, (f) => inputByName.get(f.name)),
-    h("div", { class: "form-actions" }, save, h("a", { class: "btn", href: `#/catalog/${enc(name)}` }, t("common.cancel")),
-      markBtn ? h("span", { class: "spacer" }) : null, markBtn));
+    h("div", { class: "form-actions" }, cmdTag("save", save), cmdTag("list", h("a", { class: "btn", href: `#/catalog/${enc(name)}` }, t("common.cancel"))),
+      markBtn ? h("span", { class: "spacer" }) : null, cmdTag("mark", markBtn)));
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
     act(slot, [save], async () => {
@@ -2444,7 +2489,7 @@ async function catalogForm(name, id) {
     });
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? attachmentsButton("catalogs", name, id) : null, id ? historyButton("catalog", name, id) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -5203,7 +5248,7 @@ async function documentForm(name, id) {
     ? (state.meta.documents || []).filter((d) => (d.based_on || []).includes(name))
     : [];
   const basedOnButtons = basedOnTargets.map((tgt) => {
-    const b = h("button", { type: "button", class: "btn" }, t("doc.based_on", { doc: lbl(tgt) }));
+    const b = cmdTag("based_on:" + tgt.name, h("button", { type: "button", class: "btn" }, t("doc.based_on", { doc: lbl(tgt) })));
     b.addEventListener("click", () => act(slot, [b], async () => {
       const res = await api("POST", `/api/v1/documents/${enc(tgt.name)}/based-on`, { source: name, source_id: id });
       state.prefill = { doc: tgt.name, header: res.header, sections: res.sections };
@@ -5218,23 +5263,23 @@ async function documentForm(name, id) {
 
   let actions;
   if (deleted) {
-    actions = [h("span", { class: "spacer" }), markBtn];
+    actions = [h("span", { class: "spacer" }), cmdTag("mark", markBtn)];
   } else if (posted) {
-    actions = [button(t("doc.unpost"), "danger", async () => {
+    actions = [cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
       await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
       toast(t("doc.unposted_toast"));
       render();
-    }), h("span", { class: "spacer" }), markBtn];
+    })), h("span", { class: "spacer" }), cmdTag("mark", markBtn)];
   } else {
     actions = [
-      hotkey("save", button(t("common.save"), "", async () => {
+      cmdTag("save", hotkey("save", button(t("common.save"), "", async () => {
         const docId = await save();
         toast(t("common.saved"));
         dirtyGuard = null;
         reopen(docId);
-      })),
+      }))),
       h("span", { class: "spacer" }),
-      hotkey("post", button(t("doc.save_and_post"), "primary", async () => {
+      cmdTag("post", hotkey("post", button(t("doc.save_and_post"), "primary", async () => {
         if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
         const docId = await save();
         try {
@@ -5258,12 +5303,12 @@ async function documentForm(name, id) {
         toast(t("doc.posted_toast"));
         dirtyGuard = null;
         reopen(docId);
-      })),
-      markBtn,
+      }))),
+      cmdTag("mark", markBtn),
     ];
     // Forma buyruqlari (2026-12-07, form_commands:): server skripti joriy qiymatlar bilan bajariladi, natija
     // formaga qo'llanadi (saqlanmaydi - foydalanuvchi tekshirib saqlaydi).
-    const cmdButtons = (doc.form_commands || []).map((c) => button(lbl(c), "", async () => {
+    const cmdButtons = (doc.form_commands || []).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
       const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, {
         command: c.name,
         header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])),
@@ -5271,7 +5316,7 @@ async function documentForm(name, id) {
       });
       for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
       applySections(res.sections);
-    }));
+    })));
     if (cmdButtons.length) actions.splice(1, 0, ...cmdButtons);
   }
 
@@ -5327,16 +5372,16 @@ async function documentForm(name, id) {
   const panel = fa === "panel";
   const head = pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
     id && !panel ? statusBadge(posted, deleted) : null,
-    id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title }))) : null,
+    id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))) : null,
     // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
-    id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => h("button", { type: "button", class: "btn", onclick: () =>
+    id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => cmdTag("print:" + pf.name, h("button", { type: "button", class: "btn", onclick: () =>
       downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`).catch((err) => toast(err.message, "err")) },
-      t("doc.print_excel", { title: pf.title }))) : null,
+      t("doc.print_excel", { title: pf.title })))) : null,
     basedOnButtons,
-    copyBtn,
-    id ? attachmentsButton("documents", name, id) : null,
-    id && !panel ? historyButton("document", name, id) : null,
-    h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list")));
+    cmdTag("copy", copyBtn),
+    id ? cmdTag("attachments", attachmentsButton("documents", name, id)) : null,
+    id && !panel ? cmdTag("history", historyButton("document", name, id)) : null,
+    cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));
   const notice = deleted
     ? h("div", { class: "alert info" }, t("doc.marked_notice"))
     : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null;
@@ -9531,6 +9576,13 @@ async function render() {
     view = h("div", null, pageHead(t("common.error"), ""), errorBox(err));
   }
   if (seq !== state.renderSeq) return; // foydalanuvchi boshqa sahifaga o'tib ulgurdi
+  if (!failed) { // 0.31: buyruqlar paneli (konfiguratsiyadagi command_panel)
+    const pv = kind === "formpreview";
+    const cpKind = pv ? String(name || "").replace(/^cmd-/, "") : kind;
+    if ((cpKind === "document" || cpKind === "catalog") && (pv || id)) {
+      try { applyCmdPanel(view, metaOf(cpKind + "s", pv ? id : name).command_panel); } catch { /* sxemada yo'q */ }
+    }
+  }
   const tabsBar = failed ? null : pageTabsFor(kind, view);
   if (failed) pendingTabClose = null;
   // Ochiq formalar yorliqlari - ikkinchi qatorda "Главная" yonida (2026-12-01).
