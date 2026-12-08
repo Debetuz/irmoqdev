@@ -288,3 +288,28 @@ body {
 .help-lang.active { background: var(--accent, #2563eb); color: #fff; border-color: var(--accent, #2563eb); }
 .help-lang.empty:not(.active) { opacity: 0.6; font-style: italic; }
 .help-text { width: 100%; min-height: 280px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; resize: vertical; box-sizing: border-box; }
+
+/* Forma muharriri 2 (0.31): daraxt | jonli forma | xossalar */
+.ft-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 0; }
+.ft-bar .ft-sep { width: 1px; height: 22px; background: var(--border, #444); margin: 0 4px; }
+.ft-bar .ft-what { margin-left: auto; }
+.ft-main { display: grid; grid-template-columns: 280px minmax(0, 1fr) 300px; gap: 10px; min-height: 70vh; }
+.ft-left, .ft-right { overflow: auto; max-height: 80vh; border: 1px solid var(--border, #444); border-radius: 6px; padding: 6px; }
+.ft-center { border: 1px solid var(--border, #444); border-radius: 6px; overflow: hidden; }
+.ft-frame { width: 100%; height: 80vh; border: 0; background: #fff; }
+.ft-h { font-weight: 600; margin: 8px 4px 4px; font-size: 13px; text-transform: uppercase; opacity: .8; }
+.ft-row { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-radius: 4px; cursor: pointer; user-select: none; }
+.ft-row:hover { background: rgba(127, 127, 127, .15); }
+.ft-row.sel { background: rgba(59, 130, 246, .3); }
+.ft-row.drop-in { outline: 2px dashed #3b82f6; }
+.ft-row.drop-before { box-shadow: inset 0 2px 0 #3b82f6; }
+.ft-ic { width: 16px; text-align: center; opacity: .8; }
+.ft-root-drop { margin: 6px 4px; padding: 6px; border: 1px dashed var(--border, #555); border-radius: 4px; text-align: center; }
+.ft-pool { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; }
+.ft-props { display: flex; flex-direction: column; gap: 6px; }
+.ft-prop { display: grid; grid-template-columns: 120px 1fr; gap: 6px; align-items: center; font-size: 13px; }
+.ft-prop input:not([type=checkbox]), .ft-prop select { width: 100%; }
+.ft-kind { font-weight: 600; padding: 4px 0 8px; }
+.ft-colrow { display: flex; gap: 6px; align-items: center; }
+.ft-colrow span { flex: 1; }
+@media (max-width: 1100px) { .ft-main { grid-template-columns: 1fr; } }

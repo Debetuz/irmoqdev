@@ -33,8 +33,107 @@ import (
 // tanasi. JSON (front-end'dan) VA YAML (faylga yozishda) ikkalasi ham shu
 // bitta strukturadan — metadata.FormDef bilan bir xil shakl.
 type formPayload struct {
-	Groups   []formGroupPayload            `json:"groups" yaml:"groups"`
+	Groups   []formGroupPayload            `json:"groups" yaml:"groups,omitempty"`
 	Sections map[string]formSectionPayload `json:"sections,omitempty" yaml:"sections,omitempty"`
+	// Layout — 0.31 elementlar daraxti (metadata/formlayout.go); bo'lsa groups/sections yozilmaydi.
+	Layout []formItemPayload `json:"layout,omitempty" yaml:"layout,omitempty"`
+}
+
+// formItemPayload — forma daraxti elementi: JSON'da {kind, name, ...} (UI /metadata'dagi şakl), YAML'da tur kaliti
+// bilan ({field: amount, width: 16}) - MarshalYAML.
+type formItemPayload struct {
+	Kind          string            `json:"kind"`
+	Name          string            `json:"name"`
+	Title         string            `json:"title"`
+	Synonyms      map[string]string `json:"synonyms"`
+	Direction     string            `json:"direction"`
+	Cols          int               `json:"cols"`
+	Collapsible   bool              `json:"collapsible"`
+	Collapsed     bool              `json:"collapsed"`
+	HideTitle     bool              `json:"hide_title"`
+	Width         int               `json:"width"`
+	Multiline     int               `json:"multiline"`
+	ReadOnly      bool              `json:"readonly"`
+	Hidden        bool              `json:"hidden"`
+	Hint          string            `json:"hint"`
+	TitlePosition string            `json:"title_position"`
+	Columns       []string          `json:"columns"`
+	Text          string            `json:"text"`
+	Style         string            `json:"style"`
+	Items         []formItemPayload `json:"items"`
+}
+
+func (it formItemPayload) MarshalYAML() (any, error) {
+	n := &yaml.Node{Kind: yaml.MappingNode}
+	add := func(k string, v any) error {
+		kn, vn := &yaml.Node{}, &yaml.Node{}
+		kn.SetString(k)
+		if err := vn.Encode(v); err != nil {
+			return err
+		}
+		if vn.Kind == yaml.MappingNode || (vn.Kind == yaml.SequenceNode && k == "columns") {
+			vn.Style = yaml.FlowStyle
+		}
+		n.Content = append(n.Content, kn, vn)
+		return nil
+	}
+	var adds []func() error
+	push := func(k string, v any) { adds = append(adds, func() error { return add(k, v) }) }
+	if it.Kind == "label" {
+		push("label", it.Text)
+	} else {
+		push(it.Kind, it.Name)
+	}
+	if it.Title != "" {
+		push("title", it.Title)
+	}
+	if len(it.Synonyms) > 0 {
+		push("synonyms", it.Synonyms)
+	}
+	if it.Direction == "horizontal" {
+		push("direction", it.Direction)
+	}
+	if it.Cols > 1 {
+		push("cols", it.Cols)
+	}
+	for _, kv := range []struct {
+		k string
+		v bool
+	}{{"collapsible", it.Collapsible}, {"collapsed", it.Collapsed}, {"hide_title", it.HideTitle}, {"readonly", it.ReadOnly}, {"hidden", it.Hidden}} {
+		if kv.v {
+			push(kv.k, true)
+		}
+	}
+	if it.Width > 0 {
+		push("width", it.Width)
+	}
+	if it.Multiline > 0 {
+		push("multiline", it.Multiline)
+	}
+	if it.Hint != "" {
+		push("hint", it.Hint)
+	}
+	if it.TitlePosition != "" && it.TitlePosition != "left" {
+		push("title_position", it.TitlePosition)
+	}
+	if len(it.Columns) > 0 {
+		push("columns", it.Columns)
+	}
+	if it.Style != "" && it.Style != "text" {
+		push("style", it.Style)
+	}
+	if len(it.Items) > 0 {
+		push("items", it.Items)
+	}
+	for _, f := range adds {
+		if err := f(); err != nil {
+			return nil, err
+		}
+	}
+	if len(it.Items) == 0 {
+		n.Style = yaml.FlowStyle // {field: amount, width: 16}
+	}
+	return n, nil
 }
 
 type formGroupPayload struct {
@@ -252,7 +351,7 @@ func (s *Server) handleConfiguratorFormGet(w http.ResponseWriter, r *http.Reques
 		}
 		sections := make([]map[string]any, len(d.TabularOrder))
 		for i, sec := range d.TabularOrder {
-			sections[i] = map[string]any{"name": sec, "fields": fieldsJSON(d.TabularSections[sec])}
+			sections[i] = map[string]any{"name": sec, "synonyms": synJSON(d.SectionSynonyms[sec]), "fields": fieldsJSON(d.TabularSections[sec])}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"fields": fieldsJSON(d.HeaderFields), "sections": sections, "form": formJSON(d.Form)})
 	}

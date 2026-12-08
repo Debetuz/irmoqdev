@@ -4924,3 +4924,15 @@ cross-filter); ClientABC hisoboti (oyna funksiyalari; içki so'rovda havola turi
 Director - `datasets: read`, `bi_author`. `irmoq test -schema configs/bulut_v10` - 34 tekşiruv. Tavsif:
 `docs/bulut_v10.html` (rasmlar base64, SVG sxemalar; skrinşotlar namunaviy maʼlumot bilan, seed skripti scratchpad'da edi).
 Ma'lum: eski Home dashbordidagi "Структура расходов" modda kodlarini körsatadi (v9 hisoboti).
+
+## Forma muharriri 2 (0.31, reliz qilinmagan, 2026-12-08)
+
+Ibrohim: "1C dagi kabi forma oçib özgartirish" + "SI yasagan formani dasturçi özgartira olsin". Reja:
+`~/.claude/plans/irmoqdev/031/form2.md`. `form.layout` daraxti (metadata/formlayout.go; YAML kaliti turini bildiradi:
+group|pages|page|field|section|label), /metadata `form.layout` ({kind, name, ...}), runtime `formTreeEl`
+(app.js; data-fpath), jonli köriniş `#/formpreview/<kind>/<nom>` (iframe, postMessage: irmoq-form, irmoq-form-select,
+irmoq-form-pick, irmoq-form-ready; metaOf formOverride faqat body.form-preview'da), Konfigurator `openFormDesigner`
+(configurator.js oxiri, `ft`; iframe DOM'da köçirilmaydi - aks holda qayta yuklanadi), PUT .../form {layout} -
+formItemPayload.MarshalYAML (tur kaliti birinçi, oddiy element flow-uslubda). Eski dizayner `openFormDesignerOld`
+(işlatilmaydi). Hali yo'q: röyxat/jurnal formasi, buyruqlar paneli, rasm/bo'ş joy dekoratsiyalari, forma
+rekvizitlari, SI'ning formani qisman özgartirişi (bütun formani qayta yozmasligi kerak).

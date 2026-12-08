@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.31.0 (tayyorlanmoqda, reliz qilinmagan)
+
+Yangi (forma muharriri):
+- Forma muharriri 2: Konfiguratorda "Формы" vkladkasi 1C Konfiguratoridagi kabi - çapda elementlar daraxti, ortada
+  jonli forma (dasturning öz çizuvçisi; formada elementni bosiş uni daraxtda tanlaydi), öngda xossalar. Saqlaş -
+  `form.layout` (YAML), ▶ bilan qöllanadi, bazaga tegmaydi; eski `groups`/`sections` daraxtga aylantirib oçiladi.
+- `form.layout` elementlari: `group` (vertikal/gorizontal, ustunlar, yiğiladigan, sarlavhasiz), `pages`/`page`
+  (vkladkalar), `field` (sarlavha va sinonimlar, en, köp qatorli, faqat köriş, yaşirin, maslahat, sarlavha joyi),
+  `section` (tabel qismi istalgan joyda, ustunlar tartibi), `label` (yozuv). Majburiy maydonni yaşiriş yoki faqat
+  köriş qiliş taqiqlangan; formada joylanmagan maydon va tabel qismi yo'qolmaydi - oxirida çiziladi.
+
 ## 0.30.0 (2026-12-08)
 
 Yangi (Mijoz va analiz):
