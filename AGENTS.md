@@ -629,7 +629,9 @@ suite without `-race` there and say so in your report.
     Every outgoing message goes through the outbox queue (`telegram:<bot>`):
     retries, 429 back-off, 403 marks the link as blocked. Never call the
     Telegram API directly from a request handler, and never let an unlinked
-    chat see data.
+    chat see data. Broadcasts (0.30) use the same queue: one message per
+    chat, paced per bot, `kind: ad` never reaches opted-out chats, a broadcast
+    file is uploaded once and then reused by file_id.
 
 ## Workflow discipline
 
