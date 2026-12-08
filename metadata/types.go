@@ -767,6 +767,9 @@ type SchemaRegistry struct {
 	// Datasets — BI maʼlumot tüplamlari (0.30 BI-0, dataset.go). Bazada saqlanmaydi (BI-0: jonli so'rov).
 	Datasets map[string]*DatasetDef
 
+	// Charts — BI diagrammalari (0.30 BI-2, chart.go). Bazada saqlanmaydi.
+	Charts map[string]*ChartDef
+
 	// Roles — Rollar (2026-10-01, qarang role.go). Bazada saqlanmaydi.
 	Roles map[string]*RoleDef
 

@@ -355,6 +355,9 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			if w.Dataset != "" { // BI-0
 				ws[i]["dataset"], ws[i]["dimensions"], ws[i]["measures"], ws[i]["chart_type"] = w.Dataset, w.Dimensions, w.Measures, w.ChartType
 			}
+			if c, ok := s.reg().Charts[w.Chart]; ok { // BI-2: diagramma spetsifikatsiyasi (çizuvçi turi)
+				ws[i]["chart"] = chartJSON(c)
+			}
 			if len(w.Actions) > 0 {
 				acts := make([]map[string]any, len(w.Actions))
 				for j, a := range w.Actions {
@@ -376,6 +379,12 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Datasets)) {
 		if p.can(metadata.PermDatasets, n, metadata.ActionRead) {
 			datasetsMeta = append(datasetsMeta, datasetJSON(s.reg().Datasets[n]))
+		}
+	}
+	chartsMeta := []map[string]any{} // BI-2: dataset'ini o'qiş huquqi bor diagrammalar
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Charts)) {
+		if c := s.reg().Charts[n]; p.can(metadata.PermDatasets, c.Dataset, metadata.ActionRead) {
+			chartsMeta = append(chartsMeta, chartJSON(c))
 		}
 	}
 	catalogs = filterByPerm(catalogs, p, metadata.PermCatalogs, metadata.ActionRead)
@@ -488,6 +497,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"reports":        reports,
 		"dashboards":     dashboards,
 		"datasets":       datasetsMeta,
+		"bi_charts":      chartsMeta,
 		"journals":       journals, // 2026-12-01 (UI ruxsat etilgan hujjat turlarini qoldiradi)
 		"catalogs":       catalogs,
 		"tasks":          tasks,

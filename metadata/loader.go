@@ -426,6 +426,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		Reports:                 make(map[string]*ReportDef),
 		Dashboards:              make(map[string]*DashboardDef),
 		Datasets:                make(map[string]*DatasetDef),
+		Charts:                  make(map[string]*ChartDef),
 		Roles:                   make(map[string]*RoleDef),
 		Subsystems:              make(map[string]*SubsystemDef),
 		Journals:                make(map[string]*JournalDef),
@@ -585,6 +586,17 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 				continue
 			}
 			reg.Reports[rp.Name] = rp
+
+		case "chart":
+			rch := rawChart{}
+			if !strictUnmarshal(fel, data, &rch) {
+				continue
+			}
+			ch := parseChart(fel, rch)
+			if ch == nil || !claim(fel, "Chart", ch.Name, f.rel) {
+				continue
+			}
+			reg.Charts[ch.Name] = ch
 
 		case "dataset":
 			rds := rawDataset{}
@@ -1020,6 +1032,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	resolveDatasets(el, reg, fileOf)
 	checkDashboardDatasets(el, reg, fileOf)
 	checkDatasetRowRules(el, reg, fileOf)
+	checkCharts(el, reg, fileOf)
 	checkDashboardQueryTotals(el, reg, fileOf)
 	checkReportDrills(el, reg, fileOf)
 	if len(errs) > 0 {
@@ -1160,6 +1173,8 @@ func inferKind(rel string) string {
 		return "dashboard"
 	case "datasets", "dataset":
 		return "dataset"
+	case "bi_charts":
+		return "chart"
 	case "constants":
 		return "constants"
 	case "journals", "journal":

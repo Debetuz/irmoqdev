@@ -46,6 +46,8 @@ type DashboardWidget struct {
 	Dimensions []string
 	Measures   []string
 	ChartType  string
+	// Chart — BI-2: alohida diagramma (kind: chart); vidjet faqat uni joylaydi.
+	Chart string
 }
 
 // DashboardAction — tugma: `open: Document.Sale` (yangi hujjat formasi), `Report.X`, `Catalog.X`,
@@ -92,6 +94,7 @@ type rawDashWidget struct {
 	Dimensions []string          `yaml:"dimensions"`
 	Measures   []string          `yaml:"measures"`
 	ChartType  string            `yaml:"chart_type"`
+	Chart      string            `yaml:"chart"`
 }
 
 func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
@@ -108,6 +111,23 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 	d.Period = parseDashParams(el, rd.Name, rd.Params)
 	for i, w := range rd.Widgets {
 		p := fmt.Sprintf("widgets[%d]", i)
+		if w.Chart != "" {
+			// BI-2: alohida diagramma - vidjet faqat uni joylaydi (turi, ko'rsatkiçlari - diagrammaning o'zida).
+			if w.Report != "" || w.Dataset != "" || w.View != "" || w.Value != "" || len(w.Compare) > 0 || w.Trend != nil ||
+				w.Good != "" || len(w.WarnAt) > 0 || len(w.Dimensions) > 0 || len(w.Measures) > 0 || w.ChartType != "" || len(w.Actions) > 0 {
+				el.addf(p+".chart", "Dashboard.%s: chart vidjetida faqat chart, title va drill yoziladi - qolgani diagrammaning o'zida", rd.Name)
+			}
+			dw := DashboardWidget{Chart: w.Chart, Title: w.Title, View: "bichart"}
+			if w.Drill != "" {
+				if k, n, ok := parseDrillTarget(w.Drill); ok {
+					dw.Drill, dw.DrillKind, dw.DrillName = w.Drill, k, n
+				} else {
+					el.addf(p+".drill", "Dashboard.%s: drill %q — Report.X yoki Journal.X", rd.Name, w.Drill)
+				}
+			}
+			d.Widgets = append(d.Widgets, dw)
+			continue
+		}
 		view := w.View
 		if view == "" {
 			view = "table"
