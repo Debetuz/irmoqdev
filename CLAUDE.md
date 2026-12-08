@@ -4925,7 +4925,7 @@ Director - `datasets: read`, `bi_author`. `irmoq test -schema configs/bulut_v10`
 `docs/bulut_v10.html` (rasmlar base64, SVG sxemalar; skrinşotlar namunaviy maʼlumot bilan, seed skripti scratchpad'da edi).
 Ma'lum: eski Home dashbordidagi "Структура расходов" modda kodlarini körsatadi (v9 hisoboti).
 
-## Forma muharriri 2 (0.31, reliz qilinmagan, 2026-12-08)
+## Forma muharriri 2 (0.31, 2026-12-08, reliz 0.31.0 - moslik namunasi `savdo-1.3.0-irmoq-0.31.0.db`)
 
 Ibrohim: "1C dagi kabi forma oçib özgartirish" + "SI yasagan formani dasturçi özgartira olsin". Reja:
 `~/.claude/plans/irmoqdev/031/form2.md`. `form.layout` daraxti (metadata/formlayout.go; YAML kaliti turini bildiradi:

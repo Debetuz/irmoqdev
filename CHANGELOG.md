@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.31.0 (tayyorlanmoqda, reliz qilinmagan)
+## 0.31.0 (2026-12-08)
 
 Yangi (forma muharriri):
 - Forma muharriri 2: Konfiguratorda "Формы" vkladkasi 1C Konfiguratoridagi kabi - çapda elementlar daraxti, ortada
