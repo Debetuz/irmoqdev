@@ -6714,8 +6714,85 @@ function accountView() {
         h("label", null, t("account.old_password")), old,
         h("label", null, t("account.new_password")), neu),
       h("div", { class: "form-actions" }, save)),
-    me.auth_enabled ? totpBox : null);
+    me.auth_enabled ? totpBox : null,
+    (state.meta.telegram_bots || []).some((b) => b.link === "users") ? myTelegramCard() : null);
 }
+
+// "Мой Telegram" (2026-12-08): link: users botlariga o'z chatini bog'lash - bir martalik havola.
+function myTelegramCard() {
+  const box = h("section", { class: "card" }, h("h2", null, t("tg.my_title")), h("p", { class: "muted" }, t("common.loading")));
+  api("GET", "/api/v1/telegram/me").then((st) => {
+    box.replaceChildren(h("h2", null, t("tg.my_title")), h("p", { class: "muted" }, t("tg.my_hint")));
+    for (const b of st.bots || []) {
+      const slot = h("div");
+      const out = h("div");
+      const btn = h("button", { type: "button", class: "btn" }, t("tg.my_link"));
+      btn.disabled = !b.ready;
+      btn.addEventListener("click", () => act(slot, [btn], async () => {
+        const r = await api("POST", "/api/v1/telegram/me/link-code", { bot: b.name });
+        out.replaceChildren(r.url ? h("p", null, h("a", { href: r.url, target: "_blank", rel: "noopener" }, r.url)) : null,
+          h("p", { class: "muted small" }, t("tg.code_hint", { code: r.code })));
+      }));
+      const linked = (b.links || []).map((l) => h("li", null, (l.name || "") + (l.username ? " @" + l.username : "") + " - " + localTime(l.linked_at)));
+      box.append(h("div", { class: "tg-bot" }, h("b", null, lbl(b)), b.username ? h("span", { class: "muted" }, " @" + b.username) : null,
+        b.ready ? null : h("p", { class: "muted small" }, t("tg.not_ready")),
+        linked.length ? h("ul", null, ...linked) : h("p", { class: "muted small" }, t("tg.no_links")),
+        slot, h("div", { class: "form-actions" }, btn), out));
+    }
+  }).catch((e) => box.replaceChildren(h("div", { class: "alert err" }, e.message)));
+  return box;
+}
+
+// "Telegram" (2026-12-08, admin): botlar tokeni, holati, bog'lanishlar.
+async function telegramView() {
+  const st = await api("GET", "/api/v1/telegram/bots");
+  const links = await api("GET", "/api/v1/telegram/links");
+  const cards = (st.bots || []).map((b) => {
+    const token = h("input", { type: "password", autocomplete: "new-password", placeholder: b.configured ? t("tg.token_saved") : "123456:ABC..." });
+    const disabled = h("input", { type: "checkbox", checked: !!b.disabled });
+    const slot = h("div");
+    const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+    save.addEventListener("click", () => act(slot, [save], async () => {
+      const body = { disabled: disabled.checked };
+      if (token.value.trim()) body.token = token.value.trim();
+      await api("PUT", `/api/v1/telegram/bots/${enc(b.name)}`, body);
+      toast(t("common.saved"));
+      render();
+    }));
+    const mine = links.filter((l) => l.bot.toLowerCase() === b.name.toLowerCase());
+    const rows = mine.map((l) => h("tr", null,
+      h("td", null, (l.name || "") + (l.username ? " @" + l.username : "")),
+      h("td", null, l.target_title || l.target),
+      h("td", null, localTime(l.linked_at)),
+      h("td", null, l.blocked ? h("span", { class: "badge err" }, t("tg.blocked")) : null, l.opt_out ? h("span", { class: "badge" }, t("tg.opt_out")) : null),
+      h("td", null, h("button", { type: "button", class: "btn small", onclick: () => act(slot, [], async () => {
+        if (!confirm(t("tg.unlink_q"))) return;
+        await api("DELETE", `/api/v1/telegram/links/${enc(l.bot)}/${enc(l.chat)}`);
+        render();
+      }) }, t("tg.unlink")))));
+    const kind = b.link === "users" ? t("tg.link_users") : t("tg.link_catalog", { name: b.link });
+    const handler = b.handler === "assistant" ? t("tg.handler_assistant") : b.handler;
+    const status = !b.configured ? h("span", { class: "badge" }, t("tg.st_no_token"))
+      : b.disabled ? h("span", { class: "badge" }, t("tg.st_disabled"))
+      : b.polling ? h("span", { class: "badge ok" }, t("tg.st_polling")) : h("span", { class: "badge warn" }, t("tg.st_stopped"));
+    return h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, lbl(b), b.username ? h("span", { class: "muted" }, " @" + b.username) : null), status),
+      h("p", { class: "muted small" }, kind + " · " + handler + (b.notify ? " · " + t("tg.notify") : "")),
+      slot,
+      formGrid([[t("tg.token"), h("div", null, token, h("p", { class: "muted small" }, t("tg.token_hint")))], [t("tg.disabled"), disabled]]),
+      h("div", { class: "form-actions" }, save),
+      h("h3", null, t("tg.links") + " (" + mine.length + ")"),
+      mine.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+        h("thead", null, h("tr", null, ...["col_chat", "col_target", "col_linked", "col_state", ""].map((k) => h("th", null, k ? t("tg." + k) : "")))),
+        h("tbody", null, ...rows))) : h("p", { class: "muted" }, t("tg.no_links")));
+  });
+  return h("div", null,
+    pageHead(t("nav.telegram"), t("const.kicker")),
+    h("div", { class: "alert info" }, t("tg.intro")),
+    ...cards,
+    (st.bots || []).some((b) => b.link === "users") ? myTelegramCard() : null);
+}
+
 
 // ---------------------------------------------------------------------------
 // Menyu: podsistemalar (2026-12-01, 1C подсистемы / OneBase subsystems/).
@@ -7241,6 +7318,7 @@ function systemLinks() {
   if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
   if (me.admin && (state.meta.onec_sources || []).length) out.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
   if (me.admin && (state.meta.outbox_endpoints || []).length) out.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
+  if (me.admin && (state.meta.telegram_bots || []).length) out.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
   if (me.admin && (state.meta.http_endpoints || []).length) out.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
   if (me.admin && (state.meta.exchange_plans || []).length) out.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
   // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
@@ -7501,6 +7579,7 @@ function buildNav() {
     if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
     if (me.admin && (state.meta.onec_sources || []).length) links.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
     if (me.admin && (state.meta.outbox_endpoints || []).length) links.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
+    if (me.admin && (state.meta.telegram_bots || []).length) links.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
     if (me.admin && (state.meta.http_endpoints || []).length) links.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
     if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
@@ -8235,6 +8314,7 @@ async function render() {
       case "onec": view = await onecView(); break;
       case "outbox": view = await outboxView(); break;
       case "http-endpoints": view = await httpEndpointsView(); break;
+      case "telegram": view = await telegramView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "update": view = await updateView(); break;

@@ -207,6 +207,11 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		apiSrv.StartOutbox(ctx)
 		logf("outbox: %d ta manzil", n)
 	}
+	// Telegram (2026-12-08).
+	if n := len(reg.TelegramBots()); n > 0 {
+		apiSrv.StartTelegram(ctx)
+		logf("telegram: %d ta bot", n)
+	}
 	if opts.Update != nil {
 		apiSrv.Update = opts.Update(reg, ln.Addr().String())
 	}

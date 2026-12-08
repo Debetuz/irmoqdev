@@ -91,7 +91,7 @@ func (s *Server) wakeOutbox() {
 
 // StartOutbox — yuboruvchini fonda ishga tushiradi (ctx bekor qilinguncha). Sxemada outbox_endpoints bo'lmasa - hech narsa.
 func (s *Server) StartOutbox(ctx context.Context) {
-	if len(s.reg().OutboxEndpoints()) == 0 {
+	if len(s.reg().OutboxEndpoints()) == 0 && len(s.reg().TelegramBots()) == 0 {
 		return
 	}
 	if _, ok := s.Store.(storage.OutboxStore); !ok {
@@ -148,6 +148,9 @@ func (s *Server) deliverOutbox(ctx context.Context) (int, error) {
 
 // sendOutbox — bitta urinish; natija holati (sent / pending qayta urinish bilan / failed).
 func (s *Server) sendOutbox(ctx context.Context, m storage.OutboxMessage) storage.OutboxResult {
+	if strings.HasPrefix(m.Endpoint, tgEndpointPrefix) { // 2026-12-08: Telegram botlari (telegram.go)
+		return s.tgSend(ctx, m)
+	}
 	now := s.now()
 	cfg, err := s.outboxConfig(ctx, m.Endpoint)
 	maxAttempts := cfg.MaxAttempts

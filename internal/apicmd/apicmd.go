@@ -258,6 +258,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		srv.StartOutbox(ctx)
 		log.Printf("outbox: %d ta manzil, yuboruvchi ishga tushdi", n)
 	}
+	// Telegram (2026-12-08): sxemada telegram_bots bo'lsa - sozlangan botlar xabarlarini olish (long polling).
+	if n := len(reg.TelegramBots()); n > 0 {
+		srv.StartTelegram(ctx)
+		log.Printf("telegram: %d ta bot", n)
+	}
 	log.Printf("IRMOQ API (%s): %s manzilida tinglanmoqda (konfigurator: http://%s/configurator)", backend, addr, addr)
 	hs := &http.Server{Addr: addr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	hs.RegisterOnShutdown(srv.StopLive) // B72: SSE ulanishlari Shutdown'ni kutib qolmasin

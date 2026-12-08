@@ -50,6 +50,11 @@ type Server struct {
 	// internal - server ichidan foydalanuvchi nomidan API chaqiruvi uchun marshrutlar (2026-12-08, internal_call.go).
 	internalOnce sync.Once
 	internal     http.Handler
+	// TelegramAPI / TelegramHTTP (2026-12-08, telegram.go) - Bot API manzili va mijozi; bo'sh - standart (testlar soxta server qo'yadi).
+	TelegramAPI  string
+	TelegramHTTP *http.Client
+	tgInit       sync.Once
+	tgSt         *tgState
 	// aiActionMu - SI amallarini tasdiqlash ketma-ketligi (2026-12-08, ai_actions.go): bitta amal ikki marta bajarilmasin.
 	aiActionMu sync.Mutex
 
@@ -232,6 +237,14 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/onec/sources/{name}", s.withAuth(s.handleOneCSourcePut))
 	mux.HandleFunc("POST /api/v1/onec/sources/{name}/check", s.withAuth(s.handleOneCCheck))
 	// Outbox (2026-12-07): tashqi tizimlarga xabar navbati - faqat administrator (authz: ro'yxatda yo'q marshrut).
+	mux.HandleFunc("GET /api/v1/telegram/bots", s.withAuth(s.handleTGBots)) // 2026-12-08: Telegram botlari (telegram_api.go)
+	mux.HandleFunc("PUT /api/v1/telegram/bots/{name}", s.withAuth(s.handleTGBotPut))
+	mux.HandleFunc("POST /api/v1/telegram/bots/{name}/test", s.withAuth(s.handleTGBotTest))
+	mux.HandleFunc("GET /api/v1/telegram/links", s.withAuth(s.handleTGLinks))
+	mux.HandleFunc("DELETE /api/v1/telegram/links/{bot}/{chat}", s.withAuth(s.handleTGLinkDelete))
+	mux.HandleFunc("POST /api/v1/telegram/link-code", s.withAuth(s.handleTGLinkCode))
+	mux.HandleFunc("GET /api/v1/telegram/me", s.withAuth(s.handleTGMe))
+	mux.HandleFunc("POST /api/v1/telegram/me/link-code", s.withAuth(s.handleTGMeLinkCode))
 	mux.HandleFunc("GET /api/v1/http-endpoints", s.withAuth(s.handleHTTPEndpoints)) // 2026-12-08: nomli tashqi manzillar (admin)
 	mux.HandleFunc("PUT /api/v1/http-endpoints/{name}", s.withAuth(s.handleHTTPEndpointPut))
 	mux.HandleFunc("GET /api/v1/outbox/endpoints", s.withAuth(s.handleOutboxEndpoints))

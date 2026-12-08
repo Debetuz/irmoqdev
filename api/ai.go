@@ -220,26 +220,13 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	p := principalOf(r)
-	dataAllowed := s.Store != nil && !p.restricted()
-	a := &aiSession{s: s, p: p, lang: req.Lang, reg: s.reg()}
-	var tools []llm.Tool
-	if dataAllowed {
-		tools = a.tools()
-	}
-	client, err := s.aiClient(cfg)
+	out, err := s.aiRunChat(r.Context(), cfg, principalOf(r), req.Lang, req.Messages)
 	if err != nil {
+		slog.Warn("ai chat failed", "user", principalName(r), "err", err)
 		writeError(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), aiChatTimeout)
-	defer cancel()
-	res, err := client.Run(ctx, llm.Request{System: a.systemPrompt(dataAllowed, s.now()), Messages: req.Messages, Tools: tools})
-	if err != nil {
-		slog.Warn("ai chat failed", "user", principalName(r), "err", err)
-		writeError(w, aiProviderError(err))
-		return
-	}
+	res, a, dataAllowed := out.res, out.session, out.dataAllowed
 	steps := make([]aiStepJSON, len(res.Steps))
 	for i, st := range res.Steps {
 		steps[i] = aiStepJSON{Tool: st.Tool, Input: st.Input, Error: st.Error, Summary: aiStepSummary(st)}
@@ -253,6 +240,34 @@ func (s *Server) handleAIChat(w http.ResponseWriter, r *http.Request) {
 		"text": res.Text, "steps": steps, "truncated": res.Truncated, "data_access": dataAllowed, "actions": actions,
 		"usage": map[string]any{"input_tokens": res.InputTokens, "output_tokens": res.OutputTokens},
 	})
+}
+
+// aiChatOut — bitta chat so'rovi natijasi (veb-chat va Telegram ходимлар boti uchun umumiy, 2026-12-08).
+type aiChatOut struct {
+	res         *llm.Result
+	session     *aiSession
+	dataAllowed bool
+}
+
+// aiRunChat — SI chati foydalanuvchi nomidan: asboblar uning ruxsatlari bo'yicha, tasdiqlanadigan amallar session'da.
+func (s *Server) aiRunChat(ctx context.Context, cfg llm.Config, p *principal, lang string, msgs []llm.Message) (*aiChatOut, error) {
+	dataAllowed := s.Store != nil && !p.restricted()
+	a := &aiSession{s: s, p: p, lang: lang, reg: s.reg()}
+	var tools []llm.Tool
+	if dataAllowed {
+		tools = a.tools()
+	}
+	client, err := s.aiClient(cfg)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, aiChatTimeout)
+	defer cancel()
+	res, err := client.Run(ctx, llm.Request{System: a.systemPrompt(dataAllowed, s.now()), Messages: msgs, Tools: tools})
+	if err != nil {
+		return nil, aiProviderError(err)
+	}
+	return &aiChatOut{res: res, session: a, dataAllowed: dataAllowed}, nil
 }
 
 func validateAIMessages(msgs []llm.Message) error {

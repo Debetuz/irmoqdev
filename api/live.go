@@ -229,6 +229,7 @@ func (s *Server) publishPosting(doc *metadata.DocumentDef, client string) {
 
 // publishNotifications — skriptdagi notify(...) chaqiruvlari (amal muvaffaqiyatli tugagach).
 func (s *Server) publishNotifications(ns []businesslogic.Notification, from string) {
+	s.tgNotify(ns) // 2026-12-08: notify: true botlarida bog'langan foydalanuvchilarga Telegram'ga ham
 	for _, n := range ns {
 		to, msg := n.To, n.Message
 		s.live.publish(liveEvent{Type: "notify", Data: map[string]any{"message": msg, "from": from}, filter: func(p *principal) bool {

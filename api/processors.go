@@ -270,6 +270,10 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	if sel, ok := ctx.Value(selectedKey{}).(map[string]bool); ok {
 		pc.Selected = sel
 	}
+	pc.Telegram = s.scriptTelegram(ctx)
+	if bm, ok := ctx.Value(botMsgKey{}).(*businesslogic.BotMessage); ok {
+		pc.Bot = bm // 2026-12-08: Telegram bot ishlovchisi (telegram.go)
+	}
 	if j != nil {
 		pc.Ctx, pc.Timeout, pc.Progress = ctx, p.RunTimeout(), j.progress
 	} else if p.Background {
@@ -288,7 +292,22 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	if err != nil {
 		return nil, fmt.Errorf("processor %q: %w", name, err)
 	}
-	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 {
+	// Telegram xabarlari (2026-12-08): bog'langan chatlarga - yozuvlar bilan BITTA tranzaksiyada outbox'ga.
+	tgMsgs, tgNotes, err := s.tgOutbox(ctx, res.Telegram, "processor", name)
+	if err != nil {
+		return nil, fmt.Errorf("processor %q: %w", name, err)
+	}
+	res.Log = append(res.Log, tgNotes...)
+	if len(tgMsgs) > 0 {
+		ob, ok := s.Store.(storage.OutboxStore)
+		if !ok {
+			return nil, fmt.Errorf("processor %q: baza xabar navbatini qo'llamaydi", name)
+		}
+		if err := ob.EnsureOutbox(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 || len(tgMsgs) > 0 {
 		recs := make([]storage.Record, len(res.Creates))
 		for i, c := range res.Creates {
 			id, err := scriptRecordID(c.ID)
@@ -312,6 +331,15 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 					return fmt.Errorf("documents.%s.add: %w", docs[i].doc.Name, err)
 				}
 				docs[i].id = id
+			}
+			if len(tgMsgs) > 0 {
+				otx, ok := tx.(storage.OutboxTx)
+				if !ok {
+					return fmt.Errorf("baza xabar navbatini qo'llamaydi")
+				}
+				if _, err := otx.PutOutbox(ctx, tgMsgs); err != nil {
+					return err
+				}
 			}
 			return nil
 		})
@@ -365,6 +393,10 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		s.publishPosting(postedDocs[n], "")
 	}
 	s.publishNotifications(res.Notifications, storage.AuditUser(ctx))
+	if len(tgMsgs) > 0 {
+		s.StartOutbox(s.tgRoot())
+		s.wakeOutbox()
+	}
 	log := res.Log
 	if log == nil {
 		log = []string{}

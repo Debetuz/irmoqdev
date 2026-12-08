@@ -122,6 +122,11 @@ func needFor(r *http.Request) routeNeed {
 		return routeNeed{group: metadata.PermReports, object: name, action: metadata.ActionRun}
 	case "query":
 		return routeNeed{system: metadata.SystemQuery}
+	case "telegram":
+		if len(seg) > 1 && seg[1] == "me" {
+			return routeNeed{open: true} // o'z Telegram chatini bog'lash: har kim faqat o'zini (telegram_api.go)
+		}
+		return routeNeed{}
 	case "ai":
 		if endsWith("/chat") || strings.Contains(r.URL.Path, "/ai/actions/") {
 			return routeNeed{system: metadata.SystemAI}
