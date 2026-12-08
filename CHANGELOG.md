@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.33.0 (tayyorlanmoqda, reliz qilinmagan)
+## 0.33.0 (2026-12-09)
 
 Yangi:
 - Tugma matni (sinonim): buyruqlar panelida (hujjat, ma'lumotnoma, jurnal) har tugma uçun öz matni 4 tilda - ✎ bosilsa

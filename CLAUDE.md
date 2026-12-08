@@ -4947,7 +4947,7 @@ configurator.js `cp`, to'liq röyxat `cpKnown` - metadata'dan). Ehtiyot: applyCm
 emas - `isConnected` emas, `parentNode` bilan tekşiriladi. Faqat taqdimot, ruxsatni özgartirmaydi.
 Jurnal ham (0.32.0 reliz, moslik namunasi `savdo-1.3.0-irmoq-0.32.0.db`): `create:<hujjat>|create|processor:X|report:X` (metadata/cmdpanel.go linkJournalPanel,
 configurator.js jdPanelKeys/jdPanelEl); jurnal standart tartibi - avval yaratiş.
-Tugma matni `command_panel.titles` (0.33, tayyorlanmoqda): kalit -> sinonim (til -> en -> birinçisi), applyCmdPanel
+Tugma matni `command_panel.titles` (0.33.0 reliz, moslik namunasi `savdo-1.3.0-irmoq-0.33.0.db`): kalit -> sinonim (til -> en -> birinçisi), applyCmdPanel
 textContent ni almaştiradi; Konfiguratorda `panelTitleRow` (✎, 4 til).
 Hali yo'q: jurnal `summary` muharriri (YAML), rasm/bo'ş joy dekoratsiyalari, forma
 rekvizitlari, SI'ning formani qisman özgartirişi (bütun formani qayta yozmasligi kerak).
