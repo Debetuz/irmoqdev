@@ -189,6 +189,9 @@ func (r *resolver) resolveOrder(o OrderItem, pq *storage.PlanQuery, scopes []*sc
 		return storage.PlanOrder{}, errAt(pos, "UNION'da ORDER BY faqat natija ustuni nomi yoki tartib raqami bilan ishlaydi")
 	}
 	sc := scopes[0]
+	if containsWindow(o.Expr) {
+		return storage.PlanOrder{}, errAt(pos, "ORDER BY'da oyna funksiyasini to'g'ridan-to'g'ri yozib bo'lmaydi — uni SELECT'da AS bilan nomlang va shu nom bilan tartiblang")
+	}
 	ex, _, err := r.resolveExpr(sc, o.Expr)
 	if err != nil {
 		return storage.PlanOrder{}, err
@@ -224,6 +227,9 @@ func (r *resolver) resolveSelect(s *Select, outer *scope) (*storage.PlanSelect, 
 		}
 		if containsAgg(j.On) {
 			return nil, nil, errAt(j.On.Position(), "agregat funksiya JOIN … ON ichida ishlatilmaydi")
+		}
+		if containsWindow(j.On) {
+			return nil, nil, errAt(j.On.Position(), "oyna funksiyasi (OVER) JOIN … ON ichida ishlatilmaydi")
 		}
 		if err := r.requireBool(on, j.On.Position(), "JOIN … ON sharti"); err != nil {
 			return nil, nil, err
@@ -270,6 +276,9 @@ func (r *resolver) resolveSelect(s *Select, outer *scope) (*storage.PlanSelect, 
 		if containsAgg(s.Where) {
 			return nil, nil, errAt(s.Where.Position(), "agregat funksiya WHERE ichida ishlatilmaydi (HAVING'dan foydalaning)")
 		}
+		if containsWindow(s.Where) {
+			return nil, nil, errAt(s.Where.Position(), "oyna funksiyasi (OVER) WHERE ichida ishlatilmaydi — uni ichki so'rovda hisoblab, tashqi so'rovda filtrlang")
+		}
 		w, _, err := r.resolveExpr(sc, s.Where)
 		if err != nil {
 			return nil, nil, err
@@ -283,6 +292,9 @@ func (r *resolver) resolveSelect(s *Select, outer *scope) (*storage.PlanSelect, 
 		if containsAgg(g) {
 			return nil, nil, errAt(g.Position(), "agregat funksiya GROUP BY ichida ishlatilmaydi")
 		}
+		if containsWindow(g) {
+			return nil, nil, errAt(g.Position(), "oyna funksiyasi (OVER) GROUP BY ichida ishlatilmaydi")
+		}
 		ge, _, err := r.resolveExpr(sc, g)
 		if err != nil {
 			return nil, nil, err
@@ -290,6 +302,9 @@ func (r *resolver) resolveSelect(s *Select, outer *scope) (*storage.PlanSelect, 
 		ps.GroupBy = append(ps.GroupBy, ge)
 	}
 	if s.Having != nil {
+		if containsWindow(s.Having) {
+			return nil, nil, errAt(s.Having.Position(), "oyna funksiyasi (OVER) HAVING ichida ishlatilmaydi — uni ichki so'rovda hisoblab, tashqi so'rovda filtrlang")
+		}
 		h, _, err := r.resolveExpr(sc, s.Having)
 		if err != nil {
 			return nil, nil, err
@@ -860,6 +875,19 @@ func (r *resolver) resolveCall(sc *scope, c *Call) (storage.PlanExpr, typ, error
 	if !ok {
 		return nil, typ{}, errAt(c.P, "noma'lum funksiya %q (ruxsat etilgan: %s)", c.Name, funcList)
 	}
+	if c.Over != nil {
+		return r.resolveWindow(sc, c, name, kind)
+	}
+	if kind == fnWindow {
+		return nil, typ{}, errAt(c.P, "%s faqat OVER (...) bilan ishlatiladi, masalan %s() OVER (ORDER BY ...)", name, name)
+	}
+	if kind == fnAgg {
+		for _, a := range c.Args {
+			if containsWindow(a) {
+				return nil, typ{}, errAt(c.P, "%s ichida oyna funksiyasi (OVER) ishlatib bo'lmaydi", name)
+			}
+		}
+	}
 	if c.Star && name != "COUNT" {
 		return nil, typ{}, errAt(c.P, "%s(*) yozib bo'lmaydi — faqat COUNT(*)", name)
 	}
@@ -1153,6 +1181,130 @@ func (r *resolver) requireBool(e storage.PlanExpr, pos Pos, what string) error {
 
 var aggNames = map[string]bool{"SUM": true, "COUNT": true, "MIN": true, "MAX": true, "AVG": true}
 
+// resolveWindow — `f(...) OVER (PARTITION BY ... ORDER BY ...)` (0.30). Yopiq ro'yxat: agregatlar (SUM, COUNT,
+// MIN, MAX, AVG) va ROW_NUMBER, RANK, DENSE_RANK, LAG, LEAD. Oddiy funksiya OVER bilan, DISTINCT, ichma-ich oyna
+// rad etiladi. Tartiblovchi funksiyalarga ORDER BY majburiy: usiz natija backend'ga bog'liq bo'lib qolardi.
+func (r *resolver) resolveWindow(sc *scope, c *Call, name string, kind funcKind) (storage.PlanExpr, typ, error) {
+	if kind == fnScalar {
+		return nil, typ{}, errAt(c.P, "%s OVER bilan ishlamaydi (oyna funksiyalari: SUM, COUNT, MIN, MAX, AVG, ROW_NUMBER, RANK, DENSE_RANK, LAG, LEAD)", name)
+	}
+	if c.Distinct {
+		return nil, typ{}, errAt(c.P, "oyna funksiyasida DISTINCT ishlatilmaydi")
+	}
+	nested := func(e Expr) error {
+		if containsWindow(e) {
+			return errAt(c.P, "oyna funksiyasi ichida oyna funksiyasi ishlatib bo'lmaydi (natijani ichki so'rovda hisoblang)")
+		}
+		return nil
+	}
+	for _, a := range c.Args {
+		if err := nested(a); err != nil {
+			return nil, typ{}, err
+		}
+	}
+	for _, p := range c.Over.Partition {
+		if err := nested(p); err != nil {
+			return nil, typ{}, err
+		}
+	}
+	for _, o := range c.Over.OrderBy {
+		if err := nested(o.Expr); err != nil {
+			return nil, typ{}, err
+		}
+	}
+
+	var pc *storage.PCall
+	var res typ
+	switch kind {
+	case fnAgg:
+		inner := *c
+		inner.Over = nil
+		pe, t, err := r.resolveCall(sc, &inner)
+		if err != nil {
+			return nil, typ{}, err
+		}
+		pc = pe.(*storage.PCall)
+		pc.Agg = false
+		res = t
+	default:
+		if len(c.Over.OrderBy) == 0 {
+			return nil, typ{}, errAt(c.P, "%s uchun OVER ichida ORDER BY majburiy", name)
+		}
+		switch name {
+		case "ROW_NUMBER", "RANK", "DENSE_RANK":
+			if c.Star || len(c.Args) != 0 {
+				return nil, typ{}, errAt(c.P, "%s argumentsiz yoziladi: %s() OVER (...)", name, name)
+			}
+			res = plain(storage.ValInt)
+			pc = &storage.PCall{Func: name, T: res.ColType}
+		case "LAG", "LEAD":
+			if c.Star || len(c.Args) < 1 || len(c.Args) > 3 {
+				return nil, typ{}, errAt(c.P, "%s(ifoda[, siljish[, standart]]) — 1..3 argument", name)
+			}
+			var args []storage.PlanExpr
+			var types []typ
+			for _, a := range c.Args {
+				ae, at, err := r.resolveExpr(sc, a)
+				if err != nil {
+					return nil, typ{}, err
+				}
+				args = append(args, ae)
+				types = append(types, at)
+			}
+			if err := r.needBound(args[0], c.P); err != nil {
+				return nil, typ{}, err
+			}
+			res = types[0]
+			if len(args) >= 2 {
+				lit, ok := args[1].(*storage.PLiteral)
+				if !ok || lit.T.Kind != storage.ValInt {
+					return nil, typ{}, errAt(c.P, "%s'ning 2-argumenti (siljish) butun son literal bo'lishi kerak (1, 2, …)", name)
+				}
+			}
+			if len(args) == 3 {
+				if _, isParam := args[2].(*storage.PParam); !isParam || types[2].Kind != storage.ValNull {
+					cm, ok := commonType(res, types[2])
+					if !ok {
+						return nil, typ{}, errAt(c.P, "%s: standart qiymat turi (%s) ifoda turiga (%s) mos emas", name, types[2], res)
+					}
+					res = cm
+				}
+				if err := r.bind(args[2], res, c.P); err != nil {
+					return nil, typ{}, err
+				}
+				if err := r.needBound(args[2], c.P); err != nil {
+					return nil, typ{}, err
+				}
+			}
+			pc = &storage.PCall{Func: name, Args: args, T: res.ColType}
+		}
+	}
+
+	w := &storage.PWindow{}
+	for _, p := range c.Over.Partition {
+		pe, _, err := r.resolveExpr(sc, p)
+		if err != nil {
+			return nil, typ{}, err
+		}
+		if err := r.needBound(pe, p.Position()); err != nil {
+			return nil, typ{}, err
+		}
+		w.Partition = append(w.Partition, pe)
+	}
+	for _, o := range c.Over.OrderBy {
+		oe, _, err := r.resolveExpr(sc, o.Expr)
+		if err != nil {
+			return nil, typ{}, err
+		}
+		if err := r.needBound(oe, o.Expr.Position()); err != nil {
+			return nil, typ{}, err
+		}
+		w.Order = append(w.Order, storage.PlanOrder{Expr: oe, Desc: o.Desc})
+	}
+	pc.Over = w
+	return pc, res, nil
+}
+
 // resolveCast — `CAST(x AS decimal(p,s))` (1C `ВЫРАЗИТЬ`, 2026-09-24): FAQAT son
 // ustida va FAQAT decimal nishon turi. Matn/sana/butun songa o'tkazish ATAYLAB
 // yo'q: matnга o'girish formati backend'lar orasida farq qilishi mumkin, matndan
@@ -1195,48 +1347,73 @@ func typExprType(e storage.PlanExpr, fallback typ) typ {
 }
 
 // containsAgg — AST'da agregat chaqiruvi bormi (ichki so'rovga kirilmaydi: u o'z doirasiga ega).
+// Oyna funksiyasidagi agregat (`SUM(x) OVER (...)`) guruhlovchi agregat EMAS; uning argumentlaridagi agregat
+// (`SUM(SUM(x)) OVER ()`) esa — guruhlovchi.
 func containsAgg(e Expr) bool {
+	return anyCall(e, func(c *Call) bool { return c.Over == nil && aggNames[strings.ToUpper(c.Name)] })
+}
+
+// containsWindow — AST'da oyna funksiyasi (`... OVER (...)`) bormi (ichki so'rovga kirilmaydi).
+func containsWindow(e Expr) bool {
+	return anyCall(e, func(c *Call) bool { return c.Over != nil })
+}
+
+// anyCall — ifodadagi biror chaqiruv pred'ni qanoatlantiradimi (ichki so'rovga kirilmaydi: u o'z doirasiga ega).
+func anyCall(e Expr, pred func(*Call) bool) bool {
+	rec := func(e Expr) bool { return e != nil && anyCall(e, pred) }
 	switch x := e.(type) {
 	case *Call:
-		if aggNames[strings.ToUpper(x.Name)] {
+		if pred(x) {
 			return true
 		}
 		for _, a := range x.Args {
-			if containsAgg(a) {
+			if rec(a) {
 				return true
 			}
 		}
+		if x.Over != nil {
+			for _, p := range x.Over.Partition {
+				if rec(p) {
+					return true
+				}
+			}
+			for _, o := range x.Over.OrderBy {
+				if rec(o.Expr) {
+					return true
+				}
+			}
+		}
 	case *Cast:
-		return containsAgg(x.X)
+		return rec(x.X)
 	case *Unary:
-		return containsAgg(x.X)
+		return rec(x.X)
 	case *Binary:
-		return containsAgg(x.L) || containsAgg(x.R)
+		return rec(x.L) || rec(x.R)
 	case *IsNull:
-		return containsAgg(x.X)
+		return rec(x.X)
 	case *In:
-		if containsAgg(x.X) {
+		if rec(x.X) {
 			return true
 		}
 		for _, a := range x.List {
-			if containsAgg(a) {
+			if rec(a) {
 				return true
 			}
 		}
 	case *Between:
-		return containsAgg(x.X) || containsAgg(x.Lo) || containsAgg(x.Hi)
+		return rec(x.X) || rec(x.Lo) || rec(x.Hi)
 	case *Like:
-		return containsAgg(x.X) || containsAgg(x.Pattern)
+		return rec(x.X) || rec(x.Pattern)
 	case *Case:
-		if x.Operand != nil && containsAgg(x.Operand) {
+		if rec(x.Operand) {
 			return true
 		}
 		for _, w := range x.Whens {
-			if containsAgg(w.Cond) || containsAgg(w.Then) {
+			if rec(w.Cond) || rec(w.Then) {
 				return true
 			}
 		}
-		return x.Else != nil && containsAgg(x.Else)
+		return rec(x.Else)
 	}
 	return false
 }
@@ -1259,6 +1436,19 @@ func checkGrouped(e storage.PlanExpr, own map[string]bool, keys map[string]bool,
 		for _, a := range x.Args {
 			if err := checkGrouped(a, own, keys, inAgg || x.Agg); err != nil {
 				return err
+			}
+		}
+		if w := x.Over; w != nil {
+			// Oyna guruhlashdan KEYIN hisoblanadi: bo'lak va tartib ifodalari ham guruh kaliti yoki agregat bo'lishi kerak.
+			for _, p := range w.Partition {
+				if err := checkGrouped(p, own, keys, inAgg); err != nil {
+					return err
+				}
+			}
+			for _, o := range w.Order {
+				if err := checkGrouped(o.Expr, own, keys, inAgg); err != nil {
+					return err
+				}
 			}
 		}
 	case *storage.PUnary:

@@ -218,6 +218,33 @@ func formatExprRaw(e Expr) string {
 			}
 		}
 		b.WriteString(")")
+		if w := x.Over; w != nil {
+			b.WriteString(" OVER (")
+			sep := ""
+			if len(w.Partition) > 0 {
+				b.WriteString("PARTITION BY ")
+				for i, e := range w.Partition {
+					if i > 0 {
+						b.WriteString(", ")
+					}
+					b.WriteString(formatExpr(e, 0))
+				}
+				sep = " "
+			}
+			if len(w.OrderBy) > 0 {
+				b.WriteString(sep + "ORDER BY ")
+				for i, o := range w.OrderBy {
+					if i > 0 {
+						b.WriteString(", ")
+					}
+					b.WriteString(formatExpr(o.Expr, 0))
+					if o.Desc {
+						b.WriteString(" DESC")
+					}
+				}
+			}
+			b.WriteString(")")
+		}
 		return b.String()
 	case *Unary:
 		if x.Op == "NOT" {

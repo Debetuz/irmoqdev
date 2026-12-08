@@ -830,14 +830,14 @@ func (p *parser) parseCall(name token) (Expr, error) {
 	p.next() // (
 	c := &Call{node: node{name.pos}, Name: name.text}
 	if p.acceptPunct(")") {
-		return c, nil
+		return p.parseOver(c)
 	}
 	if p.acceptPunct("*") {
 		c.Star = true
 		if err := p.expectPunct(")"); err != nil {
 			return nil, err
 		}
-		return c, nil
+		return p.parseOver(c)
 	}
 	c.Distinct = p.acceptKw("DISTINCT")
 	for {
@@ -853,6 +853,60 @@ func (p *parser) parseCall(name token) (Expr, error) {
 	if err := p.expectPunct(")"); err != nil {
 		return nil, err
 	}
+	return p.parseOver(c)
+}
+
+// parseOver — chaqiruvdan keyingi ixtiyoriy `OVER (PARTITION BY ... ORDER BY ...)`.
+// OVER/PARTITION kontekstda taniladi (identifikator + qavs / BY), zaxiralanmaydi.
+func (p *parser) parseOver(c *Call) (Expr, error) {
+	t := p.peek()
+	if t.kind != tIdent || !strings.EqualFold(t.text, "OVER") || !(p.peekN(1).kind == tPunct && p.peekN(1).text == "(") {
+		return c, nil
+	}
+	p.next() // OVER
+	p.next() // (
+	w := &Window{}
+	if pt := p.peek(); pt.kind == tIdent && strings.EqualFold(pt.text, "PARTITION") {
+		p.next()
+		if !p.acceptKw("BY") {
+			return nil, p.errf(p.peek().pos, "OVER: PARTITION BY kutilgan edi")
+		}
+		for {
+			e, err := p.parseExpr()
+			if err != nil {
+				return nil, err
+			}
+			w.Partition = append(w.Partition, e)
+			if !p.acceptPunct(",") {
+				break
+			}
+		}
+	}
+	if p.acceptKw("ORDER") {
+		if !p.acceptKw("BY") {
+			return nil, p.errf(p.peek().pos, "OVER: ORDER BY kutilgan edi")
+		}
+		for {
+			e, err := p.parseExpr()
+			if err != nil {
+				return nil, err
+			}
+			it := OrderItem{Expr: e}
+			if p.acceptKw("DESC") {
+				it.Desc = true
+			} else {
+				p.acceptKw("ASC")
+			}
+			w.OrderBy = append(w.OrderBy, it)
+			if !p.acceptPunct(",") {
+				break
+			}
+		}
+	}
+	if err := p.expectPunct(")"); err != nil {
+		return nil, err
+	}
+	c.Over = w
 	return c, nil
 }
 

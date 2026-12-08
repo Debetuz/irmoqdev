@@ -145,6 +145,14 @@ type Call struct {
 	Args     []Expr
 	Star     bool
 	Distinct bool
+	Over     *Window // `f(...) OVER (...)` - oyna funksiyasi (0.30); nil - oddiy chaqiruv
+}
+
+// Window — `OVER (PARTITION BY ... ORDER BY ...)`. OVER va PARTITION zaxiralangan
+// so'z EMAS (kontekstda taniladi): sxemadagi `over` / `partition` nomlari buzilmaydi.
+type Window struct {
+	Partition []Expr
+	OrderBy   []OrderItem
 }
 
 // Cast — `CAST(x AS decimal(p,s))` (1C `ВЫРАЗИТЬ`): son turini ANIQ o'zgartirish

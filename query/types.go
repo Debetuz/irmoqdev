@@ -134,6 +134,7 @@ type funcKind int
 const (
 	fnAgg funcKind = iota
 	fnScalar
+	fnWindow // faqat OVER bilan (0.30)
 )
 
 var funcs = map[string]funcKind{
@@ -144,10 +145,12 @@ var funcs = map[string]funcKind{
 	// 2026-12-07: sana arifmetikasi va matn (storage/datefn.go).
 	"BEGINOFPERIOD": fnScalar, "ENDOFPERIOD": fnScalar, "DATEADD": fnScalar, "DATEDIFF": fnScalar,
 	"REPLACE": fnScalar, "STRPOS": fnScalar,
+	// 0.30: oyna funksiyalari (faqat OVER bilan); SUM/COUNT/MIN/MAX/AVG ham OVER bilan ishlaydi.
+	"ROW_NUMBER": fnWindow, "RANK": fnWindow, "DENSE_RANK": fnWindow, "LAG": fnWindow, "LEAD": fnWindow,
 }
 
 const funcList = "SUM, COUNT, MIN, MAX, AVG, COALESCE, ROUND, ABS, LOWER, UPPER, TRIM, LENGTH, SUBSTRING, YEAR, MONTH, DAY, " +
-	"BEGINOFPERIOD, ENDOFPERIOD, DATEADD, DATEDIFF, REPLACE, STRPOS"
+	"BEGINOFPERIOD, ENDOFPERIOD, DATEADD, DATEDIFF, REPLACE, STRPOS; OVER bilan: ROW_NUMBER, RANK, DENSE_RANK, LAG, LEAD"
 
 // unifyColumns — UNION shoxlari ustunlarining umumiy turi.
 func unifyColumns(a, b []storage.PlanColumn) ([]storage.PlanColumn, error) {

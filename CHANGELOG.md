@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.30.0 (tayyorlanmoqda, reliz qilinmagan)
+
+Yangi (Mijoz va analiz):
+- Sörov tilida oyna funksiyalari: `SUM/COUNT/MIN/MAX/AVG(x) OVER (PARTITION BY ... ORDER BY ...)`, `ROW_NUMBER()`,
+  `RANK()`, `DENSE_RANK()`, `LAG(x[, n[, standart]])`, `LEAD(...)`. Yiğma jami va ulush (ABC), oldingi qator (MRR
+  harakati), tartib raqami (içki sörov orqali TOP-N), guruhlangan sörovda `SUM(SUM(x)) OVER ()`. Decimal aniq (SQLite'da
+  ham), PostgreSQL va SQLite natijasi bir xil. Oyna faqat SELECT röyxatida; tartiblovçi funksiyalarga ORDER BY majburiy;
+  OVER va PARTITION zaxiralangan söz emas.
+
 ## 0.29.0 (2026-12-08)
 
 Yangi (SI va Telegram):

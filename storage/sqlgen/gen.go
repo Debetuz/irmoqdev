@@ -470,7 +470,104 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 	return Operand{}, fmt.Errorf("sqlgen: qo'llab-quvvatlanmaydigan ifoda %T", e)
 }
 
+// window — oyna funksiyasi (0.30). Decimal yig'indi/MIN/MAX ToExact/FromExact orqali (SQLite'da maxsus agregat
+// oyna sifatida ishlamaydi; butun son arifmetikasi aniq, to'lib ketsa XATO), AVG = SUM / NULLIF(COUNT, 0) —
+// bo'lish dialektning odatdagi `/` qoidasi bilan (ikkala backend'da bir xil yaxlitlash).
+func (g *gen) window(c *storage.PCall) (Operand, error) {
+	var ob strings.Builder
+	ob.WriteString(" OVER (")
+	if len(c.Over.Partition) > 0 {
+		ob.WriteString("PARTITION BY ")
+		for i, p := range c.Over.Partition {
+			op, err := g.expr(p)
+			if err != nil {
+				return Operand{}, err
+			}
+			if op.T.Kind == storage.ValDecimal {
+				op = Operand{SQL: g.d.Cast(op, op.T), T: op.T} // kanonik shakl: "10.5" va "10.50" bitta bo'lak
+			}
+			if i > 0 {
+				ob.WriteString(", ")
+			}
+			ob.WriteString(op.SQL)
+		}
+	}
+	if len(c.Over.Order) > 0 {
+		if len(c.Over.Partition) > 0 {
+			ob.WriteString(" ")
+		}
+		ob.WriteString("ORDER BY ")
+		for i, o := range c.Over.Order {
+			op, err := g.expr(o.Expr)
+			if err != nil {
+				return Operand{}, err
+			}
+			if i > 0 {
+				ob.WriteString(", ")
+			}
+			ob.WriteString(g.d.Order(op, o.Desc))
+		}
+	}
+	ob.WriteString(")")
+	over := ob.String()
+
+	exact := func(arg Operand) string { // decimal -> ichki shakl (kanonik shkala kafolati bilan)
+		return g.d.ToExact(g.d.Cast(arg, arg.T), arg.T)
+	}
+	switch c.Func {
+	case "ROW_NUMBER", "RANK", "DENSE_RANK":
+		return Operand{SQL: c.Func + "()" + over, T: c.T}, nil
+	case "COUNT":
+		if c.Star {
+			return Operand{SQL: "COUNT(*)" + over, T: c.T}, nil
+		}
+		arg, err := g.expr(c.Args[0])
+		if err != nil {
+			return Operand{}, err
+		}
+		return Operand{SQL: "COUNT(" + arg.SQL + ")" + over, T: c.T}, nil
+	case "SUM", "MIN", "MAX":
+		arg, err := g.expr(c.Args[0])
+		if err != nil {
+			return Operand{}, err
+		}
+		if arg.T.Kind == storage.ValDecimal {
+			return Operand{SQL: g.d.FromExact(c.Func+"("+exact(arg)+")"+over, arg.T), T: c.T}, nil
+		}
+		return Operand{SQL: c.Func + "(" + arg.SQL + ")" + over, T: c.T}, nil
+	case "AVG":
+		arg, err := g.expr(c.Args[0])
+		if err != nil {
+			return Operand{}, err
+		}
+		sum := Operand{SQL: "SUM(" + arg.SQL + ")" + over, T: arg.T}
+		if arg.T.Kind == storage.ValDecimal {
+			sum.SQL = g.d.FromExact("SUM("+exact(arg)+")"+over, arg.T)
+		}
+		cnt := Operand{SQL: "NULLIF(COUNT(" + arg.SQL + ")" + over + ", 0)", T: storage.ColType{Kind: storage.ValInt}}
+		sql, err := g.d.Arith("/", sum, cnt, c.T)
+		return Operand{SQL: sql, T: c.T}, err
+	case "LAG", "LEAD":
+		args, err := g.exprs(c.Args)
+		if err != nil {
+			return Operand{}, err
+		}
+		parts := []string{g.coerce(args[0], c.T).SQL}
+		if len(args) >= 2 {
+			parts = append(parts, args[1].SQL)
+		}
+		if len(args) == 3 {
+			parts = append(parts, g.coerce(args[2], c.T).SQL)
+		}
+		return Operand{SQL: c.Func + "(" + strings.Join(parts, ", ") + ")" + over, T: c.T}, nil
+	}
+	return Operand{}, fmt.Errorf("sqlgen: %s oyna funksiyasi sifatida qo'llab-quvvatlanmaydi", c.Func)
+}
+
 func (g *gen) call(c *storage.PCall) (Operand, error) {
+	if c.Over != nil {
+		return g.window(c)
+	}
 	if c.Agg {
 		if c.Star {
 			sql, err := g.d.Agg("COUNT", false, nil, c.T)

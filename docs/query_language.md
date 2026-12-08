@@ -319,6 +319,32 @@ Birlik - faqat matn literali (`'month'`), parametr emas: SQL sxema bosqiçida te
 Test: `query/exec_datefn_test.go` - 8 ta çegaraviy sana (oy oxiri, kabisa yili, yil almaşuvi) x barça birliklar x musbat va manfiy son,
 har backend natijasi Go natijasi bilan soliştiriladi.
 
+## Oyna funksiyalari (0.30, 2026-12-08)
+
+```sql
+SELECT e.supplier, SUM(e.amount) AS total,
+       SUM(SUM(e.amount)) OVER (ORDER BY SUM(e.amount) DESC) / SUM(SUM(e.amount)) OVER () AS share_cum,  -- ABC
+       ROW_NUMBER() OVER (ORDER BY SUM(e.amount) DESC) AS place
+FROM Document.Expense AS e GROUP BY e.supplier
+```
+
+| Funksiya | Maʼnosi |
+|---|---|
+| `SUM`, `COUNT`, `MIN`, `MAX`, `AVG` `(x) OVER (...)` | yiğma jami, bölak böyiça jami, ulush; `COUNT(*) OVER ()` |
+| `ROW_NUMBER()`, `RANK()`, `DENSE_RANK()` `OVER (... ORDER BY ...)` | tartib raqami, örin (teng qiymatlar bir xil örin) |
+| `LAG(x[, n[, standart]])`, `LEAD(...)` `OVER (... ORDER BY ...)` | oldingi / keyingi qator qiymati (MRR harakati, ötgan oy bilan farq) |
+
+Qoidalar: oyna faqat SELECT röyxatida (WHERE, HAVING, GROUP BY, ON va ORDER BY ifodasida - yöq: oynani AS bilan nomlab, ORDER BY'da
+şu nomni yozing; filtr uçun - içki sörov). Ichma-ich oyna va agregat içida oyna rad etiladi; oddiy funksiya (`LOWER ... OVER`) va
+`DISTINCT` - rad. Tartiblovçi funksiyalarga (`ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG`, `LEAD`) `ORDER BY` majburiy - usiz natija
+bazaga boğliq bölardi. Freym standart: `ORDER BY` bölsa - boşidan joriy qator va unga teng qatorlargaça, bölmasa - butun bölak
+(PostgreSQL va SQLite'da bir xil). Guruhlangan sörovda oyna guruhlaşdan keyin hisoblanadi: `SUM(SUM(x)) OVER ()` - guruh ulushi.
+`OVER` va `PARTITION` zaxiralangan söz emas.
+
+Decimal aniq: SQLite'da yiğindi, MIN/MAX shkalalangan butun songa ötkazib hisoblanadi (`ToExact/FromExact`), `AVG` =
+`SUM / NULLIF(COUNT, 0)` odatdagi bölişi bilan; bölak va tartib - kanonik shaklda (`10.5` va `10.50` bitta bölak). Test:
+`query/exec_window_test.go` - ikkala backend natijasi qatorma-qator bir xil va qölda hisoblangan qiymatga teng.
+
 ## INSERT / UPDATE / DELETE (2026-12-07)
 
 Ommaviy özgartiriş - SQL emas, obyekt modeli orqali: `POST /api/v1/query/exec {query, params, dry_run}`

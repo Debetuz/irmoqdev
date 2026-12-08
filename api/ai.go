@@ -644,6 +644,8 @@ Virtual tables (date arguments are parameters or NULL, never literals):
 
 Expressions: + - * /, = <> < <= > >=, AND OR NOT, IN (...), BETWEEN, LIKE, IS [NOT] NULL, CASE WHEN ... THEN ... ELSE ... END,
 SUM COUNT MIN MAX AVG, COALESCE ROUND ABS LOWER UPPER TRIM LENGTH SUBSTRING REPLACE STRPOS YEAR MONTH DAY, BEGINOFPERIOD(t,'month') ENDOFPERIOD DATEADD(t,'day',n) DATEDIFF(a,b,'day'), CAST(x AS decimal(p,s)).
+Window functions (SELECT list only): SUM/COUNT/MIN/MAX/AVG(x) OVER (PARTITION BY ... ORDER BY ...), ROW_NUMBER() / RANK() /
+DENSE_RANK() / LAG(x[,n[,default]]) / LEAD(...) OVER (... ORDER BY ...) - running totals, shares, previous value, top-N via a subquery.
 Literals: 'text', 123, 10.50, TRUE, FALSE, NULL. There are no date literals: pass dates as parameters (&From) with an
 RFC3339 value in params. In a register's raw movements a resource is unsigned; use Balance/Turnover virtual tables for totals.
 

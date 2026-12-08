@@ -227,8 +227,18 @@ type PCall struct {
 	Args     []PlanExpr
 	Star     bool
 	Distinct bool
-	Agg      bool
+	Agg      bool // oddiy (guruhlovchi) agregat; oyna funksiyasida false
 	T        ColType
+	// Over — oyna funksiyasi (0.30): `f(...) OVER (PARTITION BY ... ORDER BY ...)`. Freym standart
+	// (ORDER BY bo'lsa — boshidan joriy qator va uning tengdoshlarigacha, bo'lmasa — butun bo'lak):
+	// PostgreSQL va SQLite'da bir xil.
+	Over *PWindow
+}
+
+// PWindow — OVER bandi.
+type PWindow struct {
+	Partition []PlanExpr
+	Order     []PlanOrder
 }
 
 // PCast — CAST(x AS decimal(p,s)) (1C `ВЫРАЗИТЬ`, 2026-09-24): son turini ANIQ
@@ -470,7 +480,25 @@ func DumpExpr(e PlanExpr) string {
 				b.WriteString(DumpExpr(a))
 			}
 		}
-		return b.String() + ")"
+		b.WriteString(")")
+		if w := x.Over; w != nil {
+			b.WriteString(" OVER(")
+			for i, p := range w.Partition {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(DumpExpr(p))
+			}
+			b.WriteString(" ORDER")
+			for _, o := range w.Order {
+				b.WriteString(" " + DumpExpr(o.Expr))
+				if o.Desc {
+					b.WriteString(" DESC")
+				}
+			}
+			b.WriteString(")")
+		}
+		return b.String()
 	case *PCast:
 		return "CAST(" + DumpExpr(x.X) + " AS " + x.T.String() + ")"
 	case *PUnary:
