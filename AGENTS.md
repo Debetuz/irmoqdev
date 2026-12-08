@@ -601,6 +601,36 @@ suite without `-race` there and say so in your report.
     Windows-1251, `internal/textenc`). File formats (bank statements, price
     lists) are parsed in the configuration, not in Go.
 
+48. **Secrets live in settings, never in YAML or scripts (2026-12-08).**
+    External addresses for scripts are declared by name only
+    (`app.yaml http_endpoints`, like `outbox_endpoints`, `onec_sources`,
+    `telegram_bots`); the URL, keys and bot tokens are stored in the database
+    settings, are never returned by the API and never reach a script. Scripts
+    call `http.call(name, ...)`; the configured headers override the script's.
+    Redirects are not followed. Do not add a way for a script or a YAML file to
+    carry a key.
+
+49. **The AI prepares, the user decides (2026-12-08).** An AI tool never
+    writes on its own: `ai_tool: {mode: read}` processors run, but their
+    result is rejected if they try to write; `mode: write` processors and
+    `create_draft` only store an action (`irmoq_settings ai_action/<id>`,
+    24 h). The action runs when the same user presses Confirm, through the
+    normal HTTP route (`internalCall` with a short-lived session), so roles,
+    row limits, `before_write` and history apply exactly as in the browser.
+    Figures the AI quotes come from processors (exact decimal), not from the
+    model. `ai.extract` output is validated against the declared field types
+    and is normally shown with `result.add` before anything is written.
+
+50. **Telegram is a channel, not a second application (2026-12-08).** Bots
+    are declared in `app.yaml telegram_bots`; a chat is linked only by a
+    one-time code (`/start <code>`). `link: users` bots act as the linked user
+    (the assistant uses that user's permissions); `link: Catalog.X` bots run
+    the handler processor as trusted schema code with `message` and `reply`.
+    Every outgoing message goes through the outbox queue (`telegram:<bot>`):
+    retries, 429 back-off, 403 marks the link as blocked. Never call the
+    Telegram API directly from a request handler, and never let an unlinked
+    chat see data.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

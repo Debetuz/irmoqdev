@@ -56,6 +56,9 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Backup verification (тиклаб текшириш), Off-site copy | DDIA | `storage/sqlite/verify_restore.go`, `autobackup` (Verify, Upload), `internal/s3put` | `storage/sqlite/verify_restore_test.go`, `api/backups_s3_test.go`, `internal/s3put/s3put_test.go` | 2026-12 |
 | Test Fixture (Fresh Fixture), Service Stub (жараён ичидаги сервер) | xUnit Test Patterns, PoEAA | `irmoq test`: `internal/conftest` (ҳар тест - янги вақтинчалик SQLite база, `httptest` орқали ҳақиқий API) | `internal/conftest/conftest_test.go` `TestRun`, `TestSavdoConfigTests` | 2026-12 |
 | Separated Presentation (ёрдам - маълумот, HTMLсиз чизиш) | PoEAA | `help/` - `metadata/help.go` (`reg.Help`, огоҳлантиришлар), `api/help.go` (рол бўйича), UI `mdNodes` | `metadata/help_test.go`, `api/help_test.go` `TestHelp_Savdo`, `TestConfigurator_Help` | 2026-12 |
+| Gateway (номли ташқи манзил, калит созламада) | PoEAA | `app.yaml http_endpoints` -> `http.call` (`businesslogic/http_client.go`), манзил ва калит `api/httpendpoints.go` (`http_endpoint.<ном>` созламаси) | `api/httpendpoints_test.go` (2 база: калит скриптга ва жавобга тушмайди, йўналтириш йўқ) | 2026-12-08 |
+| Command (тасдиқланадиган СИ амали), Service Layer орқали бажариш | PoEAA | `ai_tool` / `create_draft` -> `irmoq_settings ai_action/<id>` -> тасдиқ `internalCall` (`api/ai_actions.go`, `api/internal_call.go`) | `api/ai_actions_test.go` (2 база, роллар: бошқанинг амали тасдиқланмайди) | 2026-12-08 |
+| Channel Adapter, Guaranteed Delivery (Telegram) | EIP | `api/telegram.go`: long polling -> ишлов / СИ; юбориш outbox орқали (`telegram:<бот>`, 429, 403 - блокланган) | `api/telegram_test.go` (сохта Bot API) | 2026-12-08 |
 
 ## Янги қатор қўшишда
 

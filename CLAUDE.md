@@ -4851,3 +4851,31 @@ tanlay oladi, aniq tanlov qilganlarga taʼsir qilmaydi.
 - Ataylab qilinmagan: Б'dagi qoralama uçun alohida "Просмотр/Редактирование" rejimi (1C odati - qoralama darhol
   tahrirlanadi; ötkazilgan hujjat allaqaçon faqat öqiş), filtrning ikkinçi darajasi (ustun filtrlari), uzun matnni
   qatorda oçiş, В varianti (buyruqlar oynasi, master-detail, SI paneli) - keyingi bosqiç.
+
+
+## IRMOQ 0.29 "SI va Telegram" (2026-12-08, avtonom ish, RELIZ QILINMAGAN)
+
+Manba: `docs/bulut_aqlli_dastur.html` 17.1 (Bulut uçun buyurtmalar 14, 3, 15, 1, 2). Ibrohim "avval fundament, keyin
+dastur" dedi va uxlab qoldi; reja va holat: `~/.claude/plans/irmoqdev/029/plan.md`. Relizni (versiya, teg, release.ps1)
+Ibrohim tasdiqlaydi; CHANGELOG da "0.29.0 (tayyorlanmoqda)" bölimi. PUSH ISHLAMADI: git-credential-manager kiriş
+oynasini kutib qoldi - commitlar lokal `p12` şoxçasida, `git push origin HEAD:main` Ibrohim qiladi.
+
+- **14 http_endpoints** (`metadata/httpendpoint.go`, `api/httpendpoints.go`): nom app.yaml da, manzil/kalit sozlamada,
+  `http.call(nom, method, path[, body[, headers]])`; outbox bilan umumiy `decodeEndpointConfig`, UI `endpointCard`.
+- **3 ai_tool + amallar** (`api/ai_actions.go`, `api/internal_call.go`): read - SI bajaradi (yozsa rad), write va
+  `create_draft` - amal `irmoq_settings ai_action/<id>` (24 soat); tasdiq `internalCall` (qisqa ichki sessiya,
+  odatdagi marşrut). Amalni faqat tayyorlatgan foydalanuvçi tasdiqlaydi (admin ham emas). `aiRunChat` - veb va
+  Telegram uçun umumiy.
+- **15 skriptda SI** (`businesslogic/ai.go`, `api/ai_script.go`): `ai.ask`, `ai.extract` - asbobsiz sörov, javob sxema
+  böyiça (`parseAIExtract`), notöğri bölsa bir marta qayta.
+- **Gemini** (`internal/llm/gemini.go`): o'z protokoli, `parametersJsonSchema`, model qismlari (thoughtSignature)
+  özgarişsiz qaytariladi; `llm.Attachment` (rasm/PDF/ovoz). HAQIQIY Gemini bilan SINALMAGAN (kalit yöq) - faqat soxta
+  server; `parametersJsonSchema` va ovoz uçun inlineData haqiqiy API'da tekşirilişi kerak.
+- **1 Telegram** (`metadata/telegram.go`, `businesslogic/telegram.go`, `api/telegram.go`, `api/telegram_api.go`):
+  long polling, `/start <kod>`, assistant (foydalanuvçi nomidan SI, `ai:<id>:confirm` tugmalari, `/new`) yoki
+  handler işlov (`message`, `reply`), `telegram.send`, `notify: true`, yuboriş outbox orqali (`telegram:<bot>`).
+  Ovoz -> matn `tgTranscribe` (sozlangan SI, Gemini tavsiya). `IRMOQ_TELEGRAM_API` - öz Bot API serveri/sinov.
+  Haqiqiy bot bilan SINALMAGAN (token yöq) - soxta Bot API serveri bilan test va brauzer.
+- Qoidalar: AGENTS.md 48-50; PATTERNS.md 3 qator.
+- **Hali yöq:** Telegram'da ommaviy yuboriş (buyurtma 4: segment, tezlik, statistika - hozir telegram.send sikl
+  bilan va outbox), posting skriptida telegram.send (faqat işlovlarda), SI so'rovlari kunlik çegarasi, webhook rejimi.

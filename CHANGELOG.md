@@ -5,6 +5,37 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.29.0 (tayyorlanmoqda, reliz qilinmagan)
+
+Yangi (SI va Telegram):
+- Nomli taşqi HTTP manzillar: `app.yaml http_endpoints: [{name}]`, manzil, kalit sarlavhalari va vaqt çegarasi
+  "Система -> Внешние сервисы" sozlamasida (`${env:NOM}` ham). Işlov skriptida
+  `http.call(nom, method, path[, body[, headers]])` - kalit skriptga ham, konfiguratsiyaga ham tuşmaydi,
+  yönaltirişga ergaşilmaydi, javob 2 MB gaça.
+- SI asboblari: işlovda `ai_tool: {description, mode}`. `read` - SI özi bajaradi (natija jadvali bölsa öqiş
+  bosqiçi), işlov bazaga yozmoqçi bölsa natija rad etiladi; `write` - SI faqat amal tayyorlaydi. `create_draft`
+  asbobi - hujjat yoki maʼlumotnoma elementi qoralamasi. Amal çat javobi tagida "Подтвердить" / "Отмена";
+  tasdiqlangaç odatdagi API marşruti orqali bajariladi (ichki sessiya: rol, qator çeklovi, before_write, tarix
+  bir xil), amalni faqat uni tayyorlatgan foydalanuvçi tasdiqlaydi, bajarilgan amal qayta bajarilmaydi.
+  `GET /api/v1/ai/actions/{id}`, `POST .../{confirm|cancel}`.
+- Skriptda SI: `ai.ask(prompt[, {text, file, files, choices}])` (choices bilan - faqat variantlardan biri) va
+  `ai.extract(matn | fayl, {fields, many, instruction})` - matn, rasm, PDF yoki ovozdan sxema böyiça maʼlumot:
+  ortiqça kalitlar taşlanadi, decimal aniq (float orqali emas), nomaʼlum qiymat - undefined, notöğri javob bir
+  marta qayta söraladi. Bir işga tuşirişda 20 tagaça sörov.
+- Gemini protokoli (`ai_config.protocol: gemini`): generateContent, asboblar (`parametersJsonSchema`), fikrlaş
+  imzolari özgarişsiz qaytariladi, kalit sarlavhada. Ilovalar: Gemini - rasm, PDF, ovoz; Anthropic - rasm, PDF;
+  OpenAI-mos - rasm, PDF, mp3/wav.
+- Telegram botlari: `app.yaml telegram_bots: [{name, link: users | Catalog.X, handler: assistant | Processor.X,
+  notify}]`, token "Система -> Telegram" sozlamasida. Xabarlar long polling bilan olinadi (oq IP va HTTPS kerak
+  emas). Çatni boğlaş - bir martalik kod (`/start <kod>`): foydalanuvçi "Мой аккаунт"da özi uçun, skriptda
+  `telegram.link_code(bot, element)`. Xodimlar boti (`handler: assistant`) - xabar SI çatiga boğlangan
+  foydalanuvçi nomidan, amallar tagida tasdiq tugmalari, `/new` - yangi suhbat. Mijozlar boti
+  (`handler: Processor.X`) - işlov `message` (matn, ovoz matni, fayl, callback, kim, boğlanganmi) va
+  `reply(...)` bilan. Skriptda `telegram.send(bot, kimga, matn | {text, buttons, file})`. Ovoz SI orqali
+  matnga aylantiriladi (Gemini özbekça nutqni tuşunadi). Yuboriş - outbox navbati orqali (qayta uriniş, 429 da
+  kutiş, 403 - "bot bloklangan" belgisi), `notify: true` bölsa `notify(...)` xabarlari boğlangan
+  foydalanuvçilarga Telegram'ga ham. `/stop` - reklamadan çiqiş.
+
 ## 0.28.0 (2026-12-08)
 
 Yangi:
