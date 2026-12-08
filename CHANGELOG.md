@@ -42,6 +42,12 @@ Yangi (Mijoz va analiz):
   `datasets: [read]`; qator çeklovi bor foydalanuvçiga 403. Dashbord vidjeti `dataset:` bilan: kpi, trend (bitta so'rov),
   chart (`dimensions`, `measures`, `chart_type`: bar, line, area, pie), table. So'rov tilida `query.ParseExpr`,
   `FormatExpr`, `ContainsAgg` (ifoda API).
+- BI-1 - dataset nusxasi (`docs/bi.md`): manbalar `onec` (1C OData, `lookup: onec` - GUID IRMOQ elementiga), `http`
+  (nomli manzil, JSON yöli), `excel` (.xlsx/.csv, sarlavha böyiça), `script` (işlovda `dataset.put`); ustunlar
+  `fields` + `from`; `refresh: cron` reglament ishlari bilan. Nusxa `bi_<nom>` jadvali bitta tranzaksiyada almaşadi,
+  xatoda eski nusxa qoladi; holat va xato `GET /api/v1/bi/datasets`, `POST .../refresh` (admin), kodlar
+  `no_snapshot`, `bi_busy`. So'rov tilida `Dataset.X` (nusxa - jadval, jonli - içki so'rov). Qator çeklovi
+  `row_access.datasets` (çeklangan foydalanuvçiga faqat dataset qoidasi bilan). "Наборы данных" sahifasi.
 
 ## 0.29.0 (2026-12-08)
 

@@ -641,7 +641,9 @@ suite without `-race` there and say so in your report.
     numbers in the browser: new visuals are renderers over the same
     `/api/v1/bi/.../query` result. A measure is defined once in the dataset
     (aggregate, SHARE, RUNNING, PREV_YEAR, PREV_PERIOD, YTD, or arithmetic over
-    other measures) and is exact decimal on the server.
+    other measures) and is exact decimal on the server. Snapshot datasets
+    (BI-1: onec, http, excel, script) are replaced as a whole in one
+    transaction; a bad value aborts the refresh and the old copy stays.
 
 ## Workflow discipline
 

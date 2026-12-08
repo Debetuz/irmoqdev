@@ -91,8 +91,46 @@ widgets:
 `report` va `dataset` birga yozilmaydi. Dataset KPI'sida trend bitta so'rov bilan (`date_field:by`). Dashbord davri
 (`params: period`) hamma vidjetga beriladi.
 
+## Nusxa manbalari (BI-1)
+
+```yaml
+kind: dataset
+name: UnfSales
+source: onec                        # onec | http | excel | script (nusxa) yoki query (jonli)
+onec: {source: buh, object: AccumulationRegister_Продажи, filter: "...", order_by: "Recorder_Key"}
+refresh: "0 6 * * *"                # reglament böyiça (onec, http); excel - fayl yuklaş, script - işlov
+date_field: period
+fields:                             # nusxa manbasida ustunlar e'lon qilinadi (turlar - odatdagi maydonlar kabi)
+  - {name: period, type: timestamp, from: Period}
+  - {name: client, type: ref, ref: Catalog.Counterparties, from: Контрагент_Key, lookup: onec}
+  - {name: amount, type: decimal, precision: 18, scale: 2, from: Сумма}
+measures:
+  revenue: SUM(amount)
+```
+
+| Manba | Qayerdan | `from` |
+|---|---|---|
+| `onec` | mavjud OData ulanişi (`onec_sources`), barça sahifalar | 1C xossasi (`Сумма`, `Контрагент_Key`) |
+| `http` | nomli manzil (`http_endpoints`, kalit sozlamada), `GET path`, `rows: data.items` | JSON yöli (`sum.value`) |
+| `excel` | "Наборы данных" sahifasida yoki `POST .../refresh {file: {name, data}}` - .xlsx yoki .csv | sarlavha (yoki maydon nomi/sinonimi) |
+| `script` | işlovda `dataset.put("Nom", [{ustun: qiymat}, ...])` | maydon nomi |
+
+- Nusxa `bi_<nom>` jadvalida: har yangilaşda BITTA tranzaksiyada almaşadi (DROP + CREATE + yoziş). Biror qiymat mos
+  kelmasa nusxa almaşmaydi - eski qoladi, xato holatda saqlanadi.
+- Qiymatlar: decimal aniq (vergul ham, ming ajratgiç bo'şligi ham), float rad; sana RFC3339, `2006-01-02`,
+  `02.01.2006`, 1C `0001-01-01` - NULL; GUID tekşiriladi, 1C bo'ş havolasi - NULL; matn uzunligi, enum.
+- `lookup: onec` - 1C GUID IRMOQ maʼlumotnomasi elementiga (maʼlumotnomaning `onec: key` maydoni böyiça);
+  topilmagani NULL va holatda `unmatched`.
+- Holat: `GET /api/v1/bi/datasets[/{name}]` - `snapshot: {loaded_at, rows, ms, unmatched, error, error_at, stale}`.
+  Ustunlar özgarsa (`stale`) yoki hali yuklanmagan bo'lsa so'rov 409 `no_snapshot`. Bir vaqtda bitta yangilaş
+  (`bi_busy`). `POST .../refresh` - faqat admin; 500 000 qatorgaça, 10 daqiqa.
+- So'rov tilida `Dataset.X`: nusxa - jadval (havolalar bo'ylab o'tiş ishlaydi: `u.client.title`), jonli -
+  dataset so'rovi içki so'rov sifatida. Hisobot, konsol va boşqa dataset'lar shu bilan foydalanadi.
+- Qator çeklovi: rolda `row_access: {datasets: {UnfSales: [{field: client, user_attr: client}]}}`. Qator
+  çeklovi bor foydalanuvçi dataset'ni faqat shu dataset uçun qoidasi bo'lsa ko'radi (fail-closed).
+- UI: "Система -> Наборы данных" (admin) - manba, holat, "Обновить", Excel/CSV yuklaş.
+
 ## Keyingi bosqiçlar
 
-BI-1: dataset manbalari 1C (OData nusxa), Excel, http; nusxa jadvali va `Dataset.X` so'rov tilida; `relations`, RLS
-dataset'ga. BI-2: `kind: chart` alohida obyekt va yangi çizuvçilar. BI-3: muharrirlar, katalog, bazada saqlaş, naşr,
+BI-2: `kind: chart` alohida obyekt va yangi çizuvçilar. BI-3: muharrirlar, katalog, bazada saqlaş, naşr,
 cross-filter. BI-4: PDF/PNG, obuna, ogohlantiriş, SI `create_chart`.

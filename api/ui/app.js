@@ -7113,6 +7113,55 @@ async function telegramView() {
     (st.bots || []).some((b) => b.link === "users") ? myTelegramCard() : null);
 }
 
+// datasetsView — "Наборы данных" (0.30 BI-1): manba, nusxa holati, yangilaş, Excel/CSV yuklaş.
+async function datasetsView() {
+  const list = await api("GET", "/api/v1/bi/datasets");
+  const cards = list.map((d) => {
+    const slot = h("div");
+    const sn = d.snapshot;
+    const state = d.source === "query" ? h("span", { class: "badge ok" }, t("ds.live"))
+      : !sn || !sn.loaded_at || sn.loaded_at.startsWith("0001") ? h("span", { class: "badge warn" }, t("ds.not_loaded"))
+      : sn.stale ? h("span", { class: "badge warn" }, t("ds.stale"))
+      : h("span", { class: "badge ok" }, t("ds.loaded", { rows: fmtDec(String(sn.rows)), at: localTime(sn.loaded_at) }));
+    const info = [];
+    if (sn && sn.unmatched) info.push(h("p", { class: "muted small" }, t("ds.unmatched", { n: String(sn.unmatched) })));
+    if (sn && sn.error) info.push(h("div", { class: "alert err small" }, t("ds.last_error", { at: localTime(sn.error_at) }) + " " + sn.error));
+    const actions = [];
+    if (d.source === "onec" || d.source === "http") {
+      const btn = h("button", { type: "button", class: "btn primary" }, t("ds.refresh"));
+      btn.addEventListener("click", () => act(slot, [btn], async () => {
+        const m = await api("POST", `/api/v1/bi/datasets/${enc(d.name)}/refresh`, {});
+        toast(t("ds.refreshed", { rows: String(m.rows) }));
+        render();
+      }));
+      actions.push(btn);
+    }
+    if (d.source === "excel") {
+      const file = h("input", { type: "file", accept: ".xlsx,.csv" });
+      const btn = h("button", { type: "button", class: "btn primary" }, t("ds.upload"));
+      btn.addEventListener("click", () => act(slot, [btn], async () => {
+        const f = file.files[0];
+        if (!f) throw new Error(t("ds.choose_file"));
+        const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(f); });
+        const m = await api("POST", `/api/v1/bi/datasets/${enc(d.name)}/refresh`, { file: { name: f.name, data } });
+        toast(t("ds.refreshed", { rows: String(m.rows) }));
+        render();
+      }));
+      actions.push(file, btn);
+    }
+    const src = t("ds.src_" + d.source) + (d.refresh ? " · " + t("ds.schedule", { cron: d.refresh }) : "");
+    return h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", null, lbl(d)), state),
+      h("p", { class: "muted small" }, src),
+      slot, ...info,
+      h("p", { class: "small" }, t("ds.columns") + ": " + (d.fields || []).map((f) => lbl(f)).join(", ")),
+      h("p", { class: "small" }, t("ds.measures") + ": " + (d.measures || []).map((m) => lbl(m)).join(", ")),
+      d.source === "script" ? h("p", { class: "muted small" }, t("ds.script_hint")) : null,
+      actions.length ? h("div", { class: "form-actions" }, ...actions) : null);
+  });
+  return h("div", null, pageHead(t("nav.datasets"), t("const.kicker")), h("div", { class: "alert info" }, t("ds.intro")), ...cards);
+}
+
 // broadcastsCard — "Рассылки" (0.30): skriptsiz yuboriş barcha bog'langan chatlarga va yuboriş holati.
 async function broadcastsCard(bots) {
   const list = await api("GET", "/api/v1/telegram/broadcasts");
@@ -7699,6 +7748,7 @@ function systemLinks() {
   if (me.admin && (state.meta.onec_sources || []).length) out.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
   if (me.admin && (state.meta.outbox_endpoints || []).length) out.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
   if (me.admin && (state.meta.telegram_bots || []).length) out.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
+  if (me.admin && (state.meta.datasets || []).length) out.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
   if (me.admin && (state.meta.http_endpoints || []).length) out.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
   if (me.admin && (state.meta.exchange_plans || []).length) out.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
   // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
@@ -7960,6 +8010,7 @@ function buildNav() {
     if (me.admin && (state.meta.onec_sources || []).length) links.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
     if (me.admin && (state.meta.outbox_endpoints || []).length) links.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
     if (me.admin && (state.meta.telegram_bots || []).length) links.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
+    if (me.admin && (state.meta.datasets || []).length) links.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
     if (me.admin && (state.meta.http_endpoints || []).length) links.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
     if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
@@ -8695,6 +8746,7 @@ async function render() {
       case "outbox": view = await outboxView(); break;
       case "http-endpoints": view = await httpEndpointsView(); break;
       case "telegram": view = await telegramView(); break;
+      case "datasets": view = await datasetsView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "update": view = await updateView(); break;

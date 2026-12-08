@@ -4894,5 +4894,9 @@ Ibrohim qarorlari (takliflar qabul): `bi_author` roli, objektlar bazada + naşr,
   (`SELECT dims, measures FROM (<dataset>) AS ds WHERE ... GROUP BY`), SHARE/RUNNING - AST'da oyna funksiyasiga,
   PREV_* / YTD - surilgan davr bilan alohida so'rov va kalit böyiça birlaştiriş, hosila - formula paketi.
   `query.ParseExpr/FormatExpr/ContainsAgg` - ifoda API. Vidjet `dataset:` (kpi, trend bitta so'rov, chart, table).
-- Hali yöq: BI-1 (1C/Excel/http manbalari, nusxa, `Dataset.X`, relations, RLS dataset'ga), BI-2 (`kind: chart`,
+- **BI-1** (`docs/bi.md`): nusxa `bi_<nom>` (storage.SnapshotStore.ReplaceSnapshot), manbalar onec/http/excel/script
+  (api/bi_refresh.go, `dataset.put`), `lookup: onec`, holat `bi_snapshot/<nom>` (ustunlar imzosi), refresh cron
+  (tickJobs), `Dataset.X` so'rov tilida (query/relations.go; jonli - içki so'rov, çuqurlik 4), `row_access.datasets`
+  (fail-closed), "Наборы данных" sahifasi. Dataset maydonlarida xizmat ustuni nomlari ruxsat (parseFieldsOpt).
+- Hali yöq: relations (dataset'lar orasida), inkremental yangilaş, BI-2 (`kind: chart`,
   yangi çizuvçilar), BI-3 (muharrirlar, bazada saqlaş, naşr, cross-filter), BI-4 (PDF/PNG, obuna, SI create_chart).
