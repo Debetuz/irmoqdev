@@ -246,7 +246,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/telegram/me", s.withAuth(s.handleTGMe))
 	mux.HandleFunc("POST /api/v1/telegram/me/link-code", s.withAuth(s.handleTGMeLinkCode))
 	mux.HandleFunc("GET /api/v1/dashboards/{name}/widgets/{i}", s.withAuth(s.handleDashboardWidget)) // 0.30: KPI va trend (dashboard_kpi.go)
-	mux.HandleFunc("GET /api/v1/telegram/broadcasts", s.withAuth(s.handleTGBroadcasts)) // 0.30: ommaviy yuboriş (telegram_broadcast.go)
+	mux.HandleFunc("GET /api/v1/telegram/broadcasts", s.withAuth(s.handleTGBroadcasts))              // 0.30: ommaviy yuboriş (telegram_broadcast.go)
 	mux.HandleFunc("POST /api/v1/telegram/broadcasts", s.withAuth(s.handleTGBroadcastCreate))
 	mux.HandleFunc("GET /api/v1/telegram/broadcasts/{id}", s.withAuth(s.handleTGBroadcastGet))
 	mux.HandleFunc("POST /api/v1/telegram/broadcasts/{id}/{action}", s.withAuth(s.handleTGBroadcastAction))

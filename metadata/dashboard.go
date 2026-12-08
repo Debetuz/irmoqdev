@@ -34,11 +34,11 @@ type DashboardWidget struct {
 	Actions []DashboardAction
 	// 0.30 (analysis.go): `view: kpi` - qiymat, soliştiriş (Compare), kiçik trend, rang (Good, WarnAt);
 	// `view: trend` - oxirgi N davr grafigi. Drill - bosilganda ochiladi (bo'sh - vidjet hisoboti).
-	Compare []string
-	Trend   *KPITrend
-	Good    string // up (standart) | down
-	WarnAt  *KPIWarn
-	Drill   string
+	Compare              []string
+	Trend                *KPITrend
+	Good                 string // up (standart) | down
+	WarnAt               *KPIWarn
+	Drill                string
 	DrillKind, DrillName string
 }
 
@@ -72,11 +72,11 @@ type rawDashboard struct {
 }
 
 type rawDashWidget struct {
-	Report  string          `yaml:"report"`
-	Title   string          `yaml:"title"`
-	View    string          `yaml:"view"`
-	Value   string          `yaml:"value"`
-	Actions []rawDashAction `yaml:"actions"`
+	Report  string            `yaml:"report"`
+	Title   string            `yaml:"title"`
+	View    string            `yaml:"view"`
+	Value   string            `yaml:"value"`
+	Actions []rawDashAction   `yaml:"actions"`
 	Compare []string          `yaml:"compare"`
 	Trend   *rawKPITrend      `yaml:"trend"`
 	Good    string            `yaml:"good"`
