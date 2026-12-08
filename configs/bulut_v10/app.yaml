@@ -6,9 +6,10 @@ synonyms:
   en: "BulutFin v10 — Cloud Business & Finance"
 home_dashboard: Home
 vendor: FINSOFT XK
-version: "10.0.0"
+version: "10.1.0"
 copyright: "© FINSOFT XK, 2026"
 min_platform: "0.30"
+# 10.1.0: ОСВ (Управленческий баланс) - barça hisoblar, davr, boşlanğiç qoldiq, aylanma, oxirgi qoldiq (Dt/Kt), jami.
 # 10.0.0 (IRMOQ 0.30): BI - dataset'lar (Finance, Mrr, ClientDebts, CashNow), alohida diagrammalar (bi_charts/),
 # "Moliya tahlili" va "Obunalar tahlili" dashbordlari (to'r, slayserlar, cross-filter, drill-down), ABC hisoboti
 # (oyna funksiyalari), direktor - bi_author.

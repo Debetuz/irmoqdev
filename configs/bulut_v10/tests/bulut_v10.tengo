@@ -42,3 +42,14 @@ abc := reports.ClientABC.run()
 assert.equal(len(abc), 1, "ABC bitta mijoz")
 assert.equal(abc[0].cells.abc, "A", "yagona mijoz - A sinfi")
 assert.equal(abc[0].cells.client, "Aloqa Savdo", "mijoz nomi")
+
+// v10.1: ОСВ - barça hisoblar (provodkasizlari ham), qoldiq va aylanma alohida.
+osv := reports.ManagementBalance.run({From: "2026-12-01T00:00:00Z", To: "2027-01-01T00:00:00Z"})
+assert.equal(len(osv), 6, "rejadagi 6 ta hisob")
+bank := undefined
+for r in osv { if r.cells.code == "5110" { bank = r.cells } }
+assert.equal(bank.open_dt, "0", "bank boşlanğiç qoldiq")
+assert.equal(bank.turn_dt, "1500000", "bank Dt aylanma")
+assert.equal(bank.turn_kt, "700000", "bank Kt aylanma")
+assert.equal(bank.close_dt, "800000", "bank oxirgi qoldiq Dt")
+assert.equal(bank.close_kt, "0", "bank oxirgi qoldiq Kt")

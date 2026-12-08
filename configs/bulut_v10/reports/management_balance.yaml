@@ -6,30 +6,29 @@ synonyms:
   uz-Latn: Boshqaruv balansi (OSV)
   en: Management Balance (Trial Balance)
 query: |
-  SELECT b.account AS account,
-         b.account.code AS code,
-         COALESCE(b.amount_debit, 0) AS debit_balance,
-         COALESCE(b.amount_credit, 0) AS credit_balance
-  FROM Ledger.Management.Balance(NULL) AS b
-  ORDER BY b.account.code
+  SELECT x.code AS code, x.account AS account,
+         CASE WHEN x.opening > 0 THEN x.opening ELSE 0 END AS open_dt,
+         CASE WHEN x.opening < 0 THEN 0 - x.opening ELSE 0 END AS open_kt,
+         x.turn_dt AS turn_dt, x.turn_kt AS turn_kt,
+         CASE WHEN x.closing > 0 THEN x.closing ELSE 0 END AS close_dt,
+         CASE WHEN x.closing < 0 THEN 0 - x.closing ELSE 0 END AS close_kt
+  FROM (SELECT a.code AS code, a.title AS account,
+               COALESCE(c.amount_balance, 0) - COALESCE(t.amount_debit, 0) + COALESCE(t.amount_credit, 0) AS opening,
+               COALESCE(t.amount_debit, 0) AS turn_dt, COALESCE(t.amount_credit, 0) AS turn_kt,
+               COALESCE(c.amount_balance, 0) AS closing
+        FROM Chart.Management AS a
+        LEFT JOIN Ledger.Management.Balance(&To) AS c ON c.account = a.id
+        LEFT JOIN Ledger.Management.Turnover(&From, &To) AS t ON t.account = a.id
+        WHERE a.is_group = FALSE) AS x
+  ORDER BY code
+  TOTALS SUM(open_dt) AS open_dt, SUM(open_kt) AS open_kt, SUM(turn_dt) AS turn_dt, SUM(turn_kt) AS turn_kt,
+         SUM(close_dt) AS close_dt, SUM(close_kt) AS close_kt BY OVERALL
 column_synonyms:
-  account:
-    ru: Счёт
-    uz-Cyrl: Ҳисоб
-    uz-Latn: Hisob
-    en: Account
-  code:
-    ru: Код
-    uz-Cyrl: Код
-    uz-Latn: Kod
-    en: Code
-  debit_balance:
-    ru: Дебет (остаток)
-    uz-Cyrl: Дебет (қолдиқ)
-    uz-Latn: Debet (qoldiq)
-    en: Debit Balance
-  credit_balance:
-    ru: Кредит (остаток)
-    uz-Cyrl: Кредит (қолдиқ)
-    uz-Latn: Kredit (qoldiq)
-    en: Credit Balance
+  code: {ru: "Код", uz-Cyrl: "Код", uz-Latn: "Kod", en: "Code"}
+  account: {ru: "Счёт", uz-Cyrl: "Ҳисоб", uz-Latn: "Hisob", en: "Account"}
+  open_dt: {ru: "Нач. остаток Дт", uz-Cyrl: "Бошл. қолдиқ Дт", uz-Latn: "Boşl. qoldiq Dt", en: "Opening Dr"}
+  open_kt: {ru: "Нач. остаток Кт", uz-Cyrl: "Бошл. қолдиқ Кт", uz-Latn: "Boşl. qoldiq Kt", en: "Opening Cr"}
+  turn_dt: {ru: "Оборот Дт", uz-Cyrl: "Айланма Дт", uz-Latn: "Aylanma Dt", en: "Turnover Dr"}
+  turn_kt: {ru: "Оборот Кт", uz-Cyrl: "Айланма Кт", uz-Latn: "Aylanma Kt", en: "Turnover Cr"}
+  close_dt: {ru: "Кон. остаток Дт", uz-Cyrl: "Охирги қолдиқ Дт", uz-Latn: "Oxirgi qoldiq Dt", en: "Closing Dr"}
+  close_kt: {ru: "Кон. остаток Кт", uz-Cyrl: "Охирги қолдиқ Кт", uz-Latn: "Oxirgi qoldiq Kt", en: "Closing Cr"}
