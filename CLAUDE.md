@@ -4941,5 +4941,7 @@ Buyruqlar paneli `command_panel: {order, hidden, more}` (metadata/cmdpanel.go; k
 attachments, history, list, cmd:X, print:X, based_on:X; app.js `cmdTag`/`applyCmdPanel` render oxirida, tugmalar `data-cmd`;
 configurator.js `cp`, to'liq röyxat `cpKnown` - metadata'dan). Ehtiyot: applyCmdPanel çaqirilganda view hali sahifada
 emas - `isConnected` emas, `parentNode` bilan tekşiriladi. Faqat taqdimot, ruxsatni özgartirmaydi.
+Jurnal ham (0.32, tayyorlanmoqda): `create:<hujjat>|create|processor:X|report:X` (metadata/cmdpanel.go linkJournalPanel,
+configurator.js jdPanelKeys/jdPanelEl); jurnal standart tartibi - avval yaratiş.
 Hali yo'q: jurnal `summary` muharriri (YAML), rasm/bo'ş joy dekoratsiyalari, forma
 rekvizitlari, SI'ning formani qisman özgartirişi (bütun formani qayta yozmasligi kerak).

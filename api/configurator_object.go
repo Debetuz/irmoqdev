@@ -29,7 +29,7 @@ var objectPropKeys = map[string][]string{
 		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "list_form", "command_panel"},
 	"catalog": {"order_by", "indexes", "before_write", "hierarchical", "list_form", "command_panel"},
 	// Jurnal formasi (0.31, Forma muharriri 2): ustunlar, filtrlar, buyruqlar, davr, sana, pastdagi jami.
-	"journal": {"documents", "columns", "filters", "commands", "period", "date_only", "summary"},
+	"journal": {"documents", "columns", "filters", "commands", "period", "date_only", "summary", "command_panel"},
 	// Fon ishlovi (2026-12-07): background, timeout.
 	"processor": {"background", "timeout"},
 	// "Командный интерфейс" vkladkasi (2026-12-07): bo'lim tarkibi, guruhlar, important, hide_create.

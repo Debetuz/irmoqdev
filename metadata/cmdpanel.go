@@ -57,3 +57,42 @@ func parseCommandPanel(el errorList, who string, raw *rawCommandPanel, formComma
 	check("more", raw.More)
 	return &CommandPanelDef{Order: raw.Order, Hidden: raw.Hidden, More: raw.More}
 }
+
+var journalCmdKeyRe = regexp.MustCompile(`^(create|(create|processor|report):[A-Za-z_][A-Za-z0-9_]*)$`)
+
+// linkJournalPanel — jurnal buyruqlar paneli (0.31): create:<jurnal hujjati>, processor:<nom>/report:<nom> - jurnalning
+// commands röyxatidagi buyruq, "create" - hujjat turlari köp bo'lganda bitta yaratiş röyxati.
+func linkJournalPanel(el errorList, j *JournalDef, docs map[string]bool) *CommandPanelDef {
+	raw := j.rawPanel
+	if raw == nil {
+		return nil
+	}
+	who := "Journal." + j.Name
+	cmds := map[string]bool{}
+	for _, c := range j.Commands {
+		kind, name, _ := strings.Cut(c, ".")
+		cmds[strings.ToLower(kind)+":"+name] = true
+	}
+	check := func(key string, list []string) {
+		seen := map[string]bool{}
+		for i, k := range list {
+			p := fmt.Sprintf("command_panel.%s[%d]", key, i)
+			kind, name, _ := strings.Cut(k, ":")
+			switch {
+			case !journalCmdKeyRe.MatchString(k):
+				el.addf(p, "%s: buyruq kaliti %q noma'lum (create, create:<hujjat>, processor:<nom>, report:<nom>)", who, k)
+			case kind == "create" && name != "" && !docs[name]:
+				el.addf(p, "%s: %q - bu hujjat jurnalda yo'q", who, k)
+			case (kind == "processor" || kind == "report") && !cmds[k]:
+				el.addf(p, "%s: %q - jurnal commands röyxatida yo'q", who, k)
+			case seen[k]:
+				el.addf(p, "%s: %q takrorlangan", who, k)
+			}
+			seen[k] = true
+		}
+	}
+	check("order", raw.Order)
+	check("hidden", raw.Hidden)
+	check("more", raw.More)
+	return &CommandPanelDef{Order: raw.Order, Hidden: raw.Hidden, More: raw.More}
+}

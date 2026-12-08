@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.32.0 (tayyorlanmoqda, reliz qilinmagan)
+
+Yangi:
+- Jurnal buyruqlar paneli: jurnal formasi muharririda "Командная панель" bölimi - "+ <hujjat>" yaratiş tugmalari va
+  `commands` (işlov, hisobot) tugmalarining tartibi, yaşiriş va "Ещё ▾" menyusi, jonli jurnalda darrov körinadi. YAML
+  `command_panel: {order, hidden, more}`, kalitlar `create:<hujjat>` (turlar 5 tadan köp bo'lsa `create` - bitta röyxat),
+  `processor:<nom>`, `report:<nom>`; jurnalda yo'q hujjat yoki commands'da yo'q buyruq - sxema xatosi.
+- Jurnalda standart tartib özgardi: avval yaratiş tugmalari, keyin işlov va hisobotlar (avval aksinça edi).
+
 ## 0.31.0 (2026-12-08)
 
 Yangi (forma muharriri):

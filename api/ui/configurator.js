@@ -3735,6 +3735,8 @@ async function openJournalDesigner(name) {
   p.columns = (p.columns || []).map((c) => (typeof c === "string" ? { name: c } : c));
   p.filters ||= [];
   p.commands ||= [];
+  const cpv = p.command_panel || {};
+  p.command_panel = { order: (cpv.order || []).slice(), hidden: new Set(cpv.hidden || []), more: new Set(cpv.more || []) };
   jd = { name, props: p, frame: null, dirty: false, err: "" };
   $editorHost.hidden = true;
   $formDesigner.hidden = false;
@@ -3771,7 +3773,57 @@ function jdPreview() {
 function jdProps() {
   const p = jd.props;
   const cols = p.columns.filter((c) => c.name).map((c) => (c.from && Object.keys(c.from).length) || (c.synonyms && Object.keys(c.synonyms).length) ? c : c.name);
-  return { documents: p.documents, columns: cols, filters: p.filters, commands: p.commands, period: p.period || null, date_only: !!p.date_only, summary: p.summary || null };
+  return { documents: p.documents, columns: cols, filters: p.filters, commands: p.commands, period: p.period || null, date_only: !!p.date_only, summary: p.summary || null, command_panel: jdPanelValue() };
+}
+
+// jdPanelKeys — jurnal tugmalari (0.31): avval yaratiş (turlar 5 tadan köp bo'lsa bitta "create" röyxati), keyin
+// commands. Kalitlar metadata/cmdpanel.go linkJournalPanel bilan bir xil.
+function jdPanelKeys() {
+  const p = jd.props;
+  const syn = (o) => (o && o.synonyms && (o.synonyms[i18n.lang] || o.synonyms.ru)) || (o && o.name) || "";
+  const out = p.documents.length > 5 ? [{ key: "create", label: "+ " + t("cfg.cp.k_create") }]
+    : p.documents.map((d) => ({ key: "create:" + d, label: "+ " + syn(jdDoc(d) || { name: d }) }));
+  for (const c of p.commands) {
+    const [kind, n] = c.split(".");
+    const grp = kind === "Processor" ? "processors" : "reports";
+    out.push({ key: kind.toLowerCase() + ":" + n, label: syn(((state.meta && state.meta[grp]) || []).find((x) => x.name === n) || { name: n }) });
+  }
+  return out;
+}
+
+function jdPanelOrder() {
+  const keys = jdPanelKeys().map((c) => c.key);
+  const out = jd.props.command_panel.order.filter((k) => keys.includes(k));
+  for (const k of keys) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
+// jdPanelValue — saqlanadigan command_panel; özgariş yo'q bo'lsa null (kalit YAML'dan olib taşlanadi).
+function jdPanelValue() {
+  const cp = jd.props.command_panel;
+  const keys = jdPanelKeys().map((c) => c.key);
+  const touched = cp.order.some((k) => keys.includes(k)) || keys.some((k) => cp.hidden.has(k) || cp.more.has(k));
+  if (!touched) return null;
+  const order = jdPanelOrder();
+  return { order, hidden: order.filter((k) => cp.hidden.has(k)), more: order.filter((k) => cp.more.has(k)) };
+}
+
+function jdPanelEl() {
+  const cp = jd.props.command_panel;
+  const order = jdPanelOrder();
+  if (!order.length) return [el("span", { class: "muted small" }, "—")];
+  const label = new Map(jdPanelKeys().map((c) => [c.key, c.label]));
+  return [el("div", { class: "cp-head muted small" }, el("span", null, t("cfg.cp.visible")), el("span", null, t("cfg.cp.in_more"))),
+    ...order.map((k, i) => {
+      const vis = el("input", { type: "checkbox", checked: !cp.hidden.has(k), title: t("cfg.cp.visible") });
+      vis.addEventListener("change", () => { if (vis.checked) cp.hidden.delete(k); else cp.hidden.add(k); jdChanged(); });
+      const mo = el("input", { type: "checkbox", checked: cp.more.has(k), title: t("cfg.cp.in_more") });
+      mo.addEventListener("change", () => { if (mo.checked) cp.more.add(k); else cp.more.delete(k); jdChanged(); });
+      const move = (d) => () => { const o = jdPanelOrder(); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; cp.order = o; jdChanged(); };
+      return el("div", { class: "ft-colrow" }, vis, mo, el("span", { title: k }, label.get(k) || k),
+        el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: move(-1) }, "↑"),
+        el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓"));
+    })];
 }
 
 function jdChanged() { jd.dirty = true; jdRender(false); jdPreview(); }
@@ -3832,6 +3884,7 @@ function jdRender(first) {
     el("button", { type: "button", class: "fd-mini", onclick: () => { p.columns.push({ name: "" }); jdChanged(); } }, "+ " + t("cfg.lf.add_column")),
     h3("cfg.lf.filters"), el("div", { class: "jd-list" }, ...(filtersEl.length ? filtersEl : [el("span", { class: "muted small" }, "—")])),
     h3("cfg.lf.commands"), el("div", { class: "jd-list" }, ...(cmdsEl.length ? cmdsEl : [el("span", { class: "muted small" }, "—")])),
+    h3("cfg.cp.title"), ...jdPanelEl(),
     h3("cfg.lf.view"),
     el("label", { class: "ft-prop" }, el("span", null, t("cfg.lf.period")), period),
     chk(!!p.date_only, t("cfg.lf.date_only"), (on) => { p.date_only = on; jdChanged(); }),

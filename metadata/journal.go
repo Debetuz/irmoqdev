@@ -54,6 +54,10 @@ type JournalDef struct {
 	DateOnly bool
 	// Commands — asboblar paneli tugmalari: "Processor.X" (ishlov oynasi) yoki "Report.X" (hisobot).
 	Commands []string
+	// CommandPanel — jurnal buyruqlar paneli (0.31): kalitlar create:<hujjat> (yaratiş tugmasi; turlar 5 tadan
+	// köp bo'lsa - bitta "create" röyxati), processor:<nom>, report:<nom>.
+	CommandPanel *CommandPanelDef
+	rawPanel     *rawCommandPanel
 }
 
 // JournalColumn — jurnal ustuni. From bo'sh bo'lsa - umumiy sarlavha maydoni (Name);
@@ -88,6 +92,8 @@ type rawJournal struct {
 	Summary   *rawJournalSummary `yaml:"summary"`
 	DateOnly  bool               `yaml:"date_only"`
 	Commands  []string           `yaml:"commands"`
+	// 0.31 buyruqlar paneli (cmdpanel.go, jurnal kalitlari)
+	CommandPanel *rawCommandPanel `yaml:"command_panel"`
 }
 
 type rawJournalSummary struct {
@@ -141,7 +147,7 @@ func parseJournal(el errorList, rj rawJournal) *JournalDef {
 		el.addf("documents", "Journal.%s: kamida bitta hujjat bo'lishi kerak", rj.Name)
 	}
 	j := &JournalDef{Name: rj.Name, Synonyms: parseSynonyms(el, "synonyms", "Journal."+rj.Name, rj.Synonyms),
-		Documents: rj.Documents, Filters: rj.Filters, Period: rj.Period, DateOnly: rj.DateOnly, Commands: rj.Commands}
+		Documents: rj.Documents, Filters: rj.Filters, Period: rj.Period, DateOnly: rj.DateOnly, Commands: rj.Commands, rawPanel: rj.CommandPanel}
 	switch rj.Period {
 	case "", JournalPeriodDay, JournalPeriodMonth:
 	default:
@@ -222,6 +228,7 @@ func linkJournals(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 			}
 			cmdSeen[c] = true
 		}
+		j.CommandPanel = linkJournalPanel(fel, j, seen)
 		inJournal := func(d string) bool { return seen[d] }
 		// headerIn — maydon jurnalning qaysi hujjatlarida bor (turi bilan).
 		headerIn := func(field string) []FieldDef {

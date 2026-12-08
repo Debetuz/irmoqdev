@@ -76,4 +76,18 @@ func TestConfigurator_ListAndJournalForm(t *testing.T) {
 	if resp, _ := doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Nope"}}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("noma'lum hujjat: %d", resp.StatusCode)
 	}
+	// Jurnal buyruqlar paneli: create:<hujjat>, processor:<commands'dagi>; boşqasi - 400.
+	resp, j = doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Sale"},
+		"commands":      []string{"Processor.ImportCounterparties"},
+		"command_panel": map[string]any{"order": []string{"processor:ImportCounterparties", "create:Sale"}, "more": []string{"create:Sale"}}})
+	if cp, _ := j["command_panel"].(map[string]any); resp.StatusCode != http.StatusOK || cp == nil || len(cp["more"].([]any)) != 1 {
+		t.Errorf("panel: %d %v", resp.StatusCode, j)
+	}
+	for _, bad := range []string{"create:Receipt", "report:Nope", "save"} {
+		resp, _ := doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Sale"},
+			"command_panel": map[string]any{"hidden": []string{bad}}})
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d", bad, resp.StatusCode)
+		}
+	}
 }

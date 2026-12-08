@@ -3555,7 +3555,7 @@ async function journalView(name) {
   const grid = table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), empty: t("doc.empty_hint") });
   grid.classList.add("journal-grid");
   return h("div", null,
-    pageHead(lbl(j), t("journal.kicker"), ...journalCommands(j), ...journalCreate(docs)),
+    pageHead(lbl(j), t("journal.kicker"), ...journalCreate(docs), ...journalCommands(j)), // 0.31: 1C kabi - avval yaratiş
     journalFilterBar(j, jkey, jf, filterFields),
     h("section", { class: "card flush" }, grid),
     pagerEl(jkey, slice),
@@ -3568,12 +3568,12 @@ function journalCreate(docs) {
   const writable = docs.filter((d) => d.can_write !== false);
   if (!writable.length) return [];
   if (writable.length <= 5) {
-    return writable.map((d) => h("a", { class: "btn", href: `#/document/${enc(d.name)}/new`, title: t("common.new_document") }, "+ " + lbl(d)));
+    return writable.map((d) => cmdTag("create:" + d.name, h("a", { class: "btn", href: `#/document/${enc(d.name)}/new`, title: t("common.new_document") }, "+ " + lbl(d))));
   }
   const create = h("select", { class: "journal-new" }, h("option", { value: "" }, t("common.new_document")),
     writable.map((d) => h("option", { value: d.name }, lbl(d))));
   create.addEventListener("change", () => { if (create.value) go(`document/${create.value}/new`); });
-  return [create];
+  return [cmdTag("create", create)];
 }
 
 // journalCommands — jurnal YAML'idagi `commands:` (ishlov yoki hisobot oynasi, masalan bank ko'chirmasini yuklash).
@@ -3583,7 +3583,8 @@ function journalCommands(j) {
     const [kind, name] = c.split(".");
     const grp = kind === "Processor" ? "processors" : kind === "Report" ? "reports" : null;
     if (!grp || !(state.meta[grp] || []).some((x) => x.name === name)) return null;
-    return h("a", { class: "btn primary", href: `#/${kind === "Processor" ? "processor" : "report"}/${enc(name)}` }, metaLbl(grp, name));
+    return cmdTag((kind === "Processor" ? "processor:" : "report:") + name,
+      h("a", { class: "btn primary", href: `#/${kind === "Processor" ? "processor" : "report"}/${enc(name)}` }, metaLbl(grp, name)));
   }).filter(Boolean);
 }
 
@@ -9581,6 +9582,8 @@ async function render() {
     const cpKind = pv ? String(name || "").replace(/^cmd-/, "") : kind;
     if ((cpKind === "document" || cpKind === "catalog") && (pv || id)) {
       try { applyCmdPanel(view, metaOf(cpKind + "s", pv ? id : name).command_panel); } catch { /* sxemada yo'q */ }
+    } else if (cpKind === "journal") {
+      try { applyCmdPanel(view, metaOf("journals", pv ? id : name).command_panel); } catch { /* sxemada yo'q */ }
     }
   }
   const tabsBar = failed ? null : pageTabsFor(kind, view);

@@ -736,7 +736,7 @@ func journalJSON(j *metadata.JournalDef) map[string]any {
 	}
 	jm := map[string]any{"name": j.Name, "synonyms": synJSON(j.Synonyms), "documents": nonNil(j.Documents), "columns": nonNil(j.Columns),
 		"cols": cols, "filters": nonNil(j.Filters), "period": j.Period,
-		"date_only": j.DateOnly, "commands": nonNil(j.Commands)} // 2026-12-08
+		"date_only": j.DateOnly, "commands": nonNil(j.Commands), "command_panel": cmdPanelJSON(j.CommandPanel)} // 2026-12-08
 	if sm := j.Summary; sm != nil {
 		jm["summary"] = map[string]any{"register": sm.Register, "resource": sm.Resource, "dimensions": sm.Dimensions}
 	}
