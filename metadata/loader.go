@@ -76,7 +76,8 @@ type rawCatalog struct {
 	Name       string            `yaml:"name"`
 	Synonyms   map[string]string `yaml:"synonyms"`
 	Attributes []rawField        `yaml:"attributes"`
-	Form       *rawForm          `yaml:"form"` // forma joylashuvi (2026-09-18), qarang form.go
+	Form       *rawForm          `yaml:"form"`      // forma joylashuvi (2026-09-18), qarang form.go
+	ListForm   *rawListForm      `yaml:"list_form"` // 0.31 röyxat formasi (listform.go)
 	// Hierarchical — guruhlar (papkalar) bilan ma'lumotnoma (2026-12-01, 1C "Иерархический справочник").
 	Hierarchical bool `yaml:"hierarchical"`
 	// OrderBy / Indexes — standart tartib (B65) va indekslar (B66), qarang listorder.go.
@@ -162,6 +163,7 @@ type rawDocument struct {
 	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
 	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
 	Form              *rawForm                     `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
+	ListForm          *rawListForm                 `yaml:"list_form"`     // 0.31 röyxat formasi (listform.go)
 	PrintForms        []rawPrintForm               `yaml:"print_forms"`   // bosma shakllar (2026-09-18), qarang printform.go
 }
 
@@ -1277,6 +1279,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 			Synonyms: LocalizedString{"en": "Owner", "ru": "Владелец", "uz-Cyrl": "Эгаси", "uz-Latn": "Egasi"}}}, c.Attributes...)
 	}
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
+	c.ListForm = parseListForm(el, "Catalog."+rc.Name, rc.ListForm, c.Attributes)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.ListFormat = parseListFormat(el, "Catalog."+rc.Name, rc.ListFormat, c.Attributes, nil, false)
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
@@ -1603,6 +1606,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 
 	// ---- form (forma joylashuvi, 2026-09-18) ----
 	d.Form = parseForm(el, "Document", rd.Name, rd.Form, d.HeaderFields, d.TabularSections)
+	d.ListForm = parseListForm(el, "Document."+rd.Name, rd.ListForm, d.HeaderFields)
 
 	// ---- print_forms (bosma shakllar, 2026-09-18) ----
 	d.PrintForms = parsePrintForms(el, rd.Name, rd.PrintForms, d.HeaderFields, d.TabularSections, d.Numbering != nil)

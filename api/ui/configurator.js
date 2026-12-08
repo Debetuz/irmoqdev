@@ -2192,14 +2192,14 @@ function setupTreeToolbar() {
 // --- Rejimlar ---------------------------------------------------------------
 
 function anyDesignerDirty() {
-  return (fd && fd.dirty) || (fe && fe.dirty) || (roled && roled.dirty) || (rd && rd.dirty) || (ow.rights && ow.rights.dirty) || ow.mainDirty;
+  return (fd && fd.dirty) || (ft && ft.dirty) || (lf && lf.dirty) || (jd && jd.dirty) || (fe && fe.dirty) || (roled && roled.dirty) || (rd && rd.dirty) || (ow.rights && ow.rights.dirty) || ow.mainDirty;
 }
 
 // resetDesigners - dizayner holatini tozalab, $formDesigner'ni ish maydoniga qaytaradi.
 function resetDesigners() {
   if (typeof disposeRdQuery === "function" && rd) disposeRdQuery();
   if (ow.editors) disposeOwEditors();
-  fd = null; fe = null; roled = null; rd = null;
+  fd = null; fe = null; roled = null; rd = null; ft = null; lf = null; jd = null;
   $formDesigner.hidden = true;
   $formDesigner.replaceChildren();
   if ($formDesigner.parentNode !== $workspace) $workspace.append($formDesigner);
@@ -2280,7 +2280,7 @@ function owTabs(kind) {
   const tabs = [["main", "cfg.ow_main"]];
   if (DATA_KINDS.includes(kind)) tabs.push(["data", "cfg.ow_data"]);
   if (doc) tabs.push(["numbering", "cfg.ow_numbering"], ["movements", "cfg.ow_movements"]);
-  if (FORMS_KINDS.includes(kind)) tabs.push(["forms", "cfg.ow_forms"]);
+  if (FORMS_KINDS.includes(kind) || kind === "journal") tabs.push(["forms", "cfg.ow_forms"]); // 0.31: jurnal formasi
   if (doc) tabs.push(["templates", "cfg.ow_templates"], ["based_on", "cfg.ow_based_on"]);
   if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
   if (doc || kind === "catalog" || kind === "processor") tabs.push(["other", "cfg.ow_other"]);
@@ -2588,8 +2588,12 @@ async function owData(pane) {
 // --- Формы ------------------------------------------------------------------
 
 function owForms(pane) {
-  pane.replaceChildren($formDesigner);
-  openFormDesigner(ow.kind, ow.name);
+  if (ow.kind === "journal") { // 0.31: jurnal formasi
+    pane.replaceChildren($formDesigner);
+    openJournalDesigner(ow.name);
+    return;
+  }
+  owFormsSwitch(pane, "item"); // 0.31: element/hujjat formasi yoki röyxat formasi
 }
 
 // --- Права ------------------------------------------------------------------
@@ -3608,6 +3612,237 @@ async function ftSave() {
     ft.dirty = false;
     setStatus(t("cfg.ft.saved"), "ok");
     ftRender(false);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Röyxat va jurnal formasi muharriri (0.31, Forma muharriri 2). Röyxat: `list_form` (ustunlar tartibi va yaşirinlari,
+// foydalanuvçi sozlamasi bo'lmasa işlaydi). Jurnal: hujjatlar, ustunlar (hujjat turiga qarab maydon), filtrlar,
+// buyruqlar, davr, sana, pastdagi jami. Ikkalasida ham ortada jonli köriniş (iframe #/formpreview).
+// ---------------------------------------------------------------------------
+
+let lf = null; // röyxat formasi: {kind, name, cols:[{key,label}], order:[key], hidden:Set, frame, dirty}
+let jd = null; // jurnal formasi: {name, props, frame, dirty, err}
+
+function owFormsSwitch(pane, mode) {
+  const kind = ow.kind, name = ow.name;
+  const btn = (m, label) => el("button", { type: "button", class: "ow-chip" + (m === mode ? " active" : ""), onclick: () => { if (m !== mode) { if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return; resetDesigners(); owFormsSwitch(pane, m); } } }, label);
+  const strip = el("div", { class: "ow-strip" }, btn("item", t(kind === "document" ? "cfg.lf.doc_form" : "cfg.lf.item_form")), btn("list", t("cfg.lf.list_form")));
+  pane.replaceChildren(strip, $formDesigner);
+  if (mode === "list") openListFormDesigner(kind, name);
+  else openFormDesigner(kind, name);
+}
+
+async function openListFormDesigner(kind, name) {
+  let obj;
+  try {
+    obj = await api("GET", `/api/v1/configurator/object/${kind}/${enc(name)}`);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  const cur = (obj.props && obj.props.list_form) || {};
+  lf = { kind, name, cols: [], order: (cur.columns || []).slice(), hidden: new Set(cur.hidden || []), frame: null, dirty: false };
+  $editorHost.hidden = true;
+  $formDesigner.hidden = false;
+  lfRender(true);
+}
+
+function lfOrder() {
+  const keys = lf.cols.map((c) => c.key).filter(Boolean);
+  const out = lf.order.filter((k) => keys.includes(k));
+  for (const k of keys) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
+function lfPatch() {
+  const order = lfOrder();
+  return { list_form: { columns: order, hidden: order.filter((k) => lf.hidden.has(k)) } };
+}
+
+function lfSend() {
+  if (!lf || !lf.frame || !lf.frame.contentWindow) return;
+  lf.frame.contentWindow.postMessage({ type: "irmoq-form", group: lf.kind + "s", name: lf.name, patch: lfPatch() }, location.origin);
+}
+
+let lfListHost = null, lfBarHost = null;
+function lfRender(first) {
+  if (first) {
+    lf.frame = el("iframe", { class: "ft-frame", src: `/#/formpreview/list-${lf.kind}/${enc(lf.name)}`, title: t("cfg.ft.preview") });
+    lfBarHost = el("div");
+    lfListHost = el("div", { class: "ft-left" });
+    $formDesigner.replaceChildren(lfBarHost, el("div", { class: "ft-main lf-main" }, lfListHost, el("div", { class: "ft-center" }, lf.frame)));
+  }
+  lfBarHost.replaceChildren(el("div", { class: "ft-bar" },
+    el("button", { type: "button", class: "primary", onclick: lfSave }, t("cfg.save")),
+    el("button", { type: "button", onclick: async () => {
+      if (!confirm(t("cfg.lf.reset_q"))) return;
+      try { await api("PUT", `/api/v1/configurator/object/${lf.kind}/${enc(lf.name)}`, { set: { list_form: null } }); lf.order = []; lf.hidden = new Set(); lf.dirty = false; setStatus(t("cfg.ft.saved"), "ok"); lfRender(false); lfSend(); } catch (err) { alert(err.message); }
+    } }, t("cfg.lf.reset")),
+    el("span", { class: "muted small" }, lf.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
+    el("span", { class: "muted small ft-what" }, t("cfg.lf.hint"))));
+  const order = lfOrder();
+  const label = new Map(lf.cols.map((c) => [c.key, c.label]));
+  lfListHost.replaceChildren(el("div", { class: "ft-h" }, t("cfg.lf.columns")),
+    ...(order.length ? order.map((k, i) => {
+      const cb = el("input", { type: "checkbox", checked: !lf.hidden.has(k) });
+      cb.addEventListener("change", () => { if (cb.checked) lf.hidden.delete(k); else lf.hidden.add(k); lfChanged(); });
+      const move = (d) => () => { const o = lfOrder(); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; lf.order = o; lfChanged(); };
+      return el("div", { class: "ft-colrow" }, cb, el("span", null, label.get(k) || k),
+        el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: move(-1) }, "↑"),
+        el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓"));
+    }) : [el("div", { class: "muted small" }, t("cfg.loading"))]));
+}
+
+function lfChanged() { lf.dirty = true; lfRender(false); lfSend(); }
+
+async function lfSave() {
+  try {
+    await api("PUT", `/api/v1/configurator/object/${lf.kind}/${enc(lf.name)}`, { set: lfPatch() });
+    lf.dirty = false;
+    setStatus(t("cfg.ft.saved"), "ok");
+    lfRender(false);
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (e.origin !== location.origin || !e.data) return;
+  if (lf && e.data.type === "irmoq-list-cols" && e.source === (lf.frame && lf.frame.contentWindow)) {
+    const keys = (e.data.cols || []).map((c) => c.key).join("|");
+    if (keys !== lf.cols.map((c) => c.key).join("|")) { lf.cols = e.data.cols.filter((c) => c.key); lfRender(false); }
+  }
+  if (lf && e.data.type === "irmoq-form-ready" && e.source === (lf.frame && lf.frame.contentWindow)) lfSend();
+  if (jd && e.data.type === "irmoq-form-ready" && e.source === (jd.frame && jd.frame.contentWindow)) jdPreview();
+});
+
+// --- Jurnal formasi ---------------------------------------------------------
+
+async function openJournalDesigner(name) {
+  let obj;
+  try {
+    obj = await api("GET", `/api/v1/configurator/object/journal/${enc(name)}`);
+  } catch (err) {
+    alert(err.message);
+    return;
+  }
+  const p = JSON.parse(JSON.stringify(obj.props || {}));
+  p.documents ||= [];
+  p.columns = (p.columns || []).map((c) => (typeof c === "string" ? { name: c } : c));
+  p.filters ||= [];
+  p.commands ||= [];
+  jd = { name, props: p, frame: null, dirty: false, err: "" };
+  $editorHost.hidden = true;
+  $formDesigner.hidden = false;
+  jdRender(true);
+}
+
+const jdDocs = () => (state.meta && state.meta.documents) || [];
+const jdDoc = (n) => jdDocs().find((d) => d.name === n);
+// jdFields — tanlangan hujjatlarning sarlavha maydonlari (birinçi uçragan şakli bilan).
+function jdFields() {
+  const out = new Map();
+  for (const dn of jd.props.documents) for (const f of (jdDoc(dn) || {}).header || []) if (!out.has(f.name)) out.set(f.name, f);
+  return [...out.values()];
+}
+const jdFieldLabel = (f) => (f.synonyms && (f.synonyms[i18n.lang] || f.synonyms.ru)) || f.name;
+
+let jdPreviewTimer = 0;
+function jdPreview() {
+  clearTimeout(jdPreviewTimer);
+  jdPreviewTimer = setTimeout(async () => {
+    if (!jd) return;
+    try {
+      const j = await api("POST", `/api/v1/configurator/journals/${enc(jd.name)}/preview`, jdProps());
+      jd.err = "";
+      if (jd.frame && jd.frame.contentWindow) jd.frame.contentWindow.postMessage({ type: "irmoq-form", group: "journals", name: jd.name, patch: j }, location.origin);
+    } catch (err) {
+      jd.err = err.message;
+    }
+    jdRenderBar();
+  }, 300);
+}
+
+// jdProps — YAML şaklidagi xossalar (oddiy ustun - matn).
+function jdProps() {
+  const p = jd.props;
+  const cols = p.columns.filter((c) => c.name).map((c) => (c.from && Object.keys(c.from).length) || (c.synonyms && Object.keys(c.synonyms).length) ? c : c.name);
+  return { documents: p.documents, columns: cols, filters: p.filters, commands: p.commands, period: p.period || null, date_only: !!p.date_only, summary: p.summary || null };
+}
+
+function jdChanged() { jd.dirty = true; jdRender(false); jdPreview(); }
+
+let jdBarHost = null, jdLeftHost = null;
+function jdRenderBar() {
+  if (!jdBarHost || !jd) return;
+  jdBarHost.replaceChildren(el("div", { class: "ft-bar" },
+    el("button", { type: "button", class: "primary", onclick: jdSave }, t("cfg.save")),
+    el("span", { class: "muted small" }, jd.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
+    jd.err ? el("span", { class: "err small" }, jd.err) : null,
+    el("span", { class: "muted small ft-what" }, "journal: " + jd.name)));
+}
+
+function jdRender(first) {
+  if (first) {
+    jd.frame = el("iframe", { class: "ft-frame", src: `/#/formpreview/journal/${enc(jd.name)}`, title: t("cfg.ft.preview") });
+    jdBarHost = el("div");
+    jdLeftHost = el("div", { class: "ft-left jd-left" });
+    $formDesigner.replaceChildren(jdBarHost, el("div", { class: "ft-main lf-main" }, jdLeftHost, el("div", { class: "ft-center" }, jd.frame)));
+  }
+  jdRenderBar();
+  const p = jd.props;
+  const fields = jdFields();
+  const chk = (checked, label, on) => {
+    const c = el("input", { type: "checkbox", checked });
+    c.addEventListener("change", () => on(c.checked));
+    return el("label", { class: "bi-chk jd-chk" }, c, " ", label);
+  };
+  const toggle = (arr, v, on) => { const i = arr.indexOf(v); if (on && i < 0) arr.push(v); if (!on && i >= 0) arr.splice(i, 1); jdChanged(); };
+  const h3 = (k) => el("div", { class: "ft-h" }, t(k));
+  const docsEl = jdDocs().map((d) => chk(p.documents.includes(d.name), (d.synonyms && (d.synonyms[i18n.lang] || d.synonyms.ru)) || d.name, (on) => toggle(p.documents, d.name, on)));
+  const fieldOpts = (cur) => [el("option", { value: "" }, "—"), ...fields.map((f) => el("option", { value: f.name, selected: f.name === cur }, jdFieldLabel(f)))];
+  const colsEl = p.columns.map((c, i) => {
+    const s = el("select", null, ...fieldOpts(c.name));
+    s.addEventListener("change", () => { c.name = s.value; jdChanged(); });
+    const per = chk(!!c.from, t("cfg.lf.per_doc"), (on) => { if (on) c.from = Object.fromEntries(p.documents.map((d) => [d, c.name])); else delete c.from; jdChanged(); });
+    const fromEl = c.from ? el("div", { class: "jd-from" }, ...p.documents.map((dn) => {
+      const ds = el("select", null, el("option", { value: "" }, "—"), ...((jdDoc(dn) || {}).header || []).map((f) => el("option", { value: f.name, selected: c.from[dn] === f.name }, jdFieldLabel(f))));
+      ds.addEventListener("change", () => { if (ds.value) c.from[dn] = ds.value; else delete c.from[dn]; jdChanged(); });
+      return el("label", { class: "ft-prop" }, el("span", null, dn), ds);
+    })) : null;
+    const mv = (d) => () => { const j = i + d; if (j < 0 || j >= p.columns.length) return; [p.columns[i], p.columns[j]] = [p.columns[j], p.columns[i]]; jdChanged(); };
+    return el("div", { class: "jd-col" }, el("div", { class: "ft-colrow" }, s,
+      el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: mv(-1) }, "↑"),
+      el("button", { type: "button", class: "fd-mini", disabled: i === p.columns.length - 1, onclick: mv(1) }, "↓"),
+      el("button", { type: "button", class: "fd-mini", onclick: () => { p.columns.splice(i, 1); jdChanged(); } }, "✕")), per, fromEl);
+  });
+  const filterable = fields.filter((f) => ["ref", "enum", "string", "bool"].includes(f.type));
+  const filtersEl = filterable.map((f) => chk(p.filters.includes(f.name), jdFieldLabel(f), (on) => toggle(p.filters, f.name, on)));
+  const cmds = [...((state.meta && state.meta.processors) || []).map((x) => ["Processor." + x.name, x]), ...((state.meta && state.meta.reports) || []).map((x) => ["Report." + x.name, x])];
+  const cmdsEl = cmds.map(([k, x]) => chk(p.commands.includes(k), (x.synonyms && (x.synonyms[i18n.lang] || x.synonyms.ru)) || x.name, (on) => toggle(p.commands, k, on)));
+  const period = el("select", null, ...[["", t("cfg.lf.period_none")], ["day", t("cfg.lf.period_day")], ["month", t("cfg.lf.period_month")]].map(([v, l]) => el("option", { value: v, selected: (p.period || "") === v }, l)));
+  period.addEventListener("change", () => { p.period = period.value || null; jdChanged(); });
+  jdLeftHost.replaceChildren(
+    h3("cfg.lf.documents"), el("div", { class: "jd-list" }, ...docsEl),
+    h3("cfg.lf.columns"), ...colsEl,
+    el("button", { type: "button", class: "fd-mini", onclick: () => { p.columns.push({ name: "" }); jdChanged(); } }, "+ " + t("cfg.lf.add_column")),
+    h3("cfg.lf.filters"), el("div", { class: "jd-list" }, ...(filtersEl.length ? filtersEl : [el("span", { class: "muted small" }, "—")])),
+    h3("cfg.lf.commands"), el("div", { class: "jd-list" }, ...(cmdsEl.length ? cmdsEl : [el("span", { class: "muted small" }, "—")])),
+    h3("cfg.lf.view"),
+    el("label", { class: "ft-prop" }, el("span", null, t("cfg.lf.period")), period),
+    chk(!!p.date_only, t("cfg.lf.date_only"), (on) => { p.date_only = on; jdChanged(); }),
+    p.summary ? el("div", { class: "muted small" }, t("cfg.lf.summary_note", { reg: p.summary.register })) : null);
+}
+
+async function jdSave() {
+  try {
+    await api("PUT", `/api/v1/configurator/object/journal/${enc(jd.name)}`, { set: jdProps() });
+    jd.dirty = false;
+    setStatus(t("cfg.ft.saved"), "ok");
+    jdRenderBar();
   } catch (err) {
     alert(err.message);
   }

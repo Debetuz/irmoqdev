@@ -524,8 +524,8 @@ const richPlain = (html) => { const d = document.createElement("div"); d.append(
 function metaOf(group, name) {
   const item = state.meta[group].find((x) => x.name === name);
   if (!item) throw new Error(t("errors.not_in_schema", { name }));
-  const o = state.formOverride; // 0.31: Konfigurator jonli körinişi - forma qoralamasi
-  if (o && o.group === group && o.name === name && document.body.classList.contains("form-preview")) return { ...item, form: o.form };
+  const o = state.formOverride; // 0.31: Konfigurator jonli körinişi - qoralama (forma, röyxat formasi, jurnal)
+  if (o && o.group === group && o.name === name && document.body.classList.contains("form-preview")) return { ...item, ...o.patch };
   return item;
 }
 
@@ -1679,7 +1679,7 @@ async function formPreviewView(kind, objName) {
     state.fpWired = true;
     window.addEventListener("message", (e) => {
       if (e.origin !== location.origin || !e.data) return;
-      if (e.data.type === "irmoq-form") { state.formOverride = { group: e.data.group, name: e.data.name, form: e.data.form }; render(); }
+      if (e.data.type === "irmoq-form") { state.formOverride = { group: e.data.group, name: e.data.name, patch: e.data.patch || { form: e.data.form } }; render(); }
       if (e.data.type === "irmoq-form-select") {
         for (const x of document.querySelectorAll(".fp-sel")) x.classList.remove("fp-sel");
         const el = e.data.path != null ? document.querySelector(`[data-fpath="${CSS.escape(e.data.path)}"]`) : null;
@@ -1697,6 +1697,9 @@ async function formPreviewView(kind, objName) {
     parent.postMessage({ type: "irmoq-form-ready" }, location.origin);
   }
   if (kind === "catalog") return catalogForm(objName, null);
+  if (kind === "list-catalog") return catalogList(objName);
+  if (kind === "list-document") return documentList(objName);
+  if (kind === "journal") return journalView(objName);
   return documentForm(objName, null);
 }
 
@@ -2000,9 +2003,16 @@ function listXlsxButton(path, extra, fileName, columns) {
 // belgisi) sozlanmaydi: `pos: "end"` bo'lsa oxirida, aks holda boshida turadi.
 const listColName = (pkey) => pkey.replace("/", ".");
 async function listColSettings(pkey) {
+  // 0.31: konfiguratsiyadagi röyxat formasi (list_form) - foydalanuvçi sozlamasi bo'lmasa (yoki jonli körinişda).
+  const [k, n] = pkey.split("/");
+  let cfg = null;
+  try { const m = (k === "document" || k === "catalog") ? metaOf(k + "s", n) : null; cfg = m && m.list_form; } catch { cfg = null; }
+  const cfgSt = cfg ? { order: cfg.columns || [], hidden: cfg.hidden || [], fromConfig: true } : {};
+  if (document.body.classList.contains("form-preview")) return cfgSt;
   if (state.listCols.has(pkey)) return state.listCols.get(pkey);
   let st = {};
   try { st = (await api("GET", `/api/v1/settings/user/list/${enc(listColName(pkey))}`)) || {}; } catch { st = {}; }
+  if (!((st.order || []).length || (st.hidden || []).length)) st = cfgSt;
   state.listCols.set(pkey, st);
   return st;
 }
@@ -2023,6 +2033,9 @@ function arrangeCols(cols, st) {
   for (const c of all) if (c.hiddenByDefault && !((st && st.order) || []).includes(c.key)) hidden.add(c.key);
   let vis = all.filter((c) => !hidden.has(c.key));
   if (!vis.length) vis = all;
+  if (document.body.classList.contains("form-preview")) { // 0.31: Konfigurator röyxat formasi muharririga mavjud ustunlar
+    parent.postMessage({ type: "irmoq-list-cols", cols: all.map((c) => ({ key: c.key, label: c.label instanceof Node ? c.label.textContent : String(c.label) })) }, location.origin);
+  }
   const fixed = (end) => cols.filter((c) => !c.key && (c.pos === "end") === end);
   return {
     shown: [...fixed(false), ...vis, ...fixed(true)],

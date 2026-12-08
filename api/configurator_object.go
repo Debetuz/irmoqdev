@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Konfigurator: obyekt xossalari oynasining "Основные" vkladkasi (2026-12-03, 1C "Свойства объекта" ko'rinishi).
@@ -24,8 +26,10 @@ import (
 // tahrirlaydigan YAML kalitlari, obyekt turi bo'yicha. `script` (tashqi fayl yo'li) faqat o'qiladi.
 var objectPropKeys = map[string][]string{
 	"document": {"numbering", "post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline",
-		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period"},
-	"catalog": {"order_by", "indexes", "before_write", "hierarchical"},
+		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "list_form"},
+	"catalog": {"order_by", "indexes", "before_write", "hierarchical", "list_form"},
+	// Jurnal formasi (0.31, Forma muharriri 2): ustunlar, filtrlar, buyruqlar, davr, sana, pastdagi jami.
+	"journal": {"documents", "columns", "filters", "commands", "period", "date_only", "summary"},
 	// Fon ishlovi (2026-12-07): background, timeout.
 	"processor": {"background", "timeout"},
 	// "Командный интерфейс" vkladkasi (2026-12-07): bo'lim tarkibi, guruhlar, important, hide_create.
@@ -348,4 +352,39 @@ func literalIfMultiline(n *yaml.Node) {
 	if n.Kind == yaml.ScalarNode && strings.Contains(n.Value, "\n") {
 		n.Style = yaml.LiteralStyle
 	}
+}
+
+// handleConfiguratorJournalPreview — jurnal formasi muharririning jonli körinişi (0.31): saqlanmagan xossalar
+// ({documents, columns, filters, commands, period, date_only, summary}) sxemadagi kabi tekşiriladi va UI şaklidagi
+// jurnal qaytariladi (iframe uni qoralama sifatida çizadi).
+func (s *Server) handleConfiguratorJournalPreview(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.schemaFiles(); err != nil {
+		writeError(w, err)
+		return
+	}
+	var props map[string]any
+	if err := decodeJSON(r, &props); err != nil {
+		writeError(w, err)
+		return
+	}
+	spec := map[string]any{"kind": "journal", "name": r.PathValue("name")}
+	for _, k := range objectPropKeys["journal"] {
+		if v, ok := props[k]; ok && v != nil {
+			spec[k] = v
+		}
+	}
+	if cur, ok := s.reg().Journals[r.PathValue("name")]; ok && len(cur.Synonyms) > 0 {
+		spec["synonyms"] = map[string]string(cur.Synonyms)
+	}
+	data, err := yaml.Marshal(spec)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	j, err := metadata.ParseJournalSpec(s.reg(), data)
+	if err != nil {
+		writeError(w, fmt.Errorf("jurnal: %w", err))
+		return
+	}
+	writeJSON(w, http.StatusOK, journalJSON(j))
 }

@@ -336,3 +336,24 @@ func sameJournalType(a, b FieldDef) bool {
 	}
 	return true
 }
+
+// ParseJournalSpec — jurnal spetsifikatsiyasi (YAML yoki JSON) sxemadagi kabi tekşiriladi (0.31, Konfigurator jurnal
+// formasi muharririning jonli körinişi). Sxemaga qo'şilmaydi.
+func ParseJournalSpec(reg *SchemaRegistry, data []byte) (*JournalDef, error) {
+	var errs SchemaErrors
+	el := errorList{errs: &errs}
+	var rj rawJournal
+	if err := yaml.Unmarshal(data, &rj); err != nil {
+		return nil, SchemaErrors{{Msg: "jurnal: " + err.Error()}}
+	}
+	j := parseJournal(el, rj)
+	if j != nil {
+		r2 := *reg
+		r2.Journals = map[string]*JournalDef{j.Name: j}
+		linkJournals(el, &r2, map[string]string{})
+	}
+	if len(errs) > 0 {
+		return nil, sortErrors(errs)
+	}
+	return j, nil
+}

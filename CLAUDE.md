@@ -4934,5 +4934,8 @@ group|pages|page|field|section|label), /metadata `form.layout` ({kind, name, ...
 irmoq-form-pick, irmoq-form-ready; metaOf formOverride faqat body.form-preview'da), Konfigurator `openFormDesigner`
 (configurator.js oxiri, `ft`; iframe DOM'da köçirilmaydi - aks holda qayta yuklanadi), PUT .../form {layout} -
 formItemPayload.MarshalYAML (tur kaliti birinçi, oddiy element flow-uslubda). Eski dizayner `openFormDesignerOld`
-(işlatilmaydi). Hali yo'q: röyxat/jurnal formasi, buyruqlar paneli, rasm/bo'ş joy dekoratsiyalari, forma
+(işlatilmaydi). Röyxat formasi `list_form` (metadata/listform.go; app.js listColSettings - foydalanuvçi sozlamasi
+bo'lmasa, form-preview'da doim) va jurnal formasi (objectPropKeys["journal"], metadata.ParseJournalSpec, journalJSON,
+configurator.js `lf`/`jd`; iframe röyxati ustunlarni `irmoq-list-cols` bilan yuboradi; metaOf override - `patch`).
+Hali yo'q: jurnal `summary` muharriri (YAML), buyruqlar paneli, rasm/bo'ş joy dekoratsiyalari, forma
 rekvizitlari, SI'ning formani qisman özgartirişi (bütun formani qayta yozmasligi kerak).

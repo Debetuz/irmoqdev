@@ -430,6 +430,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/configurator/fields/{kind}/{name}", s.withAuth(s.handleConfiguratorFieldsPut))
 	mux.HandleFunc("GET /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectGet))
 	mux.HandleFunc("PUT /api/v1/configurator/object/{kind}/{name}", s.withAuth(s.handleConfiguratorObjectPut))
+	mux.HandleFunc("POST /api/v1/configurator/journals/{name}/preview", s.withAuth(s.handleConfiguratorJournalPreview))
 	mux.HandleFunc("GET /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIGet)) // 2026-12-07: menyu uslubi va boshqalar
 	mux.HandleFunc("PUT /api/v1/configurator/app-ui", s.withAuth(s.handleConfiguratorAppUIPut))
 	mux.HandleFunc("GET /api/v1/configurator/reports/{name}", s.withAuth(s.handleConfiguratorReportGet))

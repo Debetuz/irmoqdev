@@ -15,6 +15,12 @@ Yangi (forma muharriri):
   (vkladkalar), `field` (sarlavha va sinonimlar, en, köp qatorli, faqat köriş, yaşirin, maslahat, sarlavha joyi),
   `section` (tabel qismi istalgan joyda, ustunlar tartibi), `label` (yozuv). Majburiy maydonni yaşiriş yoki faqat
   köriş qiliş taqiqlangan; formada joylanmagan maydon va tabel qismi yo'qolmaydi - oxirida çiziladi.
+- Röyxat formasi muharriri ("Формы" -> "Форма списка"): ustunlar tartibi va yaşirinlari belgilanadi, jonli röyxatda
+  darrov körinadi; `list_form: {columns, hidden}` - foydalanuvçi öz sozlamasini bermagan bo'lsa işlaydi ("Сбросить" -
+  şunga qaytadi).
+- Jurnal formasi muharriri (jurnalda "Формы" vkladkasi): hujjatlar, ustunlar (har hujjatda öz maydoni), röyxat
+  ustidagi filtrlar, tugmalar (işlov va hisobotlar), davr, vaqtsiz sana; ortada jonli jurnal
+  (`POST /api/v1/configurator/journals/{name}/preview` - saqlanmagan xossalar tekşiriladi).
 
 ## 0.30.0 (2026-12-08)
 

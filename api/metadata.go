@@ -209,7 +209,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat)})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "list_form": listFormJSON(c.ListForm), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat)})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))
@@ -252,6 +252,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"based_on":      basedOnJSON(d),
 			"onec_based_on": onecBasedOnJSON(d),
 			"form":          formJSON(d.Form),
+			"list_form":     listFormJSON(d.ListForm),
 			"print_forms":   printFormsJSON(d.PrintForms),
 			// on_change (2026-12-01) — formada o'zgarganda serverga so'rov yuboriladigan maydonlar.
 			"on_change": slices.Sorted(maps.Keys(d.OnChange)),
@@ -348,23 +349,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	// dashboards (2026-09-18) — vidjetlar hisobotlarga havola qiladi.
 	journals := make([]map[string]any, 0, len(s.reg().Journals))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Journals)) {
-		j := s.reg().Journals[n]
-		// 2026-12-06 ("Банковские выписки" kabi): cols (hujjat turiga qarab ustun - from), filters, period, summary.
-		cols := make([]map[string]any, 0, len(j.Cols))
-		for _, c := range j.Cols {
-			col := map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms)}
-			if c.From != nil {
-				col["from"] = c.From
-			}
-			cols = append(cols, col)
-		}
-		jm := map[string]any{"name": j.Name, "synonyms": synJSON(j.Synonyms), "documents": nonNil(j.Documents), "columns": nonNil(j.Columns),
-			"cols": cols, "filters": nonNil(j.Filters), "period": j.Period,
-			"date_only": j.DateOnly, "commands": nonNil(j.Commands)} // 2026-12-08
-		if sm := j.Summary; sm != nil {
-			jm["summary"] = map[string]any{"register": sm.Register, "resource": sm.Resource, "dimensions": sm.Dimensions}
-		}
-		journals = append(journals, jm)
+		journals = append(journals, journalJSON(s.reg().Journals[n]))
 	}
 	dashboards := make([]map[string]any, 0, len(s.reg().Dashboards))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Dashboards)) {
@@ -735,4 +720,32 @@ func dashboardJSON(d *metadata.DashboardDef, chartOf func(string) *metadata.Char
 		dm["period"] = map[string]any{"default": d.Period.Default}
 	}
 	return dm
+}
+
+// journalJSON — jurnal UI uçun (/metadata va Konfigurator jonli körinişi, 0.31).
+func journalJSON(j *metadata.JournalDef) map[string]any {
+	// 2026-12-06 ("Банковские выписки" kabi): cols (hujjat turiga qarab ustun - from), filters, period, summary.
+	cols := make([]map[string]any, 0, len(j.Cols))
+	for _, c := range j.Cols {
+		col := map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms)}
+		if c.From != nil {
+			col["from"] = c.From
+		}
+		cols = append(cols, col)
+	}
+	jm := map[string]any{"name": j.Name, "synonyms": synJSON(j.Synonyms), "documents": nonNil(j.Documents), "columns": nonNil(j.Columns),
+		"cols": cols, "filters": nonNil(j.Filters), "period": j.Period,
+		"date_only": j.DateOnly, "commands": nonNil(j.Commands)} // 2026-12-08
+	if sm := j.Summary; sm != nil {
+		jm["summary"] = map[string]any{"register": sm.Register, "resource": sm.Resource, "dimensions": sm.Dimensions}
+	}
+	return jm
+}
+
+// listFormJSON — röyxat formasi (0.31): ustunlar tartibi va yaşirinlari; nil - yo'q.
+func listFormJSON(f *metadata.ListFormDef) any {
+	if f == nil {
+		return nil
+	}
+	return map[string]any{"columns": nonNil(f.Columns), "hidden": nonNil(f.Hidden)}
 }

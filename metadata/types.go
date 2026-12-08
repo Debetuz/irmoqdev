@@ -258,6 +258,8 @@ type CatalogDef struct {
 	// Form — forma joylashuvi (2026-09-18, ixtiyoriy). nil — UI eski,
 	// flat maydonlar ro'yxatini avtomatik chizadi (pay-as-you-go).
 	Form *FormDef
+	// ListForm — röyxat formasi (0.31, listform.go): ustunlar tartibi va yaşirinlari.
+	ListForm *ListFormDef
 
 	// Hierarchical — guruhlar bilan ma'lumotnoma (2026-12-01): Attributes oxirida implicit `parent` va
 	// `is_group` (HierarchyParent, HierarchyIsGroup). Element yaratishda is_group berilmasa — false.
@@ -579,6 +581,8 @@ type DocumentDef struct {
 	// Form — forma joylashuvi (2026-09-18, ixtiyoriy). nil — UI eski,
 	// flat maydonlar ro'yxatini avtomatik chizadi (pay-as-you-go).
 	Form *FormDef
+	// ListForm — röyxat formasi (0.31, listform.go): ustunlar tartibi va yaşirinlari.
+	ListForm *ListFormDef
 
 	// PrintForms — bosma shakllar (2026-09-18, qarang printform.go). Bo'sh —
 	// hujjatda bosma shakl yo'q (pay-as-you-go).

@@ -49,3 +49,31 @@ func TestConfiguratorForm_Layout(t *testing.T) {
 		t.Error("xatoli PUT faylni özgartirdi")
 	}
 }
+
+// Röyxat formasi (list_form) va jurnal formasi (0.31): umumiy obyekt API orqali yoziladi, /metadata'da ko'rinadi,
+// noto'g'ri ustun - 400; jurnalning jonli körinişi uçun tekşiruv endpoint'i.
+func TestConfigurator_ListAndJournalForm(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	base := ts.URL + "/api/v1/configurator"
+	if resp, b := doJSON(t, http.MethodPut, base+"/object/document/Sale", map[string]any{"set": map[string]any{
+		"list_form": map[string]any{"columns": []string{"number", "date", "customer"}, "hidden": []string{"posted"}}}}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("list_form: %d %v", resp.StatusCode, b)
+	}
+	if resp, _ := doJSON(t, http.MethodPut, base+"/object/document/Sale", map[string]any{"set": map[string]any{
+		"list_form": map[string]any{"columns": []string{"nope"}}}}); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("noma'lum ustun: %d", resp.StatusCode)
+	}
+	rel, _ := findSchemaFile(os.DirFS(dir), "documents", "Sale")
+	data, _ := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if !strings.Contains(string(data), "list_form:") || !strings.Contains(string(data), "- customer") {
+		t.Errorf("YAML:\n%s", data)
+	}
+	// Jurnal jonli körinişi: to'g'ri - jurnal JSON, noto'g'ri hujjat - 400.
+	resp, j := doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Sale"}, "columns": []string{"customer"}, "date_only": true})
+	if resp.StatusCode != http.StatusOK || j["date_only"] != true || len(j["columns"].([]any)) != 1 {
+		t.Errorf("preview: %d %v", resp.StatusCode, j)
+	}
+	if resp, _ := doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Nope"}}); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("noma'lum hujjat: %d", resp.StatusCode)
+	}
+}

@@ -313,3 +313,13 @@ body {
 .ft-colrow { display: flex; gap: 6px; align-items: center; }
 .ft-colrow span { flex: 1; }
 @media (max-width: 1100px) { .ft-main { grid-template-columns: 1fr; } }
+/* Röyxat va jurnal formasi muharriri (0.31) */
+.ft-main.lf-main { grid-template-columns: 340px minmax(0, 1fr); }
+.jd-list { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
+.jd-chk { display: flex; gap: 6px; align-items: center; font-size: 13px; }
+.jd-col { border-bottom: 1px solid var(--border, #444); padding: 4px 0; }
+.jd-col select { flex: 1; }
+.jd-from { padding-left: 12px; }
+.ft-bar .err { color: #ef6461; }
+.ow-chip.active { outline: 2px solid #3b82f6; }
+@media (max-width: 1100px) { .ft-main.lf-main { grid-template-columns: 1fr; } }
