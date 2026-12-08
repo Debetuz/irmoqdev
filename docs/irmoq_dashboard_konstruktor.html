@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="uz-Cyrl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IRMOQ: дашборд конструктори</title>
+<style>
+:root {
+  --bg: #f4f5f7; --card: #ffffff; --fg: #1b1f24; --muted: #5b636e; --line: #dde1e6;
+  --accent: #1d5fb8; --ok: #1c7a42; --bad: #b42318; --warn: #9a5600; --soft: #eef3fb; --hl: #fff3c4;
+  --c0: #2f6fed; --c1: #e8833a; --c2: #2ea36a; --c3: #b45fd0; --c4: #d9534f; --grey: #b9bec6;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #131619; --card: #1b1f24; --fg: #e5e8ec; --muted: #9aa2ad; --line: #2d333b; --accent: #78a8f0;
+    --ok: #5cc58b; --bad: #f07b70; --warn: #e0a54c; --soft: #1e2a3b; --hl: #3a3418;
+    --c0: #6ea0ff; --c1: #f0a05f; --c2: #55c58c; --c3: #cf8be6; --c4: #f27f7a; --grey: #59606b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.55 "Segoe UI", system-ui, sans-serif; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 28px 16px 60px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 21px; margin: 38px 0 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+h3 { font-size: 16px; margin: 20px 0 6px; }
+p { margin: 8px 0; max-width: 82ch; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin: 12px 0; }
+.key { border-left: 4px solid var(--accent); background: var(--soft); }
+.warnbox { border-left: 4px solid var(--warn); }
+ul.tight, ol.tight { margin: 6px 0; padding-left: 22px; } .tight li { margin: 3px 0; }
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+th { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.ok { color: var(--ok); } .bad { color: var(--bad); } .wr { color: var(--warn); }
+code { background: var(--soft); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+.f { font-family: Consolas, ui-monospace, monospace; font-size: 13px; background: var(--soft); padding: 8px 12px; border-radius: 4px; white-space: pre; margin: 8px 0; overflow-x: auto; }
+svg { max-width: 100%; height: auto; display: block; }
+svg text { fill: var(--fg); font-family: "Segoe UI", system-ui, sans-serif; }
+svg .m { fill: var(--muted); }
+.box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+.boxa { fill: var(--soft); stroke: var(--accent); stroke-width: 1.5; }
+.arr { stroke: var(--muted); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.w { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+.w h4 { margin: 0 0 4px; font-size: 14px; }
+.w p { font-size: 13px; margin: 6px 0 0; }
+.tag { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 10px; margin-left: 4px; vertical-align: 1px; }
+.t-ok { background: #e5f4ea; color: #1e6b34; } .t-new { background: #fff1d6; color: #8a5300; } .t-part { background: #e8eefb; color: #1d4f9c; }
+@media (prefers-color-scheme: dark) { .t-ok { background: #173b24; color: #7fdca2; } .t-new { background: #3b2c10; color: #f0c070; } .t-part { background: #1e2a3b; color: #9cc0ff; } }
+.toc a { color: var(--accent); text-decoration: none; } .toc li { margin: 2px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>IRMOQ ичида дашборд конструктори</h1>
+<p class="muted">1С:Аналитика скриншотлари таҳлили ва IRMOQ учун таклиф. 08.12.2026, IRMOQ 0.30 (тайёрланмоқда) ҳолатидан.</p>
+
+<div class="card key">
+<b>Қисқа хулоса.</b> 1С:Аналитиканинг кучи учта алоҳида қатламда: <b>манба</b> (1С'дан олинган маълумот тўплами),
+<b>парча</b> (битта диаграмма ёки кўрсаткич) ва <b>дашборд</b> (парчалар жамланмаси). Мутахассис парчаларни бир марта
+ясайди, кейин уларни истаган дашбордга териб чиқади. IRMOQ'да ҳозир дашборд ва виджет конфигурацияда YAML бўлиб
+ёзилади, яъни уни дастурчи ясайди. Таклиф: худди шу учта қатламни IRMOQ'га қўшиш. Объектлар базада сақланади ва
+фойдаланувчи (таҳлилчи) уларни экранда ясайди. Формат конфигурациядаги YAML билан бир хил, шунинг учун тайёр дашбордни
+конфигурацияга «нашр қилиш» мумкин. Манба IRMOQ'нинг ўз маълумоти, 1С (OData орқали, мавжуд), Excel ва ташқи хизмат
+бўлади. Ҳисоб серверда, аниқ decimal'да, рол ва қатор чеклови билан.
+</div>
+
+<ol class="toc tight">
+<li><a href="#s1">1С:Аналитика нима қилади (скриншотлардан)</a></li>
+<li><a href="#s2">Ишлаш тартиби: манба → парча → дашборд</a></li>
+<li><a href="#s3">IRMOQ'да ҳозир нима бор</a></li>
+<li><a href="#s4">Таклиф: архитектура</a></li>
+<li><a href="#s5">Виджет (парча) турлари</a></li>
+<li><a href="#s6">Ясаш асбоблари (экранлар)</a></li>
+<li><a href="#s7">Янги командалар</a></li>
+<li><a href="#s8">Мисол: «Товар захиралари самарадорлиги» IRMOQ'да</a></li>
+<li><a href="#s9">Босқичлар</a></li>
+<li><a href="#s10">Қарор керак бўлган саволлар</a></li>
+<li><a href="#s11">Асос ҳар қандай дашбордга етадими: 1С:Аналитика ва Power BI билан солиштириш</a></li>
+</ol>
+
+<h2 id="s1">1. 1С:Аналитика нима қилади</h2>
+<p>Скриншотларда кўриниб турганлар (маҳсулотнинг ички тузилиши тахмин, фақат экрандагиларни ёзаман):</p>
+<div class="tbl"><table>
+<tr><th>Расм</th><th>Нима кўринади</th><th>Хулоса</th></tr>
+<tr><td>1</td><td>Каталог: «Источники для дашбордов» папкаси ва учта дашборд (муаллиф, ўзгартириш санаси), қидирув, «Создать»</td><td>Дашбордлар файл каби каталогда: папка, муаллиф, сана, қидирув</td></tr>
+<tr><td>2</td><td>«Эффективность товарных запасов»: 8 та KPI карточка (сон, ранг, ⓘ изоҳ), донат (ABC), комбинация (устун + ҳар нуқтада ёзувли чизиқ), ёзувли area, жадвал ичида гистограмма ва рангли устун (маржа)</td><td>Битта экранда KPI, тузилма, динамика ва тафсилот. Таҳрирлаш (қалам), бекор қилиш/қайтариш</td></tr>
+<tr><td>3</td><td>«Источники для дашбордов» ичида ҳар дашборд учун папка ва «ТоварныеЗапасы 09:46:28» каби жадваллар</td><td>Маълумот тўплами вақт белгиси билан олинган <b>нусха</b> (снимок). Манба ва кўриниш алоҳида</td></tr>
+<tr><td>4</td><td>Дашборд папкаси ичида парчалар: «Текущий ТЗ», «Неликвид ТЗ», «ROA ТЗ», «Товарные группы» (жадвал), «Динамика маржи» ва бошқалар, ҳар бирининг ўз белгиси (рақам, донат, area, жадвал)</td><td>Ҳар диаграмма мустақил объект: алоҳида ясалади, нусхаланади, бир нечта дашбордда ишлатилади</td></tr>
+<tr><td>5</td><td>«Доходы и расходы»: план-факт прогресс, KPI ёнида кичик тренд ва ўзгариш фоизи (↘ -581%), иккита ўқли комбинация, фойда/зарар устунлари (яшил/қизил), план-факт жадвал (четланиш қизил/яшил, улуш гистограммаси), бир нечта харажат тренди</td><td>Маълумот 1С УНФ'дан. Режа ва факт бир жадвалда, шартли ранг, иккинчи ўқ</td></tr>
+</table></div>
+
+<h2 id="s2">2. Ишлаш тартиби</h2>
+<svg viewBox="0 0 1040 250" role="img" aria-label="Манба, парча ва дашборд қатламлари">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+<rect class="box" x="10" y="20" width="200" height="200" rx="8"/>
+<text x="110" y="45" text-anchor="middle" font-weight="600">Маълумот қаерда</text>
+<text x="30" y="80">• IRMOQ базаси</text><text x="30" y="108">• 1С (УНФ, БП) OData</text>
+<text x="30" y="136">• Excel / CSV</text><text x="30" y="164">• ташқи хизмат (http)</text>
+<text x="30" y="192" class="m" font-size="13">ўқиш, ёзмайди</text>
+<rect class="boxa" x="270" y="20" width="200" height="200" rx="8"/>
+<text x="370" y="45" text-anchor="middle" font-weight="600">1. Манба (dataset)</text>
+<text x="290" y="80">сўров ёки 1С объекти</text><text x="290" y="108">майдонлар ва турлар</text>
+<text x="290" y="136">жонли ёки нусха</text><text x="290" y="164">янгилаш жадвали</text>
+<text x="290" y="192" class="m" font-size="13">таҳлилчи ясайди</text>
+<rect class="boxa" x="530" y="20" width="200" height="200" rx="8"/>
+<text x="630" y="45" text-anchor="middle" font-weight="600">2. Парча (chart)</text>
+<text x="550" y="80">тури: KPI, устун...</text><text x="550" y="108">ўлчов ва кўрсаткич</text>
+<text x="550" y="136">формула, солиштириш</text><text x="550" y="164">ранг қоидалари</text>
+<text x="550" y="192" class="m" font-size="13">қайта ишлатилади</text>
+<rect class="boxa" x="790" y="20" width="230" height="200" rx="8"/>
+<text x="905" y="45" text-anchor="middle" font-weight="600">3. Дашборд</text>
+<text x="810" y="80">тўр: жойи ва ўлчами</text><text x="810" y="108">умумий фильтрлар (давр)</text>
+<text x="810" y="136">ичкарига кириш (drill)</text><text x="810" y="164">роллар, улашиш, PDF</text>
+<text x="810" y="192" class="m" font-size="13">раҳбар кўради</text>
+<path class="arr" d="M212,120 L266,120"/><path class="arr" d="M472,120 L526,120"/><path class="arr" d="M732,120 L786,120"/>
+</svg>
+<p>Муҳими: битта манбадан бир нечта парча, битта парча бир нечта дашбордда. «Текущий ТЗ» кўрсаткичи бир марта тўғри
+ҳисобланади ва ҳамма жойда бир хил чиқади. Ҳозирги IRMOQ'да виджет дашборд YAML'и ичида ёзилади ва бошқа дашбордда
+такрорланади.</p>
+
+<h2 id="s3">3. IRMOQ'да ҳозир нима бор</h2>
+<div class="tbl"><table>
+<tr><th>1С:Аналитика</th><th>IRMOQ (0.30 билан)</th><th>Ҳолат</th></tr>
+<tr><td>Манба (маълумот тўплами)</td><td>Ҳисобот: <code>kind: report</code>, <code>query:</code> (сўров тили, ойна функциялари <code>SUM ... OVER</code>, <code>LAG</code>), 1С'дан ўқиш: <code>onec_sources</code>, <code>onec.list</code></td><td><span class="tag t-part">қисман</span> нусха (снимок) ва жадвалли янгилаш йўқ, 1С маълумоти ҳисоботга тўғридан-тўғри тушмайди</td></tr>
+<tr><td>Парча</td><td>Виджет: <code>view: kpi | trend | chart | table | total</code>, KPI'да ўтган давр/йил, тренд, <code>good</code>, <code>warn_at</code></td><td><span class="tag t-part">қисман</span> виджет дашборд ичида, алоҳида объект эмас</td></tr>
+<tr><td>Диаграммалар</td><td>bar, line, area, pie, бир нечта қатор, устма-уст, ўнг ўқ</td><td><span class="tag t-ok">бор</span> донат, нуқта ёзувлари, жадвалдаги гистограмма йўқ</td></tr>
+<tr><td>Дашборд</td><td><code>kind: dashboard</code>, давр (<code>params: period</code>), drill, авто-янгилаш</td><td><span class="tag t-part">қисман</span> тўр ва ўлчам (буюртма 13) йўқ</td></tr>
+<tr><td>Экранда ясаш</td><td>Конфигураторда ҳисобот конструктори (YAML ёзади)</td><td><span class="tag t-new">йўқ</span> фойдаланувчи учун конструктор йўқ</td></tr>
+<tr><td>Каталог, папка, муаллиф</td><td>Менюда бўлим ва гуруҳ</td><td><span class="tag t-new">йўқ</span></td></tr>
+<tr><td>Улашиш, PDF, режа бўйича юбориш</td><td>Telegram, outbox бор; дашборд PDF ва режали юбориш (буюртма 11) режада</td><td><span class="tag t-new">йўқ</span></td></tr>
+</table></div>
+
+<h2 id="s4">4. Таклиф: архитектура</h2>
+<h3>4.1. Иккита жой, битта формат</h3>
+<svg viewBox="0 0 1040 230" role="img" aria-label="Конфигурация ва база">
+<rect class="box" x="20" y="20" width="440" height="190" rx="8"/>
+<text x="240" y="48" text-anchor="middle" font-weight="600">Конфигурация (YAML)</text>
+<text x="40" y="82">• етказиб берувчи дашбордлари (Савдо, Булут)</text>
+<text x="40" y="110">• Git'да, версия билан, тест билан</text>
+<text x="40" y="138">• ўзгартириш: Конфигуратор, «▶»</text>
+<text x="40" y="166">• ҳамма мижозда бир хил</text>
+<rect class="boxa" x="580" y="20" width="440" height="190" rx="8"/>
+<text x="800" y="48" text-anchor="middle" font-weight="600">База (фойдаланувчи объектлари)</text>
+<text x="600" y="82">• таҳлилчи экранда ясайди, сервер қайта ишга тушмайди</text>
+<text x="600" y="110">• муаллиф, папка, улашиш (ўзим / рол / ҳамма)</text>
+<text x="600" y="138">• тарих ва бекор қилиш</text>
+<text x="600" y="166">• мижоз базасида қолади, янгиланишда йўқолмайди</text>
+<path class="arr" d="M578,95 L464,95"/><text x="521" y="85" text-anchor="middle" font-size="13">нашр</text>
+<path class="arr" d="M464,140 L576,140"/><text x="521" y="160" text-anchor="middle" font-size="13">нусха</text>
+</svg>
+<p>Иккала жойда объект бир хил ёзилади (YAML/JSON). Шунинг учун бир код иккаласини ҳам ўқийди ва чизади. Бу B64
+(конфигурация қатлами базада) қарорига мос: етказиб берувчи ўзгартириши мижознинг ўзгартиришини ўчирмайди.</p>
+
+<h3>4.2. Манбалар</h3>
+<div class="tbl"><table>
+<tr><th>Манба</th><th>Қандай</th><th>Изоҳ</th></tr>
+<tr><td>IRMOQ базаси</td><td>сўров тили (<code>Register.Stock.Balance(...)</code>, <code>LAG ... OVER</code>)</td><td>жонли; рол ва қатор чеклови ишлайди; фақат ўқийди</td></tr>
+<tr><td>1С (УНФ, БП)</td><td>мавжуд OData уланиши (<code>onec_sources</code>), объект, майдонлар, фильтр</td><td>одатда <b>нусха</b>: жадвал бўйича олинади ва IRMOQ'да сақланади, кейин сўров тилида ишлатилади. 1С'ни ҳар очишда юкламайди</td></tr>
+<tr><td>Excel / CSV</td><td>файл юклаш (мавжуд <code>internal/xlsx</code>)</td><td>режа (бюджет) рақамлари учун қулай: план-факт</td></tr>
+<tr><td>Ташқи хизмат</td><td><code>http.call</code> (0.29) ёки ишлов скрипти</td><td>калит созламада, скриптда эмас</td></tr>
+</table></div>
+<p><b>Асосий қарор:</b> нусха олинган манба сўров тилида оддий жадвалдек кўринади: <code>Dataset.ТоварныеЗапасы</code>.
+Шунда 1С маълумоти IRMOQ маълумоти билан JOIN бўлади, ойна функциялари ва TOTALS ишлайди, янги ҳисоблаш тили керак
+бўлмайди.</p>
+
+<h3>4.3. Ҳисоб қоидалари</h3>
+<ul class="tight">
+<li>Пул ва миқдор аниқ decimal, ҳисоб серверда (KPI фарқи ва фоизи 0.30'да шундай). Брузерда фақат чизиш.</li>
+<li>Формула (маржа %, ROA, айланувчанлик кунлари) парчада ёки сўровда ёзилади, ёпиқ функциялар рўйхати билан.</li>
+<li>Фойдаланувчи ясаган манба фақат ўқийди: <code>INSERT/UPDATE</code> рад этилади.</li>
+<li>Рухсат: манба объектлари рол бўйича текширилади (СИ асбоби <code>run_query</code> каби, <code>storage.PlanSources</code>).</li>
+</ul>
+
+<h2 id="s5">5. Виджет (парча) турлари</h2>
+<p class="muted small">Белгилар: <span class="tag t-ok">бор</span> 0.30'да қурилган, <span class="tag t-part">қисман</span>, <span class="tag t-new">янги</span>.</p>
+<div class="grid">
+<div class="w"><h4>KPI рақам <span class="tag t-ok">бор</span></h4>
+<svg viewBox="0 0 220 70"><text x="6" y="40" font-size="30" font-weight="700">7 754</text><text x="6" y="62" font-size="12" class="m">Текущий ТЗ, тыс.</text></svg>
+<p>Қиймат, бирлик, <code>warn_at</code> бўйича ранг.</p></div>
+<div class="w"><h4>KPI + тренд + фарқ <span class="tag t-ok">бор</span></h4>
+<svg viewBox="0 0 220 70"><text x="6" y="28" font-size="22" font-weight="700" style="fill: var(--bad)">-147,9 %</text><text x="6" y="46" font-size="12" style="fill: var(--bad)">↘ -581,8%</text><polyline points="110,50 130,40 150,36 170,38 190,48 210,58" fill="none" stroke="var(--c0)" stroke-width="2"/></svg>
+<p>Ўтган давр ва ўтган йил билан солиштириш.</p></div>
+<div class="w"><h4>План-факт прогресс <span class="tag t-new">янги</span></h4>
+<svg viewBox="0 0 220 70"><text x="6" y="30" font-size="22" font-weight="700">84%</text><rect x="6" y="44" width="200" height="8" rx="4" fill="var(--grey)"/><rect x="6" y="44" width="168" height="8" rx="4" fill="var(--c1)"/><text x="6" y="66" font-size="11" class="m">0</text><text x="206" y="66" font-size="11" class="m" text-anchor="end">3 050</text></svg>
+<p><code>target:</code> - режа майдони ёки сон.</p></div>
+<div class="w"><h4>Устун, бир нечта қатор <span class="tag t-ok">бор</span></h4>
+<svg viewBox="0 0 220 70"><g fill="var(--c0)"><rect x="10" y="30" width="12" height="35"/><rect x="50" y="15" width="12" height="50"/><rect x="90" y="40" width="12" height="25"/></g><g fill="var(--c2)"><rect x="24" y="45" width="12" height="20"/><rect x="64" y="35" width="12" height="30"/><rect x="104" y="50" width="12" height="15"/></g></svg>
+<p>Ёнма-ён ёки устма-уст (<code>stacked</code>).</p></div>
+<div class="w"><h4>Комбинация, 2 ўқ <span class="tag t-part">қисман</span></h4>
+<svg viewBox="0 0 220 70"><g fill="var(--grey)"><rect x="10" y="20" width="18" height="45"/><rect x="40" y="22" width="18" height="43"/><rect x="70" y="25" width="18" height="40"/><rect x="100" y="28" width="18" height="37"/></g><polyline points="19,40 49,48 79,30 109,52" fill="none" stroke="var(--fg)" stroke-width="2"/><rect x="62" y="20" width="34" height="14" rx="2" fill="var(--fg)"/><text x="79" y="31" font-size="10" text-anchor="middle" style="fill: var(--card)">35,5%</text></svg>
+<p>Ўнг ўқ бор; <b>нуқта ёзувлари</b> (<code>labels: true</code>) янги.</p></div>
+<div class="w"><h4>Area <span class="tag t-ok">бор</span></h4>
+<svg viewBox="0 0 220 70"><polygon points="10,65 10,45 50,35 90,48 130,40 170,10 210,60 210,65" fill="var(--c0)" opacity=".25"/><polyline points="10,45 50,35 90,48 130,40 170,10 210,60" fill="none" stroke="var(--c0)" stroke-width="2"/></svg>
+<p>Бир нечта қатор, устма-уст.</p></div>
+<div class="w"><h4>Донат <span class="tag t-part">қисман</span></h4>
+<svg viewBox="0 0 220 70"><circle cx="40" cy="35" r="25" fill="none" stroke="var(--c4)" stroke-width="12" stroke-dasharray="94 157"/><circle cx="40" cy="35" r="25" fill="none" stroke="var(--c0)" stroke-width="12" stroke-dasharray="50 157" stroke-dashoffset="-94"/><circle cx="40" cy="35" r="25" fill="none" stroke="var(--c1)" stroke-width="12" stroke-dasharray="13 157" stroke-dashoffset="-144"/><text x="80" y="30" font-size="12">AAC  CAB</text><text x="80" y="48" font-size="12">CAC  CCC</text></svg>
+<p>Ҳисоботда <code>pie</code> бор (ҳалқа); дашборд парчаси сифатида янги.</p></div>
+<div class="w"><h4>Фойда/зарар устунлари <span class="tag t-part">қисман</span></h4>
+<svg viewBox="0 0 220 70"><line x1="5" y1="35" x2="215" y2="35" stroke="var(--line)"/><rect x="15" y="35" width="20" height="20" fill="var(--c4)"/><rect x="45" y="18" width="20" height="17" fill="var(--c2)"/><rect x="75" y="8" width="20" height="27" fill="var(--c2)"/><rect x="105" y="35" width="20" height="28" fill="var(--c4)"/></svg>
+<p>Манфий қизил бор; <code>good: up</code> бўйича яшил/қизил янги.</p></div>
+<div class="w"><h4>Жадвал + гистограмма <span class="tag t-new">янги</span></h4>
+<svg viewBox="0 0 220 70"><text x="6" y="18" font-size="11">Товар 1</text><rect x="70" y="8" width="70" height="12" fill="var(--c0)" opacity=".35"/><text x="140" y="18" font-size="11" text-anchor="end">2 721 356</text><rect x="150" y="8" width="60" height="12" fill="var(--c2)"/><text x="6" y="40" font-size="11">Товар 3</text><rect x="70" y="30" width="8" height="12" fill="var(--c0)" opacity=".35"/><text x="140" y="40" font-size="11" text-anchor="end">220 000</text><rect x="150" y="30" width="10" height="12" fill="var(--c2)"/><text x="6" y="62" font-size="11">Товар 2</text><rect x="70" y="52" width="110" height="12" fill="var(--c0)" opacity=".35"/></svg>
+<p>Устунда <code>bar: true</code> (data bars).</p></div>
+<div class="w"><h4>План-факт жадвал <span class="tag t-part">қисман</span></h4>
+<svg viewBox="0 0 220 70"><text x="6" y="18" font-size="11">Себестоимость</text><text x="120" y="18" font-size="11" text-anchor="end">50</text><rect x="125" y="7" width="45" height="14" fill="var(--c4)"/><text x="167" y="18" font-size="11" text-anchor="end" style="fill: #fff">-1 311</text><text x="6" y="40" font-size="11">Аренда</text><text x="120" y="40" font-size="11" text-anchor="end">1 200</text><rect x="125" y="29" width="45" height="14" fill="var(--c2)"/><text x="167" y="40" font-size="11" text-anchor="end" style="fill: #fff">800</text></svg>
+<p>Шартли ранг бор (<code>format:</code>); фон билан катак янги.</p></div>
+<div class="w"><h4>Тренд (N давр) <span class="tag t-ok">бор</span></h4>
+<svg viewBox="0 0 220 70"><polyline points="10,40 50,30" fill="none" stroke="var(--c0)" stroke-width="2.5"/><polyline points="50,30 90,55" fill="none" stroke="var(--bad)" stroke-width="2.5"/><polyline points="90,55 130,50 170,20 210,15" fill="none" stroke="var(--c0)" stroke-width="2.5"/></svg>
+<p>Йўналиш бўйича ранг, кун/ҳафта/ой/чорак/йил.</p></div>
+<div class="w"><h4>Воронка, жадвал (pivot), спидометр <span class="tag t-new">янги</span></h4>
+<svg viewBox="0 0 220 70"><polygon points="10,8 110,8 95,26 25,26" fill="var(--c0)"/><polygon points="25,30 95,30 82,48 38,48" fill="var(--c0)" opacity=".7"/><polygon points="38,52 82,52 72,68 48,68" fill="var(--c0)" opacity=".45"/><path d="M130,60 A40,40 0 0 1 210,60" fill="none" stroke="var(--grey)" stroke-width="10"/><path d="M130,60 A40,40 0 0 1 185,24" fill="none" stroke="var(--c2)" stroke-width="10"/></svg>
+<p>CRM воронкаси, жамланма жадвал (pivot ҳисоботда бор), режа бажарилиши.</p></div>
+</div>
+
+<h2 id="s6">6. Ясаш асбоблари (экранлар)</h2>
+<h3>6.1. Каталог</h3>
+<p>«Аналитика» бўлими: папкалар, муаллиф, ўзгартириш санаси, қидирув, «Создать»: манба / парча / дашборд. Ҳар
+объектда «нусха олиш», «ичида ишлатилади» (қайси дашбордларда) ва «конфигурацияга нашр» (админ).</p>
+<h3>6.2. Манба муҳаррири</h3>
+<svg viewBox="0 0 1040 200" role="img" aria-label="Манба муҳаррири">
+<rect class="box" x="10" y="10" width="1020" height="180" rx="8"/>
+<rect class="boxa" x="25" y="25" width="250" height="150" rx="6"/>
+<text x="40" y="50" font-weight="600">Тур</text>
+<text x="40" y="78">◉ IRMOQ сўрови</text><text x="40" y="104">○ 1С: buh / Document_...</text><text x="40" y="130">○ Excel файл</text><text x="40" y="156">○ ташқи хизмат</text>
+<rect class="box" x="290" y="25" width="430" height="150" rx="6"/>
+<text x="305" y="50" font-weight="600">Сўров (Monaco, автотўлдириш) ёки 1С объекти ва майдонлар</text>
+<text x="305" y="80" font-family="Consolas, monospace" font-size="13">SELECT s.item, s.item.group AS grp, s.amount_balance</text>
+<text x="305" y="102" font-family="Consolas, monospace" font-size="13">FROM Register.Batches.Balance(&amp;PeriodEnd) AS s</text>
+<text x="305" y="140" class="m" font-size="13">Янгилаш: жонли | ҳар соат | ҳар кун 06:00</text>
+<rect class="box" x="735" y="25" width="280" height="150" rx="6"/>
+<text x="750" y="50" font-weight="600">Олдиндан кўриш</text>
+<text x="750" y="78" font-size="13">item | grp | amount_balance</text>
+<text x="750" y="100" font-size="13" class="m">Товар 1 | A | 2 721 356</text>
+<text x="750" y="122" font-size="13" class="m">Товар 3 | B | 220 000</text>
+<text x="750" y="156" font-size="12" class="m">200 қатор кўрсатилди · 0,08 с</text>
+</svg>
+<h3>6.3. Парча муҳаррири</h3>
+<svg viewBox="0 0 1040 240" role="img" aria-label="Парча муҳаррири">
+<rect class="box" x="10" y="10" width="1020" height="220" rx="8"/>
+<rect class="boxa" x="25" y="25" width="200" height="190" rx="6"/>
+<text x="40" y="50" font-weight="600">Майдонлар</text>
+<text x="40" y="78">≡ item</text><text x="40" y="102">≡ grp</text><text x="40" y="126">≡ amount_balance</text><text x="40" y="150">≡ revenue</text><text x="40" y="180" class="m" font-size="12">судраб ташланади →</text>
+<rect class="box" x="240" y="25" width="260" height="190" rx="6"/>
+<text x="255" y="50" font-weight="600">Тур: Комбинация</text>
+<text x="255" y="78">X (ўлчов): <tspan font-weight="600">month</tspan></text>
+<text x="255" y="104">Устун: amount_balance (сум)</text>
+<text x="255" y="130">Чизиқ: ROA % (ўнг ўқ)</text>
+<text x="255" y="156">Формат: минг, 1 хона</text>
+<text x="255" y="182">Ранг: good = up</text>
+<rect class="box" x="515" y="25" width="500" height="190" rx="6"/>
+<g fill="var(--grey)"><rect x="545" y="90" width="34" height="105"/><rect x="595" y="92" width="34" height="103"/><rect x="645" y="96" width="34" height="99"/><rect x="695" y="100" width="34" height="95"/><rect x="745" y="104" width="34" height="91"/><rect x="795" y="104" width="34" height="91"/><rect x="845" y="106" width="34" height="89"/><rect x="895" y="108" width="34" height="87"/><rect x="945" y="110" width="34" height="85"/></g>
+<polyline points="562,140 612,160 662,135 712,120 762,160 812,145 862,150 912,165 962,60" fill="none" stroke="var(--fg)" stroke-width="2.5"/>
+<text x="530" y="48" font-weight="600">Олдиндан кўриш (ҳақиқий маълумот)</text>
+</svg>
+<h3>6.4. Дашборд муҳаррири</h3>
+<svg viewBox="0 0 1040 260" role="img" aria-label="Дашборд муҳаррири">
+<rect class="box" x="10" y="10" width="1020" height="240" rx="8"/>
+<text x="25" y="36" font-weight="600">Таҳрирлаш режими ✎</text><text x="220" y="36" class="m" font-size="13">Давр: шу ой ▾ · Контрагент: ҳамма ▾ · ↶ ↷ · Сақлаш</text>
+<g><rect class="boxa" x="25" y="50" width="235" height="60" rx="5"/><rect class="boxa" x="270" y="50" width="235" height="60" rx="5"/><rect class="boxa" x="515" y="50" width="235" height="60" rx="5"/><rect class="boxa" x="760" y="50" width="255" height="60" rx="5"/>
+<text x="40" y="85">KPI · 1×1</text><text x="285" y="85">KPI · 1×1</text><text x="530" y="85">KPI · 1×1</text><text x="775" y="85">KPI · 1×1</text></g>
+<rect class="box" x="25" y="120" width="330" height="120" rx="5"/><text x="40" y="150">Донат · 2×2</text>
+<rect class="box" x="365" y="120" width="380" height="120" rx="5"/><text x="380" y="150">Комбинация · 2×2</text>
+<rect class="box" x="755" y="120" width="260" height="120" rx="5" stroke-dasharray="6 4"/><text x="885" y="185" text-anchor="middle" class="m">+ парча қўшиш</text>
+</svg>
+<ul class="tight">
+<li>12 устунли тўр, судраб жойлаштириш ва ўлчамни ўзгартириш, мобилда бир устун.</li>
+<li>Умумий фильтрлар: давр (0.30'да бор), маълумотнома (контрагент, омбор), ҳамма парчаларга <code>&amp;Параметр</code> бўлиб тушади.</li>
+<li>Ичкарига кириш: парча → ҳисобот → журнал/ҳужжат (0.30'да бор).</li>
+<li>Кўриш режими: тўлиқ экран, слайд-шоу, PDF/PNG, авто-янгилаш, «маълумот ҳолати: 09:46» (нусха вақти).</li>
+</ul>
+
+<h2 id="s7">7. Янги командалар</h2>
+<p>IRMOQ одатидагидек: конфигурацияда YAML калити, скриптда функция, API ва экран. Номлар таклиф, қурилишда мавжуд
+номларга мослаштирилади.</p>
+
+<h3>7.1. YAML (конфигурация ва базадаги объект бир хил)</h3>
+<div class="f">kind: dataset                      # 1. Манба
+name: StockValue
+folder: "Товар захиралари"
+source: query                      # query | onec | excel | http
+query: |
+  SELECT b.item, b.item.group AS grp, b.amount_balance AS amount
+  FROM Register.Batches.Balance(&amp;PeriodEnd) AS b
+refresh: live                      # live | "0 6 * * *" (нусха, жадвал бўйича)
+
+kind: dataset
+name: UnfIncome
+source: onec                       # 1С УНФ'дан нусха
+onec: {source: unf, object: AccumulationRegister_..., select: [Period, Сумма, Статья_Key], filter: "..."}
+refresh: "0 * * * *"
+keep: 13 months                    # эски нусхалар тозаланади
+
+kind: chart                        # 2. Парча (алоҳида объект, қайта ишлатилади)
+name: StockByABC
+dataset: StockValue
+type: donut                        # kpi | bar | line | area | combo | donut | table | pivot | funnel | gauge | progress
+dimension: grp
+measures: [{field: amount, agg: sum, format: thousands}]
+labels: true
+
+kind: dashboard                    # 3. Дашборд (мавжуд kind кенгаяди)
+name: StockEfficiency
+layout: {columns: 12}
+filters:
+  - {name: period, type: period, default: this_month}
+  - {name: warehouse, ref: Catalog.Warehouses}
+widgets:
+  - {chart: StockByABC, x: 0, y: 1, w: 4, h: 2}
+  - {chart: CurrentStock, x: 0, y: 0, w: 2, h: 1}</div>
+
+<h3>7.2. Сўров тили ва скрипт</h3>
+<div class="tbl"><table>
+<tr><th>Команда</th><th>Нима учун</th></tr>
+<tr><td><code>FROM Dataset.UnfIncome AS d</code></td><td>нусха олинган манба сўровда жадвал каби: IRMOQ маълумоти билан JOIN, ойна функциялари, TOTALS</td></tr>
+<tr><td><code>dataset.put("UnfIncome", rows)</code></td><td>ишловда манбани тўлдириш (1С'дан <code>onec.list</code> ёки <code>http.call</code> орқали, ўзгартириб)</td></tr>
+<tr><td><code>dataset.refresh("UnfIncome")</code></td><td>скриптдан ёки реглемент ишидан янгилаш</td></tr>
+<tr><td><code>print.dashboard_pdf("StockEfficiency", {period: ...})</code></td><td>Telegram'га ҳафталик ҳисобот (буюртма 11 билан бирга)</td></tr>
+</table></div>
+
+<h3>7.3. API</h3>
+<div class="f">GET/POST/PUT/DELETE /api/v1/bi/{datasets|charts|dashboards}[/{id}]   базадаги объектлар (муаллиф, папка, улашиш)
+POST /api/v1/bi/datasets/{id}/refresh                               нусхани янгилаш (фон иши)
+GET  /api/v1/bi/datasets/{id}/rows?limit=&amp;offset=                     олдиндан кўриш
+POST /api/v1/bi/charts/preview  {spec, filters}                      сақламасдан чизиш учун маълумот
+GET  /api/v1/bi/charts/{id}/data?period=...                          парча маълумоти (сервер ҳисоблайди)
+POST /api/v1/bi/dashboards/{id}/publish                              конфигурацияга YAML (админ)
+GET  /api/v1/bi/dashboards/{id}/export.pdf | .png                    PDF ва расм
+GET  /api/v1/bi/usage/{kind}/{name}                                  қайси дашбордда ишлатилади</div>
+
+<h3>7.4. Ҳуқуқ ва CLI</h3>
+<div class="f">roles/analyst.yaml
+permissions:
+  system: [bi_author]              # манба, парча, дашборд ясаш (ўзиники)
+  datasets: {"*": [read]}          # манбалардан фойдаланиш
+  dashboards: {"*": [run]}
+
+irmoq bi export &lt;папка&gt;            # базадаги объектларни YAML'га (Git учун)
+irmoq bi import &lt;папка&gt;
+irmoq bi refresh &lt;dataset&gt;</div>
+
+<h2 id="s8">8. Мисол: «Товар захиралари самарадорлиги» IRMOQ'да</h2>
+<p>Савдо конфигурациясида FIFO партиялари (<code>Batches</code>), ялпи фойда (<code>GrossProfit</code>) ва сотув бор.
+Скриншотдаги кўрсаткичлар қуйидагича ҳисобланади:</p>
+<div class="tbl"><table>
+<tr><th>Кўрсаткич</th><th>Ҳисоб</th><th>IRMOQ'да</th></tr>
+<tr><td>Текущий ТЗ</td><td>давр охиридаги партиялар таннархи</td><td><code>Register.Batches.Balance(&amp;PeriodEnd)</code>, <code>SUM(amount)</code></td></tr>
+<tr><td>Неликвид ТЗ, доля</td><td>N кун сотилмаган товар қолдиғи / жами</td><td>сўровда охирги сотув санаси (<code>MAX</code>) билан, улуш - ойна функцияси <code>SUM(...) OVER ()</code></td></tr>
+<tr><td>Средний ТЗ</td><td>давр бошидаги ва ойлик қолдиқлар ўртачаси</td><td><code>BalanceAndTurnover(..., month)</code>, <code>AVG</code></td></tr>
+<tr><td>ROA ТЗ, оборачиваемость</td><td>ялпи фойда / ўртача захира; ўртача захира / кунлик таннарх</td><td>парча формуласи, аниқ decimal</td></tr>
+<tr><td>ABC категорияси</td><td>тушум бўйича йиғма улуш 80/95%</td><td><code>SUM(revenue) OVER (ORDER BY revenue DESC) / SUM(revenue) OVER ()</code> (0.30)</td></tr>
+<tr><td>Динамика ва рентабельность</td><td>ойлар бўйича захира (устун) + ROA (чизиқ)</td><td><code>series</code>, <code>axis: right</code> (0.30), нуқта ёзуви янги</td></tr>
+</table></div>
+<p>«Доходы и расходы» учун 1С УНФ'дан нусха манба (<code>source: onec</code>) ва режа Excel'дан (<code>source: excel</code>)
+олинади. План-факт жадвал бу иккаласининг сўровдаги JOIN'и. 1С объекти номлари УНФ базасининг <code>$metadata</code>
+ҳужжатидан аниқланади: мавжуд <code>onec</code> сервиси уни кўрсатади.</p>
+
+<h2 id="s9">9. Босқичлар</h2>
+<p>Дашборд тизими секин-аста ривожланади. Ҳар босқич ўзи ишлатса бўладиган натижа беради:</p>
+<div class="tbl"><table>
+<tr><th>Босқич</th><th>Нима</th><th>Натижа</th></tr>
+<tr><td>0.30 <span class="tag t-ok">қилинди</span></td><td>давр, KPI, тренд, drill, кўп қаторли диаграмма, ойна функциялари</td><td>конфигурацияда ёзилган «Анализ бизнеса» дашборди</td></tr>
+<tr><td>BI-1</td><td><code>kind: dataset</code>: сўров, 1С, Excel; нусха ва жадвал; <code>Dataset.X</code> сўров тилида</td><td>1С маълумоти IRMOQ ҳисоботида</td></tr>
+<tr><td>BI-2</td><td><code>kind: chart</code> алоҳида, парча муҳаррири, янги турлар (донат, план-факт, data bars, нуқта ёзуви, воронка)</td><td>кўрсаткич бир марта ясалади</td></tr>
+<tr><td>BI-3</td><td>дашборд муҳаррири: тўр, судраш, фильтрлар, каталог, папка; базада сақлаш; конфигурацияга нашр</td><td>таҳлилчи дастурчисиз ясайди</td></tr>
+<tr><td>BI-4</td><td>PDF/PNG, слайд-шоу, режа бўйича Telegram (буюртма 11), улашиш</td><td>раҳбарга ҳар душанба</td></tr>
+</table></div>
+<p>0.31 режасидаги 13-буюртма (виджет жойлашуви) BI-3 билан бирлашади, 11-буюртма BI-4 билан.</p>
+
+<h2 id="s10">10. Қарор керак бўлган саволлар</h2>
+<div class="card warnbox">
+<ol class="tight">
+<li><b>Ким ясайди?</b> Таклиф: <code>system: [bi_author]</code> роли бор ҳар қандай фойдаланувчи. Бошқаси: фақат админ.</li>
+<li><b>Қаерда сақланади?</b> Таклиф: базада (B64 қатлами каби), конфигурацияга нашр қилиш имкони билан.</li>
+<li><b>1С маълумоти:</b> нусха (тез, 1С'ни юкламайди, вақт белгиси билан) ёки жонли (ҳар очишда OData). Таклиф: одатда нусха.</li>
+<li><b>Биринчи босқич:</b> BI-1 (манбалар, 1С'дан) ёки BI-3 (экранда дашборд ясаш). Таклиф: BI-1, чунки 1С УНФ мижозлари учун асосий фойда шу.</li>
+<li><b>«Кўрсаткич» маълумот бўладими?</b> 1С каби фойдаланувчи формуласи билан кўрсаткич (dataset + формула) - BI-2 шу саволга жавоб.</li>
+</ol>
+</div>
+<h2 id="s11">11. Асос ҳар қандай дашбордга етадими</h2>
+<div class="card key">
+<b>Жавоб:</b> ҳа, агар учта нарса бошиданоқ асосга киритилса. Учала тизим (1С:Аналитика, Power BI, таклиф қилинган IRMOQ)
+бир хил тузилган: <b>маълумот → диаграмма → дашборд</b>. Power BI'ни кучли қиладиган нарса диаграммалар сони эмас,
+улар орасидаги учта қатлам:
+<ol class="tight">
+<li><b>Маъно модели (семантик қатлам):</b> манбалар орасидаги боғланишлар ва номли ўлчовлар (Power BI'да DAX ўлчовлари).
+Ўлчов бир марта ёзилади ва ҳар диаграммада жорий фильтрга қараб ўзи ҳисобланади.</li>
+<li><b>Диаграмма = «ўлчовлар × кўрсаткичлар × фильтрлар».</b> Диаграмма ўзи SQL ёзмайди, уни сервер тузади. Шунда янги
+диаграмма тури фақат «чизувчи» бўлади: маълумот олиш қисми бир хил қолади.</li>
+<li><b>Ягона фильтр контексти:</b> слайсер, давр, бир диаграммани босганда бошқалари фильтрланиши (cross-filter),
+ичкарига кириш. Ҳамма диаграмма битта фильтр тилини тушунади.</li>
+</ol>
+Бу учтаси бўлмаса, ҳар янги дашборд тури янги код талаб қилади. Бўлса, «исталган тур» асосан янги чизувчи қўшиш билан
+чекланади.
+</div>
+
+<h3>11.1. Учта тизим бир хил тузилган</h3>
+<svg viewBox="0 0 1040 250" role="img" aria-label="Уч тизим қатламлари">
+<defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+<text x="10" y="30" font-weight="600">Power BI</text>
+<text x="10" y="100" font-weight="600">1С:Аналитика</text>
+<text x="10" y="170" font-weight="600">IRMOQ (таклиф)</text>
+<g font-size="13">
+<rect class="box" x="160" y="10" width="190" height="36" rx="5"/><text x="255" y="33" text-anchor="middle">Power Query (юклаш)</text>
+<rect class="boxa" x="380" y="10" width="190" height="36" rx="5"/><text x="475" y="33" text-anchor="middle">семантик модель + DAX</text>
+<rect class="box" x="600" y="10" width="190" height="36" rx="5"/><text x="695" y="33" text-anchor="middle">visual</text>
+<rect class="box" x="820" y="10" width="200" height="36" rx="5"/><text x="920" y="33" text-anchor="middle">report / dashboard</text>
+<rect class="box" x="160" y="80" width="190" height="36" rx="5"/><text x="255" y="103" text-anchor="middle">1С базаси (тўғридан)</text>
+<rect class="boxa" x="380" y="80" width="190" height="36" rx="5"/><text x="475" y="103" text-anchor="middle">манба (пользовательский)</text>
+<rect class="box" x="600" y="80" width="190" height="36" rx="5"/><text x="695" y="103" text-anchor="middle">диаграмма</text>
+<rect class="box" x="820" y="80" width="200" height="36" rx="5"/><text x="920" y="103" text-anchor="middle">дашборд</text>
+<rect class="box" x="160" y="150" width="190" height="36" rx="5"/><text x="255" y="173" text-anchor="middle">IRMOQ, 1С OData, Excel</text>
+<rect class="boxa" x="380" y="150" width="190" height="36" rx="5"/><text x="475" y="173" text-anchor="middle">dataset + measures</text>
+<rect class="box" x="600" y="150" width="190" height="36" rx="5"/><text x="695" y="173" text-anchor="middle">chart (спецификация)</text>
+<rect class="box" x="820" y="150" width="200" height="36" rx="5"/><text x="920" y="173" text-anchor="middle">dashboard + filters</text>
+</g>
+<g stroke="var(--muted)" stroke-width="1.6" fill="none" marker-end="url(#ah2)">
+<path d="M352,28 L376,28"/><path d="M572,28 L596,28"/><path d="M792,28 L816,28"/>
+<path d="M352,98 L376,98"/><path d="M572,98 L596,98"/><path d="M792,98 L816,98"/>
+<path d="M352,168 L376,168"/><path d="M572,168 L596,168"/><path d="M792,168 L816,168"/>
+</g>
+<text x="475" y="225" text-anchor="middle" class="m" font-size="13">ажратилган қатлам: шу ерда «бир марта ёзилади, ҳамма жойда ишлатилади»</text>
+</svg>
+
+<h3>11.2. Имкониятлар бўйича солиштириш</h3>
+<p class="muted small">1С:Аналитика устуни фақат топилган манбалар бўйича: 1С ИТС'даги «1С:Аналитика. BI-система в 1С:Предприятии 8»
+китобининг мундарижаси ва Infostart мақолалари. Аниқланмаганлари «?» билан. Power BI - Microsoft Learn ҳужжатлари бўйича.</p>
+<div class="tbl"><table>
+<tr><th>Имконият</th><th>Power BI</th><th>1С:Аналитика</th><th>IRMOQ 0.30</th><th>IRMOQ таклифи</th></tr>
+<tr><td>Маълумотни юклаш ва тозалаш</td><td>Power Query (M), кўп коннектор</td><td>1С базаси тўғридан, пользовательский манбада бирлаштириш</td><td>сўров тили, 1С OData, Excel импорт, http</td><td>BI-1: <code>kind: dataset</code>, нусха ва жадвал</td></tr>
+<tr><td>Манбалар орасида боғланиш (модель)</td><td>юлдуз схема, муносабатлар</td><td>?</td><td>сўровда JOIN, ҳавола бўйича ўтиш</td><td><b>янги:</b> <code>relations:</code> датасетда</td></tr>
+<tr><td>Номли ўлчовлар</td><td>DAX: CALCULATE, вақт функциялари (YTD, ўтган йил)</td><td>?</td><td>ҳисоботда <code>calculated</code>, ойна функциялари</td><td><b>янги:</b> <code>measures:</code> + YTD, PREV_YEAR, SHARE, RUNNING</td></tr>
+<tr><td>Диаграмма турлари</td><td>30+ стандарт, KPI, матрица, декомпозиция дарахти, AI визуаллар, custom visuals</td><td>устун, чизиқ, донат, карта, воронка, прогресс, спидометр, радар, дарахт (1.71)</td><td>KPI, тренд, bar/line/area/pie, кўп қатор, pivot</td><td>BI-2: донат, план-факт, data bars, воронка, спидометр, treemap; кейин карта</td></tr>
+<tr><td>Ўзаро фильтр (cross-filter)</td><td>бор</td><td>дашбордлар орасида фильтр узатиш (1.71)</td><td>давр ва drill</td><td><b>янги:</b> ягона фильтр контексти</td></tr>
+<tr><td>Слайсерлар, умумий фильтр</td><td>бор, синхрон</td><td>?</td><td>дашборд даври</td><td>BI-3: <code>filters:</code> (давр, маълумотнома)</td></tr>
+<tr><td>Drill-down / drill-through</td><td>бор</td><td>дашбордлар орасида ҳавола</td><td>бор (ҳисобот, журнал)</td><td>иерархия бўйича пастга тушиш</td></tr>
+<tr><td>Шартли ранг</td><td>бор</td><td>условное оформление</td><td><code>format:</code>, <code>good</code>, <code>warn_at</code></td><td>фон, data bars, белгилар</td></tr>
+<tr><td>Қатор чеклови (RLS)</td><td>DAX қоидалари, USERPRINCIPALNAME</td><td>1С базасининг ҳуқуқлари мерос</td><td><code>row_access</code> (роль)</td><td><code>row_access</code> датасетга ҳам</td></tr>
+<tr><td>Катта ҳажм</td><td>Import (устунли хотира), DirectQuery, инкрементал янгилаш</td><td>?</td><td>SQLite/PostgreSQL, жамланмалар</td><td>нусхада давр бўйича инкрементал янгилаш, агрегат кеш; устунли база - кейин, ташқи</td></tr>
+<tr><td>Обуна ва огоҳлантириш</td><td>email обуна, маълумот огоҳлантириши</td><td>?</td><td>Telegram, outbox, рассылка</td><td>BI-4: Telegram'га PDF, KPI чегарадан ошса хабар</td></tr>
+<tr><td>Табиий тилда сўраш</td><td>Q&amp;A, Copilot</td><td>?</td><td>СИ ёрдамчи (<code>run_query</code>, тасдиқли амаллар)</td><td>СИ диаграмма ва дашборд қораламасини ясайди, сиз тасдиқлайсиз</td></tr>
+<tr><td>Мобил кўриниш</td><td>алоҳида мобил макет</td><td>?</td><td>мослашувчан тўр</td><td>BI-3: 12 устун → 1 устун</td></tr>
+<tr><td>Ташқи диаграмма (plugin)</td><td>custom visuals SDK</td><td>?</td><td>йўқ</td><td>кейин: <code>visuals/*.js</code>, ажратилган iframe'да</td></tr>
+</table></div>
+
+<h3>11.3. Бошиданоқ қабул қилиниши керак бўлган қарорлар</h3>
+<p>Буларни кейин ўзгартириш қиммат, шунинг учун BI-1 дан олдин белгиланади:</p>
+<div class="tbl"><table>
+<tr><th>Қарор</th><th>Нима учун</th><th>IRMOQ'да қандай</th></tr>
+<tr><td><b>Диаграмма - спецификация, SQL эмас</b></td><td>Фильтр, drill, cross-filter, экспорт, СИ ҳамма диаграммага бир хил қўлланади</td><td><code>{dataset, dimensions, measures, filters, sort, limit}</code> → сервер сўров тилига ўгиради (мавжуд <code>query.Prepare</code>)</td></tr>
+<tr><td><b>Ўлчов бир жойда</b></td><td>«Маржа %» ҳамма дашбордда бир хил чиқиши</td><td>датасетдаги <code>measures:</code>, сўров тилида ифода; вақт функциялари сервер томонда</td></tr>
+<tr><td><b>Ягона фильтр тили</b></td><td>Давр, маълумотнома, бошқа диаграммадан келган танлов</td><td><code>{field: op value}</code> рўйхати; ҳар диаграмма уни ўз датасети майдонларига боғлайди (<code>relations</code>)</td></tr>
+<tr><td><b>Нусха жадвал сифатида</b></td><td>1С ва Excel маълумоти IRMOQ билан бирга сўралади</td><td><code>Dataset.X</code> сўров тилида; нусха вақти ҳар жавобда</td></tr>
+<tr><td><b>Аниқлик ва хавфсизлик</b></td><td>Пул float бўлмаслиги, бегона маълумот кўринмаслиги</td><td>decimal серверда; RLS датасетга; фақат ўқиш</td></tr>
+<tr><td><b>Чизувчи алоҳида</b></td><td>Янги тур қўшиш маълумот кодига тегмасин</td><td>UI'да чизувчилар рўйхати: <code>renderers[type](data, spec)</code></td></tr>
+</table></div>
+
+<h3>11.4. Маъно модели учун қўшимча командалар</h3>
+<div class="f">kind: dataset
+name: Sales
+source: query
+query: |
+  SELECT r.doc_id.date AS date, r.doc_id.customer AS customer, r.item, r.quantity, r.quantity * r.price AS revenue
+  FROM Document.Sale.rows AS r
+relations:                                # маъно модели: бошқа датасет ёки маълумотнома
+  - {field: item, to: Catalog.Items}
+  - {field: customer, to: Catalog.Counterparties}
+date_field: date                          # вақт функциялари учун асосий сана
+measures:
+  revenue:      {expr: "SUM(revenue)", format: money}
+  margin_pct:   {expr: "SUM(margin) / SUM(revenue) * 100", scale: 1}
+  revenue_ytd:  {expr: "YTD(SUM(revenue))"}
+  revenue_py:   {expr: "PREV_YEAR(SUM(revenue))"}
+  share:        {expr: "SHARE(SUM(revenue))"}      # жамига нисбатан улуш
+
+kind: chart
+name: RevenueByMonth
+dataset: Sales
+type: combo
+dimensions: [date:month]                  # иерархия: year > quarter > month (drill-down)
+measures: [revenue, {measure: margin_pct, axis: right, labels: true}]
+interactions: {cross_filter: true}        # бошқа диаграммаларни фильтрлайди
+
+kind: dashboard
+name: Director
+filters: [{name: period, type: period}, {field: customer}]
+alerts:
+  - {chart: RevenueByMonth, measure: margin_pct, when: {lt: 20}, notify: "telegram:staff:director"}</div>
+<div class="tbl"><table>
+<tr><th>API</th><th>Нима учун</th></tr>
+<tr><td><code>POST /api/v1/bi/query {dataset, dimensions, measures, filters}</code></td><td>ягона маълумот эндпоинти: ҳамма диаграмма, СИ, экспорт шундан олади</td></tr>
+<tr><td><code>GET /api/v1/bi/datasets/{id}/model</code></td><td>майдонлар, ўлчовлар, боғланишлар (муҳаррир ва СИ учун)</td></tr>
+<tr><td>СИ асбоби <code>create_chart</code></td><td>«ойлик тушум ва маржа» дейилса, СИ спецификация ясайди ва тасдиққа қўяди (0.29'даги тасдиқ тартиби)</td></tr>
+</table></div>
+
+<h3>11.5. Чегаралар (очиқ айтилиши керак)</h3>
+<ul class="tight">
+<li><b>Жуда катта ҳажм</b> (юз миллионлаб қатор): Power BI устунли хотирада сақлайди. IRMOQ'да бунинг ўрнига
+жамланма ва агрегат кеш ишлатилади. Бундан катта ҳажмга ташқи устунли база керак бўлади. Платформа «соф Go, CGO'сиз»
+бўлгани учун бундай база фақат алоҳида сервер сифатида уланади.</li>
+<li><b>Карталар:</b> ҳудуд чегаралари (геомаълумот) алоҳида файл сифатида керак.</li>
+<li><b>Ташқи диаграммалар</b> бозори (Power BI AppSource каби): plugin API ва ажратилган iframe'дан кейин.</li>
+<li><b>Real-time оқим</b> (секундлик): ҳозирги жонли янгилаш (SSE) ва авто-янгилаш етарли. Секундлик оқим кўзда тутилмаган.</li>
+</ul>
+
+<h3>11.6. Босқичлар тартиби (янгиланган)</h3>
+<div class="tbl"><table>
+<tr><th>Босқич</th><th>Нима</th></tr>
+<tr><td><b>BI-0 (янги)</b></td><td>Ядро: диаграмма спецификацияси → сервер сўрови (<code>/bi/query</code>), ўлчовлар ва вақт функциялари, фильтр тили. Мавжуд KPI ва тренд виджетлари шу ядрога ўтказилади.</td></tr>
+<tr><td>BI-1</td><td>Датасетлар: 1С, Excel, нусха, <code>Dataset.X</code>, <code>relations</code>, RLS</td></tr>
+<tr><td>BI-2</td><td>Чизувчилар: донат, план-факт, data bars, воронка, спидометр, treemap; иерархия бўйича пастга тушиш</td></tr>
+<tr><td>BI-3</td><td>Муҳаррирлар ва каталог, cross-filter, слайсерлар, мобил макет</td></tr>
+<tr><td>BI-4</td><td>PDF/PNG, обуна ва огоҳлантириш (Telegram), СИ <code>create_chart</code></td></tr>
+<tr><td>BI-5</td><td>Plugin диаграммалар, карталар, ташқи устунли база</td></tr>
+</table></div>
+<p><b>Хулоса:</b> BI-0 ҳақиқий асос. У бўлса, кейинги босқичлар бир-бирига боғлиқ бўлмай, эҳтиёжга қараб тез ёки секин
+қўшилаверади. Буни сиз «Дашборд тизими давомли ривожланади» деганда назарда тутгансиз.</p>
+
+<p class="muted small">Манбалар: фойдаланувчи юборган 1С:Аналитика скриншотлари (5 та); IRMOQ коди (0.30, p12 шохчаси);
+<a href="https://its.1c.ru/db/pubanaliticabisystem2/content/3/hdoc">1С ИТС: «1С:Аналитика. BI-система в 1С:Предприятии 8» (2-е изд.)</a>;
+<a href="https://infostart.ru/pm/2056859/">Infostart: 1С:Аналитика</a>;
+<a href="https://infostart.ru/1c/articles/1603689/">Infostart: «1С:Аналитика» и «Финансист»</a>;
+<a href="https://learn.microsoft.com/en-us/power-bi/visuals/power-bi-visualizations-overview">Microsoft Learn: Power BI visualizations overview</a>;
+<a href="https://learn.microsoft.com/en-us/power-bi/visuals/power-bi-visualization-types-for-reports-and-q-and-a">Microsoft Learn: visualization types</a>;
+<a href="https://learn.microsoft.com/power-bi/guidance/rls-guidance">Microsoft Learn: RLS guidance</a>;
+<a href="https://learn.microsoft.com/en-us/training/modules/perform-analytics-power-bi/9-use-specialized-visuals">Microsoft Learn: specialized visuals</a>.
+Манбаларда тасдиқланмаган 1С:Аналитика имкониятлари «?» билан белгиланган.</p>
+</div>
+</body>
+</html>
