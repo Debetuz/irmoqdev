@@ -242,8 +242,10 @@ func checkCharts(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	for _, name := range sortedKeys(reg.Charts) {
 		checkChart(el.withFile(fileOf["Chart."+name]), reg, reg.Charts[name])
 	}
-	// Dashbord vidjetlari: chart havolasi.
+	// Dashbord vidjetlari: chart havolasi; slayserlar (BI-3).
+	chartOf := func(n string) *ChartDef { return reg.Charts[n] }
 	for _, dn := range sortedKeys(reg.Dashboards) {
+		checkDashFilters(el.withFile(fileOf["Dashboard."+dn]), reg, reg.Dashboards[dn], chartOf)
 		for i, w := range reg.Dashboards[dn].Widgets {
 			if w.Chart == "" {
 				continue

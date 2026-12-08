@@ -20,6 +20,9 @@ type DashboardDef struct {
 	Refresh int
 	// Period — dashbord davri (0.30, analysis.go): nil - davr tanlovi yo'q.
 	Period *DashboardPeriod
+	// BI-3 (dashboard_bi3.go): katalog papkasi va slayserlar (dataset ustuni böyiça umumiy filtr).
+	Folder  string
+	Filters []DashFilter
 }
 
 // DashboardWidget — bitta vidjet.
@@ -48,6 +51,8 @@ type DashboardWidget struct {
 	ChartType  string
 	// Chart — BI-2: alohida diagramma (kind: chart); vidjet faqat uni joylaydi.
 	Chart string
+	// Layout — BI-3: 12 ustunli to'rdagi joyi (nil - avtomatik joylaşuv).
+	Layout *WidgetLayout
 }
 
 // DashboardAction — tugma: `open: Document.Sale` (yangi hujjat formasi), `Report.X`, `Catalog.X`,
@@ -77,6 +82,8 @@ type rawDashboard struct {
 	Widgets  []rawDashWidget   `yaml:"widgets"`
 	Refresh  int               `yaml:"refresh"`
 	Params   []rawDashParam    `yaml:"params"`
+	Folder   string            `yaml:"folder"`
+	Filters  []rawDashFilter   `yaml:"filters"`
 }
 
 type rawDashWidget struct {
@@ -95,6 +102,7 @@ type rawDashWidget struct {
 	Measures   []string          `yaml:"measures"`
 	ChartType  string            `yaml:"chart_type"`
 	Chart      string            `yaml:"chart"`
+	Layout     *WidgetLayout     `yaml:"layout"`
 }
 
 func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
@@ -109,6 +117,8 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 		el.addf("widgets", "Dashboard.%s: kamida bitta vidjet bo'lishi kerak", rd.Name)
 	}
 	d.Period = parseDashParams(el, rd.Name, rd.Params)
+	d.Folder = strings.TrimSpace(rd.Folder)
+	d.Filters = parseDashFilters(el, rd.Name, rd.Filters)
 	for i, w := range rd.Widgets {
 		p := fmt.Sprintf("widgets[%d]", i)
 		if w.Chart != "" {
@@ -217,6 +227,7 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 		}
 		d.Widgets = append(d.Widgets, dw)
 	}
+	parseWidgetLayouts(el, d, rd.Widgets)
 	return d
 }
 

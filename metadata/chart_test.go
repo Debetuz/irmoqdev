@@ -112,3 +112,53 @@ func TestChart_Validation(t *testing.T) {
 		}
 	}
 }
+
+// BI-3: slayserlar, to'r joylaşuvi, bazadagi dashbord spetsifikatsiyasi, bi_author ruxsati.
+func TestDashboardBI3(t *testing.T) {
+	charts := map[string]string{"bi_charts/k.yaml": "kind: chart\nname: K\ndataset: S\ntype: bar\ndimensions: [client]\nmeasures: [revenue]\n",
+		"roles/a.yaml": "kind: role\nname: A\npermissions:\n  system: [bi_author]\n  datasets: {S: [read]}\n"}
+	dash := func(body string) map[string]string {
+		m := map[string]string{"dashboards/d.yaml": "kind: dashboard\nname: D\n" + body}
+		for k, v := range charts {
+			m[k] = v
+		}
+		return m
+	}
+	reg, err := LoadFS(dsFS(chartDS, dash("folder: Savdo\nfilters: [{field: region, synonyms: {ru: Регион}}]\nwidgets:\n  - {chart: K, layout: {x: 0, y: 0, w: 6, h: 4}}\n  - {dataset: S, view: kpi, value: revenue, layout: {x: 6, y: 0, w: 6, h: 2}}\n")), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := reg.Dashboards["D"]
+	if d.Folder != "Savdo" || len(d.Filters) != 1 || d.Filters[0].Synonyms.Get("ru") != "Регион" || d.Widgets[0].Layout.W != 6 || d.Widgets[1].Layout.X != 6 {
+		t.Fatalf("dashbord: %+v", d)
+	}
+	for body, want := range map[string]string{
+		"filters: [{field: nope}]\nwidgets:\n  - {chart: K}\n":                         "\"nope\" ustuni birorta vidjet",
+		"filters: [{field: amount}]\nwidgets:\n  - {chart: K}\n":                       "slayserda yo'q",
+		"filters: [{field: region}, {field: region}]\nwidgets:\n  - {chart: K}\n":      "takrorlangan",
+		"widgets:\n  - {chart: K, layout: {x: 8, y: 0, w: 6, h: 2}}\n":                 "x+w <= 12",
+		"widgets:\n  - {chart: K, layout: {x: 0, y: 0, w: 6, h: 2}}\n  - {chart: K}\n": "hammasida",
+	} {
+		if _, err := LoadFS(dsFS(chartDS, dash(body)), "."); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q kutilgan, olingan: %v", want, err)
+		}
+	}
+	// Bazadagi spetsifikatsiya: JSON, diagramma sxemadan yoki bazadan (chartOf).
+	db := &ChartDef{Name: "Db", Dataset: "S", Type: "pie"}
+	chartOf := func(n string) *ChartDef {
+		if n == "Db" {
+			return db
+		}
+		return reg.Charts[n]
+	}
+	sd, err := ParseDashboardSpec(reg, []byte(`{"name": "My", "filters": [{"field": "client"}], "widgets": [{"chart": "K"}, {"chart": "Db", "title": "X"}]}`), chartOf)
+	if err != nil || len(sd.Widgets) != 2 || sd.Widgets[1].Chart != "Db" {
+		t.Fatalf("spec: %v %+v", err, sd)
+	}
+	if _, err := ParseDashboardSpec(reg, []byte(`{"widgets": [{"chart": "Nope"}]}`), chartOf); err == nil || !strings.Contains(err.Error(), "Chart.Nope") {
+		t.Errorf("spec xato: %v", err)
+	}
+	if _, err := LoadFS(dsFS(chartDS, map[string]string{"roles/a.yaml": "kind: role\nname: A\npermissions:\n  system: [bi_maker]\n"}), "."); err == nil || !strings.Contains(err.Error(), "bi_author") {
+		t.Errorf("system ruxsati: %v", err)
+	}
+}

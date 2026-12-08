@@ -75,6 +75,8 @@ const (
 	// SystemAI (B33) — SI yordamchi chati (`POST /api/v1/ai/chat`). Ma'lumot asbobi har manbaning o'qish
 	// ruxsatini tekshiradi; qator cheklovi yoki yashirin maydoni bor foydalanuvchiga ma'lumot asbobi berilmaydi.
 	SystemAI = "ai"
+	// SystemBIAuthor (0.30 BI-3) — diagramma va dashbordni dasturda yasaş (bazada saqlanadi, egasi tahrirlaydi).
+	SystemBIAuthor = "bi_author"
 
 	// AdminRole — ichki rol nomi.
 	AdminRole = "admin"
@@ -264,8 +266,8 @@ func parseRole(el errorList, rr rawRole) *RoleDef {
 	}
 	sys := map[string]bool{}
 	for _, s := range rr.Permissions.System {
-		if s != SystemQuery && s != SystemAI {
-			el.addf("permissions.system", "Role.%s: system ruxsati %q noma'lum (ruxsat etilgan: %s, %s)", rr.Name, s, SystemQuery, SystemAI)
+		if s != SystemQuery && s != SystemAI && s != SystemBIAuthor {
+			el.addf("permissions.system", "Role.%s: system ruxsati %q noma'lum (ruxsat etilgan: %s, %s, %s)", rr.Name, s, SystemQuery, SystemAI, SystemBIAuthor)
 			continue
 		}
 		sys[s] = true
