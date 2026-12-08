@@ -120,6 +120,11 @@ func needFor(r *http.Request) routeNeed {
 		return routeNeed{group: metadata.PermCharts, object: name, action: metadata.ActionWrite}
 	case "reports":
 		return routeNeed{group: metadata.PermReports, object: name, action: metadata.ActionRun}
+	case "bi": // 0.30 BI-0: röyxat - hamma (handler huquq böyiça filtrlaydi), dataset - o'qiş huquqi
+		if name == "" {
+			return routeNeed{open: true}
+		}
+		return routeNeed{group: metadata.PermDatasets, object: name, action: metadata.ActionRead}
 	case "dashboards": // KPI/trend vidjeti; vidjet hisobotiga huquq handler'da (dashboard_kpi.go)
 		return routeNeed{group: metadata.PermDashboards, object: name, action: metadata.ActionRun}
 	case "query":

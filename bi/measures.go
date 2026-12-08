@@ -116,7 +116,7 @@ func classify(d *metadata.MeasureDef, names map[string]bool) (*measure, error) {
 		}
 		return &measure{def: d, kind: kindShift, shift: strings.ToUpper(c.Name), base: p.Parts[0]}, nil
 	}
-	if refsMeasure(e, names) {
+	if !query.ContainsAgg(e) && refsMeasure(e, names) {
 		f, err := formula.Parse(d.Expr)
 		if err != nil {
 			return nil, fmt.Errorf("ko'rsatkiçlar ustida faqat arifmetika (+ - * /, round, abs, min, max): %w", err)

@@ -224,15 +224,6 @@ func (s *Server) handleDashboardWidget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("vidjet %d: view %q - faqat kpi va trend serverda hisoblanadi", i, wd.View))
 		return
 	}
-	if !principalOf(r).can(metadata.PermReports, wd.Report, metadata.ActionRun) {
-		writeError(w, fmt.Errorf("%w: Report.%s", errForbidden, wd.Report))
-		return
-	}
-	rep, err := s.lookupReport(wd.Report)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	q := r.URL.Query()
 	unit := q.Get("unit")
 	var cur kpiPeriod
@@ -251,6 +242,19 @@ func (s *Server) handleDashboardWidget(w http.ResponseWriter, r *http.Request) {
 	}
 	if unit == "" {
 		unit = "custom"
+	}
+	if wd.Dataset != "" { // BI-0: dataset ko'rsatkiçi (dashboard_bi.go)
+		s.datasetWidget(w, r, wd, cur, unit)
+		return
+	}
+	if !principalOf(r).can(metadata.PermReports, wd.Report, metadata.ActionRun) {
+		writeError(w, fmt.Errorf("%w: Report.%s", errForbidden, wd.Report))
+		return
+	}
+	rep, err := s.lookupReport(wd.Report)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	value := func(p kpiPeriod) (*decimal.Decimal, error) {
 		params, dep := reportPeriodParams(rep, p)

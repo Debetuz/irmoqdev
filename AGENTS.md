@@ -633,6 +633,16 @@ suite without `-race` there and say so in your report.
     chat, paced per bot, `kind: ad` never reaches opted-out chats, a broadcast
     file is uploaded once and then reused by file_id.
 
+51. **A chart is a specification, not SQL (2026-12-08, BI-0, docs/bi.md).**
+    Dashboards read data through datasets (`kind: dataset`): a read-only
+    query plus named measures. A chart or widget asks for "dimensions x
+    measures x filters (+ period)" and the `bi` package builds the query.
+    Do not add a widget or chart type that carries its own SQL or computes
+    numbers in the browser: new visuals are renderers over the same
+    `/api/v1/bi/.../query` result. A measure is defined once in the dataset
+    (aggregate, SHARE, RUNNING, PREV_YEAR, PREV_PERIOD, YTD, or arithmetic over
+    other measures) and is exact decimal on the server.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

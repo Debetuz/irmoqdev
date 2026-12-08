@@ -352,6 +352,9 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			if w.Drill != "" {
 				ws[i]["drill"] = map[string]any{"kind": w.DrillKind, "name": w.DrillName}
 			}
+			if w.Dataset != "" { // BI-0
+				ws[i]["dataset"], ws[i]["dimensions"], ws[i]["measures"], ws[i]["chart_type"] = w.Dataset, w.Dimensions, w.Measures, w.ChartType
+			}
 			if len(w.Actions) > 0 {
 				acts := make([]map[string]any, len(w.Actions))
 				for j, a := range w.Actions {
@@ -369,6 +372,12 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 
 	// RBAC (2026-10-01): foydalanuvchiga ruxsat etilmagan obyektlar ro'yxatdan chiqariladi (nil/admin — hammasi).
 	p := principalOf(r)
+	datasetsMeta := []map[string]any{} // BI-0: o'qiş huquqi bor dataset'lar
+	for _, n := range slices.Sorted(maps.Keys(s.reg().Datasets)) {
+		if p.can(metadata.PermDatasets, n, metadata.ActionRead) {
+			datasetsMeta = append(datasetsMeta, datasetJSON(s.reg().Datasets[n]))
+		}
+	}
 	catalogs = filterByPerm(catalogs, p, metadata.PermCatalogs, metadata.ActionRead)
 	documents = filterByPerm(documents, p, metadata.PermDocuments, metadata.ActionRead)
 	// can_write (2026-12-06): menyudagi "Создать" bloki faqat yaratish huquqi bor hujjatlarni ko'rsatadi
@@ -478,6 +487,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"whats_new":      s.whatsNew(r.Context()),               // B50d: "Что нового" (oxirgi yangilashdagi relizlar)
 		"reports":        reports,
 		"dashboards":     dashboards,
+		"datasets":       datasetsMeta,
 		"journals":       journals, // 2026-12-01 (UI ruxsat etilgan hujjat turlarini qoldiradi)
 		"catalogs":       catalogs,
 		"tasks":          tasks,

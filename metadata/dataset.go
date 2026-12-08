@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -20,6 +21,8 @@ type DatasetDef struct {
 	Query     string
 	DateField string // vaqt funksiyalari (PREV_YEAR, YTD) va dashbord davri uchun asosiy sana ustuni
 	Measures  []MeasureDef
+	// ColumnSynonyms — ustun sarlavhalari (so'rov ustuni maydon sinonimini meros olmaydi; hisobotlardagidek).
+	ColumnSynonyms map[string]LocalizedString
 
 	fields      []FieldDef // so'rov natijasi ustunlari (sxema yuklangandan keyin)
 	queryParams []FieldDef
@@ -70,15 +73,16 @@ var measureNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 var measureFormats = map[string]bool{"": true, "money": true, "percent": true, "thousands": true}
 
 type rawDataset struct {
-	Kind      string            `yaml:"kind"`
-	Name      string            `yaml:"name"`
-	Title     string            `yaml:"title"`
-	Synonyms  map[string]string `yaml:"synonyms"`
-	Folder    string            `yaml:"folder"`
-	Source    string            `yaml:"source"`
-	Query     string            `yaml:"query"`
-	DateField string            `yaml:"date_field"`
-	Measures  yaml.Node         `yaml:"measures"`
+	Kind           string                       `yaml:"kind"`
+	Name           string                       `yaml:"name"`
+	Title          string                       `yaml:"title"`
+	Synonyms       map[string]string            `yaml:"synonyms"`
+	Folder         string                       `yaml:"folder"`
+	Source         string                       `yaml:"source"`
+	Query          string                       `yaml:"query"`
+	DateField      string                       `yaml:"date_field"`
+	Measures       yaml.Node                    `yaml:"measures"`
+	ColumnSynonyms map[string]map[string]string `yaml:"column_synonyms"`
 }
 
 type rawMeasure struct {
@@ -96,6 +100,12 @@ func parseDataset(el errorList, rd rawDataset) *DatasetDef {
 		Folder: strings.TrimSpace(rd.Folder), Source: rd.Source, Query: rd.Query, DateField: rd.DateField}
 	if d.Source == "" {
 		d.Source = "query"
+	}
+	if len(rd.ColumnSynonyms) > 0 {
+		d.ColumnSynonyms = map[string]LocalizedString{}
+		for c, syn := range rd.ColumnSynonyms {
+			d.ColumnSynonyms[c] = parseSynonyms(el, "column_synonyms."+c, "Dataset."+rd.Name, syn)
+		}
 	}
 	if d.Source != "query" {
 		el.addf("source", "Dataset.%s: source %q — hozirça faqat query (onec, excel, http - keyingi bosqiçda)", rd.Name, rd.Source)
@@ -156,6 +166,17 @@ func resolveDatasets(el errorList, reg *SchemaRegistry, fileOf map[string]string
 			continue
 		}
 		d.fields, d.queryParams = sch.Fields, sch.Params
+		for _, c := range sortedKeys(d.ColumnSynonyms) {
+			found := false
+			for i := range d.fields {
+				if d.fields[i].Name == c {
+					d.fields[i].Synonyms, found = d.ColumnSynonyms[c], true
+				}
+			}
+			if !found {
+				fel.addf("column_synonyms."+c, "Dataset.%s: %q ustuni yo'q", name, c)
+			}
+		}
 		if d.DateField != "" {
 			if f, ok := d.Field(d.DateField); !ok || f.Type != TypeTimestamp {
 				fel.addf("date_field", "Dataset.%s: date_field %q - so'rov natijasining sana (timestamp) ustuni bo'lishi kerak", name, d.DateField)
@@ -169,6 +190,44 @@ func resolveDatasets(el errorList, reg *SchemaRegistry, fileOf map[string]string
 		if DatasetCheck != nil {
 			if err := DatasetCheck(reg, d); err != nil {
 				fel.addf("measures", "Dataset.%s: %v", name, err)
+			}
+		}
+	}
+}
+
+// checkDashboardDatasets — dataset vidjetlari: dataset, ko'rsatkiçlar va ölçovlar (dataset ustunlari ma'lum bo'lgandan keyin).
+func checkDashboardDatasets(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	for _, name := range sortedKeys(reg.Dashboards) {
+		d := reg.Dashboards[name]
+		fel := el.withFile(fileOf["Dashboard."+name])
+		for i, w := range d.Widgets {
+			if w.Dataset == "" {
+				continue
+			}
+			p := "widgets[" + strconv.Itoa(i) + "]"
+			ds, ok := reg.Datasets[w.Dataset]
+			if !ok {
+				fel.addf(p+".dataset", "Dashboard.%s: Dataset.%s topilmadi", name, w.Dataset)
+				continue
+			}
+			ms := w.Measures
+			if w.View == "kpi" || w.View == "trend" {
+				ms = []string{w.Value}
+				if w.Trend != nil && ds.DateField == "" {
+					fel.addf(p+".trend", "Dashboard.%s: trend uçun Dataset.%s da date_field kerak", name, ds.Name)
+				}
+			}
+			for _, m := range ms {
+				if _, ok := ds.Measure(m); !ok {
+					fel.addf(p+".measures", "Dashboard.%s: Dataset.%s da %q ko'rsatkiçi yo'q", name, ds.Name, m)
+				}
+			}
+			for _, dm := range w.Dimensions {
+				col, bucket, _ := strings.Cut(dm, ":")
+				f, ok := ds.Field(col)
+				if !ok || (bucket != "" && f.Type != TypeTimestamp) {
+					fel.addf(p+".dimensions", "Dashboard.%s: ölçov %q Dataset.%s ustuni (yoki sana:bo'lak) emas", name, dm, ds.Name)
+				}
 			}
 		}
 	}

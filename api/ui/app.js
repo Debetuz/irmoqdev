@@ -6492,19 +6492,32 @@ function seriesChart(res, refs, ch) {
 
 async function dashboardWidget(w, i, d, range) {
   if (w.view === "actions") return actionsWidget(w);
-  const rep = state.meta.reports.find((r) => r.name === w.report);
-  const title = w.title || (rep ? lbl(rep) : w.report);
-  const drill = w.drill || { kind: "report", name: w.report };
-  const head = h("h2", null, title, " ",
-    h("a", { class: "small", href: "#", onclick: (e) => { e.preventDefault(); openDrill(drill.kind, drill.name, {}, range); } }, t("report.to_report")));
+  const rep = w.report ? state.meta.reports.find((r) => r.name === w.report) : null;
+  const dset = w.dataset ? (state.meta.datasets || []).find((x) => x.name === w.dataset) : null;
+  const title = w.title || (rep ? lbl(rep) : dset ? (w.value ? lbl(dset.measures.find((m) => m.name === w.value) || { name: w.value }) : lbl(dset)) : w.report);
+  const drill = w.drill || (w.report ? { kind: "report", name: w.report } : null);
+  const head = h("h2", null, title, " ", drill ?
+    h("a", { class: "small", href: "#", onclick: (e) => { e.preventDefault(); openDrill(drill.kind, drill.name, {}, range); } }, t("report.to_report")) : null);
   if (w.view === "kpi" || w.view === "trend") {
     const qs = range ? `?start=${enc(range.start)}&end=${enc(range.end)}&unit=${enc(range.unit)}` : "";
     const res = await api("GET", `/api/v1/dashboards/${enc(d.name)}/widgets/${i}${qs}`);
     const unitF = rep && (rep.columns || []).find((c) => c.name === w.value);
     const body = w.view === "kpi" ? kpiTile(w, res, rep && !rep.query && unitF ? lbl(unitF) : "")
       : trendChart(res.trend.points, res.trend.type, w.good, false);
-    return h("section", { class: "card dash-widget dash-small" + (w.view === "kpi" && res.warn ? " kpi-warn-card" : ""), style: "cursor: pointer",
-      onclick: (e) => { if (e.target.tagName !== "A") openDrill(drill.kind, drill.name, {}, range); } }, head, body);
+    return h("section", { class: "card dash-widget dash-small" + (w.view === "kpi" && res.warn ? " kpi-warn-card" : ""), style: drill ? "cursor: pointer" : null,
+      onclick: (e) => { if (drill && e.target.tagName !== "A") openDrill(drill.kind, drill.name, {}, range); } }, head, body);
+  }
+  if (w.dataset) { // BI-0: dataset diagrammasi/jadvali - yagona so'rov eşigi orqali
+    const q = { dimensions: w.dimensions || [], measures: w.measures || [], limit: 500 };
+    if (range) q.period = { start: range.start, end: range.end, unit: range.unit };
+    const res = await api("POST", `/api/v1/bi/datasets/${enc(w.dataset)}/query`, q);
+    const label = (w.dimensions || [])[0];
+    if (w.view === "chart" && label) {
+      res.chart = w.chart_type === "pie" ? { type: "pie", label, value: w.measures[0] }
+        : { label, series: w.measures.map((m) => ({ value: m, type: w.chart_type || "bar", axis: "left" })) };
+    }
+    const refs = await preloadRefs(res.columns, res.rows);
+    return h("section", { class: "card dash-widget" }, head, renderReport(res, refs, w.view === "chart" && res.chart ? { table: false } : { chart: false }));
   }
   const qs = Object.entries(reportPeriodFilters(rep, range)).map(([k, v]) => `${enc(k)}=${enc(v)}`).join("&");
   const res = await api("GET", `/api/v1/reports/${enc(w.report)}${qs ? "?" + qs : ""}`);
@@ -6527,7 +6540,8 @@ async function dashboardWidget(w, i, d, range) {
 async function dashboardView(name, kicker) {
   const d = metaOf("dashboards", name);
   // Ruxsat etilmagan hisobot vidjetlari ko'rsatilmaydi (2026-12-01, rollar).
-  const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" || state.meta.reports.some((r) => r.name === w.report));
+  const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" ||
+    (w.dataset ? (state.meta.datasets || []).some((x) => x.name === w.dataset) : state.meta.reports.some((r) => r.name === w.report)));
   // Dashbord davri (0.30): tanlov dashbord nomi böyiça eslab qolinadi (sahifa xotirasida).
   if (!state.dashPeriod) state.dashPeriod = new Map();
   let periodBar = null, range = null;

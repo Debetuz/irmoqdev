@@ -40,6 +40,12 @@ type DashboardWidget struct {
 	WarnAt               *KPIWarn
 	Drill                string
 	DrillKind, DrillName string
+	// BI-0 (0.30): hisobot o'rniga dataset. kpi/trend - Value ko'rsatkiç nomi; chart/table - Dimensions va Measures,
+	// ChartType: bar | line | area | pie.
+	Dataset    string
+	Dimensions []string
+	Measures   []string
+	ChartType  string
 }
 
 // DashboardAction — tugma: `open: Document.Sale` (yangi hujjat formasi), `Report.X`, `Catalog.X`,
@@ -72,16 +78,20 @@ type rawDashboard struct {
 }
 
 type rawDashWidget struct {
-	Report  string            `yaml:"report"`
-	Title   string            `yaml:"title"`
-	View    string            `yaml:"view"`
-	Value   string            `yaml:"value"`
-	Actions []rawDashAction   `yaml:"actions"`
-	Compare []string          `yaml:"compare"`
-	Trend   *rawKPITrend      `yaml:"trend"`
-	Good    string            `yaml:"good"`
-	WarnAt  map[string]string `yaml:"warn_at"`
-	Drill   string            `yaml:"drill"`
+	Report     string            `yaml:"report"`
+	Title      string            `yaml:"title"`
+	View       string            `yaml:"view"`
+	Value      string            `yaml:"value"`
+	Actions    []rawDashAction   `yaml:"actions"`
+	Compare    []string          `yaml:"compare"`
+	Trend      *rawKPITrend      `yaml:"trend"`
+	Good       string            `yaml:"good"`
+	WarnAt     map[string]string `yaml:"warn_at"`
+	Drill      string            `yaml:"drill"`
+	Dataset    string            `yaml:"dataset"`
+	Dimensions []string          `yaml:"dimensions"`
+	Measures   []string          `yaml:"measures"`
+	ChartType  string            `yaml:"chart_type"`
 }
 
 func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
@@ -161,8 +171,29 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 				}
 				dw.Actions = append(dw.Actions, DashboardAction{Open: a.Open, Kind: k, Name: name, Synonyms: parseSynonyms(el, ap+".synonyms", "Dashboard."+rd.Name, a.Synonyms)})
 			}
-		} else if w.Report == "" {
+		} else if w.Report == "" && w.Dataset == "" {
 			el.addf(p+".report", "Dashboard.%s: %s.report bo'sh", rd.Name, p)
+		}
+		if w.Dataset != "" {
+			if w.Report != "" {
+				el.addf(p+".dataset", "Dashboard.%s: report va dataset birga yozilmaydi", rd.Name)
+			}
+			if view == "total" || view == "actions" {
+				el.addf(p+".view", "Dashboard.%s: dataset bilan view: kpi, trend, chart yoki table", rd.Name)
+			}
+			if (view == "chart" || view == "table") && len(w.Measures) == 0 {
+				el.addf(p+".measures", "Dashboard.%s: dataset vidjetida measures (ko'rsatkiçlar) majburiy", rd.Name)
+			}
+			ct := w.ChartType
+			if ct == "" {
+				ct = "bar"
+			}
+			if ct != "bar" && ct != "line" && ct != "area" && ct != "pie" {
+				el.addf(p+".chart_type", "Dashboard.%s: chart_type %q noma'lum (bar, line, area, pie)", rd.Name, w.ChartType)
+			}
+			dw.Dataset, dw.Dimensions, dw.Measures, dw.ChartType = w.Dataset, w.Dimensions, w.Measures, ct
+		} else if len(w.Dimensions) > 0 || len(w.Measures) > 0 || w.ChartType != "" {
+			el.addf(p+".dataset", "Dashboard.%s: dimensions, measures, chart_type faqat dataset bilan", rd.Name)
 		}
 		d.Widgets = append(d.Widgets, dw)
 	}

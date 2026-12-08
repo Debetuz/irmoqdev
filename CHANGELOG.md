@@ -35,6 +35,13 @@ Yangi (Mijoz va analiz):
   qiymat va davr bilan oçiladi.
 - Ko'p qatorli diagramma: `chart: {label, series: [{value, type: bar|line|area, axis: left|right}], stacked, y_label}`
   va `type: area`; legenda, öng o'q. Konfigurator hisobot konstruktori series va drill'ni saqlab qoladi.
+- BI-0 - dashbord yadrosi (`docs/bi.md`): `kind: dataset` (so'rov, `date_field`, `column_synonyms`, nomli ko'rsatkiçlar).
+  Diagramma spetsifikatsiya beradi (ölçovlar, ko'rsatkiçlar, filtrlar, davr), so'rovni server tuzadi:
+  `POST /api/v1/bi/datasets/{name}/query`, `GET /api/v1/bi/datasets[/{name}]`. Ko'rsatkiçlar: agregat, `SHARE`, `RUNNING`,
+  `PREV_YEAR`, `PREV_PERIOD`, `YTD`, boşqa ko'rsatkiçlar ustida arifmetika (aniq decimal). Ruxsat guruhi
+  `datasets: [read]`; qator çeklovi bor foydalanuvçiga 403. Dashbord vidjeti `dataset:` bilan: kpi, trend (bitta so'rov),
+  chart (`dimensions`, `measures`, `chart_type`: bar, line, area, pie), table. So'rov tilida `query.ParseExpr`,
+  `FormatExpr`, `ContainsAgg` (ifoda API).
 
 ## 0.29.0 (2026-12-08)
 

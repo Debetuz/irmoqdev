@@ -4880,3 +4880,19 @@ avtonom rejimda ötmaydi, `git push origin HEAD:main` ni Ibrohim qiladi.
 - Qoidalar: AGENTS.md 48-50; PATTERNS.md 3 qator.
 - **Hali yöq:** Telegram'da ommaviy yuboriş (buyurtma 4: segment, tezlik, statistika - hozir telegram.send sikl
   bilan va outbox), posting skriptida telegram.send (faqat işlovlarda), SI so'rovlari kunlik çegarasi, webhook rejimi.
+
+## IRMOQ 0.30 "Mijoz va analiz" va BI-0 (2026-12-08, reliz qilinmagan)
+
+Reja: `~/.claude/plans/irmoqdev/030/plan.md`, BI-0: `.../030/bi0.md`. Buyurtmalar 4-9 qurildi (ommaviy yuboriş,
+`print.pdf`, KPI/trend, dashbord davri va drill, ko'p qatorli diagramma, oyna funksiyalari), Ibrohimning 1C
+"Информационный центр" skrinşoti böyiça trend vidjeti, yönaliş rangi, `area`. 1C:Analitika va Power BI tahlili:
+`docs/irmoq_dashboard_konstruktor.html` (11-bölim: asos "har qanday dashbord" uçun qaysi qarorlarga tayanadi).
+Ibrohim qarorlari (takliflar qabul): `bi_author` roli, objektlar bazada + naşr, 1C - nusxa, birinçi BI-0.
+
+- **BI-0** (`docs/bi.md`, AGENTS.md 51): `kind: dataset` (metadata/dataset.go; ustunlar ReportQueryFields hook,
+  ko'rsatkiçlar DatasetCheck hook - bi.init), `bi` paketi: spetsifikatsiya -> so'rov tili matni
+  (`SELECT dims, measures FROM (<dataset>) AS ds WHERE ... GROUP BY`), SHARE/RUNNING - AST'da oyna funksiyasiga,
+  PREV_* / YTD - surilgan davr bilan alohida so'rov va kalit böyiça birlaştiriş, hosila - formula paketi.
+  `query.ParseExpr/FormatExpr/ContainsAgg` - ifoda API. Vidjet `dataset:` (kpi, trend bitta so'rov, chart, table).
+- Hali yöq: BI-1 (1C/Excel/http manbalari, nusxa, `Dataset.X`, relations, RLS dataset'ga), BI-2 (`kind: chart`,
+  yangi çizuvçilar), BI-3 (muharrirlar, bazada saqlaş, naşr, cross-filter), BI-4 (PDF/PNG, obuna, SI create_chart).
