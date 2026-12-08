@@ -13,6 +13,9 @@ Yangi (Mijoz va analiz):
   harakati), tartib raqami (içki sörov orqali TOP-N), guruhlangan sörovda `SUM(SUM(x)) OVER ()`. Decimal aniq (SQLite'da
   ham), PostgreSQL va SQLite natijasi bir xil. Oyna faqat SELECT röyxatida; tartiblovçi funksiyalarga ORDER BY majburiy;
   OVER va PARTITION zaxiralangan söz emas.
+- Işlov skriptida `print.pdf("Document.X", id, "Şakl"[, til])` - hujjatning maketli bosma şakli serverda PDF:
+  `{name, bytes, mime, size}`, şu holiça `telegram.send(..., {file: f})` yoki `ai.extract(f, ...)` ga beriladi. Yöl
+  `GET .../print.pdf` bilan bir xil (maket skripti, til, foydalanuvçining yaşirin maydonlari çiqmaydi); PDF 20 MB gaça.
 
 ## 0.29.0 (2026-12-08)
 

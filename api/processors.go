@@ -184,7 +184,7 @@ func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef,
 		return nil, err
 	}
 	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx),
-		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), AI: s.scriptAI(ctx), Preview: true})
+		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), AI: s.scriptAI(ctx), Print: s.scriptPrint(ctx), Preview: true})
 	if err != nil {
 		return nil, err
 	}
@@ -271,6 +271,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		pc.Selected = sel
 	}
 	pc.Telegram = s.scriptTelegram(ctx)
+	pc.Print = s.scriptPrint(ctx)
 	if bm, ok := ctx.Value(botMsgKey{}).(*businesslogic.BotMessage); ok {
 		pc.Bot = bm // 2026-12-08: Telegram bot ishlovchisi (telegram.go)
 	}

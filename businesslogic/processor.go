@@ -53,6 +53,7 @@ type ProcessorContext struct {
 	AI        AIRunner               // 2026-12-08: `ai.ask` / `ai.extract`; nil - aniq xato (SI sozlanmagan)
 	Telegram  TelegramLinker         // 2026-12-08: `telegram.link_code`; nil - kontekstda yo'q
 	Bot       *BotMessage            // 2026-12-08: bot ishlovchisi sifatida ishga tushganda - `message` va `reply`
+	Print     PrintRenderer          // 0.30: `print.pdf(...)`; nil - aniq xato
 	// Fon ishi (2026-12-07): Ctx - bekor qilish (nil - bekor qilinmaydi), Timeout - vaqt chegarasi (0 - ScriptTimeout),
 	// Progress - `progress(done, total[, matn])` chaqiruvi (nil - jim e'tiborsiz qoldiriladi).
 	Ctx      context.Context
@@ -221,6 +222,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},
 		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram)},
+		{"print", newPrintGlobal(ctx.Print)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"documents", &scriptDocuments{reg: reg, list: &result.Documents, max: processorMaxCreates, allowPost: true}},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
