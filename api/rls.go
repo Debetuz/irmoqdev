@@ -23,7 +23,7 @@ import (
 // shu rolning ruxsatini bekor qiladi (fail-closed).
 
 // rlsGroups — qator cheklovi qo'llanadigan ruxsat guruhlari.
-var rlsGroups = map[string]bool{metadata.PermCatalogs: true, metadata.PermDocuments: true, metadata.PermRegisters: true, metadata.PermInfoRegisters: true}
+var rlsGroups = map[string]bool{metadata.PermCatalogs: true, metadata.PermDocuments: true, metadata.PermRegisters: true, metadata.PermInfoRegisters: true, metadata.PermDatasets: true}
 
 type rowCond struct{ Field, Value string }
 

@@ -16,7 +16,7 @@ import (
 // orqali; trend BITTA so'rov (sana ölçovi `date_field:by` bilan), hisobotdagidek N ta so'rov emas.
 func (s *Server) datasetWidget(w http.ResponseWriter, r *http.Request, wd metadata.DashboardWidget, cur kpiPeriod, unit string) {
 	p := principalOf(r)
-	if !p.can(metadata.PermDatasets, wd.Dataset, metadata.ActionRead) || p.restricted() {
+	if !p.can(metadata.PermDatasets, wd.Dataset, metadata.ActionRead) {
 		writeError(w, fmt.Errorf("%w: Dataset.%s", errForbidden, wd.Dataset))
 		return
 	}
@@ -26,6 +26,11 @@ func (s *Server) datasetWidget(w http.ResponseWriter, r *http.Request, wd metada
 		return
 	}
 	if err := s.ensureSnapshot(r.Context(), ds); err != nil {
+		writeError(w, err)
+		return
+	}
+	scope, err := s.datasetScope(r, ds)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -49,7 +54,7 @@ func (s *Server) datasetWidget(w http.ResponseWriter, r *http.Request, wd metada
 		return &bi.Period{Start: pp.start, End: pp.end, Unit: u}
 	}
 	value := func(pp kpiPeriod) (*decimal.Decimal, error) {
-		res, err := run(bi.Request{Measures: []string{wd.Value}, Period: period(pp, unit)})
+		res, err := run(bi.Request{Measures: []string{wd.Value}, Period: period(pp, unit), Filters: scope})
 		if err != nil || len(res.Rows) == 0 {
 			return nil, err
 		}
@@ -87,7 +92,7 @@ func (s *Server) datasetWidget(w http.ResponseWriter, r *http.Request, wd metada
 		}
 		last := kpiUnitPeriod(cur.end.Add(-time.Nanosecond), by)
 		first := kpiShift(last, by, wd.Trend.Periods-1)
-		res, err := run(bi.Request{Dimensions: []string{ds.DateField + ":" + by}, Measures: []string{wd.Value},
+		res, err := run(bi.Request{Dimensions: []string{ds.DateField + ":" + by}, Measures: []string{wd.Value}, Filters: scope,
 			Period: &bi.Period{Start: first.start, End: last.end, Unit: "custom"}, Limit: bi.MaxLimit})
 		if err != nil {
 			writeError(w, err)

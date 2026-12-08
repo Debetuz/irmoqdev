@@ -127,10 +127,6 @@ func (s *Server) handleBIQuery(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if principalOf(r).restricted() {
-		writeError(w, fmt.Errorf("%w: qator çeklovi bor foydalanuvçiga dataset so'rovi oçilmaydi", errForbidden))
-		return
-	}
 	var q biRequestJSON
 	dec := json.NewDecoder(r.Body)
 	dec.UseNumber()
@@ -156,6 +152,11 @@ func (s *Server) runBI(r *http.Request, ds *metadata.DatasetDef, req bi.Request)
 	if err := s.ensureSnapshot(r.Context(), ds); err != nil {
 		return nil, err
 	}
+	scope, err := s.datasetScope(r, ds)
+	if err != nil {
+		return nil, err
+	}
+	req.Filters = append(req.Filters, scope...)
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 	res, err := bi.Run(ctx, s.Store, s.reg(), ds, req) // bi.ErrBadRequest -> 400 (invalid_request)
@@ -197,4 +198,38 @@ func bucketKey(t time.Time, bucket string) string {
 		return t.Format("2006-01")
 	}
 	return t.Format("2006-01-02") // day, week (hafta boşi - duşanba)
+}
+
+// datasetScope — foydalanuvçining dataset'dagi qator çeklovi (row_access.datasets) filtr sifatida. Qator çeklovi
+// bor (biror joyda) foydalanuvçiga dataset faqat shu dataset uçun qoidasi bo'lsa oçiladi (fail-closed: dataset
+// so'rovi boşqa obyektlarning RLS'ini aylanib o'tmasin).
+func (s *Server) datasetScope(r *http.Request, ds *metadata.DatasetDef) ([]bi.Filter, error) {
+	p := principalOf(r)
+	sc := p.scope(metadata.PermDatasets, ds.Name, metadata.ActionRead)
+	if sc.unrestricted {
+		if p.restricted() {
+			return nil, fmt.Errorf("%w: qator çeklovi bor foydalanuvçiga Dataset.%s uçun row_access.datasets qoidasi kerak", errForbidden, ds.Name)
+		}
+		return nil, nil
+	}
+	conds, deny, err := sc.conditions()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", errForbidden, err)
+	}
+	if deny {
+		return []bi.Filter{{Op: "none"}}, nil
+	}
+	out := make([]bi.Filter, 0, len(conds))
+	for _, c := range conds {
+		if vals, ok := c.Value.([]string); ok {
+			f := bi.Filter{Field: c.Column, Op: "in"}
+			for _, v := range vals {
+				f.Values = append(f.Values, v)
+			}
+			out = append(out, f)
+			continue
+		}
+		out = append(out, bi.Filter{Field: c.Column, Op: "eq", Value: c.Value})
+	}
+	return out, nil
 }

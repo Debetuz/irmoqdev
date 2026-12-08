@@ -116,6 +116,8 @@ type rawRowAccess struct {
 	InfoRegisters map[string][]rawRowRule `yaml:"info_registers"`
 	// Buxgalteriya registri: qoida — ruxsat etilgan hisoblar (qarang RowRule.Accounts).
 	AccountingRegisters map[string][]rawRowRule `yaml:"accounting_registers"`
+	// Datasets (0.30 BI-1): dataset ustunlari böyiça (tenglik).
+	Datasets map[string][]rawRowRule `yaml:"datasets"`
 }
 
 type rawRowRule struct {
@@ -191,7 +193,7 @@ func parseRole(el errorList, rr rawRole) *RoleDef {
 			r.perms[group][obj] = set
 		}
 	}
-	for group, objs := range map[string]map[string][]rawRowRule{PermCatalogs: rr.RowAccess.Catalogs, PermDocuments: rr.RowAccess.Documents, PermRegisters: rr.RowAccess.Registers, PermInfoRegisters: rr.RowAccess.InfoRegisters, PermAccountingRegisters: rr.RowAccess.AccountingRegisters} {
+	for group, objs := range map[string]map[string][]rawRowRule{PermCatalogs: rr.RowAccess.Catalogs, PermDocuments: rr.RowAccess.Documents, PermRegisters: rr.RowAccess.Registers, PermInfoRegisters: rr.RowAccess.InfoRegisters, PermAccountingRegisters: rr.RowAccess.AccountingRegisters, PermDatasets: rr.RowAccess.Datasets} {
 		for obj, rules := range objs {
 			p := fmt.Sprintf("row_access.%s.%s", group, obj)
 			if len(rules) == 0 {
@@ -394,6 +396,14 @@ func linkRowRules(el errorList, reg *SchemaRegistry, r *RoleDef) {
 					}
 				}
 				continue // hisoblar ro'yxati (maydon emas) — maydon tekshiruvi yo'q
+			case PermDatasets:
+				// Ustunlar (jonli dataset'da so'rovdan) keyinroq ma'lum - tekşiruv checkDatasetRowRules'da.
+				if _, ok := reg.Datasets[obj]; !ok {
+					el.addf(p, "Role.%s: %s'da %q obyekti yo'q", r.Name, group, obj)
+				} else if !r.Can(group, obj, ActionRead) {
+					el.addf(p, "Role.%s: %s — bu obyektga permissions'da ruxsat berilmagan, qator cheklovi ma'nosiz", r.Name, p)
+				}
+				continue
 			case PermRegisters:
 				d, ok := reg.Registers[obj]
 				if !ok {
@@ -527,4 +537,29 @@ func (r *RoleDef) Grants() (map[string]map[string][]string, []string) {
 		}
 	}
 	return out, system
+}
+
+// checkDatasetRowRules — dataset qator qoidalari ustunlari (dataset ustunlari ma'lum bo'lgandan keyin).
+func checkDatasetRowRules(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	for _, name := range sortedKeys(reg.Roles) {
+		r := reg.Roles[name]
+		for _, obj := range sortedStrKeys(r.rows[PermDatasets]) {
+			d, ok := reg.Datasets[obj]
+			if !ok {
+				continue
+			}
+			p := fmt.Sprintf("row_access.%s.%s", PermDatasets, obj)
+			for _, rule := range r.rows[PermDatasets][obj] {
+				f, ok := d.Field(rule.Field)
+				switch {
+				case rule.Field == "":
+					el.withFile(fileOf["Role."+name]).addf(p, "Role.%s: %s — field (ustun) majburiy", name, p)
+				case !ok:
+					el.withFile(fileOf["Role."+name]).addf(p, "Role.%s: %s — %q ustuni yo'q", name, p, rule.Field)
+				case f.Type != TypeString && f.Type != TypeRef && f.Type != TypeEnum && f.Type != TypeUUID:
+					el.withFile(fileOf["Role."+name]).addf(p, "Role.%s: %s — %q ustuni tenglik cheklovi uçun yaroqsiz (string, ref, enum, uuid)", name, p, rule.Field)
+				}
+			}
+		}
+	}
 }

@@ -1019,6 +1019,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	resolveQueryReports(el, reg, fileOf)
 	resolveDatasets(el, reg, fileOf)
 	checkDashboardDatasets(el, reg, fileOf)
+	checkDatasetRowRules(el, reg, fileOf)
 	checkDashboardQueryTotals(el, reg, fileOf)
 	checkReportDrills(el, reg, fileOf)
 	if len(errs) > 0 {

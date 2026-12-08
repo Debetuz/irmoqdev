@@ -38,6 +38,9 @@ widgets:
   - {dataset: Sales, view: trend, value: revenue, trend: {periods: 2, by: month}}
 `,
 		"roles/bi_viewer.yaml": "kind: role\nname: BiViewer\npermissions:\n  datasets: {Sales: [read]}\n  dashboards: {BiDash: [run]}\n",
+		// BI-1: dataset qator çeklovi (mijoz böyiça) va boşqa joyda çeklangan, dataset qoidasi yo'q rol.
+		"roles/bi_region.yaml":   "kind: role\nname: BiRegion\npermissions:\n  datasets: {Sales: [read]}\n  dashboards: {BiDash: [run]}\nrow_access:\n  datasets:\n    Sales: [{field: customer, user_attr: customer}]\n",
+		"roles/bi_doc_only.yaml": "kind: role\nname: BiDocOnly\npermissions:\n  datasets: {Sales: [read]}\n  documents: {Sale: [read]}\nrow_access:\n  documents:\n    Sale: [{field: customer, user_attr: customer}]\n",
 	}
 	for p, body := range files {
 		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(filepath.FromSlash(p))), 0o755); err != nil {
@@ -164,5 +167,30 @@ widgets:
 	}
 	if code, _ := rbacCall(t, "GET", ts.URL+"/api/v1/dashboards/BiDash/widgets/0"+qs, viewer, nil); code != http.StatusOK {
 		t.Errorf("viewer kpi: %d", code)
+	}
+	// Qator çeklovi: BiRegion faqat o'z mijozini ko'radi (so'rov va KPI); atributsiz - hech narsa; BiDocOnly - 403.
+	for _, u := range []map[string]any{
+		{"name": "regA", "password": pw, "roles": []string{"BiRegion"}, "attrs": map[string]string{"customer": cpA}},
+		{"name": "regNone", "password": pw, "roles": []string{"BiRegion"}},
+		{"name": "docOnly", "password": pw, "roles": []string{"BiDocOnly"}, "attrs": map[string]string{"customer": cpA}},
+	} {
+		if code, b := rbacCall(t, "POST", ts.URL+"/api/v1/users", admin, u); code != http.StatusCreated {
+			t.Fatalf("user: %v", b)
+		}
+	}
+	regA, regNone, docOnly := rbacLogin(t, ts.URL, "regA", pw), rbacLogin(t, ts.URL, "regNone", pw), rbacLogin(t, ts.URL, "docOnly", pw)
+	byCust := map[string]any{"dimensions": []string{"customer"}, "measures": []string{"revenue"}, "period": nov}
+	code, b := rbacCall(t, "POST", ts.URL+"/api/v1/bi/datasets/Sales/query", regA, byCust)
+	if code != http.StatusOK || len(b["rows"].([]any)) != 1 || b["rows"].([]any)[0].(map[string]any)["cells"].(map[string]any)["customer"] != cpA {
+		t.Errorf("regA: %d %v", code, b)
+	}
+	if code, k := rbacCall(t, "GET", ts.URL+"/api/v1/dashboards/BiDash/widgets/0"+qs, regA, nil); code != http.StatusOK || k["value"] != "200" {
+		t.Errorf("regA kpi: %d %v", code, k)
+	}
+	if code, b := rbacCall(t, "POST", ts.URL+"/api/v1/bi/datasets/Sales/query", regNone, byCust); code != http.StatusOK || len(b["rows"].([]any)) != 0 {
+		t.Errorf("regNone: %d %v", code, b)
+	}
+	if code, _ := rbacCall(t, "POST", ts.URL+"/api/v1/bi/datasets/Sales/query", docOnly, byCust); code != http.StatusForbidden {
+		t.Errorf("docOnly: %d", code)
 	}
 }

@@ -375,6 +375,10 @@ func runOne(ctx context.Context, eng storage.Engine, reg *metadata.SchemaRegistr
 		}
 	}
 	for i, f := range req.Filters {
+		if f.Op == "none" { // qator çeklovi: hech narsa ko'rinmaydi (api)
+			where = append(where, "1 = 0")
+			continue
+		}
 		col, ok := ds.Field(f.Field)
 		if !ok || !identRe.MatchString(f.Field) {
 			return nil, badf("filtr %q: Dataset.%s da bunday ustun yo'q", f.Field, ds.Name)
