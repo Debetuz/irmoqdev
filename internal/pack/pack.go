@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	_ "github.com/Debetuz/irmoqdev/bi" // dataset ko'rsatkiçlarini sxema yuklanişida tekşirish (0.30)
 	"github.com/Debetuz/irmoqdev/metadata"
 	_ "github.com/Debetuz/irmoqdev/query" // query: manbali hisobotlarni sxema yuklanishida tekshirish uchun
 )

@@ -57,6 +57,7 @@ const (
 	PermCharts              = "charts"
 	PermReports             = "reports"
 	PermDashboards          = "dashboards"
+	PermDatasets            = "datasets" // 0.30 BI-0: dataset so'rovi
 	PermTasks               = "tasks"
 	PermProcessors          = "processors"
 	PermCalcRegisters       = "calc_registers"
@@ -88,6 +89,7 @@ var roleActions = map[string][]string{
 	PermCharts:              {ActionRead, ActionWrite},
 	PermReports:             {ActionRun},
 	PermDashboards:          {ActionRun},
+	PermDatasets:            {ActionRead},
 	PermTasks:               {ActionRead, ActionWrite},
 	PermProcessors:          {ActionRun},
 	PermCalcRegisters:       {ActionRead},
@@ -139,6 +141,7 @@ type rawRolePerms struct {
 	Charts              map[string][]string `yaml:"charts"`
 	Reports             map[string][]string `yaml:"reports"`
 	Dashboards          map[string][]string `yaml:"dashboards"`
+	Datasets            map[string][]string `yaml:"datasets"`
 	Tasks               map[string][]string `yaml:"tasks"`
 	Processors          map[string][]string `yaml:"processors"`
 	CalcRegisters       map[string][]string `yaml:"calc_registers"`
@@ -165,7 +168,7 @@ func parseRole(el errorList, rr rawRole) *RoleDef {
 		PermCatalogs: rr.Permissions.Catalogs, PermDocuments: rr.Permissions.Documents,
 		PermRegisters: rr.Permissions.Registers, PermInfoRegisters: rr.Permissions.InfoRegisters,
 		PermAccountingRegisters: rr.Permissions.AccountingRegisters, PermCharts: rr.Permissions.Charts,
-		PermReports: rr.Permissions.Reports, PermDashboards: rr.Permissions.Dashboards,
+		PermReports: rr.Permissions.Reports, PermDashboards: rr.Permissions.Dashboards, PermDatasets: rr.Permissions.Datasets,
 		PermTasks: rr.Permissions.Tasks, PermProcessors: rr.Permissions.Processors,
 		PermCalcRegisters: rr.Permissions.CalcRegisters, PermMappings: rr.Permissions.Mappings,
 		PermHTTPServices: rr.Permissions.HTTPServices,
@@ -338,6 +341,7 @@ func linkRole(el errorList, reg *SchemaRegistry, r *RoleDef) {
 		PermCharts:              func(n string) bool { _, ok := reg.ChartsOfAccounts[n]; return ok },
 		PermReports:             func(n string) bool { _, ok := reg.Reports[n]; return ok },
 		PermDashboards:          func(n string) bool { _, ok := reg.Dashboards[n]; return ok },
+		PermDatasets:            func(n string) bool { _, ok := reg.Datasets[n]; return ok },
 		PermTasks:               func(n string) bool { _, ok := reg.Tasks[n]; return ok },
 		PermProcessors:          func(n string) bool { _, ok := reg.Processors[n]; return ok },
 		PermCalcRegisters:       func(n string) bool { _, ok := reg.CalculationRegisters[n]; return ok },
@@ -484,7 +488,7 @@ type PermissionGroup struct {
 // PermissionGroups — barcha ruxsat guruhlari, e'lon qilingan tartibda.
 func PermissionGroups() []PermissionGroup {
 	order := []string{PermCatalogs, PermDocuments, PermRegisters, PermInfoRegisters, PermAccountingRegisters, PermCharts,
-		PermReports, PermDashboards, PermTasks, PermProcessors, PermCalcRegisters, PermMappings, PermHTTPServices}
+		PermReports, PermDashboards, PermDatasets, PermTasks, PermProcessors, PermCalcRegisters, PermMappings, PermHTTPServices}
 	out := make([]PermissionGroup, len(order))
 	for i, g := range order {
 		out[i] = PermissionGroup{Group: g, Actions: append([]string(nil), roleActions[g]...)}

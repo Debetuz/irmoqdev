@@ -425,6 +425,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		Processors:              make(map[string]*ProcessorDef),
 		Reports:                 make(map[string]*ReportDef),
 		Dashboards:              make(map[string]*DashboardDef),
+		Datasets:                make(map[string]*DatasetDef),
 		Roles:                   make(map[string]*RoleDef),
 		Subsystems:              make(map[string]*SubsystemDef),
 		Journals:                make(map[string]*JournalDef),
@@ -584,6 +585,17 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 				continue
 			}
 			reg.Reports[rp.Name] = rp
+
+		case "dataset":
+			rds := rawDataset{}
+			if !strictUnmarshal(fel, data, &rds) {
+				continue
+			}
+			ds := parseDataset(fel, rds)
+			if ds == nil || !claim(fel, "Dataset", ds.Name, f.rel) {
+				continue
+			}
+			reg.Datasets[ds.Name] = ds
 
 		case "dashboard":
 			rdash := rawDashboard{}
@@ -1005,6 +1017,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	loadPrintTemplates(el, reg, fileOf, func(p string) ([]byte, error) { return fs.ReadFile(fsys, path.Join(root, p)) }, xlsx.Placeholders)
 	linkSubsystems(el, reg, fileOf)
 	resolveQueryReports(el, reg, fileOf)
+	resolveDatasets(el, reg, fileOf)
 	checkDashboardQueryTotals(el, reg, fileOf)
 	checkReportDrills(el, reg, fileOf)
 	if len(errs) > 0 {
@@ -1143,6 +1156,8 @@ func inferKind(rel string) string {
 		return "report"
 	case "dashboards", "dashboard":
 		return "dashboard"
+	case "datasets", "dataset":
+		return "dataset"
 	case "constants":
 		return "constants"
 	case "journals", "journal":

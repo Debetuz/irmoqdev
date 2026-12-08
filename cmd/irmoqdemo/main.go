@@ -30,6 +30,7 @@ import (
 	"github.com/Debetuz/irmoqdev/metadata"
 	// So'rov tili: `query:` manbali hisobot (metadata.ReportQueryFields hook'ini
 	// init()da o'rnatadi) — usiz bunday sxema yuklanmaydi.
+	_ "github.com/Debetuz/irmoqdev/bi" // dataset ko'rsatkiçlarini sxema yuklanişida tekşirish (0.30)
 	_ "github.com/Debetuz/irmoqdev/query"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
