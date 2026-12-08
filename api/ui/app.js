@@ -6511,7 +6511,7 @@ function seriesChart(res, refs, ch) {
 // daraja (path), sarlavha ostidagi yöl böyiça orqaga. Geometriya uçun parseFloat - FAQAT ko'rinish, matn - aniq qiymat.
 // ---------------------------------------------------------------------------
 
-async function biChartWidget(w, range) {
+async function biChartWidget(w, range, ctx = {}) {
   const c = w.chart;
   const small = ["kpi", "progress", "gauge"].includes(c.type);
   const sec = h("section", { class: "card dash-widget bi-chart" + (small ? " dash-small" : "") });
@@ -6522,11 +6522,15 @@ async function biChartWidget(w, range) {
     const qs = new URLSearchParams();
     if (range) { qs.set("start", range.start); qs.set("end", range.end); qs.set("unit", range.unit); }
     for (const p of path) qs.append("path", p.key);
+    for (const f of ctx.params || []) qs.append("filter", f); // BI-3: slayser va cross-filter
     let body;
     try {
       const res = await api("GET", `/api/v1/bi/charts/${enc(c.name)}/data?${qs}`);
       const canDrill = (c.hierarchy || []).length > path.length + 1;
-      body = await biChartRender(c, res, canDrill ? (key, label) => { path.push({ key, label }); draw(); } : null);
+      const dim = res.dimension || (c.dimensions || [])[0];
+      const pick = canDrill ? (key, label) => { path.push({ key, label }); draw(); }
+        : ctx.onCross && dim ? (key, label) => ctx.onCross(dim, key, label) : null; // BI-3: ierarxiyasiz - cross-filter
+      body = await biChartRender(c, res, pick);
     } catch (err) {
       body = errorBox(err);
     }
@@ -6641,9 +6645,9 @@ function treemapChart(rows, aria, onPick) {
   return h("div", { class: "chart-wrap" }, svg);
 }
 
-async function dashboardWidget(w, i, d, range) {
+async function dashboardWidget(w, i, d, range, ctx = {}) {
   if (w.view === "actions") return actionsWidget(w);
-  if (w.view === "bichart") return biChartWidget(w, range);
+  if (w.view === "bichart") return biChartWidget(w, range, ctx);
   const rep = w.report ? state.meta.reports.find((r) => r.name === w.report) : null;
   const dset = w.dataset ? (state.meta.datasets || []).find((x) => x.name === w.dataset) : null;
   const title = w.title || (rep ? lbl(rep) : dset ? (w.value ? lbl(dset.measures.find((m) => m.name === w.value) || { name: w.value }) : lbl(dset)) : w.report);
@@ -6651,7 +6655,10 @@ async function dashboardWidget(w, i, d, range) {
   const head = h("h2", null, title, " ", drill ?
     h("a", { class: "small", href: "#", onclick: (e) => { e.preventDefault(); openDrill(drill.kind, drill.name, {}, range); } }, t("report.to_report")) : null);
   if (w.view === "kpi" || w.view === "trend") {
-    const qs = range ? `?start=${enc(range.start)}&end=${enc(range.end)}&unit=${enc(range.unit)}` : "";
+    const usp = new URLSearchParams();
+    if (range) { usp.set("start", range.start); usp.set("end", range.end); usp.set("unit", range.unit); }
+    if (w.dataset) for (const f of ctx.params || []) usp.append("filter", f); // BI-3: slayser (dataset KPI)
+    const qs = usp.toString() ? "?" + usp : "";
     const res = await api("GET", `/api/v1/dashboards/${enc(d.name)}/widgets/${i}${qs}`);
     const unitF = rep && (rep.columns || []).find((c) => c.name === w.value);
     const body = w.view === "kpi" ? kpiTile(w, res, rep && !rep.query && unitF ? lbl(unitF) : "")
@@ -6660,7 +6667,7 @@ async function dashboardWidget(w, i, d, range) {
       onclick: (e) => { if (drill && e.target.tagName !== "A") openDrill(drill.kind, drill.name, {}, range); } }, head, body);
   }
   if (w.dataset) { // BI-0: dataset diagrammasi/jadvali - yagona so'rov eşigi orqali
-    const q = { dimensions: w.dimensions || [], measures: w.measures || [], limit: 500 };
+    const q = { dimensions: w.dimensions || [], measures: w.measures || [], limit: 500, filters: dsFilters(dset, ctx.params) };
     if (range) q.period = { start: range.start, end: range.end, unit: range.unit };
     const res = await api("POST", `/api/v1/bi/datasets/${enc(w.dataset)}/query`, q);
     const label = (w.dimensions || [])[0];
@@ -6689,11 +6696,11 @@ async function dashboardWidget(w, i, d, range) {
   return h("section", { class: "card dash-widget" + (w.view === "total" ? " dash-small" : "") }, head, body);
 }
 
-async function dashboardView(name, kicker) {
-  const d = metaOf("dashboards", name);
+async function dashboardView(name, kicker, dobj) {
+  const d = dobj || metaOf("dashboards", name);
   // Ruxsat etilmagan hisobot vidjetlari ko'rsatilmaydi (2026-12-01, rollar).
   const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" ||
-    (w.view === "bichart" ? !!w.chart && (state.meta.bi_charts || []).some((x) => x.name === w.chart.name) : w.dataset ? (state.meta.datasets || []).some((x) => x.name === w.dataset) : state.meta.reports.some((r) => r.name === w.report)));
+    (w.view === "bichart" ? !!w.chart && (d.source === "db" || (state.meta.bi_charts || []).some((x) => x.name === w.chart.name)) : w.dataset ? (state.meta.datasets || []).some((x) => x.name === w.dataset) : state.meta.reports.some((r) => r.name === w.report)));
   // Dashbord davri (0.30): tanlov dashbord nomi böyiça eslab qolinadi (sahifa xotirasida).
   if (!state.dashPeriod) state.dashPeriod = new Map();
   let periodBar = null, range = null;
@@ -6711,7 +6718,21 @@ async function dashboardView(name, kicker) {
     to.addEventListener("change", apply);
     periodBar = h("div", { class: "dash-period print-hide" }, h("span", { class: "muted" }, t("dash.period")), pick, custom, h("span", { class: "muted small" }, rangeLabel(range)));
   }
-  const els = await Promise.all(visible.map(({ w, i }) => dashboardWidget(w, i, d, range).catch((err) => h("section", { class: "card" }, errorBox(err)))));
+  // BI-3: slayserlar va cross-filter (tanlov dashbord nomi böyiça sahifa xotirasida).
+  const sel = dashSelOf(d.name);
+  const slicerBar = (d.filters || []).length || sel.cross ? await dashSlicers(d, sel) : null;
+  const onCross = (dim, key, label, src) => {
+    sel.cross = sel.cross && sel.cross.dim === dim && sel.cross.key === key ? null : { dim, key, label, src };
+    render();
+  };
+  const layout = d.widgets.some((w) => w.layout);
+  const els = await Promise.all(visible.map(({ w, i }) => dashboardWidget(w, i, d, range,
+    { params: dashFilterParams(sel, i), onCross: (dim, key, label) => onCross(dim, key, label, i) })
+    .catch((err) => h("section", { class: "card" }, errorBox(err)))
+    .then((el) => {
+      if (layout && w.layout) el.style.cssText += `grid-column: ${w.layout.x + 1} / span ${w.layout.w}; grid-row: ${w.layout.y + 1} / span ${w.layout.h};`;
+      return el;
+    })));
   // Avtomatik yangilash (2026-12-01, `refresh:` soniya): shu sahifa ochiq va oyna ko'rinib turganda.
   if (d.refresh) {
     const here = location.hash;
@@ -6723,7 +6744,9 @@ async function dashboardView(name, kicker) {
     };
     setTimeout(tick, d.refresh * 1000);
   }
-  return h("div", null, pageHead(lbl(d), kicker || t("dashboard.kicker")), periodBar, h("div", { class: "dash-grid" }, els));
+  const editBtn = d.source === "db" && d.editable ? h("a", { class: "btn", href: `#/bi/dash-edit/${enc(d.name)}` }, t("bi.edit")) : null;
+  return h("div", null, pageHead(lbl(d), kicker || t("dashboard.kicker"), editBtn), periodBar, slicerBar,
+    h("div", { class: "dash-grid" + (layout ? " dash-layout" : "") }, els));
 }
 
 // ---------------------------------------------------------------------------
@@ -7314,6 +7337,420 @@ async function datasetsView() {
   return h("div", null, pageHead(t("nav.datasets"), t("const.kicker")), h("div", { class: "alert info" }, t("ds.intro")), ...cards);
 }
 
+// ---------------------------------------------------------------------------
+// BI-3 (0.30, docs/bi.md): slayserlar va cross-filter, katalog, diagramma va dashbord muharrirlari.
+// Dasturda yasalgan obyektlar bazada (/api/v1/bi/objects), sxemadagilar - faqat ko'riş va nusxa olish.
+// ---------------------------------------------------------------------------
+
+// dashSelOf — dashbord tanlovi (sahifa xotirasida): slicers {ustun: [qiymat]}, cross {dim, key, label, src}.
+function dashSelOf(name) {
+  if (!state.dashSel) state.dashSel = new Map();
+  if (!state.dashSel.has(name)) state.dashSel.set(name, { slicers: {}, cross: null });
+  return state.dashSel.get(name);
+}
+
+// dashFilterParams — `ölçov=qiymat` röyxati; cross-filter o'z manbasi vidjetiga qo'llanmaydi.
+function dashFilterParams(sel, idx) {
+  const out = [];
+  for (const [f, vals] of Object.entries(sel.slicers)) for (const v of vals) out.push(`${f}=${v}`);
+  if (sel.cross && sel.cross.src !== idx) out.push(`${sel.cross.dim}=${sel.cross.key}`);
+  return out;
+}
+
+// dsFilters — BI-0 dataset vidjeti uçun bi filtrlari (faqat dataset'da bor oddiy ustunlar).
+function dsFilters(dset, params) {
+  const by = {};
+  for (const p of params || []) {
+    const k = p.indexOf("="), dim = p.slice(0, k);
+    if (dim.includes(":") || !dset || !(dset.fields || []).some((f) => f.name === dim)) continue;
+    (by[dim] = by[dim] || []).push(p.slice(k + 1));
+  }
+  return Object.entries(by).map(([field, values]) => ({ field, op: "in", values }));
+}
+
+// dashSlicers — slayserlar paneli (qiymatlar shu ustunli birinçi vidjet dataset'idan) va cross-filter tanlovi.
+async function dashSlicers(d, sel) {
+  const items = [];
+  for (const f of d.filters || []) {
+    const w = d.widgets.find((x) => {
+      const ds = x.chart ? x.chart.dataset : x.dataset;
+      const dm = (state.meta.datasets || []).find((y) => y.name === ds);
+      return dm && (dm.fields || []).some((c) => c.name === f.field);
+    });
+    const ds = w ? (w.chart ? w.chart.dataset : w.dataset) : null;
+    if (!ds) continue;
+    let res;
+    try { res = await api("GET", `/api/v1/bi/datasets/${enc(ds)}/values?field=${enc(f.field)}`); } catch (err) { items.push(errorBox(err)); continue; }
+    const col = res.columns[0];
+    const refs = await preloadRefs(res.columns, res.rows);
+    const cur = new Set(sel.slicers[f.field] || []);
+    const label = f.synonyms ? lbl({ name: f.field, synonyms: f.synonyms }) : lbl(col);
+    const opts = res.rows.map((r) => {
+      const v = r.cells[col.name];
+      if (v == null || v === "") return null;
+      const txt = fmt(col, v, refs);
+      const cb = h("input", { type: "checkbox", checked: cur.has(String(v)) });
+      cb.addEventListener("change", () => {
+        const set = new Set(sel.slicers[f.field] || []);
+        if (cb.checked) set.add(String(v)); else set.delete(String(v));
+        if (set.size) sel.slicers[f.field] = [...set]; else delete sel.slicers[f.field];
+        render();
+      });
+      return h("label", { class: "slicer-opt" }, cb, " ", txt instanceof Node ? txt.textContent : String(txt));
+    }).filter(Boolean);
+    const summary = cur.size ? t("bi.selected_n", { n: String(cur.size) }) : t("bi.top");
+    items.push(h("details", { class: "slicer" }, h("summary", null, label + ": ", h("b", null, summary)),
+      h("div", { class: "slicer-list" }, ...opts,
+        cur.size ? h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); delete sel.slicers[f.field]; render(); } }, t("bi.clear")) : null)));
+  }
+  if (sel.cross) {
+    items.push(h("span", { class: "chip slicer-cross" }, t("bi.cross") + ": " + sel.cross.label + " ",
+      h("a", { href: "#", title: t("bi.clear"), onclick: (e) => { e.preventDefault(); sel.cross = null; render(); } }, "✕")));
+  }
+  return items.length ? h("div", { class: "dash-slicers print-hide" }, ...items) : null;
+}
+
+// biDashView — dashbord /api/v1/bi/dashboards orqali (bazadagi ham, sxemadagi ham).
+async function biDashView(name) {
+  const d = await api("GET", `/api/v1/bi/dashboards/${enc(name)}`);
+  return dashboardView(name, t("bi.kicker"), d);
+}
+
+// biCatalogView — "Каталог аналитики": dashbordlar va diagrammalar papkalar böyiça.
+async function biCatalogView() {
+  const cat = await api("GET", "/api/v1/bi/catalog");
+  const slot = h("div");
+  const src = (x) => h("span", { class: "badge " + (x.source === "db" ? "warn" : "ok") }, t("bi.src_" + x.source));
+  const del = (kind, x) => h("button", { type: "button", class: "btn small", onclick: (e) => act(slot, [e.currentTarget], async () => {
+    if (!confirm(t("bi.delete_q", { name: lbl(x) }))) return;
+    await api("DELETE", `/api/v1/bi/objects/${kind}/${enc(x.name)}`);
+    toast(t("bi.deleted"));
+    render();
+  }) }, t("common.delete"));
+  const pub = (kind, x) => h("button", { type: "button", class: "btn small", onclick: (e) => act(slot, [e.currentTarget], async () => {
+    if (!confirm(t("bi.publish_q", { name: lbl(x) }))) return;
+    await api("POST", `/api/v1/bi/objects/${kind}/${enc(x.name)}/publish`, {});
+    state.meta = await api("GET", "/api/v1/metadata");
+    toast(t("bi.published"));
+    render();
+  }) }, t("bi.publish"));
+  const owner = (x) => x.source === "db" ? h("span", { class: "muted small" }, (x.owner || "—") + " · " + t(x.shared ? "bi.shared" : "bi.private")) : null;
+  const byFolder = (list, row) => {
+    const groups = new Map();
+    for (const x of list) {
+      const f = x.folder || "";
+      if (!groups.has(f)) groups.set(f, []);
+      groups.get(f).push(x);
+    }
+    return [...groups.keys()].sort().map((f) => h("div", { class: "bi-folder" }, f ? h("h3", null, "📁 " + f) : null,
+      h("table", { class: "grid" }, h("tbody", null, ...groups.get(f).sort((a, b) => lbl(a).localeCompare(lbl(b))).map(row)))));
+  };
+  const dashRow = (x) => h("tr", null,
+    h("td", null, h("a", { href: x.source === "db" ? `#/bi/dash/${enc(x.name)}` : `#/dashboard/${enc(x.name)}` }, lbl(x)), x.error ? h("div", { class: "alert err small" }, x.error) : null),
+    h("td", null, src(x), " ", owner(x)),
+    h("td", { class: "num" }, x.editable ? h("a", { class: "btn small", href: `#/bi/dash-edit/${enc(x.name)}` }, t("bi.edit")) : null, " ",
+      x.editable ? del("dashboard", x) : null, " ", x.source === "db" && cat.can_publish ? pub("dashboard", x) : null));
+  const chartRow = (x) => h("tr", null,
+    h("td", null, x.editable ? h("a", { href: `#/bi/chart/${enc(x.name)}` }, lbl(x)) : lbl(x), x.error ? h("div", { class: "alert err small" }, x.error) : null),
+    h("td", { class: "muted small" }, x.type ? t("bi.t_" + x.type) + " · " + x.dataset : ""),
+    h("td", null, src(x), " ", owner(x)),
+    h("td", { class: "num" },
+      cat.can_author && !x.error ? h("button", { type: "button", class: "btn small", onclick: () => { state.biCopy = { spec: chartSpecOf(x) }; go("bi/chart/new"); } }, t("bi.copy")) : null, " ",
+      x.editable ? del("chart", x) : null, " ", x.source === "db" && cat.can_publish ? pub("chart", x) : null));
+  const actions = cat.can_author ? [h("a", { class: "btn primary", href: "#/bi/chart/new" }, t("bi.new_chart")), h("a", { class: "btn primary", href: "#/bi/dash-edit/new" }, t("bi.new_dash"))] : [];
+  return h("div", null, pageHead(t("nav.bi_catalog"), t("bi.kicker"), ...actions), slot,
+    h("section", { class: "card" }, h("h2", null, t("bi.dashboards")), cat.dashboards.length ? byFolder(cat.dashboards, dashRow) : h("p", { class: "muted" }, t("common.no_data"))),
+    h("section", { class: "card" }, h("h2", null, t("bi.charts")), cat.charts.length ? byFolder(cat.charts, chartRow) : h("p", { class: "muted" }, t("common.no_data"))));
+}
+
+// chartSpecOf — chartJSON (server) -> muharrir spetsifikatsiyasi (YAML kalitlari).
+function chartSpecOf(c) {
+  const s = { dataset: c.dataset, type: c.type, title: c.title || "", folder: c.folder || "", dimensions: [...(c.dimensions || [])],
+    measures: (c.measures || []).map((m) => ({ ...m })), hierarchy: [...(c.hierarchy || [])], bars: [...(c.bars || [])],
+    stacked: !!c.stacked, y_label: c.y_label || "", compare: [...(c.compare || [])], good: c.good || "up" };
+  if (c.synonyms) s.synonyms = { ...c.synonyms };
+  if (c.target) s.target = { ...c.target };
+  if (c.trend) s.trend = c.trend.periods;
+  return s;
+}
+
+// cleanChartSpec — bo'ş qiymatlar olib taşlanadi (server sxemadagi YAML kabi tekşiradi).
+function cleanChartSpec(s) {
+  const o = { dataset: s.dataset, type: s.type };
+  for (const k of ["title", "folder", "y_label"]) if (s[k]) o[k] = s[k];
+  if (s.synonyms && Object.values(s.synonyms).some(Boolean)) o.synonyms = Object.fromEntries(Object.entries(s.synonyms).filter(([, v]) => v));
+  const noDims = ["kpi", "progress", "gauge"].includes(s.type);
+  if (!noDims && s.dimensions.length) o.dimensions = s.dimensions.filter(Boolean);
+  o.measures = s.measures.filter((m) => m.measure).map((m) => {
+    const x = { measure: m.measure };
+    if (s.type === "combo" && m.type) x.type = m.type;
+    if (m.axis === "right") x.axis = "right";
+    if (m.labels) x.labels = true;
+    return Object.keys(x).length === 1 ? m.measure : x;
+  });
+  if ((s.filters || []).length) o.filters = s.filters.filter((f) => f.field).map((f) => f.op === "in"
+    ? { field: f.field, op: "in", values: String(f.value || "").split(",").map((v) => v.trim()).filter(Boolean) }
+    : { field: f.field, op: f.op, value: f.value || "" });
+  if ((s.sort || []).length) o.sort = s.sort.filter((x) => x.key);
+  if (s.limit) o.limit = Number(s.limit);
+  if (["progress", "gauge"].includes(s.type) && s.target) o.target = s.target.measure ? { measure: s.target.measure } : { value: String(s.target.value || "") };
+  if (s.type === "table" && s.bars.length) o.bars = s.bars;
+  if (!noDims && s.hierarchy.filter(Boolean).length > 1) o.hierarchy = s.hierarchy.filter(Boolean);
+  if (s.stacked && ["bar", "area", "combo"].includes(s.type)) o.stacked = true;
+  if (s.type === "kpi") {
+    if (s.compare.length) o.compare = s.compare;
+    if (Number(s.trend) > 1) o.trend = Number(s.trend);
+    if (s.good === "down") o.good = "down";
+  }
+  return o;
+}
+
+const BI_TYPES = ["bar", "line", "area", "combo", "pie", "donut", "table", "kpi", "progress", "gauge", "funnel", "treemap"];
+
+// biChartEditor — diagramma muharriri: chap - spetsifikatsiya, öng - jonli oldindan köriş (POST .../preview).
+async function biChartEditor(name) {
+  const isNew = !name || name === "new";
+  let spec, version = 0, shared = false;
+  if (!isNew) {
+    const o = await api("GET", `/api/v1/bi/objects/chart/${enc(name)}`);
+    spec = o.spec || {};
+    version = o.version;
+    shared = o.shared;
+    spec.measures = (spec.measures || []).map((m) => (typeof m === "string" ? { measure: m } : m));
+    spec.filters = (spec.filters || []).map((f) => ({ ...f, value: f.op === "in" ? (f.values || []).join(", ") : f.value }));
+    if (spec.target && spec.target.value == null) spec.target.value = "";
+  } else {
+    spec = (state.biCopy && state.biCopy.spec) || {};
+    state.biCopy = null;
+  }
+  const ds0 = (state.meta.datasets || [])[0];
+  spec = { dataset: ds0 ? ds0.name : "", type: "bar", title: "", folder: "", dimensions: [], measures: [], filters: [], sort: [], hierarchy: [], bars: [],
+    compare: [], good: "up", stacked: false, y_label: "", limit: "", ...spec };
+  if (!spec.measures.length) spec.measures = [{ measure: "" }];
+  const nameIn = h("input", { value: isNew ? "" : name, disabled: !isNew, placeholder: "RevenueByClient" });
+  const sharedCb = h("input", { type: "checkbox", checked: shared });
+  const slot = h("div"), form = h("div", { class: "bi-ed-form" }), preview = h("div", { class: "bi-ed-preview" });
+  const dsOf = () => (state.meta.datasets || []).find((d) => d.name === spec.dataset) || { fields: [], measures: [] };
+  const dimOpts = () => dsOf().fields.flatMap((f) => (f.type === "timestamp"
+    ? ["day", "week", "month", "quarter", "year"].map((b) => ({ v: `${f.name}:${b}`, l: `${lbl(f)} · ${t("bi.b_" + b)}` }))
+    : [{ v: f.name, l: lbl(f) }]));
+  const sel = (value, opts, onChange, empty) => {
+    const s = h("select", null, empty !== undefined ? h("option", { value: "" }, empty) : null,
+      ...opts.map((o) => h("option", { value: o.v, selected: o.v === value }, o.l)));
+    s.addEventListener("change", () => { onChange(s.value); redraw(); });
+    return s;
+  };
+  const txt = (value, onInput, attrs) => {
+    const i = h("input", { value: value ?? "", ...(attrs || {}) });
+    i.addEventListener("input", () => { onInput(i.value); schedule(); });
+    return i;
+  };
+  const chk = (value, onChange, label) => {
+    const c = h("input", { type: "checkbox", checked: !!value });
+    c.addEventListener("change", () => { onChange(c.checked); redraw(); });
+    return h("label", { class: "bi-chk" }, c, " ", label);
+  };
+  const del = (arr, i) => h("button", { type: "button", class: "btn small", title: t("common.delete"), onclick: () => { arr.splice(i, 1); redraw(); } }, "✕");
+  const add = (arr, item) => h("button", { type: "button", class: "btn small", onclick: () => { arr.push(item()); redraw(); } }, "+ " + t("common.add"));
+  const row = (label, ...ctl) => h("div", { class: "bi-ed-row" }, h("label", null, label), h("div", null, ...ctl));
+  const measOpts = () => dsOf().measures.map((m) => ({ v: m.name, l: lbl(m) }));
+  let timer = 0;
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(runPreview, 600); };
+  const runPreview = async () => {
+    const body = cleanChartSpec(spec);
+    if (!body.dataset || !body.measures.length) { preview.replaceChildren(h("p", { class: "muted" }, t("bi.no_preview"))); return; }
+    try {
+      const res = await api("POST", "/api/v1/bi/charts/preview", body);
+      preview.replaceChildren(h("h3", null, spec.title || t("bi.preview")), await biChartRender(res.chart, res, null));
+    } catch (err) {
+      preview.replaceChildren(errorBox(err));
+    }
+  };
+  const redraw = () => {
+    const noDims = ["kpi", "progress", "gauge"].includes(spec.type);
+    const one = ["pie", "donut", "funnel", "treemap"].includes(spec.type);
+    const keys = [...spec.dimensions, ...spec.measures.map((m) => m.measure)].filter(Boolean);
+    form.replaceChildren(
+      row(t("bi.name"), nameIn),
+      row(t("bi.title"), txt(spec.title, (v) => { spec.title = v; })),
+      row(t("bi.folder"), txt(spec.folder, (v) => { spec.folder = v; })),
+      row(t("bi.dataset"), sel(spec.dataset, (state.meta.datasets || []).map((d) => ({ v: d.name, l: lbl(d) })), (v) => {
+        spec.dataset = v; spec.dimensions = []; spec.measures = [{ measure: "" }]; spec.filters = []; spec.sort = []; spec.hierarchy = []; spec.bars = [];
+      })),
+      row(t("bi.type"), sel(spec.type, BI_TYPES.map((x) => ({ v: x, l: t("bi.t_" + x) })), (v) => { spec.type = v; })),
+      noDims ? null : row(t("bi.dimensions"), ...spec.dimensions.map((d, i) => h("div", { class: "bi-ed-item" },
+        sel(d, dimOpts(), (v) => { spec.dimensions[i] = v; }), del(spec.dimensions, i))),
+      one && spec.dimensions.length >= 1 ? null : add(spec.dimensions, () => (dimOpts()[0] || {}).v || "")),
+      row(t("bi.measures"), ...spec.measures.map((m, i) => h("div", { class: "bi-ed-item" },
+        sel(m.measure, measOpts(), (v) => { m.measure = v; }, "—"),
+        spec.type === "combo" ? sel(m.type || "bar", ["bar", "line", "area"].map((x) => ({ v: x, l: t("bi.t_" + x) })), (v) => { m.type = v; }) : null,
+        ["bar", "line", "area", "combo"].includes(spec.type) ? sel(m.axis || "left", [{ v: "left", l: t("bi.axis_left") }, { v: "right", l: t("bi.axis_right") }], (v) => { m.axis = v; }) : null,
+        ["bar", "line", "area", "combo"].includes(spec.type) ? chk(m.labels, (v) => { m.labels = v; }, t("bi.labels")) : null,
+        spec.measures.length > 1 ? del(spec.measures, i) : null)),
+      one || noDims ? null : add(spec.measures, () => ({ measure: "" }))),
+      row(t("bi.filters"), ...spec.filters.map((f, i) => h("div", { class: "bi-ed-item" },
+        sel(f.field, dsOf().fields.map((c) => ({ v: c.name, l: lbl(c) })), (v) => { f.field = v; }, "—"),
+        sel(f.op || "eq", ["eq", "ne", "gt", "gte", "lt", "lte", "in"].map((x) => ({ v: x, l: x })), (v) => { f.op = v; }),
+        txt(f.value, (v) => { f.value = v; }, { placeholder: f.op === "in" ? "A, B" : "" }), del(spec.filters, i))),
+      add(spec.filters, () => ({ field: "", op: "eq", value: "" }))),
+      noDims ? null : row(t("bi.sort"), ...spec.sort.map((x, i) => h("div", { class: "bi-ed-item" },
+        sel(x.key, keys.map((k) => ({ v: k, l: k })), (v) => { x.key = v; }, "—"), chk(x.desc, (v) => { x.desc = v; }, t("bi.desc")), del(spec.sort, i))),
+      add(spec.sort, () => ({ key: keys[0] || "", desc: true }))),
+      noDims ? null : row(t("bi.limit"), txt(spec.limit, (v) => { spec.limit = v; }, { type: "number", min: 0, max: 10000 })),
+      ["progress", "gauge"].includes(spec.type) ? row(t("bi.target"),
+        sel(spec.target && spec.target.measure ? spec.target.measure : "", measOpts(), (v) => { spec.target = { measure: v, value: spec.target ? spec.target.value : "" }; }, t("bi.target_value")),
+        spec.target && spec.target.measure ? null : txt(spec.target ? spec.target.value : "", (v) => { spec.target = { measure: "", value: v }; }, { placeholder: "500000", inputmode: "decimal" })) : null,
+      spec.type === "table" ? row(t("bi.bars"), ...spec.measures.filter((m) => m.measure).map((m) => chk(spec.bars.includes(m.measure),
+        (v) => { spec.bars = v ? [...spec.bars, m.measure] : spec.bars.filter((b) => b !== m.measure); }, lbl(dsOf().measures.find((x) => x.name === m.measure) || { name: m.measure })))) : null,
+      noDims ? null : row(t("bi.hierarchy"), h("p", { class: "muted small" }, t("bi.hierarchy_hint")), ...spec.hierarchy.map((d, i) => h("div", { class: "bi-ed-item" },
+        sel(d, dimOpts(), (v) => { spec.hierarchy[i] = v; }), del(spec.hierarchy, i))),
+      add(spec.hierarchy, () => (spec.hierarchy.length ? "" : spec.dimensions[0] || ""))),
+      ["bar", "area", "combo"].includes(spec.type) ? row("", chk(spec.stacked, (v) => { spec.stacked = v; }, t("bi.stacked"))) : null,
+      ["bar", "line", "area", "combo"].includes(spec.type) ? row(t("bi.y_label"), txt(spec.y_label, (v) => { spec.y_label = v; })) : null,
+      spec.type === "kpi" ? row(t("bi.compare"),
+        chk(spec.compare.includes("previous_period"), (v) => { spec.compare = v ? [...spec.compare, "previous_period"] : spec.compare.filter((x) => x !== "previous_period"); }, t("dash.cmp_previous_period")),
+        chk(spec.compare.includes("previous_year"), (v) => { spec.compare = v ? [...spec.compare, "previous_year"] : spec.compare.filter((x) => x !== "previous_year"); }, t("dash.cmp_previous_year"))) : null,
+      spec.type === "kpi" ? row(t("bi.trend"), txt(spec.trend || "", (v) => { spec.trend = v; }, { type: "number", min: 0, max: 36 }),
+        sel(spec.good || "up", [{ v: "up", l: t("bi.good_up") }, { v: "down", l: t("bi.good_down") }], (v) => { spec.good = v; })) : null,
+      row("", h("label", { class: "bi-chk" }, sharedCb, " ", t("bi.shared"))));
+    schedule();
+  };
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  save.addEventListener("click", () => act(slot, [save], async () => {
+    const n = nameIn.value.trim();
+    if (!n) throw new Error(t("bi.name_required"));
+    const o = await api("PUT", `/api/v1/bi/objects/chart/${enc(n)}`, { spec: cleanChartSpec(spec), shared: sharedCb.checked, version });
+    version = o.version;
+    toast(t("common.saved"));
+    if (isNew) go("bi/chart/" + n, true);
+  }));
+  redraw();
+  return h("div", null, pageHead(isNew ? t("bi.new_chart") : (spec.title || name), t("bi.kicker"), h("a", { class: "btn", href: "#/bi" }, t("nav.bi_catalog")), save),
+    slot, h("div", { class: "bi-editor" }, h("section", { class: "card" }, form), h("section", { class: "card" }, preview)));
+}
+
+// biDashEditor — dashbord muharriri: diagrammalar 12 ustunli to'rda (suriş - joyi, burçak - ölçami), slayserlar, davr.
+async function biDashEditor(name) {
+  const isNew = !name || name === "new";
+  const cat = await api("GET", "/api/v1/bi/catalog");
+  const charts = cat.charts.filter((c) => !c.error);
+  let spec = { title: "", folder: "", widgets: [], filters: [] }, version = 0, shared = false;
+  if (!isNew) {
+    const o = await api("GET", `/api/v1/bi/objects/dashboard/${enc(name)}`);
+    spec = { ...spec, ...(o.spec || {}) };
+    version = o.version;
+    shared = o.shared;
+  }
+  spec.widgets = (spec.widgets || []).map((w, i) => ({ ...w, layout: w.layout || { x: (i % 2) * 6, y: Math.floor(i / 2) * 4, w: 6, h: 4 } }));
+  const hasPeriod = () => (spec.params || []).some((p) => p.type === "period");
+  const nameIn = h("input", { value: isNew ? "" : name, disabled: !isNew, placeholder: "SalesOverview" });
+  const sharedCb = h("input", { type: "checkbox", checked: shared });
+  const slot = h("div"), form = h("div"), canvas = h("div", { class: "bi-canvas" });
+  const chartOf = (n) => charts.find((c) => c.name === n);
+  const ROW = 44;
+  const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const compact = (moved) => { // to'qnaşganlar pastga suriladi (surilgan vidjet joyida qoladi)
+    const order = [...(moved ? [moved] : []), ...spec.widgets.filter((w) => w !== moved).sort((a, b) => a.layout.y - b.layout.y || a.layout.x - b.layout.x)];
+    const placed = [];
+    for (const w of order) {
+      while (placed.some((p) => overlap(p.layout, w.layout))) w.layout.y++;
+      placed.push(w);
+    }
+    // Bo'ş qatorlar qolmasin: har blok yuqoriga, boşqasiga tegguncha.
+    for (const w of [...spec.widgets].sort((a, b) => a.layout.y - b.layout.y)) {
+      while (w.layout.y > 0 && !spec.widgets.some((o) => o !== w && overlap(o.layout, { ...w.layout, y: w.layout.y - 1 }))) w.layout.y--;
+    }
+  };
+  const drawCanvas = () => {
+    const rows = Math.max(8, ...spec.widgets.map((w) => w.layout.y + w.layout.h + 2));
+    canvas.style.height = rows * ROW + "px";
+    canvas.replaceChildren(...spec.widgets.map((w, i) => {
+      const c = chartOf(w.chart);
+      const L = w.layout;
+      const box = h("div", { class: "bi-box", style: `left: ${(L.x / 12) * 100}%; top: ${L.y * ROW}px; width: calc(${(L.w / 12) * 100}% - 8px); height: ${L.h * ROW - 8}px;` },
+        h("div", { class: "bi-box-head" }, h("b", null, w.title || (c ? lbl(c) : w.chart)),
+          h("button", { type: "button", class: "btn small", title: t("common.delete"), onclick: (e) => { e.stopPropagation(); spec.widgets.splice(i, 1); compact(null); redraw(); } }, "✕")),
+        h("div", { class: "muted small" }, c ? t("bi.t_" + c.type) + " · " + c.dataset : t("bi.missing_chart")),
+        h("div", { class: "muted small" }, `${L.w}×${L.h}`),
+        h("span", { class: "bi-resize", title: t("bi.layout_hint") }));
+      const drag = (e, resize) => {
+        if (e.target.closest("button")) return;
+        e.preventDefault();
+        const colW = canvas.clientWidth / 12, sx = e.clientX, sy = e.clientY, start = { ...L };
+        const move = (ev) => {
+          const dx = Math.round((ev.clientX - sx) / colW), dy = Math.round((ev.clientY - sy) / ROW);
+          if (resize) { L.w = Math.max(2, Math.min(12 - L.x, start.w + dx)); L.h = Math.max(2, Math.min(24, start.h + dy)); }
+          else { L.x = Math.max(0, Math.min(12 - L.w, start.x + dx)); L.y = Math.max(0, start.y + dy); }
+          box.style.left = `${(L.x / 12) * 100}%`; box.style.top = `${L.y * ROW}px`;
+          box.style.width = `calc(${(L.w / 12) * 100}% - 8px)`; box.style.height = `${L.h * ROW - 8}px`;
+        };
+        const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); compact(w); drawCanvas(); };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+      };
+      box.addEventListener("pointerdown", (e) => drag(e, e.target.classList.contains("bi-resize")));
+      return box;
+    }));
+  };
+  const fieldsOfDash = () => {
+    const out = new Map();
+    for (const w of spec.widgets) {
+      const c = chartOf(w.chart);
+      const d = c && (state.meta.datasets || []).find((x) => x.name === c.dataset);
+      for (const f of (d && d.fields) || []) if (["string", "ref", "enum", "int", "bool", "uuid"].includes(f.type) && !out.has(f.name)) out.set(f.name, f);
+    }
+    return [...out.values()];
+  };
+  const redraw = () => {
+    const addSel = h("select", null, ...charts.map((c) => h("option", { value: c.name }, lbl(c) + " (" + t("bi.t_" + c.type) + ")")));
+    const addBtn = h("button", { type: "button", class: "btn" }, "+ " + t("bi.add_chart"));
+    addBtn.addEventListener("click", () => {
+      if (!addSel.value) return;
+      const y = Math.max(0, ...spec.widgets.map((w) => w.layout.y + w.layout.h));
+      const small = ["kpi", "progress", "gauge"].includes((chartOf(addSel.value) || {}).type);
+      spec.widgets.push({ chart: addSel.value, layout: { x: 0, y, w: small ? 4 : 6, h: small ? 3 : 6 } });
+      redraw();
+    });
+    const title = h("input", { value: spec.title || "" });
+    title.addEventListener("input", () => { spec.title = title.value; });
+    const folder = h("input", { value: spec.folder || "" });
+    folder.addEventListener("input", () => { spec.folder = folder.value; });
+    const period = h("input", { type: "checkbox", checked: hasPeriod() });
+    period.addEventListener("change", () => { spec.params = period.checked ? [{ name: "period", type: "period", default: "this_month" }] : []; });
+    const filters = fieldsOfDash().map((f) => {
+      const cb = h("input", { type: "checkbox", checked: (spec.filters || []).some((x) => x.field === f.name) });
+      cb.addEventListener("change", () => { spec.filters = cb.checked ? [...(spec.filters || []), { field: f.name }] : (spec.filters || []).filter((x) => x.field !== f.name); });
+      return h("label", { class: "bi-chk" }, cb, " ", lbl(f));
+    });
+    form.replaceChildren(h("div", { class: "bi-ed-form" },
+      h("div", { class: "bi-ed-row" }, h("label", null, t("bi.name")), h("div", null, nameIn)),
+      h("div", { class: "bi-ed-row" }, h("label", null, t("bi.title")), h("div", null, title)),
+      h("div", { class: "bi-ed-row" }, h("label", null, t("bi.folder")), h("div", null, folder)),
+      h("div", { class: "bi-ed-row" }, h("label", null, ""), h("div", null, h("label", { class: "bi-chk" }, period, " ", t("bi.period_param")), " ", h("label", { class: "bi-chk" }, sharedCb, " ", t("bi.shared")))),
+      h("div", { class: "bi-ed-row" }, h("label", null, t("bi.slicers")), h("div", null, ...(filters.length ? filters : [h("span", { class: "muted small" }, t("bi.slicers_hint"))]))),
+      h("div", { class: "bi-ed-row" }, h("label", null, t("bi.charts")), h("div", null, addSel, " ", addBtn, cat.can_author ? h("a", { class: "small", href: "#/bi/chart/new" }, " " + t("bi.new_chart")) : null))),
+      h("p", { class: "muted small" }, t("bi.layout_hint")));
+    drawCanvas();
+  };
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  save.addEventListener("click", () => act(slot, [save], async () => {
+    const n = nameIn.value.trim();
+    if (!n) throw new Error(t("bi.name_required"));
+    const body = { ...spec, widgets: spec.widgets.map((w) => ({ chart: w.chart, ...(w.title ? { title: w.title } : {}), layout: w.layout })) };
+    if (!body.title) delete body.title;
+    if (!body.folder) delete body.folder;
+    if (!(body.filters || []).length) delete body.filters;
+    if (!(body.params || []).length) delete body.params;
+    const o = await api("PUT", `/api/v1/bi/objects/dashboard/${enc(n)}`, { spec: body, shared: sharedCb.checked, version });
+    version = o.version;
+    toast(t("common.saved"));
+    go("bi/dash/" + n);
+  }));
+  redraw();
+  return h("div", null, pageHead(isNew ? t("bi.new_dash") : (spec.title || name), t("bi.kicker"), h("a", { class: "btn", href: "#/bi" }, t("nav.bi_catalog")), save),
+    slot, h("section", { class: "card" }, form), h("section", { class: "card" }, canvas));
+}
+
 // broadcastsCard — "Рассылки" (0.30): skriptsiz yuboriş barcha bog'langan chatlarga va yuboriş holati.
 async function broadcastsCard(bots) {
   const list = await api("GET", "/api/v1/telegram/broadcasts");
@@ -7901,6 +8338,7 @@ function systemLinks() {
   if (me.admin && (state.meta.outbox_endpoints || []).length) out.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
   if (me.admin && (state.meta.telegram_bots || []).length) out.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
   if (me.admin && (state.meta.datasets || []).length) out.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
+  if ((state.meta.datasets || []).length) out.push(h("a", { href: "#/bi", "data-key": "bi/undefined" }, t("nav.bi_catalog"))); // BI-3
   if (me.admin && (state.meta.http_endpoints || []).length) out.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
   if (me.admin && (state.meta.exchange_plans || []).length) out.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
   // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
@@ -8163,6 +8601,7 @@ function buildNav() {
     if (me.admin && (state.meta.outbox_endpoints || []).length) links.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
     if (me.admin && (state.meta.telegram_bots || []).length) links.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
     if (me.admin && (state.meta.datasets || []).length) links.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
+    if ((state.meta.datasets || []).length) links.push(h("a", { href: "#/bi", "data-key": "bi/undefined" }, t("nav.bi_catalog"))); // BI-3
     if (me.admin && (state.meta.http_endpoints || []).length) links.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
     if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
@@ -8899,6 +9338,7 @@ async function render() {
       case "http-endpoints": view = await httpEndpointsView(); break;
       case "telegram": view = await telegramView(); break;
       case "datasets": view = await datasetsView(); break;
+      case "bi": view = name === "chart" ? await biChartEditor(id) : name === "dash" ? await biDashView(id) : name === "dash-edit" ? await biDashEditor(id) : await biCatalogView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
       case "update": view = await updateView(); break;

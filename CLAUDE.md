@@ -4904,4 +4904,12 @@ Ibrohim qarorlari (takliflar qabul): `bi_author` roli, objektlar bazada + naşr,
   `datasetKPI` dashbord bilan umumiy). /metadata kaliti `bi_charts` ("charts" - hisoblar rejasi). UI çizuvçilar:
   biChartWidget, pie (to'liq) / donut, combo yozuvlari, jadval data bars, progress, gauge, funnel, treemap.
   Brauzer QA: SVG ichidagi elementni patchright `click` kutib qoladi - `dispatchEvent("click")` işlating.
-- Hali yöq: relations (dataset'lar orasida), inkremental yangilaş, Konfigurator daraxtida dataset/chart, BI-3 (muharrirlar, bazada saqlaş, naşr, cross-filter), BI-4 (PDF/PNG, obuna, SI create_chart).
+- **BI-3** (`docs/bi.md`, AGENTS 51): bazadagi obyektlar `irmoq_settings` `bi_object/<kind>/<nom>` (api/bi_objects.go:
+  egasi, shared, versiya; ParseChartSpec / metadata.ParseDashboardSpec - sxemadagi tekşiruv), katalog, naşr (YAML +
+  `reloadSchema` - configurator_reload.go'dan ajratildi; xatoda fayllar qaytariladi), `system: [bi_author]`, dashbord
+  `filters` (slayser) va `layout` (12 ustun), `folder` (metadata/dashboard_bi3.go), `filter=ölçov=qiymat` (paramFilters),
+  `/bi/datasets/{n}/values`. UI: #/bi katalog, #/bi/chart/<n> (preview), #/bi/dash-edit/<n> (suriş, ölçam, gravitatsiya),
+  #/bi/dash/<n>, slayserlar va cross-filter (state.dashSel). Bazadagi dashbordda faqat chart vidjetlari.
+  QA: label böyiça qator tanlaşda `hasText` kiçik-katta harfni farqlamaydi (izohdagi so'zga ilinadi) - `getByText(exact)`.
+- Hali yöq: relations (dataset'lar orasida), inkremental yangilaş, Konfigurator daraxtida dataset/chart, vidjet
+  sarlavhasini muharrirda özgartiriş, BI-4 (PDF/PNG, obuna, SI create_chart).

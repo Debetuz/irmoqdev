@@ -55,6 +55,14 @@ Yangi (Mijoz va analiz):
   yuqorida qaytiş yöli). Bir diagramma bir nechta dashbordda: vidjet `{chart: Nom}`. API `GET /api/v1/bi/charts[/{name}]`,
   `GET .../{name}/data?start&end&unit&path=`, `POST /api/v1/bi/charts/preview` (admin, saqlanmagan spetsifikatsiya).
   Huquq - diagramma dataset'ini o'qiş. `/metadata`da `bi_charts`.
+- BI-3 - dasturda yasaş (`docs/bi.md`): "Каталог аналитики" (`#/bi`, papkalar böyiça), diagramma muharriri (jonli
+  oldindan köriş), dashbord muharriri (12 ustunli to'r: blokni suriş - joyi, burçagi - ölçami, bo'ş qatorlar yopiladi;
+  telefonda bitta ustun). Yasaş huquqi `system: [bi_author]`; obyektlar bazada (`irmoq_settings`, yangi jadval yo'q),
+  egasi tahrirlaydi, versiya tekşiriladi, `shared` - hammaga ko'rinadi; administrator konfiguratsiyaga naşr qiladi
+  (`bi_charts/`, `dashboards/` YAML + sxemani qayta yuklaş). Dashbordda `filters: [{field}]` (slayserlar - dataset
+  ustuni, ko'p tanlov) va cross-filter (ierarxiyasiz diagrammada bosiş boşqa vidjetlarni filtrlaydi); vidjet
+  `layout: {x, y, w, h}`, dashbord `folder`. API: `/api/v1/bi/catalog`, `/bi/objects/{chart|dashboard}/{name}`
+  (+ `/publish`), `/bi/dashboards/{name}`, `/bi/datasets/{name}/values`, ma'lumot so'rovlarida `filter=ölçov=qiymat`.
 
 ## 0.29.0 (2026-12-08)
 

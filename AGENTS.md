@@ -649,6 +649,12 @@ suite without `-race` there and say so in your report.
     `/api/v1/bi/charts/{name}/data` (period, drill `path`); access is read
     on its dataset. A new chart type is a UI renderer plus an entry in
     `metadata.ChartTypes` with its dimension/measure rule, nothing else.
+    BI-3: charts and dashboards built in the UI live in `irmoq_settings`
+    (`bi_object/<kind>/<name>`), are validated by the same parsers
+    (`metadata.ParseChartSpec`, `ParseDashboardSpec`) and become YAML only
+    through `POST .../publish` (admin), which reuses `reloadSchema`. Slicers and
+    cross-filter reach every data endpoint as `filter=<dim>=<value>`; a widget
+    whose dataset lacks the column ignores it.
 
 ## Workflow discipline
 

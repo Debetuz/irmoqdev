@@ -163,7 +163,31 @@ hierarchy: [customer, "date:month"]  # drill-down: birinçisi = dimensions[0]
 - `POST /api/v1/bi/charts/preview` - saqlanmagan spetsifikatsiya (JSON yoki YAML), faqat admin (BI-3 muharriri uçun).
 - Huquq - dataset o'qiş (qator çeklovi ham); röyxat va `/metadata` `bi_charts` - faqat ruxsat etilganlar.
 
+## Dasturda yasaş, slayserlar, to'r (BI-3)
+
+- **Kim:** rolda `system: [bi_author]` - diagramma va dashbord yasaydi, o'zinikini tahrirlaydi va o'çiradi; administrator -
+  hammasini. Yasovçi diagrammaga faqat o'qiş huquqi bor dataset'ni tanlaydi.
+- **Qayerda:** bazada (`irmoq_settings`, kalit `bi_object/<chart|dashboard>/<Nom>`), yangi jadval yo'q. Spetsifikatsiya
+  YAML kalitlari bilan bir xil JSON va sxemadagi kabi tekşiriladi. Nom sxemadagi shu turdagi obyekt bilan to'qnaşmaydi.
+  `shared: false` - egasi va administrator ko'radi, `true` - hamma (ma'lumot baribir dataset huquqi bilan).
+- **Naşr:** administrator `POST /api/v1/bi/objects/{kind}/{name}/publish` - YAML fayl (`bi_charts/`, `dashboards/`;
+  dashbord o'z diagrammalari bilan), sxema tekşiriladi va qayta yuklanadi (▶ bilan bir yöl), bazadagi yozuv o'çadi.
+  Xatoda yozilgan fayllar qaytariladi. Konfigurator yoqilgan bo'lişi şart.
+- **Bazadagi dashbordda** faqat `{chart: Nom}` vidjetlari (KPI - `type: kpi` diagramma).
+- **Slayserlar:** `filters: [{field: customer, synonyms: {...}}]` - dataset ustuni (matn, havola, enum, butun son,
+  bool). Qiymatlar `GET /api/v1/bi/datasets/{name}/values?field=` (huquq va qator çeklovi bilan), ko'p tanlov.
+  Tanlov şu ustuni bor har vidjetga `in` bilan, ustuni yo'q vidjetga ta'sir qilmaydi.
+- **Cross-filter:** ierarxiyasiz diagrammada ustun yoki bo'lakni bosiş boşqa vidjetlarni şu qiymat bilan filtrlaydi
+  (o'zi o'zgarmaydi), yuqorida "Отбор: ... ✕". Ierarxiyali diagrammada bosiş - drill (BI-2).
+- **Parametr:** ma'lumot so'rovlarida `filter=<ölçov>=<qiymat>` (takrorlanadi; sana bo'lagi `date:month=2026-11` -
+  oraliq). Dataset KPI vidjeti ham qabul qiladi.
+- **To'r:** vidjet `layout: {x, y, w, h}` (12 ustun, qator ~72px); biror vidjetda bo'lsa - hammasida. Telefonda bitta
+  ustun. Muharrirda blokni suriş - joyi, burçak - ölçami; to'qnaşganlar pastga suriladi, bo'ş qatorlar yopiladi.
+- **API:** `GET /api/v1/bi/catalog`, `GET|PUT|DELETE /api/v1/bi/objects/{kind}/{name}` (`{spec, shared, version}`,
+  versiya mos kelmasa 409), `POST .../publish`, `GET /api/v1/bi/dashboards/{name}`. Işlatilayotgan diagrammani o'çiriş - 409.
+- **UI:** "Система -> Каталог аналитики" (`#/bi`), `#/bi/chart/<nom|new>`, `#/bi/dash-edit/<nom|new>`, `#/bi/dash/<nom>`.
+
 ## Keyingi bosqiçlar
 
-BI-3: muharrirlar, katalog, bazada saqlaş, naşr,
-cross-filter. BI-4: PDF/PNG, obuna, ogohlantiriş, SI `create_chart`.
+BI-4: PDF/PNG, obuna, ogohlantiriş, SI `create_chart`. Keyin: dataset'lar orasida boğlaniş (relations),
+inkremental yangilaş, Konfigurator daraxtida dataset va diagramma.
