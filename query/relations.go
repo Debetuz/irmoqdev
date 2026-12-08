@@ -106,6 +106,7 @@ func fieldTyp(f metadata.FieldDef) typ {
 type schemaIndex struct {
 	reg                                                       *metadata.SchemaRegistry
 	catalogs, documents, registers, infoRegs, ledgers, charts map[string]string
+	datasets                                                  map[string]string // 0.30 BI-1
 	cache                                                     map[string]*relation
 }
 
@@ -118,6 +119,7 @@ func newSchemaIndex(reg *metadata.SchemaRegistry) *schemaIndex {
 		infoRegs:  lowerNames(reg.InformationRegisters),
 		ledgers:   lowerNames(reg.AccountingRegisters),
 		charts:    lowerNames(reg.ChartsOfAccounts),
+		datasets:  lowerNames(reg.Datasets),
 		cache:     map[string]*relation{},
 	}
 }
@@ -230,8 +232,17 @@ func (ix *schemaIndex) relationFor(path []string) (*relation, error) {
 			return nil, err
 		}
 		return ix.chart(n), nil
+	case "dataset": // 0.30 BI-1: nusxa jadvali (jonli dataset addSource'da içki so'rov bo'ladi)
+		if err := need(2, 2, "Dataset.<nom>"); err != nil {
+			return nil, err
+		}
+		n, err := pick(ix.datasets, "Dataset")
+		if err != nil {
+			return nil, err
+		}
+		return ix.dataset(n), nil
 	}
-	return nil, fmt.Errorf("noma'lum manba turi %q (Catalog, Document, Register, InfoRegister, Ledger, Chart)", path[0])
+	return nil, fmt.Errorf("noma'lum manba turi %q (Catalog, Document, Register, InfoRegister, Ledger, Chart, Dataset)", path[0])
 }
 
 // relationForRef — havola bo'ylab o'tishda nishon jadval.
@@ -398,4 +409,31 @@ func (ix *schemaIndex) chart(name string) *relation {
 		r.add("updated_at", plain(storage.ValTimestamp))
 		return r
 	})
+}
+
+// dataset — BI nusxa jadvali `bi_<nom>` (0.30 BI-1): e'lon qilingan ustunlar (havolalar bo'ylab o'tiş işlaydi).
+func (ix *schemaIndex) dataset(name string) *relation {
+	return ix.cached("dataset:"+name, func() *relation {
+		r := newRelation("dataset", name, "", "Dataset."+name)
+		for _, f := range ix.reg.Datasets[name].Fields() {
+			r.addField(f)
+		}
+		return r
+	})
+}
+
+// liveDataset — `Dataset.X` jonli (source: query) bo'lsa uning so'rovi; aks holda "".
+func (ix *schemaIndex) liveDataset(path []string) (string, string, bool) {
+	if len(path) != 2 || !strings.EqualFold(path[0], "Dataset") {
+		return "", "", false
+	}
+	n, ok := ix.datasets[strings.ToLower(path[1])]
+	if !ok {
+		return "", "", false
+	}
+	d := ix.reg.Datasets[n]
+	if d.Snapshot() {
+		return "", "", false
+	}
+	return n, d.Query, true
 }

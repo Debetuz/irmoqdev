@@ -1,6 +1,7 @@
 package metadata
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -13,12 +14,19 @@ import (
 // "ölçovlar (dimensions) x ko'rsatkichlar (measures) x filtrlar" spetsifikatsiyasi bilan so'raydi, SQL'ni server
 // tuzadi (bi paketi). Ölçov bir marta yoziladi va har diagrammada joriy filtrga qarab hisoblanadi.
 type DatasetDef struct {
-	Name      string
-	Title     string
-	Synonyms  LocalizedString
-	Folder    string
-	Source    string // "query"
-	Query     string
+	Name     string
+	Title    string
+	Synonyms LocalizedString
+	Folder   string
+	Source   string // query (jonli) | onec | http | excel | script (nusxa, BI-1)
+	Query    string
+	// BI-1 (nusxa manbalari): e'lon qilingan ustunlar, har birining manbadagi nomi (From) va 1C havolasini IRMOQ
+	// elementiga aylantiriş (Lookup: maʼlumotnoma onec kaliti böyiça).
+	Columns   []DatasetColumn
+	OneC      *DatasetOneC
+	HTTP      *DatasetHTTP
+	Refresh   string // cron (reglament böyiça yangilaş); bo'ş - qo'lda yoki skriptdan
+	Cron      *CronSpec
 	DateField string // vaqt funksiyalari (PREV_YEAR, YTD) va dashbord davri uchun asosiy sana ustuni
 	Measures  []MeasureDef
 	// ColumnSynonyms — ustun sarlavhalari (so'rov ustuni maydon sinonimini meros olmaydi; hisobotlardagidek).
@@ -37,6 +45,30 @@ type MeasureDef struct {
 	Format   string // "" | money | percent | thousands
 	Synonyms LocalizedString
 }
+
+// DatasetColumn — nusxa ustuni manbasi.
+type DatasetColumn struct {
+	Field  string
+	From   string // manbadagi nom: 1C xossasi (Контрагент_Key), JSON yöli (customer.id), Excel sarlavhasi
+	Lookup bool   // `lookup: onec` - 1C GUID -> IRMOQ elementi (ref maydon, maʼlumotnomada onec: kaliti bilan)
+}
+
+// DatasetOneC — `onec:` manba: 1C OData obyekti (OData nomi), filtr.
+type DatasetOneC struct {
+	Source string
+	Object string
+	Filter string
+}
+
+// DatasetHTTP — `http:` manba: nomli taşqi manzil (app.yaml http_endpoints), yöl va qatorlar massivi yöli.
+type DatasetHTTP struct {
+	Endpoint string
+	Path     string
+	Rows     string // JSON yöli: "data.items"; bo'ş - javobning o'zi massiv
+}
+
+// Snapshot — maʼlumot nusxada (jadval bi_<nom>), so'rov tilida `Dataset.X`.
+func (d *DatasetDef) Snapshot() bool { return d.Source != "query" }
 
 // Fields — dataset ustunlari (so'rov natijasi), tartib bilan.
 func (d *DatasetDef) Fields() []FieldDef { return d.fields }
@@ -83,7 +115,31 @@ type rawDataset struct {
 	DateField      string                       `yaml:"date_field"`
 	Measures       yaml.Node                    `yaml:"measures"`
 	ColumnSynonyms map[string]map[string]string `yaml:"column_synonyms"`
+	Fields         []rawDatasetField            `yaml:"fields"`
+	OneC           *rawDatasetOneC              `yaml:"onec"`
+	HTTP           *rawDatasetHTTP              `yaml:"http"`
+	Refresh        string                       `yaml:"refresh"`
 }
+
+type rawDatasetField struct {
+	rawField `yaml:",inline"`
+	From     string `yaml:"from"`
+	Lookup   string `yaml:"lookup"`
+}
+
+type rawDatasetOneC struct {
+	Source string `yaml:"source"`
+	Object string `yaml:"object"`
+	Filter string `yaml:"filter"`
+}
+
+type rawDatasetHTTP struct {
+	Endpoint string `yaml:"endpoint"`
+	Path     string `yaml:"path"`
+	Rows     string `yaml:"rows"`
+}
+
+var datasetSources = map[string]bool{"query": true, "onec": true, "http": true, "excel": true, "script": true}
 
 type rawMeasure struct {
 	Expr     string            `yaml:"expr"`
@@ -107,11 +163,71 @@ func parseDataset(el errorList, rd rawDataset) *DatasetDef {
 			d.ColumnSynonyms[c] = parseSynonyms(el, "column_synonyms."+c, "Dataset."+rd.Name, syn)
 		}
 	}
-	if d.Source != "query" {
-		el.addf("source", "Dataset.%s: source %q — hozirça faqat query (onec, excel, http - keyingi bosqiçda)", rd.Name, rd.Source)
+	if !datasetSources[d.Source] {
+		el.addf("source", "Dataset.%s: source %q noma'lum (query, onec, http, excel, script)", rd.Name, rd.Source)
 	}
-	if strings.TrimSpace(d.Query) == "" {
-		el.addf("query", "Dataset.%s: query (so'rov matni) majburiy", rd.Name)
+	if d.Source == "query" {
+		if strings.TrimSpace(d.Query) == "" {
+			el.addf("query", "Dataset.%s: query (so'rov matni) majburiy", rd.Name)
+		}
+		if len(rd.Fields) > 0 || rd.OneC != nil || rd.HTTP != nil {
+			el.addf("fields", "Dataset.%s: source: query'da ustunlar so'rovdan olinadi (fields, onec, http yozilmaydi)", rd.Name)
+		}
+	} else {
+		if d.Query != "" {
+			el.addf("query", "Dataset.%s: query faqat source: query'da", rd.Name)
+		}
+		if len(rd.Fields) == 0 {
+			el.addf("fields", "Dataset.%s: nusxa manbasida fields (ustunlar) majburiy", rd.Name)
+		}
+		raws := make([]rawField, len(rd.Fields))
+		for i, f := range rd.Fields {
+			raws[i] = f.rawField
+		}
+		d.fields = parseFields(el, "fields", raws)
+		for i, f := range rd.Fields {
+			p := fmt.Sprintf("fields[%d]", i)
+			if f.Lookup != "" && f.Lookup != "onec" {
+				el.addf(p+".lookup", "Dataset.%s: lookup %q - faqat onec", rd.Name, f.Lookup)
+			}
+			if f.Lookup == "onec" && (f.Type != "ref" || !strings.HasPrefix(f.Ref, "Catalog.")) {
+				el.addf(p+".lookup", "Dataset.%s: lookup: onec faqat ref: Catalog.X maydonida", rd.Name)
+			}
+			if len(f.Refs) > 0 || (f.Type == "ref" && !strings.HasPrefix(f.Ref, "Catalog.") && !strings.HasPrefix(f.Ref, "Document.") && !strings.HasPrefix(f.Ref, "ChartOfAccounts.")) {
+				el.addf(p+".ref", "Dataset.%s: nusxada havola faqat Catalog, Document yoki ChartOfAccounts'ga", rd.Name)
+			}
+			from := f.From
+			if from == "" {
+				from = f.Name
+			}
+			d.Columns = append(d.Columns, DatasetColumn{Field: f.Name, From: from, Lookup: f.Lookup == "onec"})
+		}
+		switch d.Source {
+		case "onec":
+			if rd.OneC == nil || rd.OneC.Source == "" || rd.OneC.Object == "" {
+				el.addf("onec", "Dataset.%s: onec: {source, object} majburiy", rd.Name)
+			} else {
+				d.OneC = &DatasetOneC{Source: rd.OneC.Source, Object: rd.OneC.Object, Filter: rd.OneC.Filter}
+			}
+		case "http":
+			if rd.HTTP == nil || rd.HTTP.Endpoint == "" || !strings.HasPrefix(rd.HTTP.Path, "/") {
+				el.addf("http", "Dataset.%s: http: {endpoint, path: /...} majburiy", rd.Name)
+			} else {
+				d.HTTP = &DatasetHTTP{Endpoint: rd.HTTP.Endpoint, Path: rd.HTTP.Path, Rows: rd.HTTP.Rows}
+			}
+		}
+		if (rd.OneC != nil && d.Source != "onec") || (rd.HTTP != nil && d.Source != "http") {
+			el.addf("source", "Dataset.%s: onec/http bo'limi source bilan mos emas", rd.Name)
+		}
+	}
+	if d.Refresh = strings.TrimSpace(rd.Refresh); d.Refresh != "" {
+		if d.Source == "query" || d.Source == "excel" || d.Source == "script" {
+			el.addf("refresh", "Dataset.%s: refresh faqat onec va http manbasida (excel - fayl yuklaş, script - işlov)", rd.Name)
+		} else if c, err := ParseCron(d.Refresh); err != nil {
+			el.addf("refresh", "Dataset.%s: refresh: %v", rd.Name, err)
+		} else {
+			d.Cron = c
+		}
 	}
 	n := &rd.Measures
 	if n.Kind != 0 && n.Kind != yaml.MappingNode {
@@ -156,6 +272,10 @@ func resolveDatasets(el errorList, reg *SchemaRegistry, fileOf map[string]string
 	for _, name := range sortedKeys(reg.Datasets) {
 		d := reg.Datasets[name]
 		fel := el.withFile(fileOf["Dataset."+name])
+		if d.Snapshot() {
+			resolveSnapshotDataset(fel, reg, d)
+			continue
+		}
 		if ReportQueryFields == nil {
 			fel.addf("query", "Dataset.%s: so'rov tili ulanmagan (dastur `query` paketini import qilishi kerak)", name)
 			continue
@@ -229,6 +349,56 @@ func checkDashboardDatasets(el errorList, reg *SchemaRegistry, fileOf map[string
 					fel.addf(p+".dimensions", "Dashboard.%s: ölçov %q Dataset.%s ustuni (yoki sana:bo'lak) emas", name, dm, ds.Name)
 				}
 			}
+		}
+	}
+}
+
+// resolveSnapshotDataset — nusxa dataset: havolalar, date_field, manba (1C ulanişi, http manzil), lookup, ko'rsatkiçlar.
+func resolveSnapshotDataset(fel errorList, reg *SchemaRegistry, d *DatasetDef) {
+	for i := range d.fields {
+		f := &d.fields[i]
+		if f.Type != TypeRef || f.RefTarget == "" {
+			continue
+		}
+		target, msg := resolveRef(reg, f.RefTarget)
+		if msg != "" {
+			fel.addf("fields."+f.Name, "Dataset.%s: %s", d.Name, msg)
+			continue
+		}
+		f.resolved = target
+	}
+	for _, c := range d.Columns {
+		if !c.Lookup {
+			continue
+		}
+		f, _ := d.Field(c.Field)
+		cat := reg.Catalogs[strings.TrimPrefix(f.RefTarget, "Catalog.")]
+		if cat == nil || cat.OneC == nil || cat.OneC.Key == "" {
+			fel.addf("fields."+c.Field, "Dataset.%s: lookup: onec - %s da onec: kaliti (key) yo'q", d.Name, f.RefTarget)
+		}
+	}
+	if d.DateField != "" {
+		if f, ok := d.Field(d.DateField); !ok || f.Type != TypeTimestamp {
+			fel.addf("date_field", "Dataset.%s: date_field %q - sana (timestamp) ustuni bo'lishi kerak", d.Name, d.DateField)
+		}
+	}
+	for _, c := range sortedKeys(d.ColumnSynonyms) {
+		fel.addf("column_synonyms."+c, "Dataset.%s: nusxa manbasida sarlavha fields[].synonyms da yoziladi", d.Name)
+	}
+	if d.OneC != nil && reg.OneCSource(d.OneC.Source) == nil {
+		fel.addf("onec.source", "Dataset.%s: 1C ulanişi %q app.yaml onec_sources da yo'q", d.Name, d.OneC.Source)
+	}
+	if d.HTTP != nil && reg.HTTPEndpoint(d.HTTP.Endpoint) == nil {
+		fel.addf("http.endpoint", "Dataset.%s: %q app.yaml http_endpoints da yo'q", d.Name, d.HTTP.Endpoint)
+	}
+	for _, m := range d.Measures {
+		if _, clash := d.Field(m.Name); clash {
+			fel.addf("measures."+m.Name, "Dataset.%s: ko'rsatkiç nomi %q ustun nomi bilan bir xil", d.Name, m.Name)
+		}
+	}
+	if DatasetCheck != nil {
+		if err := DatasetCheck(reg, d); err != nil {
+			fel.addf("measures", "Dataset.%s: %v", d.Name, err)
 		}
 	}
 }

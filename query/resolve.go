@@ -75,6 +75,7 @@ type resolver struct {
 	navSeq     int
 	params     map[string]*paramInfo
 	paramOrder []string
+	dsDepth    int // jonli Dataset.X içma-iç çuqurligi (halqadan himoya)
 }
 
 // srcEntry — SELECT doirasidagi bitta manba (FROM/JOIN): taxallus va ustunlar.
@@ -358,6 +359,24 @@ func (r *resolver) addSource(sc *scope, src Source, outer *scope) (storage.PlanS
 
 	switch x := src.(type) {
 	case *TableSource:
+		if dsName, dsQuery, ok := r.idx.liveDataset(x.Path); ok && !x.HasArgs {
+			// Jonli dataset - uning so'rovi içki so'rov sifatida (BI-1).
+			if r.dsDepth >= 4 {
+				return nil, errAt(pos, "Dataset.%s: dataset'lar içma-iç juda çuqur (halqa bo'lishi mumkin)", dsName)
+			}
+			q, err := Parse(dsQuery)
+			if err != nil {
+				return nil, errAt(pos, "Dataset.%s: %v", dsName, err)
+			}
+			al := x.Alias
+			if al == "" {
+				al = x.Path[len(x.Path)-1]
+			}
+			r.dsDepth++
+			pl, err := r.addSource(sc, &SubquerySource{node: x.node, Query: q, Alias: al}, outer)
+			r.dsDepth--
+			return pl, err
+		}
 		if kind, vt, ok := virtualKind(x.Path); ok {
 			v, ent, err := r.addVirtual(sc, x, kind, vt)
 			if err != nil {

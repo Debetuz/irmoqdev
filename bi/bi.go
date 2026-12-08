@@ -37,7 +37,7 @@ func init() {
 			if mm.kind != kindSQL {
 				continue
 			}
-			src := "SELECT " + query.FormatExpr(rewrite(mm.ast, nil)) + " AS m FROM (" + d.Query + ") AS ds"
+			src := "SELECT " + query.FormatExpr(rewrite(mm.ast, nil)) + " AS m FROM " + dsSource(d) + " AS ds"
 			plan, err := query.Prepare(src, reg)
 			if err != nil {
 				return fmt.Errorf("ko'rsatkiç %s: %w", md.Name, err)
@@ -401,7 +401,7 @@ func runOne(ctx context.Context, eng storage.Engine, reg *metadata.SchemaRegistr
 		args[name] = f.Value
 		where = append(where, fmt.Sprintf("ds.%s %s &%s", f.Field, op, name))
 	}
-	src := "SELECT " + strings.Join(sel, ", ") + " FROM (" + ds.Query + ") AS ds"
+	src := "SELECT " + strings.Join(sel, ", ") + " FROM " + dsSource(ds) + " AS ds"
 	if len(where) > 0 {
 		src += " WHERE " + strings.Join(where, " AND ")
 	}
@@ -622,3 +622,14 @@ func sortedKeys[V any](m map[string]V) []string {
 	sort.Strings(out)
 	return out
 }
+
+// dsSource — so'rovdagi manba: nusxa - `Dataset.X` jadvali, jonli - dataset so'rovi içki so'rov sifatida.
+func dsSource(d *metadata.DatasetDef) string {
+	if d.Snapshot() {
+		return "Dataset." + quoteName(d.Name)
+	}
+	return "(" + d.Query + ")"
+}
+
+// quoteName — nom zaxiralangan so'z bo'lsa qo'şhtirnoqda.
+func quoteName(n string) string { return `"` + strings.ReplaceAll(n, `"`, `""`) + `"` }

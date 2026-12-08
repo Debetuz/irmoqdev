@@ -103,6 +103,8 @@ func (sqliteDialect) Table(t *storage.PlanTable) (string, error) {
 		return LedgerTable(t.Name), nil
 	case "chart":
 		return ChartTable(t.Name), nil
+	case "dataset": // 0.30 BI-1: nusxa jadvali
+		return DatasetTable(t.Name), nil
 	}
 	return "", fmt.Errorf("sqlite: noma'lum jadval turi %q", t.Kind)
 }
