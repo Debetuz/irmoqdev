@@ -1457,5 +1457,21 @@
   "tg.bc_skipped": "Yaratişda ötkazib yuborildi: obunadan çiqqan {o}, bloklagan {b}, boğlangan çati yöq {n}",
   "tg.bc_cancel": "Yuborilmaganlarini bekor qiliş",
   "tg.bc_cancel_q": "Yuborilmagan xabarlar bekor qilinsinmi?",
-  "tg.bc_retry": "Xatolarni qayta yuboriş"
+  "tg.bc_retry": "Xatolarni qayta yuboriş",
+  "dash.period": "Davr",
+  "dash.p_today": "Bugun",
+  "dash.p_this_week": "Şu hafta",
+  "dash.p_this_month": "Şu oy",
+  "dash.p_last_month": "Ötgan oy",
+  "dash.p_this_quarter": "Şu çorak",
+  "dash.p_last_quarter": "Ötgan çorak",
+  "dash.p_this_year": "Şu yil",
+  "dash.p_last_year": "Ötgan yil",
+  "dash.p_custom": "Ixtiyoriy davr",
+  "dash.cmp_previous_period": "ötgan davrga nisbatan",
+  "dash.cmp_previous_year": "ötgan yilning şu davriga nisbatan",
+  "dash.k": "ming",
+  "dash.mln": "mln",
+  "dash.bn": "mlrd",
+  "dash.right_axis": "öng öq"
 }

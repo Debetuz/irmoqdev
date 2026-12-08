@@ -1165,3 +1165,29 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .ai-action.canceled { opacity: .7; border-left-color: var(--muted); }
 .ai-action .inline { display: flex; gap: 6px; margin-top: 4px; }
 .ai-action p { margin: 4px 0 0; }
+
+/* 0.30: dashbord davri, KPI plitkasi, trend, ko'p qatorli diagramma */
+.dash-period { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.dash-custom { display: inline-flex; gap: 6px; align-items: center; }
+.dash-custom[hidden] { display: none; }
+.dash-period select, .dash-period input { width: auto; }
+.kpi-cmp { display: flex; gap: 6px; align-items: baseline; font-size: 13px; margin-top: 4px; }
+.kpi-cmp.good { color: var(--ok-text); }
+.kpi-cmp.bad { color: var(--danger); }
+.kpi-cmp .muted { color: var(--muted); }
+.kpi-warn-card { --kpi: #d9a400; box-shadow: inset 0 0 0 1px #d9a400; }
+.trend-mini { margin-top: 8px; height: 46px; }
+.trend-seg { stroke-width: 2.5; stroke-linecap: round; }
+.trend-seg.good { stroke: var(--chart-0); }
+.trend-seg.bad { stroke: var(--danger); }
+.trend-area { fill: var(--chart-0); opacity: .15; }
+.chart-neg { opacity: .75; stroke: var(--danger); stroke-width: 1.5; }
+.series-line { fill: none !important; stroke-width: 2.5; stroke-linejoin: round; }
+.series-line.chart-c0 { stroke: var(--chart-0); } .series-line.chart-c1 { stroke: var(--chart-1); }
+.series-line.chart-c2 { stroke: var(--chart-2); } .series-line.chart-c3 { stroke: var(--chart-3); }
+.series-line.chart-c4 { stroke: var(--chart-4); } .series-line.chart-c5 { stroke: var(--chart-5); }
+.series-area { opacity: .22; }
+.series-dot { stroke: var(--panel); stroke-width: 1.5; }
+.series-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; margin-top: 6px; }
+.legend-item { display: inline-flex; gap: 6px; align-items: center; }
+.legend-swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }

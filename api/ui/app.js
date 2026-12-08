@@ -5746,6 +5746,8 @@ function chartRows(res, lf, vf, refs, limit) {
 // uchun FAQAT ko'rinish maqsadida parseFloat ishlatiladi (pul hisobi emas).
 function reportChart(res, refs) {
   const ch = res.chart;
+  if (ch.series && ch.series.length) return seriesChart(res, refs, ch); // 0.30
+  if (ch.type === "area") return seriesChart(res, refs, { ...ch, series: [{ value: ch.value, type: "area", axis: "left" }] });
   const lf = res.columns.find((c) => c.name === ch.label);
   const vf = res.columns.find((c) => c.name === ch.value);
   if (!lf || !vf || !res.rows.length) return null;
@@ -5965,7 +5967,7 @@ async function reportView(name) {
   let shared = [];
   try { shared = ((await api("GET", `/api/v1/settings/shared/report_variants/${enc(name)}`)) || {}).list || []; } catch { shared = []; }
   const isAdmin = !!(state.meta.me || {}).admin;
-  const savedF = st.filters || {};
+  const savedF = { ...(st.filters || {}), ...takeReportPrefill(name) }; // drill (0.30) oldindan qo'ygan filtrlar ustun
   // `query:` hisobotida (2026-09-23) filtr — so'rovning &Parametrlari: oraliqqa
   // bo'linmaydi (oraliq kerak bo'lsa so'rovda ikkita parametr yoziladi) va
   // HAMMASI majburiy — biri bo'sh bo'lsa so'rov ishga tushirilmaydi.
@@ -6001,7 +6003,7 @@ async function reportView(name) {
     csv.disabled = !res.rows.length;
     xlsxBtn.disabled = !res.rows.length;
     lastQs = qs;
-    out.replaceChildren(renderReport(res, refs, { columns: reportColumns(res.columns, st), onRow: drillFor(res) }),
+    out.replaceChildren(renderReport(res, refs, { columns: reportColumns(res.columns, st), onRow: reportDrillFor(res, Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]))) || drillFor(res) }),
       ...(res.query_totals ? [h("div", { class: "totals-block" }, h("h3", null, t("query.totals")), queryTotalsView(res.query_totals, { rows: false }))] : []));
   });
   const missing = () => rep.query && entries.some((e) => e.inp.blank());
@@ -6214,9 +6216,298 @@ function actionsWidget(w) {
   return h("section", { class: "card dash-widget dash-actions" }, w.title ? h("h2", null, w.title) : null, h("div", { class: "actions-bar" }, btns));
 }
 
-async function dashboardWidget(w) {
+// ---------------------------------------------------------------------------
+// Analiz ekranlari (0.30): dashbord davri, KPI plitkasi, trend grafigi, drill, ko'p qatorli diagramma.
+// Qiymatlar serverdan aniq decimal matn; parseFloat FAQAT geometriya uçun (pul hisobi emas).
+// ---------------------------------------------------------------------------
+
+const DASH_PRESETS = ["today", "this_week", "this_month", "last_month", "this_quarter", "last_quarter", "this_year", "last_year", "custom"];
+
+// wallISO — sana "devor soati" bilan (YYYY-MM-DDT00:00:00Z), brauzer vaqt zonasi siljitmaydi.
+function wallISO(y, m, d) {
+  const dt = new Date(Date.UTC(y, m, d));
+  return dt.toISOString().replace(/\.\d+Z$/, "Z");
+}
+
+// dashRange — tanlov -> {start, end (kirmaydi), unit}.
+function dashRange(sel) {
+  const now = new Date();
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  const q = Math.floor(m / 3) * 3;
+  switch (sel.preset) {
+    case "today": return { start: wallISO(y, m, d), end: wallISO(y, m, d + 1), unit: "day" };
+    case "this_week": { const wd = (now.getDay() + 6) % 7; return { start: wallISO(y, m, d - wd), end: wallISO(y, m, d - wd + 7), unit: "week" }; }
+    case "last_month": return { start: wallISO(y, m - 1, 1), end: wallISO(y, m, 1), unit: "month" };
+    case "this_quarter": return { start: wallISO(y, q, 1), end: wallISO(y, q + 3, 1), unit: "quarter" };
+    case "last_quarter": return { start: wallISO(y, q - 3, 1), end: wallISO(y, q, 1), unit: "quarter" };
+    case "this_year": return { start: wallISO(y, 0, 1), end: wallISO(y + 1, 0, 1), unit: "year" };
+    case "last_year": return { start: wallISO(y - 1, 0, 1), end: wallISO(y, 0, 1), unit: "year" };
+    case "custom": {
+      if (!sel.from || !sel.to) return dashRange({ preset: "this_month" });
+      const [fy, fm, fd] = sel.from.split("-").map(Number), [ty, tm, td] = sel.to.split("-").map(Number);
+      return { start: wallISO(fy, fm - 1, fd), end: wallISO(ty, tm - 1, td + 1), unit: "custom" };
+    }
+    default: return { start: wallISO(y, m, 1), end: wallISO(y, m + 1, 1), unit: "month" };
+  }
+}
+
+// rangeLabel — davr matni (kun.oy.yil, oxirgi kun kiradi).
+function rangeLabel(r) {
+  const day = (iso) => iso.slice(0, 10).split("-").reverse().join(".");
+  const last = new Date(Date.parse(r.end) - 86400000).toISOString();
+  return r.start.slice(0, 10) === last.slice(0, 10) ? day(r.start) : day(r.start) + " - " + day(last);
+}
+
+const PERIOD_START = ["PeriodStart", "From", "DateFrom", "Begin", "MonthStart"];
+const PERIOD_END = ["PeriodEnd", "To", "DateTo", "End", "NextMonthStart"];
+
+// reportPeriodFilters — davrni hisobot filtrlariga: so'rov parametrlari yoki manbadagi period/date/moment oralig'i.
+function reportPeriodFilters(rep, range) {
+  const out = {};
+  if (!rep || !range) return out;
+  const names = new Set((rep.filters || []).map((f) => f.name));
+  if (rep.query) {
+    for (const n of PERIOD_START) if (names.has(n)) out[n] = range.start;
+    for (const n of PERIOD_END) if (names.has(n)) out[n] = range.end;
+    return out;
+  }
+  for (const n of ["period", "date", "moment"]) {
+    const f = (rep.filters || []).find((x) => x.name === n && x.type === "timestamp");
+    if (f) {
+      out[n + "__from"] = range.start;
+      out[n + "__to"] = new Date(Date.parse(range.end) - 1000).toISOString().replace(/\.\d+Z$/, "Z");
+      break;
+    }
+  }
+  return out;
+}
+
+// openDrill — Report.X (filtrlar oldindan qo'yiladi) yoki Journal.X (davr va filtr).
+function openDrill(kind, name, filters, range) {
+  if (kind === "journal") {
+    if (!state.journalF) state.journalF = new Map();
+    const ymd = (iso) => iso.slice(0, 10);
+    state.journalF.set(`journal/${name}`, {
+      from: range ? ymd(range.start) : "", to: range ? ymd(new Date(Date.parse(range.end) - 86400000).toISOString()) : "", f: { ...(filters || {}) },
+    });
+    location.hash = `#/journal/${enc(name)}`;
+    return;
+  }
+  const rep = state.meta.reports.find((r) => r.name === name);
+  state.reportPrefill = { name, filters: { ...reportPeriodFilters(rep, range), ...(filters || {}) } };
+  location.hash = `#/report/${enc(name)}`;
+}
+
+// takeReportPrefill — drill qo'ygan filtrlar (bir martalik).
+function takeReportPrefill(name) {
+  const p = state.reportPrefill;
+  if (!p || p.name !== name) return {};
+  state.reportPrefill = null;
+  return p.filters;
+}
+
+// reportDrillFor — hisobotdagi `drill:` (qator bosilganda); current - joriy filtrlar (davr uzatiladi).
+function reportDrillFor(res, current) {
+  const ds = res.drill || [];
+  if (!ds.length) return null;
+  return (row) => {
+    const d = ds.find((x) => row.cells[x.column] != null && row.cells[x.column] !== "") || ds[0];
+    const filters = {};
+    for (const [k, col] of Object.entries(d.filter || {})) filters[k] = row.cells[col];
+    if (d.kind === "report") {
+      const target = state.meta.reports.find((r) => r.name === d.name);
+      const names = new Set(((target && target.filters) || []).map((f) => f.name));
+      for (const [k, v] of Object.entries(current || {})) if (names.has(k) && !(k in filters)) filters[k] = v;
+    }
+    const from = current && (current.PeriodStart || current.From), to = current && (current.PeriodEnd || current.To);
+    openDrill(d.kind, d.name, filters, from && to ? { start: from, end: to } : null);
+  };
+}
+
+// kpiTile — KPI plitkasi: qiymat, ötgan davr/yil bilan farq (good böyiça rang), kiçik trend.
+function kpiTile(w, res, unitLabel) {
+  const pct = (c) => (c.percent == null ? "" : (Number(c.percent) > 0 ? "+" : "") + fmtDec(c.percent) + "%");
+  const tone = (delta) => {
+    if (delta == null || Number(delta) === 0) return "flat";
+    const up = Number(delta) > 0;
+    return (up === (w.good !== "down")) ? "good" : "bad";
+  };
+  const rows = Object.entries(res.compare || {}).map(([k, c]) => h("div", { class: "kpi-cmp " + tone(c.delta) },
+    h("span", { class: "kpi-arrow" }, c.delta == null ? "" : Number(c.delta) > 0 ? "▲" : Number(c.delta) < 0 ? "▼" : "="),
+    h("span", null, pct(c) || (c.delta == null ? "—" : fmtDec(c.delta))),
+    h("span", { class: "muted" }, " " + t("dash.cmp_" + k) + (c.value != null ? ": " + fmtDec(c.value) : ""))));
+  const spark = res.trend && res.trend.points ? trendChart(res.trend.points, "line", w.good, true) : null;
+  return h("div", { class: "kpi" + (res.warn ? " kpi-warn" : "") },
+    h("div", { class: "dash-total" }, res.value == null ? "—" : fmtDec(res.value)),
+    unitLabel ? h("div", { class: "muted small" }, unitLabel) : null,
+    ...rows, spark);
+}
+
+// trendChart — oxirgi N davr: chiziq (segment rangi yönalişga qarab), ustun (manfiy - qizil) yoki maydon.
+function trendChart(points, type, good, mini) {
+  const W = mini ? 240 : 320, H = mini ? 46 : 150, L = mini ? 2 : 64, R = mini ? 4 : 14, T = 6, B = mini ? 4 : 22;
+  const vals = points.map((p) => (p.value == null ? null : parseFloat(p.value)));
+  const nums = vals.filter((v) => v != null);
+  if (!nums.length) return mini ? null : h("p", { class: "muted" }, "—");
+  const hi = Math.max(0, ...nums), lo = Math.min(0, ...nums), span = hi - lo || 1;
+  const pw = W - L - R, ph = H - T - B;
+  const yOf = (v) => T + ph * (1 - (v - lo) / span);
+  const n = points.length;
+  const xOf = (i) => (type === "bar" ? L + (pw * (i + 0.5)) / n : L + (n === 1 ? pw / 2 : (pw * i) / (n - 1)));
+  const svg = svgEl("svg", { class: "chart trend" + (mini ? " trend-mini" : ""), viewBox: `0 0 ${W} ${H}`, role: "img" });
+  const goodUp = good !== "down";
+  if (!mini) {
+    svg.append(svgEl("line", { x1: L, x2: W - R, y1: yOf(0), y2: yOf(0), class: "chart-axis" }));
+    svg.append(svgEl("text", { x: L - 4, y: yOf(hi) + 4, class: "chart-value", "text-anchor": "end" }, shortNum(hi)));
+    if (lo < 0) svg.append(svgEl("text", { x: L - 4, y: yOf(lo) + 4, class: "chart-value", "text-anchor": "end" }, shortNum(lo)));
+  }
+  if (type === "bar") {
+    const bw = Math.max(2, (pw / n) * 0.6);
+    vals.forEach((v, i) => {
+      if (v == null) return;
+      const y0 = yOf(0), y1 = yOf(v);
+      const r = svgEl("rect", { x: xOf(i) - bw / 2, y: Math.min(y0, y1), width: bw, height: Math.max(1, Math.abs(y1 - y0)), class: v < 0 ? "chart-bar neg" : "chart-bar" });
+      r.append(svgEl("title", {}, `${rangeLabel(points[i])}: ${fmtDec(points[i].value)}`));
+      svg.append(r);
+    });
+  } else {
+    if (type === "area") {
+      const pts = vals.map((v, i) => (v == null ? null : `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`)).filter(Boolean);
+      const first = vals.findIndex((v) => v != null), last = vals.length - 1 - [...vals].reverse().findIndex((v) => v != null);
+      svg.append(svgEl("polygon", { class: "trend-area", points: `${xOf(first).toFixed(1)},${yOf(0).toFixed(1)} ${pts.join(" ")} ${xOf(last).toFixed(1)},${yOf(0).toFixed(1)}` }));
+    }
+    for (let i = 1; i < n; i++) {
+      if (vals[i] == null || vals[i - 1] == null) continue;
+      const up = vals[i] >= vals[i - 1];
+      svg.append(svgEl("line", { x1: xOf(i - 1), y1: yOf(vals[i - 1]), x2: xOf(i), y2: yOf(vals[i]), class: "trend-seg " + (up === goodUp ? "good" : "bad") }));
+    }
+    vals.forEach((v, i) => {
+      if (v == null) return;
+      const c = svgEl("circle", { cx: xOf(i), cy: yOf(v), r: mini ? 2 : 3, class: "chart-dot" });
+      c.append(svgEl("title", {}, `${rangeLabel(points[i])}: ${fmtDec(points[i].value)}`));
+      svg.append(c);
+    });
+  }
+  if (!mini) {
+    const lab = (i) => svg.append(svgEl("text", { x: xOf(i), y: H - 6, class: "chart-label", "text-anchor": i === 0 ? "start" : "end" }, rangeLabel(points[i]).split(" - ")[0].slice(0, 5)));
+    lab(0);
+    lab(n - 1);
+  }
+  return h("div", { class: "chart-wrap" }, svg);
+}
+
+// shortNum — o'q yozuvi: 1,2 mln / 15 ming (FAQAT ko'rinish).
+function shortNum(v) {
+  const a = Math.abs(v);
+  const unit = a >= 1e9 ? [1e9, t("dash.bn")] : a >= 1e6 ? [1e6, t("dash.mln")] : a >= 1e3 ? [1e3, t("dash.k")] : null;
+  if (!unit) return fmtDec(String(Math.round(v * 100) / 100));
+  return fmtDec(String(Math.round((v / unit[0]) * 10) / 10)) + " " + unit[1];
+}
+
+// seriesChart — ko'p qatorli diagramma (vertikal): bar (yonma-yon yoki ustma-ust), line, area; chap va öng o'q.
+function seriesChart(res, refs, ch) {
+  const lf = res.columns.find((c) => c.name === ch.label);
+  const series = (ch.series || []).map((s, i) => ({ ...s, f: res.columns.find((c) => c.name === s.value), cls: "chart-c" + (i % 8) })).filter((s) => s.f);
+  if (!lf || !series.length || !res.rows.length) return null;
+  const rows = res.rows.slice(0, 40);
+  const labels = rows.map((r) => { const x = fmt(lf, r.cells[lf.name], refs); return x instanceof Node ? x.textContent : String(x); });
+  const val = (r, s) => { const v = r.cells[s.value]; return v == null || v === "" ? null : parseFloat(v); };
+  const W = 680, H = 300, L = 70, R = series.some((s) => s.axis === "right") ? 70 : 20, T = 30, B = rows.length > 6 ? 64 : 40;
+  const pw = W - L - R, ph = H - T - B;
+  const range = (axis) => {
+    const ss = series.filter((s) => s.axis === axis);
+    let hi = 0, lo = 0;
+    rows.forEach((r) => {
+      let pos = 0, neg = 0;
+      ss.forEach((s) => {
+        const v = val(r, s);
+        if (v == null) return;
+        if (ch.stacked && s.type === "bar") { if (v >= 0) pos += v; else neg += v; } else { hi = Math.max(hi, v); lo = Math.min(lo, v); }
+      });
+      hi = Math.max(hi, pos); lo = Math.min(lo, neg);
+    });
+    return { hi, lo, span: hi - lo || 1 };
+  };
+  const ax = { left: range("left"), right: range("right") };
+  const yOf = (axis, v) => T + ph * (1 - (v - ax[axis].lo) / ax[axis].span);
+  const n = rows.length, slot = pw / n;
+  const xOf = (i) => L + slot * (i + 0.5);
+  const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("report.chart_aria", { label: ch.label, value: series.map((s) => s.value).join(", ") }) });
+  for (let g = 0; g <= 4; g++) svg.append(svgEl("line", { x1: L, x2: W - R, y1: T + (ph * g) / 4, y2: T + (ph * g) / 4, class: "chart-grid" }));
+  svg.append(svgEl("line", { x1: L, x2: W - R, y1: yOf("left", 0), y2: yOf("left", 0), class: "chart-axis" }));
+  for (const axis of ["left", "right"]) {
+    if (!series.some((s) => s.axis === axis)) continue;
+    const x = axis === "left" ? L - 6 : W - R + 6, anchor = axis === "left" ? "end" : "start";
+    svg.append(svgEl("text", { x, y: yOf(axis, ax[axis].hi) + 4, class: "chart-value", "text-anchor": anchor }, shortNum(ax[axis].hi)));
+    if (ax[axis].lo < 0) svg.append(svgEl("text", { x, y: yOf(axis, ax[axis].lo) + 4, class: "chart-value", "text-anchor": anchor }, shortNum(ax[axis].lo)));
+  }
+  if (ch.y_label) svg.append(svgEl("text", { x: 4, y: 14, class: "chart-label" }, ch.y_label));
+  const bars = series.filter((s) => s.type === "bar");
+  const bw = ch.stacked ? slot * 0.6 : (slot * 0.7) / Math.max(1, bars.length);
+  rows.forEach((r, i) => {
+    let pos = 0, neg = 0;
+    bars.forEach((s, j) => {
+      const v = val(r, s);
+      if (v == null) return;
+      let y0, y1, x;
+      if (ch.stacked) {
+        const base = v >= 0 ? pos : neg;
+        y0 = yOf(s.axis, base); y1 = yOf(s.axis, base + v);
+        if (v >= 0) pos += v; else neg += v;
+        x = xOf(i) - bw / 2;
+      } else {
+        y0 = yOf(s.axis, 0); y1 = yOf(s.axis, v);
+        x = xOf(i) - (bw * bars.length) / 2 + j * bw;
+      }
+      const rect = svgEl("rect", { x, y: Math.min(y0, y1), width: Math.max(1, bw - 1), height: Math.max(1, Math.abs(y1 - y0)), class: s.cls + (v < 0 ? " chart-neg" : "") });
+      rect.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(trimDecZeros(r.cells[s.value]))}`));
+      svg.append(rect);
+    });
+  });
+  series.filter((s) => s.type !== "bar").forEach((s) => {
+    const pts = rows.map((r, i) => { const v = val(r, s); return v == null ? null : [xOf(i), yOf(s.axis, v)]; });
+    const ok = pts.filter(Boolean);
+    if (!ok.length) return;
+    if (s.type === "area") {
+      const z = yOf(s.axis, 0);
+      svg.append(svgEl("polygon", { class: "series-area " + s.cls, points: `${ok[0][0]},${z} ${ok.map((p) => p.join(",")).join(" ")} ${ok[ok.length - 1][0]},${z}` }));
+    }
+    svg.append(svgEl("polyline", { class: "series-line " + s.cls, points: ok.map((p) => p.map((x) => x.toFixed(1)).join(",")).join(" ") }));
+    pts.forEach((p, i) => {
+      if (!p) return;
+      const c = svgEl("circle", { cx: p[0], cy: p[1], r: 3, class: "series-dot " + s.cls });
+      c.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(trimDecZeros(rows[i].cells[s.value]))}`));
+      svg.append(c);
+    });
+  });
+  const step = Math.max(1, Math.ceil(n / 12)), rotate = n > 6;
+  labels.forEach((lab, i) => {
+    if (i % step) return;
+    const x = xOf(i), y = H - B + 16, text = lab.length > 14 ? lab.slice(0, 13) + "…" : lab;
+    svg.append(svgEl("text", rotate ? { x, y, class: "chart-label", "text-anchor": "end", transform: `rotate(-35 ${x} ${y})` } : { x, y, class: "chart-label", "text-anchor": "middle" }, text));
+  });
+  const legend = h("div", { class: "series-legend" }, ...series.map((s) => h("span", { class: "legend-item" }, h("span", { class: "legend-swatch " + s.cls }), lbl(s.f) + (s.axis === "right" ? " (" + t("dash.right_axis") + ")" : ""))));
+  return h("div", { class: "chart-wrap" }, svg, legend);
+}
+
+async function dashboardWidget(w, i, d, range) {
   if (w.view === "actions") return actionsWidget(w);
-  const res = await api("GET", `/api/v1/reports/${enc(w.report)}`);
+  const rep = state.meta.reports.find((r) => r.name === w.report);
+  const title = w.title || (rep ? lbl(rep) : w.report);
+  const drill = w.drill || { kind: "report", name: w.report };
+  const head = h("h2", null, title, " ",
+    h("a", { class: "small", href: "#", onclick: (e) => { e.preventDefault(); openDrill(drill.kind, drill.name, {}, range); } }, t("report.to_report")));
+  if (w.view === "kpi" || w.view === "trend") {
+    const qs = range ? `?start=${enc(range.start)}&end=${enc(range.end)}&unit=${enc(range.unit)}` : "";
+    const res = await api("GET", `/api/v1/dashboards/${enc(d.name)}/widgets/${i}${qs}`);
+    const unitF = rep && (rep.columns || []).find((c) => c.name === w.value);
+    const body = w.view === "kpi" ? kpiTile(w, res, rep && !rep.query && unitF ? lbl(unitF) : "")
+      : trendChart(res.trend.points, res.trend.type, w.good, false);
+    return h("section", { class: "card dash-widget dash-small" + (w.view === "kpi" && res.warn ? " kpi-warn-card" : ""), style: "cursor: pointer",
+      onclick: (e) => { if (e.target.tagName !== "A") openDrill(drill.kind, drill.name, {}, range); } }, head, body);
+  }
+  const qs = Object.entries(reportPeriodFilters(rep, range)).map(([k, v]) => `${enc(k)}=${enc(v)}`).join("&");
+  const res = await api("GET", `/api/v1/reports/${enc(w.report)}${qs ? "?" + qs : ""}`);
   const refs = await preloadRefs(res.columns, res.rows);
   let body;
   if (w.view === "total") {
@@ -6230,17 +6521,31 @@ async function dashboardWidget(w) {
   } else {
     body = renderReport(res, refs, w.view === "chart" ? { table: false } : { chart: false });
   }
-  return h("section", { class: "card dash-widget" + (w.view === "total" ? " dash-small" : "") },
-    h("h2", null, w.title || lbl(res) || w.report,
-      " ", h("a", { class: "small", href: `#/report/${enc(w.report)}` }, t("report.to_report"))),
-    body);
+  return h("section", { class: "card dash-widget" + (w.view === "total" ? " dash-small" : "") }, head, body);
 }
 
 async function dashboardView(name, kicker) {
   const d = metaOf("dashboards", name);
   // Ruxsat etilmagan hisobot vidjetlari ko'rsatilmaydi (2026-12-01, rollar).
-  const widgets = d.widgets.filter((w) => w.view === "actions" || state.meta.reports.some((r) => r.name === w.report));
-  const els = await Promise.all(widgets.map((w) => dashboardWidget(w).catch((err) => h("section", { class: "card" }, errorBox(err)))));
+  const visible = d.widgets.map((w, i) => ({ w, i })).filter(({ w }) => w.view === "actions" || state.meta.reports.some((r) => r.name === w.report));
+  // Dashbord davri (0.30): tanlov dashbord nomi böyiça eslab qolinadi (sahifa xotirasida).
+  if (!state.dashPeriod) state.dashPeriod = new Map();
+  let periodBar = null, range = null;
+  if (d.period) {
+    const sel = state.dashPeriod.get(name) || { preset: d.period.default };
+    range = dashRange(sel);
+    const pick = h("select", { "aria-label": t("dash.period") }, ...DASH_PRESETS.map((p) => h("option", { value: p, selected: p === sel.preset }, t("dash.p_" + p))));
+    const from = h("input", { type: "date", value: sel.from || range.start.slice(0, 10) });
+    const to = h("input", { type: "date", value: sel.to || new Date(Date.parse(range.end) - 86400000).toISOString().slice(0, 10) });
+    const custom = h("span", { class: "dash-custom" }, from, " - ", to);
+    custom.hidden = sel.preset !== "custom";
+    const apply = () => { state.dashPeriod.set(name, { preset: pick.value, from: from.value, to: to.value }); render(); };
+    pick.addEventListener("change", () => { if (pick.value === "custom") { custom.hidden = false; return; } apply(); });
+    from.addEventListener("change", apply);
+    to.addEventListener("change", apply);
+    periodBar = h("div", { class: "dash-period print-hide" }, h("span", { class: "muted" }, t("dash.period")), pick, custom, h("span", { class: "muted small" }, rangeLabel(range)));
+  }
+  const els = await Promise.all(visible.map(({ w, i }) => dashboardWidget(w, i, d, range).catch((err) => h("section", { class: "card" }, errorBox(err)))));
   // Avtomatik yangilash (2026-12-01, `refresh:` soniya): shu sahifa ochiq va oyna ko'rinib turganda.
   if (d.refresh) {
     const here = location.hash;
@@ -6252,7 +6557,7 @@ async function dashboardView(name, kicker) {
     };
     setTimeout(tick, d.refresh * 1000);
   }
-  return h("div", null, pageHead(lbl(d), kicker || t("dashboard.kicker")), h("div", { class: "dash-grid" }, els));
+  return h("div", null, pageHead(lbl(d), kicker || t("dashboard.kicker")), periodBar, h("div", { class: "dash-grid" }, els));
 }
 
 // ---------------------------------------------------------------------------

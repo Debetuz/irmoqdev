@@ -23,6 +23,18 @@ Yangi (Mijoz va analiz):
   yuboriladi, bir çatga bitta xabar, fayl bir marta yuklanadi (keyin file_id). Holat: yuborildi, navbatda, xato,
   bloklagan, obunadan çiqqan, bekor qilingan; bekor qiliş va xatolarni qayta yuboriş. API (admin):
   `GET/POST /api/v1/telegram/broadcasts`, `GET .../{id}`, `POST .../{id}/cancel|retry`.
+- Dashbord davri: `params: [{name: period, type: period, default: this_month}]` - sahifada tanlov (bugun, hafta, oy,
+  çorak, yil, ötgan oy/çorak/yil, ixtiyoriy), hamma vidjetlarga: so'rov hisobotida `&PeriodStart`/`&PeriodEnd` (va
+  From/To, DateFrom/DateTo, Begin/End, MonthStart/NextMonthStart), manbali hisobotda period/date/moment oraliği.
+- KPI plitkasi `view: kpi` (`value`, `compare: [previous_period, previous_year]`, `trend: N`, `good: up|down`,
+  `warn_at: {gt: 80}`) va trend grafigi `view: trend` (`trend: {periods, by: day|week|month|quarter|year, type: line|bar|area}`):
+  hisobot har davr uçun serverda bajariladi (rol va qator çeklovi bir xil), farq va foiz aniq decimal'da
+  (`GET /api/v1/dashboards/{name}/widgets/{i}`). Çiziq segmenti yönalişga qarab rangli, manfiy ustun qizil.
+- Ichkariga kiriş: vidjetda `drill: Report.X | Journal.X` (davr bilan), hisobotda
+  `drill: {column, open: Journal.X | Report.X, filter: {maydon: ustun}}` - qatorni bosganda jurnal yoki hisobot shu
+  qiymat va davr bilan oçiladi.
+- Ko'p qatorli diagramma: `chart: {label, series: [{value, type: bar|line|area, axis: left|right}], stacked, y_label}`
+  va `type: area`; legenda, öng o'q. Konfigurator hisobot konstruktori series va drill'ni saqlab qoladi.
 
 ## 0.29.0 (2026-12-08)
 

@@ -1457,5 +1457,21 @@
   "tg.bc_skipped": "Пропущено при создании: отписались {o}, заблокировали {b}, без привязанного чата {n}",
   "tg.bc_cancel": "Отменить неотправленные",
   "tg.bc_cancel_q": "Отменить неотправленные сообщения рассылки?",
-  "tg.bc_retry": "Повторить ошибки"
+  "tg.bc_retry": "Повторить ошибки",
+  "dash.period": "Период",
+  "dash.p_today": "Сегодня",
+  "dash.p_this_week": "Эта неделя",
+  "dash.p_this_month": "Этот месяц",
+  "dash.p_last_month": "Прошлый месяц",
+  "dash.p_this_quarter": "Этот квартал",
+  "dash.p_last_quarter": "Прошлый квартал",
+  "dash.p_this_year": "Этот год",
+  "dash.p_last_year": "Прошлый год",
+  "dash.p_custom": "Произвольный период",
+  "dash.cmp_previous_period": "к прошлому периоду",
+  "dash.cmp_previous_year": "к тому же периоду прошлого года",
+  "dash.k": "тыс.",
+  "dash.mln": "млн",
+  "dash.bn": "млрд",
+  "dash.right_axis": "правая ось"
 }

@@ -1457,5 +1457,21 @@
   "tg.bc_skipped": "Skipped when created: unsubscribed {o}, blocked {b}, no linked chat {n}",
   "tg.bc_cancel": "Cancel unsent",
   "tg.bc_cancel_q": "Cancel the unsent messages of this broadcast?",
-  "tg.bc_retry": "Retry errors"
+  "tg.bc_retry": "Retry errors",
+  "dash.period": "Period",
+  "dash.p_today": "Today",
+  "dash.p_this_week": "This week",
+  "dash.p_this_month": "This month",
+  "dash.p_last_month": "Last month",
+  "dash.p_this_quarter": "This quarter",
+  "dash.p_last_quarter": "Last quarter",
+  "dash.p_this_year": "This year",
+  "dash.p_last_year": "Last year",
+  "dash.p_custom": "Custom range",
+  "dash.cmp_previous_period": "vs previous period",
+  "dash.cmp_previous_year": "vs same period last year",
+  "dash.k": "K",
+  "dash.mln": "M",
+  "dash.bn": "B",
+  "dash.right_axis": "right axis"
 }

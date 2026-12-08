@@ -1457,5 +1457,21 @@
   "tg.bc_skipped": "Яратишда ўтказиб юборилди: обунадан чиққан {o}, блоклаган {b}, боғланган чати йўқ {n}",
   "tg.bc_cancel": "Юборилмаганларини бекор қилиш",
   "tg.bc_cancel_q": "Юборилмаган хабарлар бекор қилинсинми?",
-  "tg.bc_retry": "Хатоларни қайта юбориш"
+  "tg.bc_retry": "Хатоларни қайта юбориш",
+  "dash.period": "Давр",
+  "dash.p_today": "Бугун",
+  "dash.p_this_week": "Шу ҳафта",
+  "dash.p_this_month": "Шу ой",
+  "dash.p_last_month": "Ўтган ой",
+  "dash.p_this_quarter": "Шу чорак",
+  "dash.p_last_quarter": "Ўтган чорак",
+  "dash.p_this_year": "Шу йил",
+  "dash.p_last_year": "Ўтган йил",
+  "dash.p_custom": "Ихтиёрий давр",
+  "dash.cmp_previous_period": "ўтган даврга нисбатан",
+  "dash.cmp_previous_year": "ўтган йилнинг шу даврига нисбатан",
+  "dash.k": "минг",
+  "dash.mln": "млн",
+  "dash.bn": "млрд",
+  "dash.right_axis": "ўнг ўқ"
 }
