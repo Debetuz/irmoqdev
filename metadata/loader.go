@@ -98,7 +98,8 @@ type rawCatalog struct {
 type rawForm struct {
 	Groups   []rawFormGroup            `yaml:"groups"`
 	Sections map[string]rawFormSection `yaml:"sections"`
-	HTML     []rawFormHTML             `yaml:"html"` // 2026-12-07: HTML bloklar (htmltemplate.go)
+	HTML     []rawFormHTML             `yaml:"html"`   // 2026-12-07: HTML bloklar (htmltemplate.go)
+	Layout   []rawFormItem             `yaml:"layout"` // 0.31: elementlar daraxti (formlayout.go)
 }
 
 type rawFormGroup struct {

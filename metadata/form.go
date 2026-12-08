@@ -27,6 +27,8 @@ type FormDef struct {
 	Sections map[string]FormSectionDef
 	// HTML — formadagi HTML bloklar (2026-12-07, htmltemplate.go): saqlangan yozuv ma'lumoti bilan.
 	HTML []FormHTMLDef
+	// Layout — 0.31 elementlar daraxti (formlayout.go); bo'lsa Groups/Sections bo'sh.
+	Layout []FormItem
 }
 
 // FormGroupDef — сарлавҳа майдонларининг битта гуруҳи (1C'даги "Группа").
@@ -67,6 +69,13 @@ func parseForm(el errorList, objKind, objName string, rf *rawForm, headerFields 
 		if hf.Name != "" {
 			headerSet[hf.Name] = true
 		}
+	}
+
+	if len(rf.Layout) > 0 {
+		if len(rf.Groups) > 0 || len(rf.Sections) > 0 {
+			el.addf("form.layout", "%s.%s: form.layout bilan form.groups/sections birga yozilmaydi (layout ularning o'rnini bosadi)", objKind, objName)
+		}
+		f.Layout = parseFormLayout(el, objKind, objName, rf.Layout, headerFields, tabularSections)
 	}
 
 	placed := make(map[string]bool)

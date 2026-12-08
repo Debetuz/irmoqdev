@@ -172,7 +172,37 @@ func formJSON(f *metadata.FormDef) any {
 	for _, b := range f.HTML {
 		html = append(html, map[string]any{"name": b.Name, "title": b.Title})
 	}
-	return map[string]any{"groups": groups, "sections": sections, "html": html}
+	return map[string]any{"groups": groups, "sections": sections, "html": html, "layout": formItemsJSON(f.Layout)}
+}
+
+// formItemsJSON — forma daraxti (0.31, metadata/formlayout.go) UI va Konfigurator uçun; Konfigurator xuddi şu
+// şaklda qaytarib yuboradi (PUT .../form layout).
+func formItemsJSON(items []metadata.FormItem) []map[string]any {
+	out := make([]map[string]any, 0, len(items))
+	for _, it := range items {
+		m := map[string]any{"kind": it.Kind, "name": it.Name}
+		if it.Title != "" {
+			m["title"] = it.Title
+		}
+		if len(it.Synonyms) > 0 {
+			m["synonyms"] = synJSON(it.Synonyms)
+		}
+		switch it.Kind {
+		case "group":
+			m["direction"], m["cols"], m["collapsible"], m["collapsed"], m["hide_title"] = it.Direction, it.Columns, it.Collapsible, it.Collapsed, it.HideTitle
+		case "field":
+			m["width"], m["multiline"], m["readonly"], m["hidden"], m["hint"], m["title_position"] = it.Width, it.Multiline, it.ReadOnly, it.Hidden, it.Hint, it.TitlePosition
+		case "section":
+			m["columns"] = nonNil(it.SectionColumns)
+		case "label":
+			m["text"], m["style"] = it.Text, it.Style
+		}
+		if it.Kind == "group" || it.Kind == "pages" || it.Kind == "page" {
+			m["items"] = formItemsJSON(it.Items)
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
