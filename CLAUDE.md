@@ -4853,12 +4853,13 @@ tanlay oladi, aniq tanlov qilganlarga taʼsir qilmaydi.
   qatorda oçiş, В varianti (buyruqlar oynasi, master-detail, SI paneli) - keyingi bosqiç.
 
 
-## IRMOQ 0.29 "SI va Telegram" (2026-12-08, avtonom ish, RELIZ QILINMAGAN)
+## IRMOQ 0.29 "SI va Telegram" (2026-12-08, avtonom ish; reliz 0.29.0 Ibrohim tasdiqlagaç)
 
 Manba: `docs/bulut_aqlli_dastur.html` 17.1 (Bulut uçun buyurtmalar 14, 3, 15, 1, 2). Ibrohim "avval fundament, keyin
-dastur" dedi va uxlab qoldi; reja va holat: `~/.claude/plans/irmoqdev/029/plan.md`. Relizni (versiya, teg, release.ps1)
-Ibrohim tasdiqlaydi; CHANGELOG da "0.29.0 (tayyorlanmoqda)" bölimi. PUSH ISHLAMADI: git-credential-manager kiriş
-oynasini kutib qoldi - commitlar lokal `p12` şoxçasida, `git push origin HEAD:main` Ibrohim qiladi.
+dastur" dedi va uxlab qoldi; reja va holat: `~/.claude/plans/irmoqdev/029/plan.md`. Ibrohim uyğongaç "reliz qil"
+dedi - 0.29.0 çiqarildi (moslik namunasi `savdo-1.3.0-irmoq-0.29.0.db`). Haqiqiy Gemini va Telegram bilan hali
+sinalmagan (kalit/token yöq edi, soxta serverlar bilan). Push: git-credential-manager kiriş oynasini kutadi -
+avtonom rejimda ötmaydi, `git push origin HEAD:main` ni Ibrohim qiladi.
 
 - **14 http_endpoints** (`metadata/httpendpoint.go`, `api/httpendpoints.go`): nom app.yaml da, manzil/kalit sozlamada,
   `http.call(nom, method, path[, body[, headers]])`; outbox bilan umumiy `decodeEndpointConfig`, UI `endpointCard`.

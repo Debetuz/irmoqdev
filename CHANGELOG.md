@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.29.0 (tayyorlanmoqda, reliz qilinmagan)
+## 0.29.0 (2026-12-08)
 
 Yangi (SI va Telegram):
 - Nomli taşqi HTTP manzillar: `app.yaml http_endpoints: [{name}]`, manzil, kalit sarlavhalari va vaqt çegarasi
@@ -35,6 +35,7 @@ Yangi (SI va Telegram):
   matnga aylantiriladi (Gemini özbekça nutqni tuşunadi). Yuboriş - outbox navbati orqali (qayta uriniş, 429 da
   kutiş, 403 - "bot bloklangan" belgisi), `notify: true` bölsa `notify(...)` xabarlari boğlangan
   foydalanuvçilarga Telegram'ga ham. `/stop` - reklamadan çiqiş.
+- Moslik namunasi `savdo-1.3.0-irmoq-0.29.0.db`.
 
 ## 0.28.0 (2026-12-08)
 
