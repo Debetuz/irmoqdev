@@ -227,6 +227,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/onec/sources/{name}", s.withAuth(s.handleOneCSourcePut))
 	mux.HandleFunc("POST /api/v1/onec/sources/{name}/check", s.withAuth(s.handleOneCCheck))
 	// Outbox (2026-12-07): tashqi tizimlarga xabar navbati - faqat administrator (authz: ro'yxatda yo'q marshrut).
+	mux.HandleFunc("GET /api/v1/http-endpoints", s.withAuth(s.handleHTTPEndpoints)) // 2026-12-08: nomli tashqi manzillar (admin)
+	mux.HandleFunc("PUT /api/v1/http-endpoints/{name}", s.withAuth(s.handleHTTPEndpointPut))
 	mux.HandleFunc("GET /api/v1/outbox/endpoints", s.withAuth(s.handleOutboxEndpoints))
 	mux.HandleFunc("PUT /api/v1/outbox/endpoints/{name}", s.withAuth(s.handleOutboxEndpointPut))
 	mux.HandleFunc("GET /api/v1/outbox", s.withAuth(s.handleOutboxList))

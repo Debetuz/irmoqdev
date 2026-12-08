@@ -315,7 +315,7 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 		}
 		source = p.TengoScript
 		run = func(ctx context.Context, d *debugSession) (any, error) {
-			res, err := businesslogic.RunProcessor(reg, businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, Debug: d, OneC: s.scriptOneC(ctx)})
+			res, err := businesslogic.RunProcessor(reg, businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, Debug: d, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx)})
 			if err != nil {
 				return nil, err
 			}

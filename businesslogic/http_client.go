@@ -20,7 +20,7 @@ const (
 
 // newHTTPGlobal — P1 (2026-12-02): ishlov (processor) skriptlari uchun tashqi HTTP mijoz.
 // Faqat `app.yaml` dagi `http_allowed_domains` ro'yxatidagi domenlarga so'rov yuboradi.
-func newHTTPGlobal(allowedDomains []string) *tengo.ImmutableMap {
+func newHTTPGlobal(allowedDomains []string, endpoints HTTPEndpointCaller) *tengo.ImmutableMap {
 	// Yo'naltirish (redirect) ham ruxsat ro'yxati bo'yicha tekshiriladi (2026-12-06, ko'rib chiqishda topilgan):
 	// aks holda ruxsat etilgan domendagi yo'naltirish so'rovni istalgan (ichki tarmoqdagi ham) manzilga olib borardi.
 	client := &http.Client{Timeout: httpClientTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -68,22 +68,7 @@ func newHTTPGlobal(allowedDomains []string) *tengo.ImmutableMap {
 		if len(raw) > httpMaxBodyBytes {
 			return nil, fmt.Errorf("http: %s javobi %d MB dan katta", host, httpMaxBodyBytes>>20)
 		}
-		resMap := map[string]tengo.Object{
-			"status": &tengo.Int{Value: int64(resp.StatusCode)},
-			"body":   &tengo.String{Value: string(raw)},
-			"json":   tengo.UndefinedValue,
-		}
-		if len(bytes.TrimSpace(raw)) > 0 {
-			var parsed interface{}
-			dec := json.NewDecoder(bytes.NewReader(raw))
-			dec.UseNumber()
-			if err := dec.Decode(&parsed); err == nil {
-				if obj, err := goToTengoSafe(normalizeJSONNumbers(parsed)); err == nil {
-					resMap["json"] = obj
-				}
-			}
-		}
-		return &tengo.ImmutableMap{Value: resMap}, nil
+		return httpResponseObject(resp.StatusCode, raw), nil
 	}
 
 	return &tengo.ImmutableMap{
@@ -132,8 +117,89 @@ func newHTTPGlobal(allowedDomains []string) *tengo.ImmutableMap {
 					return doReq(http.MethodPost, u, bodyStr, hdrs)
 				},
 			},
+			"call": newHTTPCallFunction(endpoints),
 		},
 	}
+}
+
+// HTTPEndpointCaller — nomli tashqi manzilga so'rov (2026-12-08, app.yaml http_endpoints). businesslogic tarmoqni va
+// sozlamani bilmaydi: manzil, kalit va sarlavhalarni chaqiruvchi (api) qo'shadi. path - "/" bilan boshlanadi
+// (so'rov qatori bilan bo'lishi mumkin); headers - skript bergan qo'shimcha sarlavhalar (sozlamadagilar ustun).
+type HTTPEndpointCaller interface {
+	Call(name, method, path, body string, headers map[string]string) (status int, respBody []byte, err error)
+}
+
+// httpResponseObject — http.get/post/call javobi: {status, body, json}.
+func httpResponseObject(status int, raw []byte) tengo.Object {
+	resMap := map[string]tengo.Object{
+		"status": &tengo.Int{Value: int64(status)},
+		"body":   &tengo.String{Value: string(raw)},
+		"json":   tengo.UndefinedValue,
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		var parsed interface{}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if err := dec.Decode(&parsed); err == nil {
+			if obj, err := goToTengoSafe(normalizeJSONNumbers(parsed)); err == nil {
+				resMap["json"] = obj
+			}
+		}
+	}
+	return &tengo.ImmutableMap{Value: resMap}
+}
+
+// newHTTPCallFunction — `http.call(nom, method, path[, body[, headers]])`: body - matn yoki xarita (JSON qilinadi).
+func newHTTPCallFunction(endpoints HTTPEndpointCaller) *tengo.UserFunction {
+	return &tengo.UserFunction{Name: "call", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		if len(args) < 3 || len(args) > 5 {
+			return nil, fmt.Errorf("http.call(nom, method, path[, body[, headers]]) 3-5 ta argument talab qiladi, %d ta berildi", len(args))
+		}
+		var str [3]string
+		for i := 0; i < 3; i++ {
+			v, ok := args[i].(*tengo.String)
+			if !ok {
+				return nil, fmt.Errorf("http.call: %d-argument matn bo'lishi kerak", i+1)
+			}
+			str[i] = v.Value
+		}
+		name, method, path := str[0], strings.ToUpper(strings.TrimSpace(str[1])), str[2]
+		switch method {
+		case http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		default:
+			return nil, fmt.Errorf("http.call: metod %q noto'g'ri (GET, POST, PUT, PATCH, DELETE)", str[1])
+		}
+		if !strings.HasPrefix(path, "/") || strings.Contains(path, "://") || strings.ContainsAny(path, "\r\n#") {
+			return nil, fmt.Errorf("http.call: path %q - \"/\" bilan boshlanadigan nisbiy yo'l bo'lishi kerak (manzil sozlamada)", path)
+		}
+		var body string
+		hdrs := map[string]string{}
+		if len(args) >= 4 && args[3] != tengo.UndefinedValue {
+			if s, ok := args[3].(*tengo.String); ok {
+				body = s.Value
+			} else if m := tengo.ToInterface(args[3]); m != nil {
+				b, err := json.Marshal(m)
+				if err != nil {
+					return nil, fmt.Errorf("http.call: body JSON qilinmadi: %w", err)
+				}
+				body = string(b)
+				hdrs["Content-Type"] = "application/json"
+			}
+		}
+		if len(args) == 5 {
+			for k, v := range extractStringMap(args[4]) {
+				hdrs[k] = v
+			}
+		}
+		if endpoints == nil {
+			return nil, fmt.Errorf("http.call: bu kontekstda nomli manzillar mavjud emas")
+		}
+		status, raw, err := endpoints.Call(name, method, path, body, hdrs)
+		if err != nil {
+			return nil, fmt.Errorf("http.call(%q): %w", name, err)
+		}
+		return httpResponseObject(status, raw), nil
+	}}
 }
 
 func isDomainAllowed(host string, allowed []string) bool {

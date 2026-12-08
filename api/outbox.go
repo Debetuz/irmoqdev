@@ -8,7 +8,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -261,53 +260,15 @@ func (s *Server) handleOutboxEndpointPut(w http.ResponseWriter, r *http.Request)
 		writeError(w, fmt.Errorf("baza sozlamalarni saqlamaydi"))
 		return
 	}
-	var req struct {
-		URL         string             `json:"url"`
-		Headers     map[string]*string `json:"headers"`
-		TimeoutSec  int                `json:"timeout_sec"`
-		MaxAttempts int                `json:"max_attempts"`
-	}
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, err)
-		return
-	}
 	cur, err := s.outboxConfig(r.Context(), ep.Name)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	cfg := outboxConfig{URL: strings.TrimSpace(req.URL), TimeoutSec: req.TimeoutSec, MaxAttempts: req.MaxAttempts}
-	if cfg.URL != "" {
-		pu, err := url.Parse(cfg.URL)
-		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || pu.RawQuery != "" || pu.Fragment != "" {
-			writeError(w, fmt.Errorf("url - http(s)://xost/yo'l ko'rinishida bo'lishi kerak (so'rov qatori va # siz)"))
-			return
-		}
-	}
-	if cfg.TimeoutSec < 0 || cfg.TimeoutSec > 300 || cfg.MaxAttempts < 0 || cfg.MaxAttempts > 100 {
-		writeError(w, fmt.Errorf("timeout_sec 0..300, max_attempts 0..100 oralig'ida bo'lishi kerak"))
+	cfg, err := decodeEndpointConfig(r, cur, true)
+	if err != nil {
+		writeError(w, err)
 		return
-	}
-	for k, v := range req.Headers {
-		k = strings.TrimSpace(k)
-		if k == "" || strings.ContainsAny(k, " :\r\n") || strings.EqualFold(k, "Idempotency-Key") || strings.EqualFold(k, "Host") {
-			writeError(w, fmt.Errorf("sarlavha nomi %q noto'g'ri", k))
-			return
-		}
-		if cfg.Headers == nil {
-			cfg.Headers = map[string]string{}
-		}
-		switch {
-		case v == nil:
-			if old, ok := cur.Headers[k]; ok {
-				cfg.Headers[k] = old
-			}
-		case strings.ContainsAny(*v, "\r\n"):
-			writeError(w, fmt.Errorf("sarlavha %q qiymatida qator ko'chishi bo'lmasin", k))
-			return
-		default:
-			cfg.Headers[k] = *v
-		}
 	}
 	raw, _ := json.Marshal(cfg)
 	if err := ss.SetSetting(r.Context(), settingOutboxPrefix+strings.ToLower(ep.Name), string(raw)); err != nil {

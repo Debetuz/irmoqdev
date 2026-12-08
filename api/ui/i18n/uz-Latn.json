@@ -1358,5 +1358,7 @@
   "cfg.ow_help": "Yordam",
   "cfg.help_hint": "Foydalanuvçilar uçun yordam matni (Markdown: # sarlavha, - röyxat, **qalin**, `kod`). Obyekt formasidagi «?» tugmasi bilan oçiladi. ▶ dan keyin kuçga kiradi.",
   "cfg.help_placeholder": "Böş - bu tilda yordam yöq",
-  "cfg.help_index_title": "Umumiy qöllanma"
+  "cfg.help_index_title": "Umumiy qöllanma",
+  "nav.http_endpoints": "Taşqi xizmatlar",
+  "httpep.intro": "Işlovlar http.call orqali murojaat qiladigan taşqi xizmatlar manzillari (Gemini, server provayderi, monitoring). Konfigurasiyada faqat nomi eʼlon qilingan; manzil va kalitlar şu yerda saqlanadi va skriptga tuşmaydi."
 }

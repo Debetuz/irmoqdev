@@ -49,6 +49,7 @@ type ProcessorContext struct {
 	Constants map[string]interface{} // 2026-12-01, qarang ScriptContext.Constants
 	Debug     Debugger               // B53, qarang ScriptContext.Debug
 	OneC      OneCReader             // 2026-12-06: `onec.<ulanish>.list/get`; nil - aniq xato
+	Endpoints HTTPEndpointCaller     // 2026-12-08: `http.call(nom, ...)` - app.yaml http_endpoints; nil - aniq xato
 	// Fon ishi (2026-12-07): Ctx - bekor qilish (nil - bekor qilinmaydi), Timeout - vaqt chegarasi (0 - ScriptTimeout),
 	// Progress - `progress(done, total[, matn])` chaqiruvi (nil - jim e'tiborsiz qoldiriladi).
 	Ctx      context.Context
@@ -208,7 +209,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query)},
-		{"http", newHTTPGlobal(allowedDomains)},
+		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"documents", &scriptDocuments{reg: reg, list: &result.Documents, max: processorMaxCreates, allowPost: true}},

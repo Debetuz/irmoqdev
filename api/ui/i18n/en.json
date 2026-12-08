@@ -1358,5 +1358,7 @@
   "cfg.ow_help": "Help",
   "cfg.help_hint": "Help text for users (Markdown: # heading, - list, **bold**, `code`). Opens with the \"?\" button in the object form. Takes effect after ▶.",
   "cfg.help_placeholder": "Empty - no help in this language",
-  "cfg.help_index_title": "General help (user guide)"
+  "cfg.help_index_title": "General help (user guide)",
+  "nav.http_endpoints": "External services",
+  "httpep.intro": "Addresses of external services (Gemini, server provider, monitoring) that processors call with http.call. The configuration declares only the name; the address and keys are stored here and never reach the script."
 }

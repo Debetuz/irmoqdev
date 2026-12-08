@@ -445,6 +445,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"constants":        fieldsJSON(constFields),                        // 2026-12-01
 		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()),         // 2026-12-06: 1C ulanishlari (nomlari)
 		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()), // 2026-12-07: tashqi tizim manzillari (nomlari)
+		"http_endpoints":   httpEndpointsMeta(s.reg().HTTPEndpoints()),     // 2026-12-08: nomli tashqi HTTP manzillar
 		"exchange_plans":   exchangePlansMeta(s.reg()),                     // 2026-12-07: almashuv rejalari (nomlari)
 		"me":               me,
 		"help":             s.helpKeys(p), // B80: yordam matni bor obyektlar ("documents/Sale")
