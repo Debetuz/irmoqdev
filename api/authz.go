@@ -120,6 +120,8 @@ func needFor(r *http.Request) routeNeed {
 		return routeNeed{group: metadata.PermCharts, object: name, action: metadata.ActionWrite}
 	case "reports":
 		return routeNeed{group: metadata.PermReports, object: name, action: metadata.ActionRun}
+	case "dashboards": // KPI/trend vidjeti; vidjet hisobotiga huquq handler'da (dashboard_kpi.go)
+		return routeNeed{group: metadata.PermDashboards, object: name, action: metadata.ActionRun}
 	case "query":
 		return routeNeed{system: metadata.SystemQuery}
 	case "telegram":

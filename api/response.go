@@ -178,7 +178,7 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "exchange_reset"
 	case errors.Is(err, errApprovalState):
 		return http.StatusConflict, "approval_state"
-	case errors.Is(err, errApprovalRole):
+	case errors.Is(err, errApprovalRole), errors.Is(err, errForbidden):
 		return http.StatusForbidden, "forbidden"
 	case errors.Is(err, errJobsBusy):
 		return http.StatusConflict, "jobs_busy"

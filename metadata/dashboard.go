@@ -18,6 +18,8 @@ type DashboardDef struct {
 	Widgets  []DashboardWidget
 	// Refresh — avtomatik yangilash davri, soniya (2026-12-01; OneBase refresh_on). 0 — yo'q.
 	Refresh int
+	// Period — dashbord davri (0.30, analysis.go): nil - davr tanlovi yo'q.
+	Period *DashboardPeriod
 }
 
 // DashboardWidget — bitta vidjet.
@@ -30,6 +32,14 @@ type DashboardWidget struct {
 	Value string
 	// Actions — `view: actions` (2026-12-01; OneBase "страницы": tugmalar): tez havolalar.
 	Actions []DashboardAction
+	// 0.30 (analysis.go): `view: kpi` - qiymat, soliştiriş (Compare), kiçik trend, rang (Good, WarnAt);
+	// `view: trend` - oxirgi N davr grafigi. Drill - bosilganda ochiladi (bo'sh - vidjet hisoboti).
+	Compare []string
+	Trend   *KPITrend
+	Good    string // up (standart) | down
+	WarnAt  *KPIWarn
+	Drill   string
+	DrillKind, DrillName string
 }
 
 // DashboardAction — tugma: `open: Document.Sale` (yangi hujjat formasi), `Report.X`, `Catalog.X`,
@@ -58,6 +68,7 @@ type rawDashboard struct {
 	Synonyms map[string]string `yaml:"synonyms"`
 	Widgets  []rawDashWidget   `yaml:"widgets"`
 	Refresh  int               `yaml:"refresh"`
+	Params   []rawDashParam    `yaml:"params"`
 }
 
 type rawDashWidget struct {
@@ -66,6 +77,11 @@ type rawDashWidget struct {
 	View    string          `yaml:"view"`
 	Value   string          `yaml:"value"`
 	Actions []rawDashAction `yaml:"actions"`
+	Compare []string          `yaml:"compare"`
+	Trend   *rawKPITrend      `yaml:"trend"`
+	Good    string            `yaml:"good"`
+	WarnAt  map[string]string `yaml:"warn_at"`
+	Drill   string            `yaml:"drill"`
 }
 
 func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
@@ -79,6 +95,7 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 	if len(rd.Widgets) == 0 {
 		el.addf("widgets", "Dashboard.%s: kamida bitta vidjet bo'lishi kerak", rd.Name)
 	}
+	d.Period = parseDashParams(el, rd.Name, rd.Params)
 	for i, w := range rd.Widgets {
 		p := fmt.Sprintf("widgets[%d]", i)
 		view := w.View
@@ -86,11 +103,47 @@ func parseDashboard(el errorList, rd rawDashboard) *DashboardDef {
 			view = "table"
 		}
 		switch view {
-		case "table", "chart", "total", "actions":
+		case "table", "chart", "total", "actions", "kpi", "trend":
 		default:
-			el.addf(p+".view", "Dashboard.%s: %s.view %q noma'lum (table | chart | total | actions)", rd.Name, p, w.View)
+			el.addf(p+".view", "Dashboard.%s: %s.view %q noma'lum (table | chart | total | kpi | trend | actions)", rd.Name, p, w.View)
 		}
 		dw := DashboardWidget{Report: w.Report, Title: w.Title, View: view, Value: w.Value}
+		isKPI := view == "kpi" || view == "trend"
+		if !isKPI && (len(w.Compare) > 0 || w.Trend != nil || w.Good != "" || len(w.WarnAt) > 0) {
+			el.addf(p, "Dashboard.%s: compare, trend, good, warn_at faqat view: kpi yoki trend da", rd.Name)
+		}
+		if isKPI {
+			if w.Value == "" {
+				el.addf(p+".value", "Dashboard.%s: view: %s uchun value (hisobot son ustuni) majburiy", rd.Name, view)
+			}
+			for _, c := range w.Compare {
+				if !kpiCompares[c] {
+					el.addf(p+".compare", "Dashboard.%s: compare %q noma'lum (previous_period, previous_year)", rd.Name, c)
+				}
+			}
+			if view == "trend" && len(w.Compare) > 0 {
+				el.addf(p+".compare", "Dashboard.%s: compare faqat view: kpi da", rd.Name)
+			}
+			dw.Compare = w.Compare
+			dw.Trend = parseKPITrend(el, p, rd.Name, w.Trend, view == "trend")
+			dw.Good = w.Good
+			if dw.Good == "" {
+				dw.Good = "up"
+			}
+			if dw.Good != "up" && dw.Good != "down" {
+				el.addf(p+".good", "Dashboard.%s: good %q noma'lum (up yoki down)", rd.Name, w.Good)
+			}
+			dw.WarnAt = parseKPIWarn(el, p, rd.Name, w.WarnAt)
+		}
+		if w.Drill != "" {
+			if view == "actions" {
+				el.addf(p+".drill", "Dashboard.%s: view: actions da drill bo'lmaydi", rd.Name)
+			} else if k, n, ok := parseDrillTarget(w.Drill); ok {
+				dw.Drill, dw.DrillKind, dw.DrillName = w.Drill, k, n
+			} else {
+				el.addf(p+".drill", "Dashboard.%s: drill %q — Report.X yoki Journal.X", rd.Name, w.Drill)
+			}
+		}
 		if view == "actions" {
 			if w.Report != "" {
 				el.addf(p+".report", "Dashboard.%s: view: actions'da report bo'lmaydi", rd.Name)
@@ -155,12 +208,19 @@ func linkDashboard(el errorList, reg *SchemaRegistry, d *DashboardDef) {
 			}
 			continue
 		}
+		if w.DrillKind != "" {
+			_, okJ := reg.Journals[w.DrillName]
+			_, okR := reg.Reports[w.DrillName]
+			if (w.DrillKind == "journal" && !okJ) || (w.DrillKind == "report" && !okR) {
+				el.addf(p+".drill", "Dashboard.%s: %s topilmadi", d.Name, w.Drill)
+			}
+		}
 		switch w.View {
 		case "chart":
 			if rep.Chart == nil {
 				el.addf(p+".view", "Dashboard.%s: Report.%s'da chart: yo'q — view: chart mumkin emas", d.Name, w.Report)
 			}
-		case "total":
+		case "total", "kpi", "trend":
 			if rep.Query != "" {
 				// so'rov hisoboti (2026-12-01): ustunlar keyinroq (resolveQueryReports) ma'lum
 				// bo'ladi — checkDashboardQueryTotals tekshiradi; qiymat — birinchi qatordan.
@@ -173,7 +233,7 @@ func linkDashboard(el errorList, reg *SchemaRegistry, d *DashboardDef) {
 				}
 			}
 			if !found {
-				el.addf(p+".value", "Dashboard.%s: %q Report.%s totals'ida yo'q (view: total uchun value majburiy)", d.Name, w.Value, w.Report)
+				el.addf(p+".value", "Dashboard.%s: %q Report.%s totals'ida yo'q (view: %s uchun value majburiy)", d.Name, w.Value, w.Report, w.View)
 			}
 		}
 	}
@@ -186,7 +246,7 @@ func checkDashboardQueryTotals(el errorList, reg *SchemaRegistry, fileOf map[str
 		d := reg.Dashboards[name]
 		for i, w := range d.Widgets {
 			rep, ok := reg.Reports[w.Report]
-			if !ok || w.View != "total" || rep.Query == "" {
+			if !ok || (w.View != "total" && w.View != "kpi" && w.View != "trend") || rep.Query == "" {
 				continue
 			}
 			f, ok := rep.fields[w.Value]

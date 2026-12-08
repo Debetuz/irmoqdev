@@ -310,7 +310,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		rp := s.reg().Reports[n]
 		reports = append(reports, map[string]any{
 			"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
-			"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "query": rp.Query != "",
+			"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "drill": reportDrillJSON(rp), "query": rp.Query != "",
 			"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
 		})
 	}
@@ -342,6 +342,16 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		ws := make([]map[string]any, len(d.Widgets))
 		for i, w := range d.Widgets {
 			ws[i] = map[string]any{"report": w.Report, "title": w.Title, "view": w.View, "value": w.Value}
+			if w.View == "kpi" || w.View == "trend" { // 0.30 (dashboard_kpi.go)
+				ws[i]["compare"] = w.Compare
+				ws[i]["good"] = w.Good
+				if w.Trend != nil {
+					ws[i]["trend"] = map[string]any{"periods": w.Trend.Periods, "by": w.Trend.By, "type": w.Trend.Type}
+				}
+			}
+			if w.Drill != "" {
+				ws[i]["drill"] = map[string]any{"kind": w.DrillKind, "name": w.DrillName}
+			}
 			if len(w.Actions) > 0 {
 				acts := make([]map[string]any, len(w.Actions))
 				for j, a := range w.Actions {
@@ -350,7 +360,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 				ws[i]["actions"] = acts
 			}
 		}
-		dashboards = append(dashboards, map[string]any{"name": d.Name, "title": d.Title, "synonyms": synJSON(d.Synonyms), "widgets": ws, "refresh": d.Refresh})
+		dm := map[string]any{"name": d.Name, "title": d.Title, "synonyms": synJSON(d.Synonyms), "widgets": ws, "refresh": d.Refresh}
+		if d.Period != nil {
+			dm["period"] = map[string]any{"default": d.Period.Default}
+		}
+		dashboards = append(dashboards, dm)
 	}
 
 	// RBAC (2026-10-01): foydalanuvchiga ruxsat etilmagan obyektlar ro'yxatdan chiqariladi (nil/admin — hammasi).
@@ -538,7 +552,32 @@ func reportChartJSON(rp *metadata.ReportDef) any {
 	if rp.Chart == nil {
 		return nil
 	}
-	return map[string]string{"type": rp.Chart.Type, "label": rp.Chart.Label, "value": rp.Chart.Value}
+	c := rp.Chart
+	out := map[string]any{"type": c.Type, "label": c.Label, "value": c.Value}
+	if len(c.Series) > 0 { // 0.30: ko'p qatorli diagramma
+		ser := make([]map[string]string, len(c.Series))
+		for i, s := range c.Series {
+			ser[i] = map[string]string{"value": s.Value, "type": s.Type, "axis": s.Axis}
+		}
+		out["series"] = ser
+		out["stacked"] = c.Stacked
+	}
+	if c.YLabel != "" {
+		out["y_label"] = c.YLabel
+	}
+	return out
+}
+
+// reportDrillJSON — ustundan ichkariga kiriş (0.30).
+func reportDrillJSON(rp *metadata.ReportDef) any {
+	if len(rp.Drill) == 0 {
+		return nil
+	}
+	out := make([]map[string]any, len(rp.Drill))
+	for i, d := range rp.Drill {
+		out[i] = map[string]any{"column": d.Column, "kind": d.Kind, "name": d.Name, "filter": d.Filter}
+	}
+	return out
 }
 
 // printFormsJSON — hujjat bosma shakllari (2026-09-18, qarang metadata/printform.go).

@@ -125,10 +125,12 @@ func checkReportPresentation(el errorList, r *ReportDef) {
 		if !cols[r.Chart.Label] {
 			el.addf("chart.label", "Report.%s: chart.label %q hisobot ustunlarida yo'q", r.Name, r.Chart.Label)
 		}
-		if !cols[r.Chart.Value] {
-			el.addf("chart.value", "Report.%s: chart.value %q hisobot ustunlarida yo'q", r.Name, r.Chart.Value)
-		} else if fd := r.fields[r.Chart.Value]; !fd.Type.IsNumeric() {
-			el.addf("chart.value", "Report.%s: chart.value %q son bo'lishi kerak (turi: %s)", r.Name, r.Chart.Value, fd.Type)
+		for _, v := range r.Chart.Values() {
+			if !cols[v] {
+				el.addf("chart.value", "Report.%s: chart.value %q hisobot ustunlarida yo'q", r.Name, v)
+			} else if fd := r.fields[v]; !fd.Type.IsNumeric() {
+				el.addf("chart.value", "Report.%s: chart.value %q son bo'lishi kerak (turi: %s)", r.Name, v, fd.Type)
+			}
 		}
 	}
 }

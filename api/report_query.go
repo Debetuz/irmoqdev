@@ -76,7 +76,7 @@ func (s *Server) runQueryReport(w http.ResponseWriter, r *http.Request, rep *met
 	writeJSON(w, http.StatusOK, map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": "query", "grouped": false,
 		"columns": fieldsJSON(colDefs), "rows": rows, "totals": nil, "source_rows": len(res.Rows),
-		"chart": reportChartJSON(rep), "query_totals": res.Totals,
+		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep), "query_totals": res.Totals,
 	})
 }
 

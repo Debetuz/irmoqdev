@@ -1426,7 +1426,7 @@ async function openReportDesigner(name) {
   }
   const cur = res.report;
   const p = cur
-    ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null }
+    ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null, drill: cur.drill || [] }
     : { title: "", synonyms: null, column_synonyms: null, query: "", source: res.sources.length ? res.sources[0].ref : "", period: "", balances: false, fill_gaps: false, columns: [], group_by: [], totals: [], sort: [], format: [], chart: null };
   if (p.query) p.source = RD_QUERY;
   rd = { name, isNew: !cur, sources: res.sources, p, dirty: false };
@@ -1650,6 +1650,7 @@ async function saveReportDesigner() {
   const fmtRules = p.format.filter((f) => f.field);
   if (fmtRules.length) body.format = fmtRules;
   if (p.chart) body.chart = p.chart;
+  if (p.drill && p.drill.length) body.drill = p.drill; // 0.30: konstruktor tahrirlamaydi, saqlab qoladi
   try {
     const res = await api("PUT", `/api/v1/configurator/reports/${enc(rd.name)}`, body);
     rd.isNew = false;

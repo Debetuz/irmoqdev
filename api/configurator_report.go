@@ -42,6 +42,7 @@ type reportPayload struct {
 	ColumnSynonyms map[string]map[string]string `json:"column_synonyms,omitempty" yaml:"column_synonyms,omitempty"`
 	Format         []reportFmtPayload           `json:"format,omitempty" yaml:"format,omitempty"`
 	Chart          *reportChartPayload          `json:"chart,omitempty" yaml:"chart,omitempty"`
+	Drill          []reportDrillPayload         `json:"drill,omitempty" yaml:"drill,omitempty"`
 	// Calculated — hisoblanadigan ko'rsatkichlar (2026-12-01): konstruktor tahrirlamaydi, saqlab qoladi.
 	Calculated []reportCalcPayload `json:"calculated,omitempty" yaml:"calculated,omitempty"`
 	Pivot      *reportPivotPayload `json:"pivot,omitempty" yaml:"pivot,omitempty"`
@@ -72,9 +73,25 @@ type reportFmtPayload struct {
 }
 
 type reportChartPayload struct {
-	Type  string `json:"type" yaml:"type"`
-	Label string `json:"label" yaml:"label"`
+	Type    string                `json:"type" yaml:"type,omitempty"`
+	Label   string                `json:"label" yaml:"label"`
+	Value   string                `json:"value" yaml:"value,omitempty"`
+	Series  []reportSeriesPayload `json:"series,omitempty" yaml:"series,omitempty"` // 0.30
+	Stacked bool                  `json:"stacked,omitempty" yaml:"stacked,omitempty"`
+	YLabel  string                `json:"y_label,omitempty" yaml:"y_label,omitempty"`
+}
+
+type reportSeriesPayload struct {
 	Value string `json:"value" yaml:"value"`
+	Type  string `json:"type,omitempty" yaml:"type,omitempty"`
+	Axis  string `json:"axis,omitempty" yaml:"axis,omitempty"`
+}
+
+// reportDrillPayload — 0.30: konstruktor faylni qayta yozganda drill yo'qolmasin.
+type reportDrillPayload struct {
+	Column string            `json:"column" yaml:"column"`
+	Open   string            `json:"open" yaml:"open"`
+	Filter map[string]string `json:"filter,omitempty" yaml:"filter,omitempty"`
 }
 
 // reportFile — fayldagi tartib: kind, name, keyin payload maydonlari.
@@ -108,7 +125,13 @@ func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Requ
 			p.Format = append(p.Format, reportFmtPayload{Field: f.Field, Op: f.Op, Value: f.Value, Style: f.Style})
 		}
 		if rp.Chart != nil {
-			p.Chart = &reportChartPayload{Type: rp.Chart.Type, Label: rp.Chart.Label, Value: rp.Chart.Value}
+			p.Chart = &reportChartPayload{Type: rp.Chart.Type, Label: rp.Chart.Label, Value: rp.Chart.Value, Stacked: rp.Chart.Stacked, YLabel: rp.Chart.YLabel}
+			for _, sr := range rp.Chart.Series {
+				p.Chart.Series = append(p.Chart.Series, reportSeriesPayload{Value: sr.Value, Type: sr.Type, Axis: sr.Axis})
+			}
+		}
+		for _, d := range rp.Drill {
+			p.Drill = append(p.Drill, reportDrillPayload{Column: d.Column, Open: d.Open, Filter: d.Filter})
 		}
 		if rp.PivotField != "" {
 			p.Pivot = &reportPivotPayload{Field: rp.PivotField, Value: rp.PivotValue}

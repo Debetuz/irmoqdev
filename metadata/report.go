@@ -73,6 +73,8 @@ type ReportDef struct {
 	// Chart — ixtiyoriy diagramma (2026-09-18): hisobot natijasi ustida sof
 	// taqdimot, storage'ga ta'siri yo'q. nil — diagramma yo'q.
 	Chart *ReportChart
+	// Drill — ustunni bosganda ochiladigan jurnal yoki hisobot (0.30, analysis.go).
+	Drill []ReportDrill
 	// Calculated — hisoblanadigan ko'rsatkichlar (2026-12-01, report_calc.go).
 	Calculated []ReportCalc
 	// Pivot — svodnaya jadval (2026-12-01): guruhlash maydonlaridan biri (PivotField) ustunlarga yoyiladi,
@@ -94,6 +96,10 @@ type ReportChart struct {
 	Type  string
 	Label string
 	Value string
+	// 0.30: bir nechta qator (Value o'rniga), ustma-ust ustunlar, Y o'qi yozuvi.
+	Series  []ChartSeries
+	Stacked bool
+	YLabel  string
 }
 
 // ReportSort — bitta tartiblash kaliti.
@@ -180,6 +186,7 @@ type rawReport struct {
 	Chart          *rawReportChart              `yaml:"chart"`
 	Calculated     []rawReportCalc              `yaml:"calculated"`
 	Pivot          *rawReportPivot              `yaml:"pivot"`
+	Drill          rawReportDrills              `yaml:"drill"`
 }
 
 type rawReportPivot struct {
@@ -188,9 +195,12 @@ type rawReportPivot struct {
 }
 
 type rawReportChart struct {
-	Type  string `yaml:"type"`
-	Label string `yaml:"label"`
-	Value string `yaml:"value"`
+	Type    string           `yaml:"type"`
+	Label   string           `yaml:"label"`
+	Value   string           `yaml:"value"`
+	Series  []rawChartSeries `yaml:"series"`
+	Stacked bool             `yaml:"stacked"`
+	YLabel  string           `yaml:"y_label"`
 }
 
 type rawReportSort struct {
@@ -296,14 +306,9 @@ func parseReport(el errorList, rr rawReport) *ReportDef {
 		}
 	}
 	if rr.Chart != nil {
-		if rr.Chart.Type != "bar" && rr.Chart.Type != "line" && rr.Chart.Type != "pie" {
-			el.addf("chart.type", "Report.%s: chart.type %q noma'lum (bar, line yoki pie)", rr.Name, rr.Chart.Type)
-		}
-		if rr.Chart.Label == "" || rr.Chart.Value == "" {
-			el.addf("chart", "Report.%s: chart.label va chart.value majburiy", rr.Name)
-		}
-		r.Chart = &ReportChart{Type: rr.Chart.Type, Label: rr.Chart.Label, Value: rr.Chart.Value}
+		r.Chart = parseReportChart(el, rr.Name, rr.Chart)
 	}
+	r.Drill = parseReportDrills(el, rr.Name, rr.Drill)
 	return r
 }
 
@@ -658,8 +663,14 @@ func (r *ReportDef) Regroup(groupBy, totals []string) (*ReportDef, error) {
 			c.Format = append(c.Format, f)
 		}
 	}
-	if r.Chart != nil && !(cols[r.Chart.Label] && cols[r.Chart.Value]) {
-		c.Chart = nil
+	if r.Chart != nil {
+		ok := cols[r.Chart.Label]
+		for _, v := range r.Chart.Values() {
+			ok = ok && cols[v]
+		}
+		if !ok {
+			c.Chart = nil
+		}
 	}
 	if c.PivotField != "" && c.checkPivot(c.PivotField, c.PivotValue) != nil {
 		c.PivotField, c.PivotValue = "", "" // yangi variantda pivot ma'nosiz

@@ -88,7 +88,7 @@ func TestLoadFS_Report_Validation(t *testing.T) {
 		{"sort noma'lum", "source: Register.Stock\nsort:\n  - field: zzz\n", "sort maydoni"},
 		{"format op", "source: Register.Stock\nformat:\n  - field: quantity\n    op: like\n    style: ok\n", "op"},
 		{"format style", "source: Register.Stock\nformat:\n  - field: quantity\n    op: lt\n    style: pink\n", "style"},
-		{"chart turi", "source: Register.Stock\nchart:\n  type: donut\n  label: item\n  value: quantity\n", "bar, line yoki pie"},
+		{"chart turi", "source: Register.Stock\nchart:\n  type: donut\n  label: item\n  value: quantity\n", "bar, line, area yoki pie"},
 		{"chart line value son emas", "source: Register.Stock\nchart:\n  type: line\n  label: item\n  value: item\n", "son bo'lishi kerak"},
 		{"chart pie label yo'q", "source: Register.Stock\nchart:\n  type: pie\n  label: zzz\n  value: quantity\n", "chart.label"},
 		{"chart label yo'q", "source: Register.Stock\nchart:\n  type: bar\n  label: zzz\n  value: quantity\n", "chart.label"},

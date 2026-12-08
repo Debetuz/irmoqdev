@@ -325,7 +325,7 @@ func buildReportResult(rep *metadata.ReportDef, recs []storage.Record) (map[stri
 	return map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": rep.Source, "grouped": rep.Grouped(),
 		"columns": fieldsJSON(colDefs), "rows": out, "totals": totals, "source_rows": len(recs),
-		"chart": reportChartJSON(rep),
+		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep),
 	}, nil
 }
 
