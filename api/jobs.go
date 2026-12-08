@@ -203,7 +203,11 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 
 // StartJobs - reglament ishlarini ishga tushiruvchini fonda boshlaydi (ctx bekor qilinguncha).
 func (s *Server) StartJobs(ctx context.Context) {
-	if len(s.reg().ScheduledJobs) == 0 {
+	hasDS := false
+	for _, ds := range s.reg().Datasets {
+		hasDS = hasDS || ds.Cron != nil // BI-1: dataset nusxasini reglament böyiça yangilaş
+	}
+	if len(s.reg().ScheduledJobs) == 0 && !hasDS {
 		return
 	}
 	go func() {
@@ -227,6 +231,7 @@ func (s *Server) tickJobs(ctx context.Context) *sync.WaitGroup {
 	wg := &sync.WaitGroup{}
 	now := s.now().Truncate(time.Minute)
 	minute := now.Format("2006-01-02T15:04")
+	s.tickDatasets(ctx, now, wg)
 	for _, j := range s.reg().ScheduledJobs {
 		if j.Cron == nil || !j.Cron.Match(now) || !s.jobEnabled(ctx, j) {
 			continue

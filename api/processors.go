@@ -362,6 +362,18 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 			return nil, fmt.Errorf("processor %q: natijani yozishda xato: %w", name, err)
 		}
 	}
+	for _, dp := range res.Datasets { // BI-1: dataset.put
+		ds, ok := s.reg().Datasets[dp.Name]
+		if !ok || ds.Source != "script" {
+			res.Log = append(res.Log, fmt.Sprintf("dataset.put: Dataset.%s yo'q yoki source: script emas", dp.Name))
+			continue
+		}
+		if meta, err := s.refreshDataset(ctx, ds, &biInput{Rows: dp.Rows}, "processor "+name); err != nil {
+			res.Log = append(res.Log, fmt.Sprintf("dataset.put: %v", err))
+		} else {
+			res.Log = append(res.Log, fmt.Sprintf("Dataset.%s: %d qator yuklandi", ds.Name, meta.Rows))
+		}
+	}
 	for _, b := range bcasts {
 		if err := s.tgBroadcastSave(ctx, b.rec, b.file); err != nil {
 			res.Log = append(res.Log, fmt.Sprintf("Telegram: ommaviy yuboriş %s yozuvi saqlanmadi: %v", b.rec.ID, err))

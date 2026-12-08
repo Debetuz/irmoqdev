@@ -124,6 +124,9 @@ func needFor(r *http.Request) routeNeed {
 		if name == "" {
 			return routeNeed{open: true}
 		}
+		if endsWith("/refresh") {
+			return routeNeed{} // nusxani yangilaş - faqat admin (BI-1)
+		}
 		return routeNeed{group: metadata.PermDatasets, object: name, action: metadata.ActionRead}
 	case "dashboards": // KPI/trend vidjeti; vidjet hisobotiga huquq handler'da (dashboard_kpi.go)
 		return routeNeed{group: metadata.PermDashboards, object: name, action: metadata.ActionRun}

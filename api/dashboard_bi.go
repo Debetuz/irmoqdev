@@ -25,6 +25,10 @@ func (s *Server) datasetWidget(w http.ResponseWriter, r *http.Request, wd metada
 		writeError(w, err)
 		return
 	}
+	if err := s.ensureSnapshot(r.Context(), ds); err != nil {
+		writeError(w, err)
+		return
+	}
 	dependent := ds.DateField != ""
 	for _, prm := range ds.Params() {
 		for _, n := range append(append([]string{}, periodStartParams...), periodEndParams...) {

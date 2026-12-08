@@ -248,6 +248,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/bi/datasets", s.withAuth(s.handleBIDatasets)) // 0.30 BI-0 (bi.go)
 	mux.HandleFunc("GET /api/v1/bi/datasets/{name}", s.withAuth(s.handleBIDataset))
 	mux.HandleFunc("POST /api/v1/bi/datasets/{name}/query", s.withAuth(s.handleBIQuery))
+	mux.HandleFunc("POST /api/v1/bi/datasets/{name}/refresh", s.withAuth(s.handleBIRefresh))
 	mux.HandleFunc("GET /api/v1/dashboards/{name}/widgets/{i}", s.withAuth(s.handleDashboardWidget)) // 0.30: KPI va trend (dashboard_kpi.go)
 	mux.HandleFunc("GET /api/v1/telegram/broadcasts", s.withAuth(s.handleTGBroadcasts))              // 0.30: ommaviy yuboriş (telegram_broadcast.go)
 	mux.HandleFunc("POST /api/v1/telegram/broadcasts", s.withAuth(s.handleTGBroadcastCreate))

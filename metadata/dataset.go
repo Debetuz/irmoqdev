@@ -55,9 +55,10 @@ type DatasetColumn struct {
 
 // DatasetOneC — `onec:` manba: 1C OData obyekti (OData nomi), filtr.
 type DatasetOneC struct {
-	Source string
-	Object string
-	Filter string
+	Source  string
+	Object  string
+	Filter  string
+	OrderBy string // sahifalaş tartibi; standart Ref_Key (registrlarda masalan "Recorder_Key,LineNumber")
 }
 
 // DatasetHTTP — `http:` manba: nomli taşqi manzil (app.yaml http_endpoints), yöl va qatorlar massivi yöli.
@@ -128,9 +129,10 @@ type rawDatasetField struct {
 }
 
 type rawDatasetOneC struct {
-	Source string `yaml:"source"`
-	Object string `yaml:"object"`
-	Filter string `yaml:"filter"`
+	Source  string `yaml:"source"`
+	Object  string `yaml:"object"`
+	Filter  string `yaml:"filter"`
+	OrderBy string `yaml:"order_by"`
 }
 
 type rawDatasetHTTP struct {
@@ -184,7 +186,7 @@ func parseDataset(el errorList, rd rawDataset) *DatasetDef {
 		for i, f := range rd.Fields {
 			raws[i] = f.rawField
 		}
-		d.fields = parseFields(el, "fields", raws)
+		d.fields = parseFieldsOpt(el, "fields", raws, true)
 		for i, f := range rd.Fields {
 			p := fmt.Sprintf("fields[%d]", i)
 			if f.Lookup != "" && f.Lookup != "onec" {
@@ -207,7 +209,7 @@ func parseDataset(el errorList, rd rawDataset) *DatasetDef {
 			if rd.OneC == nil || rd.OneC.Source == "" || rd.OneC.Object == "" {
 				el.addf("onec", "Dataset.%s: onec: {source, object} majburiy", rd.Name)
 			} else {
-				d.OneC = &DatasetOneC{Source: rd.OneC.Source, Object: rd.OneC.Object, Filter: rd.OneC.Filter}
+				d.OneC = &DatasetOneC{Source: rd.OneC.Source, Object: rd.OneC.Object, Filter: rd.OneC.Filter, OrderBy: rd.OneC.OrderBy}
 			}
 		case "http":
 			if rd.HTTP == nil || rd.HTTP.Endpoint == "" || !strings.HasPrefix(rd.HTTP.Path, "/") {

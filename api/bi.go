@@ -47,7 +47,7 @@ func (s *Server) handleBIDatasets(w http.ResponseWriter, r *http.Request) {
 	reg := s.reg()
 	for _, n := range slices.Sorted(maps.Keys(reg.Datasets)) {
 		if p.can(metadata.PermDatasets, n, metadata.ActionRead) {
-			out = append(out, datasetJSON(reg.Datasets[n]))
+			out = append(out, s.datasetStatusJSON(r, reg.Datasets[n]))
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -59,7 +59,18 @@ func (s *Server) handleBIDataset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, datasetJSON(ds))
+	writeJSON(w, http.StatusOK, s.datasetStatusJSON(r, ds))
+}
+
+// datasetStatusJSON — model + manba va nusxa holati (BI-1).
+func (s *Server) datasetStatusJSON(r *http.Request, ds *metadata.DatasetDef) map[string]any {
+	out := datasetJSON(ds)
+	out["source"], out["refresh"] = ds.Source, ds.Refresh
+	if ds.Snapshot() {
+		m, _ := s.biMeta(r.Context(), ds)
+		out["snapshot"] = m
+	}
+	return out
 }
 
 // biRequestJSON — so'rov tanasi (davr RFC3339 matn).
@@ -142,6 +153,9 @@ func (s *Server) handleBIQuery(w http.ResponseWriter, r *http.Request) {
 
 // runBI — bi.Run va javobni hisobot shakliga ögiriş (UI renderReport).
 func (s *Server) runBI(r *http.Request, ds *metadata.DatasetDef, req bi.Request) (map[string]any, error) {
+	if err := s.ensureSnapshot(r.Context(), ds); err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
 	defer cancel()
 	res, err := bi.Run(ctx, s.Store, s.reg(), ds, req) // bi.ErrBadRequest -> 400 (invalid_request)

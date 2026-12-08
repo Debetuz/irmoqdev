@@ -82,6 +82,8 @@ type ProcessorResult struct {
 	Telegram []TelegramSend
 	// Broadcasts — `telegram.broadcast(...)` (0.30): ishlov muvaffaqiyatli tugagach navbatga qo'yiladi.
 	Broadcasts []TelegramBroadcast
+	// Datasets — `dataset.put(...)` (0.30 BI-1): nusxa işlov muvaffaqiyatli tugagaç almaşadi.
+	Datasets []DatasetPut
 }
 
 // validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
@@ -225,6 +227,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"ai", newAIGlobal(ctx.AI)},
 		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram, &result.Broadcasts)},
 		{"print", newPrintGlobal(ctx.Print)},
+		{"dataset", newDatasetGlobal(&result.Datasets)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"documents", &scriptDocuments{reg: reg, list: &result.Documents, max: processorMaxCreates, allowPost: true}},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {

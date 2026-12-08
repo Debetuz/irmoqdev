@@ -1473,5 +1473,7 @@
   "dash.k": "K",
   "dash.mln": "M",
   "dash.bn": "B",
-  "dash.right_axis": "right axis"
+  "dash.right_axis": "right axis",
+  "err.no_snapshot": "The dataset has no data yet",
+  "err.bi_busy": "The dataset is being refreshed"
 }

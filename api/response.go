@@ -115,6 +115,7 @@ var errorCodes = []string{
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
 	"query_error", "result_too_large", "jobs_busy", "job_finished", "approval_required", "approval_state", "exchange_config", "exchange_reset",
+	"no_snapshot", "bi_busy",
 }
 
 // classify — Go xatosini (HTTP status, barqaror kod) juftiga aylantiradi;
@@ -178,6 +179,10 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "exchange_reset"
 	case errors.Is(err, errApprovalState):
 		return http.StatusConflict, "approval_state"
+	case errors.Is(err, errNoSnapshot):
+		return http.StatusConflict, "no_snapshot"
+	case errors.Is(err, errBIBusy):
+		return http.StatusConflict, "bi_busy"
 	case errors.Is(err, errApprovalRole), errors.Is(err, errForbidden):
 		return http.StatusForbidden, "forbidden"
 	case errors.Is(err, errJobsBusy):

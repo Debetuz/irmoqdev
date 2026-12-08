@@ -2152,6 +2152,12 @@ func parseChartOfAccountsMapping(el errorList, rm rawChartOfAccountsMapping) *Ch
 // ---------------------------------------------------------------------------
 
 func parseFields(el errorList, path string, raw []rawField) []FieldDef {
+	return parseFieldsOpt(el, path, raw, false)
+}
+
+// parseFieldsOpt — allowReserved: xizmat ustunlari nomlari (period, date, id ...) ruxsat - BI nusxa jadvalida
+// xizmat ustunlari yo'q (0.30 BI-1).
+func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved bool) []FieldDef {
 	out := make([]FieldDef, 0, len(raw))
 	seen := make(map[string]int, len(raw))
 	seenID := make(map[string]int, len(raw))
@@ -2184,7 +2190,7 @@ func parseFields(el errorList, path string, raw []rawField) []FieldDef {
 			el.addf(p+".name", "%q juda uzun (%d belgi, ruxsat: %d)", rf.Name, len(rf.Name), maxIdentLen)
 		default:
 			low := strings.ToLower(rf.Name)
-			if _, bad := reservedFieldNames[low]; bad {
+			if _, bad := reservedFieldNames[low]; bad && !allowReserved {
 				el.addf(p+".name", "%q — engine'ning xizmat ustuni, foydalanib bo'lmaydi", rf.Name)
 			}
 			if _, bad := sqlReservedWords[low]; bad {
