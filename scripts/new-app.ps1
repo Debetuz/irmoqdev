@@ -3,6 +3,10 @@
 #
 #   new-app.cmd Hisob
 #   new-app.cmd Hisob -Title "Hisob-kitob" -Template savdo
+#   new-app.cmd Hisob -Vendor "My Company LLC" -Support "+998 90 000 00 00" -Logo D:\logo.svg -ExeIcon D:\app.ico
+#
+# The template's vendor branding (name, phone, logo, icon, edition) is removed; the "About" window shows only
+# what is given in -Vendor / -Support / -Logo / -ExeIcon.
 #
 # Result: apps\<Name>\config  (YAML configuration - edit it)
 #         apps\<Name>\<Name>.exe (ready program, ~50 MB)
@@ -13,6 +17,10 @@ param(
     [string]$Title = "",
     [string]$Template = "savdo",
     [string]$OutDir = "",
+    [string]$Vendor = "",
+    [string]$Support = "",
+    [string]$Logo = "",
+    [string]$ExeIcon = "",
     [string]$Irmoq = "",
     [switch]$Refresh,
     [switch]$Force
@@ -45,6 +53,25 @@ $t = $Title.Replace('"', "'")
 $text = [regex]::Replace($text, '(?m)^synonyms:.*$', "synonyms: {ru: `"$t`", uz-Cyrl: `"$t`", uz-Latn: `"$t`", en: `"$t`"}")
 $text = [regex]::Replace($text, '(?m)^version:.*$', 'version: "1.0.0"')
 $text = [regex]::Replace($text, '(?m)^(\s+product:).*$', "`$1 $($Name.ToLower())")
+# Template vendor branding is not the new program's: remove it (and comments that mention the vendor).
+$text = [regex]::Replace($text, '(?m)^(vendor|copyright|support|edition|logo|icon|exe_icon):.*(\r?\n|$)', '')
+$text = [regex]::Replace($text, '(?m)^#.*(FINSOFT|"Dastur haqida").*(\r?\n|$)', '')
+$assets = Join-Path $cfg "assets"
+if (Test-Path $assets) { Remove-Item -Recurse -Force $assets }
+$extra = @()
+function Q([string]$v) { '"' + $v.Replace('"', "'") + '"' }
+if ($Vendor) { $extra += "vendor: $(Q $Vendor)"; $extra += "copyright: $(Q ("(c) " + $Vendor + ", " + (Get-Date).Year))" }
+if ($Support) { $extra += "support: $(Q $Support)" }
+foreach ($pair in @(@("logo", $Logo), @("icon", $Logo), @("exe_icon", $ExeIcon))) {
+    $key = $pair[0]; $file = $pair[1]
+    if (-not $file) { continue }
+    if (-not (Test-Path $file)) { throw "Not found: $file" }
+    New-Item -ItemType Directory -Force $assets | Out-Null
+    $dst = Join-Path $assets ((Split-Path $file -Leaf))
+    Copy-Item -Force $file $dst
+    $extra += "${key}: assets/$((Split-Path $file -Leaf))"
+}
+if ($extra.Count) { $text = [regex]::Replace($text, '(?m)^(version:.*)$', "`$1`n" + ($extra -join "`n")) }
 if ($text -notmatch '(?m)^ui:') { $text = $text.TrimEnd() + "`nui:`n  nav_style: popover`n" }
 [IO.File]::WriteAllText($appFile, $text, $utf8)
 
