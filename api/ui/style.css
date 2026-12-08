@@ -1240,3 +1240,22 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .bi-box { position: absolute; box-sizing: border-box; margin: 4px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--accent); border-radius: 6px; cursor: move; touch-action: none; user-select: none; overflow: hidden; }
 .bi-box-head { display: flex; justify-content: space-between; gap: 6px; align-items: center; }
 .bi-resize { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; border-right: 3px solid var(--accent); border-bottom: 3px solid var(--accent); }
+
+/* Forma muharriri 2 (0.31): elementlar daraxti va Konfigurator jonli körinişi (body.form-preview) */
+.form-hgroup { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.form-hcol { flex: 1 1 0; min-width: 240px; }
+.form-vgroup > * + * { margin-top: 10px; }
+.form-group.fp-group { margin: 6px 0; }
+details.fp-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
+.field-top { display: flex; flex-direction: column; gap: 4px; grid-column: 1 / -1; }
+.field-top > label { color: var(--muted); font-size: 13px; }
+.field-hint { margin-top: 2px; }
+.field-ml textarea { width: 100%; }
+.form-label-note { color: var(--muted); font-size: 13px; }
+.form-label-text { margin: 4px 0; }
+body.form-preview .topbar, body.form-preview #nav, body.form-preview .storage-notice, body.form-preview #toast { display: none !important; }
+body.form-preview .layout { display: block; }
+body.form-preview .main { padding: 12px; max-width: none; }
+body.form-preview [data-fpath] { cursor: pointer; }
+body.form-preview [data-fpath]:hover { outline: 1px dashed var(--accent); outline-offset: 2px; }
+body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline-offset: 2px; }

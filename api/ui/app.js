@@ -524,6 +524,8 @@ const richPlain = (html) => { const d = document.createElement("div"); d.append(
 function metaOf(group, name) {
   const item = state.meta[group].find((x) => x.name === name);
   if (!item) throw new Error(t("errors.not_in_schema", { name }));
+  const o = state.formOverride; // 0.31: Konfigurator jonli körinişi - forma qoralamasi
+  if (o && o.group === group && o.name === name && document.body.classList.contains("form-preview")) return { ...item, form: o.form };
   return item;
 }
 
@@ -1546,6 +1548,159 @@ function formGroupsInline(fields, form, inputOf) {
 }
 
 // ---------------------------------------------------------------------------
+// Forma muharriri 2 (0.31, metadata/formlayout.go): form.layout - elementlar daraxti. Joylaşuv avtomatik: vertikal
+// guruh - yorliq+maydon juftlari N ustunda, gorizontal guruh - bolalar yonma-yon, sahifalar - vkladkalar, yiğiladigan
+// guruh - <details>. Har element ildizida data-fpath (Konfigurator jonli körinişida bosiş uçun). Formada joylanmagan
+// maydon va tabel qismi yo'qolmaydi - oxirida çiziladi.
+// ---------------------------------------------------------------------------
+
+// layoutSectionsForm — form.layout'dagi section ustunlari tartibi eski form.sections şaklida (sectionEditor uçun).
+function layoutSectionsForm(form) {
+  if (!form || !(form.layout || []).length) return form;
+  const sections = {};
+  const walk = (items) => (items || []).forEach((it) => {
+    if (it.kind === "section" && (it.columns || []).length) sections[it.name] = { columns: it.columns };
+    walk(it.items);
+  });
+  walk(form.layout);
+  return { ...form, sections };
+}
+
+// formTreeEl — daraxtni çizadi. inputOf(f) -> {el}; sectionEls - Map tabel qismi nomi -> DOM; card - yuqori guruhlar kartada.
+function formTreeEl(form, fields, inputOf, sectionEls, card) {
+  const byName = new Map(fields.map((f) => [f.name, f]));
+  const usedF = new Set(), usedS = new Set();
+  const titleOf = (it, fallback) => (it.synonyms || it.title ? lbl({ name: fallback || it.name, title: it.title, synonyms: it.synonyms }) : fallback);
+  const fieldParts = (it, path) => {
+    usedF.add(it.name);
+    const f = byName.get(it.name);
+    if (!f || it.hidden) return null;
+    const inp = inputOf(f);
+    let el = inp.el;
+    if (it.multiline > 1 && el.tagName === "INPUT") {
+      const ta = h("textarea", { rows: it.multiline });
+      ta.value = el.value;
+      ta.addEventListener("input", () => { el.value = ta.value; el.dispatchEvent(new Event("input", { bubbles: true })); });
+      el.hidden = true;
+      el = h("span", { class: "field-ml" }, el, ta);
+    }
+    if (it.readonly) for (const x of [el, ...el.querySelectorAll("input, select, textarea, button")]) if ("disabled" in x) x.disabled = true;
+    if (it.width > 0) for (const x of [el, ...el.querySelectorAll("input, select, textarea")]) x.style.width = `${it.width + 2}ch`;
+    const label = titleOf(it, lbl(f));
+    const hint = it.hint ? h("div", { class: "muted small field-hint" }, it.hint) : null;
+    if (it.hint) el.title = it.hint;
+    const box = h("div", { class: "fp-field", "data-fpath": path }, el, hint);
+    if (it.title_position === "top") return ["", h("div", { class: "field-top", "data-fpath": path }, h("label", null, label), el, hint)];
+    return [it.title_position === "none" ? "" : label, box];
+  };
+  // vertikal blok: ketma-ket maydonlar bitta grid'ga, qolganlari alohida blok.
+  const vertical = (items, path, cols) => {
+    const out = [];
+    let rows = [];
+    const flush = () => { if (rows.length) out.push(formGrid(rows, cols)); rows = []; };
+    items.forEach((it, i) => {
+      const p = `${path}/${i}`;
+      if (it.kind === "field") {
+        const r = fieldParts(it, p);
+        if (r) rows.push(r);
+        return;
+      }
+      flush();
+      const n = node(it, p, false);
+      if (n) out.push(n);
+    });
+    flush();
+    return out;
+  };
+  const node = (it, path, top) => {
+    switch (it.kind) {
+      case "field": {
+        const r = fieldParts(it, path);
+        return r ? formGrid([r], 1) : null;
+      }
+      case "section": {
+        usedS.add(it.name);
+        const el = sectionEls.get(it.name);
+        if (el) el.dataset.fpath = path;
+        return el || null;
+      }
+      case "label": {
+        const text = lbl({ name: "", title: it.text, synonyms: it.synonyms });
+        return h(it.style === "header" ? "h3" : "div", { class: "form-label form-label-" + (it.style || "text"), "data-fpath": path }, text);
+      }
+      case "pages": {
+        const pages = (it.items || []).map((pg, i) => ({ pg, body: vertical(pg.items || [], `${path}/${i}`, 1) }));
+        const tabs = pages.map(({ pg }, i) => h("button", { type: "button", class: "form-tab" + (i === 0 ? " active" : ""), "data-fpath": `${path}/${i}` }, titleOf(pg, pg.name)));
+        const panes = pages.map(({ body }) => h("div", { class: "form-page" }, ...body));
+        const show = (k) => { panes.forEach((p, i) => { p.hidden = i !== k; }); tabs.forEach((b, i) => b.classList.toggle("active", i === k)); };
+        tabs.forEach((b, i) => b.addEventListener("click", () => show(i)));
+        show(0);
+        return h("div", { class: (top && card ? "card " : "") + "form-pages", "data-fpath": path }, h("div", { class: "form-tabs" }, tabs), ...panes);
+      }
+      case "group": {
+        const title = it.hide_title ? "" : titleOf(it, "");
+        let body;
+        if (it.direction === "horizontal") {
+          body = h("div", { class: "form-hgroup" }, ...(it.items || []).map((c, i) => {
+            const p = `${path}/${i}`;
+            if (c.kind === "field") { const r = fieldParts(c, p); return r ? h("div", { class: "form-hcol" }, formGrid([r], 1)) : null; }
+            const n = node(c, p, false);
+            return n ? h("div", { class: "form-hcol" }, n) : null;
+          }).filter(Boolean));
+        } else {
+          body = h("div", { class: "form-vgroup" }, ...vertical(it.items || [], path, it.cols || 1));
+        }
+        const cls = (top && card ? "card " : "form-group ") + "fp-group";
+        if (it.collapsible) {
+          const d = h("details", { class: cls, "data-fpath": path, open: !it.collapsed }, h("summary", { class: "form-group-title" }, title || it.name), body);
+          return d;
+        }
+        return h(top && card ? "section" : "div", { class: cls, "data-fpath": path },
+          title ? h(top && card ? "h2" : "h3", { class: "form-group-title" }, title) : null, body);
+      }
+    }
+    return null;
+  };
+  const out = (form.layout || []).map((it, i) => node(it, String(i), true)).filter(Boolean);
+  const restF = fields.filter((f) => !usedF.has(f.name));
+  if (restF.length) {
+    const g = formGrid(restF.map((f) => [lbl(f), inputOf(f).el]), 1);
+    out.push(card ? h("section", { class: "card" }, h("h2", { class: "form-group-title" }, t("common.other")), g) : h("div", { class: "form-group" }, h("h3", { class: "form-group-title" }, t("common.other")), g));
+  }
+  for (const [n, el] of sectionEls) if (!usedS.has(n)) out.push(el);
+  return out;
+}
+
+// formPreviewView — Konfigurator jonli körinişi (iframe): forma qoralamasi postMessage bilan keladi, yangi yozuv
+// formasi şu qoralama bilan çiziladi; bosiş saqlamaydi - elementni Konfiguratorda tanlaydi.
+async function formPreviewView(kind, objName) {
+  document.body.classList.add("form-preview");
+  if (!state.fpWired) {
+    state.fpWired = true;
+    window.addEventListener("message", (e) => {
+      if (e.origin !== location.origin || !e.data) return;
+      if (e.data.type === "irmoq-form") { state.formOverride = { group: e.data.group, name: e.data.name, form: e.data.form }; render(); }
+      if (e.data.type === "irmoq-form-select") {
+        for (const x of document.querySelectorAll(".fp-sel")) x.classList.remove("fp-sel");
+        const el = e.data.path != null ? document.querySelector(`[data-fpath="${CSS.escape(e.data.path)}"]`) : null;
+        if (el) { el.classList.add("fp-sel"); el.scrollIntoView({ block: "nearest" }); }
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (!document.body.classList.contains("form-preview")) return;
+      const tab = e.target.closest(".form-tab");
+      const el = e.target.closest("[data-fpath]");
+      if (!tab) { e.preventDefault(); e.stopPropagation(); }
+      if (el) parent.postMessage({ type: "irmoq-form-pick", path: el.dataset.fpath }, location.origin);
+    }, true);
+    document.addEventListener("submit", (e) => { if (document.body.classList.contains("form-preview")) e.preventDefault(); }, true);
+    parent.postMessage({ type: "irmoq-form-ready" }, location.origin);
+  }
+  if (kind === "catalog") return catalogForm(objName, null);
+  return documentForm(objName, null);
+}
+
+// ---------------------------------------------------------------------------
 // Jadval
 // ---------------------------------------------------------------------------
 
@@ -2253,7 +2408,9 @@ async function catalogForm(name, id) {
   const form = h("form", { class: "card" },
     slot,
     rec.deleted ? h("div", { class: "alert info" }, t("catalog.marked_notice")) : null,
-    formGroupsInline(cat.fields.filter((f) => !hiddenAttrs.has(f.name)), cat.form, (f) => inputByName.get(f.name)),
+    cat.form && (cat.form.layout || []).length // 0.31: elementlar daraxti
+      ? formTreeEl(cat.form, cat.fields.filter((f) => !hiddenAttrs.has(f.name)), (f) => inputByName.get(f.name), new Map(), false)
+      : formGroupsInline(cat.fields.filter((f) => !hiddenAttrs.has(f.name)), cat.form, (f) => inputByName.get(f.name)),
     h("div", { class: "form-actions" }, save, h("a", { class: "btn", href: `#/catalog/${enc(name)}` }, t("common.cancel")),
       markBtn ? h("span", { class: "spacer" }) : null, markBtn));
   form.addEventListener("submit", (ev) => {
@@ -4953,7 +5110,7 @@ async function documentForm(name, id) {
   };
   if (!locked) for (const [f, i] of headerInputs) if (watched.has(f.name)) i.el.addEventListener("change", () => runOnChange(f.name));
 
-  const editors = doc.sections.map((sec) => sectionEditor(sec, (data.sections && data.sections[sec.name]) || [], locked, doc.form, {
+  const editors = doc.sections.map((sec) => sectionEditor(sec, (data.sections && data.sections[sec.name]) || [], locked, layoutSectionsForm(doc.form), {
     defaults: Object.fromEntries(sec.fields.filter((f) => defOf(f) !== undefined).map((f) => [f.name, defOf(f)])),
     watch: new Set([...watched].filter((k) => k.startsWith(sec.name + ".")).map((k) => k.slice(sec.name.length + 1))),
     onChange: (field, rowFields, rowMap) => runOnChange(`${sec.name}.${field}`, rowFields, rowMap),
@@ -5174,9 +5331,11 @@ async function documentForm(name, id) {
     data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
     h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
     locked ? null : mode);
+  const hasLayout = doc.form && (doc.form.layout || []).length; // 0.31: elementlar daraxti
   const body = [
-    formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)),
-    editors.map((e) => e.el),
+    hasLayout ? formTreeEl(doc.form, doc.header.filter((f) => !hiddenHead.has(f.name)), (f) => inputByName.get(f.name),
+      new Map(doc.sections.map((sec, i) => [sec.name, editors[i].el])), true)
+      : [formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)), editors.map((e) => e.el)],
     formHTMLBlocks("documents", name, id, doc.form),
   ];
   if (panel) {
@@ -9338,6 +9497,7 @@ async function render() {
       case "http-endpoints": view = await httpEndpointsView(); break;
       case "telegram": view = await telegramView(); break;
       case "datasets": view = await datasetsView(); break;
+      case "formpreview": view = await formPreviewView(name, id); break;
       case "bi": view = name === "chart" ? await biChartEditor(id) : name === "dash" ? await biDashView(id) : name === "dash-edit" ? await biDashEditor(id) : await biCatalogView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
