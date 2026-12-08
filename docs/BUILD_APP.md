@@ -27,7 +27,9 @@ new-app.cmd Hisob -Title "Хисоб-китоб"
 ```
 
 In PowerShell write `.\new-app.cmd ...`. `Hisob` is the file name (Latin letters), `-Title` is the name shown in
-the window (any language). The command:
+the window (any language). The "About" window shows the developer only if you pass it (ask the user; never put
+someone else's company there): `-Vendor "Company name"`, `-Support "phone or e-mail"`, `-Logo logo.svg`,
+`-ExeIcon app.ico`. The template's own branding is always removed. The command:
 
 - copies the template configuration to `apps\Hisob\config\`;
 - downloads the IRMOQ platform from GitHub releases into `.irmoq\` (once; later builds take seconds);
@@ -107,7 +109,8 @@ Give this to any AI coding tool (opencode, Claude Code, Cursor, Codex...), even 
 
 ```text
 Clone https://github.com/Debetuz/irmoqdev and read docs/BUILD_APP.md. Follow it exactly: do not install
-Go or a C compiler. Make a program named <Name> titled "<title>" for <what the business does>.
+Go or a C compiler. Make a program named <Name> titled "<title>", developer "<company>", support "<phone>",
+for <what the business does>.
 Build it with new-app.cmd, change only what the template does not have, rebuild with build-app.cmd
 until READY, and tell me the path to the .exe.
 ```
