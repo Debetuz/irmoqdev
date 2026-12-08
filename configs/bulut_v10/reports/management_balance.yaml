@@ -1,0 +1,35 @@
+kind: report
+name: ManagementBalance
+synonyms:
+  ru: Управленческий баланс (ОСВ)
+  uz-Cyrl: Бошқарув баланси (ОСВ)
+  uz-Latn: Boshqaruv balansi (OSV)
+  en: Management Balance (Trial Balance)
+query: |
+  SELECT b.account AS account,
+         b.account.code AS code,
+         COALESCE(b.amount_debit, 0) AS debit_balance,
+         COALESCE(b.amount_credit, 0) AS credit_balance
+  FROM Ledger.Management.Balance(NULL) AS b
+  ORDER BY b.account.code
+column_synonyms:
+  account:
+    ru: Счёт
+    uz-Cyrl: Ҳисоб
+    uz-Latn: Hisob
+    en: Account
+  code:
+    ru: Код
+    uz-Cyrl: Код
+    uz-Latn: Kod
+    en: Code
+  debit_balance:
+    ru: Дебет (остаток)
+    uz-Cyrl: Дебет (қолдиқ)
+    uz-Latn: Debet (qoldiq)
+    en: Debit Balance
+  credit_balance:
+    ru: Кредит (остаток)
+    uz-Cyrl: Кредит (қолдиқ)
+    uz-Latn: Kredit (qoldiq)
+    en: Credit Balance

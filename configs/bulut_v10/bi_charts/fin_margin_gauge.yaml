@@ -1,0 +1,8 @@
+kind: chart
+name: FinMarginGauge
+synonyms: {ru: "Рентабельность к цели 30%", uz-Cyrl: "Рентабеллик (мақсад 30%)", uz-Latn: "Rentabellik (maqsad 30%)", en: "Margin vs 30% target"}
+folder: "Moliya"
+dataset: Finance
+type: gauge
+measures: [margin]
+target: {value: "30"}

@@ -1,0 +1,7 @@
+kind: chart
+name: DebtKpi
+synonyms: {ru: "Сальдо клиентов", uz-Cyrl: "Мижозлар сальдоси", uz-Latn: "Mijozlar saldosi", en: "Client balance"}
+folder: "Obunalar"
+dataset: ClientDebts
+type: kpi
+measures: [balance_sum]

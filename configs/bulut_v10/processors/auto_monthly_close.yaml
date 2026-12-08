@@ -1,0 +1,38 @@
+kind: processor
+name: AutoMonthlyClose
+synonyms:
+  ru: Автозакрытие месяца (по подпискам)
+  uz-Cyrl: Ойни автоматик ёпиш (обуналар бўйича)
+  uz-Latn: Oyni avtomatik yopish (obunalar bo'yicha)
+  en: Auto Monthly Close (by Subscriptions)
+background: true
+params:
+  - name: note
+    type: string
+    length: 200
+    optional: true
+    synonyms:
+      ru: Комментарий / период
+      uz-Cyrl: Изоҳ / давр
+      uz-Latn: Izoh / davr
+      en: Note / Period
+script_inline: |
+  subs := query.run("SELECT s.cloud AS cloud, s.monthly_rate AS rate FROM InfoRegister.Subscriptions.SliceLast(NULL) AS s")
+  if len(subs) == 0 {
+    log("Активные подписки не найдены")
+    return
+  }
+  docRows := []
+  for i, s in subs {
+    progress(i + 1, len(subs), "Обработка подписок...")
+    docRows = append(docRows, {cloud: s.cloud, amount: s.rate})
+  }
+  noteText := params.note
+  if noteText == "" {
+    noteText = "Автоматическое начисление по активным подпискам"
+  }
+  documents.MonthlyClose.add({
+    header: {note: noteText},
+    sections: {rows: docRows}
+  })
+  log("Создан черновик закрытия месяца, строк:", len(docRows))

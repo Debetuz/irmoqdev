@@ -1,0 +1,5 @@
+migrate.ensure_catalog("Companies", "title", "Основная организация")
+migrate.ensure_catalog("ExpenseItems", "title", "Аренда серверов (Servercore)")
+migrate.ensure_catalog("ExpenseItems", "title", "Зарплата")
+migrate.ensure_catalog("ExpenseItems", "title", "Офис и связь")
+migrate.ensure_catalog("ExpenseItems", "title", "Налоги и банк")

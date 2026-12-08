@@ -1,0 +1,21 @@
+kind: catalog
+name: ExpenseItems
+hierarchical: true
+synonyms: {ru: "Статьи расходов", uz-Cyrl: "Харажат моддалари", uz-Latn: "Xarajat moddalari", en: "Expense Items"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 120
+  - name: category
+    synonyms: {ru: "Группа", uz-Cyrl: "Гуруҳ", uz-Latn: "Guruh", en: "Group"}
+    type: enum
+    optional: true
+    values: [server, salary, office, tax, marketing, other]
+    value_synonyms:
+      server: {ru: "Серверы", uz-Cyrl: "Серверлар", uz-Latn: "Serverlar", en: "Servers"}
+      salary: {ru: "Зарплата", uz-Cyrl: "Иш ҳақи", uz-Latn: "Ish haqi", en: "Salary"}
+      office: {ru: "Офис и связь", uz-Cyrl: "Офис ва алоқа", uz-Latn: "Ofis va aloqa", en: "Office"}
+      tax: {ru: "Налоги", uz-Cyrl: "Солиқлар", uz-Latn: "Soliqlar", en: "Taxes"}
+      marketing: {ru: "Маркетинг", uz-Cyrl: "Маркетинг", uz-Latn: "Marketing", en: "Marketing"}
+      other: {ru: "Прочее", uz-Cyrl: "Бошқа", uz-Latn: "Boshqa", en: "Other"}

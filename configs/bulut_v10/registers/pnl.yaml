@@ -1,0 +1,24 @@
+kind: register
+name: PnL
+type: turnover
+synonyms: {ru: "Доходы и расходы (P&L)", uz-Cyrl: "Даромад ва харажатлар (P&L)", uz-Latn: "Daromad va xarajatlar (P&L)", en: "P&L"}
+dimensions:
+  - name: category
+    synonyms: {ru: "Статья / Группа", uz-Cyrl: "Модда / Гуруҳ", uz-Latn: "Modda / Guruh", en: "Category"}
+    type: string
+    length: 40
+  - name: item_name
+    synonyms: {ru: "Детализация", uz-Cyrl: "Тафсилот", uz-Latn: "Tafsilot", en: "Item"}
+    type: string
+    length: 120
+resources:
+  - name: income
+    synonyms: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Income"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: expense
+    synonyms: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+    type: decimal
+    precision: 18
+    scale: 2

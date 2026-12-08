@@ -1,0 +1,24 @@
+kind: report
+name: ClientBalancesReport
+synonyms:
+  ru: Взаиморасчёты с клиентами
+  uz-Cyrl: Мижозлар билан ҳисоб-китоблар
+  uz-Latn: Mijozlar bilan hisob-kitoblar
+  en: Client Balances
+query: |
+  SELECT b.client AS client,
+         COALESCE(b.amount_balance, 0) AS balance
+  FROM Register.ClientBalances.Balance(NULL) AS b
+  WHERE b.amount_balance <> 0
+  ORDER BY b.amount_balance ASC
+column_synonyms:
+  client:
+    ru: Клиент
+    uz-Cyrl: Мижоз
+    uz-Latn: Mijoz
+    en: Client
+  balance:
+    ru: Баланс (+ аванс / − долг)
+    uz-Cyrl: Баланс (+ аванс / − қарз)
+    uz-Latn: Balans (+ avans / − qarz)
+    en: Balance (+ advance / − debt)

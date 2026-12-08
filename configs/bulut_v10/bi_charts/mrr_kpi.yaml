@@ -1,0 +1,7 @@
+kind: chart
+name: MrrKpi
+synonyms: {ru: "MRR - выручка в месяц", uz-Cyrl: "MRR - ойлик тушум", uz-Latn: "MRR - oylik tuşum", en: "MRR"}
+folder: "Obunalar"
+dataset: Mrr
+type: kpi
+measures: [mrr]

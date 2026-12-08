@@ -1,0 +1,36 @@
+kind: information_register
+name: Subscriptions
+synonyms: {ru: "Регистр подписок", uz-Cyrl: "Обуналар регистри", uz-Latn: "Obunalar registri", en: "Subscriptions Register"}
+periodic: true
+recorder: true
+dimensions:
+  - name: client
+    synonyms: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+    type: ref
+    ref: Catalog.Clients
+  - name: cloud
+    synonyms: {ru: "База 1С", uz-Cyrl: "1С База", uz-Latn: "1C Baza", en: "Cloud DB"}
+    type: ref
+    ref: Catalog.Clouds
+fields:
+  - name: start_date
+    synonyms: {ru: "Начало", uz-Cyrl: "Бошланиш", uz-Latn: "Boshlanish", en: "Start"}
+    type: timestamp
+  - name: end_date
+    synonyms: {ru: "Окончание", uz-Cyrl: "Тугаш", uz-Latn: "Tugash", en: "End"}
+    type: timestamp
+  - name: months
+    synonyms: {ru: "Срок (мес.)", uz-Cyrl: "Муддат (ой)", uz-Latn: "Muddat (oy)", en: "Months"}
+    type: decimal
+    precision: 3
+    scale: 0
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: monthly_rate
+    synonyms: {ru: "В месяц (MRR)", uz-Cyrl: "Ойлик (MRR)", uz-Latn: "Oylik (MRR)", en: "MRR"}
+    type: decimal
+    precision: 18
+    scale: 2

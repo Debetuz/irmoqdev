@@ -1,0 +1,9 @@
+kind: chart
+name: MrrByServer
+synonyms: {ru: "MRR по серверам", uz-Cyrl: "Серверлар бўйича MRR", uz-Latn: "Serverlar böyiça MRR", en: "MRR by server"}
+folder: "Obunalar"
+dataset: Mrr
+type: treemap
+dimensions: [server]
+measures: [mrr]
+hierarchy: [server, client]

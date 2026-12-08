@@ -1,0 +1,10 @@
+kind: chart
+name: MrrTable
+synonyms: {ru: "Клиенты: MRR и базы", uz-Cyrl: "Мижозлар: MRR ва базалар", uz-Latn: "Mijozlar: MRR va bazalar", en: "Clients: MRR and databases"}
+folder: "Obunalar"
+dataset: Mrr
+type: table
+dimensions: [client]
+measures: [mrr, clouds, mrr_share]
+bars: [mrr]
+sort: [{key: mrr, desc: true}]

@@ -1,0 +1,14 @@
+kind: chart_of_accounts
+name: Management
+synonyms:
+  ru: Управленческий план счетов
+  uz-Cyrl: Бошқарув ҳисоблар режаси
+  uz-Latn: Boshqaruv hisoblar rejasi
+  en: Management Chart of Accounts
+accounts:
+  - {name: acc_5010, code: "5010", title: "Касса (наличные)", required_subconto: [CashAccounts]}
+  - {name: acc_5110, code: "5110", title: "Расчётный счёт (банк)", required_subconto: [CashAccounts]}
+  - {name: acc_4010, code: "4010", title: "Расчёты с клиентами", required_subconto: [Clients]}
+  - {name: acc_6010, code: "6010", title: "Расчёты с поставщиками", required_subconto: [Clients]}
+  - {name: acc_9020, code: "9020", title: "Выручка от облачных услуг"}
+  - {name: acc_9410, code: "9410", title: "Операционные расходы", required_subconto: [ExpenseItems]}

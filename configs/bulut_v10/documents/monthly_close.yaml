@@ -1,0 +1,90 @@
+kind: document
+name: MonthlyClose
+synonyms:
+  ru: Закрытие месяца
+  uz-Cyrl: Ойни ёпиш
+  uz-Latn: Oyni yopish
+  en: Monthly Close
+numbering:
+  prefix: "MC-"
+  length: 6
+  period: year
+header:
+  - name: note
+    type: string
+    length: 500
+    optional: true
+    synonyms:
+      ru: Период / комментарий
+      uz-Cyrl: Давр / изоҳ
+      uz-Latn: Davr / izoh
+      en: Period / Note
+  - name: total_amount
+    type: decimal
+    precision: 18
+    scale: 2
+    formula: "sum(rows.amount)"
+    synonyms:
+      ru: Итого начислено
+      uz-Cyrl: Жами ҳисобланди
+      uz-Latn: Jami hisoblandi
+      en: Total Accrued
+tabular_sections:
+  rows:
+    - name: cloud
+      type: ref
+      ref: Catalog.Clouds
+      synonyms:
+        ru: Облако / Сервис
+        uz-Cyrl: Булут / Сервис
+        uz-Latn: Bulut / Servis
+        en: Cloud / Service
+    - name: amount
+      type: decimal
+      precision: 18
+      scale: 2
+      synonyms:
+        ru: Начислено (доход)
+        uz-Cyrl: Ҳисобланди (даромад)
+        uz-Latn: Hisoblandi (daromad)
+        en: Accrued Revenue
+section_synonyms:
+  rows:
+    ru: Начисления по облакам
+    uz-Cyrl: Булутлар бўйича ҳисоб-китоб
+    uz-Latn: Bulutlar bo'yicha hisob-kitob
+    en: Cloud Accruals
+
+post_registers: [PnL, ClientBalances]
+post_ledgers: [Management]
+script_inline: |
+  for row in rows {
+    amt := decimal(row.amount)
+    if amt <= decimal("0") {
+      reject("Сумма начисления должна быть больше нуля / Summa noldan katta bo'lishi kerak")
+    }
+    cl := query.get("Catalog.Clouds", row.cloud)
+    if is_undefined(cl) {
+      reject("Облако не найдено / Bulut topilmadi")
+    }
+    movements.PnL.add({
+      movement_kind: "receipt",
+      category: "revenue",
+      item_name: cl.title,
+      income: amt,
+      expense: decimal("0")
+    })
+    if cl.owner != "" {
+      movements.ClientBalances.add({
+        movement_kind: "expense",
+        client: cl.owner,
+        amount: amt
+      })
+      entries.Management.add({
+        debit: "acc_4010",
+        subconto_dt: {Clients: cl.owner},
+        credit: "acc_9020",
+        amount: amt
+      })
+    }
+  }

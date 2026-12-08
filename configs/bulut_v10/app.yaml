@@ -1,0 +1,28 @@
+kind: app
+synonyms:
+  ru: "BulutFin v10 — Облачный бизнес и Финансы"
+  uz-Cyrl: "BulutFin v10 — Булут бизнеси ва Молия"
+  uz-Latn: "BulutFin v10 — Bulut biznesi va Moliya"
+  en: "BulutFin v10 — Cloud Business & Finance"
+home_dashboard: Home
+vendor: FINSOFT XK
+version: "10.0.0"
+copyright: "© FINSOFT XK, 2026"
+min_platform: "0.30"
+# 10.0.0 (IRMOQ 0.30): BI - dataset'lar (Finance, Mrr, ClientDebts, CashNow), alohida diagrammalar (bi_charts/),
+# "Moliya tahlili" va "Obunalar tahlili" dashbordlari (to'r, slayserlar, cross-filter, drill-down), ABC hisoboti
+# (oyna funksiyalari), direktor - bi_author.
+# 9.0.0 (IRMOQ 0.28): rang sxemasi va hujjat tugmalari platforma standartida - "Дафтар" va o'ng panel.
+ui:
+  nav_style: popover
+  density: compact
+onec_sources:
+  - name: buh
+    synonyms: {ru: "1С:Бухгалтерия", uz-Cyrl: "1С:Бухгалтерия", uz-Latn: "1C:Buxgalteriya", en: "1C:Accounting"}
+backup:
+  enabled: true
+  every: 24h
+  keep_last: 14
+migrations:
+  - version: "1.0.0"
+    script: "migrations/1_0_0.tengo"

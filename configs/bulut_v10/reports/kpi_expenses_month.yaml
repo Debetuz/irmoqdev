@@ -1,0 +1,17 @@
+kind: report
+name: KpiExpensesMonth
+synonyms:
+  ru: Расходы за месяц
+  uz-Cyrl: Ойлик харажатлар
+  uz-Latn: Oylik xarajatlar
+  en: Monthly Expenses
+query: |
+  SELECT COALESCE(SUM(p.expense), 0) AS total
+  FROM Register.PnL AS p
+  WHERE p.period >= &MonthStart AND p.period < &NextMonthStart
+column_synonyms:
+  total:
+    ru: Расходы
+    uz-Cyrl: Харажатлар
+    uz-Latn: Xarajatlar
+    en: Expenses

@@ -1,0 +1,17 @@
+kind: dashboard
+name: SubscriptionsBI
+synonyms: {ru: "Подписки и клиенты: аналитика", uz-Cyrl: "Обуналар ва мижозлар таҳлили", uz-Latn: "Obunalar va mijozlar tahlili", en: "Subscriptions & clients analytics"}
+folder: "Obunalar"
+refresh: 300
+filters:
+  - {field: server, synonyms: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}}
+  - {field: client, synonyms: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}}
+widgets:
+  - {chart: MrrKpi, layout: {x: 0, y: 0, w: 4, h: 2}}
+  - {chart: CashKpi, layout: {x: 4, y: 0, w: 4, h: 2}}
+  - {chart: DebtKpi, layout: {x: 8, y: 0, w: 4, h: 2}}
+  - {chart: MrrByServer, layout: {x: 0, y: 2, w: 6, h: 5}}
+  - {chart: MrrByClient, layout: {x: 6, y: 2, w: 6, h: 5}}
+  - {chart: MrrTable, layout: {x: 0, y: 7, w: 6, h: 6}}
+  - {chart: DebtTable, layout: {x: 6, y: 7, w: 6, h: 6}}
+  - {report: ExpiringSubscriptions, view: table, layout: {x: 0, y: 13, w: 12, h: 5}}

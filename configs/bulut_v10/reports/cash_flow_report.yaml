@@ -1,0 +1,35 @@
+kind: report
+name: CashFlowReport
+synonyms:
+  ru: Движение денежных средств (ДДС)
+  uz-Cyrl: Пул оқимлари ҳисоботи (ДДС)
+  uz-Latn: Pul oqimlari hisoboti (DDS)
+  en: Cash Flow Statement
+query: |
+  SELECT c.cash_account AS cash_account,
+         COALESCE(c.amount_receipt, 0) AS receipt,
+         COALESCE(c.amount_expense, 0) AS expense,
+         COALESCE(c.amount_receipt, 0) - COALESCE(c.amount_expense, 0) AS net_flow
+  FROM Register.Cash.Turnover(&From, &To) AS c
+  ORDER BY c.cash_account.title
+column_synonyms:
+  cash_account:
+    ru: Касса / счёт
+    uz-Cyrl: Касса / ҳисоб
+    uz-Latn: Kassa / hisob
+    en: Cash Account
+  receipt:
+    ru: Поступления
+    uz-Cyrl: Кирим
+    uz-Latn: Kirim
+    en: Receipts
+  expense:
+    ru: Выбытия
+    uz-Cyrl: Чиқим
+    uz-Latn: Chiqim
+    en: Payments
+  net_flow:
+    ru: Чистый поток
+    uz-Cyrl: Соф оқим
+    uz-Latn: Sof oqim
+    en: Net Flow

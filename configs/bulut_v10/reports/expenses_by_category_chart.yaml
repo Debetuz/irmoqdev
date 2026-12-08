@@ -1,0 +1,26 @@
+kind: report
+name: ExpensesByCategoryChart
+synonyms:
+  ru: Структура расходов
+  uz-Cyrl: Харажатлар тузилмаси
+  uz-Latn: Xarajatlar tuzilmasi
+  en: Expense Breakdown
+query: |
+  SELECT p.category AS category,
+         COALESCE(SUM(p.expense), 0) AS total_expense
+  FROM Register.PnL AS p
+  WHERE p.expense > 0 AND p.period >= &YearStart AND p.period < &NextMonthStart
+  GROUP BY p.category
+  ORDER BY total_expense DESC
+chart: {type: pie, label: category, value: total_expense}
+column_synonyms:
+  category:
+    ru: Категория
+    uz-Cyrl: Тоифа
+    uz-Latn: Toifa
+    en: Category
+  total_expense:
+    ru: Сумма расхода
+    uz-Cyrl: Харажат суммаси
+    uz-Latn: Xarajat summasi
+    en: Expense Amount

@@ -1,0 +1,16 @@
+kind: dashboard
+name: FinanceBI
+synonyms: {ru: "Финансы: аналитика", uz-Cyrl: "Молия таҳлили", uz-Latn: "Moliya tahlili", en: "Finance analytics"}
+folder: "Moliya"
+params:
+  - {name: period, type: period, default: this_year}
+filters:
+  - {field: category, synonyms: {ru: "Статья", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Category"}}
+widgets:
+  - {chart: FinRevenueKpi, layout: {x: 0, y: 0, w: 3, h: 3}}
+  - {chart: FinExpensesKpi, layout: {x: 3, y: 0, w: 3, h: 3}}
+  - {chart: FinProfitKpi, layout: {x: 6, y: 0, w: 3, h: 3}}
+  - {chart: FinMarginGauge, layout: {x: 9, y: 0, w: 3, h: 3}}
+  - {chart: FinByMonth, layout: {x: 0, y: 3, w: 8, h: 6}}
+  - {chart: FinExpenseStructure, layout: {x: 8, y: 3, w: 4, h: 6}}
+  - {chart: FinItems, layout: {x: 0, y: 9, w: 12, h: 5}}

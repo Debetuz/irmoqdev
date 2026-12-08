@@ -1,0 +1,22 @@
+kind: report
+name: ClientABC
+synonyms: {ru: "ABC-анализ клиентов по MRR", uz-Cyrl: "Мижозлар ABC таҳлили (MRR)", uz-Latn: "Mijozlar ABC tahlili (MRR)", en: "Client ABC analysis (MRR)"}
+query: |
+  SELECT x.client AS client, x.mrr AS mrr,
+         RANK() OVER (ORDER BY x.mrr DESC) AS place,
+         SUM(x.mrr) OVER (ORDER BY x.mrr DESC) AS running,
+         ROUND(SUM(x.mrr) OVER (ORDER BY x.mrr DESC) * 100 / SUM(x.mrr) OVER (), 1) AS running_pct,
+         CASE WHEN (SUM(x.mrr) OVER (ORDER BY x.mrr DESC) - x.mrr) * 100 / SUM(x.mrr) OVER () < 80 THEN 'A'
+              WHEN (SUM(x.mrr) OVER (ORDER BY x.mrr DESC) - x.mrr) * 100 / SUM(x.mrr) OVER () < 95 THEN 'B'
+              ELSE 'C' END AS abc
+  FROM (SELECT s.client.title AS client, SUM(s.monthly_rate) AS mrr
+        FROM InfoRegister.Subscriptions.SliceLast(NULL) AS s
+        GROUP BY s.client.title) AS x
+  ORDER BY mrr DESC
+column_synonyms:
+  client: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+  mrr: {ru: "MRR", uz-Cyrl: "MRR", uz-Latn: "MRR", en: "MRR"}
+  place: {ru: "Место", uz-Cyrl: "Ўрин", uz-Latn: "Örin", en: "Rank"}
+  running: {ru: "Нарастающий итог", uz-Cyrl: "Йиғма жами", uz-Latn: "Yiğma jami", en: "Running total"}
+  running_pct: {ru: "Нарастающий %", uz-Cyrl: "Йиғма %", uz-Latn: "Yiğma %", en: "Running %"}
+  abc: {ru: "Класс", uz-Cyrl: "Синф", uz-Latn: "Sinf", en: "Class"}

@@ -1,0 +1,17 @@
+kind: subsystem
+name: Subscriptions
+synonyms:
+  ru: Подписки и закрытие
+  uz-Cyrl: Обуналар ва ёпиш
+  uz-Latn: Obunalar va yopish
+  en: Subscriptions & Close
+icon: document
+order: 20
+groups:
+  - name: billing
+    synonyms:
+      ru: Биллинг
+      uz-Cyrl: Биллинг
+      uz-Latn: Billing
+      en: Billing
+    items: [Document.Subscription, Document.MonthlyClose, Processor.AutoMonthlyClose]

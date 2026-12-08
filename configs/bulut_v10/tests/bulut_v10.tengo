@@ -1,0 +1,44 @@
+// BulutFin v10 asosiy moliya zanjiri va BI testi (irmoq test -schema configs/bulut_v10)
+comp := catalogs.Companies.create({title: "BulutFin MChJ"})
+acc := catalogs.CashAccounts.create({title: "Kapitalbank", company: comp, kind: "bank"})
+expItem := catalogs.ExpenseItems.create({title: "Server ijarasi", category: "server"})
+client := catalogs.Clients.create({title: "Aloqa Savdo", tin: "301234567"})
+srv := catalogs.Servers.create({title: "Curie-1", ip_address: "80.93.187.10", monthly_cost: "700000.00", is_active: true})
+cloud := catalogs.Clouds.create({owner: client, title: "1C Bulut", server: srv, monthly_fee: "450000.00"})
+
+mi := documents.MoneyIn.create({company: comp, cash_account: acc, client: client, amount: "1500000.00"})
+assert.ok(documents.MoneyIn.post(mi, "2026-12-01T10:00:00Z"), "MoneyIn o'tkazildi")
+
+mo := documents.MoneyOut.create({company: comp, cash_account: acc, kind: "expense", expense_item: expItem, amount: "700000.00"})
+assert.ok(documents.MoneyOut.post(mo, "2026-12-02T11:00:00Z"), "MoneyOut o'tkazildi")
+
+assert.equal(registers.Cash.balance({company: comp, cash_account: acc}).amount, "800000", "Kassa qoldig'i 800000")
+
+sub := documents.Subscription.create({
+  client: client, cloud: cloud, amount: "1350000.00", months: "3",
+  start_date: "2026-12-01T00:00:00Z", end_date: "2027-03-01T00:00:00Z"
+})
+assert.ok(documents.Subscription.post(sub, "2026-12-01T09:00:00Z"), "Subscription o'tkazildi")
+
+mc := documents.MonthlyClose.create({note: "Dekabr 2026"}, {rows: [{cloud: cloud, amount: "450000.00"}]})
+assert.ok(documents.MonthlyClose.post(mc, "2026-12-25T18:00:00Z"), "MonthlyClose o'tkazildi")
+
+drcr := query("SELECT l.debit_account.code AS dt, l.credit_account.code AS kt, l.amount_turnover AS s FROM Ledger.Management.TurnoverDrCr(NULL, NULL) AS l ORDER BY dt, kt")
+assert.ok(len(drcr) == 3, "3 ta provodka korrespondensiyasi bor")
+
+assert.ok(len(reports.ManagementBalance.run()) > 0, "ManagementBalance ishladi")
+assert.ok(len(reports.CashCorrespondence.run()) > 0, "CashCorrespondence ishladi")
+
+// v10: BI - dataset, diagramma, ABC (oyna funksiyalari).
+fin := api.get("/api/v1/bi/charts/FinByMonth/data?start=2026-12-01T00:00:00Z&end=2027-01-01T00:00:00Z&unit=month")
+assert.ok(!is_error(fin), "FinByMonth ma'lumoti")
+assert.equal(len(fin.rows), 1, "dekabr bitta oy")
+assert.equal(fin.rows[0].cells.revenue, "450000", "dekabr tuşumi")
+mrr := api.get("/api/v1/bi/charts/MrrKpi/data")
+assert.equal(mrr.value, "450000", "MRR = 1350000 / 3")
+tree := api.get("/api/v1/bi/charts/MrrByServer/data?path=" + srv)
+assert.equal(len(tree.rows), 1, "server -> mijoz drill")
+abc := reports.ClientABC.run()
+assert.equal(len(abc), 1, "ABC bitta mijoz")
+assert.equal(abc[0].cells.abc, "A", "yagona mijoz - A sinfi")
+assert.equal(abc[0].cells.client, "Aloqa Savdo", "mijoz nomi")

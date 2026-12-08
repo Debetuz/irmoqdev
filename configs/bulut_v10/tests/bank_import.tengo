@@ -1,0 +1,33 @@
+// BulutFin v10: bank kochirmasini yuklash (BankStatementImport) - "Прочитать" holatlari, "Выполнить", takror yuklanmaslik.
+// Namuna fayl Windows-1251 da (base64): 3 ta hujjat va 1 ta xato sanali hujjat.
+comp := catalogs.Companies.create({title: "BulutFin MChJ"})
+acc := catalogs.CashAccounts.create({title: "Kapitalbank", company: comp, kind: "bank", account_number: "20208000905123456001"})
+known := catalogs.Clients.create({title: "Aloqa Savdo", tin: "301234567"})
+
+file := {name: "kp_01-05.12.2026.txt", data: "MUNDbGllbnRCYW5rRXhjaGFuZ2UNCsLl8PHo/9Tu8Ozg8uA9MS4wMw0Kyu7k6PDu4urgPVdpbmRvd3MNCs7y7/Dg4ujy5ev8PUthcGl0YWxiYW5rDQrE4PLgzeD34OvgPTAxLjEyLjIwMjYNCsTg8uDK7u324D0wNS4xMi4yMDI2DQrQ4PH30ffl8j0yMDIwODAwMDkwNTEyMzQ1NjAwMQ0K0eXq9uj/0ODx99H35fINCsTg8uDN4Pfg6+A9MDEuMTIuMjAyNg0KxODy4Mru7fbgPTA1LjEyLjIwMjYNCtDg8ffR9+XyPTIwMjA4MDAwOTA1MTIzNDU2MDAxDQrN4Pfg6/zt++nO8fLg8u7qPTAuMDANCsru7eX20ODx99H35fINCtHl6vbo/8Tu6vPs5e3yPc/r4PLl5u3u5SDv7vDz9+Xt6OUNCs3u7OXwPTQ1DQrE4PLgPTAxLjEyLjIwMjYNCtHz7OzgPTE1MDAwMDAuMDANCs/r4PLl6/z56OrR9+XyPTIwMjA4MDAwMTAwMjAwMzAwNDAxDQrP6+Dy5ev8+ejqMT1BbG9xYSBTYXZkbyBNQ2hKDQrP6+Dy5ev8+ejqyM3NPTMwMTIzNDU2Nw0Kz+7r8/fg8uXr/NH35fI9MjAyMDgwMDA5MDUxMjM0NTYwMDENCs/u6/P34PLl6/wxPUJ1bHV0RmluIE1DaEoNCs/u6/P34PLl6/zIzc09MzA5OTk5OTk5DQrN4Oft4Pfl7ejlz+vg8uXm4D3O7+vg8uAg5+Ag7uHr4OruIDHRIO/uIPH3uPLzILkxMg0Kyu7t5fbE7urz7OXt8uANCtHl6vbo/8Tu6vPs5e3yPc/r4PLl5u3u5SDv7vDz9+Xt6OUNCs3u7OXwPTQ2DQrE4PLgPTAyLjEyLjIwMjYNCtHz7OzgPTkwMDAwMCw1MA0Kz+vg8uXr/Pno6tH35fI9MjAyMDgwMDA3Nzc3MDAwMDAwMDENCs/r4PLl6/z56OoxPVlhbmdpIE1pam96IE1DaEoNCs/r4PLl6/z56OrIzc09MzA1NTU1NTU1DQrP7uvz9+Dy5ev80ffl8j0yMDIwODAwMDkwNTEyMzQ1NjAwMQ0Kz+7r8/fg8uXr/MjNzT0zMDk5OTk5OTkNCs3g5+3g9+Xt6OXP6+Dy5ebgPc7v6+Dy4CDv7uTv6PHq6A0Kyu7t5fbE7urz7OXt8uANCtHl6vbo/8Tu6vPs5e3yPc/r4PLl5u3u5SDv7vDz9+Xt6OUNCs3u7OXwPTEyDQrE4PLgPTAzLjEyLjIwMjYNCtHz7OzgPTcwMDAwMC4wMA0Kz+vg8uXr/Pno6tH35fI9MjAyMDgwMDA5MDUxMjM0NTYwMDENCs/r4PLl6/z56OrIzc09MzA5OTk5OTk5DQrP7uvz9+Dy5ev80ffl8j0yMDIwODAwMDg4ODgwMDAwMDAwMQ0Kz+7r8/fg8uXr/DE9U2VydmVyIEhvc3RpbmcgTUNoSg0Kz+7r8/fg8uXr/MjNzT0zMDY2NjY2NjYNCs3g5+3g9+Xt6OXP6+Dy5ebgPcDw5e3k4CDx5fDi5fDgIOfgIOTl6uDh8PwNCsru7eX2xO7q8+zl7fLgDQrR5er26P/E7urz7OXt8j3P6+Dy5ebt7uUg7+7w8/fl7ejlDQrN7uzl8D00Nw0KxODy4D0yMDI2LTEyLTA0DQrR8+zs4D0xMDAuMDANCs/r4PLl6/z56OrR9+XyPTIwMjA4MDAwNzc3NzAwMDAwMDAxDQrP7uvz9+Dy5ev80ffl8j0yMDIwODAwMDkwNTEyMzQ1NjAwMQ0KzeDn7eD35e3o5c/r4PLl5uA9zeXi5fDt4P8g5ODy4A0Kyu7t5fbE7urz7OXt8uANCsru7eX21ODp6+ANCg=="}
+url := "/api/v1/processors/BankStatementImport/run"
+
+pre := api.post(url, {params: {cash_account: acc, file: file}, mode: "preview"})
+assert.ok(!is_error(pre), "Прочитать ishladi")
+rows := pre.rows
+assert.equal(len(rows), 4, "4 ta qator")
+assert.equal(rows[0].status, "new", "ma'lum mijozdan kirim - yangi")
+assert.equal(rows[0].fields.direction, "in", "1-qator kirim")
+assert.equal(rows[0].fields.client, known, "mijoz STIR bo'yicha topildi")
+assert.equal(rows[1].status, "attention", "yangi mijoz - e'tibor")
+assert.equal(rows[1].fields.amount, "900000.50", "vergulli summa o'qildi")
+assert.equal(rows[2].fields.direction, "out", "3-qator chiqim")
+assert.equal(rows[2].status, "attention", "oluvchi topilmagan chiqim")
+assert.equal(rows[3].status, "error", "noto'g'ri sana - xato")
+assert.equal(rows[0].fields.counterparty, "Aloqa Savdo MChJ", "Windows-1251 to'g'ri o'qildi")
+assert.equal(len(query("SELECT d.id AS id FROM Document.MoneyIn AS d")), 0, "o'qish hech narsa yozmadi")
+
+done := api.post(url, {params: {cash_account: acc, file: file}, selected: ["1", "2", "3", "4"]})
+assert.ok(!is_error(done), "Выполнить ishladi")
+assert.equal(done.posted, 3, "3 ta hujjat o'tkazildi (xato qator yaratilmadi)")
+assert.equal(len(query("SELECT c.id AS id FROM Catalog.Clients AS c WHERE c.tin = '305555555'")), 1, "yangi mijoz yaratildi")
+assert.equal(registers.Cash.balance({company: comp, cash_account: acc}).amount, "1700000.5", "qoldiq 1500000 + 900000.50 - 700000")
+
+again := api.post(url, {params: {cash_account: acc, file: file}, mode: "preview"})
+assert.equal(again.rows[0].status, "exists", "takror o'qishda - avval yuklangan")
+assert.equal(again.rows[2].status, "exists", "chiqim ham avval yuklangan")

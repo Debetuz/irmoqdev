@@ -1,0 +1,11 @@
+kind: report
+name: PnLByMonthChart
+synonyms:
+  ru: Динамика выручки по месяцам
+  uz-Cyrl: Ойлар бўйича тушум динамикаси
+  uz-Latn: Oylar bo'yicha tushum dinamikasi
+  en: Monthly Revenue Trend
+source: Register.PnL
+group_by: [period:month]
+totals: [income, expense]
+chart: {type: bar, label: period, value: income}

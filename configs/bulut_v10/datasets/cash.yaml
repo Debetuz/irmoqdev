@@ -1,0 +1,13 @@
+kind: dataset
+name: CashNow
+synonyms: {ru: "Деньги (сейчас)", uz-Cyrl: "Пул (ҳозир)", uz-Latn: "Pul (hozir)", en: "Cash (now)"}
+folder: "Moliya"
+query: |
+  SELECT c.company AS company, c.cash_account AS account, c.amount_balance AS amount
+  FROM Register.Cash.Balance(NULL) AS c
+column_synonyms:
+  company: {ru: "Организация", uz-Cyrl: "Корхона", uz-Latn: "Korxona", en: "Company"}
+  account: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Account"}
+  amount: {ru: "Остаток", uz-Cyrl: "Қолдиқ", uz-Latn: "Qoldiq", en: "Balance"}
+measures:
+  cash: {expr: "SUM(amount)", synonyms: {ru: "Деньги", uz-Cyrl: "Пул маблағлари", uz-Latn: "Pul mablağlari", en: "Cash"}}

@@ -1,0 +1,10 @@
+kind: chart
+name: FinExpensesKpi
+synonyms: {ru: "Расходы", uz-Cyrl: "Харажатлар", uz-Latn: "Xarajatlar", en: "Expenses"}
+folder: "Moliya"
+dataset: Finance
+type: kpi
+measures: [expenses]
+compare: [previous_period]
+trend: 6
+good: down

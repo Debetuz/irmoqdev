@@ -1,0 +1,9 @@
+kind: chart
+name: FinProfitKpi
+synonyms: {ru: "Прибыль", uz-Cyrl: "Фойда", uz-Latn: "Foyda", en: "Profit"}
+folder: "Moliya"
+dataset: Finance
+type: kpi
+measures: [profit]
+compare: [previous_period, previous_year]
+trend: 6

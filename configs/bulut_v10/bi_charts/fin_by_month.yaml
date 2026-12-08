@@ -1,0 +1,12 @@
+kind: chart
+name: FinByMonth
+synonyms: {ru: "Выручка, расходы и прибыль по месяцам", uz-Cyrl: "Ойлар бўйича тушум, харажат ва фойда", uz-Latn: "Oylar böyiça tuşum, xarajat va foyda", en: "Revenue, expenses and profit by month"}
+folder: "Moliya"
+dataset: Finance
+type: combo
+dimensions: ["date:month"]
+measures:
+  - revenue
+  - expenses
+  - {measure: profit, type: line, labels: true}
+hierarchy: ["date:month", category]

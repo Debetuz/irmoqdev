@@ -1,0 +1,17 @@
+kind: report
+name: KpiProfitMonth
+synonyms:
+  ru: Чистая прибыль за месяц
+  uz-Cyrl: Ойлик соф фойда
+  uz-Latn: Oylik sof foyda
+  en: Monthly Net Profit
+query: |
+  SELECT COALESCE(SUM(p.income), 0) - COALESCE(SUM(p.expense), 0) AS total
+  FROM Register.PnL AS p
+  WHERE p.period >= &MonthStart AND p.period < &NextMonthStart
+column_synonyms:
+  total:
+    ru: Прибыль
+    uz-Cyrl: Фойда
+    uz-Latn: Foyda
+    en: Profit

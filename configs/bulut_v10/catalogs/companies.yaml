@@ -1,0 +1,28 @@
+kind: catalog
+name: Companies
+synonyms: {ru: "Организации", uz-Cyrl: "Корхоналар", uz-Latn: "Korxonalar", en: "Companies"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 120
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "TIN"}
+    type: string
+    length: 20
+    optional: true
+  - name: onec_id
+    synonyms: {ru: "Код 1С", uz-Cyrl: "1С коди", uz-Latn: "1C kodi", en: "1C ID"}
+    type: string
+    length: 36
+    optional: true
+indexes:
+  - {fields: [onec_id], unique: true}
+onec:
+  source: buh
+  object: Catalog_Организации
+  key: onec_id
+  fields:
+    title: Description
+    tin: ИНН
+  match: [tin, title]

@@ -1,0 +1,41 @@
+kind: report
+name: ExpiringSubscriptions
+synonyms:
+  ru: Активные подписки (по сроку)
+  uz-Cyrl: Фаол обуналар (муддати бўйича)
+  uz-Latn: Faol obunalar (muddati bo'yicha)
+  en: Active Subscriptions (by Expiry)
+query: |
+  SELECT s.client AS client,
+         s.cloud AS cloud,
+         s.cloud.server AS server,
+         s.monthly_rate AS monthly_fee,
+         s.end_date AS end_date
+  FROM InfoRegister.Subscriptions.SliceLast(NULL) AS s
+  ORDER BY s.end_date ASC
+column_synonyms:
+  client:
+    ru: Клиент
+    uz-Cyrl: Мижоз
+    uz-Latn: Mijoz
+    en: Client
+  cloud:
+    ru: Облако
+    uz-Cyrl: Булут
+    uz-Latn: Bulut
+    en: Cloud
+  server:
+    ru: Сервер
+    uz-Cyrl: Сервер
+    uz-Latn: Server
+    en: Server
+  monthly_fee:
+    ru: В месяц (MRR)
+    uz-Cyrl: Ойлик тўлов (MRR)
+    uz-Latn: Oylik to'lov (MRR)
+    en: Monthly Fee (MRR)
+  end_date:
+    ru: Действует до
+    uz-Cyrl: Амал қилиш муддати
+    uz-Latn: Amal qilish muddati
+    en: Valid Until

@@ -1,0 +1,20 @@
+kind: catalog
+name: Servers
+synonyms: {ru: "Серверы", uz-Cyrl: "Серверлар", uz-Latn: "Serverlar", en: "Servers"}
+attributes:
+  - name: title
+    synonyms: {ru: "Название", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 100
+  - name: ip_address
+    synonyms: {ru: "IP-адрес", uz-Cyrl: "IP манзил", uz-Latn: "IP manzil", en: "IP address"}
+    type: string
+    length: 60
+  - name: monthly_cost
+    synonyms: {ru: "Аренда / мес", uz-Cyrl: "Ойлик аренда", uz-Latn: "Oylik arenda", en: "Monthly cost"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: is_active
+    synonyms: {ru: "Активен", uz-Cyrl: "Фаол", uz-Latn: "Faol", en: "Active"}
+    type: bool

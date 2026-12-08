@@ -1,0 +1,37 @@
+kind: report
+name: PnLReport
+synonyms:
+  ru: Отчёт о прибылях и убытках (ОПиУ)
+  uz-Cyrl: Фойда ва зарарлар ҳисоботи (P&L)
+  uz-Latn: Foyda va zararlar hisoboti (P&L)
+  en: Profit & Loss (P&L)
+query: |
+  SELECT p.category AS category,
+         COALESCE(SUM(p.income), 0) AS income,
+         COALESCE(SUM(p.expense), 0) AS expense,
+         COALESCE(SUM(p.income), 0) - COALESCE(SUM(p.expense), 0) AS net_profit
+  FROM Register.PnL AS p
+  WHERE p.period >= &From AND p.period < &To
+  GROUP BY p.category
+  ORDER BY income DESC, expense DESC
+column_synonyms:
+  category:
+    ru: Категория
+    uz-Cyrl: Тоифа
+    uz-Latn: Toifa
+    en: Category
+  income:
+    ru: Доходы
+    uz-Cyrl: Даромадлар
+    uz-Latn: Daromadlar
+    en: Income
+  expense:
+    ru: Расходы
+    uz-Cyrl: Харажатлар
+    uz-Latn: Xarajatlar
+    en: Expenses
+  net_profit:
+    ru: Чистый результат
+    uz-Cyrl: Соф натижа
+    uz-Latn: Sof natija
+    en: Net Result

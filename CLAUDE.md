@@ -4913,3 +4913,14 @@ Ibrohim qarorlari (takliflar qabul): `bi_author` roli, objektlar bazada + naşr,
   QA: label böyiça qator tanlaşda `hasText` kiçik-katta harfni farqlamaydi (izohdagi so'zga ilinadi) - `getByText(exact)`.
 - Hali yöq: relations (dataset'lar orasida), inkremental yangilaş, Konfigurator daraxtida dataset/chart, vidjet
   sarlavhasini muharrirda özgartiriş, BI-4 (PDF/PNG, obuna, SI create_chart).
+
+## BulutFin v10 - IRMOQ 0.30 da (2026-12-08)
+
+Ibrohim: "bulut yangi versiya yangi irmoqda yasab ber" va tavsif HTML. `configs/bulut_v10` = asosiy daraxtdagi
+`configs/bulut_v9` (boşqa agent işi, commit qilinmagan) nusxasi + 0.30 BI: dataset'lar Finance (PnL, CASE bilan ruscha
+modda nomlari), Mrr (Subscriptions.SliceLast), ClientDebts, CashNow; `bi_charts/` 14 diagramma; dashbordlar FinanceBI
+(davr, "modda" slayseri, to'r) va SubscriptionsBI (davrsiz - dataset'larda date_field yo'q; server/mijoz slayseri,
+cross-filter); ClientABC hisoboti (oyna funksiyalari; içki so'rovda havola turi yo'qoladi - mijoz nomi `.title`);
+Director - `datasets: read`, `bi_author`. `irmoq test -schema configs/bulut_v10` - 34 tekşiruv. Tavsif:
+`docs/bulut_v10.html` (rasmlar base64, SVG sxemalar; skrinşotlar namunaviy maʼlumot bilan, seed skripti scratchpad'da edi).
+Ma'lum: eski Home dashbordidagi "Структура расходов" modda kodlarini körsatadi (v9 hisoboti).

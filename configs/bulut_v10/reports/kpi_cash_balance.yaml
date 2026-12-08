@@ -1,0 +1,16 @@
+kind: report
+name: KpiCashBalance
+synonyms:
+  ru: Остаток денег (всего)
+  uz-Cyrl: Пул қолдиғи (жами)
+  uz-Latn: Pul qoldig'i (jami)
+  en: Total Cash Balance
+query: |
+  SELECT COALESCE(SUM(c.amount_balance), 0) AS total
+  FROM Register.Cash.Balance(NULL) AS c
+column_synonyms:
+  total:
+    ru: Остаток
+    uz-Cyrl: Қолдиқ
+    uz-Latn: Qoldiq
+    en: Balance

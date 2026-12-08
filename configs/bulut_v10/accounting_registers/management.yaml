@@ -1,0 +1,16 @@
+kind: accounting_register
+name: Management
+synonyms:
+  ru: Управленческий учёт (проводки)
+  uz-Cyrl: Бошқарув учёти (проводкалар)
+  uz-Latn: Boshqaruv uchoti (provodkalar)
+  en: Management Ledger
+chart: Management
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+totals:
+  enabled: true

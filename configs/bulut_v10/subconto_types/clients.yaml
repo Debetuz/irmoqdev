@@ -1,0 +1,4 @@
+kind: subconto_type
+name: Clients
+synonyms: {ru: "Клиенты и поставщики", uz-Cyrl: "Мижозлар ва таъминотчилар", uz-Latn: "Mijozlar va ta'minotchilar", en: "Clients & Suppliers"}
+allowed_refs: [Catalog.Clients]

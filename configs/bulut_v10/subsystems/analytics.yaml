@@ -1,0 +1,31 @@
+kind: subsystem
+name: Analytics
+synonyms:
+  ru: Аналитика и отчёты
+  uz-Cyrl: Таҳлил ва ҳисоботлар
+  uz-Latn: Tahlil va hisobotlar
+  en: Analytics & Reports
+icon: chart
+order: 30
+groups:
+  - name: financial
+    synonyms:
+      ru: Финансовые отчёты
+      uz-Cyrl: Молиявий ҳисоботлар
+      uz-Latn: Moliyaviy hisobotlar
+      en: Financial Reports
+    items: [Report.PnLReport, Report.CashFlowReport, Report.ClientBalancesReport, Report.ManagementBalance, Report.CashCorrespondence]
+  - name: operations_analytics
+    synonyms:
+      ru: Операционная аналитика
+      uz-Cyrl: Операцион таҳлил
+      uz-Latn: Operatsion tahlil
+      en: Operational Analytics
+    items: [Report.ExpiringSubscriptions, Report.ServerProfitability, Report.ClientABC, Report.PnLByMonthChart, Report.ExpensesByCategoryChart]
+  - name: bi
+    synonyms:
+      ru: Аналитические панели
+      uz-Cyrl: Таҳлил панеллари
+      uz-Latn: Tahlil panellari
+      en: Analytics dashboards
+    items: [Dashboard.FinanceBI, Dashboard.SubscriptionsBI]

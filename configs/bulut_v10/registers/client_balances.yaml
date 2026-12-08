@@ -1,0 +1,18 @@
+kind: register
+name: ClientBalances
+type: balance
+lock_order: [client]
+synonyms: {ru: "Расчёты с клиентами", uz-Cyrl: "Мижозлар билан ҳисоб-китоб", uz-Latn: "Mijozlar bilan hisob-kitob", en: "Client Balances"}
+dimensions:
+  - name: client
+    synonyms: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+    type: ref
+    ref: Catalog.Clients
+resources:
+  - name: amount
+    synonyms: {ru: "Остаток (аванс / долг)", uz-Cyrl: "Қолдиқ (аванс / қарз)", uz-Latn: "Qoldiq (avans / qarz)", en: "Balance"}
+    type: decimal
+    precision: 18
+    scale: 2
+totals:
+  enabled: true

@@ -1,0 +1,206 @@
+kind: processor
+name: BankStatementImport
+synonyms:
+  ru: Загрузка банковской выписки
+  uz-Cyrl: Банк кўчирмасини юклаш
+  uz-Latn: Bank köçirmasini yuklaş
+  en: Import bank statement
+# 9.0.0 (IRMOQ 0.28): bank-klientdan olingan fayl (1CClientBankExchange, UTF-8 yoki Windows-1251).
+# "Прочитать" - kochirmadagi har hujjat holati bilan (yangi / avval yuklangan / eʼtibor kerak / xato), bazaga hech
+# narsa yozilmaydi. "Выполнить" - belgilanganlar uchun MoneyIn yoki MoneyOut yaratiladi va o'tkaziladi (bitta
+# tranzaksiyada); STIR bo'yicha topilmagan mijoz kirimda avtomatik yaratiladi.
+# Takror yuklanmaslik: hujjat izohi "Выписка №<raqam> от <sana>." bilan boshlanadi va shu bo'yicha tekshiriladi.
+params:
+  - name: cash_account
+    synonyms: {ru: "Банковский счёт", uz-Cyrl: "Банк ҳисоби", uz-Latn: "Bank hisobi", en: "Bank account"}
+    type: ref
+    ref: Catalog.CashAccounts
+  - name: file
+    synonyms: {ru: "Файл выписки", uz-Cyrl: "Кўчирма файли", uz-Latn: "Köçirma fayli", en: "Statement file"}
+    type: file
+result:
+  - name: date
+    synonyms: {ru: "Дата", uz-Cyrl: "Сана", uz-Latn: "Sana", en: "Date"}
+    type: timestamp
+  - name: number
+    synonyms: {ru: "Номер", uz-Cyrl: "Рақам", uz-Latn: "Raqam", en: "Number"}
+    type: string
+    length: 40
+  - name: direction
+    synonyms: {ru: "Вид", uz-Cyrl: "Тури", uz-Latn: "Turi", en: "Kind"}
+    type: enum
+    values: [in, out]
+    value_synonyms:
+      in: {ru: "Поступление", uz-Cyrl: "Кирим", uz-Latn: "Kirim", en: "Receipt"}
+      out: {ru: "Списание", uz-Cyrl: "Чиқим", uz-Latn: "Çiqim", en: "Payment"}
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: string
+    length: 400
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "TIN"}
+    type: string
+    length: 20
+  - name: client
+    synonyms: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+    type: ref
+    ref: Catalog.Clients
+    optional: true
+  - name: purpose
+    synonyms: {ru: "Назначение платежа", uz-Cyrl: "Тўлов мақсади", uz-Latn: "Tölov maqsadi", en: "Payment purpose"}
+    type: string
+    length: 1000
+script_inline: |
+  text := import("text")
+
+  acc := query.get("Catalog.CashAccounts", params.cash_account)
+  if is_undefined(acc) {
+    reject("Счёт не найден / Hisob topilmadi")
+  }
+  if acc.kind != "bank" {
+    reject("Выберите банковский счёт, не кассу / Kassa emas, bank hisobini tanlang")
+  }
+  company := acc.company
+  ourNo := is_undefined(acc.account_number) ? "" : text.trim_space(acc.account_number)
+
+  lines := text.split(text.replace(params.file.text, "\r", "", -1), "\n")
+  if len(lines) == 0 || text.trim_space(lines[0]) != "1CClientBankExchange" {
+    reject("Файл не в формате 1CClientBankExchange / Fayl 1CClientBankExchange formatida emas")
+  }
+
+  // Kochirmani o'qish: СекцияРасчСчет (hisob raqami) va СекцияДокумент ... КонецДокумента bloklari.
+  stmtAcc := ""
+  docs := []
+  cur := undefined
+  for raw in lines {
+    line := text.trim_space(raw)
+    if line == "" { continue }
+    kv := text.split_n(line, "=", 2)
+    if len(kv) == 2 && kv[0] == "СекцияДокумент" {
+      cur = {"_kind": kv[1]}
+      continue
+    }
+    if line == "КонецДокумента" {
+      if !is_undefined(cur) { docs = append(docs, cur) }
+      cur = undefined
+      continue
+    }
+    if is_undefined(cur) {
+      if len(kv) == 2 && kv[0] == "РасчСчет" && stmtAcc == "" { stmtAcc = text.trim_space(kv[1]) }
+      continue
+    }
+    if len(kv) == 2 { cur[kv[0]] = text.trim_space(kv[1]) }
+  }
+  own := ourNo != "" ? ourNo : stmtAcc
+
+  get := func(d, k) {
+    v := d[k]
+    return is_undefined(v) ? "" : v
+  }
+  first := func(d, keys) {
+    for k in keys {
+      v := get(d, k)
+      if v != "" { return v }
+    }
+    return ""
+  }
+  isoDate := func(s) {
+    p := text.split(s, ".")
+    if len(p) != 3 || len(p[0]) != 2 || len(p[1]) != 2 || len(p[2]) != 4 { return "" }
+    return p[2] + "-" + p[1] + "-" + p[0] + "T00:00:00Z"
+  }
+  loaded := func(docName, prefix) {
+    rows := query.run("SELECT d.id AS id FROM Document." + docName + " AS d WHERE d.note LIKE &p AND d.deleted = FALSE", {p: prefix + "%"})
+    return len(rows) > 0
+  }
+  findClient := func(tin) {
+    if tin == "" { return "" }
+    cs := query.find("Catalog.Clients", {tin: tin}, 1)
+    return len(cs) > 0 ? cs[0].id : ""
+  }
+
+  createdByTin := {}
+  n := 0
+  for d in docs {
+    n += 1
+    key := string(n)
+    num := get(d, "Номер")
+    dstr := get(d, "Дата")
+    date := isoDate(dstr)
+    sum := text.replace(get(d, "Сумма"), ",", ".", -1)
+    payerAcc := first(d, ["ПлательщикСчет", "ПлательщикРасчСчет"])
+    rcvAcc := first(d, ["ПолучательСчет", "ПолучательРасчСчет"])
+    dir := ""
+    if own != "" && rcvAcc == own { dir = "in" } else if own != "" && payerAcc == own { dir = "out" }
+    cp := dir == "out" ? first(d, ["Получатель1", "Получатель"]) : first(d, ["Плательщик1", "Плательщик"])
+    tin := dir == "out" ? get(d, "ПолучательИНН") : get(d, "ПлательщикИНН")
+    purpose := get(d, "НазначениеПлатежа")
+    row := {number: num, counterparty: cp, tin: tin, purpose: purpose}
+
+    if date == "" {
+      result.add(key, row, {status: "error", note: "Неверная дата / Sana noto'g'ri: " + dstr})
+      continue
+    }
+    row.date = date
+    if !text.re_match(`^[0-9]+(\.[0-9]{1,2})?$`, sum) {
+      result.add(key, row, {status: "error", note: "Неверная сумма / Summa noto'g'ri: " + get(d, "Сумма")})
+      continue
+    }
+    row.amount = sum
+    if dir == "" {
+      result.add(key, row, {status: "error", note: "Ни плательщик, ни получатель не совпадают со счётом " + own + " / Hisob raqami mos emas"})
+      continue
+    }
+    row.direction = dir
+    client := findClient(tin)
+    if client != "" { row.client = client }
+
+    prefix := "Выписка №" + num + " от " + dstr + "."
+    docName := dir == "in" ? "MoneyIn" : "MoneyOut"
+    if loaded(docName, prefix) {
+      result.add(key, row, {status: "exists", note: "Уже загружен / Avval yuklangan"})
+      continue
+    }
+    if client != "" {
+      result.add(key, row)
+    } else if dir == "in" && tin != "" {
+      result.add(key, row, {status: "attention", note: "Будет создан клиент / Yangi mijoz yaratiladi: " + cp})
+    } else if dir == "in" {
+      result.add(key, row, {status: "attention", note: "Нет ИНН плательщика: поступление без клиента / STIR yo'q: mijozsiz kirim"})
+    } else {
+      result.add(key, row, {status: "attention", note: "Получатель не найден среди клиентов: расход без статьи / Oluvçi topilmadi: moddasiz çiqim"})
+    }
+
+    if !selected(key) { continue }
+    note := prefix + " " + purpose
+    hdr := {company: company, cash_account: params.cash_account, amount: sum, note: note, date: date}
+    if dir == "in" {
+      cid := client
+      if cid == "" && tin != "" {
+        cid = createdByTin[tin]
+        if is_undefined(cid) {
+          cid = catalogs.Clients.add({title: cp != "" ? cp : "ИНН " + tin, tin: tin})
+          createdByTin[tin] = cid
+        }
+      }
+      if cid != "" { hdr.client = cid }
+      documents.MoneyIn.add({header: hdr, post: true})
+    } else {
+      if client != "" {
+        hdr.kind = "supplier"
+        hdr.client = client
+      } else {
+        hdr.kind = "expense"
+      }
+      documents.MoneyOut.add({header: hdr, post: true})
+    }
+    log("Создан / Yaratildi: " + (dir == "in" ? "поступление" : "списание") + " №" + num + " от " + dstr + ", " + sum)
+  }
+  if preview {
+    log(params.file.name + ": " + string(len(docs)) + " документов, кодировка " + params.file.encoding + ", счёт " + own)
+  }

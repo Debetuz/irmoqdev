@@ -1,0 +1,100 @@
+kind: document
+name: Subscription
+synonyms:
+  ru: Подписка / Продление
+  uz-Cyrl: Обуна / Узайтириш
+  uz-Latn: Obuna / Uzaytirish
+  en: Subscription
+numbering:
+  prefix: "SUB-"
+  length: 6
+  period: year
+header:
+  - name: client
+    type: ref
+    ref: Catalog.Clients
+    synonyms:
+      ru: Клиент
+      uz-Cyrl: Мижоз
+      uz-Latn: Mijoz
+      en: Client
+  - name: cloud
+    type: ref
+    ref: Catalog.Clouds
+    synonyms:
+      ru: Облако / Сервис
+      uz-Cyrl: Булут / Сервис
+      uz-Latn: Bulut / Servis
+      en: Cloud / Service
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+    synonyms:
+      ru: Сумма за период
+      uz-Cyrl: Давр учун сумма
+      uz-Latn: Davr uchun summa
+      en: Period Amount
+  - name: months
+    type: decimal
+    precision: 3
+    scale: 0
+    synonyms:
+      ru: Месяцев
+      uz-Cyrl: Ойлар сони
+      uz-Latn: Oylar soni
+      en: Months
+  - name: monthly_rate
+    type: decimal
+    precision: 18
+    scale: 2
+    formula: "round(amount / months, 2)"
+    synonyms:
+      ru: В месяц (MRR)
+      uz-Cyrl: Ойлик (MRR)
+      uz-Latn: Oylik (MRR)
+      en: Monthly Rate (MRR)
+  - name: start_date
+    type: timestamp
+    synonyms:
+      ru: Дата начала
+      uz-Cyrl: Бошланиш санаси
+      uz-Latn: Boshlanish sanasi
+      en: Start Date
+  - name: end_date
+    type: timestamp
+    synonyms:
+      ru: Дата окончания
+      uz-Cyrl: Тугаш санаси
+      uz-Latn: Tugash sanasi
+      en: End Date
+  - name: note
+    type: string
+    length: 500
+    optional: true
+    synonyms:
+      ru: Комментарий
+      uz-Cyrl: Изоҳ
+      uz-Latn: Izoh
+      en: Note
+
+post_info_registers: [Subscriptions]
+script_inline: |
+  amt := decimal(header.amount)
+  if amt <= decimal("0") {
+    reject("Сумма подписки должна быть больше нуля / Obuna summasi noldan katta bo'lishi kerak")
+  }
+  m := decimal(header.months)
+  if m <= decimal("0") {
+    reject("Срок (мес.) должен быть больше нуля / Oylar soni noldan katta bo'lishi kerak")
+  }
+  rate := (amt / m).round(2)
+  records.Subscriptions.add({
+    client: header.client,
+    cloud: header.cloud,
+    start_date: header.start_date,
+    end_date: header.end_date,
+    months: m,
+    amount: amt,
+    monthly_rate: rate
+  })

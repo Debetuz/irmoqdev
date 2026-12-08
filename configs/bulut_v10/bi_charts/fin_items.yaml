@@ -1,0 +1,10 @@
+kind: chart
+name: FinItems
+synonyms: {ru: "Статьи: доходы, расходы, прибыль", uz-Cyrl: "Моддалар: даромад, харажат, фойда", uz-Latn: "Moddalar: daromad, xarajat, foyda", en: "Items: income, expenses, profit"}
+folder: "Moliya"
+dataset: Finance
+type: table
+dimensions: [category]
+measures: [revenue, expenses, profit, expense_share]
+bars: [revenue, expenses]
+sort: [{key: expenses, desc: true}]

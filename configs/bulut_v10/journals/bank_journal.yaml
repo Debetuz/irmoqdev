@@ -1,0 +1,65 @@
+kind: journal
+name: BankJournal
+synonyms:
+  ru: Журнал банка и кассы
+  uz-Cyrl: Банк ва касса журнали
+  uz-Latn: Bank va kassa jurnali
+  en: Bank & Cash Journal
+documents: [MoneyIn, MoneyOut]
+period: month
+date_only: true
+commands: [Processor.BankStatementImport, Report.CashFlowReport, Report.PnLReport]
+filters: [company, cash_account]
+columns:
+  - name: company
+    synonyms:
+      ru: Организация
+      uz-Cyrl: Ташкилот
+      uz-Latn: Tashkilot
+      en: Company
+  - name: cash_account
+    synonyms:
+      ru: Касса / счёт
+      uz-Cyrl: Касса / ҳисоб
+      uz-Latn: Kassa / hisob
+      en: Cash Account
+  - name: client
+    synonyms:
+      ru: Клиент
+      uz-Cyrl: Мижоз
+      uz-Latn: Mijoz
+      en: Client
+  - name: expense_item
+    synonyms:
+      ru: Статья расхода
+      uz-Cyrl: Харажат моддаси
+      uz-Latn: Xarajat moddasi
+      en: Expense Item
+  - name: income
+    synonyms:
+      ru: Приход
+      uz-Cyrl: Кирим
+      uz-Latn: Kirim
+      en: Income
+    from:
+      MoneyIn: amount
+  - name: expense
+    synonyms:
+      ru: Расход
+      uz-Cyrl: Чиқим
+      uz-Latn: Chiqim
+      en: Expense
+    from:
+      MoneyOut: amount
+  - name: note
+    synonyms:
+      ru: Назначение
+      uz-Cyrl: Мақсад
+      uz-Latn: Maqsad
+      en: Purpose
+summary:
+  register: Cash
+  resource: amount
+  dimensions:
+    company: company
+    cash_account: cash_account

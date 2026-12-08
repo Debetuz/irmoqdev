@@ -1,0 +1,18 @@
+kind: subsystem
+name: Money
+synonyms:
+  ru: Деньги и банк
+  uz-Cyrl: Пул ва банк
+  uz-Latn: Pul va bank
+  en: Money & Bank
+icon: cash
+order: 10
+dashboard: Home
+groups:
+  - name: operations
+    synonyms:
+      ru: Операции
+      uz-Cyrl: Амалиётлар
+      uz-Latn: Amaliyotlar
+      en: Operations
+    items: [Journal.BankJournal, Document.MoneyIn, Document.MoneyOut, Processor.BankStatementImport]

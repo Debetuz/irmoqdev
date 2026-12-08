@@ -1,0 +1,24 @@
+kind: subsystem
+name: Catalogs
+synonyms:
+  ru: Справочники
+  uz-Cyrl: Маълумотномалар
+  uz-Latn: Ma'lumotnomalar
+  en: Catalogs
+icon: book
+order: 40
+groups:
+  - name: counterparties
+    synonyms:
+      ru: Клиенты и облака
+      uz-Cyrl: Мижозлар ва булутлар
+      uz-Latn: Mijozlar va bulutlar
+      en: Clients & Clouds
+    items: [Catalog.Clients, Catalog.Clouds, Catalog.Servers]
+  - name: finance_setup
+    synonyms:
+      ru: Финансовая структура
+      uz-Cyrl: Молиявий тузилма
+      uz-Latn: Moliyaviy tuzilma
+      en: Finance Structure
+    items: [Catalog.CashAccounts, Catalog.ExpenseItems, Catalog.Companies]

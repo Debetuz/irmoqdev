@@ -1,0 +1,138 @@
+kind: document
+name: MoneyIn
+synonyms:
+  ru: Поступление денег
+  uz-Cyrl: Пул кирими
+  uz-Latn: Pul kirimi
+  en: Money In
+numbering:
+  prefix: "PK-"
+  length: 6
+  period: year
+header:
+  - name: company
+    type: ref
+    ref: Catalog.Companies
+    auto_single: true
+    synonyms:
+      ru: Организация
+      uz-Cyrl: Ташкилот
+      uz-Latn: Tashkilot
+      en: Company
+  - name: cash_account
+    type: ref
+    ref: Catalog.CashAccounts
+    auto_single: true
+    synonyms:
+      ru: Касса / счёт
+      uz-Cyrl: Касса / ҳисоб
+      uz-Latn: Kassa / hisob
+      en: Cash Account
+  - name: client
+    type: ref
+    ref: Catalog.Clients
+    optional: true
+    synonyms:
+      ru: Клиент
+      uz-Cyrl: Мижоз
+      uz-Latn: Mijoz
+      en: Client
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+    synonyms:
+      ru: Сумма
+      uz-Cyrl: Сумма
+      uz-Latn: Summa
+      en: Amount
+  - name: note
+    type: string
+    length: 500
+    optional: true
+    synonyms:
+      ru: Назначение / комментарий
+      uz-Cyrl: Мақсад / изоҳ
+      uz-Latn: Maqsad / izoh
+      en: Purpose / Note
+  - name: onec_id
+    type: string
+    length: 64
+    optional: true
+    synonyms:
+      ru: ID в 1С
+      uz-Cyrl: 1С ID
+      uz-Latn: 1C ID
+      en: 1C ID
+
+post_registers: [Cash, ClientBalances]
+post_ledgers: [Management]
+script_inline: |
+  amt := decimal(header.amount)
+  if amt <= decimal("0") {
+    reject("Сумма должна быть больше нуля / Summa noldan katta bo'lishi kerak")
+  }
+  movements.Cash.add({
+    movement_kind: "receipt",
+    company: header.company,
+    cash_account: header.cash_account,
+    amount: amt
+  })
+  if is_filled(header.client) {
+    movements.ClientBalances.add({
+      movement_kind: "receipt",
+      client: header.client,
+      amount: amt
+    })
+  }
+  cashAcc := "acc_5010"
+  acc := query.get("Catalog.CashAccounts", header.cash_account)
+  if !is_undefined(acc) && acc.kind == "bank" {
+    cashAcc = "acc_5110"
+  }
+  if is_filled(header.client) {
+    entries.Management.add({
+      debit: cashAcc,
+      subconto_dt: {CashAccounts: header.cash_account},
+      credit: "acc_4010",
+      subconto_ct: {Clients: header.client},
+      amount: amt
+    })
+  }
+
+based_on:
+  - onec: buh
+    object: Document_ПоступлениеНаРасчетныйСчет
+    filter: Posted eq true
+    list: {number: Number, date: Date, counterparty: Контрагент, amount: СуммаДокумента, comment: НазначениеПлатежа}
+    key: onec_id
+    missing: auto
+    script_inline: |
+      cid := ""
+      if source.Контрагент_Type == "StandardODATA.Catalog_Контрагенты" && source.Контрагент != "" {
+        cid = onec_ref("Clients", source.Контрагент)
+      }
+      fill.header.set({
+        company: onec_ref("Companies", source.Организация_Key),
+        client: cid,
+        amount: source.СуммаДокумента,
+        note: source.НазначениеПлатежа
+      })
+
+  - onec: buh
+    object: Document_ПриходныйКассовыйОрдер
+    filter: Posted eq true
+    list: {number: Number, date: Date, counterparty: Контрагент, amount: СуммаДокумента, comment: Основание}
+    key: onec_id
+    missing: auto
+    script_inline: |
+      cid := ""
+      if source.Контрагент_Type == "StandardODATA.Catalog_Контрагенты" && source.Контрагент != "" {
+        cid = onec_ref("Clients", source.Контрагент)
+      }
+      fill.header.set({
+        company: onec_ref("Companies", source.Организация_Key),
+        client: cid,
+        amount: source.СуммаДокумента,
+        note: source.Основание
+      })

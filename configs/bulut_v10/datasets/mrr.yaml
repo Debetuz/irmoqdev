@@ -1,0 +1,17 @@
+kind: dataset
+name: Mrr
+synonyms: {ru: "Подписки и MRR", uz-Cyrl: "Обуналар ва MRR", uz-Latn: "Obunalar va MRR", en: "Subscriptions & MRR"}
+folder: "Obunalar"
+query: |
+  SELECT s.client AS client, s.cloud AS cloud, s.cloud.server AS server, s.end_date AS end_date, s.monthly_rate AS rate
+  FROM InfoRegister.Subscriptions.SliceLast(NULL) AS s
+column_synonyms:
+  client: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+  cloud: {ru: "База 1С", uz-Cyrl: "1С база", uz-Latn: "1C baza", en: "1C database"}
+  server: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+  end_date: {ru: "Окончание", uz-Cyrl: "Тугаш санаси", uz-Latn: "Tugaş sanasi", en: "Ends"}
+  rate: {ru: "В месяц", uz-Cyrl: "Ойлик", uz-Latn: "Oylik", en: "Monthly"}
+measures:
+  mrr: {expr: "SUM(rate)", synonyms: {ru: "MRR (выручка в месяц)", uz-Cyrl: "MRR (ойлик тушум)", uz-Latn: "MRR (oylik tuşum)", en: "MRR"}}
+  clouds: {expr: "COUNT(cloud)", synonyms: {ru: "Баз 1С", uz-Cyrl: "1С базалар", uz-Latn: "1C bazalar", en: "Databases"}}
+  mrr_share: {expr: "SHARE(SUM(rate))", synonyms: {ru: "Доля MRR", uz-Cyrl: "MRR улуши", uz-Latn: "MRR ulushi", en: "MRR share"}}

@@ -1,0 +1,27 @@
+kind: dashboard
+name: Home
+synonyms:
+  ru: Финансовый обзор (CFO)
+  uz-Cyrl: Молиявий таҳлил (CFO)
+  uz-Latn: Moliyaviy tahlil (CFO)
+  en: Financial Overview (CFO)
+refresh: 300
+widgets:
+  - view: actions
+    actions:
+      - {open: Journal.BankJournal}
+      - {open: Document.MoneyIn}
+      - {open: Document.MoneyOut}
+      - {open: Document.Subscription}
+      - {open: Document.MonthlyClose}
+      - {open: Report.PnLReport}
+      - {open: Report.CashFlowReport}
+  - {report: KpiCashBalance, view: total, value: total}
+  - {report: KpiRevenueMonth, view: total, value: total}
+  - {report: KpiExpensesMonth, view: total, value: total}
+  - {report: KpiProfitMonth, view: total, value: total}
+  - {report: PnLByMonthChart, view: chart}
+  - {report: ExpensesByCategoryChart, view: chart}
+  - {report: ExpiringSubscriptions, view: table}
+  - {report: ClientBalancesReport, view: table}
+  - {report: ServerProfitability, view: table}

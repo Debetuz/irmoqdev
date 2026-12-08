@@ -1,0 +1,29 @@
+kind: report
+name: CashCorrespondence
+synonyms:
+  ru: Корреспонденция счетов (Дт/Кт)
+  uz-Cyrl: Ҳисоблар корреспонденцияси (Дт/Кт)
+  uz-Latn: Hisoblar korrespondensiyasi (Dt/Kt)
+  en: Account Correspondence (Dr/Cr)
+query: |
+  SELECT l.debit_account AS debit_account,
+         l.credit_account AS credit_account,
+         COALESCE(l.amount_turnover, 0) AS turnover
+  FROM Ledger.Management.TurnoverDrCr(&From, &To) AS l
+  ORDER BY l.debit_account.code, l.credit_account.code
+column_synonyms:
+  debit_account:
+    ru: Дебет счёт
+    uz-Cyrl: Дебет ҳисоб
+    uz-Latn: Debet hisob
+    en: Debit Account
+  credit_account:
+    ru: Кредит счёт
+    uz-Cyrl: Кредит ҳисоб
+    uz-Latn: Kredit hisob
+    en: Credit Account
+  turnover:
+    ru: Оборот
+    uz-Cyrl: Айланма
+    uz-Latn: Aylanma
+    en: Turnover

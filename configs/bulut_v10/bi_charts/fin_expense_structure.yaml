@@ -1,0 +1,10 @@
+kind: chart
+name: FinExpenseStructure
+synonyms: {ru: "Структура расходов", uz-Cyrl: "Харажатлар таркиби", uz-Latn: "Xarajatlar tarkibi", en: "Expense structure"}
+folder: "Moliya"
+dataset: Finance
+type: donut
+dimensions: [category]
+measures: [expenses]
+hierarchy: [category, item]
+filters: [{field: expense, op: gt, value: "0"}]

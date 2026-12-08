@@ -1,0 +1,10 @@
+kind: chart
+name: MrrByClient
+synonyms: {ru: "Крупнейшие клиенты по MRR", uz-Cyrl: "MRR бўйича энг йирик мижозлар", uz-Latn: "MRR böyiça eng yirik mijozlar", en: "Top clients by MRR"}
+folder: "Obunalar"
+dataset: Mrr
+type: bar
+dimensions: [client]
+measures: [mrr]
+sort: [{key: mrr, desc: true}]
+limit: 15

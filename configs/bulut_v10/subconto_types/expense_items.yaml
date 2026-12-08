@@ -1,0 +1,4 @@
+kind: subconto_type
+name: ExpenseItems
+synonyms: {ru: "Статьи расходов", uz-Cyrl: "Харажат моддалари", uz-Latn: "Xarajat moddalari", en: "Expense Items"}
+allowed_refs: [Catalog.ExpenseItems]

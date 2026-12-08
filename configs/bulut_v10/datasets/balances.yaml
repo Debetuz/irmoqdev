@@ -1,0 +1,12 @@
+kind: dataset
+name: ClientDebts
+synonyms: {ru: "Расчёты с клиентами (сейчас)", uz-Cyrl: "Мижозлар билан ҳисоб (ҳозир)", uz-Latn: "Mijozlar bilan hisob (hozir)", en: "Client balances (now)"}
+folder: "Obunalar"
+query: |
+  SELECT b.client AS client, b.amount_balance AS balance
+  FROM Register.ClientBalances.Balance(NULL) AS b
+column_synonyms:
+  client: {ru: "Клиент", uz-Cyrl: "Мижоз", uz-Latn: "Mijoz", en: "Client"}
+  balance: {ru: "Остаток (аванс / долг)", uz-Cyrl: "Қолдиқ (аванс / қарз)", uz-Latn: "Qoldiq (avans / qarz)", en: "Balance"}
+measures:
+  balance_sum: {expr: "SUM(balance)", synonyms: {ru: "Сальдо клиентов", uz-Cyrl: "Мижозлар сальдоси", uz-Latn: "Mijozlar saldosi", en: "Client balance"}}

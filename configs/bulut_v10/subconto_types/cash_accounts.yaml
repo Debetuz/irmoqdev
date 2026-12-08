@@ -1,0 +1,4 @@
+kind: subconto_type
+name: CashAccounts
+synonyms: {ru: "Кассы и счета", uz-Cyrl: "Касса ва ҳисоблар", uz-Latn: "Kassa va hisoblar", en: "Cash Accounts"}
+allowed_refs: [Catalog.CashAccounts]

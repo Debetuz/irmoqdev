@@ -1,0 +1,10 @@
+kind: chart
+name: DebtTable
+synonyms: {ru: "Расчёты с клиентами", uz-Cyrl: "Мижозлар билан ҳисоб-китоб", uz-Latn: "Mijozlar bilan hisob-kitob", en: "Client balances"}
+folder: "Obunalar"
+dataset: ClientDebts
+type: table
+dimensions: [client]
+measures: [balance_sum]
+bars: [balance_sum]
+sort: [{key: balance_sum}]

@@ -1,0 +1,17 @@
+kind: report
+name: KpiRevenueMonth
+synonyms:
+  ru: Выручка за месяц
+  uz-Cyrl: Ойлик тушум
+  uz-Latn: Oylik tushum
+  en: Monthly Revenue
+query: |
+  SELECT COALESCE(SUM(p.income), 0) AS total
+  FROM Register.PnL AS p
+  WHERE p.period >= &MonthStart AND p.period < &NextMonthStart
+column_synonyms:
+  total:
+    ru: Выручка
+    uz-Cyrl: Тушум
+    uz-Latn: Tushum
+    en: Revenue

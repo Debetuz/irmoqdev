@@ -1,0 +1,34 @@
+kind: catalog
+name: Clients
+synonyms: {ru: "Клиенты", uz-Cyrl: "Мижозлар", uz-Latn: "Mijozlar", en: "Clients"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 150
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "TIN"}
+    type: string
+    length: 20
+    optional: true
+  - name: phone
+    synonyms: {ru: "Телефон", uz-Cyrl: "Телефон", uz-Latn: "Telefon", en: "Phone"}
+    type: string
+    length: 50
+    optional: true
+  - name: onec_id
+    synonyms: {ru: "Код 1С", uz-Cyrl: "1С коди", uz-Latn: "1C kodi", en: "1C ID"}
+    type: string
+    length: 36
+    optional: true
+indexes:
+  - {fields: [onec_id], unique: true}
+onec:
+  source: buh
+  object: Catalog_Контрагенты
+  key: onec_id
+  filter: "IsFolder eq false"
+  fields:
+    title: Description
+    tin: ИНН
+  match: [tin]

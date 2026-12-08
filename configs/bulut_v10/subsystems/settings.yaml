@@ -1,0 +1,17 @@
+kind: subsystem
+name: Settings
+synonyms:
+  ru: Технический раздел
+  uz-Cyrl: Техник бўлим
+  uz-Latn: Texnik bo'lim
+  en: Technical
+icon: settings
+order: 50
+groups:
+  - name: registers
+    synonyms:
+      ru: Регистры и счета
+      uz-Cyrl: Регистрлар ва счётлар
+      uz-Latn: Registrlar va schyotlar
+      en: Registers & Accounts
+    items: [Register.Cash, Register.ClientBalances, Register.PnL, InformationRegister.Subscriptions, ChartOfAccounts.Management, AccountingRegister.Management]

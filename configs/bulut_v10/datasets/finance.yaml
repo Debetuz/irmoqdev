@@ -1,0 +1,26 @@
+kind: dataset
+name: Finance
+synonyms: {ru: "Финансы (доходы и расходы)", uz-Cyrl: "Молия (даромад ва харажатлар)", uz-Latn: "Moliya (daromad va xarajatlar)", en: "Finance (P&L)"}
+folder: "Moliya"
+date_field: date
+query: |
+  SELECT p.period AS date,
+         CASE p.category WHEN 'revenue' THEN 'Выручка (облака 1С)' WHEN 'server' THEN 'Серверы' WHEN 'salary' THEN 'Зарплата'
+              WHEN 'office' THEN 'Офис и связь' WHEN 'tax' THEN 'Налоги' WHEN 'marketing' THEN 'Маркетинг'
+              ELSE 'Прочее' END AS category,
+         p.item_name AS item, p.income AS income, p.expense AS expense
+  FROM Register.PnL AS p
+column_synonyms:
+  date: {ru: "Дата", uz-Cyrl: "Сана", uz-Latn: "Sana", en: "Date"}
+  category: {ru: "Статья", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Category"}
+  item: {ru: "Детализация", uz-Cyrl: "Тафсилот", uz-Latn: "Tafsilot", en: "Item"}
+  income: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Income"}
+  expense: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+measures:
+  revenue: {expr: "SUM(income)", synonyms: {ru: "Выручка", uz-Cyrl: "Тушум", uz-Latn: "Tushum", en: "Revenue"}}
+  expenses: {expr: "SUM(expense)", synonyms: {ru: "Расходы", uz-Cyrl: "Харажатлар", uz-Latn: "Xarajatlar", en: "Expenses"}}
+  profit: {expr: "revenue - expenses", synonyms: {ru: "Прибыль", uz-Cyrl: "Фойда", uz-Latn: "Foyda", en: "Profit"}}
+  margin: {expr: "round(profit / revenue * 100, 1)", scale: 1, synonyms: {ru: "Рентабельность, %", uz-Cyrl: "Рентабеллик, %", uz-Latn: "Rentabellik, %", en: "Margin, %"}}
+  revenue_py: {expr: "PREV_YEAR(revenue)", synonyms: {ru: "Выручка прошлого года", uz-Cyrl: "Ўтган йил тушуми", uz-Latn: "Ötgan yil tuşumi", en: "Revenue last year"}}
+  revenue_ytd: {expr: "YTD(revenue)", synonyms: {ru: "Выручка с начала года", uz-Cyrl: "Йил бошидан тушум", uz-Latn: "Yil boşidan tuşum", en: "Revenue YTD"}}
+  expense_share: {expr: "SHARE(SUM(expense))", synonyms: {ru: "Доля расходов", uz-Cyrl: "Харажат улуши", uz-Latn: "Xarajat ulushi", en: "Expense share"}}

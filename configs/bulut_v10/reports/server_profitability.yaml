@@ -1,0 +1,30 @@
+kind: report
+name: ServerProfitability
+synonyms:
+  ru: Доходность серверов
+  uz-Cyrl: Серверлар даромадлилиги
+  uz-Latn: Serverlar daromadliligi
+  en: Server Profitability
+query: |
+  SELECT s.cloud.server AS server,
+         COUNT(s.cloud) AS clouds_count,
+         COALESCE(SUM(s.monthly_rate), 0) AS mrr
+  FROM InfoRegister.Subscriptions.SliceLast(NULL) AS s
+  GROUP BY s.cloud.server, s.cloud.server.title
+  ORDER BY mrr DESC
+column_synonyms:
+  server:
+    ru: Сервер
+    uz-Cyrl: Сервер
+    uz-Latn: Server
+    en: Server
+  clouds_count:
+    ru: Облаков
+    uz-Cyrl: Булутлар сони
+    uz-Latn: Bulutlar soni
+    en: Clouds
+  mrr:
+    ru: Выручка в месяц (MRR)
+    uz-Cyrl: Ойлик тушум (MRR)
+    uz-Latn: Oylik tushum (MRR)
+    en: Monthly Revenue (MRR)

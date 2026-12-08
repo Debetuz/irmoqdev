@@ -1,0 +1,9 @@
+kind: chart
+name: FinRevenueKpi
+synonyms: {ru: "Выручка", uz-Cyrl: "Тушум", uz-Latn: "Tuşum", en: "Revenue"}
+folder: "Moliya"
+dataset: Finance
+type: kpi
+measures: [revenue]
+compare: [previous_period, previous_year]
+trend: 6

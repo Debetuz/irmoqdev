@@ -1,0 +1,20 @@
+kind: catalog
+name: Clouds
+synonyms: {ru: "Базы 1С", uz-Cyrl: "1С Базалар", uz-Latn: "1C Bazalar", en: "1C Databases"}
+owner: Clients
+attributes:
+  - name: title
+    synonyms: {ru: "Название базы", uz-Cyrl: "База номи", uz-Latn: "Baza nomi", en: "Database"}
+    type: string
+    length: 120
+  - name: server
+    synonyms: {ru: "Сервер", uz-Cyrl: "Сервер", uz-Latn: "Server", en: "Server"}
+    type: ref
+    ref: Catalog.Servers
+    optional: true
+  - name: monthly_fee
+    synonyms: {ru: "Тариф / мес", uz-Cyrl: "Ойлик тариф", uz-Latn: "Oylik tarif", en: "Monthly fee"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true

@@ -1,0 +1,7 @@
+kind: chart
+name: CashKpi
+synonyms: {ru: "Деньги сейчас", uz-Cyrl: "Ҳозирги пул", uz-Latn: "Hozirgi pul", en: "Cash now"}
+folder: "Moliya"
+dataset: CashNow
+type: kpi
+measures: [cash]

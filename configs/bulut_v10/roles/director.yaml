@@ -1,0 +1,19 @@
+kind: role
+name: Director
+synonyms:
+  ru: Директор / Финансовый контролёр
+  uz-Cyrl: Директор / Молиявий назоратчи
+  uz-Latn: Direktor / Moliyaviy nazoratchi
+  en: Director / CFO
+permissions:
+  catalogs: {"*": [read, write]}
+  documents: {"*": [read, write, post]}
+  registers: {"*": [read]}
+  info_registers: {"*": [read]}
+  accounting_registers: {"*": [read]}
+  charts: {"*": [read]}
+  reports: {"*": [run]}
+  dashboards: {"*": [run]}
+  processors: {"*": [run]}
+  datasets: {"*": [read]}
+  system: [bi_author]
