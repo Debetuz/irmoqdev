@@ -78,10 +78,21 @@ func TestConfigurator_ListAndJournalForm(t *testing.T) {
 	}
 	// Jurnal buyruqlar paneli: create:<hujjat>, processor:<commands'dagi>; boşqasi - 400.
 	resp, j = doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Sale"},
-		"commands":      []string{"Processor.ImportCounterparties"},
-		"command_panel": map[string]any{"order": []string{"processor:ImportCounterparties", "create:Sale"}, "more": []string{"create:Sale"}}})
+		"commands": []string{"Processor.ImportCounterparties"},
+		"command_panel": map[string]any{"order": []string{"processor:ImportCounterparties", "create:Sale"}, "more": []string{"create:Sale"},
+			"titles": map[string]any{"create:Sale": map[string]string{"ru": "Новая продажа"}}}})
 	if cp, _ := j["command_panel"].(map[string]any); resp.StatusCode != http.StatusOK || cp == nil || len(cp["more"].([]any)) != 1 {
 		t.Errorf("panel: %d %v", resp.StatusCode, j)
+	}
+	if cp, _ := j["command_panel"].(map[string]any); cp == nil || cp["titles"].(map[string]any)["create:Sale"].(map[string]any)["ru"] != "Новая продажа" {
+		t.Errorf("titles: %v", j["command_panel"])
+	}
+	for _, bad := range []map[string]any{{"titles": map[string]any{"report:Nope": map[string]string{"ru": "x"}}},
+		{"titles": map[string]any{"create:Sale": map[string]string{"ru": ""}}}} {
+		resp, _ := doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Sale"}, "command_panel": bad})
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%v: %d", bad, resp.StatusCode)
+		}
 	}
 	for _, bad := range []string{"create:Receipt", "report:Nope", "save"} {
 		resp, _ := doJSON(t, http.MethodPost, base+"/journals/X/preview", map[string]any{"documents": []string{"Sale"},

@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.33.0 (tayyorlanmoqda, reliz qilinmagan)
+
+Yangi:
+- Tugma matni (sinonim): buyruqlar panelida (hujjat, ma'lumotnoma, jurnal) har tugma uçun öz matni 4 tilda - ✎ bosilsa
+  til maydonlari oçiladi, jonli formada darrov körinadi. YAML `command_panel.titles: {<kalit>: {ru: ..., uz-Cyrl: ...}}`;
+  kalit (nom) özgarmaydi, bo'ş qoldirilsa - obyekt sinonimi. Obyektning öz sinonimi (masalan hisobot nomi menyuda) tegilmaydi.
+
 ## 0.32.0 (2026-12-08)
 
 Yangi:

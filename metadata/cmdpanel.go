@@ -13,12 +13,31 @@ type CommandPanelDef struct {
 	Order  []string
 	Hidden []string
 	More   []string
+	// Titles — tugma matni (sinonim) shu formada: kalit -> {til: matn} (0.32; 1C buyruq "Заголовок"). Berilmasa -
+	// obyekt sinonimi yoki standart matn.
+	Titles map[string]LocalizedString
 }
 
 type rawCommandPanel struct {
-	Order  []string `yaml:"order"`
-	Hidden []string `yaml:"hidden"`
-	More   []string `yaml:"more"`
+	Order  []string                     `yaml:"order"`
+	Hidden []string                     `yaml:"hidden"`
+	More   []string                     `yaml:"more"`
+	Titles map[string]map[string]string `yaml:"titles"`
+}
+
+// panelTitles — titles kalitlari (tartiblangan, check uçun) va sinonimlar.
+func panelTitles(el errorList, who string, raw *rawCommandPanel) ([]string, map[string]LocalizedString) {
+	if len(raw.Titles) == 0 {
+		return nil, nil
+	}
+	keys := sortedKeys(raw.Titles)
+	out := map[string]LocalizedString{}
+	for _, k := range keys {
+		if syn := parseSynonyms(el, "command_panel.titles."+k, who, raw.Titles[k]); syn != nil {
+			out[k] = syn
+		}
+	}
+	return keys, out
 }
 
 var cmdKeyRe = regexp.MustCompile(`^(save|post|unpost|mark|copy|attachments|history|list|(cmd|print|based_on):[A-Za-z_][A-Za-z0-9_]*)$`)
@@ -55,7 +74,9 @@ func parseCommandPanel(el errorList, who string, raw *rawCommandPanel, formComma
 	check("order", raw.Order)
 	check("hidden", raw.Hidden)
 	check("more", raw.More)
-	return &CommandPanelDef{Order: raw.Order, Hidden: raw.Hidden, More: raw.More}
+	tk, titles := panelTitles(el, who, raw)
+	check("titles", tk)
+	return &CommandPanelDef{Order: raw.Order, Hidden: raw.Hidden, More: raw.More, Titles: titles}
 }
 
 var journalCmdKeyRe = regexp.MustCompile(`^(create|(create|processor|report):[A-Za-z_][A-Za-z0-9_]*)$`)
@@ -94,5 +115,7 @@ func linkJournalPanel(el errorList, j *JournalDef, docs map[string]bool) *Comman
 	check("order", raw.Order)
 	check("hidden", raw.Hidden)
 	check("more", raw.More)
-	return &CommandPanelDef{Order: raw.Order, Hidden: raw.Hidden, More: raw.More}
+	tk, titles := panelTitles(el, who, raw)
+	check("titles", tk)
+	return &CommandPanelDef{Order: raw.Order, Hidden: raw.Hidden, More: raw.More, Titles: titles}
 }

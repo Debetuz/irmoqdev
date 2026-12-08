@@ -3736,7 +3736,7 @@ async function openJournalDesigner(name) {
   p.filters ||= [];
   p.commands ||= [];
   const cpv = p.command_panel || {};
-  p.command_panel = { order: (cpv.order || []).slice(), hidden: new Set(cpv.hidden || []), more: new Set(cpv.more || []) };
+  p.command_panel = { order: (cpv.order || []).slice(), hidden: new Set(cpv.hidden || []), more: new Set(cpv.more || []), titles: JSON.parse(JSON.stringify(cpv.titles || {})) };
   jd = { name, props: p, frame: null, dirty: false, err: "" };
   $editorHost.hidden = true;
   $formDesigner.hidden = false;
@@ -3802,10 +3802,11 @@ function jdPanelOrder() {
 function jdPanelValue() {
   const cp = jd.props.command_panel;
   const keys = jdPanelKeys().map((c) => c.key);
-  const touched = cp.order.some((k) => keys.includes(k)) || keys.some((k) => cp.hidden.has(k) || cp.more.has(k));
+  const touched = cp.order.some((k) => keys.includes(k)) || keys.some((k) => cp.hidden.has(k) || cp.more.has(k) || cp.titles[k]);
   if (!touched) return null;
   const order = jdPanelOrder();
-  return { order, hidden: order.filter((k) => cp.hidden.has(k)), more: order.filter((k) => cp.more.has(k)) };
+  const titles = Object.fromEntries(Object.entries(cp.titles).filter(([k]) => order.includes(k)));
+  return { order, hidden: order.filter((k) => cp.hidden.has(k)), more: order.filter((k) => cp.more.has(k)), titles };
 }
 
 function jdPanelEl() {
@@ -3820,9 +3821,10 @@ function jdPanelEl() {
       const mo = el("input", { type: "checkbox", checked: cp.more.has(k), title: t("cfg.cp.in_more") });
       mo.addEventListener("change", () => { if (mo.checked) cp.more.add(k); else cp.more.delete(k); jdChanged(); });
       const move = (d) => () => { const o = jdPanelOrder(); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; cp.order = o; jdChanged(); };
-      return el("div", { class: "ft-colrow" }, vis, mo, el("span", { title: k }, label.get(k) || k),
+      const tr = panelTitleRow(cp.titles, k, label.get(k) || k, (changed) => { if (changed) jdChanged(); else jdRender(false); });
+      return el("div", { class: "cp-item" }, el("div", { class: "ft-colrow" }, vis, mo, tr.name, tr.pen,
         el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: move(-1) }, "↑"),
-        el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓"));
+        el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓")), tr.editor);
     })];
 }
 
@@ -3906,7 +3908,34 @@ async function jdSave() {
 // Tugmalar röyxati jonli formadan (iframe oxirgi yozuvni oçadi va mavjud tugmalarni `irmoq-cmd-list` bilan yuboradi):
 // körinadimi, "Ещё" menyusidami, tartibi. Saqlaş - command_panel (umumiy obyekt API).
 
-let cp = null; // {kind, name, cmds:[{key,label}], order:[key], hidden:Set, more:Set, frame, dirty}
+let cp = null; // {kind, name, cmds:[{key,label}], order:[key], hidden:Set, more:Set, titles:{key:{til:matn}}, frame, dirty}
+
+// Tugma sinonimi (0.32, command_panel.titles; 1C buyruq "Заголовок"): ✎ bosilsa 4 tilda matn maydonlari oçiladi.
+// Bo'ş - standart matn (obyekt sinonimi). titles[key] bo'şasa - kalit öçiriladi.
+const PANEL_LANGS = ["ru", "uz-Cyrl", "uz-Latn", "en"];
+const panelTitleOpen = new Set();
+const panelTitleOf = (titles, key) => { const sy = titles[key]; return sy && (sy[i18n.lang] || sy.en || Object.values(sy).find(Boolean)); };
+function panelTitleRow(titles, key, defLabel, onChange) {
+  const custom = panelTitleOf(titles, key);
+  const name = el("span", { class: "cp-label" + (custom ? " cp-custom" : ""), title: key }, custom || defLabel);
+  const pen = el("button", { type: "button", class: "fd-mini", title: t("cfg.cp.rename") }, "✎");
+  pen.addEventListener("click", () => { if (panelTitleOpen.has(key)) panelTitleOpen.delete(key); else panelTitleOpen.add(key); onChange(false); });
+  let editor = null;
+  if (panelTitleOpen.has(key)) {
+    editor = el("div", { class: "cp-titles" }, el("div", { class: "muted small" }, t("cfg.cp.key") + ": " + key),
+      ...PANEL_LANGS.map((lg) => {
+        const inp = el("input", { type: "text", value: (titles[key] || {})[lg] || "", placeholder: defLabel });
+        inp.addEventListener("change", () => {
+          const sy = { ...(titles[key] || {}) };
+          if (inp.value.trim()) sy[lg] = inp.value.trim(); else delete sy[lg];
+          if (Object.keys(sy).length) titles[key] = sy; else delete titles[key];
+          onChange(true);
+        });
+        return el("label", { class: "ft-prop" }, el("span", null, lg), inp);
+      }));
+  }
+  return { name, pen, editor };
+}
 
 async function openCmdPanelDesigner(kind, name) {
   let obj;
@@ -3917,7 +3946,7 @@ async function openCmdPanelDesigner(kind, name) {
     return;
   }
   const cur = (obj.props && obj.props.command_panel) || {};
-  cp = { kind, name, cmds: cpKnown(kind, name), order: (cur.order || []).slice(), hidden: new Set(cur.hidden || []), more: new Set(cur.more || []), frame: null, dirty: false };
+  cp = { kind, name, cmds: cpKnown(kind, name), order: (cur.order || []).slice(), hidden: new Set(cur.hidden || []), more: new Set(cur.more || []), titles: JSON.parse(JSON.stringify(cur.titles || {})), frame: null, dirty: false };
   $editorHost.hidden = true;
   $formDesigner.hidden = false;
   cpRender(true);
@@ -3948,7 +3977,8 @@ function cpOrder() {
 
 function cpValue() {
   const order = cpOrder();
-  return { order, hidden: order.filter((k) => cp.hidden.has(k)), more: order.filter((k) => cp.more.has(k)) };
+  const titles = Object.fromEntries(Object.entries(cp.titles).filter(([k]) => order.includes(k)));
+  return { order, hidden: order.filter((k) => cp.hidden.has(k)), more: order.filter((k) => cp.more.has(k)), titles };
 }
 
 function cpSend() {
@@ -3968,7 +3998,7 @@ function cpRender(first) {
     el("button", { type: "button", class: "primary", onclick: cpSave }, t("cfg.save")),
     el("button", { type: "button", onclick: async () => {
       if (!confirm(t("cfg.cp.reset_q"))) return;
-      try { await api("PUT", `/api/v1/configurator/object/${cp.kind}/${enc(cp.name)}`, { set: { command_panel: null } }); cp.order = []; cp.hidden = new Set(); cp.more = new Set(); cp.dirty = false; setStatus(t("cfg.ft.saved"), "ok"); cpRender(false); cpSend(); } catch (err) { alert(err.message); }
+      try { await api("PUT", `/api/v1/configurator/object/${cp.kind}/${enc(cp.name)}`, { set: { command_panel: null } }); cp.order = []; cp.hidden = new Set(); cp.more = new Set(); cp.titles = {}; cp.dirty = false; setStatus(t("cfg.ft.saved"), "ok"); cpRender(false); cpSend(); } catch (err) { alert(err.message); }
     } }, t("cfg.cp.reset")),
     el("span", { class: "muted small" }, cp.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
     el("span", { class: "muted small ft-what" }, t("cfg.cp.hint"))));
@@ -3982,9 +4012,10 @@ function cpRender(first) {
       const mo = el("input", { type: "checkbox", checked: cp.more.has(k), title: t("cfg.cp.in_more") });
       mo.addEventListener("change", () => { if (mo.checked) cp.more.add(k); else cp.more.delete(k); cpChanged(); });
       const move = (d) => () => { const o = cpOrder(); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; cp.order = o; cpChanged(); };
-      return el("div", { class: "ft-colrow" }, vis, mo, el("span", { title: k }, label.get(k) || k),
+      const tr = panelTitleRow(cp.titles, k, label.get(k) || k, (changed) => { if (changed) cpChanged(); else cpRender(false); });
+      return el("div", { class: "cp-item" }, el("div", { class: "ft-colrow" }, vis, mo, tr.name, tr.pen,
         el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: move(-1) }, "↑"),
-        el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓"));
+        el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓")), tr.editor);
     }) : [el("div", { class: "muted small" }, t("cfg.loading"))]),
     el("div", { class: "muted small", style: "margin-top: 8px" }, t("cfg.cp.state_note")));
 }

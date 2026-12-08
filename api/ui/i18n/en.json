@@ -35,6 +35,8 @@
   "cfg.cp.k_attachments": "Files",
   "cfg.cp.k_history": "History",
   "cfg.cp.k_list": "To list",
+  "cfg.cp.rename": "Edit button text (synonym)",
+  "cfg.cp.key": "Name",
   "cfg.cp.k_create": "Create document",
   "cfg.cp.print": "Print",
   "cfg.cp.based_on": "Create based on",

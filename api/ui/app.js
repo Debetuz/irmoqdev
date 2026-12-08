@@ -1565,6 +1565,13 @@ function applyCmdPanel(root, cp) {
     parent.postMessage({ type: "irmoq-cmd-list", cmds: [...seen].map(([key, label]) => ({ key, label })) }, location.origin);
   }
   if (!cp) return;
+  // Tugma matni (0.32, titles): til -> en -> birinçi berilgani; select (köp hujjatli "create") - birinçi bandi.
+  for (const e of els) {
+    const sy = (cp.titles || {})[e.dataset.cmd];
+    const txt = sy && (sy[i18n.lang] || sy.en || Object.values(sy).find(Boolean));
+    if (!txt) continue;
+    if (e.tagName === "SELECT") { if (e.options[0]) e.options[0].textContent = txt; } else e.textContent = txt;
+  }
   const hidden = new Set(cp.hidden || []), more = new Set(cp.more || []), order = cp.order || [];
   for (const e of els) if (hidden.has(e.dataset.cmd)) e.remove();
   const live = els.filter((e) => e.parentNode); // view hali sahifaga qöşilmagan bo'lishi mumkin - isConnected emas

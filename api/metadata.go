@@ -756,5 +756,9 @@ func cmdPanelJSON(c *metadata.CommandPanelDef) any {
 	if c == nil {
 		return nil
 	}
-	return map[string]any{"order": nonNil(c.Order), "hidden": nonNil(c.Hidden), "more": nonNil(c.More)}
+	titles := map[string]any{}
+	for k, v := range c.Titles {
+		titles[k] = synJSON(v)
+	}
+	return map[string]any{"order": nonNil(c.Order), "hidden": nonNil(c.Hidden), "more": nonNil(c.More), "titles": titles}
 }

@@ -324,3 +324,9 @@ body {
 .ow-chip.active { outline: 2px solid #3b82f6; }
 @media (max-width: 1100px) { .ft-main.lf-main { grid-template-columns: 1fr; } }
 .cp-head { display: flex; gap: 14px; padding: 0 4px 4px; }
+
+/* Tugma sinonimi (0.32, command_panel.titles) */
+.cp-item .cp-label { flex: 1; min-width: 0; }
+.cp-item .cp-custom { font-style: italic; }
+.cp-titles { margin: 2px 0 8px 46px; padding: 6px 8px; border-left: 2px solid var(--border, #555); }
+.cp-titles .ft-prop input { width: 100%; }

@@ -35,6 +35,8 @@
   "cfg.cp.k_attachments": "Файллар",
   "cfg.cp.k_history": "Тарих",
   "cfg.cp.k_list": "Рўйхатга",
+  "cfg.cp.rename": "Тугма матнини ўзгартириш (синоним)",
+  "cfg.cp.key": "Ном",
   "cfg.cp.k_create": "Ҳужжат яратиш",
   "cfg.cp.print": "Чоп этиш",
   "cfg.cp.based_on": "Асосида киритиш",
