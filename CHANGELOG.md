@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.32.0 (tayyorlanmoqda, reliz qilinmagan)
+## 0.32.0 (2026-12-08)
 
 Yangi:
 - Jurnal buyruqlar paneli: jurnal formasi muharririda "Командная панель" bölimi - "+ <hujjat>" yaratiş tugmalari va
