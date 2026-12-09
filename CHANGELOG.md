@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.35.1 (tayyorlanmoqda, reliz qilinmagan)
+
+Tuzatildi:
+- Telegram boti ishlovçisi (`telegram_bots handler: Processor.X`) menyuda, "Прочее" bölimida va qidiruvda körinardi;
+  qöl bilan "Выполнить" bosilsa `unresolved reference 'message'` xatosi çiqardi. Endi `/metadata` processors röyxatida
+  yo'q, `POST /processors/{nom}/run` aniq xabar bilan rad etadi (Konfiguratorda tahrirlaş uçun qoladi).
+- Savdo 1.4.1: bot buyurtmasi "Основной склад" konstantasi körsatilmagan bo'lsa ham qabul qilinadi (ombor bitta bo'lsa -
+  şu); aks holda xaridorga tuşunarli javob va xodimlarga "Система -> Константы -> Основной склад" bildiriş.
+
 ## 0.35.0 (2026-12-09)
 
 Yangi:

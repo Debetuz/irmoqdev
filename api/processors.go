@@ -48,6 +48,10 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: processor %q sxemada yo'q", storage.ErrNotFound, name))
 		return
 	}
+	if b := s.reg().BotOfHandler(p.Name); b != nil {
+		writeError(w, fmt.Errorf("işlov %q - Telegram boti %q ishlovçisi: u botga xabar kelganda özi işga tuşadi, qöl bilan işga tuşirilmaydi (botni sozlaş: Система -> Telegram)", p.Name, b.Name))
+		return
+	}
 	// Fayl parametri base64 bilan keladi (8 MB fayl ~ 10.7 MB matn).
 	r.Body = http.MaxBytesReader(w, r.Body, processorFileMax*4/3+1<<20)
 	body, err := decodeJSONFields(r)
@@ -565,6 +569,9 @@ func (s *Server) processorsJSON() []map[string]any {
 	out := make([]map[string]any, 0, len(s.reg().Processors))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Processors)) {
 		p := s.reg().Processors[n]
+		if s.reg().BotOfHandler(p.Name) != nil {
+			continue // Telegram boti ishlovçisi: menyuda emas, qöl bilan işga tuşirilmaydi (0.35.1)
+		}
 		pm := map[string]any{"name": p.Name, "synonyms": synJSON(p.Synonyms), "fields": fieldsJSON(p.Params), "background": p.Background}
 		if len(p.Result) > 0 {
 			pm["result"] = fieldsJSON(p.Result) // 2026-12-08: natija jadvali ustunlari

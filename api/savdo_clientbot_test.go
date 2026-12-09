@@ -32,9 +32,7 @@ func TestSQLite_SavdoClientBot(t *testing.T) {
 	kg := mk("Units", map[string]any{"title": "kg"})
 	item := mk("Items", map[string]any{"title": "Olma", "sku": "O-1", "unit": kg})
 	wh := mk("Warehouses", map[string]any{"title": "Asosiy ombor"})
-	if resp, b := doJSON(t, http.MethodPut, base+"/constants", map[string]any{"values": map[string]any{"main_warehouse": wh}, "version": 0}); resp.StatusCode != http.StatusOK {
-		t.Fatalf("constants: %v", b)
-	}
+	_ = wh // 0.35.1: asosiy ombor konstantasi qöyilmagan - omborlar bitta bo'lsa bot şuni oladi
 	if resp, b := doJSON(t, http.MethodPost, base+"/info-registers/Prices", map[string]any{"item": item, "price": "12000.00", "period": "2026-01-01T00:00:00Z"}); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("narx: %v", b)
 	}
@@ -73,7 +71,7 @@ func TestSQLite_SavdoClientBot(t *testing.T) {
 	fake.push("CLIENTS", tgCallback(601, "qb:"+item))
 	fake.waitSent(t, "601", "Буюртма қабул қилинди: 2 x 12000 сўм = 24000 сўм")
 	_, orders := doJSONArray(t, http.MethodGet, base+"/documents/CustomerOrder", nil)
-	if len(orders) != 1 || orders[0]["customer"] != cps[0]["id"] || orders[0]["posted"] == true {
+	if len(orders) != 1 || orders[0]["customer"] != cps[0]["id"] || orders[0]["posted"] == true || orders[0]["warehouse"] != wh {
 		t.Fatalf("buyurtma: %v", orders)
 	}
 	// Buyurtmalarim: holati va navbatdagi örni.
@@ -84,5 +82,20 @@ func TestSQLite_SavdoClientBot(t *testing.T) {
 	fake.waitSent(t, "602", "ЎЗ рақамингизни")
 	if _, links := doJSONArray(t, http.MethodGet, base+"/telegram/links?bot=clients", nil); len(links) != 1 {
 		t.Fatalf("bog'lanişlar: %v", links)
+	}
+}
+
+// 0.35.1: Telegram boti ishlovçisi menyuda yo'q (/metadata processors) va qöl bilan işga tuşirilmaydi.
+func TestSQLite_SavdoClientBot_NotRunnableByHand(t *testing.T) {
+	ts := testServerSQLiteSavdo(t)
+	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
+	for _, p := range meta["processors"].([]any) {
+		if p.(map[string]any)["name"] == "ClientBot" {
+			t.Fatal("bot ishlovçisi /metadata processors da")
+		}
+	}
+	resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/processors/ClientBot/run", map[string]any{})
+	if resp.StatusCode != http.StatusBadRequest || !strings.Contains(fmt.Sprint(b["error"]), "Telegram") {
+		t.Fatalf("qöl bilan işga tuşiriş: %d %v", resp.StatusCode, b)
 	}
 }

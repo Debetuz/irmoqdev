@@ -113,10 +113,17 @@ script_inline: |
     id := cb[3:]
     p := price_of(id)
     wh := constants.main_warehouse
+    if is_undefined(wh) || wh == "" {
+      // Asosiy ombor körsatilmagan: omborlar bitta bo'lsa - şu.
+      whs := query.run("SELECT w.id AS id FROM Catalog.Warehouses AS w WHERE w.deleted = FALSE LIMIT 2", {})
+      if len(whs) == 1 { wh = whs[0].id }
+    }
     if is_undefined(q) || is_undefined(p) {
       reply(tr("Этот товар сейчас нельзя заказать.", "Бу маҳсулотни ҳозир буюртма қилиб бўлмайди."))
     } else if is_undefined(wh) || wh == "" {
-      reply(tr("Магазин ещё не настроен (основной склад). Свяжитесь с нами.", "Дўкон ҳали созланмаган (асосий омбор). Биз билан боғланинг."))
+      notify("*", "Telegram: заказ не принят - укажите основной склад: Система -> Константы -> Основной склад")
+      reply(tr("Не удалось принять заказ: магазин ещё настраивается. Мы уже сообщили менеджеру, попробуйте чуть позже.",
+        "Буюртмани қабул қилиб бўлмади: дўкон ҳали созланмоқда. Менежерга хабар бердик, бироздан кейин уриниб кўринг."))
     } else {
       qty := decimal(q)
       amount := (qty * p).round(2)

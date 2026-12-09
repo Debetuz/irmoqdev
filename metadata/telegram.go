@@ -138,6 +138,17 @@ func (r *SchemaRegistry) TelegramBot(name string) *TelegramBotDef {
 	return nil
 }
 
+// BotOfHandler — shu işlov qaysi Telegram botining ishlovçisi (handler: Processor.X); yo'q bo'lsa nil. Bunday işlov
+// menyuda körsatilmaydi va qöl bilan işga tuşirilmaydi: `message` faqat bot xabari kelganda bor (0.35.1).
+func (r *SchemaRegistry) BotOfHandler(processor string) *TelegramBotDef {
+	for i, b := range r.TelegramBots() {
+		if b.HandlerProcessor != "" && strings.EqualFold(b.HandlerProcessor, processor) {
+			return &r.App.TelegramBots[i]
+		}
+	}
+	return nil
+}
+
 // TelegramBots — e'lon qilingan barcha botlar.
 func (r *SchemaRegistry) TelegramBots() []TelegramBotDef {
 	if r == nil || r.App == nil {
