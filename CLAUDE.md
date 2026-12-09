@@ -4965,3 +4965,19 @@ bo'lsa va Go bor bo'lsa - manbadan `-trimpath -ldflags "-s -w"` (gcc bo'lsa irmo
 AGENTS.md/CLAUDE.md/README boşida körsatma. `irmoq check` (cmd/irmoq/check.go). `.github/workflows/release.yml` - teg
 yuborilganda reliz (imzo - IRMOQ_SIGN_KEY_B64 siri). Menyu standarti `popover` (metadata/appui.go).
 Hali yo'q: Linux/macOS'da yiğiş (irmoq.exe faqat Windows), shablonlar tanlovi (hozir savdo; bulut_v10 ham işlaydi).
+
+## Telegram botida mijoz özi bog'lanadi (register: contact), Savdo mijoz boti, irmoq langref (2026-12-09, 0.34 tayyorlanmoqda)
+
+Sabab: opencode (Haiku) HisobSofLuqma dasturida botni qila olmadi - bot tavsifi faqat Go izohida va AGENTS.md 50-qoidada
+edi, BUILD_APP.md da yo'q; skript API faqat MCP orqali; boşqaruvsiz mijoz özi bog'lana olmasdi. Ibrohim A+B+C+D ni tanladi
+(faqat Telegram) va BotFather/token qadamlarini dasturda va SI javobida körsatişni söradi.
+- metadata/telegram.go `Register` ("contact", faqat Catalog link + Processor handler); api/telegram.go: tgContact (message.contact),
+  `own` = contact.user_id == from.id; register botida bog'lanmagan /start -> handler (event "start"); BotMessage.CanLink/LinkTo,
+  `telegram.link_chat(id)` (businesslogic/telegram.go, faqat CanLink), işlovdan keyin tgLinkSelf; reply `contact_button`
+  (request_contact klaviatura) / `remove_keyboard` (tgPayloadMarkup). Testlar: businesslogic/telegram_contact_test.go,
+  api/telegram_contact_test.go, api/savdo_clientbot_test.go.
+- UI "Система -> Telegram": tg.howto (BotFather qadamlari, placeholder'lar bilan - uz-Cyrl'da lotin harfi taqiqlangan).
+- businesslogic.LangRefText (MCP va `irmoq langref` umumiy), `irmoq.cmd` (scripts/irmoq.ps1).
+- Savdo 1.4.0 (min_platform 0.34): telegram_bots clients + processors/client_bot.yaml; narx string(decimal) - "12000" (nolsiz).
+Dastur öçiq bo'lsa: Telegram yangilanişlarni 24 soat saqlaydi, offset bazada (telegram_offset/) - qayta yoqilganda işlanadi;
+24 soatdan eskisi yo'qoladi. Doim javob beriş uçun - doim yoqiq kompyuter yoki server + `service install`.

@@ -15,6 +15,9 @@ import (
 //	  - name: clients                   # mijozlar: chat ma'lumotnoma elementiga (kontakt) bog'lanadi
 //	    link: Catalog.ClientContacts
 //	    handler: Processor.ClientBot    # xabarni konfiguratsiya skripti qayta ishlaydi (message, reply)
+//	    register: contact               # 0.34: mijoz özi bog'lanadi - "telefonni yuboriş" tugmasi (reply contact_button),
+//	                                    # Telegram yuborgan ÖZ raqami (message.contact.own) bilan skript elementni topadi yoki
+//	                                    # yaratadi va telegram.link_chat(id) çaqiradi; /start ham skriptga keladi
 //
 // Sxema faqat botning NOMINI va vazifasini e'lon qiladi; token administrator sozlamasida (bazada). Chatni
 // bog'lash - bir martalik kod (`/start <kod>`), kodni IRMOQ beradi (foydalanuvchi o'zi uchun yoki skript
@@ -33,6 +36,9 @@ type TelegramBotDef struct {
 	// HandlerProcessor — Handler "Processor.X" bo'lsa ishlov nomi.
 	HandlerProcessor string
 	Notify           bool
+	// Register — "contact" (0.34): bog'lanmagan mijoz telefon raqami orqali özi bog'lanadi (link: Catalog.X va
+	// handler: Processor.X bilan); "" - faqat bir martalik kod.
+	Register string
 }
 
 type rawTelegramBot struct {
@@ -41,6 +47,7 @@ type rawTelegramBot struct {
 	Link     string            `yaml:"link"`
 	Handler  string            `yaml:"handler"`
 	Notify   bool              `yaml:"notify"`
+	Register string            `yaml:"register"`
 }
 
 func parseTelegramBots(el errorList, raw []rawTelegramBot) []TelegramBotDef {
@@ -59,7 +66,7 @@ func parseTelegramBots(el errorList, raw []rawTelegramBot) []TelegramBotDef {
 		}
 		seen[strings.ToLower(name)] = true
 		b := TelegramBotDef{Name: name, Synonyms: parseSynonyms(el, path+".synonyms", "App", r.Synonyms), Link: strings.TrimSpace(r.Link),
-			Handler: strings.TrimSpace(r.Handler), Notify: r.Notify}
+			Handler: strings.TrimSpace(r.Handler), Notify: r.Notify, Register: strings.TrimSpace(r.Register)}
 		switch {
 		case b.Link == "users":
 		case strings.HasPrefix(b.Link, "Catalog."):
@@ -78,6 +85,13 @@ func parseTelegramBots(el errorList, raw []rawTelegramBot) []TelegramBotDef {
 			b.HandlerProcessor = strings.TrimPrefix(b.Handler, "Processor.")
 		default:
 			el.addf(path+".handler", "App: telegram_bots.%s: handler %q - assistant yoki Processor.<Nom>", name, r.Handler)
+		}
+		switch {
+		case b.Register == "":
+		case b.Register != "contact":
+			el.addf(path+".register", "App: telegram_bots.%s: register %q - faqat contact", name, r.Register)
+		case b.LinkCatalog == "" || b.HandlerProcessor == "":
+			el.addf(path+".register", "App: telegram_bots.%s: register: contact faqat link: Catalog.<Nom> va handler: Processor.<Nom> bilan", name)
 		}
 		if b.Notify && b.Link != "users" {
 			el.addf(path+".notify", "App: telegram_bots.%s: notify faqat link: users bilan", name)

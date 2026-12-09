@@ -34,7 +34,7 @@ func (s *Server) handleTGBots(w http.ResponseWriter, r *http.Request) {
 		st.mu.Lock()
 		_, polling := st.loops[strings.ToLower(b.Name)]
 		st.mu.Unlock()
-		out = append(out, map[string]any{"name": b.Name, "synonyms": synJSON(b.Synonyms), "link": b.Link, "handler": b.Handler, "notify": b.Notify,
+		out = append(out, map[string]any{"name": b.Name, "synonyms": synJSON(b.Synonyms), "link": b.Link, "handler": b.Handler, "notify": b.Notify, "register": b.Register,
 			"configured": cfg.Token != "", "disabled": cfg.Disabled, "username": cfg.Username, "polling": polling})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"bots": out})

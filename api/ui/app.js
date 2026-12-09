@@ -7505,9 +7505,16 @@ async function telegramView() {
         h("thead", null, h("tr", null, ...["col_chat", "col_target", "col_linked", "col_state", ""].map((k) => h("th", null, k ? t("tg." + k) : "")))),
         h("tbody", null, ...rows))) : h("p", { class: "muted" }, t("tg.no_links")));
   });
+  // 0.34: BotFather orqali bot oçiş va tokenni şu yerga qöyiş - qadamlar (bot sozlanmagan bo'lsa oçiq).
+  const uname = ((st.bots || []).find((b) => b.username) || {}).username;
+  const steps = t("tg.howto", { bf: "@BotFather", cmd: "/newbot", botsfx: "bot", ex: "my_shop_bot", tok: "123456789:AAE...",
+    link: uname ? "t.me/" + uname : "t.me/<username>" }).split(" | ");
+  const howto = h("details", { class: "card tg-howto", open: (st.bots || []).some((b) => !b.configured) || undefined },
+    h("summary", null, h("b", null, t("tg.howto_title"))), h("ol", null, ...steps.map((x) => h("li", null, x))));
   return h("div", null,
     pageHead(t("nav.telegram"), t("const.kicker")),
     h("div", { class: "alert info" }, t("tg.intro")),
+    howto,
     ...cards,
     (st.bots || []).length ? await broadcastsCard(st.bots) : null,
     (st.bots || []).some((b) => b.link === "users") ? myTelegramCard() : null);

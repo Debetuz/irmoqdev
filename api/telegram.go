@@ -283,6 +283,9 @@ type tgPayload struct {
 	File    *tgFile                          `json:"file,omitempty"`
 	Ad      bool                             `json:"ad,omitempty"`     // ommaviy reklama: /stop qilganga yuborilmaydi
 	Shared  string                           `json:"shared,omitempty"` // ommaviy yuboriş fayli (telegram_bcfile/<id>)
+	// 0.34: "telefonni yuboriş" klaviaturasi va uni yopiş (reply {contact_button | remove_keyboard}).
+	ContactButton  string `json:"contact_button,omitempty"`
+	RemoveKeyboard bool   `json:"remove_keyboard,omitempty"`
 }
 
 type tgFile struct {
@@ -326,7 +329,7 @@ func (s *Server) tgOutbox(ctx context.Context, sends []businesslogic.TelegramSen
 			}
 		}
 		for _, chat := range chats {
-			p := tgPayload{Chat: chat, Text: m.Text, Buttons: m.Buttons}
+			p := tgPayload{Chat: chat, Text: m.Text, Buttons: m.Buttons, ContactButton: m.ContactButton, RemoveKeyboard: m.RemoveKeyboard}
 			if m.File != nil {
 				if len(m.File.Data) > tgFileMax {
 					return nil, nil, fmt.Errorf("telegram.send: fayl %d MB dan katta", tgFileMax>>20)
@@ -427,7 +430,7 @@ func (s *Server) tgSend(ctx context.Context, m storage.OutboxMessage) storage.Ou
 			if p.Text != "" {
 				body["caption"] = p.Text
 			}
-			if mk := tgMarkup(p.Buttons); mk != nil {
+			if mk := tgPayloadMarkup(p); mk != nil {
 				body["reply_markup"] = mk
 			}
 			res, err = s.tgCall(ctx, cfg.Token, "sendDocument", body)
@@ -452,7 +455,7 @@ func (s *Server) tgSend(ctx context.Context, m storage.OutboxMessage) storage.Ou
 	} else {
 		s.tgPace(bot)
 		body := map[string]any{"chat_id": p.Chat, "text": p.Text}
-		if mk := tgMarkup(p.Buttons); mk != nil {
+		if mk := tgPayloadMarkup(p); mk != nil {
 			body["reply_markup"] = mk
 		}
 		res, err = s.tgCall(ctx, cfg.Token, "sendMessage", body)
@@ -476,6 +479,19 @@ func (s *Server) tgSend(ctx context.Context, m storage.OutboxMessage) storage.Ou
 	default:
 		return failed("Telegram: "+res.Description, res.Code, "")
 	}
+}
+
+// tgPayloadMarkup — xabar klaviaturasi: inline tugmalar, "telefonni yuboriş" (faqat egasining öz raqami - request_contact)
+// yoki klaviaturani yopiş.
+func tgPayloadMarkup(p tgPayload) map[string]any {
+	switch {
+	case p.ContactButton != "":
+		return map[string]any{"keyboard": [][]map[string]any{{{"text": p.ContactButton, "request_contact": true}}},
+			"resize_keyboard": true, "one_time_keyboard": true}
+	case p.RemoveKeyboard:
+		return map[string]any{"remove_keyboard": true}
+	}
+	return tgMarkup(p.Buttons)
 }
 
 func tgMarkup(rows [][]businesslogic.TelegramButton) map[string]any {
@@ -563,7 +579,7 @@ func (s *Server) tgUpload(ctx context.Context, token string, p tgPayload, data [
 	if p.Text != "" {
 		_ = w.WriteField("caption", p.Text)
 	}
-	if mk := tgMarkup(p.Buttons); mk != nil {
+	if mk := tgPayloadMarkup(p); mk != nil {
 		b, _ := json.Marshal(mk)
 		_ = w.WriteField("reply_markup", string(b))
 	}
@@ -732,6 +748,16 @@ type tgMessage struct {
 	Audio    *tgFileRef  `json:"audio"`
 	Document *tgFileRef  `json:"document"`
 	Photo    []tgFileRef `json:"photo"`
+	Contact  *tgContact  `json:"contact"`
+}
+
+// tgContact — foydalanuvçi "telefonni yuboriş" tugmasi bilan (yoki boşqa kontaktni ulaşib) yuborgan kontakt.
+// UserID == From.ID bo'lsa - bu yuboruvçining ÖZ raqami (Telegram tasdiqlagan); aks holda istalgan raqam bo'liši mumkin.
+type tgContact struct {
+	PhoneNumber string `json:"phone_number"`
+	FirstName   string `json:"first_name"`
+	LastName    string `json:"last_name"`
+	UserID      int64  `json:"user_id"`
 }
 
 type tgUpdate struct {
@@ -827,6 +853,10 @@ func (s *Server) tgHandle(ctx context.Context, bot, token string, u tgUpdate) {
 			s.tgLinkByCode(ctx, def, chat, m.From, arg)
 			return
 		}
+		if link == nil && def.Register == "contact" { // 0.34: mijoz özi bog'lanadi - /start skriptga
+			s.tgRunHandler(ctx, def, chat, nil, m.From, map[string]any{"text": "/start", "event": "start"})
+			return
+		}
 		if link == nil {
 			s.tgReply(ctx, bot, chat, s.tgT("tg.welcome_unlinked"), nil)
 			return
@@ -846,6 +876,10 @@ func (s *Server) tgHandle(ctx context.Context, bot, token string, u tgUpdate) {
 		return
 	}
 	fields := map[string]any{"text": text}
+	if c := m.Contact; c != nil {
+		fields["contact"] = map[string]any{"phone": tgPhone(c.PhoneNumber), "first_name": c.FirstName, "last_name": c.LastName,
+			"own": c.UserID != 0 && c.UserID == m.From.ID}
+	}
 	// Ovoz va fayllar.
 	var file *tgFileRef
 	kind := ""
@@ -1097,11 +1131,49 @@ func (s *Server) tgRunHandler(ctx context.Context, def *metadata.TelegramBotDef,
 			fields[k] = ""
 		}
 	}
-	bctx := context.WithValue(storage.WithAuditUser(ctx, "telegram:"+def.Name), botMsgKey{}, &businesslogic.BotMessage{Bot: def.Name, ChatID: chat, Fields: fields})
+	bm := &businesslogic.BotMessage{Bot: def.Name, ChatID: chat, Fields: fields}
+	if c, ok := fields["contact"].(map[string]any); ok && def.Register == "contact" && c["own"] == true {
+		bm.CanLink = true
+	}
+	bctx := context.WithValue(storage.WithAuditUser(ctx, "telegram:"+def.Name), botMsgKey{}, bm)
 	if _, err := s.runProcessor(bctx, p, map[string]any{}, nil); err != nil {
 		slog.Warn("telegram handler", "bot", def.Name, "processor", p.Name, "err", err)
 		s.tgReply(ctx, def.Name, chat, s.tgT("tg.handler_error"), nil)
+		return
 	}
+	if bm.LinkTo != "" { // 0.34: register: contact - skript telegram.link_chat(id) bilan tanlagan element (ishlov yozilgandan keyin)
+		s.tgLinkSelf(ctx, def, chat, from, bm.LinkTo)
+	}
+}
+
+// tgLinkSelf — mijoz öz telefoni bilan bog'landi (register: contact): element mavjud bo'lsa chat unga bog'lanadi.
+func (s *Server) tgLinkSelf(ctx context.Context, def *metadata.TelegramBotDef, chat string, from tgUser, id string) {
+	recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.CatalogTable(def.LinkCatalog), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}, Limit: 1})
+	if err != nil || len(recs) == 0 {
+		slog.Warn("telegram self-link: element topilmadi", "bot", def.Name, "id", id, "err", err)
+		return
+	}
+	name := strings.TrimSpace(from.FirstName + " " + from.LastName)
+	l := &tgLink{Bot: def.Name, Chat: chat, Target: id, Name: name, Username: from.Username, LinkedAt: s.now()}
+	if err := s.tgLinkPut(ctx, l); err != nil {
+		slog.Warn("telegram self-link", "bot", def.Name, "err", err)
+		return
+	}
+	slog.Info("telegram linked (contact)", "bot", def.Name, "chat", chat, "target", id)
+}
+
+// tgPhone — telefon raqami "+" va raqamlar (Telegram ba'zan "+"siz yuboradi).
+func tgPhone(p string) string {
+	var b strings.Builder
+	for _, r := range p {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "+" + b.String()
 }
 
 // ---- notify -> Telegram ----

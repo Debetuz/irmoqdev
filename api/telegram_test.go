@@ -342,6 +342,8 @@ func TestLoad_TelegramBots(t *testing.T) {
 		"kind: app\ntelegram_bots: [{name: a, link: users, handler: Processor.P}]\n":       "parametrsiz",
 		"kind: app\ntelegram_bots: [{name: a, link: Catalog.X, handler: assistant}]\n":     "assistant faqat",
 		"kind: app\ntelegram_bots: [{name: a, link: users}, {name: A, link: users}]\n":     "takrorlanmoqda",
+		"kind: app\ntelegram_bots: [{name: a, link: users, register: contact}]\n":          "register: contact faqat",
+		"kind: app\ntelegram_bots: [{name: a, link: users, register: phone}]\n":            "faqat contact",
 	} {
 		if err := load(app); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v (%q kutilgan)", app, err, want)

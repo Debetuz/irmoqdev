@@ -1,0 +1,151 @@
+kind: processor
+name: ClientBot
+synonyms: {ru: "Telegram-бот для покупателей", uz-Cyrl: "Харидорлар учун Телеграм бот", uz-Latn: "Xaridorlar uçun Telegram bot", en: "Telegram bot for customers"}
+# Telegram boti ishlovçisi (app.yaml telegram_bots: clients, register: contact). Qöl bilan işga tuşirilmaydi:
+# har kelgan xabarda platforma çaqiradi (`message`, `reply`).
+#   - bog'lanmagan mijoz: mahsulotlar va narxlar (oçiq ma'lumot), "telefonni yuboriş" tugmasi;
+#   - telefon (faqat öz raqami): xaridor telefon böyiça topiladi yoki yaratiladi, chat unga bog'lanadi;
+#   - bog'langan mijoz: buyurtma beriş (mahsulot -> miqdor), "Buyurtmalarim" (holati va navbatdagi örni).
+# Bog'lanmagan chatga mijoz ma'lumoti (buyurtmalar, qarz) ko'rsatilmaydi.
+script_inline: |
+  pricing := import("pricing")
+  ru := message.from.language == "ru"
+  tr := func(a, b) { if ru { return a }; return b }
+  linked := message.linked
+  customer := message.target
+
+  digits := func(s) {
+    out := ""
+    for c in s { if c >= '0' && c <= '9' { out += string(c) } }
+    return out
+  }
+  // Bir xil raqam: oxirgi 9 raqam teng (+998 90 123 45 67 va 901234567).
+  same_phone := func(a, b) {
+    da := digits(a)
+    db := digits(b)
+    if len(da) < 9 || len(db) < 9 { return da != "" && da == db }
+    return da[len(da)-9:] == db[len(db)-9:]
+  }
+  money := func(v) { return string(v) + tr(" сум", " сўм") }
+  state_name := func(s) {
+    if s == "closed" { return tr("выполнен", "етказилди") }
+    if s == "in_progress" { return tr("собирается", "йиғилмоқда") }
+    return tr("в очереди", "навбатда")
+  }
+  menu := func() {
+    b := [[tr("Товары и цены", "Маҳсулотлар ва нархлар"), "products"]]
+    if linked {
+      b = append(b, [tr("Сделать заказ", "Буюртма бериш"), "order"], [tr("Мои заказы", "Буюртмаларим"), "my"])
+    }
+    reply({text: tr("Выберите:", "Танланг:"), buttons: b})
+  }
+  ask_phone := func() {
+    reply({text: tr("Чтобы заказывать и следить за заказами, отправьте свой номер телефона кнопкой ниже.",
+      "Буюртма бериш ва буюртмаларни кузатиш учун пастдаги тугма билан телефон рақамингизни юборинг."),
+      contact_button: tr("Отправить номер телефона", "Телефон рақамни юбориш")})
+  }
+  items := func() {
+    return query.run("SELECT i.id AS id, i.title AS title, i.unit.title AS unit FROM Catalog.Items AS i WHERE i.deleted = FALSE ORDER BY i.title LIMIT 40", {})
+  }
+  price_of := func(id) { return pricing.sale_price(query, constants, decimal, id) }
+  qty_codes := {a: "1", b: "2", c: "3", d: "5", e: "10"}
+
+  cb := message.callback
+  c := message.contact
+  if !linked && c != undefined && !c.own {
+    reply(tr("Отправьте, пожалуйста, СВОЙ номер кнопкой «Отправить номер телефона».", "Илтимос, «Телефон рақамни юбориш» тугмаси билан ЎЗ рақамингизни юборинг."))
+  } else if !linked && c != undefined {
+    found := ""
+    for r in query.run("SELECT x.id AS id, x.phone AS phone FROM Catalog.Counterparties AS x WHERE x.deleted = FALSE AND x.phone <> ''", {}) {
+      if found == "" && same_phone(r.phone, c.phone) { found = r.id }
+    }
+    if found == "" {
+      name := c.first_name
+      if c.last_name != "" { name = name + " " + c.last_name }
+      if name == "" { name = c.phone }
+      found = catalogs.Counterparties.add({title: name, phone: c.phone})
+      notify("*", "Telegram: " + tr("новый покупатель ", "янги харидор ") + name + " " + c.phone)
+    }
+    telegram.link_chat(found)
+    linked = true
+    customer = found
+    reply({text: tr("Спасибо! Вы зарегистрированы.", "Раҳмат! Рўйхатдан ўтдингиз."), remove_keyboard: true})
+    menu()
+  } else if cb == "products" {
+    lines := []
+    for it in items() {
+      p := price_of(it.id)
+      line := "- " + it.title
+      if !is_undefined(p) {
+        line = line + ": " + money(p)
+        if it.unit != undefined && it.unit != "" { line = line + " / " + it.unit }
+      }
+      lines = append(lines, line)
+    }
+    if len(lines) == 0 {
+      reply(tr("Товаров пока нет.", "Ҳозирча маҳсулот йўқ."))
+    } else {
+      out := tr("Товары и цены:", "Маҳсулотлар ва нархлар:")
+      for l in lines { out = out + "\n" + l }
+      reply(out)
+    }
+    if !linked { ask_phone() } else { menu() }
+  } else if !linked {
+    reply(tr("Здравствуйте! Здесь можно посмотреть товары и цены, сделать заказ и узнать, где ваш заказ.",
+      "Ассалому алайкум! Бу ерда маҳсулот ва нархларни кўриш, буюртма бериш ва буюртмангиз қаерда эканини билиш мумкин."))
+    ask_phone()
+    menu()
+  } else if cb == "order" {
+    b := []
+    for it in items() {
+      if !is_undefined(price_of(it.id)) { b = append(b, [it.title, "o:" + it.id]) }
+    }
+    if len(b) == 0 { reply(tr("Сейчас нет товаров с ценой.", "Ҳозир нархи бор маҳсулот йўқ.")) } else {
+      reply({text: tr("Выберите товар:", "Маҳсулотни танланг:"), buttons: b})
+    }
+  } else if len(cb) > 2 && cb[0:2] == "o:" {
+    id := cb[2:]
+    b := []
+    for k in ["a", "b", "c", "d", "e"] { b = append(b, [qty_codes[k], "q" + k + ":" + id]) }
+    reply({text: tr("Сколько?", "Нечта?"), buttons: [b]})
+  } else if len(cb) > 3 && cb[0:1] == "q" && cb[2:3] == ":" {
+    q := qty_codes[cb[1:2]]
+    id := cb[3:]
+    p := price_of(id)
+    wh := constants.main_warehouse
+    if is_undefined(q) || is_undefined(p) {
+      reply(tr("Этот товар сейчас нельзя заказать.", "Бу маҳсулотни ҳозир буюртма қилиб бўлмайди."))
+    } else if is_undefined(wh) || wh == "" {
+      reply(tr("Магазин ещё не настроен (основной склад). Свяжитесь с нами.", "Дўкон ҳали созланмаган (асосий омбор). Биз билан боғланинг."))
+    } else {
+      qty := decimal(q)
+      amount := (qty * p).round(2)
+      documents.CustomerOrder.add({header: {customer: customer, warehouse: wh, comment: "Telegram"},
+        sections: {rows: [{item: id, quantity: string(qty), price: string(p), amount: string(amount), vat_amount: "0", reserve: "0"}]}})
+      notify("*", "Telegram: " + tr("новый заказ на ", "янги буюртма ") + money(amount))
+      reply(tr("Заказ принят: ", "Буюртма қабул қилинди: ") + q + " x " + money(p) + " = " + money(amount) + ". " +
+        tr("Мы сообщим, когда он будет готов.", "Тайёр бўлганда хабар берамиз."))
+      menu()
+    }
+  } else if cb == "my" {
+    orders := query.run("SELECT o.id AS id, o.number AS number, o.date AS date, o.state AS state FROM Document.CustomerOrder AS o WHERE o.customer = &C AND o.deleted = FALSE ORDER BY o.date DESC LIMIT 10", {C: customer})
+    if len(orders) == 0 {
+      reply(tr("У вас пока нет заказов.", "Сизда ҳозирча буюртма йўқ."))
+    } else {
+      out := tr("Ваши заказы:", "Буюртмаларингиз:")
+      for o in orders {
+        sum := query.run("SELECT SUM(r.amount) AS s FROM Document.CustomerOrder.rows AS r WHERE r.doc_id = &D", {D: o.id})
+        line := "\n" + o.number + " (" + o.date[0:10] + "): " + state_name(o.state)
+        if len(sum) > 0 && sum[0].s != undefined { line = line + ", " + money(sum[0].s) }
+        if o.state != "closed" {
+          before := query.run("SELECT COUNT(*) AS n FROM Document.CustomerOrder AS x WHERE x.deleted = FALSE AND x.state <> 'closed' AND x.date < &D", {D: o.date})
+          line = line + ", " + tr("место в очереди: ", "навбатдаги ўрни: ") + string(before[0].n + 1)
+        }
+        out = out + line
+      }
+      reply(out)
+    }
+    menu()
+  } else {
+    menu()
+  }

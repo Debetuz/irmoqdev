@@ -636,6 +636,14 @@ suite without `-race` there and say so in your report.
     chat see data. Broadcasts (0.30) use the same queue: one message per
     chat, paced per bot, `kind: ad` never reaches opted-out chats, a broadcast
     file is uploaded once and then reused by file_id.
+    Self-registration (0.34, `register: contact`, catalog bots only): an
+    unlinked chat's `/start` and messages reach the handler with
+    `message.linked == false` - the script shows only public data. The
+    "send phone" keyboard (`reply({contact_button})`) returns
+    `message.contact`; `own` is true only when Telegram says the number is
+    the sender's own, and only then may the script call
+    `telegram.link_chat(id)` (refused otherwise, linked after the processor
+    commits). Never link by a number the user typed.
 
 51. **A chart is a specification, not SQL (2026-12-08, BI-0, docs/bi.md).**
     Dashboards read data through datasets (`kind: dataset`): a read-only

@@ -1466,6 +1466,8 @@
   "ai.url_hint_gemini": "Empty - Google's default address. Key - from Google AI Studio. Model - a Gemini model name from its documentation.",
   "nav.telegram": "Telegram",
   "tg.intro": "Telegram bots declared in the configuration. Get a token from @BotFather and save it here (it never reaches the configuration or scripts). Messages are received without a public IP or HTTPS (long polling).",
+  "tg.howto_title": "How to connect a bot",
+  "tg.howto": "Open {bf} in Telegram and send the command {cmd}. | Enter the bot name (for example «My shop») and a username ending in {botsfx} (for example {ex}). | {bf} replies with a token like {tok} - copy it. | Paste the token into «Bot token» below and press «Save»: the status becomes «running». | Send customers the link {link}.",
   "tg.token": "Bot token",
   "tg.token_saved": "saved",
   "tg.token_hint": "Not shown after saving; an empty field keeps the saved one.",

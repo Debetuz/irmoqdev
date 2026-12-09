@@ -15,6 +15,9 @@ developers of the platform itself, not for building a program on it.
    go back to rule 1.
 5. After every change run `build-app.cmd <Name>` and fix every reported error until it prints `READY`.
 
+You may read: `docs/*.md`, the template files in `configs/`, `cmd/irmoqdemo/schema/AGENTS.md`, and the script API
+reference `irmoq.cmd langref processor`. Everything a program needs is there.
+
 These commands are Windows commands (cmd or PowerShell). If you work in Linux or macOS, prepare the
 configuration and tell the user to run `build-app.cmd <Name>` on Windows.
 
@@ -49,6 +52,7 @@ If it prints `READY: ...Hisob.exe (50 MB)`, the program is done and working.
 | management reports: profit, margin, cash flow, VAT | `reports/` (profit by item/customer, cash flow by item, ...), home dashboard |
 | sidebar menu by sections | `subsystems/*.yaml` (Sales, Purchases, Cash and bank, Warehouse, Reports, Settings) |
 | users and roles | `roles/` |
+| Telegram bot for customers: products, prices, orders, "where is my order" | `app.yaml` `telegram_bots`, `processors/client_bot.yaml` (section "Telegram bot" below) |
 
 So for a typical request **step 1 is enough**. Change things only if the user asked for something the template
 does not have.
@@ -90,6 +94,46 @@ Tell the user:
 - the first user they create becomes the administrator; the configuration can later be changed inside the
   program: **Система -> Конфигуратор**;
 - backups are made automatically (`backups\` next to the database).
+
+## Telegram bot (if the user asked for one)
+
+The `savdo` template already has a **customer bot**: products and prices, ordering (item -> quantity -> a customer
+order is created for the manager), "My orders" (state and place in the queue). A customer registers alone by sending
+their phone number; the number is matched to a counterparty or a new one is created. Look at it before writing
+anything: `app.yaml` (`telegram_bots`) and `processors/client_bot.yaml`.
+
+```yaml
+# app.yaml
+telegram_bots:
+  - name: clients
+    link: Catalog.Counterparties        # a chat is linked to an element of this catalog
+    handler: Processor.ClientBot        # every message runs this processor (no params)
+    register: contact                   # customers link themselves by sending their own phone
+```
+
+Script API of the handler (`message`, `reply`, `telegram.link_chat`, buttons): run `irmoq.cmd langref processor`
+The main points:
+
+- `message.linked` is false for an unknown chat: show only public data (products, prices), never orders or debts;
+- `reply({text, buttons: [["Text", "data"]]})` - inline buttons, the pressed one comes back as `message.callback`
+  (data up to 64 bytes); `reply({text, contact_button: "Send phone"})` - the phone button;
+- `message.contact` = `{phone, first_name, last_name, own}`; only when `own` is true call
+  `telegram.link_chat(id)` with the found or created element id (`catalogs.X.add` returns the id);
+- `documents.X.add({header, sections})` creates a document (draft) from the bot; `notify("*", text)` tells the staff.
+
+Change the template's bot only where the request differs. Never call the Telegram API, never put a token in YAML.
+
+**Tell the user these steps after the build** (copy them into your final answer):
+
+1. In Telegram open **@BotFather**, send `/newbot`, enter the bot name and a username ending in `bot`.
+2. BotFather sends a token like `123456789:AAE...` - copy it.
+3. Start the program, log in as administrator, open **Система -> Telegram**, paste the token into "Токен бота" and
+   press "Сохранить" (the page shows the same steps). The status must become "работает".
+4. Give customers the link `t.me/<username>`.
+5. The bot answers only while the program is running. Messages sent while it is off are kept by Telegram for
+   24 hours and are processed when the program starts again; older ones are lost. For a bot that must always
+   answer, run the program on an always-on computer or a server as a Windows service
+   (`<Name>.exe service install`).
 
 ## When something goes wrong
 

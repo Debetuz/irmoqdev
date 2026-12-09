@@ -1466,6 +1466,8 @@
   "ai.url_hint_gemini": "Böş - Google standart manzili. Kalit - Google AI Studio sahifasidan. Model - Gemini hujjatidagi model nomi.",
   "nav.telegram": "Telegram",
   "tg.intro": "Konfigurasiyada eʼlon qilingan Telegram botlari. Tokenni @BotFather dan olib şu yerda saqlang (konfigurasiya va skriptlarga tuşmaydi). Xabarlar oq IP va HTTPS siz qabul qilinadi (long polling).",
+  "tg.howto_title": "Botni qanday ulaş",
+  "tg.howto": "Telegramʼda {bf} ni oçing va {cmd} buyruğini yuboring. | Bot nomini (masalan «Dökonim») va oxiri {botsfx} bilan tugaydigan foydalanuvçi nomini (masalan {ex}) kiriting. | {bf} {tok} körinişidagi token yuboradi - uni nusxalang. | Tokenni pastdagi «Bot tokeni» maydoniga qöyib, «Saqlaş» ni bosing: holat «işlayapti» böladi. | Mijozlarga {link} havolasini yuboring.",
   "tg.token": "Bot tokeni",
   "tg.token_saved": "saqlangan",
   "tg.token_hint": "Saqlangandan keyin körsatilmaydi; böş maydon saqlanganini qoldiradi.",

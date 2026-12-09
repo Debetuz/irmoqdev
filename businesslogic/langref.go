@@ -1,5 +1,10 @@
 package businesslogic
 
+import (
+	"fmt"
+	"strings"
+)
+
 // Tengo skriptlari uchun yagona til ma'lumotnomasi (B52, 2026-12-01; OneBase "Синтакс-помощник DSL",
 // `internal/dsl/langref` namunasi). Konfiguratorda avtoto'ldirish, hover va yordam shu ro'yxatdan quriladi.
 // To'liqlik testi (langref_test.go) skriptga kodda qo'shiladigan har global shu yerda tavsiflanganini tekshiradi:
@@ -146,7 +151,7 @@ var LangRef = []LangItem{
 		Doc: doc("Внешний HTTP-клиент (только для обработчиков; разрешённые домены в app.yaml http_allowed_domains).", "Ташқи HTTP мижоз (фақат ишловларда; рухсат этилган доменлар app.yaml http_allowed_domains да).")},
 	{Name: "call", Kind: "method", Owner: "http", Signature: "http.call(\"имя\", \"POST\", \"/путь\"[, body[, headers]])",
 		Doc: doc("Запрос к именованному сервису (app.yaml http_endpoints): адрес и ключи - в Система -> Внешние сервисы, в скрипт не попадают. Ответ {status, body, json}.", "Номли хизматга сўров (app.yaml http_endpoints): манзил ва калитлар - Система -> Внешние сервисы да, скриптга тушмайди. Жавоб {status, body, json}.")},
-	{Name: "telegram", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "telegram.send(бот, кому, текст | {text, buttons, file}) / telegram.link_code(бот, элемент)",
+	{Name: "telegram", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "telegram.send(бот, кому, текст | {text, buttons, file}) / telegram.link_code(бот, элемент) / telegram.link_chat(элемент)",
 		Doc: doc("Telegram (app.yaml telegram_bots): сообщения уходят после успешного завершения обработки через очередь с повторами; кому - id элемента справочника (link: Catalog.X), имя пользователя (link: users) или \"chat:<id>\".", "Telegram (app.yaml telegram_bots): хабарлар ишлов муваффақиятли тугагач навбат орқали қайта уриниш билан кетади; кимга - маълумотнома элементи id'си (link: Catalog.X), фойдаланувчи номи (link: users) ёки \"chat:<id>\".")},
 	{Name: "send", Kind: "method", Owner: "telegram", Signature: "telegram.send(\"clients\", id, {text, buttons: [[\"Текст\", \"данные\"]], file})",
 		Doc: doc("Отправить сообщение во все привязанные чаты получателя (заблокировавшие бота пропускаются).", "Қабул қилувчининг барча боғланган чатларига хабар юбориш (ботни блоклаганлар ўтказиб юборилади).")},
@@ -154,10 +159,12 @@ var LangRef = []LangItem{
 		Doc: doc("Массовая рассылка после успешного завершения обработки: по очереди, ~25 сообщений в секунду; ad не уходит отписавшимся (/stop), заблокировавшие пропускаются, файл загружается один раз. Возвращает id; состояние - Система -> Telegram -> Рассылки.", "Оммавий юбориш ишлов муваффақиятли тугагач: навбат билан, секундига ~25 хабар; ad обунадан чиққанларга (/stop) бормайди, блоклаганлар ўтказиб юборилади, файл бир марта юкланади. id қайтаради; ҳолати - Система -> Telegram -> Рассылки.")},
 	{Name: "link_code", Kind: "method", Owner: "telegram", Signature: "telegram.link_code(\"clients\", id)",
 		Doc: doc("Одноразовая ссылка t.me/<бот>?start=<код>: по ней чат привязывается к элементу справочника.", "Бир марталик t.me/<бот>?start=<код> ҳавола: у орқали чат маълумотнома элементига боғланади.")},
-	{Name: "message", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "message.text / voice_text / callback / file / from / target / linked / chat_id",
-		Doc: doc("Только в обработчике бота (telegram_bots handler): входящее сообщение; голос уже переведён в текст (voice_text), если ИИ настроен.", "Фақат бот ишловчисида (telegram_bots handler): келган хабар; овоз СИ созланган бўлса матнга айлантирилган (voice_text).")},
-	{Name: "reply", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "reply(текст | {text, buttons, file})",
-		Doc: doc("Только в обработчике бота: ответ в тот же чат.", "Фақат бот ишловчисида: шу чатга жавоб.")},
+	{Name: "link_chat", Kind: "method", Owner: "telegram", Signature: "telegram.link_chat(id)",
+		Doc: doc("Только бот с register: contact и только когда в этом сообщении клиент прислал СВОЙ телефон (message.contact.own == true): привязать этот чат к элементу справочника (найденному по телефону или созданному catalogs.X.add). Привязка выполняется после успешного завершения обработки.", "Фақат register: contact боти ва фақат шу хабарда мижоз ЎЗ телефонини юборганда (message.contact.own == true): шу чатни маълумотнома элементига боғлаш (телефон бўйича топилган ёки catalogs.X.add билан яратилган). Боғлаш ишлов муваффақиятли тугагач бажарилади.")},
+	{Name: "message", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "message.text / voice_text / callback / file / from / target / linked / chat_id / event / contact",
+		Doc: doc("Только в обработчике бота (telegram_bots handler): входящее сообщение. linked - чат привязан (target - id элемента); не привязанному чату показывайте только открытые данные (товары, цены). event: \"start\" - /start непривязанного чата (register: contact), \"linked\" - только что привязан кодом. contact: {phone \"+998...\", first_name, last_name, own} - клиент нажал кнопку отправки телефона; own == true - это его собственный номер (подтверждён Telegram). callback - данные нажатой inline-кнопки. Голос переведён в текст (voice_text), если ИИ настроен.", "Фақат бот ишловчисида (telegram_bots handler): келган хабар. linked - чат боғланган (target - элемент id'си); боғланмаган чатга фақат очиқ маълумот (маҳсулот, нарх) кўрсатинг. event: \"start\" - боғланмаган чатнинг /start (register: contact), \"linked\" - код билан ҳозир боғланди. contact: {phone \"+998...\", first_name, last_name, own} - мижоз телефон юбориш тугмасини босди; own == true - бу ўз рақами (Telegram тасдиқлаган). callback - босилган inline тугма маълумоти. Овоз СИ созланган бўлса матнга айлантирилган (voice_text).")},
+	{Name: "reply", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "reply(текст | {text, buttons: [[\"Текст\", \"данные\"]], file, contact_button: \"Отправить телефон\", remove_keyboard: true})",
+		Doc: doc("Только в обработчике бота: ответ в тот же чат. buttons - inline-кнопки (данные возвращаются в message.callback, до 64 байт). contact_button - кнопка под полем ввода, отправляет телефон клиента (message.contact); remove_keyboard - убрать её. contact_button нельзя вместе с buttons.", "Фақат бот ишловчисида: шу чатга жавоб. buttons - inline тугмалар (маълумоти message.callback га қайтади, 64 байтгача). contact_button - ёзиш майдони остидаги тугма, мижоз телефонини юборади (message.contact); remove_keyboard - уни ёпиш. contact_button билан buttons бирга бўлмайди.")},
 	{Name: "dataset", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "dataset.put(\"Plan\", [{ustun: qiymat}, ...])",
 		Doc: doc("Набор данных с source: script (BI): после успешной обработки копия заменяется целиком; столбцы и типы проверяются по объявлению, деньги - decimal(...) или строка.", "source: script маълумотлар тўплами (BI): ишлов муваффақиятли тугагач нусха бутунлай алмашади; устунлар ва турлар эълон бўйича текширилади, пул - decimal(...) ёки матн.")},
 	{Name: "put", Kind: "method", Owner: "dataset", Signature: "dataset.put(имя, строки)",
@@ -217,3 +224,43 @@ var LangRef = []LangItem{
 
 // TengoKeywords - Tengo kalit so'zlari.
 var TengoKeywords = []string{"func", "if", "else", "for", "in", "return", "break", "continue", "import", "export", "true", "false", "undefined", "error", "var", "const"}
+
+// LangRefText — skript API ma'lumotnomasi oddiy matnda (0.34; `irmoq langref`, MCP langref). ctx bo'ş - hammasi.
+func LangRefText(ctx string) (string, error) {
+	want := strings.TrimSpace(ctx)
+	var b strings.Builder
+	n := 0
+	for _, it := range LangRef {
+		if want != "" && len(it.Contexts) > 0 {
+			ok := false
+			for _, c := range it.Contexts {
+				ok = ok || c == want
+			}
+			if !ok {
+				continue
+			}
+		}
+		sig := it.Signature
+		if sig == "" {
+			sig = it.Name
+		}
+		if it.Owner != "" && !strings.HasPrefix(sig, it.Owner) {
+			sig = it.Owner + "." + sig
+		}
+		fmt.Fprintf(&b, "%-8s %s", it.Kind, sig)
+		if d := it.Doc["ru"]; d != "" {
+			b.WriteString("  - " + d)
+		}
+		if want == "" && len(it.Contexts) > 0 {
+			b.WriteString("  [" + strings.Join(it.Contexts, ", ") + "]")
+		}
+		b.WriteString("\n")
+		n++
+	}
+	if n == 0 {
+		return "", fmt.Errorf("unknown context %q (%s)", want, strings.Join(allCtx, ", "))
+	}
+	b.WriteString("keywords: " + strings.Join(TengoKeywords, " ") + "\n")
+	b.WriteString("Notes: comments are // only; decimal arithmetic needs decimal(...) on the left operand; negate with .neg(); reject(msg) stops the script.\n")
+	return b.String(), nil
+}

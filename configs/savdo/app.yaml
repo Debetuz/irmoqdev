@@ -3,14 +3,14 @@ synonyms: {ru: "Савдо - управление торговлей", uz-Cyrl: 
 home_dashboard: Home
 # "Dastur haqida" oynasi (B44): ishlab chiquvchi, reliz raqami, nashr.
 vendor: FINSOFT XK
-version: "1.3.0"
+version: "1.4.0"
 copyright: "© FINSOFT XK, 2026"
 support: "FINSOFT XK, тел. +998 97 747 41 52"
 # 1C:Бухгалтерия bilan ulanish (IRMOQ 0.18): manzil va login "Система -> Подключение к 1С" sahifasida.
 onec_sources:
   - name: buh
     synonyms: {ru: "1С:Бухгалтерия", uz-Cyrl: "1С:Бухгалтерия", uz-Latn: "1C:Buxgalteriya", en: "1C:Accounting"}
-min_platform: "0.26"   # B51b: shu IRMOQ versiyasidan eskirog'ida ochilmaydi (aniq xabar bilan)
+min_platform: "0.34"   # B51b: shu IRMOQ versiyasidan eskirog'ida ochilmaydi (aniq xabar bilan)
 edition: {ru: "Стандарт", uz-Cyrl: "Стандарт", uz-Latn: "Standart", en: "Standard"}
 # Logotip va dastur belgisi (FINSOFT brendbuki: 00 FINSOFT_logo/README.txt; ranglarni o'zgartirmang).
 logo: assets/finsoft-logo.svg
@@ -25,3 +25,12 @@ backup:
 # Kanal manzili (url) yetkazuvchi serveri tayyor bo'lganda qo'shiladi; hozircha "Обновление программы" sahifasida fayl bilan.
 update:
   product: savdo
+# Xaridorlar uçun Telegram bot (Savdo 1.4, IRMOQ 0.34): mahsulot va narxlar, buyurtma beriş, "Buyurtmalarim".
+# Mijoz özi bog'lanadi - telefon raqamini yuboradi (register: contact). Token: "Система -> Telegram"
+# (@BotFather -> /newbot). Token qöyilmaguncha bot işlamaydi.
+telegram_bots:
+  - name: clients
+    synonyms: {ru: "Бот для покупателей", uz-Cyrl: "Харидорлар боти", uz-Latn: "Xaridorlar boti", en: "Customer bot"}
+    link: Catalog.Counterparties
+    handler: Processor.ClientBot
+    register: contact

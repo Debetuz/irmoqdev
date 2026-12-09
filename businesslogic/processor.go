@@ -225,7 +225,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},
-		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram, &result.Broadcasts)},
+		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram, &result.Broadcasts, ctx.Bot)},
 		{"print", newPrintGlobal(ctx.Print)},
 		{"dataset", newDatasetGlobal(&result.Datasets)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},

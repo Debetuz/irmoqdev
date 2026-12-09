@@ -7,8 +7,25 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
+
+// langrefCmd - `irmoq langref [kontekst]` (0.34): skript API ma'lumotnomasi oddiy matnda (MCP'siz SI agentlar uçun).
+// Kontekst: processor (işlov va Telegram bot), posting, fill, on_change, http, ...; bo'ş - hammasi.
+func langrefCmd(args []string) int {
+	ctx := ""
+	if len(args) > 0 {
+		ctx = args[0]
+	}
+	txt, err := businesslogic.LangRefText(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "XATO:", err)
+		return 2
+	}
+	fmt.Print(txt)
+	return 0
+}
 
 // checkCmd - `irmoq check -schema <papka>` (0.33): konfiguratsiyani yuklab tekşiradi (Go kerak emas). SI agentlar har
 // özgarişdan keyin işlatadi: xato bo'lsa fayl va joyi bilan çiqadi, kod 1; toza bo'lsa obyektlar soni, kod 0.

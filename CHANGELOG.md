@@ -5,7 +5,24 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.33.1 (tayyorlanmoqda, reliz qilinmagan)
+## 0.34.0 (tayyorlanmoqda, reliz qilinmagan)
+
+Yangi:
+- Telegram botida mijoz özi bog'lanadi (`telegram_bots: register: contact`, faqat `link: Catalog.X` va handler işlov
+  bilan): bog'lanmagan chatning `/start`i ham skriptga keladi (`message.event: "start"`, `linked: false` - faqat oçiq
+  ma'lumot), `reply({text, contact_button: "..."})` - "telefonni yuboriş" tugmasi, `reply({..., remove_keyboard: true})`
+  - uni yopiş; `message.contact = {phone, first_name, last_name, own}`; `own` (Telegram tasdiqlagan öz raqami) bo'lsa
+  skript `telegram.link_chat(id)` bilan chatni topilgan yoki yaratilgan elementga bog'laydi (boşqaning raqami bilan
+  rad etiladi; bog'laş işlov yozilgandan keyin).
+- "Система -> Telegram" sahifasida @BotFather orqali bot oçiş va tokenni qöyiş qadamlari (4 tilda; bot sozlanmagan
+  bo'lsa oçiq turadi).
+- `irmoq langref [kontekst]` - skript API ma'lumotnomasi oddiy matnda (MCP'siz SI agentlar uçun); repozitoriy
+  ildizida `irmoq.cmd` - keşdagi platformani istalgan buyruq bilan işga tuşiradi (`irmoq.cmd langref processor`).
+- `docs/BUILD_APP.md`: Telegram bot bölimi (şablondagi bot, skript API, foydalanuvçiga BotFather va token qadamlari,
+  dastur öçiq bo'lganda nima bo'liši), `docs/*.md` va `configs/` ni öqişga ruxsat.
+- Savdo 1.4.0: xaridorlar uçun Telegram bot (`processors/client_bot.yaml`): mahsulotlar va narxlar (bog'lanmaganga
+  ham), telefon bilan özi bog'laniş (telefon böyiça topiladi yoki yangi xaridor yaratiladi), buyurtma beriş (mahsulot ->
+  miqdor -> "Yangi" xaridor buyurtmasi, xodimlarga bildiriş), "Buyurtmalarim" (holati, summa, navbatdagi örni).
 
 Tuzatildi:
 - `new-app.cmd` şablonning brendini (FINSOFT logotipi, "Разработчик", telefon, "Стандарт" naşri) yangi dasturga

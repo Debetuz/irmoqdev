@@ -377,42 +377,7 @@ func (s *Server) toolLangRef(_ context.Context, args json.RawMessage) (string, e
 		Context string `json:"context"`
 	}
 	_ = json.Unmarshal(args, &a)
-	want := strings.TrimSpace(a.Context)
-	var b strings.Builder
-	n := 0
-	for _, it := range businesslogic.LangRef {
-		if want != "" && len(it.Contexts) > 0 {
-			ok := false
-			for _, c := range it.Contexts {
-				ok = ok || c == want
-			}
-			if !ok {
-				continue
-			}
-		}
-		sig := it.Signature
-		if sig == "" {
-			sig = it.Name
-		}
-		if it.Owner != "" {
-			sig = it.Owner + sig
-		}
-		fmt.Fprintf(&b, "%-8s %s", it.Kind, sig)
-		if d := it.Doc["ru"]; d != "" {
-			b.WriteString("  - " + d)
-		}
-		if want == "" && len(it.Contexts) > 0 {
-			b.WriteString("  [" + strings.Join(it.Contexts, ", ") + "]")
-		}
-		b.WriteString("\n")
-		n++
-	}
-	if n == 0 {
-		return "", fmt.Errorf("unknown context %q (posting, fill, on_change, processor, http, mapping, formula)", want)
-	}
-	b.WriteString("keywords: " + strings.Join(businesslogic.TengoKeywords, " ") + "\n")
-	b.WriteString("Notes: comments are // only; decimal arithmetic needs decimal(...) on the left operand; negate with .neg(); reject(msg) stops the script.\n")
-	return b.String(), nil
+	return businesslogic.LangRefText(a.Context)
 }
 
 func (s *Server) toolCheckScript(_ context.Context, args json.RawMessage) (string, error) {

@@ -32,6 +32,10 @@ type TelegramSend struct {
 	Text    string             `json:"text"`
 	Buttons [][]TelegramButton `json:"buttons,omitempty"`
 	File    *AIFile            `json:"-"`
+	// ContactButton — "telefonni yuboriş" tugmasi matni (0.34; Telegram klaviaturasi, request_contact).
+	ContactButton string `json:"contact_button,omitempty"`
+	// RemoveKeyboard — oldingi klaviaturani (contact_button) yopiş.
+	RemoveKeyboard bool `json:"remove_keyboard,omitempty"`
 }
 
 // TelegramLinker — bog'lash kodi (api amalga oshiradi).
@@ -54,7 +58,7 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	case *tengo.ImmutableMap:
 		m = x.Value
 	default:
-		return t, fmt.Errorf("xabar matn yoki {text, buttons, file} bo'lishi kerak")
+		return t, fmt.Errorf("xabar matn yoki {text, buttons, file, contact_button, remove_keyboard} bo'lishi kerak")
 	}
 	for k, v := range m {
 		switch k {
@@ -95,12 +99,22 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 				return t, err
 			}
 			t.File = &f
+		case "contact_button":
+			t.ContactButton, _ = tengo.ToString(v)
+			if strings.TrimSpace(t.ContactButton) == "" {
+				return t, fmt.Errorf("contact_button - tugma matni (bo'ş emas)")
+			}
+		case "remove_keyboard":
+			t.RemoveKeyboard = !v.IsFalsy()
 		default:
-			return t, fmt.Errorf("noma'lum kalit %q (text, buttons, file)", k)
+			return t, fmt.Errorf("noma'lum kalit %q (text, buttons, file, contact_button, remove_keyboard)", k)
 		}
 	}
 	if strings.TrimSpace(t.Text) == "" && t.File == nil {
 		return t, fmt.Errorf("xabar bo'sh")
+	}
+	if t.ContactButton != "" && (len(t.Buttons) > 0 || t.RemoveKeyboard) {
+		return t, fmt.Errorf("contact_button bilan buttons yoki remove_keyboard birga bo'lmaydi (Telegram bitta klaviatura oladi)")
 	}
 	if len([]rune(t.Text)) > 4000 {
 		return t, fmt.Errorf("xabar 4000 belgidan uzun")
@@ -108,8 +122,24 @@ func parseTelegramPayload(o tengo.Object) (TelegramSend, error) {
 	return t, nil
 }
 
-func newTelegramGlobal(list *[]TelegramSend, linker TelegramLinker, casts *[]TelegramBroadcast) *tengo.ImmutableMap {
+func newTelegramGlobal(list *[]TelegramSend, linker TelegramLinker, casts *[]TelegramBroadcast, bot *BotMessage) *tengo.ImmutableMap {
 	return &tengo.ImmutableMap{Value: map[string]tengo.Object{
+		// link_chat(element) - 0.34, register: contact boti: shu chatni ma'lumotnoma elementiga bog'laş. Faqat mijoz shu
+		// xabarda ÖZ telefonini yuborganda (message.contact.own); bog'laş ishlov muvaffaqiyatli tugagach bajariladi.
+		"link_chat": &tengo.UserFunction{Name: "link_chat", Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 1 {
+				return nil, fmt.Errorf("telegram.link_chat(element) 1 argument talab qiladi")
+			}
+			id, _ := tengo.ToString(args[0])
+			if strings.TrimSpace(id) == "" {
+				return nil, fmt.Errorf("telegram.link_chat: element id bo'ş")
+			}
+			if bot == nil || !bot.CanLink {
+				return nil, fmt.Errorf("telegram.link_chat: faqat register: contact botida, mijoz öz telefonini yuborganda (message.contact.own)")
+			}
+			bot.LinkTo = id
+			return tengo.UndefinedValue, nil
+		}},
 		"broadcast": newBroadcastFunction(casts),
 		"send": &tengo.UserFunction{Name: "send", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) != 3 {
@@ -172,6 +202,11 @@ type BotMessage struct {
 	Bot    string
 	ChatID string
 	// Fields — skriptga beriladigan qiymat: {chat_id, text, voice_text, callback, from: {id, name, username, language},
-	// linked (bool), target (ma'lumotnoma elementi id'si yoki undefined), file: {name, mime, size, bytes} | undefined}.
+	// linked (bool), target (ma'lumotnoma elementi id'si yoki undefined), file: {name, mime, size, bytes} | undefined,
+	// event ("start" | "linked" | undefined), contact: {phone, first_name, last_name, own} | undefined}.
 	Fields map[string]interface{}
+	// CanLink — shu xabarda mijoz öz telefonini yuborgan va bot register: contact (telegram.link_chat ruxsati).
+	CanLink bool
+	// LinkTo — skript telegram.link_chat(id) bilan tanlagan element (api ishlovdan keyin bog'laydi).
+	LinkTo string
 }
