@@ -333,3 +333,32 @@ func TestConfiguratorReport_ChartTypeRoundTrip(t *testing.T) {
 		t.Errorf("noma'lum tur: kutilgan 400, olingan %d", resp.StatusCode)
 	}
 }
+
+// 0.35: "Отбор" formasi (filter_form) konstruktor orqali saqlanadi, qayta öqiladi, /metadata da beriladi; noto'g'ri - 400.
+func TestConfiguratorReport_FilterFormRoundTrip(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	url := ts.URL + "/api/v1/configurator/reports/FfRep"
+	body := map[string]any{"title": "Qoldiq", "source": "Register.Stock", "group_by": []string{"item"}, "totals": []string{"quantity"},
+		"filter_form": map[string]any{"columns": 2, "order": []string{"period", "item"}, "hidden": []string{"movement_kind"}}}
+	if resp, b := doJSON(t, http.MethodPut, url, body); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("PUT: %d %v", resp.StatusCode, b)
+	}
+	reg, err := metadata.LoadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ff := reg.Reports["FfRep"].FilterForm; ff == nil || ff.Columns != 2 || len(ff.Order) != 2 || ff.Hidden[0] != "movement_kind" {
+		t.Fatalf("yuklangan filter_form: %+v", ff)
+	}
+	_, got := doJSON(t, http.MethodGet, url, nil)
+	if ff, _ := got["report"].(map[string]any)["filter_form"].(map[string]any); ff == nil || ff["columns"] != float64(2) {
+		t.Fatalf("GET filter_form: %v", got["report"])
+	}
+	// Noto'g'ri filter_form (ustunlar 0..4 dan taşqari, takroriy nom) - 400, fayl özgarmaydi.
+	for _, bad := range []map[string]any{{"columns": 7}, {"order": []string{"item", "item"}}} {
+		b2 := map[string]any{"title": "Qoldiq", "source": "Register.Stock", "group_by": []string{"item"}, "totals": []string{"quantity"}, "filter_form": bad}
+		if resp, _ := doJSON(t, http.MethodPut, url, b2); resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%v: %d (400 kutilgan)", bad, resp.StatusCode)
+		}
+	}
+}

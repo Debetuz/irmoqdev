@@ -4981,3 +4981,11 @@ edi, BUILD_APP.md da yo'q; skript API faqat MCP orqali; boşqaruvsiz mijoz özi 
 - Savdo 1.4.0 (min_platform 0.34): telegram_bots clients + processors/client_bot.yaml; narx string(decimal) - "12000" (nolsiz).
 Dastur öçiq bo'lsa: Telegram yangilanişlarni 24 soat saqlaydi, offset bazada (telegram_offset/) - qayta yoqilganda işlanadi;
 24 soatdan eskisi yo'qoladi. Doim javob beriş uçun - doim yoqiq kompyuter yoki server + `service install`.
+
+## Hisobot "Отбор" formasi: filter_form (2026-12-09, 0.35 tayyorlanmoqda)
+
+Ibrohim: filtrlar ketma-ket turib joy egallaydi, natija pastda qoladi. metadata/report.go `FilterForm` (columns 0..4,
+order, hidden - faqat format/takror tekşiriladi; nomlar UI'da, noma'lumi e'tiborsiz), api/metadata.go reports[].filter_form,
+api/configurator_report.go payload (round-trip). app.js reportView: filterRows (oraliq - `.filter-range`, label col 1,
+grid-column 2/-1, `contain: inline-size` - ustun kengligiga ta'sir qilmasin; 1 ustunda contain yo'q), avtomatik 2 ustun
+(>= 4 qator). configurator.js rdFilterFormBlock (filtrlar işlayotgan /metadata dan). Test: TestConfiguratorReport_FilterFormRoundTrip.

@@ -1426,7 +1426,7 @@ async function openReportDesigner(name) {
   }
   const cur = res.report;
   const p = cur
-    ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null, drill: cur.drill || [] }
+    ? { title: cur.title || "", synonyms: cur.synonyms || null, column_synonyms: cur.column_synonyms || null, calculated: cur.calculated || [], pivot: cur.pivot || null, filter_form: cur.filter_form || null, query: cur.query || "", source: cur.source || "", period: cur.period || "", balances: !!cur.balances, fill_gaps: !!cur.fill_gaps, columns: cur.columns || [], group_by: cur.group_by || [], totals: cur.totals || [], sort: cur.sort || [], format: cur.format || [], chart: cur.chart || null, drill: cur.drill || [] }
     : { title: "", synonyms: null, column_synonyms: null, query: "", source: res.sources.length ? res.sources[0].ref : "", period: "", balances: false, fill_gaps: false, columns: [], group_by: [], totals: [], sort: [], format: [], chart: null };
   if (p.query) p.source = RD_QUERY;
   rd = { name, isNew: !cur, sources: res.sources, p, dirty: false };
@@ -1623,7 +1623,35 @@ function renderReportDesigner() {
         el("button", { type: "button", class: "btn", onclick: () => { p.sort.push({ field: names[0] || "", desc: false }); rdDirty(); } }, t("cfg.rd.add_sort"))),
       el("div", { class: "rd-block" }, el("h3", null, t("cfg.rd.format")), fmtRows,
         el("button", { type: "button", class: "btn", onclick: () => { p.format.push({ field: rdIsQuery() ? "" : numeric[0] || names[0] || "", op: "lt", value: "0", style: "danger" }); rdDirty(); } }, t("cfg.rd.add_rule"))),
-      calcBlock, pivotBlock, chartBlock));
+      calcBlock, pivotBlock, chartBlock, rdFilterFormBlock()));
+}
+
+// rdFilterFormBlock — "Форма отбора" (0.35, filter_form): ustunlar soni, filtrlar tartibi (↑↓) va körinişi.
+// Filtrlar röyxati işlayotgan dasturning metadata'sidan (yangi yoki özgartirilgan hisobotda - saqlab ▶ dan keyin).
+function rdFilterFormBlock() {
+  const p = rd.p;
+  const meta = ((state.meta && state.meta.reports) || []).find((r) => r.name === rd.name);
+  const all = ((meta && meta.filters) || []).filter((f) => meta.query || f.type !== "bool");
+  const ff = p.filter_form || { columns: 0, order: [], hidden: [] };
+  ff.order ||= []; ff.hidden ||= [];
+  const set = () => { p.filter_form = ff.columns || ff.order.length || ff.hidden.length ? ff : null; rdDirty(); };
+  const names = all.map((f) => f.name);
+  const order = [...ff.order.filter((n) => names.includes(n)), ...names.filter((n) => !ff.order.includes(n))];
+  const lblOf = (n) => { const f = all.find((x) => x.name === n) || {}; const s = f.synonyms && (f.synonyms[i18n.lang] || f.synonyms.ru); return s ? s + " (" + n + ")" : n; };
+  const cols = el("select", null, ...[0, 1, 2, 3, 4].map((v) => el("option", { value: String(v), selected: (ff.columns || 0) === v }, v ? String(v) : t("cfg.rd.ff_auto"))));
+  cols.addEventListener("change", () => { ff.columns = Number(cols.value); set(); });
+  const rows = order.map((n, i) => {
+    const vis = el("input", { type: "checkbox", checked: !ff.hidden.includes(n) });
+    vis.addEventListener("change", () => { ff.hidden = vis.checked ? ff.hidden.filter((x) => x !== n) : [...ff.hidden, n]; set(); });
+    const move = (d) => () => { const o = order.slice(); const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; ff.order = o; set(); };
+    return el("div", { class: "ft-colrow" }, vis, el("span", { title: n }, lblOf(n)),
+      el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: move(-1) }, "↑"),
+      el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: move(1) }, "↓"));
+  });
+  return el("div", { class: "rd-block" }, el("h3", null, t("cfg.rd.ff_title")),
+    el("div", { class: "rd-row" }, el("span", { class: "muted" }, t("cfg.rd.ff_columns")), cols),
+    ...(rows.length ? rows : [el("div", { class: "muted small" }, t("cfg.rd.ff_none"))]),
+    el("div", { class: "muted small" }, t("cfg.rd.ff_hint")));
 }
 
 async function saveReportDesigner() {
@@ -1651,6 +1679,7 @@ async function saveReportDesigner() {
   if (fmtRules.length) body.format = fmtRules;
   if (p.chart) body.chart = p.chart;
   if (p.drill && p.drill.length) body.drill = p.drill; // 0.30: konstruktor tahrirlamaydi, saqlab qoladi
+  if (p.filter_form) body.filter_form = p.filter_form;
   try {
     const res = await api("PUT", `/api/v1/configurator/reports/${enc(rd.name)}`, body);
     rd.isNew = false;

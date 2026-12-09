@@ -6207,16 +6207,30 @@ async function reportView(name) {
   // `query:` hisobotida (2026-09-23) filtr — so'rovning &Parametrlari: oraliqqa
   // bo'linmaydi (oraliq kerak bo'lsa so'rovda ikkita parametr yoziladi) va
   // HAMMASI majburiy — biri bo'sh bo'lsa so'rov ishga tushirilmaydi.
-  const filters = (rep.filters || []).filter((f) => rep.query || f.type !== "bool");
+  // "Отбор" formasi (0.35, rep.filter_form): yaşirinlar formada yo'q (so'rov hisobotining standartsiz parametri
+  // yaşirilmaydi - u majburiy), tartib - order bo'yicha, sana oralig'i ("dan" va "gaça") bitta qatorda.
+  const ff = rep.filter_form || {};
+  const ffHidden = new Set(ff.hidden || []);
+  const ffRank = (n) => { const i = (ff.order || []).indexOf(n); return i < 0 ? 1e6 : i; };
+  const filters = (rep.filters || []).filter((f) => rep.query || f.type !== "bool")
+    .filter((f) => !ffHidden.has(f.name) || (rep.query && !f.default))
+    .map((f, i) => [f, i]).sort((x, y) => ffRank(x[0].name) - ffRank(y[0].name) || x[1] - y[1]).map((x) => x[0]);
   const entries = [];
+  const filterRows = [];
   for (const f of filters) {
     if (f.type === "timestamp" && !rep.query) {
-      entries.push({ param: f.name + "__from", label: t("common.from", { field: lbl(f) }), inp: input(f, savedF[f.name + "__from"], { label: t("common.from", { field: lbl(f) }) }) });
-      entries.push({ param: f.name + "__to", label: t("common.to", { field: lbl(f) }), inp: input(f, savedF[f.name + "__to"], { label: t("common.to", { field: lbl(f) }) }) });
+      const fromE = { param: f.name + "__from", label: t("common.from", { field: lbl(f) }), inp: input(f, savedF[f.name + "__from"], { label: t("common.from", { field: lbl(f) }) }) };
+      const toE = { param: f.name + "__to", label: t("common.to", { field: lbl(f) }), inp: input(f, savedF[f.name + "__to"], { label: t("common.to", { field: lbl(f) }) }) };
+      entries.push(fromE, toE);
+      filterRows.push([h("span", { class: "filter-range-label" }, lbl(f)),
+        h("div", { class: "filter-range" }, fromE.inp.el, h("span", { class: "muted" }, t("doc.filter_to")), toE.inp.el)]);
     } else {
-      entries.push({ param: f.name, label: lbl(f), inp: input(f, savedF[f.name] ?? (f.default || undefined), { label: lbl(f), noCreate: true }) });
+      const e = { param: f.name, label: lbl(f), inp: input(f, savedF[f.name] ?? (f.default || undefined), { label: lbl(f), noCreate: true }) };
+      entries.push(e);
+      filterRows.push([e.label, e.inp.el]);
     }
   }
+  const filterCols = ff.columns || (filterRows.length >= 4 ? 2 : 1);
   const out = h("div");
   const slot = h("div");
   const run = h("button", { type: "button", class: "btn primary" }, t("common.show"));
@@ -6416,7 +6430,7 @@ async function reportView(name) {
     ["day", "month", "year"].map((k) => h("button", { type: "button", class: "btn small", onclick: preset(k) }, t("report.preset_" + k)))) : null;
   const filterCard = filters.length
     ? h("section", { class: "card" }, h("h2", null, t("common.filter")),
-      formGrid(entries.map((e) => [e.label, e.inp.el])), presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, printBtn, setupBtn, variantSel))
+      formGrid(filterRows, filterCols), presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, printBtn, setupBtn, variantSel))
     : h("div", { class: "actions-bar" }, run, csv, xlsxBtn, printBtn, setupBtn, variantSel);
   if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
   else load();

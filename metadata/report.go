@@ -38,6 +38,9 @@ type ReportDef struct {
 	// aniqlanadi — qarang report_query.go (ReportQueryFields).
 	Query string
 
+	// FilterForm — "Отбор" formasi joylaşuvi (0.35, nil - standart).
+	FilterForm *ReportFilterForm
+
 	// Period — FAQAT `RegisterTurnover.<Registr>` manbasi uchun (2026-09-19): aylanma davri
 	// (day | week | month | quarter | year). Boshqa manbada bo'sh bo'lishi shart.
 	Period string
@@ -187,6 +190,22 @@ type rawReport struct {
 	Calculated     []rawReportCalc              `yaml:"calculated"`
 	Pivot          *rawReportPivot              `yaml:"pivot"`
 	Drill          rawReportDrills              `yaml:"drill"`
+	FilterForm     *rawReportFilterForm         `yaml:"filter_form"`
+}
+
+// rawReportFilterForm — hisobot "Отбор" formasi (0.35): ustunlar soni, filtrlar tartibi va yaşirinlari.
+type rawReportFilterForm struct {
+	Columns int      `yaml:"columns"`
+	Order   []string `yaml:"order"`
+	Hidden  []string `yaml:"hidden"`
+}
+
+// ReportFilterForm — "Отбор" formasi joylaşuvi (faqat taqdimot). Nomlar - hisobot filtr maydonlari (sana oralig'i
+// - maydon nomi bilan, "dan/gaça" juftligi birga). Columns 0 - avtomatik (4 tadan köp filtr - 2 ustun).
+type ReportFilterForm struct {
+	Columns int
+	Order   []string
+	Hidden  []string
 }
 
 type rawReportPivot struct {
@@ -227,6 +246,24 @@ func parseReport(el errorList, rr rawReport) *ReportDef {
 		Columns:  rr.Columns, Totals: rr.Totals,
 	}
 	r.Calculated = parseReportCalcs(el, rr.Name, rr.Calculated)
+	if ff := rr.FilterForm; ff != nil {
+		if ff.Columns < 0 || ff.Columns > 4 {
+			el.addf("filter_form.columns", "Report.%s: filter_form.columns %d - 0..4 (0 - avtomatik)", rr.Name, ff.Columns)
+		}
+		for _, part := range []struct {
+			key  string
+			list []string
+		}{{"order", ff.Order}, {"hidden", ff.Hidden}} {
+			seen := map[string]bool{}
+			for i, n := range part.list {
+				if !identRe.MatchString(n) || seen[n] {
+					el.addf(fmt.Sprintf("filter_form.%s[%d]", part.key, i), "Report.%s: filtr nomi %q noto'g'ri yoki takrorlangan", rr.Name, n)
+				}
+				seen[n] = true
+			}
+		}
+		r.FilterForm = &ReportFilterForm{Columns: ff.Columns, Order: ff.Order, Hidden: ff.Hidden}
+	}
 	if rr.Pivot != nil {
 		r.PivotField, r.PivotValue = strings.TrimSpace(rr.Pivot.Field), strings.TrimSpace(rr.Pivot.Value)
 	}

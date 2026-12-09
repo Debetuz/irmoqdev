@@ -5,6 +5,16 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.35.0 (tayyorlanmoqda, reliz qilinmagan)
+
+Yangi:
+- Hisobot "Отбор" formasi ixçam: sana oralig'i ("Период с ... по ...") bitta qatorda; filtrlar 4 ta va undan köp bo'lsa -
+  2 ustunda (avval har biri alohida qatorda, asosiy natija pastga tuşib ketardi).
+- Hisobot YAML'ida `filter_form: {columns: 0..4, order: [...], hidden: [...]}` - "Отбор" formasidagi filtrlar tartibi,
+  yaşirinlari va ustunlar soni (0 - avtomatik); Konfiguratorda hisobot konstruktorining "Форма отбора" bölimi (belgi -
+  körinadi, ↑↓ - tartib), konstruktor saqlaganda yo'qolmaydi. So'rov hisobotining standart qiymatsiz (majburiy) parametri
+  yaşirilmaydi.
+
 ## 0.34.0 (2026-12-09)
 
 Yangi:

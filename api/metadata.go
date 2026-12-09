@@ -344,6 +344,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"name": rp.Name, "title": rp.Title, "synonyms": synJSON(rp.Synonyms), "source": rp.Source, "grouped": rp.Grouped(),
 			"filters": reportFilterFields(rp), "chart": reportChartJSON(rp), "drill": reportDrillJSON(rp), "query": rp.Query != "",
 			"group_by": nonNil(rp.GroupByRaw()), "totals": nonNil(rp.Totals), "measures": reportMeasureFields(rp), "pivot": rp.PivotField,
+			"filter_form": reportFilterFormJSON(rp.FilterForm),
 		})
 	}
 
@@ -761,4 +762,12 @@ func cmdPanelJSON(c *metadata.CommandPanelDef) any {
 		titles[k] = synJSON(v)
 	}
 	return map[string]any{"order": nonNil(c.Order), "hidden": nonNil(c.Hidden), "more": nonNil(c.More), "titles": titles}
+}
+
+// reportFilterFormJSON — hisobot "Отбор" formasi (0.35); nil - standart joylaşuv.
+func reportFilterFormJSON(f *metadata.ReportFilterForm) any {
+	if f == nil {
+		return nil
+	}
+	return map[string]any{"columns": f.Columns, "order": nonNil(f.Order), "hidden": nonNil(f.Hidden)}
 }

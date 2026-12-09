@@ -1267,3 +1267,12 @@ body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline
 .cmd-more-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; display: flex; flex-direction: column; gap: 4px; padding: 6px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
 .cmd-more-list > .btn, .cmd-more-list > a.btn, .cmd-more-list > button { width: 100%; text-align: left; justify-content: flex-start; }
+
+/* Hisobot "Отбор" (0.35): sana oralig'i bitta qatorda va butun qator kengligida. */
+.form-grid label:has(> .filter-range-label) { grid-column: 1; }
+.form-grid .filter-range { grid-column: 2 / -1; contain: inline-size; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.form-grid .filter-range > input, .form-grid .filter-range > div { flex: 1 1 200px; max-width: 260px; }
+.form-grid:not([class*="cols-"]) .filter-range { contain: none; flex-wrap: nowrap; }
+@media (max-width: 720px) {
+  .form-grid label:has(> .filter-range-label), .form-grid .filter-range { grid-column: auto; }
+}

@@ -46,6 +46,14 @@ type reportPayload struct {
 	// Calculated — hisoblanadigan ko'rsatkichlar (2026-12-01): konstruktor tahrirlamaydi, saqlab qoladi.
 	Calculated []reportCalcPayload `json:"calculated,omitempty" yaml:"calculated,omitempty"`
 	Pivot      *reportPivotPayload `json:"pivot,omitempty" yaml:"pivot,omitempty"`
+	// FilterForm — "Отбор" formasi (0.35): ustunlar, filtrlar tartibi va yaşirinlari.
+	FilterForm *reportFilterFormPayload `json:"filter_form,omitempty" yaml:"filter_form,omitempty"`
+}
+
+type reportFilterFormPayload struct {
+	Columns int      `json:"columns,omitempty" yaml:"columns,omitempty"`
+	Order   []string `json:"order,omitempty" yaml:"order,omitempty,flow"`
+	Hidden  []string `json:"hidden,omitempty" yaml:"hidden,omitempty,flow"`
 }
 
 type reportPivotPayload struct {
@@ -132,6 +140,9 @@ func (s *Server) handleConfiguratorReportGet(w http.ResponseWriter, r *http.Requ
 		}
 		for _, d := range rp.Drill {
 			p.Drill = append(p.Drill, reportDrillPayload{Column: d.Column, Open: d.Open, Filter: d.Filter})
+		}
+		if ff := rp.FilterForm; ff != nil {
+			p.FilterForm = &reportFilterFormPayload{Columns: ff.Columns, Order: ff.Order, Hidden: ff.Hidden}
 		}
 		if rp.PivotField != "" {
 			p.Pivot = &reportPivotPayload{Field: rp.PivotField, Value: rp.PivotValue}
