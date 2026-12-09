@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.35.0 (tayyorlanmoqda, reliz qilinmagan)
+## 0.35.0 (2026-12-09)
 
 Yangi:
 - Hisobot "Отбор" formasi ixçam: sana oralig'i ("Период с ... по ...") bitta qatorda; filtrlar 4 ta va undan köp bo'lsa -

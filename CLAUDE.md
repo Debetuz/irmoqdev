@@ -4982,7 +4982,7 @@ edi, BUILD_APP.md da yo'q; skript API faqat MCP orqali; boşqaruvsiz mijoz özi 
 Dastur öçiq bo'lsa: Telegram yangilanişlarni 24 soat saqlaydi, offset bazada (telegram_offset/) - qayta yoqilganda işlanadi;
 24 soatdan eskisi yo'qoladi. Doim javob beriş uçun - doim yoqiq kompyuter yoki server + `service install`.
 
-## Hisobot "Отбор" formasi: filter_form (2026-12-09, 0.35 tayyorlanmoqda)
+## Hisobot "Отбор" formasi: filter_form (2026-12-09, reliz 0.35.0 - moslik namunasi `savdo-1.4.0-irmoq-0.35.0.db`)
 
 Ibrohim: filtrlar ketma-ket turib joy egallaydi, natija pastda qoladi. metadata/report.go `FilterForm` (columns 0..4,
 order, hidden - faqat format/takror tekşiriladi; nomlar UI'da, noma'lumi e'tiborsiz), api/metadata.go reports[].filter_form,
