@@ -4966,7 +4966,7 @@ AGENTS.md/CLAUDE.md/README boşida körsatma. `irmoq check` (cmd/irmoq/check.go)
 yuborilganda reliz (imzo - IRMOQ_SIGN_KEY_B64 siri). Menyu standarti `popover` (metadata/appui.go).
 Hali yo'q: Linux/macOS'da yiğiş (irmoq.exe faqat Windows), shablonlar tanlovi (hozir savdo; bulut_v10 ham işlaydi).
 
-## Telegram botida mijoz özi bog'lanadi (register: contact), Savdo mijoz boti, irmoq langref (2026-12-09, 0.34 tayyorlanmoqda)
+## Telegram botida mijoz özi bog'lanadi (register: contact), Savdo mijoz boti, irmoq langref (2026-12-09, reliz 0.34.0 - moslik namunasi `savdo-1.4.0-irmoq-0.34.0.db`)
 
 Sabab: opencode (Haiku) HisobSofLuqma dasturida botni qila olmadi - bot tavsifi faqat Go izohida va AGENTS.md 50-qoidada
 edi, BUILD_APP.md da yo'q; skript API faqat MCP orqali; boşqaruvsiz mijoz özi bog'lana olmasdi. Ibrohim A+B+C+D ni tanladi

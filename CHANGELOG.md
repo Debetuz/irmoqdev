@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.34.0 (tayyorlanmoqda, reliz qilinmagan)
+## 0.34.0 (2026-12-09)
 
 Yangi:
 - Telegram botida mijoz özi bog'lanadi (`telegram_bots: register: contact`, faqat `link: Catalog.X` va handler işlov
