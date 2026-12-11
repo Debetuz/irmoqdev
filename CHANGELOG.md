@@ -5,6 +5,27 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.36.0 (2026-12-12)
+
+Yangi:
+- Anonim foydalaniş statistikasi (docs/TELEMETRY.md): `irmoq.exe` birinçi işga tuşişda (`install`), `irmoq check` va
+  `irmoq run -schema` da (har loyiha uçun kuniga bir marta) va `irmoq pack` da kiçik xabar yuboradi: tasodifiy örnatiş
+  raqami, loyiha xeşi (yöl yuborilmaydi), versiya, OT, SI agent nomi, teg, `category` va obyektlar soni. Maʼlumotlar,
+  nomlar, yöllar, promptlar va IP yuborilmaydi; qadoqlangan mijoz dasturi hech narsa yubormaydi. Standart yoqiq,
+  birinçi marta ogohlantiriş çiqadi. Öçiriş: `irmoq telemetry off`, `IRMOQ_TELEMETRY=off`, `DO_NOT_TRACK=1`; CI'da
+  yuborilmaydi.
+- `irmoq telemetry status|on|off|show|tag <teg>|tag none`: `tag owner` - özingizning kompyuterlaringiz statistikada
+  alohida hisoblanadi.
+- `app.yaml` da `category:` (dastur sohasi: `savdo`, `kochmas_mulk`, `tibbiyot` ...). `new-app.cmd` uni şablondan özi
+  qöyadi, `-Category` bilan boşqasini berish mumkin.
+- Ommaviy statistika sahifasi (Cloudflare Worker + D1, `tools/telemetry`): jami, boşqa foydalanuvçilar va egasining
+  kompyuterlari alohida; SI orqali / qöl bilan; sohalar, versiyalar, OT, davlatlar va GitHub yuklab olişlari.
+- `SHOWCASE.md` va GitHub'da "Dasturimni qöşiş" şakli.
+
+Tuzatildi:
+- `new-app.cmd`: şablonning `app.yaml` idagi köp qatorli `synonyms:` buzilib qolardi; `min_platform` bitta tirnoq
+  bilan yozilgan bo'lsa eski platforma olinardi.
+
 ## 0.35.1 (2026-12-09)
 
 Tuzatildi:

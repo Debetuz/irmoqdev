@@ -21,6 +21,7 @@ param(
     [string]$Support = "",
     [string]$Logo = "",
     [string]$ExeIcon = "",
+    [string]$Category = "",
     [string]$Irmoq = "",
     [switch]$Refresh,
     [switch]$Force
@@ -50,7 +51,8 @@ $appFile = Join-Path $cfg "app.yaml"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $text = [IO.File]::ReadAllText($appFile, $utf8)
 $t = $Title.Replace('"', "'")
-$text = [regex]::Replace($text, '(?m)^synonyms:.*$', "synonyms: {ru: `"$t`", uz-Cyrl: `"$t`", uz-Latn: `"$t`", en: `"$t`"}")
+# synonyms may be one line ({...}) or a block of indented lines: replace the whole value.
+$text = [regex]::Replace($text, '(?m)^synonyms:.*(\r?\n[ \t]+.*)*', "synonyms: {ru: `"$t`", uz-Cyrl: `"$t`", uz-Latn: `"$t`", en: `"$t`"}")
 $text = [regex]::Replace($text, '(?m)^version:.*$', 'version: "1.0.0"')
 $text = [regex]::Replace($text, '(?m)^(\s+product:).*$', "`$1 $($Name.ToLower())")
 # Template vendor branding is not the new program's: remove it (and comments that mention the vendor).
@@ -72,6 +74,28 @@ foreach ($pair in @(@("logo", $Logo), @("icon", $Logo), @("exe_icon", $ExeIcon))
     $extra += "${key}: assets/$((Split-Path $file -Leaf))"
 }
 if ($extra.Count) { $text = [regex]::Replace($text, '(?m)^(version:.*)$', "`$1`n" + ($extra -join "`n")) }
+# Business area (category) for the usage statistics; needs IRMOQ 0.36+.
+if (-not $Category) {
+    $m = [regex]::Match($text, '(?m)^category:\s*([a-z0-9_]+)')
+    if ($m.Success) { $Category = $m.Groups[1].Value }
+    else {
+        $map = @{ savdo = "savdo"; korxona = "boshqaruv"; hosting = "xizmat" }
+        if ($map.ContainsKey($Template)) { $Category = $map[$Template] }
+        elseif ($Template -like "uymulk*") { $Category = "kochmas_mulk" }
+        elseif ($Template -like "bulut*") { $Category = "xizmat" }
+    }
+}
+if ($Category) {
+    if ($Category -notmatch '^[a-z][a-z0-9_]{1,31}$') { throw "Category must be lowercase Latin letters, digits and _ (e.g. savdo, kochmas_mulk)" }
+    if ($text -match '(?m)^category:') { $text = [regex]::Replace($text, '(?m)^category:.*$', "category: $Category") }
+    else { $text = ([regex]'(?m)^(kind:\s*app)[ \t]*$').Replace($text, "`$1`ncategory: $Category", 1) }
+    $mp = [regex]::Match($text, '(?m)^min_platform:\s*["'']?([0-9.]+)')
+    if (-not $mp.Success) { $text = ([regex]'(?m)^(category:[^\r\n]*)').Replace($text, "`$1`nmin_platform: `"0.36`"", 1) }
+    else {
+        $v = $mp.Groups[1].Value; if ($v -notmatch '\.\d+\.') { $v += ".0" }
+        if ([version]$v -lt [version]"0.36.0") { $text = [regex]::Replace($text, '(?m)^min_platform:.*$', 'min_platform: "0.36"') }
+    }
+}
 if ($text -notmatch '(?m)^ui:') { $text = $text.TrimEnd() + "`nui:`n  nav_style: popover`n" }
 [IO.File]::WriteAllText($appFile, $text, $utf8)
 

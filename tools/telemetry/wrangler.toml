@@ -1,0 +1,9 @@
+name = "irmoq-telemetry"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "irmoq-telemetry"
+database_id = "5f87f8e3-06ba-4f58-80e4-1aadf1916a93"

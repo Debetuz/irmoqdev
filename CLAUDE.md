@@ -4989,3 +4989,32 @@ order, hidden - faqat format/takror tekşiriladi; nomlar UI'da, noma'lumi e'tibo
 api/configurator_report.go payload (round-trip). app.js reportView: filterRows (oraliq - `.filter-range`, label col 1,
 grid-column 2/-1, `contain: inline-size` - ustun kengligiga ta'sir qilmasin; 1 ustunda contain yo'q), avtomatik 2 ustun
 (>= 4 qator). configurator.js rdFilterFormBlock (filtrlar işlayotgan /metadata dan). Test: TestConfiguratorReport_FilterFormRoundTrip.
+
+## Anonim foydalaniş statistikasi (2026-12-12, reliz 0.36.0 - moslik namunasi `savdo-1.4.1-irmoq-0.36.0.db`)
+
+Ibrohim maqsadi: IRMOQ bepul, istagan odam (qöl bilan, skript bilan yoki SI model orqali) yuklab işlatadi - nechta
+örnatiş, nechta loyiha, nechta dastur yiğilgani va qaysi sohalar uçun ekanini biliş; promptlar EMAS. Qarorlar
+(AskUserQuestion'siz, Ibrohim aniq aytdi): **standart yoqiq, birinçi marta ogohlantiriş bilan**; Ibrohimning öz
+kompyuter va noutbuki (SI va qöl bilan) **alohida**, qolganlar alohida, **umumiy jamlanma** ham körinsin.
+
+- `internal/telemetry`: `install` (bir marta), `check`/`run` (loyiha uçun kuniga bir marta), `pack` (har safar).
+  Sozlama `%AppData%\IRMOQ\telemetry.json` (install_id, disabled, tag, notice_shown, last_sent). Loyiha ID =
+  sha256(install_id + papka yöli)[:16] - yöl yuborilmaydi. SI agent: `IRMOQ_AGENT` -> `AI_AGENT` (umumiy belgi,
+  "_" gaça) -> agentlar özgaruvçilari (`CLAUDECODE`, `CURSOR_AGENT` ...); taxminiy. Öçiq: `irmoq telemetry off`,
+  `IRMOQ_TELEMETRY=off`, `DO_NOT_TRACK=1`, CI, `go test`.
+- Qadoqlangan mijoz dasturi hech narsa yubormaydi: `standalone` paketni import qilmaydi
+  (`standalone/telemetry_guard_test.go`), packed rejim buyruqlargaça qaytadi.
+- `app.yaml category:` (metadata, `^[a-z][a-z0-9_]{1,31}$`). Çiqarilgan mahsulotlar (savdo, korxona, hosting,
+  bulut) app.yaml'iga ATAYLAB qöşilmadi (ularning öz reliz tartibi bor, eski platforma nomaʼlum kalitni rad etadi);
+  `new-app.cmd` şablon nomidan qöyadi va `min_platform` ni 0.36 ga kötaradi.
+- Server: Cloudflare Worker `irmoq-telemetry` + D1 `irmoq-telemetry` (`tools/telemetry`), Ibrohimning Cloudflare
+  hisobida, manzil `https://irmoq-telemetry.ibrohim-x78.workers.dev` (workers.dev subdomeni hisob nomidan).
+  IP saqlanmaydi, faqat `request.cf.country`. Sahifa: jami / boşqalar / `tag=owner`, SI va qöl bilan, sohalar,
+  versiyalar, OT, davlatlar, GitHub yuklab olişlari (server GitHub API'dan 403 oladi - umumiy IP; sahifa sonni
+  brauzerdan oladi, ixtiyoriy `GITHUB_TOKEN` sekreti).
+- Ibrohimning bu kompyuteri `irmoq telemetry tag owner` bilan belgilandi (2026-12-12). Noutbukda ham şu buyruq
+  bajarilişi kerak (yoki `IRMOQ_TELEMETRY_TAG=owner`).
+- `SHOWCASE.md` + `.github/ISSUE_TEMPLATE/showcase.yml` + `irmoq-app` topigi - qaysi aniq loyihalarda
+  işlatilganini faqat odamning özi aytadi.
+- Cheklovlar: raqamlar pastki çegara (öçirilgan, internetsiz, fork); bir odam bir neçta install ID beriši mumkin;
+  soxta xabarlarga qarşi himoya faqat format tekşiruvi.

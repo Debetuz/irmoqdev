@@ -116,6 +116,16 @@ Tahlil hujjatlari (HTML, yuklab brauzerda oçing):
 [biznes modeli tahlili](docs/irmoq_biznes_tahlil_2026-12-01_0855.html) ·
 [boş reja](docs/bosh_reja_irmoqdev.html).
 
+## Anonim statistika va dasturlar körgazmasi
+
+`irmoq.exe` (0.36+) `install`, `check`, `run` va `pack` buyruqlarida kiçik anonim xabar yuboradi: tasodifiy örnatiş
+raqami, loyiha xeşi, versiya, OT, SI agent nomi, `app.yaml` dagi `category:` va obyektlar soni. Maʼlumotlar, nomlar,
+yöllar, promptlar va IP yuborilmaydi; mijoz kompyuteridagi tayyor dastur (Savdo.exe va b.) hech narsa yubormaydi.
+Öçiriş: `irmoq telemetry off` yoki `IRMOQ_TELEMETRY=off`. Batafsil: [docs/TELEMETRY.md](docs/TELEMETRY.md),
+oçiq natija: <https://irmoq-telemetry.ibrohim-x78.workers.dev/>.
+
+IRMOQ'da dastur qurdingizmi? [SHOWCASE.md](SHOWCASE.md) ga qöşing yoki repozitoriyga `irmoq-app` mavzusini bering.
+
 ## Tekşiriş
 
 ```bash

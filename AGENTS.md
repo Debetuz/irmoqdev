@@ -668,6 +668,17 @@ suite without `-race` there and say so in your report.
     cross-filter reach every data endpoint as `filter=<dim>=<value>`; a widget
     whose dataset lacks the column ignores it.
 
+52. **Usage statistics are anonymous, developer-side only, and easy to turn
+    off (2026-12-12, docs/TELEMETRY.md).** `irmoq.exe` sends `install`,
+    `check`/`run` (once a day per project) and `pack` events through
+    `internal/telemetry`: random install ID, hashed project ID, version,
+    OS, detected AI agent, optional tag, `app.yaml` `category:` and object
+    counts. Never send data, names, paths, prompts or anything from a
+    packaged customer program (`standalone` must not import the package).
+    A new field in the event needs a line in docs/TELEMETRY.md first.
+    Off: `irmoq telemetry off`, `IRMOQ_TELEMETRY=off`, `DO_NOT_TRACK=1`,
+    CI, and `go test`.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

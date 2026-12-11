@@ -112,7 +112,7 @@ function Get-IrmoqPlatform([string]$Root, [string]$Irmoq = "", [version]$MinVers
 function Get-MinPlatform([string]$schema) {
     $app = Get-ChildItem -Path $schema -Filter *.yaml -Recurse | Where-Object { (Get-Content $_.FullName -TotalCount 3) -match "^kind:\s*app" } | Select-Object -First 1
     if ($app) {
-        $m = Select-String -Path $app.FullName -Pattern '^min_platform:\s*"?([0-9.]+)' | Select-Object -First 1
+        $m = Select-String -Path $app.FullName -Pattern '^min_platform:\s*["'']?([0-9.]+)' | Select-Object -First 1
         if ($m) {
             $v = $m.Matches[0].Groups[1].Value
             if ($v -notmatch "\.\d+\.") { $v += ".0" }

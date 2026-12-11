@@ -20,13 +20,16 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/apicmd"
 	"github.com/Debetuz/irmoqdev/internal/launchercmd"
 	"github.com/Debetuz/irmoqdev/internal/mcpserver"
 	"github.com/Debetuz/irmoqdev/internal/pack"
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
+	"github.com/Debetuz/irmoqdev/internal/telemetry"
 	"github.com/Debetuz/irmoqdev/internal/winsvc"
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/standalone"
 	"github.com/Debetuz/irmoqdev/version"
 )
@@ -66,6 +69,7 @@ func run(args []string) int {
 		return code
 	case "run":
 		apicmd.PackBase = packBase(self)
+		trackRun(args[1:])
 		return apicmd.Main(args[1:])
 	case "pack":
 		return packCmd(self, args[1:])
@@ -93,6 +97,8 @@ func run(args []string) int {
 		return checkCmd(args[1:])
 	case "langref":
 		return langrefCmd(args[1:])
+	case "telemetry":
+		return telemetryCmd(args[1:])
 	}
 	if cmd != "" && !strings.HasPrefix(cmd, "-") {
 		fmt.Fprintf(os.Stderr, "noma'lum buyruq %q\n\n", cmd)
@@ -125,6 +131,8 @@ func usage() {
                                  skript (Tengo) API ma'lumotnomasi: global, metod va funksiyalar
   irmoq test -schema <papka> [-run <regexp>] [-format pretty|tap|junit] [-out <fayl>]
                                  konfiguratsiya testlari (tests/*.tengo; har test vaqtinchalik bazada)
+  irmoq telemetry status|on|off|show|tag <teg>|tag none
+                                 anonim statistika (docs/TELEMETRY.md): holati, yoqiş/o'çiriş, yuboriladigan xabar namunasi
   irmoq version
 `)
 }
@@ -161,6 +169,10 @@ func packCmd(self string, args []string) int {
 	lockNote := ""
 	if *lock {
 		lockNote = ", konfiguratsiya yopiq"
+	}
+	if reg, err := metadata.LoadDirs(layers...); err == nil {
+		trackSchema("pack", *schema, reg, false)
+		defer telemetry.Wait(3 * time.Second)
 	}
 	fmt.Printf("Tayyor: %s (%d fayl, %d KB konfiguratsiya, sxema %s%s; asos: %s)\n", res.Out, res.Files, res.ZipSize/1024, res.Schema[:12], lockNote, filepath.Base(b))
 	return 0

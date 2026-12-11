@@ -81,8 +81,10 @@ type AppDef struct {
 	Copyright   string
 	Website     string
 	MinPlatform string // B51b: konfiguratsiya talab qiladigan eng past IRMOQ versiyasi ("0.7"); bo'sh - cheklovsiz
-	Support     string // qo'llab-quvvatlash aloqasi (telefon, Telegram, pochta), "Сообщить об ошибке" va "О программе" (B47)
-	Edition     LocalizedString
+	// Category - dastur sohasi (savdo, kochmas_mulk, buxgalteriya ...; 2026-12-12): anonim statistikada (docs/TELEMETRY.md).
+	Category string
+	Support  string // qo'llab-quvvatlash aloqasi (telefon, Telegram, pochta), "Сообщить об ошибке" va "О программе" (B47)
+	Edition  LocalizedString
 	// Logo / Icon - sxema papkasidagi rasm yo'li (masalan assets/logo.svg); bo'sh - yo'q.
 	Logo string
 	Icon string
@@ -144,6 +146,7 @@ type rawApp struct {
 	Vendor        string            `yaml:"vendor"`
 	Version       string            `yaml:"version"`
 	MinPlatform   string            `yaml:"min_platform"` // B51b: talab qilinadigan eng past IRMOQ versiyasi
+	Category      string            `yaml:"category"`     // dastur sohasi (statistika uçun, docs/TELEMETRY.md)
 	Copyright     string            `yaml:"copyright"`
 	Website       string            `yaml:"website"`
 	Support       string            `yaml:"support"`

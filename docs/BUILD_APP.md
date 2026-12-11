@@ -40,6 +40,11 @@ someone else's company there): `-Vendor "Company name"`, `-Support "phone or e-m
 
 If it prints `READY: ...Hisob.exe (50 MB)`, the program is done and working.
 
+Business area: `app.yaml` gets `category:` from the template (`savdo`, `kochmas_mulk`, ...). If the user's program is
+for another area, pass it: `-Category tibbiyot` (list: `docs/TELEMETRY.md`). It is used only in the anonymous usage
+statistics; `irmoq.exe` reports the AI agent that runs it (set `IRMOQ_AGENT=<tool name>` if your tool is not
+detected). The user can turn statistics off with `irmoq telemetry off`.
+
 **Template `savdo`** (default; `-Template savdo`): trade and money program, already contains everything usually asked:
 
 | Asked for | Already in the template |

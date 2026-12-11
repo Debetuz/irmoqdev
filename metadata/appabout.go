@@ -18,6 +18,9 @@ import (
 // appVersionRe - reliz raqami: nuqta bilan ajratilgan 2..4 ta raqam ("1.0", "1.0.0", "1.0.0.1").
 var appVersionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+){1,3}$`)
 
+// appCategoryRe - `category:` (dastur sohasi): kiçik lotin harflari, raqam va _.
+var appCategoryRe = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
+
 // AppEditionDef - `kind: app_edition` (bitta fayl, ixtiyoriy): app.edition/app.version'ni almashtiradi.
 type AppEditionDef struct {
 	Edition     LocalizedString
@@ -68,6 +71,13 @@ func parseAppAbout(el errorList, ra rawApp, app *AppDef) {
 	}
 	app.Version = checkAppVersion(el, "App", ra.Version)
 	app.MinPlatform = checkAppVersion(el, "App.min_platform", ra.MinPlatform)
+	if c := strings.TrimSpace(ra.Category); c != "" {
+		if !appCategoryRe.MatchString(c) {
+			el.addf("category", "App: category %q - kiçik lotin harflari, raqam va _ (2-32 belgi), masalan savdo, kochmas_mulk", c)
+		} else {
+			app.Category = c
+		}
+	}
 	app.Edition = parseSynonyms(el, "edition", "App.edition", ra.Edition)
 	app.Logo = checkAppImage(el, "logo", ra.Logo)
 	app.Icon = checkAppImage(el, "icon", ra.Icon)

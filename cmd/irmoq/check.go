@@ -6,8 +6,10 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/internal/telemetry"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -51,13 +53,9 @@ func checkCmd(args []string) int {
 		fmt.Fprintf(os.Stderr, "XATO (sxema):\n%v\n", err)
 		return 1
 	}
-	counts := map[string]int{
-		"catalogs": len(reg.Catalogs), "documents": len(reg.Documents), "registers": len(reg.Registers),
-		"information_registers": len(reg.InformationRegisters), "charts_of_accounts": len(reg.ChartsOfAccounts),
-		"accounting_registers": len(reg.AccountingRegisters), "reports": len(reg.Reports), "roles": len(reg.Roles),
-		"processors": len(reg.Processors), "journals": len(reg.Journals), "subsystems": len(reg.Subsystems),
-		"dashboards": len(reg.Dashboards),
-	}
+	counts := objectCounts(reg)
+	trackSchema("check", *schema, reg, true)
+	defer telemetry.Wait(3 * time.Second)
 	var parts []string
 	for k, n := range counts {
 		if n > 0 {

@@ -1,0 +1,34 @@
+name: "Dasturimni qöşiş (Showcase)"
+description: "IRMOQ'da yaratgan dasturingiz haqida aytib bering - SHOWCASE.md ga qöşamiz"
+title: "[Showcase] "
+labels: ["showcase"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Dastur nomi
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Soha
+      options: [savdo, boshqaruv, kochmas_mulk, buxgalteriya, moliya, ishlab_chiqarish, ombor, kadrlar, xizmat, tibbiyot, talim, qurilish, transport, qishloq_xojaligi, umumiy_ovqatlanish, boshqa]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: Nima qiladi, kim uçun
+    validations:
+      required: true
+  - type: dropdown
+    id: how
+    attributes:
+      label: Qanday qurilgan
+      options: ["SI model yordamida", "qöl bilan", "ikkalasi"]
+  - type: input
+    id: link
+    attributes:
+      label: Havola (ixtiyoriy)
+      description: GitHub repozitoriy, sayt yoki skrinşot

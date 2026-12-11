@@ -122,3 +122,17 @@ func TestLoad_MinPlatform(t *testing.T) {
 		t.Fatal("noto'g'ri min_platform xato berishi kerak")
 	}
 }
+
+// `category:` - dastur sohasi (2026-12-12, anonim statistika).
+func TestLoad_AppCategory(t *testing.T) {
+	reg, err := LoadFS(fstest.MapFS{"app.yaml": &fstest.MapFile{Data: []byte("kind: app\ncategory: kochmas_mulk\n")}}, ".")
+	if err != nil || reg.App.Category != "kochmas_mulk" {
+		t.Fatalf("category: %v %+v", err, reg)
+	}
+	for _, bad := range []string{"Savdo", "a", "savdo-1", "сотув"} {
+		_, err := LoadFS(fstest.MapFS{"app.yaml": &fstest.MapFile{Data: []byte("kind: app\ncategory: " + bad + "\n")}}, ".")
+		if err == nil || !strings.Contains(err.Error(), "category") {
+			t.Errorf("%q rad etilishi kerak: %v", bad, err)
+		}
+	}
+}

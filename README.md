@@ -121,6 +121,16 @@ go run ./cmd/irmoqapi -schema cmd/irmoqdemo/schema -backend sqlite -db dev.db -a
 [бизнес модели таҳлили](docs/irmoq_biznes_tahlil_2026-12-01_0855.html) ·
 [бош режа](docs/bosh_reja_irmoqdev.html).
 
+## Аноним статистика ва дастурлар кўргазмаси
+
+`irmoq.exe` (0.36+) `install`, `check`, `run` ва `pack` буйруқларида кичик аноним хабар юборади: тасодифий ўрнатиш
+рақами, лойиҳа хеши, версия, ОТ, СИ агент номи, `app.yaml` даги `category:` ва объектлар сони. Маълумотлар, номлар,
+йўллар, промптлар ва IP юборилмайди; мижоз компьютеридаги тайёр дастур (Savdo.exe ва б.) ҳеч нарса юбормайди.
+Ўчириш: `irmoq telemetry off` ёки `IRMOQ_TELEMETRY=off`. Батафсил: [docs/TELEMETRY.md](docs/TELEMETRY.md),
+очиқ натижа: <https://irmoq-telemetry.ibrohim-x78.workers.dev/>.
+
+IRMOQ'да дастур қурдингизми? [SHOWCASE.md](SHOWCASE.md) га қўшинг ёки репозиторийга `irmoq-app` мавзусини беринг.
+
 ## Текшириш
 
 ```bash
