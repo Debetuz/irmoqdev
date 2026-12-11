@@ -1276,3 +1276,19 @@ body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline
 @media (max-width: 720px) {
   .form-grid label:has(> .filter-range-label), .form-grid .filter-range { grid-column: auto; }
 }
+
+/* Hujjat formasi (2026-12-12, OneBase kabi): harakatlar belgilari, ustun kengligi, sonli kataklar, illovalar. */
+.effects-card { padding: 10px 14px; }
+.effects-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.effect-chip { border: 1px solid var(--line); background: var(--panel); color: var(--accent); border-radius: 999px; padding: 3px 10px; font-size: 13px; cursor: pointer; }
+.effect-chip:hover { background: var(--hover); }
+.effect-chip.open { background: var(--accent); border-color: var(--accent); color: #fff; }
+.effects-body .effect-block { margin-top: 10px; }
+.effects-body .effect-block h3 { margin: 0 0 6px; font-size: 14px; }
+.grid.edit th.col-rs { position: relative; }
+.col-grip { position: absolute; top: 0; right: -3px; width: 7px; height: 100%; cursor: col-resize; z-index: 2; }
+.col-grip:hover, body.col-resizing .col-grip { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+body.col-resizing { cursor: col-resize; user-select: none; }
+.grid.edit td input[inputmode="decimal"], .grid.edit td input[inputmode="numeric"] { min-width: 90px; }
+.attachments-card .form-actions { margin-top: 8px; }
+.doc-drop > summary.btn { white-space: nowrap; }

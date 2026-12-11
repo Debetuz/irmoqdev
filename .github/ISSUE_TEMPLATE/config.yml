@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "Savol va maslahat (Вопросы)"
+    url: https://github.com/Debetuz/irmoqdev/discussions
+    about: "\"Qanday qilinadi?\" savollari, tajriba almaşiş - Discussions bölimida"
+  - name: "Anonim statistika"
+    url: https://irmoq-telemetry.ibrohim-x78.workers.dev/
+    about: "Neçta örnatiş, loyiha va dastur - umumiy jamlanma"

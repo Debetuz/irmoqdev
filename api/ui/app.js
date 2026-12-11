@@ -1552,6 +1552,23 @@ function formGroupsInline(fields, form, inputOf) {
 // command_panel {order, hidden, more} - tartib (har konteyner içida), yaşiriş, "Ещё" menyusiga olib qo'yiş.
 // ---------------------------------------------------------------------------
 
+// dropMenu (2026-12-12) - bir neçta tugmani "Nom ▾" röyxatiga yiğadi; bitta bo'lsa özi, bo'ş bo'lsa null.
+// Elementlar data-cmd bilan qoladi - buyruqlar paneli sozlamasi (yaşiriş, tartib) ularga ham ta'sir qiladi.
+function dropMenu(label, items) {
+  items = (items || []).filter(Boolean);
+  if (!items.length) return null;
+  if (items.length === 1) return items[0];
+  const list = h("div", { class: "cmd-more-list" }, items);
+  const menu = h("details", { class: "cmd-more doc-drop" }, h("summary", { class: "btn" }, label + " ▾"), list);
+  list.addEventListener("click", () => { menu.open = false; });
+  const outside = (e) => { if (!menu.contains(e.target)) menu.open = false; };
+  menu.addEventListener("toggle", () => {
+    if (menu.open) document.addEventListener("click", outside);
+    else document.removeEventListener("click", outside);
+  });
+  return menu;
+}
+
 function cmdTag(key, el) {
   if (el && el.dataset) el.dataset.cmd = key;
   return el;
@@ -2545,9 +2562,34 @@ async function downloadAuthed(url) {
 
 // attachmentsButton (B29, 2026-12-01; 1C "Присоединенные файлы"): obyektga biriktirilgan fayllar oynasi -
 // ro'yxat, yuklash (20 MB gacha), yuklab olish, rasm/PDF'ni ko'rish, o'chirish. kind: catalogs | documents | tasks.
+// attachmentsSection (2026-12-12, OneBase kabi): hujjat formasining pastida "Вложения" bölimi - röyxat va yuklaş.
+function attachmentsSection(kind, name, id, readOnly) {
+  const head = h("h2", null, t("files.title"));
+  const panel = attachmentsPanel(kind, name, id, readOnly, (n) => { head.textContent = n ? `${t("files.title")} (${n})` : t("files.title"); });
+  panel.refresh();
+  return h("section", { class: "card attachments-card", "data-cmd": "attachments" }, h("div", { class: "card-head" }, head), panel.el);
+}
+
 function attachmentsButton(kind, name, id, readOnly) {
-  const base = `/api/v1/${kind}/${enc(name)}/${enc(id)}/attachments`;
   const btn = h("button", { type: "button", class: "btn" }, t("files.title"));
+  btn.addEventListener("click", () => {
+    const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    const panel = attachmentsPanel(kind, name, id, readOnly, (n) => { btn.textContent = n ? `${t("files.title")} (${n})` : t("files.title"); });
+    const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+      h("div", { class: "card choose-list" },
+        h("div", { class: "card-head" }, h("h2", null, t("files.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+        panel.el));
+    document.addEventListener("keydown", onKey);
+    document.body.append(overlay);
+    panel.refresh();
+  });
+  return btn;
+}
+
+// attachmentsPanel - fayllar röyxati va yuklaş (oyna va bölim uçun umumiy). onCount(n) - fayllar soni özgarganda.
+function attachmentsPanel(kind, name, id, readOnly, onCount) {
+  const base = `/api/v1/${kind}/${enc(name)}/${enc(id)}/attachments`;
   const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.ceil(n / 1024)) + " KB");
   // Yuklab olish token bilan (Authorization sarlavhasi) - fetch + Blob orqali.
   const fetchFile = async (a, inline) => {
@@ -2561,15 +2603,13 @@ function attachmentsButton(kind, name, id, readOnly) {
     const link = h("a", { href: url, download: a.file_name });
     document.body.append(link); link.click(); setTimeout(() => { URL.revokeObjectURL(url); link.remove(); }, 0);
   };
-  btn.addEventListener("click", async () => {
-    const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
-    const onKey = (e) => { if (e.key === "Escape") close(); };
+  {
     const listEl = h("div", { class: "table-wrap" });
     const slot = h("div");
     const refresh = async () => {
       let files = [];
       try { files = await api("GET", base); } catch (err) { slot.replaceChildren(h("div", { class: "alert err" }, err.message)); return; }
-      btn.textContent = files.length ? `${t("files.title")} (${files.length})` : t("files.title");
+      onCount(files.length);
       listEl.replaceChildren(files.length ? h("table", { class: "grid" },
         h("thead", null, h("tr", null, h("th", null, t("files.name")), h("th", { class: "num" }, t("files.size")), h("th", null, t("files.added")), h("th", null, ""))),
         h("tbody", null, files.map((a) => h("tr", null,
@@ -2585,9 +2625,10 @@ function attachmentsButton(kind, name, id, readOnly) {
             } }, "✕"))))))
         : h("p", { class: "muted" }, t("files.empty")));
     };
-    const fileInp = h("input", { type: "file" });
-    const up = h("button", { type: "button", class: "btn primary" }, t("files.upload"));
-    up.addEventListener("click", () => {
+    const fileInp = h("input", { type: "file", hidden: true });
+    const up = h("button", { type: "button", class: "btn" }, t("files.attach"));
+    up.addEventListener("click", () => fileInp.click());
+    fileInp.addEventListener("change", () => {
       const f = fileInp.files && fileInp.files[0];
       if (!f) return;
       if (f.size > 20 * 1048576) { slot.replaceChildren(h("div", { class: "alert err" }, t("files.too_big"))); return; }
@@ -2607,17 +2648,12 @@ function attachmentsButton(kind, name, id, readOnly) {
         await refresh();
       });
     });
-    const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
-      h("div", { class: "card choose-list" },
-        h("div", { class: "card-head" }, h("h2", null, t("files.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
-        slot,
-        readOnly ? null : h("div", { class: "form-actions" }, fileInp, up, h("span", { class: "muted small" }, t("files.limit"))),
-        listEl));
-    document.addEventListener("keydown", onKey);
-    document.body.append(overlay);
-    refresh();
-  });
-  return btn;
+    const el = h("div", { class: "attachments" },
+      slot,
+      listEl,
+      readOnly ? null : h("div", { class: "form-actions" }, fileInp, up, h("span", { class: "muted small" }, t("files.limit"))));
+    return { el, refresh };
+  }
 }
 
 // versionsBlock (2026-12-07): versiyalar ro'yxati - har biri ochiladi: sarlavha maydonlari (bor edi -> bo'ldi)
@@ -4746,6 +4782,59 @@ async function constantsView() {
 
 // hooks (2026-12-01): {defaults: {maydon: qiymat} — yangi qator uchun konstantalardan,
 // onChange(maydon, qatorInputlari) — `on_change` e'lon qilingan ustun o'zgarganda}.
+// colResizer - ustun sarlavhasining öng çetidagi tutqiç: sichqonça bilan sudrab kenglik.
+function colResizer(th, onMove, onDone) {
+  const grip = h("span", { class: "col-grip", title: "↔" });
+  grip.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+    const move = (ev) => onMove(Math.max(50, Math.round(w0 + ev.clientX - x0)));
+    const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); document.body.classList.remove("col-resizing"); onDone(); };
+    document.body.classList.add("col-resizing");
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
+  grip.addEventListener("dblclick", (e) => { e.stopPropagation(); onMove(0); onDone(); }); // 0 - standart kenglik
+  return grip;
+}
+
+// autoPick (2026-12-12): `pick:` e'lon qilinmagan tabel qismi uçun Подбор - birinçi ma'lumotnoma ustuni va miqdor
+// ustuni (quantity/qty/miqdor/soni...) bo'lsa. Narx - ma'lumotnomada şu nomli son rekviziti bo'lsa; qoldiq - shu
+// ma'lumotnomaga o'lçovi va şu nomli resursi bor qoldiq registridan. Topilmasa null (tugma çiqmaydi).
+function autoPick(sec) {
+  const fields = sec.fields || [];
+  const item = fields.find((f) => f.type === "ref" && f.ref_kind === "catalog" && !f.formula);
+  const qty = fields.find((f) => (f.type === "decimal" || f.type === "int") && !f.formula && /^(quantity|qty|count|amount_qty|miqdor|miqdori|soni|kol(ichestvo)?)$/i.test(f.name));
+  if (!item || !qty) return null;
+  const cat = (state.meta.catalogs || []).find((c) => c.name === item.ref_name);
+  if (!cat) return null;
+  const pick = { section: sec.name, item: item.name, quantity: qty.name, catalog: cat.name };
+  const price = fields.find((f) => f.type === "decimal" && !f.formula && /^(price|narx|tsena)$/i.test(f.name));
+  if (price && (cat.fields || []).some((c) => c.name === price.name && c.type === "decimal")) { pick.price = price.name; pick.price_from = price.name; }
+  for (const r of state.meta.registers || []) {
+    if (r.kind !== "balance") continue;
+    const dim = (r.dimensions || []).find((d) => d.type === "ref" && d.ref_name === cat.name);
+    const res = (r.resources || []).find((x) => x.name === qty.name);
+    if (dim && res) { pick.balance = { register: r.name, dimension: dim.name, resource: res.name }; break; }
+  }
+  return pick;
+}
+
+// Ustun kengligi (2026-12-12): foydalanuvçi sudrab özgartiradi, brauzerda saqlanadi (hujjat va tabel qismi bo'yiça).
+function colWidths(key) {
+  try { return JSON.parse(localStorage.getItem("irmoq_colw:" + key) || "{}") || {}; } catch { return {}; }
+}
+function saveColWidths(key, m) {
+  try { localStorage.setItem("irmoq_colw:" + key, JSON.stringify(m)); } catch { /* private rejim */ }
+}
+function setCellWidth(el, w) {
+  for (const x of [el, ...el.querySelectorAll("input:not([type=hidden]):not([type=checkbox]), select, textarea")]) {
+    if (!(x.matches && x.matches("input, select, textarea"))) continue;
+    if (w) { x.style.minWidth = "0"; x.style.width = Math.max(40, w - 14) + "px"; } else { x.style.minWidth = ""; x.style.width = ""; }
+  }
+}
+
 function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   // Ustunlar tartibi — schema.form.sections[sec.name].columns bo'lsa shunga
   // ko'ra (2026-09-18, "Forma dizayneri"), hech qachon YASHIRMAYDI (tabel
@@ -4761,6 +4850,8 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   }).filter((k) => k >= 0));
   const entries = [];
   const tbody = h("tbody");
+  const wKey = (hooks.docName || "") + "." + sec.name;
+  const widths = colWidths(wKey);
   // Jami qatori (2026-12-01, 1C kabi): son ustunlari yig'indisi — aniq (BigInt), kiritilgan matndan;
   // noto'g'ri yozilgan katak hisobga olinmaydi (saqlashda baribir xato beradi).
   // Narx, kurs va foiz ustunlari yig'ilmaydi (1C'dagidek — ularning yig'indisi ma'nosiz).
@@ -4816,6 +4907,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       });
     }
     const tr = h("tr", null, no, inputs.map((i, k) => h("td", { hidden: hideK.has(k) }, i.el)));
+    fields.forEach((f, k) => { if (widths[f.name]) setCellWidth(inputs[k].el, widths[f.name]); });
     const entry = { no, inputs, tr };
     if (!disabled) {
       tr.append(h("td", null, h("button", {
@@ -4843,6 +4935,28 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         focusCell(add(), 0);
         return;
       }
+      // Enter - keyingi katak (oxirgi qatorning oxirida - yangi qator); ↑/↓ - qo'şni qatorning şu ustuni
+      // (ma'lumotnoma tanlovi va röyxatlar özi işlatadi - ular hodisani to'xtatadi).
+      if ((e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") && !e.ctrlKey && !e.altKey && !e.defaultPrevented &&
+        e.target.matches("input:not([type=checkbox]):not([type=file]), select") && !(e.key !== "Enter" && e.target.tagName === "SELECT")) {
+        const i = entries.findIndex((en) => en.tr.contains(e.target));
+        if (i < 0) return;
+        const k = entries[i].inputs.findIndex((inp) => inp.el.contains(e.target));
+        const vis = fields.map((f, j) => j).filter((j) => !hideK.has(j) && !fields[j].formula);
+        e.preventDefault();
+        e.target.dispatchEvent(new Event("change", { bubbles: true }));
+        if (e.key === "ArrowDown") { focusCell(entries[i + 1], k); return; }
+        if (e.key === "ArrowUp") { focusCell(entries[i - 1], k); return; }
+        const pos = vis.indexOf(k);
+        if (e.shiftKey) {
+          if (pos > 0) focusCell(entries[i], vis[pos - 1]);
+          else if (i > 0) focusCell(entries[i - 1], vis[vis.length - 1]);
+          return;
+        }
+        if (pos >= 0 && pos < vis.length - 1) focusCell(entries[i], vis[pos + 1]);
+        else focusCell(entries[i + 1] || add(), vis[0]);
+        return;
+      }
       if (e.key === "Delete" && e.ctrlKey && !e.shiftKey && !e.altKey) {
         const i = entries.findIndex((en) => en.tr.contains(e.target));
         if (i < 0) return;
@@ -4857,6 +4971,17 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   if (!rows.length && !disabled) add();
 
   const addBtn = disabled ? null : h("button", { type: "button", class: "btn", title: "Insert", onclick: () => focusCell(add(), 0) }, t("common.add_row"));
+  // Jadvalni tozalaş (2026-12-12): barça qatorlar o'çiriladi, bitta bo'ş qator qoladi.
+  const clearBtn = disabled ? null : h("button", {
+    type: "button", class: "btn",
+    onclick: () => {
+      if (entries.every(isBlank)) return;
+      if (!confirm(t("sec.confirm_clear", { name: secLbl(sec) }))) return;
+      for (const en of entries.splice(0)) en.tr.remove();
+      add();
+      renumber();
+    },
+  }, t("sec.clear"));
   // Подбор (2026-12-07, `pick:`): tanlangan elementlar qator sifatida oxiriga qo'shiladi.
   const pickBtn = disabled || !hooks.pick ? null : h("button", {
     type: "button", class: "btn",
@@ -4957,13 +5082,22 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     },
   }, t("paste.button"));
   const el = h("section", { class: "card" },
-    h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, pickBtn, pasteBtn, xlsBtn, addBtn)),
+    h("div", { class: "card-head" }, h("h2", null, secLbl(sec)), h("div", { class: "actions-bar" }, pickBtn, pasteBtn, xlsBtn, clearBtn, addBtn)),
     pasteSlot,
     h("div", { class: "table-wrap" },
       h("table", { class: "grid edit" },
         h("thead", null, h("tr", null,
           h("th", { class: "num" }, "№"),
-          fields.map((f, k) => h("th", { class: isNum(f) ? "num" : null, hidden: hideK.has(k) }, lbl(f))),
+          fields.map((f, k) => {
+            const th = h("th", { class: (isNum(f) ? "num " : "") + "col-rs", hidden: hideK.has(k) }, lbl(f));
+            if (widths[f.name]) th.style.width = widths[f.name] + "px";
+            if (!disabled) th.append(colResizer(th, (w) => {
+              if (w) widths[f.name] = w; else delete widths[f.name];
+              th.style.width = w ? w + "px" : "";
+              for (const en of entries) setCellWidth(en.inputs[k].el, w);
+            }, () => saveColWidths(wKey, widths)));
+            return th;
+          }),
           disabled ? null : h("th"))),
         tbody,
         numIdx.length ? h("tfoot", null, h("tr", { class: "sec-total" },
@@ -5016,6 +5150,8 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   return { name: sec.name, el, get, rawRows, setFormulaRows, applyChange };
 }
 
+// documentEffects (2026-12-12, OneBase kabi): hujjat harakatlari tepada ixçam belgilar bilan - "Registr (n) ▾";
+// bosilganda şu registr jadvali oçiladi. Harakati yo'q registrlar körsatilmaydi.
 async function documentEffects(doc, id) {
   const q = `?recorder_id=${enc(id)}`;
   const parts = await Promise.all([
@@ -5023,14 +5159,16 @@ async function documentEffects(doc, id) {
     ...doc.post_registers.filter((rn) => state.meta.registers.some((x) => x.name === rn)).map(async (rn) => {
       const reg = metaOf("registers", rn);
       const rows = await api("GET", `/api/v1/registers/${enc(rn)}${q}`);
+      if (!rows.length) return null;
       const refs = await preloadRefs([...reg.dimensions, ...reg.resources, ...reg.attributes], rows);
-      return [h("h3", null, t("doc.register_of", { name: lbl(reg) })), table(registerColumns(reg, refs, false), rows, { empty: t("doc.no_movements") })];
+      return { title: lbl(reg), n: rows.length, el: table(registerColumns(reg, refs, false), rows) };
     }),
     ...doc.post_info_registers.filter((rn) => state.meta.info_registers.some((x) => x.name === rn)).map(async (rn) => {
       const ir = metaOf("info_registers", rn);
       const rows = await api("GET", `/api/v1/info-registers/${enc(rn)}${q}`);
+      if (!rows.length) return null;
       const refs = await preloadRefs([...ir.dimensions, ...ir.fields], rows);
-      return [h("h3", null, t("doc.info_register_of", { name: lbl(ir) })), table(infoColumns(ir, refs, false), rows, { empty: t("doc.no_records") })];
+      return { title: lbl(ir), n: rows.length, el: table(infoColumns(ir, refs, false), rows) };
     }),
     ...doc.post_ledgers.filter((ln) => state.meta.ledgers.some((x) => x.name === ln)).map(async (ln) => {
       const lg = metaOf("ledgers", ln);
@@ -5040,11 +5178,30 @@ async function documentEffects(doc, id) {
         preloadRefs([...lg.resources, ...lg.attributes]),
         preloadSubcontoLabels(),
       ]);
-      return [h("h3", null, t("ledger.entries_of", { name: lbl(lg) })), table(ledgerColumns(lg, accounts, refs, false, subLabels), rows, { empty: t("ledger.no_entry") })];
+      if (!rows.length) return null;
+      return { title: lbl(lg), n: rows.length, el: table(ledgerColumns(lg, accounts, refs, false, subLabels), rows) };
     }),
   ]);
-  if (!parts.length) return null;
-  return h("section", { class: "card" }, h("h2", null, t("doc.effects")), parts);
+  const regs = doc.post_registers.length + doc.post_info_registers.length + doc.post_ledgers.length;
+  if (!regs) return null;
+  const list = parts.filter(Boolean);
+  const box = h("div", { class: "effects-body" });
+  const chips = list.map((p) => {
+    const b = h("button", { type: "button", class: "effect-chip", "aria-expanded": "false" }, `${p.title} (${p.n}) ▾`);
+    const block = h("div", { class: "effect-block", hidden: true }, h("h3", null, p.title), p.el);
+    box.append(block);
+    b.addEventListener("click", () => {
+      const open = block.hidden;
+      block.hidden = !open;
+      b.setAttribute("aria-expanded", String(open));
+      b.classList.toggle("open", open);
+    });
+    return b;
+  });
+  return h("section", { class: "card effects-card", "data-cmd": "movements" },
+    h("div", { class: "effects-chips" }, h("span", { class: "muted small" }, t("doc.effects") + ":"),
+      chips.length ? chips : h("span", { class: "muted small" }, t("doc.no_movements"))),
+    box);
 }
 
 // copyDocument - nusxa olish (2026-12-01, 1C "Скопировать"): yangi hujjat shu sarlavha va qatorlar bilan -
@@ -5184,7 +5341,7 @@ async function documentForm(name, id) {
     single: singleFields(sec.fields, singleCats),
     isNew: !id,
     onEdit: () => scheduleCompute(),
-    pick: (doc.pick || []).find((p) => p.section === sec.name),
+    pick: (doc.pick || []).find((p) => p.section === sec.name) || autoPick(sec),
     format: (doc.list_format || []).filter((r) => r.section === sec.name),
   }));
   // Hisoblanadigan maydonlar (2026-12-07, formula): kiritish o'zgarganda server hisoblaydi (forma qiymatiga
@@ -5269,6 +5426,34 @@ async function documentForm(name, id) {
   // o'tkazilmagan; foydalanuvchi tekshirib saqlaydi. Tizim maydonlari ko'chirilmaydi.
   const copyBtn = id ? h("button", { type: "button", class: "btn", onclick: () => copyDocument(doc, name, data) }, t("doc.copy")) : null;
 
+  // O'tkazish (saqlab): closeAfter - muvaffaqiyatli bo'lsa ro'yxatga qaytiladi ("Провести и закрыть", 2026-12-12).
+  const postFlow = async (closeAfter) => {
+    if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
+    const docId = await save();
+    try {
+      await postDocument(name, docId, fromLocalInput(dateInput.el.value));
+    } catch (err) {
+      if (err.cancelled) { // B67: foydalanuvchi savolga "yo'q" dedi - hujjat saqlangan, o'tkazilmagan
+        toast(t("doc.post_cancelled"));
+        dirtyGuard = null;
+        reopen(docId);
+        return;
+      }
+      // Hujjat saqlandi, lekin o'tkazilmadi: yangi hujjat sahifasida
+      // qolsak, qayta bosish IKKINCHI nusxa yaratardi.
+      if (docId !== id) {
+        state.flash = new Error(t("doc.saved_not_posted") + err.message);
+        go(`document/${name}/${docId}`, true);
+        return;
+      }
+      throw err;
+    }
+    toast(t("doc.posted_toast"));
+    dirtyGuard = null;
+    if (closeAfter) go(`document/${name}`, true);
+    else reopen(docId);
+  };
+
   let actions;
   if (deleted) {
     actions = [h("span", { class: "spacer" }), cmdTag("mark", markBtn)];
@@ -5287,31 +5472,8 @@ async function documentForm(name, id) {
         reopen(docId);
       }))),
       h("span", { class: "spacer" }),
-      cmdTag("post", hotkey("post", button(t("doc.save_and_post"), "primary", async () => {
-        if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
-        const docId = await save();
-        try {
-          await postDocument(name, docId, fromLocalInput(dateInput.el.value));
-        } catch (err) {
-          if (err.cancelled) { // B67: foydalanuvchi savolga "yo'q" dedi - hujjat saqlangan, o'tkazilmagan
-            toast(t("doc.post_cancelled"));
-            dirtyGuard = null;
-            reopen(docId);
-            return;
-          }
-          // Hujjat saqlandi, lekin o'tkazilmadi: yangi hujjat sahifasida
-          // qolsak, qayta bosish IKKINCHI nusxa yaratardi.
-          if (docId !== id) {
-            state.flash = new Error(t("doc.saved_not_posted") + err.message);
-            go(`document/${name}/${docId}`, true);
-            return;
-          }
-          throw err;
-        }
-        toast(t("doc.posted_toast"));
-        dirtyGuard = null;
-        reopen(docId);
-      }))),
+      cmdTag("post", hotkey("post", button(t("doc.save_and_post"), "primary", () => postFlow(false)))),
+      cmdTag("post_close", button(t("doc.post_and_close"), "", () => postFlow(true))),
       cmdTag("mark", markBtn),
     ];
     // Forma buyruqlari (2026-12-07, form_commands:): server skripti joriy qiymatlar bilan bajariladi, natija
@@ -5374,20 +5536,23 @@ async function documentForm(name, id) {
   const approvalEl = id && doc.approval ? approvalBox(doc, name, id, posted || deleted) : null;
 
   const effects = posted ? await documentEffects(doc, id) : null;
+  const attachEl = id ? attachmentsSection("documents", name, id) : null;
   // Tugmalar paneli joyi (2026-12-06, app.yaml `ui.form_actions`): panel - o'ngdagi qotirilgan panel (2026-12-08,
   // standart: holat, bosqich, kelişuv, amallar, so'nggi tarix), bottom - pastda, top - tepada, both - ikkalasida.
   const fa = uiPrefs.form_actions;
   const panel = fa === "panel";
   const head = pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
     id && !panel ? statusBadge(posted, deleted) : null,
-    id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))) : null,
-    // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
-    id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => cmdTag("print:" + pf.name, h("button", { type: "button", class: "btn", onclick: () =>
-      downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`).catch((err) => toast(err.message, "err")) },
-      t("doc.print_excel", { title: pf.title })))) : null,
-    basedOnButtons,
+    // Bosma shakllar va "asosida kiritish" (2026-12-12, OneBase kabi): bittadan köp bo'lsa - oçiladigan röyxat.
+    dropMenu(t("doc.print_menu"), [
+      ...(id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))) : []),
+      // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
+      ...(id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => cmdTag("print:" + pf.name, h("button", { type: "button", class: "btn", onclick: () =>
+        downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`).catch((err) => toast(err.message, "err")) },
+        t("doc.print_excel", { title: pf.title })))) : []),
+    ]),
+    dropMenu(t("doc.based_on_menu"), basedOnButtons),
     cmdTag("copy", copyBtn),
-    id ? cmdTag("attachments", attachmentsButton("documents", name, id)) : null,
     id && !panel ? cmdTag("history", historyButton("document", name, id)) : null,
     cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));
   const notice = deleted
@@ -5414,7 +5579,7 @@ async function documentForm(name, id) {
     return h("div", { class: locked ? "doc-locked" : null },
       head, slot, notice,
       onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
-      h("div", { class: "doc-layout" }, h("div", { class: "doc-main" }, dateBar, body, effects), aside));
+      h("div", { class: "doc-layout" }, h("div", { class: "doc-main" }, effects, dateBar, body, attachEl), aside));
   }
   const actionsBar = h("div", { class: "actions-bar card" }, actions);
   if (fa === "top") actionsBar.classList.add("top-actions");
@@ -5425,10 +5590,11 @@ async function documentForm(name, id) {
     topBar,
     stageEl,
     approvalEl,
+    effects,
     dateBar,
     body,
     fa === "top" ? null : actionsBar,
-    effects);
+    attachEl);
 }
 
 // docAsideHistory - hujjat panelidagi so'nggi 3 ta voqea (2026-12-08); to'liq tarix - "История" oynasida.

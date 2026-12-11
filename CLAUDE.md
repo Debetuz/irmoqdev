@@ -5018,3 +5018,15 @@ kompyuter va noutbuki (SI va qöl bilan) **alohida**, qolganlar alohida, **umumi
   işlatilganini faqat odamning özi aytadi.
 - Cheklovlar: raqamlar pastki çegara (öçirilgan, internetsiz, fork); bir odam bir neçta install ID beriši mumkin;
   soxta xabarlarga qarşi himoya faqat format tekşiruvi.
+
+## Hujjat formasi OneBase darajasiga (2026-12-12)
+
+Ibrohim OneBase'dagi "Реализация товаров" formasini körsatib "tört bandni bajar" dedi. Qilingani (faqat UI,
+`api/ui/app.js`): (1) `dropMenu` - bosma shakl va "asosida kiritish" bittadan köp bo'lsa `<details class="cmd-more">`
+röyxati (elementlar `data-cmd` bilan qoladi - buyruqlar paneli ularni ham yaşiradi/tartiblaydi), "Провести и
+закрыть" (`postFlow(true)`); (2) `documentEffects` - harakatlar tepada belgilar bilan, bo'ş registr körsatilmaydi;
+(3) `autoPick(sec)` - `pick:` yo'q bo'lsa birinçi maʼlumotnoma + miqdor ustuni (quantity/qty/miqdor/soni ...), narx
+- maʼlumotnomada şu nomli decimal rekvizit bo'lsa, qoldiq - şu maʼlumotnomaga o'lçovi va miqdor nomli resursi bor
+qoldiq registri; "Очистить"; Enter/Shift+Enter/↑↓; `colResizer` + `localStorage irmoq_colw:<hujjat>.<qism>`;
+(4) `attachmentsSection` (oyna va bölim `attachmentsPanel` ni bölişadi). SlickGrid ATAYLAB olinmadi (tashqi
+kutubxona; jadval oddiy kiritiş maydonlari bilan qoladi). Discussions GitHub sozlamasidan Ibrohim özi yoqadi.

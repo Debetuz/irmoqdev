@@ -1664,5 +1664,11 @@
   "ds.src_onec": "1С (OData), копия",
   "ds.src_http": "Веб-сервис, копия",
   "ds.src_excel": "Файл Excel / CSV, копия",
-  "ds.src_script": "Скрипт обработки, копия"
+  "ds.src_script": "Скрипт обработки, копия",
+  "doc.post_and_close": "Провести и закрыть",
+  "doc.print_menu": "Печать",
+  "doc.based_on_menu": "Ввести на основании",
+  "sec.clear": "Очистить",
+  "sec.confirm_clear": "Удалить все строки таблицы «{name}»?",
+  "files.attach": "+ Прикрепить файл"
 }

@@ -1,0 +1,54 @@
+name: "Xato haqida xabar (Сообщить об ошибке)"
+description: "IRMOQ yoki uning şablonlarida (Savdo va b.) topilgan xato"
+title: "[Xato] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Rahmat! Xabarda korxona maʼlumotlari (mijozlar, summalar, parollar) bo'lmasin - bu sahifa oçiq.
+        Savol bo'lsa ("qanday qilinadi?") - **Discussions** bölimiga yozing.
+  - type: input
+    id: version
+    attributes:
+      label: Versiya (Версия)
+      description: "`irmoq version` yoki dasturda Система -> О программе. Masalan: IRMOQ 0.36.0, Savdo 1.4.1"
+    validations:
+      required: true
+  - type: input
+    id: incident
+    attributes:
+      label: Xato kodi (Код ошибки)
+      description: "Xato oynasidagi kod, masalan E-3F7A2C (bo'lsa)"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Nima qildingiz (Что делали)
+      description: Qadamma-qadam - qaysi bölim, qaysi hujjat, qaysi tugma
+      placeholder: |
+        1. Продажи -> Реализация товаров -> Создать
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Nima çiqdi (Что получилось)
+      description: Xato matni yoki skrinşot (maʼlumotlarni yaşiring)
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Nima kutgandingiz (Что ожидали)
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operatsion tizim
+      options: [Windows, Linux, macOS, Android, boşqa]
+  - type: textarea
+    id: report
+    attributes:
+      label: Hisobot matni (необязательно)
+      description: "Dasturda Система -> Сообщить об ошибке oynasidagi matn (maʼlumotlarni tekşirib qöying)"
+      render: text

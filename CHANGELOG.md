@@ -5,6 +5,20 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi (hujjat formasi, OneBase kabi):
+- Tugmalar: bosma shakllar va "Ввести на основании" bittadan köp bo'lsa - oçiladigan röyxat ("Печать ▾"); yangi
+  "Провести и закрыть" (ötkazib, ro'yxatga qaytadi).
+- Hujjat harakatlari tepada ixçam belgilar bilan ("Товары на складах (1) ▾"): bosilganda jadval oçiladi, harakati
+  yo'q registrlar körsatilmaydi (avval pastda barça registrlar, bo'şlari ham).
+- Tabel qismi: "Подбор" `pick:` e'lon qilinmagan bo'lsa ham (birinçi maʼlumotnoma va miqdor ustuni bo'yiça, narx va
+  qoldiq topilsa - ular bilan); "Очистить"; Enter - keyingi katak (oxirida yangi qator), Shift+Enter - oldingi,
+  ↑/↓ - qöşni qator; ustun kengligini sichqonça bilan özgartiriş (brauzerda saqlanadi, ikki marta bosiş - standart);
+  sonli kataklar torroq.
+- "Файлы" hujjat formasining pastida bölim: röyxat va "+ Прикрепить файл".
+- GitHub: "Xato haqida xabar" şakli va savollar uçun Discussions havolasi.
+
 ## 0.36.0 (2026-12-12)
 
 Yangi:

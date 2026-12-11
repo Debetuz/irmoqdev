@@ -1664,5 +1664,11 @@
   "ds.src_onec": "1C (OData), nusxa",
   "ds.src_http": "Veb-xizmat, nusxa",
   "ds.src_excel": "Excel / CSV fayl, nusxa",
-  "ds.src_script": "Işlov skripti, nusxa"
+  "ds.src_script": "Işlov skripti, nusxa",
+  "doc.post_and_close": "Ötkaziş va yopiş",
+  "doc.print_menu": "Çop etiş",
+  "doc.based_on_menu": "Asosida kiritiş",
+  "sec.clear": "Tozalaş",
+  "sec.confirm_clear": "«{name}» jadvalining barça qatorlari öçirilsinmi?",
+  "files.attach": "+ Fayl biriktiriş"
 }

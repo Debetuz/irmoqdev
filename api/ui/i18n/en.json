@@ -1664,5 +1664,11 @@
   "ds.src_onec": "1C (OData), copy",
   "ds.src_http": "Web service, copy",
   "ds.src_excel": "Excel / CSV file, copy",
-  "ds.src_script": "Processor script, copy"
+  "ds.src_script": "Processor script, copy",
+  "doc.post_and_close": "Post and close",
+  "doc.print_menu": "Print",
+  "doc.based_on_menu": "Create based on",
+  "sec.clear": "Clear",
+  "sec.confirm_clear": "Delete all rows of \"{name}\"?",
+  "files.attach": "+ Attach file"
 }

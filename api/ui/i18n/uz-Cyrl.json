@@ -1664,5 +1664,11 @@
   "ds.src_onec": "1С (OData), нусха",
   "ds.src_http": "Веб-хизмат, нусха",
   "ds.src_excel": "Excel / CSV файл, нусха",
-  "ds.src_script": "Ишлов скрипти, нусха"
+  "ds.src_script": "Ишлов скрипти, нусха",
+  "doc.post_and_close": "Ўтказиш ва ёпиш",
+  "doc.print_menu": "Чоп этиш",
+  "doc.based_on_menu": "Асосида киритиш",
+  "sec.clear": "Тозалаш",
+  "sec.confirm_clear": "«{name}» жадвалининг барча қаторлари ўчирилсинми?",
+  "files.attach": "+ Файл бириктириш"
 }
