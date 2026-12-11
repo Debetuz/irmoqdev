@@ -1670,5 +1670,22 @@
   "doc.based_on_menu": "Create based on",
   "sec.clear": "Clear",
   "sec.confirm_clear": "Delete all rows of \"{name}\"?",
-  "files.attach": "+ Attach file"
+  "files.attach": "+ Attach file",
+  "nav.exports": "My exports",
+  "export.background": "Excel (background)",
+  "export.background_hint": "Build Excel in the background: keep working, the file appears in \"My exports\"",
+  "export.queued": "Export queued: the file will appear in \"System -> My exports\"",
+  "export.ready": "Export ready: {name}",
+  "export.failed": "Export failed: {name}",
+  "export.running": "In progress…",
+  "export.done": "Ready",
+  "export.expired": "Expired",
+  "export.failed_short": "Error",
+  "export.download": "Download",
+  "export.kicker": "Background report exports",
+  "export.col_report": "Report",
+  "export.col_started": "Started",
+  "export.col_state": "State",
+  "export.empty": "No exports yet. In a report press \"Excel (background)\".",
+  "export.note": "Files are kept for 24 hours and until the program restarts."
 }

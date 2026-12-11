@@ -2566,8 +2566,6 @@ async function downloadAuthed(url) {
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(href); a.remove(); }, 0);
 }
 
-// attachmentsButton (B29, 2026-12-01; 1C "Присоединенные файлы"): obyektga biriktirilgan fayllar oynasi -
-// ro'yxat, yuklash (20 MB gacha), yuklab olish, rasm/PDF'ni ko'rish, o'chirish. kind: catalogs | documents | tasks.
 // attachmentsSection (2026-12-12, OneBase kabi): hujjat formasining pastida "Вложения" bölimi - röyxat va yuklaş.
 function attachmentsSection(kind, name, id, readOnly) {
   const head = h("h2", null, t("files.title"));
@@ -2576,6 +2574,8 @@ function attachmentsSection(kind, name, id, readOnly) {
   return h("section", { class: "card attachments-card", "data-cmd": "attachments" }, h("div", { class: "card-head" }, head), panel.el);
 }
 
+// attachmentsButton (B29, 2026-12-01; 1C "Присоединенные файлы"): obyektga biriktirilgan fayllar oynasi -
+// ro'yxat, yuklash (20 MB gacha), yuklab olish, rasm/PDF'ni ko'rish, o'chirish. kind: catalogs | documents | tasks.
 function attachmentsButton(kind, name, id, readOnly) {
   const btn = h("button", { type: "button", class: "btn" }, t("files.title"));
   btn.addEventListener("click", () => {
@@ -3801,6 +3801,31 @@ function padScale(s, scale) {
 }
 
 // Zaxira nusxalar (2026-12-01, B1; OneBase auto-backup): holat, fayllar, "hozir zaxiralash".
+// exportsView (B75, 2026-12-12; OneBase "Мои выгрузки"): fonda tayyorlangan hisobot fayllari - holati va yuklab oliş.
+async function exportsView() {
+  const jobs = ((await api("GET", "/api/v1/background")) || []).filter((j) => j.kind === "export").reverse();
+  const stateLbl = (j) => (j.state === "running" ? t("export.running") : j.state === "done" ? (j.result && j.result.expired ? t("export.expired") : t("export.done"))
+    : j.state === "canceled" ? t("processor.bg_canceled") : t("export.failed_short"));
+  const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.ceil(n / 1024)) + " KB");
+  const download = (j) => downloadAuthed(`/api/v1/background/${enc(j.id)}/file`, (j.result && j.result.file) || "report.xlsx").catch((err) => toast(err.message, "err"));
+  const rows = jobs.map((j) => h("tr", null,
+    h("td", null, metaLbl("reports", j.object)),
+    h("td", null, localTime(j.started)),
+    h("td", null, stateLbl(j), j.error ? h("div", { class: "muted small" }, j.error) : null),
+    h("td", { class: "num" }, j.result && j.result.size ? size(j.result.size) : ""),
+    h("td", null, j.state === "done" && j.result && !j.result.expired
+      ? h("button", { type: "button", class: "btn small", onclick: () => download(j) }, t("export.download"))
+      : j.state === "running" ? h("button", { type: "button", class: "btn small", onclick: async () => { try { await api("POST", `/api/v1/background/${enc(j.id)}/cancel`); render(); } catch (err) { toast(err.message, "err"); } } }, t("common.cancel")) : null)));
+  if (jobs.some((j) => j.state === "running")) setTimeout(() => { if (location.hash === "#/exports") render(); }, 3000);
+  return h("div", null, pageHead(t("nav.exports"), t("export.kicker")),
+    h("section", { class: "card" }, jobs.length
+      ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
+        h("thead", null, h("tr", null, h("th", null, t("export.col_report")), h("th", null, t("export.col_started")), h("th", null, t("export.col_state")), h("th", { class: "num" }, t("files.size")), h("th"))),
+        h("tbody", null, rows)))
+      : h("p", { class: "muted" }, t("export.empty")),
+      h("p", { class: "muted small" }, t("export.note"))));
+}
+
 async function backupsView() {
   const st = await api("GET", "/api/v1/backups");
   const slot = h("div");
@@ -6412,6 +6437,8 @@ async function reportView(name) {
   const xlsxBtn = h("button", { type: "button", class: "btn", disabled: true }, t("report.xlsx"));
   let lastQs = "";
   const printBtn = h("button", { type: "button", class: "btn", onclick: () => window.print() }, t("report.print"));
+  // Fonda Excel (B75, 2026-12-12): hisobotni kutmasdan - tayyor bo'lgaç "Мои выгрузки" sahifasidan yuklab olinadi.
+  const bgBtn = h("button", { type: "button", class: "btn", title: t("export.background_hint") }, t("export.background"));
   // Ish vaqtidagi guruhlash (2026-12-01, O8): foydalanuvchi varianti `_group` / `_totals` bilan yuboriladi.
   const groupQs = () => (rep.query ? [] : [
     ...(st.group || st.totals ? [`_group=${enc((st.group || rep.group_by || []).join(","))}`, `_totals=${enc((st.totals || rep.totals || []).join(","))}`] : []),
@@ -6434,6 +6461,16 @@ async function reportView(name) {
     load();
   });
   csv.addEventListener("click", () => { if (last) downloadReportCsv(name, { ...last.res, columns: reportColumns(last.res.columns, st) }, last.refs); });
+  bgBtn.addEventListener("click", () => {
+    if (missing()) { out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required"))); return; }
+    act(slot, [bgBtn], async () => {
+      const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()];
+      if (last) qs.push("columns=" + enc(reportColumns(last.res.columns, st).map((c) => c.name).join(",")));
+      qs.push("lang=" + enc(i18n.lang));
+      await api("POST", `/api/v1/reports/${enc(name)}/export?${qs.join("&")}`);
+      toast(t("export.queued"), "info");
+    });
+  });
   xlsxBtn.addEventListener("click", () => act(slot, [xlsxBtn], async () => {
     const token = localStorage.getItem("irmoq_token");
     const colsQs = last ? "&columns=" + enc(reportColumns(last.res.columns, st).map((c) => c.name).join(",")) : "";
@@ -6602,8 +6639,8 @@ async function reportView(name) {
     ["day", "month", "year"].map((k) => h("button", { type: "button", class: "btn small", onclick: preset(k) }, t("report.preset_" + k)))) : null;
   const filterCard = filters.length
     ? h("section", { class: "card" }, h("h2", null, t("common.filter")),
-      formGrid(filterRows, filterCols), presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, printBtn, setupBtn, variantSel))
-    : h("div", { class: "actions-bar" }, run, csv, xlsxBtn, printBtn, setupBtn, variantSel);
+      formGrid(filterRows, filterCols), presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel))
+    : h("div", { class: "actions-bar" }, run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel);
   if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
   else load();
   return h("div", null,
@@ -8763,6 +8800,7 @@ function systemLinks() {
   if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
   if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
   if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
+  if ((state.meta.reports || []).length) out.push(h("a", { href: "#/exports", "data-key": "exports/undefined" }, t("nav.exports")));
   if (me.admin) out.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
   if (state.meta.help_index || (state.meta.help || []).length) out.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
   if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
@@ -9024,6 +9062,7 @@ function buildNav() {
     if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
     if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
     if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
+    if ((state.meta.reports || []).length) links.push(h("a", { href: "#/exports", "data-key": "exports/undefined" }, t("nav.exports")));
     if (me.admin) links.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
     if (state.meta.help_index || (state.meta.help || []).length) links.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
     if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
@@ -9760,6 +9799,7 @@ async function render() {
       case "bi": view = name === "chart" ? await biChartEditor(id) : name === "dash" ? await biDashView(id) : name === "dash-edit" ? await biDashEditor(id) : await biCatalogView(); break;
       case "repost": view = await repostView(); break;
       case "backups": view = await backupsView(); break;
+      case "exports": view = await exportsView(); break;
       case "update": view = await updateView(); break;
       case "help": view = await helpView(name, id); break;
       case "trash": view = await trashView(); break;
@@ -10108,6 +10148,12 @@ function liveDispatch(type, ev) {
   if (type === "job") {
     // 2026-12-07: fon ishi tugadi - ishlov sahifasida bo'lmasa xabar.
     const [kind, name] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+    if (ev.kind === "export") {
+      if (kind === "exports") { liveScheduleRefresh(); return; }
+      const rt = metaLbl("reports", ev.object);
+      toast(ev.state === "done" ? t("export.ready", { name: rt }) : t("export.failed", { name: rt }), ev.state === "done" ? "info" : "err");
+      return;
+    }
     if (kind === "processor" && name === ev.object) return;
     const title = metaLbl("processors", ev.object);
     toast(ev.state === "done" ? t("processor.bg_finished", { name: title }) : ev.state === "canceled" ? t("processor.bg_canceled") : t("processor.bg_failed", { err: title }), ev.state === "done" ? "info" : "err");

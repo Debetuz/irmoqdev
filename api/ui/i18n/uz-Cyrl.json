@@ -1670,5 +1670,22 @@
   "doc.based_on_menu": "Асосида киритиш",
   "sec.clear": "Тозалаш",
   "sec.confirm_clear": "«{name}» жадвалининг барча қаторлари ўчирилсинми?",
-  "files.attach": "+ Файл бириктириш"
+  "files.attach": "+ Файл бириктириш",
+  "nav.exports": "Менинг юклаб олишларим",
+  "export.background": "Excel (фонда)",
+  "export.background_hint": "Excel фонда тайёрланади: ишлашда давом этинг, файл «Менинг юклаб олишларим» бўлимида пайдо бўлади",
+  "export.queued": "Юклаб олиш навбатга қўйилди: файл «Тизим -> Менинг юклаб олишларим» да пайдо бўлади",
+  "export.ready": "Файл тайёр: {name}",
+  "export.failed": "Тайёрлаб бўлмади: {name}",
+  "export.running": "Тайёрланмоқда…",
+  "export.done": "Тайёр",
+  "export.expired": "Сақлаш муддати ўтди",
+  "export.failed_short": "Хато",
+  "export.download": "Юклаб олиш",
+  "export.kicker": "Ҳисоботларни фонда юклаб олиш",
+  "export.col_report": "Ҳисобот",
+  "export.col_started": "Бошланди",
+  "export.col_state": "Ҳолати",
+  "export.empty": "Ҳозирча йўқ. Ҳисоботда «Excel (фонда)» тугмасини босинг.",
+  "export.note": "Файллар 24 соат ва дастур қайта ишга тушгунча сақланади."
 }

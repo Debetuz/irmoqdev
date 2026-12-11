@@ -11,6 +11,9 @@ Yangi:
 - Linux (B83): har relizda `irmoq-linux-amd64` va `irmoq-linux-arm64` (VPS, mini-PK, Raspberry Pi, Android/Termux);
   örnatiş `scripts/install-linux.sh`; tayyor dastur Windows'da `irmoq pack -base irmoq-linux-arm64` bilan yiğiladi.
   Termux'da DNS va sertifikatlar özi topiladi (`internal/netfix`). Yöriqnoma: docs/LINUX.md.
+- Hisobotni fonda Excel'ga yiğiş (B75): hisobotda "Excel (в фоне)" - kutmasdan işlaşda davom etiladi, tayyor bo'lgaç
+  bildiriş çiqadi; fayllar "Система -> Мои выгрузки" sahifasida (24 soat, dastur qayta işga tuşgunça). API:
+  `POST /api/v1/reports/{nom}/export` -> 202 {job}, `GET /api/v1/background/{id}/file`.
 
 Xavfsizlik:
 - Foydalanuvçilar yaratilmagan bazaga tunnel (Cloudflare Tunnel, ngrok) yoki proksi orqali kelgan so'rov endi rad

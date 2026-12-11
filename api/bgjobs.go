@@ -37,7 +37,7 @@ var (
 type bgJob struct {
 	mu       sync.Mutex
 	ID       string         `json:"id"`
-	Kind     string         `json:"kind"` // processor
+	Kind     string         `json:"kind"` // processor | export
 	Object   string         `json:"object"`
 	User     string         `json:"user"`
 	State    string         `json:"state"` // running | done | failed | canceled
@@ -51,6 +51,10 @@ type bgJob struct {
 	Updated  time.Time      `json:"updated"`
 	Finished *time.Time     `json:"finished,omitempty"`
 	cancel   context.CancelFunc
+	// Eksport fayli (B75, kind "export"): xotirada, exportKeep vaqt.
+	file     []byte
+	fileName string
+	fileType string
 }
 
 func (j *bgJob) progress(done, total int64, msg string) {

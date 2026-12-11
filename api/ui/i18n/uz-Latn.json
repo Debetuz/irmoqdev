@@ -1670,5 +1670,22 @@
   "doc.based_on_menu": "Asosida kiritiş",
   "sec.clear": "Tozalaş",
   "sec.confirm_clear": "«{name}» jadvalining barça qatorlari öçirilsinmi?",
-  "files.attach": "+ Fayl biriktiriş"
+  "files.attach": "+ Fayl biriktiriş",
+  "nav.exports": "Mening yuklab olişlarim",
+  "export.background": "Excel (fonda)",
+  "export.background_hint": "Excel fonda tayyorlanadi: işlaşda davom eting, fayl «Mening yuklab olişlarim» bölimida paydo böladi",
+  "export.queued": "Yuklab oliş navbatga qöyildi: fayl «Tizim -> Mening yuklab olişlarim» da paydo böladi",
+  "export.ready": "Fayl tayyor: {name}",
+  "export.failed": "Tayyorlab bölmadi: {name}",
+  "export.running": "Tayyorlanmoqda…",
+  "export.done": "Tayyor",
+  "export.expired": "Saqlaş muddati ötdi",
+  "export.failed_short": "Xato",
+  "export.download": "Yuklab oliş",
+  "export.kicker": "Hisobotlarni fonda yuklab oliş",
+  "export.col_report": "Hisobot",
+  "export.col_started": "Boşlandi",
+  "export.col_state": "Holati",
+  "export.empty": "Hozirça yöq. Hisobotda «Excel (fonda)» tugmasini bosing.",
+  "export.note": "Fayllar 24 soat va dastur qayta işga tuşgunça saqlanadi."
 }

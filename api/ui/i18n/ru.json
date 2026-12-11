@@ -1670,5 +1670,22 @@
   "doc.based_on_menu": "Ввести на основании",
   "sec.clear": "Очистить",
   "sec.confirm_clear": "Удалить все строки таблицы «{name}»?",
-  "files.attach": "+ Прикрепить файл"
+  "files.attach": "+ Прикрепить файл",
+  "nav.exports": "Мои выгрузки",
+  "export.background": "Excel (в фоне)",
+  "export.background_hint": "Сформировать Excel в фоне: можно продолжать работу, файл появится в «Мои выгрузки»",
+  "export.queued": "Выгрузка поставлена в очередь: файл появится в «Система -> Мои выгрузки»",
+  "export.ready": "Выгрузка готова: {name}",
+  "export.failed": "Выгрузка не удалась: {name}",
+  "export.running": "Формируется…",
+  "export.done": "Готово",
+  "export.expired": "Срок хранения истёк",
+  "export.failed_short": "Ошибка",
+  "export.download": "Скачать",
+  "export.kicker": "Фоновые выгрузки отчётов",
+  "export.col_report": "Отчёт",
+  "export.col_started": "Начато",
+  "export.col_state": "Состояние",
+  "export.empty": "Выгрузок пока нет. В отчёте нажмите «Excel (в фоне)».",
+  "export.note": "Файлы хранятся 24 часа и до перезапуска программы."
 }
