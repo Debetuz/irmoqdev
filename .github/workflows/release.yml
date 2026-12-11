@@ -1,6 +1,6 @@
 name: release
 
-# Teg (v*) yuborilganda Windows'da irmoq.exe va irmoq-gui.exe yiğilib, GitHub Releases'ga qöyiladi
+# Teg (v*) yuborilganda Windows'da irmoq.exe, irmoq-gui.exe va Linux (amd64, arm64) irmoq yiğilib, GitHub Releases'ga qöyiladi
 # (2026-12-09). new-app.cmd / build-app.cmd platformani şu yerdan yuklaydi - foydalanuvçiga Go va C
 # kompilyatori kerak emas. Imzo (dasturni özidan yangilaş uçun .update.json) - faqat repozitoriy
 # sirida IRMOQ_SIGN_KEY_B64 (kalit faylining base64 matni) bo'lsa; aks holda arxiv imzosiz.
@@ -73,3 +73,8 @@ jobs:
             dist/irmoq-*-windows-amd64.zip
             dist/irmoq-*-windows-amd64.zip.sha256
             dist/irmoq-windows-amd64.zip
+            dist/irmoq-*-linux-amd64
+            dist/irmoq-*-linux-arm64
+            dist/irmoq-*-linux-*.sha256
+            dist/irmoq-linux-amd64
+            dist/irmoq-linux-arm64

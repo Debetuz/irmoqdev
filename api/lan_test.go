@@ -66,3 +66,30 @@ func localReq(method, target string, body io.Reader) *http.Request {
 	r.RemoteAddr = "127.0.0.1:1234"
 	return r
 }
+
+// B83: tunnel (Cloudflare, ngrok) va proksi so'rovni 127.0.0.1 dan uzatadi - ochiq rejimda bu ham rad etiladi.
+func TestLANGuard_ProxyFromLoopback(t *testing.T) {
+	var srv *Server
+	testServerSQLiteDemoWith(t, nil, func(s *Server) {
+		s.AuthPath = filepath.Join(testutil.TempDir(t), "auth.json")
+		srv = s
+	})
+	h := srv.Routes()
+	for _, hdr := range []string{"Cf-Connecting-Ip", "X-Forwarded-For", "X-Real-Ip", "Forwarded"} {
+		req := httptest.NewRequest("GET", "/api/v1/metadata", nil)
+		req.RemoteAddr = "127.0.0.1:40000"
+		req.Header.Set(hdr, "203.0.113.5")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "lan_auth_required") {
+			t.Fatalf("%s: %d %s", hdr, rec.Code, rec.Body.String())
+		}
+	}
+	req := httptest.NewRequest("GET", "/api/v1/metadata", nil)
+	req.RemoteAddr = "127.0.0.1:40000"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("shu kompyuterdan: %d", rec.Code)
+	}
+}

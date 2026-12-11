@@ -80,6 +80,20 @@ Copy-Item -Force $zip (Join-Path "dist" "irmoq-windows-amd64.zip")
 Write-Host "Tayyor: $zip"
 Write-Host "SHA256: $hash"
 
+# B83: Linux (VPS, mini-PK, Raspberry, Android/Termux) - bitta fayl, CGO'siz. Nativ oyna yo'q: brauzer orqali.
+# Doimiy nomli nusxa (irmoq-linux-<arch>) scripts/install-linux.sh uçun (releases/latest/download/...).
+foreach ($arch in @("amd64", "arm64")) {
+    $env:GOOS = "linux"; $env:GOARCH = $arch; $env:CGO_ENABLED = "0"
+    $bin = Join-Path "dist" "irmoq-$ver-linux-$arch"
+    & go build -trimpath -ldflags "-s -w" -o $bin ./cmd/irmoq
+    if ($LASTEXITCODE -ne 0) { throw "irmoq (linux/$arch) yig'ilmadi" }
+    $h = (Get-FileHash $bin -Algorithm SHA256).Hash.ToLower()
+    "$h  irmoq-$ver-linux-$arch" | Set-Content -Encoding ascii "$bin.sha256"
+    Copy-Item -Force $bin (Join-Path "dist" "irmoq-linux-$arch")
+    Write-Host "Tayyor: $bin"
+}
+$env:GOOS = "windows"; $env:GOARCH = "amd64"
+
 if ($InstallDir) {
     New-Item -ItemType Directory -Force $InstallDir | Out-Null
     foreach ($f in Get-ChildItem $stage) {

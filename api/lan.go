@@ -21,7 +21,7 @@ import (
 // lanGuard — ochiq rejimda loopback bo'lmagan manzildan kelgan so'rovlarga 403 (faqat /healthz ochiq).
 func (s *Server) lanGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || isLoopbackRemote(r.RemoteAddr) {
+		if r.URL.Path == "/healthz" || (isLoopbackRemote(r.RemoteAddr) && !viaProxy(r)) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -40,6 +40,18 @@ func (s *Server) lanGuard(next http.Handler) http.Handler {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(msg + "\n"))
 	})
+}
+
+// viaProxy - so'rov proksi yoki tunnel orqali kelganmi (B83, 2026-12-12). Cloudflare Tunnel, ngrok, nginx so'rovni
+// shu kompyuterning özidan (127.0.0.1) uzatadi - bunday so'rov "shu kompyuterdan" deb hisoblanmaydi, aks holda
+// foydalanuvçilar yaratilmagan bazaga internetdan parolsiz kirib bo'lardi.
+func viaProxy(r *http.Request) bool {
+	for _, h := range []string{"X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "Forwarded", "X-Forwarded-Host"} {
+		if r.Header.Get(h) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func isLoopbackRemote(remote string) bool {

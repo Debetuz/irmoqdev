@@ -191,7 +191,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - [x] B80. `[S, ustuvorlik 3]` Konfiguratsiya bo'yicha foydalanuvchi qo'llanmasi: obyekt va formalarga yordam matni (4 tilda), "?" tugmasi. (OneBase: Пользовательская справка конфигурации)
 - [x] B81. `[M, ustuvorlik 3]` Shaxsiy menyu sozlamasi (sevimlilar, tartib, yashirish) va administrator umumiy sozlamasi. (OneBase: Личная настройка навигации; Общая настройка навигации)
 - [x] B82. `[M, ustuvorlik 3]` Tengo'da HTTP mijoz (sandbox: ruxsat etilgan manzillar ro'yxati, vaqt chegarasi) - INN bo'yicha rekvizit, Telegram, tashqi servislar. Alohida xavfsizlik qarori (§10.3). (OneBase: HTTP-клиент в DSL; Сетевой предохранитель)
-- [ ] B83. `[S, ustuvorlik 3]` Linux va ARM (Raspberry, mini-PK) yig'malari reliz skriptida. (OneBase: Сборки под ARM)
+- [x] B83. `[S, ustuvorlik 3]` Linux va ARM (Raspberry, mini-PK) yig'malari reliz skriptida. (OneBase: Сборки под ARM) **Bajarildi 2026-12-12:** `irmoq-linux-amd64/arm64` relizda, `scripts/install-linux.sh`, Termux uçun DNS/sertifikat (`internal/netfix`), tunnel/proksi orqali so'rov "shu kompyuterdan" emas (`viaProxy`); docs/LINUX.md.
 - [ ] B84. `[M, ustuvorlik 2]` SI chatdan hujjat qoralamasi yaratish va bo'limlarga o'tish (foydalanuvchi tasdig'i bilan; B33 keyingi qadami). (OneBase: Действия из ИИ-чата: создание документов и переходы)
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).

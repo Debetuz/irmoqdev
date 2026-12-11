@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- Linux (B83): har relizda `irmoq-linux-amd64` va `irmoq-linux-arm64` (VPS, mini-PK, Raspberry Pi, Android/Termux);
+  örnatiş `scripts/install-linux.sh`; tayyor dastur Windows'da `irmoq pack -base irmoq-linux-arm64` bilan yiğiladi.
+  Termux'da DNS va sertifikatlar özi topiladi (`internal/netfix`). Yöriqnoma: docs/LINUX.md.
+
+Xavfsizlik:
+- Foydalanuvçilar yaratilmagan bazaga tunnel (Cloudflare Tunnel, ngrok) yoki proksi orqali kelgan so'rov endi rad
+  etiladi: ular 127.0.0.1 dan kelgani bilan `X-Forwarded-For`, `Cf-Connecting-Ip` va b. sarlavhalari bor.
+
 ## 0.37.1 (2026-12-12)
 
 - Savdo 1.4.2: "Реализация товаров" vkladkalarda (`form.layout`): xaridor va ombor tepada, "Товары" va "Дополнительно"

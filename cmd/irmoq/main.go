@@ -25,6 +25,7 @@ import (
 	"github.com/Debetuz/irmoqdev/internal/apicmd"
 	"github.com/Debetuz/irmoqdev/internal/launchercmd"
 	"github.com/Debetuz/irmoqdev/internal/mcpserver"
+	"github.com/Debetuz/irmoqdev/internal/netfix"
 	"github.com/Debetuz/irmoqdev/internal/pack"
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 	"github.com/Debetuz/irmoqdev/internal/telemetry"
@@ -37,6 +38,7 @@ import (
 func main() { os.Exit(run(os.Args[1:])) }
 
 func run(args []string) int {
+	netfix.Init()                                            // B83: Termux/minimal Linux - DNS va sertifikatlar
 	if ok, code := selfupdate.RunWatchdogIfRequested(); ok { // B74: yangilash nazoratchisi (eski nusxa)
 		return code
 	}
