@@ -5030,3 +5030,12 @@ röyxati (elementlar `data-cmd` bilan qoladi - buyruqlar paneli ularni ham yaşi
 qoldiq registri; "Очистить"; Enter/Shift+Enter/↑↓; `colResizer` + `localStorage irmoq_colw:<hujjat>.<qism>`;
 (4) `attachmentsSection` (oyna va bölim `attachmentsPanel` ni bölişadi). SlickGrid ATAYLAB olinmadi (tashqi
 kutubxona; jadval oddiy kiritiş maydonlari bilan qoladi). Discussions GitHub sozlamasidan Ibrohim özi yoqadi.
+
+## Bosh reja: qarorsiz qolgan bandlar yopildi (2026-12-12)
+
+Ibrohim "bosh reja böyiça qayerga kelgan bo'lsang tahlil qilib bajar" dedi. `docs/irmoq_improvement_plan.md` da 10 ta
+oçiq banddan qarorsiz 4 tasi: B83 (Linux/ARM - `irmoq-linux-amd64/arm64`, `install-linux.sh`, `internal/netfix`
+Termux DNS/sertifikat, tunnel/proksi so'rovi oçiq rejimda rad etiladi - `viaProxy`), B75 (hisobotni fonda Excel -
+`api/report_export.go`, "Мои выгрузки"), B73 (pochta - `outbox.email`, `api/outbox_mail.go`; webhook avvaldan
+outbox), B84 (0.29 da qurilgan ekan - belgi tuzatildi). Qolganlari (B41/B46 litsenziya, B45 bulut, B49 NSFO,
+B55 taşqi kontur, B56 Konfiguratordagi SI, B58 köp valyuta) - Ibrohim qarorini kutadi.
