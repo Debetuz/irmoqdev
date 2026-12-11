@@ -65,6 +65,29 @@ tabular_sections:
       precision: 18
       scale: 2
       optional: true
+# Forma (Savdo 1.4.2): harid qiluvçi va ombor doim körinadi; tovarlar va qolgan rekvizitlar - vkladkalarda.
+form:
+  layout:
+    - group: head
+      cols: 2
+      hide_title: true
+      items:
+        - {field: customer}
+        - {field: warehouse}
+    - pages: tabs
+      items:
+        - page: goods
+          synonyms: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+          items:
+            - {section: rows}
+        - page: extra
+          synonyms: {ru: "Дополнительно", uz-Cyrl: "Қўшимча", uz-Latn: "Qöşimça", en: "Additional"}
+          items:
+            - group: extra_fields
+              hide_title: true
+              items:
+                - {field: contract}
+                - {field: customer_order}
 print_forms:
   - name: Invoice
     title: Расходная накладная

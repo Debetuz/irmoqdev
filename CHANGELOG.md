@@ -5,6 +5,11 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+- Savdo 1.4.2: "Реализация товаров" vkladkalarda (`form.layout`): xaridor va ombor tepada, "Товары" va "Дополнительно"
+  (şartnoma, buyurtma) vkladkalari.
+
 ## 0.37.0 (2026-12-12)
 
 Yangi (hujjat formasi, OneBase kabi):
