@@ -5019,7 +5019,7 @@ kompyuter va noutbuki (SI va qöl bilan) **alohida**, qolganlar alohida, **umumi
 - Cheklovlar: raqamlar pastki çegara (öçirilgan, internetsiz, fork); bir odam bir neçta install ID beriši mumkin;
   soxta xabarlarga qarşi himoya faqat format tekşiruvi.
 
-## Hujjat formasi OneBase darajasiga (2026-12-12)
+## Hujjat formasi OneBase darajasiga (2026-12-12, reliz 0.37.0 - moslik namunasi `savdo-1.4.1-irmoq-0.37.0.db`)
 
 Ibrohim OneBase'dagi "Реализация товаров" formasini körsatib "tört bandni bajar" dedi. Qilingani (faqat UI,
 `api/ui/app.js`): (1) `dropMenu` - bosma shakl va "asosida kiritish" bittadan köp bo'lsa `<details class="cmd-more">`

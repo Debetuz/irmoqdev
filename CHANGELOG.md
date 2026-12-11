@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.37.0 (2026-12-12)
 
 Yangi (hujjat formasi, OneBase kabi):
 - Tugmalar: bosma shakllar va "Ввести на основании" bittadan köp bo'lsa - oçiladigan röyxat ("Печать ▾"); yangi
