@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -172,6 +173,12 @@ func (s *Server) sendOutbox(ctx context.Context, m storage.OutboxMessage) storag
 	}
 	if cfg.URL == "" {
 		return retry(errOutboxNotConfigured.Error()+" - administrator \"Система -> Исходящие сообщения\" sahifasida manzilni kiritsin", 0, "")
+	}
+	if isMailURL(cfg.URL) || m.Method == businesslogic.EmailMethod { // B73: pochta
+		if !isMailURL(cfg.URL) {
+			return storage.OutboxResult{Status: storage.OutboxFailed, NextAt: now, Error: "xat uçun manzil smtp:// yoki smtps:// bo'lishi kerak", At: now}
+		}
+		return s.sendMail(ctx, m, cfg, retry)
 	}
 	u := strings.TrimRight(cfg.URL, "/") + m.Path
 	var body io.Reader

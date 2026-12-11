@@ -118,6 +118,9 @@ var LangRef = []LangItem{
 	{Name: "outbox", Kind: "global", Contexts: []string{CtxPosting}, Signature: "outbox.send(\"адрес\", {path, body, method, headers, key})",
 		Doc: doc("Сообщение во внешнюю систему (ЭСФ, чек, SMS): записывается в транзакции проведения, отправляется после фиксации с повторами и Idempotency-Key (key - защита от повторной отправки при перепроведении). Адрес объявлен в app.yaml outbox_endpoints, URL и ключ - в настройке администратора.",
 			"Ташқи тизимга хабар (ЭҲФ, чек, SMS): ўтказиш транзакциясида ёзилади, тасдиқлангандан кейин қайта уринишлар ва Idempotency-Key билан юборилади (key - қайта ўтказишда такрор юборилмаслиги учун). Манзил app.yaml outbox_endpoints да, URL ва калит - администратор созламасида.")},
+	{Name: "email", Kind: "method", Owner: "outbox", Contexts: []string{CtxPosting}, Signature: "outbox.email(\"адрес\", {to, cc, subject, text, key})",
+		Doc: doc("Письмо через ту же очередь: отправляется после проведения через SMTP, с повторами. to/cc - адрес или список адресов. У адреса в настройке URL smtp://логин@сервер:587 (или smtps://...:465), заголовки Password и From.",
+			"Хат худди шу навбат орқали: ўтказишдан кейин SMTP билан, қайта уринишлар билан юборилади. to/cc - манзил ёки манзиллар рўйхати. Манзил созламасида URL smtp://логин@сервер:587 (ёки smtps://...:465), Password ва From сарлавҳалари.")},
 	// --- HTTP servis ---
 	{Name: "request", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "request.method, .path, .params, .query, .body, .user",
 		Doc: doc("Входящий HTTP-запрос.", "Кирувчи HTTP сўров.")},

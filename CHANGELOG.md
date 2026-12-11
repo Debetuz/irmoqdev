@@ -14,6 +14,10 @@ Yangi:
 - Hisobotni fonda Excel'ga yiğiş (B75): hisobotda "Excel (в фоне)" - kutmasdan işlaşda davom etiladi, tayyor bo'lgaç
   bildiriş çiqadi; fayllar "Система -> Мои выгрузки" sahifasida (24 soat, dastur qayta işga tuşgunça). API:
   `POST /api/v1/reports/{nom}/export` -> 202 {job}, `GET /api/v1/background/{id}/file`.
+- Pochta orqali xabar (B73): ötkaziş skriptida `outbox.email("pochta", {to, cc, subject, text, key})` - xat outbox
+  navbatidan SMTP bilan ketadi (qayta uriniş, 5xx - failed). Manzil sozlamasida ("Исходящие сообщения") URL
+  `smtp://login@server:587` (STARTTLS) yoki `smtps://login@server:465`, sarlavhalar `Password` (`${env:...}` mumkin) va
+  `From`. Parol URL'da qabul qilinmaydi. Webhook - avvalgidek `outbox.send`.
 
 Xavfsizlik:
 - Foydalanuvçilar yaratilmagan bazaga tunnel (Cloudflare Tunnel, ngrok) yoki proksi orqali kelgan so'rov endi rad

@@ -184,7 +184,15 @@ func decodeEndpointConfig(r *http.Request, cur outboxConfig, withAttempts bool) 
 	if withAttempts {
 		cfg.MaxAttempts = req.MaxAttempts
 	}
-	if cfg.URL != "" {
+	if cfg.URL != "" && withAttempts && isMailURL(cfg.URL) { // B73: outbox manzili - pochta serveri
+		pu, err := url.Parse(cfg.URL)
+		if err != nil || pu.Hostname() == "" || (pu.Path != "" && pu.Path != "/") || pu.RawQuery != "" || pu.Fragment != "" {
+			return outboxConfig{}, fmt.Errorf("pochta manzili - smtp://login@server:587 yoki smtps://login@server:465 ko'rinishida")
+		}
+		if _, has := pu.User.Password(); has {
+			return outboxConfig{}, fmt.Errorf("parolni URL'ga emas, Password sarlavhasiga yozing (u qaytarilmaydi)")
+		}
+	} else if cfg.URL != "" {
 		pu, err := url.Parse(cfg.URL)
 		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || pu.RawQuery != "" || pu.Fragment != "" {
 			return outboxConfig{}, fmt.Errorf("url - http(s)://xost/yo'l ko'rinishida bo'lishi kerak (so'rov qatori va # siz)")

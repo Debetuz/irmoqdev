@@ -58,3 +58,27 @@ outbox.send("soliq", {body: "raw"})`)
 		}
 	}
 }
+
+// B73: outbox.email - xat navbatga EMAIL usuli bilan, JSON tanasi bilan; noto'g'ri manzil va bo'ş to rad etiladi.
+func TestOutboxEmail(t *testing.T) {
+	list, err := outboxRun(t, `outbox.email("soliq", {to: ["a@b.uz", "c@d.uz"], cc: "e@f.uz", subject: "Счёт №1", text: "Salom", key: "m1"})`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Method != EmailMethod || list[0].Key != "m1" ||
+		list[0].Body != `{"to":["a@b.uz","c@d.uz"],"cc":["e@f.uz"],"subject":"Счёт №1","text":"Salom"}` {
+		t.Fatalf("%+v", list)
+	}
+	for _, bad := range []string{
+		`outbox.email("soliq", {subject: "x"})`,
+		`outbox.email("soliq", {to: "not-an-email"})`,
+		`outbox.email("soliq", {to: "a@b.uz", subject: "x\ny"})`,
+		`outbox.email("soliq", {to: "a@b.uz\nBcc: x@y.uz"})`,
+		`outbox.email("nosuch", {to: "a@b.uz"})`,
+		`outbox.email("soliq", {to: "a@b.uz", html: "<b>"})`,
+	} {
+		if _, err := outboxRun(t, bad); err == nil {
+			t.Errorf("rad etilişi kerak: %s", bad)
+		}
+	}
+}
