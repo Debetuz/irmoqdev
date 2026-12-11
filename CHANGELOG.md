@@ -9,6 +9,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - Savdo 1.4.2: "Реализация товаров" vkladkalarda (`form.layout`): xaridor va ombor tepada, "Товары" va "Дополнительно"
   (şartnoma, buyurtma) vkladkalari.
+- Forma: vkladkada yolg'iz tabel qismi sarlavhasi vkladka nomini takrorlamaydi va ikkinçi karta çizilmaydi;
+  faqat o'qiş rejimidagi (ötkazilgan hujjat) bo'ş maʼlumotnoma maydonida "Начните вводить для поиска" emas, "—".
 
 ## 0.37.0 (2026-12-12)
 

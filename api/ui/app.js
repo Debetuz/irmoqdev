@@ -793,7 +793,8 @@ async function refLabelOf(catalog, id) {
 
 function refCombo(f, value, opts, disabled, required) {
   const holder = h("input", { type: "hidden", value: value ?? "" });
-  const txt = h("input", { type: "text", class: "ref-text", disabled, autocomplete: "off", placeholder: t("ref.search_placeholder") });
+  // Faqat o'qiş rejimida (ötkazilgan hujjat) bo'ş maydonda qidiruv taklifi emas, "—" (2026-12-12).
+  const txt = h("input", { type: "text", class: "ref-text", disabled, autocomplete: "off", placeholder: disabled ? "—" : t("ref.search_placeholder") });
   const list = h("div", { class: "ref-list" });
   const items = h("div", { class: "ref-items" });
   list.hidden = true;
@@ -1693,6 +1694,11 @@ function formTreeEl(form, fields, inputOf, sectionEls, card) {
       }
       case "pages": {
         const pages = (it.items || []).map((pg, i) => ({ pg, body: vertical(pg.items || [], `${path}/${i}`, 1) }));
+        // Vkladkada yolg'iz tabel qismi (2026-12-12): sarlavhasi vkladka nomini takrorlamaydi, ikkinçi karta çizilmaydi.
+        for (const { pg } of pages) {
+          const only = (pg.items || []).length === 1 && pg.items[0].kind === "section" ? sectionEls.get(pg.items[0].name) : null;
+          if (only) only.classList.add("sec-in-tab");
+        }
         const tabs = pages.map(({ pg }, i) => h("button", { type: "button", class: "form-tab" + (i === 0 ? " active" : ""), "data-fpath": `${path}/${i}` }, titleOf(pg, pg.name)));
         const panes = pages.map(({ body }) => h("div", { class: "form-page" }, ...body));
         const show = (k) => { panes.forEach((p, i) => { p.hidden = i !== k; }); tabs.forEach((b, i) => b.classList.toggle("active", i === k)); };

@@ -1292,3 +1292,6 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .grid.edit td input[inputmode="decimal"], .grid.edit td input[inputmode="numeric"] { min-width: 90px; }
 .attachments-card .form-actions { margin-top: 8px; }
 .doc-drop > summary.btn { white-space: nowrap; }
+.form-page > section.card.sec-in-tab { border: 0; box-shadow: none; background: transparent; padding: 0; margin: 10px 0 0; }
+.form-page > section.card.sec-in-tab > .card-head > h2 { display: none; }
+.form-page > section.card.sec-in-tab > .card-head { justify-content: flex-start; }
