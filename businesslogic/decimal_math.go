@@ -48,6 +48,21 @@ func (d *Decimal) extraMethod(name string) tengo.Object {
 			}
 			return &tengo.Int{Value: int64(d.Value.Sign())}, nil
 		}}
+	case "to_int":
+		// to_int() (K1, 2026-12-12): butun qiymatni Tengo int'ga - taşqi API'ga tiyin/mingdan bir sifatida son
+		// yuboriş uçun. Kasr qismi bo'lsa xato (jim kesilmaydi: avval .round(0) yoki .floor()).
+		return &tengo.UserFunction{Name: name, Value: func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) != 0 {
+				return nil, fmt.Errorf("businesslogic: decimal.to_int() argument qabul qilmaydi, %d ta berildi", len(args))
+			}
+			if !d.Value.Equal(d.Value.Truncate(0)) {
+				return nil, fmt.Errorf("businesslogic: decimal.to_int(): %s butun emas - avval .round(0) yoki .floor()", d.Value.String())
+			}
+			if !d.Value.BigInt().IsInt64() {
+				return nil, fmt.Errorf("businesslogic: decimal.to_int(): %s juda katta", d.Value.String())
+			}
+			return &tengo.Int{Value: d.Value.IntPart()}, nil
+		}}
 	case "pow":
 		return &tengo.UserFunction{Name: name, Value: d.pow}
 	case "sqrt", "ln", "exp":

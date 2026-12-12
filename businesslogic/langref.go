@@ -32,9 +32,10 @@ const (
 	CtxWrite     = "before_write"  // yozishdan oldingi tekshiruv (B67)
 	CtxQuestion  = "post_question" // o'tkazishdan oldingi savol (B67)
 	CtxPrint     = "print"         // bosma shakl maketi skripti (print_forms[].layout.script)
+	CtxExternal  = "post_external" // ötkazişdan oldingi taşqi çaqiruv (K1): prepare / finish
 )
 
-var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion, CtxPrint}
+var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}
 
 func doc(ru, uz string) map[string]string { return map[string]string{"ru": ru, "uz-Cyrl": uz} }
 
@@ -129,6 +130,17 @@ var LangRef = []LangItem{
 	{Name: "documents", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "documents.<Документ>.add({header: {...}, sections: {...}})",
 		Doc: doc("Создание документа из HTTP-сервиса (через буфер, одной транзакцией).", "HTTP сервисдан ҳужжат яратиш (буфер орқали, битта транзакцияда).")},
 
+	// --- post_external (K1) ---
+	{Name: "request", Kind: "global", Contexts: []string{CtxExternal}, Signature: "request({url, method, headers, body})",
+		Doc: doc("prepare: один HTTP-запрос во внешнюю систему (фискальный чек, ЭСФ, маркировка). body - текст или карта (-> JSON). Отправляет платформа (server) или браузер кассира (client, только 127.0.0.1/localhost).",
+			"prepare: ташқи тизимга битта HTTP сўров (фискал чек, ЭҲФ, маркировка). body - матн ёки харита (-> JSON). Платформа (server) ёки кассир браузери (client, фақат 127.0.0.1/localhost) юборади.")},
+	{Name: "response", Kind: "global", Contexts: []string{CtxExternal}, Signature: "response.status, .body, .json",
+		Doc: doc("finish: ответ внешней системы. Поле error в JSON читается как response.json[\"error\"] (error - ключевое слово Tengo).",
+			"finish: ташқи тизим жавоби. JSON'даги error майдони response.json[\"error\"] билан ўқилади (error - Tengo калит сўзи).")},
+	{Name: "result", Kind: "global", Contexts: []string{CtxExternal}, Signature: "result({поле: значение})",
+		Doc: doc("finish: подтверждение внешней системы в поля шапки (result_fields). reject(...) - система отказала, документ остаётся черновиком.",
+			"finish: ташқи тизим тасдиғи сарлавҳа майдонларига (result_fields). reject(...) - тизим рад этди, ҳужжат қоралама бўлиб қолади.")},
+
 	// --- Mapping ---
 	{Name: "entry", Kind: "global", Contexts: []string{CtxMapping}, Signature: "entry.<поле>",
 		Doc: doc("Исходная проводка для перевода в другой план счетов.", "Бошқа ҳисоблар режасига ўгириладиган асл проводка.")},
@@ -142,7 +154,7 @@ var LangRef = []LangItem{
 		Doc: doc("Результат формулы: заполните ресурсы.", "Формула натижаси: ресурсларни тўлдиринг.")},
 
 	// --- Umumiy ---
-	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxPrint}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
+	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
 		Doc: doc("Запрос на языке запросов IRMOQ (только чтение). Для контроля остатков - balances, не query.", "IRMOQ сўров тилида сўров (фақат ўқиш). Қолдиқ назорати учун - balances, query эмас.")},
 	{Name: "decimal", Kind: "global", Contexts: allCtx, Signature: "decimal(\"10.50\")",
 		Doc: doc("Точное число. Деньги и количества - только decimal (не float). Операторы: + - * /, слева decimal.", "Аниқ сон. Пул ва миқдор - фақат decimal (float эмас). Операторлар: + - * /, чапда decimal.")},
@@ -190,7 +202,7 @@ var LangRef = []LangItem{
 		Doc: doc("Заполнение из документа 1С (based_on: onec): элемент справочника IRMOQ по GUID 1С (справочник с onec:). Не найден - по правилу missing (auto/ask - будет создан при записи, sync - сначала синхронизация).", "1С ҳужжатидан тўлдириш (based_on: onec): 1С GUID бўйича IRMOQ маълумотнома элементи (onec: бор маълумотнома). Топилмаса - missing қоидаси бўйича (auto/ask - сақлашда яратилади, sync - аввал синхронлаш).")},
 	{Name: "reject", Kind: "global", Contexts: allCtx, Signature: "reject(\"сообщение\")",
 		Doc: doc("Отказ: операция прерывается, сообщение показывается пользователю.", "Рад этиш: амал тўхтайди, хабар фойдаланувчига кўрсатилади.")},
-	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxWrite, CtxQuestion, CtxPrint}, Signature: "constants.<константа>",
+	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}, Signature: "constants.<константа>",
 		Doc: doc("Значения констант конфигурации.", "Конфигурация константалари қийматлари.")},
 
 	// --- Metodlar ---
@@ -198,6 +210,7 @@ var LangRef = []LangItem{
 	{Name: "round", Kind: "method", Owner: "decimal", Signature: ".round(n)", Doc: doc("Округление до n знаков.", "n хонагача яхлитлаш.")},
 	{Name: "is_zero", Kind: "method", Owner: "decimal", Signature: ".is_zero()", Doc: doc("Равно ли нулю.", "Нолга тенгми.")},
 	{Name: "cmp", Kind: "method", Owner: "decimal", Signature: ".cmp(b)", Doc: doc("Сравнение: -1, 0, 1.", "Солиштириш: -1, 0, 1.")},
+	{Name: "to_int", Kind: "method", Owner: "decimal", Signature: ".to_int()", Doc: doc("Целое число (для API в тийинах/тысячных); дробная часть - ошибка, сначала .round(0).", "Бутун сон (API учун тийин/мингдан бир); каср қисми бўлса хато, аввал .round(0).")},
 	{Name: "run", Kind: "method", Owner: "query", Signature: "query.run(текст, параметры)", Doc: doc("Выполнить запрос; строки - карты по именам колонок.", "Сўровни бажариш; қаторлар - устун номлари бўйича карта.")},
 	{Name: "add", Kind: "method", Owner: "movements", Signature: ".add({...})", Doc: doc("Добавить движение.", "Ҳаракат қўшиш.")},
 	{Name: "add", Kind: "method", Owner: "entries", Signature: ".add({debit, credit, ...})", Doc: doc("Добавить проводку.", "Проводка қўшиш.")},

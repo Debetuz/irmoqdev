@@ -162,6 +162,7 @@ type rawDocument struct {
 	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
 	StateRoute        *rawStateRoute               `yaml:"state_route"`   // bosqichlar marshruti (B71), qarang stateroute.go
 	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
+	PostExternal      *rawPostExternal             `yaml:"post_external"` // ötkazişdan oldin taşqi çaqiruv (K1), postexternal.go
 	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
 	Form              *rawForm                     `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
 	ListForm          *rawListForm                 `yaml:"list_form"`     // 0.31 röyxat formasi (listform.go)
@@ -1606,6 +1607,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.Indexes = parseIndexes(el, "indexes", rd.Indexes, d.HeaderFields)
 	d.BeforeWrite = checkHookScript(el, "before_write", rd.BeforeWrite)
 	d.PostQuestion = checkHookScript(el, "post_question", rd.PostQuestion)
+	d.PostExternal = parsePostExternal(el, rd.Name, rd.PostExternal, d.HeaderFields)
 
 	// ---- form (forma joylashuvi, 2026-09-18) ----
 	d.Form = parseForm(el, "Document", rd.Name, rd.Form, d.HeaderFields, d.TabularSections)

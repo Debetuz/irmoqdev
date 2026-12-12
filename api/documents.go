@@ -462,6 +462,11 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.externalLocked(r.Context(), doc, id); err != nil { // K1: taşqi tizim tasdiqlagan hujjat
+		writeError(w, err)
+		return
+	}
+
 	body, err := decodeDocumentBody(r)
 	if err != nil {
 		writeError(w, err)
@@ -574,6 +579,16 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// K1 (2026-12-12): post_external - taşqi tizim tasdiği (fiskal çek va h.k.) ötkazişdan oldin.
+	if refetch, err := s.externalBeforePost(r.Context(), principalName(r), doc, id, header.Fields); err != nil {
+		writeError(w, err)
+		return
+	} else if refetch {
+		if header, sections, err = s.fetchDocument(r.Context(), doc, id); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	headerVals := make(map[string]interface{}, len(header.Fields))
 	for k, v := range header.Fields {
 		headerVals[k] = v
@@ -645,6 +660,10 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	doc, err := s.lookupDocument(name)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.externalLocked(r.Context(), doc, id); err != nil { // K1: taşqi tizim tasdiqlagan hujjat
 		writeError(w, err)
 		return
 	}

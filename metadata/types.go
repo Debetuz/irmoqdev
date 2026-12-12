@@ -501,6 +501,8 @@ type DocumentDef struct {
 	StateRoute *StateRoute
 	// Approval — kelishuv (2026-12-07, qarang approval.go); nil - kelishuvsiz.
 	Approval *ApprovalDef
+	// PostExternal — ötkazişdan oldin taşqi çaqiruv (K1, 2026-12-12, postexternal.go); nil - yo'q.
+	PostExternal *PostExternalDef
 
 	// TabularOrder — tabel qismlarining deterministik (alifbo) tartibi.
 	// Map bo'yicha iteratsiya Go'da tasodifiy bo'lgani uchun DDL generatsiyasi,

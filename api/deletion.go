@@ -104,6 +104,10 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
+	if err := s.externalLocked(r.Context(), doc, id); err != nil { // K1: taşqi tizim tasdiqlagan hujjat
+		writeError(w, err)
+		return
+	}
 	if err := document.SetDeletionMark(r.Context(), s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return

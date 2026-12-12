@@ -115,7 +115,7 @@ var errorCodes = []string{
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
 	"query_error", "result_too_large", "jobs_busy", "job_finished", "approval_required", "approval_state", "exchange_config", "exchange_reset",
-	"no_snapshot", "bi_busy",
+	"no_snapshot", "bi_busy", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
 // classify — Go xatosini (HTTP status, barqaror kod) juftiga aylantiradi;
@@ -162,6 +162,8 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "later_document"
 	case errors.Is(err, storage.ErrInsufficientStock):
 		return http.StatusUnprocessableEntity, "insufficient_stock"
+	case errors.Is(err, errExternalFailed): // reject() ni ham öz içiga oladi - undan oldin
+		return http.StatusUnprocessableEntity, "external_failed"
 	case errors.Is(err, businesslogic.ErrRejected):
 		return http.StatusUnprocessableEntity, "rejected"
 	case errors.Is(err, storage.ErrResultTooLarge):
@@ -173,6 +175,14 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "config_protected"
 	case errors.Is(err, errApprovalRequired):
 		return http.StatusConflict, "approval_required"
+	case errors.Is(err, errExternalUnknown):
+		return http.StatusConflict, "external_unknown"
+	case errors.Is(err, errExternalClient):
+		return http.StatusConflict, "external_client"
+	case errors.Is(err, errExternalLocked):
+		return http.StatusConflict, "external_locked"
+	case errors.Is(err, errExternalDone):
+		return http.StatusConflict, "external_done"
 	case errors.Is(err, errExchangeConfig):
 		return http.StatusConflict, "exchange_config"
 	case errors.Is(err, errExchangeReset):
