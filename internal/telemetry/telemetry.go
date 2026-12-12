@@ -217,6 +217,7 @@ func Agent() string {
 }
 
 // ProjectID - loyiha ID: o'rnatiş ID va konfiguratsiya papkasining to'liq yo'lidan xeş (yo'lning özi yuborilmaydi).
+// Dastur nomi (AppKey) maʼlum bo'lsa ProjectKeyID işlatiladi; bu - zaxira.
 func ProjectID(installID, schemaDir string) string {
 	if schemaDir == "" {
 		return ""
@@ -230,8 +231,26 @@ func ProjectID(installID, schemaDir string) string {
 	return hex.EncodeToString(s[:8])
 }
 
+// ProjectKeyID - loyiha ID dastur nomidan (2026-12-12): bitta dastur boşqa papkada yoki worktree'da yiğilsa ham
+// bitta loyiha bo'lib sanaladi. variant (masalan "demo") bo'lsa alohida loyiha. Nomning özi yuborilmaydi.
+func ProjectKeyID(installID, appKey, variant string) string {
+	appKey = strings.ToLower(strings.TrimSpace(appKey))
+	if appKey == "" {
+		return ""
+	}
+	if variant != "" {
+		appKey += "#" + strings.ToLower(variant)
+	}
+	s := sha256.Sum256([]byte(installID + "|app:" + appKey))
+	return hex.EncodeToString(s[:8])
+}
+
 // Info - buyruq beradigan loyiha ma'lumoti.
 type Info struct {
+	// AppKey - dastur nomi (app.yaml update.product yoki sinonim); bo'ş bo'lsa loyiha papka yölidan aniqlanadi.
+	AppKey string
+	// Variant - dastur varianti ("demo"): şu dasturning alohida loyiha sifatida sanaladigan nusxasi.
+	Variant   string
 	SchemaDir string
 	Category  string
 	Objects   map[string]int
@@ -272,7 +291,10 @@ func Track(event string, info Info) {
 	}
 	e := base
 	e.Event = event
-	e.Project = ProjectID(c.InstallID, info.SchemaDir)
+	e.Project = ProjectKeyID(c.InstallID, info.AppKey, info.Variant)
+	if e.Project == "" {
+		e.Project = ProjectID(c.InstallID, info.SchemaDir)
+	}
 	e.Category = info.Category
 	e.Objects = nonZero(info.Objects)
 	send := true

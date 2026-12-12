@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/internal/telemetry"
@@ -21,9 +22,10 @@ func objectCounts(reg *metadata.SchemaRegistry) map[string]int {
 	}
 }
 
-// trackSchema - loyiha hodisasini anonim statistikaga yuboradi (docs/TELEMETRY.md).
-func trackSchema(event, schemaDir string, reg *metadata.SchemaRegistry, daily bool) {
-	info := telemetry.Info{SchemaDir: schemaDir, Daily: daily}
+// trackSchema - loyiha hodisasini anonim statistikaga yuboradi (docs/TELEMETRY.md). hints - variantni aniqlaş uçun
+// fayl nomlari (pack: -out, run: -db): nomida "demo" bo'lsa dasturning demo varianti alohida loyiha.
+func trackSchema(event, schemaDir string, reg *metadata.SchemaRegistry, daily bool, hints ...string) {
+	info := telemetry.Info{SchemaDir: schemaDir, Daily: daily, AppKey: appKey(reg), Variant: appVariant(schemaDir, hints...)}
 	if reg != nil {
 		info.Objects = objectCounts(reg)
 		if reg.App != nil {
@@ -33,15 +35,49 @@ func trackSchema(event, schemaDir string, reg *metadata.SchemaRegistry, daily bo
 	telemetry.Track(event, info)
 }
 
+// appKey - dastur nomi: app.yaml update.product, bo'lmasa sinonim (en, ru, uz-Latn, uz-Cyrl). Bo'ş - noma'lum.
+func appKey(reg *metadata.SchemaRegistry) string {
+	if reg == nil || reg.App == nil {
+		return ""
+	}
+	if reg.App.Update != nil && strings.TrimSpace(reg.App.Update.Product) != "" {
+		return reg.App.Update.Product
+	}
+	for _, l := range []string{"en", "ru", "uz-Latn", "uz-Cyrl"} {
+		if v := strings.TrimSpace(reg.App.Synonyms[l]); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// appVariant - "demo", agar konfiguratsiya papkasining yoki berilgan faylning (exe, baza) özi nomida "demo" bo'lsa.
+// Faqat oxirgi qism qaraladi: yuqoridagi papkalar nomi (masalan "DemoFor_...") hisobga olinmaydi.
+func appVariant(schemaDir string, hints ...string) string {
+	for _, p := range append([]string{schemaDir}, hints...) {
+		if p == "" {
+			continue
+		}
+		if strings.Contains(strings.ToLower(filepath.Base(filepath.Clean(p))), "demo") {
+			return "demo"
+		}
+	}
+	return ""
+}
+
 // trackRun - `irmoq run -schema <papka>`: loyiha kuniga bir marta (server uzoq ishlaydi, yuboriş fonda).
 func trackRun(args []string) {
-	schema := ""
+	schema, db := "", ""
 	for i, a := range args {
 		a = strings.TrimLeft(a, "-")
 		if a == "schema" && i+1 < len(args) {
 			schema = args[i+1]
 		} else if strings.HasPrefix(a, "schema=") {
 			schema = strings.TrimPrefix(a, "schema=")
+		} else if a == "db" && i+1 < len(args) {
+			db = args[i+1]
+		} else if strings.HasPrefix(a, "db=") {
+			db = strings.TrimPrefix(a, "db=")
 		}
 	}
 	if schema == "" {
@@ -51,7 +87,7 @@ func trackRun(args []string) {
 	if err != nil {
 		reg = nil
 	}
-	trackSchema("run", schema, reg, true)
+	trackSchema("run", schema, reg, true, db)
 }
 
 // telemetryCmd - `irmoq telemetry status|on|off|show|tag <teg>|tag none`.

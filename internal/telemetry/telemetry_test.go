@@ -127,3 +127,17 @@ func TestProjectID_StableAndOpaque(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+// Dastur nomi böyiça: papka va harf farqi ahamiyatsiz, demo - alohida, nomsiz - bo'ş (papka yöliga qaytiladi).
+func TestProjectKeyID(t *testing.T) {
+	a := ProjectKeyID("i1", "GishtZavod", "")
+	if a == "" || a != ProjectKeyID("i1", " gishtzavod ", "") || len(a) != 16 {
+		t.Fatal(a)
+	}
+	if a == ProjectKeyID("i1", "gishtzavod", "demo") || a == ProjectKeyID("i2", "gishtzavod", "") {
+		t.Fatal("demo yoki boşqa örnatiş bir xil ID oldi")
+	}
+	if ProjectKeyID("i1", "", "demo") != "" {
+		t.Fatal("nomsiz dastur uçun ID bo'ş bo'lişi kerak")
+	}
+}

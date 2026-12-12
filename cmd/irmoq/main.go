@@ -173,7 +173,7 @@ func packCmd(self string, args []string) int {
 		lockNote = ", konfiguratsiya yopiq"
 	}
 	if reg, err := metadata.LoadDirs(layers...); err == nil {
-		trackSchema("pack", *schema, reg, false)
+		trackSchema("pack", *schema, reg, false, *out)
 		defer telemetry.Wait(3 * time.Second)
 	}
 	fmt.Printf("Tayyor: %s (%d fayl, %d KB konfiguratsiya, sxema %s%s; asos: %s)\n", res.Out, res.Files, res.ZipSize/1024, res.Schema[:12], lockNote, filepath.Base(b))

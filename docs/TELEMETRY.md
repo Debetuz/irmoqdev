@@ -41,7 +41,7 @@ biznesi: u yerdan statistika olinmaydi.
 | Maydon | Nima |
 |---|---|
 | `install` | tasodifiy örnatiş raqami (birinçi işga tuşişda yaratiladi; şaxs bilan boğliq emas) |
-| `project` | loyiha raqami: örnatiş raqami va konfiguratsiya papkasi yölidan olingan xeş. **Yölning özi yuborilmaydi** va undan qayta tiklab bölmaydi |
+| `project` | loyiha raqami: örnatiş raqami va dastur nomidan (`app.yaml` `update.product`, bölmasa sinonim) olingan xeş - bitta dastur boşqa papkada yoki nusxada yiğilsa ham bitta loyiha. Dastur nomi yöq bölsa - konfiguratsiya papkasi yölidan. Demo varianti (konfiguratsiya papkasi, `pack -out` yoki `run -db` fayli nomida "demo" bölsa) alohida loyiha. **Nom va yölning özi yuborilmaydi** va undan qayta tiklab bölmaydi |
 | `ver`, `os`, `arch` | platforma versiyasi va operatsion tizim |
 | `agent` | buyruqni SI agent işga tuşirgan bölsa uning nomi (`claude-code`, `cursor`, `codex`, ...), qöl bilan bölsa böş. Muhit özgaruvçilaridan aniqlanadi, şuning uçun **taxminiy** |
 | `tag` | özingiz qöyadigan belgi (masalan `owner`); odatda böş |
@@ -129,7 +129,7 @@ Cloudflare Worker + D1 (`tools/telemetry`). Kod oçiq: nima saqlanayotganini `to
 ## English summary
 
 `irmoq.exe` (0.36+) sends a few small anonymous events: `install` (once), `check` and `run` (once a day per project),
-`pack` (every build). Payload: random install ID, hashed project ID (the path itself is never sent), platform version,
+`pack` (every build). Payload: random install ID, hashed project ID (derived from the app name, `update.product`, or the folder path when there is none; a "demo" build counts separately; names and paths are never sent), platform version,
 OS, detected AI agent name, optional tag, `app.yaml` `category`, and object counts. No data, names, paths, prompts or
 IP addresses. Packaged customer programs send nothing. Opt out: `irmoq telemetry off`, `IRMOQ_TELEMETRY=off` or
 `DO_NOT_TRACK=1`. Public statistics: <https://irmoq-telemetry.ibrohim-x78.workers.dev/>.
