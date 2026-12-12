@@ -97,6 +97,9 @@ func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metad
 	if err != nil {
 		return false, err
 	}
+	if req == nil { // natija prepare'da (so'rovsiz)
+		return true, nil
+	}
 	resp, err := s.externalSend(ctx, pe, req)
 	if err != nil {
 		s.markExternalError(ctx, doc, id, err.Error())
@@ -132,9 +135,16 @@ func (s *Server) externalPrepare(ctx context.Context, user string, doc *metadata
 	if err != nil {
 		return nil, err
 	}
-	req, err := businesslogic.RunExternalPrepare(s.reg(), pe.Prepare, s.externalHookContext(ctx, user, doc, id, header.Fields, sections, consts))
+	req, res, err := businesslogic.RunExternalPrepare(s.reg(), pe.Prepare, s.externalHookContext(ctx, user, doc, id, header.Fields, sections, consts), pe.ResultFields)
 	if err != nil {
 		return nil, err
+	}
+	if res != nil { // natija so'rovsiz (sinov rejimi va h.k.)
+		if err := s.writeExternalResult(ctx, doc, id, res); err != nil {
+			return nil, err
+		}
+		s.externalEvent(ctx, doc, id, "external", user, externalDetail(res))
+		return nil, nil
 	}
 	if err := s.externalURLAllowed(pe, req.URL); err != nil {
 		return nil, err
@@ -343,6 +353,10 @@ func (s *Server) handleExternalPrepare(w http.ResponseWriter, r *http.Request) {
 	req, err := s.externalPrepare(r.Context(), principalName(r), doc, id)
 	if err != nil {
 		writeError(w, err)
+		return
+	}
+	if req == nil { // natija so'rovsiz yozildi - brauzer hech narsa yubormaydi
+		writeJSON(w, http.StatusOK, map[string]any{"done": true})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"request": req, "timeout_ms": doc.PostExternal.Timeout.Milliseconds()})

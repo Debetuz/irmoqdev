@@ -36,15 +36,17 @@ type ExternalResponse struct {
 
 const externalMaxBody = 1 << 20
 
-// RunExternalPrepare - `prepare` skripti; request(...) aynan bir marta çaqirilişi şart.
-func RunExternalPrepare(reg *metadata.SchemaRegistry, script string, ctx HookContext) (*ExternalRequest, error) {
+// RunExternalPrepare - `prepare` skripti: request(...) (HTTP so'rov) YOKI result({...}) (natija darhol, so'rovsiz -
+// sinov rejimi yoki boşqa yöl bilan ulanadigan tizim) - aynan bittasi, bir marta.
+func RunExternalPrepare(reg *metadata.SchemaRegistry, script string, ctx HookContext, allowed []string) (*ExternalRequest, map[string]string, error) {
 	var req *ExternalRequest
+	var res map[string]string
 	fn := &tengo.UserFunction{Name: "request", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) != 1 {
 			return nil, fmt.Errorf("request({url, method, headers, body}) 1 ta argument talab qiladi")
 		}
-		if req != nil {
-			return nil, fmt.Errorf("request(...) faqat bir marta çaqiriladi")
+		if req != nil || res != nil {
+			return nil, fmt.Errorf("request(...) / result(...) faqat bir marta çaqiriladi")
 		}
 		r, err := externalRequestFrom(args[0])
 		if err != nil {
@@ -53,33 +55,54 @@ func RunExternalPrepare(reg *metadata.SchemaRegistry, script string, ctx HookCon
 		req = r
 		return tengo.UndefinedValue, nil
 	}}
-	if err := runExternal(reg, script, ctx, "prepare", map[string]tengo.Object{"request": fn}); err != nil {
-		return nil, err
+	resFn := externalResultFunc(allowed, func(m map[string]string) error {
+		if req != nil || res != nil {
+			return fmt.Errorf("request(...) / result(...) faqat bir marta çaqiriladi")
+		}
+		res = m
+		return nil
+	})
+	if err := runExternal(reg, script, ctx, "prepare", map[string]tengo.Object{"request": fn, "result": resFn}); err != nil {
+		return nil, nil, err
 	}
-	if req == nil {
-		return nil, fmt.Errorf("businesslogic: %s: prepare: request({...}) çaqirilmadi", ctx.Name)
+	if req == nil && res == nil {
+		return nil, nil, fmt.Errorf("businesslogic: %s: prepare: request({...}) yoki result({...}) çaqirilmadi", ctx.Name)
 	}
-	return req, nil
+	if res != nil && !anyFilled(res) {
+		return nil, nil, fmt.Errorf("businesslogic: %s: prepare: result({...}) böş", ctx.Name)
+	}
+	return req, res, nil
 }
 
-// RunExternalFinish - `finish` skripti; natija maydonlari (faqat allowed ichidan) matn sifatida.
-func RunExternalFinish(reg *metadata.SchemaRegistry, script string, ctx HookContext, resp ExternalResponse, allowed []string) (map[string]string, error) {
+// ErrExternalUnknown - finish skripti `unknown(matn)` çaqirdi: javob keldi, lekin natija aniq emas.
+var ErrExternalUnknown = fmt.Errorf("taşqi tizim natijasi noma'lum")
+
+func anyFilled(m map[string]string) bool {
+	for _, v := range m {
+		if v != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// externalResultFunc - result({maydon: qiymat}): faqat allowed maydonlar, qiymat matn sifatida.
+func externalResultFunc(allowed []string, set func(map[string]string) error) *tengo.UserFunction {
 	ok := map[string]bool{}
 	for _, f := range allowed {
 		ok[f] = true
 	}
-	var out map[string]string
-	fn := &tengo.UserFunction{Name: "result", Value: func(args ...tengo.Object) (tengo.Object, error) {
+	return &tengo.UserFunction{Name: "result", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) != 1 {
 			return nil, fmt.Errorf("result({maydon: qiymat}) 1 ta argument talab qiladi")
 		}
-		m, isMap := args[0].(*tengo.Map)
 		var vals map[string]tengo.Object
-		if isMap {
+		switch m := args[0].(type) {
+		case *tengo.Map:
 			vals = m.Value
-		} else if im, ok2 := args[0].(*tengo.ImmutableMap); ok2 {
-			vals = im.Value
-		} else {
+		case *tengo.ImmutableMap:
+			vals = m.Value
+		default:
 			return nil, fmt.Errorf("result: xarita kerak")
 		}
 		res := map[string]string{}
@@ -100,23 +123,35 @@ func RunExternalFinish(reg *metadata.SchemaRegistry, script string, ctx HookCont
 			}
 			res[k] = strings.TrimSpace(s)
 		}
-		out = res
+		if err := set(res); err != nil {
+			return nil, err
+		}
 		return tengo.UndefinedValue, nil
+	}}
+}
+
+// RunExternalFinish - `finish` skripti; natija maydonlari (faqat allowed ichidan) matn sifatida. `reject(matn)` -
+// tizim aniq rad etdi; `unknown(matn)` - javob keldi, lekin çek çiqqan-çiqmagani aniq emas (ErrExternalUnknown).
+func RunExternalFinish(reg *metadata.SchemaRegistry, script string, ctx HookContext, resp ExternalResponse, allowed []string) (map[string]string, error) {
+	var out map[string]string
+	fn := externalResultFunc(allowed, func(m map[string]string) error { out = m; return nil })
+	unk := &tengo.UserFunction{Name: "unknown", Value: func(args ...tengo.Object) (tengo.Object, error) {
+		msg := "javob tushunarsiz"
+		if len(args) > 0 {
+			if s, ok := tengo.ToString(args[0]); ok && s != "" {
+				msg = s
+			}
+		}
+		return nil, fmt.Errorf("%w: %s", ErrExternalUnknown, msg)
 	}}
 	if len(resp.Body) > externalMaxBody {
 		resp.Body = resp.Body[:externalMaxBody]
 	}
-	extra := map[string]tengo.Object{"result": fn, "response": httpResponseObject(resp.Status, resp.Body)}
+	extra := map[string]tengo.Object{"result": fn, "unknown": unk, "response": httpResponseObject(resp.Status, resp.Body)}
 	if err := runExternal(reg, script, ctx, "finish", extra); err != nil {
 		return nil, err
 	}
-	filled := false
-	for _, v := range out {
-		if v != "" {
-			filled = true
-		}
-	}
-	if !filled {
+	if out == nil || !anyFilled(out) {
 		return nil, fmt.Errorf("businesslogic: %s: finish: result({...}) böş yoki çaqirilmadi", ctx.Name)
 	}
 	return out, nil

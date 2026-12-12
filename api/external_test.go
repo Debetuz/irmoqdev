@@ -77,7 +77,7 @@ post_external:
     request({url: "%s/api/v1/receipt", body: {method: "sale", orderNumber: id, sum: (object.amount * decimal("100")).to_int()}})
   finish: |
     j := response.json
-    if j == undefined { reject_unknown := 1 / 0 }
+    if j == undefined { unknown("JSON emas") }
     if j["error"] { reject(j.message) }
     result({fiscal_sign: j.message.fiscalSign, fiscal_qr: j.message.qrCodeURL})
 script_inline: |
@@ -89,6 +89,8 @@ func externalSchema(t *testing.T, url string) *metadata.SchemaRegistry {
 	reg, err := metadata.LoadFS(fstest.MapFS{
 		"documents/receipt.yaml":  &fstest.MapFile{Data: []byte(fmt.Sprintf(externalDocTpl, "Receipt", "server", url))},
 		"documents/receiptc.yaml": &fstest.MapFile{Data: []byte(fmt.Sprintf(externalDocTpl, "ReceiptC", "client", url))},
+		"documents/receiptt.yaml": &fstest.MapFile{Data: []byte(strings.Replace(fmt.Sprintf(externalDocTpl, "ReceiptT", "client", url),
+			"request({url:", "result({fiscal_sign: \"TEST-\" + id})\n    x := ({url:", 1))},
 	}, ".")
 	if err != nil {
 		t.Fatal(err)
@@ -249,6 +251,27 @@ func runPostExternal(t *testing.T, fp *fakeProvider, ts *httptest.Server) {
 	}
 	if code, b := rbacCall(t, "POST", base+"ReceiptC/"+idc2+"/external/prepare", "", map[string]any{}); code != http.StatusConflict {
 		t.Fatalf("pending'da qayta prepare: %d %v", code, b)
+	}
+}
+
+func TestPostExternal_PrepareResult(t *testing.T) {
+	fp := newFakeProvider(t)
+	ts := testServerSQLiteReg(t, externalSchema(t, fp.srv.URL), nil, nil)
+	base := ts.URL + "/api/v1/documents/ReceiptT"
+	code, b := rbacCall(t, "POST", base, "", map[string]any{"header": map[string]any{"title": "t", "amount": "1"}})
+	if code != http.StatusCreated {
+		t.Fatalf("create: %d %v", code, b)
+	}
+	id := b["id"].(string)
+	if code, b := rbacCall(t, "POST", base+"/"+id+"/external/prepare", "", map[string]any{}); code != http.StatusOK || b["done"] != true {
+		t.Fatalf("prepare: %d %v", code, b)
+	}
+	if code, b := rbacCall(t, "POST", base+"/"+id+"/post", "", map[string]any{}); code != http.StatusOK {
+		t.Fatalf("post: %d %v", code, b)
+	}
+	_, st := rbacCall(t, "GET", base+"/"+id+"/external", "", nil)
+	if st["status"] != "done" || st["result"].(map[string]any)["fiscal_sign"] != "TEST-"+id || fp.calls.Load() != 0 {
+		t.Fatalf("holat: %v, çaqiruvlar %d", st, fp.calls.Load())
 	}
 }
 

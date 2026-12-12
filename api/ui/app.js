@@ -10610,6 +10610,7 @@ async function posView(name) {
     const cur = await api("GET", base);
     if (cur.status === "done") return;
     const prep = await api("POST", base + "/prepare", {});
+    if (prep.done) return; // natija so'rovsiz (sinov rejimi)
     const req = prep.request;
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), prep.timeout_ms || 30000);

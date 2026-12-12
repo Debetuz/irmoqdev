@@ -138,8 +138,11 @@ var LangRef = []LangItem{
 		Doc: doc("finish: ответ внешней системы. Поле error в JSON читается как response.json[\"error\"] (error - ключевое слово Tengo).",
 			"finish: ташқи тизим жавоби. JSON'даги error майдони response.json[\"error\"] билан ўқилади (error - Tengo калит сўзи).")},
 	{Name: "result", Kind: "global", Contexts: []string{CtxExternal}, Signature: "result({поле: значение})",
-		Doc: doc("finish: подтверждение внешней системы в поля шапки (result_fields). reject(...) - система отказала, документ остаётся черновиком.",
-			"finish: ташқи тизим тасдиғи сарлавҳа майдонларига (result_fields). reject(...) - тизим рад этди, ҳужжат қоралама бўлиб қолади.")},
+		Doc: doc("finish: подтверждение внешней системы в поля шапки (result_fields). reject(...) - система отказала, документ остаётся черновиком. В prepare вместо request(...) - результат сразу, без запроса (тестовый режим).",
+			"finish: ташқи тизим тасдиғи сарлавҳа майдонларига (result_fields). reject(...) - тизим рад этди, ҳужжат қоралама бўлиб қолади. prepare'да request(...) ўрнига - натижа дарҳол, сўровсиз (синов режими).")},
+	{Name: "unknown", Kind: "global", Contexts: []string{CtxExternal}, Signature: "unknown(\"сообщение\")",
+		Doc: doc("finish: ответ пришёл, но непонятно, создан ли чек: документ остаётся в состоянии \"результат неизвестен\", повторно не отправляется.",
+			"finish: жавоб келди, лекин чек чиққан-чиқмагани аниқ эмас: ҳужжат \"натижа номаълум\" ҳолатида қолади, қайта юборилмайди.")},
 
 	// --- Mapping ---
 	{Name: "entry", Kind: "global", Contexts: []string{CtxMapping}, Signature: "entry.<поле>",
