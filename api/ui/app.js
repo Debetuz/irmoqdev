@@ -8337,6 +8337,10 @@ function allSubsystems() {
   const subs = [];
   const used = new Set();
   for (const s of state.meta.subsystems || []) {
+    if (isAuthorSettings(s)) { // o'rnatilgan "Настройки" ga qo'shiladi (settingsColumns)
+      s.groups.forEach((g) => g.items.forEach((it) => used.add(`${it.kind}/${it.name}`)));
+      continue;
+    }
     const groups = s.groups
       .map((g) => ({ ...g, items: g.items.filter((it) => objVisible(it.kind, it.name)) }))
       .filter((g) => g.items.length);
@@ -8518,13 +8522,15 @@ function markActiveNav() {
 function pickSubsystem(kind, name) {
   if (!(state.meta.subsystems || []).length) return;
   if (!kind) { state.sub = ""; return; }
-  if (!KIND_GROUP[kind]) return; // query, users, constants, account, print, turnover ...
+  if (SETTINGS_ROUTES.has(kind)) { state.sub = SETTINGS_SUB; return; }
+  if (!KIND_GROUP[kind]) return; // print, turnover ...
   const subs = visibleSubsystems();
   const has = (s) => s.dashboard === name && kind === "dashboard" || s.groups.some((g) => g.items.some((it) => it.kind === kind && it.name === name));
   const cur = subs.find((s) => s.name === state.sub);
   if (cur && has(cur)) return;
   const found = subs.find(has);
   if (found) state.sub = found.name;
+  else if ((state.meta.subsystems || []).some((s) => isAuthorSettings(s) && has(s))) state.sub = SETTINGS_SUB;
 }
 
 function subsystemHref(s) {
@@ -8779,37 +8785,134 @@ async function exchangeView() {
   return h("div", null, parts);
 }
 
+// ---------------------------------------------------------------------------
+// Platformaning o'rnatilgan "Настройки" bo'limi (2026-12-12; 1C УК "Настройки" andozasi). Har konfiguratsiyada
+// o'zi bo'ladi, bo'limlar ro'yxatida eng oxirida. Tizim sahifalari ustunlarga ajratilgan: Настройки, Персональные,
+// Администрирование, Интеграции, Аналитика, Сервис. Konfiguratsiya muallifining `Settings` nomli bo'limi alohida
+// chiqmaydi - uning guruhlari shu bo'limga ustun bo'lib qo'shiladi. Yuqoridagi "Система" menyusida faqat shaxsiy
+// sozlamalar, yordam va til qoladi.
+// ---------------------------------------------------------------------------
+const SETTINGS_SUB = "__settings";
+const isAuthorSettings = (s) => String(s.name || "").toLowerCase() === "settings";
+// Shu bo'limga tegishli tizim sahifalari (chap menyuda "Настройки" belgilanadi).
+const SETTINGS_ROUTES = new Set(["settings", "allcatalogs", "query", "constants", "stages", "approvals", "users", "lockdate", "ai", "onec",
+  "outbox", "telegram", "datasets", "bi", "http-endpoints", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
+
+const sysLink = (path, key) => h("a", { href: "#/" + path, "data-key": `${path}/undefined` }, t(key));
+
+// settingsColumns - ustunlar: {key, title, links}. Bo'sh ustun tashlanadi.
+function settingsColumns() {
+  const me = state.meta.me || {};
+  const m = state.meta;
+  const cols = [];
+  const col = (key, title, links) => { links = links.filter(Boolean); if (links.length) cols.push({ key, title, links }); };
+  // Muallifning Settings bo'limi guruhlari (ruxsat va menyu sozlamasi bo'yicha).
+  const nv = navLayer();
+  for (const s of (m.subsystems || []).filter(isAuthorSettings)) {
+    for (const g of s.groups || []) {
+      const items = g.items.filter((it) => objVisible(it.kind, it.name) && !nv.hidden.has(`${it.kind}/${it.name}`));
+      col(`author/${g.name}`, g.title || lbl(g), items.map((it) =>
+        h("a", { href: objHref(it.kind, it.name), "data-key": `${it.kind}/${it.name}` }, icon(KIND_ICON[it.kind] || "box"), h("span", null, objLabel(it.kind, it.name)))));
+    }
+  }
+  col("settings", t("settings.col_settings"), [
+    (m.features || []).length ? sysLink("features", "settings.features") : null,
+    (m.constants || []).length ? sysLink("constants", "settings.common") : null,
+    (m.catalogs || []).length ? sysLink("allcatalogs", "settings.all_catalogs") : null,
+  ]);
+  col("personal", t("settings.col_personal"), [
+    me.auth_enabled ? sysLink("account", "nav.account") : null,
+    appearanceLink(),
+    (m.subsystems || []).length ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); navSetupDialog(); } }, t("navset.title")) : null,
+  ]);
+  col("admin", t("settings.col_admin"), [
+    me.admin ? sysLink("users", "nav.users") : null,
+    me.admin ? sysLink("lockdate", "nav.lock_date") : null,
+    me.admin ? sysLink("backups", "nav.backups") : null,
+    me.admin ? sysLink("update", "nav.update") : null,
+    me.admin ? sysLink("repost", "nav.repost") : null,
+    me.admin ? sysLink("trash", "nav.trash") : null,
+    me.admin && m.scheduled_jobs ? sysLink("jobs", "nav.jobs") : null,
+    me.admin && m.configurator ? h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")) : null,
+  ]);
+  col("integrations", t("settings.col_integrations"), [
+    me.admin && (m.onec_sources || []).length ? sysLink("onec", "nav.onec") : null,
+    me.admin && (m.exchange_plans || []).length ? sysLink("exchange", "nav.exchange") : null,
+    me.admin && (m.telegram_bots || []).length ? sysLink("telegram", "nav.telegram") : null,
+    me.admin && (m.outbox_endpoints || []).length ? sysLink("outbox", "nav.outbox") : null,
+    me.admin && (m.http_endpoints || []).length ? sysLink("http-endpoints", "nav.http_endpoints") : null,
+    me.admin ? sysLink("ai", "nav.ai") : null,
+  ]);
+  col("analytics", t("settings.col_analytics"), [
+    me.query !== false ? sysLink("query", "nav.query") : null,
+    (m.datasets || []).length ? sysLink("bi", "nav.bi_catalog") : null,
+    me.admin && (m.datasets || []).length ? sysLink("datasets", "nav.datasets") : null,
+    (m.reports || []).length ? sysLink("exports", "nav.exports") : null,
+  ]);
+  col("service", t("nav.service"), [
+    (m.documents || []).some((d) => d.state_route) ? sysLink("stages", "nav.stages") : null,
+    (m.documents || []).some((d) => d.approval) ? sysLink("approvals", "nav.approvals") : null,
+    m.help_index || (m.help || []).length ? sysLink("help", "nav.help") : null,
+  ]);
+  return cols;
+}
+
+// systemLinks - yuqoridagi "Система" menyusi: shaxsiy sozlamalar va yordam (til - langMenuBlock, alohida).
 function systemLinks() {
   const me = state.meta.me || {};
-  const out = [];
-  if (me.query !== false) out.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
-  if ((state.meta.constants || []).length) out.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
-  if ((state.meta.documents || []).some((d) => d.state_route)) out.push(h("a", { href: "#/stages", "data-key": "stages/undefined" }, t("nav.stages")));
-  if ((state.meta.documents || []).some((d) => d.approval)) out.push(h("a", { href: "#/approvals", "data-key": "approvals/undefined" }, t("nav.approvals")));
-  if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
-  if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
-  if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
-  if (me.admin && (state.meta.onec_sources || []).length) out.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
-  if (me.admin && (state.meta.outbox_endpoints || []).length) out.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
-  if (me.admin && (state.meta.telegram_bots || []).length) out.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
-  if (me.admin && (state.meta.datasets || []).length) out.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
-  if ((state.meta.datasets || []).length) out.push(h("a", { href: "#/bi", "data-key": "bi/undefined" }, t("nav.bi_catalog"))); // BI-3
-  if (me.admin && (state.meta.http_endpoints || []).length) out.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
-  if (me.admin && (state.meta.exchange_plans || []).length) out.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
-  // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
-  if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
-  if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
-  if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
-  if ((state.meta.reports || []).length) out.push(h("a", { href: "#/exports", "data-key": "exports/undefined" }, t("nav.exports")));
-  if (me.admin) out.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
-  if (state.meta.help_index || (state.meta.help || []).length) out.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
-  if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
-  if (me.admin && state.meta.scheduled_jobs) out.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
-  if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
-  out.push(appearanceLink());
-  out.push(reportLink());
-  out.push(aboutLink());
-  return out;
+  const m = state.meta;
+  return [
+    h("a", { href: "#/settings", "data-key": "settings/undefined" }, t("nav.settings")),
+    appearanceLink(),
+    me.auth_enabled ? sysLink("account", "nav.account") : null,
+    m.help_index || (m.help || []).length ? sysLink("help", "nav.help") : null,
+    reportLink(),
+    aboutLink(),
+  ].filter(Boolean);
+}
+
+// settingsSection - chap menyudagi o'rnatilgan "Настройки" bo'limi (har doim oxirida, yashirib bo'lmaydi).
+// block/flatBlock - buildNav ichidagi blok chizuvchilari (yig'iladigan / popover ustuni).
+function settingsSection(popover, block, flatBlock, keepPop) {
+  const s = { name: SETTINGS_SUB, title: t("nav.settings"), icon: "settings" };
+  const head = h("a", { href: "#/settings", class: "nav-section", "data-sub": SETTINGS_SUB, "data-key": "settings/undefined" }, icon("settings"), h("span", null, s.title));
+  const body = (flat) => settingsColumns().flatMap((c) => (flat ? flatBlock : block)(`${SETTINGS_SUB}/${c.key}`, c.title, c.links, false));
+  if (popover) {
+    const open = (focus) => openNavPopover(s, head, () => body(true), focus);
+    head.addEventListener("click", (e) => { e.preventDefault(); open(true); });
+    if (keepPop === SETTINGS_SUB) queueMicrotask(() => open(false));
+    return [head];
+  }
+  return state.sub === SETTINGS_SUB ? [head, h("div", { class: "nav-section-body" }, body(false))] : [head];
+}
+
+// settingsView - "Настройки" sahifasi (1C УК kabi ustunlar) va qidiruv.
+function settingsView() {
+  const cols = settingsColumns();
+  const grid = h("div", { class: "settings-grid" }, cols.map((c) =>
+    h("div", { class: "settings-col" }, h("h3", null, c.title), h("div", { class: "settings-links" }, c.links))));
+  const search = h("input", { type: "search", placeholder: t("settings.search"), class: "settings-search" });
+  search.addEventListener("input", () => {
+    const q = search.value.trim().toLowerCase();
+    for (const c of grid.querySelectorAll(".settings-col")) {
+      let any = false;
+      for (const a of c.querySelectorAll(".settings-links a")) {
+        const on = !q || a.textContent.toLowerCase().includes(q);
+        a.hidden = !on;
+        any = any || on;
+      }
+      c.hidden = !any;
+    }
+  });
+  return h("div", null, pageHead(t("nav.settings"), ""), h("div", { class: "settings-toolbar" }, search), grid);
+}
+
+// allCatalogsView - "Все справочники": foydalanuvchi ko'ra oladigan barcha ma'lumotnomalar, alifbo tartibida.
+function allCatalogsView() {
+  const items = (state.meta.catalogs || []).map((c) => ({ name: c.name, label: lbl(c) })).sort((a, b) => a.label.localeCompare(b.label));
+  return h("div", null, pageHead(t("settings.all_catalogs"), t("nav.settings")),
+    h("div", { class: "card settings-catalogs" }, items.map((c) =>
+      h("a", { href: objHref("catalog", c.name) }, icon(KIND_ICON.catalog || "book"), h("span", null, c.label)))));
 }
 
 // "Внешний вид" (2026-12-06): rang sxemasi va hujjat tugmalari joyi - hamma foydalanuvchiga.
@@ -9036,11 +9139,10 @@ function buildNav() {
   sysWrap.hidden = false;
 
   if (!(state.meta.subsystems || []).length) {
-    // Avvalgi tekis menyu (podsistemasiz sxemalar); Tizim menyusida faqat til.
+    // Tekis menyu (podsistemasiz sxemalar): obyekt guruhlari va oxirida o'rnatilgan "Настройки".
     document.body.classList.remove("with-subsystems");
-    document.getElementById("sys-menu").replaceChildren(appearanceLink(), langMenuBlock());
+    document.getElementById("sys-menu").replaceChildren(...systemLinks(), langMenuBlock());
     const links = [];
-    if (me.query !== false) links.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
     for (const [group, kind, title] of GROUPS) {
       if (!state.meta[group].length) continue;
       links.push(h("div", { class: "nav-group" }, t(title)));
@@ -9048,28 +9150,7 @@ function buildNav() {
         links.push(h("a", { href: `#/${kind}/${enc(it.name)}`, "data-key": `${kind}/${it.name}` }, lbl(it)));
       }
     }
-    if ((state.meta.constants || []).length) links.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
-    if ((state.meta.documents || []).some((d) => d.approval)) links.push(h("a", { href: "#/approvals", "data-key": "approvals/undefined" }, t("nav.approvals")));
-    if (me.admin) links.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
-    if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
-    if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
-    if (me.admin && (state.meta.onec_sources || []).length) links.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
-    if (me.admin && (state.meta.outbox_endpoints || []).length) links.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
-    if (me.admin && (state.meta.telegram_bots || []).length) links.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
-    if (me.admin && (state.meta.datasets || []).length) links.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
-    if ((state.meta.datasets || []).length) links.push(h("a", { href: "#/bi", "data-key": "bi/undefined" }, t("nav.bi_catalog"))); // BI-3
-    if (me.admin && (state.meta.http_endpoints || []).length) links.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
-    if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
-    if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
-    if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
-    if ((state.meta.reports || []).length) links.push(h("a", { href: "#/exports", "data-key": "exports/undefined" }, t("nav.exports")));
-    if (me.admin) links.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
-    if (state.meta.help_index || (state.meta.help || []).length) links.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
-    if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
-    if (me.admin && state.meta.scheduled_jobs) links.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
-    if (me.auth_enabled) links.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
-    links.push(reportLink());
-    links.push(aboutLink());
+    links.push(h("a", { href: "#/settings", class: "nav-section", "data-key": "settings/undefined" }, icon("settings"), h("span", null, t("nav.settings"))));
     $nav.replaceChildren(...links);
     return;
   }
@@ -9168,7 +9249,7 @@ function buildNav() {
       return [head];
     }
     return s.name === state.sub ? [head, h("div", { class: "nav-section-body" }, section(s))] : [head];
-  }), h("button", { type: "button", class: "nav-setup", onclick: navSetupDialog }, icon("settings"), h("span", null, t("navset.title"))));
+  }), ...settingsSection(popover, block, flatBlock, keepPop), h("button", { type: "button", class: "nav-setup", onclick: navSetupDialog }, icon("settings"), h("span", null, t("navset.title"))));
 }
 
 // "Меню функций" paneli (ui.nav_style: popover). Bitta panel: boshqa bo'lim bosilsa almashadi, o'sha bo'lim
@@ -9809,6 +9890,8 @@ async function render() {
       case "approvals": view = await approvalsView(); break;
       case "exchange": view = await exchangeView(); break;
       case "account": view = accountView(); break;
+      case "settings": view = settingsView(); break;
+      case "allcatalogs": view = allCatalogsView(); break;
       case "print": view = await printView(name, id, extra); break;
       case "pos": view = await posView(name); break;
       default: throw new Error(t("common.page_not_found"));
@@ -9864,7 +9947,7 @@ function searchMenuEntries() {
       out.push({ text: lbl(o), ident: o.name, hint: t(title), href: objHref(kind, o.name) });
     }
   }
-  const sys = (cond, path, key) => { if (cond) out.push({ text: t(key), ident: path, hint: t("nav.system"), href: "#/" + path }); };
+  const sys = (cond, path, key) => { if (cond) out.push({ text: t(key), ident: path, hint: t("nav.settings"), href: "#/" + path }); };
   sys(me.query !== false, "query", "nav.query");
   sys((state.meta.constants || []).length > 0, "constants", "nav.constants");
   sys(!!me.admin, "users", "nav.users");

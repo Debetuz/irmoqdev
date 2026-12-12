@@ -5,6 +5,18 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya
+
+Yangi:
+- Platformaning örnatilgan "Настройки" bölimi: har konfiguratsiyada özi bor, bölimlar röyxatida eng oxirida
+  (yaşirib bölmaydi). Tizim sahifalari ustunlarga ajratilgan: Настройки (Общие настройки, Все справочники),
+  Персональные настройки (Мой аккаунт, Внешний вид, Настройка меню), Администрирование, Интеграции, Аналитика,
+  Сервис. Sahifa `#/settings` - ustunlar va qidiruv; `#/allcatalogs` - foydalanuvçi köra oladigan barça
+  maʼlumotnomalar. Konfiguratsiya muallifining `Settings` nomli bölimi alohida çiqmaydi - uning guruhlari
+  şu bölimga ustun bölib qöşiladi. Tizim sahifasi oçilganda çap menyuda "Настройки" belgilanadi.
+- Yuqoridagi "Система" menyusi qisqardi: Настройки, Внешний вид, Мой аккаунт, Справка, Сообщить об ошибке,
+  О программе va til tanlaş. Avvalgi 24 band "Настройки" bölimiga köçdi.
+
 ## 0.39.0 (2026-12-12)
 
 Yangi:
