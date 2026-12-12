@@ -1,0 +1,41 @@
+# Kassa (online-kassa ish joyi) - packages/kassa. Fiskal provayder va uning sozlamalari shu yerda.
+kind: catalog
+name: PosTerminals
+synonyms: {ru: "Кассы ККМ", uz-Cyrl: "Кассалар", uz-Latn: "Kassalar", en: "Cash registers"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 100
+  - name: warehouse
+    synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
+    type: ref
+    ref: Catalog.Warehouses
+  - name: provider
+    synonyms: {ru: "Фискальный провайдер", uz-Cyrl: "Фискал провайдер", uz-Latn: "Fiskal provayder", en: "Fiscal provider"}
+    type: enum
+    values: [test, saraf]
+    value_synonyms:
+      test: {ru: "Тест (без чека)", uz-Cyrl: "Синов (чексиз)", uz-Latn: "Sinov (çeksiz)", en: "Test (no receipt)"}
+      saraf: {ru: "Saraf Fiscal", uz-Cyrl: "Saraf Fiscal", uz-Latn: "Saraf Fiscal", en: "Saraf Fiscal"}
+  - name: fiscal_url
+    synonyms: {ru: "Адрес фискальной программы", uz-Cyrl: "Фискал дастур манзили", uz-Latn: "Fiskal dastur manzili", en: "Fiscal program URL"}
+    type: string
+    length: 200
+    optional: true
+  - name: fiscal_token
+    synonyms: {ru: "Токен фискальной программы", uz-Cyrl: "Фискал дастур токени", uz-Latn: "Fiskal dastur tokeni", en: "Fiscal program token"}
+    type: string
+    length: 200
+    optional: true
+  - name: company_name
+    synonyms: {ru: "Организация в чеке", uz-Cyrl: "Чекдаги ташкилот", uz-Latn: "Çekdagi taşkilot", en: "Company on receipt"}
+    type: string
+    length: 200
+    optional: true
+  - name: company_inn
+    synonyms: {ru: "ИНН в чеке", uz-Cyrl: "Чекдаги СТИР", uz-Latn: "Çekdagi STIR", en: "TIN on receipt"}
+    type: string
+    length: 14
+    optional: true
+    pattern: '^[0-9]{9}([0-9]{5})?$'

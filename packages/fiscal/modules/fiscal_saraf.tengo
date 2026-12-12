@@ -1,0 +1,65 @@
+// Saraf Fiscal adapteri (packages/fiscal, 2026-12-12). Hujjat: https://docs.saraf.uz/fiscal
+// Saraf Fiscal - kassir kompyuteridagi Windows dasturi, lokal API:
+//   POST http://127.0.0.1:8350/api/v1/receipt, JSON, amal "method" maydonida.
+// Pul - tiyinda (1 so'm = 100), miqdor - mingdan birda (1 dona = 1000), butun son.
+// "price" - qator summasi chegirmagacha (narx emas). receivedCash + receivedCard = chegirmadan keyingi jami.
+// Javob doim HTTP 200: {"error": false, "message": {...}} yoki {"error": true, "message": "matn"}.
+// Diqqat: "error" - Tengo kalit so'zi, shuning uchun j["error"] bilan o'qiladi.
+// Takroriy so'rovdan himoya hujjatlanmagan: javob kelmasa natija noma'lum (unknown), qayta yuborilmaydi.
+
+default_url := "http://127.0.0.1:8350/api/v1/receipt"
+
+prepare := func(decimal, op, r) {
+	s := r.settings
+	url := s.url
+	if is_undefined(url) || url == "" { url = default_url }
+	token := s.token
+	if is_undefined(token) { token = "" }
+	if op == "close_shift" {
+		return {request: {url: url, body: {method: "closeZreport", token: token}}}
+	}
+	tiyin := func(d) { return (d * decimal("100")).round(0).to_int() }
+	milli := func(d) { return (d * decimal("1000")).round(0).to_int() }
+	items := []
+	for it in r.items {
+		vp := it.vat_percent
+		net := it.amount - it.discount
+		vat := net * vp / (decimal("100") + vp)
+		items = append(items, {
+			name: it.name, barcode: it.barcode, classCode: it.ikpu, packageCode: it.package_code, label: it.label,
+			amount: milli(it.quantity), price: tiyin(it.amount), discount: tiyin(it.discount),
+			vatPercent: vp.round(0).to_int(), vat: tiyin(vat)
+		})
+	}
+	body := {
+		method: op, token: token,
+		companyName: s.company_name, companyINN: s.company_inn, staffName: s.staff_name,
+		orderNumber: string(r.order),
+		params: {items: items, receivedCash: tiyin(r.cash), receivedCard: tiyin(r.card)}
+	}
+	if op == "refund" {
+		body.refundInfo = {terminalId: r.refund.terminal, receiptSeq: r.refund.seq, dateTime: r.refund.time, fiscalSign: r.refund.sign}
+	}
+	return {request: {url: url, body: body}}
+}
+
+parse := func(op, response) {
+	j := response.json
+	if is_undefined(j) {
+		return {unknown: "Saraf Fiscal javobi JSON emas (HTTP " + string(response.status) + ")"}
+	}
+	if j["error"] {
+		return {fail: "Saraf Fiscal: " + string(j.message)}
+	}
+	m := j.message
+	if op == "close_shift" {
+		return {ok: true, result: {report: string(m)}}
+	}
+	if is_undefined(m) || is_undefined(m.fiscalSign) || m.fiscalSign == "" {
+		return {unknown: "Saraf Fiscal javobida fiscalSign yo'q"}
+	}
+	return {ok: true, result: {terminal: string(m.terminalId), seq: string(m.receiptSeq), time: string(m.dateTime),
+		sign: string(m.fiscalSign), qr: string(m.qrCodeURL)}}
+}
+
+export { prepare: prepare, parse: parse }

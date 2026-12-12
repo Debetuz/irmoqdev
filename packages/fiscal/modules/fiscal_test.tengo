@@ -1,0 +1,17 @@
+// Sinov provayderi (packages/fiscal): tashqi dastursiz, HTTP so'rovsiz. Fiskal belgi "TEST-<raqam>".
+// Haqiqiy chek chiqmaydi - faqat sinov va o'qitish uchun.
+
+prepare := func(decimal, op, r) {
+	if op == "close_shift" {
+		return {result: {report: "TEST: smena yopildi"}}
+	}
+	sign := "TEST-" + string(r.order)
+	if op == "refund" { sign = "TEST-R-" + string(r.order) }
+	return {result: {terminal: "TEST", seq: string(r.order), time: "", sign: sign, qr: ""}}
+}
+
+parse := func(op, response) {
+	return {fail: "test provayderi so'rov yubormaydi"}
+}
+
+export { prepare: prepare, parse: parse }

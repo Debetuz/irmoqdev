@@ -179,3 +179,22 @@ func TestSavdoConfigTests(t *testing.T) {
 		t.Fatalf("Savdo testlari: %d", len(results))
 	}
 }
+
+// Kassa paketi (packages/kassa, packages/fiscal) eng kiçik dasturda (examples/kassa-mini) - paket boşqa
+// konfiguratsiyada ham işlaşi (şartnoma yetarli) tekşiriladi.
+func TestKassaMiniConfigTests(t *testing.T) {
+	results, err := Run(context.Background(), Options{SchemaDir: filepath.Join("..", "..", "examples", "kassa-mini")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	_ = Write(&buf, "pretty", results)
+	for _, r := range results {
+		if !r.Passed() {
+			t.Fatalf("kassa-mini testi o'tmadi:\n%s", buf.String())
+		}
+	}
+	if len(results) < 1 {
+		t.Fatalf("kassa-mini testlari: %d", len(results))
+	}
+}

@@ -1,0 +1,22 @@
+// Kassa paketining dasturga bog'liq joylari (packages/kassa). Standart qiymatlar shu yerda; asosiy dastur
+// o'zining modules/kassa_app.tengo faylini yozib, ularni almashtiradi (qatlam: dastur fayli ustun).
+//
+// price(ctx)       - tovar narxi: ctx {query, decimal, constants, item, terminal}; undefined - kassir o'zi kiritadi.
+// vat_percent(ctx) - chekdagi QQS stavkasi, %: ctx {query, decimal, constants, item, item_vat_rate}.
+
+price := func(ctx) {
+	return undefined
+}
+
+vat_percent := func(ctx) {
+	if is_undefined(ctx.item_vat_rate) { return ctx.decimal("0") }
+	return ctx.item_vat_rate
+}
+
+// check(ctx) - fiskal chekdan oldingi qo'shimcha tekshiruv: "" - hammasi joyida, matn - rad etish sababi.
+// ctx {query, decimal, constants, op ("sale" | "refund" | "close_shift"), object, rows, doc}.
+check := func(ctx) {
+	return ""
+}
+
+export { price: price, vat_percent: vat_percent, check: check }

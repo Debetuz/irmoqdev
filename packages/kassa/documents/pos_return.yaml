@@ -1,0 +1,141 @@
+# Qaytarish cheki (packages/kassa): kassa cheki asosida, fiskal qaytarish (refund) - asl chek belgisi bilan.
+kind: document
+name: PosReturn
+synonyms: {ru: "Чек на возврат", uz-Cyrl: "Қайтариш чеки", uz-Latn: "Qaytariş çeki", en: "Refund receipt"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: receipt
+    synonyms: {ru: "Чек продажи", uz-Cyrl: "Сотув чеки", uz-Latn: "Sotuv çeki", en: "Sales receipt"}
+    type: ref
+    ref: Document.PosReceipt
+  - name: terminal
+    synonyms: {ru: "Касса", uz-Cyrl: "Касса", uz-Latn: "Kassa", en: "Cash register"}
+    type: ref
+    ref: Catalog.PosTerminals
+  - name: cash
+    synonyms: {ru: "Наличными", uz-Cyrl: "Нақд", uz-Latn: "Naqd", en: "Cash"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: card
+    synonyms: {ru: "Картой", uz-Cyrl: "Карта", uz-Latn: "Karta", en: "Card"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: total
+    synonyms: {ru: "Сумма возврата", uz-Cyrl: "Қайтариш суммаси", uz-Latn: "Qaytariş summasi", en: "Total"}
+    type: decimal
+    precision: 18
+    scale: 2
+    formula: "sum(rows.amount)"
+  - name: fiscal_terminal
+    synonyms: {ru: "ФМ (терминал)", uz-Cyrl: "ФМ (терминал)", uz-Latn: "FM (terminal)", en: "Fiscal module"}
+    type: string
+    length: 40
+    optional: true
+  - name: fiscal_seq
+    synonyms: {ru: "Номер чека ФМ", uz-Cyrl: "ФМ чек рақами", uz-Latn: "FM çek raqami", en: "FM receipt no."}
+    type: string
+    length: 20
+    optional: true
+  - name: fiscal_time
+    synonyms: {ru: "Время ФМ", uz-Cyrl: "ФМ вақти", uz-Latn: "FM vaqti", en: "FM time"}
+    type: string
+    length: 20
+    optional: true
+  - name: fiscal_sign
+    synonyms: {ru: "Фискальный признак", uz-Cyrl: "Фискал белги", uz-Latn: "Fiskal belgi", en: "Fiscal sign"}
+    type: string
+    length: 40
+    optional: true
+  - name: fiscal_qr
+    synonyms: {ru: "QR чека", uz-Cyrl: "Чек QR", uz-Latn: "Çek QR", en: "Receipt QR"}
+    type: string
+    length: 300
+    optional: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      formula: "round(quantity * price, 2)"
+list_totals: [rows.amount]
+numbering:
+  prefix: "KQ-"
+  length: 6
+  period: year
+based_on:
+  - source: PosReceipt
+    script_inline: |
+      // To'liq qaytarish: qolgan (hali qaytarilmagan) miqdor, pul - asl chekdagi kabi (avval karta).
+      fill.header.set({receipt: source.id, terminal: source.terminal})
+      left := {}
+      for b in query.run("SELECT p.item AS item, p.quantity_balance AS q FROM Register.PosReturnable.Balance(NULL, receipt = &R) AS p", {R: source.id}) {
+          left[b.item] = b.q
+      }
+      zero := decimal("0")
+      total := zero
+      for r in rows {
+          q := left[r.item]
+          if is_undefined(q) || q <= zero { continue }
+          if q > decimal(r.quantity) { q = decimal(r.quantity) }
+          left[r.item] = left[r.item] - q
+          fill.rows.add({item: r.item, quantity: q, price: r.price})
+          total = total + (q * decimal(r.price)).round(2)
+      }
+      card := decimal(source.card)
+      if card > total { card = total }
+      fill.header.set({card: card, cash: total - card})
+post_external:
+  transport: client
+  timeout: 30s
+  result_fields: [fiscal_terminal, fiscal_seq, fiscal_time, fiscal_sign, fiscal_qr]
+  prepare: |
+    p := import("kassa").prepare({query: query, decimal: decimal, constants: constants, object: object, rows: rows, id: id, user: user, doc: "PosReturn"}, "refund")
+    if !is_undefined(p.fail) { reject(p.fail) }
+    if !is_undefined(p.result) { result(p.result) } else { request(p.request) }
+  finish: |
+    f := import("kassa").finish({query: query, decimal: decimal, constants: constants, object: object, rows: rows, id: id, user: user, doc: "PosReturn"}, "refund", response)
+    if !is_undefined(f.unknown) { unknown(f.unknown) }
+    if !is_undefined(f.fail) { reject(f.fail) }
+    result(f.result)
+post_registers: [PosCash, PosReturnable]
+script_inline: |
+  // Qaytarish: qaytarilishi mumkin bo'lgan miqdor kamayadi, naqd pul kassadan chiqadi.
+  zero := decimal("0")
+  total := zero
+  used := {}
+  for r in rows {
+      q := decimal(r.quantity)
+      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      left := balances.PosReturnable.get({receipt: header.receipt, item: r.item})
+      if is_undefined(used[r.item]) { used[r.item] = zero }
+      if q > left.quantity - used[r.item] { reject("Qaytarilayotgan miqdor chekdagidan ko'p") }
+      used[r.item] = used[r.item] + q
+      movements.PosReturnable.add({movement_kind: "expense", receipt: header.receipt, item: r.item, quantity: q})
+      total = total + decimal(r.amount)
+  }
+  cash := decimal(header.cash)
+  card := decimal(header.card)
+  if cash < zero || card < zero { reject("To'lov summasi manfiy bo'lishi mumkin emas") }
+  if cash + card != total { reject("Qaytarish summasi to'lovlar yig'indisiga teng emas") }
+  if cash > zero {
+      movements.PosCash.add({movement_kind: "expense", terminal: header.terminal, amount: cash})
+  }

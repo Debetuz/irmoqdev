@@ -1,0 +1,6 @@
+kind: package
+name: fiscal
+version: 1.0.0
+description: >-
+  Fiskal provayder adapterlari: neytral çek formati (modules/fiscal.tengo) va adapterlar -
+  test (sinov, taşqi dasturiz), saraf (Saraf Fiscal lokal API). Konfiguratsiyaga boğliq emas.

@@ -1,0 +1,30 @@
+kind: catalog
+name: Items
+synonyms: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: ikpu
+    synonyms: {ru: "ИКПУ", uz-Cyrl: "ИКПУ", uz-Latn: "IKPU", en: "IKPU"}
+    type: string
+    length: 17
+    optional: true
+  - name: package_code
+    synonyms: {ru: "Код упаковки", uz-Cyrl: "Қадоқ коди", uz-Latn: "Qadoq kodi", en: "Package code"}
+    type: string
+    length: 20
+    optional: true
+  - name: vat_rate
+    synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
+    type: decimal
+    precision: 5
+    scale: 2
+    optional: true
+  - name: price
+    synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true

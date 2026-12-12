@@ -1,0 +1,47 @@
+# Smenani yopish (packages/kassa): fiskal Z-hisobot (provayderda smena yopiladi) va inkassatsiya - kassadagi
+# naqd puldan ko'rsatilgan summa chiqariladi (asosiy kassaga o'tkazish - dastur kengaytmasida).
+kind: document
+name: ShiftClose
+synonyms: {ru: "Закрытие смены (Z-отчёт)", uz-Cyrl: "Сменани ёпиш (Z-ҳисобот)", uz-Latn: "Smenani yopiş (Z-hisobot)", en: "Shift close (Z report)"}
+header:
+  - name: terminal
+    synonyms: {ru: "Касса", uz-Cyrl: "Касса", uz-Latn: "Kassa", en: "Cash register"}
+    type: ref
+    ref: Catalog.PosTerminals
+  - name: amount
+    synonyms: {ru: "Инкассация", uz-Cyrl: "Инкассация", uz-Latn: "Inkassatsiya", en: "Cash collection"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: fiscal_report
+    synonyms: {ru: "Ответ ФМ (Z-отчёт)", uz-Cyrl: "ФМ жавоби (Z-ҳисобот)", uz-Latn: "FM javobi (Z-hisobot)", en: "FM response (Z report)"}
+    type: string
+    length: 500
+    optional: true
+numbering:
+  prefix: "Z-"
+  length: 6
+  period: year
+post_external:
+  transport: client
+  timeout: 60s
+  result_fields: [fiscal_report]
+  prepare: |
+    p := import("kassa").prepare({query: query, decimal: decimal, constants: constants, object: object, rows: [], id: id, user: user, doc: "ShiftClose"}, "close_shift")
+    if !is_undefined(p.fail) { reject(p.fail) }
+    if !is_undefined(p.result) { result(p.result) } else { request(p.request) }
+  finish: |
+    f := import("kassa").finish({query: query, decimal: decimal, constants: constants, object: object, rows: [], id: id, user: user, doc: "ShiftClose"}, "close_shift", response)
+    if !is_undefined(f.unknown) { unknown(f.unknown) }
+    if !is_undefined(f.fail) { reject(f.fail) }
+    result(f.result)
+post_registers: [PosCash]
+script_inline: |
+  zero := decimal("0")
+  amount := decimal(header.amount)
+  if amount < zero { reject("Inkassatsiya summasi manfiy") }
+  if amount > zero {
+      have := balances.PosCash.get({terminal: header.terminal})
+      if amount > have.amount { reject("Kassada pul yetarli emas: bor " + string(have.amount)) }
+      movements.PosCash.add({movement_kind: "expense", terminal: header.terminal, amount: amount})
+  }

@@ -1,0 +1,137 @@
+// Kassa hujjatlaridan neytral fiskal chek (packages/kassa, 2026-12-12). Hujjatlarning post_external
+// skriptlari shuni chaqiradi; provayder bilan ishlash - packages/fiscal.
+//
+// ctx: {query, decimal, constants, object, rows, id, user, doc}  (doc - "PosReceipt" | "PosReturn" | "ShiftClose")
+// prepare(ctx, op) -> {request} | {result: {maydon: qiymat}} | {fail}
+// finish(ctx, op, response) -> {result} | {fail} | {unknown}
+
+fiscal := import("fiscal")
+app := import("kassa_app")
+
+str := func(v) {
+	if is_undefined(v) { return "" }
+	return string(v)
+}
+
+terminal := func(query, id) {
+	t := query.run("SELECT t.provider AS provider, t.fiscal_url AS url, t.fiscal_token AS token, t.company_name AS company_name, t.company_inn AS company_inn FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: id})
+	if len(t) == 0 { return undefined }
+	return t[0]
+}
+
+doc_number := func(ctx) {
+	n := ctx.query.run("SELECT d.number AS n FROM Document." + ctx.doc + " AS d WHERE d.id = &Id", {Id: ctx.id})
+	if len(n) > 0 && !is_undefined(n[0].n) && n[0].n != "" { return n[0].n }
+	return ctx.id
+}
+
+receipt := func(ctx, op, t) {
+	query := ctx.query
+	decimal := ctx.decimal
+	zero := decimal("0")
+	items := []
+	for r in ctx.rows {
+		found := query.run("SELECT i.title AS title, i.ikpu AS ikpu, i.package_code AS package_code, i.vat_rate AS vat_rate FROM Catalog.Items AS i WHERE i.id = &Id", {Id: r.item})
+		if len(found) == 0 { return {fail: "Tovar topilmadi: " + str(r.item)} }
+		it := found[0]
+		if str(it.ikpu) == "" { return {fail: "Tovarda IKPU (MXIK) kodi yo'q: " + str(it.title)} }
+		bc := query.run("SELECT b.barcode AS code FROM InfoRegister.Barcodes AS b WHERE b.item = &Id LIMIT 1", {Id: r.item})
+		code := ""
+		if len(bc) > 0 { code = str(bc[0].code) }
+		vp := app.vat_percent({query: query, decimal: decimal, constants: ctx.constants, item: r.item, item_vat_rate: it.vat_rate})
+		items = append(items, {name: str(it.title), barcode: code, ikpu: str(it.ikpu), package_code: str(it.package_code), label: "",
+			quantity: r.quantity, amount: r.amount, discount: zero, vat_percent: vp})
+	}
+	cash := ctx.object.cash
+	card := ctx.object.card
+	if is_undefined(cash) { cash = zero }
+	if is_undefined(card) { card = zero }
+	return {
+		provider: t.provider,
+		settings: {url: str(t.url), token: str(t.token), company_name: str(t.company_name), company_inn: str(t.company_inn), staff_name: str(ctx.user)},
+		order: doc_number(ctx), items: items, cash: cash, card: card
+	}
+}
+
+// fields - neytral natija -> hujjat sarlavhasi maydonlari.
+fields := func(op, res) {
+	if op == "close_shift" { return {fiscal_report: str(res.report)} }
+	return {fiscal_terminal: str(res.terminal), fiscal_seq: str(res.seq), fiscal_time: str(res.time), fiscal_sign: str(res.sign), fiscal_qr: str(res.qr)}
+}
+
+// check - fiskal chekdan OLDIN (chek chiqib, keyin o'tkazish yiqilmasin): miqdor, to'lov, qaytarish
+// qoldig'i, kassadagi pul va dasturning o'z tekshiruvi (kassa_app.check - masalan ombor qoldig'i).
+check := func(ctx, op, r) {
+	query := ctx.query
+	zero := ctx.decimal("0")
+	if op == "close_shift" {
+		amount := ctx.object.amount
+		if is_undefined(amount) { amount = zero }
+		if amount < zero { return "Inkassatsiya summasi manfiy" }
+		b := query.run("SELECT c.amount_balance AS a FROM Register.PosCash.Balance(NULL, terminal = &T) AS c", {T: ctx.object.terminal})
+		have := zero
+		if len(b) > 0 && !is_undefined(b[0].a) { have = b[0].a }
+		if amount > have { return "Kassada pul yetarli emas: bor " + string(have) + ", inkassatsiya " + string(amount) }
+	} else {
+		if len(r.items) == 0 { return "Chek bo'sh" }
+		total := zero
+		for it in r.items {
+			if it.quantity <= zero { return "Miqdor musbat bo'lishi kerak: " + it.name }
+			total = total + it.amount
+		}
+		if r.cash < zero || r.card < zero { return "To'lov summasi manfiy bo'lishi mumkin emas" }
+		if r.cash + r.card != total { return "To'lovlar yig'indisi chek summasiga teng emas: " + string(r.cash + r.card) + " / " + string(total) }
+		if op == "refund" {
+			left := {}
+			for b in query.run("SELECT p.item AS item, p.quantity_balance AS q FROM Register.PosReturnable.Balance(NULL, receipt = &R) AS p", {R: ctx.object.receipt}) {
+				left[b.item] = b.q
+			}
+			for row in ctx.rows {
+				avail := left[row.item]
+				if is_undefined(avail) { avail = zero }
+				if row.quantity > avail { return "Qaytarilayotgan miqdor chekdagidan ko'p: qolgan " + string(avail) }
+				left[row.item] = avail - row.quantity
+			}
+			if r.cash > zero {
+				b := query.run("SELECT c.amount_balance AS a FROM Register.PosCash.Balance(NULL, terminal = &T) AS c", {T: ctx.object.terminal})
+				have := zero
+				if len(b) > 0 && !is_undefined(b[0].a) { have = b[0].a }
+				if r.cash > have { return "Kassada naqd pul yetarli emas: bor " + string(have) }
+			}
+		}
+	}
+	return str(app.check({query: query, decimal: ctx.decimal, constants: ctx.constants, op: op, object: ctx.object, rows: ctx.rows, doc: ctx.doc}))
+}
+
+prepare := func(ctx, op) {
+	t := terminal(ctx.query, ctx.object.terminal)
+	if is_undefined(t) { return {fail: "Kassa topilmadi"} }
+	if is_undefined(t.provider) || t.provider == "" { return {fail: "Kassada fiskal provayder tanlanmagan"} }
+	r := {}
+	if op == "close_shift" {
+		r = {provider: t.provider, settings: {url: str(t.url), token: str(t.token)}, order: doc_number(ctx), items: [], cash: ctx.decimal("0"), card: ctx.decimal("0")}
+	} else {
+		r = receipt(ctx, op, t)
+		if !is_undefined(r.fail) { return r }
+		if op == "refund" {
+			src := ctx.query.run("SELECT d.fiscal_terminal AS t, d.fiscal_seq AS s, d.fiscal_time AS tm, d.fiscal_sign AS g FROM Document.PosReceipt AS d WHERE d.id = &Id", {Id: ctx.object.receipt})
+			if len(src) == 0 || str(src[0].g) == "" { return {fail: "Asl chek fiskal belgisiz"} }
+			r.refund = {terminal: str(src[0].t), seq: str(src[0].s), time: str(src[0].tm), sign: str(src[0].g)}
+		}
+	}
+	e := check(ctx, op, r)
+	if e != "" { return {fail: e} }
+	p := fiscal.prepare(ctx.decimal, op, r)
+	if !is_undefined(p.result) { return {result: fields(op, p.result)} }
+	return p
+}
+
+finish := func(ctx, op, response) {
+	t := terminal(ctx.query, ctx.object.terminal)
+	if is_undefined(t) { return {unknown: "Kassa topilmadi"} }
+	p := fiscal.parse(t.provider, op, response)
+	if !is_undefined(p.result) { return {result: fields(op, p.result)} }
+	return p
+}
+
+export { prepare: prepare, finish: finish }

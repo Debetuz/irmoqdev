@@ -1,0 +1,17 @@
+kind: role
+name: Cashier
+description: Kassir - chek, qaytarish va smenani yopish; tovarlar va kassalarni faqat ko'radi
+synonyms: {ru: "Кассир", uz-Cyrl: "Кассир", uz-Latn: "Kassir", en: "Cashier"}
+permissions:
+  catalogs:
+    Items: [read]
+    Warehouses: [read]
+    PosTerminals: [read]
+  documents:
+    PosReceipt: [read, write, post]
+    PosReturn: [read, write, post]
+    ShiftClose: [read, write, post]
+  registers:
+    PosCash: [read]
+  info_registers:
+    Barcodes: [read]

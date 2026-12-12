@@ -1,0 +1,6 @@
+# Eng kiçik kassa dasturi (packages/kassa namunasi): faqat paket şartnomasi talab qilgan ma'lumotnomalar.
+kind: app
+synonyms: {ru: "Мини-касса", uz-Cyrl: "Мини-касса", uz-Latn: "Mini-kassa", en: "Mini POS"}
+version: 1.0.0
+category: savdo
+packages: [kassa]

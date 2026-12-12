@@ -1,0 +1,15 @@
+// Mini-kassa: narx tovar kartoçkasidan (Items.price).
+price := func(ctx) {
+	r := ctx.query.run("SELECT i.price AS p FROM Catalog.Items AS i WHERE i.id = &Id", {Id: ctx.item})
+	if len(r) == 0 || is_undefined(r[0].p) { return undefined }
+	return r[0].p
+}
+
+vat_percent := func(ctx) {
+	if is_undefined(ctx.item_vat_rate) { return ctx.decimal("0") }
+	return ctx.item_vat_rate
+}
+
+check := func(ctx) { return "" }
+
+export { price: price, vat_percent: vat_percent, check: check }

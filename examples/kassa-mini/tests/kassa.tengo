@@ -1,0 +1,53 @@
+// Kassa paketi (packages/kassa) sinov provayderi bilan: chek, to'lov tekshiruvi, qaytarish, smena yopish.
+// Ishga tushirish: irmoq test -schema examples/kassa-mini
+wh := catalogs.Warehouses.create({title: "Do'kon"})
+tea := catalogs.Items.create({title: "Choy", ikpu: "02001001001000000", package_code: "1209885", vat_rate: "12", price: "12000"})
+cup := catalogs.Items.create({title: "Piyola", ikpu: "02001001002000000", package_code: "1209886", vat_rate: "12", price: "5000"})
+noikpu := catalogs.Items.create({title: "Kodsiz", price: "1000"})
+t := catalogs.PosTerminals.create({title: "Kassa 1", warehouse: wh, provider: "test"})
+assert.ok(info_registers.Barcodes.write({barcode: "4780011678660", item: tea}), "shtrix-kod")
+
+fiscalize := func(doc, id) {
+	return api.post("/api/v1/documents/" + doc + "/" + id + "/external/prepare", {})
+}
+
+// 1. Chek: 2 choy + 1 piyola = 29000, naqd 20000 + karta 9000.
+r := documents.PosReceipt.create({terminal: t, cash: "20000", card: "9000"},
+	{rows: [{item: tea, quantity: "2", price: "12000"}, {item: cup, quantity: "1", price: "5000"}]})
+assert.ok(r, "chek yaratildi")
+assert.fails(documents.PosReceipt.post(r), "brauzer", "fiskal chek brauzer orqali (client transport)")
+assert.ok(fiscalize("PosReceipt", r), "fiskal chek (test)")
+assert.ok(documents.PosReceipt.post(r), "chek o'tkazildi")
+rec := documents.PosReceipt.get(r)
+assert.equal(rec.header.total, "29000", "chek summasi")
+assert.equal(rec.header.fiscal_sign[:7], "TEST-K-", "fiskal belgi")
+assert.equal(registers.PosCash.balance({terminal: t}).amount, "20000", "kassadagi naqd")
+assert.fails(documents.PosReceipt.update(r, {cash: "29000", card: "0"}), "özgartirilmaydi", "fiskal chek tahrirlanmaydi")
+assert.fails(documents.PosReceipt.unpost(r), "özgartirilmaydi", "fiskal chek bekor qilinmaydi")
+
+// 2. To'lov chek summasiga teng emas - fiskal chek chiqmaydi.
+bad := documents.PosReceipt.create({terminal: t, cash: "1000", card: "0"}, {rows: [{item: tea, quantity: "1", price: "12000"}]})
+assert.fails(fiscalize("PosReceipt", bad), "teng emas", "to'lov tekshiruvi fiskal chekdan oldin")
+assert.equal(documents.PosReceipt.get(bad).header.fiscal_sign, undefined, "fiskal belgi yo'q")
+
+// 3. IKPU'siz tovar - rad etiladi.
+nk := documents.PosReceipt.create({terminal: t, cash: "1000", card: "0"}, {rows: [{item: noikpu, quantity: "1", price: "1000"}]})
+assert.fails(fiscalize("PosReceipt", nk), "IKPU", "IKPU majburiy")
+
+// 4. Qaytarish: 1 choy naqd.
+ret := documents.PosReturn.create({receipt: r, terminal: t, cash: "12000", card: "0"}, {rows: [{item: tea, quantity: "1", price: "12000"}]})
+assert.ok(fiscalize("PosReturn", ret), "fiskal qaytarish (test)")
+assert.ok(documents.PosReturn.post(ret), "qaytarish o'tkazildi")
+assert.equal(documents.PosReturn.get(ret).header.fiscal_sign[:7], "TEST-R-", "qaytarish belgisi")
+assert.equal(registers.PosCash.balance({terminal: t}).amount, "8000", "kassadan 12000 chiqdi")
+assert.equal(registers.PosReturnable.balance({receipt: r, item: tea}).quantity, "1", "qaytarish mumkin: 1 choy")
+over := documents.PosReturn.create({receipt: r, terminal: t, cash: "24000", card: "0"}, {rows: [{item: tea, quantity: "2", price: "12000"}]})
+assert.fails(fiscalize("PosReturn", over), "ko'p", "chekdagidan ko'p qaytarib bo'lmaydi")
+
+// 5. Smena yopish: inkassatsiya kassadagidan ko'p bo'lmaydi.
+z1 := documents.ShiftClose.create({terminal: t, amount: "9000"}, {})
+assert.fails(fiscalize("ShiftClose", z1), "yetarli emas", "kassada 8000 bor")
+z := documents.ShiftClose.create({terminal: t, amount: "8000"}, {})
+assert.ok(fiscalize("ShiftClose", z), "Z-hisobot (test)")
+assert.ok(documents.ShiftClose.post(z), "smena yopildi")
+assert.equal(registers.PosCash.balance({terminal: t}).amount, "0", "kassa bo'sh")

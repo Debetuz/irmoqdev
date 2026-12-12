@@ -1,0 +1,45 @@
+// Fiskal provayderlar uchun neytral interfeys (packages/fiscal, 2026-12-12; packages/fiscal/README.md).
+//
+// Neytral chek:
+//   {provider: "saraf" | "test",
+//    settings: {url, token, company_name, company_inn, staff_name},
+//    order: "K-000012",                         // hujjat raqami
+//    items: [{name, barcode, ikpu, package_code, label,
+//             quantity, amount, discount, vat_percent}],   // Decimal; amount - qator summasi chegirmagacha
+//    cash, card,                                // Decimal
+//    refund: {terminal, seq, time, sign}}       // faqat qaytarishda: asl chek natijasi
+//
+// Amallar: "sale", "refund", "close_shift".
+// prepare(decimal, op, chek)  -> {request: {...}} | {result: {...}} | {fail: matn}
+// parse(provider, op, response) -> {ok: true, result: {terminal, seq, time, sign, qr, report}}
+//                                | {fail: matn}     (tizim rad etdi: qayta yuborish xavfsiz)
+//                                | {unknown: matn}   (chek chiqqan-chiqmagani aniq emas)
+//
+// Yangi provayder: modules/fiscal_<nom>.tengo (prepare, parse) va quyidagi adapter() ga bitta qator.
+
+saraf := import("fiscal_saraf")
+test := import("fiscal_test")
+
+adapter := func(p) {
+	if p == "saraf" { return saraf }
+	if p == "test" { return test }
+	return undefined
+}
+
+prepare := func(decimal, op, receipt) {
+	a := adapter(receipt.provider)
+	if is_undefined(a) { return {fail: "fiskal provayder noma'lum: " + string(receipt.provider)} }
+	return a.prepare(decimal, op, receipt)
+}
+
+parse := func(provider, op, response) {
+	a := adapter(provider)
+	if is_undefined(a) { return {fail: "fiskal provayder noma'lum: " + string(provider)} }
+	return a.parse(op, response)
+}
+
+export {
+	prepare: prepare,
+	parse: parse,
+	providers: ["test", "saraf"]
+}

@@ -1,0 +1,12 @@
+kind: package
+name: kassa
+version: 1.0.0
+requires: [fiscal]
+description: >-
+  Tayyor kassa: kassir ekrani (#/pos/PosReceipt), çek, qaytariş çeki, smena yopiliş (Z-hisobot),
+  kassa kartoçkasi, ştrix-kodlar, kassadagi pul. Fiskalizatsiya - packages/fiscal provayderi orqali.
+  Ombor va foyda hisobi - asosiy dasturda (document_extension), qarang packages/kassa/README.md.
+contract:
+  catalogs:
+    Items: [title, ikpu, package_code, vat_rate]
+    Warehouses: []

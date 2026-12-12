@@ -1,0 +1,17 @@
+# Kassadagi naqd pul (packages/kassa): çek - kirim, qaytariş va inkassatsiya (smena yopiliş) - çiqim.
+kind: register
+name: PosCash
+synonyms: {ru: "Деньги в кассах ККМ", uz-Cyrl: "Кассадаги пул", uz-Latn: "Kassadagi pul", en: "Cash in registers"}
+type: balance
+dimensions:
+  - name: terminal
+    synonyms: {ru: "Касса", uz-Cyrl: "Касса", uz-Latn: "Kassa", en: "Cash register"}
+    type: ref
+    ref: Catalog.PosTerminals
+lock_order: [terminal]
+resources:
+  - name: amount
+    synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+    type: decimal
+    precision: 18
+    scale: 2

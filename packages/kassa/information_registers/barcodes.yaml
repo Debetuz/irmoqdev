@@ -1,0 +1,16 @@
+# Ştrix-kodlar (packages/kassa): skaner kodi -> tovar. Bir tovarda bir nechta kod bo'lişi mumkin.
+# Dasturda öz ştrix-kod registri bo'lsa, şu yöldagi fayl bilan almaştiriladi (qarang packages/kassa/README.md).
+kind: information_register
+name: Barcodes
+synonyms: {ru: "Штрихкоды", uz-Cyrl: "Штрих-кодлар", uz-Latn: "Ştrix-kodlar", en: "Barcodes"}
+periodic: false
+dimensions:
+  - name: barcode
+    synonyms: {ru: "Штрихкод", uz-Cyrl: "Штрих-код", uz-Latn: "Ştrix-kod", en: "Barcode"}
+    type: string
+    length: 64
+fields:
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items

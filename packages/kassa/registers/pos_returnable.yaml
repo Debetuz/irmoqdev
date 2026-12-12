@@ -1,0 +1,21 @@
+# Qaytarib bölinadigan miqdor (packages/kassa): çek böyiça sotilgan, hali qaytarilmagan tovar.
+kind: register
+name: PosReturnable
+synonyms: {ru: "Возможные возвраты по чекам", uz-Cyrl: "Чек бўйича қайтариш мумкин", uz-Latn: "Çek böyiça qaytariş mumkin", en: "Returnable by receipt"}
+type: balance
+dimensions:
+  - name: receipt
+    synonyms: {ru: "Чек", uz-Cyrl: "Чек", uz-Latn: "Çek", en: "Receipt"}
+    type: ref
+    ref: Document.PosReceipt
+  - name: item
+    synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+    type: ref
+    ref: Catalog.Items
+lock_order: [receipt, item]
+resources:
+  - name: quantity
+    synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+    type: decimal
+    precision: 18
+    scale: 3

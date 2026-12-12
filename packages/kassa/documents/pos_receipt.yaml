@@ -1,0 +1,156 @@
+# Kassa cheki (packages/kassa). Kassir ekrani: #/pos/PosReceipt. Fiskal chek - o'tkazishdan oldin
+# (post_external, packages/fiscal provayderi). Ombor, tannarx, foyda - asosiy dastur document_extension'ida.
+kind: document
+name: PosReceipt
+synonyms: {ru: "Чек ККМ", uz-Cyrl: "Касса чеки", uz-Latn: "Kassa çeki", en: "Sales receipt"}
+section_synonyms:
+  rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
+header:
+  - name: terminal
+    synonyms: {ru: "Касса", uz-Cyrl: "Касса", uz-Latn: "Kassa", en: "Cash register"}
+    type: ref
+    ref: Catalog.PosTerminals
+  - name: cash
+    synonyms: {ru: "Наличными", uz-Cyrl: "Нақд", uz-Latn: "Naqd", en: "Cash"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: card
+    synonyms: {ru: "Картой", uz-Cyrl: "Карта", uz-Latn: "Karta", en: "Card"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: total
+    synonyms: {ru: "Сумма чека", uz-Cyrl: "Чек суммаси", uz-Latn: "Çek summasi", en: "Total"}
+    type: decimal
+    precision: 18
+    scale: 2
+    formula: "sum(rows.amount)"
+  - name: fiscal_terminal
+    synonyms: {ru: "ФМ (терминал)", uz-Cyrl: "ФМ (терминал)", uz-Latn: "FM (terminal)", en: "Fiscal module"}
+    type: string
+    length: 40
+    optional: true
+  - name: fiscal_seq
+    synonyms: {ru: "Номер чека ФМ", uz-Cyrl: "ФМ чек рақами", uz-Latn: "FM çek raqami", en: "FM receipt no."}
+    type: string
+    length: 20
+    optional: true
+  - name: fiscal_time
+    synonyms: {ru: "Время ФМ", uz-Cyrl: "ФМ вақти", uz-Latn: "FM vaqti", en: "FM time"}
+    type: string
+    length: 20
+    optional: true
+  - name: fiscal_sign
+    synonyms: {ru: "Фискальный признак", uz-Cyrl: "Фискал белги", uz-Latn: "Fiskal belgi", en: "Fiscal sign"}
+    type: string
+    length: 40
+    optional: true
+  - name: fiscal_qr
+    synonyms: {ru: "QR чека", uz-Cyrl: "Чек QR", uz-Latn: "Çek QR", en: "Receipt QR"}
+    type: string
+    length: 300
+    optional: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: quantity
+      synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
+      type: decimal
+      precision: 18
+      scale: 3
+    - name: price
+      synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+      type: decimal
+      precision: 18
+      scale: 2
+    - name: amount
+      synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+      type: decimal
+      precision: 18
+      scale: 2
+      formula: "round(quantity * price, 2)"
+list_totals: [rows.amount]
+numbering:
+  prefix: "K-"
+  length: 6
+  period: year
+pos:
+  section: rows
+  item: item
+  quantity: quantity
+  price: price
+  amount: amount
+  total: total
+  payments: [cash, card]
+  head: [terminal]
+  barcode: {register: Barcodes, code: barcode, item: item}
+  print: receipt
+on_change:
+  rows.item: |
+    p := import("kassa_app").price({query: query, decimal: decimal, constants: constants, item: row.item, terminal: header.terminal})
+    if !is_undefined(p) { set_row({price: p}) }
+post_external:
+  transport: client
+  timeout: 30s
+  result_fields: [fiscal_terminal, fiscal_seq, fiscal_time, fiscal_sign, fiscal_qr]
+  prepare: |
+    p := import("kassa").prepare({query: query, decimal: decimal, constants: constants, object: object, rows: rows, id: id, user: user, doc: "PosReceipt"}, "sale")
+    if !is_undefined(p.fail) { reject(p.fail) }
+    if !is_undefined(p.result) { result(p.result) } else { request(p.request) }
+  finish: |
+    f := import("kassa").finish({query: query, decimal: decimal, constants: constants, object: object, rows: rows, id: id, user: user, doc: "PosReceipt"}, "sale", response)
+    if !is_undefined(f.unknown) { unknown(f.unknown) }
+    if !is_undefined(f.fail) { reject(f.fail) }
+    result(f.result)
+post_registers: [PosCash, PosReturnable]
+script_inline: |
+  // Kassa cheki: naqd pul kassaga, qaytarish mumkin bo'lgan miqdor. Ombor va foyda - dastur kengaytmasida.
+  zero := decimal("0")
+  total := zero
+  for r in rows {
+      q := decimal(r.quantity)
+      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+      total = total + decimal(r.amount)
+      movements.PosReturnable.add({movement_kind: "receipt", receipt: document_id, item: r.item, quantity: q})
+  }
+  cash := decimal(header.cash)
+  card := decimal(header.card)
+  if cash < zero || card < zero { reject("To'lov summasi manfiy bo'lishi mumkin emas") }
+  if cash + card != total { reject("To'lovlar yig'indisi chek summasiga teng emas: " + string(cash + card) + " / " + string(total)) }
+  if cash > zero {
+      movements.PosCash.add({movement_kind: "receipt", terminal: header.terminal, amount: cash})
+  }
+print_forms:
+  - name: receipt
+    title: Чек
+    translations:
+      uz-Cyrl: {title: "Чек"}
+      uz-Latn: {title: "Çek"}
+      en: {title: "Receipt"}
+    layout:
+      page: {width: 80, height: 250, margins: [3, 3, 3, 3]}
+      columns: [40, 12, 22]
+      font_size: 9
+      areas:
+        - name: head
+          rows:
+            - cells: [{text: "{terminal.company_name}", span: 3, bold: true, align: center}]
+            - cells: [{text: "СТИР {terminal.company_inn}", span: 3, align: center}]
+            - cells: [{text: "Чек № {number}   {date}", span: 3}]
+        - name: row
+          each: rows
+          rows:
+            - cells: [{text: "{item}", span: 3}]
+            - cells: [{text: "{quantity} x {price}", span: 2}, {text: "{amount}", align: right}]
+        - name: foot
+          rows:
+            - cells: [{text: "ЖАМИ / ИТОГО", bold: true}, {text: "{total}", span: 2, bold: true, align: right}]
+            - cells: [{text: "Нақд / Наличные"}, {text: "{cash}", span: 2, align: right}]
+            - cells: [{text: "Карта / Картой"}, {text: "{card}", span: 2, align: right}]
+            - cells: [{text: "ФМ {fiscal_terminal}   № {fiscal_seq}", span: 3}]
+            - cells: [{text: "ФП {fiscal_sign}", span: 3}]
+            - cells: [{text: "{fiscal_qr}", span: 3, size: 6}]

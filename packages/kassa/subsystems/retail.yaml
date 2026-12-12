@@ -1,0 +1,15 @@
+kind: subsystem
+name: Retail
+synonyms: {ru: "Касса (розница)", uz-Cyrl: "Касса (чакана)", uz-Latn: "Kassa (çakana)", en: "Retail (POS)"}
+icon: cash
+order: 25
+groups:
+  - name: documents
+    synonyms: {ru: "Чеки и смены", uz-Cyrl: "Чеклар ва сменалар", uz-Latn: "Çeklar va smenalar", en: "Receipts and shifts"}
+    items: [Document.PosReceipt, Document.PosReturn, Document.ShiftClose]
+  - name: balances
+    synonyms: {ru: "Деньги в кассах", uz-Cyrl: "Кассадаги пул", uz-Latn: "Kassadagi pul", en: "Cash in registers"}
+    items: [Register.PosCash]
+  - name: setup
+    synonyms: {ru: "Настройка", uz-Cyrl: "Созлаш", uz-Latn: "Sozlaş", en: "Setup"}
+    items: [Catalog.PosTerminals, InformationRegister.Barcodes]
