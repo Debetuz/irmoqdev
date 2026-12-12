@@ -1295,3 +1295,30 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .form-page > section.card.sec-in-tab { border: 0; box-shadow: none; background: transparent; padding: 0; margin: 10px 0 0; }
 .form-page > section.card.sec-in-tab > .card-head > h2 { display: none; }
 .form-page > section.card.sec-in-tab > .card-head { justify-content: flex-start; }
+
+/* Kassir ekrani (K2, 2026-12-12) */
+.pos-head { margin-bottom: 12px; }
+.pos-main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 12px; align-items: start; }
+.pos-left { padding: 12px; min-width: 0; }
+.pos-search-box { position: relative; margin-bottom: 10px; }
+.pos-search { width: 100%; font-size: 1.25rem; padding: 10px 12px; box-sizing: border-box; }
+.pos-hits { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; background: var(--panel); border: 1px solid var(--border, #ccc); border-radius: 6px; max-height: 320px; overflow: auto; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+.pos-hit { padding: 8px 12px; cursor: pointer; }
+.pos-hit.active, .pos-hit:hover { background: var(--accent); color: #fff; }
+.pos-table-wrap { max-height: 60vh; overflow: auto; }
+.pos-table tr.sel td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.pos-table input.pos-qty, .pos-table input.pos-price { width: 7em; text-align: right; }
+.pos-right { padding: 16px; display: flex; flex-direction: column; gap: 10px; position: sticky; top: 8px; }
+.pos-total-label { color: var(--muted); font-size: .95rem; }
+.pos-total-sum { font-size: 2.4rem; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.pos-pay { font-size: 1.2rem; padding: 14px; }
+.pos-keys { margin-top: 6px; }
+.pos-status { margin-top: 12px; }
+.pos-status .alert { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.pos-err-actions { display: inline-flex; gap: 6px; }
+.pos-pay-dialog { width: min(440px, 92vw); padding: 16px; }
+.pos-pay-total { font-size: 1.3rem; margin: 6px 0 12px; }
+.pos-pay-in { font-size: 1.15rem; text-align: right; }
+.pos-change { font-size: 1.4rem; font-weight: 600; margin: 12px 0 4px; text-align: right; }
+.pos-change.neg { color: var(--danger, #c0392b); }
+@media (max-width: 760px) { .pos-main { grid-template-columns: 1fr; } .pos-right { position: static; } }

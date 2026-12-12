@@ -242,6 +242,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"state_synonyms":      valueSynJSON(d.StateSynonyms),
 			"state_route":         stateRouteJSON(d.StateRoute),
 			"approval":            approvalMetaJSON(d.Approval),
+			"pos":                 posMetaJSON(d.Pos),
+			"post_external":       postExternalMetaJSON(d.PostExternal),
 			"post_registers":      nonNil(d.PostRegisters),
 			"post_ledgers":        nonNil(d.PostLedgers),
 			"post_info_registers": nonNil(d.PostInfoRegisters),
@@ -770,4 +772,28 @@ func reportFilterFormJSON(f *metadata.ReportFilterForm) any {
 		return nil
 	}
 	return map[string]any{"columns": f.Columns, "order": nonNil(f.Order), "hidden": nonNil(f.Hidden)}
+}
+
+// posMetaJSON - kassir ekrani (K2) sozlamasi; nil - yo'q.
+func posMetaJSON(p *metadata.PosDef) any {
+	if p == nil {
+		return nil
+	}
+	out := map[string]any{"section": p.Section, "item": p.Item, "quantity": p.Quantity, "price": p.Price,
+		"amount": p.Amount, "total": p.Total, "payments": p.Payments, "head": p.Head, "print": p.Print}
+	if p.Head == nil {
+		out["head"] = []string{}
+	}
+	if p.Barcode != nil {
+		out["barcode"] = map[string]string{"register": p.Barcode.Register, "code": p.Barcode.Code, "item": p.Barcode.Item}
+	}
+	return out
+}
+
+// postExternalMetaJSON - post_external (K1): UI transport va natija maydonlarini biladi; skriptlar berilmaydi.
+func postExternalMetaJSON(p *metadata.PostExternalDef) any {
+	if p == nil {
+		return nil
+	}
+	return map[string]any{"transport": p.Transport, "result_fields": p.ResultFields, "lock": p.Lock, "timeout_ms": p.Timeout.Milliseconds()}
 }

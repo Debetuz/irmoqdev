@@ -3533,7 +3533,7 @@ async function documentList(name) {
     if (sel) panel.show(sel);
   }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
+    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
     bar,
@@ -9810,6 +9810,7 @@ async function render() {
       case "exchange": view = await exchangeView(); break;
       case "account": view = accountView(); break;
       case "print": view = await printView(name, id, extra); break;
+      case "pos": view = await posView(name); break;
       default: throw new Error(t("common.page_not_found"));
     }
   } catch (err) {
@@ -10350,3 +10351,350 @@ async function showStorageNotice() {
 }
 
 init();
+
+// ---------------------------------------------------------------------------
+// Kassir ekrani (K2, 2026-12-12; metadata/pos.go, docs/pos_screen.md): `#/pos/<Hujjat>`. Skaner yoki qidiruv
+// bilan qator qöşiladi, jami serverda (formula, /compute), tölov oynasi (F2), hujjat saqlanib ötkaziladi
+// (post_external client bo'lsa - so'rovni brauzer yuboradi), bosma şakl yangi oynada. Pul hisobi - matn
+// (decimal), float yöq; qaytim - BigInt (decSum).
+// ---------------------------------------------------------------------------
+
+// negDec - decimal matn ishorasini almaştiradi ("-" + "-5" xato bo'lmasin).
+function negDec(v) { const x = String(v); return x.startsWith("-") ? x.slice(1) : "-" + x; }
+
+async function posView(name) {
+  const doc = metaOf("documents", name);
+  const pos = doc.pos;
+  if (!pos) throw new Error(t("pos.not_configured", { name: lbl(doc) }));
+  const sec = doc.sections.find((s) => s.name === pos.section);
+  const fieldOf = (list, n) => (n ? list.find((f) => f.name === n) : null);
+  const itemF = fieldOf(sec.fields, pos.item);
+  const qtyF = fieldOf(sec.fields, pos.quantity);
+  const priceF = fieldOf(sec.fields, pos.price);
+  const amountF = fieldOf(sec.fields, pos.amount);
+  const totalF = fieldOf(doc.header, pos.total);
+  const payFs = (pos.payments || []).map((n) => fieldOf(doc.header, n)).filter(Boolean);
+  const headFs = (pos.head || []).map((n) => fieldOf(doc.header, n)).filter(Boolean);
+  const watched = new Set(doc.on_change || []);
+  const ext = doc.post_external;
+  const st = state.pos || (state.pos = new Map());
+  const keep = st.get(name) || {};
+  st.set(name, keep);
+
+  const constVals = headFs.some((f) => f.default_constant) ? (await api("GET", "/api/v1/constants")).values : {};
+  const headInputs = headFs.map((f) => {
+    const v = keep[f.name] !== undefined ? keep[f.name] : (f.default_constant ? constVals[f.default_constant] : undefined);
+    const i = input(f, v ?? "", {});
+    i.el.addEventListener("change", () => { keep[f.name] = rawValueOf(f, i); recompute(); });
+    return [f, i];
+  });
+  const headVals = () => Object.fromEntries(headInputs.map(([f, i]) => [f.name, rawValueOf(f, i)]));
+
+  let rows = []; // [{vals: {maydon: xom qiymat}, label}]
+  let sel = -1;
+  let total = "0";
+  let docId = null; // saqlangan, lekin hali ötkazilmagan çek (qayta uriniş uçun)
+  let busy = false;
+  const qScale = qtyF.scale || 0;
+  const aScale = (totalF || amountF || qtyF).scale || 0;
+
+  const status = h("div", { class: "pos-status" });
+  const search = h("input", { type: "text", class: "pos-search", autocomplete: "off", placeholder: t("pos.search_placeholder") });
+  const hits = h("div", { class: "pos-hits" });
+  hits.hidden = true;
+  const tbody = h("tbody");
+  const totalEl = h("div", { class: "pos-total-sum" });
+  const payBtn = h("button", { type: "button", class: "btn primary pos-pay" }, t("pos.pay"));
+  const clearBtn = h("button", { type: "button", class: "btn" }, t("pos.clear"));
+
+  const rawRows = () => rows.map((r) => ({ ...r.vals }));
+  let computeSeq = 0;
+  async function recompute() {
+    const seq = ++computeSeq;
+    drawRows();
+    if (!rows.length) { total = "0"; drawTotal(); return; }
+    try {
+      const hdr = headVals();
+      for (const f of payFs) hdr[f.name] = hdr[f.name] ?? "0";
+      const res = await api("POST", `/api/v1/documents/${enc(name)}/compute`, {
+        header: Object.fromEntries(Object.entries(hdr).filter(([k]) => !(fieldOf(doc.header, k) || {}).formula)),
+        sections: { [sec.name]: rawRows() },
+      });
+      if (seq !== computeSeq) return;
+      const out = (res.sections || {})[sec.name] || [];
+      out.forEach((r, i) => { if (rows[i] && amountF && r[amountF.name] != null) rows[i].vals[amountF.name] = String(r[amountF.name]); });
+      total = totalF && res.header && res.header[totalF.name] != null ? String(res.header[totalF.name])
+        : decSum(rows.map((r) => (amountF ? r.vals[amountF.name] : "0")), aScale);
+    } catch (err) {
+      if (seq === computeSeq) setStatus(err.message, "err");
+      return;
+    }
+    drawRows();
+    drawTotal();
+  }
+  const drawTotal = () => { totalEl.textContent = fmtDec(total); };
+
+  function drawRows() {
+    tbody.replaceChildren(...rows.map((r, i) => {
+      const qty = h("input", { type: "text", class: "pos-qty", value: r.vals[qtyF.name] });
+      wireNumInput(qty);
+      qty.addEventListener("change", () => { setQty(i, normNum(qty.value)); });
+      const price = priceF ? h("input", { type: "text", class: "pos-price", value: r.vals[priceF.name] ?? "" }) : null;
+      if (price) {
+        wireNumInput(price);
+        price.addEventListener("change", () => { r.vals[priceF.name] = normNum(price.value); recompute(); });
+      }
+      const tr = h("tr", { class: i === sel ? "sel" : "", onclick: () => { sel = i; drawRows(); } },
+        h("td", { class: "num muted" }, String(i + 1)),
+        h("td", null, r.label),
+        h("td", { class: "num" }, qty),
+        priceF ? h("td", { class: "num" }, price) : null,
+        amountF ? h("td", { class: "num" }, fmtDec(r.vals[amountF.name] ?? "")) : null,
+        h("td", null, h("button", { type: "button", class: "icon-btn", title: t("pos.remove"), onclick: (e) => { e.stopPropagation(); removeRow(i); } }, "✕")));
+      return tr;
+    }));
+    payBtn.disabled = busy || !rows.length;
+  }
+
+  function setQty(i, v) {
+    if (!/^\d+(\.\d+)?$/.test(v) || /^0+(\.0+)?$/.test(v)) { setStatus(t("pos.bad_qty"), "err"); drawRows(); return; }
+    rows[i].vals[qtyF.name] = v;
+    recompute();
+  }
+  function removeRow(i) {
+    rows.splice(i, 1);
+    sel = Math.min(sel, rows.length - 1);
+    recompute();
+  }
+
+  async function addItem(id, label, qty) {
+    const ex = rows.findIndex((r) => r.vals[itemF.name] === id);
+    if (ex >= 0) {
+      rows[ex].vals[qtyF.name] = decSum([rows[ex].vals[qtyF.name], qty], qScale);
+      sel = ex;
+      return recompute();
+    }
+    const row = { vals: { [itemF.name]: id, [qtyF.name]: qty }, label };
+    if (priceF) row.vals[priceF.name] = "0";
+    rows.push(row);
+    sel = rows.length - 1;
+    if (watched.has(`${sec.name}.${itemF.name}`)) {
+      try {
+        const res = await api("POST", `/api/v1/documents/${enc(name)}/on-change`, {
+          field: `${sec.name}.${itemF.name}`, header: headVals(), row: { ...row.vals }, sections: { [sec.name]: rawRows() },
+        });
+        for (const [k, v] of Object.entries(res.row || {})) if (k !== itemF.name && k !== qtyF.name) row.vals[k] = v == null ? "" : String(v);
+      } catch (err) { setStatus(err.message, "err"); }
+    }
+    return recompute();
+  }
+
+  // Skaner/qidiruv: "3*kod" - miqdor bilan; avval ştrix-kod registri, keyin ma'lumotnoma qidiruvi.
+  async function lookup(text) {
+    let q = text.trim();
+    let qty = "1";
+    const m = /^(\d+(?:[.,]\d+)?)\*(.+)$/.exec(q);
+    if (m) { qty = normNum(m[1]); q = m[2].trim(); }
+    if (!q) return;
+    if (pos.barcode) {
+      const found = await api("GET", `/api/v1/info-registers/${enc(pos.barcode.register)}?${enc(pos.barcode.code)}=${enc(q)}&limit=1`).catch(() => []);
+      const r = Array.isArray(found) && found[0];
+      if (r && r[pos.barcode.item]) {
+        search.value = "";
+        return addItem(r[pos.barcode.item], await refLabelOf(itemF.ref_name, r[pos.barcode.item]), qty);
+      }
+    }
+    const list = await refSearch(itemF.ref_name, q, 20, refServerFilter(itemF));
+    if (!list.length) { setStatus(t("pos.not_found", { q }), "err"); return; }
+    if (list.length === 1) {
+      search.value = "";
+      return addItem(list[0].id, refRowLabel(itemF.ref_name, list[0]), qty);
+    }
+    showHits(list, qty);
+  }
+  let hitList = [], hitQty = "1", hitActive = 0;
+  function showHits(list, qty) {
+    hitList = list; hitQty = qty; hitActive = 0;
+    drawHits();
+    hits.hidden = false;
+  }
+  function drawHits() {
+    hits.replaceChildren(...hitList.map((row, i) => h("div", { class: "pos-hit" + (i === hitActive ? " active" : ""), onmousedown: (e) => { e.preventDefault(); pickHit(i); } }, refRowLabel(itemF.ref_name, row))));
+  }
+  function pickHit(i) {
+    const row = hitList[i];
+    hits.hidden = true;
+    search.value = "";
+    if (row) addItem(row.id, refRowLabel(itemF.ref_name, row), hitQty);
+    search.focus();
+  }
+  search.addEventListener("keydown", (e) => {
+    if (!hits.hidden && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      hitActive = (hitActive + (e.key === "ArrowDown" ? 1 : hitList.length - 1)) % hitList.length;
+      drawHits();
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!hits.hidden) { pickHit(hitActive); return; }
+      setStatus("");
+      lookup(search.value).catch((err) => setStatus(err.message, "err"));
+    }
+    if (e.key === "Escape" && !hits.hidden) { e.stopPropagation(); hits.hidden = true; }
+  });
+  search.addEventListener("blur", () => setTimeout(() => { hits.hidden = true; }, 150));
+
+  function setStatus(msg, kind, extra) {
+    status.replaceChildren();
+    if (msg) status.append(h("div", { class: "alert " + (kind || "ok") }, msg, extra || null));
+  }
+  const reset = () => {
+    rows = []; sel = -1; total = "0"; docId = null;
+    search.value = "";
+    drawRows(); drawTotal();
+    search.focus();
+  };
+  clearBtn.addEventListener("click", () => { if (!rows.length || window.confirm(t("pos.confirm_clear"))) { reset(); setStatus(""); } });
+
+  // Tölov oynasi: birinçi tölov maydoniga jami qöyiladi; ortiqçasi - qaytim, u birinçi (naqd) maydondan ayriladi.
+  function payDialog() {
+    if (!rows.length || busy) return;
+    const ins = payFs.map((f, i) => {
+      const el = h("input", { type: "text", class: "pos-pay-in", value: i === 0 ? total : "" });
+      wireNumInput(el);
+      return [f, el];
+    });
+    const change = h("div", { class: "pos-change" });
+    const err = h("div");
+    const paid = () => decSum(ins.map(([, el]) => normNum(el.value) || "0"), aScale);
+    const diff = () => decSum([paid(), negDec(total)], aScale);
+    const upd = () => {
+      const d = diff();
+      change.textContent = d.startsWith("-") ? t("pos.left", { sum: fmtDec(d.slice(1)) }) : t("pos.change", { sum: fmtDec(d) });
+      change.classList.toggle("neg", d.startsWith("-"));
+    };
+    for (const [, el] of ins) el.addEventListener("input", upd);
+    upd();
+    const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey, true); search.focus(); };
+    const ok = h("button", { type: "button", class: "btn primary" }, t("pos.confirm_pay"));
+    const submit = () => {
+      if (diff().startsWith("-")) { setError(err, new Error(t("pos.paid_less"))); return; }
+      const vals = Object.fromEntries(ins.map(([f, el]) => [f.name, normNum(el.value) || "0"]));
+      const d = diff();
+      if (!/^0+(\.0+)?$/.test(d)) vals[payFs[0].name] = decSum([vals[payFs[0].name], negDec(d)], aScale);
+      if (vals[payFs[0].name].startsWith("-")) { setError(err, new Error(t("pos.change_too_big"))); return; }
+      close();
+      pay(vals, d);
+    };
+    ok.addEventListener("click", submit);
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); submit(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    const overlay = h("div", { class: "overlay" },
+      h("div", { class: "card pos-pay-dialog" },
+        h("div", { class: "card-head" }, h("h2", null, t("pos.pay_title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
+        h("div", { class: "pos-pay-total" }, t("pos.total"), ": ", h("b", null, fmtDec(total))),
+        formGrid(ins.map(([f, el]) => [lbl(f), el])),
+        change, err,
+        h("div", { class: "form-actions" }, ok, h("button", { type: "button", class: "btn", onclick: close }, t("common.cancel")))));
+    document.body.append(overlay);
+    if (ins[0]) { ins[0][1].focus(); ins[0][1].select(); }
+  }
+
+  // Taşqi tizim (post_external, client): so'rovni brauzer yuboradi, javob serverga qaytadi.
+  async function externalViaBrowser(id) {
+    const base = `/api/v1/documents/${enc(name)}/${enc(id)}/external`;
+    const cur = await api("GET", base);
+    if (cur.status === "done") return;
+    const prep = await api("POST", base + "/prepare", {});
+    const req = prep.request;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), prep.timeout_ms || 30000);
+    let resp, body;
+    try {
+      resp = await fetch(req.url, { method: req.method, headers: req.headers || {}, body: req.method === "GET" ? undefined : req.body, signal: ctl.signal });
+      body = await resp.text();
+    } catch (e) {
+      clearTimeout(timer);
+      await api("POST", base + "/finish", { error: String(e && e.message || e) });
+      return;
+    }
+    clearTimeout(timer);
+    await api("POST", base + "/finish", { status: resp.status, body });
+  }
+
+  async function pay(payVals, change) {
+    busy = true; drawRows();
+    setStatus(t("pos.sending"), "info");
+    try {
+      if (!docId) {
+        const res = await api("POST", `/api/v1/documents/${enc(name)}`, {
+          header: { ...Object.fromEntries(Object.entries(headVals()).filter(([k]) => !(fieldOf(doc.header, k) || {}).formula)), ...payVals, date: fromLocalInput(nowLocalInput()) },
+          sections: { [sec.name]: rows.map((r) => Object.fromEntries(Object.entries(r.vals).filter(([k]) => !(fieldOf(sec.fields, k) || {}).formula))) },
+        });
+        docId = res.id;
+      }
+      if (ext && ext.transport === "client") await externalViaBrowser(docId);
+      await api("POST", `/api/v1/documents/${enc(name)}/${enc(docId)}/post`, {});
+      const id = docId;
+      const changeMsg = /^0+(\.0+)?$/.test(change) ? "" : " " + t("pos.change", { sum: fmtDec(change) });
+      reset();
+      setStatus(t("pos.done") + changeMsg, "ok", h("a", { class: "btn small", href: `#/document/${enc(name)}/${enc(id)}` }, t("pos.open_doc")));
+      if (pos.print) window.open(`${location.pathname}#/print/${enc(name)}/${enc(id)}/${enc(pos.print)}`, "_blank");
+    } catch (err) {
+      const actions = [];
+      if (docId) actions.push(h("a", { class: "btn small", href: `#/document/${enc(name)}/${enc(docId)}` }, t("pos.open_doc")));
+      if (err.code === "external_unknown" && docId) {
+        const id = docId;
+        actions.push(h("button", { type: "button", class: "btn small", onclick: async () => {
+          if (!window.confirm(t("pos.confirm_reset"))) return;
+          try { await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/external/reset`, {}); pay(payVals, change); } catch (e) { setStatus(e.message, "err"); }
+        } }, t("pos.reset_retry")));
+      } else if (docId) {
+        actions.push(h("button", { type: "button", class: "btn small", onclick: () => pay(payVals, change) }, t("pos.retry")));
+      }
+      setStatus(err.message, "err", h("span", { class: "pos-err-actions" }, actions));
+    } finally {
+      busy = false; drawRows();
+    }
+  }
+  payBtn.addEventListener("click", payDialog);
+
+  // Klaviatura: F2 tölov, F4 miqdor, Delete - tanlangan qator, Esc - qidiruvga.
+  const root = h("div", { class: "pos" });
+  const onKey = (e) => {
+    if (!root.isConnected) { document.removeEventListener("keydown", onKey); return; }
+    if (document.querySelector(".overlay")) return;
+    const inInput = /INPUT|SELECT|TEXTAREA/.test((e.target && e.target.tagName) || "");
+    if (e.key === "F2") { e.preventDefault(); payDialog(); }
+    else if (e.key === "F4") {
+      e.preventDefault();
+      const i = sel >= 0 ? sel : rows.length - 1;
+      const q = tbody.querySelectorAll(".pos-qty")[i];
+      if (q) { sel = i; q.focus(); q.select(); }
+    } else if (e.key === "Delete" && !inInput && sel >= 0) { e.preventDefault(); removeRow(sel); }
+    else if (e.key === "Escape") { search.focus(); }
+  };
+  document.addEventListener("keydown", onKey);
+
+  const head = h("thead", null, h("tr", null,
+    h("th", null, "#"), h("th", null, lbl(itemF)), h("th", { class: "num" }, lbl(qtyF)),
+    priceF ? h("th", { class: "num" }, lbl(priceF)) : null, amountF ? h("th", { class: "num" }, lbl(amountF)) : null, h("th")));
+  root.append(
+    pageHead(lbl(doc), t("pos.kicker"), h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("pos.to_list"))),
+    headInputs.length ? h("div", { class: "card pos-head" }, formGrid(headInputs.map(([f, i]) => [lbl(f), i.el]))) : null,
+    h("div", { class: "pos-main" },
+      h("div", { class: "pos-left card" },
+        h("div", { class: "pos-search-box" }, search, hits),
+        h("div", { class: "pos-table-wrap" }, h("table", { class: "grid pos-table" }, head, tbody))),
+      h("div", { class: "pos-right card" },
+        h("div", { class: "pos-total-label" }, t("pos.total")), totalEl, payBtn, clearBtn,
+        h("p", { class: "muted small pos-keys" }, t("pos.keys")))),
+    status);
+  drawRows(); drawTotal();
+  setTimeout(() => search.focus(), 0);
+  return root;
+}

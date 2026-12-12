@@ -163,6 +163,7 @@ type rawDocument struct {
 	StateRoute        *rawStateRoute               `yaml:"state_route"`   // bosqichlar marshruti (B71), qarang stateroute.go
 	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
 	PostExternal      *rawPostExternal             `yaml:"post_external"` // ötkazişdan oldin taşqi çaqiruv (K1), postexternal.go
+	Pos               *rawPos                      `yaml:"pos"`           // kassir ekrani (K2), pos.go
 	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
 	Form              *rawForm                     `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
 	ListForm          *rawListForm                 `yaml:"list_form"`     // 0.31 röyxat formasi (listform.go)
@@ -1608,6 +1609,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.BeforeWrite = checkHookScript(el, "before_write", rd.BeforeWrite)
 	d.PostQuestion = checkHookScript(el, "post_question", rd.PostQuestion)
 	d.PostExternal = parsePostExternal(el, rd.Name, rd.PostExternal, d.HeaderFields)
+	d.Pos = parsePos(el, rd.Name, rd.Pos, d.HeaderFields, d.TabularSections)
 
 	// ---- form (forma joylashuvi, 2026-09-18) ----
 	d.Form = parseForm(el, "Document", rd.Name, rd.Form, d.HeaderFields, d.TabularSections)
@@ -2535,6 +2537,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 
 	linkStateRoutes(el, reg, fileOf)
 	linkApprovals(el, reg, fileOf)
+	linkPos(el, reg, fileOf)
 
 	for _, name := range sortedKeys(reg.Roles) {
 		linkRole(el.withFile(fileOf["Role."+name]), reg, reg.Roles[name])
