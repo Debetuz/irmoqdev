@@ -61,8 +61,22 @@ func Installed() bool {
 // EnsureInteractive - runtime bor bo'lsa true. Yöq bo'lsa foydalanuvçidan söraydi va rozi bo'lsa örnatadi;
 // örnatilgan bo'lsa true. Rad etilsa yoki örnatilmasa false (çaqiruvçi brauzerga ötadi), xato bo'lsa xabar ko'rsatiladi.
 func EnsureInteractive(app string) bool {
+	// IRMOQ_WEBVIEW2_DIR aniq berilgan bo'lsa - örnatilgan komponentdan ustun (sinov va maxsus örnatişlar).
+	if os.Getenv(FixedEnvVar) != "" {
+		if dir := FixedFolder(); dir != "" && UseFixed(dir) == nil {
+			return true
+		}
+	}
 	if Installed() {
 		return true
+	}
+	// Dastur yonida fiksirlangan versiya papkasi bo'lsa - örnatişsiz undan (fixed_windows.go).
+	if dir := FixedFolder(); dir != "" {
+		if err := UseFixed(dir); err == nil {
+			return true
+		} else {
+			messageBox(app+" — WebView2 papkasi", fmt.Sprintf("Dastur yonidagi WebView2 papkasini işlatib bo'lmadi: %v", err), mbIconWarning)
+		}
 	}
 	if !askYesNo(app+" — komponent kerak",
 		"Dastur öz oynasida oçiliși uçun Microsoft Edge WebView2 komponenti kerak (Microsoft'ning bepul komponenti, bir marta örnatiladi, internet kerak).\n\n"+

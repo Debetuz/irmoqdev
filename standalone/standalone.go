@@ -679,6 +679,21 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	// xato aynan "port band" bo'lsa — avtomatik DINAMIK portga (127.0.0.1:0)
 	// o'tiladi (foydalanuvchi -addr bergan bo'lsa, bu hurmat qilinadi —
 	// avtomatik almashtirilmaydi).
+	// Bir nusxa (singleinst.go): shu baza bilan dastur allaqaçon işlayotgan bo'lsa - unga oyna oçiladi, yangi server yöq.
+	release, first := acquireInstance(*db)
+	if !first {
+		other := waitOtherInstance(*db, 20*time.Second)
+		if other == "" {
+			showErrorBox("IRMOQ", "Dastur allaqaçon işga tuşirilgan, lekin javob bermayapti.\n\nBir oz kutib qayta urinib köring yoki Dispetçer zadaç orqali eski nusxani yoping.")
+			return 1
+		}
+		if err := openNativeWindow("http://"+other, "IRMOQ"); err != nil {
+			openBrowser("http://" + other)
+		}
+		return 0
+	}
+	defer release()
+	_ = os.Remove(instanceAddrFile(*db)) // avvalgi nusxa majburan yopilgan bo'lsa eski manzil qolgan
 	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost})
 	if readyAddr == "" {
 		err := <-runErrCh
@@ -711,6 +726,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 			return 1
 		}
 	}
+	defer writeInstanceAddr(*db, readyAddr)()
 	if err := openNativeWindow("http://"+readyAddr, "IRMOQ"); err != nil {
 		msg := fmt.Sprintf("%v\n\nBrauzerda qo'lda oching: http://%s/", err, readyAddr)
 		fmt.Fprintf(os.Stderr, "OGOHLANTIRISH: %s\n", msg)

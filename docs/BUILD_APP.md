@@ -98,7 +98,13 @@ Tell the user:
   created next to it;
 - the first user they create becomes the administrator; the configuration can later be changed inside the
   program: **Система -> Конфигуратор**;
-- backups are made automatically (`backups\` next to the database).
+- backups are made automatically (`backups\` next to the database);
+- the program window uses Microsoft Edge WebView2 (already present on Windows 11 and most Windows 10). If it is
+  missing, the program offers to install it (internet needed) and otherwise opens in the browser. On a computer
+  where it cannot be installed (no internet, antivirus, no rights): download "Fixed Version" (x64) from
+  <https://developer.microsoft.com/microsoft-edge/webview2/>, extract it and put the folder next to the `.exe`
+  (name `WebView2` or the original `Microsoft.WebView2.FixedVersionRuntime.*`) - the program then uses it without
+  installation. Double-clicking the `.exe` again does not start a second copy: it opens a window of the running one.
 
 ## Cash register, retail, fiscal receipts (if the user asked for them)
 

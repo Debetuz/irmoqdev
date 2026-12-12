@@ -5,6 +5,11 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.40.2 (2026-12-12)
+
+- WebView2 örnatib bölmaydigan kompyuter (internet yöq, antivirus, huquq yöq): Microsoft'ning "Fixed Version" papkasi dastur yoniga qöyilsa (`WebView2` yoki asl nomi `Microsoft.WebView2.FixedVersionRuntime.*`, arxiv ikki qavatli oçilgan bölsa ham), dastur komponentni örnatişsiz undan oladi. Windows 10 talab qiladigan papka ruxsatlari (ALL APPLICATION PACKAGES) birinçi işga tuşişda özi beriladi. Buning uçun dasturga Microsoft'ning rasmiy `WebView2Loader.dll` (SDK 1.0.4370.26, BSD litsenziyasi) qöşildi, faqat şu rejimda işlatiladi. Örnatilgan komponent bölsa u ustun; `IRMOQ_WEBVIEW2_DIR` - papkani aniq körsatiş.
+- Bir nusxa: bir baza fayli uçun bitta server. Dastur qayta bosilganda yangi nusxa orqada qolmaydi - işlab turgan nusxaga oyna (yoki brauzer) oçiladi. Avval WebView2 yöq kompyuterda har bosiş yangi yaşirin nusxa qoldirardi (mijoz kompyuterida 9 ta).
+
 ## 0.40.1 (2026-12-12)
 
 - Anonim statistika: loyiha endi dastur nomi böyiça sanaladi (`app.yaml` `update.product`, bölmasa sinonim) - bitta dastur boşqa papkada, nusxada yoki worktree'da yiğilsa ham bitta loyiha. Demo varianti (konfiguratsiya papkasi, `pack -out` yoki `run -db` fayli nomida "demo") alohida loyiha bölib sanaladi. Dastur nomi yöq konfiguratsiyada - avvalgidek papka yöli böyiça.
