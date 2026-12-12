@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.38.0 (2026-12-12)
 
 Yangi:
 - Linux (B83): har relizda `irmoq-linux-amd64` va `irmoq-linux-arm64` (VPS, mini-PK, Raspberry Pi, Android/Termux);
