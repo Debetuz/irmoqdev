@@ -25,7 +25,7 @@ import (
 //
 //	IRMOQ_WRITE_COMPAT_FIXTURE=1 go test ./standalone -run TestWriteCompatFixture
 
-const compatFixtureName = "savdo-1.4.2-irmoq-0.38.0.db"
+const compatFixtureName = "savdo-1.5.0-irmoq-0.39.0.db"
 
 func savdoSchema(t *testing.T) string {
 	return filepath.Join("..", "configs", "savdo")

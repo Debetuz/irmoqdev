@@ -12,7 +12,7 @@ import (
 )
 
 // Version — joriy platforma versiyasi.
-const Version = "0.38.0"
+const Version = "0.39.0"
 
 // Compare - nuqta bilan ajratilgan sonli versiyalarni solishtiradi ("0.7" va "0.7.0" teng): a < b -> -1,
 // teng -> 0, a > b -> 1. Son bo'lmagan qism 0 deb olinadi (konfiguratsiya va platforma versiyalari, B50/B51).

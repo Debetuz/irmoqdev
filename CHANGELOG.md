@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.39.0 (2026-12-12)
 
 Yangi:
 - Kassa va fiskalizatsiya - uç qatlam (docs/kassa.md). Fiskal çek IRMOQ'da yozilmaydi: bozordagi sertifikatlangan
@@ -26,7 +26,7 @@ Yangi:
   Eng kiçik namuna - `examples/kassa-mini`.
 - `irmoq check` dastur çakana savdoga öxşasa (soha yoki hujjat nomi), lekin kassa mexanizmlari işlatilmasa
   `MASLAHAT:` çiqaradi (AGENTS.md 53-qoida).
-- Savdo: `packages: [kassa]`, tovarda IKPU va qadoq kodi, "Çakana xaridor (kassa)" konstantasi, çek - FIFO çiqim,
+- Savdo 1.5.0 (min_platform 0.39): `packages: [kassa]`, tovarda IKPU va qadoq kodi, "Çakana xaridor (kassa)" konstantasi, çek - FIFO çiqim,
   foyda va QQS; qaytariş - asl çek tannarxi bilan; smena - inkassatsiya asosiy kassaga (`extensions/`).
 
 ## 0.38.0 (2026-12-12)

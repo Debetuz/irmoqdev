@@ -1,6 +1,7 @@
 kind: package
 name: kassa
 version: 1.0.0
+min_platform: "0.39"
 requires: [fiscal]
 description: >-
   Tayyor kassa: kassir ekrani (#/pos/PosReceipt), çek, qaytariş çeki, smena yopiliş (Z-hisobot),
