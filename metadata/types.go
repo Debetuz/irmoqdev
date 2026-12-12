@@ -730,7 +730,9 @@ func (r *InformationRegisterDef) Field(name string) (FieldDef, bool) {
 // Yuklangandan keyin HECH QACHON o'zgartirilmaydi; yangilash = yangi registry
 // qurib, atomic swap qilish (qarang: SchemaHolder).
 type SchemaRegistry struct {
-	Version string // barcha sxema fayllari mazmunidan olingan deterministik hash
+	// Packages — ulangan konfiguratsiya paketlari (2026-12-12, packages.go); LoadDirs töldiradi.
+	Packages []PackageInfo
+	Version  string // barcha sxema fayllari mazmunidan olingan deterministik hash
 	// Modules — umumiy skript modullari (2026-12-01; OneBase `.module.os` tengdoshi):
 	// sxemadagi `modules/<nom>.tengo` fayllari, nom -> manba matn. Skriptda
 	// `m := import("nom")` bilan ulanadi (Tengo source module). Bo'sh — modul yo'q.

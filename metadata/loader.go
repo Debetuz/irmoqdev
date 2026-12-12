@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"io/fs"
-	"os"
 	"path"
 	"regexp"
 	"sort"
@@ -404,7 +403,7 @@ var reservedFieldNames = map[string]struct{}{
 // Xato bo'lsa nil va SchemaErrors qaytadi: chaqiruvchi serverni shu yerda,
 // ishga tushish paytida yiqitishi kerak — runtime'da emas.
 func LoadDir(dir string) (*SchemaRegistry, error) {
-	return LoadFS(os.DirFS(dir), ".")
+	return LoadDirs(dir) // paketlar bilan (packages.go)
 }
 
 // LoadFS — sxemani ixtiyoriy fs.FS'dan yuklaydi (test uchun fstest.MapFS,
@@ -504,6 +503,8 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		}
 
 		switch kind {
+		case "package":
+			continue // paket manifesti (packages.go) - ExpandLayers öqiydi, sxema obyekti emas
 		case "catalog":
 			rc := rawCatalog{}
 			if !strictUnmarshal(fel, data, &rc) {
@@ -710,6 +711,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			reg.App = &AppDef{Synonyms: parseSynonyms(fel, "synonyms", "App", ra.Synonyms), HomeDashboard: ra.HomeDashboard, Backup: parseAppBackup(fel, ra)}
 			parseAppAbout(fel, ra, reg.App)
 			reg.App.UI = parseAppUI(fel, ra.UI)
+			reg.App.Packages = ra.Packages
 			reg.App.OneCSources = parseOneCSources(fel, ra.OneCSources)
 			reg.App.OutboxEndpoints = parseOutboxEndpoints(fel, ra.OutboxEndpoints)
 			reg.App.HTTPEndpoints = parseHTTPEndpoints(fel, ra.HTTPEndpoints)

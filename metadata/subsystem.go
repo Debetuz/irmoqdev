@@ -71,6 +71,8 @@ type SubsystemDef struct {
 
 // AppDef — `kind: app`: dastur sarlavhasi va bosh sahifa dashbordi.
 type AppDef struct {
+	// Packages — app.yaml `packages:` (2026-12-12, packages.go): ulangan paket nomlari.
+	Packages      []string
 	Synonyms      LocalizedString
 	HomeDashboard string
 	// Backup — avtomatik zaxira nusxa (2026-12-01, OneBase auto-backup); nil — o'chiq.
@@ -171,6 +173,7 @@ type rawApp struct {
 	HTTPEndpoints      []rawOutboxEndpoint `yaml:"http_endpoints"`
 	TelegramBots       []rawTelegramBot    `yaml:"telegram_bots"`
 	Update             *rawAppUpdate       `yaml:"update"`
+	Packages           []string            `yaml:"packages"` // ulangan konfiguratsiya paketlari (packages.go)
 }
 
 // parseAppBackup — `backup:` bo'limi: every — Go davomiylik (masalan 24h, 6h, 30m), kamida 10m;

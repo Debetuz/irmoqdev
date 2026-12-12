@@ -67,12 +67,24 @@ func (o *OverlayFS) ReadDir(name string) ([]fs.DirEntry, error) {
 
 // LoadDirs — bir nechta papkani qatlam sifatida yuklaydi (birinchisi asos). Bitta papka - LoadDir bilan bir xil.
 func LoadDirs(dirs ...string) (*SchemaRegistry, error) {
-	if len(dirs) == 1 {
-		return LoadDir(dirs[0])
+	// Paketlar (2026-12-12, packages.go): app.yaml `packages:` - paket papkalari eng pastki qatlamlar.
+	all, pkgs, err := ExpandLayers(dirs)
+	if err != nil {
+		return nil, err
 	}
-	layers := make([]fs.FS, len(dirs))
-	for i, d := range dirs {
-		layers[i] = os.DirFS(d)
+	var fsys fs.FS
+	if len(all) == 1 {
+		fsys = os.DirFS(all[0])
+	} else {
+		layers := make([]fs.FS, len(all))
+		for i, d := range all {
+			layers[i] = os.DirFS(d)
+		}
+		fsys = NewOverlayFS(layers...)
 	}
-	return LoadFS(NewOverlayFS(layers...), ".")
+	reg, err := LoadFS(fsys, ".")
+	if reg != nil {
+		reg.Packages = pkgs
+	}
+	return reg, err
 }

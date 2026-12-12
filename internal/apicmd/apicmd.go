@@ -222,13 +222,22 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		srv.AuthPath = sqliteAuthPath(dsn, schemaDir)
 	}
 	srv.PackFS = os.DirFS(schemaDir)
+	if all, _, err := metadata.ExpandLayers([]string{schemaDir}); err == nil && len(all) > 1 && len(overlayDirs) == 0 {
+		// Paketlar (2026-12-12): Konfigurator dastur papkasini tahrirlaydi (paketlar faqat öqiladi), PackFS - hammasi.
+		layers := make([]fs.FS, len(all))
+		for i, d := range all {
+			layers[i] = os.DirFS(d)
+		}
+		srv.PackFS = metadata.NewOverlayFS(layers...)
+	}
 	if len(overlayDirs) > 0 {
 		// Qatlamli sxemada Konfigurator faqat asos papkani ko'rardi va "Play" qatlamlarni yo'qotardi -
 		// shuning uchun o'chiriladi (501); qatlam fayllari qo'lda tahrirlanadi.
 		srv.SchemaDir = ""
-		layers := []fs.FS{os.DirFS(schemaDir)}
-		for _, d := range overlayDirs {
-			layers = append(layers, os.DirFS(d))
+		all, _, _ := metadata.ExpandLayers(append([]string{schemaDir}, overlayDirs...))
+		layers := make([]fs.FS, len(all))
+		for i, d := range all {
+			layers[i] = os.DirFS(d)
 		}
 		srv.PackFS = metadata.NewOverlayFS(layers...)
 	}

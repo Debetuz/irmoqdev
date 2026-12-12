@@ -170,8 +170,13 @@ func Pack(baseExe string, layers []string, out string, opts Options) (Result, er
 		return Result{}, fmt.Errorf("pack: manba dastur o'qilmadi: %w", err)
 	}
 
-	fss := make([]fs.FS, len(layers))
-	for i, l := range layers {
+	// Paketlar (2026-12-12): app.yaml `packages:` papkalari ham dastur içiga yiğiladi (eng pastki qatlam).
+	all, _, err := metadata.ExpandLayers(layers)
+	if err != nil {
+		return Result{}, fmt.Errorf("pack: paketlar: %w", err)
+	}
+	fss := make([]fs.FS, len(all))
+	for i, l := range all {
 		fss[i] = os.DirFS(l)
 	}
 	src := metadata.NewOverlayFS(fss...)

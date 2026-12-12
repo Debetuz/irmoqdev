@@ -64,5 +64,8 @@ func checkCmd(args []string) int {
 	}
 	sort.Strings(parts)
 	fmt.Printf("OK: sxema %s (%s)\n", reg.Version[:12], strings.Join(parts, ", "))
+	for _, p := range reg.Packages {
+		fmt.Printf("  paket %s %s (%s)\n", p.Name, p.Version, p.Dir)
+	}
 	return 0
 }
