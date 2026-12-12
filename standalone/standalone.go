@@ -78,6 +78,9 @@ type Options struct {
 	LockedConfig bool
 	// Update - ixtiyoriy: dasturni o'zidan yangilash xizmati (B74); server manzili ma'lum bo'lgach chaqiriladi.
 	Update func(reg *metadata.SchemaRegistry, addr string) *selfupdate.Host
+	// IdleProbe - ixtiyoriy: server yaratilgaç oxirgi faollikdan beri ötgan vaqtni beradigan funksiya bilan
+	// çaqiriladi (brauzer rejimida dastur brauzer yopilgaç özi tugaşi uçun, browseridle.go).
+	IdleProbe func(idleFor func() time.Duration)
 }
 
 // Run — ilovani ctx bekor qilinguncha ishga tushiradi; bekor qilinganda
@@ -168,6 +171,9 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		return fmt.Errorf("%s manzilini tinglab bo'lmadi (port band emasmi?): %w", addr, err)
 	}
 	apiSrv := api.NewServer(reg, eng)
+	if opts.IdleProbe != nil {
+		opts.IdleProbe(apiSrv.IdleFor)
+	}
 	apiSrv.DefaultLang = opts.Lang
 	apiSrv.PackFS = schema
 	apiSrv.Backend = "sqlite"
@@ -679,6 +685,9 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	// xato aynan "port band" bo'lsa — avtomatik DINAMIK portga (127.0.0.1:0)
 	// o'tiladi (foydalanuvchi -addr bergan bo'lsa, bu hurmat qilinadi —
 	// avtomatik almashtirilmaydi).
+	// Brauzer rejimida faollikni kuzatiş (browseridle.go): Run server yaratilgaç uning IdleFor funksiyasini beradi.
+	var idleFor func() time.Duration
+	setIdle := func(f func() time.Duration) { idleFor = f }
 	// Bir nusxa (singleinst.go): shu baza bilan dastur allaqaçon işlayotgan bo'lsa - unga oyna oçiladi, yangi server yöq.
 	release, first := acquireInstance(*db)
 	if !first {
@@ -694,11 +703,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 	defer release()
 	_ = os.Remove(instanceAddrFile(*db)) // avvalgi nusxa majburan yopilgan bo'lsa eski manzil qolgan
-	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost})
+	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle})
 	if readyAddr == "" {
 		err := <-runErrCh
 		if !addrFlagGiven && isAddrInUseErr(err) {
-			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost})
+			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle})
 			if readyAddr == "" {
 				err = <-runErrCh
 			}
@@ -713,7 +722,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 				err = fmt.Errorf("eski faylni zaxiralab bo'lmadi: %w", berr)
 			} else {
 				fmt.Fprintf(os.Stderr, "eski baza zaxiralandi: %s\n", backup)
-				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost})
+				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle})
 				if readyAddr == "" {
 					err = <-runErrCh
 				}
@@ -736,7 +745,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 			showErrorBox("IRMOQ — brauzerda ochildi", msg)
 		}
 		openBrowser("http://" + readyAddr)
-		<-ctx.Done()
+		waitBrowserIdle(ctx, idleFor, browserIdleExit)
 	}
 	stop()
 	if err := <-runErrCh; err != nil {

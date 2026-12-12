@@ -4073,3 +4073,6 @@ window.addEventListener("message", (e) => {
     if (keys !== cp.cmds.map((c) => c.key).join("|")) { cp.cmds = [...prev.values()]; cpRender(false); }
   }
 });
+
+// Faollik signali (app.js bilan bir xil): Konfigurator tab'i oçiq turganida dastur yopilmaydi.
+setInterval(() => { fetch("/healthz", { cache: "no-store" }).catch(() => {}); }, 60000);

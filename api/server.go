@@ -22,8 +22,10 @@ import (
 // bitta sxema (metadata.SchemaRegistry) + bitta StorageEngine ulanishiga
 // mos (ko'p-tenant/ko'p-sxema hozircha qamrovdan tashqarida, qarang doc.go).
 type Server struct {
-	Reg   *metadata.SchemaRegistry
-	Store storage.Engine
+	// lastSeen - oxirgi HTTP so'rov vaqti (UnixNano; idle.go).
+	lastSeen atomic.Int64
+	Reg      *metadata.SchemaRegistry
+	Store    storage.Engine
 
 	debug debugRegistry // B53: veb-otladchik sessiyalari
 
@@ -466,7 +468,7 @@ func (s *Server) Routes() http.Handler {
 		s.handleConfiguratorForm(w, r, "documents")
 	}))
 
-	return recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(s.basePrefixMiddleware(mux)))))
+	return s.touchMiddleware(recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(s.basePrefixMiddleware(mux))))))
 }
 
 // indexEndpoints — GET /api/v1 javobidagi yo'nalishlar ro'yxati (Routes bilan

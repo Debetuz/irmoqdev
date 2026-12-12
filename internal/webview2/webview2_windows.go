@@ -164,6 +164,7 @@ const (
 	mbIconQuestion  = 0x20
 	idYes           = 6
 	mbSetForeground = 0x10000
+	mbTopMost       = 0x40000 // 2026-12-12: oyna boşqa oynalar orqasida qolib, jarayon jim kutib qolmasin
 )
 
 func askYesNo(title, msg string) bool {
@@ -177,6 +178,6 @@ func messageBox(title, msg string, flags uintptr) uintptr {
 	if err1 != nil || err2 != nil {
 		return 0
 	}
-	r, _, _ := proc.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags|mbSetForeground)
+	r, _, _ := proc.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), flags|mbSetForeground|mbTopMost)
 	return r
 }

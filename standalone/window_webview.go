@@ -19,6 +19,10 @@ import (
 
 func nativeWindowSupported() bool { return true }
 
+// mbFront - MB_SETFOREGROUND | MB_TOPMOST (2026-12-12): xabar oynasi boşqa oynalar orqasida qolmasin - aks holda
+// konsolsiz dastur javob kutib jim osilib qolardi.
+const mbFront = 0x10000 | 0x40000
+
 // showErrorBox — Win32 MessageBox (CGO'siz — `syscall.NewLazyDLL`,
 // webview_go'dan mustaqil). 2026-09-27'da HAQIQIY topilgan muammo: `-H
 // windowsgui` bilan yig'ilgan .exe'da konsol UMUMAN yo'q — `fmt.Fprintf
@@ -36,7 +40,7 @@ func showErrorBox(title, msg string) {
 		return
 	}
 	const mbIconError = 0x10
-	_, _, _ = messageBoxW.Call(0, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), mbIconError)
+	_, _, _ = messageBoxW.Call(0, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), mbIconError|mbFront)
 }
 
 // askYesNo — Win32 "Ha/Yo'q" so'rovi (2026-12-01); true — "Ha".
@@ -49,7 +53,7 @@ func askYesNo(title, msg string) bool {
 		return false
 	}
 	const mbYesNo, mbIconWarning, idYes = 0x4, 0x30, 6
-	r, _, _ := messageBoxW.Call(0, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), mbYesNo|mbIconWarning)
+	r, _, _ := messageBoxW.Call(0, uintptr(unsafe.Pointer(msgPtr)), uintptr(unsafe.Pointer(titlePtr)), mbYesNo|mbIconWarning|mbFront)
 	return r == idYes
 }
 

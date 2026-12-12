@@ -10845,3 +10845,7 @@ async function posView(name) {
   setTimeout(() => search.focus(), 0);
   return root;
 }
+
+// Faollik signali (2026-12-12): brauzerda oçilgan dastur (WebView2 yöq) ham oyna yopilgaç tugaşi uçun server
+// "işlatilayotganini" biladi (api/idle.go); bu signal tab oçiq turganida dasturni yopib qöymaydi.
+setInterval(() => { fetch("/healthz", { cache: "no-store" }).catch(() => {}); }, 60000);

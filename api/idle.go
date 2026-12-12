@@ -1,0 +1,33 @@
+package api
+
+import (
+	"net/http"
+	"time"
+)
+
+// Faollik (2026-12-12): dastur brauzerda oçilgan bo'lsa (WebView2 yöq), server orqada işlaydi va brauzer yopilgaç ham
+// tugamasdi - mijoz kompyuterida yaşirin nusxalar töplanardi. Endi server oxirgi so'rov vaqtini biladi; interfeys
+// har daqiqada /healthz ga murojaat qiladi (app.js), jonli hodisalar ulanişi (SSE) ham faollik hisoblanadi.
+// Qaror (qaçon tugaş) - çaqiruvçida (standalone).
+
+// touchMiddleware - har so'rovda oxirgi faollik vaqtini yangilaydi.
+func (s *Server) touchMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.lastSeen.Store(time.Now().UnixNano())
+		next.ServeHTTP(w, r)
+	})
+}
+
+// IdleFor - oxirgi so'rovdan beri ötgan vaqt; brauzer ulanişi (jonli hodisalar) oçiq bo'lsa 0. Hali so'rov bo'lmagan
+// bo'lsa - server yaratilgan paytdan.
+func (s *Server) IdleFor() time.Duration {
+	if s.live.count() > 0 {
+		return 0
+	}
+	t := s.lastSeen.Load()
+	if t == 0 {
+		s.lastSeen.CompareAndSwap(0, time.Now().UnixNano())
+		return 0
+	}
+	return time.Duration(time.Now().UnixNano() - t)
+}

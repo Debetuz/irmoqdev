@@ -5,6 +5,11 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.40.3 (2026-12-12)
+
+- Brauzer rejimi (WebView2 yöq va örnatilmagan): dastur brauzerda oçilgan bölsa, oxirgi tab yopilgaçdan 5 daqiqa keyin özi tugaydi. Avval server orqada abadiy işlab qolardi va uni faqat Dispetçer zadaç orqali yopiş mumkin edi. Oçiq tab dasturni yopmaydi: interfeys har daqiqada `/healthz` ga signal yuboradi (Konfigurator ham), jonli hodisalar ulanişi ham faollik hisoblanadi (`api.Server.IdleFor`).
+- Xabar oynalari (WebView2 örnatiş taklifi, işga tuşiş xatolari) doim boşqa oynalar ustida çiqadi (MB_TOPMOST): oyna orqada qolib, konsolsiz dastur javob kutib jim osilib qolmasin.
+
 ## 0.40.2 (2026-12-12)
 
 - WebView2 örnatib bölmaydigan kompyuter (internet yöq, antivirus, huquq yöq): Microsoft'ning "Fixed Version" papkasi dastur yoniga qöyilsa (`WebView2` yoki asl nomi `Microsoft.WebView2.FixedVersionRuntime.*`, arxiv ikki qavatli oçilgan bölsa ham), dastur komponentni örnatişsiz undan oladi. Windows 10 talab qiladigan papka ruxsatlari (ALL APPLICATION PACKAGES) birinçi işga tuşişda özi beriladi. Buning uçun dasturga Microsoft'ning rasmiy `WebView2Loader.dll` (SDK 1.0.4370.26, BSD litsenziyasi) qöşildi, faqat şu rejimda işlatiladi. Örnatilgan komponent bölsa u ustun; `IRMOQ_WEBVIEW2_DIR` - papkani aniq körsatiş.
