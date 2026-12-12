@@ -14,6 +14,13 @@ Yangi:
   Сервис. Sahifa `#/settings` - ustunlar va qidiruv; `#/allcatalogs` - foydalanuvçi köra oladigan barça
   maʼlumotnomalar. Konfiguratsiya muallifining `Settings` nomli bölimi alohida çiqmaydi - uning guruhlari
   şu bölimga ustun bölib qöşiladi. Tizim sahifasi oçilganda çap menyuda "Настройки" belgilanadi.
+- "Еще больше возможностей" (funksional opsiyalar): bool konstantaga `feature:` bölimi - `section` (bölim),
+  `group` (kiçik sarlavha), `help` ("?" matni), `hides` (Catalog.X, Document.X, Register.X, Report.X va b., maydon:
+  Catalog.X.maydon, Document.X[.tabel_qismi].maydon). Opsiya öçiq bo'lsa /metadata yaşirilgan obyekt va maydonlarni
+  bermaydi: menyu, qidiruv, "Создать", formalar va ustunlardan yöqoladi. Faqat interfeys - API va maʼlumot özgarmaydi.
+  Yaşiriladigan maydon ixtiyoriy, bool yoki formula bo'lişi şart (yuklaşda tekşiriladi). Sahifa `#/features`
+  (Настройки -> Еще больше возможностей, administrator): çapda bölimlar, öngda belgilaş katakçalari va "?" yordam,
+  qidiruv; belgi bosilganda konstanta saqlanadi va menyu darhol qayta quriladi. Demo sxemada namuna `use_payroll`.
 - Yuqoridagi "Система" menyusi qisqardi: Настройки, Внешний вид, Мой аккаунт, Справка, Сообщить об ошибке,
   О программе va til tanlaş. Avvalgi 24 band "Настройки" bölimiga köçdi.
 

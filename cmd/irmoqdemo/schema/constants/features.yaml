@@ -1,0 +1,17 @@
+# Funksional opsiyalar ("Еще больше возможностей", 2026-12-12): bool konstanta + feature: bölimi.
+# Opsiya öçirilsa `hides` dagi obyekt va maydonlar interfeysdan yaşiriladi (maʼlumot öçirilmaydi).
+# Sahifa: Настройки -> Еще больше возможностей (administrator).
+kind: constants
+constants:
+  - name: use_payroll
+    synonyms: {ru: "Расчет зарплаты", uz-Cyrl: "Иш ҳақи ҳисоби", uz-Latn: "Iş haqi hisobi", en: "Payroll"}
+    type: bool
+    default: true
+    feature:
+      group: {ru: "Персонал", uz-Cyrl: "Ходимлар", uz-Latn: "Xodimlar", en: "Staff"}
+      help:
+        ru: "Справочник сотрудников и документ начисления зарплаты. Если выключить, они скрываются из меню; данные сохраняются."
+        uz-Cyrl: "Ходимлар маълумотномаси ва иш ҳақи ҳисоблаш ҳужжати. Ўчирилса, менюдан яширилади; маълумот сақланади."
+        uz-Latn: "Xodimlar maʼlumotnomasi va iş haqi hisoblaş hujjati. Öçirilsa, menyudan yaşiriladi; maʼlumot saqlanadi."
+        en: "Employees catalog and payroll accrual document. When off they are hidden from the menu; data is kept."
+      hides: [Catalog.Employees, Document.Accrual]

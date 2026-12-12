@@ -581,3 +581,10 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     yozilmaydi (`preview` - true); "Выполнить" - skript qayta işlaydi, `if selected(kalit) { ... }` faqat belgilangan
     qatorlar uçun. Ikkala qadamda qatorlar bir xil kalit bilan qöşilsin; avval `result.add`, keyin `selected`.
     Namuna - `processors/import_counterparties.yaml`. Jurnal panelida tugma: `commands: [Processor.<nom>]`.
+33. **Menyu va "Еще больше возможностей" (IRMOQ keyingi versiya).** "Настройки" bölimi platformada örnatilgan
+    (foydalanuvçilar, zaxira, integrasiyalar va b.) - uni özingiz yasamang. Maʼlumotnomalarni öz ish bölimiga
+    qöying (Склад -> Склады, Касса и банк -> Кассы), `Settings` bölimiga emas; "Все справочники" hammasini körsatadi.
+    Ixtiyoriy imkoniyat (masalan "Характеристики номенклатуры") - bool konstanta + `feature:` bölimi:
+    `section` (bölim nomi), `group` (kiçik sarlavha), `help` ("?" matni), `hides: [Catalog.X, Document.Y.rows.z]`.
+    Öçirilsa şular menyu va formadan yaşiriladi; skriptda `constants.<nom>` bilan tekşiring. Yaşiriladigan maydon
+    `optional: true`, bool yoki formula bo'lişi şart. Namuna - `constants/features.yaml`.

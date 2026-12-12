@@ -1004,6 +1004,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	// keyingi lookup map'lariga tayanadi va `query` paketi orqali bajariladi
 	// (metadata uni import qila olmaydi — qarang report_query.go).
 	checkDefaultConstants(el, reg, fileOf)
+	checkFeatures(el, reg, fileOf) // 2026-12-12: funksional opsiyalar
 	checkFieldLogic(el, reg, fileOf)
 	linkJournals(el, reg, fileOf)
 	linkExchangePlans(el, reg, fileOf)

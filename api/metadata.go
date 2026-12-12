@@ -411,6 +411,15 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	httpServices := filterByPerm(s.httpServicesJSON(), p, metadata.PermHTTPServices, metadata.ActionRun)
 	mappings := filterByPerm(s.mappingsJSON(), p, metadata.PermMappings, metadata.ActionRun)
 	calcRegisters := filterByPerm(s.calcRegistersJSON(), p, metadata.PermCalcRegisters, metadata.ActionRead)
+	// Funksional opsiyalar (2026-12-12, features.go): öçiq opsiya yaşirgan obyekt va maydonlar.
+	fst := s.featureState(r.Context())
+	catalogs, documents = fst.dropObjects("Catalog", catalogs), fst.dropObjects("Document", documents)
+	registers, infoRegisters = fst.dropObjects("Register", registers), fst.dropObjects("InformationRegister", infoRegisters)
+	ledgers, charts = fst.dropObjects("AccountingRegister", ledgers), fst.dropObjects("ChartOfAccounts", charts)
+	reports, dashboards = fst.dropObjects("Report", reports), fst.dropObjects("Dashboard", dashboards)
+	processors, tasks = fst.dropObjects("Processor", processors), fst.dropObjects("Task", tasks)
+	fst.hideFields("Catalog", catalogs, "fields")
+	fst.hideFields("Document", documents, "header")
 	s.maskMetadata(p, metadata.PermCatalogs, catalogs, "fields")
 	s.maskMetadata(p, metadata.PermDocuments, documents, "header")
 	s.maskMetadata(p, metadata.PermInfoRegisters, infoRegisters, "fields")
@@ -462,6 +471,8 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"density": s.reg().UI().Density, "densities": metadata.AppDensities}, // 2026-12-08: normal | compact
 		"about":            s.aboutJSON(r, p),                              // B44: "Dastur haqida"
 		"constants":        fieldsJSON(constFields),                        // 2026-12-01
+		"features":         fst.features,                                   // 2026-12-12: "Еще больше возможностей" (opsiyalar va qiymati)
+		"feature_sections": s.featureSectionsJSON(),                        // opsiya bölimlari sarlavhalari
 		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()),         // 2026-12-06: 1C ulanishlari (nomlari)
 		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()), // 2026-12-07: tashqi tizim manzillari (nomlari)
 		"http_endpoints":   httpEndpointsMeta(s.reg().HTTPEndpoints()),     // 2026-12-08: nomli tashqi HTTP manzillar
@@ -485,7 +496,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"dashboards":     dashboards,
 		"datasets":       datasetsMeta,
 		"bi_charts":      chartsMeta,
-		"journals":       journals, // 2026-12-01 (UI ruxsat etilgan hujjat turlarini qoldiradi)
+		"journals":       fst.dropObjects("Journal", journals), // 2026-12-01 (UI ruxsat etilgan hujjat turlarini qoldiradi)
 		"catalogs":       catalogs,
 		"tasks":          tasks,
 		"processors":     processors,

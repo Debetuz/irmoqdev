@@ -8795,7 +8795,7 @@ async function exchangeView() {
 const SETTINGS_SUB = "__settings";
 const isAuthorSettings = (s) => String(s.name || "").toLowerCase() === "settings";
 // Shu bo'limga tegishli tizim sahifalari (chap menyuda "Настройки" belgilanadi).
-const SETTINGS_ROUTES = new Set(["settings", "allcatalogs", "query", "constants", "stages", "approvals", "users", "lockdate", "ai", "onec",
+const SETTINGS_ROUTES = new Set(["settings", "allcatalogs", "features", "query", "constants", "stages", "approvals", "users", "lockdate", "ai", "onec",
   "outbox", "telegram", "datasets", "bi", "http-endpoints", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
 
 const sysLink = (path, key) => h("a", { href: "#/" + path, "data-key": `${path}/undefined` }, t(key));
@@ -8816,7 +8816,7 @@ function settingsColumns() {
     }
   }
   col("settings", t("settings.col_settings"), [
-    (m.features || []).length ? sysLink("features", "settings.features") : null,
+    me.admin && (m.features || []).length ? sysLink("features", "settings.features") : null,
     (m.constants || []).length ? sysLink("constants", "settings.common") : null,
     (m.catalogs || []).length ? sysLink("allcatalogs", "settings.all_catalogs") : null,
   ]);
@@ -8905,6 +8905,68 @@ function settingsView() {
     }
   });
   return h("div", null, pageHead(t("nav.settings"), ""), h("div", { class: "settings-toolbar" }, search), grid);
+}
+
+// featuresView - "Еще больше возможностей" (2026-12-12; funksional opsiyalar, metadata/features.go): chapda bo'limlar,
+// o'ngda belgilash katakchalari va "?" yordami. Belgi bosilganda konstanta saqlanadi va menyu/formalar qayta quriladi.
+async function featuresView() {
+  const st = await api("GET", "/api/v1/constants");
+  const feats = state.meta.features || [];
+  const secTitle = (sec) => (sec ? valLbl(state.meta.feature_sections || {}, sec) : t("features.general"));
+  const sections = [...new Set(feats.map((f) => f.section || ""))];
+  let cur = state.featuresSection !== undefined && sections.includes(state.featuresSection) ? state.featuresSection : sections[0];
+  const left = h("div", { class: "features-sections" });
+  const right = h("div", { class: "features-body" });
+  const slot = h("div");
+  const search = h("input", { type: "search", class: "settings-search", placeholder: t("features.search") });
+  const save = async (f, box) => {
+    box.disabled = true;
+    try {
+      const res = await api("PUT", "/api/v1/constants", { values: { [f.name]: box.checked }, version: st.version });
+      st.version = res.version;
+      f.value = box.checked;
+      state.meta = await api("GET", "/api/v1/metadata");
+      buildNav();
+      markActiveNav();
+      toast(t("features.saved"));
+    } catch (err) {
+      box.checked = !box.checked;
+      setError(slot, err);
+    }
+    box.disabled = false;
+  };
+  const row = (f) => {
+    const box = h("input", { type: "checkbox", checked: !!f.value, disabled: !(state.meta.me || {}).admin });
+    box.addEventListener("change", () => save(f, box));
+    const helpText = lbl({ synonyms: f.help, name: "" });
+    const tip = helpText ? h("p", { class: "features-help muted", hidden: true }, helpText) : null;
+    const q = helpText ? h("button", { type: "button", class: "features-q", title: helpText, "aria-label": t("nav.help") }, "?") : null;
+    if (q) q.addEventListener("click", () => { tip.hidden = !tip.hidden; });
+    return h("div", { class: "features-row" }, h("label", null, box, h("span", null, lbl(f))), q, tip);
+  };
+  const draw = () => {
+    const needle = search.value.trim().toLowerCase();
+    left.replaceChildren(...sections.map((sec) => {
+      const groups = [...new Set(feats.filter((f) => (f.section || "") === sec).map((f) => lbl({ synonyms: f.group, name: "" })).filter(Boolean))];
+      const a = h("button", { type: "button", class: "features-sec" + (sec === cur && !needle ? " active" : "") },
+        h("b", null, secTitle(sec)), groups.length ? h("small", { class: "muted" }, groups.join(" • ")) : null);
+      a.addEventListener("click", () => { cur = sec; state.featuresSection = sec; search.value = ""; draw(); });
+      return a;
+    }));
+    const list = feats.filter((f) => (needle ? lbl(f).toLowerCase().includes(needle) : (f.section || "") === cur));
+    const byGroup = new Map();
+    for (const f of list) {
+      const g = needle ? secTitle(f.section || "") : lbl({ synonyms: f.group, name: "" });
+      if (!byGroup.has(g)) byGroup.set(g, []);
+      byGroup.get(g).push(f);
+    }
+    right.replaceChildren(...[...byGroup].map(([g, fs]) => h("div", { class: "features-group" }, g ? h("h3", null, g) : null, fs.map(row))),
+      list.length ? "" : h("p", { class: "muted" }, t("features.none")));
+  };
+  search.addEventListener("input", draw);
+  draw();
+  return h("div", null, pageHead(t("settings.features"), t("nav.settings")), slot,
+    h("div", { class: "settings-toolbar" }, search), h("div", { class: "features-layout" }, left, right));
 }
 
 // allCatalogsView - "Все справочники": foydalanuvchi ko'ra oladigan barcha ma'lumotnomalar, alifbo tartibida.
@@ -9892,6 +9954,7 @@ async function render() {
       case "account": view = accountView(); break;
       case "settings": view = settingsView(); break;
       case "allcatalogs": view = allCatalogsView(); break;
+      case "features": view = await featuresView(); break;
       case "print": view = await printView(name, id, extra); break;
       case "pos": view = await posView(name); break;
       default: throw new Error(t("common.page_not_found"));

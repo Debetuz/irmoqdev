@@ -27,6 +27,8 @@ type ConstantDef struct {
 	Field      FieldDef
 	Default    string
 	HasDefault bool
+	// Feature - funksional opsiya (2026-12-12, features.go); nil - oddiy konstanta.
+	Feature *FeatureDef
 }
 
 type rawConstants struct {
@@ -36,7 +38,8 @@ type rawConstants struct {
 
 type rawConstant struct {
 	rawField `yaml:",inline"`
-	Default  any `yaml:"default"`
+	Default  any         `yaml:"default"`
+	Feature  *rawFeature `yaml:"feature"`
 }
 
 // parseConstants — bitta `kind: constants` faylini o'qiydi. Standart qiymat faqat
@@ -55,7 +58,7 @@ func parseConstants(el errorList, rc rawConstants) []ConstantDef {
 		if f.Optional {
 			el.addf(fmt.Sprintf("constants[%d].optional", i), "%q: konstanta doim ixtiyoriy (bo'sh bo'lishi mumkin), optional kerak emas", f.Name)
 		}
-		c := ConstantDef{Field: f}
+		c := ConstantDef{Field: f, Feature: parseFeature(el, fmt.Sprintf("constants[%d].feature", i), "Constant."+f.Name, rc.Constants[i].Feature)}
 		if d := rc.Constants[i].Default; d != nil {
 			s := fmt.Sprint(d)
 			if err := checkConstantDefault(f, s); err != nil {

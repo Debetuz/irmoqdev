@@ -693,6 +693,23 @@ suite without `-race` there and say so in your report.
     app (docs/packages.md): an app overrides a package file by writing the
     same path; app registers are written through `document_extension`.
 
+54. **System pages live in the built-in "Настройки" section; optional
+    functionality is a feature option (2026-12-12).** The platform adds a
+    "Настройки" section to every app (last in the section list, cannot be
+    hidden): columns Настройки, Персональные, Администрирование,
+    Интеграции, Аналитика, Сервис (`api/ui/app.js` `settingsColumns`). A
+    new system page goes into one of these columns, never into the top
+    "Система" menu - that menu keeps only personal items, help and the
+    language switch. An app's own subsystem named `Settings` is merged into
+    the built-in section as extra columns. Put catalogs into their business
+    sections (Склад -> Склады), not into Settings; "Все справочники" lists
+    them all. Optional functionality ("Еще больше возможностей") is a bool
+    constant with a `feature:` block (`section`, `group`, `help`, `hides`;
+    metadata/features.go): when off, /metadata drops the hidden objects and
+    fields - interface only, the API and data are untouched, scripts branch
+    on `constants.<name>`. A hidden field must be optional, bool or a
+    formula, otherwise saving would break; the loader enforces it.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code
