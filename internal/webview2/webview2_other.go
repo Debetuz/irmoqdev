@@ -1,0 +1,10 @@
+//go:build !windows
+
+// Package webview2 - Windows'dan taşqarida WebView2 yöq (native oyna faqat Windows'da).
+package webview2
+
+// Installed - Windows'dan taşqarida doim false.
+func Installed() bool { return false }
+
+// EnsureInteractive - Windows'dan taşqarida doim false.
+func EnsureInteractive(app string) bool { return false }

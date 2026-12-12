@@ -714,7 +714,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	if err := openNativeWindow("http://"+readyAddr, "IRMOQ"); err != nil {
 		msg := fmt.Sprintf("%v\n\nBrauzerda qo'lda oching: http://%s/", err, readyAddr)
 		fmt.Fprintf(os.Stderr, "OGOHLANTIRISH: %s\n", msg)
-		showErrorBox("IRMOQ — brauzerda ochildi", msg)
+		// WebView2 yöq: foydalanuvçi örnatişdan voz keçgan yoki örnatiş xabari allaqaçon körsatilgan (internal/webview2) -
+		// qayta xato oynasi çiqarilmaydi, dastur brauzerda oçiladi.
+		if !errors.Is(err, errWebView2Missing) {
+			showErrorBox("IRMOQ — brauzerda ochildi", msg)
+		}
 		openBrowser("http://" + readyAddr)
 		<-ctx.Done()
 	}
@@ -726,6 +730,10 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 	return 0
 }
+
+// errWebView2Missing - native oyna oçilmadi, çunki WebView2 komponenti yöq (window_webview.go; 2026-12-12: umumiy
+// faylda, Main uni barça yiğmalarda taniydi).
+var errWebView2Missing = errors.New("Microsoft Edge WebView2 komponenti örnatilmagan — dastur brauzerda oçildi")
 
 // runAndWaitReady — Run()ni fonda ishga tushiradi va ikkitadan BIRINI
 // qaytaradi: server tayyor bo'lgan manzil (`addr != ""`, `runErr` hali

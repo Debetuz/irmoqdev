@@ -21,6 +21,12 @@ Yangi:
   Yaşiriladigan maydon ixtiyoriy, bool yoki formula bo'lişi şart (yuklaşda tekşiriladi). Sahifa `#/features`
   (Настройки -> Еще больше возможностей, administrator): çapda bölimlar, öngda belgilaş katakçalari va "?" yordam,
   qidiruv; belgi bosilganda konstanta saqlanadi va menyu darhol qayta quriladi. Demo sxemada namuna `use_payroll`.
+- Native oynali dastur (`irmoq pack -gui`, Launcher) kompyuterda Microsoft Edge WebView2 komponentini topmasa, endi
+  özi söraydi: "Hozir örnatilsinmi?" - rozi bo'lsa Microsoft'ning rasmiy Evergreen Bootstrapper'ini (~2 MB) yuklaydi,
+  işga tuşirişdan oldin Authenticode imzosini tekşiradi (yaroqli, imzolovçi Microsoft Corporation), Microsoft'ning öz
+  oynasi bilan örnatadi va dasturni darhol öz oynasida oçadi (administrator huquqisiz - joriy foydalanuvçiga).
+  "Yöq" - brauzerda oçiladi, qizil xato oynasi endi çiqmaydi. Kod: `internal/webview2` (avval ikki joyda takrorlangan
+  reestr tekşiruvi ham şu yerga köçdi). Örnatuvçi dastur içida saqlanmaydi.
 - Yuqoridagi "Система" menyusi qisqardi: Настройки, Внешний вид, Мой аккаунт, Справка, Сообщить об ошибке,
   О программе va til tanlaş. Avvalgi 24 band "Настройки" bölimiga köçdi.
 

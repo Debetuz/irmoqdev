@@ -3,12 +3,11 @@
 package standalone
 
 import (
-	"errors"
 	"syscall"
 	"unsafe"
 
+	"github.com/Debetuz/irmoqdev/internal/webview2"
 	"github.com/webview/webview_go"
-	"golang.org/x/sys/windows/registry"
 )
 
 // window_webview.go — launcher/window_webview.go'ning ataylab nusxasi
@@ -18,34 +17,7 @@ import (
 // chaqiriladi (OYNA YOPILGUNCHA BLOKLAYDI — Win32'ning "asosiy goroutine"
 // talabiga mos, qarang launcher/window_webview.go'dagi bir xil izoh).
 
-var errWebView2Missing = errors.New("Microsoft Edge WebView2 Runtime topilmadi (https://developer.microsoft.com/microsoft-edge/webview2/ dan o'rnating) — standart brauzerga o'tildi")
-
 func nativeWindowSupported() bool { return true }
-
-// webView2RuntimeInstalled — launcher/window_webview.go'dagi bilan bir xil
-// reestr tekshiruvi (ataylab nusxa — izoh o'sha yerda batafsil).
-func webView2RuntimeInstalled() bool {
-	const clientGUID = `{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`
-	roots := []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER}
-	paths := []string{
-		`SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\` + clientGUID,
-		`SOFTWARE\Microsoft\EdgeUpdate\Clients\` + clientGUID,
-	}
-	for _, root := range roots {
-		for _, path := range paths {
-			k, err := registry.OpenKey(root, path, registry.QUERY_VALUE)
-			if err != nil {
-				continue
-			}
-			v, _, err := k.GetStringValue("pv")
-			_ = k.Close()
-			if err == nil && v != "" && v != "0.0.0.0" {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 // showErrorBox — Win32 MessageBox (CGO'siz — `syscall.NewLazyDLL`,
 // webview_go'dan mustaqil). 2026-09-27'da HAQIQIY topilgan muammo: `-H
@@ -82,7 +54,8 @@ func askYesNo(title, msg string) bool {
 }
 
 func openNativeWindow(url, title string) error {
-	if !webView2RuntimeInstalled() {
+	// 2026-12-12: komponent yöq bo'lsa foydalanuvçidan sörab örnatiladi (internal/webview2); rad etilsa - brauzer.
+	if !webview2.EnsureInteractive(title) {
 		return errWebView2Missing
 	}
 	w := webview.New(false)

@@ -5,8 +5,8 @@ package launcher
 import (
 	"errors"
 
+	"github.com/Debetuz/irmoqdev/internal/webview2"
 	"github.com/webview/webview_go"
-	"golang.org/x/sys/windows/registry"
 )
 
 // window_webview.go — OneBase'dagi onebase-gui.exe'ning tengdoshi
@@ -38,37 +38,7 @@ func NativeWindowSupported() bool { return true }
 // `.exe`ning O'ZIGA kiritilmagan, alohida Windows komponenti (odatda Edge
 // bilan birga keladi, lekin ba'zi Windows nusxalarida, ayniqsa LTSC/Server
 // tahrirlarida yo'q bo'lishi mumkin).
-var errWebView2Missing = errors.New("Microsoft Edge WebView2 Runtime topilmadi (https://developer.microsoft.com/microsoft-edge/webview2/ dan o'rnating) — standart brauzerga o'tildi")
-
-// webView2RuntimeInstalled — Microsoft hujjatlashtirgan usul: WebView2
-// Runtime o'rnatilganda reestrga o'z versiyasini ({F3017226-...} GUID,
-// "Evergreen" runtime uchun barqaror) yozadi. `webview.New()`ni runtime
-// yo'q holatda chaqirish C++ tomonida istisno tashlaydi (webview.h'ning o'z
-// izohi — "throw exceptions") — bu Cgo chegarasidan xavfsiz o'tmaydi
-// (jarayon qulab tushishi mumkin), shuning uchun BUNI OLDINDAN, reestr
-// orqali (CGO'siz, `golang.org/x/sys/windows/registry`) tekshiramiz.
-func webView2RuntimeInstalled() bool {
-	const clientGUID = `{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`
-	roots := []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER}
-	paths := []string{
-		`SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\` + clientGUID,
-		`SOFTWARE\Microsoft\EdgeUpdate\Clients\` + clientGUID,
-	}
-	for _, root := range roots {
-		for _, path := range paths {
-			k, err := registry.OpenKey(root, path, registry.QUERY_VALUE)
-			if err != nil {
-				continue
-			}
-			v, _, err := k.GetStringValue("pv")
-			_ = k.Close()
-			if err == nil && v != "" && v != "0.0.0.0" {
-				return true
-			}
-		}
-	}
-	return false
-}
+var errWebView2Missing = errors.New("Microsoft Edge WebView2 komponenti örnatilmagan — dastur brauzerda oçildi")
 
 // OpenNativeWindow — WebView2 orqali native oyna ochadi va OYNA
 // YOPILGUNCHA BLOKLAYDI. Win32'ning o'z talabi (OneBase'da ham xuddi shunday
@@ -81,7 +51,8 @@ func webView2RuntimeInstalled() bool {
 // (webview.New() umuman chaqirilmaydi, jarayon qulab tushish xavfi yo'q);
 // chaqiruvchi bu xatoni ko'rib, brauzer fallback'iga o'tishi kerak.
 func OpenNativeWindow(url, title string) error {
-	if !webView2RuntimeInstalled() {
+	// 2026-12-12: komponent yöq bo'lsa foydalanuvçidan sörab örnatiladi (internal/webview2); rad etilsa - brauzer.
+	if !webview2.EnsureInteractive(title) {
 		return errWebView2Missing
 	}
 	w := webview.New(false)
