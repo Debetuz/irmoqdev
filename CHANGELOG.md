@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya
+## 0.40.1 (2026-12-12)
 
 - Anonim statistika: loyiha endi dastur nomi böyiça sanaladi (`app.yaml` `update.product`, bölmasa sinonim) - bitta dastur boşqa papkada, nusxada yoki worktree'da yiğilsa ham bitta loyiha. Demo varianti (konfiguratsiya papkasi, `pack -out` yoki `run -db` fayli nomida "demo") alohida loyiha bölib sanaladi. Dastur nomi yöq konfiguratsiyada - avvalgidek papka yöli böyiça.
 
