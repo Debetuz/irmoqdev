@@ -8,3 +8,6 @@ func Installed() bool { return false }
 
 // EnsureInteractive - Windows'dan taşqarida doim false.
 func EnsureInteractive(app string) bool { return false }
+
+// Ready - Windows'dan taşqarida doim false.
+func Ready(app string) bool { return false }

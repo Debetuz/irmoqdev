@@ -5,6 +5,10 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.40.4 (2026-12-12)
+
+- WebView2 yöq kompyuterda dastur endi sörovsiz Edge yoki Chrome'ning ilova oynasida oçiladi (`--app`, manzil qatori va tablarsiz): WebView2 Runtime ham, dastur yonidagi papka ham kerak emas - Edge brauzeri Windows 10/11 ning özida bor. Har baza uçun alohida brauzer profili (`%LOCALAPPDATA%\IRMOQ\appwindow`); oyna yopilganda dastur darhol tugaydi. Tartib: WebView2 (örnatilgan yoki dastur yonidagi papka) -> Edge/Chrome ilova oynasi -> WebView2 ni örnatiş taklifi -> oddiy brauzer. `IRMOQ_WINDOW=app` - doim ilova oynasi; `IRMOQ_APP_BROWSER` - brauzer yölini aniq körsatiş.
+
 ## 0.40.3 (2026-12-12)
 
 - Brauzer rejimi (WebView2 yöq va örnatilmagan): dastur brauzerda oçilgan bölsa, oxirgi tab yopilgaçdan 5 daqiqa keyin özi tugaydi. Avval server orqada abadiy işlab qolardi va uni faqat Dispetçer zadaç orqali yopiş mumkin edi. Oçiq tab dasturni yopmaydi: interfeys har daqiqada `/healthz` ga signal yuboradi (Konfigurator ham), jonli hodisalar ulanişi ham faollik hisoblanadi (`api.Server.IdleFor`).

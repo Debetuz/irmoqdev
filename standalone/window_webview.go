@@ -3,6 +3,7 @@
 package standalone
 
 import (
+	"os"
 	"syscall"
 	"unsafe"
 
@@ -57,10 +58,20 @@ func askYesNo(title, msg string) bool {
 	return r == idYes
 }
 
-func openNativeWindow(url, title string) error {
-	// 2026-12-12: komponent yöq bo'lsa foydalanuvçidan sörab örnatiladi (internal/webview2); rad etilsa - brauzer.
-	if !webview2.EnsureInteractive(title) {
-		return errWebView2Missing
+func openNativeWindow(url, title, dbPath string) error {
+	// 2026-12-12: WebView2 (örnatilgan yoki dastur yonidagi papka) - öz oynasi. Yöq bo'lsa - sörovsiz Edge/Chrome
+	// ilova oynasi (appwindow_windows.go). U ham yöq bo'lsa - WebView2 ni örnatiş taklifi, rad etilsa oddiy brauzer.
+	// IRMOQ_WINDOW=app - doim Edge/Chrome ilova oynasi (sinov va WebView2 bilan muammo bo'lgan kompyuterlar uçun).
+	if os.Getenv("IRMOQ_WINDOW") == "app" && appBrowser() != "" {
+		return openAppWindow(url, dbPath)
+	}
+	if !webview2.Ready(title) {
+		if appBrowser() != "" {
+			return openAppWindow(url, dbPath)
+		}
+		if !webview2.EnsureInteractive(title) {
+			return errWebView2Missing
+		}
 	}
 	w := webview.New(false)
 	defer w.Destroy()

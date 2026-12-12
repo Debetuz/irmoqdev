@@ -696,7 +696,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 			showErrorBox("IRMOQ", "Dastur allaqaçon işga tuşirilgan, lekin javob bermayapti.\n\nBir oz kutib qayta urinib köring yoki Dispetçer zadaç orqali eski nusxani yoping.")
 			return 1
 		}
-		if err := openNativeWindow("http://"+other, "IRMOQ"); err != nil {
+		if err := openNativeWindow("http://"+other, "IRMOQ", *db); err != nil && !errors.Is(err, errAppWindowDetached) {
 			openBrowser("http://" + other)
 		}
 		return 0
@@ -736,7 +736,10 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		}
 	}
 	defer writeInstanceAddr(*db, readyAddr)()
-	if err := openNativeWindow("http://"+readyAddr, "IRMOQ"); err != nil {
+	if err := openNativeWindow("http://"+readyAddr, "IRMOQ", *db); errors.Is(err, errAppWindowDetached) {
+		// Edge/Chrome oynasi mavjud brauzer jarayoniga topşirildi - yopilişini kutib bo'lmaydi, faollik böyiça kutiladi.
+		waitBrowserIdle(ctx, idleFor, browserIdleExit)
+	} else if err != nil {
 		msg := fmt.Sprintf("%v\n\nBrauzerda qo'lda oching: http://%s/", err, readyAddr)
 		fmt.Fprintf(os.Stderr, "OGOHLANTIRISH: %s\n", msg)
 		// WebView2 yöq: foydalanuvçi örnatişdan voz keçgan yoki örnatiş xabari allaqaçon körsatilgan (internal/webview2) -
@@ -759,6 +762,10 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 // errWebView2Missing - native oyna oçilmadi, çunki WebView2 komponenti yöq (window_webview.go; 2026-12-12: umumiy
 // faylda, Main uni barça yiğmalarda taniydi).
 var errWebView2Missing = errors.New("Microsoft Edge WebView2 komponenti örnatilmagan — dastur brauzerda oçildi")
+
+// errAppWindowDetached - Edge/Chrome ilova oynasi jarayoni darhol tugadi (oyna mavjud brauzer jarayoniga topşirilgan,
+// appwindow_windows.go): oyna yopilganini kutib bo'lmaydi, çaqiruvçi faollik böyiça kutadi.
+var errAppWindowDetached = errors.New("brauzer oynasi boşqa jarayonga topşirildi")
 
 // runAndWaitReady — Run()ni fonda ishga tushiradi va ikkitadan BIRINI
 // qaytaradi: server tayyor bo'lgan manzil (`addr != ""`, `runErr` hali

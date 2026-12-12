@@ -10,7 +10,7 @@ package standalone
 
 func nativeWindowSupported() bool { return false }
 
-func openNativeWindow(url, title string) error { return nil }
+func openNativeWindow(url, title, dbPath string) error { return nil }
 
 // showErrorBox — bu build'da HECH QACHON chaqirilmasligi kerak
 // (Main()ning MessageBox yo'li faqat `nativeWindowSupported()==true`
