@@ -13,6 +13,11 @@ constants:
     synonyms: {ru: "Основная касса", uz-Cyrl: "Асосий касса", uz-Latn: "Asosiy kassa", en: "Main cash account"}
     type: ref
     ref: Catalog.CashAccounts
+  # Kassa (Savdo 1.5): kassa cheklaridagi foyda va QQS shu xaridor bo'yicha yoziladi.
+  - name: retail_customer
+    synonyms: {ru: "Розничный покупатель (касса)", uz-Cyrl: "Чакана харидор (касса)", uz-Latn: "Çakana xaridor (kassa)", en: "Retail customer (POS)"}
+    type: ref
+    ref: Catalog.Counterparties
   - name: retail_markup
     synonyms: {ru: "Наценка по умолчанию, %", uz-Cyrl: "Стандарт устама, %", uz-Latn: "Standart ustama, %", en: "Default markup, %"}
     type: decimal

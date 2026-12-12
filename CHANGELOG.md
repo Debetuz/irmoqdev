@@ -5,6 +5,30 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- Kassa va fiskalizatsiya - uç qatlam (docs/kassa.md). Fiskal çek IRMOQ'da yozilmaydi: bozordagi sertifikatlangan
+  provayderlar (Saraf Fiscal va b.) API'si orqali.
+- Yadro: hujjatda `post_external:` - ötkazişdan oldin taşqi tizim tasdiği (fiskal çek, ЭСФ, markirovka): `prepare`
+  (so'rov yoki so'rovsiz natija) va `finish` (`result`, `reject`, `unknown`) skriptlari, `server` va `client`
+  (brauzer, faqat 127.0.0.1) transport. Javob kelmasa natija noma'lum - avtomatik qayta yuborilmaydi (ikki çek
+  çiqmasin); `.../external/reset` yoki administrator natijani qöl bilan kiritadi. Tasdiqlangan hujjat
+  tahrirlanmaydi, bekor qilinmaydi va öçirişga belgilanmaydi (`external_locked`). `decimal.to_int()`.
+- Yadro: hujjatda `pos:` - kassir ekrani `#/pos/<Hujjat>`: skaner va qidiruv (`3*kod` - miqdor), jami serverda
+  (formula), tölov oynasi va qaytim (F2), F4/Del/Esc, ötkazilgaç bosma şakl.
+- Konfiguratsiya paketlari: `app.yaml` `packages: [kassa]` - paket papkasi dastur ostiga qatlam bo'lib ulanadi
+  (nusxa emas), `requires`, `min_platform`, şartnoma (`contract`) yuklaşdan oldin aniq xabar bilan
+  tekşiriladi; `irmoq check`, `run`, `pack` paketlarni hisobga oladi; reliz zip'ida `packages\` (docs/packages.md).
+- `packages/fiscal`: neytral çek formati, `test` va `saraf` (Saraf Fiscal lokal API) adapterlari.
+- `packages/kassa`: kassa çeki, qaytariş çeki, smena yopiş (Z-hisobot), kassalar, ştrix-kodlar, kassadagi pul,
+  kassir roli, 80 mm çek; fiskal çekdan oldin miqdor, tölov, IKPU, qaytariş qoldiği va dastur tekşiruvi.
+  Eng kiçik namuna - `examples/kassa-mini`.
+- `irmoq check` dastur çakana savdoga öxşasa (soha yoki hujjat nomi), lekin kassa mexanizmlari işlatilmasa
+  `MASLAHAT:` çiqaradi (AGENTS.md 53-qoida).
+- Savdo: `packages: [kassa]`, tovarda IKPU va qadoq kodi, "Çakana xaridor (kassa)" konstantasi, çek - FIFO çiqim,
+  foyda va QQS; qaytariş - asl çek tannarxi bilan; smena - inkassatsiya asosiy kassaga (`extensions/`).
+
 ## 0.38.0 (2026-12-12)
 
 Yangi:

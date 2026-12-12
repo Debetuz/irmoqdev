@@ -23,6 +23,20 @@ attributes:
     precision: 5
     scale: 2
     optional: true
+  # Kassa (Savdo 1.5, packages/kassa): fiskal chekda IKPU (MXIK) va qadoq kodi majburiy.
+  - name: ikpu
+    id: item-ikpu
+    synonyms: {ru: "ИКПУ (MXIK)", uz-Cyrl: "ИКПУ (MXIK)", uz-Latn: "IKPU (MXIK)", en: "IKPU (MXIK)"}
+    type: string
+    length: 17
+    optional: true
+    pattern: '^[0-9]{17}$'
+  - name: package_code
+    id: item-package-code
+    synonyms: {ru: "Код упаковки", uz-Cyrl: "Қадоқ коди", uz-Latn: "Qadoq kodi", en: "Package code"}
+    type: string
+    length: 20
+    optional: true
   # Tovar rasmi (IRMOQ 0.13, B69): kartochkada va ro'yxatda.
   - name: photo
     id: item-photo

@@ -60,6 +60,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Command (тасдиқланадиган СИ амали), Service Layer орқали бажариш | PoEAA | `ai_tool` / `create_draft` -> `irmoq_settings ai_action/<id>` -> тасдиқ `internalCall` (`api/ai_actions.go`, `api/internal_call.go`) | `api/ai_actions_test.go` (2 база, роллар: бошқанинг амали тасдиқланмайди) | 2026-12-08 |
 | Channel Adapter, Guaranteed Delivery (Telegram) | EIP | `api/telegram.go`: long polling -> ишлов / СИ; юбориш outbox орқали (`telegram:<бот>`, 429, 403 - блокланган) | `api/telegram_test.go` (сохта Bot API) | 2026-12-08 |
 | Anonim telemetriya (opt-out, kunlik çeklov, xeşlangan ID) | - | `internal/telemetry`, `cmd/irmoq/telemetry.go`, server `tools/telemetry` | `internal/telemetry/telemetry_test.go`, `standalone/telemetry_guard_test.go` | 2026-12-12 |
+| Anti-Corruption Layer (provayder adapteri), Plugin (qatlam paket) | DDD, PoEAA | `packages/fiscal` (neytral çek -> provayder formati), `post_external` (`api/external.go`), paketlar (`metadata/packages.go`) | `api/external_test.go`, `api/kassa_package_test.go`, `metadata/packages_test.go` | 2026-12-12 |
 
 ## Янги қатор қўшишда
 

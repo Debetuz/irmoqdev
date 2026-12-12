@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
@@ -27,6 +29,20 @@ const compatFixtureName = "savdo-1.4.2-irmoq-0.38.0.db"
 
 func savdoSchema(t *testing.T) string {
 	return filepath.Join("..", "configs", "savdo")
+}
+
+// savdoFS - Savdo sxemasi paketlari bilan (0.39: packages: [kassa]) - irmoq pack yiğgan dastur ichidagidek.
+func savdoFS(t *testing.T) fs.FS {
+	t.Helper()
+	all, _, err := metadata.ExpandLayers([]string{savdoSchema(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers := make([]fs.FS, len(all))
+	for i, d := range all {
+		layers[i] = os.DirFS(d)
+	}
+	return metadata.NewOverlayFS(layers...)
 }
 
 type compatClient struct {
@@ -107,7 +123,7 @@ func TestWriteCompatFixture(t *testing.T) {
 	}
 	dir := testutil.TempDir(t)
 	db := filepath.Join(dir, "savdo.db")
-	url, stop := startApp(t, os.DirFS(savdoSchema(t)), db)
+	url, stop := startApp(t, savdoFS(t), db)
 	c := compatClient{t, url}
 	compatScenario(c)
 	compatLayerScenario(c)
@@ -151,7 +167,7 @@ func TestCompat_OldReleaseDatabases(t *testing.T) {
 					hasLayer = hasLayer || f.Path == "catalogs/Brands.yaml"
 				}
 			}
-			url, stop := startApp(t, os.DirFS(savdoSchema(t)), db)
+			url, stop := startApp(t, savdoFS(t), db)
 			defer func() { _ = stop() }()
 			c := compatClient{t, url}
 			if q := stockQty(c); !strings.HasPrefix(q, "6") {

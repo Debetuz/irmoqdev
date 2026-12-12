@@ -5039,3 +5039,25 @@ Termux DNS/sertifikat, tunnel/proksi so'rovi oçiq rejimda rad etiladi - `viaPro
 `api/report_export.go`, "Мои выгрузки"), B73 (pochta - `outbox.email`, `api/outbox_mail.go`; webhook avvaldan
 outbox), B84 (0.29 da qurilgan ekan - belgi tuzatildi). Qolganlari (B41/B46 litsenziya, B45 bulut, B49 NSFO,
 B55 taşqi kontur, B56 Konfiguratordagi SI, B58 köp valyuta) - Ibrohim qarorini kutadi.
+
+## Kassa: uç qatlam - yadro, packages/fiscal, packages/kassa (2026-12-12)
+
+Ibrohim qarorlari: fiskalizatsiya IRMOQ'da yozilmaydi - bozordagi provayderlar (saraf.uz, Rahmat POS ...) API'si
+orqali; kassa bepul Savdo'ga kiradi; sinov adapteri bilan boşlanadi; yadroda faqat 1-qatlam, 2-3 alohida paket;
+hujjatlarda batafsil, SI va dasturçiga ogohlantiriş. Reja: `docs/kassa_plan.md`, qöllanma: `docs/kassa.md`,
+`docs/packages.md`; AGENTS.md 53.
+
+- Yadro K1 `post_external:` (`metadata/postexternal.go`, `businesslogic/external.go`, `api/external.go`): prepare
+  (`request` yoki so'rovsiz `result`) / finish (`result`, `reject`, `unknown`); holat `irmoq_settings`
+  `external/<Hujjat>/<id>` ("pending"); pending'da qayta yuborilmaydi (Saraf'da idempotentlik yöq); `reset`,
+  `result` (admin); natijali hujjat lock (PUT, unpost, deletion-mark 409). client transport - faqat loopback.
+- Yadro K2 `pos:` (`metadata/pos.go`, app.js `posView`): `#/pos/<Hujjat>`; birinçi tölov maydonidan qaytim ayriladi.
+- Paketlar (`metadata/packages.go`): `app.yaml packages:`, ExpandLayers (paket papkalari eng pastki qatlam),
+  qidiruv: IRMOQ_PACKAGES, yuqoriga `<papka>/packages/<nom>`, irmoq.exe yonida; LoadDir/LoadDirs özi kengaytiradi,
+  pack/run FS ham; `kind: package` loader'da o'tkazib yuboriladi; contract (catalogs, information_registers, modules).
+- Tengo: `error` kalit söz - `j["error"]`; neytral formatda `fail`. Modul global'larni körmaydi (query, decimal argument).
+- Saraf Fiscal (docs.saraf.uz/fiscal, öqildi 2026-12-12): `POST 127.0.0.1:8350/api/v1/receipt`, tiyin, mingdan bir,
+  `price` = qator summasi, refundInfo, Z - closeZreport; CORS bor. Rahmat API hujjati yöq (@rahmat_support).
+- Savdo: `packages: [kassa]`, Items ikpu/package_code, konstanta retail_customer, `extensions/` (FIFO, foyda, QQS,
+  inkassatsiya), `modules/kassa_app.tengo`. Reliz qilinmagan: Savdo 1.5.0, min_platform 0.39, packages min_platform.
+- `irmoq check` `MASLAHAT:` (cmd/irmoq/retailhint.go). Brauzerda kassir ekrani tekşirildi (test provayder).

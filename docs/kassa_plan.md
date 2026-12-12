@@ -1,6 +1,6 @@
 # Kassa (çakana savdo) - reja
 
-Sana: 2026-12-12. Holat: tasdiq kutilmoqda.
+Sana: 2026-12-12. Holat: 1-3 bosqiçlar bajarildi (2026-12-12), reliz kutilmoqda.
 
 ## Qarorlar (Ibrohim, 2026-12-12)
 
@@ -126,7 +126,7 @@ klaviatura kabi işlaydi, fiskal çekni Saraf Fiscal özi çiqaradi.
 - [x] **1. K1 `post_external:`** (2026-12-12) - metadata, oqim (server va client), noma'lum holat, tahrir va bekor qiliş taqiqi,
   testlar (SQLite + PostgreSQL; soxta Saraf serveri bilan: muvaffaqiyat, `error: true`, javob kelmasa).
 - [x] **2. K2 `pos:`** (2026-12-12; brauzer tekşiruvi 3-bosqiçda) - metadata, `#/pos/<Hujjat>` sahifasi, ştrix-kod, klaviatura, brauzerda tekşiruv.
-- [ ] **3. Savdo kassa** - K3, konfiguratsiya, `fiscal_test` va `fiscal_saraf`, `irmoq test` ssenariylari, 4 tilda yordam.
+- [x] **3. Savdo kassa** (2026-12-12: packages/fiscal, packages/kassa, paketlar mexanizmi, examples/kassa-mini, Savdo extensions; brauzerda kassir ekrani tekşirildi) - K3, konfiguratsiya, `fiscal_test` va `fiscal_saraf`, `irmoq test` ssenariylari, 4 tilda yordam.
 - [ ] **4. Reliz** - IRMOQ 0.39, Savdo 1.5.
 - [ ] **5. Haqiqiy sinov** - Saraf Fiscal örnatilgan kompyuterda, ФМ va litsenziya bilan (Ibrohim yoki mijoz).
 - [ ] (keyin) Rahmat POS adapteri - API hujjati olingaç; ESC/POS va pul qutisi uçun uskuna agenti (kerak bo'lsa).

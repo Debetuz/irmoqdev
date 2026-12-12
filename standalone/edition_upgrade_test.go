@@ -17,13 +17,12 @@ import (
 // ochilganda yangi baza talab qilinmaydi: hisoblar rejasi va buxgalteriya registri jadvallari
 // migratsiya bilan qo'shiladi, rejaning hisoblari seed qilinadi, eski ma'lumot saqlanadi.
 func TestRun_SavdoStandardToManagement(t *testing.T) {
-	base := filepath.Join("..", "configs", "savdo")
 	pro := filepath.Join("..", "configs", "savdo-boshqaruv")
 	if _, err := os.Stat(filepath.Join(pro, "app_edition.yaml")); err != nil {
 		t.Skip("pullik naşr qatlami (configs/savdo-boshqaruv) yo'q - yopiq repozitoriy")
 	}
-	standard := os.DirFS(base)
-	management := metadata.NewOverlayFS(os.DirFS(base), os.DirFS(pro))
+	standard := savdoFS(t) // 0.39: paketlar bilan (packages: [kassa])
+	management := metadata.NewOverlayFS(standard, os.DirFS(pro))
 	dbPath := filepath.Join(testutil.TempDir(t), "savdo.db")
 
 	url, stop := startApp(t, standard, dbPath)

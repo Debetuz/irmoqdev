@@ -67,5 +67,6 @@ func checkCmd(args []string) int {
 	for _, p := range reg.Packages {
 		fmt.Printf("  paket %s %s (%s)\n", p.Name, p.Version, p.Dir)
 	}
+	retailHint(os.Stdout, reg)
 	return 0
 }

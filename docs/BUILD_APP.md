@@ -100,6 +100,22 @@ Tell the user:
   program: **Система -> Конфигуратор**;
 - backups are made automatically (`backups\` next to the database).
 
+## Cash register, retail, fiscal receipts (if the user asked for them)
+
+Do not write a cash register or a fiscal integration from scratch. Add the ready package:
+
+```yaml
+# app.yaml
+packages: [kassa]
+```
+
+The package needs `Catalog.Items` with `title`, `ikpu`, `package_code`, `vat_rate` and
+`Catalog.Warehouses`; `irmoq check` names anything missing. The cashier screen is
+`#/pos/PosReceipt`; set up a cash register in "Кассы ККМ" with provider `Тест` first, then
+`Saraf Fiscal`. Stock and profit postings go into a `document_extension` (see
+`configs/savdo/extensions/`). Full guide: `docs/kassa.md`, `packages/kassa/README.md`.
+If `irmoq check` prints `MASLAHAT:`, read it - it points to these parts.
+
 ## Telegram bot (if the user asked for one)
 
 The `savdo` template already has a **customer bot**: products and prices, ordering (item -> quantity -> a customer

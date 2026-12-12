@@ -1,0 +1,12 @@
+# Savdo 1.5: smena yopilishidagi inkassatsiya (packages/kassa) - pul "Asosiy kassa" konstantasidagi kassaga kiradi.
+kind: document_extension
+name: ShiftCloseCash
+extends: ShiftClose
+post_registers: [Cash]
+script_inline: |
+  amount := decimal(header.amount)
+  if amount > decimal("0") {
+      acc := constants.main_cash_account
+      if is_undefined(acc) || acc == "" { reject("Konstanta \"Asosiy kassa\" to'ldirilmagan") }
+      movements.Cash.add({movement_kind: "receipt", cash_account: acc, amount: amount})
+  }

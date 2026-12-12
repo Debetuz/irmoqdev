@@ -1,0 +1,46 @@
+// Savdo 1.5 kassasi (packages/kassa, sinov provayderi): chek ombordan FIFO bilan chiqaradi, foyda va naqd pul,
+// qaytarish tovarni qaytaradi, inkassatsiya pulni asosiy kassaga o'tkazadi.
+// Ishga tushirish: irmoq test -schema configs/savdo -run kassa
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Do'kon"})
+supplier := catalogs.Counterparties.create({title: "Ta'minotchi"})
+retail := catalogs.Counterparties.create({title: "Chakana xaridor"})
+main_cash := catalogs.CashAccounts.create({title: "Asosiy kassa", kind: "cash"})
+assert.ok(api.put("/api/v1/constants", {values: {retail_customer: retail, main_cash_account: main_cash, main_warehouse: wh}, version: 0}), "konstantalar")
+tea := catalogs.Items.create({title: "Choy", sku: "T-1", unit: unit, ikpu: "02001001001000000", package_code: "1209885"})
+p := documents.Purchase.create({supplier: supplier, warehouse: wh}, {rows: [{item: tea, quantity: "10", price: "8000", amount: "80000"}]})
+assert.ok(documents.Purchase.post(p, "2026-03-01T09:00:00Z"), "kirim")
+term := catalogs.PosTerminals.create({title: "Kassa 1", warehouse: wh, provider: "test"})
+
+fiscalize := func(doc, id) {
+	return api.post("/api/v1/documents/" + doc + "/" + id + "/external/prepare", {})
+}
+
+// Chek: 3 choy x 12000.
+r := documents.PosReceipt.create({terminal: term, cash: "36000", card: "0"}, {rows: [{item: tea, quantity: "3", price: "12000"}]})
+assert.ok(fiscalize("PosReceipt", r), "fiskal chek")
+assert.ok(documents.PosReceipt.post(r, "2026-03-02T10:00:00Z"), "chek o'tkazildi")
+assert.equal(registers.Stock.balance({item: tea, warehouse: wh}).quantity, "7", "ombordan 3 chiqdi")
+assert.equal(registers.PosCash.balance({terminal: term}).amount, "36000", "kassada naqd")
+g := query("SELECT SUM(g.revenue) AS revenue, SUM(g.cost) AS cost FROM Register.GrossProfit AS g")
+assert.equal(g[0].revenue, "36000", "tushum (aylanmadan soliq - QQSsiz)")
+assert.equal(g[0].cost, "24000", "FIFO tannarxi 3 x 8000")
+
+// Ombordagidan ko'p - fiskal chekdan oldin rad etiladi.
+big := documents.PosReceipt.create({terminal: term, cash: "120000", card: "0"}, {rows: [{item: tea, quantity: "10", price: "12000"}]})
+assert.fails(fiscalize("PosReceipt", big), "yetarli emas", "qoldiq fiskal chekdan oldin tekshiriladi")
+
+// Qaytarish: 1 choy, tannarx asl chekdan.
+ret := documents.PosReturn.create({receipt: r, terminal: term, cash: "12000", card: "0"}, {rows: [{item: tea, quantity: "1", price: "12000"}]})
+assert.ok(fiscalize("PosReturn", ret), "fiskal qaytarish")
+assert.ok(documents.PosReturn.post(ret, "2026-03-02T11:00:00Z"), "qaytarish o'tkazildi")
+assert.equal(registers.Stock.balance({item: tea, warehouse: wh}).quantity, "8", "tovar qaytdi")
+g = query("SELECT SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.cost ELSE 0 - g.cost END) AS cost FROM Register.GrossProfit AS g")
+assert.equal(g[0].cost, "16000", "sof tannarx 24000 - 8000")
+
+// Smenani yopish: 24000 asosiy kassaga.
+z := documents.ShiftClose.create({terminal: term, amount: "24000"}, {})
+assert.ok(fiscalize("ShiftClose", z), "Z-hisobot")
+assert.ok(documents.ShiftClose.post(z, "2026-03-02T20:00:00Z"), "smena yopildi")
+assert.equal(registers.PosCash.balance({terminal: term}).amount, "0", "kassa bo'sh")
+assert.equal(registers.Cash.balance({cash_account: main_cash}).amount, "24000", "asosiy kassaga o'tdi")

@@ -56,6 +56,8 @@ if ($signKey) {
 }
 
 Copy-Item LICENSE $stage
+# Konfiguratsiya paketlari (0.39, docs/packages.md): irmoq.exe yonidagi packages\<nom> dan topiladi.
+Copy-Item -Recurse -Force packages (Join-Path $stage "packages")
 @"
 IRMOQ $ver - ochiq biznes-platforma (MIT, FINSOFT XK)
 
@@ -66,6 +68,7 @@ irmoq.exe pack -schema <papka> -out <Dastur>.exe [-lock]
                          tayyor dasturni yig'ish (Go kerak emas; yonida irmoq-gui.exe bo'lsa - oynali dastur)
 irmoq.exe unpack <Dastur>.exe -out <papka>
 irmoq.exe version
+packages\                kassa, fiscal - app.yaml: packages: [kassa] (docs/packages.md, docs/kassa.md)
 
 Hujjatlar: https://github.com/Debetuz/irmoqdev
 "@ | Set-Content -Encoding utf8 (Join-Path $stage "README.txt")
@@ -97,7 +100,9 @@ $env:GOOS = "windows"; $env:GOARCH = "amd64"
 if ($InstallDir) {
     New-Item -ItemType Directory -Force $InstallDir | Out-Null
     foreach ($f in Get-ChildItem $stage) {
-        try { Copy-Item $f.FullName (Join-Path $InstallDir $f.Name) -Force }
+        $dest = Join-Path $InstallDir $f.Name
+        if ($f.PSIsContainer -and (Test-Path $dest)) { Remove-Item -Recurse -Force $dest } # paketlar: eski nusxa almashtiriladi
+        try { Copy-Item $f.FullName $dest -Force -Recurse }
         catch { throw "$($f.Name) ko'chirilmadi ($InstallDir): dastur ochiq bo'lishi mumkin - yopib, qayta urinib ko'ring" }
     }
     Write-Host "O'rnatildi: $InstallDir (IRMOQ $ver)"

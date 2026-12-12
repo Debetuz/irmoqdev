@@ -678,6 +678,20 @@ suite without `-race` there and say so in your report.
     A new field in the event needs a line in docs/TELEMETRY.md first.
     Off: `irmoq telemetry off`, `IRMOQ_TELEMETRY=off`, `DO_NOT_TRACK=1`,
     CI, and `go test`.
+53. **Retail, POS and fiscal receipts: reuse, do not rebuild (2026-12-12,
+    docs/kassa.md).** Before writing a cash register, a cashier screen or
+    any fiscal/ЭСФ/marking integration, use what exists: the core has
+    `post_external:` (an external confirmation before posting, with the
+    "result unknown - never resend automatically" rule) and `pos:` (the
+    cashier screen); `packages/fiscal` has provider adapters (Saraf Fiscal,
+    test) and `packages/kassa` is a ready cash register (`app.yaml`:
+    `packages: [kassa]`, contract in packages/kassa/README.md). A new
+    provider is one `packages/fiscal/modules/fiscal_<name>.tengo`, never Go
+    code. Fiscalization itself is done by certified market providers, not
+    by IRMOQ. `irmoq check` prints `MASLAHAT:` when an app looks like retail
+    but uses none of this - do not ignore it. Packages are layers under the
+    app (docs/packages.md): an app overrides a package file by writing the
+    same path; app registers are written through `document_extension`.
 
 ## Workflow discipline
 

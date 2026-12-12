@@ -54,7 +54,7 @@ func runSavdoConstants(t *testing.T, ts *httptest.Server) {
 
 	// /metadata: konstantalar va default_constant.
 	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
-	if consts, _ := meta["constants"].([]any); len(consts) != 8 {
+	if consts, _ := meta["constants"].([]any); len(consts) != 9 { // 0.39: retail_customer (kassa)
 		t.Errorf("metadata constants = %v", meta["constants"])
 	}
 

@@ -1,0 +1,33 @@
+# Savdo 1.5: qaytarish cheki (packages/kassa) - tovar sotuvdagi tannarxi bilan omborga qaytadi (yangi partiya),
+# tushum, tannarx va QQS kamayadi (CustomerReturn bilan bir xil qoida).
+kind: document_extension
+name: PosReturnStock
+extends: PosReturn
+post_registers: [Stock, Batches, GrossProfit, VatTurnover]
+script_inline: |
+  pricing := import("pricing")
+  zero := decimal("0")
+  customer := constants.retail_customer
+  if is_undefined(customer) || customer == "" { reject("Konstanta \"Chakana xaridor (kassa)\" to'ldirilmagan") }
+  t := query.run("SELECT t.warehouse AS w FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: header.terminal})
+  if len(t) == 0 { reject("Kassa topilmadi") }
+  wh := t[0].w
+  for row in rows {
+      qty := decimal(row.quantity)
+      // Tannarx - asl chekdagi sotuv bo'yicha o'rtacha (GrossProfit, recorder = chek).
+      g := query.run("SELECT SUM(g.quantity) AS q, SUM(g.cost) AS c FROM Register.GrossProfit AS g WHERE g.recorder_id = &R AND g.item = &I",
+          {R: header.receipt, I: row.item})
+      cost := zero
+      if len(g) > 0 && !is_undefined(g[0].q) && g[0].q > zero { cost = (g[0].c * qty / g[0].q).round(2) }
+      revenue := decimal(row.amount)
+      vat := zero
+      rate := pricing.vat_rate_for(query, constants, decimal, row.item, false)
+      if !is_undefined(rate) { vat = (revenue * rate / (decimal("100") + rate)).round(2) }
+      net := revenue - vat
+      movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: wh, batch_date: period, quantity: qty, amount: cost})
+      movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: wh, quantity: qty})
+      movements.GrossProfit.add({movement_kind: "expense", item: row.item, customer: customer, quantity: qty, revenue: net, cost: cost})
+      if vat > zero {
+          movements.VatTurnover.add({movement_kind: "expense", vat_kind: "output", counterparty: customer, base: net, vat: vat})
+      }
+  }

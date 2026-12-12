@@ -11,6 +11,7 @@ onec_sources:
   - name: buh
     synonyms: {ru: "1С:Бухгалтерия", uz-Cyrl: "1С:Бухгалтерия", uz-Latn: "1C:Buxgalteriya", en: "1C:Accounting"}
 min_platform: "0.34"   # B51b: shu IRMOQ versiyasidan eskirog'ida ochilmaydi (aniq xabar bilan)
+packages: [kassa]   # Savdo 1.5: kassa (packages/kassa, packages/fiscal)
 edition: {ru: "Стандарт", uz-Cyrl: "Стандарт", uz-Latn: "Standart", en: "Standard"}
 # Logotip va dastur belgisi (FINSOFT brendbuki: 00 FINSOFT_logo/README.txt; ranglarni o'zgartirmang).
 logo: assets/finsoft-logo.svg

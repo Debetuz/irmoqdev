@@ -1,0 +1,49 @@
+// Savdo uchun kassa paketi (packages/kassa) joylari (Savdo 1.5): narx - narxlar registri yoki ustama bilan
+// (pricing.sale_price), QQS - korxona soliq rejimi bo'yicha (pricing.vat_rate_for), fiskal chekdan oldin
+// ombordagi bo'sh qoldiq (partiyalar minus boshqa buyurtmalar rezervi).
+
+pricing := import("pricing")
+
+price := func(ctx) {
+	if is_undefined(ctx.item) || ctx.item == "" { return undefined }
+	return pricing.sale_price(ctx.query, ctx.constants, ctx.decimal, ctx.item)
+}
+
+vat_percent := func(ctx) {
+	r := pricing.vat_rate_for(ctx.query, ctx.constants, ctx.decimal, ctx.item, false)
+	if is_undefined(r) { return ctx.decimal("0") }
+	return r
+}
+
+check := func(ctx) {
+	if ctx.op != "sale" { return "" }
+	query := ctx.query
+	zero := ctx.decimal("0")
+	t := query.run("SELECT t.warehouse AS w FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: ctx.object.terminal})
+	if len(t) == 0 { return "Kassa topilmadi" }
+	wh := t[0].w
+	need := {}
+	order := []
+	for r in ctx.rows {
+		if is_undefined(need[r.item]) { need[r.item] = zero; order = append(order, r.item) }
+		need[r.item] = need[r.item] + r.quantity
+	}
+	for item in order {
+		have := zero
+		for b in query.run("SELECT b.quantity_balance AS q FROM Register.Batches.Balance(NULL, item = &I AND warehouse = &W) AS b", {I: item, W: wh}) {
+			have = have + b.q
+		}
+		for b in query.run("SELECT r.quantity_balance AS q FROM Register.Reserves.Balance(NULL, item = &I AND warehouse = &W) AS r", {I: item, W: wh}) {
+			have = have - b.q
+		}
+		if have < need[item] {
+			title := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
+			name := item
+			if len(title) > 0 { name = title[0].t }
+			return "Omborda yetarli emas: " + name + " - kerak " + string(need[item]) + ", bo'sh " + string(have)
+		}
+	}
+	return ""
+}
+
+export { price: price, vat_percent: vat_percent, check: check }
