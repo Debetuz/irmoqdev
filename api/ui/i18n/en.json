@@ -974,6 +974,7 @@
   "report.variant_name": "Variant name",
   "report.variant_delete": "Delete variant",
   "report.preset_day": "Today",
+  "report.period": "Period",
   "report.preset_month": "This month",
   "report.preset_year": "This year",
   "report.setup_columns": "Columns",

@@ -13,6 +13,17 @@ Birlaştiriş:
   "Еще больше возможностей", WebView2, anonim statistika). 0.41.0 dagi alohida "Tizim sozlamalari" sahifasi örniga
   örnatilgan "Настройки" bölimi qoldi (u administrativ sahifalarni ham ustunlarga ajratadi).
 
+Yangi:
+- Sörov tili: `TOTALS ... BY ustun HIERARCHY` (1C "ИТОГИ ... ИЕРАРХИЯ") - hisoblar rejasi yoki guruhli maʼlumotnoma böyiça guruh
+  qatorlari ota zanjiri bilan (0100 -> 0110, 2900 -> 2910). Aylanma-saldo vedomosti 1C'dagidek: guruh jami va hisoblar.
+- `query:` hisobotida TOTALS daraxti endi asosiy jadval içida çiziladi (guruh qatorlari qalin, "Итого" pastda), alohida
+  "Итоги" jadvali yöq; nol jamlanma - böş katak; böş natijada NULL qatori çiqmaydi.
+- Hisobot ustunlari "Guruh, qism" körinişida bo'lsa (masalan "Сальдо на начало периода, Дебет" va "..., Кредит") sarlavha ikki
+  qavatli bo'ladi.
+- Hisobot filtri: "Отбор" sarlavhasi olib taşlandi; davr (dan - gaça) va "Сегодня / Этот месяц / Этот год" tugmalari bitta qatorda.
+- Menyu guruh sarlavhalari (СОЗДАТЬ, ОТЧЁТЫ, СМ. ТАКЖЕ ...) bandlardan ajralib turadi: qalin, asosiy matn rangida, ostida aksent
+  çiziq (popover va çap menyu).
+
 ## 0.41.0 (2026-12-16)
 
 Yangi:

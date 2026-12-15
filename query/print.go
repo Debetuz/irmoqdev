@@ -56,6 +56,9 @@ func formatQuery(q *Query) string {
 				b.WriteString("OVERALL")
 			} else {
 				b.WriteString(formatExpr(by.Expr, 0))
+				if by.Hierarchy {
+					b.WriteString(" HIERARCHY")
+				}
 			}
 		}
 	}

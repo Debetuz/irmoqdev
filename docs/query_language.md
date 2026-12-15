@@ -31,7 +31,7 @@ item         := '*' | ident{.ident}'.*' | expr [[AS] alias]
 source       := path ['(' [expr {, expr}] ')'] [[AS] alias]      -- jadval yoki virtual jadval
               | '(' query ')' [AS] alias                          -- ichki so'rov (taxallus majburiy)
 join         := [INNER | LEFT [OUTER] | RIGHT [OUTER] | FULL [OUTER]] JOIN source ON expr
-totals       := TOTALS [item {, item}] BY (OVERALL | expr) {, (OVERALL | expr)}   -- faqat eng tashqi so'rovda
+totals       := TOTALS [item {, item}] BY (OVERALL | expr [HIERARCHY]) {, (OVERALL | expr [HIERARCHY])}   -- faqat eng tashqi so'rovda
 expr         := OR < AND < NOT < taqqoslash < + - < * / % < unar - + < birlamchi
 taqqoslash   := = <> != < <= > >= | IS [NOT] NULL | [NOT] IN (list | query) | [NOT] BETWEEN a AND b | [NOT] LIKE p
 birlamchi    := literal | &Param | path | call(args) | CASE … END | EXISTS (query) | (query) | (expr)
@@ -206,6 +206,21 @@ agregatlar SUM/AVG/MIN/MAX/COUNT([DISTINCT])/COUNT(*), NULL e'tiborga olinmaydi 
 agregat qoidasi bilan bir xil (SUM decimal(p+10,s), AVG shkala max(6,s)). Guruhlar birinchi uchrash tartibida (ORDER BY saqlanadi). OVERALL so'ralmasa ildiz konteyner.
 `query.Run(ctx, eng, reg, src, args, opts)` — Prepare + RunQuery + TOTALS (API va Tengo shu funksiyadan). Testlar: `query/totals_test.go` (0.1+0.2=0.30 aniq, NULL guruhi, xatolar,
 ikkala backend'da bir xil daraxt).
+
+### TOTALS ... BY ustun HIERARCHY (0.42, 2026-12-16)
+
+1C `ИТОГИ ... ПО Счет ИЕРАРХИЯ`. Ustun hisoblar rejasiga yoki `hierarchical: true` ma'lumotnomaga havola bo'lişi şart (aks holda
+yuklaşda xato). Har qator uçun elementning ota zanjiri (eng yuqorisidan) alohida guruh tugunlari bo'ladi (`group: true`), jamlanma -
+şu guruhdagi qatorlar yig'indisi. Daraja oxirgisi bo'lsa elementning özi tugun emas: qatori eng yaqin ota guruh ostida turadi.
+Ota zanjiri yordamçi so'rov bilan bir marta o'qiladi (`id, parent_id` / `id, parent`). `HIERARCHY` - kontekstli so'z (zaxiralanmagan).
+Hisobotda (`query:`) TOTALS daraxti asosiy jadval içida çiziladi: guruh qatorlari qalin, OVERALL - pastda "Итого"; nol jamlanma -
+bo'ş katak. Ustun nomlari "Guruh, qism" ko'rinişida va yonma-yon guruhi bir xil bo'lsa sarlavha ikki qavatli bo'ladi.
+
+```
+SELECT b.account AS account, b.amount_debit AS debit, b.amount_credit AS credit
+FROM Ledger.Journal.BalanceAndTurnover(&From, &To) AS b ORDER BY b.account.code
+TOTALS SUM(debit), SUM(credit) BY OVERALL, account HIERARCHY
+```
 
 ## 6-bosqich (qisman) QURILDI (2026-09-20): API va so'rov konsoli
 

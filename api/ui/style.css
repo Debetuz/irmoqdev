@@ -1346,3 +1346,22 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .features-q { border: 0; background: none; color: var(--accent); font-weight: 700; cursor: pointer; padding: 0 4px; }
 .features-help { flex-basis: 100%; margin: 2px 0 4px 26px; }
 @media (max-width: 760px) { .features-layout { grid-template-columns: 1fr; } .features-sections { border-right: 0; padding-right: 0; } }
+
+/* Menyu guruh sarlavhalari (СОЗДАТЬ, ОТЧЁТЫ, СМ. ТАКЖЕ ...) bandlardan ajralib tursin (2026-12-16):
+   kulrang emas, asosiy matn rangida, qalin, ostida aksent chiziq. Popover va chap menyuda bir xil. */
+.nav .nav-group, .nav-popover .nav-group {
+  color: var(--text); font-weight: 700; font-size: 11.5px;
+  padding-bottom: 4px; border-bottom: 2px solid var(--accent);
+  opacity: 1;
+}
+.nav-popover .nav-pop-col .nav-group { margin: 10px 10px 6px; }
+/* Hisobot davri bitta qatorda: [dan] - [gaça] [Сегодня][Этот месяц][Этот год] (2026-12-16). */
+.form-grid .filter-range > .presets-inline { flex: 0 0 auto; max-width: none; margin: 0 0 0 8px; flex-wrap: nowrap; }
+.report-filter .form-grid:not([class*="cols-"]) { grid-template-columns: max-content minmax(0, 1fr); }
+.report-filter .form-grid .filter-range { flex-wrap: nowrap; }
+.report-filter .form-grid .filter-range > input, .report-filter .form-grid .filter-range > div:not(.presets-inline) { flex: 0 1 220px; }
+@media (max-width: 900px) { .report-filter .form-grid .filter-range { flex-wrap: wrap; } }
+/* So'rov hisobotidagi TOTALS guruh qatorlari (2026-12-16; 1C OSV kabi). */
+table.report.tree tr.group-row td { font-weight: 600; background: var(--hover); }
+table.report.tree tfoot td { font-weight: 700; }
+table.report th.th-group { text-align: center; border-bottom: 1px solid var(--border); }

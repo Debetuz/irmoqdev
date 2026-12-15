@@ -6288,11 +6288,29 @@ function pieChart(all, aria, opts = {}) {
   return h("div", { class: "chart-wrap chart-pie" }, svg, legend);
 }
 
+// reportHead - ustun sarlavhalari. Yonma-yon ustunlar nomi "Guruh, qism" ko'rinişida va guruhi bir xil bo'lsa
+// (masalan "Сальдо на начало, Дт" va "..., Кт"), 1C OSV kabi ikki qavatli sarlavha bo'ladi (2026-12-16).
+function reportHead(cols) {
+  const parts = cols.map((f) => { const s = String(lbl(f)); const i = s.lastIndexOf(", "); return i > 0 ? [s.slice(0, i), s.slice(i + 2)] : [null, s]; });
+  const runs = [];
+  parts.forEach(([g], i) => { const last = runs[runs.length - 1]; if (g && last && last.g === g) last.n++; else runs.push({ g, n: 1, i }); });
+  const cls = (f) => (isNum(f) ? "num" : null);
+  if (!runs.some((r) => r.g && r.n > 1)) return h("tr", null, cols.map((f) => h("th", { class: cls(f) }, lbl(f))));
+  const top = [], sub = [];
+  for (const r of runs) {
+    if (r.g && r.n > 1) {
+      top.push(h("th", { colspan: r.n, class: "th-group" }, r.g));
+      for (let k = r.i; k < r.i + r.n; k++) sub.push(h("th", { class: cls(cols[k]) }, parts[k][1]));
+    } else top.push(h("th", { rowspan: 2, class: cls(cols[r.i]) }, lbl(cols[r.i])));
+  }
+  return [h("tr", null, top), h("tr", null, sub)];
+}
+
 function renderReport(res, refs, opts = {}) {
   if (!res.rows.length) return h("p", { class: "muted empty" }, t("common.no_data"));
   const showChart = opts.chart !== false, showTable = opts.table !== false;
   const cols = opts.columns || res.columns; // foydalanuvchi sozlamasi (2026-12-01, B4)
-  const head = h("tr", null, cols.map((f) => h("th", { class: isNum(f) ? "num" : null }, lbl(f))));
+  const head = reportHead(cols);
   // BI-2: ustun içida gistogramma (data bars) - uzunlik FAQAT ko'rinish uçun parseFloat, matn - aniq qiymat.
   const barMax = {};
   for (const b of opts.bars || []) barMax[b] = Math.max(1e-9, ...res.rows.map((r) => Math.abs(parseFloat(r.cells[b]) || 0)));
@@ -6307,6 +6325,51 @@ function renderReport(res, refs, opts = {}) {
     }
     return h("td", { class: cls || null }, cell);
   })));
+  // So'rov hisobotining TOTALS daraxti (2026-12-16; 1C OSV kabi): guruh qatorlari (BY darajasi, HIERARCHY - hisob guruhlari)
+  // jadval içida qalin, batafsil qatorlar ular ostida çekinib turadi; OVERALL - pastda "Итого" qatori.
+  const tr = opts.tree;
+  if (tr && tr.root) {
+    const isZero = (v) => typeof v === "string" && /^-?0+(\.0+)?$/.test(v);
+    const cellOf = (f, v) => (v === undefined || v === null || (isNum(f) && isZero(v)) ? "" : fmt(f, v, refs)); // 1C OSV: nol - bo'ş katak
+    const totalAt = (n) => { const m = {}; (tr.totals_source || []).forEach((ci, i) => { if (ci >= 0 && tr.columns[ci]) m[tr.columns[ci].name] = (n.totals || [])[i]; }); return m; };
+    const levelCols = new Set();
+    const firstCol = cols[0] && cols[0].name;
+    const rows = [];
+    const pad = (d) => `padding-left:${d * 18 + 6}px`;
+    const walk = (n, depth) => {
+      const items = [...(n.children || []).map((c) => [c.first, c, null]), ...(n.rows || []).map((r, i) => [(n.row_idx || [])[i] ?? 0, null, r])]
+        .sort((a, b) => a[0] - b[0]);
+      for (const [, c, r] of items) {
+        if (c) {
+          levelCols.add(c.level);
+          const tot = totalAt(c);
+          const labelCol = cols.some((f) => f.name === c.level) ? c.level : firstCol;
+          rows.push(h("tr", { class: "group-row" + (c.group ? " hier" : "") }, cols.map((f) => {
+            if (f.name === labelCol) return h("td", { style: pad(depth) }, c.key === null ? "" : fmt(f, c.key, refs));
+            return h("td", { class: isNum(f) ? "num" : null }, cellOf(f, tot[f.name]));
+          })));
+          walk(c, depth + 1);
+        } else {
+          const cells = Object.fromEntries(tr.columns.map((cc, i) => [cc.name, r[i]]));
+          const row = { cells };
+          rows.push(h("tr", opts.onRow ? { class: "clickable", title: t("report.drill_hint"), onclick: () => opts.onRow(row) } : null, cols.map((f, i) => {
+            const v = cells[f.name];
+            const indent = (levelCols.has(f.name) || (i === 0 && !cols.some((x) => levelCols.has(x.name)))) && depth ? { style: pad(depth) } : {};
+            return h("td", { class: isNum(f) ? "num" : null, ...indent }, cellOf(f, v));
+          })));
+        }
+      }
+    };
+    walk(tr.root, 0);
+    const overall = tr.root.level === "OVERALL" ? totalAt(tr.root) : null;
+    const tfoot = overall ? h("tfoot", null, h("tr", null, cols.map((f, i) => {
+      const v = overall[f.name];
+      return h("td", { class: isNum(f) ? "num" : null }, i === 0 && (v === undefined || v === null) ? t("common.total") : cellOf(f, v));
+    }))) : null;
+    return h("div", null,
+      res.chart && showChart ? reportChart(res, refs) : null,
+      showTable ? h("div", { class: "table-wrap" }, h("table", { class: "grid report tree" }, h("thead", null, head), h("tbody", null, rows), tfoot)) : null);
+  }
   const foot = res.totals
     ? h("tfoot", null, h("tr", null, cols.map((f, i) => {
       const v = res.totals[f.name];
@@ -6419,13 +6482,28 @@ async function reportView(name) {
       const fromE = { param: f.name + "__from", label: t("common.from", { field: lbl(f) }), inp: input(f, savedF[f.name + "__from"], { label: t("common.from", { field: lbl(f) }) }) };
       const toE = { param: f.name + "__to", label: t("common.to", { field: lbl(f) }), inp: input(f, savedF[f.name + "__to"], { label: t("common.to", { field: lbl(f) }) }) };
       entries.push(fromE, toE);
-      filterRows.push([h("span", { class: "filter-range-label" }, lbl(f)),
-        h("div", { class: "filter-range" }, fromE.inp.el, h("span", { class: "muted" }, t("doc.filter_to")), toE.inp.el)]);
+      const rangeEl = h("div", { class: "filter-range" }, fromE.inp.el, h("span", { class: "muted" }, t("doc.filter_to")), toE.inp.el);
+      fromE.range = rangeEl;
+      filterRows.push([h("span", { class: "filter-range-label" }, lbl(f)), rangeEl]);
     } else {
       const e = { param: f.name, label: lbl(f), inp: input(f, savedF[f.name] ?? (f.default || undefined), { label: lbl(f), noCreate: true }) };
+      e.row = [e.label, e.inp.el];
       entries.push(e);
-      filterRows.push([e.label, e.inp.el]);
+      filterRows.push(e.row);
     }
+  }
+  // Davr (2026-12-16; 1C "Период: [dan] - [gaça]"): so'rov hisobotidagi From/To juftligi bitta qatorga
+  // birlaşadi, davr tugmalari (Сегодня / Этот месяц / Этот год) şu qatorning oxirida.
+  const FROM_Q = ["From", "DateFrom", "Begin", "MonthStart"];
+  const TO_Q = ["To", "DateTo", "End", "NextMonthStart"];
+  const fromE = entries.find((e) => (rep.query ? FROM_Q.includes(e.param) : e.param.endsWith("__from")));
+  const toE = fromE && entries.find((e) => (rep.query ? TO_Q.includes(e.param) : e.param === fromE.param.replace(/__from$/, "__to")));
+  let rangeEl = fromE && fromE.range;
+  if (rep.query && fromE && toE) {
+    rangeEl = h("div", { class: "filter-range" }, fromE.inp.el, h("span", { class: "muted" }, "–"), toE.inp.el);
+    const at = Math.min(filterRows.indexOf(fromE.row), filterRows.indexOf(toE.row));
+    for (const r of [fromE.row, toE.row]) filterRows.splice(filterRows.indexOf(r), 1);
+    filterRows.splice(at, 0, [h("span", { class: "filter-range-label" }, t("report.period")), rangeEl]);
   }
   const filterCols = ff.columns || (filterRows.length >= 4 ? 2 : 1);
   const out = h("div");
@@ -6447,13 +6525,16 @@ async function reportView(name) {
   const load = () => act(slot, [run], async () => {
     const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()].join("&");
     const res = await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
-    const refs = await preloadRefs(res.columns, res.rows);
+    // TOTALS guruh kalitlari (HIERARCHY - ota hisob/guruh) ham nomi bilan körinsin: yorliqlar shular uçun ham olinadi.
+    const extra = [];
+    const keysOf = (n) => { for (const c of n.children || []) { if (c.key !== null) extra.push({ cells: { [c.level]: c.key } }); keysOf(c); } };
+    if (res.query_totals) keysOf(res.query_totals.root);
+    const refs = await preloadRefs(res.columns, [...res.rows, ...extra]);
     last = { res, refs };
     csv.disabled = !res.rows.length;
     xlsxBtn.disabled = !res.rows.length;
     lastQs = qs;
-    out.replaceChildren(renderReport(res, refs, { columns: reportColumns(res.columns, st), onRow: reportDrillFor(res, Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]))) || drillFor(res) }),
-      ...(res.query_totals ? [h("div", { class: "totals-block" }, h("h3", null, t("query.totals")), queryTotalsView(res.query_totals, { rows: false }))] : []));
+    out.replaceChildren(renderReport(res, refs, { tree: res.query_totals, columns: reportColumns(res.columns, st), onRow: reportDrillFor(res, Object.fromEntries(entries.filter((e) => !e.inp.blank()).map((e) => [e.param, e.inp.get()]))) || drillFor(res) }));
   });
   const missing = () => rep.query && entries.some((e) => e.inp.blank());
   run.addEventListener("click", () => {
@@ -6618,10 +6699,6 @@ async function reportView(name) {
   // Davr tugmalari (2026-12-01): "Сегодня / Этот месяц / Этот год" — sana oralig'ini bir bosishda to'ldiradi.
   // Manbali hisobotda `<maydon>__from` / `__to` (to — kun oxiri, ichiga oladi); so'rov hisobotida From/MonthStart va
   // To/NextMonthStart (to — keyingi davr boshi, kirmaydi).
-  const FROM_Q = ["From", "DateFrom", "Begin", "MonthStart"];
-  const TO_Q = ["To", "DateTo", "End", "NextMonthStart"];
-  const fromE = entries.find((e) => (rep.query ? FROM_Q.includes(e.param) : e.param.endsWith("__from")));
-  const toE = fromE && entries.find((e) => (rep.query ? TO_Q.includes(e.param) : e.param === fromE.param.replace(/__from$/, "__to")));
   const pad = (n) => String(n).padStart(2, "0");
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}Z`;
   const preset = (kind) => () => {
@@ -6637,9 +6714,10 @@ async function reportView(name) {
   };
   const presets = fromE ? h("div", { class: "presets" },
     ["day", "month", "year"].map((k) => h("button", { type: "button", class: "btn small", onclick: preset(k) }, t("report.preset_" + k)))) : null;
+  if (presets && rangeEl) { presets.classList.add("presets-inline"); rangeEl.append(presets); }
   const filterCard = filters.length
-    ? h("section", { class: "card" }, h("h2", null, t("common.filter")),
-      formGrid(filterRows, filterCols), presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel))
+    ? h("section", { class: "card report-filter" },
+      formGrid(filterRows, filterCols), rangeEl ? null : presets, h("div", { class: "form-actions" }, run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel))
     : h("div", { class: "actions-bar" }, run, csv, xlsxBtn, bgBtn, printBtn, setupBtn, variantSel);
   if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
   else load();

@@ -974,6 +974,7 @@
   "report.variant_name": "Название варианта",
   "report.variant_delete": "Удалить вариант",
   "report.preset_day": "Сегодня",
+  "report.period": "Период",
   "report.preset_month": "Этот месяц",
   "report.preset_year": "Этот год",
   "report.setup_columns": "Колонки",

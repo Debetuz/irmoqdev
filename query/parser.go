@@ -235,7 +235,13 @@ func (p *parser) parseTotals() (*Totals, error) {
 			if err != nil {
 				return nil, err
 			}
-			t.By = append(t.By, TotalsBy{Expr: e})
+			// HIERARCHY — kontekstli so'z (zaxiralangan emas: sxemadagi `hierarchy` nomli maydonlar buzilmasin).
+			hier := false
+			if tk := p.peek(); tk.kind == tIdent && strings.EqualFold(tk.text, "HIERARCHY") {
+				p.next()
+				hier = true
+			}
+			t.By = append(t.By, TotalsBy{Expr: e, Hierarchy: hier})
 		}
 		if !p.acceptPunct(",") {
 			break

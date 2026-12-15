@@ -32,7 +32,28 @@ func RunPlan(ctx context.Context, eng storage.Engine, plan *storage.PlanQuery, a
 	}
 	out := &Result{Columns: res.Columns, Rows: res.Rows}
 	if plan.Totals != nil {
-		if out.Totals, err = BuildTotals(plan, res); err != nil {
+		var anc Ancestors
+		for _, by := range plan.Totals.By {
+			if !by.Hierarchy || by.Lookup == nil {
+				continue
+			}
+			lr, err := eng.RunQuery(ctx, by.Lookup, nil, storage.QueryOptions{MaxRows: 1000000})
+			if err != nil {
+				return nil, err
+			}
+			m := map[string]string{}
+			for _, r := range lr.Rows {
+				id, _ := r[0].(string)
+				if p, ok := r[1].(string); ok && id != "" {
+					m[id] = p
+				}
+			}
+			if anc == nil {
+				anc = Ancestors{}
+			}
+			anc[by.Column] = m
+		}
+		if out.Totals, err = BuildTotalsTree(plan, res, anc); err != nil {
 			return nil, err
 		}
 	}

@@ -94,6 +94,11 @@ type PlanTotalsBy struct {
 	Overall bool
 	Column  int
 	Name    string
+	// Hierarchy — ota elementlar zanjiri bo'yicha guruhlash (faqat ierarxik obyektga havola ustunida).
+	Hierarchy bool
+	Ref       string // Hierarchy bo'lsa: "ChartOfAccounts.X" yoki "Catalog.X"
+	// Lookup — Hierarchy bo'lsa: "id, parent" juftliklarini o'qiydigan yordamchi so'rov (ota zanjirini qurish uchun).
+	Lookup *PlanQuery `json:"-"`
 }
 
 // PlanColumn — natija ustuni.

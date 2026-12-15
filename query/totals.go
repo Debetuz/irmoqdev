@@ -122,9 +122,42 @@ func (r *resolver) resolveTotals(t *Totals, pq *storage.PlanQuery) (*storage.Pla
 			return nil, errAt(p.P, "TOTALS: %q darajasi takrorlandi", pq.Columns[idx].Name)
 		}
 		seenBy[idx] = true
-		out.By = append(out.By, storage.PlanTotalsBy{Column: idx, Name: pq.Columns[idx].Name})
+		by := storage.PlanTotalsBy{Column: idx, Name: pq.Columns[idx].Name}
+		if b.Hierarchy {
+			ref := pq.Columns[idx].Ref
+			if !r.hierarchical(ref) {
+				return nil, errAt(p.P, "TOTALS: HIERARCHY faqat hisoblar rejasiga yoki guruhli (hierarchical) ma'lumotnomaga havola ustunida; %q ustuni %s", pq.Columns[idx].Name, map[bool]string{true: ref, false: "havola emas"}[ref != ""])
+			}
+			kind, name, _ := strings.Cut(ref, ".")
+			src, col := "Chart", "parent_id"
+			if kind == "Catalog" {
+				src, col = "Catalog", "parent"
+			}
+			lk, err := Prepare(fmt.Sprintf("SELECT x.id AS id, x.%s AS parent FROM %s.%q AS x", col, src, name), r.idx.reg)
+			if err != nil {
+				return nil, errAt(p.P, "TOTALS HIERARCHY: %v", err)
+			}
+			by.Hierarchy, by.Ref, by.Lookup = true, ref, lk
+		}
+		out.By = append(out.By, by)
 	}
 	return out, nil
+}
+
+// hierarchical — havola nishoni ota elementli obyektmi (hisoblar rejasi yoki `hierarchical: true` ma'lumotnoma).
+func (r *resolver) hierarchical(ref string) bool {
+	kind, name, ok := strings.Cut(ref, ".")
+	if !ok {
+		return false
+	}
+	switch kind {
+	case "ChartOfAccounts":
+		return r.idx.reg.ChartsOfAccounts[name] != nil
+	case "Catalog":
+		c := r.idx.reg.Catalogs[name]
+		return c != nil && c.Hierarchical
+	}
+	return false
 }
 
 // TotalsNode — jamlanma daraxti tuguni. OVERALL tuguni — ildiz (Level "OVERALL"); guruh tuguni — Level = ustun nomi, Key = guruh qiymati (NULL — nil).
@@ -133,6 +166,9 @@ func (r *resolver) resolveTotals(t *Totals, pq *storage.PlanQuery) (*storage.Pla
 type TotalsNode struct {
 	Level    string        `json:"level"`
 	Key      any           `json:"key"`
+	Group    bool          `json:"group,omitempty"`   // HIERARCHY: ota element (hisob/ma'lumotnoma guruhi)
+	First    int           `json:"first"`             // tugunning birinçi qatori natijada qaysi örinda (UI tartibi uçun)
+	RowIdx   []int         `json:"row_idx,omitempty"` // Rows qatorlarining natijadagi örni
 	Totals   []any         `json:"totals,omitempty"`
 	Children []*TotalsNode `json:"children,omitempty"`
 	Rows     [][]any       `json:"rows,omitempty"`
@@ -142,11 +178,23 @@ type TotalsNode struct {
 type TotalsResult struct {
 	Columns []storage.PlanColumn `json:"columns"`
 	Totals  []storage.PlanColumn `json:"totals_columns"`
-	Root    *TotalsNode          `json:"root"`
+	// Source — har jamlanma qaysi natija ustunidan hisoblangan (COUNT(*) - -1): UI jamlanmani shu ustun tagida chizadi.
+	Source []int       `json:"totals_source"`
+	Root   *TotalsNode `json:"root"`
 }
 
 // BuildTotals — tekis natijadan jamlanma daraxtini quradi (guruhlar — birinchi uchrash tartibida; ORDER BY tartibi saqlanadi).
 func BuildTotals(plan *storage.PlanQuery, res *storage.QueryResult) (*TotalsResult, error) {
+	return BuildTotalsTree(plan, res, nil)
+}
+
+// Ancestors — HIERARCHY darajasi uchun: ustun indeksi -> element id -> ota id (yo'q bo'lsa kalit yo'q).
+type Ancestors map[int]map[string]string
+
+// BuildTotalsTree — BuildTotals, HIERARCHY darajalari bilan: har qator uchun ota elementlar zanjiri (eng yuqorisidan)
+// alohida guruh tugunlari bo'ladi (Group: true). Daraja oxirgisi bo'lsa elementning o'zi tugun bo'lmaydi - qatorlari
+// eng yaqin ota guruh ostida turadi (1C OSV: "2900 Товары" guruhi, uning ostida "2910" qatori).
+func BuildTotalsTree(plan *storage.PlanQuery, res *storage.QueryResult, anc Ancestors) (*TotalsResult, error) {
 	pt := plan.Totals
 	if pt == nil {
 		return nil, fmt.Errorf("query: so'rovda TOTALS yo'q")
@@ -154,6 +202,11 @@ func BuildTotals(plan *storage.PlanQuery, res *storage.QueryResult) (*TotalsResu
 	out := &TotalsResult{Columns: plan.Columns, Root: &TotalsNode{}}
 	for _, a := range pt.Aggs {
 		out.Totals = append(out.Totals, storage.PlanColumn{Name: a.Name, Type: a.Type})
+		src := a.Column
+		if a.Star {
+			src = -1
+		}
+		out.Source = append(out.Source, src)
 	}
 	var levels []storage.PlanTotalsBy // OVERALL'siz darajalar
 	overall := false
@@ -171,25 +224,39 @@ func BuildTotals(plan *storage.PlanQuery, res *storage.QueryResult) (*TotalsResu
 	// index: node -> bola kalit -> bola (birinchi uchrash tartibi children'da).
 	index := map[*TotalsNode]map[string]*TotalsNode{}
 	members := map[*TotalsNode][][]any{} // tugun uchun barcha batafsil qatorlar (agregat hisoblash uchun)
-	for _, row := range res.Rows {
+	for ri, row := range res.Rows {
 		node := out.Root
 		members[node] = append(members[node], row)
-		for _, lv := range levels {
-			key := row[lv.Column]
+		step := func(lv storage.PlanTotalsBy, key any, group bool) {
 			k := groupKey(key)
 			if index[node] == nil {
 				index[node] = map[string]*TotalsNode{}
 			}
 			child := index[node][k]
 			if child == nil {
-				child = &TotalsNode{Level: lv.Name, Key: key}
+				child = &TotalsNode{Level: lv.Name, Key: key, Group: group, First: ri}
 				index[node][k] = child
 				node.Children = append(node.Children, child)
 			}
 			node = child
 			members[node] = append(members[node], row)
 		}
+		for li, lv := range levels {
+			key := row[lv.Column]
+			if lv.Hierarchy && anc != nil {
+				if id, ok := key.(string); ok {
+					for _, a := range ancestorChain(anc[lv.Column], id) {
+						step(lv, a, true)
+					}
+				}
+				if li == len(levels)-1 {
+					continue // oxirgi daraja: element o'zi tugun emas, qatori ota guruh ostida
+				}
+			}
+			step(lv, key, false)
+		}
 		node.Rows = append(node.Rows, row)
+		node.RowIdx = append(node.RowIdx, ri)
 	}
 	var fill func(n *TotalsNode) error
 	fill = func(n *TotalsNode) error {
@@ -213,6 +280,25 @@ func BuildTotals(plan *storage.PlanQuery, res *storage.QueryResult) (*TotalsResu
 		return nil, err
 	}
 	return out, nil
+}
+
+// ancestorChain — elementning ota zanjiri, eng yuqorisidan boshlab (o'zi kirmaydi); halqadan himoya - 64 daraja.
+func ancestorChain(parents map[string]string, id string) []string {
+	var chain []string
+	seen := map[string]bool{id: true}
+	for cur := id; len(chain) < 64; {
+		p, ok := parents[cur]
+		if !ok || p == "" || seen[p] {
+			break
+		}
+		seen[p] = true
+		chain = append(chain, p)
+		cur = p
+	}
+	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
+		chain[i], chain[j] = chain[j], chain[i]
+	}
+	return chain
 }
 
 func groupKey(v any) string {

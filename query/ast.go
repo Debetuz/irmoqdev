@@ -100,6 +100,9 @@ type Totals struct {
 type TotalsBy struct {
 	Overall bool
 	Expr    Expr
+	// Hierarchy — `BY ustun HIERARCHY` (1C "ИЕРАРХИЯ"): havola ustuni bo'yicha guruh qatorlari ota elementlar (hisob guruhi,
+	// ma'lumotnoma guruhi) zanjiri bilan quriladi.
+	Hierarchy bool
 }
 
 // Expr — ifoda tuguni.
