@@ -1731,5 +1731,10 @@
   "export.col_started": "Бошланди",
   "export.col_state": "Ҳолати",
   "export.empty": "Ҳозирча йўқ. Ҳисоботда «Excel (фонда)» тугмасини босинг.",
-  "export.note": "Файллар 24 соат ва дастур қайта ишга тушгунча сақланади."
+  "export.note": "Файллар 24 соат ва дастур қайта ишга тушгунча сақланади.",
+  "settings.hint": "Маъмурий саҳифалар. Ҳар кунги ишда улар керак эмас.",
+  "settings.group_data": "Маълумотлар",
+  "settings.group_users": "Фойдаланувчилар ва ҳуқуқлар",
+  "settings.group_integrations": "Интеграциялар",
+  "settings.group_service": "Хизмат кўрсатиш"
 }

@@ -109,6 +109,9 @@ type PlanColumn struct {
 type PlanParam struct {
 	Name string
 	Type ColType
+	// Ref — parametr havola ustuni bilan solishtirilgan bo'lsa nishon obyekt ("Catalog.Counterparties"; 2026-12-15:
+	// hisobot formasida parametr ro'yxatdan tanlanadi). Turli obyektlarga havola bilan solishtirilsa — bo'sh.
+	Ref string
 }
 
 // PlanOrder — ORDER BY elementi; ifoda natija ustuniga (PResultColumn) yoki oddiy ifodaga (bitta SELECT bo'lganda) tegishli.

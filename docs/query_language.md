@@ -179,6 +179,25 @@ bo'lmasa NULL). Shart: `debit_account`, `credit_account` va subconto ustunlari b
 u hisob bo'yicha yarimlarni saqlaydi, korrespondensiyani emas, shuning uchun bu jadval doim provodkalardan o'qiydi (indeks `period` bo'yicha).
 Moslik testi (`query/exec_ledger_drcr_test.go`, 4 variant): debet hisob bo'yicha yig'indi = `Turnover`ning `<res>_debit`i, kredit bo'yicha — `_credit`.
 
+### Buxgalteriya qoldiq va aylanmalari `Ledger.X.BalanceAndTurnover` QURILDI (2026-12-15, 1C "ОстаткиИОбороты")
+
+```
+Ledger.X.BalanceAndTurnover(&From, &To [, subconto...] [, shart])
+  -> account, [<Tur> ...], <res>_opening, <res>_opening_dt, <res>_opening_ct, <res>_debit, <res>_credit,
+     <res>_closing, <res>_closing_dt, <res>_closing_ct
+```
+Aylanma-saldo vedomosti uchun bitta jadval. `opening` — `From`dan OLDINGI provodkalar sof qoldig'i (debet − kredit), `debit`/`credit` — [From, To]
+aylanmasi, `closing = opening + debit − credit`. `_dt`/`_ct` — sof qoldiq natija qatori kesimida yoyilgan: musbat bo'lsa debetda, manfiy bo'lsa kreditda
+(musbat qiymat bilan); subconto berilsa — har subconto qiymati bo'yicha (1C "развернутый остаток"). `From` NULL — boshlang'ich qoldiq nol, `To` NULL —
+oxirigacha. Davr bo'yicha bo'lish (`month`) bu jadvalda YO'Q. Jamlanma (`ltotals_*`) yoqilgan bo'lsa boshlang'ich qoldiq oy jamlanmasi + oy dumidan.
+Moslik testi (`query/exec_ledger_bt_test.go`, 4 variant): `closing` = `Balance(&To)`, `debit`/`credit` = `Turnover(&From, &To)`.
+
+### Havola parametri (2026-12-15)
+
+Parametr havola ustuni bilan solishtirilsa (`s.customer = &C`, `Counterparties = &C` virtual jadval shartida, `IN (&A, &B)`) rejada nishon obyekti
+saqlanadi (`storage.PlanParam.Ref`). `query:` hisobotida bunday parametr havola maydoni bo'ladi — hisobot formasida ro'yxatdan tanlanadi. Parametr turli
+obyektlarga havola bilan solishtirilsa `Ref` bo'sh (oddiy uuid). Test: `query/param_ref_test.go`.
+
 ## 5-bosqich QURILDI (2026-09-20): TOTALS
 
 `… TOTALS SUM(qty) AS total, COUNT(*) AS n BY OVERALL, item, warehouse` — 1C `ИТОГИ`. SQL'ga TA'SIR QILMAYDI: natija olingandan keyin Go'da (`query.BuildTotals`, aniq decimal —
@@ -219,6 +238,10 @@ yozgani uchun hisobotning `synonyms:` bo'limini JIMGINA o'chirib yuborardi — e
 **Ustun sarlavhalari (2026-09-24).** So'rov ustuni `AS` nomi bilan keladi va hech qanday maydon sinonimini meros olmaydi, shuning uchun hisobot YAML'ida
 `column_synonyms: {<ustun>: {ru: ..., uz-Latn: ...}}` — kalitlar hisobot ustunlari ekani tekshiriladi (`query:` hisobotida finalize'dan keyin), UI esa
 odatdagi `lbl()` orqali ko'rsatadi. Manbali hisobotda ham ishlaydi (maydon sinonimini almashtiradi). Konstruktor uni ham saqlab qoladi.
+
+**Parametr nomlari (2026-12-16, 0.41.0).** `param_synonyms: {<Parametr>: {ru: ..., uz-Cyrl: ...}}` — `&Parametr`ning filtr formasidagi nomi
+(aks holda identifikator, masalan `Counterparty`, ko'rinadi). Faqat `query:` hisobotida; kalit so'rovda ishlatilgan parametr bo'lishi shart,
+noma'lum kalit yuklashda rad etiladi. O'rnatilgan sana parametrlari (`From`, `To`, `Now`...) nomni o'zi oladi.
 
 **Konfiguratorda so'rov muharriri (2026-09-24):** oddiy matn maydoni o'rniga Monaco — `irmoq-query` Monarch tokenizeri (kalit so'zlar, agregatlar va virtual
 jadval metodlari, `&Parametr`, `'matn'`, `--` izoh). Monaco yuklanmasa (internet yo'q) — matn maydoniga qaytadi. Muharrir host elementi bir marta

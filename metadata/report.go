@@ -73,6 +73,9 @@ type ReportDef struct {
 	// hech qanday maydon sinonimini meros olmaydi), lekin manbali hisobotda ham
 	// maydon sinonimini almashtirish uchun ishlatilishi mumkin.
 	ColumnSynonyms map[string]LocalizedString
+	// ParamSynonyms - `query:` hisobotining &Parametrlari filtr formasidagi nomi (2026-12-16):
+	// parametr nomi -> nom. Kalit so'rovda ishlatilgan parametr bo'lishi shart.
+	ParamSynonyms map[string]LocalizedString
 	// Chart — ixtiyoriy diagramma (2026-09-18): hisobot natijasi ustida sof
 	// taqdimot, storage'ga ta'siri yo'q. nil — diagramma yo'q.
 	Chart *ReportChart
@@ -185,6 +188,7 @@ type rawReport struct {
 	Totals         []string                     `yaml:"totals"`
 	Sort           []rawReportSort              `yaml:"sort"`
 	ColumnSynonyms map[string]map[string]string `yaml:"column_synonyms"`
+	ParamSynonyms  map[string]map[string]string `yaml:"param_synonyms"`
 	Format         []rawReportFormat            `yaml:"format"`
 	Chart          *rawReportChart              `yaml:"chart"`
 	Calculated     []rawReportCalc              `yaml:"calculated"`
@@ -322,6 +326,10 @@ func parseReport(el errorList, rr rawReport) *ReportDef {
 	// Ustun sarlavhalari: kalitlar (ustun nomlari) KEYIN tekshiriladi —
 	// `query:` hisobotida ustunlar finalize'dan keyin ma'lum bo'ladi.
 	r.ColumnSynonyms = parseValueSynonyms(el, "column_synonyms", "Report."+rr.Name, "ustun", rr.ColumnSynonyms, nil)
+	r.ParamSynonyms = parseValueSynonyms(el, "param_synonyms", "Report."+rr.Name, "parametr", rr.ParamSynonyms, nil)
+	if len(r.ParamSynonyms) > 0 && rr.Query == "" {
+		el.addf("param_synonyms", "Report.%s: param_synonyms faqat query: hisobotida (parametrlar so'rovdan olinadi)", rr.Name)
+	}
 	for i, s := range rr.Sort {
 		if s.Field == "" {
 			el.addf(fmt.Sprintf("sort[%d].field", i), "Report.%s: sort[%d].field bo'sh", rr.Name, i)

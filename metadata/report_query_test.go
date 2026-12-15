@@ -142,3 +142,28 @@ column_synonyms:
 		}
 	}
 }
+
+func TestLoadFS_Report_ParamSynonyms(t *testing.T) {
+	withReportQueryHook(t, func(string, *SchemaRegistry) (*ReportQuerySchema, error) {
+		return &ReportQuerySchema{Fields: []FieldDef{{Name: "t", Type: TypeString}},
+			Params: []FieldDef{{Name: "Item", Type: TypeString}, {Name: "From", Type: TypeTimestamp}}}, nil
+	})
+	reg, err := reportSchema(t, `kind: report
+name: R
+query: SELECT i.title AS t FROM Catalog.Items AS i WHERE i.title = &Item
+param_synonyms:
+  Item: {ru: "Товар", en: "Item"}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := reg.Reports["R"].QueryParams()
+	if ps[0].Synonyms.Get("ru") != "Товар" || len(ps[1].Synonyms) != 0 {
+		t.Errorf("parametr nomlari: %v / %v", ps[0].Synonyms, ps[1].Synonyms)
+	}
+	// Noma'lum parametr va manbali hisobotda param_synonyms - yuklashda rad etiladi.
+	if _, err := reportSchema(t, "kind: report\nname: R\nquery: SELECT i.title AS t FROM Catalog.Items AS i\nparam_synonyms:\n  Nomalum: {ru: \"X\"}\n"); err == nil ||
+		!strings.Contains(err.Error(), "bunday &parametr yo'q") {
+		t.Errorf("noma'lum parametr: %v", err)
+	}
+}

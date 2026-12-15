@@ -640,6 +640,10 @@ Virtual tables (date arguments are parameters or NULL, never literals):
   InfoRegister.<Name>.SliceLast(&AsOf)                 -> latest value per dimension key
   Ledger.<Name>.Balance(&AsOf) / .Turnover(&From, &To) -> account + <resource>_debit, _credit, _balance | _turnover
   Ledger.<Name>.TurnoverDrCr(&From, &To [, month]) -> [period,] debit_account, credit_account + <resource>_turnover (account correspondence)
+  Ledger.<Name>.BalanceAndTurnover(&From, &To [, Subconto...] [, cond]) -> account [+ subconto] + <resource>_opening, _opening_dt, _opening_ct,
+      _debit, _credit, _closing, _closing_dt, _closing_ct (trial balance; _dt/_ct = net balance split by sign)
+  Ledger virtual tables accept subconto type names after the dates (e.g. Counterparties) to break down by subconto.
+  A parameter compared with a reference column (&C = s.customer) becomes a catalog picker in a query report.
   Period keyword: day | week | month | quarter | year.
 
 Expressions: + - * /, = <> < <= > >=, AND OR NOT, IN (...), BETWEEN, LIKE, IS [NOT] NULL, CASE WHEN ... THEN ... ELSE ... END,

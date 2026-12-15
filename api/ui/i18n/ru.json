@@ -1731,5 +1731,10 @@
   "export.col_started": "Начато",
   "export.col_state": "Состояние",
   "export.empty": "Выгрузок пока нет. В отчёте нажмите «Excel (в фоне)».",
-  "export.note": "Файлы хранятся 24 часа и до перезапуска программы."
+  "export.note": "Файлы хранятся 24 часа и до перезапуска программы.",
+  "settings.hint": "Административные страницы. В ежедневной работе они не нужны.",
+  "settings.group_data": "Данные",
+  "settings.group_users": "Пользователи и права",
+  "settings.group_integrations": "Интеграции",
+  "settings.group_service": "Обслуживание"
 }

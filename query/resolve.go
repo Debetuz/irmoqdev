@@ -58,16 +58,23 @@ func resolveWithParams(q *Query, reg *metadata.SchemaRegistry, known map[string]
 		if !info.known {
 			return nil, errAt(info.pos, "&%s parametri turi aniqlanmadi — uni turi ma'lum ustun/ifoda bilan solishtiring", name)
 		}
-		pq.Params = append(pq.Params, storage.PlanParam{Name: name, Type: info.t})
+		ref := info.ref
+		if info.refConflict {
+			ref = ""
+		}
+		pq.Params = append(pq.Params, storage.PlanParam{Name: name, Type: info.t, Ref: ref})
 	}
 	return pq, nil
 }
 
 type paramInfo struct {
-	t     storage.ColType
-	known bool
-	pos   Pos
-	nodes []*storage.PParam
+	t storage.ColType
+	// ref — parametr bog'langan havola nishoni (refTargetOf); refConflict — turli nishonli havolalar bilan solishtirilgan.
+	ref         string
+	refConflict bool
+	known       bool
+	pos         Pos
+	nodes       []*storage.PParam
 }
 
 type resolver struct {
@@ -1166,6 +1173,13 @@ func (r *resolver) bind(e storage.PlanExpr, to typ, pos Pos) error {
 		return nil
 	}
 	info := r.params[p.Name]
+	if ref := refTargetOf(to); ref != "" {
+		if info.ref == "" {
+			info.ref = ref
+		} else if info.ref != ref {
+			info.refConflict = true
+		}
+	}
 	if !info.known {
 		info.known, info.t = true, to.ColType
 		for _, n := range info.nodes {

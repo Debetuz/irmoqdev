@@ -1090,6 +1090,12 @@ function qlVirtualColumns(rel, virtual) {
         .concat(res.map((c) => ({ name: c.name + "_turnover", type: c.type })));
     }
     const out = acc ? [{ ...acc, name: "account" }] : [];
+    if (v0 === "balanceandturnover") {
+      // BalanceAndTurnover (2026-12-15): qoldiq sof va Dt/Kt yoyilgan, davr aylanmasi.
+      const sfx = ["_opening", "_opening_dt", "_opening_ct", "_debit", "_credit", "_closing", "_closing_dt", "_closing_ct"];
+      for (const c of res) sfx.forEach((s) => out.push({ name: c.name + s, type: c.type }));
+      return out;
+    }
     const last = v0 === "balance" ? "_balance" : "_turnover";
     for (const c of res) ["_debit", "_credit", last].forEach((s) => out.push({ name: c.name + s, type: c.type }));
     return out;

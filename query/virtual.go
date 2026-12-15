@@ -11,6 +11,8 @@ import (
 //
 //	Register.X.Balance(&AsOf [, shart])                   — qoldiq: o'lchovlar + <resurs>_balance
 //	Register.X.Turnover(&From, &To [, davr] [, shart])    — aylanma: [davr,] o'lchovlar + <resurs>_receipt/_expense/_turnover
+//	Ledger.X.BalanceAndTurnover(&From, &To [, subconto...] [, shart]) — hisob (+ subconto) kesimida <res>_opening(_dt/_ct),
+//	                                                     <res>_debit, <res>_credit, <res>_closing(_dt/_ct) (1C "ОстаткиИОбороты")
 //	InfoRegister.X.SliceLast(&AsOf [, shart])             — periodik ma'lumot registrining har o'lchov kaliti bo'yicha eng so'nggi qatori
 //
 // Argumentlar: sana — `&Param` yoki `NULL` (cheklovsiz); davr — day|week|month|quarter|year; shart — O'LCHOVLAR bo'yicha mantiqiy ifoda
@@ -39,7 +41,7 @@ func virtualKind(path []string) (kind, vt string, ok bool) {
 		}
 	case "ledger":
 		switch strings.ToLower(path[2]) {
-		case "balance", "turnover", "turnoverdrcr":
+		case "balance", "turnover", "turnoverdrcr", "balanceandturnover":
 			return "ledger", strings.ToLower(path[2]), true
 		}
 	}
@@ -133,6 +135,19 @@ func (r *resolver) addVirtual(sc *scope, x *TableSource, kind, vt string) (stora
 			break
 		}
 		relCols = []column{{name: "account", t: refTyp("chart", def.ChartName)}}
+		if vt == "balanceandturnover" {
+			// 1C "ОстаткиИОбороты" buxgalteriya registri uchun (2026-12-15): boshlang'ich qoldiq (sof va Dt/Kt yoyilgan),
+			// davr debet/kredit aylanmasi, oxirgi qoldiq (sof va Dt/Kt yoyilgan).
+			v.Kind = "ledger_balance_turnover"
+			for _, f := range def.Resources {
+				st := sumType(fieldTyp(f))
+				v.Resources = append(v.Resources, storage.PlanColumn{Name: f.Name, Type: st.ColType})
+				for _, sfx := range []string{"_opening", "_opening_dt", "_opening_ct", "_debit", "_credit", "_closing", "_closing_dt", "_closing_ct"} {
+					ledgerRes = append(ledgerRes, column{name: f.Name + sfx, t: st})
+				}
+			}
+			break
+		}
 		for _, f := range def.Resources {
 			st := sumType(fieldTyp(f))
 			v.Resources = append(v.Resources, storage.PlanColumn{Name: f.Name, Type: st.ColType})
@@ -180,7 +195,7 @@ func (r *resolver) addVirtual(sc *scope, x *TableSource, kind, vt string) (stora
 		if v.AsOf, err = r.vtDate(a, label); err != nil {
 			return nil, nil, err
 		}
-	case "register_turnover", "ledger_turnover", "register_balance_turnover", "ledger_turnover_drcr":
+	case "register_turnover", "ledger_turnover", "register_balance_turnover", "ledger_turnover_drcr", "ledger_balance_turnover":
 		a, err2 := take("boshlanish sanasi (&Param yoki NULL)")
 		if err2 != nil {
 			return nil, nil, err2

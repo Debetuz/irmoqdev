@@ -37,15 +37,20 @@ func reportQuerySchema(src string, reg *metadata.SchemaRegistry) (*metadata.Repo
 		out.Fields = append(out.Fields, f)
 	}
 	for _, p := range plan.Params {
-		out.Params = append(out.Params, reportField(p.Name, p.Type))
+		f := reportField(p.Name, p.Type)
+		if p.Ref != "" {
+			if rf, ok := reg.RefField(p.Name, p.Ref); ok {
+				f = rf // havola bilan solishtirilgan parametr: formada ro'yxatdan tanlanadi (2026-12-15)
+			}
+		}
+		out.Params = append(out.Params, f)
 	}
 	return out, nil
 }
 
-// reportField — so'rov ustuni/parametrini hisobot maydoniga aylantiradi. Havola
-// (uuid) hisobotda ODDIY uuid bo'lib qoladi — qaysi obyektga tegishli ekani
-// rejada saqlanmaydi, shuning uchun UI uni nom bilan ko'rsatmaydi; kerak bo'lsa
-// so'rovning o'zida havola bo'ylab o'ting (`e.supplier.title`).
+// reportField — so'rov ustuni/parametrini oddiy hisobot maydoniga aylantiradi. Havola
+// nishoni ma'lum bo'lsa (ustunda PlanColumn.Ref, parametrda PlanParam.Ref) chaqiruvchi
+// uni reg.RefField bilan almashtiradi — UI nom bilan ko'rsatadi va ro'yxatdan tanlatadi.
 func reportField(name string, t storage.ColType) metadata.FieldDef {
 	f := metadata.FieldDef{Name: name}
 	switch t.Kind {

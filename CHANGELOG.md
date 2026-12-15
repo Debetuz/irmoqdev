@@ -5,6 +5,37 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.42.0 (2026-12-16)
+
+Birlaştiriş:
+- Ikki parallel shox birlaştirildi: GitHub'dagi 0.40.0 (buxgalteriya registrining `BalanceAndTurnover`, hisobotda havola
+  parametri tanlovi) va 0.41.0 (`param_synonyms`) hamda lokal 0.40.0-0.40.4 (örnatilgan "Настройки" bölimi,
+  "Еще больше возможностей", WebView2, anonim statistika). 0.41.0 dagi alohida "Tizim sozlamalari" sahifasi örniga
+  örnatilgan "Настройки" bölimi qoldi (u administrativ sahifalarni ham ustunlarga ajratadi).
+
+## 0.41.0 (2026-12-16)
+
+Yangi:
+- "Tizim sozlamalari" sahifasi (1C "Администрирование", `#/settings`): administrativ sahifalar (konstantalar, taqiqlaş sanasi,
+  ketma-ketlikni tiklaş, belgilanganlarni öçiriş, sörov konsoli, foydalanuvçilar, SI, 1C, Telegram va boşqa integrasiyalar,
+  zaxira, yangilaş, reglament vazifalar, Konfigurator) guruhlab körsatiladi. Tizim menyusida faqat kundalik bandlar qoldi.
+- `query:` hisobotida `param_synonyms:` - &Parametrning filtr formasidagi nomi tillar böyiça (avval identifikator
+  `Counterparty`, `Account` körinardi). Nomaʼlum parametr yuklaşda rad etiladi.
+
+## 0.40.0 - GitHub shoxi (2026-12-15)
+
+Eslatma: 0.40.0-0.40.4 raqamlari ikki parallel shoxda ham işlatilgan; ikkala shox 0.42.0 da birlaştirildi.
+
+Yangi:
+- So'rov tili: `Ledger.X.BalanceAndTurnover(&From, &To [, subconto...] [, shart])` - buxgalteriya registrining qoldiq
+  va aylanmalari (1C "ОстаткиИОбороты"): boshlang'ich qoldiq, davr debet/kredit aylanmasi, oxirgi qoldiq; qoldiq sof
+  va Dt/Kt tomoniga yoyilgan (`_opening_dt/_ct`, `_closing_dt/_ct`). Aylanma-saldo vedomosti bitta so'rov bilan.
+- `query:` hisobotida havola ustuni bilan solishtirilgan parametr (`s.customer = &C`) hisobot formasida ro'yxatdan
+  tanlanadi (avval uuid matni kiritilardi).
+
+Tuzatish:
+- Tahlil rejasining manbalar ro'yxatida `Ledger.X.TurnoverDrCr` registr deb belgilanardi, endi buxgalteriya registri.
+
 ## 0.40.4 (2026-12-12)
 
 - WebView2 yöq kompyuterda dastur endi sörovsiz Edge yoki Chrome'ning ilova oynasida oçiladi (`--app`, manzil qatori va tablarsiz): WebView2 Runtime ham, dastur yonidagi papka ham kerak emas - Edge brauzeri Windows 10/11 ning özida bor. Har baza uçun alohida brauzer profili (`%LOCALAPPDATA%\IRMOQ\appwindow`); oyna yopilganda dastur darhol tugaydi. Tartib: WebView2 (örnatilgan yoki dastur yonidagi papka) -> Edge/Chrome ilova oynasi -> WebView2 ni örnatiş taklifi -> oddiy brauzer. `IRMOQ_WINDOW=app` - doim ilova oynasi; `IRMOQ_APP_BROWSER` - brauzer yölini aniq körsatiş.

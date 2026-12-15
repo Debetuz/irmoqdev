@@ -1731,5 +1731,10 @@
   "export.col_started": "Boşlandi",
   "export.col_state": "Holati",
   "export.empty": "Hozirça yöq. Hisobotda «Excel (fonda)» tugmasini bosing.",
-  "export.note": "Fayllar 24 soat va dastur qayta işga tuşgunça saqlanadi."
+  "export.note": "Fayllar 24 soat va dastur qayta işga tuşgunça saqlanadi.",
+  "settings.hint": "Maʼmuriy sahifalar. Har kungi işda ular kerak emas.",
+  "settings.group_data": "Maʼlumotlar",
+  "settings.group_users": "Foydalanuvçilar va huquqlar",
+  "settings.group_integrations": "Integrasiyalar",
+  "settings.group_service": "Xizmat körsatiş"
 }

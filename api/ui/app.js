@@ -8976,7 +8976,6 @@ function allCatalogsView() {
     h("div", { class: "card settings-catalogs" }, items.map((c) =>
       h("a", { href: objHref("catalog", c.name) }, icon(KIND_ICON.catalog || "book"), h("span", null, c.label)))));
 }
-
 // "Внешний вид" (2026-12-06): rang sxemasi va hujjat tugmalari joyi - hamma foydalanuvchiga.
 function appearanceLink() {
   return h("a", { href: "#", onclick: (e) => { e.preventDefault(); showAppearance(); } }, t("appearance.title"));
