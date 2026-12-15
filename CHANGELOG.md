@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.41.0 (2026-12-16)
+
+Yangi:
+- "Tizim sozlamalari" sahifasi (1C "Администрирование", `#/settings`): administrativ sahifalar (konstantalar, taqiqlaş sanasi,
+  ketma-ketlikni tiklaş, belgilanganlarni öçiriş, sörov konsoli, foydalanuvçilar, SI, 1C, Telegram va boşqa integrasiyalar,
+  zaxira, yangilaş, reglament vazifalar, Konfigurator) guruhlab körsatiladi. Tizim menyusida faqat kundalik bandlar qoldi.
+- `query:` hisobotida `param_synonyms:` - &Parametrning filtr formasidagi nomi tillar böyiça (avval identifikator
+  `Counterparty`, `Account` körinardi). Nomaʼlum parametr yuklaşda rad etiladi.
+
 ## 0.40.0 (2026-12-15)
 
 Yangi:

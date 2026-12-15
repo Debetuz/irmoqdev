@@ -83,11 +83,29 @@ func resolveQueryReports(el errorList, reg *SchemaRegistry, fileOf map[string]st
 			r.order = append(r.order, f.Name)
 		}
 		r.queryParams = sch.Params
+		applyParamSynonyms(fel, r)
 		if len(sch.Fields) == 0 {
 			fel.addf("query", "Report.%s: so'rov birorta ustun qaytarmaydi", name)
 			continue
 		}
 		checkReportPresentation(fel, r)
+	}
+}
+
+// applyParamSynonyms - param_synonyms kalitlari so'rov parametrlariga mos bo'lishi shart;
+// mos parametrning sinonimi almashtiriladi (filtr formasida shu nom ko'rinadi).
+func applyParamSynonyms(el errorList, r *ReportDef) {
+	for _, name := range sortedKeys(r.ParamSynonyms) {
+		found := false
+		for i := range r.queryParams {
+			if r.queryParams[i].Name == name {
+				r.queryParams[i].Synonyms = r.ParamSynonyms[name]
+				found = true
+			}
+		}
+		if !found {
+			el.addf("param_synonyms."+name, "Report.%s: param_synonyms'da %q - so'rovda bunday &parametr yo'q", r.Name, name)
+		}
 	}
 }
 

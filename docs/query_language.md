@@ -239,6 +239,10 @@ yozgani uchun hisobotning `synonyms:` bo'limini JIMGINA o'chirib yuborardi — e
 `column_synonyms: {<ustun>: {ru: ..., uz-Latn: ...}}` — kalitlar hisobot ustunlari ekani tekshiriladi (`query:` hisobotida finalize'dan keyin), UI esa
 odatdagi `lbl()` orqali ko'rsatadi. Manbali hisobotda ham ishlaydi (maydon sinonimini almashtiradi). Konstruktor uni ham saqlab qoladi.
 
+**Parametr nomlari (2026-12-16, 0.41.0).** `param_synonyms: {<Parametr>: {ru: ..., uz-Cyrl: ...}}` — `&Parametr`ning filtr formasidagi nomi
+(aks holda identifikator, masalan `Counterparty`, ko'rinadi). Faqat `query:` hisobotida; kalit so'rovda ishlatilgan parametr bo'lishi shart,
+noma'lum kalit yuklashda rad etiladi. O'rnatilgan sana parametrlari (`From`, `To`, `Now`...) nomni o'zi oladi.
+
 **Konfiguratorda so'rov muharriri (2026-09-24):** oddiy matn maydoni o'rniga Monaco — `irmoq-query` Monarch tokenizeri (kalit so'zlar, agregatlar va virtual
 jadval metodlari, `&Parametr`, `'matn'`, `--` izoh). Monaco yuklanmasa (internet yo'q) — matn maydoniga qaytadi. Muharrir host elementi bir marta
 yaratilib, har chizishda qayta biriktiriladi (kursor yo'qolmasligi uchun).

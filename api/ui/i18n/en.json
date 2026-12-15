@@ -1717,5 +1717,11 @@
   "export.col_started": "Started",
   "export.col_state": "State",
   "export.empty": "No exports yet. In a report press \"Excel (background)\".",
-  "export.note": "Files are kept for 24 hours and until the program restarts."
+  "export.note": "Files are kept for 24 hours and until the program restarts.",
+  "nav.settings": "Administration",
+  "settings.hint": "Administrative pages. They are not needed for daily work.",
+  "settings.group_data": "Data",
+  "settings.group_users": "Users and access",
+  "settings.group_integrations": "Integrations",
+  "settings.group_service": "Maintenance"
 }

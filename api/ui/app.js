@@ -8779,37 +8779,76 @@ async function exchangeView() {
   return h("div", null, parts);
 }
 
-function systemLinks() {
+// settingsGroups - administrativ sahifalar (1C "Администрирование", 2026-12-16): kundalik ishda kerak
+// emas, shuning uchun Tizim menyusida emas, "Tizim sozlamalari" sahifasida guruhlab ko'rsatiladi.
+// Har element: [marshrut, i18n kalit, ko'rinadimi]; marshrut "/" bilan boshlansa - alohida oyna.
+function settingsGroups() {
+  const me = state.meta.me || {};
+  const adm = !!me.admin;
+  const has = (k) => (state.meta[k] || []).length > 0;
+  const groups = [
+    ["settings.group_data", [
+      ["constants", "nav.constants", has("constants")],
+      ["lockdate", "nav.lock_date", adm],
+      ["repost", "nav.repost", adm],
+      ["trash", "nav.trash", adm],
+      ["query", "nav.query", me.query !== false],
+    ]],
+    ["settings.group_users", [
+      ["users", "nav.users", adm],
+    ]],
+    ["settings.group_integrations", [
+      ["ai", "nav.ai", adm],
+      ["onec", "nav.onec", adm && has("onec_sources")],
+      ["telegram", "nav.telegram", adm && has("telegram_bots")],
+      ["outbox", "nav.outbox", adm && has("outbox_endpoints")],
+      ["http-endpoints", "nav.http_endpoints", adm && has("http_endpoints")],
+      ["exchange", "nav.exchange", adm && has("exchange_plans")],
+      ["datasets", "nav.datasets", adm && has("datasets")],
+    ]],
+    ["settings.group_service", [
+      ["backups", "nav.backups", adm],
+      ["update", "nav.update", adm],
+      ["jobs", "nav.jobs", adm && !!state.meta.scheduled_jobs],
+      ["/configurator", "nav.configurator", adm && !!state.meta.configurator], // B64: alohida oynada
+    ]],
+  ];
+  return groups.map(([title, items]) => [title, items.filter((x) => x[2])]).filter((g) => g[1].length);
+}
+
+function settingsLink([path, key]) {
+  if (path.startsWith("/")) return h("a", { href: path, target: "_blank" }, t(key));
+  return h("a", { href: "#/" + path, "data-key": path + "/undefined" }, t(key));
+}
+
+// systemPageLinks - Tizim menyusidagi kundalik sahifalar; administrativlari bitta "Tizim sozlamalari" bandida.
+function systemPageLinks() {
   const me = state.meta.me || {};
   const out = [];
-  if (me.query !== false) out.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
-  if ((state.meta.constants || []).length) out.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
+  if (settingsGroups().length) out.push(h("a", { href: "#/settings", "data-key": "settings/undefined" }, t("nav.settings")));
   if ((state.meta.documents || []).some((d) => d.state_route)) out.push(h("a", { href: "#/stages", "data-key": "stages/undefined" }, t("nav.stages")));
   if ((state.meta.documents || []).some((d) => d.approval)) out.push(h("a", { href: "#/approvals", "data-key": "approvals/undefined" }, t("nav.approvals")));
-  if (me.admin) out.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
-  if (me.admin) out.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
-  if (me.admin) out.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
-  if (me.admin && (state.meta.onec_sources || []).length) out.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
-  if (me.admin && (state.meta.outbox_endpoints || []).length) out.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
-  if (me.admin && (state.meta.telegram_bots || []).length) out.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
-  if (me.admin && (state.meta.datasets || []).length) out.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
   if ((state.meta.datasets || []).length) out.push(h("a", { href: "#/bi", "data-key": "bi/undefined" }, t("nav.bi_catalog"))); // BI-3
-  if (me.admin && (state.meta.http_endpoints || []).length) out.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
-  if (me.admin && (state.meta.exchange_plans || []).length) out.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
-  // B64: Konfigurator (papka yoki bazadagi qatlam rejimi) - alohida oynada.
-  if (me.admin && state.meta.configurator) out.push(h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")));
-  if (me.admin) out.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
-  if (me.admin) out.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
   if ((state.meta.reports || []).length) out.push(h("a", { href: "#/exports", "data-key": "exports/undefined" }, t("nav.exports")));
-  if (me.admin) out.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
   if (state.meta.help_index || (state.meta.help || []).length) out.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
-  if (me.admin) out.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
-  if (me.admin && state.meta.scheduled_jobs) out.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
   if (me.auth_enabled) out.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
-  out.push(appearanceLink());
-  out.push(reportLink());
-  out.push(aboutLink());
   return out;
+}
+
+function systemLinks() {
+  return [...systemPageLinks(), appearanceLink(), reportLink(), aboutLink()];
+}
+
+// settingsView - "Tizim sozlamalari": administrativ sahifalar guruhlar bo'yicha.
+function settingsView() {
+  const groups = settingsGroups();
+  return h("div", null,
+    pageHead(t("nav.settings"), t("const.kicker")),
+    h("p", { class: "muted" }, t("settings.hint")),
+    h("div", { class: "settings-grid" }, ...groups.map(([title, items]) =>
+      h("section", { class: "card settings-group" },
+        h("h3", null, t(title)),
+        h("ul", { class: "settings-links" }, ...items.map((it) => h("li", null, settingsLink(it))))))));
 }
 
 // "Внешний вид" (2026-12-06): rang sxemasi va hujjat tugmalari joyi - hamma foydalanuvchiga.
@@ -9040,7 +9079,6 @@ function buildNav() {
     document.body.classList.remove("with-subsystems");
     document.getElementById("sys-menu").replaceChildren(appearanceLink(), langMenuBlock());
     const links = [];
-    if (me.query !== false) links.push(h("a", { href: "#/query", "data-key": "query/undefined" }, t("nav.query")));
     for (const [group, kind, title] of GROUPS) {
       if (!state.meta[group].length) continue;
       links.push(h("div", { class: "nav-group" }, t(title)));
@@ -9048,26 +9086,7 @@ function buildNav() {
         links.push(h("a", { href: `#/${kind}/${enc(it.name)}`, "data-key": `${kind}/${it.name}` }, lbl(it)));
       }
     }
-    if ((state.meta.constants || []).length) links.push(h("a", { href: "#/constants", "data-key": "constants/undefined" }, t("nav.constants")));
-    if ((state.meta.documents || []).some((d) => d.approval)) links.push(h("a", { href: "#/approvals", "data-key": "approvals/undefined" }, t("nav.approvals")));
-    if (me.admin) links.push(h("a", { href: "#/users", "data-key": "users/undefined" }, t("nav.users")));
-    if (me.admin) links.push(h("a", { href: "#/lockdate", "data-key": "lockdate/undefined" }, t("nav.lock_date")));
-    if (me.admin) links.push(h("a", { href: "#/ai", "data-key": "ai/undefined" }, t("nav.ai")));
-    if (me.admin && (state.meta.onec_sources || []).length) links.push(h("a", { href: "#/onec", "data-key": "onec/undefined" }, t("nav.onec")));
-    if (me.admin && (state.meta.outbox_endpoints || []).length) links.push(h("a", { href: "#/outbox", "data-key": "outbox/undefined" }, t("nav.outbox")));
-    if (me.admin && (state.meta.telegram_bots || []).length) links.push(h("a", { href: "#/telegram", "data-key": "telegram/undefined" }, t("nav.telegram")));
-    if (me.admin && (state.meta.datasets || []).length) links.push(h("a", { href: "#/datasets", "data-key": "datasets/undefined" }, t("nav.datasets")));
-    if ((state.meta.datasets || []).length) links.push(h("a", { href: "#/bi", "data-key": "bi/undefined" }, t("nav.bi_catalog"))); // BI-3
-    if (me.admin && (state.meta.http_endpoints || []).length) links.push(h("a", { href: "#/http-endpoints", "data-key": "http-endpoints/undefined" }, t("nav.http_endpoints")));
-    if (me.admin && (state.meta.exchange_plans || []).length) links.push(h("a", { href: "#/exchange", "data-key": "exchange/undefined" }, t("nav.exchange")));
-    if (me.admin) links.push(h("a", { href: "#/repost", "data-key": "repost/undefined" }, t("nav.repost")));
-    if (me.admin) links.push(h("a", { href: "#/backups", "data-key": "backups/undefined" }, t("nav.backups")));
-    if ((state.meta.reports || []).length) links.push(h("a", { href: "#/exports", "data-key": "exports/undefined" }, t("nav.exports")));
-    if (me.admin) links.push(h("a", { href: "#/update", "data-key": "update/undefined" }, t("nav.update")));
-    if (state.meta.help_index || (state.meta.help || []).length) links.push(h("a", { href: "#/help", "data-key": "help/undefined" }, t("nav.help")));
-    if (me.admin) links.push(h("a", { href: "#/trash", "data-key": "trash/undefined" }, t("nav.trash")));
-    if (me.admin && state.meta.scheduled_jobs) links.push(h("a", { href: "#/jobs", "data-key": "jobs/undefined" }, t("nav.jobs")));
-    if (me.auth_enabled) links.push(h("a", { href: "#/account", "data-key": "account/undefined" }, t("nav.account")));
+    links.push(...systemPageLinks());
     links.push(reportLink());
     links.push(aboutLink());
     $nav.replaceChildren(...links);
@@ -9789,6 +9808,7 @@ async function render() {
       case "users": view = await usersView(); break;
       case "constants": view = await constantsView(); break;
       case "lockdate": view = await lockDateView(); break;
+      case "settings": view = settingsView(); break;
       case "ai": view = await aiSettingsView(); break;
       case "onec": view = await onecView(); break;
       case "outbox": view = await outboxView(); break;
@@ -9865,6 +9885,7 @@ function searchMenuEntries() {
     }
   }
   const sys = (cond, path, key) => { if (cond) out.push({ text: t(key), ident: path, hint: t("nav.system"), href: "#/" + path }); };
+  sys(settingsGroups().length > 0, "settings", "nav.settings");
   sys(me.query !== false, "query", "nav.query");
   sys((state.meta.constants || []).length > 0, "constants", "nav.constants");
   sys(!!me.admin, "users", "nav.users");
