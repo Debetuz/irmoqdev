@@ -1,0 +1,17 @@
+# Valyuta kurslari (B58): 1 birlik valyuta necha so'm (MB kursi). Hujjatda kurs kiritilmasa - hujjat sanasidagi
+# oxirgi kurs; oy oxiridagi qayta baholaş ham şu registrdan oladi.
+kind: information_register
+name: ExchangeRates
+synonyms: {ru: "Курсы валют", uz-Cyrl: "Валюта курслари", uz-Latn: "Valyuta kurslari", en: "Exchange rates"}
+periodic: true
+dimensions:
+  - name: currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    type: ref
+    ref: Catalog.Currencies
+fields:
+  - name: rate
+    synonyms: {ru: "Курс (сум за 1 единицу)", uz-Cyrl: "Курс (1 бирлик учун сўм)", uz-Latn: "Kurs (1 birlik uçun söm)", en: "Rate (UZS per unit)"}
+    type: decimal
+    precision: 18
+    scale: 6

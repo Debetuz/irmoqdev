@@ -1,0 +1,28 @@
+# Kurs farqlari (B58; BHMS 22, 11-band; hisoblar 9540 - daromad, 9620 - xarajat): oy oxiridagi qayta baholaş natijasi.
+kind: register
+name: FxDifferences
+synonyms: {ru: "Курсовые разницы", uz-Cyrl: "Курс фарқлари", uz-Latn: "Kurs farqlari", en: "Exchange differences"}
+type: turnover
+dimensions:
+  - name: currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    type: ref
+    ref: Catalog.Currencies
+  - name: source
+    synonyms: {ru: "Объект", uz-Cyrl: "Объект", uz-Latn: "Obyekt", en: "Source"}
+    type: enum
+    values: [cash, settlements]
+    value_synonyms:
+      cash: {ru: "Денежные средства", uz-Cyrl: "Пул маблағлари", uz-Latn: "Pul mablağlari", en: "Cash"}
+      settlements: {ru: "Расчёты с контрагентами", uz-Cyrl: "Контрагентлар билан ҳисоб-китоб", uz-Latn: "Kontragentlar bilan hisob-kitob", en: "Settlements"}
+resources:
+  - name: income
+    synonyms: {ru: "Положительная разница (9540)", uz-Cyrl: "Ижобий фарқ (9540)", uz-Latn: "Ijobiy farq (9540)", en: "Gain (9540)"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: expense
+    synonyms: {ru: "Отрицательная разница (9620)", uz-Cyrl: "Салбий фарқ (9620)", uz-Latn: "Salbiy farq (9620)", en: "Loss (9620)"}
+    type: decimal
+    precision: 18
+    scale: 2

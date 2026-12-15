@@ -1,0 +1,18 @@
+# Kurs farqlari (B58): davr bo'yicha valyuta va obyekt kesimida (9540 - ijobiy, 9620 - salbiy).
+kind: report
+name: FxDifferences
+synonyms: {ru: "Курсовые разницы", uz-Cyrl: "Курс фарқлари", uz-Latn: "Kurs farqlari", en: "Exchange differences"}
+query: |
+  SELECT f.currency AS currency, f.source AS source, SUM(f.income) AS income, SUM(f.expense) AS expense,
+         SUM(f.income) - SUM(f.expense) AS result
+  FROM Register.FxDifferences AS f
+  WHERE f.period >= &From AND f.period < &To
+  GROUP BY f.currency, f.source
+  ORDER BY currency
+  TOTALS SUM(income), SUM(expense), SUM(result) BY OVERALL
+column_synonyms:
+  currency: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+  source: {ru: "Объект", uz-Cyrl: "Объект", uz-Latn: "Obyekt", en: "Source"}
+  income: {ru: "Курсовые разницы, Положительные (9540)", uz-Cyrl: "Курс фарқлари, Ижобий (9540)", uz-Latn: "Kurs farqlari, Ijobiy (9540)", en: "Exchange differences, Gain (9540)"}
+  expense: {ru: "Курсовые разницы, Отрицательные (9620)", uz-Cyrl: "Курс фарқлари, Салбий (9620)", uz-Latn: "Kurs farqlari, Salbiy (9620)", en: "Exchange differences, Loss (9620)"}
+  result: {ru: "Итог", uz-Cyrl: "Натижа", uz-Latn: "Natija", en: "Net"}

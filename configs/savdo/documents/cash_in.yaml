@@ -20,6 +20,14 @@ header:
     type: decimal
     precision: 18
     scale: 2
+  # Kurs (B58): valyuta hisobida; bo'ş - hujjat sanasidagi kurs (Valyuta kurslari).
+  - name: rate
+    id: cashin-rate
+    synonyms: {ru: "Курс", uz-Cyrl: "Курс", uz-Latn: "Kurs", en: "Exchange rate"}
+    type: decimal
+    precision: 18
+    scale: 6
+    optional: true
   - name: comment
     synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
     type: string
@@ -36,7 +44,14 @@ numbering:
   prefix: "PK-"
   length: 6
   period: year
-post_registers: [Cash, CashFlow, Settlements]
+on_change:
+  # Valyuta hisobi tanlanganda kurs hujjat sanasidagi Valyuta kurslaridan (B58); so'm hisobi - kurs tozalanadi.
+  cash_account: |
+    d := header.date
+    if is_undefined(d) || d == "" { d = "9999-12-31T00:00:00Z" }
+    ci := import("currency").account(query, decimal, header.cash_account, "", d)
+    if !is_undefined(ci.err) || !ci.foreign { set_header({rate: ""}) } else { set_header({rate: ci.rate}) }
+post_registers: [Cash, CashFlow, Settlements, CurrencyCash, CurrencySettlements]
 based_on:
   - source: Sale
     script_inline: |
@@ -70,9 +85,20 @@ script_inline: |
   items := query.run("SELECT f.kind AS kind FROM Catalog.CashFlowItems AS f WHERE f.id = &Id", {Id: header.flow_item})
   if len(items) != 1 { reject("Modda topilmadi") }
   if items[0].kind == "expense" { reject("Pul kirimida xarajat moddasini tanlab bo'lmaydi") }
-  movements.Cash.add({movement_kind: "receipt", cash_account: header.cash_account, amount: amount})
+  // Valyuta hisobi (B58): summa hisob valyutasida, so'mdagi registrlarga kursda.
+  cur := import("currency")
+  ci := cur.account(query, decimal, header.cash_account, header.rate, period)
+  if !is_undefined(ci.err) { reject(ci.err) }
+  uzs := cur.uzs(ci, amount)
+  movements.Cash.add({movement_kind: "receipt", cash_account: header.cash_account, amount: uzs})
   movements.CashFlow.add({movement_kind: "receipt", cash_account: header.cash_account,
-      flow_item: header.flow_item, counterparty: header.counterparty, amount: amount})
+      flow_item: header.flow_item, counterparty: header.counterparty, amount: uzs})
+  if ci.foreign {
+      movements.CurrencyCash.add({movement_kind: "receipt", cash_account: header.cash_account, currency: ci.currency, amount_cur: amount, amount: uzs})
+  }
   if items[0].kind == "settlements" {
-      movements.Settlements.add({movement_kind: "expense", counterparty: header.counterparty, amount: amount})
+      movements.Settlements.add({movement_kind: "expense", counterparty: header.counterparty, amount: uzs})
+      if ci.foreign {
+          cur.settle(movements, balances, decimal, header.counterparty, ci.currency, "-", "payment", amount, uzs)
+      }
   }

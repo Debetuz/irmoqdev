@@ -10,6 +10,10 @@ groups:
   - name: balances
     synonyms: {ru: "Остатки и движение", uz-Cyrl: "Қолдиқ ва ҳаракат", uz-Latn: "Qoldiq va harakat", en: "Balances and flow"}
     items: [Register.Cash, Register.CashFlow, Report.CashFlowByItem]
+  # Valyuta hisobi (B58): "Валютный учёт" opsiyasi öçiq bo'lsa yaşirin.
+  - name: currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    items: [Document.CurrencyRevaluation, Register.CurrencyCash, Register.CurrencySettlements, Report.FxDifferences, InformationRegister.ExchangeRates]
   - name: setup
     synonyms: {ru: "Справочники", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
-    items: [Catalog.CashAccounts, Catalog.CashFlowItems]
+    items: [Catalog.CashAccounts, Catalog.CashFlowItems, Catalog.Currencies]

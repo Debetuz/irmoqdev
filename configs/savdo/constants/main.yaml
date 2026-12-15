@@ -52,3 +52,17 @@ constants:
     precision: 5
     scale: 2
     default: 4
+  # Valyuta hisobi (B58; BHMS 22): standart öçiq - so'mda işlaydigan korxonaga valyuta maydonlari körinmaydi.
+  - name: use_currency
+    synonyms: {ru: "Валютный учёт", uz-Cyrl: "Валюта ҳисоби", uz-Latn: "Valyuta hisobi", en: "Foreign currency"}
+    type: bool
+    default: false
+    feature:
+      group: {ru: "Деньги", uz-Cyrl: "Пул", uz-Latn: "Pul", en: "Money"}
+      help:
+        ru: "Валютные кассы и счета, продажи и закупки в валюте, курсы валют и ежемесячная переоценка (курсовые разницы 9540/9620). Если выключить, валютные поля и документы скрываются; данные сохраняются."
+        uz-Cyrl: "Валюта касса ва ҳисоблари, валютадаги сотув ва харид, валюта курслари ва ҳар ойлик қайта баҳолаш (курс фарқлари 9540/9620). Ўчирилса, валюта майдонлари ва ҳужжатлари яширилади; маълумот сақланади."
+        uz-Latn: "Valyuta kassalari, valyutadagi sotuv va xarid, kurslar, oylik qayta baholaş (9540/9620). Öçirilsa, valyuta maydon va hujjatlari yaşiriladi; maʼlumot saqlanadi."
+        en: "Currency cash accounts, sales and purchases in currency, rates and monthly revaluation (9540/9620). When off, currency fields and documents are hidden; data is kept."
+      hides: [Catalog.Currencies, InformationRegister.ExchangeRates, Document.CurrencyRevaluation, Register.CurrencyCash, Register.CurrencySettlements, Register.FxDifferences, Report.FxDifferences,
+        Catalog.CashAccounts.currency, Document.CashIn.rate, Document.CashOut.rate, Document.Sale.currency, Document.Sale.rate, Document.Purchase.currency, Document.Purchase.rate]

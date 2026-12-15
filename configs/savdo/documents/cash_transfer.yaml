@@ -25,6 +25,9 @@ script_inline: |
   amount := decimal(header.amount)
   if amount <= decimal("0") { reject("Summa musbat bo'lishi kerak") }
   if header.from_account == header.to_account { reject("Bir hisobning o'ziga o'tkazib bo'lmaydi") }
+  // Valyuta (B58): valyuta hisobiga/hisobidan o'tkazma hozirça yöq - pul kirimi va çiqimi hujjatlari bilan.
+  acc := query.run("SELECT a.currency AS c FROM Catalog.CashAccounts AS a WHERE a.id IN (&A, &B) AND a.currency IS NOT NULL", {A: header.from_account, B: header.to_account})
+  if len(acc) > 0 { reject("Valyuta hisobi bilan o'tkazma qo'llanmaydi: pul çiqimi va pul kirimi hujjatlarini işlating") }
   if operative {
       bal := balances.Cash.get({cash_account: header.from_account})
       if bal.amount < amount {

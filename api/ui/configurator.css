@@ -330,3 +330,17 @@ body {
 .cp-item .cp-custom { font-style: italic; }
 .cp-titles { margin: 2px 0 8px 46px; padding: 6px 8px; border-left: 2px solid var(--border, #555); }
 .cp-titles .ft-prop input { width: 100%; }
+
+/* SI yordamçi (B56) */
+.ai-modal { width: min(1000px, 94vw); max-height: 90vh; overflow: auto; padding: 16px 20px; box-sizing: border-box; }
+.ai-modal textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.ai-log { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; max-height: 30vh; overflow: auto; }
+.ai-msg { padding: 6px 10px; border-radius: 6px; white-space: pre-wrap; }
+.ai-user { background: rgba(80,120,220,.12); align-self: flex-end; max-width: 80%; }
+.ai-assistant { background: rgba(0,0,0,.05); }
+.ai-actions { display: flex; gap: 8px; margin: 8px 0; }
+.ai-diff { max-height: 50vh; overflow: auto; font-size: 12px; }
+.ai-diff .dl-add { background: rgba(40,160,70,.15); }
+.ai-diff .dl-del { background: rgba(200,50,50,.15); }
+.ai-diff .dl-skip { color: #888; }
+.ai-result details { margin: 6px 0; }

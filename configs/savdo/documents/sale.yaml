@@ -24,6 +24,20 @@ header:
     type: ref
     ref: Document.CustomerOrder
     optional: true
+  # Valyuta (B58): bo'ş - so'm. Narx va summalar hujjat valyutasida; kurs bo'ş bo'lsa - hujjat sanasidagi kurs.
+  - name: currency
+    id: sale-currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    type: ref
+    ref: Catalog.Currencies
+    optional: true
+  - name: rate
+    id: sale-rate
+    synonyms: {ru: "Курс", uz-Cyrl: "Курс", uz-Latn: "Kurs", en: "Exchange rate"}
+    type: decimal
+    precision: 18
+    scale: 6
+    optional: true
   - name: onec_id
     id: sale-onec-id
     synonyms: {ru: "Документ 1С (GUID)", uz-Cyrl: "1С ҳужжати (GUID)", uz-Latn: "1C hujjati (GUID)", en: "1C document (GUID)"}
@@ -88,6 +102,8 @@ form:
               items:
                 - {field: contract}
                 - {field: customer_order}
+                - {field: currency}
+                - {field: rate}
 print_forms:
   - name: Invoice
     title: Расходная накладная
@@ -112,12 +128,18 @@ numbering:
   prefix: "SOT-"
   length: 6
   period: year
-post_registers: [Stock, Batches, GrossProfit, Settlements, OrdersToShip, Reserves, Returnable, VatTurnover]
+post_registers: [Stock, Batches, GrossProfit, Settlements, OrdersToShip, Reserves, Returnable, VatTurnover, CurrencySettlements]
 # Tovar tanlanganda narx "Tovar narxlari"dan (joriy sana bo'yicha oxirgi), bo'lmasa —
 # oxirgi kirim narxi + standart ustama (konstanta). 1C: ПриИзменении.
 # Tovar tanlanganda narx (modules/pricing.tengo: "Tovar narxlari", bo'lmasa oxirgi kirim + ustama);
 # miqdor yoki narx o'zgarsa summa. 1C: ПриИзменении.
 on_change:
+  # Valyuta tanlanganda kurs hujjat sanasidagi Valyuta kurslaridan (B58); so'm yoki bo'ş - kurs tozalanadi.
+  currency: |
+    d := header.date
+    if is_undefined(d) || d == "" { d = "9999-12-31T00:00:00Z" }
+    ci := import("currency").info(query, decimal, header.currency, "", d)
+    if !is_undefined(ci.err) || !ci.foreign { set_header({rate: ""}) } else { set_header({rate: ci.rate}) }
   rows.item: |
     pricing := import("pricing")
     if row.item != "" {
@@ -187,6 +209,11 @@ script_inline: |
   zero := decimal("0")
   min := func(a, b) { if a < b { return a }; return b }
   has_order := !is_undefined(header.customer_order) && header.customer_order != ""
+  // Valyuta (B58): narx va summalar hujjat valyutasida; tuşum, QQS va qarz so'mda - hujjat kursida.
+  cur := import("currency")
+  ci := cur.info(query, decimal, header.currency, header.rate, period)
+  if !is_undefined(ci.err) { reject(ci.err) }
+  if ci.foreign && has_order { reject("Valyutadagi sotuvni buyurtmaga bog'lab bo'lmaydi: buyurtma so'mda yuritiladi") }
   if has_order {
       o := query.run("SELECT o.customer AS c, o.posted AS p FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
       if len(o) == 0 || !o[0].p { reject("Buyurtma o'tkazilmagan") }
@@ -230,6 +257,7 @@ script_inline: |
   regime := constants.tax_regime
   vat_payer := regime == "general_vat" || regime == "simplified_vat"
   total := zero
+  total_cur := zero
   for row in rows {
       qty := decimal(row.quantity)
       revenue := (qty * decimal(row.price)).round(2)
@@ -238,6 +266,9 @@ script_inline: |
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
       if vat < zero || vat > revenue { reject("QQS summasi noto'g'ri: " + string(vat)) }
       if !vat_payer && vat > zero { reject("Aylanmadan soliq rejimida QQS bo'lmaydi: qatorda QQS summasini o'chiring yoki soliq rejimini o'zgartiring") }
+      total_cur = total_cur + revenue
+      revenue = cur.uzs(ci, revenue)
+      vat = cur.uzs(ci, vat)
       net := revenue - vat
       got := fifo.take(lots[row.item], qty, zero)
       for part in got.parts {
@@ -269,3 +300,6 @@ script_inline: |
   }
   // 4) Xaridor bizga qarz bo'ladi (Settlements — receipt).
   movements.Settlements.add({movement_kind: "receipt", counterparty: header.customer, amount: total})
+  if ci.foreign {
+      cur.settle(movements, balances, decimal, header.customer, ci.currency, "+", "shipment", total_cur, total)
+  }

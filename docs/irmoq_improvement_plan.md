@@ -44,23 +44,27 @@ GitHub'ga yuklash.
 
 ## 3. Hali TUZATILISHI kerak (ochiq)
 
+Holat 2026-12-16 da kodga solişhtirib tekşirildi (IRMOQ 0.42.0, Savdo 1.5.0). 12 banddan 11 tasi yopilgan.
+
 Platforma (IRMOQ):
-- O1. Ro'yxatlarda `created_at` UTC sifatida "devor soati" bo'lib ko'rsatiladi (vaqt zonasi xatosi).
-- O2. Tanlov maydoni butun ma'lumotnomani brauzerga yuklaydi — katta bazada sekin (OneBase:
-  server-side reference picker).
-- O3. Taqiqlash sanasi (posting lock date) yo'q — yopilgan davr hujjatlarini o'zgartirib bo'ladi.
-- O4. Registr tuzilishi o'zgarsa eski baza faqat "yangidan boshlash" bilan; ma'lumot migratsiyasi yo'q.
-- O5. `optional` faqat string/ref; `default_constant` ma'lumotnoma formasida ishlamaydi;
-  `on_change` asosida kiritishda ishga tushmaydi; tabel qismi nomi `period`/`document_id`
-  global'ni bekitishi tekshirilmaydi; ПВР formulalari va mapping skriptlarida modullar yo'q.
-- O8. Hisobotda guruhlashni ish vaqtida o'zgartirish (OneBase runtime groups) — B4'da qilinmadi.
-- O7. `transfer` (SQLite->PG) `irmoq_settings`ni (taqiqlash sanasi) ko'chirmaydi.
-- O6. Jurnal sahifalashsiz (200 ta); diagramma yorlig'i miqdorni "30,000" ko'rsatadi.
+- [x] O1. `created_at` brauzer vaqt zonasida körsatiladi: `localTime()` (`api/ui/app.js`); hujjat sanasi - devor soati (`wall()`).
+- [x] O2. Tanlov maydoni serverda qidiradi: `refSearch` -> `GET /catalogs/{nom}?q=&limit=`, "Выбрать из списка" oynasi ham.
+- [x] O3. Taqiqlaş sanasi bor (0.5.0): `#/lockdate`, `irmoq_settings`.
+- [x] O4. Registr tuzilişi özgarsa: yangi ustun va jadval avtomatik qöşiladi; DROP va RETYPE - `allow_destructive` bilan
+  (SQLite'da jadval qayta quriladi); maʼlumotni özgartiriş - `app.yaml` `migrations:` (P9, 1C "обработчики обновления").
+- [ ] O5. Qolgan bitta qism: "asosida kiritiş" bilan toʻldirilgan formada `on_change` avtomatik işlamaydi (1C'da ham
+  ПриИзменении çaqirilmaydi - toʻldiriş skripti özi hisoblaydi). Qaror kerak: şunday qoldiriş yoki UI'da yuborişdan keyin
+  bir marta işga tuşiriş. Qolgan qismlari yopilgan: `optional` barça turlarda (bo'ş - NULL), `default_constant`
+  maʼlumotnoma formasida, tabel qismi nomi global'ni bekitsa yuklaşda xato, ПВР formulasi va mapping skriptida `import()`.
+- [x] O6. Jurnal sahifalanadi (`PAGE_SIZE`, har turdan k+1 sahifa); diagramma yorlig'i ru/uz formatida.
+- [x] O7. `transfer` (SQLite -> PostgreSQL) `irmoq_settings` va konfiguratsiya qatlamini ham köçiradi.
+- [x] O8. Hisobotda ish vaqtida guruhlaş: `_group`, `_totals`, `_pivot` (hisobot "Настройки").
+
 Savdo konfiguratsiyasi:
-- S1. Buyurtma "yopilgan" holati rezervni bo'shatmaydi.
-- S2. Qaytarishda "avval qaytarilgan" tekshiruvi qulfsiz.
-- S3. Inventarizatsiya qoldiqni o'tkazish paytidagi holat bo'yicha oladi (orqa sana).
-- S4. Orqa sana bilan FIFO qayta hisoblash (savdo rejasi 8-bosqich).
+- [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).
+- [x] S2. Qaytarişda qoldiq `Returnable` registridan, qulf va Smart Retry bilan (`balances.Returnable.get`).
+- [x] S3. Inventarizatsiya qoldiqni hujjat sanasidagi holat böyiça oladi.
+- [x] S4. Orqa sana bilan FIFO qayta hisobi: ketma-ketlikni tiklaş (`POST /api/v1/repost`, "Восстановление последовательности").
 
 ## 4. OneBase roadmap (docs/roadmap.json, sayt shundan quriladi) — IRMOQ'ga solishtirish
 
@@ -152,10 +156,10 @@ Savdo konfiguratsiyasi:
 - [x] B52. `[M: Opus, Fable]` Tengo uchun sintaks-yordamchi va avtoto'ldirish (OneBase "Синтакс-помощник DSL", `internal/dsl/langref` namunasi): yagona til ma'lumotnomasi (global'lar har kontekstda - o'tkazish, ishlov, asosida kiritish, on_change, HTTP servis, mapping; Decimal metodlari; Tengo builtin'lari), to'liqlik testi (kodda qo'shilgan har global tavsiflangan bo'lishi shart), Konfiguratorda Monaco avtoto'ldirish, hover va sxema obyektlari (`movements.<Registr>`, `catalogs.<Nom>`). Ibrohim so'rovi 2026-12-01.
 - [x] B53. `[L: Opus, Fable; Sonnet EMAS]` Veb-otladchik (OneBase "Веб-отладчик DSL"): Konfiguratorda to'xtash nuqtalari, qadamlab bajarish, o'zgaruvchilarni ko'rish, shartli to'xtash nuqtalari.
 - [x] B54. `[M: Opus, Fable]` Konfiguratsiya versiyalari tarixi (OneBase "История версий конфигурации"): Konfiguratorda har saqlashda surat, ikki versiyani solishtirish, qaytarish (rollback yangi versiya yaratadi).
-- [ ] B55. `[L: Opus, Fable; Sonnet EMAS]` Tashqi kontur (OneBase `extform`): mijozga xos bosma shakl, hisobot va ishlovni asosiy konfiguratsiyaga tegmasdan bazaga yuklash (admin), o'chirish, boshqa bazaga ko'chirish - yangilashda birlashtirish muammosisiz doработка.
-- [ ] B56. `[L: Opus, Fable; Sonnet EMAS]` Konfigurator ichida SI yordamchi (OneBase "ИИ-помощник в конфигураторе"): so'z bilan tavsifdan YAML/Tengo o'zgarishi, diff ko'rinishi, fayllarni tanlab qabul qilish, yozishdan oldin avtomatik tekshiruv (model va kalit sozlamasi bilan).
+- [x] B55. `[L: Opus, Fable; Sonnet EMAS]` Tashqi kontur (OneBase `extform`): mijozga xos bosma shakl, hisobot va ishlovni asosiy konfiguratsiyaga tegmasdan bazaga yuklash (admin), o'chirish, boshqa bazaga ko'chirish - yangilashda birlashtirish muammosisiz doработка. **Bajarildi 0.43.0 (2026-12-16):** `#/ext-files`, `api/extfiles.go`, document_extension `print_forms`.
+- [x] B56. `[L: Opus, Fable; Sonnet EMAS]` Konfigurator ichida SI yordamchi (OneBase "ИИ-помощник в конфигураторе"): so'z bilan tavsifdan YAML/Tengo o'zgarishi, diff ko'rinishi, fayllarni tanlab qabul qilish, yozishdan oldin avtomatik tekshiruv (model va kalit sozlamasi bilan). **Bajarildi 0.43.0 (2026-12-16):** `api/configurator_ai.go`, Konfiguratorda "ИИ-помощник" (farq, tanlab qabul qiliş).
 - [x] B57. `[L: Opus, Fable; Sonnet EMAS]` "Закрытие месяца" (Savdo Бошқарув қатлами, Ibrohim qarori 2026-12-01: 9xxx HAR OY yopiladi). `MonthClose` hujjati (o'tkazilsa - provodkalar + taqiqlash sanasi, Unpost - oy qayta ochiladi): a) ketma-ketlikni tekshirish/tiklash (FIFO tannarxi orqa sanali kirimga bog'liq) - buzilgan bo'lsa yopish rad etiladi; b) QQS hisobga olish Dt 6410 Kt 4410 (qoldiqlarning kichigi); c) 9020/9040/9120/9390/9430 -> 9910 (hisoblar rejasiga 9910, 8710 qo'shiladi), dekabrda 9910 -> 8710; d) oy oxiriga taqiqlash sanasi; e) yopilgan oylar jurnali. Tannarx hisoblash va valyuta qayta baholash bu bandga KIRMAYDI (FIFO onlayn, valyuta yo'q).
-- [ ] B58. `[L: Opus, Fable; Sonnet EMAS]` Ko'p valyuta (Savdo) - KELAJAK, alohida qaror bilan: hujjatda valyuta va kurs (`Catalog.Currencies` + `ExchangeRates` - platformadagi core andoza), registrlarda summa valyutada + so'mda; BHMS 22: operatsiya MB kursi bo'yicha (7-band), HAR OY monetar moddalar (valyutadagi kassa/bank, valyutada belgilangan debitor/kreditor qarzlar, olingan/berilgan bo'naklar EMAS) oy oxiri kursi bo'yicha qayta baholanadi (8-9-band), tovar (TMZ) qayta baholanmaydi (10-band); farq 9540/9620 ga (11-band, NSBU 21 417-band). B57 hujjatiga "kurs farqi" qadami shu band qurilganda qo'shiladi (valyuta e'lon qilinmagan bazada qadam yo'q - pay-as-you-go).
+- [x] B58. `[L: Opus, Fable; Sonnet EMAS]` Ko'p valyuta (Savdo) - KELAJAK, alohida qaror bilan: hujjatda valyuta va kurs (`Catalog.Currencies` + `ExchangeRates` - platformadagi core andoza), registrlarda summa valyutada + so'mda; BHMS 22: operatsiya MB kursi bo'yicha (7-band), HAR OY monetar moddalar (valyutadagi kassa/bank, valyutada belgilangan debitor/kreditor qarzlar, olingan/berilgan bo'naklar EMAS) oy oxiri kursi bo'yicha qayta baholanadi (8-9-band), tovar (TMZ) qayta baholanmaydi (10-band); farq 9540/9620 ga (11-band, NSBU 21 417-band). B57 hujjatiga "kurs farqi" qadami shu band qurilganda qo'shiladi (valyuta e'lon qilinmagan bazada qadam yo'q - pay-as-you-go). **Bajarildi Savdo 1.6.0 (2026-12-16):** `modules/currency.tengo`, CurrencyCash/CurrencySettlements (qarz va bönak alohida), CurrencyRevaluation, FxDifferences; `use_currency` opsiyasi. Yöq: valyuta hisobi bilan ötkazma, valyutadagi sotuvni qaytariş, valyutadagi buyurtma.
 - [x] B59. `[M: Opus, Fable]` Idempotentlik kaliti (EIP Idempotent Receiver, DDIA; tahlil `docs/irmoq_kitob_patternlari_tahlil_2026-12-01_1710.html`, 1-taklif): `Idempotency-Key` sarlavhasi `POST /documents/{name}`, `POST /catalogs/{name}` va `/hs/*` uchun; kalit va javob asosiy yozuv bilan BITTA tranzaksiyada `irmoq_idempotency` ga; takror - yozilmasdan avvalgi javob, boshqa tana - 422; sarlavhasiz so'rov o'zgarmaydi.
 - [x] B60. `[M: Opus, Fable]` Unpost izi (Analysis Patterns Reversal vazifasi, 2026-09-05 DELETE qarori o'zgarmaydi; 2-taklif): o'chirilayotgan harakat/provodka/yozuvlar nusxasi shu tranzaksiyada `sys_audit_log` ga (kim, qachon, hujjat); admin uchun ko'rinish.
 - [x] B61. `[M: Opus, Fable]` Maydon formati `pattern:` (Fridl; 7-taklif): string maydonda ixtiyoriy `pattern` (anchorli, RE2) va `pattern_message` (4 tilda); yozishda tekshiriladi (API, import, ishlov), eski qiymatlar o'qiladi; Savdo: STIR.
@@ -195,6 +199,16 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - [x] B84. `[M, ustuvorlik 2]` SI chatdan hujjat qoralamasi yaratish va bo'limlarga o'tish (foydalanuvchi tasdig'i bilan; B33 keyingi qadami). (OneBase: Действия из ИИ-чата: создание документов и переходы) **Bajarilgan (0.29, 2026-12-08; belgi 2026-12-12 da tuzatildi):** `create_draft` asbobi - qoralama amal sifatida saqlanadi, foydalanuvçi "Tasdiqlaş" bilan yozadi (`api/ai_actions.go`, AGENTS.md 49); javobdagi `#/document/...` havolalari - bölimlarga ötiş (`api/ai.go`).
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
+
+## 6. Holat 2026-12-16 (IRMOQ 0.42.0)
+
+- Reja böyiça 86 banddan 82 tasi bajarilgan (B55, B56, B58 - 0.43.0 / Savdo 1.6.0). Oçiq 4 tasi: B41 va B46 (litsenziya),
+  B45 (bulut varianti, keyinga), B49 (NSFO, keyinga).
+- 3-bölimdagi O va S bandlaridan faqat O5 ning bitta qismi qoldi (yuqoriga qarang).
+- 2026-12-16: platformaning ikki parallel shoxi birlaştirildi (GitHub 0.40.0-0.41.0 va lokal 0.40.0-0.40.4) va 0.42.0
+  çiqdi: `TOTALS ... BY ustun HIERARCHY`, aylanma-saldo vedomosti 1C kabi (guruh jami, ikki qavatli sarlavha), davr filtri
+  bitta qatorda, menyu guruh sarlavhalari ajralib turadi.
+- Ildizdagi `ROADMAP.md` 2026-10-02 holatida qolgan; joriy holat - şu fayl va `CHANGELOG.md`.
 
 ## Jurnal
 

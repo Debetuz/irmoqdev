@@ -33,28 +33,35 @@ type DocumentExtensionDef struct {
 	PostLedgers       []string
 	PostInfoRegisters []string
 	TengoScript       string
+	// PrintForms - hujjatga qo'shiladigan bosma shakllar (2026-12-16, B55 taşqi kontur): asos hujjat fayli
+	// o'zgarmaydi. Nomi hujjatning öz bosma shakllari bilan to'qnashmasligi kerak.
+	rawPrintForms []rawPrintForm
 }
 
 type rawDocumentExtension struct {
-	Kind              string   `yaml:"kind"`
-	Name              string   `yaml:"name"`
-	Extends           string   `yaml:"extends"`
-	PostRegisters     []string `yaml:"post_registers"`
-	PostLedgers       []string `yaml:"post_ledgers"`
-	PostInfoRegisters []string `yaml:"post_info_registers"`
-	ScriptInline      string   `yaml:"script_inline"`
+	Kind              string         `yaml:"kind"`
+	Name              string         `yaml:"name"`
+	Extends           string         `yaml:"extends"`
+	PostRegisters     []string       `yaml:"post_registers"`
+	PostLedgers       []string       `yaml:"post_ledgers"`
+	PostInfoRegisters []string       `yaml:"post_info_registers"`
+	ScriptInline      string         `yaml:"script_inline"`
+	PrintForms        []rawPrintForm `yaml:"print_forms"`
 }
 
 func parseDocumentExtension(el errorList, r rawDocumentExtension) *DocumentExtensionDef {
 	if !checkObjectName(el, "name", "DocumentExtension", r.Name) {
 		return nil
 	}
-	x := &DocumentExtensionDef{Name: r.Name, Extends: r.Extends, TengoScript: r.ScriptInline}
+	x := &DocumentExtensionDef{Name: r.Name, Extends: r.Extends, TengoScript: r.ScriptInline, rawPrintForms: r.PrintForms}
 	if strings.TrimSpace(r.Extends) == "" {
 		el.addf("extends", "DocumentExtension.%s: extends (kengaytiriladigan hujjat) berilmagan", r.Name)
 	}
-	if strings.TrimSpace(r.ScriptInline) == "" {
-		el.addf("script_inline", "DocumentExtension.%s: script_inline bo'sh", r.Name)
+	if strings.TrimSpace(r.ScriptInline) == "" && len(r.PrintForms) == 0 {
+		el.addf("script_inline", "DocumentExtension.%s: script_inline bo'sh (yoki print_forms bering)", r.Name)
+	}
+	if strings.TrimSpace(r.ScriptInline) == "" && len(r.PostRegisters)+len(r.PostLedgers)+len(r.PostInfoRegisters) > 0 {
+		el.addf("script_inline", "DocumentExtension.%s: post_* ro'yxati bor, lekin script_inline bo'sh", r.Name)
 	}
 	x.PostRegisters = dedupStrings(el, "post_registers", "DocumentExtension."+r.Name, r.PostRegisters)
 	x.PostLedgers = dedupStrings(el, "post_ledgers", "DocumentExtension."+r.Name, r.PostLedgers)
@@ -92,6 +99,23 @@ func applyDocumentExtensions(el errorList, reg *SchemaRegistry, exts map[string]
 		d.PostRegisters = merge(d.PostRegisters, x.PostRegisters)
 		d.PostLedgers = merge(d.PostLedgers, x.PostLedgers)
 		d.PostInfoRegisters = merge(d.PostInfoRegisters, x.PostInfoRegisters)
-		d.Extensions = append(d.Extensions, x)
+		if strings.TrimSpace(x.TengoScript) != "" {
+			d.Extensions = append(d.Extensions, x)
+		}
+		if len(x.rawPrintForms) > 0 {
+			xel := el.withFile(fileOf[n])
+			pfs := parsePrintForms(xel, d.Name, x.rawPrintForms, d.HeaderFields, d.TabularSections, d.Numbering != nil)
+			for _, pf := range pfs {
+				dup := false
+				for _, old := range d.PrintForms {
+					dup = dup || strings.EqualFold(old.Name, pf.Name)
+				}
+				if dup {
+					xel.addf("print_forms", "DocumentExtension.%s: Document.%s da %q bosma shakli allaqachon bor", x.Name, d.Name, pf.Name)
+					continue
+				}
+				d.PrintForms = append(d.PrintForms, pf)
+			}
+		}
 	}
 }

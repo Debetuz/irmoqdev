@@ -1,0 +1,94 @@
+// Valyuta hisobi yordamçilari (B58, Savdo 1.6.0; BHMS 22). Asosiy valyuta - so'm: valyuta bo'ş yoki kodi UZS bo'lsa
+// hujjat so'mda va bu modul hech narsa qilmaydi. Modul global'larni ko'rmaydi - query, decimal, movements, balances
+// argument bilan beriladi.
+//
+// Kurs: hujjatda kiritilgan bo'lsa - şu (1 birlik necha so'm), aks holda hujjat sanasidagi ExchangeRates kursi.
+// So'mdagi summa = valyuta summasi x kurs (2 xonaga yaxlitlanadi).
+
+// info - valyuta (Catalog.Currencies id) va hujjat kursi bo'yicha: {foreign, currency, rate} yoki {err}.
+info := func(query, decimal, currency, rate_text, at) {
+	if is_undefined(currency) || currency == "" {
+		return {foreign: false}
+	}
+	c := query.run("SELECT c.code AS code FROM Catalog.Currencies AS c WHERE c.id = &Id", {Id: currency})
+	if len(c) == 0 {
+		return {err: "Valyuta topilmadi"}
+	}
+	if c[0].code == "UZS" {
+		return {foreign: false}
+	}
+	if !is_undefined(rate_text) && rate_text != "" {
+		r := decimal(rate_text)
+		if r <= decimal("0") {
+			return {err: "Kurs musbat bo'lişi kerak"}
+		}
+		return {foreign: true, currency: currency, code: c[0].code, rate: r}
+	}
+	rows := query.run("SELECT r.rate AS rate FROM InfoRegister.ExchangeRates.SliceLast(&D, currency = &C) AS r", {D: at, C: currency})
+	if len(rows) == 0 {
+		return {err: c[0].code + " kursi " + string(at) + " sanasiga kiritilmagan (Valyuta kurslari)"}
+	}
+	return {foreign: true, currency: currency, code: c[0].code, rate: rows[0].rate}
+}
+
+// account - kassa/bank hisobining valyutasi bo'yicha info.
+account := func(query, decimal, cash_account, rate_text, at) {
+	a := query.run("SELECT a.currency AS currency FROM Catalog.CashAccounts AS a WHERE a.id = &Id", {Id: cash_account})
+	if len(a) == 0 || is_undefined(a[0].currency) {
+		return {foreign: false}
+	}
+	return info(query, decimal, a[0].currency, rate_text, at)
+}
+
+// uzs - valyuta summasining so'mdagi qiymati.
+uzs := func(ci, amount) {
+	if !ci.foreign {
+		return amount
+	}
+	return (amount * ci.rate).round(2)
+}
+
+// settle - kontragent bilan valyutadagi hisob-kitob harakati (CurrencySettlements).
+// sign: "+" - kontragent bizga qarz bo'ladi (sotuv, bizning tölovimiz), "-" - aksi (kirim, uning tölovi).
+// flow: "shipment" (sotuv/kirim) avval qarşi tomondagi bo'nakni yopadi, qolgani qarz;
+//       "payment" (tölov) avval qarşi tomondagi qarzni yopadi, qolgani bo'nak.
+// So'mdagi summa hujjat kursida taqsimlanadi (yopilgan qism ulushiga mos).
+settle := func(movements, balances, decimal, cp, currency, sign, flow, amount_cur, amount_uzs) {
+	zero := decimal("0")
+	if amount_cur <= zero {
+		return
+	}
+	opposite := "debt"
+	own := "advance"
+	if flow == "shipment" {
+		opposite = "advance"
+		own = "debt"
+	}
+	mk := "receipt"
+	if sign == "-" {
+		mk = "expense"
+	}
+	b := balances.CurrencySettlements.get({counterparty: cp, currency: currency, kind: opposite})
+	bal := b.amount_cur
+	off := zero
+	if (sign == "+" && bal < zero) || (sign == "-" && bal > zero) {
+		off = bal
+		if off < zero {
+			off = off.neg()
+		}
+		if off > amount_cur {
+			off = amount_cur
+		}
+	}
+	off_uzs := zero
+	if off > zero {
+		off_uzs = (amount_uzs * off / amount_cur).round(2)
+		movements.CurrencySettlements.add({movement_kind: mk, counterparty: cp, currency: currency, kind: opposite, amount_cur: off, amount: off_uzs})
+	}
+	rest := amount_cur - off
+	if rest > zero {
+		movements.CurrencySettlements.add({movement_kind: mk, counterparty: cp, currency: currency, kind: own, amount_cur: rest, amount: amount_uzs - off_uzs})
+	}
+}
+
+export {info: info, account: account, uzs: uzs, settle: settle}

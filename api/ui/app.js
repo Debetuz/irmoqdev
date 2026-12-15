@@ -8912,6 +8912,7 @@ function settingsColumns() {
     me.admin ? sysLink("trash", "nav.trash") : null,
     me.admin && m.scheduled_jobs ? sysLink("jobs", "nav.jobs") : null,
     me.admin && m.configurator ? h("a", { href: "/configurator", target: "_blank" }, t("nav.configurator")) : null,
+    me.admin && m.configurator ? sysLink("ext-files", "nav.ext_files") : null,
   ]);
   col("integrations", t("settings.col_integrations"), [
     me.admin && (m.onec_sources || []).length ? sysLink("onec", "nav.onec") : null,
@@ -9045,6 +9046,54 @@ async function featuresView() {
   draw();
   return h("div", null, pageHead(t("settings.features"), t("nav.settings")), slot,
     h("div", { class: "settings-toolbar" }, search), h("div", { class: "features-layout" }, left, right));
+}
+
+// reloadMeta - sxema özgargach (taşqi fayl, opsiya) metadata va menyu qayta olinadi.
+async function reloadMeta() {
+  state.meta = await api("GET", "/api/v1/metadata");
+  buildNav();
+  markActiveNav();
+}
+
+// extFilesView - taşqi kontur (B55, 2026-12-16): mijozga xos hisobot, işlov va bosma şakl fayllari (external/).
+// Fayl tanlanadi (.yaml) yoki matn qöyiladi; server sxemani tekşiradi va darhol qöllaydi.
+async function extFilesView() {
+  const slot = h("div");
+  const list = h("div");
+  const kindLabel = (x) => (x.kind === "document_extension" ? t("ext.kind_print", { doc: x.extends || "" }) : t("ext.kind_" + x.kind));
+  const draw = async () => {
+    const rows = await api("GET", "/api/v1/ext-files");
+    list.replaceChildren(rows.length ? table([
+      { label: t("ext.col_file"), value: (x) => x.file },
+      { label: t("ext.col_kind"), value: (x) => kindLabel(x) },
+      { label: t("ext.col_state"), value: (x) => (x.enabled ? t("ext.enabled") : t("ext.disabled")) },
+      { label: "", value: (x) => h("span", { class: "inline" },
+        h("button", { type: "button", class: "btn small", onclick: () => act(slot, [], async () => {
+          await api("POST", `/api/v1/ext-files/${enc(x.file)}/enabled`, { enabled: !x.enabled });
+          await reloadMeta(); await draw();
+        }) }, x.enabled ? t("ext.disable") : t("ext.enable")),
+        h("a", { class: "btn small", href: `/api/v1/ext-files/${enc(x.file)}`, onclick: (e) => { e.preventDefault(); downloadAuthed(`/api/v1/ext-files/${enc(x.file)}`).catch((err) => toast(err.message, "err")); } }, t("ext.download")),
+        h("button", { type: "button", class: "btn small danger", onclick: () => {
+          if (!window.confirm(t("ext.delete_confirm", { file: x.file }))) return;
+          act(slot, [], async () => { await api("DELETE", `/api/v1/ext-files/${enc(x.file)}`); await reloadMeta(); await draw(); });
+        } }, t("common.delete"))) },
+    ], rows) : h("p", { class: "muted" }, t("ext.none")));
+  };
+  const fileInp = h("input", { type: "file", accept: ".yaml,.yml" });
+  const text = h("textarea", { rows: 10, class: "mono", placeholder: "kind: report\nname: ...\nquery: |\n  SELECT ..." });
+  fileInp.addEventListener("change", async () => { const f = fileInp.files[0]; if (f) text.value = await f.text(); });
+  const upload = h("button", { type: "button", class: "btn primary", onclick: () => act(slot, [upload], async () => {
+    if (!text.value.trim()) return;
+    const res = await api("POST", "/api/v1/ext-files", { content: text.value });
+    toast(t("ext.saved", { file: res.file }));
+    text.value = ""; fileInp.value = "";
+    await reloadMeta(); await draw();
+  }) }, t("ext.upload"));
+  await draw();
+  return h("div", null, pageHead(t("nav.ext_files"), t("nav.settings")),
+    h("p", { class: "muted" }, t("ext.hint")), slot,
+    h("section", { class: "card" }, list),
+    h("section", { class: "card" }, h("h2", null, t("ext.add")), h("div", { class: "form-actions" }, fileInp), text, h("div", { class: "form-actions" }, upload)));
 }
 
 // allCatalogsView - "Все справочники": foydalanuvchi ko'ra oladigan barcha ma'lumotnomalar, alifbo tartibida.
@@ -10031,6 +10080,7 @@ async function render() {
       case "account": view = accountView(); break;
       case "settings": view = settingsView(); break;
       case "allcatalogs": view = allCatalogsView(); break;
+      case "ext-files": view = await extFilesView(); break;
       case "features": view = await featuresView(); break;
       case "print": view = await printView(name, id, extra); break;
       case "pos": view = await posView(name); break;

@@ -235,9 +235,17 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/constants", s.withAuth(s.handleConstantsPut))
 	mux.HandleFunc("GET /api/v1/query/schema", s.withAuth(s.handleQuerySchema))
 	mux.HandleFunc("POST /api/v1/configurator/reload", s.withAuth(s.handleConfiguratorReload))
-	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack)) // B48d
-	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))        // B52: Tengo ma'lumotnomasi
-	mux.HandleFunc("GET /api/v1/configurator/layer", s.withAuth(s.handleLayerList))        // B64d: bazadagi qatlam va ziddiyatlar
+	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack))        // B48d
+	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))               // B52: Tengo ma'lumotnomasi
+	mux.HandleFunc("POST /api/v1/configurator/ai", s.withAuth(s.handleConfiguratorAI))            // B56
+	mux.HandleFunc("POST /api/v1/configurator/ai/apply", s.withAuth(s.handleConfiguratorAIApply)) // B56
+	// B55 taşqi kontur (faqat admin - authz ro'yxatida yöq marşrut).
+	mux.HandleFunc("GET /api/v1/ext-files", s.withAuth(s.handleExtFileList))
+	mux.HandleFunc("POST /api/v1/ext-files", s.withAuth(s.handleExtFilePut))
+	mux.HandleFunc("GET /api/v1/ext-files/{file}", s.withAuth(s.handleExtFileGet))
+	mux.HandleFunc("DELETE /api/v1/ext-files/{file}", s.withAuth(s.handleExtFileDelete))
+	mux.HandleFunc("POST /api/v1/ext-files/{file}/enabled", s.withAuth(s.handleExtFileEnable))
+	mux.HandleFunc("GET /api/v1/configurator/layer", s.withAuth(s.handleLayerList)) // B64d: bazadagi qatlam va ziddiyatlar
 	mux.HandleFunc("GET /api/v1/configurator/layer/diff", s.withAuth(s.handleLayerDiff))
 	mux.HandleFunc("POST /api/v1/configurator/layer/resolve", s.withAuth(s.handleLayerResolve))
 	mux.HandleFunc("GET /api/v1/configurator/layer/export", s.withAuth(s.handleLayerExport)) // B64e

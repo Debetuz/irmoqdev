@@ -1,0 +1,83 @@
+// Valyuta hisobi (B58; BHMS 22): valyutadagi kirim, bo'nak, sotuv bo'nakni yopadi, tölov qarzni yopadi, oy oxirida
+// qayta baholaş (faqat pul va qarz; bo'nak - yöq). Raqamlar qo'lda hisoblangan (izohlarda).
+// Ishga tushirish: irmoq test -schema configs/savdo -run currency
+unit := catalogs.Units.create({title: "dona"})
+item := catalogs.Items.create({title: "Server", sku: "S-1", unit: unit})
+wh := catalogs.Warehouses.create({title: "Ombor"})
+supplier := catalogs.Counterparties.create({title: "Foreign Supplier LLC"})
+customer := catalogs.Counterparties.create({title: "Mijoz 1"})
+customer2 := catalogs.Counterparties.create({title: "Mijoz 2"})
+usd := catalogs.Currencies.create({code: "USD", title: "Dollar"})
+uzs := catalogs.Currencies.create({code: "UZS", title: "So'm"})
+bank := catalogs.CashAccounts.create({title: "USD hisob", kind: "bank", currency: usd})
+flow := catalogs.CashFlowItems.create({title: "Hisob-kitob", kind: "settlements"})
+assert.ok(info_registers.ExchangeRates.write({period: "2026-03-01T00:00:00Z", currency: usd, rate: "12000"}), "kurs 1-mart")
+assert.ok(info_registers.ExchangeRates.write({period: "2026-03-31T00:00:00Z", currency: usd, rate: "12500"}), "kurs 31-mart")
+
+// Kirim 10 x 100 USD = 1000 USD x 12000 = 12 000 000 so'm.
+p := documents.Purchase.create({supplier: supplier, warehouse: wh, currency: usd}, {rows: [{item: item, quantity: "10", price: "100", amount: "1000"}]})
+assert.ok(documents.Purchase.post(p, "2026-03-02T09:00:00Z"), "valyutadagi kirim")
+assert.equal(registers.Batches.balance({item: item, warehouse: wh}).amount, "12000000", "tannarx so'mda")
+assert.equal(registers.Settlements.balance({counterparty: supplier}).amount, "-12000000", "ta'minotçiga qarz so'mda")
+d := registers.CurrencySettlements.balance({counterparty: supplier, currency: usd, kind: "debt"})
+assert.equal(d.amount_cur, "-1000", "ta'minotçiga qarz valyutada")
+
+// Xaridordan oldindan 500 USD (bo'nak) - qarz yöq, şuning uçun bo'nak.
+ci := documents.CashIn.create({cash_account: bank, counterparty: customer, flow_item: flow, amount: "500"})
+assert.ok(documents.CashIn.post(ci, "2026-03-03T10:00:00Z"), "bo'nak olindi")
+assert.equal(registers.CurrencyCash.balance({cash_account: bank, currency: usd}).amount_cur, "500", "hisobda 500 USD")
+assert.equal(registers.CurrencySettlements.balance({counterparty: customer, currency: usd, kind: "advance"}).amount_cur, "-500", "olingan bo'nak")
+
+// Sotuv 4 x 300 = 1200 USD x 12000 = 14 400 000: avval bo'nak (500) yopiladi, qolgani 700 USD - qarz (8 400 000).
+s := documents.Sale.create({customer: customer, warehouse: wh, currency: usd}, {rows: [{item: item, quantity: "4", price: "300", amount: "1200"}]})
+assert.ok(documents.Sale.post(s, "2026-03-05T10:00:00Z"), "valyutadagi sotuv")
+g := query("SELECT SUM(g.revenue) AS revenue, SUM(g.cost) AS cost FROM Register.GrossProfit AS g")
+assert.equal(g[0].revenue, "14400000", "tuşum so'mda")
+assert.equal(g[0].cost, "4800000", "FIFO tannarx so'mda (4 x 1 200 000)")
+assert.equal(registers.CurrencySettlements.balance({counterparty: customer, currency: usd, kind: "advance"}).amount_cur, "0", "bo'nak yopildi")
+xd := registers.CurrencySettlements.balance({counterparty: customer, currency: usd, kind: "debt"})
+assert.equal(xd.amount_cur, "700", "xaridor qarzi valyutada")
+assert.equal(xd.amount, "8400000", "xaridor qarzi so'mda")
+
+// Ta'minotçiga 300 USD - qarzi 700 USD qoladi; hisobda 200 USD (2 400 000).
+co := documents.CashOut.create({cash_account: bank, counterparty: supplier, flow_item: flow, amount: "300"})
+assert.ok(documents.CashOut.post(co, "2026-03-10T10:00:00Z"), "ta'minotçiga tölov")
+assert.equal(registers.CurrencySettlements.balance({counterparty: supplier, currency: usd, kind: "debt"}).amount_cur, "-700", "ta'minotçi qarzi")
+assert.equal(registers.CurrencyCash.balance({cash_account: bank, currency: usd}).amount, "2400000", "hisob so'mda")
+
+// Ikkinçi xaridor: bo'nak 100 USD (12000) va sotuv 100 USD qölda kurs 12200 bilan - bo'nak valyutada yopiladi,
+// so'mda 20 000 qoldiq qoladi (qayta baholaşda kurs farqiga yopiladi).
+ci2 := documents.CashIn.create({cash_account: bank, counterparty: customer2, flow_item: flow, amount: "100"})
+assert.ok(documents.CashIn.post(ci2, "2026-03-03T11:00:00Z"), "2-bo'nak")
+s2 := documents.Sale.create({customer: customer2, warehouse: wh, currency: usd, rate: "12200"}, {rows: [{item: item, quantity: "1", price: "100", amount: "100"}]})
+assert.ok(documents.Sale.post(s2, "2026-03-06T10:00:00Z"), "qölda kurs bilan sotuv")
+a2 := registers.CurrencySettlements.balance({counterparty: customer2, currency: usd, kind: "advance"})
+assert.equal(a2.amount_cur, "0", "2-bo'nak valyutada yopildi")
+assert.equal(a2.amount, "20000", "so'mdagi qoldiq")
+
+// Oy oxiri, 12500: pul 300 USD (500 - 300 + 100) x 12500 = 3 750 000 (+150 000), xaridor qarzi 700 -> 8 750 000 (+350 000),
+// ta'minotçi qarzi -700 -> -8 750 000 (-350 000), 2-bo'nak qoldig'i -20 000. Bo'naklar kursda qayta baholanmaydi.
+rv := documents.CurrencyRevaluation.create({}, {})
+assert.ok(documents.CurrencyRevaluation.post(rv, "2026-03-31T23:00:00Z"), "qayta baholaş")
+fx := query("SELECT SUM(f.income) AS income, SUM(f.expense) AS expense FROM Register.FxDifferences AS f")
+assert.equal(fx[0].income, "500000", "ijobiy kurs farqi (9540)")
+assert.equal(fx[0].expense, "370000", "salbiy kurs farqi (9620)")
+assert.equal(registers.Cash.balance({cash_account: bank}).amount, "3750000", "valyuta hisobi so'mda")
+assert.equal(registers.Settlements.balance({counterparty: customer}).amount, "8750000", "xaridor qarzi so'mda")
+assert.equal(registers.Settlements.balance({counterparty: supplier}).amount, "-8750000", "ta'minotçi qarzi so'mda")
+assert.equal(registers.Settlements.balance({counterparty: customer2}).amount, "0", "2-xaridor hisob-kitobi yopildi")
+
+// Takroriy qayta baholaş - özgariş yöq.
+rv2 := documents.CurrencyRevaluation.create({}, {})
+assert.fails(documents.CurrencyRevaluation.post(rv2, "2026-03-31T23:30:00Z"), "narsa yöq", "takroriy qayta baholaş rad etiladi")
+
+// Kurs yöq sana - aniq xato; UZS - so'm hujjati.
+p0 := documents.Purchase.create({supplier: supplier, warehouse: wh, currency: usd}, {rows: [{item: item, quantity: "1", price: "1", amount: "1"}]})
+assert.fails(documents.Purchase.post(p0, "2026-02-01T09:00:00Z"), "kursi", "kurs kiritilmagan sana")
+pu := documents.Purchase.create({supplier: supplier, warehouse: wh, currency: uzs}, {rows: [{item: item, quantity: "1", price: "500", amount: "500"}]})
+assert.ok(documents.Purchase.post(pu, "2026-03-20T09:00:00Z"), "UZS - oddiy so'm hujjati")
+assert.equal(registers.CurrencySettlements.balance({counterparty: supplier, currency: uzs, kind: "debt"}).amount_cur, "0", "UZS valyuta registriga yozilmaydi")
+
+// Valyutadagi sotuvni qaytariş hozirça rad etiladi.
+ret := documents.CustomerReturn.create({customer: customer, warehouse: wh, sale: s}, {rows: [{item: item, quantity: "1", price: "300"}]})
+assert.fails(documents.CustomerReturn.post(ret, "2026-03-25T09:00:00Z"), "Valyutadagi", "valyutadagi sotuvni qaytariş")

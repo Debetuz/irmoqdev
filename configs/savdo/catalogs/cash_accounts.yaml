@@ -13,3 +13,10 @@ attributes:
     value_synonyms:
       cash: {ru: "Касса", uz-Cyrl: "Касса", uz-Latn: "Kassa", en: "Cash"}
       bank: {ru: "Банковский счёт", uz-Cyrl: "Банк ҳисоби", uz-Latn: "Bank hisobi", en: "Bank account"}
+  # Valyuta (B58): bo'ş - so'm. Valyuta hisobidagi kirim/çiqim summasi şu valyutada.
+  - name: currency
+    id: cashacc-currency
+    synonyms: {ru: "Валюта счёта", uz-Cyrl: "Ҳисоб валютаси", uz-Latn: "Hisob valyutasi", en: "Account currency"}
+    type: ref
+    ref: Catalog.Currencies
+    optional: true

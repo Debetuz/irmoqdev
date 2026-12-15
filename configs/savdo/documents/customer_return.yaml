@@ -83,6 +83,9 @@ script_inline: |
   // Xaridordan qaytarish: tovar sotuvdagi tannarxi bilan omborga qaytadi (yangi partiya,
   // sana = o'tkazish sanasi), tushum va tannarx kamayadi, xaridor qarzi kamayadi.
   zero := decimal("0")
+  // Valyuta (B58): valyutadagi sotuvni qaytariş hozirça qo'llanmaydi.
+  fx := query.run("SELECT s.currency AS c FROM Document.Sale AS s WHERE s.id = &Id AND s.currency IS NOT NULL AND s.currency.code <> 'UZS'", {Id: header.sale})
+  if len(fx) > 0 { reject("Valyutadagi sotuvni qaytariş hozirça qo'llanmaydi") }
   total := zero
   used_q := {}
   used_c := {}

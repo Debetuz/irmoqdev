@@ -1,0 +1,36 @@
+# Valyutadagi hisob-kitob (B58): kontragent va valyuta bo'yicha, ALOHIDA qarz (debt) va bo'nak (advance).
+# Ishora Settlements bilan bir xil: musbat - kontragent bizga qarz, manfiy - biz qarz. Sotuv/kirim avval qarşi
+# tomondagi bo'nakni yopadi, qolgani - qarz; tölov avval qarzni yopadi, qolgani - bo'nak (modules/currency.tengo).
+# Oy oxirida faqat qarz qayta baholanadi; olingan/berilgan bo'naklar - nomonetar, qayta baholanmaydi (BHMS 22, 9-band).
+kind: register
+name: CurrencySettlements
+synonyms: {ru: "Взаиморасчёты в валюте", uz-Cyrl: "Валютадаги ҳисоб-китоблар", uz-Latn: "Valyutadagi hisob-kitoblar", en: "Foreign currency settlements"}
+type: balance
+dimensions:
+  - name: counterparty
+    synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+    type: ref
+    ref: Catalog.Counterparties
+  - name: currency
+    synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
+    type: ref
+    ref: Catalog.Currencies
+  - name: kind
+    synonyms: {ru: "Вид задолженности", uz-Cyrl: "Қарз тури", uz-Latn: "Qarz turi", en: "Kind"}
+    type: enum
+    values: [debt, advance]
+    value_synonyms:
+      debt: {ru: "Долг", uz-Cyrl: "Қарз", uz-Latn: "Qarz", en: "Debt"}
+      advance: {ru: "Аванс", uz-Cyrl: "Бўнак", uz-Latn: "Bönak", en: "Advance"}
+lock_order: [counterparty, currency, kind]
+resources:
+  - name: amount_cur
+    synonyms: {ru: "Сумма в валюте", uz-Cyrl: "Валютадаги сумма", uz-Latn: "Valyutadagi summa", en: "Amount in currency"}
+    type: decimal
+    precision: 18
+    scale: 2
+  - name: amount
+    synonyms: {ru: "Сумма, сум", uz-Cyrl: "Сумма, сўм", uz-Latn: "Summa, söm", en: "Amount, UZS"}
+    type: decimal
+    precision: 18
+    scale: 2

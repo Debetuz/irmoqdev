@@ -121,6 +121,13 @@ function applyStaticText() {
     play.dataset.wired = "1";
     play.addEventListener("click", playSchema);
   }
+  // SI yordamçi (B56).
+  const ab = document.getElementById("aibtn");
+  if (ab && !ab.dataset.wired) {
+    ab.dataset.wired = "1";
+    ab.textContent = t("cfg.ai");
+    ab.addEventListener("click", showAIAssistant);
+  }
   // Versiyalar tarixi (B54).
   const vb = document.getElementById("versionsbtn");
   if (vb && !vb.dataset.wired) {
@@ -306,6 +313,105 @@ async function showLayerChanges() {
 // refreshLayerBadge — belgidagi ziddiyatlar soni (o'zgarishdan keyin).
 function refreshLayerBadge() {
   api("GET", "/api/v1/metadata").then((m) => showLayerMode(m.config_layer)).catch(() => {});
+}
+
+// lineDiff - ikki matnning qatorma-qator farqi (LCS; katta faylda oddiy "hammasi özgardi"). [{op: " "|"-"|"+", text}]
+function lineDiff(a, b) {
+  const A = a ? a.split("\n") : [], B = b ? b.split("\n") : [];
+  if (A.length * B.length > 4e6) return [...A.map((x) => ({ op: "-", text: x })), ...B.map((x) => ({ op: "+", text: x }))];
+  const n = A.length, m = B.length, L = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [];
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out.push({ op: " ", text: A[i] }); i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) out.push({ op: "-", text: A[i++] }); else out.push({ op: "+", text: B[j++] });
+  }
+  while (i < n) out.push({ op: "-", text: A[i++] });
+  while (j < m) out.push({ op: "+", text: B[j++] });
+  return out;
+}
+
+// diffView - özgarmagan qatorlar 3 tadan ortiq bo'lsa yig'iladi.
+function diffView(a, b) {
+  const d = lineDiff(a, b);
+  const pre = el("pre", { class: "cfg-diff ai-diff" });
+  for (let k = 0; k < d.length; k++) {
+    const x = d[k];
+    if (x.op === " ") {
+      const near = d.slice(Math.max(0, k - 3), k + 4).some((y) => y.op !== " ");
+      if (!near) { if (pre.lastChild && pre.lastChild.className === "dl-skip") continue; pre.append(el("div", { class: "dl-skip" }, "...")); continue; }
+    }
+    pre.append(el("div", { class: x.op === "+" ? "dl-add" : x.op === "-" ? "dl-del" : "dl-ctx" }, x.op + " " + x.text));
+  }
+  return pre;
+}
+
+// showAIAssistant (B56) - so'z bilan tavsif -> takliflar -> farqni ko'riş -> tanlab qabul qiliş. Suhbat oyna yopilguncha saqlanadi.
+const aiHistory = [];
+async function showAIAssistant() {
+  const overlay = el("div", { class: "cfg-overlay" });
+  const box = el("div", { class: "cfg-modal ai-modal" });
+  overlay.append(box);
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  document.body.append(overlay);
+  const log = el("div", { class: "ai-log" });
+  const result = el("div", { class: "ai-result" });
+  const input = el("textarea", { rows: 4, placeholder: t("cfg.ai_placeholder") });
+  const send = el("button", { type: "button", class: "primary" }, t("cfg.ai_send"));
+  const closeBtn = el("button", { type: "button" }, t("cfg.close"));
+  closeBtn.addEventListener("click", close);
+  const drawLog = () => log.replaceChildren(...aiHistory.map((m) => el("div", { class: "ai-msg ai-" + m.role }, m.text)));
+  const drawProposals = (res) => {
+    const props = res.proposals || [];
+    if (!props.length) { result.replaceChildren(); return; }
+    const checks = props.map(() => el("input", { type: "checkbox", checked: true }));
+    const items = props.map((p, i) => {
+      const det = el("details", { open: props.length <= 3 },
+        el("summary", null, checks[i], " ", el("b", null, p.path), " ", el("span", { class: "muted" }, p.created ? t("cfg.ai_new") : t("cfg.ai_changed"))),
+        diffView(p.old, p.new));
+      checks[i].addEventListener("click", (e) => e.stopPropagation());
+      return det;
+    });
+    const apply = el("button", { type: "button", class: "primary" }, t("cfg.ai_apply"));
+    const msg = el("p", { class: res.check ? "err" : "muted" }, res.check ? t("cfg.ai_check_failed", { err: res.check }) : t("cfg.ai_check_ok"));
+    apply.addEventListener("click", async () => {
+      const files = props.filter((_, i) => checks[i].checked).map((p) => ({ path: p.path, content: p.new }));
+      if (!files.length) return;
+      apply.disabled = true;
+      try {
+        const r = await api("POST", "/api/v1/configurator/ai/apply", { files });
+        setStatus(t("cfg.ai_applied", { n: r.written.length }), "ok");
+        await loadTree();
+        result.replaceChildren(el("p", { class: "ok" }, t("cfg.ai_applied", { n: r.written.length }) + " " + t("cfg.ai_press_play")));
+      } catch (err) { msg.className = "err"; msg.textContent = err.message; apply.disabled = false; }
+    });
+    result.replaceChildren(el("h3", null, t("cfg.ai_proposals")), ...items, msg, el("div", { class: "ai-actions" }, apply));
+  };
+  send.addEventListener("click", async () => {
+    const prompt = input.value.trim();
+    if (!prompt) return;
+    send.disabled = true;
+    const prev = aiHistory.slice();
+    aiHistory.push({ role: "user", text: prompt });
+    drawLog();
+    result.replaceChildren(el("p", { class: "muted" }, t("cfg.ai_thinking")));
+    try {
+      const res = await api("POST", "/api/v1/configurator/ai", { prompt, messages: prev });
+      aiHistory.push({ role: "assistant", text: res.text || "" });
+      input.value = "";
+      drawLog();
+      drawProposals(res);
+    } catch (err) {
+      aiHistory.pop(); drawLog();
+      result.replaceChildren(el("p", { class: "err" }, err.message));
+    } finally { send.disabled = false; }
+  });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send.click(); });
+  drawLog();
+  box.replaceChildren(el("h2", null, t("cfg.ai")), el("p", { class: "muted" }, t("cfg.ai_hint")), log, input,
+    el("div", { class: "ai-actions" }, send, closeBtn), result);
+  input.focus();
 }
 
 async function showVersions() {

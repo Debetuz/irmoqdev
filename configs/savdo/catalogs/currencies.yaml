@@ -1,0 +1,18 @@
+# Valyutalar (B58, Savdo 1.6.0; platformaning core andozasi): ISO 4217 kodi. Asosiy valyuta - so'm (UZS):
+# hujjatda valyuta bo'ş yoki UZS bo'lsa summa so'mda. "Валютный учёт" opsiyasi öçiq bo'lsa yaşirin.
+kind: catalog
+name: Currencies
+synonyms: {ru: "Валюты", uz-Cyrl: "Валюталар", uz-Latn: "Valyutalar", en: "Currencies"}
+attributes:
+  - name: code
+    synonyms: {ru: "Код (ISO 4217)", uz-Cyrl: "Коди (ISO 4217)", uz-Latn: "Kodi (ISO 4217)", en: "Code (ISO 4217)"}
+    type: string
+    length: 3
+    pattern: "^[A-Z]{3}$"
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 100
+indexes:
+  - fields: [code]
+    unique: true

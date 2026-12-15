@@ -5,6 +5,27 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.43.0 (2026-12-16)
+
+Yangi:
+- Taşqi kontur (B55; 1C "внешние отчёты и обработки", OneBase `extform`): "Настройки -> Внешние отчёты и обработки"
+  (`#/ext-files`, administrator) - mijozga xos hisobot (`kind: report`), işlov (`kind: processor`) va bosma şakl
+  (`kind: document_extension` faqat `print_forms:` bilan) faylini asosiy konfiguratsiyaga tegmasdan yuklaş, öçirib qöyiş,
+  yoqiş, yuklab oliş (boşqa bazaga köçiriş) va öçiriş. Fayllar sxemaning `external/` papkasida (standalone dasturda -
+  bazadagi qatlamda), asos fayllarga tegmaydi - yetkazuvçi yangilanişida birlaştiriş ziddiyati yöq. Har özgarişdan keyin
+  sxema tekşiriladi va darhol qöllanadi, xato bo'lsa fayl avvalgi holiga qaytadi. API: `GET/POST /api/v1/ext-files`,
+  `GET/DELETE /api/v1/ext-files/{file}`, `POST .../{file}/enabled`.
+- `kind: document_extension` endi `print_forms:` bilan skriptsiz ham bo'lişi mumkin: asos hujjatga bosma şakl qöşadi
+  (nomi hujjatning öz şakllari bilan to'qnaşsa - yuklaşda xato).
+- Konfiguratorda SI yordamçi (B56; OneBase "ИИ-помощник в конфигураторе"): "ИИ-помощник" tugmasi - so'z bilan tavsif,
+  model sxema fayllarini öqiydi (`list_files`, `read_file`, `language_reference`) va özgarişni taklif qiladi
+  (`propose_file`; har taklifdan keyin butun sxema tekşirilib natija modelga qaytadi). Takliflar YOZILMAYDI: farq
+  (qatorma-qator) körsatiladi, administrator fayllarni belgilab "Принять выбранные" bosadi - hammasi bir yo'la yoziladi va
+  tekşiriladi, xato bo'lsa hech narsa qolmaydi; kuçga kiritiş - odatdagi "▶". SI sozlamasi - "Система -> ИИ-помощник"
+  (provayder va kalit). API: `POST /api/v1/configurator/ai`, `POST /api/v1/configurator/ai/apply`.
+
+Savdo 1.6.0 (B58): valyuta hisobi (BHMS 22) - qarang `configs/savdo/releases/1.6.0.md`.
+
 ## 0.42.0 (2026-12-16)
 
 Birlaştiriş:
