@@ -5,6 +5,18 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (chiqmagan)
+
+Yangi:
+- So'rov tili: `Ledger.X.BalanceAndTurnover(&From, &To [, subconto...] [, shart])` - buxgalteriya registrining qoldiq
+  va aylanmalari (1C "ОстаткиИОбороты"): boshlang'ich qoldiq, davr debet/kredit aylanmasi, oxirgi qoldiq; qoldiq sof
+  va Dt/Kt tomoniga yoyilgan (`_opening_dt/_ct`, `_closing_dt/_ct`). Aylanma-saldo vedomosti bitta so'rov bilan.
+- `query:` hisobotida havola ustuni bilan solishtirilgan parametr (`s.customer = &C`) hisobot formasida ro'yxatdan
+  tanlanadi (avval uuid matni kiritilardi).
+
+Tuzatish:
+- Tahlil rejasining manbalar ro'yxatida `Ledger.X.TurnoverDrCr` registr deb belgilanardi, endi buxgalteriya registri.
+
 ## 0.39.0 (2026-12-12)
 
 Yangi:

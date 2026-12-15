@@ -52,7 +52,7 @@ func PlanSources(plan *PlanQuery) []SourceRef {
 				switch x.Kind {
 				case "info_slice_last":
 					add("info_register", x.Register)
-				case "ledger_balance", "ledger_turnover":
+				case "ledger_balance", "ledger_turnover", "ledger_turnover_drcr", "ledger_balance_turnover":
 					add("ledger", x.Register)
 				default:
 					add("register", x.Register)

@@ -84,8 +84,8 @@ func TestResolve_ParamsGetTypesFromContext(t *testing.T) {
 		{Name: "From", Type: dec},
 		{Name: "To", Type: dec},
 		{Name: "Pat", Type: storage.ColType{Kind: storage.ValString}},
-		{Name: "A", Type: storage.ColType{Kind: storage.ValUUID}},
-		{Name: "B", Type: storage.ColType{Kind: storage.ValUUID}},
+		{Name: "A", Type: storage.ColType{Kind: storage.ValUUID}, Ref: "Catalog.Items"}, // i.id — elementga havola (2026-12-15)
+		{Name: "B", Type: storage.ColType{Kind: storage.ValUUID}, Ref: "Catalog.Items"},
 		{Name: "Flag", Type: storage.ColType{Kind: storage.ValBool}},
 	}
 	if len(pq.Params) != len(want) {

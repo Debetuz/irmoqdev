@@ -30,6 +30,8 @@ func (g *gen) virtual(v *storage.PlanVirtual) (string, error) {
 		return g.vLedger(v)
 	case "ledger_turnover_drcr":
 		return g.vLedgerDrCr(v)
+	case "ledger_balance_turnover":
+		return g.vLedgerBT(v)
 	}
 	return "", fmt.Errorf("sqlgen: noma'lum virtual jadval %q", v.Kind)
 }
@@ -433,6 +435,164 @@ func (g *gen) vLedger(v *storage.PlanVirtual) (string, error) {
 		outer = append(outer, dc, cc, diff+" AS "+Ident(r.Name+suffix))
 	}
 	return "SELECT " + strings.Join(outer, ", ") + " FROM (" + agg + ") AS " + Ident("t"), nil
+}
+
+// vLedgerBT — buxgalteriya "ОстаткиИОбороты" (Ledger.X.BalanceAndTurnover, 2026-12-15): hisob (+ tanlangan subconto
+// turlari) kesimida boshlang'ich qoldiq (From'dan OLDINGI provodkalar), [From, To] davr debet/kredit aylanmasi va oxirgi
+// qoldiq. Qoldiq sof (debet − kredit) va yoyilgan shaklda: <res>_opening_dt/_ct, <res>_closing_dt/_ct — sof qiymat
+// musbat bo'lsa debetda, manfiy bo'lsa kreditda (natija qatori kesimida, 1C "развернутый остаток" kabi).
+// Semantika Balance va Turnover bilan bir xil: opening = Balance(From'dan oldin), debit/credit = Turnover(From, To),
+// closing = opening + debit − credit. Jamlanma bo'lsa boshlang'ich qoldiq oy jamlanmasi + oy dumidan olinadi.
+// Shart (hisob va subconto ustunlari bo'yicha) guruhlashdan OLDIN qo'llanadi.
+func (g *gen) vLedgerBT(v *storage.PlanVirtual) (string, error) {
+	from, hasFrom, err := g.constDate(v.From)
+	if err != nil {
+		return "", err
+	}
+	to, hasTo, err := g.constDate(v.To)
+	if err != nil {
+		return "", err
+	}
+	if hasFrom {
+		from = from.Round(g.d.Precision())
+	}
+	if hasTo {
+		to = to.Round(g.d.Precision())
+	}
+	if hasFrom && hasTo && to.Before(from) {
+		return "", fmt.Errorf("sqlgen: BalanceAndTurnover: tugash sanasi boshlanishdan oldin")
+	}
+	ledger, err := g.d.Table(&storage.PlanTable{Kind: "ledger", Name: v.Register})
+	if err != nil {
+		return "", err
+	}
+	totals, useTotals := g.d.LedgerTotals(v.Register)
+	cond, err := g.cond(v)
+	if err != nil {
+		return "", err
+	}
+
+	acct := Ident("account")
+	subs := make([]string, len(v.Subconto))
+	for i, s := range v.Subconto {
+		subs[i] = Ident(s.Name)
+	}
+	col := func(r storage.PlanColumn, p string) string { return Ident(r.Name + "_" + p) }
+
+	// half — provodkaning bitta tomoni. opening=true: qiymat ishorali (<res>_o: debet +, kredit −), aylanma nol;
+	// aks holda <res>_o nol, qiymat o'z tomonining aylanmasiga (<res>_d yoki <res>_c).
+	half := func(side string, opening bool, bounds []string) string {
+		accCol, subCol := "debit_account", "subconto_dt"
+		if side == "c" {
+			accCol, subCol = "credit_account", "subconto_ct"
+		}
+		sel := []string{Ident(accCol) + " AS " + acct}
+		for i, s := range v.Subconto {
+			sel = append(sel, g.d.SubcontoUUID(Ident(subCol), s.Name)+" AS "+subs[i])
+		}
+		for _, r := range v.Resources {
+			c, z := Ident(r.Name), g.zero(r.Type)
+			o, d, k := z, z, z
+			switch {
+			case opening && side == "d":
+				o = c
+			case opening:
+				o = g.d.Neg(Operand{SQL: c, T: r.Type}, r.Type)
+			case side == "d":
+				d = c
+			default:
+				k = c
+			}
+			sel = append(sel, o+" AS "+col(r, "o"), d+" AS "+col(r, "d"), k+" AS "+col(r, "c"))
+		}
+		return "SELECT " + strings.Join(sel, ", ") + " FROM " + ledger + where(bounds...)
+	}
+	both := func(opening bool, bounds []string) string {
+		return half("d", opening, bounds) + " UNION ALL " + half("c", opening, bounds)
+	}
+
+	var sources []string
+	if hasFrom {
+		fa := g.arg(from, tsType())
+		if useTotals {
+			sel := []string{Ident("account") + " AS " + acct}
+			for i, s := range v.Subconto {
+				sel = append(sel, g.d.SubcontoUUID(Ident("subconto"), s.Name)+" AS "+subs[i])
+			}
+			for _, r := range v.Resources {
+				net, err := g.d.Arith("-", Operand{SQL: Ident(r.Name + "_dt"), T: r.Type}, Operand{SQL: Ident(r.Name + "_ct"), T: r.Type}, r.Type)
+				if err != nil {
+					return "", err
+				}
+				sel = append(sel, net+" AS "+col(r, "o"), g.zero(r.Type)+" AS "+col(r, "d"), g.zero(r.Type)+" AS "+col(r, "c"))
+			}
+			mk := g.arg(storage.TotalsMonthKey(from), strType())
+			ms := g.arg(storage.TotalsMonthStart(from), tsType())
+			sources = append(sources,
+				"SELECT "+strings.Join(sel, ", ")+" FROM "+totals+where(Ident("month")+" < "+mk),
+				both(true, []string{Ident("period") + " >= " + ms, Ident("period") + " < " + fa}))
+		} else {
+			sources = append(sources, both(true, []string{Ident("period") + " < " + fa}))
+		}
+	}
+	var bounds []string
+	if hasFrom {
+		bounds = append(bounds, Ident("period")+" >= "+g.arg(from, tsType()))
+	}
+	if hasTo {
+		bounds = append(bounds, Ident("period")+" <= "+g.arg(to, tsType()))
+	}
+	sources = append(sources, both(false, bounds))
+
+	group := append([]string{acct}, subs...)
+	inner := append([]string{}, group...)
+	for _, r := range v.Resources {
+		for _, p := range []string{"o", "d", "c"} {
+			s, err := g.sum(col(r, p), r.Type)
+			if err != nil {
+				return "", err
+			}
+			inner = append(inner, s+" AS "+col(r, p))
+		}
+	}
+	agg := "SELECT " + strings.Join(inner, ", ") + " FROM (" + strings.Join(sources, " UNION ALL ") + ") AS " + Ident("h") +
+		where(cond) + " GROUP BY " + strings.Join(group, ", ") + " HAVING COUNT(*) > 0"
+
+	// O'rta daraja: oxirgi qoldiq (sof) hisoblanadi — tashqi daraja uni ikki marta ishlatadi.
+	mid := append([]string{}, group...)
+	for _, r := range v.Resources {
+		o, d, k := col(r, "o"), col(r, "d"), col(r, "c")
+		net, err := g.d.Arith("-", Operand{SQL: d, T: r.Type}, Operand{SQL: k, T: r.Type}, r.Type)
+		if err != nil {
+			return "", err
+		}
+		cl, err := g.d.Arith("+", Operand{SQL: o, T: r.Type}, Operand{SQL: net, T: r.Type}, r.Type)
+		if err != nil {
+			return "", err
+		}
+		mid = append(mid, o, d, k, cl+" AS "+col(r, "z"))
+	}
+	midSQL := "SELECT " + strings.Join(mid, ", ") + " FROM (" + agg + ") AS " + Ident("t")
+
+	// split — sof qoldiqni debet/kredit tomonga yoyish: musbat — debetda, manfiy — kreditda (musbat qiymat bilan).
+	split := func(x string, t storage.ColType) (string, string) {
+		z := g.zero(t)
+		xo, zo := Operand{SQL: x, T: t}, Operand{SQL: z, T: t}
+		dt := "CASE WHEN " + g.d.Compare(">", xo, zo) + " THEN " + x + " ELSE " + z + " END"
+		ct := "CASE WHEN " + g.d.Compare("<", xo, zo) + " THEN " + g.d.Neg(xo, t) + " ELSE " + z + " END"
+		return dt, ct
+	}
+	outer := append([]string{}, group...)
+	for _, r := range v.Resources {
+		o, z := col(r, "o"), col(r, "z")
+		odt, oct := split(o, r.Type)
+		zdt, zct := split(z, r.Type)
+		outer = append(outer,
+			o+" AS "+col(r, "opening"), odt+" AS "+col(r, "opening_dt"), oct+" AS "+col(r, "opening_ct"),
+			col(r, "d")+" AS "+col(r, "debit"), col(r, "c")+" AS "+col(r, "credit"),
+			z+" AS "+col(r, "closing"), zdt+" AS "+col(r, "closing_dt"), zct+" AS "+col(r, "closing_ct"))
+	}
+	return "SELECT " + strings.Join(outer, ", ") + " FROM (" + midSQL + ") AS " + Ident("m"), nil
 }
 
 // vLedgerDrCr — korrespondensiya aylanmasi (1C "ОборотыДтКт", 2026-12-07): [From, To] davri provodkalari
