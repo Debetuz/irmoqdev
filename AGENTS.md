@@ -700,7 +700,11 @@ suite without `-race` there and say so in your report.
     Интеграции, Аналитика, Сервис (`api/ui/app.js` `settingsColumns`). A
     new system page goes into one of these columns, never into the top
     "Система" menu - that menu keeps only personal items, help and the
-    language switch. An app's own subsystem named `Settings` is merged into
+    language switch. An app cannot add items to the "Система" menu at all:
+    its own objects go into its subsystems. (Incident 2026-12-16: a user saw
+    17 administrative items in "Система" and asked that they move to
+    settings; two parallel branches had each built such a page and were
+    merged into this one section.) An app's own subsystem named `Settings` is merged into
     the built-in section as extra columns. Put catalogs into their business
     sections (Склад -> Склады), not into Settings; "Все справочники" lists
     them all. Optional functionality ("Еще больше возможностей") is a bool
