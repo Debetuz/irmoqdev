@@ -1,5 +1,8 @@
 # IRMOQ — AI-ёрдамида яратиладиган очиқ платформа: батафсил Roadmap
 
+> **Eslatma (2026-12-16):** bu hujjat 2026-10-02 holatida qolgan. Joriy reja va holat - `docs/irmoq_improvement_plan.md`, versiyalar - `CHANGELOG.md`.
+
+
 Сана: 2026-09-05. Мақсад: бухгалтер/финансист даражасидаги фойдаланувчи
 дастурчи бўлмасдан туриб, AI чат ёрдамчиси (Cursor, Claude, Gemini) билан
 ўзининг ҳисоб-китоб мантиғини YAML+Tengo кўринишида ёзиб, натижада
