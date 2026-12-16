@@ -13,6 +13,13 @@ Yangi:
   konfiguratsiyadagi nom) va uni yaşiriş (belgi qoladi). Brauzerda sarlavha - `document.title`, WebView2 oynasida -
   dastur bergan `irmoqSetWindowTitle` funksiyasi orqali (sahifa yuklanganda qöyiladi).
 
+Tuzatildi:
+- WebView2 yöq kompyuterda dastur oynasiz fonda qolardi (mijozda Edge 92): `msedge --app` darhol tugasa, platforma buni
+  "oyna boşqa brauzer jarayoniga topşirildi" deb tuşunib kutib turardi, exe fayli band qolardi. Endi jarayon darhol
+  tugasa interfeys sahifasi so'ralişi 15 soniya kutiladi (`api.Server.UIOpened`); so'ralmasa WebView2 örnatiş taklif
+  qilinadi (yoki dastur yonidagi `WebView2` papkasi ulanadi) va dastur öz oynasida oçiladi, bo'lmasa nima qiliş kerakligi
+  yozilgan xabar çiqadi va dastur yopiladi (`standalone/appwindow_check.go`).
+
 Ma'lum:
 - `irmoq-build` `packages:` ni (masalan Savdo'dagi `kassa`) qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
 

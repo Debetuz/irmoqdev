@@ -94,11 +94,11 @@ func Ready(app string) bool {
 func askInstall(app string) bool {
 	if !askYesNo(app+" — komponent kerak",
 		"Dastur öz oynasida oçiliși uçun Microsoft Edge WebView2 komponenti kerak (Microsoft'ning bepul komponenti, bir marta örnatiladi, internet kerak).\n\n"+
-			"Hozir örnatilsinmi?\n\n\"Yo'q\" - dastur brauzerda oçiladi.") {
+			"Hozir örnatilsinmi?\n\n\"Yo'q\" - komponent örnatilmaydi.") {
 		return false
 	}
 	if err := Install(context.Background()); err != nil {
-		messageBox(app+" — örnatilmadi", fmt.Sprintf("WebView2 örnatilmadi: %v\n\nDastur brauzerda oçiladi. Qölda örnatiş: https://developer.microsoft.com/microsoft-edge/webview2/", err), mbIconWarning)
+		messageBox(app+" — örnatilmadi", fmt.Sprintf("WebView2 örnatilmadi: %v\n\nQölda örnatiş: https://developer.microsoft.com/microsoft-edge/webview2/", err), mbIconWarning)
 		return false
 	}
 	return true

@@ -24,6 +24,8 @@ import (
 type Server struct {
 	// lastSeen - oxirgi HTTP so'rov vaqti (UnixNano; idle.go).
 	lastSeen atomic.Int64
+	// uiOpened - interfeys sahifasi (GET /) kamida bir marta so'ralgan (idle.go UIOpened).
+	uiOpened atomic.Bool
 	Reg      *metadata.SchemaRegistry
 	Store    storage.Engine
 

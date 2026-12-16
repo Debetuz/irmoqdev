@@ -12,6 +12,10 @@ func nativeWindowSupported() bool { return false }
 
 func openNativeWindow(url, title, dbPath string) error { return nil }
 
+// openWebViewFallback - bu build'da oyna yo'q (çaqirilmaydi: openNativeWindow hech qachon errAppWindowDetached
+// qaytarmaydi).
+func openWebViewFallback(url, title string) error { return nil }
+
 // showErrorBox — bu build'da HECH QACHON chaqirilmasligi kerak
 // (Main()ning MessageBox yo'li faqat `nativeWindowSupported()==true`
 // bo'lganda ishlaydi); shu build'da konsol bor, stderr allaqachon

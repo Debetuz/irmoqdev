@@ -14,6 +14,9 @@ import (
 func (s *Server) touchMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.lastSeen.Store(time.Now().UnixNano())
+		if r.Method == http.MethodGet && r.URL.Path == "/" {
+			s.uiOpened.Store(true)
+		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -31,3 +34,7 @@ func (s *Server) IdleFor() time.Duration {
 	}
 	return time.Duration(time.Now().UnixNano() - t)
 }
+
+// UIOpened - interfeys sahifasi kamida bir marta oçilganmi (2026-12-16). Dastur oynasi (Edge ilova oynasi) haqiqatan
+// oçilganini biliş uçun: oyna jarayoni darhol tugab, sahifa so'ralmagan bo'lsa - oyna oçilmagan (standalone).
+func (s *Server) UIOpened() bool { return s.uiOpened.Load() }

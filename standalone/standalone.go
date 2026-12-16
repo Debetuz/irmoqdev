@@ -81,6 +81,9 @@ type Options struct {
 	// IdleProbe - ixtiyoriy: server yaratilgaç oxirgi faollikdan beri ötgan vaqtni beradigan funksiya bilan
 	// çaqiriladi (brauzer rejimida dastur brauzer yopilgaç özi tugaşi uçun, browseridle.go).
 	IdleProbe func(idleFor func() time.Duration)
+	// UIProbe - ixtiyoriy: server yaratilgaç "interfeys sahifasi oçildimi" funksiyasi bilan çaqiriladi (Edge ilova
+	// oynasi haqiqatan oçilganini tekşiriş uçun, appwindow_check.go).
+	UIProbe func(opened func() bool)
 }
 
 // Run — ilovani ctx bekor qilinguncha ishga tushiradi; bekor qilinganda
@@ -173,6 +176,9 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	apiSrv := api.NewServer(reg, eng)
 	if opts.IdleProbe != nil {
 		opts.IdleProbe(apiSrv.IdleFor)
+	}
+	if opts.UIProbe != nil {
+		opts.UIProbe(apiSrv.UIOpened)
 	}
 	apiSrv.DefaultLang = opts.Lang
 	apiSrv.PackFS = schema
@@ -697,6 +703,8 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	// Brauzer rejimida faollikni kuzatiş (browseridle.go): Run server yaratilgaç uning IdleFor funksiyasini beradi.
 	var idleFor func() time.Duration
 	setIdle := func(f func() time.Duration) { idleFor = f }
+	var uiOpened func() bool
+	setUI := func(f func() bool) { uiOpened = f }
 	// Bir nusxa (singleinst.go): shu baza bilan dastur allaqaçon işlayotgan bo'lsa - unga oyna oçiladi, yangi server yöq.
 	release, first := acquireInstance(*db)
 	if !first {
@@ -712,11 +720,11 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 	defer release()
 	_ = os.Remove(instanceAddrFile(*db)) // avvalgi nusxa majburan yopilgan bo'lsa eski manzil qolgan
-	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle})
+	readyAddr, runErrCh := runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 	if readyAddr == "" {
 		err := <-runErrCh
 		if !addrFlagGiven && isAddrInUseErr(err) {
-			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle})
+			readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: "127.0.0.1:0", DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 			if readyAddr == "" {
 				err = <-runErrCh
 			}
@@ -731,7 +739,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 				err = fmt.Errorf("eski faylni zaxiralab bo'lmadi: %w", berr)
 			} else {
 				fmt.Fprintf(os.Stderr, "eski baza zaxiralandi: %s\n", backup)
-				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle})
+				readyAddr, runErrCh = runAndWaitReady(ctx, schema, Options{Addr: *addr, DBPath: *db, Lang: *lang, AllowDestructive: *allowDestructive, LockedConfig: locked, Update: updateHost, IdleProbe: setIdle, UIProbe: setUI})
 				if readyAddr == "" {
 					err = <-runErrCh
 				}
@@ -746,8 +754,17 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 	}
 	defer writeInstanceAddr(*db, readyAddr)()
 	if err := openNativeWindow("http://"+readyAddr, windowTitleDefault, *db); errors.Is(err, errAppWindowDetached) {
-		// Edge/Chrome oynasi mavjud brauzer jarayoniga topşirildi - yopilişini kutib bo'lmaydi, faollik böyiça kutiladi.
-		waitBrowserIdle(ctx, idleFor, browserIdleExit)
+		// Edge/Chrome jarayoni darhol tugadi. Oyna mavjud brauzer jarayoniga topşirilgan bo'lişi mumkin - unda sahifa
+		// tez orada so'raladi va faollik böyiça kutiladi. Sahifa so'ralmasa - oyna oçilmagan (2026-12-16: mijoz
+		// kompyuterida eski Edge 92 bilan dastur köz ilg'amas fonda qolardi): WebView2 taklif qilinadi, bo'lmasa aniq xabar.
+		if waitUIOpened(ctx, uiOpened, appWindowGrace) {
+			waitBrowserIdle(ctx, idleFor, browserIdleExit)
+		} else if ctx.Err() == nil {
+			if ferr := openWebViewFallback("http://"+readyAddr, windowTitleDefault); ferr != nil {
+				fmt.Fprintf(os.Stderr, "XATO: %v\n", ferr)
+				showErrorBox("IRMOQ — oyna oçilmadi", appWindowFailedMessage())
+			}
+		}
 	} else if err != nil {
 		msg := fmt.Sprintf("%v\n\nBrauzerda qo'lda oching: http://%s/", err, readyAddr)
 		fmt.Fprintf(os.Stderr, "OGOHLANTIRISH: %s\n", msg)

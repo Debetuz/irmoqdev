@@ -73,6 +73,22 @@ func openNativeWindow(url, title, dbPath string) error {
 			return errWebView2Missing
 		}
 	}
+	runWebView(url, title)
+	return nil
+}
+
+// openWebViewFallback - Edge ilova oynasi oçilmaganda (appwindow_check.go): WebView2 ni taklif qiladi (yoki dastur
+// yonidagi papkani ulaydi) va öz oynasini oçadi. Komponent bo'lmasa xato - çaqiruvçi xabar körsatib yopiladi.
+func openWebViewFallback(url, title string) error {
+	if !webview2.EnsureInteractive(title) {
+		return errWebView2Missing
+	}
+	runWebView(url, title)
+	return nil
+}
+
+// runWebView - WebView2 oynasi; yopilguniça bloklaydi.
+func runWebView(url, title string) {
 	w := webview.New(false)
 	defer w.Destroy()
 	w.SetTitle(title)
@@ -88,5 +104,4 @@ func openNativeWindow(url, title, dbPath string) error {
 	w.SetSize(1280, 800, webview.HintNone)
 	w.Navigate(url)
 	w.Run()
-	return nil
 }
