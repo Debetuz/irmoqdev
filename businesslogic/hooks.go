@@ -82,7 +82,7 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, befor
 		{"confirmed", ctx.Confirmed},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query)},
+		{"query", newQueryGlobal(ctx.Query, reg)},
 	}
 	known := map[string]metadata.FieldDef{}
 	for _, f := range ctx.Fields {

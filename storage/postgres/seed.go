@@ -54,10 +54,41 @@ import (
 // `parent_id` FK (onDelete RESTRICT) bola qatori yozilganda ota ALLAQACHON
 // mavjud bo'lishini talab qiladi.
 func SeedChartOfAccounts(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef) error {
+	return seedChart(ctx, conn, chart, false)
+}
+
+// SeedMissingChartAccounts — faqat bazada YO'Q oldindan belgilangan hisoblarni qo'shadi (0.43), mavjudlari
+// o'zgarmaydi (sqlite tengdoshi bilan bir xil).
+func SeedMissingChartAccounts(ctx context.Context, conn execQuerier, reg *metadata.SchemaRegistry) ([]string, error) {
+	var skipped []string
+	for _, name := range sortedKeys2(reg.ChartsOfAccounts) {
+		chart := reg.ChartsOfAccounts[name]
+		for _, acc := range parentFirstOrder(chart) {
+			ok, err := seedAccount(ctx, conn, chart, acc, true)
+			if err != nil {
+				return skipped, err
+			}
+			if !ok {
+				skipped = append(skipped, chart.Name+"."+acc.Name)
+			}
+		}
+	}
+	return skipped, nil
+}
+
+func seedChart(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef, _ bool) error {
+	for _, acc := range parentFirstOrder(chart) {
+		if _, err := seedAccount(ctx, conn, chart, acc, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// seedAccount — bitta oldindan belgilangan hisob (sqlite tengdoshi bilan bir xil semantika).
+func seedAccount(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef, acc *metadata.AccountDef, onlyMissing bool) (bool, error) {
 	table := ChartTable(chart.Name)
-	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto)
-VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)
-ON CONFLICT (id) DO UPDATE SET
+	conflict := `ON CONFLICT (id) DO UPDATE SET
 	name = EXCLUDED.name,
 	code = EXCLUDED.code,
 	title = EXCLUDED.title,
@@ -66,24 +97,49 @@ ON CONFLICT (id) DO UPDATE SET
 	parent_id = EXCLUDED.parent_id,
 	predefined = true,
 	required_subconto = EXCLUDED.required_subconto,
-	updated_at = now()`, table)
-
-	for _, acc := range parentFirstOrder(chart) {
-		id := chart.AccountID(acc.Name)
-		var parentID any
-		if p, ok := acc.Parent(); ok {
-			pid := chart.AccountID(p.Name)
-			parentID = pid.String()
+	updated_at = now()`
+	if onlyMissing {
+		conflict = `ON CONFLICT DO NOTHING`
+	}
+	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto)
+VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8)
+%s`, table, conflict)
+	id := chart.AccountID(acc.Name).String()
+	var parentID any
+	if p, ok := acc.Parent(); ok {
+		parentID = chart.AccountID(p.Name).String()
+	}
+	if onlyMissing {
+		var n int
+		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE id = $1", id).Scan(&n); err != nil {
+			return false, fmt.Errorf("postgres: ChartOfAccounts.%s: hisob %q o'qilmadi: %w", chart.Name, acc.Name, err)
 		}
-		subJSON, err := requiredSubcontoJSON(acc)
-		if err != nil {
-			return fmt.Errorf("postgres: SeedChartOfAccounts: ChartOfAccounts.%s: %w", chart.Name, err)
+		if n > 0 {
+			return true, nil
 		}
-		if _, err := conn.ExecContext(ctx, q, id.String(), acc.Name, acc.Code, acc.Title, acc.IsGroup, acc.IsActive, parentID, subJSON); err != nil {
-			return fmt.Errorf("postgres: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q yozilmadi: %w", chart.Name, acc.Name, err)
+		if parentID != nil {
+			if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE id = $1", parentID).Scan(&n); err != nil {
+				return false, fmt.Errorf("postgres: ChartOfAccounts.%s: hisob %q o'qilmadi: %w", chart.Name, acc.Name, err)
+			}
+			if n == 0 {
+				return false, nil
+			}
 		}
 	}
-	return nil
+	subJSON, err := requiredSubcontoJSON(acc)
+	if err != nil {
+		return false, fmt.Errorf("postgres: SeedChartOfAccounts: ChartOfAccounts.%s: %w", chart.Name, err)
+	}
+	res, err := conn.ExecContext(ctx, q, id, acc.Name, acc.Code, acc.Title, acc.IsGroup, acc.IsActive, parentID, subJSON)
+	if err != nil {
+		return false, fmt.Errorf("postgres: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q yozilmadi: %w", chart.Name, acc.Name, err)
+	}
+	if onlyMissing {
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // requiredSubcontoJSON — hisobning subkonto turlari nomlari, e'lon qilingan

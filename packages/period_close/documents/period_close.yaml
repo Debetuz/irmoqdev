@@ -1,0 +1,23 @@
+# Oyni yopiş (packages/period_close). Hujjat sanasi - yopiladigan oyning oxiri (masalan 30.11 23:59:59): şu
+# sanagacha bo'lgan qoldiqlar yopiladi. Provodkalar dastur kengaytmasida (post_ledgers va
+# import("period_close").close(...)), çunki buxgalteriya registri va hisoblar rejasi dasturga xos.
+kind: document
+name: PeriodClose
+synonyms: {ru: "Закрытие месяца", uz-Cyrl: "Ойни ёпиш", uz-Latn: "Oyni yopiş", en: "Month-end closing"}
+header:
+  - name: year_end
+    # Belgilansa natija hisobi qoldiği taqsimlanmagan foyda hisobiga ötadi (dastur kengaytmasida "retained").
+    synonyms: {ru: "Закрытие года", uz-Cyrl: "Йил ёпилиши", uz-Latn: "Yil yopilişi", en: "Year-end closing"}
+    type: bool
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "YOP-"
+  length: 6
+  period: year
+script_inline: |
+  // Provodkalar - dastur kengaytmasida (document_extension, qarang packages/period_close/README.md).

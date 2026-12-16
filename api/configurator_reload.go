@@ -109,6 +109,12 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	if err != nil {
 		return nil, fmt.Errorf("%w: migratsiya muvaffaqiyatsiz, hech narsa saqlanmadi: %v", errSchemaNeedsDB, err)
 	}
+	// Oldindan belgilangan hisoblar (0.44): sxemada qo'shilgan yoki o'zgargan hisob darhol bazaga yoziladi
+	// (1C "Обновить конфигурацию базы данных" kabi). 0.42 gacha bu yo'q edi - hisob faqat yangi bazada yoki
+	// dastur versiyasi o'zgarganda paydo bo'lardi, qayta yuklashdan keyin esa hech qachon.
+	if err := s.seedCharts(r.Context(), newReg); err != nil {
+		return nil, fmt.Errorf("%w: hisoblar rejasi bazaga yozilmadi: %v", errSchemaNeedsDB, err)
+	}
 	// E'lon qilingan indekslar (B66). Takrorlar tufayli noyoblik yoqilmasa - yangi sxema qabul qilinmaydi
 	// (administrator shu yerda tuzatadi), indekslar joriy sxemaga qaytariladi.
 	if ix, ok := s.Store.(storage.IndexSyncer); ok && s.Store != nil {
@@ -192,6 +198,21 @@ func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metada
 		return out, nil
 	default:
 		return nil, fmt.Errorf("noma'lum backend turi (%T) — migratsiya qo'llab-quvvatlanmaydi", eng)
+	}
+}
+
+// seedCharts — sxemadagi oldindan belgilangan hisoblarni s.Store backend'iga yozadi (idempotent upsert).
+func (s *Server) seedCharts(ctx context.Context, reg *metadata.SchemaRegistry) error {
+	if len(reg.ChartsOfAccounts) == 0 {
+		return nil
+	}
+	switch eng := s.Store.(type) {
+	case *postgres.Engine:
+		return postgres.SeedAllChartsOfAccounts(ctx, eng.DB(), reg)
+	case *sqlite.Engine:
+		return sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg)
+	default:
+		return fmt.Errorf("noma'lum backend turi (%T)", eng)
 	}
 }
 

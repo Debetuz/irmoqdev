@@ -1,0 +1,50 @@
+// Oyni yopiş paketi (packages/period_close) va query.account: xarajat moddasi hisobi elementdan yoki guruhdan.
+// Işga tuşirish: irmoq test -schema examples/period-close-mini
+acc := func(code) {
+	return query("SELECT a.id AS id FROM Chart.Plan AS a WHERE a.code = '" + code + "'")[0].id
+}
+grp := catalogs.ExpenseItems.create({title: "Ma'muriy", is_group: true, account: acc("9420")})
+assert.ok(grp, "guruh hisobi bilan")
+rent := catalogs.ExpenseItems.create({title: "Ijara", parent: grp})
+misc := catalogs.ExpenseItems.create({title: "Boşqa"})
+// choice_filter formada cheklaydi; API orqali yozilgan noto'g'ri hisobni query.account o'tkazişda rad etadi.
+bad := catalogs.ExpenseItems.create({title: "Noto'g'ri", account: acc("5010")})
+badDoc := documents.Expense.create({expense_item: bad, amount: "1"}, {})
+assert.fails(documents.Expense.post(badDoc, "2026-11-11T10:00:00Z"), "ruxsat etilgan guruhga kirmaydi", "9400 guruhidan taşqari hisob rad etiladi")
+
+inc := documents.Income.create({amount: "1000"}, {})
+assert.ok(documents.Income.post(inc, "2026-11-05T10:00:00Z"), "tuşum")
+e1 := documents.Expense.create({expense_item: rent, amount: "300"}, {})
+assert.ok(documents.Expense.post(e1, "2026-11-10T10:00:00Z"), "ijara (guruh hisobi 9420)")
+e2 := documents.Expense.create({expense_item: misc, amount: "200"}, {})
+assert.ok(documents.Expense.post(e2, "2026-11-12T10:00:00Z"), "boşqa (standart 9431)")
+
+bal := func(code) {
+	s := query("SELECT SUM(b.amount_balance) AS s FROM Ledger.Journal.Balance(NULL) AS b WHERE b.account.code = '" + code + "'")[0].s
+	return s == undefined ? "0" : s
+}
+
+assert.equal(bal("9420"), "300", "ijara guruh hisobiga (9420)")
+assert.equal(bal("9431"), "200", "boşqa standart hisobga (9431)")
+
+// Oyni yopiş: 9010, 9420, 9431 -> 9910.
+pc := documents.PeriodClose.create({year_end: false}, {})
+assert.ok(documents.PeriodClose.post(pc, "2026-11-30T23:00:00Z"), "noyabrni yopiş")
+assert.equal(bal("9010"), "0", "9010 yopildi")
+assert.equal(bal("9420"), "0", "9420 yopildi")
+assert.equal(bal("9431"), "0", "9431 yopildi")
+assert.equal(bal("9910"), "-500", "9910: foyda 500 (kredit)")
+
+// Yil oxiri: 9910 -> 8710.
+dec := documents.Income.create({amount: "100"}, {})
+assert.ok(documents.Income.post(dec, "2026-12-05T10:00:00Z"), "dekabr tuşumi")
+ye := documents.PeriodClose.create({year_end: true}, {})
+assert.ok(documents.PeriodClose.post(ye, "2026-12-31T23:00:00Z"), "yilni yopiş")
+assert.equal(bal("9010"), "0", "9010 yopildi (dekabr)")
+assert.equal(bal("9910"), "0", "9910 8710 ga ötkazildi")
+assert.equal(bal("8710"), "-600", "8710: yil foydasi 600")
+
+// Bekor qiliş yopiş provodkalarini qaytaradi.
+assert.ok(documents.PeriodClose.unpost(ye), "yil yopişini bekor qiliş")
+assert.equal(bal("8710"), "0", "8710 qaytdi")
+assert.equal(bal("9010"), "-100", "dekabr daromadi qaytdi")

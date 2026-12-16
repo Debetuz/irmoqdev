@@ -162,7 +162,7 @@ type FieldDef struct {
 	// TypeEnum uchun, kalitlar Values'da bo'lishi shart (2026-09-19).
 	ValueSynonyms map[string]LocalizedString
 	// ChoiceFilter — tanlov cheklovi (2026-10-01, OneBase `choice_filter` tajribasi): faqat type: ref
-	// (Catalog) maydon uchun. Shartlar VA bilan birlashadi: UI tanlov ro'yxatida faqat shartga mos
+	// (Catalog; 0.44 dan ChartOfAccounts - faqat in_hierarchy) maydon uchun. Shartlar VA bilan birlashadi: UI tanlov ro'yxatida faqat shartga mos
 	// elementlarni ko'rsatadi. FAQAT interfeys yordamchisi — saqlashda tekshirilmaydi (qoidaning
 	// o'zi, agar kerak bo'lsa, hujjat skriptida reject() bilan).
 	ChoiceFilter []ChoiceCondition
@@ -183,6 +183,10 @@ type ChoiceCondition struct {
 	EqualsField string
 	Value       string
 	HasValue    bool // Value aniq berilgan (bo'sh qator ham qiymat bo'lishi mumkin)
+	// InHierarchy (0.44) — hisoblar rejasiga havola: tanlanadigan hisob shu hisoblardan biri yoki ularning ichida
+	// (ota zanjiri bo'yicha) bo'lishi kerak; ro'yxat ichida YOKI, shartlar orasida VA. Nomlar Link'da hisob
+	// nomiga keltiriladi (kod ham yozilishi mumkin). UI tanlovni toraytiradi, query.account tekshiradi.
+	InHierarchy []string
 	// Required — bog'lovchi maydon bo'sh bo'lsa ro'yxat BO'SH (B70, egasi tanlanmagan bo'ysunuvchi ma'lumotnoma:
 	// to'liq ro'yxat "boshqa kontragentning shartnomasini" tanlashga olib kelardi).
 	Required bool

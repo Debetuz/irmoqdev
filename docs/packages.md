@@ -77,4 +77,5 @@ Qoidalar:
   bilmaydi).
 - Obyekt nomlari dasturnikiga to'qnaşmasin: to'qnaşsa sxema xatosi.
 
-Namunalar: `packages/fiscal`, `packages/kassa`, eng kiçik dastur `examples/kassa-mini`.
+Namunalar: `packages/fiscal`, `packages/kassa`, `packages/period_close` (oyni yopiş, 0.44), eng kiçik dasturlar
+`examples/kassa-mini` va `examples/period-close-mini`.

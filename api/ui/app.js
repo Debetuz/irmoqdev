@@ -1101,6 +1101,23 @@ function refLabels(catalog) {
   return state.refs.get(catalog);
 }
 
+// accountWithin (0.44) — choice_filter `in_hierarchy` (hisob nomlari): hisob o'zi yoki ota zanjiridagi biri
+// ro'yxatda bo'lsa mos (ro'yxat ichida YOKI, shartlar orasida VA). Shart yo'q bo'lsa hammasi mos.
+function accountWithin(list, conds) {
+  const hier = (conds || []).filter((c) => Array.isArray(c.in_hierarchy) && c.in_hierarchy.length);
+  if (!hier.length) return () => true;
+  const byId = new Map(list.map((a) => [a.id, a]));
+  const chain = (a) => {
+    const names = new Set();
+    for (let x = a, guard = 0; x && guard < 100; x = byId.get(x.parent_id), guard++) if (x.name) names.add(x.name);
+    return names;
+  };
+  return (a) => {
+    const names = chain(a);
+    return hier.every((c) => c.in_hierarchy.some((n) => names.has(n)));
+  };
+}
+
 // chartAccounts — hisoblar rejasining bazadagi to'liq ro'yxati (oldindan
 // belgilangan + dasturda qo'shilgan, 2026-09-18), kesh bilan; hisob qo'shilsa
 // yoki tahrirlansa state.charts'dan o'chiriladi.
@@ -1312,8 +1329,9 @@ function input(f, value, opts = {}) {
     const el = h("select", { disabled }, h("option", { value: "" }, t("common.select_account")));
     chartAccounts(f.ref_name).then((list) => {
       const cur = value ? String(value).toLowerCase() : "";
+      const within = accountWithin(list, f.choice_filter);
       for (const a of list) {
-        if ((a.is_group || !a.is_active) && a.id !== cur) continue;
+        if ((a.is_group || !a.is_active || !within(a)) && a.id !== cur) continue;
         el.append(h("option", { value: a.id }, `${a.code} ${a.title}`));
       }
       el.value = cur;

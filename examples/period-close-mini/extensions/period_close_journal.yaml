@@ -1,0 +1,9 @@
+# Oyni yopiş (packages/period_close) şu dasturning registri va hisoblar rejasi bilan.
+kind: document_extension
+name: PeriodCloseJournal
+extends: PeriodClose
+post_ledgers: [Journal]
+script_inline: |
+  import("period_close").close({query: query, decimal: decimal, reject: reject, ledger: entries.Journal,
+      balances: ledger_balances.Journal, chart: "Plan", period: period,
+      groups: ["acc_9000", "acc_9400"], result: "acc_9910", year_end: header.year_end, retained: "acc_8710"})

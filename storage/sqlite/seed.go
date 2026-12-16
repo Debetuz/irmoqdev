@@ -17,10 +17,43 @@ import (
 // created_at/updated_at Go tomonidan formatlanadi (DDL'da DEFAULT yo'q —
 // ddl.go, 7-band).
 func SeedChartOfAccounts(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef) error {
+	return seedChart(ctx, conn, chart, false)
+}
+
+// SeedMissingChartAccounts — faqat bazada YO'Q oldindan belgilangan hisoblarni qo'shadi (0.43): mavjudlari
+// (foydalanuvchi tahrirlari bilan) o'zgarmaydi. Sxema versiyasi o'zgarmagan ishga tushishda chaqiriladi -
+// 0.42 gacha Konfigurator qayta yuklashi seed qilmagan bazalarni tuzatadi.
+func SeedMissingChartAccounts(ctx context.Context, conn execQuerier, reg *metadata.SchemaRegistry) ([]string, error) {
+	var skipped []string
+	for _, name := range sortedKeys2(reg.ChartsOfAccounts) {
+		chart := reg.ChartsOfAccounts[name]
+		for _, acc := range parentFirstOrder(chart) {
+			ok, err := seedAccount(ctx, conn, chart, acc, true)
+			if err != nil {
+				return skipped, err
+			}
+			if !ok {
+				skipped = append(skipped, chart.Name+"."+acc.Name)
+			}
+		}
+	}
+	return skipped, nil
+}
+
+func seedChart(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef, _ bool) error {
+	for _, acc := range parentFirstOrder(chart) {
+		if _, err := seedAccount(ctx, conn, chart, acc, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// seedAccount — bitta oldindan belgilangan hisob. onlyMissing: mavjud qator (id bo'yicha) o'zgarmaydi; kodi
+// dasturda qo'shilgan boshqa hisobda band bo'lsa yozilmaydi va false qaytadi (ishga tushish to'xtamaydi).
+func seedAccount(ctx context.Context, conn execQuerier, chart *metadata.ChartOfAccountsDef, acc *metadata.AccountDef, onlyMissing bool) (bool, error) {
 	table := ChartTable(chart.Name)
-	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET
+	conflict := `ON CONFLICT (id) DO UPDATE SET
 	name = excluded.name,
 	code = excluded.code,
 	title = excluded.title,
@@ -29,28 +62,55 @@ ON CONFLICT (id) DO UPDATE SET
 	parent_id = excluded.parent_id,
 	predefined = 1,
 	required_subconto = excluded.required_subconto,
-	updated_at = excluded.updated_at`, table)
-
-	now := formatTime(time.Now())
-	for _, acc := range parentFirstOrder(chart) {
-		var parentID any
-		if p, ok := acc.Parent(); ok {
-			parentID = chart.AccountID(p.Name).String()
+	updated_at = excluded.updated_at`
+	if onlyMissing {
+		conflict = `ON CONFLICT DO NOTHING`
+	}
+	q := fmt.Sprintf(`INSERT INTO %s (id, name, code, title, is_group, is_active, parent_id, predefined, required_subconto, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)
+%s`, table, conflict)
+	id := chart.AccountID(acc.Name).String()
+	var parentID any
+	if p, ok := acc.Parent(); ok {
+		parentID = chart.AccountID(p.Name).String()
+	}
+	if onlyMissing {
+		var n int
+		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE id = ?", id).Scan(&n); err != nil {
+			return false, fmt.Errorf("sqlite: ChartOfAccounts.%s: hisob %q o'qilmadi: %w", chart.Name, acc.Name, translateError(err))
 		}
-		names := acc.RequiredSubconto
-		if names == nil {
-			names = []string{}
+		if n > 0 {
+			return true, nil
 		}
-		subJSON, err := json.Marshal(names)
-		if err != nil {
-			return fmt.Errorf("sqlite: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q: %w", chart.Name, acc.Name, err)
-		}
-		if _, err := conn.ExecContext(ctx, q, chart.AccountID(acc.Name).String(), acc.Name, acc.Code, acc.Title,
-			boolToInt(acc.IsGroup), boolToInt(acc.IsActive), parentID, string(subJSON), now, now); err != nil {
-			return fmt.Errorf("sqlite: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q yozilmadi: %w", chart.Name, acc.Name, translateError(err))
+		if parentID != nil {
+			if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE id = ?", parentID).Scan(&n); err != nil {
+				return false, fmt.Errorf("sqlite: ChartOfAccounts.%s: hisob %q o'qilmadi: %w", chart.Name, acc.Name, translateError(err))
+			}
+			if n == 0 {
+				return false, nil // ota hisob yozilmagan
+			}
 		}
 	}
-	return nil
+	names := acc.RequiredSubconto
+	if names == nil {
+		names = []string{}
+	}
+	subJSON, err := json.Marshal(names)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q: %w", chart.Name, acc.Name, err)
+	}
+	now := formatTime(time.Now())
+	res, err := conn.ExecContext(ctx, q, id, acc.Name, acc.Code, acc.Title,
+		boolToInt(acc.IsGroup), boolToInt(acc.IsActive), parentID, string(subJSON), now, now)
+	if err != nil {
+		return false, fmt.Errorf("sqlite: SeedChartOfAccounts: ChartOfAccounts.%s: hisob %q yozilmadi: %w", chart.Name, acc.Name, translateError(err))
+	}
+	if onlyMissing {
+		if n, err := res.RowsAffected(); err == nil && n == 0 {
+			return false, nil // kod band
+		}
+	}
+	return true, nil
 }
 
 // SeedAllChartsOfAccounts — postgres tengdoshi bilan bir xil: barcha

@@ -5075,3 +5075,17 @@ bölişini talab qildi. Bir vaqtda ikki shoxda (lokal 0.40.x - örnatilgan "На
 sozlamalari" sahifasi) bir xil vazifa ikki marta qurilgan; birlaştirişda (8631636) "Настройки" qoldirildi, ikkinçisi
 olib taşlandi. Saboq: yadro UI'sini özgartirişdan oldin `git fetch` va AGENTS.md qoidalarini tekşiring - parallel
 sessiya şu muammoni allaqachon hal qilgan bölişi mumkin.
+
+
+## 0.44.0 — hisobni ma'lumotnomada tanlash va oyni yopish (2026-12-16)
+
+Foydalanuvchi savoli (GishtZavod): dasturda qo'shilgan hisobga provodka o'z-o'zidan tushmaydi va 9xxx hisoblar
+yopilmaydi. Yechim platforma darajasida (1C BP "Счета учета номенклатуры" + "Закрытие месяца" tamoyili):
+(1) Konfiguratorda qo'shilgan oldindan belgilangan hisob qayta yuklashda va ishga tushishda bazaga yoziladi
+(faqat yetishmayotganlari, mavjudiga tegilmaydi); (2) `choice_filter: [{in_hierarchy: [...]}]` hisob maydonida;
+(3) `query.account(...)` - element -> guruhlar -> standart, `in_hierarchy` tekshiruvi bilan; (4) `packages/period_close`.
+Versiya 0.43 rejalangan edi, lekin GitHub'da boshqa shoxdan v0.43.0 chiqqan ekan (0.40.x dagi to'qnashuvning
+takrori) - ish origin/main ustiga ko'chirilib 0.44.0 bo'ldi. **Saboq:** versiya raqamini olishdan OLDIN
+`git fetch --tags` va `git ls-remote --tags origin` bilan tekshiring; `.irmoq/platform` keshidagi exe GitHub
+relizidan yuklangan bo'lishi mumkin (o'sha raqam, boshqa mazmun). Tafsilot: CHANGELOG 0.44.0,
+`packages/period_close/README.md`, `examples/period-close-mini`.

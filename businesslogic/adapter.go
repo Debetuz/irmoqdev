@@ -543,6 +543,8 @@ func newBalancesGlobal(reg *metadata.SchemaRegistry, reader BalanceReader, liste
 type queryNamespace struct {
 	tengo.ObjectImpl
 	runner QueryRunner
+	reg    *metadata.SchemaRegistry // query.account uchun (nil - account xato beradi)
+	charts map[string]*chartCache   // query.account: hisoblar rejasi keshi (bir ijro ichida)
 }
 
 func (q *queryNamespace) TypeName() string   { return "query" }
@@ -646,7 +648,9 @@ func queryResultValue(v interface{}) (tengo.Object, error) {
 }
 
 // newQueryGlobal — Run() ichida bitta ijro uchun `query` global'i.
-func newQueryGlobal(runner QueryRunner) *queryNamespace { return &queryNamespace{runner: runner} }
+func newQueryGlobal(runner QueryRunner, reg *metadata.SchemaRegistry) *queryNamespace {
+	return &queryNamespace{runner: runner, reg: reg}
+}
 
 // fillNamespace — "asosida kiritish" skriptiga `fill` global nomi bilan beriladigan
 // obyekt (2026-09-26, qarang fill.go):

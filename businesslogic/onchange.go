@@ -238,7 +238,7 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		{"clear_rows", clearRows},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query)},
+		{"query", newQueryGlobal(ctx.Query, reg)},
 	} {
 		if err := s.Add(a.name, a.v); err != nil {
 			return nil, fmt.Errorf("businesslogic: RunOnChange: %s: %w", a.name, err)

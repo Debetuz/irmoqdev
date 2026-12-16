@@ -1,0 +1,5 @@
+# Eng kiçik buxgalteriya dasturi: packages/period_close (oyni yopiş) va query.account (xarajat moddasi hisobi).
+kind: app
+synonyms: {ru: "Мини-закрытие месяца", uz-Cyrl: "Мини ой ёпиш", uz-Latn: "Mini oy yopiş", en: "Mini month close"}
+version: 1.0.0
+packages: [period_close]

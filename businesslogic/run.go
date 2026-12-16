@@ -213,7 +213,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if err := s.Add("query", newQueryGlobal(ctx.Query)); err != nil {
+	if err := s.Add("query", newQueryGlobal(ctx.Query, reg)); err != nil {
 		return nil, fmt.Errorf("businesslogic: query global qo'shilmadi: %w", err)
 	}
 	if err := s.Add("ledger_balances", newLedgerBalancesGlobal(reg, ctx.LedgerBalances, ctx.LedgerBalanceLists)); err != nil {
@@ -367,7 +367,7 @@ func (e *TengoEngine) RunFill(reg *metadata.SchemaRegistry, script string, ctx F
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if err := s.Add("query", newQueryGlobal(ctx.Query)); err != nil {
+	if err := s.Add("query", newQueryGlobal(ctx.Query, reg)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunFill: query global'ini qo'shib bo'lmadi: %w", err)
 	}
 	if err := s.Add("onec", newOneCGlobal(ctx.OneC)); err != nil {

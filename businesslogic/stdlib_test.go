@@ -274,7 +274,7 @@ d := query.title("Catalog.Items", "u1")
 e := query.slice_last("InfoRegister.Prices", {item: "i1"}, "2026-12-01")
 f := query.get("Catalog.Items", "")
 out := a.title + "|" + string(a.price * 2) + "|" + d + "|" + string(len(e)) + "|" + string(f)`)
-	_ = s.Add("query", newQueryGlobal(runner))
+	_ = s.Add("query", newQueryGlobal(runner, nil))
 	_ = s.Add("decimal", NewDecimalConstructor())
 	c, err := s.Run()
 	if err != nil {
@@ -309,7 +309,7 @@ out := a.title + "|" + string(a.price * 2) + "|" + d + "|" + string(len(e)) + "|
 		`out := query.nope()`,
 	} {
 		s := newScript(nil, bad)
-		_ = s.Add("query", newQueryGlobal(runner))
+		_ = s.Add("query", newQueryGlobal(runner, nil))
 		if _, err := s.Run(); err == nil {
 			t.Errorf("%s: xato kutilgan edi", bad)
 		}

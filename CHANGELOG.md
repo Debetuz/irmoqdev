@@ -5,6 +5,22 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.44.0 (2026-12-16)
+
+Yangi:
+- Hisoblar rejasi: Konfiguratorda qoşilgan oldindan belgilangan hisob sxemani qayta yuklaşda bazaga yoziladi (avval faqat
+  birinçi işga tuşişda). Dastur işga tuşganda yetişmayotgan oldindan belgilangan hisoblar qoşiladi, mavjudlari
+  (buxgalter özgartirgan nomi bilan) tegilmaydi; kodi dasturda qoşilgan hisob bilan band bo'lsa - qoşilmaydi, logda "DIQQAT".
+- `choice_filter: [{in_hierarchy: [...]}]` - `ref: ChartOfAccounts.X` maydonida tanlov guruh(lar) içidagi hisoblarga
+  cheklanadi (nom yoki kod; dasturda qoşilgan hisoblar ham). Nomaʼlum guruh yuklaşda rad etiladi.
+- `query.account("Catalog.X", id, "maydon", standart)` - elementning hisob maydoni, bo'lmasa guruhlari (yuqoriga), bo'lmasa
+  standart hisob; `in_hierarchy` tekşiriladi. Natija - hisob ID'si. 1C "Счета учета номенклатуры" tamoyili: provodka
+  hisobi skriptda qotirilmaydi, maʼlumotnomada tanlanadi.
+- `packages/period_close` - oyni yopiş: `Document.PeriodClose` (`YOP-`) va `close(ctx)` moduli. Moliyaviy natija
+  guruhlaridagi hisoblar (dasturda qoşilganlari ham) subkonto böyiça natija hisobiga yopiladi; yil oxirida natija hisobi
+  taqsimlanmagan foydaga ötadi. Dastur registr va guruhlarni `document_extension` bilan beradi. Namuna:
+  `examples/period-close-mini`.
+
 ## 0.43.0 (2026-12-16)
 
 Yangi:

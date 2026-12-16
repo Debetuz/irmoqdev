@@ -7,6 +7,7 @@ package businesslogic
 //	items := query.find("Catalog.Items", {code: "A-1"})   // shart bo'yicha qatorlar (ko'pi bilan 1000)
 //	name  := query.title("Catalog.Counterparties", id)     // ko'rinadigan nom
 //	price := query.slice_last("InfoRegister.Prices", {item: x}, period)  // 1C СрезПоследних
+//	acc   := query.account("Catalog.ExpenseItems", id, "account", "acc_9431")  // 0.43, query_account.go
 //
 // Hammasi so'rov tili ustida quriladi (bir xil runner, faqat o'qish, parametrlar &p bilan — qiymat SQL
 // matniga yozilmaydi); manba va ustun nomlari qat'iy identifikator shakliga tekshiriladi. query.run kabi
@@ -41,6 +42,8 @@ func (q *queryNamespace) queryHelper(name string) tengo.CallableFunc {
 		return q.title
 	case "slice_last":
 		return q.sliceLast
+	case "account":
+		return q.account
 	}
 	return nil
 }

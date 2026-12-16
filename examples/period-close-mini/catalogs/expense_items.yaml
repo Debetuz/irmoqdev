@@ -1,0 +1,16 @@
+# Xarajat moddasi: hisob elementda yoki guruhida (query.account), faqat 9400 guruhidan (choice_filter).
+kind: catalog
+name: ExpenseItems
+synonyms: {ru: "Статьи расходов", uz-Cyrl: "Харажат моддалари", uz-Latn: "Xarajat moddalari", en: "Expense items"}
+hierarchical: true
+attributes:
+  - name: title
+    type: string
+    length: 100
+  - name: account
+    synonyms: {ru: "Счет учета", uz-Cyrl: "Ҳисоб счёти", uz-Latn: "Hisob schyoti", en: "GL account"}
+    type: ref
+    ref: ChartOfAccounts.Plan
+    optional: true
+    choice_filter:
+      - in_hierarchy: acc_9400

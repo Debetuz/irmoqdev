@@ -169,7 +169,7 @@ func runExternal(reg *metadata.SchemaRegistry, script string, ctx HookContext, s
 		"user":    ctx.User,
 		"decimal": NewDecimalConstructor(),
 		"reject":  newRejectFunction(),
-		"query":   newQueryGlobal(ctx.Query),
+		"query":   newQueryGlobal(ctx.Query, reg),
 	}
 	for k, v := range extra {
 		globals[k] = v

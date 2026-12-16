@@ -328,6 +328,15 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		}
 	}
 	if stored == reg.Version {
+		// 0.44: sxemadagi, lekin bazada yo'q oldindan belgilangan hisoblar (0.43 gacha Konfigurator qayta yuklashi
+		// ularni yozmasdi). Mavjudlariga tegilmaydi; kodi dasturda qo'shilgan hisobda band bo'lsa - log.
+		skipped, err := sqlite.SeedMissingChartAccounts(ctx, eng.DB(), reg)
+		if err != nil {
+			return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
+		}
+		if len(skipped) > 0 {
+			logf("DIQQAT: oldindan belgilangan hisoblar yozilmadi (kodi dasturda qo'shilgan hisobda band yoki ota hisob yo'q): %s", strings.Join(skipped, ", "))
+		}
 		return writeStorageFormat(ctx, eng)
 	}
 	if diff, err := otherTablesMatch(ctx, eng.DB(), reg); err != nil {

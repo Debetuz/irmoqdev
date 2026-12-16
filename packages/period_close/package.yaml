@@ -1,0 +1,10 @@
+kind: package
+name: period_close
+version: 1.0.0
+min_platform: "0.44"
+description: >-
+  Oyni yopiş (1C BP "Закрытие месяца" / "Реформация баланса"): moliyaviy natija hisoblari (daromad va
+  xarajatlar) qoldig'i subkonto böyiça yakuniy natija hisobiga ötkaziladi, yil oxirida natija taqsimlanmagan
+  foydaga. Yopiladigan hisoblar ro'yxat emas, hisoblar rejasidagi guruh: dasturda şu guruh içida oçilgan yangi
+  hisob ham özi yopiladi. Buxgalteriya registri nomi dasturga xos - provodkalar dastur kengaytmasida
+  (document_extension), qarang README.md.

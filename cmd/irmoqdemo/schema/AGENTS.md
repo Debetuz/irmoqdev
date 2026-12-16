@@ -188,6 +188,22 @@ yozing (5-qoidaga qarang).
    maydon bo'sh bo'lsa shart qo'llanmaydi; u o'zgarsa mos kelmay qolgan
    tanlov tozalanadi. Bu FAQAT interfeys qulayligi — saqlashda tekshirilmaydi;
    majburiy qoida kerak bo'lsa hujjat skriptida `reject(...)` yozing.
+   **Hisob tanlovi — `in_hierarchy` (0.44).** `ref: ChartOfAccounts.X`
+   maydonida tanlovni guruh(lar) ichidagi hisoblarga cheklaydi (nom yoki
+   kod; ro'yxatda — biri yetarli; dasturda qo'shilgan hisob ham kiradi):
+   ```yaml
+   - name: account
+     type: ref
+     ref: ChartOfAccounts.Management
+     optional: true
+     choice_filter:
+       - in_hierarchy: [acc_9400, acc_9100]
+   ```
+   Skriptda shunday maydonni `query.account("Catalog.ExpenseItems", id,
+   "account", "acc_9431")` o'qiydi: elementda bo'lmasa — guruhlarida
+   (yuqoriga), hech qaerda bo'lmasa — standart hisob; `in_hierarchy`dan
+   tashqari hisob o'tkazishda rad etiladi. Natija — hisob ID'si
+   (`entries.X.add({debit: ...})`ga to'g'ridan-to'g'ri beriladi).
    **Qiymat formati — `pattern:` (2026-12-01).** Matn maydoniga (`type: string`)
    format qo'yish mumkin; u saqlashda, importda va skriptda tekshiriladi:
    ```yaml

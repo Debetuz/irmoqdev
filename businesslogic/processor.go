@@ -221,7 +221,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"params", params},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query)},
+		{"query", newQueryGlobal(ctx.Query, reg)},
 		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},

@@ -84,6 +84,8 @@ type choiceJSON struct {
 	EqualsField string  `json:"equals_field,omitempty"`
 	Value       *string `json:"value,omitempty"`
 	Required    bool    `json:"required,omitempty"` // B70: bog'lovchi bo'sh - ro'yxat bo'sh
+	// InHierarchy (0.43) — hisob tanlovi: faqat shu hisoblar (nomlari) ichidagilar.
+	InHierarchy []string `json:"in_hierarchy,omitempty"`
 }
 
 func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
@@ -92,7 +94,7 @@ func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
 	}
 	out := make([]choiceJSON, len(cs))
 	for i, c := range cs {
-		out[i] = choiceJSON{Field: c.Field, EqualsField: c.EqualsField, Required: c.Required}
+		out[i] = choiceJSON{Field: c.Field, EqualsField: c.EqualsField, Required: c.Required, InHierarchy: c.InHierarchy}
 		if c.HasValue {
 			v := c.Value
 			out[i].Value = &v

@@ -63,6 +63,8 @@ type rawChoiceCondition struct {
 	Field       string  `yaml:"field"`
 	EqualsField string  `yaml:"equals_field"`
 	Value       *string `yaml:"value"`
+	// InHierarchy (0.44) - hisoblar rejasiga havola: faqat shu guruh(lar) ichidagi hisoblar.
+	InHierarchy stringList `yaml:"in_hierarchy"`
 }
 
 type rawKind struct {
@@ -2277,6 +2279,19 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 				if rc.Value != nil {
 					c.Value, c.HasValue = *rc.Value, true
 				}
+				if len(rc.InHierarchy) > 0 {
+					if rc.Field != "" || rc.EqualsField != "" || rc.Value != nil {
+						el.addf(cp, "choice_filter: in_hierarchy boshqa shartlar (field, equals_field, value) bilan birga berilmaydi")
+					}
+					for k, n := range rc.InHierarchy {
+						if strings.TrimSpace(n) == "" {
+							el.addf(fmt.Sprintf("%s.in_hierarchy[%d]", cp, k), "choice_filter: in_hierarchy'da bo'sh hisob nomi")
+						}
+					}
+					c.InHierarchy = append([]string(nil), rc.InHierarchy...)
+					f.ChoiceFilter = append(f.ChoiceFilter, c)
+					continue
+				}
 				switch {
 				case rc.Field == "":
 					el.addf(cp+".field", "choice_filter: field (nishon ma'lumotnoma rekviziti) majburiy")
@@ -3051,13 +3066,39 @@ func checkChoiceFilter(el errorList, obj, path string, group []FieldDef, idx int
 	if len(f.ChoiceFilter) == 0 {
 		return
 	}
+	if chart, ok := f.resolved.(*ChartOfAccountsDef); ok {
+		// 0.44: hisoblar rejasiga havola - faqat in_hierarchy; hisob nomi yoki kodi, nomga keltiriladi.
+		for j, c := range f.ChoiceFilter {
+			cp := fmt.Sprintf("%s.choice_filter[%d]", path, j)
+			if len(c.InHierarchy) == 0 {
+				el.addf(cp, "%s: hisoblar rejasiga havolada choice_filter faqat in_hierarchy bilan (maydon %s)", obj, f.Name)
+				continue
+			}
+			for k, n := range c.InHierarchy {
+				a, ok := chart.Account(n)
+				if !ok {
+					a, ok = chart.AccountByCode(n)
+				}
+				if !ok {
+					el.addf(fmt.Sprintf("%s.in_hierarchy[%d]", cp, k), "%s: ChartOfAccounts.%s'da %q hisobi yo'q (nom yoki kod)", obj, chart.Name, n)
+					continue
+				}
+				c.InHierarchy[k] = a.Name
+			}
+		}
+		return
+	}
 	target, ok := f.resolved.(*CatalogDef)
 	if !ok {
-		el.addf(path+".choice_filter", "%s: choice_filter faqat Catalog havolasi uchun (maydon %s)", obj, f.Name)
+		el.addf(path+".choice_filter", "%s: choice_filter faqat Catalog yoki ChartOfAccounts havolasi uchun (maydon %s)", obj, f.Name)
 		return
 	}
 	for j, c := range f.ChoiceFilter {
 		cp := fmt.Sprintf("%s.choice_filter[%d]", path, j)
+		if len(c.InHierarchy) > 0 {
+			el.addf(cp+".in_hierarchy", "%s: in_hierarchy faqat hisoblar rejasiga havola uchun (maydon %s)", obj, f.Name)
+			continue
+		}
 		found := false
 		for _, a := range target.Attributes {
 			if strings.EqualFold(a.Name, c.Field) {

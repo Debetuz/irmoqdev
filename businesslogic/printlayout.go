@@ -96,7 +96,7 @@ func RunPrint(reg *metadata.SchemaRegistry, ctx PrintContext) ([]PrintPut, error
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if err := s.Add("query", newQueryGlobal(ctx.Query)); err != nil {
+	if err := s.Add("query", newQueryGlobal(ctx.Query, reg)); err != nil {
 		return nil, err
 	}
 	l := ctx.Layout

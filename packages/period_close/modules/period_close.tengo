@@ -1,0 +1,91 @@
+// Oyni yopiş (packages/period_close). Modul global'larni körmaydi - hammasi ctx orqali beriladi.
+//
+// close(ctx) - moliyaviy natija hisoblari qoldig'ini yakuniy natija hisobiga ötkazadi:
+//   ctx.query     - query global'i
+//   ctx.decimal   - decimal konstruktori
+//   ctx.ledger    - entries.<Registr> (masalan entries.Journal)
+//   ctx.balances  - ledger_balances.<Registr> (masalan ledger_balances.Journal)
+//   ctx.chart     - hisoblar rejasi nomi (masalan "Management")
+//   ctx.period    - period global'i (hujjat sanasi; şu sanagacha qoldiqlar)
+//   ctx.groups    - yopiladigan guruhlar (nom yoki kod): ["acc_9000", "acc_9100", ...]
+//   ctx.result    - yakuniy natija hisobi ("acc_9910"); u guruhlar içida bo'lsa ham yopilmaydi
+//   ctx.year_end  - true: natija hisobi qoldig'i ctx.retained ga ötadi
+//   ctx.retained  - taqsimlanmagan foyda hisobi ("acc_8710"), year_end uçun
+//   ctx.resource  - ixtiyoriy, summa resursi nomi (standart "amount")
+//   ctx.reject    - reject global'i (sozlama xatosida hujjat ötkazilmaydi)
+// Natija: {entries: provodkalar soni, result: davr natijasi (Dt - Kt; manfiy - foyda), retained: yil natijasi}.
+//
+// Debet qoldiq (xarajat): Dt natija - Kt hisob; kredit qoldiq (daromad): Dt hisob - Kt natija. Subkonto böyiça
+// alohida (har xarajat moddasi, har tovar). Hujjat qayta ötkazilsa - avval bekor qilinadi, öz provodkalarini
+// körmaydi; orqa sana bilan kiritilgan hujjatdan keyin ketma-ketlik tiklanadi (/repost) va yopiş qayta hisoblanadi.
+
+close := func(ctx) {
+	zero := ctx.decimal("0")
+	res := is_undefined(ctx.resource) ? "amount" : ctx.resource
+	rows := ctx.query.run("SELECT a.id AS id, a.parent_id AS p, a.name AS n, a.code AS c, a.is_group AS g FROM Chart." + ctx.chart + " AS a ORDER BY a.code", {})
+	by_id := {}
+	for r in rows { by_id[r.id] = r }
+	find := func(ref) {
+		for r in rows { if r.n == ref { return r } }
+		for r in rows { if r.c == ref { return r } }
+		return undefined
+	}
+	groups := {}
+	for g in ctx.groups {
+		r := find(g)
+		if is_undefined(r) { ctx.reject("Oyni yopiş: " + g + " hisobi " + ctx.chart + " rejasida topilmadi") }
+		groups[r.id] = true
+	}
+	result := find(ctx.result)
+	if is_undefined(result) { ctx.reject("Oyni yopiş: natija hisobi " + ctx.result + " topilmadi") }
+	within := func(r) {
+		x := r
+		for i := 0; i < 100 && !is_undefined(x); i++ {
+			if groups[x.id] { return true }
+			if is_undefined(x.p) || x.p == "" { return false }
+			x = by_id[x.p]
+		}
+		return false
+	}
+	add := func(dt, sdt, ct, sct, amount) {
+		e := {debit: dt, credit: ct}
+		e[res] = amount
+		if !is_undefined(sdt) { e.subconto_dt = sdt }
+		if !is_undefined(sct) { e.subconto_ct = sct }
+		ctx.ledger.add(e)
+	}
+	count := 0
+	total := zero
+	for r in rows {
+		if r.g || r.id == result.id || !within(r) { continue }
+		for b in ctx.balances.list({account: r.id, as_of: ctx.period}) {
+			v := b[res]
+			if v.is_zero() { continue }
+			sub := len(b.subconto) > 0 ? b.subconto : undefined
+			if v > zero {
+				add(result.id, undefined, r.id, sub, v)
+			} else {
+				add(r.id, sub, result.id, undefined, v.neg())
+			}
+			total = total + v
+			count += 1
+		}
+	}
+	year := zero
+	if ctx.year_end {
+		retained := find(ctx.retained)
+		if is_undefined(retained) { ctx.reject("Oyni yopiş: taqsimlanmagan foyda hisobi topilmadi (retained)") }
+		year = total
+		for b in ctx.balances.list({account: result.id, as_of: ctx.period}) { year = year + b[res] }
+		if year > zero {
+			add(retained.id, undefined, result.id, undefined, year)
+			count += 1
+		} else if year < zero {
+			add(result.id, undefined, retained.id, undefined, year.neg())
+			count += 1
+		}
+	}
+	return {entries: count, result: total, retained: year}
+}
+
+export {close: close}

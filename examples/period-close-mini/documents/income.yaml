@@ -1,0 +1,11 @@
+kind: document
+name: Income
+synonyms: {ru: "Выручка", uz-Cyrl: "Тушум", uz-Latn: "Tushum", en: "Income"}
+header:
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+post_ledgers: [Journal]
+script_inline: |
+  entries.Journal.add({debit: "acc_5010", credit: "acc_9010", amount: decimal(header.amount)})

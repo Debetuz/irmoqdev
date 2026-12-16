@@ -1,0 +1,15 @@
+kind: document
+name: Expense
+synonyms: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+header:
+  - name: expense_item
+    type: ref
+    ref: Catalog.ExpenseItems
+  - name: amount
+    type: decimal
+    precision: 18
+    scale: 2
+post_ledgers: [Journal]
+script_inline: |
+  acc := query.account("Catalog.ExpenseItems", header.expense_item, "account", "acc_9431")
+  entries.Journal.add({debit: acc, credit: "acc_5010", amount: decimal(header.amount), subconto_dt: {ExpenseItems: header.expense_item}})

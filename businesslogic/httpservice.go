@@ -90,7 +90,7 @@ func RunHTTPService(reg *metadata.SchemaRegistry, ctx HTTPServiceContext) (*HTTP
 		{"request", req},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query)},
+		{"query", newQueryGlobal(ctx.Query, reg)},
 		{"catalogs", &processorCatalogs{reg: reg, result: pr}},
 		{"documents", &scriptDocuments{reg: reg, list: &res.Documents, max: httpMaxDocuments}},
 		{"notify", newNotifyFunction(&res.Notifications)},

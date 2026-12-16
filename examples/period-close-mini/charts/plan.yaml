@@ -1,0 +1,15 @@
+kind: chart_of_accounts
+name: Plan
+synonyms: {ru: "План счетов", uz-Cyrl: "Счётлар режаси", uz-Latn: "Schyotlar rejasi", en: "Chart of accounts"}
+accounts:
+  - {name: acc_5000, code: "5000", title: "Pul mablag'lari", is_group: true}
+  - {name: acc_5010, code: "5010", title: "Kassa", parent: acc_5000}
+  - {name: acc_8700, code: "8700", title: "Taqsimlanmagan foyda", is_group: true}
+  - {name: acc_8710, code: "8710", title: "Hisobot davri foydasi", parent: acc_8700}
+  - {name: acc_9000, code: "9000", title: "Daromadlar", is_group: true}
+  - {name: acc_9010, code: "9010", title: "Sotuvdan daromad", parent: acc_9000}
+  - {name: acc_9400, code: "9400", title: "Davr xarajatlari", is_group: true}
+  - {name: acc_9420, code: "9420", title: "Ma'muriy xarajatlar", parent: acc_9400, required_subconto: [ExpenseItems]}
+  - {name: acc_9431, code: "9431", title: "Boshqa xarajatlar", parent: acc_9400, required_subconto: [ExpenseItems]}
+  - {name: acc_9900, code: "9900", title: "Yakuniy natija", is_group: true}
+  - {name: acc_9910, code: "9910", title: "Yakuniy moliyaviy natija", parent: acc_9900}
