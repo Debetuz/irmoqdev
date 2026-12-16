@@ -5061,3 +5061,17 @@ hujjatlarda batafsil, SI va dasturçiga ogohlantiriş. Reja: `docs/kassa_plan.md
 - Savdo: `packages: [kassa]`, Items ikpu/package_code, konstanta retail_customer, `extensions/` (FIFO, foyda, QQS,
   inkassatsiya), `modules/kassa_app.tengo`. Reliz qilinmagan: Savdo 1.5.0, min_platform 0.39, packages min_platform.
 - `irmoq check` `MASLAHAT:` (cmd/irmoq/retailhint.go). Brauzerda kassir ekrani tekşirildi (test provayder).
+
+## Tizim menyusi qisqa qoladi; administrativ sahifalar "Настройки" bölimida (2026-12-16)
+
+Qoida (AGENTS.md 54-qoida): yangi tizim sahifasi platformaning örnatilgan "Настройки" bölimidagi ustunlardan biriga
+(`api/ui/app.js` `settingsColumns`) qöşiladi, HECH QACHON yuqoridagi "Система" menyusiga emas. U menyuda faqat şaxsiy
+bandlar, yöriqnoma, körinish va til qoladi. Dastur (konfiguratsiya) "Система" menyusiga band qöşa olmaydi - öz
+obyektlari öz bölimlarida (subsystems). Integratsiya bandlari faqat e'lon qilinganda, administrativlari faqat
+administratorga körinadi.
+
+Insident: 2026-12-16 foydalanuvçi GishtZavod'da "Тизим" menyusida 17 ta administrativ band körib, ular sozlamalarda
+bölişini talab qildi. Bir vaqtda ikki shoxda (lokal 0.40.x - örnatilgan "Настройки" bölimi; GitHub 0.41.0 - "Tizim
+sozlamalari" sahifasi) bir xil vazifa ikki marta qurilgan; birlaştirişda (8631636) "Настройки" qoldirildi, ikkinçisi
+olib taşlandi. Saboq: yadro UI'sini özgartirişdan oldin `git fetch` va AGENTS.md qoidalarini tekşiring - parallel
+sessiya şu muammoni allaqachon hal qilgan bölişi mumkin.
