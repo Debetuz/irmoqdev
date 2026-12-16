@@ -230,10 +230,12 @@ function effectiveUI() {
 }
 async function loadUIPrefs() {
   const get = (path) => api("GET", path).then((v) => v || {}, () => ({}));
-  const [st, sf, sn, sd, ut, uf, un, ud] = await Promise.all([
+  const [st, sf, sn, sd, ut, uf, un, ud, br] = await Promise.all([
     get("/api/v1/settings/shared/ui/theme"), get("/api/v1/settings/shared/ui/form_actions"), get("/api/v1/settings/shared/ui/number"), get("/api/v1/settings/shared/ui/density"),
     get("/api/v1/settings/user/ui/theme"), get("/api/v1/settings/user/ui/form_actions"), get("/api/v1/settings/user/ui/number"), get("/api/v1/settings/user/ui/density"),
+    get("/api/v1/settings/shared/ui/branding"),
   ]);
+  uiPrefs.branding = br;
   const num = (n) => ({ number_group: n.group, number_decimal: n.decimal, number_zeros: n.zeros });
   uiPrefs.shared = { theme: st.theme, form_actions: sf.form_actions, density: sd.density, ...num(sn) };
   uiPrefs.user = { theme: ut.theme, form_actions: uf.form_actions, density: ud.density, ...num(un) };
@@ -8923,6 +8925,7 @@ function settingsColumns() {
   ]);
   col("admin", t("settings.col_admin"), [
     me.admin ? sysLink("users", "nav.users") : null,
+    me.admin ? sysLink("branding", "nav.branding") : null,
     me.admin ? sysLink("lockdate", "nav.lock_date") : null,
     me.admin ? sysLink("backups", "nav.backups") : null,
     me.admin ? sysLink("update", "nav.update") : null,
@@ -8981,6 +8984,61 @@ function settingsSection(popover, block, flatBlock, keepPop) {
     return [head];
   }
   return state.sub === SETTINGS_SUB ? [head, h("div", { class: "nav-section-body" }, body(false))] : [head];
+}
+
+// Dastur nomi va oyna sarlavhasi (2026-12-16, administrator sozlamasi `settings/shared/ui/branding`):
+// {window_title, app_name, hide_app_name}. Oyna sarlavhasi standarti - "IrmoqDev"; yuqoridagi nom - sozlamadagi
+// yoki app.yaml sinonimi, yashirilsa faqat belgi qoladi.
+const DEFAULT_WINDOW_TITLE = "IrmoqDev";
+function windowTitle() {
+  const b = uiPrefs.branding || {};
+  return (b.window_title || "").trim() || DEFAULT_WINDOW_TITLE;
+}
+function applyBranding(brand, app) {
+  const b = uiPrefs.branding || {};
+  const name = (b.app_name || "").trim() || (app ? lbl(app) : "IRMOQ");
+  brand.textContent = b.hide_app_name ? "" : name;
+  brand.classList.toggle("name-hidden", !!b.hide_app_name);
+  brand.setAttribute("aria-label", name);
+  const title = windowTitle();
+  document.title = title;
+  // WebView2 oynasi sarlavhasi document.title dan olinmaydi - dastur bergan funksiya orqali (standalone).
+  if (typeof window.irmoqSetWindowTitle === "function") {
+    try { window.irmoqSetWindowTitle(title); } catch (err) { /* eski dastur */ }
+  }
+}
+async function brandingView() {
+  const b = (await api("GET", "/api/v1/settings/shared/ui/branding")) || {};
+  const app = state.meta.app;
+  const winTitle = h("input", { type: "text", maxlength: 100, value: b.window_title || "", placeholder: DEFAULT_WINDOW_TITLE });
+  const appName = h("input", { type: "text", maxlength: 100, value: b.app_name || "", placeholder: app ? lbl(app) : "IRMOQ" });
+  const hide = h("input", { type: "checkbox", checked: !!b.hide_app_name });
+  const sync = () => { appName.disabled = hide.checked; };
+  hide.addEventListener("change", sync);
+  sync();
+  const slot = h("div");
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  save.addEventListener("click", () => act(slot, [save], async () => {
+    const body = {};
+    if (winTitle.value.trim()) body.window_title = winTitle.value.trim();
+    if (appName.value.trim()) body.app_name = appName.value.trim();
+    if (hide.checked) body.hide_app_name = true;
+    await api("PUT", "/api/v1/settings/shared/ui/branding", body);
+    uiPrefs.branding = body;
+    buildNav();
+    toast(t("common.saved"));
+  }));
+  return h("div", null,
+    pageHead(t("nav.branding"), t("const.kicker")),
+    slot,
+    h("section", { class: "card" },
+      h("p", { class: "muted" }, t("branding.hint")),
+      formGrid([
+        [t("branding.window_title"), winTitle],
+        [t("branding.app_name"), appName],
+        [t("branding.hide_app_name"), hide],
+      ]),
+      h("div", { class: "form-actions" }, save)));
 }
 
 // settingsView - "Настройки" sahifasi (1C УК kabi ustunlar) va qidiruv.
@@ -9331,8 +9389,7 @@ function buildNav() {
   const sysWrap = document.getElementById("sys-wrap");
   const app = state.meta.app;
   const brand = document.getElementById("brand");
-  brand.textContent = app ? lbl(app) : "IRMOQ";
-  document.title = app ? lbl(app) : "IRMOQ";
+  applyBranding(brand, app);
   // Dastur belgisi (app.yaml icon:) - IRMOQ gradient belgisi o'rniga (B44).
   const appIcon = state.meta.about && state.meta.about.app && state.meta.about.app.icon;
   brand.classList.toggle("has-icon", !!appIcon);
@@ -10076,6 +10133,7 @@ async function render() {
       case "users": view = await usersView(); break;
       case "constants": view = await constantsView(); break;
       case "lockdate": view = await lockDateView(); break;
+      case "branding": view = await brandingView(); break;
       case "ai": view = await aiSettingsView(); break;
       case "onec": view = await onecView(); break;
       case "outbox": view = await outboxView(); break;

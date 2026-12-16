@@ -705,7 +705,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 			showErrorBox("IRMOQ", "Dastur allaqaçon işga tuşirilgan, lekin javob bermayapti.\n\nBir oz kutib qayta urinib köring yoki Dispetçer zadaç orqali eski nusxani yoping.")
 			return 1
 		}
-		if err := openNativeWindow("http://"+other, "IRMOQ", *db); err != nil && !errors.Is(err, errAppWindowDetached) {
+		if err := openNativeWindow("http://"+other, windowTitleDefault, *db); err != nil && !errors.Is(err, errAppWindowDetached) {
 			openBrowser("http://" + other)
 		}
 		return 0
@@ -745,7 +745,7 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		}
 	}
 	defer writeInstanceAddr(*db, readyAddr)()
-	if err := openNativeWindow("http://"+readyAddr, "IRMOQ", *db); errors.Is(err, errAppWindowDetached) {
+	if err := openNativeWindow("http://"+readyAddr, windowTitleDefault, *db); errors.Is(err, errAppWindowDetached) {
 		// Edge/Chrome oynasi mavjud brauzer jarayoniga topşirildi - yopilişini kutib bo'lmaydi, faollik böyiça kutiladi.
 		waitBrowserIdle(ctx, idleFor, browserIdleExit)
 	} else if err != nil {
@@ -955,3 +955,7 @@ func columnsSubset(ctx context.Context, db *sql.DB, table, stmt string) (bool, e
 	}
 	return true, rows.Err()
 }
+
+// windowTitleDefault - dastur oynasining boşlang'iç sarlavhasi; sahifa yuklangaç UI sozlamadagi sarlavhani qöyadi
+// (settings/shared/ui/branding.window_title, standarti ham şu).
+const windowTitleDefault = "IrmoqDev"

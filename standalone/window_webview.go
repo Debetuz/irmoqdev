@@ -76,6 +76,15 @@ func openNativeWindow(url, title, dbPath string) error {
 	w := webview.New(false)
 	defer w.Destroy()
 	w.SetTitle(title)
+	// Sarlavha sozlamasi (2026-12-16, "Название программы и окна"): WebView2 oynasi document.title ni olmaydi,
+	// shuning uchun UI sozlangan sarlavhani shu funksiya orqali beradi. Bog'langan funksiya UI oqimidan tashqarida
+	// çaqirilişi mumkin - SetTitle Dispatch orqali.
+	_ = w.Bind("irmoqSetWindowTitle", func(t string) {
+		if len(t) > 200 {
+			t = t[:200]
+		}
+		w.Dispatch(func() { w.SetTitle(t) })
+	})
 	w.SetSize(1280, 800, webview.HintNone)
 	w.Navigate(url)
 	w.Run()

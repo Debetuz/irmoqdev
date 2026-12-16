@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- "Настройки -> Название программы и окна" (`#/branding`, administrator; sozlama `settings/shared/ui/branding`):
+  oyna sarlavhasi (standarti endi `IrmoqDev`, avval `IRMOQ`), yuqori çap burçakdagi dastur nomi (böş bo'lsa -
+  konfiguratsiyadagi nom) va uni yaşiriş (belgi qoladi). Brauzerda sarlavha - `document.title`, WebView2 oynasida -
+  dastur bergan `irmoqSetWindowTitle` funksiyasi orqali (sahifa yuklanganda qöyiladi).
+
+Ma'lum:
+- `irmoq-build` `packages:` ni (masalan Savdo'dagi `kassa`) qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
+
 ## 0.44.0 (2026-12-16)
 
 Yangi:
