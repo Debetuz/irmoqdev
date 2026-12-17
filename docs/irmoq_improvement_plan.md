@@ -205,7 +205,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
-## 6. Holat 2026-12-17 (IRMOQ 0.43.0 + çiqarilmagan özgarişlar)
+## 6. Holat 2026-12-18 (IRMOQ 0.45.0)
 
 - Reja böyiça 91 banddan 87 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
   - B41 va B46 - litsenziya (pullik nashr kaliti, kompyuterga bog'lanadigan oflayn litsenziya va yillik obuna);
@@ -214,9 +214,11 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - 3-bölimdan faqat O5 ning bitta qismi qoldi: "asosida kiritiş" bilan to'ldirilgan formada `on_change` avtomatik
   işlamaydi - qaror kerak (şunday qoldiriş yoki UI'da bir marta işga tuşiriş).
 - 0.43.0 (2026-12-16): B55 taşqi kontur (`#/ext-files`), B56 Konfiguratorda SI yordamçi; Savdo 1.6.0 - B58 valyuta hisobi.
-- 0.43.0 dan keyin qöşilgan, hali reliz qilinmagan (CHANGELOG "Keyingi versiya"): B85 dastur va oyna nomi sozlamasi,
-  B86 WebView2 yöq kompyuterda dastur fonda qolmasligi. Reliz - 0.43.1 (tuzatiş bor) yoki 0.44.0 (yangi sozlama bor;
-  semver böyiça MINOR to'g'ri) - moslik namunasi bilan.
+- 0.44.0 (2026-12-16, parallel sessiya): hisobni maʼlumotnomada tanlaş (`choice_filter in_hierarchy`, `query.account`),
+  `packages/period_close`.
+- 0.45.0 (2026-12-18): B85 dastur va oyna nomi, B86 WebView2 yöq kompyuter, B87 `interactive_create`, B88 `deadline_warn`,
+  B89 `search_fields`. Insident: avval şu işlar 0.44.0 deb lokal reliz qilingan, lekin GitHub'da v0.44.0 allaqaçon
+  boşqa mazmun bilan bor edi - push'dan oldin `git fetch` va teglarni tekşiriş şart.
 - Maʼlum: `irmoq-build` `packages:` ni qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
 - Ildizdagi `ROADMAP.md` 2026-10-02 holatida qolgan; joriy holat - şu fayl va `CHANGELOG.md`.
 

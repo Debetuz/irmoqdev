@@ -5089,3 +5089,17 @@ takrori) - ish origin/main ustiga ko'chirilib 0.44.0 bo'ldi. **Saboq:** versiya 
 `git fetch --tags` va `git ls-remote --tags origin` bilan tekshiring; `.irmoq/platform` keshidagi exe GitHub
 relizidan yuklangan bo'lishi mumkin (o'sha raqam, boshqa mazmun). Tafsilot: CHANGELOG 0.44.0,
 `packages/period_close/README.md`, `examples/period-close-mini`.
+
+## IRMOQ 0.45.0 (2026-12-18): OneBase'dan uç imkoniyat
+
+Ibrohim "onebase'dan örganiladigan işlar" röyxatidan 1-3 bandni tanladi (B87-B89, `docs/irmoq_improvement_plan.md`).
+- `interactive_create: false` (hujjat) + rolda `create` amali: qölda yaratiş faqat şu huquq bilan, qolganlar - asosida
+  (`api/create_from_base.go`; saqlaş tanasida `based_on: {source, source_id}` yoki `{onec, object}` tekşiriladi, 403
+  `create_from_base`). Kod orqali yaratiş (işlov, HTTP servis, almaşuv, sinxronlaş) tekşirilmaydi - ataylab.
+- `deadline_warn: 30 | 2h | 3d` (sana maydoni, `metadata/deadline.go`) - faqat interfeys, brauzer soati böyiça.
+- `search_fields:` (`metadata/searchfields.go`, `api/search_fields.go`): hujjatda `qism.maydon` - `storage.OpChildContains`
+  (`id IN (SELECT doc_id ...)`, ikkala baza); raqam doim qöşiladi; `[]` - qidiruv öçiq; kalitsiz - avvalgi tarkib.
+Maʼlum: yaşirin maydon (`hidden_fields`) qidiruv maydoni sifatida e'lon qilinsa, qidiruv orqali uning mavjudligi
+bilinadi (standart qidiruv ham şunday edi).
+Insident: bu işlar avval lokal "0.44.0" deb reliz qilindi, GitHub'da esa v0.44.0 parallel sessiya tomonidan boşqa mazmun
+bilan çiqarilgan edi. Reliz qilişdan oldin `git fetch` va `git ls-remote --tags origin` bilan versiya bandligini tekşiring.
