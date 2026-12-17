@@ -68,6 +68,9 @@ const (
 	ActionWrite = "write"
 	ActionPost  = "post"
 	ActionRun   = "run"
+	// ActionCreate (2026-12-17) — `interactive_create: false` hujjatni qölda yaratiş (1C "Интерактивное добавление").
+	// Boşqa hujjatlarda yaratiş uçun `write` yetarli.
+	ActionCreate = "create"
 
 	// SystemQuery — so'rov konsoli (`POST /api/v1/query`): u obyekt ruxsatlarini aylanib o'tadi,
 	// shuning uchun alohida, aniq ruxsat.
@@ -84,7 +87,7 @@ const (
 
 var roleActions = map[string][]string{
 	PermCatalogs:            {ActionRead, ActionWrite},
-	PermDocuments:           {ActionRead, ActionWrite, ActionPost},
+	PermDocuments:           {ActionRead, ActionWrite, ActionPost, ActionCreate},
 	PermRegisters:           {ActionRead},
 	PermInfoRegisters:       {ActionRead, ActionWrite},
 	PermAccountingRegisters: {ActionRead},

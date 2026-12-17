@@ -382,6 +382,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	// (server baribir tekshiradi - bu faqat interfeys).
 	for _, d := range documents {
 		d["can_write"] = p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionWrite)
+		// can_create (2026-12-17): qölda yaratiş ("Создать", nusxa) - `interactive_create: false` bo'lsa `create` amali kerak.
+		if dd, ok := s.reg().Document(d["name"].(string)); ok {
+			d["can_create"] = d["can_write"].(bool) && canCreateDocument(p, dd)
+			d["interactive_create"] = dd.InteractiveCreate
+		}
 	}
 	// onec (2026-12-07): "Синхронизировать с 1С" tugmasi - e'lon bor va foydalanuvchi shu ma'lumotnomaga (va
 	// u bilan birga sinxronlanadiganlariga) yoza oladi; qator cheklovi bor foydalanuvchiga yo'q.

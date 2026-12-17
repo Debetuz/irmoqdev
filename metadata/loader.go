@@ -149,27 +149,28 @@ type rawDocument struct {
 	Script            string                       `yaml:"script"`              // fayl yo'li (root'ga nisbatan)
 	ScriptInline      string                       `yaml:"script_inline"`       // yoki bevosita matn
 	BasedOn           []rawBasedOn                 `yaml:"based_on"`
-	ListTotals        []string                     `yaml:"list_totals"`   // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
-	ClosesPeriod      bool                         `yaml:"closes_period"` // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
-	History           bool                         `yaml:"history"`       // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
-	OrderBy           stringList                   `yaml:"order_by"`      // standart ro'yxat tartibi (B65)
-	BeforeWrite       string                       `yaml:"before_write"`  // yozishdan oldingi tekshiruv (B67)
-	PostQuestion      string                       `yaml:"post_question"` // o'tkazishdan oldin foydalanuvchiga savol (B67)
-	Indexes           []rawIndex                   `yaml:"indexes"`       // sarlavha indekslari (B66)
-	OnChange          map[string]string            `yaml:"on_change"`     // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
-	FormCommands      []rawFormCommand             `yaml:"form_commands"` // forma buyruqlari (2026-12-07, formcommand.go)
-	Pick              []rawPick                    `yaml:"pick"`          // подбор (2026-12-07, pick.go)
-	ListFormat        []rawListFormat              `yaml:"list_format"`   // şartli rang (2026-12-07, listformat.go)
-	States            []string                     `yaml:"states"`        // §10.1, State Machine — birinchisi = boshlang'ich holat
-	StateRoute        *rawStateRoute               `yaml:"state_route"`   // bosqichlar marshruti (B71), qarang stateroute.go
-	Approval          *rawApproval                 `yaml:"approval"`      // kelishuv (2026-12-07), qarang approval.go
-	PostExternal      *rawPostExternal             `yaml:"post_external"` // ötkazişdan oldin taşqi çaqiruv (K1), postexternal.go
-	Pos               *rawPos                      `yaml:"pos"`           // kassir ekrani (K2), pos.go
-	Numbering         *rawNumbering                `yaml:"numbering"`     // hujjat raqami (2026-09-17), qarang numbering.go
-	Form              *rawForm                     `yaml:"form"`          // forma joylashuvi (2026-09-18), qarang form.go
-	ListForm          *rawListForm                 `yaml:"list_form"`     // 0.31 röyxat formasi (listform.go)
-	CommandPanel      *rawCommandPanel             `yaml:"command_panel"` // 0.31 buyruqlar paneli (cmdpanel.go)
-	PrintForms        []rawPrintForm               `yaml:"print_forms"`   // bosma shakllar (2026-09-18), qarang printform.go
+	ListTotals        []string                     `yaml:"list_totals"`        // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
+	ClosesPeriod      bool                         `yaml:"closes_period"`      // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
+	History           bool                         `yaml:"history"`            // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
+	InteractiveCreate *bool                        `yaml:"interactive_create"` // false - faqat asosida yoki kod orqali (2026-12-17)
+	OrderBy           stringList                   `yaml:"order_by"`           // standart ro'yxat tartibi (B65)
+	BeforeWrite       string                       `yaml:"before_write"`       // yozishdan oldingi tekshiruv (B67)
+	PostQuestion      string                       `yaml:"post_question"`      // o'tkazishdan oldin foydalanuvchiga savol (B67)
+	Indexes           []rawIndex                   `yaml:"indexes"`            // sarlavha indekslari (B66)
+	OnChange          map[string]string            `yaml:"on_change"`          // "maydon" yoki "qism.maydon" -> Tengo (2026-12-01)
+	FormCommands      []rawFormCommand             `yaml:"form_commands"`      // forma buyruqlari (2026-12-07, formcommand.go)
+	Pick              []rawPick                    `yaml:"pick"`               // подбор (2026-12-07, pick.go)
+	ListFormat        []rawListFormat              `yaml:"list_format"`        // şartli rang (2026-12-07, listformat.go)
+	States            []string                     `yaml:"states"`             // §10.1, State Machine — birinchisi = boshlang'ich holat
+	StateRoute        *rawStateRoute               `yaml:"state_route"`        // bosqichlar marshruti (B71), qarang stateroute.go
+	Approval          *rawApproval                 `yaml:"approval"`           // kelishuv (2026-12-07), qarang approval.go
+	PostExternal      *rawPostExternal             `yaml:"post_external"`      // ötkazişdan oldin taşqi çaqiruv (K1), postexternal.go
+	Pos               *rawPos                      `yaml:"pos"`                // kassir ekrani (K2), pos.go
+	Numbering         *rawNumbering                `yaml:"numbering"`          // hujjat raqami (2026-09-17), qarang numbering.go
+	Form              *rawForm                     `yaml:"form"`               // forma joylashuvi (2026-09-18), qarang form.go
+	ListForm          *rawListForm                 `yaml:"list_form"`          // 0.31 röyxat formasi (listform.go)
+	CommandPanel      *rawCommandPanel             `yaml:"command_panel"`      // 0.31 buyruqlar paneli (cmdpanel.go)
+	PrintForms        []rawPrintForm               `yaml:"print_forms"`        // bosma shakllar (2026-09-18), qarang printform.go
 }
 
 // rawNumbering — `numbering:` bo'limi. Length 0 bo'lsa standart qiymat
@@ -1625,6 +1626,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 
 	d.ClosesPeriod = rd.ClosesPeriod
 	d.History = rd.History
+	d.InteractiveCreate = rd.InteractiveCreate == nil || *rd.InteractiveCreate
 
 	// ---- on_change (1C ПриИзменении, 2026-12-01) ----
 	if len(rd.OnChange) > 0 {

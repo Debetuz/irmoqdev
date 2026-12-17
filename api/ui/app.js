@@ -3553,7 +3553,7 @@ async function documentList(name) {
     if (sel) panel.show(sel);
   }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document"))),
+    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document")) : null),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
     bar,
@@ -3634,7 +3634,7 @@ async function journalView(name) {
 // journalCreate — asboblar panelida har hujjat turi uchun "yaratish" tugmasi (1C "Поступление", "Списание");
 // yozish huquqi yo'q tur chiqmaydi. Turlar 5 tadan ko'p bo'lsa - bitta ro'yxat (panel to'lib ketmasin).
 function journalCreate(docs) {
-  const writable = docs.filter((d) => d.can_write !== false);
+  const writable = docs.filter((d) => d.can_write !== false && d.can_create !== false); // can_create: interactive_create (2026-12-17)
   if (!writable.length) return [];
   if (writable.length <= 5) {
     return writable.map((d) => cmdTag("create:" + d.name, h("a", { class: "btn", href: `#/document/${enc(d.name)}/new`, title: t("common.new_document") }, "+ " + lbl(d))));
@@ -5282,7 +5282,7 @@ function docRowMenu(doc, name, r, x, y) {
     items.push(r.posted
       ? { label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) }
       : { label: t("doc.post_action"), onClick: run(() => postDocument(name, r.id), t("doc.posted_toast")) });
-    items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
+    if (doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
   }
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
     items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
@@ -5306,6 +5306,12 @@ async function documentForm(name, id) {
   if (!id && state.prefill && state.prefill.doc === name) {
     prefill = state.prefill;
     state.prefill = null;
+  }
+  // `interactive_create: false` (2026-12-17): qölda yaratiş (asossiz yangi forma) - faqat `create` huquqi bilan.
+  if (!id && doc.can_create === false && !(prefill && (prefill.basedOn || (prefill.onec && prefill.onec.based_on)))) {
+    return h("div", null, pageHead(lbl(doc), t("doc.list_kicker")),
+      h("section", { class: "card" }, h("p", null, t("err.create_from_base")),
+        h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));
   }
   const [data] = await Promise.all([
     id ? api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}`)
@@ -5425,6 +5431,10 @@ async function documentForm(name, id) {
   const save = async () => {
     const body = capture();
     if (!id && onecInfo) body.onec_create = onecCreateList(onecInfo, body);
+    if (!id) { // asos belgisi (2026-12-17): `interactive_create: false` hujjat faqat asosida yaratiladi
+      const ref = (prefill && prefill.basedOn) || (onecInfo && onecInfo.based_on);
+      if (ref) body.based_on = ref;
+    }
     if (id) {
       await api("PUT", `/api/v1/documents/${enc(name)}/${enc(id)}`, body);
       return id;
@@ -5467,7 +5477,7 @@ async function documentForm(name, id) {
     const b = cmdTag("based_on:" + tgt.name, h("button", { type: "button", class: "btn" }, t("doc.based_on", { doc: lbl(tgt) })));
     b.addEventListener("click", () => act(slot, [b], async () => {
       const res = await api("POST", `/api/v1/documents/${enc(tgt.name)}/based-on`, { source: name, source_id: id });
-      state.prefill = { doc: tgt.name, header: res.header, sections: res.sections };
+      state.prefill = { doc: tgt.name, header: res.header, sections: res.sections, basedOn: res.based_on };
       go(`document/${tgt.name}/new`, true);
     }));
     return b;
@@ -5475,7 +5485,7 @@ async function documentForm(name, id) {
 
   // Nusxa olish (2026-12-01, 1C "Скопировать"): yangi hujjat shu sarlavha va qatorlar bilan — raqamsiz,
   // o'tkazilmagan; foydalanuvchi tekshirib saqlaydi. Tizim maydonlari ko'chirilmaydi.
-  const copyBtn = id ? h("button", { type: "button", class: "btn", onclick: () => copyDocument(doc, name, data) }, t("doc.copy")) : null;
+  const copyBtn = id && doc.can_create !== false ? h("button", { type: "button", class: "btn", onclick: () => copyDocument(doc, name, data) }, t("doc.copy")) : null;
 
   // O'tkazish (saqlab): closeAfter - muvaffaqiyatli bo'lsa ro'yxatga qaytiladi ("Провести и закрыть", 2026-12-12).
   const postFlow = async (closeAfter) => {
@@ -6764,7 +6774,7 @@ function actionsWidget(w) {
   const btns = (w.actions || []).map((a) => {
     const [group, href] = ACTION_ROUTES[a.kind] || [];
     const obj = group && (state.meta[group] || []).find((x) => x.name === a.name);
-    if (!obj) return null;
+    if (!obj || (a.kind === "document" && obj.can_create === false)) return null;
     const label = lbl({ name: a.name, synonyms: a.synonyms }) !== a.name ? lbl({ name: a.name, synonyms: a.synonyms })
       : (a.kind === "document" ? t("dashboard.new_doc", { name: lbl(obj) }) : lbl(obj));
     return h("a", { class: a.kind === "document" ? "btn primary" : "btn", href: href(a.name) }, label);
@@ -9471,7 +9481,7 @@ function buildNav() {
       for (const it of g.items) {
         if (it.kind !== "document" || hidden.has(it.name) || creates.some((x) => x.name === it.name)) continue;
         const d = (state.meta.documents || []).find((x) => x.name === it.name);
-        if (d && d.can_write !== false) creates.push(it);
+        if (d && d.can_write !== false && d.can_create !== false) creates.push(it);
       }
     }
     if (creates.length) {

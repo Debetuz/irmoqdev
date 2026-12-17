@@ -12,6 +12,13 @@ Yangi:
   oyna sarlavhasi (standarti endi `IrmoqDev`, avval `IRMOQ`), yuqori çap burçakdagi dastur nomi (böş bo'lsa -
   konfiguratsiyadagi nom) va uni yaşiriş (belgi qoladi). Brauzerda sarlavha - `document.title`, WebView2 oynasida -
   dastur bergan `irmoqSetWindowTitle` funksiyasi orqali (sahifa yuklanganda qöyiladi).
+- Hujjat faqat boşqa hujjat asosida (OneBase `interactive_create`): hujjat YAML'ida `interactive_create: false` -
+  qölda yaratiş ("Создать", nusxa olish, menyudagi "Создать" bloki, jurnal va dashbord tugmalari) faqat rolida `create`
+  amali bor foydalanuvçiga (`documents: {Sale: [read, write, post, create]}`) va administratorga. Qolganlar hujjatni
+  "asosida kiritish" (`based_on`, 1C manbasi ham) orqali yaratadi: saqlaş tanasida `based_on: {source, source_id}` yoki
+  `{onec, object}` belgisi tekşiriladi (manba e'lon qilingan, mavjud va foydalanuvçi uni öqiy oladi), aks holda 403
+  `create_from_base`. Kod orqali yaratiş (işlov, HTTP servis, almaşuv, sinxronlaş) özgarmaydi. `/metadata`:
+  `documents[].can_create`, `interactive_create`. Konfigurator: "Прочее" vkladkasida belgi.
 
 Tuzatildi:
 - WebView2 yöq kompyuterda dastur oynasiz fonda qolardi (mijozda Edge 92): `msedge --app` darhol tugasa, platforma buni

@@ -26,7 +26,7 @@ import (
 // tahrirlaydigan YAML kalitlari, obyekt turi bo'yicha. `script` (tashqi fayl yo'li) faqat o'qiladi.
 var objectPropKeys = map[string][]string{
 	"document": {"numbering", "post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline",
-		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "list_form", "command_panel"},
+		"based_on", "print_forms", "order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "interactive_create", "list_form", "command_panel"},
 	"catalog": {"order_by", "indexes", "before_write", "hierarchical", "list_form", "command_panel"},
 	// Jurnal formasi (0.31, Forma muharriri 2): ustunlar, filtrlar, buyruqlar, davr, sana, pastdagi jami.
 	"journal": {"documents", "columns", "filters", "commands", "period", "date_only", "summary", "command_panel"},
@@ -140,7 +140,11 @@ func (s *Server) handleConfiguratorObjectPut(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		v := body.Set[k]
-		if propEmpty(v) {
+		if k == "interactive_create" { // standart true: faqat false yoziladi (2026-12-17)
+			if b, ok := v.(bool); !ok || b {
+				v = nil
+			}
+		} else if propEmpty(v) {
 			v = nil
 		}
 		if k == "script_inline" && v != nil && yamlTopValue(doc, "script") != nil {

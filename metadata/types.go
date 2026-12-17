@@ -583,6 +583,12 @@ type DocumentDef struct {
 	// tabel qismlari) shu tranzaksiyada versiya bo'lib yoziladi; qarang CatalogDef.History.
 	History bool
 
+	// InteractiveCreate — hujjatni qölda (ro'yxatdagi "Создать", nusxa olish) yaratiş mumkinmi (2026-12-17,
+	// 1C "Интерактивное добавление", OneBase `interactive_create`). YAML'da `interactive_create: false` -
+	// hujjat faqat boşqa hujjat asosida (`based_on`) yoki kod orqali yaratiladi; qölda yaratiş uçun rolga
+	// `create` amali kerak (administrator doim yarata oladi). Standart - true.
+	InteractiveCreate bool
+
 	// Numbering — hujjat raqami (2026-09-17, qarang numbering.go). IXTIYORIY:
 	// nil bo'lsa, hujjatda raqam YO'Q va `number` ustuni ham yaratilmaydi
 	// (pay-as-you-go). Raqam hujjat YARATILGANDA beriladi (document.Create).

@@ -2818,7 +2818,7 @@ const PROP_TABS = {
   movements: ["post_registers", "post_ledgers", "post_info_registers", "post_calc_registers", "script_inline"],
   templates: ["print_forms"],
   based_on: ["based_on"],
-  other: ["order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "hierarchical", "background", "timeout"],
+  other: ["order_by", "indexes", "before_write", "post_question", "on_change", "closes_period", "interactive_create", "hierarchical", "background", "timeout"],
 };
 ow.editors = [];
 
@@ -3313,6 +3313,10 @@ function owOther(pane) {
       const c = el("input", { type: "checkbox", checked: !!ow.edit.closes_period });
       c.addEventListener("change", () => { ow.edit.closes_period = c.checked; dirty(); });
       parts.push(el("label", { class: "rd-check" }, c, " " + t("cfg.ot_closes_period")));
+      // interactive_create: false (2026-12-17) - qölda yaratiş faqat `create` huquqi bilan.
+      const ic = el("input", { type: "checkbox", checked: ow.edit.interactive_create === false });
+      ic.addEventListener("change", () => { ow.edit.interactive_create = !ic.checked; dirty(); });
+      parts.push(el("label", { class: "rd-check" }, ic, " " + t("cfg.ot_create_from_base")));
     }
     // order_by: ["maydon", "maydon desc"]
     const orderBox = el("div");

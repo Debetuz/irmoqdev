@@ -28,6 +28,8 @@ type documentBody struct {
 	// OneCCreate - 1C'dan to'ldirilgan qoralamadagi topilmagan elementlar (2026-12-07): hujjat bilan BITTA
 	// tranzaksiyada yaratiladi (faqat yaratishda).
 	OneCCreate []onecPending `json:"onec_create,omitempty"`
+	// BasedOn - asos belgisi (2026-12-17, create_from_base.go): `interactive_create: false` hujjat uçun.
+	BasedOn *docBasedOnRef `json:"-"`
 }
 
 // decodeDocumentBody — documentBody'ni JSON'dan, raqamlarni json.Number
@@ -74,6 +76,11 @@ func documentBodyFromRaw(raw map[string]any) (documentBody, error) {
 			}
 			body.Sections[secName] = rows
 		}
+	}
+	if bo, err := parseDocBasedOnRef(raw["based_on"]); err != nil {
+		return documentBody{}, err
+	} else {
+		body.BasedOn = bo
 	}
 	if oc, ok := raw["onec_create"]; ok && oc != nil {
 		arr, ok := oc.([]any)
@@ -145,6 +152,10 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 
 	body, err := decodeDocumentBody(r)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.checkCreateFromBase(r, doc, body.BasedOn); err != nil { // 2026-12-17: interactive_create
 		writeError(w, err)
 		return
 	}
