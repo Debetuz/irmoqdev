@@ -59,6 +59,19 @@ func TestSQLite_Savdo_Roles(t *testing.T) {
 	if code, b := rbacCall(t, "POST", base+"/api/v1/documents/Sale/"+s["id"].(string)+"/post", seller, map[string]any{"period": "2026-01-06T09:00:00Z"}); code != http.StatusOK {
 		t.Fatalf("sotuvchi o'tkazish: %d %v", code, b)
 	}
+	// Qaytariş (1.7.0, interactive_create: false): sotuvchi uni faqat sotuv asosida yaratadi.
+	ret := map[string]any{"header": map[string]any{"customer": cus, "warehouse": wh, "sale": s["id"]}, "sections": map[string]any{"rows": []map[string]any{{"item": item, "quantity": "1", "price": "150.00", "amount": "150.00"}}}}
+	if code, b := rbacCall(t, "POST", base+"/api/v1/documents/CustomerReturn", seller, ret); code != http.StatusForbidden || b["code"] != "create_from_base" {
+		t.Errorf("sotuvchi qaytarişni asossiz yaratdi: %d %v", code, b)
+	}
+	code, fill := rbacCall(t, "POST", base+"/api/v1/documents/CustomerReturn/based-on", seller, map[string]any{"source": "Sale", "source_id": s["id"]})
+	if code != http.StatusOK {
+		t.Fatalf("based-on: %d %v", code, fill)
+	}
+	fill["based_on"] = map[string]any{"source": "Sale", "source_id": s["id"]}
+	if code, b := rbacCall(t, "POST", base+"/api/v1/documents/CustomerReturn", seller, fill); code != http.StatusCreated {
+		t.Errorf("sotuvchi qaytarişni sotuv asosida yarata olmadi: %d %v", code, b)
+	}
 	// Sotuvchi tannarx/foydani ko'rmaydi, kirim qila olmaydi.
 	for _, u := range []string{"/api/v1/registers/GrossProfit", "/api/v1/registers/Batches", "/api/v1/reports/KpiGrossProfit"} {
 		if code, _ := rbacCall(t, "GET", base+u, seller, nil); code != http.StatusForbidden {

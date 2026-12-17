@@ -56,6 +56,9 @@ numbering:
   length: 6
   period: year
 post_registers: [Stock, Batches, GrossProfit, Settlements, Returnable, VatTurnover]
+# Qaytariş faqat sotuv asosida ("Ввести на основании"), aniq sotuvga bog'lanadi. Qölda (asossiz) yaratiş -
+# administrator yoki rolida `create` ruxsati bor foydalanuvçi (IRMOQ 0.45, interactive_create).
+interactive_create: false
 based_on:
   - source: Sale
     script_inline: |
