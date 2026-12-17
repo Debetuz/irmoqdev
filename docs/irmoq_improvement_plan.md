@@ -197,17 +197,24 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - [x] B82. `[M, ustuvorlik 3]` Tengo'da HTTP mijoz (sandbox: ruxsat etilgan manzillar ro'yxati, vaqt chegarasi) - INN bo'yicha rekvizit, Telegram, tashqi servislar. Alohida xavfsizlik qarori (§10.3). (OneBase: HTTP-клиент в DSL; Сетевой предохранитель)
 - [x] B83. `[S, ustuvorlik 3]` Linux va ARM (Raspberry, mini-PK) yig'malari reliz skriptida. (OneBase: Сборки под ARM) **Bajarildi 2026-12-12:** `irmoq-linux-amd64/arm64` relizda, `scripts/install-linux.sh`, Termux uçun DNS/sertifikat (`internal/netfix`), tunnel/proksi orqali so'rov "shu kompyuterdan" emas (`viaProxy`); docs/LINUX.md.
 - [x] B84. `[M, ustuvorlik 2]` SI chatdan hujjat qoralamasi yaratish va bo'limlarga o'tish (foydalanuvchi tasdig'i bilan; B33 keyingi qadami). (OneBase: Действия из ИИ-чата: создание документов и переходы) **Bajarilgan (0.29, 2026-12-08; belgi 2026-12-12 da tuzatildi):** `create_draft` asbobi - qoralama amal sifatida saqlanadi, foydalanuvçi "Tasdiqlaş" bilan yozadi (`api/ai_actions.go`, AGENTS.md 49); javobdagi `#/document/...` havolalari - bölimlarga ötiş (`api/ai.go`).
+- [x] B85. `[S]` Dastur va oyna nomi (2026-12-16): "Настройки -> Название программы и окна" (`#/branding`, administrator, `settings/shared/ui/branding`) - oyna sarlavhasi (standarti `IrmoqDev`), yuqoridagi dastur nomi yoki uni yaşiriş; WebView2 oynasida sarlavha `irmoqSetWindowTitle` orqali. Çiqarilmagan (keyingi versiyada).
+- [x] B86. `[S]` WebView2 yöq kompyuter (mijoz insidenti, Edge 92, 2026-12-16): dastur oynasiz fonda qolmaydi - Edge ilova oynasi 15 soniyada sahifani so'ramasa (`api.Server.UIOpened`) WebView2 taklif qilinadi va öz oynasi oçiladi, bo'lmasa yöriqnoma xabari bilan dastur yopiladi (`standalone/appwindow_check.go`). Çiqarilmagan (keyingi versiyada).
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
-## 6. Holat 2026-12-16 (IRMOQ 0.42.0)
+## 6. Holat 2026-12-17 (IRMOQ 0.43.0 + çiqarilmagan özgarişlar)
 
-- Reja böyiça 86 banddan 82 tasi bajarilgan (B55, B56, B58 - 0.43.0 / Savdo 1.6.0). Oçiq 4 tasi: B41 va B46 (litsenziya),
-  B45 (bulut varianti, keyinga), B49 (NSFO, keyinga).
-- 3-bölimdagi O va S bandlaridan faqat O5 ning bitta qismi qoldi (yuqoriga qarang).
-- 2026-12-16: platformaning ikki parallel shoxi birlaştirildi (GitHub 0.40.0-0.41.0 va lokal 0.40.0-0.40.4) va 0.42.0
-  çiqdi: `TOTALS ... BY ustun HIERARCHY`, aylanma-saldo vedomosti 1C kabi (guruh jami, ikki qavatli sarlavha), davr filtri
-  bitta qatorda, menyu guruh sarlavhalari ajralib turadi.
+- Reja böyiça 88 banddan 84 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
+  - B41 va B46 - litsenziya (pullik nashr kaliti, kompyuterga bog'lanadigan oflayn litsenziya va yillik obuna);
+  - B45 - Savdo bulut varianti (köp mijoz bazasi, tariflar) - keyinga qoldirilgan;
+  - B49 - NSFO joriy etiş (dizayn tayyor, 17-25 soat) - keyinga qoldirilgan.
+- 3-bölimdan faqat O5 ning bitta qismi qoldi: "asosida kiritiş" bilan to'ldirilgan formada `on_change` avtomatik
+  işlamaydi - qaror kerak (şunday qoldiriş yoki UI'da bir marta işga tuşiriş).
+- 0.43.0 (2026-12-16): B55 taşqi kontur (`#/ext-files`), B56 Konfiguratorda SI yordamçi; Savdo 1.6.0 - B58 valyuta hisobi.
+- 0.43.0 dan keyin qöşilgan, hali reliz qilinmagan (CHANGELOG "Keyingi versiya"): B85 dastur va oyna nomi sozlamasi,
+  B86 WebView2 yöq kompyuterda dastur fonda qolmasligi. Reliz - 0.43.1 (tuzatiş bor) yoki 0.44.0 (yangi sozlama bor;
+  semver böyiça MINOR to'g'ri) - moslik namunasi bilan.
+- Maʼlum: `irmoq-build` `packages:` ni qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
 - Ildizdagi `ROADMAP.md` 2026-10-02 holatida qolgan; joriy holat - şu fayl va `CHANGELOG.md`.
 
 ## Jurnal
