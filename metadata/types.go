@@ -140,6 +140,9 @@ type FieldDef struct {
 	// va maydonni yashiradi (qiymat baribir saqlanadi). 0 yoki 2+ element, yoki yozuvda boshqa qiymat bo'lsa -
 	// maydon odatdagidek. Faqat interfeys; bazaga va API tekshiruviga ta'siri yo'q.
 	AutoSingle bool
+	// DeadlineWarn — muddat maydoni (2026-12-17, deadline.go): sana maydonida muddatgaça şuncha daqiqa qolsa
+	// sariq, ötgan bo'lsa qizil. 0 - yo'q. Faqat interfeys.
+	DeadlineWarn int
 	// Format — string maydonning ko'rinishi (B69): FormatImage - rasm (qiymat - rasm identifikatori, mazmuni
 	// irmoq_attachments da), FormatRichText - formatlangan matn (xavfsiz HTML qismi, server tozalaydi).
 	Format string

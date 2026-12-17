@@ -19,6 +19,10 @@ Yangi:
   `{onec, object}` belgisi tekşiriladi (manba e'lon qilingan, mavjud va foydalanuvçi uni öqiy oladi), aks holda 403
   `create_from_base`. Kod orqali yaratiş (işlov, HTTP servis, almaşuv, sinxronlaş) özgarmaydi. `/metadata`:
   `documents[].can_create`, `interactive_create`. Konfigurator: "Прочее" vkladkasida belgi.
+- Muddat maydoni (OneBase "Поле-срок с подсветкой"): sana maydonida `deadline_warn: 30` (daqiqa) yoki `2h`, `3d` -
+  muddatgaça şundan kam qolsa maydon sariq, ötgan bo'lsa qizil; formada (har 30 soniyada yangilanadi) va ro'yxat
+  kataklarida, brauzer soati böyiça. Bajarilgan topşiriq va öçirişga belgilangan yozuv belgilanmaydi. Faqat interfeys.
+  `/metadata`: maydonda `deadline_warn` (daqiqa). Demo: `FollowUp.due` - 1 kun.
 
 Tuzatildi:
 - WebView2 yöq kompyuterda dastur oynasiz fonda qolardi (mijozda Edge 92): `msedge --app` darhol tugasa, platforma buni

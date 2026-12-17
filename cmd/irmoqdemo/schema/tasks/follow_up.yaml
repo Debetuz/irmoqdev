@@ -18,3 +18,5 @@ header:
   - name: due
     synonyms: {ru: "Срок", uz-Cyrl: "Муддат", uz-Latn: "Muddat", en: "Due"}
     type: timestamp
+    # Muddat maydoni (2026-12-17): bir kundan kam qolsa sariq, ötgan bo'lsa qizil (faqat interfeys).
+    deadline_warn: 1d

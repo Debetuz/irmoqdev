@@ -42,6 +42,8 @@ type fieldJSON struct {
 	Multiline bool `json:"multiline,omitempty"`
 	// AutoSingle — yagona faol element bo'lsa formada avtomatik tanlanadi va yashiriladi (2026-12-06).
 	AutoSingle bool `json:"auto_single,omitempty"`
+	// DeadlineWarn — muddat maydoni (2026-12-17): muddatgaça şuncha daqiqa qolsa sariq, ötgan bo'lsa qizil.
+	DeadlineWarn int `json:"deadline_warn,omitempty"`
 	// Format — image | richtext (B69).
 	Format string `json:"format,omitempty"`
 	// GroupOptional — ierarxik ma'lumotnoma guruhida bo'sh qoldirish mumkin (2026-12-01).
@@ -106,7 +108,7 @@ func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
 func fieldsJSON(fields []metadata.FieldDef) []fieldJSON {
 	out := make([]fieldJSON, len(fields))
 	for i, f := range fields {
-		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, AutoSingle: f.AutoSingle, Format: f.Format, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
+		fj := fieldJSON{Name: f.Name, Type: f.Type.String(), Length: f.Length, Precision: f.Precision, Scale: f.Scale, Values: f.Values, Synonyms: f.Synonyms, ValueSynonyms: valueSynJSON(f.ValueSynonyms), ChoiceFilter: choiceFilterJSON(f.ChoiceFilter), Optional: f.Optional, DefaultConstant: f.DefaultConstant, Multiline: f.Multiline, AutoSingle: f.AutoSingle, DeadlineWarn: f.DeadlineWarn, Format: f.Format, GroupOptional: f.GroupOptional, Pattern: f.Pattern, PatternMessage: f.PatternMessage}
 		if f.Formula != nil {
 			fj.Formula = f.Formula.Source()
 		}

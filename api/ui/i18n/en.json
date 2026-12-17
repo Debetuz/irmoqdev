@@ -380,6 +380,8 @@
   "err.rate_limited": "Too many failed attempts — try again in a minute",
   "err.auth_required": "Sign-in required",
   "err.login_failed": "Wrong login or password",
+  "deadline.over": "Deadline has passed",
+  "deadline.soon": "Deadline is approaching",
   "err.create_from_base": "This document is created only on the basis of another document",
   "err.forbidden": "You don't have permission for this action",
   "err.last_admin": "The last active administrator cannot be changed or deleted",

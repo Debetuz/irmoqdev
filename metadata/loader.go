@@ -45,6 +45,8 @@ type rawField struct {
 	DefaultConstant string `yaml:"default_constant"`
 	// AutoSingle — yagona element bo'lsa formada avtomatik tanlash va yashirish (2026-12-06, qarang FieldDef.AutoSingle).
 	AutoSingle bool `yaml:"auto_single"`
+	// DeadlineWarn — muddat maydoni ogohlantiriş oralığı (2026-12-17, deadline.go).
+	DeadlineWarn rawDeadline `yaml:"deadline_warn"`
 	// Multiline — ko'p qatorli matn (faqat string).
 	Multiline bool `yaml:"multiline"`
 	// Format — string maydonning ko'rinishi (B69): image (rasm) | richtext (formatlangan matn).
@@ -2312,6 +2314,7 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 		if rf.Multiline && f.Type != TypeString {
 			el.addf(p+".multiline", "%q: multiline faqat string maydon uchun", rf.Name)
 		}
+		f.DeadlineWarn = parseDeadlineWarn(el, p+".deadline_warn", f, rf.DeadlineWarn)
 		if rf.AutoSingle && (f.Type != TypeRef || !strings.HasPrefix(f.RefTarget, "Catalog.")) {
 			el.addf(p+".auto_single", "%q: auto_single faqat ma'lumotnomaga havola (ref: Catalog.X) uchun", rf.Name)
 		}

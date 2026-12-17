@@ -380,6 +380,8 @@
   "err.rate_limited": "Juda köp notoğri urinişlar — bir daqiqadan keyin qayta urinib köring",
   "err.auth_required": "Kiriş talab qilinadi",
   "err.login_failed": "Login yoki parol notoğri",
+  "deadline.over": "Muddat ötgan",
+  "deadline.soon": "Muddat yaqinlaşmoqda",
   "err.create_from_base": "Bu hujjat faqat boşqa hujjat asosida yaratiladi",
   "err.forbidden": "Bu amal uçun ruxsat yöq",
   "err.last_admin": "Oxirgi faol administratorni özgartirib yoki öçirib bölmaydi",

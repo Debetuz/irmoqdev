@@ -1269,6 +1269,36 @@ function fmt(f, v, refs, raw) {
   }
 }
 
+// Muddat maydoni (2026-12-17, `deadline_warn`): qiymat "devor soati" (zona belgisi tashlanadi, brauzer soati
+// böyiça). Muddatgaça `deadline_warn` daqiqadan kam - "soon" (sariq), ötgan - "over" (qizil), aks holda "".
+function deadlineState(f, v) {
+  if (!f || !f.deadline_warn || !v) return "";
+  const d = new Date(String(v).replace(/(Z|[+-]\d\d:\d\d)$/, "").slice(0, 19));
+  if (Number.isNaN(d.getTime())) return "";
+  const left = d.getTime() - Date.now();
+  return left < 0 ? "over" : left <= f.deadline_warn * 60000 ? "soon" : "";
+}
+// deadlineCell - ro'yxat kataği: bajarilgan topşiriq va öçirişga belgilangan yozuv belgilanmaydi.
+function deadlineCell(f, r, content) {
+  const st = r && !r.completed && !r.deleted ? deadlineState(f, r[f.name]) : "";
+  return st ? h("span", { class: "deadline-" + st, title: t("deadline." + st) }, content) : content;
+}
+// deadlineWatch - formadagi kiritiş elementi: qiymat özgarganda va har 30 soniyada (element sahifada ekan).
+function deadlineWatch(f, el, getValue) {
+  if (!f.deadline_warn) return;
+  const upd = () => {
+    const st = deadlineState(f, getValue());
+    el.classList.toggle("deadline-soon", st === "soon");
+    el.classList.toggle("deadline-over", st === "over");
+    el.title = st ? t("deadline." + st) : "";
+  };
+  el.addEventListener("input", upd);
+  el.addEventListener("change", upd);
+  upd();
+  let idle = 0; // forma yopilgaç (element sahifadan çiqqaç) taymer töxtaydi
+  const timer = setInterval(() => { if (el.isConnected) { idle = 0; upd(); } else if (++idle > 1) clearInterval(timer); }, 30000);
+}
+
 // input — maydon turiga mos kiritish elementi: {el, get(), blank()}.
 // get() noto'g'ri yoki bo'sh qiymatda tushunarli xabar bilan xato tashlaydi
 // (barcha maydonlar bazada majburiy).
@@ -1343,6 +1373,7 @@ function input(f, value, opts = {}) {
   if (f.type === "timestamp") {
     const el = h("input", { type: "datetime-local", step: "1", disabled });
     el.value = toLocalInput(value);
+    deadlineWatch(f, el, () => el.value); // 2026-12-17: muddat maydoni
     return { el, get: () => (f.optional && el.value === "" ? null : fromLocalInput(required(el.value))), blank: () => el.value === "" };
   }
   if (f.type === "int") {
@@ -1852,7 +1883,7 @@ function table(columns, rows, opts = {}) {
 }
 
 const SORTABLE = new Set(["string", "int", "timestamp", "enum", "bool"]);
-const fieldCol = (f, refs) => ({ key: f.name, label: lbl(f), num: isNum(f), sortKey: SORTABLE.has(f.type) ? f.name : null, value: (r) => fmt(f, r[f.name], refs) });
+const fieldCol = (f, refs) => ({ key: f.name, label: lbl(f), num: isNum(f), sortKey: SORTABLE.has(f.type) ? f.name : null, value: (r) => f.deadline_warn ? deadlineCell(f, r, fmt(f, r[f.name], refs)) : fmt(f, r[f.name], refs) });
 
 // Ustun bo'yicha saralash (B37, 2026-12-01): ro'yxat kaliti bo'yicha {field, dir}, brauzerda eslab qolinadi.
 // Server: `?sort=maydon&order=asc|desc` (decimal va havola saralanmaydi).
