@@ -33,6 +33,7 @@ var stdlibNames = []string{
 	"year_start", "year_end", "quarter_start", "quarter_end", "week_start", "week_end", "day_start", "day_end",
 	"year_of", "month_of", "day_of", "weekday_of",
 	"calc_formula", "amount_in_words",
+	"text_distance", "text_similarity",
 }
 
 func stdlibFuncs() map[string]tengo.Object {
@@ -63,6 +64,8 @@ func stdlibFuncs() map[string]tengo.Object {
 		"weekday_of":      datePart("weekday_of", isoWeekday),
 		"calc_formula":    fnCalcFormula,
 		"amount_in_words": fnAmountInWords,
+		"text_distance":   fnTextDistance,   // 2026-12-17, fuzzy.go
+		"text_similarity": fnTextSimilarity, // 2026-12-17, fuzzy.go
 	}
 	out := make(map[string]tengo.Object, len(fns))
 	for name, f := range fns {

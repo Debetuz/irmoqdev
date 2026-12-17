@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- Tahminiy matn soliştiriş (OneBase `РасстояниеЛевенштейна`): skriptda `text_distance(a, b)` - Levenşteyn masofasi
+  (qöşiş, öçiriş, almaştiriş soni; "кот"/"кит" - 1) va `text_similarity(a, b)` - öxşaşlik foizi (decimal 0..100).
+  Import qilingan kontragent yoki tovar nomidagi xatoni topiş uçun. Harflar Unicode belgisi böyiça (kirill to'g'ri),
+  katta-kiçik harf hisobga olinadi - normallaştiriş va çegara çaqiruvçi kodda. Çegara: matn <= 4 MiB, uzunliklar
+  köpaytmasi <= 1 000 000. `import("irmoq")` modulida ham; Konfigurator avtotöldiriş va til maʼlumotnomasida bor.
+
 ## 0.45.0 (2026-12-18)
 
 Yangi:

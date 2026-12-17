@@ -548,6 +548,8 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     t := value_table(["item", "qty"])                            // ТаблицаЗначений: add, find, total, sort, group_by
     for r in rows { t.add({item: r.item, qty: r.quantity}) }
     jami_miqdor := t.total("qty")                                // decimal, aniq
+    farq := text_distance("Alfa MChJ", "Alfa MCHJ")              // 1 - nomdagi xato (IRMOQ 0.46)
+    if text_similarity(a, b) >= decimal("85") { ... }            // öxşaşlik foizi; harfni özingiz keltiring (text.to_lower)
     ```
 
     Umumiy modulda (`modules/*.tengo`) global'lar körinmaydi: `irmoq := import("irmoq")`, keyin
