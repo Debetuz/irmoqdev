@@ -178,7 +178,7 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 		q.OrderKeys = append([]storage.OrderKey{{Column: metadata.HierarchyIsGroup, Desc: true}}, q.OrderKeys...)
 	}
 	known := fieldMap(cat.Attributes)
-	if err := applyListFilters(&q, r, known); err != nil {
+	if err := applyListFiltersSearch(&q, r, known, cat.SearchSet, cat.SearchFields, nil); err != nil { // search_fields (2026-12-17)
 		writeError(w, err)
 		return
 	}

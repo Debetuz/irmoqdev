@@ -257,7 +257,7 @@ func documentListQuery(doc *metadata.DocumentDef, r *http.Request) (storage.Quer
 	if len(doc.States) > 0 {
 		known["state"] = metadata.FieldDef{Name: "state", Type: metadata.TypeEnum, Values: doc.States}
 	}
-	if err := applyListFilters(&q, r, known); err != nil {
+	if err := applyListFiltersSearch(&q, r, known, doc.SearchSet, documentSearchPaths(doc), sectionTableOf(doc)); err != nil { // search_fields (2026-12-17)
 		return q, known, err
 	}
 	return q, known, nil

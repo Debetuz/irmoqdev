@@ -757,7 +757,18 @@ function refRowLabel(catalog, row) {
 
 // refSearch — server tomonida qidiruv (2026-12-01, B2a; OneBase "server-side reference picker"):
 // butun ma'lumotnoma brauzerga yuklanmaydi. Natija: qatorlar (o'chirishga belgilanganlarsiz).
+// Qidiruv mumkinmi (2026-12-17, `search_fields`): e'lon qilinmagan bo'lsa - matn maydoni (hujjatda raqam ham) bor-yöqligi,
+// e'lon qilingan bo'lsa - ro'yxat bo'ş emasligi (`search_fields: []` - qidiruv öçiq).
+function catSearchable(cat) {
+  return cat.search_fields ? cat.search_fields.length > 0 : cat.fields.some((f) => f.type === "string");
+}
+function docSearchable(doc) {
+  return doc.search_fields ? doc.search_fields.length > 0 : !!doc.numbered || doc.header.some((f) => f.type === "string");
+}
+
 function refSearch(catalog, q, limit, extra) {
+  const cm = metaOf("catalogs", catalog);
+  if (cm && !catSearchable(cm)) q = ""; // qidiruv öçiq ma'lumotnomada `?q=` xato beradi
   const qs = `?limit=${limit}` + (q ? `&q=${enc(q)}` : "") + Object.entries(extra || {}).map(([k, v]) => `&${enc(k)}=${enc(v)}`).join("");
   return api("GET", `/api/v1/catalogs/${enc(catalog)}${qs}`);
 }
@@ -2510,7 +2521,7 @@ async function catalogList(name) {
   }
   if (mode === "tree") content = h("div", { class: "tree-layout" }, groupTree(name, pkey, groups, curGroup, enterGroup), content);
   return h("div", null,
-    pageHead(lbl(cat), t("catalog.kicker"), cat.fields.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), viewModeSwitch(pkey, modes, mode), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), onecSyncButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
+    pageHead(lbl(cat), t("catalog.kicker"), catSearchable(cat) ? listSearch(pkey) : null, deletedToggle(), viewModeSwitch(pkey, modes, mode), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), onecSyncButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
     crumbs,
     content);
 }
@@ -3584,7 +3595,7 @@ async function documentList(name) {
     if (sel) panel.show(sel);
   }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), doc.numbered || doc.header.some((f) => f.type === "string") ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document")) : null),
+    pageHead(lbl(doc), t("doc.list_kicker"), docSearchable(doc) ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document")) : null),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
     bar,
@@ -10291,7 +10302,7 @@ function searchMenu(q) {
 async function searchRemote(q) {
   const jobs = [];
   for (const cat of state.meta.catalogs || []) {
-    if (!cat.fields.some((f) => f.type === "string")) continue; // `?q=` matn maydonisiz ro'yxatda xato beradi
+    if (!catSearchable(cat)) continue; // `?q=` matn maydonisiz (yoki search_fields: []) ro'yxatda xato beradi
     jobs.push({
       kind: "catalog",
       req: api("GET", `/api/v1/catalogs/${enc(cat.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}`),
@@ -10299,11 +10310,12 @@ async function searchRemote(q) {
     });
   }
   for (const doc of state.meta.documents || []) {
-    if (!doc.numbered) continue;
+    // Raqamli hujjatlar va `search_fields` e'lon qilgan hujjatlar (2026-12-17: tabel qismi böyiça ham, masalan tovar nomi).
+    if (!docSearchable(doc) || !(doc.numbered || doc.search_fields)) continue;
     jobs.push({
       kind: "document",
       req: api("GET", `/api/v1/documents/${enc(doc.name)}?q=${enc(q)}&limit=${SEARCH_HITS_PER_TYPE}&sort=date&order=desc`),
-      map: (r) => ({ text: r.number || "…" + shortId(r.id), ident: "", hint: lbl(doc), href: `#/document/${enc(doc.name)}/${enc(r.id)}` }),
+      map: (r) => ({ text: r.number || wall(r.date) || "…" + shortId(r.id), ident: "", hint: lbl(doc), href: `#/document/${enc(doc.name)}/${enc(r.id)}` }),
     });
   }
   const settled = await Promise.allSettled(jobs.map((j) => j.req));

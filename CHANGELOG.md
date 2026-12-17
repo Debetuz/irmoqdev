@@ -23,6 +23,12 @@ Yangi:
   muddatgaça şundan kam qolsa maydon sariq, ötgan bo'lsa qizil; formada (har 30 soniyada yangilanadi) va ro'yxat
   kataklarida, brauzer soati böyiça. Bajarilgan topşiriq va öçirişga belgilangan yozuv belgilanmaydi. Faqat interfeys.
   `/metadata`: maydonda `deadline_warn` (daqiqa). Demo: `FollowUp.due` - 1 kun.
+- Ro'yxat qidiruvi maydonlari (OneBase `search_fields`): ma'lumotnoma va hujjat YAML'ida `search_fields: [title, tin,
+  contacts.value]` - ro'yxat qidiruvi, tanlov maydoni va global qidiruv (Ctrl+K) aynan şu maydonlar böyiça; hujjatda
+  tabel qismi matn maydoni `qism.maydon` ham (masalan qatordagi izoh yoki kontakt) - bir neçta mos qator hujjatni bir
+  marta beradi, sahifalaş, sanagiçlar va qator ruxsati özgarmaydi. Raqamlanadigan hujjatda raqam doim qidiriladi.
+  Kalit yo'q - avvalgi tarkib (barça matn maydonlari), `search_fields: []` - qidiruv öçiq. Havola, son, takror va
+  noma'lum yöl yuklaşda xato. Saqlaş: `storage.OpChildContains` (ikkala baza). `/metadata`: `search_fields`.
 
 Tuzatildi:
 - WebView2 yöq kompyuterda dastur oynasiz fonda qolardi (mijozda Edge 92): `msedge --app` darhol tugasa, platforma buni

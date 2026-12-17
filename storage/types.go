@@ -59,7 +59,20 @@ const (
 	// tanlov maydonida server tomonida qidiruv). Value — string. PostgreSQL: strpos(lower()),
 	// SQLite: instr(irm_lower()). % va _ maxsus belgi emas (LIKE ishlatilmaydi).
 	OpContains
+	// OpChildContains — bog'liq (tabel qismi) jadvalda qism-satr (2026-12-17, `search_fields`): asosiy qator
+	// `id` si `Value.(ChildContains)` jadvalining `Key` ustunida uçraydi va şu qatorning `Column` ustunida
+	// `Needle` bor (OpContains qoidasi bilan). Column (asosiy jadval) ishlatilmaydi. Bir neçta mos qator
+	// asosiy qatorni bir marta beradi (IN).
+	OpChildContains
 )
+
+// ChildContains — OpChildContains qiymati. Table/Key/Column - identifikatorlar (backend tekşiradi).
+type ChildContains struct {
+	Table  string
+	Key    string
+	Column string
+	Needle string
+}
 
 // Condition — bitta WHERE sharti. StorageEngine buni o'z dialektiga tarjima
 // qiladi; Metadata Engine va undan yuqori qatlamlar hech qachon SQL matnini

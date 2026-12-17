@@ -199,12 +199,15 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - [x] B84. `[M, ustuvorlik 2]` SI chatdan hujjat qoralamasi yaratish va bo'limlarga o'tish (foydalanuvchi tasdig'i bilan; B33 keyingi qadami). (OneBase: Действия из ИИ-чата: создание документов и переходы) **Bajarilgan (0.29, 2026-12-08; belgi 2026-12-12 da tuzatildi):** `create_draft` asbobi - qoralama amal sifatida saqlanadi, foydalanuvçi "Tasdiqlaş" bilan yozadi (`api/ai_actions.go`, AGENTS.md 49); javobdagi `#/document/...` havolalari - bölimlarga ötiş (`api/ai.go`).
 - [x] B85. `[S]` Dastur va oyna nomi (2026-12-16): "Настройки -> Название программы и окна" (`#/branding`, administrator, `settings/shared/ui/branding`) - oyna sarlavhasi (standarti `IrmoqDev`), yuqoridagi dastur nomi yoki uni yaşiriş; WebView2 oynasida sarlavha `irmoqSetWindowTitle` orqali. Çiqarilmagan (keyingi versiyada).
 - [x] B86. `[S]` WebView2 yöq kompyuter (mijoz insidenti, Edge 92, 2026-12-16): dastur oynasiz fonda qolmaydi - Edge ilova oynasi 15 soniyada sahifani so'ramasa (`api.Server.UIOpened`) WebView2 taklif qilinadi va öz oynasi oçiladi, bo'lmasa yöriqnoma xabari bilan dastur yopiladi (`standalone/appwindow_check.go`). Çiqarilmagan (keyingi versiyada).
+- [x] B87. `[S]` Hujjat faqat boşqa hujjat asosida (OneBase `interactive_create`, 2026-12-17): `interactive_create: false`, rolda `create` amali, saqlaşda asos belgisi tekşiriladi (403 `create_from_base`).
+- [x] B88. `[S]` Muddat maydoni (OneBase "Поле-срок с подсветкой", 2026-12-17): `deadline_warn: 30 | 2h | 3d` - formada va ro'yxatda sariq / qizil.
+- [x] B89. `[M]` Qidiruv maydonlari (OneBase `search_fields`, 2026-12-17): qidiruv tabel qismi böyiça ham (`qism.maydon`), global qidiruvda ham; `storage.OpChildContains`.
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
 ## 6. Holat 2026-12-17 (IRMOQ 0.43.0 + çiqarilmagan özgarişlar)
 
-- Reja böyiça 88 banddan 84 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
+- Reja böyiça 91 banddan 87 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
   - B41 va B46 - litsenziya (pullik nashr kaliti, kompyuterga bog'lanadigan oflayn litsenziya va yillik obuna);
   - B45 - Savdo bulut varianti (köp mijoz bazasi, tariflar) - keyinga qoldirilgan;
   - B49 - NSFO joriy etiş (dizayn tayyor, 17-25 soat) - keyinga qoldirilgan.

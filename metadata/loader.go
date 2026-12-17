@@ -87,6 +87,8 @@ type rawCatalog struct {
 	// OrderBy / Indexes — standart tartib (B65) va indekslar (B66), qarang listorder.go.
 	OrderBy stringList `yaml:"order_by"`
 	Indexes []rawIndex `yaml:"indexes"`
+	// SearchFields — ro'yxat qidiruvi maydonlari (2026-12-17, searchfields.go).
+	SearchFields *stringList `yaml:"search_fields"`
 	// ListFormat — şartli rang (2026-12-07, listformat.go).
 	ListFormat []rawListFormat `yaml:"list_format"`
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67), qarang businesslogic/hooks.go.
@@ -155,6 +157,7 @@ type rawDocument struct {
 	ClosesPeriod      bool                         `yaml:"closes_period"`      // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
 	History           bool                         `yaml:"history"`            // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
 	InteractiveCreate *bool                        `yaml:"interactive_create"` // false - faqat asosida yoki kod orqali (2026-12-17)
+	SearchFields      *stringList                  `yaml:"search_fields"`      // ro'yxat qidiruvi maydonlari (2026-12-17, searchfields.go)
 	OrderBy           stringList                   `yaml:"order_by"`           // standart ro'yxat tartibi (B65)
 	BeforeWrite       string                       `yaml:"before_write"`       // yozishdan oldingi tekshiruv (B67)
 	PostQuestion      string                       `yaml:"post_question"`      // o'tkazishdan oldin foydalanuvchiga savol (B67)
@@ -1296,6 +1299,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.ListFormat = parseListFormat(el, "Catalog."+rc.Name, rc.ListFormat, c.Attributes, nil, false)
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
+	c.SearchFields, c.SearchSet = parseSearchFields(el, "search_fields", rc.SearchFields, c.Attributes, nil, nil)
 	c.BeforeWrite = checkHookScript(el, "before_write", rc.BeforeWrite)
 	c.OneC = parseOneCSync(el, "Catalog."+rc.Name, rc.OneC)
 	return c
@@ -1614,6 +1618,11 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	}
 	d.OrderBy = parseOrderBy(el, "order_by", rd.OrderBy, d.HeaderFields, orderExtra)
 	d.Indexes = parseIndexes(el, "indexes", rd.Indexes, d.HeaderFields)
+	var searchExtra []string
+	if d.Numbering != nil {
+		searchExtra = []string{"number"}
+	}
+	d.SearchFields, d.SearchSet = parseSearchFields(el, "search_fields", rd.SearchFields, d.HeaderFields, searchExtra, d.TabularSections)
 	d.BeforeWrite = checkHookScript(el, "before_write", rd.BeforeWrite)
 	d.PostQuestion = checkHookScript(el, "post_question", rd.PostQuestion)
 	d.PostExternal = parsePostExternal(el, rd.Name, rd.PostExternal, d.HeaderFields)

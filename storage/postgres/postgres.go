@@ -310,6 +310,15 @@ func buildWhereAt(conds []storage.Condition, base int) (string, []any, error) {
 			where = append(where, fmt.Sprintf("strpos(lower(%s::text), lower($%d)) > 0", pgColumnName(c.Column), i))
 			args = append(args, sv)
 			continue
+		case storage.OpChildContains:
+			cc, ok := c.Value.(storage.ChildContains)
+			if !ok || !plainIdent.MatchString(cc.Table) || !plainIdent.MatchString(cc.Key) || !plainIdent.MatchString(cc.Column) {
+				return "", nil, fmt.Errorf("postgres: OpChildContains qiymati noto'g'ri")
+			}
+			where = append(where, fmt.Sprintf("%s IN (SELECT %s FROM %s WHERE strpos(lower(%s::text), lower($%d)) > 0)",
+				colID, cc.Key, cc.Table, pgColumnName(cc.Column), i))
+			args = append(args, cc.Needle)
+			continue
 		case storage.OpJSONHas:
 			kv, ok := c.Value.([2]any)
 			key, isStr := kv[0].(string)

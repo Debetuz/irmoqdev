@@ -545,6 +545,16 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 			args = append(args, sv)
 			continue
 		}
+		if c.Op == storage.OpChildContains {
+			cc, ok := c.Value.(storage.ChildContains)
+			if !ok || !plainIdent.MatchString(cc.Table) || !plainIdent.MatchString(cc.Key) || !plainIdent.MatchString(cc.Column) {
+				return "", nil, fmt.Errorf("sqlite: OpChildContains qiymati noto'g'ri")
+			}
+			where = append(where, fmt.Sprintf("%s IN (SELECT %s FROM %s WHERE instr(irm_lower(%s), irm_lower(?)) > 0)",
+				colID, cc.Key, cc.Table, sqliteColumnName(cc.Column)))
+			args = append(args, cc.Needle)
+			continue
+		}
 		if c.Op == storage.OpJSONHas {
 			kv, ok := c.Value.([2]any)
 			key, isStr := kv[0].(string)
