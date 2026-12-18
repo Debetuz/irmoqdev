@@ -104,6 +104,8 @@ type AppDef struct {
 	OutboxEndpoints []OutboxEndpointDef
 	// HTTPEndpoints - nomli tashqi HTTP manzillar (2026-12-08, metadata/httpendpoint.go): faqat nom.
 	HTTPEndpoints []HTTPEndpointDef
+	// Mailboxes - kiruvçi poçta qutilari (2026-12-18, metadata/mailbox.go): faqat nom, server va parol - bazada.
+	Mailboxes []MailboxDef
 	// TelegramBots - Telegram botlari (2026-12-08, metadata/telegram.go): nom va vazifa, token - bazada.
 	TelegramBots []TelegramBotDef
 	// Update - dasturni o'zidan yangilash (2026-12-07, B74; appupdate.go); nil - sozlanmagan.
@@ -171,6 +173,7 @@ type rawApp struct {
 	OneCSources        []rawOneCSource     `yaml:"onec_sources"`
 	OutboxEndpoints    []rawOutboxEndpoint `yaml:"outbox_endpoints"`
 	HTTPEndpoints      []rawOutboxEndpoint `yaml:"http_endpoints"`
+	Mailboxes          []rawOutboxEndpoint `yaml:"mailboxes"`
 	TelegramBots       []rawTelegramBot    `yaml:"telegram_bots"`
 	Update             *rawAppUpdate       `yaml:"update"`
 	Packages           []string            `yaml:"packages"` // ulangan konfiguratsiya paketlari (packages.go)

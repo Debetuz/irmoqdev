@@ -723,6 +723,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			reg.App.OneCSources = parseOneCSources(fel, ra.OneCSources)
 			reg.App.OutboxEndpoints = parseOutboxEndpoints(fel, ra.OutboxEndpoints)
 			reg.App.HTTPEndpoints = parseHTTPEndpoints(fel, ra.HTTPEndpoints)
+			reg.App.Mailboxes = parseMailboxes(fel, ra.Mailboxes)
 			reg.App.TelegramBots = parseTelegramBots(fel, ra.TelegramBots)
 			reg.App.Update = parseAppUpdate(fel, ra.Update)
 
