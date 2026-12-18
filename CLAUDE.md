@@ -5104,7 +5104,7 @@ bilinadi (standart qidiruv ham şunday edi).
 Insident: bu işlar avval lokal "0.44.0" deb reliz qilindi, GitHub'da esa v0.44.0 parallel sessiya tomonidan boşqa mazmun
 bilan çiqarilgan edi. Reliz qilişdan oldin `git fetch` va `git ls-remote --tags origin` bilan versiya bandligini tekşiring.
 
-## Kiruvçi poçta POP3/IMAP (2026-12-18, çiqarilmagan - keyingi versiya)
+## Kiruvçi poçta POP3/IMAP (2026-12-18, IRMOQ 0.46.0)
 
 Ibrohim "OneBase'dan 4-band"ni tanladi. `internal/mailrecv` (protokol OneBase `mail_*.go` dan, MIT; ilovalar qöşildi;
 kodirovka `golang.org/x/text/encoding/charmap` - htmlindex ataylab emas, Osiyo jadvallari dasturni kattalaştiradi),

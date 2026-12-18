@@ -197,18 +197,18 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - [x] B82. `[M, ustuvorlik 3]` Tengo'da HTTP mijoz (sandbox: ruxsat etilgan manzillar ro'yxati, vaqt chegarasi) - INN bo'yicha rekvizit, Telegram, tashqi servislar. Alohida xavfsizlik qarori (§10.3). (OneBase: HTTP-клиент в DSL; Сетевой предохранитель)
 - [x] B83. `[S, ustuvorlik 3]` Linux va ARM (Raspberry, mini-PK) yig'malari reliz skriptida. (OneBase: Сборки под ARM) **Bajarildi 2026-12-12:** `irmoq-linux-amd64/arm64` relizda, `scripts/install-linux.sh`, Termux uçun DNS/sertifikat (`internal/netfix`), tunnel/proksi orqali so'rov "shu kompyuterdan" emas (`viaProxy`); docs/LINUX.md.
 - [x] B84. `[M, ustuvorlik 2]` SI chatdan hujjat qoralamasi yaratish va bo'limlarga o'tish (foydalanuvchi tasdig'i bilan; B33 keyingi qadami). (OneBase: Действия из ИИ-чата: создание документов и переходы) **Bajarilgan (0.29, 2026-12-08; belgi 2026-12-12 da tuzatildi):** `create_draft` asbobi - qoralama amal sifatida saqlanadi, foydalanuvçi "Tasdiqlaş" bilan yozadi (`api/ai_actions.go`, AGENTS.md 49); javobdagi `#/document/...` havolalari - bölimlarga ötiş (`api/ai.go`).
-- [x] B85. `[S]` Dastur va oyna nomi (2026-12-16): "Настройки -> Название программы и окна" (`#/branding`, administrator, `settings/shared/ui/branding`) - oyna sarlavhasi (standarti `IrmoqDev`), yuqoridagi dastur nomi yoki uni yaşiriş; WebView2 oynasida sarlavha `irmoqSetWindowTitle` orqali. Çiqarilmagan (keyingi versiyada).
-- [x] B86. `[S]` WebView2 yöq kompyuter (mijoz insidenti, Edge 92, 2026-12-16): dastur oynasiz fonda qolmaydi - Edge ilova oynasi 15 soniyada sahifani so'ramasa (`api.Server.UIOpened`) WebView2 taklif qilinadi va öz oynasi oçiladi, bo'lmasa yöriqnoma xabari bilan dastur yopiladi (`standalone/appwindow_check.go`). Çiqarilmagan (keyingi versiyada).
+- [x] B85. `[S]` Dastur va oyna nomi (2026-12-16): "Настройки -> Название программы и окна" (`#/branding`, administrator, `settings/shared/ui/branding`) - oyna sarlavhasi (standarti `IrmoqDev`), yuqoridagi dastur nomi yoki uni yaşiriş; WebView2 oynasida sarlavha `irmoqSetWindowTitle` orqali.
+- [x] B86. `[S]` WebView2 yöq kompyuter (mijoz insidenti, Edge 92, 2026-12-16): dastur oynasiz fonda qolmaydi - Edge ilova oynasi 15 soniyada sahifani so'ramasa (`api.Server.UIOpened`) WebView2 taklif qilinadi va öz oynasi oçiladi, bo'lmasa yöriqnoma xabari bilan dastur yopiladi (`standalone/appwindow_check.go`).
 - [x] B87. `[S]` Hujjat faqat boşqa hujjat asosida (OneBase `interactive_create`, 2026-12-17): `interactive_create: false`, rolda `create` amali, saqlaşda asos belgisi tekşiriladi (403 `create_from_base`).
 - [x] B88. `[S]` Muddat maydoni (OneBase "Поле-срок с подсветкой", 2026-12-17): `deadline_warn: 30 | 2h | 3d` - formada va ro'yxatda sariq / qizil.
-- [x] B90. `[M]` Kiruvçi poçta POP3/IMAP (OneBase `ПолучитьПисьма`, 2026-12-18): `app.yaml mailboxes`, "Настройки -> Почтовые ящики", skriptda `mail.receive`; xatlar öçirilmaydi (AGENTS.md 55). Çiqarilmagan (keyingi versiyada).
+- [x] B90. `[M]` Kiruvçi poçta POP3/IMAP (OneBase `ПолучитьПисьма`, 2026-12-18): `app.yaml mailboxes`, "Настройки -> Почтовые ящики", skriptda `mail.receive`; xatlar öçirilmaydi (AGENTS.md 55).
 - [x] B89. `[M]` Qidiruv maydonlari (OneBase `search_fields`, 2026-12-17): qidiruv tabel qismi böyiça ham (`qism.maydon`), global qidiruvda ham; `storage.OpChildContains`.
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
-## 6. Holat 2026-12-18 (IRMOQ 0.45.0)
+## 6. Holat 2026-12-18 (IRMOQ 0.46.0)
 
-- Reja böyiça 91 banddan 87 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
+- Reja böyiça 92 banddan 88 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
   - B41 va B46 - litsenziya (pullik nashr kaliti, kompyuterga bog'lanadigan oflayn litsenziya va yillik obuna);
   - B45 - Savdo bulut varianti (köp mijoz bazasi, tariflar) - keyinga qoldirilgan;
   - B49 - NSFO joriy etiş (dizayn tayyor, 17-25 soat) - keyinga qoldirilgan.
@@ -220,6 +220,8 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - 0.45.0 (2026-12-18): B85 dastur va oyna nomi, B86 WebView2 yöq kompyuter, B87 `interactive_create`, B88 `deadline_warn`,
   B89 `search_fields`. Insident: avval şu işlar 0.44.0 deb lokal reliz qilingan, lekin GitHub'da v0.44.0 allaqaçon
   boşqa mazmun bilan bor edi - push'dan oldin `git fetch` va teglarni tekşiriş şart.
+- 0.46.0 (2026-12-18): tahminiy matn soliştiriş (`text_distance`, `text_similarity`), B90 kiruvçi poçta POP3/IMAP
+  (`mail.receive`).
 - Maʼlum: `irmoq-build` `packages:` ni qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
 - Ildizdagi `ROADMAP.md` 2026-10-02 holatida qolgan; joriy holat - şu fayl va `CHANGELOG.md`.
 

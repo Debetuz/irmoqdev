@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.46.0 (2026-12-18)
 
 Yangi:
 - Tahminiy matn soliştiriş (OneBase `РасстояниеЛевенштейна`): skriptda `text_distance(a, b)` - Levenşteyn masofasi
