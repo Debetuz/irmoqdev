@@ -85,6 +85,8 @@ type ProcessorResult struct {
 	Broadcasts []TelegramBroadcast
 	// Datasets — `dataset.put(...)` (0.30 BI-1): nusxa işlov muvaffaqiyatli tugagaç almaşadi.
 	Datasets []DatasetPut
+	// Open — `open_list / open_report / open_form` (2026-12-18, links.go): işlov tugagaç foydalanuvçida oçiladi.
+	Open []OpenLink
 }
 
 // validateCatalogCreate — `catalogs.<Nom>.add(fields)`: faqat rekvizitlar, hammasi majburiy, kanonik qiymatlar.
@@ -258,6 +260,14 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	}
 	if err := s.Add("notify", newNotifyFunction(&result.Notifications)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: notify global'ini qo'shib bo'lmadi: %w", err)
+	}
+	if err := s.Add("link", newLinkGlobal(reg)); err != nil {
+		return nil, fmt.Errorf("businesslogic: RunProcessor: link: %w", err)
+	}
+	for n, fn := range newOpenFunctions(reg, &result.Open) {
+		if err := s.Add(n, fn); err != nil {
+			return nil, fmt.Errorf("businesslogic: RunProcessor: %s: %w", n, err)
+		}
 	}
 	if ctx.Bot != nil {
 		msg, err := goToTengoSafe(ctx.Bot.Fields)

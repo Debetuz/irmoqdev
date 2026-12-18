@@ -281,6 +281,9 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	if err := s.Add("notify", newNotifyFunction(&notes)); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: notify global'ini qo'shib bo'lmadi: %w", err)
 	}
+	if err := s.Add("link", newLinkGlobal(reg)); err != nil { // 2026-12-18: notify(..., link.list(...))
+		return nil, fmt.Errorf("businesslogic: Run: link: %w", err)
+	}
 
 	var msgs []string
 	if err := s.Add("user_message", newUserMessageFunction(&msgs)); err != nil {

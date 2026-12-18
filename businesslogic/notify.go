@@ -23,12 +23,21 @@ const (
 type Notification struct {
 	To      string
 	Message string
+	Link    string // 2026-12-18: ixtiyoriy "#/..." - bildirişnomani bossa oçiladi (link.list / link.report / link.form)
 }
 
 func newNotifyFunction(list *[]Notification) *tengo.UserFunction {
 	return &tengo.UserFunction{Name: "notify", Value: func(args ...tengo.Object) (tengo.Object, error) {
-		if len(args) != 2 {
-			return nil, fmt.Errorf("notify(kimga, \"matn\") 2 ta argument talab qiladi")
+		if len(args) != 2 && len(args) != 3 {
+			return nil, fmt.Errorf("notify(kimga, \"matn\"[, havola]) 2-3 ta argument talab qiladi")
+		}
+		var link string
+		if len(args) == 3 && args[2] != tengo.UndefinedValue {
+			l, ok := args[2].(*tengo.String)
+			if !ok || !ValidLink(l.Value) {
+				return nil, fmt.Errorf("notify: havola \"#/...\" bo'lishi kerak (link.list, link.report yoki link.form)")
+			}
+			link = l.Value
 		}
 		to, ok := args[0].(*tengo.String)
 		if !ok {
@@ -54,7 +63,7 @@ func newNotifyFunction(list *[]Notification) *tengo.UserFunction {
 		if len(*list) >= notifyMax {
 			return nil, fmt.Errorf("notify: bitta amalda ko'pi bilan %d ta bildirishnoma", notifyMax)
 		}
-		*list = append(*list, Notification{To: target, Message: msg})
+		*list = append(*list, Notification{To: target, Message: msg, Link: link})
 		return tengo.UndefinedValue, nil
 	}}
 }

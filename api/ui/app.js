@@ -322,8 +322,10 @@ function setError(slot, err) {
 }
 
 let toastTimer = 0;
-function toast(msg, kind) {
+function toast(msg, kind, href) {
   $toast.textContent = msg;
+  // 2026-12-18: havolali bildirişnoma (notify(..., link.list(...))) - "Открыть" ilova ičidagi sahifani oçadi.
+  if (href && String(href).startsWith("#/")) $toast.append(" ", h("a", { href, class: "toast-link", onclick: () => { $toast.hidden = true; } }, t("view.open")));
   $toast.className = "toast " + (kind || "ok");
   $toast.hidden = false;
   clearTimeout(toastTimer);
@@ -340,7 +342,10 @@ function showUserMessages(list) {
     document.body.append(box);
   }
   for (const m of list) {
-    const item = h("div", { class: "user-msg" }, h("span", null, String(m)),
+    // 2026-12-18: {text, href} - havolali bildirişnoma (notify(..., link.list(...))); bossa sahifa oçiladi, xabar yopiladi.
+    const link = m && typeof m === "object" && String(m.href || "").startsWith("#/")
+      ? h("a", { href: m.href, class: "toast-link", onclick: () => item.remove() }, t("view.open")) : null;
+    const item = h("div", { class: "user-msg" }, h("span", null, String(m && typeof m === "object" ? m.text : m), link ? " " : null, link),
       h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => item.remove() }, "✕"));
     box.append(item);
   }
@@ -3275,8 +3280,12 @@ async function processorView(name) {
           h("td", null, h("a", { href: `#/document/${enc(d.document)}/${enc(d.id)}` }, metaLbl("documents", d.document) + " " + shortId(d.id))),
           h("td", { class: "small" }, d.posted ? statusBadge(true, false)
             : d.post_error ? h("span", { class: "badge warn", title: d.post_error }, t("onec.dsync_not_posted") + ": " + d.post_error) : "")))))) : null,
-      (res.log || []).length ? h("pre", { class: "code" }, res.log.join("\n")) : null));
+      (res.log || []).length ? h("pre", { class: "code" }, res.log.join("\n")) : null,
+      // open_list / open_report / open_form (2026-12-18): bitta sahifa - darhol oçiladi, bir neçtasi - havolalar.
+      (res.open || []).length > 1 ? h("div", { class: "form-actions" }, h("span", { class: "muted" }, t("processor.open_links")),
+        res.open.map((href) => h("a", { class: "btn", href }, linkLabel(href)))) : null));
     toast(res.not_posted ? t("processor.not_posted", { n: res.not_posted }) : t("processor.done"));
+    if ((res.open || []).length === 1) location.hash = res.open[0];
   };
   // 2026-12-07: fon ishlovi - holat har soniyada so'raladi, "Bekor qilish" ishlayotgan ishni to'xtatadi.
   let watching = null;
@@ -10257,6 +10266,13 @@ function routeFilter() {
   for (const [k, v] of routeQuery()) if (!ROUTE_RESERVED.has(k) && v !== "") out[k] = v;
   return out;
 }
+// linkLabel - "#/document/Sale?customer=.." -> "Продажа (отбор)": işlov oçgan havolalar tugmasi uçun.
+function linkLabel(href) {
+  const [path, q] = String(href).replace(/^#\/?/, "").split("?");
+  const [kind, name, id] = path.split("/").map(decodeURIComponent);
+  const base = objLabel(kind, name);
+  return id ? `${base} …${shortId(id)}` : q ? `${base} (${t("list.fixed_filter").replace(/:$/, "")})` : base;
+}
 // fixedFilterBar - qat'iy отбор paneli: "Отбор: Покупатель = Ali [Снять отбор]"; отбор yöq bo'lsa null.
 // fields - obyekt maydonlari (yorliq va havola nomi uçun); qolgan kalitlar (posted, date__from ...) - shu yerda.
 async function fixedFilterBar(fields, filter) {
@@ -10682,7 +10698,9 @@ function liveDispatch(type, ev) {
     return;
   }
   if (type === "notify") {
-    toast((ev.from ? ev.from + ": " : "") + ev.message, "info");
+    const text = (ev.from ? ev.from + ": " : "") + ev.message;
+    // Havolali bildirişnoma yopilguncha turadi: toast'ni keyingi "Готово" xabari bosib ketardi.
+    if (ev.link) showUserMessages([{ text, href: ev.link }]); else toast(text, "info");
     return;
   }
   if (type === "job") {

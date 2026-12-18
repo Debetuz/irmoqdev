@@ -1374,3 +1374,4 @@ table.report th.th-group { text-align: center; border-bottom: 1px solid var(--bo
 /* Manzildagi qat'iy отбор (2026-12-18): "Отбор: Покупатель = Ali [Снять отбор]" */
 .fixed-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .fixed-filter .btn { margin-left: auto; }
+.toast-link { font-weight: 600; text-decoration: underline; color: inherit; }

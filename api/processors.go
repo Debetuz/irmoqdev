@@ -439,7 +439,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	if log == nil {
 		log = []string{}
 	}
-	return map[string]any{"log": log, "messages": res.Messages, "created": len(items), "updated": len(res.Updates), "posted": posted, "not_posted": notPosted, "items": items}, nil
+	return map[string]any{"log": log, "messages": res.Messages, "created": len(items), "updated": len(res.Updates), "posted": posted, "not_posted": notPosted, "items": items, "open": openLinksJSON(res.Open)}, nil
 }
 
 // scriptDoc — skript buferidagi hujjat, yozishga tayyor (qiymatlar FieldDef turlariga keltirilgan).
@@ -577,6 +577,15 @@ func (s *Server) processorsJSON() []map[string]any {
 			pm["result"] = fieldsJSON(p.Result) // 2026-12-08: natija jadvali ustunlari
 		}
 		out = append(out, pm)
+	}
+	return out
+}
+
+// openLinksJSON - `open_list / open_report / open_form` (2026-12-18): işlov tugagaç foydalanuvçida oçiladigan sahifalar.
+func openLinksJSON(list []businesslogic.OpenLink) []string {
+	out := make([]string, 0, len(list))
+	for _, l := range list {
+		out = append(out, l.Href)
 	}
 	return out
 }

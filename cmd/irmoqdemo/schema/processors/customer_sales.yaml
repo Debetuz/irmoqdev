@@ -1,0 +1,11 @@
+kind: processor
+name: CustomerSales
+synonyms: {ru: "Продажи покупателя", uz-Cyrl: "Харидор сотувлари", uz-Latn: "Xaridor sotuvlari", en: "Customer sales"}
+# Havola bilan отбор (2026-12-18): işlov tugagaç foydalanuvçida sotuvlar röyxati şu xaridor böyiça oçiladi.
+params:
+  - name: customer
+    synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
+    type: ref
+    ref: Catalog.Counterparties
+script_inline: |
+  open_list("Document.Sale", {customer: params.customer})

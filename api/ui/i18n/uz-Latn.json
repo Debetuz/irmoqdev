@@ -1511,6 +1511,7 @@
   "list.fixed_filter_clear": "Filtrni olib taşlaş",
   "related.menu": "Ötiş",
   "related.empty": "Filtr uçun maydon töldirilmagan",
+  "processor.open_links": "Oçiş:",
   "nav.mailboxes": "Poçta qutilari",
   "mbox.intro": "Işlovlar mail.receive orqali öqiydigan kiruvçi poçta (POP3/IMAP). Konfigurasiyada faqat quti nomi eʼlon qilingan; server, login va parol şu yerda saqlanadi va skriptga tuşmaydi. Xatlar serverdan öçirilmaydi.",
   "mbox.protocol": "Protokol",

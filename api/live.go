@@ -232,7 +232,11 @@ func (s *Server) publishNotifications(ns []businesslogic.Notification, from stri
 	s.tgNotify(ns) // 2026-12-08: notify: true botlarida bog'langan foydalanuvchilarga Telegram'ga ham
 	for _, n := range ns {
 		to, msg := n.To, n.Message
-		s.live.publish(liveEvent{Type: "notify", Data: map[string]any{"message": msg, "from": from}, filter: func(p *principal) bool {
+		data := map[string]any{"message": msg, "from": from}
+		if n.Link != "" {
+			data["link"] = n.Link // 2026-12-18: bildirişnomani bossa oçiladi (ruxsat oçilganda tekşiriladi)
+		}
+		s.live.publish(liveEvent{Type: "notify", Data: data, filter: func(p *principal) bool {
 			switch {
 			case p == nil || to == "*": // ochiq rejimda (autentifikatsiyasiz) - hammaga
 				return true
