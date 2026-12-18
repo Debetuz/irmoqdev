@@ -207,9 +207,9 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
-## 6. Holat 2026-12-18 (IRMOQ 0.46.0)
+## 6. Holat 2026-12-18 (IRMOQ 0.47.0)
 
-- Reja böyiça 92 banddan 88 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
+- Reja böyiça 93 banddan 89 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
   - B41 va B46 - litsenziya (pullik nashr kaliti, kompyuterga bog'lanadigan oflayn litsenziya va yillik obuna);
   - B45 - Savdo bulut varianti (köp mijoz bazasi, tariflar) - keyinga qoldirilgan;
   - B49 - NSFO joriy etiş (dizayn tayyor, 17-25 soat) - keyinga qoldirilgan.
@@ -223,7 +223,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
   boşqa mazmun bilan bor edi - push'dan oldin `git fetch` va teglarni tekşiriş şart.
 - 0.46.0 (2026-12-18): tahminiy matn soliştiriş (`text_distance`, `text_similarity`), B90 kiruvçi poçta POP3/IMAP
   (`mail.receive`).
-- Keyingi versiya (çiqarilmagan): B91 röyxat va hisobotni отбор bilan oçiş (`related:`, `link.*`, `open_*`).
+- 0.47.0 (2026-12-18): B91 röyxat va hisobotni отбор bilan oçiş (`related:`, `link.*`, `open_*`).
 - Maʼlum: `irmoq-build` `packages:` ni qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
 - Ildizdagi `ROADMAP.md` 2026-10-02 holatida qolgan; joriy holat - şu fayl va `CHANGELOG.md`.
 

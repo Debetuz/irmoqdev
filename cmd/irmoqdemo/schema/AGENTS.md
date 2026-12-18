@@ -554,7 +554,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     olingan := []                                                // avval olingan xatlar id'lari
     for r in query.run("SELECT d.mail_id FROM Document.Order AS d", {}) { olingan = append(olingan, r.mail_id) }
     for m in mail.receive("orders", {skip: olingan}) { ... m.from, m.subject, m.text, m.attachments ... }
-    // Röyxatni отбор bilan oçiş (IRMOQ keyingi versiya):
+    // Röyxatni отбор bilan oçiş (IRMOQ 0.47):
     havola := link.list("Document.Sale", {customer: header.customer})   // "#/document/Sale?customer=..."
     notify("role:Manager", "Yangi buyurtma", havola)                     // bildirişnomada "Открыть"
     open_list("Document.Sale", {customer: params.customer})              // faqat işlovda: bajarilgaç oçiladi

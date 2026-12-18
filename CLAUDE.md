@@ -5114,7 +5114,7 @@ based_on, HTTP servisda yöq). `irmoq test` da quti sozlanmagan bo'lsa - aniq xa
 Haqiqiy poçta serveri (Gmail, Yandex, mail.uz) bilan SINALMAGAN - faqat sohta POP3/IMAP serverlar bilan.
 Muhit: Windows 51110 portni band qiladi (Hyper-V çiqarib tashlangan portlar) - sinov serveriga 8095 kabi port oling.
 
-## Röyxat va hisobotni отбор bilan oçiş (2026-12-18, keyingi versiya)
+## Röyxat va hisobotni отбор bilan oçiş (2026-12-18, IRMOQ 0.47.0)
 
 Ibrohim "OneBase'dan 6-band"ni tanladi (uç qadam, har biri alohida commit). (1) Manzilda отбор: `#/<tur>/<obyekt>?maydon=qiymat`
 (app.js `routeParts`/`routeQuery`/`routeFilter`, `ROUTE_RESERVED` - limit/order va h.k. отбор emas), tepada `fixedFilterBar`,
