@@ -5,6 +5,23 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Yangi:
+- Röyxat va hisobotni отбор bilan oçiş (OneBase "Открыть список/отчёт с отбором"):
+  - manzilda qat'iy отбор: `#/document/Sale?customer=<id>` - maʼlumotnoma, hujjat, topşiriq, registr (qoldiq - faqat
+    ölçovlar) va maʼlumot registri röyxatlari şu отбор bilan oçiladi, tepada "Отбор: ... [Снять отбор]", yorliq nomida
+    ham; hisobot parametrlari havoladan töldirilib darhol tuziladi;
+  - formada "Перейти" tugmalari: maʼlumotnoma va hujjat YAML'ida `related: [{name, synonyms, open: Document.X | Report.Y |
+    Register.Z ..., filter: {maydon: $id | $maydon | matn}}]`; nişon va filtr kalitlari yuklaşda tekşiriladi; buyruqlar
+    panelida `related:<nom>`; havola maydoni bo'ş bölsa tugma öçiq;
+  - skriptda `link.list(obyekt, filter)`, `link.report(nom, parametrlar)`, `link.form(obyekt, id)` - manzil matni
+    (kalitlar tekşiriladi); işlovda `open_list / open_report / open_form` - bajarilgaç sahifa oçiladi (bittadan köp
+    bölsa tugmalar, köpi bilan 5); `notify(kimga, matn, havola)` - bildirişnoma yopilguncha turadi va "Открыть" bilan
+    oçiladi.
+- Demo: kontragentda "Продажи покупателю", "Поступления от поставщика"; tovarda "Движения", "Остаток товара";
+  işlov `CustomerSales`.
+
 ## 0.46.0 (2026-12-18)
 
 Yangi:

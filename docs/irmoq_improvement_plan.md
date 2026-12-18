@@ -202,6 +202,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - [x] B87. `[S]` Hujjat faqat boşqa hujjat asosida (OneBase `interactive_create`, 2026-12-17): `interactive_create: false`, rolda `create` amali, saqlaşda asos belgisi tekşiriladi (403 `create_from_base`).
 - [x] B88. `[S]` Muddat maydoni (OneBase "Поле-срок с подсветкой", 2026-12-17): `deadline_warn: 30 | 2h | 3d` - formada va ro'yxatda sariq / qizil.
 - [x] B90. `[M]` Kiruvçi poçta POP3/IMAP (OneBase `ПолучитьПисьма`, 2026-12-18): `app.yaml mailboxes`, "Настройки -> Почтовые ящики", skriptda `mail.receive`; xatlar öçirilmaydi (AGENTS.md 55).
+- [x] B91. `[M]` Röyxat va hisobotni отбор bilan oçiş (OneBase "Открыть список с отбором", 2026-12-18): manzilda отбор, formada `related:` ("Перейти"), skriptda `link.*`, işlovda `open_*`, `notify` havolasi (AGENTS.md 56).
 - [x] B89. `[M]` Qidiruv maydonlari (OneBase `search_fields`, 2026-12-17): qidiruv tabel qismi böyiça ham (`qism.maydon`), global qidiruvda ham; `storage.OpChildContains`.
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
@@ -222,6 +223,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
   boşqa mazmun bilan bor edi - push'dan oldin `git fetch` va teglarni tekşiriş şart.
 - 0.46.0 (2026-12-18): tahminiy matn soliştiriş (`text_distance`, `text_similarity`), B90 kiruvçi poçta POP3/IMAP
   (`mail.receive`).
+- Keyingi versiya (çiqarilmagan): B91 röyxat va hisobotni отбор bilan oçiş (`related:`, `link.*`, `open_*`).
 - Maʼlum: `irmoq-build` `packages:` ni qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
 - Ildizdagi `ROADMAP.md` 2026-10-02 holatida qolgan; joriy holat - şu fayl va `CHANGELOG.md`.
 

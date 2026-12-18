@@ -5113,3 +5113,15 @@ kodirovka `golang.org/x/text/encoding/charmap` - htmlindex ataylab emas, Osiyo j
 based_on, HTTP servisda yöq). `irmoq test` da quti sozlanmagan bo'lsa - aniq xato (sohta xatlar berilmaydi).
 Haqiqiy poçta serveri (Gmail, Yandex, mail.uz) bilan SINALMAGAN - faqat sohta POP3/IMAP serverlar bilan.
 Muhit: Windows 51110 portni band qiladi (Hyper-V çiqarib tashlangan portlar) - sinov serveriga 8095 kabi port oling.
+
+## Röyxat va hisobotni отбор bilan oçiş (2026-12-18, keyingi versiya)
+
+Ibrohim "OneBase'dan 6-band"ni tanladi (uç qadam, har biri alohida commit). (1) Manzilda отбор: `#/<tur>/<obyekt>?maydon=qiymat`
+(app.js `routeParts`/`routeQuery`/`routeFilter`, `ROUTE_RESERVED` - limit/order va h.k. отбор emas), tepada `fixedFilterBar`,
+yorliq nomida ham; registr qoldig'iga faqat ölçovlar; hisobot parametrlari töldirilib darhol tuziladi. (2) `related:`
+(`metadata/related.go`, maʼlumotnoma va hujjat): nişon `LinkKinds`, filtr kalitlari `LinkFilterKeys` bilan yuklaşda, `$id`/`$maydon`;
+buyruqlar panelida `related:<nom>`; UI `relatedLinks` -> "Перейти" röyxati. (3) Skriptda `link.list/report/form`
+(`businesslogic/links.go`, posting/HTTP servis/işlovda), işlovda `open_*` (köpi bilan 5, javobda `open`), `notify(kimga, matn,
+havola)` (`ValidLink`: `#/` bilan, <= 2000 belgi). Havolali bildirişnoma toast emas, yopilguncha turadigan xabar qutisida
+(`showUserMessages` {text, href}) - brauzer sinovida toast'ni işlovning "Готово" xabari darhol bosib ketgani topildi.
+Havola faqat ötiş: oçilgan sahifa huquq va RLS'ni özi tekşiradi (AGENTS.md 56).

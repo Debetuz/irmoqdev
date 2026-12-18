@@ -554,6 +554,10 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     olingan := []                                                // avval olingan xatlar id'lari
     for r in query.run("SELECT d.mail_id FROM Document.Order AS d", {}) { olingan = append(olingan, r.mail_id) }
     for m in mail.receive("orders", {skip: olingan}) { ... m.from, m.subject, m.text, m.attachments ... }
+    // Röyxatni отбор bilan oçiş (IRMOQ keyingi versiya):
+    havola := link.list("Document.Sale", {customer: header.customer})   // "#/document/Sale?customer=..."
+    notify("role:Manager", "Yangi buyurtma", havola)                     // bildirişnomada "Открыть"
+    open_list("Document.Sale", {customer: params.customer})              // faqat işlovda: bajarilgaç oçiladi
     ```
 
     Umumiy modulda (`modules/*.tengo`) global'lar körinmaydi: `irmoq := import("irmoq")`, keyin
@@ -565,7 +569,8 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     (joriy qatorlar), `set_rows("rows", [...])`, `add_row("rows", {...})`, `clear_rows("rows")`. Formada tugma -
     `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
-    şartli rang - `list_format:`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}`.
+    şartli rang - `list_format:`, "Перейти" tugmasi (kontragentning sotuvlari) -
+    `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}`.
     Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.
 26. **Taşqi tizimga yuboriş (IRMOQ keyingi versiya).** E-hisob-faktura, kassa çeki, SMS - ötkaziş skriptida
     `outbox.send("soliq", {path: "/invoices", body: {...}, key: "inv-" + document_id})`. Manzil nomi `app.yaml` da

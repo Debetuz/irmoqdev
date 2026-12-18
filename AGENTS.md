@@ -726,6 +726,17 @@ suite without `-race` there and say so in your report.
     ids in `skip`. Not available in posting, `based_on` or HTTP service
     scripts - network I/O does not belong inside a write transaction. Do not
     put the password or server into YAML or the script.
+56. **Opening a list or report with a filter is a link, not a new screen
+    (2026-12-18).** The filter travels in the hash (`#/document/Sale?customer=<id>`,
+    reserved keys like `limit`/`order` excluded) and the page applies it as a
+    fixed filter with a "Снять отбор" button. Form buttons are declared with
+    `related: [{name, synonyms, open, filter}]` on catalogs and documents
+    (`metadata/related.go`; target and filter keys are checked at load via
+    `LinkFilterKeys`; `$id` / `$field` resolve from the open record). Scripts
+    build the same links with `link.list/report/form` (`businesslogic/links.go`);
+    processors may ask the UI to open up to 5 of them (`open_*`), and
+    `notify(to, text, link)` attaches one. A link only navigates - the opened
+    page still checks rights and RLS, so never treat it as a permission.
 
 ## Workflow discipline
 
