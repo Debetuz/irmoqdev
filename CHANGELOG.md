@@ -13,6 +13,18 @@ Yangi:
   Import qilingan kontragent yoki tovar nomidagi xatoni topiş uçun. Harflar Unicode belgisi böyiça (kirill to'g'ri),
   katta-kiçik harf hisobga olinadi - normallaştiriş va çegara çaqiruvçi kodda. Çegara: matn <= 4 MiB, uzunliklar
   köpaytmasi <= 1 000 000. `import("irmoq")` modulida ham; Konfigurator avtotöldiriş va til maʼlumotnomasida bor.
+- Kiruvçi poçta (OneBase `ПолучитьПисьма`): `app.yaml mailboxes: [{name, synonyms}]` - faqat quti nomi; protokol (POP3
+  yoki IMAP), server, port, şifrlaş (TLS, STARTTLS, yöq), login, parol va IMAP papkasi - "Настройки -> Интеграции ->
+  Почтовые ящики" sahifasida (administrator; parol API javobida qaytarilmaydi, `${env:NOM}` ham), "Проверить
+  подключение" kiriş va qutidagi xatlar sonini körsatadi. Işlov skriptida `mail.receive(quti[, {skip, max, max_size,
+  mark_seen}])` - xatlar `{id, message_id, from, from_name, to, subject, date, text, html, attachments: [{name,
+  content_type, size, text, encoding, bytes}]}`; ilovani `ai.extract` ga (`file`) beriş mumkin. Xatlar serverdan
+  HEÇ QAÇON öçirilmaydi, IMAP xatni o'qilmagan qoldiradi (`mark_seen: true` - belgilaydi); "yangi"ligi `id` böyiça
+  (POP3 - UIDL, IMAP - `UIDVALIDITY:UID`): olinganlarini hujjat yoki maʼlumotnoma maydonida saqlab, keyingi safar
+  `skip` da beriladi. Sertifikat doim tekşiriladi; xato matnida parol bo'lmaydi. Kodirovkalar: UTF-8, Windows-125x,
+  KOI8-R/U, CP866, ISO-8859; quoted-printable va base64. Çegaralar: bir çaqiruvda 500 xatgaça (standart 50), xat
+  50 MB gaça (standart 10 MB, kattarog'i ötkazib yuboriladi), bir işga tuşirişda 10 çaqiruv. Reglament işi orqali
+  avtomatik öqiş mumkin. Yangi bog'liqlik: `golang.org/x/text` (faqat `encoding/charmap`).
 
 ## 0.45.0 (2026-12-18)
 

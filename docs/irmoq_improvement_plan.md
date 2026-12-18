@@ -201,6 +201,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 - [x] B86. `[S]` WebView2 yöq kompyuter (mijoz insidenti, Edge 92, 2026-12-16): dastur oynasiz fonda qolmaydi - Edge ilova oynasi 15 soniyada sahifani so'ramasa (`api.Server.UIOpened`) WebView2 taklif qilinadi va öz oynasi oçiladi, bo'lmasa yöriqnoma xabari bilan dastur yopiladi (`standalone/appwindow_check.go`). Çiqarilmagan (keyingi versiyada).
 - [x] B87. `[S]` Hujjat faqat boşqa hujjat asosida (OneBase `interactive_create`, 2026-12-17): `interactive_create: false`, rolda `create` amali, saqlaşda asos belgisi tekşiriladi (403 `create_from_base`).
 - [x] B88. `[S]` Muddat maydoni (OneBase "Поле-срок с подсветкой", 2026-12-17): `deadline_warn: 30 | 2h | 3d` - formada va ro'yxatda sariq / qizil.
+- [x] B90. `[M]` Kiruvçi poçta POP3/IMAP (OneBase `ПолучитьПисьма`, 2026-12-18): `app.yaml mailboxes`, "Настройки -> Почтовые ящики", skriptda `mail.receive`; xatlar öçirilmaydi (AGENTS.md 55). Çiqarilmagan (keyingi versiyada).
 - [x] B89. `[M]` Qidiruv maydonlari (OneBase `search_fields`, 2026-12-17): qidiruv tabel qismi böyiça ham (`qism.maydon`), global qidiruvda ham; `storage.OpChildContains`.
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).

@@ -714,6 +714,19 @@ suite without `-race` there and say so in your report.
     on `constants.<name>`. A hidden field must be optional, bool or a
     formula, otherwise saving would break; the loader enforces it.
 
+55. **Incoming mail is read by processors, never deleted (2026-12-18).**
+    `app.yaml mailboxes` declares only names; protocol, server, login and
+    password live in the setting `mailbox.<name>` (admin page "Почтовые
+    ящики"; the password is never returned, `${env:NAME}` allowed). A
+    processor calls `mail.receive(name, {skip, max, max_size, mark_seen})`
+    (`internal/mailrecv`, `api/mailboxes.go`, `businesslogic/mail.go`). The
+    client never sends DELE or EXPUNGE and reads IMAP with BODY.PEEK, so
+    "already received" is the script's job: store `m.id` (POP3 UIDL, IMAP
+    `UIDVALIDITY:UID`) in a document or catalog field and pass the stored
+    ids in `skip`. Not available in posting, `based_on` or HTTP service
+    scripts - network I/O does not belong inside a write transaction. Do not
+    put the password or server into YAML or the script.
+
 ## Workflow discipline
 
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code

@@ -5103,3 +5103,13 @@ Maʼlum: yaşirin maydon (`hidden_fields`) qidiruv maydoni sifatida e'lon qilins
 bilinadi (standart qidiruv ham şunday edi).
 Insident: bu işlar avval lokal "0.44.0" deb reliz qilindi, GitHub'da esa v0.44.0 parallel sessiya tomonidan boşqa mazmun
 bilan çiqarilgan edi. Reliz qilişdan oldin `git fetch` va `git ls-remote --tags origin` bilan versiya bandligini tekşiring.
+
+## Kiruvçi poçta POP3/IMAP (2026-12-18, çiqarilmagan - keyingi versiya)
+
+Ibrohim "OneBase'dan 4-band"ni tanladi. `internal/mailrecv` (protokol OneBase `mail_*.go` dan, MIT; ilovalar qöşildi;
+kodirovka `golang.org/x/text/encoding/charmap` - htmlindex ataylab emas, Osiyo jadvallari dasturni kattalaştiradi),
+`app.yaml mailboxes` (faqat nom), sozlama `mailbox.<nom>`, `#/mailboxes` ("Настройки -> Интеграции"), işlovda
+`mail.receive`. Xatlar öçirilmaydi - "olingan" röyxatini skript yuritadi (AGENTS.md 55). Faqat işlovlarda (posting,
+based_on, HTTP servisda yöq). `irmoq test` da quti sozlanmagan bo'lsa - aniq xato (sohta xatlar berilmaydi).
+Haqiqiy poçta serveri (Gmail, Yandex, mail.uz) bilan SINALMAGAN - faqat sohta POP3/IMAP serverlar bilan.
+Muhit: Windows 51110 portni band qiladi (Hyper-V çiqarib tashlangan portlar) - sinov serveriga 8095 kabi port oling.

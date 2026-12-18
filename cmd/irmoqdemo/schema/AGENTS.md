@@ -550,6 +550,10 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     jami_miqdor := t.total("qty")                                // decimal, aniq
     farq := text_distance("Alfa MChJ", "Alfa MCHJ")              // 1 - nomdagi xato (IRMOQ 0.46)
     if text_similarity(a, b) >= decimal("85") { ... }            // öxşaşlik foizi; harfni özingiz keltiring (text.to_lower)
+    // Poçtadan buyurtma (app.yaml mailboxes; server va parol "Настройки -> Почтовые ящики" da):
+    olingan := []                                                // avval olingan xatlar id'lari
+    for r in query.run("SELECT d.mail_id FROM Document.Order AS d", {}) { olingan = append(olingan, r.mail_id) }
+    for m in mail.receive("orders", {skip: olingan}) { ... m.from, m.subject, m.text, m.attachments ... }
     ```
 
     Umumiy modulda (`modules/*.tengo`) global'lar körinmaydi: `irmoq := import("irmoq")`, keyin
