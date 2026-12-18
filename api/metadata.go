@@ -213,7 +213,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "list_form": listFormJSON(c.ListForm), "command_panel": cmdPanelJSON(c.CommandPanel), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat), "search_fields": searchFieldsJSON(c.SearchSet, c.SearchFields)})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "list_form": listFormJSON(c.ListForm), "command_panel": cmdPanelJSON(c.CommandPanel), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat), "search_fields": searchFieldsJSON(c.SearchSet, c.SearchFields), "related": relatedJSON(c.Related)})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))
@@ -238,6 +238,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"synonyms":            synJSON(d.Synonyms),
 			"numbered":            d.Numbering != nil,
 			"search_fields":       searchFieldsJSON(d.SearchSet, documentSearchPaths(d)), // 2026-12-17: null - standart qidiruv
+			"related":             relatedJSON(d.Related),                                // 2026-12-18: formadagi bog'liq röyxat/hisobot tugmalari
 			"history":             d.History,
 			"order_by":            orderByJSON(d.OrderBy),
 			"list_format":         listFormatJSON(d.ListFormat), // şartli rang (2026-12-07)
@@ -818,4 +819,14 @@ func postExternalMetaJSON(p *metadata.PostExternalDef) any {
 		return nil
 	}
 	return map[string]any{"transport": p.Transport, "result_fields": p.ResultFields, "lock": p.Lock, "timeout_ms": p.Timeout.Milliseconds()}
+}
+
+// relatedJSON - formadagi bog'liq röyxat/hisobot tugmalari (2026-12-18, metadata/related.go). Nişon obyektni öqiş
+// huquqi bo'lmasa tugmani UI özi yaşiradi (objVisible); havola baribir server ruxsati bilan oçiladi.
+func relatedJSON(list []metadata.RelatedDef) []map[string]any {
+	out := make([]map[string]any, 0, len(list))
+	for _, r := range list {
+		out = append(out, map[string]any{"name": r.Name, "synonyms": synJSON(r.Synonyms), "kind": r.Kind, "object": r.Object, "filter": r.Filter})
+	}
+	return out
 }

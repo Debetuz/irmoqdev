@@ -288,6 +288,8 @@ type CatalogDef struct {
 	// standart (barça matn rekvizitlari); true va bo'ş ro'yxat - qidiruv öçiq.
 	SearchFields []SearchPath
 	SearchSet    bool
+	// Related - formadagi bog'liq röyxat/hisobot tugmalari (2026-12-18, related.go).
+	Related []RelatedDef
 	// Indexes — e'lon qilingan indekslar va noyoblik (B66).
 	Indexes []IndexDef
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67, Tengo; bo'sh - yo'q).
@@ -556,7 +558,9 @@ type DocumentDef struct {
 	// `qism.maydon` (tabel qismi). SearchSet false - standart (sarlavha matn maydonlari va raqam).
 	SearchFields []SearchPath
 	SearchSet    bool
-	Indexes      []IndexDef
+	// Related - formadagi bog'liq röyxat/hisobot tugmalari (2026-12-18, related.go).
+	Related []RelatedDef
+	Indexes []IndexDef
 	// BeforeWrite / PostQuestion — yozishdan oldingi tekshiruv va o'tkazishdan oldingi savol (B67, Tengo).
 	BeforeWrite  string
 	PostQuestion string

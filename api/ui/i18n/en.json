@@ -1509,6 +1509,8 @@
   "cfg.help_index_title": "General help (user guide)",
   "list.fixed_filter": "Filter:",
   "list.fixed_filter_clear": "Remove filter",
+  "related.menu": "Go to",
+  "related.empty": "The field used for the filter is empty",
   "nav.mailboxes": "Mailboxes",
   "mbox.intro": "Incoming mail (POP3/IMAP) that processors read with mail.receive. The configuration declares only the mailbox name; server, login and password are stored here and never reach the script. Messages are not deleted from the server.",
   "mbox.protocol": "Protocol",

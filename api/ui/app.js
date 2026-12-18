@@ -1632,6 +1632,24 @@ function dropMenu(label, items) {
   return menu;
 }
 
+// relatedLinks (2026-12-18, metadata/related.go `related:`): formadagi "Перейти" - boşqa röyxat yoki hisobot şu yozuv
+// böyiça отбор bilan ("#/document/Sale?customer=<id>"). Qiymat: $id - yozuv id'si, $<maydon> - yozuv maydoni, aks holda
+// matn. Nişonni öqiş huquqi bo'lmasa tugma çiqmaydi; maydon böş bo'lsa tugma faol emas.
+function relatedLinks(list, id, rec) {
+  return (list || []).filter((r) => objVisible(r.kind, r.object)).map((r) => {
+    const q = new URLSearchParams();
+    let missing = false;
+    for (const [k, v] of Object.entries(r.filter || {})) {
+      const val = v === "$id" ? id : String(v).startsWith("$") ? (rec || {})[v.slice(1)] : v;
+      if (val === undefined || val === null || val === "") missing = true;
+      else q.set(k, String(val));
+    }
+    const title = r.synonyms ? lbl(r) : objLabel(r.kind, r.object);
+    if (missing) return cmdTag("related:" + r.name, h("button", { type: "button", class: "btn", disabled: true, title: t("related.empty") }, title));
+    return cmdTag("related:" + r.name, h("a", { class: "btn", href: `#/${r.kind}/${enc(r.object)}?${q}` }, title));
+  });
+}
+
 function cmdTag(key, el) {
   if (el && el.dataset) el.dataset.cmd = key;
   return el;
@@ -2582,7 +2600,7 @@ async function catalogForm(name, id) {
     });
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -5717,6 +5735,7 @@ async function documentForm(name, id) {
         t("doc.print_excel", { title: pf.title })))) : []),
     ]),
     dropMenu(t("doc.based_on_menu"), basedOnButtons),
+    id ? dropMenu(t("related.menu"), relatedLinks(doc.related, id, data.header)) : null,
     cmdTag("copy", copyBtn),
     id && !panel ? cmdTag("history", historyButton("document", name, id)) : null,
     cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));

@@ -22,6 +22,15 @@ attributes:
     type: ref
     ref: ChartOfCharacteristics.ItemProperties
 # Formadagi HTML blok (2026-12-07): tovar kartoçkasi.
+related:
+  - name: movements
+    synonyms: {ru: "Движения по складу", uz-Cyrl: "Омбор ҳаракатлари", uz-Latn: "Ombor harakatlari", en: "Stock movements"}
+    open: Register.Stock
+    filter: {item: $id}
+  - name: stock
+    synonyms: {ru: "Остаток товара", uz-Cyrl: "Товар қолдиғи", uz-Latn: "Tovar qoldiği", en: "Item stock"}
+    open: Report.StockByItem
+    filter: {item: $id}
 form:
   html:
     - name: Card

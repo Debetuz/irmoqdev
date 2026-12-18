@@ -89,6 +89,8 @@ type rawCatalog struct {
 	Indexes []rawIndex `yaml:"indexes"`
 	// SearchFields — ro'yxat qidiruvi maydonlari (2026-12-17, searchfields.go).
 	SearchFields *stringList `yaml:"search_fields"`
+	// Related — formadagi bog'liq röyxat/hisobot tugmalari (2026-12-18, related.go).
+	Related []rawRelated `yaml:"related"`
 	// ListFormat — şartli rang (2026-12-07, listformat.go).
 	ListFormat []rawListFormat `yaml:"list_format"`
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67), qarang businesslogic/hooks.go.
@@ -158,6 +160,7 @@ type rawDocument struct {
 	History           bool                         `yaml:"history"`            // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
 	InteractiveCreate *bool                        `yaml:"interactive_create"` // false - faqat asosida yoki kod orqali (2026-12-17)
 	SearchFields      *stringList                  `yaml:"search_fields"`      // ro'yxat qidiruvi maydonlari (2026-12-17, searchfields.go)
+	Related           []rawRelated                 `yaml:"related"`            // formadagi bog'liq röyxat/hisobot tugmalari (2026-12-18, related.go)
 	OrderBy           stringList                   `yaml:"order_by"`           // standart ro'yxat tartibi (B65)
 	BeforeWrite       string                       `yaml:"before_write"`       // yozishdan oldingi tekshiruv (B67)
 	PostQuestion      string                       `yaml:"post_question"`      // o'tkazishdan oldin foydalanuvchiga savol (B67)
@@ -1054,6 +1057,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	checkCharts(el, reg, fileOf)
 	checkDashboardQueryTotals(el, reg, fileOf)
 	checkReportDrills(el, reg, fileOf)
+	linkRelated(el, reg, fileOf) // 2026-12-18: so'rov hisobotlari parametrlari tayyor bo'lgaç
 	if len(errs) > 0 {
 		return nil, sortErrors(errs)
 	}
@@ -1296,7 +1300,8 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	}
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
 	c.ListForm = parseListForm(el, "Catalog."+rc.Name, rc.ListForm, c.Attributes)
-	c.CommandPanel = parseCommandPanel(el, "Catalog."+rc.Name, rc.CommandPanel, nil, nil)
+	c.Related = parseRelated(el, "Catalog."+rc.Name, rc.Related, func(n string) bool { _, ok := fieldIn(c.Attributes, n); return ok })
+	c.CommandPanel = parseCommandPanel(el, "Catalog."+rc.Name, rc.CommandPanel, nil, nil, c.Related)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.ListFormat = parseListFormat(el, "Catalog."+rc.Name, rc.ListFormat, c.Attributes, nil, false)
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)
@@ -1668,7 +1673,8 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	}
 
 	d.FormCommands = parseFormCommands(el, rd.Name, rd.FormCommands)
-	d.CommandPanel = parseCommandPanel(el, "Document."+rd.Name, rd.CommandPanel, d.FormCommands, d.PrintForms)
+	d.Related = parseRelated(el, "Document."+rd.Name, rd.Related, func(n string) bool { _, ok := fieldIn(d.HeaderFields, n); return ok || n == "number" || n == "date" })
+	d.CommandPanel = parseCommandPanel(el, "Document."+rd.Name, rd.CommandPanel, d.FormCommands, d.PrintForms, d.Related)
 	d.Picks = parsePicks(el, rd.Name, rd.Pick)
 	d.ListFormat = parseListFormat(el, "Document."+rd.Name, rd.ListFormat, d.HeaderFields, d.TabularSections, true)
 

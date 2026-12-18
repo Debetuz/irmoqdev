@@ -10,3 +10,13 @@ attributes:
     synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
     type: string
     length: 20
+# "Перейти" (2026-12-18): formada boşqa röyxat şu kontragent böyiça отбор bilan oçiladi.
+related:
+  - name: sales
+    synonyms: {ru: "Продажи покупателю", uz-Cyrl: "Харидорга сотувлар", uz-Latn: "Xaridorga sotuvlar", en: "Sales to customer"}
+    open: Document.Sale
+    filter: {customer: $id}
+  - name: receipts
+    synonyms: {ru: "Поступления от поставщика", uz-Cyrl: "Таъминотчидан кирим", uz-Latn: "Taʼminotçidan kirim", en: "Receipts from supplier"}
+    open: Document.Receipt
+    filter: {supplier: $id}
