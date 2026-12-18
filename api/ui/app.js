@@ -2456,9 +2456,10 @@ async function catalogList(name) {
   const cat = metaOf("catalogs", name);
   const pkey = `catalog/${name}`;
   // Ierarxik ma'lumotnoma (2026-12-01): joriy guruh ichidagilar (ichki guruhlar va elementlar); ildizda — hammasi.
-  const curGroup = cat.hierarchical ? state.catGroup.get(pkey) || "" : "";
+  const fx = routeFilter();
+  const curGroup = cat.hierarchical && !Object.keys(fx).length ? state.catGroup.get(pkey) || "" : ""; // отбор - butun ma'lumotnoma böyiça
   const groups = cat.hierarchical ? await api("GET", `/api/v1/catalogs/${enc(name)}?is_group=true&limit=1000`) : [];
-  const all = await api("GET", `/api/v1/catalogs/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}), ...sortExtra(pkey) } })}`);
+  const all = await api("GET", `/api/v1/catalogs/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}), ...fx, ...sortExtra(pkey) } })}`);
   const refs = await preloadRefs(cat.fields, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return catalogList(name); } // sahifa bo'shab qoldi
   const rows = pageRows(all);
@@ -3163,7 +3164,8 @@ function onecCreateList(info, body) {
 async function taskList(name) {
   const task = metaOf("tasks", name);
   const pkey = `task/${name}`;
-  const all = await api("GET", `/api/v1/tasks/${enc(name)}${pagedQuery(pkey, false, { deleted: true })}`);
+  const fx = routeFilter();
+  const all = await api("GET", `/api/v1/tasks/${enc(name)}${pagedQuery(pkey, false, { deleted: true, extra: fx })}`);
   const refs = await preloadRefs(task.fields, pageRows(all));
   if (!all.length && pageOf(pkey) > 0) { state.pages.delete(pkey); return taskList(name); }
   const rows = pageRows(all);
@@ -3171,6 +3173,7 @@ async function taskList(name) {
   if (state.showDeleted) cols.push({ label: "", value: (r) => (r.deleted ? statusBadge(false, true) : "") });
   return h("div", null,
     pageHead(lbl(task), t("task.kicker"), deletedToggle(), h("a", { class: "btn primary", href: `#/task/${enc(name)}/new` }, t("common.new"))),
+    await fixedFilterBar(task.fields, fx),
     h("section", { class: "card flush" },
       table(cols, rows, { onClick: (r) => go(`task/${name}/${r.id}`), empty: t("task.empty") })),
     pagerEl(pkey, all));
@@ -3482,11 +3485,12 @@ async function documentList(name) {
   const doc = metaOf("documents", name);
   const pkey = `document/${name}`;
   // Sanagichlar ro'yxat bilan parallel olinadi; xato bo'lsa (ruxsat, eski server) kartochkalar chizilmaydi.
-  const cextra = { ...listQExtra(pkey), ...docListExtra(doc, pkey) };
+  const fx = routeFilter();
+  const cextra = { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx };
   delete cextra.posted;
   delete cextra.only_deleted;
   const [all, counts] = await Promise.all([
-    api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...sortExtra(pkey) } })}`),
+    api("GET", `/api/v1/documents/${enc(name)}${pagedQuery(pkey, !doc.order_by, { deleted: true, extra: { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx, ...sortExtra(pkey) } })}`),
     api("GET", `/api/v1/documents/${enc(name)}/counts?${new URLSearchParams(cextra)}`).catch(() => null),
   ]);
   const refs = await preloadRefs(doc.header, pageRows(all));
@@ -3595,7 +3599,8 @@ async function documentList(name) {
     if (sel) panel.show(sel);
   }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), docSearchable(doc) ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey) }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document")) : null),
+    pageHead(lbl(doc), t("doc.list_kicker"), docSearchable(doc) ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document")) : null),
+    await fixedFilterBar(doc.header, fx),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
     bar,
@@ -5776,10 +5781,12 @@ async function registerView(name) {
   const bkey = `balance/${name}`; // qoldiqlar sahifasi (mustaqil)
   const showBalance = reg.kind === "balance" && reg.resources.length;
   const asOfIso = state.regAsOf.get(name) || ""; // qoldiq sanasi (bo'sh — hozirgacha)
+  const fx = routeFilter();
+  const fxDims = Object.fromEntries(Object.entries(fx).filter(([k]) => reg.dimensions.some((d) => d.name === k))); // qoldiq - faqat o'lçovlar böyiça
   const [allMoves, allBal] = await Promise.all([
-    api("GET", `/api/v1/registers/${enc(name)}${pagedQuery(mkey, true)}`),
+    api("GET", `/api/v1/registers/${enc(name)}${pagedQuery(mkey, true, { extra: fx })}`),
     showBalance
-      ? api("GET", `/api/v1/registers/${enc(name)}/balances${pagedQuery(bkey, false, { extra: { hide_zero: "true", ...(asOfIso ? { as_of: asOfIso } : {}) } })}`)
+      ? api("GET", `/api/v1/registers/${enc(name)}/balances${pagedQuery(bkey, false, { extra: { hide_zero: "true", ...(asOfIso ? { as_of: asOfIso } : {}), ...fxDims } })}`)
       : Promise.resolve([]),
   ]);
   const refs = await preloadRefs([...reg.dimensions, ...reg.resources, ...reg.attributes], [...pageRows(allMoves), ...pageRows(allBal)]);
@@ -5789,7 +5796,7 @@ async function registerView(name) {
   const balRows = pageRows(allBal).map((b) => ({ ...b.key, ...b.resources }));
   await preloadRecorderNumbers(moves);
   const parts = [pageHead(lbl(reg), reg.kind === "balance" ? t("reg.kicker_balance") : t("reg.kicker_turnover"),
-    showBalance ? h("a", { class: "btn", href: `#/regturnover/${enc(name)}` }, t("regturn.link")) : null)];
+    showBalance ? h("a", { class: "btn", href: `#/regturnover/${enc(name)}` }, t("regturn.link")) : null), await fixedFilterBar([...reg.dimensions, ...reg.resources, ...reg.attributes], fx)];
 
   if (showBalance) {
     // Joriy qoldiq (2026-09-19): registrning o'zidan, o'lchov kalitlari bo'yicha
@@ -5929,7 +5936,8 @@ async function infoView(name) {
   const ir = metaOf("info_registers", name);
   const fields = [...ir.dimensions, ...ir.fields];
   const ikey = `info/${name}`;
-  const allRows = await api("GET", `/api/v1/info-registers/${enc(name)}${pagedQuery(ikey, false)}`);
+  const fx = routeFilter();
+  const allRows = await api("GET", `/api/v1/info-registers/${enc(name)}${pagedQuery(ikey, false, { extra: fx })}`);
   const refs = await preloadRefs(fields, pageRows(allRows));
   if (!allRows.length && pageOf(ikey) > 0) { state.pages.delete(ikey); return infoView(name); } // sahifa bo'shab qoldi
   const rows = pageRows(allRows);
@@ -5956,7 +5964,7 @@ async function infoView(name) {
       });
     },
   }, t("import.from_excel"));
-  const parts = [pageHead(lbl(ir), kicker, impBtn)];
+  const parts = [pageHead(lbl(ir), kicker, impBtn), await fixedFilterBar(fields, fx)];
 
   if (ir.periodic) {
     const asOf = h("input", { type: "datetime-local", step: "1", value: nowLocalInput() });
@@ -6592,7 +6600,7 @@ async function reportView(name) {
   let shared = [];
   try { shared = ((await api("GET", `/api/v1/settings/shared/report_variants/${enc(name)}`)) || {}).list || []; } catch { shared = []; }
   const isAdmin = !!(state.meta.me || {}).admin;
-  const savedF = { ...(st.filters || {}), ...takeReportPrefill(name) }; // drill (0.30) oldindan qo'ygan filtrlar ustun
+  const savedF = { ...(st.filters || {}), ...takeReportPrefill(name), ...routeFilter() }; // drill (0.30) va havoladagi отбор ustun
   // `query:` hisobotida (2026-09-23) filtr — so'rovning &Parametrlari: oraliqqa
   // bo'linmaydi (oraliq kerak bo'lsa so'rovda ikkita parametr yoziladi) va
   // HAMMASI majburiy — biri bo'sh bo'lsa so'rov ishga tushirilmaydi.
@@ -8719,7 +8727,7 @@ function navSetupDialog() {
 }
 
 function markActiveNav() {
-  const [kind, name] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const [kind, name] = routeParts();
   const key = kind ? `${kind}/${name}` : "";
   for (const a of document.querySelectorAll("#nav a, #tabs a, #sys-menu a")) a.classList.toggle("active", a.dataset.key === key || (a.dataset.sub !== undefined && a.dataset.sub === state.sub));
 }
@@ -9991,6 +9999,8 @@ function savePageTabs(list) {
 function pageTabLabel(hash, view) {
   const h1 = view && view.querySelector ? view.querySelector("h1") : null;
   let txt = ((h1 && h1.textContent) || "").trim().replace(/\s+/g, " ");
+  const ff = view && view.querySelector ? view.querySelector(".fixed-filter") : null; // qat'iy отбор - yorliqda ham
+  if (txt && ff && ff.dataset.tab) txt += ": " + ff.dataset.tab;
   if (!txt) { try { txt = decodeURIComponent(hash.replace(/^#\/?/, "")); } catch (_) { txt = hash; } }
   return txt.length > PAGE_TAB_LABEL_MAX ? txt.slice(0, PAGE_TAB_LABEL_MAX - 1) + "…" : txt;
 }
@@ -10208,11 +10218,60 @@ async function helpView(group, name) {
   return h("div", null, pageHead(t("nav.help"), t("const.kicker")), ...parts);
 }
 
+// ---------------------------------------------------------------------------
+// Manzildagi отбор (2026-12-18; OneBase "Открыть список или отчёт с отбором из кода"): "#/document/Sale?customer=<id>"
+// - ro'yxat şu qat'iy отбор bilan oçiladi (tepada "Отбор: ... [Снять]"), hisobot - parametrlari töldirilib, darhol.
+// Havolani forma tugmasi (`related:`), skript (`link.list`, `open`, `notify`) yoki foydalanuvçi beradi. Ruxsat va
+// qator çeklovi serverda odatdagidek tekşiriladi - havola hech qanday huquq bermaydi.
+// ---------------------------------------------------------------------------
+function routeParts() {
+  return location.hash.replace(/^#\/?/, "").split("?")[0].split("/").filter(Boolean).map(decodeURIComponent);
+}
+function routeQuery() {
+  const i = location.hash.indexOf("?");
+  return new URLSearchParams(i < 0 ? "" : location.hash.slice(i + 1));
+}
+// Ro'yxatning öz parametrlari (sahifa, tartib, eksport) havoladan olinmaydi.
+const ROUTE_RESERVED = new Set(["limit", "offset", "order", "include_deleted", "format", "columns", "lang", "q", "sort", "parent", "_group", "_totals", "_pivot"]);
+function routeFilter() {
+  const out = {};
+  for (const [k, v] of routeQuery()) if (!ROUTE_RESERVED.has(k) && v !== "") out[k] = v;
+  return out;
+}
+// fixedFilterBar - qat'iy отбор paneli: "Отбор: Покупатель = Ali [Снять отбор]"; отбор yöq bo'lsa null.
+// fields - obyekt maydonlari (yorliq va havola nomi uçun); qolgan kalitlar (posted, date__from ...) - shu yerda.
+async function fixedFilterBar(fields, filter) {
+  const keys = Object.keys(filter);
+  if (!keys.length) return null;
+  const extra = [{ name: "posted", type: "bool", synonyms: { en: t("doc.col_status") } }, { name: "date", type: "timestamp", synonyms: { en: t("doc.col_date") } },
+    { name: "number", type: "string", synonyms: { en: t("doc.col_number") } }];
+  const all = [...fields, ...extra];
+  const refs = await preloadRefs(fields, [filter]).catch(() => new Map());
+  const texts = [];
+  const parts = keys.map((k) => {
+    const base = k.replace(/__(from|to)$/, "");
+    const f = all.find((x) => x.name === base);
+    let label = f ? lbl(f) : k;
+    if (k.endsWith("__from")) label = t("common.from", { field: label });
+    if (k.endsWith("__to")) label = t("common.to", { field: label });
+    let v = filter[k];
+    if (f && f.type === "bool") v = v === "true";
+    const shown = f ? fmt(f, v, refs, false) : v;
+    texts.push(typeof shown === "string" ? shown : (shown && shown.textContent) || String(filter[k]));
+    return h("span", { class: "ff-item" }, h("span", { class: "muted" }, label + ": "), h("strong", null, shown));
+  });
+  return h("div", { class: "alert info fixed-filter", "data-tab": texts.join(", ") },
+    h("span", null, t("list.fixed_filter")), ...parts,
+    h("a", { class: "btn small", href: location.hash.split("?")[0] }, t("list.fixed_filter_clear")));
+}
+
 async function render() {
   const seq = ++state.renderSeq;
-  const [kind, name, id, extra] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const [kind, name, id, extra] = routeParts();
   const key = kind ? `${kind}/${name}` : "";
-  if (key !== state.pageKey) { state.pages.clear(); state.pageKey = key; }
+  const qi = location.hash.indexOf("?");
+  const pageKey = key + (qi < 0 ? "" : location.hash.slice(qi)); // boşqa отбор - sahifalaş boşidan
+  if (pageKey !== state.pageKey) { state.pages.clear(); state.pageKey = pageKey; }
   pickSubsystem(kind, name);
   buildNav();
   for (const a of document.querySelectorAll("#nav a, #tabs a, #sys-menu a")) a.classList.toggle("active", a.dataset.key === key || (a.dataset.sub !== undefined && a.dataset.sub === state.sub));
@@ -10596,7 +10655,7 @@ function liveDispatch(type, ev) {
   if (type === "approval") {
     // Kelishuv: joriy qadam roliga so'rov, yuboruvchiga natija. Ochiq forma kartasi o'zi yangilanadi.
     window.dispatchEvent(new CustomEvent("irmoq-approval", { detail: ev }));
-    const [kind, name, id] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+    const [kind, name, id] = routeParts();
     if (kind === "approvals") liveScheduleRefresh();
     if (kind === "document" && name === ev.document && id === ev.id) return;
     const docName = metaLbl("documents", ev.document);
@@ -10609,7 +10668,7 @@ function liveDispatch(type, ev) {
   }
   if (type === "job") {
     // 2026-12-07: fon ishi tugadi - ishlov sahifasida bo'lmasa xabar.
-    const [kind, name] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+    const [kind, name] = routeParts();
     if (ev.kind === "export") {
       if (kind === "exports") { liveScheduleRefresh(); return; }
       const rt = metaLbl("reports", ev.object);
@@ -10622,7 +10681,7 @@ function liveDispatch(type, ev) {
     return;
   }
   if (type !== "change" || (ev.client && ev.client === CLIENT_ID)) return;
-  const [kind, name, id] = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const [kind, name, id] = routeParts();
   const routes = LIVE_ROUTES[ev.kind] || [];
   if (kind === "journal" && ev.kind === "document") {
     const j = (state.meta.journals || []).find((x) => x.name === name);
@@ -10638,7 +10697,7 @@ function liveDispatch(type, ev) {
 function liveScheduleRefresh() {
   clearTimeout(live.refreshTimer);
   live.refreshTimer = setTimeout(async () => {
-    const id = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean)[2];
+    const id = routeParts()[2];
     if (id) return; // formada avtomatik yangilanmaydi
     if (document.querySelector(".overlay") || document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) && $main.contains(document.activeElement)) {
       liveScheduleRefresh(); // foydalanuvchi filtr yozyapti yoki oyna ochiq - keyinroq

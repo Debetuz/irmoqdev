@@ -1507,6 +1507,8 @@
   "cfg.help_hint": "Foydalanuvçilar uçun yordam matni (Markdown: # sarlavha, - röyxat, **qalin**, `kod`). Obyekt formasidagi «?» tugmasi bilan oçiladi. ▶ dan keyin kuçga kiradi.",
   "cfg.help_placeholder": "Böş - bu tilda yordam yöq",
   "cfg.help_index_title": "Umumiy qöllanma",
+  "list.fixed_filter": "Filtr:",
+  "list.fixed_filter_clear": "Filtrni olib taşlaş",
   "nav.mailboxes": "Poçta qutilari",
   "mbox.intro": "Işlovlar mail.receive orqali öqiydigan kiruvçi poçta (POP3/IMAP). Konfigurasiyada faqat quti nomi eʼlon qilingan; server, login va parol şu yerda saqlanadi va skriptga tuşmaydi. Xatlar serverdan öçirilmaydi.",
   "mbox.protocol": "Protokol",

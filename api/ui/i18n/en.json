@@ -1507,6 +1507,8 @@
   "cfg.help_hint": "Help text for users (Markdown: # heading, - list, **bold**, `code`). Opens with the \"?\" button in the object form. Takes effect after ▶.",
   "cfg.help_placeholder": "Empty - no help in this language",
   "cfg.help_index_title": "General help (user guide)",
+  "list.fixed_filter": "Filter:",
+  "list.fixed_filter_clear": "Remove filter",
   "nav.mailboxes": "Mailboxes",
   "mbox.intro": "Incoming mail (POP3/IMAP) that processors read with mail.receive. The configuration declares only the mailbox name; server, login and password are stored here and never reach the script. Messages are not deleted from the server.",
   "mbox.protocol": "Protocol",

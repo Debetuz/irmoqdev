@@ -1370,3 +1370,7 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 table.report.tree tr.group-row td { font-weight: 600; background: var(--hover); }
 table.report.tree tfoot td { font-weight: 700; }
 table.report th.th-group { text-align: center; border-bottom: 1px solid var(--border); }
+
+/* Manzildagi qat'iy отбор (2026-12-18): "Отбор: Покупатель = Ali [Снять отбор]" */
+.fixed-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.fixed-filter .btn { margin-left: auto; }
