@@ -327,7 +327,9 @@ func TestIMAP_TLSVerifiesCertificate(t *testing.T) {
 		t.Fatal("ishonchsiz sertifikat rad etilishi kerak")
 	}
 	old := TLSConfig
-	TLSConfig = func(host string) *tls.Config { return &tls.Config{ServerName: host, RootCAs: pool, MinVersion: tls.VersionTLS12} }
+	TLSConfig = func(host string) *tls.Config {
+		return &tls.Config{ServerName: host, RootCAs: pool, MinVersion: tls.VersionTLS12}
+	}
 	defer func() { TLSConfig = old }()
 	got, err := Receive(context.Background(), p, Options{})
 	if err != nil || len(got) != 2 {
