@@ -4467,6 +4467,63 @@ function endpointCard(ep, putPath, usage, withAttempts) {
     slot, formGrid(fields), h("div", { class: "form-actions" }, save));
 }
 
+// "Почтовые ящики" (2026-12-18): app.yaml mailboxes - protokol, server, login, parol (qaytarilmaydi); skriptda
+// mail.receive(nom, ...). "Проверить" - kiriş va qutidagi xatlar soni (xatlar öqilmaydi).
+function mailboxCard(mb) {
+  const proto = h("select", null, ...["imap", "pop3"].map((v) => h("option", { value: v, selected: (mb.protocol || "imap") === v }, v.toUpperCase())));
+  const sec = h("select", null, ...[["tls", "TLS"], ["starttls", "STARTTLS"], ["none", t("mbox.sec_none")]]
+    .map(([v, l]) => h("option", { value: v, selected: (mb.security || "tls") === v }, l)));
+  const host = h("input", { type: "text", value: mb.host || "", placeholder: "imap.example.uz" });
+  const port = h("input", { type: "number", min: "0", max: "65535", value: mb.port || "", placeholder: "993" });
+  const user = h("input", { type: "text", value: mb.user || "", autocomplete: "off", placeholder: "orders@example.uz" });
+  const pass = h("input", { type: "password", autocomplete: "new-password", placeholder: mb.password_set ? t("mbox.password_saved") : "" });
+  const folder = h("input", { type: "text", value: mb.folder || "", placeholder: "INBOX" });
+  const timeout = h("input", { type: "number", min: "0", max: "300", value: mb.timeout_sec || "", placeholder: "30" });
+  const syncProto = () => { folder.disabled = proto.value === "pop3"; port.placeholder = proto.value === "pop3" ? (sec.value === "tls" ? "995" : "110") : (sec.value === "tls" ? "993" : "143"); };
+  proto.addEventListener("change", syncProto);
+  sec.addEventListener("change", syncProto);
+  syncProto();
+  const slot = h("div");
+  const body = () => ({ protocol: proto.value, security: sec.value, host: host.value.trim(), port: Number(port.value || 0), user: user.value.trim(),
+    password: pass.value === "" ? null : pass.value, folder: proto.value === "pop3" ? "" : folder.value.trim(), timeout_sec: Number(timeout.value || 0) });
+  const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  const check = h("button", { type: "button", class: "btn" }, t("mbox.check"));
+  save.addEventListener("click", () => act(slot, [save, check], async () => {
+    await api("PUT", `/api/v1/mailboxes/${enc(mb.name)}`, body());
+    toast(t("common.saved"));
+    render();
+  }));
+  check.addEventListener("click", () => act(slot, [save, check], async () => {
+    await api("PUT", `/api/v1/mailboxes/${enc(mb.name)}`, body());
+    const res = await api("POST", `/api/v1/mailboxes/${enc(mb.name)}/check`);
+    pass.value = "";
+    pass.placeholder = t("mbox.password_saved");
+    slot.replaceChildren(h("div", { class: "alert ok" }, t("mbox.check_ok", { n: res.count })));
+  }));
+  return h("section", { class: "card" },
+    h("div", { class: "card-head" }, h("h2", null, lbl(mb)), h("span", { class: "muted small" }, h("code", null, `mail.receive("${mb.name}")`))),
+    slot,
+    formGrid([
+      [t("mbox.protocol"), proto],
+      [t("mbox.security"), sec],
+      [t("mbox.host"), host],
+      [t("mbox.port"), port],
+      [t("mbox.user"), user],
+      [t("mbox.password"), h("div", null, pass, h("p", { class: "muted small" }, t("mbox.env_hint"), " ", h("code", null, "${env:MAIL_PASSWORD}")))],
+      [t("mbox.folder"), folder],
+      [t("outbox.timeout"), timeout],
+    ]),
+    h("div", { class: "form-actions" }, save, check));
+}
+
+async function mailboxesView() {
+  const st = await api("GET", "/api/v1/mailboxes");
+  return h("div", null,
+    pageHead(t("nav.mailboxes"), t("const.kicker")),
+    h("div", { class: "alert info" }, t("mbox.intro")),
+    ...(st.mailboxes || []).map(mailboxCard));
+}
+
 // "Внешние сервисы" (2026-12-08): app.yaml http_endpoints - manzil va kalit; skriptda http.call(nom, ...).
 async function httpEndpointsView() {
   const st = await api("GET", "/api/v1/http-endpoints");
@@ -8946,7 +9003,7 @@ const SETTINGS_SUB = "__settings";
 const isAuthorSettings = (s) => String(s.name || "").toLowerCase() === "settings";
 // Shu bo'limga tegishli tizim sahifalari (chap menyuda "Настройки" belgilanadi).
 const SETTINGS_ROUTES = new Set(["settings", "allcatalogs", "features", "query", "constants", "stages", "approvals", "users", "lockdate", "ai", "onec",
-  "outbox", "telegram", "datasets", "bi", "http-endpoints", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
+  "outbox", "telegram", "datasets", "bi", "http-endpoints", "mailboxes", "exchange", "repost", "backups", "exports", "update", "help", "trash", "jobs", "account"]);
 
 const sysLink = (path, key) => h("a", { href: "#/" + path, "data-key": `${path}/undefined` }, t(key));
 
@@ -8993,6 +9050,7 @@ function settingsColumns() {
     me.admin && (m.telegram_bots || []).length ? sysLink("telegram", "nav.telegram") : null,
     me.admin && (m.outbox_endpoints || []).length ? sysLink("outbox", "nav.outbox") : null,
     me.admin && (m.http_endpoints || []).length ? sysLink("http-endpoints", "nav.http_endpoints") : null,
+    me.admin && (m.mailboxes || []).length ? sysLink("mailboxes", "nav.mailboxes") : null,
     me.admin ? sysLink("ai", "nav.ai") : null,
   ]);
   col("analytics", t("settings.col_analytics"), [
@@ -10190,6 +10248,7 @@ async function render() {
       case "onec": view = await onecView(); break;
       case "outbox": view = await outboxView(); break;
       case "http-endpoints": view = await httpEndpointsView(); break;
+      case "mailboxes": view = await mailboxesView(); break;
       case "telegram": view = await telegramView(); break;
       case "datasets": view = await datasetsView(); break;
       case "formpreview": view = await formPreviewView(name, id); break;

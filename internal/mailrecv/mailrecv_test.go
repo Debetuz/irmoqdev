@@ -70,7 +70,7 @@ func TestParse(t *testing.T) {
 	if len(m.To) != 2 || m.To[1] != "bob@shop.uz" || m.MessageID != "m1@example.com" || !m.HasDate {
 		t.Fatalf("to/id/date: %+v", m)
 	}
-	if !strings.HasPrefix(m.Text, "Привет") {
+	if m.Text != "Привет\n.leading dot" {
 		t.Fatalf("koi8-r matn: %q", m.Text)
 	}
 	m, err = Parse([]byte(mailMultipart))

@@ -135,6 +135,7 @@ func Parse(raw []byte) (Message, error) {
 		return out, fmt.Errorf("xat tanasi o'qilmadi: %w", err)
 	}
 	walk(&out, h.Get("Content-Type"), h.Get("Content-Transfer-Encoding"), h.Get("Content-Disposition"), body, 0)
+	out.Text, out.HTML = textLines(out.Text), textLines(out.HTML) // CRLF -> LF, oxiridagi bo'sh qatorlarsiz
 	return out, nil
 }
 
@@ -194,4 +195,8 @@ func walk(out *Message, contentType, transfer, disposition string, body []byte, 
 			out.HTML = decodeCharset(decodeTransfer(body, transfer), params["charset"])
 		}
 	}
+}
+
+func textLines(s string) string {
+	return strings.TrimRight(strings.ReplaceAll(s, "\r\n", "\n"), "\r\n")
 }
