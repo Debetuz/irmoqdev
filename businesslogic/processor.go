@@ -51,6 +51,7 @@ type ProcessorContext struct {
 	OneC      OneCReader             // 2026-12-06: `onec.<ulanish>.list/get`; nil - aniq xato
 	Endpoints HTTPEndpointCaller     // 2026-12-08: `http.call(nom, ...)` - app.yaml http_endpoints; nil - aniq xato
 	AI        AIRunner               // 2026-12-08: `ai.ask` / `ai.extract`; nil - aniq xato (SI sozlanmagan)
+	Mail      MailReader             // 2026-12-18: `mail.receive(quti, ...)` - app.yaml mailboxes; nil - aniq xato
 	Telegram  TelegramLinker         // 2026-12-08: `telegram.link_code`; nil - kontekstda yo'q
 	Bot       *BotMessage            // 2026-12-08: bot ishlovchisi sifatida ishga tushganda - `message` va `reply`
 	Print     PrintRenderer          // 0.30: `print.pdf(...)`; nil - aniq xato
@@ -225,6 +226,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},
+		{"mail", newMailGlobal(ctx.Mail)},
 		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram, &result.Broadcasts, ctx.Bot)},
 		{"print", newPrintGlobal(ctx.Print)},
 		{"dataset", newDatasetGlobal(&result.Datasets)},
