@@ -188,7 +188,7 @@ func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef,
 		return nil, err
 	}
 	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx),
-		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), AI: s.scriptAI(ctx), Print: s.scriptPrint(ctx), Preview: true})
+		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx), Print: s.scriptPrint(ctx), Preview: true})
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +270,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	if err != nil {
 		return nil, err
 	}
-	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), AI: s.scriptAI(ctx)}
+	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx)}
 	if sel, ok := ctx.Value(selectedKey{}).(map[string]bool); ok {
 		pc.Selected = sel
 	}

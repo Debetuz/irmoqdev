@@ -270,7 +270,7 @@ func (a *aiSession) runProcessorTool(ctx context.Context, p *metadata.ProcessorD
 	}
 	preview := len(p.Result) > 0
 	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx),
-		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), AI: s.scriptAI(ctx), Preview: preview})
+		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx), Preview: preview})
 	if err != nil {
 		return "", err
 	}
