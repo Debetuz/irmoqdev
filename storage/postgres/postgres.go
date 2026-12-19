@@ -569,6 +569,16 @@ type querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
+// dimEq - ölçov ustuni bilan qiymat tengligi. nil (ixtiyoriy ölçov böş, bazada NULL) - "IS NULL": `col = NULL`
+// hech qaçon rost bölmaydi (2026-12-19: qoldiq nol öqilardi, Unpost şarti keyingi harakatni körmasdi).
+func dimEq(col string, v any, args *[]any) string {
+	if v == nil {
+		return col + " IS NULL"
+	}
+	*args = append(*args, v)
+	return fmt.Sprintf("%s = $%d", col, len(*args))
+}
+
 func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.BalanceQuery) (map[string]storage.Balance, error) {
 	if len(bq.Keys) == 0 {
 		return map[string]storage.Balance{}, nil
@@ -590,15 +600,34 @@ func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.B
 		dimCols[i] = pgColumnName(n)
 	}
 
+	// Ixtiyoriy ölçov böş bölsa bazada NULL (2026-12-19): `(a, b) IN (...)` va `=` NULL bilan hech qaçon mos kelmaydi -
+	// qoldiq nol öqilardi. Bunday kalit bor bölsa şart "(a = $1 AND b IS NULL) OR ..." körinişida quriladi; yöq bölsa
+	// avvalgi (indeksga qulay) kortej körinişi qoladi.
+	hasNil := false
+	for _, k := range bq.Keys {
+		for _, dn := range dimNames {
+			if k.Dims[dn] == nil {
+				hasNil = true
+			}
+		}
+	}
 	var args []any
 	tuples := make([]string, len(bq.Keys))
 	for ki, k := range bq.Keys {
 		ph := make([]string, len(dimNames))
 		for di, dn := range dimNames {
+			if hasNil {
+				ph[di] = dimEq(dimCols[di], k.Dims[dn], &args)
+				continue
+			}
 			args = append(args, k.Dims[dn])
 			ph[di] = fmt.Sprintf("$%d", len(args))
 		}
-		tuples[ki] = "(" + strings.Join(ph, ", ") + ")"
+		if hasNil {
+			tuples[ki] = "(" + strings.Join(ph, " AND ") + ")"
+		} else {
+			tuples[ki] = "(" + strings.Join(ph, ", ") + ")"
+		}
 	}
 
 	resCols := make([]string, len(bq.Resources))
@@ -607,6 +636,9 @@ func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.B
 	}
 
 	cond := fmt.Sprintf("(%s) IN (%s)", strings.Join(dimCols, ", "), strings.Join(tuples, ", "))
+	if hasNil {
+		cond = "(" + strings.Join(tuples, " OR ") + ")"
+	}
 	plan := planBalance(tt, table, dimCols, resCols, cond, args, bq.AsOf)
 
 	rows, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, false, ""), plan.args, dimNames, bq.Resources)
@@ -783,8 +815,7 @@ func listBalances(ctx context.Context, q querier, totals map[string]*pgTotals, l
 		if !isDim[n] {
 			return nil, fmt.Errorf("postgres: ListBalances: filtr %q registr o'lchovi emas", n)
 		}
-		args = append(args, lq.Filter[n])
-		conds = append(conds, fmt.Sprintf("%s = $%d", pgColumnName(n), len(args)))
+		conds = append(conds, dimEq(pgColumnName(n), lq.Filter[n], &args))
 	}
 	table := RegisterTable(lq.Register)
 	plan := planBalance(totalsForList(totals[table], lq.AsOf, lq.Limit), table, dimCols, resCols, strings.Join(conds, " AND "), args, lq.AsOf)
@@ -1026,8 +1057,7 @@ func (t *pgTx) HasLaterMovement(ctx context.Context, checks []storage.LaterMovem
 		var conds []string
 		var args []any
 		for _, n := range dimNames {
-			args = append(args, c.Key.Dims[n])
-			conds = append(conds, fmt.Sprintf("%s = $%d", pgColumnName(n), len(args)))
+			conds = append(conds, dimEq(pgColumnName(n), c.Key.Dims[n], &args))
 		}
 		args = append(args, c.ExcludeRecorderID)
 		conds = append(conds, fmt.Sprintf("%s <> $%d", colRecorderID, len(args)))

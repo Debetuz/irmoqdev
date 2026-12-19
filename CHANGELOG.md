@@ -21,6 +21,11 @@ Tuzatişlar (2026-12-19 tekşiruvi natijalari):
 - Migratsiya: mijoz qatlami yuklanmagan (dastur asos konfiguratsiya bilan oçilgan) holatda `-allow-destructive`
   qatlam qöşgan barça ustunlarni maʼlumoti bilan öçirardi. Endi bu holatda buzuvçi migratsiya bajarilmaydi
   (ogohlantiriş jurnalga yoziladi); avval qatlam tuzatiladi.
+- Ötkaziş: ixtiyoriy (`optional: true`) registr ölçovi böş qolganda (bazada NULL) şu kalit qoldig'i NOL öqilardi -
+  `balances.<Registr>.get/list` va qulfdan keyingi qayta tekşiruv NULL ni `=` bilan soliştirardi. Natija: qoldiq
+  nazorati xato rad etardi ("qarz yetmaydi: 0"), bekor qiliş şarti esa keyingi harakatni körmay hujjatni bekor qilib
+  yuborardi. Endi kalit soliştiruvi NULL uçun `IS NULL` (ikkala baza: qoldiq, röyxat filtri, keyingi harakat
+  tekşiruvi). Jamlanma (`totals`) yoqilgan registrda böş ixtiyoriy ölçov hamon aniq xato beradi.
 
 ## 0.47.0 (2026-12-18)
 

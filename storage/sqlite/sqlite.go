@@ -245,6 +245,17 @@ func lookupColumn(cols map[string]column, table, name string) (column, error) {
 }
 
 // toDBValue — Go qiymatini ustun turiga mos SQLite qiymatiga aylantiradi.
+// dimEq - ölçov ustuni bilan (toDBValue'dan ötgan) qiymat tengligi. nil (ixtiyoriy ölçov böş, bazada NULL) -
+// "IS NULL": `col = NULL` hech qaçon rost bölmaydi (2026-12-19: qoldiq nol öqilardi, Unpost şarti keyingi harakatni
+// körmasdi).
+func dimEq(col string, v any, args *[]any) string {
+	if v == nil {
+		return col + " IS NULL"
+	}
+	*args = append(*args, v)
+	return col + " = ?"
+}
+
 func toDBValue(c column, v any) (any, error) {
 	if v == nil {
 		return nil, nil
@@ -952,20 +963,41 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 		resCols[i], resKinds[i] = sqliteColumnName(r), col
 	}
 
+	// Ixtiyoriy ölçov böş bölsa bazada NULL (2026-12-19): `IN` va `=` NULL bilan hech qaçon mos kelmaydi - qoldiq nol
+	// öqilardi. Bunday kalit bor bölsa şart "(a = ? AND b IS NULL) OR ..." körinişida quriladi.
+	hasNil := false
+	for _, k := range bq.Keys {
+		for _, dn := range dimNames {
+			if k.Dims[dn] == nil {
+				hasNil = true
+			}
+		}
+	}
 	var condArgs []any
 	tuples := make([]string, len(bq.Keys))
 	for ki, k := range bq.Keys {
+		var parts []string
 		for di, dn := range dimNames {
 			v, err := toDBValue(dimKinds[di], k.Dims[dn])
 			if err != nil {
 				return nil, fmt.Errorf("sqlite: BatchGetBalances: %s.%s: %w", table, dimCols[di], err)
 			}
+			if hasNil {
+				parts = append(parts, dimEq(dimCols[di], v, &condArgs))
+				continue
+			}
 			condArgs = append(condArgs, v)
 		}
-		tuples[ki] = "(" + strings.TrimSuffix(strings.Repeat("?, ", len(dimNames)), ", ") + ")"
+		if hasNil {
+			tuples[ki] = "(" + strings.Join(parts, " AND ") + ")"
+		} else {
+			tuples[ki] = "(" + strings.TrimSuffix(strings.Repeat("?, ", len(dimNames)), ", ") + ")"
+		}
 	}
 	var cond string
-	if len(dimCols) == 1 {
+	if hasNil {
+		cond = "(" + strings.Join(tuples, " OR ") + ")"
+	} else if len(dimCols) == 1 {
 		cond = fmt.Sprintf("%s IN (%s)", dimCols[0], strings.TrimSuffix(strings.Repeat("?, ", len(bq.Keys)), ", "))
 	} else {
 		cond = fmt.Sprintf("(%s) IN (VALUES %s)", strings.Join(dimCols, ", "), strings.Join(tuples, ", "))
@@ -1176,8 +1208,7 @@ func (e *Engine) listBalances(ctx context.Context, conn execQuerier, lq storage.
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: ListBalances: %s.%s: %w", table, n, err)
 		}
-		condArgs = append(condArgs, v)
-		conds = append(conds, sqliteColumnName(n)+" = ?")
+		conds = append(conds, dimEq(sqliteColumnName(n), v, &condArgs))
 	}
 	plan, err := planBalance(totalsForList(e.totals[table], lq.AsOf, lq.Limit), table, dimCols, resCols, resKinds, strings.Join(conds, " AND "), condArgs, lq.AsOf)
 	if err != nil {
@@ -1314,8 +1345,7 @@ func (t *sqliteTx) HasLaterMovement(ctx context.Context, checks []storage.LaterM
 			if err != nil {
 				return nil, fmt.Errorf("sqlite: HasLaterMovement: %s.%s: %w", table, n, err)
 			}
-			conds = append(conds, sqliteColumnName(n)+" = ?")
-			args = append(args, v)
+			conds = append(conds, dimEq(sqliteColumnName(n), v, &args))
 		}
 		conds = append(conds, colRecorderID+" <> ?", colPeriod+" > ?")
 		args = append(args, c.ExcludeRecorderID, formatTime(c.AfterPeriod))
