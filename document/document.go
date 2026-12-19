@@ -673,7 +673,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 		// 4.1-qadam: `non_negative` (2026-12-19) - kirimni bekor qilish qoldiqni manfiyga tushirmasin (1C UT "Контроль
 		// остатков"). Sanadan mustaqil - orqa sanali sotuv ham ushlanadi.
-		if nn := r.NonNegativeResources(); len(nn) > 0 {
+		if nn := r.NonNegativeResources(); len(nn) > 0 && !skipBalanceCheck(ctx) {
 			rows := logRows[postgres.RegisterTable(r.Name)]
 			recs := make([]storage.Record, len(rows))
 			for i, f := range rows {
@@ -1179,4 +1179,19 @@ func markSequenceFrom(ctx context.Context, store storage.Engine, from time.Time)
 		}
 	}
 	_ = ss.SetSetting(ctx, storage.SettingSequenceFrom, from.UTC().Format(time.RFC3339Nano))
+}
+
+type skipBalanceKey struct{}
+
+// WithoutBalanceCheck - bekor qilishda `non_negative` tekshiruvi o'tkazib yuboriladi. FAQAT hujjatlarni qayta
+// o'tkazish (ketma-ketlikni tiklash, api/repost.go) uchun: u navbatdagi hamma hujjatni oxiridan bekor qilib, keyin
+// boshidan qayta o'tkazadi - bekor qilish bosqichida qoldiq vaqtincha manfiyga tushadi, haqiqatan yetmagan tovar
+// esa qayta o'tkazishda ushlanadi (u yerda tekshiruv ishlaydi). Boshqa joyda ishlatmang (2026-12-19).
+func WithoutBalanceCheck(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipBalanceKey{}, true)
+}
+
+func skipBalanceCheck(ctx context.Context) bool {
+	v, _ := ctx.Value(skipBalanceKey{}).(bool)
+	return v
 }
