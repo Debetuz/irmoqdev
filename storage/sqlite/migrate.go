@@ -400,6 +400,24 @@ func sectionCreateStmt(d *metadata.DocumentDef, secName string) (string, error) 
 // migrateTableFields — postgres/migrate.go'dagi bilan BIR XIL algoritm.
 func migrateTableFields(ctx context.Context, tx *sql.Tx, table string, fields []metadata.FieldDef, fieldMap map[string]string) ([]MigrateChange, error) {
 	var changes []MigrateChange
+	// Sxemadan olib taşlangan maydonlarning `id:` yozuvlari xaritadan öçiriladi (tekşiruv M8, 2026-12-20): aks holda
+	// şu id keyin boşqa maydonga berilsa, eski ustun (maʼlumoti bilan) unga qayta nomlanib yopişardi. Bir qadamda
+	// olib taşlab şu id ni boşqa nomga berish esa avvalgidek qayta nomlaş.
+	present := map[string]bool{}
+	for _, f := range fields {
+		if f.ID != "" {
+			present[f.ID] = true
+		}
+	}
+	for id := range fieldMap {
+		if present[id] {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+schemaFieldsTable+` WHERE table_name = ? AND field_id = ?`, table, id); err != nil {
+			return nil, fmt.Errorf("migrate %s: schema map: %w", table, translateError(err))
+		}
+		delete(fieldMap, id)
+	}
 	for _, f := range fields {
 		desired := sqliteColumnName(f.Name)
 		if f.ID == "" {

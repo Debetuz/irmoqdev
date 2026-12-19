@@ -26,6 +26,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hisoblaş tuzatişlari. Avval ular keyingi qayta yoziş/qayta hisoblaşgaça qolib, qoldiq va yig'indilarni buzardi.
 - **Migratsiya: keyin qöşilgan bool rekvizit eski yozuvlarda `false`** (avval NULL): ular `?maydon=false` filtridan
   tuşib qolardi - masalan maʼlumotnomaga `hierarchical: true` qöşilgaç `is_group=false` röyxati böş çiqardi.
+- **Migratsiya: olib taşlangan maydonning `id:` i qayta işlatilsa** yangi maydon böş boşlanadi - avval eski ustun
+  maʼlumoti bilan unga qayta nomlanib yopişardi (xaritadagi eskirgan yozuv endi öçiriladi).
 
 ## 0.53.0 (2026-12-20)
 
