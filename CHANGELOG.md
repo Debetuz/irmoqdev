@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.52.0 (2026-12-20)
 
 - **Maʼlumotnoma va hujjat maydonida decimal aniqligi özgarsa, qiymat endi jim yaxlitlanmaydi** (tekşiruv H8): avval
   `price decimal(18,2)` -> `(18,4)` qilinsa ustun eski turda qolar va yangi "1.2345" jim "1.23" bölib saqlanardi.

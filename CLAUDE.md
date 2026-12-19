@@ -5195,7 +5195,7 @@ Boşqa CHECK matni ATAYLAB soliştirilmaydi (platforma versiyasi bilan özgariş
 Bajarilmagan P9 maʼlumot migratsiyasi bölsa (`pendingAppMigrations`) yangi ölçov va `totals_` kaliti özgarişi ruxsat.
 Moslik tekşiruvi endi `upgradeStorageFormat` dan OLDIN (`stored != reg.Version` bölsa): yangi format qadami registr
 jadvallarini özgartirsa, tekşiruv eski formatni ham tanişi kerak. Testlar: `standalone/strict_tables_test.go`.
-Hali oçiq (tekşiruv hisobotidan): H8 (maʼlumotnoma/hujjat decimal aniqligi özgarsa jim yaxlitlanadi), almaşuv qabuli atomik emas.
+Hali oçiq (tekşiruv hisobotidan): almaşuv qabuli atomik emas.
 
 ## H4, H6 va formatni avtomatik tiklaş (2026-12-20, IRMOQ 0.51.0)
 
@@ -5207,3 +5207,7 @@ Hali oçiq (tekşiruv hisobotidan): H8 (maʼlumotnoma/hujjat decimal aniqligi ö
   xato. `StmtOnlyAdds` enum röyxatini soliştirmaydi, standalone `tableShapeDiff` ham.
 - Formatni tiklaş: `checkSchemaVersion` named `err` + `formatRollbackError`; şu oçişda format yangilanib moslaştiriş xato
   bersa, `Run` ulanişni yopib `sqlite.Restore` bilan `.before-format-*` zaxirasini tiklaydi.
+- H8 (0.52.0): `sqlite/migrate_decimals.go` (faqat `catalog_`/`document_` jadvallar; pragma turi vs DDL; jadval
+  `rebuildFromCurrent` bilan qayta quriladi, köçiriş `irm_dec_fmt(ustun, yangi_şkala)` - `exprs` parametri), `postgres/
+  migrate_decimals.go` (`ALTER COLUMN TYPE NUMERIC(p,s)`). Kamaytirişda qiymatlar oldindan tekşiriladi (yaxlitlaş va butun
+  qism taşişi) - aniq xato. Registr aniqligi özgarişi hamon standalone/"▶" da rad etiladi (H3).
