@@ -70,12 +70,15 @@ func runMaterialize(t *testing.T, ts *httptest.Server) {
 		t.Errorf("qayta yozishdan keyin %d qator (2 kutilgan)", len(rows))
 	}
 
-	// Manba hujjat Unpost -> qayta yozishda uning tarjimasi ham yo'qoladi.
+	// Manba hujjat Unpost -> uning tarjimasi şu bekor qiliş bilan birga öçadi (tekşiruv №12, 2026-12-20).
 	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Expense/"+second+"/unpost", nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("unpost: %d %v", resp.StatusCode, b)
 	}
+	if rows, _ = count(); len(rows) != 1 {
+		t.Errorf("unpost'dan keyin (qayta yozişsiz) %d qator (1 kutilgan)", len(rows))
+	}
 	resp, res = doJSON(t, http.MethodPost, url, body)
-	if resp.StatusCode != http.StatusOK || res["written"] != float64(1) || res["replaced"] != float64(2) {
+	if resp.StatusCode != http.StatusOK || res["written"] != float64(1) || res["replaced"] != float64(1) {
 		t.Fatalf("unpost'dan keyin: %d %v", resp.StatusCode, res)
 	}
 	if rows, _ = count(); len(rows) != 1 {

@@ -21,6 +21,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   manba va avval yozilgan qatorlar qulfdan keyin öqiladi - avval ikki parallel so'rov natijani ikki marta yozardi
   (PostgreSQL'da jamlanmadan ham ikki marta ayirilişi mumkin edi). Nishon hisoblari ötkaziş bilan bir xil kalit bilan
   qulflanadi; taqiqlaş sanasi yopgan davrga yozilmaydi (409 `period_locked`).
+- **Hujjat bekor qilinganda undan hosil bölgan qatorlar ham öçiriladi** (şu tranzaksiyada, ötkazişdan çiqariş iziga
+  ham yoziladi): mapping natijasi (nishon leder'dagi `mapping:<nom>` qatorlari) va hisob-kitob registridagi qayta
+  hisoblaş tuzatişlari. Avval ular keyingi qayta yoziş/qayta hisoblaşgaça qolib, qoldiq va yig'indilarni buzardi.
 
 ## 0.53.0 (2026-12-20)
 

@@ -24,15 +24,14 @@ import (
 // bo'lmasa, TUZATISH yozuvi qo'shiladi (qo'shimcha qator, `source_id` = asl yozuv, `recorder_type` = "recalc",
 // `registration_period` = so'ralgan vaqt; manfiy ham bo'lishi mumkin). Takroriy chaqiruv — farq yo'q bo'lsa hech narsa yozmaydi
 // (idempotent). Siqib chiqaruvchi hujjat Unpost/Post qilinsa — keyingi recalculate farqni qaytadan tuzatadi. Asl yozuvi
-// o'chirilgan (Unpost) tuzatishlar (yetim) olib tashlanadi. Faqat tuzatish yozuvlari tegiladi; asl yozuvlar o'zgarmaydi. Faqat admin.
+// o'chirilgan (Unpost) tuzatishlar (yetim) olib tashlanadi - 2026-12-20 dan Unpost ularni özi öçiradi, bu faqat eski bazalar uçun. Faqat tuzatish yozuvlari tegiladi; asl yozuvlar o'zgarmaydi. Faqat admin.
 // Tuzatishlar /effective ro'yxatida va /base yig'indisida ko'rinadi (yig'indi = haqiqiy summa).
 
-const calcRecalcRecorder = "recalc"
-
-var calcRecalcNS = uuid.MustParse("6f1b6a54-2d5f-4a8e-9a8f-3c1c0e6b7a11")
+// Tuzatiş qatorining recorder kaliti metadata'da: hujjat bekor qilinganda (document.Unpost) ham şu kalit bilan öçiriladi.
+const calcRecalcRecorder = metadata.CalcRecalcRecorderType
 
 func recalcRecorderID(register, sourceID string) string {
-	return uuid.NewSHA1(calcRecalcNS, []byte(register+"/"+sourceID)).String()
+	return metadata.RecalcRecorderID(register, sourceID)
 }
 
 func roundResource(f metadata.FieldDef, d decimal.Decimal) decimal.Decimal {

@@ -686,7 +686,7 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := document.Unpost(r.Context(), s.Store, doc, id); err != nil {
+	if err := document.Unpost(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id); err != nil {
 		writeError(w, err)
 		return
 	}

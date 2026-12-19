@@ -87,15 +87,16 @@ func runCalcRecalculate(t *testing.T, ts *httptest.Server) {
 		t.Errorf("yig'indi: %s (5000000.00 kutilgan)", got)
 	}
 
-	// Oklad hujjati bekor qilindi -> yetim tuzatishlar olib tashlanadi.
+	// Oklad hujjati bekor qilindi -> uning tuzatişlari şu bekor qiliş bilan birga öçadi (tekşiruv №12, 2026-12-20;
+	// avval keyingi qayta hisoblaşgaça "yetim" bölib qolib, yig'indini buzardi).
 	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Accrual/"+salary+"/unpost", nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("unpost: %d %v", resp.StatusCode, b)
 	}
-	if res = recalc(); res["orphans_removed"] != float64(2) || res["created"] != float64(0) {
-		t.Errorf("yetimlar: %v", res)
-	}
 	if _, rows = doJSONArray(t, http.MethodGet, base, nil); len(rows) != 0 {
 		t.Errorf("hamma yozuv ketishi kerak: %d", len(rows))
+	}
+	if res = recalc(); res["orphans_removed"] != float64(0) || res["created"] != float64(0) {
+		t.Errorf("yetimlar: %v", res)
 	}
 	// Noto'g'ri sana / noma'lum registr.
 	if resp, _ := doJSON(t, http.MethodPost, base+"/recalculate", map[string]any{"from": "kecha"}); resp.StatusCode != http.StatusBadRequest {

@@ -567,6 +567,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 
 	// Ma'lumot va hisob-kitob registrlari yozuvlari ham izga (B60); ular shu hujjatnikidir, boshqa hujjat ularga
 	// tegmaydi (hujjat versiyasi 5-qadamda tekshiriladi), shuning uchun tranzaksiyadan oldin o'qish xavfsiz.
+	sideIDs := map[string][]string{} // jadval -> shu hujjat yozuvlari id'lari (qayta hisoblaş tuzatişlarini topiş uçun)
 	for _, tbl := range unpostSideTables(doc) {
 		recs, err := store.Find(ctx, storage.Query{Table: tbl, Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
 		if err != nil {
@@ -574,6 +575,32 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 		for _, r := range recs {
 			logRows[tbl] = append(logRows[tbl], r.Fields)
+			if mid := movementID(r); mid != "" {
+				sideIDs[tbl] = append(sideIDs[tbl], mid)
+			}
+		}
+	}
+
+	// 1.7-qadam: hujjatdan hosil bölgan qatorlar (2026-12-20, tekşiruv №12) - şu bekor qiliş bilan birga öçiriladi,
+	// aks holda ular keyingi qayta yozişgaça (yoki hamişa) yig'indilarni buzib turardi.
+	derived, err := derivedRows(ctx, store, doc, id, sideIDs, logRows)
+	if err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	for _, d := range derived {
+		for _, lk := range d.locks {
+			hash := lk.Register + "|" + lk.Key.Hash()
+			if _, ok := ledgerLockByHash[hash]; !ok {
+				ledgerLockByHash[hash] = lk
+			}
+		}
+		if reopen {
+			continue
+		}
+		for _, p := range d.periods {
+			if err := storage.CheckPeriodLock(ctx, store, p); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+			}
 		}
 	}
 
@@ -731,6 +758,17 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
 		}); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): hisob-kitob registri %q yozuvlarini o'chirishda xato: %w", doc.Name, id, cr.Name, err)
+		}
+	}
+
+	// 4.8-qadam (tekşiruv №12): hosil bölgan qatorlar - recorder böyiça (Append-Only istisnosi, jamlanma ham yuritiladi).
+	for _, d := range derived {
+		for _, rid := range d.recorders {
+			if _, err := tx.DeleteWhere(ctx, d.table, []storage.Condition{
+				{Column: "recorder_id", Op: storage.OpEq, Value: rid}, {Column: "recorder_type", Op: storage.OpEq, Value: d.recorderType},
+			}); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %s hosil qatorlarini öçirişda xato: %w", doc.Name, id, d.table, err)
+			}
 		}
 	}
 
@@ -1255,4 +1293,93 @@ func documentDate(rec storage.Record) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// derivedSet - hujjatdan hosil bölgan, bekor qilişda öçiriladigan qatorlar to'plami (bitta jadval va recorder_type).
+type derivedSet struct {
+	table        string
+	recorderType string
+	recorders    []string
+	locks        []storage.LockKey // nishon leder hisoblari (ötkaziş bilan bir xil kalit)
+	periods      []time.Time
+}
+
+// schemaKey - WithSchema konteksti.
+type schemaKey struct{}
+
+// WithSchema - Unpost'ga sxemani beradi: hujjat provodkalaridan mapping orqali hosil bölgan nishon leder qatorlarini
+// topiş uçun kerak (hujjat taʼrifining özi ularni bilmaydi). Berilmasa bu qatorlar öçirilmaydi (avvalgi xatti-harakat).
+func WithSchema(ctx context.Context, reg *metadata.SchemaRegistry) context.Context {
+	return context.WithValue(ctx, schemaKey{}, reg)
+}
+
+// derivedRows - (1) qayta hisoblaş tuzatişlari: hujjatning hisob-kitob yozuvlariga bog'langanlari (recorder_id - asl
+// yozuvdan deterministik); (2) mapping natijasi: shu hujjat recorder_id'li, "mapping:<Nom>" turidagi nishon leder
+// qatorlari. Ikkalasi ham izga (logRows) yoziladi.
+func derivedRows(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, sideIDs map[string][]string, logRows map[string][]map[string]any) ([]derivedSet, error) {
+	var out []derivedSet
+	for _, cr := range doc.PostCalcRegisterDefs() {
+		tbl := postgres.CalcRegisterTable(cr.Name)
+		var rids []string
+		for _, src := range sideIDs[tbl] {
+			rids = append(rids, metadata.RecalcRecorderID(cr.Name, src))
+		}
+		if len(rids) == 0 {
+			continue
+		}
+		recs, err := store.Find(ctx, storage.Query{Table: tbl, Where: []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpIn, Value: rids}, {Column: "recorder_type", Op: storage.OpEq, Value: metadata.CalcRecalcRecorderType},
+		}})
+		if err != nil {
+			return nil, fmt.Errorf("%s tuzatişlarini öqişda xato: %w", tbl, err)
+		}
+		if len(recs) == 0 {
+			continue
+		}
+		set := derivedSet{table: tbl, recorderType: metadata.CalcRecalcRecorderType}
+		seen := map[string]bool{}
+		for _, r := range recs {
+			logRows[tbl] = append(logRows[tbl], r.Fields)
+			rid := fmt.Sprint(r.Fields["recorder_id"])
+			if !seen[rid] {
+				seen[rid] = true
+				set.recorders = append(set.recorders, rid)
+			}
+		}
+		out = append(out, set)
+	}
+
+	reg, _ := ctx.Value(schemaKey{}).(*metadata.SchemaRegistry)
+	own := map[string]bool{}
+	for _, ar := range doc.PostLedgerDefs() {
+		own[ar.Name] = true
+	}
+	for _, dl := range reg.DerivedLedgers(doc) {
+		if own[dl.Ledger.Name] {
+			continue // hujjatning özi yozadigan leder: 4.5-qadam recorder_id böyiça hammasini öçiradi
+		}
+		tbl := postgres.LedgerTable(dl.Ledger.Name)
+		recs, err := store.Find(ctx, storage.Query{Table: tbl, Where: []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpEq, Value: id}, {Column: "recorder_type", Op: storage.OpEq, Value: dl.RecorderType},
+		}})
+		if err != nil {
+			return nil, fmt.Errorf("%s öqişda xato: %w", tbl, err)
+		}
+		if len(recs) == 0 {
+			continue
+		}
+		set := derivedSet{table: tbl, recorderType: dl.RecorderType, recorders: []string{id}}
+		for _, r := range recs {
+			logRows[tbl] = append(logRows[tbl], r.Fields)
+			if p, ok := r.Fields["period"].(time.Time); ok {
+				set.periods = append(set.periods, p)
+			}
+			for _, col := range []string{"debit_account", "credit_account"} {
+				set.locks = append(set.locks, storage.LockKey{Register: ledgerLockPrefix + dl.Ledger.Name,
+					Key: storage.BalanceKey{Dims: map[string]any{"account": strings.ToLower(fmt.Sprint(r.Fields[col]))}}})
+			}
+		}
+		out = append(out, set)
+	}
+	return out, nil
 }

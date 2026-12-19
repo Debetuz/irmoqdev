@@ -26,7 +26,7 @@ import (
 // avval o'chiriladi (manbasi Unpost qilingan hujjatniki ham), keyin yangilari yoziladi — hammasi bitta tranzaksiyada.
 // Nishon hisob subkonto talab qilsa va manba provodkada u yo'q bo'lsa — provodka `untranslated`ga tushadi (yozilmaydi).
 // Faqat admin (yozadi). Bir vaqtda bitta (takroriy so'rov - 409 duplicate); taqiqlaş sanasi yopgan davrga yozmaydi.
-// Hujjat Unpost qilinganda nishon qatorlar avtomatik o'chmaydi — qayta materialize kerak.
+// Manba hujjat bekor qilinganda (Unpost) uning nishon qatorlari şu tranzaksiyada öçiriladi (2026-12-20, tekşiruv №12).
 
 func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request) {
 	m, err := s.lookupMapping(r.PathValue("name"))
@@ -113,7 +113,7 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 			_ = tx.Rollback(ctx)
 		}
 	}()
-	recorderType := "mapping:" + m.Name
+	recorderType := metadata.MappingRecorderType(m.Name)
 	dstTable := postgres.LedgerTable(dstLedger.Name)
 	// Mapping qulfi alohida çaqiruvda: uni faqat materialize oladi, şuning uçun keyingi hisob qulflari bilan
 	// teskari tartibdagi kutiş (deadlock) yuzaga kelmaydi.

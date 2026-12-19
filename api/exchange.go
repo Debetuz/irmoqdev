@@ -977,7 +977,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			continue
 		}
 		if posted, _ := recs[0].Fields["posted"].(bool); posted {
-			if err := document.Unpost(ctx, s.Store, doc, o.ID); err != nil {
+			if err := document.Unpost(document.WithSchema(ctx, s.reg()), s.Store, doc, o.ID); err != nil {
 				return compensate(fmt.Errorf("Document.%s %s: o'tkazishdan chiqarilmadi: %w", doc.Name, o.ID, err))
 			}
 			unposted = append(unposted, o)

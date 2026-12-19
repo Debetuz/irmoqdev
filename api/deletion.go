@@ -108,7 +108,7 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
-	if err := document.SetDeletionMark(r.Context(), s.Store, doc, id, mark); err != nil {
+	if err := document.SetDeletionMark(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return
 	}

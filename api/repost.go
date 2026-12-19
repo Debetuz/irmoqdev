@@ -294,7 +294,7 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (failed map[stri
 		}
 		// Bekor qilish bosqichida qoldiq vaqtincha manfiy bo'ladi (hujjatlar darhol qayta o'tkaziladi) - non_negative
 		// bu yerda tekshirilmaydi, qayta o'tkazishda tekshiriladi (2026-12-19).
-		if err := document.Unpost(document.WithoutBalanceCheck(ctx), s.Store, doc, it.ID); err != nil {
+		if err := document.Unpost(document.WithSchema(document.WithoutBalanceCheck(ctx), s.reg()), s.Store, doc, it.ID); err != nil {
 			return fail(it, err), done, nil
 		}
 	}
