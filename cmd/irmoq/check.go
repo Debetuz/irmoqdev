@@ -68,5 +68,6 @@ func checkCmd(args []string) int {
 		fmt.Printf("  paket %s %s (%s)\n", p.Name, p.Version, p.Dir)
 	}
 	retailHint(os.Stdout, reg)
+	nonNegativeHint(os.Stdout, reg)
 	return 0
 }

@@ -15,6 +15,9 @@ Yangi:
   Bu orqa sanali sotuvni ham uşlaydi: kirim 10-sanada, sotuv 5-sanada - kirimni bekor qiliş endi qoldiqni manfiy
   qilmaydi. `non_negative: false` - manfiy qoldiq ongli ravişda ruxsat (qarzlar). Eʼlon qilinmagan resursda
   xatti-harakat özgarmaydi. Aylanma, hisob-kitob va buxgalteriya registrlarida va o'lçovda - sxema xatosi.
+- `irmoq check` maslahati: qoldiq registri resursida `non_negative` eʼlon qilinmagan bölsa, röyxat va tavsiya
+  çiqadi (xato emas). Yangi dasturçi va SI uçun qoida `docs/BUILD_APP.md`, `cmd/irmoqdemo/schema/AGENTS.md` va
+  `irmoq langref` da.
 
 Tuzatişlar:
 - Bekor qiliş şarti endi faqat qoldiqni KAMAYTIRADIGAN bekor qilişni (kirimni bekor qiliş) keyingi hujjat bilan

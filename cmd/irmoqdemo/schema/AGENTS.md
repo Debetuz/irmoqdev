@@ -82,6 +82,15 @@ yozing (5-qoidaga qarang).
    **Hujjat sanasidagi qoldiq**: `balances.<Registr>.get({...}, period)` — shu
    sanagacha bo'lgan harakatlar (orqa sana bilan inventarizatsiya kabi hujjatlar
    uchun; namuna: `configs/savdo/documents/inventory.yaml`).
+   **Qoldiq manfiy bo'lmasin — `non_negative: true` (IRMOQ keyingi versiya).**
+   Tovar, kassa, bank qoldig'i registrida resursga bitta qator yozing:
+   `- {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}`.
+   Platforma uni o'zi tekshiradi — o'tkazishda ham, BEKOR QILISHDA ham (kirimni
+   bekor qilish qoldiqni manfiy qilmaydi; orqa sana bilan o'tkazilgan sotuv ham
+   ushlanadi). Skriptdagi `balances.get` + `reject` faqat chiroyli xabar uchun
+   qoladi. Qoldiq manfiy bo'lishi normal bo'lgan registrda (qarzlar,
+   hisob-kitoblar) `non_negative: false` deb aniq yozing. `irmoq check` e'lon
+   qilinmagan resursni ko'rsatadi.
    **Partiyalar / FIFO**: bitta tovarning BARCHA partiyalarini o'qish uchun
    `balances.<Registr>.list({item: ..., warehouse: ...})` — eng eskisi birinchi
    (o'lchovlar tartibida). Registr YAML'ida `lock_by: [item, warehouse]` bo'lishi

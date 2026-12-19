@@ -73,7 +73,7 @@ Open the closest existing file, copy it, change it. Rules for writing YAML and s
 | menu sections and their contents | `subsystems/*.yaml` (`groups`, `items`); menu style `ui: nav_style: popover` in `app.yaml` |
 | lists: products, customers, cash accounts... | `catalogs/*.yaml` |
 | documents and what they write when posted | `documents/*.yaml` (`script_inline`) |
-| balances and turnovers | `registers/*.yaml` |
+| balances and turnovers | `registers/*.yaml` (balance must not go negative: `non_negative: true` on the resource, see below) |
 | reports, home page | `reports/*.yaml`, `dashboards/*.yaml` |
 | users' rights | `roles/*.yaml` |
 | default values (company name, main warehouse) | `constants/*.yaml` |
@@ -106,6 +106,20 @@ Tell the user:
   <https://developer.microsoft.com/microsoft-edge/webview2/>, extract it and put the folder next to the `.exe`
   (name `WebView2` or the original `Microsoft.WebView2.FixedVersionRuntime.*`) - the program then uses it without
   installation. Double-clicking the `.exe` again does not start a second copy: it opens a window of the running one.
+
+## Balances that must not go negative
+
+For stock, cash and bank balance registers write `non_negative: true` on each resource:
+
+```yaml
+resources:
+  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}
+```
+
+The platform checks it on posting AND on unposting (undoing a receipt can no longer make stock negative, a
+back-dated sale is caught too). A check in the posting script alone is not enough: it never runs when a document is
+unposted. For registers where a negative balance is normal (debts, settlements) write `non_negative: false`.
+`irmoq check` lists every balance resource where neither is written.
 
 ## Cash register, retail, fiscal receipts (if the user asked for them)
 

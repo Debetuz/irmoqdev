@@ -737,6 +737,25 @@ suite without `-race` there and say so in your report.
     processors may ask the UI to open up to 5 of them (`open_*`), and
     `notify(to, text, link)` attaches one. A link only navigates - the opened
     page still checks rights and RLS, so never treat it as a permission.
+57. **Balance safety on unpost: declared, not hard-coded (2026-12-19).**
+    A balance register resource may declare `non_negative: true` (stock,
+    cash) or `non_negative: false` (debts - a conscious choice);
+    `irmoq check` hints when neither is written. The rule's content lives
+    in YAML, the engine only enforces it (`storage.CheckNonNegative`, called
+    by `posting` after the register insert and by `document.Unpost` after
+    the delete, inside the transaction): if the operation DECREASED a key and
+    its current balance is negative, the whole operation fails with
+    `storage.ErrInsufficientStock` (422). Keys the operation did not
+    decrease are never refused, so a negative balance can still be fixed.
+    The "later document" unpost check (`HasLaterMovement`) orders movements
+    by `(period, id)` - movement ids are UUIDv7 created at posting, so
+    `id` gives posting order within one period - and on balance registers
+    it only blocks an unpost that decreases the balance; an unpost that only
+    increases it (undoing a sale) proceeds and marks the sequence broken
+    (`sequence_from`, restored by `POST /api/v1/repost`). Without that, a
+    back-dated sale and a later receipt blocked each other forever. Never
+    hard-code "no negative stock" in Go, and never drop the declaration in
+    favour of a script-only check: scripts forget the unpost path.
 
 ## Workflow discipline
 
