@@ -755,6 +755,38 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 	}
 
+	// 4.9-qadam: taqiqlaş sanasi tranzaksiya içida qayta (2026-12-20, tekşiruv №9): tranzaksiyadan oldingi
+	// tekşiruv bilan Commit orasida sana özgarsa, yopilgan davrdagi harakatlar öçib ketardi. Umumiy qulf bilan
+	// qayta öqiladi (yozuvçi kutadi); davr qayta oçilişi (reopen) ham şu tranzaksiyada yoziladi.
+	reopenedInTx := false
+	if _, ok := tx.(storage.SettingsStore); ok {
+		if err := storage.GuardSettings(ctx, tx, reopen); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+		if !reopen {
+			var periods []time.Time
+			if d, ok := documentDate(cur); ok {
+				periods = append(periods, d)
+			}
+			for _, tk := range byHash {
+				periods = append(periods, tk.period)
+			}
+			for _, sd := range ledgerChecksByHash {
+				periods = append(periods, sd.period)
+			}
+			for _, p := range periods {
+				if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
+					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+				}
+			}
+		} else {
+			if err := storage.ReopenPeriod(ctx, tx, id, reopenPrev); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): taqiqlaş sanasi qaytarilmadi: %w", doc.Name, id, err)
+			}
+			reopenedInTx = true
+		}
+	}
+
 	// 5-qadam: hujjatning o'zini "posted=false" deb belgilash (va, agar
 	// berilgan bo'lsa, extra maydonlar — masalan o'chirish belgisi).
 	final := map[string]any{"posted": false}
@@ -772,7 +804,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	if !seqFrom.IsZero() && !doc.ClosesPeriod {
 		markSequenceFrom(ctx, store, seqFrom)
 	}
-	if reopen {
+	if reopen && !reopenedInTx {
 		if err := storage.ReopenPeriod(ctx, store, id, reopenPrev); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s) bekor qilindi, lekin taqiqlash sanasi qaytarilmadi (qo'lda qo'ying): %w", doc.Name, id, err)
 		}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -58,4 +59,30 @@ func CheckPeriodLock(ctx context.Context, store any, period time.Time) error {
 			ErrPeriodLocked, day.Format("02.01.2006"), lock.Format("02.01.2006"))
 	}
 	return nil
+}
+
+// SettingsGuard - taqiqlaş sanasi va ketma-ketlik belgisini öqiş va yoziş orasidagi poygani yopadi (2026-12-20,
+// tekşiruv №9). Ötkaziş va ötkazişdan çiqariş tranzaksiyasi bu sozlamalarni tranzaksiya içida UMUMIY qulf bilan
+// qayta öqiydi, ularni yozuvçi esa (taqiqlaş sanasini qöyiş, davrni yopiş) YOLG'IZ qulf oladi - şunda "tekşirildi,
+// keyin sana özgardi, keyin Commit" holati bölmaydi. PostgreSQL'da advisory lock; SQLite'da yozuvçi bitta, qulf kerak emas.
+type SettingsGuard interface {
+	GuardSettings(ctx context.Context, exclusive bool) error
+}
+
+// GuardSettings - store (odatda Tx) SettingsGuard bölsa qulf oladi; aks holda hech narsa qilmaydi. exclusive - şu
+// tranzaksiya sozlamani özi ham yozadi (davrni yopiş yoki qayta oçiş): umumiy qulfni keyin yolg'izga kötariş ikki
+// şunday tranzaksiyani bir-biriga tirab qöyardi (deadlock), şuning uçun yolg'iz qulf darhol olinadi.
+func GuardSettings(ctx context.Context, store any, exclusive bool) error {
+	if g, ok := store.(SettingsGuard); ok {
+		return g.GuardSettings(ctx, exclusive)
+	}
+	return nil
+}
+
+// SettingsAdvisoryKey - PostgreSQL advisory lock kaliti (taqiqlaş sanasi va ketma-ketlik sozlamalari uçun).
+const SettingsAdvisoryKey int64 = 0x49524d51_5345 // "IRMQSE"
+
+// GuardedSetting - yozilişi ötkaziş bilan ketma-ketlaştiriladigan sozlama kalitimi.
+func GuardedSetting(key string) bool {
+	return key == SettingLockDate || key == SettingSequenceFrom || strings.HasPrefix(key, periodClosePrefix)
 }

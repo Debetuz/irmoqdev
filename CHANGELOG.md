@@ -5,6 +5,19 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+- **Taqiqlaş sanasi harakatsiz hujjatda ham**: ötkazişdan çiqariş va öçirişga belgilaş taqiqlaş sanasini hujjat sanasi
+  böyiça ham tekşiradi - registrga yozmaydigan ötkazilgan hujjat ham yopilgan davrda özgarmaydi (avval faqat
+  harakatlar sanasi tekşirilardi).
+- **Ötkaziş: oldindan öqilgan qoldiqlar ham qulflanadi** (`Input.Prefetch`): ular Commit oldidan qayta soliştiriladi,
+  qulfsiz esa şu oraliqda boşqa hujjat qoldiqni özgartira olardi.
+- **Taqiqlaş sanasi tranzaksiya içida qayta tekşiriladi**: ötkaziş va ötkazişdan çiqariş sanani Commit oldidan şu
+  tranzaksiyada qayta öqiydi; PostgreSQL'da sanani yozuvçi (taqiqlaş sanasini qöyiş, davrni yopiş) tranzaksiya
+  tugagunça kutadi (advisory lock). Davr yopuvçi hujjat taqiqlaş sanasini endi hujjat bilan bitta tranzaksiyada yozadi
+  (avval Commit'dan keyin alohida yozilardi - yiqilsa hujjat ötkazilgan, davr esa yopilmagan qolardi); bekor qilinganda
+  sana ham şu tranzaksiyada qaytariladi.
+
 ## 0.53.0 (2026-12-20)
 
 - **Almaşuv xabarini qabul qiliş atomik**: xabar yoki töliq qöllanadi, yoki hech narsa. Avval ötkazilgan hujjatlar

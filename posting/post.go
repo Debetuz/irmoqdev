@@ -144,11 +144,14 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		var number string
-		res, committed, err := postAttempt(ctx, reg, store, engine, in, &number)
+		closedInTx := false
+		res, committed, err := postAttempt(ctx, reg, store, engine, in, &number, &closedInTx)
 		if err != nil {
 			return nil, err
 		}
-		if committed && in.Document.ClosesPeriod {
+		// Taqiqlaş sanasi odatda Commit'dan oldin şu tranzaksiyada yoziladi (6.9-qadam); sozlamalarni tranzaksiyada
+		// saqlamaydigan Engine uçun (test soxtalari) - avvalgidek Commit'dan keyin.
+		if committed && in.Document.ClosesPeriod && !closedInTx {
 			if err := storage.ClosePeriod(ctx, store, in.DocumentID, in.Period); err != nil {
 				return nil, fmt.Errorf("posting: %s o'tkazildi, lekin taqiqlash sanasi qo'yilmadi (qo'lda qo'ying): %w", in.Document.Name, err)
 			}
@@ -201,7 +204,7 @@ func validateInput(reg *metadata.SchemaRegistry, in Input) error {
 // urinishi kerak. (nil, false, err) — tuzatib bo'lmaydigan xato (Rollback
 // allaqachon bajarilgan). (res, true, nil) — muvaffaqiyatli Commit, res —
 // yozilgan harakat/provodka/ma'lumot registri qatorlari.
-func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, engine businesslogic.Engine, in Input, assigned *string) (*businesslogic.RunResult, bool, error) {
+func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, engine businesslogic.Engine, in Input, assigned *string, closedInTx *bool) (*businesslogic.RunResult, bool, error) {
 	// ---- 0-qadam: hujjat holati (2026-09-14) ----
 	//
 	// O'tkazilgan hujjat rad etiladi (ErrAlreadyPosted) — skript ham ishga
@@ -502,6 +505,27 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		}
 		if _, err := otx.PutOutbox(ctx, msgs); err != nil {
 			return nil, false, fmt.Errorf("posting: %s: outbox: %w", in.Document.Name, err)
+		}
+	}
+
+	// ---- 6.9-qadam: taqiqlaş sanasi va ketma-ketlik tranzaksiya içida qayta (2026-12-20, tekşiruv №9) ----
+	// Tranzaksiyadan oldingi tekşiruv bilan Commit orasida taqiqlaş sanasi özgarsa, hujjat yopilgan davrga ötib
+	// ketardi. Umumiy qulf bilan qayta öqiladi (yozuvçi kutadi), davr yopuvçi hujjat taqiqlaş sanasini şu yerda yozadi.
+	if _, ok := tx.(storage.SettingsStore); ok {
+		if err := storage.GuardSettings(ctx, tx, in.Document.ClosesPeriod); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+		if err := storage.CheckPeriodLock(ctx, tx, in.Period); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+		if in.Document.ClosesPeriod {
+			if err := storage.CheckSequence(ctx, tx, in.Period); err != nil {
+				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+			}
+			if err := storage.ClosePeriod(ctx, tx, in.DocumentID, in.Period); err != nil {
+				return nil, false, fmt.Errorf("posting: %s: taqiqlaş sanasi qöyilmadi: %w", in.Document.Name, err)
+			}
+			*closedInTx = true
 		}
 	}
 

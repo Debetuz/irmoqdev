@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Tizim sozlamalari (2026-12-01, storage.SettingsStore): irmoq_settings jadvali birinchi
@@ -35,6 +37,22 @@ func (e *Engine) Setting(ctx context.Context, key string) (string, bool, error) 
 func (e *Engine) SetSetting(ctx context.Context, key, value string) error {
 	if err := e.ensureSettings(ctx); err != nil {
 		return err
+	}
+	if storage.GuardedSetting(key) {
+		// Taqiqlaş sanasi va ketma-ketlik: ötkaziş tranzaksiyalari şu sozlamani umumiy qulf bilan öqiydi - yozuv
+		// yolg'iz qulf bilan, ular tugagunça kutadi (tekşiruv №9).
+		tx, err := e.db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock($1)", storage.SettingsAdvisoryKey); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO irmoq_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", key, value); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	_, err := e.db.ExecContext(ctx, "INSERT INTO irmoq_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", key, value)
 	return err
