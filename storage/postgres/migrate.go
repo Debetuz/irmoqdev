@@ -49,6 +49,8 @@ const (
 	MigrateRetypeColumn MigrateChangeKind = "retype_column"
 	// MigrateRetypeSkipped - tur o'zgargan, lekin backend uni o'zgartira olmaydi (faqat hisobot).
 	MigrateRetypeSkipped MigrateChangeKind = "retype_skipped"
+	// MigrateRelaxColumn - sxemada yöq ustun saqlandi, NOT NULL olib taşlandi (2026-12-19, migrate_orphans.go).
+	MigrateRelaxColumn MigrateChangeKind = "relax_column"
 )
 
 // MigrateChange — bitta o'zgarish (hisobot uchun — Konfigurator "Play"da
@@ -73,6 +75,8 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: ustun O'CHIRILDI (ma'lumoti bilan)", c.Table, c.Column)
 	case MigrateRetypeColumn:
 		return fmt.Sprintf("%s.%s: tur o'zgartirildi (%s -> %s)", c.Table, c.Column, c.From, c.To)
+	case MigrateRelaxColumn:
+		return fmt.Sprintf("%s.%s: sxemada yo'q - ustun ma'lumoti bilan saqlandi va NULL qabul qiladigan qilindi (o'chirish: -allow-destructive)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
 	}
@@ -134,6 +138,13 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 			return nil, err
 		}
 		changes = append(changes, ds...)
+	} else {
+		// Sxemadan olib taşlangan NOT NULL ustunlar: maʼlumoti saqlanadi, NOT NULL olinadi (migrate_orphans.go).
+		rel, err := migrateOrphanColumns(ctx, tx, reg)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, rel...)
 	}
 
 	if dryRun {

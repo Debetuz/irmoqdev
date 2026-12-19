@@ -38,6 +38,12 @@ Tuzatişlar (2026-12-19 tekşiruvi natijalari):
   eskirgan qatorlar işlatilmaydi). PostgreSQL'da "▶" jamlanma, tarix va audit sozlamalarini umuman yangilamas edi
   (`ConfigureTotals` imzosi farqi) - tuzatildi; PostgreSQL'da jamlanmani qayta quriş paytida registr yozuvdan qulflanadi.
   Avval şu yöl bilan buzilgan baza özi tuzalmaydi: `irmoq run -totals check`, kerak bölsa `-totals rebuild`.
+- Migratsiya: sxemadan olib taşlangan maydonning ustuni (buzuvçi rejimsiz) maʼlumoti bilan saqlanardi, lekin NOT NULL
+  bölib qolardi - şu jadvalga yangi yozuv (yangi element, yangi hujjat) `NOT NULL constraint failed` bilan rad
+  etilardi. Endi bunday ustun saqlanadi va NULL qabul qiladigan qilinadi (OneBase'dagi kabi; PostgreSQL - `DROP NOT
+  NULL`, SQLite - jadval özining joriy taʼrifidan qayta quriladi, faqat şu ustunlar özgaradi). Maydon sxemaga
+  qaytarilsa eski qiymatlar yana körinadi; ustunni maʼlumoti bilan öçiriş - hamon faqat `-allow-destructive`.
+  Kalitga (PRIMARY KEY) kiruvçi ustunga tegilmaydi. Migratsiya hisobotida yangi özgariş turi `relax_column`.
 
 ## 0.47.0 (2026-12-18)
 

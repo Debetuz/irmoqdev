@@ -32,7 +32,17 @@ func MigrateSchema(ctx context.Context, e *Engine, reg *metadata.SchemaRegistry,
 func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegistry, dryRun, destructive bool) ([]MigrateChange, error) {
 	var tx *sql.Tx
 	var err error
-	if destructive {
+	// Sxemadan olib taşlangan NOT NULL ustunlar (migrate_orphans.go): ularni bösatiş jadvalni qayta qurişni, demak
+	// taşqi kalitlarni öçirişni talab qiladi. Buzuvçi rejimda ular baribir öçiriladi.
+	relax := false
+	if !destructive {
+		orph, oerr := orphanNotNull(ctx, e.db, reg)
+		if oerr != nil {
+			return nil, oerr
+		}
+		relax = len(orph) > 0
+	}
+	if destructive || relax {
 		// Jadvalni qayta qurish (tur o'zgarishi) FK'ni o'chirishni talab qiladi, `PRAGMA foreign_keys` esa tranzaksiya
 		// ichida ishlamaydi - shuning uchun bitta ulanishda: FK OFF -> tranzaksiya -> foreign_key_check -> Commit -> FK ON.
 		conn, cerr := e.db.Conn(ctx)
@@ -87,6 +97,25 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 		return nil, err
 	}
 	changes = append(changes, newTables...)
+
+	if !destructive {
+		orph, err := orphanNotNull(ctx, tx, reg)
+		if err != nil {
+			return nil, err
+		}
+		if len(orph) > 0 && !relax {
+			return nil, fmt.Errorf("migrate: NOT NULL ustunlar kutilmaganda topildi, migratsiyani qayta ishga tushiring")
+		}
+		for _, table := range sortedKeys2(orph) {
+			if err := relaxColumns(ctx, tx, table, orph[table]); err != nil {
+				return nil, fmt.Errorf("migrate %s: ustunlarni NULL qabul qiladigan qiliş: %w", table, translateError(err))
+			}
+			touched[table] = true
+			for _, c := range orph[table] {
+				changes = append(changes, MigrateChange{Table: table, Kind: MigrateRelaxColumn, Column: c})
+			}
+		}
+	}
 
 	if destructive {
 		ds, err := migrateDestructive(ctx, tx, reg, touched)
@@ -146,6 +175,8 @@ const (
 	MigrateRetypeColumn MigrateChangeKind = "retype_column"
 	// MigrateRetypeSkipped - tur o'zgargan, lekin backend uni o'zgartira olmaydi (faqat hisobot).
 	MigrateRetypeSkipped MigrateChangeKind = "retype_skipped"
+	// MigrateRelaxColumn - sxemada yöq ustun saqlandi, NOT NULL olib taşlandi (2026-12-19, migrate_orphans.go).
+	MigrateRelaxColumn MigrateChangeKind = "relax_column"
 )
 
 type MigrateChange struct {
@@ -168,6 +199,8 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: ustun O'CHIRILDI (ma'lumoti bilan)", c.Table, c.Column)
 	case MigrateRetypeColumn:
 		return fmt.Sprintf("%s.%s: tur o'zgartirildi (%s -> %s)", c.Table, c.Column, c.From, c.To)
+	case MigrateRelaxColumn:
+		return fmt.Sprintf("%s.%s: sxemada yo'q - ustun ma'lumoti bilan saqlandi va NULL qabul qiladigan qilindi (o'chirish: -allow-destructive)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
 	}

@@ -27,8 +27,8 @@ func TestSQLite_MigrateSchema_DropColumn_OptIn(t *testing.T) {
 	if _, err := e.db.ExecContext(ctx, "INSERT INTO catalog_items (id, title, note, deleted, version, created_at, updated_at) VALUES ('a','A','N',0,1,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')"); err != nil {
 		t.Fatal(err)
 	}
-	// Oddiy migratsiya ustunni o'chirmaydi.
-	if cs, err := MigrateSchema(ctx, e, slim, false); err != nil || len(cs) != 0 {
+	// Oddiy migratsiya ustunni o'chirmaydi - faqat NOT NULL'ini olib tashlaydi (2026-12-19, migrate_orphans.go).
+	if cs, err := MigrateSchema(ctx, e, slim, false); err != nil || len(cs) != 1 || cs[0].Kind != MigrateRelaxColumn {
 		t.Fatalf("oddiy: %+v %v", cs, err)
 	}
 	// dry-run: reja bor, lekin ustun qoladi.

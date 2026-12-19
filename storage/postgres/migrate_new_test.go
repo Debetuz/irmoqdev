@@ -88,7 +88,8 @@ func TestIntegration_MigrateSchema_DropAndRetype(t *testing.T) {
 		t.Fatal(err)
 	}
 	v2 := load("  - name: qty\n    type: decimal\n    precision: 18\n    scale: 2\n")
-	if cs, err := MigrateSchema(ctx, db, v2, false); err != nil || len(cs) != 0 {
+	// Oddiy migratsiya ustunni o'chirmaydi - faqat NOT NULL'ini olib tashlaydi (2026-12-19, migrate_orphans.go).
+	if cs, err := MigrateSchema(ctx, db, v2, false); err != nil || len(cs) != 1 || cs[0].Kind != MigrateRelaxColumn {
 		t.Fatalf("oddiy: %+v %v", cs, err)
 	}
 	cs, err := MigrateSchemaOpts(ctx, db, v2, false, true)
