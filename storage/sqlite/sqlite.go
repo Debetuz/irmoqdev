@@ -1350,8 +1350,13 @@ func (t *sqliteTx) HasLaterMovement(ctx context.Context, checks []storage.LaterM
 			}
 			conds = append(conds, dimEq(sqliteColumnName(n), v, &args))
 		}
-		conds = append(conds, colRecorderID+" <> ?", colPeriod+" > ?")
-		args = append(args, c.ExcludeRecorderID, formatTime(c.AfterPeriod))
+		if c.AfterID != "" {
+			conds = append(conds, colRecorderID+" <> ?", "("+colPeriod+" > ? OR ("+colPeriod+" = ? AND id > ?))")
+			args = append(args, c.ExcludeRecorderID, formatTime(c.AfterPeriod), formatTime(c.AfterPeriod), strings.ToLower(c.AfterID))
+		} else {
+			conds = append(conds, colRecorderID+" <> ?", colPeriod+" > ?")
+			args = append(args, c.ExcludeRecorderID, formatTime(c.AfterPeriod))
+		}
 
 		q := fmt.Sprintf("SELECT %s FROM %s WHERE %s LIMIT 1", colRecorderID, table, strings.Join(conds, " AND "))
 		var blockingID string
@@ -1384,12 +1389,18 @@ func (t *sqliteTx) HasLaterLedgerEntry(ctx context.Context, checks []storage.Lat
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: HasLaterLedgerEntry (ledger %q): subconto seriализация xatosi: %w", c.Ledger, err)
 		}
+		later := colPeriod + " > ?"
+		qargs := []any{c.Account, string(subJSON), c.Account, string(subJSON), c.ExcludeRecorderID, formatTime(c.AfterPeriod)}
+		if c.AfterID != "" {
+			later = "(" + colPeriod + " > ? OR (" + colPeriod + " = ? AND id > ?))"
+			qargs = append(qargs, formatTime(c.AfterPeriod), strings.ToLower(c.AfterID))
+		}
 		q := fmt.Sprintf(
-			`SELECT %s FROM %s WHERE ((debit_account = ? AND subconto_dt = ?) OR (credit_account = ? AND subconto_ct = ?)) AND %s <> ? AND %s > ? LIMIT 1`,
-			colRecorderID, table, colRecorderID, colPeriod,
+			`SELECT %s FROM %s WHERE ((debit_account = ? AND subconto_dt = ?) OR (credit_account = ? AND subconto_ct = ?)) AND %s <> ? AND %s LIMIT 1`,
+			colRecorderID, table, colRecorderID, later,
 		)
 		var blockingID string
-		err = t.tx.QueryRowContext(ctx, q, c.Account, string(subJSON), c.Account, string(subJSON), c.ExcludeRecorderID, formatTime(c.AfterPeriod)).Scan(&blockingID)
+		err = t.tx.QueryRowContext(ctx, q, qargs...).Scan(&blockingID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			out[i] = storage.LaterMovement{Found: false}

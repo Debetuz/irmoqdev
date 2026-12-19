@@ -119,13 +119,18 @@ func runSavdoManagement(t *testing.T, ts *httptest.Server) {
 	// ijara 50 kassadan; bankdan kassaga 100.
 	doc("Purchase", map[string]any{"supplier": sup, "warehouse": wh}, row("10", "100.00"))
 	sale := doc("Sale", map[string]any{"customer": cust, "warehouse": wh}, row("4", "150.00"))
-	doc("Transfer", map[string]any{"from_warehouse": wh, "to_warehouse": wh2}, []map[string]any{{"item": item, "quantity": "2"}})
-	doc("WriteOff", map[string]any{"warehouse": wh, "reason": "damage"}, []map[string]any{{"item": item, "quantity": "1"}})
-	doc("CashIn", map[string]any{"cash_account": bank, "counterparty": cust, "flow_item": settle, "amount": "500.00"}, nil)
-	doc("CashIn", map[string]any{"cash_account": cash, "counterparty": sup, "flow_item": settle, "amount": "400.00"}, nil)
-	doc("CashOut", map[string]any{"cash_account": cash, "counterparty": sup, "flow_item": settle, "amount": "300.00"}, nil)
-	doc("CashOut", map[string]any{"cash_account": cash, "counterparty": sup, "flow_item": expense, "amount": "50.00"}, nil)
-	doc("CashTransfer", map[string]any{"from_account": bank, "to_account": cash, "amount": "100.00"}, nil)
+	// Sotuvdan keyin ötkazilgan hujjatlar (nomi, id) - oxirida teskari tartibda bekor qilinadi.
+	var later [][2]string
+	add := func(name string, header map[string]any, rows []map[string]any) {
+		later = append(later, [2]string{name, doc(name, header, rows)})
+	}
+	add("Transfer", map[string]any{"from_warehouse": wh, "to_warehouse": wh2}, []map[string]any{{"item": item, "quantity": "2"}})
+	add("WriteOff", map[string]any{"warehouse": wh, "reason": "damage"}, []map[string]any{{"item": item, "quantity": "1"}})
+	add("CashIn", map[string]any{"cash_account": bank, "counterparty": cust, "flow_item": settle, "amount": "500.00"}, nil)
+	add("CashIn", map[string]any{"cash_account": cash, "counterparty": sup, "flow_item": settle, "amount": "400.00"}, nil)
+	add("CashOut", map[string]any{"cash_account": cash, "counterparty": sup, "flow_item": settle, "amount": "300.00"}, nil)
+	add("CashOut", map[string]any{"cash_account": cash, "counterparty": sup, "flow_item": expense, "amount": "50.00"}, nil)
+	add("CashTransfer", map[string]any{"from_account": bank, "to_account": cash, "amount": "100.00"}, nil)
 
 	bal := func() map[string]decimal.Decimal {
 		t.Helper()
@@ -185,7 +190,14 @@ func runSavdoManagement(t *testing.T, ts *httptest.Server) {
 	if !stock.Equal(got["2910"]) {
 		t.Errorf("2910 = %s, Batches summasi = %s", got["2910"], stock)
 	}
-	// Sotuvni bekor qilish provodkalarini ham o'chiradi.
+	// Sotuvni bekor qilish provodkalarini ham o'chiradi. Undan keyin (bir xil vaqtda) ötkazilgan hujjatlar
+	// (köçiriş, hisobdan çiqariş, xaridor tölovi ...) bekor qilişni töşadi (2026-12-19) - avval ular teskari
+	// tartibda bekor qilinadi.
+	for i := len(later) - 1; i >= 0; i-- {
+		if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/"+later[i][0]+"/"+later[i][1]+"/unpost", nil); resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+			t.Fatalf("unpost %s: %d %v", later[i][0], resp.StatusCode, b)
+		}
+	}
 	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/"+sale+"/unpost", nil); resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
 		t.Fatalf("unpost: %d %v", resp.StatusCode, b)
 	}

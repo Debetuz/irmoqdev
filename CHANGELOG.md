@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Tuzatişlar:
+- Bekor qiliş şarti bir xil vaqtdagi hujjatni körmasdi: kirim va sotuv bir daqiqada yozilgan bölsa (forma sanani
+  daqiqagaça beradi), `period >` sotuvni "keyingi" deb hisoblamas, kirim bekor qilinib qoldiq manfiy bölardi; xuddi
+  şunday buxgalteriya registrida. Endi bir xil vaqtdagi hujjat ham "keyingi" hisoblanadi, agar u keyinroq ötkazilgan
+  bölsa (harakat va provodka id'lari ötkaziş paytida UUIDv7 bilan yaratiladi - ötkaziş tartibini beradi). Bir xil
+  vaqtdagi ikki hujjat bir-birini töşmaydi: avval keyinroq ötkazilgani bekor qilinadi.
+  **Xatti-harakat özgarişi:** bir xil vaqtda ötkazilgan hujjatlarni endi teskari tartibda bekor qiliş kerak (avval
+  ixtiyoriy tartibda bekor qilinardi va qoldiq buzilardi). Xato xabari qaysi hujjatni avval bekor qilişni körsatadi.
+
 ## 0.47.1 (2026-12-19)
 
 Tuzatişlar (2026-12-19 tekşiruvi natijalari):

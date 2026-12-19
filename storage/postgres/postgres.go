@@ -1065,7 +1065,12 @@ func (t *pgTx) HasLaterMovement(ctx context.Context, checks []storage.LaterMovem
 		args = append(args, c.ExcludeRecorderID)
 		conds = append(conds, fmt.Sprintf("%s <> $%d", colRecorderID, len(args)))
 		args = append(args, c.AfterPeriod)
-		conds = append(conds, fmt.Sprintf("%s > $%d", colPeriod, len(args)))
+		if c.AfterID != "" {
+			args = append(args, c.AfterID)
+			conds = append(conds, fmt.Sprintf("(%s > $%d OR (%s = $%d AND id > $%d))", colPeriod, len(args)-1, colPeriod, len(args)-1, len(args)))
+		} else {
+			conds = append(conds, fmt.Sprintf("%s > $%d", colPeriod, len(args)))
+		}
 
 		// LIMIT 1 + recorder_id'ning o'zi qaytariladi (EXISTS emas) — chaqiruvchi
 		// (masalan document.Unpost) "avval ANIQ QAYSI hujjatni bekor qilish
@@ -1112,12 +1117,18 @@ func (t *pgTx) HasLaterLedgerEntry(ctx context.Context, checks []storage.LaterLe
 			return nil, fmt.Errorf("postgres: HasLaterLedgerEntry (ledger %q): subconto seriализация xatosi: %w", c.Ledger, err)
 		}
 
+		later := fmt.Sprintf("%s > $4", colPeriod)
+		qargs := []any{c.Account, string(subJSON), c.ExcludeRecorderID, c.AfterPeriod}
+		if c.AfterID != "" {
+			later = fmt.Sprintf("(%s > $4 OR (%s = $4 AND id > $5))", colPeriod, colPeriod)
+			qargs = append(qargs, c.AfterID)
+		}
 		q := fmt.Sprintf(
-			`SELECT %s FROM %s WHERE ((debit_account = $1 AND subconto_dt = $2::jsonb) OR (credit_account = $1 AND subconto_ct = $2::jsonb)) AND %s <> $3 AND %s > $4 LIMIT 1`,
-			colRecorderID, table, colRecorderID, colPeriod,
+			`SELECT %s FROM %s WHERE ((debit_account = $1 AND subconto_dt = $2::jsonb) OR (credit_account = $1 AND subconto_ct = $2::jsonb)) AND %s <> $3 AND %s LIMIT 1`,
+			colRecorderID, table, colRecorderID, later,
 		)
 		var blockingID string
-		err = t.tx.QueryRowContext(ctx, q, c.Account, string(subJSON), c.ExcludeRecorderID, c.AfterPeriod).Scan(&blockingID)
+		err = t.tx.QueryRowContext(ctx, q, qargs...).Scan(&blockingID)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			out[i] = storage.LaterMovement{Found: false}

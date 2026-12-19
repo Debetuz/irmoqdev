@@ -396,6 +396,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		register string
 		key      storage.BalanceKey
 		period   time.Time
+		lastID   string // shu period'dagi eng keyingi harakat id'si (UUIDv7 - o'tkazish tartibi)
 	}
 	byHash := make(map[string]touchedKey)
 	// O'tkazishdan chiqarish izi (B60): o'chiriladigan qatorlar nusxasi (jadval -> qatorlar).
@@ -419,8 +420,14 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			key := storage.BalanceKey{Dims: dims}
 			period, _ := mr.Fields["period"].(time.Time)
 			hash := r.Name + "|" + key.Hash()
-			if existing, ok := byHash[hash]; !ok || period.After(existing.period) {
-				byHash[hash] = touchedKey{register: r.Name, key: key, period: period}
+			mid := movementID(mr)
+			existing, ok := byHash[hash]
+			switch {
+			case !ok || period.After(existing.period):
+				byHash[hash] = touchedKey{register: r.Name, key: key, period: period, lastID: mid}
+			case period.Equal(existing.period) && mid > existing.lastID:
+				existing.lastID = mid
+				byHash[hash] = existing
 			}
 		}
 	}
@@ -452,6 +459,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		account  string // storage darajasidagi AccountID (UUID matni)
 		subconto map[string]string
 		period   time.Time
+		lastID   string
 	}
 	ledgerChecksByHash := make(map[string]touchedSide)
 	ledgerLockByHash := make(map[string]storage.LockKey)
@@ -467,7 +475,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		// Qulf kaliti — hisob ID'si (2026-09-18, hisoblar rejasi 1C modeli:
 		// dasturda qo'shilgan hisobning nomi yo'q). posting.lockKeysForLedgers
 		// ham AYNAN shu kalitni ishlatadi — ikkalasi bir xil bo'lishi SHART.
-		addSide := func(accountID string, subconto map[string]string, period time.Time) error {
+		addSide := func(accountID string, subconto map[string]string, period time.Time, mid string) error {
 			accountID = strings.ToLower(accountID)
 			lockHash := ar.Name + "|" + accountID
 			if _, ok := ledgerLockByHash[lockHash]; !ok {
@@ -481,8 +489,13 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				return fmt.Errorf("subconto kanonikallashtirish xatosi: %w", err)
 			}
 			checkHash := ar.Name + "|" + accountID + "|" + string(subJSON)
-			if existing, ok := ledgerChecksByHash[checkHash]; !ok || period.After(existing.period) {
-				ledgerChecksByHash[checkHash] = touchedSide{ledger: ar.Name, account: accountID, subconto: subconto, period: period}
+			existing, ok := ledgerChecksByHash[checkHash]
+			switch {
+			case !ok || period.After(existing.period):
+				ledgerChecksByHash[checkHash] = touchedSide{ledger: ar.Name, account: accountID, subconto: subconto, period: period, lastID: mid}
+			case period.Equal(existing.period) && mid > existing.lastID:
+				existing.lastID = mid
+				ledgerChecksByHash[checkHash] = existing
 			}
 			return nil
 		}
@@ -500,10 +513,11 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			if err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: subconto_ct dekod xatosi: %w", doc.Name, id, ar.Name, err)
 			}
-			if err := addSide(debitID, subDt, period); err != nil {
+			mid := movementID(lr)
+			if err := addSide(debitID, subDt, period, mid); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: %w", doc.Name, id, ar.Name, err)
 			}
-			if err := addSide(creditID, subCt, period); err != nil {
+			if err := addSide(creditID, subCt, period, mid); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: %w", doc.Name, id, ar.Name, err)
 			}
 		}
@@ -571,7 +585,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			order := make([]touchedKey, 0, len(byHash))
 			for _, t := range byHash {
 				checks = append(checks, storage.LaterMovementCheck{
-					Register: t.register, Key: t.key, AfterPeriod: t.period, ExcludeRecorderID: id,
+					Register: t.register, Key: t.key, AfterPeriod: t.period, ExcludeRecorderID: id, AfterID: t.lastID,
 				})
 				order = append(order, t)
 			}
@@ -596,7 +610,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			for _, t := range ledgerChecksByHash {
 				ledgerChecks = append(ledgerChecks, storage.LaterLedgerEntryCheck{
 					Ledger: t.ledger, Account: t.account, Subconto: t.subconto,
-					AfterPeriod: t.period, ExcludeRecorderID: id,
+					AfterPeriod: t.period, ExcludeRecorderID: id, AfterID: t.lastID,
 				})
 				ledgerOrder = append(ledgerOrder, t)
 			}
@@ -1081,4 +1095,16 @@ func unpostSideTables(doc *metadata.DocumentDef) []string {
 		out = append(out, postgres.CalcRegisterTable(cr.Name))
 	}
 	return out
+}
+
+// movementID - harakat (provodka) qatorining id'si kichik harfda: o'tkazish paytida UUIDv7 bilan yaratiladi, shuning
+// uchun bir xil davrdagi harakatlar orasida o'tkazish tartibini beradi (bekor qilish sharti, 2026-12-19).
+func movementID(r storage.Record) string {
+	id := r.ID
+	if id == "" {
+		if v, ok := r.Fields["id"]; ok && v != nil {
+			id = fmt.Sprint(v)
+		}
+	}
+	return strings.ToLower(id)
 }

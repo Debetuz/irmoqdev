@@ -219,6 +219,11 @@ func runChartAccounts(t *testing.T, ts *httptest.Server) {
 	}
 
 	// ---- Unpost dasturda qo'shilgan hisob bilan ham ishlaydi ----
+	// Fee shu hisobga bir xil vaqtda, Payment'dan KEYIN o'tkazilgan - u avval bekor qilinadi (2026-12-19:
+	// bir xil vaqtdagi keyingi hujjat bekor qilishni to'sadi).
+	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Fee/"+fee["id"].(string)+"/unpost", nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("Fee unpost: %d %v", resp.StatusCode, body)
+	}
 	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Payment/"+payID+"/unpost", nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("unpost: %d %v", resp.StatusCode, body)
 	}

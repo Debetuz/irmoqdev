@@ -379,7 +379,7 @@ type Tx interface {
 
 	// HasLaterMovement — Unpost xavfsizlik sharti (2026-09-05 qarori, qarang:
 	// CLAUDE.md "Unpost va Append-Only qoidasi"): har bir LaterMovementCheck
-	// uchun, ko'rsatilgan (registr, kalit) bo'yicha, BERILGAN davrdan qat'iy
+	// uchun, ko'rsatilgan (registr, kalit) bo'yicha, BERILGAN davrda yoki undan
 	// KEYINGI davrda VA BOSHQA recorder_id'dan yozilgan harakat bor-yo'qligini
 	// tekshiradi. Natija — checks bilan BIR XIL uzunlik va tartibdagi
 	// LaterMovement slice; Found bo'lsa, BlockingRecorderID chaqiruvchiga
@@ -388,9 +388,13 @@ type Tx interface {
 	//
 	// Bu — to'liq Sequence Tracker/bog'lanish grafigi (hali qurilmagan) EMAS,
 	// balki tor, oraliq tekshiruv: faqat "period" ustuni bo'yicha solishtiradi.
-	// BIR XIL davrda ikki hujjat bir xil kalitga yozgan holat (nazariy chekka
-	// holat) bu tekshiruv bilan aniqlanmaydi — bu ATAYLAB qabul qilingan
-	// cheklov (§3.1, ROADMAP.md), Sequence Tracker qurilgunga qadar.
+	// BIR XIL davrdagi boshqa hujjat ham "keyingi" hisoblanadi, agar u KEYINROQ
+	// o'tkazilgan bo'lsa (harakat id'si - UUIDv7 - kattaroq; AfterID, 2026-12-19):
+	// avval faqat `period >` edi va bir daqiqada yozilgan kirim/sotuvni ko'rmasdi -
+	// kirim bekor qilinib qoldiq manfiy bo'lardi. Oddiy `>=` emas: unda bir xil
+	// davrdagi ikki hujjat bir-birini to'sib, ikkalasini ham bekor qilib
+	// bo'lmasdi. Orqa sanali iste'molchi (sotuv 5-sanada, kirim 10-sanada) bu
+	// tekshiruvga ko'rinmaydi - uni `non_negative` (registr resursi) ushlaydi.
 	HasLaterMovement(ctx context.Context, checks []LaterMovementCheck) ([]LaterMovement, error)
 
 	// HasLaterLedgerEntry — HasLaterMovement'ning `ledger_*` (AccountingRegister)
@@ -432,6 +436,10 @@ type LaterMovementCheck struct {
 	Key               BalanceKey
 	AfterPeriod       time.Time
 	ExcludeRecorderID string
+	// AfterID (2026-12-19) - shu hujjatning AfterPeriod'dagi eng keyingi harakati id'si. Berilsa, AfterPeriod bilan
+	// BIR XIL davrdagi harakat ham "keyingi" hisoblanadi, agar uning id'si kattaroq bo'lsa: harakat id'lari o'tkazish
+	// paytida UUIDv7 bilan yaratiladi, ya'ni o'tkazish tartibini beradi. Bo'sh bo'lsa - faqat `period > AfterPeriod`.
+	AfterID string
 }
 
 // LaterLedgerEntryCheck — Tx.HasLaterLedgerEntry uchun bitta so'rov: "Ledger
@@ -457,6 +465,8 @@ type LaterLedgerEntryCheck struct {
 	Subconto          map[string]string
 	AfterPeriod       time.Time
 	ExcludeRecorderID string
+	// AfterID - LaterMovementCheck.AfterID bilan bir xil qoida (provodka id'si, UUIDv7, o'tkazish tartibi).
+	AfterID string
 }
 
 // LaterMovement — Tx.HasLaterMovement'ning bitta natijasi.
