@@ -50,6 +50,13 @@ type totalsConfigurer interface {
 	ConfigureTotals(reg *metadata.SchemaRegistry) error
 }
 
+// totalsSyncer - jamlanmani harakatlardan qayta quradigan Engine (ikkala backend).
+type totalsSyncer interface {
+	SyncTotals(ctx context.Context) error
+	RebuildTotals(ctx context.Context, register string) error
+	RebuildLedgerTotals(ctx context.Context, ledger string) error
+}
+
 // fieldIDSyncer - `id:` li maydonlarning joriy ustun nomini bazaga yozadigan Engine (ikkala backend).
 type fieldIDSyncer interface {
 	SyncFieldIDs(ctx context.Context, reg *metadata.SchemaRegistry) error
@@ -142,6 +149,35 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	if tc, ok := s.Store.(totalsConfigurer); ok && s.Store != nil {
 		if err := tc.ConfigureTotals(newReg); err != nil {
 			return nil, fmt.Errorf("jamlanmalar sozlanmadi: %w", err)
+		}
+	} else if tc, ok := s.Store.(interface {
+		ConfigureTotals(reg *metadata.SchemaRegistry)
+	}); ok && s.Store != nil {
+		// PostgreSQL Engine'ida ConfigureTotals xato qaytarmaydi (2026-12-19: shu sabab "▶" dan keyin jamlanma,
+		// tarix va audit sozlamalari ishga tushgandagi sxemada qolib ketardi).
+		tc.ConfigureTotals(newReg)
+	}
+	// Jamlanma endi yoqilgan registrlar harakatlardan qayta quriladi (2026-12-19). Avval "▶" faqat sozlardi:
+	// jamlanma jadvali bo'sh (yoki eskirgan) qolib, keyingi harakatlar faqat o'zini qo'shar va qoldiq doimiy
+	// noto'g'ri chiqar edi (qoldiq 5, jamlanma yoqildi, kirim 2 -> qoldiq 2).
+	if ts, ok := s.Store.(totalsSyncer); ok && s.Store != nil {
+		for _, name := range sortedKeys(newReg.Registers) {
+			if old := cur.Registers[name]; newReg.Registers[name].Totals && (old == nil || !old.Totals) {
+				if err := ts.RebuildTotals(r.Context(), name); err != nil {
+					return nil, fmt.Errorf("%s jamlanmasi qayta qurilmadi: %w", name, err)
+				}
+			}
+		}
+		for _, name := range sortedKeys(newReg.AccountingRegisters) {
+			if old := cur.AccountingRegisters[name]; newReg.AccountingRegisters[name].Totals && (old == nil || !old.Totals) {
+				if err := ts.RebuildLedgerTotals(r.Context(), name); err != nil {
+					return nil, fmt.Errorf("%s jamlanmasi qayta qurilmadi: %w", name, err)
+				}
+			}
+		}
+		// O'chirilgan jamlanmalar jadvali bo'shatiladi (keyin qayta yoqilsa noldan quriladi).
+		if err := ts.SyncTotals(r.Context()); err != nil {
+			return nil, fmt.Errorf("jamlanmalar sinxronlanmadi: %w", err)
 		}
 	}
 	// `id:` li maydonlar xaritasi (2026-12-19): baza tuzilişi özgarmagan qayta yuklaşda ham yangi `id:` yoziladi.

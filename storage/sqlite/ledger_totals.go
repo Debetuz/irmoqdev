@@ -69,6 +69,7 @@ func (e *Engine) configureLedgerTotals(reg *metadata.SchemaRegistry) error {
 	for _, name := range sortedKeys2(reg.AccountingRegisters) {
 		r := reg.AccountingRegisters[name]
 		if !r.Totals {
+			e.totalsOff = append(e.totalsOff, LedgerTotalsTable(r.Name))
 			continue
 		}
 		lt := &sqlLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}

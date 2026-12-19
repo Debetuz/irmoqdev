@@ -31,6 +31,13 @@ Tuzatişlar (2026-12-19 tekşiruvi natijalari):
   farq qilişi mumkin edi (hujjatda 8, registrda 5), ötkazilgan hujjat tahrirlanib qolişi ham. Endi har tahrir
   versiyani tekşiradi va oşiradi, ötkaziş esa mazmun öqilgan versiyaga bog'lanadi (`posting.Input.ExpectVersion`):
   orada tahrir bölsa - 409, hech narsa yozilmaydi (forma, REST, işlov, taşqi sinxronlaş, ketma-ketlikni tiklaş).
+- Jamlanma: Konfigurator "▶" bilan registr yoki buxgalteriya registrida `totals` yoqilganda jamlanma harakatlardan
+  qayta qurilmasdi - jadval böş qolib, keyingi harakatlar faqat özini qöşar va qoldiq doimiy notöğri çiqar edi (qoldiq
+  5, jamlanma yoqildi, kirim 2 - qoldiq 2; qayta işga tuşirgaç ham). Endi yangi yoqilgan jamlanma "▶" da qayta
+  quriladi. Jamlanma öçirilgan registrning eski jamlanma jadvali böşatiladi (keyin qayta yoqilsa noldan quriladi,
+  eskirgan qatorlar işlatilmaydi). PostgreSQL'da "▶" jamlanma, tarix va audit sozlamalarini umuman yangilamas edi
+  (`ConfigureTotals` imzosi farqi) - tuzatildi; PostgreSQL'da jamlanmani qayta quriş paytida registr yozuvdan qulflanadi.
+  Avval şu yöl bilan buzilgan baza özi tuzalmaydi: `irmoq run -totals check`, kerak bölsa `-totals rebuild`.
 
 ## 0.47.0 (2026-12-18)
 

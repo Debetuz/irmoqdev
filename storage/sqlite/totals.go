@@ -79,6 +79,7 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
 			e.audited[InfoRegisterTable(ir.Name)] = true
 		}
 	}
+	e.totalsOff = nil
 	if err := e.configureLedgerTotals(reg); err != nil {
 		return err
 	}
@@ -86,6 +87,7 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
 	for _, name := range sortedKeys2(reg.Registers) {
 		r := reg.Registers[name]
 		if !r.Totals {
+			e.totalsOff = append(e.totalsOff, RegisterTotalsTable(r.Name))
 			continue
 		}
 		tt := &sqlTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
@@ -316,6 +318,9 @@ func (e *Engine) deleteWithTotals(ctx context.Context, conn execQuerier, tt *sql
 // SyncTotals — jamlanma bo'sh, lekin harakatlar bor bo'lsa (masalan totals keyin
 // yoqilgan) — bir martalik qayta qurish. DDL'dan keyin chaqiriladi.
 func (e *Engine) SyncTotals(ctx context.Context) error {
+	if err := e.clearDisabledTotals(ctx); err != nil {
+		return err
+	}
 	if err := e.syncLedgerTotals(ctx); err != nil {
 		return err
 	}

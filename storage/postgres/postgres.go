@@ -30,6 +30,9 @@ type Engine struct {
 	totals map[string]*pgTotals // register jadvali nomi -> jamlanma (ConfigureTotals)
 	// ledgerTotals — ledger jadvali nomi -> jamlanma (ConfigureTotals).
 	ledgerTotals map[string]*pgLedgerTotals
+	// totalsOff — jamlanmasi YOQILMAGAN registr/leder jamlanma jadvallari nomlari (ConfigureTotals; qarang
+	// clearDisabledTotals, totals_off.go).
+	totalsOff []string
 	// audited — audit_trail yoqilgan ma'lumot registri jadvallari (ConfigureTotals, qarang audit.go).
 	audited map[string]bool
 	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).

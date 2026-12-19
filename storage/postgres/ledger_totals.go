@@ -58,6 +58,7 @@ func (e *Engine) configureLedgerTotals(reg *metadata.SchemaRegistry) {
 	for _, name := range sortedKeys2(reg.AccountingRegisters) {
 		r := reg.AccountingRegisters[name]
 		if !r.Totals {
+			e.totalsOff = append(e.totalsOff, LedgerTotalsTable(r.Name))
 			continue
 		}
 		lt := &pgLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}
@@ -209,6 +210,10 @@ func (e *Engine) rebuildLedgerTotals(ctx context.Context, lt *pgLedgerTotals) er
 		return translateError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Qayta quriş paytida provodka yozilmasin (2026-12-19, qarang rebuildTotals).
+	if _, err := tx.ExecContext(ctx, "LOCK TABLE "+lt.table+" IN SHARE MODE"); err != nil {
+		return translateError(err)
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM "+lt.totalsTable); err != nil {
 		return translateError(err)
 	}

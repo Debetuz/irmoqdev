@@ -67,11 +67,13 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) {
 			e.audited[InfoRegisterTable(ir.Name)] = true
 		}
 	}
+	e.totalsOff = nil
 	e.configureLedgerTotals(reg)
 	e.totals = map[string]*pgTotals{}
 	for _, name := range sortedKeys2(reg.Registers) {
 		r := reg.Registers[name]
 		if !r.Totals {
+			e.totalsOff = append(e.totalsOff, RegisterTotalsTable(r.Name))
 			continue
 		}
 		tt := &pgTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
@@ -103,6 +105,9 @@ func (tt *pgTotals) applyRecords(ctx context.Context, conn execQuerier, recs []s
 // bo'lsa (masalan totals keyin yoqilgan) — bir martalik qayta qurish. Ishga
 // tushirishda, DDL'dan keyin chaqiriladi.
 func (e *Engine) SyncTotals(ctx context.Context) error {
+	if err := e.clearDisabledTotals(ctx); err != nil {
+		return err
+	}
 	if err := e.syncLedgerTotals(ctx); err != nil {
 		return err
 	}
@@ -143,6 +148,11 @@ func (e *Engine) rebuildTotals(ctx context.Context, tt *pgTotals) error {
 		return translateError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Qayta quriş paytida harakat yozilmasin (2026-12-19: Konfigurator "▶" ishlab turgan bazada çaqiradi) - aks holda
+	// şu orada ötkazilgan hujjatning deltasi yo ikki marta, yo umuman hisobga olinmay qolardi.
+	if _, err := tx.ExecContext(ctx, "LOCK TABLE "+tt.table+" IN SHARE MODE"); err != nil {
+		return translateError(err)
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM "+tt.totalsTable); err != nil {
 		return translateError(err)
 	}
