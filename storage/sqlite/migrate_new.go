@@ -125,6 +125,24 @@ func addableColumnDef(def string) string {
 	return def
 }
 
+// withoutUnique - ustun taʼrifidan UNIQUE kalit sözini olib taşlaydi (bor edimi - ikkinçi qiymat).
+func withoutUnique(def string) (string, bool) {
+	f := strings.Fields(def)
+	out := f[:0]
+	found := false
+	for _, w := range f {
+		if strings.EqualFold(w, "UNIQUE") {
+			found = true
+			continue
+		}
+		out = append(out, w)
+	}
+	if !found {
+		return def, false
+	}
+	return strings.Join(out, " "), true
+}
+
 // migrateExistingColumns — jadval allaqachon bor: sxemada yangi qo'shilgan ustunlar ALTER TABLE ADD COLUMN bilan qo'shiladi
 // (nullable; FK cheklovi qo'shilmaydi). Mavjud ustunga TEGILMAYDI.
 func migrateExistingColumns(ctx context.Context, tx *sql.Tx, table, stmt string) ([]MigrateChange, error) {
@@ -138,8 +156,17 @@ func migrateExistingColumns(ctx context.Context, tx *sql.Tx, table, stmt string)
 		if ok {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+addableColumnDef(defs[n])); err != nil {
+		def, unique := withoutUnique(addableColumnDef(defs[n]))
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+def); err != nil {
 			return nil, fmt.Errorf("migrate %s.%s: %w", table, n, translateError(err))
+		}
+		// SQLite mavjud jadvalga UNIQUE ustun qöşmaydi ("Cannot add a UNIQUE column"; tekşiruv H4: hujjatga keyin
+		// `numbering:` qöşilsa dastur oçilmasdi) - noyoblik alohida indeks bilan. Eski qatorlar NULL - SQLite noyob
+		// indeksida bir neçta NULL ruxsat, ya'ni eski hujjatlar raqamsiz qoladi.
+		if unique {
+			if _, err := tx.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS "uq_`+table+`_`+n+`" ON `+table+` (`+n+`)`); err != nil {
+				return nil, fmt.Errorf("migrate %s.%s: noyob indeks: %w", table, n, translateError(err))
+			}
 		}
 		changes = append(changes, MigrateChange{Table: table, Kind: MigrateAddColumn, Column: n})
 	}
