@@ -15,6 +15,7 @@ dimensions:
 lock_order: [receipt, item]
 resources:
   - name: quantity
+    non_negative: true
     synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
     type: decimal
     precision: 18

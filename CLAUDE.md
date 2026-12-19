@@ -5152,11 +5152,28 @@ test, keyin tuzatiş, alohida commit (c7611a8..7b9b9ca, ee1f5ca). IRMOQ 0.47.1 d
    (taşqi kalitlar öçirilgan holda, indekslar qayta yaratiladi). Kalit (PK) va DEFAULT'li ustunlarga tegilmaydi. Yangi
    özgariş turi `relax_column`. 1C bilan farq: 1C ustunni restrukturizatsiyada darhol öçiradi; biz saqlaymiz.
 
-**Hali tuzatilmagan (qaror kutilmoqda), eng muhimlari:** bekor qiliş şarti bir xil davrdagi va orqa sanali hujjatni körmaydi
-(`period >`); standalone registr resursi
+**Hali tuzatilmagan (qaror kutilmoqda), eng muhimlari:** standalone registr resursi
 aniqligi/ölçovi özgarişini "0 özgariş" deb qabul qiladi; mavjud hujjatga `numbering:` qöşilsa SQLite işga tuşmaydi; yangi enum
 qiymati eski CHECK tufayli rad etiladi; saqlaş formati sxema mosligidan oldin yangilanadi; almaşuv qabuli atomik emas.
 
 **Muhit:** `pg_ctl ... start | tail` buyrug'i osilib qoladi (server quvurni uşlab turadi) - çiqişni faylga yönaltirib fonda
 işga tuşiring. Launcher testlari (18096-18099 portlar) Windows "excluded port range" ga tuşsa yiqiladi
 (`netsh interface ipv4 show excludedportrange protocol=tcp`) - kodga bog'liq emas.
+
+## Bekor qiliş şarti va `non_negative` (2026-12-19, IRMOQ 0.48.0, Savdo 1.8.0)
+
+Ibrohim 1C va OneBase bilan soliştirgaç tanladi (A + B, keyin "1-variant"). 1C UT'da qoldiq nazorati konfiguratsiya
+kodida, OneBase'da platforma bekor qilişda hech narsa tekşirmaydi (faqat OnUnpost skripti). Ibrohimning savoli:
+yangi vaybkoder skript yozişni unutadi - şuning uçun qoida skript emas, YAML eʼloni (AGENTS.md 57).
+
+- **A:** `HasLaterMovement`/`HasLaterLedgerEntry` `(period, id)` tartibida (`AfterID`; harakat id'si UUIDv7 -
+  ötkaziş tartibi). Oddiy `>=` emas: unda bir vaqtdagi ikki hujjat bir-birini töşardi (test topdi).
+- **`non_negative: true|false`** qoldiq registri resursida (`metadata/nonnegative.go`), bajariş
+  `storage.CheckNonNegative` (ötkaziş va bekor qiliş tranzaksiyasida; faqat KAMAYTIRILGAN kalit; har kalit alohida
+  söraladi - natija xaritasi kaliti tur farqidan mos kelmasligi mumkin). Xato - `ErrInsufficientStock` (422).
+- **1-variant:** qoldiq registrida qoldiqni faqat OŞIRADIGAN bekor qiliş (sotuvni bekor qiliş) keyingi hujjat bilan
+  töşilmaydi, `sequence_from` belgilanadi (`document.markSequenceFrom`). Sabab: orqa sanali sotuv + keyingi kirim
+  bir-birini abadiy töşardi (test topdi).
+- Qayta ötkaziş (repost) bekor qiliş bosqiçida tekşirmaydi (`document.WithoutBalanceCheck`); almaşuvda - tekşiradi.
+- `irmoq check` maslahati (`cmd/irmoq/nonneghint.go`); Savdo 1.8.0 va kassa 1.1.0 da yoqildi (qarzlar, buyurtmalar -
+  false). Qolgan çeklov: faqat jorij qoldiq tekşiriladi (1C UT kabi); oraliqdagi manfiy - ketma-ketlikni tiklaş.

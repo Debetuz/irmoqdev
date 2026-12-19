@@ -25,11 +25,13 @@ dimensions:
 lock_order: [counterparty, currency, kind]
 resources:
   - name: amount_cur
+    non_negative: false
     synonyms: {ru: "Сумма в валюте", uz-Cyrl: "Валютадаги сумма", uz-Latn: "Valyutadagi summa", en: "Amount in currency"}
     type: decimal
     precision: 18
     scale: 2
   - name: amount
+    non_negative: false
     synonyms: {ru: "Сумма, сум", uz-Cyrl: "Сумма, сўм", uz-Latn: "Summa, söm", en: "Amount, UZS"}
     type: decimal
     precision: 18

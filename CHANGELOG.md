@@ -5,7 +5,11 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.48.0 (2026-12-19)
+
+**Xatti-harakat özgarişi** (yangilaşdan oldin örqing): bir xil vaqtda ötkazilgan hujjatlar endi teskari tartibda
+bekor qilinadi; `non_negative` eʼlon qilingan registrda qoldiqni manfiy qiladigan ötkaziş va bekor qiliş rad etiladi.
+Savdo 1.8.0 (shu platformani talab qiladi) tovar, kassa va bank qoldiqlarida uni yoqadi.
 
 Yangi:
 - `non_negative: true` - qoldiq registri resursida (register, type: balance): qoldiq manfiy bölmasin (tovar, kassa).
@@ -15,6 +19,9 @@ Yangi:
   Bu orqa sanali sotuvni ham uşlaydi: kirim 10-sanada, sotuv 5-sanada - kirimni bekor qiliş endi qoldiqni manfiy
   qilmaydi. `non_negative: false` - manfiy qoldiq ongli ravişda ruxsat (qarzlar). Eʼlon qilinmagan resursda
   xatti-harakat özgarmaydi. Aylanma, hisob-kitob va buxgalteriya registrlarida va o'lçovda - sxema xatosi.
+- Savdo 1.8.0: tovar (Stock, Batches), kassa va bank (Cash, CurrencyCash), qaytariş mumkin bölgan miqdor
+  (Returnable) qoldiqlarida `non_negative: true`; qarzlar va buyurtma qoldiqlarida `false`; `min_platform` 0.48.
+  `kassa` paketi 1.1.0 (PosCash, PosReturnable - `true`; `min_platform` 0.48).
 - Hujjatlarni qayta ötkaziş (`POST /api/v1/repost`) bekor qiliş bosqiçida `non_negative` ni tekşirmaydi: navbatdagi
   hujjatlar oxiridan bekor qilinib darhol qayta ötkaziladi, oradagi vaqtinçalik manfiy qoldiq xato emas; haqiqatan
   yetmagan tovar qayta ötkazişda uşlanadi. Filiallar almaşuvida tekşiruv qoladi (u yerda bekor qiliş va qayta
