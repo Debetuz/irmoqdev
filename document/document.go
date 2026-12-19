@@ -385,6 +385,16 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			reopen, reopenPrev = has && lock.Format("2006-01-02") == day, prev
 		}
 	}
+	// 0.1-qadam: taqiqlaş sanasi hujjatning özi böyiça ham (2026-12-20, tekşiruv №8) - harakat yozmaydigan
+	// ötkazilgan hujjat ham yopilgan davrda ötkazişdan çiqarilmaydi va öçirişga belgilanmaydi (avval faqat
+	// harakatlar sanasi tekşirilardi).
+	if !reopen {
+		if d, ok := documentDate(cur); ok {
+			if err := storage.CheckPeriodLock(ctx, store, d); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+			}
+		}
+	}
 
 	// 1-qadam: ushbu hujjat HAR BIR post_register'ga yozgan harakatlarini
 	// topish, (registr, kalit) bo'yicha deduplikatsiya qilib — har bir kalit
@@ -1198,4 +1208,19 @@ func WithoutBalanceCheck(ctx context.Context) context.Context {
 func skipBalanceCheck(ctx context.Context) bool {
 	v, _ := ctx.Value(skipBalanceKey{}).(bool)
 	return v
+}
+
+// documentDate - hujjat qatoridagi sana (`date` tizim ustuni; backend uni vaqt yoki matn qilib qaytaradi).
+func documentDate(rec storage.Record) (time.Time, bool) {
+	switch v := rec.Fields[metadata.DocumentDateColumn].(type) {
+	case time.Time:
+		return v, !v.IsZero()
+	case string:
+		for _, layout := range []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02"} {
+			if t, err := time.Parse(layout, v); err == nil {
+				return t, true
+			}
+		}
+	}
+	return time.Time{}, false
 }
