@@ -83,7 +83,7 @@ func applyEnumDiffs(ctx context.Context, tx *sql.Tx, table string, diffs []enumD
 				table, d.column, strings.Join(d.removed, ", "), n)
 		}
 	}
-	return rebuildFromCurrent(ctx, tx, table, func(stmt string) (string, error) {
+	return rebuildFromCurrent(ctx, tx, table, nil, func(stmt string) (string, error) {
 		for _, d := range diffs {
 			if !strings.Contains(stmt, d.oldText) {
 				return "", fmt.Errorf("%s çeklovi taʼrifda topilmadi", d.column)
@@ -95,8 +95,9 @@ func applyEnumDiffs(ctx context.Context, tx *sql.Tx, table string, diffs []enumD
 }
 
 // rebuildFromCurrent - jadvalni joriy taʼrifidan (sqlite_master) transform bilan özgartirib qayta quradi: maʼlumot
-// köçiriladi, indekslar qayta yaratiladi. Taşqi kalitlar çaqiruvçida öçirilgan bölişi şart (MigrateSchemaOpts).
-func rebuildFromCurrent(ctx context.Context, tx *sql.Tx, table string, transform func(string) (string, error)) error {
+// köçiriladi (exprs - ustun -> köçiriş ifodasi, masalan decimal yangi şkalaga; bös bölsa hammasi özgarişsiz),
+// indekslar qayta yaratiladi. Taşqi kalitlar çaqiruvçida öçirilgan bölişi şart (MigrateSchemaOpts).
+func rebuildFromCurrent(ctx context.Context, tx *sql.Tx, table string, exprs map[string]string, transform func(string) (string, error)) error {
 	var stmt string
 	if err := tx.QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&stmt); err != nil {
 		return err
@@ -132,10 +133,13 @@ func rebuildFromCurrent(ctx context.Context, tx *sql.Tx, table string, transform
 
 	for _, q := range []string{
 		create,
-		"INSERT INTO " + tmp + " SELECT * FROM " + table,
+		copySelect(ctx, tx, table, tmp, exprs),
 		"DROP TABLE " + table,
 		"ALTER TABLE " + tmp + " RENAME TO " + table,
 	} {
+		if q == "" {
+			return fmt.Errorf("%s ustunlari öqilmadi", table)
+		}
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return err
 		}
@@ -146,4 +150,33 @@ func rebuildFromCurrent(ctx context.Context, tx *sql.Tx, table string, transform
 		}
 	}
 	return nil
+}
+
+// copySelect - qayta quriş uçun INSERT ... SELECT: exprs bös bölsa `SELECT *`, aks holda ustunma-ustun ("" - xato).
+func copySelect(ctx context.Context, tx *sql.Tx, table, tmp string, exprs map[string]string) string {
+	if len(exprs) == 0 {
+		return "INSERT INTO " + tmp + " SELECT * FROM " + table
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	var cols, sel []string
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) != nil {
+			return ""
+		}
+		cols = append(cols, `"`+n+`"`)
+		if e, ok := exprs[n]; ok {
+			sel = append(sel, e)
+		} else {
+			sel = append(sel, `"`+n+`"`)
+		}
+	}
+	if rows.Err() != nil || len(cols) == 0 {
+		return ""
+	}
+	return "INSERT INTO " + tmp + " (" + strings.Join(cols, ", ") + ") SELECT " + strings.Join(sel, ", ") + " FROM " + table
 }

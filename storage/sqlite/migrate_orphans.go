@@ -69,7 +69,7 @@ func orphanNotNull(ctx context.Context, q rowQuerier, reg *metadata.SchemaRegist
 // relaxColumns - jadvalni joriy taʼrifidan qayta quradi, cols ustunlarining NOT NULL'ini olib taşlab. Taşqi kalitlar
 // çaqiruvçida öçirilgan bölişi şart (MigrateSchemaOpts).
 func relaxColumns(ctx context.Context, tx *sql.Tx, table string, cols []string) error {
-	return rebuildFromCurrent(ctx, tx, table, func(stmt string) (string, error) { return relaxNotNull(stmt, cols) })
+	return rebuildFromCurrent(ctx, tx, table, nil, func(stmt string) (string, error) { return relaxNotNull(stmt, cols) })
 }
 
 var notNullRe = regexp.MustCompile(`(?i)\s+NOT\s+NULL\b`)

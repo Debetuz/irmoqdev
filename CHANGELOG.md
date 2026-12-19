@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+- **Maʼlumotnoma va hujjat maydonida decimal aniqligi özgarsa, qiymat endi jim yaxlitlanmaydi** (tekşiruv H8): avval
+  `price decimal(18,2)` -> `(18,4)` qilinsa ustun eski turda qolar va yangi "1.2345" jim "1.23" bölib saqlanardi.
+  Endi standalone dastur va Konfigurator "▶" ustunni yangi turga keltiradi, eski qiymatlar aniq köçiriladi
+  (1.23 -> 1.2300). Aniqlik kamaysa va biror qiymat yangi turga sig'masa - aniq xato (qaysi ustun, nechta qiymat,
+  namuna), hech narsa özgarmaydi. Hujjat tabel qismlari ham; registrlar uçun dastur avvalgidek aniq sabab bilan töxtaydi.
+
 ## 0.51.0 (2026-12-20)
 
 - **Hujjatga keyin `numbering:` qöşilsa SQLite bazali dastur endi oçiladi** (tekşiruv H4): SQLite mavjud jadvalga

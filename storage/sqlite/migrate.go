@@ -50,6 +50,14 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 	if len(enums) > 0 {
 		relax = true
 	}
+	// Maʼlumotnoma/hujjat decimal aniqligi özgargan jadvallar ham (migrate_decimals.go, tekşiruv H8).
+	decs, derr := decimalDiffs(ctx, e.db, reg)
+	if derr != nil {
+		return nil, derr
+	}
+	if len(decs) > 0 {
+		relax = true
+	}
 	if destructive || relax {
 		// Jadvalni qayta qurish (tur o'zgarishi) FK'ni o'chirishni talab qiladi, `PRAGMA foreign_keys` esa tranzaksiya
 		// ichida ishlamaydi - shuning uchun bitta ulanishda: FK OFF -> tranzaksiya -> foreign_key_check -> Commit -> FK ON.
@@ -121,6 +129,27 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 			touched[table] = true
 			for _, c := range orph[table] {
 				changes = append(changes, MigrateChange{Table: table, Kind: MigrateRelaxColumn, Column: c})
+			}
+		}
+	}
+
+	// Decimal aniqligi: ustun yangi turga keltiriladi, qiymatlar aniq köçiriladi (tekşiruv H8). Buzuvçi rejimda
+	// migrateDestructive barça tur özgarişlarini özi qayta quradi.
+	if !destructive {
+		decs, err = decimalDiffs(ctx, tx, reg)
+		if err != nil {
+			return nil, err
+		}
+		if len(decs) > 0 && !relax {
+			return nil, fmt.Errorf("migrate: decimal aniqligi özgarişi kutilmaganda topildi (ustun bir vaqtda qayta nomlangan bölişi mumkin), migratsiyani qayta işga tuşiring")
+		}
+		for _, table := range sortedKeys2(decs) {
+			if err := applyDecimalDiffs(ctx, tx, table, decs[table]); err != nil {
+				return nil, fmt.Errorf("migrate %s: decimal aniqligi: %w", table, translateError(err))
+			}
+			touched[table] = true
+			for _, d := range decs[table] {
+				changes = append(changes, MigrateChange{Table: table, Kind: MigrateRetypeColumn, Column: d.column, From: d.oldType, To: d.newType})
 			}
 		}
 	}

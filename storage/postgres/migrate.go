@@ -150,6 +150,15 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 		}
 		changes = append(changes, rel...)
 	}
+	// Decimal aniqligi (maʼlumotnoma/hujjat): ustun yangi turga keltiriladi (tekşiruv H8). Buzuvçi rejimda
+	// migrateDestructive turlarni özi özgartiradi.
+	if !destructive {
+		decs, err := migrateDecimalScale(ctx, tx, reg)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, decs...)
+	}
 	// Enum qiymatlari va hujjat holatlari: bazadagi çeklov sxemadagi röyxatga keltiriladi (tekşiruv H6).
 	ens, err := migrateEnumChecks(ctx, tx, reg)
 	if err != nil {
