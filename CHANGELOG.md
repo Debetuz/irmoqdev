@@ -17,6 +17,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tugagunça kutadi (advisory lock). Davr yopuvçi hujjat taqiqlaş sanasini endi hujjat bilan bitta tranzaksiyada yozadi
   (avval Commit'dan keyin alohida yozilardi - yiqilsa hujjat ötkazilgan, davr esa yopilmagan qolardi); bekor qilinganda
   sana ham şu tranzaksiyada qaytariladi.
+- **Mapping natijasini yoziş** (`chart-mappings/{nom}/materialize`): bir vaqtda bitta (takroriy so'rov - 409),
+  manba va avval yozilgan qatorlar qulfdan keyin öqiladi - avval ikki parallel so'rov natijani ikki marta yozardi
+  (PostgreSQL'da jamlanmadan ham ikki marta ayirilişi mumkin edi). Nishon hisoblari ötkaziş bilan bir xil kalit bilan
+  qulflanadi; taqiqlaş sanasi yopgan davrga yozilmaydi (409 `period_locked`).
 
 ## 0.53.0 (2026-12-20)
 

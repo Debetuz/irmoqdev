@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -24,7 +25,8 @@ import (
 // recorder_id = manba hujjat, recorder_type = "mapping:<Nom>". IDEMPOTENT: shu mapping avval yozgan qatorlar [from, to] ichida
 // avval o'chiriladi (manbasi Unpost qilingan hujjatniki ham), keyin yangilari yoziladi — hammasi bitta tranzaksiyada.
 // Nishon hisob subkonto talab qilsa va manba provodkada u yo'q bo'lsa — provodka `untranslated`ga tushadi (yozilmaydi).
-// Faqat admin (yozadi). Hujjat Unpost qilinganda nishon qatorlar avtomatik o'chmaydi — qayta materialize kerak.
+// Faqat admin (yozadi). Bir vaqtda bitta (takroriy so'rov - 409 duplicate); taqiqlaş sanasi yopgan davrga yozmaydi.
+// Hujjat Unpost qilinganda nishon qatorlar avtomatik o'chmaydi — qayta materialize kerak.
 
 func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request) {
 	m, err := s.lookupMapping(r.PathValue("name"))
@@ -91,7 +93,35 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 			conds = append(conds, storage.Condition{Column: "period", Op: op, Value: t})
 		}
 	}
-	srcRecs, err := s.Store.Find(r.Context(), storage.Query{Table: postgres.LedgerTable(srcLedger.Name), Where: conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
+	// Tekşiruv №10 (2026-12-20): bir vaqtda bitta yoziş (şu jarayonda - darhol 409), boşqa server jarayoni bilan esa
+	// mapping qulfi orqali navbat. Manba va avval yozilgan qatorlar qulfdan KEYIN öqiladi - avval ikki parallel so'rov
+	// ikkalasi ham "eski qator yöq" deb öqib, natijani ikki marta yozardi.
+	if !s.mappingBulk.TryLock() {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": errMappingBusy.Error(), "code": "duplicate"})
+		return
+	}
+	defer s.mappingBulk.Unlock()
+	ctx := r.Context()
+	tx, err := s.Store.BeginTx(ctx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+	recorderType := "mapping:" + m.Name
+	dstTable := postgres.LedgerTable(dstLedger.Name)
+	// Mapping qulfi alohida çaqiruvda: uni faqat materialize oladi, şuning uçun keyingi hisob qulflari bilan
+	// teskari tartibdagi kutiş (deadlock) yuzaga kelmaydi.
+	if err := tx.Lock(ctx, []storage.LockKey{{Register: recorderType, Key: storage.BalanceKey{Dims: map[string]any{"into": dstLedger.Name}}}}); err != nil {
+		writeError(w, err)
+		return
+	}
+	srcRecs, err := s.Store.Find(ctx, storage.Query{Table: postgres.LedgerTable(srcLedger.Name), Where: conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
 	if err != nil {
 		writeError(w, fmt.Errorf("ledger %q: o'qishda xato: %w", srcLedger.Name, err))
 		return
@@ -105,8 +135,6 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 	for _, a := range src.OrderedAccounts() {
 		nameByID[strings.ToLower(src.AccountID(a.Name).String())] = a.Name
 	}
-	recorderType := "mapping:" + m.Name
-	dstTable := postgres.LedgerTable(dstLedger.Name)
 	var newRecs []storage.Record
 	var untranslated []map[string]any
 	lineNo := map[string]int64{}
@@ -168,21 +196,37 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 		newRecs = append(newRecs, batch...)
 	}
 
-	tx, err := s.Store.BeginTx(r.Context())
+	// Avval shu mapping yozgan qatorlar (davr ichida) o'chiriladi — recorder bo'yicha (Append-Only istisnosi).
+	existing, err := s.Store.Find(ctx, storage.Query{Table: dstTable, Where: append([]storage.Condition{{Column: "recorder_type", Op: storage.OpEq, Value: recorderType}}, conds...), OrderBy: []string{"period", "id"}})
 	if err != nil {
+		writeError(w, fmt.Errorf("ledger %q: avval yozilganlarni o'qishda xato: %w", dstLedger.Name, err))
+		return
+	}
+	// Taqiqlaş sanasi: yopilgan davrdagi qatorlar özgarmaydi (tranzaksiya içida, yozuvçi kutadi).
+	if err := storage.GuardSettings(ctx, tx, false); err != nil {
 		writeError(w, err)
 		return
 	}
-	committed := false
-	defer func() {
-		if !committed {
-			_ = tx.Rollback(r.Context())
+	lockKeys := []storage.LockKey{}
+	checked := map[time.Time]bool{}
+	for _, recs := range [][]storage.Record{existing, newRecs} {
+		for _, rec := range recs {
+			if p, ok := rec.Fields["period"].(time.Time); ok && !checked[p] {
+				checked[p] = true
+				if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
+					writeError(w, err)
+					return
+				}
+			}
+			// Nishon leder hisoblari - ötkaziş bilan bir xil qulf kaliti (ledger_balances.get qoldiq nazorati eskirmasin).
+			for _, col := range []string{"debit_account", "credit_account"} {
+				lockKeys = append(lockKeys, storage.LockKey{Register: "ledger:" + dstLedger.Name,
+					Key: storage.BalanceKey{Dims: map[string]any{"account": strings.ToLower(fmt.Sprint(rec.Fields[col]))}}})
+			}
 		}
-	}()
-	// Avval shu mapping yozgan qatorlar (davr ichida) o'chiriladi — recorder bo'yicha (Append-Only istisnosi).
-	existing, err := s.Store.Find(r.Context(), storage.Query{Table: dstTable, Where: append([]storage.Condition{{Column: "recorder_type", Op: storage.OpEq, Value: recorderType}}, conds...), OrderBy: []string{"period", "id"}})
-	if err != nil {
-		writeError(w, fmt.Errorf("ledger %q: avval yozilganlarni o'qishda xato: %w", dstLedger.Name, err))
+	}
+	if err := tx.Lock(ctx, lockKeys); err != nil {
+		writeError(w, err)
 		return
 	}
 	seen := map[string]bool{}
@@ -193,7 +237,7 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 			continue
 		}
 		seen[rid] = true
-		n, derr := tx.DeleteWhere(r.Context(), dstTable, []storage.Condition{
+		n, derr := tx.DeleteWhere(ctx, dstTable, []storage.Condition{
 			{Column: "recorder_id", Op: storage.OpEq, Value: rid}, {Column: "recorder_type", Op: storage.OpEq, Value: recorderType},
 		})
 		if derr != nil {
@@ -203,12 +247,12 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 		deleted += int(n)
 	}
 	if len(newRecs) > 0 {
-		if err := tx.BulkInsert(r.Context(), dstTable, newRecs); err != nil {
+		if err := tx.BulkInsert(ctx, dstTable, newRecs); err != nil {
 			writeError(w, fmt.Errorf("ledger %q: yozishda xato: %w", dstLedger.Name, err))
 			return
 		}
 	}
-	if err := tx.Commit(r.Context()); err != nil {
+	if err := tx.Commit(ctx); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -239,3 +283,6 @@ func missingSubconto(account func(string) (*metadata.AccountDef, bool), name str
 	}
 	return ""
 }
+
+// errMappingBusy - shu jarayonda mapping natijasi allaqachon yozilmoqda.
+var errMappingBusy = errors.New("mapping natijasi allaqachon yozilmoqda - tugashini kuting")

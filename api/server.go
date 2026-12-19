@@ -44,6 +44,8 @@ type Server struct {
 	outbox     *outboxState
 	// onecBulk - 1C hujjatlarini ommaviy sinxronlash bir vaqtda bittadan (takroriy hujjatlar bo'lmasin).
 	onecBulk sync.Mutex
+	// mappingBulk - mapping natijasini nishon leder'ga yoziş bir vaqtda bittadan (tekşiruv №10, 2026-12-20).
+	mappingBulk sync.Mutex
 	// biObjMu - bazadagi BI obyektlarini yoziş (BI-3, bi_objects.go): versiya tekşiruvi va naşr ketma-ket.
 	biObjMu sync.Mutex
 	// onecJobs - "Синхронизировать всё" fon ishlari (xotirada, oxirgi onecJobsKeep ta).
