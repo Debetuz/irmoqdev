@@ -103,6 +103,11 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 		return nil, translateError(err)
 	}
 	defer func() { _ = tx.Rollback() }() // Commit'dan keyin xatosiz jim o'tadi (sql.ErrTxDone)
+	// Uzoq tranzaksiya ortida cheksiz kutmaslik (tekşiruv M12, 2026-12-20): ALTER TABLE jadvalni yolg'iz qulflaydi va
+	// u kutayotganda shu jadvalga keladigan har so'rov ham navbatda turadi (server "qotadi").
+	if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout = '15s'"); err != nil {
+		return nil, translateError(err)
+	}
 
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+schemaFieldsTable+` (
 		table_name TEXT NOT NULL,
@@ -114,19 +119,27 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 	}
 
 	var changes []MigrateChange
+	// Havola (FK) cheklovlari maʼlumotnoma va hujjat jadvallari yaratilgandan KEYIN qöşiladi (tekşiruv M12): bitta
+	// qadamda qöşilgan ikki maʼlumotnomadan nom tartibida oldingisi keyingisiga havola qilsa, cheklov hali yöq
+	// jadvalga qöşilib migratsiya yiqilardi.
+	fkd := &fkDefer{}
+	cctx := context.WithValue(ctx, fkDeferKey{}, fkd)
 	for _, name := range sortedKeys2(reg.Catalogs) {
-		cs, err := migrateCatalog(ctx, tx, reg.Catalogs[name])
+		cs, err := migrateCatalog(cctx, tx, reg.Catalogs[name])
 		if err != nil {
 			return nil, err
 		}
 		changes = append(changes, cs...)
 	}
 	for _, name := range sortedKeys2(reg.Documents) {
-		cs, err := migrateDocument(ctx, tx, reg.Documents[name])
+		cs, err := migrateDocument(cctx, tx, reg.Documents[name])
 		if err != nil {
 			return nil, err
 		}
 		changes = append(changes, cs...)
+	}
+	if err := applyFKs(ctx, tx, fkd.list); err != nil {
+		return nil, err
 	}
 
 	// Sxemaga yangi qo'shilgan boshqa obyektlar (registr, topshiriq, leder, ...) jadvallari.
@@ -149,6 +162,12 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 			return nil, err
 		}
 		changes = append(changes, rel...)
+		// VARCHAR uzunligi oşirilgan (string `length`, enum'ga uzunroq qiymat): kengaytiriş maʼlumotni yöqotmaydi.
+		wide, err := migrateWidenVarchar(ctx, tx, reg)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, wide...)
 	}
 	// Decimal aniqligi (maʼlumotnoma/hujjat): ustun yangi turga keltiriladi (tekşiruv H8). Buzuvçi rejimda
 	// migrateDestructive turlarni özi özgartiradi.
@@ -395,6 +414,11 @@ func migrateTableFields(ctx context.Context, tx *sql.Tx, table string, fields []
 			if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s RENAME COLUMN %s TO %s;", table, stored, desired)); err != nil {
 				return nil, fmt.Errorf("migrate %s: rename %s->%s: %w", table, stored, desired, translateError(err))
 			}
+			// Havola cheklovi nomi ham ustun bilan birga (tekşiruv M12): aks holda u eski nomda qolib, keyingi
+			// qayta nomlaş yoki tur özgarişi cheklovni yangi nom bilan topa olmasdi.
+			if err := renameFK(ctx, tx, table, stored, desired); err != nil {
+				return nil, err
+			}
 			changes = append(changes, MigrateChange{Table: table, Kind: MigrateRenameColumn, From: stored, Column: desired})
 		case !oldExists && newExists:
 			// Allaqachon o'zgargan (masalan qo'lda) — xaritani sinxronlaymiz, DDL kerak emas.
@@ -442,7 +466,32 @@ func fillFalse(ctx context.Context, tx *sql.Tx, table, col string) error {
 	return nil
 }
 
+// fkDefer - MigrateSchemaOpts maʼlumotnoma/hujjat bosqiçida FK cheklovlarini yiğadi (keyin bir yöla qöşiladi).
+type fkDefer struct{ list []fkRef }
+
+type fkDeferKey struct{}
+
+// renameFK - ustun qayta nomlanganda uning `fk_<jadval>_<ustun>` cheklovini ham qayta nomlaydi (bölsa).
+func renameFK(ctx context.Context, tx *sql.Tx, table, from, to string) error {
+	oldName, newName := safeIdent("fk", table, from), safeIdent("fk", table, to)
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM pg_constraint WHERE conrelid = to_regclass($1) AND conname = $2", table, oldName).Scan(&n); err != nil {
+		return fmt.Errorf("migrate %s: FK %s: %w", table, oldName, translateError(err))
+	}
+	if n == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s RENAME CONSTRAINT %s TO %s;", table, oldName, newName)); err != nil {
+		return fmt.Errorf("migrate %s: FK %s -> %s: %w", table, oldName, newName, translateError(err))
+	}
+	return nil
+}
+
 func applyFKs(ctx context.Context, tx *sql.Tx, fks []fkRef) error {
+	if d, ok := ctx.Value(fkDeferKey{}).(*fkDefer); ok {
+		d.list = append(d.list, fks...)
+		return nil
+	}
 	for _, fk := range fks {
 		stmt := fmt.Sprintf("ALTER TABLE %s ADD CONSTRAINT %s FOREIGN KEY (%s) REFERENCES %s(%s) ON DELETE %s;",
 			fk.fromTable, safeIdent("fk", fk.fromTable, fk.fromColumn), fk.fromColumn, fk.toTable, colID, fk.onDelete)

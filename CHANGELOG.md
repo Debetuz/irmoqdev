@@ -40,6 +40,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **SQLite: jadvalni qayta quriş (buzuvçi rejimda tur özgarişi)**: keyin qöşilgan, eski yozuvlarda böş ustun endi
   qayta qurişni yiqitmaydi (NULL saqlanadi); tur özgargan ustundagi qiymat yangi turga (butun son, bool, sana) mos
   kelmasa migratsiya aniq xato bilan bekor qilinadi - avval "abc" butun son ustuniga jim yozilib, keyin röyxat xato berardi.
+- **PostgreSQL migratsiyasi**: string uzunligi oşirilsa yoki enum'ga uzunroq qiymat qöşilsa ustun endi buzuvçi
+  rejimsiz kengaytiriladi (avval yangi qiymat "value too long" bilan rad etilardi); kalit (PRIMARY KEY) ustuni
+  buzuvçi rejimda ham jim öçirilmaydi (jadval kalitsiz qolardi) - aniq xato; `id:` böyiça qayta nomlangan havola
+  ustunining FK cheklovi ham yangi nom oladi; bir qadamda qöşilgan ikki maʼlumotnomadan biri ikkinçisiga havola
+  qilsa migratsiya endi yiqilmaydi (FK barça jadvallar yaratilgandan keyin qöşiladi); migratsiya tranzaksiyasi
+  qulfni 15 soniyadan ortiq kutmaydi (uzoq tranzaksiya ortida server qotib qolmasin).
 
 ## 0.53.0 (2026-12-20)
 
