@@ -39,7 +39,7 @@ func (e *Engine) Upsert(ctx context.Context, rec storage.Record, keyColumns []st
 	if err := checkUpsert(rec, keyColumns); err != nil {
 		return err
 	}
-	if e.audited[rec.Table] {
+	if e.cfg().audited[rec.Table] {
 		return e.auditedUpsert(ctx, rec, keyColumns)
 	}
 	return e.upsertOn(ctx, e.db, rec, keyColumns)

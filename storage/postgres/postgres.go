@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lib/pq"
@@ -26,15 +27,10 @@ import (
 // ...) shu paket ichida bitta joyda (ddl.go) belgilangan, shuning uchun DDL
 // bilan runtime yozish-o'qish har doim bir xil nomlash qoidasiga amal qiladi.
 type Engine struct {
-	db     *sql.DB
-	totals map[string]*pgTotals // register jadvali nomi -> jamlanma (ConfigureTotals)
-	// ledgerTotals — ledger jadvali nomi -> jamlanma (ConfigureTotals).
-	ledgerTotals map[string]*pgLedgerTotals
-	// totalsOff — jamlanmasi YOQILMAGAN registr/leder jamlanma jadvallari nomlari (ConfigureTotals; qarang
-	// clearDisabledTotals, totals_off.go).
-	totalsOff []string
-	// audited — audit_trail yoqilgan ma'lumot registri jadvallari (ConfigureTotals, qarang audit.go).
-	audited map[string]bool
+	db *sql.DB
+	// conf — ConfigureTotals sozlamalari (jamlanma, audit, tarix): bitta atomik körsatkiç (tekşiruv M11, 2026-12-20) -
+	// Konfigurator "▶" ularni işlayotgan server ustida almaştiradi; tranzaksiya oçilganda surat olinadi.
+	conf atomic.Pointer[totalsConfig]
 	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
 	attachOnce sync.Once
 	attachErr  error
@@ -50,12 +46,10 @@ type Engine struct {
 	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
 	eventsOnce sync.Once
 	eventsErr  error
-	// history — `history: true` obyektlar (ConfigureTotals, qarang history.go); nil - hech qayerda yo'q.
-	history  *storage.HistoryIndex
-	histOnce sync.Once
-	histErr  error
-	chgOnce  sync.Once
-	chgErr   error
+	histOnce   sync.Once
+	histErr    error
+	chgOnce    sync.Once
+	chgErr     error
 }
 
 // Open — dsn bo'yicha ulanadi va tayyor Engine qaytaradi (Ping bilan
@@ -141,7 +135,7 @@ func isAppendOnly(table string) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
-	if e.totals[rec.Table] != nil || e.ledgerTotals[rec.Table] != nil || e.history.Touches(rec.Table) {
+	if e.cfg().totals[rec.Table] != nil || e.cfg().ledgerTotals[rec.Table] != nil || e.cfg().history.Touches(rec.Table) {
 		// Jamlanmali registr yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada.
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
@@ -207,7 +201,7 @@ type execQuerier interface {
 }
 
 func (e *Engine) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
-	if e.history.Header(table) {
+	if e.cfg().history.Header(table) {
 		// Tarixli obyekt: o'zgarish va versiya BIR tranzaksiyada.
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
@@ -560,7 +554,7 @@ func normalizeScanned(v any) any {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
-	return batchGetBalances(ctx, e.db, e.totals[RegisterTable(q.Register)], q)
+	return batchGetBalances(ctx, e.db, e.cfg().totals[RegisterTable(q.Register)], q)
 }
 
 // querier — e.db (*sql.DB) va t.tx (*sql.Tx) ikkalasi ham qondiradigan
@@ -784,7 +778,7 @@ func scanBalanceRows(ctx context.Context, q querier, query string, args []any, d
 // ListBalances — registr qoldiqlari o'lchov kalitlari bo'yicha sahifalab (qarang
 // storage.ListBalancesQuery). Tartib — o'lchovlar (to'liq, barqaror sahifalash).
 func (e *Engine) ListBalances(ctx context.Context, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
-	return listBalances(ctx, e.db, e.totals, lq)
+	return listBalances(ctx, e.db, e.cfg().totals, lq)
 }
 
 // ListBalances — storage.Tx: Engine.ListBalances bilan AYNAN bir xil SQL, USHBU
@@ -865,12 +859,12 @@ func sameKeySet(names []string, m map[string]any) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
-	if e.history.Versioned() {
+	if e.cfg().history.Versioned() {
 		if err := e.ensureVersions(ctx); err != nil {
 			return nil, err
 		}
 	}
-	if e.history.Exchange() {
+	if e.cfg().history.Exchange() {
 		if err := e.ensureChanges(ctx); err != nil {
 			return nil, err
 		}
@@ -879,7 +873,7 @@ func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
 	if err != nil {
 		return nil, translateError(err)
 	}
-	return &pgTx{tx: tx, totals: e.totals, ledgerTotals: e.ledgerTotals, e: e, hist: storage.NewHistoryDirty(e.history)}, nil
+	return &pgTx{tx: tx, totals: e.cfg().totals, ledgerTotals: e.cfg().ledgerTotals, e: e, hist: storage.NewHistoryDirty(e.cfg().history)}, nil
 }
 
 type pgTx struct {

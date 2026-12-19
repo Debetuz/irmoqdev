@@ -52,7 +52,7 @@ func (e *Engine) batchGetLedgerBalances(ctx context.Context, x execQuerier, lq s
 		names[i], kinds[i], scalars[i] = n, col, expr
 	}
 
-	lt := e.ledgerTotals[table]
+	lt := e.cfg().ledgerTotals[table]
 	var cut *time.Time
 	where := ""
 	var tailArgs []any

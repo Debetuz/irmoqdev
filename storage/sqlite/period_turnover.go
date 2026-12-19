@@ -240,7 +240,7 @@ func sqliteLimit(limit, offset int) string {
 // qatorlar yig'indisi (SUM OVER, SQLite 3.25+). "?" belgilari SQL matni tartibida to'ldiriladi.
 func (e *Engine) periodBalancesSQL(q storage.RegisterPeriodTurnoverQuery, pk string, dimCols, res, scalars, filterConds []string, filterArgs []any) (string, []any) {
 	table := RegisterTable(q.Register)
-	tt := e.totals[table]
+	tt := e.cfg().totals[table]
 	var args []any
 	branch := func(from, colsSQL string, extra []string, extraArgs []any) string {
 		all := append(append([]string{}, extra...), filterConds...)

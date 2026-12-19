@@ -317,7 +317,7 @@ func (d sqliteDialect) Totals(register string) (string, bool) {
 	if d.e == nil {
 		return "", false
 	}
-	if tt := d.e.totals[RegisterTable(register)]; tt != nil {
+	if tt := d.e.cfg().totals[RegisterTable(register)]; tt != nil {
 		return tt.totalsTable, true
 	}
 	return "", false
@@ -333,7 +333,7 @@ func (d sqliteDialect) LedgerTotals(ledger string) (string, bool) {
 	if d.e == nil {
 		return "", false
 	}
-	if lt := d.e.ledgerTotals[LedgerTable(ledger)]; lt != nil {
+	if lt := d.e.cfg().ledgerTotals[LedgerTable(ledger)]; lt != nil {
 		return lt.totalsTable, true
 	}
 	return "", false

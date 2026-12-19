@@ -7,7 +7,7 @@ import "context"
 // yoqilsa SyncTotals "jadval böş emas" deb uni qayta qurmas va qoldiq doimiy notöğri çiqar edi. Böş jadval esa
 // yoqilganda harakatlardan qayta quriladi.
 func (e *Engine) clearDisabledTotals(ctx context.Context) error {
-	for _, table := range e.totalsOff {
+	for _, table := range e.cfg().totalsOff {
 		var exists bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)", table).Scan(&exists); err != nil {
 			return translateError(err)

@@ -60,20 +60,21 @@ type pgTotals struct {
 // o'qish esa jamlanmadan foydalanadi. Ishga tushirishda, parallel foydalanishdan
 // OLDIN bir marta chaqiriladi.
 func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) {
-	e.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
-	e.audited = map[string]bool{}
+	c := &totalsConfig{}
+	c.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
+	c.audited = map[string]bool{}
 	for _, ir := range reg.InformationRegisters {
 		if ir.AuditTrail {
-			e.audited[InfoRegisterTable(ir.Name)] = true
+			c.audited[InfoRegisterTable(ir.Name)] = true
 		}
 	}
-	e.totalsOff = nil
-	e.configureLedgerTotals(reg)
-	e.totals = map[string]*pgTotals{}
+	c.totalsOff = nil
+	e.configureLedgerTotals(c, reg)
+	c.totals = map[string]*pgTotals{}
 	for _, name := range sortedKeys2(reg.Registers) {
 		r := reg.Registers[name]
 		if !r.Totals {
-			e.totalsOff = append(e.totalsOff, RegisterTotalsTable(r.Name))
+			c.totalsOff = append(c.totalsOff, RegisterTotalsTable(r.Name))
 			continue
 		}
 		tt := &pgTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
@@ -87,8 +88,9 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) {
 			tt.spec.Resources = append(tt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
 			tt.resCols = append(tt.resCols, pgColumnName(f.Name))
 		}
-		e.totals[tt.table] = tt
+		c.totals[tt.table] = tt
 	}
+	e.conf.Store(c)
 }
 
 // applyRecords — yozilgan (sign=+1) yoki o'chiriladigan (sign=−1) qatorlar
@@ -111,8 +113,9 @@ func (e *Engine) SyncTotals(ctx context.Context) error {
 	if err := e.syncLedgerTotals(ctx); err != nil {
 		return err
 	}
-	for _, name := range sortedKeys2(e.totals) {
-		tt := e.totals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.totals) {
+		tt := conf.totals[name]
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+tt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)
@@ -135,7 +138,7 @@ func (e *Engine) SyncTotals(ctx context.Context) error {
 // RebuildTotals — registr jamlanmasini harakatlardan noldan qayta quradi
 // (tuzatish/qayta tiklash uchun).
 func (e *Engine) RebuildTotals(ctx context.Context, register string) error {
-	tt := e.totals[RegisterTable(register)]
+	tt := e.cfg().totals[RegisterTable(register)]
 	if tt == nil {
 		return fmt.Errorf("postgres: RebuildTotals: %q registrida totals yoqilmagan", register)
 	}
@@ -184,8 +187,9 @@ func (e *Engine) CheckTotals(ctx context.Context) ([]storage.TotalsMismatch, err
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range sortedKeys2(e.totals) {
-		tt := e.totals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.totals) {
+		tt := conf.totals[name]
 		// Kutilgan: harakatlardan (o'lchovlar, oy) bo'yicha ishorali yig'indi.
 		monthExpr := "to_char(" + colPeriod + " AT TIME ZONE 'UTC', 'YYYY-MM')"
 		cols := append(append([]string{}, tt.dimCols...), monthExpr+" AS "+totalsMonthCol)

@@ -1,0 +1,24 @@
+package postgres
+
+import "github.com/Debetuz/irmoqdev/storage"
+
+// totalsConfig - ConfigureTotals natijasi (tekşiruv M11, 2026-12-20). Yangi qiymat töliq quriladi, keyin bitta atomik
+// yozuv bilan almaştiriladi: Konfigurator "▶" uni işlayotgan server ustida çaqiradi, avval esa xaritalar boşqa
+// gorutinalar öqib turganda bittalab qayta yozilardi (maʼlumot poygasi, yarim sozlangan holat).
+type totalsConfig struct {
+	totals       map[string]*pgTotals       // register jadvali nomi -> jamlanma
+	ledgerTotals map[string]*pgLedgerTotals // ledger jadvali nomi -> jamlanma
+	totalsOff    []string                   // jamlanmasi YOQILMAGAN registr/leder jamlanma jadvallari (clearDisabledTotals, totals_off.go)
+	audited      map[string]bool            // audit_trail yoqilgan maʼlumot registri jadvallari (audit.go)
+	history      *storage.HistoryIndex      // `history: true` obyektlar (history.go); nil - hech qayerda yöq
+}
+
+var noTotalsConfig = &totalsConfig{}
+
+// cfg - joriy sozlamalar (ConfigureTotals çaqirilmagan bölsa böş).
+func (e *Engine) cfg() *totalsConfig {
+	if c := e.conf.Load(); c != nil {
+		return c
+	}
+	return noTotalsConfig
+}

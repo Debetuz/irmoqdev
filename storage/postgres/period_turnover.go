@@ -192,7 +192,7 @@ func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.Regis
 // o'lchovlar kaliti bo'yicha OLDINGI qatorlar (sentinel ham) sof yig'indisi (SUM OVER).
 func (e *Engine) periodBalancesSQL(q storage.RegisterPeriodTurnoverQuery, pk string, dimCols, res, filterConds []string, arg func(any) string) string {
 	table := RegisterTable(q.Register)
-	tt := e.totals[table]
+	tt := e.cfg().totals[table]
 	where := func(extra ...string) string {
 		all := append(append([]string{}, extra...), filterConds...)
 		if len(all) == 0 {

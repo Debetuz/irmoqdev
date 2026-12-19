@@ -105,7 +105,7 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 		}
 	}
 
-	tt := e.totals[table]
+	tt := e.cfg().totals[table]
 	var branches []string
 	if q.From != nil {
 		if tt != nil {

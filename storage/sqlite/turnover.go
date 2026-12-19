@@ -77,7 +77,7 @@ func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnove
 	// oy boshi (chegara oyidan oldingi), shuning uchun "From'dan oldin" va "To'gacha"
 	// shartlari o'zgarishsiz ishlaydi. To chegara oyidan oldin bo'lsa (noto'g'ri
 	// diapazon) — jamlanmadan foydalanilmaydi (postgres tengdoshi bilan bir xil).
-	lt := e.ledgerTotals[table]
+	lt := e.cfg().ledgerTotals[table]
 	var cut *time.Time
 	if lt != nil {
 		switch {

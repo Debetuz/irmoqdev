@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -57,12 +58,9 @@ type Engine struct {
 	mu   sync.RWMutex
 	cols map[string]map[string]column
 
-	totals map[string]*sqlTotals // register jadvali nomi -> jamlanma (ConfigureTotals)
-	// ledgerTotals — ledger jadvali nomi -> jamlanma (ConfigureTotals).
-	ledgerTotals map[string]*sqlLedgerTotals
-	// totalsOff — jamlanmasi YOQILMAGAN registr/leder jamlanma jadvallari nomlari (ConfigureTotals; qarang
-	// clearDisabledTotals, totals_off.go).
-	totalsOff []string
+	// conf — ConfigureTotals sozlamalari (jamlanma, audit, tarix): bitta atomik körsatkiç (tekşiruv M11, 2026-12-20) -
+	// Konfigurator "▶" ularni işlayotgan server ustida almaştiradi; tranzaksiya oçilganda surat olinadi.
+	conf atomic.Pointer[totalsConfig]
 	// attachOnce — irmoq_attachments jadvali bir marta yaratiladi (attachments.go, B29).
 	attachOnce sync.Once
 	attachErr  error
@@ -78,14 +76,10 @@ type Engine struct {
 	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
 	eventsOnce sync.Once
 	eventsErr  error
-	// audited — audit_trail yoqilgan ma'lumot registri jadvallari (ConfigureTotals, qarang audit.go).
-	audited map[string]bool
-	// history — `history: true` obyektlar (ConfigureTotals, qarang history.go); nil - hech qayerda yo'q.
-	history  *storage.HistoryIndex
-	histOnce sync.Once
-	histErr  error
-	chgOnce  sync.Once
-	chgErr   error
+	histOnce   sync.Once
+	histErr    error
+	chgOnce    sync.Once
+	chgErr     error
 }
 
 // Open — SQLite faylini ochadi (yo'q bo'lsa yaratiladi). Har bir ulanishda
@@ -348,7 +342,7 @@ func fromDBValue(c column, v any) (any, error) {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
-	if e.totals[rec.Table] != nil || e.ledgerTotals[rec.Table] != nil || e.history.Touches(rec.Table) {
+	if e.cfg().totals[rec.Table] != nil || e.cfg().ledgerTotals[rec.Table] != nil || e.cfg().history.Touches(rec.Table) {
 		// Jamlanmali registr yoki tarixli obyekt: yozuv va jamlanma/versiya BIR tranzaksiyada.
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
@@ -445,7 +439,7 @@ func (e *Engine) insertRecords(ctx context.Context, conn execQuerier, table stri
 // ---------------------------------------------------------------------------
 
 func (e *Engine) Update(ctx context.Context, table, id string, fields map[string]any, expectVersion int64) error {
-	if e.history.Header(table) {
+	if e.cfg().history.Header(table) {
 		// Tarixli obyekt: o'zgarish va versiya BIR tranzaksiyada.
 		tx, err := e.BeginTx(ctx)
 		if err != nil {
@@ -1006,7 +1000,7 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 		cond = fmt.Sprintf("(%s) IN (VALUES %s)", strings.Join(dimCols, ", "), strings.Join(tuples, ", "))
 	}
 
-	plan, err := planBalance(e.totals[table], table, dimCols, resCols, resKinds, cond, condArgs, bq.AsOf)
+	plan, err := planBalance(e.cfg().totals[table], table, dimCols, resCols, resKinds, cond, condArgs, bq.AsOf)
 	if err != nil {
 		return nil, err
 	}
@@ -1213,7 +1207,7 @@ func (e *Engine) listBalances(ctx context.Context, conn execQuerier, lq storage.
 		}
 		conds = append(conds, dimEq(sqliteColumnName(n), v, &condArgs))
 	}
-	plan, err := planBalance(totalsForList(e.totals[table], lq.AsOf, lq.Limit), table, dimCols, resCols, resKinds, strings.Join(conds, " AND "), condArgs, lq.AsOf)
+	plan, err := planBalance(totalsForList(e.cfg().totals[table], lq.AsOf, lq.Limit), table, dimCols, resCols, resKinds, strings.Join(conds, " AND "), condArgs, lq.AsOf)
 	if err != nil {
 		return nil, err
 	}
@@ -1250,12 +1244,12 @@ func sameKeySet(names []string, m map[string]any) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
-	if e.history.Versioned() {
+	if e.cfg().history.Versioned() {
 		if err := e.ensureVersions(ctx); err != nil {
 			return nil, err
 		}
 	}
-	if e.history.Exchange() {
+	if e.cfg().history.Exchange() {
 		if err := e.ensureChanges(ctx); err != nil {
 			return nil, err
 		}
@@ -1264,12 +1258,16 @@ func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
 	if err != nil {
 		return nil, translateError(err)
 	}
-	return &sqliteTx{e: e, tx: tx, hist: storage.NewHistoryDirty(e.history)}, nil
+	conf := e.cfg()
+	return &sqliteTx{e: e, tx: tx, conf: conf, hist: storage.NewHistoryDirty(conf.history)}, nil
 }
 
 type sqliteTx struct {
 	e  *Engine
 	tx *sql.Tx
+	// conf - tranzaksiya oçilgandagi jamlanma sozlamalari (tekşiruv M11): "▶" ularni almaştirsa ham şu tranzaksiya
+	// boşidan oxirigaça bir xil sozlama bilan yozadi.
+	conf *totalsConfig
 	// hist — shu tranzaksiyada o'zgargan tarixli obyektlar (Commit'dan oldin versiya yoziladi).
 	hist *storage.HistoryDirty
 }
@@ -1298,11 +1296,11 @@ func (t *sqliteTx) BulkInsert(ctx context.Context, table string, recs []storage.
 		return err
 	}
 	t.hist.OnInsert(table, recs)
-	if tt := t.e.totals[table]; tt != nil {
+	if tt := t.conf.totals[table]; tt != nil {
 		// Jamlanma harakatlar bilan BIR tranzaksiyada (delta).
 		return tt.applyRecords(ctx, t.tx, recs, +1)
 	}
-	if lt := t.e.ledgerTotals[table]; lt != nil {
+	if lt := t.conf.ledgerTotals[table]; lt != nil {
 		return lt.applyRecords(ctx, t.tx, recs, +1)
 	}
 	return nil
@@ -1318,10 +1316,10 @@ func (t *sqliteTx) Update(ctx context.Context, table, id string, fields map[stri
 
 func (t *sqliteTx) DeleteWhere(ctx context.Context, table string, where []storage.Condition) (int64, error) {
 	t.hist.OnDelete(table, where)
-	if tt := t.e.totals[table]; tt != nil {
+	if tt := t.conf.totals[table]; tt != nil {
 		return t.e.deleteWithTotals(ctx, t.tx, tt, table, where)
 	}
-	if lt := t.e.ledgerTotals[table]; lt != nil {
+	if lt := t.conf.ledgerTotals[table]; lt != nil {
 		return t.e.deleteWithLedgerTotals(ctx, t.tx, lt, table, where)
 	}
 	return t.e.deleteWhere(ctx, t.tx, table, where)

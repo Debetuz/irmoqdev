@@ -13,7 +13,7 @@ import (
 )
 
 // Audit izi (qarang storage/audit.go). Faqat `audit_trail: true` noperiodik ma'lumot registrlari — ConfigureTotals
-// ularni e.audited'ga qo'shadi; Upsert shu jadvallar uchun bitta tranzaksiyada: eski qator (FOR UPDATE) -> upsert ->
+// ularni e.cfg().audited'ga qo'shadi; Upsert shu jadvallar uchun bitta tranzaksiyada: eski qator (FOR UPDATE) -> upsert ->
 // yangi qator -> farq -> sys_audit_log.
 
 const auditTableName = storage.AuditTable

@@ -72,22 +72,23 @@ type sqlTotals struct {
 // jamlanmani yoqadi (qarang postgres tengdoshi). Parallel foydalanishdan
 // OLDIN bir marta chaqiriladi.
 func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
-	e.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
-	e.audited = map[string]bool{}
+	c := &totalsConfig{}
+	c.history = storage.NewHistoryIndex(storage.HistorySpecs(reg, CatalogTable, DocumentTable, DocumentSectionTable))
+	c.audited = map[string]bool{}
 	for _, ir := range reg.InformationRegisters {
 		if ir.AuditTrail {
-			e.audited[InfoRegisterTable(ir.Name)] = true
+			c.audited[InfoRegisterTable(ir.Name)] = true
 		}
 	}
-	e.totalsOff = nil
-	if err := e.configureLedgerTotals(reg); err != nil {
+	c.totalsOff = nil
+	if err := e.configureLedgerTotals(c, reg); err != nil {
 		return err
 	}
-	e.totals = map[string]*sqlTotals{}
+	c.totals = map[string]*sqlTotals{}
 	for _, name := range sortedKeys2(reg.Registers) {
 		r := reg.Registers[name]
 		if !r.Totals {
-			e.totalsOff = append(e.totalsOff, RegisterTotalsTable(r.Name))
+			c.totalsOff = append(c.totalsOff, RegisterTotalsTable(r.Name))
 			continue
 		}
 		tt := &sqlTotals{table: RegisterTable(r.Name), totalsTable: RegisterTotalsTable(r.Name)}
@@ -118,8 +119,9 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
 			tt.resCols = append(tt.resCols, sqliteColumnName(f.Name))
 			tt.resKinds = append(tt.resKinds, k)
 		}
-		e.totals[tt.table] = tt
+		c.totals[tt.table] = tt
 	}
+	e.conf.Store(c)
 	return nil
 }
 
@@ -324,8 +326,9 @@ func (e *Engine) SyncTotals(ctx context.Context) error {
 	if err := e.syncLedgerTotals(ctx); err != nil {
 		return err
 	}
-	for _, name := range sortedKeys2(e.totals) {
-		tt := e.totals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.totals) {
+		tt := conf.totals[name]
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+tt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)
@@ -347,7 +350,7 @@ func (e *Engine) SyncTotals(ctx context.Context) error {
 
 // RebuildTotals — registr jamlanmasini harakatlardan noldan qayta quradi.
 func (e *Engine) RebuildTotals(ctx context.Context, register string) error {
-	tt := e.totals[RegisterTable(register)]
+	tt := e.cfg().totals[RegisterTable(register)]
 	if tt == nil {
 		return fmt.Errorf("sqlite: RebuildTotals: %q registrida totals yoqilmagan", register)
 	}
@@ -383,8 +386,9 @@ func (e *Engine) CheckTotals(ctx context.Context) ([]storage.TotalsMismatch, err
 	if err != nil {
 		return nil, err
 	}
-	for _, name := range sortedKeys2(e.totals) {
-		tt := e.totals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.totals) {
+		tt := conf.totals[name]
 		recs, err := e.movementRecords(ctx, e.db, tt, "", nil)
 		if err != nil {
 			return nil, err

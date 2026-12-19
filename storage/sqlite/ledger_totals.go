@@ -64,12 +64,12 @@ type sqlLedgerTotals struct {
 	resKinds    []column
 }
 
-func (e *Engine) configureLedgerTotals(reg *metadata.SchemaRegistry) error {
-	e.ledgerTotals = map[string]*sqlLedgerTotals{}
+func (e *Engine) configureLedgerTotals(c *totalsConfig, reg *metadata.SchemaRegistry) error {
+	c.ledgerTotals = map[string]*sqlLedgerTotals{}
 	for _, name := range sortedKeys2(reg.AccountingRegisters) {
 		r := reg.AccountingRegisters[name]
 		if !r.Totals {
-			e.totalsOff = append(e.totalsOff, LedgerTotalsTable(r.Name))
+			c.totalsOff = append(c.totalsOff, LedgerTotalsTable(r.Name))
 			continue
 		}
 		lt := &sqlLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}
@@ -87,7 +87,7 @@ func (e *Engine) configureLedgerTotals(reg *metadata.SchemaRegistry) error {
 			lt.resCols = append(lt.resCols, sqliteColumnName(f.Name))
 			lt.resKinds = append(lt.resKinds, k)
 		}
-		e.ledgerTotals[lt.table] = lt
+		c.ledgerTotals[lt.table] = lt
 	}
 	return nil
 }
@@ -373,8 +373,9 @@ func (lt *sqlLedgerTotals) halvesSQL(table string, names []string, scalars []str
 
 // SyncLedger — jamlanma bo'sh, provodkalar bor bo'lsa qayta quradi.
 func (e *Engine) syncLedgerTotals(ctx context.Context) error {
-	for _, name := range sortedKeys2(e.ledgerTotals) {
-		lt := e.ledgerTotals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.ledgerTotals) {
+		lt := conf.ledgerTotals[name]
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+lt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)
@@ -397,7 +398,7 @@ func (e *Engine) syncLedgerTotals(ctx context.Context) error {
 // RebuildLedgerTotals — buxgalteriya registri jamlanmasini provodkalardan noldan
 // qayta quradi.
 func (e *Engine) RebuildLedgerTotals(ctx context.Context, ledger string) error {
-	lt := e.ledgerTotals[LedgerTable(ledger)]
+	lt := e.cfg().ledgerTotals[LedgerTable(ledger)]
 	if lt == nil {
 		return fmt.Errorf("sqlite: RebuildLedgerTotals: %q buxgalteriya registrida totals yoqilmagan", ledger)
 	}
@@ -434,8 +435,9 @@ type ledgerTotalsRow struct {
 
 func (e *Engine) checkLedgerTotals(ctx context.Context) ([]storage.TotalsMismatch, error) {
 	var out []storage.TotalsMismatch
-	for _, name := range sortedKeys2(e.ledgerTotals) {
-		lt := e.ledgerTotals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.ledgerTotals) {
+		lt := conf.ledgerTotals[name]
 		recs, err := e.ledgerRecords(ctx, e.db, lt, "", nil)
 		if err != nil {
 			return nil, err

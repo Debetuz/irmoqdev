@@ -31,6 +31,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Yangilaşdan oldingi zaxira bir ötiş uçun bir marta**: sxema versiyasi yozilmay qolgan holatda (konfiguratsiya
   qatlami yuklanmagan yoki maʼlumot migratsiyasi yiqilgan) dastur har işga tuşişda bazaning yangi töliq nusxasini
   olardi; endi birinçi nusxa qayta işlatiladi.
+- **Konfigurator "▶" va işlayotgan server**: jamlanma, audit va obyekt tarixi sozlamalari endi töliq quriladi va
+  bitta atomik yozuv bilan almaştiriladi, tranzaksiya oçilgandagi sozlama oxirigaça işlatiladi. Avval xaritalar boşqa
+  so'rovlar öqib turganda bittalab qayta yozilardi (maʼlumot poygasi; yozuv yarim sozlangan holatni körişi mumkin edi).
 
 ## 0.53.0 (2026-12-20)
 

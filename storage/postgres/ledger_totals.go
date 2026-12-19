@@ -53,12 +53,12 @@ type pgLedgerTotals struct {
 	resCols     []string
 }
 
-func (e *Engine) configureLedgerTotals(reg *metadata.SchemaRegistry) {
-	e.ledgerTotals = map[string]*pgLedgerTotals{}
+func (e *Engine) configureLedgerTotals(c *totalsConfig, reg *metadata.SchemaRegistry) {
+	c.ledgerTotals = map[string]*pgLedgerTotals{}
 	for _, name := range sortedKeys2(reg.AccountingRegisters) {
 		r := reg.AccountingRegisters[name]
 		if !r.Totals {
-			e.totalsOff = append(e.totalsOff, LedgerTotalsTable(r.Name))
+			c.totalsOff = append(c.totalsOff, LedgerTotalsTable(r.Name))
 			continue
 		}
 		lt := &pgLedgerTotals{table: LedgerTable(r.Name), totalsTable: LedgerTotalsTable(r.Name)}
@@ -68,7 +68,7 @@ func (e *Engine) configureLedgerTotals(reg *metadata.SchemaRegistry) {
 			lt.spec.Resources = append(lt.spec.Resources, storage.TotalsResource{Name: f.Name, Decimal: f.Type == metadata.TypeDecimal, Scale: int32(f.Scale)})
 			lt.resCols = append(lt.resCols, pgColumnName(f.Name))
 		}
-		e.ledgerTotals[lt.table] = lt
+		c.ledgerTotals[lt.table] = lt
 	}
 }
 
@@ -227,7 +227,7 @@ func (e *Engine) rebuildLedgerTotals(ctx context.Context, lt *pgLedgerTotals) er
 // RebuildLedgerTotals — buxgalteriya registri jamlanmasini provodkalardan noldan
 // qayta quradi.
 func (e *Engine) RebuildLedgerTotals(ctx context.Context, ledger string) error {
-	lt := e.ledgerTotals[LedgerTable(ledger)]
+	lt := e.cfg().ledgerTotals[LedgerTable(ledger)]
 	if lt == nil {
 		return fmt.Errorf("postgres: RebuildLedgerTotals: %q buxgalteriya registrida totals yoqilmagan", ledger)
 	}
@@ -235,8 +235,9 @@ func (e *Engine) RebuildLedgerTotals(ctx context.Context, ledger string) error {
 }
 
 func (e *Engine) syncLedgerTotals(ctx context.Context) error {
-	for _, name := range sortedKeys2(e.ledgerTotals) {
-		lt := e.ledgerTotals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.ledgerTotals) {
+		lt := conf.ledgerTotals[name]
 		var hasTotals, hasMoves bool
 		if err := e.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+lt.totalsTable+")").Scan(&hasTotals); err != nil {
 			return translateError(err)
@@ -309,8 +310,9 @@ func (lt *pgLedgerTotals) readRows(ctx context.Context, e *Engine, query string)
 
 func (e *Engine) checkLedgerTotals(ctx context.Context) ([]storage.TotalsMismatch, error) {
 	var out []storage.TotalsMismatch
-	for _, name := range sortedKeys2(e.ledgerTotals) {
-		lt := e.ledgerTotals[name]
+	conf := e.cfg()
+	for _, name := range sortedKeys2(conf.ledgerTotals) {
+		lt := conf.ledgerTotals[name]
 		expected, err := lt.readRows(ctx, e, lt.ledgerHalvesAggSQL())
 		if err != nil {
 			return nil, err

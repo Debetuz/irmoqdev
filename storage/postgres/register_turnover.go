@@ -49,7 +49,7 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 		conds = append(conds, fmt.Sprintf("%s = %s", pgColumnName(n), arg(q.Filter[n])))
 	}
 	table := RegisterTable(q.Register)
-	tt := e.totals[table]
+	tt := e.cfg().totals[table]
 
 	// and — shartlar ro'yxatiga cond'ni qo'shib, " WHERE ..." qaytaradi.
 	where := func(extra ...string) string {
