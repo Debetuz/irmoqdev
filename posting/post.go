@@ -379,7 +379,11 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		}
 		// 6.0.1: `non_negative` (2026-12-19) - shu hujjat kamaytirgan kalitlar qoldig'i manfiy bo'lmasin.
 		if rd := reg.Registers[r]; rd != nil {
-			if err := storage.CheckNonNegative(ctx, tx, r, fieldNames(rd.Dimensions), rd.NonNegativeResources(), byRegister[r], 1); err != nil {
+			nn, err := storage.ActiveNonNegative(ctx, store, rd.NonNegativeRules())
+			if err != nil {
+				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+			}
+			if err := storage.CheckNonNegative(ctx, tx, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1); err != nil {
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 			}
 		}

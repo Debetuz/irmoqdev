@@ -46,7 +46,7 @@ type rawField struct {
 	// AutoSingle — yagona element bo'lsa formada avtomatik tanlash va yashirish (2026-12-06, qarang FieldDef.AutoSingle).
 	AutoSingle bool `yaml:"auto_single"`
 	// NonNegative — qoldiq registri resursi manfiy bo'lmasin (2026-12-19, nonnegative.go).
-	NonNegative *bool `yaml:"non_negative"`
+	NonNegative rawNonNegative `yaml:"non_negative"`
 	// DeadlineWarn — muddat maydoni ogohlantiriş oralığı (2026-12-17, deadline.go).
 	DeadlineWarn rawDeadline `yaml:"deadline_warn"`
 	// Multiline — ko'p qatorli matn (faqat string).
@@ -2226,21 +2226,22 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 	for i, rf := range raw {
 		p := fmt.Sprintf("%s[%d]", path, i)
 		f := FieldDef{
-			Name:            rf.Name,
-			ID:              rf.ID,
-			RefTarget:       rf.Ref,
-			Refs:            rf.Refs,
-			Length:          rf.Length,
-			Precision:       rf.Precision,
-			Scale:           rf.Scale,
-			IsIndexed:       rf.Indexed,
-			Values:          rf.Values,
-			DefaultConstant: rf.DefaultConstant,
-			Multiline:       rf.Multiline,
-			AutoSingle:      rf.AutoSingle,
-			NonNegative:     rf.NonNegative,
-			Format:          rf.Format,
-			Synonyms:        parseSynonyms(el, p+".synonyms", "maydon "+rf.Name, rf.Synonyms),
+			Name:              rf.Name,
+			ID:                rf.ID,
+			RefTarget:         rf.Ref,
+			Refs:              rf.Refs,
+			Length:            rf.Length,
+			Precision:         rf.Precision,
+			Scale:             rf.Scale,
+			IsIndexed:         rf.Indexed,
+			Values:            rf.Values,
+			DefaultConstant:   rf.DefaultConstant,
+			Multiline:         rf.Multiline,
+			AutoSingle:        rf.AutoSingle,
+			NonNegative:       rf.NonNegative.ptr(),
+			NonNegativeUnless: rf.NonNegative.Unless,
+			Format:            rf.Format,
+			Synonyms:          parseSynonyms(el, p+".synonyms", "maydon "+rf.Name, rf.Synonyms),
 		}
 
 		switch {
@@ -2339,7 +2340,10 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 			el.addf(p+".multiline", "%q: multiline faqat string maydon uchun", rf.Name)
 		}
 		f.DeadlineWarn = parseDeadlineWarn(el, p+".deadline_warn", f, rf.DeadlineWarn)
-		if rf.NonNegative != nil && path != "resources" {
+		if rf.NonNegative.Err != "" {
+			el.addf(p+".non_negative", "%q: %s", rf.Name, rf.NonNegative.Err)
+		}
+		if rf.NonNegative.Set && path != "resources" {
 			el.addf(p+".non_negative", "%q: non_negative faqat qoldiq registri (register, type: balance) resursida", rf.Name)
 		}
 		if rf.AutoSingle && (f.Type != TypeRef || !strings.HasPrefix(f.RefTarget, "Catalog.")) {
@@ -2541,6 +2545,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 		resolveGroup(fel, "Register."+name, "dimensions", r.Dimensions)
 		resolveGroup(fel, "Register."+name, "resources", r.Resources)
 		resolveGroup(fel, "Register."+name, "attributes", r.Attributes)
+		linkNonNegativeUnless(fel, reg, "Register."+name, r.Resources)
 		// P10: tarkibiy havola ikkinchi ustun `<nom>_type` ni oladi - shu nomli maydon bilan to'qnashmasin.
 		names := map[string]bool{}
 		for _, grp := range [][]FieldDef{r.Dimensions, r.Resources, r.Attributes} {

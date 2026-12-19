@@ -673,7 +673,11 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 		// 4.1-qadam: `non_negative` (2026-12-19) - kirimni bekor qilish qoldiqni manfiyga tushirmasin (1C UT "Контроль
 		// остатков"). Sanadan mustaqil - orqa sanali sotuv ham ushlanadi.
-		if nn := r.NonNegativeResources(); len(nn) > 0 && !skipBalanceCheck(ctx) {
+		nn, err := storage.ActiveNonNegative(ctx, store, r.NonNegativeRules())
+		if err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+		if len(nn) > 0 && !skipBalanceCheck(ctx) {
 			rows := logRows[postgres.RegisterTable(r.Name)]
 			recs := make([]storage.Record, len(rows))
 			for i, f := range rows {

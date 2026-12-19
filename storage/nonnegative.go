@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/shopspring/decimal"
 )
 
@@ -141,4 +142,42 @@ func describeKey(k BalanceKey) string {
 		parts = append(parts, fmt.Sprintf("%s=%v", n, k.Dims[n]))
 	}
 	return strings.Join(parts, ", ")
+}
+
+// ActiveNonNegative - `non_negative` qoidalaridan HOZIR amal qiladiganlari (resurs nomlari): `unless` konstantasi
+// yoqilgan bo'lsa resurs chiqarib tashlanadi (2026-12-19; 1C UT "Контролировать остатки" sozlamasi kabi). Konstanta
+// bazada berilmagan bo'lsa - uning `default` qiymati, u ham yo'q bo'lsa - o'chiq (tekshiruv ishlaydi).
+func ActiveNonNegative(ctx context.Context, store Engine, rules []metadata.NonNegativeRule) ([]string, error) {
+	var out []string
+	var row map[string]any
+	loaded := false
+	for _, r := range rules {
+		if r.Unless == "" {
+			out = append(out, r.Resource)
+			continue
+		}
+		if !loaded {
+			recs, err := store.Find(ctx, Query{Table: metadata.ConstantsTable, Where: []Condition{{Column: "id", Op: OpEq, Value: metadata.ConstantsRowID}}})
+			if err != nil {
+				return nil, fmt.Errorf("konstantalarni o'qish: %w", err)
+			}
+			if len(recs) > 0 {
+				row = recs[0].Fields
+			}
+			loaded = true
+		}
+		on := false
+		switch v := row[r.Unless].(type) {
+		case bool:
+			on = v
+		case int64:
+			on = v != 0
+		case nil:
+			on = r.UnlessDefault
+		}
+		if !on {
+			out = append(out, r.Resource)
+		}
+	}
+	return out, nil
 }

@@ -144,6 +144,12 @@ type FieldDef struct {
 	// mumkin emas (tovar, kassa), false - mumkin (qarzlar) va bu ongli tanlov, nil - e'lon qilinmagan (`irmoq check`
 	// maslahat beradi). Platforma uni har yozuvda (o'tkazish, bekor qilish) tekshiradi.
 	NonNegative *bool
+	// NonNegativeUnless — `non_negative: {unless: <konstanta>}` (2026-12-19): bool konstanta yoqilgan bo'lsa tekshiruv
+	// o'chadi (1C UT "Контролировать остатки" sozlamasi kabi - mijoz administratori dasturda tanlaydi). Bo'sh - shartsiz.
+	NonNegativeUnless string
+	// NonNegativeUnlessDefault — o'sha konstantaning `default` qiymati (yuklashda yoziladi; konstanta bazada hali
+	// saqlanmagan bo'lsa shu ishlatiladi).
+	NonNegativeUnlessDefault bool
 	// DeadlineWarn — muddat maydoni (2026-12-17, deadline.go): sana maydonida muddatgaça şuncha daqiqa qolsa
 	// sariq, ötgan bo'lsa qizil. 0 - yo'q. Faqat interfeys.
 	DeadlineWarn int
