@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.53.0 (2026-12-20)
 
 - **Almaşuv xabarini qabul qiliş atomik**: xabar yoki töliq qöllanadi, yoki hech narsa. Avval ötkazilgan hujjatlar
   oldin ötkazişdan çiqarilardi, keyin maʼlumot yozilardi - yozuv yiqilsa hujjatlar ötkazilmagan (qoldiqsiz) qolardi;

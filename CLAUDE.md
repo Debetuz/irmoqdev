@@ -5195,7 +5195,7 @@ Boşqa CHECK matni ATAYLAB soliştirilmaydi (platforma versiyasi bilan özgariş
 Bajarilmagan P9 maʼlumot migratsiyasi bölsa (`pendingAppMigrations`) yangi ölçov va `totals_` kaliti özgarişi ruxsat.
 Moslik tekşiruvi endi `upgradeStorageFormat` dan OLDIN (`stored != reg.Version` bölsa): yangi format qadami registr
 jadvallarini özgartirsa, tekşiruv eski formatni ham tanişi kerak. Testlar: `standalone/strict_tables_test.go`.
-Hali oçiq (tekşiruv hisobotidan): almaşuv qabuli atomik emas.
+Tekşiruv hisobotining asosiy (Critical/High) bandlari 0.53.0 da yopildi; Medium/Low bandlar - `_git_backup/reviews/`.
 
 ## H4, H6 va formatni avtomatik tiklaş (2026-12-20, IRMOQ 0.51.0)
 
@@ -5211,3 +5211,7 @@ Hali oçiq (tekşiruv hisobotidan): almaşuv qabuli atomik emas.
   `rebuildFromCurrent` bilan qayta quriladi, köçiriş `irm_dec_fmt(ustun, yangi_şkala)` - `exprs` parametri), `postgres/
   migrate_decimals.go` (`ALTER COLUMN TYPE NUMERIC(p,s)`). Kamaytirişda qiymatlar oldindan tekşiriladi (yaxlitlaş va butun
   qism taşişi) - aniq xato. Registr aniqligi özgarişi hamon standalone/"▶" da rad etiladi (H3).
+- Almaşuv atomik (0.53.0): `exchangeApplyObjects` - ötkazişdan çiqariş muvaffaqiyatsiz yoki maʼlumot tranzaksiyasi
+  yiqilsa `compensate` şu xabar uçun ötkazişdan çiqarilganlarni `postStoredCtx` bilan qayta ötkazadi, xato qaytadi
+  (`ReceivedUpto` oşmaydi - xabar qayta yuboriladi). Hujjat `versions` (ötkazişdan çiqarişdan keyin öqilgan) bilan
+  yoziladi. Maʼlumotdan keyingi ötkaziş xatosi - hamon `post_errors` (xabarni töxtatmaydi). Test: `api/exchange_atomic_test.go`.
