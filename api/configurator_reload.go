@@ -345,16 +345,77 @@ func otherDDLChanged(oldReg, newReg *metadata.SchemaRegistry) (string, error) {
 	for _, st := range newDDL.CreateTables {
 		newByTable[tableOf(st)] = st
 	}
+	// Olib taşlangan ustunlar (jadval ikkala sxemada bor, ustun faqat eskisida): migratsiya ularni maʼlumoti bilan
+	// saqlaydi va NULL qabul qiladigan qiladi - xavfsiz (tekşiruv M6, 2026-12-20). Kalit ustuni bundan mustasno.
+	removed := map[string]bool{} // "jadval.ustun"
+	for _, st := range oldDDL.CreateTables {
+		t := tableOf(st)
+		nt, ok := newByTable[t]
+		if !ok {
+			continue
+		}
+		newNames, _ := postgres.TableColumnDefs(nt)
+		in := map[string]bool{}
+		for _, n := range newNames {
+			in[n] = true
+		}
+		oldNames, _ := postgres.TableColumnDefs(st)
+		for _, n := range oldNames {
+			if !in[n] {
+				removed[t+"."+n] = true
+			}
+		}
+	}
 	for _, st := range oldDDL.Statements() {
 		if !have[normalizeFKName(st)] {
 			// mavjud jadvalga faqat yangi ustun qo'shilgan bo'lsa — migratsiya ADD COLUMN qiladi
-			if nt, ok := newByTable[tableOf(st)]; ok && tableOf(st) != "" && postgres.StmtOnlyAdds(st, nt) {
+			if nt, ok := newByTable[tableOf(st)]; ok && tableOf(st) != "" && postgres.StmtOnlyAdds(withoutColumns(st, tableOf(st), removed), nt) {
+				continue
+			}
+			// Olib taşlangan ustunning havola cheklovi yoki indeksi - ustun bilan birga bazada qoladi.
+			if tableOf(st) == "" && mentionsRemoved(st, removed) {
 				continue
 			}
 			return "jadval tuzilishi o'zgardi yoki olib tashlandi (" + firstLine(st) + ")", nil
 		}
 	}
 	return "", nil
+}
+
+// withoutColumns - CREATE TABLE matnidan olib taşlangan ustunlar qatorlari çiqariladi (kalit qatori qoladi: kalitga
+// kirgan ustun olib taşlansa u farq qiladi va rad etiladi).
+func withoutColumns(stmt, table string, removed map[string]bool) string {
+	lines := strings.Split(stmt, "\n")
+	out := lines[:0]
+	for _, ln := range lines {
+		if f := strings.Fields(ln); len(f) > 1 && removed[table+"."+f[0]] {
+			continue
+		}
+		out = append(out, ln)
+	}
+	return strings.Join(out, "\n")
+}
+
+// mentionsRemoved - ALTER TABLE yoki CREATE INDEX operatori özi tegişli jadvalning olib taşlangan ustunini
+// körsatadimi (havola cheklovi yoki indeks - ustun bilan birga bazada qoladi).
+func mentionsRemoved(stmt string, removed map[string]bool) bool {
+	f := strings.Fields(stmt)
+	table := ""
+	for i := 0; i+1 < len(f); i++ {
+		if (f[i] == "TABLE" && i > 0 && f[i-1] == "ALTER") || f[i] == "ON" {
+			table = strings.TrimSuffix(f[i+1], "(")
+			break
+		}
+	}
+	if table == "" {
+		return false
+	}
+	for _, w := range regexp.MustCompile(`\w+`).FindAllString(stmt, -1) {
+		if removed[table+"."+w] {
+			return true
+		}
+	}
+	return false
 }
 
 // firstLine — DDL operatorining birinchi qatori (masalan "CREATE TABLE catalog_items (").

@@ -38,9 +38,9 @@ func TestConfiguratorReload_NewKindsMigrate(t *testing.T) {
 	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reload", nil); resp.StatusCode != http.StatusOK {
 		t.Errorf("mavjud registrga yangi ustun migratsiya bo'lishi kerak: %d %v", resp.StatusCode, b)
 	}
-	// Ustunni olib tashlash — hamon 409.
+	// Ustunni olib taşlaş - 2026-12-20 dan (tekşiruv M6) qabul qilinadi: ustun maʼlumoti bilan saqlanadi.
 	write("registers/counter.yaml", "kind: register\nname: Counter\ntype: balance\ndimensions:\n  - name: item\n    type: ref\n    ref: Catalog.Items\nlock_order: [item]\nresources:\n  - name: qty\n    type: decimal\n    precision: 18\n    scale: 3\n")
-	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reload", nil); resp.StatusCode != http.StatusConflict {
+	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reload", nil); resp.StatusCode != http.StatusOK {
 		t.Errorf("registr ustunini olib tashlash: %d %v", resp.StatusCode, b)
 	}
 }

@@ -72,3 +72,42 @@ func TestConfiguratorReload_DestructivePreviewAndBackup(t *testing.T) {
 		t.Fatalf("buzuvçi migratsiya va zaxira: %d %v", resp.StatusCode, body)
 	}
 }
+
+// Tekşiruv M6 (2026-12-20): registr rekvizitini olib taşlaş xavfsiz - "▶" uni rad etmaydi (ustun maʼlumoti bilan
+// saqlanadi); kalit ustunini olib taşlaş esa hamon rad etiladi.
+func TestConfiguratorReload_RegisterAttributeRemoved(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	reg := filepath.Join(dir, "registers", "stock.yaml")
+	raw, err := os.ReadFile(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(reg, append(append([]byte{}, raw...), []byte("attributes:\n  - name: note\n    type: string\n    length: 30\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reload", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("rekvizit qöşiş: %d %v", resp.StatusCode, body)
+	}
+	if err := os.WriteFile(reg, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reload", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("rekvizitni olib taşlaş rad etilmasligi kerak edi: %d %v", resp.StatusCode, body)
+	}
+	// Kirim hujjati Stock'ga yozadi - olib taşlangan ustun yozuvga xalaqit bermaydi.
+	_, unit := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Units", map[string]any{"title": "dona"})
+	resp, it := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Items", map[string]any{"title": "A", "unit": unit["id"], "price": "1.00"})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("item: %d %v", resp.StatusCode, it)
+	}
+	resp, rec := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Receipt", map[string]any{
+		"header":   map[string]any{"supplier": demoCounterparty(t, ts, "K")},
+		"sections": map[string]any{"rows": []map[string]any{{"item": it["id"], "quantity": "1.000", "price": "1.00"}}},
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("kirim: %d %v", resp.StatusCode, rec)
+	}
+	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Receipt/"+rec["id"].(string)+"/post", map[string]any{"period": "2026-01-10T10:00:00Z"}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("ötkaziş: %d %v", resp.StatusCode, b)
+	}
+}

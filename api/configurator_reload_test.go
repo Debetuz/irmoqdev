@@ -84,7 +84,9 @@ func TestConfiguratorReload(t *testing.T) {
 		t.Error("migratsiya qilingan maydon reyestrda ko'rinishi kerak")
 	}
 
-	// Register'ga yangi resurs-ustun qo'shish (2026-10-08) — endi migratsiya (ADD COLUMN); ustunni OLIB TASHLASH hamon 409.
+	// Register'ga yangi resurs-ustun qo'shish (2026-10-08) — endi migratsiya (ADD COLUMN). Ustunni olib taşlaş 2026-12-20
+	// dan (tekşiruv M6) 409 emas: oddiy "▶" ustunni maʼlumoti bilan saqlaydi (configurator_reload_m1_test.go),
+	// allow_destructive esa öçiradi.
 	reg := filepath.Join(dir, "registers", "stock.yaml")
 	rawReg, err := os.ReadFile(reg)
 	if err != nil {
@@ -99,10 +101,6 @@ func TestConfiguratorReload(t *testing.T) {
 	}
 	if err := os.WriteFile(reg, rawReg, 0o644); err != nil {
 		t.Fatal(err)
-	}
-	code, body = reload()
-	if code != http.StatusConflict || body["code"] != "schema_db_change" {
-		t.Fatalf("register ustunini olib tashlash 409 bo'lishi kerak: %d %v", code, body)
 	}
 	// allow_destructive bilan esa ustun O'CHIRILADI (2026-10-08).
 	resp, dbody := doJSON(t, http.MethodPost, ts.URL+"/api/v1/configurator/reload", map[string]any{"allow_destructive": true})

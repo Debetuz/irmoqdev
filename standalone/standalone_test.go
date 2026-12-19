@@ -180,16 +180,21 @@ func registerSchema(extraResource bool) fstest.MapFS {
 	}
 }
 
-// TestRun_RegisterChanged_RefusesToStart — Register ustunini OLIB TASHLASH
-// migratsiya qamrovidan tashqarida — rad etiladi (ustun QO'SHISH esa ruxsat, 2026-10-08).
+// TestRun_RegisterChanged_RefusesToStart — Register resursi aniqligining özgarişi migratsiya qamrovidan tashqarida —
+// rad etiladi (ustun QO'SHISH ruxsat, 2026-10-08; ustunni OLIB TAŞLAŞ ham 2026-12-20 dan ruxsat - tekşiruv M6,
+// ustun maʼlumoti bilan saqlanadi).
 func TestRun_RegisterChanged_RefusesToStart(t *testing.T) {
 	dbPath := filepath.Join(testutil.TempDir(t), "app.db")
-	_, stop := startApp(t, registerSchema(true), dbPath)
+	_, stop := startApp(t, registerSchema(false), dbPath)
 	if err := stop(); err != nil {
 		t.Fatalf("to'xtatish: %v", err)
 	}
+	changed := registerSchema(false)
+	changed["registers/stock.yaml"] = &fstest.MapFile{Data: []byte(strings.Replace(string(changed["registers/stock.yaml"].Data), "scale: 3", "scale: 2", 1))}
 
-	err := Run(context.Background(), registerSchema(false), Options{Addr: "127.0.0.1:0", DBPath: dbPath, Logf: func(string, ...any) {}})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := Run(ctx, changed, Options{Addr: "127.0.0.1:0", DBPath: dbPath, Logf: func(string, ...any) {}})
 	if err == nil || !strings.Contains(err.Error(), "migratsiya qamrovidan tashqarida") || !errors.Is(err, ErrSchemaIncompatible) {
 		t.Fatalf("register o'zgarishi rad etilishi kerak edi, olingan: %v", err)
 	}
@@ -204,7 +209,7 @@ func TestRun_RegisterChanged_RefusesToStart(t *testing.T) {
 	if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 		t.Errorf("asl fayl joyida qolgan: %v", err)
 	}
-	_, stop = startApp(t, registerSchema(false), dbPath)
+	_, stop = startApp(t, changed, dbPath)
 	if err := stop(); err != nil {
 		t.Fatalf("yangi baza bilan ishga tushmadi: %v", err)
 	}

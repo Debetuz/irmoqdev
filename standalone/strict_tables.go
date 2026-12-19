@@ -50,9 +50,12 @@ func tableShapeDiff(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistr
 	for _, n := range names {
 		want[n] = columnType(defs[n])
 	}
-	for n := range actual {
-		if _, ok := want[n]; !ok {
-			return fmt.Sprintf("%s: %s ustuni sxemada yöq", table, n), nil
+	// Sxemadan olib taşlangan ustun (rekvizit, resurs, konstanta, topşiriq maydoni) - xavfsiz (tekşiruv M6,
+	// 2026-12-20): migratsiya uni maʼlumoti bilan saqlaydi va NULL qabul qiladigan qiladi (öçiriş - faqat
+	// -allow-destructive). Kalitga kiruvçi ustun esa quyidagi kalit tekşiruvida ushlanadi.
+	for n, c := range actual {
+		if _, ok := want[n]; !ok && c.pk > 0 {
+			return fmt.Sprintf("%s: %s kalit ustuni sxemada yöq", table, n), nil
 		}
 	}
 	for _, n := range names {

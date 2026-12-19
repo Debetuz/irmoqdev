@@ -51,6 +51,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   (masalan ustun qayta nomlangan) qolib, har yozuv "noma'lum ustun" bilan yiqilardi. Buzuvçi rejim tasdiqidan oldin
   nima bajarilişi (qaysi ustun öçiriladi, qaysi tur özgaradi) körsatiladi; SQLite'da buzuvçi migratsiyadan oldin
   bazaning töliq nusxasi olinadi (`<baza>.before-destructive-<vaqt>.db`).
+- **Registr rekviziti/resursi, konstanta yoki topşiriq maydonini olib taşlaş endi bazani rad etmaydi** (dastur
+  qayta yiğilganda ham, Konfigurator "▶" da ham): ustun maʼlumoti bilan saqlanadi va NULL qabul qiladigan bölib
+  qoladi, öçiriş - faqat buzuvçi rejimda. Avval dastur bunday bazani oçmas va yangi böş baza taklif qilardi. Kalit
+  (PRIMARY KEY) ustunini, masalan maʼlumot registri ölçovini olib taşlaş hamon rad etiladi.
 
 ## 0.53.0 (2026-12-20)
 
