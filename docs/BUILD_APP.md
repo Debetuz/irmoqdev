@@ -121,6 +121,19 @@ back-dated sale is caught too). A check in the posting script alone is not enoug
 unposted. For registers where a negative balance is normal (debts, settlements) write `non_negative: false`.
 `irmoq check` lists every balance resource where neither is written.
 
+If the user wants a program setting "allow negative stock", declare a bool constant and tie the check to it:
+
+```yaml
+# constants/main.yaml
+  - {name: allow_negative_stock, type: bool, default: false}
+# registers/stock.yaml
+  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: {unless: allow_negative_stock}}
+```
+
+While the constant is true the platform skips the check; a check you also wrote in the posting script must test
+`constants.allow_negative_stock` itself. With FIFO/batch costing a negative balance leaves part of the cost
+unknown - decide how the script costs the missing quantity before offering this setting.
+
 ## Cash register, retail, fiscal receipts (if the user asked for them)
 
 Do not write a cash register or a fiscal integration from scratch. Add the ready package:

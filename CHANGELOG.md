@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+- **Qoldiq nazorati dastur sozlamasiga bog'lanadi**: `non_negative: {unless: <bool konstanta>}` - konstanta yoqiq
+  bölsa resurs qoldig'i manfiy bölişi mumkin (ötkazişda ham, bekor qilişda ham tekşiruv öçadi), öçiq bölsa
+  `non_negative: true` kabi. Konstanta yöq yoki bool bölmasa - yuklaş xatosi; bazada qiymat yozilmagan bölsa
+  konstantaning `default` qiymati olinadi. Bu şaklni 0.48.0 öqiy olmaydi: uni işlatadigan konfiguratsiya
+  `min_platform` ni keyingi relizga kötarişi kerak.
+
 ## 0.48.0 (2026-12-19)
 
 **Xatti-harakat özgarişi** (yangilaşdan oldin örqing): bir xil vaqtda ötkazilgan hujjatlar endi teskari tartibda

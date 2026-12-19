@@ -740,7 +740,11 @@ suite without `-race` there and say so in your report.
 57. **Balance safety on unpost: declared, not hard-coded (2026-12-19).**
     A balance register resource may declare `non_negative: true` (stock,
     cash) or `non_negative: false` (debts - a conscious choice);
-    `irmoq check` hints when neither is written. The rule's content lives
+    `irmoq check` hints when neither is written. To let the user switch the
+    check off (1C "allow negative balances"), write
+    `non_negative: {unless: <bool constant>}` - the check is skipped while
+    that constant is true (its YAML default counts when no value is
+    stored). Do not put such a switch into the posting script. The rule's content lives
     in YAML, the engine only enforces it (`storage.CheckNonNegative`, called
     by `posting` after the register insert and by `document.Unpost` after
     the delete, inside the transaction): if the operation DECREASED a key and

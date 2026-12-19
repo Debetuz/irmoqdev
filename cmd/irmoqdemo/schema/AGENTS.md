@@ -90,7 +90,11 @@ yozing (5-qoidaga qarang).
    ushlanadi). Skriptdagi `balances.get` + `reject` faqat chiroyli xabar uchun
    qoladi. Qoldiq manfiy bo'lishi normal bo'lgan registrda (qarzlar,
    hisob-kitoblar) `non_negative: false` deb aniq yozing. `irmoq check` e'lon
-   qilinmagan resursni ko'rsatadi.
+   qilinmagan resursni ko'rsatadi. Foydalanuvchi "manfiy qoldiqqa ruxsat"
+   sozlamasini so'rasa: bool konstanta e'lon qiling va
+   `non_negative: {unless: allow_negative_stock}` yozing — konstanta yoqiq
+   bo'lsa platforma tekshirmaydi (skriptdagi tekshiruv ham konstantani
+   o'zi ko'rishi kerak).
    **Partiyalar / FIFO**: bitta tovarning BARCHA partiyalarini o'qish uchun
    `balances.<Registr>.list({item: ..., warehouse: ...})` — eng eskisi birinchi
    (o'lchovlar tartibida). Registr YAML'ida `lock_by: [item, warehouse]` bo'lishi
