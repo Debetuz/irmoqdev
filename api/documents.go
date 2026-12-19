@@ -399,6 +399,13 @@ func (s *Server) handleDocumentList(w http.ResponseWriter, r *http.Request) {
 // eksport qilinmagan findByID'ini chaqira olmaydi — shuning uchun
 // mustaqil, ekvivalent implementatsiya (peer paket, businesslogic/posting/
 // document/storage/sqlite'dagi kabi ataylab nusxa ko'chirish naqshi).
+// recordVersion - o'qilgan yozuvning versiyasi (yo'q bo'lsa 0 - tekshiruvsiz). O'tkazish shu versiyaga bog'lanadi
+// (posting.Input.ExpectVersion): fetchDocument'dan keyingi tahrir eski mazmunni o'tkazib yubormasin.
+func recordVersion(rec storage.Record) int64 {
+	v, _ := rec.Fields["version"].(int64)
+	return v
+}
+
 func (s *Server) fetchDocument(ctx context.Context, doc *metadata.DocumentDef, id string) (storage.Record, map[string][]map[string]any, error) {
 	docTable := postgres.DocumentTable(doc.Name)
 	recs, err := s.Store.Find(ctx, storage.Query{
@@ -615,14 +622,15 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 
 	operative := isOperative(period, s.now())
 	result, err := posting.PostDocument(r.Context(), s.reg(), s.Store, posting.Input{
-		Document:    doc,
-		DocumentID:  id,
-		Period:      period,
-		Operative:   operative,
-		Header:      headerVals,
-		Sections:    sectionVals,
-		Prefetch:    prefetch,
-		MaxAttempts: req.MaxAttempts,
+		Document:      doc,
+		DocumentID:    id,
+		Period:        period,
+		Operative:     operative,
+		Header:        headerVals,
+		Sections:      sectionVals,
+		ExpectVersion: recordVersion(header),
+		Prefetch:      prefetch,
+		MaxAttempts:   req.MaxAttempts,
 	})
 	if err != nil {
 		writeError(w, err)

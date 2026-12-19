@@ -324,7 +324,7 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (failed map[stri
 					sv[k] = rows
 				}
 				if _, err := posting.PostDocument(ctx, reg, s.Store, posting.Input{
-					Document: doc, DocumentID: it.ID, Period: it.Period, Operative: false, Header: hv, Sections: sv,
+					Document: doc, DocumentID: it.ID, Period: it.Period, Operative: false, Header: hv, Sections: sv, ExpectVersion: recordVersion(header),
 				}); err != nil {
 					return fail(it, err), done, nil
 				}

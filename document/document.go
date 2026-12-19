@@ -248,8 +248,16 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 		}
 	}()
 
-	if len(header) > 0 {
-		if err := tx.Update(ctx, docTable, id, header, version); err != nil {
+	// Sarlavha HAR DOIM versiya tekşiruvi bilan yoziladi (2026-12-19). Avval faqat tabel qismlari özgarganda sarlavhaga
+	// tegilmasdi: versiya oşmas va tekşirilmas edi - şu orada ötkazilgan hujjat tahrirlanib qolar (hujjat va registr
+	// farq qilar), ötkaziş esa özi öqigan eski mazmunni yangi versiya ustiga yozar edi. Sarlavha maydoni berilmagan
+	// bölsa `posted = false` qayta yoziladi (yuqorida tekşirilgan qiymat) - versiya oşadi, poyga bölsa ErrStaleState.
+	headerFields := header
+	if len(headerFields) == 0 && len(sections) > 0 {
+		headerFields = map[string]any{"posted": false}
+	}
+	if len(headerFields) > 0 {
+		if err := tx.Update(ctx, docTable, id, headerFields, version); err != nil {
 			return fmt.Errorf("document: Update: %s (%s): sarlavha: %w", doc.Name, id, err)
 		}
 	}

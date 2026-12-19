@@ -534,7 +534,7 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	}
 	res, err := posting.PostDocument(ctx, s.reg(), s.Store, posting.Input{
 		Document: doc, DocumentID: id, Period: period, Operative: isOperative(period, s.now()),
-		Header: headerVals, Sections: sectionVals,
+		Header: headerVals, Sections: sectionVals, ExpectVersion: recordVersion(header),
 	})
 	if err != nil {
 		return time.Time{}, err

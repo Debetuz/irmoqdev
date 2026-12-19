@@ -26,6 +26,11 @@ Tuzatişlar (2026-12-19 tekşiruvi natijalari):
   nazorati xato rad etardi ("qarz yetmaydi: 0"), bekor qiliş şarti esa keyingi harakatni körmay hujjatni bekor qilib
   yuborardi. Endi kalit soliştiruvi NULL uçun `IS NULL` (ikkala baza: qoldiq, röyxat filtri, keyingi harakat
   tekşiruvi). Jamlanma (`totals`) yoqilgan registrda böş ixtiyoriy ölçov hamon aniq xato beradi.
+- Ötkaziş: hujjatning faqat tabel qismi tahrirlanganda versiya oşmas va tekşirilmas edi; ötkaziş esa hujjat mazmunini
+  oldindan öqib, versiyani keyin özi qayta öqirdi. Natijada bir vaqtdagi tahrir va ötkazişda hujjat bilan registr
+  farq qilişi mumkin edi (hujjatda 8, registrda 5), ötkazilgan hujjat tahrirlanib qolişi ham. Endi har tahrir
+  versiyani tekşiradi va oşiradi, ötkaziş esa mazmun öqilgan versiyaga bog'lanadi (`posting.Input.ExpectVersion`):
+  orada tahrir bölsa - 409, hech narsa yozilmaydi (forma, REST, işlov, taşqi sinxronlaş, ketma-ketlikni tiklaş).
 
 ## 0.47.0 (2026-12-18)
 

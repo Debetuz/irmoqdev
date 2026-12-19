@@ -65,6 +65,11 @@ type Input struct {
 	Header   map[string]interface{}
 	Sections map[string][]map[string]interface{}
 
+	// ExpectVersion — Header/Sections o'qilgan paytdagi hujjat versiyasi (2026-12-19). > 0 bo'lsa hujjat faqat
+	// shu versiyada turgan bo'lsa o'tkaziladi; boshqa versiya — storage.ErrStaleState (o'qish va o'tkazish
+	// orasida tahrir bo'lgan, berilgan mazmun eskirgan). 0 — tekshirilmaydi (eski chaqiruvchilar).
+	ExpectVersion int64
+
 	// Prefetch — skript ishga tushishidan OLDIN o'qilishi kerak bo'lgan
 	// registr qoldiqlari so'rovlari. Har bir storage.BalanceQuery HAR BIR
 	// urinishda (shu jumladan Smart Retry qayta urinishlarida) qaytadan
@@ -519,6 +524,12 @@ func readUnpostedVersion(ctx context.Context, store storage.Engine, docTable str
 	version, ok := recs[0].Fields["version"].(int64)
 	if !ok {
 		return 0, "", fmt.Errorf("posting: %s (%s): hujjatning version ustuni o'qilmadi (tur: %T)", in.Document.Name, in.DocumentID, recs[0].Fields["version"])
+	}
+	// Chaqiruvchi Header/Sections'ni qaysi versiyadan o'qigan bo'lsa, o'tkazish faqat o'sha versiyaga qo'llanadi
+	// (2026-12-19): aks holda o'qish va o'tkazish orasidagi tahrir qabul qilinib, ESKI mazmun o'tkazilardi.
+	if in.ExpectVersion > 0 && version != in.ExpectVersion {
+		return 0, "", fmt.Errorf("posting: %s (%s): hujjat o'qilgandan keyin o'zgartirilgan (version %d, o'qilgani %d) — qaytadan o'tkazing: %w",
+			in.Document.Name, in.DocumentID, version, in.ExpectVersion, storage.ErrStaleState)
 	}
 	number, _ := recs[0].Fields["number"].(string)
 	return version, number, nil
