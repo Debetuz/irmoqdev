@@ -941,23 +941,54 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			docs = append(docs, o)
 		}
 	}
-	// 0) O'tkazilgan hujjatlar avval o'tkazishdan chiqariladi (yangi ma'lumot bilan qayta o'tkaziladi).
-	skip := map[string]bool{}
+	// Xabar atomik qöllanadi (2026-12-20): yoki hammasi, yoki hech narsa. Ötkazişdan çiqariş va qayta ötkaziş
+	// alohida tranzaksiyalarda (posting/document paketlari), şuning uçun yiqilişda kompensatsiya: şu xabar uçun
+	// ötkazişdan çiqarilgan hujjatlar eski mazmuni bilan qayta ötkaziladi, xabar "qabul qilingan" deb belgilanmaydi
+	// (keyingi sinxronlaşda qayta yuboriladi). Avval: bitta hujjatni ötkazişdan çiqarib bölmasa u jim taşlab ketilardi
+	// (uning özgarişi endi hech qaçon kelmasdi), maʼlumot tranzaksiyasi yiqilsa hujjatlar ötkazilmagan qolardi.
+	var unposted []exObject
+	compensate := func(cause error) error {
+		var failed []string
+		for _, o := range unposted {
+			doc := reg.Documents[o.Object]
+			if _, err := s.postStoredCtx(ctx, user, doc, o.ID); err != nil {
+				failed = append(failed, fmt.Sprintf("Document.%s %s: %s", doc.Name, o.ID, hookMessage(err)))
+			}
+		}
+		if len(failed) > 0 {
+			return fmt.Errorf("%w; xabar qabul qilinmadi, lekin quyidagi hujjatlarni qayta ötkazib bölmadi - ularni qöl bilan ötkazing: %s", cause, strings.Join(failed, "; "))
+		}
+		return fmt.Errorf("%w; xabar qabul qilinmadi, baza xabardan oldingi holatda (keyingi sinxronlaşda qayta yuboriladi)", cause)
+	}
+	// 0) O'tkazilgan hujjatlar avval o'tkazishdan chiqariladi (yangi ma'lumot bilan qayta o'tkaziladi). Ma'lumot
+	// tranzaksiyasi hujjatni shu yerda o'qilgan versiya bilan yozadi: oraliqda shu bazada kimdir uni o'zgartirsa yoki
+	// o'tkazsa, eskirgan versiya - butun xabar bekor (aks holda harakatlar ikki marta yozilardi).
+	versions := map[string]int64{}
 	for _, o := range docs {
 		doc := reg.Documents[o.Object]
-		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
+		find := func() ([]storage.Record, error) {
+			return s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
+		}
+		recs, err := find()
 		if err != nil {
-			return err
+			return compensate(err)
 		}
 		if len(recs) == 0 {
 			continue
 		}
 		if posted, _ := recs[0].Fields["posted"].(bool); posted {
 			if err := document.Unpost(ctx, s.Store, doc, o.ID); err != nil {
-				skip[o.ID] = true
-				res.Errors = append(res.Errors, map[string]any{"document": doc.Name, "id": o.ID, "error": "o'tkazishdan chiqarilmadi: " + err.Error()})
+				return compensate(fmt.Errorf("Document.%s %s: o'tkazishdan chiqarilmadi: %w", doc.Name, o.ID, err))
+			}
+			unposted = append(unposted, o)
+			if recs, err = find(); err != nil || len(recs) == 0 {
+				if err == nil {
+					err = storage.ErrNotFound
+				}
+				return compensate(err)
 			}
 		}
+		versions[o.ID] = recordVersion(recs[0])
 	}
 	// 1) Ma'lumot bitta tranzaksiyada.
 	err := s.inTx(ctx, func(tx storage.Tx) error {
@@ -965,31 +996,32 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
 			return len(recs) > 0, err
 		}
-		upsert := func(table, id string, fields map[string]any) error {
+		upsert := func(table, id string, fields map[string]any, version int64) error {
 			ok, err := exists(table, id)
 			if err != nil {
 				return err
 			}
 			if ok {
 				delete(fields, "created_at")
-				return tx.Update(ctx, table, id, fields, -1)
+				return tx.Update(ctx, table, id, fields, version)
 			}
 			return tx.BulkInsert(ctx, table, []storage.Record{{Table: table, ID: id, Fields: fields}})
 		}
 		for _, o := range catalogs {
-			if err := upsert(postgres.CatalogTable(o.Object), o.ID, exchangeFields(o.Fields, "id", "version", "updated_at")); err != nil {
+			if err := upsert(postgres.CatalogTable(o.Object), o.ID, exchangeFields(o.Fields, "id", "version", "updated_at"), -1); err != nil {
 				return fmt.Errorf("Catalog.%s %s: %w", o.Object, o.ID, err)
 			}
 			res.Applied++
 		}
 		for _, o := range docs {
-			if skip[o.ID] {
-				continue
-			}
 			doc := reg.Documents[o.Object]
 			fields := exchangeFields(o.Fields, "id", "version", "updated_at")
 			fields["posted"] = false
-			if err := upsert(postgres.DocumentTable(doc.Name), o.ID, fields); err != nil {
+			version, ok := versions[o.ID]
+			if !ok {
+				version = -1 // yangi hujjat
+			}
+			if err := upsert(postgres.DocumentTable(doc.Name), o.ID, fields, version); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", doc.Name, o.ID, err)
 			}
 			for _, sec := range doc.TabularOrder {
@@ -1016,13 +1048,12 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		return nil
 	})
 	if err != nil {
-		return err
+		return compensate(err)
 	}
-	// 2) Manbada o'tkazilganlar shu yerda o'tkaziladi.
+	// 2) Manbada o'tkazilganlar shu yerda o'tkaziladi. Bu yerdagi xato xabarni bekor qilmaydi: ma'lumot manbadagidek
+	// qabul qilingan, hujjat esa shu bazada o'tkazilmagan qoladi va post_errors'da ko'rsatiladi (masalan bu bazada
+	// qoldiq yetmasa) - aks holda bitta hujjat butun almashuvni to'xtatib qo'yardi.
 	for _, o := range docs {
-		if skip[o.ID] {
-			continue
-		}
 		posted, _ := o.Fields["posted"].(bool)
 		deleted, _ := o.Fields["deleted"].(bool)
 		if !posted || deleted {

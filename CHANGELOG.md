@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+- **Almaşuv xabarini qabul qiliş atomik**: xabar yoki töliq qöllanadi, yoki hech narsa. Avval ötkazilgan hujjatlar
+  oldin ötkazişdan çiqarilardi, keyin maʼlumot yozilardi - yozuv yiqilsa hujjatlar ötkazilmagan (qoldiqsiz) qolardi;
+  bitta hujjatni ötkazişdan çiqarib bölmasa, u jim taşlab ketilardi va uning özgarişi endi hech qaçon kelmasdi.
+  Endi yiqilişda şu xabar uçun ötkazişdan çiqarilgan hujjatlar eski mazmuni bilan qayta ötkaziladi, xabar "qabul
+  qilingan" deb belgilanmaydi va keyingi sinxronlaşda qayta yuboriladi. Hujjat shu bazada versiya bilan yoziladi:
+  oraliqda kimdir uni özgartirsa yoki ötkazsa - xabar bekor (avval harakatlar ikki marta yozilişi mumkin edi).
+  Ötkazişdan çiqarib bölmaydigan hujjat endi butun xabarni töxtatadi (aniq sabab bilan). Maʼlumot qabul qilingandan
+  keyingi ötkaziş xatosi (masalan bu bazada qoldiq yetmasa) avvalgidek `post_errors` da körsatiladi.
+
 ## 0.52.0 (2026-12-20)
 
 - **Maʼlumotnoma va hujjat maydonida decimal aniqligi özgarsa, qiymat endi jim yaxlitlanmaydi** (tekşiruv H8): avval
