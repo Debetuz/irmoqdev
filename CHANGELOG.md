@@ -24,6 +24,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Hujjat bekor qilinganda undan hosil bölgan qatorlar ham öçiriladi** (şu tranzaksiyada, ötkazişdan çiqariş iziga
   ham yoziladi): mapping natijasi (nishon leder'dagi `mapping:<nom>` qatorlari) va hisob-kitob registridagi qayta
   hisoblaş tuzatişlari. Avval ular keyingi qayta yoziş/qayta hisoblaşgaça qolib, qoldiq va yig'indilarni buzardi.
+- **Migratsiya: keyin qöşilgan bool rekvizit eski yozuvlarda `false`** (avval NULL): ular `?maydon=false` filtridan
+  tuşib qolardi - masalan maʼlumotnomaga `hierarchical: true` qöşilgaç `is_group=false` röyxati böş çiqardi.
 
 ## 0.53.0 (2026-12-20)
 

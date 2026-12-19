@@ -168,7 +168,18 @@ func migrateExistingColumns(ctx context.Context, tx *sql.Tx, table, stmt string)
 				return nil, fmt.Errorf("migrate %s.%s: noyob indeks: %w", table, n, translateError(err))
 			}
 		}
+		if isBoolColumnDef(def) {
+			if err := fillFalse(ctx, tx, table, n); err != nil {
+				return nil, err
+			}
+		}
 		changes = append(changes, MigrateChange{Table: table, Kind: MigrateAddColumn, Column: n})
 	}
 	return changes, nil
+}
+
+// isBoolColumnDef - ustun taʼrifi (nomidan keyingi qism) bool turidami.
+func isBoolColumnDef(def string) bool {
+	f := strings.Fields(def)
+	return len(f) > 1 && strings.EqualFold(f[1], "BOOLEAN")
 }

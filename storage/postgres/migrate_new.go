@@ -151,8 +151,14 @@ func migrateExistingColumns(ctx context.Context, tx *sql.Tx, table, stmt string)
 		if ok {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+addableColumnDef(defs[n])); err != nil {
+		def := addableColumnDef(defs[n])
+		if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+def); err != nil {
 			return nil, fmt.Errorf("migrate %s.%s: %w", table, n, translateError(err))
+		}
+		if f := strings.Fields(def); len(f) > 1 && strings.EqualFold(f[1], "BOOLEAN") {
+			if err := fillFalse(ctx, tx, table, n); err != nil {
+				return nil, err
+			}
 		}
 		changes = append(changes, MigrateChange{Table: table, Kind: MigrateAddColumn, Column: n})
 	}

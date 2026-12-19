@@ -494,6 +494,18 @@ func addColumn(ctx context.Context, tx *sql.Tx, table string, f metadata.FieldDe
 	if _, err := tx.ExecContext(ctx, "ALTER TABLE "+table+" ADD COLUMN "+col+";"); err != nil {
 		return fmt.Errorf("migrate %s: add column: %w", table, translateError(err))
 	}
+	if f.Type == metadata.TypeBool {
+		return fillFalse(ctx, tx, table, sqliteColumnName(f.Name))
+	}
+	return nil
+}
+
+// fillFalse - keyin qöşilgan bool ustunda eski qatorlar false oladi (tekşiruv M3, 2026-12-20): NULL qolsa ular
+// `?ustun=false` filtridan tuşib qolardi (masalan `hierarchical: true` dan keyin `is_group=false` - böş röyxat).
+func fillFalse(ctx context.Context, tx *sql.Tx, table, col string) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET "+col+" = 0 WHERE "+col+" IS NULL"); err != nil {
+		return fmt.Errorf("migrate %s.%s: eski qatorlarga false: %w", table, col, translateError(err))
+	}
 	return nil
 }
 
