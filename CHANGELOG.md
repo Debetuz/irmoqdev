@@ -28,6 +28,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tuşib qolardi - masalan maʼlumotnomaga `hierarchical: true` qöşilgaç `is_group=false` röyxati böş çiqardi.
 - **Migratsiya: olib taşlangan maydonning `id:` i qayta işlatilsa** yangi maydon böş boşlanadi - avval eski ustun
   maʼlumoti bilan unga qayta nomlanib yopişardi (xaritadagi eskirgan yozuv endi öçiriladi).
+- **Yangilaşdan oldingi zaxira bir ötiş uçun bir marta**: sxema versiyasi yozilmay qolgan holatda (konfiguratsiya
+  qatlami yuklanmagan yoki maʼlumot migratsiyasi yiqilgan) dastur har işga tuşişda bazaning yangi töliq nusxasini
+  olardi; endi birinçi nusxa qayta işlatiladi.
 
 ## 0.53.0 (2026-12-20)
 

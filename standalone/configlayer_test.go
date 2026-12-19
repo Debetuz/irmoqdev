@@ -84,6 +84,17 @@ func TestRun_ConfigLayer(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = eng.Close()
+	// Har oçişda versiya farq qiladi (qatlam yuklanmagan) - lekin töliq zaxira faqat bir marta olinadi (tekşiruv M10,
+	// 2026-12-20): avval har işga tuşişda yangi nusxa yozilib, disk töldirilardi.
+	for i := 0; i < 2; i++ {
+		_, stop = startApp(t, itemsSchema(false), dbPath)
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if matches, _ := filepath.Glob(filepath.Join(dir, "*before-update*")); len(matches) != 1 {
+		t.Fatalf("bir ötiş uçun bitta zaxira kutilgan edi: %v", matches)
+	}
 	base, stop = startApp(t, itemsSchema(false), dbPath)
 	defer func() { _ = stop() }()
 	if code, m := doReq(t, http.MethodGet, base+"/api/v1/metadata", ""); code != http.StatusOK || m["config_layer"].(map[string]any)["error"] == "" {

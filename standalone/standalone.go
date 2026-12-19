@@ -53,6 +53,8 @@ const DefaultAddr = "127.0.0.1:8080"
 const (
 	metaTable         = "irmoq_meta"
 	metaSchemaVersion = "schema_version"
+	// metaUpdateBackup - "<eski versiya>|<yangi versiya>|<zaxira yöli>": şu ötiş uçun olingan zaxira (tekşiruv M10).
+	metaUpdateBackup  = "update_backup"
 	metaStorageFormat = "storage_format"
 )
 
@@ -390,12 +392,33 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	}
 	// Konfiguratsiya yangilanishi (B50c): tuzilma o'zgarishidan oldin avtomatik zaxira (1C "Обновление
 	// конфигурации" oldidan nusxa kabi); xatoda tiklash uchun yo'li xabarda.
-	base := strings.TrimSuffix(path, filepath.Ext(path))
-	backup, err := sqlite.Backup(ctx, path, fmt.Sprintf("%s.before-update-%s.db", base, strings.ReplaceAll(time.Now().Format("20060102-150405.000"), ".", "-")), time.Now())
-	if err != nil {
-		return fmt.Errorf("%s: yangilashdan oldin zaxira olinmadi, baza o'zgartirilmadi: %w", path, err)
+	// Bitta ötiş (eski versiya -> yangi) uçun bitta zaxira (tekşiruv M10, 2026-12-20): versiya yozilmay qolgan holatda
+	// (qatlam yuklanmagan, maʼlumot migratsiyasi yiqilgan) avval har işga tuşişda yangi töliq nusxa olinardi. Birinçi
+	// nusxa haqiqiy "yangilaşdan oldingi" holat - qayta işlatiladi; belgi muvaffaqiyatli yangilaşda öçiriladi, nusxa
+	// esa belgidan OLDIN olingani uçun undan tiklangan baza belgisiz böladi (keyingi yangilaş yangi nusxa oladi).
+	transition := stored + "|" + reg.Version + "|"
+	var backup string
+	var mark string
+	if err := eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaUpdateBackup).Scan(&mark); err == nil && strings.HasPrefix(mark, transition) {
+		if p := strings.TrimPrefix(mark, transition); p != "" {
+			if _, statErr := os.Stat(p); statErr == nil {
+				backup = p
+				logf("yangilashdan oldingi zaxira avval olingan: %s", backup)
+			}
+		}
 	}
-	logf("yangilashdan oldin zaxira: %s", backup)
+	if backup == "" {
+		base := strings.TrimSuffix(path, filepath.Ext(path))
+		b, err := sqlite.Backup(ctx, path, fmt.Sprintf("%s.before-update-%s.db", base, strings.ReplaceAll(time.Now().Format("20060102-150405.000"), ".", "-")), time.Now())
+		if err != nil {
+			return fmt.Errorf("%s: yangilashdan oldin zaxira olinmadi, baza o'zgartirilmadi: %w", path, err)
+		}
+		backup = b
+		logf("yangilashdan oldin zaxira: %s", backup)
+		if _, err := eng.DB().ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", metaUpdateBackup, transition+backup); err != nil {
+			return fmt.Errorf("%s: zaxira belgisi yozilmadi: %w", path, err)
+		}
+	}
 	changes, err := sqlite.MigrateSchemaOpts(ctx, eng, reg, false, destructive)
 	if err != nil {
 		return fmt.Errorf("%s sxema migratsiyasi (%s -> %s) muvaffaqiyatsiz, hech narsa saqlanmadi (zaxira: %s): %w", path, stored, reg.Version, backup, err)
@@ -422,6 +445,9 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	}
 	if _, err := eng.DB().ExecContext(ctx, "UPDATE "+metaTable+" SET value = ? WHERE key = ?", reg.Version, metaSchemaVersion); err != nil {
 		return fmt.Errorf("sxema versiyasi yangilanmadi: %w", err)
+	}
+	if _, err := eng.DB().ExecContext(ctx, "DELETE FROM "+metaTable+" WHERE key = ?", metaUpdateBackup); err != nil {
+		return fmt.Errorf("zaxira belgisi öçirilmadi: %w", err)
 	}
 	if err := writeStorageFormat(ctx, eng); err != nil {
 		return fmt.Errorf("saqlash formati yangilanmadi: %w", err)
