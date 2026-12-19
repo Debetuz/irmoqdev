@@ -336,6 +336,21 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 			return fmt.Errorf("%w: bazada %s, dasturda %s - dasturni %s yoki yangiroq relizga yangilang; baza o'zgartirilmadi", api.ErrAppDowngrade, v, reg.App.Version, v)
 		}
 	}
+	// Tuzilma mosligi saqlaş formatini yangilaşdan OLDIN tekşiriladi (2026-12-19, tekşiruv H7): rad etilgan oçiş
+	// bazani hech özgartirmasin - avval format yangilanib qolardi va eski dastur ham bazani oçmasdi. Tekşiruv
+	// maʼlumotnoma va hujjat jadvallariga tegmaydi, format qadami esa (4 - hujjat sanasi) faqat ularni özgartiradi;
+	// yangi format qadami registr jadvallarini özgartirsa, tekşiruv eski formatdagi körinişni ham tanişi kerak.
+	if stored != reg.Version {
+		newDims, err := pendingAppMigrations(ctx, eng, reg)
+		if err != nil {
+			return err
+		}
+		if diff, err := otherTablesMatch(ctx, eng.DB(), reg, newDims); err != nil {
+			return fmt.Errorf("baza tuzilishi tekshirilmadi: %w", err)
+		} else if diff != "" && !destructive && !layerFallback {
+			return fmt.Errorf("%w: %s boshqa sxema versiyasi bilan yaratilgan (faylda %s, dasturda %s) va bu farq migratsiya qamrovidan tashqarida (%s; avtomatik qo'llanadi faqat yangi obyekt, yangi resurs yoki rekvizit va Ma'lumotnoma/Hujjat o'zgarishlari). Yo'llar: o'zgarishni konfiguratsiyadan qaytaring, registrga yangi o'lchov uchun ma'lumot migratsiyasi (app.yaml migrations, fill_null) yozing, yoki eski faylni zaxiralab dasturni yangi fayl bilan ishga tushiring (-db). Baza o'zgartirilmadi", ErrSchemaIncompatible, path, stored, reg.Version, diff)
+		}
+	}
 	// Platforma yangilangan (B51a): v0.7.0 dan keyingi eski formatdagi baza yangi formatga keltiriladi.
 	if have, err := strconv.Atoi(storedFmt); err == nil && have >= baselineStorageFormat {
 		if cur, _ := strconv.Atoi(metadata.StorageFormat); have < cur {
@@ -355,15 +370,6 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 			logf("DIQQAT: oldindan belgilangan hisoblar yozilmadi (kodi dasturda qo'shilgan hisobda band yoki ota hisob yo'q): %s", strings.Join(skipped, ", "))
 		}
 		return writeStorageFormat(ctx, eng)
-	}
-	newDims, err := pendingAppMigrations(ctx, eng, reg)
-	if err != nil {
-		return err
-	}
-	if diff, err := otherTablesMatch(ctx, eng.DB(), reg, newDims); err != nil {
-		return fmt.Errorf("baza tuzilishi tekshirilmadi: %w", err)
-	} else if diff != "" && !destructive && !layerFallback {
-		return fmt.Errorf("%w: %s boshqa sxema versiyasi bilan yaratilgan (faylda %s, dasturda %s) va bu farq migratsiya qamrovidan tashqarida (%s; avtomatik qo'llanadi faqat yangi obyekt, yangi resurs yoki rekvizit va Ma'lumotnoma/Hujjat o'zgarishlari). Yo'llar: o'zgarishni konfiguratsiyadan qaytaring, registrga yangi o'lchov uchun ma'lumot migratsiyasi (app.yaml migrations, fill_null) yozing, yoki eski faylni zaxiralab dasturni yangi fayl bilan ishga tushiring (-db)", ErrSchemaIncompatible, path, stored, reg.Version, diff)
 	}
 	// Konfiguratsiya yangilanishi (B50c): tuzilma o'zgarishidan oldin avtomatik zaxira (1C "Обновление
 	// конфигурации" oldidan nusxa kabi); xatoda tiklash uchun yo'li xabarda.

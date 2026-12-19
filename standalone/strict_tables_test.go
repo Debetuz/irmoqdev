@@ -2,6 +2,7 @@ package standalone
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -77,5 +78,64 @@ func TestRun_StrictTableCheck(t *testing.T) {
 				t.Fatalf("rad etilişi kerak edi (%q), olingan: %v", c.want, err)
 			}
 		})
+	}
+}
+
+// Tekşiruv H7 (2026-12-19): eski saqlaş formatidagi baza va qöllab bölmaydigan sxema özgarişi - dastur oçilmaydi
+// va baza HECH özgarmaydi. Avval saqlaş formati tuzilma tekşiruvidan OLDIN yangilanardi: dastur rad etsa ham baza
+// yangi formatda qolardi va eski dastur ("faylda yangiroq format") ham uni oçmasdi.
+func TestRun_RefusedChangeKeepsStorageFormat(t *testing.T) {
+	dir := testutil.TempDir(t)
+	dbPath := filepath.Join(dir, "app.db")
+	_, stop := startApp(t, strictSchema(nil), dbPath)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	setFormat := func(v string) {
+		t.Helper()
+		db, err := sql.Open("sqlite", dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if _, err := db.Exec("UPDATE "+metaTable+" SET value = ? WHERE key = ?", v, metaStorageFormat); err != nil {
+			t.Fatal(err)
+		}
+	}
+	format := func() string {
+		t.Helper()
+		db, err := sql.Open("sqlite", dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var v string
+		if err := db.QueryRow("SELECT value FROM "+metaTable+" WHERE key = ?", metaStorageFormat).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	setFormat("3")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := Run(ctx, strictSchema(map[string]string{"stock_scale": "2"}), Options{Addr: "127.0.0.1:0", DBPath: dbPath, Logf: func(string, ...any) {}})
+	if err == nil || !errors.Is(err, ErrSchemaIncompatible) {
+		t.Fatalf("rad etilişi kerak edi, olingan: %v", err)
+	}
+	if got := format(); got != "3" {
+		t.Fatalf("rad etilgan oçişdan keyin saqlaş formati %s (3 qolişi kerak edi)", got)
+	}
+	if m, _ := filepath.Glob(filepath.Join(dir, "*.before-format-*")); len(m) != 0 {
+		t.Fatalf("rad etilgan oçişda format zaxirasi olingan: %v", m)
+	}
+
+	// Sxema özgarmagan bölsa format odatdagidek yangilanadi.
+	_, stop = startApp(t, strictSchema(nil), dbPath)
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if got := format(); got == "3" {
+		t.Fatalf("mos sxema bilan format yangilanmadi: %s", got)
 	}
 }

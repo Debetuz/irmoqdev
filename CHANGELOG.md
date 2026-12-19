@@ -14,6 +14,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   keyin har ötkaziş xato berardi yoki hisobot jim notöğri çiqardi. Yangi resurs va rekvizit avvalgidek avtomatik
   qöşiladi; registrga yangi ölçov - maʼlumot migratsiyasi (`app.yaml migrations`, `fill_null`) bilan. Konfigurator "▶"
   bu özgarişlarni avvaldan rad etardi.
+- **Rad etilgan oçiş bazani özgartirmaydi** (tekşiruv H7): tuzilma mosligi endi saqlaş formatini yangilaşdan OLDIN
+  tekşiriladi. Avval eski formatdagi baza yangi dasturda rad etilsa ham format yangilanib qolardi va eski dastur ham
+  uni "yangiroq format" deb oçmasdi.
 
 ## 0.49.0 (2026-12-19)
 
