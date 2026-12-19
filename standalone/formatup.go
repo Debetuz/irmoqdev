@@ -76,3 +76,23 @@ func upgradeStorageFormat(ctx context.Context, eng *sqlite.Engine, dbPath string
 	logf("saqlash formati yangilandi: %d -> %d (zaxira: %s)", have, cur, backup)
 	return backup, nil
 }
+
+// formatRollbackError - şu oçişda saqlaş formati yangilangan, keyingi moslaştiriş esa xato bergan (checkSchemaVersion).
+type formatRollbackError struct {
+	backup string
+	err    error
+}
+
+func (e *formatRollbackError) Error() string { return e.err.Error() }
+func (e *formatRollbackError) Unwrap() error { return e.err }
+
+// restore - bazani format yangilanişidan oldingi zaxiradan tiklaydi (ulanişlar yopilgan bölişi şart). Muvaffaqiyatsiz
+// holat ".before-restore-..." nomi bilan saqlanadi. Qaytgan xato asl sababni ham, tiklaş natijasini ham aytadi.
+func (e *formatRollbackError) restore(ctx context.Context, dbPath string, logf func(string, ...any)) error {
+	moved, rerr := sqlite.Restore(ctx, e.backup, dbPath, time.Now())
+	if rerr != nil {
+		return fmt.Errorf("%w; baza saqlaş formati yangilanişidan oldingi holatga TIKLANMADI (%v) - uni qöl bilan tiklang: %s", e.err, rerr, e.backup)
+	}
+	logf("baza saqlaş formati yangilanişidan oldingi holatga tiklandi: %s (muvaffaqiyatsiz holat: %s)", e.backup, moved)
+	return fmt.Errorf("%w; baza saqlaş formati yangilanişidan oldingi holatga avtomatik tiklandi (eski dastur uni oçadi; zaxira: %s, muvaffaqiyatsiz holat: %s)", e.err, e.backup, moved)
+}

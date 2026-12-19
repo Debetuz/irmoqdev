@@ -17,6 +17,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   SQLite'da jadval joriy taʼrifidan qayta quriladi (maʼlumot va indekslar özgarmaydi), PostgreSQL'da çeklov
   almaştiriladi. Qiymat olib taşlansa va u bazada uçrasa - aniq xato (qaysi ustun, qaysi qiymat, nechta yozuv),
   hech narsa özgarmaydi. Maʼlumotnoma, hujjat (holatlar ham), registr va maʼlumot registri.
+- **Moslaştiriş xato bersa, şu oçişda yangilangan saqlaş formati ham bekor böladi**: platforma ham, konfiguratsiya ham
+  birdaniga yangilanganda tuzilma tekşiruvidan ötgan özgariş moslaştirişning özida xato bersa (masalan ishlatilgan enum
+  qiymati olib taşlangan), baza format yangilanişidan oldingi zaxiradan avtomatik tiklanadi va eski dastur uni oçadi.
+  Avval baza yangi formatda, eski sxema versiyasida qolardi - ikkala dastur ham uni oçmasdi.
 
 ## 0.50.0 (2026-12-20)
 

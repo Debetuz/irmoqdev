@@ -150,6 +150,11 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		}
 		logf("yangi ma'lumotlar fayli yaratildi: %s", opts.DBPath)
 	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, layerErr != nil, logf); err != nil {
+		var fr *formatRollbackError
+		if errors.As(err, &fr) {
+			_ = eng.Close()
+			return fr.restore(ctx, opts.DBPath, logf)
+		}
 		return err
 	}
 
@@ -314,7 +319,17 @@ func writeStorageFormat(ctx context.Context, eng *sqlite.Engine) error {
 // layerFallback - qatlam bilan sxema yuklanmagan, reg = asos (B64): bazada qatlam qo'shgan jadval/ustunlar
 // qolgan bo'lishi mumkin, shuning uchun tuzilma farqi rad etilmaydi (migratsiya baribir faqat qo'shadi) va
 // bazadagi sxema versiyasi yangilanmaydi - qatlam tuzatilgach keyingi ishga tushish qayta tekshiradi.
-func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, logf func(format string, args ...any)) error {
+func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, logf func(format string, args ...any)) (err error) {
+	// Şu oçişda saqlaş formati yangilangan, keyin esa moslaştiriş (tuzilma, indeks, hisoblar, maʼlumot migratsiyasi)
+	// xato bergan bölsa - format ham bekor bölişi kerak: çaqiruvçi bazani format yangilanişidan oldingi zaxiradan
+	// tiklaydi (formatRollbackError). Aks holda baza yangi formatda, eski sxema versiyasida qolardi: yangi dastur uni
+	// moslaştira olmasdi, eski dastur esa "yangiroq format" deb oçmasdi (2026-12-20).
+	var fmtBackup string
+	defer func() {
+		if err != nil && fmtBackup != "" {
+			err = &formatRollbackError{backup: fmtBackup, err: err}
+		}
+	}()
 	// Qatlam yuklanmagan (reg = asos) holatda buzuvçi migratsiya TAQIQLANADI (2026-12-19): asos sxemada mijoz qatlami
 	// qöşgan maydonlar yöq, şuning uçun -allow-destructive ularning hammasini maʼlumoti bilan öçirib yuborardi.
 	if destructive && layerFallback {
@@ -322,7 +337,7 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		destructive = false
 	}
 	var stored string
-	err := eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaSchemaVersion).Scan(&stored)
+	err = eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaSchemaVersion).Scan(&stored)
 	if err != nil {
 		return fmt.Errorf("%s — IRMOQ ilovasi ma'lumotlar fayli emas yoki shikastlangan (sxema versiyasi o'qilmadi): %w", path, err)
 	}
@@ -354,9 +369,11 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	// Platforma yangilangan (B51a): v0.7.0 dan keyingi eski formatdagi baza yangi formatga keltiriladi.
 	if have, err := strconv.Atoi(storedFmt); err == nil && have >= baselineStorageFormat {
 		if cur, _ := strconv.Atoi(metadata.StorageFormat); have < cur {
-			if _, err := upgradeStorageFormat(ctx, eng, path, reg, have, cur, formatUpgrades, time.Now(), logf); err != nil {
+			b, err := upgradeStorageFormat(ctx, eng, path, reg, have, cur, formatUpgrades, time.Now(), logf)
+			if err != nil {
 				return err
 			}
+			fmtBackup = b
 		}
 	}
 	if stored == reg.Version {

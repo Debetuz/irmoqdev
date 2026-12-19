@@ -139,3 +139,62 @@ func TestRun_RefusedChangeKeepsStorageFormat(t *testing.T) {
 		t.Fatalf("mos sxema bilan format yangilanmadi: %s", got)
 	}
 }
+
+// Formatni yangilaş va mos kelmagan moslaştiriş (2026-12-20): tuzilma tekşiruvidan ötgan özgariş moslaştirişning özida
+// xato bersa (masalan ishlatilgan enum qiymati olib taşlangan), şu oçişda yangilangan saqlaş formati ham bekor bölişi
+// kerak - baza format yangilanişidan oldingi zaxiradan avtomatik tiklanadi va eski dastur uni oçadi. Avval baza yangi
+// formatda, lekin eski sxema versiyasida qolardi: yangi dastur moslaştiraolmasdi, eski dastur "yangiroq format" derdi.
+func TestRun_FailedMigrationRestoresStorageFormat(t *testing.T) {
+	dir := testutil.TempDir(t)
+	dbPath := filepath.Join(dir, "app.db")
+	schema := func(kinds string) fstest.MapFS {
+		return fstest.MapFS{"catalogs/items.yaml": &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n" +
+			"  - {name: title, type: string, length: 50}\n  - {name: kind, type: enum, values: [" + kinds + "]}\n")}}
+	}
+	url, stop := startApp(t, schema("a, b"), dbPath)
+	compatClient{t, url}.do("POST", "/api/v1/catalogs/Items", map[string]any{"title": "X", "kind": "b"})
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	meta := func(key string) string {
+		t.Helper()
+		db, err := sql.Open("sqlite", dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		var v string
+		if err := db.QueryRow("SELECT value FROM "+metaTable+" WHERE key = ?", key).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE "+metaTable+" SET value = '3' WHERE key = ?", metaStorageFormat); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	version := meta(metaSchemaVersion)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err = Run(ctx, schema("a"), Options{Addr: "127.0.0.1:0", DBPath: dbPath, Logf: func(string, ...any) {}})
+	if err == nil || !strings.Contains(err.Error(), "1 ta yozuvda") || !strings.Contains(err.Error(), "tiklandi") {
+		t.Fatalf("moslaştiriş xatosi va tiklaş haqida xabar kutilgan edi: %v", err)
+	}
+	if got := meta(metaStorageFormat); got != "3" {
+		t.Fatalf("saqlaş formati tiklanmadi: %s", got)
+	}
+	if got := meta(metaSchemaVersion); got != version {
+		t.Fatalf("sxema versiyasi özgarib qolgan: %s", got)
+	}
+	// Eski dastur (eski sxema) bazani oçadi, maʼlumot joyida.
+	url, stop = startApp(t, schema("a, b"), dbPath)
+	defer func() { _ = stop() }()
+	if out := (compatClient{t, url}).do("GET", "/api/v1/catalogs/Items?limit=10", nil); out == nil {
+		t.Fatal("eski dastur bazani oçmadi")
+	}
+}
