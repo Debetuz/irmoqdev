@@ -207,7 +207,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
-## 6. Holat 2026-12-18 (IRMOQ 0.47.0)
+## 6. Holat 2026-12-19 (IRMOQ 0.47.1)
 
 - Reja böyiça 93 banddan 89 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
   - B41 va B46 - litsenziya (pullik nashr kaliti, kompyuterga bog'lanadigan oflayn litsenziya va yillik obuna);

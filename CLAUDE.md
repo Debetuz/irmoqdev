@@ -5130,7 +5130,7 @@ Havola faqat ötiş: oçilgan sahifa huquq va RLS'ni özi tekşiradi (AGENTS.md 
 
 Ötkaziş/bekor qiliş va migratsiya böyiça ikki mustaqil tekşiruv (hisobotlar: `_git_backup/reviews/posting_review_2026-12-19.md`,
 `migration_review_2026-12-19.md` - jami 52 topilma) dan Ibrohim tanlagan 6 tasi tuzatildi; har biri avval yiqiladigan
-test, keyin tuzatiş, alohida commit (c7611a8..7b9b9ca), CHANGELOG "Keyingi versiya". Reliz QILINMAGAN.
+test, keyin tuzatiş, alohida commit (c7611a8..7b9b9ca, ee1f5ca). IRMOQ 0.47.1 da çiqarildi.
 
 1. `TableColumnDefs` (ikkala backend): jadval çeklovi qatori BIRINÇI SÖZ böyiça aniqlanadi (`isTableConstraintLine`) -
    `check_number`, `unique_code` kabi ustunlar endi migratsiyaga körinadi.
@@ -5147,9 +5147,13 @@ test, keyin tuzatiş, alohida commit (c7611a8..7b9b9ca), CHANGELOG "Keyingi vers
 6. Konfigurator "▶": yangi yoqilgan `totals` qayta quriladi (`totalsSyncer`), `SyncTotals` öçirilgan jamlanma jadvalini
    böşatadi (`clearDisabledTotals`, `Engine.totalsOff`); PostgreSQL `ConfigureTotals` xato qaytarmaydi - reload uni ham
    çaqiradi (avval PostgreSQL'da "▶" jamlanma/tarix/audit sozlamalarini yangilamas edi); PG qayta qurişda `LOCK TABLE ... IN SHARE MODE`.
+7. Sxemadan olib taşlangan maydon ustuni (buzuvçi rejimsiz) saqlanadi va NOT NULL'i olinadi (`migrate_orphans.go`, ikkala
+   backend; OneBase'dagi kabi): PG - `DROP NOT NULL`, SQLite - jadval sqlite_master'dagi joriy taʼrifidan qayta quriladi
+   (taşqi kalitlar öçirilgan holda, indekslar qayta yaratiladi). Kalit (PK) va DEFAULT'li ustunlarga tegilmaydi. Yangi
+   özgariş turi `relax_column`. 1C bilan farq: 1C ustunni restrukturizatsiyada darhol öçiradi; biz saqlaymiz.
 
 **Hali tuzatilmagan (qaror kutilmoqda), eng muhimlari:** bekor qiliş şarti bir xil davrdagi va orqa sanali hujjatni körmaydi
-(`period >`); öçirilgan maydon NOT NULL ustun bölib qoladi (yangi yozuvlar xato beradi); standalone registr resursi
+(`period >`); standalone registr resursi
 aniqligi/ölçovi özgarişini "0 özgariş" deb qabul qiladi; mavjud hujjatga `numbering:` qöşilsa SQLite işga tuşmaydi; yangi enum
 qiymati eski CHECK tufayli rad etiladi; saqlaş formati sxema mosligidan oldin yangilanadi; almaşuv qabuli atomik emas.
 

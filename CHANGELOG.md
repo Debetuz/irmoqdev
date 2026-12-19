@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.47.1 (2026-12-19)
 
 Tuzatişlar (2026-12-19 tekşiruvi natijalari):
 - Migratsiya: nomi `check`, `unique`, `constraint`, `primary`, `foreign` sözi bilan boşlanadigan maydon
