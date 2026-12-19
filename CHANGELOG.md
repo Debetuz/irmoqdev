@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.51.0 (2026-12-20)
 
 - **Hujjatga keyin `numbering:` qöşilsa SQLite bazali dastur endi oçiladi** (tekşiruv H4): SQLite mavjud jadvalga
   UNIQUE ustun qöşmaydi, şuning uçun dastur har ishga tuşişda xato berib, yana bitta zaxira olardi. Endi ustun

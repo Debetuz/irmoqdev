@@ -5195,4 +5195,15 @@ Boşqa CHECK matni ATAYLAB soliştirilmaydi (platforma versiyasi bilan özgariş
 Bajarilmagan P9 maʼlumot migratsiyasi bölsa (`pendingAppMigrations`) yangi ölçov va `totals_` kaliti özgarişi ruxsat.
 Moslik tekşiruvi endi `upgradeStorageFormat` dan OLDIN (`stored != reg.Version` bölsa): yangi format qadami registr
 jadvallarini özgartirsa, tekşiruv eski formatni ham tanişi kerak. Testlar: `standalone/strict_tables_test.go`.
-Hali oçiq (tekşiruv hisobotidan): H4 (`numbering:` qöşiş SQLite), H6 enum kengaytiriş avtomatik emas, H8, almaşuv qabuli atomik emas.
+Hali oçiq (tekşiruv hisobotidan): H8 (maʼlumotnoma/hujjat decimal aniqligi özgarsa jim yaxlitlanadi), almaşuv qabuli atomik emas.
+
+## H4, H6 va formatni avtomatik tiklaş (2026-12-20, IRMOQ 0.51.0)
+
+- H4: SQLite `migrateExistingColumns` UNIQUE ustunni UNIQUE'siz qöşib, `uq_<jadval>_<ustun>` noyob indeksini yaratadi
+  (eski hujjatlar raqamsiz - Ibrohim qarori). Test: `standalone/numbering_added_test.go`.
+- H6: `storage/enumcheck.go` (`EnumChecks`, `NormalizeEnumChecks`), `sqlite/migrate_enums.go` (jadval joriy taʼrifidan
+  qayta quriladi - `rebuildFromCurrent`, `relaxColumns` ham şuni işlatadi; qayta qurilgan jadval nomi sqlite_master'da
+  qöştirnoqli), `postgres/migrate_enums.go` (bir ustunli CHECK almaştiriladi). Ishlatilgan qiymatni olib taşlaş - aniq
+  xato. `StmtOnlyAdds` enum röyxatini soliştirmaydi, standalone `tableShapeDiff` ham.
+- Formatni tiklaş: `checkSchemaVersion` named `err` + `formatRollbackError`; şu oçişda format yangilanib moslaştiriş xato
+  bersa, `Run` ulanişni yopib `sqlite.Restore` bilan `.before-format-*` zaxirasini tiklaydi.
