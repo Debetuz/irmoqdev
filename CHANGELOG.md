@@ -37,6 +37,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Eski saqlaş formatidagi baza rad etiladi**: format belgisi yöq yoki 1-2 formatdagi (v0.7.0 dan oldingi) fayl endi
   aniq xato bilan oçilmaydi va özgartirilmaydi. Avval u joriy format deb belgilanib, yangi format qadamlarisiz
   (masalan hujjat sanasi ustunisiz) buzuq holda oçilardi.
+- **SQLite: jadvalni qayta quriş (buzuvçi rejimda tur özgarişi)**: keyin qöşilgan, eski yozuvlarda böş ustun endi
+  qayta qurişni yiqitmaydi (NULL saqlanadi); tur özgargan ustundagi qiymat yangi turga (butun son, bool, sana) mos
+  kelmasa migratsiya aniq xato bilan bekor qilinadi - avval "abc" butun son ustuniga jim yozilib, keyin röyxat xato berardi.
 
 ## 0.53.0 (2026-12-20)
 

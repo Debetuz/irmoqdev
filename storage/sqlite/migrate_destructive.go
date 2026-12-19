@@ -107,20 +107,28 @@ func rebuildTable(ctx context.Context, tx *sql.Tx, ddl DDL, table, stmt string, 
 	if create == stmt {
 		return fmt.Errorf("CREATE TABLE operatori tanilmadi")
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
+	rows, err := tx.QueryContext(ctx, "SELECT name, type, \"notnull\" FROM pragma_table_info(?)", table)
 	if err != nil {
 		return err
 	}
 	have := map[string]bool{}
+	nullable := map[string]bool{}
+	oldType := map[string]string{}
 	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
+		var n, typ string
+		var notNull int
+		if err := rows.Scan(&n, &typ, &notNull); err != nil {
 			rows.Close()
 			return err
 		}
 		have[n] = true
+		nullable[n] = notNull == 0
+		oldType[n] = normType(typ)
 	}
 	rows.Close()
+	// Hozir NULL qabul qiladigan ustun qayta qurilgan jadvalda ham NULL qabul qiladi (tekşiruv M5, 2026-12-20): keyin
+	// qöşilgan ustunda eski qatorlar NULL, yangi taʼrifdagi NOT NULL esa qayta qurişni yiqitardi.
+	create = relaxNullable(create, nullable)
 	if _, err := tx.ExecContext(ctx, create); err != nil {
 		return err
 	}
@@ -141,6 +149,33 @@ func rebuildTable(ctx context.Context, tx *sql.Tx, ddl DDL, table, stmt string, 
 	if _, err := tx.ExecContext(ctx, copySQL); err != nil {
 		return err
 	}
+	// Tur özgargan ustun qiymatlari yangi turga mosmi (tekşiruv M5): SQLite turni majburlamaydi - "abc" butun son
+	// ustuniga ham matn bölib yoziladi va keyin öqişda xato beradi. Mos kelmasa butun migratsiya bekor.
+	for _, n := range cols {
+		newType := normType(columnTypeOf(defs[n]))
+		if newType == oldType[n] {
+			continue
+		}
+		cond := ""
+		switch {
+		case newType == "INTEGER":
+			cond = "typeof(" + n + ") <> 'integer'"
+		case newType == "BOOLEAN":
+			cond = "typeof(" + n + ") <> 'integer' OR " + n + " NOT IN (0, 1)"
+		case newType == normType(declTimestamp):
+			cond = "typeof(" + n + ") <> 'text' OR julianday(" + n + ") IS NULL"
+		default:
+			continue
+		}
+		var bad sql.NullString
+		var cnt int
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT count(*), min(CAST(%s AS TEXT)) FROM %s WHERE %s IS NOT NULL AND (%s)", n, tmp, n, cond)).Scan(&cnt, &bad); err != nil {
+			return err
+		}
+		if cnt > 0 {
+			return fmt.Errorf("%s.%s: %d ta qiymat yangi turga (%s) mos emas, masalan %q - avval maʼlumotni tuzating", table, n, cnt, newType, bad.String)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, "DROP TABLE "+table); err != nil {
 		return err
 	}
@@ -155,4 +190,17 @@ func rebuildTable(ctx context.Context, tx *sql.Tx, ddl DDL, table, stmt string, 
 		}
 	}
 	return nil
+}
+
+// relaxNullable - CREATE TABLE matnida hozir NULL qabul qiladigan ustunlar qatoridan NOT NULL olib taşlanadi.
+func relaxNullable(stmt string, nullable map[string]bool) string {
+	lines := strings.Split(stmt, "\n")
+	for i, ln := range lines {
+		f := strings.Fields(ln)
+		if len(f) < 2 || !nullable[f[0]] {
+			continue
+		}
+		lines[i] = strings.Replace(ln, " NOT NULL", "", 1)
+	}
+	return strings.Join(lines, "\n")
 }
