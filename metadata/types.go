@@ -140,6 +140,10 @@ type FieldDef struct {
 	// va maydonni yashiradi (qiymat baribir saqlanadi). 0 yoki 2+ element, yoki yozuvda boshqa qiymat bo'lsa -
 	// maydon odatdagidek. Faqat interfeys; bazaga va API tekshiruviga ta'siri yo'q.
 	AutoSingle bool
+	// NonNegative — qoldiq registri resursi uchun (2026-12-19, nonnegative.go): true - qoldiq manfiy bo'lishi
+	// mumkin emas (tovar, kassa), false - mumkin (qarzlar) va bu ongli tanlov, nil - e'lon qilinmagan (`irmoq check`
+	// maslahat beradi). Platforma uni har yozuvda (o'tkazish, bekor qilish) tekshiradi.
+	NonNegative *bool
 	// DeadlineWarn — muddat maydoni (2026-12-17, deadline.go): sana maydonida muddatgaça şuncha daqiqa qolsa
 	// sariq, ötgan bo'lsa qizil. 0 - yo'q. Faqat interfeys.
 	DeadlineWarn int

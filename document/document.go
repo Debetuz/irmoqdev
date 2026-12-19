@@ -397,6 +397,9 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		key      storage.BalanceKey
 		period   time.Time
 		lastID   string // shu period'dagi eng keyingi harakat id'si (UUIDv7 - o'tkazish tartibi)
+		// soft - bekor qilish shu kalitda qoldiqni faqat OSHIRADI (sotuvni, chiqimni bekor qilish; faqat balance
+		// registr): keyingi hujjat bekor qilishni to'smaydi, faqat ketma-ketlik buzilgan deb belgilanadi (2026-12-19).
+		soft bool
 	}
 	byHash := make(map[string]touchedKey)
 	// O'tkazishdan chiqarish izi (B60): o'chiriladigan qatorlar nusxasi (jadval -> qatorlar).
@@ -428,6 +431,26 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			case period.Equal(existing.period) && mid > existing.lastID:
 				existing.lastID = mid
 				byHash[hash] = existing
+			}
+		}
+		if r.Kind == metadata.KindBalance && len(movRecs) > 0 {
+			dims := make([]string, len(r.Dimensions))
+			for i, d := range r.Dimensions {
+				dims[i] = d.Name
+			}
+			res := make([]string, len(r.Resources))
+			for i, f := range r.Resources {
+				res[i] = f.Name
+			}
+			dec, err := storage.DecreasingKeys(movRecs, dims, res, -1)
+			if err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): registr %q: %w", doc.Name, id, r.Name, err)
+			}
+			for h, tk := range byHash {
+				if tk.register == r.Name && !dec[tk.key.Hash()] {
+					tk.soft = true
+					byHash[h] = tk
+				}
 			}
 		}
 	}
@@ -555,6 +578,8 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 	}()
 
+	var seqFrom time.Time // keyingi hujjat bor, lekin bekor qilish qoldiqni faqat oshirdi (soft)
+
 	// 2-qadam: Lock (Deterministic Lock Ordering) — boshqa parallel
 	// Post/Unpost bilan poyga holatining oldini olish uchun, xuddi
 	// posting.Post()dagi kabi. Registr VA ledger kalitlari BITTA
@@ -594,12 +619,21 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				return fmt.Errorf("document: Unpost: %s (%s): xavfsizlik tekshiruvida xato: %w", doc.Name, id, err)
 			}
 			for i, res := range results {
-				if res.Found {
-					return fmt.Errorf(
-						"document: Unpost: %s (%s): registr %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
-						doc.Name, id, order[i].register, ErrLaterDocumentExists, res.BlockingRecorderID,
-					)
+				if !res.Found {
+					continue
 				}
+				if order[i].soft {
+					// Qoldiqni faqat oshiradi - keyingi hujjatning tovarini tortib olmaydi; lekin keyingi hujjatlar
+					// (FIFO tannarxi) eskiradi - ketma-ketlik shu sanadan buzilgan deb belgilanadi (commit'dan keyin).
+					if seqFrom.IsZero() || order[i].period.Before(seqFrom) {
+						seqFrom = order[i].period
+					}
+					continue
+				}
+				return fmt.Errorf(
+					"document: Unpost: %s (%s): registr %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
+					doc.Name, id, order[i].register, ErrLaterDocumentExists, res.BlockingRecorderID,
+				)
 			}
 		}
 
@@ -636,6 +670,22 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
 		}); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): registr %q harakatlarini o'chirishda xato: %w", doc.Name, id, r.Name, err)
+		}
+		// 4.1-qadam: `non_negative` (2026-12-19) - kirimni bekor qilish qoldiqni manfiyga tushirmasin (1C UT "Контроль
+		// остатков"). Sanadan mustaqil - orqa sanali sotuv ham ushlanadi.
+		if nn := r.NonNegativeResources(); len(nn) > 0 {
+			rows := logRows[postgres.RegisterTable(r.Name)]
+			recs := make([]storage.Record, len(rows))
+			for i, f := range rows {
+				recs[i] = storage.Record{Fields: f}
+			}
+			dims := make([]string, len(r.Dimensions))
+			for i, d := range r.Dimensions {
+				dims[i] = d.Name
+			}
+			if err := storage.CheckNonNegative(ctx, tx, r.Name, dims, nn, recs, -1); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+			}
 		}
 	}
 
@@ -705,6 +755,9 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		return fmt.Errorf("document: Unpost: %s (%s): commit xatosi: %w", doc.Name, id, err)
 	}
 	finished = true
+	if !seqFrom.IsZero() && !doc.ClosesPeriod {
+		markSequenceFrom(ctx, store, seqFrom)
+	}
 	if reopen {
 		if err := storage.ReopenPeriod(ctx, store, id, reopenPrev); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s) bekor qilindi, lekin taqiqlash sanasi qaytarilmadi (qo'lda qo'ying): %w", doc.Name, id, err)
@@ -1107,4 +1160,23 @@ func movementID(r storage.Record) string {
 		}
 	}
 	return strings.ToLower(id)
+}
+
+// markSequenceFrom - hujjatlar ketma-ketligi shu paytdan buzilgan (storage.SettingSequenceFrom; eng erta sana
+// saqlanadi). api.markSequence bilan bir xil qoida; xato bekor qilishni buzmaydi (faqat belgi).
+func markSequenceFrom(ctx context.Context, store storage.Engine, from time.Time) {
+	ss, ok := store.(storage.SettingsStore)
+	if !ok {
+		return
+	}
+	cur, _, err := ss.Setting(ctx, storage.SettingSequenceFrom)
+	if err != nil {
+		return
+	}
+	if cur != "" {
+		if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && !from.Before(t) {
+			return
+		}
+	}
+	_ = ss.SetSetting(ctx, storage.SettingSequenceFrom, from.UTC().Format(time.RFC3339Nano))
 }

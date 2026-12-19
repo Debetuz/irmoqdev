@@ -1,0 +1,144 @@
+package storage
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/shopspring/decimal"
+)
+
+// CheckNonNegative - `non_negative: true` eʼlon qilingan resurslar (2026-12-19, metadata/nonnegative.go). Tranzaksiya
+// ICHIDA, harakatlar yozilgandan (ötkaziş) yoki öçirilgandan (bekor qiliş) KEYIN çaqiriladi: shu amal qoldiqni
+// KAMAYTIRGAN kalitlarning jorij qoldig'i öqiladi va biror resurs manfiy bölsa ErrInsufficientStock qaytadi -
+// çaqiruvçi tranzaksiyani bekor qiladi.
+//
+// Faqat kamaytirilgan kalit tekşiriladi: qoldig'i allaqaçon manfiy bölgan kalitga kirim (yoki çiqimni bekor qiliş)
+// rad etilmaydi - aks holda xatoni tuzatiş ham mumkin bölmay qolardi.
+//
+// recs - shu amalning harakatlari (o'lçovlar, movement_kind, resurslar); sign: +1 - yozildi, -1 - öçirildi.
+// dims - registr o'lçovlari (kalit). Kalitlar çaqiruvçi tomonidan allaqaçon qulflangan bölişi kerak.
+func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int) error {
+	if len(resources) == 0 || len(recs) == 0 {
+		return nil
+	}
+	byHash, order, err := keyDeltas(recs, dims, resources, sign)
+	if err != nil {
+		return fmt.Errorf("registr %q: %w", register, err)
+	}
+	var keys []BalanceKey
+	var hashes []string
+	for _, h := range order {
+		a := byHash[h]
+		for _, res := range resources {
+			if a.Delta[res].IsNegative() {
+				keys = append(keys, a.Key)
+				hashes = append(hashes, h)
+				break
+			}
+		}
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	// Har kalit alohida söraladi: natija xaritasining kaliti bazadan öqilgan o'lçov qiymatlaridan hisoblanadi va
+	// turi (masalan sana) çaqiruvçidagidan farq qilişi mumkin - bitta kalitli sörovda moslaştiriş kerak emas.
+	for i, h := range hashes {
+		bal, err := tx.BatchGetBalances(ctx, BalanceQuery{Register: register, Resources: resources, Keys: []BalanceKey{keys[i]}})
+		if err != nil {
+			return fmt.Errorf("registr %q: qoldiqni öqiş: %w", register, err)
+		}
+		var b Balance
+		for _, x := range bal {
+			b = x
+		}
+		for _, res := range resources {
+			if !byHash[h].Delta[res].IsNegative() {
+				continue
+			}
+			v := decimal.Zero
+			if s, ok := b.Resources[res]; ok && s != "" {
+				if v, err = decimal.NewFromString(s); err != nil {
+					return fmt.Errorf("registr %q: %s: qoldiq %q: %w", register, res, s, err)
+				}
+			}
+			if v.IsNegative() {
+				return fmt.Errorf("%w: registr %s, %s: %s qoldig'i %s bo'lib qoladi - manfiy bo'lishi mumkin emas (non_negative)",
+					ErrInsufficientStock, register, describeKey(keys[i]), res, v.String())
+			}
+		}
+	}
+	return nil
+}
+
+// KeyDelta - bitta kalit bo'yicha amalning qoldiqqa ishorali taʼsiri (resurs -> o'zgariş).
+type KeyDelta struct {
+	Key   BalanceKey
+	Delta map[string]decimal.Decimal
+}
+
+// keyDeltas - harakatlarni kalit böyiça yig'adi: receipt +, expense -, hammasi sign'ga köpaytiriladi (+1 - yozildi,
+// -1 - öçirildi). Natija kaliti - BalanceKey.Hash().
+func keyDeltas(recs []Record, dims, resources []string, sign int) (map[string]*KeyDelta, []string, error) {
+	byHash := map[string]*KeyDelta{}
+	var order []string
+	for _, r := range recs {
+		k := BalanceKey{Dims: make(map[string]any, len(dims))}
+		for _, d := range dims {
+			k.Dims[d] = r.Fields[d]
+		}
+		h := k.Hash()
+		a := byHash[h]
+		if a == nil {
+			a = &KeyDelta{Key: k, Delta: map[string]decimal.Decimal{}}
+			byHash[h] = a
+			order = append(order, h)
+		}
+		s := int64(sign)
+		if kind, _ := r.Fields["movement_kind"].(string); kind == "expense" {
+			s = -s
+		}
+		for _, res := range resources {
+			v, err := toDecimal(r.Fields[res])
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", res, err)
+			}
+			a.Delta[res] = a.Delta[res].Add(v.Mul(decimal.NewFromInt(s)))
+		}
+	}
+	return byHash, order, nil
+}
+
+// DecreasingKeys - shu amal qaysi kalitlarda biror resurs qoldig'ini KAMAYTIRADI (BalanceKey.Hash() -> true).
+// Bekor qiliş şarti (document.Unpost, 2026-12-19): qoldiqni faqat oşiradigan bekor qiliş (sotuvni, çiqimni bekor
+// qiliş) keyingi hujjatni buzmaydi - u keyingi hujjatlarning tovarini tortib olmaydi.
+func DecreasingKeys(recs []Record, dims, resources []string, sign int) (map[string]bool, error) {
+	byHash, _, err := keyDeltas(recs, dims, resources, sign)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(byHash))
+	for h, a := range byHash {
+		for _, res := range resources {
+			if a.Delta[res].IsNegative() {
+				out[h] = true
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func describeKey(k BalanceKey) string {
+	names := make([]string, 0, len(k.Dims))
+	for n := range k.Dims {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	parts := make([]string, 0, len(names))
+	for _, n := range names {
+		parts = append(parts, fmt.Sprintf("%s=%v", n, k.Dims[n]))
+	}
+	return strings.Join(parts, ", ")
+}

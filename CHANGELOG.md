@@ -7,7 +7,21 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi versiya (çiqarilmagan)
 
+Yangi:
+- `non_negative: true` - qoldiq registri resursida (register, type: balance): qoldiq manfiy bölmasin (tovar, kassa).
+  Platforma uni har yozuvda tekşiradi - ötkazişda ham, bekor qilişda ham (1C UT "Контроль остатков" bilan bir xil
+  maʼno: jorij qoldiq, sanadan mustaqil). Şu amal kamaytirgan kalitning qoldig'i manfiy bölsa, butun amal rad
+  etiladi (422 `insufficient_stock`). Qoldig'i allaqaçon manfiy kalitga kirim rad etilmaydi (xatoni tuzatiş mumkin).
+  Bu orqa sanali sotuvni ham uşlaydi: kirim 10-sanada, sotuv 5-sanada - kirimni bekor qiliş endi qoldiqni manfiy
+  qilmaydi. `non_negative: false` - manfiy qoldiq ongli ravişda ruxsat (qarzlar). Eʼlon qilinmagan resursda
+  xatti-harakat özgarmaydi. Aylanma, hisob-kitob va buxgalteriya registrlarida va o'lçovda - sxema xatosi.
+
 Tuzatişlar:
+- Bekor qiliş şarti endi faqat qoldiqni KAMAYTIRADIGAN bekor qilişni (kirimni bekor qiliş) keyingi hujjat bilan
+  töşadi. Qoldiqni faqat oşiradigan bekor qiliş (sotuvni, çiqimni bekor qiliş; qoldiq registri) keyingi hujjat
+  bölsa ham bajariladi va ketma-ketlik şu sanadan buzilgan deb belgilanadi (FIFO tannarxi uçun qayta ötkaziş -
+  `POST /api/v1/repost`, 1C "Восстановление последовательности" kabi). Avval orqa sanali sotuv va undan keyingi
+  kirimni bekor qilib bölmasdi - ikkalasi bir-birini töşib qolardi.
 - Bekor qiliş şarti bir xil vaqtdagi hujjatni körmasdi: kirim va sotuv bir daqiqada yozilgan bölsa (forma sanani
   daqiqagaça beradi), `period >` sotuvni "keyingi" deb hisoblamas, kirim bekor qilinib qoldiq manfiy bölardi; xuddi
   şunday buxgalteriya registrida. Endi bir xil vaqtdagi hujjat ham "keyingi" hisoblanadi, agar u keyinroq ötkazilgan

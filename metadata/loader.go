@@ -45,6 +45,8 @@ type rawField struct {
 	DefaultConstant string `yaml:"default_constant"`
 	// AutoSingle — yagona element bo'lsa formada avtomatik tanlash va yashirish (2026-12-06, qarang FieldDef.AutoSingle).
 	AutoSingle bool `yaml:"auto_single"`
+	// NonNegative — qoldiq registri resursi manfiy bo'lmasin (2026-12-19, nonnegative.go).
+	NonNegative *bool `yaml:"non_negative"`
 	// DeadlineWarn — muddat maydoni ogohlantiriş oralığı (2026-12-17, deadline.go).
 	DeadlineWarn rawDeadline `yaml:"deadline_warn"`
 	// Multiline — ko'p qatorli matn (faqat string).
@@ -1326,6 +1328,9 @@ func parseRegister(el errorList, rr rawRegister) *RegisterDef {
 	r.Dimensions = parseFields(el, "dimensions", rr.Dimensions)
 	r.Resources = parseFields(el, "resources", rr.Resources)
 	r.Attributes = parseFields(el, "attributes", rr.Attributes)
+	if r.Kind != KindBalance {
+		rejectNonNegative(el, "Register."+rr.Name+" (type: "+r.Kind.String()+")", r.Resources)
+	}
 
 	if rr.Totals != nil && rr.Totals.Enabled {
 		if r.Kind != KindBalance {
@@ -1950,6 +1955,7 @@ func parseCalculationRegister(el errorList, rr rawCalculationRegister) *Calculat
 
 	r := &CalculationRegisterDef{Name: rr.Name, ChartName: rr.Chart, Synonyms: parseSynonyms(el, "synonyms", "CalculationRegister."+rr.Name, rr.Synonyms)}
 	r.Resources = parseFields(el, "resources", rr.Resources)
+	rejectNonNegative(el, "CalculationRegister."+rr.Name, r.Resources)
 	r.Attributes = parseFields(el, "attributes", rr.Attributes)
 	r.DisplaceBy = dedupStrings(el, "displace_by", "CalculationRegister."+rr.Name, rr.DisplaceBy)
 	for i, n := range r.DisplaceBy {
@@ -2096,6 +2102,7 @@ func parseAccountingRegister(el errorList, rr rawAccountingRegister) *Accounting
 
 	r := &AccountingRegisterDef{Name: rr.Name, ChartName: rr.Chart, Synonyms: parseSynonyms(el, "synonyms", "AccountingRegister."+rr.Name, rr.Synonyms)}
 	r.Resources = parseFields(el, "resources", rr.Resources)
+	rejectNonNegative(el, "AccountingRegister."+rr.Name, r.Resources)
 	r.Attributes = parseFields(el, "attributes", rr.Attributes)
 	r.Totals = rr.Totals != nil && rr.Totals.Enabled
 
@@ -2231,6 +2238,7 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 			DefaultConstant: rf.DefaultConstant,
 			Multiline:       rf.Multiline,
 			AutoSingle:      rf.AutoSingle,
+			NonNegative:     rf.NonNegative,
 			Format:          rf.Format,
 			Synonyms:        parseSynonyms(el, p+".synonyms", "maydon "+rf.Name, rf.Synonyms),
 		}
@@ -2331,6 +2339,9 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 			el.addf(p+".multiline", "%q: multiline faqat string maydon uchun", rf.Name)
 		}
 		f.DeadlineWarn = parseDeadlineWarn(el, p+".deadline_warn", f, rf.DeadlineWarn)
+		if rf.NonNegative != nil && path != "resources" {
+			el.addf(p+".non_negative", "%q: non_negative faqat qoldiq registri (register, type: balance) resursida", rf.Name)
+		}
 		if rf.AutoSingle && (f.Type != TypeRef || !strings.HasPrefix(f.RefTarget, "Catalog.")) {
 			el.addf(p+".auto_single", "%q: auto_single faqat ma'lumotnomaga havola (ref: Catalog.X) uchun", rf.Name)
 		}

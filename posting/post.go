@@ -377,6 +377,12 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		if err := tx.BulkInsert(ctx, postgres.RegisterTable(r), byRegister[r]); err != nil {
 			return nil, false, fmt.Errorf("posting: %s: BulkInsert (registr %q): %w", in.Document.Name, r, err)
 		}
+		// 6.0.1: `non_negative` (2026-12-19) - shu hujjat kamaytirgan kalitlar qoldig'i manfiy bo'lmasin.
+		if rd := reg.Registers[r]; rd != nil {
+			if err := storage.CheckNonNegative(ctx, tx, r, fieldNames(rd.Dimensions), rd.NonNegativeResources(), byRegister[r], 1); err != nil {
+				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+			}
+		}
 	}
 
 	// ---- 6.1-qadam: Entry -> Record, ledger bo'yicha guruhlab BulkInsert
@@ -981,4 +987,12 @@ func verifyAnyDocRefs(ctx context.Context, store storage.Engine, reg *metadata.S
 		}
 	}
 	return nil
+}
+
+func fieldNames(fs []metadata.FieldDef) []string {
+	out := make([]string, len(fs))
+	for i, f := range fs {
+		out[i] = f.Name
+	}
+	return out
 }
