@@ -18,6 +18,9 @@ Tuzatişlar (2026-12-19 tekşiruvi natijalari):
   yaratilganda, har işga tuşişda (`standalone`, `irmoq run`), Konfigurator "▶" da va PostgreSQL'ga köçirişda
   yoziladi (`Engine.SyncFieldIDs`). Çeklov: şu tuzatişdan OLDIN yaratilgan baza qayta nomlaşdan oldin kamida bir marta
   yangi platforma bilan (eski maydon nomi bilan) oçilgan bölişi kerak - aks holda eski nom nomaʼlum.
+- Migratsiya: mijoz qatlami yuklanmagan (dastur asos konfiguratsiya bilan oçilgan) holatda `-allow-destructive`
+  qatlam qöşgan barça ustunlarni maʼlumoti bilan öçirardi. Endi bu holatda buzuvçi migratsiya bajarilmaydi
+  (ogohlantiriş jurnalga yoziladi); avval qatlam tuzatiladi.
 
 ## 0.47.0 (2026-12-18)
 

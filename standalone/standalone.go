@@ -315,6 +315,12 @@ func writeStorageFormat(ctx context.Context, eng *sqlite.Engine) error {
 // qolgan bo'lishi mumkin, shuning uchun tuzilma farqi rad etilmaydi (migratsiya baribir faqat qo'shadi) va
 // bazadagi sxema versiyasi yangilanmaydi - qatlam tuzatilgach keyingi ishga tushish qayta tekshiradi.
 func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, logf func(format string, args ...any)) error {
+	// Qatlam yuklanmagan (reg = asos) holatda buzuvçi migratsiya TAQIQLANADI (2026-12-19): asos sxemada mijoz qatlami
+	// qöşgan maydonlar yöq, şuning uçun -allow-destructive ularning hammasini maʼlumoti bilan öçirib yuborardi.
+	if destructive && layerFallback {
+		logf("DIQQAT: -allow-destructive e'tiborga olinmadi: konfiguratsiya qatlami yuklanmagan, asos sxema bo'yicha ustun o'chirish mijoz qo'shgan maydonlarni yo'q qilardi. Avval qatlamni Konfiguratorda tuzating")
+		destructive = false
+	}
 	var stored string
 	err := eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaSchemaVersion).Scan(&stored)
 	if err != nil {
