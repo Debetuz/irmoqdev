@@ -32,6 +32,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -53,6 +56,8 @@ const (
 	MigrateRelaxColumn MigrateChangeKind = "relax_column"
 	// MigrateEnumValues - `CHECK (ustun IN (...))` ruxsat etilgan qiymatlari yangilandi (2026-12-20, migrate_enums.go).
 	MigrateEnumValues MigrateChangeKind = "enum_values"
+	// MigrateOrphanTable - sxemada yöq maʼlumotnoma/hujjat jadvali yozuvlari bilan bazada qoldi (2026-12-20, tekşiruv M9).
+	MigrateOrphanTable MigrateChangeKind = "orphan_table"
 )
 
 // MigrateChange — bitta o'zgarish (hisobot uchun — Konfigurator "Play"da
@@ -81,6 +86,8 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: sxemada yo'q - ustun ma'lumoti bilan saqlandi va NULL qabul qiladigan qilindi (o'chirish: -allow-destructive)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
+	case MigrateOrphanTable:
+		return fmt.Sprintf("DIQQAT: %s sxemada yöq, lekin bazada %s ta yozuv bilan qoldi - maʼlumotnoma, hujjat yoki tabel qismi qayta nomlangan bölsa, maʼlumot yangi jadvalga köçirilmadi (yangi jadval böş)", c.Table, c.To)
 	case MigrateEnumValues:
 		return fmt.Sprintf("%s.%s: ruxsat etilgan qiymatlar (enum, holatlar) sxemaga keltirildi", c.Table, c.Column)
 	}
@@ -184,6 +191,13 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 		return nil, err
 	}
 	changes = append(changes, ens...)
+
+	// Sxemada yöq, yozuvli maʼlumotnoma/hujjat jadvallari - yangi jadval yaratilgan qadamda ogohlantiriş (tekşiruv M9).
+	orph, err := orphanTables(ctx, tx, reg, changes)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, orph...)
 
 	if dryRun {
 		return changes, nil
@@ -556,4 +570,56 @@ func setSchemaField(ctx context.Context, tx *sql.Tx, table, fieldID, column stri
 		return fmt.Errorf("migrate %s: schema map: %w", table, translateError(err))
 	}
 	return nil
+}
+
+// orphanTables - şu migratsiyada maʼlumotnoma/hujjat jadvali yaratilgan bölsa (tekşiruv M9, 2026-12-20): bazadagi,
+// sxemada yöq, yozuvi bor maʼlumotnoma/hujjat (tabel qismi) jadvallari. Obyekt qayta nomlanganda migratsiya yangi
+// böş jadval yaratadi va eski maʼlumot köçirilmaydi - endi bu jim emas, hisobotda ogohlantiriş.
+func orphanTables(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry, changes []MigrateChange) ([]MigrateChange, error) {
+	created := false
+	for _, c := range changes {
+		if c.Kind == MigrateCreateTable && (strings.HasPrefix(c.Table, "catalog_") || strings.HasPrefix(c.Table, "document_")) {
+			created = true
+		}
+	}
+	if !created {
+		return nil, nil
+	}
+	ddl, err := GenerateDDL(reg)
+	if err != nil {
+		return nil, fmt.Errorf("migrate: DDL generatsiyasi: %w", err)
+	}
+	known := map[string]bool{}
+	for _, stmt := range ddl.CreateTables {
+		known[strings.ToLower(wordAfter(stmt, "CREATE TABLE "))] = true
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = current_schema()`)
+	if err != nil {
+		return nil, fmt.Errorf("migrate: jadvallar röyxati: %w", translateError(err))
+	}
+	var candidates []string
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		l := strings.ToLower(n)
+		if (strings.HasPrefix(l, "catalog_") || strings.HasPrefix(l, "document_")) && !known[l] {
+			candidates = append(candidates, n)
+		}
+	}
+	rows.Close()
+	sort.Strings(candidates)
+	var out []MigrateChange
+	for _, t := range candidates {
+		var cnt int64
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM "+t).Scan(&cnt); err != nil {
+			return nil, fmt.Errorf("migrate %s: %w", t, translateError(err))
+		}
+		if cnt > 0 {
+			out = append(out, MigrateChange{Table: t, Kind: MigrateOrphanTable, To: strconv.FormatInt(cnt, 10)})
+		}
+	}
+	return out, nil
 }

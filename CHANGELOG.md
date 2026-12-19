@@ -55,6 +55,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qayta yiğilganda ham, Konfigurator "▶" da ham): ustun maʼlumoti bilan saqlanadi va NULL qabul qiladigan bölib
   qoladi, öçiriş - faqat buzuvçi rejimda. Avval dastur bunday bazani oçmas va yangi böş baza taklif qilardi. Kalit
   (PRIMARY KEY) ustunini, masalan maʼlumot registri ölçovini olib taşlaş hamon rad etiladi.
+- **Qayta nomlangan maʼlumotnoma, hujjat yoki tabel qismi endi jim emas**: migratsiya yangi (böş) jadval yaratadi,
+  eski maʼlumot köçmaydi - endi hisobotda (dastur jurnali, Konfigurator "▶" javobi) eski jadval yozuvlari soni bilan
+  ogohlantiriş çiqadi. Obyektni maʼlumoti bilan qayta nomlaş hali qöllab-quvvatlanmaydi.
 
 ## 0.53.0 (2026-12-20)
 
