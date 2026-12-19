@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+Tuzatişlar (2026-12-19 tekşiruvi natijalari):
+- Migratsiya: nomi `check`, `unique`, `constraint`, `primary`, `foreign` sözi bilan boşlanadigan maydon
+  (`check_number`, `checked`, `unique_code` ...) jadval çeklovi deb öqilib, migratsiyaga körinmay qolardi: buzuvçi
+  rejimda (`-allow-destructive`) ustun maʼlumoti bilan öçirilardi, oddiy rejimda esa şunday maydoni bor registrga
+  yangi rekvizit qöşilganda baza rad etilardi. Endi qator turi birinçi söz böyiça aniqlanadi.
+
 ## 0.47.0 (2026-12-18)
 
 Yangi:

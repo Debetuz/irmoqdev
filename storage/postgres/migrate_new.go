@@ -99,14 +99,7 @@ func TableColumnDefs(stmt string) (names []string, defs map[string]string) {
 		if t == "" || strings.HasPrefix(t, ")") {
 			continue
 		}
-		up := strings.ToUpper(t)
-		skip := false
-		for _, p := range []string{"PRIMARY KEY", "FOREIGN KEY", "CONSTRAINT", "UNIQUE", "CHECK"} {
-			if strings.HasPrefix(up, p) {
-				skip = true
-			}
-		}
-		if skip {
+		if isTableConstraintLine(t) {
 			continue
 		}
 		t = strings.TrimSuffix(t, ",")
@@ -118,6 +111,22 @@ func TableColumnDefs(stmt string) (names []string, defs map[string]string) {
 		defs[name] = t
 	}
 	return
+}
+
+// isTableConstraintLine - qator jadval darajasidagi çeklovmi (PRIMARY KEY, FOREIGN KEY, CONSTRAINT, UNIQUE, CHECK).
+// Solishtiriş BIRINÇI SÖZ böyiça: prefiks böyiça solishtirilganda `check_number`, `checked`, `unique_code` kabi
+// ustunlar çeklov deb öqilib, migratsiyaga körinmay qolardi (buzuvçi rejimda maʼlumoti bilan öçirilardi).
+// Bu sözlarning özi ustun nomi böla olmaydi (metadata sqlReservedWords).
+func isTableConstraintLine(t string) bool {
+	word := t
+	if j := strings.IndexAny(t, " \t("); j >= 0 {
+		word = t[:j]
+	}
+	switch strings.ToUpper(word) {
+	case "PRIMARY", "FOREIGN", "CONSTRAINT", "UNIQUE", "CHECK":
+		return true
+	}
+	return false
 }
 
 // addableColumnDef — mavjud qatorlar uchun ustun NULL bo'lishi kerak: DEFAULT'siz NOT NULL olib tashlanadi.
