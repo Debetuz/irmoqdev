@@ -5186,3 +5186,13 @@ link'da konstanta mavjud va bool; `NonNegativeUnlessDefault` - YAML default), `s
 qatorini bir marta öqiydi; qiymat yöq - default) - posting va document.Unpost. Savdo'da bu sozlama ATAYLAB yöq
 (Ibrohim qarori): FIFO partiya tannarxi qoldiqsiz sotuvda nomaʼlum bölib qoladi. Kerak bölsa - "qarz partiya" (keyingi
 kirim yopadi) alohida iş. Testlar: `metadata/nonnegative_test.go` `_Unless`, `api/nonnegative_unless_test.go`.
+
+## Standalone: registr tuzilmasini qatʼiy tekşiriş (H3) va formatdan oldin moslik (H7) (2026-12-20, IRMOQ 0.50.0)
+
+`standalone/strict_tables.go` `tableShapeDiff`: maʼlumotnoma/hujjatdan taşqari jadvallar ustunma-ustun - tur (pragma
+`type` vs taʼrifning 2-sözi), kalit (pragma `pk` vs `PRIMARY KEY`), yangi ölçov (`dimensionColumns`), `CHECK (x IN (...))`.
+Boşqa CHECK matni ATAYLAB soliştirilmaydi (platforma versiyasi bilan özgarişi mumkin - mijoz bazasi oçilmay qolmasin).
+Bajarilmagan P9 maʼlumot migratsiyasi bölsa (`pendingAppMigrations`) yangi ölçov va `totals_` kaliti özgarişi ruxsat.
+Moslik tekşiruvi endi `upgradeStorageFormat` dan OLDIN (`stored != reg.Version` bölsa): yangi format qadami registr
+jadvallarini özgartirsa, tekşiruv eski formatni ham tanişi kerak. Testlar: `standalone/strict_tables_test.go`.
+Hali oçiq (tekşiruv hisobotidan): H4 (`numbering:` qöşiş SQLite), H6 enum kengaytiriş avtomatik emas, H8, almaşuv qabuli atomik emas.

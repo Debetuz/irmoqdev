@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.50.0 (2026-12-20)
 
 - **Standalone dastur registr tuzilmasi özgarişini endi ötkazib yubormaydi** (tekşiruv H3): qayta yiğilgan dastur
   registr, jamlanma va maʼlumot registri jadvallarini ustunma-ustun soliştiradi. Resurs aniqligi (masalan 3 -> 2 xona),
