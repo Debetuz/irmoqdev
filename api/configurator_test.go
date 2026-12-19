@@ -100,7 +100,8 @@ func testConfiguratorServerWith(t *testing.T, mod func(*Server)) (*httptest.Serv
 		t.Fatalf("sxema yuklanmadi: %v", err)
 	}
 	ctx := context.Background()
-	eng, err := sqlite.Open(filepath.Join(testutil.TempDir(t), "configurator.db"))
+	dbPath := filepath.Join(testutil.TempDir(t), "configurator.db")
+	eng, err := sqlite.Open(dbPath)
 	if err != nil {
 		t.Fatalf("sqlite.Open: %v", err)
 	}
@@ -120,6 +121,7 @@ func testConfiguratorServerWith(t *testing.T, mod func(*Server)) (*httptest.Serv
 	}
 	srv := NewServer(reg, eng)
 	srv.SchemaDir = dir
+	srv.DBPath = dbPath
 	if mod != nil {
 		mod(srv)
 	}

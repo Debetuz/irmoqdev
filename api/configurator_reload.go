@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -94,6 +96,7 @@ func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request
 // reloadSchema — yangi reyestrni qabul qiliş (▶ va BI-3 naşri): migratsiya, indekslar, jamlanmalar, versiya surati.
 func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, allowDestructive bool) (map[string]any, error) {
 	cur := s.reg()
+	backupNote := ""
 	if newReg.Version == cur.Version {
 		// Yordam matnlari (B80) sxema versiyasiga kirmaydi: faqat ular o'zgargan bo'lsa reyestr almashtiriladi
 		// (baza tuzilishi, skriptlar va boshqa hamma narsa bir xil - xavfsiz).
@@ -112,12 +115,30 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	if diff, err := otherDDLChanged(cur, newReg); err != nil {
 		return nil, err
 	} else if diff != "" && !allowDestructive {
-		return nil, fmt.Errorf("%w: %s. Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi", errSchemaNeedsDB, diff)
+		// Buzuvçi rejimda nima özgarişini oldindan körsatiş (tekşiruv M1, 2026-12-20): tasdiq oynasi faqat DDL farqini
+		// körsatardi, qaysi ustunlar maʼlumoti bilan öçirilişi esa tasdiqdan keyin bilinardi.
+		plan := ""
+		if cs, perr := s.migrateCatalogsAndDocuments(r.Context(), newReg, true, true); perr == nil && len(cs) > 0 {
+			lines := make([]string, len(cs))
+			for i, c := range cs {
+				lines[i] = "  - " + c.String()
+			}
+			plan = "\nBuzuvçi rejimda bajariladi:\n" + strings.Join(lines, "\n")
+		}
+		return nil, fmt.Errorf("%w: %s. Yangi baza bilan ishga tushiring (-apply-ddl), bu qism migratsiya qilinmaydi%s", errSchemaNeedsDB, diff, plan)
+	}
+	if allowDestructive {
+		// SQLite: buzuvçi migratsiyadan oldin bazaning töliq nusxasi (tekşiruv M1); PostgreSQL'da - pg_dump administrator işi.
+		if b, err := s.destructiveBackup(r.Context()); err != nil {
+			return nil, fmt.Errorf("%w: buzuvçi migratsiyadan oldin zaxira olinmadi, hech narsa özgarmadi: %v", errSchemaNeedsDB, err)
+		} else if b != "" {
+			backupNote = "Buzuvçi migratsiyadan oldingi zaxira: " + b
+		}
 	}
 	// Catalog/Document DDL o'zgargan bo'lsa — MIGRATSIYA (qarang fayl boshi izohi).
 	// Reyestr ALMASHTIRILGUNCHA tranzaksiya ichida: xato bo'lsa hech narsa saqlanmaydi
 	// (masalan bitta `id:`ga ikki ustun da'vogar bo'lib qolsa — qo'lda hal qilinsin).
-	changes, err := s.migrateCatalogsAndDocuments(r.Context(), newReg, allowDestructive)
+	changes, err := s.migrateCatalogsAndDocuments(r.Context(), newReg, false, allowDestructive)
 	if err != nil {
 		return nil, fmt.Errorf("%w: migratsiya muvaffaqiyatsiz, hech narsa saqlanmadi: %v", errSchemaNeedsDB, err)
 	}
@@ -129,22 +150,33 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	}
 	// E'lon qilingan indekslar (B66). Takrorlar tufayli noyoblik yoqilmasa - yangi sxema qabul qilinmaydi
 	// (administrator shu yerda tuzatadi), indekslar joriy sxemaga qaytariladi.
+	var indexWarn []string
 	if ix, ok := s.Store.(storage.IndexSyncer); ok && s.Store != nil {
 		problems, err := ix.SyncIndexes(r.Context(), newReg, false)
-		if err == nil && len(problems) > 0 {
+		switch {
+		case err == nil && len(problems) > 0 && len(changes) > 0:
+			// Migratsiya allaqaçon saqlangan (tekşiruv M1, 2026-12-20): baza yangi sxemada, şuning uçun eski reyestrga
+			// qaytib bölmaydi (har yozuv "noma'lum ustun" bölardi). Yangi sxema qabul qilinadi, noyoblik esa takrorlar
+			// tuzatilgunça yoqilmaydi - işga tuşişdagi kabi administratorga banner.
+			s.SetIndexProblems(problems)
+			for _, p := range problems {
+				indexWarn = append(indexWarn, p.String())
+			}
+		case err == nil && len(problems) > 0:
 			var lines []string
 			for _, p := range problems {
 				lines = append(lines, p.String())
 			}
 			err = errors.New(strings.Join(lines, "\n"))
-		}
-		if err != nil {
+			fallthrough
+		case err != nil:
 			if _, rerr := ix.SyncIndexes(r.Context(), cur, false); rerr != nil {
 				err = fmt.Errorf("%w (indekslarni qaytarishda xato: %v)", err, rerr)
 			}
 			return nil, fmt.Errorf("%w: %v", errSchemaNeedsDB, err)
+		default:
+			s.SetIndexProblems(nil)
 		}
-		s.SetIndexProblems(nil)
 	}
 	if tc, ok := s.Store.(totalsConfigurer); ok && s.Store != nil {
 		if err := tc.ConfigureTotals(newReg); err != nil {
@@ -201,6 +233,12 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 		}
 		note = fmt.Sprintf("Baza moslashtirildi (%d o'zgarish):\n%s\n\n%s", len(changes), strings.Join(lines, "\n"), note)
 	}
+	if backupNote != "" {
+		note += "\n" + backupNote
+	}
+	if len(indexWarn) > 0 {
+		note += "\n\nDIQQAT: noyoblik yoqilmadi (takrorlarni tuzating, keyin yana ▶):\n" + strings.Join(indexWarn, "\n")
+	}
 	// Versiyalar tarixi (B54): muvaffaqiyatli "▶" dan keyin surat (o'zgarmagan bo'lsa yangisi yozilmaydi).
 	if l, lerr := s.layerMode(); lerr == nil {
 		// Qatlam rejimi (B64e): surat bazadagi qatlam versiyalari tarixiga.
@@ -221,10 +259,10 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 // storage/{postgres,sqlite}.MigrateSchema'ni chaqiradi. Ikkalasining
 // MigrateChange turi bir xil shaklda (ataylab nusxa), shuning uchun natija
 // umumiy `[]migrateChange` interfeysiga moslanadi.
-func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metadata.SchemaRegistry, destructive bool) ([]migrateChange, error) {
+func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metadata.SchemaRegistry, dryRun, destructive bool) ([]migrateChange, error) {
 	switch eng := s.Store.(type) {
 	case *postgres.Engine:
-		cs, err := postgres.MigrateSchemaOpts(ctx, eng.DB(), newReg, false, destructive)
+		cs, err := postgres.MigrateSchemaOpts(ctx, eng.DB(), newReg, dryRun, destructive)
 		if err != nil {
 			return nil, err
 		}
@@ -234,7 +272,7 @@ func (s *Server) migrateCatalogsAndDocuments(ctx context.Context, newReg *metada
 		}
 		return out, nil
 	case *sqlite.Engine:
-		cs, err := sqlite.MigrateSchemaOpts(ctx, eng, newReg, false, destructive)
+		cs, err := sqlite.MigrateSchemaOpts(ctx, eng, newReg, dryRun, destructive)
 		if err != nil {
 			return nil, err
 		}
@@ -344,4 +382,15 @@ func tableOf(stmt string) string {
 		return strings.TrimSuffix(f[2], "(")
 	}
 	return ""
+}
+
+// destructiveBackup - SQLite bazasining töliq nusxasi (<baza>.before-destructive-<vaqt>.db); fayl yöli nomaʼlum
+// yoki PostgreSQL bölsa "" (nusxa olinmaydi).
+func (s *Server) destructiveBackup(ctx context.Context) (string, error) {
+	if _, ok := s.Store.(*sqlite.Engine); !ok || s.DBPath == "" {
+		return "", nil
+	}
+	base := strings.TrimSuffix(s.DBPath, filepath.Ext(s.DBPath))
+	now := time.Now()
+	return sqlite.Backup(ctx, s.DBPath, fmt.Sprintf("%s.before-destructive-%s.db", base, strings.ReplaceAll(now.Format("20060102-150405.000"), ".", "-")), now)
 }

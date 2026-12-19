@@ -46,6 +46,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   ustunining FK cheklovi ham yangi nom oladi; bir qadamda qöşilgan ikki maʼlumotnomadan biri ikkinçisiga havola
   qilsa migratsiya endi yiqilmaydi (FK barça jadvallar yaratilgandan keyin qöşiladi); migratsiya tranzaksiyasi
   qulfni 15 soniyadan ortiq kutmaydi (uzoq tranzaksiya ortida server qotib qolmasin).
+- **Konfigurator "▶"**: baza migratsiyasi saqlangandan keyin noyob indeks takrorlar tufayli yoqilmasa, endi yangi
+  sxema qabul qilinadi va administratorga ogohlantiriş körsatiladi - avval "▶" rad etilar, baza esa yangi sxemada
+  (masalan ustun qayta nomlangan) qolib, har yozuv "noma'lum ustun" bilan yiqilardi. Buzuvçi rejim tasdiqidan oldin
+  nima bajarilişi (qaysi ustun öçiriladi, qaysi tur özgaradi) körsatiladi; SQLite'da buzuvçi migratsiyadan oldin
+  bazaning töliq nusxasi olinadi (`<baza>.before-destructive-<vaqt>.db`).
 
 ## 0.53.0 (2026-12-20)
 
