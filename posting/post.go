@@ -329,6 +329,9 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// skript o'qigan, lekin harakat yozmagan kalit).
 	lockKeys = append(lockKeys, reads.lockKeys()...)
 	lockKeys = append(lockKeys, lreads.lockKeys()...)
+	// Input.Prefetch kalitlari ham (2026-12-20, tekşiruv №11): ular quyida micro-check qilinadi, lekin qulflanmasa
+	// micro-check va Commit orasida boşqa hujjat şu qoldiqni özgartira olardi (PostgreSQL; SQLite'da yozuvçi bitta).
+	lockKeys = appendPrefetchLocks(reg, lockKeys, in.Prefetch)
 	if err := tx.Lock(ctx, lockKeys); err != nil {
 		return nil, false, fmt.Errorf("posting: %s: qulflashda xato: %w", in.Document.Name, err)
 	}
@@ -999,4 +1002,27 @@ func fieldNames(fs []metadata.FieldDef) []string {
 		out[i] = f.Name
 	}
 	return out
+}
+
+// appendPrefetchLocks - Input.Prefetch kalitlarini qulf röyxatiga qöşadi (lock_by bölsa yirikroq kalit), allaqaçon
+// röyxatda bor kalitlarni takrorlamasdan.
+func appendPrefetchLocks(reg *metadata.SchemaRegistry, keys []storage.LockKey, prefetch []storage.BalanceQuery) []storage.LockKey {
+	seen := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		seen[k.Register+"|"+k.Key.Hash()] = true
+	}
+	for _, q := range prefetch {
+		rd, ok := reg.Register(q.Register)
+		if !ok {
+			continue
+		}
+		for _, k := range q.Keys {
+			lk := storage.LockKey{Register: q.Register, Key: storage.BalanceKey{Dims: rd.LockKeyDims(k.Dims)}}
+			if id := lk.Register + "|" + lk.Key.Hash(); !seen[id] {
+				seen[id] = true
+				keys = append(keys, lk)
+			}
+		}
+	}
+	return keys
 }
