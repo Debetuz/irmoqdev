@@ -5125,3 +5125,34 @@ buyruqlar panelida `related:<nom>`; UI `relatedLinks` -> "Перейти" röyxa
 havola)` (`ValidLink`: `#/` bilan, <= 2000 belgi). Havolali bildirişnoma toast emas, yopilguncha turadigan xabar qutisida
 (`showUserMessages` {text, href}) - brauzer sinovida toast'ni işlovning "Готово" xabari darhol bosib ketgani topildi.
 Havola faqat ötiş: oçilgan sahifa huquq va RLS'ni özi tekşiradi (AGENTS.md 56).
+
+## Tekşiruv topilmalari böyiça tuzatişlar (2026-12-19)
+
+Ötkaziş/bekor qiliş va migratsiya böyiça ikki mustaqil tekşiruv (hisobotlar: `_git_backup/reviews/posting_review_2026-12-19.md`,
+`migration_review_2026-12-19.md` - jami 52 topilma) dan Ibrohim tanlagan 6 tasi tuzatildi; har biri avval yiqiladigan
+test, keyin tuzatiş, alohida commit (c7611a8..7b9b9ca), CHANGELOG "Keyingi versiya". Reliz QILINMAGAN.
+
+1. `TableColumnDefs` (ikkala backend): jadval çeklovi qatori BIRINÇI SÖZ böyiça aniqlanadi (`isTableConstraintLine`) -
+   `check_number`, `unique_code` kabi ustunlar endi migratsiyaga körinadi.
+2. `Engine.SyncFieldIDs` (ikkala backend, `migrate_fieldids.go`): `id:` li maydonlarning joriy ustun nomi
+   `irmoq_schema_fields` ga baza yaratilganda va har işga tuşişda yoziladi (standalone, apicmd, Konfigurator "▶", transfer).
+   Çeklov: tuzatişdan oldin yaratilgan baza qayta nomlaşdan OLDIN kamida bir marta yangi platforma bilan oçilgan bölişi kerak.
+3. `checkSchemaVersion`: qatlam yuklanmagan (`layerFallback`) holatda `-allow-destructive` e'tiborga olinmaydi.
+4. Böş ixtiyoriy registr ölçovi (NULL): `dimEq` - kalit soliştiruvi `IS NULL` (BatchGetBalances, ListBalances filtri,
+   HasLaterMovement). Aylanma hisobotlari filtrlari va `totals` yoqilgan registr özgarmadi (jamlanmada ölçov NOT NULL -
+   böş ixtiyoriy ölçov aniq xato beradi).
+5. `document.Update` sarlavhani HAR DOIM versiya bilan yozadi (faqat tabel qismi bölsa `posted=false` qayta yoziladi);
+   `posting.Input.ExpectVersion` - çaqiruvçi mazmunni öqigan versiya, mos kelmasa `storage.ErrStaleState` (409).
+   Çaqiruvçilar: `handleDocumentPost`, `postStoredCtx`, repost. Yangi çaqiruvçi ham `recordVersion(header)` beriși kerak.
+6. Konfigurator "▶": yangi yoqilgan `totals` qayta quriladi (`totalsSyncer`), `SyncTotals` öçirilgan jamlanma jadvalini
+   böşatadi (`clearDisabledTotals`, `Engine.totalsOff`); PostgreSQL `ConfigureTotals` xato qaytarmaydi - reload uni ham
+   çaqiradi (avval PostgreSQL'da "▶" jamlanma/tarix/audit sozlamalarini yangilamas edi); PG qayta qurişda `LOCK TABLE ... IN SHARE MODE`.
+
+**Hali tuzatilmagan (qaror kutilmoqda), eng muhimlari:** bekor qiliş şarti bir xil davrdagi va orqa sanali hujjatni körmaydi
+(`period >`); öçirilgan maydon NOT NULL ustun bölib qoladi (yangi yozuvlar xato beradi); standalone registr resursi
+aniqligi/ölçovi özgarişini "0 özgariş" deb qabul qiladi; mavjud hujjatga `numbering:` qöşilsa SQLite işga tuşmaydi; yangi enum
+qiymati eski CHECK tufayli rad etiladi; saqlaş formati sxema mosligidan oldin yangilanadi; almaşuv qabuli atomik emas.
+
+**Muhit:** `pg_ctl ... start | tail` buyrug'i osilib qoladi (server quvurni uşlab turadi) - çiqişni faylga yönaltirib fonda
+işga tuşiring. Launcher testlari (18096-18099 portlar) Windows "excluded port range" ga tuşsa yiqiladi
+(`netsh interface ipv4 show excludedportrange protocol=tcp`) - kodga bog'liq emas.
