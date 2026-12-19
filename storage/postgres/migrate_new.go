@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Yangi jadvallar migratsiyasi (2026-10-02): sxemaga YANGI qo'shilgan har qanday obyekt (registr, ma'lumot registri, topshiriq,
@@ -167,7 +168,8 @@ func StmtOnlyAdds(oldStmt, newStmt string) bool {
 			if i == 0 {
 				continue
 			}
-			t := strings.TrimSuffix(strings.TrimSpace(ln), ",")
+			// Enum qiymatlari röyxati soliştirilmaydi: uning özgarişini migratsiya qöllaydi (migrate_enums.go, H6).
+			t := storage.NormalizeEnumChecks(strings.TrimSuffix(strings.TrimSpace(ln), ","))
 			if t != "" && !strings.HasPrefix(t, ")") {
 				m[t] = true
 			}

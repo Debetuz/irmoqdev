@@ -51,6 +51,8 @@ const (
 	MigrateRetypeSkipped MigrateChangeKind = "retype_skipped"
 	// MigrateRelaxColumn - sxemada yöq ustun saqlandi, NOT NULL olib taşlandi (2026-12-19, migrate_orphans.go).
 	MigrateRelaxColumn MigrateChangeKind = "relax_column"
+	// MigrateEnumValues - `CHECK (ustun IN (...))` ruxsat etilgan qiymatlari yangilandi (2026-12-20, migrate_enums.go).
+	MigrateEnumValues MigrateChangeKind = "enum_values"
 )
 
 // MigrateChange — bitta o'zgarish (hisobot uchun — Konfigurator "Play"da
@@ -79,6 +81,8 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: sxemada yo'q - ustun ma'lumoti bilan saqlandi va NULL qabul qiladigan qilindi (o'chirish: -allow-destructive)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
+	case MigrateEnumValues:
+		return fmt.Sprintf("%s.%s: ruxsat etilgan qiymatlar (enum, holatlar) sxemaga keltirildi", c.Table, c.Column)
 	}
 	return ""
 }
@@ -146,6 +150,12 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 		}
 		changes = append(changes, rel...)
 	}
+	// Enum qiymatlari va hujjat holatlari: bazadagi çeklov sxemadagi röyxatga keltiriladi (tekşiruv H6).
+	ens, err := migrateEnumChecks(ctx, tx, reg)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, ens...)
 
 	if dryRun {
 		return changes, nil

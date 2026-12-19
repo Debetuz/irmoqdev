@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -19,7 +18,7 @@ import (
 // Avval faqat "bazadagi har bir ustun sxemada bormi" tekşirilardi va quyidagilar "0 özgariş" bölib ötib ketardi:
 // ustun turi (resurs aniqligi 3->2: har ötkaziş jamlanma CHECK'iga urilardi, hisobot 10 barobar notöğri), kalit
 // (jamlanmali registr yoki maʼlumot registriga yangi ölçov: har yoziş ON CONFLICT xatosi), yangi ölçov (eski
-// harakatlarda NULL - bekor qiliş şarti uni körmasdi), enum qiymatlari (yangi qiymat eski CHECK bilan rad etilardi).
+// harakatlarda NULL - bekor qiliş şarti uni körmasdi).
 //
 // newDims - ilovada hali bajarilmagan maʼlumot migratsiyasi bor (P9 `fill_null`): registrga yangi ölçov va
 // jamlanma kaliti özgarişi şu holda ruxsat - migratsiya ölçovni töldiradi va jamlanmani qayta quradi.
@@ -93,16 +92,8 @@ func tableShapeDiff(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistr
 		}
 	}
 
-	// Ruxsat etilgan qiymatlar (enum, holatlar): bazadagi CHECK sxemadagisi bilan bir xil bölişi kerak.
-	wantIn := map[string]bool{}
-	for _, c := range inChecks(stmt) {
-		wantIn[c] = true
-	}
-	for _, c := range inChecks(actualSQL) {
-		if !wantIn[c] {
-			return fmt.Sprintf("%s: ruxsat etilgan qiymatlar özgargan (%s)", table, c), nil
-		}
-	}
+	// Ruxsat etilgan qiymatlar (enum, holatlar) bu yerda soliştirilmaydi: ularning özgarişini migratsiya qöllaydi
+	// (sqlite/migrate_enums.go, tekşiruv H6), olib taşlangan qiymat bazada uçrasa migratsiya aniq xato beradi.
 	return "", nil
 }
 
@@ -154,19 +145,6 @@ func dimensionColumns(reg *metadata.SchemaRegistry, table string) []string {
 	out := make([]string, len(dims))
 	for i, d := range dims {
 		out[i] = d.Name
-	}
-	return out
-}
-
-var inCheckRe = regexp.MustCompile(`(?i)CHECK\s*\(\s*"?([A-Za-z_][A-Za-z0-9_]*)"?\s+IN\s*\(([^)]*)\)\s*\)`)
-
-// inChecks - `CHECK (ustun IN (...))` çeklovlari kanonik körinişda (bösliqlarsiz). Faqat şular soliştiriladi:
-// boşqa CHECK matni (masalan decimal şakli) platforma versiyasi bilan özgarişi mumkin - mijoz bazasi şu sababli
-// oçilmay qolmasin (AGENTS.md 18); decimal aniqligi ustun turi orqali uşlanadi.
-func inChecks(sqlText string) []string {
-	var out []string
-	for _, m := range inCheckRe.FindAllStringSubmatch(sqlText, -1) {
-		out = append(out, m[1]+" IN ("+strings.Join(strings.Fields(strings.ReplaceAll(m[2], ",", ", ")), " ")+")")
 	}
 	return out
 }

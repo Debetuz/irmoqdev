@@ -42,6 +42,14 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 		}
 		relax = len(orph) > 0
 	}
+	// Enum qiymatlari özgargan jadvallar ham qayta quriladi (migrate_enums.go, tekşiruv H6).
+	enums, eerr := enumDiffs(ctx, e.db, reg)
+	if eerr != nil {
+		return nil, eerr
+	}
+	if len(enums) > 0 {
+		relax = true
+	}
 	if destructive || relax {
 		// Jadvalni qayta qurish (tur o'zgarishi) FK'ni o'chirishni talab qiladi, `PRAGMA foreign_keys` esa tranzaksiya
 		// ichida ishlamaydi - shuning uchun bitta ulanishda: FK OFF -> tranzaksiya -> foreign_key_check -> Commit -> FK ON.
@@ -117,6 +125,24 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 		}
 	}
 
+	// Enum qiymatlari va hujjat holatlari: bazadagi çeklov sxemadagi röyxatga keltiriladi (tekşiruv H6).
+	enums, err = enumDiffs(ctx, tx, reg)
+	if err != nil {
+		return nil, err
+	}
+	if len(enums) > 0 && !relax && !destructive {
+		return nil, fmt.Errorf("migrate: enum çeklovi özgarişi kutilmaganda topildi (ustun bir vaqtda qayta nomlangan bölişi mumkin), migratsiyani qayta işga tuşiring")
+	}
+	for _, table := range sortedKeys2(enums) {
+		if err := applyEnumDiffs(ctx, tx, table, enums[table]); err != nil {
+			return nil, fmt.Errorf("migrate %s: ruxsat etilgan qiymatlar: %w", table, translateError(err))
+		}
+		touched[table] = true
+		for _, d := range enums[table] {
+			changes = append(changes, MigrateChange{Table: table, Kind: MigrateEnumValues, Column: d.column})
+		}
+	}
+
 	if destructive {
 		ds, err := migrateDestructive(ctx, tx, reg, touched)
 		if err != nil {
@@ -177,6 +203,8 @@ const (
 	MigrateRetypeSkipped MigrateChangeKind = "retype_skipped"
 	// MigrateRelaxColumn - sxemada yöq ustun saqlandi, NOT NULL olib taşlandi (2026-12-19, migrate_orphans.go).
 	MigrateRelaxColumn MigrateChangeKind = "relax_column"
+	// MigrateEnumValues - `CHECK (ustun IN (...))` ruxsat etilgan qiymatlari yangilandi (2026-12-20, migrate_enums.go).
+	MigrateEnumValues MigrateChangeKind = "enum_values"
 )
 
 type MigrateChange struct {
@@ -203,6 +231,8 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: sxemada yo'q - ustun ma'lumoti bilan saqlandi va NULL qabul qiladigan qilindi (o'chirish: -allow-destructive)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
+	case MigrateEnumValues:
+		return fmt.Sprintf("%s.%s: ruxsat etilgan qiymatlar (enum, holatlar) sxemaga keltirildi", c.Table, c.Column)
 	}
 	return ""
 }

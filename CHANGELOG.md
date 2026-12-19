@@ -11,6 +11,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   UNIQUE ustun qöşmaydi, şuning uçun dastur har ishga tuşişda xato berib, yana bitta zaxira olardi. Endi ustun
   UNIQUE'siz qöşiladi, noyoblik alohida indeks bilan. Raqamlaş qöşilgunça yaratilgan hujjatlar raqamsiz qoladi,
   yangilari 000001 dan raqam oladi (ikkala rejim: `assign: create` va `post`).
+- **Enum maydoniga yangi qiymat va hujjatga yangi holat endi işlaydi** (tekşiruv H6): avval migratsiya bazadagi
+  `CHECK (ustun IN (...))` çeklovini yangilamasdi - yangi qiymat "CHECK constraint failed" bilan rad etilardi
+  (buzuvçi rejim ham yordam bermasdi). Endi standalone dastur va Konfigurator "▶" çeklovni sxemaga keltiradi:
+  SQLite'da jadval joriy taʼrifidan qayta quriladi (maʼlumot va indekslar özgarmaydi), PostgreSQL'da çeklov
+  almaştiriladi. Qiymat olib taşlansa va u bazada uçrasa - aniq xato (qaysi ustun, qaysi qiymat, nechta yozuv),
+  hech narsa özgarmaydi. Maʼlumotnoma, hujjat (holatlar ham), registr va maʼlumot registri.
 
 ## 0.50.0 (2026-12-20)
 

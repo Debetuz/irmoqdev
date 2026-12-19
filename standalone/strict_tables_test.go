@@ -51,7 +51,7 @@ func TestRun_StrictTableCheck(t *testing.T) {
 		{"jamlanmali registrga yangi ölçov", map[string]string{"stock_dims": "  - {name: store, type: ref, ref: Catalog.Stores}\n", "stock_lock": "item, store"}, "store"},
 		{"jamlanmasiz registrga yangi ölçov", map[string]string{"moves_dims": "  - {name: store, type: ref, ref: Catalog.Stores}\n", "moves_lock": "item, store"}, "store"},
 		{"maʼlumot registriga yangi ölçov", map[string]string{"prices_dims": "  - {name: store, type: ref, ref: Catalog.Stores}\n"}, "store"},
-		{"enum qiymati qöşildi", map[string]string{"moves_enum": "a, b, c"}, "kind"},
+		{"enum qiymati qöşildi", map[string]string{"moves_enum": "a, b, c"}, ""},
 		{"yangi resurs (jamlanmasiz)", map[string]string{"moves_res": "  - {name: amount, type: decimal, precision: 18, scale: 2}\n"}, ""},
 		{"yangi resurs (jamlanmali)", map[string]string{"stock_res": "  - {name: amount, type: decimal, precision: 18, scale: 2}\n"}, ""},
 		{"yangi rekvizit", map[string]string{"moves_attr": "  - {name: note, type: string, length: 50}\n"}, ""},

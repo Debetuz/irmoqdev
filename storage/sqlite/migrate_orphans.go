@@ -69,52 +69,7 @@ func orphanNotNull(ctx context.Context, q rowQuerier, reg *metadata.SchemaRegist
 // relaxColumns - jadvalni joriy taʼrifidan qayta quradi, cols ustunlarining NOT NULL'ini olib taşlab. Taşqi kalitlar
 // çaqiruvçida öçirilgan bölişi şart (MigrateSchemaOpts).
 func relaxColumns(ctx context.Context, tx *sql.Tx, table string, cols []string) error {
-	var stmt string
-	if err := tx.QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&stmt); err != nil {
-		return err
-	}
-	relaxed, err := relaxNotNull(stmt, cols)
-	if err != nil {
-		return err
-	}
-	tmp := table + "__relax"
-	prefix := "CREATE TABLE " + table
-	if !strings.HasPrefix(relaxed, prefix) {
-		return fmt.Errorf("CREATE TABLE operatori tanilmadi")
-	}
-	create := "CREATE TABLE " + tmp + relaxed[len(prefix):]
-
-	rows, err := tx.QueryContext(ctx, "SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL", table)
-	if err != nil {
-		return err
-	}
-	var indexes []string
-	for rows.Next() {
-		var s string
-		if err := rows.Scan(&s); err != nil {
-			rows.Close()
-			return err
-		}
-		indexes = append(indexes, s)
-	}
-	rows.Close()
-
-	for _, q := range []string{
-		create,
-		"INSERT INTO " + tmp + " SELECT * FROM " + table,
-		"DROP TABLE " + table,
-		"ALTER TABLE " + tmp + " RENAME TO " + table,
-	} {
-		if _, err := tx.ExecContext(ctx, q); err != nil {
-			return err
-		}
-	}
-	for _, idx := range indexes {
-		if _, err := tx.ExecContext(ctx, idx); err != nil {
-			return err
-		}
-	}
-	return nil
+	return rebuildFromCurrent(ctx, tx, table, func(stmt string) (string, error) { return relaxNotNull(stmt, cols) })
 }
 
 var notNullRe = regexp.MustCompile(`(?i)\s+NOT\s+NULL\b`)
