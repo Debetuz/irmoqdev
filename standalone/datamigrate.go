@@ -19,6 +19,24 @@ import (
 
 const migrationSettingPrefix = "app_migration_"
 
+// pendingAppMigrations - ilovada hali bajarilmagan maʼlumot migratsiyasi bormi (P9). Bor bölsa registrga yangi
+// ölçov qöşilişi ruxsat: migratsiya skripti uni töldiradi, jamlanma qayta quriladi (tableShapeDiff).
+func pendingAppMigrations(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry) (bool, error) {
+	if reg.App == nil {
+		return false, nil
+	}
+	for _, m := range reg.App.Migrations {
+		val, ok, err := eng.Setting(ctx, migrationSettingPrefix+m.Version)
+		if err != nil {
+			return false, fmt.Errorf("migratsiya holatini o'qishda xato (%s): %w", m.Version, err)
+		}
+		if !ok || val != "1" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // runAppMigrations — P9 (2026-12-02): `app.yaml` dagi `migrations:` skriptlarini
 // versiya tartibida, bir marta va BITTA tranzaksiya ichida bajaradi.
 // Har qanday xatoda tranzaksiya bekor qilinadi — baza o'zgarmaydi.

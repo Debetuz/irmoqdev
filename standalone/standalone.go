@@ -356,10 +356,14 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		}
 		return writeStorageFormat(ctx, eng)
 	}
-	if diff, err := otherTablesMatch(ctx, eng.DB(), reg); err != nil {
+	newDims, err := pendingAppMigrations(ctx, eng, reg)
+	if err != nil {
+		return err
+	}
+	if diff, err := otherTablesMatch(ctx, eng.DB(), reg, newDims); err != nil {
 		return fmt.Errorf("baza tuzilishi tekshirilmadi: %w", err)
 	} else if diff != "" && !destructive && !layerFallback {
-		return fmt.Errorf("%w: %s boshqa sxema versiyasi bilan yaratilgan (faylda %s, dasturda %s) va bu farq migratsiya qamrovidan tashqarida (%s — faqat Ma'lumotnoma/Hujjat o'zgarishlari migratsiya qilinadi). Eski faylni zaxiralab qo'ying va dasturni yangi fayl bilan ishga tushiring (-db)", ErrSchemaIncompatible, path, stored, reg.Version, diff)
+		return fmt.Errorf("%w: %s boshqa sxema versiyasi bilan yaratilgan (faylda %s, dasturda %s) va bu farq migratsiya qamrovidan tashqarida (%s; avtomatik qo'llanadi faqat yangi obyekt, yangi resurs yoki rekvizit va Ma'lumotnoma/Hujjat o'zgarishlari). Yo'llar: o'zgarishni konfiguratsiyadan qaytaring, registrga yangi o'lchov uchun ma'lumot migratsiyasi (app.yaml migrations, fill_null) yozing, yoki eski faylni zaxiralab dasturni yangi fayl bilan ishga tushiring (-db)", ErrSchemaIncompatible, path, stored, reg.Version, diff)
 	}
 	// Konfiguratsiya yangilanishi (B50c): tuzilma o'zgarishidan oldin avtomatik zaxira (1C "Обновление
 	// конфигурации" oldidan nusxa kabi); xatoda tiklash uchun yo'li xabarda.
@@ -414,7 +418,7 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 // yo'q (standalone bitta marta ishga tushadi) — shuning uchun ikki reyestrni
 // solishtirish o'rniga to'g'ridan-to'g'ri sqlite_master (DB HAQIQATI) bilan
 // solishtiramiz. Farq topilsa qisqa tavsif qaytadi (bo'sh — farq yo'q).
-func otherTablesMatch(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry) (string, error) {
+func otherTablesMatch(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegistry, newDims bool) (string, error) {
 	cp := *reg
 	cp.Catalogs = nil
 	cp.Documents = nil
@@ -436,16 +440,10 @@ func otherTablesMatch(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegis
 			return "", err
 		}
 		if normalizeSQLStmt(actual) != normalizeSQLStmt(stmt) {
-			// ustun qo'shilgan jadval (migratsiya ADD COLUMN) matni boshqacha saqlanadi: bazadagi har bir ustun
-			// sxemada hamon bo'lsa — faqat yangi ustun qo'shilgan, xavfsiz.
+			// Jadval matni migratsiyadan keyin (ADD COLUMN, NOT NULL olinişi) boşqaça saqlanadi: tuzilma ustunma-ustun
+			// soliştiriladi - tur, kalit, yangi ölçov, ruxsat etilgan qiymatlar (2026-12-19, tekşiruv H3).
 			if kind == "table" {
-				ok, err := columnsSubset(ctx, db, name, stmt)
-				if err != nil {
-					return "", err
-				}
-				if ok {
-					return "", nil
-				}
+				return tableShapeDiff(ctx, db, reg, name, actual, stmt, newDims)
 			}
 			// Tuzilma indeksi (registr o'lchovlari, recorder) ma'lumot saqlamaydi: farqi to'siq emas,
 			// syncStructuralIndexes uni qayta quradi (2026-12-06; avval faqat P9 migratsiyasi bo'lsa o'tkazilardi).
@@ -958,30 +956,6 @@ func pauseOnWindows() {
 	}
 	fmt.Fprint(os.Stderr, "Chiqish uchun Enter tugmasini bosing...")
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
-}
-
-// columnsSubset — bazadagi jadvalning har bir ustuni stmt (kerakli CREATE TABLE) ustunlari ichida bormi.
-func columnsSubset(ctx context.Context, db *sql.DB, table, stmt string) (bool, error) {
-	names, _ := sqlite.TableColumnDefs(stmt)
-	want := map[string]bool{}
-	for _, n := range names {
-		want[n] = true
-	}
-	rows, err := db.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
-	if err != nil {
-		return false, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			return false, err
-		}
-		if !want[n] {
-			return false, nil
-		}
-	}
-	return true, rows.Err()
 }
 
 // windowTitleDefault - dastur oynasining boşlang'iç sarlavhasi; sahifa yuklangaç UI sozlamadagi sarlavhani qöyadi
