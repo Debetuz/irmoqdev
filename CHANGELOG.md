@@ -5,13 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi versiya (çiqarilmagan)
+## 0.49.0 (2026-12-19)
 
 - **Qoldiq nazorati dastur sozlamasiga bog'lanadi**: `non_negative: {unless: <bool konstanta>}` - konstanta yoqiq
   bölsa resurs qoldig'i manfiy bölişi mumkin (ötkazişda ham, bekor qilişda ham tekşiruv öçadi), öçiq bölsa
   `non_negative: true` kabi. Konstanta yöq yoki bool bölmasa - yuklaş xatosi; bazada qiymat yozilmagan bölsa
   konstantaning `default` qiymati olinadi. Bu şaklni 0.48.0 öqiy olmaydi: uni işlatadigan konfiguratsiya
-  `min_platform` ni keyingi relizga kötarişi kerak.
+  `min_platform: "0.49"` yozişi kerak. Savdo'da bu sozlama ataylab yöq (FIFO tannarxi qoldiqsiz
+  sotuvda nomaʼlum bölib qoladi) - Savdo özgarmadi, moslik namunasi `savdo-1.8.0-irmoq-0.49.0.db`.
 
 ## 0.48.0 (2026-12-19)
 

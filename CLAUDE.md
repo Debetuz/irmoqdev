@@ -5177,3 +5177,12 @@ yangi vaybkoder skript yozişni unutadi - şuning uçun qoida skript emas, YAML 
 - Qayta ötkaziş (repost) bekor qiliş bosqiçida tekşirmaydi (`document.WithoutBalanceCheck`); almaşuvda - tekşiradi.
 - `irmoq check` maslahati (`cmd/irmoq/nonneghint.go`); Savdo 1.8.0 va kassa 1.1.0 da yoqildi (qarzlar, buyurtmalar -
   false). Qolgan çeklov: faqat jorij qoldiq tekşiriladi (1C UT kabi); oraliqdagi manfiy - ketma-ketlikni tiklaş.
+
+## Qoldiq nazorati dastur sozlamasiga bog'lanadi (2026-12-19, IRMOQ 0.49.0)
+
+Ibrohim savoli: 1C Buxgalteriyada qoldiqsiz ham ötkaziş mumkin - IRMOQ'da ham bölsinmi? Qaror: dastur sozlamasiga
+bog'laş. `non_negative: {unless: <bool konstanta>}` (`metadata/nonnegative.go` `rawNonNegative`, `NonNegativeRules`,
+link'da konstanta mavjud va bool; `NonNegativeUnlessDefault` - YAML default), `storage.ActiveNonNegative` (konstantalar
+qatorini bir marta öqiydi; qiymat yöq - default) - posting va document.Unpost. Savdo'da bu sozlama ATAYLAB yöq
+(Ibrohim qarori): FIFO partiya tannarxi qoldiqsiz sotuvda nomaʼlum bölib qoladi. Kerak bölsa - "qarz partiya" (keyingi
+kirim yopadi) alohida iş. Testlar: `metadata/nonnegative_test.go` `_Unless`, `api/nonnegative_unless_test.go`.
