@@ -5,6 +5,16 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi versiya (çiqarilmagan)
+
+- **Standalone dastur registr tuzilmasi özgarişini endi ötkazib yubormaydi** (tekşiruv H3): qayta yiğilgan dastur
+  registr, jamlanma va maʼlumot registri jadvallarini ustunma-ustun soliştiradi. Resurs aniqligi (masalan 3 -> 2 xona),
+  jamlanmali registr yoki maʼlumot registriga yangi ölçov, eski yozuvlarda bös qoladigan yangi ölçov, enum qiymatlari
+  özgarsa - dastur oçilmaydi va qaysi jadvalda nima özgarganini aytadi. Avval bunday özgariş "0 özgariş" bölib ötardi,
+  keyin har ötkaziş xato berardi yoki hisobot jim notöğri çiqardi. Yangi resurs va rekvizit avvalgidek avtomatik
+  qöşiladi; registrga yangi ölçov - maʼlumot migratsiyasi (`app.yaml migrations`, `fill_null`) bilan. Konfigurator "▶"
+  bu özgarişlarni avvaldan rad etardi.
+
 ## 0.49.0 (2026-12-19)
 
 - **Qoldiq nazorati dastur sozlamasiga bog'lanadi**: `non_negative: {unless: <bool konstanta>}` - konstanta yoqiq
