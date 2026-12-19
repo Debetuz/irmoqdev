@@ -296,7 +296,9 @@ func checkStorageFormat(ctx context.Context, eng *sqlite.Engine, path string) (s
 	var stored string
 	err := eng.DB().QueryRowContext(ctx, "SELECT value FROM "+metaTable+" WHERE key = ?", metaStorageFormat).Scan(&stored)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		// Belgisiz baza - format 3 (v0.7.0) dan oldingi. Uning uçun yangilaş qadamlari yöq (B51a); avval u joriy format
+		// deb belgilanib buzuq holda oçilardi (tekşiruv M4, 2026-12-20).
+		return "", legacyFormatError(path, "belgisiz")
 	}
 	if err != nil {
 		return "", fmt.Errorf("saqlash formati o'qilmadi: %w", err)
@@ -306,10 +308,18 @@ func checkStorageFormat(ctx context.Context, eng *sqlite.Engine, path string) (s
 	if err1 != nil || err2 != nil {
 		return stored, fmt.Errorf("%s: saqlash formati tushunarsiz (%q)", path, stored)
 	}
+	if have < baselineStorageFormat {
+		return stored, legacyFormatError(path, stored)
+	}
 	if have > cur {
 		return stored, fmt.Errorf("%s dasturdan yangiroq saqlash formatida (faylda %d, dasturda %d) — bu fayl dasturning keyinroq versiyasi bilan yaratilgan. Dasturni yangilang; fayl o'zgartirilmadi", path, have, cur)
 	}
 	return stored, nil
+}
+
+// legacyFormatError - v0.7.0 dan oldingi (1-2) saqlaş formati: qöllab-quvvatlanmaydi, fayl özgartirilmaydi.
+func legacyFormatError(path, have string) error {
+	return fmt.Errorf("%s eski saqlash formatida (%s; v0.7.0 dan oldingi) - bu format qo'llab-quvvatlanmaydi. Ma'lumotni yangi bazaga ko'chiring yoki dasturni yangi fayl bilan ishga tushiring (-db); fayl o'zgartirilmadi", path, have)
 }
 
 // writeStorageFormat — baza fayli hozirgi dastur formatiga keltirilganini qayd etadi.

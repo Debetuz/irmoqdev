@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
-	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
@@ -343,20 +342,26 @@ func TestRun_NewerStorageFormat_Refused(t *testing.T) {
 	}
 }
 
-// Format yozuvi yo'q (u kiritilishidan oldingi) baza ochiladi va yozuv qo'shiladi.
-func TestRun_LegacyDBWithoutStorageFormat_GetsStamped(t *testing.T) {
-	dbPath := filepath.Join(testutil.TempDir(t), "app.db")
-	_, stop := startApp(t, itemsSchema(false), dbPath)
-	if err := stop(); err != nil {
-		t.Fatal(err)
-	}
-	setMeta(t, dbPath, "storage_format", "")
-	_, stop = startApp(t, itemsSchema(false), dbPath)
-	if err := stop(); err != nil {
-		t.Fatal(err)
-	}
-	if got := getMeta(t, dbPath, "storage_format"); got != metadata.StorageFormat {
-		t.Errorf("storage_format=%q, kutilgan %q", got, metadata.StorageFormat)
+// Format yozuvi yöq yoki 1-2 formatdagi (v0.7.0 dan oldingi, pilotdan oldingi) baza oçilmaydi va özgartirilmaydi
+// (tekşiruv M4, 2026-12-20). Avval u joriy format deb belgilanib, yangi format qadamlarisiz (masalan hujjat sanasi
+// ustunisiz) buzuq holda oçilardi. B51a: bu formatlar qöllab-quvvatlanmaydi.
+func TestRun_LegacyStorageFormat_Refused(t *testing.T) {
+	for _, legacy := range []string{"", "2"} {
+		dbPath := filepath.Join(testutil.TempDir(t), "app.db")
+		_, stop := startApp(t, itemsSchema(false), dbPath)
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+		setMeta(t, dbPath, "storage_format", legacy)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := Run(ctx, itemsSchema(false), Options{Addr: "127.0.0.1:0", DBPath: dbPath, Logf: func(string, ...any) {}})
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), "qo'llab-quvvatlanmaydi") {
+			t.Fatalf("format %q rad etilişi kerak edi: %v", legacy, err)
+		}
+		if got := getMeta(t, dbPath, "storage_format"); got != legacy {
+			t.Errorf("rad etilgan bazaga tegilmasligi kerak, storage_format=%q", got)
+		}
 	}
 }
 

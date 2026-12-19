@@ -34,6 +34,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Konfigurator "▶" va işlayotgan server**: jamlanma, audit va obyekt tarixi sozlamalari endi töliq quriladi va
   bitta atomik yozuv bilan almaştiriladi, tranzaksiya oçilgandagi sozlama oxirigaça işlatiladi. Avval xaritalar boşqa
   so'rovlar öqib turganda bittalab qayta yozilardi (maʼlumot poygasi; yozuv yarim sozlangan holatni körişi mumkin edi).
+- **Eski saqlaş formatidagi baza rad etiladi**: format belgisi yöq yoki 1-2 formatdagi (v0.7.0 dan oldingi) fayl endi
+  aniq xato bilan oçilmaydi va özgartirilmaydi. Avval u joriy format deb belgilanib, yangi format qadamlarisiz
+  (masalan hujjat sanasi ustunisiz) buzuq holda oçilardi.
 
 ## 0.53.0 (2026-12-20)
 
