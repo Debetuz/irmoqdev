@@ -153,6 +153,11 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		return err
 	}
 
+	// `id:` li maydonlarning joriy ustun nomi xaritaga yoziladi (2026-12-19): yangi yaratilgan yoki sxemasi hali
+	// özgarmagan bazada xarita böş edi va birinçi qayta nomlaş "yangi ustun" deb öqilardi.
+	if err := eng.SyncFieldIDs(ctx, reg); err != nil {
+		return fmt.Errorf("maydon identifikatorlari xaritasini yozishda xato: %w", err)
+	}
 	if err := eng.ConfigureTotals(reg); err != nil {
 		return fmt.Errorf("jamlanmalarni sozlashda xato: %w", err)
 	}

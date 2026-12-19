@@ -12,6 +12,12 @@ Tuzatişlar (2026-12-19 tekşiruvi natijalari):
   (`check_number`, `checked`, `unique_code` ...) jadval çeklovi deb öqilib, migratsiyaga körinmay qolardi: buzuvçi
   rejimda (`-allow-destructive`) ustun maʼlumoti bilan öçirilardi, oddiy rejimda esa şunday maydoni bor registrga
   yangi rekvizit qöşilganda baza rad etilardi. Endi qator turi birinçi söz böyiça aniqlanadi.
+- Migratsiya: `id:` böyiça qayta nomlaş yangi yaratilgan (yoki sxemasi hali özgarmagan) bazada "yangi ustun" deb
+  öqilardi - eski qiymat taşlandiq ustunda qolar, yangi ustun böş bölar, har yangi yozuv xato berardi. Sabab: maydon
+  identifikatorlari xaritasi (`irmoq_schema_fields`) faqat migratsiya işlaganda töldirilardi. Endi xarita baza
+  yaratilganda, har işga tuşişda (`standalone`, `irmoq run`), Konfigurator "▶" da va PostgreSQL'ga köçirişda
+  yoziladi (`Engine.SyncFieldIDs`). Çeklov: şu tuzatişdan OLDIN yaratilgan baza qayta nomlaşdan oldin kamida bir marta
+  yangi platforma bilan (eski maydon nomi bilan) oçilgan bölişi kerak - aks holda eski nom nomaʼlum.
 
 ## 0.47.0 (2026-12-18)
 

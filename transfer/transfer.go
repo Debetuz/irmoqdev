@@ -156,6 +156,10 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 	if err != nil {
 		return nil, fmt.Errorf("transfer: indekslar: %w", err)
 	}
+	// `id:` li maydonlar xaritasi (irmoq_schema_fields) nişonda joriy sxemadan yoziladi (2026-12-19).
+	if err := dst.SyncFieldIDs(ctx, reg); err != nil {
+		return nil, fmt.Errorf("transfer: maydon identifikatorlari xaritasi: %w", err)
+	}
 	for _, p := range indexProblems {
 		logf("DIQQAT: %s", p.String())
 	}

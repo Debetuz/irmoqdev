@@ -50,6 +50,11 @@ type totalsConfigurer interface {
 	ConfigureTotals(reg *metadata.SchemaRegistry) error
 }
 
+// fieldIDSyncer - `id:` li maydonlarning joriy ustun nomini bazaga yozadigan Engine (ikkala backend).
+type fieldIDSyncer interface {
+	SyncFieldIDs(ctx context.Context, reg *metadata.SchemaRegistry) error
+}
+
 func (s *Server) handleConfiguratorReload(w http.ResponseWriter, r *http.Request) {
 	sf, err := s.schemaFiles()
 	if err != nil {
@@ -137,6 +142,12 @@ func (s *Server) reloadSchema(r *http.Request, newReg *metadata.SchemaRegistry, 
 	if tc, ok := s.Store.(totalsConfigurer); ok && s.Store != nil {
 		if err := tc.ConfigureTotals(newReg); err != nil {
 			return nil, fmt.Errorf("jamlanmalar sozlanmadi: %w", err)
+		}
+	}
+	// `id:` li maydonlar xaritasi (2026-12-19): baza tuzilişi özgarmagan qayta yuklaşda ham yangi `id:` yoziladi.
+	if fs, ok := s.Store.(fieldIDSyncer); ok && s.Store != nil {
+		if err := fs.SyncFieldIDs(r.Context(), newReg); err != nil {
+			return nil, fmt.Errorf("maydon identifikatorlari xaritasi yozilmadi: %w", err)
 		}
 	}
 	if s.OnSchemaReloaded != nil {

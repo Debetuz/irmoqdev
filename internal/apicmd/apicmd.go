@@ -109,6 +109,7 @@ type totalsAdmin interface {
 	CheckTotals(ctx context.Context) ([]storage.TotalsMismatch, error)
 	storage.IndexSyncer
 	EnsureDocumentDates(ctx context.Context, reg *metadata.SchemaRegistry) (int, error)
+	SyncFieldIDs(ctx context.Context, reg *metadata.SchemaRegistry) error
 }
 
 func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, transferTo string) error {
@@ -188,6 +189,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		return fmt.Errorf("hujjat sanasini tayyorlashda xato: %w", err)
 	} else if n > 0 {
 		log.Printf("hujjat sanasi to'ldirildi: %d ta hujjat (o'tkazilganlari - harakatlar sanasi, qolganlari - yaratilgan vaqt)", n)
+	}
+
+	// `id:` li maydonlarning joriy ustun nomi (2026-12-19): keyingi qayta nomlaş "yangi ustun" deb öqilmasin.
+	if err := admin.SyncFieldIDs(ctx, reg); err != nil {
+		return fmt.Errorf("maydon identifikatorlari xaritasini yozishda xato: %w", err)
 	}
 
 	if totalsCmd != "" {
