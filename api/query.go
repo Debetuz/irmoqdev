@@ -158,6 +158,35 @@ func applyListFilters(q *storage.Query, r *http.Request, known map[string]metada
 			q.Where = append(q.Where, cond)
 			continue
 		}
+		if base, isIn := strings.CutSuffix(key, "__in"); isIn && base != "" {
+			// Bir nechta havola qiymati (2026-12-20, jurnal `where:` sharti): `maydon__in=id1,id2`
+			// faqat ref maydon uchun, <= 1000 ta UUID; bo'sh ro'yxat - hech narsa topilmaydi.
+			f, ok := known[base]
+			if !ok || f.Type != metadata.TypeRef {
+				return fmt.Errorf("query parametri %q: __in faqat havola (ref) maydoni uchun", key)
+			}
+			parts := strings.Split(raw, ",")
+			if len(parts) > 1000 {
+				return fmt.Errorf("query parametri %q: ko'pi bilan 1000 ta qiymat", key)
+			}
+			vals := make([]string, 0, len(parts))
+			for _, p := range parts {
+				p = strings.TrimSpace(p)
+				if p == "" {
+					continue
+				}
+				u, err := uuid.Parse(p)
+				if err != nil {
+					return fmt.Errorf("query parametri %q: %q UUID emas", key, p)
+				}
+				vals = append(vals, u.String())
+			}
+			if len(vals) == 0 {
+				vals = []string{"00000000-0000-0000-0000-000000000000"}
+			}
+			q.Where = append(q.Where, storage.Condition{Column: base, Op: storage.OpIn, Value: vals})
+			continue
+		}
 		if base, op, isRange := rangeKey(key); isRange {
 			// Oraliq (2026-12-01): `maydon__from` (>=) / `maydon__to` (<=) — sana va butun son maydonlari.
 			f, ok := known[base]

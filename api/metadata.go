@@ -763,12 +763,20 @@ func journalJSON(j *metadata.JournalDef) map[string]any {
 		cols = append(cols, col)
 	}
 	jm := map[string]any{"name": j.Name, "synonyms": synJSON(j.Synonyms), "documents": nonNil(j.Documents), "columns": nonNil(j.Columns),
-		"cols": cols, "filters": nonNil(j.Filters), "period": j.Period,
+		"cols": cols, "filters": nonNil(j.Filters), "where": journalWhereJSON(j.Where), "period": j.Period,
 		"date_only": j.DateOnly, "commands": nonNil(j.Commands), "command_panel": cmdPanelJSON(j.CommandPanel)} // 2026-12-08
 	if sm := j.Summary; sm != nil {
 		jm["summary"] = map[string]any{"register": sm.Register, "resource": sm.Resource, "dimensions": sm.Dimensions}
 	}
 	return jm
+}
+
+// journalWhereJSON — jurnal qat'iy sharti (2026-12-20); yo'q bo'lsa bo'sh obyekt.
+func journalWhereJSON(w map[string]map[string]string) map[string]map[string]string {
+	if w == nil {
+		return map[string]map[string]string{}
+	}
+	return w
 }
 
 // listFormJSON — röyxat formasi (0.31): ustunlar tartibi va yaşirinlari; nil - yo'q.

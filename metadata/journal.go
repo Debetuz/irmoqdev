@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -37,6 +38,13 @@ import (
 //	date_only: true                  # sana ustunida vaqt ko'rsatilmaydi (bank ko'chirmasi kabi)
 //	commands: [Processor.BankStatementImport, Report.CashFlow]   # asboblar panelidagi tugmalar
 //
+// Qat'iy shart (2026-12-20, 1C "Документы по банку" / "Документы по кассе"): jurnal faqat havola
+// qilingan ma'lumotnoma rekviziti berilgan qiymatga teng hujjatlarni ko'rsatadi. Filtr tanlovi va
+// jurnaldan yaratilgan hujjatning shu maydoni ham shu qiymat bilan cheklanadi:
+//
+//	where:
+//	  cash_account: {kind: bank}     # sarlavha maydoni (ref: Catalog.X) -> {X rekviziti: qiymat}
+//
 // Asboblar panelida har hujjat turi uchun "yaratish" tugmasi chiqadi (turlar 5 tadan ko'p bo'lsa - ro'yxat);
 // filtr maydoni tepada, tanlansa jurnal darhol yangilanadi va shu maydonning umumiy ustuni yashiriladi.
 type JournalDef struct {
@@ -48,6 +56,8 @@ type JournalDef struct {
 	// Cols — barcha ustunlar e'lon tartibida (umumiylar va hujjat turiga qarab olinadiganlar).
 	Cols    []JournalColumn
 	Filters []string
+	// Where — qat'iy shart: sarlavha maydoni -> {ma'lumotnoma rekviziti: qiymat} (2026-12-20).
+	Where   map[string]map[string]string
 	Period  string // "" | day | month
 	Summary *JournalSummary
 	// DateOnly — sana ustunida vaqtsiz (2026-12-08).
@@ -82,16 +92,17 @@ const (
 )
 
 type rawJournal struct {
-	Kind      string             `yaml:"kind"`
-	Name      string             `yaml:"name"`
-	Synonyms  map[string]string  `yaml:"synonyms"`
-	Documents []string           `yaml:"documents"`
-	Columns   []rawJournalColumn `yaml:"columns"`
-	Filters   []string           `yaml:"filters"`
-	Period    string             `yaml:"period"`
-	Summary   *rawJournalSummary `yaml:"summary"`
-	DateOnly  bool               `yaml:"date_only"`
-	Commands  []string           `yaml:"commands"`
+	Kind      string                       `yaml:"kind"`
+	Name      string                       `yaml:"name"`
+	Synonyms  map[string]string            `yaml:"synonyms"`
+	Documents []string                     `yaml:"documents"`
+	Columns   []rawJournalColumn           `yaml:"columns"`
+	Filters   []string                     `yaml:"filters"`
+	Where     map[string]map[string]string `yaml:"where"`
+	Period    string                       `yaml:"period"`
+	Summary   *rawJournalSummary           `yaml:"summary"`
+	DateOnly  bool                         `yaml:"date_only"`
+	Commands  []string                     `yaml:"commands"`
 	// 0.31 buyruqlar paneli (cmdpanel.go, jurnal kalitlari)
 	CommandPanel *rawCommandPanel `yaml:"command_panel"`
 }
@@ -147,7 +158,7 @@ func parseJournal(el errorList, rj rawJournal) *JournalDef {
 		el.addf("documents", "Journal.%s: kamida bitta hujjat bo'lishi kerak", rj.Name)
 	}
 	j := &JournalDef{Name: rj.Name, Synonyms: parseSynonyms(el, "synonyms", "Journal."+rj.Name, rj.Synonyms),
-		Documents: rj.Documents, Filters: rj.Filters, Period: rj.Period, DateOnly: rj.DateOnly, Commands: rj.Commands, rawPanel: rj.CommandPanel}
+		Documents: rj.Documents, Filters: rj.Filters, Where: rj.Where, Period: rj.Period, DateOnly: rj.DateOnly, Commands: rj.Commands, rawPanel: rj.CommandPanel}
 	switch rj.Period {
 	case "", JournalPeriodDay, JournalPeriodMonth:
 	default:
@@ -274,6 +285,7 @@ func linkJournals(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				}
 			}
 		}
+		linkJournalWhere(fel, reg, j)
 		filterType := map[string]FieldDef{}
 		for i, fl := range j.Filters {
 			p := fmt.Sprintf("filters[%d]", i)
@@ -328,6 +340,65 @@ func linkJournals(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				if !sameJournalType(df, ft) {
 					fel.addf("summary.dimensions", "Journal.%s: %q o'lchovi va %q filtri turi mos emas", name, dim, fl)
 				}
+			}
+		}
+	}
+}
+
+// linkJournalWhere — `where:` sharti: maydon jurnalning HAR BIR hujjatida ma'lumotnomaga havola (bir xil),
+// rekvizit o'sha ma'lumotnomada bor, enum bo'lsa qiymat ro'yxatda. Hujjatda maydon bo'lmasa, u jurnalda
+// hech qachon ko'rinmas edi - bu xato (jim bo'sh ro'yxat o'rniga).
+func linkJournalWhere(el errorList, reg *SchemaRegistry, j *JournalDef) {
+	for _, field := range sortedKeys(j.Where) {
+		p := "where." + field
+		conds := j.Where[field]
+		if len(conds) == 0 {
+			el.addf(p, "Journal.%s: where.%s: kamida bitta rekvizit sharti kerak", j.Name, field)
+			continue
+		}
+		var cat *CatalogDef
+		ok := true
+		for _, d := range j.Documents {
+			doc, found := reg.Documents[d]
+			if !found {
+				continue
+			}
+			f, has := doc.Header(field)
+			c, isCat := f.RefCatalog()
+			if !has || !isCat {
+				el.addf(p, "Journal.%s: where.%s: Document.%s'da bu maydon ma'lumotnomaga havola (ref: Catalog.X) emas", j.Name, field, d)
+				ok = false
+				continue
+			}
+			if cat == nil {
+				cat = c
+			} else if cat != c {
+				el.addf(p, "Journal.%s: where.%s: hujjatlarda maydon har xil ma'lumotnomaga havola", j.Name, field)
+				ok = false
+			}
+		}
+		if !ok || cat == nil {
+			continue
+		}
+		for _, attr := range sortedKeys(conds) {
+			var af *FieldDef
+			for i := range cat.Attributes {
+				if cat.Attributes[i].Name == attr {
+					af = &cat.Attributes[i]
+				}
+			}
+			if af == nil {
+				el.addf(p+"."+attr, "Journal.%s: where.%s: Catalog.%s'da %q rekviziti yo'q", j.Name, field, cat.Name, attr)
+				continue
+			}
+			switch af.Type {
+			case TypeEnum:
+				if !slices.Contains(af.Values, conds[attr]) {
+					el.addf(p+"."+attr, "Journal.%s: where.%s.%s: %q qiymati ro'yxatda yo'q (%s)", j.Name, field, attr, conds[attr], strings.Join(af.Values, ", "))
+				}
+			case TypeString, TypeBool:
+			default:
+				el.addf(p+"."+attr, "Journal.%s: where.%s.%s: rekvizit turi %s - faqat enum, string yoki bool", j.Name, field, attr, af.Type)
 			}
 		}
 	}

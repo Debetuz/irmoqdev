@@ -119,3 +119,35 @@ func TestLoad_JournalCommands(t *testing.T) {
 		}
 	}
 }
+
+// Jurnal qat'iy sharti (2026-12-20, `where:`): 1C "Документы по банку" / "Документы по кассе".
+func TestLoad_JournalWhere(t *testing.T) {
+	cat := "kind: catalog\nname: Acc\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: kind, type: enum, values: [cash, bank]}\n  - {name: rate, type: decimal, precision: 18, scale: 2}\n"
+	base := func(j string) fstest.MapFS {
+		return fstest.MapFS{
+			"catalogs/a.yaml":  &fstest.MapFile{Data: []byte(cat)},
+			"documents/i.yaml": &fstest.MapFile{Data: []byte("kind: document\nname: In\nheader:\n  - {name: acc, type: ref, ref: Catalog.Acc}\n  - {name: note, type: string, length: 10}\n")},
+			"documents/o.yaml": &fstest.MapFile{Data: []byte("kind: document\nname: Out\nheader:\n  - {name: note, type: string, length: 10}\n")},
+			"journals/j.yaml":  &fstest.MapFile{Data: []byte(j)},
+		}
+	}
+	reg, err := LoadFS(base("kind: journal\nname: J\ndocuments: [In]\nwhere:\n  acc: {kind: bank}\n"), ".")
+	if err != nil {
+		t.Fatalf("yuklash: %v", err)
+	}
+	if w := reg.Journals["J"].Where; w["acc"]["kind"] != "bank" {
+		t.Errorf("Where = %v", w)
+	}
+	for j, want := range map[string]string{
+		"kind: journal\nname: J\ndocuments: [In]\nwhere:\n  acc: {kind: kassa}\n":     "ro'yxatda yo'q",
+		"kind: journal\nname: J\ndocuments: [In]\nwhere:\n  acc: {yoq: bank}\n":       "rekviziti yo'q",
+		"kind: journal\nname: J\ndocuments: [In]\nwhere:\n  acc: {rate: \"1\"}\n":     "faqat enum, string yoki bool",
+		"kind: journal\nname: J\ndocuments: [In, Out]\nwhere:\n  acc: {kind: bank}\n": "Document.Out'da bu maydon",
+		"kind: journal\nname: J\ndocuments: [In]\nwhere:\n  note: {kind: bank}\n":     "ma'lumotnomaga havola",
+		"kind: journal\nname: J\ndocuments: [In]\nwhere:\n  acc: {}\n":                "kamida bitta rekvizit",
+	} {
+		if _, err := LoadFS(base(j), "."); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q kutilgandi, olingani %v", want, err)
+		}
+	}
+}

@@ -5335,3 +5335,20 @@ formaning haqiqiy körinişi emas edi (gorizontal guruh tor joyda keyingi qatorg
 - i18n `cfg.ft.multi`, `group_sel`, `group_hint`, `save_apply`, `save_apply_hint`, `applied` (4 til). Brauzer:
   oraliq, Ctrl bilan olib taşlaş, boşqa konteyner, blok suriş, guruhlaş va Ctrl+Z, köp öçiriş, Ctrl+S, saqlab
   qöllaş - dastur /metadata'sida yangi guruh darhol paydo bo'ldi; konsolda xato yöq.
+
+## Jurnalning qatʼiy şarti `where:` (2026-12-20)
+
+GishtZavod'ning "Документы по банку" / "Документы по кассе" jurnallari uçun: bitta hujjat turi (masalan kassa
+kirimi) hisob maydoni orqali ham bank, ham kassa jurnalida yuradi, jurnal esa faqat öz hisob turini körsatişi kerak.
+- `metadata/journal.go`: `where: {<sarlavha maydoni>: {<maʼlumotnoma rekviziti>: <qiymat>}}`. Link'da: maydon jurnalning
+  HAR BIR hujjatida bitta maʼlumotnomaga havola, rekvizit şu maʼlumotnomada bor, turi enum (qiymat röyxatda), string
+  yoki bool; bo'ş şart - xato.
+- API: `/metadata` jurnalida `where` (doim, bo'ş - `{}`); röyxat filtrida yangi `maydon__in=id1,id2` (faqat ref maydon,
+  har qiymat UUID, köpi bilan 1000 ta; bo'ş röyxat - hech narsa topilmaydi).
+- UI (`journalView`): şartga mos maʼlumotnoma elementlari (köpi bilan 1000 ta) olinib, hujjatlar `__in` bilan
+  so'raladi; jurnal filtri va jurnaldan yaratilgan hujjatning şu maydoni tanlovi şart bilan toraytiriladi (standart
+  qiymat mos kelmasa olib taşlanadi, yagona mos element bölsa qöyiladi); qoldiq paneli şartga mos har element böyiça
+  alohida so'ralib yig'iladi. Bölimga faqat jurnali orqali kirgan hujjat "Прочее"ga tuşmaydi.
+- Bu kiriş huquqi EMAS - taqdimot: hujjatning özi va API boşqa qiymatni qabul qiladi. Çeklov kerak bölsa - `row_access`.
+- Testlar: `metadata/journal_test.go` (`TestLoad_JournalWhere`), `api/query_in_test.go`.
+Hali yöq: 1000 tadan köp mos element (jim kesiladi), enum/string/bool'dan boşqa rekvizit turlari, Konfiguratorda `where` muharriri.
