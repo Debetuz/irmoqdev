@@ -13,7 +13,7 @@ func TestNonNegativeHint(t *testing.T) {
 	load := func(res string) *metadata.SchemaRegistry {
 		t.Helper()
 		reg, err := metadata.LoadFS(fstest.MapFS{
-			"catalogs/items.yaml": &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n")},
+			"catalogs/items.yaml":  &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n")},
 			"registers/stock.yaml": &fstest.MapFile{Data: []byte("kind: register\nname: Stock\ntype: balance\ndimensions:\n  - {name: item, type: ref, ref: Catalog.Items}\nlock_order: [item]\nresources:\n" + res)},
 			"registers/sales.yaml": &fstest.MapFile{Data: []byte("kind: register\nname: Sales\ntype: turnover\ndimensions:\n  - {name: item, type: ref, ref: Catalog.Items}\nresources:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n")},
 		}, ".")
