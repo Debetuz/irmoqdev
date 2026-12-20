@@ -3696,12 +3696,21 @@ function ftProps() {
     if (it.collapsible) row(t("cfg.ft.collapsed"), chk("collapsed"));
   }
   if (it.kind === "field") {
+    const canHide = f && (f.optional || f.formula || f.default_constant || f.type === "bool");
+    // "Вид" (2026-12-20, 1C): faqat maydon turiga mos körinişlar - label faqat bo'ş qolsa saqlaş buzilmaydigan
+    // maydonda (readonly bilan bir xil şart), radio - enum va bool.
+    const views = [["input", t("cfg.ft.view_input")]];
+    if (canHide) views.push(["label", t("cfg.ft.view_label")]);
+    if (f && (f.type === "enum" || f.type === "bool")) views.push(["radio", t("cfg.ft.view_radio")]);
+    if (it.view && !views.some(([v]) => v === it.view)) views.push([it.view, it.view]);
+    row(t("cfg.ft.view"), sel("view", views));
+    if (it.view === "label") { delete it.readonly; delete it.multiline; }
+    if (it.view === "radio") delete it.multiline;
     row(t("cfg.ft.width"), num("width", 1, 200));
-    if (f && f.type === "string") row(t("cfg.ft.multiline"), num("multiline", 2, 30));
+    if (f && f.type === "string" && (!it.view || it.view === "input")) row(t("cfg.ft.multiline"), num("multiline", 2, 30));
     row(t("cfg.ft.title_position"), sel("title_position", [["left", t("cfg.ft.tp_left")], ["top", t("cfg.ft.tp_top")], ["none", t("cfg.ft.tp_none")]]));
     row(t("cfg.ft.hint"), text("hint"));
-    const canHide = f && (f.optional || f.formula || f.default_constant || f.type === "bool");
-    if (canHide) { row(t("cfg.ft.readonly"), chk("readonly")); row(t("cfg.ft.hidden"), chk("hidden")); }
+    if (canHide) { if (it.view !== "label") row(t("cfg.ft.readonly"), chk("readonly")); row(t("cfg.ft.hidden"), chk("hidden")); }
     else rows.push(el("div", { class: "muted small" }, t("cfg.ft.required_note")));
   }
   if (it.kind === "section") {

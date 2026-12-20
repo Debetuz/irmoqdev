@@ -760,6 +760,17 @@ suite without `-race` there and say so in your report.
     back-dated sale and a later receipt blocked each other forever. Never
     hard-code "no negative stock" in Go, and never drop the declaration in
     favour of a script-only check: scripts forget the unpost path.
+58. **A field's look on a form is the form element's `view:`, not a new
+    field type (2026-12-20).** In `form: layout:` a `field` item may write
+    `view: input` (default, not written), `view: label` (plain text, always
+    read-only: a reference shows its name, dates and numbers are formatted,
+    an enum shows its synonym) or `view: radio` (radio buttons, only for
+    `enum` and `bool`). It is presentation only: no column, no API check, and
+    the same field may look different on two forms. `view: label` follows
+    the `readonly`/`hidden` rule - only an optional, formula,
+    `default_constant` or `bool` field (otherwise a new record cannot be
+    saved) - and is not combined with `readonly: true` (label is already
+    read-only) or `multiline`. A mismatched view fails schema loading.
 
 ## Workflow discipline
 

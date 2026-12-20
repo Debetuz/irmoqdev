@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -57,6 +58,7 @@ type formItemPayload struct {
 	Hidden        bool              `json:"hidden"`
 	Hint          string            `json:"hint"`
 	TitlePosition string            `json:"title_position"`
+	View          string            `json:"view"` // input (standart, yozilmaydi) | label | radio
 	Columns       []string          `json:"columns"`
 	Text          string            `json:"text"`
 	Style         string            `json:"style"`
@@ -115,6 +117,9 @@ func (it formItemPayload) MarshalYAML() (any, error) {
 	}
 	if it.TitlePosition != "" && it.TitlePosition != "left" {
 		push("title_position", it.TitlePosition)
+	}
+	if it.View != "" && it.View != metadata.FieldViewInput {
+		push("view", it.View)
 	}
 	if len(it.Columns) > 0 {
 		push("columns", it.Columns)

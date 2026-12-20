@@ -32,6 +32,7 @@ type FormItem struct {
 	Hidden        bool
 	Hint          string
 	TitlePosition string // left (standart) | top | none
+	View          string // input (standart) | label | radio - FieldViews
 
 	// section
 	SectionColumns []string
@@ -63,11 +64,35 @@ type rawFormItem struct {
 	Hidden        bool              `yaml:"hidden"`
 	Hint          string            `yaml:"hint"`
 	TitlePosition string            `yaml:"title_position"`
+	View          string            `yaml:"view"`
 	Style         string            `yaml:"style"`
 	Items         []rawFormItem     `yaml:"items"`
 }
 
 const maxFormDepth = 8
+
+// Maydon körinişi (`view:`, 2026-12-20; 1C "Вид" - Поле ввода / Поле надписи / Поле переключателя). Faqat taqdimot:
+// input - turga mos kiritiş elementi (standart); label - oddiy matn, doim faqat öqiş (readonly'dan farqi: öçirilgan
+// kiritiş maydoni emas); radio - enum va bool uçun radio tugmalar.
+const (
+	FieldViewInput = "input"
+	FieldViewLabel = "label"
+	FieldViewRadio = "radio"
+)
+
+// FieldViews - ruxsat etilgan körinişlar tartibi (Konfigurator röyxati ham şu tartibda).
+var FieldViews = []string{FieldViewInput, FieldViewLabel, FieldViewRadio}
+
+// FieldViewAllowed - körinişni maydon turiga qöllaş mumkinmi (radio - faqat enum va bool).
+func FieldViewAllowed(view string, f FieldDef) bool {
+	switch view {
+	case FieldViewInput, FieldViewLabel:
+		return true
+	case FieldViewRadio:
+		return f.Type == TypeEnum || f.Type == TypeBool
+	}
+	return false
+}
 
 type layoutCtx struct {
 	el       errorList
@@ -140,8 +165,8 @@ func (c *layoutCtx) item(p string, r rawFormItem, parent string, depth int) (For
 	if kind != "group" && (r.Direction != "" || r.Cols != 0 || r.Collapsible || r.Collapsed || r.HideTitle) {
 		c.el.addf(p, "%s: direction, cols, collapsible, collapsed, hide_title faqat group'da", c.who)
 	}
-	if kind != "field" && (r.Width != 0 || r.Multiline != 0 || r.ReadOnly || r.Hidden || r.Hint != "" || r.TitlePosition != "") {
-		c.el.addf(p, "%s: width, multiline, readonly, hidden, hint, title_position faqat field'da", c.who)
+	if kind != "field" && (r.Width != 0 || r.Multiline != 0 || r.ReadOnly || r.Hidden || r.Hint != "" || r.TitlePosition != "" || r.View != "") {
+		c.el.addf(p, "%s: width, multiline, readonly, hidden, hint, title_position, view faqat field'da", c.who)
 	}
 	if kind != "section" && len(r.Columns) > 0 {
 		c.el.addf(p+".columns", "%s: columns (ustunlar tartibi) faqat section'da", c.who)
@@ -191,8 +216,24 @@ func (c *layoutCtx) item(p string, r rawFormItem, parent string, depth int) (For
 		if tp := it.TitlePosition; tp != "" && tp != "left" && tp != "top" && tp != "none" {
 			c.el.addf(p+".title_position", "%s: title_position %q (left, top, none)", c.who, tp)
 		}
-		if (it.Hidden || it.ReadOnly) && !f.Optional && f.Formula == nil && f.DefaultConstant == "" && f.Type != TypeBool {
-			c.el.addf(p, "%s: %q majburiy maydon - formada yaşirib yoki faqat öqiş qilib bo'lmaydi (saqlaş buziladi)", c.who, name)
+		it.View = r.View
+		if it.View == "" {
+			it.View = FieldViewInput
+		}
+		switch {
+		case it.View != FieldViewInput && it.View != FieldViewLabel && it.View != FieldViewRadio:
+			c.el.addf(p+".view", "%s: %q view %q (input, label yoki radio)", c.who, name, r.View)
+		case !FieldViewAllowed(it.View, f):
+			c.el.addf(p+".view", "%s: %q view radio faqat enum va bool maydonda (turi %s)", c.who, name, f.Type)
+		}
+		if it.View == FieldViewLabel && it.ReadOnly {
+			c.el.addf(p+".readonly", "%s: %q view label doim faqat öqiş uçun - readonly ortiqça", c.who, name)
+		}
+		if it.View != FieldViewInput && it.Multiline != 0 {
+			c.el.addf(p+".multiline", "%s: %q multiline faqat view input'da", c.who, name)
+		}
+		if (it.Hidden || it.ReadOnly || it.View == FieldViewLabel) && !f.Optional && f.Formula == nil && f.DefaultConstant == "" && f.Type != TypeBool {
+			c.el.addf(p, "%s: %q majburiy maydon - formada yaşirib, faqat öqiş yoki matn (view label) qilib bo'lmaydi (saqlaş buziladi)", c.who, name)
 		}
 	case "section":
 		cols, ok := c.sections[name]

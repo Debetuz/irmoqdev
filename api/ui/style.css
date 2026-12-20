@@ -1256,6 +1256,11 @@ details.fp-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 8
 .field-top > label { color: var(--muted); font-size: 13px; }
 .field-hint { margin-top: 2px; }
 .field-ml textarea { width: 100%; }
+/* Maydon körinişi (view, 2026-12-20): label - matn, radio - radio tugmalar */
+.field-view-label { display: inline-block; min-height: 1.6em; padding: 4px 0; overflow-wrap: anywhere; }
+.field-radio { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 4px 0; }
+.field-radio label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.field-radio label:has(input:disabled) { cursor: default; color: var(--muted); }
 .form-label-note { color: var(--muted); font-size: 13px; }
 .form-label-text { margin: 4px 0; }
 body.form-preview .topbar, body.form-preview #nav, body.form-preview .storage-notice, body.form-preview #toast { display: none !important; }

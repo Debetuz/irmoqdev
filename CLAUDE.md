@@ -5225,3 +5225,27 @@ qatorlari öçiriladi (`document.WithSchema`, `metadata/derived.go`), Engine jam
 registr rekviziti/resursi olib taşlansa ustun saqlanadi (kalit ustuni hamon rad), format belgisisiz baza rad etiladi.
 Hali oçiq (qaror kutilmoqda): M2 (boşqa sessiya ishida), M7 (`irmoq run`/PostgreSQL işga tuşişda migratsiya), #13
 (qoldiq nazorati va bekor qiliş şarti granulyarligi).
+
+## Forma maydonining körinişi `view:` (1C "Вид"), 2026-12-20
+
+So'rov: Konfiguratorda forma elementi tanlansa 1C'dagi kabi "Вид" röyxati - Поле ввода / Поле надписи / Поле переключателя.
+Qurildi (faqat taqdimot - storage, API tekşiruvlari va saqlaş formatiga tegmaydi):
+- `metadata/formlayout.go`: `FormItem.View`, YAML `view:` faqat `field` elementida: `input` (standart, yozilmasa şu),
+  `label` (matn), `radio` (faqat enum va bool). `FieldViews`, `FieldViewAllowed`. Parse bosqiçida tekşiriladi:
+  noma'lum view, turga mos kelmagan radio, `label` + `readonly` (ortiqça), label/radio + `multiline` - yuklaş xatosi.
+  `label` - `readonly`/`hidden` bilan bir xil şart (ixtiyoriy, formula, default_constant yoki bool maydon), aks holda
+  yangi yozuvni saqlab bo'lmaydi.
+- Qaror (AskUserQuestion, Ibrohim): `readonly` va `label` IKKALASI qoladi - readonly öçirilgan kiritiş maydoni, label
+  oddiy matn (havola - nomi, sana va son - formatlangan, enum - sinonimi). Xossa FieldDef'da emas, forma elementida
+  (1C kabi): bitta maydon turli formalarda turliça körinişi mumkin.
+- API: `/metadata` va Konfigurator `GET .../form` `layout` elementlarida `view` (doim, standart "input");
+  `PUT .../form {layout}` YAML'ga yozadi (`{field: x, view: radio}`; input yozilmaydi), yangi bog'liqlik yöq.
+- UI (`api/ui/app.js`, `formTreeEl`): `fieldViewLabel` / `fieldViewRadio` - asl kiritiş elementi yaşirin qoladi
+  (saqlaş, on_change, formula odatdagidek), matn/radio undan yangilanadi; `setInputValue` endi `inp.onSet` ni çaqiradi
+  (bool hodisasiz özgaradi). Ötkazilgan (locked) hujjatda radio öçirilgan. CSS `.field-view-label`, `.field-radio`.
+- Konfigurator (`configurator.js` ftProps): "Вид" röyxati faqat turga mos variantlar bilan (label - readonly şarti
+  bajarilsa, radio - enum/bool); label tanlansa readonly va multiline qatorlari yöqoladi. i18n `cfg.ft.view*` (4 til).
+- AGENTS.md 58-qoida. Testlar: `metadata/formview_test.go`, `api/configurator_formview_test.go`.
+Hali yöq: tabel qismi ustunlarida view (ustunlar faqat tartib), eski `form: groups` modelida view, boşqa 1C körinişlari
+(Поле флажка - bool hozir checkbox, Поле картинки, Поле HTML, Поле календаря ...), radio'da gorizontal/vertikal tanlov.
+

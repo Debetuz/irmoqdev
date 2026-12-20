@@ -1733,6 +1733,9 @@ function formTreeEl(form, fields, inputOf, sectionEls, card) {
       el.hidden = true;
       el = h("span", { class: "field-ml" }, el, ta);
     }
+    // Körinişi (`view`, 2026-12-20; 1C "Вид"): label - matn, radio - radio tugmalar (faqat enum va bool).
+    if (it.view === "label") el = fieldViewLabel(f, inp, el);
+    else if (it.view === "radio" && (f.type === "enum" || f.type === "bool")) el = fieldViewRadio(f, inp, el);
     if (it.readonly) for (const x of [el, ...el.querySelectorAll("input, select, textarea, button")]) if ("disabled" in x) x.disabled = true;
     if (it.width > 0) for (const x of [el, ...el.querySelectorAll("input, select, textarea")]) x.style.width = `${it.width + 2}ch`;
     const label = titleOf(it, lbl(f));
@@ -3875,6 +3878,70 @@ function rawValueOf(f, inp) {
   return el.value === undefined ? "" : el.value;
 }
 
+// fieldViewLabel (2026-12-20, `view: label` - 1C "Поле надписи"): maydon kiritiş elementi emas, oddiy matn bölib
+// çiziladi va doim faqat öqiş uçun. Asl element yaşirin qoladi (saqlaşda qiymat undan olinadi); matn qiymat
+// özgarganda (on_change, formula, asosida töldiriş) yangilanadi. Havola - nomi, sana va son - formatlangan, enum - sinonimi.
+const FIELD_VIEW_EMPTY = "\u2014"; // bo'ş qiymat belgisi (UI'dagi boşqa bo'ş kataklar bilan bir xil)
+function fieldViewLabel(f, inp, el) {
+  const out = h("span", { class: "field-view-label" });
+  let seq = 0;
+  const show = async () => {
+    const my = ++seq;
+    let v;
+    try { v = await fieldViewValue(f, inp); } catch (_) { v = ""; }
+    if (my !== seq) return;
+    if (v instanceof Node) out.replaceChildren(v);
+    else out.textContent = v === "" || v === null || v === undefined ? FIELD_VIEW_EMPTY : String(v);
+  };
+  el.hidden = true;
+  el.addEventListener("input", show);
+  el.addEventListener("change", show);
+  const prev = inp.onSet;
+  inp.onSet = () => { if (prev) prev(); show(); };
+  if (inp.ready) inp.ready.then(show);
+  show();
+  return h("span", { class: "field-view" }, el, out);
+}
+
+// fieldViewValue - körsatiladigan qiymat (matn yoki element): tanlov röyxatidagi variant matni, maʼlumotnoma
+// elementi nomi, qolganlari ro'yxat katagi bilan bir xil formatda (fmt).
+async function fieldViewValue(f, inp) {
+  const el = inp.input || inp.el;
+  if (f.type === "ref" && f.ref_kind === "catalog") return el.value ? refLabelOf(f.ref_name, el.value) : "";
+  if (el.tagName === "SELECT" && f.type !== "enum") return el.value ? el.selectedOptions[0].textContent : "";
+  let v;
+  try { v = inp.get(); } catch (_) { return ""; }
+  return fmt(f, v);
+}
+
+// fieldViewRadio (2026-12-20, `view: radio` - 1C "Поле переключателя"): enum va bool radio tugmalar bölib çiziladi.
+// Tanlov asl elementga (select yoki checkbox) yoziladi va "input"/"change" yuboriladi - on_change, formula va saqlaş
+// odatdagidek işlaydi. Ixtiyoriy enum'da bo'ş variant - FIELD_VIEW_EMPTY (enum tanlovidagi bo'ş variant bilan bir xil belgi).
+let fieldRadioSeq = 0;
+function fieldViewRadio(f, inp, el) {
+  const name = "fv-radio-" + (++fieldRadioSeq);
+  const opts = f.type === "bool" ? [["true", t("common.yes")], ["false", t("common.no")]]
+    : [...(f.optional ? [["", FIELD_VIEW_EMPTY]] : []), ...(f.values || []).map((v) => [v, valLbl(f.value_synonyms, v)])];
+  const radios = opts.map(([v]) => h("input", { type: "radio", name, value: v }));
+  const box = h("span", { class: "field-radio", role: "radiogroup" }, ...opts.map(([, l], i) => h("label", null, radios[i], l)));
+  const cur = () => (f.type === "bool" ? String(el.checked) : el.value);
+  const sync = () => { const c = cur(); radios.forEach((r) => { r.checked = r.value === c; r.disabled = el.disabled; }); };
+  radios.forEach((r) => r.addEventListener("change", () => {
+    if (!r.checked) return;
+    if (f.type === "bool") el.checked = r.value === "true";
+    else el.value = r.value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }));
+  el.addEventListener("input", sync);
+  el.addEventListener("change", sync);
+  const prev = inp.onSet;
+  inp.onSet = () => { if (prev) prev(); sync(); };
+  el.hidden = true;
+  sync();
+  return h("span", { class: "field-view" }, el, box);
+}
+
 function setInputValue(f, inp, v) {
   if (!inp) return;
   const el = inp.input || inp.el;
@@ -3885,6 +3952,7 @@ function setInputValue(f, inp, v) {
   else el.value = v ?? "";
   // Jami qatori kabi tinglovchilar uchun (2026-12-01); "change" EMAS — on_change qayta ishga tushmasin.
   if (f.type !== "bool" && !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
+  if (inp.onSet) inp.onSet(); // view label/radio (2026-12-20): bool hodisasiz özgaradi
 }
 
 // padScale — decimal matnni shkalagacha nol bilan to'ldiradi ("120" -> "120.00"); raqamlar o'zgarmaydi.
