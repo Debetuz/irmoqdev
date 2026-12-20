@@ -5352,3 +5352,10 @@ kirimi) hisob maydoni orqali ham bank, ham kassa jurnalida yuradi, jurnal esa fa
 - Bu kiriş huquqi EMAS - taqdimot: hujjatning özi va API boşqa qiymatni qabul qiladi. Çeklov kerak bölsa - `row_access`.
 - Testlar: `metadata/journal_test.go` (`TestLoad_JournalWhere`), `api/query_in_test.go`.
 Hali yöq: 1000 tadan köp mos element (jim kesiladi), enum/string/bool'dan boşqa rekvizit turlari, Konfiguratorda `where` muharriri.
+
+## IRMOQ 0.55.0 (2026-12-20)
+
+Forma dizayneri (`view:`, Дата/Номер formada, `stretch`, jonli köriniş pastda, «+ Добавить», klaviatura, köp tanlaş,
+«Сгруппировать», «Сохранить и применить») va jurnal `where:` bitta relizda. Moslik namunasi `savdo-1.8.0-irmoq-0.55.0.db`.
+GishtZavod 1.2.0 jurnallari `where:`ni işlatadi - u faqat 0.55 va undan yangi platformada yuklanadi; uning `app.yaml`ida
+`min_platform: "0.48"` turibdi, "0.55" qilinişi kerak (GishtZavod papkasiga bu relizda tegilmadi).

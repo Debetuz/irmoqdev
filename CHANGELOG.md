@@ -5,6 +5,29 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.55.0 (2026-12-20)
+
+- **Forma maydonining körinişi `view:`** (Konfiguratorda «Вид»): `form: layout:` dagi `field` elementida `input`
+  (standart), `label` (oddiy matn, doim faqat öqiş: havola - nomi, sana va son - formatlangan, enum - sinonimi) yoki
+  `radio` (faqat enum va bool). Faqat taqdimot: ustun ham, API tekşiruvi ham özgarmaydi; bitta maydon ikki formada
+  turliça körinişi mumkin. Turga mos kelmagan köriniş - sxema yuklaş xatosi (AGENTS.md 58-qoida).
+- **Hujjat formasida Дата va Номер**: `{field: date}` va (`numbering:` bölsa) `{field: number}` formaning istalgan
+  joyiga oddiy maydon kabi qöyiladi, masalan gorizontal guruhda yonma-yon. Joylanmaganlari avvalgidek tepada qoladi -
+  eski formalar özgarmaydi.
+- **Gorizontal guruhda ixçam maydon**: yorliq çapda, maydon öz kengligida, qator to'lsa keyingisiga ötadi;
+  `stretch: true` (faqat gorizontal guruhning bevosita maydonida) maydonni qator bo'ylab çözadi. Vertikal guruhlar
+  özgarmadi.
+- **Forma dizayneri**: jonli köriniş standart holda pastda va töliq kenglikda (yon rejim ham bor, tanlov saqlanadi),
+  balandligi formaga moslaşadi; «+ Добавить» oynasi (element turi röyxati), klaviatura (Ctrl+↑/↓, Delete, Insert,
+  Ctrl+Z / Ctrl+Y, Ctrl+S), bekor qiliş va qaytariş (50 qadam), köp tanlaş (Ctrl va Shift bilan),
+  «Сгруппировать» va «Сохранить и применить» (saqlab, sxemani darhol qayta yuklaydi).
+- **Jurnalning qatʼiy şarti `where:`**: jurnal faqat havola qilingan maʼlumotnoma rekviziti berilgan qiymatga teng
+  hujjatlarni körsatadi (masalan bank hujjatlari jurnali - faqat bank turidagi hisoblar); jurnal filtri, jurnaldan
+  yaratilgan hujjatdagi şu maydon tanlovi va qoldiq paneli ham şu şart bilan toraytiriladi. Bu taqdimot, kiriş
+  huquqi emas (çeklov uçun `row_access`). Röyxat API'sida yangi filtr `maydon__in=id1,id2` (faqat havola maydoni,
+  köpi bilan 1000 ta).
+- Moslik namunasi `savdo-1.8.0-irmoq-0.55.0.db`.
+
 ## 0.54.0 (2026-12-20)
 
 - **Taqiqlaş sanasi harakatsiz hujjatda ham**: ötkazişdan çiqariş va öçirişga belgilaş taqiqlaş sanasini hujjat sanasi
