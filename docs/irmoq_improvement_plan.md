@@ -207,7 +207,7 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
 
 - [x] B18. `[S: Sonnet, Opus, Fable]` (12:00 dan keyin) versiya MINOR, CHANGELOG, teg, BITTA push (AI qatorlarisiz), Savdo.exe, yakuniy hisobot (HTML yangilanadi).
 
-## 6. Holat 2026-12-20 (IRMOQ 0.53.0)
+## 6. Holat 2026-12-20 (IRMOQ 0.54.0)
 
 - Reja böyiça 93 banddan 89 tasi bajarilgan. Oçiq 4 tasi - hammasi Ibrohim qarorini kutadi:
   - B41 va B46 - litsenziya (pullik nashr kaliti, kompyuterga bog'lanadigan oflayn litsenziya va yillik obuna);
@@ -234,6 +234,9 @@ Manba: https://onebase.ivantitov.tech/docs.html - sahifa OneBase repozitoriysida
   moslaştiriş xato bersa saqlaş formati avtomatik tiklanadi.
 - 0.52.0 (2026-12-20): maʼlumotnoma va hujjat maydonida decimal aniqligi özgarişi migratsiyasi (H8).
 - 0.53.0 (2026-12-20): almaşuv xabarini qabul qiliş atomik (kompensatsiya, versiya bilan yoziş).
+- 0.54.0 (2026-12-20): tekşiruv hisobotlarining örtaça bandlari - ötkaziş/bekor qilişda taqiqlaş sanasi tranzaksiya
+  içida, mapping va qayta hisoblaş natijalari bekor qilişda öçiriladi, migratsiyada bool, field-id, NULL, VARCHAR,
+  olib taşlangan ustun va qayta nomlangan jadval holatlari.
 - Maʼlum: `irmoq-build` `packages:` ni qöşmaydi - bunday konfiguratsiya `irmoq pack` bilan yiğiladi.
 - Ildizdagi `ROADMAP.md` 2026-10-02 holatida qolgan; joriy holat - şu fayl va `CHANGELOG.md`.
 

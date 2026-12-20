@@ -5215,3 +5215,13 @@ Tekşiruv hisobotining asosiy (Critical/High) bandlari 0.53.0 da yopildi; Medium
   yiqilsa `compensate` şu xabar uçun ötkazişdan çiqarilganlarni `postStoredCtx` bilan qayta ötkazadi, xato qaytadi
   (`ReceivedUpto` oşmaydi - xabar qayta yuboriladi). Hujjat `versions` (ötkazişdan çiqarişdan keyin öqilgan) bilan
   yoziladi. Maʼlumotdan keyingi ötkaziş xatosi - hamon `post_errors` (xabarni töxtatmaydi). Test: `api/exchange_atomic_test.go`.
+
+## Tekşiruv hisobotlarining örtaça bandlari (2026-12-20, IRMOQ 0.54.0)
+
+Ötkaziş/bekor qiliş hisobotidan #8-#12, migratsiya hisobotidan M1, M3-M6, M8-M12 tuzatildi (har biri alohida commit,
+avval yiqiladigan test; tafsilot - CHANGELOG 0.54.0). Muhimlari: taqiqlaş sanasi va ketma-ketlik tranzaksiya içida
+qayta tekşiriladi (`storage.GuardSettings`, PostgreSQL'da advisory qulf), bekor qilişda mapping va qayta hisoblaş
+qatorlari öçiriladi (`document.WithSchema`, `metadata/derived.go`), Engine jamlanma sozlamasi `atomic.Pointer`,
+registr rekviziti/resursi olib taşlansa ustun saqlanadi (kalit ustuni hamon rad), format belgisisiz baza rad etiladi.
+Hali oçiq (qaror kutilmoqda): M2 (boşqa sessiya ishida), M7 (`irmoq run`/PostgreSQL işga tuşişda migratsiya), #13
+(qoldiq nazorati va bekor qiliş şarti granulyarligi).
