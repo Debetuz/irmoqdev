@@ -122,12 +122,26 @@ func runDocumentRepost(t *testing.T, ts *httptest.Server) {
 		t.Fatalf("tiklashdan keyin qoldiq 5 bo'lishi kerak edi: %s", s)
 	}
 
-	// 4. Oldingi hujjatni (kirim) kamaytirish keyingi sotuv tufayli bloklanadi - 409, kirim o'zgarmaydi.
-	if code, body := repost("Receipt", receipt, map[string]any{"sections": rows("4", "5000.00")}); code != http.StatusConflict {
-		t.Fatalf("keyingi hujjat bloklagan repost: 409 kutilgandi, %d %v", code, body)
+	// Ikkinchi kirim (kechroq sana, shu ta'minotchi) - Journal'da kirimning hisoblariga keyingi provodka ham bor.
+	receipt2 := create("Receipt", map[string]any{"supplier": cp, "date": "2026-09-02T09:00:00Z"}, "2", "5000.00")
+	post("Receipt", receipt2, "2026-09-02T09:00:00Z")
+
+	// 4. Oldingi hujjat (kirim): oddiy bekor qilishni keyingi sotuv hamon bloklaydi (409), qayta o'tkazish esa 1C kabi
+	// o'tadi va ketma-ketlikni kirim sanasidan buzilgan deb belgilaydi.
+	if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Receipt/"+receipt+"/unpost", nil); resp.StatusCode != http.StatusConflict {
+		t.Fatalf("oddiy unpost: 409 kutilgandi, %d %v", resp.StatusCode, body)
 	}
-	if h, q := get("Receipt", receipt); h["posted"] != true || q != "10" {
-		t.Fatalf("bloklangan kirim o'zgarmasligi kerak edi: posted=%v quantity=%s", h["posted"], q)
+	if code, body := repost("Receipt", receipt, map[string]any{"sections": rows("8", "5000.00")}); code != http.StatusOK {
+		t.Fatalf("oldingi kirimni qayta o'tkazish: %d %v", code, body)
+	}
+	if h, q := get("Receipt", receipt); h["posted"] != true || q != "8" {
+		t.Fatalf("kirim: posted=%v quantity=%s (true va 8 kutilgandi)", h["posted"], q)
+	}
+	if s := stock(); s != "5" {
+		t.Fatalf("kirim 8 + 2, sotuv 5 - qoldiq 5 bo'lishi kerak edi: %s", s)
+	}
+	if resp, st := doJSON(t, http.MethodGet, ts.URL+"/api/v1/repost", nil); resp.StatusCode != http.StatusOK || st["sequence_from"] != "2026-09-01T09:00:00Z" {
+		t.Fatalf("ketma-ketlik kirim sanasidan buzilgan bo'lishi kerak edi: %d %v", resp.StatusCode, st)
 	}
 
 	// 5. O'tkazilmagan hujjat - 409 (u oddiy PUT bilan saqlanadi).

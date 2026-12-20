@@ -659,7 +659,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				if !res.Found {
 					continue
 				}
-				if order[i].soft {
+				if order[i].soft || laterAsSequence(ctx) {
 					// Qoldiqni faqat oshiradi - keyingi hujjatning tovarini tortib olmaydi; lekin keyingi hujjatlar
 					// (FIFO tannarxi) eskiradi - ketma-ketlik shu sanadan buzilgan deb belgilanadi (commit'dan keyin).
 					if seqFrom.IsZero() || order[i].period.Before(seqFrom) {
@@ -690,6 +690,13 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				return fmt.Errorf("document: Unpost: %s (%s): ledger xavfsizlik tekshiruvida xato: %w", doc.Name, id, err)
 			}
 			for i, res := range results {
+				if res.Found && laterAsSequence(ctx) {
+					// Qayta o'tkazish (WithLaterAsSequence): keyingi hujjatlar bloklamaydi - ketma-ketlik belgilanadi.
+					if seqFrom.IsZero() || ledgerOrder[i].period.Before(seqFrom) {
+						seqFrom = ledgerOrder[i].period
+					}
+					continue
+				}
 				if res.Found {
 					return fmt.Errorf(
 						"document: Unpost: %s (%s): ledger %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
@@ -1277,6 +1284,22 @@ func WithoutBalanceCheck(ctx context.Context) context.Context {
 
 func skipBalanceCheck(ctx context.Context) bool {
 	v, _ := ctx.Value(skipBalanceKey{}).(bool)
+	return v
+}
+
+type laterAsSequenceKey struct{}
+
+// WithLaterAsSequence - bekor qilishda "keyingi hujjat bor" sharti bloklamaydi: bekor qilish davom etadi va hujjatlar
+// ketma-ketligi shu sanadan buzilgan deb belgilanadi (1C kabi; "Ketma-ketlikni tiklash" keyingi hujjatlarni qayta
+// o'tkazadi). FAQAT o'tkazilgan hujjatni tahrirlab qayta o'tkazish (api/doc_repost.go) uchun: hujjat shu zahoti
+// qayta o'tkaziladi, oddiy bekor qilish esa avvalgidek bloklanadi (2026-12-20). Taqiqlash sanasi, yopilgan davr va
+// non_negative tekshiruvlariga ta'sir qilmaydi.
+func WithLaterAsSequence(ctx context.Context) context.Context {
+	return context.WithValue(ctx, laterAsSequenceKey{}, true)
+}
+
+func laterAsSequence(ctx context.Context) bool {
+	v, _ := ctx.Value(laterAsSequenceKey{}).(bool)
 	return v
 }
 

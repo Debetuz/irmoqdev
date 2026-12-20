@@ -5369,7 +5369,7 @@ hujjatni qulflardi, `document.Update` posted bo'lsa rad etardi), shuning uchun a
   ixtiyoriy `version` (forma ochilgandagi; boshqa o'zgartirgan bo'lsa 409), `interactive`/`confirmed`
   (`post_question`). Ruxsat - o'tkazish (authz) VA yozish (handler'da). PUT shartnomasi o'zgarmadi (posted -> 409).
 - **Tartib - kompensatsiya, bitta tranzaksiya EMAS**: Unpost (`WithoutBalanceCheck` - yakuniy holat Post'da
-  tekshiriladi; boshqa barcha Unpost shartlari, jumladan keyingi hujjat bloklashi, amal qiladi) -> `document.Update`
+  tekshiriladi; `WithLaterAsSequence` - pastga qarang; taqiqlash sanasi va yopilgan davr amal qiladi) -> `document.Update`
   -> `postStoredCtx`. 2-3-qadam xato bersa eski sarlavha (sxema maydonlari + sana) va barcha tabel qismlari qayta
   yozilib, qayta o'tkaziladi; mijoz asl xatoni oladi. Kompensatsiya ham o'tmasa (`repostRestoreError`) xabarda
   hujjat o'tkazilmagan holda qolgani aytiladi. Naqsh - `api/exchange.go`dagi almashuv. Bitta tranzaksiya rad etildi:
@@ -5379,6 +5379,11 @@ hujjatni qulflardi, `document.Update` posted bo'lsa rad etardi), shuning uchun a
 - **UI**: o'tkazilgan hujjat formasi tahrirlanadi (`locked = deleted`); tugmalar "Saqlash" va asosiy "O'tkazish"
   (ikkalasi ham repost), "O'tkazish va yopish", "O'tkazishni bekor qilish", o'chirish belgisi. Forma buyruqlari
   hozircha faqat o'tkazilmagan hujjatda.
-- **Ma'lum cheklov (1C bilan farq)**: oldingi kirimni kamaytirish keyingi hujjat bloklasa 409 - hujjat o'zgarmaydi
-  (1C'da ham ketma-ketlik buziladi; bu yerda Unpost'ning muzlatilgan xavfsizlik sharti saqlandi).
+- **Keyingi hujjat qayta o'tkazishni bloklamaydi - 2026-09-05 qarorining tor istisnosi (AskUserQuestion, 2026-12-20)**:
+  GishtZavod demo bazasida ochiq davrdagi 30 ta o'tkazilgan hujjatdan 25 tasini Journal'dagi keyingi provodka
+  bloklardi - tahrir amalda faqat oxirgi hujjatda ishlardi. Foydalanuvchi tanlovi: "1C kabi: o'tkazaversin".
+  `document.WithLaterAsSequence` (faqat `api/doc_repost.go`): registr va ledger bo'yicha keyingi hujjat topilsa
+  bekor qilish davom etadi, ketma-ketlik shu sanadan buzilgan deb belgilanadi (`sequence_from`, banner va
+  "Ketma-ketlikni tiklash"). Oddiy "O'tkazishni bekor qilish" avvalgidek bloklanadi (rad etilgan variant -
+  uni ham ochish).
 - Testlar: `api/doc_repost_test.go` (SQLite + PostgreSQL). AGENTS.md - 59-qoida, `docs/PATTERNS.md` - qator.

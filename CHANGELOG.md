@@ -12,7 +12,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   (`header`, `sections`, ixtiyoriy `version`, `interactive`/`confirmed`; ötkaziş va yoziş huquqi kerak). Tartib:
   ötkazişdan çiqariş -> yoziş -> ötkaziş; yoziş yoki ötkaziş xato bersa hujjat eski mazmuni bilan qayta ötkaziladi va
   foydalanuvçi asl xatoni köradi (masalan qoldiq yetmaydi). Oraliq bosqiçda qoldiq tekşirilmaydi - yakuniy holat
-  ötkazişda tekşiriladi; qolgan şartlar (taqiqlaş sanasi, keyingi hujjat bloklaşi) avvalgidek. Oddiy `PUT`
+  ötkazişda tekşiriladi. Keyingi hujjat qayta ötkazişni bloklamaydi (1C kabi): ketma-ketlik şu sanadan buzilgan deb
+  belgilanadi va «Ketma-ketlikni tiklaş» bilan tiklanadi; oddiy ötkazişdan çiqarişni esa avvalgidek bloklaydi.
+  Taqiqlaş sanasi va yopilgan davr özgarmadi. Oddiy `PUT`
   ötkazilgan hujjatni hamon rad etadi (409 `already_posted`).
 - Moslik namunasi `savdo-1.8.0-irmoq-0.56.0.db`.
 

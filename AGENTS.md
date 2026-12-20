@@ -787,8 +787,11 @@ suite without `-race` there and say so in your report.
     if writing or posting fails, the old header and sections are written
     back and posted again, and the caller gets the original error. The
     unpost step skips the non_negative check (`WithoutBalanceCheck`) - the
-    final post checks the end state; every other unpost guard (period lock,
-    later document) applies. The UI form of a posted document is editable,
+    final post checks the end state - and, like 1C, a later document does
+    not block it (`WithLaterAsSequence`): the sequence is marked broken from
+    the document date instead (restored by `POST /api/v1/repost`). A plain
+    unpost is still blocked by a later document; period lock and closed
+    period apply to both. The UI form of a posted document is editable,
     "Save"/"Post" call repost. Don't make PUT repost silently, and don't
     merge the steps into posting without excluding the document's own
     movements from script balance reads.

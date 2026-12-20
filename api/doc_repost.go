@@ -27,6 +27,10 @@ import (
 // non_negative: o'tkazishdan chiqarish bosqichida qoldiq tekshirilmaydi (document.WithoutBalanceCheck) - yakuniy
 // holat (yangi harakatlar bilan) o'tkazishda tekshiriladi. Aks holda sotilgan tovarning kirimini tahrirlash
 // (masalan narxni tuzatish) oraliq manfiy qoldiq tufayli rad etilardi.
+//
+// Keyingi hujjat (1C kabi, 2026-12-20): o'tkazishdan chiqarish bosqichida keyingi hujjat bloklamaydi
+// (document.WithLaterAsSequence) - ketma-ketlik shu sanadan buzilgan deb belgilanadi. Oddiy Unpost avvalgidek
+// bloklanadi.
 
 type repostEditRequest struct {
 	body        documentBody
@@ -166,7 +170,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 // o'tkazish. Qaytgan sana - harakatlar sanasi.
 func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.DocumentDef, id string, old storage.Record,
 	oldSections map[string][]map[string]any, header map[string]any, sections map[string][]map[string]any) (time.Time, error) {
-	if err := document.Unpost(document.WithoutBalanceCheck(ctx), s.Store, doc, id); err != nil {
+	if err := document.Unpost(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), s.Store, doc, id); err != nil {
 		return time.Time{}, err // hech narsa o'zgarmagan
 	}
 	var cause error
