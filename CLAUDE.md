@@ -5302,3 +5302,20 @@ formaning haqiqiy körinişi emas edi (gorizontal guruh tor joyda keyingi qatorg
 - i18n `cfg.ft.preview_below`, `cfg.ft.preview_side` (4 til). Brauzer: ikkala rejim, tanlov qayta yuklaşdan keyin
   saqlanadi, daraxtda tanlaş formada belgilanadi, iframe içida aylantiriş yöq.
 
+## Forma dizayneri 4-bosqiç: "+ Добавить" oynasi va klaviatura (2026-12-20)
+
+- "+ Добавить" (`configurator.js` `ftAddDialog`, 1C "Тип элемента"): element turi röyxati - oddiy guruh, sarlavhasiz
+  guruh, gorizontal guruh, sahifalar, sahifa (faqat "Страницы"/sahifa tanlanganda), maydon va tabel qismi (faqat
+  joylanmaganlardan, pastdagi röyxatda tanlanadi), yozuv. ↑↓ tanlaş, Enter / ikki marta bosiş - qöşiş, Esc - yopiş.
+  Element tanlangan konteyner içiga yoki tanlangan elementdan keyin qöşiladi (`ftAddToSelected`). Avvalgi alohida
+  tugmalar ("+ Группа" va h.k.) qoldi.
+- Klaviatura (`ftKey`): Ctrl+↑/↓ - tartib, Delete - öçiriş, Insert - "Добавить", Ctrl+Z - bekor qiliş, Ctrl+Y yoki
+  Ctrl+Shift+Z - qaytariş (ruscha joylaşuvda ham). Matn kiritiş maydonida brauzerning öz Ctrl+Z'i qoladi. Fokus
+  jonli körinişda (iframe) bo'lsa ham işlaydi: preview sahifasi tugmalarni `irmoq-form-key` bilan yuboradi.
+- Bekor qiliş stegi (`ftRecord`, `ftUndo`, `ftRedo`): layout JSON suratlari, 50 qadam, faqat sessiya xotirasida
+  (sahifa yopilsa yöqoladi). Xossa maydoniga yozilgan matn 800 ms içida bitta qadam. Saqlangan holatga qaytilsa
+  "не сохранено" belgisi yöqoladi (`ft.saved`). Asboblar panelida ↶ ↷.
+- i18n `cfg.ft.add`, `add_title`, `add_which`, `t_*`, `undo`, `redo` (4 til). Brauzer: har tur qöşildi, Insert /
+  Esc / Enter / ikki marta bosiş, Ctrl+↑/↓, Delete + Ctrl+Z, iframe fokusida Ctrl+Z, yozuvni bitta qadamda bekor
+  qiliş, saqlaş - konsolda xato yöq.
+

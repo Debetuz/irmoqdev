@@ -321,6 +321,16 @@ body {
 .ft-main.ft-below .ft-frame { height: 480px; }
 @media (max-width: 1100px) { .ft-main.ft-below { grid-template-columns: 1fr; grid-template-areas: "tree" "props" "prev"; } }
 .ft-bar .ft-preview-mode { width: auto; }
+/* "+ Добавить" oynasi (2026-12-20, 1C "Тип элемента") */
+.ft-add-modal { width: min(460px, 94vw); }
+.ft-add-list { margin: 10px 14px; border: 1px solid #444; border-radius: 4px; max-height: 50vh; overflow: auto; }
+.ft-add-item { padding: 6px 10px; cursor: pointer; user-select: none; }
+.ft-add-item:hover { background: #2f3236; }
+.ft-add-item.sel { background: #3b5bab; color: #fff; }
+.ft-add-item.off { color: #777; cursor: default; }
+.ft-add-whichrow { display: flex; gap: 8px; align-items: center; margin: 0 14px 10px; }
+.ft-add-whichrow select { flex: 1; }
+.ft-add-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid #444; }
 /* Röyxat va jurnal formasi muharriri (0.31) */
 .ft-main.lf-main { grid-template-columns: 340px minmax(0, 1fr); }
 .jd-list { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }

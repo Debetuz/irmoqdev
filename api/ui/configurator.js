@@ -3455,6 +3455,9 @@ async function openFormDesigner(kind, name) {
   const sysFields = (obj.system_fields || []).map((f) => ({ ...f, system: true, title: t("doc.col_" + f.name) }));
   ft = { kind, name, fields: [...(obj.fields || []), ...sysFields], sections: obj.sections || [], layout: ftFromOld(obj), html: (obj.form && obj.form.html) || [],
     sel: null, dirty: false, frame: null, hadLayout: !!(obj.form && (obj.form.layout || []).length) };
+  ft.undo = [JSON.stringify(ft.layout)];
+  ft.redo = [];
+  ft.saved = ft.undo[0];
   $editorHost.hidden = true;
   document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
   $formDesigner.hidden = false;
@@ -3470,6 +3473,131 @@ function closeFormDesigner() {
   restoreFormOpenButtons();
 }
 
+// Bekor qiliş / qaytariş (2026-12-20, forma dizayni 4-bosqiç; Ctrl+Z / Ctrl+Y): layout suratlari stegi (50 qadam,
+// faqat sessiya xotirasida). Stek ustida doim joriy holat. Xossa maydoniga yozilayotgan matn (typing) 800 ms ichida
+// bitta qadam bo'ladi, aks holda har harf alohida qadam bölardi.
+const FT_UNDO_MAX = 50;
+function ftRecord(typing) {
+  if (!ft.undo) return;
+  const s = JSON.stringify(ft.layout);
+  const top = ft.undo[ft.undo.length - 1];
+  if (s === top) return;
+  const now = Date.now();
+  if (typing && ft.lastTyping && now - ft.lastRec < 800 && ft.undo.length > 1) ft.undo[ft.undo.length - 1] = s;
+  else ft.undo.push(s);
+  if (ft.undo.length > FT_UNDO_MAX + 1) ft.undo.shift();
+  ft.redo = [];
+  ft.lastTyping = typing;
+  ft.lastRec = now;
+}
+function ftRestore(s) {
+  ft.layout = JSON.parse(s);
+  if (ft.sel && !ftGet(ft.sel)) ft.sel = null;
+  ft.dirty = s !== ft.saved;
+  ft.lastTyping = false;
+  ftRender(false);
+}
+function ftUndo() {
+  if (!ft || !ft.undo || ft.undo.length < 2) return;
+  ft.redo.push(ft.undo.pop());
+  ftRestore(ft.undo[ft.undo.length - 1]);
+}
+function ftRedo() {
+  if (!ft || !ft.redo || !ft.redo.length) return;
+  const s = ft.redo.pop();
+  ft.undo.push(s);
+  ftRestore(s);
+}
+
+// ftKeys - dizayner klaviaturasi (1C kabi): Ctrl+↑/↓ - tartib, Delete - öçiriş, Insert - "Добавить" oynasi,
+// Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) - bekor qiliş / qaytariş. Matn kiritiş maydonida brauzerning öz xatti-harakati
+// qoladi. Jonli körinişda (iframe) bosilgan tugmalar ham şu yerga keladi (irmoq-form-key).
+function ftKey(k) {
+  if (!ft || $formDesigner.hidden || document.querySelector(".cfg-overlay")) return false;
+  const ctrl = k.ctrlKey || k.metaKey;
+  const key = k.key.length === 1 ? k.key.toLowerCase() : k.key;
+  if (ctrl && k.key === "ArrowUp") ftShift(-1);
+  else if (ctrl && k.key === "ArrowDown") ftShift(1);
+  else if (!ctrl && k.key === "Delete") ftDelete();
+  else if (!ctrl && k.key === "Insert") ftAddDialog();
+  else if (ctrl && (key === "z" || key === "я") && !k.shiftKey) ftUndo();
+  else if (ctrl && (key === "y" || key === "н" || ((key === "z" || key === "я") && k.shiftKey))) ftRedo();
+  else return false;
+  return true;
+}
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target && e.target.tagName) || "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target && e.target.isContentEditable)) return;
+  if (ftKey(e)) e.preventDefault();
+});
+
+// ftAddDialog (2026-12-20, 1C "Тип элемента"): bitta "+ Добавить" - element turini tanlaş oynasi. Maydon va tabel qismi
+// - joylanmaganlardan tanlanadi. Element tanlangan konteyner içiga yoki tanlangan elementdan keyin qöşiladi.
+function ftAddDialog() {
+  if (!ft || document.querySelector(".cfg-overlay")) return;
+  const used = ftUsed();
+  const restF = ft.fields.filter((f) => !used.f.has(f.name));
+  const restS = ft.sections.filter((s) => !used.s.has(s.name));
+  const sel = ft.sel ? ftGet(ft.sel) : null;
+  const pageOK = !!sel && (sel.kind === "pages" || sel.kind === "page");
+  const types = [
+    { key: "group", label: t("cfg.ft.t_group") },
+    { key: "group_plain", label: t("cfg.ft.t_group_plain") },
+    { key: "group_h", label: t("cfg.ft.t_group_h") },
+    { key: "pages", label: t("cfg.ft.t_pages") },
+    { key: "page", label: t("cfg.ft.t_page"), off: !pageOK, why: t("cfg.ft.page_rule") },
+    { key: "field", label: t("cfg.ft.t_field"), off: !restF.length, why: t("cfg.ft.all_placed") },
+    { key: "section", label: t("cfg.ft.t_section"), off: !restS.length, why: t("cfg.ft.all_placed") },
+    { key: "label", label: t("cfg.ft.t_label") },
+  ];
+  let cur = types.findIndex((x) => !x.off);
+  const overlay = el("div", { class: "cfg-overlay" });
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey, true); };
+  const list = el("div", { class: "ft-add-list", role: "listbox" });
+  const which = el("select", { class: "ft-add-which" });
+  const whichRow = el("label", { class: "ft-add-whichrow" }, el("span", null, t("cfg.ft.add_which")), which);
+  const ok = () => {
+    const tp = types[cur];
+    if (!tp || tp.off) return;
+    close();
+    if (tp.key === "group_plain") ftAddToSelected({ kind: "group", name: ftNewName("group"), hide_title: true, items: [] });
+    else if (tp.key === "group_h") ftAddToSelected({ kind: "group", name: ftNewName("group"), direction: "horizontal", hide_title: true, items: [] });
+    else if (tp.key === "field" || tp.key === "section") ftAddToSelected({ kind: tp.key, name: which.value });
+    else ftAdd(tp.key);
+  };
+  const draw = () => {
+    list.replaceChildren(...types.map((tp, i) => {
+      const r = el("div", { class: "ft-add-item" + (i === cur ? " sel" : "") + (tp.off ? " off" : ""), role: "option", title: tp.off ? tp.why : "" }, tp.label);
+      r.addEventListener("click", () => { if (!tp.off) { cur = i; draw(); } });
+      r.addEventListener("dblclick", () => { if (!tp.off) { cur = i; ok(); } });
+      return r;
+    }));
+    const tp = types[cur];
+    const opts = tp && tp.key === "field" ? restF.map((f) => [f.name, ftSyn(f)]) : tp && tp.key === "section" ? restS.map((s) => [s.name, ftSyn(s)]) : [];
+    which.replaceChildren(...opts.map(([v, l]) => el("option", { value: v }, l)));
+    whichRow.hidden = !opts.length;
+  };
+  const move = (d) => {
+    for (let j = cur + d; j >= 0 && j < types.length; j += d) if (!types[j].off) { cur = j; break; }
+    draw();
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); ok(); }
+    else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.target !== which) { e.preventDefault(); move(e.key === "ArrowDown" ? 1 : -1); }
+  };
+  document.addEventListener("keydown", onKey, true);
+  overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
+  overlay.append(el("div", { class: "cfg-modal ft-add-modal" },
+    el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.ft.add_title")), el("button", { type: "button", onclick: close }, "✕")),
+    list, whichRow,
+    el("div", { class: "ft-add-foot" },
+      el("button", { type: "button", class: "primary", onclick: ok }, "OK"),
+      el("button", { type: "button", onclick: close }, t("common.cancel")))));
+  document.body.append(overlay);
+  draw();
+}
+
 // ftDropStretch - stretch faqat gorizontal guruh içidagi maydonda (metadata şunday tekşiradi): maydon boşqa joyga
 // köçirilsa xossa olib taşlanadi, aks holda saqlaş 400 berardi.
 function ftDropStretch(items, inH) {
@@ -3481,6 +3609,7 @@ function ftDropStretch(items, inH) {
 
 function ftChanged(rebuild = true) {
   ftDropStretch(ft.layout, false);
+  ftRecord(!rebuild);
   ft.dirty = true;
   if (rebuild) ftRender(false);
   else ftSendPreview();
@@ -3500,6 +3629,7 @@ function ftSendPreview() {
 window.addEventListener("message", (e) => {
   if (!ft || e.origin !== location.origin || !e.data) return;
   if (e.data.type === "irmoq-form-ready") ftSendPreview();
+  if (e.data.type === "irmoq-form-key" && ft && ft.frame && e.source === ft.frame.contentWindow) ftKey(e.data);
   // Pastki rejimda iframe balandligi forma balandligiga moslaşadi (ichki aylantiriş yöq).
   if (e.data.type === "irmoq-form-height" && ft && ft.frame && e.source === ft.frame.contentWindow) {
     ft.frameH = Math.min(6000, Math.max(320, Math.ceil(e.data.h) + 8));
@@ -3776,14 +3906,18 @@ function ftRender(first) {
     el("button", { type: "button", class: "primary", onclick: ftSave }, t("cfg.save")),
     el("button", { type: "button", onclick: closeFormDesigner }, t("cfg.close")),
     el("span", { class: "ft-sep" }),
+    el("button", { type: "button", class: "primary", title: t("cfg.ft.add") + " (Insert)", onclick: ftAddDialog }, "+ " + t("cfg.ft.add")),
     el("button", { type: "button", onclick: () => ftAdd("group") }, "+ " + t("cfg.ft.k_group")),
     el("button", { type: "button", onclick: () => ftAdd("pages") }, "+ " + t("cfg.ft.k_pages")),
     el("button", { type: "button", onclick: () => ftAdd("page") }, "+ " + t("cfg.ft.k_page")),
     el("button", { type: "button", onclick: () => ftAdd("label") }, "+ " + t("cfg.ft.k_label")),
     el("span", { class: "ft-sep" }),
-    el("button", { type: "button", title: t("cfg.up"), onclick: () => ftShift(-1) }, "↑"),
-    el("button", { type: "button", title: t("cfg.down"), onclick: () => ftShift(1) }, "↓"),
-    el("button", { type: "button", title: t("cfg.remove"), onclick: ftDelete }, "🗑"),
+    el("button", { type: "button", title: t("cfg.up") + " (Ctrl+↑)", onclick: () => ftShift(-1) }, "↑"),
+    el("button", { type: "button", title: t("cfg.down") + " (Ctrl+↓)", onclick: () => ftShift(1) }, "↓"),
+    el("button", { type: "button", title: t("cfg.remove") + " (Delete)", onclick: ftDelete }, "🗑"),
+    el("span", { class: "ft-sep" }),
+    el("button", { type: "button", title: t("cfg.ft.undo") + " (Ctrl+Z)", disabled: !(ft.undo && ft.undo.length > 1), onclick: ftUndo }, "↶"),
+    el("button", { type: "button", title: t("cfg.ft.redo") + " (Ctrl+Y)", disabled: !(ft.redo && ft.redo.length), onclick: ftRedo }, "↷"),
     el("span", { class: "muted small" }, ft.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
     el("span", { class: "muted small ft-what" }, `${ft.kind}: ${ft.name}`),
     ftPreviewSwitch());
@@ -3807,6 +3941,7 @@ async function ftSave() {
   try {
     await api("PUT", endpoint, { layout: ft.layout });
     ft.dirty = false;
+    ft.saved = JSON.stringify(ft.layout);
     setStatus(t("cfg.ft.saved"), "ok");
     ftRender(false);
   } catch (err) {

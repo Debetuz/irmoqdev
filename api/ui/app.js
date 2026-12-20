@@ -1861,6 +1861,16 @@ async function formPreviewView(kind, objName) {
       if (el) parent.postMessage({ type: "irmoq-form-pick", path: el.dataset.fpath }, location.origin);
     }, true);
     document.addEventListener("submit", (e) => { if (document.body.classList.contains("form-preview")) e.preventDefault(); }, true);
+    // Dizayner tugmalari (2026-12-20): körinişda fokus bo'lsa ham Ctrl+↑/↓, Delete, Insert, Ctrl+Z/Y işlasin.
+    document.addEventListener("keydown", (e) => {
+      if (!document.body.classList.contains("form-preview")) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const mine = (ctrl && (e.key === "ArrowUp" || e.key === "ArrowDown" || "zyян".includes(k))) || (!ctrl && (e.key === "Delete" || e.key === "Insert"));
+      if (!mine) return;
+      e.preventDefault();
+      parent.postMessage({ type: "irmoq-form-key", key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }, location.origin);
+    }, true);
     // Forma balandligi Konfiguratorga (2026-12-20): pastki rejimda iframe şu balandlikda bo'ladi.
     const main = document.querySelector("main");
     if (main && "ResizeObserver" in window) {
