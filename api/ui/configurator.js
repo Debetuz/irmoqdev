@@ -216,26 +216,35 @@ async function api(method, path, body) {
 async function playSchema() {
   const btn = document.getElementById("play");
   btn.disabled = true;
+  try {
+    if (await applySchema()) window.open("/", "_blank");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// applySchema - sxemani qayta yuklaş ("▶" va forma dizaynerining "Сохранить и применить"i). Muvaffaqiyatda true.
+// okText berilsa, server izohi örniga şu matn körsatiladi.
+async function applySchema(okText) {
   setStatus(t("cfg.saving"));
   try {
     const res = await api("POST", "/api/v1/configurator/reload");
-    setStatus(res.note, "ok");
-    window.open("/", "_blank");
+    setStatus(okText || res.note, "ok");
+    return true;
   } catch (err) {
     // Baza tuzilishi o'zgargan (ustun olib tashlangan va h.k.): foydalanuvchi tasdiqlasa — buzuvchi migratsiya.
     if (err.code === "schema_db_change" && confirm(t("cfg.destructive_confirm", { detail: err.message }))) {
       try {
         const res = await api("POST", "/api/v1/configurator/reload", { allow_destructive: true });
-        setStatus(res.note, "ok");
-        window.open("/", "_blank");
+        setStatus(okText || res.note, "ok");
+        return true;
       } catch (err2) {
         setStatus(err2.message, "err");
       }
     } else {
       setStatus(err.message, "err");
     }
-  } finally {
-    btn.disabled = false;
+    return false;
   }
 }
 
@@ -3493,6 +3502,7 @@ function ftRecord(typing) {
 function ftRestore(s) {
   ft.layout = JSON.parse(s);
   if (ft.sel && !ftGet(ft.sel)) ft.sel = null;
+  ft.multi = null;
   ft.dirty = s !== ft.saved;
   ft.lastTyping = false;
   ftRender(false);
@@ -3516,7 +3526,8 @@ function ftKey(k) {
   if (!ft || $formDesigner.hidden || document.querySelector(".cfg-overlay")) return false;
   const ctrl = k.ctrlKey || k.metaKey;
   const key = k.key.length === 1 ? k.key.toLowerCase() : k.key;
-  if (ctrl && k.key === "ArrowUp") ftShift(-1);
+  if (ctrl && (key === "s" || key === "ы") && !k.shiftKey) ftSave();
+  else if (ctrl && k.key === "ArrowUp") ftShift(-1);
   else if (ctrl && k.key === "ArrowDown") ftShift(1);
   else if (!ctrl && k.key === "Delete") ftDelete();
   else if (!ctrl && k.key === "Insert") ftAddDialog();
@@ -3526,6 +3537,13 @@ function ftKey(k) {
   return true;
 }
 document.addEventListener("keydown", (e) => {
+  // Ctrl+S - xossa maydoniga yozib turganda ham saqlaydi.
+  const sk = e.key.length === 1 ? e.key.toLowerCase() : "";
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (sk === "s" || sk === "ы") && ft && !$formDesigner.hidden && !document.querySelector(".cfg-overlay")) {
+    e.preventDefault();
+    ftSave();
+    return;
+  }
   const tag = (e.target && e.target.tagName) || "";
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target && e.target.isContentEditable)) return;
   if (ftKey(e)) e.preventDefault();
@@ -3611,6 +3629,7 @@ function ftChanged(rebuild = true) {
   ftDropStretch(ft.layout, false);
   ftRecord(!rebuild);
   ft.dirty = true;
+  if (rebuild) ft.multi = null;
   if (rebuild) ftRender(false);
   else ftSendPreview();
 }
@@ -3622,7 +3641,7 @@ function ftSendPreview() {
     if (!ft || !ft.frame || !ft.frame.contentWindow) return;
     const form = { groups: [], sections: {}, html: ft.html, layout: ft.layout };
     ft.frame.contentWindow.postMessage({ type: "irmoq-form", group: ft.kind === "catalog" ? "catalogs" : "documents", name: ft.name, form }, location.origin);
-    ft.frame.contentWindow.postMessage({ type: "irmoq-form-select", path: ft.sel }, location.origin);
+    ft.frame.contentWindow.postMessage({ type: "irmoq-form-select", path: ft.sel, paths: ftSelection() }, location.origin);
   }, 250);
 }
 
@@ -3635,7 +3654,7 @@ window.addEventListener("message", (e) => {
     ft.frameH = Math.min(6000, Math.max(320, Math.ceil(e.data.h) + 8));
     ftApplyPreviewMode();
   }
-  if (e.data.type === "irmoq-form-pick" && ftGet(e.data.path)) { ft.sel = e.data.path; ftRender(false); }
+  if (e.data.type === "irmoq-form-pick" && ftGet(e.data.path)) ftPick(e.data.path, e.data);
 });
 
 // ftSyn — sinonim joriy tilda (yoki ru, yoki birinçisi), bo'lmasa identifikator.
@@ -3691,11 +3710,12 @@ function ftPathOf(node, items = ft.layout, prefix = "") {
 
 function ftTree() {
   const rows = [];
+  const selSet = new Set(ftSelection());
   const walk = (items, prefix, depth) => items.forEach((it, i) => {
     const p = prefix ? `${prefix}/${i}` : String(i);
-    const row = el("div", { class: "ft-row" + (ft.sel === p ? " sel" : ""), draggable: "true", style: `padding-left: ${6 + depth * 16}px` },
+    const row = el("div", { class: "ft-row" + (selSet.has(p) ? " sel" : ""), draggable: "true", style: `padding-left: ${6 + depth * 16}px` },
       el("span", { class: "ft-ic" }, FT_ICON[it.kind] || "?"), el("span", null, ftLabel(it)));
-    row.addEventListener("click", () => { ft.sel = p; ftRender(false); });
+    row.addEventListener("click", (ev) => ftPick(p, ev));
     row.addEventListener("dragstart", (e) => { ftDrag = { path: p }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p); });
     row.addEventListener("dragover", (e) => { e.preventDefault(); row.classList.add(FT_CONTAINERS.has(it.kind) ? "drop-in" : "drop-before"); });
     row.addEventListener("dragleave", () => row.classList.remove("drop-in", "drop-before"));
@@ -3735,6 +3755,56 @@ function ftTree() {
       : el("div", { class: "muted small" }, t("cfg.ft.all_placed")));
 }
 
+// Köp tanlaş (2026-12-20, forma dizayni 5-bosqiç; 1C'dagidek): Ctrl+bosiş - qöşiş/olib taşlaş, Shift+bosiş - oraliq.
+// Faqat bitta konteynerdagi qöşni elementlar tanlanadi (boşqa konteynerdagi element tanlansa tanlov yangidan
+// boşlanadi). ft.sel - asosiy element (xossalar şuniki), ft.multi - tanlanganlar yöli (2 va undan köp bo'lsa).
+function ftParentPath(p) { return p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : ""; }
+function ftIndexOf(p) { return Number(p.slice(p.lastIndexOf("/") + 1)); }
+function ftSelection() {
+  const list = ft.multi && ft.multi.length > 1 ? ft.multi.filter((x) => ftGet(x)) : ft.sel && ftGet(ft.sel) ? [ft.sel] : [];
+  return list.sort((a, b) => ftIndexOf(a) - ftIndexOf(b));
+}
+function ftPick(p, ev) {
+  const add = ev && (ev.ctrlKey || ev.metaKey), range = ev && ev.shiftKey;
+  const pp = ftParentPath(p);
+  const anchor = ft.anchor && ftGet(ft.anchor) && ftParentPath(ft.anchor) === pp ? ft.anchor : ft.sel;
+  if (range && anchor && ftParentPath(anchor) === pp) {
+    const a = ftIndexOf(anchor), z = ftIndexOf(p);
+    const pre = pp ? pp + "/" : "";
+    ft.multi = [];
+    for (let i = Math.min(a, z); i <= Math.max(a, z); i++) ft.multi.push(pre + i);
+    ft.sel = p;
+  } else if (add && ft.sel && ftParentPath(ft.sel) === pp) {
+    const cur = new Set(ftSelection());
+    if (cur.has(p)) cur.delete(p); else cur.add(p);
+    ft.multi = [...cur];
+    ft.sel = cur.has(p) ? p : ft.multi[ft.multi.length - 1] || null;
+    ft.anchor = p;
+  } else {
+    ft.multi = null;
+    ft.sel = p;
+    ft.anchor = p;
+  }
+  ftRender(false);
+}
+
+// ftGroup - "Сгруппировать": tanlangan element(lar) yangi oddiy guruhga olinadi, guruh birinçisining örnida turadi.
+// Sahifalarni (page) guruhlab bo'lmaydi - ular faqat "Страницы" içida turadi.
+function ftGroup() {
+  const paths = ftSelection();
+  if (!paths.length) return;
+  const nodes = paths.map((x) => ftGet(x));
+  if (nodes.some((n) => n.kind === "page")) { setStatus(t("cfg.ft.page_rule"), "err"); return; }
+  const p = ftParent(paths[0]);
+  const at = p.index;
+  for (const i of paths.map((x) => ftParent(x).index).sort((a, b) => b - a)) p.arr.splice(i, 1);
+  const g = { kind: "group", name: ftNewName("group"), title: t("cfg.ft.new_group"), items: nodes };
+  p.arr.splice(at, 0, g);
+  ft.sel = ftPathOf(g);
+  ft.anchor = ft.sel;
+  ftChanged();
+}
+
 function ftAddToSelected(node) {
   const sel = ft.sel ? ftGet(ft.sel) : null;
   if (sel && FT_CONTAINERS.has(sel.kind) && sel.kind !== "pages") (sel.items ||= []).push(node);
@@ -3763,21 +3833,37 @@ function ftAdd(kind) {
 }
 
 function ftDelete() {
-  if (!ft.sel) return;
-  const p = ftParent(ft.sel);
-  p.arr.splice(p.index, 1); // maydon va tabel qismlari "joylanmagan"ga qaytadi
+  const paths = ftSelection();
+  if (!paths.length) return;
+  const p = ftParent(paths[0]);
+  const idx = paths.map((x) => ftParent(x).index).sort((a, b) => b - a);
+  for (const i of idx) p.arr.splice(i, 1); // maydon va tabel qismlari "joylanmagan"ga qaytadi
   ft.sel = null;
   ftChanged();
 }
 
+// ftShift - tanlangan element(lar)ni bir pog'ona suriş. Köp tanlaşda har biri qöşnisi tanlanmagan bo'lsa suriladi
+// (tanlanganlar orasidagi tartib saqlanadi, çekkaga yetgani joyida qoladi).
 function ftShift(d) {
-  if (!ft.sel) return;
-  const p = ftParent(ft.sel);
-  const j = p.index + d;
-  if (j < 0 || j >= p.arr.length) return;
-  [p.arr[p.index], p.arr[j]] = [p.arr[j], p.arr[p.index]];
-  ft.sel = (p.parentPath ? p.parentPath + "/" : "") + j;
+  const paths = ftSelection();
+  if (!paths.length) return;
+  const p = ftParent(paths[0]);
+  const nodes = paths.map((x) => ftGet(x));
+  const sel = new Set(nodes);
+  const order = d < 0 ? [...p.arr.keys()] : [...p.arr.keys()].reverse();
+  let moved = false;
+  for (const i of order) {
+    const j = i + d;
+    if (!sel.has(p.arr[i]) || j < 0 || j >= p.arr.length || sel.has(p.arr[j])) continue;
+    [p.arr[i], p.arr[j]] = [p.arr[j], p.arr[i]];
+    moved = true;
+  }
+  if (!moved) return;
+  const primary = ftGet(ft.sel);
+  ft.sel = ftPathOf(primary);
+  const keep = nodes.length > 1 ? nodes.map((n) => ftPathOf(n)) : null;
   ftChanged();
+  if (keep) { ft.multi = keep; ftRender(false); }
 }
 
 // ftProps — tanlangan element xossalari.
@@ -3785,6 +3871,9 @@ function ftProps() {
   const it = ft.sel ? ftGet(ft.sel) : null;
   if (!it) return el("div", { class: "ft-props muted" }, t("cfg.ft.select_hint"));
   const rows = [];
+  const many = ftSelection().length;
+  if (many > 1) rows.push(el("div", { class: "ft-multi" }, el("span", null, t("cfg.ft.multi", { n: many })),
+    el("button", { type: "button", onclick: ftGroup }, t("cfg.ft.group_sel"))));
   const row = (label, ctl) => rows.push(el("label", { class: "ft-prop" }, el("span", null, label), ctl));
   const text = (key, ph, rebuild) => {
     const i = el("input", { value: it[key] || "", placeholder: ph || "" });
@@ -3903,10 +3992,12 @@ function ftRenderTreeOnly() { if (ftTreeHost) ftTreeHost.replaceChildren(ftTree(
 // xossalar yangilanadi.
 function ftRender(first) {
   const bar = el("div", { class: "ft-bar" },
-    el("button", { type: "button", class: "primary", onclick: ftSave }, t("cfg.save")),
+    el("button", { type: "button", class: "primary", title: "Ctrl+S", onclick: ftSave }, t("cfg.save")),
+    el("button", { type: "button", title: t("cfg.ft.save_apply_hint"), onclick: ftSaveApply }, t("cfg.ft.save_apply")),
     el("button", { type: "button", onclick: closeFormDesigner }, t("cfg.close")),
     el("span", { class: "ft-sep" }),
     el("button", { type: "button", class: "primary", title: t("cfg.ft.add") + " (Insert)", onclick: ftAddDialog }, "+ " + t("cfg.ft.add")),
+    el("button", { type: "button", title: t("cfg.ft.group_hint"), disabled: !ftSelection().length, onclick: ftGroup }, t("cfg.ft.group_sel")),
     el("button", { type: "button", onclick: () => ftAdd("group") }, "+ " + t("cfg.ft.k_group")),
     el("button", { type: "button", onclick: () => ftAdd("pages") }, "+ " + t("cfg.ft.k_pages")),
     el("button", { type: "button", onclick: () => ftAdd("page") }, "+ " + t("cfg.ft.k_page")),
@@ -3944,9 +4035,19 @@ async function ftSave() {
     ft.saved = JSON.stringify(ft.layout);
     setStatus(t("cfg.ft.saved"), "ok");
     ftRender(false);
+    return true;
   } catch (err) {
     alert(err.message);
+    return false;
   }
+}
+
+// ftSaveApply - "Сохранить и применить" (1C "Обновить конфигурацию базы данных" tengdoşi forma uçun): saqlaş, so'ng
+// sxemani qayta yuklaş (applySchema, "▶" bilan bir xil) - dasturda forma darhol yangi körinişda oçiladi.
+async function ftSaveApply() {
+  if (!ft) return;
+  if (!(await ftSave())) return;
+  await applySchema(t("cfg.ft.applied"));
 }
 
 // ---------------------------------------------------------------------------

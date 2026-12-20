@@ -1849,6 +1849,10 @@ async function formPreviewView(kind, objName) {
       if (e.data.type === "irmoq-form") { state.formOverride = { group: e.data.group, name: e.data.name, patch: e.data.patch || { form: e.data.form } }; render(); }
       if (e.data.type === "irmoq-form-select") {
         for (const x of document.querySelectorAll(".fp-sel")) x.classList.remove("fp-sel");
+        for (const p of e.data.paths || []) {
+          const m = document.querySelector(`[data-fpath="${CSS.escape(p)}"]`);
+          if (m) m.classList.add("fp-sel");
+        }
         const el = e.data.path != null ? document.querySelector(`[data-fpath="${CSS.escape(e.data.path)}"]`) : null;
         if (el) { el.classList.add("fp-sel"); el.scrollIntoView({ block: "nearest" }); }
       }
@@ -1858,7 +1862,7 @@ async function formPreviewView(kind, objName) {
       const tab = e.target.closest(".form-tab");
       const el = e.target.closest("[data-fpath]");
       if (!tab) { e.preventDefault(); e.stopPropagation(); }
-      if (el) parent.postMessage({ type: "irmoq-form-pick", path: el.dataset.fpath }, location.origin);
+      if (el) parent.postMessage({ type: "irmoq-form-pick", path: el.dataset.fpath, ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey }, location.origin);
     }, true);
     document.addEventListener("submit", (e) => { if (document.body.classList.contains("form-preview")) e.preventDefault(); }, true);
     // Dizayner tugmalari (2026-12-20): körinişda fokus bo'lsa ham Ctrl+↑/↓, Delete, Insert, Ctrl+Z/Y işlasin.
@@ -1866,7 +1870,7 @@ async function formPreviewView(kind, objName) {
       if (!document.body.classList.contains("form-preview")) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      const mine = (ctrl && (e.key === "ArrowUp" || e.key === "ArrowDown" || "zyян".includes(k))) || (!ctrl && (e.key === "Delete" || e.key === "Insert"));
+      const mine = (ctrl && (e.key === "ArrowUp" || e.key === "ArrowDown" || "zyянsы".includes(k))) || (!ctrl && (e.key === "Delete" || e.key === "Insert"));
       if (!mine) return;
       e.preventDefault();
       parent.postMessage({ type: "irmoq-form-key", key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }, location.origin);

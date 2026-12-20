@@ -5319,3 +5319,19 @@ formaning haqiqiy körinişi emas edi (gorizontal guruh tor joyda keyingi qatorg
   Esc / Enter / ikki marta bosiş, Ctrl+↑/↓, Delete + Ctrl+Z, iframe fokusida Ctrl+Z, yozuvni bitta qadamda bekor
   qiliş, saqlaş - konsolda xato yöq.
 
+## Forma dizayneri 5-bosqiç: köp tanlaş, "Сгруппировать", "Сохранить и применить" (2026-12-20)
+
+- Köp tanlaş (`configurator.js` `ftPick`, `ftSelection`; `ft.multi`, `ft.anchor`): daraxtda va jonli körinişda
+  Ctrl+bosiş - qöşiş/olib taşlaş, Shift+bosiş - oraliq. Faqat bitta konteynerdagi qöşni elementlar; boşqa
+  konteynerdagi element Ctrl bilan bosilsa tanlov yangidan boşlanadi. Xossalar asosiy elementniki, tepasida
+  "Выбрано элементов: N" va "Сгруппировать". Jonli körinişda hammasi belgilanadi (`irmoq-form-select` `paths`).
+  Tuzilma özgarsa (köçiriş, qöşiş, bekor qiliş) köp tanlaş tozalanadi.
+- Delete - tanlanganlarning hammasini öçiradi; Ctrl+↑/↓ - blok bilan suradi (tanlov saqlanadi).
+- "Сгруппировать" (`ftGroup`): tanlanganlar yangi oddiy guruhga olinadi, guruh birinçisining örnida; sahifalarni
+  guruhlab bo'lmaydi. Gorizontal guruhdan olingan maydonlarning `stretch`i avtomatik olib taşlanadi.
+- "Сохранить и применить" (`ftSaveApply`): saqlaş + sxemani qayta yuklaş; "▶" bilan umumiy `applySchema` (baza
+  tuzilişi özgarsa buzuvçi migratsiya tasdig'i ham şu yerda). Yangi oyna oçilmaydi. Ctrl+S - saqlaş (xossa
+  maydoniga yozib turganda ham, jonli körinişdan ham).
+- i18n `cfg.ft.multi`, `group_sel`, `group_hint`, `save_apply`, `save_apply_hint`, `applied` (4 til). Brauzer:
+  oraliq, Ctrl bilan olib taşlaş, boşqa konteyner, blok suriş, guruhlaş va Ctrl+Z, köp öçiriş, Ctrl+S, saqlab
+  qöllaş - dastur /metadata'sida yangi guruh darhol paydo bo'ldi; konsolda xato yöq.

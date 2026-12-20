@@ -321,6 +321,8 @@ body {
 .ft-main.ft-below .ft-frame { height: 480px; }
 @media (max-width: 1100px) { .ft-main.ft-below { grid-template-columns: 1fr; grid-template-areas: "tree" "props" "prev"; } }
 .ft-bar .ft-preview-mode { width: auto; }
+/* Köp tanlaş: xossalar tepasidagi qator (5-bosqiç) */
+.ft-multi { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; margin-bottom: 8px; border: 1px dashed #3b5bab; border-radius: 4px; }
 /* "+ Добавить" oynasi (2026-12-20, 1C "Тип элемента") */
 .ft-add-modal { width: min(460px, 94vw); }
 .ft-add-list { margin: 10px 14px; border: 1px solid #444; border-radius: 4px; max-height: 50vh; overflow: auto; }
