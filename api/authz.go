@@ -79,7 +79,7 @@ func needFor(r *http.Request) routeNeed {
 			return routeNeed{} // taşqi tizim natijasini qöl bilan kiritiş - faqat admin (K1)
 		case endsWith("/external/prepare"), endsWith("/external/finish"), endsWith("/external/reset"):
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionPost}
-		case endsWith("/post"), endsWith("/unpost"):
+		case endsWith("/post"), endsWith("/unpost"), endsWith("/repost"):
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionPost}
 		case get:
 			return routeNeed{group: metadata.PermDocuments, object: name, action: metadata.ActionRead}

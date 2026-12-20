@@ -419,6 +419,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/unpost-log", s.withAuth(s.handleUnpostLog)) // B60: faqat admin
 	mux.HandleFunc("GET /api/v1/unpost-log", s.withAuth(s.handleUnpostLog))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/unpost", s.withAuth(s.logged("document", "unpost", s.handleDocumentUnpost)))
+	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/repost", s.withAuth(s.logged("document", "post", s.handleDocumentRepost))) // 0.56: o'tkazilgan hujjatni tahrirlab qayta o'tkazish
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/deletion-mark", s.withAuth(s.logged("document", "mark", s.handleDocumentDeletionMark)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/state", s.withAuth(s.logged("document", "state", s.handleDocumentState)))
 
@@ -548,6 +549,7 @@ var indexEndpoints = []string{
 	"PUT  /api/v1/documents/{name}/{id}",
 	"POST /api/v1/documents/{name}/{id}/post",
 	"POST /api/v1/documents/{name}/{id}/unpost",
+	"POST /api/v1/documents/{name}/{id}/repost",
 	"POST /api/v1/documents/{name}/{id}/deletion-mark",
 	"POST /api/v1/documents/{name}/{id}/state",
 	"GET  /api/v1/charts/{name}",

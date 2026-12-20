@@ -5359,3 +5359,26 @@ Forma dizayneri (`view:`, Дата/Номер formada, `stretch`, jonli körini�
 «Сгруппировать», «Сохранить и применить») va jurnal `where:` bitta relizda. Moslik namunasi `savdo-1.8.0-irmoq-0.55.0.db`.
 GishtZavod 1.2.0 jurnallari `where:`ni işlatadi - u faqat 0.55 va undan yangi platformada yuklanadi; uning `app.yaml`ida
 `min_platform: "0.48"` turibdi, "0.55" qilinişi kerak (GishtZavod papkasiga bu relizda tegilmadi).
+
+## O'tkazilgan hujjatni tahrirlash (1C "Записать" kabi) QURILDI - 0.56.0 (2026-12-20)
+
+Foydalanuvchi so'rovi: GishtZavod'da o'tkazilgan hujjatni 1C kabi tahrirlash. 0.55'da bu yo'q edi (UI o'tkazilgan
+hujjatni qulflardi, `document.Update` posted bo'lsa rad etardi), shuning uchun avval platformaga qo'shildi.
+
+- **Yangi amal** `POST /api/v1/documents/{name}/{id}/repost` (`api/doc_repost.go`): tana `header`, `sections`,
+  ixtiyoriy `version` (forma ochilgandagi; boshqa o'zgartirgan bo'lsa 409), `interactive`/`confirmed`
+  (`post_question`). Ruxsat - o'tkazish (authz) VA yozish (handler'da). PUT shartnomasi o'zgarmadi (posted -> 409).
+- **Tartib - kompensatsiya, bitta tranzaksiya EMAS**: Unpost (`WithoutBalanceCheck` - yakuniy holat Post'da
+  tekshiriladi; boshqa barcha Unpost shartlari, jumladan keyingi hujjat bloklashi, amal qiladi) -> `document.Update`
+  -> `postStoredCtx`. 2-3-qadam xato bersa eski sarlavha (sxema maydonlari + sana) va barcha tabel qismlari qayta
+  yozilib, qayta o'tkaziladi; mijoz asl xatoni oladi. Kompensatsiya ham o'tmasa (`repostRestoreError`) xabarda
+  hujjat o'tkazilmagan holda qolgani aytiladi. Naqsh - `api/exchange.go`dagi almashuv. Bitta tranzaksiya rad etildi:
+  skript qoldiq o'qishlari hujjatning o'z harakatlarini chiqarib tashlashi kerak bo'lardi
+  (`storage.BalanceQuery`da ExcludeRecorderID yo'q) - katta qayta yozish. Qabul qilingan cheklov: qadamlar orasida
+  qisqa oraliq bor, unda boshqa foydalanuvchi hujjatni o'tkazilmagan holda ko'rishi mumkin.
+- **UI**: o'tkazilgan hujjat formasi tahrirlanadi (`locked = deleted`); tugmalar "Saqlash" va asosiy "O'tkazish"
+  (ikkalasi ham repost), "O'tkazish va yopish", "O'tkazishni bekor qilish", o'chirish belgisi. Forma buyruqlari
+  hozircha faqat o'tkazilmagan hujjatda.
+- **Ma'lum cheklov (1C bilan farq)**: oldingi kirimni kamaytirish keyingi hujjat bloklasa 409 - hujjat o'zgarmaydi
+  (1C'da ham ketma-ketlik buziladi; bu yerda Unpost'ning muzlatilgan xavfsizlik sharti saqlandi).
+- Testlar: `api/doc_repost_test.go` (SQLite + PostgreSQL). AGENTS.md - 59-qoida, `docs/PATTERNS.md` - qator.

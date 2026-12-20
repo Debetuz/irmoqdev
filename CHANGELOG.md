@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.56.0 (2026-12-20)
+
+- **Ötkazilgan hujjatni tahrirlaş (1C «Записать» kabi)**: ötkazilgan hujjat formasi endi tahrirlanadi, «Saqlaş» va
+  «Ötkaziş» uni yangi mazmun bilan qayta ötkazadi. Yangi amal `POST /api/v1/documents/{name}/{id}/repost`
+  (`header`, `sections`, ixtiyoriy `version`, `interactive`/`confirmed`; ötkaziş va yoziş huquqi kerak). Tartib:
+  ötkazişdan çiqariş -> yoziş -> ötkaziş; yoziş yoki ötkaziş xato bersa hujjat eski mazmuni bilan qayta ötkaziladi va
+  foydalanuvçi asl xatoni köradi (masalan qoldiq yetmaydi). Oraliq bosqiçda qoldiq tekşirilmaydi - yakuniy holat
+  ötkazişda tekşiriladi; qolgan şartlar (taqiqlaş sanasi, keyingi hujjat bloklaşi) avvalgidek. Oddiy `PUT`
+  ötkazilgan hujjatni hamon rad etadi (409 `already_posted`).
+- Moslik namunasi `savdo-1.8.0-irmoq-0.56.0.db`.
+
 ## 0.55.0 (2026-12-20)
 
 - **Forma maydonining körinişi `view:`** (Konfiguratorda «Вид»): `form: layout:` dagi `field` elementida `input`

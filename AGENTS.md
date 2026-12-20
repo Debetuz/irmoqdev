@@ -777,6 +777,21 @@ suite without `-race` there and say so in your report.
     ones stay there. In a horizontal group each field is compact (label on
     the left, own width, wraps when the row is full); `stretch: true` (only on
     a field directly inside a horizontal group) makes it fill the row.
+59. **A posted document is edited by reposting, not by PUT (2026-12-20).**
+    `PUT /documents/{name}/{id}` still rejects a posted document (409
+    `already_posted`); `POST /documents/{name}/{id}/repost` (body: `header`,
+    `sections`, optional `version`, `interactive`, `confirmed`; needs post
+    AND write rights) unposts, writes and posts again, like 1C "Записать" on
+    a posted document. These are three transactions with compensation
+    (`api/doc_repost.go`, same pattern as the exchange in `api/exchange.go`):
+    if writing or posting fails, the old header and sections are written
+    back and posted again, and the caller gets the original error. The
+    unpost step skips the non_negative check (`WithoutBalanceCheck`) - the
+    final post checks the end state; every other unpost guard (period lock,
+    later document) applies. The UI form of a posted document is editable,
+    "Save"/"Post" call repost. Don't make PUT repost silently, and don't
+    merge the steps into posting without excluding the document's own
+    movements from script balance reads.
 
 ## Workflow discipline
 

@@ -5604,7 +5604,9 @@ async function documentForm(name, id) {
   ]);
   const posted = !!data.header.posted;
   const deleted = !!data.header.deleted;
-  const locked = posted || deleted;
+  // 0.56 (1C kabi): o'tkazilgan hujjat ham tahrirlanadi - "Saqlash"/"O'tkazish" uni qayta o'tkazadi
+  // (POST .../repost). Faqat o'chirishga belgilangan hujjat qulflangan.
+  const locked = deleted;
   const slot = h("div");
   if (state.flash) {
     setError(slot, state.flash);
@@ -5803,15 +5805,43 @@ async function documentForm(name, id) {
     else reopen(docId);
   };
 
+  // Qayta o'tkazish (0.56, 1C kabi): o'tkazilgan hujjat yangi mazmun bilan bitta amalda qayta o'tkaziladi.
+  // Muvaffaqiyatsiz bo'lsa server hujjatni avvalgi mazmuni bilan o'tkazilgan holda qoldiradi.
+  const repostFlow = async (closeAfter) => {
+    if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
+    const url = `/api/v1/documents/${enc(name)}/${enc(id)}/repost`;
+    const body = { ...capture(), interactive: true };
+    if (data.header.version != null) body.version = data.header.version;
+    try {
+      await api("POST", url, body);
+    } catch (err) {
+      if (err.code !== "confirm_required" || !err.body || !err.body.question) throw err;
+      if (!window.confirm(err.body.question)) { toast(t("doc.post_cancelled")); return; }
+      await api("POST", url, { ...body, confirmed: true });
+    }
+    toast(t("doc.reposted_toast"));
+    dirtyGuard = null;
+    if (closeAfter) go(`document/${name}`, true);
+    else reopen(id);
+  };
+
   let actions;
   if (deleted) {
     actions = [h("span", { class: "spacer" }), cmdTag("mark", markBtn)];
   } else if (posted) {
-    actions = [cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
-      await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
-      toast(t("doc.unposted_toast"));
-      render();
-    })), h("span", { class: "spacer" }), cmdTag("mark", markBtn)];
+    actions = [
+      cmdTag("save", hotkey("save", button(t("common.save"), "", () => repostFlow(false)))),
+      h("span", { class: "spacer" }),
+      cmdTag("post", hotkey("post", button(t("doc.post_action"), "primary", () => repostFlow(false)))),
+      cmdTag("post_close", button(t("doc.post_and_close"), "", () => repostFlow(true))),
+      cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
+        await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
+        toast(t("doc.unposted_toast"));
+        dirtyGuard = null;
+        render();
+      })),
+      cmdTag("mark", markBtn),
+    ];
   } else {
     actions = [
       cmdTag("save", hotkey("save", button(t("common.save"), "", async () => {
