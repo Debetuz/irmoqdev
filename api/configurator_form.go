@@ -59,6 +59,7 @@ type formItemPayload struct {
 	Hint          string            `json:"hint"`
 	TitlePosition string            `json:"title_position"`
 	View          string            `json:"view"` // input (standart, yozilmaydi) | label | radio
+	Stretch       bool              `json:"stretch"`
 	Columns       []string          `json:"columns"`
 	Text          string            `json:"text"`
 	Style         string            `json:"style"`
@@ -101,7 +102,7 @@ func (it formItemPayload) MarshalYAML() (any, error) {
 	for _, kv := range []struct {
 		k string
 		v bool
-	}{{"collapsible", it.Collapsible}, {"collapsed", it.Collapsed}, {"hide_title", it.HideTitle}, {"readonly", it.ReadOnly}, {"hidden", it.Hidden}} {
+	}{{"collapsible", it.Collapsible}, {"collapsed", it.Collapsed}, {"hide_title", it.HideTitle}, {"readonly", it.ReadOnly}, {"hidden", it.Hidden}, {"stretch", it.Stretch}} {
 		if kv.v {
 			push(kv.k, true)
 		}

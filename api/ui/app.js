@@ -1747,6 +1747,14 @@ function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
     if (it.title_position === "top") return ["", h("div", { class: "field-top", "data-fpath": path }, h("label", null, label), el, hint)];
     return [it.title_position === "none" ? "" : label, box];
   };
+  // hField (2026-12-20, forma dizayni 2-bosqiç) - gorizontal guruhdagi maydon 1C'dagidek ixçam: yorliq çapda, maydon
+  // öz kengligida (width bo'lsa - şu), `stretch` - qatorning qolgan joyini egallaydi; joy yetmasa keyingi qatorga ötadi.
+  // Yorliq çapda faqat şu yerda: vertikal guruhlarning körinişi özgarmaydi.
+  const hField = ([label, box], it) => {
+    const w = h("div", { class: "form-hfield" + (it.stretch ? " stretch" : "") }, label ? h("label", null, label) : null, box);
+    if (it.width > 0 && !it.stretch) box.style.width = `${it.width + 2}ch`;
+    return w;
+  };
   // vertikal blok: ketma-ket maydonlar bitta grid'ga, qolganlari alohida blok.
   const vertical = (items, path, cols) => {
     const out = [];
@@ -1802,7 +1810,7 @@ function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
         if (it.direction === "horizontal") {
           body = h("div", { class: "form-hgroup" }, ...(it.items || []).map((c, i) => {
             const p = `${path}/${i}`;
-            if (c.kind === "field") { const r = fieldParts(c, p); return r ? h("div", { class: "form-hcol" }, formGrid([r], 1)) : null; }
+            if (c.kind === "field") { const r = fieldParts(c, p); return r ? hField(r, c) : null; }
             const n = node(c, p, false);
             return n ? h("div", { class: "form-hcol" }, n) : null;
           }).filter(Boolean));

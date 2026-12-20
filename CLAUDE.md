@@ -5268,3 +5268,21 @@ guruh qöşilib "Дата" va "Номер" yonma-yon qöyiladi.
   yonma-yon, saqlaş, qayta oçiş, ötkaziş.
 Hali yöq: maʼlumotnoma tizim maydonlari (parent, owner, code), eski `form: groups` modelida tizim maydonlari.
 
+## Forma dizayni 2-bosqiç: ixçam gorizontal guruh va `stretch` (2026-12-20)
+
+Muammo (brauzerda topilgan): gorizontal guruhdagi har maydon `.form-hcol { flex: 1 1 0; min-width: 240px }` teng ustun
+edi - ~500px dan tor joyda ustma-ust tuşardi, keng joyda esa maydonlar keraksiz çözilardi; 1C'da "Дата: [...] Номер:
+[...]" ixçam.
+- Qaror (Ibrohim): yorliq çapda FAQAT gorizontal guruhda; vertikal guruhlarning körinişi özgarmaydi.
+- UI (`formTreeEl`, `hField`): gorizontal guruhning bevosita maydoni - `.form-hfield` (flex: yorliq + maydon öz
+  kengligida, kamida 16ch; `width` bölsa - şu); joy yetmasa keyingi qatorga ötadi. Ichki guruhlar avvalgidek
+  `.form-hcol` teng ustunlarda. `title_position: top|none` gorizontal guruhda ham işlaydi.
+- `stretch: true` (`FormItem.Stretch`, 1C "Растягивать по горизонтали"): faqat gorizontal guruhning bevosita maydonida
+  (Parse'da: içki ota-element "hgroup"), aks holda yuklaş xatosi. Konfigurator xossasi "Растягивать по горизонтали"
+  faqat şunday maydonda körinadi; maydon guruhdan köçirilsa xossa avtomatik olib taşlanadi (`ftDropStretch`).
+  `/metadata` va Konfigurator GET `stretch` beradi, YAML'ga `stretch: true` yoziladi.
+- Repodagi konfiguratsiyalarda (configs, demo) va GishtZavod'da gorizontal guruh işlatilmagan - körinişi özgarmaydi.
+- Testlar: `metadata/formstretch_test.go`, `api/configurator_formstretch_test.go`. Brauzer: 1400 va 900 px, Konfigurator
+  tor jonli körinişi (yorliqlar çapda), stretch belgisi va köçirilganda olib taşlaniş.
+Kuzatuv (özgartirilmadi): ildiz darajasidagi (guruhsiz) maydon karta tashqarisida çiziladi - avvaldan şunday.
+

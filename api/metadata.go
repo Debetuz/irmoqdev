@@ -197,6 +197,7 @@ func formItemsJSON(items []metadata.FormItem) []map[string]any {
 		case "field":
 			m["width"], m["multiline"], m["readonly"], m["hidden"], m["hint"], m["title_position"] = it.Width, it.Multiline, it.ReadOnly, it.Hidden, it.Hint, it.TitlePosition
 			m["view"] = it.View // input | label | radio (2026-12-20)
+			m["stretch"] = it.Stretch
 		case "section":
 			m["columns"] = nonNil(it.SectionColumns)
 		case "label":

@@ -33,6 +33,7 @@ type FormItem struct {
 	Hint          string
 	TitlePosition string // left (standart) | top | none
 	View          string // input (standart) | label | radio - FieldViews
+	Stretch       bool   // gorizontal guruhda qatorning qolgan joyini egallaydi (1C "Растягивать по горизонтали")
 
 	// section
 	SectionColumns []string
@@ -65,6 +66,7 @@ type rawFormItem struct {
 	Hint          string            `yaml:"hint"`
 	TitlePosition string            `yaml:"title_position"`
 	View          string            `yaml:"view"`
+	Stretch       bool              `yaml:"stretch"`
 	Style         string            `yaml:"style"`
 	Items         []rawFormItem     `yaml:"items"`
 }
@@ -182,8 +184,8 @@ func (c *layoutCtx) item(p string, r rawFormItem, parent string, depth int) (For
 	if kind != "group" && (r.Direction != "" || r.Cols != 0 || r.Collapsible || r.Collapsed || r.HideTitle) {
 		c.el.addf(p, "%s: direction, cols, collapsible, collapsed, hide_title faqat group'da", c.who)
 	}
-	if kind != "field" && (r.Width != 0 || r.Multiline != 0 || r.ReadOnly || r.Hidden || r.Hint != "" || r.TitlePosition != "" || r.View != "") {
-		c.el.addf(p, "%s: width, multiline, readonly, hidden, hint, title_position, view faqat field'da", c.who)
+	if kind != "field" && (r.Width != 0 || r.Multiline != 0 || r.ReadOnly || r.Hidden || r.Hint != "" || r.TitlePosition != "" || r.View != "" || r.Stretch) {
+		c.el.addf(p, "%s: width, multiline, readonly, hidden, hint, title_position, view, stretch faqat field'da", c.who)
 	}
 	if kind != "section" && len(r.Columns) > 0 {
 		c.el.addf(p+".columns", "%s: columns (ustunlar tartibi) faqat section'da", c.who)
@@ -229,6 +231,10 @@ func (c *layoutCtx) item(p string, r rawFormItem, parent string, depth int) (For
 		}
 		c.fields[name] = true
 		it.Width, it.Multiline, it.ReadOnly, it.Hidden, it.Hint, it.TitlePosition = r.Width, r.Multiline, r.ReadOnly, r.Hidden, r.Hint, r.TitlePosition
+		it.Stretch = r.Stretch
+		if it.Stretch && parent != "hgroup" {
+			c.el.addf(p+".stretch", "%s: %q stretch faqat gorizontal guruh içidagi maydonda", c.who, name)
+		}
 		if it.Width < 0 || it.Width > 200 {
 			c.el.addf(p+".width", "%s: width %d - 0..200 belgi", c.who, r.Width)
 		}
@@ -291,7 +297,11 @@ func (c *layoutCtx) item(p string, r rawFormItem, parent string, depth int) (For
 		}
 	}
 	if own[kind] {
-		it.Items = c.items(p+".items", r.Items, kind, depth+1)
+		inner := kind
+		if kind == "group" && it.Direction == "horizontal" {
+			inner = "hgroup" // stretch tekşiruvi uçun
+		}
+		it.Items = c.items(p+".items", r.Items, inner, depth+1)
 	}
 	return it, true
 }

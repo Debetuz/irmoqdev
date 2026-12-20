@@ -1249,6 +1249,13 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 /* Forma muharriri 2 (0.31): elementlar daraxti va Konfigurator jonli körinişi (body.form-preview) */
 .form-hgroup { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
 .form-hcol { flex: 1 1 0; min-width: 240px; }
+/* Gorizontal guruhdagi maydon (2026-12-20): yorliq çapda, maydon öz kengligida; stretch - qolgan joyni egallaydi. */
+.form-hfield { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.form-hfield > label { color: var(--muted); white-space: nowrap; }
+.form-hfield > .fp-field { min-width: 16ch; max-width: 100%; }
+.form-hfield.stretch { flex: 1 1 260px; }
+.form-hfield.stretch > .fp-field { flex: 1 1 auto; }
+.form-hgroup:has(> .form-hfield) { align-items: center; gap: 10px 24px; }
 .form-vgroup > * + * { margin-top: 10px; }
 .form-group.fp-group { margin: 6px 0; }
 details.fp-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }

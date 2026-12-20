@@ -3470,7 +3470,17 @@ function closeFormDesigner() {
   restoreFormOpenButtons();
 }
 
+// ftDropStretch - stretch faqat gorizontal guruh içidagi maydonda (metadata şunday tekşiradi): maydon boşqa joyga
+// köçirilsa xossa olib taşlanadi, aks holda saqlaş 400 berardi.
+function ftDropStretch(items, inH) {
+  for (const it of items || []) {
+    if (it.kind === "field" && it.stretch && !inH) delete it.stretch;
+    ftDropStretch(it.items, it.kind === "group" && it.direction === "horizontal");
+  }
+}
+
 function ftChanged(rebuild = true) {
+  ftDropStretch(ft.layout, false);
   ft.dirty = true;
   if (rebuild) ftRender(false);
   else ftSendPreview();
@@ -3709,6 +3719,9 @@ function ftProps() {
     if (it.view === "label") { delete it.readonly; delete it.multiline; }
     if (it.view === "radio") delete it.multiline;
     row(t("cfg.ft.width"), num("width", 1, 200));
+    // "Растягивать по горизонтали" (2026-12-20) - faqat gorizontal guruh içida.
+    const parent = ftParent(ft.sel).parentPath !== "" ? ftGet(ftParent(ft.sel).parentPath) : null;
+    if (parent && parent.kind === "group" && parent.direction === "horizontal") row(t("cfg.ft.stretch"), chk("stretch"));
     if (f && f.type === "string" && (!it.view || it.view === "input")) row(t("cfg.ft.multiline"), num("multiline", 2, 30));
     row(t("cfg.ft.title_position"), sel("title_position", [["left", t("cfg.ft.tp_left")], ["top", t("cfg.ft.tp_top")], ["none", t("cfg.ft.tp_none")]]));
     row(t("cfg.ft.hint"), text("hint"));

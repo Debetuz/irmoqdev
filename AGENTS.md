@@ -774,7 +774,9 @@ suite without `-race` there and say so in your report.
     A document form may also place the system fields `{field: date}` and,
     with `numbering:`, `{field: number}` like any header field (e.g. side by
     side in a horizontal group); placed ones leave the top date bar, unplaced
-    ones stay there.
+    ones stay there. In a horizontal group each field is compact (label on
+    the left, own width, wraps when the row is full); `stretch: true` (only on
+    a field directly inside a horizontal group) makes it fill the row.
 
 ## Workflow discipline
 
