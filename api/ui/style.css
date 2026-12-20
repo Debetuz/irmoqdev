@@ -1260,6 +1260,7 @@ details.fp-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 8
 .field-view-label { display: inline-block; min-height: 1.6em; padding: 4px 0; overflow-wrap: anywhere; }
 .field-radio { display: inline-flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 4px 0; }
 .field-radio label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.doc-date-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .field-radio label:has(input:disabled) { cursor: default; color: var(--muted); }
 .form-label-note { color: var(--muted); font-size: 13px; }
 .form-label-text { margin: 4px 0; }

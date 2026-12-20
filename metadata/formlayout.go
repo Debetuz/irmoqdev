@@ -98,17 +98,34 @@ type layoutCtx struct {
 	el       errorList
 	who      string
 	header   map[string]FieldDef
+	sys      map[string]FieldDef // tizim maydonlari (hujjat: date, number) - FormSystemFields
 	sections map[string][]FieldDef
 	names    map[string]bool
 	fields   map[string]bool
 	secs     map[string]bool
 }
 
-func parseFormLayout(el errorList, objKind, objName string, raw []rawFormItem, headerFields []FieldDef, tabular map[string][]FieldDef) []FormItem {
-	c := &layoutCtx{el: el, who: objKind + "." + objName, header: map[string]FieldDef{}, sections: tabular,
+// FormSystemFields - formada oddiy maydon kabi joylanadigan tizim maydonlari (2026-12-20, 1C'dagi "Дата" va
+// "Номер" form elementlari): hujjatda `date` (doim bor) va `number` (faqat `numbering:` bölsa). Ular sarlavha
+// maydoni emas - jadvalning tizim ustuni; layout'da bölmasa UI ularni avvalgidek tepada çizadi.
+func FormSystemFields(numbered bool) []FieldDef {
+	out := []FieldDef{{Name: DocumentDateColumn, Type: TypeTimestamp}}
+	if numbered {
+		out = append(out, FieldDef{Name: "number", Type: TypeString})
+	}
+	return out
+}
+
+func parseFormLayout(el errorList, objKind, objName string, raw []rawFormItem, headerFields []FieldDef, tabular map[string][]FieldDef, sys []FieldDef) []FormItem {
+	c := &layoutCtx{el: el, who: objKind + "." + objName, header: map[string]FieldDef{}, sys: map[string]FieldDef{}, sections: tabular,
 		names: map[string]bool{}, fields: map[string]bool{}, secs: map[string]bool{}}
 	for _, f := range headerFields {
 		c.header[f.Name] = f
+	}
+	for _, f := range sys {
+		if _, clash := c.header[f.Name]; !clash {
+			c.sys[f.Name] = f
+		}
 	}
 	return c.items("form.layout", raw, "", 1)
 }
@@ -198,6 +215,11 @@ func (c *layoutCtx) item(p string, r rawFormItem, parent string, depth int) (For
 		}
 	case "field":
 		f, ok := c.header[name]
+		sysField := false
+		if !ok {
+			f, ok = c.sys[name]
+			sysField = ok
+		}
 		switch {
 		case !ok:
 			c.el.addf(p, "%s: %q - bunday sarlavha maydoni yo'q", c.who, name)
@@ -232,7 +254,12 @@ func (c *layoutCtx) item(p string, r rawFormItem, parent string, depth int) (For
 		if it.View != FieldViewInput && it.Multiline != 0 {
 			c.el.addf(p+".multiline", "%s: %q multiline faqat view input'da", c.who, name)
 		}
-		if (it.Hidden || it.ReadOnly || it.View == FieldViewLabel) && !f.Optional && f.Formula == nil && f.DefaultConstant == "" && f.Type != TypeBool {
+		if sysField && it.Multiline != 0 {
+			c.el.addf(p+".multiline", "%s: %q tizim maydoni - multiline bo'lmaydi", c.who, name)
+		}
+		// Tizim maydoni qiymatsiz qolmaydi (sana berilmasa - joriy vaqt, raqamni dastur beradi), şuning uçun yaşiriş va
+		// faqat öqiş saqlaşni buzmaydi.
+		if !sysField && (it.Hidden || it.ReadOnly || it.View == FieldViewLabel) && !f.Optional && f.Formula == nil && f.DefaultConstant == "" && f.Type != TypeBool {
 			c.el.addf(p, "%s: %q majburiy maydon - formada yaşirib, faqat öqiş yoki matn (view label) qilib bo'lmaydi (saqlaş buziladi)", c.who, name)
 		}
 	case "section":

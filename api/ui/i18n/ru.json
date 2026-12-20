@@ -314,6 +314,7 @@
   "doc.col_created": "Создан",
   "doc.col_date": "Дата",
   "doc.col_number": "Номер",
+  "doc.number_auto": "Присваивается автоматически",
   "doc.col_stage": "Этап",
   "doc.section": "Табличная часть",
   "doc.col_status": "Состояние",

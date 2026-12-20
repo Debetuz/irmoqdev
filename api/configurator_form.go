@@ -358,6 +358,8 @@ func (s *Server) handleConfiguratorFormGet(w http.ResponseWriter, r *http.Reques
 		for i, sec := range d.TabularOrder {
 			sections[i] = map[string]any{"name": sec, "synonyms": synJSON(d.SectionSynonyms[sec]), "fields": fieldsJSON(d.TabularSections[sec])}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"fields": fieldsJSON(d.HeaderFields), "sections": sections, "form": formJSON(d.Form)})
+		// system_fields (2026-12-20): Дата va Номер formada joylanadigan tizim maydonlari (metadata.FormSystemFields).
+		writeJSON(w, http.StatusOK, map[string]any{"fields": fieldsJSON(d.HeaderFields), "system_fields": fieldsJSON(metadata.FormSystemFields(d.Numbering != nil)),
+			"sections": sections, "form": formJSON(d.Form)})
 	}
 }

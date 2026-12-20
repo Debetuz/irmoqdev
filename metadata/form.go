@@ -58,7 +58,7 @@ const maxFormGroupColumns = 4
 // Header/tabular номлари АЛЛАҚАЧОН парс қилинган (FieldDef рўйхати) бўлиши
 // шарт — cross-kind Link боскичи керак эмас, фақат ШУ объект ичидаги ном
 // текшируви (parseNumbering'га ўхшаш наqш).
-func parseForm(el errorList, objKind, objName string, rf *rawForm, headerFields []FieldDef, tabularSections map[string][]FieldDef) *FormDef {
+func parseForm(el errorList, objKind, objName string, rf *rawForm, headerFields []FieldDef, tabularSections map[string][]FieldDef, sys []FieldDef) *FormDef {
 	if rf == nil {
 		return nil
 	}
@@ -75,7 +75,7 @@ func parseForm(el errorList, objKind, objName string, rf *rawForm, headerFields 
 		if len(rf.Groups) > 0 || len(rf.Sections) > 0 {
 			el.addf("form.layout", "%s.%s: form.layout bilan form.groups/sections birga yozilmaydi (layout ularning o'rnini bosadi)", objKind, objName)
 		}
-		f.Layout = parseFormLayout(el, objKind, objName, rf.Layout, headerFields, tabularSections)
+		f.Layout = parseFormLayout(el, objKind, objName, rf.Layout, headerFields, tabularSections, sys)
 	}
 
 	placed := make(map[string]bool)

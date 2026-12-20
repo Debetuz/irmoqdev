@@ -5249,3 +5249,22 @@ Qurildi (faqat taqdimot - storage, API tekşiruvlari va saqlaş formatiga tegmay
 Hali yöq: tabel qismi ustunlarida view (ustunlar faqat tartib), eski `form: groups` modelida view, boşqa 1C körinişlari
 (Поле флажка - bool hozir checkbox, Поле картинки, Поле HTML, Поле календаря ...), radio'da gorizontal/vertikal tanlov.
 
+## Forma dizayni 1-bosqiç: Дата va Номер formada (2026-12-20)
+
+Reja: `~/.claude/plans/irmoqdev/form3/plan.md` (1C Konfiguratoridagi kabi forma dizayni, 5 bosqiç). 1-bosqiç - 1C misoli:
+guruh qöşilib "Дата" va "Номер" yonma-yon qöyiladi.
+- `metadata.FormSystemFields(numbered)`: hujjat formasi daraxtida `{field: date}` (doim) va `{field: number}` (faqat
+  `numbering:` bölsa) oddiy maydon kabi joylanadi (`parseForm`/`parseFormLayout` yangi `sys` parametri; maʼlumotnoma -
+  nil). Ular sarlavha maydoni emas, jadvalning tizim ustuni; sarlavhada şu nomli maydon bölsa (raqamlaşsiz hujjatda
+  `number`) - sarlavha maydoni ustun. Tizim maydonini yaşiriş, readonly va `view: label` ruxsat (qiymati doim bor: sana -
+  joriy vaqt, raqamni dastur beradi); radio va multiline - yuklaş xatosi.
+- UI (`documentForm`): layout'da joylangan tizim maydoni şu joyda çiziladi (sana yonida operativ ötkaziş belgisi), tepadagi
+  `doc-date-bar` dan olib taşlanadi; ikkalasi joylansa qator umuman çizilmaydi. Joylanmaganlari - avvalgidek tepada (eski
+  formalar özgarmaydi). Yangi hujjatda raqam bo'ş, "Присваивается автоматически" (`doc.number_auto`, 4 til).
+  `formTreeEl` yangi `sysFields` parametri - joylanmagan tizim maydoni "Boşqa" guruhiga tuşmaydi.
+- Konfigurator: `GET .../documents/{n}/form` -> `system_fields`; dizaynerda ular "Не размещены"da (nomi `doc.col_date`,
+  `doc.col_number`), "Вид"da label ruxsat.
+- Testlar: `metadata/formsys_test.go`, `api/configurator_formsys_test.go`. Brauzer: Accrual'da guruh + Дата + Номер
+  yonma-yon, saqlaş, qayta oçiş, ötkaziş.
+Hali yöq: maʼlumotnoma tizim maydonlari (parent, owner, code), eski `form: groups` modelida tizim maydonlari.
+

@@ -314,6 +314,7 @@
   "doc.col_created": "Created",
   "doc.col_date": "Date",
   "doc.col_number": "Number",
+  "doc.number_auto": "Assigned automatically",
   "doc.col_stage": "Stage",
   "doc.section": "Table",
   "doc.col_status": "Status",

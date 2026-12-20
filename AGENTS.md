@@ -771,6 +771,10 @@ suite without `-race` there and say so in your report.
     `default_constant` or `bool` field (otherwise a new record cannot be
     saved) - and is not combined with `readonly: true` (label is already
     read-only) or `multiline`. A mismatched view fails schema loading.
+    A document form may also place the system fields `{field: date}` and,
+    with `numbering:`, `{field: number}` like any header field (e.g. side by
+    side in a horizontal group); placed ones leave the top date bar, unplaced
+    ones stay there.
 
 ## Workflow discipline
 

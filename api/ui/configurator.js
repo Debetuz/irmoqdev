@@ -3451,7 +3451,9 @@ async function openFormDesigner(kind, name) {
     alert(err.message);
     return;
   }
-  ft = { kind, name, fields: obj.fields || [], sections: obj.sections || [], layout: ftFromOld(obj), html: (obj.form && obj.form.html) || [],
+  // Tizim maydonlari (2026-12-20): Дата va Номер - "Не размещены"da, oddiy maydon kabi joylanadi.
+  const sysFields = (obj.system_fields || []).map((f) => ({ ...f, system: true, title: t("doc.col_" + f.name) }));
+  ft = { kind, name, fields: [...(obj.fields || []), ...sysFields], sections: obj.sections || [], layout: ftFromOld(obj), html: (obj.form && obj.form.html) || [],
     sel: null, dirty: false, frame: null, hadLayout: !!(obj.form && (obj.form.layout || []).length) };
   $editorHost.hidden = true;
   document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
@@ -3696,7 +3698,7 @@ function ftProps() {
     if (it.collapsible) row(t("cfg.ft.collapsed"), chk("collapsed"));
   }
   if (it.kind === "field") {
-    const canHide = f && (f.optional || f.formula || f.default_constant || f.type === "bool");
+    const canHide = f && (f.system || f.optional || f.formula || f.default_constant || f.type === "bool");
     // "Вид" (2026-12-20, 1C): faqat maydon turiga mos körinişlar - label faqat bo'ş qolsa saqlaş buzilmaydigan
     // maydonda (readonly bilan bir xil şart), radio - enum va bool.
     const views = [["input", t("cfg.ft.view_input")]];

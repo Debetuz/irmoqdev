@@ -1300,7 +1300,7 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 		c.Attributes = append([]FieldDef{{Name: OwnerField, ID: "owner", Type: TypeRef, RefTarget: "Catalog." + owner,
 			Synonyms: LocalizedString{"en": "Owner", "ru": "Владелец", "uz-Cyrl": "Эгаси", "uz-Latn": "Egasi"}}}, c.Attributes...)
 	}
-	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil)
+	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil, nil)
 	c.ListForm = parseListForm(el, "Catalog."+rc.Name, rc.ListForm, c.Attributes)
 	c.Related = parseRelated(el, "Catalog."+rc.Name, rc.Related, func(n string) bool { _, ok := fieldIn(c.Attributes, n); return ok })
 	c.CommandPanel = parseCommandPanel(el, "Catalog."+rc.Name, rc.CommandPanel, nil, nil, c.Related)
@@ -1640,7 +1640,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.Pos = parsePos(el, rd.Name, rd.Pos, d.HeaderFields, d.TabularSections)
 
 	// ---- form (forma joylashuvi, 2026-09-18) ----
-	d.Form = parseForm(el, "Document", rd.Name, rd.Form, d.HeaderFields, d.TabularSections)
+	d.Form = parseForm(el, "Document", rd.Name, rd.Form, d.HeaderFields, d.TabularSections, FormSystemFields(d.Numbering != nil))
 	d.ListForm = parseListForm(el, "Document."+rd.Name, rd.ListForm, d.HeaderFields)
 
 	// ---- print_forms (bosma shakllar, 2026-09-18) ----

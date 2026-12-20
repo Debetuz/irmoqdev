@@ -1716,8 +1716,10 @@ function layoutSectionsForm(form) {
 }
 
 // formTreeEl — daraxtni çizadi. inputOf(f) -> {el}; sectionEls - Map tabel qismi nomi -> DOM; card - yuqori guruhlar kartada.
-function formTreeEl(form, fields, inputOf, sectionEls, card) {
-  const byName = new Map(fields.map((f) => [f.name, f]));
+// sysFields (2026-12-20) - layout'da joylanishi mumkin bo'lgan tizim maydonlari (hujjat: date, number); joylanmagani
+// "Boşqa" guruhiga tuşmaydi - uni çaqiruvçi özi çizadi (hujjat sanasi qatori).
+function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
+  const byName = new Map([...sysFields, ...fields].map((f) => [f.name, f]));
   const usedF = new Set(), usedS = new Set();
   const titleOf = (it, fallback) => (it.synonyms || it.title ? lbl({ name: fallback || it.name, title: it.title, synonyms: it.synonyms }) : fallback);
   const fieldParts = (it, path) => {
@@ -3878,6 +3880,15 @@ function rawValueOf(f, inp) {
   return el.value === undefined ? "" : el.value;
 }
 
+// layoutFieldNames - forma daraxtida joylangan maydon nomlari (barça darajalarda).
+function layoutFieldNames(items, out = new Set()) {
+  for (const it of items || []) {
+    if (it.kind === "field") out.add(it.name);
+    layoutFieldNames(it.items, out);
+  }
+  return out;
+}
+
 // fieldViewLabel (2026-12-20, `view: label` - 1C "Поле надписи"): maydon kiritiş elementi emas, oddiy matn bölib
 // çiziladi va doim faqat öqiş uçun. Asl element yaşirin qoladi (saqlaşda qiymat undan olinadi); matn qiymat
 // özgarganda (on_change, formula, asosida töldiriş) yangilanadi. Havola - nomi, sana va son - formatlangan, enum - sinonimi.
@@ -5819,14 +5830,26 @@ async function documentForm(name, id) {
   const notice = deleted
     ? h("div", { class: "alert info" }, t("doc.marked_notice"))
     : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null;
-  const dateBar = h("div", { class: "card doc-date-bar" },
-    data.header.number ? h("label", { class: "period" }, t("doc.col_number"), h("input", { value: data.header.number, disabled: true, size: 16 })) : null,
-    h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
-    locked ? null : mode);
   const hasLayout = doc.form && (doc.form.layout || []).length; // 0.31: elementlar daraxti
+  // Дата va Номер formada (2026-12-20): layout'da joylangan bölsa - şu joyda (guruhda, yonma-yon), aks holda avvalgidek
+  // tepadagi qatorda. Raqam doim faqat öqiş; yangi hujjatda bo'ş (dastur beradi).
+  const placedSys = hasLayout ? layoutFieldNames(doc.form.layout) : new Set();
+  const numberEl = h("input", { value: data.header.number || "", disabled: true, size: 16, placeholder: t("doc.number_auto") });
+  const sysFields = [{ name: "date", type: "timestamp", title: t("doc.col_date") }];
+  if (doc.numbered) sysFields.push({ name: "number", type: "string", title: t("doc.col_number") });
+  const sysInputs = new Map([
+    ["date", { el: h("span", { class: "doc-date-field" }, dateInput.el, locked ? null : mode), input: dateInput.el, get: dateInput.get, blank: dateInput.blank }],
+    ["number", { el: numberEl, get: () => numberEl.value, blank: () => !numberEl.value }],
+  ]);
+  const dateBarItems = [
+    data.header.number && !placedSys.has("number") ? h("label", { class: "period" }, t("doc.col_number"), numberEl) : null,
+    placedSys.has("date") ? null : h("label", { class: "period" }, t("doc.col_date"), dateInput.el),
+    locked || placedSys.has("date") ? null : mode,
+  ].filter(Boolean);
+  const dateBar = dateBarItems.length ? h("div", { class: "card doc-date-bar" }, ...dateBarItems) : null;
   const body = [
-    hasLayout ? formTreeEl(doc.form, doc.header.filter((f) => !hiddenHead.has(f.name)), (f) => inputByName.get(f.name),
-      new Map(doc.sections.map((sec, i) => [sec.name, editors[i].el])), true)
+    hasLayout ? formTreeEl(doc.form, doc.header.filter((f) => !hiddenHead.has(f.name)), (f) => sysInputs.get(f.name) && placedSys.has(f.name) ? sysInputs.get(f.name) : inputByName.get(f.name),
+      new Map(doc.sections.map((sec, i) => [sec.name, editors[i].el])), true, sysFields)
       : [formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)), editors.map((e) => e.el)],
     formHTMLBlocks("documents", name, id, doc.form),
   ];
