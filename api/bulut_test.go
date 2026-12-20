@@ -266,6 +266,10 @@ func TestSQLite_BulutV2_Features(t *testing.T) {
 }
 
 func TestSQLite_BulutV3_Features(t *testing.T) {
+	// configs/bulut_v3 repozitoriyda yöq (mahalliy nusxa) - papka bölmasa o'tkaziladi.
+	if _, err := os.Stat(filepath.Join("..", "configs", "bulut_v3")); err != nil {
+		t.Skip("configs/bulut_v3 yöq")
+	}
 	reg, err := metadata.LoadDir(filepath.Join("..", "configs", "bulut_v3"))
 	if err != nil {
 		t.Fatalf("bulut_v3 sxema: %v", err)
@@ -358,6 +362,10 @@ func TestSQLite_BulutV3_Features(t *testing.T) {
 }
 
 func TestSQLite_BulutV4_Features(t *testing.T) {
+	// configs/bulut_v4 repozitoriyda yöq (mahalliy nusxa) - papka bölmasa o'tkaziladi.
+	if _, err := os.Stat(filepath.Join("..", "configs", "bulut_v4")); err != nil {
+		t.Skip("configs/bulut_v4 yöq")
+	}
 	reg, err := metadata.LoadDir(filepath.Join("..", "configs", "bulut_v4"))
 	if err != nil {
 		t.Fatalf("bulut_v4 sxema: %v", err)
@@ -408,6 +416,10 @@ func TestSQLite_BulutV4_Features(t *testing.T) {
 }
 
 func TestSQLite_BulutV5_OneCAndFeatures(t *testing.T) {
+	// configs/bulut_v5 repozitoriyda yöq (mahalliy nusxa) - papka bölmasa o'tkaziladi.
+	if _, err := os.Stat(filepath.Join("..", "configs", "bulut_v5")); err != nil {
+		t.Skip("configs/bulut_v5 yöq")
+	}
 	reg, err := metadata.LoadDir(filepath.Join("..", "configs", "bulut_v5"))
 	if err != nil {
 		t.Fatalf("bulut_v5 sxema: %v", err)
@@ -452,6 +464,10 @@ func TestSQLite_BulutV5_OneCAndFeatures(t *testing.T) {
 }
 
 func TestSQLite_BulutV6_BulkOneCSync(t *testing.T) {
+	// configs/bulut_v6 repozitoriyda yöq (mahalliy nusxa) - papka bölmasa o'tkaziladi.
+	if _, err := os.Stat(filepath.Join("..", "configs", "bulut_v6")); err != nil {
+		t.Skip("configs/bulut_v6 yöq")
+	}
 	odata := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -533,6 +549,10 @@ func TestSQLite_BulutV6_BulkOneCSync(t *testing.T) {
 }
 
 func TestSQLite_BulutV7_Features(t *testing.T) {
+	// configs/bulut_v7 repozitoriyda yöq (mahalliy nusxa) - papka bölmasa o'tkaziladi.
+	if _, err := os.Stat(filepath.Join("..", "configs", "bulut_v7")); err != nil {
+		t.Skip("configs/bulut_v7 yöq")
+	}
 	reg, err := metadata.LoadDir(filepath.Join("..", "configs", "bulut_v7"))
 	if err != nil {
 		t.Fatalf("bulut_v7 sxema: %v", err)
@@ -577,6 +597,10 @@ func TestSQLite_BulutV7_Features(t *testing.T) {
 }
 
 func TestSQLite_FinUchet(t *testing.T) {
+	// configs/finuchet repozitoriyda yöq (mahalliy nusxa) - papka bölmasa o'tkaziladi.
+	if _, err := os.Stat(filepath.Join("..", "configs", "finuchet")); err != nil {
+		t.Skip("configs/finuchet yöq")
+	}
 	reg, err := metadata.LoadDir(filepath.Join("..", "configs", "finuchet"))
 	if err != nil {
 		t.Fatalf("finuchet sxema: %v", err)
