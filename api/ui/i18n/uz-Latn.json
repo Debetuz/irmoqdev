@@ -114,6 +114,8 @@
   "cfg.ft.view_label": "Yozuv maydoni",
   "cfg.ft.view_radio": "Tanlov tugmalari",
   "cfg.ft.stretch": "Eniga çöziş",
+  "cfg.ft.preview_below": "Köriniş pastda",
+  "cfg.ft.preview_side": "Köriniş yonida",
   "cfg.ft.tp_left": "çapda",
   "cfg.ft.tp_top": "tepada",
   "cfg.ft.tp_none": "yöq",

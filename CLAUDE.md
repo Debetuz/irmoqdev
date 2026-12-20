@@ -5286,3 +5286,19 @@ edi - ~500px dan tor joyda ustma-ust tuşardi, keng joyda esa maydonlar keraksiz
   tor jonli körinişi (yorliqlar çapda), stretch belgisi va köçirilganda olib taşlaniş.
 Kuzatuv (özgartirilmadi): ildiz darajasidagi (guruhsiz) maydon karta tashqarisida çiziladi - avvaldan şunday.
 
+## Forma dizayni 3-bosqiç: jonli köriniş pastda va keng (2026-12-20)
+
+Muammo: Konfigurator forma dizaynerida jonli köriniş o'rtadagi ustunda edi (1280px ekranda ~190px, 1600px da ~500px) -
+formaning haqiqiy körinişi emas edi (gorizontal guruh tor joyda keyingi qatorga ötib ketardi).
+- Rejim tanlovi (`configurator.js`: `ftPreviewMode`, `ftPreviewSwitch`, `ftApplyPreviewMode`): "Просмотр снизу" -
+  1C'dagidek daraxt va xossalar tepada yonma-yon, forma pastda töliq kenglikda (STANDART); "Просмотр сбоку" -
+  avvalgidek. Tanlov `localStorage irmoq_ft_preview`; CSS `.ft-main.ft-below` (grid-areas; 1100px dan tor ekranda bir
+  ustun). Faqat forma dizayneri - röyxat/jurnal/buyruqlar paneli muharrirlari özgarmadi.
+- Iframe balandligi formaga moslaşadi: preview sahifasi (`formPreviewView`) `main` elementini ResizeObserver bilan
+  kuzatib `irmoq-form-height` yuboradi, Konfigurator iframe'ni şu balandlikda qiladi (320..6000 px) - iframe içida
+  aylantiriş yöq, butun forma Konfigurator panelini aylantirib körinadi. Yon rejimda avvalgidek 80vh.
+- Polish: gorizontal guruhda sana va raqam ixçam (`.doc-date-field > input` 24ch, `.doc-number` 31ch) - "Дата [...]
+  Оперативное проведение  Номер [...]" bitta qatorda.
+- i18n `cfg.ft.preview_below`, `cfg.ft.preview_side` (4 til). Brauzer: ikkala rejim, tanlov qayta yuklaşdan keyin
+  saqlanadi, daraxtda tanlaş formada belgilanadi, iframe içida aylantiriş yöq.
+

@@ -114,6 +114,8 @@
   "cfg.ft.view_label": "Поле надписи",
   "cfg.ft.view_radio": "Поле переключателя",
   "cfg.ft.stretch": "Растягивать по горизонтали",
+  "cfg.ft.preview_below": "Просмотр снизу",
+  "cfg.ft.preview_side": "Просмотр сбоку",
   "cfg.ft.tp_left": "слева",
   "cfg.ft.tp_top": "сверху",
   "cfg.ft.tp_none": "нет",

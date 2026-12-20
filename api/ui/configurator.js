@@ -3500,6 +3500,11 @@ function ftSendPreview() {
 window.addEventListener("message", (e) => {
   if (!ft || e.origin !== location.origin || !e.data) return;
   if (e.data.type === "irmoq-form-ready") ftSendPreview();
+  // Pastki rejimda iframe balandligi forma balandligiga moslaşadi (ichki aylantiriş yöq).
+  if (e.data.type === "irmoq-form-height" && ft && ft.frame && e.source === ft.frame.contentWindow) {
+    ft.frameH = Math.min(6000, Math.max(320, Math.ceil(e.data.h) + 8));
+    ftApplyPreviewMode();
+  }
   if (e.data.type === "irmoq-form-pick" && ftGet(e.data.path)) { ft.sel = e.data.path; ftRender(false); }
 });
 
@@ -3741,7 +3746,27 @@ function ftProps() {
   return el("div", { class: "ft-props" }, ...rows);
 }
 
-let ftTreeHost = null, ftPropsHost = null, ftBarHost = null;
+let ftTreeHost = null, ftPropsHost = null, ftBarHost = null, ftMainEl = null;
+
+// Jonli körinişning joyi (2026-12-20, forma dizayni 3-bosqiç): "below" - 1C'dagidek forma pastda, töliq kenglikda
+// (standart), daraxt va xossalar tepada yonma-yon; "side" - avvalgidek o'rtada. Tanlov brauzerda saqlanadi.
+const FT_PREVIEW_KEY = "irmoq_ft_preview";
+function ftPreviewMode() {
+  return localStorage.getItem(FT_PREVIEW_KEY) === "side" ? "side" : "below";
+}
+function ftPreviewSwitch() {
+  const s = el("select", { class: "ft-preview-mode", title: t("cfg.ft.preview") },
+    el("option", { value: "below", selected: ftPreviewMode() === "below" }, t("cfg.ft.preview_below")),
+    el("option", { value: "side", selected: ftPreviewMode() === "side" }, t("cfg.ft.preview_side")));
+  s.addEventListener("change", () => { localStorage.setItem(FT_PREVIEW_KEY, s.value); ftApplyPreviewMode(); });
+  return s;
+}
+function ftApplyPreviewMode() {
+  if (!ftMainEl) return;
+  const below = ftPreviewMode() === "below";
+  ftMainEl.classList.toggle("ft-below", below);
+  if (ft && ft.frame) ft.frame.style.height = below && ft.frameH ? `${ft.frameH}px` : "";
+}
 function ftRenderTreeOnly() { if (ftTreeHost) ftTreeHost.replaceChildren(ftTree()); }
 
 // ftRender — iframe bir marta yaratiladi va DOM'da köçirilmaydi (köçirilsa qayta yuklanadi): faqat panel, daraxt va
@@ -3760,14 +3785,17 @@ function ftRender(first) {
     el("button", { type: "button", title: t("cfg.down"), onclick: () => ftShift(1) }, "↓"),
     el("button", { type: "button", title: t("cfg.remove"), onclick: ftDelete }, "🗑"),
     el("span", { class: "muted small" }, ft.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
-    el("span", { class: "muted small ft-what" }, `${ft.kind}: ${ft.name}`));
+    el("span", { class: "muted small ft-what" }, `${ft.kind}: ${ft.name}`),
+    ftPreviewSwitch());
   if (first || !ft.frame || !ft.frame.isConnected) {
     ft.frame = el("iframe", { class: "ft-frame", src: `/#/formpreview/${ft.kind}/${enc(ft.name)}`, title: t("cfg.ft.preview") });
     ftBarHost = el("div");
     ftTreeHost = el("div", { class: "ft-left" });
     ftPropsHost = el("div", { class: "ft-right" });
-    $formDesigner.replaceChildren(ftBarHost, el("div", { class: "ft-main" }, ftTreeHost, el("div", { class: "ft-center" }, ft.frame), ftPropsHost));
+    ftMainEl = el("div", { class: "ft-main" }, ftTreeHost, el("div", { class: "ft-center" }, ft.frame), ftPropsHost);
+    $formDesigner.replaceChildren(ftBarHost, ftMainEl);
   }
+  ftApplyPreviewMode();
   ftBarHost.replaceChildren(bar);
   ftTreeHost.replaceChildren(ftTree());
   ftPropsHost.replaceChildren(ftProps());

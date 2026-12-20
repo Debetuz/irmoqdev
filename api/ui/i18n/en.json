@@ -114,6 +114,8 @@
   "cfg.ft.view_label": "Label field",
   "cfg.ft.view_radio": "Radio buttons",
   "cfg.ft.stretch": "Stretch horizontally",
+  "cfg.ft.preview_below": "Preview below",
+  "cfg.ft.preview_side": "Preview beside",
   "cfg.ft.tp_left": "left",
   "cfg.ft.tp_top": "top",
   "cfg.ft.tp_none": "none",

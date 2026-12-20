@@ -1256,6 +1256,8 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .form-hfield.stretch { flex: 1 1 260px; }
 .form-hfield.stretch > .fp-field { flex: 1 1 auto; }
 .form-hgroup:has(> .form-hfield) { align-items: center; gap: 10px 24px; }
+.form-hfield:not(.stretch) .doc-date-field > input { width: 24ch; }
+.form-hfield:not(.stretch) .doc-number { width: 31ch; }
 .form-vgroup > * + * { margin-top: 10px; }
 .form-group.fp-group { margin: 6px 0; }
 details.fp-group > summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }

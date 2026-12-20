@@ -1861,6 +1861,11 @@ async function formPreviewView(kind, objName) {
       if (el) parent.postMessage({ type: "irmoq-form-pick", path: el.dataset.fpath }, location.origin);
     }, true);
     document.addEventListener("submit", (e) => { if (document.body.classList.contains("form-preview")) e.preventDefault(); }, true);
+    // Forma balandligi Konfiguratorga (2026-12-20): pastki rejimda iframe şu balandlikda bo'ladi.
+    const main = document.querySelector("main");
+    if (main && "ResizeObserver" in window) {
+      new ResizeObserver(() => parent.postMessage({ type: "irmoq-form-height", h: main.getBoundingClientRect().height }, location.origin)).observe(main);
+    }
     parent.postMessage({ type: "irmoq-form-ready" }, location.origin);
   }
   if (kind === "cmd-document" || kind === "cmd-catalog") { // buyruqlar paneli: oxirgi yozuv (barça tugmalar körinsin)
@@ -5842,7 +5847,7 @@ async function documentForm(name, id) {
   // Дата va Номер formada (2026-12-20): layout'da joylangan bölsa - şu joyda (guruhda, yonma-yon), aks holda avvalgidek
   // tepadagi qatorda. Raqam doim faqat öqiş; yangi hujjatda bo'ş (dastur beradi).
   const placedSys = hasLayout ? layoutFieldNames(doc.form.layout) : new Set();
-  const numberEl = h("input", { value: data.header.number || "", disabled: true, size: 16, placeholder: t("doc.number_auto") });
+  const numberEl = h("input", { class: "doc-number", value: data.header.number || "", disabled: true, size: 16, placeholder: t("doc.number_auto") });
   const sysFields = [{ name: "date", type: "timestamp", title: t("doc.col_date") }];
   if (doc.numbered) sysFields.push({ name: "number", type: "string", title: t("doc.col_number") });
   const sysInputs = new Map([
