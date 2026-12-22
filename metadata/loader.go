@@ -423,7 +423,8 @@ func LoadDir(dir string) (*SchemaRegistry, error) {
 // production uchun os.DirFS, kelajakda embed.FS).
 func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	var errs SchemaErrors
-	el := errorList{errs: &errs}
+	var need PlatformNeed
+	el := errorList{errs: &errs, need: &need}
 
 	files, err := collectSchemaFiles(fsys, root)
 	if err != nil {
@@ -431,6 +432,10 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	}
 	if len(files) == 0 {
 		return nil, SchemaErrors{{File: root, Msg: "sxema fayllari topilmadi (*.yaml / *.yml)"}}
+	}
+	// Eng birinçi: konfiguratsiya yangiroq IRMOQ talab qilsa - faqat şu xabar (2026-12-22, platformneed.go).
+	if err := checkNewerPlatform(fsys, files); err != nil {
+		return nil, err
 	}
 
 	reg := &SchemaRegistry{
@@ -872,7 +877,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		case "":
 			fel.addf("kind", "kind ko'rsatilmagan va papka nomidan aniqlab bo'lmadi (catalog | register | information_register | document | chart_of_characteristics | processor | report | dashboard | role | task | chart_of_calculations | calculation_register | subconto_type | chart_of_accounts | accounting_register | chart_of_accounts_mapping | http_service)")
 		default:
-			fel.addf("kind", "noma'lum kind: %q (catalog | register | information_register | document | chart_of_characteristics | processor | report | dashboard | role | task | chart_of_calculations | calculation_register | subconto_type | chart_of_accounts | accounting_register | chart_of_accounts_mapping | http_service)", kind)
+			fel.addf("kind", unknownKindMsg+": %q (catalog | register | information_register | document | chart_of_characteristics | processor | report | dashboard | role | task | chart_of_calculations | calculation_register | subconto_type | chart_of_accounts | accounting_register | chart_of_accounts_mapping | http_service)", kind)
 		}
 	}
 
@@ -985,8 +990,9 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	// Parse bosqichida xato bo'lsa, Link'ka o'tishning ma'nosi yo'q:
 	// yarim qurilgan sxemadan chiqadigan xatolar shovqindan boshqa narsa emas.
 	if len(errs) > 0 {
-		return nil, sortErrors(errs)
+		return nil, platformHint(sortErrors(errs))
 	}
+	reg.NeededPlatform = need
 
 	// Hujjat kengaytmalari (B40) — hujjatlarning post_* ro'yxatlariga Link'dan oldin qo'shiladi.
 	if len(docExts) > 0 {
@@ -1246,11 +1252,13 @@ func strictUnmarshal(el errorList, data []byte, out any) bool {
 		el.addf("", "YAML xatosi: %v", yamlMsg(err))
 		return false
 	}
+	el.need.scan(el.file, data, out)
 	return true
 }
 
 func yamlMsg(err error) string {
-	return strings.ReplaceAll(strings.TrimSpace(err.Error()), "\n", "; ")
+	msg := yamlUnknownRe.ReplaceAllString(err.Error(), "$1-qator: "+unknownKeyMsg+` "$2"`)
+	return strings.ReplaceAll(strings.TrimSpace(msg), "\n", "; ")
 }
 
 // ---------------------------------------------------------------------------

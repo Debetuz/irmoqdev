@@ -12,8 +12,6 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/Debetuz/irmoqdev/version"
 )
 
 // Konfiguratsiya paketlari (2026-12-12; docs/packages.md). Paket - qayta işlatiladigan konfiguratsiya qismi
@@ -146,6 +144,10 @@ func appPackages(dirs []string) ([]string, error) {
 		if err != nil {
 			continue
 		}
+		// Yangiroq IRMOQ kerak bölsa - paket qidirişdan oldin aytiladi (paketlar ham yangi versiyada bölişi mumkin).
+		if e := newerPlatformError(e.Name(), data); e != nil {
+			return nil, SchemaErrors{*e}
+		}
 		var head struct {
 			Kind     string   `yaml:"kind"`
 			Packages []string `yaml:"packages"`
@@ -204,6 +206,10 @@ func findPackage(name, appDir string) (*PackageInfo, error) {
 }
 
 func parsePackageManifest(name, dir string, data []byte) (*PackageInfo, error) {
+	// Avval min_platform (yumşoq öqiş): yangiroq paket manifestida bu platforma bilmagan kalit bölişi mumkin.
+	if e := newerPlatformError(filepath.Join(dir, PackageManifest), data); e != nil {
+		return nil, *e
+	}
 	var rp rawPackage
 	dec := yaml.NewDecoder(strings.NewReader(string(data)))
 	dec.KnownFields(true)
@@ -216,9 +222,6 @@ func parsePackageManifest(name, dir string, data []byte) (*PackageInfo, error) {
 	}
 	if rp.Name != name {
 		return nil, fmt.Errorf("%s: name %q, papka nomi %q bilan bir xil bo'lişi kerak", file, rp.Name, name)
-	}
-	if rp.MinPlatform != "" && version.Compare(version.Version, rp.MinPlatform) < 0 {
-		return nil, fmt.Errorf("paket %s IRMOQ %s yoki yangiroq platformani talab qiladi, joriy %s", name, rp.MinPlatform, version.Version)
 	}
 	for _, r := range rp.Requires {
 		if !packageNameRe.MatchString(r) {

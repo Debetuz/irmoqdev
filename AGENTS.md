@@ -285,7 +285,12 @@ suite without `-race` there and say so in your report.
    TestWriteCompatFixture`); `TestCompat_OldReleaseDatabases` opens every
    sample with the current platform and current Savdo, reads old data and
    posts a new document. Never delete old samples.
-
+    A new YAML key also gets a line in `metadata/schema_keys.txt`
+    (`rawType.key version`; `TestSchemaKeys_Complete` names the missing one).
+    From it `irmoq check` warns when `min_platform` in `app.yaml` is lower than
+    the keys in use need, so an older platform can say "update the platform"
+    (checked before anything else, `metadata/platformneed.go`) instead of
+    listing unknown keys.
 20. **The AI assistant is off by default, read-only and permission-bound
    (2026-12-01, B33).** Nothing is sent to an AI provider until an admin
    enables it and enters a key (or a local model address). The chat

@@ -5391,3 +5391,25 @@ hujjatni qulflardi, `document.Update` posted bo'lsa rad etardi), shuning uchun a
   "Ketma-ketlikni tiklash"). Oddiy "O'tkazishni bekor qilish" avvalgidek bloklanadi (rad etilgan variant -
   uni ham ochish).
 - Testlar: `api/doc_repost_test.go` (SQLite + PostgreSQL). AGENTS.md - 59-qoida, `docs/PATTERNS.md` - qator.
+
+## Iş jarayoni va versiya xabari: CLAUDE.md, worktree, brauzer testlari, min_platform (2026-12-22)
+
+Ibrohim tanlagan tört takomillaştiriş, har biri alohida:
+
+1. **CLAUDE.md qisqartirildi** (5361 -> 80 qator, 391 -> 5 KB). Töliq matn özgarişsiz şu faylga köçdi; yangi qarorlar ham
+   şu yerga yoziladi. Çegara - 200 qator (`version/docs_test.go`). Kod izohlaridagi "CLAUDE.md, «bölim»" havolalari ataylab
+   özgartirilmadi: ular şu fayldagi bölim nomlarini bildiradi.
+2. **Har sessiya öz worktree'sida**: `scripts/new-worktree.ps1 <nom>` -> `../irmoqdev-<nom>`, şoxça origin/main dan.
+   Sabab: asosiy papkada bir neça sessiyaning commit qilinmagan işi aralaşib, köçiriş va birlaştirişni qiyinlaştirgan.
+   Skript `git fetch --tags` işlatmaydi: lokal v0.40.0 tegi serverdagidan farq qiladi va buyruq xato qaytaradi.
+3. **Brauzer testlari** (`internal/uitest`): 6 ssenariy - menyu va til, maʼlumotnoma yaratiş, hujjat ötkaziş + hisobot +
+   bekor qiliş, qoldiqdan köp sotuvning rad etilişi, kiriş va rol menyusi, Konfiguratorda nom özgartirib "▶". Haqiqiy
+   Chrome DevTools protokoli bilan, faqat Go standart kutubxonasi (öz WebSocket mijozi). Rad etilgan variantlar: chromedp
+   (yangi bog'liqlik), Playwright (Node). Siçqonça bosişi haqiqiy: element boşqa narsa ostida bölsa test yiqiladi. Brauzerda
+   internet yopiq (Monaco CDN'siz). Standart `go test` da ötkazib yuboriladi (`IRMOQ_UITEST=1` kerak), CI'da alohida qadam.
+4. **min_platform** (`metadata/platformneed.go`): (a) fayllar töliq öqilişidan oldin tekşiriladi - yangiroq IRMOQ kerak bölsa
+   faqat şu bitta xabar; (b) min_platform past bölsa ham nomaʼlum kalit/kind xatosi yonida "platformani yangilang" sababi
+   aytiladi, kalit va qator raqami özbekça; (c) `schema_keys.txt` (635 kalit, har biri qaysi versiyada paydo bölgani -
+   git teglaridan) böyiça `irmoq check` min_platform pastligini aytadi. Hodisa: GishtZavod 1.2.0 (`where:`, 0.55) 0.54 da
+   "field where not found in type metadata.rawJournal" bilan oçilmagan. Çeklov: allaqaçon çiqarilgan eski platformalar
+   xabari özgarmaydi; (c) faqat YAML kalitlarini biladi - yangi qiymat (masalan yangi `view:` turi) va skript funksiyasini emas.

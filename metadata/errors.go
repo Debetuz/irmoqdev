@@ -58,6 +58,7 @@ func (es SchemaErrors) ErrorsOrNil() error {
 type errorList struct {
 	file string
 	errs *SchemaErrors
+	need *PlatformNeed // ixtiyoriy: işlatilgan kalitlar versiyasi (platformneed.go)
 }
 
 func (l errorList) addf(path, format string, args ...any) {
@@ -69,7 +70,7 @@ func (l errorList) addf(path, format string, args ...any) {
 }
 
 func (l errorList) withFile(file string) errorList {
-	return errorList{file: file, errs: l.errs}
+	return errorList{file: file, errs: l.errs, need: l.need}
 }
 
 // sortErrors — xato ro'yxatini deterministik tartibga soladi (fayl, keyin path).

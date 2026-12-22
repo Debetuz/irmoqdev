@@ -1,0 +1,160 @@
+package metadata
+
+import (
+	_ "embed"
+	"fmt"
+	"io/fs"
+	"reflect"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/Debetuz/irmoqdev/version"
+	"gopkg.in/yaml.v3"
+)
+
+// Konfiguratsiya va platforma versiyasi mosligi (2026-12-22). Hodisa: GishtZavod 1.2.0 jurnallarida 0.55 da
+// qöşilgan `where:` bor edi, app.yaml'da esa min_platform "0.48" turardi. 0.54 da u "field where not found in type
+// metadata.rawJournal" degan xato bilan oçilmadi - foydalanuvçi platformani yangilaş kerakligini bilmadi.
+//
+//  1. newerPlatformError: min_platform fayllar töliq öqilişidan OLDIN tekşiriladi - bitta aniq xabar çiqadi,
+//     yangi kalitlar haqidagi önlab xato emas.
+//  2. platformHint: min_platform past yozilgan bölsa ham nomaʼlum kalit yoki kind xatosi yoniga sabab qöşiladi.
+//  3. NeededPlatform: işlatilgan kalitlar talab qiladigan eng past versiya; `irmoq check` min_platform undan past
+//     bölsa ogohlantiradi (xato manbasida tuzatiladi).
+
+// newerPlatformError - app.yaml / app_edition / package.yaml joriy IRMOQ'dan yangisini talab qilsa xato, aks holda nil.
+// Fayl ataylab yumşoq öqiladi: undagi boşqa kalitlar şu platformaga nomaʼlum bölişi mumkin.
+func newerPlatformError(file string, data []byte) *SchemaError {
+	var head struct {
+		Kind        string `yaml:"kind"`
+		Name        string `yaml:"name"`
+		MinPlatform string `yaml:"min_platform"`
+	}
+	if yaml.Unmarshal(data, &head) != nil || !appVersionRe.MatchString(head.MinPlatform) || version.Compare(version.Version, head.MinPlatform) >= 0 {
+		return nil
+	}
+	what := "bu konfiguratsiya"
+	switch head.Kind {
+	case "app", "app_edition":
+	case "package":
+		what = "paket " + head.Name
+	default:
+		return nil
+	}
+	return &SchemaError{File: file, Path: "min_platform", Msg: fmt.Sprintf("%s IRMOQ %s yoki yangiroq platformani talab qiladi, joriy platforma %s - platformani yangilang", what, head.MinPlatform, version.Version)}
+}
+
+func checkNewerPlatform(fsys fs.FS, files []schemaFile) error {
+	for _, f := range files {
+		data, err := fs.ReadFile(fsys, f.full)
+		if err != nil {
+			continue // öqiş xatosini Parse bosqiçi beradi
+		}
+		if e := newerPlatformError(f.rel, data); e != nil {
+			return SchemaErrors{*e}
+		}
+	}
+	return nil
+}
+
+const (
+	unknownKeyMsg  = "noma'lum kalit"
+	unknownKindMsg = "noma'lum kind"
+)
+
+var yamlUnknownRe = regexp.MustCompile(`line (\d+): field (\S+) not found in type \S+`)
+
+// platformHint - nomaʼlum kalit yoki kind bölsa, xatolar boşiga mumkin bölgan sababni qöşadi.
+func platformHint(es SchemaErrors) SchemaErrors {
+	for _, e := range es {
+		if strings.Contains(e.Msg, unknownKeyMsg) || strings.HasPrefix(e.Msg, unknownKindMsg) {
+			return append(SchemaErrors{{Msg: fmt.Sprintf("noma'lum kalit yoki kind topildi: yozuvi töğri bölsa, konfiguratsiya joriy IRMOQ %s dan yangiroq platforma uçun yozilgan - platformani yangilang", version.Version)}}, es...)
+		}
+	}
+	return es
+}
+
+// ---------------------------------------------------------------------------
+// Işlatilgan kalitlar talab qiladigan versiya
+// ---------------------------------------------------------------------------
+
+// schemaKeysTxt - har YAML kaliti (xom struct nomi va kalit) qaysi versiyada paydo bölgani; git teglaridan olingan.
+// Yangi kalit qöşilganda qator qöşiş şart - TestSchemaKeys_Complete.
+//
+//go:embed schema_keys.txt
+var schemaKeysTxt string
+
+var schemaKeys = sync.OnceValue(func() map[string]string {
+	out := map[string]string{}
+	for _, l := range strings.Split(schemaKeysTxt, "\n") {
+		if p := strings.Fields(l); len(p) == 2 {
+			out[p[0]] = p[1]
+		}
+	}
+	return out
+})
+
+// PlatformNeed - konfiguratsiya işlatgan eng yangi kalit va u paydo bölgan versiya.
+type PlatformNeed struct {
+	Version string // "0.55.0"; böş - aniqlanmagan
+	Key     string // "where"
+	File    string
+}
+
+func (n *PlatformNeed) scan(file string, data []byte, out any) {
+	var doc yaml.Node
+	if n == nil || yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
+		return
+	}
+	n.walk(file, doc.Content[0], reflect.TypeOf(out))
+}
+
+func (n *PlatformNeed) walk(file string, node *yaml.Node, t reflect.Type) {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	switch {
+	case t.Kind() == reflect.Slice && node.Kind == yaml.SequenceNode:
+		for _, c := range node.Content {
+			n.walk(file, c, t.Elem())
+		}
+	case t.Kind() == reflect.Map && node.Kind == yaml.MappingNode:
+		for i := 1; i < len(node.Content); i += 2 {
+			n.walk(file, node.Content[i], t.Elem())
+		}
+	case t.Kind() == reflect.Struct && node.Kind == yaml.MappingNode:
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			key := node.Content[i].Value
+			owner, ft, ok := yamlField(t, key)
+			if !ok {
+				continue
+			}
+			if v := schemaKeys()[owner+"."+key]; v != "" && version.Compare(v, n.Version) > 0 {
+				*n = PlatformNeed{Version: v, Key: key, File: file}
+			}
+			n.walk(file, node.Content[i+1], ft)
+		}
+	}
+}
+
+// yamlField - kalitga mos maydon (`,inline` ichidagisi ham): uni eʼlon qilgan struct nomi va maydon turi.
+func yamlField(t reflect.Type, key string) (string, reflect.Type, bool) {
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		name, opts, _ := strings.Cut(f.Tag.Get("yaml"), ",")
+		if strings.Contains(opts, "inline") {
+			if owner, ft, ok := yamlField(f.Type, key); ok {
+				return owner, ft, true
+			}
+			continue
+		}
+		if name == key && name != "" {
+			return t.Name(), f.Type, true
+		}
+	}
+	return "", nil, false
+}

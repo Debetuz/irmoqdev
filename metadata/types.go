@@ -767,7 +767,9 @@ func (r *InformationRegisterDef) Field(name string) (FieldDef, bool) {
 type SchemaRegistry struct {
 	// Packages — ulangan konfiguratsiya paketlari (2026-12-12, packages.go); LoadDirs töldiradi.
 	Packages []PackageInfo
-	Version  string // barcha sxema fayllari mazmunidan olingan deterministik hash
+	// NeededPlatform — işlatilgan YAML kalitlari talab qiladigan eng past IRMOQ (2026-12-22, platformneed.go).
+	NeededPlatform PlatformNeed
+	Version        string // barcha sxema fayllari mazmunidan olingan deterministik hash
 	// Modules — umumiy skript modullari (2026-12-01; OneBase `.module.os` tengdoshi):
 	// sxemadagi `modules/<nom>.tengo` fayllari, nom -> manba matn. Skriptda
 	// `m := import("nom")` bilan ulanadi (Tengo source module). Bo'sh — modul yo'q.

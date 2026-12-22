@@ -69,5 +69,6 @@ func checkCmd(args []string) int {
 	}
 	retailHint(os.Stdout, reg)
 	nonNegativeHint(os.Stdout, reg)
+	minPlatformHint(os.Stdout, reg)
 	return 0
 }
