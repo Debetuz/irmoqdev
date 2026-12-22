@@ -1,7 +1,7 @@
 # Build a Windows program with IRMOQ (instructions for AI agents)
 
 You were asked to make a business program (accounting, trade, cash and bank, warehouse, orders...) "based on
-IRMOQ". This file is all you need. **Do not read `CLAUDE.md`, `ROADMAP.md` or the Go code** - they are for
+IRMOQ". This file is all you need. **Do not read `CLAUDE.md`, `docs/qarorlar_tarixi.md`, `ROADMAP.md` or the Go code** - they are for
 developers of the platform itself, not for building a program on it.
 
 ## The 5 rules

@@ -9,10 +9,12 @@ agent working in this repository (Cursor, Google Antigravity/Gemini CLI,
 Codex, GitHub Copilot's coding agent, Devin, Windsurf, Aider, Claude Code,
 or any other). If your tool reads a different file (e.g. `CLAUDE.md`,
 `.cursorrules`, `GEMINI.md`), that file should point back here — this is
-where the rules live first. `CLAUDE.md` at the repo root carries the full,
-dated history of every architecture decision and *why* it was made; read
-it before any non-trivial change. This file is the short version: what you
-need to know before you touch code.
+where the rules live first. `docs/qarorlar_tarixi.md` (until 2026-12-22 part
+of `CLAUDE.md`) carries the full, dated history of every architecture
+decision and *why* it was made: it is long, so find the section you need
+(`grep -n '^## ' docs/qarorlar_tarixi.md`) and read only that before a
+non-trivial change. "CLAUDE.md, <section>" in code comments means that file.
+This file is the short version: what you need to know before you touch code.
 
 ## What this project is
 
@@ -117,7 +119,7 @@ suite without `-race` there and say so in your report.
    `m := import("name")`; modules do not see script globals, pass values in.
 4. **Script syntax is Tengo, English-only.** No custom DSL, no
    multi-language keyword aliasing. This was a deliberate, discussed
-   decision (see `CLAUDE.md`, "businesslogic paketi") — don't reopen it
+   decision (see `docs/qarorlar_tarixi.md`, "businesslogic paketi") — don't reopen it
    without the project owner's explicit sign-off.
 5. **Code comments and error messages are written in Uzbek (Latin
    script)** throughout the existing codebase, even though script/Go
@@ -132,7 +134,7 @@ suite without `-race` there and say so in your report.
    pointers) → `finalize()` (build O(1) lookup maps). Don't invent a
    different pattern for a new kind.
 7. **Before adding a new top-level `kind:`**, check `CLAUDE.md`'s
-   "Yangi top-daraja `kind:` qo'shishdan OLDIN" checklist. Most new ideas
+   "Yangi `kind:` qöşişdan oldin" checklist. Most new ideas
    belong as a field/section on an *existing* kind, not a new one — this
    keeps the "pay-as-you-go" cost model intact (a schema that doesn't use
    a kind must incur zero runtime/schema cost for it).
@@ -141,7 +143,7 @@ suite without `-race` there and say so in your report.
    `isAppendOnly()`). Never add an `UPDATE` path to these tables — that
    part of the rule has no exception. Deletion is different: as of
    2026-09-05 (a deliberate, discussed reversal of the original "storno
-   only" decision — see `CLAUDE.md`, "Unpost va Append-Only qoidasi"),
+   only" decision — see `docs/qarorlar_tarixi.md`, "Unpost va Append-Only qoidasi"),
    `storage.Tx.DeleteWhere` is allowed on these tables, but ONLY when
    every condition targets `recorder_id`/`recorder_type` equality
    (enforced by `assertDeleteAllowed` in `postgres.go`, not by caller
@@ -798,6 +800,15 @@ suite without `-race` there and say so in your report.
 
 ## Workflow discipline
 
+- **One session, one worktree (2026-12-22).** Several agents work on this
+  repository at the same time. Never edit code in the main folder (branch
+  `main`): start with `powershell -File scripts\new-worktree.ps1 <name>`, which
+  creates `../irmoqdev-<name>` on its own branch from `origin/main`. Commit
+  finished steps on that branch, so no work is left only in a folder.
+  Uncommitted files you did not write belong to another session: do not
+  commit, stash, revert or delete them. Before choosing a release number check
+  that it is free on the server: `git ls-remote --tags origin`. After the branch is merged, remove
+  the worktree (`git worktree remove`, never with `--force`).
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code
   -> test index): the mechanism may already exist. When a change applies
   or changes a pattern, update its row (file and test name) in the same
@@ -805,13 +816,16 @@ suite without `-race` there and say so in your report.
 - Change one thing at a time, verify (`go build/vet/gofmt/test -race`),
   then move to the next. Don't batch unrelated changes into one commit.
 - Don't implement a new architecture direction or a new top-level `kind:`
-  speculatively. If the right design isn't already settled in `CLAUDE.md`,
+  speculatively. If the right design isn't already settled in
+  `docs/qarorlar_tarixi.md`,
   that's a sign to ask the project owner rather than guess — this project
   is deliberately built by confirming scope before writing code for any
   genuine fork in the design.
-- Update `CLAUDE.md` (and the relevant package `README.md`) in the same
-  change that makes a design decision real. An undocumented decision is
-  not considered finished here.
+- Append the decision to the end of `docs/qarorlar_tarixi.md` (and update the
+  relevant package `README.md`) in the same change that makes it real. An
+  undocumented decision is not considered finished here. A rule everyone
+  must follow also gets a numbered entry in this file. `CLAUDE.md` is loaded
+  into every session: keep it under 200 lines (`version/docs_test.go`).
 - Commit messages and PR descriptions may be in Uzbek or English; code
   itself follows rule 5 above regardless.
 - Platform version lives in `version/version.go` (semver). When a set of
@@ -837,8 +851,9 @@ suite without `-race` there and say so in your report.
 | `cmd/irmoqapi/` | Runs the `api` package's HTTP server against PostgreSQL or a SQLite file (`-schema`, `-backend postgres\|sqlite`, `-db`, `-addr`, `-apply-ddl` flags). |
 | `standalone/` | Logic of the single-file app: embedded schema → SQLite file next to the binary (DDL + seed on first run, refuses a file created with a different schema version) → HTTP API on `127.0.0.1:8080`. Read `standalone/README.md`. |
 | `cmd/irmoq-build/` | `irmoq-build -schema <dir> [-check] [-out X.exe]`: validates a user schema folder and compiles it into a standalone binary (temp module with `go:embed` + `replace` to this repo, `CGO_ENABLED=0 go build`). The generated `main.go` is five lines on purpose — keep logic in `standalone`. |
-| `launcher/`, `cmd/irmoq-launcher/` (2026-09-18) | Multi-base manager, the 1C "list of infobases" equivalent — lists bases (schema dir + backend + address) in `~/.irmoq/launcher.json`, starts/stops each as a child `irmoqapi` process via `os/exec`, status via HTTP health-check (`GET /api/v1`) not PID tracking. Standalone tool — imports neither `api` nor `standalone`. Read the Launcher section in `CLAUDE.md`. |
-| `CLAUDE.md` | Full, dated decision log — the authoritative "why" behind every rule above. |
+| `launcher/`, `cmd/irmoq-launcher/` (2026-09-18) | Multi-base manager, the 1C "list of infobases" equivalent — lists bases (schema dir + backend + address) in `~/.irmoq/launcher.json`, starts/stops each as a child `irmoqapi` process via `os/exec`, status via HTTP health-check (`GET /api/v1`) not PID tracking. Standalone tool — imports neither `api` nor `standalone`. Read the Launcher section in `docs/qarorlar_tarixi.md`. |
+| `CLAUDE.md` | Short project memory, loaded into every session: frozen decisions, workflow, pointers. |
+| `docs/qarorlar_tarixi.md` | Full, dated decision log — the authoritative "why" behind every rule above. |
 
 ## Producing a runnable binary
 
@@ -858,6 +873,6 @@ validates). The result needs no database server — see
 The HTTP/JSON API (`api/`, `cmd/irmoqapi/`) now exists — see `api/README.md`.
 It covers 12 of 13 `kind:` types (all except the `subconto_type` dictionary) . There is still no web/
 Telegram-bot integration — if you are asked to add one, the intended shape
-(per `CLAUDE.md`'s deferred items) is a website, a Telegram bot, or
+(per the decision log's deferred items) is a website, a Telegram bot, or
 anything else as a thin client calling this one API — not bespoke
 per-channel logic inside this repository.
