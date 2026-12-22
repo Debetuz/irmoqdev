@@ -56,6 +56,14 @@ Windows build still works (this must never break — see "Pure Go" below):
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
 ```
 
+Browser scenarios (2026-12-22, `internal/uitest`): six main flows of the
+built-in UI in a real headless Chrome, driven over the DevTools protocol with
+the standard library only (no Node, no chromedp). Skipped unless
+`IRMOQ_UITEST=1`; CI runs them. After a UI change run
+`IRMOQ_UITEST=1 go test ./internal/uitest` (`CHROME=<path>` if it is not found);
+any unexpected browser console error fails the test. Find elements by
+`data-cmd`, field name or translation key, not by visible text.
+
 PostgreSQL integration tests in `storage/postgres`, `document`, `posting`,
 and `api` auto-skip unless `IRMOQ_TEST_DATABASE_URL` is set — you don't
 need a live database to work on most of this repo. When it IS set, run

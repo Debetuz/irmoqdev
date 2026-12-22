@@ -62,7 +62,7 @@ litsenziya kaliti, bulut varianti, NSFO.
 - Çat - özbek KIRILL yozuvida. Hujjat, commit, CHANGELOG, yangi izohlar - yangi lotin (ş ç ö ğ ʼ).
 - Bitta özgariş - bitta commit; xato avval yiqiladigan test bilan körsatiladi, keyin tuzatiladi.
 - "Matn sifatida töğri" - "işlaydi" degani emas: skript, DDL, `.exe` va UI haqiqatan işga tuşirib tekşiriladi.
-- UI özgarsa: `go test -tags uitest ./internal/uitest` va brauzerda köriş; matn - 4 katalogda (`api/ui/i18n`).
+- UI özgarsa: `IRMOQ_UITEST=1 go test ./internal/uitest` va brauzerda köriş; matn - 4 katalogda (`api/ui/i18n`).
 
 Tekşiruv (har commitdan oldin):
 
