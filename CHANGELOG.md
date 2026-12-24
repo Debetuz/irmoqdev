@@ -15,6 +15,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - PostgreSQL avtomatik nusxasi nomida baza nomi: `irmoq-pg-<baza>-<vaqt>.dump`. Avvalgi `irmoq-pg-<vaqt>.dump`
   fayllar papkada qoladi, lekin röyxatda körinmaydi va avtomatik öçirilmaydi (qaysi bazaniki ekani nomidan
   bilinmaydi) - keraksizini qölda öçiring.
+- **Go 1.26.12**: Go standart kutubxonasidagi xavfsizlik tuzatişlari (`net/http`, `crypto/tls`, `html/template` va
+  boşqalar; `govulncheck` 1.26.5 da IRMOQ kodiga tegişli 25 ta zaiflik körsatgan edi). `go.mod` dagi versiya CI va reliz
+  yiğmasini ham belgilaydi. Tuzatiş mavjud dasturga faqat yangi yiğma bilan yetadi - dasturni qayta yiğing.
 
 ## 0.56.0 (2026-12-20)
 
