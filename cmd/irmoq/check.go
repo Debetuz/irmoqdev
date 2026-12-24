@@ -42,13 +42,7 @@ func checkCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "XATO: -schema majburiy (irmoq check -schema <papka>)")
 		return 2
 	}
-	layers := []string{*schema}
-	for _, o := range strings.Split(*overlay, ",") {
-		if o = strings.TrimSpace(o); o != "" {
-			layers = append(layers, o)
-		}
-	}
-	reg, err := metadata.LoadDirs(layers...)
+	reg, err := metadata.LoadDirs(append([]string{*schema}, overlayDirs(*overlay)...)...)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "XATO (sxema):\n%v\n", err)
 		return 1

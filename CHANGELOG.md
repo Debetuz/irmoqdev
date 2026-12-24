@@ -15,6 +15,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   havola maydoni orqali körinadi. API: `GET /api/v1/documents/{name}/{id}/structure`; buyruqlar panelida `structure`.
   Foydalanuvçi öqiy olmaydigan hujjatlar (rol, qator çeklovi, yaşirin maydon) körinmaydi. Çegara - 300 ta hujjat.
   Iz bazalar almaşuvida uzatilmaydi; SQLite -> PostgreSQL köçirişda köçadi.
+- `irmoq test -overlay <papka>`: konfiguratsiya testlari naşr qatlami bilan; qatlamning `tests/*.tengo` lari ham bajariladi.
 
 ## 0.57.0 (2026-12-25)
 

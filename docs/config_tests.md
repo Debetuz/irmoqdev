@@ -8,6 +8,7 @@ bazani yangilaşni talab qilmaydi.
 
 ```
 irmoq test -schema configs/savdo                 # hamma testlar
+irmoq test -schema configs/savdo -overlay <qatlam papkasi>   # naşr qatlami bilan, uning testlari ham
 irmoq test -schema configs/savdo -run fifo       # nomi böyiça filtr (regexp)
 irmoq test -schema configs/savdo -format junit -out report.xml   # CI uçun (pretty | tap | junit)
 ```

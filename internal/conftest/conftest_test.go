@@ -198,3 +198,37 @@ func TestKassaMiniConfigTests(t *testing.T) {
 		t.Fatalf("kassa-mini testlari: %d", len(results))
 	}
 }
+
+// Naşr qatlami (-overlay): sxema qatlam bilan yuklanadi, asos va qatlam testlari birga bajariladi;
+// qatlamsiz işga tuşirişda qatlam maydoni yöq.
+func TestRun_Overlay(t *testing.T) {
+	base := copySchema(t, map[string]string{"a_base": `assert.ok(catalogs.Units.create({title: "pcs"}), "asos")`})
+	layer := t.TempDir()
+	for name, src := range map[string]string{
+		"catalogs/grades.yaml": "kind: catalog\nname: Grades\nattributes:\n  - {name: title, type: string, length: 50}\n",
+		"tests/b_layer.tengo":  `assert.ok(catalogs.Grades.create({title: "Oliy"}), "qatlam maʼlumotnomasi")`,
+	} {
+		p := filepath.Join(layer, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := Run(context.Background(), Options{SchemaDir: base, Overlays: []string{layer}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 2 || res[0].Name != "a_base" || res[1].Name != "b_layer" {
+		t.Fatalf("asos va qatlam testlari kutilgan: %+v", res)
+	}
+	for _, r := range res {
+		if !r.Passed() {
+			t.Errorf("%s ötmadi: %+v", r.Name, r)
+		}
+	}
+	if res, err = Run(context.Background(), Options{SchemaDir: base}); err != nil || len(res) != 1 {
+		t.Fatalf("qatlamsiz faqat asos testi kutilgan: %v %+v", err, res)
+	}
+}

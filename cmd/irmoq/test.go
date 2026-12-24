@@ -9,21 +9,34 @@ import (
 	"log/slog"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/internal/conftest"
 )
+
+// overlayDirs - "-overlay a,b" qiymatidan papkalar röyxati.
+func overlayDirs(v string) []string {
+	var out []string
+	for _, o := range strings.Split(v, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
+}
 
 // testCmd - `irmoq test` (B78): konfiguratsiya testlari. Xato bo'lsa chiqish kodi 1 (pre-commit va CI uchun).
 func testCmd(args []string) int {
 	fl := flag.NewFlagSet("irmoq test", flag.ContinueOnError)
 	schema := fl.String("schema", ".", "konfiguratsiya papkasi (testlar: <papka>/tests/*.tengo)")
+	overlay := fl.String("overlay", "", "qatlam papkalari, vergul bilan (ularning testlari ham bajariladi)")
 	run := fl.String("run", "", "faqat nomi shu ifodaga mos testlar (regexp)")
 	format := fl.String("format", "pretty", "natija ko'rinishi: pretty, tap, junit")
 	out := fl.String("out", "", "natijani faylga yozish (standart - ekran)")
 	if err := fl.Parse(args); err != nil {
 		return 2
 	}
-	opts := conftest.Options{SchemaDir: *schema}
+	opts := conftest.Options{SchemaDir: *schema, Overlays: overlayDirs(*overlay)}
 	if *run != "" {
 		re, err := regexp.Compile(*run)
 		if err != nil {

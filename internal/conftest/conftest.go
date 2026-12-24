@@ -71,6 +71,7 @@ func (r Result) Passed() bool {
 // Options - ishga tushirish sozlamalari.
 type Options struct {
 	SchemaDir string
+	Overlays  []string       // qatlam papkalari (naşr): sxema ular bilan yuklanadi, testlari ham bajariladi
 	Run       *regexp.Regexp // nil - hammasi; aks holda test nomi bo'yicha filtr
 }
 
@@ -95,11 +96,19 @@ func Discover(schemaDir string) ([]string, error) {
 
 // Run - sxemani yuklaydi va testlarni bajaradi. Xato faqat sxema yuklanmasa yoki testlar topilmasa.
 func Run(ctx context.Context, opts Options) ([]Result, error) {
-	reg, err := metadata.LoadDir(opts.SchemaDir)
+	dirs := append([]string{opts.SchemaDir}, opts.Overlays...)
+	reg, err := metadata.LoadDirs(dirs...)
 	if err != nil {
 		return nil, fmt.Errorf("sxema yuklanmadi:\n%w", err)
 	}
-	files, err := Discover(opts.SchemaDir)
+	var files []string
+	for _, d := range dirs {
+		var fs []string
+		if fs, err = Discover(d); err != nil {
+			break
+		}
+		files = append(files, fs...)
+	}
 	if err != nil {
 		return nil, err
 	}
