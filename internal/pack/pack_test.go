@@ -113,8 +113,8 @@ func TestPackOpenUnpack(t *testing.T) {
 // B78: konfiguratsiya testlari qadoqqa kirmaydi.
 func TestSkipFile_Tests(t *testing.T) {
 	for p, want := range map[string]bool{"tests": true, "tests/fifo.tengo": true, "catalogs/tests.yaml": false, "modules/fifo.tengo": false} {
-		if got := skipFile(p); got != want {
-			t.Errorf("skipFile(%q) = %v", p, got)
+		if got := SkipFile(p); got != want {
+			t.Errorf("SkipFile(%q) = %v", p, got)
 		}
 	}
 }

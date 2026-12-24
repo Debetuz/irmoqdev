@@ -116,9 +116,9 @@ func baseBytes(exePath string) ([]byte, error) {
 	return data, nil
 }
 
-// skipFile - qadoqqa kirmaydigan fayllar: yashirin papkalar (.git), baza va zaxira fayllari, sinov yozuvlari,
+// SkipFile - qadoqqa kirmaydigan fayllar: yashirin papkalar (.git), baza va zaxira fayllari, sinov yozuvlari,
 // konfiguratsiya testlari (tests/).
-func skipFile(p string) bool {
+func SkipFile(p string) bool {
 	// Konfiguratsiya testlari (`irmoq test`, B78) - ishlab chiqish vositasi, dasturga kirmaydi.
 	if p == "tests" || strings.HasPrefix(p, "tests/") {
 		return true
@@ -193,7 +193,7 @@ func Pack(baseExe string, layers []string, out string, opts Options) (Result, er
 		if p == "." {
 			return nil
 		}
-		if skipFile(p) {
+		if SkipFile(p) {
 			if d.IsDir() {
 				return fs.SkipDir
 			}

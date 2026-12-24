@@ -29,6 +29,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Debetuz/irmoqdev/internal/pack"
 	"github.com/Debetuz/irmoqdev/metadata"
 	// So'rov tili: `query:` manbali hisobot (metadata.ReportQueryFields hook'ini
 	// init()da o'rnatadi) — usiz bunday sxema yuklanmaydi.
@@ -77,28 +78,20 @@ func main() {
 		return
 	}
 
-	dir := *schemaDir
-	if *overlay != "" && dir != "" {
-		// Qatlamli sxema (B40): asos + qatlamlar vaqtinchalik papkada birlashtiriladi (bir xil yo'ldagi
-		// fayl - yuqori qatlamdan), keyin odatdagidek yig'iladi. Natija nomi - asos papka nomidan (-out bilan bering).
-		merged, err := mergeLayers(dir, strings.Split(*overlay, ","))
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
-			os.Exit(1)
+	// Qatlamli sxema (B40): bir xil yo'ldagi fayl - yuqori qatlamdan; natija nomi - asos papka nomidan.
+	var overlays []string
+	for _, o := range strings.Split(*overlay, ",") {
+		if o = strings.TrimSpace(o); o != "" {
+			overlays = append(overlays, o)
 		}
-		defer os.RemoveAll(merged)
-		if *out == "" {
-			*out = defaultOut(dir, *goos)
-		}
-		dir = merged
 	}
-	if err := run(dir, *out, *coreDir, *goos, *goarch, *check, *gui, os.Stdout); err != nil {
+	if err := run(*schemaDir, *out, *coreDir, *goos, *goarch, *check, *gui, os.Stdout, overlays...); err != nil {
 		fmt.Fprintf(os.Stderr, "XATO: %v\n", err)
 		os.Exit(1)
 	}
 }
 
-func run(schemaDir, out, coreDir, goos, goarch string, check, gui bool, w io.Writer) error {
+func run(schemaDir, out, coreDir, goos, goarch string, check, gui bool, w io.Writer, overlays ...string) error {
 	if schemaDir == "" {
 		return fmt.Errorf("-schema majburiy (sxema papkasi ko'rsatilmagan)")
 	}
@@ -106,7 +99,8 @@ func run(schemaDir, out, coreDir, goos, goarch string, check, gui bool, w io.Wri
 	if err != nil {
 		return err
 	}
-	reg, err := checkSchema(absSchema)
+	layers := append([]string{absSchema}, overlays...)
+	reg, err := checkSchema(layers)
 	if err != nil {
 		return err
 	}
@@ -147,7 +141,7 @@ func run(schemaDir, out, coreDir, goos, goarch string, check, gui bool, w io.Wri
 	}
 	defer os.RemoveAll(work)
 
-	if err := prepareModule(work, absSchema, coreDir); err != nil {
+	if err := prepareModule(work, layers, coreDir); err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "Yig'ilmoqda (%s/%s, yadro: %s)...\n", goos, goarch, coreDir)
@@ -161,11 +155,16 @@ func run(schemaDir, out, coreDir, goos, goarch string, check, gui bool, w io.Wri
 // checkSchema — sxemani yuklaydi (Parse -> Link -> Finalize) va SQLite DDL
 // generatsiya qilinishini tekshiradi — dastur aynan shu backend bilan
 // ishlaydi.
-func checkSchema(dir string) (*metadata.SchemaRegistry, error) {
-	if err := checkEmbedNames(dir); err != nil {
-		return nil, err
+func checkSchema(layers []string) (*metadata.SchemaRegistry, error) {
+	for _, d := range layers {
+		if st, err := os.Stat(d); err != nil || !st.IsDir() {
+			return nil, fmt.Errorf("sxema papkasi topilmadi: %s", d)
+		}
+		if err := checkEmbedNames(d); err != nil {
+			return nil, err
+		}
 	}
-	reg, err := metadata.LoadDir(dir)
+	reg, err := metadata.LoadDirs(layers...)
 	if err != nil {
 		return nil, fmt.Errorf("sxemada xato:\n%w", err)
 	}
@@ -305,7 +304,7 @@ func goModField(gomod []byte, key string) string {
 // prepareModule — vaqtinchalik modulni tayyorlaydi: go.mod (yadroga
 // replace, yadroning go direktivasi bilan), yadroning go.sum nusxasi
 // (bog'liqliklar xeshlari bir xil), main.go va sxema nusxasi.
-func prepareModule(work, schemaDir, coreDir string) error {
+func prepareModule(work string, layers []string, coreDir string) error {
 	coreMod, err := os.ReadFile(filepath.Join(coreDir, "go.mod"))
 	if err != nil {
 		return fmt.Errorf("yadro go.mod o'qilmadi: %w", err)
@@ -327,11 +326,22 @@ func prepareModule(work, schemaDir, coreDir string) error {
 	if err := os.WriteFile(filepath.Join(work, "main.go"), []byte(mainTemplate), 0o644); err != nil {
 		return err
 	}
-	return copySchema(schemaDir, filepath.Join(work, "schema"))
+	// app.yaml `packages:` papkalari ham dastur içiga (eng pastki qatlam): tayyor dastur ularni diskdan qidirmaydi.
+	all, _, err := metadata.ExpandLayers(layers)
+	if err != nil {
+		return fmt.Errorf("paketlar: %w", err)
+	}
+	for _, d := range all {
+		if err := copySchema(d, filepath.Join(work, "schema")); err != nil {
+			return fmt.Errorf("qatlam %s: %w", d, err)
+		}
+	}
+	return nil
 }
 
 // copySchema — sxema papkasini nusxalaydi; nuqta bilan boshlanuvchi
-// fayl/papkalar (.git va h.k.) va simvolik havolalar o'tkazib yuboriladi.
+// fayl/papkalar (.git va h.k.), simvolik havolalar va `irmoq pack` ham olmaydigan fayllar (tests/, baza,
+// auth.json, oidc.json) o'tkazib yuboriladi.
 func copySchema(src, dst string) error {
 	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -341,7 +351,7 @@ func copySchema(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		if rel != "." && strings.HasPrefix(d.Name(), ".") {
+		if rel != "." && pack.SkipFile(filepath.ToSlash(rel)) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -389,26 +399,4 @@ func goBuild(work, out, goos, goarch string, gui bool, cc string, w io.Writer) e
 		return fmt.Errorf("go build muvaffaqiyatsiz: %w", err)
 	}
 	return nil
-}
-
-// mergeLayers — asos va qatlam papkalarini vaqtinchalik papkaga ketma-ket nusxalaydi (B40).
-func mergeLayers(base string, overlays []string) (string, error) {
-	tmp, err := os.MkdirTemp("", "irmoq-layers-")
-	if err != nil {
-		return "", err
-	}
-	for _, d := range append([]string{base}, overlays...) {
-		if d = strings.TrimSpace(d); d == "" {
-			continue
-		}
-		if st, err := os.Stat(d); err != nil || !st.IsDir() {
-			os.RemoveAll(tmp)
-			return "", fmt.Errorf("sxema qatlami topilmadi: %s", d)
-		}
-		if err := copySchema(d, tmp); err != nil {
-			os.RemoveAll(tmp)
-			return "", fmt.Errorf("qatlam %s: %w", d, err)
-		}
-	}
-	return tmp, nil
 }

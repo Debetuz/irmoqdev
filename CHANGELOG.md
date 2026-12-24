@@ -16,6 +16,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Foydalanuvçi öqiy olmaydigan hujjatlar (rol, qator çeklovi, yaşirin maydon) körinmaydi. Çegara - 300 ta hujjat.
   Iz bazalar almaşuvida uzatilmaydi; SQLite -> PostgreSQL köçirişda köçadi.
 - `irmoq test -overlay <papka>`: konfiguratsiya testlari naşr qatlami bilan; qatlamning `tests/*.tengo` lari ham bajariladi.
+- Tuzatildi: `irmoq-build` `packages:` işlatgan konfiguratsiyada (masalan Savdo) paketlarni dasturga qöşmasdi - exe
+  "Tayyor" deyilardi, lekin işga tuşmasdi; `-overlay` bilan esa umuman yiğilmasdi. `auth.json`, `oidc.json`, baza va
+  `tests/` endi `irmoq pack` dagidek dasturga tuşmaydi.
 
 ## 0.57.0 (2026-12-25)
 

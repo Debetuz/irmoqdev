@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/internal/testutil"
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 func coreRoot(t *testing.T) string {
@@ -71,7 +72,7 @@ func TestPrepareModule(t *testing.T) {
 	mustWrite(t, filepath.Join(schema, ".hidden.yaml"), "x: 1\n")
 
 	work := t.TempDir()
-	if err := prepareModule(work, schema, core); err != nil {
+	if err := prepareModule(work, []string{schema}, core); err != nil {
 		t.Fatalf("prepareModule: %v", err)
 	}
 	gomod, err := os.ReadFile(filepath.Join(work, "go.mod"))
@@ -108,6 +109,40 @@ func TestRun_CheckOnly(t *testing.T) {
 	mustWrite(t, filepath.Join(bad, "catalogs", "x.yaml"), "kind: catalog\nattributes: []\n")
 	if err := run(bad, "", "", runtime.GOOS, runtime.GOARCH, true, false, io.Discard); err == nil {
 		t.Error("noto'g'ri sxema uchun -check xato berishi kerak edi")
+	}
+}
+
+// Dastur içidagi sxema öziça yetarli: app.yaml `packages:` paketlari va naşr qatlami (-overlay) ham nusxalanadi,
+// kalit fayllari va testlar esa yöq. Ilgari paketlar tuşib qolardi: "Tayyor" deyilgan exe işga tuşmasdi.
+func TestPrepareModule_PackagesAndOverlay(t *testing.T) {
+	core := coreRoot(t)
+	savdo := filepath.Join(core, "configs", "savdo")
+	layer := t.TempDir()
+	mustWrite(t, filepath.Join(layer, "catalogs", "grades.yaml"), "kind: catalog\nname: Grades\nattributes:\n  - {name: title, type: string, length: 50}\n")
+	mustWrite(t, filepath.Join(layer, "tests", "x.tengo"), "// test\n")
+	mustWrite(t, filepath.Join(layer, "oidc.json"), "{}")
+
+	if err := run(savdo, "", core, runtime.GOOS, runtime.GOARCH, true, false, io.Discard, layer); err != nil {
+		t.Fatalf("-check qatlam bilan: %v", err)
+	}
+	work := t.TempDir()
+	if err := prepareModule(work, []string{savdo, layer}, core); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := metadata.LoadFS(os.DirFS(filepath.Join(work, "schema")), ".") // dasturning özi ham şunday öqiydi
+	if err != nil {
+		t.Fatalf("dastur içidagi sxema oçilmadi: %v", err)
+	}
+	if reg.Documents["PosReceipt"] == nil || reg.Catalogs["Grades"] == nil {
+		t.Error("paket hujjati (PosReceipt) yoki qatlam maʼlumotnomasi (Grades) dasturga tuşmagan")
+	}
+	for _, p := range []string{"tests", "oidc.json"} {
+		if _, err := os.Stat(filepath.Join(work, "schema", p)); err == nil {
+			t.Errorf("%s dasturga tuşmasligi kerak edi", p)
+		}
+	}
+	if err := run(savdo, "", core, runtime.GOOS, runtime.GOARCH, true, false, io.Discard, filepath.Join(layer, "yoq")); err == nil {
+		t.Error("mavjud bölmagan qatlam uçun xato kutilgan")
 	}
 }
 
