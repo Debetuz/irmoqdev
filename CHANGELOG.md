@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.57.0 (2026-12-25)
 
 - **Zaxira nusxalari: rotatsiya boşqa bazaning nusxalarini öçirmaydi.** Bitta papkada nomi umumiy boşlanadigan
   bazalar bölsa (`savdo` va `savdo-filial`), `keep_last` / `-backup-keep` ularning nusxalarini birga sanardi va
@@ -18,6 +18,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Go 1.26.12**: Go standart kutubxonasidagi xavfsizlik tuzatişlari (`net/http`, `crypto/tls`, `html/template` va
   boşqalar; `govulncheck` 1.26.5 da IRMOQ kodiga tegişli 25 ta zaiflik körsatgan edi). `go.mod` dagi versiya CI va reliz
   yiğmasini ham belgilaydi. Tuzatiş mavjud dasturga faqat yangi yiğma bilan yetadi - dasturni qayta yiğing.
+- **"Yangiroq IRMOQ kerak" aniq aytiladi.** Konfiguratsiyaning `min_platform` qiymati işlayotgan platformadan yuqori
+  bölsa, nomaʼlum kalitlar röyxati örniga bitta xabar çiqadi: platformani yangilang. `min_platform` yozilmagan bölsa ham
+  nomaʼlum kalit yoki `kind` xatosi boşida konfiguratsiya yangiroq platforma uçun yozilgan bölişi mumkinligi aytiladi.
+  `irmoq check` past yoki yozilmagan `min_platform` uçun kerakli qiymatni maslahat beradi. Bu xabarlar 0.57.0 va
+  undan yangi platformada çiqadi.
+- Moslik namunasi `savdo-1.8.0-irmoq-0.57.0.db`.
 
 ## 0.56.0 (2026-12-20)
 
