@@ -28,7 +28,7 @@ func Backup(ctx context.Context, src, dst string, now time.Time) (string, error)
 			return "", err
 		}
 		base := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
-		dst = filepath.Join(dst, base+"-"+now.Format("20060102-150405")+".db")
+		dst = filepath.Join(dst, base+"-"+now.Format(BackupStamp)+".db")
 	} else if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return "", err
 	}
@@ -52,15 +52,40 @@ func Backup(ctx context.Context, src, dst string, now time.Time) (string, error)
 	return dst, nil
 }
 
-// Rotate — dir papkadagi `<prefix>-*.db` nusxalardan eng yangi keep tasini qoldiradi; o'chirilganlar
+// BackupStamp — zaxira fayli nomidagi vaqt şakli (`<prefix><vaqt><ext>`).
+const BackupStamp = "20060102-150405"
+
+// IsBackupName — name aynan şu prefix'ning zaxirasimi: prefix, vaqt va kengaytmadan boşqa hech narsa yöq.
+// Prefix'ning özini soliştiriş yetmaydi: `savdo-` uçun `savdo-filial-20261220-100000.db` ham mos kelardi va
+// umumiy papkada boşqa bazaning nusxalari sanalib, öçib ketardi (2026-12-25).
+func IsBackupName(name, prefix, ext string) bool {
+	rest, ok := strings.CutPrefix(name, prefix)
+	if !ok {
+		return false
+	}
+	stamp, ok := strings.CutSuffix(rest, ext)
+	if !ok || len(stamp) != len(BackupStamp) {
+		return false
+	}
+	_, err := time.Parse(BackupStamp, stamp)
+	return err == nil
+}
+
+// Rotate — dir papkadagi `<prefix>-<vaqt>.db` nusxalardan eng yangi keep tasini qoldiradi; o'chirilganlar
 // ro'yxatini qaytaradi. keep <= 0 — hech narsa o'chirilmaydi.
 func Rotate(dir, prefix string, keep int) ([]string, error) {
 	if keep <= 0 {
 		return nil, nil
 	}
-	matches, err := filepath.Glob(filepath.Join(dir, prefix+"-*.db"))
+	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
+	}
+	var matches []string
+	for _, e := range ents {
+		if !e.IsDir() && IsBackupName(e.Name(), prefix+"-", ".db") {
+			matches = append(matches, filepath.Join(dir, e.Name()))
+		}
 	}
 	sort.Strings(matches) // nom vaqt bilan tugaydi — leksik tartib = xronologik
 	var removed []string

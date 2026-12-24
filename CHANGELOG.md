@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Zaxira nusxalari: rotatsiya boşqa bazaning nusxalarini öçirmaydi.** Bitta papkada nomi umumiy boşlanadigan
+  bazalar bölsa (`savdo` va `savdo-filial`), `keep_last` / `-backup-keep` ularning nusxalarini birga sanardi va
+  kerakli nusxalarni öçirişi mumkin edi. Endi faqat `<baza>-<vaqt>` nomli öz nusxalari sanaladi. Umumiy papka
+  işlatgan bölsangiz, nusxalar borligini tekşiring - öçgani tiklanmaydi. Turli papkadagi BIR XIL nomli bazalarga
+  hamon alohida `directory` bering.
+- PostgreSQL avtomatik nusxasi nomida baza nomi: `irmoq-pg-<baza>-<vaqt>.dump`. Avvalgi `irmoq-pg-<vaqt>.dump`
+  fayllar papkada qoladi, lekin röyxatda körinmaydi va avtomatik öçirilmaydi (qaysi bazaniki ekani nomidan
+  bilinmaydi) - keraksizini qölda öçiring.
+
 ## 0.56.0 (2026-12-20)
 
 - **Ötkazilgan hujjatni tahrirlaş (1C «Записать» kabi)**: ötkazilgan hujjat formasi endi tahrirlanadi, «Saqlaş» va

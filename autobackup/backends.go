@@ -3,12 +3,15 @@ package autobackup
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
@@ -32,6 +35,29 @@ func ForSQLite(dbPath string, def *metadata.BackupDef, after func(dbPath, backup
 		}}
 }
 
+// pgDBNameRe, pgUserRe — kalit=qiymat körinişidagi DSN dan (qiymat qöştirnoqda bölişi mumkin).
+var (
+	pgDBNameRe = regexp.MustCompile(`(?:^|\s)dbname\s*=\s*(?:'([^']*)'|([^\s']+))`)
+	pgUserRe   = regexp.MustCompile(`(?:^|\s)user\s*=\s*(?:'([^']*)'|([^\s']+))`)
+)
+
+// pgPrefix — zaxira fayli nomining boşi: har baza öz nomi bilan, umumiy papkada rotatsiya boşqa bazaning
+// nusxalariga tegmasin. Baza nomi berilmagan bölsa PostgreSQL odati - foydalanuvçi nomi. Fayl nomiga
+// yaramaydigan belgilar kodlanadi (url.QueryEscape), şunda ikki xil nom bitta bölib qolmaydi.
+func pgPrefix(dsn string) string {
+	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
+		if kv, err := pq.ParseURL(dsn); err == nil {
+			dsn = kv
+		}
+	}
+	for _, re := range []*regexp.Regexp{pgDBNameRe, pgUserRe} {
+		if m := re.FindStringSubmatch(dsn); m != nil && m[1]+m[2] != "" {
+			return "irmoq-pg-" + url.QueryEscape(m[1]+m[2]) + "-"
+		}
+	}
+	return "irmoq-pg-"
+}
+
 // ForPostgres — PostgreSQL uchun Runner: `pg_dump --format=custom` (PATH'da bo'lishi shart;
 // bo'lmasa har urinish aniq xato beradi va holatda ko'rinadi). Fayl vaqtinchalik nomga yozilib,
 // tugagach qayta nomlanadi (yarim fayl qolmaydi).
@@ -40,13 +66,14 @@ func ForPostgres(dsn string, def *metadata.BackupDef) *Runner {
 	if dir == "" {
 		dir = "backups"
 	}
-	return &Runner{Dir: dir, Prefix: "irmoq-pg-", Ext: ".dump", Every: def.Every, KeepLast: def.KeepLast,
+	prefix := pgPrefix(dsn)
+	return &Runner{Dir: dir, Prefix: prefix, Ext: ".dump", Every: def.Every, KeepLast: def.KeepLast,
 		Do: func(ctx context.Context, d string, now time.Time) (string, error) {
 			bin, err := exec.LookPath("pg_dump")
 			if err != nil {
 				return "", fmt.Errorf("pg_dump topilmadi (PostgreSQL mijoz dasturlari PATH'da bo'lishi kerak): %w", err)
 			}
-			final := filepath.Join(d, "irmoq-pg-"+now.Format("20060102-150405")+".dump")
+			final := filepath.Join(d, prefix+now.Format(sqlite.BackupStamp)+".dump")
 			tmp := final + ".part"
 			out, err := exec.CommandContext(ctx, bin, "--format=custom", "--file", tmp, dsn).CombinedOutput()
 			if err != nil {

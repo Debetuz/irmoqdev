@@ -115,3 +115,33 @@ func TestRotate_KeepsNewest(t *testing.T) {
 		t.Error("boshqa bazaning nusxasiga tegilmasligi kerak")
 	}
 }
+
+// Nomi umumiy boşlanadigan bazalar (savdo va savdo-filial) bitta papkada: rotatsiya faqat öz bazasining
+// nusxalarini sanaydi va öçiradi. Avval `savdo` uçun keep=2 da uning öz nusxalari ham yöqolardi.
+func TestRotate_IgnoresOtherBasesWithSamePrefix(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "zaxira [1]") // Glob belgilari bor papka ham
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	all := []string{
+		"savdo-20261219-100000.db", "savdo-20261220-100000.db", "savdo-20261221-100000.db",
+		"savdo-filial-20261220-100000.db", "savdo-filial-20261221-100000.db", "savdo-qolda.db",
+	}
+	for _, n := range all {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removed, err := Rotate(dir, "savdo", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || filepath.Base(removed[0]) != all[0] {
+		t.Errorf("faqat %s öçişi kerak edi: %v", all[0], removed)
+	}
+	for _, n := range all[1:] {
+		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
+			t.Errorf("%s öçmasligi kerak edi", n)
+		}
+	}
+}

@@ -13,12 +13,14 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
 // Runner — bitta baza uchun zaxira jadvali.
 type Runner struct {
 	Dir      string        // zaxiralar papkasi
-	Prefix   string        // fayl nomi boshlanishi (ro'yxat va rotatsiya uchun)
+	Prefix   string        // fayl nomi: Prefix + sqlite.BackupStamp + Ext (ro'yxat va rotatsiya faqat shunday fayllarni oladi)
 	Ext      string        // ".db" yoki ".dump"
 	Every    time.Duration // oraliq
 	KeepLast int           // eng yangi N ta qoladi (0 — o'chirilmaydi)
@@ -83,7 +85,7 @@ func (r *Runner) Files() ([]File, error) {
 	out := []File{}
 	for _, e := range ents {
 		n := e.Name()
-		if e.IsDir() || !strings.HasPrefix(n, r.Prefix) || !strings.HasSuffix(n, r.Ext) {
+		if e.IsDir() || !sqlite.IsBackupName(n, r.Prefix, r.Ext) {
 			continue
 		}
 		info, err := e.Info()
@@ -157,7 +159,7 @@ func (r *Runner) afterBackup(ctx context.Context, path string) {
 
 // FilePath - papkadagi zaxira fayl yo'li (faqat shu Runner nusxalari; yo'l qochishi yo'q).
 func (r *Runner) FilePath(name string) (string, error) {
-	if name == "" || filepath.Base(name) != name || !strings.HasPrefix(name, r.Prefix) || !strings.HasSuffix(name, r.Ext) {
+	if name == "" || filepath.Base(name) != name || !sqlite.IsBackupName(name, r.Prefix, r.Ext) {
 		return "", fmt.Errorf("zaxira fayli nomi noto'g'ri: %q", name)
 	}
 	p := filepath.Join(r.Dir, name)
