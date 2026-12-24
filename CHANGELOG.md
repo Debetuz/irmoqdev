@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Hujjatlar bog'lanişi oynasi (1C «Структура подчиненности»).** Hujjat formasida va röyxatdagi "⋯" menyuda yangi
+  tugma: buyurtma -> sotuv -> tölov zanjiri bitta daraxtda, holati (ötkazilgan, qoralama, belgilangan) va ötiş havolasi
+  bilan. Bog'laniş ikki manbadan: `ref: Document.X` maydonlari (sarlavha va tabel qismi) va "asosida kiritiş" izi.
+  Bu izni platforma endi özi saqlaydi (`irmoq_doc_links`, hujjat bilan bitta tranzaksiyada) - sxemada havola maydoni
+  bölmasa ham (masalan sotuv asosida tölov). **Bu versiyadan oldin asosida kiritilgan hujjatlarda iz yöq**, ular faqat
+  havola maydoni orqali körinadi. API: `GET /api/v1/documents/{name}/{id}/structure`; buyruqlar panelida `structure`.
+  Foydalanuvçi öqiy olmaydigan hujjatlar (rol, qator çeklovi, yaşirin maydon) körinmaydi. Çegara - 300 ta hujjat.
+  Iz bazalar almaşuvida uzatilmaydi; SQLite -> PostgreSQL köçirişda köçadi.
+
 ## 0.57.0 (2026-12-25)
 
 - **Zaxira nusxalari: rotatsiya boşqa bazaning nusxalarini öçirmaydi.** Bitta papkada nomi umumiy boşlanadigan

@@ -233,6 +233,20 @@ func SQLiteToPostgres(ctx context.Context, reg *metadata.SchemaRegistry, src *sq
 		logf("ilova fayllar ko'chirildi: %d ta", nAtt)
 	}
 
+	// Hujjatlar bog'lanişi (irmoq_doc_links, 2026-12-25) — ham sxema DDL'iga kirmaydi.
+	links, err := src.AllDocLinks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("transfer: hujjatlar bog'lanişini öqişda xato: %w", err)
+	}
+	for _, l := range links {
+		if err := dst.AddDocLink(ctx, l); err != nil {
+			return nil, fmt.Errorf("transfer: hujjatlar bog'lanişi: %w", err)
+		}
+	}
+	if len(links) > 0 {
+		logf("hujjatlar bog'lanişi köçirildi: %d ta", len(links))
+	}
+
 	// Obyekt tarixi (irmoq_events, 2026-12-01) — ham sxema DDL'iga kirmaydi.
 	evs, err := src.AllEvents(ctx)
 	if err != nil {

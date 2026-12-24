@@ -67,6 +67,9 @@ type Engine struct {
 	// idemOnce — irmoq_idempotency jadvali bir marta yaratiladi (idempotency.go, B59).
 	idemOnce sync.Once
 	idemErr  error
+	// docLinksMu, docLinksOK — irmoq_doc_links jadvali bir marta yaratiladi (doclinks.go).
+	docLinksMu sync.Mutex
+	docLinksOK bool
 	// outboxMu/outboxOK — irmoq_outbox jadvali (outbox.go, 2026-12-07).
 	outboxMu sync.Mutex
 	outboxOK bool

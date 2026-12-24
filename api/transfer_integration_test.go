@@ -126,9 +126,17 @@ func TestIntegration_TransferSQLiteToPostgres(t *testing.T) {
 		Rows: map[string][]map[string]any{"register_stock": {{"quantity": "1.000"}}}}); err != nil {
 		t.Fatal(err)
 	}
+	// "Asosida kiritiş" izi (2026-12-25).
+	docLink := storage.DocLink{Child: storage.DocKey{Doc: "Sale", ID: sale}, Parent: storage.DocKey{Doc: "Receipt", ID: rcp1}}
+	if err := sq.AddDocLink(ctx, docLink); err != nil {
+		t.Fatal(err)
+	}
 	rep, err := transfer.SQLiteToPostgres(ctx, reg, sq, pg, transfer.Options{PageSize: 2, Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
 	if err != nil {
 		t.Fatalf("transfer: %v\n%s", err, strings.Join(logs, "\n"))
+	}
+	if ls, err := pg.DocLinks(ctx, []string{sale}); err != nil || len(ls) != 1 || ls[0] != docLink {
+		t.Errorf("hujjatlar bog'lanişi köçmadi: %v %v", ls, err)
 	}
 	if v, ok, err := pg.Setting(ctx, "lock_date"); err != nil || !ok || v != "2026-08-31" || rep.Settings < 2 {
 		t.Errorf("sozlamalar ko'chmadi: %q %v %v (Settings=%d)", v, ok, err, rep.Settings)

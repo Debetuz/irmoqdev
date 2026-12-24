@@ -414,6 +414,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}/stages", s.withAuth(s.handleDocumentStages))
 	mux.HandleFunc("GET /api/v1/events", s.withAuth(s.handleEvents))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}", s.withAuth(s.handleDocumentGet))
+	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/structure", s.withAuth(s.handleDocumentStructure)) // 2026-12-25: hujjatlar bog'lanişi
 	mux.HandleFunc("PUT /api/v1/documents/{name}/{id}", s.withAuth(s.logged("document", "update", s.handleDocumentUpdate)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/post", s.withAuth(s.logged("document", "post", s.handleDocumentPost)))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/unpost-log", s.withAuth(s.handleUnpostLog)) // B60: faqat admin

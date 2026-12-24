@@ -4389,7 +4389,7 @@ async function openCmdPanelDesigner(kind, name) {
 // "asosida kiritiş" maqsadlari. Jonli formadan kelgan röyxat yorliqlarni aniqlaştiradi.
 function cpKnown(kind, name) {
   const syn = (o) => (o && o.synonyms && (o.synonyms[i18n.lang] || o.synonyms.ru)) || (o && (o.title || o.name)) || "";
-  const std = kind === "document" ? ["save", "post", "unpost", "mark", "copy", "attachments", "history", "list"] : ["save", "list", "mark", "attachments", "history"];
+  const std = kind === "document" ? ["save", "post", "unpost", "mark", "copy", "attachments", "history", "structure", "list"] : ["save", "list", "mark", "attachments", "history"];
   const out = std.map((k) => ({ key: k, label: t("cfg.cp.k_" + k) }));
   if (kind === "document") {
     const docs = (state.meta && state.meta.documents) || [];

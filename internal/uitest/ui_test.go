@@ -309,6 +309,29 @@ func TestUI_RejectedSaleStaysDraft(t *testing.T) {
 	}
 }
 
+// Kirim asosida sotuv kiritiladi, «Структура подчиненности» oynasida ikkalasi körinadi va ota hujjatga ötiladi.
+func TestUI_DocumentStructure(t *testing.T) {
+	a := startApp(t)
+	r := a.seed()
+	receipt := a.create("/documents/Receipt", map[string]any{
+		"header":   map[string]any{"supplier": r.partner},
+		"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": "3", "price": "4000.00"}}},
+	})
+	p := newPage(t, a.url)
+	p.open("/#/document/Receipt/" + receipt)
+	p.click("asosida kiritiş", cmd("based_on:Sale"))
+	p.until("yangi sotuv formasi", `location.hash.endsWith("/document/Sale/new")`)
+	p.click("saqlaş", cmd("save"))
+	p.until("sotuv saqlandi", `location.hash.includes("/document/Sale/") && !location.hash.endsWith("/new")`)
+	p.click("bog'liq hujjatlar", cmd("structure"))
+	p.until("daraxtda kirim va uning ostida joriy sotuv", `(() => {
+	  const rows = [...document.querySelectorAll(".overlay .doc-tree-row")];
+	  return rows.length === 2 && rows[0].textContent.includes(metaLbl("documents", "Receipt")) && rows[0].textContent.includes("KIR-") &&
+	    rows[1].matches(".doc-tree .doc-tree .current") && rows[1].textContent.includes(metaLbl("documents", "Sale")); })()`)
+	p.click("kirimga ötiş", `document.querySelector(".overlay .doc-tree-row a")`)
+	p.until("kirim hujjati oçildi, oyna yopildi", `location.hash.endsWith(`+js("/document/Receipt/"+receipt)+`) && !document.querySelector(".overlay")`)
+}
+
 // 5. Kiriş oynasi va rol: notöğri parol rad etiladi, omborçi faqat öz bölimlarini köradi.
 func TestUI_LoginAndRole(t *testing.T) {
 	a := startApp(t)

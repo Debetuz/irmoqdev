@@ -5413,3 +5413,14 @@ Ibrohim tanlagan tört takomillaştiriş, har biri alohida:
    git teglaridan) böyiça `irmoq check` min_platform pastligini aytadi. Hodisa: GishtZavod 1.2.0 (`where:`, 0.55) 0.54 da
    "field where not found in type metadata.rawJournal" bilan oçilmagan. Çeklov: allaqaçon çiqarilgan eski platformalar
    xabari özgarmaydi; (c) faqat YAML kalitlarini biladi - yangi qiymat (masalan yangi `view:` turi) va skript funksiyasini emas.
+
+## Hujjatlar bog'lanişi oynasi (2026-12-25)
+
+Ibrohim sörovi: buyurtma -> sotuv -> tölov bitta oynada (1C «Структура подчиненности»; OneBase'da hali faqat boşlang'iç
+qismi bor). Savdo'da tölov (`CashIn`) sotuv asosida kiritiladi, lekin sotuvga havola maydoni yöq - faqat `ref`
+maydonlariga tayanilsa zanjir uzilardi. Şuning uçun "asosida kiritiş" izini platforma saqlaydi (`irmoq_doc_links`,
+kerak bölganda yaratiladi, sxema DDL'i va saqlaş formati özgarmaydi). Rad etilgan variant: har konfiguratsiyaga
+`sale`/`purchase` havola maydoni qöşiş - har muallif eslab yurişi kerak bölardi. Yaroqsiz asos belgisi avvalgidek jim
+ötkaziladi (hujjat yaratiladi, iz yozilmaydi). Kod orqali yaratilgan hujjatlarda (işlov, HTTP servis, almaşuv) iz yöq -
+bog'laniş kerak bölsa `ref` maydoni qöyiladi. Eski hujjatlarga iz tiklanmaydi. Havola maydonlariga indeks qöşilmadi:
+daraja böyiça bitta `IN` sörov; katta bazada sekinlaşsa muallif `indexes:` bilan qöşadi.

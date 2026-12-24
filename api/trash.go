@@ -358,6 +358,9 @@ func (s *Server) trashDeleteOne(ctx context.Context, it trashItem) error {
 	if as, ok := s.Store.(storage.AttachmentStore); ok {
 		_ = as.DeleteAttachmentsOf(ctx, table, it.ID)
 	}
+	if ls, ok := s.Store.(storage.DocLinkStore); ok && it.Kind == "document" {
+		_ = ls.DeleteDocLinksOf(ctx, storage.DocKey{Doc: it.Name, ID: it.ID})
+	}
 	if el, ok := s.Store.(storage.EventLog); ok {
 		_ = el.AppendEvent(ctx, storage.ObjectEvent{Kind: it.Kind, Object: it.Name, ObjectID: it.ID, Action: "delete",
 			User: storage.AuditUser(ctx), At: time.Now().UTC()})

@@ -5548,6 +5548,38 @@ function copyDocument(doc, name, data) {
 // docRowMenu - hujjatlar ro'yxatidagi qator amallari (2026-12-08): ochish, o'tkazish yoki bekor qilish, nusxa,
 // bosma shakllar, tarix, o'chirish belgisi. Yozish huquqi yo'q bo'lsa - faqat ko'rish amallari; server baribir
 // ruxsatni tekshiradi.
+// Hujjatlar bog'lanişi (2026-12-25, 1C "Структура подчиненности"): buyurtma -> sotuv -> tölov daraxti.
+// hasStructure - şu tur boşqa hujjatga havola qiladimi yoki unga havola qilinadimi (aks holda tugma yöq).
+function hasStructure(name) {
+  const docs = state.meta.documents || [];
+  const refs = (d) => [...d.header, ...d.sections.flatMap((s) => s.fields)].filter((f) => f.ref_kind === "document").map((f) => f.ref_name).concat(d.based_on || []);
+  return docs.some((d) => (d.name === name ? refs(d).length > 0 : refs(d).includes(name)));
+}
+
+async function showStructure(name, id) {
+  let res;
+  try { res = await api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}/structure`); } catch (err) { toast(err.message, "err"); return; }
+  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", close); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const label = (n) => [metaLbl("documents", n.document), n.number || (n.number === null ? "…" + shortId(n.id) : ""), t("structure.from", { date: wall(n.date) })].filter(Boolean).join(" ");
+  const branch = (nodes) => h("ul", { class: "doc-tree" }, nodes.map((n) => h("li", null,
+    h("div", { class: "doc-tree-row" + (n.current ? " current" : "") },
+      statusIcon(n.posted, n.deleted),
+      n.current ? h("strong", { "aria-current": "true" }, label(n)) : h("a", { href: `#/document/${enc(n.document)}/${enc(n.id)}`, onclick: close }, label(n)),
+      n.repeated ? h("span", { class: "muted" }, t("structure.repeated")) : null),
+    n.children.length ? branch(n.children) : null)));
+  const alone = res.roots.length === 1 && !res.roots[0].children.length;
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list", role: "dialog", "aria-label": t("structure.title") },
+      h("div", { class: "card-head" }, h("h2", null, t("structure.title")), h("button", { type: "button", class: "icon-btn", "aria-label": t("common.close"), onclick: close }, "✕")),
+      res.truncated ? h("div", { class: "alert info" }, t("structure.truncated")) : null,
+      h("div", { class: "table-wrap" }, branch(res.roots)),
+      alone ? h("p", { class: "muted" }, t("structure.empty")) : null));
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("hashchange", close);
+  document.body.append(overlay);
+}
+
 function docRowMenu(doc, name, r, x, y) {
   const base = `/api/v1/documents/${enc(name)}/${enc(r.id)}`;
   const run = (fn, okText) => async () => {
@@ -5563,6 +5595,7 @@ function docRowMenu(doc, name, r, x, y) {
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
     items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
   }
+  if (hasStructure(name)) items.push({ label: t("structure.title"), onClick: () => showStructure(name, r.id) });
   items.push({ label: t("history.title"), onClick: () => historyButton("document", name, r.id).click() });
   if (doc.can_write !== false) {
     items.push("-", r.deleted
@@ -5932,6 +5965,7 @@ async function documentForm(name, id) {
     ]),
     dropMenu(t("doc.based_on_menu"), basedOnButtons),
     id ? dropMenu(t("related.menu"), relatedLinks(doc.related, id, data.header)) : null,
+    id && hasStructure(name) ? cmdTag("structure", h("button", { type: "button", class: "btn", onclick: () => showStructure(name, id) }, t("structure.title"))) : null,
     cmdTag("copy", copyBtn),
     id && !panel ? cmdTag("history", historyButton("document", name, id)) : null,
     cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));

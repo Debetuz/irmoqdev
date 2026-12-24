@@ -7,7 +7,7 @@ import (
 )
 
 // CommandPanelDef — forma buyruqlar paneli (0.31, Forma muharriri 2): tugmalar tartibi, yaşirinlari va "Ещё" menyusiga
-// olinganlari. Kalitlar: save, post, unpost, mark, copy, attachments, history, list, cmd:<form_commands nomi>,
+// olinganlari. Kalitlar: save, post, unpost, mark, copy, attachments, history, structure, list, cmd:<form_commands nomi>,
 // print:<bosma şakl>, based_on:<hujjat>. Faqat taqdimot; ruxsat va holat (o'tkazilgan, belgilangan) baribir hal qiladi.
 type CommandPanelDef struct {
 	Order  []string
@@ -40,7 +40,7 @@ func panelTitles(el errorList, who string, raw *rawCommandPanel) ([]string, map[
 	return keys, out
 }
 
-var cmdKeyRe = regexp.MustCompile(`^(save|post|unpost|mark|copy|attachments|history|list|(cmd|print|based_on|related):[A-Za-z_][A-Za-z0-9_]*)$`)
+var cmdKeyRe = regexp.MustCompile(`^(save|post|unpost|mark|copy|attachments|history|structure|list|(cmd|print|based_on|related):[A-Za-z_][A-Za-z0-9_]*)$`)
 
 func parseCommandPanel(el errorList, who string, raw *rawCommandPanel, formCommands []FormCommandDef, printForms []PrintFormDef, related []RelatedDef) *CommandPanelDef {
 	if raw == nil {
@@ -64,7 +64,7 @@ func parseCommandPanel(el errorList, who string, raw *rawCommandPanel, formComma
 			kind, name, _ := strings.Cut(k, ":")
 			switch {
 			case !cmdKeyRe.MatchString(k):
-				el.addf(p, "%s: buyruq kaliti %q noma'lum (save, post, unpost, mark, copy, attachments, history, list, cmd:X, print:X, based_on:X, related:X)", who, k)
+				el.addf(p, "%s: buyruq kaliti %q noma'lum (save, post, unpost, mark, copy, attachments, history, structure, list, cmd:X, print:X, based_on:X, related:X)", who, k)
 			case kind == "cmd" && !cmds[name]:
 				el.addf(p, "%s: %q - form_commands'da bunday buyruq yo'q", who, k)
 			case kind == "related" && !rels[name]:

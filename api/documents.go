@@ -198,8 +198,13 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	parent, err := s.docLinkParent(r, doc, body.BasedOn) // 2026-12-25: hujjatlar bog'lanişi
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	var id string
-	if idem != nil || onecRun != nil {
+	if idem != nil || onecRun != nil || parent != nil {
 		// Kalit, 1C'dan yangi elementlar va hujjat bitta tranzaksiyada (B59, 2026-12-07).
 		err = s.inTx(r.Context(), func(tx storage.Tx) error {
 			if onecRun != nil {
@@ -210,6 +215,13 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 			var cerr error
 			if id, cerr = document.CreateTx(r.Context(), tx, doc, header, sections); cerr != nil {
 				return cerr
+			}
+			if parent != nil {
+				if lt, ok := tx.(storage.DocLinkTx); ok {
+					if lerr := lt.PutDocLink(r.Context(), storage.DocLink{Child: storage.DocKey{Doc: doc.Name, ID: id}, Parent: *parent}); lerr != nil {
+						return lerr
+					}
+				}
 			}
 			if idem == nil {
 				return nil
