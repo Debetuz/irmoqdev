@@ -269,8 +269,10 @@ suite without `-race` there and say so in your report.
    copying `app.yaml`; `kind: app` itself carries `vendor`, `version`,
    `copyright`, `website`, `edition`.
 18. **Customer databases survive platform upgrades (2026-12-01, B51).**
-   From v0.7.0 (`metadata.StorageFormat` "3") on, real customers' databases
-   exist. Bumping `StorageFormat` without a migration step breaks them.
+   As of 2026-12-25 no customer uses the product, so databases of old Savdo
+   versions need no support; revisit this with the first customer. The
+   platform mechanism stays: bumping `StorageFormat` without a migration step
+   breaks existing databases.
    Every new format N needs an upgrade step `formatUpgrades[N]` in
    `standalone/formatup.go` (runs once, in one transaction, after an
    automatic backup; `TestFormatUpgradesComplete` fails without it).
@@ -279,12 +281,11 @@ suite without `-race` there and say so in your report.
    configurations written for an older IRMOQ must keep loading. Never remove
    or rename a `kind`, a YAML key or a field type; deprecate instead (keep
    accepting it, log a warning, map it to the new form). Breaking changes
-   only in a MAJOR release, announced in CHANGELOG. Each platform release
-   adds a sample customer database to `standalone/testdata/compat/`
-   (`IRMOQ_WRITE_COMPAT_FIXTURE=1 go test ./standalone -run
-   TestWriteCompatFixture`); `TestCompat_OldReleaseDatabases` opens every
-   sample with the current platform and current Savdo, reads old data and
-   posts a new document. Never delete old samples.
+   only in a MAJOR release, announced in CHANGELOG. Sample databases of old
+   releases were removed on 2026-12-25 (Savdo 1.x, no customer uses the
+   product yet). When the first customer starts, bring them back: one sample
+   per platform release plus a test that opens it with the current platform
+   (previous version of the test: `git log -- standalone/compat_test.go`).
     A new YAML key also gets a line in `metadata/schema_keys.txt`
     (`rawType.key version`; `TestSchemaKeys_Complete` names the missing one).
     From it `irmoq check` warns when `min_platform` in `app.yaml` is lower than
@@ -329,8 +330,7 @@ suite without `-race` there and say so in your report.
    Layer versions, export and import use one zip format (layer files +
    `.irmoq-layer.json` path -> base_hash manifest); replacing the layer
    always validates the schema first and snapshots the current layer.
-   Since 0.12.0 the compatibility fixture carries a layer - a new platform
-   must open customer databases with customizations.
+   A new platform must open customer databases with customizations.
 22. **Declared indexes never block startup (2026-12-01, B65/B66).**
    `indexes:` are synced on every start (`storage.IndexSyncer.SyncIndexes`,
    names `uq_*` / `dix_*`), not only when the schema version changes. If

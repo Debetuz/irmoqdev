@@ -41,8 +41,8 @@ Yuqori qatlam SQL/dialektni bilmaydi: bog'laniş faqat `storage.Record`/`Query` 
 6. Registrlar Append-Only: UPDATE yöq, DELETE faqat ötkazişni bekor qilişda `recorder_id` böyiça (AGENTS 8).
 7. Işlatilmagan `kind:` uçun jadval ham, xarajat ham yöq (pay-as-you-go).
 8. Sxema yuklaş: Parse -> Link -> Finalize; xato - işga tuşişda, işlayotganda emas.
-9. Mijoz bazasi va konfiguratsiyasi yangi platformada oçilişi şart: format qadami, sxema tili faqat kengayadi,
-   har relizga moslik namunasi (AGENTS 18, 19).
+9. Mijoz bazasi va konfiguratsiyasi yangi platformada oçilişi şart: format qadami, sxema tili faqat kengayadi
+   (AGENTS 18, 19). Hali mijoz yöq: eski Savdo bazalari qöllanmaydi, birinçi mijoz çiqsa qayta köriladi (2026-12-25).
 10. Asosiy namuna - Go'dagi OneBase, ikkinçisi - 1C.
 
 **Yangi `kind:` qöşişdan oldin:** (a) mavjud `kind` içida bölim yoki maydon bölib sig'maydimi? (b) yangi Go tipi
