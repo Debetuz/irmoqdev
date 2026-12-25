@@ -12,4 +12,4 @@ groups:
     items: [Register.Stock, Register.Batches, Register.Reserves, Register.Losses, Report.StockByItem, Report.ReservesReport]
   - name: setup
     synonyms: {ru: "Справочники", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
-    items: [Catalog.Warehouses, Catalog.Items, Catalog.Units]
+    items: [Catalog.Warehouses, Catalog.Items, Catalog.Units, Catalog.ItemUnits]

@@ -9,6 +9,7 @@ permissions:
     Contracts: [read, write]
     Items: [read]
     Units: [read]
+    ItemUnits: [read]
     Warehouses: [read]
     CashAccounts: [read]
     CashFlowItems: [read]

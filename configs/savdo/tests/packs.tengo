@@ -1,0 +1,112 @@
+// Savdo 2.0: öramlar - 1 quti = 12 dona. Hujjatda miqdor va narx öramda, qoldiq va FIFO tannarx asosiy birlikda.
+// Işga tuşiriş: irmoq test -schema configs/savdo -run packs
+form := func(doc, field, header, row, rows) {
+	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
+}
+based := func(doc, source, id) { return api.post("/api/v1/documents/" + doc + "/based-on", {source: source, source_id: id}).sections.rows }
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Ombor"})
+wh2 := catalogs.Warehouses.create({title: "Dökon"})
+cp := catalogs.Counterparties.create({title: "Hamkor"})
+tea := catalogs.Items.create({title: "Çoy", sku: "Q-1", unit: unit})
+cup := catalogs.Items.create({title: "Piyola", sku: "Q-2", unit: unit})
+box := catalogs.ItemUnits.create({owner: tea, title: "Quti (12)", ratio: "12"})
+block := catalogs.ItemUnits.create({owner: tea, title: "Blok (120)", ratio: "120"})
+cupbox := catalogs.ItemUnits.create({owner: cup, title: "Quti (6)", ratio: "6"})
+assert.ok(box, "öram")
+assert.fails(catalogs.ItemUnits.create({owner: tea, title: "Xato", ratio: "0"}), "musbat", "nol miqdorli öram")
+stock := func(item, w) {
+	q := query("SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, item = &I AND warehouse = &W) AS s", {I: item, W: w})
+	if len(q) == 0 { return "0" }
+	return string(q[0].q)
+}
+batches := func() { return string(query("SELECT SUM(b.amount_balance) AS a FROM Register.Batches.Balance(NULL, item = &I) AS b", {I: tea})[0].a) }
+
+// Kirim: 10 quti x 10 000 = 100 000 söm, omborda 120 dona. Dona narxiga bölinganda (833.33) ham summa buzilmaydi.
+p := documents.Purchase.create({supplier: cp, warehouse: wh}, {rows: [{item: tea, quantity: "10", pack: box, price: "10000", amount: "100000"}]})
+assert.ok(documents.Purchase.post(p, "2026-03-01T09:00:00Z"), "qutida kirim")
+assert.equal(stock(tea, wh), "120", "qoldiq donada")
+assert.equal(batches(), "100000", "partiya summasi tiyingaça töğri")
+
+// Begona öram va 3 xonadan ortiq kasr rad etiladi.
+bad := documents.Purchase.create({supplier: cp, warehouse: wh}, {rows: [{item: tea, quantity: "1", pack: cupbox, price: "1", amount: "1"}]})
+assert.fails(documents.Purchase.post(bad, "2026-03-01T10:00:00Z"), "boşqa tovarga", "begona öram")
+odd := catalogs.ItemUnits.create({owner: cup, title: "Kasr", ratio: "0.125"})
+bad = documents.Purchase.create({supplier: cp, warehouse: wh}, {rows: [{item: cup, quantity: "0.5", pack: odd, price: "2", amount: "1"}]})
+assert.fails(documents.Purchase.post(bad, "2026-03-01T10:00:00Z"), "kasr", "0.0625 dona")
+
+// Forma: narx donada (asosiy birlik), öram tanlansa öramniki. Oxirgi kirim qutida bölgan - dona narxi 833.33, ustama 20%.
+r := form("Sale", "rows.item", {warehouse: wh}, {item: tea, quantity: "2", price: ""}, []).row
+assert.equal(r.price, "1000", "dona narxi: 833.33 + 20%")
+r = form("Sale", "rows.pack", {warehouse: wh}, {item: tea, quantity: "2", pack: box, price: "1000", amount: "2000"}, []).row
+assert.equal(r.price, "12000", "quti narxi")
+assert.equal(r.amount, "24000", "2 quti summasi")
+r = form("Sale", "rows.pack", {warehouse: wh}, {item: tea, quantity: "2", pack: "", price: "12000", amount: "24000"}, []).row
+assert.equal(r.price, "1000", "öram olib taşlansa yana dona narxi")
+r = form("Sale", "rows.item", {warehouse: wh}, {item: cup, quantity: "1", pack: box, price: ""}, []).row
+assert.equal(r.pack, "", "tovar almaşsa eski öram tozalanadi")
+r = form("CustomerOrder", "rows.pack", {warehouse: wh}, {item: tea, quantity: "3", pack: box, price: ""}, []).row
+assert.equal(r.amount, "36000", "buyurtmada quti narxi")
+r = form("SupplierOrder", "rows.pack", {warehouse: wh}, {item: tea, quantity: "1", pack: box, price: ""}, []).row
+assert.equal(r.price, "9999.96", "taʼminotçiga buyurtma: dona narxi x 12")
+
+// Buyurtma: 5 quti + 7 dona, 2 quti rezerv (24 dona).
+o := documents.CustomerOrder.create({customer: cp, warehouse: wh}, {rows: [
+	{item: tea, quantity: "5", pack: box, price: "11500", amount: "57500", reserve: "2"},
+	{item: tea, quantity: "7", price: "1000", amount: "7000", reserve: "0"}]})
+assert.ok(documents.CustomerOrder.post(o, "2026-03-02T09:00:00Z"), "buyurtma")
+assert.equal(string(query("SELECT r.quantity_balance AS q FROM Register.Reserves.Balance(NULL, item = &I) AS r", {I: tea})[0].q), "24", "rezerv donada")
+assert.equal(string(query("SELECT r.quantity_balance AS q FROM Register.OrdersToShip.Balance(NULL, item = &I) AS r", {I: tea})[0].q), "67", "jönatiladigan miqdor donada")
+f := based("Sale", "CustomerOrder", o)
+assert.equal(len(f), 2, "asosida: ikki qator")
+assert.equal(f[0].pack, box, "öram saqlanadi")
+assert.equal(f[0].quantity + " x " + f[0].price + " = " + f[0].amount, "5 x 11500 = 57500", "narx va summa buyurtmadagiça")
+
+// Qisman jönatiş: 2 quti; keyin qolgani 3 quti + 7 dona; yana 18 dona - quti oçilgan, qoldiq qator donada.
+s := documents.Sale.create({customer: cp, warehouse: wh, customer_order: o}, {rows: [{item: tea, quantity: "2", pack: box, price: "11500", amount: "23000"}]})
+assert.ok(documents.Sale.post(s, "2026-03-03T09:00:00Z"), "2 quti sotildi")
+assert.equal(stock(tea, wh), "96", "120 - 24")
+assert.equal(batches(), "80000", "FIFO tannarx: 24 dona = 20 000")
+f = based("Sale", "CustomerOrder", o)
+assert.equal(f[0].quantity, "3", "3 quti qoldi")
+s2 := documents.Sale.create({customer: cp, warehouse: wh, customer_order: o}, {rows: [{item: tea, quantity: "18", price: "1000", amount: "18000"}]})
+assert.ok(documents.Sale.post(s2, "2026-03-03T10:00:00Z"), "18 dona sotildi")
+f = based("Sale", "CustomerOrder", o)
+assert.equal(f[0].quantity, "18", "36 - 18 dona: butun quti emas")
+assert.equal(is_undefined(f[0].pack) || f[0].pack == "", true, "öramsiz qator")
+assert.equal(f[0].price, "958.33", "dona narxi 11500 / 12")
+assert.equal(f[1].quantity, "7", "ikkinçi qator tegilmagan")
+
+// Omborda yetmasa - asosiy birlikda solişteriladi: 78 dona bor, 7 quti = 84.
+s3 := documents.Sale.create({customer: cp, warehouse: wh}, {rows: [{item: tea, quantity: "7", pack: box, price: "12000", amount: "84000"}]})
+assert.fails(documents.Sale.post(s3, "2026-03-04T09:00:00Z"), "yetarli emas", "7 quti yöq")
+
+// Qaytariş: 1 quti sotuv asosida; köçiriş va hisobdan çiqariş ham öramda.
+f = based("CustomerReturn", "Sale", s)
+assert.equal(f[0].pack, box, "qaytarişda öram")
+rt := documents.CustomerReturn.create({customer: cp, warehouse: wh, sale: s}, {rows: [{item: tea, quantity: "1", pack: box, price: "11500"}]})
+assert.ok(documents.CustomerReturn.post(rt, "2026-03-05T09:00:00Z"), "1 quti qaytdi")
+assert.equal(stock(tea, wh), "90", "78 + 12")
+rt2 := documents.CustomerReturn.create({customer: cp, warehouse: wh, sale: s}, {rows: [{item: tea, quantity: "2", pack: box, price: "11500"}]})
+assert.fails(documents.CustomerReturn.post(rt2, "2026-03-05T10:00:00Z"), "ko'p", "sotilganidan köp qaytmaydi")
+t := documents.Transfer.create({from_warehouse: wh, to_warehouse: wh2}, {rows: [{item: tea, quantity: "3", pack: box}]})
+assert.ok(documents.Transfer.post(t, "2026-03-06T09:00:00Z"), "3 quti köçirildi")
+assert.equal(stock(tea, wh2), "36", "dökonda 36 dona")
+w := documents.WriteOff.create({warehouse: wh2, reason: "damage"}, {rows: [{item: tea, quantity: "1", pack: box}, {item: tea, quantity: "2"}]})
+assert.ok(documents.WriteOff.post(w, "2026-03-07T09:00:00Z"), "hisobdan çiqariş")
+assert.equal(stock(tea, wh2), "22", "36 - 12 - 2")
+
+// Taʼminotçiga buyurtma -> kirim asosida.
+so := documents.SupplierOrder.create({supplier: cp, warehouse: wh}, {rows: [{item: tea, quantity: "4", pack: block, price: "95000", amount: "380000"}]})
+assert.ok(documents.SupplierOrder.post(so, "2026-03-08T09:00:00Z"), "taʼminotçiga buyurtma")
+f = based("Purchase", "SupplierOrder", so)
+assert.equal(f[0].quantity + " " + f[0].pack, "4 " + block, "kirim blokda")
+p2 := documents.Purchase.create({supplier: cp, warehouse: wh, supplier_order: so}, {rows: [{item: tea, quantity: "1", pack: block, price: "95000", amount: "95000"}]})
+assert.ok(documents.Purchase.post(p2, "2026-03-09T09:00:00Z"), "1 blok keldi")
+assert.equal(based("Purchase", "SupplierOrder", so)[0].quantity, "3", "3 blok qoldi")
+
+// Işlatilgan öram miqdori özgarmaydi (eski hujjat qayta ötkazilsa qoldiq boşqa çiqardi), nomi özgaradi.
+assert.fails(catalogs.ItemUnits.update(box, {ratio: "10"}), "işlatilgan", "işlatilgan öram")
+assert.ok(catalogs.ItemUnits.update(box, {title: "Quti 12 dona"}), "nomini tahrirlaş mumkin")
+free := catalogs.ItemUnits.create({owner: tea, title: "Yangi", ratio: "5"})
+assert.ok(catalogs.ItemUnits.update(free, {ratio: "6"}), "işlatilmagan öram özgaradi")

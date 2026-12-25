@@ -1,0 +1,26 @@
+# Tovar öramlari (Savdo 2.0; 1C "Единицы измерения номенклатуры"): 1 quti = 12 dona. Tovar kartoçkasida kiritiladi.
+# Hujjat qatorida öram tanlansa miqdor va narx şu öramda, registrlarga esa asosiy birlikda yoziladi (modules/units.tengo).
+kind: catalog
+name: ItemUnits
+owner: Items
+synonyms: {ru: "Упаковки товаров", uz-Cyrl: "Товар ўрамлари", uz-Latn: "Tovar öramlari", en: "Item packs"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 50
+  - name: ratio
+    synonyms: {ru: "Сколько основных единиц", uz-Cyrl: "Нечта асосий бирлик", uz-Latn: "Neçta asosiy birlik", en: "Base units in pack"}
+    type: decimal
+    precision: 18
+    scale: 3
+order_by: [ratio]
+before_write: |
+  if object.ratio <= decimal("0") { reject("Öramdagi miqdor musbat bölişi kerak") }
+  if !is_new {
+      // Işlatilgan öramning miqdori özgarsa, eski hujjat qayta ötkazilganda qoldiq jimgina boşqa çiqardi.
+      old := query.run("SELECT u.ratio AS ratio, u.owner AS item FROM Catalog.ItemUnits AS u WHERE u.id = &Id", {Id: id})
+      if len(old) > 0 && (old[0].ratio != object.ratio || old[0].item != object.owner) && import("units").used(query, id) {
+          reject("Bu öram hujjatlarda işlatilgan: miqdori va tovarini özgartirib bölmaydi. Yangi öram kiriting")
+      }
+  }

@@ -43,6 +43,12 @@ tabular_sections:
       type: decimal
       precision: 18
       scale: 3
+    # Öram (Savdo 2.0): miqdor va narx şu öramda; böş - tovarning asosiy birligida. Opsiya öçiq bölsa ustun yaşirin.
+    - name: pack
+      synonyms: {ru: "Упаковка", uz-Cyrl: "Ўрам", uz-Latn: "Öram", en: "Pack"}
+      type: ref
+      ref: Catalog.ItemUnits
+      optional: true
 numbering:
   prefix: "HC-"
   length: 6
@@ -55,9 +61,9 @@ script_inline: |
   zero := decimal("0")
   need := {}
   order := []
-  for row in rows {
-      q := decimal(row.quantity)
-      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+  base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
+  for i, row in rows {
+      q := base[i]
       if is_undefined(need[row.item]) { need[row.item] = q; order = append(order, row.item) } else { need[row.item] = need[row.item] + q }
   }
   lots := {}
@@ -69,8 +75,8 @@ script_inline: |
       }
       lots[item] = list
   }
-  for row in rows {
-      qty := decimal(row.quantity)
+  for i, row in rows {
+      qty := base[i]
       got := fifo.take(lots[row.item], qty, zero)
       for part in got.parts {
           movements.Batches.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.warehouse,

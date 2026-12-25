@@ -73,6 +73,12 @@ tabular_sections:
       type: decimal
       precision: 18
       scale: 3
+    # Öram (Savdo 2.0): miqdor va narx şu öramda; böş - tovarning asosiy birligida. Opsiya öçiq bölsa ustun yaşirin.
+    - name: pack
+      synonyms: {ru: "Упаковка", uz-Cyrl: "Ўрам", uz-Latn: "Öram", en: "Pack"}
+      type: ref
+      ref: Catalog.ItemUnits
+      optional: true
     - name: price
       synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
       type: decimal
@@ -192,8 +198,24 @@ on_change:
     if res.note != "" { user_message(res.note) }
   rows.item: |
     pricing := import("pricing")
+    pack := import("units").own(query, row.pack, row.item)
+    if pack == "" { set_row({pack: ""}) }
     if row.item != "" {
-        p := pricing.doc_price(query, constants, decimal, row.item, header)
+        p := pricing.doc_price(query, constants, decimal, row.item, header, pack)
+        if !is_undefined(p) {
+            set_row({price: p})
+            a := pricing.amount(decimal, row.quantity, string(p))
+            if !is_undefined(a) {
+                set_row({amount: a})
+                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
+            }
+        }
+    }
+  # Öram almaşsa narx yangi öramniki bölişi kerak (quti narxi = dona narxi x 12).
+  rows.pack: |
+    pricing := import("pricing")
+    if row.item != "" {
+        p := pricing.doc_price(query, constants, decimal, row.item, header, row.pack)
         if !is_undefined(p) {
             set_row({price: p})
             a := pricing.amount(decimal, row.quantity, string(p))
@@ -225,19 +247,17 @@ based_on:
     script_inline: |
       // Buyurtmaning hali jo'natilmagan qismi (OrdersToShip qoldig'i).
       fill.header.set({org: source.org, customer: source.customer, warehouse: source.warehouse, customer_order: source.id, price_type: source.price_type})
-      left := query.run("SELECT b.item AS item, b.quantity_balance AS q, b.amount_balance AS a FROM Register.OrdersToShip.Balance(NULL, customer_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id})
-      for r in left {
-          price := (r.a / r.q).round(2)
-          amt := (r.q * price).round(2)
-          line := {item: r.item, quantity: r.q, price: price, amount: amt}
-          v := import("pricing").vat_fields(query, constants, decimal, r.item, amt, false, source.org)
+      left := {}
+      for r in query.run("SELECT b.item AS item, b.quantity_balance AS q FROM Register.OrdersToShip.Balance(NULL, customer_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id}) { left[r.item] = r.q }
+      for line in import("units").rest_lines(query, decimal, rows, left) {
+          v := import("pricing").vat_fields(query, constants, decimal, line.item, line.amount, false, source.org)
           if v.vat_amount != "" { line.vat_rate = v.vat_rate; line.vat_amount = v.vat_amount }
           fill.rows.add(line)
       }
   - source: Purchase
     script_inline: |
       fill.header.set({org: source.org, warehouse: source.warehouse})
-      for r in rows { fill.rows.add({item: r.item, quantity: r.quantity, price: r.price, amount: r.amount}) }
+      for r in rows { fill.rows.add({item: r.item, quantity: r.quantity, pack: r.pack, price: r.price, amount: r.amount}) }
   - onec: buh
     object: Document_РеализацияТоваровУслуг
     filter: Posted eq true
@@ -272,11 +292,11 @@ script_inline: |
       if import("org").of(o[0].org, constants, reject) != org { reject("Buyurtma boşqa taşkilotga tegişli") }
   }
   // 1) Har tovar bo'yicha jami kerakli miqdor.
+  base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
   need := {}
   order := []
-  for row in rows {
-      q := decimal(row.quantity)
-      if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+  for i, row in rows {
+      q := base[i]
       if is_undefined(need[row.item]) {
           need[row.item] = q
           order = append(order, row.item)
@@ -311,9 +331,9 @@ script_inline: |
   vat_payer := regime == "general_vat" || regime == "simplified_vat"
   total := zero
   total_cur := zero
-  for row in rows {
-      qty := decimal(row.quantity)
-      revenue := (qty * decimal(row.price)).round(2)
+  for i, row in rows {
+      qty := base[i]
+      revenue := (decimal(row.quantity) * decimal(row.price)).round(2)
       if decimal(row.amount) != revenue { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(revenue)) }
       vat := zero
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }

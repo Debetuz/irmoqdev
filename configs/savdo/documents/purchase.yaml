@@ -65,6 +65,12 @@ tabular_sections:
       type: decimal
       precision: 18
       scale: 3
+    # Öram (Savdo 2.0): miqdor va narx şu öramda; böş - tovarning asosiy birligida. Opsiya öçiq bölsa ustun yaşirin.
+    - name: pack
+      synonyms: {ru: "Упаковка", uz-Cyrl: "Ўрам", uz-Latn: "Öram", en: "Pack"}
+      type: ref
+      ref: Catalog.ItemUnits
+      optional: true
     - name: price
       synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
       type: decimal
@@ -97,6 +103,7 @@ on_change:
     if !is_undefined(ci.err) || !ci.foreign { set_header({rate: ""}) } else { set_header({rate: ci.rate}) }
   rows.item: |
     pricing := import("pricing")
+    if import("units").own(query, row.pack, row.item) == "" { set_row({pack: ""}) }
     if row.item != "" && row.amount != "" {
         set_row(pricing.vat_fields(query, constants, decimal, row.item, row.amount, true, header.org))
     }
@@ -140,11 +147,9 @@ based_on:
     script_inline: |
       // Buyurtmaning hali kelmagan qismi (OrdersToReceive qoldig'i).
       fill.header.set({org: source.org, supplier: source.supplier, warehouse: source.warehouse, supplier_order: source.id})
-      left := query.run("SELECT b.item AS item, b.quantity_balance AS q, b.amount_balance AS a FROM Register.OrdersToReceive.Balance(NULL, supplier_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id})
-      for r in left {
-          price := (r.a / r.q).round(2)
-          fill.rows.add({item: r.item, quantity: r.q, price: price, amount: (r.q * price).round(2)})
-      }
+      left := {}
+      for r in query.run("SELECT b.item AS item, b.quantity_balance AS q FROM Register.OrdersToReceive.Balance(NULL, supplier_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id}) { left[r.item] = r.q }
+      for line in import("units").rest_lines(query, decimal, rows, left) { fill.rows.add(line) }
   - onec: buh
     object: Document_ПоступлениеТоваровУслуг
     filter: Posted eq true
@@ -180,10 +185,10 @@ script_inline: |
   }
   total := decimal("0")
   total_cur := decimal("0")
-  for row in rows {
-      qty := decimal(row.quantity)
-      if qty <= decimal("0") { reject("Miqdor musbat bo'lishi kerak") }
-      amount := (qty * decimal(row.price)).round(2)
+  base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
+  for i, row in rows {
+      qty := base[i]
+      amount := (decimal(row.quantity) * decimal(row.price)).round(2)
       if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
       vat := decimal("0")
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
@@ -207,8 +212,8 @@ script_inline: |
   }
   // Ta'minotchiga buyurtma bo'yicha bo'lsa — kelgan qism buyurtmadan yechiladi.
   if !is_undefined(header.supplier_order) && header.supplier_order != "" {
-      for row in rows {
-          qty := decimal(row.quantity)
+      for i, row in rows {
+          qty := base[i]
           left := balances.OrdersToReceive.get({supplier_order: header.supplier_order, item: row.item})
           got := qty
           if left.quantity < got { got = left.quantity }

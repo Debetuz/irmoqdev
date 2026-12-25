@@ -40,6 +40,12 @@ tabular_sections:
       type: decimal
       precision: 18
       scale: 3
+    # Öram (Savdo 2.0): miqdor va narx şu öramda; böş - tovarning asosiy birligida. Opsiya öçiq bölsa ustun yaşirin.
+    - name: pack
+      synonyms: {ru: "Упаковка", uz-Cyrl: "Ўрам", uz-Latn: "Öram", en: "Pack"}
+      type: ref
+      ref: Catalog.ItemUnits
+      optional: true
     - name: price
       synonyms: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
       type: decimal
@@ -70,9 +76,23 @@ post_registers: [OrdersToReceive]
 on_change:
   rows.item: |
     pricing := import("pricing")
+    pack := import("units").own(query, row.pack, row.item)
+    if pack == "" { set_row({pack: ""}) }
     if row.item != "" {
         p := pricing.purchase_price(query, decimal, row.item)
         if !is_undefined(p) {
+            p = (p * import("units").ratio(query, decimal, pack)).round(2)
+            set_row({price: p})
+            a := pricing.amount(decimal, row.quantity, string(p))
+            if !is_undefined(a) { set_row({amount: a}) }
+        }
+    }
+  rows.pack: |
+    pricing := import("pricing")
+    if row.item != "" {
+        p := pricing.purchase_price(query, decimal, row.item)
+        if !is_undefined(p) {
+            p = (p * import("units").ratio(query, decimal, row.pack)).round(2)
             set_row({price: p})
             a := pricing.amount(decimal, row.quantity, string(p))
             if !is_undefined(a) { set_row({amount: a}) }
@@ -86,11 +106,10 @@ on_change:
     if !is_undefined(a) { set_row({amount: a}) }
 script_inline: |
   // Ta'minotchiga buyurtma: keladigan miqdor (OrdersToReceive). Ombor va qarzga ta'siri yo'q.
-  zero := decimal("0")
-  for row in rows {
-      qty := decimal(row.quantity)
-      if qty <= zero { reject("Miqdor musbat bo'lishi kerak") }
-      amount := (qty * decimal(row.price)).round(2)
+  base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
+  for i, row in rows {
+      qty := base[i]
+      amount := (decimal(row.quantity) * decimal(row.price)).round(2)
       if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
       movements.OrdersToReceive.add({movement_kind: "receipt", supplier_order: document_id, item: row.item, quantity: qty, amount: amount})
   }

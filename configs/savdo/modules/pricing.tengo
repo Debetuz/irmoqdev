@@ -1,15 +1,17 @@
 // Narx yordamchilari (sotuv, xaridor buyurtmasi, ta'minotchiga buyurtma uchun on_change).
 // Modul global'larni ko'rmaydi — query, constants va decimal argument sifatida beriladi.
 
-// purchase_price — oxirgi (sana böyiça) o'tkazilgan kirimdagi narx, sömda (topilmasa undefined). Valyutadagi kirim -
+// purchase_price — oxirgi (sana böyiça) o'tkazilgan kirimdagi narx: tovarning asosiy birligi uçun, sömda (topilmasa undefined). Valyutadagi kirim -
 // hujjat kursida.
 purchase_price := func(query, decimal, item) {
-	last := query.run("SELECT r.price AS price, r.doc_id.currency AS currency, r.doc_id.rate AS rate, r.doc_id.date AS date FROM Document.Purchase.rows AS r WHERE r.item = &Item AND r.doc_id.posted = TRUE ORDER BY r.doc_id.date DESC, r.doc_id.created_at DESC LIMIT 1", {Item: item})
+	last := query.run("SELECT r.price AS price, r.pack AS pack, r.doc_id.currency AS currency, r.doc_id.rate AS rate, r.doc_id.date AS date FROM Document.Purchase.rows AS r WHERE r.item = &Item AND r.doc_id.posted = TRUE ORDER BY r.doc_id.date DESC, r.doc_id.created_at DESC LIMIT 1", {Item: item})
 	if len(last) == 0 { return undefined }
 	cur := import("currency")
 	ci := cur.info(query, decimal, last[0].currency, last[0].rate, last[0].date)
 	if !is_undefined(ci.err) { return undefined }
-	return cur.uzs(ci, last[0].price)
+	p := cur.uzs(ci, last[0].price)
+	if is_undefined(last[0].pack) || last[0].pack == "" { return p }
+	return (p / import("units").ratio(query, decimal, last[0].pack)).round(2)
 }
 
 // Narx turlari (Savdo 2.0). Narx turi böş yoki "Narx turlari" opsiyasi öçiq bölsa - "Asosiy narx turi" konstantasi.
@@ -83,9 +85,12 @@ sale_price := func(query, constants, decimal, item, type, at) {
 }
 
 // doc_price — hujjat valyutasidagi narx: header.rate berilgan bölsa (valyutadagi hujjat) söm narxi kursga bölinadi.
-doc_price := func(query, constants, decimal, item, header) {
+// pack - qatordagi öram (böş - asosiy birlik): öram narxi = asosiy birlik narxi x öramdagi miqdor.
+doc_price := func(query, constants, decimal, item, header, pack) {
 	p := sale_price(query, constants, decimal, item, header.price_type, header.date)
-	if is_undefined(p) || is_blank(header.rate) { return p }
+	if is_undefined(p) { return p }
+	if !is_blank(pack) { p = (p * import("units").ratio(query, decimal, pack)).round(2) }
+	if is_blank(header.rate) { return p }
 	r := decimal(header.rate)
 	if r <= decimal("0") { return p }
 	return (p / r).round(2)
@@ -100,7 +105,7 @@ reprice := func(query, constants, decimal, rows, header, extra) {
 		line := {}
 		for k, v in r { line[k] = v }
 		if !is_blank(r.item) {
-			p := doc_price(query, constants, decimal, r.item, header)
+			p := doc_price(query, constants, decimal, r.item, header, r.pack)
 			if is_undefined(p) { missing += 1 } else {
 				line.price = p
 				if !is_blank(r.quantity) {

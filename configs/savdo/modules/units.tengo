@@ -1,0 +1,93 @@
+// Öramlar (Savdo 2.0): qatordagi miqdor va narx tanlangan öramda (quti, blok), registrlar - tovarning asosiy
+// birligida. Öram böş bölsa miqdor asosiy birlikda. Modul global'larni körmaydi - query, decimal, reject argument.
+
+blank := func(v) { return is_undefined(v) || v == "" }
+
+// ratio - bitta öramda neçta asosiy birlik (öram böş - 1).
+ratio := func(query, decimal, pack) {
+	if blank(pack) { return decimal("1") }
+	u := query.run("SELECT u.ratio AS ratio FROM Catalog.ItemUnits AS u WHERE u.id = &Id", {Id: pack})
+	if len(u) == 0 { return decimal("1") }
+	return u[0].ratio
+}
+
+// own - öram şu tovarniki bölsa özi, aks holda "" (qatorda tovar almaşganda).
+own := func(query, pack, item) {
+	if blank(pack) || blank(item) { return "" }
+	u := query.run("SELECT u.owner AS item FROM Catalog.ItemUnits AS u WHERE u.id = &Id", {Id: pack})
+	if len(u) == 0 || u[0].item != item { return "" }
+	return pack
+}
+
+// base - ötkazişda: har qatorning asosiy birlikdagi miqdori (qatorlar tartibida). Miqdor musbat, öram şu tovarniki.
+base := func(query, decimal, reject, rows) {
+	zero := decimal("0")
+	packs := {}
+	out := []
+	for row in rows {
+		q := decimal(row.quantity)
+		if q <= zero { reject("Miqdor musbat bo'lishi kerak") }
+		if !blank(row.pack) {
+			if is_undefined(packs[row.pack]) {
+				u := query.run("SELECT u.title AS title, u.ratio AS ratio, u.owner AS item FROM Catalog.ItemUnits AS u WHERE u.id = &Id", {Id: row.pack})
+				if len(u) == 0 { reject("Öram topilmadi") }
+				packs[row.pack] = u[0]
+			}
+			p := packs[row.pack]
+			if p.item != row.item { reject("\"" + p.title + "\" örami boşqa tovarga tegişli: qatorda öramni qayta tanlang") }
+			exact := q * p.ratio
+			q = exact.round(3)
+			if q != exact || q <= zero { reject("\"" + p.title + "\" örami: miqdor asosiy birlikda 3 xonadan ortiq kasr böladi - " + string(exact)) }
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+// rest_lines - buyurtma qatorlarining bajarilmagan qismi: left - {tovar: asosiy birlikdagi qoldiq}. Bajarilgani avvalgi
+// qatorlardan ayriladi. Qoldiq öramga butun sonda sig'masa (quti oçilgan) - qator asosiy birlikda.
+rest_lines := func(query, decimal, rows, left) {
+	zero := decimal("0")
+	ratios := []
+	done := {}
+	for r in rows {
+		k := ratio(query, decimal, r.pack)
+		ratios = append(ratios, k)
+		if is_undefined(done[r.item]) {
+			done[r.item] = zero
+			if !is_undefined(left[r.item]) { done[r.item] = zero - left[r.item] }
+		}
+		done[r.item] = done[r.item] + decimal(r.quantity) * k
+	}
+	out := []
+	for i, r in rows {
+		if is_undefined(left[r.item]) { continue }
+		b := decimal(r.quantity) * ratios[i]
+		if done[r.item] >= b { done[r.item] = done[r.item] - b; continue }
+		rest := b - done[r.item]
+		done[r.item] = zero
+		line := {item: r.item, quantity: rest, price: decimal(r.price)}
+		if !blank(r.pack) {
+			n := rest / ratios[i]
+			if n.round(0) * ratios[i] == rest || rest == b {
+				line.pack = r.pack
+				line.quantity = n.round(3)
+			} else {
+				line.price = (line.price / ratios[i]).round(2)
+			}
+		}
+		line.amount = (line.quantity * line.price).round(2)
+		out = append(out, line)
+	}
+	return out
+}
+
+// used - öram biror hujjat qatorida bormi (qoralama ham).
+used := func(query, pack) {
+	for d in ["Purchase", "Sale", "CustomerReturn", "CustomerOrder", "SupplierOrder", "Transfer", "WriteOff"] {
+		if len(query.run("SELECT r.item AS item FROM Document." + d + ".rows AS r WHERE r.pack = &Id LIMIT 1", {Id: pack})) > 0 { return true }
+	}
+	return false
+}
+
+export {ratio: ratio, own: own, base: base, rest_lines: rest_lines, used: used}

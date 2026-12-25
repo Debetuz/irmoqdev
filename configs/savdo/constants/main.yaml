@@ -93,6 +93,19 @@ constants:
         uz-Latn: "Bitta tovarga çakana, ulgurji, VIP narxlar. Narx turi xaridor yoki şartnomada belgilanadi va sotuvga özi qöyiladi; boşqa turdan hisoblanişi mumkin (ulgurji = çakana - 10%)."
         en: "Retail, wholesale and VIP prices for one item. The price type is set for a customer or contract and filled into sales; it can be calculated from another type (wholesale = retail - 10%)."
       hides: [Catalog.PriceTypes, Catalog.Counterparties.price_type, Catalog.Contracts.price_type, Document.Sale.price_type, Document.CustomerOrder.price_type, Document.PriceSetup.price_type, InformationRegister.Prices.price_type, Report.PriceList.price_type]
+  # Öramlar (Savdo 2.0): standart öçiq - miqdor faqat tovarning asosiy birligida.
+  - name: use_packs
+    synonyms: {ru: "Упаковки товаров", uz-Cyrl: "Товар ўрамлари", uz-Latn: "Tovar öramlari", en: "Item packs"}
+    type: bool
+    default: false
+    feature:
+      group: {ru: "Продажи", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sales"}
+      help:
+        ru: "Покупка и продажа коробками, блоками: 1 коробка = 12 шт. Количество и цена в документе за упаковку, остатки в основной единице. Не выключайте, если в документах уже есть упаковки."
+        uz-Cyrl: "Қути, блок билан олиш ва сотиш: 1 қути = 12 дона. Ҳужжатда миқдор ва нарх ўрамда, қолдиқ асосий бирликда. Ҳужжатларда ўрам ишлатилган бўлса, ўчирманг."
+        uz-Latn: "Quti, blok bilan oliş va sotiş: 1 quti = 12 dona. Hujjatda miqdor va narx öramda, qoldiq asosiy birlikda. Hujjatlarda öram işlatilgan bölsa, öçirmang."
+        en: "Buy and sell in boxes or blocks: 1 box = 12 pcs. Quantity and price in documents are per pack, stock is in base units. Do not turn off once documents use packs."
+      hides: [Catalog.ItemUnits, Document.Purchase.rows.pack, Document.Sale.rows.pack, Document.CustomerReturn.rows.pack, Document.CustomerOrder.rows.pack, Document.SupplierOrder.rows.pack, Document.Transfer.rows.pack, Document.WriteOff.rows.pack]
   # Bir neçta firma (Savdo 2.0): standart öçiq - bitta firmali korxonada "Taşkilot" maydonlari körinmaydi.
   - name: use_organizations
     synonyms: {ru: "Несколько организаций", uz-Cyrl: "Бир нечта ташкилот", uz-Latn: "Bir neçta taşkilot", en: "Multiple organizations"}

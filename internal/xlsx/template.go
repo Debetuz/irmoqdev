@@ -213,6 +213,9 @@ func cellOut(c tplCell, rowNum int, lookup func(string) (Value, bool)) string {
 		}
 		return ""
 	})
+	if !strings.HasSuffix(c.text, " ") { // "{rows.item} {rows.pack}": oxirgi qiymat böş - ortiqça probel qolmasin
+		text = strings.TrimRight(text, " ")
+	}
 	if text == "" {
 		return fmt.Sprintf(`<c r="%s"%s/>`, ref, attrs)
 	}

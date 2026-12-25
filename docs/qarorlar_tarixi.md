@@ -5463,3 +5463,15 @@ narx böş qoladi va foydalanuvçiga aytiladi - VIP xaridorga bilmasdan çakana 
 
 **Narx sanasi** - hujjat sanasi (kelgusi sanaga qöyilgan narx oldindan işlamaydi). Buning uçun platformada ikkita özgariş:
 forma `header.date` ni yuboradi (avval yubormasdi - valyuta kursi ham notöğri sanadan olinardi) va skript sörovida `&Now`.
+
+## Savdo 2.0: öramlar (2026-12-25)
+
+**Qatorda faqat öram, koeffitsiyent saqlanmaydi.** Rejada "birlik + koeffitsiyent" edi. Koeffitsiyent maʼlumotnomadan
+olinadi, lekin hujjatda işlatilgan öramning miqdori qulflanadi (`ItemUnits.before_write`): eski hujjat qayta
+ötkazilganda natija özgarmaydi, foydalanuvçi esa ikkita bir-biriga zid qiymatni körmaydi. Quti hajmi özgarsa - yangi öram.
+
+**Miqdor va narx öramda, registr asosiy birlikda.** Rad etilgan variant: qatorda miqdor doim donada, öram faqat hisoblaş
+uçun. Unda 12 donalik 10 000 sömlik qutining dona narxi 833.33 bölib, summa 9 999.96 çiqardi.
+
+**Buyurtma asosidagi hujjat qatorma-qator töladi** (`units.rest_lines`), avval registr qoldiğidan örtaça narx bilan
+tölardi. Endi bitta tovarning ikki xil narxli qatorlari ham saqlanadi.
