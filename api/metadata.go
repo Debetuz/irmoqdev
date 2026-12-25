@@ -426,6 +426,9 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	calcRegisters := filterByPerm(s.calcRegistersJSON(), p, metadata.PermCalcRegisters, metadata.ActionRead)
 	// Funksional opsiyalar (2026-12-12, features.go): öçiq opsiya yaşirgan obyekt va maydonlar.
 	fst := s.featureState(r.Context())
+	if r.URL.Query().Get("all") == "1" && s.configuratorEnabled() && (p == nil || p.Admin) {
+		fst.objects, fst.fields = nil, nil // Konfigurator (2026-12-26): dasturçi öçiq opsiya yaşirganlarini ham köradi
+	}
 	catalogs, documents = fst.dropObjects("Catalog", catalogs), fst.dropObjects("Document", documents)
 	registers, infoRegisters = fst.dropObjects("Register", registers), fst.dropObjects("InformationRegister", infoRegisters)
 	ledgers, charts = fst.dropObjects("AccountingRegister", ledgers), fst.dropObjects("ChartOfAccounts", charts)
@@ -509,11 +512,12 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		// "so'rovni hisobot sifatida saqlash" kabi yozadigan imkoniyatlarni ko'rsatadi.
 		// standalone .exe'da (go:embed, o'qish-uchun FS) — false.
 		"configurator":   s.configuratorEnabled(),
-		"index_problems": s.indexProblems(p),                    // B66
-		"nav_problems":   s.navProblems(p),                      // 2026-12-06: menyuda bir xil nomli elementlar
-		"config_layer":   s.configLayerJSON(r.Context(), p),     // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
-		"can_pack":       s.SchemaDir != "" && s.PackBase != "", // B48d: Konfiguratorda "Dastur yig'ish"
-		"whats_new":      s.whatsNew(r.Context()),               // B50d: "Что нового" (oxirgi yangilashdagi relizlar)
+		"index_problems": s.indexProblems(p),                          // B66
+		"nav_problems":   s.navProblems(p),                            // 2026-12-06: menyuda bir xil nomli elementlar
+		"config_layer":   s.configLayerJSON(r.Context(), p),           // B64: bazadagi konfiguratsiya qatlami rejimi (yo'q - null)
+		"can_test":       s.SchemaDir != "" && s.RunConfigTest != nil, // 2026-12-26: Konfiguratorda "Testlar"
+		"can_pack":       s.SchemaDir != "" && s.PackBase != "",       // B48d: Konfiguratorda "Dastur yig'ish"
+		"whats_new":      s.whatsNew(r.Context()),                     // B50d: "Что нового" (oxirgi yangilashdagi relizlar)
 		"reports":        reports,
 		"dashboards":     dashboards,
 		"datasets":       datasetsMeta,

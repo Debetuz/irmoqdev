@@ -1,8 +1,11 @@
 package api
 
 import (
+	"io/fs"
 	"net/http"
+	"path"
 	"sort"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -61,6 +64,7 @@ func (s *Server) handleLangRef(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":    businesslogic.LangRef,
 		"keywords": businesslogic.TengoKeywords,
+		"modules":  s.moduleExports(),
 		"schema": map[string][]string{
 			"movements":       regs,
 			"doc_movements":   regs,
@@ -74,4 +78,41 @@ func (s *Server) handleLangRef(w http.ResponseWriter, r *http.Request) {
 			"constants":       consts,
 		},
 	})
+}
+
+// moduleJSON - umumiy modul va u eksport qilgan funksiyalar (Konfigurator avtotöldirişi va F12).
+type moduleJSON struct {
+	Path    string                     `json:"path"`
+	Exports []businesslogic.ModuleFunc `json:"exports"`
+}
+
+// moduleExports - diskdagi (yoki qatlamdagi) JORIY modullar. Fayl sf.Read bilan öqiladi: yopiq naşr asosi
+// mazmuni çiqmaydi.
+func (s *Server) moduleExports() map[string]moduleJSON {
+	out := map[string]moduleJSON{}
+	sf, err := s.schemaFiles()
+	if err != nil {
+		return out
+	}
+	fsys, err := sf.FS()
+	if err != nil {
+		return out
+	}
+	entries, _ := fs.ReadDir(fsys, "modules")
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(path.Ext(e.Name()), ".tengo") {
+			continue
+		}
+		rel := "modules/" + e.Name()
+		data, err := sf.Read(rel)
+		if err != nil {
+			continue
+		}
+		ex := businesslogic.ModuleExports(string(data))
+		if ex == nil {
+			ex = []businesslogic.ModuleFunc{}
+		}
+		out[strings.TrimSuffix(e.Name(), path.Ext(e.Name()))] = moduleJSON{Path: rel, Exports: ex}
+	}
+	return out
 }

@@ -1,10 +1,15 @@
 package api
 
 import (
+	"archive/zip"
+	"bytes"
 	"embed"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
+	"path"
+	"sync"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -15,17 +20,51 @@ import (
 // Interfeys faqat mavjud JSON API'ni chaqiradi (yangi biznes qoida yo'q),
 // formalarni GET /api/v1/metadata'dan avtomatik quradi.
 
-//go:embed ui/index.html ui/app.js ui/style.css ui/configurator.html ui/configurator.js ui/configurator.css
+//go:embed ui/index.html ui/app.js ui/style.css ui/configurator.html ui/configurator*.js ui/configurator.css
 var uiFiles embed.FS
+
+// Konfigurator kod muharriri (2026-12-26): Monaco dastur içida - internet kerak emas, versiya qotirilgan
+// (ui/monaco/README.md). Manzilda versiya bor, şuning uçun brauzer fayllarni doimiy keşlaydi.
+//
+//go:embed ui/monaco/monaco.zip
+var monacoZip []byte
+
+const monacoVersion = "0.52.2"
+
+var monacoFiles = sync.OnceValues(func() (*zip.Reader, error) {
+	return zip.NewReader(bytes.NewReader(monacoZip), int64(len(monacoZip)))
+})
+
+// GET /ui/monaco/{version}/{path...}
+func (s *Server) handleMonacoAsset(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("path")
+	ctype := map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".ttf": "font/ttf"}[path.Ext(name)]
+	zr, err := monacoFiles()
+	if err != nil {
+		writeError(w, fmt.Errorf("kod muharriri arxivi oçilmadi: %w", err))
+		return
+	}
+	data, err := fs.ReadFile(zr, name)
+	if err != nil || ctype == "" || r.PathValue("version") != monacoVersion {
+		writeError(w, fmt.Errorf("%w: ui/monaco/%s", storage.ErrNotFound, name))
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(data)
+}
 
 // uiAssetTypes — ruxsat etilgan fayllar va ularning Content-Type'i. mime
 // paketiga tayanilmaydi: Windows'da u reestrdan noto'g'ri tur (masalan .js
 // uchun text/plain) olishi mumkin.
 var uiAssetTypes = map[string]string{
-	"app.js":           "text/javascript; charset=utf-8",
-	"style.css":        "text/css; charset=utf-8",
-	"configurator.js":  "text/javascript; charset=utf-8",
-	"configurator.css": "text/css; charset=utf-8",
+	"app.js":          "text/javascript; charset=utf-8",
+	"style.css":       "text/css; charset=utf-8",
+	"configurator.js": "text/javascript; charset=utf-8",
+	// Yordamçi qismlar: configurator.html ularni configurator.js dan OLDIN ulaydi.
+	"configurator_code.js": "text/javascript; charset=utf-8",
+	"configurator.css":     "text/css; charset=utf-8",
 }
 
 // GET / — interfeysning asosiy sahifasi.

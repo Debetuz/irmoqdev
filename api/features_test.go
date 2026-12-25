@@ -2,9 +2,12 @@ package api
 
 import (
 	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -44,6 +47,10 @@ func TestSQLite_Features_HideAndShow(t *testing.T) {
 	if c != 0 || len(hdr) != 1 || hdr[0] != "total" || len(rows) != 1 || rows[0] != "qty" || len(gf) != 1 || feat["value"] != false {
 		t.Fatalf("öçiq: catalogs=%d header=%v rows=%v form=%v feat=%v", c, hdr, rows, gf, feat)
 	}
+	// ?all=1 - faqat Konfigurator bor serverda (bu yerda SchemaDir yöq): oddiy foydalanuvçiga yaşirilgan holiça qoladi.
+	if _, m := doJSON(t, http.MethodGet, base+"/metadata?all=1", nil); len(m["catalogs"].([]any)) != 0 {
+		t.Fatalf("all=1 Konfiguratorsiz: %v", m["catalogs"])
+	}
 	// Faqat interfeys: ma'lumotnoma API orqali işlaydi.
 	if resp, b := doJSON(t, http.MethodPost, base+"/catalogs/Chars", map[string]any{"title": "Qizil"}); resp.StatusCode != http.StatusCreated {
 		t.Fatalf("API: %d %v", resp.StatusCode, b)
@@ -54,6 +61,38 @@ func TestSQLite_Features_HideAndShow(t *testing.T) {
 	c, hdr, rows, gf, feat = look()
 	if c != 1 || len(hdr) != 2 || len(rows) != 2 || len(gf) != 2 || feat["value"] != true {
 		t.Fatalf("yoqiq: catalogs=%d header=%v rows=%v form=%v feat=%v", c, hdr, rows, gf, feat)
+	}
+}
+
+// Konfigurator uçun (2026-12-26): GET /metadata?all=1 öçiq opsiya yaşirgan obyekt va maydonlarni ham beradi.
+func TestFeatures_AllForConfigurator(t *testing.T) {
+	dir := testutil.TempDir(t)
+	for p, c := range map[string]string{
+		"catalogs/c.yaml":  "kind: catalog\nname: Chars\nattributes:\n  - {name: title, type: string, length: 50}\n",
+		"documents/d.yaml": "kind: document\nname: Sale\nheader:\n  - {name: note, type: string, length: 20, optional: true}\n  - {name: total, type: string, length: 20}\n",
+		"constants/c.yaml": "kind: constants\nconstants:\n  - name: use_chars\n    type: bool\n    default: false\n" +
+			"    feature:\n      group: {ru: \"Товары\"}\n      hides: [Catalog.Chars, Document.Sale.note]\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := metadata.LoadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := testServerSQLiteReg(t, reg, nil, func(s *Server) { s.SchemaDir = dir })
+	for q, want := range map[string]int{"": 0, "?all=1": 1} {
+		_, m := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata"+q, nil)
+		if got := len(m["catalogs"].([]any)); got != want {
+			t.Errorf("%q: catalogs %d, kutilgani %d", q, got, want)
+		}
+		if got := len(m["documents"].([]any)[0].(map[string]any)["header"].([]any)); got != want+1 {
+			t.Errorf("%q: header %d, kutilgani %d", q, got, want+1)
+		}
 	}
 }
 

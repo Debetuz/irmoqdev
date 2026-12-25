@@ -65,11 +65,13 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
   Catalog/Document" (`POST /api/v1/configurator/catalogs|documents`,
   minimal ishlaydigan YAML yozadi, `metadata.LoadDir` bilan darhol
   tekshiradi — xato bo'lsa fayl bekor qilinadi).
-- Markaziy ish maydoni — tab'lar, har biri **Monaco Editor** (CDN'dan,
-  AMD `loader.js`, Node/npm/webpack YO'Q — faqat shu sahifa uchun; asosiy
-  `ui/index.html` hamon 100% offline). Tengo uchun Monarch tokenizeri
-  (yangi til EMAS — mavjud, 2026-09-05 muzlatilgan Tengo sintaksisini
-  bo'yash). `Ctrl+S`/"Saqlash" — `PUT /api/v1/configurator/file`.
+- Markaziy ish maydoni — tab'lar, har biri **Monaco Editor** (dastur içida: `ui/monaco/monaco.zip`,
+  `GET /ui/monaco/{versiya}/...`, internet va Node/npm kerak emas; yangilaş tartibi - `ui/monaco/README.md`).
+  YAML va içidagi Tengo skripti alohida böyaladi. `Ctrl+S`/"Saqlash" — `PUT /api/v1/configurator/file`.
+- Kod muharriri qulayliklari (2026-12-26, `ui/configurator_code.js`): yozayotganda tekşiriş (xato qatorning özida va
+  "Muammolar" panelida), maydon nomlarini taklif qiliş (`header.`, `movements.Stock.add({`, `ref:`), F12 - taʼrifga ötiş,
+  "Testlar" oynasi. Server: `POST /configurator/check`, `GET /configurator/tests`, `POST /configurator/tests/{name}/run`
+  (`configurator_check.go`), kompilyatsiya - `internal/schemacheck`.
 - O'ng panel — tanlangan obyektning maydonlari (`GET /api/v1/metadata`dan,
   faqat o'qish).
 - Yozilgan o'zgarish DARHOL kuchga KIRMAYDI (`s.Reg` jarayon boshida bir

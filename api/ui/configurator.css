@@ -364,3 +364,23 @@ body {
 .ai-diff .dl-del { background: rgba(200,50,50,.15); }
 .ai-diff .dl-skip { color: #888; }
 .ai-result details { margin: 6px 0; }
+
+/* Muammolar paneli va testlar oynasi (2026-12-26). */
+#problems { flex: none; max-height: 190px; display: flex; flex-direction: column; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; }
+#problems[hidden] { display: none; }
+.pb-head { display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--muted); border-bottom: 1px solid var(--border); }
+.pb-head b { color: var(--text); }
+.pb-close { margin-left: auto; background: none; border: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.pb-list { overflow: auto; }
+.pb-row { display: flex; gap: 8px; padding: 3px 10px; cursor: pointer; }
+.pb-row:hover { background: var(--hover); }
+.pb-row .pb-ic { color: var(--err, #f48771); font-size: 10px; line-height: 17px; }
+.pb-row.warning .pb-ic { color: var(--warn, #d7a53b); }
+.pb-loc { margin-left: auto; color: var(--muted); white-space: nowrap; }
+.ts-line { display: flex; align-items: center; gap: 10px; }
+.ts-row { padding: 5px 0; border-top: 1px solid var(--border); }
+.ts-state { width: 14px; text-align: center; }
+.ts-out { padding-left: 60px; white-space: pre-wrap; }
+.tests .play { margin-left: 0; }
+.ok { color: var(--ok, #89d185); }
+.err { color: var(--err, #f48771); }

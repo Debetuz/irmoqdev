@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -30,6 +31,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/internal/appmigrate"
+	"github.com/Debetuz/irmoqdev/internal/conftest"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -227,6 +229,7 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	// u faylni disk'dan emas, go:embed FS'dan o'qiydi — 501).
 	srv.SchemaDir = schemaDir
 	srv.PackBase = PackBase
+	srv.RunConfigTest = RunConfigTest
 	srv.DefaultLang = lang
 	srv.Backend = backend
 	if backend == "sqlite" {
@@ -379,6 +382,15 @@ func backupCommand(backend, dbPath, backupTo string, keep int, restoreFrom strin
 		log.Printf("eski nusxa o'chirildi: %s", r)
 	}
 	return nil
+}
+
+// RunConfigTest - Konfiguratordagi "Testlar": bitta `tests/<name>.tengo` vaqtinçalik SQLite bazada (`irmoq test` bilan bir xil).
+func RunConfigTest(ctx context.Context, schemaDir, name string) (any, error) {
+	res, err := conftest.Run(ctx, conftest.Options{SchemaDir: schemaDir, Run: regexp.MustCompile("^" + regexp.QuoteMeta(name) + "$")})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"name": name, "ok": res[0].Passed(), "error": res[0].Error, "checks": res[0].Checks, "ms": res[0].Duration.Milliseconds()}, nil
 }
 
 // PackBase — universal irmoq.exe yo'li (B48d): cmd/irmoq o'rnatadi, Konfiguratorda "Dastur yig'ish" yoqiladi.

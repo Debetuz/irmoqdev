@@ -2,9 +2,8 @@
 // IRMOQ Konfigurator (2026-09-18) — sxema (YAML/Tengo) muharriri.
 //
 // Vanilla JS, Node/npm/webpack YO'Q — o'rnatilgan asosiy interfeys (app.js)
-// bilan bir xil tamoyil. Yagona farq: Monaco Editor tashqi CDN'dan (AMD
-// `loader.js` orqali) yuklanadi — bu sahifa (index.html'dan farqli) 100%
-// offline emas, faqat sxema yozish paytida internet talab qiladi.
+// bilan bir xil tamoyil. Monaco Editor dastur içida (`/ui/monaco/<versiya>/`,
+// AMD `loader.js`) — internet kerak emas (2026-12-26).
 //
 // Manba — HAMON YAML/Tengo fayllar diskda: bu sahifa ularni o'qiydi/yozadi,
 // hech qanday runtime metadata bazaga (Postgres/SQLite) YOZILMAYDI.
@@ -121,6 +120,7 @@ function applyStaticText() {
     play.dataset.wired = "1";
     play.addEventListener("click", playSchema);
   }
+  wireCodeButtons();
   // SI yordamçi (B56).
   const ab = document.getElementById("aibtn");
   if (ab && !ab.dataset.wired) {
@@ -144,6 +144,7 @@ function applyStaticText() {
     pb.addEventListener("click", packProgram);
     api("GET", "/api/v1/metadata").then((m) => {
       pb.hidden = !m.can_pack;
+      document.getElementById("testsbtn").hidden = !m.can_test;
       pb.dataset.app = (m.about && m.about.app && m.about.app.title && (m.about.app.title.en || m.about.app.title.ru)) || "";
       showLayerMode(m.config_layer);
     }).catch(() => {});
@@ -227,6 +228,7 @@ async function playSchema() {
 // okText berilsa, server izohi örniga şu matn körsatiladi.
 async function applySchema(okText) {
   setStatus(t("cfg.saving"));
+  langRefPromise = null; querySchema = null; // yangi obyektlar takliflarda ham çiqsin
   try {
     const res = await api("POST", "/api/v1/configurator/reload");
     setStatus(okText || res.note, "ok");
@@ -647,7 +649,7 @@ function setStatus(msg, kind) {
 
 async function loadTree() {
   try {
-    const [tree, meta] = await Promise.all([api("GET", "/api/v1/configurator/tree"), api("GET", "/api/v1/metadata").catch(() => null)]);
+    const [tree, meta] = await Promise.all([api("GET", "/api/v1/configurator/tree"), api("GET", "/api/v1/metadata?all=1").catch(() => null)]);
     state.tree = tree;
     state.meta = meta;
     renderTree();
@@ -748,7 +750,7 @@ async function showProps(kind, name) {
         el("button", { type: "button", class: "fd-open-btn", onclick: () => openRoleDesigner(name) }, t("cfg.open_role_designer"))));
       return;
     }
-    const meta = await api("GET", "/api/v1/metadata");
+    const meta = await api("GET", "/api/v1/metadata?all=1");
     const groupKey = { catalog: "catalogs", document: "documents", register: "registers", chart_of_accounts: "charts", accounting_register: "ledgers", information_register: "info_registers", subconto_type: "subconto_types", report: "reports", dashboard: "dashboards", task: "tasks", processor: "processors", calculation_register: "calc_registers", chart_of_accounts_mapping: "chart_mappings" }[kind];
     const obj = (meta[groupKey] || []).find((x) => x.name === name);
     if (!obj) { $props.replaceChildren(el("p", { class: "muted pad" }, t("cfg.not_in_runtime"))); return; }
@@ -1036,7 +1038,7 @@ async function clearFormDesigner() {
 }
 
 // ---------------------------------------------------------------------------
-// Monaco Editor — CDN AMD loader
+// Monaco Editor — dastur içidagi tarqatma, AMD loader
 // ---------------------------------------------------------------------------
 
 let monacoReady = null;
@@ -1047,12 +1049,16 @@ function loadMonaco() {
       reject(new Error(t("cfg.monaco_failed")));
       return;
     }
-    require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@latest/min/vs" } });
+    // Manzil configurator.html dagi loader.js dan (versiya bitta joyda). Muharrir menyusi: rus yoki ingliz.
+    const base = document.getElementById("monaco-loader").getAttribute("src").replace(/\/loader\.js$/, "");
+    require.config({ paths: { vs: base }, "vs/nls": { availableLanguages: { "*": i18n.lang === "en" ? "" : "ru" } } });
     require(["vs/editor/editor.main"], () => {
       registerTengoLanguage();
+      registerYamlLanguage();
       registerQueryLanguage();
       registerQueryCompletion();
       registerTengoCompletion();
+      registerCodeNavigation();
       resolve(window.monaco);
     }, reject);
   });
@@ -1336,11 +1342,13 @@ function registerTengoCompletion() {
     triggerCharacters: ["."],
     provideCompletionItems: async (model, position) => {
       const lang = model.getLanguageId();
-      if (lang === "yaml" && !inScriptBlock(model, position.lineNumber)) return { suggestions: [] };
-      const ref = await loadLangRef();
       const line = model.getValueInRange({ startLineNumber: position.lineNumber, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column });
       const word = model.getWordUntilPosition(position);
       const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+      if (lang === YAML_LANG && !inScriptBlock(model, position.lineNumber)) return { suggestions: yamlSuggestions(line, range) };
+      const ref = await loadLangRef();
+      const own = codeSuggestions(model, position, line, range, ref); // sxema maydonlari va modul funksiyalari
+      if (own) return { suggestions: own };
       const items = [];
       const item = (it, label, insert) => ({ label, kind: it.kind === "method" ? K.Method : it.kind === "builtin" ? K.Function : K.Variable,
         detail: it.signature, documentation: { value: langDoc(it) }, insertText: insert, range });
@@ -1373,16 +1381,19 @@ function registerTengoCompletion() {
     provideHover: async (model, position) => {
       const w = model.getWordAtPosition(position);
       if (!w) return null;
-      if (model.getLanguageId() === "yaml" && !inScriptBlock(model, position.lineNumber)) return null;
+      if (model.getLanguageId() === YAML_LANG && !inScriptBlock(model, position.lineNumber)) return null;
       const ref = await loadLangRef();
       const before = model.getLineContent(position.lineNumber).slice(0, w.startColumn - 1);
       const owner = (/(\w+)\.(?:\w+\.)?$/.exec(before) || [])[1];
+      const mod = owner && (ref.modules || {})[moduleOf(model, owner)];
+      const fn = mod && mod.exports.find((x) => x.name === w.word);
+      if (fn) return { contents: [{ value: "**" + fn.name + (fn.func ? "(" + fn.params.join(", ") + ")" : "") + "**" }, { value: fn.doc || mod.path }] };
       const it = ref.items.find((x) => x.name === w.word && (x.kind !== "method" || x.owner === owner)) || ref.items.find((x) => x.name === w.word);
       if (!it) return null;
       return { contents: [{ value: "**" + it.signature + "**" }, { value: langDoc(it) }] };
     },
   };
-  for (const id of ["tengo", "yaml"]) {
+  for (const id of ["tengo", YAML_LANG]) {
     monaco.languages.registerCompletionItemProvider(id, provider);
     monaco.languages.registerHoverProvider(id, hover);
   }
@@ -1390,7 +1401,8 @@ function registerTengoCompletion() {
 
 function languageFor(path) {
   if (path.endsWith(".tengo")) return "tengo";
-  if (path.endsWith(".yaml") || path.endsWith(".yml")) return "yaml";
+  if (path.endsWith(".yaml") || path.endsWith(".yml")) return YAML_LANG;
+  if (path.endsWith(".md")) return "markdown";
   return "plaintext";
 }
 
@@ -1405,7 +1417,9 @@ async function ensureEditor() {
   });
   editor.onDidChangeModelContent(() => {
     const tab = state.tabs.get(state.activePath);
-    if (tab && !tab.dirty) { tab.dirty = true; renderTabs(); }
+    if (tab && !tab.dirty && tab.model.getAlternativeVersionId() !== tab.savedId) { tab.dirty = true; renderTabs(); }
+    else if (tab && tab.dirty && tab.model.getAlternativeVersionId() === tab.savedId) { tab.dirty = false; renderTabs(); } // hammasi bekor qilindi
+    scheduleCheck();
   });
   window.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") { ev.preventDefault(); saveActive(); }
@@ -1419,12 +1433,11 @@ async function ensureEditor() {
 
 async function openFile(path) {
   try {
-    const monaco = await loadMonaco();
+    await loadMonaco();
     await ensureEditor();
     if (!state.tabs.has(path)) {
-      const res = await api("GET", `/api/v1/configurator/file?path=${enc(path)}`);
-      const model = monaco.editor.createModel(res.content, languageFor(path));
-      state.tabs.set(path, { model, viewState: null, dirty: false });
+      const model = await modelFor(path);
+      state.tabs.set(path, { model, viewState: null, dirty: false, savedId: model.getAlternativeVersionId() });
     }
     activateTab(path);
   } catch (err) {
@@ -1443,6 +1456,7 @@ function activateTab(path) {
   if (tab.viewState) editor.restoreViewState(tab.viewState);
   editor.focus();
   renderTabs();
+  runCheck(false);
 }
 
 function closeTab(path, ev) {
@@ -1495,11 +1509,17 @@ async function saveActive() {
     setStatus(t("cfg.saving"));
     const res = await api("PUT", `/api/v1/configurator/file?path=${enc(path)}`, { content: tab.model.getValue() });
     tab.dirty = false;
+    tab.savedId = tab.model.getAlternativeVersionId();
+    langRefPromise = null; // modul funksiyalari özgargan bölişi mumkin
     renderTabs();
+    code.seq++;
+    setProblems(res.problems || []);
     setStatus(res.note, "ok");
   } catch (err) {
     setStatus(err.message, "err");
-    alert(err.message);
+    // Xato qatori topilsa panel yetarli; aks holda avvalgidek oyna.
+    const list = await runCheck(false);
+    if (!list || !list.some((p) => p.line)) alert(err.message);
   }
 }
 
@@ -2368,7 +2388,7 @@ function designerClosed() {
 }
 
 function openText(path) {
-  if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
+  if (anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return Promise.resolve(false);
   resetDesigners();
   ow.open = false;
   ow.mainDirty = false;
@@ -2376,7 +2396,7 @@ function openText(path) {
   $tabs.hidden = false;
   $editorHost.hidden = false;
   renderTree();
-  openFile(path);
+  return openFile(path);
 }
 
 function openObject(kind, name, tab, section) {
@@ -2845,6 +2865,7 @@ function scriptBox(value, onChange, height, lang) {
     const ed = monaco.editor.create(host, { value: value || "", language: lang || "tengo", theme: "vs-dark", automaticLayout: true,
       minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false });
     ed.onDidChangeModelContent(() => onChange(ed.getValue()));
+    if (!lang || lang === "tengo") attachScriptCheck(ed);
     ow.editors.push(ed);
   }).catch(() => {
     host.replaceChildren(el("textarea", { class: "rd-query", spellcheck: "false", style: "width:100%;height:100%",

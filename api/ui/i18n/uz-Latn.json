@@ -1830,5 +1830,18 @@
   "cfg.ai_check_ok": "Şu özgarişlar bilan konfigurasiya tekşiruvi: xatosiz.",
   "cfg.ai_check_failed": "Konfigurasiya tekşiruvidan ötmadi: {err}",
   "cfg.ai_applied": "Yozilgan fayllar: {n}.",
-  "cfg.ai_press_play": "Kuçga kiritiş uçun ▶ ni bosing."
+  "cfg.ai_press_play": "Kuçga kiritiş uçun ▶ ni bosing.",
+  "cfg.check": "Tekşiriş",
+  "cfg.check_title": "Butun konfigurasiya va barça skriptlarni tekşiriş",
+  "cfg.check_running": "Konfigurasiya tekşirilmoqda…",
+  "cfg.check_ok": "Xato topilmadi",
+  "cfg.check_unknown_name": "Nomaʼlum nom «{name}»: özgaruvçi eʼlon qilinmagan yoki yozuvda xato",
+  "cfg.problems": "Muammolar",
+  "cfg.problems_count": "xato: {errors}, ogohlantiriş: {warnings}",
+  "cfg.tests": "Testlar",
+  "cfg.tests_all": "Hammasini bajariş",
+  "cfg.tests_none": "Testlar yöq. Test - tests/<nom>.tengo fayli.",
+  "cfg.tests_hint": "Har test öz vaqtinçalik bazasida işlaydi - iş maʼlumotlari özgarmaydi. Saqlangan fayllar tekşiriladi.",
+  "cfg.tests_checks": "tekşiruv: {n}, {sec} s",
+  "cfg.tests_total": "Bajarildi: {done} / {all}, xatoli: {failed}"
 }

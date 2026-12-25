@@ -142,7 +142,7 @@
 // catalogs, documents, file}` — `Server.SchemaDir` (disk papkasi, faqat
 // `cmd/irmoqapi -schema`) bo'lganda ishlaydi, `standalone`da 501. Manba
 // hamon YAML fayllar (bazaga yozilmaydi), yozilgan o'zgarish darhol kuchga
-// kirmaydi. Kod muharriri — Monaco, CDN orqali (Node/npm yo'q), faqat shu
+// kirmaydi. Kod muharriri — Monaco, dastur içida (`ui/monaco`), faqat shu
 // sahifada. Batafsil: api/README.md, CLAUDE.md.
 //
 // # O'chirish belgisi (2026-09-18)

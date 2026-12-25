@@ -5489,3 +5489,19 @@ bölindi (`totals_<Nom>` kaliti NULL bilan ham noyob).
 işlab turgan dökon bu imkoniyatni yoqa olmasdi. Inventarizatsiya xarakteristikasiz qatorni faqat 0 miqdor bilan qabul qiladi.
 
 **Kassa rad etadi.** Çek qatorida xarakteristika yöq, noaniq qoldiqdan yeçişdan köra fiskal çekdan oldin aniq xabar beriladi.
+
+## Konfigurator: kod muharriri dastur içida (2026-12-26)
+
+**Monaco CDN'dan emas, dastur içidan.** Avval Konfigurator internetsiz oçilmasdi. Arxiv (`api/ui/monaco/monaco.zip`, ~1,2 MB)
+tarqatmaning keraksiz qismlarisiz: faqat loader, muharrir, umumiy worker, belgi şrifti. Node/npm qöşilmadi: arxivni
+`pack.py` tuzadi. Manzilda versiya bor, şuning uçun brauzer fayllarni doimiy keşlaydi.
+
+**Tekşiriş - haqiqiy kompilyatsiya, alohida tahlilçi emas.** `internal/schemacheck` skriptni bajariladigan muhitdagi global
+nomlar bilan kompilyatsiya qiladi; natija işga tuşgandagi xato bilan bir xil. Bitta yolg'on ogohlantiriş ham işonçni
+yöqotadi, şuning uçun test repodagi barça konfigurasiyada nol muammo bölişini talab qiladi. Birinçi foydasi:
+`bulut_v10` dagi oy yopiş işlovi hech qaçon işlamagani topildi (skriptning yuqori darajasida `return`).
+
+**Nomaʼlum nom `irmoq check` da - ogohlantiriş, xato emas**: boşqa platforma versiyasining global nomi bölişi mumkin.
+
+**Öçiq opsiya yaşirgan maydonlar dasturçiga körinadi.** `/metadata` ularni foydalanuvçidan yaşiradi, Konfigurator esa
+`?all=1` söraydi - aks holda obyekt daraxtda bor, xossalarida "topilmadi" bölardi.

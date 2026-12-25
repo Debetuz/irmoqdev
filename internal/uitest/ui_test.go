@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/Debetuz/irmoqdev/api"
+	"github.com/Debetuz/irmoqdev/internal/apicmd"
 	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
@@ -91,6 +92,7 @@ func startApp(t *testing.T) *app {
 	}
 	srv := api.NewServer(reg, eng)
 	srv.SchemaDir = schema
+	srv.RunConfigTest = apicmd.RunConfigTest
 	srv.AuthPath = filepath.Join(dir, "auth.json")
 	ts := httptest.NewServer(srv.Routes())
 	t.Cleanup(func() {
@@ -374,11 +376,10 @@ func TestUI_LoginAndRole(t *testing.T) {
 	}
 }
 
-// 6. Konfigurator (Monaco'siz, internet yöq holatda): obyekt nomi özgartiriladi, "▶" bilan darhol kuçga kiradi.
+// 6. Konfigurator (internet yöq holatda): obyekt nomi özgartiriladi, "▶" bilan darhol kuçga kiradi.
 func TestUI_ConfiguratorRenameAndApply(t *testing.T) {
 	a := startApp(t)
 	p := newPage(t, a.url)
-	p.expectError("cdn.jsdelivr.net") // Monaco CDN'dan yuklanadi, testda internet ataylab yopiq
 	p.open("/configurator")
 	p.fill("daraxt qidiruvi", `document.getElementById("tree-search")`, "Units")
 	p.click("Units", `[...document.querySelectorAll("#tree .tl")].find((e) => e.textContent === "Units")`)
@@ -399,9 +400,56 @@ func TestUI_ConfiguratorRenameAndApply(t *testing.T) {
 func TestUI_ConfiguratorEarlySearch(t *testing.T) {
 	a := startApp(t)
 	p := newPage(t, a.url)
-	p.expectError("cdn.jsdelivr.net")
 	p.open("/configurator")
 	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5`)
 	p.until("oldindan yozilgan qidiruv", `(() => { document.getElementById("tree-search").value = "Units"; setupTreeToolbar(); return true; })()`)
 	p.until("topildi", `(renderTree(), [...document.querySelectorAll("#tree .tl")].some((e) => e.textContent === "Units"))`)
+}
+
+// Kod muharriri (2026-12-26): Monaco dastur içidan yuklanadi (testda internet yopiq), xato qatorda çiqadi, maydon va
+// modul funksiyalari taklif qilinadi, F12 modul faylini oçadi, "Testlar" oynasi testni bajaradi.
+func TestUI_ConfiguratorCodeEditor(t *testing.T) {
+	a := startApp(t)
+	write := func(rel, text string) {
+		t.Helper()
+		f := filepath.Join(a.schema, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("modules/pay.tengo", "// split - summani n qismga böladi.\nsplit := func(total, n) {\n\treturn total\n}\nexport {split: split}\n")
+	write("processors/calc.yaml", "kind: processor\nname: Calc\nparams:\n  - {name: note, type: string, length: 50}\nscript_inline: |\n  p := import(\"pay\")\n  x := p.split(10, 2)\n  log(\"ok\")\n")
+	write("tests/smoke.tengo", "assert.equal(1, 1, \"bir\")\nassert.equal(1, 2, \"ikki\")\n")
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5`)
+	p.until("fayl oçildi", `openText("processors/calc.yaml").then(() => !!(window.monaco && editor && editor.getModel()))`)
+
+	// Xato qatorda: 8-qatorga nomaʼlum nom yoziladi.
+	p.until("matn özgardi", `(editor.executeEdits("t", [{ range: new monaco.Range(8, 3, 8, 6), text: "lgo" }]), true)`)
+	marks := `monaco.editor.getModelMarkers({ owner: "irmoq" })`
+	p.until("belgi", marks+`.some((m) => m.startLineNumber === 8 && m.startColumn === 3 && m.message.includes("lgo"))`)
+	p.until("panel", `document.querySelector("#problems .pb-row.warning .pb-loc")?.textContent === "processors/calc.yaml:8"`)
+	p.until("bekor qilindi", `(editor.trigger("t", "undo"), !state.tabs.get("processors/calc.yaml").dirty)`)
+	p.until("belgi yöqoldi", marks+`.length === 0 && document.getElementById("problems").hidden`)
+
+	// Takliflar: params. - işlov parametrlari, p. - modul funksiyasi.
+	sugg := func(line, col int, want string) string {
+		return fmt.Sprintf(`loadLangRef().then((ref) => { const m = editor.getModel(), pos = new monaco.Position(%d, %d); return (codeSuggestions(m, pos, m.getLineContent(%d).slice(0, %d), null, ref) || []).some((x) => x.label === %q); })`, line, col, line, col-1, want)
+	}
+	p.until("modul taklifi", sugg(7, 10, "split"))
+	p.until("tarif", `definitionAt(editor.getModel(), new monaco.Position(7, 11)).then((d) => d && d.path === "modules/pay.tengo" && d.line === 2)`)
+	p.until("F12", `(editor.setPosition({ lineNumber: 7, column: 11 }), editor.trigger("t", "editor.action.revealDefinition", null), true)`)
+	p.until("modul oçildi", `state.activePath === "modules/pay.tengo" && editor.getPosition().lineNumber === 2`)
+
+	// Testlar: muvaffaqiyatsiz tekşiruv nomi va kutilgan qiymat körinadi.
+	p.until("test tugmasi", `!document.getElementById("testsbtn").hidden`)
+	p.click("Testlar", `document.getElementById("testsbtn")`)
+	p.click("test", `document.querySelector('button[data-test="smoke"]')`)
+	p.until("natija", `document.querySelector(".ts-state.err") && document.querySelector(".ts-out").textContent.includes("ikki")`)
 }

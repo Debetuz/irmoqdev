@@ -12,6 +12,8 @@
   <span class="kicker" id="cfg-kicker"></span>
   <button id="play" class="play" type="button" title="Ctrl+R"></button>
   <button id="packbtn" class="play" type="button" hidden></button>
+  <button id="checkbtn" class="play" type="button"></button>
+  <button id="testsbtn" class="play" type="button" hidden></button>
   <button id="versionsbtn" class="play" type="button"></button>
   <button id="aibtn" class="play" type="button"></button>
   <button id="layer-badge" class="layer-badge" type="button" hidden></button>
@@ -38,14 +40,11 @@
 <div id="ctxmenu" hidden></div>
 
 <!--
-  Monaco Editor — CDN orqali, AMD (require.js) loader bilan. Node/npm/webpack
-  YO'Q: monaco-editor paketining tayyor "min/vs" tarqatilmasi to'g'ridan-
-  to'g'ri <script> bilan yuklanadi (2026-09-18, foydalanuvchi bilan
-  kelishilgan — qarang CLAUDE.md, "Konfigurator" bo'limi). Bu — faqat shu
-  sahifa uchun; asosiy `standalone` dastur (index.html) hamon 100% offline,
-  hech qanday tashqi tarmoq so'rovisiz ishlaydi.
+  Monaco Editor - dastur içidagi tarqatma (api/ui/monaco/README.md), AMD (require.js) loader bilan. Node/npm/webpack
+  YÖQ, internet kerak emas (2026-12-26 gaça CDN'dan yuklanardi).
 -->
-<script src="https://cdn.jsdelivr.net/npm/monaco-editor@latest/min/vs/loader.js"></script>
+<script id="monaco-loader" src="/ui/monaco/0.52.2/vs/loader.js"></script>
+<script src="/ui/configurator_code.js"></script>
 <script src="/ui/configurator.js"></script>
 </body>
 </html>

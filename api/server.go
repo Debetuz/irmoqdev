@@ -119,6 +119,11 @@ type Server struct {
 	PackBase string
 	PackDir  string
 
+	// RunConfigTest - bitta konfiguratsiya testi (`tests/<name>.tengo`) vaqtinçalik bazada (2026-12-26): Konfiguratordagi
+	// "Testlar" tugmasi. cmd/irmoq ornatadi (internal/conftest bu paketni import qiladi); nil - tugma yöq.
+	RunConfigTest func(ctx context.Context, schemaDir, name string) (any, error)
+	testMu        sync.Mutex // testlar ketma-ket
+
 	// AuthPath — foydalanuvchilar/rollar fayli (auth.json). Bo'sh bo'lsa SchemaDir/auth.json; ikkalasi
 	// ham bo'lmasa autentifikatsiya yo'q (ochiq rejim). standalone .exe uni baza fayli yoniga qo'yadi.
 	AuthPath string
@@ -173,6 +178,7 @@ func (s *Server) Routes() http.Handler {
 
 	mux.HandleFunc("GET /{$}", s.handleUIIndex)
 	mux.HandleFunc("GET /ui/{file}", s.handleUIAsset)
+	mux.HandleFunc("GET /ui/monaco/{version}/{path...}", s.handleMonacoAsset)
 	// Brauzer har sahifada so'raydi; ikonka yo'q — 204 (konsolda 404 xatosi chiqmasin).
 	mux.HandleFunc("GET /healthz", s.handleHealthz)                        // B68
 	mux.HandleFunc("POST /api/v1/images", s.withAuth(s.handleImageUpload)) // B69: rasm maydoni
@@ -449,6 +455,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/objects", s.withAuth(s.handleConfiguratorNewObject))
 	mux.HandleFunc("GET /api/v1/configurator/file", s.withAuth(s.handleConfiguratorFileGet))
 	mux.HandleFunc("PUT /api/v1/configurator/file", s.withAuth(s.handleConfiguratorFilePut))
+	mux.HandleFunc("POST /api/v1/configurator/check", s.withAuth(s.handleConfiguratorCheck)) // 2026-12-26: xatolar qatori bilan
+	mux.HandleFunc("GET /api/v1/configurator/tests", s.withAuth(s.handleConfiguratorTests))
+	mux.HandleFunc("POST /api/v1/configurator/tests/{name}/run", s.withAuth(s.handleConfiguratorTestRun))
 	// Forma dizayneri (2026-09-18) - qarang configurator_form.go. Struktura-
 	// langan JSON, xom YAML matn emas (front-endda YAML parser yo'q).
 	// Hisobot konstruktori (2026-09-18) - qarang configurator_report.go.

@@ -1830,5 +1830,18 @@
   "cfg.ai_check_ok": "Configuration check with these changes: no errors.",
   "cfg.ai_check_failed": "Configuration check failed: {err}",
   "cfg.ai_applied": "Files written: {n}.",
-  "cfg.ai_press_play": "Press ▶ to apply."
+  "cfg.ai_press_play": "Press ▶ to apply.",
+  "cfg.check": "Check",
+  "cfg.check_title": "Check the whole configuration and all scripts",
+  "cfg.check_running": "Checking the configuration…",
+  "cfg.check_ok": "No errors found",
+  "cfg.check_unknown_name": "Unknown name \"{name}\": not declared, or a typo",
+  "cfg.problems": "Problems",
+  "cfg.problems_count": "errors: {errors}, warnings: {warnings}",
+  "cfg.tests": "Tests",
+  "cfg.tests_all": "Run all",
+  "cfg.tests_none": "No tests. A test is a file tests/<name>.tengo.",
+  "cfg.tests_hint": "Each test runs in its own temporary database - working data is not changed. Saved files are checked.",
+  "cfg.tests_checks": "checks: {n}, {sec} s",
+  "cfg.tests_total": "Done {done} of {all}, failed: {failed}"
 }

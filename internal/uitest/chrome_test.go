@@ -183,7 +183,7 @@ func startChrome(bin string) (*chrome, error) {
 		"--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir,
 		"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-background-networking",
 		"--disable-gpu", "--window-size=1400,1000", "--lang=en-US",
-		// Internet yöq: testlar taşqi manbaga (Monaco CDN) bog'liq bölmasin.
+		// Internet yöq: testlar taşqi manbaga bog'liq bölmasin.
 		"--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
 	}
 	if os.Getenv("CI") != "" {
@@ -485,7 +485,7 @@ func (p *page) until(what, expr string) {
 	var last error
 	for end := time.Now().Add(waitFor); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		var ok bool
-		if last = p.eval("!!("+expr+")", &ok); last == nil && ok {
+		if last = p.eval("(async () => !!(await ("+expr+")))()", &ok); last == nil && ok {
 			return
 		}
 	}

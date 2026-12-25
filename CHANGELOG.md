@@ -34,6 +34,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `NOT NULL constraint failed: totals_...` xatosi bilan ötmasdi. PostgreSQL'da bunday registr uçun 15 yoki yangiroq versiya kerak
   (`UNIQUE NULLS NOT DISTINCT`), boşqa registrlarga talab özgarmadi.
 - Excel blank: bir katakda bir neçta örinbosar bölsa (`{rows.item} {rows.variant} {rows.pack}`), böş qiymat örnida ortiqça probel qolmaydi.
+- **Konfigurator: kod muharriri.** Muharrir (Monaco 0.52.2) endi dastur içida - internet kerak emas (dastur ~1,2 MB kattalaşdi).
+  Yozayotganda skript kompilyatsiya qilinadi: xato qatorning özida va pastdagi "Muammolar" panelida körinadi. Maydon nomlari
+  taklif qilinadi (`header.`, `row.`, `movements.Stock.add({`, `ref:`), F12 - taʼrifga (modul funksiyasi, obyekt) ötiş,
+  YAML içidagi Tengo skripti kod sifatida böyaladi. "Tekşiriş" tugmasi butun konfigurasiyani, "Testlar" - `tests/*.tengo` ni
+  tekşiradi. Funksional opsiya yaşirgan obyekt va maydonlar Konfiguratorda endi körinadi (`GET /metadata?all=1`, faqat administrator).
+- `irmoq check` Tengo skriptlarini ham kompilyatsiya qiladi: sintaksis xatosi - çiqiş kodi 1, nomaʼlum nom - ogohlantiriş.
 - Tuzatildi: Konfigurator oçilayotganda daraxt qidiruviga yozilgan matn hisobga olinmasdi.
 
 ## 0.57.0 (2026-12-25)

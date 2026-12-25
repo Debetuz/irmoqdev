@@ -3,12 +3,14 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/internal/schemacheck"
 	"github.com/Debetuz/irmoqdev/internal/telemetry"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -47,6 +49,9 @@ func checkCmd(args []string) int {
 		fmt.Fprintf(os.Stderr, "XATO (sxema):\n%v\n", err)
 		return 1
 	}
+	if !checkScripts(os.Stderr, append([]string{*schema}, overlayDirs(*overlay)...)) {
+		return 1
+	}
 	counts := objectCounts(reg)
 	trackSchema("check", *schema, reg, true)
 	defer telemetry.Wait(3 * time.Second)
@@ -65,4 +70,25 @@ func checkCmd(args []string) int {
 	nonNegativeHint(os.Stdout, reg)
 	minPlatformHint(os.Stdout, reg)
 	return 0
+}
+
+// checkScripts - Tengo skriptlari (YAML içidagi, modullar, testlar) kompilyatsiya qilinadi: sintaksis xatosi - false,
+// nomaʼlum nom - faqat ogohlantiriş (2026-12-26).
+func checkScripts(w io.Writer, dirs []string) bool {
+	fsys, err := schemacheck.DirFS(dirs...)
+	if err != nil {
+		fmt.Fprintf(w, "XATO (skript): %v\n", err)
+		return false
+	}
+	ok := true
+	for _, p := range schemacheck.Check(fsys) {
+		label := "XATO (skript)"
+		if p.Severity == "warning" {
+			label = "OGOHLANTIRISH (skript)"
+		} else {
+			ok = false
+		}
+		fmt.Fprintf(w, "%s: %s:%d:%d: %s\n", label, p.Path, p.Line, p.Column, p.Message)
+	}
+	return ok
 }

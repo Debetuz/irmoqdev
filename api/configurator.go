@@ -31,10 +31,8 @@ import (
 //     bo'lganda — `cmd/irmoqapi -schema <papka>`). `standalone` (go:embed,
 //     o'qish-uchun-FS, tarqatiladigan .exe) rejimida — 501.
 //   - Kod muharriri — Monaco Editor, lekin Node/npm/webpack'siz: tayyor
-//     "min/vs" tarqatilmasi tashqi CDN'dan (`jsdelivr`, AMD `loader.js`)
-//     to'g'ridan-to'g'ri yuklanadi (`ui/configurator.html`/`.js`, foydalanuvchi
-//     bilan kelishilgan — qarang CLAUDE.md). Bu — FAQAT shu sahifa uchun;
-//     asosiy `standalone` runtime UI (`ui/index.html`) hamon 100% offline.
+//     "min/vs" tarqatmasi dastur içida (`ui/monaco/monaco.zip`, 2026-12-26 gaça
+//     taşqi CDN'dan yuklanardi), Konfigurator ham internetsiz işlaydi.
 //     Tengo tili uchun Monarch tokenizeri — yangi til EMAS, mavjud (2026-09-05
 //     muzlatilgan) Tengo sintaksisini bo'yash.
 //   - Forma dizayneri (2026-09-18) — QURILDI: Catalog/Document YAML'ining
@@ -413,8 +411,9 @@ func (s *Server) handleConfiguratorFilePut(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"path": rel,
-		"note": "Yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing; baza tuzilishi o'zgargan bo'lsa — yangi baza kerak.",
+		"path":     rel,
+		"problems": s.checkFiles(sf, nil, rel), // skript xatolari saqlaşni töxtatmaydi, lekin körsatiladi
+		"note":     "Yozildi va sxema TO'G'RI ekani tekshirildi. Ko'rish uchun ▶ (qayta yuklash) bosing; baza tuzilishi o'zgargan bo'lsa — yangi baza kerak.",
 	})
 }
 

@@ -267,7 +267,7 @@ yaratilib, har chizishda qayta biriktiriladi (kursor yo'qolmasligi uchun).
 darhol menyuda, filtri, CSV'si, diagrammasi va chop etishi bilan to'liq hisobot bo'ladi. Tugma faqat sxema papkasi diskda bo'lsa ko'rinadi
 (`/api/v1/metadata` -> `"configurator": true`); standalone .exe'da yo'q.
 
-**Konsolda Monaco YO'Q — ataylab:** runtime UI (`api/ui/index.html`) 100% offline bo'lishi kerak (2026-09-14 qarori), Monaco esa CDN'dan yuklanadi —
+**Konsolda Monaco YO'Q — ataylab:** runtime UI (`api/ui/index.html`) 100% offline bo'lishi kerak (2026-09-14 qarori), Monaco esa faqat Konfiguratorda (dasturning ~1,2 MB qismi) —
 shuning uchun u FAQAT Konfigurator sahifasida ishlatiladi, konsolda oddiy matn maydoni qoladi.
 
 Konsolda natijani **CSV** qilib yuklash bor (2026-09-24, brauzer tomonida): decimal — serverdan kelgan ANIQ matn (formatlanmaydi), NULL — bo'sh katak,
