@@ -103,27 +103,32 @@ func runImport(t *testing.T, ts *httptest.Server) {
 		t.Errorf("xato qatorlar: %d %v", resp.StatusCode, b)
 	}
 
-	// 4) Ma'lumot registri (narxlar ro'yxati): sana DD.MM.YYYY, narx vergul bilan.
-	prices := []map[string]string{
-		{"item": "D-1", "period": "01.02.2026", "price": "1 500,00"},
-		{"item": "Ruchka", "period": "2026-02-01", "price": "250"},
+	// 4) Ma'lumot registri (valyuta kurslari): sana DD.MM.YYYY, kurs vergul bilan.
+	for _, code := range []string{"USD", "EUR", "RUB"} {
+		if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Currencies", map[string]any{"code": code, "title": code}); resp.StatusCode != http.StatusCreated {
+			t.Fatalf("valyuta: %d %v", resp.StatusCode, b)
+		}
 	}
-	resp, b = doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/Prices/import", map[string]any{"rows": prices})
+	rates := []map[string]string{
+		{"currency": "USD", "period": "01.02.2026", "rate": "1 500,00"},
+		{"currency": "EUR", "period": "2026-02-01", "rate": "250"},
+	}
+	resp, b = doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/ExchangeRates/import", map[string]any{"rows": rates})
 	if resp.StatusCode != http.StatusOK || b["created"] != float64(2) {
-		t.Fatalf("Prices import: %d %v", resp.StatusCode, b)
+		t.Fatalf("ExchangeRates import: %d %v", resp.StatusCode, b)
 	}
-	_, pl := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/info-registers/Prices", nil)
+	_, pl := doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/info-registers/ExchangeRates", nil)
 	if len(pl) != 2 {
-		t.Fatalf("Prices = %v", pl)
+		t.Fatalf("ExchangeRates = %v", pl)
 	}
-	// Takroriy (bir xil tovar va sana) — butun import rad etiladi, hech narsa qo'shilmaydi.
-	resp, _ = doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/Prices/import", map[string]any{"rows": []map[string]string{
-		{"item": "Qalam", "period": "2026-03-01", "price": "10"}, {"item": "D-1", "period": "01.02.2026", "price": "1"},
+	// Takroriy (bir xil valyuta va sana) — butun import rad etiladi, hech narsa qo'shilmaydi.
+	resp, _ = doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/ExchangeRates/import", map[string]any{"rows": []map[string]string{
+		{"currency": "RUB", "period": "2026-03-01", "rate": "10"}, {"currency": "USD", "period": "01.02.2026", "rate": "1"},
 	}})
 	if resp.StatusCode < 400 {
-		t.Errorf("takroriy narx qabul qilindi: %d", resp.StatusCode)
+		t.Errorf("takroriy kurs qabul qilindi: %d", resp.StatusCode)
 	}
-	if _, pl = doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/info-registers/Prices", nil); len(pl) != 2 {
+	if _, pl = doJSONArray(t, http.MethodGet, ts.URL+"/api/v1/info-registers/ExchangeRates", nil); len(pl) != 2 {
 		t.Errorf("xatoli import yozdi: %v", pl)
 	}
 }

@@ -119,6 +119,7 @@ func (s *Server) runTurnoverReport(w http.ResponseWriter, r *http.Request, rep *
 		return
 	}
 	s.pivotLabels(r.Context(), res)
+	s.hideReportColumns(r.Context(), rep, res)
 	writeJSON(w, http.StatusOK, res)
 }
 

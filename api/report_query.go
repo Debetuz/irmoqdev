@@ -73,11 +73,13 @@ func (s *Server) runQueryReport(w http.ResponseWriter, r *http.Request, rep *met
 		rows[i] = reportRow{Cells: cells, Styles: styles}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"name": rep.Name, "title": rep.Title, "synonyms": synJSON(rep.Synonyms), "source": "query", "grouped": false,
 		"columns": fieldsJSON(colDefs), "rows": rows, "totals": nil, "source_rows": len(res.Rows),
 		"chart": reportChartJSON(rep), "drill": reportDrillJSON(rep), "query_totals": res.Totals,
-	})
+	}
+	s.hideReportColumns(r.Context(), rep, out)
+	writeJSON(w, http.StatusOK, out)
 }
 
 // builtinDateParam — hisobot so'rovidagi o'rnatilgan sana parametrlari (2026-12-01,

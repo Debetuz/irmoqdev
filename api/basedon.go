@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -120,6 +122,7 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 // bilan bir xil qoida: faqat o'qish, natija chegarasi bilan).
 func (s *Server) scriptQuery(ctx context.Context) businesslogic.QueryRunner {
 	return func(src string, args map[string]interface{}) ([]businesslogic.QueryRow, error) {
+		args = s.withNowParams(src, args)
 		res, err := query.Run(ctx, s.Store, s.reg(), src, args, storage.QueryOptions{MaxRows: fillQueryMaxRows})
 		if err != nil {
 			return nil, err
@@ -147,6 +150,30 @@ func (s *Server) scriptQuery(ctx context.Context) businesslogic.QueryRunner {
 		}
 		return rows, nil
 	}
+}
+
+// nowParamRe - skript sörovidagi örnatilgan sana parametrlari (hisobotdagi kabi, lekin faqat şu ikkitasi:
+// davr boşi/oxirini skript özi berişi kerak - jim standart davr notöğri natijani yaşiradi).
+var nowParamRe = regexp.MustCompile(`&(Now|Today)\b`)
+
+// withNowParams - &Now va &Today berilmagan bölsa server vaqtidan töldiriladi. Forma, işlov, bot va taşqi amal
+// skriptlari uçun; ötkaziş skripti hujjat sanasi (`period`) bilan işlaydi, unda bu parametrlar yöq.
+func (s *Server) withNowParams(src string, args map[string]interface{}) map[string]interface{} {
+	var out map[string]interface{}
+	for _, m := range nowParamRe.FindAllStringSubmatch(src, -1) {
+		if _, given := args[m[1]]; given {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]interface{}, len(args)+1)
+			maps.Copy(out, args)
+		}
+		out[m[1]] = builtinDateParam(m[1], s.now())
+	}
+	if out == nil {
+		return args
+	}
+	return out
 }
 
 // fillQueryMaxRows — to'ldirish skriptidagi `query.run` uchun qator chegarasi

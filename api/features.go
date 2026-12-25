@@ -7,7 +7,10 @@ package api
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 )
 
@@ -113,6 +116,38 @@ func (st featureState) hideFields(kind string, list []map[string]any, fieldsKey 
 				}
 			}
 		}
+	}
+}
+
+// reportHidden - hisobotda yaşiriladigan maydonlar: Report.X ustunlari va manba obyektining yaşirilgan maydonlari.
+func (st featureState) reportHidden(rep *metadata.ReportDef) map[string]bool {
+	if len(st.fields) == 0 {
+		return nil
+	}
+	out := map[string]bool{}
+	src := map[string]string{"register": "Register.", "register_turnover": "Register.", "catalog": "Catalog.", "document": "Document."}[rep.SourceKind]
+	for _, key := range []string{"Report." + rep.Name, src + rep.SourceName} {
+		for f := range st.fields[key] {
+			out[f] = true
+		}
+	}
+	return out
+}
+
+// hideReportColumns - tayyor hisobot javobidan öçiq opsiya ustunlarini olib taşlaydi (Excel eksporti ham şu javobdan).
+// Ustunda ikki xil qiymat bölsa (opsiya işlatilib, keyin öçirilgan) u qoladi: aks holda bir xil körinadigan
+// qatorlarning qaysi biri nimaga tegişli ekani bilinmaydi.
+func (s *Server) hideReportColumns(ctx context.Context, rep *metadata.ReportDef, res map[string]any) {
+	hidden := s.featureState(ctx).reportHidden(rep)
+	if rows, ok := res["rows"].([]reportRow); ok {
+		for name := range hidden {
+			if len(rows) > 0 && slices.ContainsFunc(rows, func(r reportRow) bool { return fmt.Sprint(r.Cells[name]) != fmt.Sprint(rows[0].Cells[name]) }) {
+				delete(hidden, name)
+			}
+		}
+	}
+	if cols, ok := res["columns"].([]fieldJSON); ok && len(hidden) > 0 {
+		res["columns"] = filterFieldJSON(cols, hidden)
 	}
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/Debetuz/irmoqdev/autobackup"
 
 	"github.com/Debetuz/irmoqdev/api"
+	"github.com/Debetuz/irmoqdev/internal/appmigrate"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -173,6 +174,11 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 			}
 			if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
 				return fmt.Errorf("ChartOfAccounts seed qilishda xato: %w", err)
+			}
+			// -apply-ddl faqat yangi baza uçun: `migrations:` boşlang'iç maʼlumotni yaratadi, dasturdagidek (masalan
+			// Savdo 2.0 da asosiy taşkilot). Mavjud bazani bu rejim moslaştirmaydi - uni dastur (.exe) oçişi yangilaydi.
+			if err := appmigrate.Run(ctx, eng, reg, log.Printf); err != nil {
+				return fmt.Errorf("maʼlumot migratsiyasida xato: %w", err)
 			}
 			log.Printf("DDL SQLite fayliga qo'llandi (%d operator): %s", len(ddl.Statements()), dsn)
 		}

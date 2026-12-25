@@ -189,6 +189,7 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pivotLabels(r.Context(), res)
+	s.hideReportColumns(r.Context(), rep, res)
 	writeJSON(w, http.StatusOK, res)
 }
 

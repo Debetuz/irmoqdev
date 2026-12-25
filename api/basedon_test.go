@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 // "Asosida kiritish" (2026-09-26) — demo sxema: Sale, Receipt asosida.
@@ -105,5 +106,21 @@ func runBasedOn(t *testing.T, ts *httptest.Server) {
 		if resp.StatusCode != c.status {
 			t.Errorf("%s: %d kutilgandi, olingani %d %v", name, c.status, resp.StatusCode, body)
 		}
+	}
+}
+
+// Skript sörovida &Now/&Today server vaqtidan töladi; berilgan qiymat almaşmaydi, boşqa nomlar töldirilmaydi.
+func TestScriptQuery_NowParams(t *testing.T) {
+	s := &Server{Now: func() time.Time { return time.Date(2026, 3, 12, 10, 30, 5, 0, time.UTC) }}
+	given := map[string]interface{}{"Item": "x"}
+	got := s.withNowParams("SELECT 1 WHERE a <= &Now AND b >= &Today AND c = &Item AND d < &To AND e = &NowX", given)
+	if got["Now"] != "2026-03-12T10:30:05Z" || got["Today"] != "2026-03-12T00:00:00Z" || got["Item"] != "x" || len(got) != 3 {
+		t.Errorf("parametrlar: %v", got)
+	}
+	if len(given) != 1 {
+		t.Errorf("çaqiruvçi karta özgardi: %v", given)
+	}
+	if got := s.withNowParams("&Now", map[string]interface{}{"Now": "2020-01-01T00:00:00Z"}); got["Now"] != "2020-01-01T00:00:00Z" {
+		t.Errorf("berilgan qiymat almaşdi: %v", got)
 	}
 }

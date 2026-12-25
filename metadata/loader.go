@@ -1059,6 +1059,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	loadPrintTemplates(el, reg, fileOf, func(p string) ([]byte, error) { return fs.ReadFile(fsys, path.Join(root, p)) }, xlsx.Placeholders)
 	linkSubsystems(el, reg, fileOf)
 	resolveQueryReports(el, reg, fileOf)
+	checkFeatureReports(el, reg, fileOf)
 	resolveDatasets(el, reg, fileOf)
 	checkDashboardDatasets(el, reg, fileOf)
 	checkDatasetRowRules(el, reg, fileOf)

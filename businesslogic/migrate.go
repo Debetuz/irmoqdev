@@ -17,6 +17,8 @@ type MigrationCallbacks struct {
 	FillNull func(target, column string, value interface{}) (int64, error)
 	// EnsureCatalog — ma'lumotnomada `matchField = matchVal` bo'lgan yozuvni topadi yoki yaratib UUID qaytaradi.
 	EnsureCatalog func(catalog, matchField string, matchVal interface{}, attrs map[string]interface{}) (string, error)
+	// EnsureConstant - konstantaning amaldagi qiymati; böş bölsa va value berilgan bölsa yozadi (nil - faqat öqiş).
+	EnsureConstant func(name string, value interface{}) (interface{}, error)
 }
 
 // RunMigration — `app.yaml` dagi `migrations:` skriptini Tengo VM'da ishga tushiradi.
@@ -81,6 +83,34 @@ func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source stri
 						return nil, err
 					}
 					return &tengo.Int{Value: n}, nil
+				},
+			},
+			// ensure_constant(nom[, qiymat]) - qiymati; böş bölsa berilgan qiymat yoziladi. Hali ham böş - undefined.
+			"ensure_constant": &tengo.UserFunction{
+				Name: "ensure_constant",
+				Value: func(args ...tengo.Object) (tengo.Object, error) {
+					if len(args) < 1 || len(args) > 2 {
+						return nil, tengo.ErrWrongNumArguments
+					}
+					if cb.EnsureConstant == nil {
+						return nil, fmt.Errorf("migrate.ensure_constant callback berilmagan")
+					}
+					name, ok := tengo.ToString(args[0])
+					if !ok {
+						return nil, tengo.ErrInvalidArgumentType{Name: "name", Expected: "string", Found: args[0].TypeName()}
+					}
+					var val interface{}
+					if len(args) == 2 {
+						val = tengo.ToInterface(args[1])
+					}
+					got, err := cb.EnsureConstant(name, val)
+					if err != nil {
+						return nil, err
+					}
+					if got == nil {
+						return tengo.UndefinedValue, nil
+					}
+					return &tengo.String{Value: fmt.Sprint(got)}, nil
 				},
 			},
 			"ensure_catalog": &tengo.UserFunction{

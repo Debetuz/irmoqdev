@@ -433,6 +433,14 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	processors, tasks = fst.dropObjects("Processor", processors), fst.dropObjects("Task", tasks)
 	fst.hideFields("Catalog", catalogs, "fields")
 	fst.hideFields("Document", documents, "header")
+	fst.hideFields("Register", registers, "dimensions")
+	fst.hideFields("InformationRegister", infoRegisters, "dimensions")
+	fst.hideFields("InformationRegister", infoRegisters, "fields")
+	for _, m := range reports {
+		if hidden := fst.reportHidden(s.reg().Reports[m["name"].(string)]); len(hidden) > 0 {
+			m["filters"] = filterFieldJSON(m["filters"].([]fieldJSON), hidden)
+		}
+	}
 	s.maskMetadata(p, metadata.PermCatalogs, catalogs, "fields")
 	s.maskMetadata(p, metadata.PermDocuments, documents, "header")
 	s.maskMetadata(p, metadata.PermInfoRegisters, infoRegisters, "fields")

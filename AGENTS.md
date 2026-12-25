@@ -728,6 +728,9 @@ suite without `-race` there and say so in your report.
     fields - interface only, the API and data are untouched, scripts branch
     on `constants.<name>`. A hidden field must be optional, bool or a
     formula, otherwise saving would break; the loader enforces it.
+    `Register.X.dimension`, `Report.X.column` and `InformationRegister.X.field`
+    can be hidden too (0.58); in an information register written by hand the
+    field must be optional, with `recorder: true` any field.
 
 55. **Incoming mail is read by processors, never deleted (2026-12-18).**
     `app.yaml mailboxes` declares only names; protocol, server, login and

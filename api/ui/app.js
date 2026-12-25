@@ -5695,7 +5695,7 @@ async function documentForm(name, id) {
     try {
       const res = await api("POST", `/api/v1/documents/${enc(name)}/on-change`, {
         field: key,
-        header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])),
+        header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
         row: rowMap ? Object.fromEntries(rowFields.map((f) => [f.name, rawValueOf(f, rowMap.get(f.name))])) : undefined,
         sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
       });
@@ -5893,7 +5893,7 @@ async function documentForm(name, id) {
     const cmdButtons = (doc.form_commands || []).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
       const res = await api("POST", `/api/v1/documents/${enc(name)}/command`, {
         command: c.name,
-        header: Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])),
+        header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
         sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
       });
       for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
@@ -11283,7 +11283,7 @@ async function posView(name) {
     if (watched.has(`${sec.name}.${itemF.name}`)) {
       try {
         const res = await api("POST", `/api/v1/documents/${enc(name)}/on-change`, {
-          field: `${sec.name}.${itemF.name}`, header: headVals(), row: { ...row.vals }, sections: { [sec.name]: rawRows() },
+          field: `${sec.name}.${itemF.name}`, header: { date: fromLocalInput(nowLocalInput()), ...headVals() }, row: { ...row.vals }, sections: { [sec.name]: rawRows() },
         });
         for (const [k, v] of Object.entries(res.row || {})) if (k !== itemF.name && k !== qtyF.name) row.vals[k] = v == null ? "" : String(v);
       } catch (err) { setStatus(err.message, "err"); }

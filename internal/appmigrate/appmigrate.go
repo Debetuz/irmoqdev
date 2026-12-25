@@ -1,4 +1,6 @@
-package standalone
+// Package appmigrate - konfiguratsiya maʼlumot migratsiyasi (P9, `app.yaml` `migrations:`): versiya tartibida, bir marta,
+// bitta tranzaksiyada. Dastur işga tuşganda (standalone) va konfiguratsiya testlarining yangi bazasida (irmoq test).
+package appmigrate
 
 import (
 	"context"
@@ -17,11 +19,12 @@ import (
 	"github.com/Debetuz/irmoqdev/version"
 )
 
+// migrationSettingPrefix+versiya - migratsiya bajarilgan belgisi (irmoq_settings).
 const migrationSettingPrefix = "app_migration_"
 
-// pendingAppMigrations - ilovada hali bajarilmagan maʼlumot migratsiyasi bormi (P9). Bor bölsa registrga yangi
+// Pending - ilovada hali bajarilmagan maʼlumot migratsiyasi bormi (P9). Bor bölsa registrga yangi
 // ölçov qöşilişi ruxsat: migratsiya skripti uni töldiradi, jamlanma qayta quriladi (tableShapeDiff).
-func pendingAppMigrations(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry) (bool, error) {
+func Pending(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry) (bool, error) {
 	if reg.App == nil {
 		return false, nil
 	}
@@ -37,10 +40,10 @@ func pendingAppMigrations(ctx context.Context, eng *sqlite.Engine, reg *metadata
 	return false, nil
 }
 
-// runAppMigrations — P9 (2026-12-02): `app.yaml` dagi `migrations:` skriptlarini
+// Run — P9 (2026-12-02): `app.yaml` dagi `migrations:` skriptlarini
 // versiya tartibida, bir marta va BITTA tranzaksiya ichida bajaradi.
 // Har qanday xatoda tranzaksiya bekor qilinadi — baza o'zgarmaydi.
-func runAppMigrations(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, logf func(string, ...any)) error {
+func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, logf func(string, ...any)) error {
 	if reg.App == nil || len(reg.App.Migrations) == 0 {
 		return nil
 	}
@@ -151,6 +154,9 @@ func runAppMigrations(ctx context.Context, eng *sqlite.Engine, reg *metadata.Sch
 			}
 			return id, nil
 		},
+		EnsureConstant: func(name string, value interface{}) (interface{}, error) {
+			return ensureConstant(ctx, tx, reg, name, value)
+		},
 	}
 
 	for _, m := range pending {
@@ -197,7 +203,7 @@ func resetTotalsTables(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegi
 		}
 		var stmts []string
 		for _, stmt := range ddl.CreateTables {
-			if sqliteObjectName(stmt) == tt {
+			if createsTable(stmt, tt) {
 				stmts = append(stmts, stmt)
 			}
 		}
@@ -290,4 +296,55 @@ func hasCatalogCol(c *metadata.CatalogDef, name string) bool {
 		}
 	}
 	return false
+}
+
+// ensureConstant - konstantaning amaldagi qiymati (bazadagi yoki sxemadagi `default`); böş bölsa va value berilgan
+// bölsa yozadi. Kiritilgan qiymat hech qaçon almaştirilmaydi. Faqat matn, enum va havola konstantalari.
+func ensureConstant(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry, name string, value interface{}) (interface{}, error) {
+	var def *metadata.ConstantDef
+	for i := range reg.Constants {
+		if reg.Constants[i].Field.Name == name {
+			def = &reg.Constants[i]
+		}
+	}
+	if def == nil {
+		return nil, fmt.Errorf("migratsiya: konstanta %q topilmadi", name)
+	}
+	switch def.Field.Type {
+	case metadata.TypeString, metadata.TypeEnum, metadata.TypeRef:
+	default:
+		return nil, fmt.Errorf("migratsiya: konstanta %q - faqat matn, enum va havola turidagi konstanta (hozir %s)", name, def.Field.Type)
+	}
+	col := `"` + strings.ToLower(name) + `"`
+	var cur sql.NullString
+	err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT %s FROM %s WHERE id = ?", col, metadata.ConstantsTable), metadata.ConstantsRowID).Scan(&cur)
+	exists := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("migratsiya: konstanta %s öqilmadi: %w", name, err)
+	}
+	if cur.Valid && cur.String != "" {
+		return cur.String, nil
+	}
+	if value == nil || fmt.Sprint(value) == "" {
+		if def.HasDefault {
+			return def.Default, nil
+		}
+		return nil, nil
+	}
+	val, now := fmt.Sprint(value), time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+	if exists {
+		_, err = tx.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET %s = ?, version = version + 1, updated_at = ? WHERE id = ?", metadata.ConstantsTable, col), val, now, metadata.ConstantsRowID)
+	} else {
+		_, err = tx.ExecContext(ctx, fmt.Sprintf("INSERT INTO %s (id, %s, created_at, updated_at) VALUES (?, ?, ?, ?)", metadata.ConstantsTable, col), metadata.ConstantsRowID, val, now, now)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("migratsiya: konstanta %s yozilmadi: %w", name, err)
+	}
+	return val, nil
+}
+
+// createsTable - "CREATE TABLE <nom> (" buyruği şu jadval uçunmi.
+func createsTable(stmt, table string) bool {
+	f := strings.Fields(stmt)
+	return len(f) >= 3 && strings.EqualFold(f[0], "CREATE") && strings.EqualFold(f[1], "TABLE") && strings.Trim(f[2], `"(`) == table
 }

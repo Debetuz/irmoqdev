@@ -41,12 +41,13 @@ func runLockDate(t *testing.T, ts *httptest.Server) {
 	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Purchase/"+p1+"/deletion-mark", map[string]any{"deleted": true}); resp.StatusCode != http.StatusConflict {
 		t.Errorf("deletion-mark: %d %v", resp.StatusCode, b)
 	}
-	// Davriy ma'lumot registri: yanvar narxi — rad, fevral — o'tadi.
-	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/Prices", map[string]any{"item": e.item, "price": "1.00", "period": "2026-01-10T00:00:00Z"}); resp.StatusCode != http.StatusConflict {
-		t.Errorf("Prices yanvar: %d %v", resp.StatusCode, b)
+	// Davriy ma'lumot registri: yanvar kursi — rad, fevral — o'tadi.
+	_, usd := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Currencies", map[string]any{"code": "USD", "title": "Dollar"})
+	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/ExchangeRates", map[string]any{"currency": usd["id"], "rate": "1.00", "period": "2026-01-10T00:00:00Z"}); resp.StatusCode != http.StatusConflict {
+		t.Errorf("ExchangeRates yanvar: %d %v", resp.StatusCode, b)
 	}
-	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/Prices", map[string]any{"item": e.item, "price": "1.00", "period": "2026-02-10T00:00:00Z"}); resp.StatusCode != http.StatusCreated {
-		t.Errorf("Prices fevral: %d %v", resp.StatusCode, b)
+	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/ExchangeRates", map[string]any{"currency": usd["id"], "rate": "1.00", "period": "2026-02-10T00:00:00Z"}); resp.StatusCode != http.StatusCreated {
+		t.Errorf("ExchangeRates fevral: %d %v", resp.StatusCode, b)
 	}
 	// Taqiqni olish — endi bekor qilish mumkin (avval keyingi hujjat, keyin yanvar hujjati).
 	doJSON(t, http.MethodPut, ts.URL+"/api/v1/settings/lock-date", map[string]any{"date": ""})

@@ -21,6 +21,8 @@ import (
 // menyu, qidiruv, "Создать", formalar. Maʼlumot öçirilmaydi, bu ruxsat ham emas (API ularni rad etmaydi) -
 // skript `constants.<nom>` orqali mantiqni özgartiradi. Yaşiriladigan maydon ixtiyoriy (optional), bool yoki
 // hisoblanadigan (formula) bo'lişi şart - aks holda yaşirilgan majburiy maydon saqlaşni buzadi.
+// Register.Nom.ölçov va Report.Nom.ustun (0.58) - jurnal, qoldiq va hisobot ustuni; bu yerda ixtiyoriylik şart emas,
+// çunki ular qölda kiritilmaydi. Yaşirilgan maydon şu manbali hisobot filtrida ham körinmaydi.
 // Opsiya eʼlon qilinmagan konfiguratsiyada hech narsa özgarmaydi.
 
 // FeatureDef - konstantaning `feature:` bölimi.
@@ -53,6 +55,9 @@ var featureObjectKinds = map[string]bool{
 	"ChartOfAccounts": true, "Report": true, "Dashboard": true, "Processor": true, "Task": true, "Journal": true,
 }
 
+// featureFieldKinds - maydonini yaşirsa bo'ladigan obyekt turlari.
+var featureFieldKinds = map[string]bool{"Catalog": true, "Document": true, "Register": true, "InformationRegister": true, "Report": true}
+
 func parseFeature(el errorList, path, owner string, rf *rawFeature) *FeatureDef {
 	if rf == nil {
 		return nil
@@ -64,7 +69,7 @@ func parseFeature(el errorList, path, owner string, rf *rawFeature) *FeatureDef 
 		p := fmt.Sprintf("%s.hides[%d]", path, i)
 		parts := strings.Split(strings.TrimSpace(h), ".")
 		if len(parts) < 2 || len(parts) > 4 || !featureObjectKinds[parts[0]] {
-			el.addf(p, "%s: %q - kutilgan shakl Kind.Nom, Catalog.Nom.maydon yoki Document.Nom[.tabel_qismi].maydon", owner, h)
+			el.addf(p, "%s: %q - kutilgan shakl Kind.Nom, Catalog.Nom.maydon, Document.Nom[.tabel_qismi].maydon, Register.Nom.ölçov, InformationRegister.Nom.ölçov yoki Report.Nom.ustun", owner, h)
 			continue
 		}
 		fh := FeatureHide{Kind: parts[0], Object: parts[1], Raw: h}
@@ -74,8 +79,8 @@ func parseFeature(el errorList, path, owner string, rf *rawFeature) *FeatureDef 
 		case 4:
 			fh.Section, fh.Field = parts[2], parts[3]
 		}
-		if fh.Field != "" && fh.Kind != "Catalog" && fh.Kind != "Document" {
-			el.addf(p, "%s: %q - maydonni faqat Catalog va Document da yaşirish mumkin", owner, h)
+		if fh.Field != "" && !featureFieldKinds[fh.Kind] {
+			el.addf(p, "%s: %q - maydonni faqat Catalog, Document, Register, InformationRegister va Report da yaşiriş mumkin", owner, h)
 			continue
 		}
 		if fh.Section != "" && fh.Kind != "Document" {
@@ -136,15 +141,41 @@ func (reg *SchemaRegistry) checkFeatureHide(h FeatureHide) string {
 			}
 		}
 	case "Register":
-		exists = reg.Registers[h.Object] != nil
+		r := reg.Registers[h.Object]
+		if r != nil && h.Field != "" {
+			for _, f := range r.Dimensions {
+				if f.Name == h.Field {
+					return ""
+				}
+			}
+			return "ölçov topilmadi"
+		}
+		exists = r != nil
 	case "InformationRegister":
-		exists = reg.InformationRegisters[h.Object] != nil
+		ir := reg.InformationRegisters[h.Object]
+		if ir != nil && h.Field != "" {
+			for _, f := range append(append([]FieldDef{}, ir.Dimensions...), ir.Fields...) {
+				if f.Name != h.Field {
+					continue
+				}
+				// Qölda yoziladigan registrda majburiy maydon yaşirilsa formani saqlab bölmaydi; recorder: true da
+				// qatorni faqat hujjat skripti yozadi.
+				if !ir.Recorder && !f.Optional && f.Type != TypeBool {
+					return "majburiy maydonni yaşirib bo'lmaydi (registr recorder: true yoki maydon optional: true bo'lişi kerak)"
+				}
+				return ""
+			}
+			return "maydon topilmadi"
+		}
+		exists = ir != nil
 	case "AccountingRegister":
 		exists = reg.AccountingRegisters[h.Object] != nil
 	case "ChartOfAccounts":
 		exists = reg.ChartsOfAccounts[h.Object] != nil
 	case "Report":
-		exists = reg.Reports[h.Object] != nil
+		if reg.Reports[h.Object] != nil {
+			return "" // ustun - checkFeatureReports da (sörov ustunlari keyin maʼlum böladi)
+		}
 	case "Dashboard":
 		exists = reg.Dashboards[h.Object] != nil
 	case "Processor":
@@ -169,6 +200,22 @@ func (reg *SchemaRegistry) checkFeatureHide(h FeatureHide) string {
 		}
 	}
 	return "maydon topilmadi"
+}
+
+// checkFeatureReports - yaşiriladigan hisobot ustuni mavjudmi (resolveQueryReports dan keyin).
+func checkFeatureReports(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	for _, c := range reg.Features() {
+		owner := "Constant." + c.Field.Name
+		for i, h := range c.Feature.Hides {
+			r := reg.Reports[h.Object]
+			if h.Kind != "Report" || h.Field == "" || r == nil {
+				continue
+			}
+			if _, ok := r.Field(h.Field); !ok {
+				el.withFile(fileOf[owner]).addf(fmt.Sprintf("feature.hides[%d]", i), "%s: %q - ustun topilmadi", owner, h.Raw)
+			}
+		}
+	}
 }
 
 // Features - opsiya eʼlon qilingan konstantalar (eʼlon tartibida).

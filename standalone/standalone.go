@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/Debetuz/irmoqdev/autobackup"
+	"github.com/Debetuz/irmoqdev/internal/appmigrate"
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
 	"github.com/Debetuz/irmoqdev/internal/winsvc"
 
@@ -277,7 +278,7 @@ func initDatabase(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaR
 	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
 		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
 	}
-	if err := runAppMigrations(ctx, eng, reg, func(string, ...any) {}); err != nil {
+	if err := appmigrate.Run(ctx, eng, reg, func(string, ...any) {}); err != nil {
 		return fmt.Errorf("ma'lumot migratsiyasida xato: %w", err)
 	}
 	if _, err := eng.DB().ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?)", metaSchemaVersion, reg.Version); err != nil {
@@ -368,7 +369,7 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 	// maʼlumotnoma va hujjat jadvallariga tegmaydi, format qadami esa (4 - hujjat sanasi) faqat ularni özgartiradi;
 	// yangi format qadami registr jadvallarini özgartirsa, tekşiruv eski formatdagi körinişni ham tanişi kerak.
 	if stored != reg.Version {
-		newDims, err := pendingAppMigrations(ctx, eng, reg)
+		newDims, err := appmigrate.Pending(ctx, eng, reg)
 		if err != nil {
 			return err
 		}
@@ -443,7 +444,7 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
 	}
 	if !layerFallback {
-		if err := runAppMigrations(ctx, eng, reg, logf); err != nil {
+		if err := appmigrate.Run(ctx, eng, reg, logf); err != nil {
 			// Tuzilma o'zgarishlari (yangi ustunlar) saqlangan, ma'lumot migratsiyasi bekor qilingan; sxema versiyasi
 			// yozilmaydi - keyingi ishga tushishda migratsiya qayta bajariladi.
 			return fmt.Errorf("%s ma'lumot migratsiyasi muvaffaqiyatsiz va bekor qilindi; tuzilma o'zgarishlari qo'llangan, keyingi ishga tushishda migratsiya qayta bajariladi (zaxira: %s): %w", path, backup, err)

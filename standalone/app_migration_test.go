@@ -2,6 +2,7 @@ package standalone
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -181,5 +182,56 @@ func TestRun_AppDataMigration_P9_Totals(t *testing.T) {
 	var pk string
 	if err := eng2.DB().QueryRowContext(ctx, `SELECT sql FROM sqlite_master WHERE name = 'totals_stock'`).Scan(&pk); err != nil || !strings.Contains(pk, "PRIMARY KEY (org, item, month)") {
 		t.Fatalf("totals_stock kaliti yangilanmadi: %v %s", err, pk)
+	}
+}
+
+// migrate.ensure_constant (0.58): bor qiymatni qaytaradi va almaştirmaydi, böşini töldiradi, default'ni hisobga oladi.
+func TestRun_AppDataMigration_EnsureConstant(t *testing.T) {
+	dbPath := filepath.Join(testutil.TempDir(t), "ec.db")
+	orgs := &fstest.MapFile{Data: []byte("kind: catalog\nname: Organizations\nattributes:\n  - name: title\n    type: string\n    length: 100\n")}
+	consts := "kind: constants\nconstants:\n  - {name: company, type: string, length: 50}\n"
+	v1 := fstest.MapFS{
+		"app.yaml":                    &fstest.MapFile{Data: []byte("kind: app\nversion: \"1.0.0\"\n")},
+		"catalogs/organizations.yaml": orgs,
+		"constants/c.yaml":            &fstest.MapFile{Data: []byte(consts)},
+	}
+	url, stop := startApp(t, v1, dbPath)
+	compatClient{t, url}.do("PUT", "/api/v1/constants", map[string]any{"values": map[string]any{"company": "Alfa MChJ"}, "version": 0})
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+
+	v2 := func(script string) fstest.MapFS {
+		return fstest.MapFS{
+			"app.yaml":                    &fstest.MapFile{Data: []byte("kind: app\nversion: \"2.0.0\"\nmigrations:\n  - version: \"2.0.0\"\n    script: migrations/m.tengo\n")},
+			"catalogs/organizations.yaml": orgs,
+			"constants/c.yaml": &fstest.MapFile{Data: []byte(consts + "  - {name: main_org, type: ref, ref: Catalog.Organizations}\n" +
+				"  - {name: greeting, type: string, length: 20, default: salom}\n  - {name: flag, type: bool}\n")},
+			"migrations/m.tengo": &fstest.MapFile{Data: []byte(script)},
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for script, want := range map[string]string{
+		`migrate.ensure_constant("yoq")`:        "topilmadi",
+		`migrate.ensure_constant("flag", true)`: "faqat matn",
+	} {
+		if err := Run(ctx, v2(script), Options{Addr: "127.0.0.1:0", DBPath: dbPath}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s: %q xatosi kutilgan, olindi: %v", script, want, err)
+		}
+	}
+	url, stop = startApp(t, v2(`
+if !is_undefined(migrate.ensure_constant("main_org")) { reject("main_org böş bölişi kerak") }
+if migrate.ensure_constant("greeting") != "salom" { reject("default") }
+if migrate.ensure_constant("company", "Boşqa") != "Alfa MChJ" { reject("bor qiymat almaşdi") }
+id := migrate.ensure_catalog("Organizations", "title", migrate.ensure_constant("company"))
+if migrate.ensure_constant("main_org", id) != id { reject("yozilgan qiymat qaytmadi") }
+`), dbPath)
+	defer func() { _ = stop() }()
+	c := compatClient{t, url}
+	vals := c.do("GET", "/api/v1/constants", nil)["values"].(map[string]any)
+	org := c.do("GET", fmt.Sprintf("/api/v1/catalogs/Organizations/%v", vals["main_org"]), nil)
+	if vals["company"] != "Alfa MChJ" || org["title"] != "Alfa MChJ" {
+		t.Fatalf("konstantalar: %v, taşkilot: %v", vals, org)
 	}
 }

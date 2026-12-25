@@ -29,6 +29,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/internal/appmigrate"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
@@ -207,6 +208,9 @@ func newEnv(reg *metadata.SchemaRegistry) (*env, func(), error) {
 	}
 	if err == nil {
 		err = eng.ConfigureTotals(reg)
+	}
+	if err == nil { // dasturning yangi bazasidagi kabi (asosiy taşkilot va h.k. app.yaml `migrations:` da yaratiladi)
+		err = appmigrate.Run(ctx, eng, reg, func(string, ...any) {})
 	}
 	if err != nil {
 		_ = eng.Close()

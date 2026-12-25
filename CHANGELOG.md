@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.58.0 (tayyorlanmoqda)
 
 - **Hujjatlar bog'lanişi oynasi (1C «Структура подчиненности»).** Hujjat formasida va röyxatdagi "⋯" menyuda yangi
   tugma: buyurtma -> sotuv -> tölov zanjiri bitta daraxtda, holati (ötkazilgan, qoralama, belgilangan) va ötiş havolasi
@@ -19,6 +19,17 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Tuzatildi: `irmoq-build` `packages:` işlatgan konfiguratsiyada (masalan Savdo) paketlarni dasturga qöşmasdi - exe
   "Tayyor" deyilardi, lekin işga tuşmasdi; `-overlay` bilan esa umuman yiğilmasdi. `auth.json`, `oidc.json`, baza va
   `tests/` endi `irmoq pack` dagidek dasturga tuşmaydi.
+- Maʼlumot migratsiyasi skriptida `migrate.ensure_constant(nom[, qiymat])`: konstantaning amaldagi qiymatini qaytaradi,
+  böş bölsa va qiymat berilgan bölsa yozadi (kiritilgan qiymat almaştirilmaydi). Matn, enum va havola konstantalari.
+  `irmoq test` ham endi migratsiyalarni bajaradi - test bazasi dasturning yangi bazasi bilan bir xil. `irmoq run -apply-ddl`
+  yangi SQLite bazada ham bajaradi.
+- **Tuzatildi: forma skriptiga hujjat sanasi yuborilmasdi.** `on_change` va `form_commands` da `header.date` doim böş edi,
+  şuning uçun (masalan) valyuta kursi hujjat sanasidagi emas, eng oxirgi kiritilgan qiymatdan olinardi.
+- Skript sörovlarida (`query.run`) `&Now` va `&Today` berilmasa server vaqtidan töladi: forma, işlov, bot, HTTP servis va
+  taşqi amal skriptlarida. Ötkaziş skriptida yöq - unda sana `period`.
+- Funksional opsiya (`feature: hides:`) registr ölçovi, maʼlumot registri maydoni va hisobot ustunini ham yaşira oladi:
+  `Register.Stock.org`, `InformationRegister.Prices.price_type`, `Report.Debts.org`. Yaşirilgan maydon şu manbali hisobotning filtrida va Excel eksportida ham körinmaydi. Hisobot ustunida bir neçta
+  xil qiymat bölsa (opsiya işlatilib, keyin öçirilgan), ustun qoladi.
 
 ## 0.57.0 (2026-12-25)
 
