@@ -63,8 +63,9 @@ var uiAssetTypes = map[string]string{
 	"style.css":       "text/css; charset=utf-8",
 	"configurator.js": "text/javascript; charset=utf-8",
 	// Yordamçi qismlar: configurator.html ularni configurator.js dan OLDIN ulaydi.
-	"configurator_code.js": "text/javascript; charset=utf-8",
-	"configurator.css":     "text/css; charset=utf-8",
+	"configurator_code.js":  "text/javascript; charset=utf-8",
+	"configurator_tools.js": "text/javascript; charset=utf-8",
+	"configurator.css":      "text/css; charset=utf-8",
 }
 
 // GET / — interfeysning asosiy sahifasi.

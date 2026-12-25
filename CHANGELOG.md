@@ -39,6 +39,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   taklif qilinadi (`header.`, `row.`, `movements.Stock.add({`, `ref:`), F12 - taʼrifga (modul funksiyasi, obyekt) ötiş,
   YAML içidagi Tengo skripti kod sifatida böyaladi. "Tekşiriş" tugmasi butun konfigurasiyani, "Testlar" - `tests/*.tengo` ni
   tekşiradi. Funksional opsiya yaşirgan obyekt va maydonlar Konfiguratorda endi körinadi (`GET /metadata?all=1`, faqat administrator).
+- **Konfigurator: obyekt amallari va qidiruv.** Daraxtdagi obyekt menyusida "Qayerda işlatilgan", "Nusxa", "Nomini
+  özgartiriş" va "Öçiriş". Nom özgarsa YAML havolalari, Tengo skriptlari va sörovlar ham birga özgaradi; aniq bölmagan
+  joylar (skriptdagi oddiy matn) belgilab beriladi. Bazada yozuvi bor obyekt va foydalanuvçiga berilgan rol nomi özgarmaydi.
+  Nom özgartiriş va öçirişdan oldin konfigurasiya versiyasi avtomatik saqlanadi. `Ctrl+P` - obyekt yoki faylni tez oçiş,
+  `Ctrl+Shift+F` - butun konfigurasiya matnidan qidiriş. Daraxtda "Umumiy modullar" va "Testlar". Daraxt endi diskdagi
+  sxemani körsatadi: hali yuklanmagan özgariş bölsa, qayta yuklaş tugmasi ajratiladi.
 - `irmoq check` Tengo skriptlarini ham kompilyatsiya qiladi: sintaksis xatosi - çiqiş kodi 1, nomaʼlum nom - ogohlantiriş.
 - Tuzatildi: Konfigurator oçilayotganda daraxt qidiruviga yozilgan matn hisobga olinmasdi.
 

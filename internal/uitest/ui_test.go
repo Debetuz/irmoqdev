@@ -453,3 +453,53 @@ func TestUI_ConfiguratorCodeEditor(t *testing.T) {
 	p.click("test", `document.querySelector('button[data-test="smoke"]')`)
 	p.until("natija", `document.querySelector(".ts-state.err") && document.querySelector(".ts-out").textContent.includes("ikki")`)
 }
+
+// Konfigurator: obyekt amallari va qidiruv (2026-12-26) - tez oçiş, matn qidiruvi, nom özgartiriş, öçiriş rad etilişi.
+func TestUI_ConfiguratorObjectTools(t *testing.T) {
+	a := startApp(t)
+	report := "kind: report\nname: ToolTest\nsource: Register.Stock\ncolumns: [item, quantity]\n"
+	if err := os.WriteFile(filepath.Join(a.schema, "reports", "tool_test.yaml"), []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && (state.files || []).length > 5`)
+
+	// Ctrl+P: qisqartma böyiça.
+	key := func(code, key string, shift bool) string {
+		return fmt.Sprintf(`(document.body.dispatchEvent(new KeyboardEvent("keydown", { code: %q, key: %q, ctrlKey: true, shiftKey: %v, bubbles: true, cancelable: true })), true)`, code, key, shift)
+	}
+	p.until("Ctrl+P", key("KeyP", "p", false))
+	p.fill("tez oçiş", `document.querySelector("[data-quick]")`, "tooltest")
+	p.until("topildi", `document.querySelector(".quick-row.active b")?.textContent === "ToolTest"`)
+	p.click("natija", `document.querySelector(".quick-row.active")`)
+	p.until("fayl oçildi", `state.activePath === "reports/tool_test.yaml" && !!editor`)
+
+	// Matn qidiruvi: natija bosilsa qator oçiladi.
+	p.until("Ctrl+Shift+F", key("KeyF", "F", true))
+	p.fill("qidiruv", `document.querySelector("#search-panel input")`, "name: ToolTest")
+	p.until("natija", `document.querySelectorAll("#search-panel .us-row").length === 1`)
+	p.click("qator", `document.querySelector("#search-panel .us-row")`)
+	p.until("qatorga ötdi", `editor.getPosition().lineNumber === 2`)
+
+	// Nom: oçiq tab yangi faylga almaşadi, daraxtda yangi nom.
+	p.until("nom oynasi", `renameObject("report", "ToolTest").then(() => !!document.querySelector("[data-rename]"))`)
+	p.fill("yangi nom", `document.querySelector("[data-rename]")`, "ToolRenamed")
+	p.click("nom", `document.querySelector(".rn-line button")`)
+	p.until("köçdi", `state.activePath === "reports/tool_renamed.yaml" && !state.tabs.has("reports/tool_test.yaml") && !!treeItem("report", "ToolRenamed") && !treeItem("report", "ToolTest")`)
+	p.until("▶ belgisi", `document.getElementById("play").classList.contains("pending")`)
+
+	// Öçiriş: işlatilayotgan registr öçmaydi (joylari körinadi), hisobot öçadi.
+	p.expectError("400 (Bad Request)")
+	p.until("öçiriş oynasi", `deleteObject("register", "Stock").then(() => document.querySelectorAll(".cfg-modal .us-row").length > 3)`)
+	p.click("öçiriş", `document.querySelector("[data-delete]")`)
+	p.until("rad etildi", `!!document.querySelector(".cfg-modal p.err")?.textContent && !!treeItem("register", "Stock")`)
+	p.until("oyna yopildi", `(document.querySelector(".cfg-modal-head button").click(), !document.querySelector(".cfg-modal"))`)
+	p.until("hisobot oynasi", `deleteObject("report", "ToolRenamed").then(() => !!document.querySelector("[data-delete]"))`)
+	p.click("öçiriş", `document.querySelector("[data-delete]")`)
+	p.until("öçdi", `!treeItem("report", "ToolRenamed") && !state.tabs.has("reports/tool_renamed.yaml")`)
+	if _, err := os.Stat(filepath.Join(a.schema, "reports", "tool_renamed.yaml")); err == nil {
+		t.Error("fayl qoldi")
+	}
+}

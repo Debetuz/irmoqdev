@@ -5505,3 +5505,17 @@ yöqotadi, şuning uçun test repodagi barça konfigurasiyada nol muammo böliş
 
 **Öçiq opsiya yaşirgan maydonlar dasturçiga körinadi.** `/metadata` ularni foydalanuvçidan yaşiradi, Konfigurator esa
 `?all=1` söraydi - aks holda obyekt daraxtda bor, xossalarida "topilmadi" bölardi.
+
+## Konfigurator: obyekt amallari va qidiruv (2026-12-26)
+
+**Nom özgartiriş matn darajasida, YAML qayta yozilmaydi.** Qayta yozilsa izohlar va formatlaş yöqolardi. `internal/schemarefs`
+havolani joylaşuvidan taniydi (YAML kaliti, tur nomi, skript globali, funksiya argumenti).
+
+**Ikki daraja: aniq va ehtimol.** Skriptdagi `"Sale"` hujjat nomi ham, oddiy matn ham bölişi mumkin. Jimgina almaştiriş ham,
+jimgina qoldiriş ham xavfli, şuning uçun ehtimol joylarni odam tasdiqlaydi. Qoplam sinovi: repodagi 8 ta konfigurasiyaning
+hamma obyekti (386) birma-bir qayta nomlanadi, har safar sxema va skriptlar xatosiz kompilyatsiya bölişi şart.
+
+**Yozuvi bor obyektning nomi özgarmaydi.** Jadval nomi obyekt nomidan yasaladi; jadvalni ham köçiriş boşqa havolalarni
+(tarix, huquqlar, almaşuv) ham köçirişni talab qilardi. Körinadigan nom sinonimda, uni istalgan payt özgartiriş mumkin.
+
+**Daraxt diskdagi sxemadan quriladi.** Avval işlayotgan registrdan edi: nomi özgargan obyekt qayta yuklangunça eski nomi bilan turardi.

@@ -88,7 +88,7 @@ async function initI18n() {
 
 // apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
 // (asosiy UI'dagi apiError bilan bir xil qoida; `err.<kod>` sarlavhalari).
-const DETAIL_CODES = new Set(["config_protected", "schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
+const DETAIL_CODES = new Set(["config_protected", "has_data", "duplicate", "schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;
@@ -231,6 +231,7 @@ async function applySchema(okText) {
   langRefPromise = null; querySchema = null; // yangi obyektlar takliflarda ham çiqsin
   try {
     const res = await api("POST", "/api/v1/configurator/reload");
+    await loadTree();
     setStatus(okText || res.note, "ok");
     return true;
   } catch (err) {
@@ -238,6 +239,7 @@ async function applySchema(okText) {
     if (err.code === "schema_db_change" && confirm(t("cfg.destructive_confirm", { detail: err.message }))) {
       try {
         const res = await api("POST", "/api/v1/configurator/reload", { allow_destructive: true });
+        await loadTree();
         setStatus(okText || res.note, "ok");
         return true;
       } catch (err2) {
@@ -649,11 +651,14 @@ function setStatus(msg, kind) {
 
 async function loadTree() {
   try {
-    const [tree, meta] = await Promise.all([api("GET", "/api/v1/configurator/tree"), api("GET", "/api/v1/metadata?all=1").catch(() => null)]);
+    const [tree, meta, files] = await Promise.all([api("GET", "/api/v1/configurator/tree"), api("GET", "/api/v1/metadata?all=1").catch(() => null),
+      api("GET", "/api/v1/configurator/files").catch(() => ({ files: [] }))]);
     state.tree = tree;
     state.meta = meta;
+    state.files = files.files;
     renderTree();
-    setStatus(t("cfg.schema_version", { version: state.tree.version.slice(0, 12) }), "ok");
+    document.getElementById("play").classList.toggle("pending", !!tree.pending);
+    setStatus(tree.pending ? t("cfg.schema_pending") : t("cfg.schema_version", { version: state.tree.version.slice(0, 12) }), "ok");
   } catch (err) {
     $tree.innerHTML = "";
     $tree.append(el("p", { class: "muted pad" }, err.message));
@@ -702,12 +707,7 @@ function showTreeMenu(ev, kind) {
     if (name) openReportDesigner(name.trim());
   }]);
   if (GENERIC_NEW.includes(kind)) actions.push([t("cfg.new_object", { kind }), () => createGeneric(kind)]);
-  if (!actions.length) return;
-  $ctx.replaceChildren(...actions.map(([label, fn]) =>
-    el("div", { class: "mi", onclick: () => { hideCtx(); fn(); } }, label)));
-  $ctx.style.left = ev.clientX + "px";
-  $ctx.style.top = ev.clientY + "px";
-  $ctx.hidden = false;
+  if (actions.length) showMenu(ev, actions);
 }
 function hideCtx() { $ctx.hidden = true; }
 document.addEventListener("click", hideCtx);
@@ -1539,6 +1539,7 @@ $openPath.addEventListener("keydown", (ev) => {
 initI18n().then(() => {
   applyStaticText();
   setupTreeToolbar();
+  wireToolKeys();
   $editorHost.append(el("div", { class: "placeholder" }, t("cfg.placeholder_open")));
   loadTree();
 });
@@ -2183,6 +2184,7 @@ const ICONS = {
   task: '<rect x="2" y="2" width="12" height="12"/><path d="M5 8l2 2 4-4"/>',
   attr: '<path d="M4 8h8"/>',
   tabular: '<rect x="2" y="3" width="12" height="10"/><path d="M2 6.5h12M6 3v10"/>',
+  module: '<path d="M6 2c-2 0-2 1-2 3s0 2.5-2 3c2 .5 2 1 2 3s0 3 2 3M10 2c2 0 2 1 2 3s0 2.5 2 3c-2 .5-2 1-2 3s0 3-2 3"/>',
   form: '<rect x="1.5" y="2.5" width="13" height="11"/><path d="M1.5 5.5h13"/>',
   template: '<path d="M3 1.5h7l3 3v10H3z"/><path d="M5 9h6"/>',
 };
@@ -2312,18 +2314,14 @@ function renderTree() {
         addKind(entry.kind, 1);
       }
     }
+    frag.push(...fileNodes(q));
   }
   $tree.replaceChildren(...frag);
 }
 
-// Obyekt ustida o'ng tugma: ochish, matn, (guruhdagi) yangi obyekt.
+// Obyekt ustida o'ng tugma: ochish, matn, qayerda işlatilgan, nusxa, nom, öçiriş (configurator_tools.js).
 function showObjectMenu(ev, kind, item) {
-  ev.preventDefault();
-  const actions = [[t("cfg.tb_edit"), () => openObject(kind, item.name, "main")], [t("cfg.tb_text"), () => openText(item.path)]];
-  $ctx.replaceChildren(...actions.map(([label, fn]) => el("div", { class: "mi", onclick: () => { hideCtx(); fn(); } }, label)));
-  $ctx.style.left = ev.clientX + "px";
-  $ctx.style.top = ev.clientY + "px";
-  $ctx.hidden = false;
+  showMenu(ev, [[t("cfg.tb_edit"), () => openObject(kind, item.name, "main")], [t("cfg.tb_text"), () => openText(item.path)], ...objectActions(kind, item.name)]);
 }
 
 function treeItem(kind, name) {
@@ -2351,6 +2349,8 @@ function setupTreeToolbar() {
     btn("+", t("cfg.tb_add"), (ev) => { ev.stopPropagation(); const k = selKind(); if (k) showTreeMenu(ev, k); else setStatus(t("cfg.tb_pick_group"), "err"); }),
     btn("✎", t("cfg.tb_edit"), () => { const o = selObj(); if (o) openObject(o.kind, o.name, "main"); }),
     btn("{ }", t("cfg.tb_text"), () => { const o = selObj(); const it = o && treeItem(o.kind, o.name); if (it) openText(it.path); }),
+    btn("⌕", t("cfg.quick_title") + " (Ctrl+P)", () => quickOpen()),
+    btn("≡", t("cfg.find") + " (Ctrl+Shift+F)", () => showSearch()),
     btn("⟳", t("cfg.tb_refresh"), () => loadTree()),
     btn("Aa", t("cfg.tb_names"), () => showMissingNames()),
     btn("⊟", t("cfg.tb_collapse"), () => { treeUI.expanded = new Set(["root"]); saveExpanded(); renderTree(); }));

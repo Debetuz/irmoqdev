@@ -72,6 +72,9 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
   "Muammolar" panelida), maydon nomlarini taklif qiliş (`header.`, `movements.Stock.add({`, `ref:`), F12 - taʼrifga ötiş,
   "Testlar" oynasi. Server: `POST /configurator/check`, `GET /configurator/tests`, `POST /configurator/tests/{name}/run`
   (`configurator_check.go`), kompilyatsiya - `internal/schemacheck`.
+- Obyekt amallari va qidiruv (2026-12-26, `ui/configurator_tools.js`, `configurator_refs.go`, `internal/schemarefs`):
+  `GET .../objects/{kind}/{name}/usages`, `POST .../copy`, `POST .../rename`, `DELETE .../objects/{kind}/{name}`,
+  `GET /configurator/files` (Ctrl+P), `GET /configurator/search` (Ctrl+Shift+F). Yozuvi bor obyekt nomi - 409 `has_data`.
 - O'ng panel — tanlangan obyektning maydonlari (`GET /api/v1/metadata`dan,
   faqat o'qish).
 - Yozilgan o'zgarish DARHOL kuchga KIRMAYDI (`s.Reg` jarayon boshida bir

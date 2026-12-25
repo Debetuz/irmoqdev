@@ -160,14 +160,18 @@ type formSectionPayload struct {
 // faylni "items.yaml" deb, obyektni esa `name: Items` deb yozgan bo'lishi
 // mumkin — bu ikkalasi ham amaldagi demo sxemada uchraydi).
 func findSchemaFile(fsys fs.FS, folder, name string) (string, error) {
-	for _, ext := range []string{".yaml", ".yml"} {
-		if _, err := fs.Stat(fsys, folder+"/"+name+ext); err == nil {
-			return folder + "/" + name + ext, nil
-		}
-	}
 	entries, err := fs.ReadDir(fsys, folder)
 	if err != nil {
 		return "", fmt.Errorf("papka o'qilmadi: %w", err)
+	}
+	// Papka röyxatidan, fs.Stat bilan emas: Windows'da u harf kattaligini farqlamaydi va stock.yaml uçun
+	// "Stock.yaml" yölini qaytarardi (2026-12-26: oçiq tab va qidiruv boşqa fayl deb hisoblardi).
+	for _, ext := range []string{".yaml", ".yml"} {
+		for _, e := range entries {
+			if !e.IsDir() && e.Name() == name+ext {
+				return folder + "/" + e.Name(), nil
+			}
+		}
 	}
 	target := strings.ToLower(name)
 	for _, e := range entries {

@@ -85,10 +85,8 @@ var configuratorFolders = []struct {
 	{"http_service", "http_services", "HTTP Services"},
 }
 
-// GET /api/v1/configurator/tree — metadata daraxti, ALLAQACHON yuklangan
-// s.reg()'dan (disk bilan qayta murojaat emas — bir xil jarayon ichida bir xil
-// ma'lumot). Yangi qo'shilgan Catalog/Document daraxtda ko'rinishi uchun
-// dastur qayta ishga tushishi kerak (yuqoridagi izohga qarang).
+// GET /api/v1/configurator/tree — metadata daraxti, diskdagi sxemadan. pending - diskdagi sxema işlayotganidan
+// farq qiladi ("▶" kerak).
 func (s *Server) handleConfiguratorTree(w http.ResponseWriter, r *http.Request) {
 	sf, err := s.schemaFiles()
 	if err != nil {
@@ -100,84 +98,90 @@ func (s *Server) handleConfiguratorTree(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
+	// Diskdagi (qatlamdagi) sxema: yangi, köçirilgan yoki öçirilgan obyekt "▶" gaça ham töğri körinadi (2026-12-26).
+	// Sxema yuklanmasa (fayl taşqarida buzilgan) - işlayotgan reyestr.
+	reg, live := s.reg(), s.reg()
+	if disk, lerr := sf.Load(); lerr == nil {
+		reg = disk
+	}
 	groups := make([]treeGroupJSON, 0, len(configuratorFolders))
 	for _, f := range configuratorFolders {
 		var names []string
 		switch f.kind {
 		case "catalog":
-			for n := range s.reg().Catalogs {
+			for n := range reg.Catalogs {
 				names = append(names, n)
 			}
 		case "document":
-			for n := range s.reg().Documents {
+			for n := range reg.Documents {
 				names = append(names, n)
 			}
 		case "register":
-			for n := range s.reg().Registers {
+			for n := range reg.Registers {
 				names = append(names, n)
 			}
 		case "chart_of_accounts":
-			for n := range s.reg().ChartsOfAccounts {
+			for n := range reg.ChartsOfAccounts {
 				names = append(names, n)
 			}
 		case "accounting_register":
-			for n := range s.reg().AccountingRegisters {
+			for n := range reg.AccountingRegisters {
 				names = append(names, n)
 			}
 		case "information_register":
-			for n := range s.reg().InformationRegisters {
+			for n := range reg.InformationRegisters {
 				names = append(names, n)
 			}
 		case "subconto_type":
-			for n := range s.reg().SubcontoTypes {
+			for n := range reg.SubcontoTypes {
 				names = append(names, n)
 			}
 		case "report":
-			for n := range s.reg().Reports {
+			for n := range reg.Reports {
 				names = append(names, n)
 			}
 		case "dashboard":
-			for n := range s.reg().Dashboards {
+			for n := range reg.Dashboards {
 				names = append(names, n)
 			}
 		case "task":
-			for n := range s.reg().Tasks {
+			for n := range reg.Tasks {
 				names = append(names, n)
 			}
 		case "processor":
-			for n := range s.reg().Processors {
+			for n := range reg.Processors {
 				names = append(names, n)
 			}
 		case "chart_of_characteristics":
-			for n := range s.reg().ChartsOfCharacteristics {
+			for n := range reg.ChartsOfCharacteristics {
 				names = append(names, n)
 			}
 		case "chart_of_calculations":
-			for n := range s.reg().ChartsOfCalculations {
+			for n := range reg.ChartsOfCalculations {
 				names = append(names, n)
 			}
 		case "calculation_register":
-			for n := range s.reg().CalculationRegisters {
+			for n := range reg.CalculationRegisters {
 				names = append(names, n)
 			}
 		case "chart_of_accounts_mapping":
-			for n := range s.reg().ChartsOfAccountsMappings {
+			for n := range reg.ChartsOfAccountsMappings {
 				names = append(names, n)
 			}
 		case "role":
-			for n := range s.reg().Roles {
+			for n := range reg.Roles {
 				names = append(names, n)
 			}
 		case "journal":
-			for n := range s.reg().Journals {
+			for n := range reg.Journals {
 				names = append(names, n)
 			}
 		case "subsystem":
-			for n := range s.reg().Subsystems {
+			for n := range reg.Subsystems {
 				names = append(names, n)
 			}
 		case "http_service":
-			for n := range s.reg().HTTPServices {
+			for n := range reg.HTTPServices {
 				names = append(names, n)
 			}
 		}
@@ -194,7 +198,7 @@ func (s *Server) handleConfiguratorTree(w http.ResponseWriter, r *http.Request) 
 		}
 		groups = append(groups, treeGroupJSON{Kind: f.kind, Label: f.label, Items: items})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"version": s.reg().Version, "groups": groups})
+	writeJSON(w, http.StatusOK, map[string]any{"version": live.Version, "pending": reg.Version != live.Version, "groups": groups})
 }
 
 func sortStrings(s []string) {
