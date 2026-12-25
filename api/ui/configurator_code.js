@@ -98,7 +98,7 @@ function renderProblems() {
     el("span", { class: "pb-ic" }, p.severity === "warning" ? "▲" : "●"),
     el("span", { class: "pb-msg" }, problemText(p)),
     p.path ? el("span", { class: "pb-loc" }, p.path + (p.line ? ":" + p.line : "")) : null));
-  box.replaceChildren(
+  box.replaceChildren(splitter("--h-bottom", () => box, -1),
     el("div", { class: "pb-head" }, el("b", null, t("cfg.problems")), " ", t("cfg.problems_count", { errors: errs, warnings: list.length - errs }),
       el("button", { type: "button", class: "pb-close", title: t("common.close"), onclick: () => { box.hidden = true; } }, "×")),
     el("div", { class: "pb-list" }, rows));

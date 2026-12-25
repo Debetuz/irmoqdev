@@ -50,6 +50,15 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `Ctrl+C` / `Ctrl+X` / `Ctrl+V` - element va guruhlar, boşqa formaga ham. Tayyor şablonlar: "Şapka, jadval, jami", "Ikki ustun",
   "Vkladkalar" (maydon xossalari saqlanadi, `Ctrl+Z` qaytaradi). Körinişning ekran ölçami: kompyuter, planşet, telefon. Maydon va
   jadval ustunining `on_change` kodi şu yerdan oçiladi. Öçiq opsiya yaşirgan maydonlar ham körinişda bor.
+- **Konfigurator: körinişi, sxema va sörov konstruktori.** Yorug' va qorong'i mavzu (yuqoridagi tugma; tanlov asosiy dastur
+  bilan umumiy, standarti - tizimdagidek, yaʼni Windows yorug' bölsa Konfigurator ham endi yorug' oçiladi). Panellar çetidan
+  tortib kattalaştiriladi, ölçam eslab qolinadi, ikki marta bosiş - standart ölçam. "Obyektlar boğlanişi" (daraxt ustidagi ⇄
+  tugma va obyekt menyusi): obyektni kim işlatadi va u nimani işlatadi, "Hujjatlar va registrlar" - qaysi hujjat qayerga yozadi.
+  "Sörov konstruktori" (hisobot konstruktorida va kod muharririning kontekst menyusida): jadval, maydon, şart, jami va tartib
+  tanlanadi, jadvallar havola böyiça öz-özidan ulanadi, natija şu yerning özida sinab köriladi. Konstruktor yangi sörov yasaydi,
+  mavjud matnni qayta oçmaydi.
+- Tuzatildi: Konfiguratorda buxgalteriya registrining virtual jadvallari uçun mavjud bölmagan `line_no_*` ustunlari taklif qilinardi;
+  sörov xatosining tafsiloti (qator, ustun, sabab) körsatilmasdi.
 - Tuzatildi: formada kengligi berilgan havola maydonida "tanlaş" tugmasi körinmay qolardi.
 - `irmoq check` Tengo skriptlarini ham kompilyatsiya qiladi: sintaksis xatosi - çiqiş kodi 1, nomaʼlum nom - ogohlantiriş.
 - Tuzatildi: Konfigurator oçilayotganda daraxt qidiruviga yozilgan matn hisobga olinmasdi.

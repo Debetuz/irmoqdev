@@ -88,7 +88,7 @@ async function initI18n() {
 
 // apiError — server xatosini foydalanuvchi tilidagi Error'ga aylantiradi
 // (asosiy UI'dagi apiError bilan bir xil qoida; `err.<kod>` sarlavhalari).
-const DETAIL_CODES = new Set(["config_protected", "has_data", "duplicate", "schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
+const DETAIL_CODES = new Set(["query_error", "config_protected", "has_data", "duplicate", "schema_db_change", "invalid_request", "later_document", "account_code_exists", "insufficient_stock"]);
 function apiError(data, status) {
   const raw = data && data.error ? data.error : `HTTP ${status}`;
   const code = data && data.code;
@@ -121,6 +121,13 @@ function applyStaticText() {
     play.addEventListener("click", playSchema);
   }
   wireCodeButtons();
+  const tb = document.getElementById("themebtn");
+  if (tb && !tb.dataset.wired) {
+    tb.dataset.wired = "1";
+    tb.addEventListener("click", nextCfgTheme);
+    document.getElementById("tree-panel").append(splitter("--w-tree", () => document.getElementById("tree-panel"), 1));
+  }
+  applyCfgTheme();
   // SI yordamçi (B56).
   const ab = document.getElementById("aibtn");
   if (ab && !ab.dataset.wired) {
@@ -1205,7 +1212,7 @@ function qlVirtualColumns(rel, virtual) {
     // Buxgalteriya: Balance/Turnover — account + <res>_debit/_credit/_balance|_turnover;
     // TurnoverDrCr — debit_account, credit_account + <res>_turnover (subconto ustunlari argumentga qarab).
     const acc = rel.columns.find((c) => c.name === "debit_account");
-    const res = rel.columns.filter((c) => c.type.startsWith("decimal") || c.type === "int");
+    const res = rel.columns.filter((c) => c.name !== "line_no" && c.name !== "version" && (c.type.startsWith("decimal") || c.type === "int")); // line_no - xizmat ustuni, resurs emas
     if (v0 === "turnoverdrcr") {
       return rel.columns.filter((c) => c.name === "debit_account" || c.name === "credit_account")
         .concat(res.map((c) => ({ name: c.name + "_turnover", type: c.type })));
@@ -1412,7 +1419,7 @@ async function ensureEditor() {
   const monaco = await loadMonaco();
   $editorHost.replaceChildren();
   editor = monaco.editor.create($editorHost, {
-    theme: "vs-dark", automaticLayout: true, minimap: { enabled: false },
+    theme: monacoTheme(), automaticLayout: true, minimap: { enabled: false },
     fontSize: 13,
   });
   editor.onDidChangeModelContent(() => {
@@ -1421,6 +1428,7 @@ async function ensureEditor() {
     else if (tab && tab.dirty && tab.model.getAlternativeVersionId() === tab.savedId) { tab.dirty = false; renderTabs(); } // hammasi bekor qilindi
     scheduleCheck();
   });
+  editor.addAction({ id: "irmoq.query", label: t("cfg.qc_title"), contextMenuGroupId: "1_modification", run: (ed) => openQueryConstructor((text) => queryIntoCode(ed, text)) });
   window.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") { ev.preventDefault(); saveActive(); }
   });
@@ -1590,7 +1598,7 @@ function rdQueryBlockBody() {
     rdQueryHost = el("div", { class: "rd-query-host" });
     loadMonaco().then((monaco) => {
       rdQueryEditor = monaco.editor.create(rdQueryHost, {
-        value: rd ? rd.p.query : "", language: "irmoq-query", theme: "vs-dark",
+        value: rd ? rd.p.query : "", language: "irmoq-query", theme: monacoTheme(),
         automaticLayout: true, minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false,
       });
       rdQueryEditor.onDidChangeModelContent(() => {
@@ -1757,6 +1765,7 @@ function renderReportDesigner() {
         rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.fill_gaps ? { checked: "" } : {}), onchange: (ev) => { p.fill_gaps = ev.target.checked; rdDirty(); } }), t("cfg.rd.fill_gaps")) : null),
       rdIsQuery() ? el("div", { class: "rd-block" },
         el("h3", null, t("cfg.rd.query"), el("span", { class: "muted" }, " — " + t("cfg.rd.query_hint"))),
+        el("div", { class: "rd-row" }, el("button", { type: "button", "data-qc-open": "1", onclick: () => openQueryConstructor(queryIntoReport) }, t("cfg.qc_title"))),
         rdQueryBlockBody()) : null,
       rdIsQuery() ? null : rdChecks(t("cfg.rd.columns"), t("cfg.rd.columns_hint"), names, p.columns, toggle("columns")),
       rdIsQuery() ? null : rdChecks(t("cfg.rd.group"), t("cfg.rd.group_hint"), discrete, p.group_by, toggle("group_by")),
@@ -2351,6 +2360,7 @@ function setupTreeToolbar() {
     btn("{ }", t("cfg.tb_text"), () => { const o = selObj(); const it = o && treeItem(o.kind, o.name); if (it) openText(it.path); }),
     btn("⌕", t("cfg.quick_title") + " (Ctrl+P)", () => quickOpen()),
     btn("≡", t("cfg.find") + " (Ctrl+Shift+F)", () => showSearch()),
+    btn("⇄", t("cfg.rel_title"), () => { const o = selObj(); showRelations(o && o.kind, o && o.name); }),
     btn("⟳", t("cfg.tb_refresh"), () => loadTree()),
     btn("Aa", t("cfg.tb_names"), () => showMissingNames()),
     btn("⊟", t("cfg.tb_collapse"), () => { treeUI.expanded = new Set(["root"]); saveExpanded(); renderTree(); }));
@@ -2862,7 +2872,7 @@ function scriptBox(value, onChange, height, lang) {
   const host = el("div", { class: "ow-script", style: `height:${height || 220}px` });
   loadMonaco().then((monaco) => {
     if (!host.isConnected && !document.body.contains(host)) { /* hali DOM'da emas - baribir yaratamiz */ }
-    const ed = monaco.editor.create(host, { value: value || "", language: lang || "tengo", theme: "vs-dark", automaticLayout: true,
+    const ed = monaco.editor.create(host, { value: value || "", language: lang || "tengo", theme: monacoTheme(), automaticLayout: true,
       minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false });
     ed.onDidChangeModelContent(() => onChange(ed.getValue()));
     if (!lang || lang === "tengo") attachScriptCheck(ed);
@@ -4023,7 +4033,8 @@ function ftRender(first) {
     ftBarHost = el("div");
     ftTreeHost = el("div", { class: "ft-left" });
     ftPropsHost = el("div", { class: "ft-right" });
-    ftMainEl = el("div", { class: "ft-main" }, ftTreeHost, el("div", { class: "ft-center" }, ft.frame), ftPropsHost);
+    ftMainEl = el("div", { class: "ft-main" }, ftTreeHost, el("div", { class: "ft-center" }, ft.frame,
+      splitter("--w-left", () => ftTreeHost, 1), splitter("--w-right", () => ftPropsHost, -1), splitter("--h-top", () => ftTreeHost, 1)), ftPropsHost);
     $formDesigner.replaceChildren(ftBarHost, ftMainEl);
   }
   ftApplyPreviewMode();

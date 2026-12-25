@@ -470,6 +470,7 @@ func (s *Server) Routes() http.Handler {
 	// Obyekt ustida amallar va qidiruv (2026-12-26, configurator_refs.go)
 	mux.HandleFunc("GET /api/v1/configurator/files", s.withAuth(s.handleConfiguratorFiles))
 	mux.HandleFunc("GET /api/v1/configurator/search", s.withAuth(s.handleConfiguratorSearch))
+	mux.HandleFunc("GET /api/v1/configurator/relations", s.withAuth(s.handleConfiguratorRelations))
 	mux.HandleFunc("GET /api/v1/configurator/objects/{kind}/{name}/usages", s.withAuth(s.handleObjectUsages))
 	mux.HandleFunc("POST /api/v1/configurator/objects/{kind}/{name}/copy", s.withAuth(s.handleObjectCopy))
 	mux.HandleFunc("POST /api/v1/configurator/objects/{kind}/{name}/rename", s.withAuth(s.handleObjectRename))

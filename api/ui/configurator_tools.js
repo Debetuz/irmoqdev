@@ -146,7 +146,7 @@ async function deleteObject(kind, name) {
 
 // objectActions - daraxtdagi obyekt menyusining qöşimça bandlari.
 function objectActions(kind, name) {
-  return [[t("cfg.usages"), () => showUsages(kind, name)], [t("cfg.copy"), () => copyObject(kind, name)],
+  return [[t("cfg.usages"), () => showUsages(kind, name)], [t("cfg.rel_title"), () => showRelations(kind, name)], [t("cfg.copy"), () => copyObject(kind, name)],
     [t("cfg.rename"), () => renameObject(kind, name)], [t("common.delete"), () => deleteObject(kind, name)]];
 }
 
@@ -271,7 +271,7 @@ function showSearch() {
     };
     input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 200); });
     input.addEventListener("keydown", (e) => { if (e.key === "Escape") box.hidden = true; });
-    box = el("div", { id: "search-panel" }, el("div", { class: "pb-head" }, el("b", null, t("cfg.find")), input,
+    box = el("div", { id: "search-panel" }, splitter("--h-bottom", () => box, -1), el("div", { class: "pb-head" }, el("b", null, t("cfg.find")), input,
       toggle("matchCase", "Aa", t("cfg.find_case")), toggle("word", "\\b", t("cfg.find_word")), count,
       el("button", { type: "button", class: "pb-close", title: t("common.close"), onclick: () => { box.hidden = true; } }, "×")), list);
     $workspace.append(box);

@@ -5530,3 +5530,16 @@ qiliş va tekşiriş bitta joyda - dizaynerda.
 
 **Qöyişda mos kelmagani taşlab ketiladi va soni aytiladi.** Maydon formada bir marta turadi, boşqa hujjatda esa şu nomli maydon
 bölmasligi yoki boşqa turda bölişi mumkin. Saqlaşdagi xato örniga qöyiş paytida moslanadi.
+
+## Konfigurator: mavzu, obyektlar sxemasi, sörov konstruktori (2026-12-26)
+
+**Mavzu tanlovi asosiy dastur bilan bitta kalitda (`irmoq_theme`).** Ikki alohida sozlama bölsa, jonli köriniş (dasturning özi)
+Konfigurator bilan boşqa rangda oçilardi. "Tizimdagidek" CSS'da emas, `configurator_view.js` da hisoblanadi: Monaco mavzusini
+baribir skript almaştiradi, ranglar röyxati ham bitta joyda qoladi.
+
+**Sxema erkin joylaşadigan graf emas.** 60 dan ortiq obyektli konfigurasiyada hamma boğlaniş birdan çizilsa öqib bölmaydi. Şuning
+uçun ikki köriniş: bitta obyekt atrofi (çapda kim işlatadi, öngda u nimani işlatadi) va hujjat -> registr xaritasi.
+
+**Konstruktor bir tomonlama: tanlov -> matn.** Matnni qayta oçiş uçun sörov tilining ikkinçi, JS'dagi tahlilçisi kerak bölardi va
+u serverdagisidan ajralib ketardi. Tekşiriş ham serverda: "Sinaş" oddiy `POST /query`. Brauzer testi demo sxemadagi har bir manba
+va virtual jadvalni konstruktor orqali haqiqiy dvijokda bajaradi - `line_no` xatosi şu bilan topildi.

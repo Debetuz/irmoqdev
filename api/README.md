@@ -72,6 +72,9 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
   "Muammolar" panelida), maydon nomlarini taklif qiliş (`header.`, `movements.Stock.add({`, `ref:`), F12 - taʼrifga ötiş,
   "Testlar" oynasi. Server: `POST /configurator/check`, `GET /configurator/tests`, `POST /configurator/tests/{name}/run`
   (`configurator_check.go`), kompilyatsiya - `internal/schemacheck`.
+- Köriniş (2026-12-26): `ui/configurator_view.js` - mavzu (`irmoq_theme`, `html[data-theme]`) va panel ölçamlari (`irmoq_cfg_layout`);
+  `ui/configurator_relations.js` - obyektlar boğlanişi, server: `GET /configurator/relations` (`configurator_relations.go`);
+  `ui/configurator_query.js` - sörov konstruktori, manba röyxati `GET /query/schema`, sinov `POST /query`.
 - Forma dizayneri qulayliklari (2026-12-26, `ui/configurator_forms.js`; jonli köriniş tomoni - `ui/app.js`, `wireFormDesign`):
   suriş, kenglik, nusxa/qöyiş, şablonlar, ekran ölçami, `on_change` kodi. Xabarlar: `irmoq-form-move`, `-drop`, `-width`.
 - Obyekt amallari va qidiruv (2026-12-26, `ui/configurator_tools.js`, `configurator_refs.go`, `internal/schemarefs`):

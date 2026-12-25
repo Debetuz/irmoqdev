@@ -576,3 +576,88 @@ func TestUI_ConfiguratorFormDesigner(t *testing.T) {
 		t.Errorf("fayl: %v\n%s", err, b)
 	}
 }
+
+// Mavzu, panel ölçami, bog'lanişlar sxemasi va sörov konstruktori (2026-12-26).
+func TestUI_ConfiguratorViewAndQuery(t *testing.T) {
+	a := startApp(t)
+	report := "kind: report\nname: QueryTest\nquery: |\n  SELECT i.title AS title FROM Catalog.Items AS i\n"
+	if err := os.WriteFile(filepath.Join(a.schema, "reports", "query_test.yaml"), []byte(report), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && (state.files || []).length > 5`)
+
+	// Mavzu: tanlov asosiy dastur bilan bitta kalitda, muharrir ham almaşadi.
+	p.until("muharrir", `openText("documents/sale.yaml").then(() => !!editor)`)
+	for _, mode := range []string{"light", "dark"} {
+		p.until("mavzu "+mode, fmt.Sprintf(`(localStorage.getItem("irmoq_theme") === %q || document.getElementById("themebtn").click(), document.documentElement.dataset.theme === %q)`, mode, mode))
+		p.until("muharrir "+mode, fmt.Sprintf(`!!document.querySelector("#editor .monaco-editor.%s, .monaco-editor.%s")`, map[string]string{"light": "vs", "dark": "vs-dark"}[mode], map[string]string{"light": "vs", "dark": "vs-dark"}[mode]))
+	}
+
+	// Panel eni sahifa qayta oçilganda ham saqlanadi.
+	width := `Math.round(document.getElementById("tree-panel").getBoundingClientRect().width)`
+	p.until("kengaytirildi", `(() => { const b = document.querySelector("#tree-panel > .splitter"), r = b.getBoundingClientRect(), x = r.left + 3;
+		const ev = (type, cx) => b.dispatchEvent(new PointerEvent(type, { clientX: cx, clientY: 300, button: 0, pointerId: 1, bubbles: true, cancelable: true }));
+		ev("pointerdown", x); ev("pointermove", x + 60); ev("pointerup", x + 60);
+		return `+width+` === 320; })()`)
+	p.open("/configurator")
+	p.until("saqlangan en", width+` === 320 && document.documentElement.dataset.theme === "dark" && document.querySelectorAll("#tree .tl").length > 5`)
+
+	// Bog'lanişlar: hujjat -> registr; kartaga bosilsa öşa obyekt markazga keladi.
+	p.until("sxema", `showRelations("document", "Sale").then(() => !!document.querySelector('.rel-r [data-rel="register/Stock"]'))`)
+	p.click("registr", `document.querySelector('.rel-r [data-rel="register/Stock"]')`)
+	p.until("registr markazda", `document.querySelector(".rel-self").dataset.rel === "register/Stock" && !!document.querySelector('.rel-l [data-rel="document/Sale"] .rel-writes') && document.querySelectorAll(".rel-line").length > 1`)
+	p.until("belgilar joyida", `[...document.querySelectorAll(".rel-card")].every((c) => c.querySelector("svg"))`)
+	p.click("umumiy sxema", `document.querySelector("[data-rel-all]")`)
+	p.until("hujjatlar", `!document.querySelector(".rel-self") && !!document.querySelector('.rel-l [data-rel="document/Receipt"]')`)
+	p.until("yopildi", `(document.querySelector(".cfg-modal-head button").click(), !document.querySelector(".cfg-modal"))`)
+
+	// Konstruktor yasagan matnni haqiqiy dvijok qabul qiladi: har manba va har virtual jadval, hamma ustun bilan.
+	p.until("sörovlar bajarildi", `(window.qcBad = undefined, (async () => {
+		await loadQuerySchema();
+		const now = new Date().toISOString(), vals = { AsOf: now, From: "2020-01-01T00:00:00Z", To: now }, bad = [];
+		const mk = (path, virtual, period, used) => ({ path, virtual, period, alias: qcAlias(path, used), join: "LEFT", on: "" });
+		const run = async (tables, agg) => {
+			const fields = tables.flatMap((tb) => qcColumns(tb).map((c) => ({ expr: tb.alias + "." + c.name, alias: tb.alias + "_" + c.name, agg: agg && qcNumeric(c) ? "SUM" : "", type: c.type })));
+			const query = qcText({ tables, fields, where: [], order: [{ alias: fields[0].alias, desc: true }], distinct: false, limit: 3 }), params = {};
+			for (const m of query.matchAll(/&(\w+)/g)) params[m[1]] = vals[m[1]];
+			try { await api("POST", "/api/v1/query", { query, params, max_rows: 5 }); } catch (e) { bad.push(query + " => " + e.message); }
+		};
+		let n = 0;
+		const all = querySchema.relations.flatMap((r) => ["", ...(r.virtual || [])].map((v) => [r.name, v]));
+		for (const [path, v] of all) {
+			for (const period of path.startsWith("Register.") && /Turnover$/.test(v) ? ["", "month"] : [""]) for (const agg of [false, true]) { n++; await run([mk(path, v, period, new Set())], agg); }
+		}
+		for (const [path, v] of all) for (const o of ["Catalog.Items", "Register.Stock"]) { // taklif qilingan ulaş
+			const x = mk(path, v, "", new Set()), y = mk(o, "", "", new Set([x.alias]));
+			y.on = qcJoinOn(y, [x]);
+			if (y.on) { n++; await run([x, y]); }
+		}
+		window.qcBad = n < 15 ? "kam: " + n : bad.join("\n");
+		return true;
+	})())`)
+	if bad := p.str(`window.qcBad`); bad != "" {
+		t.Errorf("konstruktor sörovlari:\n%s", bad)
+	}
+
+	// Hisobot: konstruktordagi tanlov sörov matni örniga tuşadi.
+	p.until("hisobot", `openReportDesigner("QueryTest").then(() => !!rd && !!rdQueryEditor)`)
+	p.click("konstruktor", `document.querySelector("[data-qc-open]")`)
+	p.click("qoldiq jadvali", `document.querySelector('[data-qc-table="Register.Stock.Balance"]')`)
+	p.click("tovar", `document.querySelector('[data-qc-col="s.item"]')`)
+	p.click("miqdor", `document.querySelector('[data-qc-col="s.quantity_balance"]')`)
+	p.click("yig'indi", `(document.querySelector('[data-qc-agg="s.quantity_balance"]').value === "SUM" || ((s) => { s.value = "SUM"; s.dispatchEvent(new Event("change")); })(document.querySelector('[data-qc-agg="s.quantity_balance"]')), document.querySelector("[data-qc-run]"))`)
+	p.until("natija", `!!document.querySelector("[data-qc-ok]")`)
+	p.until("almaştirişga rozi", `(window.confirm = () => true, true)`)
+	p.click("qöyiş", `document.querySelector("[data-qc-insert]")`)
+	p.until("matn", `rd.p.query.replace(/\s+/g, " ") === "SELECT s.item AS item, SUM(s.quantity_balance) AS quantity_balance FROM Register.Stock.Balance(&AsOf) AS s GROUP BY s.item"`)
+
+	// Kod: Tengo'da query.run(...), YAML'dagi query: içida matnning özi.
+	p.until("skript joyi", `(() => {
+		const m = monaco.editor.createModel("name: X\nquery: |\n  SELECT 1\nscript_inline: |\n  a := 1\n", "yaml");
+		const ok = !inScript(m, 3) && inScript(m, 5) && !inScript(m, 1);
+		m.dispose();
+		return ok; })()`)
+}
