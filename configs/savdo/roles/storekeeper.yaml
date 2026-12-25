@@ -8,6 +8,7 @@ permissions:
     Items: [read, write]
     Units: [read, write]
     ItemUnits: [read, write]
+    ItemVariants: [read, write]
     Warehouses: [read]
     Counterparties: [read]
     Contracts: [read]

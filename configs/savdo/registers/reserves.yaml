@@ -21,7 +21,13 @@ dimensions:
     synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
-lock_order: [item, warehouse, customer_order, org]
+  # Xarakteristika (Savdo 2.0): tovarda xarakteristika yöq bölsa böş.
+  - name: variant
+    synonyms: {ru: "Характеристика", uz-Cyrl: "Характеристика", uz-Latn: "Xarakteristika", en: "Variant"}
+    type: ref
+    ref: Catalog.ItemVariants
+    optional: true
+lock_order: [item, warehouse, customer_order, org, variant]
 lock_by: [item, warehouse]
 resources:
   - name: quantity

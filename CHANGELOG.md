@@ -30,7 +30,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Funksional opsiya (`feature: hides:`) registr ölçovi, maʼlumot registri maydoni va hisobot ustunini ham yaşira oladi:
   `Register.Stock.org`, `InformationRegister.Prices.price_type`, `Report.Debts.org`. Yaşirilgan maydon şu manbali hisobotning filtrida va Excel eksportida ham körinmaydi. Hisobot ustunida bir neçta
   xil qiymat bölsa (opsiya işlatilib, keyin öçirilgan), ustun qoladi.
-- Excel blank: bir katakda bir neçta örinbosar bölsa (`{rows.item} {rows.pack}`) va oxirgisi böş bölsa, ortiqça probel qolmaydi.
+- Jamlanmali registrda (`totals: {enabled: true}`) ixtiyoriy ölçov (`optional: true`) işlaydi. Avval böş ölçovli hujjat
+  `NOT NULL constraint failed: totals_...` xatosi bilan ötmasdi. PostgreSQL'da bunday registr uçun 15 yoki yangiroq versiya kerak
+  (`UNIQUE NULLS NOT DISTINCT`), boşqa registrlarga talab özgarmadi.
+- Excel blank: bir katakda bir neçta örinbosar bölsa (`{rows.item} {rows.variant} {rows.pack}`), böş qiymat örnida ortiqça probel qolmaydi.
 - Tuzatildi: Konfigurator oçilayotganda daraxt qidiruviga yozilgan matn hisobga olinmasdi.
 
 ## 0.57.0 (2026-12-25)

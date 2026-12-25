@@ -11,7 +11,13 @@ dimensions:
     synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
     type: ref
     ref: Catalog.Items
-lock_order: [supplier_order, item]
+  # Xarakteristika (Savdo 2.0): tovarda xarakteristika yöq bölsa böş.
+  - name: variant
+    synonyms: {ru: "Характеристика", uz-Cyrl: "Характеристика", uz-Latn: "Xarakteristika", en: "Variant"}
+    type: ref
+    ref: Catalog.ItemVariants
+    optional: true
+lock_order: [supplier_order, item, variant]
 resources:
   - name: quantity
     non_negative: false

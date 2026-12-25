@@ -37,12 +37,15 @@ check := func(ctx) {
 		if is_undefined(need[r.item]) { need[r.item] = zero; order = append(order, r.item) }
 		need[r.item] = need[r.item] + r.quantity
 	}
+	for item, _ in import("variants").with_variants(query, ctx.constants, order) {
+		return import("variants").name(query, item, "") + ": kassada xarakteristikali tovar hozirça sotilmaydi, \"Sotuv\" hujjatidan foydalaning"
+	}
 	for item in order {
 		have := zero
-		for b in query.run("SELECT b.quantity_balance AS q FROM Register.Batches.Balance(NULL, org = &Org AND item = &I AND warehouse = &W) AS b", {Org: org, I: item, W: wh}) {
+		for b in query.run("SELECT b.quantity_balance AS q FROM Register.Batches.Balance(NULL, org = &Org AND item = &I AND warehouse = &W) AS b WHERE b.variant IS NULL", {Org: org, I: item, W: wh}) {
 			have = have + b.q
 		}
-		for b in query.run("SELECT r.quantity_balance AS q FROM Register.Reserves.Balance(NULL, org = &Org AND item = &I AND warehouse = &W) AS r", {Org: org, I: item, W: wh}) {
+		for b in query.run("SELECT r.quantity_balance AS q FROM Register.Reserves.Balance(NULL, org = &Org AND item = &I AND warehouse = &W) AS r WHERE r.variant IS NULL", {Org: org, I: item, W: wh}) {
 			have = have - b.q
 		}
 		if have < need[item] {

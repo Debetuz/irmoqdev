@@ -44,3 +44,9 @@ assert.ok(fiscalize("ShiftClose", z), "Z-hisobot")
 assert.ok(documents.ShiftClose.post(z, "2026-03-02T20:00:00Z"), "smena yopildi")
 assert.equal(registers.PosCash.balance({terminal: term}).amount, "0", "kassa bo'sh")
 assert.equal(registers.Cash.balance({cash_account: main_cash}).amount, "24000", "asosiy kassaga o'tdi")
+
+// Savdo 2.0: xarakteristikali tovar kassada hozirça sotilmaydi - fiskal çekdan OLDIN rad etiladi.
+assert.ok(api.put("/api/v1/constants", {values: {use_variants: true}, version: int(api.get("/api/v1/constants").version)}), "xarakteristika opsiyasi")
+one := documents.PosReceipt.create({terminal: term, cash: "12000", card: "0"}, {rows: [{item: tea, quantity: "1", price: "12000"}]})
+assert.ok(catalogs.ItemVariants.create({owner: tea, title: "Qora"}), "xarakteristika")
+assert.fails(fiscalize("PosReceipt", one), "kassada xarakteristikali", "fiskal çekdan oldin")

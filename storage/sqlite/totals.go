@@ -36,7 +36,11 @@ func registerTotalsDDL(r *metadata.RegisterDef) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("Register.%s totals: %w", r.Name, err)
 		}
-		cols = append(cols, sqliteColumnName(f.Name)+" "+typ+" NOT NULL")
+		col := sqliteColumnName(f.Name) + " " + typ
+		if !storage.TotalsNullableDim(f) { // SQLite'da PRIMARY KEY ustuni NULL bölişi mumkin
+			col += " NOT NULL"
+		}
+		cols = append(cols, col)
 		pk = append(pk, sqliteColumnName(f.Name))
 	}
 	cols = append(cols, totalsMonthCol+" TEXT NOT NULL")
@@ -126,39 +130,36 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
 }
 
 // apply — deltalarni jamlanmaga qo'shadi: o'qish (mavjud qiymat) -> Go'da aniq
-// qo'shish -> UPSERT (mutlaq qiymat).
+// qo'shish -> INSERT yoki UPDATE (mutlaq qiymat). UPSERT emas: böş ixtiyoriy ölçov NULL, ON CONFLICT esa NULL kalitni
+// tengdoş hisoblamaydi (yozuvçi bitta - orada boşqa qator paydo bölmaydi).
 func (tt *sqlTotals) apply(ctx context.Context, conn execQuerier, deltas []storage.TotalsDelta) error {
 	cols := append(append(append([]string{}, tt.dimCols...), totalsMonthCol), tt.resCols...)
 	cols = append(cols, storage.TotalsCountCol)
 	pk := append(append([]string{}, tt.dimCols...), totalsMonthCol)
 	sets := make([]string, len(tt.resCols)+1)
 	for i, c := range tt.resCols {
-		sets[i] = c + " = excluded." + c
+		sets[i] = c + " = ?"
 	}
-	sets[len(tt.resCols)] = storage.TotalsCountCol + " = excluded." + storage.TotalsCountCol
-	deleteSQL := fmt.Sprintf("DELETE FROM %s WHERE %s", tt.totalsTable, strings.Join(func() []string {
-		var w []string
-		for _, c := range pk {
-			w = append(w, c+" = ?")
-		}
-		return w
-	}(), " AND "))
+	sets[len(tt.resCols)] = storage.TotalsCountCol + " = ?"
 	var whereParts []string
-	for _, c := range tt.dimCols {
-		whereParts = append(whereParts, c+" = ?")
+	for _, c := range pk {
+		whereParts = append(whereParts, c+" IS ?") // IS - NULL ham mos keladi
 	}
-	whereParts = append(whereParts, totalsMonthCol+" = ?")
-	selectSQL := fmt.Sprintf("SELECT %s, %s FROM %s WHERE %s", strings.Join(tt.resCols, ", "), storage.TotalsCountCol, tt.totalsTable, strings.Join(whereParts, " AND "))
-	upsertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s",
-		tt.totalsTable, strings.Join(cols, ", "),
-		strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", "), strings.Join(pk, ", "), strings.Join(sets, ", "))
+	where := strings.Join(whereParts, " AND ")
+	deleteSQL := fmt.Sprintf("DELETE FROM %s WHERE %s", tt.totalsTable, where)
+	selectSQL := fmt.Sprintf("SELECT %s, %s FROM %s WHERE %s", strings.Join(tt.resCols, ", "), storage.TotalsCountCol, tt.totalsTable, where)
+	insertSQL := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", tt.totalsTable, strings.Join(cols, ", "),
+		strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", "))
+	updateSQL := fmt.Sprintf("UPDATE %s SET %s WHERE %s", tt.totalsTable, strings.Join(sets, ", "), where)
 
 	selStmt := newTotalsStmt(ctx, conn, selectSQL, len(deltas))
 	delStmt := newTotalsStmt(ctx, conn, deleteSQL, len(deltas))
-	upsStmt := newTotalsStmt(ctx, conn, upsertSQL, len(deltas))
+	insStmt := newTotalsStmt(ctx, conn, insertSQL, len(deltas))
+	updStmt := newTotalsStmt(ctx, conn, updateSQL, len(deltas))
 	defer selStmt.close()
 	defer delStmt.close()
-	defer upsStmt.close()
+	defer insStmt.close()
+	defer updStmt.close()
 
 	for _, d := range deltas {
 		keyArgs := make([]any, 0, len(tt.dimCols)+1)
@@ -178,9 +179,11 @@ func (tt *sqlTotals) apply(ctx context.Context, conn execQuerier, deltas []stora
 		}
 		current := make([]decimal.Decimal, len(tt.resCols))
 		var curCount int64
+		found := false
 		err := selStmt.queryRow(ctx, keyArgs...).Scan(ptrs...)
 		switch {
 		case err == nil:
+			found = true
 			curCount, _ = raw[len(tt.resCols)].(int64)
 			for i := range tt.resCols {
 				v := raw[i]
@@ -214,17 +217,22 @@ func (tt *sqlTotals) apply(ctx context.Context, conn execQuerier, deltas []stora
 			}
 			continue
 		}
-		args := append([]any{}, keyArgs...)
+		vals := make([]any, 0, len(cols))
 		for i, r := range tt.spec.Resources {
 			nv := current[i].Add(d.Res[i])
 			if r.Decimal {
-				args = append(args, nv.StringFixed(r.Scale))
+				vals = append(vals, nv.StringFixed(r.Scale))
 			} else {
-				args = append(args, nv.IntPart())
+				vals = append(vals, nv.IntPart())
 			}
 		}
-		args = append(args, newCount)
-		if _, err := upsStmt.exec(ctx, args...); err != nil {
+		vals = append(vals, newCount)
+		if found {
+			_, err = updStmt.exec(ctx, append(vals, keyArgs...)...)
+		} else {
+			_, err = insStmt.exec(ctx, append(keyArgs, vals...)...)
+		}
+		if err != nil {
 			return translateError(err)
 		}
 	}

@@ -4,11 +4,12 @@
 // decimal qiymatlar faqat argumentlardan olinadi.
 
 // lots — balances.Batches.list(...) natijasidan o'zgartiriladigan nusxa
-// (faqat şu taşkilotning musbat miqdorli partiyalari, eng eskisi birinchi).
-lots := func(rows, org) {
+// (faqat şu taşkilot va xarakteristikaning musbat miqdorli partiyalari, eng eskisi birinchi; variant undefined -
+// xarakteristikasiz).
+lots := func(rows, org, variant) {
 	out := []
 	for p in rows {
-		if p.org == org && p.quantity > p.quantity - p.quantity {
+		if p.org == org && p.variant == variant && p.quantity > p.quantity - p.quantity {
 			out = append(out, {batch_date: p.batch_date, quantity: p.quantity, amount: p.amount})
 		}
 	}

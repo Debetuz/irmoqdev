@@ -13,7 +13,11 @@ import (
 // Ixtiyoriy (optional) registr ölçovi böş qolganda bazada NULL saqlanadi. 2026-12-19 gaça kalit soliştiruvi `=` / `IN`
 // bilan edi - NULL hech narsaga teng emas, şuning uçun bunday kalit qoldig'i NOL öqilardi (nazorat xato rad etardi),
 // Unpost şarti esa keyingi harakatni körmay, hujjatni bekor qilib yuborardi.
-func optionalDimFS() fstest.MapFS {
+func optionalDimFS(totals bool) fstest.MapFS {
+	totalsYAML := ""
+	if totals {
+		totalsYAML = "totals: {enabled: true}\n"
+	}
 	doc := func(name, kind, control string) string {
 		return "kind: document\nname: " + name + "\nheader:\n" +
 			"  - {name: counterparty, type: ref, ref: Catalog.Parties}\n" +
@@ -28,7 +32,7 @@ func optionalDimFS() fstest.MapFS {
 		"registers/debts.yaml": &fstest.MapFile{Data: []byte("kind: register\nname: Debts\ntype: balance\ndimensions:\n" +
 			"  - {name: counterparty, type: ref, ref: Catalog.Parties}\n" +
 			"  - {name: contract, type: ref, ref: Catalog.Contracts, optional: true}\n" +
-			"lock_order: [counterparty, contract]\nresources:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n")},
+			"lock_order: [counterparty, contract]\n" + totalsYAML + "resources:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n")},
 		"documents/accrual.yaml": &fstest.MapFile{Data: []byte(doc("Accrual", "receipt", ""))},
 		"documents/payment.yaml": &fstest.MapFile{Data: []byte(doc("Payment", "expense",
 			"  debt := balances.Debts.get({counterparty: header.counterparty, contract: header.contract})\n"+
@@ -37,19 +41,27 @@ func optionalDimFS() fstest.MapFS {
 }
 
 func TestSQLite_OptionalDimension_BalanceAndUnpost(t *testing.T) {
-	reg, err := metadata.LoadFS(optionalDimFS(), ".")
-	if err != nil {
-		t.Fatal(err)
+	for name, totals := range map[string]bool{"harakatlardan": false, "jamlanmadan": true} { // 0.58: totals bilan ham
+		t.Run(name, func(t *testing.T) {
+			reg, err := metadata.LoadFS(optionalDimFS(totals), ".")
+			if err != nil {
+				t.Fatal(err)
+			}
+			runOptionalDimension(t, testServerSQLiteReg(t, reg, nil, nil))
+		})
 	}
-	runOptionalDimension(t, testServerSQLiteReg(t, reg, nil, nil))
 }
 
 func TestIntegration_OptionalDimension_BalanceAndUnpost(t *testing.T) {
-	reg, err := metadata.LoadFS(optionalDimFS(), ".")
-	if err != nil {
-		t.Fatal(err)
+	for name, totals := range map[string]bool{"harakatlardan": false, "jamlanmadan": true} { // 0.58: totals bilan ham
+		t.Run(name, func(t *testing.T) {
+			reg, err := metadata.LoadFS(optionalDimFS(totals), ".")
+			if err != nil {
+				t.Fatal(err)
+			}
+			runOptionalDimension(t, testServerPostgresReg(t, reg, nil, nil))
+		})
 	}
-	runOptionalDimension(t, testServerPostgresReg(t, reg, nil, nil))
 }
 
 func runOptionalDimension(t *testing.T, ts *httptest.Server) {

@@ -60,6 +60,12 @@ tabular_sections:
       synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
       type: ref
       ref: Catalog.Items
+    # Xarakteristika (Savdo 2.0): tovarda bor bölsa tanlaniş şart. Opsiya öçiq bölsa ustun yaşirin.
+    - name: variant
+      synonyms: {ru: "Характеристика", uz-Cyrl: "Характеристика", uz-Latn: "Xarakteristika", en: "Variant"}
+      type: ref
+      ref: Catalog.ItemVariants
+      optional: true
     - name: quantity
       synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
       type: decimal
@@ -104,6 +110,7 @@ on_change:
   rows.item: |
     pricing := import("pricing")
     if import("units").own(query, row.pack, row.item) == "" { set_row({pack: ""}) }
+    if import("variants").own(query, row.variant, row.item) == "" { set_row({variant: ""}) }
     if row.item != "" && row.amount != "" {
         set_row(pricing.vat_fields(query, constants, decimal, row.item, row.amount, true, header.org))
     }
@@ -148,7 +155,7 @@ based_on:
       // Buyurtmaning hali kelmagan qismi (OrdersToReceive qoldig'i).
       fill.header.set({org: source.org, supplier: source.supplier, warehouse: source.warehouse, supplier_order: source.id})
       left := {}
-      for r in query.run("SELECT b.item AS item, b.quantity_balance AS q FROM Register.OrdersToReceive.Balance(NULL, supplier_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id}) { left[r.item] = r.q }
+      for r in query.run("SELECT b.item AS item, b.variant AS variant, b.quantity_balance AS q FROM Register.OrdersToReceive.Balance(NULL, supplier_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id}) { left[import("variants").key(r.item, r.variant)] = r.q }
       for line in import("units").rest_lines(query, decimal, rows, left) { fill.rows.add(line) }
   - onec: buh
     object: Document_ПоступлениеТоваровУслуг
@@ -186,6 +193,7 @@ script_inline: |
   total := decimal("0")
   total_cur := decimal("0")
   base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
+  lines := import("variants").lines(query, constants, reject, rows, undefined)
   for i, row in rows {
       qty := base[i]
       amount := (decimal(row.quantity) * decimal(row.price)).round(2)
@@ -198,8 +206,8 @@ script_inline: |
       vat = cur.uzs(ci, vat)
       cost := amount
       if general { cost = amount - vat }
-      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse, quantity: qty})
-      movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse,
+      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, variant: lines[i].variant, warehouse: header.warehouse, quantity: qty})
+      movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, variant: lines[i].variant, warehouse: header.warehouse,
           batch_date: period, quantity: qty, amount: cost})
       if general && vat > decimal("0") {
           movements.VatTurnover.add({movement_kind: "receipt", org: org, vat_kind: "input", counterparty: header.supplier, base: cost, vat: vat})
@@ -212,15 +220,23 @@ script_inline: |
   }
   // Ta'minotchiga buyurtma bo'yicha bo'lsa — kelgan qism buyurtmadan yechiladi.
   if !is_undefined(header.supplier_order) && header.supplier_order != "" {
+      open := {}   // buyurtmaning hali kelmagan qismi: bitta tovar bir neçta qatorda bölişi mumkin
       for i, row in rows {
           qty := base[i]
-          left := balances.OrdersToReceive.get({supplier_order: header.supplier_order, item: row.item})
+          k := lines[i].key
+          if is_undefined(open[k]) {
+              b := balances.OrdersToReceive.get({supplier_order: header.supplier_order, item: row.item, variant: lines[i].variant})
+              open[k] = {quantity: b.quantity, amount: b.amount}
+          }
+          left := open[k]
           got := qty
           if left.quantity < got { got = left.quantity }
           if got > decimal("0") {
               amt := left.amount
               if got < left.quantity { amt = (left.amount * got / left.quantity).round(2) }
-              movements.OrdersToReceive.add({movement_kind: "expense", supplier_order: header.supplier_order, item: row.item, quantity: got, amount: amt})
+              movements.OrdersToReceive.add({movement_kind: "expense", supplier_order: header.supplier_order, item: row.item, variant: lines[i].variant, quantity: got, amount: amt})
+              left.quantity = left.quantity - got
+              left.amount = left.amount - amt
           }
       }
   }

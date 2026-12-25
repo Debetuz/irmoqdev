@@ -381,6 +381,8 @@ backend'lar — `storage/{postgres,sqlite}/totals.go`.
 - O'qish: `ListBalances`/`BatchGetBalances` (yagona generator `planBalance` + `balanceSQL`): `AsOf` yo'q —
   `SUM(totals)`; `AsOf` bor — `month < AsOf oyi` jamlanmadan + oy "dumi" harakatlardan.
 - Xizmat: `ConfigureTotals(reg)` (ishga tushishda), `SyncTotals`, `RebuildTotals(register)`, `CheckTotals`.
+- Ixtiyoriy (`optional: true`) ölçov jamlanmada ham NULL (0.58, `TotalsNullableDim`): PostgreSQL'da PRIMARY KEY örniga
+  `UNIQUE NULLS NOT DISTINCT` (15+), SQLite'da `IS ?` bilan qidiriş va INSERT/UPDATE. Test: `totals_optional_test.go`.
 - PostgreSQL `timestamptz` mikrosekundga yumaloqlaydi: `TotalsSpec.PeriodPrecision`.
 - Testlar: `storage/{postgres,sqlite}/totals_test.go` — jamlanma yo'li == lyotda yo'li (asosiy invariant).
 

@@ -48,6 +48,12 @@ tabular_sections:
       synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
       type: ref
       ref: Catalog.Items
+    # Xarakteristika (Savdo 2.0): tovarda bor bölsa tanlaniş şart. Opsiya öçiq bölsa ustun yaşirin.
+    - name: variant
+      synonyms: {ru: "Характеристика", uz-Cyrl: "Характеристика", uz-Latn: "Xarakteristika", en: "Variant"}
+      type: ref
+      ref: Catalog.ItemVariants
+      optional: true
     - name: quantity
       synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
       type: decimal
@@ -108,6 +114,7 @@ on_change:
     pricing := import("pricing")
     pack := import("units").own(query, row.pack, row.item)
     if pack == "" { set_row({pack: ""}) }
+    if import("variants").own(query, row.variant, row.item) == "" { set_row({variant: ""}) }
     if row.item != "" {
         p := pricing.doc_price(query, constants, decimal, row.item, header, pack)
         if !is_undefined(p) {
@@ -137,9 +144,10 @@ script_inline: |
   // Xaridor buyurtmasi: jo'natilishi kerak bo'lgan miqdor (OrdersToShip) va rezerv (Reserves).
   // Rezerv bo'sh qoldiqdan (ombor qoldig'i - boshqa buyurtmalar rezervi) oshmasligi shart.
   zero := decimal("0")
-  need := {}
-  order := []
+  reserve_lines := []
+  reserve_q := []
   units := import("units")
+  lines := import("variants").lines(query, constants, reject, rows, undefined)
   base := units.base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda; rezerv ham qatordagi öramda kiritiladi
   for i, row in rows {
       qty := base[i]
@@ -148,19 +156,19 @@ script_inline: |
       res = (res * units.ratio(query, decimal, row.pack)).round(3)
       amount := (decimal(row.quantity) * decimal(row.price)).round(2)
       if decimal(row.amount) != amount { reject("Qatordagi summa miqdor x narxga teng emas: " + string(row.amount) + " / " + string(amount)) }
-      movements.OrdersToShip.add({movement_kind: "receipt", customer_order: document_id, item: row.item, quantity: qty, amount: amount})
+      movements.OrdersToShip.add({movement_kind: "receipt", customer_order: document_id, item: row.item, variant: lines[i].variant, quantity: qty, amount: amount})
       if res > zero {
-          if is_undefined(need[row.item]) { need[row.item] = res; order = append(order, row.item) } else { need[row.item] = need[row.item] + res }
+          reserve_lines = append(reserve_lines, lines[i])
+          reserve_q = append(reserve_q, res)
       }
   }
-  for item in order {
-      stock := balances.Stock.get({org: org, item: item, warehouse: header.warehouse}).quantity
+  for g in import("variants").total(reserve_lines, reserve_q) {
+      stock := balances.Stock.get({org: org, item: g.item, variant: g.variant, warehouse: header.warehouse}).quantity
       reserved := zero
-      for r in balances.Reserves.list({item: item, warehouse: header.warehouse}) { if r.org == org { reserved = reserved + r.quantity } }
+      for r in balances.Reserves.list({item: g.item, warehouse: header.warehouse}) { if r.org == org && r.variant == g.variant { reserved = reserved + r.quantity } }
       free := stock - reserved
-      if need[item] > free {
-          found := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
-          reject("Rezerv uchun bo'sh qoldiq yetarli emas: " + found[0].t + " — kerak " + string(need[item]) + ", bo'sh " + string(free))
+      if g.quantity > free {
+          reject("Rezerv uchun bo'sh qoldiq yetarli emas: " + import("variants").name(query, g.item, g.variant) + " — kerak " + string(g.quantity) + ", bo'sh " + string(free))
       }
-      movements.Reserves.add({movement_kind: "receipt", org: org, item: item, warehouse: header.warehouse, customer_order: document_id, quantity: need[item]})
+      movements.Reserves.add({movement_kind: "receipt", org: org, item: g.item, variant: g.variant, warehouse: header.warehouse, customer_order: document_id, quantity: g.quantity})
   }

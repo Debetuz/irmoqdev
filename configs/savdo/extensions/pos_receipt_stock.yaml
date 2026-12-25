@@ -20,11 +20,13 @@ script_inline: |
       if is_undefined(need[row.item]) { need[row.item] = zero; order = append(order, row.item) }
       need[row.item] = need[row.item] + q
   }
+  // Kassa çekida xarakteristika yöq (fiskal çekdan oldin modules/kassa_app.tengo ham tekşiradi).
+  for item, _ in import("variants").with_variants(query, constants, order) { reject(import("variants").name(query, item, "") + ": kassada xarakteristikali tovar hozirça sotilmaydi, \"Sotuv\" hujjatidan foydalaning") }
   lots := {}
   for item in order {
-      list := fifo.lots(balances.Batches.list({item: item, warehouse: wh}), org)
+      list := fifo.lots(balances.Batches.list({item: item, warehouse: wh}), org, undefined)
       others := zero
-      for r in balances.Reserves.list({item: item, warehouse: wh}) { if r.org == org { others = others + r.quantity } }
+      for r in balances.Reserves.list({item: item, warehouse: wh}) { if r.org == org && is_undefined(r.variant) { others = others + r.quantity } }
       avail := fifo.available(list, zero) - others
       if avail < need[item] { reject("Omborda yetarli emas: kerak " + string(need[item]) + ", bo'sh " + string(avail)) }
       lots[item] = list
@@ -38,11 +40,11 @@ script_inline: |
       net := revenue - vat
       got := fifo.take(lots[row.item], qty, zero)
       for part in got.parts {
-          movements.Batches.add({movement_kind: "expense", org: org, item: row.item, warehouse: wh,
+          movements.Batches.add({movement_kind: "expense", org: org, item: row.item, variant: undefined, warehouse: wh,
               batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
       }
-      movements.Stock.add({movement_kind: "expense", org: org, item: row.item, warehouse: wh, quantity: qty})
-      movements.GrossProfit.add({movement_kind: "receipt", org: org, item: row.item, customer: customer, quantity: qty, revenue: net, cost: got.cost})
+      movements.Stock.add({movement_kind: "expense", org: org, item: row.item, variant: undefined, warehouse: wh, quantity: qty})
+      movements.GrossProfit.add({movement_kind: "receipt", org: org, item: row.item, variant: undefined, customer: customer, quantity: qty, revenue: net, cost: got.cost})
       if vat > zero {
           movements.VatTurnover.add({movement_kind: "receipt", org: org, vat_kind: "output", counterparty: customer, base: net, vat: vat})
       }

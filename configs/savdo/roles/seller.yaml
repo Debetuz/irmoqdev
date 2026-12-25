@@ -10,6 +10,7 @@ permissions:
     Items: [read]
     Units: [read]
     ItemUnits: [read]
+    ItemVariants: [read]
     Warehouses: [read]
     CashAccounts: [read]
     CashFlowItems: [read]

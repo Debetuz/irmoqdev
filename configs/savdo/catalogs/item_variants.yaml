@@ -1,0 +1,21 @@
+# Tovar xarakteristikalari (Savdo 2.0; 1C "Характеристики номенклатуры"): "Qizil, L", "256 GB". Tovar kartoçkasida
+# kiritiladi. Qoldiq, tannarx, rezerv va buyurtma har xarakteristika böyiça alohida (modules/variants.tengo).
+kind: catalog
+name: ItemVariants
+owner: Items
+synonyms: {ru: "Характеристики товаров", uz-Cyrl: "Товар характеристикалари", uz-Latn: "Tovar xarakteristikalari", en: "Item variants"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 100
+order_by: [title]
+before_write: |
+  same := query.run("SELECT v.id AS id FROM Catalog.ItemVariants AS v WHERE v.owner = &Item AND v.title = &Title AND v.deleted = FALSE", {Item: object.owner, Title: object.title})
+  for s in same { if is_new || s.id != id { reject("Bu tovarda \"" + object.title + "\" xarakteristikasi bor") } }
+  if !is_new {
+      old := query.run("SELECT v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.id = &Id", {Id: id})
+      if len(old) > 0 && old[0].item != object.owner && import("variants").used(query, id) {
+          reject("Bu xarakteristika hujjatlarda işlatilgan: tovarini özgartirib bölmaydi")
+      }
+  }

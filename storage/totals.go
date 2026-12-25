@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Registr jamlanmalari ("totals", 2026-09-19, Ibrohim qarori — OneBase namunasi).
@@ -62,6 +64,11 @@ type TotalsMismatch struct {
 	ExpectedCount int64
 	ActualCount   int64
 }
+
+// TotalsNullableDim - jamlanma jadvalida bu ölçov NULL bölişi mumkinmi (0.58): ixtiyoriy ölçovning böş qiymati registr
+// jadvalidagidek NULL saqlanadi (matnda - ""). Backend kalitni NULL uçun ham noyob qilişi va soliştiruvni NULL'ni
+// hisobga olib yozişi şart.
+func TotalsNullableDim(f metadata.FieldDef) bool { return f.Optional && f.Type != metadata.TypeString }
 
 // TotalsCountCol — jamlanma jadvalidagi harakatlar soni ustuni.
 const TotalsCountCol = "mov_count"

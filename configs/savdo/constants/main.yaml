@@ -106,6 +106,18 @@ constants:
         uz-Latn: "Quti, blok bilan oliş va sotiş: 1 quti = 12 dona. Hujjatda miqdor va narx öramda, qoldiq asosiy birlikda. Hujjatlarda öram işlatilgan bölsa, öçirmang."
         en: "Buy and sell in boxes or blocks: 1 box = 12 pcs. Quantity and price in documents are per pack, stock is in base units. Do not turn off once documents use packs."
       hides: [Catalog.ItemUnits, Document.Purchase.rows.pack, Document.Sale.rows.pack, Document.CustomerReturn.rows.pack, Document.CustomerOrder.rows.pack, Document.SupplierOrder.rows.pack, Document.Transfer.rows.pack, Document.WriteOff.rows.pack]
+  - name: use_variants
+    synonyms: {ru: "Характеристики товаров", uz-Cyrl: "Товар характеристикалари", uz-Latn: "Tovar xarakteristikalari", en: "Item variants"}
+    type: bool
+    default: false
+    feature:
+      group: {ru: "Продажи", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sales"}
+      help:
+        ru: "Один товар в разных цветах, размерах, объёмах: остатки, себестоимость, резервы и заказы по каждой характеристике. Не выключайте, если характеристики уже есть в документах."
+        uz-Cyrl: "Битта товарнинг ранги, ўлчами, ҳажми бўйича алоҳида қолдиқ, таннарх, резерв ва буюртма. Ҳужжатларда характеристика ишлатилган бўлса, ўчирманг."
+        uz-Latn: "Bitta tovarning rangi, ölçami, hajmi böyiça alohida qoldiq, tannarx, rezerv va buyurtma. Hujjatlarda xarakteristika işlatilgan bölsa, öçirmang."
+        en: "One item in different colors, sizes or capacities: stock, cost, reserves and orders per variant. Do not turn off once documents use variants."
+      hides: [Catalog.ItemVariants, Document.Purchase.rows.variant, Document.Sale.rows.variant, Document.CustomerReturn.rows.variant, Document.CustomerOrder.rows.variant, Document.SupplierOrder.rows.variant, Document.Transfer.rows.variant, Document.WriteOff.rows.variant, Document.Inventory.rows.variant, Register.Stock.variant, Register.Batches.variant, Register.Reserves.variant, Register.OrdersToShip.variant, Register.OrdersToReceive.variant, Register.Returnable.variant, Register.GrossProfit.variant, Register.Losses.variant, Report.StockByItem.variant, Report.ReservesReport.variant, Report.OrdersToShipReport.variant, Report.ProfitByItem.variant]
   # Bir neçta firma (Savdo 2.0): standart öçiq - bitta firmali korxonada "Taşkilot" maydonlari körinmaydi.
   - name: use_organizations
     synonyms: {ru: "Несколько организаций", uz-Cyrl: "Бир нечта ташкилот", uz-Latn: "Bir neçta taşkilot", en: "Multiple organizations"}

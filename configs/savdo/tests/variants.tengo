@@ -1,0 +1,128 @@
+// Savdo 2.0: tovar xarakteristikalari - qoldiq, tannarx, rezerv va buyurtma har variant böyiça alohida.
+// Işga tuşiriş: irmoq test -schema configs/savdo -run variants
+form := func(doc, field, header, row, rows) {
+	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
+}
+based := func(doc, source, id) { return api.post("/api/v1/documents/" + doc + "/based-on", {source: source, source_id: id}).sections.rows }
+n := func(v) { return import("text").split(string(v), ".")[0] }   // "3.000" -> "3"
+blank := func(v) { return is_undefined(v) || v == "" }
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Ombor"})
+wh2 := catalogs.Warehouses.create({title: "Dökon"})
+cp := catalogs.Counterparties.create({title: "Hamkor"})
+shirt := catalogs.Items.create({title: "Köylak", sku: "V-1", unit: unit})
+cap := catalogs.Items.create({title: "Şapka", sku: "V-2", unit: unit})
+stock := func(item, variant, w) {
+	q := []
+	if variant == "" {
+		q = query("SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, item = &I AND warehouse = &W) AS s WHERE s.variant IS NULL", {I: item, W: w})
+	} else {
+		q = query("SELECT s.quantity_balance AS q FROM Register.Stock.Balance(NULL, item = &I AND warehouse = &W AND variant = &V) AS s", {I: item, W: w, V: variant})
+	}
+	if len(q) == 0 { return "0" }
+	return n(q[0].q)
+}
+cost := func(variant) {
+	q := query("SELECT SUM(b.amount_balance) AS a FROM Register.Batches.Balance(NULL, variant = &V) AS b", {V: variant})
+	if len(q) == 0 || is_undefined(q[0].a) { return "0" }
+	return n(q[0].a)
+}
+
+// 1. Xarakteristikasiz eski qoldiq (5 dona), keyin tovarga ranglar qöşiladi.
+p0 := documents.Purchase.create({supplier: cp, warehouse: wh}, {rows: [{item: shirt, quantity: "5", price: "100", amount: "500"}]})
+assert.ok(documents.Purchase.post(p0, "2026-03-01T09:00:00Z"), "xarakteristikasiz kirim")
+s0 := documents.Sale.create({customer: cp, warehouse: wh}, {rows: [{item: shirt, quantity: "1", price: "200", amount: "200"}]})
+assert.ok(documents.Sale.post(s0, "2026-03-01T10:00:00Z"), "xarakteristikasiz sotuv")
+assert.ok(api.put("/api/v1/constants", {values: {use_variants: true}, version: int(api.get("/api/v1/constants").version)}), "opsiya yoqildi")
+red := catalogs.ItemVariants.create({owner: shirt, title: "Qizil, L"})
+blue := catalogs.ItemVariants.create({owner: shirt, title: "Kök, M"})
+capv := catalogs.ItemVariants.create({owner: cap, title: "Qora"})
+assert.ok(red, "xarakteristika")
+assert.fails(catalogs.ItemVariants.create({owner: shirt, title: "Qizil, L"}), "bor", "bir xil nomli ikkinçisi")
+assert.ok(catalogs.ItemVariants.create({owner: cap, title: "Qizil, L"}), "boşqa tovarda şu nom mumkin")
+
+// 2. Tanlaniş şart, begona xarakteristika rad etiladi.
+buy := func(rows) { return documents.Purchase.create({supplier: cp, warehouse: wh}, {rows: rows}) }
+assert.fails(documents.Purchase.post(buy([{item: shirt, quantity: "1", price: "1", amount: "1"}]), "2026-03-02T09:00:00Z"), "tanlanmagan: Köylak", "böş xarakteristika")
+assert.fails(documents.Purchase.post(buy([{item: shirt, variant: capv, quantity: "1", price: "1", amount: "1"}]), "2026-03-02T09:00:00Z"), "boşqa tovarga", "begona xarakteristika")
+
+// 3. Inventarizatsiya bitta hujjatda eski qoldiqni ranglarga böladi: böş qator 0 bilan.
+inv := documents.Inventory.create({warehouse: wh}, {rows: [
+	{item: shirt, quantity: "0", price: "0"}, {item: shirt, variant: red, quantity: "3", price: "100"}, {item: shirt, variant: blue, quantity: "1", price: "100"}]})
+assert.ok(documents.Inventory.post(inv, "2026-03-02T10:00:00Z"), "qoldiq ranglarga bölindi")
+assert.equal(stock(shirt, "", wh), "0", "xarakteristikasiz qoldiq yöq")
+assert.equal(stock(shirt, red, wh) + "/" + stock(shirt, blue, wh), "3/1", "qizil 3, kök 1")
+assert.equal(string(query("SELECT SUM(CASE WHEN l.movement_kind = 'receipt' THEN l.amount ELSE 0 - l.amount END) AS a FROM Register.Losses AS l", {})[0].a), "0", "yöqotiş summasi nol")
+bad := documents.Inventory.create({warehouse: wh}, {rows: [{item: shirt, quantity: "2", price: "100"}]})
+assert.fails(documents.Inventory.post(bad, "2026-03-02T11:00:00Z"), "tanlanmagan", "noldan farqli miqdorda rang şart")
+
+// 4. FIFO tannarx va qoldiq har rangda alohida.
+assert.ok(documents.Purchase.post(buy([{item: shirt, variant: red, quantity: "10", price: "110", amount: "1100"}, {item: shirt, variant: blue, quantity: "10", price: "150", amount: "1500"}]), "2026-03-03T09:00:00Z"), "ikki rang kirimi")
+assert.equal(cost(red) + "/" + cost(blue), "1400/1600", "partiya summalari")
+s1 := documents.Sale.create({customer: cp, warehouse: wh}, {rows: [{item: shirt, variant: blue, quantity: "2", price: "300", amount: "600"}, {item: shirt, variant: blue, quantity: "1", price: "300", amount: "300"}]})
+assert.ok(documents.Sale.post(s1, "2026-03-04T09:00:00Z"), "kök 3 dona")
+assert.equal(cost(red) + "/" + cost(blue), "1400/1200", "kök: 100 + 2 x 150, qizilga tegilmagan")
+s2 := documents.Sale.create({customer: cp, warehouse: wh}, {rows: [{item: shirt, variant: blue, quantity: "9", price: "300", amount: "2700"}]})
+assert.fails(documents.Sale.post(s2, "2026-03-04T10:00:00Z"), "Köylak (Kök, M)", "jami 21 bor, kök esa 8")
+
+// 5. Buyurtma va rezerv: qizil rezervi kökni bloklamaydi.
+o := documents.CustomerOrder.create({customer: cp, warehouse: wh}, {rows: [
+	{item: shirt, variant: red, quantity: "12", price: "200", amount: "2400", reserve: "12"}, {item: shirt, variant: blue, quantity: "4", price: "210", amount: "840", reserve: "0"}]})
+assert.ok(documents.CustomerOrder.post(o, "2026-03-05T09:00:00Z"), "buyurtma")
+o2 := documents.CustomerOrder.create({customer: cp, warehouse: wh}, {rows: [{item: shirt, variant: red, quantity: "2", price: "200", amount: "400", reserve: "2"}]})
+assert.fails(documents.CustomerOrder.post(o2, "2026-03-05T10:00:00Z"), "Qizil, L", "qizildan 1 dona böş")
+s3 := documents.Sale.create({customer: cp, warehouse: wh}, {rows: [{item: shirt, variant: blue, quantity: "1", price: "300", amount: "300"}]})
+assert.ok(documents.Sale.post(s3, "2026-03-05T11:00:00Z"), "kök erkin")
+s4 := documents.Sale.create({customer: cp, warehouse: wh, customer_order: o}, {rows: [{item: shirt, variant: red, quantity: "5", price: "200", amount: "1000"}]})
+assert.ok(documents.Sale.post(s4, "2026-03-06T09:00:00Z"), "buyurtmadan 5 qizil")
+f := based("Sale", "CustomerOrder", o)
+assert.equal(len(f), 2, "ikki rang qoldi")
+assert.equal(f[0].variant == red && f[1].variant == blue, true, "rang saqlanadi")
+assert.equal(f[0].quantity + "/" + f[1].quantity, "7/4", "qolgan miqdorlar")
+rep := api.get("/api/v1/reports/ReservesReport").rows
+free := {}
+for r in rep { if r.cells.item == shirt && !blank(r.cells.variant) { free[r.cells.variant] = n(r.cells.reserved) + "/" + n(r.cells.free) } }
+assert.equal(string(free[red]) + " " + string(free[blue]), "7/1 0/7", "rezerv hisoboti rang böyiça")
+
+// 6. Buyurtma yopilsa ikkala rang ham yopiladi.
+c := documents.OrderClosing.create({customer_order: o}, {})
+assert.ok(documents.OrderClosing.post(c, "2026-03-07T09:00:00Z"), "buyurtma yopildi")
+assert.equal(len(query("SELECT b.item AS i FROM Register.OrdersToShip.Balance(NULL) AS b WHERE b.quantity_balance <> 0", {})), 0, "jönatiladigan qolmadi")
+assert.equal(len(query("SELECT b.item AS i FROM Register.Reserves.Balance(NULL) AS b WHERE b.quantity_balance <> 0", {})), 0, "rezerv qolmadi")
+
+// 7. Qaytariş: rang böyiça; sotuv xarakteristikasiz bölgan bölsa tanlangan rang omborga kiradi.
+f = based("CustomerReturn", "Sale", s1)
+assert.equal(f[0].variant, blue, "qaytarişda rang")
+ret := func(sale, variant, qty) { return documents.CustomerReturn.create({customer: cp, warehouse: wh, sale: sale}, {rows: [{item: shirt, variant: variant, quantity: qty, price: "300"}]}) }
+assert.fails(documents.CustomerReturn.post(ret(s1, red, "1"), "2026-03-08T09:00:00Z"), "yo'q", "bu sotuvda qizil yöq")
+assert.ok(documents.CustomerReturn.post(ret(s1, blue, "3"), "2026-03-08T10:00:00Z"), "3 kök qaytdi")
+assert.equal(stock(shirt, blue, wh), "10", "7 + 3")
+assert.ok(documents.CustomerReturn.post(ret(s0, red, "1"), "2026-03-08T11:00:00Z"), "eski sotuv qaytdi")
+assert.equal(stock(shirt, red, wh), "9", "8 + 1")
+assert.fails(documents.CustomerReturn.post(ret(s0, blue, "1"), "2026-03-08T12:00:00Z"), "to'liq qaytarilgan", "eski sotuv ikki marta qaytmaydi")
+
+// 8. Köçiriş, hisobdan çiqariş, taʼminotçi buyurtmasi.
+t := documents.Transfer.create({from_warehouse: wh, to_warehouse: wh2}, {rows: [{item: shirt, variant: red, quantity: "4"}]})
+assert.ok(documents.Transfer.post(t, "2026-03-09T09:00:00Z"), "köçiriş")
+assert.equal(stock(shirt, red, wh2) + "/" + stock(shirt, blue, wh2), "4/0", "dökonda faqat qizil")
+w := documents.WriteOff.create({warehouse: wh2, reason: "damage"}, {rows: [{item: shirt, variant: blue, quantity: "1"}]})
+assert.fails(documents.WriteOff.post(w, "2026-03-09T10:00:00Z"), "yetarli emas", "dökonda kök yöq")
+so := documents.SupplierOrder.create({supplier: cp, warehouse: wh}, {rows: [{item: shirt, variant: red, quantity: "6", price: "100", amount: "600"}, {item: shirt, variant: blue, quantity: "6", price: "100", amount: "600"}]})
+assert.ok(documents.SupplierOrder.post(so, "2026-03-10T09:00:00Z"), "taʼminotçiga buyurtma")
+p2 := documents.Purchase.create({supplier: cp, warehouse: wh, supplier_order: so}, {rows: [{item: shirt, variant: blue, quantity: "6", price: "100", amount: "600"}]})
+assert.ok(documents.Purchase.post(p2, "2026-03-11T09:00:00Z"), "kök keldi")
+f = based("Purchase", "SupplierOrder", so)
+assert.equal(len(f) == 1 && f[0].variant == red, true, "qizil hali kelmagan")
+
+// 9. Forma: tovar almaşsa eski xarakteristika tozalanadi.
+r := form("Sale", "rows.item", {warehouse: wh}, {item: cap, variant: red, quantity: "1", price: ""}, []).row
+assert.equal(blank(r.variant), true, "begona rang tozalandi")
+r = form("Sale", "rows.item", {warehouse: wh}, {item: shirt, variant: red, quantity: "1", price: ""}, []).row
+assert.equal(is_undefined(r.variant) || r.variant == red, true, "öz rangi qoladi")
+
+// 10. Hisobotlar va qulflar.
+sum := {}
+for x in api.get("/api/v1/reports/StockByItem").rows { if x.cells.item == shirt && !blank(x.cells.variant) { sum[x.cells.variant] = n(x.cells.quantity) } }
+assert.equal(string(sum[red]) + "/" + string(sum[blue]), "9/16", "qoldiq hisoboti: hamma ombor")
+assert.fails(catalogs.ItemVariants.update(blue, {owner: cap}), "işlatilgan", "tovarini özgartirib bölmaydi")
+assert.ok(catalogs.ItemVariants.update(red, {title: "Qizil, XL"}), "nomini özgartiriş mumkin")

@@ -37,6 +37,12 @@ tabular_sections:
       synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
       type: ref
       ref: Catalog.Items
+    # Xarakteristika (Savdo 2.0): tovarda bor bölsa tanlaniş şart. Opsiya öçiq bölsa ustun yaşirin.
+    - name: variant
+      synonyms: {ru: "Характеристика", uz-Cyrl: "Характеристика", uz-Latn: "Xarakteristika", en: "Variant"}
+      type: ref
+      ref: Catalog.ItemVariants
+      optional: true
     - name: quantity
       synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
       type: decimal
@@ -78,7 +84,7 @@ based_on:
     script_inline: |
       fill.header.set({org: source.org, customer: source.customer, warehouse: source.warehouse, sale: source.id})
       for r in rows {
-          line := {item: r.item, quantity: r.quantity, pack: r.pack, price: r.price}
+          line := {item: r.item, variant: r.variant, quantity: r.quantity, pack: r.pack, price: r.price}
           if !is_undefined(r.vat_amount) && r.vat_amount != "" { line.vat_rate = r.vat_rate; line.vat_amount = r.vat_amount }
           fill.rows.add(line)
       }
@@ -110,14 +116,23 @@ script_inline: |
   used_q := {}
   used_c := {}
   base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
+  lines := import("variants").lines(query, constants, reject, rows, undefined)
   for i, row in rows {
       qty := base[i]
       // Qaytarish mumkin bo'lgan qoldiq (S2): qulf + Smart Retry bilan o'qiladi; bir tovar bir necha
       // qatorda bo'lsa, oldingi qatorlar olgani ayriladi.
-      left := balances.Returnable.get({sale: header.sale, item: row.item})
-      if is_undefined(used_q[row.item]) { used_q[row.item] = zero; used_c[row.item] = zero }
-      avail_q := left.quantity - used_q[row.item]
-      avail_c := left.cost - used_c[row.item]
+      variant := lines[i].variant
+      k := lines[i].key
+      left := balances.Returnable.get({sale: header.sale, item: row.item, variant: variant})
+      if left.quantity.is_zero() && !is_undefined(variant) {
+          // Tovarga xarakteristika sotuvdan KEYIN qöşilgan: sotuv xarakteristikasiz, omborga esa tanlangani kiradi.
+          variant = undefined
+          k = row.item
+          left = balances.Returnable.get({sale: header.sale, item: row.item, variant: variant})
+      }
+      if is_undefined(used_q[k]) { used_q[k] = zero; used_c[k] = zero }
+      avail_q := left.quantity - used_q[k]
+      avail_c := left.cost - used_c[k]
       if avail_q.is_zero() {
           reject("Bu tovar ko'rsatilgan sotuvda yo'q yoki to'liq qaytarilgan")
       }
@@ -127,23 +142,23 @@ script_inline: |
       // Tannarx qolgan qism bo'yicha mutanosib; oxirgi qaytarish qolgan tannarxni to'liq oladi (yaxlitlash qoldig'i qolmasin).
       cost := avail_c
       if qty < avail_q { cost = (avail_c * qty / avail_q).round(2) }
-      used_q[row.item] = used_q[row.item] + qty
-      used_c[row.item] = used_c[row.item] + cost
+      used_q[k] = used_q[k] + qty
+      used_c[k] = used_c[k] + cost
       revenue := (decimal(row.quantity) * decimal(row.price)).round(2)
       // QQS (B42): qaytarishda hisoblangan QQS kamayadi (VatTurnover output - chiqim), tushum QQSsiz.
       vat := zero
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
       if vat < zero || vat > revenue { reject("QQS summasi noto'g'ri: " + string(vat)) }
       net := revenue - vat
-      movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse,
+      movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, variant: lines[i].variant, warehouse: header.warehouse,
           batch_date: period, quantity: qty, amount: cost})
-      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse, quantity: qty})
-      movements.GrossProfit.add({movement_kind: "expense", org: org, item: row.item, customer: header.customer,
+      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, variant: lines[i].variant, warehouse: header.warehouse, quantity: qty})
+      movements.GrossProfit.add({movement_kind: "expense", org: org, item: row.item, variant: variant, customer: header.customer,
           quantity: qty, revenue: net, cost: cost})
       if vat > zero {
           movements.VatTurnover.add({movement_kind: "expense", org: org, vat_kind: "output", counterparty: header.customer, base: net, vat: vat})
       }
-      movements.Returnable.add({movement_kind: "expense", sale: header.sale, item: row.item, quantity: qty, cost: cost})
+      movements.Returnable.add({movement_kind: "expense", sale: header.sale, item: row.item, variant: variant, quantity: qty, cost: cost})
       total = total + revenue
   }
   movements.Settlements.add({movement_kind: "expense", org: org, counterparty: header.customer, amount: total})

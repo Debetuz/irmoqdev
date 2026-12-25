@@ -55,9 +55,17 @@ func upsertTotalsBatches(ctx context.Context, conn execQuerier, table string, co
 		}
 
 		var dargs []any
-		var dvals []string
+		var dvals, conds []string
 		for i := start; i < end; i++ {
 			if !neg[i] {
+				continue
+			}
+			if hasNil(rows[i][:pkLen]) { // böş ixtiyoriy ölçov: IN NULL'ni topmaydi
+				eq := make([]string, pkLen)
+				for j := range eq {
+					eq[j] = dimEq(cols[j], rows[i][j], &dargs)
+				}
+				conds = append(conds, "("+strings.Join(eq, " AND ")+")")
 				continue
 			}
 			ph := make([]string, pkLen)
@@ -68,14 +76,25 @@ func upsertTotalsBatches(ctx context.Context, conn execQuerier, table string, co
 			dvals = append(dvals, "("+strings.Join(ph, ", ")+")")
 		}
 		if len(dvals) > 0 {
-			dq := fmt.Sprintf("DELETE FROM %s WHERE %s = 0 AND (%s) IN (%s)",
-				table, storage.TotalsCountCol, strings.Join(pk, ", "), strings.Join(dvals, ", "))
+			conds = append(conds, fmt.Sprintf("(%s) IN (%s)", strings.Join(pk, ", "), strings.Join(dvals, ", ")))
+		}
+		if len(conds) > 0 {
+			dq := fmt.Sprintf("DELETE FROM %s WHERE %s = 0 AND (%s)", table, storage.TotalsCountCol, strings.Join(conds, " OR "))
 			if _, err := conn.ExecContext(ctx, dq, dargs...); err != nil {
 				return translateError(err)
 			}
 		}
 	}
 	return nil
+}
+
+func hasNil(vs []any) bool {
+	for _, v := range vs {
+		if v == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // apply — registr deltalarini jamlanmaga qo'shadi (aniq NUMERIC arifmetikasi, parallel

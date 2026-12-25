@@ -5475,3 +5475,17 @@ uçun. Unda 12 donalik 10 000 sömlik qutining dona narxi 833.33 bölib, summa 9
 
 **Buyurtma asosidagi hujjat qatorma-qator töladi** (`units.rest_lines`), avval registr qoldiğidan örtaça narx bilan
 tölardi. Endi bitta tovarning ikki xil narxli qatorlari ham saqlanadi.
+
+## Savdo 2.0: tovar xarakteristikalari (2026-12-25)
+
+**Tovarda bayroq yöq, xarakteristika borligining özi yetarli.** Rejadagi `Items.use_variants` olib taşlandi: tovarda kamida
+bitta belgilanmagan `ItemVariants` bölsa, hujjatda tanlaniş şart. Bayroq bilan röyxat bir-biriga zid bölib qolişi mumkin edi.
+
+**Böş xarakteristika registrda NULL.** Rad etilgan variant: har tovarga "asosiy" xarakteristika yaratiş - xarakteristika
+işlatmaydigan dökonda minglab ortiqça yozuv bölardi. Buning uçun platformada jamlanma ixtiyoriy ölçovni qabul qiladigan
+bölindi (`totals_<Nom>` kaliti NULL bilan ham noyob).
+
+**Eski qoldiq bloklanmaydi, bölib beriladi.** Qoldiği bor tovarga xarakteristika qöşişni taqiqlaş mumkin edi, lekin unda
+işlab turgan dökon bu imkoniyatni yoqa olmasdi. Inventarizatsiya xarakteristikasiz qatorni faqat 0 miqdor bilan qabul qiladi.
+
+**Kassa rad etadi.** Çek qatorida xarakteristika yöq, noaniq qoldiqdan yeçişdan köra fiskal çekdan oldin aniq xabar beriladi.

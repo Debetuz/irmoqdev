@@ -29,18 +29,18 @@ script_inline: |
   ord := query.run("SELECT o.warehouse AS wh, o.posted AS posted FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
   if len(ord) == 0 || !ord[0].posted { reject("Buyurtma o'tkazilmagan") }
   wh := ord[0].wh
-  items := query.run("SELECT DISTINCT r.item AS item FROM Document.CustomerOrder.rows AS r WHERE r.doc_id = &Id", {Id: header.customer_order})
+  items := query.run("SELECT DISTINCT r.item AS item, r.variant AS variant FROM Document.CustomerOrder.rows AS r WHERE r.doc_id = &Id", {Id: header.customer_order})
   closed := 0
   for it in items {
-      left := balances.OrdersToShip.get({customer_order: header.customer_order, item: it.item})
+      left := balances.OrdersToShip.get({customer_order: header.customer_order, item: it.item, variant: it.variant})
       if left.quantity > zero || left.amount > zero {
-          movements.OrdersToShip.add({movement_kind: "expense", customer_order: header.customer_order, item: it.item, quantity: left.quantity, amount: left.amount})
+          movements.OrdersToShip.add({movement_kind: "expense", customer_order: header.customer_order, item: it.item, variant: it.variant, quantity: left.quantity, amount: left.amount})
           closed = closed + 1
       }
       // Rezerv taşkiloti - buyurtma ötkazilgandagi (qoldiqning özidan olinadi).
       for r in balances.Reserves.list({item: it.item, warehouse: wh}) {
-          if r.customer_order != header.customer_order || r.quantity <= zero { continue }
-          movements.Reserves.add({movement_kind: "expense", org: r.org, item: it.item, warehouse: wh, customer_order: header.customer_order, quantity: r.quantity})
+          if r.customer_order != header.customer_order || r.variant != it.variant || r.quantity <= zero { continue }
+          movements.Reserves.add({movement_kind: "expense", org: r.org, item: it.item, variant: it.variant, warehouse: wh, customer_order: header.customer_order, quantity: r.quantity})
           closed = closed + 1
       }
   }

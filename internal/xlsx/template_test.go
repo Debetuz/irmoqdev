@@ -120,3 +120,16 @@ func TestTemplateFill(t *testing.T) {
 		t.Errorf("bo'sh bo'lim: %v", grid)
 	}
 }
+
+// Bir katakda bir neçta örinbosar: böş qiymat ortiqça probel qoldirmaydi, qiymat içidagi probel saqlanadi.
+func TestCellOut_EmptyPlaceholders(t *testing.T) {
+	vals := map[string]string{"a": "Çoy", "b": "", "c": "Quti  12"}
+	lookup := func(k string) (Value, bool) { v, ok := vals[k]; return Value{Text: v}, ok }
+	for in, want := range map[string]string{
+		"{a} {b} {c}": "Çoy Quti  12", "{a} {b} {b}": "Çoy", "{b} {a}": "Çoy", "Izoh: {b}": "Izoh:", "{a}{b}, {c}": "Çoy, Quti  12",
+	} {
+		if got := cellOut(tplCell{col: "A", text: in}, 1, lookup); !strings.Contains(got, ">"+want+"</t>") {
+			t.Errorf("%q: %s, kutilgan %q", in, got, want)
+		}
+	}
+}

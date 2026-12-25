@@ -44,29 +44,34 @@ base := func(query, decimal, reject, rows) {
 	return out
 }
 
-// rest_lines - buyurtma qatorlarining bajarilmagan qismi: left - {tovar: asosiy birlikdagi qoldiq}. Bajarilgani avvalgi
+// rest_lines - buyurtma qatorlarining bajarilmagan qismi: left - {tovar + xarakteristika (variants.key): asosiy birlikdagi qoldiq}. Bajarilgani avvalgi
 // qatorlardan ayriladi. Qoldiq öramga butun sonda sig'masa (quti oçilgan) - qator asosiy birlikda.
 rest_lines := func(query, decimal, rows, left) {
 	zero := decimal("0")
 	ratios := []
 	done := {}
+	keys := []
 	for r in rows {
+		vk := import("variants").key(r.item, r.variant)
+		keys = append(keys, vk)
 		k := ratio(query, decimal, r.pack)
 		ratios = append(ratios, k)
-		if is_undefined(done[r.item]) {
-			done[r.item] = zero
-			if !is_undefined(left[r.item]) { done[r.item] = zero - left[r.item] }
+		if is_undefined(done[vk]) {
+			done[vk] = zero
+			if !is_undefined(left[vk]) { done[vk] = zero - left[vk] }
 		}
-		done[r.item] = done[r.item] + decimal(r.quantity) * k
+		done[vk] = done[vk] + decimal(r.quantity) * k
 	}
 	out := []
 	for i, r in rows {
-		if is_undefined(left[r.item]) { continue }
+		vk := keys[i]
+		if is_undefined(left[vk]) { continue }
 		b := decimal(r.quantity) * ratios[i]
-		if done[r.item] >= b { done[r.item] = done[r.item] - b; continue }
-		rest := b - done[r.item]
-		done[r.item] = zero
+		if done[vk] >= b { done[vk] = done[vk] - b; continue }
+		rest := b - done[vk]
+		done[vk] = zero
 		line := {item: r.item, quantity: rest, price: decimal(r.price)}
+		if !blank(r.variant) { line.variant = r.variant }
 		if !blank(r.pack) {
 			n := rest / ratios[i]
 			if n.round(0) * ratios[i] == rest || rest == b {

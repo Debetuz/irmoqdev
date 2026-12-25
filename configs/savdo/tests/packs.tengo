@@ -110,3 +110,16 @@ assert.fails(catalogs.ItemUnits.update(box, {ratio: "10"}), "işlatilgan", "işl
 assert.ok(catalogs.ItemUnits.update(box, {title: "Quti 12 dona"}), "nomini tahrirlaş mumkin")
 free := catalogs.ItemUnits.create({owner: tea, title: "Yangi", ratio: "5"})
 assert.ok(catalogs.ItemUnits.update(free, {ratio: "6"}), "işlatilmagan öram özgaradi")
+
+// Bitta tovar bir neçta qatorda va buyurtmadagidan köp: buyurtma qoldiği nolga tuşadi, manfiy bölmaydi.
+two := func() { return [{item: cup, quantity: "5", price: "3", amount: "15"}, {item: cup, quantity: "5", price: "3", amount: "15"}] }
+so2 := documents.SupplierOrder.create({supplier: cp, warehouse: wh}, {rows: [{item: cup, quantity: "7", price: "3", amount: "21"}]})
+assert.ok(documents.SupplierOrder.post(so2, "2026-03-10T09:00:00Z"), "7 dona buyurtma")
+p3 := documents.Purchase.create({supplier: cp, warehouse: wh, supplier_order: so2}, {rows: two()})
+assert.ok(documents.Purchase.post(p3, "2026-03-10T10:00:00Z"), "10 dona keldi")
+o3 := documents.CustomerOrder.create({customer: cp, warehouse: wh}, {rows: [{item: cup, quantity: "7", price: "3", amount: "21", reserve: "0"}]})
+assert.ok(documents.CustomerOrder.post(o3, "2026-03-11T09:00:00Z"), "xaridor buyurtmasi 7 dona")
+s4 := documents.Sale.create({customer: cp, warehouse: wh, customer_order: o3}, {rows: two()})
+assert.ok(documents.Sale.post(s4, "2026-03-11T10:00:00Z"), "10 dona sotildi")
+assert.equal(len(query("SELECT b.item AS i FROM Register.OrdersToReceive.Balance(NULL, item = &I) AS b WHERE b.quantity_balance <> 0 OR b.amount_balance <> 0", {I: cup})), 0, "kelişi kerak bölgani yopildi")
+assert.equal(len(query("SELECT b.item AS i FROM Register.OrdersToShip.Balance(NULL, item = &I) AS b WHERE b.quantity_balance <> 0 OR b.amount_balance <> 0", {I: cup})), 0, "jönatilişi kerak bölgani yopildi")

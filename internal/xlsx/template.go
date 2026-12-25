@@ -195,6 +195,9 @@ func blockSection(r tplRow, sections map[string][]map[string]Value) string {
 	return ""
 }
 
+// emptyMark - böş örinbosar belgisi (XML matnida uçramaydigan belgi).
+const emptyMark = "\x00"
+
 func cellOut(c tplCell, rowNum int, lookup func(string) (Value, bool)) string {
 	ref := fmt.Sprintf("%s%d", c.col, rowNum)
 	if !placeholderRe.MatchString(c.text) {
@@ -208,14 +211,15 @@ func cellOut(c tplCell, rowNum int, lookup func(string) (Value, bool)) string {
 		}
 	}
 	text := placeholderRe.ReplaceAllStringFunc(c.text, func(p string) string {
-		if v, ok := lookup(p[1 : len(p)-1]); ok {
+		if v, ok := lookup(p[1 : len(p)-1]); ok && v.Text != "" {
 			return v.Text
 		}
-		return ""
+		return emptyMark
 	})
-	if !strings.HasSuffix(c.text, " ") { // "{rows.item} {rows.pack}": oxirgi qiymat böş - ortiqça probel qolmasin
-		text = strings.TrimRight(text, " ")
-	}
+	// "{rows.item} {rows.variant} {rows.pack}": böş qiymat yonidagi bitta probel bilan birga tuşib qoladi.
+	text = strings.ReplaceAll(text, " "+emptyMark, "")
+	text = strings.ReplaceAll(text, emptyMark+" ", "")
+	text = strings.ReplaceAll(text, emptyMark, "")
 	if text == "" {
 		return fmt.Sprintf(`<c r="%s"%s/>`, ref, attrs)
 	}

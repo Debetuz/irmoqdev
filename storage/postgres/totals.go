@@ -27,12 +27,19 @@ func RegisterTotalsTable(name string) string { return safeIdent("totals", name) 
 func registerTotalsDDL(r *metadata.RegisterDef) (string, error) {
 	table := RegisterTotalsTable(r.Name)
 	var cols, pk []string
+	key := "PRIMARY KEY"
 	for _, f := range r.Dimensions {
 		typ, err := pgColumnType(f)
 		if err != nil {
 			return "", fmt.Errorf("Register.%s totals: %w", r.Name, err)
 		}
-		cols = append(cols, pgColumnName(f.Name)+" "+typ+" NOT NULL")
+		col := pgColumnName(f.Name) + " " + typ
+		if storage.TotalsNullableDim(f) {
+			key = "UNIQUE NULLS NOT DISTINCT" // PRIMARY KEY NULL qabul qilmaydi (PostgreSQL 15+)
+		} else {
+			col += " NOT NULL"
+		}
+		cols = append(cols, col)
 		pk = append(pk, pgColumnName(f.Name))
 	}
 	cols = append(cols, totalsMonthCol+" VARCHAR(7) NOT NULL")
@@ -41,7 +48,7 @@ func registerTotalsDDL(r *metadata.RegisterDef) (string, error) {
 		cols = append(cols, pgColumnName(f.Name)+" NUMERIC NOT NULL DEFAULT 0")
 	}
 	cols = append(cols, storage.TotalsCountCol+" BIGINT NOT NULL DEFAULT 0")
-	cols = append(cols, "PRIMARY KEY ("+strings.Join(pk, ", ")+")")
+	cols = append(cols, key+" ("+strings.Join(pk, ", ")+")")
 	return createTable(table, cols), nil
 }
 

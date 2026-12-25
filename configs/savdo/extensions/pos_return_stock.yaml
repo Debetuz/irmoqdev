@@ -25,9 +25,9 @@ script_inline: |
       rate := pricing.vat_rate_for(query, constants, decimal, row.item, false, org)
       if !is_undefined(rate) { vat = (revenue * rate / (decimal("100") + rate)).round(2) }
       net := revenue - vat
-      movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, warehouse: wh, batch_date: period, quantity: qty, amount: cost})
-      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, warehouse: wh, quantity: qty})
-      movements.GrossProfit.add({movement_kind: "expense", org: org, item: row.item, customer: customer, quantity: qty, revenue: net, cost: cost})
+      movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, variant: undefined, warehouse: wh, batch_date: period, quantity: qty, amount: cost})
+      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, variant: undefined, warehouse: wh, quantity: qty})
+      movements.GrossProfit.add({movement_kind: "expense", org: org, item: row.item, variant: undefined, customer: customer, quantity: qty, revenue: net, cost: cost})
       if vat > zero {
           movements.VatTurnover.add({movement_kind: "expense", org: org, vat_kind: "output", counterparty: customer, base: net, vat: vat})
       }

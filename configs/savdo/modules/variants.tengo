@@ -1,0 +1,106 @@
+// Tovar xarakteristikalari (Savdo 2.0): rang, ölçam kabi variantlar. Registrlarda alohida `variant` ölçovi; tovarda
+// xarakteristika yöq bölsa u böş. Modul global'larni körmaydi - query, constants, reject argument.
+
+blank := func(v) { return is_undefined(v) || v == "" }
+
+// key - tovar + xarakteristika kaliti (map uçun).
+key := func(item, variant) {
+	if blank(variant) { return item }
+	return item + "|" + variant
+}
+
+// name - xabarlar uçun: "Köylak (Qizil, L)".
+name := func(query, item, variant) {
+	title := item
+	i := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
+	if len(i) > 0 { title = i[0].t }
+	if blank(variant) { return title }
+	v := query.run("SELECT v.title AS t FROM Catalog.ItemVariants AS v WHERE v.id = &Id", {Id: variant})
+	if len(v) == 0 { return title }
+	return title + " (" + v[0].t + ")"
+}
+
+// params - ids böyiça "&P0, &P1" matni va parametrlar.
+params := func(ids) {
+	list := ""
+	args := {}
+	for i, id in ids {
+		if i > 0 { list += ", " }
+		list += "&P" + string(i)
+		args["P" + string(i)] = id
+	}
+	return {list: list, args: args}
+}
+
+// with_variants - ids orasidan xarakteristikasi bor tovarlar: {tovar: true}. Opsiya öçiq bölsa bös.
+with_variants := func(query, constants, ids) {
+	out := {}
+	if constants.use_variants != true || len(ids) == 0 { return out }
+	p := params(ids)
+	for r in query.run("SELECT DISTINCT v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.deleted = FALSE AND v.owner IN (" + p.list + ")", p.args) { out[r.item] = true }
+	return out
+}
+
+// lines - ötkazişda har qator uçun {key, item, variant} (böş xarakteristika - undefined). Xarakteristika şu tovarniki;
+// tovarda xarakteristika bor bölsa qatorda tanlaniş şart (blank_ok(row) - istisno, masalan inventarizatsiyada 0).
+lines := func(query, constants, reject, rows, blank_ok) {
+	need := []
+	vars := []
+	seen := {}
+	for row in rows {
+		if blank(row.variant) {
+			if !is_undefined(blank_ok) && blank_ok(row) { continue }
+			if is_undefined(seen[row.item]) { seen[row.item] = true; need = append(need, row.item) }
+		} else if is_undefined(seen[row.variant]) {
+			seen[row.variant] = true
+			vars = append(vars, row.variant)
+		}
+	}
+	for item, _ in with_variants(query, constants, need) { reject("Xarakteristika tanlanmagan: " + name(query, item, "")) }
+	owner := {}
+	if len(vars) > 0 {
+		p := params(vars)
+		for r in query.run("SELECT v.id AS id, v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.id IN (" + p.list + ")", p.args) { owner[r.id] = r.item }
+	}
+	out := []
+	for row in rows {
+		if blank(row.variant) { out = append(out, {key: row.item, item: row.item, variant: undefined}); continue }
+		if owner[row.variant] != row.item { reject("Xarakteristika boşqa tovarga tegişli: " + name(query, row.item, row.variant)) }
+		out = append(out, {key: key(row.item, row.variant), item: row.item, variant: row.variant})
+	}
+	return out
+}
+
+// total - lines va miqdorlardan tovar + xarakteristika böyiça jami: [{key, item, variant, quantity}].
+total := func(ls, quantities) {
+	index := {}
+	out := []
+	for i, l in ls {
+		if is_undefined(index[l.key]) {
+			index[l.key] = len(out)
+			out = append(out, {key: l.key, item: l.item, variant: l.variant, quantity: quantities[i]})
+		} else {
+			t := out[index[l.key]]
+			t.quantity = t.quantity + quantities[i]
+		}
+	}
+	return out
+}
+
+// own - xarakteristika şu tovarniki bölsa özi, aks holda "" (qatorda tovar almaşganda).
+own := func(query, variant, item) {
+	if blank(variant) || blank(item) { return "" }
+	v := query.run("SELECT v.owner AS item FROM Catalog.ItemVariants AS v WHERE v.id = &Id", {Id: variant})
+	if len(v) == 0 || v[0].item != item { return "" }
+	return variant
+}
+
+// used - xarakteristika biror hujjat qatorida bormi (qoralama ham).
+used := func(query, variant) {
+	for d in ["Purchase", "Sale", "CustomerReturn", "CustomerOrder", "SupplierOrder", "Transfer", "WriteOff", "Inventory"] {
+		if len(query.run("SELECT r.item AS item FROM Document." + d + ".rows AS r WHERE r.variant = &Id LIMIT 1", {Id: variant})) > 0 { return true }
+	}
+	return false
+}
+
+export {key: key, name: name, with_variants: with_variants, lines: lines, total: total, own: own, used: used}

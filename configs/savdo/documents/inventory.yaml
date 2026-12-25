@@ -23,6 +23,12 @@ tabular_sections:
       synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
       type: ref
       ref: Catalog.Items
+    # Xarakteristika (Savdo 2.0): tovarda bor bölsa tanlaniş şart. Opsiya öçiq bölsa ustun yaşirin.
+    - name: variant
+      synonyms: {ru: "Характеристика", uz-Cyrl: "Характеристика", uz-Latn: "Xarakteristika", en: "Variant"}
+      type: ref
+      ref: Catalog.ItemVariants
+      optional: true
     - name: quantity
       synonyms: {ru: "Количество (факт)", uz-Cyrl: "Миқдор (ҳақиқий)", uz-Latn: "Miqdor (haqiqiy)", en: "Counted quantity"}
       type: decimal
@@ -47,28 +53,31 @@ script_inline: |
   fifo := import("fifo")
   zero := decimal("0")
   seen := {}
-  for row in rows {
-      if !is_undefined(seen[row.item]) { reject("Bitta tovar ikki marta kiritilgan — bitta qatorga jamlang") }
-      seen[row.item] = true
+  // Xarakteristikasiz qator faqat 0 miqdor bilan: tovarga xarakteristika keyin qöşilganda eski qoldiqni çiqariş uçun.
+  lines := import("variants").lines(query, constants, reject, rows, func(r) { return decimal(r.quantity).is_zero() })
+  for i, row in rows {
+      variant := lines[i].variant
+      if !is_undefined(seen[lines[i].key]) { reject("Bitta tovar (xarakteristika) ikki marta kiritilgan — bitta qatorga jamlang") }
+      seen[lines[i].key] = true
       fact := decimal(row.quantity)
       if fact < zero { reject("Miqdor manfiy bo'lishi mumkin emas") }
-      list := fifo.lots(balances.Batches.list({item: row.item, warehouse: header.warehouse}), org)
-      book := balances.Stock.get({org: org, item: row.item, warehouse: header.warehouse}, period).quantity
+      list := fifo.lots(balances.Batches.list({item: row.item, warehouse: header.warehouse}), org, variant)
+      book := balances.Stock.get({org: org, item: row.item, variant: variant, warehouse: header.warehouse}, period).quantity
       diff := fact - book
       if diff < zero {
           short := diff.neg()
           got := fifo.take(list, short, zero)
           for part in got.parts {
-              movements.Batches.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.warehouse,
+              movements.Batches.add({movement_kind: "expense", org: org, item: row.item, variant: variant, warehouse: header.warehouse,
                   batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
           }
-          movements.Stock.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.warehouse, quantity: short})
-          movements.Losses.add({movement_kind: "receipt", org: org, item: row.item, reason: "shortage", quantity: short, amount: got.cost})
+          movements.Stock.add({movement_kind: "expense", org: org, item: row.item, variant: variant, warehouse: header.warehouse, quantity: short})
+          movements.Losses.add({movement_kind: "receipt", org: org, item: row.item, variant: variant, reason: "shortage", quantity: short, amount: got.cost})
       } else if diff > zero {
           amount := (diff * decimal(row.price)).round(2)
-          movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse,
+          movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, variant: variant, warehouse: header.warehouse,
               batch_date: period, quantity: diff, amount: amount})
-          movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse, quantity: diff})
-          movements.Losses.add({movement_kind: "expense", org: org, item: row.item, reason: "surplus", quantity: diff, amount: amount})
+          movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, variant: variant, warehouse: header.warehouse, quantity: diff})
+          movements.Losses.add({movement_kind: "expense", org: org, item: row.item, variant: variant, reason: "surplus", quantity: diff, amount: amount})
       }
   }

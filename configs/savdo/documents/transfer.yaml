@@ -27,6 +27,12 @@ tabular_sections:
       synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
       type: ref
       ref: Catalog.Items
+    # Xarakteristika (Savdo 2.0): tovarda bor bölsa tanlaniş şart. Opsiya öçiq bölsa ustun yaşirin.
+    - name: variant
+      synonyms: {ru: "Характеристика", uz-Cyrl: "Характеристика", uz-Latn: "Xarakteristika", en: "Variant"}
+      type: ref
+      ref: Catalog.ItemVariants
+      optional: true
     - name: quantity
       synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}
       type: decimal
@@ -49,31 +55,25 @@ script_inline: |
   fifo := import("fifo")
   zero := decimal("0")
   if header.from_warehouse == header.to_warehouse { reject("Bir omborning o'ziga ko'chirib bo'lmaydi") }
-  need := {}
-  order := []
   base := import("units").base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda
-  for i, row in rows {
-      q := base[i]
-      if is_undefined(need[row.item]) { need[row.item] = q; order = append(order, row.item) } else { need[row.item] = need[row.item] + q }
-  }
+  lines := import("variants").lines(query, constants, reject, rows, undefined)
   lots := {}
-  for item in order {
-      list := fifo.lots(balances.Batches.list({item: item, warehouse: header.from_warehouse}), org)
-      if fifo.available(list, zero) < need[item] {
-          found := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
-          reject("Omborda yetarli emas: " + found[0].t + " — kerak " + string(need[item]) + ", bor " + string(fifo.available(list, zero)))
+  for g in import("variants").total(lines, base) {
+      list := fifo.lots(balances.Batches.list({item: g.item, warehouse: header.from_warehouse}), org, g.variant)
+      if fifo.available(list, zero) < g.quantity {
+          reject("Omborda yetarli emas: " + import("variants").name(query, g.item, g.variant) + " — kerak " + string(g.quantity) + ", bor " + string(fifo.available(list, zero)))
       }
-      lots[item] = list
+      lots[g.key] = list
   }
   for i, row in rows {
       qty := base[i]
-      got := fifo.take(lots[row.item], qty, zero)
+      got := fifo.take(lots[lines[i].key], qty, zero)
       for part in got.parts {
-          movements.Batches.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.from_warehouse,
+          movements.Batches.add({movement_kind: "expense", org: org, item: row.item, variant: lines[i].variant, warehouse: header.from_warehouse,
               batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
-          movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.to_warehouse,
+          movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, variant: lines[i].variant, warehouse: header.to_warehouse,
               batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
       }
-      movements.Stock.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.from_warehouse, quantity: qty})
-      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.to_warehouse, quantity: qty})
+      movements.Stock.add({movement_kind: "expense", org: org, item: row.item, variant: lines[i].variant, warehouse: header.from_warehouse, quantity: qty})
+      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, variant: lines[i].variant, warehouse: header.to_warehouse, quantity: qty})
   }
