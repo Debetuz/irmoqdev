@@ -8,5 +8,8 @@ script_inline: |
   if amount > decimal("0") {
       acc := constants.main_cash_account
       if is_undefined(acc) || acc == "" { reject("Konstanta \"Asosiy kassa\" to'ldirilmagan") }
-      movements.Cash.add({movement_kind: "receipt", cash_account: acc, amount: amount})
+      t := query.run("SELECT t.warehouse.org AS org FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: header.terminal})
+      if len(t) == 0 { reject("Kassa topilmadi") }
+      org := import("org").of(t[0].org, constants, reject)
+      movements.Cash.add({movement_kind: "receipt", org: org, cash_account: acc, amount: amount})
   }

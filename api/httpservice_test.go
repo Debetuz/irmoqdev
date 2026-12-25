@@ -53,7 +53,7 @@ func runHTTPServiceShop(t *testing.T, ts *httptest.Server) {
 	wh := mk("Warehouses", map[string]any{"title": "Ombor"})
 	sup := mk("Counterparties", map[string]any{"title": "Ta'minotchi", "tin": "100000100"})
 	mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "100000200"})
-	if resp, c := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"main_warehouse": wh}, "version": 0}); resp.StatusCode != http.StatusOK {
+	if resp, c := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"main_warehouse": wh}, "version": 1}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("constants: %d %v", resp.StatusCode, c)
 	}
 	resp, got := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Purchase", map[string]any{

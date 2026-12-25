@@ -24,6 +24,14 @@ header:
     length: 500
     optional: true
     multiline: true
+  # Taşkilot (Savdo 2.0): böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
+  - name: org
+    id: customer-order-org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_organization
+    optional: true
 # Ro'yxatda hujjat summasi (B23).
 list_totals: [rows.amount]
 tabular_sections:
@@ -87,6 +95,7 @@ on_change:
     a := import("pricing").amount(decimal, row.quantity, row.price)
     if !is_undefined(a) { set_row({amount: a}) }
 script_inline: |
+  org := import("org").of(header.org, constants, reject)
   // Xaridor buyurtmasi: jo'natilishi kerak bo'lgan miqdor (OrdersToShip) va rezerv (Reserves).
   // Rezerv bo'sh qoldiqdan (ombor qoldig'i - boshqa buyurtmalar rezervi) oshmasligi shart.
   zero := decimal("0")
@@ -105,13 +114,13 @@ script_inline: |
       }
   }
   for item in order {
-      stock := balances.Stock.get({item: item, warehouse: header.warehouse}).quantity
+      stock := balances.Stock.get({org: org, item: item, warehouse: header.warehouse}).quantity
       reserved := zero
-      for r in balances.Reserves.list({item: item, warehouse: header.warehouse}) { reserved = reserved + r.quantity }
+      for r in balances.Reserves.list({item: item, warehouse: header.warehouse}) { if r.org == org { reserved = reserved + r.quantity } }
       free := stock - reserved
       if need[item] > free {
           found := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: item})
           reject("Rezerv uchun bo'sh qoldiq yetarli emas: " + found[0].t + " — kerak " + string(need[item]) + ", bo'sh " + string(free))
       }
-      movements.Reserves.add({movement_kind: "receipt", item: item, warehouse: header.warehouse, customer_order: document_id, quantity: need[item]})
+      movements.Reserves.add({movement_kind: "receipt", org: org, item: item, warehouse: header.warehouse, customer_order: document_id, quantity: need[item]})
   }

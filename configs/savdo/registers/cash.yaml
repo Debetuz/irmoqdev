@@ -7,7 +7,11 @@ dimensions:
     synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
     type: ref
     ref: Catalog.CashAccounts
-lock_order: [cash_account]
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+lock_order: [cash_account, org]
 totals:
   enabled: true
 resources:

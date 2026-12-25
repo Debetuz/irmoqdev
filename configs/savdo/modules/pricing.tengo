@@ -27,12 +27,12 @@ amount := func(decimal, qty, price) {
 }
 
 // QQS (B42). Summa QQS bilan (narx QQSni o'z ichiga oladi): QQS = summa x stavka / (100 + stavka).
-// vat_rate_for — korxona soliq rejimi bo'yicha stavka: aylanmadan soliq - undefined (QQS yo'q);
+// vat_rate_for — taşkilot (org; böş - asosiy) soliq rejimi bo'yicha stavka: aylanmadan soliq - undefined (QQS yo'q);
 // soddalashtirilgan - "Soddalashtirilgan QQS stavkasi" konstantasi; umumiy - tovar stavkasi, bo'lmasa
 // "QQS stavkasi" konstantasi. purchase=true: kirimda (soddalashtirilgan va aylanma rejimida - undefined,
 // ta'minotchi stavkasini foydalanuvchi o'zi kiritadi).
-vat_rate_for := func(query, constants, decimal, item, purchase) {
-	regime := constants.tax_regime
+vat_rate_for := func(query, constants, decimal, item, purchase, org) {
+	regime := import("org").regime(query, constants, org)
 	if is_undefined(regime) || regime == "turnover" { return undefined }
 	if regime == "simplified_vat" {
 		if purchase { return undefined }
@@ -53,8 +53,8 @@ vat_amount := func(decimal, amount, rate) {
 }
 
 // vat_fields — qator uchun {vat_rate, vat_amount} (on_change'da set_row bilan); QQS bo'lmasa bo'sh qiymatlar.
-vat_fields := func(query, constants, decimal, item, amount, purchase) {
-	rate := vat_rate_for(query, constants, decimal, item, purchase)
+vat_fields := func(query, constants, decimal, item, amount, purchase, org) {
+	rate := vat_rate_for(query, constants, decimal, item, purchase, org)
 	if is_undefined(rate) { return {vat_rate: "", vat_amount: ""} }
 	v := vat_amount(decimal, amount, rate)
 	if is_undefined(v) { return {vat_rate: rate, vat_amount: ""} }

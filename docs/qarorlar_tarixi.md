@@ -5424,3 +5424,20 @@ kerak bölganda yaratiladi, sxema DDL'i va saqlaş formati özgarmaydi). Rad eti
 ötkaziladi (hujjat yaratiladi, iz yozilmaydi). Kod orqali yaratilgan hujjatlarda (işlov, HTTP servis, almaşuv) iz yöq -
 bog'laniş kerak bölsa `ref` maydoni qöyiladi. Eski hujjatlarga iz tiklanmaydi. Havola maydonlariga indeks qöşilmadi:
 daraja böyiça bitta `IN` sörov; katta bazada sekinlaşsa muallif `indexes:` bilan qöşadi.
+
+## Savdo 2.0: maqsad va taşkilotlar (2026-12-25)
+
+Ibrohim qarori: buxgalteriya naşri kerak emas (1C:Buxgalteriya bilan tenglaşib bölmaydi), maqsad - Özbekiston uçun
+1C UNF / «Управление компанией» ga yaqin bitta mahsulot. Pullik Savdo naşri muzlatildi. Asos - sinalgan `configs/savdo`;
+`configs/korxona` bölimlari unga testlar bilan bittadan köçiriladi: taşkilotlar -> narx turlari, qadoq, variantlar ->
+foyda va tölov taqvimi (provodkasiz) -> işlab çiqariş -> xodim va iş haqi -> CRM.
+
+**Nega taşkilot birinçi:** ölçov registr kalitiga kiradi, keyin qöşilsa har bölim skripti qayta yoziladi. Ölçov barça
+pul, tovar va natija registrlarida; "bitta firma - bitta baza" varianti rad etildi (umumiy ombor va umumiy xaridorni
+körsatmaydi). Hujjatda maydon ixtiyoriy: bitta firmali mijoz uni körmaydi, API va Excel bilan kelgan hujjat ham
+ötkaziladi - skript böş qiymat örniga `main_organization` ni oladi. Harakatda esa `org` doim töldiriladi, çunki jamlanma
+kalitida NULL bölmaydi.
+
+**Platformada nima özgardi:** `migrate.ensure_constant`; `hides:` registr ölçovi va hisobot ustunini ham yaşiradi (aks
+holda bitta firmali mijozda ortiqça ustun çiqardi); migratsiya kodi `internal/appmigrate` ga ajratildi, `irmoq test` va
+`irmoq run -apply-ddl` ham bajaradi. PostgreSQL'da maʼlumot migratsiyasi hali yöq.

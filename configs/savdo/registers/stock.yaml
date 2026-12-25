@@ -11,7 +11,11 @@ dimensions:
     synonyms: {ru: "Склад", uz-Cyrl: "Омбор", uz-Latn: "Ombor", en: "Warehouse"}
     type: ref
     ref: Catalog.Warehouses
-lock_order: [item, warehouse]
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+lock_order: [item, warehouse, org]
 totals:
   enabled: true
 resources:

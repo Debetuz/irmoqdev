@@ -17,7 +17,11 @@ dimensions:
     synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
     type: ref
     ref: Document.CustomerOrder
-lock_order: [item, warehouse, customer_order]
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+lock_order: [item, warehouse, customer_order, org]
 lock_by: [item, warehouse]
 resources:
   - name: quantity

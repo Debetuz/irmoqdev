@@ -9,7 +9,11 @@ dimensions:
     synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
     type: ref
     ref: Catalog.Counterparties
-lock_order: [counterparty]
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+lock_order: [counterparty, org]
 totals:
   enabled: true
 resources:

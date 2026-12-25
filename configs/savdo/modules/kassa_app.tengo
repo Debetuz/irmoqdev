@@ -4,13 +4,20 @@
 
 pricing := import("pricing")
 
+// Kassa taşkiloti - ombordagi "Taşkilot", böş bölsa asosiysi (undefined - hali sozlanmagan).
+pos_org := func(ctx) {
+	t := ctx.query.run("SELECT t.warehouse.org AS org FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: ctx.object.terminal})
+	if len(t) > 0 && !is_undefined(t[0].org) && t[0].org != "" { return t[0].org }
+	return ctx.constants.main_organization
+}
+
 price := func(ctx) {
 	if is_undefined(ctx.item) || ctx.item == "" { return undefined }
 	return pricing.sale_price(ctx.query, ctx.constants, ctx.decimal, ctx.item)
 }
 
 vat_percent := func(ctx) {
-	r := pricing.vat_rate_for(ctx.query, ctx.constants, ctx.decimal, ctx.item, false)
+	r := pricing.vat_rate_for(ctx.query, ctx.constants, ctx.decimal, ctx.item, false, pos_org(ctx))
 	if is_undefined(r) { return ctx.decimal("0") }
 	return r
 }
@@ -22,6 +29,8 @@ check := func(ctx) {
 	t := query.run("SELECT t.warehouse AS w FROM Catalog.PosTerminals AS t WHERE t.id = &Id", {Id: ctx.object.terminal})
 	if len(t) == 0 { return "Kassa topilmadi" }
 	wh := t[0].w
+	org := pos_org(ctx)
+	if is_undefined(org) { return "Konstanta \"Asosiy taşkilot\" töldirilmagan" }
 	need := {}
 	order := []
 	for r in ctx.rows {
@@ -30,10 +39,10 @@ check := func(ctx) {
 	}
 	for item in order {
 		have := zero
-		for b in query.run("SELECT b.quantity_balance AS q FROM Register.Batches.Balance(NULL, item = &I AND warehouse = &W) AS b", {I: item, W: wh}) {
+		for b in query.run("SELECT b.quantity_balance AS q FROM Register.Batches.Balance(NULL, org = &Org AND item = &I AND warehouse = &W) AS b", {Org: org, I: item, W: wh}) {
 			have = have + b.q
 		}
-		for b in query.run("SELECT r.quantity_balance AS q FROM Register.Reserves.Balance(NULL, item = &I AND warehouse = &W) AS r", {I: item, W: wh}) {
+		for b in query.run("SELECT r.quantity_balance AS q FROM Register.Reserves.Balance(NULL, org = &Org AND item = &I AND warehouse = &W) AS r", {Org: org, I: item, W: wh}) {
 			have = have - b.q
 		}
 		if have < need[item] {

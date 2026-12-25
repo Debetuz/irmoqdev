@@ -1,0 +1,17 @@
+// Savdo 2.0.0: "Taşkilot" ölçovi. Asosiy taşkilot yaratiladi (nomi - "Taşkilot nomi" konstantasidan) va eski
+// harakat hamda hujjatlarga yoziladi. Yangi bazada ham işlaydi: taşkilot va konstanta tayyor bölib turadi.
+title := migrate.ensure_constant("company_name")
+if is_undefined(title) || title == "" { title = "Asosiy taşkilot" }
+org := migrate.ensure_constant("main_organization")
+if is_undefined(org) {
+	org = migrate.ensure_catalog("Organizations", "title", title)
+	migrate.ensure_constant("main_organization", org)
+}
+for r in ["Stock", "Batches", "Reserves", "Cash", "CashFlow", "CurrencyCash", "Settlements", "CurrencySettlements",
+	"GrossProfit", "Losses", "VatTurnover", "FxDifferences"] {
+	migrate.fill_null("Register." + r, "org", org)
+}
+for d in ["Purchase", "Sale", "CustomerReturn", "CustomerOrder", "SupplierOrder", "Transfer", "WriteOff", "Inventory",
+	"CashIn", "CashOut", "CashTransfer", "CurrencyRevaluation"] {
+	migrate.fill_null("Document." + d, "org", org)
+}

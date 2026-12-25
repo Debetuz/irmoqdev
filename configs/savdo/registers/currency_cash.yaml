@@ -13,7 +13,11 @@ dimensions:
     synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}
     type: ref
     ref: Catalog.Currencies
-lock_order: [cash_account, currency]
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+lock_order: [cash_account, currency, org]
 resources:
   - name: amount_cur
     non_negative: true

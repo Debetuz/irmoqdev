@@ -11,6 +11,10 @@ dimensions:
     synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
     type: ref
     ref: Catalog.Counterparties
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
 resources:
   - name: quantity
     synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}

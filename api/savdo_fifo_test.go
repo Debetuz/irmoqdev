@@ -53,6 +53,7 @@ func testServerSQLiteSavdoWith(t *testing.T, mod func(*Server)) *httptest.Server
 	if err := eng.ConfigureTotals(reg); err != nil {
 		t.Fatalf("ConfigureTotals: %v", err)
 	}
+	seedMainOrg(t, NewServer(reg, eng))
 	srv := NewServer(reg, eng)
 	if mod != nil {
 		mod(srv)
@@ -60,6 +61,22 @@ func testServerSQLiteSavdoWith(t *testing.T, mod func(*Server)) *httptest.Server
 	ts := httptest.NewServer(srv.Routes())
 	t.Cleanup(ts.Close)
 	return ts
+}
+
+// seedMainOrg - dasturda migratsiya 2.0.0 yaratadigan asosiy taşkilot (Savdo 2.0); bu yerda ikkala bazada ham API bilan.
+// Şundan keyin konstantalar versiyasi 1.
+func seedMainOrg(t *testing.T, srv *Server) {
+	t.Helper()
+	ts := httptest.NewServer(srv.Routes())
+	defer ts.Close()
+	resp, org := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/Organizations", map[string]any{"title": "Asosiy taşkilot"})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("taşkilot: %d %v", resp.StatusCode, org)
+	}
+	if resp, b := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants",
+		map[string]any{"values": map[string]any{"main_organization": org["id"]}, "version": 0}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("main_organization: %d %v", resp.StatusCode, b)
+	}
 }
 
 func testServerPostgresSavdo(t *testing.T) *httptest.Server {
@@ -75,6 +92,7 @@ func testServerPostgresSavdoWith(t *testing.T, mod func(*Server)) *httptest.Serv
 	freshSchema(t, db, reg)
 	eng := postgres.NewEngine(db)
 	eng.ConfigureTotals(reg)
+	seedMainOrg(t, NewServer(reg, eng))
 	srv := NewServer(reg, eng)
 	if mod != nil {
 		mod(srv)

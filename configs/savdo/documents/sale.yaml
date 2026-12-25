@@ -44,6 +44,14 @@ header:
     type: string
     length: 36
     optional: true
+  # Taşkilot (Savdo 2.0): böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
+  - name: org
+    id: sale-org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_organization
+    optional: true
 # Ro'yxatda hujjat summasi (B23).
 list_totals: [rows.amount]
 tabular_sections:
@@ -88,6 +96,7 @@ form:
       items:
         - {field: customer}
         - {field: warehouse}
+        - {field: org}
     - pages: tabs
       items:
         - page: goods
@@ -149,7 +158,7 @@ on_change:
             a := pricing.amount(decimal, row.quantity, string(p))
             if !is_undefined(a) {
                 set_row({amount: a})
-                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false))
+                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
             }
         }
     }
@@ -158,14 +167,14 @@ on_change:
     a := pricing.amount(decimal, row.quantity, row.price)
     if !is_undefined(a) {
         set_row({amount: a})
-        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false))
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
     }
   rows.price: |
     pricing := import("pricing")
     a := pricing.amount(decimal, row.quantity, row.price)
     if !is_undefined(a) {
         set_row({amount: a})
-        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false))
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
     }
   rows.vat_rate: |
     v := import("pricing").vat_amount(decimal, row.amount, row.vat_rate)
@@ -174,19 +183,19 @@ based_on:
   - source: CustomerOrder
     script_inline: |
       // Buyurtmaning hali jo'natilmagan qismi (OrdersToShip qoldig'i).
-      fill.header.set({customer: source.customer, warehouse: source.warehouse, customer_order: source.id})
+      fill.header.set({org: source.org, customer: source.customer, warehouse: source.warehouse, customer_order: source.id})
       left := query.run("SELECT b.item AS item, b.quantity_balance AS q, b.amount_balance AS a FROM Register.OrdersToShip.Balance(NULL, customer_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id})
       for r in left {
           price := (r.a / r.q).round(2)
           amt := (r.q * price).round(2)
           line := {item: r.item, quantity: r.q, price: price, amount: amt}
-          v := import("pricing").vat_fields(query, constants, decimal, r.item, amt, false)
+          v := import("pricing").vat_fields(query, constants, decimal, r.item, amt, false, source.org)
           if v.vat_amount != "" { line.vat_rate = v.vat_rate; line.vat_amount = v.vat_amount }
           fill.rows.add(line)
       }
   - source: Purchase
     script_inline: |
-      fill.header.set({warehouse: source.warehouse})
+      fill.header.set({org: source.org, warehouse: source.warehouse})
       for r in rows { fill.rows.add({item: r.item, quantity: r.quantity, price: r.price, amount: r.amount}) }
   - onec: buh
     object: Document_РеализацияТоваровУслуг
@@ -202,6 +211,7 @@ based_on:
           fill.rows.add(b.line(decimal, onec_ref("Items", r.Номенклатура_Key), r, source.СуммаВключаетНДС))
       }
 script_inline: |
+  org := import("org").of(header.org, constants, reject)
   // Sotuv, FIFO tannarx (modules/fifo.tengo; OneBase: СписатьТоварыФИФО).
   // Buyurtma bo'yicha bo'lsa — buyurtmadan jo'natilgan qism va rezerv yechiladi.
   // Boshqa buyurtmalar rezervidagi tovarni sotib bo'lmaydi (bo'sh qoldiq = partiyalar - ularning rezervi).
@@ -215,9 +225,10 @@ script_inline: |
   if !is_undefined(ci.err) { reject(ci.err) }
   if ci.foreign && has_order { reject("Valyutadagi sotuvni buyurtmaga bog'lab bo'lmaydi: buyurtma so'mda yuritiladi") }
   if has_order {
-      o := query.run("SELECT o.customer AS c, o.posted AS p FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
+      o := query.run("SELECT o.customer AS c, o.posted AS p, o.org AS org FROM Document.CustomerOrder AS o WHERE o.id = &Id", {Id: header.customer_order})
       if len(o) == 0 || !o[0].p { reject("Buyurtma o'tkazilmagan") }
       if o[0].c != header.customer { reject("Buyurtma boshqa xaridorga tegishli") }
+      if import("org").of(o[0].org, constants, reject) != org { reject("Buyurtma boşqa taşkilotga tegişli") }
   }
   // 1) Har tovar bo'yicha jami kerakli miqdor.
   need := {}
@@ -236,10 +247,11 @@ script_inline: |
   lots := {}
   mine := {}
   for item in order {
-      list := fifo.lots(balances.Batches.list({item: item, warehouse: header.warehouse}))
+      list := fifo.lots(balances.Batches.list({item: item, warehouse: header.warehouse}), org)
       others := zero
       mine[item] = zero
       for r in balances.Reserves.list({item: item, warehouse: header.warehouse}) {
+          if r.org != org { continue }
           if has_order && r.customer_order == header.customer_order { mine[item] = mine[item] + r.quantity } else { others = others + r.quantity }
       }
       avail := fifo.available(list, zero) - others
@@ -254,7 +266,7 @@ script_inline: |
   // 3) Qatorma-qator eng eski partiyadan hisobdan chiqarish.
   // QQS (B42): summa QQS bilan; QQS to'lovchida (umumiy va soddalashtirilgan rejim) tushum QQSsiz,
   // QQS - VatTurnover output. Aylanmadan soliq rejimida QQS bo'lmaydi.
-  regime := constants.tax_regime
+  regime := import("org").regime(query, constants, org)
   vat_payer := regime == "general_vat" || regime == "simplified_vat"
   total := zero
   total_cur := zero
@@ -272,14 +284,14 @@ script_inline: |
       net := revenue - vat
       got := fifo.take(lots[row.item], qty, zero)
       for part in got.parts {
-          movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+          movements.Batches.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.warehouse,
               batch_date: part.batch_date, quantity: part.quantity, amount: part.amount})
       }
-      movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: qty})
-      movements.GrossProfit.add({movement_kind: "receipt", item: row.item, customer: header.customer,
+      movements.Stock.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.warehouse, quantity: qty})
+      movements.GrossProfit.add({movement_kind: "receipt", org: org, item: row.item, customer: header.customer,
           quantity: qty, revenue: net, cost: got.cost})
       if vat > zero {
-          movements.VatTurnover.add({movement_kind: "receipt", vat_kind: "output", counterparty: header.customer, base: net, vat: vat})
+          movements.VatTurnover.add({movement_kind: "receipt", org: org, vat_kind: "output", counterparty: header.customer, base: net, vat: vat})
       }
       movements.Returnable.add({movement_kind: "receipt", sale: document_id, item: row.item, quantity: qty, cost: got.cost})
       total = total + revenue
@@ -293,13 +305,13 @@ script_inline: |
           }
           free := min(qty, mine[row.item])
           if free > zero {
-              movements.Reserves.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, customer_order: header.customer_order, quantity: free})
+              movements.Reserves.add({movement_kind: "expense", org: org, item: row.item, warehouse: header.warehouse, customer_order: header.customer_order, quantity: free})
               mine[row.item] = mine[row.item] - free
           }
       }
   }
   // 4) Xaridor bizga qarz bo'ladi (Settlements — receipt).
-  movements.Settlements.add({movement_kind: "receipt", counterparty: header.customer, amount: total})
+  movements.Settlements.add({movement_kind: "receipt", org: org, counterparty: header.customer, amount: total})
   if ci.foreign {
-      cur.settle(movements, balances, decimal, header.customer, ci.currency, "+", "shipment", total_cur, total)
+      cur.settle(movements, balances, decimal, org, header.customer, ci.currency, "+", "shipment", total_cur, total)
   }

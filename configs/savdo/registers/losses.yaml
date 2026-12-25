@@ -19,6 +19,10 @@ dimensions:
       shortage: {ru: "Недостача", uz-Cyrl: "Камомад", uz-Latn: "Kamomad", en: "Shortage"}
       surplus: {ru: "Излишек", uz-Cyrl: "Ортиқча", uz-Latn: "Ortiqça", en: "Surplus"}
       other: {ru: "Прочее", uz-Cyrl: "Бошқа", uz-Latn: "Boşqa", en: "Other"}
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
 resources:
   - name: quantity
     synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}

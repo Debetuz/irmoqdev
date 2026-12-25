@@ -6,4 +6,4 @@ order: 90
 groups:
   - name: catalogs
     synonyms: {ru: "Справочники", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
-    items: [Catalog.Units, Catalog.Warehouses, Catalog.CashAccounts, Catalog.CashFlowItems]
+    items: [Catalog.Organizations, Catalog.Units, Catalog.Warehouses, Catalog.CashAccounts, Catalog.CashFlowItems]

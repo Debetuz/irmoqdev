@@ -4,6 +4,7 @@ description: Ombor - kirim, ko'chirish, hisobdan chiqarish, inventarizatsiya
 synonyms: {ru: "Кладовщик", uz-Cyrl: "Омборчи", uz-Latn: "Omborçi", en: "Storekeeper"}
 permissions:
   catalogs:
+    Organizations: [read]   # Savdo 2.0: hujjatdagi taşkilot
     Items: [read, write]
     Units: [read, write]
     Warehouses: [read]

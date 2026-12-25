@@ -15,6 +15,10 @@ dimensions:
     value_synonyms:
       cash: {ru: "Денежные средства", uz-Cyrl: "Пул маблағлари", uz-Latn: "Pul mablağlari", en: "Cash"}
       settlements: {ru: "Расчёты с контрагентами", uz-Cyrl: "Контрагентлар билан ҳисоб-китоб", uz-Latn: "Kontragentlar bilan hisob-kitob", en: "Settlements"}
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
 resources:
   - name: income
     synonyms: {ru: "Положительная разница (9540)", uz-Cyrl: "Ижобий фарқ (9540)", uz-Latn: "Ijobiy farq (9540)", en: "Gain (9540)"}

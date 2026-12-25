@@ -5,6 +5,11 @@ constants:
     synonyms: {ru: "Наименование организации", uz-Cyrl: "Ташкилот номи", uz-Latn: "Taşkilot nomi", en: "Company name"}
     type: string
     length: 200
+  # Taşkilot (Savdo 2.0): hujjatda taşkilot körsatilmasa şu işlatiladi; migratsiya 2.0.0 özi töldiradi.
+  - name: main_organization
+    synonyms: {ru: "Основная организация", uz-Cyrl: "Асосий ташкилот", uz-Latn: "Asosiy taşkilot", en: "Main organization"}
+    type: ref
+    ref: Catalog.Organizations
   - name: main_warehouse
     synonyms: {ru: "Основной склад", uz-Cyrl: "Асосий омбор", uz-Latn: "Asosiy ombor", en: "Main warehouse"}
     type: ref
@@ -66,3 +71,16 @@ constants:
         en: "Currency cash accounts, sales and purchases in currency, rates and monthly revaluation (9540/9620). When off, currency fields and documents are hidden; data is kept."
       hides: [Catalog.Currencies, InformationRegister.ExchangeRates, Document.CurrencyRevaluation, Register.CurrencyCash, Register.CurrencySettlements, Register.FxDifferences, Report.FxDifferences,
         Catalog.CashAccounts.currency, Document.CashIn.rate, Document.CashOut.rate, Document.Sale.currency, Document.Sale.rate, Document.Purchase.currency, Document.Purchase.rate]
+  # Bir neçta firma (Savdo 2.0): standart öçiq - bitta firmali korxonada "Taşkilot" maydonlari körinmaydi.
+  - name: use_organizations
+    synonyms: {ru: "Несколько организаций", uz-Cyrl: "Бир нечта ташкилот", uz-Latn: "Bir neçta taşkilot", en: "Multiple organizations"}
+    type: bool
+    default: false
+    feature:
+      group: {ru: "Организации", uz-Cyrl: "Ташкилотлар", uz-Latn: "Taşkilotlar", en: "Organizations"}
+      help:
+        ru: "Учёт по нескольким фирмам в одной базе: у каждой свои остатки, деньги, долги и режим налогообложения. Если выключить, поле организации скрывается, а документы проводятся по основной организации."
+        uz-Cyrl: "Бир базада бир нечта фирма ҳисоби: ҳар бирининг ўз қолдиғи, пули, қарзлари ва солиқ режими. Ўчирилса, ташкилот майдони яширилади, ҳужжатлар асосий ташкилот бўйича ўтказилади."
+        uz-Latn: "Bir bazada bir neçta firma hisobi: har birining öz qoldiği, puli, qarzlari va soliq rejimi. Öçirilsa, taşkilot maydoni yaşiriladi, hujjatlar asosiy taşkilot böyiça ötkaziladi."
+        en: "Several companies in one database, each with its own stock, cash, debts and tax regime. When off, the organization field is hidden and documents are posted for the main organization."
+      hides: [Catalog.Warehouses.org, Document.Purchase.org, Document.Sale.org, Document.CustomerReturn.org, Document.CustomerOrder.org, Document.SupplierOrder.org, Document.Transfer.org, Document.WriteOff.org, Document.Inventory.org, Document.CashIn.org, Document.CashOut.org, Document.CashTransfer.org, Document.CurrencyRevaluation.org, Register.Stock.org, Register.Batches.org, Register.Reserves.org, Register.Cash.org, Register.CashFlow.org, Register.CurrencyCash.org, Register.Settlements.org, Register.CurrencySettlements.org, Register.GrossProfit.org, Register.Losses.org, Register.VatTurnover.org, Register.FxDifferences.org, Report.Debts.org, Report.ReservesReport.org]

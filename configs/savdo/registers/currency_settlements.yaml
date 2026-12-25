@@ -22,7 +22,11 @@ dimensions:
     value_synonyms:
       debt: {ru: "Долг", uz-Cyrl: "Қарз", uz-Latn: "Qarz", en: "Debt"}
       advance: {ru: "Аванс", uz-Cyrl: "Бўнак", uz-Latn: "Bönak", en: "Advance"}
-lock_order: [counterparty, currency, kind]
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+lock_order: [counterparty, currency, kind, org]
 resources:
   - name: amount_cur
     non_negative: false

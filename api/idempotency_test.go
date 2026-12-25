@@ -134,7 +134,7 @@ func TestSQLite_IdempotencyHTTPService(t *testing.T) {
 	mk("Items", map[string]any{"title": "Daftar", "sku": "D-001", "unit": unit})
 	wh := mk("Warehouses", map[string]any{"title": "Ombor"})
 	mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "100000200"})
-	doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"main_warehouse": wh}, "version": 0})
+	doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"main_warehouse": wh}, "version": 1})
 	order := `{"customer_tin": "100000200", "rows": [{"sku": "D-001", "quantity": "2", "price": "15000.50"}]}`
 	c1, b1, _ := idemDo(t, ts.URL+"/hs/Shop/orders", "ord-77", order)
 	c2, b2, rep := idemDo(t, ts.URL+"/hs/Shop/orders", "ord-77", order)

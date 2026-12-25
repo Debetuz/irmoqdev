@@ -44,6 +44,14 @@ header:
     type: string
     length: 36
     optional: true
+  # Taşkilot (Savdo 2.0): böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
+  - name: org
+    id: purchase-org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_organization
+    optional: true
 # Ro'yxatda hujjat summasi (B23).
 list_totals: [rows.amount]
 tabular_sections:
@@ -90,7 +98,7 @@ on_change:
   rows.item: |
     pricing := import("pricing")
     if row.item != "" && row.amount != "" {
-        set_row(pricing.vat_fields(query, constants, decimal, row.item, row.amount, true))
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, row.amount, true, header.org))
     }
   rows.quantity: |
     if row.quantity != "" && row.price != "" {
@@ -99,7 +107,7 @@ on_change:
         if row.vat_rate != "" && !is_undefined(row.vat_rate) {
             set_row({vat_amount: import("pricing").vat_amount(decimal, a, row.vat_rate)})
         } else {
-            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true))
+            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true, header.org))
         }
     }
   rows.price: |
@@ -109,7 +117,7 @@ on_change:
         if row.vat_rate != "" && !is_undefined(row.vat_rate) {
             set_row({vat_amount: import("pricing").vat_amount(decimal, a, row.vat_rate)})
         } else {
-            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true))
+            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true, header.org))
         }
     }
   rows.vat_rate: |
@@ -131,7 +139,7 @@ based_on:
   - source: SupplierOrder
     script_inline: |
       // Buyurtmaning hali kelmagan qismi (OrdersToReceive qoldig'i).
-      fill.header.set({supplier: source.supplier, warehouse: source.warehouse, supplier_order: source.id})
+      fill.header.set({org: source.org, supplier: source.supplier, warehouse: source.warehouse, supplier_order: source.id})
       left := query.run("SELECT b.item AS item, b.quantity_balance AS q, b.amount_balance AS a FROM Register.OrdersToReceive.Balance(NULL, supplier_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id})
       for r in left {
           price := (r.a / r.q).round(2)
@@ -156,12 +164,13 @@ numbering:
   period: year
 post_registers: [Stock, Batches, Settlements, OrdersToReceive, VatTurnover, CurrencySettlements]
 script_inline: |
+  org := import("org").of(header.org, constants, reject)
   // Kirim: har qator omborga qo'shiladi va yangi partiya ochadi.
   // Partiya = o'tkazish sanasi (batch_date).
   // Ta'minotchiga qarzimiz hujjat summasiga oshadi (Settlements — expense).
   // QQS (B42): summa QQS bilan. Umumiy rejimda (QQS to'lovchi) kiruvchi QQS tannarxga kirmaydi va
   // hisobga olinadi (VatTurnover input); soddalashtirilgan va aylanma rejimida tannarx QQS bilan.
-  general := constants.tax_regime == "general_vat"
+  general := import("org").regime(query, constants, org) == "general_vat"
   // Valyuta (B58): narx va summalar hujjat valyutasida; tannarx, QQS va qarz so'mda - hujjat kursida.
   cur := import("currency")
   ci := cur.info(query, decimal, header.currency, header.rate, period)
@@ -184,17 +193,17 @@ script_inline: |
       vat = cur.uzs(ci, vat)
       cost := amount
       if general { cost = amount - vat }
-      movements.Stock.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse, quantity: qty})
-      movements.Batches.add({movement_kind: "receipt", item: row.item, warehouse: header.warehouse,
+      movements.Stock.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse, quantity: qty})
+      movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, warehouse: header.warehouse,
           batch_date: period, quantity: qty, amount: cost})
       if general && vat > decimal("0") {
-          movements.VatTurnover.add({movement_kind: "receipt", vat_kind: "input", counterparty: header.supplier, base: cost, vat: vat})
+          movements.VatTurnover.add({movement_kind: "receipt", org: org, vat_kind: "input", counterparty: header.supplier, base: cost, vat: vat})
       }
       total = total + amount
   }
-  movements.Settlements.add({movement_kind: "expense", counterparty: header.supplier, amount: total})
+  movements.Settlements.add({movement_kind: "expense", org: org, counterparty: header.supplier, amount: total})
   if ci.foreign {
-      cur.settle(movements, balances, decimal, header.supplier, ci.currency, "-", "shipment", total_cur, total)
+      cur.settle(movements, balances, decimal, org, header.supplier, ci.currency, "-", "shipment", total_cur, total)
   }
   // Ta'minotchiga buyurtma bo'yicha bo'lsa — kelgan qism buyurtmadan yechiladi.
   if !is_undefined(header.supplier_order) && header.supplier_order != "" {

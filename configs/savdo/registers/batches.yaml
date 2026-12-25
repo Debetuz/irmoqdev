@@ -19,7 +19,11 @@ dimensions:
   - name: batch_date
     synonyms: {ru: "Дата партии", uz-Cyrl: "Партия санаси", uz-Latn: "Partiya sanasi", en: "Batch date"}
     type: timestamp
-lock_order: [item, warehouse, batch_date]
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+lock_order: [item, warehouse, batch_date, org]
 lock_by: [item, warehouse]
 resources:
   - name: quantity

@@ -1,0 +1,38 @@
+# Taşkilotlar (Savdo 2.0; 1C "Организации"). Bitta firma uçun ham bitta yozuv bor - "Asosiy taşkilot" (migratsiya
+# yaratadi, konstanta main_organization). Bir neçta firma - "Bir neçta taşkilot" opsiyasi yoqilganda.
+kind: catalog
+name: Organizations
+synonyms: {ru: "Организации", uz-Cyrl: "Ташкилотлар", uz-Latn: "Taşkilotlar", en: "Organizations"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 200
+  - name: tin
+    synonyms: {ru: "ИНН", uz-Cyrl: "СТИР", uz-Latn: "STIR", en: "Tax ID (TIN)"}
+    type: string
+    length: 20
+    optional: true
+    pattern: "^([0-9]{9}|[0-9]{14})?$"   # YATT - 14 raqamli JŞŞIR
+    pattern_message: {ru: "ИНН - 9 цифр, ПИНФЛ (ИП) - 14 цифр", uz-Cyrl: "СТИР - 9 рақам, ЖШШИР (ЯТТ) - 14 рақам", uz-Latn: "STIR - 9 raqam, JŞŞIR (YATT) - 14 raqam", en: "TIN: 9 digits, personal ID: 14 digits"}
+  # Böş - "Soliq rejimi" konstantasi. Firmalardan biri QQS tölovçi, ikkinçisi aylanmadan soliqda bölişi mumkin.
+  - name: tax_regime
+    synonyms: {ru: "Режим налогообложения", uz-Cyrl: "Солиқ режими", uz-Latn: "Soliq rejimi", en: "Tax regime"}
+    type: enum
+    values: [turnover, simplified_vat, general_vat]
+    value_synonyms:
+      turnover: {ru: "Налог с оборота (без НДС)", uz-Cyrl: "Айланмадан солиқ (ҚҚСсиз)", uz-Latn: "Aylanmadan soliq (QQSsiz)", en: "Turnover tax (no VAT)"}
+      simplified_vat: {ru: "Упрощённый НДС", uz-Cyrl: "Соддалаштирилган ҚҚС", uz-Latn: "Soddalaştirilgan QQS", en: "Simplified VAT"}
+      general_vat: {ru: "Общий режим (плательщик НДС)", uz-Cyrl: "Умумий режим (ҚҚС тўловчи)", uz-Latn: "Umumiy rejim (QQS tölovçi)", en: "General regime (VAT payer)"}
+    optional: true
+  - name: director
+    synonyms: {ru: "Руководитель", uz-Cyrl: "Раҳбар", uz-Latn: "Rahbar", en: "Director"}
+    type: string
+    length: 150
+    optional: true
+  - name: chief_accountant
+    synonyms: {ru: "Главный бухгалтер", uz-Cyrl: "Бош ҳисобчи", uz-Latn: "Boş hisobçi", en: "Chief accountant"}
+    type: string
+    length: 150
+    optional: true
+order_by: [title]

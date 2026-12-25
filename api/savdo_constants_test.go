@@ -27,12 +27,12 @@ func runSavdoConstants(t *testing.T, ts *httptest.Server) {
 		t.Fatalf("GET constants: %d %v", resp.StatusCode, c)
 	}
 	vals := c["values"].(map[string]any)
-	if vals["retail_markup"] != "20.00" || vals["main_warehouse"] != nil || c["version"].(float64) != 0 {
+	if vals["retail_markup"] != "20.00" || vals["main_warehouse"] != nil || c["version"].(float64) != 1 { // 1: asosiy taşkilot (seedMainOrg)
 		t.Errorf("boshlang'ich konstantalar = %v", c)
 	}
 
 	wh := mk("Warehouses", map[string]any{"title": "Asosiy"})
-	resp, c = doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"main_warehouse": wh, "company_name": "Savdo MChJ", "retail_markup": "25.00"}, "version": 0})
+	resp, c = doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"main_warehouse": wh, "company_name": "Savdo MChJ", "retail_markup": "25.00"}, "version": 1})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT constants: %d %v", resp.StatusCode, c)
 	}
@@ -43,18 +43,18 @@ func runSavdoConstants(t *testing.T, ts *httptest.Server) {
 	if resp, _ := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"company_name": "X"}, "version": 0}); resp.StatusCode != http.StatusConflict {
 		t.Errorf("eskirgan versiya: 409 kutilgandi, %d", resp.StatusCode)
 	}
-	if resp, _ := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"yoq": "X"}, "version": 1}); resp.StatusCode != http.StatusBadRequest {
+	if resp, _ := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"yoq": "X"}, "version": 2}); resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("noma'lum konstanta: 400 kutilgandi, %d", resp.StatusCode)
 	}
 	// null — tozalash.
-	resp, c = doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"company_name": nil}, "version": 1})
+	resp, c = doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"company_name": nil}, "version": 2})
 	if resp.StatusCode != http.StatusOK || c["values"].(map[string]any)["company_name"] != nil {
 		t.Errorf("tozalash: %d %v", resp.StatusCode, c)
 	}
 
 	// /metadata: konstantalar va default_constant.
 	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
-	if consts, _ := meta["constants"].([]any); len(consts) != 10 { // 0.39: retail_customer (kassa); Savdo 1.6: use_currency
+	if consts, _ := meta["constants"].([]any); len(consts) != 12 { // 0.39: retail_customer (kassa); Savdo 1.6: use_currency; 2.0: main_organization, use_organizations
 		t.Errorf("metadata constants = %v", meta["constants"])
 	}
 

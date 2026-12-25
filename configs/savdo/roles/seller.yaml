@@ -4,6 +4,7 @@ description: Sotuv, xaridorlardan pul qabul qilish; tannarx va foydani ko'rmaydi
 synonyms: {ru: "Продавец", uz-Cyrl: "Сотувчи", uz-Latn: "Sotuvçi", en: "Seller"}
 permissions:
   catalogs:
+    Organizations: [read]   # Savdo 2.0: hujjatdagi taşkilot
     Counterparties: [read, write]
     Contracts: [read, write]
     Items: [read]

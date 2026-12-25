@@ -53,7 +53,7 @@ uzs := func(ci, amount) {
 // flow: "shipment" (sotuv/kirim) avval qarşi tomondagi bo'nakni yopadi, qolgani qarz;
 //       "payment" (tölov) avval qarşi tomondagi qarzni yopadi, qolgani bo'nak.
 // So'mdagi summa hujjat kursida taqsimlanadi (yopilgan qism ulushiga mos).
-settle := func(movements, balances, decimal, cp, currency, sign, flow, amount_cur, amount_uzs) {
+settle := func(movements, balances, decimal, org, cp, currency, sign, flow, amount_cur, amount_uzs) {
 	zero := decimal("0")
 	if amount_cur <= zero {
 		return
@@ -68,7 +68,7 @@ settle := func(movements, balances, decimal, cp, currency, sign, flow, amount_cu
 	if sign == "-" {
 		mk = "expense"
 	}
-	b := balances.CurrencySettlements.get({counterparty: cp, currency: currency, kind: opposite})
+	b := balances.CurrencySettlements.get({org: org, counterparty: cp, currency: currency, kind: opposite})
 	bal := b.amount_cur
 	off := zero
 	if (sign == "+" && bal < zero) || (sign == "-" && bal > zero) {
@@ -83,11 +83,11 @@ settle := func(movements, balances, decimal, cp, currency, sign, flow, amount_cu
 	off_uzs := zero
 	if off > zero {
 		off_uzs = (amount_uzs * off / amount_cur).round(2)
-		movements.CurrencySettlements.add({movement_kind: mk, counterparty: cp, currency: currency, kind: opposite, amount_cur: off, amount: off_uzs})
+		movements.CurrencySettlements.add({movement_kind: mk, org: org, counterparty: cp, currency: currency, kind: opposite, amount_cur: off, amount: off_uzs})
 	}
 	rest := amount_cur - off
 	if rest > zero {
-		movements.CurrencySettlements.add({movement_kind: mk, counterparty: cp, currency: currency, kind: own, amount_cur: rest, amount: amount_uzs - off_uzs})
+		movements.CurrencySettlements.add({movement_kind: mk, org: org, counterparty: cp, currency: currency, kind: own, amount_cur: rest, amount: amount_uzs - off_uzs})
 	}
 }
 

@@ -6,6 +6,13 @@ attributes:
     synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
     type: string
     length: 200
+  # Kassa çeklari şu taşkilot nomidan yoziladi (Savdo 2.0); böş - "Asosiy taşkilot". Hujjatlarda taşkilot özida.
+  - name: org
+    id: wh-org
+    synonyms: {ru: "Организация (для чеков кассы)", uz-Cyrl: "Ташкилот (касса чеклари учун)", uz-Latn: "Taşkilot (kassa çeklari uçun)", en: "Organization (for POS receipts)"}
+    type: ref
+    ref: Catalog.Organizations
+    optional: true
   # 1C bilan sinxronlash kaliti (2026-12-07): 1C elementining Ref_Key (GUID), qo'lda yaratilganda bo'sh.
   - name: onec_id
     id: wh-onec-id

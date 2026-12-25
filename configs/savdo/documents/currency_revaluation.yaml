@@ -13,12 +13,21 @@ header:
     type: string
     length: 500
     optional: true
+  # Taşkilot (Savdo 2.0): böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
+  - name: org
+    id: currency-revaluation-org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_organization
+    optional: true
 numbering:
   prefix: "KP-"
   length: 6
   period: year
 post_registers: [CurrencyCash, Cash, CurrencySettlements, Settlements, FxDifferences]
 script_inline: |
+  org := import("org").of(header.org, constants, reject)
   zero := decimal("0")
   cur := import("currency")
   rates := {}
@@ -34,26 +43,26 @@ script_inline: |
   abs := func(d) { if d < zero { return d.neg() }; return d }
   fx := func(c, src, d) {
       if d > zero {
-          movements.FxDifferences.add({movement_kind: "receipt", currency: c, source: src, income: d, expense: zero})
+          movements.FxDifferences.add({movement_kind: "receipt", org: org, currency: c, source: src, income: d, expense: zero})
       } else {
-          movements.FxDifferences.add({movement_kind: "receipt", currency: c, source: src, income: zero, expense: d.neg()})
+          movements.FxDifferences.add({movement_kind: "receipt", org: org, currency: c, source: src, income: zero, expense: d.neg()})
       }
   }
   n := 0
   // 1) Valyutadagi kassa va bank.
-  cash := query.run("SELECT b.cash_account AS a, b.currency AS c, b.amount_cur_balance AS cur, b.amount_balance AS uzs FROM Register.CurrencyCash.Balance(&D) AS b", {D: period})
+  cash := query.run("SELECT b.cash_account AS a, b.currency AS c, b.amount_cur_balance AS cur, b.amount_balance AS uzs FROM Register.CurrencyCash.Balance(&D, org = &Org) AS b", {D: period, Org: org})
   for r in cash {
       ci := rate_of(r.c)
       if !ci.foreign { continue }
       d := (r.cur * ci.rate).round(2) - r.uzs
       if d == zero { continue }
-      movements.CurrencyCash.add({movement_kind: mk(d), cash_account: r.a, currency: r.c, amount_cur: zero, amount: abs(d)})
-      movements.Cash.add({movement_kind: mk(d), cash_account: r.a, amount: abs(d)})
+      movements.CurrencyCash.add({movement_kind: mk(d), org: org, cash_account: r.a, currency: r.c, amount_cur: zero, amount: abs(d)})
+      movements.Cash.add({movement_kind: mk(d), org: org, cash_account: r.a, amount: abs(d)})
       fx(r.c, "cash", d)
       n = n + 1
   }
   // 2) Valyutadagi qarzlar (monetar) va so'mda qoldig'i qolgan yopilgan bo'naklar.
-  sett := query.run("SELECT b.counterparty AS p, b.currency AS c, b.kind AS k, b.amount_cur_balance AS cur, b.amount_balance AS uzs FROM Register.CurrencySettlements.Balance(&D) AS b", {D: period})
+  sett := query.run("SELECT b.counterparty AS p, b.currency AS c, b.kind AS k, b.amount_cur_balance AS cur, b.amount_balance AS uzs FROM Register.CurrencySettlements.Balance(&D, org = &Org) AS b", {D: period, Org: org})
   for r in sett {
       d := zero
       if r.k == "debt" {
@@ -64,8 +73,8 @@ script_inline: |
           d = r.uzs.neg()
       }
       if d == zero { continue }
-      movements.CurrencySettlements.add({movement_kind: mk(d), counterparty: r.p, currency: r.c, kind: r.k, amount_cur: zero, amount: abs(d)})
-      movements.Settlements.add({movement_kind: mk(d), counterparty: r.p, amount: abs(d)})
+      movements.CurrencySettlements.add({movement_kind: mk(d), org: org, counterparty: r.p, currency: r.c, kind: r.k, amount_cur: zero, amount: abs(d)})
+      movements.Settlements.add({movement_kind: mk(d), org: org, counterparty: r.p, amount: abs(d)})
       fx(r.c, "settlements", d)
       n = n + 1
   }

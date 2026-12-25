@@ -16,6 +16,10 @@ dimensions:
     synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
     type: ref
     ref: Catalog.Counterparties
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
 resources:
   - name: base
     synonyms: {ru: "Сумма без НДС", uz-Cyrl: "ҚҚСсиз сумма", uz-Latn: "QQSsiz summa", en: "Net amount"}

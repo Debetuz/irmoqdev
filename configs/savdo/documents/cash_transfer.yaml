@@ -15,12 +15,21 @@ header:
     type: decimal
     precision: 18
     scale: 2
+  # Taşkilot (Savdo 2.0): böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
+  - name: org
+    id: cash-transfer-org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_organization
+    optional: true
 numbering:
   prefix: "PO-"
   length: 6
   period: year
 post_registers: [Cash]
 script_inline: |
+  org := import("org").of(header.org, constants, reject)
   // Hisoblar o'rtasida o'tkazma (kassadan bankka va h.k.) — pul oqimiga kirmaydi.
   amount := decimal(header.amount)
   if amount <= decimal("0") { reject("Summa musbat bo'lishi kerak") }
@@ -29,10 +38,10 @@ script_inline: |
   acc := query.run("SELECT a.currency AS c FROM Catalog.CashAccounts AS a WHERE a.id IN (&A, &B) AND a.currency IS NOT NULL", {A: header.from_account, B: header.to_account})
   if len(acc) > 0 { reject("Valyuta hisobi bilan o'tkazma qo'llanmaydi: pul çiqimi va pul kirimi hujjatlarini işlating") }
   if operative {
-      bal := balances.Cash.get({cash_account: header.from_account})
+      bal := balances.Cash.get({org: org, cash_account: header.from_account})
       if bal.amount < amount {
           reject("Hisobda pul yetarli emas: bor " + string(bal.amount) + ", kerak " + string(amount))
       }
   }
-  movements.Cash.add({movement_kind: "expense", cash_account: header.from_account, amount: amount})
-  movements.Cash.add({movement_kind: "receipt", cash_account: header.to_account, amount: amount})
+  movements.Cash.add({movement_kind: "expense", org: org, cash_account: header.from_account, amount: amount})
+  movements.Cash.add({movement_kind: "receipt", org: org, cash_account: header.to_account, amount: amount})

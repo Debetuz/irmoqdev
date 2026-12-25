@@ -1,0 +1,23 @@
+// Taşkilot (Savdo 2.0). Modul global'larni körmaydi - constants, reject va query argument bilan beriladi.
+
+// of - hujjat taşkiloti: sarlavhadagi qiymat, u böş bölsa "Asosiy taşkilot" konstantasi (bitta firmali bazada
+// maydon yaşirin, API va Excel orqali kelgan hujjatda ham böş bölişi mumkin).
+of := func(value, constants, reject) {
+	if !is_undefined(value) && value != "" { return value }
+	m := constants.main_organization
+	if is_undefined(m) || m == "" { reject("Taşkilot tanlanmagan: hujjatda yoki \"Asosiy taşkilot\" konstantasida körsating") }
+	return m
+}
+
+// regime - taşkilotning soliq rejimi, körsatilmagan bölsa "Soliq rejimi" konstantasi. org böş - asosiy taşkilot.
+regime := func(query, constants, org) {
+	id := org
+	if is_undefined(id) || id == "" { id = constants.main_organization }
+	if !is_undefined(id) && id != "" {
+		r := query.run("SELECT o.tax_regime AS r FROM Catalog.Organizations AS o WHERE o.id = &Id", {Id: id})
+		if len(r) > 0 && !is_undefined(r[0].r) && r[0].r != "" { return r[0].r }
+	}
+	return constants.tax_regime
+}
+
+export {of: of, regime: regime}

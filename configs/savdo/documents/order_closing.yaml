@@ -37,9 +37,10 @@ script_inline: |
           movements.OrdersToShip.add({movement_kind: "expense", customer_order: header.customer_order, item: it.item, quantity: left.quantity, amount: left.amount})
           closed = closed + 1
       }
-      res := balances.Reserves.get({item: it.item, warehouse: wh, customer_order: header.customer_order}).quantity
-      if res > zero {
-          movements.Reserves.add({movement_kind: "expense", item: it.item, warehouse: wh, customer_order: header.customer_order, quantity: res})
+      // Rezerv taşkiloti - buyurtma ötkazilgandagi (qoldiqning özidan olinadi).
+      for r in balances.Reserves.list({item: it.item, warehouse: wh}) {
+          if r.customer_order != header.customer_order || r.quantity <= zero { continue }
+          movements.Reserves.add({movement_kind: "expense", org: r.org, item: it.item, warehouse: wh, customer_order: header.customer_order, quantity: r.quantity})
           closed = closed + 1
       }
   }
