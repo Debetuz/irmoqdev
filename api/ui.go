@@ -65,6 +65,7 @@ var uiAssetTypes = map[string]string{
 	// Yordamçi qismlar: configurator.html ularni configurator.js dan OLDIN ulaydi.
 	"configurator_code.js":  "text/javascript; charset=utf-8",
 	"configurator_tools.js": "text/javascript; charset=utf-8",
+	"configurator_forms.js": "text/javascript; charset=utf-8",
 	"configurator.css":      "text/css; charset=utf-8",
 }
 

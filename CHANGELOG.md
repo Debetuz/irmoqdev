@@ -45,6 +45,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Nom özgartiriş va öçirişdan oldin konfigurasiya versiyasi avtomatik saqlanadi. `Ctrl+P` - obyekt yoki faylni tez oçiş,
   `Ctrl+Shift+F` - butun konfigurasiya matnidan qidiriş. Daraxtda "Umumiy modullar" va "Testlar". Daraxt endi diskdagi
   sxemani körsatadi: hali yuklanmagan özgariş bölsa, qayta yuklaş tugmasi ajratiladi.
+- **Konfigurator: forma dizayneri.** Jonli körinişning özida element siçqonça bilan suriladi, maydonning öng çetini tortib
+  kengligi özgartiriladi (ikki marta bosiş - avtomatik kenglik); daraxtdagi yoki joylanmagan element ham şu yerga taşlanadi.
+  `Ctrl+C` / `Ctrl+X` / `Ctrl+V` - element va guruhlar, boşqa formaga ham. Tayyor şablonlar: "Şapka, jadval, jami", "Ikki ustun",
+  "Vkladkalar" (maydon xossalari saqlanadi, `Ctrl+Z` qaytaradi). Körinişning ekran ölçami: kompyuter, planşet, telefon. Maydon va
+  jadval ustunining `on_change` kodi şu yerdan oçiladi. Öçiq opsiya yaşirgan maydonlar ham körinişda bor.
+- Tuzatildi: formada kengligi berilgan havola maydonida "tanlaş" tugmasi körinmay qolardi.
 - `irmoq check` Tengo skriptlarini ham kompilyatsiya qiladi: sintaksis xatosi - çiqiş kodi 1, nomaʼlum nom - ogohlantiriş.
 - Tuzatildi: Konfigurator oçilayotganda daraxt qidiruviga yozilgan matn hisobga olinmasdi.
 

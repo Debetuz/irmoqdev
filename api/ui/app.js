@@ -1715,6 +1715,12 @@ function layoutSectionsForm(form) {
   return { ...form, sections };
 }
 
+// setFieldWidth — kenglik belgilarda (+2 - çekkalar uçun). Havola maydonida kenglik butun blokniki: içidagi matnga ham
+// berilsa "tanlaş" tugmasi blokdan çiqib, körinmay qolardi.
+function setFieldWidth(el, w) {
+  for (const x of el.classList.contains("ref-field") ? [el] : [el, ...el.querySelectorAll("input, select, textarea")]) x.style.width = `${w + 2}ch`;
+}
+
 // formTreeEl — daraxtni çizadi. inputOf(f) -> {el}; sectionEls - Map tabel qismi nomi -> DOM; card - yuqori guruhlar kartada.
 // sysFields (2026-12-20) - layout'da joylanishi mumkin bo'lgan tizim maydonlari (hujjat: date, number); joylanmagani
 // "Boşqa" guruhiga tuşmaydi - uni çaqiruvçi özi çizadi (hujjat sanasi qatori).
@@ -1739,12 +1745,12 @@ function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
     if (it.view === "label") el = fieldViewLabel(f, inp, el);
     else if (it.view === "radio" && (f.type === "enum" || f.type === "bool")) el = fieldViewRadio(f, inp, el);
     if (it.readonly) for (const x of [el, ...el.querySelectorAll("input, select, textarea, button")]) if ("disabled" in x) x.disabled = true;
-    if (it.width > 0) for (const x of [el, ...el.querySelectorAll("input, select, textarea")]) x.style.width = `${it.width + 2}ch`;
+    if (it.width > 0) setFieldWidth(el, it.width);
     const label = titleOf(it, lbl(f));
     const hint = it.hint ? h("div", { class: "muted small field-hint" }, it.hint) : null;
     if (it.hint) el.title = it.hint;
-    const box = h("div", { class: "fp-field", "data-fpath": path }, el, hint);
-    if (it.title_position === "top") return ["", h("div", { class: "field-top", "data-fpath": path }, h("label", null, label), el, hint)];
+    const box = h("div", { class: "fp-field", "data-fpath": path, "data-fkind": "field" }, el, hint);
+    if (it.title_position === "top") return ["", h("div", { class: "field-top", "data-fpath": path, "data-fkind": "field" }, h("label", null, label), el, hint)];
     return [it.title_position === "none" ? "" : label, box];
   };
   // hField (2026-12-20, forma dizayni 2-bosqiç) - gorizontal guruhdagi maydon 1C'dagidek ixçam: yorliq çapda, maydon
@@ -1797,12 +1803,12 @@ function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
           const only = (pg.items || []).length === 1 && pg.items[0].kind === "section" ? sectionEls.get(pg.items[0].name) : null;
           if (only) only.classList.add("sec-in-tab");
         }
-        const tabs = pages.map(({ pg }, i) => h("button", { type: "button", class: "form-tab" + (i === 0 ? " active" : ""), "data-fpath": `${path}/${i}` }, titleOf(pg, pg.name)));
-        const panes = pages.map(({ body }) => h("div", { class: "form-page" }, ...body));
+        const tabs = pages.map(({ pg }, i) => h("button", { type: "button", class: "form-tab" + (i === 0 ? " active" : ""), "data-fpath": `${path}/${i}`, "data-fkind": "page" }, titleOf(pg, pg.name)));
+        const panes = pages.map(({ body }, i) => h("div", { class: "form-page", "data-fpane": `${path}/${i}` }, ...body));
         const show = (k) => { panes.forEach((p, i) => { p.hidden = i !== k; }); tabs.forEach((b, i) => b.classList.toggle("active", i === k)); };
-        tabs.forEach((b, i) => b.addEventListener("click", () => show(i)));
+        tabs.forEach((b, i) => { b.addEventListener("click", () => show(i)); b.fpShow = panes[i].fpShow = () => show(i); });
         show(0);
-        return h("div", { class: (top && card ? "card " : "") + "form-pages", "data-fpath": path }, h("div", { class: "form-tabs" }, tabs), ...panes);
+        return h("div", { class: (top && card ? "card " : "") + "form-pages", "data-fpath": path, "data-fkind": "pages" }, h("div", { class: "form-tabs" }, tabs), ...panes);
       }
       case "group": {
         const title = it.hide_title ? "" : titleOf(it, "");
@@ -1818,11 +1824,12 @@ function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
           body = h("div", { class: "form-vgroup" }, ...vertical(it.items || [], path, it.cols || 1));
         }
         const cls = (top && card ? "card " : "form-group ") + "fp-group";
+        const fdata = { "data-fpath": path, "data-fkind": "group", "data-fdir": it.direction === "horizontal" || it.cols > 1 ? "h" : "v" };
         if (it.collapsible) {
-          const d = h("details", { class: cls, "data-fpath": path, open: !it.collapsed }, h("summary", { class: "form-group-title" }, title || it.name), body);
+          const d = h("details", { class: cls, ...fdata, open: !it.collapsed }, h("summary", { class: "form-group-title" }, title || it.name), body);
           return d;
         }
-        return h(top && card ? "section" : "div", { class: cls, "data-fpath": path },
+        return h(top && card ? "section" : "div", { class: cls, ...fdata },
           title ? h(top && card ? "h2" : "h3", { class: "form-group-title" }, title) : null, body);
       }
     }
@@ -1838,31 +1845,204 @@ function formTreeEl(form, fields, inputOf, sectionEls, card, sysFields = []) {
   return out;
 }
 
+// loadMeta — sxema. Forma dizaynerining jonli körinişida öçiq opsiya yaşirgan maydonlar ham keladi: dizayner daraxtida
+// ular bor, körinişda bölmasa joylab bölmasdi.
+function loadMeta() { return api("GET", "/api/v1/metadata" + (location.hash.startsWith("#/formpreview/") ? "?all=1" : "")); }
+
+// wireFormDesign — jonli körinişda siçqonça bilan joylaş (2026-12-26): elementni suriş, maydonning öng çetini tortib
+// kengligini özgartiriş, Konfiguratordagi daraxtdan taşlaş. Bu yerda hiç narsa saqlanmaydi: natija xabar bölib
+// Konfiguratorga ketadi (configurator_forms.js, ftPreviewMessage), u qoralamani özgartirib qayta yuboradi.
+function wireFormDesign() {
+  const post = (m) => parent.postMessage(m, location.origin);
+  const active = () => document.body.classList.contains("form-preview");
+  const up = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
+  const byPath = (p) => document.querySelector(`[data-fpath="${CSS.escape(p)}"]`);
+  const mark = h("div", { class: "fp-drop", hidden: true });
+  const grip = h("div", { class: "fp-grip", hidden: true });
+  const size = h("div", { class: "fp-size", hidden: true });
+  document.body.append(mark, grip, size);
+  let drag = null; // {path, page, x, y, on, drop} yoki {resize: path, ...}
+  let gripOf = null, moved = false;
+
+  // hit - nuqtadagi element; maydonning yorliği ham maydonning özi hisoblanadi.
+  const hit = (x, y) => {
+    const e = document.elementFromPoint(x, y);
+    const lab = e && e.closest("label"), next = lab && lab.nextElementSibling;
+    const box = next && (next.matches("[data-fpath]") ? next : next.querySelector("[data-fpath]"));
+    return box || (e && e.closest("[data-fpath]")) || null;
+  };
+  const rectOf = (el) => { // yorliği bilan
+    const r = el.getBoundingClientRect(), lab = el.previousElementSibling;
+    if (!el.classList.contains("fp-field") || !lab || lab.tagName !== "LABEL") return r;
+    const l = lab.getBoundingClientRect();
+    return new DOMRect(Math.min(l.left, r.left), Math.min(l.top, r.top), r.right - Math.min(l.left, r.left), Math.max(l.bottom, r.bottom) - Math.min(l.top, r.top));
+  };
+  const beside = (el, x, y) => {
+    const r = rectOf(el), box = up(el.dataset.fpath) !== "" && byPath(up(el.dataset.fpath));
+    const horiz = el.classList.contains("form-tab") || (box && box.dataset.fdir === "h");
+    const after = horiz ? x > r.left + r.width / 2 : y > r.top + r.height / 2;
+    return { to: el.dataset.fpath, pos: after ? "after" : "before", rect: r, horiz };
+  };
+  // inside - konteyner içidagi böş joy: eng yaqin bolaning yoniga, bola bölmasa - içiga.
+  const inside = (root, path, x, y) => {
+    let best = null, dist = Infinity;
+    for (const c of root.querySelectorAll("[data-fpath]")) {
+      if (up(c.dataset.fpath) !== path || !c.offsetParent) continue;
+      const r = rectOf(c), d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < dist) { dist = d; best = c; }
+    }
+    return best ? beside(best, x, y) : { to: path, pos: "into", rect: root.getBoundingClientRect() };
+  };
+  // dropAt - şu nuqtaga qöyilsa qayerga tuşadi. page - sahifa surilyapti (u faqat boşqa sahifa yoniga tuşadi).
+  const dropAt = (x, y, page) => {
+    const el = hit(x, y);
+    if (page) return el && el.classList.contains("form-tab") ? beside(el, x, y) : null;
+    if (!el) {
+      const last = [...document.querySelectorAll("[data-fpath]")].filter((e) => !e.dataset.fpath.includes("/")).pop();
+      return last ? { ...beside(last, x, 1e6), horiz: false } : { to: null, pos: "into", rect: document.querySelector("main").getBoundingClientRect() };
+    }
+    const path = el.dataset.fpath, kind = el.dataset.fkind;
+    if (el.classList.contains("form-tab")) return { to: path, pos: "into", rect: el.getBoundingClientRect() };
+    if (kind !== "group" && kind !== "pages") return beside(el, x, y);
+    const r = el.getBoundingClientRect();
+    if (y < r.top + 8 || y > r.bottom - 8) return beside(el, x, y);
+    if (kind === "group") return inside(el, path, x, y);
+    const pane = [...el.children].find((c) => c.dataset.fpane && !c.hidden);
+    return pane ? inside(pane, pane.dataset.fpane, x, y) : null;
+  };
+  const show = (d) => {
+    mark.hidden = !d;
+    if (!d) return;
+    const { rect: r, pos } = d;
+    mark.classList.toggle("into", pos === "into");
+    const line = pos === "into" ? [r.left, r.top, r.width, r.height]
+      : d.horiz ? [(pos === "after" ? r.right : r.left) - 2, r.top, 3, r.height] : [r.left, (pos === "after" ? r.bottom : r.top) - 1, r.width, 3];
+    ["left", "top", "width", "height"].forEach((k, i) => { mark.style[k] = line[i] + "px"; });
+  };
+  const allowed = (d) => d && !(drag && d.to !== null && (d.to === drag.path || d.to.startsWith(drag.path + "/"))) ? d : null;
+
+  // --- Kenglik ---
+  const control = (el) => (el.classList.contains("field-top") ? el.children[1] : el.firstElementChild);
+  const placeGrip = (el) => {
+    const c = el && el.isConnected && (el.classList.contains("fp-field") || el.classList.contains("field-top")) ? control(el) : null;
+    grip.hidden = !c;
+    gripOf = c ? el : null;
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    grip.style.left = r.right - 4 + "px"; grip.style.top = r.top + "px"; grip.style.height = r.height + "px";
+  };
+  const charWidth = (c) => {
+    const probe = h("span", { style: "position:absolute;visibility:hidden;white-space:pre" }, "0".repeat(50));
+    probe.style.font = getComputedStyle(c.matches("input,select,textarea,.ref-field") ? c : c.querySelector("input,select,textarea") || c).font;
+    document.body.append(probe);
+    const w = probe.getBoundingClientRect().width / 50;
+    probe.remove();
+    return w;
+  };
+  const resizeTo = (x) => {
+    const c = control(drag.el), w = Math.max(1, Math.min(200, Math.round((drag.width + x - drag.x) / drag.ch) - 2)); // +2 - fieldParts dagi zaxira
+    drag.value = w;
+    setFieldWidth(c, w);
+    if (drag.el.parentElement.classList.contains("form-hfield")) drag.el.style.width = `${w + 2}ch`;
+    placeGrip(drag.el);
+    size.hidden = false; size.textContent = w;
+    size.style.left = grip.style.left; size.style.top = parseFloat(grip.style.top) - 22 + "px";
+  };
+  grip.addEventListener("dblclick", () => { if (gripOf) post({ type: "irmoq-form-width", path: gripOf.dataset.fpath, width: 0 }); });
+
+  const stop = () => { drag = null; show(null); size.hidden = true; document.body.classList.remove("fp-dragging"); };
+  const capture = (id) => { try { document.body.setPointerCapture(id); } catch { /* sinovdagi sunʼiy hodisa */ } };
+  document.addEventListener("mousedown", (e) => { // fokus va oçiladigan röyxatlar kerak emas, klaviş hodisalari kerak
+    if (active() && (e.target === grip || e.target.closest("[data-fpath], label"))) { e.preventDefault(); window.focus(); }
+  }, true);
+  document.addEventListener("pointerdown", (e) => {
+    if (!active() || e.button !== 0) return;
+    moved = false;
+    if (e.target === grip && gripOf) {
+      const c = control(gripOf);
+      drag = { resize: gripOf.dataset.fpath, el: gripOf, x: e.clientX, width: c.getBoundingClientRect().width, ch: charWidth(c) };
+      capture(e.pointerId);
+      return;
+    }
+    const el = hit(e.clientX, e.clientY);
+    if (el) drag = { path: el.dataset.fpath, page: el.classList.contains("form-tab"), x: e.clientX, y: e.clientY };
+  }, true);
+  document.addEventListener("pointermove", (e) => {
+    if (!active()) return;
+    if (!drag) { if (e.target !== grip) placeGrip(hit(e.clientX, e.clientY)); return; }
+    if (drag.resize) { moved = true; resizeTo(e.clientX); return; }
+    if (!drag.on) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      drag.on = moved = true;
+      placeGrip(null);
+      document.body.classList.add("fp-dragging");
+      capture(e.pointerId);
+    }
+    drag.drop = allowed(dropAt(e.clientX, e.clientY, drag.page));
+    show(drag.drop);
+  }, true);
+  document.addEventListener("pointerup", () => {
+    if (!drag) return;
+    const d = drag;
+    stop();
+    if (d.resize && d.value) post({ type: "irmoq-form-width", path: d.resize, width: d.value });
+    if (d.on && d.drop) post({ type: "irmoq-form-move", from: d.path, to: d.drop.to, pos: d.drop.pos });
+  }, true);
+  document.addEventListener("pointercancel", stop, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && drag) { stop(); post({ type: "irmoq-form-ready" }); } }, true);
+  window.addEventListener("scroll", () => placeGrip(null), true);
+  document.addEventListener("dragstart", (e) => { if (active()) e.preventDefault(); }, true);
+  // Konfigurator daraxtidan (boşqa oyna - HTML5 drag): nima surilayotganini Konfigurator biladi.
+  document.addEventListener("dragover", (e) => { if (!active()) return; e.preventDefault(); show(dropAt(e.clientX, e.clientY, e.dataTransfer.types.includes("irmoq/page"))); }, true);
+  document.addEventListener("dragleave", (e) => { if (active() && !e.relatedTarget) show(null); }, true);
+  document.addEventListener("drop", (e) => {
+    if (!active()) return;
+    e.preventDefault();
+    show(null);
+    const d = dropAt(e.clientX, e.clientY, e.dataTransfer.types.includes("irmoq/page"));
+    if (d) post({ type: "irmoq-form-drop", to: d.to, pos: d.pos });
+  }, true);
+  return { hit, moved: () => moved, reset: () => placeGrip(null) };
+}
+
 // formPreviewView — Konfigurator jonli körinişi (iframe): forma qoralamasi postMessage bilan keladi, yangi yozuv
 // formasi şu qoralama bilan çiziladi; bosiş saqlamaydi - elementni Konfiguratorda tanlaydi.
 async function formPreviewView(kind, objName) {
   document.body.classList.add("form-preview");
   if (!state.fpWired) {
     state.fpWired = true;
-    window.addEventListener("message", (e) => {
-      if (e.origin !== location.origin || !e.data) return;
-      if (e.data.type === "irmoq-form") { state.formOverride = { group: e.data.group, name: e.data.name, patch: e.data.patch || { form: e.data.form } }; render(); }
-      if (e.data.type === "irmoq-form-select") {
-        for (const x of document.querySelectorAll(".fp-sel")) x.classList.remove("fp-sel");
-        for (const p of e.data.paths || []) {
-          const m = document.querySelector(`[data-fpath="${CSS.escape(p)}"]`);
-          if (m) m.classList.add("fp-sel");
-        }
-        const el = e.data.path != null ? document.querySelector(`[data-fpath="${CSS.escape(e.data.path)}"]`) : null;
-        if (el) { el.classList.add("fp-sel"); el.scrollIntoView({ block: "nearest" }); }
+    const design = wireFormDesign();
+    let sel = null;
+    const select = () => {
+      for (const x of document.querySelectorAll(".fp-sel")) x.classList.remove("fp-sel");
+      if (!sel) return;
+      for (const p of [...(sel.paths || []), sel.path]) {
+        const el = p != null ? document.querySelector(`[data-fpath="${CSS.escape(p)}"]`) : null;
+        if (!el) continue;
+        el.classList.add("fp-sel");
+        if (p !== sel.path) continue;
+        // Tanlangan element yopiq vkladkada bölsa u oçiladi (qayta çizilganda doim birinçisi oçiq bölardi).
+        if (el.fpShow) el.fpShow();
+        for (let x = el.closest(".form-page"); x; x = x.parentElement.closest(".form-page")) if (x.fpShow) x.fpShow();
+        el.scrollIntoView({ block: "nearest" });
       }
+    };
+    window.addEventListener("message", async (e) => {
+      if (e.origin !== location.origin || !e.data) return;
+      if (e.data.type === "irmoq-form") {
+        state.formOverride = { group: e.data.group, name: e.data.name, patch: e.data.patch || { form: e.data.form } };
+        design.reset();
+        await render(); // asinxron: tanlov xabari undan oldin kelsa, belgi eski DOM'da qolardi
+        select();
+      }
+      if (e.data.type === "irmoq-form-select") { sel = e.data; select(); }
     });
     document.addEventListener("click", (e) => {
       if (!document.body.classList.contains("form-preview")) return;
       const tab = e.target.closest(".form-tab");
-      const el = e.target.closest("[data-fpath]");
-      if (!tab) { e.preventDefault(); e.stopPropagation(); }
-      if (el) parent.postMessage({ type: "irmoq-form-pick", path: el.dataset.fpath, ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey }, location.origin);
+      const el = design.hit(e.clientX, e.clientY) || e.target.closest("[data-fpath]");
+      if (!tab || design.moved()) { e.preventDefault(); e.stopPropagation(); }
+      if (el && !design.moved()) parent.postMessage({ type: "irmoq-form-pick", path: el.dataset.fpath, ctrlKey: e.ctrlKey || e.metaKey, shiftKey: e.shiftKey }, location.origin);
     }, true);
     document.addEventListener("submit", (e) => { if (document.body.classList.contains("form-preview")) e.preventDefault(); }, true);
     // Dizayner tugmalari (2026-12-20): körinişda fokus bo'lsa ham Ctrl+↑/↓, Delete, Insert, Ctrl+Z/Y işlasin.
@@ -1870,7 +2050,7 @@ async function formPreviewView(kind, objName) {
       if (!document.body.classList.contains("form-preview")) return;
       const ctrl = e.ctrlKey || e.metaKey;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      const mine = (ctrl && (e.key === "ArrowUp" || e.key === "ArrowDown" || "zyянsы".includes(k))) || (!ctrl && (e.key === "Delete" || e.key === "Insert"));
+      const mine = (ctrl && (e.key === "ArrowUp" || e.key === "ArrowDown" || "zyянsыcvxсмч".includes(k))) || (!ctrl && (e.key === "Delete" || e.key === "Insert"));
       if (!mine) return;
       e.preventDefault();
       parent.postMessage({ type: "irmoq-form-key", key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey }, location.origin);
@@ -4513,7 +4693,7 @@ async function aiSettingsView() {
   save.addEventListener("click", () => act(slot, [save, test], async () => {
     await api("PUT", "/api/v1/ai/settings", body());
     toast(t("common.saved"));
-    state.meta = await api("GET", "/api/v1/metadata");
+    state.meta = await loadMeta();
     mountAIChat();
     render();
   }));
@@ -8361,7 +8541,7 @@ async function biCatalogView() {
   const pub = (kind, x) => h("button", { type: "button", class: "btn small", onclick: (e) => act(slot, [e.currentTarget], async () => {
     if (!confirm(t("bi.publish_q", { name: lbl(x) }))) return;
     await api("POST", `/api/v1/bi/objects/${kind}/${enc(x.name)}/publish`, {});
-    state.meta = await api("GET", "/api/v1/metadata");
+    state.meta = await loadMeta();
     toast(t("bi.published"));
     render();
   }) }, t("bi.publish"));
@@ -9471,7 +9651,7 @@ async function featuresView() {
       const res = await api("PUT", "/api/v1/constants", { values: { [f.name]: box.checked }, version: st.version });
       st.version = res.version;
       f.value = box.checked;
-      state.meta = await api("GET", "/api/v1/metadata");
+      state.meta = await loadMeta();
       buildNav();
       markActiveNav();
       toast(t("features.saved"));
@@ -9517,7 +9697,7 @@ async function featuresView() {
 
 // reloadMeta - sxema özgargach (taşqi fayl, opsiya) metadata va menyu qayta olinadi.
 async function reloadMeta() {
-  state.meta = await api("GET", "/api/v1/metadata");
+  state.meta = await loadMeta();
   buildNav();
   markActiveNav();
 }
@@ -10109,7 +10289,7 @@ function queryView() {
     try {
       await api("PUT", `/api/v1/configurator/reports/${enc(name)}`, { title: name, query: text.value });
       await api("POST", "/api/v1/configurator/reload"); // darhol ko'rinishi uchun
-      state.meta = await api("GET", "/api/v1/metadata");
+      state.meta = await loadMeta();
       buildNav();
       location.hash = "#/report/" + enc(name);
     } catch (err) {
@@ -11020,7 +11200,7 @@ async function init() {
     document.getElementById("sys-menu").hidden = true;
   });
   try {
-    state.meta = await api("GET", "/api/v1/metadata");
+    state.meta = await loadMeta();
   } catch (err) {
     $main.replaceChildren(h("h1", null, t("app.schema_not_loaded")), errorBox(err));
     return;

@@ -381,13 +381,15 @@ async function checkAll() {
 }
 
 // modalBox - sarlavhali oyna: {box, close}.
-function modalBox(title, body, cls) {
+// canClose - foydalanuvçi yopayotganda (Esc, ✕, taşqariga bosiş) söraladi; qaytgan close() söramaydi.
+function modalBox(title, body, cls, canClose) {
   const overlay = el("div", { class: "cfg-overlay" });
+  const ask = () => { if (!canClose || canClose()) close(); };
   const close = () => { overlay.remove(); document.removeEventListener("keydown", esc); };
-  const esc = (e) => { if (e.key === "Escape") close(); };
-  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) close(); });
+  const esc = (e) => { if (e.key === "Escape") ask(); };
+  overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) ask(); });
   document.addEventListener("keydown", esc);
-  overlay.append(el("div", { class: "cfg-modal " + (cls || "") }, el("div", { class: "cfg-modal-head" }, el("b", null, title), el("button", { type: "button", title: t("common.close"), onclick: close }, "✕")), body));
+  overlay.append(el("div", { class: "cfg-modal " + (cls || "") }, el("div", { class: "cfg-modal-head" }, el("b", null, title), el("button", { type: "button", title: t("common.close"), onclick: ask }, "✕")), body));
   document.body.append(overlay);
   return { overlay, close };
 }

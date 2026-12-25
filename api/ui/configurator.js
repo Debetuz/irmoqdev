@@ -3493,6 +3493,7 @@ async function openFormDesigner(kind, name) {
   document.querySelectorAll("#workspace > .toolbar").forEach((n) => n.remove());
   $formDesigner.hidden = false;
   ftRender(true);
+  ftLoadHandlers();
 }
 
 function closeFormDesigner() {
@@ -3551,6 +3552,9 @@ function ftKey(k) {
   if (ctrl && (key === "s" || key === "ы") && !k.shiftKey) ftSave();
   else if (ctrl && k.key === "ArrowUp") ftShift(-1);
   else if (ctrl && k.key === "ArrowDown") ftShift(1);
+  else if (ctrl && !k.shiftKey && (key === "c" || key === "с") && !String(getSelection())) ftCopy();
+  else if (ctrl && !k.shiftKey && (key === "x" || key === "ч")) ftCopy(true);
+  else if (ctrl && !k.shiftKey && (key === "v" || key === "м")) ftPaste();
   else if (!ctrl && k.key === "Delete") ftDelete();
   else if (!ctrl && k.key === "Insert") ftAddDialog();
   else if (ctrl && (key === "z" || key === "я") && !k.shiftKey) ftUndo();
@@ -3676,6 +3680,7 @@ window.addEventListener("message", (e) => {
     ft.frameH = Math.min(6000, Math.max(320, Math.ceil(e.data.h) + 8));
     ftApplyPreviewMode();
   }
+  if (ft.frame && e.source === ft.frame.contentWindow) ftPreviewMessage(e.data);
   if (e.data.type === "irmoq-form-pick" && ftGet(e.data.path)) ftPick(e.data.path, e.data);
 });
 
@@ -3698,28 +3703,6 @@ function ftLabel(it) {
 
 const FT_ICON = { group: "▭", pages: "⧉", page: "▤", field: "▪", section: "☷", label: "T" };
 
-// ftMove — elementni (yoki joylanmagan maydonni) target'ga: into - konteyner oxiriga, aks holda target oldiga.
-function ftMove(src, targetPath, into) {
-  let node;
-  if (src.add) node = { kind: src.add.kind, name: src.add.name };
-  else {
-    if (targetPath === src.path || targetPath.startsWith(src.path + "/")) return; // öz içiga emas
-    node = ftGet(src.path);
-  }
-  const target = ftGet(targetPath);
-  if (!node || !target) return;
-  const destArr = into ? (target.items ||= []) : ftParent(targetPath).arr;
-  const destKind = into ? target.kind : (ftParent(targetPath).parentPath ? ftGet(ftParent(targetPath).parentPath).kind : "");
-  if ((node.kind === "page") !== (destKind === "pages")) { setStatus(t("cfg.ft.page_rule"), "err"); return; }
-  // Avval manbadan olib taşlaş (indekslar siljimasligi uçun maqsadni obyekt böyiça topamiz).
-  const anchor = into ? null : target;
-  if (!src.add) { const p = ftParent(src.path); p.arr.splice(p.index, 1); }
-  if (into) destArr.push(node);
-  else destArr.splice(destArr.indexOf(anchor), 0, node);
-  ft.sel = ftPathOf(node);
-  ftChanged();
-}
-
 function ftPathOf(node, items = ft.layout, prefix = "") {
   for (let i = 0; i < items.length; i++) {
     const p = prefix ? `${prefix}/${i}` : String(i);
@@ -3738,10 +3721,21 @@ function ftTree() {
     const row = el("div", { class: "ft-row" + (selSet.has(p) ? " sel" : ""), draggable: "true", style: `padding-left: ${6 + depth * 16}px` },
       el("span", { class: "ft-ic" }, FT_ICON[it.kind] || "?"), el("span", null, ftLabel(it)));
     row.addEventListener("click", (ev) => ftPick(p, ev));
-    row.addEventListener("dragstart", (e) => { ftDrag = { path: p }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p); });
-    row.addEventListener("dragover", (e) => { e.preventDefault(); row.classList.add(FT_CONTAINERS.has(it.kind) ? "drop-in" : "drop-before"); });
-    row.addEventListener("dragleave", () => row.classList.remove("drop-in", "drop-before"));
-    row.addEventListener("drop", (e) => { e.preventDefault(); row.classList.remove("drop-in", "drop-before"); if (ftDrag) ftMove(ftDrag, p, FT_CONTAINERS.has(it.kind) && !e.shiftKey); ftDrag = null; });
+    row.addEventListener("dragstart", (e) => {
+      ftDrag = { path: p };
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", p);
+      if (it.kind === "page") e.dataTransfer.setData("irmoq/page", "1"); // jonli köriniş uçun
+    });
+    // Konteynerning yuqori çeti - oldiga, qolgani - içiga; boşqa element - yarmiga qarab oldiga yoki keyiniga.
+    const posAt = (e) => {
+      const r = row.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+      return FT_CONTAINERS.has(it.kind) ? (y < 0.3 ? "before" : "into") : y < 0.5 ? "before" : "after";
+    };
+    const clear = () => row.classList.remove("drop-into", "drop-before", "drop-after");
+    row.addEventListener("dragover", (e) => { e.preventDefault(); clear(); row.classList.add("drop-" + posAt(e)); });
+    row.addEventListener("dragleave", clear);
+    row.addEventListener("drop", (e) => { e.preventDefault(); clear(); if (ftDrag) ftPlace(ftDrag, p, posAt(e)); ftDrag = null; });
     rows.push(row);
     if (it.items) walk(it.items, p, depth + 1);
   });
@@ -3759,15 +3753,8 @@ function ftTree() {
   rootDrop.addEventListener("dragover", (e) => e.preventDefault());
   rootDrop.addEventListener("drop", (e) => {
     e.preventDefault();
-    if (!ftDrag) return;
-    let node;
-    if (ftDrag.add) node = { kind: ftDrag.add.kind, name: ftDrag.add.name };
-    else { node = ftGet(ftDrag.path); const p = ftParent(ftDrag.path); p.arr.splice(p.index, 1); }
-    if (node.kind === "page") { setStatus(t("cfg.ft.page_rule"), "err"); ftRender(false); return; }
-    ft.layout.push(node);
-    ft.sel = ftPathOf(node);
+    if (ftDrag) ftPlace(ftDrag, null, "into");
     ftDrag = null;
-    ftChanged();
   });
   return el("div", { class: "ft-tree" },
     el("div", { class: "ft-h" }, t("cfg.ft.elements")), ...rows, rootDrop,
@@ -3827,14 +3814,7 @@ function ftGroup() {
   ftChanged();
 }
 
-function ftAddToSelected(node) {
-  const sel = ft.sel ? ftGet(ft.sel) : null;
-  if (sel && FT_CONTAINERS.has(sel.kind) && sel.kind !== "pages") (sel.items ||= []).push(node);
-  else if (sel) { const p = ftParent(ft.sel); p.arr.splice(p.index + 1, 0, node); }
-  else ft.layout.push(node);
-  ft.sel = ftPathOf(node);
-  ftChanged();
-}
+function ftAddToSelected(node) { ftInsert([node]); }
 
 function ftAdd(kind) {
   const sel = ft.sel ? ftGet(ft.sel) : null;
@@ -3954,7 +3934,7 @@ function ftProps() {
     if (it.collapsible) row(t("cfg.ft.collapsed"), chk("collapsed"));
   }
   if (it.kind === "field") {
-    const canHide = f && (f.system || f.optional || f.formula || f.default_constant || f.type === "bool");
+    const canHide = ftCanHide(f);
     // "Вид" (2026-12-20, 1C): faqat maydon turiga mos körinişlar - label faqat bo'ş qolsa saqlaş buzilmaydigan
     // maydonda (readonly bilan bir xil şart), radio - enum va bool.
     const views = [["input", t("cfg.ft.view_input")]];
@@ -3973,13 +3953,14 @@ function ftProps() {
     row(t("cfg.ft.hint"), text("hint"));
     if (canHide) { if (it.view !== "label") row(t("cfg.ft.readonly"), chk("readonly")); row(t("cfg.ft.hidden"), chk("hidden")); }
     else rows.push(el("div", { class: "muted small" }, t("cfg.ft.required_note")));
+    if (ft.onChange && f && !f.system && !f.formula) row("on_change", ftHandlerButton(it.name));
   }
   if (it.kind === "section") {
     const sec = ft.sections.find((s) => s.name === it.name);
     const order = it.columns && it.columns.length ? it.columns.slice() : (sec ? sec.fields.map((c) => c.name) : []);
     for (const c of sec ? sec.fields : []) if (!order.includes(c.name)) order.push(c.name);
     rows.push(el("div", { class: "ft-h" }, t("cfg.ft.columns_order")));
-    order.forEach((c, i) => rows.push(el("div", { class: "ft-colrow" }, el("span", null, ftSyn(sec && sec.fields.find((x) => x.name === c)) || c),
+    order.forEach((c, i) => rows.push(el("div", { class: "ft-colrow" }, el("span", null, ftSyn(sec && sec.fields.find((x) => x.name === c)) || c), ftHandlerButton(it.name + "." + c, true),
       el("button", { type: "button", class: "fd-mini", disabled: i === 0, onclick: () => { [order[i - 1], order[i]] = [order[i], order[i - 1]]; it.columns = order; ftChanged(); } }, "↑"),
       el("button", { type: "button", class: "fd-mini", disabled: i === order.length - 1, onclick: () => { [order[i + 1], order[i]] = [order[i], order[i + 1]]; it.columns = order; ftChanged(); } }, "↓"))));
   }
@@ -4028,12 +4009,15 @@ function ftRender(first) {
     el("button", { type: "button", title: t("cfg.up") + " (Ctrl+↑)", onclick: () => ftShift(-1) }, "↑"),
     el("button", { type: "button", title: t("cfg.down") + " (Ctrl+↓)", onclick: () => ftShift(1) }, "↓"),
     el("button", { type: "button", title: t("cfg.remove") + " (Delete)", onclick: ftDelete }, "🗑"),
+    el("button", { type: "button", title: t("cfg.ft.copy") + " (Ctrl+C)", disabled: !ftSelection().length, "data-ft": "copy", onclick: () => ftCopy() }, "⧉"),
+    el("button", { type: "button", title: t("cfg.ft.paste") + " (Ctrl+V)", "data-ft": "paste", onclick: ftPaste }, "📋"),
+    el("button", { type: "button", "data-ft": "template", onclick: ftTemplateMenu }, t("cfg.ft.template") + " ▾"),
     el("span", { class: "ft-sep" }),
     el("button", { type: "button", title: t("cfg.ft.undo") + " (Ctrl+Z)", disabled: !(ft.undo && ft.undo.length > 1), onclick: ftUndo }, "↶"),
     el("button", { type: "button", title: t("cfg.ft.redo") + " (Ctrl+Y)", disabled: !(ft.redo && ft.redo.length), onclick: ftRedo }, "↷"),
     el("span", { class: "muted small" }, ft.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
     el("span", { class: "muted small ft-what" }, `${ft.kind}: ${ft.name}`),
-    ftPreviewSwitch());
+    ftSizeSwitch(), ftPreviewSwitch());
   if (first || !ft.frame || !ft.frame.isConnected) {
     ft.frame = el("iframe", { class: "ft-frame", src: `/#/formpreview/${ft.kind}/${enc(ft.name)}`, title: t("cfg.ft.preview") });
     ftBarHost = el("div");
@@ -4043,6 +4027,7 @@ function ftRender(first) {
     $formDesigner.replaceChildren(ftBarHost, ftMainEl);
   }
   ftApplyPreviewMode();
+  ftApplySize();
   ftBarHost.replaceChildren(bar);
   ftTreeHost.replaceChildren(ftTree());
   ftPropsHost.replaceChildren(ftProps());

@@ -503,3 +503,76 @@ func TestUI_ConfiguratorObjectTools(t *testing.T) {
 		t.Error("fayl qoldi")
 	}
 }
+
+// Forma dizayneri (2026-12-26): jonli körinişda suriş va kenglik, boşqa formaga nusxa, şablon, on_change kodi.
+func TestUI_ConfiguratorFormDesigner(t *testing.T) {
+	a := startApp(t)
+	for _, name := range []string{"sale", "receipt"} { // demo hujjatda sarlavha maydoni kam
+		f := filepath.Join(a.schema, "documents", name+".yaml")
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		extra := "\nheader:\n  - {name: note_a, type: string, optional: true}\n  - {name: note_b, type: string, optional: true}\n  - {name: only_" + name + ", type: string, optional: true}\n"
+		out := strings.Replace(strings.ReplaceAll(string(b), "\r\n", "\n"), "\nheader:\n", extra, 1)
+		if !strings.Contains(out, "only_"+name) {
+			t.Fatalf("%s: header topilmadi", name)
+		}
+		if err := os.WriteFile(f, []byte(out), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5`)
+	p.until("hujjat formasi", `(openObject("document", "Sale", "forms"), true)`)
+	p.until("jonli köriniş", `!!(ft && ft.frame && ft.frame.contentDocument && ft.frame.contentDocument.querySelector("[data-fpath]"))`)
+	// Sun'iy siçqonça: element markazidan (yoki tutqiçdan) nuqtagaça.
+	p.until("yordamçi", `(window.fdoc = () => ft.frame.contentDocument, window.fnode = (n) => ftPathOf(ftFindField(ft.layout, n)),
+		window.ftFindField = (items, n) => { for (const it of items) { if (it.kind === "field" && it.name === n) return it; const r = ftFindField(it.items || [], n); if (r) return r; } return null; },
+		window.fbox = (n) => fdoc().querySelector('[data-fpath="' + fnode(n) + '"]').getBoundingClientRect(),
+		window.fdrag = (x1, y1, x2, y2, target) => { const w = ft.frame.contentWindow, d = fdoc();
+			const ev = (type, x, y) => (target || d.elementFromPoint(x, y) || d.body).dispatchEvent(new w.PointerEvent(type, { clientX: x, clientY: y, button: 0, pointerId: 1, bubbles: true, cancelable: true }));
+			ev("pointerdown", x1, y1); ev("pointermove", x1 + 10, y1 + 10); ev("pointermove", x2, y2); ev("pointerup", x2, y2); }, true)`)
+
+	p.until("şablon", `(ftTemplate("columns"), ft.layout[0].name === "columns")`)
+	p.until("körinişga yetdi", `!!fdoc().querySelector('[data-fpath="0/1"]')`)
+	p.until("surildi", `(() => {
+		const from = ft.layout[0].items[0].items[0].name, right = ft.layout[0].items[1];
+		const to = right.items.map((x) => x.name).find((n) => fdoc().querySelector('[data-fpath="' + fnode(n) + '"]'));
+		const a = fbox(from), b = fbox(to);
+		window.moved = [from, to];
+		fdrag(a.left + 5, a.top + 5, b.left + 5, b.bottom - 2);
+		return true; })()`)
+	p.until("yangi örnida", `(() => { const names = ft.layout[0].items[1].items.map((x) => x.name); return names.indexOf(moved[0]) === names.indexOf(moved[1]) + 1; })()`)
+	p.until("qayta çizildi", `fdoc().querySelector(".fp-sel")?.dataset.fpath === fnode(moved[0])`)
+	p.until("kenglik", `(() => {
+		const el = fdoc().querySelector(".fp-sel"), r = el.getBoundingClientRect();
+		el.dispatchEvent(new ft.frame.contentWindow.PointerEvent("pointermove", { clientX: r.left + 5, clientY: r.top + 5, bubbles: true }));
+		const g = fdoc().querySelector(".fp-grip"), b = g.getBoundingClientRect();
+		if (g.hidden) return false;
+		fdrag(b.left + 4, b.top + 4, b.left - 60, b.top + 4, g);
+		return true; })()`)
+	p.until("kenglik yozildi", `ftFindField(ft.layout, moved[0]).width > 0`)
+
+	// Guruh nusxasi boşqa hujjatga: undagi yöq maydonlar qöyilmaydi, saqlaş xatosiz.
+	p.until("nusxa", `(ftPick("0"), ftCopy(), ft.dirty = false, true)`)
+	p.until("boşqa hujjat", `(openObject("document", "Receipt", "forms"), true)`)
+	p.until("dizayner", `ft && ft.name === "Receipt" && !!ft.onChange`)
+	p.until("qöyildi", `(ft.layout = [], ft.sel = null, ftPaste(), ft.layout.length === 1 && ft.layout[0].items.length === 2)`)
+	p.until("begona maydon yöq", `[...ftUsed().f].every((n) => ft.fields.some((f) => f.name === n)) && ftUsed().f.size > 0`)
+	p.until("saqlandi", `(ftSave(), true)`)
+	p.until("özgariş qolmadi", `ft && !ft.dirty`)
+
+	// on_change kodi şu yerning özida.
+	p.until("kod oynasi", `(ftHandler([...ftUsed().f][0]), window.hkey = [...ftUsed().f][0], !!document.querySelector("[data-handler-save]"))`)
+	p.until("muharrir", `monaco.editor.getEditors().some((e) => e.getDomNode()?.closest(".cfg-modal"))`)
+	p.until("yozildi", `(monaco.editor.getEditors().find((e) => e.getDomNode()?.closest(".cfg-modal")).setValue("// uitest\n"), true)`)
+	p.click("saqlaş", `document.querySelector("[data-handler-save]")`)
+	p.until("saqlandi", `!document.querySelector(".cfg-modal") && ft.onChange[hkey] === "// uitest\n"`)
+	b, err := os.ReadFile(filepath.Join(a.schema, "documents", "receipt.yaml"))
+	if err != nil || !strings.Contains(string(b), "// uitest") || !strings.Contains(string(b), "layout:") {
+		t.Errorf("fayl: %v\n%s", err, b)
+	}
+}

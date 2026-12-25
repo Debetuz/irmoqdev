@@ -5519,3 +5519,14 @@ hamma obyekti (386) birma-bir qayta nomlanadi, har safar sxema va skriptlar xato
 (tarix, huquqlar, almaşuv) ham köçirişni talab qilardi. Körinadigan nom sinonimda, uni istalgan payt özgartiriş mumkin.
 
 **Daraxt diskdagi sxemadan quriladi.** Avval işlayotgan registrdan edi: nomi özgargan obyekt qayta yuklangunça eski nomi bilan turardi.
+
+## Konfigurator: formada siçqonça bilan joylaş (2026-12-26)
+
+**Suriş koordinata emas, daraxtdagi örinni özgartiradi.** Element boşqasining oldiga, keyiniga yoki guruh içiga tuşadi. Piksel
+bilan joylaş rad etilgan: forma til, ekran ölçami va yaşirin maydonlarga qarab öz-özidan moslaşişi kerak.
+
+**Jonli köriniş hech narsa saqlamaydi.** U dasturning özi (iframe), faqat "nima qayerga" xabarini yuboradi; qoralama, bekor
+qiliş va tekşiriş bitta joyda - dizaynerda.
+
+**Qöyişda mos kelmagani taşlab ketiladi va soni aytiladi.** Maydon formada bir marta turadi, boşqa hujjatda esa şu nomli maydon
+bölmasligi yoki boşqa turda bölişi mumkin. Saqlaşdagi xato örniga qöyiş paytida moslanadi.
