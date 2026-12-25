@@ -393,3 +393,15 @@ func TestUI_ConfiguratorRenameAndApply(t *testing.T) {
 	p.click("▶", `document.getElementById("play")`)
 	p.until("sxema qöllandi", `fetch("/api/v1/metadata").then((r) => r.json()).then((m) => m.catalogs.find((c) => c.name === "Units").synonyms.ru === "Единицы (тест)")`)
 }
+
+// Sahifa yuklanguniça yozilgan daraxt qidiruvi (tinglovçi ulanmagan payt) ham işlaydi. Yuklama ostida yuqoridagi test
+// şu sababli yiqilgan edi (2026-12-25).
+func TestUI_ConfiguratorEarlySearch(t *testing.T) {
+	a := startApp(t)
+	p := newPage(t, a.url)
+	p.expectError("cdn.jsdelivr.net")
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5`)
+	p.until("oldindan yozilgan qidiruv", `(() => { document.getElementById("tree-search").value = "Units"; setupTreeToolbar(); return true; })()`)
+	p.until("topildi", `(renderTree(), [...document.querySelectorAll("#tree .tl")].some((e) => e.textContent === "Units"))`)
+}

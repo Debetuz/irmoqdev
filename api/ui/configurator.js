@@ -2337,6 +2337,7 @@ function setupTreeToolbar() {
   const search = document.getElementById("tree-search");
   search.placeholder = t("cfg.search_placeholder");
   search.addEventListener("input", () => { treeUI.filter = search.value; renderTree(); });
+  treeUI.filter = search.value; // sahifa yuklanguniça yozilgan qidiruv ham işlasin
 }
 
 // --- Rejimlar ---------------------------------------------------------------
