@@ -24,6 +24,14 @@ header:
     length: 500
     optional: true
     multiline: true
+  # Narx turi (Savdo 2.0): xaridor yoki şartnomadan töladi; böş - "Asosiy narx turi" konstantasi.
+  - name: price_type
+    id: customer-order-price-type
+    synonyms: {ru: "Вид цены", uz-Cyrl: "Нарх тури", uz-Latn: "Narx turi", en: "Price type"}
+    type: ref
+    ref: Catalog.PriceTypes
+    default_constant: main_price_type
+    optional: true
   # Taşkilot (Savdo 2.0): böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
   - name: org
     id: customer-order-org
@@ -78,10 +86,22 @@ numbering:
   period: year
 post_registers: [OrdersToShip, Reserves]
 on_change:
+  # Xaridor özgarsa narx turi va (u boşqa bölsa) qatorlardagi narxlar almaşadi.
+  customer: |
+    res := import("pricing").on_customer(query, constants, decimal, section_rows("rows"), header, func(item, a) { return {} })
+    if !is_undefined(res) {
+        set_header({price_type: res.type})
+        set_rows("rows", res.rows)
+        if res.note != "" { user_message(res.note) }
+    }
+  price_type: |
+    res := import("pricing").reprice(query, constants, decimal, section_rows("rows"), header, func(item, a) { return {} })
+    set_rows("rows", res.rows)
+    if res.note != "" { user_message(res.note) }
   rows.item: |
     pricing := import("pricing")
     if row.item != "" {
-        p := pricing.sale_price(query, constants, decimal, row.item)
+        p := pricing.doc_price(query, constants, decimal, row.item, header)
         if !is_undefined(p) {
             set_row({price: p})
             a := pricing.amount(decimal, row.quantity, string(p))

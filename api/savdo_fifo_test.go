@@ -63,7 +63,7 @@ func testServerSQLiteSavdoWith(t *testing.T, mod func(*Server)) *httptest.Server
 	return ts
 }
 
-// seedMainOrg - dasturda migratsiya 2.0.0 yaratadigan asosiy taşkilot (Savdo 2.0); bu yerda ikkala bazada ham API bilan.
+// seedMainOrg - dasturda migratsiya 2.0.0 yaratadigan asosiy taşkilot va narx turi (Savdo 2.0); ikkala bazada ham API bilan.
 // Şundan keyin konstantalar versiyasi 1.
 func seedMainOrg(t *testing.T, srv *Server) {
 	t.Helper()
@@ -73,9 +73,26 @@ func seedMainOrg(t *testing.T, srv *Server) {
 	if resp.StatusCode != http.StatusCreated {
 		t.Fatalf("taşkilot: %d %v", resp.StatusCode, org)
 	}
+	resp, pt := doJSON(t, http.MethodPost, ts.URL+"/api/v1/catalogs/PriceTypes", map[string]any{"title": "Çakana narx"})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("narx turi: %d %v", resp.StatusCode, pt)
+	}
 	if resp, b := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants",
-		map[string]any{"values": map[string]any{"main_organization": org["id"]}, "version": 0}); resp.StatusCode != http.StatusOK {
-		t.Fatalf("main_organization: %d %v", resp.StatusCode, b)
+		map[string]any{"values": map[string]any{"main_organization": org["id"], "main_price_type": pt["id"]}, "version": 0}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("boşlang'iç konstantalar: %d %v", resp.StatusCode, b)
+	}
+}
+
+// setPrice - "Narxlarni belgilaş" hujjati bilan asosiy turdagi narx.
+func setPrice(t *testing.T, base, item, price, period string) {
+	t.Helper()
+	resp, d := doJSON(t, http.MethodPost, base+"/documents/PriceSetup", map[string]any{"header": map[string]any{},
+		"sections": map[string]any{"rows": []map[string]any{{"item": item, "price": price}}}})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("PriceSetup: %d %v", resp.StatusCode, d)
+	}
+	if resp, b := doJSON(t, http.MethodPost, base+"/documents/PriceSetup/"+d["id"].(string)+"/post", map[string]any{"period": period}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("PriceSetup post: %d %v", resp.StatusCode, b)
 	}
 }
 

@@ -1,0 +1,19 @@
+# Amaldagi narxlar (Savdo 2.0): hamma tur böyiça, hisoblanadigan turlar ham (modules/pricing.tengo bilan bir xil formula).
+kind: report
+name: PriceList
+synonyms: {ru: "Прайс-лист", uz-Cyrl: "Нархлар рўйхати", uz-Latn: "Narxlar röyxati", en: "Price list"}
+query: |
+  SELECT p.item AS item, t.id AS price_type,
+         CASE WHEN t.base IS NULL THEN p.price
+              WHEN COALESCE(t.round_to, 0) > 0 THEN ROUND(p.price * (100 + COALESCE(t.percent, 0)) / 100 / t.round_to, 0) * t.round_to
+              ELSE ROUND(p.price * (100 + COALESCE(t.percent, 0)) / 100, 2) END AS price,
+         p.period AS since
+  FROM InfoRegister.Prices.SliceLast(&Now) AS p
+  INNER JOIN Catalog.PriceTypes AS t ON t.id = p.price_type OR t.base = p.price_type
+  WHERE p.price > 0 AND t.deleted = FALSE
+  ORDER BY p.item, t.title
+column_synonyms:
+  item: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+  price_type: {ru: "Вид цены", uz-Cyrl: "Нарх тури", uz-Latn: "Narx turi", en: "Price type"}
+  price: {ru: "Цена", uz-Cyrl: "Нарх", uz-Latn: "Narx", en: "Price"}
+  since: {ru: "Действует с", uz-Cyrl: "Қачондан", uz-Latn: "Qaçondan", en: "Effective from"}

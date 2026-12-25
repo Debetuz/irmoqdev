@@ -12,6 +12,7 @@ permissions:
     Warehouses: [read]
     CashAccounts: [read]
     CashFlowItems: [read]
+    PriceTypes: [read]
     Currencies: [read]   # B58: valyutadagi sotuv va kirim
   documents:
     CustomerOrder: [read, write, post]
@@ -33,6 +34,7 @@ permissions:
     KpiCash: [run]
     KpiReceivables: [run]
     Debts: [run]
+    PriceList: [run]
     OrdersToShipReport: [run]
     ReservesReport: [run]
   dashboards:

@@ -15,7 +15,7 @@ groups:
     items: [Catalog.Counterparties, Catalog.Contracts, Register.Settlements, Report.Debts]
   - name: prices
     synonyms: {ru: "Товары и цены", uz-Cyrl: "Товарлар ва нархлар", uz-Latn: "Tovarlar va narxlar", en: "Items and prices"}
-    items: [Catalog.Items, InformationRegister.Prices, Report.ReservesReport]
+    items: [Catalog.Items, Document.PriceSetup, Report.PriceList, InformationRegister.Prices, Catalog.PriceTypes, Report.ReservesReport]
   - name: results
     synonyms: {ru: "Результаты продаж", uz-Cyrl: "Сотув натижалари", uz-Latn: "Sotuv natijalari", en: "Sales results"}
     items: [Register.GrossProfit, Report.SalesByMonth, Report.ProfitByItem, Report.ProfitByCustomer, Report.TopCustomers]

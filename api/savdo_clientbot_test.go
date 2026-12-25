@@ -33,9 +33,7 @@ func TestSQLite_SavdoClientBot(t *testing.T) {
 	item := mk("Items", map[string]any{"title": "Olma", "sku": "O-1", "unit": kg})
 	wh := mk("Warehouses", map[string]any{"title": "Asosiy ombor"})
 	_ = wh // 0.35.1: asosiy ombor konstantasi qöyilmagan - omborlar bitta bo'lsa bot şuni oladi
-	if resp, b := doJSON(t, http.MethodPost, base+"/info-registers/Prices", map[string]any{"item": item, "price": "12000.00", "period": "2026-01-01T00:00:00Z"}); resp.StatusCode != http.StatusCreated {
-		t.Fatalf("narx: %v", b)
-	}
+	setPrice(t, base, item, "12000.00", "2026-01-01T00:00:00Z")
 	if resp, b := doJSON(t, http.MethodPut, base+"/telegram/bots/clients", map[string]any{"token": "CLIENTS"}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("token: %v", b)
 	}

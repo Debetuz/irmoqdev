@@ -1,17 +1,10 @@
-// Savdo 2.0.0: "Taşkilot" ölçovi. Asosiy taşkilot yaratiladi (nomi - "Taşkilot nomi" konstantasidan) va eski
-// harakat hamda hujjatlarga yoziladi. Yangi bazada ham işlaydi: taşkilot va konstanta tayyor bölib turadi.
+// Savdo 2.0.0: yangi bazaning boşlang'iç yozuvlari - asosiy taşkilot (nomi "Taşkilot nomi" konstantasidan) va asosiy
+// narx turi. Savdo 1.x bazasi 2.0 ga ötkazilmaydi (2026-12-25: hali mijoz yöq).
 title := migrate.ensure_constant("company_name")
 if is_undefined(title) || title == "" { title = "Asosiy taşkilot" }
-org := migrate.ensure_constant("main_organization")
-if is_undefined(org) {
-	org = migrate.ensure_catalog("Organizations", "title", title)
-	migrate.ensure_constant("main_organization", org)
+if is_undefined(migrate.ensure_constant("main_organization")) {
+	migrate.ensure_constant("main_organization", migrate.ensure_catalog("Organizations", "title", title))
 }
-for r in ["Stock", "Batches", "Reserves", "Cash", "CashFlow", "CurrencyCash", "Settlements", "CurrencySettlements",
-	"GrossProfit", "Losses", "VatTurnover", "FxDifferences"] {
-	migrate.fill_null("Register." + r, "org", org)
-}
-for d in ["Purchase", "Sale", "CustomerReturn", "CustomerOrder", "SupplierOrder", "Transfer", "WriteOff", "Inventory",
-	"CashIn", "CashOut", "CashTransfer", "CurrencyRevaluation"] {
-	migrate.fill_null("Document." + d, "org", org)
+if is_undefined(migrate.ensure_constant("main_price_type")) {
+	migrate.ensure_constant("main_price_type", migrate.ensure_catalog("PriceTypes", "title", "Çakana narx"))
 }

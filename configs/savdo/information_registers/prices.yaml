@@ -1,9 +1,15 @@
-# Sotuv narxlari (OneBase: ЦеныНоменклатуры). Davriy: har yangi narx — yangi sana bilan.
+# Sotuv narxlari: narx turi x tovar -> narx (davriy). Faqat "Narxlarni belgilaş" hujjati yozadi (Savdo 2.0): har
+# özgarişning kim va qaçon kiritgani hujjatda qoladi, xato narx hujjatni bekor qiliş bilan qaytariladi.
 kind: information_register
 name: Prices
 synonyms: {ru: "Цены номенклатуры", uz-Cyrl: "Товар нархлари", uz-Latn: "Tovar narxlari", en: "Item prices"}
 periodic: true
+recorder: true
 dimensions:
+  - name: price_type
+    synonyms: {ru: "Вид цены", uz-Cyrl: "Нарх тури", uz-Latn: "Narx turi", en: "Price type"}
+    type: ref
+    ref: Catalog.PriceTypes
   - name: item
     synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
     type: ref

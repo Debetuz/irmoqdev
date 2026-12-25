@@ -1,0 +1,131 @@
+# Narxlarni belgilaş (Savdo 2.0; 1C "Установка цен номенклатуры"). Narx hujjat sanasidan kuçga kiradi; kelgusi sana
+# qöyilsa - şu kundan. 0 - narx bekor qilinadi.
+kind: document
+name: PriceSetup
+synonyms: {ru: "Установка цен", uz-Cyrl: "Нархларни белгилаш", uz-Latn: "Narxlarni belgilaş", en: "Price setup"}
+section_synonyms:
+  rows: {ru: "Цены", uz-Cyrl: "Нархлар", uz-Latn: "Narxlar", en: "Prices"}
+header:
+  # Böş - "Asosiy narx turi" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
+  - name: price_type
+    synonyms: {ru: "Вид цены", uz-Cyrl: "Нарх тури", uz-Latn: "Narx turi", en: "Price type"}
+    type: ref
+    ref: Catalog.PriceTypes
+    default_constant: main_price_type
+    optional: true
+  - name: percent
+    synonyms: {ru: "Процент изменения", uz-Cyrl: "Ўзгариш фоизи", uz-Latn: "Özgariş foizi", en: "Change, %"}
+    type: decimal
+    precision: 7
+    scale: 2
+    optional: true
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+tabular_sections:
+  rows:
+    - name: item
+      synonyms: {ru: "Номенклатура", uz-Cyrl: "Товар", uz-Latn: "Tovar", en: "Item"}
+      type: ref
+      ref: Catalog.Items
+    - name: cost
+      synonyms: {ru: "Цена последней закупки", uz-Cyrl: "Охирги кирим нархи", uz-Latn: "Oxirgi kirim narxi", en: "Last purchase price"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+    - name: old_price
+      synonyms: {ru: "Действующая цена", uz-Cyrl: "Амалдаги нарх", uz-Latn: "Amaldagi narx", en: "Current price"}
+      type: decimal
+      precision: 18
+      scale: 2
+      optional: true
+    - name: price
+      synonyms: {ru: "Новая цена", uz-Cyrl: "Янги нарх", uz-Latn: "Yangi narx", en: "New price"}
+      type: decimal
+      precision: 18
+      scale: 2
+print_forms:
+  - name: PriceList
+    title: Прайс-лист
+    heading: "Прайс-лист № {number}"
+    fields: [price_type]
+    sections: [rows]
+    translations:
+      uz-Cyrl: {title: "Нархлар рўйхати", heading: "Нархлар рўйхати № {number}"}
+      uz-Latn: {title: "Narxlar röyxati", heading: "Narxlar röyxati № {number}"}
+      en: {title: "Price list", heading: "Price list No. {number}"}
+numbering:
+  prefix: "NB-"
+  length: 6
+  period: year
+post_info_registers: [Prices]
+on_change:
+  price_type: |
+    pricing := import("pricing")
+    rows := []
+    for r in section_rows("rows") { rows = append(rows, pricing.setup_row(query, constants, decimal, header.price_type, header.date, r.item, r.price)) }
+    set_rows("rows", rows)
+  rows.item: |
+    if row.item != "" { set_row(import("pricing").setup_row(query, constants, decimal, header.price_type, header.date, row.item, row.price)) }
+form_commands:
+  - name: fill_items
+    synonyms: {ru: "Заполнить всеми товарами", uz-Cyrl: "Барча товарлар билан тўлдириш", uz-Latn: "Barça tovarlar bilan töldiriş", en: "Fill with all items"}
+    script: |
+      pricing := import("pricing")
+      rows := []
+      for i in query.run("SELECT i.id AS id FROM Catalog.Items AS i WHERE i.deleted = FALSE AND i.is_group = FALSE ORDER BY i.title", {}) {
+          r := pricing.setup_row(query, constants, decimal, header.price_type, header.date, i.id, "")
+          if is_undefined(r.price) { r.price = "0" }
+          rows = append(rows, r)
+      }
+      set_rows("rows", rows)
+  - name: change_percent
+    synonyms: {ru: "Изменить на процент", uz-Cyrl: "Фоизга ўзгартириш", uz-Latn: "Foizga özgartiriş", en: "Change by percent"}
+    script: |
+      if is_undefined(header.percent) || header.percent == "" { reject("\"Özgariş foizi\" ni kiriting (masalan 5 yoki -10)") }
+      set_rows("rows", import("pricing").setup_percent(query, constants, decimal, header.price_type, section_rows("rows"), "old_price", decimal(header.percent)))
+  - name: from_purchase
+    synonyms: {ru: "От цены закупки + процент", uz-Cyrl: "Кирим нархи + фоиз", uz-Latn: "Kirim narxi + foiz", en: "Purchase price + percent"}
+    script: |
+      p := header.percent
+      if is_undefined(p) || p == "" { p = constants.retail_markup }
+      if is_undefined(p) { reject("\"Özgariş foizi\" ni kiriting") }
+      set_rows("rows", import("pricing").setup_percent(query, constants, decimal, header.price_type, section_rows("rows"), "cost", decimal(p)))
+based_on:
+  - source: Purchase
+    script_inline: |
+      // Kirim narxi + "Standart ustama": yangi kelgan tovarga narx qöyiş.
+      pricing := import("pricing")
+      seen := {}
+      list := []
+      for r in rows {
+          if !is_undefined(seen[r.item]) { continue }
+          seen[r.item] = true
+          list = append(list, pricing.setup_row(query, constants, decimal, "", "", r.item, ""))
+      }
+      markup := constants.retail_markup
+      if is_undefined(markup) { markup = decimal("0") }
+      for l in pricing.setup_percent(query, constants, decimal, "", list, "cost", markup) { fill.rows.add(l) }
+script_inline: |
+  type := header.price_type
+  if is_undefined(type) || type == "" { type = constants.main_price_type }
+  if is_undefined(type) || type == "" { reject("Narx turi tanlanmagan: hujjatda yoki \"Asosiy narx turi\" konstantasida körsating") }
+  t := query.run("SELECT t.title AS title, t.base AS base FROM Catalog.PriceTypes AS t WHERE t.id = &Id", {Id: type})
+  if len(t) == 0 { reject("Narx turi topilmadi") }
+  if !is_undefined(t[0].base) && t[0].base != "" { reject("\"" + t[0].title + "\" narxi boşqa turdan hisoblanadi, uni qölda belgilab bölmaydi") }
+  if len(rows) == 0 { reject("Narxlar jadvali böş") }
+  seen := {}
+  for row in rows {
+      price := decimal(row.price)
+      if price < decimal("0") { reject("Narx manfiy bölmaydi") }
+      if !is_undefined(seen[row.item]) {
+          i := query.run("SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id = &Id", {Id: row.item})
+          reject("Tovar jadvalda ikki marta: " + i[0].t)
+      }
+      seen[row.item] = true
+      records.Prices.add({price_type: type, item: row.item, price: price})
+  }

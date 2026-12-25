@@ -1,23 +1,160 @@
 // Narx yordamchilari (sotuv, xaridor buyurtmasi, ta'minotchiga buyurtma uchun on_change).
 // Modul global'larni ko'rmaydi — query, constants va decimal argument sifatida beriladi.
 
-// purchase_price — oxirgi o'tkazilgan kirimdagi narx (topilmasa undefined).
-purchase_price := func(query, item) {
-	last := query.run("SELECT r.price AS price FROM Document.Purchase.rows AS r WHERE r.item = &Item AND r.doc_id.posted = TRUE ORDER BY r.doc_id.created_at DESC LIMIT 1", {Item: item})
-	if len(last) > 0 { return last[0].price }
+// purchase_price — oxirgi (sana böyiça) o'tkazilgan kirimdagi narx, sömda (topilmasa undefined). Valyutadagi kirim -
+// hujjat kursida.
+purchase_price := func(query, decimal, item) {
+	last := query.run("SELECT r.price AS price, r.doc_id.currency AS currency, r.doc_id.rate AS rate, r.doc_id.date AS date FROM Document.Purchase.rows AS r WHERE r.item = &Item AND r.doc_id.posted = TRUE ORDER BY r.doc_id.date DESC, r.doc_id.created_at DESC LIMIT 1", {Item: item})
+	if len(last) == 0 { return undefined }
+	cur := import("currency")
+	ci := cur.info(query, decimal, last[0].currency, last[0].rate, last[0].date)
+	if !is_undefined(ci.err) { return undefined }
+	return cur.uzs(ci, last[0].price)
+}
+
+// Narx turlari (Savdo 2.0). Narx turi böş yoki "Narx turlari" opsiyasi öçiq bölsa - "Asosiy narx turi" konstantasi.
+is_blank := func(v) { return is_undefined(v) || v == "" }
+
+// price_type — hujjat narx turi: berilgan qiymat, bölmasa asosiysi (undefined - hali sozlanmagan).
+price_type := func(constants, value) {
+	if is_blank(value) || constants.use_price_types != true { return constants.main_price_type }
+	return value
+}
+
+// customer_price_type — xaridor uçun tur: şartnomadagi, bölmasa xaridor kartoçkasidagi, bölmasa asosiysi.
+customer_price_type := func(query, constants, customer, contract) {
+	if constants.use_price_types == true {
+		if !is_blank(contract) {
+			c := query.run("SELECT c.price_type AS t FROM Catalog.Contracts AS c WHERE c.id = &Id", {Id: contract})
+			if len(c) > 0 && !is_blank(c[0].t) { return c[0].t }
+		}
+		if !is_blank(customer) {
+			c := query.run("SELECT c.price_type AS t FROM Catalog.Counterparties AS c WHERE c.id = &Id", {Id: customer})
+			if len(c) > 0 && !is_blank(c[0].t) { return c[0].t }
+		}
+	}
+	return constants.main_price_type
+}
+
+// register_price — "Tovar narxlari"dagi narx: at (hujjat sanasi) holatiga, böş bölsa hozirgi. 0 - narx bekor qilingan.
+register_price := func(query, decimal, item, type, at) {
+	if is_blank(type) { return undefined }
+	p := []
+	if is_blank(at) {
+		p = query.run("SELECT p.price AS price FROM InfoRegister.Prices.SliceLast(&Now, price_type = &Type AND item = &Item) AS p", {Type: type, Item: item})
+	} else {
+		p = query.run("SELECT p.price AS price FROM InfoRegister.Prices.SliceLast(&At, price_type = &Type AND item = &Item) AS p", {At: at, Type: type, Item: item})
+	}
+	if len(p) > 0 && p[0].price > decimal("0") { return p[0].price }
 	return undefined
 }
 
-// sale_price — sotuv narxi: "Tovar narxlari" registridan (joriy sana bo'yicha oxirgi),
-// bo'lmasa oxirgi kirim narxi + standart ustama (konstanta). Topilmasa — undefined.
-sale_price := func(query, constants, decimal, item) {
-	p := query.run("SELECT p.price AS price FROM InfoRegister.Prices.SliceLast(NULL, item = &Item) AS p", {Item: item})
-	if len(p) > 0 { return p[0].price }
-	last := purchase_price(query, item)
+// with_percent — narx + foiz, round_to birligigaça yaxlitlangan (böş - tiyingaça).
+with_percent := func(decimal, price, percent, round_to) {
+	if is_blank(percent) { percent = decimal("0") }
+	v := price * (decimal("100") + percent) / decimal("100")
+	if is_blank(round_to) || round_to <= decimal("0") { return v.round(2) }
+	return (v / round_to).round(0) * round_to
+}
+
+// base_price — qölda belgilanadigan tur narxi. Faqat ASOSIY turda narx bölmasa - oxirgi kirim narxi + standart
+// ustama; boşqa turda undefined (VIP narxi örniga jimgina çakana narx qöyilmaydi).
+base_price := func(query, constants, decimal, item, type, at) {
+	p := register_price(query, decimal, item, type, at)
+	if !is_undefined(p) { return p }
+	if !is_blank(type) && type != constants.main_price_type { return undefined }
+	last := purchase_price(query, decimal, item)
 	if is_undefined(last) { return undefined }
-	markup := constants.retail_markup
-	if is_undefined(markup) { markup = decimal("0") }
-	return (last * (decimal("100") + markup) / decimal("100")).round(2)
+	return with_percent(decimal, last, constants.retail_markup, "")
+}
+
+// sale_price — sotuv narxi (sömda): tur va sana böyiça; hisoblanadigan turda - asos narxi + foiz. Topilmasa — undefined.
+sale_price := func(query, constants, decimal, item, type, at) {
+	type = price_type(constants, type)
+	if !is_blank(type) {
+		t := query.run("SELECT t.base AS base, t.percent AS percent, t.round_to AS round_to FROM Catalog.PriceTypes AS t WHERE t.id = &Id", {Id: type})
+		if len(t) > 0 && !is_blank(t[0].base) {
+			b := base_price(query, constants, decimal, item, t[0].base, at)
+			if is_undefined(b) { return undefined }
+			return with_percent(decimal, b, t[0].percent, t[0].round_to)
+		}
+	}
+	return base_price(query, constants, decimal, item, type, at)
+}
+
+// doc_price — hujjat valyutasidagi narx: header.rate berilgan bölsa (valyutadagi hujjat) söm narxi kursga bölinadi.
+doc_price := func(query, constants, decimal, item, header) {
+	p := sale_price(query, constants, decimal, item, header.price_type, header.date)
+	if is_undefined(p) || is_blank(header.rate) { return p }
+	r := decimal(header.rate)
+	if r <= decimal("0") { return p }
+	return (p / r).round(2)
+}
+
+// reprice — formadagi qatorlarga narxni qayta qöyiş (narx turi yoki valyuta özgarganda). Narxi yöq tovar özgarmaydi.
+// extra(item, summa) - hujjatga xos qöşimça maydonlar (masalan QQS).
+reprice := func(query, constants, decimal, rows, header, extra) {
+	out := []
+	missing := 0
+	for r in rows {
+		line := {}
+		for k, v in r { line[k] = v }
+		if !is_blank(r.item) {
+			p := doc_price(query, constants, decimal, r.item, header)
+			if is_undefined(p) { missing += 1 } else {
+				line.price = p
+				if !is_blank(r.quantity) {
+					line.amount = (decimal(r.quantity) * p).round(2)
+					for k, v in extra(r.item, line.amount) { line[k] = v }
+				}
+			}
+		}
+		out = append(out, line)
+	}
+	note := ""
+	if missing > 0 { note = "Tanlangan narx turida narxi yöq tovarlar: " + string(missing) + " ta, ularning narxi özgarmadi" }
+	return {type: header.price_type, rows: out, note: note}
+}
+
+// on_customer — xaridor yoki şartnoma özgarganda: narx turi hujjatdagidan boşqa bölsa reprice natijasi, bir xil bölsa
+// undefined (qölda kiritilgan narxlar buzilmaydi). Buyurtma böyiça sotuvda narx buyurtmada kelişilgan - tegilmaydi.
+on_customer := func(query, constants, decimal, rows, header, extra) {
+	if !is_blank(header.customer_order) { return undefined }
+	t := customer_price_type(query, constants, header.customer, header.contract)
+	if is_undefined(t) || t == price_type(constants, header.price_type) { return undefined }
+	return reprice(query, constants, decimal, rows, {price_type: t, date: header.date, rate: header.rate}, extra)
+}
+
+// setup_row — "Narxlarni belgilaş" qatori: oxirgi kirim narxi, amaldagi narx; yangi narx böş bölsa - amaldagisi.
+setup_row := func(query, constants, decimal, type, at, item, price) {
+	line := {item: item, cost: "", old_price: "", price: price}
+	if is_blank(item) { return line }
+	c := purchase_price(query, decimal, item)
+	if !is_undefined(c) { line.cost = c }
+	o := register_price(query, decimal, item, price_type(constants, type), at)
+	if !is_undefined(o) { line.old_price = o }
+	if is_blank(price) {
+		if is_undefined(o) { line.price = "0" } else { line.price = o }
+	}
+	return line
+}
+
+// setup_percent — yangi narx = source ustuni (old_price yoki cost) + foiz, tur yaxlitlaşi bilan. Manbasi böş qator özgarmaydi.
+setup_percent := func(query, constants, decimal, type, rows, source, percent) {
+	round_to := ""
+	type = price_type(constants, type)
+	if !is_blank(type) {
+		t := query.run("SELECT t.round_to AS r FROM Catalog.PriceTypes AS t WHERE t.id = &Id", {Id: type})
+		if len(t) > 0 { round_to = t[0].r }
+	}
+	out := []
+	for r in rows {
+		line := {}
+		for k, v in r { line[k] = v }
+		if !is_blank(r[source]) { line.price = with_percent(decimal, decimal(r[source]), percent, round_to) }
+		out = append(out, line)
+	}
+	return out
 }
 
 // amount — miqdor x narx (bo'sh qiymatlarda undefined).
@@ -62,4 +199,6 @@ vat_fields := func(query, constants, decimal, item, amount, purchase, org) {
 }
 
 export {sale_price: sale_price, purchase_price: purchase_price, amount: amount,
+	price_type: price_type, customer_price_type: customer_price_type, doc_price: doc_price, reprice: reprice, on_customer: on_customer,
+	setup_row: setup_row, setup_percent: setup_percent,
 	vat_rate_for: vat_rate_for, vat_amount: vat_amount, vat_fields: vat_fields}

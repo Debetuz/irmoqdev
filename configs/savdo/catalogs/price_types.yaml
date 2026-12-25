@@ -1,0 +1,43 @@
+# Narx turlari (Savdo 2.0; 1C "Виды цен"): çakana, ulgurji, VIP... Asosiy tur doim bor (konstanta main_price_type,
+# migratsiya yaratadi). Bir neçta tur - "Narx turlari" opsiyasi yoqilganda.
+kind: catalog
+name: PriceTypes
+synonyms: {ru: "Виды цен", uz-Cyrl: "Нарх турлари", uz-Latn: "Narx turlari", en: "Price types"}
+attributes:
+  - name: title
+    synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Name"}
+    type: string
+    length: 100
+  # Hisoblanadigan tur: narx saqlanmaydi, asos turning amaldagi narxidan foiz bilan çiqadi (masalan VIP = çakana - 10%).
+  - name: base
+    synonyms: {ru: "Рассчитывать от цены", uz-Cyrl: "Қайси нархдан ҳисобланади", uz-Latn: "Qaysi narxdan hisoblanadi", en: "Calculated from"}
+    type: ref
+    ref: Catalog.PriceTypes
+    optional: true
+  - name: percent
+    synonyms: {ru: "Наценка (+) или скидка (-), %", uz-Cyrl: "Устама (+) ёки чегирма (-), %", uz-Latn: "Ustama (+) yoki çegirma (-), %", en: "Markup (+) or discount (-), %"}
+    type: decimal
+    precision: 7
+    scale: 2
+    optional: true
+  - name: round_to
+    synonyms: {ru: "Округлять до", uz-Cyrl: "Яхлитлаш", uz-Latn: "Yaxlitlaş", en: "Round to"}
+    type: decimal
+    precision: 18
+    scale: 2
+    optional: true
+order_by: [title]
+before_write: |
+  zero := decimal("0")
+  has_base := !is_undefined(object.base) && object.base != ""
+  if has_base {
+      if !is_new && object.base == id { reject("Narx turi özidan hisoblanmaydi") }
+      b := query.run("SELECT t.base AS base FROM Catalog.PriceTypes AS t WHERE t.id = &Id", {Id: object.base})
+      if len(b) > 0 && !is_undefined(b[0].base) && b[0].base != "" { reject("Asos sifatida özi hisoblanadigan tur tanlangan: qölda belgilanadigan narx turini tanlang") }
+      if !is_new {
+          if len(query.run("SELECT t.id AS id FROM Catalog.PriceTypes AS t WHERE t.base = &Id LIMIT 1", {Id: id})) > 0 { reject("Bu turdan boşqa narx turlari hisoblanadi - uni hisoblanadigan qilib bölmaydi") }
+          if id == constants.main_price_type { reject("Asosiy narx turi hisoblanadigan bölmaydi") }
+      }
+      if !is_undefined(object.percent) && object.percent <= decimal("-100") { reject("Çegirma 100% dan kam bölişi kerak") }
+  }
+  if !is_undefined(object.round_to) && object.round_to < zero { reject("Yaxlitlaş manfiy bölmaydi") }

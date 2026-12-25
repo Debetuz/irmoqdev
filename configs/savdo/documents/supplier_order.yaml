@@ -71,7 +71,7 @@ on_change:
   rows.item: |
     pricing := import("pricing")
     if row.item != "" {
-        p := pricing.purchase_price(query, row.item)
+        p := pricing.purchase_price(query, decimal, row.item)
         if !is_undefined(p) {
             set_row({price: p})
             a := pricing.amount(decimal, row.quantity, string(p))

@@ -11,7 +11,7 @@ Sana: 2026-12-25. Konfiguratsiya: `configs/savdo` 2.0.0, platforma 0.58.
 | `org` ölçovi | Stock, Batches, Reserves, Cash, CashFlow, CurrencyCash, Settlements, CurrencySettlements, GrossProfit, Losses, VatTurnover, FxDifferences |
 | `org` sarlavha maydoni | 12 hujjat; ixtiyoriy, böş bölsa asosiy taşkilot (`modules/org.tengo`) |
 | `Warehouses.org` | kassa çeklari qaysi taşkilotniki (kassa -> ombor -> taşkilot) |
-| Migratsiya | `migrations/2_0_0.tengo`: taşkilot yaratiladi, eski harakat va hujjatlar unga yoziladi |
+| Migratsiya | `migrations/2_0_0.tengo`: yangi bazada asosiy taşkilot yaratiladi |
 
 `OrdersToShip`, `OrdersToReceive`, `Returnable` ga ölçov qöşilmadi: ular hujjat (buyurtma, sotuv) kesimida, hujjatning
 özida taşkilot bor.
@@ -27,12 +27,13 @@ Sana: 2026-12-25. Konfiguratsiya: `configs/savdo` 2.0.0, platforma 0.58.
 ## 3. Çeklovlar
 
 - Maʼlumot migratsiyasi faqat SQLite'da (dastur va `irmoq run -apply-ddl`). PostgreSQL'da yangi bazada asosiy taşkilotni
-  qölda yaratib, konstantaga qöyiş kerak; mavjud 1.8.0 PostgreSQL bazasini 2.0.0 ga ötkaziş yöli hali yöq.
+  qölda yaratib, konstantaga qöyiş kerak.
+- Savdo 1.x bazasi 2.0 da oçilmaydi (Ibrohim, 2026-12-25: hali mijoz yöq). Birinçi mijoz paydo bölganda qayta köriladi.
 - Taşkilotlar orasida tovar va pul uzatiş hujjati yöq (sotuv va kirim bilan qilinadi).
 - Çop etiladigan şakllarda sotuvçi taşkilot hali yöq.
 - Pullik naşr (`savdo-boshqaruv`, 1.8.0) Savdo 2.0 bilan işlamaydi: naşr muzlatilgan.
 
 ## 4. Tekşiruv
 
-`configs/savdo/tests/organizations.tengo` (28 tekşiruv), `standalone` moslik namunalari (Savdo 1.0.0 - 1.8.0 bazalari
-oçiladi), 1.8.0 bazasi haqiqiy `Savdo.exe` da oçilib, brauzerda opsiya öçiq va yoqiq holatda körildi.
+`configs/savdo/tests/organizations.tengo` (29 tekşiruv), `standalone` `TestSavdo_NewDatabase`; haqiqiy `Savdo.exe` da
+brauzerda opsiya öçiq va yoqiq holatda körildi.

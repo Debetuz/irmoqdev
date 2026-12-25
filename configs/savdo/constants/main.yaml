@@ -23,6 +23,15 @@ constants:
     synonyms: {ru: "Розничный покупатель (касса)", uz-Cyrl: "Чакана харидор (касса)", uz-Latn: "Çakana xaridor (kassa)", en: "Retail customer (POS)"}
     type: ref
     ref: Catalog.Counterparties
+  # Narx turlari (Savdo 2.0): hujjatda tur körsatilmasa asosiysi; kassada - öz turi (böş - asosiysi).
+  - name: main_price_type
+    synonyms: {ru: "Основной вид цены", uz-Cyrl: "Асосий нарх тури", uz-Latn: "Asosiy narx turi", en: "Main price type"}
+    type: ref
+    ref: Catalog.PriceTypes
+  - name: pos_price_type
+    synonyms: {ru: "Вид цены в кассе", uz-Cyrl: "Кассадаги нарх тури", uz-Latn: "Kassadagi narx turi", en: "POS price type"}
+    type: ref
+    ref: Catalog.PriceTypes
   - name: retail_markup
     synonyms: {ru: "Наценка по умолчанию, %", uz-Cyrl: "Стандарт устама, %", uz-Latn: "Standart ustama, %", en: "Default markup, %"}
     type: decimal
@@ -71,6 +80,19 @@ constants:
         en: "Currency cash accounts, sales and purchases in currency, rates and monthly revaluation (9540/9620). When off, currency fields and documents are hidden; data is kept."
       hides: [Catalog.Currencies, InformationRegister.ExchangeRates, Document.CurrencyRevaluation, Register.CurrencyCash, Register.CurrencySettlements, Register.FxDifferences, Report.FxDifferences,
         Catalog.CashAccounts.currency, Document.CashIn.rate, Document.CashOut.rate, Document.Sale.currency, Document.Sale.rate, Document.Purchase.currency, Document.Purchase.rate]
+  # Bir neçta narx turi (Savdo 2.0): standart öçiq - har tovarda bitta sotuv narxi.
+  - name: use_price_types
+    synonyms: {ru: "Несколько видов цен", uz-Cyrl: "Бир нечта нарх тури", uz-Latn: "Bir neçta narx turi", en: "Multiple price types"}
+    type: bool
+    default: false
+    feature:
+      group: {ru: "Продажи", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sales"}
+      help:
+        ru: "Розничные, оптовые, VIP цены на один товар. Вид цены задаётся покупателю или договору и подставляется в продажу; может рассчитываться от другого вида (оптовая = розничная - 10%)."
+        uz-Cyrl: "Битта товарга чакана, улгуржи, VIP нархлар. Нарх тури харидор ёки шартномада белгиланади ва сотувга ўзи қўйилади; бошқа турдан ҳисобланиши мумкин (улгуржи = чакана - 10%)."
+        uz-Latn: "Bitta tovarga çakana, ulgurji, VIP narxlar. Narx turi xaridor yoki şartnomada belgilanadi va sotuvga özi qöyiladi; boşqa turdan hisoblanişi mumkin (ulgurji = çakana - 10%)."
+        en: "Retail, wholesale and VIP prices for one item. The price type is set for a customer or contract and filled into sales; it can be calculated from another type (wholesale = retail - 10%)."
+      hides: [Catalog.PriceTypes, Catalog.Counterparties.price_type, Catalog.Contracts.price_type, Document.Sale.price_type, Document.CustomerOrder.price_type, Document.PriceSetup.price_type, InformationRegister.Prices.price_type, Report.PriceList.price_type]
   # Bir neçta firma (Savdo 2.0): standart öçiq - bitta firmali korxonada "Taşkilot" maydonlari körinmaydi.
   - name: use_organizations
     synonyms: {ru: "Несколько организаций", uz-Cyrl: "Бир нечта ташкилот", uz-Latn: "Bir neçta taşkilot", en: "Multiple organizations"}

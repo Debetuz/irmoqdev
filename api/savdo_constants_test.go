@@ -54,7 +54,7 @@ func runSavdoConstants(t *testing.T, ts *httptest.Server) {
 
 	// /metadata: konstantalar va default_constant.
 	_, meta := doJSON(t, http.MethodGet, ts.URL+"/api/v1/metadata", nil)
-	if consts, _ := meta["constants"].([]any); len(consts) != 12 { // 0.39: retail_customer (kassa); Savdo 1.6: use_currency; 2.0: main_organization, use_organizations
+	if consts, _ := meta["constants"].([]any); len(consts) != 15 { // 0.39: retail_customer (kassa); Savdo 1.6: use_currency; 2.0: main_organization, use_organizations, main_price_type, pos_price_type, use_price_types
 		t.Errorf("metadata constants = %v", meta["constants"])
 	}
 
@@ -84,14 +84,12 @@ func runSavdoConstants(t *testing.T, ts *httptest.Server) {
 		t.Errorf("ustama bilan narx = %v, kutilgan 125", row)
 	}
 	// Narxlar registrida narx bor — u ishlatiladi.
-	if resp, b := doJSON(t, http.MethodPost, ts.URL+"/api/v1/info-registers/Prices", map[string]any{"item": item, "price": "149.90", "period": "2026-01-01T00:00:00Z"}); resp.StatusCode != http.StatusCreated {
-		t.Fatalf("Prices: %d %v", resp.StatusCode, b)
-	}
+	setPrice(t, ts.URL+"/api/v1", item, "149.90", "2026-01-01T00:00:00Z")
 	if row := onChange(); trimDec(row["price"].(string)) != "149.9" {
 		t.Errorf("Prices narxi = %v, kutilgan 149.9", row)
 	}
 	// Noma'lum maydon — 404.
-	if resp, _ := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/on-change", map[string]any{"field": "customer"}); resp.StatusCode != http.StatusNotFound {
+	if resp, _ := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/on-change", map[string]any{"field": "warehouse"}); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("on_change yo'q maydon: 404 kutilgandi, %d", resp.StatusCode)
 	}
 }

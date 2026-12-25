@@ -36,6 +36,13 @@ attributes:
     length: 500
     optional: true
     multiline: true
+  # Narx turi (Savdo 2.0): şu xaridorga sotuv va buyurtmada; böş - asosiy narx turi.
+  - name: price_type
+    id: cp-price-type
+    synonyms: {ru: "Вид цены", uz-Cyrl: "Нарх тури", uz-Latn: "Narx turi", en: "Price type"}
+    type: ref
+    ref: Catalog.PriceTypes
+    optional: true
 # Ноёблик (IRMOQ 0.12+, B66): бир ИНН ёки ПИНФЛ икки контрагентда бўлмайди; бўш қиймат такрорланиши мумкин.
   # 1C bilan sinxronlash kaliti (2026-12-07): 1C elementining Ref_Key (GUID), qo'lda yaratilganda bo'sh.
   - name: onec_id
@@ -53,6 +60,7 @@ form:
   groups:
     - {title: "", fields: [title, tin, pinfl], columns: 2}
     - {title: "", fields: [phone, address], columns: 1, page: "Контакты"}
+    - {title: "", fields: [price_type], columns: 1, page: "Продажи"}
     - {title: "", fields: [onec_id], columns: 1, page: "1С"}
 onec:
   source: buh

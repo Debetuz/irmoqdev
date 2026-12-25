@@ -10,6 +10,7 @@ permissions:
     Warehouses: [read]
     Counterparties: [read]
     Contracts: [read]
+    PriceTypes: [read]   # xaridor va şartnoma kartoçkasidagi tur nomi
     Currencies: [read]   # B58: valyutadagi kirim
   documents:
     SupplierOrder: [read, write, post]

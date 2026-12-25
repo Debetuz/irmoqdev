@@ -1,0 +1,138 @@
+// Savdo 2.0: narx turlari - belgilaş hujjati, sana böyiça narx, hisoblanadigan tur, xaridor va şartnoma turi, kassa.
+// Işga tuşiriş: irmoq test -schema configs/savdo -run price_types
+const := func(values) { return api.put("/api/v1/constants", {values: values, version: int(api.get("/api/v1/constants").version)}) }
+form := func(doc, field, header, row, rows) {
+	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
+}
+command := func(name, header, rows) {
+	return api.post("/api/v1/documents/PriceSetup/command", {command: name, header: header, sections: {rows: rows}})
+}
+retail := api.get("/api/v1/constants").values.main_price_type
+assert.ok(retail, "migratsiya asosiy narx turini yaratgan")
+
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Ombor"})
+supplier := catalogs.Counterparties.create({title: "Ta'minotçi"})
+tea := catalogs.Items.create({title: "Çoy", sku: "N-1", unit: unit})
+cup := catalogs.Items.create({title: "Piyola", sku: "N-2", unit: unit})
+p := documents.Purchase.create({supplier: supplier, warehouse: wh}, {rows: [{item: tea, quantity: "100", price: "8000", amount: "800000"}]})
+assert.ok(documents.Purchase.post(p, "2026-03-01T09:00:00Z"), "kirim")
+
+// Narx belgilanmagan: oxirgi kirim + standart ustama (20%).
+price := func(header, item) { return form("Sale", "rows.item", header, {item: item, quantity: "2", price: ""}, []).row.price }
+assert.equal(price({warehouse: wh}, tea), "9600", "kirim narxi + ustama")
+
+// Narx turi körsatilmagan hujjat - asosiy tur. Sana böyiça narx: eski hujjatga eski narx.
+set := func(type, date, rows) {
+	h := {date: date}
+	if type != "" { h.price_type = type }
+	id := documents.PriceSetup.create(h, {rows: rows})
+	return documents.PriceSetup.post(id, date)
+}
+assert.ok(set("", "2026-03-02T09:00:00Z", [{item: tea, price: "10000"}]), "narx 2-martdan")
+assert.ok(set("", "2026-03-10T09:00:00Z", [{item: tea, price: "11000"}, {item: cup, price: "5000"}]), "narx 10-martdan")
+assert.equal(price({date: "2026-03-05T12:00:00Z"}, tea), "10000", "5-martdagi hujjatda eski narx")
+assert.equal(price({date: "2026-03-11T12:00:00Z"}, tea), "11000", "11-martdagi hujjatda yangi narx")
+clock.set("2026-03-12T10:00:00Z")
+assert.ok(set("", "2026-04-01T00:00:00Z", [{item: tea, price: "15000"}]), "kelgusi oydan narx")
+assert.equal(price({}, tea), "11000", "kelgusi narx hali işlamaydi")
+
+// Hisoblanadigan tur: çakana - 10%, 100 sömgaça yaxlitlangan. Opsiya öçiq - faqat asosiy tur.
+whole := catalogs.PriceTypes.create({title: "Ulgurji", base: retail, percent: "-10", round_to: "100"})
+vip := catalogs.PriceTypes.create({title: "VIP"})
+assert.ok(whole, "hisoblanadigan tur")
+assert.equal(price({price_type: whole}, tea), "11000", "opsiya öçiq - asosiy narx")
+assert.ok(const({use_price_types: true}), "opsiya yoqildi")
+assert.equal(price({price_type: whole}, tea), "9900", "ulgurji = 11000 - 10%")
+assert.ok(set("", "2026-03-12T09:00:00Z", [{item: tea, price: "11111"}]), "narx 12-martdan")
+assert.equal(price({price_type: whole}, tea), "10000", "9999.9 -> 10000 (100 gaça yaxlitlaş)")
+assert.fails(set(whole, "2026-03-12T09:00:00Z", [{item: tea, price: "1"}]), "hisoblanadi", "hisoblanadigan turga narx qöyilmaydi")
+assert.fails(catalogs.PriceTypes.create({title: "Zanjir", base: whole}), "özi hisoblanadigan", "tur turdan zanjir bölib hisoblanmaydi")
+assert.fails(catalogs.PriceTypes.update(retail, {base: vip}), "boşqa narx turlari", "asos bölgan tur hisoblanadigan bölmaydi")
+assert.fails(catalogs.PriceTypes.create({title: "Xato", base: retail, percent: "-100"}), "100%", "100% çegirma")
+assert.fails(set("", "2026-03-12T11:00:00Z", [{item: tea, price: "1"}, {item: tea, price: "2"}]), "ikki marta", "takror tovar")
+assert.fails(set("", "2026-03-12T11:00:00Z", [{item: tea, price: "-1"}]), "manfiy", "manfiy narx")
+
+// VIP turida narx yöq: jimgina çakana narx qöyilmaydi.
+r := form("Sale", "rows.item", {price_type: vip}, {item: tea, quantity: "1", price: ""}, [])
+assert.equal(is_undefined(r.row) || is_undefined(r.row.price), true, "narxi yöq turda narx töldirilmaydi")
+assert.ok(set(vip, "2026-03-12T09:00:00Z", [{item: tea, price: "9000"}]), "VIP narxi")
+
+// Xaridor turi va undan ustun şartnoma turi; qatorlar qayta hisoblanadi, narxi yöq tovar özgarmaydi.
+buyer := catalogs.Counterparties.create({title: "Ulgurji xaridor", price_type: whole})
+contract := catalogs.Contracts.create({owner: buyer, title: "VIP şartnoma", price_type: vip})
+rows := [{item: tea, quantity: "3", price: "11111", amount: "33333"}, {item: cup, quantity: "1", price: "5000", amount: "5000"}]
+r = form("Sale", "customer", {customer: buyer, price_type: retail}, undefined, rows)
+assert.equal(r.header.price_type, whole, "xaridorning narx turi")
+assert.equal(r.sections.rows.rows[0].price, "10000", "çoy ulgurji narxda")
+assert.equal(r.sections.rows.rows[0].amount, "30000", "summa qayta hisoblandi")
+assert.equal(r.sections.rows.rows[1].price, "4500", "piyola ulgurji narxda")
+r = form("Sale", "contract", {customer: buyer, contract: contract, price_type: whole}, undefined, rows)
+assert.equal(r.header.price_type, vip, "şartnoma turi ustun")
+assert.equal(r.sections.rows.rows[0].price, "9000", "çoy VIP narxda")
+assert.equal(r.sections.rows.rows[1].price, "5000", "VIP narxi yöq tovar özgarmadi")
+r = form("Sale", "customer", {customer: buyer, price_type: whole}, undefined, [{item: tea, quantity: "1", price: "7777", amount: "7777"}])
+assert.equal(is_undefined(r.sections), true, "tur özgarmasa qölda kiritilgan narx qoladi")
+r = form("CustomerOrder", "customer", {customer: buyer, price_type: retail}, undefined, rows)
+assert.equal(r.sections.rows.rows[0].price, "10000", "buyurtmada ham")
+
+// Buyurtma asosida sotuv: tur va kelişilgan narx buyurtmadan.
+o := documents.CustomerOrder.create({customer: buyer, warehouse: wh, price_type: whole}, {rows: [{item: tea, quantity: "2", price: "9500", amount: "19000", reserve: "0"}]})
+assert.ok(documents.CustomerOrder.post(o, "2026-03-12T09:30:00Z"), "buyurtma")
+f := api.post("/api/v1/documents/Sale/based-on", {source: "CustomerOrder", source_id: o})
+assert.equal(f.header.price_type, whole, "tur buyurtmadan")
+assert.equal(f.sections.rows[0].price, "9500", "kelişilgan narx")
+r = form("Sale", "contract", {customer: buyer, contract: contract, customer_order: o, price_type: whole}, undefined, rows)
+assert.equal(is_undefined(r.sections), true, "buyurtma böyiça sotuvda narx almaşmaydi")
+
+// Valyutadagi sotuv: söm narxi hujjat kursida.
+usd := catalogs.Currencies.create({code: "USD", title: "Dollar"})
+assert.ok(info_registers.ExchangeRates.write({period: "2026-03-01T00:00:00Z", currency: usd, rate: "12000"}), "kurs 1-mart")
+assert.ok(info_registers.ExchangeRates.write({period: "2026-03-11T00:00:00Z", currency: usd, rate: "12500"}), "kurs 11-mart")
+r = form("Sale", "currency", {currency: usd, date: "2026-03-10T10:00:00Z"}, undefined, [{item: cup, quantity: "10", price: "5000", amount: "50000"}])
+assert.equal(r.header.rate, "12000", "hujjat sanasidagi kurs")
+assert.equal(r.sections.rows.rows[0].price, "0.42", "5000 / 12000")
+assert.equal(r.sections.rows.rows[0].amount, "4.2", "summa valyutada")
+
+// Kassa: "Kassadagi narx turi" konstantasi.
+term := catalogs.PosTerminals.create({title: "Kassa 1", warehouse: wh, provider: "test"})
+pos := func() { return form("PosReceipt", "rows.item", {terminal: term}, {item: tea, quantity: "1", price: "0"}, []).row.price }
+assert.equal(pos(), "11111", "kassada asosiy narx")
+assert.ok(const({pos_price_type: vip}), "kassa narx turi")
+assert.equal(pos(), "9000", "kassada VIP narx")
+
+// Belgilaş hujjati buyruqlari: hamma tovar, foizga özgartiriş, kirim narxidan.
+r = command("fill_items", {date: "2026-03-12T10:00:00Z"}, [])
+assert.equal(len(r.sections.rows.rows), 2, "ikkala tovar")
+fr := r.sections.rows.rows
+assert.equal(fr[1].old_price, "11111", "amaldagi narx")
+assert.equal(fr[1].cost, "8000", "oxirgi kirim narxi")
+r = command("change_percent", {percent: "10"}, fr)
+assert.equal(r.sections.rows.rows[0].price, "5500", "5000 + 10%")
+r = command("from_purchase", {percent: "50"}, fr)
+assert.equal(r.sections.rows.rows[1].price, "12000", "8000 + 50%")
+assert.equal(r.sections.rows.rows[0].price, "5000", "kirimi yöq tovar özgarmadi")
+assert.fails(command("change_percent", {}, fr), "foizi", "foiz kiritilmagan")
+f = api.post("/api/v1/documents/PriceSetup/based-on", {source: "Purchase", source_id: p})
+assert.equal(f.sections.rows[0].price, "9600", "kirim asosida: narx + standart ustama")
+
+// Prays-list: hisoblanadigan tur ham, kelgusi narx yöq. Hujjat bekor qilinsa oldingi narx qaytadi, 0 - narx yöq.
+list := func(item, type) {
+	for l in reports.PriceList.run({}) { if l.cells.item == item && l.cells.price_type == type { return l.cells.price } }
+	return ""
+}
+assert.equal(list(tea, retail), "11111", "çakana")
+assert.equal(list(tea, whole), "10000", "ulgurji hisoblangan")
+assert.equal(list(tea, vip), "9000", "VIP")
+assert.equal(list(cup, vip), "", "VIP narxi yöq")
+z := documents.PriceSetup.create({price_type: vip}, {rows: [{item: tea, price: "0"}]})
+assert.ok(documents.PriceSetup.post(z, "2026-03-12T09:45:00Z"), "narx bekor qilindi")
+assert.equal(list(tea, vip), "", "0 - narx yöq")
+assert.ok(documents.PriceSetup.unpost(z), "hujjat bekor qilindi")
+assert.equal(list(tea, vip), "9000", "oldingi narx qaytdi")
+
+users.add("sotuvçi", ["Seller"], {})
+login("sotuvçi")
+assert.fails(documents.PriceSetup.create({}, {rows: [{item: tea, price: "1"}]}), "", "sotuvçi narx belgilay olmaydi")
+assert.equal(price({price_type: whole}, tea), "10000", "sotuvçi narxni köradi")
+logout()

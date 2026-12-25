@@ -44,6 +44,14 @@ header:
     type: string
     length: 36
     optional: true
+  # Narx turi (Savdo 2.0): xaridor yoki şartnomadan töladi; böş - "Asosiy narx turi" konstantasi.
+  - name: price_type
+    id: sale-price-type
+    synonyms: {ru: "Вид цены", uz-Cyrl: "Нарх тури", uz-Latn: "Narx turi", en: "Price type"}
+    type: ref
+    ref: Catalog.PriceTypes
+    default_constant: main_price_type
+    optional: true
   # Taşkilot (Savdo 2.0): böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
   - name: org
     id: sale-org
@@ -97,6 +105,7 @@ form:
         - {field: customer}
         - {field: warehouse}
         - {field: org}
+        - {field: price_type}
     - pages: tabs
       items:
         - page: goods
@@ -148,11 +157,43 @@ on_change:
     d := header.date
     if is_undefined(d) || d == "" { d = "9999-12-31T00:00:00Z" }
     ci := import("currency").info(query, decimal, header.currency, "", d)
-    if !is_undefined(ci.err) || !ci.foreign { set_header({rate: ""}) } else { set_header({rate: ci.rate}) }
+    rate := ""
+    if is_undefined(ci.err) && ci.foreign { rate = ci.rate }
+    set_header({rate: rate})
+    // Narxlar sömda yuritiladi: hujjat valyutasi özgarsa qator narxlari qayta hisoblanadi.
+    pricing := import("pricing")
+    res := pricing.reprice(query, constants, decimal, section_rows("rows"), {price_type: header.price_type, date: header.date, rate: rate},
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+    set_rows("rows", res.rows)
+  # Xaridor yoki şartnoma özgarsa narx turi va (u boşqa bölsa) qatorlardagi narxlar almaşadi.
+  customer: |
+    pricing := import("pricing")
+    res := pricing.on_customer(query, constants, decimal, section_rows("rows"), header,
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+    if !is_undefined(res) {
+        set_header({price_type: res.type})
+        set_rows("rows", res.rows)
+        if res.note != "" { user_message(res.note) }
+    }
+  contract: |
+    pricing := import("pricing")
+    res := pricing.on_customer(query, constants, decimal, section_rows("rows"), header,
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+    if !is_undefined(res) {
+        set_header({price_type: res.type})
+        set_rows("rows", res.rows)
+        if res.note != "" { user_message(res.note) }
+    }
+  price_type: |
+    pricing := import("pricing")
+    res := pricing.reprice(query, constants, decimal, section_rows("rows"), header,
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+    set_rows("rows", res.rows)
+    if res.note != "" { user_message(res.note) }
   rows.item: |
     pricing := import("pricing")
     if row.item != "" {
-        p := pricing.sale_price(query, constants, decimal, row.item)
+        p := pricing.doc_price(query, constants, decimal, row.item, header)
         if !is_undefined(p) {
             set_row({price: p})
             a := pricing.amount(decimal, row.quantity, string(p))
@@ -183,7 +224,7 @@ based_on:
   - source: CustomerOrder
     script_inline: |
       // Buyurtmaning hali jo'natilmagan qismi (OrdersToShip qoldig'i).
-      fill.header.set({org: source.org, customer: source.customer, warehouse: source.warehouse, customer_order: source.id})
+      fill.header.set({org: source.org, customer: source.customer, warehouse: source.warehouse, customer_order: source.id, price_type: source.price_type})
       left := query.run("SELECT b.item AS item, b.quantity_balance AS q, b.amount_balance AS a FROM Register.OrdersToShip.Balance(NULL, customer_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id})
       for r in left {
           price := (r.a / r.q).round(2)

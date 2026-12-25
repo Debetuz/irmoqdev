@@ -13,7 +13,7 @@ pos_org := func(ctx) {
 
 price := func(ctx) {
 	if is_undefined(ctx.item) || ctx.item == "" { return undefined }
-	return pricing.sale_price(ctx.query, ctx.constants, ctx.decimal, ctx.item)
+	return pricing.sale_price(ctx.query, ctx.constants, ctx.decimal, ctx.item, ctx.constants.pos_price_type, "")
 }
 
 vat_percent := func(ctx) {

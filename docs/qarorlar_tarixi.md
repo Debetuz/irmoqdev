@@ -5441,3 +5441,25 @@ kalitida NULL bölmaydi.
 **Platformada nima özgardi:** `migrate.ensure_constant`; `hides:` registr ölçovi va hisobot ustunini ham yaşiradi (aks
 holda bitta firmali mijozda ortiqça ustun çiqardi); migratsiya kodi `internal/appmigrate` ga ajratildi, `irmoq test` va
 `irmoq run -apply-ddl` ham bajaradi. PostgreSQL'da maʼlumot migratsiyasi hali yöq.
+
+## Savdo 2.0: narx turlari; eski baza qöllanmaydi (2026-12-25)
+
+**Eski baza.** Ibrohim: "eski baza qöllab-quvvatlaş şart emas, çunki hali bitta ham mijoz işlatmayapti; mijoz işlatsa öylab
+çora körasan". Şuning uçun Savdo 1.x bazasi 2.0 da oçilmaydi, `migrations/2_0_0.tengo` faqat yangi baza boşlang'iç
+yozuvlarini yaratadi. Savdo 1.x namuna bazalari (`standalone/testdata/compat`) va ularni oçadigan test ham olib
+taşlandi (Ibrohim: "Savdo 1.x bazasini töliq öçirib taşla"); pullik naşrga ötiş testi 1.8.0 ga tayangani uçun u bilan
+birga ketdi. Hammasi git tarixida bor. Baza formati qadamlari (`standalone/formatup.go`) va sxema tili qoidasi (AGENTS
+18, 19) qoladi. Birinçi mijoz çiqqanda: namuna bazalar va ularning testi qaytariladi.
+
+**Narx registri faqat hujjatdan** (`Prices`, `recorder: true`). Avval registrga qölda yozilardi: kim va qaçon
+özgartirgani körinmasdi, xato narxni öçirib bölmasdi. Endi "Narxlarni belgilaş" hujjati; bekor qilinsa oldingi narx
+qaytadi. Excel'dan kiritiş hujjat jadvalida.
+
+**Hisoblanadigan tur saqlanmaydi** - har safar asos narxidan çiqadi (bitta daraja, zanjir taqiqlangan). Rad etilgan variant:
+asos narx belgilanganda hisoblangan narxlarni ham registrga yoziş - foiz özgarsa hamma narx eskirib qolardi.
+
+**Narx topilmasa jim almaştiriş yöq.** Faqat asosiy turda narx bölmasa "oxirgi kirim + standart ustama" işlaydi; boşqa turda
+narx böş qoladi va foydalanuvçiga aytiladi - VIP xaridorga bilmasdan çakana narxda sotilmasin.
+
+**Narx sanasi** - hujjat sanasi (kelgusi sanaga qöyilgan narx oldindan işlamaydi). Buning uçun platformada ikkita özgariş:
+forma `header.date` ni yuboradi (avval yubormasdi - valyuta kursi ham notöğri sanadan olinardi) va skript sörovida `&Now`.

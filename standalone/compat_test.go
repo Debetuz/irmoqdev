@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -93,4 +95,27 @@ func stockQty(c compatClient) string {
 	}
 	res, _ := rows[0]["resources"].(map[string]any)
 	return fmt.Sprint(res["quantity"])
+}
+
+// TestSavdo_NewDatabase - yangi Savdo bazasi: boşlang'iç yozuvlar (asosiy taşkilot, narx turi) tayyor, hujjat ötadi,
+// qayta oçilganda ular takrorlanmaydi.
+func TestSavdo_NewDatabase(t *testing.T) {
+	db := filepath.Join(testutil.TempDir(t), "savdo.db")
+	url, stop := startApp(t, savdoFS(t), db)
+	compatScenario(compatClient{t, url})
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	url, stop = startApp(t, savdoFS(t), db)
+	defer func() { _ = stop() }()
+	c := compatClient{t, url}
+	if q := stockQty(c); !strings.HasPrefix(q, "6") {
+		t.Fatalf("qoldiq %s, kutilgan 6", q)
+	}
+	values, _ := c.do("GET", "/api/v1/constants", nil)["values"].(map[string]any)
+	for constant, catalog := range map[string]string{"main_organization": "Organizations", "main_price_type": "PriceTypes"} {
+		if rows := c.list("/api/v1/catalogs/" + catalog); len(rows) != 1 || rows[0]["id"] != values[constant] {
+			t.Errorf("%s: %v, konstanta %v", catalog, rows, values[constant])
+		}
+	}
 }

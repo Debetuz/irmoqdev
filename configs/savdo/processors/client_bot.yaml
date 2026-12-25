@@ -47,7 +47,10 @@ script_inline: |
   items := func() {
     return query.run("SELECT i.id AS id, i.title AS title, i.unit.title AS unit FROM Catalog.Items AS i WHERE i.deleted = FALSE ORDER BY i.title LIMIT 40", {})
   }
-  price_of := func(id) { return pricing.sale_price(query, constants, decimal, id) }
+  // Bog'langan mijoz öz narx turini köradi, boşqalar - asosiysini.
+  price_type := constants.main_price_type
+  if linked { price_type = pricing.customer_price_type(query, constants, customer, "") }
+  price_of := func(id) { return pricing.sale_price(query, constants, decimal, id, price_type, "") }
   qty_codes := {a: "1", b: "2", c: "3", d: "5", e: "10"}
 
   cb := message.callback
@@ -127,7 +130,7 @@ script_inline: |
     } else {
       qty := decimal(q)
       amount := (qty * p).round(2)
-      documents.CustomerOrder.add({header: {customer: customer, warehouse: wh, comment: "Telegram"},
+      documents.CustomerOrder.add({header: {customer: customer, warehouse: wh, comment: "Telegram", price_type: price_type},
         sections: {rows: [{item: id, quantity: string(qty), price: string(p), amount: string(amount), vat_amount: "0", reserve: "0"}]}})
       notify("*", "Telegram: " + tr("новый заказ на ", "янги буюртма ") + money(amount))
       reply(tr("Заказ принят: ", "Буюртма қабул қилинди: ") + q + " x " + money(p) + " = " + money(amount) + ". " +
