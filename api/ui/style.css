@@ -68,6 +68,9 @@
 }
 
 * { box-sizing: border-box; }
+/* hidden har doim yaşiradi: aks holda display berilgan har sinf (.ref-field, .img-input, ...) uni bosib ketardi va alohida
+   `[hidden]` qoidasi unutilsa element körinib qolardi (2026-12-26). */
+[hidden] { display: none !important; }
 body {
   margin: 0;
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

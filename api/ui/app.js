@@ -4310,21 +4310,28 @@ function condsMet(conds, values, fields) { return (conds || []).every((c) => con
 
 // wireFieldLogic — visible_when (maydon va yorlig'i yashiriladi), required_when (yorliqda "*"), readonly_when
 // (boshqaruvlar o'chiriladi). Har qanday maydon o'zgarganda qayta baholanadi; server required_when'ni baribir tekshiradi.
+// form.layout'da maydon örama içida turadi (.fp-field, yorliği tepada - .field-top, qatorda - .form-hfield): yaşiriladigani
+// eng taşqi örama. Asl elementga tegilmaydi - `view: label|radio` va `multiline` uni özi yaşirgan (2026-12-26).
+// Konfigurator jonli körinişida hamma maydon körinadi, aks holda şartli maydonni bosib tanlab bölmaydi.
 function wireFieldLogic(fields, inputByName) {
   const ruled = fields.filter((f) => (f.visible_when || f.required_when || f.readonly_when) && inputByName.get(f.name));
   if (!ruled.length) return;
   const controls = (el) => (el.matches && el.matches("input,select,textarea,button") ? [el] : [...el.querySelectorAll("input,select,textarea,button")]);
   const initial = new Map(ruled.map((f) => [f.name, controls(inputByName.get(f.name).el).map((c) => c.disabled)]));
-  const labelOf = (el) => { const p = el.previousElementSibling; return p && p.tagName === "LABEL" ? p : null; };
+  const preview = document.body.classList.contains("form-preview");
+  const groupSel = '[data-fkind="group"]';
+  const boxOf = (el) => el.closest(".form-hfield") || el.closest(".field-top") || el.closest(".fp-field") || el;
+  const cellLabel = (box) => { const p = box.previousElementSibling; return p && p.tagName === "LABEL" ? p : null; };
   const apply = () => {
     const values = Object.fromEntries(fields.map((f) => [f.name, rawValueOf(f, inputByName.get(f.name))]));
     for (const f of ruled) {
       const el = inputByName.get(f.name).el;
-      const lab = labelOf(el);
-      if (f.visible_when) {
+      const box = boxOf(el), cell = cellLabel(box);
+      const lab = (box !== el && box.querySelector(":scope > label, :scope > .field-top > label")) || (cell && cell.textContent ? cell : null);
+      if (f.visible_when && !preview) {
         const vis = condsMet(f.visible_when, values, fields);
-        el.hidden = !vis;
-        if (lab) lab.hidden = !vis;
+        box.hidden = !vis;
+        if (cell) cell.hidden = !vis;
       }
       if (f.required_when && lab) lab.classList.toggle("req", condsMet(f.required_when, values, fields));
       if (f.readonly_when) {
@@ -4332,6 +4339,11 @@ function wireFieldLogic(fields, inputByName) {
         controls(el).forEach((c, k) => { c.disabled = ro || (initial.get(f.name)[k] || false); });
       }
     }
+    // Hamma maydoni yaşirilgan guruhdan böş karta yoki yolg'iz sarlavha qolmasin.
+    const groups = new Set();
+    for (const f of ruled) if (f.visible_when && !preview) for (let g = inputByName.get(f.name).el.closest(groupSel); g; g = g.parentElement.closest(groupSel)) groups.add(g);
+    for (const g of groups) g.hidden = false;
+    for (const g of groups) g.hidden = [...g.querySelectorAll(`[data-fpath]:not(${groupSel})`)].every((x) => { const c = x.closest("[hidden]"); return c && c !== g && g.contains(c); });
   };
   for (const [, i] of inputByName) { i.el.addEventListener("input", apply); i.el.addEventListener("change", apply); }
   setTimeout(apply, 0); // yorliqlar DOM'ga qo'yilgach
