@@ -34,6 +34,7 @@ Matn. `buyruq` ham mumkin.
   `t.me/irmoqdev/2`): rasmsiz postda bitta, rasmlida ikkita.
 - `go test ./tools/tgpost` hamma faylni tekşiradi.
 - Platforma nomi postda doim **IrmoqDev** deb yoziladi.
+- "Yaratiş" sözi işlatilmaydi: "yasaş", "tuziş", "yiğiş", "tayyorlaş".
 - Abzas bitta qatorda (Telegram har qator boşini yangi qator qilib körsatadi).
 - Post oçiq repozitoriyda turadi: mijoz nomi va maʼlumoti yozilmaydi.
 - Bir faylni ikki marta yuborsangiz, kanalda ikkita post çiqadi.

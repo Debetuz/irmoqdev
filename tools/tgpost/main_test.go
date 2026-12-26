@@ -26,6 +26,9 @@ func TestRepoPosts(t *testing.T) {
 		if strings.Contains(p.cyr+p.lat, "IRMOQ") {
 			t.Errorf("%s: platforma nomi postda IrmoqDev deb yoziladi", p.name)
 		}
+		if s := strings.ToLower(p.cyr + p.lat); strings.Contains(s, "ярат") || strings.Contains(s, "yarat") {
+			t.Errorf("%s: \"yaratiş\" örniga yasaş, tuziş, yiğiş yoki tayyorlaş yoziladi", p.name)
+		}
 		for _, m := range p.messages() {
 			if m.image == "" {
 				continue

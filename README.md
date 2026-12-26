@@ -45,7 +45,7 @@ Build it with new-app.cmd, change only what the template does not have, rebuild 
 until READY, and tell me the path to the .exe.
 ```
 
-**Ўз дастурингизни яратиш:** қадамлар ва тайёр промтлар - [`docs/qollanma_yangi_dastur.md`](docs/qollanma_yangi_dastur.md).
+**Ўз дастурингизни ясаш:** қадамлар ва тайёр промтлар - [`docs/qollanma_yangi_dastur.md`](docs/qollanma_yangi_dastur.md).
 
 ## Нолдан ёзиш ва IRMOQ билан: вақт ва токен
 

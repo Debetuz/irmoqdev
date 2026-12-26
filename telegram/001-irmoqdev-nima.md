@@ -5,7 +5,7 @@ xabar: 2, 3
 ---
 **IrmoqDev нима?**
 
-IrmoqDev - савдо, омбор, касса ва ҳисоб-китоб дастурларини яратиш учун платформа. Маълумотнома, ҳужжат, регистр ва ҳисоботларни тасвирлайсиз, платформа улардан тайёр дастур йиғади.
+IrmoqDev - савдо, омбор, касса ва ҳисоб-китоб дастурларини ясаш учун платформа. Маълумотнома, ҳужжат, регистр ва ҳисоботларни тасвирлайсиз, платформа улардан тайёр дастур йиғади.
 
 🔹 Натижа битта .exe файл, алоҳида сервер шарт эмас
 🔹 Интерфейс 4 тилда: ўзбек (кирилл ва лотин), рус, инглиз
@@ -18,7 +18,7 @@ IrmoqDev - савдо, омбор, касса ва ҳисоб-китоб дас�
 ===
 **IrmoqDev nima?**
 
-IrmoqDev - savdo, ombor, kassa va hisob-kitob dasturlarini yaratiş uçun platforma. Maʼlumotnoma, hujjat, registr va hisobotlarni tasvirlaysiz, platforma ulardan tayyor dastur yiğadi.
+IrmoqDev - savdo, ombor, kassa va hisob-kitob dasturlarini yasaş uçun platforma. Maʼlumotnoma, hujjat, registr va hisobotlarni tasvirlaysiz, platforma ulardan tayyor dastur yiğadi.
 
 🔹 Natija bitta .exe fayl, alohida server şart emas
 🔹 Interfeys 4 tilda: özbek (kirill va lotin), rus, ingliz

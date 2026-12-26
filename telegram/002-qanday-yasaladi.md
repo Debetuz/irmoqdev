@@ -3,28 +3,34 @@ rasm: docs/images/telegram/konfigurator_kirill.png
 rasm_lotin: docs/images/telegram/konfigurator_lotin.png
 xabar: 4, 5
 ---
-**Дастур қандай яратилади?**
+**Дастур қандай ясалади?**
 
-Мантиғи 1С:Предприятие билан ишлаганларга таниш:
+🤖 IrmoqDev платформасида дастур асосан сунъий интеллект (СИ) моделлари ёрдамида ясалади. Кодни ўзингиз ёзишингиз шарт эмас.
 
-1️⃣ Маълумотномалар: товар, контрагент, омбор
-2️⃣ Ҳужжатлар: кирим, сотув, тўлов
-3️⃣ Регистрлар: қолдиқ, қарз, пул
-4️⃣ Ҳисоботлар ва босма шакллар
+1️⃣ СИга бизнесингизни оддий сўзлар билан тушунтирасиз: нима сотасиз, қандай ҳужжат ва ҳисобот керак
+2️⃣ СИ режа тузади, сиз уни кўриб тасдиқлайсиз
+3️⃣ СИ маълумотнома, ҳужжат, регистр ва ҳисоботларни матн файлларида ёзади
+4️⃣ Платформа файлларни текширади, хатосини СИ тузатади
+5️⃣ Битта .exe дастур йиғилади
 
-Буларнинг ҳаммаси оддий матн файлларида ёзилади. Шунинг учун сунъий интеллект ёрдамчиси ҳам уларни ўқийди ва ёзади: унга бизнесингизни тушунтирасиз, у керакли файлларни тайёрлайди.
+Формалар, рўйхатлар ва менюни платформа ўзи чизади. СИ учун йўриқнома репозиторийда тайёр туради, шунинг учун у қоидаларни ўзи ўқиб олади.
 
-Формалар, рўйхатлар ва ҳисоботлар интерфейсини платформа ўзи чизади.
+Майда ўзгаришларни расмдаги Конфигураторда қўлда ҳам қиласиз.
+
+Сизга қандай дастур керак? Изоҳда ёзинг.
 ===
-**Dastur qanday yaratiladi?**
+**Dastur qanday yasaladi?**
 
-Mantiği 1C:Enterprise bilan işlaganlarga taniş:
+🤖 IrmoqDev platformasida dastur asosan sunʼiy intellekt (SI) modellari yordamida yasaladi. Kodni özingiz yozişingiz şart emas.
 
-1️⃣ Maʼlumotnomalar: tovar, kontragent, ombor
-2️⃣ Hujjatlar: kirim, sotuv, tölov
-3️⃣ Registrlar: qoldiq, qarz, pul
-4️⃣ Hisobotlar va bosma şakllar
+1️⃣ SIga biznesingizni oddiy sözlar bilan tuşuntirasiz: nima sotasiz, qanday hujjat va hisobot kerak
+2️⃣ SI reja tuzadi, siz uni körib tasdiqlaysiz
+3️⃣ SI maʼlumotnoma, hujjat, registr va hisobotlarni matn fayllarida yozadi
+4️⃣ Platforma fayllarni tekşiradi, xatosini SI tuzatadi
+5️⃣ Bitta .exe dastur yiğiladi
 
-Bularning hammasi oddiy matn fayllarida yoziladi. Şuning uçun sunʼiy intellekt yordamçisi ham ularni öqiydi va yozadi: unga biznesingizni tuşuntirasiz, u kerakli fayllarni tayyorlaydi.
+Formalar, röyxatlar va menyuni platforma özi çizadi. SI uçun yöriqnoma repozitoriyda tayyor turadi, şuning uçun u qoidalarni özi öqib oladi.
 
-Formalar, röyxatlar va hisobotlar interfeysini platforma özi çizadi.
+Mayda özgarişlarni rasmdagi Konfiguratorda qölda ham qilasiz.
+
+Sizga qanday dastur kerak? Izohda yozing.

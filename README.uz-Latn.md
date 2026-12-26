@@ -40,7 +40,7 @@ menyu şablonda bor. Özgartirgandan keyin: `build-app.cmd Hisob`.
 
 SI vosita (opencode, Claude Code, Cursor va h.k., kiçik model bilan ham) uçun yöriqnoma: [`docs/BUILD_APP.md`](docs/BUILD_APP.md).
 
-**Öz dasturingizni yaratiş:** qadamlar va tayyor promtlar - [`docs/qollanma_yangi_dastur.uz-Latn.md`](docs/qollanma_yangi_dastur.uz-Latn.md).
+**Öz dasturingizni yasaş:** qadamlar va tayyor promtlar - [`docs/qollanma_yangi_dastur.uz-Latn.md`](docs/qollanma_yangi_dastur.uz-Latn.md).
 
 ## Noldan yoziş va IRMOQ bilan: vaqt va token
 
