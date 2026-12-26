@@ -5,8 +5,10 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.58.0 (tayyorlanmoqda)
+## 0.58.0 (2026-12-26)
 
+- 0.57.0 alohida reliz qilinmagan: uning özgarişlari (zaxira rotatsiyasi tuzatilgani, Go 1.26.12 xavfsizlik tuzatişlari,
+  yangiroq platforma kerakligi aniq aytilişi) ham şu versiyada, tafsiloti quyida öz bölimida.
 - 0.56.1 va 0.56.2 dagi qayta ötkaziş tuzatişlari ham şu versiyada (quyida, öz bölimlarida).
 - **Röyxatda guruhlab ötkaziş xulosasi tuşunarli böldi.** Avval allaqaçon ötkazilgan hujjatlar ham "Bajarilmadi" soniga
   qöşilardi va sabab texnik matnda çiqardi. Endi: "3 ta ötkazildi, 7 tasi avvaldan ötkazilgan edi". Haqiqatan ötmagani
