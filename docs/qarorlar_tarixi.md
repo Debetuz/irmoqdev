@@ -5709,3 +5709,14 @@ Soliştirmadagi F10. Oy yopiş hujjati ketma-ketlik buzilganda rad etilardi, lek
 - **Jadval**: yangi `kind` emas, `scheduled_job` ga `action: repost`. Özi yoqilmaydi: qayta ötkaziş paytida boşqalar hujjat
   ötkaza olmaydi, vaqtni konfiguratsiya muallifi tanlaydi. Tugma va iş bitta `execRepost` dan ötadi.
 - Test: `api/repost_job_test.go`, `metadata/scheduled_action_test.go`, `internal/uitest/repost_link_test.go`.
+
+## Tahrir ketayotgan hujjat himoyasi (2026-12-26, 0.59)
+
+Soliştirmadagi C5. `api/docgate.go`: tahrir hujjatni yolg'iz oladi, oddiy amallar (saqlaş, ötkaziş, bekor qiliş, belgilaş,
+bosqiç, almaşuv) rad etiladi, `GET` kutadi. Test eski kodda körsatdi: orada qöyilgan öçiriş belgisi tahrirni ham, eski
+holatni tiklaşni ham yiqitardi va hujjat ötkazilmay qolardi.
+
+- **Rad etilgan**: hamma ötkazişni şu paytga töxtatiş (qayta ötkaziş kabi) - har tahrir hammani kutdirardi.
+- **Çegara**: tahrir paytida QOLDIQ ham bir necha millisekund oraliq holatda: şu tovarni sotayotgan boşqa hujjat notögri rad
+  etilişi yoki öşa qoldiqni olib qöyişi mumkin (unda tahrir eski holatga qaytadi). Töliq yeçim - bitta tranzaksiya, alohida iş.
+- Test: `api/doc_busy_test.go` (SQLite + PostgreSQL).

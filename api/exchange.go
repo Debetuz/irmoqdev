@@ -977,6 +977,11 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// o'tkazsa, eskirgan versiya - butun xabar bekor (aks holda harakatlar ikki marta yozilardi).
 	versions := map[string]int64{}
 	for _, o := range docs {
+		free, err := s.docs.use(o.ID) // şu hujjatni kimdir tahrirlayotgan bölsa xabar keyingi sinxronlaşga qoladi
+		if err != nil {
+			return compensate(fmt.Errorf("Document.%s %s: %w", o.Object, o.ID, err))
+		}
+		defer free()
 		doc := reg.Documents[o.Object]
 		find := func() ([]storage.Record, error) {
 			return s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})

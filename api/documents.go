@@ -469,6 +469,7 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.docs.wait(r.Context(), id) // tahrirning oraliq holati körinmasin
 	header, sections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
 		writeError(w, err)
@@ -497,6 +498,12 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	free, err := s.docs.use(id) // tahriri ketayotgan hujjatga tegilmaydi (docgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer free()
 	if err := s.gate.blocked(id); err != nil { // qayta ötkaziş uni vaqtinça bekor qilgan, bu qoralama emas
 		writeError(w, err)
 		return
@@ -579,6 +586,12 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	r = r.WithContext(ctx)
+	free, err := s.docs.use(id) // tahriri ketayotgan hujjatga tegilmaydi (docgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer free()
 	// period ixtiyoriy (2026-12-06): berilmasa - hujjat sanasi (1C kabi, harakatlar hujjat sanasi bilan).
 	var period time.Time
 	if req.Period != "" {
@@ -717,6 +730,12 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	r = r.WithContext(ctx)
+	free, err := s.docs.use(id) // tahriri ketayotgan hujjatga tegilmaydi (docgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer free()
 	if err := document.Unpost(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id); err != nil {
 		writeError(w, err)
 		return

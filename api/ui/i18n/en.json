@@ -1989,5 +1989,6 @@
   "repost.clear_why": "Reason",
   "repost.clear": "Clear the mark",
   "repost.cleared": "The mark from {date} was cleared at {at} by {user}. Reason: {reason}",
-  "errmsg.ask_admin": "An administrator can do this"
+  "errmsg.ask_admin": "An administrator can do this",
+  "err.document_busy": "Another user is reposting this document right now, try again in a moment"
 }

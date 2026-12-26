@@ -111,6 +111,12 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	r = r.WithContext(ctx)
+	free, err := s.docs.edit(id) // bekor qiliş va qayta ötkaziş orasida hujjatga boşqa amal qilinmasin (docgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer free()
 	old, oldSections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
 		writeError(w, err)
@@ -179,6 +185,9 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 	oldSections map[string][]map[string]any, header map[string]any, sections map[string][]map[string]any) (time.Time, error) {
 	if err := document.Unpost(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), s.Store, doc, id); err != nil {
 		return time.Time{}, err // hech narsa o'zgarmagan
+	}
+	if s.editPause != nil {
+		s.editPause()
 	}
 	var cause error
 	if err := document.Update(ctx, s.Store, doc, id, header, sections); err != nil {

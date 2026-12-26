@@ -115,6 +115,12 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 	}
 	defer release()
 	r = r.WithContext(ctx)
+	free, err := s.docs.use(id) // tahriri ketayotgan hujjatga tegilmaydi (docgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer free()
 	if err := document.SetDeletionMark(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return
@@ -141,6 +147,12 @@ func (s *Server) handleDocumentState(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	free, err := s.docs.use(r.PathValue("id")) // tahriri ketayotgan hujjatga tegilmaydi (docgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer free()
 	if req.State == "" {
 		writeError(w, fmt.Errorf("tana maydoni \"state\" berilmagan"))
 		return

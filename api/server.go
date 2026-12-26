@@ -28,10 +28,14 @@ type Server struct {
 	uiOpened atomic.Bool
 	// gate - qayta ötkaziş va boşqa ötkazişlar bir vaqtda işlamasin (postgate.go).
 	gate postGate
+	// docs - ötkazilgan hujjat tahriri paytida şu hujjatga boşqa amal qilinmasin (docgate.go).
+	docs docGate
 	// RepostPause - faqat test uçun: hujjatlar bekor qilingan, hali qayta ötkazilmagan payt.
 	RepostPause func()
-	Reg         *metadata.SchemaRegistry
-	Store       storage.Engine
+	// editPause - faqat test uçun: ötkazilgan hujjat tahririda eski harakatlar olingan, yangisi hali yozilmagan payt.
+	editPause func()
+	Reg       *metadata.SchemaRegistry
+	Store     storage.Engine
 
 	debug debugRegistry // B53: veb-otladchik sessiyalari
 

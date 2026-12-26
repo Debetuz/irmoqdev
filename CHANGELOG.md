@@ -30,6 +30,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kim, qaçon va nega olib taşlagani sahifada qoladi. Töxtagan navbat turganda mumkin emas. API: `POST /api/v1/repost/clear`.
 - **Oy yopiş rad etilsa, tuzatişga havola.** "Ketma-ketlik buzilgan" xatosida administratorga qayta ötkaziş sahifasi havolasi
   çiqadi, "Sanagaça" yopilayotgan oyning oxiri bilan töldirilgan. Boşqa foydalanuvçiga buni administrator qilişi aytiladi.
+- **Tuzatildi: ötkazilgan hujjat tahriri paytida uni boşqa odam buzib qöyişi mumkin edi.** Tahrir uç qadam (bekor qiliş,
+  yoziş, ötkaziş); orada hujjat "qoralama" körinardi va boşqa foydalanuvçining saqlaşi, ötkazişi yoki belgilaşi tahrirni
+  yöqotardi yoki hujjat ötkazilmay qolardi. Endi şu hujjatga boşqa amal tahrir tugaguniça rad etiladi (409 `document_busy`),
+  hujjatni oçiş esa tugaşini kutadi. Boşqa hujjatlarga taʼsir qilmaydi.
 - **Jadval böyiça qayta ötkaziş**: `kind: scheduled_job` da `processor` örniga `action: repost`. Belgi yöq bölsa heç narsa
   qilmaydi; töxtagan navbat bölsa davom ettiradi; ötmagan hujjatlar sababi bilan iş tarixida. "Reglament işlari" sahifasida
   yoqib-öçiriladi. Kompyuter tunda öçiq bölsa iş bajarilmaydi (boşqa reglament işlari kabi).

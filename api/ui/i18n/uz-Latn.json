@@ -1989,5 +1989,6 @@
   "repost.clear_why": "Sababi",
   "repost.clear": "Belgini olib taşlaş",
   "repost.cleared": "{date} dan qöyilgan belgi {at} da olib taşlangan, foydalanuvçi: {user}. Sababi: {reason}",
-  "errmsg.ask_admin": "Buni administrator qiladi"
+  "errmsg.ask_admin": "Buni administrator qiladi",
+  "err.document_busy": "Bu hujjatni hozir boşqa foydalanuvçi qayta ötkazyapti, bir ozdan keyin urinib köring"
 }
