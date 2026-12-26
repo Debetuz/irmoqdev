@@ -328,7 +328,8 @@ function errTech(err) {
 }
 
 function errorBox(err) {
-  return h("div", { class: "alert err" }, h("span", { class: "err-text" }, errText(err)), errTech(err));
+  return h("div", { class: "alert err" }, h("span", { class: "err-text" }, errText(err)),
+    err && err.action ? [" ", h("a", { class: "err-action", href: err.action.href }, err.action.label)] : null, errTech(err));
 }
 
 function setError(slot, err) {
@@ -495,6 +496,8 @@ async function apiError(data, status) {
   err.field = (d.info && d.info.field) || null;
   err.incident = d.incident;
   err.code = d.code;
+  // Sababni tuzatadigan sahifa: qayta ötkazişni faqat administrator qiladi.
+  if (d.info && d.info.sequence_from && ((state.meta || {}).me || {}).admin) err.action = { href: "#/repost" + (d.info.sequence_to ? "?to=" + enc(d.info.sequence_to) : ""), label: t("nav.repost") };
   err.body = data; // to'liq javob (masalan import qator xatolari)
   return err;
 }
@@ -513,7 +516,7 @@ async function explainError(d, status) {
   else if (info.shortage) text = await shortageText(info.shortage);
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.lock_date) text = t(info.doc_date ? "errmsg.period_locked_doc" : "errmsg.period_locked", { lock: wallDate(info.lock_date), date: wallDate(info.doc_date) });
-  else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) });
+  else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
   else if (info.line) text = t("errmsg.query_at", { line: info.line, column: info.column });
@@ -4813,7 +4816,7 @@ async function jobsView(name) {
     const b = h("button", { type: "button", class: "btn small" }, t("jobs.run_now"));
     b.addEventListener("click", () => act(slot, [b], async () => {
       const r = await api("POST", `/api/v1/jobs/${enc(j.name)}/run`);
-      toast(r.ok ? t("jobs.run_ok", { n: r.created }) : t("jobs.run_failed") + ": " + r.error);
+      toast(r.ok ? (j.action ? t("jobs.ok") : t("jobs.run_ok", { n: r.created })) : t("jobs.run_failed") + ": " + r.error);
       render();
     }));
     return b;
@@ -4848,12 +4851,12 @@ async function jobView(name) {
   const run = h("button", { type: "button", class: "btn primary" }, t("jobs.run_now"));
   run.addEventListener("click", () => act(slot, [run], async () => {
     const r = await api("POST", `/api/v1/jobs/${enc(name)}/run`);
-    toast(r.ok ? t("jobs.run_ok", { n: r.created }) : t("jobs.run_failed"));
+    toast(r.ok ? (j.action ? t("jobs.ok") : t("jobs.run_ok", { n: r.created })) : t("jobs.run_failed"));
     render();
   }));
   const info = [
     [t("jobs.schedule"), h("code", null, j.schedule)],
-    [t("jobs.processor"), h("span", null, (() => { try { return lbl(metaOf("processors", j.processor)); } catch { return j.processor; } })())],
+    [t("jobs.processor"), h("span", null, j.action === "repost" ? t("nav.repost") : (() => { try { return lbl(metaOf("processors", j.processor)); } catch { return j.processor; } })())],
     [t("jobs.enabled"), h("span", null, j.enabled ? t("common.yes") : t("common.no"))],
     [t("jobs.next"), h("span", null, j.next_run ? localTime(j.next_run) : "-")],
   ];
@@ -4867,7 +4870,7 @@ async function jobView(name) {
       { label: t("jobs.duration"), num: true, value: (r) => `${r.duration_ms} ms` },
       { label: t("jobs.result"), value: (r) => h("span", { class: r.ok ? "" : "danger" }, r.ok ? t("jobs.ok") : t("jobs.failed")) },
       { label: t("jobs.created"), num: true, value: (r) => String(r.created || 0) },
-      { label: t("jobs.output"), value: (r) => h("span", { class: "small" }, r.error || (r.log || []).join("; ")) },
+      { label: t("jobs.output"), value: (r) => h("span", { class: "small" }, [r.error, ...(r.log || [])].filter(Boolean).join("; ")) },
     ], j.runs || [], { empty: t("jobs.no_runs") })));
 }
 
@@ -5444,7 +5447,7 @@ async function repostView() {
   inp.value = toLocalInput(st.sequence_from || "");
   const slot = h("div");
   const out = h("div");
-  const to = h("input", { type: "date", id: "repost-to" });
+  const to = h("input", { type: "date", id: "repost-to", value: routeQuery().get("to") || "" }); // oy yopiş xatosidan havola
   const all = h("input", { type: "checkbox", id: "repost-all" });
   // Belgini qayta ötkazmasdan olib taşlaş: sabab majburiy, izi (kim, qaçon, nega) şu yerda qoladi.
   const why = h("textarea", { rows: 2, maxlength: 500, id: "repost-clear-why" });

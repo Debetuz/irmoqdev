@@ -28,6 +28,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   öqiydigan hujjat bölsa, rad etiladi (422 `repost_partial`). API: `POST /api/v1/repost {to: "2026-01-31"}`.
 - **Belgini qayta ötkazmasdan olib taşlaş** (faqat administrator): farq maʼlum va qabul qilingan bölsa. Sabab majburiy;
   kim, qaçon va nega olib taşlagani sahifada qoladi. Töxtagan navbat turganda mumkin emas. API: `POST /api/v1/repost/clear`.
+- **Oy yopiş rad etilsa, tuzatişga havola.** "Ketma-ketlik buzilgan" xatosida administratorga qayta ötkaziş sahifasi havolasi
+  çiqadi, "Sanagaça" yopilayotgan oyning oxiri bilan töldirilgan. Boşqa foydalanuvçiga buni administrator qilişi aytiladi.
+- **Jadval böyiça qayta ötkaziş**: `kind: scheduled_job` da `processor` örniga `action: repost`. Belgi yöq bölsa heç narsa
+  qilmaydi; töxtagan navbat bölsa davom ettiradi; ötmagan hujjatlar sababi bilan iş tarixida. "Reglament işlari" sahifasida
+  yoqib-öçiriladi. Kompyuter tunda öçiq bölsa iş bajarilmaydi (boşqa reglament işlari kabi).
 
 ## 0.58.1 (2026-12-26)
 

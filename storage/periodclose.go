@@ -34,7 +34,7 @@ func CheckSequence(ctx context.Context, store any, period time.Time) error {
 		return fmt.Errorf("ketma-ketlik belgisi noto'g'ri saqlangan (%q): %w", v, err)
 	}
 	if !from.After(period) {
-		return &SequenceError{From: from.UTC(),
+		return &SequenceError{From: from.UTC(), To: period,
 			Err: fmt.Errorf("%w: %s dan buzilgan - avval ketma-ketlikni tiklang, keyin davrni yoping", ErrSequenceBroken, from.UTC().Format("02.01.2006 15:04"))}
 	}
 	return nil

@@ -217,19 +217,27 @@ type repostRequest struct {
 
 // POST /api/v1/repost {from?, continue?} — faqat admin.
 func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
-	ss, err := s.settings()
-	if err != nil {
-		writeError(w, err)
-		return
-	}
 	var req repostRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
 		return
 	}
-	if !s.gate.begin() {
-		writeError(w, errRepostRunning)
+	out, err := s.execRepost(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// execRepost - qayta ötkaziş: sahifadagi tugma va reglament işi (repostJob) uçun bitta yöl. Natija - javob tanasi.
+func (s *Server) execRepost(ctx context.Context, req repostRequest) (map[string]any, error) {
+	ss, err := s.settings()
+	if err != nil {
+		return nil, err
+	}
+	if !s.gate.begin() {
+		return nil, errRepostRunning
 	}
 	s.publishRepost(true)
 	defer func() {
@@ -238,73 +246,59 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 	}()
 	// Sahifa yopilsa ham jarayon oxirigaça boradi, navbat va belgini tozalaş bilan birga: yarmida uzilsa bekor qilingan
 	// hujjatlar ötkazilmagan holda qolardi.
-	ctx := context.WithoutCancel(r.Context())
+	ctx = context.WithoutCancel(ctx)
 	q, err := s.loadRepostQueue(ctx)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 	var left []repostItem
 	if q != nil {
 		if left, err = s.unpostedItems(ctx, q); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 	}
 	if len(left) > 0 && !req.Continue {
-		writeError(w, fmt.Errorf("%w: oldingi qayta o'tkazish tugallanmagan (%d ta hujjat) - {\"continue\": true} bilan davom ettiring", storage.ErrStaleState, len(left)))
-		return
+		return nil, fmt.Errorf("%w: oldingi qayta o'tkazish tugallanmagan (%d ta hujjat) - {\"continue\": true} bilan davom ettiring", storage.ErrStaleState, len(left))
 	}
 	if q != nil && req.Continue {
 		if q, err = s.refreshQueue(ctx, q, left); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 		if err := s.saveRepostQueue(ctx, q); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 	} else { // navbat yöq yoki undagi hamma hujjatni foydalanuvçi özi ötkazgan
 		fromStr := req.From
 		if fromStr == "" {
 			if fromStr, _, err = ss.Setting(ctx, settingSequenceFrom); err != nil {
-				writeError(w, err)
-				return
+				return nil, err
 			}
 		}
 		if fromStr == "" {
-			writeError(w, fmt.Errorf("\"from\" berilmagan va ketma-ketlik buzilmagan — qayta o'tkazish kerak emas"))
-			return
+			return nil, fmt.Errorf("\"from\" berilmagan va ketma-ketlik buzilmagan — qayta o'tkazish kerak emas")
 		}
 		from, err := time.Parse(time.RFC3339Nano, fromStr)
 		if err != nil {
-			writeError(w, fmt.Errorf("\"from\" RFC3339 emas: %w", err))
-			return
+			return nil, fmt.Errorf("\"from\" RFC3339 emas: %w", err)
 		}
 		if err := storage.CheckPeriodLock(ctx, s.Store, from); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 		q = &repostQueue{From: from, All: req.All}
 		if q.To, err = parseRepostTo(req.To, from); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 		if q.Mark, _, err = ss.Setting(ctx, settingSequenceFrom); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 		if q.Items, err = s.collectRepost(ctx, from, q.To, q.All); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 		if err := s.checkRepostPartial(q); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 		if err := s.saveRepostQueue(ctx, q); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
 	}
 
@@ -312,31 +306,70 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	res, err := s.runRepost(ctx, q)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 	if err := s.saveRepostReport(ctx, ss, res, q.To); err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 	if len(res.failed) > 0 {
 		if left, err = s.unpostedItems(ctx, q); err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"done": false, "reposted": res.done, "pending": len(left), "failed": res.failed[0], "failed_list": res.failed, "late": orEmpty(res.late)})
-		return
+		return map[string]any{"done": false, "reposted": res.done, "pending": len(left), "failed": res.failed[0], "failed_list": res.failed, "late": orEmpty(res.late)}, nil
 	}
 	// Tugadi: navbat tozalanadi, buzilish belgisi (agar shu sanadan keyin bo'lsa) olib tashlanadi.
 	if err := ss.SetSetting(ctx, settingRepostQueue, ""); err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
 	if err := s.finishSequence(ctx, ss, q); err != nil {
-		writeError(w, err)
-		return
+		return nil, err
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"done": true, "reposted": res.done, "pending": 0, "late": orEmpty(res.late), "to": q.To, "ms": time.Since(started).Milliseconds()})
+	return map[string]any{"done": true, "reposted": res.done, "pending": 0, "late": orEmpty(res.late), "to": q.To, "ms": time.Since(started).Milliseconds()}, nil
+}
+
+// repostJob - reglament işi (`action: repost`, 0.59): ketma-ketlik buzilgan yoki oldingi qayta ötkaziş töxtagan bölsa
+// tiklaydi, aks holda heç narsa qilmaydi. Ötmay qolgan hujjat - iş xatosi, sabablari tarixda.
+func (s *Server) repostJob(ctx context.Context) (map[string]any, error) {
+	ss, err := s.settings()
+	if err != nil {
+		return nil, err
+	}
+	from, _, err := ss.Setting(ctx, settingSequenceFrom)
+	if err != nil {
+		return nil, err
+	}
+	q, err := s.loadRepostQueue(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var left []repostItem
+	if q != nil {
+		if left, err = s.unpostedItems(ctx, q); err != nil {
+			return nil, err
+		}
+	}
+	if from == "" && len(left) == 0 {
+		return map[string]any{"created": 0, "log": []string{"ketma-ketlik buzilmagan"}}, nil
+	}
+	out, err := s.execRepost(ctx, repostRequest{Continue: len(left) > 0})
+	if err != nil {
+		return nil, err
+	}
+	lines := []string{fmt.Sprintf("%v ta hujjat qayta ötkazildi", out["reposted"])}
+	add := func(what string, list []map[string]any) {
+		for _, f := range list {
+			lines = append(lines, fmt.Sprintf("%s: %v %v: %v", what, f["doc"], f["number"], f["error"]))
+		}
+	}
+	late, _ := out["late"].([]map[string]any)
+	add("vaqtini tekşiring", late)
+	failed, _ := out["failed_list"].([]map[string]any)
+	add("ötmadi", failed)
+	res := map[string]any{"created": 0, "log": lines}
+	if len(failed) > 0 {
+		return res, fmt.Errorf("%d ta hujjat ötmadi, sahifa: Система - Восстановление последовательности", len(failed))
+	}
+	return res, nil
 }
 
 // parseRepostTo - "sanagaça" çegarasi; böş matn - çegara yöq.

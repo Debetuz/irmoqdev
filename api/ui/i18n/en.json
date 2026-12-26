@@ -1988,5 +1988,6 @@
   "repost.clear_hint": "Documents are not changed: the cost stays as it was. Do this only if the difference is known and accepted. The reason is saved.",
   "repost.clear_why": "Reason",
   "repost.clear": "Clear the mark",
-  "repost.cleared": "The mark from {date} was cleared at {at} by {user}. Reason: {reason}"
+  "repost.cleared": "The mark from {date} was cleared at {at} by {user}. Reason: {reason}",
+  "errmsg.ask_admin": "An administrator can do this"
 }

@@ -50,7 +50,8 @@ func (e *NotNullError) Unwrap() error { return e.Err }
 // SequenceError - hujjatlar ketma-ketligi From dan buzilgan.
 type SequenceError struct {
 	From time.Time
-	Err  error // ErrSequenceBroken texnik matn bilan
+	To   time.Time // yopilayotgan davr oxiri: şu paytgaça tiklaş kifoya
+	Err  error     // ErrSequenceBroken texnik matn bilan
 }
 
 func (e *SequenceError) Error() string { return e.Err.Error() }

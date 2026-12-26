@@ -17,6 +17,7 @@ import (
 //	schedule: "30 2 * * *"        # cron, 5 maydon: daqiqa soat kun oy hafta_kuni (server mahalliy vaqti)
 //	processor: CheckPrices         # kind: processor
 //	params: {date: "{{today}}"}    # ishlov parametrlari; {{today}}, {{now}}, {{today|minus_days:N}}, {{today|start_of_month}}
+//	action: repost                 # processor örniga (0.59): ketma-ketlikni tiklaş; params yöq
 //	enabled: true                  # standart true; ish vaqtida UI'dan o'chirib-yoqiladi
 type ScheduledJobDef struct {
 	Name      string
@@ -24,9 +25,13 @@ type ScheduledJobDef struct {
 	Schedule  string
 	Cron      *CronSpec
 	Processor string
+	Action    string // platforma amali (JobActionRepost), Processor örniga
 	Params    map[string]any
 	Enabled   bool
 }
+
+// JobActionRepost - ketma-ketlik buzilgan bölsa hujjatlarni qayta ötkaziş (api/repost.go, repostJob).
+const JobActionRepost = "repost"
 
 type rawScheduledJob struct {
 	Kind      string            `yaml:"kind"`
@@ -34,6 +39,7 @@ type rawScheduledJob struct {
 	Synonyms  map[string]string `yaml:"synonyms"`
 	Schedule  string            `yaml:"schedule"`
 	Processor string            `yaml:"processor"`
+	Action    string            `yaml:"action"` // 0.59
 	Params    map[string]any    `yaml:"params"`
 	Enabled   *bool             `yaml:"enabled"`
 }
@@ -43,7 +49,7 @@ func parseScheduledJob(el errorList, rj rawScheduledJob) *ScheduledJobDef {
 		return nil
 	}
 	j := &ScheduledJobDef{Name: rj.Name, Synonyms: parseSynonyms(el, "synonyms", "ScheduledJob."+rj.Name, rj.Synonyms),
-		Schedule: strings.TrimSpace(rj.Schedule), Processor: rj.Processor, Params: rj.Params, Enabled: rj.Enabled == nil || *rj.Enabled}
+		Schedule: strings.TrimSpace(rj.Schedule), Processor: rj.Processor, Action: rj.Action, Params: rj.Params, Enabled: rj.Enabled == nil || *rj.Enabled}
 	if j.Params == nil {
 		j.Params = map[string]any{}
 	}
@@ -52,8 +58,16 @@ func parseScheduledJob(el errorList, rj rawScheduledJob) *ScheduledJobDef {
 	} else {
 		j.Cron = c
 	}
-	if rj.Processor == "" {
-		el.addf("processor", "ScheduledJob.%s: processor majburiy", rj.Name)
+	switch {
+	case rj.Action == "" && rj.Processor == "":
+		el.addf("processor", "ScheduledJob.%s: processor majburiy (yoki action: %s)", rj.Name, JobActionRepost)
+	case rj.Action == "":
+	case rj.Action != JobActionRepost:
+		el.addf("action", "ScheduledJob.%s: action %q nomaʼlum (bor: %s)", rj.Name, rj.Action, JobActionRepost)
+	case rj.Processor != "":
+		el.addf("processor", "ScheduledJob.%s: processor va action birga berilmaydi", rj.Name)
+	case len(rj.Params) > 0:
+		el.addf("params", "ScheduledJob.%s: action: %s da params yöq", rj.Name, rj.Action)
 	}
 	return j
 }
@@ -61,6 +75,9 @@ func parseScheduledJob(el errorList, rj rawScheduledJob) *ScheduledJobDef {
 func linkScheduledJobs(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	for _, name := range sortedKeys(reg.ScheduledJobs) {
 		j := reg.ScheduledJobs[name]
+		if j.Action != "" {
+			continue
+		}
 		fel := el.withFile(fileOf["ScheduledJob."+name])
 		checkProcessorParams(fel, reg, "ScheduledJob."+name, j.Processor, j.Params)
 	}

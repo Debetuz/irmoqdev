@@ -28,6 +28,7 @@ type errorInfo struct {
 	LockDate     string        `json:"lock_date,omitempty"`     // davr şu kungaça yopilgan (YYYY-MM-DD)
 	DocDate      string        `json:"doc_date,omitempty"`      // hujjat sanasi (YYYY-MM-DD)
 	SequenceFrom string        `json:"sequence_from,omitempty"` // ketma-ketlik şu paytdan buzilgan
+	SequenceTo   string        `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
 	AccountCode  string        `json:"account_code,omitempty"`  // band hisob kodi
 	Line         int           `json:"line,omitempty"`          // sörov matnidagi joy
 	Column       int           `json:"column,omitempty"`
@@ -169,6 +170,9 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	var qe *storage.SequenceError
 	if errors.As(err, &qe) {
 		out.SequenceFrom = qe.From.Format(time.RFC3339)
+		if !qe.To.IsZero() {
+			out.SequenceTo = qe.To.Format("2006-01-02")
+		}
 	}
 	var ae *accountCodeError
 	if errors.As(err, &ae) {

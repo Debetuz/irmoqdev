@@ -592,6 +592,7 @@ rawRowRule.subconto 0.6.2
 rawRowRule.subconto_attr 0.6.2
 rawRowRule.user_attr 0.6.2
 rawRowRule.value 0.6.2
+rawScheduledJob.action 0.59.0
 rawScheduledJob.enabled 0.7.0
 rawScheduledJob.kind 0.7.0
 rawScheduledJob.name 0.7.0

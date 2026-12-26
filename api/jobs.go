@@ -167,6 +167,9 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 	start := s.now()
 	run := jobRun{StartedAt: start.UTC(), Trigger: trigger, User: user}
 	out, err := func() (map[string]any, error) {
+		if j.Action == metadata.JobActionRepost {
+			return s.repostJob(storage.WithAuditUser(ctx, "job:"+j.Name))
+		}
 		p, ok := s.reg().Processors[j.Processor]
 		if !ok {
 			return nil, fmt.Errorf("Processor.%s topilmadi", j.Processor)
@@ -183,12 +186,12 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 	} else {
 		run.OK = true
 		run.Created, _ = out["created"].(int)
-		if lg, ok := out["log"].([]string); ok {
-			if len(lg) > jobLogLimit {
-				lg = append(lg[:jobLogLimit:jobLogLimit], fmt.Sprintf("... yana %d qator", len(lg)-jobLogLimit))
-			}
-			run.Log = lg
+	}
+	if lg, ok := out["log"].([]string); ok { // qayta ötkaziş işida xato bilan ham keladi: qaysi hujjat, nima uçun
+		if len(lg) > jobLogLimit {
+			lg = append(lg[:jobLogLimit:jobLogLimit], fmt.Sprintf("... yana %d qator", len(lg)-jobLogLimit))
 		}
+		run.Log = lg
 	}
 	runs := append([]jobRun{run}, s.jobHistory(ctx, j.Name)...)
 	if len(runs) > jobHistoryLimit {
@@ -263,7 +266,7 @@ func (s *Server) jobJSON(ctx context.Context, j *metadata.ScheduledJobDef, withH
 	st.mu.Unlock()
 	enabled := s.jobEnabled(ctx, j)
 	out := map[string]any{
-		"name": j.Name, "synonyms": synJSON(j.Synonyms), "schedule": j.Schedule, "processor": j.Processor,
+		"name": j.Name, "synonyms": synJSON(j.Synonyms), "schedule": j.Schedule, "processor": j.Processor, "action": j.Action,
 		"enabled": enabled, "enabled_default": j.Enabled, "running": running, "next_run": nil, "last_run": nil,
 	}
 	if j.Cron != nil && enabled {

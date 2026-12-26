@@ -5699,3 +5699,13 @@ keyingi hujjatlar ötkazilgan holda qoladi, FIFO skripti esa JORIY qoldiqni öqi
   hali eski partiyada). Belgi şuni bildiradi, qolgani qayta ötkazilgaç yöqoladi.
 - **Belgini olib taşlaş**: oy yopişni töxtatib turgan, lekin farqi qabul qilingan holat uçun. Izi `repost_cleared` da, oxirgisi.
 - Test: `api/repost_to_test.go` (SQLite + PostgreSQL), `internal/uitest/repost_to_test.go`. AGENTS.md - 60-qoida.
+
+## Oy yopişdan qayta ötkazişga yöl va jadval böyiça tiklaş (2026-12-26, 0.59)
+
+Soliştirmadagi F10. Oy yopiş hujjati ketma-ketlik buzilganda rad etilardi, lekin nima qiliş kerakligi aytilmasdi.
+
+- **Havola** (`err.action`, `api/ui/app.js`): xato maʼlumotidan (`info.sequence_to`) tuziladi, faqat administratorga - qayta
+  ötkaziş huquqi faqat unda. Rad etilgan variant: oy yopişning özi qayta ötkazsin - uzoq amal foydalanuvçi sörovisiz boşlanardi.
+- **Jadval**: yangi `kind` emas, `scheduled_job` ga `action: repost`. Özi yoqilmaydi: qayta ötkaziş paytida boşqalar hujjat
+  ötkaza olmaydi, vaqtni konfiguratsiya muallifi tanlaydi. Tugma va iş bitta `execRepost` dan ötadi.
+- Test: `api/repost_job_test.go`, `metadata/scheduled_action_test.go`, `internal/uitest/repost_link_test.go`.

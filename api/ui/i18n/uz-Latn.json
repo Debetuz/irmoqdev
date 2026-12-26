@@ -1988,5 +1988,6 @@
   "repost.clear_hint": "Hujjatlar özgarmaydi: tannarx eskisiça qoladi. Buni faqat farq maʼlum va qabul qilingan bölsa qiling. Sababi saqlanadi.",
   "repost.clear_why": "Sababi",
   "repost.clear": "Belgini olib taşlaş",
-  "repost.cleared": "{date} dan qöyilgan belgi {at} da olib taşlangan, foydalanuvçi: {user}. Sababi: {reason}"
+  "repost.cleared": "{date} dan qöyilgan belgi {at} da olib taşlangan, foydalanuvçi: {user}. Sababi: {reason}",
+  "errmsg.ask_admin": "Buni administrator qiladi"
 }
