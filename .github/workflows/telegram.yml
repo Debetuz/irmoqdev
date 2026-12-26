@@ -1,0 +1,31 @@
+name: telegram
+
+# Kanalga (https://t.me/irmoqdev) post: har kuni telegram/ dagi bugungi sanali fayllar yoki qölda bitta fayl.
+# Reliz postini release.yml yuboradi. Sozlama: telegram/README.md.
+
+on:
+  schedule:
+    - cron: "7 5 * * *" # 10:07 Toşkent
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "Post fayli (masalan 001-tanishuv)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      FILE: ${{ github.event.inputs.file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: |
+          if [ -n "$FILE" ]; then go run ./tools/tgpost -file "$FILE"
+          else go run ./tools/tgpost -date "$(TZ=Asia/Tashkent date +%F)"; fi

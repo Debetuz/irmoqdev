@@ -2,6 +2,8 @@
 
 [Ўзбекча (кирилл)](README.md) · **Özbekça (lotin)**
 
+Yangiliklar va qöllanmalar: Telegram kanal [t.me/irmoqdev](https://t.me/irmoqdev)
+
 Go + [Tengo](https://github.com/d5/tengo) + PostgreSQL/SQLite platformasi: 1S:Predpriyatiyening
 biznes mantiğini (metamaʼlumot, registrlar, hujjatni ötkaziş, provodkalar) oçiq va SI-agentlar
 bilan işlaşga qulay tarzda qayta quradi. Buxgalter yoki dasturçi öz sxemasini **YAML + Tengo**

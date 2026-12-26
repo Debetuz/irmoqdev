@@ -78,3 +78,17 @@ jobs:
             dist/irmoq-*-linux-*.sha256
             dist/irmoq-linux-amd64
             dist/irmoq-linux-arm64
+
+  # Kanalga reliz posti (telegram/README.md). Qölda qayta yiğilganda yuborilmaydi - post takrorlanmasin.
+  telegram:
+    needs: windows
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: go run ./tools/tgpost -release "$GITHUB_REF_NAME"
