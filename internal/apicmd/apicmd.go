@@ -299,7 +299,14 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		log.Printf("server to'xtatilmoqda")
-		return hs.Shutdown(sctx)
+		err := hs.Shutdown(sctx)
+		if err != nil && srv.RepostRunning() { // hujjatlar yarmida qolmasin (0.56.2, api/repost.go)
+			log.Printf("hujjatlarni qayta o'tkazish tugashi kutilmoqda")
+			if srv.WaitRepost(api.RepostShutdownWait) {
+				err = nil
+			}
+		}
+		return err
 	}
 }
 

@@ -5543,3 +5543,41 @@ uçun ikki köriniş: bitta obyekt atrofi (çapda kim işlatadi, öngda u nimani
 **Konstruktor bir tomonlama: tanlov -> matn.** Matnni qayta oçiş uçun sörov tilining ikkinçi, JS'dagi tahlilçisi kerak bölardi va
 u serverdagisidan ajralib ketardi. Tekşiriş ham serverda: "Sinaş" oddiy `POST /query`. Brauzer testi demo sxemadagi har bir manba
 va virtual jadvalni konstruktor orqali haqiqiy dvijokda bajaradi - `line_no` xatosi şu bilan topildi.
+
+## Ketma-ketlikni tiklaş navbati: tuzoq holati (2026-12-24, 0.56.1)
+
+Hodisa (GishtZavod mijozi, birinçi iş kunlari): navbat qoldiq yetmagan hujjatda töğri töxtagan (64 hujjat qolgan).
+Foydalanuvçi sababni tuzatib, qolganlarini röyxatdan guruhlab ötkazgan - guruhlab ötkaziş esa yangisidan eskisiga
+borardi. Sana daqiqagaça kiritilgani uçun 4 juft hujjatning sanasi bir xil edi: ularda harakat id'lari yaratilişga
+teskari bölib qoldi. Navbat (sana, hujjat id) tartibida bekor qiladi, `document.Unpost` esa bir xil sanada harakat id'si
+böyiça «keyingi hujjat»ni topib bloklardi. «Davom etiş» oxiridagi bir neça hujjatni bekor qilib yana öşa yerda töxtardi.
+
+- **Qaror**: navbat bekor qilişida `WithLaterAsSequence`. Rad etilgan variant - bir xil sanada harakat id'si böyiça
+  saralaş: hujjatning turli registrlardagi harakatlari turliça tartib bera oladi, navbatda yöq yangi hujjat esa baribir
+  bloklardi.
+- Bloklaş olib taşlangaç navbatdan taşqaridagi keyingi hujjat eskirgan tannarx bilan qolişi mumkin edi - şuning uçun
+  davom ettirişda navbat qaytadan tuziladi (`refreshQueue`), töxtaganda `sequence_from` birinçi qolgan hujjatga suriladi.
+- Guruhlab amal tartibi (`groupOrder`, `api/ui/app.js`) alohida tuzatildi: xronologik ötkaziş kirimni çiqimdan oldin
+  yozadi, demak keraksiz «qoldiq yetmaydi» rad etişlari ham kamayadi.
+- Testlar: `api/repost_test.go` (SQLite + PostgreSQL), `internal/uitest` `TestUI_GroupPostOrder`. AGENTS.md - 60-qoida.
+
+## Qayta ötkaziş bitta hujjatda töxtamaydi (2026-12-26, 0.56.2)
+
+Hodisa (GishtZavod mijozi): ertalabki tölov qayta ötkazişda rad etildi, çunki uni qoplagan pul ötkazmasi öşa kuni
+tuşdan keyingi vaqt bilan yozilgan. Navbat töxtadi va 122 hujjat ötkazilmagan holda qoldi. Sabab:
+hujjat kiritilganda `non_negative` JORIY qoldiqni tekşiradi, qayta ötkazişda esa keyingi hujjatlar bekor qilingan böladi -
+demak öşa SANADAGI qoldiq tekşiriladi. Kun içidagi vaqt aniq kiritilmasa bunday hujjat odatiy hol.
+
+- **Qaror**: ötmagan hujjat çetga olinadi, qolganlari ötadi, u oxirida qayta sinaladi (`runRepost`, siljiş bölmaguniça).
+  Tekşiruv har safar işlaydi. Rad etilgan variantlar: (a) `non_negative` ni qayta ötkazişda öçiriş - haqiqiy xatoni
+  yaşiradi; (b) hujjat vaqtini avtomatik suriş - foydalanuvçi hujjatini jimgina özgartiradi. Örniga `late` ogohlantirişi.
+- **Oqibati**: `late` hujjat oxirida ötkazilgani uçun FIFO tannarxini öşa paytda qolgan partiyadan oladi. Vaqti
+  tuzatilib qayta ötkazilsa, tannarx tartib böyiça hisoblanadi.
+- **Bajariliş sahifaga bog'liq emas**: sörov konteksti tana öqilgaç işlatilmaydi. Birinçi qoralamada faqat ötkaziş
+  himoyalangan, navbatni tozalaş esa sörov kontekstida qolgan edi: sahifa yopilsa hujjatlar ötardi, buzilgan sana belgisi
+  esa öçmasdi va xato yutilardi. `WaitRepost` yopilayotgan dasturda 10 daqiqagaça kutadi; jarayon majburan öçirilsa
+  navbat bazada qoladi va «Davom etiş» bilan tugatiladi.
+- Bir vaqtda bitta işga tuşiriş (`repostBusy`) - server jarayoni içida; bitta PostgreSQL bazaga bir neça server ulansa
+  himoya yöq.
+- Bekor bölmagan hujjat (masalan sanasi yopilgan davrda) `failed_list` da `posted: true` bilan: u ötkazilgan holda qoladi.
+- Testlar: `api/repost_test.go`, `standalone/repost_shutdown_test.go`, `internal/uitest` `TestUI_Repost`. AGENTS.md - 60-qoida.

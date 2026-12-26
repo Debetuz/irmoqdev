@@ -48,6 +48,9 @@ import (
 // DefaultAddr — standart tinglash manzili (faqat shu kompyuter).
 const DefaultAddr = "127.0.0.1:8080"
 
+// shutdownGrace - yopilişda oçiq sörovlar şunça kutiladi (qayta ötkaziş uçun - api.RepostShutdownWait).
+var shutdownGrace = 5 * time.Second
+
 // metaTable — ilova darajasidagi xizmat jadvali. Foydalanuvchi jadvallari
 // har doim kind prefiksi bilan nomlanadi (catalog_, register_, ...), shuning
 // uchun to'qnashuv yo'q.
@@ -254,9 +257,17 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	case err := <-serveErr:
 		return fmt.Errorf("HTTP server to'xtadi: %w", err)
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		defer cancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil {
+		err := srv.Shutdown(shutdownCtx)
+		if err != nil && apiSrv.RepostRunning() {
+			// Oyna yopildi, hujjatlar esa hali qayta ötkazilmoqda (0.56.2): yangi sörov olinmaydi, boşlangani tugatiladi.
+			logf("hujjatlarni qayta o'tkazish tugashi kutilmoqda")
+			if apiSrv.WaitRepost(api.RepostShutdownWait) {
+				err = nil
+			}
+		}
+		if err != nil {
 			return fmt.Errorf("server to'xtatilmadi: %w", err)
 		}
 		<-serveErr

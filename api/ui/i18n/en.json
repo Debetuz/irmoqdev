@@ -645,7 +645,8 @@
   "repost.run": "Repost",
   "repost.continue": "Continue",
   "repost.done": "Done: {n} documents reposted",
-  "repost.stopped": "Stopped: {n} documents are not posted. Fix the document below and press \"Continue\".",
+  "repost.stopped": "Not posted: {n} documents, the rest are posted. Fix the documents below and press \"Continue\".",
+  "repost.late": "Posted, but at their own time the balance was insufficient ({n} documents). Check their date and time: the receipt must be earlier than the expense.",
   "paste.button": "Paste from clipboard",
   "paste.hint": "Copy table rows in 1C or Excel (Ctrl+C) and paste them here (Ctrl+V in the table)",
   "paste.done": "Rows pasted: {n}.",
@@ -1932,5 +1933,9 @@
   "cfg.qc_insert": "Insert",
   "cfg.qc_rows": "Rows: {n}",
   "cfg.qc_replace": "Replace the current query text? You can restore it with Ctrl+Z.",
-  "cfg.qc_on_hint": "Enter the join condition"
+  "cfg.qc_on_hint": "Enter the join condition",
+  "repost.running": "Documents are being reposted. You can close this page: the process will finish on its own.",
+  "repost.last": "Last result: {date}",
+  "repost.unpost_failed": "Reposting is not complete: the document below could not be unposted and stays posted. Earlier documents were not reposted. Remove the cause and run it again.",
+  "err.repost_running": "Documents are already being reposted, wait for it to finish"
 }

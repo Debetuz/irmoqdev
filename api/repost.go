@@ -23,20 +23,96 @@ import (
 // o'tkazilgan hujjatlarni TESKARI tartibda bekor qilib, XRONOLOGIK tartibda (o'sha sana bilan,
 // operativ emas) qayta o'tkazadi.
 //
-// Navbat `irmoq_settings`da saqlanadi: biror hujjat o'tmasa (masalan orqa sanadagi o'zgarish
-// tufayli qoldiq yetmaydi) jarayon to'xtaydi, qolgan hujjatlar o'tkazilmagan holda qoladi va
-// javobda ko'rsatiladi; foydalanuvchi sababni tuzatib `{"continue": true}` bilan davom ettiradi.
-// Hujjat sanasi — uning harakatlaridagi eng erta `period` (hujjatning o'zida sana maydoni yo'q).
+// Navbat `irmoq_settings`da saqlanadi. Öz sanasida ötmagan hujjat (masalan orqa sanadagi özgariş tufayli öşa paytda
+// qoldiq yetmaydi) qolganlarini töxtatmaydi va oxirida qayta sinaladi (0.56.2, runRepost). Şunda ham ötmasa, faqat öşa
+// hujjat ötkazilmagan holda navbatda qoladi va javobda körsatiladi; foydalanuvchi sababni tuzatib `{"continue": true}`
+// bilan davom ettiradi.
+// Hujjat sanasi - uning harakatlaridagi eng erta `period`.
+//
+// Bajariliş sahifaga bog'liq emas (0.56.2): sahifa yopilsa ham oxirigaça boradi, ikkinçi işga tuşiriş rad etiladi
+// (errRepostRunning), dastur yopilayotganda server uning tugaşini kutadi (WaitRepost). Oxirgi natija sozlamada qoladi
+// (`repost_last`): sahifa yopilgan bölsa ham kimlar öz sanasida ötmagani keyin körinadi.
+//
+// Navbat töxtab turganda foydalanuvçi hujjatlarni özgartiradi (0.56.1): qolganlarini özi ötkazadi, yangisini yozadi,
+// sanani suradi. Şuning uçun davom ettirişda navbat qaytadan tuziladi (refreshQueue), sanoq esa navbat uzunligidan
+// emas, haqiqatan ötkazilmagan hujjatlardan olinadi (unpostedItems). Töxtaganda `sequence_from` navbatning birinçi
+// hujjati sanasiga suriladi: undan oldingilari tartibga keltirilgan; oldinroq sanali özgarişni odatdagi belgilaş
+// (markSequence, document.Unpost) yana orqaga suradi va davom ettiriş öşa sanadan boşlanadi.
 
 const (
 	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan
 	settingRepostQueue  = "repost_queue"              // JSON navbat; bo'sh — navbat yo'q
+	settingRepostLast   = "repost_last"               // JSON: oxirgi qayta ötkaziş natijasi (repostReport)
 )
+
+// errRepostRunning - qayta ötkaziş hozir bajarilmoqda (masalan sahifa yopilib, qayta oçilgan). Ikkitasi birga işlasa,
+// biri ötkazgan hujjatni ikkinçisi bekor qilardi.
+var errRepostRunning = errors.New("qayta o'tkazish hozir bajarilmoqda - tugashini kuting")
+
+// RepostShutdownWait - yopilayotgan dastur qayta ötkaziş tugaşini şunça kutadi; ulgurmasa navbat bazada qoladi va
+// keyingi işga tuşişda «Davom etiş» bilan tugatiladi.
+const RepostShutdownWait = 10 * time.Minute
+
+// RepostRunning - hujjatlar hozir qayta ötkazilmoqdami.
+func (s *Server) RepostRunning() bool { return s.repostBusy.Load() }
+
+// WaitRepost - bajarilayotgan qayta ötkaziş tugaşini kutadi (ko'pi bilan limit). Dastur yopilayotganda çaqiriladi:
+// yarmida uzilsa bekor qilingan hujjatlar ötkazilmagan holda qoladi. Natija: tugagan bölsa true.
+func (s *Server) WaitRepost(limit time.Duration) bool {
+	for end := time.Now().Add(limit); s.RepostRunning(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			return false
+		}
+	}
+	return true
+}
+
+// repostReport - oxirgi qayta ötkaziş natijasi (GET /api/v1/repost, `last`).
+type repostReport struct {
+	At       time.Time        `json:"at"`
+	Done     bool             `json:"done"`
+	Reposted int              `json:"reposted"`
+	Failed   []map[string]any `json:"failed_list"`
+	Late     []map[string]any `json:"late"`
+}
+
+func (s *Server) saveRepostReport(ctx context.Context, ss storage.SettingsStore, res repostResult) error {
+	b, err := json.Marshal(repostReport{At: time.Now().UTC(), Done: len(res.failed) == 0, Reposted: res.done, Failed: orEmpty(res.failed), Late: orEmpty(res.late)})
+	if err != nil {
+		return err
+	}
+	return ss.SetSetting(ctx, settingRepostLast, string(b))
+}
+
+// lastRepost - oxirgi natija; ötmaganlar röyxatidan keyin ötkazilgan yoki öçirilganlari (left'da yöqlari) çiqariladi.
+func (s *Server) lastRepost(ctx context.Context, ss storage.SettingsStore, left []repostItem) (*repostReport, error) {
+	v, ok, err := ss.Setting(ctx, settingRepostLast)
+	if err != nil || !ok || v == "" {
+		return nil, err
+	}
+	var rep repostReport
+	if err := json.Unmarshal([]byte(v), &rep); err != nil {
+		return nil, fmt.Errorf("oxirgi qayta o'tkazish natijasi buzilgan: %w", err)
+	}
+	open := make(map[string]bool, len(left))
+	for _, it := range left {
+		open[it.ID] = true
+	}
+	failed := []map[string]any{}
+	for _, f := range rep.Failed {
+		if id, _ := f["id"].(string); open[id] || f["posted"] == true {
+			failed = append(failed, f)
+		}
+	}
+	rep.Failed = failed
+	return &rep, nil
+}
 
 type repostItem struct {
 	Doc    string    `json:"doc"`
 	ID     string    `json:"id"`
 	Period time.Time `json:"period"`
+	Date   time.Time `json:"date"` // hujjat sanasi (navbatga tuşgan payt): keyin surilgan bölsa Period yangilanadi; nol - eski navbat
 }
 
 type repostQueue struct {
@@ -68,11 +144,11 @@ func (s *Server) loadRepostQueue(ctx context.Context) (*repostQueue, error) {
 	return &q, nil
 }
 
-// GET /api/v1/repost — holat: buzilgan sana va navbat (UI ogohlantirishi uchun).
+// GET /api/v1/repost - holat: buzilgan sana, navbat, hozir bajarilayotgani va oxirgi natija (UI ogohlantirishi uchun).
 func (s *Server) handleRepostStatus(w http.ResponseWriter, r *http.Request) {
 	ss, err := s.settings()
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"sequence_from": nil, "pending": 0})
+		writeJSON(w, http.StatusOK, map[string]any{"sequence_from": nil, "pending": 0, "running": false, "last": nil})
 		return
 	}
 	from, _, err := ss.Setting(r.Context(), settingSequenceFrom)
@@ -85,9 +161,25 @@ func (s *Server) handleRepostStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	out := map[string]any{"sequence_from": nilIfEmpty(from), "pending": 0}
+	out := map[string]any{"sequence_from": nilIfEmpty(from), "running": s.RepostRunning(), "last": nil}
+	var left []repostItem
 	if q != nil {
-		out["pending"] = len(q.Items)
+		if left, err = s.unpostedItems(r.Context(), q); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	out["pending"] = len(left)
+	// Holat hammaga oçiq (ogohlantiriş uçun), natija röyxatida esa hujjat raqami va qoldiq bor - faqat administratorga.
+	if p := principalOf(r); p == nil || p.Admin {
+		last, err := s.lastRepost(r.Context(), ss, left)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if last != nil {
+			out["last"] = last
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -106,7 +198,6 @@ type repostRequest struct {
 
 // POST /api/v1/repost {from?, continue?} — faqat admin.
 func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	ss, err := s.settings()
 	if err != nil {
 		writeError(w, err)
@@ -117,16 +208,40 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if !s.repostBusy.CompareAndSwap(false, true) {
+		writeError(w, errRepostRunning)
+		return
+	}
+	defer s.repostBusy.Store(false)
+	// Sahifa yopilsa ham jarayon oxirigaça boradi, navbat va belgini tozalaş bilan birga: yarmida uzilsa bekor qilingan
+	// hujjatlar ötkazilmagan holda qolardi.
+	ctx := context.WithoutCancel(r.Context())
 	q, err := s.loadRepostQueue(ctx)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if q != nil && !req.Continue {
-		writeError(w, fmt.Errorf("%w: oldingi qayta o'tkazish tugallanmagan (%d ta hujjat) — {\"continue\": true} bilan davom ettiring", storage.ErrStaleState, len(q.Items)))
+	var left []repostItem
+	if q != nil {
+		if left, err = s.unpostedItems(ctx, q); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if len(left) > 0 && !req.Continue {
+		writeError(w, fmt.Errorf("%w: oldingi qayta o'tkazish tugallanmagan (%d ta hujjat) - {\"continue\": true} bilan davom ettiring", storage.ErrStaleState, len(left)))
 		return
 	}
-	if q == nil {
+	if q != nil && req.Continue {
+		if q, err = s.refreshQueue(ctx, q, left); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := s.saveRepostQueue(ctx, q); err != nil {
+			writeError(w, err)
+			return
+		}
+	} else { // navbat yöq yoki undagi hamma hujjatni foydalanuvçi özi ötkazgan
 		fromStr := req.From
 		if fromStr == "" {
 			if fromStr, _, err = ss.Setting(ctx, settingSequenceFrom); err != nil {
@@ -160,23 +275,49 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	started := time.Now()
-	failed, done, err := s.runRepost(ctx, q)
+	res, err := s.runRepost(ctx, q)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if failed != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"done": false, "reposted": done, "pending": len(q.Items), "failed": failed})
+	if err := s.saveRepostReport(ctx, ss, res); err != nil {
+		writeError(w, err)
+		return
+	}
+	if len(res.failed) > 0 {
+		if left, err = s.unpostedItems(ctx, q); err != nil {
+			writeError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"done": false, "reposted": res.done, "pending": len(left), "failed": res.failed[0], "failed_list": res.failed, "late": orEmpty(res.late)})
 		return
 	}
 	// Tugadi: navbat tozalanadi, buzilish belgisi (agar shu sanadan keyin bo'lsa) olib tashlanadi.
-	_ = ss.SetSetting(ctx, settingRepostQueue, "")
-	if cur, _, _ := ss.Setting(ctx, settingSequenceFrom); cur != "" {
+	if err := ss.SetSetting(ctx, settingRepostQueue, ""); err != nil {
+		writeError(w, err)
+		return
+	}
+	cur, _, err := ss.Setting(ctx, settingSequenceFrom)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if cur != "" {
 		if t, err := time.Parse(time.RFC3339Nano, cur); err != nil || !t.Before(q.From) {
-			_ = ss.SetSetting(ctx, settingSequenceFrom, "")
+			if err := ss.SetSetting(ctx, settingSequenceFrom, ""); err != nil {
+				writeError(w, err)
+				return
+			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"done": true, "reposted": done, "pending": 0, "ms": time.Since(started).Milliseconds()})
+	writeJSON(w, http.StatusOK, map[string]any{"done": true, "reposted": res.done, "pending": 0, "late": orEmpty(res.late), "ms": time.Since(started).Milliseconds()})
+}
+
+func orEmpty(l []map[string]any) []map[string]any {
+	if l == nil {
+		return []map[string]any{}
+	}
+	return l
 }
 
 func (s *Server) saveRepostQueue(ctx context.Context, q *repostQueue) error {
@@ -240,13 +381,94 @@ func (s *Server) collectRepost(ctx context.Context, from time.Time) ([]repostIte
 	for k, p := range periods {
 		items = append(items, repostItem{Doc: k[0], ID: k[1], Period: p})
 	}
+	sortRepost(items)
+	return items, nil
+}
+
+// sortRepost - (sana, id) tartibi.
+func sortRepost(items []repostItem) {
 	sort.Slice(items, func(i, j int) bool {
 		if !items[i].Period.Equal(items[j].Period) {
 			return items[i].Period.Before(items[j].Period)
 		}
 		return items[i].ID < items[j].ID // UUIDv7 — yaratilish tartibi
 	})
-	return items, nil
+}
+
+// unpostedItems - navbatdagi haqiqatan ötkazilmagan hujjatlar: foydalanuvçi özi ötkazgan, öçirgan yoki öçirişga
+// belgilaganlari kirmaydi. Navbat töxtagandan keyin sanasi surilgan hujjatning Period'i yangi sana böladi.
+func (s *Server) unpostedItems(ctx context.Context, q *repostQueue) ([]repostItem, error) {
+	draft := map[[2]string]time.Time{} // ötkazilmagan hujjat -> uning sanasi
+	seen := map[string]bool{}
+	for _, it := range q.Items {
+		if seen[it.Doc] {
+			continue
+		}
+		seen[it.Doc] = true
+		doc, ok := s.reg().Documents[it.Doc]
+		if !ok {
+			return nil, fmt.Errorf("navbatdagi hujjat turi %q sxemada yo'q", it.Doc)
+		}
+		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{
+			{Column: "posted", Op: storage.OpEq, Value: false},
+			{Column: "deleted", Op: storage.OpEq, Value: false},
+		}})
+		if err != nil {
+			return nil, err
+		}
+		for _, rec := range recs {
+			id := rec.ID
+			d, _ := rec.Fields[metadata.DocumentDateColumn].(time.Time)
+			draft[[2]string{it.Doc, id}] = d
+		}
+	}
+	left := make([]repostItem, 0, len(q.Items))
+	for _, it := range q.Items {
+		d, ok := draft[[2]string{it.Doc, it.ID}]
+		if !ok {
+			continue
+		}
+		if !it.Date.IsZero() && !d.IsZero() && !d.Equal(it.Date) {
+			it.Period, it.Date = d, d
+		}
+		left = append(left, it)
+	}
+	return left, nil
+}
+
+// refreshQueue - davom ettiriş uçun navbat: ötkazilmay qolganlar (left) va buzilgan sanadan keyingi HAMMA ötkazilgan
+// hujjat - foydalanuvçi töxtaş paytida özi ötkazgan yoki yangi yozganlari ham.
+func (s *Server) refreshQueue(ctx context.Context, q *repostQueue, left []repostItem) (*repostQueue, error) {
+	ss, err := s.settings()
+	if err != nil {
+		return nil, err
+	}
+	from := q.From
+	if len(q.Items) > 0 {
+		from = q.Items[0].Period
+	}
+	cur, _, err := ss.Setting(ctx, settingSequenceFrom)
+	if err != nil {
+		return nil, err
+	}
+	if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.Before(from) {
+		from = t
+	}
+	for _, it := range left {
+		if it.Period.Before(from) {
+			from = it.Period
+		}
+	}
+	if err := storage.CheckPeriodLock(ctx, s.Store, from); err != nil {
+		return nil, err
+	}
+	items, err := s.collectRepost(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	items = append(items, left...)
+	sortRepost(items)
+	return &repostQueue{From: from, Items: items}, nil
 }
 
 func sortedDocNames(reg *metadata.SchemaRegistry) []string {
@@ -258,87 +480,178 @@ func sortedDocNames(reg *metadata.SchemaRegistry) []string {
 	return out
 }
 
+// repostResult - bitta qayta ötkaziş natijasi.
+type repostResult struct {
+	done   int              // qayta ötkazilgan hujjatlar
+	late   []map[string]any // öz sanasida ötmagan, oxirida ötkazilganlari (hammasi ötkazilgan)
+	failed []map[string]any // ötmay qolganlari
+}
+
 // runRepost — 1) navbatdagi hali o'tkazilgan hujjatlarni TESKARI tartibda bekor qiladi; 2) o'tkazilmaganlarini
-// XRONOLOGIK tartibda qayta o'tkazadi. Har o'tkazilgan hujjat navbatdan chiqariladi (saqlanadi). Biror hujjat
-// o'tmasa — to'xtaydi va uni qaytaradi (navbat qolgan hujjatlar bilan saqlangan).
-func (s *Server) runRepost(ctx context.Context, q *repostQueue) (failed map[string]any, done int, err error) {
+// XRONOLOGIK tartibda qayta o'tkazadi. Har o'tkazilgan hujjat navbatdan chiqariladi (saqlanadi).
+//
+// Öz sanasida ötmagan hujjat navbatni TÖXTATMAYDI (0.56.2): qolganlari ötadi, u esa oxirida qayta sinaladi. Bu
+// hujjatlarning hammasi navbatdan oldin ötkazilgan edi - demak hammasi turganda qoldiq yetadi va oxirida ular ham ötadi
+// (yetmasligi faqat kun içidagi tartibdan: tölov 10:04, pul 15:45 da kelgan). Qoldiq tekşiruvi har safar işlaydi.
+// Haqiqatan ötmaydigan hujjat (navbat turganda özgartirilgan) yolğiz özi ötkazilmagan holda qoladi.
+func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, error) {
 	reg := s.reg()
-	isPosted := func(it repostItem, doc *metadata.DocumentDef) (bool, error) {
+	var res repostResult
+	isPosted := func(it *repostItem, doc *metadata.DocumentDef) (posted bool, number any, err error) {
 		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: it.ID}}, Limit: 1})
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 		if len(recs) == 0 {
-			return false, nil
+			return false, nil, nil
 		}
-		p, _ := recs[0].Fields["posted"].(bool)
-		return p, nil
+		if it.Date.IsZero() {
+			it.Date, _ = recs[0].Fields[metadata.DocumentDateColumn].(time.Time)
+		}
+		posted, _ = recs[0].Fields["posted"].(bool)
+		return posted, recs[0].Fields["number"], nil
 	}
-	fail := func(it repostItem, e error) map[string]any {
+	describe := func(it repostItem, number any, e error) map[string]any {
 		_, code := classify(e)
-		return map[string]any{"doc": it.Doc, "id": it.ID, "period": it.Period, "error": e.Error(), "code": code}
+		return map[string]any{"doc": it.Doc, "id": it.ID, "number": number, "period": it.Period, "error": e.Error(), "code": code}
 	}
-	// 1) Bekor qilish (oxiridan).
+	// Hujjatning özidagi sabab (qoldiq, davr, skript xatosi) - boşqa hujjatlar davom etadi; tizim xatosida töxtaladi.
+	business := func(e error) bool {
+		status, _ := classify(e)
+		return status < http.StatusInternalServerError && ctx.Err() == nil
+	}
+	// 1) Bekor qilish (oxiridan). Bekor bölmagan hujjat va undan oldingilari ötkazilgan holda qoladi, keyingilari esa
+	// 2-qadamda joyiga qaytadi.
 	for i := len(q.Items) - 1; i >= 0; i-- {
-		it := q.Items[i]
+		it := &q.Items[i]
 		doc, ok := reg.Documents[it.Doc]
 		if !ok {
-			return nil, done, fmt.Errorf("navbatdagi hujjat turi %q sxemada yo'q", it.Doc)
+			return res, fmt.Errorf("navbatdagi hujjat turi %q sxemada yo'q", it.Doc)
 		}
-		posted, err := isPosted(it, doc)
+		posted, number, err := isPosted(it, doc)
 		if err != nil {
-			return nil, done, err
+			return res, err
 		}
 		if !posted {
 			continue
 		}
 		// Bekor qilish bosqichida qoldiq vaqtincha manfiy bo'ladi (hujjatlar darhol qayta o'tkaziladi) - non_negative
-		// bu yerda tekshirilmaydi, qayta o'tkazishda tekshiriladi (2026-12-19).
-		if err := document.Unpost(document.WithSchema(document.WithoutBalanceCheck(ctx), s.reg()), s.Store, doc, it.ID); err != nil {
-			return fail(it, err), done, nil
+		// bu yerda tekshirilmaydi, qayta o'tkazishda tekshiriladi (2026-12-19). «Keyingi hujjat» ham bloklamaydi
+		// (0.56.1): keyingilarining hammasi şu navbatda, sanasi bir xil hujjatlarda esa ötkaziş tartibi navbat (yaratiliş)
+		// tartibidan farq qilişi mumkin - bloklansa navbat hamişa şu yerda töxtab qolardi.
+		uctx := document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx))
+		if err := document.Unpost(document.WithSchema(uctx, s.reg()), s.Store, doc, it.ID); err != nil {
+			f := describe(*it, number, err)
+			f["posted"] = true // bekor bölmadi: ötkazilgan holda qoldi
+			res.failed = append(res.failed, f)
+			if !business(err) {
+				_ = s.saveRepostQueue(ctx, q)
+				return res, nil
+			}
+			break
 		}
 	}
-	// 2) Qayta o'tkazish (boshidan).
-	for len(q.Items) > 0 {
-		it := q.Items[0]
+	// 2) Qayta o'tkazish (boshidan). postOne: hujjat ötdi yoki navbatdan çiqdi - e nil.
+	postOne := func(it *repostItem) (number any, e, err error) {
 		doc := reg.Documents[it.Doc]
-		posted, err := isPosted(it, doc)
+		posted, _, err := isPosted(it, doc)
+		if err != nil || posted {
+			return nil, nil, err
+		}
+		header, sections, err := s.fetchDocument(ctx, doc, it.ID)
+		if errors.Is(err, storage.ErrNotFound) { // hujjat o'chirilgan - navbatdan chiqariladi
+			return nil, nil, nil
+		}
 		if err != nil {
-			return nil, done, err
+			return nil, nil, err
 		}
-		if !posted {
-			header, sections, err := s.fetchDocument(ctx, doc, it.ID)
+		if del, _ := header.Fields["deleted"].(bool); del {
+			return nil, nil, nil
+		}
+		hv := make(map[string]any, len(header.Fields))
+		for k, v := range header.Fields {
+			hv[k] = v
+		}
+		sv := make(map[string][]map[string]any, len(sections))
+		for k, rows := range sections {
+			sv[k] = rows
+		}
+		number = header.Fields["number"]
+		if _, e = posting.PostDocument(ctx, reg, s.Store, posting.Input{
+			Document: doc, DocumentID: it.ID, Period: it.Period, Operative: false, Header: hv, Sections: sv, ExpectVersion: recordVersion(header),
+		}); e == nil {
+			res.done++
+		}
+		return number, e, nil
+	}
+	reason := map[[2]string]map[string]any{} // ötmagan hujjat -> BIRINÇI sababi (öz sanasidagisi)
+	for {
+		var kept []repostItem // şu aylanişda ötmaganlari
+		rest := q.Items
+		progress := false
+		for len(rest) > 0 {
+			it := rest[0]
+			number, e, err := postOne(&it)
 			if err != nil {
-				if errors.Is(err, storage.ErrNotFound) { // hujjat o'chirilgan — navbatdan chiqariladi
-					q.Items = q.Items[1:]
-					_ = s.saveRepostQueue(ctx, q)
-					continue
-				}
-				return nil, done, err
+				return res, err
 			}
-			if del, _ := header.Fields["deleted"].(bool); !del {
-				hv := make(map[string]any, len(header.Fields))
-				for k, v := range header.Fields {
-					hv[k] = v
+			k := [2]string{it.Doc, it.ID}
+			if e != nil {
+				if !business(e) {
+					_ = s.saveRepostQueue(ctx, q)
+					res.failed = append(res.failed, describe(it, number, e))
+					return res, nil
 				}
-				sv := make(map[string][]map[string]any, len(sections))
-				for k, rows := range sections {
-					sv[k] = rows
+				if reason[k] == nil {
+					reason[k] = describe(it, number, e)
 				}
-				if _, err := posting.PostDocument(ctx, reg, s.Store, posting.Input{
-					Document: doc, DocumentID: it.ID, Period: it.Period, Operative: false, Header: hv, Sections: sv, ExpectVersion: recordVersion(header),
-				}); err != nil {
-					return fail(it, err), done, nil
-				}
-				done++
+				kept = append(kept, it)
+				rest = rest[1:]
+				continue
+			}
+			progress = true
+			if r := reason[k]; r != nil {
+				res.late = append(res.late, r)
+			}
+			rest = rest[1:]
+			q.Items = append(append([]repostItem(nil), kept...), rest...)
+			if err := s.saveRepostQueue(ctx, q); err != nil {
+				return res, err
 			}
 		}
-		q.Items = q.Items[1:]
-		if err := s.saveRepostQueue(ctx, q); err != nil {
-			return nil, done, err
+		q.Items = kept
+		if len(kept) == 0 || !progress {
+			break
 		}
 	}
-	return nil, done, nil
+	for _, it := range q.Items {
+		res.failed = append(res.failed, reason[[2]string{it.Doc, it.ID}])
+	}
+	if len(res.failed) > 0 {
+		if err := s.saveRepostQueue(ctx, q); err != nil {
+			return res, err
+		}
+		s.advanceSequence(ctx, q)
+	}
+	return res, nil
+}
+
+// advanceSequence - töxtagan navbatda `sequence_from` ni navbatning birinçi hujjati sanasiga suradi: undan oldingilari
+// tartib bilan qayta ötkazilgan. Belgi navbat boşlangan sanadan oldin bölsa (foydalanuvçi keçroq sanani tanlagan) -
+// tegilmaydi.
+func (s *Server) advanceSequence(ctx context.Context, q *repostQueue) {
+	ss, err := s.settings()
+	if err != nil || len(q.Items) == 0 {
+		return
+	}
+	cur, _, err := ss.Setting(ctx, settingSequenceFrom)
+	if err != nil {
+		return
+	}
+	if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.Before(q.From) {
+		return
+	}
+	_ = ss.SetSetting(ctx, settingSequenceFrom, q.Items[0].Period.UTC().Format(time.RFC3339Nano))
 }
 
 // markSequence — hujjat `period` bilan o'tkazildi: yozgan registrlarida undan KEYINGI boshqa hujjat

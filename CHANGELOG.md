@@ -7,6 +7,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## 0.58.0 (tayyorlanmoqda)
 
+- 0.56.1 va 0.56.2 dagi qayta ötkaziş tuzatişlari ham şu versiyada (quyida, öz bölimlarida).
 - **Hujjatlar bog'lanişi oynasi (1C «Структура подчиненности»).** Hujjat formasida va röyxatdagi "⋯" menyuda yangi
   tugma: buyurtma -> sotuv -> tölov zanjiri bitta daraxtda, holati (ötkazilgan, qoralama, belgilangan) va ötiş havolasi
   bilan. Bog'laniş ikki manbadan: `ref: Document.X` maydonlari (sarlavha va tabel qismi) va "asosida kiritiş" izi.
@@ -82,6 +83,36 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `irmoq check` past yoki yozilmagan `min_platform` uçun kerakli qiymatni maslahat beradi. Bu xabarlar 0.57.0 va
   undan yangi platformada çiqadi.
 - Moslik namunasi `savdo-1.8.0-irmoq-0.57.0.db`.
+
+## 0.56.2 (2026-12-26)
+
+- **Qayta ötkazişda bitta hujjat qolganlarini töxtatmaydi**: öz sanasida qoldiq yetmagan hujjat (masalan tölov 10:04 da,
+  pul esa şu kuni 15:45 da kelgan) navbatni töxtatib, undan keyingi hamma hujjat ötkazilmagan holda qolardi. Endi navbat
+  oxirigaça boradi, ötmaganlari oxirida siljiş bölmaguniça qayta sinaladi. `non_negative` tekşiruvi özgarmadi: haqiqatan
+  ötmaydigan hujjat yolğiz özi ötkazilmay qoladi.
+- **Natija röyxatlari**: `POST /api/v1/repost` javobida `late` (öz vaqtida qoldiq yetmagan, oxirida ötkazilgan hujjatlar) va
+  `failed_list` (ötmaganlari sababi bilan); `failed` avvalgidek birinçisi. Sahifada ikkalasi raqam, sana va havola bilan
+  çiqadi. Oxirgi natija bazada saqlanadi (`GET /api/v1/repost` dagi `last`, faqat administratorga).
+- **Sahifa yoki dastur oynasi yopilsa ham jarayon yarmida uzilmaydi**: server uni tugatadi, dastur esa tugaşini kutib
+  yopiladi. Jarayon paytida ikkinçi işga tuşiriş va dasturni yangilaş rad etiladi (`repost_running`), qayta oçilgan sahifa
+  uning tugaşini körsatadi (`running`).
+- **Eski töxtagan navbat**: 0.56.1 va undan oldingi versiya qoldirgan navbat «Davom etiş» bilan tugaydi.
+- Moslik namunasi `savdo-1.8.0-irmoq-0.56.2.db`.
+
+## 0.56.1 (2026-12-24)
+
+- **Ketma-ketlikni tiklaş navbati tuzoqqa tuşmaydi**: sanasi bir xil hujjatlar yaratilişga teskari tartibda ötkazilgan
+  bölsa, «Davom etiş» har safar `later_document` xatosi bilan öşa hujjatda töxtardi va foydalanuvçi undan çiqolmasdi.
+  Endi navbatdagi bekor qilişni keyingi hujjat bloklamaydi - keyingilarining hammasi navbatda. Töxtaş faqat haqiqiy
+  sababda (masalan qoldiq yetmaydi).
+- **Davom ettirişda navbat qayta tuziladi**: töxtab turgan paytda ötkazilgan yoki yangi yozilgan hujjatlar ham tartibga
+  kiradi, sanasi surilgan hujjat yangi sanasi bilan ötadi. Töxtagan joydan oldingi davr özgartirilsa, hisob öşa sanadan
+  boşlanadi.
+- **Banner haqiqiy sonni körsatadi**: `GET /api/v1/repost` dagi `pending` - navbat uzunligi emas, haqiqatan ötkazilmagan
+  hujjatlar soni. Foydalanuvçi hammasini özi ötkazgan bölsa, oddiy «Qayta ötkaziş» yana oçiq.
+- **Röyxatdan guruhlab ötkaziş xronologik**: eskisidan yangisiga (bir xil sanada yaratiliş tartibida), guruhlab bekor
+  qiliş teskari tartibda. Avval ikkalasi ham röyxat tartibida, yangisidan eskisiga borardi.
+- Moslik namunasi `savdo-1.8.0-irmoq-0.56.1.db`.
 
 ## 0.56.0 (2026-12-20)
 
