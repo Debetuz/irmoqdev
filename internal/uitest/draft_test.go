@@ -68,6 +68,11 @@ func TestUI_IncompleteDraft(t *testing.T) {
 	why := page("0") + `.querySelectorAll("input")[1]`
 	p.until("hammasi belgilandi", marked(why)+` && `+marked(place)+` && `+marked(amount)+` && `+marked(cell(0, 1)+`.closest("td")`)+` && document.activeElement === `+why)
 	p.screenshot("post")
+	version := got.Header["version"]
+	a.call("GET", "/documents/CashOut/"+id, nil, &got)
+	if version == nil || got.Header["version"] != version {
+		t.Errorf("rad etilgan ötkaziş hujjatni qayta saqladi: %v -> %v", version, got.Header["version"])
+	}
 
 	// Notögri yozilgan qiymat qoralamada ham xato.
 	p.click("ikkinçi vkladka", `document.querySelectorAll("main .form-tab")[1]`)
