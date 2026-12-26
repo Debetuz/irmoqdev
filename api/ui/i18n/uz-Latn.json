@@ -1990,5 +1990,19 @@
   "repost.clear": "Belgini olib taşlaş",
   "repost.cleared": "{date} dan qöyilgan belgi {at} da olib taşlangan, foydalanuvçi: {user}. Sababi: {reason}",
   "errmsg.ask_admin": "Buni administrator qiladi",
-  "err.document_busy": "Bu hujjatni hozir boşqa foydalanuvçi qayta ötkazyapti, bir ozdan keyin urinib köring"
+  "err.document_busy": "Bu hujjatni hozir boşqa foydalanuvçi qayta ötkazyapti, bir ozdan keyin urinib köring",
+  "nav.bulkpost": "Hujjatlarni ötkaziş",
+  "bulkpost.hint": "Davr içidagi tanlangan turdagi qoralamalarni sana tartibida ötkazadi. Iş serverda bajariladi, sahifani yopiş mumkin. Avval ötkazilganlarni qayta hisoblaş «Ketma-ketlikni tiklaş» sahifasida.",
+  "bulkpost.from": "Sanadan",
+  "bulkpost.to": "Sanagaça",
+  "bulkpost.find": "Qoralamalarni topiş",
+  "bulkpost.type": "Hujjat turi",
+  "bulkpost.drafts": "Qoralamalar",
+  "bulkpost.all": "Hammasi",
+  "bulkpost.run": "Ötkaziş: {n} ta",
+  "bulkpost.none": "Ötkazilmagan hujjat yöq",
+  "bulkpost.running": "Hujjatlar ötkazilmoqda. Sahifani yopiş mumkin: iş özi tugaydi.",
+  "bulkpost.canceled": "töxtatildi, qolganlari ötkazilmadi",
+  "bulkpost.finished": "Hujjatlarni ötkaziş tugadi",
+  "bulkpost.stopped": "Hujjatlarni ötkaziş töxtadi"
 }

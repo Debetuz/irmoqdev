@@ -5441,6 +5441,88 @@ function mountAIChat() {
 
 // Ketma-ketlikni tiklash (2026-12-01; 1C "Восстановление последовательности"): orqa sana bilan
 // o'tkazilgan hujjatdan keyingi hujjatlarni qayta o'tkazish (FIFO tannarx). Faqat admin.
+// docReasons - ötmagan (yoki keçikkan) hujjatlar: havola va oddiy tildagi sababi (explainError); 50 tadan ortiği çizilmaydi.
+function docReasons(list) {
+  const link = (f) => h("a", { href: `#/document/${enc(f.doc)}/${enc(f.id)}` },
+    [lbl(metaOf("documents", f.doc)), f.number, wall(f.period)].filter(Boolean).join(" · "));
+  return Promise.all(list.slice(0, 50).map(async (f) => {
+    const why = await apiError(f);
+    return h("div", { class: "repost-item" }, h("p", null, link(f), ": ", h("span", { class: "group-reason" }, errText(why))), errTech(why));
+  }));
+}
+
+// bulkPostView - qoralamalarni davr va tur böyiça ötkaziş (0.59; 1C «Проведение документов»). Avval sanaladi, keyin
+// belgilangan turlar serverda, umumiy sana tartibida ötadi; sahifa yopilsa ham iş davom etadi va natijasi keyin körinadi.
+async function bulkPostView() {
+  const today = nowLocalInput().slice(0, 10);
+  const from = h("input", { type: "date", value: today.slice(0, 8) + "01" });
+  const to = h("input", { type: "date", value: today });
+  const find = h("button", { type: "button", class: "btn" }, t("bulkpost.find"));
+  const slot = h("div"), pick = h("div"), out = h("div");
+  const range = () => ({ ...(from.value ? { from: from.value } : {}), ...(to.value ? { to: to.value } : {}) });
+  const showResult = async (job) => {
+    const r = job.result || {};
+    const say = (key, n) => (n ? t(key, { n }) : null);
+    const why = job.state === "failed" ? await apiError(job) : null;
+    const sum = [say("doc.group_ok_post", r.posted), say("doc.group_skip_post", r.skipped), say("doc.group_failed_post", r.failed)].filter(Boolean).join(", ") || t("bulkpost.none");
+    out.replaceChildren(h("div", { id: "bulkpost-result", class: "alert " + (why || r.failed ? "err" : job.state === "canceled" ? "warn" : "info") },
+      h("p", { class: "muted" }, t("repost.last", { date: localTime(job.finished) })),
+      h("p", null, h("strong", null, sum), job.state === "canceled" ? " · " + t("bulkpost.canceled") : ""),
+      why ? [h("p", null, errText(why)), errTech(why)] : null, await docReasons(r.failed_list || [])));
+  };
+  const watch = async (id) => {
+    const bar = h("div", { class: "onec-all-progress" });
+    const cancel = h("button", { type: "button", class: "btn" }, t("processor.cancel"));
+    cancel.addEventListener("click", () => act(slot, [cancel], () => api("POST", `/api/v1/background/${enc(id)}/cancel`, {})));
+    pick.replaceChildren();
+    find.disabled = true;
+    out.replaceChildren(h("section", { class: "card", id: "bulkpost-running" }, h("p", null, t("bulkpost.running")), bar, h("div", { class: "form-actions" }, cancel)));
+    for (;;) {
+      let job;
+      try { job = await api("GET", `/api/v1/background/${enc(id)}`); } catch (err) { setError(slot, err); break; }
+      if (job.state !== "running") { await showResult(job); break; }
+      const frac = job.total ? Math.min(1, job.done / job.total) : 0;
+      bar.replaceChildren(h("div", { class: "onec-all-bar" + (job.total ? "" : " indeterminate") }, h("div", { style: `width:${job.total ? Math.round(frac * 100) : 100}%` })),
+        h("p", { class: "small muted" }, job.total ? t("processor.bg_progress", { done: job.done, total: job.total }) : ""));
+      await new Promise((res) => setTimeout(res, 700));
+      if (!bar.isConnected) return; // boşqa sahifaga ötilgan: iş serverda davom etadi
+    }
+    find.disabled = false;
+  };
+  find.addEventListener("click", () => act(slot, [find], async () => {
+    const list = (await api("POST", "/api/v1/bulk-post", { ...range(), dry_run: true })).documents.filter((d) => d.drafts);
+    const sel = new Set();
+    const run = h("button", { type: "button", class: "btn primary" });
+    const boxes = list.map((d) => h("input", { type: "checkbox", "aria-label": metaLbl("documents", d.name) }));
+    const sync = () => {
+      const n = list.filter((d) => sel.has(d.name)).reduce((a, d) => a + d.drafts, 0);
+      run.textContent = t("bulkpost.run", { n });
+      run.disabled = !n;
+    };
+    boxes.forEach((b, i) => b.addEventListener("change", () => { if (b.checked) sel.add(list[i].name); else sel.delete(list[i].name); sync(); }));
+    const all = h("input", { type: "checkbox", "aria-label": t("bulkpost.all") });
+    all.addEventListener("change", () => boxes.forEach((b) => { if (b.checked !== all.checked) { b.checked = all.checked; b.dispatchEvent(new Event("change")); } }));
+    const picked = range(); // sanalgan davr: keyin özgartirilgan sana tugmaga taʼsir qilmasin
+    run.addEventListener("click", () => act(slot, [run], async () => {
+      watch((await api("POST", "/api/v1/bulk-post", { ...picked, documents: [...sel] })).job);
+    }));
+    sync();
+    out.replaceChildren();
+    pick.replaceChildren(!list.length ? h("section", { class: "card" }, h("p", { class: "muted" }, t("bulkpost.none"))) : h("section", { class: "card" },
+      h("table", { class: "grid" }, h("thead", null, h("tr", null, h("th", null, all), h("th", null, t("bulkpost.type")), h("th", { class: "num" }, t("bulkpost.drafts")))),
+        h("tbody", null, list.map((d, i) => h("tr", null, h("td", null, boxes[i]), h("td", null, metaLbl("documents", d.name)), h("td", { class: "num" }, String(d.drafts)))))),
+      h("div", { class: "form-actions" }, run)));
+  }));
+  const last = (await api("GET", "/api/v1/background")).find((j) => j.kind === "bulk_post");
+  const root = h("div", null, pageHead(t("nav.bulkpost"), t("const.kicker")), slot,
+    h("section", { class: "card" }, h("p", { class: "muted" }, t("bulkpost.hint")),
+      formGrid([[t("bulkpost.from"), from], [t("bulkpost.to"), to]]), h("div", { class: "form-actions" }, find)),
+    pick, out);
+  if (last && last.state === "running") watch(last.id);
+  else if (last) await showResult(last);
+  return root;
+}
+
 async function repostView() {
   const st = await api("GET", "/api/v1/repost");
   const inp = h("input", { type: "datetime-local", step: "1" });
@@ -5471,17 +5553,10 @@ async function repostView() {
   drawStatus(st);
   const buttons = (pending, running) => { cont.hidden = running || !pending; run.hidden = running || !!pending; };
   buttons(st.pending, st.running);
-  const docLink = (f) => h("a", { href: `#/document/${enc(f.doc)}/${enc(f.id)}` },
-    [lbl(metaOf("documents", f.doc)), f.number, wall(f.period)].filter(Boolean).join(" · "));
-  // Har hujjat sababi bilan (explainError); 50 tadan ortiği çizilmaydi.
-  const reasons = (list) => Promise.all(list.slice(0, 50).map(async (f) => {
-    const why = await apiError(f);
-    return h("div", { class: "repost-item" }, h("p", null, docLink(f), ": ", h("span", { class: "group-reason" }, errText(why))), errTech(why));
-  }));
   const show = async (res) => {
     const late = res.late || [];
     const failed = res.failed_list || [];
-    const [failedEls, lateEls] = await Promise.all([reasons(failed), reasons(late)]);
+    const [failedEls, lateEls] = await Promise.all([docReasons(failed), docReasons(late)]);
     const stuck = failed.some((f) => f.posted); // bekor bölmagan hujjat: ötkazilgan holda qolgan
     out.replaceChildren(...[
       res.at ? h("p", { class: "muted" }, t("repost.last", { date: localTime(res.at) })) : null,
@@ -9831,6 +9906,7 @@ function settingsColumns() {
     me.admin ? sysLink("lockdate", "nav.lock_date") : null,
     me.admin ? sysLink("backups", "nav.backups") : null,
     me.admin ? sysLink("update", "nav.update") : null,
+    me.admin ? sysLink("bulkpost", "nav.bulkpost") : null,
     me.admin ? sysLink("repost", "nav.repost") : null,
     me.admin ? sysLink("trash", "nav.trash") : null,
     me.admin && m.scheduled_jobs ? sysLink("jobs", "nav.jobs") : null,
@@ -11106,6 +11182,7 @@ async function render() {
       case "formpreview": view = await formPreviewView(name, id); break;
       case "bi": view = name === "chart" ? await biChartEditor(id) : name === "dash" ? await biDashView(id) : name === "dash-edit" ? await biDashEditor(id) : await biCatalogView(); break;
       case "repost": view = await repostView(); break;
+      case "bulkpost": view = await bulkPostView(); break;
       case "backups": view = await backupsView(); break;
       case "exports": view = await exportsView(); break;
       case "update": view = await updateView(); break;
@@ -11183,6 +11260,7 @@ function searchMenuEntries() {
   sys(!!me.admin, "lockdate", "nav.lock_date");
   sys(!!me.admin, "ai", "nav.ai");
   sys(!!me.admin && (state.meta.onec_sources || []).length > 0, "onec", "nav.onec");
+  sys(!!me.admin, "bulkpost", "nav.bulkpost");
   sys(!!me.admin, "repost", "nav.repost");
   sys(!!me.admin, "backups", "nav.backups");
   sys(!!me.admin, "update", "nav.update");
@@ -11479,6 +11557,10 @@ function liveDispatch(type, ev) {
       if (kind === "exports") { liveScheduleRefresh(); return; }
       const rt = metaLbl("reports", ev.object);
       toast(ev.state === "done" ? t("export.ready", { name: rt }) : t("export.failed", { name: rt }), ev.state === "done" ? "info" : "err");
+      return;
+    }
+    if (ev.kind === "bulk_post") {
+      if (kind !== "bulkpost") toast(ev.state === "done" ? t("bulkpost.finished") : t("bulkpost.stopped"), ev.state === "done" ? "info" : "err", "#/bulkpost");
       return;
     }
     if (kind === "processor" && name === ev.object) return;

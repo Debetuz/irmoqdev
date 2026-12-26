@@ -37,7 +37,7 @@ var (
 type bgJob struct {
 	mu       sync.Mutex
 	ID       string         `json:"id"`
-	Kind     string         `json:"kind"` // processor | export
+	Kind     string         `json:"kind"` // processor | export | bulk_post
 	Object   string         `json:"object"`
 	User     string         `json:"user"`
 	State    string         `json:"state"` // running | done | failed | canceled
@@ -138,6 +138,19 @@ func (st *bgJobStore) add(j *bgJob) error {
 	return nil
 }
 
+// busy - birorta iş bajarilmoqda (IdleFor).
+func (st *bgJobStore) busy() bool {
+	for _, j := range st.list() {
+		j.mu.Lock()
+		run := j.State == "running"
+		j.mu.Unlock()
+		if run {
+			return true
+		}
+	}
+	return false
+}
+
 func (st *bgJobStore) get(id string) *bgJob {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -162,9 +175,17 @@ func bgJobVisible(p *principal, j *bgJob) bool {
 // startProcessorJob — fon ishlovini boshlaydi. Kontekst so'rovdan ajratiladi (so'rov tugasa ham ish davom etadi),
 // foydalanuvchi (audit) va ruxsatlar saqlanadi; bekor qilish - o'z cancel funksiyasi.
 func (s *Server) startProcessorJob(r *http.Request, p *metadata.ProcessorDef, params map[string]any) (*bgJob, error) {
+	return s.startBgJob(r, "processor", p.Name, func(ctx context.Context, j *bgJob) (map[string]any, error) {
+		return s.runProcessor(ctx, p, params, j)
+	})
+}
+
+// startBgJob - fon işi: run alohida goroutine'da, holat va natija j da. Bekor qilinganda ham run natija qaytarsa saqlanadi
+// (masalan şu paytgaça ötkazilgan hujjatlar).
+func (s *Server) startBgJob(r *http.Request, kind, object string, run func(ctx context.Context, j *bgJob) (map[string]any, error)) (*bgJob, error) {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(r.Context()))
 	now := time.Now()
-	j := &bgJob{ID: uuid.NewString(), Kind: "processor", Object: p.Name, User: storage.AuditUser(r.Context()), State: "running", Stage: "run",
+	j := &bgJob{ID: uuid.NewString(), Kind: kind, Object: object, User: storage.AuditUser(r.Context()), State: "running", Stage: "run",
 		Started: now, Updated: now, cancel: cancel}
 	if pr := principalOf(r); pr != nil {
 		j.User = pr.Name
@@ -183,7 +204,7 @@ func (s *Server) startProcessorJob(r *http.Request, p *metadata.ProcessorDef, pa
 					err = fmt.Errorf("%w: %v", errInternal, rec)
 				}
 			}()
-			res, err = s.runProcessor(ctx, p, params, j)
+			res, err = run(ctx, j)
 		}()
 		j.mu.Lock()
 		fin := time.Now()
@@ -195,12 +216,12 @@ func (s *Server) startProcessorJob(r *http.Request, p *metadata.ProcessorDef, pa
 				j.Done = j.Total
 			}
 		case errors.Is(err, businesslogic.ErrCanceled) || errors.Is(err, context.Canceled):
-			j.State, j.Error = "canceled", hookMessage(err)
+			j.State, j.Error, j.Result = "canceled", hookMessage(err), res
 		default:
 			c := s.errorCause(ctx, principalOf(r), err)
 			j.State, j.Error, j.cause = "failed", c.Error, &c
 		}
-		snap := map[string]any{"id": j.ID, "object": j.Object, "state": j.State}
+		snap := map[string]any{"id": j.ID, "kind": j.Kind, "object": j.Object, "state": j.State}
 		owner := j.User
 		j.mu.Unlock()
 		s.live.publish(liveEvent{Type: "job", Data: snap, filter: func(pp *principal) bool {

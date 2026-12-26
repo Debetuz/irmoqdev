@@ -1990,5 +1990,19 @@
   "repost.clear": "Clear the mark",
   "repost.cleared": "The mark from {date} was cleared at {at} by {user}. Reason: {reason}",
   "errmsg.ask_admin": "An administrator can do this",
-  "err.document_busy": "Another user is reposting this document right now, try again in a moment"
+  "err.document_busy": "Another user is changing this document right now, try again in a moment",
+  "nav.bulkpost": "Post documents",
+  "bulkpost.hint": "Posts drafts of the chosen types for a period, in date order. The work runs on the server, so you can close the page. Already posted documents are recalculated on the sequence restore page.",
+  "bulkpost.from": "From",
+  "bulkpost.to": "To",
+  "bulkpost.find": "Find drafts",
+  "bulkpost.type": "Document type",
+  "bulkpost.drafts": "Drafts",
+  "bulkpost.all": "All",
+  "bulkpost.run": "Post: {n}",
+  "bulkpost.none": "No unposted documents",
+  "bulkpost.running": "Documents are being posted. You can close the page, the work will finish on its own.",
+  "bulkpost.canceled": "stopped, the rest were not posted",
+  "bulkpost.finished": "Posting of documents finished",
+  "bulkpost.stopped": "Posting of documents stopped"
 }

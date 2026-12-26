@@ -5720,3 +5720,15 @@ holatni tiklaşni ham yiqitardi va hujjat ötkazilmay qolardi.
 - **Çegara**: tahrir paytida QOLDIQ ham bir necha millisekund oraliq holatda: şu tovarni sotayotgan boşqa hujjat notögri rad
   etilişi yoki öşa qoldiqni olib qöyişi mumkin (unda tahrir eski holatga qaytadi). Töliq yeçim - bitta tranzaksiya, alohida iş.
 - Test: `api/doc_busy_test.go` (SQLite + PostgreSQL).
+
+## Qoralamalarni davr va tur böyiça ötkaziş (2026-12-26, 0.59)
+
+Soliştirmadagi G3 va G4. `api/bulkpost.go`: fon işi (`startBgJob`, işlov va eksport bilan umumiy ombor), har hujjat odatdagi
+`postStoredCtx` orqali, ruxsat - faqat administrator.
+
+- **Faqat qoralamalar**. Ötkazilganlarni qayta ötkaziş ketma-ketlikni tiklaş sahifasida («Hamma hujjatlar», «Sanagaça»): u
+  yerda teskari tartibda bekor qiliş, qoldiq çegarasi va töxtagan navbat bor, bu yerda takrorlansa ikki xil qoida bölardi.
+- **Tur tanlaş majburiy**, sukut böyiça heç narsa belgilanmagan: oy yopiş kabi hujjat bilmasdan ötib ketmasin.
+- **Bekor qiliş hujjatlar orasida**: boşlangani oxirigaça boradi, ötganlari ötkazilgan holda qoladi va natijada sanaladi.
+- Röyxatdagi guruhlab ötkaziş brauzerda qoldi: u yerda har hujjatning savoliga javob beriladi (`post_question`).
+- Test: `api/bulkpost_test.go` (SQLite + PostgreSQL), `internal/uitest/bulkpost_test.go`.

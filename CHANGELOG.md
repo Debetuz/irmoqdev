@@ -30,6 +30,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kim, qaçon va nega olib taşlagani sahifada qoladi. Töxtagan navbat turganda mumkin emas. API: `POST /api/v1/repost/clear`.
 - **Oy yopiş rad etilsa, tuzatişga havola.** "Ketma-ketlik buzilgan" xatosida administratorga qayta ötkaziş sahifasi havolasi
   çiqadi, "Sanagaça" yopilayotgan oyning oxiri bilan töldirilgan. Boşqa foydalanuvçiga buni administrator qilişi aytiladi.
+- **Yangi sahifa «Hujjatlarni ötkaziş»** (Sozlamalar, administrator; 1C «Проведение документов»): davr va hujjat turlari
+  böyiça qoralamalar. Avval har turda neçtaligi sanaladi, keyin tanlanganlari serverda, umumiy sana tartibida ötadi (kirim
+  sotuvdan oldin). Sahifa yopilsa ham davom etadi, hujjatlar orasida bekor qilsa böladi, natija sababi bilan körinadi.
+  Ötkazişdan oldin savol beradigan (`post_question`) hujjat ötkazilmaydi, röyxatda qoladi. API: `POST /api/v1/bulk-post`.
+- Fon işi (işlov, eksport, davr böyiça ötkaziş) ketayotganda dastur harakatsizlik tufayli özi yopilmaydi.
 - **Tuzatildi: ötkazilgan hujjat tahriri paytida uni boşqa odam buzib qöyişi mumkin edi.** Tahrir uç qadam (bekor qiliş,
   yoziş, ötkaziş); orada hujjat "qoralama" körinardi va boşqa foydalanuvçining saqlaşi, ötkazişi yoki belgilaşi tahrirni
   yöqotardi yoki hujjat ötkazilmay qolardi. Endi şu hujjatga boşqa amal tahrir tugaguniça rad etiladi (409 `document_busy`),

@@ -59,6 +59,8 @@ func needFor(r *http.Request) routeNeed {
 			return routeNeed{open: true} // UI ogohlantirishi; qayta o'tkazish — faqat admin
 		}
 		return routeNeed{}
+	case "bulk-post": // davr böyiça ötkaziş - faqat admin
+		return routeNeed{}
 	case "constants":
 		if get {
 			return routeNeed{open: true} // formalarda standart qiymatlar uchun; yozish — faqat admin
