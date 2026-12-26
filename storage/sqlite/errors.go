@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	msqlite "modernc.org/sqlite"
@@ -45,10 +46,17 @@ func translateError(err error) error {
 			return &storage.UniqueError{Table: table, Columns: cols, Err: se}
 		case sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
 			return &storage.RefError{}
+		case sqlite3.SQLITE_CONSTRAINT_NOTNULL:
+			// "NOT NULL constraint failed: jadval.ustun (1299)"
+			if m := notNullFailedRe.FindStringSubmatch(se.Error()); m != nil {
+				return &storage.NotNullError{Table: m[1], Column: m[2], Err: &Error{Op: "sql", Err: err}}
+			}
 		}
 	}
 	return &Error{Op: "sql", Err: err}
 }
+
+var notNullFailedRe = regexp.MustCompile(`NOT NULL constraint failed: ([^\s.]+)\.([^\s.]+)`)
 
 // explainFK — FK buzilganda (modernc xabari tafsilotsiz) qaysi maydon va qiymat aybdor ekanini
 // PRAGMA foreign_key_list + mavjudlik so'rovi bilan aniqlaydi. vals: ustun nomi -> DB qiymati.

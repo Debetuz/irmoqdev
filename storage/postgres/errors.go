@@ -56,6 +56,8 @@ func translateError(err error) error {
 			return ue
 		case "foreign_key_violation":
 			return pgRefError(pqErr)
+		case "not_null_violation":
+			return &storage.NotNullError{Table: pqErr.Table, Column: pqErr.Column, Err: &Error{Op: "sql", Err: pqErr}}
 		}
 		return &Error{Op: "sql", Err: pqErr}
 	}

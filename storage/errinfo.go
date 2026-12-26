@@ -37,6 +37,16 @@ type PeriodLockedError struct {
 func (e *PeriodLockedError) Error() string { return e.Err.Error() }
 func (e *PeriodLockedError) Unwrap() error { return e.Err }
 
+// NotNullError - majburiy ustunga böş qiymat yozildi. Table va Column - bazadagi nomlar: API ularni maydonning ekrandagi
+// nomiga aylantiradi (api/errinfo.go), texnik matn esa «Batafsil» uçun özgarmaydi.
+type NotNullError struct {
+	Table, Column string
+	Err           error
+}
+
+func (e *NotNullError) Error() string { return e.Err.Error() }
+func (e *NotNullError) Unwrap() error { return e.Err }
+
 // SequenceError - hujjatlar ketma-ketligi From dan buzilgan.
 type SequenceError struct {
 	From time.Time

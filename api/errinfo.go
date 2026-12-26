@@ -138,6 +138,7 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	}
 	var fe *document.FieldError
 	var re *storage.RefError
+	var ne *storage.NotNullError
 	switch {
 	case errors.As(err, &fe):
 		if fe.Object != "" {
@@ -145,6 +146,12 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		}
 	case errors.As(err, &re):
 		if f := refField(reg, re); f != nil {
+			setFieldInfo(p, reg, out, *f)
+		}
+	case errors.As(err, &ne):
+		// Baza böş qiymatni qabul qilmadi, dastur tekşiruvi esa ötkazgan (masalan maydon ixtiyoriy bölgan, ustun - yöq).
+		if f := columnField(reg, ne.Table, ne.Column); f != nil {
+			f.Reason = document.ReasonRequired
 			setFieldInfo(p, reg, out, *f)
 		}
 	}
@@ -247,16 +254,25 @@ func setFieldInfo(p *principal, _ *metadata.SchemaRegistry, out *errorInfo, f fi
 // fieldGroupConstants - konstantalar (ruxsat guruhi yöq: yoziş faqat administratorga).
 const fieldGroupConstants = "constants"
 
-// refField - FK xatosidagi jadval va ustundan hujjat yoki maʼlumotnoma maydoni (registr yoki noaniq jadval - nil).
+// refField - FK xatosidagi maydon.
 func refField(reg *metadata.SchemaRegistry, re *storage.RefError) *fieldInfo {
-	if re.Table == "" || re.Column == "" {
+	f := columnField(reg, re.Table, re.Column)
+	if f == nil {
 		return nil
 	}
-	reason := document.ReasonBadRef
+	f.Reason = document.ReasonBadRef
 	if re.Value == "" {
-		reason = document.ReasonRequired
+		f.Reason = document.ReasonRequired
 	}
-	table, column := strings.Trim(re.Table, `"`), strings.Trim(re.Column, `"`)
+	return f
+}
+
+// columnField - bazadagi jadval va ustundan hujjat yoki maʼlumotnoma maydoni (registr yoki noaniq jadval - nil).
+func columnField(reg *metadata.SchemaRegistry, table, column string) *fieldInfo {
+	table, column = strings.Trim(table, `"`), strings.Trim(column, `"`)
+	if table == "" || column == "" {
+		return nil
+	}
 	find := func(fields []metadata.FieldDef) string {
 		for _, f := range fields {
 			if strings.EqualFold(f.Name, column) {
@@ -268,7 +284,7 @@ func refField(reg *metadata.SchemaRegistry, re *storage.RefError) *fieldInfo {
 	for _, d := range reg.Documents {
 		if postgres.DocumentTable(d.Name) == table {
 			if n := find(d.HeaderFields); n != "" {
-				return &fieldInfo{Group: metadata.PermDocuments, Object: d.Name, Field: n, Reason: reason}
+				return &fieldInfo{Group: metadata.PermDocuments, Object: d.Name, Field: n}
 			}
 		}
 		for sec, fields := range d.TabularSections {
@@ -276,14 +292,14 @@ func refField(reg *metadata.SchemaRegistry, re *storage.RefError) *fieldInfo {
 				continue
 			}
 			if n := find(fields); n != "" {
-				return &fieldInfo{Group: metadata.PermDocuments, Object: d.Name, Section: sec, Field: n, Reason: reason}
+				return &fieldInfo{Group: metadata.PermDocuments, Object: d.Name, Section: sec, Field: n}
 			}
 		}
 	}
 	for _, c := range reg.Catalogs {
 		if postgres.CatalogTable(c.Name) == table {
 			if n := find(c.Attributes); n != "" {
-				return &fieldInfo{Group: metadata.PermCatalogs, Object: c.Name, Field: n, Reason: reason}
+				return &fieldInfo{Group: metadata.PermCatalogs, Object: c.Name, Field: n}
 			}
 		}
 	}
