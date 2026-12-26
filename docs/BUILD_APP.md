@@ -135,6 +135,23 @@ While the constant is true the platform skips the check; a check you also wrote 
 `constants.allow_negative_stock` itself. With FIFO/batch costing a negative balance leaves part of the cost
 unknown - decide how the script costs the missing quantity before offering this setting.
 
+## Who may post, unpost and change posted documents
+
+In `roles/*.yaml` the action `post` allows everything: posting, unposting, changing a posted document, past dates.
+If the user asks for "the cashier posts but cannot undo" or "the operator must not post with a past date", write
+`post_only` instead of `post` and add only what is needed:
+
+```yaml
+permissions:
+  documents:
+    CashIn: [read, write, post_only]                  # posts, dated today or later; nothing else
+    Sale: [read, write, post_only, unpost, backdate]  # also unposts and may use past dates
+```
+
+`unpost` - undo posting, mark a posted document for deletion; `edit_posted` - change a posted document (needs `write`);
+`backdate` - post or change a document dated before today. Do not write them next to `post` (configuration error).
+Rights add up: if another role of the same user, or the `"*"` line, has `post`, `post_only` restricts nothing.
+
 ## Cash register, retail, fiscal receipts (if the user asked for them)
 
 Do not write a cash register or a fiscal integration from scratch. Add the ready package:

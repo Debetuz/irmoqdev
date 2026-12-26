@@ -628,6 +628,11 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Hujjat sanasi ham, sörovdagi davr ham: biri bilan ikkinçisini çetlab ötib bölmasin (postrights.go).
+	if err := s.requireBackdate(principalOf(r), doc, header.Fields, period, docDateOf(header.Fields)); err != nil {
+		writeError(w, err)
+		return
+	}
 	if req.Interactive {
 		period = s.operativeMoment(doc, period)
 		header.Fields[metadata.DocumentDateColumn] = period // skript va savol ham şu sanani köradi

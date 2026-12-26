@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
@@ -121,7 +122,11 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	defer free()
-	if err := document.SetDeletionMark(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id, mark); err != nil {
+	// Ötkazilgan hujjatni belgilaş uni bekor qiladi: bekor qiliş huquqi kerak (postrights.go).
+	ctx = document.WithUnpostCheck(document.WithSchema(r.Context(), s.reg()), func(fields map[string]any) error {
+		return principalOf(r).requireAction(doc, metadata.ActionUnpost, fields)
+	})
+	if err := document.SetDeletionMark(ctx, s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return
 	}

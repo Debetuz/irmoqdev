@@ -2005,5 +2005,16 @@
   "bulkpost.running": "Hujjatlar ötkazilmoqda. Sahifani yopiş mumkin: iş özi tugaydi.",
   "bulkpost.canceled": "töxtatildi, qolganlari ötkazilmadi",
   "bulkpost.finished": "Hujjatlarni ötkaziş tugadi",
-  "bulkpost.stopped": "Hujjatlarni ötkaziş töxtadi"
+  "bulkpost.stopped": "Hujjatlarni ötkaziş töxtadi",
+  "doc.posted_readonly": "Hujjat ötkazilgan, uni özgartiriş huquqingiz yöq",
+  "errmsg.denied_post": "Bu hujjatni ötkaziş huquqingiz yöq",
+  "errmsg.denied_unpost": "Ötkazişni bekor qiliş huquqingiz yöq. Ötkazilgan hujjatni bekor qilib ham, öçirişga belgilab ham bölmaydi",
+  "errmsg.denied_edit_posted": "Ötkazilgan hujjatni özgartiriş huquqingiz yöq",
+  "errmsg.denied_backdate": "Ötgan sana bilan hujjat ötkaziş huquqingiz yöq. Hujjat sanasini tekşiring: u bugungidan oldin bölmasligi kerak",
+  "cfg.role_implied": "{action} içiga kiradi. Çeklaş uçun {action} belgisini olib, {only} ni belgilang",
+  "cfg.act_post": "Ötkaziş, bekor qiliş, ötkazilganni özgartiriş, jumladan ötgan sana bilan",
+  "cfg.act_post_only": "Faqat ötkaziş, sanasi bugungidan oldin bölmasa",
+  "cfg.act_unpost": "Ötkazişni bekor qiliş va ötkazilganni öçirişga belgilaş",
+  "cfg.act_edit_posted": "Ötkazilgan hujjatni özgartiriş ({write} ham kerak)",
+  "cfg.act_backdate": "Ötgan sanali hujjatni ötkaziş va özgartiriş"
 }

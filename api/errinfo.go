@@ -33,6 +33,7 @@ type errorInfo struct {
 	Line         int           `json:"line,omitempty"`          // sörov matnidagi joy
 	Column       int           `json:"column,omitempty"`
 	Credential   string        `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
+	Denied       string        `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Unposted     bool          `json:"unposted,omitempty"`   // qayta ötkaziş ham, tiklaş ham bölmadi: hujjat ötkazilmagan holda
 	Restricted   bool          `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
 }
@@ -184,6 +185,10 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		out.Line, out.Column = sx.Pos.Line, sx.Pos.Col
 	} else if errors.As(err, &rx) {
 		out.Line, out.Column = rx.Pos.Line, rx.Pos.Col
+	}
+	var de *deniedError
+	if errors.As(err, &de) {
+		out.Denied = de.action
 	}
 	out.Unposted = errors.As(err, new(*repostRestoreError))
 	if !out.Restricted && mentionsHidden(p, reg, err.Error()) {

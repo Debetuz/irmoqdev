@@ -62,6 +62,17 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   işlovlarda; 4 tilda, SQLite va PostgreSQL. Registrni körmaydigan foydalanuvçiga uning nomi va soni aytilmaydi. Qayta
   ötkazişda çiqmaydi: u yerda öz röyxati bor. API: ötkaziş javobiga `warnings` qöşildi (`api/README.md`), ogohlantiriş
   bölmasa kalit yöq.
+- **Ötkaziş huquqi bölaklarga ajratildi.** Avval `post` bir yöla ötkaziş, bekor qiliş, ötkazilgan hujjatni özgartiriş va
+  orqa sanani berardi: "kassir ötkazsin, lekin bekor qila olmasin" deb yozib bölmasdi. Endi rolda `post_only` - faqat
+  ötkaziş (sanasi bugundan oldin bölmagan hujjatni), unga keraklisi qöşiladi: `unpost` (bekor qiliş va ötkazilganni
+  öçirişga belgilaş), `edit_posted` (ötkazilganni özgartiriş), `backdate` (orqa sana). `post` avvalgidek hammasini
+  beradi, mavjud rollarni özgartiriş şart emas. Huquqi yöq amalning tugmasi formada, qator menyusida va guruhlab
+  ötkazişda körinmaydi, özgartirib bölmaydigan ötkazilgan hujjat faqat köriş uçun oçiladi; rad etilsa sababi 4 tilda
+  aytiladi. Konfiguratorda rol huquqlari jadvalida yangi ustunlar, har birining izohi bor. `post` yonida bölagini yoziş
+  - sxema xatosi (u hech narsani çeklamasdi). API: `/metadata` da `can_post`, `can_unpost`, `can_edit_posted`,
+  `can_backdate`, rad etiş javobida `info.denied`.
+- **Tuzatildi: `post` huquqi yöq foydalanuvçi ötkazilgan hujjatni bekor qila olardi.** Faqat `write` huquqi bor odam
+  hujjatni öçirişga belgilasa, u ötkazişdan çiqarilardi. Endi buning uçun bekor qiliş huquqi kerak.
 
 ## 0.58.1 (2026-12-26)
 

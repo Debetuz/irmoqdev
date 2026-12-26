@@ -1883,9 +1883,26 @@ function closeRoleDesigner() {
   designerClosed();
 }
 
+// roleImpliedBy - action'ni özida saqlaydigan va berilgan amal nomi (documents: `post` -> `post_only`, `unpost`, ...).
+function roleImpliedBy(g, acts, action) {
+  return Object.keys(g.implied || {}).find((a) => acts.includes(a) && g.implied[a].includes(action));
+}
+
+// roleSet - amalni yoqadi/öçiradi; umumiy amal yoqilsa uning bölaklari yozuvdan olinadi (birga yozilsa sxema xatosi).
+function roleSet(g, acts, action, on) {
+  const cur = new Set(acts);
+  if (on) { cur.add(action); for (const a of (g.implied || {})[action] || []) cur.delete(a); } else cur.delete(action);
+  return cur;
+}
+
+// roleActionHead - amal ustuni; hujjat amallarining maʼnosi sarlavha ustida tuşuntiriladi.
+function roleActionHead(a) {
+  const key = "cfg.act_" + a, hint = t(key, { write: "write" });
+  return el("th", { title: hint === key ? "" : hint }, a);
+}
+
 function roleToggle(g, obj, action, on) {
-  const cur = new Set(g.grants[obj] || []);
-  if (on) cur.add(action); else cur.delete(action);
+  const cur = roleSet(g, g.grants[obj] || [], action, on);
   const ordered = g.actions.filter((a) => cur.has(a));
   if (ordered.length) g.grants[obj] = ordered; else delete g.grants[obj];
   roled.dirty = true;
@@ -1901,13 +1918,16 @@ function renderRoleDesigner() {
     const rows = ["*"].concat(g.objects);
     // Sxemada yo'q, lekin rolda qolgan obyektlar ham ko'rinadi (yo'qolib qolmasligi uchun).
     for (const o of Object.keys(g.grants)) if (!rows.includes(o)) rows.push(o);
-    const head = el("tr", null, el("th", null, ""), g.actions.map((a) => el("th", null, a)));
+    const head = el("tr", null, el("th", null, ""), g.actions.map(roleActionHead));
     const body = rows.map((obj) => el("tr", null,
       el("td", { class: "k" }, obj === "*" ? t("cfg.role_all") : obj),
-      g.actions.map((a) => el("td", null, el("input", {
-        type: "checkbox", checked: (g.grants[obj] || []).includes(a),
-        onchange: (ev) => roleToggle(g, obj, a, ev.target.checked),
-      })))));
+      g.actions.map((a) => {
+        const by = roleImpliedBy(g, (g.grants[obj] || []).concat(g.grants["*"] || []), a);
+        const cb = el("input", { type: "checkbox", title: by ? t("cfg.role_implied", { action: by, only: "post_only" }) : "", onchange: (ev) => roleToggle(g, obj, a, ev.target.checked) });
+        cb.checked = !!by || (g.grants[obj] || []).includes(a);
+        cb.disabled = !!by;
+        return el("td", null, cb);
+      })));
     return el("div", { class: "rd-block" }, el("h3", null, t("nav." + g.group) || g.group), el("table", null, head, body));
   });
   // Tizim ruxsatlari: so'rov konsoli (query) va SI yordamchi chati (ai, B33).
@@ -2805,19 +2825,19 @@ function renderRights(pane, group, name) {
   const actions = g0.actions;
   const saveBtn = el("button", { type: "button", class: "ow-save", onclick: saveRights }, t("cfg.save"));
   saveBtn.disabled = !R.dirty;
-  const head = el("tr", null, el("th", null, t("cfg.ow_rights_role")), actions.map((a) => el("th", null, a)));
+  const head = el("tr", null, el("th", null, t("cfg.ow_rights_role")), actions.map(roleActionHead));
   const body = R.roles.map((r) => {
     const g = r.groups.find((x) => x.group === group);
     return el("tr", null, el("td", { class: "k" }, r.name), actions.map((a) => {
       if (!g) return el("td", null, "");
       const wild = (g.grants["*"] || []).includes(a);
-      const on = wild || (g.grants[name] || []).includes(a);
-      const cb = el("input", { type: "checkbox", title: wild ? t("cfg.ow_rights_wildcard") : "" });
+      const by = roleImpliedBy(g, (g.grants[name] || []).concat(g.grants["*"] || []), a);
+      const on = wild || !!by || (g.grants[name] || []).includes(a);
+      const cb = el("input", { type: "checkbox", title: wild ? t("cfg.ow_rights_wildcard") : by ? t("cfg.role_implied", { action: by, only: "post_only" }) : "" });
       cb.checked = on;
-      if (wild) cb.disabled = true;
+      if (wild || by) cb.disabled = true;
       cb.addEventListener("change", () => {
-        const cur = new Set(g.grants[name] || []);
-        if (cb.checked) cur.add(a); else cur.delete(a);
+        const cur = roleSet(g, g.grants[name] || [], a, cb.checked);
         const ordered = g.actions.filter((x) => cur.has(x));
         if (ordered.length) g.grants[name] = ordered; else delete g.grants[name];
         r.changed = true; R.dirty = true;

@@ -432,12 +432,22 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
    name: Storekeeper
    permissions:
      catalogs:  {Items: [read, write], Units: [read]}
-     documents: {Receipt: [read, write, post]}     # post = o'tkazish va bekor qilish
+     documents: {Receipt: [read, write, post]}     # post = o'tkazish, bekor qilish, o'zgartirish
      registers: {Stock: [read]}
      reports:   {StockByItem: [run]}
      system:    [query, ai]                        # query: so'rov konsoli (u hamma narsani o'qiydi!);
                                                    # ai: SI yordamchi chati (faqat shu rol o'qiy oladigan obyektlar)
    ```
+   Ötkaziş huquqini böliş (IRMOQ 0.59). `post` hammasini beradi. Kassir ötkazsin-u bekor qila olmasin desangiz, `post`
+   örniga `post_only` yozing va faqat keraklisini qöşing:
+   ```yaml
+   documents:
+     CashIn:  [read, write, post_only]             # faqat ötkazadi, sanasi bugundan oldin bölmasa
+     CashOut: [read, write, post_only, unpost]     # + bekor qiladi va ötkazilganni öçirişga belgilaydi
+     Sale:    [read, write, post_only, edit_posted, backdate]  # + ötkazilganni özgartiradi, orqa sana bilan ötkazadi
+   ```
+   `edit_posted` uçun `write` ham kerak. `post` yonida bu amallarni yozib bölmaydi (sxema xatosi). Huquqlar qöşiladi:
+   bir foydalanuvçining boşqa rolida yoki `"*"` qatorida `post` bölsa, `post_only` hech narsani çeklamaydi.
    Guruhlar: `catalogs`, `documents`, `registers`, `info_registers`,
    `accounting_registers`, `charts` (`read`/`write`; hujjatda yana `post`),
    `reports`, `dashboards` (`run`). `"*"` — guruhdagi hamma obyekt.

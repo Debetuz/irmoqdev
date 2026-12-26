@@ -191,7 +191,7 @@ func (s *Server) handleConfiguratorRoleGet(w http.ResponseWriter, r *http.Reques
 		if gr == nil {
 			gr = map[string][]string{}
 		}
-		groups = append(groups, map[string]any{"group": g.Group, "actions": g.Actions, "objects": objects[g.Group], "grants": gr})
+		groups = append(groups, map[string]any{"group": g.Group, "actions": g.Actions, "implied": g.Implied, "objects": objects[g.Group], "grants": gr})
 	}
 	if system == nil {
 		system = []string{}

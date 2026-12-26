@@ -2005,5 +2005,16 @@
   "bulkpost.running": "Documents are being posted. You can close the page, the work will finish on its own.",
   "bulkpost.canceled": "stopped, the rest were not posted",
   "bulkpost.finished": "Posting of documents finished",
-  "bulkpost.stopped": "Posting of documents stopped"
+  "bulkpost.stopped": "Posting of documents stopped",
+  "doc.posted_readonly": "The document is posted; you don't have the right to change it",
+  "errmsg.denied_post": "You don't have the right to post this document",
+  "errmsg.denied_unpost": "You don't have the right to unpost. A posted document can be neither unposted nor marked for deletion",
+  "errmsg.denied_edit_posted": "You don't have the right to change a posted document",
+  "errmsg.denied_backdate": "You don't have the right to post documents with a past date. Check the document date: it must not be earlier than today",
+  "cfg.role_implied": "Already included in {action}. To restrict, clear {action} and tick {only}",
+  "cfg.act_post": "Post, unpost and change posted documents, including past dates",
+  "cfg.act_post_only": "Only post, with a date not earlier than today",
+  "cfg.act_unpost": "Unpost, and mark posted documents for deletion",
+  "cfg.act_edit_posted": "Change posted documents ({write} is needed too)",
+  "cfg.act_backdate": "Post and change documents with a past date"
 }

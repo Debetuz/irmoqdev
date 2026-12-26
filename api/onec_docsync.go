@@ -117,6 +117,11 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 	if req.Post && p != nil && !p.Admin && !p.can(metadata.PermDocuments, doc.Name, metadata.ActionPost) {
 		return nil, fmt.Errorf("%w: Document.%s ni o'tkazish huquqi yo'q", errForbidden1C, doc.Name)
 	}
+	if from, err := time.Parse("2006-01-02", req.From); err == nil && req.Post { // davr boşidan rad etiladi: yarmi ötkazilib qolmasin
+		if err := s.requireBackdate(p, doc, nil, from); err != nil {
+			return nil, err
+		}
+	}
 	defaults, err := onecDocSyncDefaults(doc, def, req.Defaults)
 	if err != nil {
 		return nil, err

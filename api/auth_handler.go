@@ -351,7 +351,11 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 
 		p := s.newPrincipal(username, user)
 		if !authorize(r, p) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "bu amal uchun ruxsat yo'q", "code": "forbidden"})
+			out := map[string]any{"error": "bu amal uchun ruxsat yo'q", "code": "forbidden"}
+			if need := needFor(r); deniedAction(need.group, need.action) != "" {
+				out["info"] = &errorInfo{Denied: need.action} // qaysi huquq yetişmaydi (postrights.go)
+			}
+			writeJSON(w, http.StatusForbidden, out)
 			return
 		}
 		if !p.Admin {

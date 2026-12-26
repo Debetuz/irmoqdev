@@ -79,7 +79,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	// Marshrut ruxsati - o'tkazish (authz.go); tahrir ham bo'lgani uchun yozish ruxsati ham kerak.
+	// Marshrut ruxsati - o'tkazilganni o'zgartirish (edit_posted, authz.go); tahrir bo'lgani uchun yozish ruxsati ham kerak.
 	if !principalOf(r).can(metadata.PermDocuments, doc.Name, metadata.ActionWrite) {
 		writeError(w, fmt.Errorf("%w: Document.%s - yozish huquqi yo'q", errForbidden, doc.Name))
 		return
@@ -135,6 +135,11 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Eski sana ham, yangisi ham: keçagi hujjatni bugunga suriş ham orqa sananing harakatlarini özgartiradi.
+	if err := s.requireBackdate(principalOf(r), doc, old.Fields, docDateOf(old.Fields), docDateOf(header)); err != nil {
+		writeError(w, err)
+		return
+	}
 	if !s.writeHiddenOK(w, r, metadata.PermDocuments, doc.Name, header) {
 		return
 	}

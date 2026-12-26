@@ -522,6 +522,7 @@ async function explainError(d, status) {
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
   else if (info.line) text = t("errmsg.query_at", { line: info.line, column: info.column });
+  else if (info.denied) text = t("errmsg.denied_" + info.denied);
   if (!text && d.code && d.code !== "invalid_request") {
     const head = t("err." + d.code);
     if (head !== "err." + d.code) text = head;
@@ -3468,7 +3469,7 @@ function onecDocSyncDialog(doc, srcs) {
       h("p", { class: "muted small" }, t("onec.dsync_hint", { doc: lbl(doc) })),
       h("div", { class: "onec-fill-filter" }, srcs.length > 1 ? src : h("b", null, onecObjectLabel(srcs[0].object)), from, h("span", null, "—"), to),
       defsBox,
-      h("label", { class: "inline onec-dsync-post" }, post, " " + t("onec.dsync_post")),
+      doc.can_post !== false ? h("label", { class: "inline onec-dsync-post" }, post, " " + t("onec.dsync_post")) : null,
       h("div", { class: "form-actions" }, checkBtn, runBtn),
       slot, out));
   document.addEventListener("keydown", onKey);
@@ -4053,10 +4054,10 @@ async function documentList(name) {
   };
   const count = h("span", { class: "muted" });
   const syncBar = () => { bar.hidden = !sel.size; count.textContent = t("doc.group_selected", { n: sel.size }); };
-  bar.append(count,
-    h("button", { type: "button", class: "btn primary", onclick: runAll("post") }, t("doc.group_post")),
-    h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")));
-  if (rows.length) {
+  bar.append(...[count,
+    doc.can_post !== false ? h("button", { type: "button", class: "btn primary", onclick: runAll("post") }, t("doc.group_post")) : null,
+    doc.can_unpost !== false ? h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")) : null].filter(Boolean));
+  if (rows.length && (doc.can_post !== false || doc.can_unpost !== false)) { // belgilaş ustuni faqat şu tugmalar uçun
     const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
     const boxes = new Map();
     allCb.addEventListener("change", () => {
@@ -6189,18 +6190,17 @@ function docRowMenu(doc, name, r, x, y) {
     try { await fn(); if (okText) toast(okText); render(); } catch (err) { if (!err.cancelled) toast(err, "err"); }
   };
   const items = [{ label: t("view.open"), onClick: () => go(`document/${name}/${r.id}`) }];
-  if (doc.can_write !== false && !r.deleted) {
-    items.push(r.posted
-      ? { label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) }
-      : { label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast")) });
-    if (doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
+  if (!r.deleted) {
+    if (r.posted && doc.can_unpost !== false) items.push({ label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) });
+    if (!r.posted && doc.can_post !== false) items.push({ label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast")) });
+    if (doc.can_write !== false && doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
   }
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
     items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
   }
   if (hasStructure(name)) items.push({ label: t("structure.title"), onClick: () => showStructure(name, r.id) });
   items.push({ label: t("history.title"), onClick: () => historyButton("document", name, r.id).click() });
-  if (doc.can_write !== false) {
+  if (doc.can_write !== false && (!r.posted || doc.can_unpost !== false)) { // ötkazilganni belgilaş uni bekor qiladi
     items.push("-", r.deleted
       ? { label: t("deletion.unmark"), onClick: run(() => api("POST", base + "/deletion-mark", { deleted: false }), t("deletion.unmarked_toast")) }
       : { label: t("deletion.mark"), danger: true, onClick: () => { if (window.confirm(r.posted ? t("doc.confirm_mark_posted") : t("doc.confirm_mark"))) run(() => api("POST", base + "/deletion-mark", { deleted: true }), t("deletion.marked_toast"))(); } });
@@ -6241,8 +6241,11 @@ async function documentForm(name, id) {
   const posted = !!data.header.posted;
   const deleted = !!data.header.deleted;
   // 0.56 (1C kabi): o'tkazilgan hujjat ham tahrirlanadi - "Saqlash"/"O'tkazish" uni qayta o'tkazadi
-  // (POST .../repost). Faqat o'chirishga belgilangan hujjat qulflangan.
-  const locked = deleted;
+  // (POST .../repost). Qulflangan: o'chirishga belgilangan hujjat va özgartiriş huquqi yöq ötkazilgan hujjat (0.59;
+  // orqa sanali hujjatga `backdate` ham kerak - server baribir tekşiradi).
+  const past = String(data.header.date || "").slice(0, 10) < nowLocalInput().slice(0, 10);
+  const readonlyPosted = posted && !deleted && (doc.can_edit_posted === false || (past && doc.can_backdate === false));
+  const locked = deleted || readonlyPosted;
   const slot = h("div");
   slot.locate = (err) => {
     const f = err.field;
@@ -6401,7 +6404,7 @@ async function documentForm(name, id) {
 
   // O'chirish belgisi (2026-09-18). O'tkazilgan hujjatni belgilash 1C'dagidek
   // avval o'tkazishdan chiqaradi (serverda, bitta tranzaksiyada).
-  const markBtn = id
+  const markBtn = id && doc.can_write !== false && !(posted && doc.can_unpost === false)
     ? deletionMarkButton(`/api/v1/documents/${enc(name)}/${enc(id)}`, deleted, slot,
       posted
         ? t("doc.confirm_mark_posted")
@@ -6485,19 +6488,20 @@ async function documentForm(name, id) {
   if (deleted) {
     actions = [h("span", { class: "spacer" }), cmdTag("mark", markBtn)];
   } else if (posted) {
+    const edit = !readonlyPosted;
     actions = [
-      cmdTag("save", hotkey("save", button(t("common.save"), "", () => repostFlow(false)))),
+      edit ? cmdTag("save", hotkey("save", button(t("common.save"), "", () => repostFlow(false)))) : null,
       h("span", { class: "spacer" }),
-      cmdTag("post", hotkey("post", button(t("doc.post_action"), "primary", () => repostFlow(false)))),
-      cmdTag("post_close", button(t("doc.post_and_close"), "", () => repostFlow(true))),
-      cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
+      edit ? cmdTag("post", hotkey("post", button(t("doc.post_action"), "primary", () => repostFlow(false)))) : null,
+      edit ? cmdTag("post_close", button(t("doc.post_and_close"), "", () => repostFlow(true))) : null,
+      doc.can_unpost !== false ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
         await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         toast(t("doc.unposted_toast"));
         dirtyGuard = null;
         render();
-      })),
+      })) : null,
       cmdTag("mark", markBtn),
-    ];
+    ].filter(Boolean);
   } else {
     actions = [
       cmdTag("save", hotkey("save", button(t("common.save"), "", async () => {
@@ -6507,10 +6511,10 @@ async function documentForm(name, id) {
         reopen(docId);
       }))),
       h("span", { class: "spacer" }),
-      cmdTag("post", hotkey("post", button(t("doc.save_and_post"), "primary", () => postFlow(false)))),
-      cmdTag("post_close", button(t("doc.post_and_close"), "", () => postFlow(true))),
+      doc.can_post !== false ? cmdTag("post", hotkey("post", button(t("doc.save_and_post"), "primary", () => postFlow(false)))) : null,
+      doc.can_post !== false ? cmdTag("post_close", button(t("doc.post_and_close"), "", () => postFlow(true))) : null,
       cmdTag("mark", markBtn),
-    ];
+    ].filter(Boolean);
     // Forma buyruqlari (2026-12-07, form_commands:): server skripti joriy qiymatlar bilan bajariladi, natija
     // formaga qo'llanadi (saqlanmaydi - foydalanuvchi tekshirib saqlaydi).
     const cmdButtons = (doc.form_commands || []).map((c) => cmdTag("cmd:" + c.name, button(lbl(c), "", async () => {
@@ -6594,7 +6598,8 @@ async function documentForm(name, id) {
     cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));
   const notice = deleted
     ? h("div", { class: "alert info" }, t("doc.marked_notice"))
-    : posted ? h("div", { class: "alert info" }, t("doc.posted_notice")) : null;
+    : posted ? h("div", { class: "alert info" + (readonlyPosted ? " posted-readonly" : "") }, t(readonlyPosted ? "doc.posted_readonly" : "doc.posted_notice")) : null;
+  const noActions = !actions.some((x) => x && x.tagName === "BUTTON"); // hamma amalga huquq yöq: böş panel çizilmaydi
   const hasLayout = doc.form && (doc.form.layout || []).length; // 0.31: elementlar daraxti
   // Дата va Номер formada (2026-12-20): layout'da joylangan bölsa - şu joyda (guruhda, yonma-yon), aks holda avvalgidek
   // tepadagi qatorda. Raqam doim faqat öqiş; yangi hujjatda bo'ş (dastur beradi).
@@ -6623,14 +6628,14 @@ async function documentForm(name, id) {
       id ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted)) : null,
       stageEl,
       approvalEl,
-      h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),
+      noActions ? null : h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),
       id ? docAsideHistory(name, id) : null);
     return h("div", { class: locked ? "doc-locked" : null },
       head, slot, notice,
       onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
       h("div", { class: "doc-layout" }, h("div", { class: "doc-main" }, effects, dateBar, body, attachEl), aside));
   }
-  const actionsBar = h("div", { class: "actions-bar card" }, actions);
+  const actionsBar = h("div", { class: "actions-bar card", hidden: noActions }, actions);
   if (fa === "top") actionsBar.classList.add("top-actions");
   const topBar = fa === "top" ? actionsBar : fa === "both" ? mirrorBar(actionsBar) : null;
   return h("div", { class: locked ? "doc-locked" : null },

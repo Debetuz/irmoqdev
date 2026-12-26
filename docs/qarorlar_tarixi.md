@@ -5779,3 +5779,26 @@ yetgani uçun ular jim ötgan, xato faqat qayta ötkazişdagi `late` röyxatida 
   sanasi köriladi: orqa sanali çiqim öz kunida yetsa-yu, undan KEYINGI hujjatni yetmaydigan qilsa, bu aytilmaydi; (c) kirim
   bekor qilinsa yoki sanasi keyinga surilsa, undan oldingi çiqimlar qayta tekşirilmaydi.
 - Test: `api/pastshortage_test.go` (SQLite + PostgreSQL), `TestUI_PastShortage` (4 tilda). AGENTS.md - 64-qoida.
+
+## Ötkaziş huquqining bölaklari (2026-12-26, 0.59)
+
+Asos: 1C bilan soliştirma (I1). `post` ötkaziş, bekor qiliş, ötkazilganni özgartiriş va orqa sanani birga berardi. Rejada
+uçta yangi amal bor edi: `unpost`, `edit_posted`, `backdate`, rolda yozilmasa `post` uçalasini ham beradi.
+
+- **Törtinçi amal - `post_only`**: rejadagi qoida bilan eng kerakli holatni ("ötkazsin, boşqa hech narsa qila olmasin")
+  yozib bölmasdi: bölaklar yozilmasa hammasi beriladi. "Bittasi yozilsa qolgani yopiladi" degan yöl rad etildi: şunda
+  huquq qöşiş boşqasini olib qöyardi, bir neça rol va `"*"` birlaşganda natija oldindan bilinmasdi. Endi huquqlar
+  avvalgidek faqat qöşiladi: `post` = `post_only` + `unpost` + `edit_posted` + `backdate`.
+- **Jim qolmaydi**: `post` yonida bölagini yoziş va `"*"` da `post` turganda obyektda `post_only` yoziş - sxema xatosi.
+  Ikki alohida rol bunday tekşirilmaydi: foydalanuvçiga ular ataylab birga berilişi mumkin.
+- **`backdate` va hujjat sanasi**: ötkazişda hujjat sanasi ham, sörovdagi `period` ham tekşiriladi; tahrirda eski sana ham,
+  yangisi ham (keçagini bugunga suriş keçagi harakatlarni yöq qiladi). Bekor qilişga `backdate` kerak emas: unga `unpost`
+  alohida beriladi, eski davrni esa taqiqlaş sanasi yopadi.
+- **Topilgan teşik**: `write` bor, `post` yöq foydalanuvçi ötkazilgan hujjatni belgilab, amalda bekor qilardi. Tekşiruv
+  `document.WithUnpostCheck` orqali bazadagi joriy yozuv bilan qilinadi, holat özgarsa versiya töxtatadi.
+- **1C'dan yuklab ötkaziş**: davr orqa sanadan boşlansa boşida rad etiladi, hujjatlar yarmi ötmay qolmasin.
+- **Çegaralar**: (a) işlov (`run`), almaşuv va reglament işi tekşirilmaydi - ularning öz ruxsati bor, lekin kassirga hujjat
+  ötkazadigan işlov berilsa u orqa sanani çetlab ötadi; (b) "bugun" - server kompyuteri kuni; (c) ötkaziş huquqi bor odam
+  qoralama sanasini bemalol özgartiradi, çeklov faqat ötkazişda.
+- Test: `metadata/role_post_test.go`, `api/postrights_test.go` (SQLite + PostgreSQL), `internal/uitest/rights_test.go`
+  (4 tilda). AGENTS.md - 65-qoida.

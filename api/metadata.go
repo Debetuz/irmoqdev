@@ -388,6 +388,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	// (server baribir tekshiradi - bu faqat interfeys).
 	for _, d := range documents {
 		d["can_write"] = p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionWrite)
+		// Ötkaziş huquqining bölaklari (0.59, postrights.go): interfeys yöq amalning tugmasini körsatmaydi.
+		d["can_post"] = p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionPost)
+		d["can_unpost"] = p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionUnpost)
+		d["can_edit_posted"] = d["can_write"].(bool) && p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionEditPosted)
+		d["can_backdate"] = p.can(metadata.PermDocuments, d["name"].(string), metadata.ActionBackdate)
 		// can_create (2026-12-17): qölda yaratiş ("Создать", nusxa) - `interactive_create: false` bo'lsa `create` amali kerak.
 		if dd, ok := s.reg().Document(d["name"].(string)); ok {
 			d["can_create"] = d["can_write"].(bool) && canCreateDocument(p, dd)

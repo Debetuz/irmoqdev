@@ -71,6 +71,12 @@ const (
 	// ActionCreate (2026-12-17) — `interactive_create: false` hujjatni qölda yaratiş (1C "Интерактивное добавление").
 	// Boşqa hujjatlarda yaratiş uçun `write` yetarli.
 	ActionCreate = "create"
+	// Ötkaziş huquqining bölaklari (0.59). `post` hammasini beradi (0.58 dagi rollar özgarişsiz işlaydi), `post_only` -
+	// faqat ötkazişning özi, bugungi sana bilan; qolgan uçtasi unga bittalab qöşiladi (impliedBy).
+	ActionPostOnly   = "post_only"
+	ActionUnpost     = "unpost"      // bekor qiliş va ötkazilgan hujjatni öçirişga belgilaş
+	ActionEditPosted = "edit_posted" // ötkazilgan hujjatni özgartiriş (`write` ham kerak)
+	ActionBackdate   = "backdate"    // sanasi bugundan oldingi hujjatni ötkaziş va özgartiriş
 
 	// SystemQuery — so'rov konsoli (`POST /api/v1/query`): u obyekt ruxsatlarini aylanib o'tadi,
 	// shuning uchun alohida, aniq ruxsat.
@@ -87,7 +93,7 @@ const (
 
 var roleActions = map[string][]string{
 	PermCatalogs:            {ActionRead, ActionWrite},
-	PermDocuments:           {ActionRead, ActionWrite, ActionPost, ActionCreate},
+	PermDocuments:           {ActionRead, ActionWrite, ActionPost, ActionPostOnly, ActionUnpost, ActionEditPosted, ActionBackdate, ActionCreate},
 	PermRegisters:           {ActionRead},
 	PermInfoRegisters:       {ActionRead, ActionWrite},
 	PermAccountingRegisters: {ActionRead},
@@ -100,6 +106,20 @@ var roleActions = map[string][]string{
 	PermCalcRegisters:       {ActionRead},
 	PermMappings:            {ActionRun},
 	PermHTTPServices:        {ActionRun},
+}
+
+// ImpliedByPost - `post` özi beradigan hujjat amallari; yonida alohida yozilmaydi (parseRole).
+var ImpliedByPost = []string{ActionPostOnly, ActionUnpost, ActionEditPosted, ActionBackdate}
+
+// grants - amallar töplami action'ni beradimi: `post` bölaklarini ham beradi, `post_only` esa ötkazişni.
+func grants(group string, set map[string]bool, action string) bool {
+	if set[action] || group != PermDocuments {
+		return set[action]
+	}
+	if action == ActionPost {
+		return set[ActionPostOnly]
+	}
+	return set[ActionPost] && containsStr(ImpliedByPost, action)
 }
 
 type rawRole struct {
@@ -192,10 +212,24 @@ func parseRole(el errorList, rr rawRole) *RoleDef {
 				}
 				set[a] = true
 			}
+			if group == PermDocuments && set[ActionPost] {
+				for _, a := range ImpliedByPost {
+					if set[a] {
+						el.addf(p, "Role.%s: %s - `post` yonida %q ortiqça: `post` bekor qiliş, ötkazilganni özgartiriş va orqa sana huquqini ham beradi. Çeklaş uçun `post` örniga `post_only` yozing va keraklisini qöşing", rr.Name, p, a)
+					}
+				}
+			}
 			if r.perms[group] == nil {
 				r.perms[group] = map[string]map[string]bool{}
 			}
 			r.perms[group][obj] = set
+		}
+		if group == PermDocuments && r.perms[group]["*"][ActionPost] {
+			for _, obj := range sortedStrKeys(r.perms[group]) {
+				if r.perms[group][obj][ActionPostOnly] {
+					el.addf(fmt.Sprintf("permissions.%s.%s", group, obj), "Role.%s: %s uçun `post_only` işlamaydi: \"*\" qatorida hamma hujjatga `post` berilgan, huquqlar esa qöşiladi", rr.Name, obj)
+				}
+			}
 		}
 	}
 	for group, objs := range map[string]map[string][]rawRowRule{PermCatalogs: rr.RowAccess.Catalogs, PermDocuments: rr.RowAccess.Documents, PermRegisters: rr.RowAccess.Registers, PermInfoRegisters: rr.RowAccess.InfoRegisters, PermAccountingRegisters: rr.RowAccess.AccountingRegisters, PermDatasets: rr.RowAccess.Datasets} {
@@ -303,7 +337,7 @@ func containsStr(list []string, s string) bool {
 // harfga sezgir emas; "*" — guruhdagi barcha obyektlar.
 func (r *RoleDef) Can(group, object, action string) bool {
 	for name, set := range r.perms[group] {
-		if (name == "*" || strings.EqualFold(name, object)) && set[action] {
+		if (name == "*" || strings.EqualFold(name, object)) && grants(group, set, action) {
 			return true
 		}
 	}
@@ -498,6 +532,7 @@ func linkHiddenFields(el errorList, reg *SchemaRegistry, r *RoleDef) {
 type PermissionGroup struct {
 	Group   string
 	Actions []string
+	Implied map[string][]string // umumiy amal -> u özi beradigan amallar (documents: `post`)
 }
 
 // PermissionGroups — barcha ruxsat guruhlari, e'lon qilingan tartibda.
@@ -507,6 +542,9 @@ func PermissionGroups() []PermissionGroup {
 	out := make([]PermissionGroup, len(order))
 	for i, g := range order {
 		out[i] = PermissionGroup{Group: g, Actions: append([]string(nil), roleActions[g]...)}
+		if g == PermDocuments {
+			out[i].Implied = map[string][]string{ActionPost: append([]string(nil), ImpliedByPost...)}
+		}
 	}
 	return out
 }

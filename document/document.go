@@ -857,6 +857,11 @@ func SetDeletionMark(ctx context.Context, store storage.Engine, doc *metadata.Do
 		return nil
 	}
 	if posted, _ := cur.Fields["posted"].(bool); mark && posted {
+		if check, ok := ctx.Value(unpostCheckKey{}).(func(map[string]any) error); ok {
+			if err := check(cur.Fields); err != nil {
+				return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
+			}
+		}
 		if err := unpostDocument(ctx, store, doc, id, cur, map[string]any{"deleted": true}); err != nil {
 			return fmt.Errorf("document: SetDeletionMark: %w", err)
 		}
@@ -1229,6 +1234,15 @@ func movementID(r storage.Record) string {
 		}
 	}
 	return strings.ToLower(id)
+}
+
+type unpostCheckKey struct{}
+
+// WithUnpostCheck - SetDeletionMark ötkazilgan hujjatni belgilaşdan (demak, bekor qilişdan) oldin check'ni bazadagi
+// joriy maydonlar bilan çaqiradi; xato bölsa hech narsa özgarmaydi (0.59, bekor qiliş huquqi alohida). Hujjat şu orada
+// özgarsa bekor qiliş versiya tekşiruvida töxtaydi.
+func WithUnpostCheck(ctx context.Context, check func(fields map[string]any) error) context.Context {
+	return context.WithValue(ctx, unpostCheckKey{}, check)
 }
 
 type skipBalanceKey struct{}

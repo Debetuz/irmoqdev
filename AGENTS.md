@@ -904,6 +904,22 @@ suite without `-race` there and say so in your report.
     `pastShortLines` in `api/ui/app.js`). The repost queue, exchange and 1C
     import do not: the first has its own `late` list, the others no reader.
 
+65. **The posting right has parts; every new way to post must check them
+    (2026-12-26).** `post` in a role grants everything it always did.
+    `post_only` grants posting alone, dated today or later; `unpost`,
+    `edit_posted` and `backdate` are added to it one by one
+    (`metadata/role.go`, `grants`). Writing one of them next to `post` is a
+    schema error: rights only add up, so it would silently restrict nothing.
+    The route decides `post`, `unpost`, `edit_posted` (`needFor`); what
+    depends on the document itself is checked in the handler
+    (`api/postrights.go`): marking a posted document for deletion needs
+    `unpost`, a date before today needs `backdate`, and both the stored and
+    the submitted date count. A refusal is a `deniedError`, shown through
+    `info.denied` (rule 63). The UI hides what `/metadata` says is not
+    allowed (`can_post`, `can_unpost`, `can_edit_posted`, `can_backdate`).
+    System posting (repost queue, exchange, scheduled jobs, processors) has
+    its own permission and is not checked.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this
