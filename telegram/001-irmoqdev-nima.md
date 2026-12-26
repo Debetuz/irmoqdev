@@ -1,4 +1,4 @@
-sana: qölda
+sana: hozir
 rasm: docs/images/yoriqnoma/home.jpg
 ---
 **IrmoqDev нима?**

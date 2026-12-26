@@ -1,4 +1,4 @@
-sana: 2026-12-29
+sana: hozir
 rasm: docs/images/yoriqnoma/configurator.jpg
 ---
 **Дастур қандай яратилади?**

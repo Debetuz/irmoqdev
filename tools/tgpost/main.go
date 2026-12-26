@@ -33,6 +33,7 @@ const (
 	maxCaption = 1024
 	repoURL    = "https://github.com/Debetuz/irmoqdev"
 	manual     = "qölda" // sana örnida: jadval böyiça yuborilmaydi, faqat -file bilan
+	now        = "hozir" // sana örnida: şu qator main'ga push qilinganda yuboriladi (telegram.yml), keyin takrorlanmaydi
 )
 
 // post - bitta post ikki yozuvda: cyr (özbek kirill) va lat (yangi lotin).
@@ -71,7 +72,7 @@ func parsePost(name, src string) (post, error) {
 		k, v, _ := strings.Cut(line, ":")
 		switch v = strings.TrimSpace(v); k {
 		case "sana":
-			if v == manual {
+			if v == manual || v == now {
 				p.date = v
 				continue
 			}
@@ -253,7 +254,7 @@ func run() error {
 	}
 	for _, p := range posts {
 		if s.token == "" {
-			fmt.Printf("TELEGRAM_BOT_TOKEN yöq, yuborilmadi: %s\n", p.name)
+			fmt.Printf("%sTELEGRAM_BOT_TOKEN yöq, yuborilmadi: %s\n", annotate("warning"), p.name)
 			continue
 		}
 		if err := s.send(p); err != nil {
@@ -264,9 +265,17 @@ func run() error {
 	return nil
 }
 
+// annotate - GitHub Actions'da xabar iş sahifasining özida körinadi (jurnalni oçmasdan).
+func annotate(level string) string {
+	if os.Getenv("GITHUB_ACTIONS") == "true" {
+		return "::" + level + "::"
+	}
+	return ""
+}
+
 func main() {
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "tgpost:", err)
+		fmt.Printf("%stgpost: %v\n", annotate("error"), err)
 		os.Exit(1)
 	}
 }

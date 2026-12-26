@@ -1,9 +1,13 @@
 name: telegram
 
-# Kanalga (https://t.me/irmoqdev) post: har kuni telegram/ dagi bugungi sanali fayllar yoki qölda bitta fayl.
+# Kanalga (https://t.me/irmoqdev) post: har kuni telegram/ dagi bugungi sanali fayllar, push'da "sana: hozir" qöyilgani
+# yoki qölda bitta fayl.
 # Reliz postini release.yml yuboradi. Sozlama: telegram/README.md.
 
 on:
+  push:
+    branches: [main]
+    paths: ["telegram/*.md"]
   schedule:
     - cron: "7 5 * * *" # 10:07 Toşkent
   workflow_dispatch:
@@ -23,9 +27,18 @@ jobs:
       FILE: ${{ github.event.inputs.file }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # pushed.sh avvalgi commit bilan soliştiradi
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: |
-          if [ -n "$FILE" ]; then go run ./tools/tgpost -file "$FILE"
-          else go run ./tools/tgpost -date "$(TZ=Asia/Tashkent date +%F)"; fi
+      - env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) go run ./tools/tgpost -file "$FILE" ;;
+            schedule) go run ./tools/tgpost -date "$(TZ=Asia/Tashkent date +%F)" ;;
+            push)
+              names=$(bash tools/tgpost/pushed.sh "$BEFORE" "$GITHUB_SHA")
+              for n in $names; do go run ./tools/tgpost -file "$n"; done ;;
+          esac

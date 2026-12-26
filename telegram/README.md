@@ -6,6 +6,7 @@ Kanal: https://t.me/irmoqdev. Bu papkadagi har fayl - bitta post. Yuboradi: `.gi
 |---|---|
 | `NNN-nom.md`, `sana: YYYY-MM-DD` bilan | şu kuni ertalab (Toşkent 10:00 atrofida) |
 | `v0.59.0.md`, sanasiz | şu versiya relizi tayyor bölgaç; fayl bölmasa qisqa xabar va havola ketadi |
+| `sana: hozir` | şu qator main'ga push qilingan zahoti, bir marta |
 | `sana: qölda` | faqat qölda, jadvalda çiqmaydi |
 | istalgan fayl | GitHub -> Actions -> telegram -> Run workflow, fayl nomi bilan |
 
