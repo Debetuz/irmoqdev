@@ -8,6 +8,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 ## 0.58.0 (tayyorlanmoqda)
 
 - 0.56.1 va 0.56.2 dagi qayta ötkaziş tuzatişlari ham şu versiyada (quyida, öz bölimlarida).
+- **Röyxatda guruhlab ötkaziş xulosasi tuşunarli böldi.** Avval allaqaçon ötkazilgan hujjatlar ham "Bajarilmadi" soniga
+  qöşilardi va sabab texnik matnda çiqardi. Endi: "3 ta ötkazildi, 7 tasi avvaldan ötkazilgan edi". Haqiqatan ötmagani
+  raqami (havola), sanasi va oddiy tildagi sababi bilan körinadi ("Qoldiq yetmaydi: Asosiy kassa (yetişmayapti: 500)"),
+  texnik matn "Batafsil" ostida. Öçirişga belgilangan hujjatlar va savolga "Yöq" deyilganlari alohida sanaladi. Holatlar
+  xato bölganda ham yangilanadi, xulosa esa yopilguniça yoki boşqa bölimga ötilguniça ekranda qoladi. "Ötkazişni bekor
+  qiliş" da ham şunday. API özgarmadi.
 - **Hujjatlar bog'lanişi oynasi (1C «Структура подчиненности»).** Hujjat formasida va röyxatdagi "⋯" menyuda yangi
   tugma: buyurtma -> sotuv -> tölov zanjiri bitta daraxtda, holati (ötkazilgan, qoralama, belgilangan) va ötiş havolasi
   bilan. Bog'laniş ikki manbadan: `ref: Document.X` maydonlari (sarlavha va tabel qismi) va "asosida kiritiş" izi.

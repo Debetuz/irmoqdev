@@ -353,8 +353,6 @@
   "doc.group_post": "Tanlanganlarni ötkaziş",
   "doc.group_unpost": "Ötkazişni bekor qiliş",
   "doc.group_all": "Hammasini tanlaş",
-  "doc.group_done": "Bajarildi: {n} tadan {ok} tasi",
-  "doc.group_failed": "Bajarilmadi: {n}",
   "doc.copy": "Nusxa oliş",
   "doc.history_all": "Butun tarix",
   "doc.panel_title": "Hujjat paneli",
@@ -1937,5 +1935,17 @@
   "repost.running": "Hujjatlar qayta ötkazilmoqda. Sahifani yopiş mumkin: jarayon özi tugaydi.",
   "repost.last": "Oxirgi natija: {date}",
   "repost.unpost_failed": "Qayta ötkaziş tugallanmadi: quyidagi hujjatni ötkazişdan çiqarib bölmadi, u ötkazilganiça qoldi. Undan oldingi hujjatlar qayta ötkazilmadi. Sababini bartaraf etib, yana işga tuşiring.",
-  "err.repost_running": "Hujjatlar hozir qayta ötkazilmoqda, tugaşini kuting"
+  "err.repost_running": "Hujjatlar hozir qayta ötkazilmoqda, tugaşini kuting",
+  "doc.group_ok_post": "{n} ta ötkazildi",
+  "doc.group_skip_post": "{n} tasi avvaldan ötkazilgan edi",
+  "doc.group_failed_post": "{n} tasi ötmadi",
+  "doc.group_ok_unpost": "{n} tasining ötkazilişi bekor qilindi",
+  "doc.group_skip_unpost": "{n} tasi ötkazilmagan edi",
+  "doc.group_failed_unpost": "{n} tasini bekor qilib bölmadi",
+  "doc.group_marked": "{n} tasi öçirişga belgilangan",
+  "doc.group_marked_hint": "Öçirişga belgilangan hujjatlar ötkazilmaydi. Ötkaziş uçun avval belgini olib taşlang:",
+  "doc.group_cancelled": "{n} tasi bekor qilindi (siz tasdiqlamadingiz)",
+  "doc.group_details": "Batafsil",
+  "doc.group_short": "Qoldiq yetmaydi: {what} (yetişmayapti: {n})",
+  "doc.group_unknown": "Hujjatni bajarib bölmadi, sababi «Batafsil» ostida"
 }

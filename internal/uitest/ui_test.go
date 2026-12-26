@@ -386,6 +386,109 @@ func TestUI_GroupPostOrder(t *testing.T) {
 	}
 }
 
+// Aralaş tanlovni guruhlab ötkaziş (0.58): avvaldan ötkazilgani xato emas, sabab oddiy tilda (UUID va registr nomisiz),
+// röyxat yangilanadi, xulosa esa qoladi.
+func TestUI_GroupPostMixed(t *testing.T) {
+	a := startAppWith(t, func(dir string) {
+		edit := func(file, old, new string) {
+			t.Helper()
+			path := filepath.Join(dir, file)
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			src := strings.ReplaceAll(string(raw), "\r\n", "\n")
+			if strings.Count(src, old) != 1 {
+				t.Fatalf("%s: %q topilmadi", file, old)
+			}
+			if err := os.WriteFile(path, []byte(strings.Replace(src, old, new, 1)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		edit("registers/stock.yaml", "    scale: 3\n", "    scale: 3\n    non_negative: true\n")
+		edit("documents/sale.yaml", "post_registers: [Stock]\n", "post_registers: [Stock]\npost_question: |\n  if !confirmed && rows[0].price > decimal(\"6000\") && rows[0].price < decimal(\"8000\") { ask(\"Narx baland. Davom etilsinmi?\") }\n")
+		edit("documents/sale.yaml", "  need := {}\n", "  need := {}\n  if rows[0].price == \"9000.00\" { reject(\"Narx ruxsat etilganidan baland\") }\n")
+	})
+	r := a.seed()
+	doc := func(name, side, qty, price, date string) string {
+		t.Helper()
+		return a.create("/documents/"+name, map[string]any{
+			"header":   map[string]any{side: r.partner, "date": date},
+			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": qty, "price": price}}},
+		})
+	}
+	post := func(name, id string) { a.call("POST", "/documents/"+name+"/"+id+"/post", map[string]any{}, nil) }
+	post("Receipt", doc("Receipt", "supplier", "10", "4000.00", "2026-01-01T09:00:00Z"))
+	posted := doc("Sale", "customer", "1", "5000.00", "2026-01-02T09:00:00Z")
+	post("Sale", posted)
+	draft := doc("Sale", "customer", "2", "5000.00", "2026-01-03T09:00:00Z")
+	big := doc("Sale", "customer", "100", "5000.00", "2026-01-04T10:04:00Z")
+	ask := doc("Sale", "customer", "1", "7000.00", "2026-01-05T09:00:00Z")
+	rejected := doc("Sale", "customer", "1", "9000.00", "2026-01-06T09:00:00Z")
+	marked := doc("Sale", "customer", "1", "5000.00", "2026-01-07T09:00:00Z")
+	a.call("POST", "/documents/Sale/"+marked+"/deletion-mark", map[string]any{"deleted": true}, nil)
+	stale := doc("Sale", "customer", "1", "5000.00", "2026-01-08T09:00:00Z")
+
+	p := newPage(t, a.url)
+	p.expectError("409")
+	p.expectError("422")
+	p.open("/#/document/Sale")
+	p.until("röyxat oçildi", `document.querySelectorAll('main tbody input[type="checkbox"]').length === 6`)
+	if err := p.eval(`(() => { state.showDeleted = true; render(); window.confirm = () => false; })()`, nil); err != nil {
+		t.Fatal(err)
+	}
+	all := `document.querySelector('main thead input[type="checkbox"]')`
+	p.until("hamma hujjat röyxatda", `document.querySelectorAll('main tbody input[type="checkbox"]').length === 7`)
+	post("Sale", stale) // röyxat oçilgandan keyin boşqa odam ötkazgan
+	p.click("hammasini belgilaş", all)
+	p.click("ötkaziş", byText(".group-bar button", `t("doc.group_post")`))
+	box := `document.getElementById("group-result")`
+	p.until("xulosa", box)
+	text := p.str(box + `.querySelector(".group-sum").textContent`)
+	want := p.str(`[t("doc.group_ok_post", { n: 1 }), t("doc.group_skip_post", { n: 2 }), t("doc.group_failed_post", { n: 2 }), t("doc.group_marked", { n: 1 }), t("doc.group_cancelled", { n: 1 })].join(", ")`)
+	if text != want {
+		t.Errorf("xulosa = %q, kutilgan %q", text, want)
+	}
+	row := func(id string) string {
+		return fmt.Sprintf(`[...document.querySelectorAll("#group-result li")].find((e) => e.querySelector('a[href="#/document/Sale/%s"]'))`, id)
+	}
+	reason := func(id string) string {
+		return p.str("(" + row(id) + `)?.querySelector(".group-reason")?.textContent || ""`)
+	}
+	if got := reason(big); !strings.Contains(got, "Olma") || strings.Contains(got, r.item) || strings.Contains(got, "non_negative") || strings.Contains(got, "Stock") {
+		t.Errorf("qoldiq sababi = %q", got)
+	}
+	if got := reason(rejected); got != "Narx ruxsat etilganidan baland" {
+		t.Errorf("skript sababi = %q", got)
+	}
+	if got := p.str("(" + row(big) + `).textContent`); !strings.Contains(got, "04.01.2026 10:04") || !strings.Contains(got, "SAL-") {
+		t.Errorf("raqam va sana yöq: %q", got)
+	}
+	p.until("belgilangan hujjat alohida", fmt.Sprintf(`document.querySelector('#group-result .group-marked a[href="#/document/Sale/%s"]')`, marked))
+	p.until("texnik matn yopiq", "("+row(big)+`).querySelector("details:not([open])")?.textContent.includes("non_negative")`)
+	for _, id := range []string{posted, draft, ask, stale} {
+		p.until("xato emas: "+id, "!"+row(id))
+	}
+	badge := func(key string, n int) {
+		t.Helper()
+		p.until(fmt.Sprintf("%s: %d ta", key, n), fmt.Sprintf(`[...document.querySelectorAll("main tbody tr")].filter((e) => e.textContent.includes(t(%s))).length === %d`, js(key), n))
+	}
+	badge("status.posted", 3)
+	p.until("xulosa röyxat yangilangaç ham bor", box)
+	p.screenshot("post")
+
+	// Bekor qiliş: 3 ta ötkazilgani çiqariladi, qolganlari ötkazilmagan - xato emas.
+	p.click("hammasini belgilaş", all)
+	p.click("bekor qiliş", byText(".group-bar button", `t("doc.group_unpost")`))
+	p.until("bekor qiliş xulosasi", box+`?.querySelector(".group-sum").textContent === [t("doc.group_ok_unpost", { n: 3 }), t("doc.group_skip_unpost", { n: 4 })].join(", ")`)
+	badge("status.posted", 0)
+	p.screenshot("unpost")
+
+	// Boşqa bölimga ötilsa xulosa yöqoladi.
+	p.open("/#/document/Receipt")
+	p.until("boşqa röyxat", `document.querySelector("main h1")?.textContent === lbl(metaOf("documents", "Receipt")) && !`+box)
+}
+
 // Ketma-ketlikni tiklaş (0.56.2): öz vaqtida qoldiq yetmagan hujjat qolganlarini töxtatmaydi va oxirida ögohlantiriş
 // bölib çiqadi; 0.56.1 qoldirgan navbat «Davom etiş» bilan tugaydi, haqiqatan ötmaydigani yolğiz qoladi.
 func TestUI_Repost(t *testing.T) {

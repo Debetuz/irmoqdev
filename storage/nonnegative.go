@@ -65,6 +65,7 @@ func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resourc
 				}
 			}
 			if v.IsNegative() {
+				// Matn şaklini api/ui/app.js (shortageReason) ajratadi - birga özgartiriladi.
 				return fmt.Errorf("%w: registr %s, %s: %s qoldig'i %s bo'lib qoladi - manfiy bo'lishi mumkin emas (non_negative)",
 					ErrInsufficientStock, register, describeKey(keys[i]), res, v.String())
 			}

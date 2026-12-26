@@ -35,6 +35,7 @@ const state = {
   sub: "", // joriy podsistema (2026-12-01): "" — bosh sahifa, "__other" — bo'limga kirmaganlar
   refs: new Map(), // spravochnik nomi -> Promise<Map<id, nom>>
   renderSeq: 0,
+  groupResult: null, // guruhlab ötkaziş xulosasi: {key: "document/<nom>", node} (0.58)
   flash: null, // keyingi chizishda ko'rsatiladigan xato (sahifa almashganda yo'qolmasin)
   calc: new Map(), // hisob-kitob registri davr filtri: nom -> {from, to}
   turnover: new Map(), // aylanma-saldo sozlamalari: registr nomi -> {from,to,account,by,hideZero}
@@ -3731,6 +3732,59 @@ function groupOrder(docs, action) {
   return action === "post" ? asc : asc.reverse();
 }
 
+// groupReason - guruhlab ötkazişda bitta hujjatning xato sababi oddiy tilda. Texnik matn (registr nomi, UUID,
+// non_negative) bu yerga tuşmaydi - u «Batafsil» ostida qoladi (groupResult).
+async function groupReason(err) {
+  if (err.code === "insufficient_stock") return (await shortageReason(err.serverMessage).catch(() => "")) || t("err.insufficient_stock");
+  if (err.code === "rejected") return err.serverMessage; // sxema muallifining öz xabari
+  if (!err.code) return err.serverMessage ? t("doc.group_unknown") : err.message; // ikkinçisi - aloqa yöq
+  if (err.code === "unique_violation") return err.message;
+  const text = t("err." + err.code);
+  return err.code === "invalid_request" || text === "err." + err.code ? t("doc.group_unknown") : text;
+}
+
+// shortageReason - storage.CheckNonNegative matnidan ölçovlar nomi va yetişmagan son. Registr foydalanuvçiga
+// körinmasa yoki matn boşqaça bölsa - "".
+async function shortageReason(text) {
+  const m = /registr (\w+), (.*): \w+ qoldig'i -([\d.]+) bo'lib qoladi/.exec(String(text || ""));
+  const reg = m && state.meta.registers.find((x) => x.name === m[1]);
+  if (!reg) return "";
+  const parts = m[2].split(/(?:^|, )([A-Za-z_]\w*)=/); // ["", nom, qiymat, nom, qiymat, ...]
+  const row = {};
+  for (let i = 1; i + 1 < parts.length; i += 2) if (parts[i + 1] !== "<nil>") row[parts[i]] = parts[i + 1];
+  const dims = reg.dimensions.filter((d) => row[d.name] !== undefined);
+  const refs = await preloadRefs(dims, [row]);
+  const names = dims.map((d) => {
+    const v = fmt(d, row[d.name], refs);
+    return String(v && v.textContent !== undefined ? v.textContent : v).replace(/\s*…[0-9a-f]{8}$/i, "");
+  }).filter(Boolean);
+  return names.length ? t("doc.group_short", { what: names.join(", "), n: fmtDec(trimDecZeros(m[3])) }) : "";
+}
+
+// groupResult - guruhlab ötkaziş xulosasi: neçtasi ötkazildi, neçtasi avvaldan şunday edi, qaysilari nima uçun
+// ötmadi. state.groupResult'da turadi: röyxat yangilanganda va hujjatni oçib qaytganda ham ekranda qoladi.
+function groupResult(doc, action, res) {
+  const say = (key, n) => (n ? t(key, { n }) : null);
+  const sum = [
+    say("doc.group_ok_" + action, res.ok), say("doc.group_skip_" + action, res.skipped),
+    say("doc.group_failed_" + action, res.failed.length), say("doc.group_marked", res.marked.length),
+    say("doc.group_cancelled", res.cancelled),
+  ].filter(Boolean).join(", ");
+  const line = ({ r, err, reason }) => {
+    const tech = err ? [err.serverMessage || err.message, err.body && err.body.detail, err.incident && `${t("report.code")}: ${err.incident}`].filter((x) => x && x !== reason) : [];
+    return h("li", null,
+      h("a", { href: `#/document/${enc(doc.name)}/${enc(r.id)}` }, r.number || lbl(doc)), ", ", wall(r.date), reason ? [": ", h("span", { class: "group-reason" }, reason)] : null,
+      tech.length ? h("details", null, h("summary", null, t("doc.group_details")), h("div", { class: "small" }, tech.join("\n"))) : null);
+  };
+  const bad = res.failed.length || res.marked.length;
+  const node = h("div", { id: "group-result", class: "alert group-result " + (res.failed.length ? "err" : bad ? "warn" : "ok"), role: "status" },
+    h("div", { class: "group-head" }, h("strong", { class: "group-sum" }, sum),
+      h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => { state.groupResult = null; node.remove(); } }, "✕")),
+    res.failed.length ? h("ul", { class: "group-failed" }, res.failed.map(line)) : null,
+    res.marked.length ? h("div", { class: "group-marked" }, t("doc.group_marked_hint"), h("ul", null, res.marked.map(line))) : null);
+  return { sum, node };
+}
+
 async function documentList(name) {
   const doc = metaOf("documents", name);
   const pkey = `document/${name}`;
@@ -3784,33 +3838,36 @@ async function documentList(name) {
   const sel = new Set();
   const bar = h("div", { class: "card group-bar" });
   bar.hidden = true;
-  const out = h("div");
   const runAll = (action) => async () => {
-    const ids = groupOrder(rows.filter((r) => sel.has(r.id)), action).map((r) => r.id);
     const btns = [...bar.querySelectorAll("button")];
     btns.forEach((b) => { b.disabled = true; });
-    const fails = [];
-    let ok = 0;
-    for (const id of ids) {
-      const r = rows.find((x) => x.id === id);
+    const post = action === "post";
+    const res = { ok: 0, skipped: 0, cancelled: 0, marked: [], failed: [] };
+    for (const r of groupOrder(rows.filter((x) => sel.has(x.id)), action)) {
+      if (r.deleted && !r.posted && post) { res.marked.push({ r }); continue; }
+      if (r.posted === post) { res.skipped++; continue; }
       try {
-        if (action === "post") await postDocument(name, id); // period berilmaydi - server hujjat sanasini oladi
-        else await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
-        ok++;
+        if (post) await postDocument(name, r.id); // period berilmaydi - server hujjat sanasini oladi
+        else await api("POST", `/api/v1/documents/${enc(name)}/${enc(r.id)}/unpost`);
+        res.ok++;
       } catch (err) {
-        fails.push(h("li", null, `${(r && r.number) || "…" + shortId(id)}: ${err.message}`));
+        if (err.cancelled) res.cancelled++;
+        else if (err.code === (post ? "already_posted" : "not_posted")) res.skipped++; // röyxat oçilgandan keyin boşqa odam bajargan
+        else if (err.code === "marked_for_deletion") res.marked.push({ r });
+        else res.failed.push({ r, err });
       }
     }
-    btns.forEach((b) => { b.disabled = false; });
-    toast(t("doc.group_done", { ok, n: ids.length }), fails.length ? "err" : "ok");
-    if (!fails.length) { render(); return; }
-    out.replaceChildren(h("div", { class: "alert err" }, h("p", null, t("doc.group_failed", { n: fails.length })), h("ul", null, fails)));
+    for (const f of res.failed) f.reason = await groupReason(f.err);
+    const view = groupResult(doc, action, res);
+    state.groupResult = { key: pkey, node: view.node };
+    toast(view.sum, res.failed.length || res.marked.length ? "err" : "ok");
+    if (routeParts().slice(0, 2).join("/") === pkey && !routeParts()[2]) render(); // holatlar xato bölganda ham yangilanadi
   };
   const count = h("span", { class: "muted" });
   const syncBar = () => { bar.hidden = !sel.size; count.textContent = t("doc.group_selected", { n: sel.size }); };
   bar.append(count,
     h("button", { type: "button", class: "btn primary", onclick: runAll("post") }, t("doc.group_post")),
-    h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")), out);
+    h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")));
   if (rows.length) {
     const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
     const boxes = new Map();
@@ -3853,6 +3910,7 @@ async function documentList(name) {
     await fixedFilterBar(doc.header, fx),
     counts ? docCounters(pkey, counts) : null,
     docListFilter(doc, pkey),
+    state.groupResult && state.groupResult.key === pkey ? state.groupResult.node : null,
     bar,
     content);
 }
@@ -10769,6 +10827,7 @@ async function render() {
   const qi = location.hash.indexOf("?");
   const pageKey = key + (qi < 0 ? "" : location.hash.slice(qi)); // boşqa отбор - sahifalaş boşidan
   if (pageKey !== state.pageKey) { state.pages.clear(); state.pageKey = pageKey; }
+  if (state.groupResult && state.groupResult.key !== key) state.groupResult = null; // boşqa bölimga ötildi
   pickSubsystem(kind, name);
   buildNav();
   for (const a of document.querySelectorAll("#nav a, #tabs a, #sys-menu a")) a.classList.toggle("active", a.dataset.key === key || (a.dataset.sub !== undefined && a.dataset.sub === state.sub));

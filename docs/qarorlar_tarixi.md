@@ -5581,3 +5581,17 @@ demak öşa SANADAGI qoldiq tekşiriladi. Kun içidagi vaqt aniq kiritilmasa bun
   himoya yöq.
 - Bekor bölmagan hujjat (masalan sanasi yopilgan davrda) `failed_list` da `posted: true` bilan: u ötkazilgan holda qoladi.
 - Testlar: `api/repost_test.go`, `standalone/repost_shutdown_test.go`, `internal/uitest` `TestUI_Repost`. AGENTS.md - 60-qoida.
+
+## Guruhlab ötkaziş xulosasi (2026-12-26, 0.58)
+
+Hodisa: röyxatda 10 ta hujjat belgilandi, 7 tasi avvaldan ötkazilgan edi. Ekranda "Bajarilmadi: 7" va texnik matn çiqdi,
+foydalanuvçi hujjatlarim buzilgan deb öyladi.
+
+- **Qaror**: tuzatiş faqat interfeysda (`runAll`, `groupReason`, `groupResult`), server API şartnomasi özgarmadi. Kerakli
+  holatdagi hujjat serverga yuborilmaydi; röyxat oçilgandan keyin boşqa odam ötkazgan bölsa (`already_posted`,
+  `not_posted`) - bu ham xato emas.
+- **Sabab matni**: `insufficient_stock` da ölçov nomlari server matnidan ajratiladi (`shortageReason`) va foydalanuvçining
+  öz huquqi bilan nomga aylantiriladi; registr unga körinmasa - umumiy "Qoldiq yetarli emas". Rad etilgan variant -
+  javobga yangi maydon qöşiş: API şartnomasi özgarardi.
+- Xulosa `state.groupResult` da: röyxat qayta çizilganda ham, xato hujjatni oçib qaytganda ham turadi.
+- Test: `internal/uitest` `TestUI_GroupPostMixed`. AGENTS.md - 61-qoida.

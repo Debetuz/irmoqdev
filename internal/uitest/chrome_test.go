@@ -575,7 +575,7 @@ func (p *page) fill(what, el, text string) {
 }
 
 // screenshot - yiqilgan test rasmi: IRMOQ_UITEST_ARTIFACTS papkasiga (CI uni yuklaydi).
-func (p *page) screenshot() {
+func (p *page) screenshot(suffix ...string) {
 	dir := os.Getenv("IRMOQ_UITEST_ARTIFACTS")
 	if dir == "" {
 		return
@@ -589,7 +589,7 @@ func (p *page) screenshot() {
 		p.t.Logf("skrinşot olinmadi: %v", err)
 		return
 	}
-	name := filepath.Join(dir, strings.ReplaceAll(p.t.Name(), "/", "_")+".png")
+	name := filepath.Join(dir, strings.Join(append([]string{strings.ReplaceAll(p.t.Name(), "/", "_")}, suffix...), "-")+".png")
 	if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(name, r.Data, 0o644)); err != nil {
 		p.t.Log(err)
 		return

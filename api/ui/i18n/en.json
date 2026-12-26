@@ -353,8 +353,6 @@
   "doc.group_post": "Post selected",
   "doc.group_unpost": "Unpost selected",
   "doc.group_all": "Select all",
-  "doc.group_done": "Done: {ok} of {n}",
-  "doc.group_failed": "Failed: {n}",
   "doc.copy": "Copy",
   "doc.history_all": "Full history",
   "doc.panel_title": "Document panel",
@@ -1937,5 +1935,17 @@
   "repost.running": "Documents are being reposted. You can close this page: the process will finish on its own.",
   "repost.last": "Last result: {date}",
   "repost.unpost_failed": "Reposting is not complete: the document below could not be unposted and stays posted. Earlier documents were not reposted. Remove the cause and run it again.",
-  "err.repost_running": "Documents are already being reposted, wait for it to finish"
+  "err.repost_running": "Documents are already being reposted, wait for it to finish",
+  "doc.group_ok_post": "Posted: {n}",
+  "doc.group_skip_post": "already posted: {n}",
+  "doc.group_failed_post": "not posted: {n}",
+  "doc.group_ok_unpost": "Unposted: {n}",
+  "doc.group_skip_unpost": "were not posted: {n}",
+  "doc.group_failed_unpost": "could not unpost: {n}",
+  "doc.group_marked": "marked for deletion: {n}",
+  "doc.group_marked_hint": "Documents marked for deletion are not posted. Remove the mark first:",
+  "doc.group_cancelled": "cancelled by you: {n}",
+  "doc.group_details": "Details",
+  "doc.group_short": "Not enough balance: {what} (short by {n})",
+  "doc.group_unknown": "The document could not be processed, see Details"
 }

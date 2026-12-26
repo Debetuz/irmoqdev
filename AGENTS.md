@@ -833,6 +833,16 @@ suite without `-race` there and say so in your report.
     and shutdown wait for it (`RepostRunning`, `WaitRepost`), and the last
     result is stored (`repost_last`, admin only).
 
+61. **A group action reports what happened, not HTTP errors (2026-12-26).**
+    In the document list (`runAll`, `groupResult` in `api/ui/app.js`) a
+    document already in the wanted state is skipped and counted, not sent
+    and not called a failure; so are the `already_posted` / `not_posted`
+    answers. A failure shows number, date and a plain reason; UUIDs,
+    register names and the server text go under "Details" only.
+    `shortageReason` reads the dimensions out of the
+    `storage.CheckNonNegative` message: change that text and the UI together
+    (`TestUI_GroupPostMixed`).
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this
