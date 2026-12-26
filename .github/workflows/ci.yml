@@ -6,7 +6,12 @@ on:
   pull_request:
 
 jobs:
+  # Ikki qism parallel, har biri öz PostgreSQL'i bilan (tools/citest.sh).
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [api, rest]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -27,21 +32,24 @@ jobs:
         with:
           go-version-file: go.mod
       - name: build / vet / gofmt
+        if: matrix.part == 'rest'
         run: |
           go build ./...
           go vet ./...
           test -z "$(gofmt -l api businesslogic cmd document launcher metadata posting standalone storage query transfer internal)"
       - name: Pure Go tekshiruvi (CGO yo'q, Windows)
+        if: matrix.part == 'rest'
         run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
       # Bir nechta paket bitta test bazasini ulashadi: -p 1 (AGENTS.md "Build, test, verify").
       - name: testlar
-        run: go test -race -count=1 -p 1 ./...
+        run: bash tools/citest.sh ${{ matrix.part }}
       # Interfeysning asosiy ssenariylari haqiqiy Chrome'da (2026-12-22, internal/uitest); ubuntu-latest'da Chrome bor.
       - name: brauzer testlari
+        if: matrix.part == 'rest'
         env:
           IRMOQ_UITEST: "1"
           IRMOQ_UITEST_ARTIFACTS: ${{ runner.temp }}/uitest
-        run: go test -count=1 -v ./internal/uitest
+        run: bash tools/citest.sh ui
       - name: yiqilgan brauzer testlari rasmlari
         if: failure()
         uses: actions/upload-artifact@v4

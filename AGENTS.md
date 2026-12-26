@@ -46,7 +46,7 @@ several of the rules in this file: they exist to make the repository
 go build ./...
 go vet ./...
 gofmt -l .              # must print nothing
-go test -race ./...
+go test -race -timeout 25m ./...
 ```
 
 Run all four after every change, before considering it done. To verify a
@@ -67,7 +67,7 @@ any unexpected browser console error fails the test. Find elements by
 PostgreSQL integration tests in `storage/postgres`, `document`, `posting`,
 and `api` auto-skip unless `IRMOQ_TEST_DATABASE_URL` is set — you don't
 need a live database to work on most of this repo. When it IS set, run
-`go test` with `-p 1` (e.g. `go test -race -p 1 ./...`): several packages'
+`go test` with `-p 1` (e.g. `go test -race -timeout 25m -p 1 ./...`): several packages'
 integration tests share ONE test database and each resets it with `DROP
 SCHEMA public CASCADE` at the start of every test — Go's default
 cross-package test parallelism can let two packages' resets race and wipe
@@ -78,6 +78,11 @@ product bug (confirmed 2026-09-09).
 need no database server and always run. On Windows without a C compiler
 `go test -race` is unavailable (the race detector needs cgo) — run the
 suite without `-race` there and say so in your report.
+
+`-timeout 25m` is not optional with `-race`: Go kills a package after 10
+minutes by default and `api` alone needs more than that. CI
+(`tools/citest.sh`) runs `api` and everything else as two parallel jobs, each
+with its own PostgreSQL, and prints failed tests as annotations on the run page.
 
 ## Rules that must never be broken
 
