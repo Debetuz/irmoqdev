@@ -94,13 +94,14 @@ func TestConfiguratorObject_SetProps(t *testing.T) {
 		"order_by":      []any{"created_at desc"},
 		"indexes":       []any{},
 		"closes_period": false,
+		"incomplete_drafts": true,
 	}})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("PUT: %d %v", resp.StatusCode, b)
 	}
 	raw, _ := os.ReadFile(file)
 	text := string(raw)
-	for _, want := range []string{"prefix: S-", "length: 8", "period: month", "// izoh", "created_at desc", "script_inline: |"} {
+	for _, want := range []string{"prefix: S-", "length: 8", "period: month", "// izoh", "created_at desc", "script_inline: |", "incomplete_drafts: true"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("%q yo'q:\n%s", want, text)
 		}

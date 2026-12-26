@@ -132,7 +132,11 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 		for _, sec := range d.TabularOrder {
 			secs[sec] = map[string]any{"type": "array", "items": oaObject(d.TabularSections[sec])}
 		}
-		schemas[sn] = map[string]any{"type": "object", "properties": map[string]any{"header": oaObject(d.HeaderFields), "sections": map[string]any{"type": "object", "properties": secs}}}
+		body := map[string]any{"header": oaObject(d.HeaderFields), "sections": map[string]any{"type": "object", "properties": secs}}
+		if d.IncompleteDrafts { // api/draft.go: belgi bölmasa sxemadagi `required` avvalgidek talab qilinadi
+			body["incomplete"] = map[string]any{"type": "boolean", "description": "true - majburiy maydonlari böş qoralamani saqlaş (yaratiş va yangilaş); ötkazişda hammasi talab qilinadi"}
+		}
+		schemas[sn] = map[string]any{"type": "object", "properties": body}
 		tag := "Document." + n
 		period := map[string]any{"type": "object", "required": []string{"period"}, "properties": map[string]any{"period": map[string]any{"type": "string", "format": "date-time"}}}
 		paths["/api/v1/documents/"+n] = map[string]any{

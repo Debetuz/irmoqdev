@@ -347,9 +347,12 @@ function setError(slot, err) {
 
 // showFormError - xatoni slot'da körsatadi va u maydonga tegişli bölsa şu maydonni belgilab, unga ötadi.
 // slot.locate(err) - server xatosidagi maydon (err.field) uçun formadagi element; brauzer tekşiruvi err.el ni özi beradi.
+// Bir neçta maydon böş bölsa (err.els yoki serverdan err.fields) hammasi belgilanadi, birinçisiga ötiladi.
 function showFormError(slot, err) {
-  const el = err && (err.el || (err.field && slot.locate ? slot.locate(err) : null)); // locate matndagi qator raqamini ham aniqlaydi
+  const els = (err && (err.els || (err.fields && slot.locate ? err.fields.map((field) => slot.locate({ field, message: "" })).filter(Boolean) : null))) || [];
+  const el = els[0] || (err && (err.el || (err.field && slot.locate ? slot.locate(err) : null))); // locate matndagi qator raqamini ham aniqlaydi
   setError(slot, err);
+  for (const x of els.slice(1)) flagField(x);
   if (!el || !markField(el)) return;
   const r = slot.getBoundingClientRect();
   if (r.bottom <= 0 || r.top >= window.innerHeight) toast(err, "err"); // maydon pastda - sabab ekrandan çiqib ketgan
@@ -365,15 +368,21 @@ function markField(el) {
   for (let x = el.closest(".form-page"); x; x = x.parentElement.closest(".form-page")) if (x.fpShow) x.fpShow();
   for (let x = el.closest("details"); x; x = x.parentElement.closest("details")) x.open = true;
   if (!el.getClientRects().length) return false;
+  const ctl = flagField(el);
+  el.scrollIntoView({ block: "center" });
+  ctl.focus({ preventScroll: true });
+  return true;
+}
+
+// flagField - faqat belgilaydi (qiymat özgarguniça), maydonning kiritiş elementini qaytaradi.
+function flagField(el) {
   const box = el.closest("td") || el;
   const ctl = el.matches("input,select,textarea") ? el : el.querySelector("input:not([type=hidden]):not([hidden]),select,textarea,[contenteditable=true]") || el;
   box.classList.add("field-err");
   ctl.setAttribute("aria-invalid", "true");
   const clear = () => { box.classList.remove("field-err"); ctl.removeAttribute("aria-invalid"); };
   for (const ev of ["input", "change"]) box.addEventListener(ev, clear, { once: true });
-  el.scrollIntoView({ block: "center" });
-  ctl.focus({ preventScroll: true });
-  return true;
+  return ctl;
 }
 
 // locateIn - bir qavatli forma uçun slot.locate: inputs - [[maydon, input()]].
@@ -504,6 +513,7 @@ async function apiError(data, status) {
   const err = new Error(x.text);
   err.tech = x.tech;
   err.field = (d.info && d.info.field) || null;
+  err.fields = (d.info && d.info.fields) || null; // töldirilmagan maydonlar (incomplete_document)
   err.incident = d.incident;
   err.code = d.code;
   // Sababni tuzatadigan sahifa: qayta ötkazişni faqat administrator qiladi.
@@ -522,6 +532,7 @@ async function explainError(d, status) {
   let text = "";
   if (d.code === "rejected") text = raw;
   else if (d.code === "unique_violation" && d.unique) text = uniqueText(d.unique);
+  else if ((info.fields || []).length > 1) text = incompleteText(info.fields.map(fieldPlace), info.fields_total) || fieldErrorText(info.field);
   else if (info.field) text = fieldErrorText(info.field);
   else if (info.shortage) text = await shortageText(info.shortage);
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
@@ -554,6 +565,27 @@ function errorFieldDef(f) {
   else if (f.group === "documents") fields.push({ name: "date", title: t("doc.col_date") });
   else if (f.group === "info_registers") fields.push({ name: "period", title: t("regturn.period_col") });
   return fields.find((x) => x.name === f.field) || null;
+}
+
+// incompleteText - «Töldirilmagan maydonlar: Mijoz; Tovarlar, 2-qator: Miqdor; yana 3 ta». places - maydon joylari
+// (nomi körinmaydigani - ""), total - hammasi (berilmasa places soni).
+const incompleteShown = 6;
+function incompleteText(places, total) {
+  const list = places.filter(Boolean).slice(0, incompleteShown);
+  if (!list.length) return "";
+  const more = (total || places.length) - list.length;
+  return t("errmsg.incomplete", { fields: list.join("; ") + (more > 0 ? "; " + t("errmsg.and_more", { n: more }) : "") });
+}
+
+function placeText(sec, row, label) {
+  return sec ? t("errmsg.place_row", { section: secLbl(sec), row, label }) : label;
+}
+
+function fieldPlace(f) {
+  const def = f.field && errorFieldDef(f);
+  if (!def) return "";
+  const doc = f.section && (state.meta.documents || []).find((x) => x.name === f.object);
+  return placeText(doc ? doc.sections.find((x) => x.name === f.section) : null, f.row, lbl(def));
 }
 
 function fieldErrorText(f) {
@@ -1531,6 +1563,14 @@ function emptyField(label) {
   const err = new Error(t("errmsg.required", { label }));
   err.cell = t("errmsg.required_cell", { label });
   return err;
+}
+
+// draftGet - yarimta qoralama uçun qiymat (incomplete_drafts): böş maydon xato emas, notögri yozilgani - xato. Majburiysi
+// miss() ga aytiladi.
+function draftGet(f, inp, miss) {
+  if (f.type === "bool" || f.ref_kind === "chart_of_characteristics" || !inp.blank()) return inp.get();
+  if (!f.optional) miss(f, inp);
+  return f.type === "string" ? "" : null;
 }
 
 function buildInput(f, value, opts) {
@@ -6226,13 +6266,15 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   recalc();
 
   // Butunlay bo'sh qator (masalan yangi hujjatdagi birinchi bo'sh qator)
-  // yuborilmaydi; qisman to'ldirilgani — qator raqami bilan xato.
-  const get = () => entries
+  // yuborilmaydi; qisman to'ldirilgani — qator raqami bilan xato. missing (massiv) berilsa böş majburiy katak xato
+  // emas - şu röyxatga qöşiladi (yarimta qoralama, draftGet).
+  const get = (missing) => entries
     .filter((e) => !isBlank(e)) // yashirin (avtomatik) va hisoblanadigan ustun hisobga olinmaydi
     .map((e) => {
       try {
         // Hisoblanadigan ustun yuborilmaydi - server hisoblaydi (2026-12-07).
-        return Object.fromEntries(fields.map((f, i) => (f.formula ? null : [f.name, e.inputs[i].get()])).filter(Boolean));
+        const miss = (f, inp) => missing.push({ el: inp.el, place: placeText(sec, e.no.textContent, lbl(f)) });
+        return Object.fromEntries(fields.map((f, i) => (f.formula ? null : [f.name, missing ? draftGet(f, e.inputs[i], miss) : e.inputs[i].get()])).filter(Boolean));
       } catch (err) {
         const x = new Error(t("errmsg.at_row", { section: secLbl(sec), row: e.no.textContent, what: err.cell || err.message }));
         x.el = err.el;
@@ -6582,15 +6624,45 @@ async function documentForm(name, id) {
     if (!id) scheduleCompute();
   }
 
-  const capture = () => {
+  // capture - formadagi qiymatlar; missing (massiv) berilsa böş majburiy maydon xato emas, şu röyxatga qöşiladi.
+  const capture = (missing) => {
     settleDate(); // tugma maydondan çiqmasdan bosilgan bölişi mumkin (klaviatura)
+    const inputs = headerInputs.filter(([f]) => !f.formula);
+    const miss = (f, inp) => missing.push({ el: inp.el, place: lbl(f) });
+    const raw = missing && inputs.some(([f]) => f.required_when) ? Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) : null;
     return {
-      header: { ...Object.fromEntries(headerInputs.filter(([f]) => !f.formula).map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
-      sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
+      header: { ...Object.fromEntries(inputs.map(([f, i]) => {
+        if (!missing) return [f.name, i.get()];
+        if (f.required_when && i.blank() && condsMet(f.required_when, raw, doc.header)) miss(f, i);
+        return [f.name, draftGet(f, i, miss)];
+      })), date: dateInput.get() },
+      sections: Object.fromEntries(editors.map((e) => [e.name, e.get(missing)])),
     };
   };
-  const save = async () => {
-    const body = capture();
+  // captureFull - ötkaziş uçun: hamma majburiy maydon töldirilgan bölişi şart. Yarimta saqlanadigan hujjatda (incomplete_drafts)
+  // böşlarining hammasi birdan aytiladi, qolganlarida avvalgidek birinçisi.
+  const captureFull = () => {
+    if (!doc.incomplete_drafts) return capture();
+    const missing = [];
+    const body = capture(missing);
+    if (!missing.length) return body;
+    const err = missing.length === 1 ? emptyField(missing[0].place) : new Error(incompleteText(missing.map((x) => x.place)));
+    err.els = missing.map((x) => x.el);
+    throw err;
+  };
+  // save(body) - ötkazişdan oldin captureFull() natijasi bilan; body berilmasa - qoralama. savedText - natija xabari.
+  let savedText = "";
+  const save = async (body) => {
+    savedText = t("common.saved");
+    if (!body && doc.incomplete_drafts) {
+      const missing = [];
+      body = capture(missing);
+      if (missing.length) {
+        body.incomplete = true;
+        savedText += ". " + incompleteText(missing.map((x) => x.place));
+      }
+    }
+    body = body || capture();
     if (!id && onecInfo) body.onec_create = onecCreateList(onecInfo, body);
     if (!id) { // asos belgisi (2026-12-17): `interactive_create: false` hujjat faqat asosida yaratiladi
       const ref = (prefill && prefill.basedOn) || (onecInfo && onecInfo.based_on);
@@ -6653,7 +6725,7 @@ async function documentForm(name, id) {
   // O'tkazish (saqlab): closeAfter - muvaffaqiyatli bo'lsa ro'yxatga qaytiladi ("Провести и закрыть", 2026-12-12).
   const postFlow = async (closeAfter) => {
     if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
-    const docId = await save();
+    const docId = await save(captureFull());
     let res;
     try {
       res = await postDocument(name, docId, fromLocalInput(dateInput.el.value));
@@ -6686,7 +6758,7 @@ async function documentForm(name, id) {
   const repostFlow = async (closeAfter) => {
     if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
     const url = `/api/v1/documents/${enc(name)}/${enc(id)}/repost`;
-    const body = { ...capture(), interactive: true };
+    const body = { ...captureFull(), interactive: true };
     if (data.header.version != null) body.version = data.header.version;
     let res;
     try {
@@ -6725,7 +6797,7 @@ async function documentForm(name, id) {
     actions = [
       cmdTag("save", hotkey("save", button(t("common.save"), doc.postable === false ? "primary" : "", async () => {
         const docId = await save();
-        toast(t("common.saved"));
+        toast(savedText, savedText === t("common.saved") ? undefined : "info");
         dirtyGuard = null;
         reopen(docId);
       }))),
