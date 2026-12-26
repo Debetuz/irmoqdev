@@ -81,6 +81,7 @@ func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.S
 	if err != nil {
 		return nil, nil, "", err
 	}
+	blanks := draftBlanks(doc, header.Fields, sections)
 	s.maskDocumentHidden(r, doc, header, sections)
 	lang := s.printLang(r)
 	number, _ := header.Fields["number"].(string)
@@ -99,7 +100,7 @@ func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.S
 		res, err := businesslogic.RunPrint(s.reg(), businesslogic.PrintContext{Layout: l, DocumentID: header.ID, Header: h, Sections: sections,
 			Query: s.scriptQuery(r.Context()), Constants: consts})
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, "", draftScriptError(blanks, err)
 		}
 		for _, p := range res {
 			puts = append(puts, printdoc.Put{Area: p.Area, Params: p.Params, NewPage: p.NewPage})

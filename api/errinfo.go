@@ -152,20 +152,7 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	var ne *storage.NotNullError
 	switch {
 	case errors.As(err, &inc):
-		for i, f := range inc.Fields {
-			setFieldInfo(p, reg, out, fieldInfo{Group: f.Group, Object: f.Object, Section: f.Section, Row: f.Row, Field: f.Field, Reason: f.Reason})
-			if out.Field == nil { // hujjat foydalanuvçiga körinmaydi
-				break
-			}
-			if i == incompleteInfoMax {
-				out.FieldsTotal = len(inc.Fields)
-				break
-			}
-			out.Fields = append(out.Fields, *out.Field)
-		}
-		if len(out.Fields) > 0 {
-			out.Field = &out.Fields[0]
-		}
+		out.setBlanks(p, reg, inc, incompleteInfoMax)
 	case errors.As(err, &fe):
 		if fe.Object != "" {
 			setFieldInfo(p, reg, out, fieldInfo{Group: fe.Group, Object: fe.Object, Section: fe.Section, Row: fe.Row, Field: fe.Field, Reason: fe.Reason, Max: fe.Max})
@@ -286,6 +273,22 @@ func setFieldInfo(p *principal, _ *metadata.SchemaRegistry, out *errorInfo, f fi
 		out.Restricted = true
 	}
 	out.Field = &f
+}
+
+// setBlanks - töldirilmagan maydonlar (max tagaça) va birinçisi; hujjat foydalanuvçiga körinmasa - faqat Restricted.
+func (out *errorInfo) setBlanks(p *principal, reg *metadata.SchemaRegistry, inc *document.IncompleteError, limit int) {
+	for i, f := range inc.Fields {
+		if i == limit {
+			out.FieldsTotal = len(inc.Fields)
+			break
+		}
+		setFieldInfo(p, reg, out, fieldInfo{Group: f.Group, Object: f.Object, Section: f.Section, Row: f.Row, Field: f.Field, Reason: f.Reason})
+		if out.Field == nil {
+			return
+		}
+		out.Fields = append(out.Fields, *out.Field)
+	}
+	out.Field = &out.Fields[0]
 }
 
 // fieldGroupConstants - konstantalar (ruxsat guruhi yöq: yoziş faqat administratorga).

@@ -588,6 +588,20 @@ function fieldPlace(f) {
   return placeText(doc ? doc.sections.find((x) => x.name === f.section) : null, f.row, lbl(def));
 }
 
+// blanksText - serverdagi yarimta qoralama belgisi (draftInfo: {fields, total}) matni; belgi yöq yoki hamma maydon
+// foydalanuvçidan yaşirilgan bölsa - "".
+function blanksText(inc) {
+  return inc ? incompleteText(inc.fields.map(fieldPlace), inc.total) : "";
+}
+
+// incompleteMark - holat yonidagi «Töliq emas» belgisi, ustiga borilganda nimalar yetişmasligi körinadi. icon - ixçam köriniş (jurnal).
+function incompleteMark(inc, icon) {
+  if (!inc) return null;
+  const name = t("status.incomplete"), what = blanksText(inc);
+  const title = what ? `${name}. ${what}` : name;
+  return h("span", { class: icon ? "st-icon incomplete" : "badge warn incomplete", title, "aria-label": title }, icon ? "!" : name);
+}
+
 function fieldErrorText(f) {
   if (!f.field) return t("errmsg.hidden");
   const def = errorFieldDef(f);
@@ -4119,7 +4133,7 @@ async function documentList(name) {
   // Hujjat sanasi (2026-12-06, 1C "Дата") - eng chap ustun, ro'yxat shu bo'yicha tartiblanadi.
   cols.push({ key: "date", label: t("doc.col_date"), sortKey: "date", value: (r) => wall(r.date) });
   if (doc.numbered) cols.push({ key: "number", label: t("doc.col_number"), sortKey: "number", value: (r) => r.number ?? "" });
-  if (doc.postable !== false || rows.some((r) => r.posted || r.deleted)) cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => docStatus(doc, r.posted, r.deleted) });
+  if (doc.postable !== false || rows.some((r) => r.posted || r.deleted)) cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => [docStatus(doc, r.posted, r.deleted), incompleteMark(r._incomplete)] });
   if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
   cols.push(...doc.header.map((f) => fieldCol(f, refs)), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
   // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
@@ -4138,7 +4152,7 @@ async function documentList(name) {
   const vs = await listViewSettings(pkey);
   const panel = vs.panel ? listPanel(pkey, (r) => [
     h("div", { class: "card-head" }, h("h3", null, r.number ? `${lbl(doc)} ${r.number}` : lbl(doc)), h("button", { type: "button", class: "icon-btn", title: t("common.cancel"), onclick: () => { state.panelSel.delete(pkey); render(); } }, "✕")),
-    h("p", null, docStatus(doc, r.posted, r.deleted), doc.states.length && r.state != null ? [" ", h("span", { class: "muted" }, valLbl(doc.state_synonyms, r.state))] : null),
+    h("p", null, docStatus(doc, r.posted, r.deleted), incompleteMark(r._incomplete), doc.states.length && r.state != null ? [" ", h("span", { class: "muted" }, valLbl(doc.state_synonyms, r.state))] : null),
     h("p", null, t("doc.col_date"), ": ", wall(r.date)),
     fieldPairs(doc.header, r, refs),
     h("p", { class: "muted small" }, t("doc.col_created"), ": ", localTime(r.created_at)),
@@ -4334,7 +4348,7 @@ async function journalView(name) {
   const visCols = colDefs.filter(({ c }) => c.from || !filtered.has(c.name));
   const refs = await preloadRefs([...colDefs.map((x) => x.f), ...filterFields], rows);
   const cols = [
-    { label: "", value: (r) => docStatus(r.__doc, r.posted, r.deleted, statusIcon) },
+    { label: "", value: (r) => [docStatus(r.__doc, r.posted, r.deleted, statusIcon), incompleteMark(r._incomplete, true)] },
     { label: t("doc.col_date"), value: (r) => (j.date_only ? wallDate(r.date) : wall(r.date)) },
     { label: t("journal.col_type"), value: (r) => lbl(r.__doc) },
     { label: t("doc.col_number"), value: (r) => r.number ?? "" },
@@ -6713,6 +6727,7 @@ async function documentForm(name, id) {
     b.addEventListener("click", () => act(slot, [b], async () => {
       const res = await api("POST", `/api/v1/documents/${enc(tgt.name)}/based-on`, { source: name, source_id: id });
       state.prefill = { doc: tgt.name, header: res.header, sections: res.sections, basedOn: res.based_on };
+      if (res.source_incomplete) toast(t("doc.source_incomplete", { fields: blanksText(res.source_incomplete) }), "info");
       go(`document/${tgt.name}/new`, true);
     }));
     return b;
@@ -6873,13 +6888,14 @@ async function documentForm(name, id) {
   const fa = uiPrefs.form_actions;
   const panel = fa === "panel";
   const head = pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
-    id && !panel ? docStatus(doc, posted, deleted) : null,
+    id && !panel ? [docStatus(doc, posted, deleted), incompleteMark(data.incomplete)] : null,
     // Bosma shakllar va "asosida kiritish" (2026-12-12, OneBase kabi): bittadan köp bo'lsa - oçiladigan röyxat.
     dropMenu(t("doc.print_menu"), [
       ...(id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))) : []),
       // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
       ...(id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => cmdTag("print:" + pf.name, h("button", { type: "button", class: "btn", onclick: () =>
-        downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`).catch((err) => toast(err, "err")) },
+        downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`)
+          .then(() => { if (data.incomplete) toast(t("doc.print_incomplete", { fields: blanksText(data.incomplete) }), "info"); }, (err) => toast(err, "err")) },
         t("doc.print_excel", { title: pf.title })))) : []),
     ]),
     dropMenu(t("doc.based_on_menu"), basedOnButtons),
@@ -6922,7 +6938,7 @@ async function documentForm(name, id) {
   };
   if (panel) {
     const aside = h("aside", { class: "card doc-aside", "aria-label": t("doc.panel_title") },
-      id && docStatus(doc, posted, deleted) ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted)) : null,
+      id && docStatus(doc, posted, deleted) ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted), incompleteMark(data.incomplete)) : null,
       stageEl,
       approvalEl,
       noActions ? null : h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),
@@ -8692,6 +8708,9 @@ async function printView(docName, id, formName) {
   const doc = metaOf("documents", docName);
   const pf = (doc.print_forms || []).find((p) => p.name === formName);
   if (!pf) throw new Error(t("print.not_found", { name: formName }));
+  // Yarimta qoralama: ogohlantiriş faqat ekranda, qog'ozga çiqmaydi.
+  const loaded = !(pf.html || pf.layout) || doc.incomplete_drafts ? await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}`) : null;
+  const warn = loaded && loaded.incomplete ? h("div", { class: "alert warn print-hide" }, t("doc.print_incomplete", { fields: blanksText(loaded.incomplete) })) : null;
   if (pf.html) {
     const text = await fetchHTMLText(`/api/v1/documents/${enc(docName)}/${enc(id)}/print.html?form=${enc(formName)}&lang=${enc(i18n.lang)}`);
     const frame = htmlFrame(text, "print-html");
@@ -8699,7 +8718,7 @@ async function printView(docName, id, formName) {
       h("div", { class: "print-toolbar actions-bar" },
         h("button", { type: "button", class: "btn primary", onclick: () => frame.contentWindow.print() }, t("report.print")),
         h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
-      frame);
+      warn, frame);
   }
   if (pf.layout) {
     const q = `form=${enc(formName)}&lang=${enc(i18n.lang)}`;
@@ -8711,9 +8730,9 @@ async function printView(docName, id, formName) {
       h("div", { class: "print-toolbar actions-bar" },
         h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")), pdf,
         h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
-      slot, sheetView(sheet));
+      slot, warn, sheetView(sheet));
   }
-  const data = await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}`);
+  const data = loaded;
   const headerFields = pf.fields.length ? doc.header.filter((f) => pf.fields.includes(f.name)) : doc.header;
   const order = pf.fields.length ? pf.fields : headerFields.map((f) => f.name);
   const ordered = order.map((n) => headerFields.find((f) => f.name === n)).filter(Boolean);
@@ -8754,6 +8773,7 @@ async function printView(docName, id, formName) {
     h("div", { class: "print-toolbar actions-bar" },
       h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")),
       h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+    warn,
     h("div", { class: "print-page" },
       h("h1", { class: "print-heading" }, heading),
       ordered.length ? h("table", { class: "print-fields" }, h("tbody", null, ordered.map((f) =>

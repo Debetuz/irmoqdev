@@ -84,6 +84,7 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "topilmadi", "code": "not_found"})
 		return
 	}
+	blanks := draftBlanks(srcDef, header.Fields, sections)
 	src := make(map[string]any, len(header.Fields)+1)
 	for k, v := range header.Fields {
 		src[k] = v
@@ -108,14 +109,18 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 		OneC:      s.scriptOneC(r.Context()),
 	})
 	if err != nil {
-		writeError(w, err)
+		writeError(w, draftScriptError(blanks, err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"header":   res.Header,
 		"sections": res.Sections,
 		"based_on": map[string]any{"source": srcDef.Name, "source_id": req.SourceID},
-	})
+	}
+	if info := s.draftInfo(principalOf(r), blanks, incompleteInfoMax); info != nil {
+		out["source_incomplete"] = info // asos hujjat yarimta: böş maydonlar yangi hujjatga ötmagan
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // scriptQuery — "asosida kiritish" skriptidagi `query.run(...)` uchun (posting'dagi

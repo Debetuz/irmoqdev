@@ -85,15 +85,22 @@ func (s *Server) printExtras(r *http.Request, doc *metadata.DocumentDef, header 
 			if (px.Section == "" && hiddenDoc[px.Field]) || (px.Section != "" && hiddenDoc[px.Section+"."+px.Field]) {
 				continue
 			}
-			amount := decimal.Zero
+			amount, blank := decimal.Zero, false
 			if px.Section != "" {
+				blank = len(sections[px.Section]) > 0
 				for _, row := range sections[px.Section] {
 					if d, err := decimal.NewFromString(fmt.Sprint(row[px.Field])); err == nil && row[px.Field] != nil {
-						amount = amount.Add(d)
+						amount, blank = amount.Add(d), false
 					}
 				}
 			} else if v := header[px.Field]; v != nil {
 				amount, _ = decimal.NewFromString(fmt.Sprint(v))
+			} else {
+				blank = true
+			}
+			if blank && doc.IncompleteDrafts { // yarimta qoralama: kiritilmagan summa "nol söm" emas
+				out[ph] = ""
+				continue
 			}
 			if text, err := businesslogic.AmountInWords(amount, wordsLang(lang), strings.ToUpper(px.Currency)); err == nil {
 				out[ph] = text

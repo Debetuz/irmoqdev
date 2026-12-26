@@ -399,6 +399,12 @@ func (s *Server) handleDocumentList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
+	if !xl {
+		if err := s.attachIncomplete(r.Context(), principalOf(r), doc, recs, out); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
 	if xl {
 		var cols []listCol
 		if doc.Numbering != nil {
@@ -497,10 +503,14 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"header":   maskMap(expandChars(recordJSON(header), charFieldNames(doc.HeaderFields)), s.hiddenFor(r, metadata.PermDocuments, doc.Name)),
 		"sections": sections,
-	})
+	}
+	if info := s.draftInfo(principalOf(r), draftBlanks(doc, header.Fields, sections), incompleteInfoMax); info != nil {
+		out["incomplete"] = info // yarimta qoralama: nimalar töldirilmagan
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // PUT /api/v1/documents/{name}/{id} — document.Update ustidan yupqa qobiq.

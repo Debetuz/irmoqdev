@@ -1108,6 +1108,9 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .st-icon.ok { color: var(--ok, #15803d); }
 .st-icon.draft { color: var(--muted); }
 .st-icon.del { color: var(--danger, #b91c1c); }
+.st-icon.incomplete { color: var(--warn-text); }
+.badge.incomplete { white-space: nowrap; }
+.alert.print-hide { margin-top: 10px; }
 .journal-grid td:not(.num) { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .journal-grid td:first-child, .journal-grid th:first-child { width: 1.6em; padding-right: 0; }
 

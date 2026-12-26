@@ -37,6 +37,14 @@ func (e *IncompleteError) Unwrap() error { return e.Fields[0] }
 // CheckComplete - hujjatni ötkazişdan oldin: hamma majburiy (şu jumladan şartli majburiy) maydon töldirilganmi. Faqat
 // `incomplete_drafts` hujjatda tekşiradi - qolganlarida böş maydon saqlaşdayoq rad etiladi. Xato - *IncompleteError.
 func CheckComplete(doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) error {
+	if inc := Blanks(doc, header, sections); inc != nil {
+		return inc
+	}
+	return nil
+}
+
+// Blanks - CheckComplete natijasi körsatiş uçun (röyxat belgisi, bosma şakl, asosida kiritiş); hammasi töldirilgan - nil.
+func Blanks(doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) *IncompleteError {
 	if !doc.IncompleteDrafts {
 		return nil
 	}

@@ -2,13 +2,16 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 
+	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
 // Yarimta qoralama (0.59, A3; metadata/draft.go). Saqlaşda sörov `incomplete: true` bilan keladi va hujjatning DraftView
@@ -62,4 +65,83 @@ func (s *Server) queuedComplete(ctx context.Context, doc *metadata.DocumentDef, 
 	}
 	maps.Copy(secs, sections)
 	return document.CheckComplete(doc, mergeFields(old.Fields, header), secs)
+}
+
+// Yarimta qoralamani öqiş (0.60, A3 2-bosqiç). Belgi bazada saqlanmaydi, öqilayotganda hisoblanadi: maydonning majburiyligi
+// sxemada özgarsa belgi ham özi özgaradi. Ötkazilgan va öçirişga belgilangan hujjat yarimta deyilmaydi.
+
+// draftBlanks - qoralamaning töldirilmagan maydonlari (yöq bölsa nil). Yaşirin maydonlar olib taşlanişidan OLDIN çaqiriladi:
+// aks holda töliq hujjat ham yarimta körinardi.
+func draftBlanks(doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) *document.IncompleteError {
+	if header["posted"] == true || header["deleted"] == true {
+		return nil
+	}
+	return document.Blanks(doc, header, sections)
+}
+
+// draftInfo - javobdagi belgi: {fields: [...], total: N}. Yaşirin maydonning nomi çiqmaydi (field böş).
+type draftInfo struct {
+	Fields []fieldInfo `json:"fields"`
+	Total  int         `json:"total"`
+}
+
+func (s *Server) draftInfo(p *principal, inc *document.IncompleteError, limit int) *draftInfo {
+	if inc == nil {
+		return nil
+	}
+	var info errorInfo
+	info.setBlanks(p, s.reg(), inc, limit)
+	return &draftInfo{Fields: nonNilSlice(info.Fields), Total: len(inc.Fields)}
+}
+
+// draftScriptError - yarimta qoralama ustida skript (maketli bosma şakl, "asosida kiritiş") yiqildi: sababi odatda böş maydon,
+// foydalanuvçiga şu aytiladi, skript xatosi matnda qoladi. Muallifning reject() javobi özgarmaydi.
+func draftScriptError(inc *document.IncompleteError, err error) error {
+	if err == nil || inc == nil || errors.Is(err, businesslogic.ErrRejected) {
+		return err
+	}
+	return fmt.Errorf("%w; skript: %v", inc, err)
+}
+
+// listBlanksMax - röyxat qatorida nomi aytiladigan maydonlar soni (interfeysda ham şunça körinadi: incompleteShown).
+const listBlanksMax = 6
+
+// attachIncomplete - röyxatdagi yarimta qoralamalarga `_incomplete` belgisi. Faqat `incomplete_drafts` hujjatda; tabel
+// qismlari bitta sörovda (listTotalsChunk hujjatdan) öqiladi.
+func (s *Server) attachIncomplete(ctx context.Context, p *principal, doc *metadata.DocumentDef, recs []storage.Record, out []map[string]any) error {
+	if !doc.IncompleteDrafts {
+		return nil
+	}
+	var ids []string
+	for _, rec := range recs {
+		if rec.Fields["posted"] != true && rec.Fields["deleted"] != true {
+			ids = append(ids, rec.ID)
+		}
+	}
+	rows := map[string]map[string][]map[string]any{} // hujjat -> tabel qismi -> qatorlar
+	for _, sec := range doc.TabularOrder {
+		for chunk := range slices.Chunk(ids, listTotalsChunk) {
+			lines, err := s.Store.Find(ctx, storage.Query{
+				Table:   postgres.DocumentSectionTable(doc.Name, sec),
+				Where:   []storage.Condition{{Column: "doc_id", Op: storage.OpIn, Value: chunk}},
+				OrderBy: []string{"doc_id", "line_no"},
+			})
+			if err != nil {
+				return fmt.Errorf("document %q: %s öqişda xato: %w", doc.Name, sec, err)
+			}
+			for _, l := range lines {
+				id := fmt.Sprint(l.Fields["doc_id"])
+				if rows[id] == nil {
+					rows[id] = map[string][]map[string]any{}
+				}
+				rows[id][sec] = append(rows[id][sec], l.Fields)
+			}
+		}
+	}
+	for i, rec := range recs {
+		if info := s.draftInfo(p, draftBlanks(doc, rec.Fields, rows[rec.ID]), listBlanksMax); info != nil {
+			out[i]["_incomplete"] = info
+		}
+	}
+	return nil
 }
