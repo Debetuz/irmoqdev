@@ -30,6 +30,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kim, qaçon va nega olib taşlagani sahifada qoladi. Töxtagan navbat turganda mumkin emas. API: `POST /api/v1/repost/clear`.
 - **Oy yopiş rad etilsa, tuzatişga havola.** "Ketma-ketlik buzilgan" xatosida administratorga qayta ötkaziş sahifasi havolasi
   çiqadi, "Sanagaça" yopilayotgan oyning oxiri bilan töldirilgan. Boşqa foydalanuvçiga buni administrator qilişi aytiladi.
+- **Eski hujjatni bekor qiliş va öçirişga belgilaş endi keyingi kassa, qarz yoki provodka tufayli tösilmaydi** (1C kabi). Avval
+  bitta keyingi yozuv ham yetardi: xato kiritilgan kirimni olib taşlaş uçun undan keyingi hamma hujjatni bekor qiliş kerak
+  edi. Tösiq qoladi: tovar partiyasidan keyingi hujjat olgan bölsa, qoldiq minusga tuşsa (`non_negative: true`), davr yopilgan
+  yoki taşqi tizim tasdiqlagan bölsa. Qoldiq registrida `non_negative` umuman yozilmagan bölsa eski tösiq saqlanadi:
+  minusdan boşqa himoya yöq. `non_negative: true` yoki `false` yozing (`irmoq check` aytadi).
 - **Yangi sahifa «Hujjatlarni ötkaziş»** (Sozlamalar, administrator; 1C «Проведение документов»): davr va hujjat turlari
   böyiça qoralamalar. Avval har turda neçtaligi sanaladi, keyin tanlanganlari serverda, umumiy sana tartibida ötadi (kirim
   sotuvdan oldin). Sahifa yopilsa ham davom etadi, hujjatlar orasida bekor qilsa böladi, natija sababi bilan körinadi.

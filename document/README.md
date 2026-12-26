@@ -92,7 +92,7 @@ qilinmaydi (xato emas).
 O'tkazilgan hujjatni belgilash 1C'dagidek uni AVVAL o'tkazishdan chiqaradi:
 `Unpost`ning ichki qismi (`unpostDocument`) oxirgi yozuvga `"deleted": true`
 qo'shib, BITTA tranzaksiyada bajariladi. Demak Unpost'ning barcha
-xavfsizlik shartlari amal qiladi — keyingi hujjat bloklasa,
+xavfsizlik shartlari amal qiladi — keyingi hujjat bloklasa (0.59 dan faqat tartibga bog'liq registrda),
 `ErrLaterDocumentExists` qaytadi va hujjat o'zgarmaydi.
 
 Belgilangan hujjatni o'tkazishni `posting` rad etadi

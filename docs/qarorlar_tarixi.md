@@ -5732,3 +5732,16 @@ Soliştirmadagi G3 va G4. `api/bulkpost.go`: fon işi (`startBgJob`, işlov va e
 - **Bekor qiliş hujjatlar orasida**: boşlangani oxirigaça boradi, ötganlari ötkazilgan holda qoladi va natijada sanaladi.
 - Röyxatdagi guruhlab ötkaziş brauzerda qoldi: u yerda har hujjatning savoliga javob beriladi (`post_question`).
 - Test: `api/bulkpost_test.go` (SQLite + PostgreSQL), `internal/uitest/bulkpost_test.go`.
+
+## Bekor qiliş tösig'i 62-qoida böyiça (2026-12-26, 0.59) - 2026-09-05 va 2026-12-20 qarorlari qayta körildi
+
+Soliştirmadagi E3 vaziyati. **Qaror (Ibrohim, 2026-12-26)**: oddiy bekor qiliş va öçirişga belgilaş ham oçilsin. 0.56.0 da
+faqat tahrir uçun oçilgan edi, unda 62-qoida (tartibga bog'liq registr) yöq edi.
+
+- **Qoida** (`document.laterBlocks`): keyingi harakat faqat tartibga bog'liq qoldiq registrida tösiq, u yerda ham avvalgidek
+  qoldiqni kamaytiradigan bekor qilişda. Provodka va aylanma registr - hech qaçon.
+- **Istisno**: qoldiq registri resursida `non_negative` yozilmagan bölsa eski tösiq qoladi. Aks holda mavjud konfiguratsiya
+  yangilanişi bilan minusdan himoyasini jimgina yöqotardi (`configs/korxona` şunday).
+- **Çegara** (62-qoidadagi bilan bir xil): provodka qoldig'ini sanaga köra öqib yozadigan hujjat eskirsa, ogohlantiriş yöq.
+- `storage.Tx.HasLaterLedgerEntry` endi çaqirilmaydi; interfeysdan olib taşlaş alohida iş.
+- Test: `api/unpost_rule_test.go` (SQLite + PostgreSQL), `document/document_test.go`.

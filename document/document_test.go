@@ -716,11 +716,9 @@ func TestIntegration_FullLifecycle_WithLedger(t *testing.T) {
 	}
 }
 
-// TestIntegration_Unpost_BlockedByLaterLedgerDocument —
-// TestIntegration_Unpost_BlockedByLaterDocument'ning ledger tengdoshi:
-// bir xil hisobga (acc_expense) ikkinchi hujjat KEYINROQ davrda yozgan
-// bo'lsa, birinchisini Unpost qilish rad etiladi (HasLaterLedgerEntry).
-func TestIntegration_Unpost_BlockedByLaterLedgerDocument(t *testing.T) {
+// Keyingi provodka bekor qilişga tösiq emas (0.59, avval rad etilardi): hisob qoldig'i yig'indi, eski hujjat olinsa
+// keyingisining yozuvi özgarmaydi.
+func TestIntegration_Unpost_LaterLedgerDocumentDoesNotBlock(t *testing.T) {
 	db := testDB(t)
 	reg := testLedgerSchema(t)
 	freshSchema(t, db, reg)
@@ -751,22 +749,13 @@ func TestIntegration_Unpost_BlockedByLaterLedgerDocument(t *testing.T) {
 	}
 	mustPostExpense(t, ctx, reg, e, doc, id2, "30.00", base.Add(time.Hour))
 
-	// id1'ni Unpost qilishga urinish — id2 undan KEYIN, bir xil hisoblarga
-	// (acc_expense/acc_cash) yozgan, rad etilishi kerak.
-	err = Unpost(ctx, e, doc, id1)
-	if err == nil {
-		t.Fatal("id1 Unpost qilinmasligi kerak edi (id2 undan keyin yozgan)")
-	}
-	if !strings.Contains(err.Error(), id2) {
-		t.Errorf("xato matnida bloklovchi hujjat (%s) ko'rsatilishi kerak edi, olingani: %v", id2, err)
-	}
-
-	// id2'ni AVVAL Unpost qilish — muvaffaqiyatli.
-	if err := Unpost(ctx, e, doc, id2); err != nil {
-		t.Fatalf("id2 Unpost: %v", err)
-	}
-	// Endi id1'ni Unpost qilish — ruxsat etiladi.
 	if err := Unpost(ctx, e, doc, id1); err != nil {
-		t.Fatalf("id1 Unpost (id2 bekor qilingandan keyin): %v", err)
+		t.Fatalf("keyingi provodka bekor qilişni tösdi: %v", err)
+	}
+	for id, want := range map[string]int{id1: 0, id2: 1} {
+		rows, err := e.Find(ctx, storage.Query{Table: postgres.LedgerTable("JournalEntry"), Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
+		if err != nil || len(rows) != want {
+			t.Errorf("%s: %d ta yozuv, kutilgan %d (%v)", id, len(rows), want, err)
+		}
 	}
 }

@@ -28,7 +28,7 @@ func errInfoFS() fstest.MapFS {
 		"catalogs/items.yaml":  f("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: kind, type: enum, values: [goods, service]}\n"),
 		"catalogs/places.yaml": f("kind: catalog\nname: Places\nattributes:\n  - {name: title, type: string, length: 50}\n"),
 		"registers/stock.yaml": f("kind: register\nname: Stock\ntype: balance\ndimensions:\n  - {name: place, type: ref, ref: Catalog.Places}\n  - {name: item, type: ref, ref: Catalog.Items}\n" +
-			"lock_order: [place, item]\nresources:\n  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}\n"),
+			"sequence: true\nlock_order: [place, item]\nresources:\n  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}\n"),
 		"documents/receipt.yaml": f(doc("Receipt", "receipt")),
 		"documents/sale.yaml":    f(doc("Sale", "expense")),
 		// Registrni körmaydi; Receipt'ni öqiy olmaydi; sotuvdagi secret maydoni yaşirin.

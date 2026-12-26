@@ -769,8 +769,12 @@ suite without `-race` there and say so in your report.
     its current balance is negative, the whole operation fails with
     `storage.ErrInsufficientStock` (422). Keys the operation did not
     decrease are never refused, so a negative balance can still be fixed.
-    The "later document" unpost check (`HasLaterMovement`) orders movements
-    by `(period, id)` - movement ids are UUIDv7 created at posting, so
+    The "later document" unpost check (`HasLaterMovement`) applies only to
+    order-dependent balance registers (rule 62; `document.laterBlocks`,
+    2026-12-26): a later cash, debt or ledger row never blocks an unpost or a
+    deletion mark. A balance register whose resource has no `non_negative`
+    declaration keeps the old block, because nothing else guards it. The check
+    orders movements by `(period, id)` - movement ids are UUIDv7 created at posting, so
     `id` gives posting order within one period - and on balance registers
     it only blocks an unpost that decreases the balance; an unpost that only
     increases it (undoing a sale) proceeds and marks the sequence broken
@@ -808,8 +812,7 @@ suite without `-race` there and say so in your report.
     final post checks the end state - and, like 1C, a later document does
     not block it (`WithLaterAsSequence`): the sequence is marked broken from
     the document date instead (restored by `POST /api/v1/repost`). A plain
-    unpost is still blocked by a later document; period lock and closed
-    period apply to both. While it runs, other actions on the same document
+    unpost follows rule 57; period lock and closed period apply to both. While it runs, other actions on the same document
     get `document_busy` (`Server.docs`, `api/docgate.go`); a new handler that
     changes one document calls `s.docs.use(id)`. The UI form of a posted document is editable,
     "Save"/"Post" call repost. Don't make PUT repost silently, and don't

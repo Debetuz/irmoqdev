@@ -103,10 +103,9 @@ func runUnpostNotPosted409(t *testing.T, ts *httptest.Server) {
 	}
 }
 
-// runUnpostBlockedByLaterDocument409 — keyingi davrda xuddi shu kalitga
-// yozgan hujjat bor ekan, oldingisini Unpost qilib bo'lmaydi (409, xabarda
-// bloklovchi hujjat id'si); tartib bilan (avval keyingisi) — ruxsat.
-func runUnpostBlockedByLaterDocument409(t *testing.T, ts *httptest.Server) {
+// runUnpostLaterDocument — registr tartibga bog'liq emas (aylanma): keyingi hujjat bekor qilişga tösiq emas (0.59, avval
+// 409 edi) va unga tegilmaydi. Partiyadagi tösiq - unpost_rule_test.go.
+func runUnpostLaterDocument(t *testing.T, ts *httptest.Server) {
 	itemID := createTestItem(t, ts, "Printer")
 	earlier := createTestSale(t, ts, "B-1", itemID)
 	later := createTestSale(t, ts, "B-2", itemID)
@@ -117,17 +116,12 @@ func runUnpostBlockedByLaterDocument409(t *testing.T, ts *httptest.Server) {
 		t.Fatalf("Post (later): %d %v", resp.StatusCode, body)
 	}
 
-	resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/"+earlier+"/unpost", nil)
-	if resp.StatusCode != http.StatusConflict {
-		t.Errorf("keyingi hujjat bloklagan Unpost uchun 409 kutilgandi, olingan %d %v", resp.StatusCode, body)
-	}
-	if msg, _ := body["error"].(string); !strings.Contains(msg, later) {
-		t.Errorf("xato matnida bloklovchi hujjat id'si (%s) bo'lishi kerak: %v", later, body)
-	}
-
-	for _, id := range []string{later, earlier} {
+	for _, id := range []string{earlier, later} {
 		if resp, body := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Sale/"+id+"/unpost", nil); resp.StatusCode != http.StatusNoContent {
-			t.Errorf("tartib bilan Unpost (%s): %d %v", id, resp.StatusCode, body)
+			t.Errorf("Unpost (%s): %d %v", id, resp.StatusCode, body)
+		}
+		if n := countRows(t, ts, "/api/v1/registers/Stock", later); id == earlier && n != 1 {
+			t.Errorf("keyingi hujjat harakatlari: %d", n)
 		}
 	}
 }
@@ -147,9 +141,9 @@ func TestIntegration_UnpostNotPosted_409(t *testing.T) {
 	runUnpostNotPosted409(t, ts)
 }
 
-func TestIntegration_UnpostBlockedByLaterDocument_409(t *testing.T) {
+func TestIntegration_UnpostLaterDocument(t *testing.T) {
 	ts, _ := testServer(t)
-	runUnpostBlockedByLaterDocument409(t, ts)
+	runUnpostLaterDocument(t, ts)
 }
 
 func TestSQLite_DocumentPostTwice_409(t *testing.T) { runDocumentPostTwice(t, testServerSQLite(t)) }
@@ -158,6 +152,6 @@ func TestSQLite_ScriptReject_422(t *testing.T) { runScriptReject422(t, testServe
 
 func TestSQLite_UnpostNotPosted_409(t *testing.T) { runUnpostNotPosted409(t, testServerSQLite(t)) }
 
-func TestSQLite_UnpostBlockedByLaterDocument_409(t *testing.T) {
-	runUnpostBlockedByLaterDocument409(t, testServerSQLite(t))
+func TestSQLite_UnpostLaterDocument(t *testing.T) {
+	runUnpostLaterDocument(t, testServerSQLite(t))
 }

@@ -71,13 +71,13 @@ func runUnpostBlockedBySamePeriod(t *testing.T, ts *httptest.Server) {
 	b := item("Qalam")
 	l1 := receipt(a, supplier2)
 	l2 := receipt(b, supplier2)
-	if code, body := unpost(l1); code != http.StatusConflict || !strings.Contains(body["error"].(string), l2) {
-		t.Fatalf("buxgalteriya: bir xil vaqtdagi keyingi provodka bekor qilişni töxtatmadi: %d %v", code, body)
+	if code, body := unpost(l1); code != http.StatusNoContent { // provodka tösiq emas (0.59): hisob qoldig'i yig'indi
+		t.Fatalf("buxgalteriya: keyingi provodka bekor qilişni tösdi: %d %v", code, body)
 	}
 
-	// Bir xil vaqtdagi ikki hujjat bir-birini töşmaydi: keyinroq ötkazilgani (r2, l2) birinçi bekor qilinadi,
+	// Bir xil vaqtdagi ikki hujjat bir-birini töşmaydi: keyinroq ötkazilgani (r2) birinçi bekor qilinadi,
 	// keyin oldingisi ham.
-	for _, id := range []string{r2, r1, l2, l1} {
+	for _, id := range []string{r2, r1, l2} {
 		if code, body := unpost(id); code != http.StatusNoContent {
 			t.Fatalf("tartib bilan bekor qiliş %s: %d %v", id, code, body)
 		}

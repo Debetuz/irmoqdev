@@ -645,6 +645,11 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			checks := make([]storage.LaterMovementCheck, 0, len(byHash))
 			order := make([]touchedKey, 0, len(byHash))
 			for _, t := range byHash {
+				if t.soft || laterAsSequence(ctx) || !laterBlocks(regByName[t.register]) {
+					// Qoldiqni faqat oshiradi yoki tartibga bog'liq emas - keyingi hujjatga taʼsir qilmaydi. Keyingi
+					// hujjatlarning FIFO tannarxi eskirgan bo'lsa, commit'dan keyin ketma-ketlik belgilanadi (markUnposted).
+					continue
+				}
 				checks = append(checks, storage.LaterMovementCheck{
 					Register: t.register, Key: t.key, AfterPeriod: t.period, ExcludeRecorderID: id, AfterID: t.lastID,
 				})
@@ -658,11 +663,6 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				if !res.Found {
 					continue
 				}
-				if order[i].soft || laterAsSequence(ctx) {
-					// Qoldiqni faqat oshiradi - keyingi hujjatning tovarini tortib olmaydi. Keyingi hujjatlarning
-					// FIFO tannarxi eskirgan bo'lsa, commit'dan keyin ketma-ketlik belgilanadi (markUnposted).
-					continue
-				}
 				return &LaterDocumentError{Register: order[i].register, RecorderID: res.BlockingRecorderID, Err: fmt.Errorf(
 					"document: Unpost: %s (%s): registr %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
 					doc.Name, id, order[i].register, ErrLaterDocumentExists, res.BlockingRecorderID,
@@ -670,33 +670,8 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			}
 		}
 
-		// 3.5-qadam: xuddi shu narsa — ledger tomonida (HasLaterLedgerEntry).
-		if len(ledgerChecksByHash) > 0 {
-			ledgerChecks := make([]storage.LaterLedgerEntryCheck, 0, len(ledgerChecksByHash))
-			ledgerOrder := make([]touchedSide, 0, len(ledgerChecksByHash))
-			for _, t := range ledgerChecksByHash {
-				ledgerChecks = append(ledgerChecks, storage.LaterLedgerEntryCheck{
-					Ledger: t.ledger, Account: t.account, Subconto: t.subconto,
-					AfterPeriod: t.period, ExcludeRecorderID: id, AfterID: t.lastID,
-				})
-				ledgerOrder = append(ledgerOrder, t)
-			}
-			results, err := tx.HasLaterLedgerEntry(ctx, ledgerChecks)
-			if err != nil {
-				return fmt.Errorf("document: Unpost: %s (%s): ledger xavfsizlik tekshiruvida xato: %w", doc.Name, id, err)
-			}
-			for i, res := range results {
-				if res.Found && laterAsSequence(ctx) {
-					continue // qayta o'tkazish: keyingi hujjatlar bloklamaydi
-				}
-				if res.Found {
-					return &LaterDocumentError{Ledger: ledgerOrder[i].ledger, RecorderID: res.BlockingRecorderID, Err: fmt.Errorf(
-						"document: Unpost: %s (%s): ledger %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
-						doc.Name, id, ledgerOrder[i].ledger, ErrLaterDocumentExists, res.BlockingRecorderID,
-					)}
-				}
-			}
-		}
+		// Provodka (ledger) tösiq emas (0.59): hisob qoldig'i yig'indi, eski yozuv olinsa keyingilarining natijasi
+		// özgarmaydi. Avval bitta keyingi provodka eski hujjatni bekor qilişni taqiqlardi.
 	}
 
 	// 4-qadam: DELETE — har bir post_register bo'yicha, FAQAT shu
@@ -1389,4 +1364,22 @@ func derivedRows(ctx context.Context, store storage.Engine, doc *metadata.Docume
 		out = append(out, set)
 	}
 	return out, nil
+}
+
+// laterBlocks - şu registrda keyingi harakat bekor qilişga tösiqmi (0.59). Tartibga bog'liq registrda (partiya) - ha: undan
+// keyingi hujjat aynan şu yozuvdan olgan. Oddiy qoldiqda - yöq, uni minusdan `non_negative` saqlaydi; resursda u
+// yozilmagan bölsa himoya yöq, şuning uçun eski tösiq qoladi. Aylanma registrda qoldiq yöq.
+func laterBlocks(rd *metadata.RegisterDef) bool {
+	if rd == nil || rd.Kind != metadata.KindBalance {
+		return false
+	}
+	if on, _ := rd.SequenceRule(); on {
+		return true
+	}
+	for _, f := range rd.Resources {
+		if f.NonNegative == nil {
+			return true
+		}
+	}
+	return false
 }
