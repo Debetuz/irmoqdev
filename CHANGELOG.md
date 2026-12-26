@@ -79,6 +79,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   davriy registr, import va foydalanuvçi işga tuşirgan işlovlarga tegişli; administratorga - yöq. Xabar 4 tilda:
   "Sizning rolingiz uçun davr ... gaça yopilgan". API: `PUT /api/v1/settings/lock-date` da `roles`, rad etiş javobida
   `info.lock_by_role`.
+- **Ötkaziş kerak bölmagan hujjatda ötkaziş tugmalari yöq.** Harakat yozmaydigan, skriptsiz hujjat (xizmat xati, ariza)
+  formasida ham "Saqlaş va ötkaziş" turardi, saqlangan hujjat esa abadiy "Qoralama" bölib körinardi. Endi bunday turda
+  forma, qator menyusi va guruhlab ötkaziş tugmalari, "Qoralama" belgisi, holat ustuni va filtri çiqmaydi. Platforma buni
+  özi aniqlaydi; konfiguratsiyaning biror joyida şu hujjatning `posted` maydoniga qaralsa, hamma narsa avvalgidek qoladi.
+  Yangi kalit: hujjatda `posting: true|false` xulosani almaştiradi (harakat yozadigan hujjatda `false` - sxema xatosi).
+  Avval ötkazilgan hujjatlar holati va bekor qiliş tugmasi körinadi. API özgarmadi, `/metadata` da `postable: false`.
 - **Tuzatildi: `post` huquqi yöq foydalanuvçi ötkazilgan hujjatni bekor qila olardi.** Faqat `write` huquqi bor odam
   hujjatni öçirişga belgilasa, u ötkazişdan çiqarilardi. Endi buning uçun bekor qiliş huquqi kerak.
 

@@ -598,6 +598,10 @@ type DocumentDef struct {
 	ClosesPeriod bool
 	// Sequence - `sequence: true|false` (0.59): qayta ötkaziş navbatiga kirişini qölda beriş (nil - OrderDependent aniqlaydi).
 	Sequence *bool
+	// Posting - `posting: true|false` (0.59): qölda berilgan Postable. Postable - ötkaziş maʼnoli (docposting.go); false -
+	// interfeys ötkaziş tugmalarini körsatmaydi.
+	Posting  *bool
+	Postable bool
 	// OnChange — maydon o'zgarganda formada bajariladigan skriptlar (1C ПриИзменении,
 	// 2026-12-01): kalit "maydon" (sarlavha) yoki "qism.maydon"; qiymat — Tengo matni.
 	OnChange map[string]string

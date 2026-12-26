@@ -257,6 +257,7 @@ rawDocument.post_info_registers 0.6.2
 rawDocument.post_ledgers 0.6.2
 rawDocument.post_question 0.13.0
 rawDocument.post_registers 0.6.2
+rawDocument.posting 0.59.0
 rawDocument.print_forms 0.6.2
 rawDocument.related 0.47.0
 rawDocument.script 0.6.2

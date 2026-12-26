@@ -32,12 +32,6 @@ func (d *DocumentDef) writesOrdered() string {
 	return ""
 }
 
-// Postable - ötkaziş biror narsa yozadimi: registrlar, ötkaziş skripti yoki davr yopiş. Aks holda ötkazişning maʼnosi yöq.
-func (d *DocumentDef) Postable() bool {
-	return len(d.PostRegisters)+len(d.PostLedgers)+len(d.PostInfoRegisters)+len(d.PostCalcRegisters) > 0 ||
-		strings.TrimSpace(d.TengoScript) != "" || len(d.Extensions) > 0 || d.ClosesPeriod
-}
-
 // OrderDependent - hujjat ketma-ketlikni tiklaşda qayta ötkazilişi kerakmi.
 func (d *DocumentDef) OrderDependent(reg *SchemaRegistry) bool {
 	if d.writesOrdered() != "" {

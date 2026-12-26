@@ -933,6 +933,18 @@ suite without `-race` there and say so in your report.
     `LockDate` is the common date alone: use it only for closing and
     reopening a period, and check `CheckRoleLock` there as well.
 
+67. **A document whose posting changes nothing shows no posting buttons
+    (2026-12-26).** `DocumentDef.Postable` (`metadata/docposting.go`) is
+    derived: false only when the document writes no register, has no script,
+    no other posting effect AND no file of the configuration looks at its
+    `posted` field. In doubt it stays true: a report filtering
+    `posted = TRUE` must not go empty after a platform update.
+    `posting: true|false` in YAML overrides it. A new posting effect of a
+    document must be added to `postingEffect`. This is an interface rule:
+    the API still accepts posting, and an already posted document keeps its
+    status and the unpost button. In the UI use `docStatus`, not
+    `statusBadge` directly, for a document's state.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

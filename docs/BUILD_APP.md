@@ -154,6 +154,9 @@ Rights add up: if another role of the same user, or the `"*"` line, has `post`, 
 To close past days per role ("operators cannot touch yesterday") write nothing in YAML: the administrator sets it in the
 program, page "Lock date" (N days ago, end of last month or a fixed date, next to the common date).
 
+A document that writes no register and has no script (a memo, a request) shows no posting buttons and no "Draft" status.
+If it must be posted anyway, add `posting: true` to the document; `posting: false` hides them for a document with a script.
+
 ## Cash register, retail, fiscal receipts (if the user asked for them)
 
 Do not write a cash register or a fiscal integration from scratch. Add the ready package:

@@ -1565,10 +1565,11 @@ function buildInput(f, value, opts) {
     // Hujjatga havola (2026-12-01, masalan sotuvdagi "Заказ покупателя"): oxirgi 200 ta hujjat
     // raqami va sanasi bilan; joriy qiymat ro'yxatda bo'lmasa ham saqlanadi.
     const el = h("select", { disabled }, h("option", { value: "" }, f.optional ? "—" : t("common.select")));
+    const target = ((state.meta && state.meta.documents) || []).find((x) => x.name === f.ref_name);
     const ready = api("GET", `/api/v1/documents/${enc(f.ref_name)}?sort=date&order=desc&limit=200`).then((list) => {
       for (const d of list) {
         if (d.deleted && d.id !== value) continue;
-        el.append(h("option", { value: d.id }, `${d.number || "…" + shortId(d.id)} — ${wall(d.date)}${d.posted ? "" : " (" + t("status.draft") + ")"}`));
+        el.append(h("option", { value: d.id }, `${d.number || "…" + shortId(d.id)} — ${wall(d.date)}${d.posted || (target && target.postable === false) ? "" : " (" + t("status.draft") + ")"}`));
       }
       if (value && !list.some((d) => d.id === value)) el.append(h("option", { value }, "…" + shortId(value)));
       el.value = value ?? "";
@@ -2390,6 +2391,11 @@ function statusBadge(posted, deleted) {
   return h("span", { class: "badge " + cls }, h("span", { class: "badge-ic", "aria-hidden": "true" }, ic), txt);
 }
 
+// docStatus - hujjat holati. Ötkazilmaydigan turda (metadata/docposting.go) "Qoralama" yozilmaydi: ötkaziş qadami yöq.
+function docStatus(doc, posted, deleted, el = statusBadge) {
+  return doc && doc.postable === false && !posted && !deleted ? "" : el(posted, deleted);
+}
+
 // rowMenu - qator amallari menyusi (2026-12-08): "⋯" tugmasi yoki o'ng tugma. items: [{label, onClick, danger}]
 // yoki "-" (ajratgich). Bitta menyu: tashqarini bosish, Esc, aylantirish yoki sahifa almashishi yopadi.
 let openRowMenu = null;
@@ -2508,7 +2514,7 @@ function docListFilter(doc, pkey) {
   });
   reset.addEventListener("click", () => { state.listF.delete(pkey); state.pages.delete(pkey); render(); });
   return h("div", { class: "card doc-filter" },
-    h("label", null, t("doc.col_status"), posted),
+    doc.postable === false ? null : h("label", null, t("doc.col_status"), posted),
     h("label", null, t("doc.filter_from"), from),
     h("label", null, t("doc.filter_to"), to),
     ref ? h("label", { class: "doc-filter-ref" }, lbl(refField), ref.el) : null,
@@ -2533,7 +2539,7 @@ function docListExtra(doc, pkey) {
 // docCounters (B38, 2026-12-01): ro'yxat ustida sanagich kartochkalari (Hammasi / O'tkazilgan / Qoralama /
 // O'chirishga belgilangan). Sonlar ro'yxat bilan BIR XIL qidiruv va filtrlar bo'yicha (holat filtridan tashqari);
 // kartochka bosilsa holat filtri o'rnatiladi, faol kartochka ajratib ko'rsatiladi.
-function docCounters(pkey, c) {
+function docCounters(doc, pkey, c) {
   const f = state.listF.get(pkey) || {};
   const active = f.only_deleted ? "marked" : f.posted === "true" ? "posted" : f.posted === "false" ? "draft" : "all";
   const pick = (key) => {
@@ -2543,6 +2549,7 @@ function docCounters(pkey, c) {
     render();
   };
   const items = [["all", t("doc.filter_all"), c.total], ["posted", t("doc.filter_posted"), c.posted], ["draft", t("doc.count_draft"), c.draft]];
+  if (doc.postable === false && !c.posted && active !== "posted" && active !== "draft") items.splice(1, 2); // ötkazilmaydigan tur
   if (c.deleted > 0 || state.showDeleted || active === "marked") items.push(["marked", t("doc.count_marked"), c.deleted]);
   return h("div", { class: "doc-counters" }, items.map(([key, label, n]) => {
     const b = h("button", { type: "button", class: "doc-counter" + (key === active ? " active" : ""), "aria-pressed": key === active ? "true" : "false" },
@@ -3994,7 +4001,7 @@ async function documentList(name) {
   // Hujjat sanasi (2026-12-06, 1C "Дата") - eng chap ustun, ro'yxat shu bo'yicha tartiblanadi.
   cols.push({ key: "date", label: t("doc.col_date"), sortKey: "date", value: (r) => wall(r.date) });
   if (doc.numbered) cols.push({ key: "number", label: t("doc.col_number"), sortKey: "number", value: (r) => r.number ?? "" });
-  cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => statusBadge(r.posted, r.deleted) });
+  if (doc.postable !== false || rows.some((r) => r.posted || r.deleted)) cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => docStatus(doc, r.posted, r.deleted) });
   if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
   cols.push(...doc.header.map((f) => fieldCol(f, refs)), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
   // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
@@ -4013,7 +4020,7 @@ async function documentList(name) {
   const vs = await listViewSettings(pkey);
   const panel = vs.panel ? listPanel(pkey, (r) => [
     h("div", { class: "card-head" }, h("h3", null, r.number ? `${lbl(doc)} ${r.number}` : lbl(doc)), h("button", { type: "button", class: "icon-btn", title: t("common.cancel"), onclick: () => { state.panelSel.delete(pkey); render(); } }, "✕")),
-    h("p", null, statusBadge(r.posted, r.deleted), doc.states.length && r.state != null ? [" ", h("span", { class: "muted" }, valLbl(doc.state_synonyms, r.state))] : null),
+    h("p", null, docStatus(doc, r.posted, r.deleted), doc.states.length && r.state != null ? [" ", h("span", { class: "muted" }, valLbl(doc.state_synonyms, r.state))] : null),
     h("p", null, t("doc.col_date"), ": ", wall(r.date)),
     fieldPairs(doc.header, r, refs),
     h("p", { class: "muted small" }, t("doc.col_created"), ": ", localTime(r.created_at)),
@@ -4055,10 +4062,11 @@ async function documentList(name) {
   };
   const count = h("span", { class: "muted" });
   const syncBar = () => { bar.hidden = !sel.size; count.textContent = t("doc.group_selected", { n: sel.size }); };
+  const canUnpost = doc.can_unpost !== false && (doc.postable !== false || rows.some((r) => r.posted));
   bar.append(...[count,
     doc.can_post !== false ? h("button", { type: "button", class: "btn primary", onclick: runAll("post") }, t("doc.group_post")) : null,
-    doc.can_unpost !== false ? h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")) : null].filter(Boolean));
-  if (rows.length && (doc.can_post !== false || doc.can_unpost !== false)) { // belgilaş ustuni faqat şu tugmalar uçun
+    canUnpost ? h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")) : null].filter(Boolean));
+  if (rows.length && (doc.can_post !== false || canUnpost)) { // belgilaş ustuni faqat şu tugmalar uçun
     const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
     const boxes = new Map();
     allCb.addEventListener("change", () => {
@@ -4098,7 +4106,7 @@ async function documentList(name) {
   return h("div", null,
     pageHead(lbl(doc), t("doc.list_kicker"), docSearchable(doc) ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document")) : null),
     await fixedFilterBar(doc.header, fx),
-    counts ? docCounters(pkey, counts) : null,
+    counts ? docCounters(doc, pkey, counts) : null,
     docListFilter(doc, pkey),
     state.groupResult && state.groupResult.key === pkey ? state.groupResult.node : null,
     bar,
@@ -4181,7 +4189,7 @@ async function journalView(name) {
   const visCols = colDefs.filter(({ c }) => c.from || !filtered.has(c.name));
   const refs = await preloadRefs([...colDefs.map((x) => x.f), ...filterFields], rows);
   const cols = [
-    { label: "", value: (r) => statusIcon(r.posted, r.deleted) },
+    { label: "", value: (r) => docStatus(r.__doc, r.posted, r.deleted, statusIcon) },
     { label: t("doc.col_date"), value: (r) => (j.date_only ? wallDate(r.date) : wall(r.date)) },
     { label: t("journal.col_type"), value: (r) => lbl(r.__doc) },
     { label: t("doc.col_number"), value: (r) => r.number ?? "" },
@@ -6205,7 +6213,7 @@ async function showStructure(name, id) {
   const label = (n) => [metaLbl("documents", n.document), n.number || (n.number === null ? "…" + shortId(n.id) : ""), t("structure.from", { date: wall(n.date) })].filter(Boolean).join(" ");
   const branch = (nodes) => h("ul", { class: "doc-tree" }, nodes.map((n) => h("li", null,
     h("div", { class: "doc-tree-row" + (n.current ? " current" : "") },
-      statusIcon(n.posted, n.deleted),
+      docStatus((state.meta.documents || []).find((x) => x.name === n.document), n.posted, n.deleted, statusIcon),
       n.current ? h("strong", { "aria-current": "true" }, label(n)) : h("a", { href: `#/document/${enc(n.document)}/${enc(n.id)}`, onclick: close }, label(n)),
       n.repeated ? h("span", { class: "muted" }, t("structure.repeated")) : null),
     n.children.length ? branch(n.children) : null)));
@@ -6541,7 +6549,7 @@ async function documentForm(name, id) {
     ].filter(Boolean);
   } else {
     actions = [
-      cmdTag("save", hotkey("save", button(t("common.save"), "", async () => {
+      cmdTag("save", hotkey("save", button(t("common.save"), doc.postable === false ? "primary" : "", async () => {
         const docId = await save();
         toast(t("common.saved"));
         dirtyGuard = null;
@@ -6618,7 +6626,7 @@ async function documentForm(name, id) {
   const fa = uiPrefs.form_actions;
   const panel = fa === "panel";
   const head = pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
-    id && !panel ? statusBadge(posted, deleted) : null,
+    id && !panel ? docStatus(doc, posted, deleted) : null,
     // Bosma shakllar va "asosida kiritish" (2026-12-12, OneBase kabi): bittadan köp bo'lsa - oçiladigan röyxat.
     dropMenu(t("doc.print_menu"), [
       ...(id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))) : []),
@@ -6662,7 +6670,7 @@ async function documentForm(name, id) {
   ];
   if (panel) {
     const aside = h("aside", { class: "card doc-aside", "aria-label": t("doc.panel_title") },
-      id ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted)) : null,
+      id && docStatus(doc, posted, deleted) ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted)) : null,
       stageEl,
       approvalEl,
       noActions ? null : h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),

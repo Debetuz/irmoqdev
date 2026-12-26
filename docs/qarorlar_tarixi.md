@@ -5825,3 +5825,18 @@ Soliştirmadagi H1. Umumiy sana qoladi, uning ustiga rol sanasi (`storage/rolelo
   (c) "bugun" - server kompyuteri kuni; (d) bölim yoki hujjat turi böyiça alohida sana yöq (1C'da bor).
 - Test: `storage/rolelock_test.go`, `api/rolelock_test.go` (SQLite + PostgreSQL), `internal/uitest/rolelock_test.go`
   (4 tilda). AGENTS.md - 66-qoida.
+
+## Ötkazilmaydigan hujjat turi (2026-12-26, 0.59)
+
+Soliştirmadagi A4 (1C «Проведение: Запретить»). Rejada: "skript va registr röyxati bölmagan hujjatda tugmalarni
+körsatmaslik".
+
+- **Rejaga qöşilgan şart**: konfiguratsiyaning biror fayli hujjatning `posted` maydoniga qarasa, tugma qoladi. Harakatsiz
+  "Buyurtma" ötkazilgan bölsagina hisobotga kirsa, platforma yangilangaç uni ötkazib bölmay, hisobot böşab qolardi
+  (AGENTS 18, 19). Matnlar sxema xeşi yig'ilayotganda birga olinadi (`schemaTexts`), alohida öqilmaydi. Tekşiruv qöpol:
+  izohdagi `posted` ham hisobga olinadi - xato faqat ortiqça tugma tomonga.
+- **`posting: true|false`** - xulosa adaşsa. `false` bilan harakat, davr yopiş, taşqi çaqiruv, kelişuv yoki kassir ekrani
+  birga bölsa - sxema xatosi.
+- **Belgi ham olindi**: tugma yöq, lekin "Qoralama" yozuvi qolsa, foydalanuvçi nima qilişini bilmasdi.
+- **Server tekşirmaydi**: bunday hujjatni ötkaziş zararsiz, API mijozlari esa buzilmasin.
+- Test: `metadata/docposting_test.go`, `TestUI_NotPostable`. AGENTS.md - 67-qoida.

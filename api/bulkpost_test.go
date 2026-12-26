@@ -15,6 +15,8 @@ func bulkFS(fs fstest.MapFS) {
 	f := fs["documents/cashin.yaml"]
 	f.Data = []byte(strings.Replace(string(f.Data), "header:\n", "post_question: |\n  if object.amount == \"777\" || object.amount == \"777.00\" {\n      ask(\"Aniqmi?\")\n  }\nheader:\n", 1))
 	fs["documents/memo.yaml"] = &fstest.MapFile{Data: []byte("kind: document\nname: Memo\nheader:\n  - {name: note, type: string, length: 50, optional: true}\n")}
+	// Röyxatdagi tugma bilan bir xil qoida (docposting.go): harakatsiz, lekin ötkaziş maʼnoli deb eʼlon qilingan tur kiradi.
+	fs["documents/order.yaml"] = &fstest.MapFile{Data: []byte("kind: document\nname: Order\nposting: true\nheader:\n  - {name: note, type: string, length: 50, optional: true}\n")}
 }
 
 func TestSQLite_BulkPost(t *testing.T) {
@@ -90,6 +92,9 @@ func runBulkPost(t *testing.T, e *repostEnv, ts *httptest.Server) {
 	}
 	if _, has := counts["Memo"]; has {
 		t.Error("harakat yozmaydigan hujjat röyxatda")
+	}
+	if n, has := counts["Order"]; !has || n != 0 {
+		t.Errorf("posting: true tur röyxatda yöq: %v", counts)
 	}
 	if e.get("Sale", sale)["posted"] != false {
 		t.Error("sanaşda ötkazib yubordi")

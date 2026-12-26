@@ -80,13 +80,13 @@ func (s *Server) handleBulkPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, n := range sortedDocNames(reg) {
-			if reg.Documents[n].Postable() {
+			if reg.Documents[n].Postable {
 				names = append(names, n)
 			}
 		}
 	}
 	for _, n := range names {
-		if d := reg.Documents[n]; d == nil || !d.Postable() {
+		if d := reg.Documents[n]; d == nil || !d.Postable {
 			writeError(w, fmt.Errorf("\"documents\": Document.%s yöq yoki harakat yozmaydi", n))
 			return
 		}

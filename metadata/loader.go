@@ -160,6 +160,7 @@ type rawDocument struct {
 	BasedOn           []rawBasedOn                 `yaml:"based_on"`
 	ListTotals        []string                     `yaml:"list_totals"`        // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
 	ClosesPeriod      bool                         `yaml:"closes_period"`      // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
+	Posting           *bool                        `yaml:"posting"`            // ötkaziş tugmalari kerakmi (0.59, docposting.go)
 	Sequence          *bool                        `yaml:"sequence"`           // qayta ötkaziş navbatiga kiradimi (0.59, docsequence.go)
 	History           bool                         `yaml:"history"`            // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
 	InteractiveCreate *bool                        `yaml:"interactive_create"` // false - faqat asosida yoki kod orqali (2026-12-17)
@@ -486,7 +487,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	}
 
 	// ---- 1-bosqich: PARSE ----
-	hash := sha256.New()
+	hash := &schemaTexts{Hash: sha256.New()}
 	// Saqlash formati versiyasi sxema versiyasiga kiradi: DDL nomuvofiq
 	// o'zgarganda (masalan 2026-09-19: registrga movement_kind ustuni) eski
 	// bazalar aniq "boshqa versiya" xatosi bilan rad etiladi, tushunarsiz SQL
@@ -1087,6 +1088,10 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	for _, n := range modNames {
 		fmt.Fprintf(hash, "module:%s\x00%s\x00", n, mods[n])
 	}
+	setPostable(el, fileOf, reg, hash.texts)
+	if len(errs) > 0 {
+		return nil, sortErrors(errs)
+	}
 
 	reg.Version = hex.EncodeToString(hash.Sum(nil))[:32]
 	// Foydalanuvchi qo'llanmasi (B80) - versiyaga kirmaydi, xatosi faqat ogohlantirish.
@@ -1662,6 +1667,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 
 	d.ClosesPeriod = rd.ClosesPeriod
 	d.Sequence = rd.Sequence
+	d.Posting = rd.Posting
 	d.History = rd.History
 	d.InteractiveCreate = rd.InteractiveCreate == nil || *rd.InteractiveCreate
 

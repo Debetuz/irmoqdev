@@ -103,6 +103,9 @@ yozing (5-qoidaga qarang).
    registr qoldig'idan hisoblansa, unga `sequence: true` yozing; oddiy
    qoldiqqa (kassa, qarz) kerak emas. Qayta o'tkazishga qaysi hujjatlar kirishini
    platforma skriptdan aniqlaydi; adashsa hujjatga `sequence: true|false` yozing. Skriptda `document_id` (shu hujjat) va `period` (o'tkazish sanasi) ham bor.
+   Harakat ham, skript ham yozmaydigan hujjatda (xizmat xati) ötkaziş tugmalari
+   özi çiqmaydi; kerak bölsa `posting: true`, aksinça skriptli hujjatda
+   yaşiriş uçun `posting: false`.
    To'liq namuna: `configs/savdo/documents/sale.yaml`.
 6. **So'rov tili** (kerak bo'lganda): skript ichida bazadan o'qish —
    `query.run("SELECT ...", {Parametr: qiymat})`. Natija — qatorlar

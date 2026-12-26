@@ -397,6 +397,9 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		if dd, ok := s.reg().Document(d["name"].(string)); ok {
 			d["can_create"] = d["can_write"].(bool) && canCreateDocument(p, dd)
 			d["interactive_create"] = dd.InteractiveCreate
+			if !dd.Postable { // ötkaziş heç narsani özgartirmaydi: tugmalari va "Qoralama" belgisi yöq (0.59, docposting.go)
+				d["postable"], d["can_post"] = false, false
+			}
 		}
 	}
 	// onec (2026-12-07): "Синхронизировать с 1С" tugmasi - e'lon bor va foydalanuvchi shu ma'lumotnomaga (va
