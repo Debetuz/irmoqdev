@@ -85,6 +85,11 @@ type Input struct {
 	// BalancesUpTo - qoldiqlar şu paytgaça öqiladi (upto.go): sanagaça tiklaş, undan keyingi hujjatlar ötkazilgan holda.
 	BalancesUpTo *time.Time
 
+	// CheckPast - `non_negative` registrda kamaygan kalitlar uçun Period paytidagi qoldiq ham hisoblansin (0.59);
+	// natija - Result.PastShortages, ötkazişga tösiq emas. Foydalanuvçi ötkazayotgan, sanasi bugun bölmagan hujjatda
+	// yoqiladi; qayta ötkazişda (api/repost.go) yoqilmaydi - u yerda tartibni navbatning özi tekşiradi.
+	CheckPast bool
+
 	// MaxAttempts — Smart Retry chegarasi. 0 (yoki manfiy) bo'lsa,
 	// defaultMaxAttempts ishlatiladi.
 	MaxAttempts int
@@ -118,6 +123,8 @@ type Result struct {
 	Messages []string
 	// Outbox — o'tkazishda navbatga qo'yilgan xabarlar soni (2026-12-07); chaqiruvchi yuboruvchini uyg'otadi.
 	Outbox int
+	// PastShortages - Input.CheckPast: hujjat ötdi, lekin öz sanasida qoldiq yetmagan (kirim keyinroq yozilgan).
+	PastShortages []*storage.ShortageError
 }
 
 // Post — PostDocument orkestratsiyasi (qarang: doc.go, "Kanonik oqim").
@@ -148,7 +155,8 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		var number string
 		closedInTx := false
-		res, committed, err := postAttempt(ctx, reg, store, engine, in, &number, &closedInTx)
+		var past []*storage.ShortageError
+		res, committed, err := postAttempt(ctx, reg, store, engine, in, &number, &closedInTx, &past)
 		if err != nil {
 			return nil, err
 		}
@@ -160,7 +168,7 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 			}
 		}
 		if committed {
-			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt, Notifications: res.Notifications, Messages: res.Messages, Outbox: len(res.Outbox)}, nil
+			return &Result{Movements: res.Movements, Entries: res.Entries, Records: res.Records, Number: number, Attempts: attempt, Notifications: res.Notifications, Messages: res.Messages, Outbox: len(res.Outbox), PastShortages: past}, nil
 		}
 		// committed == false, err == nil: micro-check eskirgan holatni topdi
 		// (storage.ErrStaleState sinfidagi vaziyat) — Smart Retry, butun
@@ -207,7 +215,7 @@ func validateInput(reg *metadata.SchemaRegistry, in Input) error {
 // urinishi kerak. (nil, false, err) — tuzatib bo'lmaydigan xato (Rollback
 // allaqachon bajarilgan). (res, true, nil) — muvaffaqiyatli Commit, res —
 // yozilgan harakat/provodka/ma'lumot registri qatorlari.
-func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, engine businesslogic.Engine, in Input, assigned *string, closedInTx *bool) (*businesslogic.RunResult, bool, error) {
+func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, engine businesslogic.Engine, in Input, assigned *string, closedInTx *bool, past *[]*storage.ShortageError) (*businesslogic.RunResult, bool, error) {
 	// ---- 0-qadam: hujjat holati (2026-09-14) ----
 	//
 	// O'tkazilgan hujjat rad etiladi (ErrAlreadyPosted) — skript ham ishga
@@ -398,6 +406,13 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 			}
 			if err := storage.CheckNonNegative(ctx, balances, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1); err != nil {
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+			}
+			if in.CheckPast {
+				short, err := storage.PastShortages(ctx, tx, r, fieldNames(rd.Dimensions), nn, byRegister[r], in.Period)
+				if err != nil {
+					return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+				}
+				*past = append(*past, short...)
 			}
 		}
 	}

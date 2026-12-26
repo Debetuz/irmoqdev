@@ -276,6 +276,10 @@ POST /api/v1/documents/Sale/01a.../post
 }
 → 200 {"movements": [...], "entries": [...], "records": [...], "attempts": 1, "operative": false}
 
+Hujjat ötdi, lekin öz sanasida qoldiq yetmagan bölsa (0.59, sanasi bugun bölmagan hujjat, `non_negative` registr) - javobda
+yana: "warnings": [{"code": "past_shortage", "info": {"shortage": {"register", "dims", "resource", "missing"}}}]
+Registr foydalanuvçiga körinmasa "info": {"restricted": true}. `.../repost` javobida va işlov natijasining `items[]` da ham.
+
 POST /api/v1/documents/Sale/01a.../unpost
 → 204
 ```

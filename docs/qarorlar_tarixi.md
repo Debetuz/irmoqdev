@@ -5760,3 +5760,22 @@ tegilmaydi. 0.56.2 da rad etilgani boşqa narsa edi: qayta ötkazişda vaqtni av
   Hujjat id'siga ötiş (1C «moment») rad etildi: kirimdan oldin yaratilgan, keyin ötkazilgan sotuv kirimdan oldinga tuşardi.
 - **Oçiq qoldi (B4)**: orqa sana bilan kiritilgan hujjatga soat qoidasi (kun oxiri) - alohida taklif, qaror yöq.
 - Test: `api/operative_time_test.go`.
+
+## Orqa sanali çiqimda ogohlantiriş (2026-12-26, 0.59)
+
+Hodisa: GishtZavod'da uçta tölov soat 10 da, hisobga pul kelgan köçiriş esa öşa kuni 15:45 da yozilgan. Joriy qoldiq
+yetgani uçun ular jim ötgan, xato faqat qayta ötkazişdagi `late` röyxatida bilingan.
+
+- **Qaror (Ibrohim)**: hujjat ötadi, foydalanuvçi ogohlantiriş oladi. Rad etiş yoki YAML kaliti kerak bölsa - alohida qaror.
+- **Qayerda hisoblanadi**: ötkaziş tranzaksiyasida, joriy qoldiq tekşiruvidan keyin, xuddi şu kalitlar va `unless` bilan
+  (`storage.PastShortages`, `BalanceQuery.AsOf`). Yangi YAML kaliti ham, yangi jadval ham yöq. Bugungi hujjatda qöşimça
+  sörov ketmaydi. Aynan şu vaqtdagi kirim hisobga olinadi (`period <= sana`).
+- **Kim söraydi**: `CheckPast` ni foydalanuvçi yöllari yoqadi - ötkaziş, ötkazilgan hujjatni tahrirlab saqlaş, işlov. Bazalar
+  almaşuvi va 1C'dan yuklaş yoqmaydi (öqiydigan odam yöq), `api/repost.go` ga tegilmagan.
+- **Javob**: `error` emas, `warnings: [{code, info}]`; `info` - xatolardagi bilan bir xil (63-qoida), şuning uçun matnni öşa
+  `shortageText` tuzadi. Yaşirin registrlar bitta `restricted` yozuviga yig'iladi, aks holda nomsiz ham neçtaligi bilinardi.
+- **Rad etilgan**: `user_message` kanali (`X-Irmoq-Messages`) - u tayyor matn taşiydi, til va huquq filtri yöq.
+- **Çegaralar**: (a) bugungi hujjat tekşirilmaydi, ertalabki çiqim kunduzgi kirimdan oldin tursa ham; (b) faqat hujjatning öz
+  sanasi köriladi: orqa sanali çiqim öz kunida yetsa-yu, undan KEYINGI hujjatni yetmaydigan qilsa, bu aytilmaydi; (c) kirim
+  bekor qilinsa yoki sanasi keyinga surilsa, undan oldingi çiqimlar qayta tekşirilmaydi.
+- Test: `api/pastshortage_test.go` (SQLite + PostgreSQL), `TestUI_PastShortage` (4 tilda). AGENTS.md - 64-qoida.

@@ -378,6 +378,7 @@
   "doc.posted_notice": "Hujjat ötkazilgan. Özgarişlar saqlanganda u qayta ötkaziladi.",
   "doc.posted_toast": "Hujjat ötkazildi",
   "doc.reposted_toast": "Hujjat saqlandi va qayta ötkazildi",
+  "doc.past_short": "Hujjat ötkazildi, lekin öz sanasi va vaqtida qoldiq yetmagan. Kirim vaqtini tekşiring: kirim çiqimdan oldin bölişi kerak.",
   "doc.posting_date": "Ötkaziş sanasi",
   "doc.print": "Çop etiş: {title}",
   "doc.print_excel": "Excel: {title}",

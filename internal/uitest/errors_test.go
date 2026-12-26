@@ -292,3 +292,92 @@ func TestUI_ErrorPosAndRepost(t *testing.T) {
 	}
 	p.screenshot("repost")
 }
+
+// Orqa sanali çiqim (0.59): hujjat ötadi, foydalanuvçi darhol ogohlantiriş köradi - forma, qator menyusi va guruhlab
+// ötkazişda. Sana tuzatilib saqlansa ogohlantiriş yöqoladi. Texnik nom körinmaydi, matn 4 tilda.
+func TestUI_PastShortage(t *testing.T) {
+	a := errApp(t)
+	r := a.seed()
+	bank := a.create("/catalogs/MoneyPlaces", map[string]any{"title": "Asosiy bank hisobi"})
+	mk := func(name, amount, date string) string {
+		t.Helper()
+		body := map[string]any{"header": map[string]any{"place": bank, "amount": amount, "date": date}}
+		if name == "CashOut" {
+			body["sections"] = map[string]any{"goods": []any{map[string]any{"item": r.item, "quantity": "1"}}}
+		}
+		return a.create("/documents/"+name, body)
+	}
+	a.call("POST", "/documents/CashIn/"+mk("CashIn", "50000", "2026-03-10T15:00:00Z")+"/post", map[string]any{}, nil)
+
+	p := newPage(t, a.url)
+	msg := `document.querySelector("#user-msgs .user-msg.warn")`
+	post := cmd("post")
+	want := map[string]string{
+		"ru":      "Проверьте время поступления: оно должно быть раньше расхода.\nПо «Asosiy bank hisobi» не хватает остатка: Сумма, недостаёт 700",
+		"uz-Cyrl": "Кирим вақтини текширинг: кирим чиқимдан олдин бўлиши керак.\n«Asosiy bank hisobi»да етмайди: Сумма, етишмаяпти 700",
+		"uz-Latn": "Kirim vaqtini tekşiring: kirim çiqimdan oldin bölişi kerak.\n«Asosiy bank hisobi»da yetmaydi: Summa, yetişmayapti 700",
+		"en":      "Check the receipt time: the receipt must be earlier than the expense.\nNot enough at \"Asosiy bank hisobi\": Amount, short by 700",
+	}
+	var last string
+	for i, lang := range []string{"en", "ru", "uz-Latn", "uz-Cyrl"} {
+		last = mk("CashOut", "700", fmt.Sprintf("2026-03-0%dT10:00:00Z", 9-i)) // har keyingisi oldinroq: yetişmovçilik har safar 700
+		p.open("/#/document/CashOut")
+		if err := p.eval(fmt.Sprintf(`localStorage.setItem("irmoq_lang", %s)`, js(lang)), nil); err != nil {
+			t.Fatal(err)
+		}
+		p.open("/#/document/CashOut/" + last)
+		p.until("til "+lang, fmt.Sprintf(`i18n.lang === %s && state.meta`, js(lang)))
+		p.click("ötkaziş", post)
+		p.until("ogohlantiriş", msg)
+		got := strings.ReplaceAll(p.str(msg+`.querySelector("span").firstChild.textContent`), "\u00a0", " ")
+		if !strings.Contains(got, want[lang]) || rawText.MatchString(got) {
+			t.Errorf("%s: %q, kutilgan %q", lang, got, want[lang])
+		}
+	}
+	p.until("hujjat ötkazilgan", cmd("unpost"))
+	p.screenshot("form")
+
+	// Sana tuzatildi va saqlandi (qayta ötkazildi): ogohlantiriş ketadi.
+	if err := p.eval(`(() => { const e = document.querySelector("main input[type=datetime-local]"); e.value = "2026-03-11T10:00"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.click("saqlaş", cmd("save"))
+	p.until("tuzatilgaç ogohlantiriş yöq", "!"+msg)
+
+	// Qator menyusi.
+	menu := mk("CashOut", "5", "2026-03-01T10:00:00Z")
+	late := mk("CashOut", "6", "2026-03-01T11:00:00Z")
+	good := mk("CashOut", "7", "2026-03-12T10:00:00Z")
+	p.open("/#/document/CashOut")
+	rowOf := `[...document.querySelectorAll("main tbody tr")].find((e) => e.textContent.includes("01.03.2026 10:00"))`
+	p.click("qator menyusi", rowOf+`?.querySelector(".row-act-btn")`)
+	p.click("menyudan ötkaziş", byText("[role=menu] button, .row-menu button", `t("doc.post_action")`))
+	p.until("menyudan ogohlantiriş", msg+`?.querySelector('a[href="#/document/CashOut/`+menu+`"]')`)
+	p.screenshot("row")
+
+	// Guruhlab: bitta xulosa, har hujjat uçun alohida xabar emas.
+	p.open("/#/document/CashOut")
+	all := `document.querySelector('main thead input[type="checkbox"]')`
+	p.click("hammasini belgilaş", all)
+	p.click("ötkaziş", byText(".group-bar button", `t("doc.group_post")`))
+	line := func(id string) string {
+		return fmt.Sprintf(`document.querySelector('#group-result.warn .group-past a[href="#/document/CashOut/%s"]')`, id)
+	}
+	p.until("xulosada keçikkan hujjat", line(late))
+	if got := p.str(line(late) + `.closest("li").textContent`); !strings.Contains(got, "«Asosiy bank hisobi»да етмайди") || rawText.MatchString(got) {
+		t.Errorf("guruh xulosasi: %q", got)
+	}
+	p.until("yaxşi hujjat ogohlantirişda yöq", "!"+line(good))
+	p.screenshot("group")
+
+	// Registrni körmaydigan foydalanuvçi (`restricted`) va işlov natijasi: böş joy yoki "undefined" emas, umumiy matn.
+	if err := p.eval(`warnPastShort("CashOut", "x", { warnings: [{ code: "past_shortage", info: { restricted: true } }] })`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.until("umumiy matn", msg+`?.querySelector("span").firstChild.textContent === t("doc.past_short")`)
+	if err := p.eval(`window.__note = pastShortNote({ warnings: [{ code: "past_shortage", info: { shortage: { register: "MoneyLedger", resource: "amount", missing: "5.00", dims: [{ name: "place", value: "`+bank+`" }] } } }] })`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.until("işlov natijasidagi matn", `window.__note.textContent.endsWith("«Asosiy bank hisobi»да етмайди: Сумма, етишмаяпти 5")`)
+
+}

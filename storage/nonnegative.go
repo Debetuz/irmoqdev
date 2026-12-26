@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/shopspring/decimal"
@@ -21,12 +22,31 @@ import (
 // recs - shu amalning harakatlari (o'lçovlar, movement_kind, resurslar); sign: +1 - yozildi, -1 - öçirildi.
 // dims - registr o'lçovlari (kalit). Kalitlar çaqiruvçi tomonidan allaqaçon qulflangan bölişi kerak.
 func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int) error {
+	short, err := findShortages(ctx, tx, register, dims, resources, recs, sign, nil)
+	if err != nil {
+		return err
+	}
+	if len(short) > 0 {
+		return short[0]
+	}
+	return nil
+}
+
+// PastShortages - CheckNonNegative savoli hujjat SANASIDAGI qoldiq uçun (0.59): recs kamaytirgan kalitlardan qaysi
+// biri asOf paytida (şu payt ham kiradi) manfiy. Bu rad etiş emas, ogohlantiriş: joriy qoldiq yetadi, lekin kirim
+// keyinroq yozilgan. Hammasi qaytadi; tartibi - harakatlar tartibi.
+func PastShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, asOf time.Time) ([]*ShortageError, error) {
+	return findShortages(ctx, tx, register, dims, resources, recs, 1, &asOf)
+}
+
+// findShortages - recs kamaytirgan kalitlarning manfiy qoldiqlari; asOf nil - joriy qoldiq (birinçisi topilgaç töxtaydi).
+func findShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, asOf *time.Time) ([]*ShortageError, error) {
 	if len(resources) == 0 || len(recs) == 0 {
-		return nil
+		return nil, nil
 	}
 	byHash, order, err := keyDeltas(recs, dims, resources, sign)
 	if err != nil {
-		return fmt.Errorf("registr %q: %w", register, err)
+		return nil, fmt.Errorf("registr %q: %w", register, err)
 	}
 	var keys []BalanceKey
 	var hashes []string
@@ -40,15 +60,13 @@ func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resourc
 			}
 		}
 	}
-	if len(keys) == 0 {
-		return nil
-	}
+	var out []*ShortageError
 	// Har kalit alohida söraladi: natija xaritasining kaliti bazadan öqilgan o'lçov qiymatlaridan hisoblanadi va
 	// turi (masalan sana) çaqiruvçidagidan farq qilişi mumkin - bitta kalitli sörovda moslaştiriş kerak emas.
 	for i, h := range hashes {
-		bal, err := tx.BatchGetBalances(ctx, BalanceQuery{Register: register, Resources: resources, Keys: []BalanceKey{keys[i]}})
+		bal, err := tx.BatchGetBalances(ctx, BalanceQuery{Register: register, Resources: resources, Keys: []BalanceKey{keys[i]}, AsOf: asOf})
 		if err != nil {
-			return fmt.Errorf("registr %q: qoldiqni öqiş: %w", register, err)
+			return nil, fmt.Errorf("registr %q: qoldiqni öqiş: %w", register, err)
 		}
 		var b Balance
 		for _, x := range bal {
@@ -61,7 +79,7 @@ func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resourc
 			v := decimal.Zero
 			if s, ok := b.Resources[res]; ok && s != "" {
 				if v, err = decimal.NewFromString(s); err != nil {
-					return fmt.Errorf("registr %q: %s: qoldiq %q: %w", register, res, s, err)
+					return nil, fmt.Errorf("registr %q: %s: qoldiq %q: %w", register, res, s, err)
 				}
 			}
 			if v.IsNegative() {
@@ -69,13 +87,16 @@ func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resourc
 				for _, d := range dims {
 					kv = append(kv, KeyValue{Name: d, Value: keys[i].Dims[d]})
 				}
-				return &ShortageError{Register: register, Dims: kv, Resource: res, Missing: v.Neg(),
+				out = append(out, &ShortageError{Register: register, Dims: kv, Resource: res, Missing: v.Neg(),
 					Err: fmt.Errorf("%w: registr %s, %s: %s qoldig'i %s bo'lib qoladi - manfiy bo'lishi mumkin emas (non_negative)",
-						ErrInsufficientStock, register, describeKey(keys[i]), res, v.String())}
+						ErrInsufficientStock, register, describeKey(keys[i]), res, v.String())})
+				if asOf == nil {
+					return out, nil
+				}
 			}
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // KeyDelta - bitta kalit bo'yicha amalning qoldiqqa ishorali taʼsiri (resurs -> o'zgariş).

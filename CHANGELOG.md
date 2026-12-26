@@ -54,6 +54,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Jadval böyiça qayta ötkaziş**: `kind: scheduled_job` da `processor` örniga `action: repost`. Belgi yöq bölsa heç narsa
   qilmaydi; töxtagan navbat bölsa davom ettiradi; ötmagan hujjatlar sababi bilan iş tarixida. "Reglament işlari" sahifasida
   yoqib-öçiriladi. Kompyuter tunda öçiq bölsa iş bajarilmaydi (boşqa reglament işlari kabi).
+- **Orqa sanali çiqimda darhol ogohlantiriş.** `non_negative` faqat joriy qoldiqni tekşiradi: soat 10:00 dagi çiqim 15:00
+  dagi kirimdan oldin tursa ham ötardi va bu faqat keyin, qayta ötkazişda bilinardi. Endi sanasi bugun bölmagan hujjat
+  ötganda u kamaytirgan har qoldiq hujjat sanasi va vaqtida ham hisoblanadi. Yetmasa hujjat ÖTADI, foydalanuvçi esa
+  darhol köradi: "«Asosiy bank hisobi»da yetmaydi: Summa, yetişmayapti 700. Kirim vaqtini tekşiring". Hujjat formasi,
+  ötkazilgan hujjatni özgartirib saqlaş, röyxat menyusi, guruhlab ötkaziş (umumiy xulosada) va hujjat ötkazadigan
+  işlovlarda; 4 tilda, SQLite va PostgreSQL. Registrni körmaydigan foydalanuvçiga uning nomi va soni aytilmaydi. Qayta
+  ötkazişda çiqmaydi: u yerda öz röyxati bor. API: ötkaziş javobiga `warnings` qöşildi (`api/README.md`), ogohlantiriş
+  bölmasa kalit yöq.
 
 ## 0.58.1 (2026-12-26)
 

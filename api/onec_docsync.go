@@ -541,12 +541,16 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	for k, rows := range sections {
 		sectionVals[k] = rows
 	}
+	past, operative := pastCheckOf(ctx), isOperative(period, s.now())
 	res, err := posting.PostDocument(ctx, s.reg(), s.Store, posting.Input{
-		Document: doc, DocumentID: id, Period: period, Operative: isOperative(period, s.now()),
+		Document: doc, DocumentID: id, Period: period, Operative: operative, CheckPast: past != nil && !operative,
 		Header: headerVals, Sections: sectionVals, ExpectVersion: recordVersion(header),
 	})
 	if err != nil {
 		return time.Time{}, err
+	}
+	if past != nil {
+		*past = append(*past, res.PastShortages...)
 	}
 	document.MarkSequence(ctx, s.Store, doc, id)
 	s.publishNotifications(res.Notifications, user)

@@ -168,6 +168,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 
 	ctx = document.WithSchema(r.Context(), s.reg())
 	before := s.approvalSnapshot(r.Context(), doc, id)
+	ctx, past := withPastCheck(ctx)
 	period, err := s.repostEdited(ctx, principalName(r), doc, id, old, oldSections, header, sections)
 	if err != nil {
 		writeError(w, err)
@@ -176,7 +177,11 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 	if before != s.approvalSnapshot(r.Context(), doc, id) {
 		s.resetApprovalOnEdit(r.Context(), doc, id, principalName(r))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reposted": true, "operative": isOperative(period, s.now())})
+	out := map[string]any{"reposted": true, "operative": isOperative(period, s.now())}
+	if warns := s.pastWarnings(r.Context(), *past); len(warns) > 0 {
+		out["warnings"] = warns
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // repostEdited — o'tkazishdan chiqarish, yangi mazmunni yozish, o'tkazish; xato bo'lsa eski mazmunni tiklab qayta

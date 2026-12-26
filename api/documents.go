@@ -665,6 +665,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		DocumentID:    id,
 		Period:        period,
 		Operative:     operative,
+		CheckPast:     !operative,
 		Header:        headerVals,
 		Sections:      sectionVals,
 		ExpectVersion: recordVersion(header),
@@ -681,7 +682,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	if result.Outbox > 0 {
 		s.wakeOutbox() // outbox.send(...) - Commit'dan keyin darhol yuborish
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"messages":  result.Messages,
 		"movements": result.Movements,
 		"entries":   result.Entries,
@@ -689,7 +690,11 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		"attempts":  result.Attempts,
 		"operative": operative,
 		"number":    result.Number, // faqat numbering.assign: post va raqam shu o'tkazishda berilgan bo'lsa
-	})
+	}
+	if warns := s.pastWarnings(r.Context(), result.PastShortages); len(warns) > 0 {
+		out["warnings"] = warns // öz sanasida qoldiq yetmagan (pastshortage.go)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // isOperative — 1C'dagi operativ o'tkazish: hujjat sanasi BUGUN (2026-09-16).

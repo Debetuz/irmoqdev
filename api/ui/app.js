@@ -400,6 +400,7 @@ function toast(msg, kind, href) {
 
 // showUserMessages — skriptdagi user_message(...) (2026-12-07, 1C "Сообщить"): toast'dan farqli, yopilguncha
 // turadi va yangilari qo'shilib boradi (keyingi "Saqlandi" xabari ularni bosib ketmaydi).
+// {text, href, warn, key}: warn - ogohlantiriş rangi; key - şu narsa haqidagi avvalgi xabar örniga qöyiladi.
 function showUserMessages(list) {
   if (!Array.isArray(list) || !list.length) return;
   let box = document.getElementById("user-msgs");
@@ -411,8 +412,9 @@ function showUserMessages(list) {
     // 2026-12-18: {text, href} - havolali bildirişnoma (notify(..., link.list(...))); bossa sahifa oçiladi, xabar yopiladi.
     const link = m && typeof m === "object" && String(m.href || "").startsWith("#/")
       ? h("a", { href: m.href, class: "toast-link", onclick: () => item.remove() }, t("view.open")) : null;
-    const item = h("div", { class: "user-msg" }, h("span", null, String(m && typeof m === "object" ? m.text : m), link ? " " : null, link),
+    const item = h("div", { class: "user-msg" + (m && m.warn ? " warn" : "") }, h("span", null, String(m && typeof m === "object" ? m.text : m), link ? " " : null, link),
       h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => item.remove() }, "✕"));
+    if (m && m.key) item.dataset.key = m.key;
     box.append(item);
   }
   while (box.children.length > 10) box.firstChild.remove();
@@ -575,6 +577,24 @@ async function shortageText(sh) {
   }));
   const what = names.filter(Boolean).map((n) => t("errmsg.name", { name: n })).join(", ");
   return t(what ? "errmsg.short" : "errmsg.short_plain", { what, resource: lbl(res), n: fmtDec(trimDecZeros(sh.missing)) });
+}
+
+// pastShortLines - hujjat ötdi, lekin öz sanasida qoldiq yetmagan (javobdagi `warnings`, 0.59): har yetişmovçilik bitta
+// qator. null - ogohlantiriş yöq; böş röyxat - registr foydalanuvçiga körinmaydi, faqat umumiy matn aytiladi.
+async function pastShortLines(res) {
+  const list = ((res && res.warnings) || []).filter((w) => w.code === "past_shortage");
+  if (!list.length) return null;
+  const max = 5;
+  const lines = await Promise.all(list.slice(0, max).map((w) => (w.info && w.info.shortage ? shortageText(w.info.shortage) : "")));
+  return [...new Set(lines.filter(Boolean)), ...(list.length > max ? [t("onec.sync_more", { n: list.length - max })] : [])];
+}
+
+// warnPastShort - bitta hujjat ötkazilgandan keyingi ogohlantiriş: yopilguniça turadi, hujjat qayta ötkazilsa yangilanadi.
+async function warnPastShort(name, id, res) {
+  const key = `past/${name}/${id}`;
+  document.querySelectorAll("#user-msgs .user-msg").forEach((x) => { if (x.dataset.key === key) x.remove(); });
+  const lines = await pastShortLines(res);
+  if (lines) showUserMessages([{ text: [t("doc.past_short"), ...lines].join("\n"), href: `#/document/${enc(name)}/${enc(id)}`, warn: true, key }]);
 }
 
 function docRefText(d) {
@@ -3659,6 +3679,14 @@ async function processorParamValues(inputs) {
   return out;
 }
 
+// pastShortNote - işlov ötkazgan hujjat yonidagi ogohlantiriş (matni nomlar yuklangaç çiqadi).
+function pastShortNote(res) {
+  if (!(res.warnings || []).length) return null;
+  const el = h("div", { class: "past-short" });
+  pastShortLines(res).then((lines) => { el.textContent = [t("doc.past_short"), ...lines].join("\n"); });
+  return el;
+}
+
 async function processorView(name) {
   const pr = metaOf("processors", name);
   const inputs = pr.fields.map((f) => [f, input(f, undefined)]);
@@ -3678,7 +3706,7 @@ async function processorView(name) {
       docs.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
         h("tbody", null, docs.map((d) => h("tr", null,
           h("td", null, h("a", { href: `#/document/${enc(d.document)}/${enc(d.id)}` }, metaLbl("documents", d.document) + " " + shortId(d.id))),
-          h("td", { class: "small" }, d.posted ? statusBadge(true, false)
+          h("td", { class: "small" }, d.posted ? [statusBadge(true, false), pastShortNote(d)]
             : d.post_error ? h("span", { class: "badge warn", title: d.post_error }, t("onec.dsync_not_posted") + ": " + d.post_error) : "")))))) : null,
       (res.log || []).length ? h("pre", { class: "code" }, res.log.join("\n")) : null,
       // open_list / open_report / open_form (2026-12-18): bitta sahifa - darhol oçiladi, bir neçtasi - havolalar.
@@ -3928,15 +3956,17 @@ function groupResult(doc, action, res) {
     say("doc.group_failed_" + action, res.failed.length), say("doc.group_marked", res.marked.length),
     say("doc.group_cancelled", res.cancelled),
   ].filter(Boolean).join(", ");
-  const line = ({ r, err }) => h("li", null,
+  const line = ({ r, err, past }) => h("li", null,
     h("a", { href: `#/document/${enc(doc.name)}/${enc(r.id)}` }, r.number || lbl(doc)), ", ", wall(r.date),
-    err ? [": ", h("span", { class: "group-reason" }, errText(err)), errTech(err)] : null);
-  const bad = res.failed.length || res.marked.length;
+    err ? [": ", h("span", { class: "group-reason" }, errText(err)), errTech(err)] : null,
+    past && past.length ? [": ", h("span", { class: "group-reason" }, past.join("; "))] : null);
+  const bad = res.failed.length || res.marked.length || res.past.length;
   const node = h("div", { id: "group-result", class: "alert group-result " + (res.failed.length ? "err" : bad ? "warn" : "ok"), role: "status" },
     h("div", { class: "group-head" }, h("strong", { class: "group-sum" }, sum),
       h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => { state.groupResult = null; node.remove(); } }, "✕")),
     res.failed.length ? h("ul", { class: "group-failed" }, res.failed.map(line)) : null,
     res.stopped ? h("p", { class: "group-stopped" }, t("doc.group_stopped")) : null,
+    res.past.length ? h("div", { class: "group-past" }, t("repost.late", { n: res.past.length }), h("ul", null, res.past.map(line))) : null,
     res.marked.length ? h("div", { class: "group-marked" }, t("doc.group_marked_hint"), h("ul", null, res.marked.map(line))) : null);
   return { sum, node };
 }
@@ -3998,13 +4028,15 @@ async function documentList(name) {
     const btns = [...bar.querySelectorAll("button")];
     btns.forEach((b) => { b.disabled = true; });
     const post = action === "post";
-    const res = { ok: 0, skipped: 0, cancelled: 0, marked: [], failed: [] };
+    const res = { ok: 0, skipped: 0, cancelled: 0, marked: [], failed: [], past: [] };
     for (const r of groupOrder(rows.filter((x) => sel.has(x.id)), action)) {
       if (r.deleted && !r.posted && post) { res.marked.push({ r }); continue; }
       if (r.posted === post) { res.skipped++; continue; }
       try {
-        if (post) await postDocument(name, r.id); // period berilmaydi - server hujjat sanasini oladi
-        else await api("POST", `/api/v1/documents/${enc(name)}/${enc(r.id)}/unpost`);
+        if (post) {
+          const past = await pastShortLines(await postDocument(name, r.id)); // period berilmaydi - server hujjat sanasini oladi
+          if (past) res.past.push({ r, past });
+        } else await api("POST", `/api/v1/documents/${enc(name)}/${enc(r.id)}/unpost`);
         res.ok++;
       } catch (err) {
         if (err.cancelled) res.cancelled++;
@@ -6160,7 +6192,7 @@ function docRowMenu(doc, name, r, x, y) {
   if (doc.can_write !== false && !r.deleted) {
     items.push(r.posted
       ? { label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) }
-      : { label: t("doc.post_action"), onClick: run(() => postDocument(name, r.id), t("doc.posted_toast")) });
+      : { label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast")) });
     if (doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
   }
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
@@ -6400,8 +6432,9 @@ async function documentForm(name, id) {
   const postFlow = async (closeAfter) => {
     if (!dateInput.el.value) throw new Error(t("doc.enter_posting_date"));
     const docId = await save();
+    let res;
     try {
-      await postDocument(name, docId, fromLocalInput(dateInput.el.value));
+      res = await postDocument(name, docId, fromLocalInput(dateInput.el.value));
     } catch (err) {
       if (err.cancelled) { // B67: foydalanuvchi savolga "yo'q" dedi - hujjat saqlangan, o'tkazilmagan
         toast(t("doc.post_cancelled"));
@@ -6420,6 +6453,7 @@ async function documentForm(name, id) {
       throw err;
     }
     toast(t("doc.posted_toast"));
+    warnPastShort(name, docId, res);
     dirtyGuard = null;
     if (closeAfter) go(`document/${name}`, true);
     else reopen(docId);
@@ -6432,14 +6466,16 @@ async function documentForm(name, id) {
     const url = `/api/v1/documents/${enc(name)}/${enc(id)}/repost`;
     const body = { ...capture(), interactive: true };
     if (data.header.version != null) body.version = data.header.version;
+    let res;
     try {
-      await api("POST", url, body);
+      res = await api("POST", url, body);
     } catch (err) {
       if (err.code !== "confirm_required" || !err.body || !err.body.question) throw err;
       if (!window.confirm(err.body.question)) { toast(t("doc.post_cancelled")); return; }
-      await api("POST", url, { ...body, confirmed: true });
+      res = await api("POST", url, { ...body, confirmed: true });
     }
     toast(t("doc.reposted_toast"));
+    warnPastShort(name, id, res);
     dirtyGuard = null;
     if (closeAfter) go(`document/${name}`, true);
     else reopen(id);

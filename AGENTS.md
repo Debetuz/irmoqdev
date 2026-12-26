@@ -891,6 +891,19 @@ suite without `-race` there and say so in your report.
     `restricted: true` makes the UI drop it. `reject("...")` is the
     configuration author's text and is shown unchanged.
 
+64. **A past-dated shortage warns, it does not refuse (2026-12-26).**
+    `non_negative` refuses only on the CURRENT balance (rule 57). When a
+    user posts a document not dated today, the same decreased keys are also
+    read as of the document's date (`posting.Input.CheckPast`,
+    `storage.PastShortages`); a negative one leaves the document posted and
+    goes back as `warnings: [{code: "past_shortage", info}]`
+    (`api/pastshortage.go`), filtered by the viewer's rights like `info`:
+    hidden ones collapse into one `restricted` entry. Turning this into a
+    refusal is the owner's decision. A new way for a user to post must ask
+    for it (`withPastCheck`) and show the result (`warnPastShort`,
+    `pastShortLines` in `api/ui/app.js`). The repost queue, exchange and 1C
+    import do not: the first has its own `late` list, the others no reader.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

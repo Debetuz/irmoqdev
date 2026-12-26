@@ -404,11 +404,15 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "create", User: user, Detail: "processor " + name})
 		}
 		if d.post {
-			if period, perr := s.postStoredCtx(ctx, user, d.doc, d.id); perr != nil {
+			pctx, past := withPastCheck(ctx)
+			if period, perr := s.postStoredCtx(pctx, user, d.doc, d.id); perr != nil {
 				item["posted"], item["post_error"] = false, hookMessage(perr)
 				notPosted++
 			} else {
 				item["posted"] = true
+				if warns := s.pastWarnings(ctx, *past); len(warns) > 0 {
+					item["warnings"] = warns
+				}
 				posted++
 				postedDocs[d.doc.Name] = d.doc
 				if hasLog {
