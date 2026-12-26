@@ -5738,6 +5738,20 @@ async function bulkPostView() {
   return root;
 }
 
+// repostGroups - buzilgan guruhlar (`sequence_by`, masalan "Ombor: Asosiy"): faqat şularga boğliq hujjatlar qayta ötkaziladi.
+function repostGroups(s) {
+  const keys = s.sequence_keys || [];
+  if (!keys.length) return null;
+  const names = new Set(keys.map((k) => {
+    const reg = (state.meta.registers || []).find((r) => r.name === k.register) || { name: k.register, dimensions: [] };
+    return k.dims.map((d) => `${lbl((reg.dimensions || []).find((f) => f.name === d.name) || { name: d.name })}: ${d.title ?? t("cfg.empty_group")}`).join(", ") || lbl(reg);
+  }));
+  const rest = s.sequence_keys_total - keys.length;
+  return h("div", { id: "repost-groups" }, h("div", null, t("repost.groups")),
+    h("ul", null, [...names].map((n) => h("li", null, n)), rest > 0 ? h("li", null, t("repost.groups_more", { n: rest })) : null),
+    h("div", { class: "small" }, t("repost.groups_hint")));
+}
+
 async function repostView() {
   const st = await api("GET", "/api/v1/repost");
   const inp = h("input", { type: "datetime-local", step: "1" });
@@ -5757,7 +5771,7 @@ async function repostView() {
   const status = h("div", { id: "repost-status" });
   const drawStatus = (s) => {
     status.replaceChildren(...[
-      s.sequence_from ? h("div", { class: "alert warn" }, t("repost.broken", { date: wall(s.sequence_from) })) : h("p", null, t("repost.ok")),
+      s.sequence_from ? h("div", { class: "alert warn" }, t("repost.broken", { date: wall(s.sequence_from) }), repostGroups(s)) : h("p", null, t("repost.ok")),
       s.pending ? h("div", { class: "alert warn" }, t("repost.pending", { n: s.pending })) : null,
     ].filter(Boolean));
     clearBox.hidden = !s.sequence_from || !!s.pending;

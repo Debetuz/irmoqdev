@@ -885,6 +885,7 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     ledger balances, or pick the register dynamically. When unsure, keep the
     document in the queue: an extra repost costs time, a missing one leaves a
     stale cost. `sequence: true|false` on the document overrides the guess.
+    With `sequence_by` on a register only the broken groups are reposted: rule 71.
 
 63. **The user never reads the server's error text (2026-12-26).** An error
     response carries `error` (technical, stable), `code` (stable) and `info`
@@ -986,6 +987,24 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     left or the document is saved, not while a date is being typed. The API,
     exchange, processors and the repost queue never move a document in time
     (today's document: rule 28).
+
+71. **`sequence_by` is a promise, and doubt means the whole base
+    (2026-12-26).** `sequence_by: [warehouse]` on a register says: a
+    document's result depends only on movements in the groups it writes to
+    itself. The mark is then a date plus the broken groups
+    (`storage.SequenceMark`, settings `sequence_from` and `sequence_keys`);
+    always write both through `storage.SetSequence` or `AddSequence`, never
+    `sequence_from` alone. The queue (`api/repostscope.go`) walks documents in
+    date order: a document touching a broken group joins, and every group it
+    touches is broken from then on, so a transfer pulls in the other warehouse.
+    Whatever the promise does not cover is taken from the script text
+    (`SchemaRegistry.SequenceScopes`): a query over the register, a register it
+    does not write, ledger balances, an info register written by another
+    queued document. Those tie all groups together. If the groups are unknown,
+    do not match the date or the schema, or the user picks another start date,
+    the whole base is reposted as before. The platform never turns this on by
+    itself. When you change posting reads, extend `SequenceScopes` and keep
+    `TestSQLite_SequenceBySame` (grouped result equals a full repost) green.
 
 ## Workflow discipline
 

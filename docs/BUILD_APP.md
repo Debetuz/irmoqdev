@@ -126,6 +126,12 @@ When the user moves a document to another day, the form sets its time to 12:00:0
 are sold on the same day, write `time_of_day: start` in the receipt document: a receipt entered in the evening for
 yesterday then stands before yesterday's sales. Other values: `"HH:MM"`, `end`, `keep` (leave the time alone).
 
+A back-dated receipt makes later costs stale, and an administrator reposts the later documents ("Восстановление
+последовательности"). With several warehouses or organizations and a lot of documents, declare the group on the batch
+register, for example `sequence_by: [warehouse]` (a part of `lock_by`): then only documents connected with the broken
+warehouse are reposted, transfers included. Declare it only if a document's result depends on nothing but the groups it
+writes movements to; leave it out when unsure, everything is then reposted as usual.
+
 If the user wants a program setting "allow negative stock", declare a bool constant and tie the check to it:
 
 ```yaml

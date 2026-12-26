@@ -126,6 +126,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   keyin turib qolardi. Qölda qöyilgan soat saqlanadi, bugunga qaytarilsa joriy vaqt, saqlangan kunga qaytarilsa asl vaqti
   tiklanadi. Yangi kalit: hujjatda `time_of_day: "HH:MM" | start | end | keep`, masalan kirim kun boşiga (`start`); davr
   yopuvçi hujjatda standart qiymat kun oxiri. API, almaşuv va skript bergan vaqtga tegilmaydi.
+- **Ketma-ketlik ölçov böyiça alohida yuritilişi mumkin** (1C «измерения последовательности»). Registrda yangi kalit:
+  `sequence_by: [warehouse]`. Avval bitta ombordagi orqa sanali kirim butun bazadagi keyingi hujjatlarni qayta ötkazdirardi.
+  Endi belgi qaysi ombor (taşkilot, tovar) buzilganini biladi, qayta ötkaziş esa faqat şunga boğliq hujjatlarga tegadi;
+  köçiriş ikkinçi omborning keyingi hujjatlarini ham olib kiradi. «Ketma-ketlikni tiklaş» sahifasida buzilganlari nomi
+  bilan körsatiladi. Guruhlari nomaʼlum bölsa yoki boşqa boşlaniş sanasi tanlansa, avvalgidek hammasi qayta ötkaziladi.
+  Kalit yozilmagan konfiguratsiyada heç narsa özgarmaydi. **Şarti: hujjat natijasi faqat özi harakat yozgan guruhlarga
+  boğliq bölsin.** Oy yopiş avvalgidek butun bazaga qaraydi. API: `GET /api/v1/repost` da `sequence_keys` (administratorga).
 
 ## 0.58.1 (2026-12-26)
 

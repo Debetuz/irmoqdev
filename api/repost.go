@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -43,7 +44,7 @@ import (
 // (document.MarkSequence, document.Unpost) yana orqaga suradi va davom ettiriş öşa sanadan boşlanadi.
 
 const (
-	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan
+	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan (guruhlari - storage.SequenceMark)
 	settingRepostQueue  = "repost_queue"              // JSON navbat; bo'sh — navbat yo'q
 	settingRepostLast   = "repost_last"               // JSON: oxirgi qayta ötkaziş natijasi (repostReport)
 	settingRepostClear  = "repost_cleared"            // JSON: belgi oxirgi marta qölda olib taşlangani (repostClear)
@@ -131,6 +132,10 @@ type repostQueue struct {
 	// To - şu paytgaça (kiradi); nil - oxirigaça. Mark - boşlanişdagi buzilgan sana (faqat To bilan kerak).
 	To   *time.Time `json:"to,omitempty"`
 	Mark string     `json:"mark,omitempty"`
+	// Keys - navbat boğlagan guruhlar (`sequence_by`, repostscope.go); böş - butun baza. Stray - qayta ötkazilgan hujjat
+	// yozib yuborgan, navbatga kirmagan guruhlar: tugagaç belgi ularda qoladi.
+	Keys  []storage.SequenceKey `json:"keys,omitempty"`
+	Stray []storage.SequenceKey `json:"stray,omitempty"`
 }
 
 func (s *Server) settings() (storage.SettingsStore, error) {
@@ -198,6 +203,17 @@ func (s *Server) handleRepostStatus(w http.ResponseWriter, r *http.Request) {
 			return
 		} else if v != "" {
 			out["cleared"] = json.RawMessage(v)
+		}
+		// Guruhlari maʼlum bölsa - faqat şularga boğliq hujjatlar qayta ötkaziladi.
+		if mark, err := storage.ReadSequence(r.Context(), ss); err != nil {
+			writeError(w, err)
+			return
+		} else if keys := s.scopedKeys(mark); keys != nil {
+			if out["sequence_keys"], err = s.describeKeys(r.Context(), keys); err != nil {
+				writeError(w, err)
+				return
+			}
+			out["sequence_keys_total"] = len(keys)
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -293,7 +309,17 @@ func (s *Server) execRepost(ctx context.Context, req repostRequest) (map[string]
 		if q.Mark, _, err = ss.Setting(ctx, settingSequenceFrom); err != nil {
 			return nil, err
 		}
-		if q.Items, err = s.collectRepost(ctx, from, q.To, q.All); err != nil {
+		mark, err := storage.ReadSequence(ctx, ss)
+		if err != nil {
+			return nil, err
+		}
+		if keys := s.startScope(mark, from, q.All); keys != nil {
+			sc, err := s.collectScope(ctx, keys, from, q.To)
+			if err != nil {
+				return nil, err
+			}
+			q.Items, q.Keys = sc.items, sc.keys
+		} else if q.Items, err = s.collectRepost(ctx, from, q.To, q.All); err != nil {
 			return nil, err
 		}
 		if err := s.checkRepostPartial(q); err != nil {
@@ -416,6 +442,21 @@ func (s *Server) checkRepostPartial(q *repostQueue) error {
 // Sanagaça bölsa çegaradan keyingi birinçi tartibga bog'liq hujjatga suriladi: u eski natijada qolgan. Belgi boşida yöq
 // bölsa (keyingilarining natijasi ham özgarmagan) qöyilmaydi; navbatning özi bekor qilişda qöygani esa taşlanadi.
 func (s *Server) finishSequence(ctx context.Context, ss storage.SettingsStore, q *repostQueue) error {
+	if len(q.Keys) > 0 {
+		left := q.Stray
+		if q.To != nil {
+			after, keys := q.To.Add(time.Microsecond), slices.Clone(q.Keys)
+			for i := range keys {
+				keys[i].From = after
+			}
+			sc, err := s.collectScope(ctx, keys, after, nil)
+			if err != nil {
+				return err
+			}
+			left = storage.MergeSequenceKeys(left, sc.first(keys))
+		}
+		return storage.SetSequence(ctx, s.Store, scopeMark(left))
+	}
 	cur, _, err := ss.Setting(ctx, settingSequenceFrom)
 	if err != nil {
 		return err
@@ -427,7 +468,7 @@ func (s *Server) finishSequence(ctx context.Context, ss storage.SettingsStore, q
 		if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.Before(q.From) {
 			return nil
 		}
-		return ss.SetSetting(ctx, settingSequenceFrom, "")
+		return storage.SetSequence(ctx, s.Store, storage.SequenceMark{})
 	}
 	next := q.Mark
 	t, err := time.Parse(time.RFC3339Nano, q.Mark)
@@ -444,7 +485,16 @@ func (s *Server) finishSequence(ctx context.Context, ss storage.SettingsStore, q
 			next = q.Mark
 		}
 	}
-	return ss.SetSetting(ctx, settingSequenceFrom, next)
+	if next == cur { // guruhlari ham joyida qoladi
+		return nil
+	}
+	mark := storage.SequenceMark{}
+	if next != "" {
+		if mark.From, err = time.Parse(time.RFC3339Nano, next); err != nil {
+			return fmt.Errorf("ketma-ketlik belgisi noto'g'ri saqlangan (%q): %w", next, err)
+		}
+	}
+	return storage.SetSequence(ctx, s.Store, mark)
 }
 
 // repostClear - belgi qayta ötkazmasdan olib taşlangani izi.
@@ -517,7 +567,7 @@ func (s *Server) handleRepostClear(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := ss.SetSetting(ctx, settingSequenceFrom, ""); err != nil {
+	if err := storage.SetSequence(ctx, s.Store, storage.SequenceMark{}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -552,6 +602,11 @@ func (s *Server) saveRepostQueue(ctx context.Context, q *repostQueue) error {
 // bog'liqlari (metadata.DocumentDef.OrderDependent, 0.59): kassa va bank hujjatlariga tegilmaydi. all - hammasi.
 // to (nil - çegarasiz) ham kiradi.
 func (s *Server) collectRepost(ctx context.Context, from time.Time, to *time.Time, all bool) ([]repostItem, error) {
+	return s.collectRows(ctx, from, to, all, nil)
+}
+
+// collectRows - collectRepost, har harakat qatori row ga ham beriladi (jadval, hujjat, maydonlar).
+func (s *Server) collectRows(ctx context.Context, from time.Time, to *time.Time, all bool, row func(table string, doc [2]string, fields map[string]any)) ([]repostItem, error) {
 	reg := s.reg()
 	periods, seqs := map[[2]string]time.Time{}, map[[2]string]string{}
 	add := func(table, doc string) error {
@@ -573,6 +628,9 @@ func (s *Server) collectRepost(ctx context.Context, from time.Time, to *time.Tim
 				continue
 			}
 			k := [2]string{doc, id}
+			if row != nil {
+				row(table, k, rec.Fields)
+			}
 			if cur, seen := periods[k]; !seen || p.Before(cur) {
 				periods[k] = p
 			}
@@ -680,12 +738,12 @@ func (s *Server) refreshQueue(ctx context.Context, q *repostQueue, left []repost
 	if len(q.Items) > 0 {
 		from = q.Items[0].Period
 	}
-	cur, _, err := ss.Setting(ctx, settingSequenceFrom)
+	cur, err := storage.ReadSequence(ctx, ss)
 	if err != nil {
 		return nil, err
 	}
-	if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.Before(from) {
-		from = t
+	if !cur.From.IsZero() && cur.From.Before(from) {
+		from = cur.From
 	}
 	for _, it := range left {
 		if it.Period.Before(from) {
@@ -695,8 +753,23 @@ func (s *Server) refreshQueue(ctx context.Context, q *repostQueue, left []repost
 	if err := storage.CheckPeriodLock(ctx, s.Store, from); err != nil {
 		return nil, err
 	}
-	items, err := s.collectRepost(ctx, from, q.To, q.All)
-	if err != nil {
+	next := &repostQueue{From: from, All: q.All, To: q.To}
+	var items []repostItem
+	if keys := s.refreshScope(q, cur, left); keys != nil {
+		for _, k := range keys { // töxtagan joydan oldingi guruh ham böladi (elektr uzilgan navbat)
+			if k.From.Before(from) {
+				from = k.From
+			}
+		}
+		if err := storage.CheckPeriodLock(ctx, s.Store, from); err != nil {
+			return nil, err
+		}
+		sc, err := s.collectScope(ctx, keys, from, q.To)
+		if err != nil {
+			return nil, err
+		}
+		next.From, next.Keys, items = from, sc.keys, sc.items
+	} else if items, err = s.collectRepost(ctx, from, q.To, q.All); err != nil {
 		return nil, err
 	}
 	items = append(items, left...)
@@ -705,7 +778,8 @@ func (s *Server) refreshQueue(ctx context.Context, q *repostQueue, left []repost
 	if q.To != nil && mark == "" { // töxtaş paytida özgariş bölgan bölişi mumkin: keyingi davr ham eskirgan deb olinadi
 		mark = from.UTC().Format(time.RFC3339Nano)
 	}
-	return &repostQueue{From: from, All: q.All, Items: items, To: q.To, Mark: mark}, nil
+	next.Items, next.Mark = items, mark
+	return next, nil
 }
 
 func sortedDocNames(reg *metadata.SchemaRegistry) []string {
@@ -733,6 +807,7 @@ type repostResult struct {
 // Haqiqatan ötmaydigan hujjat (navbat turganda özgartirilgan) yolğiz özi ötkazilmagan holda qoladi.
 func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, error) {
 	reg := s.reg()
+	scope := newScopeSet(q.Keys)
 	var res repostResult
 	isPosted := func(it *repostItem, doc *metadata.DocumentDef) (posted bool, number any, err error) {
 		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: it.ID}}, Limit: 1})
@@ -830,6 +905,9 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 			BalancesUpTo: q.To,
 		}); e == nil {
 			res.done++
+			if len(q.Keys) > 0 {
+				q.Stray = storage.MergeSequenceKeys(q.Stray, document.LaterKeys(ctx, s.Store, doc, it.ID, scope.covers))
+			}
 		}
 		return number, e, nil
 	}
@@ -877,10 +955,13 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 		res.failed = append(res.failed, reason[[2]string{it.Doc, it.ID}])
 	}
 	if len(res.failed) > 0 {
+		s.advanceScope(ctx, q)
 		if err := s.saveRepostQueue(ctx, q); err != nil {
 			return res, err
 		}
-		s.advanceSequence(ctx, q)
+		if len(q.Keys) == 0 {
+			s.advanceSequence(ctx, q)
+		}
 	}
 	return res, nil
 }
@@ -900,5 +981,19 @@ func (s *Server) advanceSequence(ctx context.Context, q *repostQueue) {
 	if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.Before(q.From) {
 		return
 	}
-	_ = ss.SetSetting(ctx, settingSequenceFrom, q.Items[0].Period.UTC().Format(time.RFC3339Nano))
+	_ = storage.SetSequence(ctx, s.Store, storage.SequenceMark{From: q.Items[0].Period})
+}
+
+// advanceScope - guruhli navbat uçun advanceSequence: har guruh navbatning birinçi hujjati sanasiga suriladi (keyinroq
+// boğlangan guruh öz sanasida qoladi), navbatdan taşqari eskirganlari qöşiladi.
+func (s *Server) advanceScope(ctx context.Context, q *repostQueue) {
+	if len(q.Keys) == 0 || len(q.Items) == 0 {
+		return
+	}
+	for i := range q.Keys {
+		if q.Keys[i].From.Before(q.Items[0].Period) {
+			q.Keys[i].From = q.Items[0].Period
+		}
+	}
+	_ = storage.SetSequence(ctx, s.Store, scopeMark(storage.MergeSequenceKeys(q.Keys, q.Stray)))
 }

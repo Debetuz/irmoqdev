@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -20,6 +21,7 @@ var (
 	// Registr özgaruvçi nom bilan tanlangan: `balances[n].get(...)`; modulda butun `balances` boşqa nomda keladi.
 	scriptRegQueryRe = regexp.MustCompile(`(?i)\bRegister\.(\w*)(?:\.\w+\s*\(\s*(&)?)?`)
 	scriptDynReadRe  = regexp.MustCompile(`\bbalances\s*\[|\]\s*\.\s*(?:get|list)\s*\(`)
+	scriptInfoRe     = regexp.MustCompile(`(?i)\bInfoRegister\.(\w*)`)
 )
 
 // writesOrdered - hujjat tartibga bog'liq registrga yozadi (SequenceRule); şunday registr nomi yoki "".
@@ -53,6 +55,88 @@ func (d *DocumentDef) OrderDependent(reg *SchemaRegistry) bool {
 		}
 	}
 	return false
+}
+
+// SequenceScope - hujjat turi öz guruhidan (RegisterDef.SequenceBy) taşqari nimaga boğliq.
+type SequenceScope struct {
+	All  bool            // hamma narsaga: provodka qoldig'i, nomi özgaruvçidagi registr, davr yopiş
+	Regs map[string]bool // butunligiça: registr nomi yoki "InfoRegister.X"
+}
+
+// SequenceScopes - tartibga boğliq hujjat turlari uçun SequenceScope; nil - heç bir registrda `sequence_by` yöq.
+//
+// Hujjat özi yozgan registrda faqat öz guruhini öqiydi - bu `sequence_by` eʼlonining şarti. Qolgan yöllar matndan
+// aniqlanadi: sörov (guruh filtri tekşirilmaydi, şuning uçun butun registr), özi yozmaydigan tartibga boğliq registr va
+// navbatdagi boşqa hujjat yozadigan oddiy yoki maʼlumot registri (masalan oxirgi tannarx): natija şu orqali boşqa guruhga
+// ötadi, şuning uçun yozuvçi ham, öquvçi ham bitta boğlanişga kiradi.
+func (reg *SchemaRegistry) SequenceScopes() map[string]SequenceScope {
+	grouped := false
+	for _, r := range reg.Registers {
+		grouped = grouped || len(r.SequenceBy) > 0
+	}
+	if !grouped {
+		return nil
+	}
+	out := map[string]SequenceScope{}
+	writers := map[string][]string{} // oddiy registr yoki maʼlumot registri -> yozadigan hujjatlar
+	for name, d := range reg.Documents {
+		if !d.OrderDependent(reg) {
+			continue
+		}
+		out[name] = SequenceScope{Regs: map[string]bool{}}
+		for _, r := range d.postRegs {
+			if on, _ := r.SequenceRule(); !on {
+				writers[r.Name] = append(writers[r.Name], name)
+			}
+		}
+		for _, r := range d.PostInfoRegisterDefs() {
+			writers["InfoRegister."+r.Name] = append(writers["InfoRegister."+r.Name], name)
+		}
+	}
+	ordered := map[string]*regexp.Regexp{}
+	for name, r := range reg.Registers {
+		if on, _ := r.SequenceRule(); on {
+			ordered[name] = regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(name) + `\b`)
+		}
+	}
+	linked := map[string]bool{}
+	for name, sc := range out {
+		d := reg.Documents[name]
+		text := d.postingText(reg)
+		sc.All = d.ClosesPeriod || d.writesOrdered() == "" && d.Sequence != nil || scriptAnyReadRe.MatchString(text) || scriptDynReadRe.MatchString(text)
+		for r, re := range ordered {
+			if !slices.ContainsFunc(d.postRegs, func(p *RegisterDef) bool { return p.Name == r }) && re.MatchString(text) {
+				sc.Regs[r] = true
+			}
+		}
+		query := func(re *regexp.Regexp, prefix string) {
+			for _, m := range re.FindAllStringSubmatch(text, -1) {
+				if m[1] == "" { // nomi özgaruvçidan
+					sc.All = true
+					continue
+				}
+				for r := range ordered {
+					if prefix == "" && strings.EqualFold(r, m[1]) {
+						sc.Regs[r] = true
+					}
+				}
+				for w := range writers {
+					if strings.EqualFold(w, prefix+m[1]) {
+						sc.Regs[w], linked[w] = true, true
+					}
+				}
+			}
+		}
+		query(scriptRegQueryRe, "")
+		query(scriptInfoRe, "InfoRegister.")
+		out[name] = sc
+	}
+	for w := range linked {
+		for _, name := range writers[w] {
+			out[name].Regs[w] = true
+		}
+	}
+	return out
 }
 
 // postingText - ötkaziş skripti, kengaytmalar va ulangan modullar matni, izohlarsiz.

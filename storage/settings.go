@@ -89,5 +89,5 @@ const SettingsAdvisoryKey int64 = 0x49524d51_5345 // "IRMQSE"
 
 // GuardedSetting - yozilişi ötkaziş bilan ketma-ketlaştiriladigan sozlama kalitimi.
 func GuardedSetting(key string) bool {
-	return key == SettingLockDate || key == SettingRoleLocks || key == SettingSequenceFrom || strings.HasPrefix(key, periodClosePrefix)
+	return key == SettingLockDate || key == SettingRoleLocks || key == SettingSequenceFrom || key == SettingSequenceKeys || strings.HasPrefix(key, periodClosePrefix)
 }

@@ -5927,3 +5927,24 @@ almaştirilsa 12:00:00.
   yöqotadi.
 - Davr yopuvçi hujjatda 23:59:59: 12:00 bölsa şu kunning ikkinçi yarmi yopilişdan taşqarida qolardi.
 - Test: `metadata/daytime_test.go`, `TestUI_DocTimeOfDay`; bir vaqtdagi kirim va çiqim - `TestPastShortage_Post`. AGENTS.md - 70-qoida.
+
+## Ketma-ketlik ölçov böyiça (2026-12-26, 0.59)
+
+Soliştirmadagi F3: 1C da ketma-ketlikning ölçovlari bor va çegara har biri uçun alohida, bizda butun baza uçun bitta sana
+edi. Ibrohim: "buni ham bajar".
+
+- **Eʼlon qilinadi, taxmin qilinmaydi**: `sequence_by` registrda yoziladi. `lock_by` dan avtomatik olinsa, boşqa guruhni
+  sörov bilan öqiydigan skript bor konfiguratsiyada hujjatlar jimgina tuşib qolardi. Tayyor konfiguratsiyalarga qöyilmadi.
+- **Maʼnosi**: hujjat natijasi faqat özi harakat yozgan guruhlarga boğliq. Şartdan taşqaridagi öqişlar skript matnidan
+  topiladi (`SequenceScopes`): sörov, özi yozmaydigan registr, provodka qoldig'i, navbatdagi boşqa hujjat yozgan maʼlumot
+  registri. Bundaylari hamma guruhni boğlaydi - ortiqça ötkaziş faqat vaqt oladi.
+- **Belgi**: `sequence_from` (eng erta sana) avvalgidek, unga oy yopiş tekşiruvi qaraydi. Yoniga
+  `sequence_keys` - guruhlar, har biri öz sanasi bilan. Ikkalasi bitta tranzaksiyada, yolğiz qulf ostida yoziladi: parallel
+  ötkazişda biri ikkinçisining guruhini öçirib yubormasin (test bilan tekşirildi). Mos kelmasa - butun baza.
+- **Oy yopiş guruhga ajratilmadi**: taqiqlaş sanasi butun baza uçun bitta, bitta buzilgan ombor bölsa ham oy yopilmaydi.
+- **Navbat sana tartibida kengayadi**: tegilgan hujjatning hamma guruhi öşa paytdan buzilgan hisoblanadi. Şuning uçun
+  navbatdagi guruhlarning keyingi hujjatlari ham bekor qilingan böladi va skript kelajakdagi harakatni körmaydi.
+- **Qayta ötkazilgan hujjat yangi guruhga yozib yuborsa** (qoldiq yetmay, boşqa ombordan oldi), belgi öşa guruhda qoladi
+  va sahifa yana bir marta qayta ötkazişni taklif qiladi. Öz-özidan ikkinçi aylaniş qilinmadi: bu kam uçraydi.
+- **Işonç**: `TestSQLite_SequenceBySame` tasodifiy hujjatlarda guruh böyiça va töliq qayta ötkaziş natijasini soliştiradi.
+- Test: `metadata/sequenceby_test.go`, `api/sequence_by_test.go` (SQLite + PostgreSQL), `TestUI_RepostGroups`. AGENTS.md - 71-qoida.

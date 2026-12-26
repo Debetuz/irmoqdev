@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -133,9 +134,10 @@ type rawRegister struct {
 	Resources  []rawField        `yaml:"resources"`
 	Attributes []rawField        `yaml:"attributes"`
 	LockOrder  []string          `yaml:"lock_order"`
-	LockBy     []string          `yaml:"lock_by"`  // ixtiyoriy qulf granulyarligi (2026-12-01, FIFO)
-	Sequence   *bool             `yaml:"sequence"` // natijasi hujjatlar tartibiga bog'liqmi (0.58), standarti - lock_by borligi
-	Totals     *rawTotals        `yaml:"totals"`   // ixtiyoriy oylik aylanma jamlanmalari (2026-09-19)
+	LockBy     []string          `yaml:"lock_by"`     // ixtiyoriy qulf granulyarligi (2026-12-01, FIFO)
+	Sequence   *bool             `yaml:"sequence"`    // natijasi hujjatlar tartibiga bog'liqmi (0.58), standarti - lock_by borligi
+	SequenceBy []string          `yaml:"sequence_by"` // ketma-ketlik guruhi (0.59), masalan [warehouse]
+	Totals     *rawTotals        `yaml:"totals"`      // ixtiyoriy oylik aylanma jamlanmalari (2026-09-19)
 }
 
 // rawTotals — `totals: {enabled: true}` (OneBase namunasi, Ibrohim qarori).
@@ -1389,6 +1391,7 @@ func parseRegister(el errorList, rr rawRegister) *RegisterDef {
 	if r.Sequence = rr.Sequence; r.Sequence != nil && r.Kind != KindBalance {
 		el.addf("sequence", "Register.%s: sequence faqat balance turidagi registr uçun", rr.Name)
 	}
+	r.SequenceBy = parseSequenceBy(el, r, rr.SequenceBy)
 	return r
 }
 
@@ -1415,6 +1418,36 @@ func parseLockBy(el errorList, r *RegisterDef, given []string) []string {
 		}
 		seen[n] = true
 		out = append(out, n)
+	}
+	return out
+}
+
+// parseSequenceBy - sequence_by qulf kaliti ölçovlarining takrorsiz qismi: qulfdan tor guruh bölsa, bitta hujjat öqigan
+// qoldiq bir neça guruhga tegişli bölib qolardi. Sana va `Document.*` ölçovi guruh emas.
+func parseSequenceBy(el errorList, r *RegisterDef, given []string) []string {
+	if len(given) == 0 {
+		return nil
+	}
+	if on, _ := r.SequenceRule(); !on {
+		el.addf("sequence_by", "Register.%s: sequence_by faqat natijasi tartibga bog'liq registrda (lock_by yoki sequence: true) maʼnoli", r.Name)
+		return nil
+	}
+	out := make([]string, 0, len(given))
+	for i, n := range given {
+		at := fmt.Sprintf("sequence_by[%d]", i)
+		d, ok := r.dimMapOrScan(n)
+		switch {
+		case !ok:
+			el.addf(at, "Register.%s: %q o'lchovlar orasida yo'q", r.Name, n)
+		case !slices.Contains(r.LockDims(), n):
+			el.addf(at, "Register.%s: %q lock_by ölçovlari orasida bölişi kerak (lock_by: %v)", r.Name, n, r.LockBy)
+		case d.Type == TypeTimestamp || d.IsAnyDocRef():
+			el.addf(at, "Register.%s: %q - sana va Document.* ölçovi böyiça guruhlab bölmaydi", r.Name, n)
+		case slices.Contains(out, n):
+			el.addf(at, "Register.%s: %q takrorlangan", r.Name, n)
+		default:
+			out = append(out, n)
+		}
 	}
 	return out
 }

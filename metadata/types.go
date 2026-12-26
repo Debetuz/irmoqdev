@@ -466,6 +466,10 @@ type RegisterDef struct {
 	// hujjat "ketma-ketlik buzildi" belgisini qöyadimi (document.MarkSequence). nil - yozilmagan, qarang SequenceRule.
 	Sequence *bool
 
+	// SequenceBy - `sequence_by: [warehouse]` (0.59): ketma-ketlik guruhi, LockDims ölçovlarining bir qismi. Eʼlon maʼnosi:
+	// hujjat natijasi faqat özi harakat yozgan guruhlardagi harakatlarga boğliq. Böş - butun registr bitta guruh.
+	SequenceBy []string
+
 	dimMap  map[string]FieldDef
 	resMap  map[string]FieldDef
 	attrMap map[string]FieldDef
@@ -483,6 +487,21 @@ func (r *RegisterDef) SequenceRule() (on, expenseOnly bool) {
 		return *r.Sequence, false
 	}
 	return len(r.LockBy) > 0, true
+}
+
+// SequenceDims - harakatning ketma-ketlik guruhi: ölçov -> qiymati matn körinişida (böşi nil). nil - registr guruhlarga
+// bölinmagan (storage.SequenceKey).
+func (r *RegisterDef) SequenceDims(fields map[string]any) map[string]any {
+	if len(r.SequenceBy) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(r.SequenceBy))
+	for _, n := range r.SequenceBy {
+		if out[n] = fields[n]; out[n] != nil {
+			out[n] = fmt.Sprint(out[n])
+		}
+	}
+	return out
 }
 
 // LockDims — qulf kaliti tuziladigan o'lchov nomlari: LockBy yoki barcha o'lchovlar.

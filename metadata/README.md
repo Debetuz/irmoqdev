@@ -150,6 +150,7 @@ resources:
     scale: 3
 lock_order: [warehouse, product]   # balance uchun MAJBURIY
 # sequence: true                   # natija hujjatlar tartibiga bog'liq (standarti: lock_by borligi, 0.58)
+# sequence_by: [warehouse]          # ketma-ketlik har ombor uçun alohida (0.59)
 ```
 
 **Hujjat**

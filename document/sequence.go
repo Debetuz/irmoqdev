@@ -27,6 +27,13 @@ type seqCheck struct {
 // Xato ötkazişni buzmaydi (faqat belgi).
 func MarkSequence(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string) {
 	ctx = context.WithoutCancel(ctx) // ötkaziş yozilgan - sahifa yopilsa ham belgi qolmasin
+	if rows, ok := movementRows(ctx, store, doc, id); ok {
+		markBroken(ctx, store, doc, id, rows, false)
+	}
+}
+
+// movementRows - hujjatning tartibga boğliq registrlardagi harakatlari (jadval -> qatorlar).
+func movementRows(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string) (map[string][]map[string]any, bool) {
 	rows := map[string][]map[string]any{}
 	for _, rd := range doc.PostRegisterDefs() {
 		if on, _ := rd.SequenceRule(); !on {
@@ -35,13 +42,23 @@ func MarkSequence(ctx context.Context, store storage.Engine, doc *metadata.Docum
 		table := postgres.RegisterTable(rd.Name)
 		recs, err := store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
 		if err != nil {
-			return
+			return nil, false
 		}
 		for _, r := range recs {
 			rows[table] = append(rows[table], r.Fields)
 		}
 	}
-	markBroken(ctx, store, doc, id, rows, false)
+	return rows, true
+}
+
+// LaterKeys - ötkazilgan hujjatdan keyin eskirgan guruhlar, skip aytganlarisiz: qayta ötkazilgan hujjat navbatga kirmagan
+// guruhga yozib yuborgan bölsa, u yerdagi keyingi hujjatlar eskiradi (api/repostscope.go).
+func LaterKeys(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, skip func(storage.SequenceKey) bool) []storage.SequenceKey {
+	rows, ok := movementRows(ctx, store, doc, id)
+	if !ok {
+		return nil
+	}
+	return brokenKeys(ctx, store, doc, id, rows, false, skip)
 }
 
 // markUnposted - hujjat bekor qilindi, rows - uning öçirilgan harakatlari (jadval -> qatorlar).
@@ -50,28 +67,38 @@ func markUnposted(ctx context.Context, store storage.Engine, doc *metadata.Docum
 }
 
 func markBroken(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any, removed bool) {
+	_ = storage.AddSequence(ctx, store, brokenKeys(ctx, store, doc, id, rows, removed, nil))
+}
+
+// brokenKeys - natijasi eskirgan guruhlar (metadata.RegisterDef.SequenceBy), har biri eng erta sanasi bilan. Hammasi
+// aytiladi, faqat birinçisi emas: aytilmagan guruh qayta ötkazilmay qolardi.
+func brokenKeys(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any, removed bool, skip func(storage.SequenceKey) bool) []storage.SequenceKey {
 	if doc.ClosesPeriod { // davr yopilişi tannarx ketma-ketligiga taʼsir qilmaydi (B57)
-		return
+		return nil
 	}
-	var from time.Time
+	var out []storage.SequenceKey
 	for _, rd := range doc.PostRegisterDefs() {
 		checks := seqChecks(rd, rows[postgres.RegisterTable(rd.Name)], removed)
+		if skip != nil {
+			checks = slices.DeleteFunc(checks, func(c seqCheck) bool { return skip(checkKey(rd, c)) })
+		}
 		if len(checks) == 0 || !anyLater(ctx, store, id, checks[0]) {
 			continue
 		}
-		for _, c := range checks {
-			if !from.IsZero() && !c.from.Before(from) {
-				break // tekşiruvlar sana böyiça saralangan: ertarog'i topilgan
-			}
-			if hasLater(ctx, store, id, c) {
-				from = c.from
-				break
+		found := map[string]bool{}
+		for _, c := range checks { // sana böyiça saralangan: guruhning birinçi topilgani - eng ertasi
+			k := checkKey(rd, c)
+			if key := k.ID(); !found[key] && hasLater(ctx, store, id, c) {
+				found[key] = true
+				out = append(out, k)
 			}
 		}
 	}
-	if !from.IsZero() {
-		markSequenceFrom(ctx, store, from)
-	}
+	return out
+}
+
+func checkKey(rd *metadata.RegisterDef, c seqCheck) storage.SequenceKey {
+	return storage.SequenceKey{Register: rd.Name, Dims: rd.SequenceDims(c.dims), From: c.from}
 }
 
 // seqChecks - harakatlardan takrorsiz tekşiruvlar, eng erta sana birinçi. Kalit - `lock_by` guruhi: orqa sanali kirim
@@ -157,20 +184,4 @@ func hasLater(ctx context.Context, store storage.Engine, id string, c seqCheck) 
 	}
 	return found(storage.Condition{Column: "period", Op: storage.OpGt, Value: c.from}) ||
 		c.lastID != "" && found(storage.Condition{Column: "period", Op: storage.OpEq, Value: c.from}, storage.Condition{Column: "id", Op: storage.OpGt, Value: c.lastID})
-}
-
-// markSequenceFrom - belgini qöyadi; eng erta sana saqlanadi.
-func markSequenceFrom(ctx context.Context, store storage.Engine, from time.Time) {
-	ss, ok := store.(storage.SettingsStore)
-	if !ok {
-		return
-	}
-	cur, _, err := ss.Setting(ctx, storage.SettingSequenceFrom)
-	if err != nil {
-		return
-	}
-	if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && !from.Before(t) {
-		return
-	}
-	_ = ss.SetSetting(ctx, storage.SettingSequenceFrom, from.UTC().Format(time.RFC3339Nano))
 }
