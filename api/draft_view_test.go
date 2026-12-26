@@ -31,14 +31,14 @@ func draftViewReg(t *testing.T) *metadata.SchemaRegistry {
 		"registers/debts.yaml": {Data: []byte("kind: register\nname: Debts\ntype: balance\ndimensions:\n  - {name: partner, type: ref, ref: Catalog.Partners}\n" +
 			"lock_order: [partner]\nresources:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\nsequence: true\n")},
 		"documents/plain.yaml": doc("Plain", layout),
-		"documents/deal.yaml": doc("Deal", "incomplete_drafts: true\nlist_totals: [rows.quantity]\n"+layout),
+		"documents/deal.yaml":  doc("Deal", "incomplete_drafts: true\nlist_totals: [rows.quantity]\n"+layout),
 		"documents/loose.yaml": {Data: []byte("kind: document\nname: Loose\nheader:\n  - {name: amount, type: decimal, precision: 18, scale: 2, optional: true}\nprint_forms:\n  - {name: Plain, heading: \"{words:amount}\"}\n")},
 		"documents/copy.yaml": {Data: []byte("kind: document\nname: Copy\nheader:\n  - {name: partner, type: ref, ref: Catalog.Partners}\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n" +
 			"tabular_sections:\n  rows:\n    - {name: item, type: ref, ref: Catalog.Partners}\n    - {name: quantity, type: decimal, precision: 18, scale: 2}\nbased_on:\n  - source: Deal\n    script_inline: |\n" +
 			"      if source.title == \"yöl\" { reject(\"yol yoq\") }\n      fill.header.set({partner: source.partner, amount: source.amount})\n      for r in rows { fill.rows.add({item: r.item, quantity: r.quantity}) }\n" +
 			"      if source.title == \"hisob\" { fill.header.set({amount: decimal(source.amount) * 2}) }\n")},
 		"reports/orders.yaml": {Data: []byte("kind: report\nname: Orders\nquery: |\n  SELECT o.partner.title AS partner, o.amount AS amount, o.amount * 2 AS twice, o.kind AS kind, o.due AS due\n  FROM Document.Deal AS o ORDER BY o.partner.title, o.amount\n  TOTALS SUM(amount), SUM(twice) BY OVERALL, partner\n")},
-		"roles/clerk.yaml": {Data: []byte("kind: role\nname: Clerk\npermissions:\n  documents: {\"*\": [read, write, post]}\n  catalogs: {\"*\": [read]}\nhidden_fields:\n  documents:\n    Deal: [amount]\n")},
+		"roles/clerk.yaml":    {Data: []byte("kind: role\nname: Clerk\npermissions:\n  documents: {\"*\": [read, write, post]}\n  catalogs: {\"*\": [read]}\nhidden_fields:\n  documents:\n    Deal: [amount]\n")},
 	}, ".")
 	if err != nil {
 		t.Fatal(err)
@@ -201,6 +201,10 @@ func runIncompleteDraftViews(t *testing.T, ts *httptest.Server, srv **Server) {
 	code, b = e.call("POST", "query", m{"query": "SELECT COUNT(*) AS n, SUM(o.amount) AS s, SUM(o.amount * 2) AS d FROM Document.Deal AS o"})
 	if code != 200 || !strings.Contains(fmt.Sprint(b["rows"]), "8 15.00 30.00") {
 		t.Errorf("yig'indi: %d %v", code, b)
+	}
+	code, b = e.call("POST", "query", m{"query": "SELECT COUNT(*) AS n FROM Document.Deal AS x WHERE x.posted"}) // BUILD_APP.md dagi maslahat
+	if code != 200 || !strings.Contains(fmt.Sprint(b["rows"]), "[2]") {
+		t.Errorf("faqat ötkazilganlari: %d %v", code, b)
 	}
 }
 
