@@ -108,6 +108,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   filtri ikki marta turardi: tanlov maydoni olib taşlandi, sonli tugmalar qoldi. Filtr «Qöllaş» tugmasisiz işlaydi;
   klaviaturada yozilgan sana Enter bosilganda yoki maydondan çiqilganda qöllanadi (jurnallarda ham: avval birinçi raqamdayoq
   röyxat yangilanib ketardi).
+- **Guruhlab ötkaziş xabarlari endi ekran pastidagi panelda** (1C «Окно сообщений»). Avval xulosa jadval tepasida çiqib, uni
+  pastga surardi va burçakda yana bir marta takrorlanardi. Endi xabar çiqqanda jadval joyidan
+  qimirlamaydi. Ötmagan qatorlar qizil çiziq bilan ajraladi va belgilangan holda qoladi: xatoni
+  tuzatib, tugmani yana bosiş kifoya. Paneldagi xabar bosilsa jadvalda şu hujjat ajratiladi; boşqa joyda tuzatib ötkazilgan
+  hujjat paneldan özi çiqadi. Hammasi ötsa panel oçilmaydi, burçakda qisqa xabar çiqadi. API özgarmadi.
 
 ## 0.58.1 (2026-12-26)
 

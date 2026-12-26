@@ -423,11 +423,25 @@ textarea { resize: vertical; font-family: inherit; }
 .group-bar { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .res-bar { display: flex; gap: 10px 14px; padding: 10px 14px; }
 .res-bar label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.group-result { white-space: normal; }
-.group-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
-.group-result ul { margin: 6px 0 0; padding-left: 20px; max-height: 40vh; overflow: auto; }
-.group-result li { margin: 4px 0; }
-.group-marked, .group-past { margin-top: 8px; }
+/* Xabarlar paneli (0.59; 1C «Окно сообщений»): röyxat ostida, ekran pastiga yopişadi. Sahifa oxirida öz joyi bor, şuning uçun
+   jadvalning oxirgi qatorlari uning tagida qolib ketmaydi. */
+.main:has(> .doc-list) { display: flex; flex-direction: column; }
+.main:has(> .doc-list > .msg-panel) { padding-bottom: 0; }
+.doc-list { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.msg-panel { position: sticky; bottom: 0; z-index: 8; margin-top: auto; background: var(--panel); border: 1px solid var(--border); border-top: 2px solid var(--muted); box-shadow: 0 -4px 14px rgba(0, 0, 0, .1); }
+.group-head { display: flex; gap: 14px; align-items: center; padding: 4px 12px; background: var(--hover); }
+.group-sum { flex: 1; }
+.msg-list { max-height: 30vh; overflow: auto; }
+.msg-list > p, .group-past > p { margin: 0; padding: 6px 12px; }
+.msg-list ul { margin: 0; padding: 0; list-style: none; }
+.msg-list li { position: relative; padding: 6px 12px 6px 38px; border-top: 1px solid var(--border); cursor: pointer; }
+.msg-list li:hover { background: var(--hover); }
+.msg-list li::before { content: "!"; position: absolute; left: 12px; top: 8px; width: 17px; height: 17px; border-radius: 50%; background: var(--danger); color: #fff; font: 700 12px/17px sans-serif; text-align: center; }
+.group-marked li::before, .group-past li::before { background: var(--warn-text); color: var(--warn-bg); }
+.group-bad, .group-failed .group-reason { color: var(--err-text); }
+.grid tr.post-failed td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
+.grid tr.msg-row td { background: var(--warn-bg); }
+body:has(.msg-panel) :is(.toast, .user-msgs, .ai-fab) { bottom: calc(var(--msg-h, 0px) + 16px); }
 .past-short { white-space: pre-wrap; background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 6px 8px; margin-top: 4px; }
 /* Xatoning texnik matni «Batafsil» ostida (errTech) va xato maydon belgisi (markField), 0.58. */
 .err-tech { margin-top: 4px; white-space: normal; }

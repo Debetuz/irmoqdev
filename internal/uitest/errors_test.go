@@ -361,7 +361,7 @@ func TestUI_PastShortage(t *testing.T) {
 	p.click("hammasini belgilaş", all)
 	p.click("ötkaziş", byText(".group-bar button", `t("doc.group_post")`))
 	line := func(id string) string {
-		return fmt.Sprintf(`document.querySelector('#group-result.warn .group-past a[href="#/document/CashOut/%s"]')`, id)
+		return fmt.Sprintf(`document.querySelector('#group-result .group-past a[href="#/document/CashOut/%s"]')`, id)
 	}
 	p.until("xulosada keçikkan hujjat", line(late))
 	if got := p.str(line(late) + `.closest("li").textContent`); !strings.Contains(got, "«Asosiy bank hisobi»да етмайди") || rawText.MatchString(got) {

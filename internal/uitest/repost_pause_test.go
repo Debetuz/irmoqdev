@@ -59,9 +59,9 @@ func TestUI_RepostPause(t *testing.T) {
 	resume()
 	<-done
 	p.until("eslatma ketdi", notice+`.hidden`)
-	p.click("hammasini belgilaş", `document.querySelector("main thead input[type=checkbox]")`)
+	p.until("hammasi belgilangan holda qolgan", `[...document.querySelectorAll("main input[type=checkbox]")].filter((e) => e.closest("table")).every((e) => e.checked)`)
 	p.click("tanlanganlarni ötkaziş", byText("main button", `t("doc.group_post")`))
-	p.until("tugagaç hammasi ötdi", `document.querySelector("#group-result.ok") && document.querySelector("#group-result .group-sum").textContent === t("doc.group_ok_post", { n: 3 })`)
+	p.until("tugagaç hammasi ötdi", `!document.getElementById("toast").hidden && document.getElementById("toast").textContent === t("doc.group_ok_post", { n: 3 }) && !document.getElementById("group-result")`)
 
 	p.open("/#/")
 	p.open("/#/repost")

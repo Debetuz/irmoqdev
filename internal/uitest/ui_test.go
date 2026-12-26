@@ -465,7 +465,16 @@ func TestUI_GroupPostMixed(t *testing.T) {
 	all := `document.querySelector('main thead input[type="checkbox"]')`
 	p.until("hamma hujjat röyxatda", `document.querySelectorAll('main tbody input[type="checkbox"]').length === 7`)
 	post("Sale", stale) // röyxat oçilgandan keyin boşqa odam ötkazgan
+	// Jadval na qator belgilanganda, na xulosa çiqqanda joyidan qimirlaydi (0.59; 1C «Окно сообщений» pastda).
+	top := func() string {
+		return p.str(`String(Math.round(document.querySelector("main thead").getBoundingClientRect().top + window.scrollY))`)
+	}
+	start := top()
 	p.click("hammasini belgilaş", all)
+	p.until("tugmalar faol böldi", `[...document.querySelectorAll(".group-bar button")].every((b) => !b.disabled)`)
+	if got := top(); got != start {
+		t.Errorf("belgilaganda jadval surildi: %s -> %s", start, got)
+	}
 	p.click("ötkaziş", byText(".group-bar button", `t("doc.group_post")`))
 	box := `document.getElementById("group-result")`
 	p.until("xulosa", box)
@@ -500,12 +509,57 @@ func TestUI_GroupPostMixed(t *testing.T) {
 	}
 	badge("status.posted", 3)
 	p.until("xulosa röyxat yangilangaç ham bor", box)
+	if got := top(); got != start {
+		t.Errorf("xulosa jadvalni surdi: %s -> %s", start, got)
+	}
+	p.until("panel ekran pastida", `Math.abs(`+box+`.getBoundingClientRect().bottom - innerHeight) < 2`)
+	p.until("öşa matn burçakda takrorlanmaydi", `document.getElementById("toast").hidden`)
+	// Ötmagan ikkitasi qizil va belgilangan holda qoladi: tuzatib, tugmani yana bosiş kifoya.
+	ticked := `[...document.querySelectorAll("main tbody tr")].filter((e) => e.querySelector("input[type=checkbox]").checked).map((e) => e.dataset.id).sort().join()`
+	red := `[...document.querySelectorAll("main tbody tr.post-failed")].map((e) => e.dataset.id).sort().join()`
+	two := []string{big, rejected}
+	sort.Strings(two)
+	for what, js := range map[string]string{"belgilangan": ticked, "qizil": red} {
+		if got := p.str(js); got != strings.Join(two, ",") {
+			t.Errorf("%s qatorlar = %q, kutilgan %q", what, got, two)
+		}
+	}
 	p.screenshot("post")
+	for _, lang := range []string{"uz-Cyrl", "uz-Latn", "en", "ru"} { // eng uzun matnda ham belgilaş jadvalni surmasin
+		if err := p.eval(`localStorage.setItem("irmoq_lang", `+js(lang)+`); initI18n().then(() => { state.groupResult.node = null; return render(); })`, nil); err != nil {
+			t.Fatal(err)
+		}
+		p.until("panel matni "+lang, `i18n.lang === `+js(lang)+` && document.querySelector("#group-result strong").textContent === t("doc.group_messages") &&
+		  document.querySelector(".group-bar .muted").textContent === t("doc.group_selected", { n: 2 })`)
+		with := top()
+		if err := p.eval(`document.querySelector(".group-bar .muted").textContent = ""`, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := top(); got != with {
+			t.Errorf("%s: belgilaş jadvalni suradi: %s -> %s", lang, got, with)
+		}
+		p.screenshot("post", lang)
+	}
+	p.click("panel qatori", "("+row(big)+`).querySelector(".group-reason")`)
+	p.until("jadvalda şu hujjat ajraldi", `document.querySelector("main tr.msg-row")?.dataset.id === "`+big+`"`)
+	// Bittasi boşqa joyda tuzatilib ötkazildi: u paneldan ham, belgilanganlardan ham çiqadi.
+	a.call("POST", "/documents/Receipt/"+doc("Receipt", "supplier", "200", "4000.00", "2026-01-01T10:00:00Z")+"/post", map[string]any{}, nil)
+	post("Sale", big)
+	if err := p.eval(`render()`, nil); err != nil {
+		t.Fatal(err)
+	}
+	badge("status.posted", 4)
+	p.until("tuzatilgani paneldan çiqdi", "!"+row(big)+" && "+row(rejected))
+	if got := p.str(ticked); got != rejected {
+		t.Errorf("tuzatilgandan keyin belgilangan = %q", got)
+	}
+	p.click("panelni yopiş", box+`.querySelector(".icon-btn")`)
+	p.until("panel yopildi, qizil belgi ketdi", "!"+box+` && !document.querySelector("tr.post-failed")`)
 
-	// Bekor qiliş: 3 ta ötkazilgani çiqariladi, qolganlari ötkazilmagan - xato emas.
+	// Bekor qiliş: 4 ta ötkazilgani çiqariladi, qolganlari ötkazilmagan - xato emas, şuning uçun panel oçilmaydi.
 	p.click("hammasini belgilaş", all)
 	p.click("bekor qiliş", byText(".group-bar button", `t("doc.group_unpost")`))
-	p.until("bekor qiliş xulosasi", box+`?.querySelector(".group-sum").textContent === [t("doc.group_ok_unpost", { n: 3 }), t("doc.group_skip_unpost", { n: 4 })].join(", ")`)
+	p.until("bekor qiliş xulosasi", `!document.getElementById("toast").hidden && document.getElementById("toast").textContent === [t("doc.group_ok_unpost", { n: 4 }), t("doc.group_skip_unpost", { n: 3 })].join(", ") && !`+box)
 	badge("status.posted", 0)
 	p.screenshot("unpost")
 

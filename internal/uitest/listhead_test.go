@@ -54,7 +54,7 @@ func TestUI_ListHead(t *testing.T) {
 
 	p.click("qatorni belgilaş", `document.querySelector("main tbody input[type=checkbox]")`)
 	p.click("ötkaziş", byText(".group-bar button", `t("doc.group_post")`))
-	p.until("ötkazildi", `document.querySelector("#group-result.ok")`)
+	p.until("ötkazildi", `!document.getElementById("toast").hidden && document.getElementById("toast").textContent === t("doc.group_ok_post", { n: 1 }) && !document.getElementById("group-result")`)
 
 	first := func(href string) string {
 		return `document.querySelector("main .list-cmd").firstElementChild.matches('a.btn[href="` + href + `"]')`

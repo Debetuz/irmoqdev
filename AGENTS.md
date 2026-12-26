@@ -863,6 +863,10 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     and not called a failure; so are the `already_posted` / `not_posted`
     answers. A failure shows number, date and a plain reason; UUIDs,
     register names and the server text go under "Details" only.
+    The result is shown once, in the `.msg-panel` under the list (1C message
+    window): it must not move the table, failed rows get `post-failed` and stay
+    selected for a retry, and the corner toast appears only when nothing needs
+    attention or the user has left the list.
     The reason itself comes from `explainError` (rule 63).
 
 62. **Only order-dependent registers break the sequence (2026-12-26).** A

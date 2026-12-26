@@ -5876,3 +5876,19 @@ hodisalar kanali orqali".
 - `wireAutoFilter`: filtr darhol qöllanadi. Klaviaturada yozilayotgan sana kutadi: brauzer har raqamda `change` yuboradi.
 - `form_actions: both`: pastki qator `showWhenLong` bilan faqat hujjat ekranga siğmaganda. Sababi: qisqa hujjatda takror edi.
 - Test: `internal/uitest/listhead_test.go`, `formactions_test.go`.
+
+## Guruhlab ötkaziş xabari ekran pastida (2026-12-26, 0.59)
+
+Ibrohim: "bu xatolik xabari notögri joyda bölib qolmadimi?" Variantlar maket bilan körsatildi
+(`Xabar_joyi_tahlili.html`: tepada ingiçka satr, pastda panel, qatorning özida, alohida oyna), "Б" tanlandi.
+
+- **Nega pastda**: 1C'da xabarlar paneli formaning pastida oçiladi. Tepadagi xulosa ekranning tahminan çoragini olib, jadvalni
+  surardi, sababi esa qatordan uzoqda edi. 1C standarti (std585): panelda - xatolar, xabar xato joyga bog'lanadi.
+- **`position: sticky`, `fixed` emas**: panelning sahifa oxirida öz joyi bor, şuning uçun oxirgi qatorlar uning tagida
+  qolib ketmaydi va eni jadvalga özi moslaşadi. Balandligi ekranning 30 foizidan oşmaydi, içida aylanadi.
+- **Tugmalar buyruqlar qatorida doim turadi** (yuqoridagi "Röyxat tepasi" qarori): belgilaşning özi ham jadvalni surmaydi.
+- **Belgilangan holda qoladi** faqat qayta uriniş maʼnoli bölganlari: ötmaganlari va qayta ötkaziş tufayli navbati
+  kelmaganlari. Savolga "Yöq" deyilgan va öçirişga belgilangani - yöq.
+- **Panel holat bilan yangilanadi** (`groupSettle`): boşqa joyda tuzatilgan hujjat özi çiqadi. Şu sahifada körinmagan
+  hujjatning xabari qoladi: u haqda heç narsa maʼlum emas.
+- Test: `TestUI_GroupPostMixed` (jadval joyi, belgilar, 4 til), `TestUI_RepostPause`. AGENTS.md - 61-qoida.

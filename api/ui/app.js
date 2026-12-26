@@ -35,7 +35,7 @@ const state = {
   sub: "", // joriy podsistema (2026-12-01): "" — bosh sahifa, "__other" — bo'limga kirmaganlar
   refs: new Map(), // spravochnik nomi -> Promise<Map<id, nom>>
   renderSeq: 0,
-  groupResult: null, // guruhlab ötkaziş xulosasi: {key: "document/<nom>", node} (0.58)
+  groupResult: null, // guruhlab ötkaziş xulosasi: {key: "document/<nom>", action, res, sel, node} (groupResult())
   flash: null, // keyingi chizishda ko'rsatiladigan xato (sahifa almashganda yo'qolmasin)
   calc: new Map(), // hisob-kitob registri davr filtri: nom -> {from, to}
   turnover: new Map(), // aylanma-saldo sozlamalari: registr nomi -> {from,to,account,by,hideZero}
@@ -2311,7 +2311,8 @@ function table(columns, rows, opts = {}) {
     const fmtHit = opts.format ? (opts.format.rules || []).filter((x) => condsMet(x.when, r, opts.format.fields)) : [];
     const rowCls = fmtHit.filter((x) => !x.field).map((x) => "lf-" + x.style);
     const cellCls = (c) => fmtHit.filter((x) => x.field && x.field === c.key).map((x) => "lf-" + x.style).join(" ");
-    const tr = h("tr", { class: [cls, ...rowCls].join(" ").trim() || null },
+    if (opts.rowCls) rowCls.push(opts.rowCls(r)); // röyxatning öz belgisi (masalan guruhlab ötkazişda ötmagan hujjat)
+    const tr = h("tr", { class: [cls, ...rowCls].join(" ").trim() || null, "data-id": opts.rowCls ? r.id : null },
       columns.map((c) => h("td", { class: [c.num ? "num" : "", c.cls || "", cellCls(c)].join(" ").trim() || null }, c.value(r))));
     if (opts.onClick) {
       tr.addEventListener("click", (ev) => {
@@ -3989,28 +3990,66 @@ function groupOrder(docs, action) {
   return action === "post" ? asc : asc.reverse();
 }
 
-// groupResult - guruhlab ötkaziş xulosasi: neçtasi ötkazildi, neçtasi avvaldan şunday edi, qaysilari nima uçun
-// ötmadi. state.groupResult'da turadi: röyxat yangilanganda va hujjatni oçib qaytganda ham ekranda qoladi.
+// Guruhlab ötkaziş xulosasi (0.58; 0.59 dan - röyxat ostidagi panelda, 1C «Окно сообщений»): neçtasi ötkazildi, neçtasi
+// avvaldan şunday edi, qaysilari nima uçun ötmadi. state.groupResult'da turadi: röyxat yangilanganda va hujjatni oçib
+// qaytganda ham ekranda qoladi. {key, action, res, sel, node}: sel - qayta urinişga belgilangan holda qoladiganlar.
+function groupSum(action, res) {
+  return [
+    ["doc.group_ok_" + action, res.ok], ["doc.group_skip_" + action, res.skipped], ["doc.group_failed_" + action, res.failed.length, "group-bad"],
+    ["doc.group_marked", res.marked.length], ["doc.group_cancelled", res.cancelled],
+  ].filter((x) => x[1]).flatMap(([key, n, cls], i) => [i ? ", " : "", h("span", { class: cls || null }, t(key, { n }))]);
+}
+
 function groupResult(doc, action, res) {
-  const say = (key, n) => (n ? t(key, { n }) : null);
-  const sum = [
-    say("doc.group_ok_" + action, res.ok), say("doc.group_skip_" + action, res.skipped),
-    say("doc.group_failed_" + action, res.failed.length), say("doc.group_marked", res.marked.length),
-    say("doc.group_cancelled", res.cancelled),
-  ].filter(Boolean).join(", ");
-  const line = ({ r, err, past }) => h("li", null,
-    h("a", { href: `#/document/${enc(doc.name)}/${enc(r.id)}` }, r.number || lbl(doc)), ", ", wall(r.date),
-    err ? [": ", h("span", { class: "group-reason" }, errText(err)), errTech(err)] : null,
-    past && past.length ? [": ", h("span", { class: "group-reason" }, past.join("; "))] : null);
-  const bad = res.failed.length || res.marked.length || res.past.length;
-  const node = h("div", { id: "group-result", class: "alert group-result " + (res.failed.length ? "err" : bad ? "warn" : "ok"), role: "status" },
-    h("div", { class: "group-head" }, h("strong", { class: "group-sum" }, sum),
-      h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => { state.groupResult = null; node.remove(); } }, "✕")),
-    res.failed.length ? h("ul", { class: "group-failed" }, res.failed.map(line)) : null,
-    res.stopped ? h("p", { class: "group-stopped" }, t("doc.group_stopped")) : null,
-    res.past.length ? h("div", { class: "group-past" }, t("repost.late", { n: res.past.length }), h("ul", null, res.past.map(line))) : null,
-    res.marked.length ? h("div", { class: "group-marked" }, t("doc.group_marked_hint"), h("ul", null, res.marked.map(line))) : null);
-  return { sum, node };
+  const list = (cls, items, why) => h("ul", { class: cls }, items.map((x) => {
+    const li = h("li", { "data-id": x.r.id }, h("a", { href: `#/document/${enc(doc.name)}/${enc(x.r.id)}` }, x.r.number || lbl(doc)), ", ", wall(x.r.date), ": ",
+      h("span", { class: "group-reason" }, why(x)), x.err ? errTech(x.err) : null);
+    li.addEventListener("click", (ev) => { if (!ev.target.closest("a, details")) showMsgRow(x.r.id); });
+    return li;
+  }));
+  const node = h("div", { id: "group-result", class: "msg-panel", role: "status" },
+    h("div", { class: "group-head" }, h("strong", null, t("doc.group_messages")), h("span", { class: "group-sum" }, groupSum(action, res)),
+      h("button", { type: "button", class: "icon-btn", title: t("common.close"), "aria-label": t("common.close"), onclick: () => {
+        state.groupResult = null;
+        node.remove();
+        for (const tr of $main.querySelectorAll("tr.post-failed, tr.msg-row")) tr.classList.remove("post-failed", "msg-row");
+      } }, "✕")),
+    h("div", { class: "msg-list" },
+      res.stopped ? h("p", { class: "group-stopped" }, t("doc.group_stopped")) : null,
+      res.failed.length ? list("group-failed", res.failed, (x) => errText(x.err)) : null,
+      res.marked.length ? list("group-marked", res.marked, () => t("doc.group_marked_hint")) : null,
+      res.past.length ? h("div", { class: "group-past" }, h("p", null, t("repost.late", { n: res.past.length })), list(null, res.past, (x) => x.past.join("; "))) : null));
+  // Burçakdagi bildirişnomalar panelning ustida tursin.
+  new ResizeObserver(() => document.documentElement.style.setProperty("--msg-h", node.offsetHeight + "px")).observe(node);
+  return node;
+}
+
+// showMsgRow - paneldagi xabar bosilganda jadvalda şu hujjat ajratiladi.
+function showMsgRow(id) {
+  for (const tr of $main.querySelectorAll(".doc-list tbody tr[data-id]")) {
+    tr.classList.toggle("msg-row", tr.dataset.id === id);
+    if (tr.dataset.id === id) tr.scrollIntoView({ block: "center" });
+  }
+}
+
+// groupSettle - boşqa joyda tuzatilgan hujjat (ötkazilgan, belgisi olingan) paneldan va belgilanganlardan çiqadi. Şu
+// sahifada körinmagan hujjat haqida heç narsa maʼlum emas: xabari qoladi.
+function groupSettle(doc, pkey, rows) {
+  const gr = state.groupResult;
+  if (!gr || gr.key !== pkey) return null;
+  const now = new Map(rows.map((r) => [r.id, r]));
+  const done = (r) => r.posted === (gr.action === "post");
+  const { res } = gr;
+  const size = () => res.failed.length + res.marked.length + res.past.length;
+  const was = size();
+  const keep = (list, ok) => list.filter(({ r }) => !now.has(r.id) || ok(now.get(r.id)));
+  res.failed = keep(res.failed, (r) => !done(r));
+  res.marked = keep(res.marked, (r) => r.deleted && !done(r));
+  res.past = keep(res.past, done);
+  for (const id of [...gr.sel]) if (!now.has(id) || done(now.get(id))) gr.sel.delete(id);
+  if (!size() && !(res.stopped && gr.sel.size)) return (state.groupResult = null);
+  if (!gr.node || size() !== was) gr.node = groupResult(doc, gr.action, res);
+  return gr;
 }
 
 async function documentList(name) {
@@ -4063,7 +4102,9 @@ async function documentList(name) {
 
   // Guruhlab o'tkazish/bekor qilish (2026-12-01, 1C "Групповое перепроведение"): belgilangan hujjatlar ketma-ket,
   // natija har biri bo'yicha; har hujjat O'Z sanasi bilan o'tkaziladi (2026-12-06, 1C kabi).
-  const sel = new Set();
+  const gr = groupSettle(doc, pkey, rows);
+  const sel = gr ? gr.sel : new Set(); // ötmaganlari belgilangan holda qoladi: tuzatib, tugmani yana bosiş kifoya
+  const failedIds = new Set(gr ? gr.res.failed.map((x) => x.r.id) : []);
   // 0.59: tugmalar buyruqlar qatorida doim turadi, qator belgilanmaguniça faol emas.
   const bar = h("span", { class: "group-bar", role: "group" });
   const runAll = (action) => async () => {
@@ -4071,7 +4112,9 @@ async function documentList(name) {
     btns.forEach((b) => { b.disabled = true; });
     const post = action === "post";
     const res = { ok: 0, skipped: 0, cancelled: 0, marked: [], failed: [], past: [] };
-    for (const r of groupOrder(rows.filter((x) => sel.has(x.id)), action)) {
+    const queue = groupOrder(rows.filter((x) => sel.has(x.id)), action);
+    const again = new Set(); // yana uriniş kerak bölganlar
+    for (const [i, r] of queue.entries()) {
       if (r.deleted && !r.posted && post) { res.marked.push({ r }); continue; }
       if (r.posted === post) { res.skipped++; continue; }
       try {
@@ -4084,16 +4127,23 @@ async function documentList(name) {
         if (err.cancelled) res.cancelled++;
         else if (err.code === (post ? "already_posted" : "not_posted")) res.skipped++; // röyxat oçilgandan keyin boşqa odam bajargan
         else if (err.code === "marked_for_deletion") res.marked.push({ r });
-        else res.failed.push({ r, err });
-        if (err.code === "repost_running") { res.stopped = true; break; } // qolganlari ham şu sabab bilan rad etilardi
+        else { res.failed.push({ r, err }); again.add(r.id); }
+        if (err.code === "repost_running") { // qolganlari ham şu sabab bilan rad etilardi
+          res.stopped = true;
+          for (const x of queue.slice(i + 1)) if (x.posted !== post) again.add(x.id);
+          break;
+        }
       }
     }
-    const view = groupResult(doc, action, res);
-    state.groupResult = { key: pkey, node: view.node };
-    toast(view.sum, res.failed.length || res.marked.length ? "err" : "ok");
-    if (routeParts().slice(0, 2).join("/") === pkey && !routeParts()[2]) render(); // holatlar xato bölganda ham yangilanadi
+    const bad = res.failed.length || res.marked.length || res.past.length;
+    const here = routeParts().slice(0, 2).join("/") === pkey && !routeParts()[2];
+    state.groupResult = bad ? { key: pkey, action, res, sel: again, node: null } : null;
+    // Bitta joyda aytiladi: muammo bölsa - panelda, bölmasa yoki odam boşqa sahifaga ötgan bölsa - burçakda.
+    if (!bad || !here) toast(groupSum(action, res).map((x) => (x.textContent ?? x)).join(""), bad ? "err" : "ok", bad ? "#/" + pkey : null);
+    if (here) render(); // holatlar xato bölganda ham yangilanadi
   };
   const count = h("span", { class: "muted" });
+  const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
   const canUnpost = doc.can_unpost !== false && (doc.postable !== false || rows.some((r) => r.posted));
   bar.append(...[
     doc.can_post !== false ? h("button", { type: "button", class: "btn", onclick: runAll("post") }, t("doc.group_post")) : null,
@@ -4101,19 +4151,22 @@ async function documentList(name) {
   const syncBar = () => {
     count.textContent = sel.size ? t("doc.group_selected", { n: sel.size }) : "";
     bar.querySelectorAll("button").forEach((b) => { b.disabled = !sel.size; b.title = sel.size ? "" : t("doc.group_hint"); });
+    allCb.checked = sel.size > 0 && sel.size === rows.length;
+    allCb.indeterminate = sel.size > 0 && !allCb.checked;
   };
   syncBar();
   if (rows.length && (doc.can_post !== false || canUnpost)) { // belgilaş ustuni faqat şu tugmalar uçun
-    const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
     const boxes = new Map();
     allCb.addEventListener("change", () => {
-      for (const [id, cb] of boxes) { cb.checked = allCb.checked; if (allCb.checked) sel.add(id); else sel.delete(id); }
+      const on = allCb.checked;
+      for (const [id, cb] of boxes) { cb.checked = on; if (on) sel.add(id); else sel.delete(id); }
       syncBar();
     });
     tcols.unshift({
       label: allCb,
       value: (r) => {
         const cb = h("input", { type: "checkbox" });
+        cb.checked = sel.has(r.id);
         boxes.set(r.id, cb);
         cb.addEventListener("change", () => { if (cb.checked) sel.add(r.id); else sel.delete(r.id); syncBar(); });
         return cb;
@@ -4133,14 +4186,14 @@ async function documentList(name) {
   }, "⋯") });
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
-      table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, onContext: (r, x, y) => docRowMenu(doc, name, r, x, y), onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: t("doc.empty_hint"), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
+      table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, rowCls: (r) => (failedIds.has(r.id) ? "post-failed" : ""), onContext: (r, x, y) => docRowMenu(doc, name, r, x, y), onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: t("doc.empty_hint"), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
     pagerEl(pkey, all));
   if (panel) {
     content = h("div", { class: "list-with-panel" }, content, panel.aside);
     const sel = rows.find((r) => r.id === selId);
     if (sel) panel.show(sel);
   }
-  return h("div", null,
+  return h("div", { class: "doc-list" },
     listHead(lbl(doc), t("doc.list_kicker"), {
       left: [
         doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new`, title: t("common.new_document").replace(/^\+ /, "") }, t("common.new")) : null,
@@ -4155,8 +4208,8 @@ async function documentList(name) {
     }),
     await fixedFilterBar(doc.header, fx),
     docListFilter(doc, pkey, counts),
-    state.groupResult && state.groupResult.key === pkey ? state.groupResult.node : null,
-    content);
+    content,
+    gr ? gr.node : null);
 }
 
 // Hujjatlar jurnali (2026-12-01, `kind: journal`): ruxsat etilgan hujjat turlarining yozuvlari
