@@ -72,6 +72,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Party / Accountability (ҳуқуқлар бўлаклари, фақат қўшилади) | AP | `post` = `post_only` + `unpost` + `edit_posted` + `backdate`: `metadata/role.go` (`grants`), ҳужжат ҳолати ва санасига боғлиқлари `api/postrights.go`, белгилашда `document.WithUnpostCheck` | `metadata/role_post_test.go`, `api/postrights_test.go` (2 база), `TestUI_PostRights` | 2026-12-26 |
 | Knowledge level (қоида сақланади, сана ундан ҳисобланади) | AP | Умумий сана + рол қоидаси (N кун олдин, ўтган ой охири, белгиланган кун), кейингиси ишлайди: `storage/rolelock.go`, рол `withPrincipal` орқали ctx да, созлаш `api/settings_lock.go` | `storage/rolelock_test.go`, `api/rolelock_test.go` (2 база), `TestUI_RoleLock` | 2026-12-26 |
 | Lease (муддатли белги, блокировка эмас) | DDIA | «Ҳозир фалончи таҳрирламоқда»: `api/editing.go` (`setForm`, оқим узилса `editGrace` дан кейин ўчади), SSE `editing` фақат шу ҳужжат очиқ ойналарга; ҳимоя - версия текшируви | `api/editing_test.go` (2 база), `TestUI_Editing` | 2026-12-26 |
+| Foreign Key Mapping, ҳаволалар реестри (FK йўқ жойлар ҳам) | PoEAA | Белгиланганларни бутунлай ўчириш: `api/trash.go` (`trashSites`, `trashScan`, доира - `trashDeleteGroup`), сабаб аниқ ёзувлар билан | `api/trash_refs_test.go` (2 база, `TestTrashSitesCoverDDL` DDL билан солиштиради), `TestUI_TrashReasons` | 2026-12-26 |
 
 ## Янги қатор қўшишда
 

@@ -966,6 +966,18 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     broken for `editGrace`. Nothing is written to the database or to the
     history. A new editable document form must set `editable` on its root.
 
+69. **Permanent deletion knows every place a reference can live
+    (2026-12-26).** `trashSites` (`api/trash.go`) is the only list of such
+    places. The database does not back it up everywhere: characteristic
+    values (JSON) and `Document.*` register fields have no foreign key, so a
+    forgotten place leaves a dangling reference silently. A new object kind,
+    field group or way to store a reference must be added there;
+    `TestTrashSitesCoverDDL` compares the list with the generated foreign
+    keys, a place without a foreign key needs its own check in that test.
+    Marked objects that refer to each other are deleted together in one
+    transaction or not at all. A refusal names the concrete records that hold
+    the reference, never a table or a type name.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

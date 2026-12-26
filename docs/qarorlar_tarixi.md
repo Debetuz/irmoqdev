@@ -5892,3 +5892,22 @@ Ibrohim: "bu xatolik xabari notögri joyda bölib qolmadimi?" Variantlar maket b
 - **Panel holat bilan yangilanadi** (`groupSettle`): boşqa joyda tuzatilgan hujjat özi çiqadi. Şu sahifada körinmagan
   hujjatning xabari qoladi: u haqda heç narsa maʼlum emas.
 - Test: `TestUI_GroupPostMixed` (jadval joyi, belgilar, 4 til), `TestUI_RepostPause`. AGENTS.md - 61-qoida.
+
+## Belgilanganlarni öçiriş: havolalar töliq (2026-12-26, 0.59)
+
+Soliştirmadagi A7 ("Удаление помеченных объектов"). Jadvalda "yöq, yozuv bazada qoladi" deyilgan, aslida sahifa 0.39 dan
+beri bor edi (B39), lekin topiş qiyin va tekşiruvi töliq emas edi. Yangidan yozilmadi, kamçiliklari yopildi.
+
+- **Topilgan xatolar** (avval yiqiladigan test bilan körsatildi): xususiyat qiymatidagi (JSON) va `Document.*` ölçovidagi
+  havola tekşirilmasdi, u yerda FK ham yöq, natijada yozuv jimgina öçib, uzilgan havola qolardi. Konstanta, buxgalteriya va
+  hisob-kitob registri rekvizitlari ham tuşib qolgandi, lekin ularni FK uşlardi (foydalanuvçi bazaning texnik xatosini körardi).
+- **Bitta röyxat** (`trashSites`) va uni DDL'dagi FK'lar bilan soliştiradigan test: keyingi yangi obyekt turi unutilsa test
+  yiqiladi. FK'siz joylar uçun alohida tekşiruv.
+- **Doira**: kontragent <-> asosiy şartnoma ikkalasi belgilangan bölsa ham öçmasdi. Endi birga öçadi: ixtiyoriy havola
+  böşatiladi, keyin majburiy havolasi bori birinçi öçadi, hammasi bitta tranzaksiyada. Taşqaridan havola bölsa butun doira
+  qoladi va rekvizitlari özgarmaydi.
+- **Sabab aniq yozuv bilan**: 1C ham havola qiluvçi obyektlarni körsatadi. Har joydan beştagaça namuna, köpi "va boşqalar".
+- **Nima qilinmadi**: (a) öz-özidan yoki jadval böyiça öçiriş (qaytarib bölmaydigan amalni odam özi bosadi); (b) tekşiruv va
+  öçiriş orasida (millisoniyalar) FK'siz joyga yangi havola yozilişi mumkin, uni töliq yopiş tranzaksiya içida öqişni talab
+  qiladi; (c) skript matnida yoki sozlamada satr sifatida yozilgan identifikator.
+- Test: `api/trash_refs_test.go` (SQLite + PostgreSQL), `TestUI_TrashReasons`. AGENTS.md - 69-qoida.

@@ -113,6 +113,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qimirlamaydi. Ötmagan qatorlar qizil çiziq bilan ajraladi va belgilangan holda qoladi: xatoni
   tuzatib, tugmani yana bosiş kifoya. Paneldagi xabar bosilsa jadvalda şu hujjat ajratiladi; boşqa joyda tuzatib ötkazilgan
   hujjat paneldan özi çiqadi. Hammasi ötsa panel oçilmaydi, burçakda qisqa xabar çiqadi. API özgarmadi.
+- **«Belgilanganlarni öçiriş» havolalarni töliq tekşiradi.** Tuzatildi: xususiyat qiymatida yoki registrning "har qanday
+  hujjat" (`Document.*`) ölçovida turgan yozuv ogohlantirişsiz öçib ketardi va uzilgan havola qolardi; konstantada turgan
+  yozuvda esa bazaning texnik xatosi çiqardi.
+- Öçmagan yozuvda uni **qaysi yozuv uşlab turgani** aytiladi: hujjat raqami va sanasi, maʼlumotnoma nomi, konstanta yoki
+  registr - foydalanuvçi tilida, bosib oçiladi (avval `Document.Sale (3)` çiqardi).
+- Bir-biriga havola qilgan yozuvlar (kontragent va uning asosiy şartnomasi) ikkalasi ham belgilangan bölsa birga öçadi, avval
+  heç qaçon öçmasdi. Öçirişga belgilanganlar körsatilgan röyxatda administratorga «Yana» menyusida şu sahifaga havola çiqadi. API:
+  `POST /api/v1/trash/delete` javobida `reason`, `refs[].samples`, `refs[].more`; bitta sörovda 10 000 tagaça yozuv.
 
 ## 0.58.1 (2026-12-26)
 

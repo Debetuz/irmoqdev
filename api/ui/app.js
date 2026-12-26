@@ -2720,6 +2720,12 @@ function deletedToggle() {
   return h("label", { class: "toggle muted" }, cb, t("deletion.show_marked"));
 }
 
+// trashLink - belgilanganlar körinib turganda administrator ularni butunlay öçiriş sahifasini röyxatning özidan topadi (A7).
+function trashLink(marked) {
+  if (!(state.showDeleted || marked) || !((state.meta || {}).me || {}).admin) return null;
+  return h("a", { class: "btn trash-link", href: "#/trash" }, t("nav.trash") + " \u2192");
+}
+
 // deletionMarkButton — "O'chirishga belgilash" / "Belgini olib tashlash".
 // path — elementning API yo'li (…/{id}); slot — xato ko'rsatiladigan joy;
 // confirmText — belgilashdan oldingi tasdiq savoli (bo'sh bo'lsa so'ralmaydi);
@@ -3000,7 +3006,7 @@ async function catalogList(name) {
       right: [catSearchable(cat) ? listSearch(pkey) : null, viewModeSwitch(pkey, modes, mode)],
       more: [
         listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])),
-        catalogImportButton(cat), onecSyncButton(cat), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(),
+        catalogImportButton(cat), onecSyncButton(cat), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(), trashLink(),
       ],
     }),
     crumbs,
@@ -3655,7 +3661,7 @@ async function taskList(name) {
   return h("div", null,
     listHead(lbl(task), t("task.kicker"), {
       left: [h("a", { class: "btn primary", href: `#/task/${enc(name)}/new` }, t("common.new"))],
-      more: [deletedToggle()],
+      more: [deletedToggle(), trashLink()],
     }),
     await fixedFilterBar(task.fields, fx),
     h("section", { class: "card flush" },
@@ -4203,7 +4209,7 @@ async function documentList(name) {
       right: [docSearchable(doc) ? listSearch(pkey) : null],
       more: [
         listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx }, lbl(doc), listExportKeys(arr)),
-        onecDocSyncButton(doc), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(),
+        onecDocSyncButton(doc), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(), trashLink((state.listF.get(pkey) || {}).only_deleted),
       ],
     }),
     await fixedFilterBar(doc.header, fx),
@@ -4802,11 +4808,43 @@ async function updateView() {
 // Savat (B39, 2026-12-01; 1C "Удаление помеченных объектов"): o'chirishga belgilangan barcha
 // ma'lumotnoma elementlari, hujjatlar va topshiriqlar; tanlanganlar havolalar tekshiruvi bilan
 // jismoniy o'chiriladi (server: GET /api/v1/trash, POST /api/v1/trash/delete). Faqat admin.
+const trashItemText = (it) => (it.kind === "document" ? [it.label ? "№ " + it.label : "", it.date ? wall(it.date) : ""].filter(Boolean).join(" ") : it.label) || it.id.slice(0, 8);
+
+// trashWhy - yozuv nega öçmagani, foydalanuvçi tilida: qaysi obyektdagi qaysi yozuv havola qiladi (bosib oçiladi).
+async function trashWhy(b) {
+  if (b.reason === "not_found" || b.reason === "not_marked") return " - " + t("trash.reason_" + b.reason);
+  if (b.reason !== "refs") return " - " + (await explainError(b)).text;
+  const group = { Catalog: "catalogs", Document: "documents", Task: "tasks", Register: "registers", InformationRegister: "info_registers", AccountingRegister: "ledgers", CalculationRegister: "calc_registers" };
+  const kinds = { catalog: "catalogs", document: "documents", task: "tasks" };
+  const rows = [];
+  const shown = new Set();
+  for (const r of b.refs || []) {
+    const [kind, ...rest] = r.object.split(".");
+    const name = rest.join(".");
+    if (kind === "Constant") {
+      const c = (state.meta.constants || []).find((x) => x.name === name);
+      rows.push(h("div", null, h("a", { href: "#/constants" }, t("trash.in_constant", { name: c ? lbl(c) : name }))));
+      continue;
+    }
+    const isReg = /Register$/.test(kind);
+    // Registr harakati yuqorida aytilgan hujjatniki bölsa, ikkinçi marta yozilmaydi.
+    const fresh = (r.samples || []).filter((x) => !shown.has(x.id));
+    if (isReg && !fresh.length && (r.samples || []).length) continue;
+    fresh.forEach((x) => shown.add(x.id));
+    const title = metaLbl(group[kind], name);
+    const links = fresh.flatMap((x, i) => [i ? ", " : "", h("a", { href: `#/${x.kind}/${enc(x.name)}/${enc(x.id)}` }, (isReg ? metaLbl(kinds[x.kind], x.name) + " " : "") + trashItemText(x))]);
+    rows.push(h("div", null, isReg ? t("trash.in_register", { name: title }) : title, links.length ? ": " : "", links, r.more ? " " + t("trash.more") : ""));
+  }
+  return h("div", { class: "trash-why" }, h("span", { class: "muted" }, t("trash.used_in")), rows);
+}
+
 async function trashView() {
   const items = await api("GET", "/api/v1/trash");
   const group = { catalog: "catalogs", document: "documents", task: "tasks" };
   const objName = (it) => lbl(metaOf(group[it.kind], it.name) || { name: it.name });
   const key = (it) => `${it.kind}/${it.name}/${it.id}`;
+  const itemHref = (it) => `#/${it.kind}/${enc(it.name)}/${enc(it.id)}`;
+  const itemText = trashItemText;
   const picked = new Set(items.map(key));
   const slot = h("div");
   const out = h("div");
@@ -4831,14 +4869,14 @@ async function trashView() {
     act(slot, [del], async () => {
       const res = await api("POST", "/api/v1/trash/delete", { items: sel.map(({ kind, name, id, label }) => ({ kind, name, id, label })) });
       const blocked = res.blocked || [];
-      toast(t("trash.done", { n: (res.deleted || []).length }));
+      if ((res.deleted || []).length) toast(t("trash.done", { n: res.deleted.length }));
       if (!blocked.length) { render(); return; }
-      out.replaceChildren(h("div", { class: "alert err" },
+      const why = await Promise.all(blocked.map(trashWhy));
+      out.replaceChildren(h("div", { class: "alert err trash-blocked" },
         h("p", null, t("trash.blocked", { n: blocked.length })),
-        h("ul", null, blocked.map((b) => h("li", null,
-          h("a", { href: `#/${b.kind}/${enc(b.name)}/${enc(b.id)}` }, `${objName(b)}: ${b.label || b.id.slice(0, 8)}`),
-          " - ",
-          b.error ? b.error : t("trash.refs", { refs: (b.refs || []).map((r) => `${r.object} (${r.count})`).join(", ") }))))));
+        h("ul", null, blocked.map((b, i) => h("li", null,
+          b.reason === "not_found" ? itemText(b) : h("a", { href: itemHref(b) }, `${objName(b)}: ${itemText(b)}`),
+          why[i])))));
       const left = new Set(blocked.map(key));
       for (let i = items.length - 1; i >= 0; i--) if (!left.has(key(items[i]))) items.splice(i, 1);
       for (const k of [...picked]) if (!left.has(k)) picked.delete(k);
@@ -4851,7 +4889,7 @@ async function trashView() {
     return table([
       { label: all, value: (it) => box(it) },
       { label: t("trash.object"), value: (it) => objName(it) },
-      { label: t("trash.item"), value: (it) => h("a", { href: `#/${it.kind}/${enc(it.name)}/${enc(it.id)}` }, it.label || it.id.slice(0, 8)) },
+      { label: t("trash.item"), value: (it) => h("a", { href: itemHref(it) }, itemText(it)) },
     ], items, { empty: t("trash.empty") });
   };
   const list = h("div", null, grid());
