@@ -405,7 +405,7 @@ func TestSQLite_Repost_SecondRunRejected(t *testing.T) {
 	if srv.IdleFor() < 30*time.Minute {
 		t.Fatal("harakatsiz server kutilgan")
 	}
-	srv.repostBusy.Store(true)
+	srv.gate.begin()
 	if d := srv.IdleFor(); d != 0 {
 		t.Errorf("qayta ötkaziş paytida IdleFor = %v", d)
 	}
@@ -419,7 +419,7 @@ func TestSQLite_Repost_SecondRunRejected(t *testing.T) {
 	if st := repostCall(t, ts, nil); st["running"] != true {
 		t.Errorf("holat = %v", st)
 	}
-	srv.repostBusy.Store(false)
+	srv.gate.end()
 	if !srv.WaitRepost(time.Second) {
 		t.Error("WaitRepost tugagan işni kutib qoldi")
 	}

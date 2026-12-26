@@ -108,6 +108,13 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		writeError(w, err)
 		return
 	}
+	ctx, release, err := s.gate.enter(noGateWait(r.Context())) // qayta ötkaziş paytida rad etiladi (postgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer release()
+	r = r.WithContext(ctx)
 	if err := document.SetDeletionMark(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return

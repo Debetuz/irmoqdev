@@ -79,6 +79,10 @@ func (s *Server) handleDocumentOneCSync(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
+	if !req.DryRun && req.Post && s.RepostRunning() {
+		writeError(w, errRepostRunning)
+		return
+	}
 	if !req.DryRun {
 		if !s.onecBulk.TryLock() {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": errOneCBusy.Error(), "code": "duplicate"})
@@ -506,6 +510,11 @@ func (s *Server) postStored(r *http.Request, doc *metadata.DocumentDef, id strin
 
 // postStoredCtx - postStored, so'rovsiz (ishlov, reglament ishi): user - bildirishnomalar yuboruvchisi.
 func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.DocumentDef, id string) (time.Time, error) {
+	ctx, release, err := s.gate.enter(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer release()
 	header, sections, err := s.fetchDocument(ctx, doc, id)
 	if err != nil {
 		return time.Time{}, err

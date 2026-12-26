@@ -1975,5 +1975,7 @@
   "import.err_not_enum": "\"{value}\" is not in the list of allowed values",
   "import.err_id_only": "This kind of reference cannot be loaded by name",
   "errmsg.credential_password": "The password must be 8 to 72 characters long",
-  "errmsg.credential_name": "User name: up to 64 characters, only letters, digits and _ . @ -"
+  "errmsg.credential_name": "User name: up to 64 characters, only letters, digits and _ . @ -",
+  "repost.paused": "Documents are being reposted. Until it finishes, posting, unposting and changing posted documents is not possible. Drafts can be saved.",
+  "doc.group_stopped": "The remaining documents were not touched. Try again when reposting finishes."
 }

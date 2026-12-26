@@ -96,7 +96,7 @@ func (s *Server) handleProcessorRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID})
 		return
 	}
-	out, err := s.execProcessorSelected(r.Context(), p, req.Params, req.Selected)
+	out, err := s.execProcessorSelected(noGateWait(r.Context()), p, req.Params, req.Selected)
 	if msgs, ok := out["messages"].([]string); ok && err == nil {
 		addUserMessages(r.Context(), msgs)
 	}
@@ -296,6 +296,15 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	docs, err := s.coerceScriptDocuments(res.Documents)
 	if err != nil {
 		return nil, fmt.Errorf("processor %q: %w", name, err)
+	}
+	// Hujjat ötkazadigan işlov: qayta ötkaziş tugaşi yozişdan OLDIN kutiladi (foydalanuvçi işga tuşirgani esa heç narsa
+	// yozmasdan rad etiladi), aks holda hujjatlar yaratilib, ötkazilmay qolardi.
+	if slices.ContainsFunc(docs, func(d scriptDoc) bool { return d.post }) {
+		var release func()
+		if ctx, release, err = s.gate.enter(ctx); err != nil {
+			return nil, fmt.Errorf("processor %q: %w", name, err)
+		}
+		defer release()
 	}
 	// Telegram xabarlari (2026-12-08): bog'langan chatlarga - yozuvlar bilan BITTA tranzaksiyada outbox'ga.
 	tgMsgs, tgNotes, err := s.tgOutbox(ctx, res.Telegram, "processor", name)

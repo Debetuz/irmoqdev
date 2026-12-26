@@ -832,6 +832,12 @@ suite without `-race` there and say so in your report.
     after the body is read, one run at a time (`repost_running`), idle exit
     and shutdown wait for it (`RepostRunning`, `WaitRepost`), and the last
     result is stored (`repost_last`, admin only).
+    **Nothing else posts while it runs (2026-12-26).** Every path that posts,
+    unposts, marks, exchanges or changes the lock date enters
+    `Server.gate` (`api/postgate.go`) BEFORE opening a transaction: a user's
+    request is refused with `repost_running` (`noGateWait`), background work
+    waits. A new posting path must do the same; saving a queued document is
+    refused by `gate.blocked`. The gate is per process.
 
 61. **A group action reports what happened, not HTTP errors (2026-12-26).**
     In the document list (`runAll`, `groupResult` in `api/ui/app.js`) a

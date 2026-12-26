@@ -1975,5 +1975,7 @@
   "import.err_not_enum": "«{value}» ruxsat etilgan qiymatlar röyxatida yöq",
   "import.err_id_only": "Bu turdagi havola nom böyiça yuklanmaydi",
   "errmsg.credential_password": "Parol 8 tadan 72 tagaça belgidan iborat bölişi kerak",
-  "errmsg.credential_name": "Foydalanuvçi nomi: 64 tagaça belgi, faqat harf, raqam va _ . @ - belgilari"
+  "errmsg.credential_name": "Foydalanuvçi nomi: 64 tagaça belgi, faqat harf, raqam va _ . @ - belgilari",
+  "repost.paused": "Hujjatlar qayta ötkazilmoqda. Tugaguniça hujjat ötkaziş, ötkazişni bekor qiliş va ötkazilgan hujjatni özgartiriş mumkin emas. Qoralama saqlaş mumkin.",
+  "doc.group_stopped": "Qolgan hujjatlarga tegilmadi. Qayta ötkaziş tugagaç, yana urinib köring."
 }

@@ -497,6 +497,10 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := s.gate.blocked(id); err != nil { // qayta ötkaziş uni vaqtinça bekor qilgan, bu qoralama emas
+		writeError(w, err)
+		return
+	}
 
 	body, err := decodeDocumentBody(r)
 	if err != nil {
@@ -568,6 +572,13 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	ctx, release, err := s.gate.enter(noGateWait(r.Context())) // qayta ötkaziş paytida rad etiladi (postgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer release()
+	r = r.WithContext(ctx)
 	// period ixtiyoriy (2026-12-06): berilmasa - hujjat sanasi (1C kabi, harakatlar hujjat sanasi bilan).
 	var period time.Time
 	if req.Period != "" {
@@ -699,6 +710,13 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	ctx, release, err := s.gate.enter(noGateWait(r.Context())) // qayta ötkaziş paytida rad etiladi (postgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer release()
+	r = r.WithContext(ctx)
 	if err := document.Unpost(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id); err != nil {
 		writeError(w, err)
 		return

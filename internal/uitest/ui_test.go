@@ -61,6 +61,7 @@ type app struct {
 	url    string
 	schema string // sxemaning yoziladigan nusxasi (Konfigurator testi uçun)
 	eng    *sqlite.Engine
+	srv    *api.Server
 }
 
 func startApp(t *testing.T) *app { return startAppWith(t, nil) }
@@ -109,7 +110,7 @@ func startAppWith(t *testing.T, edit func(schemaDir string)) *app {
 		ts.CloseClientConnections()
 		ts.Close()
 	})
-	return &app{t: t, url: ts.URL, schema: schema, eng: eng}
+	return &app{t: t, url: ts.URL, schema: schema, eng: eng, srv: srv}
 }
 
 // call - tayyorlov va natijani tekşiriş uçun API çaqiruvi (brauzersiz).

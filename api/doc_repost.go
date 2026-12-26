@@ -104,6 +104,13 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx, release, err := s.gate.enter(noGateWait(r.Context())) // qayta ötkaziş paytida rad etiladi (postgate.go)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer release()
+	r = r.WithContext(ctx)
 	old, oldSections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
 		writeError(w, err)
@@ -153,7 +160,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ctx := document.WithSchema(r.Context(), s.reg())
+	ctx = document.WithSchema(r.Context(), s.reg())
 	before := s.approvalSnapshot(r.Context(), doc, id)
 	period, err := s.repostEdited(ctx, principalName(r), doc, id, old, oldSections, header, sections)
 	if err != nil {

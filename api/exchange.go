@@ -572,6 +572,12 @@ func (s *Server) handleExchangeExport(w http.ResponseWriter, r *http.Request) {
 
 // exchangeBuild — tugun uchun xabar (exchangeMu ostida). Tugun holatiga sent_upto yoziladi.
 func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanDef, code string, full bool) (*exMessage, error) {
+	// Qayta ötkaziş paytida hujjatlar vaqtinça bekor qilingan: boşqa bazaga şu oraliq holat ketmasin.
+	ctx, release, err := s.gate.enter(noGateWait(ctx))
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	self, err := s.exchangeSelf(ctx, plan.Name)
 	if err != nil {
 		return nil, err
@@ -911,6 +917,12 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 }
 
 func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, msg *exMessage, res *exResult) error {
+	// Qayta ötkaziş paytida xabar qabul qilinmaydi: keyingi sinxronlaşda qayta yuboriladi.
+	ctx, release, err := s.gate.enter(noGateWait(ctx))
+	if err != nil {
+		return err
+	}
+	defer release()
 	reg := s.reg()
 	for _, o := range msg.Objects {
 		if !plan.Has(o.Kind, o.Object) {
@@ -991,7 +1003,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		versions[o.ID] = recordVersion(recs[0])
 	}
 	// 1) Ma'lumot bitta tranzaksiyada.
-	err := s.inTx(ctx, func(tx storage.Tx) error {
+	err = s.inTx(ctx, func(tx storage.Tx) error {
 		exists := func(table, id string) (bool, error) {
 			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
 			return len(recs) > 0, err

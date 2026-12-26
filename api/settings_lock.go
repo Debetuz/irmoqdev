@@ -52,6 +52,13 @@ func (s *Server) handleLockDatePut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Qayta ötkaziş yarmida sana özgarsa, bekor qilingan hujjatlar qayta ötmay qolardi.
+	_, release, err := s.gate.enter(noGateWait(r.Context()))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer release()
 	if err := ss.SetSetting(r.Context(), storage.SettingLockDate, req.Date); err != nil {
 		writeError(w, err)
 		return

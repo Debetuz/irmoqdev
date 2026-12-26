@@ -45,8 +45,8 @@ const (
 	settingRepostLast   = "repost_last"               // JSON: oxirgi qayta ötkaziş natijasi (repostReport)
 )
 
-// errRepostRunning - qayta ötkaziş hozir bajarilmoqda (masalan sahifa yopilib, qayta oçilgan). Ikkitasi birga işlasa,
-// biri ötkazgan hujjatni ikkinçisi bekor qilardi.
+// errRepostRunning - qayta ötkaziş hozir bajarilmoqda: ikkinçisi ham, boşqa ötkaziş va bekor qilişlar ham (postgate.go)
+// tugaşini kutadi.
 var errRepostRunning = errors.New("qayta o'tkazish hozir bajarilmoqda - tugashini kuting")
 
 // RepostShutdownWait - yopilayotgan dastur qayta ötkaziş tugaşini şunça kutadi; ulgurmasa navbat bazada qoladi va
@@ -54,7 +54,7 @@ var errRepostRunning = errors.New("qayta o'tkazish hozir bajarilmoqda - tugashin
 const RepostShutdownWait = 10 * time.Minute
 
 // RepostRunning - hujjatlar hozir qayta ötkazilmoqdami.
-func (s *Server) RepostRunning() bool { return s.repostBusy.Load() }
+func (s *Server) RepostRunning() bool { return s.gate.busy() }
 
 // WaitRepost - bajarilayotgan qayta ötkaziş tugaşini kutadi (ko'pi bilan limit). Dastur yopilayotganda çaqiriladi:
 // yarmida uzilsa bekor qilingan hujjatlar ötkazilmagan holda qoladi. Natija: tugagan bölsa true.
@@ -208,11 +208,15 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if !s.repostBusy.CompareAndSwap(false, true) {
+	if !s.gate.begin() {
 		writeError(w, errRepostRunning)
 		return
 	}
-	defer s.repostBusy.Store(false)
+	s.publishRepost(true)
+	defer func() {
+		s.gate.end()
+		s.publishRepost(false)
+	}()
 	// Sahifa yopilsa ham jarayon oxirigaça boradi, navbat va belgini tozalaş bilan birga: yarmida uzilsa bekor qilingan
 	// hujjatlar ötkazilmagan holda qolardi.
 	ctx := context.WithoutCancel(r.Context())
@@ -274,6 +278,7 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	s.gate.hold(q.Items)
 	started := time.Now()
 	res, err := s.runRepost(ctx, q)
 	if err != nil {
@@ -311,6 +316,11 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"done": true, "reposted": res.done, "pending": 0, "late": orEmpty(res.late), "ms": time.Since(started).Milliseconds()})
+}
+
+// publishRepost - hamma oçiq sahifaga: qayta ötkaziş boşlandi yoki tugadi (interfeys ogohlantirişni körsatadi).
+func (s *Server) publishRepost(running bool) {
+	s.live.publish(liveEvent{Type: "repost", Data: map[string]any{"running": running}})
 }
 
 func orEmpty(l []map[string]any) []map[string]any {
@@ -558,6 +568,9 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 			}
 			break
 		}
+	}
+	if s.RepostPause != nil {
+		s.RepostPause()
 	}
 	// 2) Qayta o'tkazish (boshidan). postOne: hujjat ötdi yoki navbatdan çiqdi - e nil.
 	postOne := func(it *repostItem) (number any, e, err error) {

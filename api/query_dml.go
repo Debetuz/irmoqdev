@@ -312,6 +312,9 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 		}
 		for _, row := range rows {
 			id, version := fmt.Sprint(row[0]), dmlInt64(row[1])
+			if err := s.gate.blocked(id); err != nil {
+				return nil, nil, err
+			}
 			if plan.Kind == "DELETE" {
 				ops = append(ops, dmlOp{id: id, version: version, fields: map[string]any{"deleted": true}})
 				continue

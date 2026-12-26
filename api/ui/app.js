@@ -3933,6 +3933,7 @@ function groupResult(doc, action, res) {
     h("div", { class: "group-head" }, h("strong", { class: "group-sum" }, sum),
       h("button", { type: "button", class: "icon-btn", title: t("common.close"), onclick: () => { state.groupResult = null; node.remove(); } }, "✕")),
     res.failed.length ? h("ul", { class: "group-failed" }, res.failed.map(line)) : null,
+    res.stopped ? h("p", { class: "group-stopped" }, t("doc.group_stopped")) : null,
     res.marked.length ? h("div", { class: "group-marked" }, t("doc.group_marked_hint"), h("ul", null, res.marked.map(line))) : null);
   return { sum, node };
 }
@@ -4007,6 +4008,7 @@ async function documentList(name) {
         else if (err.code === (post ? "already_posted" : "not_posted")) res.skipped++; // röyxat oçilgandan keyin boşqa odam bajargan
         else if (err.code === "marked_for_deletion") res.marked.push({ r });
         else res.failed.push({ r, err });
+        if (err.code === "repost_running") { res.stopped = true; break; } // qolganlari ham şu sabab bilan rad etilardi
       }
     }
     const view = groupResult(doc, action, res);
@@ -5510,18 +5512,26 @@ async function repostView() {
   return root;
 }
 
-// showRepostNotice — admin uchun: ketma-ketlik buzilgan bo'lsa sahifa tepasida eslatma.
+// showRepostNotice — ketma-ketlik buzilgan bo'lsa admin uchun eslatma; qayta ötkaziş ketayotganda esa hammaga: şu payt ötkaziş
+// va bekor qiliş rad etiladi (0.59). Boşlanişi va tugaşi jonli hodisa (`repost`) bilan keladi, uzilgan bölsa - qayta söraş.
+let repostNoticeTimer = 0;
 async function showRepostNotice() {
+  clearTimeout(repostNoticeTimer);
   let box = document.getElementById("repost-notice");
   if (!box) {
     box = h("div", { id: "repost-notice", class: "storage-notice notice" });
     box.hidden = true;
     document.getElementById("storage-notice").after(box);
   }
-  if (!(state.meta.me || {}).admin) { box.hidden = true; return; }
   try {
     const st = await api("GET", "/api/v1/repost");
-    if (st.running || (!st.sequence_from && !st.pending)) { box.hidden = true; return; }
+    if (st.running) {
+      box.replaceChildren(h("span", null, t("repost.paused")));
+      box.hidden = false;
+      repostNoticeTimer = setTimeout(showRepostNotice, 5000);
+      return;
+    }
+    if (!(state.meta.me || {}).admin || (!st.sequence_from && !st.pending)) { box.hidden = true; return; }
     box.replaceChildren(h("span", null, st.pending ? t("repost.pending", { n: st.pending }) : t("repost.broken", { date: wall(st.sequence_from) })),
       h("a", { class: "btn", href: "#/repost" }, t("nav.repost")));
     box.hidden = false;
@@ -11416,6 +11426,12 @@ function liveDispatch(type, ev) {
     if (kind === "document" && name === ev.document && id === ev.id) return;
     const docName = metaLbl("documents", ev.document);
     toast(ev.status === "pending" ? t("approval.request_toast", { doc: docName }) : ev.status === "approved" ? t("approval.done_approved", { doc: docName }) : t("approval.done_rejected", { doc: docName }), ev.status === "rejected" ? "err" : "info");
+    return;
+  }
+  if (type === "repost") { // qayta ötkaziş boşlandi yoki tugadi: eslatma va ötkaziş belgilari
+    showRepostNotice();
+    const [kind, , id] = routeParts();
+    if (!ev.running && !id && (kind === "document" || kind === "journal")) liveScheduleRefresh();
     return;
   }
   if (type === "notify") {

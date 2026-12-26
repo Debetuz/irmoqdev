@@ -26,10 +26,12 @@ type Server struct {
 	lastSeen atomic.Int64
 	// uiOpened - interfeys sahifasi (GET /) kamida bir marta so'ralgan (idle.go UIOpened).
 	uiOpened atomic.Bool
-	// repostBusy - hujjatlar hozir qayta ötkazilmoqda (repost.go).
-	repostBusy atomic.Bool
-	Reg        *metadata.SchemaRegistry
-	Store      storage.Engine
+	// gate - qayta ötkaziş va boşqa ötkazişlar bir vaqtda işlamasin (postgate.go).
+	gate postGate
+	// RepostPause - faqat test uçun: hujjatlar bekor qilingan, hali qayta ötkazilmagan payt.
+	RepostPause func()
+	Reg         *metadata.SchemaRegistry
+	Store       storage.Engine
 
 	debug debugRegistry // B53: veb-otladchik sessiyalari
 

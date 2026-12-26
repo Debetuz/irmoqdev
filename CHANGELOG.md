@@ -5,6 +5,16 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.59.0 (çiqarilmagan)
+
+- **Qayta ötkaziş paytida boşqa ötkazişlar töxtab turadi.** Qayta ötkaziş hujjatlarni vaqtinça bekor qiladi, şu payt
+  qoldiqlar töliq emas: boşqa foydalanuvçining sotuvi notögri rad etilişi yoki ortiqça ötişi, navbatdagi hujjat esa
+  "qoralama" bölib özgarib yoki öçirişga belgilanib qolişi mumkin edi. Endi ötkaziş, bekor qiliş, ötkazilgan hujjatni
+  özgartiriş, belgilaş, almaşuv va taqiqlaş sanasini özgartiriş aniq sabab bilan rad etiladi (409 `repost_running`),
+  tepada hammaga eslatma çiqadi va tugagaç özi ketadi. Qoralama saqlaş va köriş işlayveradi. Reglament işi, bot va fon
+  işlovi rad etilmaydi, tugaşini kutadi. Qayta ötkaziş ham avval boşlangan ötkazişlar tugaşini kutadi. Guruhlab ötkaziş
+  birinçi raddayoq töxtaydi. Çegara: himoya bitta server içida, bitta PostgreSQL bazaga ulangan boşqa server buni bilmaydi.
+
 ## 0.58.1 (2026-12-26)
 
 - **Tuzatildi: maydon ixtiyoriy qilingandan keyin ham eski baza böş qiymatni rad etardi.** Majburiy maydon YAML'da

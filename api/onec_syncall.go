@@ -242,6 +242,10 @@ func (s *Server) handleOneCSyncAll(w http.ResponseWriter, r *http.Request) {
 		s.writeOneCErr(w, err)
 		return
 	}
+	if !dry && post && s.RepostRunning() {
+		writeError(w, errRepostRunning)
+		return
+	}
 	if !dry && !s.onecBulk.TryLock() {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": errOneCBusy.Error(), "code": "duplicate"})
 		return
