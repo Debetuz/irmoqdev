@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/api"
 	"github.com/Debetuz/irmoqdev/internal/apicmd"
@@ -233,6 +234,29 @@ func TestUI_NavigationAndLanguage(t *testing.T) {
 	if ru == "Items" {
 		t.Errorf("standart til ruscha bölişi kerak edi: %q", ru)
 	}
+}
+
+// Sahifadan çiqib qayta kiriş: tark etilgan sahifa jonli oqimni (/api/v1/events) uşlab turmasin. Chrome eski sahifani
+// "orqaga" uçun xotirada saqlaydi, bitta serverga esa 6 ta ulaniş beradi - avval 6-kirişda dastur 15 soniyagaça qotardi.
+func TestUI_ReopenDoesNotStall(t *testing.T) {
+	a := startApp(t)
+	p := newPage(t, a.url)
+	for i := 1; i <= 9; i++ {
+		start := time.Now()
+		p.open("/#/")
+		p.until("oqim ulandi", `live.connectedOnce`)
+		if d := time.Since(start); d > 5*time.Second {
+			t.Fatalf("%d-kiriş %v davom etdi", i, d.Round(time.Millisecond))
+		}
+	}
+	// "Orqaga" bilan xotiradan qaytgan sahifada oqim yana ulanadi.
+	if err := p.eval(`(window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), live.old = live.ctrl, live.old.signal.aborted || Promise.reject(new Error("oqim uzilmadi")))`, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.eval(`(window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), null)`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.until("oqim qayta ulandi", `live.ctrl !== live.old && !live.ctrl.signal.aborted`)
 }
 
 // 2. Maʼlumotnoma elementi forma orqali yaratiladi va röyxatda körinadi.

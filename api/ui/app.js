@@ -11339,6 +11339,11 @@ function liveStart() {
   liveConnect(live.ctrl.signal);
 }
 
+// Sahifa tark etilganda oqim uziladi: brauzer eski sahifani "orqaga" uçun xotirada saqlab, ulanişni 15 soniyagaça band
+// qiladi, bitta serverga esa 6 ta ulaniş beradi - bir neça marta çiqib kirgan foydalanuvçida dastur qotardi (2026-12-26).
+window.addEventListener("pagehide", () => { clearTimeout(live.timer); if (live.ctrl) live.ctrl.abort(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted && live.ctrl) liveStart(); });
+
 async function liveConnect(signal) {
   const headers = { Accept: "text/event-stream" };
   const token = localStorage.getItem("irmoq_token");

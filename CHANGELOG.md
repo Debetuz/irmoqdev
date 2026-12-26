@@ -39,6 +39,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   havola maydoni orqali körinadi. API: `GET /api/v1/documents/{name}/{id}/structure`; buyruqlar panelida `structure`.
   Foydalanuvçi öqiy olmaydigan hujjatlar (rol, qator çeklovi, yaşirin maydon) körinmaydi. Çegara - 300 ta hujjat.
   Iz bazalar almaşuvida uzatilmaydi; SQLite -> PostgreSQL köçirişda köçadi.
+- **Tuzatildi: dasturdan bir neça marta çiqib qayta kirilsa, sahifa 15 soniyagaça qotib qolardi.** Tark etilgan sahifa jonli
+  yangilaniş oqimini band qilib turardi, brauzer esa bitta serverga 6 tadan ortiq ulaniş bermaydi. Endi oqim sahifa
+  yopilganda uziladi, "Orqaga" bilan qaytilganda qayta ulanadi.
 - `irmoq test -overlay <papka>`: konfiguratsiya testlari naşr qatlami bilan; qatlamning `tests/*.tengo` lari ham bajariladi.
 - Tuzatildi: `irmoq-build` `packages:` işlatgan konfiguratsiyada (masalan Savdo) paketlarni dasturga qöşmasdi - exe
   "Tayyor" deyilardi, lekin işga tuşmasdi; `-overlay` bilan esa umuman yiğilmasdi. `auth.json`, `oidc.json`, baza va
