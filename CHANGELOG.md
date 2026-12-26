@@ -71,6 +71,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   aytiladi. Konfiguratorda rol huquqlari jadvalida yangi ustunlar, har birining izohi bor. `post` yonida bölagini yoziş
   - sxema xatosi (u hech narsani çeklamasdi). API: `/metadata` da `can_post`, `can_unpost`, `can_edit_posted`,
   `can_backdate`, rad etiş javobida `info.denied`.
+- **Taqiqlaş sanasi rol böyiça.** Avval bitta umumiy sana bor edi: operatorga keçagi kunni yopib, boş hisobçiga oçiq
+  qoldirib bölmasdi. Endi "Özgartirişni taqiqlaş sanasi" sahifasida har rolga öz qoidasi qöyiladi: bir neça kun oldin
+  (1 - keçagi kun yopiq), ötgan oy oxiri (oyni yopişga dastlabki kunlar muhlati bilan) yoki belgilangan sana. Birinçi
+  ikkitasi har kuni özi suriladi. Umumiy sana qoladi va undan keyingisi işlaydi: rol sanasi taqiqni yumşatmaydi,
+  belgilangan kunni umumiydan erta qöyib bölmaydi. Ötkaziş, bekor qiliş, ötkazilganni özgartiriş, öçirişga belgilaş,
+  davriy registr, import va foydalanuvçi işga tuşirgan işlovlarga tegişli; administratorga - yöq. Xabar 4 tilda:
+  "Sizning rolingiz uçun davr ... gaça yopilgan". API: `PUT /api/v1/settings/lock-date` da `roles`, rad etiş javobida
+  `info.lock_by_role`.
 - **Tuzatildi: `post` huquqi yöq foydalanuvçi ötkazilgan hujjatni bekor qila olardi.** Faqat `write` huquqi bor odam
   hujjatni öçirişga belgilasa, u ötkazişdan çiqarilardi. Endi buning uçun bekor qiliş huquqi kerak.
 

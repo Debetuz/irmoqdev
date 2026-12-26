@@ -386,6 +386,20 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			reopen, reopenPrev = has && lock.Format("2006-01-02") == day, prev
 		}
 	}
+	// Davrni qayta oçişda umumiy sana tekşirilmaydi (u şu hujjatniki), foydalanuvçining rol sanasi esa amal qiladi (0.59).
+	reopenLock := func(st any) error {
+		if d, ok := documentDate(cur); ok {
+			if err := storage.CheckRoleLock(ctx, st, d); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+			}
+		}
+		return nil
+	}
+	if reopen {
+		if err := reopenLock(store); err != nil {
+			return err
+		}
+	}
 	// 0.1-qadam: taqiqlaş sanasi hujjatning özi böyiça ham (2026-12-20, tekşiruv №8) - harakat yozmaydigan
 	// ötkazilgan hujjat ham yopilgan davrda ötkazişdan çiqarilmaydi va öçirişga belgilanmaydi (avval faqat
 	// harakatlar sanasi tekşirilardi).
@@ -792,6 +806,9 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				}
 			}
 		} else {
+			if err := reopenLock(tx); err != nil {
+				return err
+			}
 			if err := storage.ReopenPeriod(ctx, tx, id, reopenPrev); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): taqiqlaş sanasi qaytarilmadi: %w", doc.Name, id, err)
 			}

@@ -302,6 +302,20 @@ func (s *Server) newPrincipal(name string, u UserEntry) *principal {
 	return p
 }
 
+// withPrincipal - amallar shu foydalanuvchi nomidan: huquqlar, audit izi va rol taqiq sanasi (storage/rolelock.go;
+// administratorga faqat umumiy sana).
+func (s *Server) withPrincipal(ctx context.Context, p *principal, audit string) context.Context {
+	ctx = storage.WithAuditUser(context.WithValue(ctx, principalKey{}, p), audit)
+	if p == nil || p.Admin {
+		return ctx
+	}
+	roles := make([]string, len(p.defs))
+	for i, d := range p.defs {
+		roles[i] = d.Name
+	}
+	return storage.WithLockRoles(ctx, roles, s.now)
+}
+
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w, r = withUserMessages(w, r) // skriptdagi user_message(...) javob sarlavhasiga (2026-12-07)
@@ -364,8 +378,7 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 		}
-		ctx := context.WithValue(r.Context(), principalKey{}, p)
-		r = r.WithContext(storage.WithAuditUser(ctx, p.Name))
+		r = r.WithContext(s.withPrincipal(r.Context(), p, p.Name))
 		s.setViewer(r)
 		next(w, r) // audit izi: kim o'zgartirdi
 	}

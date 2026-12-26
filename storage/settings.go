@@ -46,18 +46,22 @@ func LockDate(ctx context.Context, store any) (time.Time, bool, error) {
 	return d, true, nil
 }
 
-// CheckPeriodLock — period ("devor soati") sanasi taqiqlash sanasidan keyin bo'lmasa
-// ErrPeriodLocked (sabab matni bilan) qaytaradi.
+// CheckPeriodLock — period ("devor soati") sanasi taqiqlash sanasidan keyin bo'lmasa ErrPeriodLocked (sabab matni
+// bilan) qaytaradi. Umumiy sana va ctx'dagi foydalanuvçining rol sanasidan (rolelock.go) keyinrog'i işlaydi.
 func CheckPeriodLock(ctx context.Context, store any, period time.Time) error {
 	lock, ok, err := LockDate(ctx, store)
-	if err != nil || !ok {
+	if err != nil {
 		return err
 	}
-	day := time.Date(period.Year(), period.Month(), period.Day(), 0, 0, 0, 0, time.UTC)
-	if !day.After(lock) {
-		return &PeriodLockedError{Doc: day, Lock: lock,
-			Err: fmt.Errorf("%w: hujjat sanasi %s, taqiqlash sanasi %s — bu davrdagi hujjatlarni o'zgartirib bo'lmaydi",
-				ErrPeriodLocked, day.Format("02.01.2006"), lock.Format("02.01.2006"))}
+	rl, role, rok, err := roleLock(ctx, store)
+	if err != nil {
+		return err
+	}
+	switch {
+	case rok && (!ok || rl.After(lock)):
+		return lockedBy(period, rl, role)
+	case ok:
+		return lockedBy(period, lock, "")
 	}
 	return nil
 }
@@ -85,5 +89,5 @@ const SettingsAdvisoryKey int64 = 0x49524d51_5345 // "IRMQSE"
 
 // GuardedSetting - yozilişi ötkaziş bilan ketma-ketlaştiriladigan sozlama kalitimi.
 func GuardedSetting(key string) bool {
-	return key == SettingLockDate || key == SettingSequenceFrom || strings.HasPrefix(key, periodClosePrefix)
+	return key == SettingLockDate || key == SettingRoleLocks || key == SettingSequenceFrom || strings.HasPrefix(key, periodClosePrefix)
 }

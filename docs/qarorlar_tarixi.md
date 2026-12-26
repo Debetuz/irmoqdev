@@ -5802,3 +5802,26 @@ uçta yangi amal bor edi: `unpost`, `edit_posted`, `backdate`, rolda yozilmasa `
   qoralama sanasini bemalol özgartiradi, çeklov faqat ötkazişda.
 - Test: `metadata/role_post_test.go`, `api/postrights_test.go` (SQLite + PostgreSQL), `internal/uitest/rights_test.go`
   (4 tilda). AGENTS.md - 65-qoida.
+
+## Rol taqiq sanasi (2026-12-26, 0.59)
+
+Soliştirmadagi H1. Umumiy sana qoladi, uning ustiga rol sanasi (`storage/rolelock.go`), ikkisidan keyingisi işlaydi.
+
+- **Qoida, sana emas**: "operatorga keçagi kun" belgilangan sana bölsa, uni har kuni qölda suriş kerak bölardi. Şuning
+  uçun turlar: `date`, `days` (N kun oldin), `month` (ötgan oy oxiri). `month` ga muhlat (`n`) qöşildi: usiz boş hisobçi
+  28-fevral sanali oy yopiş hujjatini martda ötkaza olmasdi - öz roli yopib qöyardi.
+- **Joyi - bazadagi sozlama** (`lock_date_roles`), rol YAML'i emas: bu işlaş tartibi, uni administrator har oy
+  özgartiradi, konfiguratsiya esa mijozlar uçun bir xil. Umumiy sana ham şunday saqlanadi.
+- **Tekşiruv joyi**: foydalanuvçi rollari ctx'da (`withPrincipal`), `CheckPeriodLock` özi hisobga oladi. Şunda 10 dan ortiq
+  çaqiruv joyi özgarmadi va tranzaksiya içidagi qayta tekşiruv ham işlaydi. Sozlama kaliti `GuardedSetting` da.
+- **Bir neça rol**: sanasi borlaridan eng erta sana. Huquqlar qöşilgani kabi, boş hisobçi va operator roli birga bölsa
+  boş hisobçiniki qöllanadi. Sanasi yöq rol esa hisobga olinmaydi: aks holda operatorga yordamçi rol berilsa taqiq
+  sezilmasdan yöqolardi.
+- **Erta sana**: yangi belgilangan kun umumiydan erta bölsa rad etiladi (u heç narsani oçmaydi). Umumiy sana keyin ötib
+  ketsa (oy yopildi) rol qoidasi qoladi, sahifa "umumiy sana işlaydi" deb körsatadi.
+- **Davrni qayta oçiş**: yopuvçi hujjatni bekor qilişda umumiy sana tekşirilmaydi (u şu hujjatniki), rol sanasi - ha.
+- **Çegaralar**: (a) administrator, reglament işi, almaşuv va umumiy qayta ötkaziş faqat umumiy sanani köradi;
+  (b) 65-qoidadan farqli, foydalanuvçi işga tuşirgan işlov ham rol sanasiga böysunadi: bu huquq emas, davr himoyasi;
+  (c) "bugun" - server kompyuteri kuni; (d) bölim yoki hujjat turi böyiça alohida sana yöq (1C'da bor).
+- Test: `storage/rolelock_test.go`, `api/rolelock_test.go` (SQLite + PostgreSQL), `internal/uitest/rolelock_test.go`
+  (4 tilda). AGENTS.md - 66-qoida.

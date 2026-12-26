@@ -31,6 +31,37 @@ func rightsApp(t *testing.T) *app {
 	})
 }
 
+// users - foydalanuvçilar {login, rol}, birinçisi - administrator; natija - kiriş belgilari.
+func (a *app) users(list [][2]string) map[string]string {
+	a.t.Helper()
+	const pass = "uitest-parol-1"
+	tokens := map[string]string{}
+	send := func(path string, body map[string]any, out any) {
+		a.t.Helper()
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequest("POST", a.url+"/api/v1"+path, bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+tokens[list[0][0]])
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			a.t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode >= 300 {
+			a.t.Fatalf("%s %v: %s", path, body["name"], resp.Status)
+		}
+		_ = json.NewDecoder(resp.Body).Decode(out)
+	}
+	for _, u := range list {
+		var login struct {
+			Token string `json:"token"`
+		}
+		send("/users", map[string]any{"name": u[0], "password": pass, "roles": []string{u[1]}}, &struct{}{})
+		send("/auth/login", map[string]any{"username": u[0], "password": pass}, &login)
+		tokens[u[0]] = login.Token
+	}
+	return tokens
+}
+
 func TestUI_PostRights(t *testing.T) {
 	a := rightsApp(t)
 	r := a.seed()
@@ -50,36 +81,7 @@ func TestUI_PostRights(t *testing.T) {
 	}
 	draft, late, posted, undo := mk(today, false), mk(yesterday, false), mk(today, true), mk(yesterday, true)
 
-	const pass = "uitest-parol-1"
-	tokens := map[string]string{}
-	user := func(name, role string) {
-		t.Helper()
-		send := func(path string, body map[string]any, out any) {
-			t.Helper()
-			b, _ := json.Marshal(body)
-			req, _ := http.NewRequest("POST", a.url+"/api/v1"+path, bytes.NewReader(b))
-			req.Header.Set("Authorization", "Bearer "+tokens["boss"])
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer resp.Body.Close()
-			if resp.StatusCode >= 300 {
-				t.Fatalf("%s %s: %s", path, name, resp.Status)
-			}
-			_ = json.NewDecoder(resp.Body).Decode(out)
-		}
-		var login struct {
-			Token string `json:"token"`
-		}
-		send("/users", map[string]any{"name": name, "password": pass, "roles": []string{role}}, &struct{}{})
-		send("/auth/login", map[string]any{"username": name, "password": pass}, &login)
-		tokens[name] = login.Token
-	}
-	user("boss", "admin")
-	user("cashier", "Cashier")
-	user("undoer", "Undoer")
-	user("full", "Full")
+	tokens := a.users([][2]string{{"boss", "admin"}, {"cashier", "Cashier"}, {"undoer", "Undoer"}, {"full", "Full"}})
 
 	p := newPage(t, a.url)
 	p.expectError("401", "403")

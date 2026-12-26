@@ -1044,7 +1044,7 @@ func (s *Server) tgAssistant(ctx context.Context, def *metadata.TelegramBotDef, 
 		s.tgReply(ctx, def.Name, chat, s.tgT("tg.new_chat"), nil)
 		return
 	}
-	actx := storage.WithAuditUser(context.WithValue(ctx, principalKey{}, p), link.Target)
+	actx := s.withPrincipal(ctx, p, link.Target)
 	out, err := s.aiRunChat(actx, cfg, p, s.tgLang(), msgs)
 	if err != nil {
 		s.tgReply(ctx, def.Name, chat, s.tgT("tg.ai_error")+" "+err.Error(), nil)

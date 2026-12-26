@@ -151,6 +151,8 @@ permissions:
 `unpost` - undo posting, mark a posted document for deletion; `edit_posted` - change a posted document (needs `write`);
 `backdate` - post or change a document dated before today. Do not write them next to `post` (configuration error).
 Rights add up: if another role of the same user, or the `"*"` line, has `post`, `post_only` restricts nothing.
+To close past days per role ("operators cannot touch yesterday") write nothing in YAML: the administrator sets it in the
+program, page "Lock date" (N days ago, end of last month or a fixed date, next to the common date).
 
 ## Cash register, retail, fiscal receipts (if the user asked for them)
 

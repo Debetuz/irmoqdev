@@ -1419,3 +1419,9 @@ table.report th.th-group { text-align: center; border-bottom: 1px solid var(--bo
 .doc-tree .doc-tree { margin-left: 11px; padding-left: 16px; border-left: 1px solid var(--border); }
 .doc-tree-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 4px; }
 .doc-tree-row.current { background: var(--accent-soft); }
+
+/* Taqiqlash sanasi: rollar jadvali (0.59) */
+.lock-roles select { width: auto; }
+.lock-roles .inline { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+.lock-roles input[type=number] { width: 80px; flex: none; }
+.lock-roles input[type=date] { width: 170px; flex: none; }

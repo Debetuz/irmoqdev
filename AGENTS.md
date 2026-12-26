@@ -920,6 +920,19 @@ suite without `-race` there and say so in your report.
     System posting (repost queue, exchange, scheduled jobs, processors) has
     its own permission and is not checked.
 
+66. **A role lock date only tightens the common one (2026-12-26).** The common
+    lock date applies to everybody; a role may have its own rule
+    (`storage/rolelock.go`: a fixed date, N days back, end of last month with
+    a grace period), and the later of the two wins. The user's roles travel in
+    the context (`withPrincipal`, `storage.WithLockRoles`), so
+    `storage.CheckPeriodLock(ctx, ...)` is enough wherever dated data is
+    written: pass the request context, never `context.Background()`. Of
+    several roles only those WITH a rule count and the earliest date wins; a
+    role without a rule must not lift the lock of another. Administrators and
+    system work (jobs, exchange, repost queue) see the common date only.
+    `LockDate` is the common date alone: use it only for closing and
+    reopening a period, and check `CheckRoleLock` there as well.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

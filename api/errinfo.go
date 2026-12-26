@@ -26,6 +26,8 @@ type errorInfo struct {
 	Field        *fieldInfo    `json:"field,omitempty"`
 	Document     *docRefInfo   `json:"document,omitempty"`      // bekor qilişga tösiq bölgan keyingi hujjat
 	LockDate     string        `json:"lock_date,omitempty"`     // davr şu kungaça yopilgan (YYYY-MM-DD)
+	LockByRole   bool          `json:"lock_by_role,omitempty"`  // taqiq foydalanuvçining rolidan (umumiy sanadan emas)
+	RoleEarly    string        `json:"role_early,omitempty"`    // sozlama: şu rol sanasi umumiy sanadan (lock_date) erta
 	DocDate      string        `json:"doc_date,omitempty"`      // hujjat sanasi (YYYY-MM-DD)
 	SequenceFrom string        `json:"sequence_from,omitempty"` // ketma-ketlik şu paytdan buzilgan
 	SequenceTo   string        `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
@@ -163,10 +165,14 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	}
 	var pe *storage.PeriodLockedError
 	if errors.As(err, &pe) {
-		out.LockDate = pe.Lock.Format("2006-01-02")
+		out.LockDate, out.LockByRole = pe.Lock.Format("2006-01-02"), pe.Role != ""
 		if !pe.Doc.IsZero() {
 			out.DocDate = pe.Doc.Format("2006-01-02")
 		}
+	}
+	var rl *roleLockEarlyError
+	if errors.As(err, &rl) {
+		out.LockDate, out.RoleEarly = rl.lock, rl.role
 	}
 	var qe *storage.SequenceError
 	if errors.As(err, &qe) {

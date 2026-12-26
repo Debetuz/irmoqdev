@@ -28,9 +28,11 @@ type ShortageError struct {
 func (e *ShortageError) Error() string { return e.Err.Error() }
 func (e *ShortageError) Unwrap() error { return e.Err }
 
-// PeriodLockedError - hujjat sanasi yopilgan davrda. Doc nol bölişi mumkin (keyingi davr yopilgan).
+// PeriodLockedError - hujjat sanasi yopilgan davrda. Doc nol bölişi mumkin (keyingi davr yopilgan). Role - taqiq şu
+// rolniki (rolelock.go); böş - umumiy sana.
 type PeriodLockedError struct {
 	Doc, Lock time.Time
+	Role      string
 	Err       error // ErrPeriodLocked texnik matn bilan
 }
 

@@ -517,7 +517,8 @@ async function explainError(d, status) {
   else if (info.field) text = fieldErrorText(info.field);
   else if (info.shortage) text = await shortageText(info.shortage);
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
-  else if (info.lock_date) text = t(info.doc_date ? "errmsg.period_locked_doc" : "errmsg.period_locked", { lock: wallDate(info.lock_date), date: wallDate(info.doc_date) });
+  else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
+  else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.doc_date) });
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
@@ -4908,14 +4909,20 @@ async function jobView(name) {
 }
 
 // Taqiqlash sanasi (2026-12-01, B2; 1C "Дата запрета изменения"): shu kungacha bo'lgan
-// hujjatlarni o'tkazish, bekor qilish va o'chirishga belgilash hamma uchun rad etiladi.
+// hujjatlarni o'tkazish, bekor qilish va o'chirishga belgilash hamma uchun rad etiladi. Rol sanasi (0.59) uning ustiga
+// qöşiladi: belgilangan kun yoki har kuni surilib boradigan qoida (N kun oldin, ötgan oy oxiri).
 async function lockDateView() {
   const st = await api("GET", "/api/v1/settings/lock-date");
+  state.lockRoles = st.roles || [];
   const inp = h("input", { type: "date", value: st.date || "" });
   const slot = h("div");
   const save = h("button", { type: "button", class: "btn primary" }, t("common.save"));
+  const rows = state.lockRoles.map((r) => lockRoleRow(r, st.date));
   save.addEventListener("click", () => act(slot, [save], async () => {
-    await api("PUT", "/api/v1/settings/lock-date", { date: inp.value });
+    if (rows.some((r) => !r.valid())) return;
+    const body = { date: inp.value };
+    if (rows.length) body.roles = Object.fromEntries(rows.map((r) => [r.name, r.value()]).filter(([, v]) => v));
+    await api("PUT", "/api/v1/settings/lock-date", body);
     toast(t("common.saved"));
     render();
   }));
@@ -4924,8 +4931,38 @@ async function lockDateView() {
     slot,
     h("section", { class: "card" },
       h("p", { class: "muted" }, t("lock.hint")),
-      formGrid([[t("lock.date"), inp]]),
-      h("div", { class: "form-actions" }, save)));
+      formGrid([[t("lock.date"), inp]])),
+    rows.length ? h("section", { class: "card" },
+      h("h2", null, t("lock.roles")),
+      h("p", { class: "muted" }, t("lock.roles_hint")),
+      h("div", { class: "table-wrap" }, h("table", { class: "grid lock-roles" },
+        h("thead", null, h("tr", null, ["lock.role", "lock.rule", "lock.param", "lock.until"].map((k) => h("th", null, t(k))))),
+        h("tbody", null, rows.map((r) => r.el))))) : null,
+    h("div", { class: "form-actions" }, save));
+}
+
+// lockRoleRow - bitta rolning qoidasi; oxirgi ustun saqlangan qoida böyiça bugungi sanani körsatadi.
+function lockRoleRow(r, common) {
+  const kind = h("select", { "aria-label": t("lock.rule") }, ["", "days", "month", "date"].map((k) => h("option", { value: k }, t("lock.kind_" + (k || "none")))));
+  kind.value = r.kind || "";
+  const days = h("input", { type: "number", min: "1", max: "366", step: "1", required: true, value: r.kind === "days" ? r.n : 1 });
+  const grace = h("input", { type: "number", min: "0", max: "28", step: "1", required: true, value: r.kind === "month" ? r.n : 0 });
+  const date = h("input", { type: "date", required: true, value: r.date || "" });
+  const param = h("td"), until = h("td");
+  const shown = { days, month: grace, date };
+  const value = () => (kind.value === "days" ? { kind: "days", n: Number(days.value) } : kind.value === "month" ? { kind: "month", n: Number(grace.value) }
+    : kind.value === "date" ? { kind: "date", date: date.value } : null);
+  const sync = () => {
+    const input = shown[kind.value];
+    param.replaceChildren(...(input ? [h("label", { class: "inline" }, input, kind.value === "date" ? "" : " " + t("lock.param_" + kind.value))] : []));
+    const v = value(), same = v ? v.kind === r.kind && (v.n || 0) === (r.n || 0) && (v.date || "") === (r.date || "") : !r.kind;
+    until.replaceChildren(!v ? "" : !same ? h("span", { class: "muted small" }, t("lock.after_save"))
+      : r.until < (common || "") ? h("span", { class: "muted small" }, t("lock.common_later", { date: wallDate(common) })) : wallDate(r.until));
+  };
+  kind.addEventListener("change", sync);
+  [days, grace, date].forEach((x) => x.addEventListener("input", sync));
+  sync();
+  return { name: r.name, value, valid: () => !shown[kind.value] || shown[kind.value].reportValidity(), el: h("tr", { "data-role": r.name }, h("td", null, lbl(r)), h("td", null, kind), param, until) };
 }
 
 // ---------------------------------------------------------------------------
