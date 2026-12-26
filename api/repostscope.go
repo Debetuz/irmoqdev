@@ -102,7 +102,11 @@ type repostScope struct {
 // scopedKeys - belgidagi guruhlar joriy sxemaga mos kelsa ularni qaytaradi; nil - butun baza qayta ötkaziladi.
 func (s *Server) scopedKeys(m storage.SequenceMark) []storage.SequenceKey {
 	reg := s.reg()
-	if len(m.Keys) == 0 || !slices.ContainsFunc(sortedRegs(reg), func(r *metadata.RegisterDef) bool { return len(r.SequenceBy) > 0 }) {
+	grouped := false
+	for _, r := range reg.Registers {
+		grouped = grouped || len(r.SequenceBy) > 0
+	}
+	if len(m.Keys) == 0 || !grouped {
 		return nil
 	}
 	for _, k := range m.Keys {
@@ -113,7 +117,7 @@ func (s *Server) scopedKeys(m storage.SequenceMark) []storage.SequenceKey {
 			continue // registr butunligiça: endi yöq yoki oddiy bölib qolgan bölsa ham ortiqça narsa kirmaydi
 		}
 		r, ok := reg.Registers[k.Register]
-		if on := ok && len(r.SequenceBy) == len(k.Dims); !on {
+		if !ok || len(r.SequenceBy) != len(k.Dims) {
 			return nil
 		}
 		for _, n := range r.SequenceBy {
@@ -123,20 +127,6 @@ func (s *Server) scopedKeys(m storage.SequenceMark) []storage.SequenceKey {
 		}
 	}
 	return m.Keys
-}
-
-func sortedRegs(reg *metadata.SchemaRegistry) []*metadata.RegisterDef {
-	out := make([]*metadata.RegisterDef, 0, len(reg.Registers))
-	for _, r := range reg.Registers {
-		out = append(out, r)
-	}
-	slices.SortFunc(out, func(a, b *metadata.RegisterDef) int {
-		if a.Name < b.Name {
-			return -1
-		}
-		return 1
-	})
-	return out
 }
 
 // collectScope - keys guruhlariga boğliq hujjatlar (from dan boşlab, to gaça).
@@ -222,18 +212,30 @@ func (s *Server) collectScope(ctx context.Context, keys []storage.SequenceKey, f
 
 // first - keys guruhlari, har biri unga tegadigan birinçi hujjat sanasi bilan; tegadigani yöq guruh çiqmaydi.
 func (sc repostScope) first(keys []storage.SequenceKey) []storage.SequenceKey {
-	found := map[string]storage.SequenceKey{}
+	want, found := map[string]storage.SequenceKey{}, map[string]storage.SequenceKey{}
+	for _, k := range keys {
+		want[k.ID()] = k
+	}
+	whole := map[string]bool{} // butunligiça öqilgan registr ("" - hammasi): guruhlari bir marta körib çiqilgan
 	for _, it := range sc.items {
-		for _, k := range keys {
-			if _, ok := found[k.ID()]; ok {
-				continue
+		hit := func(k storage.SequenceKey) {
+			if _, ok := found[k.ID()]; !ok {
+				k.From = it.Period
+				found[k.ID()] = k
 			}
-			k.From = it.Period
-			one := newScopeSet([]storage.SequenceKey{k})
-			for _, t := range sc.touched[[2]string{it.Doc, it.ID}] {
-				if one.touches(t, it.Period) {
-					found[k.ID()] = k
-					break
+		}
+		for _, t := range sc.touched[[2]string{it.Doc, it.ID}] {
+			for _, id := range []string{t.ID(), t.Register, ""} { // guruhning özi, butun registr, hamma narsa
+				if k, ok := want[id]; ok {
+					hit(k)
+				}
+			}
+			if t.Dims == nil && !whole[t.Register] {
+				whole[t.Register] = true
+				for _, k := range keys {
+					if t.Register == "" || k.Register == t.Register {
+						hit(k)
+					}
 				}
 			}
 		}

@@ -51,6 +51,7 @@ func TestUI_RepostGroups(t *testing.T) {
 	p := newPage(t, a.url)
 	p.open("/#/repost")
 	groups := `document.getElementById("repost-groups")`
+	p.until("sahifa", `document.querySelectorAll("#repost-groups li").length === 1`)
 	for _, lang := range []string{"uz-Cyrl", "uz-Latn", "en", "ru"} {
 		if err := p.eval(`localStorage.setItem("irmoq_lang", `+js(lang)+`); initI18n().then(() => render())`, nil); err != nil {
 			t.Fatal(err)

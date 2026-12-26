@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"sort"
@@ -206,8 +207,7 @@ func (s *Server) handleRepostStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		// Guruhlari maʼlum bölsa - faqat şularga boğliq hujjatlar qayta ötkaziladi.
 		if mark, err := storage.ReadSequence(r.Context(), ss); err != nil {
-			writeError(w, err)
-			return
+			slog.Warn("ketma-ketlik belgisi", "error", err) // sahifa oçilsin: belgini almaştiriş yöli şu yerda
 		} else if keys := s.scopedKeys(mark); keys != nil {
 			if out["sequence_keys"], err = s.describeKeys(r.Context(), keys); err != nil {
 				writeError(w, err)
