@@ -14,6 +14,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   texnik matn "Batafsil" ostida. Öçirişga belgilangan hujjatlar va savolga "Yöq" deyilganlari alohida sanaladi. Holatlar
   xato bölganda ham yangilanadi, xulosa esa yopilguniça yoki boşqa bölimga ötilguniça ekranda qoladi. "Ötkazişni bekor
   qiliş" da ham şunday. API özgarmadi.
+- **"Hujjatlar ketma-ketligi buzildi" ogohlantirişi faqat kerak joyda.** Avval istalgan qoldiq registri yoki provodkaga orqa
+  sana bilan yozilsa belgi qöyilardi: faqat kassa hujjatlari yuritilgan bazada ham qayta ötkaziş söralardi. Endi belgi
+  faqat natijasi hujjatlar tartibiga bog'liq registrda qöyiladi. Standart qoida: registrda `lock_by` bölsa (FIFO partiyalar)
+  va şu guruhda (tovar, ombor) keyin çiqim bölsa yoki orqa sanali çiqim keyin kelgan partiyadan olgan bölsa. Kassa, bank,
+  qarz va provodka belgi qöymaydi. Registrda yangi kalit: `sequence: true` - keyingi istalgan harakat belgi qöyadi,
+  `sequence: false` - hamişa yöq. **Tannarxni `lock_by` siz registrdan hisoblaydigan konfiguratsiyada `sequence: true`
+  yozing**, aks holda ogohlantiriş çiqmaydi. Savdo'da: `Returnable`, `CurrencySettlements`, `CurrencyCash` - `true`,
+  `Reserves` - `false`. Eski versiya qöygan belgi bir marta qayta ötkazilgaç özi öçadi.
 - **Hujjatlar bog'lanişi oynasi (1C «Структура подчиненности»).** Hujjat formasida va röyxatdagi "⋯" menyuda yangi
   tugma: buyurtma -> sotuv -> tölov zanjiri bitta daraxtda, holati (ötkazilgan, qoralama, belgilangan) va ötiş havolasi
   bilan. Bog'laniş ikki manbadan: `ref: Document.X` maydonlari (sarlavha va tabel qismi) va "asosida kiritiş" izi.

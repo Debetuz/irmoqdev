@@ -98,7 +98,10 @@ yozing (5-qoidaga qarang).
    **Partiyalar / FIFO**: bitta tovarning BARCHA partiyalarini o'qish uchun
    `balances.<Registr>.list({item: ..., warehouse: ...})` — eng eskisi birinchi
    (o'lchovlar tartibida). Registr YAML'ida `lock_by: [item, warehouse]` bo'lishi
-   shart. Skriptda `document_id` (shu hujjat) va `period` (o'tkazish sanasi) ham bor.
+   shart. Bunday registrga orqa sana bilan yozilsa, platforma "ketma-ketlik
+   buzildi" deb ogohlantiradi. Tannarx yoki boshqa natija `lock_by` siz
+   registr qoldig'idan hisoblansa, unga `sequence: true` yozing; oddiy
+   qoldiqqa (kassa, qarz) kerak emas. Skriptda `document_id` (shu hujjat) va `period` (o'tkazish sanasi) ham bor.
    To'liq namuna: `configs/savdo/documents/sale.yaml`.
 6. **So'rov tili** (kerak bo'lganda): skript ichida bazadan o'qish —
    `query.run("SELECT ...", {Parametr: qiymat})`. Natija — qatorlar

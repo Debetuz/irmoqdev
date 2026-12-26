@@ -18,6 +18,8 @@ dimensions:
     type: ref
     ref: Catalog.Organizations
 lock_order: [cash_account, currency, org]
+# Qayta baholaş (CurrencyRevaluation) şu qoldiqni öqiydi: undan oldingi sanali tölov kurs farqini eskirtiradi.
+sequence: true
 resources:
   - name: amount_cur
     non_negative: true

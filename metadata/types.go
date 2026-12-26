@@ -462,9 +462,27 @@ type RegisterDef struct {
 	// chiqaradi. Bo'sh — barcha o'lchovlar (avvalgi xatti-harakat).
 	LockBy []string
 
+	// Sequence - `sequence: true|false` (0.58): shu registr natijasi hujjatlar tartibiga bog'liqmi, yaʼni orqa sanali
+	// hujjat "ketma-ketlik buzildi" belgisini qöyadimi (document.MarkSequence). nil - yozilmagan, qarang SequenceRule.
+	Sequence *bool
+
 	dimMap  map[string]FieldDef
 	resMap  map[string]FieldDef
 	attrMap map[string]FieldDef
+}
+
+// SequenceRule - ketma-ketlik belgisi qoidasi. on - registr tekşiriladimi; expenseOnly - faqat keyingi çiqim
+// hisobga olinadimi. Yozilmagan bölsa `lock_by` borligiga qaraladi: bunday registrda skript guruhdagi hamma partiyani
+// öqib tanlaydi (FIFO), şuning uçun keyingi çiqimning tannarxi eskiradi; oddiy qoldiqda (kassa, qarz) tartib taʼsir
+// qilmaydi. `sequence: true` - keyingi istalgan harakat (örtaça tannarx, qarama-qarşi işorali hisob-kitob).
+func (r *RegisterDef) SequenceRule() (on, expenseOnly bool) {
+	if r.Kind != KindBalance {
+		return false, false
+	}
+	if r.Sequence != nil {
+		return *r.Sequence, false
+	}
+	return len(r.LockBy) > 0, true
 }
 
 // LockDims — qulf kaliti tuziladigan o'lchov nomlari: LockBy yoki barcha o'lchovlar.

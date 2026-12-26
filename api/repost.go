@@ -37,7 +37,7 @@ import (
 // sanani suradi. Şuning uçun davom ettirişda navbat qaytadan tuziladi (refreshQueue), sanoq esa navbat uzunligidan
 // emas, haqiqatan ötkazilmagan hujjatlardan olinadi (unpostedItems). Töxtaganda `sequence_from` navbatning birinçi
 // hujjati sanasiga suriladi: undan oldingilari tartibga keltirilgan; oldinroq sanali özgarişni odatdagi belgilaş
-// (markSequence, document.Unpost) yana orqaga suradi va davom ettiriş öşa sanadan boşlanadi.
+// (document.MarkSequence, document.Unpost) yana orqaga suradi va davom ettiriş öşa sanadan boşlanadi.
 
 const (
 	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan
@@ -652,49 +652,4 @@ func (s *Server) advanceSequence(ctx context.Context, q *repostQueue) {
 		return
 	}
 	_ = ss.SetSetting(ctx, settingSequenceFrom, q.Items[0].Period.UTC().Format(time.RFC3339Nano))
-}
-
-// markSequence — hujjat `period` bilan o'tkazildi: yozgan registrlarida undan KEYINGI boshqa hujjat
-// harakatlari bo'lsa, ketma-ketlik shu sanadan buzilgan deb belgilanadi (eng erta sana saqlanadi).
-// Xato o'tkazishni buzmaydi (faqat belgi).
-func (s *Server) markSequence(ctx context.Context, doc *metadata.DocumentDef, id string, period time.Time) {
-	ss, ok := s.Store.(storage.SettingsStore)
-	if !ok || doc.ClosesPeriod { // davr yopilishi tannarx ketma-ketligiga ta'sir qilmaydi (B57)
-		return
-	}
-	later := false
-	check := func(table string) {
-		if later {
-			return
-		}
-		recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{
-			{Column: "period", Op: storage.OpGt, Value: period},
-			{Column: "recorder_id", Op: storage.OpNeq, Value: id},
-		}, Limit: 1})
-		if err == nil && len(recs) > 0 {
-			later = true
-		}
-	}
-	// Faqat qoldiq registrlari va buxgalteriya: aylanma registrida tartib natijaga ta'sir qilmaydi.
-	for _, rd := range doc.PostRegisterDefs() {
-		if rd.Kind == metadata.KindBalance {
-			check(postgres.RegisterTable(rd.Name))
-		}
-	}
-	for _, ld := range doc.PostLedgerDefs() {
-		check(postgres.LedgerTable(ld.Name))
-	}
-	if !later {
-		return
-	}
-	cur, _, err := ss.Setting(ctx, settingSequenceFrom)
-	if err != nil {
-		return
-	}
-	if cur != "" {
-		if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && !period.Before(t) {
-			return
-		}
-	}
-	_ = ss.SetSetting(ctx, settingSequenceFrom, period.UTC().Format(time.RFC3339Nano))
 }

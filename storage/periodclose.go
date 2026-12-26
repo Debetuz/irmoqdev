@@ -11,7 +11,7 @@ import (
 // Davr yopilishi (B57, 2026-12-01; 1C "Закрытие месяца"): `closes_period: true` hujjati uchun platforma qoidalari.
 
 // SettingSequenceFrom — hujjatlar ketma-ketligi shu paytdan buzilgan (orqa sana bilan o'tkazilgan hujjat;
-// RFC3339, bo'sh — buzilmagan). API markSequence qo'yadi, ketma-ketlikni tiklash tozalaydi.
+// RFC3339, bo'sh — buzilmagan). document.MarkSequence va Unpost qo'yadi, ketma-ketlikni tiklash tozalaydi.
 const SettingSequenceFrom = "sequence_from"
 
 // ErrSequenceBroken — davrni yopishdan oldin ketma-ketlik tiklanmagan.

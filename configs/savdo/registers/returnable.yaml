@@ -21,6 +21,8 @@ dimensions:
     ref: Catalog.ItemVariants
     optional: true
 lock_order: [sale, item, variant]
+# Qaytariş tannarxi sotuvnikidan olinadi: sotuv keyin özgarsa, qaytariş eskiradi (qayta ötkaziş kerak).
+sequence: true
 resources:
   - name: quantity
     non_negative: true

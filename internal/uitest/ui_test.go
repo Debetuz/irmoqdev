@@ -498,7 +498,7 @@ func TestUI_Repost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, append(raw, "\n    non_negative: true\n"...), 0o644); err != nil {
+		if err := os.WriteFile(path, append(raw, "\n    non_negative: true\nsequence: true\n"...), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	})

@@ -29,6 +29,8 @@ dimensions:
     optional: true
 lock_order: [item, warehouse, customer_order, org, variant]
 lock_by: [item, warehouse]
+# Rezerv tannarxga taʼsir qilmaydi: orqa sanali buyurtma "ketma-ketlik buzildi" belgisini qöymaydi.
+sequence: false
 resources:
   - name: quantity
     non_negative: false

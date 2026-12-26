@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-// O'tkazilgan hujjatni tahrirlab qayta o'tkazish (0.56, POST .../repost) - demo sxemaning o'zi ustida.
+// O'tkazilgan hujjatni tahrirlab qayta o'tkazish (0.56, POST .../repost) - demo sxema, Stock tartibga bog'liq deb belgilangan.
 
 func TestSQLite_DocumentRepost(t *testing.T) {
-	runDocumentRepost(t, testServerSQLiteDemo(t, fixedNow))
+	runDocumentRepost(t, testServerSQLiteReg(t, sequenced(demoSchema(t), "Stock"), fixedNow, nil))
 }
 
 func TestIntegration_DocumentRepost(t *testing.T) {
-	runDocumentRepost(t, testServerPostgresDemo(t, fixedNow))
+	runDocumentRepost(t, testServerPostgresReg(t, sequenced(demoSchema(t), "Stock"), fixedNow, nil))
 }
 
 func runDocumentRepost(t *testing.T, ts *httptest.Server) {

@@ -843,6 +843,17 @@ suite without `-race` there and say so in your report.
     `storage.CheckNonNegative` message: change that text and the UI together
     (`TestUI_GroupPostMixed`).
 
+62. **Only order-dependent registers break the sequence (2026-12-26).** A
+    back-dated document sets `sequence_from` only through a register whose
+    result depends on document order (`RegisterDef.SequenceRule`,
+    `document/sequence.go`): by default one with `lock_by` (FIFO batches)
+    that has a later expense in the same `lock_by` group, or whose expense
+    took a batch received later. Plain balances (cash, bank, settlements,
+    ledgers) are sums and never set it. `sequence: true` in the register
+    YAML means "any later movement on the key", `false` means never. Post
+    and unpost use the same rule; do not add a second one. The month-close
+    check (`storage.CheckSequence`) relies on this mark.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

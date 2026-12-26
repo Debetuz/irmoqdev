@@ -503,6 +503,7 @@ rawRegister.lock_by 0.6.2
 rawRegister.lock_order 0.6.2
 rawRegister.name 0.6.2
 rawRegister.resources 0.6.2
+rawRegister.sequence 0.58.0
 rawRegister.synonyms 0.6.2
 rawRegister.totals 0.6.2
 rawRegister.type 0.6.2

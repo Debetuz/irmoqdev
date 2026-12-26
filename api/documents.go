@@ -648,7 +648,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.markSequence(r.Context(), doc, id, period)                   // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
+	document.MarkSequence(r.Context(), s.Store, doc, id)           // orqa sana bilan o'tkazildimi (ketma-ketlikni tiklash, 2026-12-01)
 	s.publishNotifications(result.Notifications, principalName(r)) // B72: notify(...) - Commit'dan keyin
 	addUserMessages(r.Context(), result.Messages)                  // user_message(...) - Commit'dan keyin
 	if result.Outbox > 0 {

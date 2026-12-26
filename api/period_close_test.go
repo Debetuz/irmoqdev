@@ -74,11 +74,11 @@ func periodCloseSchema(t *testing.T) *metadata.SchemaRegistry {
 }
 
 func TestSQLite_PeriodClose(t *testing.T) {
-	runPeriodClose(t, testServerSQLiteReg(t, periodCloseSchema(t), fixedNow, nil))
+	runPeriodClose(t, testServerSQLiteReg(t, sequenced(periodCloseSchema(t), "Stock"), fixedNow, nil))
 }
 
 func TestIntegration_PeriodClose(t *testing.T) {
-	runPeriodClose(t, testServerPostgresReg(t, periodCloseSchema(t), fixedNow, nil))
+	runPeriodClose(t, testServerPostgresReg(t, sequenced(periodCloseSchema(t), "Stock"), fixedNow, nil))
 }
 
 func runPeriodClose(t *testing.T, ts *httptest.Server) {

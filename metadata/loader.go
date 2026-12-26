@@ -133,8 +133,9 @@ type rawRegister struct {
 	Resources  []rawField        `yaml:"resources"`
 	Attributes []rawField        `yaml:"attributes"`
 	LockOrder  []string          `yaml:"lock_order"`
-	LockBy     []string          `yaml:"lock_by"` // ixtiyoriy qulf granulyarligi (2026-12-01, FIFO)
-	Totals     *rawTotals        `yaml:"totals"`  // ixtiyoriy oylik aylanma jamlanmalari (2026-09-19)
+	LockBy     []string          `yaml:"lock_by"`  // ixtiyoriy qulf granulyarligi (2026-12-01, FIFO)
+	Sequence   *bool             `yaml:"sequence"` // natijasi hujjatlar tartibiga bog'liqmi (0.58), standarti - lock_by borligi
+	Totals     *rawTotals        `yaml:"totals"`   // ixtiyoriy oylik aylanma jamlanmalari (2026-09-19)
 }
 
 // rawTotals — `totals: {enabled: true}` (OneBase namunasi, Ibrohim qarori).
@@ -1378,6 +1379,9 @@ func parseRegister(el errorList, rr rawRegister) *RegisterDef {
 
 	r.LockDimensionOrder = parseLockOrder(el, r, rr.LockOrder)
 	r.LockBy = parseLockBy(el, r, rr.LockBy)
+	if r.Sequence = rr.Sequence; r.Sequence != nil && r.Kind != KindBalance {
+		el.addf("sequence", "Register.%s: sequence faqat balance turidagi registr uçun", rr.Name)
+	}
 	return r
 }
 

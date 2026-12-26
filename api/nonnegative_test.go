@@ -23,7 +23,7 @@ func nonNegativeFS(flag string) fstest.MapFS {
 	return fstest.MapFS{
 		"catalogs/items.yaml": &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n")},
 		"registers/stock.yaml": &fstest.MapFile{Data: []byte("kind: register\nname: Stock\ntype: balance\ndimensions:\n  - {name: item, type: ref, ref: Catalog.Items}\n" +
-			"lock_order: [item]\nresources:\n  - {name: quantity, type: decimal, precision: 18, scale: 3" + flag + "}\n")},
+			"lock_order: [item]\nsequence: true\nresources:\n  - {name: quantity, type: decimal, precision: 18, scale: 3" + flag + "}\n")},
 		"documents/receipt.yaml": &fstest.MapFile{Data: []byte(doc("Receipt", "receipt"))},
 		"documents/sale.yaml":    &fstest.MapFile{Data: []byte(doc("Sale", "expense"))},
 	}

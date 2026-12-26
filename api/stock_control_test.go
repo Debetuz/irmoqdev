@@ -32,6 +32,13 @@ func demoSchema(t *testing.T) *metadata.SchemaRegistry {
 	return reg
 }
 
+// sequenced - registrni natijasi tartibga bog'liq deb belgilaydi (`sequence: true`): demo sxemada FIFO yöq.
+func sequenced(reg *metadata.SchemaRegistry, register string) *metadata.SchemaRegistry {
+	yes := true
+	reg.Registers[register].Sequence = &yes
+	return reg
+}
+
 func fixedNow() time.Time { return stockControlToday }
 
 // demoCounterparty — demo sxemadagi Counterparties spravochnigiga element

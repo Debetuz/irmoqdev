@@ -27,6 +27,10 @@ dimensions:
     type: ref
     ref: Catalog.Organizations
 lock_order: [counterparty, currency, kind, org]
+# Sotuv bo'nakni, tölov qarzni öqiydi (currency.settle) - ikkalasi bitta qulfda bölişi kerak.
+lock_by: [counterparty, currency, org]
+# Qarz yoki bo'nak ekani va kurs farqi oldingi hujjatlarga bog'liq: orqa sanali hujjat keyingilarini eskirtiradi.
+sequence: true
 resources:
   - name: amount_cur
     non_negative: false

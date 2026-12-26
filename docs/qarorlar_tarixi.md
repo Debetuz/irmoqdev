@@ -5595,3 +5595,25 @@ foydalanuvçi hujjatlarim buzilgan deb öyladi.
   javobga yangi maydon qöşiş: API şartnomasi özgarardi.
 - Xulosa `state.groupResult` da: röyxat qayta çizilganda ham, xato hujjatni oçib qaytganda ham turadi.
 - Test: `internal/uitest` `TestUI_GroupPostMixed`. AGENTS.md - 61-qoida.
+
+## Ketma-ketlik belgisi faqat tartibga bog'liq registrda (2026-12-26, 0.58)
+
+Hodisa: mijozda faqat kassa hujjatlari va kirim bor, sotuv yöq, lekin banner qayta ötkazişni söradi. Mijoz bazasi nusxasida
+eski qoida 283 hujjatning 282 tasiga belgi qöyişi mumkin edi, yangi qoida - birortasiga ham emas.
+
+- **Qaror (Ibrohim)**: avtomatik qoida + YAML kaliti. `lock_by` allaqaçon "skript guruhdagi hamma qatorni öqib tanlaydi"
+  degan maʼnoni beradi (AGENTS 3), şuning uçun u FIFO belgisi böldi va eski konfiguratsiyalar ham özgarişsiz işlaydi.
+  Qölda: `sequence: true|false` (`metadata.RegisterDef.SequenceRule`).
+- **Rad etilgan**: (a) faqat YAML kaliti - yangilanmagan konfiguratsiyada FIFO ogohlantirişi jimgina yöqolardi;
+  (b) skript öqigan qoldiqlar böyiça - "kassada pul yetadimi" tekşiruvi ham öqiş, kassa yana belgi qöyardi, undan
+  taşqari öqişlarni saqlaş uçun yangi jadval kerak bölardi.
+- **Çiqim uçun ikkinçi şart**: orqa sanali sotuv keyin kelgan partiyadan olgan bölsa ham belgi qöyiladi. Usiz oy yopiş
+  partiya qoldig'i öşa oyda manfiy ekanini sezmasdi.
+- **Bekor qiliş**: kirim bekor qilinsa faqat şu partiyaning özidagi keyingi harakat, çiqim bekor qilinsa guruhdagi keyingi
+  çiqim hisobga olinadi. Öçirişga belgilaş ham şu yöldan ötadi.
+- **Provodka belgi qöymaydi**, kalit ham berilmadi. Oqibati: `ledger_balances` ni `as_of` bilan öqib yozadigan hujjat
+  (hisobdan hisobga köçiriş) orqa sanali provodkadan keyin eskirsa, ogohlantiriş yöq. Kerak bölsa alohida qaror.
+- Savdo: `CurrencySettlements` ga `lock_by: [counterparty, currency, org]` qöşildi - sotuv bo'nakni, tölov qarzni öqiydi,
+  avval ular turli qulfda edi. `CurrencyCash` `true`, çunki qayta baholaş uning qoldig'ini öqiydi.
+- Belgi endi sörov kontekstiga bog'liq emas (`context.WithoutCancel`): ötkaziş yozilgan, belgi esa qolib ketmasin.
+- Test: `api/sequence_test.go` (SQLite + PostgreSQL). AGENTS.md - 62-qoida.
