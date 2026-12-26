@@ -1,5 +1,7 @@
 sana: hozir
-rasm: docs/images/yoriqnoma/home.jpg
+rasm: docs/images/telegram/bosh_sahifa_kirill.png
+rasm_lotin: docs/images/telegram/bosh_sahifa_lotin.png
+xabar: 2, 3
 ---
 **IrmoqDev нима?**
 

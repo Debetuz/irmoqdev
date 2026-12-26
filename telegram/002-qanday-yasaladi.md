@@ -1,5 +1,7 @@
 sana: hozir
-rasm: docs/images/yoriqnoma/configurator.jpg
+rasm: docs/images/telegram/konfigurator_kirill.png
+rasm_lotin: docs/images/telegram/konfigurator_lotin.png
+xabar: 4, 5
 ---
 **Дастур қандай яратилади?**
 

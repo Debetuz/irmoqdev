@@ -37,28 +37,38 @@ const (
 )
 
 // post - bitta post ikki yozuvda: cyr (özbek kirill) va lat (yangi lotin).
-type post struct{ name, date, image, cyr, lat string }
+// image, imageLat - şu yozuvdagi interfeys rasmi. ids - kanaldagi xabarlar raqami: post allaqaçon çiqqan bölsa yangisi
+// yuborilmaydi, şu xabarlar tuzatiladi.
+type post struct {
+	name, date, image, imageLat, cyr, lat string
+	ids                                   []int
+}
 
 // message - Telegram'ga ketadigan bitta xabar.
 type message struct {
 	text, image string
 	silent      bool // bildirişnomasiz
+	id          int  // 0 - yangi xabar, aks holda tuzatiladigan xabar raqami
 }
 
-// messages - rasmsiz post bitta xabar. Rasm izohi 1024 belgi bilan çeklangan, şuning uçun rasmli postda lotin matni
-// ikkinçi xabar bölib ketadi, bildirişnomasiz.
+// messages - rasmsiz post bitta xabar. Rasmli post ikkita: kirill matni kirill interfeys rasmi bilan, keyin lotin matni
+// lotin interfeys rasmi bilan (bildirişnomasiz).
 func (p post) messages() []message {
+	out := []message{{text: p.cyr + "\n\n➖➖➖\n\n" + p.lat}}
 	if p.image != "" {
-		return []message{{text: p.cyr, image: p.image}, {text: p.lat, silent: true}}
+		out = []message{{text: p.cyr, image: p.image}, {text: p.lat, image: p.imageLat, silent: true}}
 	}
-	return []message{{text: p.cyr + "\n\n➖➖➖\n\n" + p.lat}}
+	for i := range min(len(out), len(p.ids)) {
+		out[i].id = p.ids[i]
+	}
+	return out
 }
 
 func hasCyrillic(s string) bool {
 	return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Cyrillic, r) })
 }
 
-// parsePost - "sana:" va "rasm:" qatorlari, "---", kirill matn, "===", yangi lotin matn. Ikkala yozuv ham şart.
+// parsePost - "sana:", "rasm:", "rasm_lotin:" va "xabar:" qatorlari, "---", kirill matn, "===", yangi lotin matn. Ikkala yozuv ham şart.
 func parsePost(name, src string) (post, error) {
 	p := post{name: name}
 	head, body, ok := strings.Cut("\n"+strings.ReplaceAll(src, "\r\n", "\n"), "\n---\n")
@@ -82,9 +92,25 @@ func parsePost(name, src string) (post, error) {
 			p.date = v
 		case "rasm":
 			p.image = v
+		case "rasm_lotin":
+			p.imageLat = v
+		case "xabar":
+			for _, x := range strings.Split(v, ",") {
+				id, err := strconv.Atoi(strings.TrimSpace(x))
+				if err != nil || id <= 0 {
+					return p, fmt.Errorf("%s: xabar raqami notöğri: %q", name, v)
+				}
+				p.ids = append(p.ids, id)
+			}
 		default:
-			return p, fmt.Errorf("%s: nomaʼlum qator %q (sana, rasm)", name, line)
+			return p, fmt.Errorf("%s: nomaʼlum qator %q (sana, rasm, rasm_lotin, xabar)", name, line)
 		}
+	}
+	if (p.image == "") != (p.imageLat == "") {
+		return p, fmt.Errorf("%s: rasm (kirill interfeys) va rasm_lotin (lotin interfeys) birga beriladi", name)
+	}
+	if n := len(p.messages()); len(p.ids) > 0 && len(p.ids) != n {
+		return p, fmt.Errorf("%s: xabar qatorida %d ta raqam kerak", name, n)
 	}
 	cyr, lat, _ := strings.Cut(body, "\n===\n")
 	p.cyr, p.lat = strings.TrimSpace(cyr), strings.TrimSpace(lat)
@@ -157,12 +183,30 @@ func (s sender) send(p post) error {
 	return nil
 }
 
+// sendMessage - yangi xabar yuboradi yoki (id berilgan bölsa) kanaldagi xabarni tuzatadi.
 func (s sender) sendMessage(p message) error {
-	method, textKey := "sendMessage", "text"
+	method, fields := "sendMessage", map[string]string{"text": toHTML(p.text), "parse_mode": "HTML"}
+	switch {
+	case p.image != "" && p.id != 0: // matnli xabarga ham rasm qöşadi
+		media, err := json.Marshal(map[string]string{"type": "photo", "media": "attach://photo", "caption": toHTML(p.text), "parse_mode": "HTML"})
+		if err != nil {
+			return err
+		}
+		method, fields = "editMessageMedia", map[string]string{"media": string(media)}
+	case p.image != "":
+		method, fields = "sendPhoto", map[string]string{"caption": toHTML(p.text), "parse_mode": "HTML"}
+	case p.id != 0:
+		method = "editMessageText"
+	}
+	fields["chat_id"] = s.channel
+	if p.id != 0 {
+		fields["message_id"] = strconv.Itoa(p.id)
+	} else {
+		fields["disable_notification"] = strconv.FormatBool(p.silent)
+	}
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	if p.image != "" {
-		method, textKey = "sendPhoto", "caption"
 		b, err := os.ReadFile(filepath.Join(s.root, filepath.FromSlash(p.image)))
 		if err != nil {
 			return err
@@ -175,7 +219,7 @@ func (s sender) sendMessage(p message) error {
 			return err
 		}
 	}
-	for k, v := range map[string]string{"chat_id": s.channel, textKey: toHTML(p.text), "parse_mode": "HTML", "disable_notification": strconv.FormatBool(p.silent)} {
+	for k, v := range fields {
 		if err := w.WriteField(k, v); err != nil {
 			return err
 		}
@@ -202,6 +246,9 @@ func (s sender) sendMessage(p message) error {
 		return err
 	}
 	if json.Unmarshal(b, &r) != nil || !r.OK {
+		if p.id != 0 && strings.Contains(r.Description, "message is not modified") {
+			return nil // xabar allaqaçon şu holatda
+		}
 		return fmt.Errorf("Telegram rad etdi (%d): %s", resp.StatusCode, r.Description)
 	}
 	return nil

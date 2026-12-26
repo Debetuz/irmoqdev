@@ -1,5 +1,6 @@
 sana: 2027-01-04
-rasm: docs/images/readme/savdo_about.png
+rasm: docs/images/telegram/sotuv_kirill.png
+rasm_lotin: docs/images/telegram/sotuv_lotin.png
 ---
 **Амалий мисол: Savdo дастури**
 
