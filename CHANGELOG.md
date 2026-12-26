@@ -5,6 +5,21 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.58.1 (2026-12-26)
+
+- **Tuzatildi: maydon ixtiyoriy qilingandan keyin ham eski baza böş qiymatni rad etardi.** Majburiy maydon YAML'da
+  `optional: true` qilinsa, moslaştiriş ustundagi NOT NULL'ni qoldirardi va hujjat böş maydon bilan saqlanmasdi (yangi
+  bazada xato yöq edi). Endi çeklov olinadi: hujjat, tabel qismi va maʼlumotnoma uçun, SQLite va PostgreSQL. Maʼlumot,
+  indekslar va taşqi kalitlar özgarmaydi. 0.58.0 gaça moslaştirilgan bazalar ham tuzaladi: dastur (.exe) birinçi
+  oçilişda zaxira olib (`<baza>.before-update-<vaqt>.db`), server esa işga tuşişda. Maydonni majburiy qiliş avvalgidek
+  bazani özgartirmaydi.
+- **Baza böş qiymatni rad etsa, xabar maydonni aytadi**: "«Kontragent» maydoni töldirilmagan" - 4 tilda, SQLite va
+  PostgreSQL uçun; forma şu maydonni belgilaydi. Avval faqat "Amalni bajarib bölmadi" çiqardi.
+- **Tuzatildi: `visible_when` bilan yaşirilgan havola va rasm maydoni formada nomsiz qolib, qolgan maydonlarni surib
+  yuborardi.** `form.layout` li formalarda esa aksinça, maydon yöqolib yozuvi qolardi, `view: label`, `view: radio` va
+  `multiline` maydonlar ikki marta çiqardi. Endi maydon yozuvi va joyi bilan yaşiriladi, hamma maydoni yaşirilgan guruh
+  ham körinmaydi. Konfigurator jonli körinişida şartli maydonlar tanlab olişga oçiq qoladi.
+
 ## 0.58.0 (2026-12-26)
 
 - 0.57.0 alohida reliz qilinmagan: uning özgarişlari (zaxira rotatsiyasi tuzatilgani, Go 1.26.12 xavfsizlik tuzatişlari,

@@ -5639,3 +5639,24 @@ interfeys sarlavhaga serverning texnik matnini qöşardi (`DETAIL_CODES`).
   sozlamalari sahifalari - u yerda administratorga texnik matn körinadi.
 - Test: `internal/uitest/errors_test.go` (17 ta xato holati va hamma kod, 4 tilda), `api/errinfo_test.go` (SQLite + PostgreSQL).
   AGENTS.md - 63-qoida.
+
+## Ixtiyoriy bölgan maydon va eski NOT NULL (2026-12-26, 0.58.1)
+
+Hodisa: GishtZavod'da `CashOut.counterparty` va `flow_item` ixtiyoriy qilingan, eski bazada ustun NOT NULL qolgan: böş
+kontragent bilan saqlaş "NOT NULL constraint failed" berardi. `relax_column` faqat sxemadan olib taşlangan ustunlarga qarardi.
+
+- **Qaror**: `staleNotNull` (ikkala backend, `migrate_orphans.go`) bitta aylanişda ikki xil ustunni topadi: sxemada yöq
+  (avvalgidek) va sxemada ixtiyoriy (`optional_column`). Mezon - DDL generatori bergan taʼrifda NOT NULL yöqligi, alohida
+  qoida yozilmagan. Faqat maʼlumotnoma, hujjat va tabel qismi; registr tuzilmasi migratsiya qamrovidan taşqarida.
+- **Versiyasi teng baza**: 0.58.0 gaça moslaştirilgan bazada versiya allaqaçon yangi, moslaştiriş qayta işlamaydi. Şuning
+  uçun `RelaxOptionalColumns` har oçilişda tekşiradi; topilsagina `.exe` avval zaxira oladi. Server (`irmoq run`) zaxira
+  olmaydi: amal bitta tranzaksiyada va maʼlumotga tegmaydi.
+- **Teskari yönaliş**: ixtiyoriydan majburiyga qaytarilsa baza özgarmaydi - böş qiymatli eski qatorlar bölişi mumkin,
+  majburiylikni dastur tekşiradi.
+- **Xabar**: `storage.NotNullError` jadval va ustunni beradi, `columnField` uni maydonga aylantiradi. Bu himoya qatlami:
+  baza qölda özgartirilgan bölsa ham foydalanuvçi maydon nomini köradi. Registr ustuni hozirça umumiy matnda qoladi.
+- **`[hidden]`**: `display` berilgan har sinf atributni bosardi va har safar alohida qoida yozilardi (15 ta), `.ref-field`
+  va `.img-input` da unutilgan edi. Endi bitta umumiy `[hidden] { display: none !important; }`.
+- **Çegara**: ötkazilgan (yopiq) hujjatda `visible_when` avvaldan qöllanmaydi, hamma maydon körinadi.
+- Test: `storage/*/migrate_optional_test.go`, `standalone/optional_field_test.go`, `api/errinfo_notnull_test.go`,
+  `internal/uitest/visible_test.go`.
