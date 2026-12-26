@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.60.0 (çiqarilmagan)
+## 0.60.0 (2026-12-27)
 
 - **Yarim töldirilgan hujjatni qoralama qilib saqlaş** (1C «Записать»). Avval bitta majburiy maydon böş bölsa ham hujjat
   saqlanmasdi va kiritilgan qatorlar yöqolişi mumkin edi. Endi «Saqlaş» qabul qiladi va töldirilmagan maydonlarni aytadi,
