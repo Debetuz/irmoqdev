@@ -89,11 +89,11 @@ func TestConfiguratorObject_SetProps(t *testing.T) {
 	file := filepath.Join(dir, "documents", "sale.yaml")
 	script := props["script_inline"].(string) + "// izoh\n"
 	resp, b := doJSON(t, http.MethodPut, url, map[string]any{"set": map[string]any{
-		"numbering":     map[string]any{"prefix": "S-", "length": 8, "period": "month", "assign": "create"},
-		"script_inline": script,
-		"order_by":      []any{"created_at desc"},
-		"indexes":       []any{},
-		"closes_period": false,
+		"numbering":         map[string]any{"prefix": "S-", "length": 8, "period": "month", "assign": "create"},
+		"script_inline":     script,
+		"order_by":          []any{"created_at desc"},
+		"indexes":           []any{},
+		"closes_period":     false,
 		"incomplete_drafts": true,
 	}})
 	if resp.StatusCode != http.StatusOK {
