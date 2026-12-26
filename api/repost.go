@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -119,7 +120,8 @@ type repostItem struct {
 	Doc    string    `json:"doc"`
 	ID     string    `json:"id"`
 	Period time.Time `json:"period"`
-	Date   time.Time `json:"date"` // hujjat sanasi (navbatga tuşgan payt): keyin surilgan bölsa Period yangilanadi; nol - eski navbat
+	Seq    string    `json:"seq,omitempty"` // birinçi harakat id'si (UUIDv7 - ötkaziş tartibi); ötkazilmaganida böş
+	Date   time.Time `json:"date"`          // hujjat sanasi (navbatga tuşgan payt): keyin surilgan bölsa Period yangilanadi; nol - eski navbat
 }
 
 type repostQueue struct {
@@ -551,7 +553,7 @@ func (s *Server) saveRepostQueue(ctx context.Context, q *repostQueue) error {
 // to (nil - çegarasiz) ham kiradi.
 func (s *Server) collectRepost(ctx context.Context, from time.Time, to *time.Time, all bool) ([]repostItem, error) {
 	reg := s.reg()
-	periods := map[[2]string]time.Time{}
+	periods, seqs := map[[2]string]time.Time{}, map[[2]string]string{}
 	add := func(table, doc string) error {
 		where := []storage.Condition{
 			{Column: "recorder_type", Op: storage.OpEq, Value: doc},
@@ -573,6 +575,9 @@ func (s *Server) collectRepost(ctx context.Context, from time.Time, to *time.Tim
 			k := [2]string{doc, id}
 			if cur, seen := periods[k]; !seen || p.Before(cur) {
 				periods[k] = p
+			}
+			if mid := rec.ID; mid != "" && (seqs[k] == "" || mid < seqs[k]) {
+				seqs[k] = mid
 			}
 		}
 		return nil
@@ -602,19 +607,24 @@ func (s *Server) collectRepost(ctx context.Context, from time.Time, to *time.Tim
 	}
 	items := make([]repostItem, 0, len(periods))
 	for k, p := range periods {
-		items = append(items, repostItem{Doc: k[0], ID: k[1], Period: p})
+		items = append(items, repostItem{Doc: k[0], ID: k[1], Period: p, Seq: seqs[k]})
 	}
 	sortRepost(items)
 	return items, nil
 }
 
-// sortRepost - (sana, id) tartibi.
+// sortRepost - sana, bir xil sanada esa asl ötkaziliş tartibi (harakat id'si): şunda oldin ötgan hujjat yana ötadi. Ötkazilmagan
+// hujjatda harakat yöq - öz id'si (yaratiliş payti) olinadi; ikkalasi ham UUIDv7, demak vaqt böyiça soliştiriladi.
 func sortRepost(items []repostItem) {
 	sort.Slice(items, func(i, j int) bool {
 		if !items[i].Period.Equal(items[j].Period) {
 			return items[i].Period.Before(items[j].Period)
 		}
-		return items[i].ID < items[j].ID // UUIDv7 — yaratilish tartibi
+		a, b := cmp.Or(items[i].Seq, items[i].ID), cmp.Or(items[j].Seq, items[j].ID)
+		if a != b {
+			return a < b
+		}
+		return items[i].ID < items[j].ID
 	})
 }
 

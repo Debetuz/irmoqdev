@@ -781,7 +781,7 @@ function fromLocalInput(v) {
 function nowLocalInput() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; // soniyasiz bir daqiqadagi hujjatlar tartibi yöqolardi
 }
 
 // labelField — spravochnik elementini ro'yxatda nima bilan ko'rsatish:

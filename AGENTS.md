@@ -397,7 +397,10 @@ suite without `-race` there and say so in your report.
    clock like `period`); a header field named `date` is a schema error.
    `document.Create` fills it (now if absent), posting sets it to the
    posting period, lists/journals order and filter by it, Post without
-   `period` uses it. Old databases get it from `EnsureDocumentDates`
+   `period` uses it. A document dated today and posted from the UI
+   (`interactive`) gets the moment of posting (`Server.operativeMoment`,
+   2026-12-26); REST, exchange, back-dated and period-closing documents keep
+   their time. Old databases get it from `EnsureDocumentDates`
    (both backends; standalone format step 4, `irmoq run` at startup):
    posted documents take their earliest movement period, others the
    wall clock of `created_at`. New insert paths into document tables must

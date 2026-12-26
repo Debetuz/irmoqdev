@@ -371,7 +371,7 @@
   "doc.mode_not_operative": "Not operative (date is not today)",
   "doc.mode_operative": "Operative posting",
   "doc.mode_tip_not_operative": "Date is not today: as in 1C, the script usually does not check balances",
-  "doc.mode_tip_operative": "Date is today: the document script may check the current balance",
+  "doc.mode_tip_operative": "Date is today: when posted, the document time is set to the moment of posting. The document script may check the current balance",
   "doc.new_title": "{name}: new document",
   "doc.no_movements": "No movements.",
   "doc.no_records": "No records.",

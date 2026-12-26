@@ -629,6 +629,8 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.Interactive {
+		period = s.operativeMoment(doc, period)
+		header.Fields[metadata.DocumentDateColumn] = period // skript va savol ham şu sanani köradi
 		if err := s.postQuestion(r, doc, id, req.Confirmed, header.Fields, sections); err != nil {
 			writeError(w, err)
 			return
@@ -700,6 +702,25 @@ func isOperative(period, now time.Time) bool {
 	py, pm, pd := period.Date()
 	ny, nm, nd := now.Date()
 	return py == ny && pm == nm && pd == nd
+}
+
+// operativeMoment - interfeysdan BUGUNGI sana bilan ötkazilayotgan hujjatning vaqti: ötkaziş payti (0.59; 1C «operativ vaqt
+// belgisi»). Şunda bugungi hujjatlar ötkazilgan tartibda turadi va qayta ötkazişda kirim çiqimdan keyin çiqib qolmaydi. Bir
+// soniyada ikkitasi ötsa keyingisi bir soniya keyin (server jarayoni içida). Özgarmaydi: orqa yoki kelajak sana, davr
+// yopuvçi hujjat (uning vaqti - davr oxiri), boşqa dastur yuborgan hujjat va ötkazilganni tahrirlaş.
+func (s *Server) operativeMoment(doc *metadata.DocumentDef, period time.Time) time.Time {
+	now := s.now()
+	if doc.ClosesPeriod || !isOperative(period, now) {
+		return period
+	}
+	at := time.Date(now.Year(), now.Month(), now.Day(), now.Hour(), now.Minute(), now.Second(), 0, time.UTC)
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
+	if next := s.opLast.Add(time.Second); !at.After(s.opLast) && isOperative(next, now) {
+		at = next
+	}
+	s.opLast = at
+	return at
 }
 
 func (s *Server) now() time.Time {

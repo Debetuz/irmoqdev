@@ -5745,3 +5745,18 @@ faqat tahrir uçun oçilgan edi, unda 62-qoida (tartibga bog'liq registr) yöq e
 - **Çegara** (62-qoidadagi bilan bir xil): provodka qoldig'ini sanaga köra öqib yozadigan hujjat eskirsa, ogohlantiriş yöq.
 - `storage.Tx.HasLaterLedgerEntry` endi çaqirilmaydi; interfeysdan olib taşlaş alohida iş.
 - Test: `api/unpost_rule_test.go` (SQLite + PostgreSQL), `document/document_test.go`.
+
+## Operativ vaqt va bir xil vaqtdagi tartib (2026-12-26, 0.59)
+
+Soliştirmadagi B2 va B3. **Qaror (Ibrohim, 2026-12-26)**: bugungi hujjat vaqti ötkaziş paytiga qöyiladi; orqa sanaliga
+tegilmaydi. 0.56.2 da rad etilgani boşqa narsa edi: qayta ötkazişda vaqtni avtomatik suriş.
+
+- `Server.operativeMoment`: faqat `interactive` sörov, sana bugun, hujjat birinçi marta (yoki bekor qilingandan keyin)
+  ötkazilmoqda. Boşqa dastur yuborgan hujjatning vaqti haqiqiy hodisa vaqti - özgarmaydi. Davr yopuvçi hujjat - davr oxirida.
+- **Bir soniyada bir neça hujjat**: keyingisi +1 soniya (1C kabi), aks holda guruhlab ötkazilganlar yana bir xil vaqtda
+  qolardi. Köp hujjat birdan ötsa vaqt biroz oldinga ketadi, kun almaşsa - joriy vaqt. Server jarayoni içida.
+- **Tartib**: navbat (sana, birinçi harakat id'si). 0.56.1 da harakat id'si rad etilgani bekor qiliş TÖSIG'INI yeçiş uçun edi
+  (hujjatning turli registrlardagi tartibi); bu yerda har hujjatga bitta qiymat - eng kiçigi - olinadi, tösiq esa navbatda yöq.
+  Hujjat id'siga ötiş (1C «moment») rad etildi: kirimdan oldin yaratilgan, keyin ötkazilgan sotuv kirimdan oldinga tuşardi.
+- **Oçiq qoldi (B4)**: orqa sana bilan kiritilgan hujjatga soat qoidasi (kun oxiri) - alohida taklif, qaror yöq.
+- Test: `api/operative_time_test.go`.

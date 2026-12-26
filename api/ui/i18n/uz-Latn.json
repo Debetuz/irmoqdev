@@ -371,7 +371,7 @@
   "doc.mode_not_operative": "Operativ emas (sana bugun emas)",
   "doc.mode_operative": "Operativ ötkaziş",
   "doc.mode_tip_not_operative": "Sana bugun emas: 1Cʼdagidek skript odatda qoldiqni tekşirmaydi",
-  "doc.mode_tip_operative": "Sana bugun: hujjat skripti joriy qoldiqni tekşirişi mumkin",
+  "doc.mode_tip_operative": "Sana bugun: ötkazilganda hujjat vaqti ötkaziş paytiga qöyiladi. Hujjat skripti joriy qoldiqni tekşirişi mumkin",
   "doc.new_title": "{name}: yangi hujjat",
   "doc.no_movements": "Harakat yöq.",
   "doc.no_records": "Yozuv yöq.",
