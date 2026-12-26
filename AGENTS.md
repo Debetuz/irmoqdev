@@ -1020,8 +1020,8 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     external system and script. A document that was already posted (repost
     queue, restore after a failed edit, exchange) goes through
     `withPostedBefore`: only NULL is refused there, otherwise a rule added later
-    would block old documents. Posted documents, catalogs, exchange and import
-    stay strict.
+    would block old documents. Posted documents, catalogs, 1C exchange and file
+    import stay strict; exchange between IRMOQ bases carries a draft as it is.
 
 ## Workflow discipline
 

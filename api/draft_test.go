@@ -32,6 +32,7 @@ tabular_sections:
 
 const draftPost = `post_registers: [Debts]
 script_inline: |
+  if header.title == "yiqil" { x := decimal("son emas") }
   movements.Debts.add({movement_kind: "receipt", partner: header.partner, amount: decimal(header.amount)})
 `
 
@@ -53,6 +54,7 @@ func draftReg(t *testing.T) *metadata.SchemaRegistry {
 		"documents/billc.yaml": doc("BillC", on+"post_external:\n  transport: client\n  timeout: 1s\n  result_fields: [sign]\n"+
 			"  prepare: |\n    result({sign: \"CHEK\"})\n  finish: |\n    x := 1\n"),
 		"documents/contract.yaml": doc("Contract", on+"approval:\n  require_for_post: true\n  steps:\n    - {name: head, role: Manager}\n"),
+		"exchange/branches.yaml":  {Data: []byte("kind: exchange_plan\nname: Branches\nsynonyms: {ru: \"Филиалы\"}\ncontent: [Catalog.Partners, Document.Order]\n")},
 		"roles/manager.yaml":      {Data: []byte("kind: role\nname: Manager\npermissions:\n  documents: {\"*\": [read]}\n")},
 		"processors/make.yaml": {Data: []byte("kind: processor\nname: Make\nparams:\n  - {name: partner, type: ref, ref: Catalog.Partners}\nscript_inline: |\n" +
 			"  documents.Order.add({header: {partner: params.partner, title: \"\", amount: \"1\", due: \"2026-01-01T00:00:00Z\", kind: \"a\", urgent: false}, post: true})\n")},
@@ -192,6 +194,21 @@ func runIncompleteDrafts(t *testing.T, ts *httptest.Server, srv **Server) {
 		t.Errorf("hujjat buzildi: %v", h)
 	}
 
+	// Xato ötkazişning özida çiqsa, eski hujjat (kalitdan oldin böş matn bilan ötkazilgan) ham joyiga qaytadi.
+	raw := func(id string, fields m) {
+		t.Helper()
+		if err := e.srv.Store.Update(t.Context(), postgres.DocumentTable("Order"), id, fields, -1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	raw(id, m{"title": ""})
+	if code, b := e.call("POST", "documents/Order/"+id+"/repost", m{"header": m{"title": "yiqil"}}); code < 400 || b["code"] == "incomplete_document" {
+		t.Errorf("yiqiladigan tahrir: %d %v", code, b)
+	}
+	if h := e.get("Order", id); h["posted"] != true || h["title"] != "" {
+		t.Errorf("eski hujjat joyiga qaytmadi: %v", h)
+	}
+
 	draft := func(doc string, head m) string {
 		t.Helper()
 		return e.create("documents/"+doc, m{"incomplete": true, "header": head})
@@ -199,6 +216,12 @@ func runIncompleteDrafts(t *testing.T, ts *httptest.Server, srv **Server) {
 	// 6. Savol, taşqi tizim va kelişuv töliq bölmagan hujjatda işga tuşmaydi.
 	code, b = e.call("POST", "documents/Ask/"+draft("Ask", full(m{"title": ""}))+"/post", m{"interactive": true})
 	want("savoldan oldin", code, b, 422, "incomplete_document", "title")
+	ask := e.create("documents/Ask", m{"header": full(nil)})
+	if code, b := e.call("POST", "documents/Ask/"+ask+"/post", m{"interactive": true, "confirmed": true}); code != 200 {
+		t.Fatalf("savolli hujjat: %d %v", code, b)
+	}
+	code, b = e.call("POST", "documents/Ask/"+ask+"/repost", m{"interactive": true, "header": m{"title": ""}})
+	want("tahrir savolidan oldin", code, b, 422, "incomplete_document", "title")
 	for _, doc := range []string{"Bill", "BillC"} {
 		bill := draft(doc, full(m{"title": ""}))
 		path := "/post"
@@ -222,6 +245,10 @@ func runIncompleteDrafts(t *testing.T, ts *httptest.Server, srv **Server) {
 	if r["posted"] != float64(1) || len(failed) != 1 || failed[0].(m)["id"] != bad || failed[0].(m)["code"] != "incomplete_document" || missingNames(failed[0].(m)) != "kind" || !posted("Order", good) {
 		t.Errorf("guruhlab ötkaziş: %v", j)
 	}
+	r, _ = e.job(m{"documents": []string{"Ask"}})["result"].(m)
+	if failed, _ := r["failed_list"].([]any); len(failed) != 1 || failed[0].(m)["code"] != "incomplete_document" { // savoldan oldin
+		t.Errorf("guruhlab ötkaziş, savolli hujjat: %v", r)
+	}
 	// İşlov yaratgan hujjat ham.
 	if code, b := e.call("POST", "processors/Make/run", m{"params": m{"partner": partner}}); code != 200 || !strings.Contains(fmt.Sprint(b), "majburiy maydonlar") {
 		t.Errorf("işlov: %d %v", code, b)
@@ -231,12 +258,6 @@ func runIncompleteDrafts(t *testing.T, ts *httptest.Server, srv **Server) {
 	old := e.create("documents/Order", m{"header": full(nil)})
 	if code, b := e.call("POST", "documents/Order/"+old+"/post", m{}); code != 200 {
 		t.Fatalf("eski hujjat: %d %v", code, b)
-	}
-	raw := func(id string, fields m) {
-		t.Helper()
-		if err := e.srv.Store.Update(t.Context(), postgres.DocumentTable("Order"), id, fields, -1); err != nil {
-			t.Fatal(err)
-		}
 	}
 	raw(old, m{"title": ""})
 	if code, b := e.call("POST", "repost", m{"from": "2026-01-01T00:00:00Z"}); code != 200 || b["done"] != true || !posted("Order", old) {
@@ -248,5 +269,47 @@ func runIncompleteDrafts(t *testing.T, ts *httptest.Server, srv **Server) {
 	raw(old, m{"amount": nil})
 	if code, b := e.call("POST", "repost", m{"continue": true}); !strings.Contains(fmt.Sprint(b), "incomplete_document") || posted("Order", old) {
 		t.Errorf("yarimta hujjat navbatdan ötdi: %d %v", code, b)
+	}
+}
+
+// Bazalar orasidagi almaşuv: çala qoralama boricha ötadi (xabarni töxtatib qöymaydi), manbada ötkazilgan hujjat esa böş
+// matni bölsa ham qabul qiluvçida ötkaziladi.
+func TestSQLite_IncompleteDraftExchange(t *testing.T) {
+	var srv *Server
+	reg := draftReg(t)
+	runIncompleteDraftExchange(t, testServerSQLiteReg(t, reg, nil, func(s *Server) { srv = s }), &srv, testServerSQLiteReg(t, reg, nil, nil))
+}
+
+func TestIntegration_IncompleteDraftExchange(t *testing.T) {
+	var srv *Server
+	reg := draftReg(t)
+	runIncompleteDraftExchange(t, testServerSQLiteReg(t, reg, nil, func(s *Server) { srv = s }), &srv, testServerPostgresReg(t, reg, nil, nil))
+}
+
+func runIncompleteDraftExchange(t *testing.T, hq *httptest.Server, srv **Server, br *httptest.Server) {
+	type m = map[string]any
+	H, B := hq.URL+"/api/v1", br.URL+"/api/v1"
+	exDo(t, "hq self", "PUT", H+"/exchange/Branches/self", m{"code": "HQ", "title": "Markaz"})
+	exDo(t, "br self", "PUT", B+"/exchange/Branches/self", m{"code": "B1", "title": "Filial"})
+	exDo(t, "hq node", "PUT", H+"/exchange/Branches/nodes/B1", m{"title": "Filial", "url": br.URL}, http.StatusCreated)
+	exDo(t, "br node", "PUT", B+"/exchange/Branches/nodes/HQ", m{"title": "Markaz"}, http.StatusCreated)
+
+	partner := exDo(t, "hamkor", "POST", H+"/catalogs/Partners", m{"title": "Hamkor"})["id"]
+	old := exDo(t, "hujjat", "POST", H+"/documents/Order", m{"header": m{"partner": partner, "title": "x", "amount": "5", "due": "2026-01-01T00:00:00Z", "kind": "a", "urgent": false}})["id"].(string)
+	exDo(t, "ötkaziş", "POST", H+"/documents/Order/"+old+"/post", m{})
+	if err := (*srv).Store.Update(t.Context(), postgres.DocumentTable("Order"), old, m{"title": ""}, -1); err != nil {
+		t.Fatal(err)
+	}
+	half := exDo(t, "çala qoralama", "POST", H+"/documents/Order", m{"incomplete": true, "header": m{"urgent": false}, "sections": m{"rows": []any{m{"item": partner}}}})["id"].(string)
+	exDo(t, "sync", "POST", H+"/exchange/Branches/nodes/B1/sync", m{})
+
+	head := func(id string) m {
+		return exDo(t, "filialda", "GET", B+"/documents/Order/"+id, nil)["header"].(m)
+	}
+	if h := head(old); h["posted"] != true || h["title"] != "" {
+		t.Errorf("ötkazilgan hujjat: %v", h)
+	}
+	if h := head(half); h["posted"] != false || h["partner"] != nil || h["amount"] != nil {
+		t.Errorf("çala qoralama: %v", h)
 	}
 }

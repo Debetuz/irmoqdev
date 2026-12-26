@@ -138,7 +138,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «Ötkaziş» esa hammasini talab qiladi: böş maydonlar röyxati çiqadi, formada hammasi qizil bilan ajratiladi (tabel qismida
   qator raqami bilan). Yangi kalit: hujjatda `incomplete_drafts: true` (konfiguratorda ham bor). **Kalit yozilmagan
   hujjatda heç narsa özgarmaydi.** Sana doim majburiy, notögri qiymat qoralamada ham rad etiladi. Ötkazilgan hujjat,
-  maʼlumotnoma, almaşuv va fayldan yuklaş avvalgidek qatʼiy. Kalit yoqilgan hujjatning `before_write` skripti böş
+  maʼlumotnoma, 1C bilan almaşuv va fayldan yuklaş avvalgidek qatʼiy. Bazalar orasidagi almaşuv çala qoralamani boricha
+  olib ötadi, şuning uçun kalit hamma bazada birga yoqilsin. Kalit yoqilgan hujjatning `before_write` skripti böş
   (`undefined`) qiymatga tayyor bölişi kerak. API: yaratiş va yangilaşda `incomplete: true`; ötkazişda 422
   `incomplete_document`, `fields` röyxati bilan. Hozirça röyxat, çop şakli va hisobotlarda yarim hujjat uçun alohida
   körinişi yöq.

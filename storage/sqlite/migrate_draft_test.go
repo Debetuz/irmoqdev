@@ -12,7 +12,7 @@ import (
 
 // `incomplete_drafts` yoqilgan yangi reliz (0.59, A3): eski bazada majburiy maydon ustunlari ham NULL qabul qiladi, maʼlumot
 // joyida. Öçirilganda baza özgarmaydi.
-func draftSchema(t *testing.T, on bool) *metadata.SchemaRegistry {
+func draftSchema(t *testing.T, on bool, more ...string) *metadata.SchemaRegistry {
 	t.Helper()
 	flag := ""
 	if on {
@@ -23,7 +23,7 @@ func draftSchema(t *testing.T, on bool) *metadata.SchemaRegistry {
 		"d.yaml": {Data: []byte("kind: document\nname: CashOut\nposting: true\n" + flag + "header:\n  - {name: partner, type: ref, ref: Catalog.Partners}\n" +
 			"  - {name: note, type: string, length: 50}\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n  - {name: urgent, type: bool}\n" +
 			"  - {name: total, type: decimal, precision: 18, scale: 2, formula: \"amount * 2\"}\n" +
-			"tabular_sections:\n  rows:\n    - {name: item, type: ref, ref: Catalog.Partners}\n    - {name: name, type: string, length: 10}\n")},
+			"tabular_sections:\n  rows:\n    - {name: item, type: ref, ref: Catalog.Partners}\n    - {name: name, type: string, length: 10}\n" + strings.Join(more, ""))},
 	}, ".")
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +72,13 @@ func TestSQLite_MigrateIncompleteDrafts(t *testing.T) {
 		if cs, err := MigrateSchema(ctx, e, draftSchema(t, on), false); err != nil || len(cs) != 0 {
 			t.Errorf("yoqilgan=%v: %v, %v", on, cs, err)
 		}
+	}
+	// Keyin qöşilgan jadval qismining majburiy ustuni ham.
+	if _, err := MigrateSchema(ctx, e, draftSchema(t, true, "  extra:\n    - {name: item, type: ref, ref: Catalog.Partners}\n"), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.ExecContext(ctx, "INSERT INTO document_cashout_extra (doc_id, line_no, item) VALUES ('00000000-0000-0000-0000-0000000000c2', 1, NULL)"); err != nil {
+		t.Errorf("yangi jadval qismi: %v", err)
 	}
 	// Yangi baza ham şunday quriladi.
 	ddl, err := GenerateDDL(draftSchema(t, true))
