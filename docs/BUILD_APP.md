@@ -122,6 +122,10 @@ document is posted and the user gets a warning to check the receipt's time (noth
 unposted. For registers where a negative balance is normal (debts, settlements) write `non_negative: false`.
 `irmoq check` lists every balance resource where neither is written.
 
+When the user moves a document to another day, the form sets its time to 12:00:00. If goods usually arrive before they
+are sold on the same day, write `time_of_day: start` in the receipt document: a receipt entered in the evening for
+yesterday then stands before yesterday's sales. Other values: `"HH:MM"`, `end`, `keep` (leave the time alone).
+
 If the user wants a program setting "allow negative stock", declare a bool constant and tie the check to it:
 
 ```yaml

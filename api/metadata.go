@@ -397,6 +397,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		if dd, ok := s.reg().Document(d["name"].(string)); ok {
 			d["can_create"] = d["can_write"].(bool) && canCreateDocument(p, dd)
 			d["interactive_create"] = dd.InteractiveCreate
+			d["time_of_day"] = dd.TimeOfDay
 			if !dd.Postable { // ötkaziş heç narsani özgartirmaydi: tugmalari va "Qoralama" belgisi yöq (0.59, docposting.go)
 				d["postable"], d["can_post"] = false, false
 			}

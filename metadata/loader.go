@@ -161,6 +161,7 @@ type rawDocument struct {
 	ListTotals        []string                     `yaml:"list_totals"`        // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
 	ClosesPeriod      bool                         `yaml:"closes_period"`      // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
 	Posting           *bool                        `yaml:"posting"`            // ötkaziş tugmalari kerakmi (0.59, docposting.go)
+	TimeOfDay         string                       `yaml:"time_of_day"`        // boşqa kunga qöyilgan hujjat soati (0.59, daytime.go)
 	Sequence          *bool                        `yaml:"sequence"`           // qayta ötkaziş navbatiga kiradimi (0.59, docsequence.go)
 	History           bool                         `yaml:"history"`            // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
 	InteractiveCreate *bool                        `yaml:"interactive_create"` // false - faqat asosida yoki kod orqali (2026-12-17)
@@ -1668,6 +1669,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.ClosesPeriod = rd.ClosesPeriod
 	d.Sequence = rd.Sequence
 	d.Posting = rd.Posting
+	d.TimeOfDay = parseTimeOfDay(el, rd.Name, rd.TimeOfDay, rd.ClosesPeriod)
 	d.History = rd.History
 	d.InteractiveCreate = rd.InteractiveCreate == nil || *rd.InteractiveCreate
 

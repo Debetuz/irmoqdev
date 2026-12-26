@@ -602,6 +602,8 @@ type DocumentDef struct {
 	// interfeys ötkaziş tugmalarini körsatmaydi.
 	Posting  *bool
 	Postable bool
+	// TimeOfDay - `time_of_day` (0.59): formada kun almaştirilganda qöyiladigan soat, "HH:MM:SS"; böş - tegilmaydi (daytime.go).
+	TimeOfDay string
 	// OnChange — maydon o'zgarganda formada bajariladigan skriptlar (1C ПриИзменении,
 	// 2026-12-01): kalit "maydon" (sarlavha) yoki "qism.maydon"; qiymat — Tengo matni.
 	OnChange map[string]string

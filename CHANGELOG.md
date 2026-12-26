@@ -121,6 +121,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Bir-biriga havola qilgan yozuvlar (kontragent va uning asosiy şartnomasi) ikkalasi ham belgilangan bölsa birga öçadi, avval
   heç qaçon öçmasdi. Öçirişga belgilanganlar körsatilgan röyxatda administratorga «Yana» menyusida şu sahifaga havola çiqadi. API:
   `POST /api/v1/trash/delete` javobida `reason`, `refs[].samples`, `refs[].more`; bitta sörovda 10 000 tagaça yozuv.
+- **Orqa sana bilan kiritilgan hujjatning soati qoida bilan qöyiladi** (1C БП 3.0 kabi). Hujjat formasida sana boşqa kunga
+  almaştirilsa, soat 12:00:00 böladi: avval forma oçilgan daqiqa qolardi va keçqurun kiritilgan kirim şu kunning sotuvidan
+  keyin turib qolardi. Qölda qöyilgan soat saqlanadi, bugunga qaytarilsa joriy vaqt, saqlangan kunga qaytarilsa asl vaqti
+  tiklanadi. Yangi kalit: hujjatda `time_of_day: "HH:MM" | start | end | keep`, masalan kirim kun boşiga (`start`); davr
+  yopuvçi hujjatda standart qiymat kun oxiri. API, almaşuv va skript bergan vaqtga tegilmaydi.
 
 ## 0.58.1 (2026-12-26)
 

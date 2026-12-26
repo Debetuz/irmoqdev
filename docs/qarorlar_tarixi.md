@@ -5911,3 +5911,19 @@ beri bor edi (B39), lekin topiş qiyin va tekşiruvi töliq emas edi. Yangidan y
   öçiriş orasida (millisoniyalar) FK'siz joyga yangi havola yozilişi mumkin, uni töliq yopiş tranzaksiya içida öqişni talab
   qiladi; (c) skript matnida yoki sozlamada satr sifatida yozilgan identifikator.
 - Test: `api/trash_refs_test.go` (SQLite + PostgreSQL), `TestUI_TrashReasons`. AGENTS.md - 69-qoida.
+
+## Orqa sanali hujjatning soati (2026-12-26, 0.59)
+
+Soliştirmadagi B4 ("Operativ vaqt" bölimida oçiq qolgan edi). Ibrohim: "buni ham bajar"; namuna - 1C БП 3.0: sana qölda
+almaştirilsa 12:00:00.
+
+- **Standart 12:00:00**, rejadagi "şu kunning oxirgi hujjatidan keyin" emas: u serverdan sörov talab qiladi, ikki kişi bir
+  paytda kiritsa baribir bir xil çiqadi va foydalanuvçi natijani oldindan bila olmaydi. Bir xil 12:00 da tartibni
+  ötkaziliş ketma-ketligi hal qiladi (yuqoridagi "Tartib" bandi), yaʼni avval ötkazilgan avval turadi.
+- **`time_of_day` hujjat turida**: kirim kun boşiga kabi qoida korxonaga bog'liq, Go'da qotirilmaydi (AGENTS 3). Umumiy
+  (butun dastur uçun) sozlama qöşilmadi: ehtiyoj körinmadi.
+- **Faqat formada**: boşqa dastur yuborgan vaqt - haqiqiy hodisa vaqti. Foydalanuvçi qöygan soat ham haqiqiy, unga tegilmaydi.
+- **Maydondan çiqqanda** (yoki saqlaşda), har bosişda emas: yozib turgan paytda qiymat almaşsa brauzer yarim terilgan sonni
+  yöqotadi.
+- Davr yopuvçi hujjatda 23:59:59: 12:00 bölsa şu kunning ikkinçi yarmi yopilişdan taşqarida qolardi.
+- Test: `metadata/daytime_test.go`, `TestUI_DocTimeOfDay`; bir vaqtdagi kirim va çiqim - `TestPastShortage_Post`. AGENTS.md - 70-qoida.

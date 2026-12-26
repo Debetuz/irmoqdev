@@ -270,6 +270,7 @@ rawDocument.state_synonyms 0.6.2
 rawDocument.states 0.6.2
 rawDocument.synonyms 0.6.2
 rawDocument.tabular_sections 0.6.2
+rawDocument.time_of_day 0.59.0
 rawDocumentExtension.extends 0.6.2
 rawDocumentExtension.kind 0.6.2
 rawDocumentExtension.name 0.6.2

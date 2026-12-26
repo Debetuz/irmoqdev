@@ -6487,6 +6487,24 @@ async function documentForm(name, id) {
   };
   dateInput.el.addEventListener("input", showMode);
   showMode();
+  // Kun almaştirilganda soat (0.59, B4; 1C БП: 12:00:00) `time_of_day` dan: joriy soat qolsa orqa sanali kirim şu kunning
+  // sotuvidan keyin turib qolardi. Qölda qöyilgan soatga tegilmaydi. Maydondan çiqqanda: yozib turgan paytda qiymatni
+  // almaştirsak, brauzer yarim terilgan sonni yöqotadi.
+  const hms = (v) => (v.length === 16 ? v + ":00" : v).slice(11, 19);
+  const savedDate = id ? dateInput.el.value : "";
+  let settled = dateInput.el.value, ownTime = false;
+  const settleDate = () => {
+    const v = dateInput.el.value;
+    if (!v || v === settled) return;
+    if (hms(v) !== hms(settled)) ownTime = true;
+    else if (!ownTime && doc.time_of_day && v.slice(0, 10) !== settled.slice(0, 10)) {
+      const day = v.slice(0, 10), now = nowLocalInput();
+      dateInput.el.value = day === savedDate.slice(0, 10) ? savedDate : day === now.slice(0, 10) ? now : `${day}T${doc.time_of_day}`;
+    }
+    settled = dateInput.el.value;
+    if (settled !== v) for (const e of ["input", "change"]) dateInput.el.dispatchEvent(new Event(e, { bubbles: true }));
+  };
+  dateInput.el.addEventListener("blur", settleDate);
   const inputByName = new Map(headerInputs.map(([f, i]) => [f.name, i]));
   wireChoiceFilters(doc.header, inputByName);
   // Shartli ko'rinish/majburiylik/faqat o'qish (2026-12-07, visible_when ...).
@@ -6550,10 +6568,13 @@ async function documentForm(name, id) {
     if (!id) scheduleCompute();
   }
 
-  const capture = () => ({
-    header: { ...Object.fromEntries(headerInputs.filter(([f]) => !f.formula).map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
-    sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
-  });
+  const capture = () => {
+    settleDate(); // tugma maydondan çiqmasdan bosilgan bölişi mumkin (klaviatura)
+    return {
+      header: { ...Object.fromEntries(headerInputs.filter(([f]) => !f.formula).map(([f, i]) => [f.name, i.get()])), date: dateInput.get() },
+      sections: Object.fromEntries(editors.map((e) => [e.name, e.get()])),
+    };
+  };
   const save = async () => {
     const body = capture();
     if (!id && onecInfo) body.onec_create = onecCreateList(onecInfo, body);

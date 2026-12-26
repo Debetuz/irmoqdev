@@ -978,6 +978,15 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     transaction or not at all. A refusal names the concrete records that hold
     the reference, never a table or a type name.
 
+70. **Only the document form chooses a time for the user (2026-12-26).** When
+    the user moves a document to another day, the form sets the time from
+    `DocumentDef.TimeOfDay` (`time_of_day` in YAML, default 12:00:00, 23:59:59
+    for a period-closing document; `keep` switches it off). A time the user
+    typed is never replaced, and the value is changed only when the field is
+    left or the document is saved, not while a date is being typed. The API,
+    exchange, processors and the repost queue never move a document in time
+    (today's document: rule 28).
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this
