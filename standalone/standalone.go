@@ -340,6 +340,13 @@ func writeStorageFormat(ctx context.Context, eng *sqlite.Engine) error {
 	return err
 }
 
+// updateBackup - bazaning yangilaşdan oldingi nusxasi (<baza>.before-update-<vaqt>.db), yöli qaytadi.
+func updateBackup(ctx context.Context, path string) (string, error) {
+	now := time.Now()
+	base := strings.TrimSuffix(path, filepath.Ext(path))
+	return sqlite.Backup(ctx, path, fmt.Sprintf("%s.before-update-%s.db", base, strings.ReplaceAll(now.Format("20060102-150405.000"), ".", "-")), now)
+}
+
 // layerFallback - qatlam bilan sxema yuklanmagan, reg = asos (B64): bazada qatlam qo'shgan jadval/ustunlar
 // qolgan bo'lishi mumkin, shuning uchun tuzilma farqi rad etilmaydi (migratsiya baribir faqat qo'shadi) va
 // bazadagi sxema versiyasi yangilanmaydi - qatlam tuzatilgach keyingi ishga tushish qayta tekshiradi.
@@ -410,6 +417,23 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		if len(skipped) > 0 {
 			logf("DIQQAT: oldindan belgilangan hisoblar yozilmadi (kodi dasturda qo'shilgan hisobda band yoki ota hisob yo'q): %s", strings.Join(skipped, ", "))
 		}
+		// 0.58 gaça ixtiyoriy qilingan maydon ustuni NOT NULL bölib qolardi, versiya esa yangilangan - moslaştiriş qayta
+		// işlamaydi. Şunday ustun topilsa (faqat unda) avval zaxira olinadi.
+		if !layerFallback {
+			relaxed, err := eng.RelaxOptionalColumns(ctx, reg, func() error {
+				b, err := updateBackup(ctx, path)
+				if err == nil {
+					logf("ustunlarni tuzatişdan oldin zaxira: %s", b)
+				}
+				return err
+			})
+			if err != nil {
+				return fmt.Errorf("%s: ixtiyoriy maydon ustunlari tuzatilmadi, baza özgartirilmadi: %w", path, err)
+			}
+			for _, c := range relaxed {
+				logf("  - %s", c)
+			}
+		}
 		return writeStorageFormat(ctx, eng)
 	}
 	// Konfiguratsiya yangilanishi (B50c): tuzilma o'zgarishidan oldin avtomatik zaxira (1C "Обновление
@@ -430,8 +454,7 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		}
 	}
 	if backup == "" {
-		base := strings.TrimSuffix(path, filepath.Ext(path))
-		b, err := sqlite.Backup(ctx, path, fmt.Sprintf("%s.before-update-%s.db", base, strings.ReplaceAll(time.Now().Format("20060102-150405.000"), ".", "-")), time.Now())
+		b, err := updateBackup(ctx, path)
 		if err != nil {
 			return fmt.Errorf("%s: yangilashdan oldin zaxira olinmadi, baza o'zgartirilmadi: %w", path, err)
 		}

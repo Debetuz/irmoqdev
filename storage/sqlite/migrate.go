@@ -35,15 +35,12 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 	var tx *sql.Tx
 	var err error
 	// Sxemadan olib taşlangan NOT NULL ustunlar (migrate_orphans.go): ularni bösatiş jadvalni qayta qurişni, demak
-	// taşqi kalitlarni öçirişni talab qiladi. Buzuvçi rejimda ular baribir öçiriladi.
-	relax := false
-	if !destructive {
-		orph, oerr := orphanNotNull(ctx, e.db, reg)
-		if oerr != nil {
-			return nil, oerr
-		}
-		relax = len(orph) > 0
+	// taşqi kalitlarni öçirişni talab qiladi. Buzuvçi rejimda ular baribir öçiriladi. Ixtiyoriy bölgan maydonlar ham şunday.
+	orph0, opt0, oerr := staleNotNull(ctx, e.db, reg)
+	if oerr != nil {
+		return nil, oerr
 	}
+	relax := len(orph0)+len(opt0) > 0
 	// Enum qiymatlari özgargan jadvallar ham qayta quriladi (migrate_enums.go, tekşiruv H6).
 	enums, eerr := enumDiffs(ctx, e.db, reg)
 	if eerr != nil {
@@ -63,25 +60,17 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 	if destructive || relax {
 		// Jadvalni qayta qurish (tur o'zgarishi) FK'ni o'chirishni talab qiladi, `PRAGMA foreign_keys` esa tranzaksiya
 		// ichida ishlamaydi - shuning uchun bitta ulanishda: FK OFF -> tranzaksiya -> foreign_key_check -> Commit -> FK ON.
-		conn, cerr := e.db.Conn(ctx)
-		if cerr != nil {
-			return nil, translateError(cerr)
+		var done func()
+		if tx, done, err = e.beginNoFK(ctx); err != nil {
+			return nil, err
 		}
-		defer func() {
-			_, _ = conn.ExecContext(context.Background(), "PRAGMA foreign_keys = ON")
-			_ = conn.Close()
-		}()
-		if _, cerr := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); cerr != nil {
-			return nil, translateError(cerr)
-		}
-		tx, err = conn.BeginTx(ctx, nil)
+		defer done()
 	} else {
-		tx, err = e.db.BeginTx(ctx, nil)
+		if tx, err = e.db.BeginTx(ctx, nil); err != nil {
+			return nil, translateError(err)
+		}
+		defer func() { _ = tx.Rollback() }()
 	}
-	if err != nil {
-		return nil, translateError(err)
-	}
-	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS `+schemaFieldsTable+` (
 		table_name TEXT NOT NULL,
@@ -116,14 +105,22 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 	}
 	changes = append(changes, newTables...)
 
+	orph, optional, err := staleNotNull(ctx, tx, reg)
+	if err != nil {
+		return nil, err
+	}
+	if len(orph)+len(optional) > 0 && !relax && !destructive {
+		return nil, fmt.Errorf("migrate: NOT NULL ustunlar kutilmaganda topildi, migratsiyani qayta ishga tushiring")
+	}
+	opts, err := relaxOptional(ctx, tx, optional)
+	if err != nil {
+		return nil, err
+	}
+	for table := range optional {
+		touched[table] = true
+	}
+	changes = append(changes, opts...)
 	if !destructive {
-		orph, err := orphanNotNull(ctx, tx, reg)
-		if err != nil {
-			return nil, err
-		}
-		if len(orph) > 0 && !relax {
-			return nil, fmt.Errorf("migrate: NOT NULL ustunlar kutilmaganda topildi, migratsiyani qayta ishga tushiring")
-		}
 		for _, table := range sortedKeys2(orph) {
 			if err := relaxColumns(ctx, tx, table, orph[table]); err != nil {
 				return nil, fmt.Errorf("migrate %s: ustunlarni NULL qabul qiladigan qiliş: %w", table, translateError(err))
@@ -203,11 +200,11 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 	}
 
 	// Sxemada yöq, yozuvli maʼlumotnoma/hujjat jadvallari - yangi jadval yaratilgan qadamda ogohlantiriş (tekşiruv M9).
-	orph, err := orphanTables(ctx, tx, reg, changes)
+	left, err := orphanTables(ctx, tx, reg, changes)
 	if err != nil {
 		return nil, err
 	}
-	changes = append(changes, orph...)
+	changes = append(changes, left...)
 
 	if dryRun {
 		return changes, nil
@@ -241,6 +238,8 @@ const (
 	MigrateRetypeSkipped MigrateChangeKind = "retype_skipped"
 	// MigrateRelaxColumn - sxemada yöq ustun saqlandi, NOT NULL olib taşlandi (2026-12-19, migrate_orphans.go).
 	MigrateRelaxColumn MigrateChangeKind = "relax_column"
+	// MigrateOptionalColumn - sxemada ixtiyoriy bölgan ustunning eski NOT NULL çeklovi olindi (2026-12-26, migrate_orphans.go).
+	MigrateOptionalColumn MigrateChangeKind = "optional_column"
 	// MigrateEnumValues - `CHECK (ustun IN (...))` ruxsat etilgan qiymatlari yangilandi (2026-12-20, migrate_enums.go).
 	MigrateEnumValues MigrateChangeKind = "enum_values"
 	// MigrateOrphanTable - sxemada yöq maʼlumotnoma/hujjat jadvali yozuvlari bilan bazada qoldi (2026-12-20, tekşiruv M9).
@@ -269,6 +268,8 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: tur o'zgartirildi (%s -> %s)", c.Table, c.Column, c.From, c.To)
 	case MigrateRelaxColumn:
 		return fmt.Sprintf("%s.%s: sxemada yo'q - ustun ma'lumoti bilan saqlandi va NULL qabul qiladigan qilindi (o'chirish: -allow-destructive)", c.Table, c.Column)
+	case MigrateOptionalColumn:
+		return fmt.Sprintf("%s.%s: maydon ixtiyoriy - ustun endi NULL qabul qiladi (maʼlumot özgarmadi)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
 	case MigrateOrphanTable:

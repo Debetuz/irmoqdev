@@ -54,6 +54,8 @@ const (
 	MigrateRetypeSkipped MigrateChangeKind = "retype_skipped"
 	// MigrateRelaxColumn - sxemada yöq ustun saqlandi, NOT NULL olib taşlandi (2026-12-19, migrate_orphans.go).
 	MigrateRelaxColumn MigrateChangeKind = "relax_column"
+	// MigrateOptionalColumn - sxemada ixtiyoriy bölgan ustunning eski NOT NULL çeklovi olindi (2026-12-26, migrate_orphans.go).
+	MigrateOptionalColumn MigrateChangeKind = "optional_column"
 	// MigrateEnumValues - `CHECK (ustun IN (...))` ruxsat etilgan qiymatlari yangilandi (2026-12-20, migrate_enums.go).
 	MigrateEnumValues MigrateChangeKind = "enum_values"
 	// MigrateOrphanTable - sxemada yöq maʼlumotnoma/hujjat jadvali yozuvlari bilan bazada qoldi (2026-12-20, tekşiruv M9).
@@ -84,6 +86,8 @@ func (c MigrateChange) String() string {
 		return fmt.Sprintf("%s.%s: tur o'zgartirildi (%s -> %s)", c.Table, c.Column, c.From, c.To)
 	case MigrateRelaxColumn:
 		return fmt.Sprintf("%s.%s: sxemada yo'q - ustun ma'lumoti bilan saqlandi va NULL qabul qiladigan qilindi (o'chirish: -allow-destructive)", c.Table, c.Column)
+	case MigrateOptionalColumn:
+		return fmt.Sprintf("%s.%s: maydon ixtiyoriy - ustun endi NULL qabul qiladi (maʼlumot özgarmadi)", c.Table, c.Column)
 	case MigrateRetypeSkipped:
 		return fmt.Sprintf("%s.%s: tur o'zgargan (%s -> %s), lekin bu backend turni o'zgartira olmaydi - jadvalni qayta qurish kerak", c.Table, c.Column, c.From, c.To)
 	case MigrateOrphanTable:
@@ -156,6 +160,13 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 	}
 	changes = append(changes, newTables...)
 
+	// Ortiqça NOT NULL: sxemada ixtiyoriy bölgan maydonlar va (buzuvçi rejimdan taşqari) sxemadan olib taşlangan ustunlar -
+	// maʼlumoti saqlanadi, faqat çeklov olinadi (migrate_orphans.go).
+	rel, err := relaxStale(ctx, tx, reg, destructive)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, rel...)
 	if destructive {
 		ds, err := migrateDestructive(ctx, tx, reg)
 		if err != nil {
@@ -163,12 +174,6 @@ func MigrateSchemaOpts(ctx context.Context, db *sql.DB, reg *metadata.SchemaRegi
 		}
 		changes = append(changes, ds...)
 	} else {
-		// Sxemadan olib taşlangan NOT NULL ustunlar: maʼlumoti saqlanadi, NOT NULL olinadi (migrate_orphans.go).
-		rel, err := migrateOrphanColumns(ctx, tx, reg)
-		if err != nil {
-			return nil, err
-		}
-		changes = append(changes, rel...)
 		// VARCHAR uzunligi oşirilgan (string `length`, enum'ga uzunroq qiymat): kengaytiriş maʼlumotni yöqotmaydi.
 		wide, err := migrateWidenVarchar(ctx, tx, reg)
 		if err != nil {

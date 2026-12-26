@@ -19,31 +19,38 @@ import (
 //
 // Kalitga (PRIMARY KEY) kiruvçi va DEFAULT'li ustunlarga tegilmaydi: birinçisi kalitni özgartiriş demak (alohida
 // qaror), ikkinçisi yozuvni buzmaydi.
+//
+// Sxemada bor, lekin endi ixtiyoriy maydon ustuni ham şunday (2026-12-26): avval eski bazada NOT NULL qolib, maydonni böş
+// qoldirgan foydalanuvçi xato olardi. Farq ikkita: bunda DEFAULT'li ustun ham bösatiladi va faqat maʼlumotnoma, hujjat
+// va tabel qismlari köriladi (registr tuzilmasi migratsiya qamrovidan taşqarida). Teskari yönaliş (ixtiyoriydan
+// majburiyga) bazani özgartirmaydi: eski böş qiymatlar bor, majburiylikni dastur tekşiradi.
 
 type rowQuerier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-// orphanNotNull - mavjud jadvallarda sxemada yöq, NOT NULL, DEFAULT'siz va kalitga kirmaydigan ustunlar.
-func orphanNotNull(ctx context.Context, q rowQuerier, reg *metadata.SchemaRegistry) (map[string][]string, error) {
+// staleNotNull - bazada ortiqça qolgan NOT NULL ustunlar (jadval -> ustunlar), kalitga kiruvçilarsiz: orphan - sxemada yöq
+// va DEFAULT'siz, optional - sxemada ixtiyoriy.
+func staleNotNull(ctx context.Context, q rowQuerier, reg *metadata.SchemaRegistry) (orphan, optional map[string][]string, err error) {
 	ddl, err := GenerateDDL(reg)
 	if err != nil {
-		return nil, fmt.Errorf("migrate: DDL generatsiyasi: %w", err)
+		return nil, nil, fmt.Errorf("migrate: DDL generatsiyasi: %w", err)
 	}
-	out := map[string][]string{}
+	orphan, optional = map[string][]string{}, map[string][]string{}
+	fields := fieldTables(reg)
 	for _, stmt := range ddl.CreateTables {
 		table := wordAfter(stmt, "CREATE TABLE ")
 		if table == "" {
 			continue
 		}
-		names, _ := TableColumnDefs(stmt)
-		want := map[string]bool{}
-		for _, n := range names {
-			want[strings.ToLower(n)] = true
+		_, defs := TableColumnDefs(stmt)
+		want := map[string]string{}
+		for n, def := range defs {
+			want[strings.ToLower(n)] = def
 		}
 		rows, err := q.QueryContext(ctx, "SELECT name, \"notnull\", dflt_value, pk FROM pragma_table_info(?)", table)
 		if err != nil {
-			return nil, fmt.Errorf("migrate %s: %w", table, translateError(err))
+			return nil, nil, fmt.Errorf("migrate %s: %w", table, translateError(err))
 		}
 		for rows.Next() {
 			var name string
@@ -51,19 +58,110 @@ func orphanNotNull(ctx context.Context, q rowQuerier, reg *metadata.SchemaRegist
 			var dflt sql.NullString
 			if err := rows.Scan(&name, &notNull, &dflt, &pk); err != nil {
 				rows.Close()
-				return nil, err
+				return nil, nil, err
 			}
-			if notNull == 1 && !dflt.Valid && pk == 0 && !want[strings.ToLower(name)] {
-				out[table] = append(out[table], name)
+			if notNull == 0 || pk != 0 {
+				continue
+			}
+			def, ok := want[strings.ToLower(name)]
+			switch {
+			case !ok && !dflt.Valid:
+				orphan[table] = append(orphan[table], name)
+			case ok && fields[table] && stripTopLevel(def, notNullRe) == def:
+				optional[table] = append(optional[table], name)
 			}
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		rows.Close()
 	}
+	return orphan, optional, nil
+}
+
+// fieldTables - maydonlari migratsiya qilinadigan jadvallar: maʼlumotnoma, hujjat, tabel qismi.
+func fieldTables(reg *metadata.SchemaRegistry) map[string]bool {
+	out := map[string]bool{}
+	for name := range reg.Catalogs {
+		out[CatalogTable(name)] = true
+	}
+	for name, d := range reg.Documents {
+		out[DocumentTable(name)] = true
+		for _, sec := range d.TabularOrder {
+			out[DocumentSectionTable(name, sec)] = true
+		}
+	}
+	return out
+}
+
+// relaxOptional - ixtiyoriy maydonlar ustunlarining eski NOT NULL'ini oladi. Taşqi kalitlar çaqiruvçida öçirilgan böladi.
+func relaxOptional(ctx context.Context, tx *sql.Tx, optional map[string][]string) ([]MigrateChange, error) {
+	var changes []MigrateChange
+	for _, table := range sortedKeys2(optional) {
+		if err := relaxColumns(ctx, tx, table, optional[table]); err != nil {
+			return nil, fmt.Errorf("migrate %s: ixtiyoriy ustunlarni NULL qabul qiladigan qiliş: %w", table, translateError(err))
+		}
+		for _, c := range optional[table] {
+			changes = append(changes, MigrateChange{Table: table, Kind: MigrateOptionalColumn, Column: c})
+		}
+	}
+	return changes, nil
+}
+
+// RelaxOptionalColumns - sxema versiyasi özgarmagan baza oçilganda: ixtiyoriy maydonlarda eski NOT NULL qolgan bölsa oladi
+// (0.58 gaça migratsiya uni qoldirardi, versiya esa allaqaçon yangi - oddiy migratsiya qayta işlamaydi). before (nil
+// bölişi mumkin) özgarişdan oldin bir marta çaqiriladi (zaxira), xatosi hammasini töxtatadi. Natija - özgarişlar matni.
+func (e *Engine) RelaxOptionalColumns(ctx context.Context, reg *metadata.SchemaRegistry, before func() error) ([]string, error) {
+	_, optional, err := staleNotNull(ctx, e.db, reg)
+	if err != nil || len(optional) == 0 {
+		return nil, err
+	}
+	if before != nil {
+		if err := before(); err != nil {
+			return nil, err
+		}
+	}
+	tx, done, err := e.beginNoFK(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	changes, err := relaxOptional(ctx, tx, optional)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, translateError(err)
+	}
+	out := make([]string, len(changes))
+	for i, c := range changes {
+		out[i] = c.String()
+	}
 	return out, nil
+}
+
+// beginNoFK - taşqi kalitlar öçirilgan ulanişda tranzaksiya (jadvalni qayta quriş uçun; `PRAGMA foreign_keys` tranzaksiya
+// içida işlamaydi). done tranzaksiyani bekor qiladi (Commit'dan keyin tasirsiz) va kalitlarni qaytaradi.
+func (e *Engine) beginNoFK(ctx context.Context) (tx *sql.Tx, done func(), err error) {
+	conn, err := e.db.Conn(ctx)
+	if err != nil {
+		return nil, nil, translateError(err)
+	}
+	restore := func() {
+		_, _ = conn.ExecContext(context.Background(), "PRAGMA foreign_keys = ON")
+		_ = conn.Close()
+	}
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		restore()
+		return nil, nil, translateError(err)
+	}
+	tx, err = conn.BeginTx(ctx, nil)
+	if err != nil {
+		restore()
+		return nil, nil, translateError(err)
+	}
+	return tx, func() { _ = tx.Rollback(); restore() }, nil
 }
 
 // relaxColumns - jadvalni joriy taʼrifidan qayta quradi, cols ustunlarining NOT NULL'ini olib taşlab. Taşqi kalitlar

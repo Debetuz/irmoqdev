@@ -113,6 +113,7 @@ type totalsAdmin interface {
 	storage.IndexSyncer
 	EnsureDocumentDates(ctx context.Context, reg *metadata.SchemaRegistry) (int, error)
 	SyncFieldIDs(ctx context.Context, reg *metadata.SchemaRegistry) error
+	RelaxOptionalColumns(ctx context.Context, reg *metadata.SchemaRegistry, before func() error) ([]string, error)
 }
 
 func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyDDL bool, totalsCmd, transferTo string) error {
@@ -202,6 +203,16 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	// `id:` li maydonlarning joriy ustun nomi (2026-12-19): keyingi qayta nomlaş "yangi ustun" deb öqilmasin.
 	if err := admin.SyncFieldIDs(ctx, reg); err != nil {
 		return fmt.Errorf("maydon identifikatorlari xaritasini yozishda xato: %w", err)
+	}
+
+	// Ixtiyoriy maydonlarda qolgan eski NOT NULL (2026-12-26): server tuzilmani özi moslaştirmaydi, lekin bu çeklov böş
+	// qoldirilgan maydonni rad etardi. Maʼlumot özgarmaydi, topilmasa heç narsa qilinmaydi.
+	relaxed, err := admin.RelaxOptionalColumns(ctx, reg, nil)
+	if err != nil {
+		return fmt.Errorf("ixtiyoriy maydon ustunlarini tuzatişda xato: %w", err)
+	}
+	for _, c := range relaxed {
+		log.Printf("baza: %s", c)
 	}
 
 	if totalsCmd != "" {
