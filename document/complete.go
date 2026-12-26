@@ -36,11 +36,7 @@ func (e *IncompleteError) Unwrap() error { return e.Fields[0] }
 
 // CheckComplete - hujjatni ötkazişdan oldin: hamma majburiy (şu jumladan şartli majburiy) maydon töldirilganmi. Faqat
 // `incomplete_drafts` hujjatda tekşiradi - qolganlarida böş maydon saqlaşdayoq rad etiladi. Xato - *IncompleteError.
-//
-// wasPosted - hujjat ilgari ötkazilgan edi (qayta ötkaziş navbati, eski holatni tiklaş, almaşuv): qat'iy saqlaş böş matnga
-// yöl qöygan va şartli majburiylik keyin eʼlon qilingan bölişi mumkin, bular uni ötkazilmagan holda qoldirmaydi. NULL esa
-// faqat yarimta qoralamadan keladi va hamişa rad etiladi.
-func CheckComplete(doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any, wasPosted bool) error {
+func CheckComplete(doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) error {
 	if !doc.IncompleteDrafts {
 		return nil
 	}
@@ -48,10 +44,10 @@ func CheckComplete(doc *metadata.DocumentDef, header map[string]any, sections ma
 	check := func(section string, row int, fields []metadata.FieldDef, values map[string]any) {
 		for _, f := range fields {
 			need := f.CanBeBlank() && !f.Optional
-			if !wasPosted && len(f.RequiredWhen) > 0 && metadata.ConditionsMet(f.RequiredWhen, values, fields) {
+			if len(f.RequiredWhen) > 0 && metadata.ConditionsMet(f.RequiredWhen, values, fields) {
 				need = true
 			}
-			if v := values[f.Name]; need && (v == nil || v == "" && !wasPosted) {
+			if v := values[f.Name]; need && (v == nil || v == "") {
 				missing = append(missing, &FieldError{Group: metadata.PermDocuments, Object: doc.Name, Section: section, Row: row, Field: f.Name,
 					Reason: ReasonRequired, Err: fmt.Errorf("%w: %q", ErrRequiredWhen, f.Name)})
 			}

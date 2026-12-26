@@ -5965,9 +5965,11 @@ forma); röyxat, çop şakli, hisobot va "asosida kiritiş" - 2-bosqiç.
   maʼlumotni yöqotardi. Yangi yozuvlarni tekşiruv uşlaydi.
 - **Ötkaziş tekşiruvi eng boşida**: savol, kelişuv, fiskal çek va skriptdan oldin. Çek çiqib, keyin hujjat ötmay qolmasin.
   Yöllari: forma, REST, guruhlab, davr böyiça, taşqi tizim, 1C navbati, işlov skripti, tahrir.
-- **Ilgari ötkazilgan hujjat yengilroq tekşiriladi** (`withPostedBefore`): qayta ötkaziş navbati, tahrir muvaffaqiyatsiz
-  bölganda joyiga qaytariş, almaşuv. Faqat NULL rad etiladi: keyin qöşilgan `required_when` eski hujjatni töxtatib qöymasin.
-  Tekşiruvni butunlay öçirib bölmaydi: navbatdagi hujjat töxtab turganda tahrirlangan bölişi mumkin.
+- **Ilgari ötkazilgan hujjat tekşirilmaydi** (`withPostedBefore`): qayta ötkaziş navbati, tahrir muvaffaqiyatsiz bölganda
+  joyiga qaytariş, almaşuv. Birinçi variantda faqat NULL rad etilardi ("NULL faqat çala qoralamadan keladi" deb), lekin bu
+  notögri ekan: majburiy maydon keyingi relizda qöşilsa, eski hujjatlarda u NULL (migratsiya qiymat öylab topmaydi) va
+  navbat hammasini ötkazilmagan holda qoldirardi. Buning örniga töxtagan navbatdagi hujjatni çala saqlab bölmaydi
+  (`queuedComplete`): navbat uni keyin savolsiz ötkazadi.
 - **Hamma böş maydon bittada aytiladi** (matnda 10 tagaça, javobda 100 tagaça): bittadan aytilsa foydalanuvçi har safar
   qaytadan bosadi.
 - Test: `metadata/draft_test.go`, `migrate_draft_test.go` (SQLite va PostgreSQL), `api/draft_test.go` (2 baza),

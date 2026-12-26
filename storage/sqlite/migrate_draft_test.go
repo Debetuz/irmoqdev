@@ -14,7 +14,14 @@ import (
 // joyida. Öçirilganda baza özgarmaydi.
 func draftSchema(t *testing.T, on bool, more ...string) *metadata.SchemaRegistry {
 	t.Helper()
-	flag := ""
+	flag, header, sections := "", "", ""
+	for _, x := range more {
+		if h, ok := strings.CutPrefix(x, "HEADER:"); ok {
+			header += h
+		} else {
+			sections += x
+		}
+	}
 	if on {
 		flag = "incomplete_drafts: true\n"
 	}
@@ -22,8 +29,8 @@ func draftSchema(t *testing.T, on bool, more ...string) *metadata.SchemaRegistry
 		"p.yaml": {Data: []byte("kind: catalog\nname: Partners\nattributes:\n  - {name: title, type: string, length: 50}\n")},
 		"d.yaml": {Data: []byte("kind: document\nname: CashOut\nposting: true\n" + flag + "header:\n  - {name: partner, type: ref, ref: Catalog.Partners}\n" +
 			"  - {name: note, type: string, length: 50}\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n  - {name: urgent, type: bool}\n" +
-			"  - {name: total, type: decimal, precision: 18, scale: 2, formula: \"amount * 2\"}\n" +
-			"tabular_sections:\n  rows:\n    - {name: item, type: ref, ref: Catalog.Partners}\n    - {name: name, type: string, length: 10}\n" + strings.Join(more, ""))},
+			"  - {name: total, type: decimal, precision: 18, scale: 2, formula: \"amount * 2\"}\n" + header +
+			"tabular_sections:\n  rows:\n    - {name: item, type: ref, ref: Catalog.Partners}\n    - {name: name, type: string, length: 10}\n" + sections)},
 	}, ".")
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +86,10 @@ func TestSQLite_MigrateIncompleteDrafts(t *testing.T) {
 	}
 	if _, err := e.db.ExecContext(ctx, "INSERT INTO document_cashout_extra (doc_id, line_no, item) VALUES ('00000000-0000-0000-0000-0000000000c2', 1, NULL)"); err != nil {
 		t.Errorf("yangi jadval qismi: %v", err)
+	}
+	// Hujjatlari bor jadvalga yangi majburiy maydon: eski hujjatlarda böş qoladi.
+	if _, err := MigrateSchema(ctx, e, draftSchema(t, true, "  extra:\n    - {name: item, type: ref, ref: Catalog.Partners}\n", "HEADER:  - {name: agent, type: ref, ref: Catalog.Partners}\n"), false); err != nil {
+		t.Errorf("yangi majburiy maydon: %v", err)
 	}
 	// Yangi baza ham şunday quriladi.
 	ddl, err := GenerateDDL(draftSchema(t, true))

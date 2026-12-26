@@ -536,6 +536,7 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	full := doc
 	if doc, err = saveRules(doc, body); err != nil {
 		writeError(w, err)
 		return
@@ -549,6 +550,13 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+
+	if body.Incomplete {
+		if err := s.queuedComplete(r.Context(), full, id, header, sections); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 
 	if !s.writeHiddenOK(w, r, metadata.PermDocuments, doc.Name, header) {

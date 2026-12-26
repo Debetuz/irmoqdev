@@ -1018,9 +1018,11 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     turning it off leaves them nullable. A new way to post must call
     `checkComplete` (`api/draft.go`) before the posting question, approval,
     external system and script. A document that was already posted (repost
-    queue, restore after a failed edit, exchange) goes through
-    `withPostedBefore`: only NULL is refused there, otherwise a rule added later
-    would block old documents. Posted documents, catalogs, 1C exchange and file
+    queue, restore after a failed edit, exchange) is not checked
+    (`withPostedBefore`): a mandatory field added in a later release is empty in
+    old documents, and the check would leave them unposted. In return a document
+    waiting in a stopped repost queue cannot be saved incomplete
+    (`queuedComplete`). Posted documents, catalogs, 1C exchange and file
     import stay strict; exchange between IRMOQ bases carries a draft as it is.
 
 ## Workflow discipline

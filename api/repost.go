@@ -900,9 +900,6 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 			sv[k] = rows
 		}
 		number = header.Fields["number"]
-		if e = checkComplete(withPostedBefore(ctx), doc, header.Fields, sections); e != nil { // orada yarimta qilib saqlangan
-			return number, e, nil
-		}
 		if _, e = posting.PostDocument(ctx, reg, s.Store, posting.Input{
 			Document: doc, DocumentID: it.ID, Period: it.Period, Operative: false, Header: hv, Sections: sv, ExpectVersion: recordVersion(header),
 			BalancesUpTo: q.To,

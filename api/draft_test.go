@@ -254,21 +254,31 @@ func runIncompleteDrafts(t *testing.T, ts *httptest.Server, srv **Server) {
 		t.Errorf("işlov: %d %v", code, b)
 	}
 
-	// 8. Kalitdan oldin ötkazilgan hujjatda böş matn bölişi mumkin: qayta ötkaziş uni qoralamaga aylantirib qöymaydi.
+	// 8. Kalitdan yoki yangi majburiy maydondan oldin ötkazilgan hujjatda böş joy bölişi mumkin: qayta ötkaziş uni qoralamaga aylantirib qöymaydi.
 	old := e.create("documents/Order", m{"header": full(nil)})
 	if code, b := e.call("POST", "documents/Order/"+old+"/post", m{}); code != 200 {
 		t.Fatalf("eski hujjat: %d %v", code, b)
 	}
-	raw(old, m{"title": ""})
+	raw(old, m{"title": "", "due": nil}) // NULL - maydon keyingi relizda qöşilgan
 	if code, b := e.call("POST", "repost", m{"from": "2026-01-01T00:00:00Z"}); code != 200 || b["done"] != true || !posted("Order", old) {
 		t.Errorf("qayta ötkaziş: %d %v", code, b)
 	}
-	// Navbatda qolgan hujjat orada yarimta qilib saqlansa, navbat uni böş maydonlar bilan ötkazib yubormaydi.
+	// Töxtagan navbatdagi hujjat qoralama emas: yarimta saqlanmaydi, aks holda navbat uni böş maydonlar bilan ötkazardi.
 	q := []queueItem{{"Order", old, "2026-02-01T10:00:00Z"}}
 	stopQueue(t, &savdoEnv{ts: ts}, e.srv, q)
-	raw(old, m{"amount": nil})
-	if code, b := e.call("POST", "repost", m{"continue": true}); !strings.Contains(fmt.Sprint(b), "incomplete_document") || posted("Order", old) {
-		t.Errorf("yarimta hujjat navbatdan ötdi: %d %v", code, b)
+	code, b = e.call("PUT", "documents/Order/"+old, m{"incomplete": true, "header": m{"title": "n", "kind": nil}, "sections": m{"rows": []any{m{"item": partner}}}})
+	want("navbatdagi hujjat", code, b, 422, "incomplete_document", "due kind rows[1].quantity")
+	if h := e.get("Order", old); h["title"] != "" || h["kind"] != "a" {
+		t.Errorf("navbatdagi hujjat özgardi: %v", h)
+	}
+	if code, b := e.call("PUT", "documents/Order/"+old, m{"incomplete": true, "header": m{"title": "n", "due": "2026-01-01T00:00:00Z"}}); code >= 300 {
+		t.Errorf("navbatdagi hujjatni töldiriş: %d %v", code, b)
+	}
+	if code, b := e.call("PUT", "documents/Order/"+bad, m{"incomplete": true, "header": m{"title": ""}}); code >= 300 {
+		t.Errorf("navbatda yöq qoralama: %d %v", code, b)
+	}
+	if code, b := e.call("POST", "repost", m{"continue": true}); code != 200 || !posted("Order", old) {
+		t.Errorf("navbat davomi: %d %v", code, b)
 	}
 }
 
@@ -297,7 +307,7 @@ func runIncompleteDraftExchange(t *testing.T, hq *httptest.Server, srv **Server,
 	partner := exDo(t, "hamkor", "POST", H+"/catalogs/Partners", m{"title": "Hamkor"})["id"]
 	old := exDo(t, "hujjat", "POST", H+"/documents/Order", m{"header": m{"partner": partner, "title": "x", "amount": "5", "due": "2026-01-01T00:00:00Z", "kind": "a", "urgent": false}})["id"].(string)
 	exDo(t, "ötkaziş", "POST", H+"/documents/Order/"+old+"/post", m{})
-	if err := (*srv).Store.Update(t.Context(), postgres.DocumentTable("Order"), old, m{"title": ""}, -1); err != nil {
+	if err := (*srv).Store.Update(t.Context(), postgres.DocumentTable("Order"), old, m{"title": "", "due": nil}, -1); err != nil {
 		t.Fatal(err)
 	}
 	half := exDo(t, "çala qoralama", "POST", H+"/documents/Order", m{"incomplete": true, "header": m{"urgent": false}, "sections": m{"rows": []any{m{"item": partner}}}})["id"].(string)
