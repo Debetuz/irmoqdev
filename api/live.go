@@ -20,6 +20,7 @@ import (
 //     Faqat obyektni o'qish huquqi bor foydalanuvchiga; qator cheklovi (RLS) yoki yashirin maydoni bor foydalanuvchiga
 //     id'siz (qaysi yozuv o'zgargani oshkor bo'lmasin). `client` - o'zgarishni qilgan brauzer yorlig'i (X-Irmoq-Client),
 //     UI o'z o'zgarishini qayta yuklamaydi.
+//   - editing {document, id, editors, rev} - shu hujjat formasi ochiq yorliqlarga: kim tahrirlayapti (editing.go).
 //   - notify  {message, from} - skriptdan `notify(kimga, "matn")`: login, "role:Nom" yoki "*" (hamma onlayn).
 //
 // Shina jarayon ichida (bitta server). Sekin mijozning navbati to'lsa hodisa unga yuborilmaydi (server kutmaydi);
@@ -43,16 +44,28 @@ type liveEvent struct {
 }
 
 type liveSub struct {
-	p  *principal
-	ch chan []byte
+	p   *principal
+	key tabKey // brauzer yorlig'i (editing.go); client bo'sh - belgisiz mijoz
+	ch  chan []byte
+}
+
+func (s *liveSub) send(event string, data []byte) {
+	select {
+	case s.ch <- []byte("event: " + event + "\ndata: " + string(data) + "\n\n"):
+	default: // sekin mijoz - tashlanadi
+	}
 }
 
 type liveHub struct {
 	mu   sync.Mutex
 	subs map[*liveSub]struct{}
+	// Oçiq formalar (editing.go).
+	forms   map[tabKey]*tabForm
+	editRev uint64
+	grace   time.Duration // 0 - editGrace
 }
 
-func (h *liveHub) add(p *principal) (*liveSub, bool) {
+func (h *liveHub) add(p *principal, client string) (*liveSub, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.subs == nil {
@@ -61,15 +74,21 @@ func (h *liveHub) add(p *principal) (*liveSub, bool) {
 	if len(h.subs) >= maxLiveSubs {
 		return nil, false
 	}
-	s := &liveSub{p: p, ch: make(chan []byte, liveBuffer)}
+	s := &liveSub{p: p, key: keyOf(p, client), ch: make(chan []byte, liveBuffer)}
 	h.subs[s] = struct{}{}
+	if f := h.forms[s.key]; f != nil {
+		f.lost = time.Time{} // qayta ulandi
+	}
 	return s, true
 }
 
 func (h *liveHub) remove(s *liveSub) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	delete(h.subs, s)
-	h.mu.Unlock()
+	if f := h.forms[s.key]; f != nil && !h.connected(s.key) {
+		h.lose(s.key, f, time.Now())
+	}
 }
 
 func (h *liveHub) count() int {
@@ -95,17 +114,14 @@ func (h *liveHub) publish(ev liveEvent) {
 		if err != nil {
 			continue
 		}
-		select {
-		case s.ch <- []byte("event: " + ev.Type + "\ndata: " + string(b) + "\n\n"):
-		default: // sekin mijoz - tashlanadi
-		}
+		s.send(ev.Type, b)
 	}
 }
 
 // GET /api/v1/events
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
-	sub, ok := s.live.add(principalOf(r))
+	sub, ok := s.live.add(principalOf(r), clientOf(r))
 	if !ok {
 		http.Error(w, "juda ko'p ulanish", http.StatusServiceUnavailable)
 		return

@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -34,7 +33,6 @@ import (
 
 type repostEditRequest struct {
 	body        documentBody
-	version     int64 // > 0 bo'lsa - forma ochilgandagi versiya (boshqa foydalanuvchi o'zgartirgan bo'lsa 409)
 	interactive bool
 	confirmed   bool
 }
@@ -49,15 +47,6 @@ func decodeRepostEdit(r *http.Request) (repostEditRequest, error) {
 		return repostEditRequest{}, err
 	}
 	req := repostEditRequest{body: body}
-	if v, ok := raw["version"]; ok && v != nil {
-		n, ok := v.(json.Number)
-		if !ok {
-			return repostEditRequest{}, fmt.Errorf("\"version\" butun son bo'lishi kerak")
-		}
-		if req.version, err = n.Int64(); err != nil || req.version < 0 {
-			return repostEditRequest{}, fmt.Errorf("\"version\" butun son bo'lishi kerak")
-		}
-	}
 	for k, dst := range map[string]*bool{"interactive": &req.interactive, "confirmed": &req.confirmed} {
 		if v, ok := raw[k]; ok && v != nil {
 			b, ok := v.(bool)
@@ -130,7 +119,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("document: %s (%s): %w", doc.Name, id, posting.ErrMarkedForDeletion))
 		return
 	}
-	if req.version > 0 && req.version != recordVersion(old) {
+	if v := req.body.Version; v > 0 && v != recordVersion(old) {
 		writeError(w, fmt.Errorf("document: %s (%s): %w — hujjat formadan keyin o'zgargan, qayta oching", doc.Name, id, storage.ErrStaleState))
 		return
 	}

@@ -945,6 +945,18 @@ suite without `-race` there and say so in your report.
     status and the unpost button. In the UI use `docStatus`, not
     `statusBadge` directly, for a document's state.
 
+68. **"Who is editing" is a notice, never a lock (2026-12-26).** A document
+    form reports `open` / `edit` / `leave` to `POST
+    /documents/{name}/{id}/editing`; `api/editing.go` keeps it in process
+    memory, one entry per browser tab (user + `X-Irmoq-Client`), and sends
+    `editing` events only to tabs that have the same document open. Saving
+    must not depend on it: the protection is still the version check
+    (`ErrStaleState`), so an open form must send the `version` it was opened
+    with and keep the one returned by `PUT` and `.../state` (without `version`
+    the API does not check). An entry goes away when the tab's event stream stays
+    broken for `editGrace`. Nothing is written to the database or to the
+    history. A new editable document form must set `editable` on its root.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

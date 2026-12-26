@@ -87,6 +87,18 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Avval ötkazilgan hujjatlar holati va bekor qiliş tugmasi körinadi. API özgarmadi, `/metadata` da `postable: false`.
 - **Tuzatildi: `post` huquqi yöq foydalanuvçi ötkazilgan hujjatni bekor qila olardi.** Faqat `write` huquqi bor odam
   hujjatni öçirişga belgilasa, u ötkazişdan çiqarilardi. Endi buning uçun bekor qiliş huquqi kerak.
+- **"Hozir falonçi tahrirlamoqda".** Ikki kişi bitta hujjatni oçib özgartirsa, ikkinçisi buni faqat saqlaşda, "yozuv
+  boşqa tomonidan özgartirilgan" xatosidan bilardi va kiritgani bekor ketardi. Endi birinçisi özgartira boşlagan zahoti
+  şu hujjatni oçgan (yoki keyin oçadigan) boşqalarga tepada nomi va boşlagan vaqti çiqadi, saqlaganda, çiqib ketganda
+  yoki özgarişini qaytarganda özi ketadi; öz boşqa oynangiz ham aytiladi. Hujjat qulflanmaydi: saqlaş avvalgidek işlaydi.
+  Brauzeri uzilib qolgan odam 15 soniyadan keyin röyxatdan tuşadi. Faqat hujjatlarda, bitta server içida; hujjatni
+  özgartira olmaydigan foydalanuvçiga körsatilmaydi. API: `POST /api/v1/documents/{name}/{id}/editing`, SSE `editing`.
+- **Qoralamani keyin saqlagan odam birinçisining işini öçirib yubormaydi.** Forma qoralamani versiyasiz saqlardi: ikki kişi
+  bitta qoralamani oçgan bölsa, keyin saqlagani birinçisining özgarişlarini heç qanday xabarsiz almaştirardi (ötkazilgan
+  hujjat va maʼlumotnomada tekşiruv bor edi). Endi u ham "yozuv boşqa tomonidan özgartirilgan" bilan rad etiladi. API:
+  `PUT /api/v1/documents/{name}/{id}` ga ixtiyoriy `version`; berilsa javob `200 {"version": n}`, eskirgan bölsa 409.
+  Versiyasiz sörov avvalgidek işlaydi. `.../state` javobida ham `version` bor.
+- Bosqiçni almaştiriş (u darhol yoziladi) endi "saqlanmagan özgariş" hisoblanmaydi: formadan çiqişda ortiqça savol yöq.
 
 ## 0.58.1 (2026-12-26)
 

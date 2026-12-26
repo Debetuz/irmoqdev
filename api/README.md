@@ -285,6 +285,13 @@ POST /api/v1/documents/Sale/01a.../unpost
 → 204
 ```
 
+Qoralamani saqlaş: `PUT /api/v1/documents/Sale/01a... {"header", "sections", "version"?}`. `version` (GET dagi) berilsa javob
+`200 {"version": <yangisi>}`, orada boşqa odam saqlagan bölsa 409 `stale_state`; berilmasa tekşirilmaydi, javob 204 (0.59).
+
+"Hozir falonçi tahrirlamoqda" (0.59): `POST /api/v1/documents/Sale/01a.../editing {"state": "open" | "edit" | "leave"}`,
+`X-Irmoq-Client` sarlavhasi şart → `200 {"editors": [{"user", "self", "since"}], "rev"}`. Keyingi özgarişlar SSE `editing`
+hodisasida (`GET /api/v1/events`, şu sarlavha bilan). Bu ogohlantiriş, blokirovka emas (`api/editing.go`).
+
 **`period` va `prefetch` NEGA so'rov tanasida talab qilinadi:**
 `posting.Input`ning o'zida (posting/post.go) ATAYLAB shunday — metadata
 darajasida "qaysi header maydon sanani bildiradi" degan construct hali

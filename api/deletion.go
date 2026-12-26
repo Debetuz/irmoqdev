@@ -171,7 +171,7 @@ func (s *Server) handleDocumentState(w http.ResponseWriter, r *http.Request) {
 	if ch.OffRoute {
 		slog.Warn("bosqich marshrutdan tashqari o'zgartirildi", "document", doc.Name, "id", r.PathValue("id"), "from", ch.From, "to", ch.To, "user", principalName(r))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"from": ch.From, "state": ch.To, "changed": ch.Changed, "off_route": ch.OffRoute})
+	writeJSON(w, http.StatusOK, map[string]any{"from": ch.From, "state": ch.To, "changed": ch.Changed, "off_route": ch.OffRoute, "version": ch.Version})
 }
 
 // hasAnyRole — foydalanuvchida ko'rsatilgan rollardan biri bormi; ochiq rejim (nil) va admin - har doim ha.

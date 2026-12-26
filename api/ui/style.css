@@ -728,6 +728,7 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 
 /* B72: jonli ro'yxat */
 .toast.info { background: var(--accent); color: var(--accent-text); }
+.live-editing { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; background: var(--warn-bg); color: var(--warn-text); }
 .live-stale { display: flex; align-items: center; gap: 10px; background: var(--warn-bg); color: var(--warn-text); }
 
 /* B79 (2026-12-06): ro'yxat ko'rinishlari va yon panel. */

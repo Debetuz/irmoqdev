@@ -5840,3 +5840,28 @@ körsatmaslik".
 - **Belgi ham olindi**: tugma yöq, lekin "Qoralama" yozuvi qolsa, foydalanuvçi nima qilişini bilmasdi.
 - **Server tekşirmaydi**: bunday hujjatni ötkaziş zararsiz, API mijozlari esa buzilmasin.
 - Test: `metadata/docposting_test.go`, `TestUI_NotPostable`. AGENTS.md - 67-qoida.
+
+## Kim tahrirlayapti (2026-12-26, 0.59)
+
+Soliştirmadagi D6 (1C "Объект заблокирован"). Rejada: "forma oçilganda «hozir falonçi tahrirlamoqda» ogohlantirişi, jonli
+hodisalar kanali orqali".
+
+- **Blokirovka emas**: 1C'da birinçi özgariş obyektni qulflaydi, brauzerda esa yopilib qolgan noutbuk hujjatni hamma uçun
+  soatlab qulflab qöyardi va uni oçadigan alohida huquq, sahifa kerak bölardi. Himoya avvalgidek versiya tekşiruvida.
+- **Yöl-yölakay topildi**: soliştirmada "ikkinçi odam xato oladi" deyilgan, qoralamada esa forma versiyani yubormasdi va
+  keyin saqlagani birinçisining işini bildirmay öçirardi. `document.UpdateAt` va PUT dagi ixtiyoriy `version` şuni yopadi.
+  Ixtiyoriy: taşqi dasturlar versiyasiz yozadi. Yangi versiya javobda qaytadi (`PUT`, `.../state`), aks holda ötkaziş rad
+  etilib forma oçiq qolganda odam öz saqlaganidan keyin "boşqa kişi özgartirdi" degan yolg'on xato olardi.
+- **Qaçon**: forma oçilişida emas, birinçi özgarişda (1C ham şunday). Köriş uçun oçgan odam heç kimni çalg'itmaydi.
+- **Joyi - jarayon xotirasi** (`liveHub`), jadval emas: yozuv bir neça daqiqalik, server töxtasa oqimlar ham uziladi va
+  brauzer qayta ulanganda holatini özi yana yuboradi.
+- **Kalit - foydalanuvçi + brauzer yorlig'i**: bitta yorliqda bitta forma, şuning uçun boşqa hujjatga ötiş avvalgisini
+  özi boşatadi va röyxat öspaydi. Nom kalitda, begona yorliq belgisini yuborib boşqaning yozuvini öçirib bölmaydi.
+- **Uziliş**: oqim uzilsa 15 soniya kutiladi (F5, wifi). F5 da sahifa `leave` ni özi yuboradi, aks holda odam özining
+  "eski oynasi" haqida ogohlantiriş körardi.
+- **Huquq**: marşrut hujjatni yoziş huquqi va yozuvga kirişni talab qiladi, hodisa faqat şu hujjat formasi oçiq
+  yorliqlarga boradi - begona qatorni kim tahrirlayotgani oşkor bölmaydi.
+- **Çegaralar**: (a) bitta server (jonli hodisalar kabi); (b) kompyuter birdan öçsa, uziliş keyingi pingda (25 s va
+  undan köproq) bilinadi; (c) maʼlumotnoma va topşiriqda yöq, ularda "yozuv özgardi" xabari qoladi; (d) işlov va boşqa
+  dasturlar hujjatni özgartirsa bu yerda körinmaydi.
+- Test: `api/editing_test.go` (SQLite + PostgreSQL), `TestUI_Editing` (ikki brauzer, 4 tilda). AGENTS.md - 68-qoida.

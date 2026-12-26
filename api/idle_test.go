@@ -23,7 +23,7 @@ func TestIdleFor(t *testing.T) {
 		t.Fatal("so'rovdan keyin faollik yangilanmadi")
 	}
 	s.lastSeen.Store(time.Now().Add(-10 * time.Minute).UnixNano())
-	sub, ok := s.live.add(nil)
+	sub, ok := s.live.add(nil, "")
 	if !ok {
 		t.Fatal("ulaniş qöşilmadi")
 	}

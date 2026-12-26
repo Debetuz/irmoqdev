@@ -71,6 +71,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Anti-Corruption Layer (provayder adapteri), Plugin (qatlam paket) | DDD, PoEAA | `packages/fiscal` (neytral çek -> provayder formati), `post_external` (`api/external.go`), paketlar (`metadata/packages.go`) | `api/external_test.go`, `api/kassa_package_test.go`, `metadata/packages_test.go` | 2026-12-12 |
 | Party / Accountability (ҳуқуқлар бўлаклари, фақат қўшилади) | AP | `post` = `post_only` + `unpost` + `edit_posted` + `backdate`: `metadata/role.go` (`grants`), ҳужжат ҳолати ва санасига боғлиқлари `api/postrights.go`, белгилашда `document.WithUnpostCheck` | `metadata/role_post_test.go`, `api/postrights_test.go` (2 база), `TestUI_PostRights` | 2026-12-26 |
 | Knowledge level (қоида сақланади, сана ундан ҳисобланади) | AP | Умумий сана + рол қоидаси (N кун олдин, ўтган ой охири, белгиланган кун), кейингиси ишлайди: `storage/rolelock.go`, рол `withPrincipal` орқали ctx да, созлаш `api/settings_lock.go` | `storage/rolelock_test.go`, `api/rolelock_test.go` (2 база), `TestUI_RoleLock` | 2026-12-26 |
+| Lease (муддатли белги, блокировка эмас) | DDIA | «Ҳозир фалончи таҳрирламоқда»: `api/editing.go` (`setForm`, оқим узилса `editGrace` дан кейин ўчади), SSE `editing` фақат шу ҳужжат очиқ ойналарга; ҳимоя - версия текшируви | `api/editing_test.go` (2 база), `TestUI_Editing` | 2026-12-26 |
 
 ## Янги қатор қўшишда
 

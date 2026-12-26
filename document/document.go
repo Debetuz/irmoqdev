@@ -198,48 +198,58 @@ func sectionRecords(table, docID string, rows []map[string]any) []storage.Record
 // raqamlanib — yoziladi); xaritada YO'Q bo'lim o'zgarmaydi. Bo'limni
 // bo'shatish uchun bo'sh (lekin nil emas) slice bering.
 func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any) error {
+	_, err := UpdateAt(ctx, store, doc, id, 0, header, sections)
+	return err
+}
+
+// UpdateAt - Update, lekin hujjat expect versiyasida bölsagina (0 - tekşirilmaydi): forma oçilgandan keyin boşqa odam
+// saqlagan bölsa ErrStaleState, uning işi öçib ketmaydi. Natija - yangi versiya.
+func UpdateAt(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, expect int64, header map[string]any, sections map[string][]map[string]any) (int64, error) {
 	if doc == nil {
-		return fmt.Errorf("document: Update: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
+		return 0, fmt.Errorf("document: Update: doc (metadata.DocumentDef) nil bo'lishi mumkin emas")
 	}
 	if id == "" {
-		return fmt.Errorf("document: Update: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
+		return 0, fmt.Errorf("document: Update: %s: id bo'sh bo'lishi mumkin emas", doc.Name)
 	}
 	if header == nil {
 		header = map[string]any{}
 	}
 	if err := applyRowFormulas(doc, sections); err != nil {
-		return fmt.Errorf("document: Update: %s: %w", doc.Name, err)
+		return 0, fmt.Errorf("document: Update: %s: %w", doc.Name, err)
 	}
 	if len(header) > 0 {
 		if err := validateHeader(doc, header, false); err != nil {
-			return fmt.Errorf("document: Update: %s: %w", doc.Name, AtObject(err, metadata.PermDocuments, doc.Name))
+			return 0, fmt.Errorf("document: Update: %s: %w", doc.Name, AtObject(err, metadata.PermDocuments, doc.Name))
 		}
 	}
 	for secName, rows := range sections {
 		if _, ok := doc.TabularSections[secName]; !ok {
-			return fmt.Errorf("document: Update: %s: noma'lum tabel qismi %q", doc.Name, secName)
+			return 0, fmt.Errorf("document: Update: %s: noma'lum tabel qismi %q", doc.Name, secName)
 		}
 		if err := validateSectionRows(doc, secName, rows); err != nil {
-			return fmt.Errorf("document: Update: %s: %w", doc.Name, err)
+			return 0, fmt.Errorf("document: Update: %s: %w", doc.Name, err)
 		}
 	}
 
 	docTable := postgres.DocumentTable(doc.Name)
 	cur, err := findByID(ctx, store, docTable, id)
 	if err != nil {
-		return fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
+		return 0, fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
 	}
 	if posted, _ := cur.Fields["posted"].(bool); posted {
-		return fmt.Errorf("document: Update: %s (%s): %w — tahrirlashdan oldin Unpost qiling", doc.Name, id, ErrAlreadyPosted)
+		return 0, fmt.Errorf("document: Update: %s (%s): %w — tahrirlashdan oldin Unpost qiling", doc.Name, id, ErrAlreadyPosted)
 	}
 	version, _ := cur.Fields["version"].(int64)
+	if expect > 0 && expect != version {
+		return 0, fmt.Errorf("document: Update: %s (%s): %w — hujjat forma oçilgandan keyin özgargan, qayta oçing", doc.Name, id, storage.ErrStaleState)
+	}
 	if err := prepareUpdate(ctx, store, doc, id, cur, header, sections); err != nil {
-		return fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
+		return 0, fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
 	}
 
 	tx, err := store.BeginTx(ctx)
 	if err != nil {
-		return fmt.Errorf("document: Update: %s (%s): tranzaksiya ochilmadi: %w", doc.Name, id, err)
+		return 0, fmt.Errorf("document: Update: %s (%s): tranzaksiya ochilmadi: %w", doc.Name, id, err)
 	}
 	finished := false
 	defer func() {
@@ -258,7 +268,7 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	}
 	if len(headerFields) > 0 {
 		if err := tx.Update(ctx, docTable, id, headerFields, version); err != nil {
-			return fmt.Errorf("document: Update: %s (%s): sarlavha: %w", doc.Name, id, err)
+			return 0, fmt.Errorf("document: Update: %s (%s): sarlavha: %w", doc.Name, id, err)
 		}
 	}
 
@@ -267,22 +277,22 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 		if _, err := tx.DeleteWhere(ctx, secTable, []storage.Condition{
 			{Column: "doc_id", Op: storage.OpEq, Value: id},
 		}); err != nil {
-			return fmt.Errorf("document: Update: %s (%s): %s eski qatorlarini o'chirishda xato: %w", doc.Name, id, secName, err)
+			return 0, fmt.Errorf("document: Update: %s (%s): %s eski qatorlarini o'chirishda xato: %w", doc.Name, id, secName, err)
 		}
 		if len(rows) == 0 {
 			continue
 		}
 		recs := sectionRecords(secTable, id, rows)
 		if err := tx.BulkInsert(ctx, secTable, recs); err != nil {
-			return fmt.Errorf("document: Update: %s (%s): %s yozishda xato: %w", doc.Name, id, secName, err)
+			return 0, fmt.Errorf("document: Update: %s (%s): %s yozishda xato: %w", doc.Name, id, secName, err)
 		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("document: Update: %s (%s): commit xatosi: %w", doc.Name, id, err)
+		return 0, fmt.Errorf("document: Update: %s (%s): commit xatosi: %w", doc.Name, id, err)
 	}
 	finished = true
-	return nil
+	return version + int64(min(len(headerFields), 1)), nil
 }
 
 // PrepareHeaderUpdate (2026-12-07, so'rov tilidagi UPDATE) — Update'ning sarlavha qismi YOZMASDAN: maydonlar
@@ -909,6 +919,7 @@ type StateChange struct {
 	From, To string
 	Changed  bool
 	OffRoute bool
+	Version  int64 // hujjatning joriy versiyasi: oçiq forma keyingi saqlaşda şuni yuboradi
 }
 
 // SetState — hujjat holatini (Document.States, §10.1) o'zgartiradi (2026-09-19); rol tekshiruvisiz SetStateWith.
@@ -950,6 +961,8 @@ func SetStateWith(ctx context.Context, store storage.Engine, doc *metadata.Docum
 		from = doc.States[0]
 	}
 	ch.From, ch.To = from, state
+	version, _ := cur.Fields["version"].(int64)
+	ch.Version = version
 	if from == state {
 		return ch, nil
 	}
@@ -968,11 +981,11 @@ func SetStateWith(ctx context.Context, store storage.Engine, doc *metadata.Docum
 			return ch, fmt.Errorf("document: SetState: %s: %s -> %s (rollar: %s): %w", doc.Name, from, state, strings.Join(roles, ", "), ErrStateRole)
 		}
 	}
-	version, _ := cur.Fields["version"].(int64)
 	if err := store.Update(ctx, docTable, id, map[string]any{"state": state}, version); err != nil {
 		return ch, fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
 	}
 	ch.Changed = true
+	ch.Version++
 	return ch, nil
 }
 

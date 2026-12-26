@@ -441,6 +441,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/unpost", s.withAuth(s.logged("document", "unpost", s.handleDocumentUnpost)))
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/repost", s.withAuth(s.logged("document", "post", s.handleDocumentRepost))) // 0.56: o'tkazilgan hujjatni tahrirlab qayta o'tkazish
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/deletion-mark", s.withAuth(s.logged("document", "mark", s.handleDocumentDeletionMark)))
+	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/editing", s.withAuth(s.handleDocumentEditing)) // 0.59: "hozir falonçi tahrirlamoqda"
 	mux.HandleFunc("POST /api/v1/documents/{name}/{id}/state", s.withAuth(s.logged("document", "state", s.handleDocumentState)))
 
 	mux.HandleFunc("GET /api/v1/charts/{name}", s.withAuth(s.handleChartList))
@@ -576,7 +577,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/documents/{name}?<sarlavha maydoni>=<qiymat>&posted=true&include_deleted=true&limit=N&offset=M",
 	"GET  /api/v1/documents/{name}/counts?<ro'yxat filtrlari>",
 	"GET  /api/v1/documents/{name}/stages",
-	"GET  /api/v1/events (SSE: change, notify)",
+	"GET  /api/v1/events (SSE: change, notify, editing)",
 	"GET  /api/v1/documents/{name}/{id}",
 	"PUT  /api/v1/documents/{name}/{id}",
 	"POST /api/v1/documents/{name}/{id}/post",
@@ -584,6 +585,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/documents/{name}/{id}/repost",
 	"POST /api/v1/documents/{name}/{id}/deletion-mark",
 	"POST /api/v1/documents/{name}/{id}/state",
+	"POST /api/v1/documents/{name}/{id}/editing  {state: open|edit|leave} -> {editors}",
 	"GET  /api/v1/charts/{name}",
 	"GET  /api/v1/charts/{name}/{account}",
 	"POST /api/v1/charts/{name}",

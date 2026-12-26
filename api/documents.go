@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -30,6 +31,8 @@ type documentBody struct {
 	OneCCreate []onecPending `json:"onec_create,omitempty"`
 	// BasedOn - asos belgisi (2026-12-17, create_from_base.go): `interactive_create: false` hujjat uçun.
 	BasedOn *docBasedOnRef `json:"-"`
+	// Version - forma oçilgandagi versiya (0 - berilmagan, tekşiruvsiz): orada boşqa odam saqlagan bölsa 409.
+	Version int64 `json:"version,omitempty"`
 }
 
 // decodeDocumentBody — documentBody'ni JSON'dan, raqamlarni json.Number
@@ -76,6 +79,14 @@ func documentBodyFromRaw(raw map[string]any) (documentBody, error) {
 			}
 			body.Sections[secName] = rows
 		}
+	}
+	if v, ok := raw["version"]; ok && v != nil {
+		n, _ := v.(json.Number)
+		i, err := n.Int64()
+		if err != nil || i < 0 {
+			return documentBody{}, fmt.Errorf("\"version\" butun son bo'lishi kerak")
+		}
+		body.Version = i
 	}
 	if bo, err := parseDocBasedOnRef(raw["based_on"]); err != nil {
 		return documentBody{}, err
@@ -538,12 +549,17 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := s.approvalSnapshot(r.Context(), doc, id)
-	if err := document.Update(r.Context(), s.Store, doc, id, header, sections); err != nil {
+	version, err := document.UpdateAt(r.Context(), s.Store, doc, id, body.Version, header, sections)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
 	if before != s.approvalSnapshot(r.Context(), doc, id) {
 		s.resetApprovalOnEdit(r.Context(), doc, id, principalName(r)) // kelishilgan mazmun o'zgardi (2026-12-07)
+	}
+	if body.Version > 0 { // forma oçiq qoladi (masalan ötkaziş rad etildi) - keyingi saqlaşga yangi versiya kerak
+		writeJSON(w, http.StatusOK, map[string]any{"version": version})
+		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

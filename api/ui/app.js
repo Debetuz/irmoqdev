@@ -6425,7 +6425,9 @@ async function documentForm(name, id) {
       if (ref) body.based_on = ref;
     }
     if (id) {
-      await api("PUT", `/api/v1/documents/${enc(name)}/${enc(id)}`, body);
+      if (data.header.version != null) body.version = data.header.version; // orada boşqa odam saqlagan bölsa - rad etiladi
+      const res = await api("PUT", `/api/v1/documents/${enc(name)}/${enc(id)}`, body);
+      if (res && res.version) data.header.version = res.version; // ötkaziş rad etilsa forma oçiq qoladi
       return id;
     }
     const newId = (await api("POST", `/api/v1/documents/${enc(name)}`, body)).id;
@@ -6606,6 +6608,7 @@ async function documentForm(name, id) {
         try {
           const res = await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/state`, { state: sel.value });
           current = sel.value;
+          if (res && res.version) data.header.version = res.version;
           toast(res && res.off_route ? t("stages.off_route_toast") : t("doc.stage_changed_toast"), res && res.off_route ? "err" : undefined);
         } catch (err) {
           toast(err, "err");
@@ -6668,6 +6671,11 @@ async function documentForm(name, id) {
       : [formGroupsEl(doc.header.filter((f) => !hiddenHead.has(f.name)), doc.form, (f) => inputByName.get(f.name)), editors.map((e) => e.el)],
     formHTMLBlocks("documents", name, id, doc.form),
   ];
+  const editable = (...children) => { // formaning ildizi; editable - "kim tahrirlayapti" uçun (editingForm)
+    const el = h("div", { class: locked ? "doc-locked" : null }, ...children);
+    el.editable = !!id && !locked && doc.can_write !== false;
+    return el;
+  };
   if (panel) {
     const aside = h("aside", { class: "card doc-aside", "aria-label": t("doc.panel_title") },
       id && docStatus(doc, posted, deleted) ? h("div", null, h("h4", null, t("doc.panel_state")), statusBadge(posted, deleted)) : null,
@@ -6675,7 +6683,7 @@ async function documentForm(name, id) {
       approvalEl,
       noActions ? null : h("div", null, h("h4", null, t("doc.row_actions")), h("div", { class: "doc-aside-actions" }, actions)),
       id ? docAsideHistory(name, id) : null);
-    return h("div", { class: locked ? "doc-locked" : null },
+    return editable(
       head, slot, notice,
       onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
       h("div", { class: "doc-layout" }, h("div", { class: "doc-main" }, effects, dateBar, body, attachEl), aside));
@@ -6683,7 +6691,7 @@ async function documentForm(name, id) {
   const actionsBar = h("div", { class: "actions-bar card", hidden: noActions }, actions);
   if (fa === "top") actionsBar.classList.add("top-actions");
   const topBar = fa === "top" ? actionsBar : fa === "both" ? mirrorBar(actionsBar) : null;
-  return h("div", { class: locked ? "doc-locked" : null },
+  return editable(
     head, slot, notice,
     onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
     topBar,
@@ -10879,11 +10887,11 @@ function queryTotalsView(tr, opts = {}) {
 let dirtyGuard = null;
 function formSnapshot(root) {
   return [...root.querySelectorAll("input, select, textarea")]
-    .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay"))
+    .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay, .stage-bar")) // bosqiç darhol yoziladi - saqlanmagan emas
     .map((e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : e.value)).join("\u0001");
 }
 function watchDirty(root) {
-  const g = { root, snap: null };
+  const g = { root, snap: null, typed: false };
   dirtyGuard = g;
   setTimeout(() => { if (dirtyGuard === g) g.snap = formSnapshot(root); }, 900); // havola nomlari yuklangach
 }
@@ -10891,6 +10899,71 @@ function isDirty() {
   const g = dirtyGuard;
   return !!(g && g.snap !== null && document.body.contains(g.root) && formSnapshot(g.root) !== g.snap);
 }
+
+// Kim tahrirlayapti (0.59, api/editing.go): server hujjat formasi oçiqligini va özgartirila boşlaganini biladi, şu
+// hujjatni oçgan boşqalarga aytadi. Bu blokirovka emas: saqlaş avvalgidek versiya böyiça tekşiriladi. Xato bölsa jim.
+const editing = { doc: "", id: "", state: "", sent: "", rev: 0, queue: Promise.resolve() };
+
+// editingForm - ekrandagi forma almaşdi: f = {doc, id} yoki null (hujjat formasi emas yoki faqat öqiş).
+function editingForm(f) {
+  const next = f || { doc: "", id: "" };
+  if (editing.id && (next.doc !== editing.doc || next.id !== editing.id)) editingSend(editing.doc, editing.id, "leave");
+  Object.assign(editing, { doc: next.doc, id: next.id, state: next.id ? "open" : "", sent: "" });
+  editingSync();
+}
+
+function editingPost(doc, id, state, keepalive) {
+  const headers = { "Content-Type": "application/json", "X-Irmoq-Client": CLIENT_ID };
+  const token = localStorage.getItem("irmoq_token");
+  if (token) headers["Authorization"] = "Bearer " + token;
+  return fetch(`/api/v1/documents/${enc(doc)}/${enc(id)}/editing`, { method: "POST", headers, body: JSON.stringify({ state }), keepalive: !!keepalive });
+}
+
+// Sörovlar navbat bilan ketadi: joyi almaşib, "edit" dan keyin eski "open" yetib bormasin.
+function editingSend(doc, id, state) {
+  editing.queue = editing.queue.then(async () => {
+    const resp = await editingPost(doc, id, state);
+    if (resp.ok && state !== "leave") editingShow({ document: doc, id, ...(await resp.json()) });
+  }).catch(() => {}); // aloqa yöq: oqim qayta ulanganda yana yuboriladi
+}
+
+function editingSync() {
+  if (!editing.id || editing.sent === editing.state) return;
+  editing.sent = editing.state;
+  editingSend(editing.doc, editing.id, editing.state);
+}
+
+function editingShow(ev) {
+  if (ev.document !== editing.doc || ev.id.toLowerCase() !== editing.id.toLowerCase() || ev.rev < editing.rev) return;
+  editing.rev = ev.rev;
+  const old = $main.querySelector(".live-editing");
+  if (!ev.editors.length) { if (old) old.remove(); return; }
+  const day = (v) => localTime(v).split(" ")[0];
+  const who = ev.editors.map((e) => t("live.editing_who", {
+    user: e.self ? t("live.editing_self") : e.user || t("live.editing_other"),
+    time: (day(e.since) === day(new Date()) ? "" : day(e.since) + " ") + (localTime(e.since).split(" ")[1] || "").slice(0, 5),
+  }));
+  const bar = h("div", { class: "card live-editing", role: "status" },
+    h("b", null, t("live.editing", { users: who.join(", ") })), h("span", null, t("live.editing_hint")));
+  if (old) old.replaceWith(bar); else $main.prepend(bar);
+}
+
+// Özgariş bor-yöqligi: maydonga yozilganda ham, qator qöşilib öçirilganda (bosişda) ham tekşiriladi.
+let editingTimer = 0;
+for (const type of ["input", "change", "click"]) {
+  $main.addEventListener(type, (e) => {
+    if (!editing.id) return;
+    const g = dirtyGuard;
+    if (type === "input" && e.isTrusted && g && g.snap === null) g.typed = true; // surat olinguncha yozib ulgurdi
+    clearTimeout(editingTimer);
+    editingTimer = setTimeout(() => {
+      if (!editing.id) return;
+      editing.state = isDirty() || (dirtyGuard && dirtyGuard.typed) ? "edit" : "open";
+      editingSync();
+    }, 300);
+  });
+}
+
 let lastHash = location.hash;
 let ignoreHash = false;
 function onHashChange() {
@@ -11313,6 +11386,7 @@ async function render() {
   // Formalar (hujjat, ma'lumotnoma elementi, topshiriq) — saqlanmagan o'zgarishlarni kuzatish (2026-12-01).
   if (id && (kind === "document" || kind === "catalog" || kind === "task")) watchDirty($main);
   else dirtyGuard = null;
+  editingForm(!failed && kind === "document" && view.editable ? { doc: name, id } : null);
 }
 
 // ---------------------------------------------------------------------------
@@ -11559,11 +11633,15 @@ function liveStart() {
 
 // Sahifa tark etilganda oqim uziladi: brauzer eski sahifani "orqaga" uçun xotirada saqlab, ulanişni 15 soniyagaça band
 // qiladi, bitta serverga esa 6 ta ulaniş beradi - bir neça marta çiqib kirgan foydalanuvçida dastur qotardi (2026-12-26).
-window.addEventListener("pagehide", () => { clearTimeout(live.timer); if (live.ctrl) live.ctrl.abort(); });
+window.addEventListener("pagehide", () => {
+  clearTimeout(live.timer);
+  if (live.ctrl) live.ctrl.abort();
+  if (editing.id) editingPost(editing.doc, editing.id, "leave", true).catch(() => {}); // F5 da öz "eski oynamiz" körinmasin
+});
 window.addEventListener("pageshow", (e) => { if (e.persisted && live.ctrl) liveStart(); });
 
 async function liveConnect(signal) {
-  const headers = { Accept: "text/event-stream" };
+  const headers = { Accept: "text/event-stream", "X-Irmoq-Client": CLIENT_ID };
   const token = localStorage.getItem("irmoq_token");
   if (token) headers["Authorization"] = "Bearer " + token;
   let resp;
@@ -11614,6 +11692,13 @@ function liveRetry(signal) {
 }
 
 function liveDispatch(type, ev) {
+  if (type === "ready") { // (qayta) ulandi: server almaşgan yoki yozuvimizni öçirgan bölişi mumkin
+    editing.rev = 0;
+    editing.sent = "";
+    editingSync();
+    return;
+  }
+  if (type === "editing") { editingShow(ev); return; }
   if (type === "approval") {
     // Kelishuv: joriy qadam roliga so'rov, yuboruvchiga natija. Ochiq forma kartasi o'zi yangilanadi.
     window.dispatchEvent(new CustomEvent("irmoq-approval", { detail: ev }));
