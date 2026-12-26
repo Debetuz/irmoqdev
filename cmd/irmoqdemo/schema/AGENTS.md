@@ -101,7 +101,8 @@ yozing (5-qoidaga qarang).
    shart. Bunday registrga orqa sana bilan yozilsa, platforma "ketma-ketlik
    buzildi" deb ogohlantiradi. Tannarx yoki boshqa natija `lock_by` siz
    registr qoldig'idan hisoblansa, unga `sequence: true` yozing; oddiy
-   qoldiqqa (kassa, qarz) kerak emas. Skriptda `document_id` (shu hujjat) va `period` (o'tkazish sanasi) ham bor.
+   qoldiqqa (kassa, qarz) kerak emas. Qayta o'tkazishga qaysi hujjatlar kirishini
+   platforma skriptdan aniqlaydi; adashsa hujjatga `sequence: true|false` yozing. Skriptda `document_id` (shu hujjat) va `period` (o'tkazish sanasi) ham bor.
    To'liq namuna: `configs/savdo/documents/sale.yaml`.
 6. **So'rov tili** (kerak bo'lganda): skript ichida bazadan o'qish —
    `query.run("SELECT ...", {Parametr: qiymat})`. Natija — qatorlar

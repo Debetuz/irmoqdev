@@ -62,4 +62,9 @@ func TestUI_RepostPause(t *testing.T) {
 	p.click("hammasini belgilaş", `document.querySelector("main thead input[type=checkbox]")`)
 	p.click("tanlanganlarni ötkaziş", byText("main button", `t("doc.group_post")`))
 	p.until("tugagaç hammasi ötdi", `document.querySelector("#group-result.ok") && document.querySelector("#group-result .group-sum").textContent === t("doc.group_ok_post", { n: 3 })`)
+
+	p.open("/#/")
+	p.open("/#/repost")
+	p.until("hammasi belgisi", `document.getElementById("repost-all")?.offsetParent && document.querySelector("main").textContent.includes(t("repost.all_hint"))`)
+	p.screenshot("page")
 }

@@ -160,6 +160,7 @@ type rawDocument struct {
 	BasedOn           []rawBasedOn                 `yaml:"based_on"`
 	ListTotals        []string                     `yaml:"list_totals"`        // "qism.maydon" — ro'yxatdagi summa ustuni (2026-12-01, B23)
 	ClosesPeriod      bool                         `yaml:"closes_period"`      // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
+	Sequence          *bool                        `yaml:"sequence"`           // qayta ötkaziş navbatiga kiradimi (0.59, docsequence.go)
 	History           bool                         `yaml:"history"`            // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
 	InteractiveCreate *bool                        `yaml:"interactive_create"` // false - faqat asosida yoki kod orqali (2026-12-17)
 	SearchFields      *stringList                  `yaml:"search_fields"`      // ro'yxat qidiruvi maydonlari (2026-12-17, searchfields.go)
@@ -1660,6 +1661,7 @@ func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	d.PrintForms = parsePrintForms(el, rd.Name, rd.PrintForms, d.HeaderFields, d.TabularSections, d.Numbering != nil)
 
 	d.ClosesPeriod = rd.ClosesPeriod
+	d.Sequence = rd.Sequence
 	d.History = rd.History
 	d.InteractiveCreate = rd.InteractiveCreate == nil || *rd.InteractiveCreate
 
@@ -2707,6 +2709,9 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				continue
 			}
 			d.postRegs = append(d.postRegs, r)
+		}
+		if w := d.writesOrdered(); w != "" && d.Sequence != nil && !*d.Sequence {
+			fel.addf("sequence", "Document.%s: sequence: false bölmaydi - hujjat tartibga bog'liq Register.%s ga yozadi", name, w)
 		}
 		d.postLedgers = d.postLedgers[:0]
 		for i, ln := range d.PostLedgers {

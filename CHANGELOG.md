@@ -14,6 +14,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tepada hammaga eslatma çiqadi va tugagaç özi ketadi. Qoralama saqlaş va köriş işlayveradi. Reglament işi, bot va fon
   işlovi rad etilmaydi, tugaşini kutadi. Qayta ötkaziş ham avval boşlangan ötkazişlar tugaşini kutadi. Guruhlab ötkaziş
   birinçi raddayoq töxtaydi. Çegara: himoya bitta server içida, bitta PostgreSQL bazaga ulangan boşqa server buni bilmaydi.
+- **Qayta ötkaziş faqat natijasi hujjatlar tartibiga bog'liq hujjatlarga tegadi.** Avval sanadan keyingi hamma hujjat
+  bekor qilinib, qayta ötkazilardi: kassa hujjati kun içidagi vaqti tufayli rad etilib, "vaqtini tekşiring" röyxatiga
+  tuşardi. Endi navbatga tartibga bog'liq registrga (`lock_by`, `sequence: true`) yozadigan yoki uni, provodka qoldig'ini
+  skriptda öqiydigan hujjatlar kiradi; şubha bölsa hujjat navbatda qoladi. G'işt zavodi konfiguratsiyasida 31 ta hujjat
+  turidan 17 tasiga (kassa, bank, iş haqi, soliq) tegilmaydi. Sahifada "Hamma hujjatlar" belgisi: ötkaziş qoidalari
+  özgarganda kerak. API: `POST /api/v1/repost {all: true}`. Yangi kalit: hujjatda `sequence: true|false` - platforma
+  xulosasini almaştiradi; tartibga bog'liq registrga yozadigan hujjatda `false` - sxema xatosi.
 
 ## 0.58.1 (2026-12-26)
 

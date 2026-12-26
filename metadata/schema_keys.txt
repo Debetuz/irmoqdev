@@ -263,6 +263,7 @@ rawDocument.script 0.6.2
 rawDocument.script_inline 0.6.2
 rawDocument.search_fields 0.45.0
 rawDocument.section_synonyms 0.6.2
+rawDocument.sequence 0.59.0
 rawDocument.state_route 0.14.0
 rawDocument.state_synonyms 0.6.2
 rawDocument.states 0.6.2

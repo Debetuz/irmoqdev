@@ -1977,5 +1977,7 @@
   "errmsg.credential_password": "Parol 8 tadan 72 tagaça belgidan iborat bölişi kerak",
   "errmsg.credential_name": "Foydalanuvçi nomi: 64 tagaça belgi, faqat harf, raqam va _ . @ - belgilari",
   "repost.paused": "Hujjatlar qayta ötkazilmoqda. Tugaguniça hujjat ötkaziş, ötkazişni bekor qiliş va ötkazilgan hujjatni özgartiriş mumkin emas. Qoralama saqlaş mumkin.",
+  "repost.all": "Hamma hujjatlar",
+  "repost.all_hint": "Odatda faqat natijasi tartibga bogʼliq hujjatlar (tannarx) qayta ötkaziladi, kassa va bank hujjatlariga tegilmaydi. Ötkaziş qoidalari özgargan bölsa, «Hamma hujjatlar»ni belgilang.",
   "doc.group_stopped": "Qolgan hujjatlarga tegilmadi. Qayta ötkaziş tugagaç, yana urinib köring."
 }

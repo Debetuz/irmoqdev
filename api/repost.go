@@ -117,6 +117,7 @@ type repostItem struct {
 
 type repostQueue struct {
 	From  time.Time    `json:"from"`
+	All   bool         `json:"all,omitempty"` // hamma hujjat, faqat tartibga bog'liqlari emas (0.59)
 	Items []repostItem `json:"items"`
 }
 
@@ -194,6 +195,7 @@ func nilIfEmpty(s string) any {
 type repostRequest struct {
 	From     string `json:"from"`
 	Continue bool   `json:"continue"`
+	All      bool   `json:"all"` // tartibga bog'liq bölmagan hujjatlar ham (masalan ötkaziş skripti özgargan)
 }
 
 // POST /api/v1/repost {from?, continue?} — faqat admin.
@@ -266,12 +268,12 @@ func (s *Server) handleRepost(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
-		items, err := s.collectRepost(ctx, from)
+		items, err := s.collectRepost(ctx, from, req.All)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
-		q = &repostQueue{From: from, Items: items}
+		q = &repostQueue{From: from, All: req.All, Items: items}
 		if err := s.saveRepostQueue(ctx, q); err != nil {
 			writeError(w, err)
 			return
@@ -342,8 +344,9 @@ func (s *Server) saveRepostQueue(ctx context.Context, q *repostQueue) error {
 	return ss.SetSetting(ctx, settingRepostQueue, string(b))
 }
 
-// collectRepost — from va undan keyin harakati bor barcha o'tkazilgan hujjatlar, (sana, id) tartibida.
-func (s *Server) collectRepost(ctx context.Context, from time.Time) ([]repostItem, error) {
+// collectRepost — from va undan keyin harakati bor o'tkazilgan hujjatlar, (sana, id) tartibida. Faqat natijasi tartibga
+// bog'liqlari (metadata.DocumentDef.OrderDependent, 0.59): kassa va bank hujjatlariga tegilmaydi. all - hammasi.
+func (s *Server) collectRepost(ctx context.Context, from time.Time, all bool) ([]repostItem, error) {
 	reg := s.reg()
 	periods := map[[2]string]time.Time{}
 	add := func(table, doc string) error {
@@ -369,6 +372,9 @@ func (s *Server) collectRepost(ctx context.Context, from time.Time) ([]repostIte
 	}
 	for _, dn := range sortedDocNames(reg) {
 		d := reg.Documents[dn]
+		if !all && !d.OrderDependent(reg) {
+			continue
+		}
 		for _, rd := range d.PostRegisterDefs() {
 			if err := add(postgres.RegisterTable(rd.Name), dn); err != nil {
 				return nil, err
@@ -472,13 +478,13 @@ func (s *Server) refreshQueue(ctx context.Context, q *repostQueue, left []repost
 	if err := storage.CheckPeriodLock(ctx, s.Store, from); err != nil {
 		return nil, err
 	}
-	items, err := s.collectRepost(ctx, from)
+	items, err := s.collectRepost(ctx, from, q.All)
 	if err != nil {
 		return nil, err
 	}
 	items = append(items, left...)
 	sortRepost(items)
-	return &repostQueue{From: from, Items: items}, nil
+	return &repostQueue{From: from, All: q.All, Items: items}, nil
 }
 
 func sortedDocNames(reg *metadata.SchemaRegistry) []string {

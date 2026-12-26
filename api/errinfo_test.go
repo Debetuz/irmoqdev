@@ -254,8 +254,8 @@ func TestSQLite_ErrorInfoRepost(t *testing.T) {
 		return id
 	}
 	doc("Receipt", "2026-03-10T15:00:00Z", "5")
-	early := doc("Sale", "2026-03-10T10:00:00Z", "4") // kirimdan oldin: joriy qoldiq yetadi
-	_, res := doJSON(t, http.MethodPost, base+"repost", map[string]any{"from": "2026-03-01T00:00:00Z"})
+	early := doc("Sale", "2026-03-10T10:00:00Z", "4")                                                                // kirimdan oldin: joriy qoldiq yetadi
+	_, res := doJSON(t, http.MethodPost, base+"repost", map[string]any{"from": "2026-03-01T00:00:00Z", "all": true}) // Stock - oddiy qoldiq, tor navbatga kirmaydi
 	late, _ := res["late"].([]any)
 	if len(late) != 1 {
 		t.Fatalf("late: %v", res)

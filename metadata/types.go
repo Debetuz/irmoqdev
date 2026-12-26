@@ -596,6 +596,8 @@ type DocumentDef struct {
 	// tiklangan bo'lishi shart, o'tkazilgach taqiqlash sanasi hujjat sanasiga qo'yiladi; o'tkazishdan chiqarish
 	// faqat eng so'nggi yopilish uchun mumkin va avvalgi taqiqlash sanasini qaytaradi (oy qayta ochiladi).
 	ClosesPeriod bool
+	// Sequence - `sequence: true|false` (0.59): qayta ötkaziş navbatiga kirişini qölda beriş (nil - OrderDependent aniqlaydi).
+	Sequence *bool
 	// OnChange — maydon o'zgarganda formada bajariladigan skriptlar (1C ПриИзменении,
 	// 2026-12-01): kalit "maydon" (sarlavha) yoki "qism.maydon"; qiymat — Tengo matni.
 	OnChange map[string]string

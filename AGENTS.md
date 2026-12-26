@@ -857,6 +857,12 @@ suite without `-race` there and say so in your report.
     YAML means "any later movement on the key", `false` means never. Post
     and unpost use the same rule; do not add a second one. The month-close
     check (`storage.CheckSequence`) relies on this mark.
+    The repost queue uses the same idea (`DocumentDef.OrderDependent`,
+    `metadata/docsequence.go`): a document is reposted if it writes such a
+    register, or its script, extensions or imported modules read one, read
+    ledger balances, or pick the register dynamically. When unsure, keep the
+    document in the queue: an extra repost costs time, a missing one leaves a
+    stale cost. `sequence: true|false` on the document overrides the guess.
 
 63. **The user never reads the server's error text (2026-12-26).** An error
     response carries `error` (technical, stable), `code` (stable) and `info`

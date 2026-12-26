@@ -1977,5 +1977,7 @@
   "errmsg.credential_password": "The password must be 8 to 72 characters long",
   "errmsg.credential_name": "User name: up to 64 characters, only letters, digits and _ . @ -",
   "repost.paused": "Documents are being reposted. Until it finishes, posting, unposting and changing posted documents is not possible. Drafts can be saved.",
+  "repost.all": "All documents",
+  "repost.all_hint": "Normally only documents whose result depends on order (cost) are reposted; cash and bank documents are not touched. Tick \"All documents\" if posting rules have changed.",
   "doc.group_stopped": "The remaining documents were not touched. Try again when reposting finishes."
 }

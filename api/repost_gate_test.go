@@ -276,3 +276,50 @@ func TestPostGate(t *testing.T) {
 		r()
 	}
 }
+
+func TestSQLite_RepostOnlyOrderDependent(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteReg(t, repostReg(t, nil), nil, func(s *Server) { srv = s })
+	runRepostNarrow(t, newRepostEnv(t, ts, srv))
+}
+
+func TestIntegration_RepostOnlyOrderDependent(t *testing.T) {
+	var srv *Server
+	ts := testServerPostgresReg(t, repostReg(t, nil), nil, func(s *Server) { srv = s })
+	runRepostNarrow(t, newRepostEnv(t, ts, srv))
+}
+
+// Kassa hujjatlari navbatga kirmaydi (0.59): qoldig'i yig'indi, tartib natijasini özgartirmaydi. Avval kun içida kirimdan
+// oldin yozilgan tölov qayta ötkazişda rad etilib, "vaqtini tekşiriş kerak" röyxatiga tuşardi.
+func runRepostNarrow(t *testing.T, e *repostEnv) {
+	e.doc("Receipt", "10", "2026-01-02T09:00:00Z", true)
+	sale := e.doc("Sale", "3", "2026-01-05T09:00:00Z", true)
+	e.doc("CashIn", "100", "2026-01-06T15:45:00Z", true)
+	pay := e.doc("CashOut", "80", "2026-01-06T10:04:00Z", true)
+	before, saleBefore := e.get("CashOut", pay)["version"], e.get("Sale", sale)["version"]
+	run := func(body map[string]any) (float64, int) {
+		t.Helper()
+		body["from"] = "2026-01-01T00:00:00Z"
+		code, res := e.call("POST", "repost", body)
+		if code != 200 || res["done"] != true {
+			t.Fatalf("%d %v", code, res)
+		}
+		late, _ := res["late"].([]any)
+		return res["reposted"].(float64), len(late)
+	}
+	if n, late := run(map[string]any{}); n != 2 || late != 0 {
+		t.Errorf("qayta ötkazilgan %v, keçikkan %d; kutilgan 2 va 0", n, late)
+	}
+	if v := e.get("CashOut", pay)["version"]; v != before {
+		t.Errorf("kassa hujjatiga tegildi: %v -> %v", before, v)
+	}
+	if v := e.get("Sale", sale)["version"]; v == saleBefore {
+		t.Errorf("sotuv qayta ötkazilmadi: %v", v)
+	}
+	if n, late := run(map[string]any{"all": true}); n != 4 || late != 1 {
+		t.Errorf("hammasi: %v, keçikkan %d; kutilgan 4 va 1", n, late)
+	}
+	if h := e.get("CashOut", pay); h["posted"] != true || h["version"] == before {
+		t.Errorf("hammasi: kassa hujjati qayta ötkazilmadi: %v", h)
+	}
+}

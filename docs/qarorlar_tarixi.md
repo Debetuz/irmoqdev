@@ -5661,7 +5661,7 @@ kontragent bilan saqlaş "NOT NULL constraint failed" berardi. `relax_column` fa
 - Test: `storage/*/migrate_optional_test.go`, `standalone/optional_field_test.go`, `api/errinfo_notnull_test.go`,
   `internal/uitest/visible_test.go`.
 
-## Qayta ötkaziş: töxtatib turiş (2026-12-26, 0.59)
+## Qayta ötkaziş: töxtatib turiş va tor navbat (2026-12-26, 0.59)
 
 Asos: 1C bilan 65 vaziyat böyiça soliştirma (F4, F7). Qayta ötkaziş avval bekor qiladi, keyin ötkazadi; orada `repostBusy`
 faqat ikkinçi qayta ötkazişni tösardi. Test eski kodda körsatdi: navbatdagi sotuvni oddiy PUT özgartirardi, belgilaş esa uni
@@ -5673,5 +5673,12 @@ navbatdan jimgina çiqarardi, taqiqlaş sanasi özgarsa hammasi ötmay qolardi.
   ham: aks holda boşqa bazaga vaqtinça bekor qilingan holat ketardi.
 - **Rad etilgan**: hujjatni öz joyida qayta ötkaziş (1C kabi) - skript qoldiq öqişlari hujjatning öz harakatlarini çiqarib
   taşlaşi kerak, katta qayta yoziş (0.56.0 da ham şu sabab). Bir neça server uçun bazadagi qulf - hozir ehtiyoj yöq.
-- Test: `api/repost_gate_test.go` (SQLite + PostgreSQL), `internal/uitest/repost_pause_test.go`.
-  AGENTS.md - 60-qoida töldirildi.
+- **Tor navbat** (`metadata/docsequence.go`): registrga yozişi eʼlondan maʼlum, öqişi esa faqat skriptda. Matn tekşiriladi
+  (skript, kengaytma, modullar; izohlarsiz). Birinçi qoida `query` sözining özini ham şubha deb olgan edi: G'işt zavodida 31
+  hujjatdan 30 tasi navbatda qolardi, foydasi bölmasdi. Endi faqat sörov matnida tartibli registr yoki `Ledger.` bölsa.
+- **Yönaliş**: ortiqça qayta ötkaziş faqat vaqt oladi, tuşib qolgan hujjat esa eskirgan tannarx bilan qoladi - şuning uçun
+  noaniq holat (özgaruvçi nomli registr, provodka qoldig'i, davr yopuvçi hujjat) navbatda.
+- **Çegara**: qiymati tartibli hujjatdan keladigan oddiy registrni (masalan tannarx summasi) öqiydigan hujjat navbatga
+  kirmaydi - registrga `sequence: true` yoziladi, bu 62-qoidadagi talabning özi.
+- Test: `api/repost_gate_test.go` (SQLite + PostgreSQL), `metadata/docsequence_test.go`, `internal/uitest/repost_pause_test.go`.
+  AGENTS.md - 60 va 62-qoidalar töldirildi.

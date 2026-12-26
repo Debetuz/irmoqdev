@@ -5444,6 +5444,7 @@ async function repostView() {
   inp.value = toLocalInput(st.sequence_from || "");
   const slot = h("div");
   const out = h("div");
+  const all = h("input", { type: "checkbox", id: "repost-all" });
   const run = h("button", { type: "button", class: "btn primary" }, t("repost.run"));
   const cont = h("button", { type: "button", class: "btn" }, t("repost.continue"));
   const status = h("div", { id: "repost-status" });
@@ -5484,7 +5485,7 @@ async function repostView() {
     buttons(res.pending, false);
     drawStatus(await api("GET", "/api/v1/repost")); // eski holat natijaga zid bölib qolmasin
   });
-  run.addEventListener("click", () => go2(inp.value ? { from: fromLocalInput(inp.value) } : {}));
+  run.addEventListener("click", () => go2({ ...(inp.value ? { from: fromLocalInput(inp.value) } : {}), ...(all.checked ? { all: true } : {}) }));
   cont.addEventListener("click", () => go2({ continue: true }));
   // Oxirgi natija bazada qoladi: sahifa yopilgan yoki hujjatga ötib qaytilgan bölsa ham röyxat yöqolmaydi.
   const last = st.last;
@@ -5495,7 +5496,8 @@ async function repostView() {
     st.running ? h("section", { class: "card", id: "repost-running" }, h("div", { class: "alert info" }, t("repost.running"))) : h("section", { class: "card" },
       h("p", { class: "muted" }, t("repost.hint")),
       status,
-      formGrid([[t("repost.from"), inp]]),
+      formGrid([[t("repost.from"), inp], [t("repost.all"), h("div", null, all)]]),
+      h("p", { class: "muted small" }, t("repost.all_hint")),
       h("div", { class: "form-actions" }, run, cont)),
     out);
   if (st.running) { // boşqa sahifada boşlangan: tugagaç natija körsatiladi
