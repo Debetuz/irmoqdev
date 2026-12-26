@@ -130,8 +130,11 @@ By default a document cannot be saved while a mandatory field is empty. For long
 several sittings write `incomplete_drafts: true`: "Save" then accepts empty mandatory fields and lists them, "Post"
 still requires every one of them (`required_when` included). The document date is always mandatory and a wrong value is
 refused even in a draft. Two things to check when you turn it on: the document's `before_write` script also runs on
-incomplete drafts, so test a value with `is_undefined(...)` before using it; reports, queries and print forms that read
-drafts will meet empty values. Posting scripts need no change, they only run on complete documents.
+incomplete drafts, so test a value with `is_undefined(...)` before using it; and a report that reads the document itself
+(`FROM Document.X`) sees drafts with empty values, so add `WHERE x.posted` when only finished documents count, and use
+`LEFT JOIN` when you join by hand (`x.customer.title` already does). Lists, journals, the form and the print page mark such
+a draft "Incomplete" on their own. `based_on` and print layout scripts get `undefined` for an empty field: if the script
+fails on it, the user is told which fields to fill in. Posting scripts need no change, they only run on complete documents.
 
 A back-dated receipt makes later costs stale, and an administrator reposts the later documents ("Восстановление
 последовательности"). With several warehouses or organizations and a lot of documents, declare the group on the batch

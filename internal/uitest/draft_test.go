@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Yarimta qoralama (0.59, A3): «Saqlaş» böş majburiy maydonlarni ötkazadi va qaysilari qolganini aytadi, «Ötkaziş» hammasini
+// Yarimta qoralama (0.60, A3): «Saqlaş» böş majburiy maydonlarni ötkazadi va qaysilari qolganini aytadi, «Ötkaziş» hammasini
 // birdan belgilaydi. Şu kaliti yöq hujjat avvalgidek.
 func TestUI_IncompleteDraft(t *testing.T) {
 	a := startAppWith(t, func(dir string) {

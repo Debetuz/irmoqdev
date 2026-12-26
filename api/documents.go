@@ -33,7 +33,7 @@ type documentBody struct {
 	BasedOn *docBasedOnRef `json:"-"`
 	// Version - forma oçilgandagi versiya (0 - berilmagan, tekşiruvsiz): orada boşqa odam saqlagan bölsa 409.
 	Version int64 `json:"version,omitempty"`
-	// Incomplete - yarimta qoralama (0.59, draft.go): majburiy maydonlar böş bölişi mumkin, faqat `incomplete_drafts` hujjatda.
+	// Incomplete - yarimta qoralama (0.60, draft.go): majburiy maydonlar böş bölişi mumkin, faqat `incomplete_drafts` hujjatda.
 	Incomplete bool `json:"incomplete,omitempty"`
 }
 
@@ -508,7 +508,7 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 		"sections": sections,
 	}
 	if info := s.draftInfo(principalOf(r), draftBlanks(doc, header.Fields, sections), incompleteInfoMax); info != nil {
-		out["incomplete"] = info // yarimta qoralama: nimalar töldirilmagan
+		out["blanks"] = info // yarimta qoralama: nimalar töldirilmagan
 	}
 	writeJSON(w, http.StatusOK, out)
 }

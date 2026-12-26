@@ -239,7 +239,7 @@ rawDocument.form 0.6.2
 rawDocument.form_commands 0.24.0
 rawDocument.header 0.6.2
 rawDocument.history 0.22.0
-rawDocument.incomplete_drafts 0.59.0
+rawDocument.incomplete_drafts 0.60.0
 rawDocument.indexes 0.13.0
 rawDocument.interactive_create 0.45.0
 rawDocument.kind 0.6.2

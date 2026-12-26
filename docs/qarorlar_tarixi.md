@@ -5949,11 +5949,11 @@ edi. Ibrohim: "buni ham bajar".
 - **Işonç**: `TestSQLite_SequenceBySame` tasodifiy hujjatlarda guruh böyiça va töliq qayta ötkaziş natijasini soliştiradi.
 - Test: `metadata/sequenceby_test.go`, `api/sequence_by_test.go` (SQLite + PostgreSQL), `TestUI_RepostGroups`. AGENTS.md - 71-qoida.
 
-## Yarim töldirilgan qoralama (2026-12-27, 0.59)
+## Yarim töldirilgan qoralama (2026-12-27, 0.60)
 
 Soliştirmadagi A3: 1C da «Записать» majburiy maydonlarni tekşirmaydi, tekşiruv faqat ötkazişda; bizda esa bitta böş maydon
 butun hujjatni saqlatmasdi. Ibrohim variant B ni tanladi: har hujjat turida alohida yoqiladi. Bu 1-bosqiç (server, baza,
-forma); röyxat, çop şakli, hisobot va "asosida kiritiş" - 2-bosqiç.
+forma); röyxat, çop şakli, hisobot va "asosida kiritiş" - 2-bosqiç (quyida).
 
 - **Nega kalit, hammaga emas**: tayyor konfiguratsiyalarning hisobot va skriptlari majburiy maydon doim tölaligiga tayanadi.
   Kalitsiz hujjatda ustunlar ham, tekşiruv ham avvalgidek.
@@ -5974,3 +5974,20 @@ forma); röyxat, çop şakli, hisobot va "asosida kiritiş" - 2-bosqiç.
   qaytadan bosadi.
 - Test: `metadata/draft_test.go`, `migrate_draft_test.go` (SQLite va PostgreSQL), `api/draft_test.go` (2 baza),
   `TestUI_IncompleteDraft`. AGENTS.md - 72-qoida.
+
+### 2-bosqiç: yarimta qoralamani öqiş (2026-12-27, 0.60)
+
+- **Belgi bazada saqlanmaydi, öqilayotganda hisoblanadi** (`draftBlanks`): sxemada maydon majburiy yoki ixtiyoriy bölsa,
+  belgi ham özi özgaradi, migratsiya kerak emas. Narxi: röyxat sahifasidagi qoralamalarning tabel qismlari bitta sörovda
+  öqiladi, faqat kalit yoqilgan hujjatda.
+- **Belgi röyxat böyiça filtr emas**: hisoblanadigan qiymatni bazada filtrlab bölmaydi, qoralamalar «Qoralama» tugmasi bilan
+  ajratiladi. Ehtiyoj çiqsa alohida ustun köriladi.
+- **Bosma şakl taqiqlanmadi**: yarimta hisobni köriş uçun çop etiş kerak bölişi mumkin. Ogohlantiriş faqat ekranda.
+- **"Nol söm" örniga böş joy** faqat `incomplete_drafts` hujjatda: ixtiyoriy summasi böş eski bosma şakllar özgarmasin.
+- **Skript yiqilsa** (`draftScriptError`) taqiq emas, tuşuntiriş: avval skript işlab köradi, böş maydonni tekşiradigan skript
+  odatdagidek natija beradi. Skript matni «Batafsil»da qoladi, `reject()` javobi almaşmaydi.
+- **Hisobotga tegilmadi**: maydon böyiça ötiş allaqaçon `LEFT JOIN`, yig'indi böşni hisobga olmaydi. Qoralamani
+  hisobotga kiritmaslik (`WHERE posted`) avvalgidek muallif işi, BUILD_APP.md da yozildi.
+- **Javobdagi nom `blanks`**, `incomplete` emas: sörovda `incomplete: true` - "çala saqla" degani, bir xil nom ikki maʼnoda
+  bölmasin.
+- Test: `api/draft_view_test.go` (SQLite va PostgreSQL), `TestUI_IncompleteDraftViews`.

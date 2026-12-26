@@ -28,7 +28,7 @@ func loadDraft(doc string) (*SchemaRegistry, error) {
 	return LoadFS(fstest.MapFS{"o.yaml": {Data: []byte(doc)}, "p.yaml": {Data: []byte(draftPartners)}}, ".")
 }
 
-// Töliq bölmagan qoralama (0.59, A3): qoralama körinişida maydonlar ixtiyoriy, hujjatning özida qoida özgarmaydi.
+// Töliq bölmagan qoralama (0.60, A3): qoralama körinişida maydonlar ixtiyoriy, hujjatning özida qoida özgarmaydi.
 func TestDocumentIncompleteDrafts(t *testing.T) {
 	const post = "script_inline: |\n  x := 1\n"
 	reg, err := loadDraft(draftDocYAML + post)

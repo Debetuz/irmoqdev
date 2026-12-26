@@ -118,7 +118,7 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 		"based_on": map[string]any{"source": srcDef.Name, "source_id": req.SourceID},
 	}
 	if info := s.draftInfo(principalOf(r), blanks, incompleteInfoMax); info != nil {
-		out["source_incomplete"] = info // asos hujjat yarimta: böş maydonlar yangi hujjatga ötmagan
+		out["source_blanks"] = info // asos hujjat yarimta: böş maydonlar yangi hujjatga ötmagan
 	}
 	writeJSON(w, http.StatusOK, out)
 }

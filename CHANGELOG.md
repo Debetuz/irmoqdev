@@ -5,6 +5,25 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.60.0 (çiqarilmagan)
+
+- **Yarim töldirilgan hujjatni qoralama qilib saqlaş** (1C «Записать»). Avval bitta majburiy maydon böş bölsa ham hujjat
+  saqlanmasdi va kiritilgan qatorlar yöqolişi mumkin edi. Endi «Saqlaş» qabul qiladi va töldirilmagan maydonlarni aytadi,
+  «Ötkaziş» esa hammasini talab qiladi: böş maydonlar röyxati çiqadi, formada hammasi qizil bilan ajratiladi (tabel qismida
+  qator raqami bilan). Yangi kalit: hujjatda `incomplete_drafts: true` (konfiguratorda ham bor). **Kalit yozilmagan
+  hujjatda heç narsa özgarmaydi.** Sana doim majburiy, notögri qiymat qoralamada ham rad etiladi. Ötkazilgan hujjat,
+  maʼlumotnoma, 1C bilan almaşuv va fayldan yuklaş avvalgidek qatʼiy. Bazalar orasidagi almaşuv çala qoralamani boricha
+  olib ötadi, şuning uçun kalit hamma bazada birga yoqilsin. Kalit yoqilgan hujjatning `before_write` skripti böş
+  (`undefined`) qiymatga tayyor bölişi kerak. API: yaratiş va yangilaşda `incomplete: true`; ötkazişda 422
+  `incomplete_document`, `fields` röyxati bilan.
+- **Yarim töldirilgan qoralama hamma joyda körinadi.** Röyxat, tafsilot paneli va formada holat yonida «Töliq emas» belgisi,
+  jurnalda «!»; siçqonça ustiga borilganda nimalar yetişmasligi aytiladi. Bosma şaklda böş maydon böş joy bölib çiqadi, summa
+  sözda «nol söm» deb yozilmaydi, ekranda (qog'ozda emas) ogohlantiriş turadi. «Asosida kiritiş» bor maydonlarni ötkazadi va
+  asos hujjat töliq emasligini aytadi. Skriptli bosma şakl yoki töldiriş skripti böş maydonda töxtasa, texnik xato örniga
+  töldirilmagan maydonlar aytiladi. Ötkazilgan hujjatga, jumladan keyin qöşilgan majburiy maydoni böş eskisiga, belgi
+  qöyilmaydi. Hisobotlar qoralamani yöqotmaydi (havola böyiça ulaniş `LEFT JOIN`). API: hujjatda `blanks`, röyxatda
+  `_blanks` ({`fields`, `total`}), `based-on` javobida `source_blanks`; faqat `incomplete_drafts` hujjatda.
+
 ## 0.59.0 (2026-12-27)
 
 - **Qayta ötkaziş paytida boşqa ötkazişlar töxtab turadi.** Qayta ötkaziş hujjatlarni vaqtinça bekor qiladi, şu payt
@@ -133,16 +152,6 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bilan körsatiladi. Guruhlari nomaʼlum bölsa yoki boşqa boşlaniş sanasi tanlansa, avvalgidek hammasi qayta ötkaziladi.
   Kalit yozilmagan konfiguratsiyada heç narsa özgarmaydi. **Şarti: hujjat natijasi faqat özi harakat yozgan guruhlarga
   boğliq bölsin.** Oy yopiş avvalgidek butun bazaga qaraydi. API: `GET /api/v1/repost` da `sequence_keys` (administratorga).
-- **Yarim töldirilgan hujjatni qoralama qilib saqlaş** (1C «Записать»). Avval bitta majburiy maydon böş bölsa ham hujjat
-  saqlanmasdi va kiritilgan qatorlar yöqolişi mumkin edi. Endi «Saqlaş» qabul qiladi va töldirilmagan maydonlarni aytadi,
-  «Ötkaziş» esa hammasini talab qiladi: böş maydonlar röyxati çiqadi, formada hammasi qizil bilan ajratiladi (tabel qismida
-  qator raqami bilan). Yangi kalit: hujjatda `incomplete_drafts: true` (konfiguratorda ham bor). **Kalit yozilmagan
-  hujjatda heç narsa özgarmaydi.** Sana doim majburiy, notögri qiymat qoralamada ham rad etiladi. Ötkazilgan hujjat,
-  maʼlumotnoma, 1C bilan almaşuv va fayldan yuklaş avvalgidek qatʼiy. Bazalar orasidagi almaşuv çala qoralamani boricha
-  olib ötadi, şuning uçun kalit hamma bazada birga yoqilsin. Kalit yoqilgan hujjatning `before_write` skripti böş
-  (`undefined`) qiymatga tayyor bölişi kerak. API: yaratiş va yangilaşda `incomplete: true`; ötkazişda 422
-  `incomplete_document`, `fields` röyxati bilan. Hozirça röyxat, çop şakli va hisobotlarda yarim hujjat uçun alohida
-  körinişi yöq.
 
 ## 0.58.1 (2026-12-26)
 

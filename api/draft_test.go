@@ -12,7 +12,7 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
-// Töliq bölmagan qoralama (0.59, A3; 1C «Записать»): `incomplete_drafts: true` hujjat majburiy maydonlari böş holda ham
+// Töliq bölmagan qoralama (0.60, A3; 1C «Записать»): `incomplete_drafts: true` hujjat majburiy maydonlari böş holda ham
 // saqlanadi, ötkaziş esa hammasini talab qiladi.
 const draftFields = `header:
   - {name: partner, type: ref, ref: Catalog.Partners}

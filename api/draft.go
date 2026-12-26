@@ -14,7 +14,7 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
-// Yarimta qoralama (0.59, A3; metadata/draft.go). Saqlaşda sörov `incomplete: true` bilan keladi va hujjatning DraftView
+// Yarimta qoralama (0.60, A3; metadata/draft.go). Saqlaşda sörov `incomplete: true` bilan keladi va hujjatning DraftView
 // körinişi işlatiladi; belgisiz sörov (REST integratsiyalari) avvalgidek hamma majburiy maydonni talab qiladi. Ötkazişning
 // har yöli avval checkComplete'dan ötadi: savol, taşqi tizim (fiskal çek) va kelişuvdan ham oldin.
 
@@ -106,7 +106,7 @@ func draftScriptError(inc *document.IncompleteError, err error) error {
 // listBlanksMax - röyxat qatorida nomi aytiladigan maydonlar soni (interfeysda ham şunça körinadi: incompleteShown).
 const listBlanksMax = 6
 
-// attachIncomplete - röyxatdagi yarimta qoralamalarga `_incomplete` belgisi. Faqat `incomplete_drafts` hujjatda; tabel
+// attachIncomplete - röyxatdagi yarimta qoralamalarga `_blanks` belgisi. Faqat `incomplete_drafts` hujjatda; tabel
 // qismlari bitta sörovda (listTotalsChunk hujjatdan) öqiladi.
 func (s *Server) attachIncomplete(ctx context.Context, p *principal, doc *metadata.DocumentDef, recs []storage.Record, out []map[string]any) error {
 	if !doc.IncompleteDrafts {
@@ -140,7 +140,7 @@ func (s *Server) attachIncomplete(ctx context.Context, p *principal, doc *metada
 	}
 	for i, rec := range recs {
 		if info := s.draftInfo(p, draftBlanks(doc, rec.Fields, rows[rec.ID]), listBlanksMax); info != nil {
-			out[i]["_incomplete"] = info
+			out[i]["_blanks"] = info
 		}
 	}
 	return nil

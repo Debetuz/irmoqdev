@@ -7,7 +7,7 @@ import (
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
-// IncompleteError - ötkaziladigan hujjatda töldirilmagan majburiy maydonlar (`incomplete_drafts`, 0.59): hammasi birdan,
+// IncompleteError - ötkaziladigan hujjatda töldirilmagan majburiy maydonlar (`incomplete_drafts`, 0.60): hammasi birdan,
 // foydalanuvçi bittalab topib yurmaydi.
 type IncompleteError struct {
 	Fields []*FieldError // böş emas; sarlavha, keyin tabel qismlari tartibida

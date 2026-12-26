@@ -10,7 +10,7 @@ import (
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
-// `incomplete_drafts` yoqilgan yangi reliz (0.59, A3): eski bazada majburiy maydon ustunlari ham NULL qabul qiladi, maʼlumot
+// `incomplete_drafts` yoqilgan yangi reliz (0.60, A3): eski bazada majburiy maydon ustunlari ham NULL qabul qiladi, maʼlumot
 // joyida. Öçirilganda baza özgarmaydi.
 func draftSchema(t *testing.T, on bool, more ...string) *metadata.SchemaRegistry {
 	t.Helper()

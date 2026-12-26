@@ -1024,6 +1024,11 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     waiting in a stopped repost queue cannot be saved incomplete
     (`queuedComplete`). Posted documents, catalogs, 1C exchange and file
     import stay strict; exchange between IRMOQ bases carries a draft as it is.
+    Reading: the mark is computed (`draftBlanks`), never stored, and before
+    hidden fields are masked, otherwise a complete document looks incomplete to
+    a restricted user. A new script that runs on a saved draft (print layout,
+    fill) wraps its error in `draftScriptError`, so the user reads which fields
+    are empty; `reject()` text is left alone.
 
 ## Workflow discipline
 

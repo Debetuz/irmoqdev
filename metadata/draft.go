@@ -2,7 +2,7 @@ package metadata
 
 import "maps"
 
-// Töliq bölmagan qoralama (0.59, A3; 1C «Записать» va «Провести» farqi): `incomplete_drafts: true` hujjatni majburiy
+// Töliq bölmagan qoralama (0.60, A3; 1C «Записать» va «Провести» farqi): `incomplete_drafts: true` hujjatni majburiy
 // maydonlari böş holda ham saqlaşga ruxsat beradi, ötkaziş esa hammasini talab qiladi (document.CheckComplete).
 //
 // Qoralama uçun qoidalar alohida yozilmagan: DraftView - şu hujjatning barça maydonlari ixtiyoriy bölgan nusxasi, saqlaş yöli

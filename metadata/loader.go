@@ -164,7 +164,7 @@ type rawDocument struct {
 	ClosesPeriod      bool                         `yaml:"closes_period"`      // davr yopuvchi hujjat (B57, qarang DocumentDef.ClosesPeriod)
 	Posting           *bool                        `yaml:"posting"`            // ötkaziş tugmalari kerakmi (0.59, docposting.go)
 	TimeOfDay         string                       `yaml:"time_of_day"`        // boşqa kunga qöyilgan hujjat soati (0.59, daytime.go)
-	IncompleteDrafts  bool                         `yaml:"incomplete_drafts"`  // qoralama majburiy maydonlari böş saqlanadi (0.59, draft.go)
+	IncompleteDrafts  bool                         `yaml:"incomplete_drafts"`  // qoralama majburiy maydonlari böş saqlanadi (0.60, draft.go)
 	Sequence          *bool                        `yaml:"sequence"`           // qayta ötkaziş navbatiga kiradimi (0.59, docsequence.go)
 	History           bool                         `yaml:"history"`            // o'zgarishlar tarixi - to'liq versiyalar (2026-12-07)
 	InteractiveCreate *bool                        `yaml:"interactive_create"` // false - faqat asosida yoki kod orqali (2026-12-17)
