@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.59.0 (çiqarilmagan)
+## 0.59.0 (2026-12-27)
 
 - **Qayta ötkaziş paytida boşqa ötkazişlar töxtab turadi.** Qayta ötkaziş hujjatlarni vaqtinça bekor qiladi, şu payt
   qoldiqlar töliq emas: boşqa foydalanuvçining sotuvi notögri rad etilişi yoki ortiqça ötişi, navbatdagi hujjat esa
@@ -35,7 +35,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   interfeysdan birinçi marta ötkazilganda joriy soniya olinadi, har keyingisi oldingisidan keyin turadi. **Bugungi hujjatga
   qölda qöyilgan soat ham almaşadi**; aniq soat kerak bölsa ötkazilgandan keyin tahrirda özgartiriladi. Orqa va kelajak sanali
   hujjat, davr yopuvçi hujjat, boşqa dasturdan (REST, almaşuv, işlov) kelgani va tahrir vaqtni özgartirmaydi.
-- Qayta ötkazişda bir xil vaqtdagi hujjatlar asl ötkaziliş tartibida boradi (avval yaratiliş tartibi olinardi va töğri hujjat
+- Qayta ötkazişda bir xil vaqtdagi hujjatlar asl ötkaziliş tartibida boradi (avval kiritiliş tartibi olinardi va töğri hujjat
   "vaqtini tekşiring" röyxatiga tuşardi).
 - **Eski hujjatni bekor qiliş va öçirişga belgilaş endi keyingi kassa, qarz yoki provodka tufayli tösilmaydi** (1C kabi). Avval
   bitta keyingi yozuv ham yetardi: xato kiritilgan kirimni olib taşlaş uçun undan keyingi hamma hujjatni bekor qiliş kerak
@@ -102,7 +102,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Hujjat tugmalari «tepada va pastda» tanlanganda pastki qator faqat uzun hujjatda çiqadi** (`ui: {form_actions: both}`).
   Avval qisqa hujjatda bir xil tugmalar ikki marta turardi. Endi pastki qator hujjat ekranga siğmaganda paydo böladi, qator
   oçirilsa yoki oyna kattalaşsa yaşirinadi. Ctrl+S va Ctrl+Enter har doim işlaydi.
-- **Röyxatlarning tepa qismi 1C ga yaqin.** Hujjat, maʼlumotnoma, topşiriq va jurnal röyxatida yaratiş tugmasi çapda, birinçi
+- **Röyxatlarning tepa qismi 1C ga yaqin.** Hujjat, maʼlumotnoma, topşiriq va jurnal röyxatida «Yangi» tugmasi çapda, birinçi
   turadi. Hujjatlar röyxatida «Ötkaziş» va «Ötkazişni bekor qiliş» doim körinadi, qator belgilanganda faol böladi. Excel,
   yuklaş, sinxronlaş, tafsilot paneli, ustunlar sozlamasi va "öçirişga belgilanganlarni körsatiş" «Yana» menyusida. Holat
   filtri ikki marta turardi: tanlov maydoni olib taşlandi, sonli tugmalar qoldi. Filtr «Qöllaş» tugmasisiz işlaydi;
