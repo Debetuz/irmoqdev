@@ -5865,3 +5865,14 @@ hodisalar kanali orqali".
   undan köproq) bilinadi; (c) maʼlumotnoma va topşiriqda yöq, ularda "yozuv özgardi" xabari qoladi; (d) işlov va boşqa
   dasturlar hujjatni özgartirsa bu yerda körinmaydi.
 - Test: `api/editing_test.go` (SQLite + PostgreSQL), `TestUI_Editing` (ikki brauzer, 4 tilda). AGENTS.md - 68-qoida.
+
+## Röyxat tepasi va hujjat tugmalari (2026-12-26)
+
+**Qaror (Ibrohim)**: röyxatlar tepasi 1C tartibida, hamma dasturda bir xil - platforma darajasida.
+
+- `listHead(title, kicker, {left, right, more})` (`api/ui/app.js`): tört röyxat (hujjat, maʼlumotnoma, topşiriq, jurnal)
+  uçun bitta joy. Yangi buyruq qöşilsa: har kuni kerak - `left`, boşqasi - `more` («Yana»).
+- Sanagiçlar (`docCounters`) 1C da yöq, lekin qoldirildi: holatning yagona filtri endi şu. Sonlar olinmasa (ruxsat) sonsiz çiziladi.
+- `wireAutoFilter`: filtr darhol qöllanadi. Klaviaturada yozilayotgan sana kutadi: brauzer har raqamda `change` yuboradi.
+- `form_actions: both`: pastki qator `showWhenLong` bilan faqat hujjat ekranga siğmaganda. Sababi: qisqa hujjatda takror edi.
+- Test: `internal/uitest/listhead_test.go`, `formactions_test.go`.

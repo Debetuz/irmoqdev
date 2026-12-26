@@ -125,6 +125,9 @@ h3 { font-size: 13px; margin: 18px 0 8px; color: var(--muted); }
   gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
 }
 .kicker { font-size: 12px; color: var(--muted); }
+/* Röyxat tepasi (0.59): sarlavha, ostida töliq kenglikdagi buyruqlar qatori. */
+.list-head { margin-bottom: 12px; }
+.list-cmd { flex: 1 0 100%; }
 .actions, .form-actions, .card-head, .inline, .actions-bar {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
@@ -417,10 +420,9 @@ textarea { resize: vertical; font-family: inherit; }
 .doc-filter select, .doc-filter input[type=date] { width: auto; }
 .doc-filter .doc-filter-ref { min-width: 260px; }
 /* Guruhlab o'tkazish paneli (2026-12-01). */
-.group-bar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 10px 14px; }
-.group-bar[hidden] { display: none; }
-.group-bar label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
-.group-bar input[type=datetime-local] { width: auto; }
+.group-bar { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.res-bar { display: flex; gap: 10px 14px; padding: 10px 14px; }
+.res-bar label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .group-result { white-space: normal; }
 .group-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .group-result ul { margin: 6px 0 0; padding-left: 20px; max-height: 40vh; overflow: auto; }
@@ -575,7 +577,15 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 #version { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 2; }
 
 /* Hujjat ro'yxati sanagichlari (B38) */
-.doc-counters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.doc-counters { display: flex; flex-wrap: wrap; gap: 8px; }
+.list-filter { align-items: center; margin-bottom: 12px; }
+.list-filter label { flex-direction: row; align-items: center; gap: 6px; }
+.list-filter .doc-filter-ref .ref-field { min-width: 260px; }
+@media (max-width: 620px) {
+  .list-filter .doc-filter-ref, .list-filter .doc-filter-ref .ref-field { min-width: 0; }
+  .list-filter .doc-filter-ref { flex: 1 1 100%; }
+  .list-filter .doc-filter-ref .ref-field { flex: 1; }
+}
 .doc-counter { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; box-shadow: var(--shadow-sm); transition: background .12s, border-color .12s; }
 .doc-counter:hover { background: var(--hover); border-color: #cbd5e1; }
 .doc-counter.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
@@ -1064,7 +1074,7 @@ html[data-density="compact"] .grid th { font-size: 12px; text-transform: none; l
 html[data-density="compact"] .grid td { border-bottom-color: var(--border); }
 html[data-density="compact"] .grid.edit td { padding: 1px 3px; }
 html[data-density="compact"] .badge { padding: 0 6px; font-size: 11.5px; }
-html[data-density="compact"] .doc-filter, html[data-density="compact"] .group-bar { padding: 6px 10px; gap: 6px 10px; }
+html[data-density="compact"] .doc-filter { padding: 6px 10px; gap: 6px 10px; }
 html[data-density="compact"] .doc-filter label { flex-direction: row; align-items: center; gap: 6px; font-size: 12.5px; }
 html[data-density="compact"] .doc-filter .doc-filter-ref .ref-field { min-width: 260px; }
 html[data-density="compact"] .pager { margin: 6px 0; }
@@ -1310,6 +1320,7 @@ body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline
 .cmd-more > summary::-webkit-details-marker { display: none; }
 .cmd-more-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 220px; display: flex; flex-direction: column; gap: 4px; padding: 6px;
   background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12); }
+.cmd-more-list > .toggle { padding: 6px 10px; }
 .cmd-more-list > .btn, .cmd-more-list > a.btn, .cmd-more-list > button { width: 100%; text-align: left; justify-content: flex-start; }
 
 /* Hisobot "Отбор" (0.35): sana oralig'i bitta qatorda va butun qator kengligida. */

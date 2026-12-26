@@ -102,6 +102,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Hujjat tugmalari «tepada va pastda» tanlanganda pastki qator faqat uzun hujjatda çiqadi** (`ui: {form_actions: both}`).
   Avval qisqa hujjatda bir xil tugmalar ikki marta turardi. Endi pastki qator hujjat ekranga siğmaganda paydo böladi, qator
   oçirilsa yoki oyna kattalaşsa yaşirinadi. Ctrl+S va Ctrl+Enter har doim işlaydi.
+- **Röyxatlarning tepa qismi 1C ga yaqin.** Hujjat, maʼlumotnoma, topşiriq va jurnal röyxatida yaratiş tugmasi çapda, birinçi
+  turadi. Hujjatlar röyxatida «Ötkaziş» va «Ötkazişni bekor qiliş» doim körinadi, qator belgilanganda faol böladi. Excel,
+  yuklaş, sinxronlaş, tafsilot paneli, ustunlar sozlamasi va "öçirişga belgilanganlarni körsatiş" «Yana» menyusida. Holat
+  filtri ikki marta turardi: tanlov maydoni olib taşlandi, sonli tugmalar qoldi. Filtr «Qöllaş» tugmasisiz işlaydi;
+  klaviaturada yozilgan sana Enter bosilganda yoki maydondan çiqilganda qöllanadi (jurnallarda ham: avval birinçi raqamdayoq
+  röyxat yangilanib ketardi).
 
 ## 0.58.1 (2026-12-26)
 

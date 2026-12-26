@@ -313,6 +313,14 @@ function pageHead(title, kicker, ...actions) {
     h("div", { class: "actions" }, actions));
 }
 
+// listHead - röyxatlarning umumiy tepa qismi (0.59, 1C kabi): sarlavha ostida buyruqlar qatori - çapda asosiy
+// buyruqlar (birinçisi yaratiş), öngda qidiruv va köriniş, kam işlatiladigani "Yana" menyusida.
+function listHead(title, kicker, { left = [], right = [], more = [] }) {
+  return h("div", { class: "page-head list-head" },
+    h("div", null, h("div", { class: "kicker" }, kicker), h("h1", null, title)),
+    h("div", { class: "actions list-cmd" }, left, h("span", { class: "spacer" }), right, dropMenu(t("form.more"), more, true)));
+}
+
 // --- Xato körsatiş (0.58, 1C kabi): Error.message - oddiy tildagi sabab, Error.tech - texnik matn va E-XXXXXX kodi
 // («Batafsil» ostida), Error.el yoki Error.field - xato tegişli maydon (forma uni belgilaydi). ---
 
@@ -1830,12 +1838,12 @@ function formGroupsInline(fields, form, inputOf) {
 
 // dropMenu (2026-12-12) - bir neçta tugmani "Nom ▾" röyxatiga yiğadi; bitta bo'lsa özi, bo'ş bo'lsa null.
 // Elementlar data-cmd bilan qoladi - buyruqlar paneli sozlamasi (yaşiriş, tartib) ularga ham ta'sir qiladi.
-function dropMenu(label, items) {
+function dropMenu(label, items, always) {
   items = (items || []).filter(Boolean);
   if (!items.length) return null;
-  if (items.length === 1) return items[0];
+  if (items.length === 1 && !always) return items[0]; // always - bitta buyruq ham menyu içida
   const list = h("div", { class: "cmd-more-list" }, items);
-  const menu = h("details", { class: "cmd-more doc-drop" }, h("summary", { class: "btn" }, label + " ▾"), list);
+  const menu = h("details", { class: "cmd-more doc-drop" }, h("summary", { class: "btn" }, label.replace(/ ▾$/, "") + " ▾"), list);
   list.addEventListener("click", () => { menu.open = false; });
   const outside = (e) => { if (!menu.contains(e.target)) menu.open = false; };
   menu.addEventListener("toggle", () => {
@@ -2493,32 +2501,46 @@ function listSearch(pkey) {
 }
 const listQExtra = (pkey) => (state.listQ.get(pkey) ? { q: state.listQ.get(pkey) } : {});
 
-// docListFilter (2026-12-01): hujjatlar ro'yxati filtri — holat (o'tkazilgan/yo'q), yaratilgan sana oralig'i va
+// wireAutoFilter - filtr tanlangan zahoti qöllanadi ("Qöllaş" tugmasisiz). Sana klaviaturada yozilayotganda brauzer
+// har raqamda change yuboradi ("15" ning "1" idayoq) - şuning uçun yozilgan sana Enter bosilganda yoki maydondan
+// çiqilganda qöllanadi, taqvimdan tanlangani darhol.
+function wireAutoFilter(bar, apply) {
+  bar.querySelectorAll("input[type=date]").forEach((el) => {
+    let typing = false;
+    el.addEventListener("pointerdown", () => { typing = false; });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); else typing = true; });
+    el.addEventListener("blur", () => { typing = false; if (bar.isConnected) apply(); });
+    el.addEventListener("change", (e) => { if (typing) e.stopPropagation(); });
+  });
+  // Havola maydonining qidiruv matni (.ref-text) o'zi qiymat emas - tanlov yashirin maydon orqali keladi.
+  bar.addEventListener("change", (e) => { if (!e.target.closest(".actions-bar") && !e.target.classList.contains("ref-text")) apply(); });
+}
+
+// docListFilter (2026-12-01): hujjatlar ro'yxati filtri - holat (sanagichlar, docCounters), sana oralig'i va
 // birinchi ma'lumotnoma havolasi (masalan kontragent). Qiymatlar ro'yxat kaliti bo'yicha eslab qolinadi.
-function docListFilter(doc, pkey) {
+function docListFilter(doc, pkey, counts) {
   const f = state.listF.get(pkey) || {};
   const refField = doc.header.find((x) => x.type === "ref" && x.ref_kind === "catalog");
-  const posted = h("select", null, h("option", { value: "" }, t("doc.filter_all")),
-    h("option", { value: "true" }, t("doc.filter_posted")), h("option", { value: "false" }, t("doc.filter_draft")));
-  posted.value = f.posted || "";
   const from = h("input", { type: "date", value: f.from || "" });
   const to = h("input", { type: "date", value: f.to || "" });
   const ref = refField ? input({ ...refField, optional: true }, f.ref || undefined, { noCreate: true }) : null;
-  const apply = h("button", { type: "button", class: "btn" }, t("common.apply"));
   const reset = h("button", { type: "button", class: "btn" }, t("doc.filter_reset"));
-  apply.addEventListener("click", () => {
-    const nf = { posted: posted.value, from: from.value, to: to.value, ref: ref && !ref.blank() ? ref.get() : "", only_deleted: f.only_deleted || "" };
+  const apply = () => {
+    const nf = { posted: f.posted || "", from: from.value, to: to.value, ref: ref && !ref.blank() ? ref.get() : "", only_deleted: f.only_deleted || "" };
+    if (["from", "to", "ref"].every((k) => nf[k] === (f[k] || ""))) return;
     if (Object.values(nf).some(Boolean)) state.listF.set(pkey, nf); else state.listF.delete(pkey);
     state.pages.delete(pkey);
     render();
-  });
+  };
   reset.addEventListener("click", () => { state.listF.delete(pkey); state.pages.delete(pkey); render(); });
-  return h("div", { class: "card doc-filter" },
-    doc.postable === false ? null : h("label", null, t("doc.col_status"), posted),
+  const bar = h("div", { class: "card doc-filter list-filter" },
+    docCounters(doc, pkey, counts), h("span", { class: "spacer" }),
     h("label", null, t("doc.filter_from"), from),
     h("label", null, t("doc.filter_to"), to),
     ref ? h("label", { class: "doc-filter-ref" }, lbl(refField), ref.el) : null,
-    h("div", { class: "actions-bar" }, apply, state.listF.has(pkey) ? reset : null));
+    state.listF.has(pkey) ? h("div", { class: "actions-bar" }, reset) : null);
+  wireAutoFilter(bar, apply);
+  return bar;
 }
 
 // docListExtra — filtr qiymatlari server parametrlariga (sana — mahalliy kun boshi/oxiri UTC'da).
@@ -2538,8 +2560,10 @@ function docListExtra(doc, pkey) {
 
 // docCounters (B38, 2026-12-01): ro'yxat ustida sanagich kartochkalari (Hammasi / O'tkazilgan / Qoralama /
 // O'chirishga belgilangan). Sonlar ro'yxat bilan BIR XIL qidiruv va filtrlar bo'yicha (holat filtridan tashqari);
-// kartochka bosilsa holat filtri o'rnatiladi, faol kartochka ajratib ko'rsatiladi.
+// kartochka bosilsa holat filtri o'rnatiladi, faol kartochka ajratib ko'rsatiladi. c yo'q (sonlar olinmadi) - sonsiz:
+// bu holatning yagona filtri (0.59).
 function docCounters(doc, pkey, c) {
+  c = c || {};
   const f = state.listF.get(pkey) || {};
   const active = f.only_deleted ? "marked" : f.posted === "true" ? "posted" : f.posted === "false" ? "draft" : "all";
   const pick = (key) => {
@@ -2553,7 +2577,7 @@ function docCounters(doc, pkey, c) {
   if (c.deleted > 0 || state.showDeleted || active === "marked") items.push(["marked", t("doc.count_marked"), c.deleted]);
   return h("div", { class: "doc-counters" }, items.map(([key, label, n]) => {
     const b = h("button", { type: "button", class: "doc-counter" + (key === active ? " active" : ""), "aria-pressed": key === active ? "true" : "false" },
-      h("span", { class: "doc-counter-label" }, label), h("span", { class: "doc-counter-n" }, fmtDec(String(n))));
+      h("span", { class: "doc-counter-label" }, label), n == null ? null : h("span", { class: "doc-counter-n" }, fmtDec(String(n))));
     b.addEventListener("click", () => pick(key));
     return b;
   }));
@@ -2636,8 +2660,7 @@ function arrangeCols(cols, st) {
 const listExportKeys = (arr, extra) => (arr.custom ? [...arr.visible, ...(extra || [])] : null);
 
 function listColsButton(pkey, arr) {
-  const title = t("list.cols_title");
-  return h("button", { type: "button", class: "btn", title, "aria-label": title, onclick: () => listColsDialog(pkey, arr) }, "\u2699");
+  return h("button", { type: "button", class: "btn", onclick: () => listColsDialog(pkey, arr) }, t("list.cols_title"));
 }
 
 function listColsDialog(pkey, arr) {
@@ -2837,7 +2860,7 @@ function viewModeSwitch(pkey, modes, cur) {
 
 function panelToggle(pkey, on) {
   return h("button", { type: "button", class: "btn" + (on ? " active" : ""), "aria-pressed": on ? "true" : "false", title: t("view.panel_hint"),
-    onclick: () => setListView(pkey, { panel: !on }) }, t("view.panel"));
+    onclick: () => setListView(pkey, { panel: !on }) }, (on ? "✓ " : "") + t("view.panel"));
 }
 
 // listPanel - yon panel: tanlangan yozuvni ko'rsatadi; show(row) - panelni to'ldiradi.
@@ -2971,7 +2994,14 @@ async function catalogList(name) {
   }
   if (mode === "tree") content = h("div", { class: "tree-layout" }, groupTree(name, pkey, groups, curGroup, enterGroup), content);
   return h("div", null,
-    pageHead(lbl(cat), t("catalog.kicker"), catSearchable(cat) ? listSearch(pkey) : null, deletedToggle(), viewModeSwitch(pkey, modes, mode), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])), listColsButton(pkey, arr), catalogImportButton(cat), onecSyncButton(cat), h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))),
+    listHead(lbl(cat), t("catalog.kicker"), {
+      left: [h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))],
+      right: [catSearchable(cat) ? listSearch(pkey) : null, viewModeSwitch(pkey, modes, mode)],
+      more: [
+        listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])),
+        catalogImportButton(cat), onecSyncButton(cat), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(),
+      ],
+    }),
     crumbs,
     content);
 }
@@ -3622,7 +3652,10 @@ async function taskList(name) {
   const cols = [{ label: t("task.col_done"), value: (r) => (r.completed ? h("span", { class: "badge ok" }, t("task.col_done")) : "") }, ...task.fields.map((f) => fieldCol(f, refs))];
   if (state.showDeleted) cols.push({ label: "", value: (r) => (r.deleted ? statusBadge(false, true) : "") });
   return h("div", null,
-    pageHead(lbl(task), t("task.kicker"), deletedToggle(), h("a", { class: "btn primary", href: `#/task/${enc(name)}/new` }, t("common.new"))),
+    listHead(lbl(task), t("task.kicker"), {
+      left: [h("a", { class: "btn primary", href: `#/task/${enc(name)}/new` }, t("common.new"))],
+      more: [deletedToggle()],
+    }),
     await fixedFilterBar(task.fields, fx),
     h("section", { class: "card flush" },
       table(cols, rows, { onClick: (r) => go(`task/${name}/${r.id}`), empty: t("task.empty") })),
@@ -4031,8 +4064,8 @@ async function documentList(name) {
   // Guruhlab o'tkazish/bekor qilish (2026-12-01, 1C "Групповое перепроведение"): belgilangan hujjatlar ketma-ket,
   // natija har biri bo'yicha; har hujjat O'Z sanasi bilan o'tkaziladi (2026-12-06, 1C kabi).
   const sel = new Set();
-  const bar = h("div", { class: "card group-bar" });
-  bar.hidden = true;
+  // 0.59: tugmalar buyruqlar qatorida doim turadi, qator belgilanmaguniça faol emas.
+  const bar = h("span", { class: "group-bar", role: "group" });
   const runAll = (action) => async () => {
     const btns = [...bar.querySelectorAll("button")];
     btns.forEach((b) => { b.disabled = true; });
@@ -4061,11 +4094,15 @@ async function documentList(name) {
     if (routeParts().slice(0, 2).join("/") === pkey && !routeParts()[2]) render(); // holatlar xato bölganda ham yangilanadi
   };
   const count = h("span", { class: "muted" });
-  const syncBar = () => { bar.hidden = !sel.size; count.textContent = t("doc.group_selected", { n: sel.size }); };
   const canUnpost = doc.can_unpost !== false && (doc.postable !== false || rows.some((r) => r.posted));
-  bar.append(...[count,
-    doc.can_post !== false ? h("button", { type: "button", class: "btn primary", onclick: runAll("post") }, t("doc.group_post")) : null,
-    canUnpost ? h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")) : null].filter(Boolean));
+  bar.append(...[
+    doc.can_post !== false ? h("button", { type: "button", class: "btn", onclick: runAll("post") }, t("doc.group_post")) : null,
+    canUnpost ? h("button", { type: "button", class: "btn", onclick: runAll("unpost") }, t("doc.group_unpost")) : null, count].filter(Boolean));
+  const syncBar = () => {
+    count.textContent = sel.size ? t("doc.group_selected", { n: sel.size }) : "";
+    bar.querySelectorAll("button").forEach((b) => { b.disabled = !sel.size; b.title = sel.size ? "" : t("doc.group_hint"); });
+  };
+  syncBar();
   if (rows.length && (doc.can_post !== false || canUnpost)) { // belgilaş ustuni faqat şu tugmalar uçun
     const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
     const boxes = new Map();
@@ -4104,12 +4141,21 @@ async function documentList(name) {
     if (sel) panel.show(sel);
   }
   return h("div", null,
-    pageHead(lbl(doc), t("doc.list_kicker"), docSearchable(doc) ? listSearch(pkey) : null, deletedToggle(), panelToggle(pkey, !!panel), listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx }, lbl(doc), listExportKeys(arr)), listColsButton(pkey, arr), onecDocSyncButton(doc), onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null, doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new` }, t("common.new_document")) : null),
+    listHead(lbl(doc), t("doc.list_kicker"), {
+      left: [
+        doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new`, title: t("common.new_document").replace(/^\+ /, "") }, t("common.new")) : null,
+        onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null,
+        doc.can_post !== false || canUnpost ? bar : null,
+      ],
+      right: [docSearchable(doc) ? listSearch(pkey) : null],
+      more: [
+        listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx }, lbl(doc), listExportKeys(arr)),
+        onecDocSyncButton(doc), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(),
+      ],
+    }),
     await fixedFilterBar(doc.header, fx),
-    counts ? docCounters(doc, pkey, counts) : null,
-    docListFilter(doc, pkey),
+    docListFilter(doc, pkey, counts),
     state.groupResult && state.groupResult.key === pkey ? state.groupResult.node : null,
-    bar,
     content);
 }
 
@@ -4199,7 +4245,7 @@ async function journalView(name) {
   const grid = table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), empty: t("doc.empty_hint") });
   grid.classList.add("journal-grid");
   return h("div", null,
-    pageHead(lbl(j), t("journal.kicker"), ...journalCreate(docs, where), ...journalCommands(j)), // 0.31: 1C kabi - avval yaratiş
+    listHead(lbl(j), t("journal.kicker"), { left: [journalCreate(docs, where), journalCommands(j)] }), // 0.31: 1C kabi - avval yaratiş
     journalFilterBar(j, jkey, jf, filterFields),
     h("section", { class: "card flush" }, grid),
     pagerEl(jkey, slice),
@@ -4248,19 +4294,19 @@ function journalFilterBar(j, jkey, jf, filterFields) {
   const apply = () => {
     const nf = { from: from ? from.value : "", to: to ? to.value : "", f: {} };
     for (const [f, inp] of inputs) if (!inp.blank()) nf.f[f.name] = inp.get();
+    if (nf.from === (jf.from || "") && nf.to === (jf.to || "") && inputs.every(([f]) => (nf.f[f.name] ?? "") === (jf.f[f.name] ?? ""))) return;
     state.journalF.set(jkey, nf);
     state.pages.delete(jkey);
     render();
   };
   const reset = h("button", { type: "button", class: "btn" }, t("doc.filter_reset"));
   reset.addEventListener("click", () => { state.journalF.delete(jkey); state.pages.delete(jkey); render(); });
-  const bar = h("div", { class: "card doc-filter journal-filter" },
+  const bar = h("div", { class: "card doc-filter list-filter" },
     inputs.map(([f, inp]) => h("label", { class: "doc-filter-ref" }, lbl(f), inp.el)),
     from ? h("label", null, t("doc.filter_from"), from) : null,
     to ? h("label", null, t("doc.filter_to"), to) : null,
     state.journalF.has(jkey) ? h("div", { class: "actions-bar" }, reset) : null);
-  // Havola maydonining qidiruv matni (.ref-text) o'zi qiymat emas - tanlov yashirin maydon orqali keladi.
-  bar.addEventListener("change", (e) => { if (!e.target.closest(".actions-bar") && !e.target.classList.contains("ref-text")) apply(); });
+  wireAutoFilter(bar, apply);
   return bar;
 }
 
