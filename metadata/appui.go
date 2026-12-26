@@ -8,7 +8,7 @@ import (
 //
 //	ui:
 //	  theme: emerald         # rang sxemasi; bo'sh - daftar
-//	  form_actions: both     # hujjat formasi tugmalari: panel | top | bottom | both; bo'sh - panel
+//	  form_actions: both     # hujjat formasi tugmalari: panel | top | bottom | both (tepada, uzun hujjatda pastda ham); bo'sh - panel
 //	  nav_style: popover     # menyu: sidebar (chap daraxt) | popover (1C "Меню функций"); bo'sh - sidebar
 //	  density: compact       # zichlik: normal | compact (13px, past qatorlar, kartochkasiz); bo'sh - normal
 //

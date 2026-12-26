@@ -6691,7 +6691,7 @@ async function documentForm(name, id) {
   const actionsBar = h("div", { class: "actions-bar card", hidden: noActions }, actions);
   if (fa === "top") actionsBar.classList.add("top-actions");
   const topBar = fa === "top" ? actionsBar : fa === "both" ? mirrorBar(actionsBar) : null;
-  return editable(
+  const form = editable(
     head, slot, notice,
     onecInfo ? onecFillPanel(name, onecInfo, capture) : null,
     topBar,
@@ -6702,6 +6702,8 @@ async function documentForm(name, id) {
     body,
     fa === "top" ? null : actionsBar,
     attachEl);
+  if (fa === "both" && !noActions) showWhenLong(actionsBar, form);
+  return form;
 }
 
 // docAsideHistory - hujjat panelidagi so'nggi 3 ta voqea (2026-12-08); to'liq tarix - "История" oynasida.
@@ -10399,6 +10401,23 @@ function mirrorBar(bar) {
     copy.append(c);
   }
   return copy;
+}
+
+// showWhenLong - pastki tugmalar qatori (form_actions: both) faqat hujjat ekranga siğmaganda körinadi (2026-12-26):
+// qisqa hujjatda u tepadagining takrori edi. Ölçov - qator oldidagi belgining sahifadagi joyi: u qator körinişiga
+// bog'liq emas, şuning uçun miltillaş yöq. Yaşirin qatordagi issiq tugmalar işlayveradi (click()).
+function showWhenLong(bar, form) {
+  const mark = h("div", { "aria-hidden": "true" });
+  bar.before(mark);
+  bar.hidden = true;
+  const fit = () => {
+    if (!form.isConnected) { ro.disconnect(); window.removeEventListener("resize", later); return; }
+    bar.hidden = mark.getBoundingClientRect().top + window.scrollY <= window.innerHeight;
+  };
+  const later = () => requestAnimationFrame(fit); // kuzatuvçi içida ölçamni özgartirmaslik uçun
+  const ro = new ResizeObserver(later);
+  ro.observe(form);
+  window.addEventListener("resize", later);
 }
 
 // "Сообщить об ошибке" (B47): hamma foydalanuvchiga.

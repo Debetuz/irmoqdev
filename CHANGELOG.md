@@ -99,6 +99,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `PUT /api/v1/documents/{name}/{id}` ga ixtiyoriy `version`; berilsa javob `200 {"version": n}`, eskirgan bölsa 409.
   Versiyasiz sörov avvalgidek işlaydi. `.../state` javobida ham `version` bor.
 - Bosqiçni almaştiriş (u darhol yoziladi) endi "saqlanmagan özgariş" hisoblanmaydi: formadan çiqişda ortiqça savol yöq.
+- **Hujjat tugmalari «tepada va pastda» tanlanganda pastki qator faqat uzun hujjatda çiqadi** (`ui: {form_actions: both}`).
+  Avval qisqa hujjatda bir xil tugmalar ikki marta turardi. Endi pastki qator hujjat ekranga siğmaganda paydo böladi, qator
+  oçirilsa yoki oyna kattalaşsa yaşirinadi. Ctrl+S va Ctrl+Enter har doim işlaydi.
 
 ## 0.58.1 (2026-12-26)
 
