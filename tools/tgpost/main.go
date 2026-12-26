@@ -1,7 +1,7 @@
-// tgpost - telegram/ papkasidagi postni IRMOQ kanaliga bot orqali yuboradi (GitHub Actions uçun).
+// tgpost - telegram/ papkasidagi postni IrmoqDev kanaliga bot orqali yuboradi (GitHub Actions uçun).
 //
 //	tgpost -date 2026-12-28      şu sanaga belgilangan postlar
-//	tgpost -file 001-tanishuv    bitta post, sanasidan qatʼi nazar
+//	tgpost -file 001-irmoqdev-nima  bitta post, sanasidan qatʼi nazar
 //	tgpost -release v0.59.0      telegram/v0.59.0.md; fayl bölmasa qisqa xabar
 //
 // Kalit faqat muhitdan: TELEGRAM_BOT_TOKEN; bölmasa heç narsa yuborilmaydi. Kanal: TELEGRAM_CHANNEL (@irmoqdev).
@@ -21,8 +21,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf16"
 )
 
@@ -30,11 +32,32 @@ const (
 	maxText    = 4096 // Telegram çegaralari (UTF-16 birligida)
 	maxCaption = 1024
 	repoURL    = "https://github.com/Debetuz/irmoqdev"
+	manual     = "qölda" // sana örnida: jadval böyiça yuborilmaydi, faqat -file bilan
 )
 
-type post struct{ name, date, image, text string }
+// post - bitta post ikki yozuvda: cyr (özbek kirill) va lat (yangi lotin).
+type post struct{ name, date, image, cyr, lat string }
 
-// parsePost - "sana:" va "rasm:" qatorlari, "---", keyin matn.
+// message - Telegram'ga ketadigan bitta xabar.
+type message struct {
+	text, image string
+	silent      bool // bildirişnomasiz
+}
+
+// messages - rasmsiz post bitta xabar. Rasm izohi 1024 belgi bilan çeklangan, şuning uçun rasmli postda lotin matni
+// ikkinçi xabar bölib ketadi, bildirişnomasiz.
+func (p post) messages() []message {
+	if p.image != "" {
+		return []message{{text: p.cyr, image: p.image}, {text: p.lat, silent: true}}
+	}
+	return []message{{text: p.cyr + "\n\n➖➖➖\n\n" + p.lat}}
+}
+
+func hasCyrillic(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool { return unicode.Is(unicode.Cyrillic, r) })
+}
+
+// parsePost - "sana:" va "rasm:" qatorlari, "---", kirill matn, "===", yangi lotin matn. Ikkala yozuv ham şart.
 func parsePost(name, src string) (post, error) {
 	p := post{name: name}
 	head, body, ok := strings.Cut("\n"+strings.ReplaceAll(src, "\r\n", "\n"), "\n---\n")
@@ -48,6 +71,10 @@ func parsePost(name, src string) (post, error) {
 		k, v, _ := strings.Cut(line, ":")
 		switch v = strings.TrimSpace(v); k {
 		case "sana":
+			if v == manual {
+				p.date = v
+				continue
+			}
 			if _, err := time.Parse(time.DateOnly, v); err != nil {
 				return p, fmt.Errorf("%s: sana YYYY-MM-DD emas: %q", name, v)
 			}
@@ -58,13 +85,19 @@ func parsePost(name, src string) (post, error) {
 			return p, fmt.Errorf("%s: nomaʼlum qator %q (sana, rasm)", name, line)
 		}
 	}
-	p.text = strings.TrimSpace(body)
-	limit := maxText
-	if p.image != "" {
-		limit = maxCaption
+	cyr, lat, _ := strings.Cut(body, "\n===\n")
+	p.cyr, p.lat = strings.TrimSpace(cyr), strings.TrimSpace(lat)
+	if !hasCyrillic(p.cyr) || p.lat == "" || hasCyrillic(p.lat) {
+		return p, fmt.Errorf("%s: avval kirill, === qatoridan keyin yangi lotin matn kerak", name)
 	}
-	if n := len(utf16.Encode([]rune(p.text))); n == 0 || n > limit {
-		return p, fmt.Errorf("%s: matn uzunligi %d, ruxsat 1-%d", name, n, limit)
+	for _, m := range p.messages() {
+		limit := maxText
+		if m.image != "" {
+			limit = maxCaption
+		}
+		if n := len(utf16.Encode([]rune(m.text))); n > limit {
+			return p, fmt.Errorf("%s: xabar uzunligi %d, ruxsat %d", name, n, limit)
+		}
 	}
 	return p, nil
 }
@@ -115,6 +148,15 @@ func toHTML(s string) string {
 type sender struct{ base, token, channel, root string }
 
 func (s sender) send(p post) error {
+	for i, m := range p.messages() {
+		if err := s.sendMessage(m); err != nil {
+			return fmt.Errorf("%s, %d-xabar: %w", p.name, i+1, err)
+		}
+	}
+	return nil
+}
+
+func (s sender) sendMessage(p message) error {
 	method, textKey := "sendMessage", "text"
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
@@ -132,7 +174,7 @@ func (s sender) send(p post) error {
 			return err
 		}
 	}
-	for k, v := range map[string]string{"chat_id": s.channel, textKey: toHTML(p.text), "parse_mode": "HTML"} {
+	for k, v := range map[string]string{"chat_id": s.channel, textKey: toHTML(p.text), "parse_mode": "HTML", "disable_notification": strconv.FormatBool(p.silent)} {
 		if err := w.WriteField(k, v); err != nil {
 			return err
 		}
@@ -147,7 +189,7 @@ func (s sender) send(p post) error {
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return fmt.Errorf("%s: %w", p.name, err)
+		return err
 	}
 	defer resp.Body.Close()
 	var r struct {
@@ -156,10 +198,10 @@ func (s sender) send(p post) error {
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return fmt.Errorf("%s: %w", p.name, err)
+		return err
 	}
 	if json.Unmarshal(b, &r) != nil || !r.OK {
-		return fmt.Errorf("%s: Telegram rad etdi (%d): %s", p.name, resp.StatusCode, r.Description)
+		return fmt.Errorf("Telegram rad etdi (%d): %s", resp.StatusCode, r.Description)
 	}
 	return nil
 }
@@ -173,8 +215,10 @@ func pick(dir, date, file, release string) ([]post, error) {
 	case release != "":
 		p, err := readPost(dir, release)
 		if errors.Is(err, os.ErrNotExist) {
-			p, err = post{name: release, text: fmt.Sprintf("**IRMOQ %s чиқди**\n\nЎзгаришлар рўйхати ва юклаб олиш: %s/releases/tag/%s",
-				strings.TrimPrefix(release, "v"), repoURL, release)}, nil
+			ver, link := strings.TrimPrefix(release, "v"), repoURL+"/releases/tag/"+release
+			p, err = post{name: release,
+				cyr: fmt.Sprintf("**IrmoqDev %s чиқди**\n\nЎзгаришлар рўйхати ва юклаб олиш: %s", ver, link),
+				lat: fmt.Sprintf("**IrmoqDev %s çiqdi**\n\nÖzgarişlar röyxati va yuklab oliş: %s", ver, link)}, nil
 		}
 		return []post{p}, err
 	case date != "":

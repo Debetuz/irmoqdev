@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       file:
-        description: "Post fayli (masalan 001-tanishuv)"
+        description: "Post fayli (masalan 001-irmoqdev-nima)"
         required: true
 
 permissions:

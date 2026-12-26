@@ -23,6 +23,9 @@ func TestRepoPosts(t *testing.T) {
 		if rel := strings.HasPrefix(p.name, "v"); rel == (p.date != "") {
 			t.Errorf("%s: sana = %q (reliz postida sana bölmaydi, boşqasida şart)", p.name, p.date)
 		}
+		if strings.Contains(p.cyr+p.lat, "IRMOQ") {
+			t.Errorf("%s: platforma nomi postda IrmoqDev deb yoziladi", p.name)
+		}
 		if p.image != "" {
 			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p.image))); err != nil {
 				t.Errorf("%s: %v", p.name, err)
@@ -33,19 +36,22 @@ func TestRepoPosts(t *testing.T) {
 
 func TestPick(t *testing.T) {
 	dir := t.TempDir()
-	for n, s := range map[string]string{"a": "sana: 2026-12-28\n---\nbir", "b": "sana: 2026-12-29\n---\nikki", "README": "yöriqnoma"} {
+	for n, s := range map[string]string{"a": "sana: 2026-12-28\n---\nбир\n===\nbir", "b": "sana: 2026-12-29\n---\nикки\n===\nikki", "c": "sana: qölda\n---\nуч\n===\nuç", "README": "yöriqnoma"} {
 		if err := os.WriteFile(filepath.Join(dir, n+".md"), []byte(s), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	got, err := pick(dir, "2026-12-28", "", "")
-	if err != nil || len(got) != 1 || got[0].text != "bir" {
+	if err != nil || len(got) != 1 || got[0].lat != "bir" || got[0].cyr != "бир" {
 		t.Errorf("sana böyiça = %+v, %v", got, err)
 	}
 	if got, err = pick(dir, "2026-12-30", "", ""); err != nil || len(got) != 0 {
 		t.Errorf("böş kun = %+v, %v", got, err)
 	}
-	if got, err = pick(dir, "", "", "v9.9.9"); err != nil || !strings.Contains(got[0].text, "/releases/tag/v9.9.9") {
+	if got, err = pick(dir, "", "c", ""); err != nil || got[0].lat != "uç" {
+		t.Errorf("qölda = %+v, %v", got, err)
+	}
+	if got, err = pick(dir, "", "", "v9.9.9"); err != nil || !strings.Contains(got[0].cyr, "/releases/tag/v9.9.9") || hasCyrillic(got[0].lat) {
 		t.Errorf("faylsiz reliz = %+v, %v", got, err)
 	}
 	if _, err = pick(dir, "", "../a", ""); err == nil {
@@ -55,8 +61,9 @@ func TestPick(t *testing.T) {
 
 func TestParsePost_Errors(t *testing.T) {
 	for name, s := range map[string]string{
-		"ajratgiç yöq": "sana: 2026-12-28\nmatn", "sana": "sana: 28.12.2026\n---\nx", "nomaʼlum": "vaqt: 10\n---\nx",
-		"böş": "sana: 2026-12-28\n---\n", "rasm izohi uzun": "rasm: a.png\n---\n" + strings.Repeat("ў", maxCaption+1),
+		"ajratgiç yöq": "sana: 2026-12-28\nmatn", "sana": "sana: 28.12.2026\n---\nа\n===\na", "nomaʼlum": "vaqt: 10\n---\nа\n===\na",
+		"böş": "sana: 2026-12-28\n---\n", "rasm izohi uzun": "rasm: a.png\n---\n" + strings.Repeat("ў", maxCaption+1) + "\n===\na",
+		"lotini yöq": "sana: 2026-12-28\n---\nматн", "tartib teskari": "sana: 2026-12-28\n---\nmatn\n===\nматн",
 	} {
 		if _, err := parsePost("x", s); err == nil {
 			t.Errorf("%s: xato kutilgan edi", name)
@@ -66,6 +73,7 @@ func TestParsePost_Errors(t *testing.T) {
 
 func TestSend(t *testing.T) {
 	var path, text, photo string
+	var silent []string
 	reply, code := `{"ok":true}`, 200
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, text, photo = r.URL.Path, r.FormValue("text")+r.FormValue("caption"), ""
@@ -73,6 +81,7 @@ func TestSend(t *testing.T) {
 			_ = f.Close()
 			photo = h.Filename
 		}
+		silent = append(silent, r.FormValue("disable_notification"))
 		if r.FormValue("chat_id") != "@kanal" || r.FormValue("parse_mode") != "HTML" {
 			t.Errorf("maydonlar: %v", r.Form)
 		}
@@ -85,24 +94,31 @@ func TestSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := sender{base: srv.URL, token: "SIR", channel: "@kanal", root: root}
-	if err := s.send(post{name: "x", text: "**A & B** `new-app.cmd <Nom>`"}); err != nil {
+	if err := s.send(post{name: "x", cyr: "**А & Б**", lat: "`new-app.cmd <Nom>`"}); err != nil {
 		t.Fatal(err)
 	}
-	if path != "/botSIR/sendMessage" || text != "<b>A &amp; B</b> <code>new-app.cmd &lt;Nom&gt;</code>" {
+	if path != "/botSIR/sendMessage" || text != "<b>А &amp; Б</b>\n\n➖➖➖\n\n<code>new-app.cmd &lt;Nom&gt;</code>" {
 		t.Errorf("%s %q", path, text)
 	}
-	if err := s.send(post{name: "x", text: "salom", image: "a.png"}); err != nil {
+	if err := s.sendMessage(message{text: "salom", image: "a.png"}); err != nil {
 		t.Fatal(err)
 	}
 	if path != "/botSIR/sendPhoto" || text != "salom" || photo != "a.png" {
 		t.Errorf("%s %q %q", path, text, photo)
 	}
+	silent = nil
+	if err := s.send(post{name: "x", cyr: "салом", lat: "salom", image: "a.png"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(silent, ",") != "false,true" || path != "/botSIR/sendMessage" || text != "salom" {
+		t.Errorf("rasmli post: %v %s %q", silent, path, text)
+	}
 	reply, code = `{"ok":false,"description":"chat not found"}`, 400
-	if err := s.send(post{name: "x", text: "a"}); err == nil || !strings.Contains(err.Error(), "chat not found") {
+	if err := s.send(post{name: "x", cyr: "а", lat: "a"}); err == nil || !strings.Contains(err.Error(), "chat not found") {
 		t.Errorf("rad = %v", err)
 	}
 	srv.Close() // tarmoq xatosi matnida kalit bölmasin
-	if err := s.send(post{name: "x", text: "a"}); err == nil || strings.Contains(err.Error(), "SIR") {
+	if err := s.send(post{name: "x", cyr: "а", lat: "a"}); err == nil || strings.Contains(err.Error(), "SIR") {
 		t.Errorf("tarmoq xatosi = %v", err)
 	}
 }

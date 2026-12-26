@@ -13,3 +13,17 @@ Windows компьютерда репозиторийни юклаб олинг 
 `build-app.cmd Hisob`
 
 Савол чиқса, изоҳда ёзинг.
+===
+**Birinçi dasturingizni yiğib köring**
+
+Windows kompyuterda repozitoriyni yuklab oling va uning içida bitta buyruq bering:
+
+`new-app.cmd Hisob -Title "Hisob-kitob"`
+
+`apps\Hisob` papkasida Hisob.exe paydo böladi. Içida savdo, buyurtma, xarid, kassa va bank, ombor, qarzlar va hisobotlar tayyor. Go yoki C++ örnatiş kerak emas.
+
+Özgartiriş uçun `apps\Hisob\config` içidagi fayllarni tahrirlab, qayta yiğasiz:
+
+`build-app.cmd Hisob`
+
+Savol çiqsa, izohda yozing.

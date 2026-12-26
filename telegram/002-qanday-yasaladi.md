@@ -13,3 +13,16 @@ rasm: docs/images/yoriqnoma/configurator.jpg
 Буларнинг ҳаммаси оддий матн файлларида ёзилади. Шунинг учун сунъий интеллект ёрдамчиси ҳам уларни ўқийди ва ёзади: унга бизнесингизни тушунтирасиз, у керакли файлларни тайёрлайди.
 
 Формалар, рўйхатлар ва ҳисоботлар интерфейсини платформа ўзи чизади.
+===
+**Dastur qanday yaratiladi?**
+
+Mantiği 1C:Enterprise bilan işlaganlarga taniş:
+
+1️⃣ Maʼlumotnomalar: tovar, kontragent, ombor
+2️⃣ Hujjatlar: kirim, sotuv, tölov
+3️⃣ Registrlar: qoldiq, qarz, pul
+4️⃣ Hisobotlar va bosma şakllar
+
+Bularning hammasi oddiy matn fayllarida yoziladi. Şuning uçun sunʼiy intellekt yordamçisi ham ularni öqiydi va yozadi: unga biznesingizni tuşuntirasiz, u kerakli fayllarni tayyorlaydi.
+
+Formalar, röyxatlar va hisobotlar interfeysini platforma özi çizadi.
