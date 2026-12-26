@@ -5682,3 +5682,20 @@ navbatdan jimgina çiqarardi, taqiqlaş sanasi özgarsa hammasi ötmay qolardi.
   kirmaydi - registrga `sequence: true` yoziladi, bu 62-qoidadagi talabning özi.
 - Test: `api/repost_gate_test.go` (SQLite + PostgreSQL), `metadata/docsequence_test.go`, `internal/uitest/repost_pause_test.go`.
   AGENTS.md - 60 va 62-qoidalar töldirildi.
+
+## Sanagaça tiklaş va belgini qölda olib taşlaş (2026-12-26, 0.59)
+
+Soliştirmadagi F5 va F11. Taklif avval "faqat şu sanada töxtasin" edi; kod öqilganda bu notögri tannarx berişi maʼlum böldi:
+keyingi hujjatlar ötkazilgan holda qoladi, FIFO skripti esa JORIY qoldiqni öqiydi.
+
+- **Qaror**: `posting.Input.BalancesUpTo` (`posting/upto.go`). Qoldiq öqişlari va `non_negative` çegaragaça köradi - Engine va
+  Tx örami bilan, `storage/` özgarmadi. Çegaraning özi yetadi (har hujjat sanasi emas): navbatdagi keyingi hujjatlar bekor
+  qilingan, demak köriniş töliq qayta ötkazişdagi bilan bir xil. Test buni öramsiz yiqiladi.
+- **Sörov**: `query.run` ga çegara qöyib bölmaydi (matn muallifniki). Tartibli registrning joriy qoldig'ini sanasiz öqiydigan
+  hujjat navbatda bölsa - heç narsa bekor qilinmasdan rad etiladi. Provodka sörovlari tekşirilmaydi: ular davr bilan yoziladi.
+- **Belgi**: boşida yöq bölsa qöyilmaydi (keyingilarining natijasi ham özgarmagan), bor bölsa çegaradan keyingi birinçi
+  hujjatga suriladi. Töxtagan navbat davom ettirilsa doim suriladi: orada nima özgargani nomaʼlum.
+- **Oraliq holat**: sanagaça tiklangandan keyin bitta partiyaning joriy qoldig'i vaqtinça manfiy bölişi mumkin (fevral sotuvi
+  hali eski partiyada). Belgi şuni bildiradi, qolgani qayta ötkazilgaç yöqoladi.
+- **Belgini olib taşlaş**: oy yopişni töxtatib turgan, lekin farqi qabul qilingan holat uçun. Izi `repost_cleared` da, oxirgisi.
+- Test: `api/repost_to_test.go` (SQLite + PostgreSQL), `internal/uitest/repost_to_test.go`. AGENTS.md - 60-qoida.

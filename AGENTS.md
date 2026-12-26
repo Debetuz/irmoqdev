@@ -838,6 +838,11 @@ suite without `-race` there and say so in your report.
     request is refused with `repost_running` (`noGateWait`), background work
     waits. A new posting path must do the same; saving a queued document is
     refused by `gate.blocked`. The gate is per process.
+    **Restoring up to a date** (`to`) leaves later documents posted, so
+    scripts and `non_negative` must not see them:
+    `posting.Input.BalancesUpTo` (`posting/upto.go`) caps every balance read.
+    A new kind of balance read in posting needs the same cap; a script that
+    reads the current balance with `query.run` is refused (`repost_partial`).
 
 61. **A group action reports what happened, not HTTP errors (2026-12-26).**
     In the document list (`runAll`, `groupResult` in `api/ui/app.js`) a

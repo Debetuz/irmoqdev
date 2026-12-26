@@ -1979,5 +1979,14 @@
   "repost.paused": "Documents are being reposted. Until it finishes, posting, unposting and changing posted documents is not possible. Drafts can be saved.",
   "repost.all": "All documents",
   "repost.all_hint": "Normally only documents whose result depends on order (cost) are reposted; cash and bank documents are not touched. Tick \"All documents\" if posting rules have changed.",
-  "doc.group_stopped": "The remaining documents were not touched. Try again when reposting finishes."
+  "doc.group_stopped": "The remaining documents were not touched. Try again when reposting finishes.",
+  "err.repost_partial": "Cannot restore up to a date: one of the documents reads the current balance with a query. Repost without the end date",
+  "repost.to": "Up to date",
+  "repost.to_hint": "To close a month, its last day is enough: later documents are not touched and can be recalculated afterwards. Empty means up to the last document.",
+  "repost.done_to": "Done: {n} documents reposted up to {date}",
+  "repost.clear_title": "Clear the mark without reposting",
+  "repost.clear_hint": "Documents are not changed: the cost stays as it was. Do this only if the difference is known and accepted. The reason is saved.",
+  "repost.clear_why": "Reason",
+  "repost.clear": "Clear the mark",
+  "repost.cleared": "The mark from {date} was cleared at {at} by {user}. Reason: {reason}"
 }

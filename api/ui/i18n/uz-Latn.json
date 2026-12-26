@@ -1979,5 +1979,14 @@
   "repost.paused": "Hujjatlar qayta ötkazilmoqda. Tugaguniça hujjat ötkaziş, ötkazişni bekor qiliş va ötkazilgan hujjatni özgartiriş mumkin emas. Qoralama saqlaş mumkin.",
   "repost.all": "Hamma hujjatlar",
   "repost.all_hint": "Odatda faqat natijasi tartibga bogʼliq hujjatlar (tannarx) qayta ötkaziladi, kassa va bank hujjatlariga tegilmaydi. Ötkaziş qoidalari özgargan bölsa, «Hamma hujjatlar»ni belgilang.",
-  "doc.group_stopped": "Qolgan hujjatlarga tegilmadi. Qayta ötkaziş tugagaç, yana urinib köring."
+  "doc.group_stopped": "Qolgan hujjatlarga tegilmadi. Qayta ötkaziş tugagaç, yana urinib köring.",
+  "err.repost_partial": "Sanagaça tiklab bölmaydi: hujjatlardan biri joriy qoldiqni sörov bilan öqiydi. «Sanagaça»ni böş qoldirib, qayta ötkazing",
+  "repost.to": "Sanagaça",
+  "repost.to_hint": "Oyni yopiş uçun uning oxirgi kunini körsatiş kifoya: keyingi hujjatlarga tegilmaydi, ularni keyinroq hisoblaysiz. Böş qolsa, oxirgi hujjatgaça.",
+  "repost.done_to": "Tayyor: {date} gaça {n} ta hujjat qayta ötkazildi",
+  "repost.clear_title": "Qayta ötkazmasdan belgini olib taşlaş",
+  "repost.clear_hint": "Hujjatlar özgarmaydi: tannarx eskisiça qoladi. Buni faqat farq maʼlum va qabul qilingan bölsa qiling. Sababi saqlanadi.",
+  "repost.clear_why": "Sababi",
+  "repost.clear": "Belgini olib taşlaş",
+  "repost.cleared": "{date} dan qöyilgan belgi {at} da olib taşlangan, foydalanuvçi: {user}. Sababi: {reason}"
 }

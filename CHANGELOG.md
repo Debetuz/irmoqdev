@@ -21,6 +21,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   turidan 17 tasiga (kassa, bank, iş haqi, soliq) tegilmaydi. Sahifada "Hamma hujjatlar" belgisi: ötkaziş qoidalari
   özgarganda kerak. API: `POST /api/v1/repost {all: true}`. Yangi kalit: hujjatda `sequence: true|false` - platforma
   xulosasini almaştiradi; tartibga bog'liq registrga yozadigan hujjatda `false` - sxema xatosi.
+- **Qayta ötkazişda «Sanagaça».** Oyni yopiş uçun uning oxirgi kunigaça qayta ötkaziş kifoya: keyingi hujjatlar ötkazilgan
+  holda turadi, "ketma-ketlik buzildi" belgisi esa çegaradan keyingi birinçi tartibga bog'liq hujjatga suriladi (qolgani
+  keyin davom ettiriladi). Şu rejimda ötkaziş skripti (`balances`, `ledger_balances`) va `non_negative` keyingi davrni
+  körmaydi, aks holda yanvar sotuvi fevral olib qöygan partiyani böş deb topardi. Skripti joriy qoldiqni `query.run` bilan
+  öqiydigan hujjat bölsa, rad etiladi (422 `repost_partial`). API: `POST /api/v1/repost {to: "2026-01-31"}`.
+- **Belgini qayta ötkazmasdan olib taşlaş** (faqat administrator): farq maʼlum va qabul qilingan bölsa. Sabab majburiy;
+  kim, qaçon va nega olib taşlagani sahifada qoladi. Töxtagan navbat turganda mumkin emas. API: `POST /api/v1/repost/clear`.
 
 ## 0.58.1 (2026-12-26)
 

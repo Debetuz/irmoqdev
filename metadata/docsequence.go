@@ -18,7 +18,8 @@ var (
 	// Provodka qoldig'i (uning ketma-ketligi kuzatilmaydi), sörovda provodka yoki registr nomi özgaruvçidan yiğilgani.
 	scriptAnyReadRe = regexp.MustCompile(`\bledger_balances\b|(?i:\bLedger\.\w|\b(?:Register|Ledger)\.["` + "`" + `])`)
 	// Registr özgaruvçi nom bilan tanlangan: `balances[n].get(...)`; modulda butun `balances` boşqa nomda keladi.
-	scriptDynReadRe = regexp.MustCompile(`\bbalances\s*\[|\]\s*\.\s*(?:get|list)\s*\(`)
+	scriptRegQueryRe = regexp.MustCompile(`(?i)\bRegister\.(\w*)(?:\.\w+\s*\(\s*(&)?)?`)
+	scriptDynReadRe  = regexp.MustCompile(`\bbalances\s*\[|\]\s*\.\s*(?:get|list)\s*\(`)
 )
 
 // writesOrdered - hujjat tartibga bog'liq registrga yozadi (SequenceRule); şunday registr nomi yoki "".
@@ -42,12 +43,7 @@ func (d *DocumentDef) OrderDependent(reg *SchemaRegistry) bool {
 	if d.ClosesPeriod {
 		return true
 	}
-	own := []string{d.TengoScript}
-	for _, x := range d.Extensions {
-		own = append(own, x.TengoScript)
-	}
-	mods := importedModules(reg, own)
-	all := stripComments(strings.Join(append(own, mods...), "\n"))
+	all := d.postingText(reg)
 	if scriptAnyReadRe.MatchString(all) || scriptDynReadRe.MatchString(all) {
 		return true
 	}
@@ -57,6 +53,36 @@ func (d *DocumentDef) OrderDependent(reg *SchemaRegistry) bool {
 		}
 	}
 	return false
+}
+
+// postingText - ötkaziş skripti, kengaytmalar va ulangan modullar matni, izohlarsiz.
+func (d *DocumentDef) postingText(reg *SchemaRegistry) string {
+	own := []string{d.TengoScript}
+	for _, x := range d.Extensions {
+		own = append(own, x.TengoScript)
+	}
+	mods := importedModules(reg, own)
+	return stripComments(strings.Join(append(own, mods...), "\n"))
+}
+
+// ReadsCurrentByQuery - skript tartibga bog'liq registrning JORIY qoldig'ini sörov bilan öqiydimi (sanasi yöq yoki NULL,
+// harakatlar jadvalining özi); registr nomi yoki "". Bunday hujjatni sanagaça tiklab bölmaydi: sörov keyingi davrni ham
+// köradi, `balances` esa yöq (posting/upto.go).
+func (d *DocumentDef) ReadsCurrentByQuery(reg *SchemaRegistry) string {
+	for _, m := range scriptRegQueryRe.FindAllStringSubmatch(d.postingText(reg), -1) {
+		if m[2] != "" {
+			continue
+		}
+		if m[1] == "" {
+			return "?" // nomi özgaruvçidan
+		}
+		for name, r := range reg.Registers {
+			if on, _ := r.SequenceRule(); on && strings.EqualFold(name, m[1]) {
+				return name
+			}
+		}
+	}
+	return ""
 }
 
 // stripComments - Tengo izohlarini olib taşlaydi (izohdagi registr nomi hali öqiş emas); satr içidagi `//` qoladi.

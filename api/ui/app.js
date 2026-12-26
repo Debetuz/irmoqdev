@@ -5444,14 +5444,27 @@ async function repostView() {
   inp.value = toLocalInput(st.sequence_from || "");
   const slot = h("div");
   const out = h("div");
+  const to = h("input", { type: "date", id: "repost-to" });
   const all = h("input", { type: "checkbox", id: "repost-all" });
+  // Belgini qayta ötkazmasdan olib taşlaş: sabab majburiy, izi (kim, qaçon, nega) şu yerda qoladi.
+  const why = h("textarea", { rows: 2, maxlength: 500, id: "repost-clear-why" });
+  const clear = h("button", { type: "button", class: "btn" }, t("repost.clear"));
+  const cleared = h("p", { class: "muted small", id: "repost-cleared" });
+  const clearBox = h("details", { id: "repost-clear" }, h("summary", null, t("repost.clear_title")),
+    h("p", { class: "muted small" }, t("repost.clear_hint")), formGrid([[t("repost.clear_why"), why]]), h("div", { class: "form-actions" }, clear));
   const run = h("button", { type: "button", class: "btn primary" }, t("repost.run"));
   const cont = h("button", { type: "button", class: "btn" }, t("repost.continue"));
   const status = h("div", { id: "repost-status" });
-  const drawStatus = (s) => status.replaceChildren(...[
-    s.sequence_from ? h("div", { class: "alert warn" }, t("repost.broken", { date: wall(s.sequence_from) })) : h("p", null, t("repost.ok")),
-    s.pending ? h("div", { class: "alert warn" }, t("repost.pending", { n: s.pending })) : null,
-  ].filter(Boolean));
+  const drawStatus = (s) => {
+    status.replaceChildren(...[
+      s.sequence_from ? h("div", { class: "alert warn" }, t("repost.broken", { date: wall(s.sequence_from) })) : h("p", null, t("repost.ok")),
+      s.pending ? h("div", { class: "alert warn" }, t("repost.pending", { n: s.pending })) : null,
+    ].filter(Boolean));
+    clearBox.hidden = !s.sequence_from || !!s.pending;
+    const c = s.cleared;
+    cleared.hidden = !c;
+    if (c) cleared.textContent = t("repost.cleared", { at: localTime(c.at), user: c.user || "-", date: wall(c.from), reason: c.reason });
+  };
   drawStatus(st);
   const buttons = (pending, running) => { cont.hidden = running || !pending; run.hidden = running || !!pending; };
   buttons(st.pending, st.running);
@@ -5469,7 +5482,7 @@ async function repostView() {
     const stuck = failed.some((f) => f.posted); // bekor bölmagan hujjat: ötkazilgan holda qolgan
     out.replaceChildren(...[
       res.at ? h("p", { class: "muted" }, t("repost.last", { date: localTime(res.at) })) : null,
-      res.done ? h("div", { class: "alert info" }, t("repost.done", { n: res.reposted })) : !failed.length ? null : h("div", { class: "alert err", id: "repost-failed" },
+      res.done ? h("div", { class: "alert info" }, t(res.to ? "repost.done_to" : "repost.done", { n: res.reposted, date: res.to ? wallDate(res.to) : "" })) : !failed.length ? null : h("div", { class: "alert err", id: "repost-failed" },
         h("p", null, stuck ? t("repost.unpost_failed") : t("repost.stopped", { n: res.pending })),
         failedEls),
       // Öz sanasida qoldiq yetmagani uçun oxirida ötkazilganlar: ötkazilgan, lekin vaqtini tekşiriş kerak.
@@ -5483,10 +5496,22 @@ async function repostView() {
     await show(res);
     showRepostNotice();
     buttons(res.pending, false);
-    drawStatus(await api("GET", "/api/v1/repost")); // eski holat natijaga zid bölib qolmasin
+    const now = await api("GET", "/api/v1/repost");
+    drawStatus(now); // eski holat natijaga zid bölib qolmasin
+    if (res.done && res.to && now.sequence_from) { // sanagaça tugadi: keyingi bosiş qolganini hisoblaydi, şu davrni emas
+      inp.value = toLocalInput(now.sequence_from);
+      to.value = "";
+    }
   });
-  run.addEventListener("click", () => go2({ ...(inp.value ? { from: fromLocalInput(inp.value) } : {}), ...(all.checked ? { all: true } : {}) }));
+  run.addEventListener("click", () => go2({ ...(inp.value ? { from: fromLocalInput(inp.value) } : {}), ...(to.value ? { to: to.value } : {}), ...(all.checked ? { all: true } : {}) }));
   cont.addEventListener("click", () => go2({ continue: true }));
+  clear.addEventListener("click", () => act(slot, [clear], async () => {
+    if (!why.value.trim()) { why.focus(); throw emptyField(t("repost.clear_why")); }
+    drawStatus(await api("POST", "/api/v1/repost/clear", { reason: why.value }));
+    why.value = "";
+    clearBox.open = false;
+    showRepostNotice();
+  }));
   // Oxirgi natija bazada qoladi: sahifa yopilgan yoki hujjatga ötib qaytilgan bölsa ham röyxat yöqolmaydi.
   const last = st.last;
   if (!st.running && last && ((last.late || []).length || (last.failed_list || []).length)) await show(Object.assign({}, last, { pending: st.pending }));
@@ -5496,9 +5521,11 @@ async function repostView() {
     st.running ? h("section", { class: "card", id: "repost-running" }, h("div", { class: "alert info" }, t("repost.running"))) : h("section", { class: "card" },
       h("p", { class: "muted" }, t("repost.hint")),
       status,
-      formGrid([[t("repost.from"), inp], [t("repost.all"), h("div", null, all)]]),
+      formGrid([[t("repost.from"), inp], [t("repost.to"), to], [t("repost.all"), h("div", null, all)]]),
+      h("p", { class: "muted small" }, t("repost.to_hint")),
       h("p", { class: "muted small" }, t("repost.all_hint")),
-      h("div", { class: "form-actions" }, run, cont)),
+      h("div", { class: "form-actions" }, run, cont),
+      clearBox, cleared),
     out);
   if (st.running) { // boşqa sahifada boşlangan: tugagaç natija körsatiladi
     const poll = setInterval(async () => {

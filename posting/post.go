@@ -82,6 +82,9 @@ type Input struct {
 	// bu paket soat/vaqt zonasini taxmin qilmaydi.
 	Operative bool
 
+	// BalancesUpTo - qoldiqlar şu paytgaça öqiladi (upto.go): sanagaça tiklaş, undan keyingi hujjatlar ötkazilgan holda.
+	BalancesUpTo *time.Time
+
 	// MaxAttempts — Smart Retry chegarasi. 0 (yoki manfiy) bo'lsa,
 	// defaultMaxAttempts ishlatiladi.
 	MaxAttempts int
@@ -351,12 +354,16 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		}
 	}
 
-	stale, err := reads.changed(ctx, tx)
+	balances := tx
+	if in.BalancesUpTo != nil {
+		balances = upToTx{Tx: tx, to: *in.BalancesUpTo}
+	}
+	stale, err := reads.changed(ctx, balances)
 	if err != nil {
 		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 	}
 	if !stale {
-		if stale, err = lreads.changed(ctx, tx); err != nil {
+		if stale, err = lreads.changed(ctx, balances); err != nil {
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 	}
@@ -389,7 +396,7 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 			if err != nil {
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 			}
-			if err := storage.CheckNonNegative(ctx, tx, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1); err != nil {
+			if err := storage.CheckNonNegative(ctx, balances, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1); err != nil {
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 			}
 		}
@@ -932,11 +939,15 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 	if err != nil {
 		return businesslogic.ScriptContext{}, nil, nil, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 	}
-	reads := newBalanceReads(ctx, reg, store)
+	balances := store
+	if in.BalancesUpTo != nil {
+		balances = upToEngine{Engine: store, to: *in.BalancesUpTo}
+	}
+	reads := newBalanceReads(ctx, reg, balances)
 	// Hisoblar (2026-09-18) — bazadagi hisoblar rejasidan: oldindan belgilangan
 	// va buxgalter dasturda qo'shgan hisoblar birdek (qarang accounts.go).
 	accounts := newDBAccounts(ctx, reg, store)
-	lreads := newLedgerReads(ctx, reg, store, accounts)
+	lreads := newLedgerReads(ctx, reg, balances, accounts)
 	sctx := businesslogic.ScriptContext{
 		Header:             in.Header,
 		Sections:           in.Sections,

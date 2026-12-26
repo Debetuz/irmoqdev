@@ -398,6 +398,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/documents/{name}/import-rows", s.withAuth(s.handleDocumentImportRows))
 	mux.HandleFunc("POST /api/v1/info-registers/{name}/import", s.withAuth(s.handleInfoRegisterImport))
 	mux.HandleFunc("POST /api/v1/repost", s.withAuth(s.handleRepost))
+	mux.HandleFunc("POST /api/v1/repost/clear", s.withAuth(s.handleRepostClear))
 	mux.HandleFunc("/hs/{service}/{rest...}", s.withAuth(s.handleHTTPService))
 	mux.HandleFunc("/hs/{service}", s.withAuth(s.handleHTTPService))
 	mux.HandleFunc("POST /api/v1/tasks/{name}", s.withAuth(s.livePub("task", "create", s.handleTaskCreate)))
@@ -544,7 +545,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/documents/{name}/onec-sync  {onec, object, from, to, defaults?, dry_run?, post?}",
 	"POST /api/v1/onec/sources/{name}/sync-all  {from, to, defaults?, post?, dry_run?} -> {job}; GET /api/v1/onec/sync-all/{job}",
 	"POST /api/v1/documents/{name}/import-rows  {section, rows}",
-	"POST /api/v1/repost  {from?, continue?} — hujjatlarni qayta o'tkazish (FIFO tannarx; faqat admin)",
+	"POST /api/v1/repost  {from?, to?, all?, continue?} — hujjatlarni qayta o'tkazish (FIFO tannarx; faqat admin); POST /api/v1/repost/clear {reason}",
 	"*    /hs/{servis}/{yo'l}   (HTTP servislar: kind: http_service, Tengo ishlovchi)",
 	"POST /api/v1/tasks/{name}",
 	"GET  /api/v1/tasks/{name}?<maydon>=<qiymat>&completed=true&include_deleted=true&limit=N&offset=M",
