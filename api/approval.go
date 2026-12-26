@@ -235,7 +235,7 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	header, _, err := s.fetchDocument(r.Context(), doc, id)
+	header, sections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -246,6 +246,10 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if del, _ := header.Fields["deleted"].(bool); del {
 		writeError(w, fmt.Errorf("%w: o'chirishga belgilangan hujjat", errApprovalState))
+		return
+	}
+	if err := checkComplete(r.Context(), doc, header.Fields, sections); err != nil {
+		writeError(w, err)
 		return
 	}
 	s.approvalMu.Lock()

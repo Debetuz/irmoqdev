@@ -33,6 +33,8 @@ type documentBody struct {
 	BasedOn *docBasedOnRef `json:"-"`
 	// Version - forma oçilgandagi versiya (0 - berilmagan, tekşiruvsiz): orada boşqa odam saqlagan bölsa 409.
 	Version int64 `json:"version,omitempty"`
+	// Incomplete - yarimta qoralama (0.59, draft.go): majburiy maydonlar böş bölişi mumkin, faqat `incomplete_drafts` hujjatda.
+	Incomplete bool `json:"incomplete,omitempty"`
 }
 
 // decodeDocumentBody — documentBody'ni JSON'dan, raqamlarni json.Number
@@ -87,6 +89,11 @@ func documentBodyFromRaw(raw map[string]any) (documentBody, error) {
 			return documentBody{}, fmt.Errorf("\"version\" butun son bo'lishi kerak")
 		}
 		body.Version = i
+	}
+	if v, ok := raw["incomplete"]; ok && v != nil {
+		if body.Incomplete, ok = v.(bool); !ok {
+			return documentBody{}, fmt.Errorf("\"incomplete\" true/false bo'lishi kerak")
+		}
 	}
 	if bo, err := parseDocBasedOnRef(raw["based_on"]); err != nil {
 		return documentBody{}, err
@@ -168,6 +175,10 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.checkCreateFromBase(r, doc, body.BasedOn); err != nil { // 2026-12-17: interactive_create
+		writeError(w, err)
+		return
+	}
+	if doc, err = saveRules(doc, body); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -525,6 +536,10 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if doc, err = saveRules(doc, body); err != nil {
+		writeError(w, err)
+		return
+	}
 	header, err := coerceDocumentHeader(doc, body.Header)
 	if err != nil {
 		writeError(w, err)
@@ -630,6 +645,10 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 
 	header, sections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := checkComplete(r.Context(), doc, header.Fields, sections); err != nil { // savol va taşqi tizimdan oldin
 		writeError(w, err)
 		return
 	}

@@ -243,6 +243,7 @@ func migrateCatalog(ctx context.Context, tx *sql.Tx, c *metadata.CatalogDef) ([]
 }
 
 func migrateDocument(ctx context.Context, tx *sql.Tx, d *metadata.DocumentDef) ([]MigrateChange, error) {
+	d = d.DraftView() // ustunlar documentDDL bilan bir xil qoidada
 	table := DocumentTable(d.Name)
 	exists, err := tableExists(ctx, tx, table)
 	if err != nil {

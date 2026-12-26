@@ -959,11 +959,13 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// (keyingi sinxronlaşda qayta yuboriladi). Avval: bitta hujjatni ötkazişdan çiqarib bölmasa u jim taşlab ketilardi
 	// (uning özgarişi endi hech qaçon kelmasdi), maʼlumot tranzaksiyasi yiqilsa hujjatlar ötkazilmagan qolardi.
 	var unposted []exObject
+	// Bu hujjatlar şu bazada yoki manbada ötkazilgan edi (draft.go).
+	pctx := withPostedBefore(ctx)
 	compensate := func(cause error) error {
 		var failed []string
 		for _, o := range unposted {
 			doc := reg.Documents[o.Object]
-			if _, err := s.postStoredCtx(ctx, user, doc, o.ID); err != nil {
+			if _, err := s.postStoredCtx(pctx, user, doc, o.ID); err != nil {
 				failed = append(failed, fmt.Sprintf("Document.%s %s: %s", doc.Name, o.ID, hookMessage(err)))
 			}
 		}
@@ -1077,7 +1079,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			continue
 		}
 		doc := reg.Documents[o.Object]
-		if _, err := s.postStoredCtx(ctx, user, doc, o.ID); err != nil {
+		if _, err := s.postStoredCtx(pctx, user, doc, o.ID); err != nil {
 			res.PostErrors = append(res.PostErrors, map[string]any{"document": doc.Name, "id": o.ID, "number": o.Fields["number"], "error": hookMessage(err)})
 			continue
 		}

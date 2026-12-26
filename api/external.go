@@ -126,6 +126,9 @@ func (s *Server) externalPrepare(ctx context.Context, user string, doc *metadata
 	if pe.Done(header.Fields) {
 		return nil, errExternalDone
 	}
+	if err := checkComplete(ctx, doc, header.Fields, sections); err != nil { // çek töliq bölmagan hujjatga çiqmasin
+		return nil, err
+	}
 	if st, err := s.loadExternal(ctx, doc.Name, id); err != nil {
 		return nil, err
 	} else if st != nil && st.Status == "pending" {

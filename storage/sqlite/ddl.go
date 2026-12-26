@@ -678,6 +678,7 @@ func informationRegisterDDL(r *metadata.InformationRegisterDef) (string, []strin
 // ---------------------------------------------------------------------------
 
 func documentDDL(d *metadata.DocumentDef) ([]string, []string, error) {
+	d = d.DraftView() // töliq bölmagan qoralama saqlanadigan hujjatda ustunlar NULL qabul qiladi (0.59)
 	table := DocumentTable(d.Name)
 	var cols []string
 	var fks []inlineFK

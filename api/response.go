@@ -164,6 +164,8 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "not_posted"
 	case errors.Is(err, document.ErrLaterDocumentExists):
 		return http.StatusConflict, "later_document"
+	case errors.As(err, new(*document.IncompleteError)):
+		return http.StatusUnprocessableEntity, "incomplete_document"
 	case errors.Is(err, storage.ErrInsufficientStock):
 		return http.StatusUnprocessableEntity, "insufficient_stock"
 	case errors.Is(err, errExternalFailed): // reject() ni ham öz içiga oladi - undan oldin

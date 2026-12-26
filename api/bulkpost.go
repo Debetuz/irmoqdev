@@ -201,6 +201,9 @@ func (s *Server) bulkPostOne(r *http.Request, user string, it bulkPostItem) erro
 		if err != nil {
 			return err
 		}
+		if err := checkComplete(r.Context(), it.doc, header.Fields, sections); err != nil {
+			return err
+		}
 		if err := s.postQuestion(r, it.doc, it.id, false, header.Fields, sections); err != nil {
 			return err
 		}

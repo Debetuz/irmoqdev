@@ -82,6 +82,10 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if req.body.Incomplete {
+		writeError(w, fmt.Errorf("\"incomplete\": ötkazilgan hujjat töliq bölişi şart"))
+		return
+	}
 	header, err := coerceDocumentHeader(doc, req.body.Header)
 	if err != nil {
 		writeError(w, err)
@@ -144,16 +148,20 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if req.interactive {
-		// post_question yangi mazmun bilan (eski va yangi birlashtirilgan, document.Update semantikasi).
-		merged := mergeFields(old.Fields, header)
-		secs := make(map[string][]map[string]any, len(oldSections))
-		for k, v := range oldSections {
-			secs[k] = v
-		}
-		for k, v := range sections {
-			secs[k] = v
-		}
+	// Yangi mazmun: eski va yangi birlashtirilgan (document.Update semantikasi).
+	merged := mergeFields(old.Fields, header)
+	secs := make(map[string][]map[string]any, len(oldSections))
+	for k, v := range oldSections {
+		secs[k] = v
+	}
+	for k, v := range sections {
+		secs[k] = v
+	}
+	if err := checkComplete(r.Context(), doc, merged, secs); err != nil { // bekor qilişdan oldin
+		writeError(w, err)
+		return
+	}
+	if req.interactive { // post_question yangi mazmun bilan
 		if err := s.postQuestion(r, doc, id, req.confirmed, merged, secs); err != nil {
 			writeError(w, err)
 			return
@@ -218,7 +226,7 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 	var restoreErr error
 	if err := document.Update(ctx, s.Store, doc, id, restore, secs); err != nil {
 		restoreErr = err
-	} else if _, err := s.postStoredCtx(ctx, user, doc, id); err != nil {
+	} else if _, err := s.postStoredCtx(withPostedBefore(ctx), user, doc, id); err != nil {
 		restoreErr = err
 	}
 	if restoreErr != nil {

@@ -623,6 +623,10 @@ type DocumentDef struct {
 	Postable bool
 	// TimeOfDay - `time_of_day` (0.59): formada kun almaştirilganda qöyiladigan soat, "HH:MM:SS"; böş - tegilmaydi (daytime.go).
 	TimeOfDay string
+	// IncompleteDrafts - `incomplete_drafts` (0.59, draft.go): qoralama majburiy maydonlari böş saqlanadi, ötkaziş hammasini
+	// talab qiladi. draft - uning saqlaş qoidalari (DraftView).
+	IncompleteDrafts bool
+	draft            *DocumentDef
 	// OnChange — maydon o'zgarganda formada bajariladigan skriptlar (1C ПриИзменении,
 	// 2026-12-01): kalit "maydon" (sarlavha) yoki "qism.maydon"; qiymat — Tengo matni.
 	OnChange map[string]string

@@ -615,6 +615,7 @@ func informationRegisterDDL(r *metadata.InformationRegisterDef) (string, []strin
 const pgDocDateDefault = "(date_trunc('second', localtimestamp) AT TIME ZONE 'UTC')"
 
 func documentDDL(d *metadata.DocumentDef) ([]string, []string, []fkRef, error) {
+	d = d.DraftView() // töliq bölmagan qoralama saqlanadigan hujjatda ustunlar NULL qabul qiladi (0.59)
 	table := DocumentTable(d.Name)
 	var cols []string
 	var fks []fkRef

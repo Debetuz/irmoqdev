@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 type errorInfo struct {
 	Shortage     *shortageInfo `json:"shortage,omitempty"`
 	Field        *fieldInfo    `json:"field,omitempty"`
+	Fields       []fieldInfo   `json:"fields,omitempty"`        // töldirilmagan maydonlar (incomplete_document), Field - birinçisi
+	FieldsTotal  int           `json:"fields_total,omitempty"`  // Fields çegaradan (incompleteInfoMax) uzun bölsa - hammasi neçta
 	Document     *docRefInfo   `json:"document,omitempty"`      // bekor qilişga tösiq bölgan keyingi hujjat
 	LockDate     string        `json:"lock_date,omitempty"`     // davr şu kungaça yopilgan (YYYY-MM-DD)
 	LockByRole   bool          `json:"lock_by_role,omitempty"`  // taqiq foydalanuvçining rolidan (umumiy sanadan emas)
@@ -39,6 +42,9 @@ type errorInfo struct {
 	Unposted     bool          `json:"unposted,omitempty"`   // qayta ötkaziş ham, tiklaş ham bölmadi: hujjat ötkazilmagan holda
 	Restricted   bool          `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
 }
+
+// incompleteInfoMax - Fields'dagi maydonlar soni: yuzlab qatorli hujjatda javob oşib ketmaydi.
+const incompleteInfoMax = 100
 
 type shortageInfo struct {
 	Register string         `json:"register"`
@@ -140,10 +146,26 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	if errors.As(err, &se) {
 		s.shortageInfo(p, reg, se, out)
 	}
+	var inc *document.IncompleteError
 	var fe *document.FieldError
 	var re *storage.RefError
 	var ne *storage.NotNullError
 	switch {
+	case errors.As(err, &inc):
+		for i, f := range inc.Fields {
+			setFieldInfo(p, reg, out, fieldInfo{Group: f.Group, Object: f.Object, Section: f.Section, Row: f.Row, Field: f.Field, Reason: f.Reason})
+			if out.Field == nil { // hujjat foydalanuvçiga körinmaydi
+				break
+			}
+			if i == incompleteInfoMax {
+				out.FieldsTotal = len(inc.Fields)
+				break
+			}
+			out.Fields = append(out.Fields, *out.Field)
+		}
+		if len(out.Fields) > 0 {
+			out.Field = &out.Fields[0]
+		}
 	case errors.As(err, &fe):
 		if fe.Object != "" {
 			setFieldInfo(p, reg, out, fieldInfo{Group: fe.Group, Object: fe.Object, Section: fe.Section, Row: fe.Row, Field: fe.Field, Reason: fe.Reason, Max: fe.Max})
@@ -200,7 +222,7 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	if !out.Restricted && mentionsHidden(p, reg, err.Error()) {
 		out.Restricted = true
 	}
-	if *out == (errorInfo{}) {
+	if reflect.ValueOf(*out).IsZero() {
 		return nil
 	}
 	return out

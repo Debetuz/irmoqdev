@@ -398,6 +398,9 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			d["can_create"] = d["can_write"].(bool) && canCreateDocument(p, dd)
 			d["interactive_create"] = dd.InteractiveCreate
 			d["time_of_day"] = dd.TimeOfDay
+			if dd.IncompleteDrafts { // qoralama majburiy maydonlari böş saqlanadi (0.59, metadata/draft.go)
+				d["incomplete_drafts"] = true
+			}
 			if !dd.Postable { // ötkaziş heç narsani özgartirmaydi: tugmalari va "Qoralama" belgisi yöq (0.59, docposting.go)
 				d["postable"], d["can_post"] = false, false
 			}
