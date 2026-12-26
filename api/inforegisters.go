@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -120,13 +121,13 @@ func (s *Server) handleInfoRegisterWrite(w http.ResponseWriter, r *http.Request)
 	known := infoKnownFields(ir)
 	for name := range known {
 		if _, ok := raw[name]; !ok {
-			writeError(w, fmt.Errorf("maydon %q berilmagan", name))
+			writeError(w, missingField(metadata.PermInfoRegisters, ir.Name, name))
 			return
 		}
 	}
 	fields, err := coerceFields(known, raw)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, document.AtObject(err, metadata.PermInfoRegisters, ir.Name))
 		return
 	}
 	if !s.writeHiddenOK(w, r, metadata.PermInfoRegisters, ir.Name, fields) {

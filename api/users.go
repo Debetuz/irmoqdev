@@ -47,6 +47,11 @@ func badRequest(w http.ResponseWriter, msg string) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg, "code": "invalid_request"})
 }
 
+// badCredential - parol yoki foydalanuvçi nomi talabga mos emas (which: password | name).
+func badCredential(w http.ResponseWriter, msg, which string) {
+	writeJSON(w, http.StatusBadRequest, errorBody{Error: msg, Code: "invalid_request", Info: &errorInfo{Credential: which}})
+}
+
 // validRoles — rol nomlari admin yoki sxemadagi rol ekanini tekshiradi.
 func (s *Server) validRoles(roles []string) (string, bool) {
 	for _, r := range roles {
@@ -112,11 +117,11 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !userNameRe.MatchString(req.Name) {
-		badRequest(w, "foydalanuvchi nomi 1..64 belgi: harf, raqam, _ . @ -")
+		badCredential(w, "foydalanuvchi nomi 1..64 belgi: harf, raqam, _ . @ -", "name")
 		return
 	}
 	if len(req.Password) < loginPassMinLen || len(req.Password) > loginPassMaxLen {
-		badRequest(w, "parol 8..72 belgidan iborat bo'lishi kerak")
+		badCredential(w, "parol 8..72 belgidan iborat bo'lishi kerak", "password")
 		return
 	}
 	if bad, ok := s.validRoles(req.Roles); !ok {
@@ -170,7 +175,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Password != nil && (len(*req.Password) < loginPassMinLen || len(*req.Password) > loginPassMaxLen) {
-		badRequest(w, "parol 8..72 belgidan iborat bo'lishi kerak")
+		badCredential(w, "parol 8..72 belgidan iborat bo'lishi kerak", "password")
 		return
 	}
 	if req.Roles != nil {
@@ -290,7 +295,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.New) < loginPassMinLen || len(req.New) > loginPassMaxLen {
-		badRequest(w, "yangi parol 8..72 belgidan iborat bo'lishi kerak")
+		badCredential(w, "yangi parol 8..72 belgidan iborat bo'lishi kerak", "password")
 		return
 	}
 	ip := clientIP(r)

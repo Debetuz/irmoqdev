@@ -55,8 +55,9 @@ func CheckPeriodLock(ctx context.Context, store any, period time.Time) error {
 	}
 	day := time.Date(period.Year(), period.Month(), period.Day(), 0, 0, 0, 0, time.UTC)
 	if !day.After(lock) {
-		return fmt.Errorf("%w: hujjat sanasi %s, taqiqlash sanasi %s — bu davrdagi hujjatlarni o'zgartirib bo'lmaydi",
-			ErrPeriodLocked, day.Format("02.01.2006"), lock.Format("02.01.2006"))
+		return &PeriodLockedError{Doc: day, Lock: lock,
+			Err: fmt.Errorf("%w: hujjat sanasi %s, taqiqlash sanasi %s — bu davrdagi hujjatlarni o'zgartirib bo'lmaydi",
+				ErrPeriodLocked, day.Format("02.01.2006"), lock.Format("02.01.2006"))}
 	}
 	return nil
 }

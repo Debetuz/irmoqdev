@@ -211,7 +211,7 @@ func (s *Server) handleChartAccountCreate(w http.ResponseWriter, r *http.Request
 		parentID = strings.ToLower(parent.ID)
 	}
 	if _, dup := findAccount(recs, req.Code); dup {
-		writeError(w, fmt.Errorf("%w: kod %q hisoblar rejasida allaqachon bor", errAccountCodeExists, req.Code))
+		writeError(w, &accountCodeError{code: req.Code, err: fmt.Errorf("%w: kod %q hisoblar rejasida allaqachon bor", errAccountCodeExists, req.Code)})
 		return
 	}
 
@@ -311,7 +311,7 @@ func (s *Server) handleChartAccountUpdate(w http.ResponseWriter, r *http.Request
 	}
 	if code, ok := fields["code"].(string); ok {
 		if other, dup := findAccount(recs, code); dup && !strings.EqualFold(other.ID, rec.ID) {
-			writeError(w, fmt.Errorf("%w: kod %q hisoblar rejasida allaqachon bor", errAccountCodeExists, code))
+			writeError(w, &accountCodeError{code: code, err: fmt.Errorf("%w: kod %q hisoblar rejasida allaqachon bor", errAccountCodeExists, code)})
 			return
 		}
 	}

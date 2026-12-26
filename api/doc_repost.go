@@ -93,7 +93,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	header, err := coerceFields(docHeaderFieldMap(doc), req.body.Header)
+	header, err := coerceDocumentHeader(doc, req.body.Header)
 	if err != nil {
 		writeError(w, err)
 		return

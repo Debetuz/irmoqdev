@@ -36,6 +36,8 @@ type errorBody struct {
 	Unique *uniqueBody `json:"unique,omitempty"`
 	// Question (B67) - `post_question` savoli: foydalanuvchi rozi bo'lsa so'rov confirmed=true bilan qaytariladi.
 	Question string `json:"question,omitempty"`
+	// Info (0.58) - sababning tuzilgan maʼlumoti: interfeys xabarni şundan foydalanuvçi tilida tuzadi (errinfo.go).
+	Info *errorInfo `json:"info,omitempty"`
 }
 
 type uniqueBody struct {
@@ -83,8 +85,10 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 		}
 		body.Unique = &uniqueBody{Fields: fields, Values: ue.Values}
 	}
+	body.Info = viewerOf(w).info(err)
 	if !noIncident[code] {
-		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: body.Detail, Stack: stack})
+		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: body.Detail, Stack: stack,
+			Restricted: body.Info != nil && body.Info.Restricted})
 	}
 	writeJSON(w, status, body)
 }

@@ -10,9 +10,16 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - 0.57.0 alohida reliz qilinmagan: uning özgarişlari (zaxira rotatsiyasi tuzatilgani, Go 1.26.12 xavfsizlik tuzatişlari,
   yangiroq platforma kerakligi aniq aytilişi) ham şu versiyada, tafsiloti quyida öz bölimida.
 - 0.56.1 va 0.56.2 dagi qayta ötkaziş tuzatişlari ham şu versiyada (quyida, öz bölimlarida).
+- **Xato xabarlari hamma joyda oddiy tilda.** Avval saqlaş va ötkazişda "posting: CashOut...", UUID, "non_negative" kabi
+  texnik matn çiqardi. Endi sabab foydalanuvçi tilida, sinonim va nomlar bilan: "«Asosiy bank hisobi»da yetmaydi: Summa,
+  yetişmayapti 76 000 000", "«Tovarlar» jadvali, 3-qator: «Miqdor» töldirilmagan". Hujjat, maʼlumotnoma, guruhlab ötkaziş,
+  qayta ötkaziş natijasi (endi keçikib ötganlarining sababi ham), kassa ekrani, Excel'dan yuklaş va fon vazifalarida bir xil.
+  Texnik matn va `E-XXXXXX` kodi "Batafsil" ostida. Xato maydonga tegişli bölsa forma kerakli vkladkani oçib, maydonni
+  qizil bilan belgilaydi va unga ötadi. Foydalanuvçi körmaydigan registr, maydon yoki maʼlumotnoma nomi xabarda çiqmaydi.
+  `reject("...")` matnlari özgarmadi. API: xato javobiga `info` qöşildi (`api/README.md`), `error` va `code` avvalgidek.
 - **Röyxatda guruhlab ötkaziş xulosasi tuşunarli böldi.** Avval allaqaçon ötkazilgan hujjatlar ham "Bajarilmadi" soniga
   qöşilardi va sabab texnik matnda çiqardi. Endi: "3 ta ötkazildi, 7 tasi avvaldan ötkazilgan edi". Haqiqatan ötmagani
-  raqami (havola), sanasi va oddiy tildagi sababi bilan körinadi ("Qoldiq yetmaydi: Asosiy kassa (yetişmayapti: 500)"),
+  raqami (havola), sanasi va oddiy tildagi sababi bilan körinadi,
   texnik matn "Batafsil" ostida. Öçirişga belgilangan hujjatlar va savolga "Yöq" deyilganlari alohida sanaladi. Holatlar
   xato bölganda ham yangilanadi, xulosa esa yopilguniça yoki boşqa bölimga ötilguniça ekranda qoladi. "Ötkazişni bekor
   qiliş" da ham şunday. API özgarmadi.

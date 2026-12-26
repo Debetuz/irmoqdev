@@ -47,6 +47,7 @@ type bgJob struct {
 	Message  string         `json:"message"`
 	Result   map[string]any `json:"result,omitempty"`
 	Error    string         `json:"error,omitempty"`
+	cause    *errorCause    // Error sababi: kod va tuzilgan maʼlumot (interfeys matni uçun)
 	Started  time.Time      `json:"started"`
 	Updated  time.Time      `json:"updated"`
 	Finished *time.Time     `json:"finished,omitempty"`
@@ -86,6 +87,9 @@ func (j *bgJob) snapshot() map[string]any {
 	}
 	if j.Error != "" {
 		m["error"] = j.Error
+		if j.cause != nil {
+			m["code"], m["detail"], m["info"] = j.cause.Code, j.cause.Detail, j.cause.Info
+		}
 	}
 	if j.Finished != nil {
 		m["finished"] = *j.Finished
@@ -176,7 +180,7 @@ func (s *Server) startProcessorJob(r *http.Request, p *metadata.ProcessorDef, pa
 		func() {
 			defer func() {
 				if rec := recover(); rec != nil {
-					err = fmt.Errorf("ichki xato: %v", rec)
+					err = fmt.Errorf("%w: %v", errInternal, rec)
 				}
 			}()
 			res, err = s.runProcessor(ctx, p, params, j)
@@ -193,7 +197,8 @@ func (s *Server) startProcessorJob(r *http.Request, p *metadata.ProcessorDef, pa
 		case errors.Is(err, businesslogic.ErrCanceled) || errors.Is(err, context.Canceled):
 			j.State, j.Error = "canceled", hookMessage(err)
 		default:
-			j.State, j.Error = "failed", hookMessage(err)
+			c := s.errorCause(ctx, principalOf(r), err)
+			j.State, j.Error, j.cause = "failed", c.Error, &c
 		}
 		snap := map[string]any{"id": j.ID, "object": j.Object, "state": j.State}
 		owner := j.User

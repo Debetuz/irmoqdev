@@ -27,6 +27,8 @@ func (h *historyRecorder) WriteHeader(code int) {
 	h.ResponseWriter.WriteHeader(code)
 }
 
+func (h *historyRecorder) Unwrap() http.ResponseWriter { return h.ResponseWriter }
+
 func (h *historyRecorder) Write(b []byte) (int, error) {
 	if h.status == 0 {
 		h.status = http.StatusOK

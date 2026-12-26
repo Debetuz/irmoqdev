@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -76,8 +77,30 @@ type importRowError struct {
 	Row   int    `json:"row"` // 1'dan (ma'lumot qatori, sarlavhasiz)
 	Field string `json:"field,omitempty"`
 	Error string `json:"error"`
-	// Code (2026-12-06): havola uchun "not_found" yoki "ambiguous" - UI xabarni o'z tilida beradi.
+	// Code - UI xabarni o'z tilida beradi: not_found, ambiguous (havola, 2026-12-06), required, duplicate (Same - qaysi
+	// qator bilan), unknown_field, not_number, not_integer, not_bool, not_date, not_enum, id_only.
 	Code string `json:"code,omitempty"`
+	Same int    `json:"same,omitempty"`
+	// Cause - qator xatosi maydon qiymatidan emas (skript, yopilgan davr, uzunlik...): errinfo.go.
+	Cause *errorCause `json:"cause,omitempty"`
+}
+
+// importValueError - qiymat maydon turiga mos emas (code - importRowError.Code).
+type importValueError struct {
+	code string
+	msg  string
+}
+
+func (e *importValueError) Error() string { return e.msg }
+
+func badValue(code, format string, args ...any) error {
+	return &importValueError{code: code, msg: fmt.Sprintf(format, args...)}
+}
+
+// importCause - qatorning qiymatga bog'liq bölmagan xatosi.
+func (s *Server) importCause(r *http.Request, row int, field string, err error) importRowError {
+	c := s.errorCause(r.Context(), principalOf(r), err)
+	return importRowError{Row: row, Field: field, Error: hookMessage(err), Cause: &c}
 }
 
 var (
@@ -92,6 +115,10 @@ func importErrCode(err error) string {
 		return "not_found"
 	case errors.Is(err, errImportAmbiguous):
 		return "ambiguous"
+	}
+	var ve *importValueError
+	if errors.As(err, &ve) {
+		return ve.code
 	}
 	return ""
 }
@@ -151,13 +178,13 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 		for name, text := range row {
 			f, ok := known[name]
 			if !ok {
-				errs = append(errs, importRowError{Row: n, Field: name, Error: "noma'lum maydon"})
+				errs = append(errs, importRowError{Row: n, Field: name, Error: "noma'lum maydon", Code: "unknown_field"})
 				bad = true
 				continue
 			}
 			v, err := rs.value(f, text)
 			if err != nil {
-				errs = append(errs, importRowError{Row: n, Field: name, Error: err.Error()})
+				errs = append(errs, importRowError{Row: n, Field: name, Error: err.Error(), Code: importErrCode(err)})
 				bad = true
 				continue
 			}
@@ -184,7 +211,7 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 			if len(charFieldNames([]metadata.FieldDef{f})) > 0 {
 				continue // ПВХ xususiyatlari ixtiyoriy
 			}
-			errs = append(errs, importRowError{Row: n, Field: f.Name, Error: "qiymat berilmagan"})
+			errs = append(errs, importRowError{Row: n, Field: f.Name, Error: "qiymat berilmagan", Code: "required"})
 			bad = true
 		}
 		if keyField.Name != "" && !bad {
@@ -194,7 +221,7 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if prev, dup := seenKey[k]; dup {
-				errs = append(errs, importRowError{Row: n, Field: keyField.Name, Error: fmt.Sprintf("%d-qator bilan takrorlangan", prev)})
+				errs = append(errs, importRowError{Row: n, Field: keyField.Name, Error: fmt.Sprintf("%d-qator bilan takrorlangan", prev), Code: "duplicate", Same: prev})
 				bad = true
 			}
 			seenKey[k] = n
@@ -207,11 +234,11 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 		}
 		fields, err := coerceFields(known, raw)
 		if err != nil {
-			errs = append(errs, importRowError{Row: n, Error: err.Error()})
+			errs = append(errs, s.importCause(r, n, "", document.AtObject(err, metadata.PermCatalogs, cat.Name)))
 			continue
 		}
 		if err := s.catalogBeforeWrite(r, cat, "", true, fields); err != nil { // B67
-			errs = append(errs, importRowError{Row: n, Error: hookMessage(err)})
+			errs = append(errs, s.importCause(r, n, "", err))
 			continue
 		}
 		id, err := uuid.NewV7()
@@ -283,7 +310,7 @@ func (s *Server) handleDocumentImportRows(w http.ResponseWriter, r *http.Request
 		for name, text := range row {
 			f, ok := known[name]
 			if !ok {
-				errs = append(errs, importRowError{Row: i + 1, Field: name, Error: "noma'lum ustun"})
+				errs = append(errs, importRowError{Row: i + 1, Field: name, Error: "noma'lum ustun", Code: "unknown_field"})
 				continue
 			}
 			v, err := rs.value(f, text)
@@ -342,13 +369,13 @@ func (rs *refResolver) value(f metadata.FieldDef, text string) (any, error) {
 	case metadata.TypeDecimal:
 		d := normalizeNumber(t)
 		if !importDecimalRe.MatchString(d) {
-			return nil, fmt.Errorf("son emas: %q", t)
+			return nil, badValue("not_number", "son emas: %q", t)
 		}
 		return d, nil // matn — aniq (float'ga aylantirilmaydi)
 	case metadata.TypeInt64:
 		d := normalizeNumber(t)
 		if _, err := strconv.ParseInt(d, 10, 64); err != nil {
-			return nil, fmt.Errorf("butun son emas: %q", t)
+			return nil, badValue("not_integer", "butun son emas: %q", t)
 		}
 		return json.Number(d), nil
 	case metadata.TypeBool:
@@ -358,14 +385,14 @@ func (rs *refResolver) value(f metadata.FieldDef, text string) (any, error) {
 		case "0", "false", "yo'q", "yoq", "нет", "no", "-":
 			return false, nil
 		}
-		return nil, fmt.Errorf("ha/yo'q emas: %q", t)
+		return nil, badValue("not_bool", "ha/yo'q emas: %q", t)
 	case metadata.TypeTimestamp:
 		for _, layout := range []string{"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02", "02.01.2006 15:04:05", "02.01.2006 15:04", "02.01.2006"} {
 			if tm, err := time.Parse(layout, t); err == nil {
 				return time.Date(tm.Year(), tm.Month(), tm.Day(), tm.Hour(), tm.Minute(), tm.Second(), 0, time.UTC).Format(time.RFC3339), nil
 			}
 		}
-		return nil, fmt.Errorf("sana emas: %q (YYYY-MM-DD yoki DD.MM.YYYY)", t)
+		return nil, badValue("not_date", "sana emas: %q (YYYY-MM-DD yoki DD.MM.YYYY)", t)
 	case metadata.TypeEnum:
 		for _, v := range f.Values {
 			if strings.EqualFold(v, t) {
@@ -377,7 +404,7 @@ func (rs *refResolver) value(f metadata.FieldDef, text string) (any, error) {
 				}
 			}
 		}
-		return nil, fmt.Errorf("ruxsat etilmagan qiymat: %q", t)
+		return nil, badValue("not_enum", "ruxsat etilmagan qiymat: %q", t)
 	case metadata.TypeRef:
 		if _, err := uuid.Parse(t); err == nil {
 			return strings.ToLower(t), nil
@@ -388,7 +415,7 @@ func (rs *refResolver) value(f metadata.FieldDef, text string) (any, error) {
 		if ch, ok := f.RefChartOfAccounts(); ok {
 			return rs.accountID(ch.Name, t)
 		}
-		return nil, fmt.Errorf("bu havola turi importda faqat id bilan beriladi")
+		return nil, badValue("id_only", "bu havola turi importda faqat id bilan beriladi")
 	}
 	return t, nil
 }
@@ -499,13 +526,13 @@ func (s *Server) handleInfoRegisterImport(w http.ResponseWriter, r *http.Request
 		for name, text := range row {
 			f, ok := known[name]
 			if !ok {
-				errs = append(errs, importRowError{Row: n, Field: name, Error: "noma'lum maydon"})
+				errs = append(errs, importRowError{Row: n, Field: name, Error: "noma'lum maydon", Code: "unknown_field"})
 				bad = true
 				continue
 			}
 			v, err := rs.value(f, text)
 			if err != nil {
-				errs = append(errs, importRowError{Row: n, Field: name, Error: err.Error()})
+				errs = append(errs, importRowError{Row: n, Field: name, Error: err.Error(), Code: importErrCode(err)})
 				bad = true
 				continue
 			}
@@ -519,7 +546,7 @@ func (s *Server) handleInfoRegisterImport(w http.ResponseWriter, r *http.Request
 					raw[name] = optionalEmptyAPI(f)
 					continue
 				}
-				errs = append(errs, importRowError{Row: n, Field: name, Error: "qiymat berilmagan"})
+				errs = append(errs, importRowError{Row: n, Field: name, Error: "qiymat berilmagan", Code: "required"})
 				bad = true
 			}
 		}
@@ -531,12 +558,12 @@ func (s *Server) handleInfoRegisterImport(w http.ResponseWriter, r *http.Request
 		}
 		fields, err := coerceFields(known, raw)
 		if err != nil {
-			errs = append(errs, importRowError{Row: n, Error: err.Error()})
+			errs = append(errs, s.importCause(r, n, "", document.AtObject(err, metadata.PermInfoRegisters, ir.Name)))
 			continue
 		}
 		if p, ok := fields["period"].(time.Time); ok && ir.Periodic {
 			if lerr := storage.CheckPeriodLock(r.Context(), s.Store, p); lerr != nil {
-				errs = append(errs, importRowError{Row: n, Field: "period", Error: lerr.Error()})
+				errs = append(errs, s.importCause(r, n, "period", lerr))
 				continue
 			}
 		}

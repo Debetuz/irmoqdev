@@ -102,7 +102,8 @@ func documentBodyFromRaw(raw map[string]any) (documentBody, error) {
 // (json.Number-saqlangan) qiymatlarini FieldDef'larga mos Go-native
 // qiymatlarga aylantiradi.
 func coerceDocumentHeader(doc *metadata.DocumentDef, raw map[string]any) (map[string]any, error) {
-	return coerceFields(docHeaderFieldMap(doc), raw)
+	out, err := coerceFields(docHeaderFieldMap(doc), raw)
+	return out, document.AtObject(err, metadata.PermDocuments, doc.Name)
 }
 
 // docDateField - hujjat sanasi (2026-12-06, 1C "Дата документа") tizim maydoni sifatida: sarlavhada
@@ -128,7 +129,7 @@ func coerceDocumentSections(doc *metadata.DocumentDef, raw map[string][]map[stri
 		for i, row := range rows {
 			cr, err := coerceFields(known, row)
 			if err != nil {
-				return nil, fmt.Errorf("%s[%d]: %w", secName, i, err)
+				return nil, document.AtObject(document.AtRow(fmt.Errorf("%s[%d]: %w", secName, i, err), secName, i), metadata.PermDocuments, doc.Name)
 			}
 			coercedRows[i] = cr
 		}
@@ -502,7 +503,7 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	header, err := coerceFields(docHeaderFieldMap(doc), body.Header)
+	header, err := coerceDocumentHeader(doc, body.Header)
 	if err != nil {
 		writeError(w, err)
 		return

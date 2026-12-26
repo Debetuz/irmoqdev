@@ -168,7 +168,7 @@ func checkRequiredWhen(doc *metadata.DocumentDef, values map[string]any) error {
 			continue
 		}
 		if metadata.ValueString(values[f.Name]) == "" {
-			return fmt.Errorf("%w: %q", ErrRequiredWhen, f.Name)
+			return &FieldError{Group: metadata.PermDocuments, Object: doc.Name, Field: f.Name, Reason: ReasonRequired, Err: fmt.Errorf("%w: %q", ErrRequiredWhen, f.Name)}
 		}
 	}
 	return nil
@@ -180,7 +180,7 @@ func prepareCreate(doc *metadata.DocumentDef, header map[string]any, sections ma
 		return err
 	}
 	if err := validateHeader(doc, header, true); err != nil {
-		return err
+		return AtObject(err, metadata.PermDocuments, doc.Name)
 	}
 	if err := validateSections(doc, sections); err != nil {
 		return err

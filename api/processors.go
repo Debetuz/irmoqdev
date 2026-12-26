@@ -205,7 +205,7 @@ func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef,
 func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
 	for _, f := range p.Params {
 		if _, ok := raw[f.Name]; !ok {
-			return nil, fmt.Errorf("parametr %q berilmagan", f.Name)
+			return nil, &document.FieldError{Group: metadata.PermProcessors, Object: p.Name, Field: f.Name, Reason: document.ReasonRequired, Err: fmt.Errorf("parametr %q berilmagan", f.Name)}
 		}
 	}
 	var plain []metadata.FieldDef
@@ -228,7 +228,7 @@ func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]a
 	}
 	out, err := coerceFields(fieldMap(plain), rest)
 	if err != nil {
-		return nil, err
+		return nil, document.AtObject(err, metadata.PermProcessors, p.Name)
 	}
 	for k, v := range files {
 		out[k] = v

@@ -19,8 +19,9 @@ const userMessagesHeader = "X-Irmoq-Messages"
 // msgWriter — birinchi WriteHeader'da yig'ilgan xabarlarni sarlavhaga qo'yadi.
 type msgWriter struct {
 	http.ResponseWriter
-	msgs  []string
-	wrote bool
+	msgs   []string
+	wrote  bool
+	viewer *errorViewer // xato maʼlumoti kimga körsatiladi (errinfo.go)
 }
 
 func (w *msgWriter) WriteHeader(code int) {

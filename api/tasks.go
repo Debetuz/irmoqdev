@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -101,13 +102,13 @@ func (s *Server) handleTaskCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, f := range t.HeaderFields {
 		if _, ok := raw[f.Name]; !ok && len(charFieldNames([]metadata.FieldDef{f})) == 0 { // ПВХ maydoni ixtiyoriy
-			writeError(w, fmt.Errorf("maydon %q berilmagan", f.Name))
+			writeError(w, missingField(metadata.PermTasks, t.Name, f.Name))
 			return
 		}
 	}
 	fields, err := coerceFields(fieldMap(t.HeaderFields), raw)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, document.AtObject(err, metadata.PermTasks, t.Name))
 		return
 	}
 	id, err := uuid.NewV7()
@@ -153,7 +154,7 @@ func (s *Server) handleTaskUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	fields, err := coerceFields(fieldMap(t.HeaderFields), raw)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, document.AtObject(err, metadata.PermTasks, t.Name))
 		return
 	}
 	if len(fields) == 0 {

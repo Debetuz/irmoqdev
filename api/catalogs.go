@@ -68,7 +68,7 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	fields, err := coerceFields(known, raw)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, document.AtObject(err, metadata.PermCatalogs, cat.Name))
 		return
 	}
 
@@ -235,7 +235,7 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 
 	fields, err := coerceFields(fieldMap(cat.Attributes), raw)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, document.AtObject(err, metadata.PermCatalogs, cat.Name))
 		return
 	}
 	if len(fields) == 0 {
@@ -348,7 +348,7 @@ func catalogRequiredWhen(cat *metadata.CatalogDef, values map[string]any) error 
 			continue
 		}
 		if metadata.ValueString(values[f.Name]) == "" {
-			return fmt.Errorf("%w: %q", document.ErrRequiredWhen, f.Name)
+			return &document.FieldError{Group: metadata.PermCatalogs, Object: cat.Name, Field: f.Name, Reason: document.ReasonRequired, Err: fmt.Errorf("%w: %q", document.ErrRequiredWhen, f.Name)}
 		}
 	}
 	return nil
@@ -365,7 +365,7 @@ func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any) error {
 		}
 		if v, ok := raw[f.Name]; f.GroupOptional && (!ok || v == nil || v == "") {
 			if !isGroup {
-				return fmt.Errorf("maydon %q berilmagan", f.Name)
+				return missingField(metadata.PermCatalogs, cat.Name, f.Name)
 			}
 			if f.Type == metadata.TypeString {
 				raw[f.Name] = "" // guruhda bo'sh (2026-12-01)
@@ -383,7 +383,7 @@ func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any) error {
 			continue
 		}
 		if _, ok := raw[f.Name]; !ok && len(charFieldNames([]metadata.FieldDef{f})) == 0 { // ПВХ maydoni ixtiyoriy
-			return fmt.Errorf("maydon %q berilmagan", f.Name)
+			return missingField(metadata.PermCatalogs, cat.Name, f.Name)
 		}
 	}
 	return nil

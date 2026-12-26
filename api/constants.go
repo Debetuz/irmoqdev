@@ -96,7 +96,7 @@ func (s *Server) handleConstantsPut(w http.ResponseWriter, r *http.Request) {
 	}
 	fields, err := coerceFields(known, req.Values)
 	if err != nil {
-		writeError(w, err)
+		writeError(w, document.AtObject(err, fieldGroupConstants, fieldGroupConstants))
 		return
 	}
 	if len(fields) == 0 {

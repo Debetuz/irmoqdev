@@ -1,0 +1,371 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/query"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+)
+
+// Xato maʼlumoti (0.58). `error` va `code` avvalgidek texnik matn va barqaror kod; `info` esa sababning tuzilgan
+// maʼlumoti: interfeys undan foydalanuvçi tilida, sinonimlar va maʼlumotnoma nomlari bilan xabar tuzadi (app.js,
+// explainError), texnik matn «Batafsil» ostida qoladi.
+//
+// Huquq: foydalanuvçi köra olmaydigan registr, maydon yoki hujjat haqida `info` da hech narsa yöq, `restricted: true`
+// bölsa interfeys texnik matnni ham körsatmaydi (faqat xato kodi) - unda şu nomlar bor.
+
+type errorInfo struct {
+	Shortage     *shortageInfo `json:"shortage,omitempty"`
+	Field        *fieldInfo    `json:"field,omitempty"`
+	Document     *docRefInfo   `json:"document,omitempty"`      // bekor qilişga tösiq bölgan keyingi hujjat
+	LockDate     string        `json:"lock_date,omitempty"`     // davr şu kungaça yopilgan (YYYY-MM-DD)
+	DocDate      string        `json:"doc_date,omitempty"`      // hujjat sanasi (YYYY-MM-DD)
+	SequenceFrom string        `json:"sequence_from,omitempty"` // ketma-ketlik şu paytdan buzilgan
+	AccountCode  string        `json:"account_code,omitempty"`  // band hisob kodi
+	Line         int           `json:"line,omitempty"`          // sörov matnidagi joy
+	Column       int           `json:"column,omitempty"`
+	Credential   string        `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
+	Unposted     bool          `json:"unposted,omitempty"`   // qayta ötkaziş ham, tiklaş ham bölmadi: hujjat ötkazilmagan holda
+	Restricted   bool          `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
+}
+
+type shortageInfo struct {
+	Register string         `json:"register"`
+	Dims     []keyValueInfo `json:"dims"`
+	Resource string         `json:"resource"`
+	Missing  string         `json:"missing"` // musbat decimal matn
+}
+
+type keyValueInfo struct {
+	Name  string `json:"name"`
+	Value any    `json:"value"`
+}
+
+type fieldInfo struct {
+	Group   string `json:"group,omitempty"` // documents | catalogs | info_registers | tasks | processors | constants | charts
+	Object  string `json:"object,omitempty"`
+	Section string `json:"section,omitempty"`
+	Row     int    `json:"row,omitempty"`   // 1 dan
+	Field   string `json:"field,omitempty"` // böş - maydon foydalanuvçidan yaşirilgan
+	Reason  string `json:"reason"`          // required | invalid | too_long | bad_ref
+	Max     int    `json:"max,omitempty"`
+}
+
+type docRefInfo struct {
+	Name   string `json:"name"`
+	ID     string `json:"id"`
+	Number any    `json:"number,omitempty"`
+	Date   any    `json:"date,omitempty"`
+}
+
+// errorCause - javob xatosi emas, balki natija içidagi sabab (qayta ötkaziş röyxati, import qatori, fon vazifasi):
+// errorBody bilan bir xil maydonlar, interfeys ham bir xil explainError bilan öqiydi.
+type errorCause struct {
+	Error  string     `json:"error"`
+	Code   string     `json:"code,omitempty"`
+	Detail string     `json:"detail,omitempty"` // reject: texnik zanjir (error - muallif matni)
+	Info   *errorInfo `json:"info,omitempty"`
+}
+
+func (s *Server) errorCause(ctx context.Context, p *principal, err error) errorCause {
+	_, code := classify(err)
+	c := errorCause{Error: err.Error(), Code: code, Info: s.errorInfo(ctx, p, err)}
+	if msg := hookMessage(err); msg != c.Error {
+		c.Error, c.Detail = msg, c.Error
+	}
+	return c
+}
+
+// accountCodeError - hisob kodi band; kod alohida.
+type accountCodeError struct {
+	code string
+	err  error
+}
+
+func (e *accountCodeError) Error() string { return e.err.Error() }
+func (e *accountCodeError) Unwrap() error { return e.err }
+
+// errorViewer - xato kimga körsatilayotgani (withAuth qöyadi, msgWriter'da turadi).
+type errorViewer struct {
+	s *Server
+	r *http.Request
+}
+
+// viewerOf - javob yozuvçisi zanjiridan errorViewer'ni topadi (marşrut withAuth'siz bölsa - nil).
+func viewerOf(w http.ResponseWriter) *errorViewer {
+	for w != nil {
+		if mw, ok := w.(*msgWriter); ok && mw.viewer != nil {
+			return mw.viewer
+		}
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			return nil
+		}
+		w = u.Unwrap()
+	}
+	return nil
+}
+
+// setViewer - kirgan foydalanuvçini xato javoblari uçun belgilaydi.
+func (s *Server) setViewer(r *http.Request) {
+	if mw, ok := r.Context().Value(userMsgKey{}).(*msgWriter); ok {
+		mw.viewer = &errorViewer{s: s, r: r}
+	}
+}
+
+func (v *errorViewer) info(err error) *errorInfo {
+	if v == nil {
+		return nil
+	}
+	return v.s.errorInfo(v.r.Context(), principalOf(v.r), err)
+}
+
+// errorInfo - xatodan tuzilgan maʼlumot; aytadigan narsa bölmasa nil. p - xatoni köradigan foydalanuvçi (nil - oçiq
+// rejim, hamma narsa körinadi).
+func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorInfo {
+	out := &errorInfo{}
+	reg := s.reg()
+	var se *storage.ShortageError
+	if errors.As(err, &se) {
+		s.shortageInfo(p, reg, se, out)
+	}
+	var fe *document.FieldError
+	var re *storage.RefError
+	switch {
+	case errors.As(err, &fe):
+		if fe.Object != "" {
+			setFieldInfo(p, reg, out, fieldInfo{Group: fe.Group, Object: fe.Object, Section: fe.Section, Row: fe.Row, Field: fe.Field, Reason: fe.Reason, Max: fe.Max})
+		}
+	case errors.As(err, &re):
+		if f := refField(reg, re); f != nil {
+			setFieldInfo(p, reg, out, *f)
+		}
+	}
+	var le *document.LaterDocumentError
+	if errors.As(err, &le) {
+		out.Document = s.laterDocInfo(ctx, p, reg, le)
+	}
+	var pe *storage.PeriodLockedError
+	if errors.As(err, &pe) {
+		out.LockDate = pe.Lock.Format("2006-01-02")
+		if !pe.Doc.IsZero() {
+			out.DocDate = pe.Doc.Format("2006-01-02")
+		}
+	}
+	var qe *storage.SequenceError
+	if errors.As(err, &qe) {
+		out.SequenceFrom = qe.From.Format(time.RFC3339)
+	}
+	var ae *accountCodeError
+	if errors.As(err, &ae) {
+		out.AccountCode = ae.code
+	}
+	var sx *query.SyntaxError
+	var rx *query.ResolveError
+	if errors.As(err, &sx) {
+		out.Line, out.Column = sx.Pos.Line, sx.Pos.Col
+	} else if errors.As(err, &rx) {
+		out.Line, out.Column = rx.Pos.Line, rx.Pos.Col
+	}
+	out.Unposted = errors.As(err, new(*repostRestoreError))
+	if !out.Restricted && mentionsHidden(p, reg, err.Error()) {
+		out.Restricted = true
+	}
+	if *out == (errorInfo{}) {
+		return nil
+	}
+	return out
+}
+
+func (s *Server) shortageInfo(p *principal, reg *metadata.SchemaRegistry, se *storage.ShortageError, out *errorInfo) {
+	rd, ok := reg.Register(se.Register)
+	if !ok {
+		return
+	}
+	row := make(map[string]any, len(se.Dims))
+	for _, d := range se.Dims {
+		row[d.Name] = d.Value
+	}
+	if !p.can(metadata.PermRegisters, rd.Name, metadata.ActionRead) || !p.scope(metadata.PermRegisters, rd.Name, metadata.ActionRead).matches(row) {
+		out.Restricted = true // registr yoki şu qator foydalanuvçiga oçiq emas
+		return
+	}
+	defs := fieldMap(rd.Dimensions)
+	dims := []keyValueInfo{}
+	for _, d := range se.Dims {
+		if d.Value == nil || !refVisible(p, defs[d.Name]) {
+			continue
+		}
+		dims = append(dims, keyValueInfo{Name: d.Name, Value: d.Value})
+	}
+	out.Shortage = &shortageInfo{Register: rd.Name, Dims: dims, Resource: se.Resource, Missing: se.Missing.String()}
+}
+
+// refVisible - maydon havola qilgan obyekt foydalanuvçiga körinadimi (oddiy maydon - ha).
+func refVisible(p *principal, f metadata.FieldDef) bool {
+	if c, ok := f.RefCatalog(); ok {
+		return p.can(metadata.PermCatalogs, c.Name, metadata.ActionRead)
+	}
+	if d, ok := f.RefDocument(); ok {
+		return p.can(metadata.PermDocuments, d.Name, metadata.ActionRead)
+	}
+	if c, ok := f.RefChartOfAccounts(); ok {
+		return p.can(metadata.PermCharts, c.Name, metadata.ActionRead)
+	}
+	return true
+}
+
+// objectVisible - obyekt ustida istalgan huquq bormi (nomi foydalanuvçiga maʼlum).
+func objectVisible(p *principal, group, object string) bool {
+	for _, a := range []string{metadata.ActionRead, metadata.ActionWrite, metadata.ActionPost, metadata.ActionRun} {
+		if p.can(group, object, a) {
+			return true
+		}
+	}
+	return false
+}
+
+func setFieldInfo(p *principal, _ *metadata.SchemaRegistry, out *errorInfo, f fieldInfo) {
+	if f.Group != fieldGroupConstants && !objectVisible(p, f.Group, f.Object) {
+		out.Restricted = true
+		return
+	}
+	if p.hiddenSet(f.Group, f.Object)[f.Field] {
+		f.Field = "" // maydon bu foydalanuvçidan yaşirilgan (hidden_fields)
+		out.Restricted = true
+	}
+	out.Field = &f
+}
+
+// fieldGroupConstants - konstantalar (ruxsat guruhi yöq: yoziş faqat administratorga).
+const fieldGroupConstants = "constants"
+
+// refField - FK xatosidagi jadval va ustundan hujjat yoki maʼlumotnoma maydoni (registr yoki noaniq jadval - nil).
+func refField(reg *metadata.SchemaRegistry, re *storage.RefError) *fieldInfo {
+	if re.Table == "" || re.Column == "" {
+		return nil
+	}
+	reason := document.ReasonBadRef
+	if re.Value == "" {
+		reason = document.ReasonRequired
+	}
+	table, column := strings.Trim(re.Table, `"`), strings.Trim(re.Column, `"`)
+	find := func(fields []metadata.FieldDef) string {
+		for _, f := range fields {
+			if strings.EqualFold(f.Name, column) {
+				return f.Name
+			}
+		}
+		return ""
+	}
+	for _, d := range reg.Documents {
+		if postgres.DocumentTable(d.Name) == table {
+			if n := find(d.HeaderFields); n != "" {
+				return &fieldInfo{Group: metadata.PermDocuments, Object: d.Name, Field: n, Reason: reason}
+			}
+		}
+		for sec, fields := range d.TabularSections {
+			if postgres.DocumentSectionTable(d.Name, sec) != table {
+				continue
+			}
+			if n := find(fields); n != "" {
+				return &fieldInfo{Group: metadata.PermDocuments, Object: d.Name, Section: sec, Field: n, Reason: reason}
+			}
+		}
+	}
+	for _, c := range reg.Catalogs {
+		if postgres.CatalogTable(c.Name) == table {
+			if n := find(c.Attributes); n != "" {
+				return &fieldInfo{Group: metadata.PermCatalogs, Object: c.Name, Field: n, Reason: reason}
+			}
+		}
+	}
+	return nil
+}
+
+// laterDocInfo - tösiq bölgan hujjatning turi, raqami va sanasi; foydalanuvçi uni köra olmasa nil.
+func (s *Server) laterDocInfo(ctx context.Context, p *principal, reg *metadata.SchemaRegistry, le *document.LaterDocumentError) *docRefInfo {
+	for _, d := range reg.Documents {
+		writes := false
+		for _, r := range d.PostRegisterDefs() {
+			writes = writes || r.Name == le.Register
+		}
+		for _, l := range d.PostLedgerDefs() {
+			writes = writes || l.Name == le.Ledger
+		}
+		if !writes || !p.can(metadata.PermDocuments, d.Name, metadata.ActionRead) {
+			continue
+		}
+		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(d.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: le.RecorderID}}, Limit: 1})
+		if err != nil || len(recs) == 0 {
+			continue
+		}
+		if !p.scope(metadata.PermDocuments, d.Name, metadata.ActionRead).matches(recs[0].Fields) {
+			return nil
+		}
+		return &docRefInfo{Name: d.Name, ID: recs[0].ID, Number: recs[0].Fields["number"], Date: recs[0].Fields[metadata.DocumentDateColumn]}
+	}
+	return nil
+}
+
+// mentionsHidden - texnik matnda foydalanuvçi köra olmaydigan obyekt nomi (yoki jadvali) uçraydimi.
+func mentionsHidden(p *principal, reg *metadata.SchemaRegistry, text string) bool {
+	if p == nil || p.Admin {
+		return false
+	}
+	words := map[string]bool{}
+	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return r != '_' && (r < '0' || r > '9') && (r < 'a' || r > 'z')
+	}) {
+		words[w] = true
+	}
+	hidden := func(group, name string, tables ...string) bool {
+		if objectVisible(p, group, name) {
+			return false
+		}
+		for _, n := range append(tables, strings.ToLower(name)) {
+			if words[n] {
+				return true
+			}
+		}
+		return false
+	}
+	for _, x := range reg.Registers {
+		if hidden(metadata.PermRegisters, x.Name, postgres.RegisterTable(x.Name)) {
+			return true
+		}
+	}
+	for _, x := range reg.AccountingRegisters {
+		if hidden(metadata.PermAccountingRegisters, x.Name, postgres.LedgerTable(x.Name)) {
+			return true
+		}
+	}
+	for _, x := range reg.InformationRegisters {
+		if hidden(metadata.PermInfoRegisters, x.Name, postgres.InfoRegisterTable(x.Name)) {
+			return true
+		}
+	}
+	for _, x := range reg.CalculationRegisters {
+		if hidden(metadata.PermCalcRegisters, x.Name, postgres.CalcRegisterTable(x.Name)) {
+			return true
+		}
+	}
+	for _, x := range reg.Catalogs {
+		if hidden(metadata.PermCatalogs, x.Name, postgres.CatalogTable(x.Name)) {
+			return true
+		}
+	}
+	for _, x := range reg.Documents {
+		if hidden(metadata.PermDocuments, x.Name, postgres.DocumentTable(x.Name)) {
+			return true
+		}
+	}
+	return false
+}

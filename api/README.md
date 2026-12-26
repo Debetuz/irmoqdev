@@ -147,10 +147,16 @@ o'zbek lotinida qotirilgan (o'zgarmadi — mavjud mijozlar buzilmaydi), `code` e
 `not_found`, `duplicate`, `stale_state`, `append_only`, `recorder_only`, `predefined_account`,
 `account_code_exists`, `already_posted`, `marked_for_deletion`, `not_posted`, `later_document`,
 `insufficient_stock`, `rejected` (skriptning `reject()`i — matn muallifniki), `configurator_disabled`,
-`cross_origin`, `invalid_request` (boshqa hammasi). UI `err.<kod>` katalog kalitidan o'z tilidagi
-sarlavhani ko'rsatadi; `invalid_request`, `later_document`, `account_code_exists`, `insufficient_stock`
-da server matni ham qo'shiladi. Yangi kod: `classify` (api/response.go) + `errorCodes` + 4 katalog
+`cross_origin`, `invalid_request` (boshqa hammasi). Yangi kod: `classify` (api/response.go) + `errorCodes` + 4 katalog
 (`api/i18n_test.go` mosligini tekshiradi).
+
+`info` (0.58, `api/errinfo.go`) - sababning tuzilgan maʼlumoti, `error` va `code` özgarmagan: `shortage {register,
+dims [{name, value}], resource, missing}`, `field {group, object, section, row, field, reason, max}` (`reason`: `required`,
+`invalid`, `too_long`, `bad_ref`; `row` 1 dan), `document {name, id, number, date}` (tösiq bölgan keyingi hujjat),
+`lock_date`, `doc_date`, `sequence_from`, `account_code`, `line`, `column`, `credential`, `unposted`. Foydalanuvçi köra
+olmaydigan registr, maydon va hujjat haqida `info` da heç narsa yöq; `restricted: true` - `error` matnida şunday nom bor, uni
+ekranga çiqarmang. Qayta ötkaziş (`late`, `failed_list`), import qatorlari (`cause`) va fon vazifalarida ham şu maydonlar.
+Interfeys xabarni `explainError` (`api/ui/app.js`) da tuzadi, texnik matn va kod «Batafsil» ostida.
 
 ## Hisobot konstruktori (2026-09-18)
 

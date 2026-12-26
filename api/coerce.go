@@ -2,11 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/shopspring/decimal"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -48,11 +50,28 @@ func coerceFields(known map[string]metadata.FieldDef, raw map[string]any) (map[s
 		}
 		cv, err := coerceValue(f, v)
 		if err != nil {
-			return nil, fmt.Errorf("maydon %q: %w", name, err)
+			fe := &document.FieldError{Field: name, Reason: document.ReasonInvalid, Err: fmt.Errorf("maydon %q: %w", name, err)}
+			var long *tooLongError
+			if errors.As(err, &long) {
+				fe.Reason, fe.Max = document.ReasonTooLong, long.max
+			}
+			return nil, fe
 		}
 		out[name] = cv
 	}
 	return out, nil
+}
+
+// tooLongError - matn maydon uzunligidan oşgan.
+type tooLongError struct{ n, max int }
+
+func (e *tooLongError) Error() string {
+	return fmt.Sprintf("matn juda uzun (%d belgi, ruxsat: %d)", e.n, e.max)
+}
+
+// missingField - majburiy maydon berilmagan.
+func missingField(group, object, field string) error {
+	return &document.FieldError{Group: group, Object: object, Field: field, Reason: document.ReasonRequired, Err: fmt.Errorf("maydon %q berilmagan", field)}
 }
 
 func coerceValue(f metadata.FieldDef, v any) (any, error) {
@@ -121,7 +140,7 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		case metadata.FormatRichText:
 			s = sanitizeRichText(s)
 			if f.Length > 0 && len([]rune(s)) > f.Length {
-				return nil, fmt.Errorf("matn juda uzun (%d belgi, ruxsat: %d)", len([]rune(s)), f.Length)
+				return nil, &tooLongError{n: len([]rune(s)), max: f.Length}
 			}
 		}
 		return s, nil

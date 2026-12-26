@@ -75,18 +75,18 @@ func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 		j.Finished, j.Updated = &fin, fin
 		switch {
 		case perr != nil:
-			j.State, j.Error = "failed", perr.Error()
+			j.State, j.Error, j.cause = "failed", perr.Error(), &errorCause{Code: "internal"}
 		case ctx.Err() != nil:
 			j.State, j.Error = "canceled", "bekor qilindi"
 		case rec.Code != http.StatusOK:
 			var eb errorBody
 			if json.Unmarshal(rec.Body.Bytes(), &eb) == nil && eb.Error != "" {
-				j.State, j.Error = "failed", eb.Error
+				j.State, j.Error, j.cause = "failed", eb.Error, &errorCause{Code: eb.Code, Detail: eb.Detail, Info: eb.Info}
 			} else {
 				j.State, j.Error = "failed", fmt.Sprintf("HTTP %d", rec.Code)
 			}
 		case rec.Body.Len() > exportMaxSize:
-			j.State, j.Error = "failed", fmt.Sprintf("fayl juda katta (%d MB dan ortiq) - filtr bering", exportMaxSize>>20)
+			j.State, j.Error, j.cause = "failed", fmt.Sprintf("fayl juda katta (%d MB dan ortiq) - filtr bering", exportMaxSize>>20), &errorCause{Code: "result_too_large"}
 		default:
 			j.State = "done"
 			j.file = rec.Body.Bytes()

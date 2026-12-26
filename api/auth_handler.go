@@ -208,7 +208,7 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(password) < loginPassMinLen {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "parol kamida 8 belgidan iborat bo'lishi kerak", "code": "invalid_request"})
+		badCredential(w, "parol kamida 8 belgidan iborat bo'lishi kerak", "password")
 		return
 	}
 	if s.authFile() == "" {
@@ -313,6 +313,7 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 
 		// Agar auth sozlanmagan bo'lsa (fayl yo'q yoki bo'sh) - himoyalanmagan
 		if !cfg.enabled() {
+			s.setViewer(r)
 			next(w, r)
 			return
 		}
@@ -360,7 +361,9 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 			}
 		}
 		ctx := context.WithValue(r.Context(), principalKey{}, p)
-		next(w, r.WithContext(storage.WithAuditUser(ctx, p.Name))) // audit izi: kim o'zgartirdi
+		r = r.WithContext(storage.WithAuditUser(ctx, p.Name))
+		s.setViewer(r)
+		next(w, r) // audit izi: kim o'zgartirdi
 	}
 }
 

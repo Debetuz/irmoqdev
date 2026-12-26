@@ -839,9 +839,7 @@ suite without `-race` there and say so in your report.
     and not called a failure; so are the `already_posted` / `not_posted`
     answers. A failure shows number, date and a plain reason; UUIDs,
     register names and the server text go under "Details" only.
-    `shortageReason` reads the dimensions out of the
-    `storage.CheckNonNegative` message: change that text and the UI together
-    (`TestUI_GroupPostMixed`).
+    The reason itself comes from `explainError` (rule 63).
 
 62. **Only order-dependent registers break the sequence (2026-12-26).** A
     back-dated document sets `sequence_from` only through a register whose
@@ -853,6 +851,20 @@ suite without `-race` there and say so in your report.
     YAML means "any later movement on the key", `false` means never. Post
     and unpost use the same rule; do not add a second one. The month-close
     check (`storage.CheckSequence`) relies on this mark.
+
+63. **The user never reads the server's error text (2026-12-26).** An error
+    response carries `error` (technical, stable), `code` (stable) and `info`
+    (`api/errinfo.go`): the register, dimensions, field, row or dates behind
+    it. `explainError` in `api/ui/app.js` is the only place that turns these
+    into a message, from synonyms and catalog names in the user's language;
+    the raw text and the `E-XXXXXX` code go under "Details". Never parse
+    `error` in the UI, never show `err.tech` or a raw `error` inline, and pass
+    the Error object (not `err.message`) to `toast`, `setError`, `setStatus`.
+    A new reason needs a typed error, an `info` field, a text in all four
+    catalogs and a case in `TestUI_ErrorTexts`. `info` is filtered by the
+    viewer's rights; when the raw text names something the user may not see,
+    `restricted: true` makes the UI drop it. `reject("...")` is the
+    configuration author's text and is shown unchanged.
 
 ## Workflow discipline
 

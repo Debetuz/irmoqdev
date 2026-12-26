@@ -512,8 +512,16 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 		return posted, recs[0].Fields["number"], nil
 	}
 	describe := func(it repostItem, number any, e error) map[string]any {
-		_, code := classify(e)
-		return map[string]any{"doc": it.Doc, "id": it.ID, "number": number, "period": it.Period, "error": e.Error(), "code": code}
+		// Natija faqat administratorga beriladi (handleRepost, handleRepostStatus) - nomlar yaşirilmaydi.
+		c := s.errorCause(ctx, nil, e)
+		out := map[string]any{"doc": it.Doc, "id": it.ID, "number": number, "period": it.Period, "error": c.Error, "code": c.Code}
+		if c.Detail != "" {
+			out["detail"] = c.Detail
+		}
+		if c.Info != nil {
+			out["info"] = c.Info
+		}
+		return out
 	}
 	// Hujjatning özidagi sabab (qoldiq, davr, skript xatosi) - boşqa hujjatlar davom etadi; tizim xatosida töxtaladi.
 	business := func(e error) bool {

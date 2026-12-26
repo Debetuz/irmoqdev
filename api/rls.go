@@ -124,7 +124,8 @@ func writeRowForbidden(w http.ResponseWriter, err error) {
 	if err != nil {
 		msg = err.Error()
 	}
-	writeJSON(w, http.StatusForbidden, map[string]string{"error": msg, "code": "forbidden"})
+	// Bu javob faqat çeklangan foydalanuvçiga beriladi, matnda yaşirin maydon yoki obyekt nomi bölişi mumkin.
+	writeJSON(w, http.StatusForbidden, errorBody{Error: msg, Code: "forbidden", Info: &errorInfo{Restricted: err != nil}})
 }
 
 // rowGroupTable — marshrut guruhi bo'yicha jadval nomi (RLS faqat catalog/document).

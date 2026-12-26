@@ -212,7 +212,7 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	}
 	if len(header) > 0 {
 		if err := validateHeader(doc, header, false); err != nil {
-			return fmt.Errorf("document: Update: %s: %w", doc.Name, err)
+			return fmt.Errorf("document: Update: %s: %w", doc.Name, AtObject(err, metadata.PermDocuments, doc.Name))
 		}
 	}
 	for secName, rows := range sections {
@@ -291,7 +291,7 @@ func Update(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 // ko'p hujjatni bitta tranzaksiyada o'zgartirish uchun.
 func PrepareHeaderUpdate(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, header map[string]any) (int64, error) {
 	if err := validateHeader(doc, header, false); err != nil {
-		return 0, fmt.Errorf("document: %s: %w", doc.Name, err)
+		return 0, fmt.Errorf("document: %s: %w", doc.Name, AtObject(err, metadata.PermDocuments, doc.Name))
 	}
 	cur, err := findByID(ctx, store, postgres.DocumentTable(doc.Name), id)
 	if err != nil {
@@ -379,8 +379,9 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 			}
 			if has && lock.Format("2006-01-02") > day {
-				return fmt.Errorf("document: Unpost: %s (%s): %w: keyingi davr yopilgan (taqiqlash sanasi %s) - avval keyingi yopilishni bekor qiling",
-					doc.Name, id, storage.ErrPeriodLocked, lock.Format("02.01.2006"))
+				return &storage.PeriodLockedError{Lock: lock,
+					Err: fmt.Errorf("document: Unpost: %s (%s): %w: keyingi davr yopilgan (taqiqlash sanasi %s) - avval keyingi yopilishni bekor qiling",
+						doc.Name, id, storage.ErrPeriodLocked, lock.Format("02.01.2006"))}
 			}
 			reopen, reopenPrev = has && lock.Format("2006-01-02") == day, prev
 		}
@@ -662,10 +663,10 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 					// FIFO tannarxi eskirgan bo'lsa, commit'dan keyin ketma-ketlik belgilanadi (markUnposted).
 					continue
 				}
-				return fmt.Errorf(
+				return &LaterDocumentError{Register: order[i].register, RecorderID: res.BlockingRecorderID, Err: fmt.Errorf(
 					"document: Unpost: %s (%s): registr %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
 					doc.Name, id, order[i].register, ErrLaterDocumentExists, res.BlockingRecorderID,
-				)
+				)}
 			}
 		}
 
@@ -689,10 +690,10 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 					continue // qayta o'tkazish: keyingi hujjatlar bloklamaydi
 				}
 				if res.Found {
-					return fmt.Errorf(
+					return &LaterDocumentError{Ledger: ledgerOrder[i].ledger, RecorderID: res.BlockingRecorderID, Err: fmt.Errorf(
 						"document: Unpost: %s (%s): ledger %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
 						doc.Name, id, ledgerOrder[i].ledger, ErrLaterDocumentExists, res.BlockingRecorderID,
-					)
+					)}
 				}
 			}
 		}
@@ -1067,6 +1068,18 @@ func optionalEmpty(f metadata.FieldDef) any {
 }
 
 func validateFieldValue(f metadata.FieldDef, v any) error {
+	err := checkFieldValue(f, v)
+	if err == nil {
+		return nil
+	}
+	reason := ReasonInvalid
+	if v == nil {
+		reason = ReasonRequired
+	}
+	return &FieldError{Field: f.Name, Reason: reason, Err: err}
+}
+
+func checkFieldValue(f metadata.FieldDef, v any) error {
 	if f.Optional && (v == nil || v == "") {
 		return nil // ixtiyoriy maydon bo'sh (2026-12-01)
 	}
@@ -1135,7 +1148,7 @@ func validateHeader(doc *metadata.DocumentDef, header map[string]any, requireAll
 					header[f.Name] = optionalEmpty(f) // ixtiyoriy maydon (2026-12-01)
 					continue
 				}
-				return fmt.Errorf("header maydoni %q berilmagan", f.Name)
+				return &FieldError{Field: f.Name, Reason: ReasonRequired, Err: fmt.Errorf("header maydoni %q berilmagan", f.Name)}
 			}
 			if err := validateFieldValue(f, v); err != nil {
 				return err
@@ -1203,10 +1216,11 @@ func validateSectionRows(doc *metadata.DocumentDef, secName string, rows []map[s
 					row[f.Name] = optionalEmpty(f)
 					continue
 				}
-				return fmt.Errorf("%s[%d]: maydon %q berilmagan", secName, i, f.Name)
+				return &FieldError{Group: metadata.PermDocuments, Object: doc.Name, Section: secName, Row: i + 1, Field: f.Name, Reason: ReasonRequired,
+					Err: fmt.Errorf("%s[%d]: maydon %q berilmagan", secName, i, f.Name)}
 			}
 			if err := validateFieldValue(f, v); err != nil {
-				return fmt.Errorf("%s[%d]: %w", secName, i, err)
+				return AtObject(AtRow(fmt.Errorf("%s[%d]: %w", secName, i, err), secName, i), metadata.PermDocuments, doc.Name)
 			}
 		}
 		for k := range row {

@@ -1,0 +1,47 @@
+package storage
+
+import (
+	"time"
+
+	"github.com/shopspring/decimal"
+)
+
+// Tuzilgan xatolar (0.58): matn (Error) avvalgidek texnik qoladi, maʼlumot esa alohida maydonlarda - API uni `info` da
+// beradi va interfeys xabarni foydalanuvçi tilida, sinonim va nomlar bilan tuzadi (api/errinfo.go). errors.Is oldingi
+// belgilar (ErrInsufficientStock, ErrPeriodLocked, ErrSequenceBroken) bilan işlayveradi.
+
+// KeyValue - bitta ölçov qiymati.
+type KeyValue struct {
+	Name  string
+	Value any
+}
+
+// ShortageError - `non_negative` resurs manfiy bölib qolardi: qaysi registr, qaysi kalit, qaysi resurs, qança yetmaydi.
+type ShortageError struct {
+	Register string
+	Dims     []KeyValue // registrdagi eʼlon tartibida
+	Resource string
+	Missing  decimal.Decimal // musbat son
+	Err      error           // ErrInsufficientStock texnik matn bilan
+}
+
+func (e *ShortageError) Error() string { return e.Err.Error() }
+func (e *ShortageError) Unwrap() error { return e.Err }
+
+// PeriodLockedError - hujjat sanasi yopilgan davrda. Doc nol bölişi mumkin (keyingi davr yopilgan).
+type PeriodLockedError struct {
+	Doc, Lock time.Time
+	Err       error // ErrPeriodLocked texnik matn bilan
+}
+
+func (e *PeriodLockedError) Error() string { return e.Err.Error() }
+func (e *PeriodLockedError) Unwrap() error { return e.Err }
+
+// SequenceError - hujjatlar ketma-ketligi From dan buzilgan.
+type SequenceError struct {
+	From time.Time
+	Err  error // ErrSequenceBroken texnik matn bilan
+}
+
+func (e *SequenceError) Error() string { return e.Err.Error() }
+func (e *SequenceError) Unwrap() error { return e.Err }

@@ -5617,3 +5617,25 @@ eski qoida 283 hujjatning 282 tasiga belgi qöyişi mumkin edi, yangi qoida - bi
   avval ular turli qulfda edi. `CurrencyCash` `true`, çunki qayta baholaş uning qoldig'ini öqiydi.
 - Belgi endi sörov kontekstiga bog'liq emas (`context.WithoutCancel`): ötkaziş yozilgan, belgi esa qolib ketmasin.
 - Test: `api/sequence_test.go` (SQLite + PostgreSQL). AGENTS.md - 62-qoida.
+
+## Xato xabarlari tuzilgan maʼlumotdan (2026-12-26, 0.58)
+
+Hodisa: guruhlab ötkazişdan taşqari hamma joyda foydalanuvçi "posting: CashOut", UUID, "header maydoni" ni körardi, çunki
+interfeys sarlavhaga serverning texnik matnini qöşardi (`DETAIL_CODES`).
+
+- **Qaror (Ibrohim)**: `error` va `code` özgarmaydi, yonida `info` (`api/errinfo.go`). Matnni bitta `explainError`
+  (`api/ui/app.js`) tuzadi. Şu bilan "Röyxatda guruhlab ötkaziş xulosasi" bölimidagi "javobga yangi maydon qöşiş rad
+  etilgan" degan band bekor: server matnini regexp bilan öqiş har yangi joyda takrorlanardi.
+- **Qatlamlar**: sabab tipli xato bilan yuqoriga çiqadi (`storage.ShortageError`, `PeriodLockedError`, `SequenceError`,
+  `document.FieldError`, `LaterDocumentError`), matni `Err` da - eski matnlar bayt darajasida bir xil. Tipni JSON'ga
+  faqat `api` aylantiradi.
+- **Huquq**: `info` foydalanuvçi huquqi bilan filtrlanadi (registr öqiş, qator çeklovi, `hidden_fields`, ölçov maʼlumotnomasi).
+  Matnda körinmaydigan obyekt nomi bölsa `restricted` - interfeys texnik matnni taşlab, faqat kodni körsatadi, "Xato haqida
+  xabar beriş" ham. **Çegara**: JSON'dagi `error` ning özi özgarmagani uçun API orqali bevosita çaqirgan yoki brauzer
+  asboblarini oçgan foydalanuvçi uni köra oladi. Yopiş uçun `error` ni ham özgartiriş kerak - alohida qaror.
+- **Maydonni belgilaş**: brauzer tekşiruvi elementni özi beradi (`err.el`), server xatosi `slot.locate` orqali topiladi.
+  Böş qatorlar serverga yuborilmaydi, şuning uçun qator raqami ekrandagisiga qayta hisoblanadi.
+- **Qamrab olinmagan**: Konfigurator (dasturçi ekrani), rejali vazifalar jurnali, 1C va bazalar almaşuvi, zaxira va BI
+  sozlamalari sahifalari - u yerda administratorga texnik matn körinadi.
+- Test: `internal/uitest/errors_test.go` (17 ta xato holati va hamma kod, 4 tilda), `api/errinfo_test.go` (SQLite + PostgreSQL).
+  AGENTS.md - 63-qoida.

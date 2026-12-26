@@ -33,6 +33,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Aggregate | DDD | ҳужжат + табел қисмлари бир бутун (`document/document.go`) | `document/document_test.go` | 2026-09 |
 | Value Object | DDD | `businesslogic.Decimal`, `metadata.LocalizedString` | `businesslogic/*_test.go` | 2026-09 |
 | Anti-Corruption Layer | DDD | ИИ провайдерлари `internal/llm`; база хатолари нейтрал хатога (`storage/*/errors.go`, `api/response.go` `classify`) | `internal/llm/llm_test.go`, `api/response_test.go` | 2026-12-01 |
+| Notification (хато маълумоти) | PoEAA | Типли хато (`storage/errinfo.go`, `document/errors.go`) → `info` (`api/errinfo.go`, ҳуқуқ бўйича филтрланган) → битта `explainError` (`api/ui/app.js`), техник матн «Батафсил»да | `api/errinfo_test.go`, `internal/uitest/errors_test.go` | 2026-12-26 |
 | Normalizer | EIP | Excel/CSV импорт (`api/import.go`: "1 234,50", сана форматлари, синоним, калит бўйича) | `api/import_test.go` | 2026-12 |
 | Idempotent Receiver, idempotency key | EIP, DDIA | `Idempotency-Key`: `api/idempotency.go`, `storage/*/idempotency.go` (калит ёзув билан битта транзакцияда); такрор ўтказиш 409 (`posting.ErrAlreadyPosted`); импорт калит бўйича | `api/idempotency_test.go` (6 та параллел сўров → 1 ҳужжат), `api/state_integration_test.go` `TestIntegration_DocumentPostTwice_409` | 2026-12-01 |
 | Invalid Message Channel | EIP | импорт хатолари жавобда (сақланмайди); банк кўчирмаси буфери - ҳали йўқ (5-таклиф) | `api/import_test.go` | - |

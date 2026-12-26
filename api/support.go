@@ -39,6 +39,8 @@ type incident struct {
 	Message string    `json:"message"`
 	Detail  string    `json:"detail,omitempty"`
 	Stack   string    `json:"stack,omitempty"`
+	// Restricted - matnda foydalanuvçi köra olmaydigan nom bor: matn faqat administratorga beriladi (0.58).
+	Restricted bool `json:"restricted,omitempty"`
 }
 
 type incidentLog struct {
@@ -122,6 +124,9 @@ func (s *Server) handleSupportInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := r.URL.Query().Get("incident"); code != "" {
 		if in, ok := incidents.get(code); ok {
+			if p := principalOf(r); in.Restricted && p != nil && !p.Admin {
+				in.Message, in.Detail, in.Stack = "", "", ""
+			}
 			out["incident"] = in
 		}
 	}
