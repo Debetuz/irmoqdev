@@ -1006,6 +1006,23 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     itself. When you change posting reads, extend `SequenceScopes` and keep
     `TestSQLite_SequenceBySame` (grouped result equals a full repost) green.
 
+72. **A draft may be incomplete only where the document says so, and every way
+    to post checks completeness first (2026-12-27).** `incomplete_drafts: true`
+    on a postable document lets a draft be saved with empty mandatory fields.
+    The key alone changes nothing for REST clients: the request must also carry
+    `incomplete: true` (the form sends it). Saving uses
+    `DocumentDef.DraftView()`, never a hand-made copy; the date, booleans,
+    formulas, field formats, references and `before_write` are checked on
+    drafts too, so a `before_write` script must tolerate `undefined`. DDL and
+    migration use the same view: turning the key on makes the columns nullable,
+    turning it off leaves them nullable. A new way to post must call
+    `checkComplete` (`api/draft.go`) before the posting question, approval,
+    external system and script. A document that was already posted (repost
+    queue, restore after a failed edit, exchange) goes through
+    `withPostedBefore`: only NULL is refused there, otherwise a rule added later
+    would block old documents. Posted documents, catalogs, exchange and import
+    stay strict.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

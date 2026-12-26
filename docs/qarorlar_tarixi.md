@@ -5948,3 +5948,27 @@ edi. Ibrohim: "buni ham bajar".
   va sahifa yana bir marta qayta ötkazişni taklif qiladi. Öz-özidan ikkinçi aylaniş qilinmadi: bu kam uçraydi.
 - **Işonç**: `TestSQLite_SequenceBySame` tasodifiy hujjatlarda guruh böyiça va töliq qayta ötkaziş natijasini soliştiradi.
 - Test: `metadata/sequenceby_test.go`, `api/sequence_by_test.go` (SQLite + PostgreSQL), `TestUI_RepostGroups`. AGENTS.md - 71-qoida.
+
+## Yarim töldirilgan qoralama (2026-12-27, 0.59)
+
+Soliştirmadagi A3: 1C da «Записать» majburiy maydonlarni tekşirmaydi, tekşiruv faqat ötkazişda; bizda esa bitta böş maydon
+butun hujjatni saqlatmasdi. Ibrohim variant B ni tanladi: har hujjat turida alohida yoqiladi. Bu 1-bosqiç (server, baza,
+forma); röyxat, çop şakli, hisobot va "asosida kiritiş" - 2-bosqiç.
+
+- **Nega kalit, hammaga emas**: tayyor konfiguratsiyalarning hisobot va skriptlari majburiy maydon doim tölaligiga tayanadi.
+  Kalitsiz hujjatda ustunlar ham, tekşiruv ham avvalgidek.
+- **Nega sörovda alohida belgi** (`incomplete: true`): boşqa dastur maydonni unutib yuborsa, hujjat jimgina çala saqlanib
+  qolmasin. Forma belgini faqat böş maydon bor bölganda yuboradi.
+- **Bitta köriniş** (`DraftView`): saqlaş tekşiruvi, DDL va migratsiya şundan foydalanadi, şuning uçun "saqlaşda mumkin, bazada
+  NOT NULL" farqi çiqmaydi. Sana, mantiqiy maydon, formula va hujjat turi (ПВХ) maydonlari böşatilmaydi.
+- **Kalit öçirilsa ustunlar NOT NULL ga qaytmaydi**: bazada çala qoralamalar bölişi mumkin, qaytariş yo yiqilardi, yo
+  maʼlumotni yöqotardi. Yangi yozuvlarni tekşiruv uşlaydi.
+- **Ötkaziş tekşiruvi eng boşida**: savol, kelişuv, fiskal çek va skriptdan oldin. Çek çiqib, keyin hujjat ötmay qolmasin.
+  Yöllari: forma, REST, guruhlab, davr böyiça, taşqi tizim, 1C navbati, işlov skripti, tahrir.
+- **Ilgari ötkazilgan hujjat yengilroq tekşiriladi** (`withPostedBefore`): qayta ötkaziş navbati, tahrir muvaffaqiyatsiz
+  bölganda joyiga qaytariş, almaşuv. Faqat NULL rad etiladi: keyin qöşilgan `required_when` eski hujjatni töxtatib qöymasin.
+  Tekşiruvni butunlay öçirib bölmaydi: navbatdagi hujjat töxtab turganda tahrirlangan bölişi mumkin.
+- **Hamma böş maydon bittada aytiladi** (matnda 10 tagaça, javobda 100 tagaça): bittadan aytilsa foydalanuvçi har safar
+  qaytadan bosadi.
+- Test: `metadata/draft_test.go`, `migrate_draft_test.go` (SQLite va PostgreSQL), `api/draft_test.go` (2 baza),
+  `TestUI_IncompleteDraft`. AGENTS.md - 72-qoida.

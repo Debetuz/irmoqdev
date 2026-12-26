@@ -126,6 +126,13 @@ When the user moves a document to another day, the form sets its time to 12:00:0
 are sold on the same day, write `time_of_day: start` in the receipt document: a receipt entered in the evening for
 yesterday then stands before yesterday's sales. Other values: `"HH:MM"`, `end`, `keep` (leave the time alone).
 
+By default a document cannot be saved while a mandatory field is empty. For long documents that people fill in over
+several sittings write `incomplete_drafts: true`: "Save" then accepts empty mandatory fields and lists them, "Post"
+still requires every one of them (`required_when` included). The document date is always mandatory and a wrong value is
+refused even in a draft. Two things to check when you turn it on: the document's `before_write` script also runs on
+incomplete drafts, so test a value with `is_undefined(...)` before using it; reports, queries and print forms that read
+drafts will meet empty values. Posting scripts need no change, they only run on complete documents.
+
 A back-dated receipt makes later costs stale, and an administrator reposts the later documents ("Восстановление
 последовательности"). With several warehouses or organizations and a lot of documents, declare the group on the batch
 register, for example `sequence_by: [warehouse]` (a part of `lock_by`): then only documents connected with the broken

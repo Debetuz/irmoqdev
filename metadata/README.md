@@ -158,6 +158,7 @@ lock_order: [warehouse, product]   # balance uchun MAJBURIY
 ```yaml
 kind: document
 name: Sale
+# incomplete_drafts: true           # qoralama majburiy maydonlari böş holda saqlanadi, ötkazişda hammasi talab qilinadi (0.59)
 header:
   - name: number
     type: string

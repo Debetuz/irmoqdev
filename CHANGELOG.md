@@ -133,6 +133,15 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bilan körsatiladi. Guruhlari nomaʼlum bölsa yoki boşqa boşlaniş sanasi tanlansa, avvalgidek hammasi qayta ötkaziladi.
   Kalit yozilmagan konfiguratsiyada heç narsa özgarmaydi. **Şarti: hujjat natijasi faqat özi harakat yozgan guruhlarga
   boğliq bölsin.** Oy yopiş avvalgidek butun bazaga qaraydi. API: `GET /api/v1/repost` da `sequence_keys` (administratorga).
+- **Yarim töldirilgan hujjatni qoralama qilib saqlaş** (1C «Записать»). Avval bitta majburiy maydon böş bölsa ham hujjat
+  saqlanmasdi va kiritilgan qatorlar yöqolişi mumkin edi. Endi «Saqlaş» qabul qiladi va töldirilmagan maydonlarni aytadi,
+  «Ötkaziş» esa hammasini talab qiladi: böş maydonlar röyxati çiqadi, formada hammasi qizil bilan ajratiladi (tabel qismida
+  qator raqami bilan). Yangi kalit: hujjatda `incomplete_drafts: true` (konfiguratorda ham bor). **Kalit yozilmagan
+  hujjatda heç narsa özgarmaydi.** Sana doim majburiy, notögri qiymat qoralamada ham rad etiladi. Ötkazilgan hujjat,
+  maʼlumotnoma, almaşuv va fayldan yuklaş avvalgidek qatʼiy. Kalit yoqilgan hujjatning `before_write` skripti böş
+  (`undefined`) qiymatga tayyor bölişi kerak. API: yaratiş va yangilaşda `incomplete: true`; ötkazişda 422
+  `incomplete_document`, `fields` röyxati bilan. Hozirça röyxat, çop şakli va hisobotlarda yarim hujjat uçun alohida
+  körinişi yöq.
 
 ## 0.58.1 (2026-12-26)
 
