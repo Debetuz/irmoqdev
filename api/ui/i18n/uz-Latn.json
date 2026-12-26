@@ -644,7 +644,8 @@
   "repost.run": "Qayta ötkaziş",
   "repost.continue": "Davom etiş",
   "repost.done": "Tayyor: {n} ta hujjat qayta ötkazildi",
-  "repost.stopped": "Töxtadi: {n} ta hujjat ötkazilmagan. Quyidagi hujjatni tuzatib, «Davom etiş»ni bosing.",
+  "repost.stopped": "{n} ta hujjat ötkazilmadi, qolganlari ötkazilgan. Quyidagi hujjatlarni tuzatib, «Davom etiş»ni bosing.",
+  "repost.late": "Ötkazildi, lekin öz sanasi va vaqtida qoldiq yetmagan ({n} ta hujjat). Vaqtini tekşiring: kirim çiqimdan oldin bölişi kerak.",
   "paste.button": "Buferdan qöyiş",
   "paste.hint": "1C yoki Excel jadvalidan qatorlarni nusxalang (Ctrl+C) va şu yerga qöying (jadvalda Ctrl+V)",
   "paste.done": "Qöyilgan qatorlar: {n}.",
@@ -1824,5 +1825,9 @@
   "cfg.ai_check_ok": "Şu özgarişlar bilan konfigurasiya tekşiruvi: xatosiz.",
   "cfg.ai_check_failed": "Konfigurasiya tekşiruvidan ötmadi: {err}",
   "cfg.ai_applied": "Yozilgan fayllar: {n}.",
-  "cfg.ai_press_play": "Kuçga kiritiş uçun ▶ ni bosing."
+  "cfg.ai_press_play": "Kuçga kiritiş uçun ▶ ni bosing.",
+  "repost.running": "Hujjatlar qayta ötkazilmoqda. Sahifani yopiş mumkin: jarayon özi tugaydi.",
+  "repost.last": "Oxirgi natija: {date}",
+  "repost.unpost_failed": "Qayta ötkaziş tugallanmadi: quyidagi hujjatni ötkazişdan çiqarib bölmadi, u ötkazilganiça qoldi. Undan oldingi hujjatlar qayta ötkazilmadi. Sababini bartaraf etib, yana işga tuşiring.",
+  "err.repost_running": "Hujjatlar hozir qayta ötkazilmoqda, tugaşini kuting"
 }

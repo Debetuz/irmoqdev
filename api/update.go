@@ -31,10 +31,16 @@ func (s *Server) handleUpdate(action string) http.HandlerFunc {
 			h.HandleGet(w, r)
 		case "check":
 			h.HandleCheck(w, r, writeError)
-		case "install":
+		case "install", "upload":
+			if s.RepostRunning() { // yangilaş dasturni qayta işga tuşiradi
+				writeError(w, errRepostRunning)
+				return
+			}
+			if action == "upload" {
+				h.HandleUpload(w, r, writeError)
+				return
+			}
 			h.HandleInstall(w, r, writeError)
-		case "upload":
-			h.HandleUpload(w, r, writeError)
 		}
 	}
 }

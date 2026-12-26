@@ -5,6 +5,36 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.56.2 (2026-12-26)
+
+- **Qayta ötkazişda bitta hujjat qolganlarini töxtatmaydi**: öz sanasida qoldiq yetmagan hujjat (masalan tölov 10:04 da,
+  pul esa şu kuni 15:45 da kelgan) navbatni töxtatib, undan keyingi hamma hujjat ötkazilmagan holda qolardi. Endi navbat
+  oxirigaça boradi, ötmaganlari oxirida siljiş bölmaguniça qayta sinaladi. `non_negative` tekşiruvi özgarmadi: haqiqatan
+  ötmaydigan hujjat yolğiz özi ötkazilmay qoladi.
+- **Natija röyxatlari**: `POST /api/v1/repost` javobida `late` (öz vaqtida qoldiq yetmagan, oxirida ötkazilgan hujjatlar) va
+  `failed_list` (ötmaganlari sababi bilan); `failed` avvalgidek birinçisi. Sahifada ikkalasi raqam, sana va havola bilan
+  çiqadi. Oxirgi natija bazada saqlanadi (`GET /api/v1/repost` dagi `last`, faqat administratorga).
+- **Sahifa yoki dastur oynasi yopilsa ham jarayon yarmida uzilmaydi**: server uni tugatadi, dastur esa tugaşini kutib
+  yopiladi. Jarayon paytida ikkinçi işga tuşiriş va dasturni yangilaş rad etiladi (`repost_running`), qayta oçilgan sahifa
+  uning tugaşini körsatadi (`running`).
+- **Eski töxtagan navbat**: 0.56.1 va undan oldingi versiya qoldirgan navbat «Davom etiş» bilan tugaydi.
+- Moslik namunasi `savdo-1.8.0-irmoq-0.56.2.db`.
+
+## 0.56.1 (2026-12-24)
+
+- **Ketma-ketlikni tiklaş navbati tuzoqqa tuşmaydi**: sanasi bir xil hujjatlar yaratilişga teskari tartibda ötkazilgan
+  bölsa, «Davom etiş» har safar `later_document` xatosi bilan öşa hujjatda töxtardi va foydalanuvçi undan çiqolmasdi.
+  Endi navbatdagi bekor qilişni keyingi hujjat bloklamaydi - keyingilarining hammasi navbatda. Töxtaş faqat haqiqiy
+  sababda (masalan qoldiq yetmaydi).
+- **Davom ettirişda navbat qayta tuziladi**: töxtab turgan paytda ötkazilgan yoki yangi yozilgan hujjatlar ham tartibga
+  kiradi, sanasi surilgan hujjat yangi sanasi bilan ötadi. Töxtagan joydan oldingi davr özgartirilsa, hisob öşa sanadan
+  boşlanadi.
+- **Banner haqiqiy sonni körsatadi**: `GET /api/v1/repost` dagi `pending` - navbat uzunligi emas, haqiqatan ötkazilmagan
+  hujjatlar soni. Foydalanuvçi hammasini özi ötkazgan bölsa, oddiy «Qayta ötkaziş» yana oçiq.
+- **Röyxatdan guruhlab ötkaziş xronologik**: eskisidan yangisiga (bir xil sanada yaratiliş tartibida), guruhlab bekor
+  qiliş teskari tartibda. Avval ikkalasi ham röyxat tartibida, yangisidan eskisiga borardi.
+- Moslik namunasi `savdo-1.8.0-irmoq-0.56.1.db`.
+
 ## 0.56.0 (2026-12-20)
 
 - **Ötkazilgan hujjatni tahrirlaş (1C «Записать» kabi)**: ötkazilgan hujjat formasi endi tahrirlanadi, «Saqlaş» va

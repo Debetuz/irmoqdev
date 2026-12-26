@@ -810,6 +810,25 @@ suite without `-race` there and say so in your report.
     "Save"/"Post" call repost. Don't make PUT repost silently, and don't
     merge the steps into posting without excluding the document's own
     movements from script balance reads.
+60. **The repost queue is a snapshot; users change documents while it is
+    stopped (2026-12-24).** `api/repost.go` unposts with
+    `WithLaterAsSequence`: every later document is in the queue, and among
+    documents of the same moment the posting order may differ from the
+    queue order (created order), so blocking there is a dead end. On
+    `continue` the queue is rebuilt (`refreshQueue`): everything still
+    unposted plus every posted document from the broken date on. `pending`
+    counts documents that are really unposted, never the queue length.
+    **One failing document never stops the queue (2026-12-26).** On entry
+    `non_negative` checks the current balance; during repost the later
+    documents are unposted, so it checks the balance at that date and an
+    expense entered before its receipt fails. Such a document is kept, the
+    rest are posted, and it is retried at the end until there is no
+    progress. Never disable or relax the balance check here. Documents that
+    passed only at the end are returned as `late`, those that did not as
+    `failed_list`. The run must not depend on the page: no request context
+    after the body is read, one run at a time (`repost_running`), idle exit
+    and shutdown wait for it (`RepostRunning`, `WaitRepost`), and the last
+    result is stored (`repost_last`, admin only).
 
 ## Workflow discipline
 

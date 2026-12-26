@@ -26,8 +26,10 @@ type Server struct {
 	lastSeen atomic.Int64
 	// uiOpened - interfeys sahifasi (GET /) kamida bir marta so'ralgan (idle.go UIOpened).
 	uiOpened atomic.Bool
-	Reg      *metadata.SchemaRegistry
-	Store    storage.Engine
+	// repostBusy - hujjatlar hozir qayta ötkazilmoqda (repost.go).
+	repostBusy atomic.Bool
+	Reg        *metadata.SchemaRegistry
+	Store      storage.Engine
 
 	debug debugRegistry // B53: veb-otladchik sessiyalari
 
@@ -513,7 +515,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/documents/{name}/{id}/approval, POST .../approval/submit, POST .../approval/decide {decision, comment}; GET /api/v1/approvals",
 	"GET  /api/v1/documents/{name}/{id}/external; POST .../external/prepare, .../external/finish {status, body | error}, .../external/reset, .../external/result {maydon: qiymat} (faqat admin)",
 	"GET  /api/v1/exchange; PUT /api/v1/exchange/base-prefix; PUT /api/v1/exchange/{plan}/self; PUT|DELETE /api/v1/exchange/{plan}/nodes/{code}; GET .../export[?full=true]; POST .../import; POST .../sync  (almashuv rejalari, admin)",
-	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana va navbat)",
+	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana, navbat, running va oxirgi natija)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}/versions[/{n}]  (history: true - to'liq versiyalar va farqlar)",
 	"POST /api/v1/import/parse  (xlsx/CSV fayl -> matn jadvali)",

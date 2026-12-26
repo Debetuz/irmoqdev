@@ -20,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -57,14 +58,21 @@ type app struct {
 	t      *testing.T
 	url    string
 	schema string // sxemaning yoziladigan nusxasi (Konfigurator testi uçun)
+	eng    *sqlite.Engine
 }
 
-func startApp(t *testing.T) *app {
+func startApp(t *testing.T) *app { return startAppWith(t, nil) }
+
+// startAppWith - edit sxema nusxasini yuklaşdan oldin özgartiradi.
+func startAppWith(t *testing.T, edit func(schemaDir string)) *app {
 	t.Helper()
 	dir := testutil.TempDir(t)
 	schema := filepath.Join(dir, "schema")
 	if err := os.CopyFS(schema, os.DirFS("../../cmd/irmoqdemo/schema")); err != nil {
 		t.Fatal(err)
+	}
+	if edit != nil {
+		edit(schema)
 	}
 	reg, err := metadata.LoadDir(schema)
 	if err != nil {
@@ -98,7 +106,7 @@ func startApp(t *testing.T) *app {
 		ts.CloseClientConnections()
 		ts.Close()
 	})
-	return &app{t: t, url: ts.URL, schema: schema}
+	return &app{t: t, url: ts.URL, schema: schema, eng: eng}
 }
 
 // call - tayyorlov va natijani tekşiriş uçun API çaqiruvi (brauzersiz).
@@ -307,6 +315,141 @@ func TestUI_RejectedSaleStaysDraft(t *testing.T) {
 	if len(docs) != 1 || !docs[0].Posted {
 		t.Fatalf("bitta ötkazilgan sotuv kutilgan: %+v", docs)
 	}
+}
+
+// Guruhlab ötkaziş xronologik, bekor qiliş teskari tartibda (0.56.1): röyxatda yangisi tepada turadi.
+func TestUI_GroupPostOrder(t *testing.T) {
+	a := startApp(t)
+	r := a.seed()
+	names := map[string]string{} // id -> nom
+	for _, d := range []struct{ name, date string }{
+		{"A", "2026-02-10T09:00:00Z"}, {"B", "2026-02-10T09:00:00Z"}, {"C", "2026-01-05T09:00:00Z"}, {"D", "2026-03-01T09:00:00Z"},
+	} {
+		names[a.create("/documents/Receipt", map[string]any{
+			"header":   map[string]any{"supplier": r.partner, "date": d.date},
+			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": "1", "price": "4000.00"}}},
+		})] = d.name
+	}
+	order := func() string {
+		t.Helper()
+		var rows []map[string]any
+		a.call("GET", "/documents/Receipt", nil, &rows)
+		sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]["updated_at"]) < fmt.Sprint(rows[j]["updated_at"]) })
+		out := ""
+		for _, row := range rows {
+			out += names[fmt.Sprint(row["id"])]
+		}
+		return out
+	}
+	p := newPage(t, a.url)
+	p.open("/#/document/Receipt")
+	run := func(key, badge string) {
+		t.Helper()
+		all := `document.querySelector('main thead input[type="checkbox"]')`
+		p.until("röyxat", all)
+		p.click("hammasini belgilaş", all)
+		p.click(key, byText(".group-bar button", "t("+js(key)+")"))
+		p.until("natija "+key, fmt.Sprintf(`[...document.querySelectorAll("main tbody tr")].filter((e) => e.textContent.includes(t(%s))).length === 4`, js(badge)))
+	}
+	run("doc.group_post", "status.posted")
+	if got := order(); got != "CABD" {
+		t.Errorf("ötkaziş tartibi = %s (kutilgan CABD)", got)
+	}
+	run("doc.group_unpost", "status.draft")
+	if got := order(); got != "DBAC" {
+		t.Errorf("bekor qiliş tartibi = %s (kutilgan DBAC)", got)
+	}
+}
+
+// Ketma-ketlikni tiklaş (0.56.2): öz vaqtida qoldiq yetmagan hujjat qolganlarini töxtatmaydi va oxirida ögohlantiriş
+// bölib çiqadi; 0.56.1 qoldirgan navbat «Davom etiş» bilan tugaydi, haqiqatan ötmaydigani yolğiz qoladi.
+func TestUI_Repost(t *testing.T) {
+	a := startAppWith(t, func(dir string) { // demoda qoldiq faqat bugungi sanada (skriptda) tekşiriladi
+		path := filepath.Join(dir, "registers", "stock.yaml")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, append(raw, "\n    non_negative: true\n"...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	r := a.seed()
+	doc := func(name, side, qty, date string, post bool) string {
+		t.Helper()
+		id := a.create("/documents/"+name, map[string]any{
+			"header":   map[string]any{side: r.partner, "date": date},
+			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": qty, "price": "4000.00"}}},
+		})
+		if post {
+			a.call("POST", "/documents/"+name+"/"+id+"/post", map[string]any{}, nil)
+		}
+		return id
+	}
+	doc("Receipt", "supplier", "10", "2026-01-10T15:45:00Z", true)
+	early := doc("Sale", "customer", "5", "2026-01-10T10:04:00Z", true)
+	doc("Sale", "customer", "2", "2026-01-20T09:00:00Z", true)
+
+	p := newPage(t, a.url)
+	late := fmt.Sprintf(`document.querySelector('#repost-late a[href="#/document/Sale/%s"]')`, early)
+	run, cont := byText("main button", `t("repost.run")`), byText("main button", `t("repost.continue")`)
+	p.open("/#/repost")
+	p.click("qayta ötkaziş", run)
+	p.until("kun içidagi tartib ogohlantirişi", late+` && document.querySelectorAll("#repost-late a").length === 1 && !document.getElementById("repost-failed")`)
+	p.until("tepadagi holat yangilandi", `document.getElementById("repost-status").textContent === t("repost.ok")`)
+	p.click("hujjatga ötiş", late)
+	p.until("hujjat oçildi", fmt.Sprintf(`location.hash === "#/document/Sale/%s" && document.querySelector('main [data-cmd="unpost"]')`, early))
+	p.open("/#/")
+	p.open("/#/repost")
+	p.until("natija qaytib kelganda ham bor", late)
+	p.until("natija vaqti mahalliy soatda", `(async () => { const at = (await api("GET", "/api/v1/repost")).last.at; return document.querySelector("main").textContent.includes(t("repost.last", { date: localTime(at) })); })()`)
+
+	// 0.56.1 qoldirgan töxtagan navbat: ikki qoralama, birinçisi hamma qoldiqdan köp.
+	big := doc("Sale", "customer", "100", "2026-02-01T09:00:00Z", false)
+	small := doc("Sale", "customer", "1", "2026-02-02T09:00:00Z", false)
+	queue := fmt.Sprintf(`{"from":"2026-02-01T09:00:00Z","items":[{"doc":"Sale","id":%q,"period":"2026-02-01T09:00:00Z"},{"doc":"Sale","id":%q,"period":"2026-02-02T09:00:00Z"}]}`, big, small)
+	for k, v := range map[string]string{"repost_queue": queue, "sequence_from": "2026-02-01T09:00:00Z"} {
+		if err := a.eng.SetSetting(context.Background(), k, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.open("/#/")
+	p.open("/#/repost")
+	p.click("davom etiş", cont)
+	p.until("faqat haqiqatan ötmaydigani qoldi", fmt.Sprintf(`document.querySelectorAll("#repost-failed a").length === 1 && document.querySelector('#repost-failed a[href="#/document/Sale/%s"]')`, big))
+	p.until("davom tugmasi qoldi", cont+" && !"+run)
+	p.until("holatda bitta hujjat", `document.getElementById("repost-status").textContent.includes(t("repost.pending", { n: 1 }))`)
+	posted := func(id string) bool {
+		t.Helper()
+		var d struct {
+			Header struct {
+				Posted bool `json:"posted"`
+			} `json:"header"`
+		}
+		a.call("GET", "/documents/Sale/"+id, nil, &d)
+		return d.Header.Posted
+	}
+	if posted(big) || !posted(small) || !posted(early) {
+		t.Errorf("ötkazilgan: katta=%v kiçik=%v erta=%v", posted(big), posted(small), posted(early))
+	}
+
+	// Boşqa sahifada boşlangan qayta ötkaziş: tugmalar yöq, tugagaç sahifa özi yangilanadi.
+	if err := p.eval(`(() => { const orig = window.fetch; window.busy = true; window.fetch = async (...x) => {
+	  const res = await orig(...x);
+	  if (!String(x[0].url || x[0]).endsWith("/api/v1/repost") || !window.busy) return res;
+	  const b = await res.json(); b.running = true; return new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+	}; location.hash = "#/"; })()`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.until("boş sahifa", `!document.getElementById("repost-failed")`)
+	if err := p.eval(`location.hash = "#/repost"`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.until("jarayon ketmoqda", `document.getElementById("repost-running") && ![...document.querySelectorAll("main button")].some((e) => e.offsetParent)`)
+	if err := p.eval(`window.busy = false`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.until("tugagaç natija", `!document.getElementById("repost-running") && document.getElementById("repost-failed")`)
 }
 
 // 5. Kiriş oynasi va rol: notöğri parol rad etiladi, omborçi faqat öz bölimlarini köradi.

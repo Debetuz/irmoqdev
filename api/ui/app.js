@@ -3540,6 +3540,17 @@ async function mappingView(name) {
     result && result.untranslated.length ? h("div", { class: "alert info" }, t("mapping.untranslated", { n: result.untranslated.length })) : null);
 }
 
+// groupOrder - guruhlab ötkaziş xronologik (eskisidan yangisiga, bir xil sanada yaratiliş tartibida), bekor qiliş
+// teskari (oxirgi ötkazilgani birinçi). Röyxat yangisi tepada turadi - şu tartibda ötkazilsa kirim çiqimdan keyin
+// ötar, bir xil sanali hujjatlar esa teskari yozilib qolardi (0.56.1).
+function groupOrder(docs, action) {
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const time = (v) => new Date(v || 0).getTime();
+  const asc = [...docs].sort((a, b) => time(a.date) - time(b.date)
+    || (action === "post" ? 0 : cmp(a.updated_at || "", b.updated_at || "")) || cmp(a.id, b.id));
+  return action === "post" ? asc : asc.reverse();
+}
+
 async function documentList(name) {
   const doc = metaOf("documents", name);
   const pkey = `document/${name}`;
@@ -3595,7 +3606,7 @@ async function documentList(name) {
   bar.hidden = true;
   const out = h("div");
   const runAll = (action) => async () => {
-    const ids = [...sel];
+    const ids = groupOrder(rows.filter((r) => sel.has(r.id)), action).map((r) => r.id);
     const btns = [...bar.querySelectorAll("button")];
     btns.forEach((b) => { b.disabled = true; });
     const fails = [];
@@ -5031,38 +5042,64 @@ async function repostView() {
   const out = h("div");
   const run = h("button", { type: "button", class: "btn primary" }, t("repost.run"));
   const cont = h("button", { type: "button", class: "btn" }, t("repost.continue"));
-  cont.hidden = !st.pending;
-  run.hidden = !!st.pending;
+  const status = h("div", { id: "repost-status" });
+  const drawStatus = (s) => status.replaceChildren(...[
+    s.sequence_from ? h("div", { class: "alert warn" }, t("repost.broken", { date: wall(s.sequence_from) })) : h("p", null, t("repost.ok")),
+    s.pending ? h("div", { class: "alert warn" }, t("repost.pending", { n: s.pending })) : null,
+  ].filter(Boolean));
+  drawStatus(st);
+  const buttons = (pending, running) => { cont.hidden = running || !pending; run.hidden = running || !!pending; };
+  buttons(st.pending, st.running);
+  const docLink = (f) => h("a", { href: `#/document/${enc(f.doc)}/${enc(f.id)}` },
+    [lbl(metaOf("documents", f.doc)), f.number, wall(f.period)].filter(Boolean).join(" · "));
   const show = (res) => {
-    if (res.done) {
-      out.replaceChildren(h("div", { class: "alert info" }, t("repost.done", { n: res.reposted })));
-    } else {
-      const f = res.failed || {};
-      out.replaceChildren(h("div", { class: "alert err" },
-        h("p", null, t("repost.stopped", { n: res.pending })),
-        h("p", null, h("a", { href: `#/document/${enc(f.doc)}/${enc(f.id)}` }, `${lbl(metaOf("documents", f.doc))} · ${wall(f.period)}`)),
-        h("p", { class: "small" }, f.error || "")));
-    }
+    const late = res.late || [];
+    const failed = res.failed_list || [];
+    const stuck = failed.some((f) => f.posted); // bekor bölmagan hujjat: ötkazilgan holda qolgan
+    out.replaceChildren(...[
+      res.at ? h("p", { class: "muted" }, t("repost.last", { date: localTime(res.at) })) : null,
+      res.done ? h("div", { class: "alert info" }, t("repost.done", { n: res.reposted })) : !failed.length ? null : h("div", { class: "alert err", id: "repost-failed" },
+        h("p", null, stuck ? t("repost.unpost_failed") : t("repost.stopped", { n: res.pending })),
+        ...failed.slice(0, 50).flatMap((f) => [h("p", null, docLink(f)), h("p", { class: "small" }, f.error || "")])),
+      // Öz sanasida qoldiq yetmagani uçun oxirida ötkazilganlar: ötkazilgan, lekin vaqtini tekşiriş kerak.
+      late.length ? h("div", { class: "alert warn", id: "repost-late" },
+        h("p", null, t("repost.late", { n: late.length })),
+        ...late.slice(0, 50).map((f) => h("p", null, docLink(f)))) : null,
+    ].filter(Boolean));
   };
   const go2 = (body) => act(slot, [run, cont], async () => {
     const res = await api("POST", "/api/v1/repost", body);
     show(res);
     showRepostNotice();
-    cont.hidden = res.done;
-    run.hidden = !res.done;
+    buttons(res.pending, false);
+    drawStatus(await api("GET", "/api/v1/repost")); // eski holat natijaga zid bölib qolmasin
   });
   run.addEventListener("click", () => go2(inp.value ? { from: fromLocalInput(inp.value) } : {}));
   cont.addEventListener("click", () => go2({ continue: true }));
-  return h("div", null,
+  // Oxirgi natija bazada qoladi: sahifa yopilgan yoki hujjatga ötib qaytilgan bölsa ham röyxat yöqolmaydi.
+  const last = st.last;
+  if (!st.running && last && ((last.late || []).length || (last.failed_list || []).length)) show(Object.assign({}, last, { pending: st.pending }));
+  const root = h("div", null,
     pageHead(t("nav.repost"), t("const.kicker")),
     slot,
-    h("section", { class: "card" },
+    st.running ? h("section", { class: "card", id: "repost-running" }, h("div", { class: "alert info" }, t("repost.running"))) : h("section", { class: "card" },
       h("p", { class: "muted" }, t("repost.hint")),
-      st.sequence_from ? h("div", { class: "alert warn" }, t("repost.broken", { date: wall(st.sequence_from) })) : h("p", null, t("repost.ok")),
-      st.pending ? h("div", { class: "alert warn" }, t("repost.pending", { n: st.pending })) : null,
+      status,
       formGrid([[t("repost.from"), inp]]),
       h("div", { class: "form-actions" }, run, cont)),
     out);
+  if (st.running) { // boşqa sahifada boşlangan: tugagaç natija körsatiladi
+    const poll = setInterval(async () => {
+      if (!root.isConnected) { clearInterval(poll); return; }
+      try {
+        if ((await api("GET", "/api/v1/repost")).running) return;
+        clearInterval(poll);
+        root.replaceWith(await repostView());
+        showRepostNotice();
+      } catch (_) { /* keyingi urinişda */ }
+    }, 1500);
+  }
+  return root;
 }
 
 // showRepostNotice — admin uchun: ketma-ketlik buzilgan bo'lsa sahifa tepasida eslatma.
@@ -5076,7 +5113,7 @@ async function showRepostNotice() {
   if (!(state.meta.me || {}).admin) { box.hidden = true; return; }
   try {
     const st = await api("GET", "/api/v1/repost");
-    if (!st.sequence_from && !st.pending) { box.hidden = true; return; }
+    if (st.running || (!st.sequence_from && !st.pending)) { box.hidden = true; return; }
     box.replaceChildren(h("span", null, st.pending ? t("repost.pending", { n: st.pending }) : t("repost.broken", { date: wall(st.sequence_from) })),
       h("a", { class: "btn", href: "#/repost" }, t("nav.repost")));
     box.hidden = false;

@@ -24,7 +24,7 @@ func (s *Server) touchMiddleware(next http.Handler) http.Handler {
 // IdleFor - oxirgi so'rovdan beri ötgan vaqt; brauzer ulanişi (jonli hodisalar) oçiq bo'lsa 0. Hali so'rov bo'lmagan
 // bo'lsa - server yaratilgan paytdan.
 func (s *Server) IdleFor() time.Duration {
-	if s.live.count() > 0 {
+	if s.live.count() > 0 || s.RepostRunning() { // qayta ötkaziş yarmida dastur öçmasin
 		return 0
 	}
 	t := s.lastSeen.Load()
