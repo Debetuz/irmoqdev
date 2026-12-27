@@ -58,6 +58,14 @@ litsenziya kaliti, bulut varianti, NSFO.
 - **Har sessiya öz worktree va şoxçasida işlaydi** (AGENTS.md, "One session, one worktree"):
   `powershell -File scripts\new-worktree.ps1 <nom>`. Asosiy papkada (`main`) kod özgartirilmaydi - u yerda
   boşqa sessiyaning commit qilinmagan işi bölişi mumkin. Begona faylni commit, stash, qaytariş - taqiq.
+- **Papkalar köpaymasin (2026-12-27, bitta kompyuterda 18 ta papka yiğilib qolgan edi):**
+  - bitta iş - bitta sessiya - bitta papka. Kod yozadigan ikki sessiya bitta papkada işlamaydi; faqat öqiydigan
+    sessiya (savol-javob, tahlil) boşqasi bilan bir papkada işlaşi mumkin;
+  - bir vaqtda kod yozadigan sessiya 2-3 tadan oşmasin, har biriga boşqa qism berilsin. Boşlaşdan oldin
+    `git worktree list` ni qarang: şu iş boşqa papkada ketayotgan bölsa, yangisini oçmang, Ibrohimga ayting;
+  - main'ga navbat bilan qöşiladi; relizni bir vaqtda faqat bitta sessiya çiqaradi;
+  - şoxça main'ga kirgaç, papka yopiladi: Ibrohimdan sörab, `git worktree remove <papka>` (`--force` siz, Explorer'dan
+    emas). Oldin `git status --ignored` ni qarang: git kuzatmaydigan fayllar (`apps/`, `dist/`, baza) ham öçadi. Şoxça qoladi.
 - Commit, push, reliz - faqat Ibrohim söraganda. Muallif `IRMOQ Dev`, SI belgisi (Co-Authored-By) yöq.
 - Çat - özbek KIRILL yozuvida. Hujjat, commit, CHANGELOG, yangi izohlar - yangi lotin (ş ç ö ğ ʼ).
 - Bitta özgariş - bitta commit; xato avval yiqiladigan test bilan körsatiladi, keyin tuzatiladi.
