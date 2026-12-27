@@ -29,6 +29,7 @@ type Problem struct {
 	Severity string `json:"severity"`       // error | warning
 	Name     string `json:"name,omitempty"` // nomaʼlum nom (skriptda)
 	Message  string `json:"message"`
+	Script   bool   `json:"-"` // Tengo skriptidagi muammo (sxemaniki emas)
 }
 
 // testGlobals - `tests/*.tengo` skriptlarida körinadigan nomlar (internal/conftest).
@@ -43,14 +44,7 @@ func Check(fsys fs.FS, only ...string) []Problem {
 	reg, err := metadata.LoadFS(fsys, ".")
 	if err != nil {
 		reg = nil // yarim sxema böyiça nomlar tekşirilmaydi
-		var es metadata.SchemaErrors
-		if errors.As(err, &es) {
-			for _, e := range es {
-				out = append(out, locate(e, tree))
-			}
-		} else {
-			out = append(out, Problem{Severity: "error", Message: err.Error()})
-		}
+		out = append(out, SchemaProblems(fsys, err)...)
 	}
 
 	files := only
@@ -59,6 +53,7 @@ func Check(fsys fs.FS, only ...string) []Problem {
 	}
 	modules := readModules(fsys)
 	globals := append(businesslogic.LangGlobals(), sectionNames(fsys, tree)...)
+	out = append(out, roleWarnings(reg, tree, files)...)
 	for _, rel := range files {
 		out = append(out, checkFile(fsys, rel, modules, globals, tree, reg)...)
 	}
@@ -68,6 +63,44 @@ func Check(fsys fs.FS, only ...string) []Problem {
 		}
 		return out[i].Line < out[j].Line
 	})
+	return out
+}
+
+// SchemaProblems - sxema yuklaş xatosi (metadata.LoadFS / LoadDirs) fayl qatorlari bilan.
+func SchemaProblems(fsys fs.FS, err error) []Problem {
+	var es metadata.SchemaErrors
+	if !errors.As(err, &es) {
+		return []Problem{{Severity: "error", Message: err.Error()}}
+	}
+	tree := treeReader(fsys)
+	out := make([]Problem, 0, len(es))
+	for _, e := range es {
+		out = append(out, locate(e, tree))
+	}
+	return out
+}
+
+// roleWarnings - `write` siz berilgan `edit_posted` (metadata.EditPostedWithoutWrite).
+func roleWarnings(reg *metadata.SchemaRegistry, tree func(string) *yaml.Node, files []string) []Problem {
+	var out []Problem
+	if reg == nil {
+		return out
+	}
+	for _, rel := range files {
+		if strings.EqualFold(path.Ext(rel), ".tengo") {
+			continue
+		}
+		root := tree(rel)
+		name := mapValue(root, "name")
+		if name == nil || mapValue(root, "permissions") == nil || reg.Roles[name.Value] == nil {
+			continue
+		}
+		for _, obj := range reg.Roles[name.Value].EditPostedWithoutWrite() {
+			line, col := Locate(root, "permissions.documents."+obj)
+			out = append(out, Problem{Path: rel, Line: line, Column: col, Severity: "warning",
+				Message: "Role." + name.Value + ": " + obj + " - `edit_posted` özi yetmaydi, ötkazilgan hujjatni özgartiriş uçun `write` ham kerak (uni foydalanuvçining boşqa roli bersa - eʼtibor bermang)"})
+		}
+	}
 	return out
 }
 
@@ -123,10 +156,10 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []stri
 	switch strings.ToLower(path.Ext(rel)) {
 	case ".tengo":
 		name := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
-		switch path.Dir(rel) {
-		case "modules":
+		switch dir, _, _ := strings.Cut(rel, "/"); {
+		case path.Dir(rel) == "modules":
 			return scriptProblems(rel, names(string(data), businesslogic.CheckModule(modules, name, string(data))), nil)
-		case "tests":
+		case dir == "tests": // ost papkalari ham
 			return scriptProblems(rel, businesslogic.CheckScript(modules, string(data), testGlobals), nil)
 		}
 		return scriptProblems(rel, names(string(data), businesslogic.CheckScript(modules, string(data), globals)), nil)
@@ -151,7 +184,7 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []stri
 func scriptProblems(rel string, ps []businesslogic.ScriptProblem, pos func(line, col int) (int, int)) []Problem {
 	out := make([]Problem, 0, len(ps))
 	for _, p := range ps {
-		x := Problem{Path: rel, Line: p.Line, Column: p.Column, Severity: "error", Name: p.Name, Message: p.Message}
+		x := Problem{Path: rel, Line: p.Line, Column: p.Column, Severity: "error", Name: p.Name, Message: p.Message, Script: true}
 		if p.Warning {
 			x.Severity = "warning"
 		}

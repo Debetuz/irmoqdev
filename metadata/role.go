@@ -373,7 +373,52 @@ func (r *RoleDef) CanSystem(perm string) bool { return r.Can("system", "*", perm
 
 // linkRole — ruxsatdagi obyekt nomlari sxemada borligini tekshiradi ("*" dan tashqari).
 func linkRole(el errorList, reg *SchemaRegistry, r *RoleDef) {
-	exists := map[string]func(string) bool{
+	exists := permObjectExists(reg)
+	for _, g := range sortedStrKeys(r.perms) {
+		check := exists[g]
+		if check == nil { // "system"
+			continue
+		}
+		for _, n := range sortedStrKeys(r.perms[g]) {
+			if n != "*" && !check(n) {
+				el.addf(fmt.Sprintf("permissions.%s.%s", g, n), "Role.%s: %s'da %q obyekti yo'q", r.Name, g, n)
+			}
+		}
+	}
+}
+
+// PermProblem - guruh, obyekt yoki amal umuman mavjud emasligi ("" - hammasi joyida). `assert.role_can` uçun: nomida
+// xato bölgan tekşiruv "ruxsat yöq" deb jim ötib ketmasin (C-F36).
+func (r *SchemaRegistry) PermProblem(group, object, action string) string {
+	check := permObjectExists(r)[group]
+	switch {
+	case group == "system":
+		return ""
+	case check == nil:
+		return fmt.Sprintf("%q guruhi yöq (bor: %s)", group, strings.Join(sortedStrKeys(roleActions), ", "))
+	case !containsStr(roleActions[group], action):
+		return fmt.Sprintf("%s guruhida %q amali yöq (bor: %s)", group, action, strings.Join(roleActions[group], ", "))
+	case object != "*" && !check(object):
+		return fmt.Sprintf("%s guruhida %q obyekti sxemada yöq", group, object)
+	}
+	return ""
+}
+
+// EditPostedWithoutWrite - `edit_posted` berilgan, `write` esa berilmagan hujjatlar: ötkazilganni özgartiriş uçun
+// ikkalasi kerak (C-F45). Xato emas: `write` ni foydalanuvçining boşqa roli berişi mumkin.
+func (r *RoleDef) EditPostedWithoutWrite() []string {
+	var out []string
+	for _, obj := range sortedStrKeys(r.perms[PermDocuments]) {
+		if r.perms[PermDocuments][obj][ActionEditPosted] && !r.Can(PermDocuments, obj, ActionWrite) {
+			out = append(out, obj)
+		}
+	}
+	return out
+}
+
+// permObjectExists - ruxsat guruhi böyiça obyekt sxemada bormi.
+func permObjectExists(reg *SchemaRegistry) map[string]func(string) bool {
+	return map[string]func(string) bool{
 		PermCatalogs:            func(n string) bool { _, ok := reg.Catalogs[n]; return ok },
 		PermDocuments:           func(n string) bool { _, ok := reg.Documents[n]; return ok },
 		PermRegisters:           func(n string) bool { _, ok := reg.Registers[n]; return ok },
@@ -388,17 +433,6 @@ func linkRole(el errorList, reg *SchemaRegistry, r *RoleDef) {
 		PermCalcRegisters:       func(n string) bool { _, ok := reg.CalculationRegisters[n]; return ok },
 		PermMappings:            func(n string) bool { _, ok := reg.ChartsOfAccountsMappings[n]; return ok },
 		PermHTTPServices:        func(n string) bool { _, ok := reg.HTTPServices[n]; return ok },
-	}
-	for _, g := range sortedStrKeys(r.perms) {
-		check := exists[g]
-		if check == nil { // "system"
-			continue
-		}
-		for _, n := range sortedStrKeys(r.perms[g]) {
-			if n != "*" && !check(n) {
-				el.addf(fmt.Sprintf("permissions.%s.%s", g, n), "Role.%s: %s'da %q obyekti yo'q", r.Name, g, n)
-			}
-		}
 	}
 }
 

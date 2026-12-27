@@ -225,12 +225,18 @@ func parseSubsystem(el errorList, rs rawSubsystem) *SubsystemDef {
 		}
 		seen[g.Name] = true
 		grp := SubsystemGroup{Name: g.Name, Synonyms: parseSynonyms(el, p+".synonyms", "Subsystem."+rs.Name+"."+g.Name, g.Synonyms)}
+		items := map[string]bool{} // bitta guruhda bir marta: takrori menyuda ikki bir xil qator böladi (C-F46)
 		for j, it := range g.Items {
 			kind, name, ok := strings.Cut(it, ".")
 			if _, known := SubsystemItemKinds[kind]; !ok || !known || name == "" {
 				el.addf(fmt.Sprintf("%s.items[%d]", p, j), "Subsystem.%s: %q — \"Tur.Nom\" ko'rinishida bo'lishi kerak (turlar: Catalog, Document, Journal, Register, InformationRegister, Report, Dashboard, Processor, Task, ChartOfAccounts, AccountingRegister, CalculationRegister, ChartOfAccountsMapping)", rs.Name, it)
 				continue
 			}
+			if items[it] {
+				el.addf(fmt.Sprintf("%s.items[%d]", p, j), "Subsystem.%s: %q takrorlangan", rs.Name, it)
+				continue
+			}
+			items[it] = true
 			grp.Items = append(grp.Items, SubsystemItem{Kind: kind, Name: name})
 		}
 		s.Groups = append(s.Groups, grp)
@@ -249,6 +255,10 @@ func parseSubsystem(el errorList, rs rawSubsystem) *SubsystemDef {
 		}
 		if !in {
 			el.addf(fmt.Sprintf("important[%d]", j), "Subsystem.%s: important %q bo'limning birorta guruhida yo'q", rs.Name, it)
+			continue
+		}
+		if contains(rs.Important[:j], it) {
+			el.addf(fmt.Sprintf("important[%d]", j), "Subsystem.%s: important %q takrorlangan", rs.Name, it)
 			continue
 		}
 		s.Important = append(s.Important, SubsystemItem{Kind: kind, Name: name})

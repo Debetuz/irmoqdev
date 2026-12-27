@@ -44,12 +44,13 @@ func checkCmd(args []string) int {
 		fmt.Fprintln(os.Stderr, "XATO: -schema majburiy (irmoq check -schema <papka>)")
 		return 2
 	}
-	reg, err := metadata.LoadDirs(append([]string{*schema}, overlayDirs(*overlay)...)...)
+	dirs := append([]string{*schema}, overlayDirs(*overlay)...)
+	reg, err := metadata.LoadDirs(dirs...)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "XATO (sxema):\n%v\n", err)
+		printSchemaError(os.Stderr, dirs, err)
 		return 1
 	}
-	if !checkScripts(os.Stderr, append([]string{*schema}, overlayDirs(*overlay)...)) {
+	if !checkScripts(os.Stderr, dirs) {
 		return 1
 	}
 	trackSchema("check", *schema, reg, true)
@@ -61,7 +62,11 @@ func checkCmd(args []string) int {
 	sort.Strings(parts)
 	fmt.Printf("OK: sxema %s (%s)\n", reg.Version[:12], strings.Join(parts, ", "))
 	for _, p := range reg.Packages {
-		fmt.Printf("  paket %s %s (%s)\n", p.Name, p.Version, p.Dir)
+		title := p.Name
+		if s := p.Synonyms.Get("uz-Latn"); s != "" {
+			title += " \"" + s + "\""
+		}
+		fmt.Printf("  paket %s %s (%s)\n", title, p.Version, p.Dir)
 	}
 	retailHint(os.Stdout, reg)
 	nonNegativeHint(os.Stdout, reg)
@@ -79,13 +84,40 @@ func checkScripts(w io.Writer, dirs []string) bool {
 	}
 	ok := true
 	for _, p := range schemacheck.Check(fsys) {
-		label := "XATO (skript)"
-		if p.Severity == "warning" {
-			label = "OGOHLANTIRISH (skript)"
-		} else {
-			ok = false
-		}
-		fmt.Fprintf(w, "%s: %s:%d:%d: %s\n", label, p.Path, p.Line, p.Column, p.Message)
+		ok = ok && p.Severity == "warning"
+		printProblem(w, p)
 	}
 	return ok
+}
+
+// printSchemaError - sxema xatolari fayl qatori bilan (C-F37): avval faqat fayl va YAML yöli çiqar edi.
+func printSchemaError(w io.Writer, dirs []string, err error) {
+	fsys, ferr := schemacheck.DirFS(dirs...)
+	if ferr != nil { // papka yoki paket oçilmadi - şuning özi sabab
+		fmt.Fprintf(w, "XATO (sxema): %v\n", err)
+		return
+	}
+	ps := schemacheck.SchemaProblems(fsys, err)
+	for _, p := range ps {
+		printProblem(w, p)
+	}
+	fmt.Fprintf(w, "Sxemada %d ta xato.\n", len(ps))
+}
+
+func printProblem(w io.Writer, p schemacheck.Problem) {
+	label, where := "XATO", "sxema"
+	if p.Severity == "warning" {
+		label = "OGOHLANTIRISH"
+	}
+	if p.Script {
+		where = "skript"
+	}
+	at := ""
+	switch {
+	case p.Path != "" && p.Line > 0:
+		at = fmt.Sprintf("%s:%d:%d: ", p.Path, p.Line, p.Column)
+	case p.Path != "":
+		at = p.Path + ": "
+	}
+	fmt.Fprintf(w, "%s (%s): %s%s\n", label, where, at, p.Message)
 }

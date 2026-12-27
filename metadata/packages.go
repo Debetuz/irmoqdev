@@ -48,6 +48,7 @@ type PackageInfo struct {
 	MinPlatform string
 	Requires    []string
 	Contract    *PackageContract
+	Synonyms    LocalizedString // ekranda va `irmoq check` da körinadigan nom
 }
 
 // PackageContract - paket asosiy dasturdan kutadigan obyektlar.
@@ -58,14 +59,14 @@ type PackageContract struct {
 }
 
 type rawPackage struct {
-	Kind        string           `yaml:"kind"`
-	Name        string           `yaml:"name"`
-	Version     string           `yaml:"version"`
-	MinPlatform string           `yaml:"min_platform"`
-	Requires    []string         `yaml:"requires"`
-	Description string           `yaml:"description"`
-	Synonyms    map[string]any   `yaml:"synonyms"`
-	Contract    *PackageContract `yaml:"contract"`
+	Kind        string            `yaml:"kind"`
+	Name        string            `yaml:"name"`
+	Version     string            `yaml:"version"`
+	MinPlatform string            `yaml:"min_platform"`
+	Requires    []string          `yaml:"requires"`
+	Description string            `yaml:"description"`
+	Synonyms    map[string]string `yaml:"synonyms"`
+	Contract    *PackageContract  `yaml:"contract"`
 }
 
 var packageNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
@@ -215,7 +216,12 @@ func parsePackageManifest(name, dir string, data []byte) (*PackageInfo, error) {
 	dec.KnownFields(true)
 	file := filepath.Join(dir, PackageManifest)
 	if err := dec.Decode(&rp); err != nil {
-		return nil, fmt.Errorf("%s: %v", file, err)
+		return nil, fmt.Errorf("%s: %s", file, yamlMsg(err))
+	}
+	var errs SchemaErrors
+	syn := parseSynonyms(errorList{file: file, errs: &errs}, "synonyms", "paket "+name, rp.Synonyms)
+	if len(errs) > 0 {
+		return nil, errs
 	}
 	if rp.Kind != "package" {
 		return nil, fmt.Errorf("%s: kind: package bo'lişi kerak", file)
@@ -229,7 +235,7 @@ func parsePackageManifest(name, dir string, data []byte) (*PackageInfo, error) {
 		}
 	}
 	return &PackageInfo{Name: rp.Name, Version: rp.Version, Dir: dir, Description: rp.Description,
-		MinPlatform: rp.MinPlatform, Requires: rp.Requires, Contract: rp.Contract}, nil
+		MinPlatform: rp.MinPlatform, Requires: rp.Requires, Contract: rp.Contract, Synonyms: syn}, nil
 }
 
 // checkContracts - paket şartnomasi: kutilgan ma'lumotnoma va maydonlar, ma'lumot registrlari, modullar

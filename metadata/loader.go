@@ -371,6 +371,9 @@ const maxIdentLen = 48
 // maxDecimalPrecision — PostgreSQL numeric uchun amaliy chegara.
 const maxDecimalPrecision = 38
 
+// maxStringLength — PostgreSQL VARCHAR(n) chegarasi (kattarog'ida jadval yaratilmaydi, C-F38).
+const maxStringLength = 10485760
+
 // StorageFormat — bazadagi jadval tuzilishi versiyasi. DDL nomuvofiq
 // o'zgarsa oshiriladi (eski bazalar rad etiladi, qarang LoadFS hash).
 //
@@ -405,6 +408,10 @@ var sqlReservedWords = func() map[string]struct{} {
 	}
 	return m
 }()
+
+// pgSystemColumns - PostgreSQL har jadvalga özi qöşadigan ustunlar: `ctid` nomli maydon SQLite'da işlar, PostgreSQL'da
+// esa jadval yaratilmas edi (C-F39).
+var pgSystemColumns = map[string]bool{"ctid": true, "xmin": true, "xmax": true, "cmin": true, "cmax": true, "tableoid": true}
 
 var reservedFieldNames = map[string]struct{}{
 	"id": {}, "ref": {}, "line_no": {}, "period": {},
@@ -882,9 +889,9 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 			docExtFile[x.Name] = f.rel
 
 		case "":
-			fel.addf("kind", "kind ko'rsatilmagan va papka nomidan aniqlab bo'lmadi (catalog | register | information_register | document | chart_of_characteristics | processor | report | dashboard | role | task | chart_of_calculations | calculation_register | subconto_type | chart_of_accounts | accounting_register | chart_of_accounts_mapping | http_service)")
+			fel.addf("kind", "kind ko'rsatilmagan va papka nomidan aniqlab bo'lmadi %s", unknownKindList())
 		default:
-			fel.addf("kind", unknownKindMsg+": %q (catalog | register | information_register | document | chart_of_characteristics | processor | report | dashboard | role | task | chart_of_calculations | calculation_register | subconto_type | chart_of_accounts | accounting_register | chart_of_accounts_mapping | http_service)", kind)
+			fel.addf("kind", unknownKindMsg+": %q %s", kind, unknownKindList())
 		}
 	}
 
@@ -1273,12 +1280,7 @@ func strictUnmarshal(el errorList, data []byte, out any) bool {
 		return false
 	}
 	el.need.scan(el.file, data, out)
-	return true
-}
-
-func yamlMsg(err error) string {
-	msg := yamlUnknownRe.ReplaceAllString(err.Error(), "$1-qator: "+unknownKeyMsg+` "$2"`)
-	return strings.ReplaceAll(strings.TrimSpace(msg), "\n", "; ")
+	return documentIntsOK(el, data, out)
 }
 
 // ---------------------------------------------------------------------------
@@ -1567,7 +1569,20 @@ var scriptGlobalNames = map[string]bool{
 	"document_id": true, "period": true, "operative": true, "decimal": true, "reject": true,
 	"movements": true, "entries": true, "records": true, "calculations": true, "constants": true,
 	"source": true, "fill": true, "row": true, "set_header": true, "set_row": true, "import": true,
+	// 0.60.4 (C-F42): keyin qöşilgan global'lar röyxatga kirmay qolgan edi - `notify` nomli bölim skriptdagi
+	// notify(...) ni jim bekitardi. Röyxat tölaligini businesslogic.TestScriptGlobalNamesReserved tekşiradi.
+	"allocate": true, "notify": true, "link": true, "outbox": true, "user_message": true, "doc_movements": true,
+	"onec": true, "onec_ref": true, "section_rows": true, "set_rows": true, "add_row": true, "clear_rows": true,
+	// tayyor funksiyalar
+	"is_filled": true, "to_num": true, "min_of": true, "max_of": true, "percent_of": true, "group_sum": true,
+	"value_table": true, "sort_by": true, "find_rows": true, "index_by": true, "fmt_num": true, "fmt_date": true,
+	"amount_in_words": true, "text_distance": true, "text_similarity": true, "year_start": true, "year_end": true,
+	"quarter_start": true, "quarter_end": true, "week_start": true, "week_end": true, "day_start": true,
+	"day_end": true, "year_of": true, "month_of": true, "day_of": true, "weekday_of": true, "calc_formula": true,
 }
+
+// ScriptGlobalReserved - tabel qismi şu nom bilan atalmaydi (hujjat skriptlarining global'i).
+func ScriptGlobalReserved(name string) bool { return scriptGlobalNames[strings.ToLower(name)] }
 
 func parseDocument(el errorList, rd rawDocument) *DocumentDef {
 	if !checkObjectName(el, "name", "Document", rd.Name) {
@@ -2322,6 +2337,9 @@ func parseFieldsOpt(el errorList, path string, raw []rawField, allowReserved boo
 			if _, bad := reservedFieldNames[low]; bad && !allowReserved {
 				el.addf(p+".name", "%q — engine'ning xizmat ustuni, foydalanib bo'lmaydi", rf.Name)
 			}
+			if pgSystemColumns[low] {
+				el.addf(p+".name", "%q — PostgreSQL jadvalining tizim ustuni (jadval yaratilmaydi), boşqa nom bering", rf.Name)
+			}
 			if _, bad := sqlReservedWords[low]; bad {
 				el.addf(p+".name", "%q — SQL zaxira so'zi (jadval ustuni bo'la olmaydi), boshqa nom bering, masalan %q", rf.Name, rf.Name+"_ref")
 			}
@@ -2449,6 +2467,9 @@ func validateFieldShape(el errorList, p string, f FieldDef) {
 	if f.Length < 0 {
 		el.addf(p+".length", "length manfiy bo'lishi mumkin emas")
 	}
+	if f.Length > maxStringLength {
+		el.addf(p+".length", "length juda katta (%d, ruxsat: %d) - çeklanmagan matn uçun length yozmang", f.Length, maxStringLength)
+	}
 
 	if f.Type == TypeDecimal {
 		switch {
@@ -2554,8 +2575,33 @@ func dedupStrings(el errorList, p, obj string, in []string) []string {
 
 // link — barcha xom havolalarni pointer'ga aylantiradi. Shundan keyin runtime'da
 // birorta ham string lookup qolmaydi: Ref(...) = to'g'ridan-to'g'ri dereference.
+// checkOwnerCycles - A ning egasi B, B ning egasi A bölsa ikkalasiga ham birinçi element yozib bölmaydi: ega
+// majburiy, u esa hali yöq (C-F44). Özi öziga ega bölişini parseCatalog rad etadi.
+func checkOwnerCycles(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	reported := map[string]bool{}
+	for _, start := range sortedKeys(reg.Catalogs) {
+		chain := []string{start}
+		for cur := start; !reported[cur]; {
+			c := reg.Catalogs[cur]
+			if c == nil || c.Owner == "" || c.Owner == cur || len(chain) > len(reg.Catalogs) {
+				break // egasi yöq yoki aylana bundan keyinda - uni öz elementidan boşlanganda topiladi
+			}
+			cur = c.Owner
+			chain = append(chain, cur)
+			if cur != start {
+				continue
+			}
+			for _, n := range chain {
+				reported[n] = true
+			}
+			el.withFile(fileOf["Catalog."+start]).addf("owner", "egalik aylanasi: %s - birorta element yaratib bölmaydi", strings.Join(chain, " -> "))
+		}
+	}
+}
+
 func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 	checkDocumentTableNames(el, reg, fileOf)
+	checkOwnerCycles(el, reg, fileOf)
 	resolveGroup := func(fel errorList, obj, path string, fields []FieldDef) {
 		for i := range fields {
 			if fields[i].Type != TypeRef {

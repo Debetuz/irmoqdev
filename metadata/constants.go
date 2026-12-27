@@ -75,13 +75,29 @@ func parseConstants(el errorList, rc rawConstants) []ConstantDef {
 func checkConstantDefault(f FieldDef, s string) error {
 	switch f.Type {
 	case TypeString:
-		return nil
+		if err := CheckText(s); err != nil {
+			return err
+		}
+		if n := len([]rune(s)); f.Length > 0 && n > f.Length {
+			return fmt.Errorf("standart qiymat juda uzun (%d belgi, ruxsat: %d)", n, f.Length)
+		}
+		return f.CheckPattern(s)
 	case TypeInt64:
 		_, err := strconv.ParseInt(s, 10, 64)
 		return err
 	case TypeDecimal:
-		if _, err := decimal.NewFromString(s); err != nil {
+		if err := DecimalTextOK(s); err != nil {
+			return err
+		}
+		d, err := decimal.NewFromString(s)
+		if err != nil {
 			return fmt.Errorf("decimal emas: %q", s)
+		}
+		if !d.Equal(d.Round(int32(f.Scale))) {
+			return fmt.Errorf("%s - kasr xonasi %d tadan köp (scale)", s, f.Scale)
+		}
+		if !f.DecimalFits(s) {
+			return fmt.Errorf("%s - maydonga sig'maydi (precision %d, scale %d)", s, f.Precision, f.Scale)
 		}
 		return nil
 	case TypeBool:

@@ -3,7 +3,7 @@ package metadata
 import (
 	"fmt"
 	"regexp"
-	"strings"
+	"regexp/syntax"
 )
 
 // Maydon formati (B61, 2026-12-01; Friedl "Mastering Regular Expressions"): string maydonda ixtiyoriy
@@ -33,8 +33,8 @@ func parseFieldPattern(el errorList, p string, f *FieldDef, t DataType, rf rawFi
 		el.addf(p+".pattern", "maydon %s: pattern juda uzun (%d belgi, ruxsat %d)", rf.Name, len(rf.Pattern), maxPatternLen)
 		return
 	}
-	if !strings.HasPrefix(rf.Pattern, "^") || !strings.HasSuffix(rf.Pattern, "$") || strings.HasSuffix(rf.Pattern, `\$`) {
-		el.addf(p+".pattern", "maydon %s: pattern ^ bilan boshlanib $ bilan tugashi shart (anchorsiz ifoda qiymatning bir qismiga mos kelib qoladi): %q", rf.Name, rf.Pattern)
+	if tree, err := syntax.Parse(rf.Pattern, syntax.Perl); err == nil && (!anchored(tree, syntax.OpBeginText) || !anchored(tree, syntax.OpEndText)) {
+		el.addf(p+".pattern", "maydon %s: pattern ^ bilan boshlanib $ bilan tugashi shart, | bölsa har bir variant ham - masalan ^(a|b)$ (anchorsiz ifoda qiymatning bir qismiga mos kelib qoladi): %q", rf.Name, rf.Pattern)
 		return
 	}
 	re, err := regexp.Compile(rf.Pattern)
@@ -44,6 +44,30 @@ func parseFieldPattern(el errorList, p string, f *FieldDef, t DataType, rf rawFi
 	}
 	f.Pattern, f.pattern = rf.Pattern, re
 	f.PatternMessage = parseSynonyms(el, p+".pattern_message", "maydon "+rf.Name, rf.PatternMessage)
+}
+
+// anchored - har bir mos keliş matn boşidan (edge = OpBeginText) yoki oxirida (OpEndText) böladimi. Birinçi va
+// oxirgi belgiga qaraş yetmaydi: "^a|b$" da "a" bilan boşlangan har qanday matn mos kelardi (C-F41).
+func anchored(re *syntax.Regexp, edge syntax.Op) bool {
+	switch re.Op {
+	case edge:
+		return true
+	case syntax.OpCapture:
+		return anchored(re.Sub[0], edge)
+	case syntax.OpConcat:
+		if edge == syntax.OpBeginText {
+			return anchored(re.Sub[0], edge)
+		}
+		return anchored(re.Sub[len(re.Sub)-1], edge)
+	case syntax.OpAlternate:
+		for _, s := range re.Sub {
+			if !anchored(s, edge) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // CheckPattern — qiymat formatga mos kelmasa xato (xabarda pattern_message, bo'lmasa ifodaning o'zi).
