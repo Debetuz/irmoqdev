@@ -13,6 +13,7 @@ totals:
   enabled: true
 resources:
   - name: net_payable
+    non_negative: false
     synonyms: {ru: "К выплате", uz-Cyrl: "Тўланиши керак", uz-Latn: "Tölanishi kerak", en: "Net payable"}
     type: decimal
     precision: 18

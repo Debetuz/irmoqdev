@@ -33,11 +33,13 @@ totals:
   enabled: false
 resources:
   - name: amount
+    non_negative: false
     synonyms: {ru: "Сумма (UZS)", uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", en: "Amount (UZS)"}
     type: decimal
     precision: 18
     scale: 2
   - name: amount_cur
+    non_negative: false
     synonyms: {ru: "Сумма в валюте", uz-Cyrl: "Валютадаги сумма", uz-Latn: "Valyutadagi summa", en: "Foreign amount"}
     type: decimal
     precision: 18

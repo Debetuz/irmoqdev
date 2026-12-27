@@ -13,11 +13,13 @@ totals:
   enabled: true
 resources:
   - name: initial_cost
+    non_negative: false
     synonyms: {ru: "Первоначальная стоимость", uz-Cyrl: "Бошланғич қиймат", uz-Latn: "Boshlang'ich qiymat", en: "Initial cost"}
     type: decimal
     precision: 18
     scale: 2
   - name: accumulated_dep
+    non_negative: false
     synonyms: {ru: "Накопленный износ", uz-Cyrl: "Жамғарилган эскириш", uz-Latn: "Jamg'arilgan eskirish", en: "Accumulated depreciation"}
     type: decimal
     precision: 18

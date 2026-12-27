@@ -1,6 +1,6 @@
 kind: report
 name: IncomeExpenseReport
-synonyms: {ru: "Доходы и расходы", uz-Cyrl: "Даромад ва харажатлар", uz-Latn: "Daromad va xarajatlar", en: "Income and expenses"}
+synonyms: {ru: "Отчет о доходах и расходах", uz-Cyrl: "Даромад ва харажатлар ҳисоботи", uz-Latn: "Daromad va xarajatlar hisoboti", en: "Income and expense report"}
 query: |
   SELECT ie.org.title AS org_name,
          ie.item_ie.title AS item_name,

@@ -13,11 +13,13 @@ totals:
   enabled: true
 resources:
   - name: principal
+    non_negative: false
     synonyms: {ru: "Основной долг", uz-Cyrl: "Асосий қарз", uz-Latn: "Asosiy qarz", en: "Principal"}
     type: decimal
     precision: 18
     scale: 2
   - name: interest
+    non_negative: false
     synonyms: {ru: "Проценты", uz-Cyrl: "Фоизлар", uz-Latn: "Foizlar", en: "Interest"}
     type: decimal
     precision: 18

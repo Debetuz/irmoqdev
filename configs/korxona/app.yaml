@@ -10,7 +10,7 @@ migrations:
 http_allowed_domains: ["cbu.uz", "api.didox.uz"]
 copyright: "© FINSOFT XK, 2026"
 support: "FINSOFT XK, тел. +998 97 747 41 52"
-min_platform: "0.13"   # B51b: shu IRMOQ versiyasidan eskirog'ida ochilmaydi (aniq xabar bilan)
+min_platform: "0.48"   # B51b: shu IRMOQ versiyasidan eskirog'ida ochilmaydi (aniq xabar bilan)
 edition: {ru: "Стандарт", uz-Cyrl: "Стандарт", uz-Latn: "Standart", en: "Standard"}
 # Logotip va dastur belgisi (FINSOFT brendbuki: 00 FINSOFT_logo/README.txt; ranglarni o'zgartirmang).
 logo: assets/finsoft-logo.svg
