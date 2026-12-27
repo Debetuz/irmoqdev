@@ -5,7 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.61.0 (çiqarilmagan)
+## 0.61.0 (2026-12-28)
+
+**Yangilaşdan oldin**
+
+- `irmoq check` va `irmoq test` ni yurgizing: tekşiruv qattiqlaşdi, avval jim ötgan xato endi körinadi.
+- Kiriş (foydalanuvçilar) yoqilmasdan oldin ulangan xodimlarning Telegram çati qaytadan ulanadi.
+- Taşqi dasturlar manzildagi (URL) qiymatlarni kodlab yuborsin: notöğri kodlangan sörov endi 400.
+- **Maʼlum kamçilik (SQLite):** registrda `type: uuid` ölçovi bor va unga qiymat katta harf bilan yozilgan bölsa, eski
+  qoldiq topilmaydi. Bunday bazani hozirça yangilamang. Havola (`ref`) ölçovlariga, Savdo va Korxonaga taʼsiri yöq.
 
 **Xavfsizlik**
 
@@ -294,7 +302,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - `{words:maydon:havola.yöl}`: summa söz bilan valyutasi havoladan olinadi, masalan `{words:amount:cash_account.currency.code}`.
 - `savdo`: kirim va çiqim kassa orderi çop şakli. Yangi örinbosar işlatilgani uçun bu `savdo` shu relizdan eski
-  platformada yuklanmaydi; reliz oldidan `min_platform` yangilanadi.
+  platformada yuklanmaydi (`min_platform: 0.61`).
 - `savdo`: maʼlumotnomalar nom böyiça tartiblanadi. `korxona`: menyudagi ikki bir xil nom ajratildi.
 - Namunalarda qoldiq resurslarida `non_negative` aniq yozildi (`false` - avvalgi xatti-harakat), `min_platform` kötarildi.
 - GitHub Actions qadamlari Node.js 24 versiyalariga ötkazildi.

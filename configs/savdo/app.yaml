@@ -10,7 +10,7 @@ support: "FINSOFT XK, тел. +998 97 747 41 52"
 onec_sources:
   - name: buh
     synonyms: {ru: "1С:Бухгалтерия", uz-Cyrl: "1С:Бухгалтерия", uz-Latn: "1C:Buxgalteriya", en: "1C:Accounting"}
-min_platform: "0.58"   # migrations: ensure_constant (Savdo 2.0)
+min_platform: "0.61"   # çop şaklida {words:maydon:havola.yöl} (Savdo 2.0.1)
 migrations:
   - version: "2.0.0"
     script: migrations/2_0_0.tengo
