@@ -889,8 +889,7 @@ function fromLocalInput(v) {
   return (v.length === 16 ? v + ":00" : v) + "Z";
 }
 
-function nowLocalInput() {
-  const d = new Date();
+function nowLocalInput(d = new Date()) {
   const p = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; // soniyasiz bir daqiqadagi hujjatlar tartibi yöqolardi
 }
@@ -7978,6 +7977,32 @@ async function drillDown(reg, filter) {
 const DRILL_LIMIT = 200;
 const plainText = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
 
+// So'rov hisobotidagi davr parametrlari: From - oy boşi, To - keyingi oy boşi (kirmaydi).
+const DATE_FROM_PARAMS = ["From", "DateFrom", "Begin", "MonthStart"];
+const DATE_TO_PARAMS = ["To", "DateTo", "End", "NextMonthStart"];
+
+// builtinDate - örnatilgan sana parametrining HOZIRGI standarti (röyxat serverdagi builtinDateParam bilan bir xil).
+// Serverniki sahifa yuklangan paytda olinadi: dastur yarim tundan ötib oçiq qolsa "bugun" va "oy boşi" eskirardi.
+function builtinDate(name) {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  const at = name === "Now" ? d
+    : name === "Today" ? new Date(y, m, d.getDate())
+      : name === "QuarterStart" ? new Date(y, m - m % 3, 1)
+        : name === "YearStart" ? new Date(y, 0, 1)
+          : DATE_FROM_PARAMS.includes(name) ? new Date(y, m, 1)
+            : DATE_TO_PARAMS.includes(name) ? new Date(y, m + 1, 1) : null;
+  return at && fromLocalInput(nowLocalInput(at));
+}
+
+// savedReportFilters - saqlangan sozlamadagi filtr qiymatlari. 0.60.1 gaça "Hozir" (&Now) ham saqlangan paytda qotib
+// yozilgan: `dates` belgisi yöq sozlamada soniyali "Hozir" - şu qotgan qiymat, u olinmaydi (qölda soniya kiritilmaydi).
+function savedReportFilters(rep, st) {
+  const out = { ...(st.filters || {}) };
+  if (st.dates) return out;
+  for (const f of rep.filters || []) if (f.default_now && !/T\d\d:\d\d:00/.test(out[f.name] || "T00:00:00")) delete out[f.name];
+  return out;
+}
+
 async function reportView(name) {
   const rep = metaOf("reports", name);
   // Foydalanuvchining saqlangan sozlamasi (2026-12-01, B4): ustunlar va filtr qiymatlari.
@@ -7990,7 +8015,7 @@ async function reportView(name) {
   let shared = [];
   try { shared = ((await api("GET", `/api/v1/settings/shared/report_variants/${enc(name)}`)) || {}).list || []; } catch { shared = []; }
   const isAdmin = !!(state.meta.me || {}).admin;
-  const savedF = { ...(st.filters || {}), ...takeReportPrefill(name), ...routeFilter() }; // drill (0.30) va havoladagi отбор ustun
+  const savedF = { ...savedReportFilters(rep, st), ...takeReportPrefill(name), ...routeFilter() }; // drill (0.30) va havoladagi отбор ustun
   // `query:` hisobotida (2026-09-23) filtr — so'rovning &Parametrlari: oraliqqa
   // bo'linmaydi (oraliq kerak bo'lsa so'rovda ikkita parametr yoziladi) va
   // HAMMASI majburiy — biri bo'sh bo'lsa so'rov ishga tushirilmaydi.
@@ -8013,9 +8038,9 @@ async function reportView(name) {
       fromE.range = rangeEl;
       filterRows.push([h("span", { class: "filter-range-label" }, lbl(f)), rangeEl]);
     } else {
-      const now = f.default_now && savedF[f.name] == null; // "Hozir": metadata yuklangan payt emas, hisobot oçilgan (işga tuşgan) payt
-      const e = { param: f.name, label: lbl(f), inp: input(f, now ? fromLocalInput(nowLocalInput()) : savedF[f.name] ?? (f.default || undefined), { label: lbl(f), noCreate: true }) };
-      if (now) e.auto = e.inp.el.value;
+      const auto = f.default && savedF[f.name] == null ? builtinDate(f.name) : null;
+      const e = { param: f.name, label: lbl(f), inp: input(f, auto || (savedF[f.name] ?? (f.default || undefined)), { label: lbl(f), noCreate: true }) };
+      if (auto) e.auto = e.inp.el.value;
       e.row = [e.label, e.inp.el];
       entries.push(e);
       filterRows.push(e.row);
@@ -8023,10 +8048,8 @@ async function reportView(name) {
   }
   // Davr (2026-12-16; 1C "Период: [dan] - [gaça]"): so'rov hisobotidagi From/To juftligi bitta qatorga
   // birlaşadi, davr tugmalari (Сегодня / Этот месяц / Этот год) şu qatorning oxirida.
-  const FROM_Q = ["From", "DateFrom", "Begin", "MonthStart"];
-  const TO_Q = ["To", "DateTo", "End", "NextMonthStart"];
-  const fromE = entries.find((e) => (rep.query ? FROM_Q.includes(e.param) : e.param.endsWith("__from")));
-  const toE = fromE && entries.find((e) => (rep.query ? TO_Q.includes(e.param) : e.param === fromE.param.replace(/__from$/, "__to")));
+  const fromE = entries.find((e) => (rep.query ? DATE_FROM_PARAMS.includes(e.param) : e.param.endsWith("__from")));
+  const toE = fromE && entries.find((e) => (rep.query ? DATE_TO_PARAMS.includes(e.param) : e.param === fromE.param.replace(/__from$/, "__to")));
   let rangeEl = fromE && fromE.range;
   if (rep.query && fromE && toE) {
     rangeEl = h("div", { class: "filter-range" }, fromE.inp.el, h("span", { class: "muted" }, "–"), toE.inp.el);
@@ -8051,13 +8074,20 @@ async function reportView(name) {
     ...(st.group || st.totals ? [`_group=${enc((st.group || rep.group_by || []).join(","))}`, `_totals=${enc((st.totals || rep.totals || []).join(","))}`] : []),
     ...(st.pivot !== undefined ? [`_pivot=${enc(st.pivot)}`] : []),
   ]);
-  // syncNow - har işga tuşişda "Hozir" yangilanadi; foydalanuvçi özi qöygan paytga tegilmaydi.
-  const isAuto = (e) => e.auto !== undefined && e.inp.el.value === e.auto;
-  const syncNow = () => { for (const e of entries) if (isAuto(e)) { e.inp.el.value = nowLocalInput(); e.auto = e.inp.el.value; } };
-  // Sozlamaga yoziladigan filtrlar: avtomatik "Hozir" yozilmaydi, aks holda payt şu yerda muzlab qolardi.
-  const savedFilters = () => Object.fromEntries(entries.filter((e) => !e.inp.blank() && !isAuto(e)).map((e) => [e.param, e.inp.get()]));
+  // syncDates - har işga tuşişda standart sanalar ("Hozir", "bugun", "oy boşi") yangilanadi; foydalanuvçi özi qöygan
+  // sanaga tegilmaydi. Davrning bir tomoni qölda qöyilgan bölsa, ikkinçisi ham joyida qoladi (davr teskari bölmasin).
+  const untouched = (e) => e.auto !== undefined && e.inp.el.value === e.auto;
+  const isAuto = (e) => untouched(e) && (!toE || (e !== fromE && e !== toE) || (untouched(fromE) && untouched(toE)));
+  const syncDates = () => { for (const e of entries.filter(isAuto)) { e.inp.el.value = toLocalInput(builtinDate(e.param)); e.auto = e.inp.el.value; } };
+  // Sozlamaga yoziladigan holat: avtomatik sana yozilmaydi, aks holda u şu yerda muzlab qolardi.
+  const snapshot = () => {
+    const snap = { hidden: st.hidden || [], order: st.order || [], dates: 1,
+      filters: Object.fromEntries(entries.filter((e) => !e.inp.blank() && !isAuto(e)).map((e) => [e.param, e.inp.get()])) };
+    for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
+    return snap;
+  };
   const load = () => act(slot, [run], async () => {
-    syncNow();
+    syncDates();
     if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && fromE.inp.el.value > toE.inp.el.value) {
       const err = new Error(t("report.period_reversed"));
       err.el = fromE.inp.el;
@@ -8085,7 +8115,7 @@ async function reportView(name) {
   bgBtn.addEventListener("click", () => {
     if (missing()) { out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required"))); return; }
     act(slot, [bgBtn], async () => {
-      syncNow();
+      syncDates();
       const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()];
       if (last) qs.push("columns=" + enc(reportColumns(last.res.columns, st).map((c) => c.name).join(",")));
       qs.push("lang=" + enc(i18n.lang));
@@ -8165,8 +8195,7 @@ async function reportView(name) {
     });
     const save = h("button", { type: "button", class: "btn primary" }, t("report.setup_save"));
     save.addEventListener("click", () => act(slot, [save], async () => {
-      const fv = savedFilters();
-      st = { hidden: st.hidden || [], order: st.order || [], filters: fv, ...(st.group ? { group: st.group } : {}), ...(st.totals ? { totals: st.totals } : {}), ...(st.pivot !== undefined ? { pivot: st.pivot } : {}) };
+      st = snapshot();
       await api("PUT", `/api/v1/settings/user/report/${enc(name)}`, st);
       toast(t("common.saved"));
     }));
@@ -8180,9 +8209,7 @@ async function reportView(name) {
     saveAs.addEventListener("click", () => act(slot, [saveAs], async () => {
       const vn = (window.prompt(t("report.variant_name"), st.variant || "") || "").trim();
       if (!vn) return;
-      const fv = savedFilters();
-      const snap = { hidden: st.hidden || [], order: st.order || [], filters: fv };
-      for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
+      const snap = snapshot();
       variants = [...variants.filter((v) => v.name !== vn), { name: vn, st: snap }].sort((a, b) => a.name.localeCompare(b.name));
       await api("PUT", `/api/v1/settings/user/report_variants/${enc(name)}`, { list: variants });
       st = { ...snap, variant: vn };
@@ -8194,9 +8221,7 @@ async function reportView(name) {
     if (saveShared) saveShared.addEventListener("click", () => act(slot, [saveShared], async () => {
       const vn = (window.prompt(t("report.variant_name"), (st.variant || "").replace(/^\*/, "")) || "").trim();
       if (!vn) return;
-      const fv = savedFilters();
-      const snap = { hidden: st.hidden || [], order: st.order || [], filters: fv };
-      for (const k of ["group", "totals", "pivot"]) if (st[k] !== undefined) snap[k] = st[k];
+      const snap = snapshot();
       shared = [...shared.filter((v) => v.name !== vn), { name: vn, st: snap }].sort((a, b) => a.name.localeCompare(b.name));
       await api("PUT", `/api/v1/settings/shared/report_variants/${enc(name)}`, { list: shared });
       st = { ...snap, variant: "*" + vn };

@@ -73,6 +73,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Faqat aylanma yuritadigan registrning «Qoldiq va aylanmalar» sahifasida server xatosi örniga izoh va harakatlarga havola.
 - «Umumiy sozlamalar» administrator bölmagan foydalanuvçiga faqat köriş uçun oçiladi: avval tahrirlab, saqlaşda rad olardi.
   Köra olmaydigan obyekt havolasida «sxemada topilmadi» örniga huquq yöqligi aytiladi.
+- Hisobotdagi «bugun», «oy boşi» va boşqa standart sanalar har işga tuşişda yangilanadi: dastur yarim tundan ötib oçiq
+  qolsa ham eskirmaydi va sozlamaga yozilmaydi. Eski sozlamalarda qotib qolgan «Hozir» vaqti endi olinmaydi.
 
 **Bosma şakl va namunalar**
 
