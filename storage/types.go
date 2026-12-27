@@ -440,6 +440,8 @@ type LaterMovementCheck struct {
 	// BIR XIL davrdagi harakat ham "keyingi" hisoblanadi, agar uning id'si kattaroq bo'lsa: harakat id'lari o'tkazish
 	// paytida UUIDv7 bilan yaratiladi, ya'ni o'tkazish tartibini beradi. Bo'sh bo'lsa - faqat `period > AfterPeriod`.
 	AfterID string
+	// ExpenseOnly (0.60.1) - faqat çiqim "keyingi" hisoblanadi: undan keyingi yana bir kirim bu yozuvga tayanmaydi.
+	ExpenseOnly bool
 }
 
 // LaterLedgerEntryCheck — Tx.HasLaterLedgerEntry uchun bitta so'rov: "Ledger

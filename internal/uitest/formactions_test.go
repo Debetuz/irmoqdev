@@ -7,13 +7,18 @@ import (
 	"testing"
 )
 
-// `form_actions: both`: pastki tugmalar qatori faqat hujjat ekranga siğmaganda çiqadi (0.59).
-func TestUI_FormActionsBoth(t *testing.T) {
-	a := startAppWith(t, func(dir string) {
-		if err := os.WriteFile(filepath.Join(dir, "zz_app.yaml"), []byte("kind: app\nui: {form_actions: both}\n"), 0o644); err != nil {
+// formActions - sxemaga hujjat tugmalari joyini qöşadi (app.yaml `ui.form_actions`).
+func formActions(t *testing.T, where string) func(dir string) {
+	return func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, "zz_app.yaml"), []byte("kind: app\nui: {form_actions: "+where+"}\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-	})
+	}
+}
+
+// `form_actions: both`: pastki tugmalar qatori faqat hujjat ekranga siğmaganda çiqadi (0.59).
+func TestUI_FormActionsBoth(t *testing.T) {
+	a := startAppWith(t, formActions(t, "both"))
 	a.seed()
 	p := newPage(t, a.url)
 	height := func(h int) {

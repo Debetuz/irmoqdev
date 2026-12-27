@@ -5,6 +5,19 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.60.1 (çiqarilmagan)
+
+- **Öçirişga belgilaş bitta bosişda.** Ötkazilgan hujjatda ötkaziş özi bekor böladi, savol oynasi çiqmaydi, natija xabarda
+  aytiladi: "Ötkaziş bekor qilindi, hujjat öçirişga belgilandi". Belgi avvalgidek olib taşlanadi. Maʼlumotnoma va
+  vazifalarda savol qoldi.
+- **Belgilangan hujjat röyxatdan yöqolmaydi**: çizilgan holda turadi, "Hammasi" sanagiçiga kiradi, jamiga qöşilmaydi.
+  «Yana» menyusidagi belgi bilan yaşiriladi, tanlov şu brauzerda eslab qolinadi. "Qoralama" filtrida körinmaydi. API
+  standarti özgarmadi (`include_deleted`).
+- **Bir partiyaga keyin tuşgan yana bir kirim oldingi kirimni bekor qiliş va belgilaşga tösiq emas**, faqat şu partiyadan
+  olgan keyingi hujjat tösiq (`lock_by` li, `non_negative` yozilgan registr).
+- **Hujjat tugmalari tartibi**: «Saqlaş va ötkaziş», «Saqlaş», «Ötkaziş va yopiş» yonma-yon çapda; bekor qiliş va
+  öçirişga belgilaş öngda.
+
 ## 0.60.0 (2026-12-27)
 
 - **Yarim töldirilgan hujjatni qoralama qilib saqlaş** (1C «Записать»). Avval bitta majburiy maydon böş bölsa ham hujjat

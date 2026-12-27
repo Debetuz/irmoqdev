@@ -109,7 +109,7 @@ func TestUI_PostRights(t *testing.T) {
 	// Kassir: bugungi hujjatni ötkazadi, keyin uni özgartira ham, bekor qila ham, belgilay ham olmaydi.
 	as("cashier", "uz-Cyrl")
 	form(draft)
-	shown("kassir, qoralama", "save post post_close mark")
+	shown("kassir, qoralama", "post save post_close mark")
 	p.click("ötkaziş", cmd("post"))
 	p.until("ötkazildi, faqat köriş", `document.querySelector("main .posted-readonly")?.offsetParent && `+disabled)
 	shown("kassir, ötkazilgan", "")
@@ -186,7 +186,7 @@ func TestUI_PostRights(t *testing.T) {
 	as("full", "ru")
 	p.open("/")
 	form(posted)
-	shown("post", "save post post_close unpost mark")
+	shown("post", "post save post_close unpost mark")
 	if p.str(disabled) != "false" {
 		t.Error("post: ötkazilgan hujjat tahrirlanişi kerak")
 	}

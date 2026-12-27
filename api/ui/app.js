@@ -52,7 +52,8 @@ const state = {
   nav: { user: {}, shared: {} }, // B81: menyu sozlamalari (shaxsiy va hamma uchun)
   catGroup: new Map(), // ierarxik ma'lumotnoma: ro'yxat kaliti -> joriy guruh id (2026-12-01)
   pageKey: "",
-  showDeleted: false, // ro'yxatlarda o'chirishga belgilanganlarni ham ko'rsatish (2026-09-18)
+  showDeleted: false, // ma'lumotnoma va vazifalarda o'chirishga belgilanganlarni ham ko'rsatish (2026-09-18)
+  showDeletedDocs: localStorage.getItem("irmoq_hide_marked_docs") !== "1", // hujjatlarda standart - ha (0.60.1, 1C kabi)
   charts: new Map(), // hisoblar rejasi nomi -> Promise<hisoblar ro'yxati> (2026-09-18)
 };
 
@@ -2490,9 +2491,12 @@ function rowMenu(x, y, items) {
   if (first) first.focus();
 }
 
-// O'chirish belgisi (2026-09-18) — ro'yxatlar standart holda belgilanganlarni
-// ko'rsatmaydi (API ham shunday); shu belgi bilan hammasi ko'rinadi.
-const listQuery = () => (state.showDeleted ? "?include_deleted=true" : "");
+// O'chirish belgisi (2026-09-18): API va ma'lumotnoma ro'yxati standart holda belgilanganlarni ko'rsatmaydi. Hujjat esa
+// belgilangandan keyin ham röyxatda, çizilgan holda qoladi (0.60.1). Qoralama filtrida ular yöq: sanagiçi ham sanamaydi.
+function showMarked(key) {
+  if (!key.startsWith("document/")) return state.showDeleted;
+  return state.showDeletedDocs && (state.listF.get(key) || {}).posted !== "false";
+}
 
 // Sahifalash (2026-09-19): ro'yxat bir so'rovda emas, PAGE_SIZE'lik bo'laklarda
 // (`limit=N+1&offset=..&order=desc`; ortiqcha bitta qator — "keyingisi bor"mi
@@ -2510,7 +2514,7 @@ function pagedQuery(key, desc, opts = {}) {
   p.set("limit", String(PAGE_SIZE + 1));
   p.set("offset", String(pageOf(key) * PAGE_SIZE));
   if (desc) p.set("order", "desc");
-  if (opts.deleted && state.showDeleted) p.set("include_deleted", "true");
+  if (opts.deleted && showMarked(key)) p.set("include_deleted", "true");
   for (const [k, v] of Object.entries(opts.extra || {})) p.set(k, v);
   return "?" + p.toString();
 }
@@ -2627,9 +2631,10 @@ function docCounters(doc, pkey, c) {
     state.pages.delete(pkey);
     render();
   };
-  const items = [["all", t("doc.filter_all"), c.total], ["posted", t("doc.filter_posted"), c.posted], ["draft", t("doc.count_draft"), c.draft]];
+  const total = c.total != null && state.showDeletedDocs ? c.total + (c.deleted || 0) : c.total; // röyxatdagi qatorlar soni
+  const items = [["all", t("doc.filter_all"), total], ["posted", t("doc.filter_posted"), c.posted], ["draft", t("doc.count_draft"), c.draft]];
   if (doc.postable === false && !c.posted && active !== "posted" && active !== "draft") items.splice(1, 2); // ötkazilmaydigan tur
-  if (c.deleted > 0 || state.showDeleted || active === "marked") items.push(["marked", t("doc.count_marked"), c.deleted]);
+  if (c.deleted > 0 || active === "marked") items.push(["marked", t("doc.count_marked"), c.deleted]);
   return h("div", { class: "doc-counters" }, items.map(([key, label, n]) => {
     const b = h("button", { type: "button", class: "doc-counter" + (key === active ? " active" : ""), "aria-pressed": key === active ? "true" : "false" },
       h("span", { class: "doc-counter-label" }, label), n == null ? null : h("span", { class: "doc-counter-n" }, fmtDec(String(n))));
@@ -2640,17 +2645,18 @@ function docCounters(doc, pkey, c) {
 
 // listXlsxButton (B21, 2026-12-01): ro'yxatni joriy filtr/qidiruv bilan Excel'ga (sahifalashsiz, server tomonida).
 // columns (B25) - foydalanuvchi sozlagan ko'rinadigan ustunlar kalitlari (tartib bilan); bo'sh/null - serverning standarti.
-function listXlsxButton(path, extra, fileName, columns) {
+function listXlsxButton(key, extra, fileName, columns) {
   const btn = h("button", { type: "button", class: "btn", title: t("list.xlsx_title") }, t("list.xlsx"));
   btn.addEventListener("click", async () => {
     btn.disabled = true;
     try {
       const p = new URLSearchParams({ format: "xlsx", lang: i18n.lang });
-      if (state.showDeleted) p.set("include_deleted", "true");
+      if (showMarked(key)) p.set("include_deleted", "true");
       for (const [k, v] of Object.entries(extra || {})) p.set(k, v);
       if (columns && columns.length) p.set("columns", columns.join(","));
+      const [kind, name] = key.split("/");
       const token = localStorage.getItem("irmoq_token");
-      const resp = await fetch(`${path}?${p}`, { headers: token ? { Authorization: "Bearer " + token } : {} });
+      const resp = await fetch(`/api/v1/${kind}s/${enc(name)}?${p}`, { headers: token ? { Authorization: "Bearer " + token } : {} });
       if (!resp.ok) { let d = null; try { d = await resp.json(); } catch { /* */ } throw await apiError(d, resp.status); }
       const url = URL.createObjectURL(await resp.blob());
       const a = h("a", { href: url, download: `${fileName}.xlsx` });
@@ -2764,10 +2770,13 @@ function listColsDialog(pkey, arr) {
   document.body.append(overlay);
 }
 
-function deletedToggle() {
-  const cb = h("input", { type: "checkbox", checked: state.showDeleted });
+function deletedToggle(docs) {
+  const cb = h("input", { type: "checkbox", checked: docs ? state.showDeletedDocs : state.showDeleted });
   cb.addEventListener("change", () => {
-    state.showDeleted = cb.checked;
+    if (docs) {
+      state.showDeletedDocs = cb.checked;
+      localStorage.setItem("irmoq_hide_marked_docs", cb.checked ? "" : "1");
+    } else state.showDeleted = cb.checked;
     state.pages.clear();
     render();
   });
@@ -2776,22 +2785,26 @@ function deletedToggle() {
 
 // trashLink - belgilanganlar körinib turganda administrator ularni butunlay öçiriş sahifasini röyxatning özidan topadi (A7).
 function trashLink(marked) {
-  if (!(state.showDeleted || marked) || !((state.meta || {}).me || {}).admin) return null;
+  if (!marked || !((state.meta || {}).me || {}).admin) return null;
   return h("a", { class: "btn trash-link", href: "#/trash" }, t("nav.trash") + " \u2192");
 }
+
+// markedText - belgilaş natijasi. Hujjatda savol yöq (0.60.1): ötkaziş özi bekor bölgani şu yerda aytiladi, belgi esa
+// olib taşlanadi va hujjat qayta ötkaziladi.
+const markedText = (posted) => t(posted ? "doc.marked_unposted_toast" : "deletion.marked_toast");
 
 // deletionMarkButton — "O'chirishga belgilash" / "Belgini olib tashlash".
 // path — elementning API yo'li (…/{id}); slot — xato ko'rsatiladigan joy;
 // confirmText — belgilashdan oldingi tasdiq savoli (bo'sh bo'lsa so'ralmaydi);
-// onDone — muvaffaqiyatdan keyin.
-function deletionMarkButton(path, deleted, slot, confirmText, onDone) {
+// onDone — muvaffaqiyatdan keyin; posted — ötkazilgan hujjat (belgilaş uni bekor ham qiladi).
+function deletionMarkButton(path, deleted, slot, confirmText, onDone, posted) {
   const b = h("button", { type: "button", class: "btn " + (deleted ? "" : "danger") },
     deleted ? t("deletion.unmark") : t("deletion.mark"));
   b.addEventListener("click", () => {
     if (!deleted && confirmText && !window.confirm(confirmText)) return;
     act(slot, [b], async () => {
       await api("POST", path + "/deletion-mark", { deleted: !deleted });
-      toast(deleted ? t("deletion.unmarked_toast") : t("deletion.marked_toast"));
+      toast(deleted ? t("deletion.unmarked_toast") : markedText(posted));
       onDone();
     });
   });
@@ -3059,8 +3072,8 @@ async function catalogList(name) {
       left: [h("a", { class: "btn primary", href: `#/catalog/${enc(name)}/new` }, t("common.new"))],
       right: [catSearchable(cat) ? listSearch(pkey) : null, viewModeSwitch(pkey, modes, mode)],
       more: [
-        listXlsxButton(`/api/v1/catalogs/${enc(name)}`, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])),
-        catalogImportButton(cat), onecSyncButton(cat), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(), trashLink(),
+        listXlsxButton(pkey, { ...listQExtra(pkey), ...(curGroup ? { parent: curGroup } : {}) }, lbl(cat), listExportKeys(arr, cat.hierarchical ? ["is_group", "parent"] : [])),
+        catalogImportButton(cat), onecSyncButton(cat), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(), trashLink(state.showDeleted),
       ],
     }),
     crumbs,
@@ -3715,7 +3728,7 @@ async function taskList(name) {
   return h("div", null,
     listHead(lbl(task), t("task.kicker"), {
       left: [h("a", { class: "btn primary", href: `#/task/${enc(name)}/new` }, t("common.new"))],
-      more: [deletedToggle(), trashLink()],
+      more: [deletedToggle(), trashLink(state.showDeleted)],
     }),
     await fixedFilterBar(task.fields, fx),
     h("section", { class: "card flush" },
@@ -4262,8 +4275,8 @@ async function documentList(name) {
       ],
       right: [docSearchable(doc) ? listSearch(pkey) : null],
       more: [
-        listXlsxButton(`/api/v1/documents/${enc(name)}`, { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx }, lbl(doc), listExportKeys(arr)),
-        onecDocSyncButton(doc), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(), trashLink((state.listF.get(pkey) || {}).only_deleted),
+        listXlsxButton(pkey, { ...listQExtra(pkey), ...docListExtra(doc, pkey), ...fx }, lbl(doc), listExportKeys(arr)),
+        onecDocSyncButton(doc), panelToggle(pkey, !!panel), listColsButton(pkey, arr), deletedToggle(true), trashLink((counts && counts.deleted > 0) || (state.listF.get(pkey) || {}).only_deleted),
       ],
     }),
     await fixedFilterBar(doc.header, fx),
@@ -6455,7 +6468,7 @@ function docRowMenu(doc, name, r, x, y) {
   if (doc.can_write !== false && (!r.posted || doc.can_unpost !== false)) { // ötkazilganni belgilaş uni bekor qiladi
     items.push("-", r.deleted
       ? { label: t("deletion.unmark"), onClick: run(() => api("POST", base + "/deletion-mark", { deleted: false }), t("deletion.unmarked_toast")) }
-      : { label: t("deletion.mark"), danger: true, onClick: () => { if (window.confirm(r.posted ? t("doc.confirm_mark_posted") : t("doc.confirm_mark"))) run(() => api("POST", base + "/deletion-mark", { deleted: true }), t("deletion.marked_toast"))(); } });
+      : { label: t("deletion.mark"), danger: true, onClick: run(() => api("POST", base + "/deletion-mark", { deleted: true }), markedText(r.posted)) });
   }
   rowMenu(x, y, items);
 }
@@ -6711,10 +6724,7 @@ async function documentForm(name, id) {
   // avval o'tkazishdan chiqaradi (serverda, bitta tranzaksiyada).
   const markBtn = id && doc.can_write !== false && !(posted && doc.can_unpost === false)
     ? deletionMarkButton(`/api/v1/documents/${enc(name)}/${enc(id)}`, deleted, slot,
-      posted
-        ? t("doc.confirm_mark_posted")
-        : t("doc.confirm_mark"),
-      () => render())
+      "", () => render(), posted)
     : null;
 
   // Shu hujjat ASOSIDA kiritilishi mumkin bo'lgan hujjat turlari (metadata'dagi
@@ -6795,11 +6805,11 @@ async function documentForm(name, id) {
     actions = [h("span", { class: "spacer" }), cmdTag("mark", markBtn)];
   } else if (posted) {
     const edit = !readonlyPosted;
-    actions = [
-      edit ? cmdTag("save", hotkey("save", button(t("common.save"), "", () => repostFlow(false)))) : null,
-      h("span", { class: "spacer" }),
+    actions = [ // tartib (0.60.1): ötkaziş, saqlaş, ötkazib yopiş; öng tomonda bekor qiliş va belgi
       edit ? cmdTag("post", hotkey("post", button(t("doc.post_action"), "primary", () => repostFlow(false)))) : null,
+      edit ? cmdTag("save", hotkey("save", button(t("common.save"), "", () => repostFlow(false)))) : null,
       edit ? cmdTag("post_close", button(t("doc.post_and_close"), "", () => repostFlow(true))) : null,
+      h("span", { class: "spacer" }),
       doc.can_unpost !== false ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
         await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         toast(t("doc.unposted_toast"));
@@ -6809,16 +6819,17 @@ async function documentForm(name, id) {
       cmdTag("mark", markBtn),
     ].filter(Boolean);
   } else {
+    const end = h("span", { class: "spacer" });
     actions = [
+      doc.can_post !== false ? cmdTag("post", hotkey("post", button(t("doc.save_and_post"), "primary", () => postFlow(false)))) : null,
       cmdTag("save", hotkey("save", button(t("common.save"), doc.postable === false ? "primary" : "", async () => {
         const docId = await save();
         toast(savedText, savedText === t("common.saved") ? undefined : "info");
         dirtyGuard = null;
         reopen(docId);
       }))),
-      h("span", { class: "spacer" }),
-      doc.can_post !== false ? cmdTag("post", hotkey("post", button(t("doc.save_and_post"), "primary", () => postFlow(false)))) : null,
       doc.can_post !== false ? cmdTag("post_close", button(t("doc.post_and_close"), "", () => postFlow(true))) : null,
+      end,
       cmdTag("mark", markBtn),
     ].filter(Boolean);
     // Forma buyruqlari (2026-12-07, form_commands:): server skripti joriy qiymatlar bilan bajariladi, natija
@@ -6832,7 +6843,7 @@ async function documentForm(name, id) {
       for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
       applySections(res.sections);
     })));
-    if (cmdButtons.length) actions.splice(1, 0, ...cmdButtons);
+    if (cmdButtons.length) actions.splice(actions.indexOf(end), 0, ...cmdButtons);
   }
 
   // Bosqich (Document.States, 2026-09-19; marshrut B71): saqlangan, belgilanmagan hujjatda tanlash. Marshrut

@@ -676,6 +676,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				}
 				checks = append(checks, storage.LaterMovementCheck{
 					Register: t.register, Key: t.key, AfterPeriod: t.period, ExcludeRecorderID: id, AfterID: t.lastID,
+					ExpenseOnly: laterExpenseOnly(regByName[t.register]),
 				})
 				order = append(order, t)
 			}
@@ -1420,10 +1421,22 @@ func laterBlocks(rd *metadata.RegisterDef) bool {
 	if on, _ := rd.SequenceRule(); on {
 		return true
 	}
+	return !guarded(rd)
+}
+
+// laterExpenseOnly - tösiq faqat keyingi çiqim, yaʼni şu partiyadan olgan hujjat (0.60.1). Bir partiyaga keyin tuşgan
+// yana bir kirim bekor qilinayotganiga tayanmaydi, ilgari esa uni öçirişga belgilaşni ham taqiqlardi.
+func laterExpenseOnly(rd *metadata.RegisterDef) bool {
+	on, expenseOnly := rd.SequenceRule()
+	return on && expenseOnly && guarded(rd)
+}
+
+// guarded - har resursda `non_negative` yozilgan: qoldiq minusi bekor qilişda tekşiriladi yoki muallif unga ruxsat bergan.
+func guarded(rd *metadata.RegisterDef) bool {
 	for _, f := range rd.Resources {
 		if f.NonNegative == nil {
-			return true
+			return false
 		}
 	}
-	return false
+	return true
 }

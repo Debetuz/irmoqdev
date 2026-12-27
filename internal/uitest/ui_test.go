@@ -458,8 +458,8 @@ func TestUI_GroupPostMixed(t *testing.T) {
 	p.expectError("409")
 	p.expectError("422")
 	p.open("/#/document/Sale")
-	p.until("röyxat oçildi", `document.querySelectorAll('main tbody input[type="checkbox"]').length === 6`)
-	if err := p.eval(`(() => { state.showDeleted = true; render(); window.confirm = () => false; })()`, nil); err != nil {
+	p.until("röyxat oçildi", `document.querySelectorAll('main tbody input[type="checkbox"]').length === 7`)
+	if err := p.eval(`(() => { window.confirm = () => false; })()`, nil); err != nil {
 		t.Fatal(err)
 	}
 	all := `document.querySelector('main thead input[type="checkbox"]')`

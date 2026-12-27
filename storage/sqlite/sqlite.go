@@ -1358,6 +1358,9 @@ func (t *sqliteTx) HasLaterMovement(ctx context.Context, checks []storage.LaterM
 			conds = append(conds, colRecorderID+" <> ?", colPeriod+" > ?")
 			args = append(args, c.ExcludeRecorderID, formatTime(c.AfterPeriod))
 		}
+		if c.ExpenseOnly {
+			conds = append(conds, "movement_kind = 'expense'")
+		}
 
 		q := fmt.Sprintf("SELECT %s FROM %s WHERE %s LIMIT 1", colRecorderID, table, strings.Join(conds, " AND "))
 		var blockingID string

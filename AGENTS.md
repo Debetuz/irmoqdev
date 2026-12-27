@@ -780,8 +780,11 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     The "later document" unpost check (`HasLaterMovement`) applies only to
     order-dependent balance registers (rule 62; `document.laterBlocks`,
     2026-12-26): a later cash, debt or ledger row never blocks an unpost or a
-    deletion mark. A balance register whose resource has no `non_negative`
-    declaration keeps the old block, because nothing else guards it. The check
+    deletion mark. In a register whose rule is "later expense" (`lock_by`)
+    only a later expense on the key blocks, not another receipt into the same
+    batch (`document.laterExpenseOnly`, 0.60.1). A balance register whose
+    resource has no `non_negative` declaration keeps the old block, because
+    nothing else guards it. The check
     orders movements by `(period, id)` - movement ids are UUIDv7 created at posting, so
     `id` gives posting order within one period - and on balance registers
     it only blocks an unpost that decreases the balance; an unpost that only
