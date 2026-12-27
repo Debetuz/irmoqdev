@@ -7766,12 +7766,12 @@ function pieChart(all, aria, opts = {}) {
     const rest = all.slice(29);
     const scale = Math.max(0, ...rest.map((r) => (r.src.split(".")[1] || "").length));
     const sum = decSum(rest.map((r) => r.src), scale);
-    rows = all.slice(0, 29).concat([{ label: t("report.chart_other"), src: sum, text: fmtDec(trimDecZeros(sum)), v: parseFloat(sum) || 0 }]);
+    rows = all.slice(0, 29).concat([{ label: t("report.chart_other"), src: sum, text: fmtDec(sum), v: parseFloat(sum) || 0 }]);
   }
   const pos = rows.filter((r) => r.v > 0);
   const totalF = pos.reduce((a, r) => a + r.v, 0);
   const tScale = Math.max(0, ...pos.map((r) => (r.src.split(".")[1] || "").length));
-  const totalText = pos.length ? fmtDec(trimDecZeros(decSum(pos.map((r) => r.src), tScale))) : "";
+  const totalText = pos.length ? fmtDec(decSum(pos.map((r) => r.src), tScale)) : ""; // jadvaldagi jami bilan bir xil aniqlikda
   const size = 220, cx = size / 2, cy = size / 2, Ro = 100, Ri = opts.full ? 0 : 58; // BI-2: full - to'liq doira (pie)
   const svg = svgEl("svg", { class: "chart chart-pie-svg", viewBox: `0 0 ${size} ${size}`, role: "img", "aria-label": aria });
   const pt = (rad, a) => `${(cx + rad * Math.sin(a)).toFixed(2)} ${(cy - rad * Math.cos(a)).toFixed(2)}`;
@@ -8564,7 +8564,7 @@ function seriesChart(res, refs, ch) {
         x = xOf(i) - (bw * bars.length) / 2 + j * bw;
       }
       const rect = svgEl("rect", { x, y: Math.min(y0, y1), width: Math.max(1, bw - 1), height: Math.max(1, Math.abs(y1 - y0)), class: s.cls + (v < 0 ? " chart-neg" : "") + (ch.onPick ? " pick" : "") });
-      rect.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(trimDecZeros(r.cells[s.value]))}`));
+      rect.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(r.cells[s.value])}`));
       if (ch.onPick) rect.addEventListener("click", () => ch.onPick(i));
       svg.append(rect);
       if (s.labels) svg.append(svgEl("text", { x: x + bw / 2, y: Math.min(y0, y1) - 3, class: "chart-value", "text-anchor": "middle" }, shortNum(v)));
@@ -8582,7 +8582,7 @@ function seriesChart(res, refs, ch) {
     pts.forEach((p, i) => {
       if (!p) return;
       const c = svgEl("circle", { cx: p[0], cy: p[1], r: 3, class: "series-dot " + s.cls + (ch.onPick ? " pick" : "") });
-      c.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(trimDecZeros(rows[i].cells[s.value]))}`));
+      c.append(svgEl("title", {}, `${labels[i]} · ${lbl(s.f)}: ${fmtDec(rows[i].cells[s.value])}`));
       if (ch.onPick) c.addEventListener("click", () => ch.onPick(i));
       svg.append(c);
       if (s.labels) svg.append(svgEl("text", { x: p[0], y: p[1] - 8, class: "chart-value", "text-anchor": "middle" }, shortNum(val(rows[i], s))));
