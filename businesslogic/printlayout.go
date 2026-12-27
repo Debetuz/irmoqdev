@@ -30,6 +30,9 @@ type PrintContext struct {
 	Sections   map[string][]map[string]interface{}
 	Query      QueryRunner
 	Constants  map[string]interface{}
+
+	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
+	QueryPrivileged QueryRunner
 }
 
 // PrintPut — bitta chiqarish.
@@ -96,7 +99,7 @@ func RunPrint(reg *metadata.SchemaRegistry, ctx PrintContext) ([]PrintPut, error
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if err := s.Add("query", newQueryGlobal(ctx.Query, reg)); err != nil {
+	if err := s.Add("query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)); err != nil {
 		return nil, err
 	}
 	l := ctx.Layout

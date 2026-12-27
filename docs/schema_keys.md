@@ -97,7 +97,8 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 ## Rollar
 
 `permissions.http_services` - HTTP xizmatiga huquq. Qator qoidalarida `accounts_attr` (ruxsat etilgan hisoblar
-foydalanuvçi atributidan) va `subconto_attr` (subkonto qiymati atributdan).
+foydalanuvçi atributidan) va `subconto_attr` (subkonto qiymati atributdan). `row_access` skriptdagi `query` ga ham
+taʼsir qiladi (ötkaziş skripti va `post_external` dan taşqari); çeklovsiz öqiş - `query.privileged`.
 
 ## Kengaytma
 

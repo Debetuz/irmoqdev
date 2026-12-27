@@ -64,6 +64,9 @@ type ProcessorContext struct {
 	// foydalanuvchi belgilagan qator kalitlari (processor_result.go).
 	Preview  bool
 	Selected map[string]bool
+
+	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
+	QueryPrivileged QueryRunner
 }
 
 // ProcessorResult — ishlov natijasi.
@@ -224,7 +227,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"params", params},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query, reg)},
+		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
 		{"http", newHTTPGlobal(allowedDomains, ctx.Endpoints)},
 		{"onec", newOneCGlobal(ctx.OneC)},
 		{"ai", newAIGlobal(ctx.AI)},

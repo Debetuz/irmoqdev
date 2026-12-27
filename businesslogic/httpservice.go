@@ -44,6 +44,9 @@ type HTTPServiceContext struct {
 	Request   HTTPRequest
 	Query     QueryRunner
 	Constants map[string]interface{}
+
+	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
+	QueryPrivileged QueryRunner
 }
 
 // DocumentCreate — `documents.X.add` buferi (sarlavha va tabel qismlari JSON shaklida,
@@ -90,7 +93,7 @@ func RunHTTPService(reg *metadata.SchemaRegistry, ctx HTTPServiceContext) (*HTTP
 		{"request", req},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query, reg)},
+		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
 		{"catalogs", &processorCatalogs{reg: reg, result: pr}},
 		{"documents", &scriptDocuments{reg: reg, list: &res.Documents, max: httpMaxDocuments}},
 		{"notify", newNotifyFunction(&res.Notifications, reg)},

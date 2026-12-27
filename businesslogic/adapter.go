@@ -543,8 +543,10 @@ func newBalancesGlobal(reg *metadata.SchemaRegistry, reader BalanceReader, liste
 type queryNamespace struct {
 	tengo.ObjectImpl
 	runner QueryRunner
-	reg    *metadata.SchemaRegistry // query.account uchun (nil - account xato beradi)
-	charts map[string]*chartCache   // query.account: hisoblar rejasi keshi (bir ijro ichida)
+	// privileged - query.privileged (faqat asosiy obyektda): foydalanuvçining qator çeklovisiz öqiydi (2026-12-27).
+	privileged *queryNamespace
+	reg        *metadata.SchemaRegistry // query.account uchun (nil - account xato beradi)
+	charts     map[string]*chartCache   // query.account: hisoblar rejasi keshi (bir ijro ichida)
 }
 
 func (q *queryNamespace) TypeName() string   { return "query" }
@@ -558,11 +560,18 @@ func (q *queryNamespace) IndexGet(index tengo.Object) (tengo.Object, error) {
 		return &tengo.UserFunction{Name: "run", Value: q.run}, nil
 	}
 	if ok {
+		if key.Value == "privileged" && q.privileged != nil {
+			return q.privileged, nil
+		}
 		if f := q.queryHelper(key.Value); f != nil {
 			return &tengo.UserFunction{Name: key.Value, Value: f}, nil
 		}
 	}
-	return nil, fmt.Errorf("businesslogic: query: noma'lum metod (bor: run, get, rows, find, title, slice_last)")
+	more := ""
+	if q.privileged != nil {
+		more = ", privileged"
+	}
+	return nil, fmt.Errorf("businesslogic: query: noma'lum metod (bor: run, get, rows, find, title, slice_last, account%s)", more)
 }
 
 func (q *queryNamespace) run(args ...tengo.Object) (tengo.Object, error) {
@@ -647,9 +656,10 @@ func queryResultValue(v interface{}) (tengo.Object, error) {
 	return nil, fmt.Errorf("kutilmagan qiymat turi %T", v)
 }
 
-// newQueryGlobal — Run() ichida bitta ijro uchun `query` global'i.
-func newQueryGlobal(runner QueryRunner, reg *metadata.SchemaRegistry) *queryNamespace {
-	return &queryNamespace{runner: runner, reg: reg}
+// newQueryGlobal — Run() ichida bitta ijro uchun `query` global'i. privileged - query.privileged uçun (nil - aniq xato);
+// ötkaziş skriptida ikkalasi bitta: u doim çeklovsiz öqiydi.
+func newQueryGlobal(runner, privileged QueryRunner, reg *metadata.SchemaRegistry) *queryNamespace {
+	return &queryNamespace{runner: runner, reg: reg, privileged: &queryNamespace{runner: privileged, reg: reg}}
 }
 
 // fillNamespace — "asosida kiritish" skriptiga `fill` global nomi bilan beriladigan

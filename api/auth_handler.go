@@ -261,8 +261,11 @@ type principal struct {
 
 type principalKey struct{}
 
-func principalOf(r *http.Request) *principal {
-	p, _ := r.Context().Value(principalKey{}).(*principal)
+func principalOf(r *http.Request) *principal { return principalFrom(r.Context()) }
+
+// principalFrom - ctx'dagi foydalanuvçi; nil - oçiq rejim yoki tizim işi (reglament, migratsiya, Telegram işlovçisi).
+func principalFrom(ctx context.Context) *principal {
+	p, _ := ctx.Value(principalKey{}).(*principal)
 	return p
 }
 

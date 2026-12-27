@@ -174,12 +174,18 @@ type PlanTable struct {
 	Kind    string
 	Name    string
 	Section string
+	// Filter - manbaning özidagi qator çeklovi (RLS, query.RunScoped): ustunlar Alias bilan. Şart WHERE'ga emas, manbaning
+	// içiga yoziladi - LEFT JOIN'da begona qator NULL böladi, asosiy qator yöqolmaydi.
+	Filter PlanExpr
 }
 
 // PlanSubquery — `(so'rov) AS alias`.
 type PlanSubquery struct {
 	Alias string
 	Query *PlanQuery
+	// Dataset - jonli Dataset.X dan yoyilgan bölsa uning nomi; Filter - PlanTable.Filter bilan bir xil.
+	Dataset string
+	Filter  PlanExpr
 }
 
 // PlanVirtual — virtual jadval (so'rov tili 4-bosqich): registr qoldig'i/aylanmasi yoki ma'lumot registri "eng so'nggi qiymat" kesimi.
@@ -219,6 +225,14 @@ type PColumn struct {
 	T      ColType
 	// JSON — ustun bazada JSON (PostgreSQL JSONB, ПВХ xususiyatlari): SQL'da CAST(... AS TEXT).
 	JSON bool
+}
+
+// PSubconto - provodkaning subconto JSON ustunidan (subconto_dt | subconto_ct) bitta tur qiymati (UUID). Sörov tilida yöq:
+// faqat qator çeklovida (PlanTable.Filter) işlatiladi.
+type PSubconto struct {
+	Alias  string
+	Column string
+	Name   string
 }
 
 // PLiteral — literal; Text — manba matni (decimal ANIQ matn, satr — dekodlangan, bool — TRUE/FALSE).
@@ -331,6 +345,7 @@ type PResultColumn struct {
 }
 
 func (e *PColumn) Type() ColType       { return e.T }
+func (e *PSubconto) Type() ColType     { return ColType{Kind: ValUUID} }
 func (e *PLiteral) Type() ColType      { return e.T }
 func (e *PParam) Type() ColType        { return e.T }
 func (e *PCall) Type() ColType         { return e.T }
@@ -347,6 +362,7 @@ func (e *PScalar) Type() ColType       { return e.T }
 func (e *PResultColumn) Type() ColType { return e.T }
 
 func (*PColumn) planExpr()       {}
+func (*PSubconto) planExpr()     {}
 func (*PLiteral) planExpr()      {}
 func (*PParam) planExpr()        {}
 func (*PCall) planExpr()         {}
@@ -442,9 +458,9 @@ func dumpSource(src PlanSource) string {
 		if x.Section != "" {
 			n += "." + x.Section
 		}
-		return n + " AS " + x.Alias
+		return n + " AS " + x.Alias + dumpFilter(x.Filter)
 	case *PlanSubquery:
-		return "(" + x.Query.Dump() + ") AS " + x.Alias
+		return "(" + x.Query.Dump() + ") AS " + x.Alias + dumpFilter(x.Filter)
 	case *PlanVirtual:
 		var args []string
 		for _, a := range []PlanExpr{x.AsOf, x.From, x.To} {
@@ -463,11 +479,20 @@ func dumpSource(src PlanSource) string {
 	return "?"
 }
 
+func dumpFilter(e PlanExpr) string {
+	if e == nil {
+		return ""
+	}
+	return " FILTER " + DumpExpr(e)
+}
+
 // DumpExpr — ifodaning qisqa matni; turlar decimal shkalasini ko'rsatadi (aniqlik testlari uchun).
 func DumpExpr(e PlanExpr) string {
 	switch x := e.(type) {
 	case *PColumn:
 		return x.Alias + "." + x.Column
+	case *PSubconto:
+		return x.Alias + "." + x.Column + "[" + x.Name + "]"
 	case *PLiteral:
 		if x.T.Kind == ValString {
 			return "'" + strings.ReplaceAll(x.Text, "'", "''") + "'"

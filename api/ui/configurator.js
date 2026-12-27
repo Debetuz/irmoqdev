@@ -1367,9 +1367,9 @@ function registerTengoCompletion() {
       const items = [];
       const item = (it, label, insert) => ({ label, kind: it.kind === "method" ? K.Method : it.kind === "builtin" ? K.Function : K.Variable,
         detail: it.signature, documentation: { value: langDoc(it) }, insertText: insert, range });
-      // `ns.Obyekt.` - shu global metodlari.
+      // `ns.Obyekt.` yoki `query.privileged.` - shu global metodlari.
       let m = /\b(\w+)\.(\w+)\.\w*$/.exec(line);
-      if (m && (ref.schema[m[1]] || []).includes(m[2])) {
+      if (m && ((ref.schema[m[1]] || []).includes(m[2]) || isNamespace(ref, m[1], m[2]))) {
         for (const it of ref.items) if (it.kind === "method" && it.owner === m[1]) items.push(item(it, it.name, it.name + "("));
         return { suggestions: items };
       }
@@ -1380,6 +1380,7 @@ function registerTengoCompletion() {
         for (const n of objs) items.push({ label: n, kind: K.Struct, detail: m[1] + "." + n, insertText: n, range });
         // Sxema obyektli global'da (movements.<Registr>) metod obyekt nomidan keyin keladi.
         if (!objs.length) for (const it of ref.items) if (it.kind === "method" && it.owner === m[1]) items.push(item(it, it.name, it.name + "("));
+        for (const it of ref.items) if (it.kind === "namespace" && it.owner === m[1]) items.push({ ...item(it, it.name, it.name), kind: K.Module });
         if (!items.length) for (const it of ref.items) if (it.kind === "method" && it.owner === "decimal") items.push(item(it, it.name, it.name + "("));
         return { suggestions: items };
       }

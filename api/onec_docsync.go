@@ -199,7 +199,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		}
 		res, err := businesslogic.RunFill(s.reg(), script, businesslogic.FillContext{
 			Target: doc, OneCSource: src, OneCRef: rv.ref,
-			Query: s.scriptQuery(r.Context()), Constants: consts, OneC: s.scriptOneC(r.Context()),
+			Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts, OneC: s.scriptOneC(r.Context()),
 		})
 		if err != nil {
 			return nil, err

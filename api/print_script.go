@@ -13,8 +13,8 @@ import (
 
 // scriptPrint — işlov skriptida `print.pdf(obyekt, id, shakl[, til])` (0.30): GET .../print.pdf bilan AYNAN bir xil yo'l
 // (bosma shakl maketi, skripti, til, joriy foydalanuvchining yashirin maydonlari), faqat natija skriptga fayl bo'lib
-// qaytadi (masalan, `telegram.send(..., {file: f})`). Skript ishonchli sxema kodi: qator çeklovi bu yerda qo'llanmaydi
-// (`query.run` kabi), yashirin maydonlar esa olib tashlanadi.
+// qaytadi (masalan, `telegram.send(..., {file: f})`). Qator çeklovi bu yerda qo'llanmaydi: hujjat id'sini
+// skript tanlaydi (`query` esa foydalanuvçi doirasida öqiydi, rls_script.go), yashirin maydonlar olib tashlanadi.
 func (s *Server) scriptPrint(ctx context.Context) businesslogic.PrintRenderer {
 	return &printRenderer{s: s, ctx: ctx}
 }

@@ -123,7 +123,13 @@ func (q *queryNamespace) account(args ...tengo.Object) (tengo.Object, error) {
 
 // accountFromElement — element va (guruhli ma'lumotnomada) ota guruhlar bo'yicha birinchi to'ldirilgan hisob.
 func (q *queryNamespace) accountFromElement(cat *metadata.CatalogDef, field, id string) (string, string, error) {
-	if q.runner == nil {
+	// Element va guruhlari qator çeklovisiz öqiladi (2026-12-27): guruh foydalanuvçiga yaşirin bölsa standart hisob jim
+	// qaytib, ötkaziş yozadigan hisobdan farq qilardi. Taşqariga faqat hisob ID'si çiqadi.
+	run := q.runner
+	if q.privileged != nil && q.privileged.runner != nil {
+		run = q.privileged.runner
+	}
+	if run == nil {
 		return "", "", fmt.Errorf("businesslogic: query.account: bu ijroda so'rov bajarish imkoni yo'q")
 	}
 	cols := "t." + field + " AS v"
@@ -137,7 +143,7 @@ func (q *queryNamespace) accountFromElement(cat *metadata.CatalogDef, field, id 
 			break
 		}
 		seen[cur] = true
-		rows, err := q.runner(src, map[string]interface{}{"id": cur})
+		rows, err := run(src, map[string]interface{}{"id": cur})
 		if err != nil {
 			return "", "", fmt.Errorf("businesslogic: query.account: %w", err)
 		}

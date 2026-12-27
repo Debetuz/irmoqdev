@@ -6048,7 +6048,7 @@ Tuzatilmagan, Ibrohim qarori kerak (töliq röyxat sinov hisobotida):
 
 - Qator çeklovi (RLS) skriptdagi `query.run` ga taʼsir qilmaydi (2026-10-02 qarori): çeklangan foydalanuvçi forma
   buyruği orqali begona qatorlarni köradi. Variantlar: skript sörovini çeklangan foydalanuvçiga rad etiş; qamrovni
-  sörovga qöllaş; `privileged: true` bilan aniq ruxsat.
+  sörovga qöllaş; `privileged: true` bilan aniq ruxsat. (Hal qilindi: "Qator çeklovi skript sörovida" bölimi.)
 - `reject()` matnlari til bilmaydi (savdo 81, korxona 133 ta): rus interfeysida özbek lotin xabari.
 - Qatorsiz hujjat ötadi; skript uçun xotira çegarasi yöq; `irmoq check` boşqa kontekst globalini payqamaydi;
   `min_platform` maslahati rol amallarini körmaydi; korxona «qölda operatsiya»da subkonto maydoni yöq.
@@ -6073,3 +6073,34 @@ ikkinçi usul borligi, lekin ikki kamçiligi körindi: faqat birinçi yetişmov�
   Savdodagi skript tekşiruvlari olib taşlanmadi: sotuvda ular rezervni ham hisobga oladi.
 - Test: `api/shortages_test.go` (SQLite + PostgreSQL), `storage/nonnegative_test.go` (sörovlar soni),
   `TestUI_AllShortages`. AGENTS.md - 57-qoida.
+
+## Qator çeklovi skript sörovida (2026-12-27)
+
+2026-10-02 dagi "skript - işonçli sxema kodi, qator çeklovi unga taʼsir qilmaydi" qarori BEKOR qilindi (Ibrohim, A1).
+Sabab: demodagi çeklangan sotuvçi "Qoldiq böyiça töldiriş" tugmasi bilan boşqa tovarlar qoldig'ini körardi. Skript muallifi
+şartni özi yozişi kerak edi, unutsa heç kim payqamasdi.
+
+- **Skript muallifi emas, platforma çeklaydi.** `query.*` ötkazişdan boşqa hamma skriptda foydalanuvçining `row_access`
+  doirasida öqiydi. Natija öşa foydalanuvçining röyxatlari bilan bir xil böladi (test har namuna rolda soliştiradi).
+  Bitta farq: ikki rol bir obyektni turli maydon böyiça çeklasa, röyxat 403 beradi (`errRowConflict`), skript esa ikkala
+  rol qatorlarini birga köradi.
+- **Şart rejaga qöyiladi, matnga emas** (`query/scope.go`): FROM, JOIN, havola böyiça yaşirin JOIN, içki sörov, tabel
+  qismi, virtual jadvallar, dataset. Skript sörovni qanday yozmasin, manba çeklovsiz qolmaydi; reja nomaʼlum tugunni
+  uçratsa xato beradi.
+- **Çeklovsiz öqiş - `query.privileged`, skriptda körinib turadi.** "Işonçli skript" belgisi butun faylga emas, bitta
+  çaqiruvga: bitta skriptda takror kodni tekşiriş (hamma qator kerak) va röyxat töldiriş (faqat öziniki) birga uçraydi.
+- **Ötkaziş skripti va `post_external` çeklovsiz.** Aks holda bitta hujjat ikki foydalanuvçida turliça harakat yozardi
+  (FIFO, ortaça narx), fiskal çekka ham turliça maʼlumot ketardi.
+- **`query.account` doim töliq qidiradi.** Tovar guruhi yaşirin bölsa standart hisob jim qaytib, forma va ötkaziş har xil
+  hisob körsatardi. Taşqariga faqat hisob ID'si çiqadi.
+- **Çeklangan öqişdan keyin `dataset.put` rad etiladi** (yozişdan oldin): nusxa hamma uçun bitta, çeklangan foydalanuvçi uni
+  öz qatorlari bilan almaştirib qöyardi. Işlovning boşqa yozuvlari (maʼlumotnoma, hujjat) çeklanmaydi - muallif işi.
+- **Tabel qismi şarti EXISTS** (`doc_id IN (...)` emas): 100 000 hujjatda bitta hujjat qatorlarini öqiş SQLite'da ~100 ms edi.
+- PostgreSQL çeklov va skript şartini bitta `WHERE` ga birlaştiradi: skript şartidagi xato (nolga böliş) nazariy jihatdan
+  yaşirin qatorda ham çiqişi mumkin. Qabul qilindi: bunday skript çeklovsiz foydalanuvçida ham yiqiladi, drayver matni
+  esa foydalanuvçiga körsatilmaydi (C-F27).
+- **Rad etiş varianti tanlanmadi**: çeklangan foydalanuvçida narx qöyiladigan `on_change` ham toxtab qolardi.
+- **Obyektga umuman huquqi yöqligi** skriptga avvalgidek taʼsir qilmaydi, faqat qator qoidalari. `hidden_fields` va
+  `print.pdf(obyekt, id)` ham qamrovda emas. Nusxa dataset'da öz qoidasi bölmasa - xato (`datasetScope` bilan bir xil).
+- Test: `api/rls_script_test.go` (topilma), `api/rls_script_kinds_test.go` (9 tur skript, 7 foydalanuvçi, har rol),
+  `api/rls_script_more_test.go` (fon işi, 1C hujjati, SI asbobi, `post_external`, `dataset.put`), `query/scope_test.go`. AGENTS.md - 82-qoida.

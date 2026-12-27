@@ -74,7 +74,7 @@ func runAccount(t *testing.T, expr string) (string, error) {
 		t.Fatal(err)
 	}
 	s := newScript(reg, "out := "+expr+"\nout = is_undefined(out) ? \"-\" : out")
-	_ = s.Add("query", newQueryGlobal(qaRunner(t), reg))
+	_ = s.Add("query", newQueryGlobal(qaRunner(t), nil, reg))
 	c, err := s.Run()
 	if err != nil {
 		return "", err

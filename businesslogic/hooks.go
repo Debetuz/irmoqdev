@@ -45,6 +45,9 @@ type HookContext struct {
 	Confirmed   bool
 	Query       QueryRunner
 	Constants   map[string]interface{}
+
+	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
+	QueryPrivileged QueryRunner
 }
 
 // HookResult — `set` bilan berilgan qiymatlar (JSON ko'rinishida: decimal - matn, son - json.Number) va savol.
@@ -82,7 +85,7 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, befor
 		{"confirmed", ctx.Confirmed},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query, reg)},
+		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
 	}
 	known := map[string]metadata.FieldDef{}
 	for _, f := range ctx.Fields {

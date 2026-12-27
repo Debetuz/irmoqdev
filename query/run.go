@@ -20,9 +20,19 @@ type Result struct {
 // Run — so'rov matnini o'qiydi, sxema bilan tekshiradi, bazada (faqat o'qish) bajaradi va TOTALS bo'lsa jamlanmani hisoblaydi.
 // API va Tengo `query` obyekti shu funksiyadan foydalanadi. args — nom -> qiymat (decimal — MATN; sana — RFC3339 matn yoki time.Time).
 func Run(ctx context.Context, eng storage.Engine, reg *metadata.SchemaRegistry, src string, args map[string]any, opts storage.QueryOptions) (*Result, error) {
+	return RunScoped(ctx, eng, reg, src, args, nil, opts)
+}
+
+// RunScoped - Run, lekin har manba foydalanuvçining qator çeklovi bilan öqiladi (scope.go). scope nil - çeklovsiz.
+func RunScoped(ctx context.Context, eng storage.Engine, reg *metadata.SchemaRegistry, src string, args map[string]any, scope ScopeFunc, opts storage.QueryOptions) (*Result, error) {
 	plan, err := Prepare(src, reg)
 	if err != nil {
 		return nil, err
+	}
+	if scope != nil {
+		if err := applyScope(plan, reg, scope); err != nil {
+			return nil, err
+		}
 	}
 	return RunPlan(ctx, eng, plan, args, opts)
 }

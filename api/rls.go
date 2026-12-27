@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -15,8 +16,8 @@ import (
 // o'zgaradi. Qamrov: Catalog va Document — ro'yxat (SQL sharti), bitta yozuv (o'qish, o'zgartirish,
 // o'tkazish, belgilash — ruxsatsiz qator "topilmadi" deb ko'rinadi), yaratish va maydonni
 // doiradan chiqarib yuboradigan o'zgartirish (403).
-// Qamrovga KIRMAYDI (hujjatlashtirilgan): registrlar, hisobotlar, dashbordlar, so'rov konsoli —
-// ular agregat/umumiy ma'lumot beradi; cheklangan foydalanuvchiga ularni bermang.
+// Skript içidagi `query` ham foydalanuvçi doirasida öqiydi (rls_script.go, 2026-12-27); ötkaziş skripti - çeklovsiz.
+// So'rov tilidagi hisobot va so'rov konsoli çeklangan foydalanuvçiga oçilmaydi (restricted()).
 //
 // Bir obyekt qoidalari — VA; foydalanuvchining bir necha roli — YOKI (ruxsat beruvchi rollardan
 // BIRORTASI cheklovsiz bo'lsa — cheklov yo'q). Yechib bo'lmaydigan atribut (foydalanuvchida yo'q)
@@ -59,6 +60,9 @@ func (p *principal) scope(group, object, action string) rowScope {
 					ok = false
 					break
 				}
+			}
+			if rl.Ref {
+				v = strings.ToLower(v)
 			}
 			set = append(set, rowCond{rl.Field, v})
 		}
