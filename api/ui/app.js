@@ -536,6 +536,7 @@ async function explainError(d, status) {
   else if (d.code === "unique_violation" && d.unique) text = uniqueText(d.unique);
   else if ((info.fields || []).length > 1) text = incompleteText(info.fields.map(fieldPlace), info.fields_total) || fieldErrorText(info.field);
   else if (info.field) text = fieldErrorText(info.field);
+  else if (info.shortages) text = (await shortageLines(info.shortages, info.shortages_total, 10)).join("\n");
   else if (info.shortage) text = await shortageText(info.shortage);
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
@@ -637,14 +638,19 @@ async function shortageText(sh) {
   return t(what ? "errmsg.short" : "errmsg.short_plain", { what, resource: lbl(res), n: fmtDec(trimDecZeros(sh.missing)) });
 }
 
+// shortageLines - har yetişmovçilik bitta qator, max tadan ortiği soni bilan. total - hammasi (berilmasa list soni).
+async function shortageLines(list, total, max) {
+  const lines = [...new Set((await Promise.all(list.slice(0, max).map((x) => (x ? shortageText(x) : "")))).filter(Boolean))];
+  const more = (total || list.length) - max;
+  return more > 0 ? [...lines, t("onec.sync_more", { n: more })] : lines;
+}
+
 // pastShortLines - hujjat ötdi, lekin öz sanasida qoldiq yetmagan (javobdagi `warnings`, 0.59): har yetişmovçilik bitta
 // qator. null - ogohlantiriş yöq; böş röyxat - registr foydalanuvçiga körinmaydi, faqat umumiy matn aytiladi.
 async function pastShortLines(res) {
   const list = ((res && res.warnings) || []).filter((w) => w.code === "past_shortage");
   if (!list.length) return null;
-  const max = 5;
-  const lines = await Promise.all(list.slice(0, max).map((w) => (w.info && w.info.shortage ? shortageText(w.info.shortage) : "")));
-  return [...new Set(lines.filter(Boolean)), ...(list.length > max ? [t("onec.sync_more", { n: list.length - max })] : [])];
+  return shortageLines(list.map((w) => w.info && w.info.shortage), 0, 5);
 }
 
 // warnPastShort - bitta hujjat ötkazilgandan keyingi ogohlantiriş: yopilguniça turadi, hujjat qayta ötkazilsa yangilanadi.

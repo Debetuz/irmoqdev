@@ -6052,3 +6052,24 @@ Tuzatilmagan, Ibrohim qarori kerak (töliq röyxat sinov hisobotida):
 - `reject()` matnlari til bilmaydi (savdo 81, korxona 133 ta): rus interfeysida özbek lotin xabari.
 - Qatorsiz hujjat ötadi; skript uçun xotira çegarasi yöq; `irmoq check` boşqa kontekst globalini payqamaydi;
   `min_platform` maslahati rol amallarini körmaydi; korxona «qölda operatsiya»da subkonto maydoni yöq.
+
+## Hamma yetişmovçilik bitta javobda, qoldiqlar töplab öqiladi (2026-12-27)
+
+Sabab: miqdor nazoratining ikki usuli taqqoslanganda (öqib keyin yoziş; yozib keyin manfiyni qidiriş) platformada
+ikkinçi usul borligi, lekin ikki kamçiligi körindi: faqat birinçi yetişmovçilik aytilardi va har kalit alohida sörov edi.
+
+- **Röyxat hamma registr böyiça yiğiladi.** `CheckNonNegative` birinçi topilganda töxtamaydi; `posting` va
+  `document.Unpost` röyxatni hujjatning hamma registridan yiğib, oxirida bitta xato qaytaradi (`storage.Shortages`).
+  Bitta yetişmovçilikda xato turi va matni avvalgidek (`ShortageError`), köpida - `ShortagesError`; ikkalasi ham
+  `ErrInsufficientStock`.
+- **Yozişda boşqa xato çiqsa** (masalan keyingi registrda takroriy kalit) va yetişmovçilik allaqaçon topilgan bölsa,
+  yetişmovçilik qaytariladi: PostgreSQL'da xatodan keyin tranzaksiyada boşqa sörov bajarilmaydi.
+- **200 kalitdan bölak.** SQLite şart daraxti çuqurligi 1000 bilan çeklangan, ixtiyoriy (`NULL`) ölçovli kalitlar `OR`
+  bilan yoziladi. Javob qatori söralgan kalitga topilmasa (ölçov qiymati bazada boşqaça yozilgan bölsa) şu bölak
+  bittalab öqiladi: nazorat jim ötkazib yubormaydi.
+- **API qöşimça, almaştiriş emas**: `info.shortage` birinçisi bölib qoldi, yangi `info.shortages` va `shortages_total`.
+  Foydalanuvçi köra olmaydigan registr yozuvlari röyxatda ham, sonda ham yöq (`restricted`).
+- **Skriptda miqdor tekşiruvi kerak emas** degan tavsiya qöllanmaga yozildi (`docs/qollanma_qoldiq_va_tannarx.md`).
+  Savdodagi skript tekşiruvlari olib taşlanmadi: sotuvda ular rezervni ham hisobga oladi.
+- Test: `api/shortages_test.go` (SQLite + PostgreSQL), `storage/nonnegative_test.go` (sörovlar soni),
+  `TestUI_AllShortages`. AGENTS.md - 57-qoida.

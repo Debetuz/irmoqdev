@@ -13,42 +13,31 @@ import (
 
 // CheckNonNegative - `non_negative: true` eʼlon qilingan resurslar (2026-12-19, metadata/nonnegative.go). Tranzaksiya
 // ICHIDA, harakatlar yozilgandan (ötkaziş) yoki öçirilgandan (bekor qiliş) KEYIN çaqiriladi: shu amal qoldiqni
-// KAMAYTIRGAN kalitlarning jorij qoldig'i öqiladi va biror resurs manfiy bölsa ErrInsufficientStock qaytadi -
-// çaqiruvçi tranzaksiyani bekor qiladi.
+// KAMAYTIRGAN kalitlarning jorij qoldig'i öqiladi va manfiylarining HAMMASI qaytadi (0.61; avval birinçisi).
+// Çaqiruvçi ularni hamma registrdan yig'ib, Shortages bilan bitta xatoga aylantiradi va tranzaksiyani bekor qiladi.
 //
 // Faqat kamaytirilgan kalit tekşiriladi: qoldig'i allaqaçon manfiy bölgan kalitga kirim (yoki çiqimni bekor qiliş)
 // rad etilmaydi - aks holda xatoni tuzatiş ham mumkin bölmay qolardi.
 //
 // recs - shu amalning harakatlari (o'lçovlar, movement_kind, resurslar); sign: +1 - yozildi, -1 - öçirildi.
 // dims - registr o'lçovlari (kalit). Kalitlar çaqiruvçi tomonidan allaqaçon qulflangan bölişi kerak.
-func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int) error {
-	return CheckNonNegativeReplacing(ctx, tx, register, dims, resources, recs, sign, nil)
-}
-
-// CheckNonNegativeReplacing - CheckNonNegative, lekin şu amal replaced harakatlarni recs bilan ALMAŞTIRADI
-// (ötkazilgan hujjatni tahrirlab qayta ötkaziş: eski harakatlar oldingi tranzaksiyada tekşiruvsiz öçirilgan).
-// Kalitga taʼsir - yangi minus eski: kirim 10 dan 5 ga tuşirilsa yoki boşqa omborga köçirilsa, yangi harakatlar
-// heç narsani kamaytirmaydi, lekin eski kalit qoldig'i kamayadi - u ham tekşiriladi (2026-12-27 sinovi: sotilgan
-// tovarning kirimini kamaytiriş qoldiqni manfiyga tuşirar edi).
-func CheckNonNegativeReplacing(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, replaced []Record) error {
-	short, err := findShortages(ctx, tx, register, dims, resources, recs, sign, nil, replaced)
-	if err != nil {
-		return err
-	}
-	if len(short) > 0 {
-		return short[0]
-	}
-	return nil
+//
+// replaced - şu amal recs bilan ALMAŞTIRGAN harakatlar (ötkazilgan hujjatni tahrirlab qayta ötkaziş: eski harakatlar
+// oldingi tranzaksiyada tekşiruvsiz öçirilgan), boşqa hollarda nil. Kalitga taʼsir - yangi minus eski: kirim 10 dan 5 ga
+// tuşirilsa yoki boşqa omborga köçirilsa, yangi harakatlar heç narsani kamaytirmaydi, lekin eski kalit qoldig'i
+// kamayadi - u ham tekşiriladi (2026-12-27 sinovi: sotilgan tovarning kirimini kamaytiriş qoldiqni manfiyga tuşirar edi).
+func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, replaced []Record) ([]*ShortageError, error) {
+	return findShortages(ctx, tx, register, dims, resources, recs, sign, nil, replaced)
 }
 
 // PastShortages - CheckNonNegative savoli hujjat SANASIDAGI qoldiq uçun (0.59): recs kamaytirgan kalitlardan qaysi
 // biri asOf paytida (şu payt ham kiradi) manfiy. Bu rad etiş emas, ogohlantiriş: joriy qoldiq yetadi, lekin kirim
-// keyinroq yozilgan. Hammasi qaytadi; tartibi - harakatlar tartibi.
+// keyinroq yozilgan.
 func PastShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, asOf time.Time) ([]*ShortageError, error) {
 	return findShortages(ctx, tx, register, dims, resources, recs, 1, &asOf, nil)
 }
 
-// findShortages - recs kamaytirgan kalitlarning manfiy qoldiqlari; asOf nil - joriy qoldiq (birinçisi topilgaç töxtaydi).
+// findShortages - recs kamaytirgan kalitlarning manfiy qoldiqlari, harakatlar tartibida; asOf nil - joriy qoldiq.
 // replaced - şu amal almaştirgan (allaqaçon öçirilgan) harakatlar: ularning taʼsiri teskari işora bilan qöşiladi.
 func findShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, asOf *time.Time, replaced []Record) ([]*ShortageError, error) {
 	if len(resources) == 0 || (len(recs) == 0 && len(replaced) == 0) {
@@ -87,24 +76,18 @@ func findShortages(ctx context.Context, tx Tx, register string, dims, resources 
 			}
 		}
 	}
+	balances, err := keyBalances(ctx, tx, BalanceQuery{Register: register, Resources: resources, Keys: keys, AsOf: asOf})
+	if err != nil {
+		return nil, fmt.Errorf("registr %q: qoldiqni öqiş: %w", register, err)
+	}
 	var out []*ShortageError
-	// Har kalit alohida söraladi: natija xaritasining kaliti bazadan öqilgan o'lçov qiymatlaridan hisoblanadi va
-	// turi (masalan sana) çaqiruvçidagidan farq qilişi mumkin - bitta kalitli sörovda moslaştiriş kerak emas.
 	for i, h := range hashes {
-		bal, err := tx.BatchGetBalances(ctx, BalanceQuery{Register: register, Resources: resources, Keys: []BalanceKey{keys[i]}, AsOf: asOf})
-		if err != nil {
-			return nil, fmt.Errorf("registr %q: qoldiqni öqiş: %w", register, err)
-		}
-		var b Balance
-		for _, x := range bal {
-			b = x
-		}
 		for _, res := range resources {
 			if !byHash[h].Delta[res].IsNegative() {
 				continue
 			}
 			v := decimal.Zero
-			if s, ok := b.Resources[res]; ok && s != "" {
+			if s, ok := balances[i].Resources[res]; ok && s != "" {
 				if v, err = decimal.NewFromString(s); err != nil {
 					return nil, fmt.Errorf("registr %q: %s: qoldiq %q: %w", register, res, s, err)
 				}
@@ -117,13 +100,82 @@ func findShortages(ctx context.Context, tx Tx, register string, dims, resources 
 				out = append(out, &ShortageError{Register: register, Dims: kv, Resource: res, Missing: v.Neg(),
 					Err: fmt.Errorf("%w: registr %s, %s: %s qoldig'i %s bo'lib qoladi - manfiy bo'lishi mumkin emas (non_negative)",
 						ErrInsufficientStock, register, describeKey(keys[i]), res, v.String())})
-				if asOf == nil {
-					return out, nil
-				}
 			}
 		}
 	}
 	return out, nil
+}
+
+// balanceChunk - bitta sörovdagi kalitlar soni. Böş ixtiyoriy ölçovli kalitda şart "(...) OR (...)" zanjiri böladi, SQLite
+// esa ifoda çuqurligini 1000 bilan çeklaydi.
+const balanceChunk = 200
+
+// keyBalances - q.Keys tartibidagi qoldiqlar, har kalitga alohida sörov yubormasdan (0.61). Harakati yöq kalit - böş Balance.
+//
+// Natija kaliti bazadan öqilgan qiymatlardan hisoblanadi va turi çaqiruvçidagidan farq qilişi mumkin (skript bergan sana -
+// matn, bazadan kelgani - time.Time). Heç bir söralgan kalitga mos kelmagan qator qolsa, topilmagan kalitlar bittalab
+// qayta söraladi: bitta kalitli sörovda moslaştiriş kerak emas. Aks holda topilmagani - haqiqatan harakatsiz.
+func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) {
+	out := make([]Balance, len(q.Keys))
+	for from := 0; from < len(q.Keys); from += balanceChunk {
+		part := q
+		part.Keys = q.Keys[from:min(from+balanceChunk, len(q.Keys))]
+		got, err := tx.BatchGetBalances(ctx, part)
+		if err != nil {
+			return nil, err
+		}
+		if len(part.Keys) == 1 {
+			for _, b := range got {
+				out[from] = b
+			}
+			continue
+		}
+		used := make(map[string]bool, len(got))
+		var missed []int
+		for i, k := range part.Keys {
+			h := k.Hash()
+			b, ok := got[h]
+			if !ok {
+				h = timedKey(k).Hash()
+				b, ok = got[h]
+			}
+			if !ok {
+				missed = append(missed, i)
+				continue
+			}
+			used[h] = true
+			out[from+i] = b
+		}
+		if len(used) == len(got) {
+			continue
+		}
+		for _, i := range missed {
+			one := q
+			one.Keys = part.Keys[i : i+1]
+			res, err := tx.BatchGetBalances(ctx, one)
+			if err != nil {
+				return nil, err
+			}
+			for _, b := range res {
+				out[from+i] = b
+			}
+		}
+	}
+	return out, nil
+}
+
+// timedKey - RFC3339 matnlari time.Time ga aylantirilgan kalit (baza aniqligi - mikrosekund).
+func timedKey(k BalanceKey) BalanceKey {
+	out := BalanceKey{Dims: make(map[string]any, len(k.Dims))}
+	for n, v := range k.Dims {
+		if s, ok := v.(string); ok {
+			if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+				v = t.Round(time.Microsecond)
+			}
+		}
+		out.Dims[n] = v
+	}
+	return out
 }
 
 // KeyDelta - bitta kalit bo'yicha amalning qoldiqqa ishorali taʼsiri (resurs -> o'zgariş).

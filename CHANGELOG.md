@@ -5,6 +5,23 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.61.0 (çiqarilmagan)
+
+**Qoldiq nazorati**
+
+- **Hamma yetişmovçilik bitta xabarda.** Hujjat qoldiq yetmagani uçun ötmasa, avval faqat birinçi tovar körinardi:
+  tuzatib qayta ötkazgandan keyin ikkinçisi çiqardi. Endi `non_negative` registrlardagi hamma yetmagan qator birdan
+  körsatiladi (ekranda 10 tagaça, qolgani «yana N ta»), guruh bölib ötkazişda va ötkazişni bekor qilişda ham. API:
+  `info.shortages` (100 tagaça) va `info.shortages_total`; `info.shortage`, `error` va `code` (`insufficient_stock`)
+  avvalgidek.
+- **Qoldiqlar bitta sörovda öqiladi.** Avval har kalit (tovar, ombor) alohida sörov edi. Endi 200 tagaça kalit bitta
+  sörovda. Ölçov (SQLite, 100 000 harakat, 300 kalit): jamlanmali registrda 29,5 ms örniga 11,8 ms, jamlanmasiz
+  registrda 40,7 ms örniga 21,1 ms. Baza alohida serverda bölsa tarmoq kutişi ham kamayadi.
+
+**Hujjatlar**
+
+- Yangi qöllanma: «Qoldiq nazorati va tannarx» - `docs/qollanma_qoldiq_va_tannarx.md` va `.html`.
+
 ## 0.60.2 (2026-12-27)
 
 0.60.0 ning töliq sinovida (2026-12-27: hamma testlar poyga tekşiruvi bilan, tört yönalişda qidiruv sinovi, relizni

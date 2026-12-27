@@ -151,7 +151,8 @@ o'zbek lotinida qotirilgan (o'zgarmadi — mavjud mijozlar buzilmaydi), `code` e
 (`api/i18n_test.go` mosligini tekshiradi).
 
 `info` (0.58, `api/errinfo.go`) - sababning tuzilgan maʼlumoti, `error` va `code` özgarmagan: `shortage {register,
-dims [{name, value}], resource, missing}`, `field {group, object, section, row, field, reason, max}` (`reason`: `required`,
+dims [{name, value}], resource, missing}` (birinçisi), bittadan köp bölsa yana `shortages [...]` (100 tagaça) va
+`shortages_total`, `field {group, object, section, row, field, reason, max}` (`reason`: `required`,
 `invalid`, `too_long`, `bad_ref`; `row` 1 dan), `document {name, id, number, date}` (tösiq bölgan keyingi hujjat),
 `lock_date`, `lock_by_role`, `role_early`, `doc_date`, `sequence_from`, `account_code`, `line`, `column`, `credential`, `unposted`, `denied` (403: hujjat
 amali `post` | `unpost` | `edit_posted` | `backdate` - şu huquq yöq, 0.59). Foydalanuvçi köra

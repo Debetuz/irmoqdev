@@ -437,36 +437,50 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	}
 
 	// ---- 6-qadam: registr bo'yicha guruhlangan yozuvlar (yuqorida tuzilgan) BulkInsert ----
+	var short []*storage.ShortageError // hamma registrdan yig'iladi: foydalanuvçi hammasini birdan körsin (0.61)
 	for _, r := range registers {
 		if err := tx.BulkInsert(ctx, postgres.RegisterTable(r), byRegister[r]); err != nil {
+			if len(short) > 0 { // oldingi registrdagi yetişmovçilik - asosiy sabab, avvalgidek şu aytiladi
+				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, storage.Shortages(short))
+			}
 			return nil, false, fmt.Errorf("posting: %s: BulkInsert (registr %q): %w", in.Document.Name, r, err)
 		}
 		// 6.0.1: `non_negative` (2026-12-19) - shu hujjat kamaytirgan kalitlar qoldig'i manfiy bo'lmasin.
 		if rd := reg.Registers[r]; rd != nil {
 			nn := nnActive[r]
-			if err := storage.CheckNonNegativeReplacing(ctx, balances, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1, replaced[r]); err != nil {
+			found, err := storage.CheckNonNegative(ctx, balances, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1, replaced[r])
+			if err != nil {
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 			}
-			if in.CheckPast {
-				short, err := storage.PastShortages(ctx, tx, r, fieldNames(rd.Dimensions), nn, byRegister[r], in.Period)
+			short = append(short, found...)
+			if in.CheckPast && len(short) == 0 {
+				late, err := storage.PastShortages(ctx, tx, r, fieldNames(rd.Dimensions), nn, byRegister[r], in.Period)
 				if err != nil {
 					return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 				}
-				*past = append(*past, short...)
+				*past = append(*past, late...)
 			}
 		}
 	}
 
 	// 6.0.2: tahrirlab qayta ötkazişda yangi mazmun bu registrga UMUMAN yozmasa (qatorlar öçirilgan) ham eski
 	// harakatlar olib taşlangan - kalitlari tekşiriladi.
-	for r, old := range replaced {
-		rd := reg.Registers[r]
-		if _, written := byRegister[r]; written || rd == nil {
-			continue
+	oldRegisters := make([]string, 0, len(replaced))
+	for r := range replaced {
+		if _, written := byRegister[r]; !written && reg.Registers[r] != nil {
+			oldRegisters = append(oldRegisters, r)
 		}
-		if err := storage.CheckNonNegativeReplacing(ctx, balances, r, fieldNames(rd.Dimensions), nnActive[r], nil, 1, old); err != nil {
+	}
+	sort.Strings(oldRegisters)
+	for _, r := range oldRegisters {
+		found, err := storage.CheckNonNegative(ctx, balances, r, fieldNames(reg.Registers[r].Dimensions), nnActive[r], nil, 1, replaced[r])
+		if err != nil {
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
+		short = append(short, found...)
+	}
+	if err := storage.Shortages(short); err != nil {
+		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 	}
 
 	// ---- 6.1-qadam: Entry -> Record, ledger bo'yicha guruhlab BulkInsert
