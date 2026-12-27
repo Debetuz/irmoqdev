@@ -517,7 +517,7 @@ func (s *Server) Routes() http.Handler {
 		s.handleConfiguratorForm(w, r, "documents")
 	}))
 
-	return s.touchMiddleware(drainMiddleware(recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(s.basePrefixMiddleware(mux)))))))
+	return s.touchMiddleware(drainMiddleware(recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(s.basePrefixMiddleware(urlTextMiddleware(mux))))))))
 }
 
 // indexEndpoints — GET /api/v1 javobidagi yo'nalishlar ro'yxati (Routes bilan

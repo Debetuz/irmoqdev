@@ -25,6 +25,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `migrations:` skriptlarini bajarmasdi (SQLite'da bajarardi): Savdo'da asosiy taşkilot va narx turi bölmagani uçun ular
   qölda kiritilguniça hujjat ötmasdi. Avvalroq yaratilgan PostgreSQL bazasi özgarmaydi: taşkilot va konstantalar qölda
   kiritiladi. Testlar: `TestRun_ApplyDDL_RunsMigrations`, `TestRun_ApplyDDL_SavdoInitialRecords`.
+- **Buzuq belgi «bazada kutilmagan xato» bermaydi.** Manzildagi `id` da, filtr yoki qidiruvda 0 kodli (NUL) yoki buzuq
+  UTF-8 belgi bölsa, PostgreSQL'da 500 çiqardi, SQLite'da esa 404 yoki böş röyxat. Endi ikkalasida 400 va sababi.
+  Testlar: `TestSQLite_BrokenTextInURL`, `TestIntegration_BrokenTextInURL`.
 
 **Qoldiq nazorati**
 

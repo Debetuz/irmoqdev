@@ -70,6 +70,8 @@ func translateError(err error) error {
 			return &storage.ValueError{Msg: "matn juda uzun - ustunga sig'maydi", Err: pqErr}
 		case "datetime_field_overflow", "invalid_datetime_format":
 			return &storage.ValueError{Msg: "sana noto'g'ri yoki ruxsat etilgan oraliqdan tashqarida", Err: pqErr}
+		case "character_not_in_repertoire", "untranslatable_character":
+			return &storage.ValueError{Msg: "matnda baza saqlay olmaydigan belgi bor (0 kodli yoki buzuq UTF-8)", Err: pqErr}
 		case "check_violation":
 			return &storage.ValueError{Msg: "qiymat ruxsat etilganlar ichida emas", Err: pqErr}
 		case "invalid_text_representation":
