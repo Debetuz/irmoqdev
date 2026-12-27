@@ -157,6 +157,10 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 			if err := postgres.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
 				return fmt.Errorf("ChartOfAccounts seed qilishda xato: %w", err)
 			}
+			// `migrations:` boşlang'iç maʼlumotni yaratadi (masalan Savdo'da asosiy taşkilot) - SQLite'dagidek, faqat yangi bazada.
+			if err := appmigrate.Run(ctx, eng, reg, log.Printf, lang); err != nil {
+				return fmt.Errorf("maʼlumot migratsiyasida xato: %w", err)
+			}
 			log.Printf("DDL bazaga qo'llandi (%d operator)", len(ddl.Statements()))
 		} else {
 			want, err := postgres.SchemaTables(reg)

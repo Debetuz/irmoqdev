@@ -26,8 +26,8 @@ Sana: 2026-12-25. Konfiguratsiya: `configs/savdo` 2.0.0, platforma 0.58.
 
 ## 3. Çeklovlar
 
-- Maʼlumot migratsiyasi faqat SQLite'da (dastur va `irmoq run -apply-ddl`). PostgreSQL'da yangi bazada asosiy taşkilotni
-  qölda yaratib, konstantaga qöyiş kerak.
+- Maʼlumot migratsiyasi dasturda va yangi bazada (`irmoq run -apply-ddl`; 0.61 dan PostgreSQL'da ham) bajariladi. Avvalroq
+  yaratilgan PostgreSQL bazasida asosiy taşkilotni qölda yaratib, konstantaga qöyiş kerak.
 - Savdo 1.x bazasi 2.0 da oçilmaydi (Ibrohim, 2026-12-25: hali mijoz yöq). Birinçi mijoz paydo bölganda qayta köriladi.
 - Taşkilotlar orasida tovar va pul uzatiş hujjati yöq (sotuv va kirim bilan qilinadi).
 - Çop etiladigan şakllarda sotuvçi taşkilot hali yöq.

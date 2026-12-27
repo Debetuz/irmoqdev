@@ -1,5 +1,6 @@
 // Package appmigrate - konfiguratsiya maʼlumot migratsiyasi (P9, `app.yaml` `migrations:`): versiya tartibida, bir marta,
-// bitta tranzaksiyada. Dastur işga tuşganda (standalone) va konfiguratsiya testlarining yangi bazasida (irmoq test).
+// bitta tranzaksiyada. Dastur işga tuşganda (standalone), konfiguratsiya testlarining yangi bazasida (irmoq test) va
+// serverning yangi bazasida (`irmoqapi -apply-ddl`, SQLite va PostgreSQL).
 package appmigrate
 
 import (
@@ -15,6 +16,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 	"github.com/Debetuz/irmoqdev/version"
 )
@@ -22,9 +24,92 @@ import (
 // migrationSettingPrefix+versiya - migratsiya bajarilgan belgisi (irmoq_settings).
 const migrationSettingPrefix = "app_migration_"
 
+// Engine - migratsiya işlaydigan baza: *sqlite.Engine yoki *postgres.Engine.
+type Engine interface {
+	DB() *sql.DB
+	Setting(ctx context.Context, key string) (string, bool, error)
+}
+
+// migTx - migratsiya tranzaksiyasi. SQL bitta yoziladi (parametr - `?`, ustunlar kiçik harfda), saqlaş turlari farqi
+// (parametr belgisi, vaqt, jadval nomlari, DDL) şu yerda.
+type migTx struct {
+	*sql.Tx
+	pg bool
+}
+
+// bind - `?` -> `$1, $2, ...` (PostgreSQL). Migratsiya SQL'ida matn literali içida `?` yöq.
+func (t migTx) bind(q string) string {
+	if !t.pg {
+		return q
+	}
+	var b strings.Builder
+	n := 0
+	for _, r := range q {
+		if r == '?' {
+			n++
+			fmt.Fprintf(&b, "$%d", n)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func (t migTx) exec(ctx context.Context, q string, args ...any) (sql.Result, error) {
+	return t.ExecContext(ctx, t.bind(q), args...)
+}
+
+func (t migTx) queryRow(ctx context.Context, q string, args ...any) *sql.Row {
+	return t.QueryRowContext(ctx, t.bind(q), args...)
+}
+
+// now - created_at / updated_at qiymati: SQLite'da matn, PostgreSQL'da TIMESTAMPTZ.
+func (t migTx) now() any {
+	if t.pg {
+		return time.Now().UTC()
+	}
+	return time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+}
+
+// ddl - sxemaning jadval va indeks buyruqlari.
+func (t migTx) ddl(reg *metadata.SchemaRegistry) (tables, indexes []string, err error) {
+	if t.pg {
+		d, err := postgres.GenerateDDL(reg)
+		return d.CreateTables, d.CreateIndexes, err
+	}
+	d, err := sqlite.GenerateDDL(reg)
+	return d.CreateTables, d.CreateIndexes, err
+}
+
+// table - obyekt jadvali nomi (uzun nom PostgreSQL'da boşqaça qisqaradi).
+func (t migTx) table(kind, name string) string {
+	switch {
+	case kind == "Register" && t.pg:
+		return postgres.RegisterTable(name)
+	case kind == "Register":
+		return sqlite.RegisterTable(name)
+	case kind == "Totals" && t.pg:
+		return postgres.RegisterTotalsTable(name)
+	case kind == "Totals":
+		return sqlite.RegisterTotalsTable(name)
+	case kind == "InformationRegister" && t.pg:
+		return postgres.InfoRegisterTable(name)
+	case kind == "InformationRegister":
+		return sqlite.InfoRegisterTable(name)
+	case kind == "Document" && t.pg:
+		return postgres.DocumentTable(name)
+	case kind == "Document":
+		return sqlite.DocumentTable(name)
+	case t.pg:
+		return postgres.CatalogTable(name)
+	default:
+		return sqlite.CatalogTable(name)
+	}
+}
+
 // Pending - ilovada hali bajarilmagan maʼlumot migratsiyasi bormi (P9). Bor bölsa registrga yangi
 // ölçov qöşilişi ruxsat: migratsiya skripti uni töldiradi, jamlanma qayta quriladi (tableShapeDiff).
-func Pending(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry) (bool, error) {
+func Pending(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry) (bool, error) {
 	if reg.App == nil {
 		return false, nil
 	}
@@ -43,7 +128,7 @@ func Pending(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegist
 // Run — P9 (2026-12-02): `app.yaml` dagi `migrations:` skriptlarini
 // versiya tartibida, bir marta va BITTA tranzaksiya ichida bajaradi.
 // Har qanday xatoda tranzaksiya bekor qilinadi — baza o'zgarmaydi.
-func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, logf func(string, ...any), lang ...string) error {
+func Run(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry, logf func(string, ...any), lang ...string) error {
 	if reg.App == nil || len(reg.App.Migrations) == 0 {
 		return nil
 	}
@@ -68,17 +153,19 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 		return nil
 	}
 
-	tx, err := eng.DB().BeginTx(ctx, nil)
+	_, pg := eng.(*postgres.Engine)
+	raw, err := eng.DB().BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("migratsiya tranzaksiyasini boshlashda xato: %w", err)
 	}
+	tx := migTx{Tx: raw, pg: pg}
 	defer func() { _ = tx.Rollback() }()
 
 	touched := map[string]bool{} // fill_null tegingan registrlar (jamlanmasi qayta quriladi)
 	cb := businesslogic.MigrationCallbacks{
 		Lang: strings.Join(lang, ""),
 		FillNull: func(target, column string, value interface{}) (int64, error) {
-			table, ok := resolveMigrationTarget(reg, target, column)
+			table, ok := resolveMigrationTarget(tx, reg, target, column)
 			if !ok {
 				return 0, fmt.Errorf("migratsiya: %q jadvalida %q ustuni topilmadi", target, column)
 			}
@@ -89,7 +176,7 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 				return 0, fmt.Errorf("migratsiya: %q.%s uchun bo'sh qiymat berildi", target, column)
 			}
 			col := strings.ToLower(column)
-			res, err := tx.ExecContext(ctx, fmt.Sprintf(`UPDATE "%s" SET "%s" = ? WHERE "%s" IS NULL`, table, col, col), fmt.Sprint(value))
+			res, err := tx.exec(ctx, fmt.Sprintf(`UPDATE "%s" SET "%s" = ? WHERE "%s" IS NULL`, table, col, col), fmt.Sprint(value))
 			if err != nil {
 				return 0, fmt.Errorf("migratsiya fill_null(%s, %s): %w", target, column, err)
 			}
@@ -103,10 +190,10 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 			if !hasCatalogCol(cat, matchField) {
 				return "", fmt.Errorf("migratsiya: Catalog.%s da %q maydoni yo'q", catalog, matchField)
 			}
-			tbl := sqlite.CatalogTable(catalog)
+			tbl := tx.table("Catalog", catalog)
 			mf := strings.ToLower(matchField)
 			var existingID string
-			err := tx.QueryRowContext(ctx, fmt.Sprintf(`SELECT id FROM "%s" WHERE "%s" = ? AND deleted = 0 LIMIT 1`, tbl, mf), fmt.Sprint(matchVal)).Scan(&existingID)
+			err := tx.queryRow(ctx, fmt.Sprintf(`SELECT id FROM "%s" WHERE "%s" = ? AND NOT deleted LIMIT 1`, tbl, mf), fmt.Sprint(matchVal)).Scan(&existingID)
 			if err == nil {
 				return existingID, nil
 			}
@@ -114,10 +201,10 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 				return "", fmt.Errorf("migratsiya ensure_catalog(%s): %w", catalog, err)
 			}
 			id := uuid.Must(uuid.NewV7()).String()
-			now := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+			now := tx.now()
 			cols := []string{"id", "deleted", "created_at", "updated_at"}
 			placeholders := []string{"?", "?", "?", "?"}
-			args := []any{id, 0, now, now}
+			args := []any{id, false, now, now}
 			seen := map[string]bool{"id": true, "deleted": true, "created_at": true, "updated_at": true}
 			cols = append(cols, `"`+mf+`"`)
 			placeholders = append(placeholders, "?")
@@ -133,7 +220,7 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 				placeholders = append(placeholders, "?")
 				args = append(args, v)
 			}
-			// Qolgan string/bool ustunlar SQLite'da NOT NULL bo'ladi (bo'sh matn "" / 0).
+			// Qolgan string/bool ustunlar SQLite'da NOT NULL bo'ladi (bo'sh matn "" / false).
 			for _, a := range cat.Attributes {
 				al := strings.ToLower(a.Name)
 				if seen[al] {
@@ -146,11 +233,11 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 				} else if a.Type == metadata.TypeBool {
 					cols = append(cols, `"`+al+`"`)
 					placeholders = append(placeholders, "?")
-					args = append(args, 0)
+					args = append(args, false)
 				}
 			}
 			q := fmt.Sprintf(`INSERT INTO "%s" (%s) VALUES (%s)`, tbl, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
-			if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+			if _, err := tx.exec(ctx, q, args...); err != nil {
 				return "", fmt.Errorf("migratsiya ensure_catalog insert(%s): %w", catalog, err)
 			}
 			return id, nil
@@ -164,7 +251,7 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 		if err := businesslogic.RunMigration(ctx, reg, m.Source, cb); err != nil {
 			return fmt.Errorf("migratsiya %s (%s) xatosi: %w", m.Version, m.Script, err)
 		}
-		if _, err := tx.ExecContext(ctx,
+		if _, err := tx.exec(ctx,
 			`INSERT INTO irmoq_settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`,
 			migrationSettingPrefix+m.Version); err != nil {
 			return fmt.Errorf("migratsiya belgisini yozishda xato (%s): %w", m.Version, err)
@@ -185,11 +272,11 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 }
 
 // resetTotalsTables - registrlar jamlanma jadvallarini (va ularning indekslarini) sxema bo'yicha qayta yaratadi.
-func resetTotalsTables(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry, registers map[string]bool) error {
+func resetTotalsTables(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, registers map[string]bool) error {
 	if len(registers) == 0 {
 		return nil
 	}
-	ddl, err := sqlite.GenerateDDL(reg)
+	tables, indexes, err := tx.ddl(reg)
 	if err != nil {
 		return fmt.Errorf("migratsiya: DDL generatsiyasida xato: %w", err)
 	}
@@ -198,17 +285,17 @@ func resetTotalsTables(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegi
 		if r == nil || !r.Totals {
 			continue
 		}
-		tt := sqlite.RegisterTotalsTable(name)
+		tt := tx.table("Totals", name)
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, tt)); err != nil {
 			return fmt.Errorf("migratsiya: %s jamlanmasi o'chirilmadi: %w", name, err)
 		}
 		var stmts []string
-		for _, stmt := range ddl.CreateTables {
+		for _, stmt := range tables {
 			if createsTable(stmt, tt) {
 				stmts = append(stmts, stmt)
 			}
 		}
-		for _, stmt := range ddl.CreateIndexes {
+		for _, stmt := range indexes {
 			if strings.Contains(stmt, " ON "+tt+" ") || strings.Contains(stmt, " ON "+tt+"(") {
 				stmts = append(stmts, stmt)
 			}
@@ -234,7 +321,7 @@ func sortedNames(m map[string]bool) []string {
 	return out
 }
 
-func resolveMigrationTarget(reg *metadata.SchemaRegistry, target, column string) (string, bool) {
+func resolveMigrationTarget(tx migTx, reg *metadata.SchemaRegistry, target, column string) (string, bool) {
 	kind, name, ok := strings.Cut(target, ".")
 	if !ok {
 		return "", false
@@ -247,12 +334,12 @@ func resolveMigrationTarget(reg *metadata.SchemaRegistry, target, column string)
 		}
 		for _, d := range r.Dimensions {
 			if d.Name == column {
-				return sqlite.RegisterTable(name), true
+				return tx.table(kind, name), true
 			}
 		}
 		for _, res := range r.Resources {
 			if res.Name == column {
-				return sqlite.RegisterTable(name), true
+				return tx.table(kind, name), true
 			}
 		}
 	case "InformationRegister":
@@ -262,12 +349,12 @@ func resolveMigrationTarget(reg *metadata.SchemaRegistry, target, column string)
 		}
 		for _, d := range r.Dimensions {
 			if d.Name == column {
-				return sqlite.InfoRegisterTable(name), true
+				return tx.table(kind, name), true
 			}
 		}
 		for _, f := range r.Fields {
 			if f.Name == column {
-				return sqlite.InfoRegisterTable(name), true
+				return tx.table(kind, name), true
 			}
 		}
 	case "Catalog":
@@ -275,7 +362,7 @@ func resolveMigrationTarget(reg *metadata.SchemaRegistry, target, column string)
 		if !ok || !hasCatalogCol(c, column) {
 			return "", false
 		}
-		return sqlite.CatalogTable(name), true
+		return tx.table(kind, name), true
 	case "Document":
 		d, ok := reg.Documents[name]
 		if !ok {
@@ -283,7 +370,7 @@ func resolveMigrationTarget(reg *metadata.SchemaRegistry, target, column string)
 		}
 		for _, f := range d.HeaderFields {
 			if f.Name == column {
-				return sqlite.DocumentTable(name), true
+				return tx.table(kind, name), true
 			}
 		}
 	}
@@ -301,7 +388,7 @@ func hasCatalogCol(c *metadata.CatalogDef, name string) bool {
 
 // ensureConstant - konstantaning amaldagi qiymati (bazadagi yoki sxemadagi `default`); böş bölsa va value berilgan
 // bölsa yozadi. Kiritilgan qiymat hech qaçon almaştirilmaydi. Faqat matn, enum va havola konstantalari.
-func ensureConstant(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistry, name string, value interface{}) (interface{}, error) {
+func ensureConstant(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, name string, value interface{}) (interface{}, error) {
 	var def *metadata.ConstantDef
 	for i := range reg.Constants {
 		if reg.Constants[i].Field.Name == name {
@@ -318,7 +405,7 @@ func ensureConstant(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistr
 	}
 	col := `"` + strings.ToLower(name) + `"`
 	var cur sql.NullString
-	err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT %s FROM %s WHERE id = ?", col, metadata.ConstantsTable), metadata.ConstantsRowID).Scan(&cur)
+	err := tx.queryRow(ctx, fmt.Sprintf("SELECT %s FROM %s WHERE id = ?", col, metadata.ConstantsTable), metadata.ConstantsRowID).Scan(&cur)
 	exists := err == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("migratsiya: konstanta %s öqilmadi: %w", name, err)
@@ -332,11 +419,11 @@ func ensureConstant(ctx context.Context, tx *sql.Tx, reg *metadata.SchemaRegistr
 		}
 		return nil, nil
 	}
-	val, now := fmt.Sprint(value), time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+	val, now := fmt.Sprint(value), tx.now()
 	if exists {
-		_, err = tx.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET %s = ?, version = version + 1, updated_at = ? WHERE id = ?", metadata.ConstantsTable, col), val, now, metadata.ConstantsRowID)
+		_, err = tx.exec(ctx, fmt.Sprintf("UPDATE %s SET %s = ?, version = version + 1, updated_at = ? WHERE id = ?", metadata.ConstantsTable, col), val, now, metadata.ConstantsRowID)
 	} else {
-		_, err = tx.ExecContext(ctx, fmt.Sprintf("INSERT INTO %s (id, %s, created_at, updated_at) VALUES (?, ?, ?, ?)", metadata.ConstantsTable, col), metadata.ConstantsRowID, val, now, now)
+		_, err = tx.exec(ctx, fmt.Sprintf("INSERT INTO %s (id, %s, created_at, updated_at) VALUES (?, ?, ?, ?)", metadata.ConstantsTable, col), metadata.ConstantsRowID, val, now, now)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("migratsiya: konstanta %s yozilmadi: %w", name, err)

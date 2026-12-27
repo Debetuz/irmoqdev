@@ -19,6 +19,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qidiruv va `order_by` uni hisobga olmaydi. **Diqqat:** sxemadagi `choice_filter` yoki jurnal `where:` şu rolga yaşirin
   maydonga tayansa, ular ham endi 403 beradi. Testlar: `TestSQLite_HiddenFieldFilters`, `TestIntegration_HiddenFieldFilters`.
 
+**PostgreSQL**
+
+- **Yangi PostgreSQL bazasida boşlang'iç yozuvlar yaratiladi.** `irmoqapi -backend postgres -apply-ddl` konfiguratsiyaning
+  `migrations:` skriptlarini bajarmasdi (SQLite'da bajarardi): Savdo'da asosiy taşkilot va narx turi bölmagani uçun ular
+  qölda kiritilguniça hujjat ötmasdi. Avvalroq yaratilgan PostgreSQL bazasi özgarmaydi: taşkilot va konstantalar qölda
+  kiritiladi. Testlar: `TestRun_ApplyDDL_RunsMigrations`, `TestRun_ApplyDDL_SavdoInitialRecords`.
+
 **Qoldiq nazorati**
 
 - **Hamma yetişmovçilik bitta xabarda.** Hujjat qoldiq yetmagani uçun ötmasa, avval faqat birinçi tovar körinardi:
