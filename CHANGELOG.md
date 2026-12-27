@@ -5,7 +5,9 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.60.3 (çiqarilmagan)
+## 0.60.3 (2026-12-27)
+
+0.60.2 ni qayta sinaşda topilgan kamçiliklar. Yangi YAML kaliti yöq.
 
 - Yuqori panel 760-1024 px kenglikda ekrandan çiqmaydi: uzun dastur nomi yoki kengroq şrift (Linux) bölsa nom qisqaradi,
   «Система» tugmasi va masştab joyida qoladi. GitHub'dagi tekşiruv (Linux Chrome) 0.60.2 da şu sababdan yiqilgan edi
