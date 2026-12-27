@@ -50,7 +50,7 @@ func TestSQLite_CheckNonNegative_OnlyDecreasedKeys(t *testing.T) {
 		if err := tx.BulkInsert(ctx, "register_stock", []storage.Record{r}); err != nil {
 			return err
 		}
-		short, err := storage.CheckNonNegative(ctx, tx, "Stock", []string{"item"}, []string{"quantity"}, []storage.Record{r}, 1, nil)
+		short, err := storage.CheckNonNegative(ctx, tx, storage.KeysOf(e), reg.Registers["Stock"], []string{"quantity"}, []storage.Record{r}, 1, nil)
 		if err != nil {
 			return err
 		}

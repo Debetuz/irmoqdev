@@ -20,35 +20,36 @@ import (
 // rad etilmaydi - aks holda xatoni tuzatiş ham mumkin bölmay qolardi.
 //
 // recs - shu amalning harakatlari (o'lçovlar, movement_kind, resurslar); sign: +1 - yozildi, -1 - öçirildi.
-// dims - registr o'lçovlari (kalit). Kalitlar çaqiruvçi tomonidan allaqaçon qulflangan bölişi kerak.
+// Kalit keys orqali tuziladi - qulf bilan bir xil. Kalitlar çaqiruvçi tomonidan allaqaçon qulflangan bölişi kerak.
 //
 // replaced - şu amal recs bilan ALMAŞTIRGAN harakatlar (ötkazilgan hujjatni tahrirlab qayta ötkaziş: eski harakatlar
 // oldingi tranzaksiyada tekşiruvsiz öçirilgan), boşqa hollarda nil. Kalitga taʼsir - yangi minus eski: kirim 10 dan 5 ga
 // tuşirilsa yoki boşqa omborga köçirilsa, yangi harakatlar heç narsani kamaytirmaydi, lekin eski kalit qoldig'i
 // kamayadi - u ham tekşiriladi (2026-12-27 sinovi: sotilgan tovarning kirimini kamaytiriş qoldiqni manfiyga tuşirar edi).
-func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, replaced []Record) ([]*ShortageError, error) {
-	return findShortages(ctx, tx, register, dims, resources, recs, sign, nil, replaced)
+func CheckNonNegative(ctx context.Context, tx Tx, keys RegisterKeys, rd *metadata.RegisterDef, resources []string, recs []Record, sign int, replaced []Record) ([]*ShortageError, error) {
+	return findShortages(ctx, tx, keys, rd, resources, recs, sign, nil, replaced)
 }
 
 // PastShortages - CheckNonNegative savoli hujjat SANASIDAGI qoldiq uçun (0.59): recs kamaytirgan kalitlardan qaysi
 // biri asOf paytida (şu payt ham kiradi) manfiy. Bu rad etiş emas, ogohlantiriş: joriy qoldiq yetadi, lekin kirim
 // keyinroq yozilgan.
-func PastShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, asOf time.Time) ([]*ShortageError, error) {
-	return findShortages(ctx, tx, register, dims, resources, recs, 1, &asOf, nil)
+func PastShortages(ctx context.Context, tx Tx, keys RegisterKeys, rd *metadata.RegisterDef, resources []string, recs []Record, asOf time.Time) ([]*ShortageError, error) {
+	return findShortages(ctx, tx, keys, rd, resources, recs, 1, &asOf, nil)
 }
 
 // findShortages - recs kamaytirgan kalitlarning manfiy qoldiqlari, harakatlar tartibida; asOf nil - joriy qoldiq.
 // replaced - şu amal almaştirgan (allaqaçon öçirilgan) harakatlar: ularning taʼsiri teskari işora bilan qöşiladi.
-func findShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, asOf *time.Time, replaced []Record) ([]*ShortageError, error) {
+func findShortages(ctx context.Context, tx Tx, form RegisterKeys, rd *metadata.RegisterDef, resources []string, recs []Record, sign int, asOf *time.Time, replaced []Record) ([]*ShortageError, error) {
+	register := rd.Name
 	if len(resources) == 0 || (len(recs) == 0 && len(replaced) == 0) {
 		return nil, nil
 	}
-	byHash, order, err := keyDeltas(recs, dims, resources, sign)
+	byHash, order, err := keyDeltas(form, rd, recs, resources, sign)
 	if err != nil {
 		return nil, fmt.Errorf("registr %q: %w", register, err)
 	}
 	if len(replaced) > 0 {
-		oldBy, oldOrder, err := keyDeltas(replaced, dims, resources, -sign)
+		oldBy, oldOrder, err := keyDeltas(form, rd, replaced, resources, -sign)
 		if err != nil {
 			return nil, fmt.Errorf("registr %q: %w", register, err)
 		}
@@ -93,9 +94,9 @@ func findShortages(ctx context.Context, tx Tx, register string, dims, resources 
 				}
 			}
 			if v.IsNegative() {
-				kv := make([]KeyValue, 0, len(dims))
-				for _, d := range dims {
-					kv = append(kv, KeyValue{Name: d, Value: keys[i].Dims[d]})
+				kv := make([]KeyValue, 0, len(rd.Dimensions))
+				for _, d := range rd.Dimensions {
+					kv = append(kv, KeyValue{Name: d.Name, Value: keys[i].Dims[d.Name]})
 				}
 				out = append(out, &ShortageError{Register: register, Dims: kv, Resource: res, Missing: v.Neg(),
 					Err: fmt.Errorf("%w: registr %s, %s: %s qoldig'i %s bo'lib qoladi - manfiy bo'lishi mumkin emas (non_negative)",
@@ -186,14 +187,11 @@ type KeyDelta struct {
 
 // keyDeltas - harakatlarni kalit böyiça yig'adi: receipt +, expense -, hammasi sign'ga köpaytiriladi (+1 - yozildi,
 // -1 - öçirildi). Natija kaliti - BalanceKey.Hash().
-func keyDeltas(recs []Record, dims, resources []string, sign int) (map[string]*KeyDelta, []string, error) {
+func keyDeltas(form RegisterKeys, rd *metadata.RegisterDef, recs []Record, resources []string, sign int) (map[string]*KeyDelta, []string, error) {
 	byHash := map[string]*KeyDelta{}
 	var order []string
 	for _, r := range recs {
-		k := BalanceKey{Dims: make(map[string]any, len(dims))}
-		for _, d := range dims {
-			k.Dims[d] = r.Fields[d]
-		}
+		k := form.Key(rd, r.Fields)
 		h := k.Hash()
 		a := byHash[h]
 		if a == nil {
@@ -219,8 +217,8 @@ func keyDeltas(recs []Record, dims, resources []string, sign int) (map[string]*K
 // DecreasingKeys - shu amal qaysi kalitlarda biror resurs qoldig'ini KAMAYTIRADI (BalanceKey.Hash() -> true).
 // Bekor qiliş şarti (document.Unpost, 2026-12-19): qoldiqni faqat oşiradigan bekor qiliş (sotuvni, çiqimni bekor
 // qiliş) keyingi hujjatni buzmaydi - u keyingi hujjatlarning tovarini tortib olmaydi.
-func DecreasingKeys(recs []Record, dims, resources []string, sign int) (map[string]bool, error) {
-	byHash, _, err := keyDeltas(recs, dims, resources, sign)
+func DecreasingKeys(keys RegisterKeys, rd *metadata.RegisterDef, recs []Record, resources []string, sign int) (map[string]bool, error) {
+	byHash, _, err := keyDeltas(keys, rd, recs, resources, sign)
 	if err != nil {
 		return nil, err
 	}

@@ -89,8 +89,14 @@ func (e *Engine) ConfigureTotals(reg *metadata.SchemaRegistry) error {
 		return err
 	}
 	c.totals = map[string]*sqlTotals{}
+	c.dimTypes = make(map[string]map[string]metadata.DataType, len(reg.Registers))
 	for _, name := range sortedKeys2(reg.Registers) {
 		r := reg.Registers[name]
+		types := make(map[string]metadata.DataType, len(r.Dimensions))
+		for _, d := range r.Dimensions {
+			types[d.Name] = d.Type
+		}
+		c.dimTypes[RegisterTable(r.Name)] = types
 		if !r.Totals {
 			c.totalsOff = append(c.totalsOff, RegisterTotalsTable(r.Name))
 			continue

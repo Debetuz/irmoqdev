@@ -314,7 +314,8 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// tranzaksiya içida (öz ulanişini va qulflarni uşlab) ular ikkinçi ulanişni kutardi va bir vaqtda puldagi
 	// ulanişlar soniga teng ötkaziş boşlansa (PostgreSQL, standart 25) hammasi bir-birini kutib osilib qolardi.
 	// Tekşiruvlar avval ham tranzaksiyadan taşqaridagi ulanişda edi - natija özgarmaydi.
-	byRegister, err := buildRecords(in, res.Movements)
+	form := storage.KeysOf(store)
+	byRegister, err := buildRecords(reg, form, in, res.Movements)
 	if err != nil {
 		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 	}
@@ -375,7 +376,7 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// (qarang: lockKeysForLedgers) — chunki bir xil nom bitta Register VA
 	// bitta AccountingRegister uchun ISHLATILISHI mumkin (nomlar faqat OʻZ
 	// kind'i ICHIDA global unikal, qarang: metadata/loader.go, claim()).
-	lockKeys, err := lockKeysFor(reg, res.Movements)
+	lockKeys, err := lockKeysFor(reg, form, res.Movements)
 	if err != nil {
 		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 	}
@@ -387,7 +388,7 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	lockKeys = append(lockKeys, lreads.lockKeys()...)
 	// Input.Prefetch kalitlari ham (2026-12-20, tekşiruv №11): ular quyida micro-check qilinadi, lekin qulflanmasa
 	// micro-check va Commit orasida boşqa hujjat şu qoldiqni özgartira olardi (PostgreSQL; SQLite'da yozuvçi bitta).
-	lockKeys = appendPrefetchLocks(reg, lockKeys, in.Prefetch)
+	lockKeys = appendPrefetchLocks(reg, form, lockKeys, in.Prefetch)
 	// Tahrirlab qayta ötkazişda eski harakatlar kalitlari ham: ularning qoldig'i quyida tekşiriladi (WithReplaced).
 	for r, recs := range replaced {
 		rd, ok := reg.Register(r)
@@ -395,11 +396,7 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 			continue
 		}
 		for _, rec := range recs {
-			dims := make(map[string]any, len(rd.Dimensions))
-			for _, d := range rd.Dimensions {
-				dims[d.Name] = rec.Fields[d.Name]
-			}
-			lockKeys = append(lockKeys, storage.LockKey{Register: r, Key: storage.BalanceKey{Dims: rd.LockKeyDims(dims)}})
+			lockKeys = append(lockKeys, form.Lock(rd, form.Key(rd, rec.Fields).Dims))
 		}
 	}
 	if err := tx.Lock(ctx, lockKeys); err != nil {
@@ -448,13 +445,13 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		// 6.0.1: `non_negative` (2026-12-19) - shu hujjat kamaytirgan kalitlar qoldig'i manfiy bo'lmasin.
 		if rd := reg.Registers[r]; rd != nil {
 			nn := nnActive[r]
-			found, err := storage.CheckNonNegative(ctx, balances, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1, replaced[r])
+			found, err := storage.CheckNonNegative(ctx, balances, form, rd, nn, byRegister[r], 1, replaced[r])
 			if err != nil {
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 			}
 			short = append(short, found...)
 			if in.CheckPast && len(short) == 0 {
-				late, err := storage.PastShortages(ctx, tx, r, fieldNames(rd.Dimensions), nn, byRegister[r], in.Period)
+				late, err := storage.PastShortages(ctx, tx, form, rd, nn, byRegister[r], in.Period)
 				if err != nil {
 					return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 				}
@@ -473,7 +470,7 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	}
 	sort.Strings(oldRegisters)
 	for _, r := range oldRegisters {
-		found, err := storage.CheckNonNegative(ctx, balances, r, fieldNames(reg.Registers[r].Dimensions), nnActive[r], nil, 1, replaced[r])
+		found, err := storage.CheckNonNegative(ctx, balances, form, reg.Registers[r], nnActive[r], nil, 1, replaced[r])
 		if err != nil {
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
@@ -732,23 +729,20 @@ func validatePostRegisters(doc *metadata.DocumentDef, movements []businesslogic.
 // dasturlash (defensive programming), chunki bu funksiya Run()ning ICHKI
 // implementatsiyasiga ishonmasdan, faqat OMMAVIY Movement/RegisterDef
 // shartnomasiga tayanishi kerak.
-func lockKeysFor(reg *metadata.SchemaRegistry, movements []businesslogic.Movement) ([]storage.LockKey, error) {
+func lockKeysFor(reg *metadata.SchemaRegistry, form storage.RegisterKeys, movements []businesslogic.Movement) ([]storage.LockKey, error) {
 	keys := make([]storage.LockKey, 0, len(movements))
 	for _, m := range movements {
 		rd, ok := reg.Register(m.Register)
 		if !ok {
 			return nil, fmt.Errorf("noma'lum registr %q (Run() natijasida bo'lishi kutilmagan holat)", m.Register)
 		}
-		dims := make(map[string]any, len(rd.Dimensions))
 		for _, d := range rd.Dimensions {
-			v, ok := m.Fields[d.Name]
-			if !ok {
+			if _, ok := m.Fields[d.Name]; !ok {
 				return nil, fmt.Errorf("registr %q harakatida o'lchov %q yo'q (Run() bu holatni allaqachon rad etishi kerak edi)", m.Register, d.Name)
 			}
-			dims[d.Name] = v
 		}
 		// lock_by bo'lsa — yirikroq kalit (qarang RegisterDef.LockBy).
-		keys = append(keys, storage.LockKey{Register: m.Register, Key: storage.BalanceKey{Dims: rd.LockKeyDims(dims)}})
+		keys = append(keys, form.Lock(rd, m.Fields))
 	}
 	return keys, nil
 }
@@ -764,7 +758,10 @@ func lockKeysFor(reg *metadata.SchemaRegistry, movements []businesslogic.Movemen
 // "har registrning o'z qator raqamlash tartibi" konventsiyasiga mos — bitta
 // tabel qatori bir nechta registrga harakat yozishi mumkin, va ularning
 // navbati mustaqil).
-func buildRecords(in Input, movements []businesslogic.Movement) (map[string][]storage.Record, error) {
+//
+// Ölçovlar qulf va tekşiruvdagi bilan bir xil körinişda yoziladi (storage.RegisterKeys): SQLite'da UUID ham matn, turli
+// harfda yozilgan bitta tovar ikki qoldiqqa bölinardi.
+func buildRecords(reg *metadata.SchemaRegistry, form storage.RegisterKeys, in Input, movements []businesslogic.Movement) (map[string][]storage.Record, error) {
 	out := make(map[string][]storage.Record, 4)
 	lineNo := make(map[string]int, 4)
 
@@ -778,6 +775,9 @@ func buildRecords(in Input, movements []businesslogic.Movement) (map[string][]st
 		fields := make(map[string]any, len(m.Fields)+3)
 		for k, v := range m.Fields {
 			fields[k] = v
+		}
+		if rd, ok := reg.Register(m.Register); ok {
+			fields = form.Dims(rd, fields)
 		}
 		fields["recorder_id"] = in.DocumentID
 		fields["recorder_type"] = in.Document.Name
@@ -1164,17 +1164,9 @@ func verifyAnyDocRefs(ctx context.Context, store storage.Engine, reg *metadata.S
 	return nil
 }
 
-func fieldNames(fs []metadata.FieldDef) []string {
-	out := make([]string, len(fs))
-	for i, f := range fs {
-		out[i] = f.Name
-	}
-	return out
-}
-
 // appendPrefetchLocks - Input.Prefetch kalitlarini qulf röyxatiga qöşadi (lock_by bölsa yirikroq kalit), allaqaçon
 // röyxatda bor kalitlarni takrorlamasdan.
-func appendPrefetchLocks(reg *metadata.SchemaRegistry, keys []storage.LockKey, prefetch []storage.BalanceQuery) []storage.LockKey {
+func appendPrefetchLocks(reg *metadata.SchemaRegistry, form storage.RegisterKeys, keys []storage.LockKey, prefetch []storage.BalanceQuery) []storage.LockKey {
 	seen := make(map[string]bool, len(keys))
 	for _, k := range keys {
 		seen[k.Register+"|"+k.Key.Hash()] = true
@@ -1185,7 +1177,7 @@ func appendPrefetchLocks(reg *metadata.SchemaRegistry, keys []storage.LockKey, p
 			continue
 		}
 		for _, k := range q.Keys {
-			lk := storage.LockKey{Register: q.Register, Key: storage.BalanceKey{Dims: rd.LockKeyDims(k.Dims)}}
+			lk := form.Lock(rd, k.Dims)
 			if id := lk.Register + "|" + lk.Key.Hash(); !seen[id] {
 				seen[id] = true
 				keys = append(keys, lk)

@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -701,15 +702,11 @@ func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.B
 	}
 	plan := planBalance(tt, table, dimCols, resCols, cond, args, bq.AsOf)
 
-	rows, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, false, ""), plan.args, dimNames, bq.Resources)
+	rows, types, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, false, ""), plan.args, dimNames, bq.Resources)
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]storage.Balance, len(bq.Keys))
-	for _, r := range rows {
-		out[(storage.BalanceKey{Dims: r.Dims}).Hash()] = storage.Balance{Resources: r.Resources}
-	}
-	return out, nil
+	return storage.KeysOf(nil).BalancesByKey(bq.Keys, rows, types), nil
 }
 
 // signedSumSQL — harakatlar jadvalidagi resursning yo'nalish bo'yicha ishoralangan
@@ -807,13 +804,24 @@ func balanceSQL(p balancePlan, dimCols, resCols []string, hideZero bool, tail st
 	return q + tail
 }
 
-// scanBalanceRows — balanceSQL natijasini o'qiydi (dims + resurslar matn).
-func scanBalanceRows(ctx context.Context, q querier, query string, args []any, dimNames, resNames []string) ([]storage.BalanceRow, error) {
+// pgDimTypes - ölçov ustunining bazadagi turi -> metadata turi (kalit körinişi uçun kerak bölganlari).
+var pgDimTypes = map[string]metadata.DataType{"UUID": metadata.TypeUUID}
+
+// scanBalanceRows — balanceSQL natijasini o'qiydi (dims + resurslar matn). Ikkinçi natija - ölçov ustunlarining turi.
+func scanBalanceRows(ctx context.Context, q querier, query string, args []any, dimNames, resNames []string) ([]storage.BalanceRow, map[string]metadata.DataType, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, translateError(err)
+		return nil, nil, translateError(err)
 	}
 	defer rows.Close()
+	cts, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, nil, translateError(err)
+	}
+	types := make(map[string]metadata.DataType, len(dimNames))
+	for i, n := range dimNames {
+		types[n] = pgDimTypes[cts[i].DatabaseTypeName()]
+	}
 
 	var out []storage.BalanceRow
 	for rows.Next() {
@@ -823,7 +831,7 @@ func scanBalanceRows(ctx context.Context, q querier, query string, args []any, d
 			ptrs[i] = &raw[i]
 		}
 		if err := rows.Scan(ptrs...); err != nil {
-			return nil, translateError(err)
+			return nil, nil, translateError(err)
 		}
 		dims := make(map[string]any, len(dimNames))
 		for i, n := range dimNames {
@@ -835,7 +843,7 @@ func scanBalanceRows(ctx context.Context, q querier, query string, args []any, d
 		}
 		out = append(out, storage.BalanceRow{Dims: dims, Resources: res})
 	}
-	return out, translateError(rows.Err())
+	return out, types, translateError(rows.Err())
 }
 
 // ListBalances — registr qoldiqlari o'lchov kalitlari bo'yicha sahifalab (qarang
@@ -889,7 +897,7 @@ func listBalances(ctx context.Context, q querier, totals map[string]*pgTotals, l
 	if lq.Offset > 0 {
 		tail += fmt.Sprintf(" OFFSET %d", lq.Offset)
 	}
-	out, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, lq.HideZero, tail), plan.args, lq.Dimensions, lq.Resources)
+	out, _, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, lq.HideZero, tail), plan.args, lq.Dimensions, lq.Resources)
 	if err != nil && noSuchDim(lq.Filter, err) {
 		return nil, nil
 	}

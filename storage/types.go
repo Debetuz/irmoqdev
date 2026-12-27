@@ -113,6 +113,7 @@ type Query struct {
 // Qiymatlar turi metadata.DataType.IsDimensionable() bilan mos: string
 // (uuid/ref/string), int64, bool, time.Time. Ustun tartibi ahamiyatsiz —
 // Hash() kalit nomlari bo'yicha o'zi saralaydi (deterministik).
+// Registr kaliti RegisterKeys.Key orqali tuziladi - Hash() qiymat yozuvini özgartirmaydi.
 type BalanceKey struct {
 	Dims map[string]any
 }
@@ -147,13 +148,10 @@ func writeTaggedValue(b *strings.Builder, v any) {
 	switch x := v.(type) {
 	case string:
 		b.WriteString("s:")
-		// Kichik harfga aylantiriladi: metadata qatlami nomlarni registrga
-		// sezgir emas holda solishtiradi (Items == items), va PostgreSQL UUID
-		// ustuni matnga aylantirilganda har doim kichik harfda qaytadi —
-		// agar bu yerda lowercase qilinmasa, chaqiruvchi RAM'da tuzgan
-		// kalitning hash'i (masalan UUID katta harfda kelsa) DB'dan qayta
-		// o'qilgan qatordan olingan hash bilan mos kelmasligi mumkin edi.
-		b.WriteString(strings.ToLower(x))
+		// Matn qanday bölsa şunday: "A" va "a" - ikki kalit. UUID yozuvini bir xil qiliş ustun turini talab qiladi, uni
+		// RegisterKeys (registerkey.go) bajaradi. Avval hamma matn şu yerda kiçik harfga ötkazilar edi va `non_negative`
+		// "a" partiyaning minusini "A" qoldig'i bilan yopib yuborardi (2026-12-27).
+		b.WriteString(x)
 	case int64:
 		b.WriteString("i:")
 		fmt.Fprintf(b, "%d", x)

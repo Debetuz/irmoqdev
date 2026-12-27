@@ -1,6 +1,9 @@
 package sqlite
 
-import "github.com/Debetuz/irmoqdev/storage"
+import (
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+)
 
 // totalsConfig - ConfigureTotals natijasi (tekşiruv M11, 2026-12-20). Yangi qiymat töliq quriladi, keyin bitta atomik
 // yozuv bilan almaştiriladi: Konfigurator "▶" uni işlayotgan server ustida çaqiradi, avval esa xaritalar boşqa
@@ -11,6 +14,9 @@ type totalsConfig struct {
 	totalsOff    []string                    // jamlanmasi YOQILMAGAN registr/leder jamlanma jadvallari (clearDisabledTotals, totals_off.go)
 	audited      map[string]bool             // audit_trail yoqilgan maʼlumot registri jadvallari (audit.go)
 	history      *storage.HistoryIndex       // `history: true` obyektlar (history.go); nil - hech qayerda yöq
+
+	// dimTypes - registr jadvali -> ölçov -> turi: ustun taʼrifida UUID ham, matn ham TEXT.
+	dimTypes map[string]map[string]metadata.DataType
 }
 
 var noTotalsConfig = &totalsConfig{}

@@ -91,6 +91,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sörovda. Ölçov (SQLite, 100 000 harakat, 300 kalit): jamlanmali registrda 29,5 ms örniga 11,8 ms, jamlanmasiz
   registrda 40,7 ms örniga 21,1 ms. Baza alohida serverda bölsa tarmoq kutişi ham kamayadi.
 
+- **`A` va `a` partiyalari manfiy qoldiq tekşiruvida aralaşmaydi.** Matn ölçovida katta-kiçik harf farqi yöqolib, bitta
+  hujjatda `A` va `a` dan çiqim bölsa `a` ning minusi `A` qoldig'i bilan yopilardi va hujjat ötib ketardi. Endi matn qanday
+  yozilgan bölsa şunday kalit; UUID va havola esa avvalgidek harfga boğliq emas. Kalit bitta joyda tuziladi
+  (`storage.RegisterKeys`): qulf, tekşiruv, qoldiq sörovi va harakatning özi uçun. Yöl-yölakay: bitta UUID ikki xil yozilsa
+  SQLite qoldiqni ikkiga bölardi, PostgreSQL jamlanmali registrda xato berardi. Testlar: `TestRegisterKey_*`,
+  `TestRegisterKeys_CaseByType`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada

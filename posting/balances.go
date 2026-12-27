@@ -19,6 +19,7 @@ type balanceReads struct {
 	ctx   context.Context
 	reg   *metadata.SchemaRegistry
 	store storage.Engine
+	form  storage.RegisterKeys // kalit körinişi: qulf, sörov va keş bir xil kalit bilan işlaydi
 
 	registers []string                              // birinchi o'qish tartibida
 	keys      map[string][]storage.BalanceKey       // registr -> kalitlar
@@ -54,6 +55,7 @@ func newBalanceReads(ctx context.Context, reg *metadata.SchemaRegistry, store st
 		ctx:     ctx,
 		reg:     reg,
 		store:   store,
+		form:    storage.KeysOf(store),
 		keys:    map[string][]storage.BalanceKey{},
 		results: map[string]map[string]storage.Balance{},
 		cache:   map[string]map[string]string{},
@@ -71,10 +73,7 @@ func (b *balanceReads) list(register string, filter map[string]interface{}) ([]b
 	if !ok {
 		return nil, fmt.Errorf("noma'lum registr %q", register)
 	}
-	f := make(map[string]any, len(filter))
-	for k, v := range filter {
-		f[k] = v
-	}
+	f := b.form.Dims(rd, filter)
 	cacheKey := register + "\x00" + storage.BalanceKey{Dims: f}.Hash()
 	idx, ok := b.listCache[cacheKey]
 	if !ok {
@@ -118,10 +117,7 @@ func (b *balanceReads) read(register string, dims map[string]interface{}) (map[s
 	if !ok {
 		return nil, fmt.Errorf("noma'lum registr %q", register)
 	}
-	key := storage.BalanceKey{Dims: make(map[string]any, len(dims))}
-	for k, v := range dims {
-		key.Dims[k] = v
-	}
+	key := storage.BalanceKey{Dims: b.form.Dims(rd, dims)}
 	cacheKey := register + "\x00" + key.Hash()
 	if got, ok := b.cache[cacheKey]; ok {
 		return copyResources(got), nil
@@ -164,10 +160,7 @@ func (b *balanceReads) readAt(register string, dims map[string]interface{}, asOf
 	if !ok {
 		return nil, fmt.Errorf("noma'lum registr %q", register)
 	}
-	key := storage.BalanceKey{Dims: make(map[string]any, len(dims))}
-	for k, v := range dims {
-		key.Dims[k] = v
-	}
+	key := storage.BalanceKey{Dims: b.form.Dims(rd, dims)}
 	cacheKey := register + "\x00" + key.Hash() + "\x00" + asOf.Format(time.RFC3339Nano)
 	idx, ok := b.atCache[cacheKey]
 	if !ok {
@@ -191,18 +184,14 @@ func (b *balanceReads) readAt(register string, dims map[string]interface{}, asOf
 func (b *balanceReads) lockKeys() []storage.LockKey {
 	var out []storage.LockKey
 	for _, r := range b.registers {
-		rd, _ := b.reg.Register(r)
+		rd, _ := b.reg.Register(r) // read() faqat bor registrni qöşadi
 		for _, k := range b.keys[r] {
-			key := k
-			if rd != nil {
-				key = storage.BalanceKey{Dims: rd.LockKeyDims(k.Dims)}
-			}
-			out = append(out, storage.LockKey{Register: r, Key: key})
+			out = append(out, b.form.Lock(rd, k.Dims))
 		}
 	}
 	for _, a := range b.ats {
 		if rd, ok := b.reg.Register(a.register); ok {
-			out = append(out, storage.LockKey{Register: a.register, Key: storage.BalanceKey{Dims: rd.LockKeyDims(a.query.Keys[0].Dims)}})
+			out = append(out, b.form.Lock(rd, a.query.Keys[0].Dims))
 		}
 	}
 	// list() filtri qulf kalitini to'liq qamraydi (businesslogic tekshiradi).
@@ -211,7 +200,7 @@ func (b *balanceReads) lockKeys() []storage.LockKey {
 		if !ok {
 			continue
 		}
-		out = append(out, storage.LockKey{Register: l.register, Key: storage.BalanceKey{Dims: rd.LockKeyDims(l.filter)}})
+		out = append(out, b.form.Lock(rd, l.filter))
 	}
 	return out
 }

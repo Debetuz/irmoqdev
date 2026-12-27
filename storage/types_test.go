@@ -2,8 +2,11 @@ package storage
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 func TestBalanceKey_HashDeterministic(t *testing.T) {
@@ -14,14 +17,27 @@ func TestBalanceKey_HashDeterministic(t *testing.T) {
 	}
 }
 
-func TestBalanceKey_HashCaseInsensitive(t *testing.T) {
-	// Postgres UUID ustunini matnga aylantirsa har doim kichik harfda
-	// qaytaradi — chaqiruvchi RAM'da katta harfli UUID tuzgan bo'lsa ham,
-	// hash mos kelishi kerak (qarang: types.go, writeTaggedValue izohi).
-	a := BalanceKey{Dims: map[string]any{"product": "ABC-123"}}
-	b := BalanceKey{Dims: map[string]any{"product": "abc-123"}}
-	if a.Hash() != b.Hash() {
-		t.Errorf("string qiymatlar registrga sezgir bo'lmasligi kerak: %q != %q", a.Hash(), b.Hash())
+// Matn harf kattaligi bilan farqlanadi, UUID (va havola) esa yöq - turga qarab, qiymat körinişiga qarab emas.
+func TestRegisterKeys_CaseByType(t *testing.T) {
+	const lower, upper = "01a28f00-0000-7000-8000-00000000abcd", "01A28F00-0000-7000-8000-00000000ABCD"
+	form := KeysOf(nil)
+	hash := func(typ metadata.DataType, v any) string {
+		return BalanceKey{Dims: map[string]any{"d": form.Value(typ, v)}}.Hash()
+	}
+	for _, typ := range []metadata.DataType{metadata.TypeUUID, metadata.TypeRef} {
+		for _, s := range []string{upper, "{" + upper + "}", strings.ReplaceAll(upper, "-", "")} {
+			if hash(typ, s) != hash(typ, lower) {
+				t.Errorf("%s: %q va %q bitta kalit bölişi kerak", typ, s, lower)
+			}
+		}
+	}
+	for _, typ := range []metadata.DataType{metadata.TypeString, metadata.TypeEnum} {
+		if hash(typ, "A") == hash(typ, "a") || hash(typ, upper) == hash(typ, lower) {
+			t.Errorf("%s: harf kattaligi yöqoldi", typ)
+		}
+	}
+	if form.Value(metadata.TypeUUID, "B1") != "B1" || form.Value(metadata.TypeUUID, nil) != nil {
+		t.Error("UUID bölmagan qiymat özgardi")
 	}
 }
 

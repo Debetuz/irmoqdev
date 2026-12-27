@@ -709,7 +709,7 @@ func TestPost_ValidateInput(t *testing.T) {
 
 func TestLockKeysFor_UnknownRegister(t *testing.T) {
 	reg := testSchema(t)
-	_, err := lockKeysFor(reg, []businesslogic.Movement{{Register: "YoqRegistr", Fields: map[string]interface{}{}}})
+	_, err := lockKeysFor(reg, storage.KeysOf(nil), []businesslogic.Movement{{Register: "YoqRegistr", Fields: map[string]interface{}{}}})
 	if err == nil {
 		t.Fatalf("xato kutilgan edi (noma'lum registr)")
 	}
@@ -717,7 +717,7 @@ func TestLockKeysFor_UnknownRegister(t *testing.T) {
 
 func TestLockKeysFor_MissingDimension(t *testing.T) {
 	reg := testSchema(t)
-	_, err := lockKeysFor(reg, []businesslogic.Movement{{
+	_, err := lockKeysFor(reg, storage.KeysOf(nil), []businesslogic.Movement{{
 		Register: "Stock",
 		Fields:   map[string]interface{}{"item": "item-1"}, // "warehouse" yetishmayapti
 	}})
@@ -728,7 +728,7 @@ func TestLockKeysFor_MissingDimension(t *testing.T) {
 
 func TestLockKeysFor_Valid(t *testing.T) {
 	reg := testSchema(t)
-	keys, err := lockKeysFor(reg, []businesslogic.Movement{{
+	keys, err := lockKeysFor(reg, storage.KeysOf(nil), []businesslogic.Movement{{
 		Register: "Stock",
 		Fields:   map[string]interface{}{"item": "item-1", "warehouse": "wh-1", "quantity": "5"},
 	}})

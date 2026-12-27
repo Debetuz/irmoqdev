@@ -158,14 +158,14 @@ func TestPost_Balances_ChangedBeforeLock_RetriedWithFreshValue(t *testing.T) {
 func TestPost_Balances_RepeatedReadCached(t *testing.T) {
 	reg := testSchema(t)
 	store := newFakeStore()
-	setStock(store, "5")
+	store.setBalance("Stock", map[string]any{"item": keyItem, "warehouse": "wh-1"}, map[string]string{"quantity": "5"})
 	counting := &countingBalances{fakeStore: store}
 
 	in := balanceInput(t, true, "1")
 	in.Document.TengoScript = `
-a := balances.Stock.get({item: "item-1", warehouse: "wh-1"})
-b := balances.Stock.get({item: "ITEM-1", warehouse: "wh-1"})
-if a.quantity != b.quantity { reject("farq") }
+a := balances.Stock.get({item: "` + keyItem + `", warehouse: "wh-1"})
+b := balances.Stock.get({item: "` + keyItemUpper + `", warehouse: "wh-1"})
+if a.quantity != "5" || b.quantity != "5" { reject("farq") }
 movements.Stock.add({movement_kind: "receipt", item: "item-1", warehouse: "wh-1", quantity: decimal("1").neg()})
 `
 	if _, err := Post(context.Background(), reg, counting, businesslogic.NewTengoEngine(), in); err != nil {

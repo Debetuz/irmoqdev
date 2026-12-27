@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // balanceTx - faqat BatchGetBalances: qoldiqlar "bazadagi" turda saqlanadi, sörovlar sanaladi.
@@ -52,7 +54,8 @@ func sale(dim string, v any, qty string) Record {
 
 func check(t *testing.T, tx *balanceTx, dim string, recs []Record) []string {
 	t.Helper()
-	short, err := CheckNonNegative(context.Background(), tx, "Stock", []string{dim}, []string{"quantity"}, recs, 1, nil)
+	rd := &metadata.RegisterDef{Name: "Stock", Dimensions: []metadata.FieldDef{{Name: dim, Type: metadata.TypeString}}}
+	short, err := CheckNonNegative(context.Background(), tx, KeysOf(nil), rd, []string{"quantity"}, recs, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

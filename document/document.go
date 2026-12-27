@@ -437,6 +437,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		soft bool
 	}
 	byHash := make(map[string]touchedKey)
+	form := storage.KeysOf(store) // ötkaziş bilan bir xil kalit
 	// O'tkazishdan chiqarish izi (B60): o'chiriladigan qatorlar nusxasi (jadval -> qatorlar).
 	logRows := map[string][]map[string]any{}
 	regByName := make(map[string]*metadata.RegisterDef, len(doc.PostRegisterDefs()))
@@ -451,11 +452,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 		for _, mr := range movRecs {
 			logRows[postgres.RegisterTable(r.Name)] = append(logRows[postgres.RegisterTable(r.Name)], mr.Fields)
-			dims := make(map[string]any, len(r.Dimensions))
-			for _, d := range r.Dimensions {
-				dims[d.Name] = mr.Fields[d.Name]
-			}
-			key := storage.BalanceKey{Dims: dims}
+			key := form.Key(r, mr.Fields)
 			period, _ := mr.Fields["period"].(time.Time)
 			hash := r.Name + "|" + key.Hash()
 			mid := movementID(mr)
@@ -469,15 +466,11 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			}
 		}
 		if r.Kind == metadata.KindBalance && len(movRecs) > 0 {
-			dims := make([]string, len(r.Dimensions))
-			for i, d := range r.Dimensions {
-				dims[i] = d.Name
-			}
 			res := make([]string, len(r.Resources))
 			for i, f := range r.Resources {
 				res[i] = f.Name
 			}
-			dec, err := storage.DecreasingKeys(movRecs, dims, res, -1)
+			dec, err := storage.DecreasingKeys(form, r, movRecs, res, -1)
 			if err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): registr %q: %w", doc.Name, id, r.Name, err)
 			}
@@ -661,12 +654,8 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	if len(byHash) > 0 || len(ledgerLockByHash) > 0 {
 		lockKeys := make([]storage.LockKey, 0, len(byHash)+len(ledgerLockByHash))
 		for _, t := range byHash {
-			key := t.key
-			if rd, ok := regByName[t.register]; ok {
-				// lock_by — Post bilan BIR XIL granulyarlik (aks holda qulflar to'qnashmaydi).
-				key = storage.BalanceKey{Dims: rd.LockKeyDims(t.key.Dims)}
-			}
-			lockKeys = append(lockKeys, storage.LockKey{Register: t.register, Key: key})
+			// lock_by — Post bilan BIR XIL granulyarlik (aks holda qulflar to'qnashmaydi).
+			lockKeys = append(lockKeys, form.Lock(regByName[t.register], t.key.Dims))
 		}
 		for _, lk := range ledgerLockByHash {
 			lockKeys = append(lockKeys, lk)
@@ -729,11 +718,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			for i, f := range rows {
 				recs[i] = storage.Record{Fields: f}
 			}
-			dims := make([]string, len(r.Dimensions))
-			for i, d := range r.Dimensions {
-				dims[i] = d.Name
-			}
-			found, err := storage.CheckNonNegative(ctx, tx, r.Name, dims, nn, recs, -1, nil)
+			found, err := storage.CheckNonNegative(ctx, tx, form, r, nn, recs, -1, nil)
 			if err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 			}

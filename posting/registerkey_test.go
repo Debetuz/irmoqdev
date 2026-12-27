@@ -1,0 +1,281 @@
+package posting
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/document"
+	"github.com/Debetuz/irmoqdev/internal/testutil"
+	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
+	"github.com/Debetuz/irmoqdev/storage/sqlite"
+)
+
+// Registr kaliti qulfda, `non_negative` tekşiruvida va qoldiq sörovida bir xil körinişda bölişi kerak
+// (storage.RegisterKeys). Testlar haqiqiy bazada: SQLite - doim, PostgreSQL - IRMOQ_TEST_DATABASE_URL bilan.
+
+const keyRegister = `kind: register
+name: Stock
+type: balance
+dimensions:
+  - {name: item, type: uuid}
+  - {name: lot, type: string, length: 40}
+  - {name: at, type: timestamp, optional: true}
+lock_order: [item, lot, at]
+resources:
+  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}
+`
+
+const keyDocument = `kind: document
+name: Move
+header:
+  - {name: note, type: string, length: 50, optional: true}
+tabular_sections:
+  rows:
+    - {name: kind, type: string, length: 10}
+    - {name: item, type: string, length: 40}
+    - {name: lot, type: string, length: 40}
+    - {name: at, type: string, length: 40, optional: true}
+    - {name: quantity, type: decimal, precision: 18, scale: 3}
+post_registers: [Stock]
+script_inline: |
+  for r in rows {
+      movements.Stock.add({movement_kind: r.kind, item: r.item, lot: r.lot, at: r.at, quantity: r.quantity})
+  }
+`
+
+const (
+	keyItem      = "01a28f00-0000-7000-8000-00000000abcd"
+	keyItemUpper = "01A28F00-0000-7000-8000-00000000ABCD"
+)
+
+type keyBase struct {
+	t     *testing.T
+	store storage.Engine
+	reg   *metadata.SchemaRegistry
+}
+
+// onBothBases - test avval jamlanmasiz, keyin jamlanmali registrda, har safar yangi bazada.
+func onBothBases(t *testing.T, script string, run func(b keyBase)) {
+	t.Helper()
+	for _, totals := range []bool{false, true} {
+		register, doc := keyRegister, keyDocument
+		if totals {
+			register += "totals: {enabled: true}\n"
+		}
+		if script != "" {
+			doc = doc[:strings.Index(doc, "script_inline")] + "script_inline: |\n  " + strings.ReplaceAll(strings.TrimSpace(script), "\n", "\n  ") + "\n"
+		}
+		reg, err := metadata.LoadFS(fstest.MapFS{"registers/stock.yaml": {Data: []byte(register)}, "documents/move.yaml": {Data: []byte(doc)}}, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(fmt.Sprintf("sqlite/totals=%v", totals), func(t *testing.T) {
+			e, err := sqlite.Open(filepath.Join(testutil.TempDir(t), "k.db"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = e.Close() })
+			ddl, err := sqlite.GenerateDDL(reg)
+			if err == nil {
+				err = sqlite.ApplyDDL(context.Background(), e.DB(), ddl.Statements())
+			}
+			if err == nil {
+				err = e.ConfigureTotals(reg)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			run(keyBase{t, e, reg})
+		})
+		t.Run(fmt.Sprintf("postgres/totals=%v", totals), func(t *testing.T) {
+			if os.Getenv("IRMOQ_TEST_DATABASE_URL") == "" {
+				t.Skip("IRMOQ_TEST_DATABASE_URL örnatilmagan")
+			}
+			db := ledgerTestDB(t)
+			if _, err := db.Exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
+				t.Fatal(err)
+			}
+			ddl, err := postgres.GenerateDDL(reg)
+			if err == nil {
+				err = postgres.ApplyDDL(context.Background(), db, ddl.Statements())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := postgres.NewEngine(db)
+			e.ConfigureTotals(reg)
+			run(keyBase{t, e, reg})
+		})
+	}
+}
+
+// row - "receipt|expense item lot soni [vaqt]" qatori.
+func keyRow(kind, item, lot, qty string, at ...string) map[string]any {
+	r := map[string]any{"kind": kind, "item": item, "lot": lot, "quantity": qty}
+	if len(at) > 0 {
+		r["at"] = at[0]
+	}
+	return r
+}
+
+func (b keyBase) create(rows ...map[string]any) string {
+	b.t.Helper()
+	doc, _ := b.reg.Document("Move")
+	id, err := document.Create(context.Background(), b.store, doc, map[string]any{}, map[string][]map[string]any{"rows": rows})
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return id
+}
+
+func (b keyBase) postDoc(store storage.Engine, id string, rows ...map[string]any) error {
+	doc, _ := b.reg.Document("Move")
+	sec := make([]map[string]interface{}, len(rows))
+	for i, r := range rows {
+		sec[i] = map[string]interface{}{"at": nil}
+		for k, v := range r {
+			sec[i][k] = v
+		}
+	}
+	_, err := Post(context.Background(), b.reg, store, businesslogic.NewTengoEngine(), Input{Document: doc, DocumentID: id,
+		Period: time.Date(2026, 5, 2, 10, 0, 0, 0, time.UTC), Header: map[string]interface{}{}, Sections: map[string][]map[string]interface{}{"rows": sec}})
+	return err
+}
+
+func (b keyBase) move(rows ...map[string]any) (string, error) {
+	b.t.Helper()
+	id := b.create(rows...)
+	return id, b.postDoc(b.store, id, rows...)
+}
+
+func (b keyBase) mustMove(rows ...map[string]any) string {
+	b.t.Helper()
+	id, err := b.move(rows...)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	return id
+}
+
+// balances - "lot[@vaqt]=soni" röyxati, kalit tartibida.
+func (b keyBase) balances() string {
+	b.t.Helper()
+	rows, err := b.store.ListBalances(context.Background(), storage.ListBalancesQuery{Register: "Stock", Dimensions: []string{"lot", "item", "at"}, Resources: []string{"quantity"}})
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	var out []string
+	for _, r := range rows {
+		s := fmt.Sprint(r.Dims["lot"])
+		if at, ok := r.Dims["at"].(time.Time); ok {
+			s += "@" + at.Format("15:04:05.999999999")
+		}
+		out = append(out, s+"="+r.Resources["quantity"])
+	}
+	return strings.Join(out, " ")
+}
+
+// wantShort - rad etişda aytilgan yetişmovçiliklar: "lot:soni".
+func (b keyBase) wantShort(err error, want string) {
+	b.t.Helper()
+	if !errors.Is(err, storage.ErrInsufficientStock) {
+		b.t.Fatalf("yetişmovçilik kutilgan (%s), olingani: %v; qoldiq: %s", want, err, b.balances())
+	}
+	var many *storage.ShortagesError
+	var one *storage.ShortageError
+	var list []*storage.ShortageError
+	if errors.As(err, &many) {
+		list = many.List
+	} else if errors.As(err, &one) {
+		list = append(list, one)
+	}
+	var got []string
+	for _, s := range list {
+		for _, d := range s.Dims {
+			if d.Name == "lot" {
+				got = append(got, fmt.Sprintf("%v:%s", d.Value, s.Missing))
+			}
+		}
+	}
+	if strings.Join(got, " ") != want {
+		b.t.Fatalf("yetişmovçilik %v, kutilgani %s", got, want)
+	}
+}
+
+// Matn ölçovida "A" va "a" - ikki partiya: bittasining qoldig'i ikkinçisining çiqimini yopmaydi.
+func TestRegisterKey_TextCaseMatters(t *testing.T) {
+	onBothBases(t, "", func(b keyBase) {
+		b.mustMove(keyRow("receipt", keyItem, "A", "10"))
+		_, err := b.move(keyRow("expense", keyItem, "A", "1"), keyRow("expense", keyItem, "a", "2"))
+		b.wantShort(err, "a:2")
+
+		// Bekor qilişda ham: "A" kirimi sotilgan, "a" kirimi esa yöq.
+		in := b.mustMove(keyRow("receipt", keyItem, "a", "5"), keyRow("receipt", keyItem, "A", "1"))
+		b.mustMove(keyRow("expense", keyItem, "a", "4"))
+		doc, _ := b.reg.Document("Move")
+		b.wantShort(document.Unpost(context.Background(), b.store, doc, in), "a:4")
+		if got := b.balances(); got != "A=11.000 a=1.000" && got != "a=1.000 A=11.000" {
+			b.t.Fatalf("qoldiq: %s", got)
+		}
+	})
+}
+
+// Skript bitta ijroda "A" va "a" qoldig'ini öqisa, ikkinçisi birinçisining keşidan kelmaydi.
+func TestRegisterKey_ScriptReadsBothCases(t *testing.T) {
+	script := `
+for r in rows {
+    if r.kind == "expense" {
+        a := balances.Stock.get({item: r.item, lot: "A", at: undefined})
+        b := balances.Stock.get({item: r.item, lot: "a", at: undefined})
+        reject("A=" + a.quantity + " a=" + b.quantity + " " + len(balances.Stock.list({item: r.item, lot: "a", at: undefined})))
+    }
+    movements.Stock.add({movement_kind: r.kind, item: r.item, lot: r.lot, at: r.at, quantity: r.quantity})
+}`
+	onBothBases(t, script, func(b keyBase) {
+		b.mustMove(keyRow("receipt", keyItem, "A", "10"), keyRow("receipt", keyItem, "a", "3"))
+		_, err := b.move(keyRow("expense", keyItemUpper, "A", "1"))
+		if err == nil || !strings.Contains(err.Error(), "A=10 a=3 1") {
+			b.t.Fatalf("skript öqigan qoldiq: %v", err)
+		}
+	})
+}
+
+// UUID esa harf kattaligiga boğliq emas: ikki yozuv - bitta tovar, qoldiq ham bitta.
+func TestRegisterKey_UUIDCaseIgnored(t *testing.T) {
+	onBothBases(t, "", func(b keyBase) {
+		b.mustMove(keyRow("receipt", keyItemUpper, "A", "4"), keyRow("receipt", keyItem, "A", "6"))
+		if got := b.balances(); got != "A=10.000" {
+			b.t.Fatalf("qoldiq: %s", got)
+		}
+		_, err := b.move(keyRow("expense", keyItemUpper, "A", "6"), keyRow("expense", keyItem, "A", "5"))
+		b.wantShort(err, "A:1")
+		id := b.mustMove(keyRow("expense", keyItemUpper, "A", "5"), keyRow("expense", keyItem, "A", "5"))
+
+		// Natija SÖRALGAN kalit böyiça topiladi: çaqiruvçi UUID'ni katta harfda bergan bölsa ham.
+		upper := storage.BalanceKey{Dims: map[string]any{"item": keyItemUpper, "lot": "A", "at": nil}}
+		got, err := b.store.BatchGetBalances(context.Background(), storage.BalanceQuery{Register: "Stock", Resources: []string{"quantity"}, Keys: []storage.BalanceKey{upper}})
+		if err != nil {
+			b.t.Fatal(err)
+		}
+		if bal, ok := got[upper.Hash()]; !ok || bal.Resources["quantity"] != "0.000" {
+			b.t.Fatalf("katta harfli UUID böyiça qoldiq: %v", got)
+		}
+		doc, _ := b.reg.Document("Move")
+		if err := document.Unpost(context.Background(), b.store, doc, id); err != nil {
+			b.t.Fatal(err)
+		}
+		if got := b.balances(); got != "A=10.000" {
+			b.t.Fatalf("bekor qilgandan keyin: %s", got)
+		}
+	})
+}

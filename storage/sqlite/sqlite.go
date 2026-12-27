@@ -260,7 +260,6 @@ func lookupColumn(cols map[string]column, table, name string) (column, error) {
 	return col, nil
 }
 
-// toDBValue — Go qiymatini ustun turiga mos SQLite qiymatiga aylantiradi.
 // dimEq - ölçov ustuni bilan (toDBValue'dan ötgan) qiymat tengligi. nil (ixtiyoriy ölçov böş, bazada NULL) -
 // "IS NULL": `col = NULL` hech qaçon rost bölmaydi (2026-12-19: qoldiq nol öqilardi, Unpost şarti keyingi harakatni
 // körmasdi).
@@ -272,6 +271,13 @@ func dimEq(col string, v any, args *[]any) string {
 	return col + " = ?"
 }
 
+// dimValue - ölçov qiymati sörov uçun: avval registr kaliti körinişiga (UUID harf kattaligi), keyin ustun turiga
+// keltiriladi. Tur sxemadan (ConfigureTotals) - ustun taʼrifida UUID va matn bir xil.
+func (e *Engine) dimValue(table, name string, c column, v any) (any, error) {
+	return toDBValue(c, storage.KeysOf(e).Value(e.cfg().dimTypes[table][name], v))
+}
+
+// toDBValue — Go qiymatini ustun turiga mos SQLite qiymatiga aylantiradi.
 func toDBValue(c column, v any) (any, error) {
 	if v == nil {
 		return nil, nil
@@ -997,7 +1003,7 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 	for ki, k := range bq.Keys {
 		var parts []string
 		for di, dn := range dimNames {
-			v, err := toDBValue(dimKinds[di], k.Dims[dn])
+			v, err := e.dimValue(table, dn, dimKinds[di], k.Dims[dn])
 			if err != nil {
 				return nil, fmt.Errorf("sqlite: BatchGetBalances: %s.%s: %w", table, dimCols[di], err)
 			}
@@ -1030,11 +1036,7 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]storage.Balance, len(bq.Keys))
-	for _, r := range rows {
-		out[(storage.BalanceKey{Dims: r.Dims}).Hash()] = storage.Balance{Resources: r.Resources}
-	}
-	return out, nil
+	return storage.KeysOf(e).BalancesByKey(bq.Keys, rows, e.cfg().dimTypes[table]), nil
 }
 
 // balancePlan — qoldiq o'qish rejasi (postgres bilan bir xil g'oya): manba —
@@ -1223,7 +1225,7 @@ func (e *Engine) listBalances(ctx context.Context, conn execQuerier, lq storage.
 		if !ok {
 			return nil, fmt.Errorf("sqlite: ListBalances: filtr %q registr o'lchovi emas", n)
 		}
-		v, err := toDBValue(col, lq.Filter[n])
+		v, err := e.dimValue(table, n, col, lq.Filter[n])
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: ListBalances: %s.%s: %w", table, n, err)
 		}
@@ -1364,7 +1366,7 @@ func (t *sqliteTx) HasLaterMovement(ctx context.Context, checks []storage.LaterM
 			if err != nil {
 				return nil, err
 			}
-			v, err := toDBValue(col, c.Key.Dims[n])
+			v, err := t.e.dimValue(table, n, col, c.Key.Dims[n])
 			if err != nil {
 				return nil, fmt.Errorf("sqlite: HasLaterMovement: %s.%s: %w", table, n, err)
 			}
