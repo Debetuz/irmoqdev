@@ -39,7 +39,13 @@ header:
 `
 
 func TestFormula_StoredScale(t *testing.T) {
-	reg, err := metadata.LoadFS(fstest.MapFS{"documents/a.yaml": {Data: []byte(scaleDoc)}, "documents/b.yaml": {Data: []byte(scaleStrictDoc)}}, ".")
+	onBothBases(t, fstest.MapFS{"documents/a.yaml": {Data: []byte(scaleDoc)}, "documents/b.yaml": {Data: []byte(scaleStrictDoc)}}, runFormulaStoredScale)
+}
+
+// onBothBases - test avval SQLite'da, keyin PostgreSQL'da (IRMOQ_TEST_DATABASE_URL), yangi bazada.
+func onBothBases(t *testing.T, files fstest.MapFS, run func(t *testing.T, e storage.Engine, reg *metadata.SchemaRegistry)) {
+	t.Helper()
+	reg, err := metadata.LoadFS(files, ".")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,12 +62,12 @@ func TestFormula_StoredScale(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		runFormulaStoredScale(t, e, reg)
+		run(t, e, reg)
 	})
 	t.Run("postgres", func(t *testing.T) {
 		db := testDB(t)
 		freshSchema(t, db, reg)
-		runFormulaStoredScale(t, postgres.NewEngine(db), reg)
+		run(t, postgres.NewEngine(db), reg)
 	})
 }
 
@@ -120,4 +126,69 @@ func runFormulaStoredScale(t *testing.T, e storage.Engine, reg *metadata.SchemaR
 	if _, err := Create(ctx, e, strict, map[string]any{"divisor": "1e-30000000"}, nil); err == nil {
 		t.Error("xavfli darajali son rad etilişi kerak")
 	}
+}
+
+// Butun sonli formula natijasi int64'ga sig'masa jim boşqa son yozilmaydi: maydon xatosi, formada esa böş qoladi.
+const wholeDoc = `kind: document
+name: Whole
+header:
+  - {name: boxes, type: int}
+  - {name: pieces, type: int, optional: true, formula: "boxes * 2"}
+  - {name: total, type: int, formula: "sum(rows.pieces)"}
+tabular_sections:
+  rows:
+    - {name: boxes, type: int}
+    - {name: pieces, type: int, formula: "boxes * 2"}
+`
+
+func TestFormula_IntegerOverflow(t *testing.T) {
+	onBothBases(t, fstest.MapFS{"documents/w.yaml": {Data: []byte(wholeDoc)}}, func(t *testing.T, e storage.Engine, reg *metadata.SchemaRegistry) {
+		ctx := context.Background()
+		doc, _ := reg.Document("Whole")
+		const half = int64(1) << 62 // half * 2 = 2^63 - int64'dan bittaga katta
+		create := func(header int64, rows ...int64) (string, error) {
+			list := make([]map[string]any, len(rows))
+			for i, n := range rows {
+				list[i] = map[string]any{"boxes": n}
+			}
+			return Create(ctx, e, doc, map[string]any{"boxes": header}, map[string][]map[string]any{"rows": list})
+		}
+		field := func(id string) any {
+			t.Helper()
+			h, err := e.Find(ctx, storage.Query{Table: postgres.DocumentTable("Whole"), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
+			if err != nil || len(h) != 1 {
+				t.Fatalf("%v %v", err, h)
+			}
+			return h[0].Fields["pieces"]
+		}
+		refused := func(what string, err error, name, section string, row int) {
+			t.Helper()
+			var fe *FieldError
+			if !errors.As(err, &fe) || fe.Object != "Whole" || fe.Field != name || fe.Section != section || fe.Row != row || fe.Reason != ReasonInvalid {
+				t.Errorf("%s: maydon xatosi kutilgan edi: %v", what, err)
+			}
+		}
+		// Çegaraning özi sig'adi.
+		id, err := create(-half, half-1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := field(id); got != -2*half {
+			t.Errorf("çegara: %v", got)
+		}
+		_, err = create(half)
+		refused("sarlavha", err, "pieces", "", 0)
+		_, err = create(1, 5, -half-1)
+		refused("qator", err, "pieces", "rows", 2)
+		_, err = create(1, half-1, half-1)
+		refused("jami", err, "total", "", 0)
+		refused("tahrir", Update(ctx, e, doc, id, map[string]any{"boxes": half}, nil), "pieces", "", 0)
+		if got := field(id); got != -2*half {
+			t.Errorf("rad etilgan tahrirdan keyin: %v", got)
+		}
+		header := map[string]any{"boxes": half}
+		if err := PreviewFormulas(doc, header, nil); err != nil || header["pieces"] != nil {
+			t.Errorf("forma hisobi: %v %v", err, header)
+		}
+	})
 }

@@ -82,16 +82,18 @@ func roundInputs(fields []metadata.FieldDef, values map[string]any) {
 	}
 }
 
-// formulaValue — natija maydon turida: decimal - shkala bilan matn, int - butun son.
-func formulaValue(f metadata.FieldDef, v decimal.Decimal) any {
+// formulaValue — natija maydon turida: decimal - shkala bilan matn, int - butun son. false - butun son int64'ga
+// sig'maydi (IntPart uni jim boşqa songa aylantirardi; decimal sig'imini baza tekşiradi).
+func formulaValue(f metadata.FieldDef, v decimal.Decimal) (any, bool) {
 	if f.Type == metadata.TypeInt64 {
-		return v.Round(0).IntPart()
+		v = v.Round(0)
+		return v.IntPart(), v.BigInt().IsInt64()
 	}
-	return v.StringFixed(int32(f.Scale))
+	return v.StringFixed(int32(f.Scale)), true
 }
 
 // evalFormula - formula natijasi. Nolga böliş (böluvçi maydon hali böş yoki nol): ixtiyoriy maydon böş qoladi (keyingi
-// formulada va sum() da nol), majburiysi - *FieldError. preview - forma hisobi (/compute): hammasi böş qoladi, saqlaşda
+// formulada va sum() da nol), majburiysi - *FieldError. Butun songa sig'magan natija har doim *FieldError. preview - forma hisobi (/compute): hammasi böş qoladi, saqlaşda
 // aytiladi.
 func evalFormula(f metadata.FieldDef, env formula.Env, preview bool) (any, error) {
 	v, err := f.Formula.Eval(env)
@@ -104,7 +106,14 @@ func evalFormula(f metadata.FieldDef, env formula.Env, preview bool) (any, error
 	if err != nil {
 		return nil, err
 	}
-	return formulaValue(f, v), nil
+	val, ok := formulaValue(f, v)
+	if !ok {
+		if preview {
+			return nil, nil
+		}
+		return nil, &FieldError{Field: f.Name, Reason: ReasonInvalid, Err: fmt.Errorf("maydon %q: hisoblangan son juda katta, butun son maydoniga sig'maydi (%s = %s)", f.Name, f.Formula.Source(), v.Round(0))}
+	}
+	return val, nil
 }
 
 type rowEnv map[string]any

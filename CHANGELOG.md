@@ -115,6 +115,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `1 / divisor` esa 250 bölib saqlanardi. Endi kiritilgan son avval maydon xonasigaça yaxlitlanadi: nolga böliş deb
   hisoblanadi (ixtiyoriy maydon böş qoladi, majburiysi xato beradi). Tabel qatorlari, jamilar, tahrir, formadagi
   oldindan hisob va `required_when` ham şu qiymatni köradi. Test: `TestFormula_StoredScale`.
+- **Butun sonli formula natijasi sig'masa saqlanmaydi.** `int` maydon formulasi 9,2 kvintilliondan (int64) oşsa, bazaga
+  boşqa (masalan manfiy) son yozilardi. Endi saqlaş rad etiladi va qaysi maydon, qaysi qator ekani aytiladi; formadagi
+  oldindan hisobda maydon böş turadi. Test: `TestFormula_IntegerOverflow`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada
