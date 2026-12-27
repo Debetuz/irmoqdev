@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -13,7 +14,7 @@ import (
 // kalit bo'yicha takrorlanmaslik, bekor qilingan xabar natijasi yozilmaydi.
 func TestSQLite_OutboxClaim(t *testing.T) {
 	ctx := context.Background()
-	e, err := Open(filepath.Join(t.TempDir(), "o.db"))
+	e, err := Open(filepath.Join(testutil.TempDir(t), "o.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

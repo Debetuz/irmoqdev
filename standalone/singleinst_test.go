@@ -1,6 +1,7 @@
 package standalone
 
 import (
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -12,7 +13,7 @@ import (
 
 // Bir nusxa: ikkinçi qulf olinmaydi (Windows), böşatilgaç yana olinadi; manzil fayli /healthz ga javob bersa topiladi.
 func TestSingleInstance(t *testing.T) {
-	db := filepath.Join(t.TempDir(), "baza.db")
+	db := filepath.Join(testutil.TempDir(t), "baza.db")
 	rel, ok := acquireInstance(db)
 	if !ok {
 		t.Fatal("birinçi qulf olinmadi")
@@ -21,7 +22,7 @@ func TestSingleInstance(t *testing.T) {
 		if _, ok2 := acquireInstance(db); ok2 {
 			t.Fatal("ikkinçi nusxa qulfni oldi")
 		}
-		if _, ok3 := acquireInstance(filepath.Join(t.TempDir(), "boshqa.db")); !ok3 {
+		if _, ok3 := acquireInstance(filepath.Join(testutil.TempDir(t), "boshqa.db")); !ok3 {
 			t.Fatal("boşqa baza uçun qulf olinmadi")
 		}
 	}

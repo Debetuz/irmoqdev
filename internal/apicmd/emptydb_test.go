@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
 func writeSchema(t *testing.T, files map[string]string) string {
 	t.Helper()
-	dir := t.TempDir()
+	dir := testutil.TempDir(t)
 	for name, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -52,7 +53,7 @@ func TestRun_EmptyBaseWithoutApplyDDL(t *testing.T) {
 			t.Errorf("tuşunarsiz xabar: %v", err)
 		}
 	}
-	db := filepath.Join(t.TempDir(), "yangi.db")
+	db := filepath.Join(testutil.TempDir(t), "yangi.db")
 
 	hint(open(db, false), "-apply-ddl", "yangi.db")
 	if _, err := os.Stat(db); !os.IsNotExist(err) {

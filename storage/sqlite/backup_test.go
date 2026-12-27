@@ -100,7 +100,7 @@ func TestRestore_RejectsForeignFile(t *testing.T) {
 }
 
 func TestRotate_KeepsNewest(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.TempDir(t)
 	for _, n := range []string{"work-20261001-100000.db", "work-20261002-100000.db", "work-20261003-100000.db", "other-20250101-000000.db"} {
 		_ = os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644)
 	}
@@ -119,7 +119,7 @@ func TestRotate_KeepsNewest(t *testing.T) {
 // Nomi umumiy boşlanadigan bazalar (savdo va savdo-filial) bitta papkada: rotatsiya faqat öz bazasining
 // nusxalarini sanaydi va öçiradi. Avval `savdo` uçun keep=2 da uning öz nusxalari ham yöqolardi.
 func TestRotate_IgnoresOtherBasesWithSamePrefix(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "zaxira [1]") // Glob belgilari bor papka ham
+	dir := filepath.Join(testutil.TempDir(t), "zaxira [1]") // Glob belgilari bor papka ham
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

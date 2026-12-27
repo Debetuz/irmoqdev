@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.60.4 (çiqarilmagan)
+
+Sinovda topilgan mayda kamçiliklar. Yangi YAML kaliti yöq.
+
+- Testlar: Windows'da vaqtinça papkani tozalaş baʼzan "directory is not empty" bilan yiqilardi (antivirus faylni uşlab
+  turadi). Baza oçadigan hamma test endi `testutil.TempDir` işlatadi (öçirişni takrorlaydi), buni
+  `TestTempDir_UsedForDatabases` tekşiradi.
+
 ## 0.60.3 (2026-12-27)
 
 0.60.2 ni qayta sinaşda topilgan kamçiliklar. Yangi YAML kaliti yöq.

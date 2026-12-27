@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
@@ -62,7 +63,7 @@ func TestSeedMissingChartAccounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng, err := sqlite.Open(filepath.Join(t.TempDir(), "seed.db"))
+	eng, err := sqlite.Open(filepath.Join(testutil.TempDir(t), "seed.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

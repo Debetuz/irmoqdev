@@ -7,6 +7,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -44,7 +45,7 @@ func formulaSchema(t *testing.T) *metadata.SchemaRegistry {
 
 func TestSQLite_Formulas(t *testing.T) {
 	reg := formulaSchema(t)
-	e, err := sqlite.Open(filepath.Join(t.TempDir(), "f.db"))
+	e, err := sqlite.Open(filepath.Join(testutil.TempDir(t), "f.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

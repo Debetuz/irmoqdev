@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -16,7 +17,7 @@ func TestBusyIsNeutralError(t *testing.T) {
 	if testing.Short() {
 		t.Skip("5 soniya kutadi")
 	}
-	path := filepath.Join(t.TempDir(), "busy.db")
+	path := filepath.Join(testutil.TempDir(t), "busy.db")
 	first, err := Open(path)
 	if err != nil {
 		t.Fatal(err)

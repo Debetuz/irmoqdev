@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 func TestRunner_NowRotateStart(t *testing.T) {
-	dir := t.TempDir()
+	dir := testutil.TempDir(t)
 	n := 0
 	r := &Runner{Dir: dir, Prefix: "app-", Ext: ".db", Every: 50 * time.Millisecond, KeepLast: 2,
 		Do: func(ctx context.Context, d string, now time.Time) (string, error) {
@@ -49,8 +50,8 @@ func TestRunner_NowRotateStart(t *testing.T) {
 
 // Umumiy papkada nomi öxşaş baza nusxalari röyxatga tuşmaydi, yuklab olinmaydi va öçirilmaydi.
 func TestRunner_IgnoresOtherBases(t *testing.T) {
-	dir := t.TempDir()
-	r := ForSQLite(filepath.Join(t.TempDir(), "savdo.db"), &metadata.BackupDef{Directory: dir, KeepLast: 1}, nil)
+	dir := testutil.TempDir(t)
+	r := ForSQLite(filepath.Join(testutil.TempDir(t), "savdo.db"), &metadata.BackupDef{Directory: dir, KeepLast: 1}, nil)
 	base := time.Now().Add(-time.Hour)
 	put := func(name string, age time.Duration) {
 		t.Helper()

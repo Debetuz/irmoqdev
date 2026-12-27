@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 )
 
 const (
@@ -52,7 +54,7 @@ func TestPutFile(t *testing.T) {
 		}
 	}))
 	defer ts.Close()
-	file := filepath.Join(t.TempDir(), "baza-20261207-120000.db")
+	file := filepath.Join(testutil.TempDir(t), "baza-20261207-120000.db")
 	os.WriteFile(file, []byte("SQLITE"), 0o644)
 	c := Config{Endpoint: ts.URL, Bucket: "zaxira", Prefix: "/savdo/", AccessKey: "AK", SecretKey: "SK", PathStyle: true}
 	if err := PutFile(context.Background(), nil, c, c.Key(filepath.Base(file)), file); err != nil {
