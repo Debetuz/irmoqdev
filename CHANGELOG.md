@@ -15,6 +15,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   nima qiliş kerakligi aytiladi: `-db` manzilini tekşiriş yoki `-apply-ddl` ni bir marta qöşiş. SQLite'da bunday uriniş
   endi böş baza faylini qoldirmaydi; bazada boşqa dasturning jadvallari bölsa, ular körsatiladi. Ikkala baza.
   Testlar: `TestRun_EmptyBaseWithoutApplyDDL`, `TestIntegration_DataTables`.
+- Hisobot `format` qoidasining `value` si ustun turiga mosligi yuklaşda tekşiriladi (son, `true`/`false`, enum qiymati).
+  Avval `value: "abc"` ötib ketar, hisobot esa har oçilganda yiqilardi. **Diqqat:** şunday xatosi bor konfiguratsiya
+  endi yuklanmaydi - xabarda fayl va qator aytiladi. Test: `TestReportFormat_ValueMatchesType`.
 
 ## 0.60.2 (2026-12-27)
 

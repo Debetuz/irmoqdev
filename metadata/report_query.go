@@ -133,6 +133,10 @@ func checkReportPresentation(el errorList, r *ReportDef) {
 		}
 		if !fd.Type.IsNumeric() && f.Op != "eq" && f.Op != "ne" {
 			el.addf(fmt.Sprintf("format[%d].op", i), "Report.%s: %q maydoni son emas — faqat eq/ne mumkin", r.Name, f.Field)
+			continue
+		}
+		if msg := formatValueProblem(fd, f.Value); msg != "" {
+			el.addf(fmt.Sprintf("format[%d].value", i), "Report.%s: format maydoni %q: %s", r.Name, f.Field, msg)
 		}
 	}
 	if r.Chart != nil {
