@@ -113,9 +113,10 @@ const balanceChunk = 200
 
 // keyBalances - q.Keys tartibidagi qoldiqlar, har kalitga alohida sörov yubormasdan (0.61). Harakati yöq kalit - böş Balance.
 //
-// Natija kaliti bazadan öqilgan qiymatlardan hisoblanadi va turi çaqiruvçidagidan farq qilişi mumkin (skript bergan sana -
-// matn, bazadan kelgani - time.Time). Heç bir söralgan kalitga mos kelmagan qator qolsa, topilmagan kalitlar bittalab
-// qayta söraladi: bitta kalitli sörovda moslaştiriş kerak emas. Aks holda topilmagani - haqiqatan harakatsiz.
+// Dvigatel natijani söralgan kalit bilan qaytaradi (RegisterKeys.BalancesByKey). Qiymat turi boşqaça bölib (masalan butun
+// son matn bilan berilgan) heç bir söralgan kalitga mos kelmagan qator qolsa, topilmagan kalitlar bittalab qayta söraladi:
+// bitta kalitli sörovda moslaştiriş kerak emas. Aks holda topilmagani - haqiqatan harakatsiz. Bu yerda qiymatni özgartirib
+// (yaxlitlab) qayta qidiriş mumkin emas: SQLite'da yonma-yon ikki vaqt - ikki kalit, qöşnining qoldig'i olinib qolardi.
 func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) {
 	out := make([]Balance, len(q.Keys))
 	for from := 0; from < len(q.Keys); from += balanceChunk {
@@ -136,10 +137,6 @@ func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) 
 		for i, k := range part.Keys {
 			h := k.Hash()
 			b, ok := got[h]
-			if !ok {
-				h = timedKey(k).Hash()
-				b, ok = got[h]
-			}
 			if !ok {
 				missed = append(missed, i)
 				continue
@@ -163,20 +160,6 @@ func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) 
 		}
 	}
 	return out, nil
-}
-
-// timedKey - RFC3339 matnlari time.Time ga aylantirilgan kalit (baza aniqligi - mikrosekund).
-func timedKey(k BalanceKey) BalanceKey {
-	out := BalanceKey{Dims: make(map[string]any, len(k.Dims))}
-	for n, v := range k.Dims {
-		if s, ok := v.(string); ok {
-			if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-				v = t.Round(time.Microsecond)
-			}
-		}
-		out.Dims[n] = v
-	}
-	return out
 }
 
 // KeyDelta - bitta kalit bo'yicha amalning qoldiqqa ishorali taʼsiri (resurs -> o'zgariş).

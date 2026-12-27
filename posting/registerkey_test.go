@@ -392,6 +392,26 @@ func TestRegisterKey_TimePrecisionOfBase(t *testing.T) {
 	})
 }
 
+// SQLite vaqtni nanosekundgaça saqlaydi: 100 ns farq qiladigan ikki partiya - ikki kalit, birining qoldig'i ikkinçisining
+// yetişmovçiligini yaşirmaydi. PostgreSQL'da bu ikki yozuv bitta kalit, qoldiq ham bitta.
+func TestRegisterKey_NanosecondKeysApart(t *testing.T) {
+	onBothBases(t, "", func(b keyBase) {
+		const first, second = "2026-05-01T00:00:00.000000000Z", "2026-05-01T00:00:00.000000100Z"
+		b.mustMove(keyRow("receipt", keyItem, "A", "10", first))
+		_, err := b.move(keyRow("expense", keyItem, "A", "1", first), keyRow("expense", keyItem, "A", "2", second))
+		if _, pg := b.store.(*postgres.Engine); pg {
+			if err != nil {
+				b.t.Fatal(err)
+			}
+			if got := b.balances(); got != "A@00:00:00=7.000" {
+				b.t.Fatalf("qoldiq %s", got)
+			}
+			return
+		}
+		b.wantShort(err, "A:2")
+	})
+}
+
 // Butun sonli resurs: har harakat int64'ga sig'adi, yig'indisi esa yöq. Jamlanma jim notögri son saqlamaydi - SQLite'da
 // harakat rad etiladi (qoldiq özgarmaydi), PostgreSQL'da jamlanma aniq (numeric).
 func TestTotals_IntegerOverflow(t *testing.T) {

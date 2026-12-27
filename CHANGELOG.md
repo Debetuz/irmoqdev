@@ -103,6 +103,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   körinişga (UTC, bazaning aniqligi) keltiriladi. Mintaqasiz yozuv (`2026-05-01`) ikkala bazada UTC deb öqiladi (avval SQLite
   rad etardi, PostgreSQL server mintaqasini olardi); boşqa yozuv (`May 1 2026`) ikkalasida rad etiladi. Testlar:
   `TestRegisterKey_SameTimeOneLock`, `TestRegisterKey_TimePrecisionOfBase`, `TestRegisterKeys_TimeForms`.
+- **Bir-biriga juda yaqin vaqtli ikki partiya aralaşmaydi (SQLite).** Partiya vaqtlari 100 nanosekundga farq qilsa,
+  qoldiq tekşiruvi vaqtni mikrosekundgaça yaxlitlab ikkinçi partiyaga birinçisining qoldig'ini olar edi va hujjat uni -2
+  ga tuşirib ötib ketardi. Yaxlitlab qayta qidiriş olib taşlandi: dvigatel natijani söralgan kalitning özi bilan
+  qaytaradi. PostgreSQL vaqtni mikrosekundgaça saqlaydi, u yerda bu bitta partiya. Test: `TestRegisterKey_NanosecondKeysApart`.
 - **Butun sonli jamlanma töliq ketsa jim buzilmaydi (SQLite).** `int` resursning oylik jamisi 9,2 kvintilliondan
   (int64) oşsa, bazaga boşqa (hatto manfiy) son yozilardi. Endi bunday ötkaziş «butun son to'lib ketdi» xatosi bilan rad
   etiladi va qoldiq özgarmaydi; buxgalteriya registrida ham. PostgreSQL jamlanmasi avvaldan aniq. Testlar:

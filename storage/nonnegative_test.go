@@ -16,11 +16,12 @@ type balanceTx struct {
 	Tx
 	rows  []BalanceRow
 	calls []int // har sörovdagi kalitlar soni
+	types map[string]metadata.DataType
 }
 
 func (b *balanceTx) BatchGetBalances(_ context.Context, q BalanceQuery) (map[string]Balance, error) {
 	b.calls = append(b.calls, len(q.Keys))
-	out := map[string]Balance{}
+	var found []BalanceRow
 	for _, k := range q.Keys {
 		for _, r := range b.rows {
 			same := true
@@ -28,22 +29,22 @@ func (b *balanceTx) BatchGetBalances(_ context.Context, q BalanceQuery) (map[str
 				same = same && fmt.Sprint(norm(v)) == fmt.Sprint(norm(r.Dims[n]))
 			}
 			if same {
-				out[BalanceKey{Dims: r.Dims}.Hash()] = Balance{Resources: r.Resources}
+				found = append(found, r)
 			}
 		}
 	}
-	return out, nil
+	return RegisterKeys{}.BalancesByKey(q.Keys, found, b.types), nil
 }
 
 // norm - baza kabi: ustun turiga keltiradi (sana - lahza, "7" - son).
 func norm(v any) any {
 	if s, ok := v.(string); ok {
 		if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
-			return t.UTC().UnixMicro()
+			return t.UTC().UnixNano()
 		}
 	}
 	if t, ok := v.(time.Time); ok {
-		return t.UTC().UnixMicro()
+		return t.UTC().UnixNano()
 	}
 	return v
 }
@@ -55,6 +56,9 @@ func sale(dim string, v any, qty string) Record {
 func check(t *testing.T, tx *balanceTx, dim string, recs []Record) []string {
 	t.Helper()
 	rd := &metadata.RegisterDef{Name: "Stock", Dimensions: []metadata.FieldDef{{Name: dim, Type: metadata.TypeString}}}
+	if typ, ok := tx.types[dim]; ok {
+		rd.Dimensions[0].Type = typ
+	}
 	short, err := CheckNonNegative(context.Background(), tx, KeysOf(nil), rd, []string{"quantity"}, recs, 1, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +92,7 @@ func TestCheckNonNegative_Batched(t *testing.T) {
 
 	// Skript bergan sana - matn (boşqa mintaqada ham), bazadan kelgani - time.Time: bitta sörov yetadi.
 	day := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
-	tx = &balanceTx{rows: []BalanceRow{row(day, "-1"), row(day.Add(time.Hour), "4")}}
+	tx = &balanceTx{rows: []BalanceRow{row(day, "-1"), row(day.Add(time.Hour), "4"), row(day.Add(100*time.Nanosecond), "5")}, types: map[string]metadata.DataType{"d": metadata.TypeTimestamp}}
 	got := check(t, tx, "d", []Record{sale("d", "2026-05-01T05:00:00+05:00", "1"), sale("d", "2026-05-01T01:00:00Z", "1")})
 	if len(got) != 1 || !strings.HasSuffix(got[0], ":1") || fmt.Sprint(tx.calls) != "[2]" {
 		t.Errorf("sana: %v, sörovlar %v", got, tx.calls)
