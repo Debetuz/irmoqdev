@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 )
 
 // sseClosed - oqim yopilişi kerak va yopilguniça birorta hodisa kelmasligi kerak.
@@ -23,7 +25,7 @@ func sseClosed(t *testing.T, what string, ch <-chan sseEvent) {
 // Kiriş yoki huquq bekor qilinsa, oldindan oçiq turgan jonli oqim ham maʼlumot bermaydi (Codex topilmasi, 2026-12-27).
 // Avval oqim oçilgan paytdagi huquq bilan soatlab işlayverardi: öçirilgan foydalanuvçi ham hodisalarni olardi.
 func TestSQLite_LiveStreamRevoked(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "auth.json")
+	path := filepath.Join(testutil.TempDir(t), "auth.json")
 	ts := testServerSQLiteReg(t, liveSchema(t), nil, func(s *Server) { s.AuthPath = path })
 	base := ts.URL
 	const pw, pw2 = "correct-horse-1", "correct-horse-2"

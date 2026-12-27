@@ -7,6 +7,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -28,7 +29,7 @@ func jobOwnerReg(t *testing.T) *metadata.SchemaRegistry {
 
 // Fon işi va uning fayli hisobga tegişli, nomiga emas; huquq özgarsa eski eksport bekor böladi (Codex topilmasi, 2026-12-27).
 func TestSQLite_BackgroundJobOwner(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "auth.json")
+	path := filepath.Join(testutil.TempDir(t), "auth.json")
 	ts := testServerSQLiteReg(t, jobOwnerReg(t), nil, func(s *Server) { s.AuthPath = path })
 	base := ts.URL + "/api/v1/"
 	const pw = "correct-horse-1"

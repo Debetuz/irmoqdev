@@ -5,13 +5,15 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 )
 
 // Parol tekşiruvi (bcrypt) qulfsiz va uzoq: şu orada parol almaşsa, hisob töxtatilsa, qayta yaratilsa yoki ikki bosqiçli
 // kiriş tiklansa, eski maʼlumot bilan boşlangan kiriş sessiya olmaydi (Codex topilmasi, 2026-12-27). Avval olardi: eski
 // sessiyalar öçirilgandan KEYIN yangisi berilib, u almaştirilgan parol bilan işlayverardi.
 func TestSQLite_LoginDuringCredentialChange(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "auth.json")
+	path := filepath.Join(testutil.TempDir(t), "auth.json")
 	now := time.Now()
 	var srv *Server
 	ts := testServerSQLiteReg(t, errInfoReg(t), func() time.Time { return now }, func(s *Server) { s.AuthPath = path; srv = s })
@@ -118,7 +120,7 @@ func TestSQLite_LoginDuringCredentialChange(t *testing.T) {
 // foydalanuvçi ham "admin" deb nomlansa, parolsiz odam administrator bölib qolardi.
 func TestSQLite_OpenModeSessionEnds(t *testing.T) {
 	for _, first := range []struct{ path, field string }{{"auth/setup", "username"}, {"users", "name"}} {
-		path := filepath.Join(t.TempDir(), "auth.json")
+		path := filepath.Join(testutil.TempDir(t), "auth.json")
 		ts := testServerSQLiteReg(t, errInfoReg(t), nil, func(s *Server) { s.AuthPath = path })
 		base := ts.URL + "/api/v1/"
 		_, m := rbacCall(t, "POST", base+"auth/login", "", map[string]string{"username": "kimdir", "password": "x"})
