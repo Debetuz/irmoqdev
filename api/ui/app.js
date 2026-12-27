@@ -4745,7 +4745,8 @@ async function backupsView() {
   const slot = h("div");
   const head = pageHead(t("nav.backups"), t("const.kicker"));
   if (!st.configured) return h("div", null, head, h("section", { class: "card" }, h("p", { class: "muted" }, t("backup.off")),
-    h("pre", { class: "muted small" }, "app.yaml:\nbackup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
+    h("p", { class: "muted small" }, h("code", null, "app.yaml")),
+    h("pre", { class: "muted small" }, "backup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
   const now = h("button", { type: "button", class: "btn primary" }, t("backup.now"));
   now.addEventListener("click", () => act(slot, [now], async () => { await api("POST", "/api/v1/backups"); toast(t("common.saved")); render(); }));
   const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
@@ -5323,7 +5324,7 @@ async function onecView() {
       } catch (err) { out.replaceChildren(); throw err; }
     }));
     return h("section", { class: "card" },
-      h("div", { class: "card-head" }, h("h2", null, lbl(src)), h("span", { class: "muted small" }, h("code", null, "onec." + src.name))),
+      h("div", { class: "card-head" }, h("h2", null, lbl(src))),
       slot,
       formGrid([
         [t("onec.url"), h("div", null, url, h("p", { class: "muted small" }, t("onec.url_hint")))],
@@ -9296,14 +9297,16 @@ async function telegramView() {
         await api("DELETE", `/api/v1/telegram/links/${enc(l.bot)}/${enc(l.chat)}`);
         render();
       }) }, t("tg.unlink")))));
-    const kind = b.link === "users" ? t("tg.link_users") : t("tg.link_catalog", { name: b.link });
-    const handler = b.handler === "assistant" ? t("tg.handler_assistant") : b.handler;
+    // "Catalog.X" örniga obyekt nomi. Bot işlovçisi bölgan işlov metadata röyxatida yöq, şuning uçun körsatilmaydi.
+    const target = state.meta.catalogs.find((x) => x.name === String(b.link).split(".")[1]);
+    const kind = b.link === "users" ? t("tg.link_users") : t("tg.link_catalog", { name: lbl(target) || b.link });
+    const handler = b.handler === "assistant" ? t("tg.handler_assistant") : "";
     const status = !b.configured ? h("span", { class: "badge" }, t("tg.st_no_token"))
       : b.disabled ? h("span", { class: "badge" }, t("tg.st_disabled"))
       : b.polling ? h("span", { class: "badge ok" }, t("tg.st_polling")) : h("span", { class: "badge warn" }, t("tg.st_stopped"));
     return h("section", { class: "card" },
       h("div", { class: "card-head" }, h("h2", null, lbl(b), b.username ? h("span", { class: "muted" }, " @" + b.username) : null), status),
-      h("p", { class: "muted small" }, kind + " · " + handler + (b.notify ? " · " + t("tg.notify") : "")),
+      h("p", { class: "muted small" }, [kind, handler, b.notify ? t("tg.notify") : ""].filter(Boolean).join(" · ")),
       slot,
       formGrid([[t("tg.token"), h("div", null, token, h("p", { class: "muted small" }, t("tg.token_hint")))], [t("tg.disabled"), disabled]]),
       h("div", { class: "form-actions" }, save),

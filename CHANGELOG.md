@@ -17,6 +17,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Interfeys va standart maʼlumot**
 
+- Administrator sahifalaridagi dasturçi atamalari (`mail.receive`, `http.call`, `state_route`, `Catalog.X`, «tranzaksiya»
+  va boşqalar) oddiy sözlar bilan almaştirildi, 4 tilda.
 - Cop şaklida hech bir qatorda qiymat bölmasa, jami «0» emas, böş qoladi.
 - Qayta oçilgan çala qoralamada töldirilmagan maydonlar yana belgilanadi.
 - «Yangi hujjat» yorliği saqlagandan keyin yopiladi.
