@@ -6218,3 +6218,5 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   amal davomida qulflaş emas: yoziş baribir versiyaga bog'langan, şuning uçun tekşirilgan va yozilgan holat bitta bölişi
   uçun şuning özi yetarli va boşqa server jarayoni özgartirgan holatni ham qamraydi. Taşqi tizim javobi kelgandan keyin
   (`externalFinish`) tekşirilmaydi: çek çiqib bölgan, natijasi yozilmay qolsa ikkinçi marta çiqişi mumkin.
+- **Yozuvni qaytaradigan har bir javob `maskMap` dan ötadi**, yoziş javobi ham. Maʼlumot registriga yoziş javobi
+  özgarmadi: u yerda hamma maydon beriladi, yaşirin maydonni esa çeklangan rol yoza olmaydi - javobda begona qiymat bölmaydi.

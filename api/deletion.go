@@ -90,7 +90,7 @@ func (s *Server) handleCatalogDeletionMark(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, recordJSON(cur))
+	writeJSON(w, http.StatusOK, maskMap(recordJSON(cur), s.hiddenFor(r, metadata.PermCatalogs, cat.Name)))
 }
 
 // POST /api/v1/documents/{name}/{id}/deletion-mark {"deleted": true|false} —

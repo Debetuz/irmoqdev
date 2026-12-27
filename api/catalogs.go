@@ -99,7 +99,7 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
-	resp := expandChars(recordJSON(rec), charFieldNames(cat.Attributes))
+	resp := maskMap(expandChars(recordJSON(rec), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name))
 	if idem != nil {
 		// Kalit va element bitta tranzaksiyada (B59).
 		err = s.inTx(r.Context(), func(tx storage.Tx) error {

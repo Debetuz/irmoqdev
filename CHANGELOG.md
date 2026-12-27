@@ -95,6 +95,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   orada hujjat boşqa hududga ötkazilsa, çeklangan foydalanuvçi begona hujjatni ötkazar, bekor qilar, saqlar, belgilar yoki
   bosqiçini özgartirar edi. Endi doira aynan yoziladigan versiyada qayta tekşiriladi (`topilmadi`, 404); maʼlumotnomani
   saqlaş va belgilaş, kelişuv va taşqi tizimga sörov ham şunday. Test: `TestSQLite_RowMovedBeforeAction`.
+- **Yoziş javobida yaşirin maydon yöq.** Maʼlumotnoma elementini öçirişga belgilaş javobida yozuv butunlay qaytardi va
+  `hidden_fields` dagi qiymat (masalan tannarx) körinardi; öqişda u yaşirilgan edi. Test: `TestSQLite_HiddenFieldsInWriteResponse`.
 
 **Hisoblanadigan maydon**
 
