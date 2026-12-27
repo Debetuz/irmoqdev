@@ -76,6 +76,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kiritiladi. Testlar: `TestRun_ApplyDDL_RunsMigrations`, `TestRun_ApplyDDL_SavdoInitialRecords`.
 - **Buzuq belgi «bazada kutilmagan xato» bermaydi.** Manzildagi `id` da, filtr yoki qidiruvda 0 kodli (NUL) yoki buzuq
   UTF-8 belgi bölsa, PostgreSQL'da 500 çiqardi, SQLite'da esa 404 yoki böş röyxat. Endi ikkalasida 400 va sababi.
+  Notöğri kodlangan parametr (`?title=%zz`, ajratilmagan `;`) ham 400: avval u jim taşlab yuborilib, filtr hisobga
+  olinmagan töliq röyxat qaytardi. **Diqqat:** taşqi dastur sörovlarida qiymat URL kodlangan bölişi şart.
   Testlar: `TestSQLite_BrokenTextInURL`, `TestIntegration_BrokenTextInURL`.
 
 **Qoldiq nazorati**

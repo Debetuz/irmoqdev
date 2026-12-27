@@ -12,15 +12,18 @@ import (
 
 var errURLText = errors.New("manzilda yoki qidiruvda buzuq belgi bor (UTF-8 emas) - matnni qaytadan yozing")
 
+var errURLQuery = errors.New("manzildagi parametr notöğri kodlangan (% dan keyingi belgi yoki ajratilmagan ;) - matnni qaytadan yozing")
+
 // urlTextMiddleware - manzil va parametrlardagi buzuq matn (NUL yoki notöğri UTF-8) bazagaça yetmaydi: 400. PostgreSQL bunday
-// parametrni xato bilan rad etadi (500 bölib körinardi), SQLite esa jim "topilmadi" deydi. /hs/ (konfiguratsiya HTTP
+// parametrni xato bilan rad etadi (500 bölib körinardi), SQLite esa jim "topilmadi" deydi. Notöğri kodlangan parametr ham
+// 400: Go'ning URL.Query() si uni jim taşlab yuboradi va filtr hisobga olinmagan javob qaytardi. /hs/ (konfiguratsiya HTTP
 // servislari) tekşirilmaydi: manzilni skript özi öqiydi.
 func urlTextMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			err := checkURLText(r.URL.Path)
-			if q, qerr := url.QueryUnescape(r.URL.RawQuery); err == nil && qerr == nil {
-				err = checkURLText(q)
+			if err == nil {
+				err = checkURLQuery(r.URL.RawQuery)
 			}
 			if err != nil {
 				writeError(w, err)
@@ -29,6 +32,25 @@ func urlTextMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// checkURLQuery - har kalit va qiymat alohida: bittasi buzuq bölsa ham qolgani tekşiruvsiz ötmaydi.
+func checkURLQuery(raw string) error {
+	q, err := url.ParseQuery(raw)
+	if err != nil {
+		return errURLQuery
+	}
+	for k, vals := range q {
+		if err := checkURLText(k); err != nil {
+			return err
+		}
+		for _, v := range vals {
+			if err := checkURLText(v); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func checkURLText(s string) error {

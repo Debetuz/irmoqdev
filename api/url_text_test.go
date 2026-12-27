@@ -50,9 +50,19 @@ func runBrokenTextInURL(t *testing.T, ts *httptest.Server) {
 			}
 		}
 	}
+	// Bitta parametr noto'g'ri kodlangan bölsa qolganlari tekşiruvsiz ötib ketmasin (Codex topilmasi, 2026-12-27); buzuq
+	// parametrning özi ham jim taşlab yuborilmaydi - filtr hisobga olinmagan töliq röyxat javob bölib qolardi.
+	for _, q := range []string{"q=%00&x=%zz", "x=%zz&title=%FF%FE", "q=%FF&%zz=1", "title=%zz", "q=abc&x=%", "q=a;b", "title=%ED%A0%80&q=ok;x"} {
+		for _, path := range []string{"catalogs/Items?", "documents/Sale?", "documents/Sale/counts?", "info-registers/Prices?"} {
+			if code, body := call("GET", path+q); code != http.StatusBadRequest || !strings.Contains(body, "invalid_request") || !strings.Contains(body, "belgi") {
+				t.Errorf("GET %s%s: %d %.200s", path, q, code, body)
+			}
+		}
+	}
 	// Oddiy matn (kirill, emoji, foiz belgisi) va UUID bölmagan id avvalgidek.
 	for path, want := range map[string]int{
 		"catalogs/Items?q=%D0%9E%D0%BB%D0%BC%D0%B0": 200, "catalogs/Items?title=100%25": 200, "catalogs/Items?q=%F0%9F%8D%8E": 200,
+		"catalogs/Items?q=a%3Bb+c&title=": 200, "catalogs/Items?": 200, "catalogs/Items?&q=a&": 200,
 		"catalogs/Items/abc": 404, "documents/Sale/%D0%B0": 404,
 	} {
 		if code, body := call("GET", path); code != want {

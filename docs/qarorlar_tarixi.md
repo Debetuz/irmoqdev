@@ -6175,3 +6175,5 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
   öçiriş (`DeleteUserSessions`) qoldi, lekin himoya unga tayanmaydi: belgisi mos kelmagan sessiya har sörovda rad etiladi.
   TOTP kaliti belgiga kirmaydi - ikki bosqiçli kirişni yoqiş boşqa qurilmalarni çiqarib yubormasin; uning almaşişi faqat
   sessiya berişdan oldin tekşiriladi. Öz parolini almaştirgan odamning joriy sessiyasi yangi belgiga ötkaziladi (`Restamp`).
+- **Buzuq kodlangan parametr - 400, taşlab yuboriş emas** (`checkURLQuery`). Go'ning `URL.Query()` si xatoni yutadi: filtrda bir
+  belgi xato yozilsa, mijoz çeklangan örniga töliq röyxatni olardi. Har kalit va qiymat alohida tekşiriladi.
