@@ -10,7 +10,13 @@ import (
 type Session struct {
 	Username  string
 	ExpiresAt time.Time
+	// stamp - kiriş maʼlumotining (hisob va parol) belgisi: u almaşsa sessiya yaroqsiz, uni öçiriş esdan çiqsa ham.
+	// prev - Restamp'dan oldingisi: yangi parol faylga yozilguniça ham joriy sessiya uzilmasin.
+	stamp, prev string
 }
+
+// Holds - sessiya şu kiriş maʼlumoti bilan oçilganmi.
+func (s Session) Holds(stamp string) bool { return s.stamp == stamp || s.prev == stamp }
 
 type Manager struct {
 	mu       sync.Mutex
@@ -25,7 +31,8 @@ func NewManager(ttl time.Duration) *Manager {
 	}
 }
 
-func (m *Manager) CreateSession(username string) (string, error) {
+// CreateSession - stamp: kiriş tekşirilgan maʼlumotning belgisi (Holds bilan soliştiriladi).
+func (m *Manager) CreateSession(username, stamp string) (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -36,8 +43,21 @@ func (m *Manager) CreateSession(username string) (string, error) {
 	m.sessions[token] = Session{
 		Username:  username,
 		ExpiresAt: time.Now().Add(m.ttl),
+		stamp:     stamp,
+		prev:      stamp,
 	}
 	return token, nil
+}
+
+// Restamp - foydalanuvçi parolini özi almaştirdi: joriy sessiyasi yangi maʼlumotga bog'lanadi. Fayl yozilişidan oldin
+// çaqiriladi; token boş yoki sessiya bölmasa heç narsa qilmaydi.
+func (m *Manager) Restamp(token, stamp string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s, ok := m.sessions[token]; ok {
+		s.prev, s.stamp = s.stamp, stamp
+		m.sessions[token] = s
+	}
 }
 
 func (m *Manager) GetSession(token string) (Session, bool) {

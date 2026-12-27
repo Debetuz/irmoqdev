@@ -8,7 +8,7 @@ import (
 // Peek sessiya muddatini uzaytirmaydi: oçiq turgan jonli oqim foydalanuvçi faolligi emas.
 func TestPeekDoesNotExtend(t *testing.T) {
 	m := NewManager(time.Hour)
-	tok, err := m.CreateSession("a")
+	tok, err := m.CreateSession("a", "v1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,5 +23,32 @@ func TestPeekDoesNotExtend(t *testing.T) {
 	m.sessions[tok] = Session{Username: "a", ExpiresAt: time.Now().Add(-time.Second)}
 	if _, ok := m.Peek(tok); ok {
 		t.Error("muddati ötgan sessiya amalda deb qaytdi")
+	}
+}
+
+// Sessiya kiriş maʼlumotiga bog'langan: yangi parolga faqat Restamp ötkazadi.
+func TestSessionStamp(t *testing.T) {
+	m := NewManager(time.Hour)
+	tok, err := m.CreateSession("a", "v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	holds := func(want map[string]bool) {
+		t.Helper()
+		s, ok := m.Peek(tok)
+		for stamp, w := range want {
+			if !ok || s.Holds(stamp) != w {
+				t.Errorf("Holds(%q) = %v, kutilgan %v", stamp, s.Holds(stamp), w)
+			}
+		}
+	}
+	holds(map[string]bool{"v1": true, "v2": false, "": false})
+	m.Restamp(tok, "v2")
+	holds(map[string]bool{"v1": true, "v2": true, "v3": false, "": false})
+	m.Restamp(tok, "v3")
+	holds(map[string]bool{"v1": false, "v2": true, "v3": true})
+	m.Restamp("yöq", "v3")
+	if len(m.sessions) != 1 {
+		t.Errorf("Restamp yöq sessiyani yaratdi: %v", m.sessions)
 	}
 }

@@ -50,6 +50,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   oçsa, yozuv ilgari boşqa doirada bölgan paytdagi nusxalari ham çiqardi, keyingi nusxada esa «eski qiymat» sifatida. Endi
   doira har nusxaga öşa nusxaning maydonlari böyiça qöllanadi: yopig'i röyxatda yöq va raqami böyiça ham oçilmaydi, undan
   keyingisi töliq holat bilan, «eski qiymat» siz beriladi. Testlar: `TestSQLite_VersionsRowAccess`, `TestIntegration_VersionsRowAccess`.
+- **Parol almaşayotgan paytda eski parol bilan boşlangan kiriş sessiya olmaydi.** Parol tekşiruvi bir lahza davom etadi; şu
+  orada parol almaşsa, hisob töxtatilsa, qayta yaratilsa yoki ikki bosqiçli kiriş tiklansa, eski sessiyalar öçardi, tekşiruvi
+  tugagan kiriş esa yangi sessiya olib, işlayverardi. Endi sessiya berişdan oldin hisob qayta tekşiriladi va sessiya öşa
+  kiriş maʼlumotiga bog'lanadi: `auth.json` qölda özgartirilsa ham eski parol sessiyasi yaroqsiz.
+  Test: `TestSQLite_LoginDuringCredentialChange`.
+- **Parol qöyilmagan paytda oçilgan sessiya keyin administrator bölib qolmaydi.** Kiriş hali yoqilmagan dasturda `auth/login`
+  sessiyani «admin» nomiga berardi: birinçi foydalanuvçi ham «admin» deb nomlansa, bu sessiya parolsiz uning huquqi
+  bilan işlardi. Launçerda ham şunday edi. Testlar: `TestSQLite_OpenModeSessionEnds`, `TestLauncherOpenSessionEndsAfterSetup`.
 
 **Hisoblanadigan maydon**
 

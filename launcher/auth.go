@@ -79,7 +79,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	cfg, _ := loadAuthConfig()
 	if cfg == nil || cfg.PasswordHash == "" {
-		token, _ := sessionManager.CreateSession("admin")
+		token, _ := sessionManager.CreateSession("admin", "")
 		writeJSON(w, http.StatusOK, map[string]string{"token": token, "note": "Parol o'rnatilmagan"})
 		return
 	}
@@ -91,7 +91,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.login.success(ip)
-	token, _ := sessionManager.CreateSession("admin")
+	token, _ := sessionManager.CreateSession("admin", cfg.PasswordHash)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
 }
 
@@ -164,7 +164,7 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		if _, ok := sessionManager.GetSession(token); !ok {
+		if ses, ok := sessionManager.GetSession(token); !ok || !ses.Holds(cfg.PasswordHash) { // parolsiz paytdagi sessiya ham yaroqsiz
 			writeErr(w, http.StatusUnauthorized, fmt.Errorf("sessiya muddati tugagan yoki yaroqsiz"))
 			return
 		}

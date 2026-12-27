@@ -38,7 +38,7 @@ func (s *Server) internalCall(ctx context.Context, user, method, path string, bo
 		if user == "" {
 			return 0, nil, fmt.Errorf("foydalanuvchi aniqlanmagan")
 		}
-		token, err := sessionManager.CreateSession(user)
+		token, err := sessionManager.CreateSession(user, cfg.Users[user].stamp())
 		if err != nil {
 			return 0, nil, err
 		}

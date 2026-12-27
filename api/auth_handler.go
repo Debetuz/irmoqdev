@@ -48,6 +48,9 @@ func (u *UserEntry) UnmarshalJSON(b []byte) error {
 	return json.Unmarshal(b, (*plain)(u))
 }
 
+// stamp - kiriş maʼlumotining belgisi, sessiya şunga bog'lanadi: hisob yoki paroli almaşsa eski sessiya yaroqsiz.
+func (u UserEntry) stamp() string { return u.ID + "\x00" + u.Hash }
+
 type AuthConfig struct {
 	Users map[string]UserEntry `json:"users"`
 	// Tokens — integratsiya API tokenlari (2026-12-01, api_tokens.go): id -> yozuv.
@@ -151,9 +154,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Agar auth o'rnatilmagan bo'lsa (fayl yo'q yoki bo'sh), login doim o'tadi
+	// Agar auth o'rnatilmagan bo'lsa (fayl yo'q yoki bo'sh), login doim o'tadi. Belgisi boş: kiriş yoqilgandan keyin bu
+	// sessiya heç kimniki emas, hatto birinçi foydalanuvçi "admin" deb nomlansa ham (2026-12-27).
 	if !cfg.enabled() {
-		token, _ := sessionManager.CreateSession("admin")
+		token, _ := sessionManager.CreateSession("admin", "")
 		writeJSON(w, http.StatusOK, map[string]string{"token": token, "note": "Auth o'rnatilmagan, admin sifatida kirildi"})
 		return
 	}
@@ -180,9 +184,37 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if s.loginPause != nil {
+		s.loginPause()
+	}
+	token, err := s.newSession(username, user)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if token == "" { // tekşiruv davomida parol almaşdi yoki hisob yopildi (taxmin emas - urinişlar sanog'iga kirmaydi)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login yoki parol noto'g'ri", "code": "login_failed"})
+		return
+	}
 	s.login.success(ip, username)
-	token, _ := sessionManager.CreateSession(username)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+// newSession - tekşiruvdan ötgan hisobga sessiya; "" - şu orada hisob özgargan. Parol tekşiruvi qulfsiz va uzoq, parol
+// almaştiriş esa sessiyalarni authFileMu ostida öçiradi: sessiya ham şu qulf ostida, maʼlumot hali öşa ekani qayta
+// körilgandan keyin beriladi. Aks holda eski parol bilan boşlangan kiriş öçirişdan keyin yangi sessiya olardi.
+func (s *Server) newSession(username string, checked UserEntry) (string, error) {
+	authFileMu.Lock()
+	defer authFileMu.Unlock()
+	cfg, err := loadAuthConfig(s.authFile())
+	if err != nil || !cfg.enabled() {
+		return "", err
+	}
+	u, ok := cfg.Users[username]
+	if !ok || u.Disabled || u.stamp() != checked.stamp() || u.TOTPSecret != checked.TOTPSecret {
+		return "", nil
+	}
+	return sessionManager.CreateSession(username, u.stamp())
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -355,7 +387,9 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 
 		var username string
-		if strings.HasPrefix(token, apiTokenPrefix) { // integratsiya API tokeni (2026-12-01, B6)
+		var session auth.Session
+		apiToken := strings.HasPrefix(token, apiTokenPrefix)
+		if apiToken { // integratsiya API tokeni (2026-12-01, B6)
 			u, ok := apiTokenUser(cfg, token)
 			if !ok {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "API token yaroqsiz", "code": "auth_required"})
@@ -363,16 +397,17 @@ func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 			}
 			username = u
 		} else {
-			session, ok := sessionManager.GetSession(token)
-			if !ok {
+			var ok bool
+			if session, ok = sessionManager.GetSession(token); !ok {
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sessiya muddati tugagan yoki yaroqsiz", "code": "auth_required"})
 				return
 			}
 			username = session.Username
 		}
 		user, exists := cfg.Users[username]
-		if !exists || user.Disabled { // foydalanuvchi o'chirilgan/bloklangan — mavjud sessiya/token ham yaroqsiz
-			if !strings.HasPrefix(token, apiTokenPrefix) {
+		// Foydalanuvchi o'chirilgan/bloklangan — mavjud sessiya/token ham yaroqsiz; paroli almaşgan bölsa - eski sessiya ham.
+		if !exists || user.Disabled || !apiToken && !session.Holds(user.stamp()) {
+			if !apiToken {
 				sessionManager.DeleteSession(token)
 			}
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "sessiya yaroqsiz", "code": "auth_required"})

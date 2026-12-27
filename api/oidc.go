@@ -460,12 +460,18 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	authFileMu.Unlock()
 	if user.Disabled {
+		authFileMu.Unlock()
 		oidcFail(w, http.StatusForbidden, "foydalanuvchi bloklangan")
 		return
 	}
-	token, _ := sessionManager.CreateSession(username)
+	token, err := sessionManager.CreateSession(username, user.stamp()) // qulf içida: newSession kabi
+	authFileMu.Unlock()
+	if err != nil {
+		oidcFail(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.recheckLive() // guruhlardan kelgan rol özgargan bölişi mumkin
 	http.Redirect(w, r, "/#oidc_token="+url.QueryEscape(token), http.StatusFound)
 }
 

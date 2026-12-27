@@ -38,8 +38,10 @@ type Server struct {
 	RepostPause func()
 	// editPause - faqat test uçun: ötkazilgan hujjat tahririda eski harakatlar olingan, yangisi hali yozilmagan payt.
 	editPause func()
-	Reg       *metadata.SchemaRegistry
-	Store     storage.Engine
+	// loginPause - faqat test uçun: parol tekşirilgan, sessiya hali berilmagan payt.
+	loginPause func()
+	Reg        *metadata.SchemaRegistry
+	Store      storage.Engine
 
 	debug debugRegistry // B53: veb-otladchik sessiyalari
 

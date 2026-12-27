@@ -9,6 +9,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Debetuz/irmoqdev/internal/auth"
 )
 
 // Oçiq jonli oqimning huquqi (2026-12-27, Codex topilmasi). Oqim bir marta oçilib soatlab turadi, withAuth esa faqat
@@ -62,21 +64,23 @@ func (s *Server) liveWho() func(token string) (*principal, bool) {
 			return nil, true // oçiq rejim
 		}
 		var name string
-		if strings.HasPrefix(token, apiTokenPrefix) {
+		var ses auth.Session
+		apiToken := strings.HasPrefix(token, apiTokenPrefix)
+		if apiToken {
 			u, ok := apiTokenUser(cfg, token)
 			if !ok {
 				return nil, false
 			}
 			name = u
 		} else {
-			ses, ok := sessionManager.Peek(token)
-			if !ok {
+			var ok bool
+			if ses, ok = sessionManager.Peek(token); !ok {
 				return nil, false
 			}
 			name = ses.Username
 		}
 		u, ok := cfg.Users[name]
-		if !ok || u.Disabled {
+		if !ok || u.Disabled || !apiToken && !ses.Holds(u.stamp()) {
 			return nil, false
 		}
 		return s.newPrincipal(name, u), true

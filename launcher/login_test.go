@@ -1,6 +1,7 @@
 package launcher
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -47,5 +48,40 @@ func TestLauncherLogin_RateLimitAndLimits(t *testing.T) {
 	rec := launcherLogin(s, `{"password":"secret-pass"}`)
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("429 kutilgan: %d", rec.Code)
+	}
+}
+
+// Parol qöyilmagan paytda berilgan sessiya parol qöyilgandan keyin işlamaydi (2026-12-27).
+func TestLauncherOpenSessionEndsAfterSetup(t *testing.T) {
+	s := loginTestServer(t)
+	if err := saveAuthConfig(&AuthConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	get := func(token string) int {
+		req := httptest.NewRequest("GET", "/api/bases", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		s.withAuth(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })(rec, req)
+		return rec.Code
+	}
+	login := func(body string) string {
+		t.Helper()
+		var m struct{ Token string }
+		if err := json.Unmarshal(launcherLogin(s, body).Body.Bytes(), &m); err != nil || m.Token == "" {
+			t.Fatalf("kiriş: %v", err)
+		}
+		return m.Token
+	}
+	open := login(`{"password":""}`)
+	rec := httptest.NewRecorder()
+	s.handleSetupAuth(rec, httptest.NewRequest("POST", "/api/auth/setup", strings.NewReader(`{"password":"secret-pass"}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("setup: %d %s", rec.Code, rec.Body)
+	}
+	if code := get(open); code != http.StatusUnauthorized {
+		t.Errorf("parolsiz olingan sessiya: %d", code)
+	}
+	if code := get(login(`{"password":"secret-pass"}`)); code != http.StatusOK {
+		t.Errorf("parol bilan olingan sessiya: %d", code)
 	}
 }

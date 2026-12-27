@@ -1100,6 +1100,9 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     writes the users file under `authFileMu`: without it 5 of 24 parallel
     requests each got 200 and the last one won. A successful login forgives
     only the failures of its own user name (`loginLimiter.success(ip, user)`).
+   A session is bound to the credentials it was issued for
+   (`UserEntry.stamp`, `Session.Holds`); login creates it in `newSession`,
+   which re-reads the account under the same lock.
 80. **Text and numbers from outside go through `coerceFields` /
     `coerceParams` (2026-12-27).** They reject a NUL character (PostgreSQL
     cannot store it), reject a required text of spaces only and round a
