@@ -2,6 +2,7 @@
 kind: document
 name: ManualOperation
 synonyms: {ru: "Операция (введённая вручную)", uz-Cyrl: "Қўлда проводка", uz-Latn: "Qölda provodka", en: "Manual journal entry"}
+history: true
 section_synonyms:
   rows: {ru: "Проводки", uz-Cyrl: "Проводкалар", uz-Latn: "Provodkalar", en: "Entries"}
 header:
@@ -25,6 +26,67 @@ tabular_sections:
       type: decimal
       precision: 18
       scale: 2
+    # Analitika (1C субконто): hisob qaysi turni talab qilsa, şu tomonning şu ustuni töldiriladi.
+    - name: dt_cash_account
+      synonyms: {ru: "Дт: Касса / счёт", uz-Cyrl: "Дт: Касса / ҳисоб", uz-Latn: "Dt: Kassa / hisob", en: "Dt: Cash / bank account"}
+      type: ref
+      ref: Catalog.CashAccounts
+      optional: true
+    - name: dt_counterparty
+      synonyms: {ru: "Дт: Контрагент", uz-Cyrl: "Дт: Контрагент", uz-Latn: "Dt: Kontragent", en: "Dt: Counterparty"}
+      type: ref
+      ref: Catalog.Counterparties
+      optional: true
+    - name: dt_item
+      synonyms: {ru: "Дт: Номенклатура", uz-Cyrl: "Дт: Товар", uz-Latn: "Dt: Tovar", en: "Dt: Item"}
+      type: ref
+      ref: Catalog.Items
+      optional: true
+    - name: dt_warehouse
+      synonyms: {ru: "Дт: Склад", uz-Cyrl: "Дт: Омбор", uz-Latn: "Dt: Ombor", en: "Dt: Warehouse"}
+      type: ref
+      ref: Catalog.Warehouses
+      optional: true
+    - name: dt_employee
+      synonyms: {ru: "Дт: Сотрудник", uz-Cyrl: "Дт: Ходим", uz-Latn: "Dt: Xodim", en: "Dt: Employee"}
+      type: ref
+      ref: Catalog.Employees
+      optional: true
+    - name: dt_asset
+      synonyms: {ru: "Дт: Основное средство", uz-Cyrl: "Дт: Асосий восита", uz-Latn: "Dt: Asosiy vosita", en: "Dt: Fixed asset"}
+      type: ref
+      ref: Catalog.FixedAssets
+      optional: true
+    - name: ct_cash_account
+      synonyms: {ru: "Кт: Касса / счёт", uz-Cyrl: "Кт: Касса / ҳисоб", uz-Latn: "Kt: Kassa / hisob", en: "Ct: Cash / bank account"}
+      type: ref
+      ref: Catalog.CashAccounts
+      optional: true
+    - name: ct_counterparty
+      synonyms: {ru: "Кт: Контрагент", uz-Cyrl: "Кт: Контрагент", uz-Latn: "Kt: Kontragent", en: "Ct: Counterparty"}
+      type: ref
+      ref: Catalog.Counterparties
+      optional: true
+    - name: ct_item
+      synonyms: {ru: "Кт: Номенклатура", uz-Cyrl: "Кт: Товар", uz-Latn: "Kt: Tovar", en: "Ct: Item"}
+      type: ref
+      ref: Catalog.Items
+      optional: true
+    - name: ct_warehouse
+      synonyms: {ru: "Кт: Склад", uz-Cyrl: "Кт: Омбор", uz-Latn: "Kt: Ombor", en: "Ct: Warehouse"}
+      type: ref
+      ref: Catalog.Warehouses
+      optional: true
+    - name: ct_employee
+      synonyms: {ru: "Кт: Сотрудник", uz-Cyrl: "Кт: Ходим", uz-Latn: "Kt: Xodim", en: "Ct: Employee"}
+      type: ref
+      ref: Catalog.Employees
+      optional: true
+    - name: ct_asset
+      synonyms: {ru: "Кт: Основное средство", uz-Cyrl: "Кт: Асосий восита", uz-Latn: "Kt: Asosiy vosita", en: "Ct: Fixed asset"}
+      type: ref
+      ref: Catalog.FixedAssets
+      optional: true
     - name: note
       synonyms: {ru: "Примечание", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Note"}
       type: string
@@ -37,6 +99,12 @@ numbering:
 post_ledgers: [Accounting]
 script_inline: |
   zero := decimal("0")
+  // Faqat töldirilgan analitika beriladi; hisobga keraklisi yetişmasa yoki ortiqçasi bölsa platforma aytadi.
+  filled := func(all) {
+      out := {}
+      for kind, v in all { if v { out[kind] = v } }
+      return out
+  }
   if len(rows) == 0 { reject("Kamida bitta provodka kiritilishi kerak") }
   for row in rows {
       amt := decimal(row.amount)
@@ -44,5 +112,7 @@ script_inline: |
       entries.Accounting.add({
           debit: row.debit_account,
           credit: row.credit_account,
+          subconto_dt: filled({CashAccounts: row.dt_cash_account, Counterparties: row.dt_counterparty, Items: row.dt_item, Warehouses: row.dt_warehouse, Employees: row.dt_employee, FixedAssets: row.dt_asset}),
+          subconto_ct: filled({CashAccounts: row.ct_cash_account, Counterparties: row.ct_counterparty, Items: row.ct_item, Warehouses: row.ct_warehouse, Employees: row.ct_employee, FixedAssets: row.ct_asset}),
           amount: amt})
   }

@@ -1,0 +1,47 @@
+// Qölda provodka: hisoblar rejasidagi HAR hisob debetda ham, kreditda ham ötişi kerak (D-F4). Ilgari analitika
+// ustunlari yöq edi va 26 hisobdan 17 tasi bilan hujjat ötmasdi.
+// Işga tuşiriş: irmoq test -schema configs/korxona -run manual_operation
+unit := catalogs.Units.create({title: "dona"})
+vals := {
+	cash_account: catalogs.CashAccounts.create({title: "Kassa", kind: "cash"}),
+	counterparty: catalogs.Counterparties.create({title: "Mijoz"}),
+	item: catalogs.Items.create({title: "Tovar", sku: "T-1", unit: unit}),
+	warehouse: catalogs.Warehouses.create({title: "Ombor"}),
+	employee: catalogs.Employees.create({title: "Xodim", is_working: true}),
+	asset: catalogs.FixedAssets.create({title: "Stanok", inventory_number: "1", asset_kind: "fixed_asset", useful_life_months: "60", liquidation_value: "0"})
+}
+none := []
+need := {
+	acc_0110: ["asset"], acc_0210: ["asset"], acc_0410: ["asset"], acc_0510: ["asset"], acc_9210: ["asset"],
+	acc_1010: ["item", "warehouse"], acc_2810: ["item", "warehouse"], acc_2910: ["item", "warehouse"],
+	acc_4010: ["counterparty"], acc_4410: ["counterparty"], acc_6010: ["counterparty"],
+	acc_5010: ["cash_account"], acc_5110: ["cash_account"], acc_6710: ["employee"],
+	acc_9010: ["item"], acc_9020: ["item"], acc_9120: ["item"],
+	acc_0820: none, acc_2010: none, acc_6410: none, acc_6520: none, acc_8710: none, acc_9390: none, acc_9420: none,
+	acc_9430: none, acc_9910: none
+}
+assert.equal(len(need), 26, "barça hisoblar röyxatda")
+
+acc_id := {}
+for a in api.get("/api/v1/charts/Accounting") { acc_id[a.code] = a.id }
+op := func(row) {
+	row.debit_account = acc_id[row.debit_account[4:]]
+	row.credit_account = acc_id[row.credit_account[4:]]
+	return documents.ManualOperation.post(documents.ManualOperation.create({comment: "sinov"}, {rows: [row]}), "2026-03-01T10:00:00Z")
+}
+for acc, kinds in need {
+	d := {debit_account: acc, credit_account: "acc_9910", amount: "100.25"}
+	c := {debit_account: "acc_9910", credit_account: acc, amount: "100.25"}
+	for k in kinds { d["dt_" + k] = vals[k]; c["ct_" + k] = vals[k] }
+	assert.ok(op(d), acc + " debetda")
+	assert.ok(op(c), acc + " kreditda")
+}
+
+// Bir hisobning ikki tomoni har xil analitika bilan: tovar bir ombordan boşqasiga.
+wh2 := catalogs.Warehouses.create({title: "2-ombor"})
+assert.ok(op({debit_account: "acc_2910", credit_account: "acc_2910", amount: "10",
+	dt_item: vals.item, dt_warehouse: wh2, ct_item: vals.item, ct_warehouse: vals.warehouse}), "omborlar orasida")
+
+// Yetişmagan va ortiqça analitika - rad.
+assert.fails(op({debit_account: "acc_5010", credit_account: "acc_9910", amount: "1"}), "subconto", "kassa körsatilmagan")
+assert.fails(op({debit_account: "acc_2010", credit_account: "acc_9910", amount: "1", dt_item: vals.item}), "subconto", "keraksiz analitika")
