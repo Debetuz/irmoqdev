@@ -1,5 +1,5 @@
 # new-worktree.ps1 <nom> - yangi sessiya uchun alohida worktree va shoxcha (AGENTS.md, "One session, one worktree").
-# <repo>-<nom> papkasi repo yonida ochiladi, shoxcha <nom> origin/main dan boshlanadi. Mavjud narsaga tegmaydi.
+# Repo yonida `ishlar` papkasi bo'lsa ishlar\<nom>, bo'lmasa <repo>-<nom> papkasi ochiladi; shoxcha <nom> origin/main dan boshlanadi. Mavjud narsaga tegmaydi.
 param(
   [Parameter(Mandatory = $true)][string]$Name,
   [string]$Base = "origin/main",
@@ -11,7 +11,10 @@ if ($Name -notmatch '^[a-z0-9][a-z0-9-]{0,39}$') { Write-Host "XATO: nom kichik 
 $first = git -C $PSScriptRoot worktree list --porcelain | Select-Object -First 1
 if ($LASTEXITCODE -ne 0) { exit 1 }
 $main = $first -replace '^worktree ', ''
-$dir = Join-Path (Split-Path $main -Parent) ((Split-Path $main -Leaf) + "-" + $Name)
+$parent = Split-Path $main -Parent
+$works = Join-Path $parent "ishlar"
+if (Test-Path $works -PathType Container) { $dir = Join-Path $works $Name }
+else { $dir = Join-Path $parent ((Split-Path $main -Leaf) + "-" + $Name) }
 if (Test-Path $dir) { Write-Host "XATO: papka allaqachon bor: $dir"; exit 1 }
 
 if (-not $NoFetch) {
