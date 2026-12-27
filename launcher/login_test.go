@@ -27,6 +27,15 @@ func loginTestServer(t *testing.T) *Server {
 	return &Server{}
 }
 
+func authFile(t *testing.T) string {
+	t.Helper()
+	p, err := authConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func launcherLogin(s *Server, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("POST", "/api/auth/login", strings.NewReader(body))
 	req.RemoteAddr = "10.0.0.2:1"
@@ -54,7 +63,7 @@ func TestLauncherLogin_RateLimitAndLimits(t *testing.T) {
 // Parol qöyilmagan paytda berilgan sessiya parol qöyilgandan keyin işlamaydi (2026-12-27).
 func TestLauncherOpenSessionEndsAfterSetup(t *testing.T) {
 	s := loginTestServer(t)
-	if err := saveAuthConfig(&AuthConfig{}); err != nil {
+	if err := os.Remove(authFile(t)); err != nil { // parol hali qöyilmagan
 		t.Fatal(err)
 	}
 	get := func(token string) int {
@@ -83,5 +92,94 @@ func TestLauncherOpenSessionEndsAfterSetup(t *testing.T) {
 	}
 	if code := get(login(`{"password":"secret-pass"}`)); code != http.StatusOK {
 		t.Errorf("parol bilan olingan sessiya: %d", code)
+	}
+}
+
+// Parol fayli bor, lekin öqib bölmaydi yoki buzilgan: launcher parolsiz oçilib ketmaydi, yangi parol ham qöydirmaydi (Codex
+// topilmasi, 2026-12-27). Avval har qanday öqiş xatosi "parol yöq" deb qabul qilinardi.
+func TestLauncherBrokenAuthFileStaysClosed(t *testing.T) {
+	hash, _ := bcrypt.GenerateFromPassword([]byte("secret-pass"), bcrypt.MinCost)
+	good, _ := json.Marshal(AuthConfig{PasswordHash: string(hash)})
+	for name, brake := range map[string]func(path string) error{
+		"yarim yozilgan": func(p string) error { return os.WriteFile(p, good[:len(good)/2], 0o600) },
+		"böş":            func(p string) error { return os.WriteFile(p, nil, 0o600) },
+		"parolsiz JSON":  func(p string) error { return os.WriteFile(p, []byte(`{}`), 0o600) },
+		"hash buzilgan":  func(p string) error { return os.WriteFile(p, []byte(`{"password_hash":"abc"}`), 0o600) },
+		"öqib bölmaydi": func(p string) error { // papka: os.ReadFile xato beradi, "yöq" emas
+			if err := os.Remove(p); err != nil {
+				return err
+			}
+			return os.Mkdir(p, 0o755)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := loginTestServer(t)
+			var tok struct{ Token string }
+			if err := json.Unmarshal(launcherLogin(s, `{"password":"secret-pass"}`).Body.Bytes(), &tok); err != nil || tok.Token == "" {
+				t.Fatalf("kiriş: %v", err)
+			}
+			if err := brake(authFile(t)); err != nil {
+				t.Fatal(err)
+			}
+			closed := func(what string, rec *httptest.ResponseRecorder) {
+				t.Helper()
+				if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "launcher_auth.json") || strings.Contains(rec.Body.String(), "token") {
+					t.Errorf("%s: yopiq qolişi kerak edi: %d %s", what, rec.Code, rec.Body)
+				}
+				if home := os.Getenv("USERPROFILE"); strings.Contains(rec.Body.String(), filepath.Base(filepath.Dir(home))) {
+					t.Errorf("%s: javobda papka yöli: %s", what, rec.Body)
+				}
+			}
+			for _, token := range []string{"", tok.Token} {
+				req := httptest.NewRequest("GET", "/api/bases", nil)
+				if token != "" {
+					req.Header.Set("Authorization", "Bearer "+token)
+				}
+				rec := httptest.NewRecorder()
+				s.withAuth(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })(rec, req)
+				closed("himoyalangan yöl", rec)
+			}
+			closed("kiriş", launcherLogin(s, `{"password":"secret-pass"}`))
+			closed("parolsiz kiriş", launcherLogin(s, `{"password":""}`))
+			before, _ := os.ReadFile(authFile(t))
+			rec := httptest.NewRecorder()
+			s.handleSetupAuth(rec, httptest.NewRequest("POST", "/api/auth/setup", strings.NewReader(`{"password":"another-pass"}`)))
+			closed("parol qöyiş", rec)
+			if after, _ := os.ReadFile(authFile(t)); string(after) != string(before) {
+				t.Errorf("parol qöyiş faylni almaştirdi: %s", after)
+			}
+		})
+	}
+}
+
+// Parol fayli bir harakatda almaşadi: yoziş yarmida uzilsa eskisi butun qoladi, vaqtinçalik fayl qolmaydi.
+func TestLauncherAuthFileWrittenAtomically(t *testing.T) {
+	loginTestServer(t)
+	dir := filepath.Dir(authFile(t))
+	if err := os.RemoveAll(dir); err != nil { // hali birorta baza yöq - papka ham yöq
+		t.Fatal(err)
+	}
+	if err := saveAuthConfig(&AuthConfig{PasswordHash: "$2a$04$aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}); err != nil {
+		t.Fatal(err)
+	}
+	hash, _ := bcrypt.GenerateFromPassword([]byte("another-pass"), bcrypt.MinCost)
+	old, err := os.Open(authFile(t)) // eskisini öqib turgan jarayon yarim yozilgan mazmunni körmaydi
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldInfo, _ := old.Stat()
+	old.Close()
+	if err := saveAuthConfig(&AuthConfig{PasswordHash: string(hash)}); err != nil {
+		t.Fatal(err)
+	}
+	if now, err := os.Stat(authFile(t)); err != nil || os.SameFile(oldInfo, now) {
+		t.Errorf("fayl joyida qayta yozildi, almaştirilmadi: %v", err)
+	}
+	if cfg, err := loadAuthConfig(); err != nil || cfg == nil || cfg.PasswordHash != string(hash) {
+		t.Errorf("yangi parol: %v %v", cfg, err)
+	}
+	list, _ := os.ReadDir(dir)
+	if len(list) != 1 {
+		t.Errorf("ortiqça fayl qoldi: %v", list)
 	}
 }

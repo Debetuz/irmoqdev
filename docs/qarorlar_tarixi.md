@@ -6212,3 +6212,5 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
 - **Eskirgan fon işi öçirilmaydi, körsatişda yaşiriladi** (`bgJob.view`): administratorga natija kerak bölişi mumkin. Huquq
   toraydimi yoki kengaydimi - ajratilmaydi: ikki holatda ham natija boşqa huquq bilan yiğilgan. Huquq aynan avvalgisiga
   qaytsa natija yana körinadi (öşa huquq bilan yiğilgan edi), eksport fayli esa qaytmaydi.
+- **Launcher: "parol yöq" - faqat fayl yöqligi.** Fayl bor, lekin ichida yaroqli hash yöq (`{}`, böş matn) - bu ham buzilgan:
+  dastur bunday fayl yozmaydi. Parolni unutgan odam uçun yöl - şu kompyuterda faylni öçiriş; tarmoqdan buni qilib bölmaydi.

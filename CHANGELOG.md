@@ -86,6 +86,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   natijasi, xato tafsiloti va skriptning holat matni esa eski huquq bilan yiğilgan holda `/background` da qolardi. Endi
   egasining roli, uning tarkibi yoki atributi özgarsa unga işning faqat holati beriladi; administratorga hammasi oçiq.
   Test: `TestSQLite_BackgroundResultAfterRightsChange`.
+- **Launcher parol fayli buzilsa oçilib ketmaydi.** `launcher_auth.json` ni öqib bölmasa yoki u yarim yozilgan bölsa,
+  launcher buni «parol qöyilmagan» deb qabul qilardi: himoyalangan amallar parolsiz işlardi, istagan odam yangi parol ham
+  qöyib olardi. Endi bunday holatda kiriş, parol qöyiş va hamma amallar yopiq, sababi aytiladi; fayl yöq bölsagina parolsiz
+  işlaydi. Parol fayli bir harakatda almaştiriladi. Testlar: `TestLauncherBrokenAuthFileStaysClosed`,
+  `TestLauncherAuthFileWrittenAtomically`.
 
 **Hisoblanadigan maydon**
 

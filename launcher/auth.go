@@ -2,7 +2,9 @@ package launcher
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,13 +22,35 @@ type AuthConfig struct {
 	PasswordHash string `json:"password_hash"`
 }
 
-func authConfigPath() string {
-	p, _ := DefaultConfigPath()
-	return filepath.Join(filepath.Dir(p), "launcher_auth.json")
+// errAuthFile - parol fayli bor, lekin undan foydalanib bölmaydi. Matnda papka yöli yöq (javob tarmoqqa ham ketişi mumkin),
+// töliq sababi jurnalda.
+var errAuthFile = errors.New("launcher_auth.json öqilmadi yoki buzilgan, parolni tekşirib bölmaydi. Faylni zaxiradan tiklang yoki şu kompyuterda öçirib, parolni qaytadan qöying")
+
+func authConfigPath() (string, error) {
+	p, err := DefaultConfigPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(p), "launcher_auth.json"), nil
 }
 
+// loadAuthConfig - nil, nil faqat fayl YÖQ bölganda (parol hali qöyilmagan). Fayl bor, lekin öqilmasa, yarim yozilgan bölsa
+// yoki ichida yaroqli hash bölmasa - errAuthFile: çaqiruvçi yopiq qoladi, "parol yöq" deb hisoblamaydi (2026-12-27).
 func loadAuthConfig() (*AuthConfig, error) {
-	data, err := os.ReadFile(authConfigPath())
+	cfg, err := readAuthConfig()
+	if err != nil {
+		slog.Error("launcher: parol fayli", "error", err)
+		return nil, errAuthFile
+	}
+	return cfg, nil
+}
+
+func readAuthConfig() (*AuthConfig, error) {
+	path, err := authConfigPath()
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -35,17 +59,36 @@ func loadAuthConfig() (*AuthConfig, error) {
 	}
 	var cfg AuthConfig
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if _, err := bcrypt.Cost([]byte(cfg.PasswordHash)); err != nil {
+		return nil, fmt.Errorf("%s: password_hash: %w", path, err)
 	}
 	return &cfg, nil
 }
 
+// saveAuthConfig - bir harakatda almaştiradi (vaqtinçalik fayl + rename): yoziş yarmida uzilsa eskisi butun qoladi.
 func saveAuthConfig(cfg *AuthConfig) error {
+	path, err := authConfigPath()
+	if err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(authConfigPath(), data, 0644)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // parol birinçi bazadan oldin qöyilişi mumkin
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // decodePassword — tana hajmi va parol uzunligi chegaralari bilan.
@@ -77,8 +120,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg, _ := loadAuthConfig()
-	if cfg == nil || cfg.PasswordHash == "" {
+	cfg, err := loadAuthConfig()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if cfg == nil {
 		token, _ := sessionManager.CreateSession("admin", "")
 		writeJSON(w, http.StatusOK, map[string]string{"token": token, "note": "Parol o'rnatilmagan"})
 		return
@@ -104,8 +151,12 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
-	cfg, _ := loadAuthConfig()
-	if cfg != nil && cfg.PasswordHash != "" {
+	cfg, err := loadAuthConfig()
+	if err != nil { // buzilgan fayl ustiga yangi parol qöydirilmaydi: aks holda himoya faylni buziş bilan yeçilardi
+		writeErr(w, http.StatusInternalServerError, err)
+		return
+	}
+	if cfg != nil {
 		writeErr(w, http.StatusConflict, fmt.Errorf("autentifikatsiya allaqachon o'rnatilgan"))
 		return
 	}
@@ -130,7 +181,8 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := saveAuthConfig(&AuthConfig{PasswordHash: string(hash)}); err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
+		slog.Error("launcher: parolni saqlaş", "error", err)
+		writeErr(w, http.StatusInternalServerError, errors.New("parol saqlanmadi: launcher papkasiga yozib bölmadi"))
 		return
 	}
 
@@ -151,9 +203,12 @@ func extractToken(r *http.Request) string {
 
 func (s *Server) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cfg, _ := loadAuthConfig()
-
-		if cfg == nil || cfg.PasswordHash == "" {
+		cfg, err := loadAuthConfig()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		if cfg == nil {
 			next(w, r)
 			return
 		}
