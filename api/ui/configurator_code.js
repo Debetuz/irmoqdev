@@ -42,7 +42,10 @@ async function openAt(path, line, column) {
 
 // --- Xatolar qatorda --------------------------------------------------------
 
-function problemText(p) { return p.name ? t("cfg.check_unknown_name", { name: p.name }) : p.message; }
+function problemText(p) {
+  if (p.contexts) return t("cfg.check_wrong_place", { name: p.name, where: p.contexts.join(", ") });
+  return p.name ? t("cfg.check_unknown_name", { name: p.name }) : p.message;
+}
 
 function markersFor(model, problems) {
   const S = monaco.MarkerSeverity;
@@ -105,18 +108,19 @@ function renderProblems() {
 }
 
 // attachScriptCheck - xossalar oynasidagi skript muharriri (faylsiz): faqat belgilar, panel emas.
-function attachScriptCheck(ed) {
+function attachScriptCheck(ed, where) {
   let timer = 0, seq = 0;
   const run = async () => {
     const model = ed.getModel(), n = ++seq;
     if (!model) return;
     let list = [];
     if (model.getValue().trim()) {
-      try { list = (await api("POST", "/api/v1/configurator/check", { script: model.getValue() })).problems; } catch (_) { return; }
+      try { list = (await api("POST", "/api/v1/configurator/check", { script: model.getValue(), where: where ? where() : undefined })).problems; } catch (_) { return; }
     }
     if (n === seq && !model.isDisposed()) monaco.editor.setModelMarkers(model, "irmoq", markersFor(model, list));
   };
   ed.onDidChangeModelContent(() => { clearTimeout(timer); timer = setTimeout(run, CHECK_DELAY); });
+  ed.recheck = run; // matn özgarmay joyi özgarsa (asos manbasi almaştirilsa)
   run();
 }
 

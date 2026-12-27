@@ -22,6 +22,7 @@ type ScriptProblem struct {
 	Warning      bool   // nomaʼlum nom: bajarilganda xato, lekin global rejimga bog'liq bölişi mumkin
 	Name         string // nomaʼlum nomning özi (Warning yoki modulda)
 	Message      string
+	Contexts     []string // nom platformaniki, lekin bu skriptda yöq: u bor joylar ("processor", "posting (document_extension)")
 }
 
 var unresolvedRe = regexp.MustCompile(`unresolved reference '([^']+)'`)
@@ -40,10 +41,9 @@ func without(list []string, name string) []string {
 
 const mainScriptFile = "(main)"
 
-// LangGlobals - til maʼlumotnomasidagi barça global nomlar va maʼlumotnomada yozilmagan ilgak global'lari.
+// LangGlobals - til maʼlumotnomasidagi barça global nomlar (turi nomaʼlum skript uçun; turi maʼlumida - ScriptPlace).
 func LangGlobals() []string {
-	out := []string{"object", "is_new", "id", "user", "confirmed", "set", "user_message", "row", "set_row", "set_header",
-		"migrate", "message", "reply", "layout", "sheet", "input", "result", "response", "selected", "preview"}
+	var out []string
 	for _, it := range LangRef {
 		if it.Kind == "global" {
 			out = append(out, it.Name)
@@ -55,7 +55,7 @@ func LangGlobals() []string {
 // CheckScript - bitta skript (YAML içidagi matn yoki test): sintaksis xatolari va nomaʼlum nomlar. modules -
 // sxemaning umumiy modullari, globals - skriptda körinadigan nomlar.
 func CheckScript(modules map[string]string, src string, globals []string) []ScriptProblem {
-	return checkSource(modules, src, globals, mainScriptFile, func(p *ScriptProblem) { p.Warning = p.Name != "" })
+	return checkSource(schemaScript(modules), src, globals, mainScriptFile, false, func(p *ScriptProblem) { p.Warning = p.Name != "" })
 }
 
 // CheckModule - `modules/<name>.tengo`: modul global'larni körmaydi, şuning uçun nomaʼlum nom ham aniq xato.
@@ -65,7 +65,7 @@ func CheckModule(modules map[string]string, name, src string) []ScriptProblem {
 		mm[k] = v
 	}
 	mm[name] = src
-	if out := checkSource(mm, `m := import("`+name+`")`, nil, name, func(*ScriptProblem) {}); len(out) > 0 {
+	if out := checkSource(schemaScript(mm), `m := import("`+name+`")`, nil, name, false, func(*ScriptProblem) {}); len(out) > 0 {
 		return out
 	}
 	// Aylana import: kompilyator uni siklning boşqa modulida körsatadi va yuqorida taşlab yuboriladi (u modulda esa
@@ -130,13 +130,21 @@ func importPath(modules map[string]string, from, to string, seen map[string]bool
 	return nil
 }
 
-func checkSource(modules map[string]string, src string, globals []string, file string, mark func(*ScriptProblem)) []ScriptProblem {
+// schemaScript - oddiy skript muhiti: umumiy yordamçilar va sxema modullari.
+func schemaScript(modules map[string]string) func(string) *tengo.Script {
 	reg := &metadata.SchemaRegistry{Modules: modules}
+	return func(src string) *tengo.Script { return prepareScript(reg, src, func(s string) string { return s }) }
+}
+
+// checkSource - exact: globals aynan bajarilişdagi röyxat, ya'ni şu nomli özgaruvçi (`period := 1`) ham xato.
+func checkSource(prepare func(string) *tengo.Script, src string, globals []string, file string, exact bool, mark func(*ScriptProblem)) []ScriptProblem {
 	known := append([]string(nil), globals...)
 	var out []ScriptProblem
+	unknown := map[string]int{} // nomaʼlum nom -> out dagi örni
+	taken := map[string]bool{}  // band nom haqida aytilgan
 	// Kompilyator birinçi nomaʼlum nomda töxtaydi: nom ma'lum deb qoşilib, keyingisi izlanadi.
 	for i := 0; i < 60; i++ {
-		s := prepareScript(reg, src, func(s string) string { return s })
+		s := prepare(src)
 		for _, g := range known {
 			_ = s.Add(g, tengo.UndefinedValue)
 		}
@@ -164,20 +172,35 @@ func checkSource(modules map[string]string, src string, globals []string, file s
 		p := ScriptProblem{Line: pos.Line, Column: pos.Column, Message: ce.Err.Error()}
 		// Skript öz özgaruvçisini boşqa kontekst global'i nomi bilan atagan (row, id): şu global olib taşlanadi.
 		if m := redeclaredRe.FindStringSubmatch(p.Message); m != nil {
+			if i, ok := unknown[m[1]]; ok { // `total = 0`, pastda `total := 1`
+				q := &out[i]
+				q.Warning, q.Name, q.Contexts = false, "", nil
+				q.Message = m[1] + " eʼlon qilinişidan oldin işlatilgan: avval `" + m[1] + " := ...` yozing"
+				return out
+			}
+			if taken[m[1]] { // umumiy yordamçi (to_num): uni muhitning özi beradi, olib taşlab bölmaydi
+				return out
+			}
 			if kept := without(known, m[1]); len(kept) < len(known) {
 				known = kept
+				if exact {
+					p.Message = m[1] + ": bu nom band (platforma nomi yoki tabel qismi), özgaruvçiga boşqa nom bering"
+					out, taken[m[1]] = append(out, p), true
+				}
 				continue
 			}
 		}
 		if m := unresolvedRe.FindStringSubmatch(p.Message); m != nil {
 			p.Name = m[1]
 		}
+		name := p.Name
 		mark(&p)
 		out = append(out, p)
-		if p.Name == "" || file != mainScriptFile {
+		if name == "" || file != mainScriptFile {
 			return out
 		}
-		known = append(known, p.Name)
+		known = append(known, name)
+		unknown[name] = len(out) - 1
 	}
 	return out
 }

@@ -16,16 +16,18 @@ import (
 
 // Konfigurator: saqlamasdan tekşiriş va testlar (2026-12-26).
 //
-//	POST /api/v1/configurator/check  {files: [{path, content}], script} -> {problems: [...]}
+//	POST /api/v1/configurator/check  {files: [{path, content}], script, where} -> {problems: [...]}
 //	  files  - muharrirda oçiq, hali saqlanmagan matnlar: sxema ular bilan yuklanadi, skriptlar kompilyatsiya qilinadi;
-//	  script - faylsiz bitta skript (xossalar oynasi), files bilan birga berilmaydi;
+//	  script - faylsiz bitta skript (xossalar oynasi), files bilan birga berilmaydi; where - uning sxemadagi joyi
+//	           (schemacheck.Where: {kind, name, parent, key, source}), berilmasa hamma global nomlar qabul qilinadi;
 //	  ikkalasi ham böş - butun konfiguratsiya (barça skriptlar bilan).
 //	GET  /api/v1/configurator/tests             -> {tests: [nom]}
 //	POST /api/v1/configurator/tests/{name}/run  -> bitta test natijasi (conftest.Result)
 
 type checkRequest struct {
-	Files  []checkFile `json:"files"`
-	Script string      `json:"script"`
+	Files  []checkFile       `json:"files"`
+	Script string            `json:"script"`
+	Where  schemacheck.Where `json:"where"`
 }
 
 type checkFile struct {
@@ -50,7 +52,7 @@ func (s *Server) handleConfiguratorCheck(w http.ResponseWriter, r *http.Request)
 			writeError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"problems": schemacheck.CheckText(fsys, req.Script)})
+		writeJSON(w, http.StatusOK, map[string]any{"problems": schemacheck.CheckText(fsys, req.Script, req.Where)})
 		return
 	}
 	drafts := map[string]string{}

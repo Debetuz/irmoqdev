@@ -2895,15 +2895,16 @@ function disposeOwEditors() {
   ow.editors = [];
 }
 
-// scriptBox - Tengo matni uchun muharrir (Monaco; yuklanmasa textarea).
-function scriptBox(value, onChange, height, lang) {
+// scriptBox - Tengo matni uchun muharrir (Monaco; yuklanmasa textarea). where() - skriptning sxemadagi joyi: {key, parent, source}
+// (kind va name oçiq oynadan) - tekşiruv şu joyda bor nomlar böyiça ötadi.
+function scriptBox(value, onChange, height, lang, where) {
   const host = el("div", { class: "ow-script", style: `height:${height || 220}px` });
   loadMonaco().then((monaco) => {
     if (!host.isConnected && !document.body.contains(host)) { /* hali DOM'da emas - baribir yaratamiz */ }
     const ed = monaco.editor.create(host, { value: value || "", language: lang || "tengo", theme: monacoTheme(), automaticLayout: true,
       minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false });
     ed.onDidChangeModelContent(() => onChange(ed.getValue()));
-    if (!lang || lang === "tengo") attachScriptCheck(ed);
+    if (!lang || lang === "tengo") attachScriptCheck(ed, where && (() => ({ kind: ow.kind, name: ow.name, ...where() })));
     ow.editors.push(ed);
   }).catch(() => {
     host.replaceChildren(el("textarea", { class: "rd-query", spellcheck: "false", style: "width:100%;height:100%",
@@ -3017,7 +3018,7 @@ function owMovements(pane) {
       parts.push(el("p", { class: "muted" }, t("cfg.mv_script_file", { path: ow.obj.script_file })),
         el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => openText(ow.obj.script_file) }, t("cfg.tb_text"))));
     } else {
-      parts.push(scriptBox(ow.edit.script_inline, (v) => { ow.edit.script_inline = v; dirty(); }, 340),
+      parts.push(scriptBox(ow.edit.script_inline, (v) => { ow.edit.script_inline = v; dirty(); }, 340, null, () => ({ key: "script_inline" })),
         el("p", { class: "muted" }, t("cfg.mv_hint")));
     }
     return parts;
@@ -3309,7 +3310,7 @@ function layoutEditor(l, dirty, ctx) {
   let scriptHost = null; // Monaco bir marta yaratiladi (qayta chizishda kursor yo'qolmasin)
   function scriptPart() {
     const on = typeof l.script === "string";
-    if (on && !scriptHost) scriptHost = scriptBox(l.script, (v) => { l.script = v; dirty(); }, 220);
+    if (on && !scriptHost) scriptHost = scriptBox(l.script, (v) => { l.script = v; dirty(); }, 220, null, () => ({ parent: "layout", key: "script" }));
     if (!on) scriptHost = null;
     const cb = el("input", { type: "checkbox", checked: on, onchange: (ev) => {
       if (ev.target.checked) l.script = "// sheet.put(layout.area(\"header\", {}))\nfor a in [\"header\"] {\n  sheet.put(layout.area(a))\n}\n";
@@ -3340,10 +3341,10 @@ function owBasedOn(pane) {
       disposeOwEditors();
       box.replaceChildren(...list.map((b, i) => el("div", { class: "rd-block" },
         el("h3", null, t("cfg.bo_from") + ": ",
-          el("select", { onchange: (ev) => { b.source = ev.target.value; dirty(); } }, [...new Set(docs.concat(b.source ? [b.source] : []))].map((d) => el("option", { value: d, selected: d === b.source }, d))),
+          el("select", { onchange: (ev) => { b.source = ev.target.value; dirty(); ow.editors.forEach((e) => e.recheck && e.recheck()); } }, [...new Set(docs.concat(b.source ? [b.source] : []))].map((d) => el("option", { value: d, selected: d === b.source }, d))),
           el("button", { type: "button", class: "ow-del", title: t("cfg.bo_delete"), onclick: () => { list.splice(i, 1); dirty(); redraw(); } }, "✕")),
         b.script ? el("p", { class: "muted" }, t("cfg.mv_script_file", { path: b.script }))
-          : scriptBox(b.script_inline, (v) => { b.script_inline = v; dirty(); }, 180))),
+          : scriptBox(b.script_inline, (v) => { b.script_inline = v; dirty(); }, 180, null, () => ({ parent: "based_on", key: "script_inline", source: b.source })))),
       el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => {
         list.push({ source: docs.find((d) => d !== ow.name) || docs[0] || "", script_inline: "// fill.header.set({...})\n" });
         dirty(); redraw();
@@ -3415,9 +3416,9 @@ function owOther(pane) {
     drawIdx();
     parts.push(el("div", { class: "rd-block" }, el("h3", null, t("cfg.ot_indexes")), idxBox));
     // Hodisa skriptlari.
-    parts.push(owSub("cfg.ot_before_write"), scriptBox(ow.edit.before_write, (v) => { ow.edit.before_write = v; dirty(); }, 160));
+    parts.push(owSub("cfg.ot_before_write"), scriptBox(ow.edit.before_write, (v) => { ow.edit.before_write = v; dirty(); }, 160, null, () => ({ key: "before_write" })));
     if (isDoc) {
-      parts.push(owSub("cfg.ot_post_question"), scriptBox(ow.edit.post_question, (v) => { ow.edit.post_question = v; dirty(); }, 140));
+      parts.push(owSub("cfg.ot_post_question"), scriptBox(ow.edit.post_question, (v) => { ow.edit.post_question = v; dirty(); }, 140, null, () => ({ key: "post_question" })));
       // on_change: {"maydon" | "qism.maydon": skript}
       const oc = ow.edit.on_change = ow.edit.on_change && typeof ow.edit.on_change === "object" ? ow.edit.on_change : {};
       const keysAll = owHeaderFields().map((f) => f.name).concat(...owSections().map((s) => (s.fields || []).map((f) => s.name + "." + f.name)));
@@ -3425,7 +3426,7 @@ function owOther(pane) {
       const drawOc = () => {
         ocBox.replaceChildren(...Object.keys(oc).map((k) => el("div", { class: "rd-block" },
           el("h3", null, k, el("button", { type: "button", class: "ow-del", onclick: () => { delete oc[k]; dirty(); drawOc(); } }, "✕")),
-          scriptBox(oc[k], (v) => { oc[k] = v; dirty(); }, 120))),
+          scriptBox(oc[k], (v) => { oc[k] = v; dirty(); }, 120, null, () => ({ parent: "on_change", key: k })))),
         el("div", { class: "rd-row" }, (() => {
           const s = el("select", null, keysAll.filter((k) => !(k in oc)).map((k) => el("option", { value: k }, k)));
           return [s, el("button", { type: "button", onclick: () => { if (s.value) { oc[s.value] = "// set({...})\n"; dirty(); drawOc(); } } }, "+ " + t("cfg.ot_add"))];

@@ -1865,6 +1865,7 @@
   "cfg.check_running": "Проверка конфигурации…",
   "cfg.check_ok": "Ошибок не найдено",
   "cfg.check_unknown_name": "Неизвестное имя «{name}»: переменная не объявлена или опечатка",
+  "cfg.check_wrong_place": "«{name}» недоступно в этом скрипте, есть только в: {where}",
   "cfg.problems": "Проблемы",
   "cfg.problems_count": "ошибок: {errors}, предупреждений: {warnings}",
   "cfg.tests": "Тесты",

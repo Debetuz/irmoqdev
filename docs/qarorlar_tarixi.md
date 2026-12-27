@@ -6073,3 +6073,21 @@ ikkinçi usul borligi, lekin ikki kamçiligi körindi: faqat birinçi yetişmov�
   Savdodagi skript tekşiruvlari olib taşlanmadi: sotuvda ular rezervni ham hisobga oladi.
 - Test: `api/shortages_test.go` (SQLite + PostgreSQL), `storage/nonnegative_test.go` (sörovlar soni),
   `TestUI_AllShortages`. AGENTS.md - 57-qoida.
+
+## Skript turi böyiça tekşiriladi (2026-12-27)
+
+Sabab: `irmoq check` hamma skriptga bitta global nomlar röyxatini berardi. Tengo nomaʼlum nomni kompilyatsiyada rad etadi,
+şuning uçun ötkaziş skriptidagi `catalogs` hujjatni har safar yiqitadi (şu qatorga yetib bormasa ham), tekşiruv esa OK derdi.
+
+- **Bitta manba - `LangRef`.** `Contexts` va yangi `When` (`bot`, `result`, `extension`, `prepare`, `finish`) endi faqat
+  yordam matni emas, tekşiruv röyxati ham. `TestScriptPlaceMatchesRunners` har kontekstda har nomni haqiqiy bajaruvçida
+  sinab, röyxat bilan soliştiradi: yangi global qöşilib, `Contexts` notöğri yozilsa test yiqiladi.
+- **Boşqa turdagi nom - xato, heç qayerda yöq nom - avvalgidek ogohlantiriş** (yangiroq platformaning nomi bölişi mumkin).
+- **Joyi nomaʼlum skript** (heç kim ulamagan `.tengo`, `where` siz sörov) avvalgidek hamma nomlar bilan tekşiriladi:
+  yolğon xato işonçni yöqotadi.
+- **Joy YAML daraxtidan aniqlanadi** (`internal/schemacheck/place.go`), sxema obyektlaridan emas: sxema xatoli bölsa ham
+  skriptlar tekşiriladi.
+- Migratsiyada umumiy yordamçilar (`to_num`, `is_filled` ...) yöq - bu avvaldan şunday, endi tekşiruvda körinadi.
+- **YAML yuklovçi kabi öqiladi**: langar va `<<` oçiladi, `kind:` yozilmasa papka nomidan (`metadata.InferKind`). Aks holda
+  işlaydigan konfiguratsiya xato deb rad etilardi (taşqi körikda topildi).
+- **Bot nomi aniqlanmasa ogohlantiriş**: asos yoki paket alohida tekşirilganda bot boşqa qatlamda ulanişi mumkin.

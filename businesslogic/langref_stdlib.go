@@ -11,6 +11,10 @@ func init() {
 		return LangItem{Name: name, Kind: "method", Owner: owner, Signature: sig, Doc: doc(ru, uz)}
 	}
 	b := func(name, sig, ru, uz string) LangItem {
+		return LangItem{Name: name, Kind: "builtin", Contexts: everyCtx, Signature: sig, Doc: doc(ru, uz)}
+	}
+	// imp - faqat sxema skriptida bor modul (migratsiyada `irmoq` yöq, `json` esa standart: sonni float qiladi).
+	imp := func(name, sig, ru, uz string) LangItem {
 		return LangItem{Name: name, Kind: "builtin", Contexts: allCtx, Signature: sig, Doc: doc(ru, uz)}
 	}
 	oc := func(name, sig, ru, uz string) LangItem {
@@ -81,9 +85,9 @@ func init() {
 			"Безопасная арифметическая формула (язык formula:): + - * /, скобки, sum(таблица.колонка), round, abs, min, max. Для формул, хранящихся в данных (вместо Вычислить).",
 			"Хавфсиз арифметик формула (formula: тили): + - * /, қавс, sum(жадвал.устун), round, abs, min, max. Маълумотда сақланган формулалар учун (Вычислить ўрнига)."),
 		// --- модули ---
-		b("irmoq", "irmoq := import(\"irmoq\")", "Модуль для общих модулей (они не видят глобальные): decimal, reject, allocate и все функции выше.",
+		imp("irmoq", "irmoq := import(\"irmoq\")", "Модуль для общих модулей (они не видят глобальные): decimal, reject, allocate и все функции выше.",
 			"Умумий модуллар учун модуль (улар глобалларни кўрмайди): decimal, reject, allocate ва юқоридаги барча функциялар."),
-		b("json", "json := import(\"json\")", "json.decode(строка) - числа становятся decimal; json.encode(значение).",
+		imp("json", "json := import(\"json\")", "json.decode(строка) - числа становятся decimal; json.encode(значение).",
 			"json.decode(матн) - сонлар decimal бўлади; json.encode(қиймат)."),
 		b("text", "text := import(\"text\")", "Строки: contains, replace, split, join, trim, to_upper, to_lower, pad_left, re_match, re_replace и др.",
 			"Матн: contains, replace, split, join, trim, to_upper, to_lower, pad_left, re_match, re_replace ва б."),
