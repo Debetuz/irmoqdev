@@ -22,7 +22,7 @@ import (
 // explainError), texnik matn «Batafsil» ostida qoladi.
 //
 // Huquq: foydalanuvçi köra olmaydigan registr, maydon yoki hujjat haqida `info` da hech narsa yöq, `restricted: true`
-// bölsa interfeys texnik matnni ham körsatmaydi (faqat xato kodi) - unda şu nomlar bor.
+// bölsa `error` ham umumiy matn (visibleText): asl matnda şu nomlar bor, u faqat xatolar jurnalida (administrator uçun).
 
 type errorInfo struct {
 	Shortage       *shortageInfo  `json:"shortage,omitempty"`
@@ -98,12 +98,18 @@ type errorCause struct {
 func (s *Server) errorCause(ctx context.Context, p *principal, err error) errorCause {
 	_, code := classify(err)
 	c := errorCause{Code: code, Info: s.errorInfo(ctx, p, err)}
-	c.Error = c.Info.visibleText(publicText(err, code))
+	c.Error = c.Info.visibleText(publicText(err, code), code)
 	var re *businesslogic.RejectError
 	if errors.As(err, &re) && re.Message != c.Error {
 		c.Error, c.Detail = re.Message, c.Error
 	}
 	return c
+}
+
+// causeText - sababning bir qatorli matni, tuzilgan maʼlumotsiz joylar uçun (işlov natijasidagi post_error, 1C
+// sinxronlaş). Foydalanuvçi - ctx'dagi; u köra olmaydigan narsa aytilmaydi. err.Error() ni natijaga yozmang.
+func (s *Server) causeText(ctx context.Context, err error) string {
+	return s.errorCause(ctx, principalFrom(ctx), err).Error
 }
 
 // accountCodeError - hisob kodi band; kod alohida.
@@ -221,7 +227,13 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	if errors.As(err, &de) {
 		out.Denied = de.action
 	}
-	out.Unposted = errors.As(err, new(*repostRestoreError))
+	var rr *repostRestoreError
+	if errors.As(err, &rr) {
+		out.Unposted = true
+		if x := s.errorInfo(ctx, p, rr.restore); x != nil && (x.Restricted || x.shortHidden) {
+			out.Restricted = true // ikkinçi sabab (tiklaş nega bölmagani) ham matnda bor
+		}
+	}
 	if !out.Restricted && mentionsHidden(p, reg, err.Error()) {
 		out.Restricted = true
 	}
@@ -289,11 +301,14 @@ func (s *Server) shortageInfo(p *principal, reg *metadata.SchemaRegistry, se *st
 const shortagesVisibleMax = 10
 
 // visibleText - javobdagi `error`: odatda text özgarmaydi. Yetişmovçilikning bir qismi foydalanuvçiga yopiq bölsa matn
-// faqat köradiganlaridan qayta tuziladi - yopiq registr, qator va ularning soni aytilmaydi (Codex topilmasi, 2026-12-27).
-// Töliq matn xatolar jurnalida, administrator uçun.
-func (i *errorInfo) visibleText(text string) string {
-	if i == nil || !i.shortHidden {
+// faqat köradiganlaridan qayta tuziladi - yopiq registr, qator va ularning soni aytilmaydi; boşqa yopiq nom bölsa matn
+// umumiy, sababni kod va `info` aytadi (Codex topilmalari, 2026-12-27). Töliq matn xatolar jurnalida, administrator uçun.
+func (i *errorInfo) visibleText(text, code string) string {
+	if i == nil || !i.shortHidden && !i.Restricted {
 		return text
+	}
+	if !i.shortHidden {
+		return fmt.Sprintf("xato tafsiloti sizga yopiq (%s) - administratorga murojaat qiling", code)
 	}
 	list, total := i.Shortages, i.ShortagesTotal
 	if len(list) == 0 && i.Shortage != nil {

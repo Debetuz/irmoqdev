@@ -174,15 +174,41 @@ func (j *bgJob) mine(p *principal) bool { return p == nil || p.sameAccount(j.own
 // bgJobVisible — foydalanuvchi shu ishni ko'ra oladimi (egasi, admin yoki ochiq rejim).
 func bgJobVisible(p *principal, j *bgJob) bool { return p == nil || p.Admin || j.mine(p) }
 
-// dropStale - eksportdan keyin egasining huquqi özgargan bölsa tayyor fayl bekor qilinadi: u eski huquq bilan yiğilgan,
-// hozir yopiq maʼlumot bölişi mumkin. Işga har murojaatda çaqiriladi.
+// stale - iş boşlangandan keyin egasining huquqi özgargan: natija eski huquq bilan yiğilgan, unda hozir yopiq maʼlumot
+// bölişi mumkin. Administratorga taalluqli emas.
+func (j *bgJob) stale(p *principal) bool {
+	return p != nil && !p.Admin && j.mine(p) && !sameRights(j.owner, p)
+}
+
+// dropStale - eskirgan işning tayyor fayli bekor qilinadi. Işga har murojaatda çaqiriladi.
 func (j *bgJob) dropStale(p *principal) {
-	if p == nil || p.Admin || !j.mine(p) || sameRights(j.owner, p) {
+	if !j.stale(p) {
 		return
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.dropFile()
+}
+
+// view - işning p ga beriladigan körinişi. Eskirgan işda faqat holati qoladi: natija, xato tafsiloti va skriptning holat
+// matni berilmaydi (Codex topilmasi, 2026-12-27) - iş yangi huquq bilan qayta boşlanadi.
+func (j *bgJob) view(p *principal) map[string]any {
+	j.dropStale(p)
+	m := j.snapshot()
+	if !j.stale(p) {
+		return m
+	}
+	m["message"] = ""
+	for _, k := range []string{"detail", "info"} {
+		delete(m, k)
+	}
+	if _, ok := m["result"]; ok {
+		m["result"] = map[string]any{"expired": true}
+	}
+	if _, ok := m["error"]; ok {
+		m["error"], m["code"] = "huquqingiz özgargan, eski natija yopiq - işni qayta boşlang", "forbidden"
+	}
+	return m
 }
 
 // dropFile - fayl xotiradan ketadi, iş yozuvi "muddati ötgan" belgisi bilan qoladi. j.mu uşlangan.
@@ -245,7 +271,7 @@ func (s *Server) startBgJob(r *http.Request, kind, object string, run func(ctx c
 				j.Done = j.Total
 			}
 		case errors.Is(err, businesslogic.ErrCanceled) || errors.Is(err, context.Canceled):
-			j.State, j.Error, j.Result = "canceled", hookMessage(err), res
+			j.State, j.Error, j.Result = "canceled", s.errorCause(ctx, principalOf(r), err).Error, res
 		default:
 			c := s.errorCause(ctx, principalOf(r), err)
 			j.State, j.Error, j.cause = "failed", c.Error, &c
@@ -261,8 +287,7 @@ func (s *Server) handleBgJobsList(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, j := range s.bgJobs.list() {
 		if bgJobVisible(p, j) {
-			j.dropStale(p)
-			out = append(out, j.snapshot())
+			out = append(out, j.view(p))
 		}
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a]["started"].(time.Time).After(out[b]["started"].(time.Time)) })
@@ -281,7 +306,7 @@ func (s *Server) bgJobFor(w http.ResponseWriter, r *http.Request) *bgJob {
 
 func (s *Server) handleBgJobGet(w http.ResponseWriter, r *http.Request) {
 	if j := s.bgJobFor(w, r); j != nil {
-		writeJSON(w, http.StatusOK, j.snapshot())
+		writeJSON(w, http.StatusOK, j.view(principalOf(r)))
 	}
 }
 
@@ -304,5 +329,5 @@ func (s *Server) handleBgJobCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cancel()
-	writeJSON(w, http.StatusAccepted, j.snapshot())
+	writeJSON(w, http.StatusAccepted, j.view(principalOf(r)))
 }

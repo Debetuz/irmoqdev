@@ -233,12 +233,13 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 	cfg.Users[name] = u
 	// Kiriş maʼlumoti tiklandi: eski parol (yoki yöqolgan qurilma) bilan oçilgan sessiyalar öçadi. Administrator
 	// öz parolini şu yöl bilan almaştirsa, joriy sessiyasi qoladi.
-	keep := ""
+	keep, undo := "", func() {}
 	if p := principalOf(r); p != nil && p.Name == name {
 		keep = extractToken(r)
-		sessionManager.Restamp(keep, u.stamp())
+		undo = sessionManager.Restamp(keep, u.stamp())
 	}
 	if err := saveAuthConfig(s.authFile(), cfg); err != nil {
+		undo()
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
@@ -282,7 +283,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 
 // handleRoleList — tayinlash mumkin bo'lgan rollar: ichki admin + sxemadagilar.
 // dropUserTokens va dropUserAccess - foydalanuvçi bilan birga uning hamma kirişi öçadi: API tokenlar (cfg içida, saqlaş
-// çaqiruvçida), sessiyalar, Telegram bog'lanişlari va kodlari. Bular foydalanuvçini faqat NOM böyiça taniydi: qolib ketsa,
+// çaqiruvçida), sessiyalar, Telegram bog'lanişlari va kodlari. API token foydalanuvçini faqat NOM böyiça taniydi: qolib ketsa,
 // keyin şu nom bilan yaratilgan boşqa odamning huquqi bilan yana işlardi. Yaratişda ham çaqiriladi - eski versiyada
 // öçirilgan foydalanuvçidan qolganlari uçun.
 func dropUserTokens(cfg *AuthConfig, name string) {
@@ -362,8 +363,9 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	u.Hash = string(hash)
 	cfg.Users[p.Name] = u
-	sessionManager.Restamp(extractToken(r), u.stamp())
+	undo := sessionManager.Restamp(extractToken(r), u.stamp())
 	if err := saveAuthConfig(s.authFile(), cfg); err != nil {
+		undo()
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}

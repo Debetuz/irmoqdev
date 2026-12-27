@@ -38,9 +38,12 @@ func (h *liveHub) check(only *liveSub) {
 	for _, s := range gone {
 		delete(h.subs, s)
 		close(s.gone)
+		s.conn.stop()
 	}
 	for _, s := range gone { // tahrir belgisi ham ketadi: qayta ulangan UI formani yangi huquq bilan özi bildiradi
-		h.dropForm(s.key)
+		if !h.connected(s.key) { // şu yorliqning boşqa yaroqli oqimi bölsa forma hali oçiq
+			h.dropForm(s.key)
+		}
 	}
 }
 
@@ -88,9 +91,11 @@ func (s *Server) liveWho() func(token string) (*principal, bool) {
 }
 
 // sameAccount - ikkalasi bitta hisob. Nom yetarli emas: öçirilgan foydalanuvçi nomi boşqa odamga berilişi mumkin.
-func (p *principal) sameAccount(q *principal) bool {
-	return p != nil && q != nil && p.Name == q.Name && p.id == q.id
-}
+func (p *principal) sameAccount(q *principal) bool { return q != nil && p.isAccount(q.Name, q.id) }
+
+// isAccount - saqlangan narsaning egasi (nomi va hisob belgisi) şu foydalanuvçimi. Belgisi yöq eski yozuv belgisi yöq
+// eski hisobniki: keyin şu nom bilan yaratilgan hisobda belgi albatta bor.
+func (p *principal) isAccount(name, id string) bool { return p != nil && p.Name == name && p.id == id }
 
 // sameRights - bitta hisobning ikki paytdagi huquqi bir xil: rollari, ularning sxemadagi taʼrifi va atributlari.
 func sameRights(a, b *principal) bool {

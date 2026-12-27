@@ -2,18 +2,23 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Obyekt tarixi (2026-12-01; 1C "История изменений"): hujjat va ma'lumotnoma elementi ustidagi muvaffaqiyatli
 // amallar `irmoq_events`ga yoziladi (kim, qachon, nima). Yozish xatosi asosiy amalni buzmaydi (logga).
 //
-//	GET /api/v1/history/{kind}/{name}/{id}   kind: catalog | document — obyektni o'qish ruxsati bilan
+//	GET /api/v1/history/{kind}/{name}/{id}   kind: catalog | document — obyektni o'qish ruxsati bilan, har hodisa esa
+//	öz paytidagi qator doirasi bilan (visibleEvents)
 
 // historyRecorder — status va (yaratishda id uchun) javob tanasini ushlaydi.
 type historyRecorder struct {
@@ -106,9 +111,7 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 			return
 		}
 		s.publishLogged(r, kind, ev.Action, ev.ObjectID)
-		if err := el.AppendEvent(r.Context(), ev); err != nil {
-			slog.Warn("tarixga yozib bo'lmadi", "object", ev.Object, "id", ev.ObjectID, "err", err)
-		}
+		s.appendEventQuiet(r.Context(), el, ev)
 	}
 }
 
@@ -129,10 +132,94 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if evs == nil {
-		evs = []storage.ObjectEvent{}
+	evs = principalOf(r).visibleEvents(evs, eventGroup(kind), s.canonicalName(eventGroup(kind), r.PathValue("name")))
+	if doc, ok := s.reg().Document(r.PathValue("name")); ok && kind == "document" && doc.PostExternal != nil {
+		hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
+		if slices.ContainsFunc(doc.PostExternal.ResultFields, func(f string) bool { return hidden[f] }) {
+			for i := range evs {
+				if strings.HasPrefix(evs[i].Action, "external") { // tafsilot - natija maydonlari qiymati (externalDetail)
+					evs[i].Detail = ""
+				}
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, evs)
+}
+
+// visibleEvents - hodisalar öz paytidagi qator doirasi böyiça (0.61): begona doiradagisi berilmaydi, doirasi nomaʼlum
+// eskisi tafsilotsiz beriladi. Joriy yozuv ruxsati (withAuth) yetarli emas: yozuv ilgari boşqa doirada bölgan bölişi yoki
+// butunlay öçirilgan bölişi mumkin.
+func (p *principal) visibleEvents(evs []storage.ObjectEvent, group, object string) []storage.ObjectEvent {
+	sc := p.scope(group, object, metadata.ActionRead)
+	out := make([]storage.ObjectEvent, 0, len(evs))
+	for _, ev := range evs {
+		if !sc.matches(ev.Scope) {
+			if sc.decidable(ev.Scope) {
+				continue
+			}
+			ev.Detail = ""
+		}
+		out = append(out, ev)
+	}
+	return out
+}
+
+func eventGroup(kind string) string {
+	if kind == "catalog" {
+		return metadata.PermCatalogs
+	}
+	return metadata.PermDocuments
+}
+
+// appendEventQuiet - hodisani tarixga yozadi; xatosi asosiy amalni buzmaydi. Scope berilmagan bölsa joriy yozuvdan olinadi.
+func (s *Server) appendEventQuiet(ctx context.Context, el storage.EventLog, ev storage.ObjectEvent) {
+	if ev.Scope == nil {
+		ev.Scope = s.eventScope(ctx, ev)
+	}
+	if err := el.AppendEvent(ctx, ev); err != nil {
+		slog.Warn("tarixga yozib bo'lmadi", "object", ev.Object, "id", ev.ObjectID, "err", err)
+	}
+}
+
+// eventScope - yozuvning rollardagi qator qoidalari işlatadigan maydonlari. Qoida yöq obyektda sörov ham yöq.
+func (s *Server) eventScope(ctx context.Context, ev storage.ObjectEvent) map[string]any {
+	if ev.Kind != "catalog" && ev.Kind != "document" {
+		return nil
+	}
+	group := eventGroup(ev.Kind)
+	object := s.canonicalName(group, ev.Object)
+	if len(s.rowRuleFields(group, object)) == 0 {
+		return nil
+	}
+	return s.scopeOf(group, object, s.existingFields(ctx, group, object, ev.ObjectID))
+}
+
+// scopeOf - fields'dan faqat qator qoidalari maydonlari; nil - yozuv yoki qoida yöq.
+func (s *Server) scopeOf(group, object string, fields map[string]any) map[string]any {
+	if fields == nil {
+		return nil
+	}
+	var out map[string]any
+	for _, f := range s.rowRuleFields(group, object) {
+		if out == nil {
+			out = map[string]any{}
+		}
+		out[f] = fields[f]
+	}
+	return out
+}
+
+// rowRuleFields - obyekt uçun hamma rollarning qator qoidalaridagi maydonlar.
+func (s *Server) rowRuleFields(group, object string) []string {
+	var out []string
+	for _, role := range s.reg().Roles {
+		for _, rl := range role.RowRules(group, object) {
+			if !containsStr(out, rl.Field) {
+				out = append(out, rl.Field)
+			}
+		}
+	}
+	return out
 }
 
 type badKindError string

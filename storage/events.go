@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -20,6 +21,29 @@ type ObjectEvent struct {
 	User     string    `json:"user"`
 	At       time.Time `json:"at"`
 	Detail   string    `json:"detail,omitempty"`
+	// Scope (0.61) - hodisa paytida yozuvning qator doirasi (row_access) maydonlari: tarix şu böyiça körsatiladi, joriy yozuv
+	// böyiça emas. nil - nomaʼlum (eski hodisa yoki obyektga qator qoidasi yöq). API javobiga çiqmaydi.
+	Scope map[string]any `json:"-"`
+}
+
+// ScopeText - Scope bazadagi körinişi; nomaʼlum bölsa "".
+func (ev ObjectEvent) ScopeText() string {
+	if ev.Scope == nil {
+		return ""
+	}
+	b, err := json.Marshal(ev.Scope)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// SetScopeText - bazadagi matndan; öqib bölmasa nomaʼlum bölib qoladi (tafsilot yopiladi).
+func (ev *ObjectEvent) SetScopeText(s string) {
+	ev.Scope = nil
+	if s != "" && json.Unmarshal([]byte(s), &ev.Scope) != nil {
+		ev.Scope = nil
+	}
 }
 
 // EventLog — obyekt tarixi ombori.

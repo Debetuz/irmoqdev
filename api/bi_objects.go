@@ -39,6 +39,7 @@ type biObject struct {
 	Kind      string          `json:"kind"`
 	Name      string          `json:"name"`
 	Owner     string          `json:"owner"`
+	OwnerID   string          `json:"owner_id,omitempty"` // UserEntry.ID; API javobida yöq (biObjectJSON)
 	Shared    bool            `json:"shared"`
 	Spec      json.RawMessage `json:"spec"`
 	UpdatedAt time.Time       `json:"updated_at"`
@@ -114,12 +115,14 @@ func (s *Server) deleteBIObject(ctx context.Context, kind, name string) error {
 	return ss.SetSetting(ctx, biObjKey(kind, name), "")
 }
 
+func (o *biObject) mine(p *principal) bool { return p.isAccount(o.Owner, o.OwnerID) }
+
 func canSeeBI(p *principal, o *biObject) bool {
-	return p == nil || p.Admin || o.Shared || o.Owner == p.Name
+	return p == nil || p.Admin || o.Shared || o.mine(p)
 }
 
 func canEditBI(p *principal, o *biObject) bool {
-	return p == nil || p.Admin || (o.Owner == p.Name && p.canSystem(metadata.SystemBIAuthor))
+	return p == nil || p.Admin || (o.mine(p) && p.canSystem(metadata.SystemBIAuthor))
 }
 
 // specWithName — spetsifikatsiyaga name (va kind) qo'yiladi: nom URL'dan, spec'dagisi e'tiborsiz.
@@ -334,7 +337,7 @@ func (s *Server) handleBIObjectPut(w http.ResponseWriter, r *http.Request) {
 	}
 	o := &biObject{Kind: kind, Name: name, Shared: body.Shared, Spec: body.Spec, UpdatedAt: s.now().UTC(), Version: 1}
 	if p != nil {
-		o.Owner = p.Name
+		o.Owner, o.OwnerID = p.Name, p.id
 	}
 	code := http.StatusCreated
 	if cur != nil {
@@ -346,7 +349,7 @@ func (s *Server) handleBIObjectPut(w http.ResponseWriter, r *http.Request) {
 			writeError(w, fmt.Errorf("%w: %s %s boşqa foydalanuvçi tomonidan özgartirilgan (versiya %d, sizda %d)", storage.ErrStaleState, kind, name, cur.Version, body.Version))
 			return
 		}
-		o.Owner, o.Version, code = cur.Owner, cur.Version+1, http.StatusOK
+		o.Owner, o.OwnerID, o.Version, code = cur.Owner, cur.OwnerID, cur.Version+1, http.StatusOK
 	} else if body.Version != 0 {
 		writeError(w, fmt.Errorf("%w: %s %s o'çirilgan", storage.ErrStaleState, kind, name))
 		return

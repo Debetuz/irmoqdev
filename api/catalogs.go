@@ -99,7 +99,7 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := storage.Record{Table: postgres.CatalogTable(cat.Name), ID: id.String(), Fields: fields}
-	resp := expandChars(recordJSON(rec), charFieldNames(cat.Attributes))
+	resp := maskMap(expandChars(recordJSON(rec), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name))
 	if idem != nil {
 		// Kalit va element bitta tranzaksiyada (B59).
 		err = s.inTx(r.Context(), func(tx storage.Tx) error {
@@ -247,7 +247,18 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 	if !s.writeHiddenOK(w, r, metadata.PermCatalogs, cat.Name, fields) {
 		return
 	}
-	if !s.rowWriteOK(r, metadata.PermCatalogs, cat.Name, s.existingFields(r.Context(), metadata.PermCatalogs, cat.Name, id), fields) {
+	before := s.existingFields(r.Context(), metadata.PermCatalogs, cat.Name, id)
+	if v, ok := before["version"].(int64); ok && v != version { // doira tekşirilgan versiya bilan yoziladigani bitta bölsin
+		writeError(w, fmt.Errorf("catalog %q (id=%s): yangilanmadi: %w", cat.Name, id, storage.ErrStaleState))
+		return
+	}
+	if before != nil {
+		if err := s.rowCheck(r, metadata.PermCatalogs, cat.Name)(before); err != nil {
+			writeError(w, err)
+			return
+		}
+	}
+	if !s.rowWriteOK(r, metadata.PermCatalogs, cat.Name, before, fields) {
 		writeRowForbidden(w, nil)
 		return
 	}

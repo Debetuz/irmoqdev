@@ -43,12 +43,6 @@ func (w *msgWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-func (w *msgWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
 func (w *msgWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // withUserMessages — so'rovga xabar yig'uvchisini ulaydi.

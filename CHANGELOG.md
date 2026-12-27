@@ -58,6 +58,65 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Parol qöyilmagan paytda oçilgan sessiya keyin administrator bölib qolmaydi.** Kiriş hali yoqilmagan dasturda `auth/login`
   sessiyani «admin» nomiga berardi: birinçi foydalanuvçi ham «admin» deb nomlansa, bu sessiya parolsiz uning huquqi
   bilan işlardi. Launçerda ham şunday edi. Testlar: `TestSQLite_OpenModeSessionEnds`, `TestLauncherOpenSessionEndsAfterSetup`.
+- **Şaxsiy diagramma va dashbord hisobga tegişli.** Dasturda yasalgan (`shared` emas) BI obyekti egasini login matni böyiça
+  tanirdi: foydalanuvçi öçirilib, şu nom bilan boşqasi yaratilsa, yangisi eskisining şaxsiy diagrammalarini körar, özgartirar
+  va öçira olardi. Endi egasi - hisob; öçirilgan hisobnikini faqat administrator köradi.
+  Testlar: `TestSQLite_BIObjectAccount`, `TestIntegration_BIObjectAccount`.
+- **Kelişuv natijasi faqat uni yuborgan hisobga boradi.** Natija haqidagi jonli xabar login matni böyiça, katta-kiçik harfni
+  farqlamay yuborilardi: `ali` ning hujjati haqida `Ali` ham, `ali` öçirilgandan keyin şu nom bilan yaratilgan yangi odam ham
+  bilardi. Testlar: `TestSQLite_ApprovalAccount`, `TestIntegration_ApprovalAccount`.
+- **Bildirişnoma login matniga emas, hisobga boradi.** `notify("ali", ...)` va `telegram.send` da login katta-kiçik harfni
+  farqlamay soliştirilardi: xabarni `Ali` ham olardi. Endi login kirişdagi kabi aynan yozilişi kerak. Xodimlar botiga ulangan
+  Telegram çati ham hisobga bog'lanadi: nomi boşqa odamga berilgan hisobning çati na xabar, na huquq oladi. **Töxtatilgan
+  foydalanuvçiga Telegram xabarlari ketaverardi** (`notify`, `telegram.send`, ommaviy yuboriş) - endi ketmaydi, qayta yoqilsa
+  yana keladi. **Diqqat:** kiriş (foydalanuvçilar) yoqilmasdan oldin ulangan xodim çati kiriş yoqilgaç qaytadan ulanadi.
+  Testlar: `TestSQLite_NotifyAccount`, `TestSQLite_TelegramAccount`.
+- **Yoyma (pivot) hisobot sarlavhasi ham yopiq nomni körsatmaydi.** Maʼlumotnoma qiymatlari ustunga yoyilganda nomi huquq
+  tekşirilmasdan maʼlumotnomadan olinardi: uni öqiy olmaydigan, qatori doirasidan taşqarida (`row_access`) yoki nom maydoni
+  yaşirin foydalanuvçi nomni ustun sarlavhasida körardi (ekran, CSV va Excel). Endi sarlavha ham katakdagi qoida bilan: yopiq
+  nom örnida «…» va id oxiri. Hujjat va hisob böyiça yoyganda sarlavhada id örniga raqam va hisob nomi çiqadi.
+  Testlar: `TestSQLite_RefLabelAccess`, `TestIntegration_RefLabelAccess`.
+- **Xato matni yopiq maʼlumotni hamma joyda yaşiradi.** Oldingi tuzatiş faqat xato javobining özida edi. Işlov yaratgan hujjat
+  ötmasa natijadagi `post_error` da (oddiy va fon işida), 1C'dan hujjatlarni sinxronlaş natijasida, import qatorida va SI amali
+  xatosida (Telegram'da ham) foydalanuvçi öqiy olmaydigan registr nomi, begona qator ölçovlari va qoldiq soni qolardi. Endi
+  ular ham foydalanuvçining huquqi bilan tuziladi. Matnda boşqa yopiq obyekt yoki maydon nomi bölsa (`restricted: true`)
+  `error` örnida umumiy matn va kod beriladi, `reject` dagi `detail` ham şunday; töliq matn administrator uçun xatolar
+  jurnalida. Test: `TestErrorText_NoClosedDetails`.
+- **Huquq toraygandan keyin eski fon işining natijasi körinmaydi.** Oldin faqat eksport fayli bekor bölardi, işlovning
+  natijasi, xato tafsiloti va skriptning holat matni esa eski huquq bilan yiğilgan holda `/background` da qolardi. Endi
+  egasining roli, uning tarkibi yoki atributi özgarsa unga işning faqat holati beriladi; administratorga hammasi oçiq.
+  Test: `TestSQLite_BackgroundResultAfterRightsChange`.
+- **Launcher parol fayli buzilsa oçilib ketmaydi.** `launcher_auth.json` ni öqib bölmasa yoki u yarim yozilgan bölsa,
+  launcher buni «parol qöyilmagan» deb qabul qilardi: himoyalangan amallar parolsiz işlardi, istagan odam yangi parol ham
+  qöyib olardi. Endi bunday holatda kiriş, parol qöyiş va hamma amallar yopiq, sababi aytiladi; fayl yöq bölsagina parolsiz
+  işlaydi. Parol fayli bir harakatda almaştiriladi. Testlar: `TestLauncherBrokenAuthFileStaysClosed`,
+  `TestLauncherAuthFileWrittenAtomically`.
+- **Amal ruxsat tekşirilgan versiyada bajariladi.** Marşrut hujjatni ruxsat uçun bir marta, amalning özi keyin yana öqirdi:
+  orada hujjat boşqa hududga ötkazilsa, çeklangan foydalanuvçi begona hujjatni ötkazar, bekor qilar, saqlar, belgilar yoki
+  bosqiçini özgartirar edi. Endi doira aynan yoziladigan versiyada qayta tekşiriladi (`topilmadi`, 404); maʼlumotnomani
+  saqlaş va belgilaş, kelişuv va taşqi tizimga sörov ham şunday. Test: `TestSQLite_RowMovedBeforeAction`.
+- **Yoziş javobida yaşirin maydon yöq.** Maʼlumotnoma elementini öçirişga belgilaş javobida yozuv butunlay qaytardi va
+  `hidden_fields` dagi qiymat (masalan tannarx) körinardi; öqişda u yaşirilgan edi. Test: `TestSQLite_HiddenFieldsInWriteResponse`.
+- **1C'dan tanlaş oynasi begona hujjatni oçmaydi.** 1C hujjati oldin olingan bölsa röyxat va qoralama uning id'si, raqami va
+  holatini berardi - boşqa hududniki bölsa ham. Endi çeklangan foydalanuvçi faqat "olingan" belgisini köradi. Test:
+  `TestOneCChoices_ClosedDocument`.
+- **Amallar tarixi hodisa paytidagi hudud böyiça.** Boşqa hududdan berilgan hujjatning tarixida u begona bölgan paytdagi
+  bosqiçlar, ötkaziş sanasi va kim nima qilgani körinardi; butunlay öçirilgan begona yozuvniki ham. Endi har hodisa bilan
+  öşa paytdagi doira saqlanadi (`irmoq_events.scope`, eski bazaga ustun özi qöşiladi) va begonasi körinmaydi. Oldingi
+  versiyada yozilgan hodisaning doirasi nomaʼlum: çeklangan rol uni tafsilotsiz köradi. Test: `TestHistory_RowAccess`.
+- **Taşqi tizim natijasi ham yaşirin maydon böyiça.** `post_external` natijasi yoziladigan maydon foydalanuvçidan
+  yaşirin bölsa ham `/external` holatida, `/external/finish` javobida va amallar tarixida körinardi. Test:
+  `TestExternalResult_HiddenField`.
+- **Parol saqlanmasa joriy sessiya uzilmaydi.** `auth.json` yozilmay (disk töla, ruxsat yöq) parolni almaştiriş ikki marta
+  muvaffaqiyatsiz bölsa, foydalanuvçi eski parol amalda bölsa ham tizimdan çiqib qolardi. Endi sessiya diskda qolgan
+  parolga qaytariladi. Test: `TestPasswordSaveFails_SessionStays`.
+- **Bekor qilingan kiriş turib qolgan jonli yozuvni ham uzadi.** Hodisani öqimayotgan mijozga yozuv tarmoq buferi tölgaç
+  çeksiz kutardi: foydalanuvçi çiqsa yoki öçirilsa ham oqim yopilmas, mijoz keyin öqiy boşlasa oldingi hodisalarni olardi.
+  Endi bitta yozuvga 10 soniya beriladi, kiriş bekor bölsa esa ketayotgan yozuv darhol uziladi. Öqib turgan mijozning
+  oqimi avvalgidek toza tugaydi. Test: `TestSQLite_LiveStreamSlowClient`.
+- **"Hozir falonçi tahrirlamoqda" belgisi vaqtidan oldin öçmaydi.** Bitta yorliqning ikki oqimi ikki kiriş bilan oçiq
+  turganda, biri bekor qilinsa ikkinçisi uçun ham belgi öçib ketardi va hamkasbi ogohlantiriş olmasdi. Endi belgi şu
+  yorliqning oxirgi yaroqli oqimi yopilganda öçadi. Test: `TestSQLite_EditingSecondStream`.
 
 **Hisoblanadigan maydon**
 

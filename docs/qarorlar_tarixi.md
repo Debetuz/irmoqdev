@@ -6177,3 +6177,62 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
   sessiya berişdan oldin tekşiriladi. Öz parolini almaştirgan odamning joriy sessiyasi yangi belgiga ötkaziladi (`Restamp`).
 - **Buzuq kodlangan parametr - 400, taşlab yuboriş emas** (`checkURLQuery`). Go'ning `URL.Query()` si xatoni yutadi: filtrda bir
   belgi xato yozilsa, mijoz çeklangan örniga töliq röyxatni olardi. Har kalit va qiymat alohida tekşiriladi.
+
+## Egalik hisobga bog'lanadi (2026-12-27, 0.61)
+
+Fon işidan keyin (yuqoridagi bölim) Ibrohim: şaxsiy BI obyektlari, kelişuv natijasi va bildirişnoma ham login matniga emas,
+hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiriş - `principal.isAccount`.
+
+- **Eski yozuvlar köçirilmaydi.** Belgisi yöq yozuv belgisi yöq (0.61 dan oldingi) hisobniki. Eski hisob öçirilib qayta
+  yaratilsa, yangisida belgi bor - mos kelmaydi. `auth.json` yöqolib, foydalanuvçilar qaytadan kiritilsa, şaxsiy BI obyektlari
+  faqat administratorga körinadi: kim ekanini isbotlaydigan maʼlumot qolmagan, nomga işoniş esa aynan şu kamçilik edi.
+- **Öçirilgan hisobning BI obyektlari öçirilmaydi**: iş natijasi yöqolmasin, administrator ularni köradi, umumiy qila oladi.
+- **Kelişuv kiriş yoqilmagan paytda yuborilgan bölsa, natijasi heç kimga bormaydi** (avval hammaga borardi, hujjatni öqiy
+  olmaydiganlarga ham). Natija hujjatning özida körinadi, jonli xabar - qulaylik xolos.
+- **`notify` va `telegram.send` da login aynan mos kelişi şart**, "harf farqi bilan yagona mosi" olinmaydi: `ali` öçirilgan
+  bölsa, unga yozilgan xabar `Ali` ga ketardi. Skript loginni qölda yozadi, hisob belgisini bilmaydi - xabar yuborilayotgan
+  paytda şu login kimniki bölsa, öşa hisobga boradi.
+- **Telegram çati hisobga bog'landi** (`tgLink.Account`), öçirişdagi tozalaş (`tgDropUser`) esa qoldi: çat röyxatda osilib
+  turmasin. Xabar oladiganlar bitta joyda aniqlanadi (`tgAudience`, `api/recipient.go`) - töxtatilgan hisob şu yerda tuşib qoladi.
+  Töxtatilgan yoki begona hisob çati skript bot uçun ham `message.linked = false`.
+
+## Codex tekşiruvi, ikkinçi röyxat (2026-12-27, 0.61)
+
+- **Havola nomi bitta joydan olinadi - `refLabelMap`** (`api/report_xlsx.go`). Pivot sarlavhasida öz öqişi bor edi, şuning uçun
+  oldingi tuzatişdan (çop, Excel) çetda qoldi. Endi u ham şu funksiyani çaqiradi (`ids` bilan - faqat ustundagi qatorlar).
+  Boşqa öqişlar körib çiqildi: hujjat boğlanişlari, bosqiçlar, kelişuv röyxati, xatodagi «keyingi hujjat» huquq va doirani özi
+  tekşiradi; qayta ötkaziş, çiqindi, almaşuv, Telegram bog'lanişlari, 1C sinxronlaş - faqat administratorga.
+- **`restricted` xatoda `error` endi umumiy matn** (yuqoridagi "`error` hali ham özgarmaydi" bekor). Belgini faqat interfeys
+  hisobga olardi: `info` siz joylarda (SI amalining saqlangan xatosi, Telegram, `post_error`) xom matn çiqib ketardi. Tozalaş
+  bitta joyda - `errorInfo.visibleText`; `info` siz joylar uçun `Server.causeText`. Skriptning `reject()` matni özgarmaydi:
+  uni muallif foydalanuvçi uçun yozgan.
+- **Xom matn qoladigan joylar** (yopiq maʼlumot yöq, ataylab tegilmadi): faqat administratorga beriladigan natijalar (almaşuv,
+  reglament vazifalar, qayta ötkaziş, qoralamalarni ommaviy ötkaziş, 1C'ni töliq sinxronlaş), foydalanuvçi özi yuborgan qiymat
+  xatosi (import katagi), taşqi tizim va SI xizmati javobi, `auth.json` öqilmagandagi 500.
+- **Eskirgan fon işi öçirilmaydi, körsatişda yaşiriladi** (`bgJob.view`): administratorga natija kerak bölişi mumkin. Huquq
+  toraydimi yoki kengaydimi - ajratilmaydi: ikki holatda ham natija boşqa huquq bilan yiğilgan. Huquq aynan avvalgisiga
+  qaytsa natija yana körinadi (öşa huquq bilan yiğilgan edi), eksport fayli esa qaytmaydi.
+- **Launcher: "parol yöq" - faqat fayl yöqligi.** Fayl bor, lekin ichida yaroqli hash yöq (`{}`, böş matn) - bu ham buzilgan:
+  dastur bunday fayl yozmaydi. Parolni unutgan odam uçun yöl - şu kompyuterda faylni öçiriş; tarmoqdan buni qilib bölmaydi.
+- **Doira yozadigan amalning özi öqigan versiyada tekşiriladi** (`Server.rowCheck`, `document.WithRowCheck`), hujjatni butun
+  amal davomida qulflaş emas: yoziş baribir versiyaga bog'langan, şuning uçun tekşirilgan va yozilgan holat bitta bölişi
+  uçun şuning özi yetarli va boşqa server jarayoni özgartirgan holatni ham qamraydi. Taşqi tizim javobi kelgandan keyin
+  (`externalFinish`) tekşirilmaydi: çek çiqib bölgan, natijasi yozilmay qolsa ikkinçi marta çiqişi mumkin.
+- **Yozuvni qaytaradigan har bir javob `maskMap` dan ötadi**, yoziş javobi ham. Maʼlumot registriga yoziş javobi
+  özgarmadi: u yerda hamma maydon beriladi, yaşirin maydonni esa çeklangan rol yoza olmaydi - javobda begona qiymat bölmaydi.
+- **Yopiq hujjat 1C tanlovida "olingan" bölib qoladi** (`imported: []`), butunlay yaşirilmaydi: aks holda foydalanuvçi şu 1C
+  hujjatini ikkinçi marta kiritardi. 1C hujjatining özi unga baribir körinadi, qöşimça maʼlumot - faqat olingani.
+- **Hodisa bilan qator qoidalari işlatadigan maydonlar saqlanadi** (`ObjectEvent.Scope`), butun yozuv emas: tarix kiçik
+  qoladi va qoidasi yöq obyektda qöşimça sörov ham, qiymat ham yöq. Qoida keyin boşqa maydonga özgarsa eski hodisalar
+  "nomaʼlum" bölib qoladi va tafsiloti yopiladi - oçiq qoldirişdan köra şunisi tanlandi. Doira amaldan keyingi holatdan
+  olinadi: hujjatni hududga ötkazgan saqlaşning özi yangi hududga körinadi.
+- **Tarixdagi taşqi natija bölaklab emas, butunlay yaşiriladi**: tafsilot bitta matn (`maydon=qiymat, ...`), qiymatning özida
+  ham vergul va tenglik belgisi bölişi mumkin, ajratib olişga işonib bölmaydi. Hodisaning özi (kim, qaçon) qoladi.
+- **Sessiya yangi parolga yozişdan OLDIN bog'lanadi, xatoda qaytariladi** (`Restamp` ning `undo` si), yozgandan keyin
+  bog'lanmaydi: fayl yozilgan, sessiya hali bog'lanmagan qisqa payt parallel kelgan sörov 401 olardi.
+- **Oqim yozuvining muddati har yozuvga alohida (`liveConn`), butun ulanişga emas.** Kanaldagi "yopil" belgisini turib qolgan
+  yozuv körmaydi, şuning uçun uni faqat muddat uza oladi. Muddat ilgari ham qöyilardi, lekin işlamasdi: jurnal örami
+  (`statusWriter`) da `Unwrap` yöq edi, `SetWriteDeadline` jim xato qaytarardi, `Flush` esa yozuv xatosini yaşirardi. Yangi
+  `http.ResponseWriter` öramida `Flush` emas, `Unwrap` yoziladi.
+- **Tahrir belgisi oqimga emas, yorliqqa tegişli:** oqimni yopadigan har yöl (`remove`, `check`) avval şu yorliqda boşqa
+  oqim qolgan-qolmaganini (`connected`) sörab, keyin belgini öçiradi.

@@ -47,7 +47,10 @@ func TestSessionStamp(t *testing.T) {
 	holds(map[string]bool{"v1": true, "v2": true, "v3": false, "": false})
 	m.Restamp(tok, "v3")
 	holds(map[string]bool{"v1": false, "v2": true, "v3": true})
-	m.Restamp("yöq", "v3")
+	m.Restamp(tok, "v4")() // yozilmadi: diskda v3 qolgan, neça marta urinilmasin
+	m.Restamp(tok, "v5")()
+	holds(map[string]bool{"v3": true, "v4": false, "v5": false})
+	m.Restamp("yöq", "v3")()
 	if len(m.sessions) != 1 {
 		t.Errorf("Restamp yöq sessiyani yaratdi: %v", m.sessions)
 	}

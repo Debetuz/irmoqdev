@@ -11,7 +11,7 @@ import (
 )
 
 // Bildirishnoma (B72, 2026-12-02; OneBase "ОтправитьУведомление"): skript `notify(kimga, "matn")` bilan foydalanuvchiga
-// xabar yuboradi - brauzerda darhol ko'rinadi (SSE, api/live.go). Kimga: login, "role:Nom" yoki "*" (hamma onlayn).
+// xabar yuboradi - brauzerda darhol ko'rinadi (SSE, api/live.go). Kimga: login (aynan), "role:Nom" yoki "*" (hamma onlayn).
 // Xabarlar buferda to'planadi va amal (o'tkazish, ishlov, HTTP servis) MUVAFFAQIYATLI tugagachgina yuboriladi - rad
 // etilgan yoki bekor qilingan amal haqida xabar ketmaydi. Bazaga yozilmaydi (onlayn bo'lmagan foydalanuvchi ko'rmaydi).
 

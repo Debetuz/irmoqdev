@@ -157,8 +157,8 @@ dims [{name, value}], resource, missing}` (birinçisi), bittadan köp bölsa yan
 `invalid`, `too_long`, `bad_ref`; `row` 1 dan), `document {name, id, number, date}` (tösiq bölgan keyingi hujjat),
 `lock_date`, `lock_by_role`, `role_early`, `doc_date`, `sequence_from`, `account_code`, `line`, `column`, `credential`, `unposted`, `denied` (403: hujjat
 amali `post` | `unpost` | `edit_posted` | `backdate` - şu huquq yöq, 0.59). Foydalanuvçi köra
-olmaydigan registr, maydon va hujjat haqida `info` da heç narsa yöq; `restricted: true` - `error` matnida şunday nom bor, uni
-ekranga çiqarmang. Qayta ötkaziş (`late`, `failed_list`), import qatorlari (`cause`) va fon vazifalarida ham şu maydonlar.
+olmaydigan registr, maydon va hujjat haqida `info` da heç narsa yöq; `restricted: true` - bir qismi yopiq: `error`
+faqat köradigan qismidan tuzilgan yoki umumiy matn (töliği xatolar jurnalida). Qayta ötkaziş (`late`, `failed_list`), import qatorlari (`cause`) va fon vazifalarida ham şu maydonlar.
 Interfeys xabarni `explainError` (`api/ui/app.js`) da tuzadi, texnik matn va kod «Batafsil» ostida.
 
 ## Hisobot konstruktori (2026-09-18)

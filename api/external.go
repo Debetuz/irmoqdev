@@ -84,8 +84,8 @@ func (s *Server) externalEvent(ctx context.Context, doc *metadata.DocumentDef, i
 }
 
 // externalBeforePost - ötkazişdan oldin (POST .../post, postStoredCtx). true - natija yangi yozildi (hujjatni
-// qayta öqiş kerak).
-func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metadata.DocumentDef, id string, header map[string]any) (bool, error) {
+// qayta öqiş kerak). inScope (nil bölişi mumkin) - sörov yuborilişidan oldin öqilgan hujjat foydalanuvçi doirasidami.
+func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metadata.DocumentDef, id string, header map[string]any, inScope func(map[string]any) error) (bool, error) {
 	pe := doc.PostExternal
 	if pe == nil || pe.Done(header) {
 		return false, nil
@@ -93,7 +93,7 @@ func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metad
 	if pe.Transport == metadata.ExternalClient {
 		return false, fmt.Errorf("%w: kassir ekrani (brauzer) orqali ötkazing", errExternalClient)
 	}
-	req, err := s.externalPrepare(ctx, user, doc, id)
+	req, err := s.externalPrepare(ctx, user, doc, id, inScope)
 	if err != nil {
 		return false, err
 	}
@@ -112,13 +112,18 @@ func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metad
 }
 
 // externalPrepare - holatni tekşiradi, prepare skriptini bajaradi va "pending" ni yozadi.
-func (s *Server) externalPrepare(ctx context.Context, user string, doc *metadata.DocumentDef, id string) (*businesslogic.ExternalRequest, error) {
+func (s *Server) externalPrepare(ctx context.Context, user string, doc *metadata.DocumentDef, id string, inScope func(map[string]any) error) (*businesslogic.ExternalRequest, error) {
 	pe := doc.PostExternal
 	s.externalMu.Lock()
 	defer s.externalMu.Unlock()
 	header, sections, err := s.fetchDocument(ctx, doc, id)
 	if err != nil {
 		return nil, err
+	}
+	if inScope != nil {
+		if err := inScope(header.Fields); err != nil {
+			return nil, err
+		}
 	}
 	if posted, _ := header.Fields["posted"].(bool); posted {
 		return nil, fmt.Errorf("%w: hujjat ötkazilgan", errExternalDone)
@@ -333,7 +338,7 @@ func (s *Server) handleExternalGet(w http.ResponseWriter, r *http.Request) {
 	for _, f := range doc.PostExternal.ResultFields {
 		result[f] = header.Fields[f]
 	}
-	out["result"] = result
+	out["result"] = maskMap(result, s.hiddenFor(r, metadata.PermDocuments, doc.Name))
 	switch {
 	case doc.PostExternal.Done(header.Fields):
 		out["status"] = "done"
@@ -354,7 +359,7 @@ func (s *Server) handleExternalPrepare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("transport server - so'rovni server özi yuboradi (POST .../post)"))
 		return
 	}
-	req, err := s.externalPrepare(r.Context(), principalName(r), doc, id)
+	req, err := s.externalPrepare(r.Context(), principalName(r), doc, id, s.rowCheck(r, metadata.PermDocuments, doc.Name))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -399,6 +404,9 @@ func (s *Server) handleExternalFinish(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	for f := range s.hiddenFor(r, metadata.PermDocuments, doc.Name) {
+		delete(res, f)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": res})
 }

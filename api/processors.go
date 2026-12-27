@@ -433,7 +433,7 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 				period, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
 			}
 			if perr != nil {
-				item["posted"], item["post_error"] = false, hookMessage(perr)
+				item["posted"], item["post_error"] = false, s.causeText(ctx, perr)
 				notPosted++
 			} else {
 				item["posted"] = true

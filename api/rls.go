@@ -121,6 +121,18 @@ func (sc rowScope) matches(fields map[string]any) bool {
 	return false
 }
 
+// decidable - doirani aniqlaş uçun fields yetarlimi: qoidalar işlatadigan hamma maydon bor.
+func (sc rowScope) decidable(fields map[string]any) bool {
+	for _, set := range sc.sets {
+		for _, c := range set {
+			if _, ok := fields[c.Field]; !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 var errRowConflict = fmt.Errorf("foydalanuvchining rollari bir obyektni turli maydonlar bo'yicha cheklaydi — bu birlashma qo'llab-quvvatlanmaydi (bitta maydon yoki bitta rol ishlating)")
 
 func writeRowForbidden(w http.ResponseWriter, err error) {
@@ -186,6 +198,22 @@ func (s *Server) checkRowAccess(ctx context.Context, p *principal, need routeNee
 		return true // mavjud emas — handler o'zi aniq xato beradi
 	}
 	return sc.matches(recs[0].Fields)
+}
+
+// errRowClosed - yozuv foydalanuvçi doirasida emas: javob withAuth'dagi "topilmadi" bilan bir xil maʼnoda.
+var errRowClosed = fmt.Errorf("yozuv topilmadi: %w", storage.ErrNotFound)
+
+// rowCheck - marşrut amalining qator doirasi. withAuth yozuvni amaldan OLDIN öqiydi; amal esa uni qayta öqiydi va orada
+// yozuv boşqa doiraga ötgan bölişi mumkin (0.61). Şuning uçun yozadigan har bir amal özi öqigan va versiyasiga bog'langan
+// maydonlarni şu yerdan ötkazadi: document.WithRowCheck yoki tög'ridan-tög'ri.
+func (s *Server) rowCheck(r *http.Request, group, object string) func(fields map[string]any) error {
+	sc := principalOf(r).scope(group, object, needFor(r).action)
+	return func(fields map[string]any) error {
+		if sc.matches(fields) {
+			return nil
+		}
+		return errRowClosed
+	}
 }
 
 // rowWriteOK — yaratilayotgan/o'zgartirilgan maydonlar yozuvni foydalanuvchi doirasidan chiqarib

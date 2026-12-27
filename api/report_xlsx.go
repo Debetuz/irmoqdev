@@ -172,9 +172,13 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 //
 // Nomlar ctx'dagi foydalanuvçining huquqi bilan olinadi (Codex topilmasi, 2026-12-27): obyektni öqiy olmasa, qator uning
 // doirasidan taşqarida (row_access) yoki nom maydoni yaşirin bölsa qiymat "" - çop şaklida böş, Excel jadvalida
-// closedRefText. Foydalanuvçisiz işda (principal yöq) hammasi oçiq.
-func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]string {
+// closedRefText. Foydalanuvçisiz işda (principal yöq) hammasi oçiq. ids berilsa - faqat şu qatorlar öqiladi.
+func (s *Server) refLabelMap(ctx context.Context, kind, name string, ids ...string) map[string]string {
 	out := map[string]string{}
+	var where []storage.Condition
+	if len(ids) > 0 {
+		where = []storage.Condition{{Column: "id", Op: storage.OpIn, Value: ids}}
+	}
 	reg := s.reg()
 	p := principalFrom(ctx)
 	switch kind {
@@ -200,7 +204,7 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]
 		if lf == "" {
 			lf = first
 		}
-		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.CatalogTable(name)})
+		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.CatalogTable(name), Where: where})
 		if err != nil {
 			return out
 		}
@@ -214,7 +218,7 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]
 			}
 		}
 	case "document":
-		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(name)})
+		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(name), Where: where})
 		if err != nil {
 			return out
 		}
@@ -228,7 +232,7 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]
 			}
 		}
 	case "chart":
-		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.ChartTable(name)})
+		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.ChartTable(name), Where: where})
 		if err != nil {
 			return out
 		}

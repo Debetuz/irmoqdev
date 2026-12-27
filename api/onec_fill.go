@@ -163,7 +163,7 @@ func (s *Server) handleDocumentOneCChoices(w http.ResponseWriter, r *http.Reques
 	for _, row := range rows {
 		guids = append(guids, strings.ToLower(asString(row["Ref_Key"])))
 	}
-	imported, err := s.onecImported(r.Context(), target, def, guids)
+	imported, err := s.onecImported(r.Context(), target, def, guids, principalOf(r).scope(metadata.PermDocuments, target.Name, metadata.ActionRead))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -180,16 +180,17 @@ func (s *Server) handleDocumentOneCChoices(w http.ResponseWriter, r *http.Reques
 			vals[c.Name] = onecDisplay(onecPath(row, c.Path))
 		}
 		item := map[string]any{"key": guid, "number": asString(row["Number"]), "date": onecWall(row["Date"]), "posted": row["Posted"] == true, "values": vals}
-		if im := imported[guid]; len(im) > 0 {
-			item["imported"] = im
+		if im, ok := imported[guid]; ok {
+			item["imported"] = im // böş röyxat - olingan, lekin hujjat bu foydalanuvçiga yopiq
 		}
 		out = append(out, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"columns": cols, "rows": out, "more": more, "skip": skip})
 }
 
-// onecImported - shu 1C GUID'lar bilan avval to'ldirilgan (saqlangan, o'chirilmagan) hujjatlar.
-func (s *Server) onecImported(ctx context.Context, target *metadata.DocumentDef, def *metadata.OneCBasedOn, guids []string) (map[string][]map[string]any, error) {
+// onecImported - shu 1C GUID'lar bilan avval to'ldirilgan (saqlangan, o'chirilmagan) hujjatlar. sc doirasidan taşqaridagi
+// hujjat röyxatga qöşilmaydi, GUID'ning özi esa natijada qoladi: 1C hujjati olingan.
+func (s *Server) onecImported(ctx context.Context, target *metadata.DocumentDef, def *metadata.OneCBasedOn, guids []string, sc rowScope) (map[string][]map[string]any, error) {
 	out := map[string][]map[string]any{}
 	if def.Key == "" || len(guids) == 0 {
 		return out, nil
@@ -203,7 +204,12 @@ func (s *Server) onecImported(ctx context.Context, target *metadata.DocumentDef,
 	}
 	for _, rec := range recs {
 		g := strings.ToLower(asString(rec.Fields[def.Key]))
-		out[g] = append(out[g], map[string]any{"id": rec.ID, "number": rec.Fields["number"], "posted": rec.Fields["posted"]})
+		if out[g] == nil {
+			out[g] = []map[string]any{}
+		}
+		if sc.matches(rec.Fields) {
+			out[g] = append(out[g], map[string]any{"id": rec.ID, "number": rec.Fields["number"], "posted": rec.Fields["posted"]})
+		}
 	}
 	return out, nil
 }
@@ -280,7 +286,7 @@ func (s *Server) handleDocumentBasedOnOneC(w http.ResponseWriter, r *http.Reques
 	for i := range rv.pending {
 		rv.pending[i].Title = s.onecTitle(r.Context(), rv.pending[i].Catalog, rv.pending[i].GUID)
 	}
-	dups, err := s.onecImported(r.Context(), target, def, []string{key})
+	dups, err := s.onecImported(r.Context(), target, def, []string{key}, principalOf(r).scope(metadata.PermDocuments, target.Name, metadata.ActionRead))
 	if err != nil {
 		writeError(w, err)
 		return

@@ -129,7 +129,7 @@ func (s *Server) handleReportRun(w http.ResponseWriter, r *http.Request) {
 		hidden := principalOf(r).hiddenSet(g, s.canonicalName(g, rep.SourceName))
 		for _, n := range rep.EffectiveSourceFields() {
 			if hidden[n] {
-				writeRowForbidden(w, fmt.Errorf("hisobot %q siz uchun yashirin %q maydonini ishlatadi", rep.Name, n))
+				writeRowForbidden(w, fmt.Errorf("hisobot %q siz uchun yashirin maydonni ishlatadi", rep.Name))
 				return
 			}
 		}

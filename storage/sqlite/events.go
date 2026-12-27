@@ -11,13 +11,23 @@ import (
 
 // Obyekt tarixi (2026-12-01, storage.EventLog): irmoq_events jadvali birinchi murojaatda yaratiladi.
 const eventsDDL = "CREATE TABLE IF NOT EXISTS irmoq_events (id TEXT PRIMARY KEY, kind TEXT NOT NULL, object TEXT NOT NULL, " +
-	"object_id TEXT NOT NULL, action TEXT NOT NULL, user_name TEXT NOT NULL, at TEXT NOT NULL, detail TEXT NOT NULL)"
+	"object_id TEXT NOT NULL, action TEXT NOT NULL, user_name TEXT NOT NULL, at TEXT NOT NULL, detail TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '')"
+
+// scope (0.61) - hodisa paytidagi qator doirasi, JSON; boş - nomaʼlum. Eski bazadagi jadvalga ustun qöşiladi.
+const eventsScope = "ALTER TABLE irmoq_events ADD COLUMN scope TEXT NOT NULL DEFAULT ''"
 const eventsIdx = "CREATE INDEX IF NOT EXISTS idx_irmoq_events_object ON irmoq_events (object_id)"
 
 func (e *Engine) ensureEvents(ctx context.Context) error {
 	e.eventsOnce.Do(func() {
-		if _, e.eventsErr = e.db.ExecContext(ctx, eventsDDL); e.eventsErr == nil {
-			_, e.eventsErr = e.db.ExecContext(ctx, eventsIdx)
+		if _, e.eventsErr = e.db.ExecContext(ctx, eventsDDL); e.eventsErr != nil {
+			return
+		}
+		if _, e.eventsErr = e.db.ExecContext(ctx, eventsIdx); e.eventsErr != nil {
+			return
+		}
+		has := false
+		if e.eventsErr = e.db.QueryRowContext(ctx, "SELECT COUNT(*) > 0 FROM pragma_table_info('irmoq_events') WHERE name = 'scope'").Scan(&has); e.eventsErr == nil && !has {
+			_, e.eventsErr = e.db.ExecContext(ctx, eventsScope)
 		}
 	})
 	return e.eventsErr
@@ -34,8 +44,8 @@ func (e *Engine) AppendEvent(ctx context.Context, ev storage.ObjectEvent) error 
 	if ev.At.IsZero() {
 		ev.At = time.Now()
 	}
-	_, err := e.db.ExecContext(ctx, "INSERT INTO irmoq_events (id, kind, object, object_id, action, user_name, at, detail) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-		ev.ID, ev.Kind, ev.Object, ev.ObjectID, ev.Action, ev.User, ev.At.UTC().Format(time.RFC3339Nano), ev.Detail)
+	_, err := e.db.ExecContext(ctx, "INSERT INTO irmoq_events (id, kind, object, object_id, action, user_name, at, detail, scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		ev.ID, ev.Kind, ev.Object, ev.ObjectID, ev.Action, ev.User, ev.At.UTC().Format(time.RFC3339Nano), ev.Detail, ev.ScopeText())
 	return err
 }
 
@@ -47,7 +57,7 @@ func (e *Engine) ListEvents(ctx context.Context, kind, object, objectID string, 
 	if limit <= 0 || limit > 1000 {
 		limit = 200
 	}
-	rows, err := e.db.QueryContext(ctx, "SELECT id, kind, object, object_id, action, user_name, at, detail FROM irmoq_events "+
+	rows, err := e.db.QueryContext(ctx, "SELECT id, kind, object, object_id, action, user_name, at, detail, scope FROM irmoq_events "+
 		"WHERE object_id = ? AND kind = ? AND object = ? ORDER BY id DESC LIMIT ?", objectID, kind, object, limit)
 	if err != nil {
 		return nil, err
@@ -56,11 +66,13 @@ func (e *Engine) ListEvents(ctx context.Context, kind, object, objectID string, 
 	var out []storage.ObjectEvent
 	for rows.Next() {
 		var ev storage.ObjectEvent
+		var scope string
 		var at string
-		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Object, &ev.ObjectID, &ev.Action, &ev.User, &at, &ev.Detail); err != nil {
+		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Object, &ev.ObjectID, &ev.Action, &ev.User, &at, &ev.Detail, &scope); err != nil {
 			return nil, err
 		}
 		ev.At, _ = time.Parse(time.RFC3339Nano, at)
+		ev.SetScopeText(scope)
 		out = append(out, ev)
 	}
 	return out, rows.Err()
@@ -71,7 +83,7 @@ func (e *Engine) AllEvents(ctx context.Context) ([]storage.ObjectEvent, error) {
 	if err := e.ensureEvents(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := e.db.QueryContext(ctx, "SELECT id, kind, object, object_id, action, user_name, at, detail FROM irmoq_events ORDER BY id")
+	rows, err := e.db.QueryContext(ctx, "SELECT id, kind, object, object_id, action, user_name, at, detail, scope FROM irmoq_events ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -79,11 +91,13 @@ func (e *Engine) AllEvents(ctx context.Context) ([]storage.ObjectEvent, error) {
 	var out []storage.ObjectEvent
 	for rows.Next() {
 		var ev storage.ObjectEvent
+		var scope string
 		var at string
-		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Object, &ev.ObjectID, &ev.Action, &ev.User, &at, &ev.Detail); err != nil {
+		if err := rows.Scan(&ev.ID, &ev.Kind, &ev.Object, &ev.ObjectID, &ev.Action, &ev.User, &at, &ev.Detail, &scope); err != nil {
 			return nil, err
 		}
 		ev.At, _ = time.Parse(time.RFC3339Nano, at)
+		ev.SetScopeText(scope)
 		out = append(out, ev)
 	}
 	return out, rows.Err()

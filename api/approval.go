@@ -48,6 +48,7 @@ type approvalState struct {
 	Round       int            `json:"round"`
 	Status      string         `json:"status"` // "" (yuborilmagan) | pending | approved | rejected
 	SubmittedBy string         `json:"submitted_by,omitempty"`
+	SubmittedID string         `json:"submitted_id,omitempty"` // yuboruvçining hisob belgisi (UserEntry.ID); API javobida yöq
 	SubmittedAt *time.Time     `json:"submitted_at,omitempty"`
 	Steps       []approvalStep `json:"steps"`
 }
@@ -240,6 +241,10 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := s.rowCheck(r, metadata.PermDocuments, doc.Name)(header.Fields); err != nil {
+		writeError(w, err)
+		return
+	}
 	if posted, _ := header.Fields["posted"].(bool); posted {
 		writeError(w, fmt.Errorf("%w: o'tkazilgan hujjat kelishuvga yuborilmaydi", errApprovalState))
 		return
@@ -263,10 +268,12 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: kelishuv allaqachon %s", errApprovalState, st.Status))
 		return
 	}
-	user := principalName(r)
 	now := time.Now().UTC()
 	st.Round++
-	st.SubmittedBy, st.SubmittedAt = user, &now
+	st.SubmittedBy, st.SubmittedID, st.SubmittedAt = "", "", &now
+	if p := principalOf(r); p != nil {
+		st.SubmittedBy, st.SubmittedID = p.Name, p.id
+	}
 	st.Steps = []approvalStep{}
 	for _, ds := range doc.Approval.Steps {
 		state := "waiting"
@@ -311,7 +318,12 @@ func (s *Server) handleApprovalDecide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("izoh juda uzun (2000 belgidan ko'p)"))
 		return
 	}
-	if _, _, err := s.fetchDocument(r.Context(), doc, id); err != nil {
+	header, _, err := s.fetchDocument(r.Context(), doc, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.rowCheck(r, metadata.PermDocuments, doc.Name)(header.Fields); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -360,7 +372,7 @@ func (s *Server) approvalEvent(r *http.Request, doc *metadata.DocumentDef, id, a
 }
 
 // approvalNotify — jonli "approval" hodisasi: kutilayotgan bo'lsa joriy qadam roliga (so'rov), tugagan bo'lsa
-// yuboruvchiga (natija). Matn UI'da tarjima qilinadi.
+// yuborgan hisobga (natija). Matn UI'da tarjima qilinadi.
 func (s *Server) approvalNotify(doc *metadata.DocumentDef, id string, st *approvalState) {
 	data := map[string]any{"document": doc.Name, "id": id, "status": st.Status}
 	var filter func(p *principal) bool
@@ -371,8 +383,8 @@ func (s *Server) approvalNotify(doc *metadata.DocumentDef, id string, st *approv
 			return p == nil || hasRole(p, role) && p.can(metadata.PermDocuments, doc.Name, metadata.ActionRead)
 		}
 	} else {
-		to := st.SubmittedBy
-		filter = func(p *principal) bool { return p == nil || to == "" || strings.EqualFold(p.Name, to) }
+		name, id := st.SubmittedBy, st.SubmittedID
+		filter = func(p *principal) bool { return p == nil || p.isAccount(name, id) }
 	}
 	s.live.publish(liveEvent{Type: "approval", Data: data, filter: filter})
 }

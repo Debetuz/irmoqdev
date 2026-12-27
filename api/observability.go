@@ -77,12 +77,8 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
-// Flush — http.Flusher (oqimli javoblar uchun) o'tkaziladi.
-func (w *statusWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
+// Unwrap - oqimli javob (live.go) ulanişga http.ResponseController orqali yetadi: Flush xatosi ham, yozuv muddati ham.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // logMiddleware — har so'rov: slog qatori (metod, naqsh, status, ms) va metrika.
 func logMiddleware(next http.Handler) http.Handler {

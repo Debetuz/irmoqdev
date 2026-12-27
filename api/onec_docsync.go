@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -148,7 +147,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 	}
 	imported := map[string][]map[string]any{}
 	for i := 0; i < len(guids); i += onecGUIDChunk * 10 {
-		part, err := s.onecImported(r.Context(), doc, def, guids[i:min(i+onecGUIDChunk*10, len(guids))])
+		part, err := s.onecImported(r.Context(), doc, def, guids[i:min(i+onecGUIDChunk*10, len(guids))], unrestrictedScope)
 		if err != nil {
 			return nil, err
 		}
@@ -187,7 +186,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		nErr++
 		if len(errs) < onecDocSyncErrMax {
 			errs = append(errs, onecDocSyncErr{Key: strings.ToLower(asString(row["Ref_Key"])), Number: asString(row["Number"]),
-				Date: onecWall(row["Date"]), Error: e.Error()})
+				Date: onecWall(row["Date"]), Error: s.causeText(r.Context(), e)})
 		}
 	}
 	missingFields := map[string]int{}
@@ -277,7 +276,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		out["ready"], out["create_elements"] = ok, elements
 		if len(rv.pending) > 0 {
 			if _, _, err := s.onecPrepareCreate(r, rv.pending); err != nil {
-				out["elements_error"] = err.Error()
+				out["elements_error"] = s.causeText(r.Context(), err)
 			}
 		}
 	} else {
@@ -338,7 +337,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 			}
 			if req.Post {
 				if period, perr := s.postStored(r, doc, id); perr != nil {
-					item.PostError = perr.Error()
+					item.PostError = s.causeText(r.Context(), perr)
 				} else {
 					item.Posted = true
 					posted++
@@ -533,7 +532,7 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	if err := s.approvalGate(ctx, doc, id); err != nil { // kelishuv (2026-12-07)
 		return time.Time{}, err
 	}
-	if refetch, err := s.externalBeforePost(ctx, user, doc, id, header.Fields); err != nil { // K1
+	if refetch, err := s.externalBeforePost(ctx, user, doc, id, header.Fields, nil); err != nil { // K1
 		return time.Time{}, err
 	} else if refetch {
 		if header, sections, err = s.fetchDocument(ctx, doc, id); err != nil {
@@ -569,10 +568,4 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 		s.wakeOutbox()
 	}
 	return period, nil
-}
-
-func (s *Server) appendEventQuiet(ctx context.Context, el storage.EventLog, ev storage.ObjectEvent) {
-	if err := el.AppendEvent(ctx, ev); err != nil {
-		slog.Warn("tarixga yozib bo'lmadi", "object", ev.Object, "id", ev.ObjectID, "err", err)
-	}
 }

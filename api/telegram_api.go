@@ -197,7 +197,10 @@ func (s *Server) handleTGLinkCode(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v1/telegram/me — link: users botlar va shu foydalanuvchining bog'lanishlari.
 func (s *Server) handleTGMe(w http.ResponseWriter, r *http.Request) {
-	me := principalName(r)
+	me := &principal{} // oçiq rejim: nomsiz bog'laniş
+	if p := principalOf(r); p != nil {
+		me = p
+	}
 	out := []map[string]any{}
 	for _, b := range s.reg().TelegramBots() {
 		if b.Link != "users" {
@@ -211,7 +214,7 @@ func (s *Server) handleTGMe(w http.ResponseWriter, r *http.Request) {
 		}
 		mine := []map[string]any{}
 		for _, l := range links {
-			if strings.EqualFold(l.Target, me) {
+			if me.isAccount(l.Target, l.Account) {
 				mine = append(mine, s.tgLinkJSON(r, l))
 			}
 		}

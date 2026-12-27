@@ -918,9 +918,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
     A new reason needs a typed error, an `info` field, a text in all four
     catalogs and a case in `TestUI_ErrorTexts`. `info` is filtered by the
     viewer's rights; when the raw text names something the user may not see,
-    `restricted: true` makes the UI drop it. For a stock shortage `error` itself
-    is rebuilt from the visible part (`visibleText`). `reject("...")` is the
-    configuration author's text and is shown unchanged.
+    `restricted: true` is set and `error` itself is replaced (`visibleText`):
+    a stock shortage is rebuilt from the visible part, anything else becomes a
+    general sentence with the code. A result that carries only a text (a
+    processor item, a sync row) uses `Server.causeText`, never `err.Error()`
+    or `hookMessage`. `reject("...")` is the configuration author's text and
+    is shown unchanged.
 
 64. **A past-dated shortage warns, it does not refuse (2026-12-26).**
     `non_negative` refuses only on the CURRENT balance (rule 57). When a
@@ -1132,6 +1135,20 @@ and vet steps. Failed tests are printed as annotations on the run page.
     fiscal request must not depend on who posts. A new kind of plan
     source must be handled in `query/scope.go`; an unknown one is an error,
     never an unfiltered read.
+83. **What belongs to a user belongs to the account, never to the login text
+    (2026-12-27).** A login may be given to another person after its owner is
+    deleted, and `ali` and `Ali` are two accounts. Store the name together with
+    `UserEntry.ID` and compare with `principal.isAccount` (`sameAccount` for two
+    principals); never `EqualFold`, never the name alone. An old record without
+    the id belongs to the old account that has none. The id stays out of API
+    responses.
+84. **An action checks the row it writes, not the row it was let in with
+    (2026-12-27).** `withAuth` reads the row before the handler does, and it may
+    move to another scope in between. A handler that changes a catalog item or a
+    document passes the fields it read itself, the ones its write is
+    version-bound to, through `Server.rowCheck` (`document.WithRowCheck` for the
+    `document` functions). `TestSQLite_RowMovedBeforeAction` moves the row after
+    every read; a new action gets a line there.
 
 ## Workflow discipline
 

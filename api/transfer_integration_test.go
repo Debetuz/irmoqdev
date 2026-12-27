@@ -131,6 +131,10 @@ func TestIntegration_TransferSQLiteToPostgres(t *testing.T) {
 	if err := sq.AddDocLink(ctx, docLink); err != nil {
 		t.Fatal(err)
 	}
+	// Hodisa paytidagi qator doirasi (0.61): yöqolsa çeklangan rolga tafsilot yopilib qoladi.
+	if err := sq.AppendEvent(ctx, storage.ObjectEvent{Kind: "document", Object: "Sale", ObjectID: sale, Action: "note", Scope: map[string]any{"region": "N"}}); err != nil {
+		t.Fatal(err)
+	}
 	rep, err := transfer.SQLiteToPostgres(ctx, reg, sq, pg, transfer.Options{PageSize: 2, Logf: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }})
 	if err != nil {
 		t.Fatalf("transfer: %v\n%s", err, strings.Join(logs, "\n"))
@@ -150,6 +154,9 @@ func TestIntegration_TransferSQLiteToPostgres(t *testing.T) {
 	// Obyekt tarixi ham ko'chadi (manbada hujjatlar yaratilgan va o'tkazilgan).
 	if evs, err := pg.AllEvents(ctx); err != nil || len(evs) == 0 {
 		t.Errorf("tarix ko'chmadi: %d %v", len(evs), err)
+	}
+	if evs, err := pg.ListEvents(ctx, "document", "Sale", sale, 0); err != nil || len(evs) == 0 || evs[0].Action != "note" || evs[0].Scope["region"] != "N" {
+		t.Errorf("hodisa doirasi köçmadi: %v %v", evs, err)
 	}
 	// O'zgarishlar tarixi (to'liq versiyalar, demo Items/Sale history: true) o'zgarishsiz ko'chadi.
 	if src, _ := sq.AllVersions(ctx); len(src) == 0 {
