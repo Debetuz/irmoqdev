@@ -33,6 +33,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Sörov tili: `SELECT DISTINCT ... ORDER BY` da faqat natijadagi ustun yoki ifoda.** Boşqasida PostgreSQL xom xato berardi,
   SQLite esa tasodifiy tartib qaytarardi. Endi ikkala bazada bir xil tuşunarli xato (`irmoq check` ham aytadi): ifodani
   SELECT'ga qöşing yoki DISTINCT örniga GROUP BY işlating. Test: `TestExec_DistinctOrderBy`.
+- Sörov tili: `CAST(... AS decimal(p,s))` ga siğmagan son SQLite'da ham rad etiladi («son juda katta»), PostgreSQL'dagidek.
+  Avval SQLite `CAST(123456 AS decimal(5,2))` uçun 123456.00 qaytarardi. Test: `TestExec_CastTooBig`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

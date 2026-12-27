@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -294,5 +295,34 @@ func TestExec_DistinctOrderBy(t *testing.T) {
 		{name: "boşqa nomli ustun", src: `SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY i.unit.title DESC`, want: "kg\ndona"},
 		{name: "ifoda", src: `SELECT DISTINCT i.price > 50 AS q FROM Catalog.Items AS i ORDER BY i.price > 50`, want: "false\ntrue"},
 		{name: "agregat", src: `SELECT DISTINCT i.unit.title AS u, COUNT(*) AS n FROM Catalog.Items AS i WHERE i.title = 'apple' GROUP BY i.unit.title ORDER BY COUNT(*)`, want: "kg | 1"},
+	})
+}
+
+// 6.5 № 5: CAST nişon turiga siğmagan sonni ikkala bazada rad etadi (SQLite avval 123456.00 qaytarardi).
+func TestExec_CastTooBig(t *testing.T) {
+	reg := demoReg(t)
+	backends := setupBackends(t, reg)
+	const from = ` AS x FROM Catalog.Units AS u WHERE u.title = 'kg'`
+	for _, c := range []struct {
+		expr string
+		args map[string]any
+	}{
+		{`CAST(123456 AS decimal(5,2))`, nil},
+		{`CAST(-1000 AS decimal(5,2))`, nil},
+		{`CAST(999.995 AS decimal(5,2))`, nil}, // yaxlitlangaç 1000.00
+		{`CAST(1 AS decimal(2,2))`, nil},
+		{`CAST(&P AS decimal(5,2))`, map[string]any{"P": "123456"}},
+	} {
+		for _, b := range backends {
+			res, err := Run(context.Background(), b.eng, reg, `SELECT `+c.expr+from, c.args, storage.QueryOptions{})
+			var ve *storage.ValueError
+			if !errors.As(err, &ve) || !strings.Contains(ve.Msg, "son juda katta") {
+				t.Errorf("%s [%s]: «son juda katta» xatosi kutilgan edi, olingan: %v %v", c.expr, b.name, res, err)
+			}
+		}
+	}
+	runBoth(t, backends, []qcase{
+		{name: "çegarada", src: `SELECT CAST(999.994 AS decimal(5,2)) AS a, CAST(-999.99 AS decimal(5,2)) AS b, CAST(0.99 AS decimal(2,2)) AS c` +
+			strings.TrimPrefix(from, " AS x"), want: "999.99 | -999.99 | 0.99"},
 	})
 }

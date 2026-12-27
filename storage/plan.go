@@ -269,7 +269,7 @@ type PWindow struct {
 
 // PCast — CAST(x AS decimal(p,s)) (1C `ВЫРАЗИТЬ`, 2026-09-24): son turini ANIQ
 // o'zgartirish. Backend dialekti aniq (PostgreSQL `::numeric(p,s)`, SQLite
-// `irm_dec_fmt`) — yaxlitlash ikkala yo'lda ham "yarmi nolдан uzoqqa".
+// `irm_dec_cast`) — yaxlitlash ikkala yo'lda ham "yarmi nolдан uzoqqa".
 type PCast struct {
 	X PlanExpr
 	T ColType

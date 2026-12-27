@@ -245,7 +245,7 @@ func (sqliteDialect) Func(name string, a []sqlgen.Operand, res storage.ColType) 
 }
 
 func (sqliteDialect) Cast(x sqlgen.Operand, to storage.ColType) string {
-	return fmt.Sprintf("irm_dec_fmt(%s, %d)", x.SQL, to.Scale)
+	return fmt.Sprintf("irm_dec_cast(%s, %d, %d)", x.SQL, to.Precision, to.Scale)
 }
 
 func (sqliteDialect) Like(x, p sqlgen.Operand, not bool) string {

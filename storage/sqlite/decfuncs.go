@@ -42,6 +42,25 @@ func init() {
 	det("irm_dec_fmt", 2, func(a []driver.Value) (driver.Value, error) {
 		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.StringFixed(sc), nil })
 	})
+	// irm_dec_cast(x, precision, scale) - PostgreSQL `::numeric(p,s)`: şkalaga yaxlitlaydi, siğmasa XATO.
+	det("irm_dec_cast", 3, func(a []driver.Value) (driver.Value, error) {
+		d, ok, err := decOf(a[0])
+		if err != nil || !ok {
+			return nil, err
+		}
+		prec, err := scaleOf(a[1])
+		if err != nil {
+			return nil, err
+		}
+		sc, err := scaleOf(a[2])
+		if err != nil {
+			return nil, err
+		}
+		if d = d.Round(sc); d.Abs().Cmp(decimal.New(1, prec-sc)) >= 0 {
+			return nil, errors.New(errTextNumeric)
+		}
+		return d.StringFixed(sc), nil
+	})
 	// irm_dec_from_int(i, scale) — SHKALALANGAN butun sondan kanonik decimal matn
 	// (2026-09-26, oyna funksiyasi yo'li: ToExact/FromExact — qarang storage/sqlite/query.go).
 	det("irm_dec_from_int", 2, func(a []driver.Value) (driver.Value, error) {
