@@ -79,6 +79,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Canonical form (кирувчи қиймат бир шаклга келтирилади) | DDIA | вақт - UTC (`api/coerce.go`, `storage/rolelock.go` `lockedBy`); decimal - майдон аниқлигига (`businesslogic.convertFieldValue`), матн чегараси `metadata.DecimalTextOK`; бир жадвалга ёзиладиган ёзувлар - бир хил майдонлар (`posting.sameColumns`) | `api/review60_lock_test.go`, `review60_backdate_test.go`, `review60_scale_rows_test.go`, `api/decimal_limit_test.go` | 2026-12-27 |
 | Retryable error (вақтинча хато алоҳида код билан) | Release It | банд база: `storage.ErrBusy` -> 503 `busy` (`storage/sqlite/errors.go`, `api/response.go`) | `storage/sqlite/busy_test.go` | 2026-12-27 |
 | Response filtering (ҳосила маълумот ҳуқуқ бўйича) | OWASP | ўтказиш жавоби: `api/postresult.go` `postResultFor`; сессияларни бекор қилиш `auth.Manager.DeleteUserSessions` | `api/postresult_rights_test.go` (2 база), `api/session_revoke_test.go` | 2026-12-27 |
+| Query rewriting (қатор чеклови сўров режасида), Complete mediation | PostgreSQL RLS, OWASP | скриптдаги `query.*` фойдаланувчи доирасида: `query/scope.go` (`applyScope` - режанинг ҳар манбасига шарт), `api/rls_script.go` (`rowScopes`), чекловсиз йўл очиқ ёзилади - `query.privileged` | `query/scope_test.go`, `api/rls_script_test.go`, `api/rls_script_kinds_test.go`, `api/rls_script_more_test.go` (2 база: ҳар тур скрипт, ҳар намуна роль) | 2026-12-27 |
 
 ## Янги қатор қўшишда
 

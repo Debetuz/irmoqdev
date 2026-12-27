@@ -98,7 +98,7 @@ func (s *Server) printSheet(r *http.Request) (*metadata.DocumentDef, *printdoc.S
 		}
 		h["id"] = header.ID
 		res, err := businesslogic.RunPrint(s.reg(), businesslogic.PrintContext{Layout: l, DocumentID: header.ID, Header: h, Sections: sections,
-			Query: s.scriptQuery(r.Context()), Constants: consts})
+			Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts})
 		if err != nil {
 			return nil, nil, "", draftScriptError(blanks, err)
 		}

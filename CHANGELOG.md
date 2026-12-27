@@ -18,6 +18,23 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sörovda. Ölçov (SQLite, 100 000 harakat, 300 kalit): jamlanmali registrda 29,5 ms örniga 11,8 ms, jamlanmasiz
   registrda 40,7 ms örniga 21,1 ms. Baza alohida serverda bölsa tarmoq kutişi ham kamayadi.
 
+**Huquqlar (xatti-harakat özgardi)**
+
+- **Qator çeklovi (`row_access`) skript söroviga ham taʼsir qiladi.** Avval çeklangan sotuvçi «Qoldiq böyiça töldiriş»
+  kabi tugma orqali boşqa tovarlar qoldig'ini körardi. Endi forma buyrug'i, `on_change`, asosida kiritiş, `before_write`,
+  savol, işlov va çop şakli skriptidagi `query` faqat foydalanuvçiga ruxsat etilgan qatorlarni öqiydi.
+- **Yangi `query.privileged`** - şu metodlarning çeklovsiz varianti (`run`, `get`, `rows`, `find`, `title`, `slice_last`,
+  `account`): takror kod yoki umumiy qarz kabi tekşiruvlar uçun. Uni işlatgan sxemaga `min_platform: 0.61` kerak,
+  `irmoq check` buni eslatadi.
+- `query.account` hisobni doim töliq qidiradi: tovar guruhi foydalanuvçiga yaşirin bölsa ham ötkazişdagi hisob qaytadi.
+- Işlov faqat bir qism qatorni öqigan bölsa, `dataset.put` rad etiladi va heç narsa yozilmaydi: nusxa hamma uçun bitta.
+- Özgarmaydi: ötkaziş skripti va `post_external` hammasini öqiydi; `row_access` yöq rollar, administrator va reglament
+  işlari. HTTP xizmat va 1C dan yuklaş çeklangan foydalanuvçiga avvalgidek yopiq.
+- **Yangilaşdan oldin** `row_access` li rol bölsa, skriptlarni körib çiqing. Hamma qatorga tayanganini (takror
+  tekşiruvi, umumiy çegara) `query.privileged` ga ötkazing. Avval işlagan ikki sörov endi xato beradi:
+  - nusxa `Dataset.X`, agar rolda `row_access: {datasets: ...}` qoidasi bölmasa;
+  - provodka qoldig'i yoki aylanmasi, agar qoida subkonto böyiça bölsa-yu, şu subkonto sörov argumentlarida bölmasa.
+
 **Hujjatlar**
 
 - Yangi qöllanma: «Qoldiq nazorati va tannarx» - `docs/qollanma_qoldiq_va_tannarx.md` va `.html`.

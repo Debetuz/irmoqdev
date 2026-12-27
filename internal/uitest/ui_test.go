@@ -774,6 +774,17 @@ func TestUI_ConfiguratorCodeEditor(t *testing.T) {
 		return fmt.Sprintf(`loadLangRef().then((ref) => { const m = editor.getModel(), pos = new monaco.Position(%d, %d); return (codeSuggestions(m, pos, m.getLineContent(%d).slice(0, %d), null, ref) || []).some((x) => x.label === %q); })`, line, col, line, col-1, want)
 	}
 	p.until("modul taklifi", sugg(7, 10, "split"))
+	// query. - metodlar va privileged; query.privileged. - oşa metodlar (qator çeklovisiz sörov).
+	widget := func(text, want, not string) {
+		t.Helper()
+		p.until("yozildi "+text, fmt.Sprintf(`(editor.focus(), editor.executeEdits("t", [{ range: new monaco.Range(8, 3, 8, editor.getModel().getLineMaxColumn(8)), text: %q }]), editor.setPosition({ lineNumber: 8, column: %d }), editor.trigger("t", "editor.action.triggerSuggest", {}), true)`, text, 3+len(text)))
+		rows := `[...document.querySelectorAll(".suggest-widget.visible .monaco-list-row .label-name")].map((x) => x.textContent)`
+		p.until("taklif "+text, fmt.Sprintf(`((r) => r.includes(%q) && r.includes("run") && !r.includes(%q))(%s)`, want, not, rows))
+		p.until("yopildi "+text, `(editor.trigger("t", "hideSuggestWidget", {}), !document.querySelector(".suggest-widget.visible"))`)
+	}
+	widget("query.", "privileged", "round")
+	widget("query.privileged.", "find", "privileged")
+	p.until("qaytarildi", `(editor.executeEdits("t", [{ range: new monaco.Range(8, 3, 8, editor.getModel().getLineMaxColumn(8)), text: 'log("ok")' }]), true)`)
 	p.until("tarif", `definitionAt(editor.getModel(), new monaco.Position(7, 11)).then((d) => d && d.path === "modules/pay.tengo" && d.line === 2)`)
 	p.until("F12", `(editor.setPosition({ lineNumber: 7, column: 11 }), editor.trigger("t", "editor.action.revealDefinition", null), true)`)
 	p.until("modul oçildi", `state.activePath === "modules/pay.tengo" && editor.getPosition().lineNumber === 2`)

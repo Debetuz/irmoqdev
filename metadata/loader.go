@@ -906,6 +906,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		reg.Documents[name].TengoScript = string(src)
 		fmt.Fprintf(hash, "%s\x00%d\x00", p, len(src))
 		hash.Write(src)
+		need.scanScript(p, string(src))
 	}
 
 	// HTTP servis ishlovchilari skriptlari (fayl tartibida — hash barqaror).
@@ -918,6 +919,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		reg.HTTPServices[ref.service].Handlers[ref.idx].TengoScript = string(src)
 		fmt.Fprintf(hash, "%s\x00%d\x00", ref.path, len(src))
 		hash.Write(src)
+		need.scanScript(ref.path, string(src))
 	}
 
 	// Processor skriptlarini o'qish — deterministik tartibda (hash barqaror bo'lsin).
@@ -931,6 +933,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		reg.Processors[name].TengoScript = string(src)
 		fmt.Fprintf(hash, "%s\x00%d\x00", p, len(src))
 		hash.Write(src)
+		need.scanScript(p, string(src))
 	}
 
 	// CalculationType formula skriptlarini o'qish — chart nomi, keyin tur nomi
@@ -961,6 +964,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		t.TengoScript = string(src)
 		fmt.Fprintf(hash, "%s\x00%d\x00", ref.path, len(src))
 		hash.Write(src)
+		need.scanScript(ref.path, string(src))
 	}
 
 	// based_on fill skriptlarini o'qish — hujjat nomi, keyin indeks bo'yicha
@@ -980,6 +984,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		reg.Documents[ref.doc].BasedOn[ref.idx].FillScript = string(src)
 		fmt.Fprintf(hash, "%s\x00%d\x00", ref.path, len(src))
 		hash.Write(src)
+		need.scanScript(ref.path, string(src))
 	}
 
 	// ChartOfAccountsMapping entry skriptlarini o'qish — mapping nomi, keyin
@@ -999,6 +1004,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		reg.ChartsOfAccountsMappings[ref.mapping].Entries[ref.idx].TengoScript = string(src)
 		fmt.Fprintf(hash, "%s\x00%d\x00", ref.path, len(src))
 		hash.Write(src)
+		need.scanScript(ref.path, string(src))
 	}
 
 	// Parse bosqichida xato bo'lsa, Link'ka o'tishning ma'nosi yo'q:
@@ -1098,6 +1104,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 	sort.Strings(modNames)
 	for _, n := range modNames {
 		fmt.Fprintf(hash, "module:%s\x00%s\x00", n, mods[n])
+		reg.NeededPlatform.scanScript("modules/"+n+".tengo", mods[n])
 	}
 	setPostable(el, fileOf, reg, hash.texts)
 	setDraftViews(el, fileOf, reg)

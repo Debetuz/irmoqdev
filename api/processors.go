@@ -187,7 +187,7 @@ func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef,
 	if err != nil {
 		return nil, err
 	}
-	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx),
+	res, err := businesslogic.RunProcessor(s.reg(), businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx),
 		Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx), Print: s.scriptPrint(ctx), Preview: true})
 	if err != nil {
 		return nil, err
@@ -286,7 +286,8 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	if err != nil {
 		return nil, err
 	}
-	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQuery(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx)}
+	narrowed := "" // qator çeklovi bilan öqilgan birinçi manba
+	pc := businesslogic.ProcessorContext{Processor: p, Params: params, Query: s.scriptQueryNoting(ctx, &narrowed), QueryPrivileged: s.scriptQueryPrivileged(ctx), Constants: consts, OneC: s.scriptOneC(ctx), Endpoints: s.scriptEndpoints(ctx), Mail: s.scriptMail(ctx), AI: s.scriptAI(ctx)}
 	if sel, ok := ctx.Value(selectedKey{}).(map[string]bool); ok {
 		pc.Selected = sel
 	}
@@ -303,6 +304,12 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	res, err := businesslogic.RunProcessor(s.reg(), pc)
 	if err != nil {
 		return nil, err
+	}
+	if len(res.Datasets) > 0 && narrowed != "" {
+		// Nusxa hamma foydalanuvçi uçun bitta: çeklangan foydalanuvçining qatorlari bilan almaştirilsa, boşqalar ham çala
+		// hisobot körardi. Heç narsa yozilmasdan rad etiladi.
+		return nil, fmt.Errorf("processor %q: Dataset.%s yangilanmadi: %s dan faqat sizga ruxsat etilgan qatorlar öqildi, nusxa esa hamma uçun bitta. Işlovni çeklovsiz foydalanuvçi yoki reglament işi bajarsin (yoki skriptda query.privileged işlating)",
+			name, res.Datasets[0].Name, narrowed)
 	}
 	if j != nil {
 		j.setStage("write")

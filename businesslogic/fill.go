@@ -50,6 +50,9 @@ type FillContext struct {
 	// IRMOQ id yoki "" (topilmadi - skriptda undefined).
 	OneCSource map[string]interface{}
 	OneCRef    func(catalog, guid string) (string, error)
+
+	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
+	QueryPrivileged QueryRunner
 }
 
 // fillHeaderSectionName — `fill.header.set(...)` uchun band nom: nishon hujjatda

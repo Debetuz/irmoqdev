@@ -216,10 +216,11 @@ func externalDetail(res map[string]string) string {
 	return strings.Join(parts, ", ")
 }
 
+// externalHookContext - prepare va finish ötkazişning bir qismi: ötkaziş skripti kabi qator çeklovisiz öqiydi (rls_script.go).
 func (s *Server) externalHookContext(ctx context.Context, user string, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any, consts map[string]any) businesslogic.HookContext {
 	return businesslogic.HookContext{
 		Name: "Document." + doc.Name, Fields: doc.HeaderFields, Object: header, SectionDefs: doc.TabularSections,
-		Sections: sections, ID: id, User: user, Query: s.scriptQuery(ctx), Constants: consts,
+		Sections: sections, ID: id, User: user, Query: s.scriptQueryPrivileged(ctx), QueryPrivileged: s.scriptQueryPrivileged(ctx), Constants: consts,
 	}
 }
 

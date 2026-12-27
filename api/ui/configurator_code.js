@@ -323,6 +323,9 @@ async function definitionAt(model, position) {
   return null;
 }
 
+// isNamespace - `owner.name` metodlari bor iç nomlar fazosimi (query.privileged).
+const isNamespace = (ref, owner, name) => ref.items.some((x) => x.kind === "namespace" && x.owner === owner && x.name === name);
+
 // signatureAt - oçiq çaqiruvning parametrlari.
 async function signatureAt(model, position) {
   if (model.getLanguageId() === YAML_LANG && !inScriptBlock(model, position.lineNumber)) return null;
@@ -335,7 +338,7 @@ async function signatureAt(model, position) {
   const fn = mod && mod.exports.find((x) => x.name === name);
   const active = call.inMap ? 0 : call.args;
   if (fn && fn.func) return { signatures: [{ label: name + "(" + fn.params.join(", ") + ")", documentation: fn.doc, parameters: fn.params.map((x) => ({ label: x })) }], activeSignature: 0, activeParameter: Math.min(active, Math.max(0, fn.params.length - 1)) };
-  const it = ref.items.find((x) => x.name === name && (p.length === 1 ? x.kind !== "method" : x.owner === p[0])) || (p.length === 3 && ref.items.find((x) => x.name === p[0] && x.kind === "global"));
+  const it = ref.items.find((x) => x.name === name && (p.length === 1 ? x.kind !== "method" && x.kind !== "namespace" : x.owner === p[0])) || (p.length === 3 && ref.items.find((x) => x.name === p[0] && x.kind === "global"));
   if (!it || !it.signature) return null;
   return { signatures: [{ label: it.signature, documentation: { value: langDoc(it) }, parameters: [] }], activeSignature: 0, activeParameter: 0 };
 }

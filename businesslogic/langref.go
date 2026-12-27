@@ -14,7 +14,7 @@ import (
 // LangItem - global, metod, Tengo builtin yoki kalit so'z.
 type LangItem struct {
 	Name      string            `json:"name"`
-	Kind      string            `json:"kind"`            // global | method | builtin | keyword
+	Kind      string            `json:"kind"`            // global | method | namespace | builtin | keyword
 	Owner     string            `json:"owner,omitempty"` // metod egasi: "decimal", "movements", "catalogs", ...
 	Contexts  []string          `json:"contexts,omitempty"`
 	When      string            `json:"when,omitempty"` // faqat şu şartda bor (WhenBot, ...); böş - doim
@@ -345,7 +345,7 @@ func LangRefText(ctx string) (string, error) {
 		if it.Owner != "" && !strings.HasPrefix(sig, it.Owner) {
 			sig = it.Owner + "." + strings.TrimPrefix(sig, ".")
 		}
-		fmt.Fprintf(&b, "%-8s %s", it.Kind, sig)
+		fmt.Fprintf(&b, "%-9s %s", it.Kind, sig)
 		if d := it.Doc["ru"]; d != "" {
 			b.WriteString("  - " + d)
 		}
