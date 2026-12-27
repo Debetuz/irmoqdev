@@ -245,7 +245,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   etiş menyusida hujjat tili tanlanadi. Avval blankdagi yozuvlar hamma tilda rusça edi, özbekça nomi esa «Hisob-faktura»
   (boşqa hujjat turi) edi.
 
-**Yangi bazani örnatiş**
+**Yangi baza va maʼlumot migratsiyasi**
 
 - **Yarim yölda uzilgan örnatiş tayyor baza bölib körinmaydi.** `irmoq run -apply-ddl` jadvallarni alohida saqlardi: boşlang'iç
   maʼlumot skripti (`migrations:`) yiqilsa yoki kompyuter öçib qolsa, keyingi oddiy işga tuşiriş asosiy taşkilotsiz çala bazani
@@ -253,6 +253,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   saqlanadi: xatodan keyin baza böş qoladi, sabab tuzatilgaç `-apply-ddl` qaytadan işlaydi. Tayyor bazalarga taʼsiri yöq.
   Avvalgi versiyada çala qolgan bazani öçirib, qaytadan yaratiş kerak. SQLite va PostgreSQL'da bir xil.
   Testlar: `TestRun_ApplyDDL_MigrationErrorRollsBack`, `TestRun_FinishedBaseUntouched`.
+
+- **Maʼlumot migratsiyasi qiymatni maydon turi böyiça yozadi.** `migrate.fill_null` hamma qiymatni matnga aylantirardi: SQLite'da
+  mantiqiy maydonga "true" matni tuşib, keyin yozuv notöğri öqilardi, "12.5" esa ikki xonali kasr maydonida xato berardi.
+  `ensure_catalog` da ham şunday. Endi mantiqiy, son, kasr, vaqt va havola ikkala bazada oddiy saqlaşdagidek yoziladi, turga
+  mos kelmagan qiymat (`"ha"`, butun son maydonida `7.5`) - maydon nomi bilan xato. Test: `TestMigration_ValuesByColumnType`.
 
 **Konfiguratsiyani tekşiriş**
 

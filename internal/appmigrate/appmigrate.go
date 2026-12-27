@@ -65,10 +65,7 @@ func (t migTx) queryRow(ctx context.Context, q string, args ...any) *sql.Row {
 
 // now - created_at / updated_at qiymati: SQLite'da matn, PostgreSQL'da TIMESTAMPTZ.
 func (t migTx) now() any {
-	if t.pg {
-		return time.Now().UTC()
-	}
-	return time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+	return t.time(time.Now())
 }
 
 // ddl - sxemaning jadval va indeks buyruqlari.
@@ -241,18 +238,22 @@ func runPending(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, pen
 	cb := businesslogic.MigrationCallbacks{
 		Lang: strings.Join(lang, ""),
 		FillNull: func(target, column string, value interface{}) (int64, error) {
-			table, ok := resolveMigrationTarget(tx, reg, target, column)
+			table, field, ok := resolveMigrationTarget(tx, reg, target, column)
 			if !ok {
 				return 0, fmt.Errorf("migratsiya: %q jadvalida %q ustuni topilmadi", target, column)
 			}
 			if kind, name, _ := strings.Cut(target, "."); kind == "Register" {
 				touched[name] = true
 			}
-			if value == nil || fmt.Sprint(value) == "" {
+			arg, err := tx.value(field, value)
+			if err != nil {
+				return 0, fmt.Errorf("migratsiya fill_null(%s, %s): %w", target, column, err)
+			}
+			if arg == nil || arg == "" {
 				return 0, fmt.Errorf("migratsiya: %q.%s uchun bo'sh qiymat berildi", target, column)
 			}
 			col := strings.ToLower(column)
-			res, err := tx.exec(ctx, fmt.Sprintf(`UPDATE "%s" SET "%s" = ? WHERE "%s" IS NULL`, table, col, col), fmt.Sprint(value))
+			res, err := tx.exec(ctx, fmt.Sprintf(`UPDATE "%s" SET "%s" = ? WHERE "%s" IS NULL`, table, col, col), arg)
 			if err != nil {
 				return 0, fmt.Errorf("migratsiya fill_null(%s, %s): %w", target, column, err)
 			}
@@ -263,13 +264,21 @@ func runPending(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, pen
 			if !ok {
 				return "", fmt.Errorf("migratsiya: Catalog.%s topilmadi", catalog)
 			}
-			if !hasCatalogCol(cat, matchField) {
+			match, ok := fieldNamed(cat.Attributes, matchField)
+			if !ok {
 				return "", fmt.Errorf("migratsiya: Catalog.%s da %q maydoni yo'q", catalog, matchField)
+			}
+			matchArg, err := tx.value(match, matchVal)
+			if err != nil {
+				return "", fmt.Errorf("migratsiya ensure_catalog(%s): %w", catalog, err)
+			}
+			if matchArg == nil {
+				return "", fmt.Errorf("migratsiya: Catalog.%s, %q böyiça qidiriş uçun qiymat berilmagan", catalog, matchField)
 			}
 			tbl := tx.table("Catalog", catalog)
 			mf := strings.ToLower(matchField)
 			var existingID string
-			err := tx.queryRow(ctx, fmt.Sprintf(`SELECT id FROM "%s" WHERE "%s" = ? AND NOT deleted LIMIT 1`, tbl, mf), fmt.Sprint(matchVal)).Scan(&existingID)
+			err = tx.queryRow(ctx, fmt.Sprintf(`SELECT id FROM "%s" WHERE "%s" = ? AND NOT deleted LIMIT 1`, tbl, mf), matchArg).Scan(&existingID)
 			if err == nil {
 				return existingID, nil
 			}
@@ -284,17 +293,22 @@ func runPending(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, pen
 			seen := map[string]bool{"id": true, "deleted": true, "created_at": true, "updated_at": true}
 			cols = append(cols, `"`+mf+`"`)
 			placeholders = append(placeholders, "?")
-			args = append(args, fmt.Sprint(matchVal))
+			args = append(args, matchArg)
 			seen[mf] = true
 			for k, v := range attrs {
 				kl := strings.ToLower(k)
-				if seen[kl] || !hasCatalogCol(cat, k) {
+				attr, ok := fieldNamed(cat.Attributes, k)
+				if seen[kl] || !ok {
 					continue
+				}
+				arg, err := tx.value(attr, v)
+				if err != nil {
+					return "", fmt.Errorf("migratsiya ensure_catalog(%s): %w", catalog, err)
 				}
 				seen[kl] = true
 				cols = append(cols, `"`+kl+`"`)
 				placeholders = append(placeholders, "?")
-				args = append(args, v)
+				args = append(args, arg)
 			}
 			// Qolgan string/bool ustunlar SQLite'da NOT NULL bo'ladi (bo'sh matn "" / false).
 			for _, a := range cat.Attributes {
@@ -468,69 +482,33 @@ func sortedNames(m map[string]bool) []string {
 	return out
 }
 
-func resolveMigrationTarget(tx migTx, reg *metadata.SchemaRegistry, target, column string) (string, bool) {
-	kind, name, ok := strings.Cut(target, ".")
-	if !ok {
-		return "", false
-	}
+// resolveMigrationTarget - `fill_null` nişoni ("Register.Stock", "org"): jadval nomi va maydon taʼrifi.
+func resolveMigrationTarget(tx migTx, reg *metadata.SchemaRegistry, target, column string) (string, metadata.FieldDef, bool) {
+	kind, name, _ := strings.Cut(target, ".")
+	var fields []metadata.FieldDef
 	switch kind {
 	case "Register":
-		r, ok := reg.Registers[name]
-		if !ok {
-			return "", false
-		}
-		for _, d := range r.Dimensions {
-			if d.Name == column {
-				return tx.table(kind, name), true
-			}
-		}
-		for _, res := range r.Resources {
-			if res.Name == column {
-				return tx.table(kind, name), true
-			}
+		if r := reg.Registers[name]; r != nil {
+			fields = append(append(fields, r.Dimensions...), r.Resources...)
 		}
 	case "InformationRegister":
-		r, ok := reg.InformationRegisters[name]
-		if !ok {
-			return "", false
-		}
-		for _, d := range r.Dimensions {
-			if d.Name == column {
-				return tx.table(kind, name), true
-			}
-		}
-		for _, f := range r.Fields {
-			if f.Name == column {
-				return tx.table(kind, name), true
-			}
+		if r := reg.InformationRegisters[name]; r != nil {
+			fields = append(append(fields, r.Dimensions...), r.Fields...)
 		}
 	case "Catalog":
-		c, ok := reg.Catalogs[name]
-		if !ok || !hasCatalogCol(c, column) {
-			return "", false
+		if c := reg.Catalogs[name]; c != nil {
+			fields = c.Attributes
 		}
-		return tx.table(kind, name), true
 	case "Document":
-		d, ok := reg.Documents[name]
-		if !ok {
-			return "", false
-		}
-		for _, f := range d.HeaderFields {
-			if f.Name == column {
-				return tx.table(kind, name), true
-			}
+		if d := reg.Documents[name]; d != nil {
+			fields = d.HeaderFields
 		}
 	}
-	return "", false
-}
-
-func hasCatalogCol(c *metadata.CatalogDef, name string) bool {
-	for _, a := range c.Attributes {
-		if a.Name == name {
-			return true
-		}
+	f, ok := fieldNamed(fields, column)
+	if !ok {
+		return "", f, false
 	}
-	return false
+	return tx.table(kind, name), f, true
 }
 
 // ensureConstant - konstantaning amaldagi qiymati (bazadagi yoki sxemadagi `default`); böş bölsa va value berilgan
