@@ -186,22 +186,15 @@ func (tt *sqlTotals) apply(ctx context.Context, conn execQuerier, deltas []stora
 			found = true
 			curCount, _ = raw[len(tt.resCols)].(int64)
 			for i := range tt.resCols {
-				v := raw[i]
-				if b, ok := v.([]byte); ok {
-					v = string(b)
+				// NULL — nol (2026-12-19): registrga resurs KEYIN qo'shilgan bo'lsa, migratsiya jamlanma
+				// jadvaliga ustunni NULL bilan qo'shadi (mavjud qatorlarda qiymat yo'q — eski harakatlarda bu
+				// resurs bo'lmagan). Avval shu yerda xato qaytib, eski kalit va oyga yozish ham, eski hujjatni
+				// bekor qilish ham to'xtardi. Buxgalteriya jamlanmasi bilan bir xil qoida (parseStoredDecimal).
+				dd, perr := parseStoredDecimal(tt.totalsTable, raw[i])
+				if perr != nil {
+					return perr
 				}
-				switch x := v.(type) {
-				case string:
-					dd, perr := decimal.NewFromString(x)
-					if perr != nil {
-						return fmt.Errorf("sqlite: totals %s: %q decimal emas: %w", tt.totalsTable, x, perr)
-					}
-					current[i] = dd
-				case int64:
-					current[i] = decimal.NewFromInt(x)
-				default:
-					return fmt.Errorf("sqlite: totals %s: kutilmagan qiymat turi %T", tt.totalsTable, v)
-				}
+				current[i] = dd
 			}
 		case isNoRows(err):
 			// yangi qator: 0 dan boshlanadi
