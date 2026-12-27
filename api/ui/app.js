@@ -7893,27 +7893,33 @@ function renderReport(res, refs, opts = {}) {
     showTable ? h("p", { class: "muted" }, t("report.source_rows", { n: res.source_rows })) : null);
 }
 
-// downloadReportCsv — natijani CSV qilib yuklab beradi (brauzer tomonida, server
-// ishtirokisiz): ref/hujjat qiymatlari ekrandagidek YORLIQ bilan, decimal —
-// serverdan kelgan aniq matn. Ajratgich ";" va UTF-8 BOM — MDH'dagi Excel
-// (ro'yxat ajratgichi ";") to'g'ri ochishi uchun.
-function downloadReportCsv(name, res, refs) {
-  const plain = (x) => (x instanceof Node ? x.textContent : String(x ?? ""));
-  const cell = (v) => {
-    const s = plain(v);
-    return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-  };
-  const lines = [res.columns.map((f) => cell(lbl(f))).join(";")];
-  for (const r of res.rows) lines.push(res.columns.map((f) => cell(fmt(f, r.cells[f.name], refs, true))).join(";"));
-  if (res.totals) {
-    lines.push(res.columns.map((f, i) => cell(res.totals[f.name] !== undefined ? res.totals[f.name] : (i === 0 ? t("common.total") : ""))).join(";"));
-  }
-  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+// csvCell - CSV katagi matni. Excel "=", "+", "-", "@" bilan boşlangan matnni (oldida böş joy bölsa ham) FORMULA deb
+// işlatadi: begona kiritgan tovar nomi buyruqqa aylanmasin - oldiga apostrof qöyiladi. Faqat raqam va belgidan
+// iborat matn (manfiy son, "+998 ..." telefon) xavfsiz, u özgarmaydi.
+function csvCell(v) {
+  let s = v instanceof Node ? v.textContent : String(v ?? "");
+  if (/^\s*[=+\-@＝＋－＠]/.test(s) && !/^[+-][\d\s.,()-]*$/.test(s)) s = "'" + s;
+  return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// downloadCsv - qatorlar (kataklar massivi) CSV fayl bölib yuklanadi. Ajratgiç ";" va UTF-8 BOM - MDH'dagi Excel
+// (röyxat ajratgiçi ";") töğri oçişi uçun.
+function downloadCsv(name, rows) {
+  const blob = new Blob(["\ufeff" + rows.map((r) => r.map(csvCell).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = h("a", { href: URL.createObjectURL(blob), download: name + ".csv" });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// downloadReportCsv — natijani CSV qilib yuklab beradi (brauzer tomonida, server
+// ishtirokisiz): ref/hujjat qiymatlari ekrandagidek YORLIQ bilan, decimal —
+// serverdan kelgan aniq matn.
+function downloadReportCsv(name, res, refs) {
+  const rows = [res.columns.map((f) => lbl(f)), ...res.rows.map((r) => res.columns.map((f) => fmt(f, r.cells[f.name], refs, true)))];
+  if (res.totals) rows.push(res.columns.map((f, i) => (res.totals[f.name] !== undefined ? res.totals[f.name] : (i === 0 ? t("common.total") : ""))));
+  downloadCsv(name, rows);
 }
 
 // reportColumns — foydalanuvchi sozlamasi bo'yicha ko'rinadigan ustunlar (tartib bilan; hammasi
@@ -11329,18 +11335,9 @@ function queryResultView(res) {
 
 // downloadQueryCsv — so'rov natijasi CSV bo'lib yuklanadi (brauzer tomonida,
 // server ishtirokisiz — hisobot CSV'si bilan bir xil qoida): decimal serverdan
-// kelgan ANIQ matn (formatlanmaydi), vaqt — RFC3339, NULL — bo'sh katak;
-// ajratgich ";" va UTF-8 BOM (MDH'dagi Excel to'g'ri ochishi uchun).
+// kelgan ANIQ matn (formatlanmaydi), vaqt — RFC3339, NULL — bo'sh katak.
 function downloadQueryCsv(res) {
-  const cell = (s) => (/[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s);
-  const val = (v) => (v === null || v === undefined ? "" : String(v));
-  const lines = [res.columns.map((c) => cell(c.name)).join(";")];
-  for (const r of res.rows) lines.push(r.map((v) => cell(val(v))).join(";"));
-  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const a = h("a", { href: URL.createObjectURL(blob), download: "query.csv" });
-  document.body.append(a);
-  a.click();
-  a.remove();
+  downloadCsv("query", [res.columns.map((c) => c.name), ...res.rows]);
 }
 
 // TOTALS daraxti: har tugun — darajasi, kaliti va jamlanma qiymatlari; eng pastki darajada batafsil qatorlar.

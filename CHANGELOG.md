@@ -66,6 +66,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Guruhlab ötkazişda tanlanmagan holat uçun izoh; Konfiguratorda «Versiyalar» va SI oynalari Escape bilan yopiladi.
 - Konfiguratorda `.md` fayl yoki HTML çop şakli oçilganda brauzer dasturda yöq fayllarni (`yaml.js`, `html.js`) söramaydi;
   Markdown içidagi YAML va Tengo bölagi böyaladi.
+- CSV fayl (hisobot va sörov natijasi): «=», «+», «-», «@» bilan boşlangan matn Excel'da formula bölib işlamaydi, oldiga
+  apostrof qöyiladi. Manfiy son va telefon raqami özgarmaydi.
 
 **Bosma şakl va namunalar**
 
