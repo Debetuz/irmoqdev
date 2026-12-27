@@ -29,6 +29,14 @@ func helpAllowed(p *principal, group, name string) bool {
 	return p.can(group, name, metadata.ActionRead)
 }
 
+// helpGroupKind - yordam guruhi -> featureState kaliti.
+var helpGroupKind = map[string]string{
+	metadata.PermCatalogs: "Catalog", metadata.PermDocuments: "Document", metadata.PermRegisters: "Register",
+	metadata.PermInfoRegisters: "InformationRegister", metadata.PermReports: "Report", metadata.PermDashboards: "Dashboard",
+	metadata.PermProcessors: "Processor", metadata.PermTasks: "Task",
+	metadata.PermAccountingRegisters: "AccountingRegister", "journals": "Journal",
+}
+
 // helpKeys - foydalanuvchi ko'ra oladigan yordam kalitlari (index bundan tashqari), tartiblangan.
 func (s *Server) helpKeys(p *principal) []string {
 	out := []string{}
@@ -49,8 +57,12 @@ func (s *Server) handleHelpList(w http.ResponseWriter, r *http.Request) {
 	p := principalOf(r)
 	help := s.reg().Help
 	objects := make([]map[string]any, 0)
+	off := s.featureState(r.Context()).objects // öçiq opsiya yaşirgan obyektlar röyxatda körinmaydi
 	for _, key := range s.helpKeys(p) {
 		group, name, _ := strings.Cut(key, "/")
+		if off[helpGroupKind[group]+"."+name] {
+			continue
+		}
 		objects = append(objects, map[string]any{"key": key, "group": group, "name": name, "langs": help[key].Langs()})
 	}
 	out := map[string]any{"index": []string{}, "objects": objects}

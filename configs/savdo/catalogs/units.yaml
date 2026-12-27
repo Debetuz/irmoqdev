@@ -23,3 +23,4 @@ onec:
   fields:
     title: Description
   match: [title]
+order_by: [title]

@@ -113,9 +113,9 @@ func TestUI_IncompleteDraft(t *testing.T) {
 		}
 	}
 
-	// Kaliti yöq hujjat: saqlaş avvalgidek birinçi böş maydonda töxtaydi.
+	// Kaliti yöq hujjat: saqlanmaydi, böş maydonlarning hammasi birdan aytiladi va belgilanadi.
 	p.open("/#/document/CashIn/new")
 	p.until("forma", `document.querySelector("main .ref-field")`)
 	p.click("saqlaş", cmd("save"))
-	p.until("qat'iy", errBox+` === t("errmsg.required", { label: "Касса / ҳисоб" }) && location.hash.endsWith("/new")`)
+	p.until("qat'iy", errBox+`.includes("Касса / ҳисоб") && document.querySelectorAll("main .field-err").length > 1 && location.hash.endsWith("/new")`)
 }

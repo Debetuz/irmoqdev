@@ -3168,7 +3168,7 @@ async function catalogForm(name, id) {
     });
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -4180,7 +4180,9 @@ async function documentList(name) {
   if (doc.numbered) cols.push({ key: "number", label: t("doc.col_number"), sortKey: "number", value: (r) => r.number ?? "" });
   if (doc.postable !== false || rows.some((r) => r.posted || r.deleted)) cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => [docStatus(doc, r.posted, r.deleted), incompleteMark(r._blanks)] });
   if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
-  cols.push(...doc.header.map((f) => fieldCol(f, refs)), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
+  // 1C GUID (based_on: onec kaliti) ustuni standart holda yaşirin, sozlamadan yoqiladi.
+  const guids = new Set((doc.onec_based_on || []).map((o) => o.key).filter(Boolean));
+  cols.push(...doc.header.map((f) => (guids.has(f.name) ? { ...fieldCol(f, refs), hiddenByDefault: true } : fieldCol(f, refs))), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
   // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
   for (const lt of doc.list_totals || []) {
     const sc = lt.field.scale || 0;
@@ -5816,11 +5818,13 @@ async function bulkPostView() {
     const list = (await api("POST", "/api/v1/bulk-post", { ...range(), dry_run: true })).documents.filter((d) => d.drafts);
     const sel = new Set();
     const run = h("button", { type: "button", class: "btn primary" });
+    const pickHint = h("p", { class: "muted small" }, t("bulkpost.select"));
     const boxes = list.map((d) => h("input", { type: "checkbox", "aria-label": metaLbl("documents", d.name) }));
     const sync = () => {
       const n = list.filter((d) => sel.has(d.name)).reduce((a, d) => a + d.drafts, 0);
       run.textContent = t("bulkpost.run", { n });
       run.disabled = !n;
+      pickHint.hidden = !!n;
     };
     boxes.forEach((b, i) => b.addEventListener("change", () => { if (b.checked) sel.add(list[i].name); else sel.delete(list[i].name); sync(); }));
     const all = h("input", { type: "checkbox", "aria-label": t("bulkpost.all") });
@@ -5834,7 +5838,7 @@ async function bulkPostView() {
     pick.replaceChildren(!list.length ? h("section", { class: "card" }, h("p", { class: "muted" }, t("bulkpost.none"))) : h("section", { class: "card" },
       h("table", { class: "grid" }, h("thead", null, h("tr", null, h("th", null, all), h("th", null, t("bulkpost.type")), h("th", { class: "num" }, t("bulkpost.drafts")))),
         h("tbody", null, list.map((d, i) => h("tr", null, h("td", null, boxes[i]), h("td", null, metaLbl("documents", d.name)), h("td", { class: "num" }, String(d.drafts)))))),
-      h("div", { class: "form-actions" }, run)));
+      h("div", { class: "form-actions" }, run), pickHint));
   }));
   const last = (await api("GET", "/api/v1/background")).find((j) => j.kind === "bulk_post");
   const root = h("div", null, pageHead(t("nav.bulkpost"), t("const.kicker")), slot,
@@ -6777,10 +6781,9 @@ async function documentForm(name, id) {
       sections: Object.fromEntries(editors.map((e) => [e.name, e.get(missing)])),
     };
   };
-  // captureFull - ötkaziş uçun: hamma majburiy maydon töldirilgan bölişi şart. Yarimta saqlanadigan hujjatda (incomplete_drafts)
-  // böşlarining hammasi birdan aytiladi, qolganlarida avvalgidek birinçisi.
+  // captureFull - ötkaziş va (incomplete_drafts bölmagan hujjatda) saqlaş uçun: hamma majburiy maydon töldirilgan bölişi
+  // şart, böşlarining hammasi birdan aytiladi va belgilanadi.
   const captureFull = () => {
-    if (!doc.incomplete_drafts) return capture();
     const missing = [];
     const body = capture(missing);
     if (!missing.length) return body;
@@ -6800,7 +6803,7 @@ async function documentForm(name, id) {
         savedText += ". " + incompleteText(missing.map((x) => x.place));
       }
     }
-    body = body || capture();
+    body = body || captureFull();
     if (!id && onecInfo) body.onec_create = onecCreateList(onecInfo, body);
     if (!id) { // asos belgisi (2026-12-17): `interactive_create: false` hujjat faqat asosida yaratiladi
       const ref = (prefill && prefill.basedOn) || (onecInfo && onecInfo.based_on);
@@ -7630,7 +7633,9 @@ function chartRows(res, lf, vf, refs, limit) {
   return res.rows.slice(0, limit).map((r) => {
     const raw = fmt(lf, r.cells[lf.name], refs);
     const src = r.cells[vf.name] ?? "";
-    return { label: raw instanceof Node ? raw.textContent : String(raw), src: String(src), text: fmtDec(trimDecZeros(src)), v: parseFloat(src) || 0 };
+    // Matn jadvaldagi bilan bir xil format va aniqlikda.
+    const shown = fmt(vf, r.cells[vf.name], refs);
+    return { label: raw instanceof Node ? raw.textContent : String(raw), src: String(src), text: shown instanceof Node ? shown.textContent : String(shown), v: parseFloat(src) || 0 };
   });
 }
 
@@ -8002,6 +8007,11 @@ async function reportView(name) {
   const savedFilters = () => Object.fromEntries(entries.filter((e) => !e.inp.blank() && !isAuto(e)).map((e) => [e.param, e.inp.get()]));
   const load = () => act(slot, [run], async () => {
     syncNow();
+    if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && fromE.inp.el.value > toE.inp.el.value) {
+      const err = new Error(t("report.period_reversed"));
+      err.el = fromE.inp.el;
+      throw err;
+    }
     const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()].join("&");
     const res = await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
     // TOTALS guruh kalitlari (HIERARCHY - ota hisob/guruh) ham nomi bilan körinsin: yorliqlar shular uçun ham olinadi.
@@ -8959,12 +8969,23 @@ function loginDialog() {
     const codeLabel = h("label", { class: "small muted", hidden: true }, t("auth.totp_code"));
     code.hidden = true;
     const submit = h("button", { class: "btn primary", type: "submit" }, t("auth.submit"));
+    const appTitle = h("h1", { class: "login-app" }, "IRMOQ");
+    fetch("/api/v1/app/info").then((r) => r.json()).then((a) => {
+      appTitle.textContent = a.app_name || (a.title && lbl({ synonyms: a.title })) || "IRMOQ";
+    }).catch(() => { /* nom noma'lum - platforma nomi qoladi */ });
+    const lang = h("select", { "aria-label": t("app.language") }, i18n.languages.map((l) => h("option", { value: l.tag }, l.name)));
+    lang.value = i18n.lang;
+    lang.addEventListener("change", () => {
+      try { localStorage.setItem("irmoq_lang", lang.value); } catch (err) { /* private rejim */ }
+      location.reload();
+    });
     const form = h("form", { class: "card login-card" },
-      h("h2", null, t("auth.title")), err,
+      appTitle, h("h2", null, t("auth.title")), err,
       h("label", { class: "small muted" }, t("auth.username")), user,
       h("label", { class: "small muted" }, t("auth.password")), pass,
       codeLabel, code,
-      h("div", { class: "form-actions" }, submit));
+      h("div", { class: "form-actions" }, submit),
+      i18n.languages.length > 1 ? h("label", { class: "small muted" }, t("app.language"), " ", lang) : null);
     // SSO (OIDC) sozlangan bo'lsa — "SSO bilan kirish" havolasi.
     fetch("/api/v1/auth/oidc/status").then((r) => r.json()).then((st) => {
       if (st && st.enabled) form.append(h("div", { class: "form-actions" }, h("a", { class: "btn", href: "/api/v1/auth/oidc/login" }, t("auth.sso", { name: st.name || "SSO" }))));

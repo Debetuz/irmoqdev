@@ -318,6 +318,7 @@ svg.chart-pie-svg { width: 220px; max-width: 100%; flex: 0 0 auto; }
 /* Kirish oynasi va foydalanuvchi belgisi (2026-10-01, RBAC) */
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: center; justify-content: center; z-index: 100; }
 .login-card { width: min(92vw, 360px); display: flex; flex-direction: column; gap: 6px; }
+.login-card .login-app { margin: 0; font-size: 20px; }
 .login-card input { width: 100%; }
 .user-chip { margin: 0 8px; }
 
@@ -1462,3 +1463,11 @@ table.report th.th-group { text-align: center; border-bottom: 1px solid var(--bo
 .lock-roles .inline { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .lock-roles input[type=number] { width: 80px; flex: none; }
 .lock-roles input[type=date] { width: 170px; flex: none; }
+
+/* Noutbuk ekrani (D-L14, 1366 px): tabel qismi yon panel bilan birga ramkaga siğsin. */
+@media (min-width: 901px) and (max-width: 1500px) {
+  .grid.edit th { white-space: normal; padding: 6px 6px; vertical-align: bottom; }
+  .grid.edit td { padding: 4px 3px; }
+  .grid.edit td input, .grid.edit td select { min-width: 100px; }
+  .grid.edit td input[inputmode="decimal"], .grid.edit td input[inputmode="numeric"] { min-width: 76px; }
+}

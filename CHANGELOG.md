@@ -30,6 +30,27 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «Система» tugmasi va masştab joyida qoladi. GitHub'dagi tekşiruv (Linux Chrome) 0.60.2 da şu sababdan yiqilgan edi
   (768 px, 4 px); Windows'da sezilmagan. Test: `TestUI_TopbarOnPhone` (uzun nom va keng şrift bilan).
 
+**Interfeys (davomi)**
+
+- Maʼlumotnoma elementi sarlavhasida «Tahrirlaş» orniga element nomi.
+- Hujjatni saqlaşda töldirilmagan majburiy maydonlarning hammasi birdan belgilanadi.
+- 1366 px ekranda tabel qismi jadvali ramkaga siğadi.
+- Hujjat röyxatida 1C GUID ustuni körsatilmaydi; diagrammadagi son jadvaldagi aniqlikda.
+- Eksport xabaridagi yöl tuzatildi; yordam röyxatida öçirilgan imkoniyat obyektlari yöq.
+- Hisobotda davr boşi tugaşidan keyin bölsa xato chiqadi.
+- Kiriş oynasida dastur nomi va til tanlovi (yangi ochiq marşrut `GET /api/v1/app/info`).
+- Guruhlab ötkazişda tanlanmagan holat uçun izoh; Konfiguratorda «Versiyalar» va SI oynalari Escape bilan yopiladi.
+- Administrator xabarlaridan dasturçi atamalari olib taşlandi (tört matn).
+
+**Bosma şakl va namunalar**
+
+- `{words:maydon:havola.yöl}`: summa söz bilan valyutasi havoladan olinadi, masalan `{words:amount:cash_account.currency.code}`.
+- `savdo`: kirim va çiqim kassa orderi çop şakli. Yangi örinbosar işlatilgani uçun bu `savdo` shu relizdan eski
+  platformada yuklanmaydi; reliz oldidan `min_platform` yangilanadi.
+- `savdo`: maʼlumotnomalar nom böyiça tartiblanadi. `korxona`: menyudagi ikki bir xil nom ajratildi.
+- Namunalarda qoldiq resurslarida `non_negative` aniq yozildi (`false` - avvalgi xatti-harakat), `min_platform` köterildi.
+- GitHub Actions qadamlari Node.js 24 versiyalariga ötkazildi.
+
 ## 0.60.2 (2026-12-27)
 
 0.60.0 ning töliq sinovida (2026-12-27: hamma testlar poyga tekşiruvi bilan, tört yönalişda qidiruv sinovi, relizni

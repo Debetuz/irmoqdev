@@ -200,7 +200,7 @@ func TestUI_ErrorMarksField(t *testing.T) {
 	place := `[...document.querySelectorAll("main .form-page")][1].querySelector(".ref-field")`
 	p.until("forma", cell(0, 0))
 	p.click("saqlaş", cmd("save"))
-	p.until("sabab", `document.querySelector("main .alert.err .err-text")?.textContent === fieldErrorText({ group: "documents", object: "CashOut", field: "place", reason: "required" })`)
+	p.until("sabab", `document.querySelector("main .alert.err .err-text")?.textContent.includes(lbl(metaOf("documents", "CashOut").header.find((f) => f.name === "place"))) && document.querySelectorAll("main .field-err").length > 1`)
 	p.until("ikkinçi vkladka oçildi va maydon belgilandi", place+`.classList.contains("field-err") && `+place+`.offsetParent && `+place+`.contains(document.activeElement)`)
 	p.screenshot("header")
 	p.pickRef("kassa", place+`.querySelector("input")`, "Asosiy bank hisobi")
@@ -211,8 +211,8 @@ func TestUI_ErrorMarksField(t *testing.T) {
 	p.click("birinçi vkladka", `document.querySelector("main .form-tab")`)
 	p.pickRef("tovar", cell(0, 0), "Olma")
 	p.click("saqlaş", cmd("save"))
-	want := p.str(`t("errmsg.at_row", { section: secLbl(metaOf("documents", "CashOut").sections[0]), row: 1, what: t("errmsg.required_cell", { label: lbl(metaOf("documents", "CashOut").sections[0].fields[1]) }) })`)
-	p.until("qator sababi", `document.querySelector("main .alert.err .err-text")?.textContent === `+js(want))
+	want := p.str(`lbl(metaOf("documents", "CashOut").sections[0].fields[1])`)
+	p.until("qator sababi", `document.querySelector("main .alert.err .err-text")?.textContent.includes(`+js(want)+`)`)
 	p.until("katak belgilandi", cell(0, 1)+`.closest("td").classList.contains("field-err") && document.activeElement === `+cell(0, 1))
 	p.screenshot("row")
 	// Server topgan xato (brauzer tekşiruvidan ötgan): böş qator yuborilmaydi, ekrandagi raqam va katak töğri bölişi kerak.
