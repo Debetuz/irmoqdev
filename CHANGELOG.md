@@ -28,6 +28,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **SQLite: juda katta qoldiqda jim xato son yöq.** Qoldiq 92 233 720 368 547 758.07 dan (2 xonali maydon) oşsa, qoldiq,
   aylanma va ötkazişdagi qoldiq tekşiruvi şu çegara sonining özini qaytarardi. Endi «butun son to'lib ketdi» xatosi
   çiqadi (400). PostgreSQL'da çegara yöq, u aniq sonni beradi. Test: `TestSQLite_BigBalance_ExactOrError`.
+- Sörov tilidagi davr böyiça `BalanceAndTurnover(..., month)` ham SQLite'da şunday: jim xato son yoki tuşunarsiz ichki xato
+  örniga aniq son yoki «butun son to'lib ketdi». Test: `TestExec_VirtualTables_BigNumbers`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

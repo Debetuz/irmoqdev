@@ -347,13 +347,13 @@ func (sqliteDialect) SubcontoUUID(col, key string) string {
 // ToExact/FromExact — SQLite'da decimal KANONIK MATN (aynan `scale` xonali), shuning uchun
 // nuqtani olib tashlash SHKALALANGAN BUTUN SON beradi: yig'indi va oyna funksiyasi o'rnatilgan
 // (window-capable) `SUM` bilan ANIQ hisoblanadi, natija `irm_dec_from_int` bilan qaytariladi.
-// Bu — `storage/sqlite/period_turnover.go`dagi usulning o'zi. To'lib ketish (int64) — SQLite
-// xatosi bilan tugaydi (jim noto'g'ri natija emas).
+// Bu — `storage/sqlite/period_turnover.go`dagi usulning o'zi. To'lib ketish (int64) — xato (jim
+// noto'g'ri natija emas): matndan songa ötişda irm_dec_to_int, yiğindida SQLite, a + b da irm_dec_from_int.
 func (sqliteDialect) ToExact(sql string, t storage.ColType) string {
 	if t.Kind != storage.ValDecimal {
 		return sql
 	}
-	return "CAST(REPLACE(" + sql + ", '.', '') AS INTEGER)"
+	return "irm_dec_to_int(" + sql + ")"
 }
 
 func (sqliteDialect) FromExact(sql string, t storage.ColType) string {

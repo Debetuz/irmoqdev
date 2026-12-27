@@ -48,6 +48,9 @@ func init() {
 		if a[0] == nil {
 			return nil, nil
 		}
+		if _, isFloat := a[0].(float64); isFloat { // SQLite int64'dan oşgan a + b ni jim REAL qiladi
+			return nil, errors.New(errTextOverflow)
+		}
 		n, ok := a[0].(int64)
 		if !ok {
 			return nil, fmt.Errorf("irm_dec_from_int: butun son kutilgan edi, %T", a[0])
