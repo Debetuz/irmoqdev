@@ -12470,7 +12470,9 @@ async function posView(name) {
 
   const rawRows = () => rows.map((r) => ({ ...r.vals }));
   let computeSeq = 0;
-  async function recompute() {
+  let computing = Promise.resolve(); // oxirgi hisob: tölov oynasi eski jami bilan oçilmasin
+  const recompute = () => (computing = compute());
+  async function compute() {
     const seq = ++computeSeq;
     drawRows();
     if (!rows.length) { total = "0"; drawTotal(); return; }
@@ -12495,31 +12497,53 @@ async function posView(name) {
   }
   const drawTotal = () => { totalEl.textContent = fmtDec(total); };
 
+  // Qator elementlari BIR marta yasaladi, keyin faqat qiymati yangilanadi: qayta çizilsa, siçqonça bilan kirilgan
+  // katak fokusni (va yozilayotgan sonni) yöqotardi.
+  function rowEl(r) {
+    const numIn = (cls, commit) => {
+      const el = h("input", { type: "text", class: cls });
+      wireNumInput(el);
+      el.addEventListener("change", () => commit(normNum(el.value)));
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search.focus(); } }); // keyingi skaner qidiruvga tuşsin
+      return el;
+    };
+    const el = {
+      no: h("td", { class: "num muted" }),
+      qty: numIn("pos-qty", (v) => setQty(r, v)),
+      price: priceF ? numIn("pos-price", (v) => { r.vals[priceF.name] = v; recompute(); }) : null,
+      amount: amountF ? h("td", { class: "num" }) : null,
+    };
+    el.tr = h("tr", { onclick: () => { sel = rows.indexOf(r); drawRows(); } },
+      el.no,
+      h("td", null, r.label),
+      h("td", { class: "num" }, el.qty),
+      priceF ? h("td", { class: "num" }, el.price) : null,
+      el.amount,
+      h("td", null, h("button", { type: "button", class: "icon-btn", title: t("pos.remove"), onclick: (e) => { e.stopPropagation(); removeRow(rows.indexOf(r)); } }, "✕")));
+    return el;
+  }
   function drawRows() {
-    tbody.replaceChildren(...rows.map((r, i) => {
-      const qty = h("input", { type: "text", class: "pos-qty", value: r.vals[qtyF.name] });
-      wireNumInput(qty);
-      qty.addEventListener("change", () => { setQty(i, normNum(qty.value)); });
-      const price = priceF ? h("input", { type: "text", class: "pos-price", value: r.vals[priceF.name] ?? "" }) : null;
-      if (price) {
-        wireNumInput(price);
-        price.addEventListener("change", () => { r.vals[priceF.name] = normNum(price.value); recompute(); });
-      }
-      const tr = h("tr", { class: i === sel ? "sel" : "", onclick: () => { sel = i; drawRows(); } },
-        h("td", { class: "num muted" }, String(i + 1)),
-        h("td", null, r.label),
-        h("td", { class: "num" }, qty),
-        priceF ? h("td", { class: "num" }, price) : null,
-        amountF ? h("td", { class: "num" }, fmtDec(r.vals[amountF.name] ?? "")) : null,
-        h("td", null, h("button", { type: "button", class: "icon-btn", title: t("pos.remove"), onclick: (e) => { e.stopPropagation(); removeRow(i); } }, "✕")));
-      return tr;
-    }));
+    const put = (el, v) => { if (el && document.activeElement !== el) { el.value = v ?? ""; showNumInput(el); } };
+    rows.forEach((r, i) => {
+      const el = r.el || (r.el = rowEl(r));
+      el.tr.classList.toggle("sel", i === sel);
+      el.no.textContent = String(i + 1);
+      put(el.qty, r.vals[qtyF.name]);
+      if (priceF) put(el.price, r.vals[priceF.name]);
+      if (amountF) el.amount.textContent = fmtDec(r.vals[amountF.name] ?? "");
+    });
+    if (tbody.children.length !== rows.length || rows.some((r, i) => tbody.children[i] !== r.el.tr)) tbody.replaceChildren(...rows.map((r) => r.el.tr));
     payBtn.disabled = busy || !rows.length;
   }
 
-  function setQty(i, v) {
-    if (!/^\d+(\.\d+)?$/.test(v) || /^0+(\.0+)?$/.test(v)) { setStatus(t("pos.bad_qty"), "err"); drawRows(); return; }
-    rows[i].vals[qtyF.name] = v;
+  function setQty(r, v) {
+    if (!/^\d+(\.\d+)?$/.test(v) || /^0+(\.0+)?$/.test(v)) {
+      setStatus(t("pos.bad_qty"), "err");
+      r.el.qty.value = r.vals[qtyF.name]; // katak hali fokusda - drawRows unga tegmaydi
+      return;
+    }
+    r.vals[qtyF.name] = v;
+    setStatus("");
     recompute();
   }
   function removeRow(i) {
@@ -12633,9 +12657,25 @@ async function posView(name) {
   };
   clearBtn.addEventListener("click", () => { if (!rows.length || window.confirm(t("pos.confirm_clear"))) { reset(); setStatus(""); } });
 
+  // headMissing - tepadagi böş majburiy maydonlar (masalan kassa) tölovdan OLDIN aytiladi: avval buni faqat server,
+  // kassir pulni olgandan keyin aytardi.
+  function headMissing() {
+    const bad = headInputs.filter(([f, i]) => !f.optional && !f.formula && f.type !== "bool" && [null, undefined, ""].includes(rawValueOf(f, i)));
+    if (!bad.length) return false;
+    clearFieldMarks();
+    setStatus(bad.map(([f]) => t("errmsg.required", { label: lbl(f) })).join(". "), "err");
+    for (const [, i] of bad.slice(1)) flagField(i.el);
+    markField(bad[0][1].el);
+    return true;
+  }
+
   // Tölov oynasi: birinçi tölov maydoniga jami qöyiladi; ortiqçasi - qaytim, u birinçi (naqd) maydondan ayriladi.
-  function payDialog() {
+  async function payDialog() {
     if (!rows.length || busy) return;
+    if (tbody.contains(document.activeElement)) search.focus(); // F2: katakda yozilayotgan son qabul qilinadi
+    if (headMissing()) return;
+    for (let c; c !== computing;) await (c = computing);
+    if (!rows.length || busy || document.querySelector(".overlay")) return;
     const ins = payFs.map((f, i) => {
       const el = h("input", { type: "text", class: "pos-pay-in", value: i === 0 ? total : "" });
       wireNumInput(el);

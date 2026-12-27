@@ -255,7 +255,7 @@ func TestUI_ErrorPosAndRepost(t *testing.T) {
 	p.fill("qidiruv", `document.querySelector(".pos-search")`, "Olma")
 	p.click("Enter örniga", `(document.querySelector(".pos-search").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })), document.querySelector(".pos-search"))`)
 	p.until("çek qatori", `document.querySelector(".pos tbody tr")`)
-	pay()
+	p.click("tölov", `document.querySelector(".pos-pay")`) // kassa tanlanmagan: tölov oynasi oçilmaydi
 	text := `document.querySelector(".pos-status .alert.err")?.firstChild.textContent`
 	p.until("sarlavha sababi", text+` === t("errmsg.required", { label: lbl(metaOf("documents", "CashOut").header[1]) })`)
 	place := `document.querySelector(".pos .ref-field")`
