@@ -83,7 +83,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - «Umumiy sozlamalar» administrator bölmagan foydalanuvçiga faqat köriş uçun oçiladi: avval tahrirlab, saqlaşda rad olardi.
   Köra olmaydigan obyekt havolasida «sxemada topilmadi» örniga huquq yöqligi aytiladi.
 - Hisobotdagi «bugun», «oy boşi» va boşqa standart sanalar har işga tuşişda yangilanadi: dastur yarim tundan ötib oçiq
-  qolsa ham eskirmaydi va sozlamaga yozilmaydi. Eski sozlamalarda qotib qolgan «Hozir» vaqti endi olinmaydi.
+  qolsa ham eskirmaydi va sozlamaga yozilmaydi. Qölda yoki «Şu oy» kabi tugma bilan qöyilgan sana saqlanadi. Eski
+  sozlamalarda qotib qolgan «Hozir» vaqti endi olinmaydi.
 - Diagrammadagi jami, «Boşqalar» bölagi va nuqta yozuvi jadvaldagi bilan bir xil aniqlikda körinadi: jadvalda «30,50»
   bölsa, diagrammada «30,5» emas.
 - Buferdan yoki Excel'dan köp qator qöyilganda tovar nomlari bitta-bitta emas, bölaklab olinadi: 300 qatorda

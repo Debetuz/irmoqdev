@@ -7997,6 +7997,7 @@ const DATE_TO_PARAMS = ["To", "DateTo", "End", "NextMonthStart"];
 
 // builtinDate - örnatilgan sana parametrining HOZIRGI standarti (röyxat serverdagi builtinDateParam bilan bir xil).
 // Serverniki sahifa yuklangan paytda olinadi: dastur yarim tundan ötib oçiq qolsa "bugun" va "oy boşi" eskirardi.
+// Hujjat sanasi ham brauzer soatidan qöyiladi (nowLocalInput), şuning uçun hisobot ham öşa soatga tayanadi.
 function builtinDate(name) {
   const d = new Date(), y = d.getFullYear(), m = d.getMonth();
   const at = name === "Now" ? d
@@ -8009,7 +8010,8 @@ function builtinDate(name) {
 }
 
 // savedReportFilters - saqlangan sozlamadagi filtr qiymatlari. 0.60.1 gaça "Hozir" (&Now) ham saqlangan paytda qotib
-// yozilgan: `dates` belgisi yöq sozlamada soniyali "Hozir" - şu qotgan qiymat, u olinmaydi (qölda soniya kiritilmaydi).
+// yozilgan: `dates` belgisi yöq sozlamada soniyali "Hozir" - şu qotgan qiymat, u olinmaydi (soniyasi qölda yozilganini
+// ajratib bölmaydi, u ham olinmaydi).
 function savedReportFilters(rep, st) {
   const out = { ...(st.filters || {}) };
   if (st.dates) return out;
@@ -8054,7 +8056,11 @@ async function reportView(name) {
     } else {
       const auto = f.default && savedF[f.name] == null ? builtinDate(f.name) : null;
       const e = { param: f.name, label: lbl(f), inp: input(f, auto || (savedF[f.name] ?? (f.default || undefined)), { label: lbl(f), noCreate: true }) };
-      if (auto) e.auto = e.inp.el.value;
+      if (auto) {
+        e.auto = e.inp.el.value;
+        // Qölda yoki davr tugmasi bilan qöyilgan sana standartga teng bölsa ham - foydalanuvçi tanlovi.
+        for (const ev of ["input", "change"]) e.inp.el.addEventListener(ev, () => { e.chosen = true; });
+      }
       e.row = [e.label, e.inp.el];
       entries.push(e);
       filterRows.push(e.row);
@@ -8090,7 +8096,7 @@ async function reportView(name) {
   ]);
   // syncDates - har işga tuşişda standart sanalar ("Hozir", "bugun", "oy boşi") yangilanadi; foydalanuvçi özi qöygan
   // sanaga tegilmaydi. Davrning bir tomoni qölda qöyilgan bölsa, ikkinçisi ham joyida qoladi (davr teskari bölmasin).
-  const untouched = (e) => e.auto !== undefined && e.inp.el.value === e.auto;
+  const untouched = (e) => e.auto !== undefined && !e.chosen && e.inp.el.value === e.auto;
   const isAuto = (e) => untouched(e) && (!toE || (e !== fromE && e !== toE) || (untouched(fromE) && untouched(toE)));
   const syncDates = () => { for (const e of entries.filter(isAuto)) { e.inp.el.value = toLocalInput(builtinDate(e.param)); e.auto = e.inp.el.value; } };
   // Sozlamaga yoziladigan holat: avtomatik sana yozilmaydi, aks holda u şu yerda muzlab qolardi.

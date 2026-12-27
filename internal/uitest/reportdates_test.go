@@ -125,3 +125,36 @@ func TestUI_ReportSavedNowNotFrozen(t *testing.T) {
 	open()
 	p.reportDates("saqlangan payt", map[string]string{"Now": "2026-09-10"})
 }
+
+// Davr tugmasi yoki qölda qöyilgan sana standartga teng bölsa ham - foydalanuvçi tanlovi: «Mart» varianti aprelda ham mart.
+func TestUI_ReportChosenPeriodIsKept(t *testing.T) {
+	a, p := reportDatesApp(t)
+	p.clock("2027-03-15T10:00:00")
+	open := func() {
+		t.Helper()
+		p.do(`location.hash = "#/"`)
+		p.until("boş sahifa", `!document.querySelector("main .report-filter")`)
+		p.do(`location.hash = "#/report/DatesTest"`)
+		p.until("hisobot", `!!document.querySelector("main .report-filter")`)
+	}
+	save := func() {
+		t.Helper()
+		p.click("sozlaş", `[...document.querySelectorAll("main button")].find((b) => b.textContent.includes(t("report.setup")))`)
+		p.click("saqlaş", byText("main button", `t("report.setup_save")`))
+		p.toast("common.saved")
+	}
+	open()
+	p.click("şu oy", byText("main .presets button", `t("report.preset_month")`))
+	save()
+	p.clock("2027-04-10T10:00:00")
+	open()
+	p.reportDates("tugma bilan tanlangan mart", map[string]string{"From": "2027-03-01", "To": "2027-04-01", "Today": "2027-04-10"})
+
+	a.call("PUT", "/settings/user/report/DatesTest", map[string]any{}, nil)
+	open()
+	p.setDate("From", "2027-04-01T00:00:00") // standartning özi, lekin qölda yozilgan
+	save()
+	p.clock("2027-05-10T10:00:00")
+	open()
+	p.reportDates("qölda yozilgan aprel", map[string]string{"From": "2027-04-01", "To": "2027-05-01", "Today": "2027-05-10"})
+}
