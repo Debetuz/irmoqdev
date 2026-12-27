@@ -38,6 +38,10 @@ func translateError(err error) error {
 	}
 	var se *msqlite.Error
 	if errors.As(err, &se) {
+		// Band baza: asosiy kod pastki baytda (kengaytirilgan turlari ham - SQLITE_BUSY_SNAPSHOT va b.).
+		if c := se.Code() & 0xff; c == sqlite3.SQLITE_BUSY || c == sqlite3.SQLITE_LOCKED {
+			return fmt.Errorf("%w: %w", storage.ErrBusy, &Error{Op: "sql", Err: err})
+		}
 		switch se.Code() {
 		case sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
 			return fmt.Errorf("%w: %v", storage.ErrDuplicate, se)

@@ -40,6 +40,11 @@ var (
 
 	// ErrResultTooLarge — so'rov natijasi QueryOptions.MaxRows dan oshdi (filtr yoki LIMIT bering).
 	ErrResultTooLarge = errors.New("so'rov natijasi juda katta — filtr yoki LIMIT bering")
+
+	// ErrBusy - baza boşqa yozuv bilan band va kutiş vaqti tugadi (SQLite: bitta yozuvçi, busy_timeout). Amal
+	// bajarilmagan, şu sörovni birozdan keyin qaytariş mumkin. Avval bu xom "database is locked (SQLITE_BUSY)" matni
+	// bilan 400 bölib qaytar, mijoz dasturi uni doimiy xato deb qabul qilardi (2026-12-27 sinovi).
+	ErrBusy = errors.New("baza band — birozdan keyin qayta urining")
 )
 
 // ErrBadReference — yozuvdagi havola mavjud bo'lmagan yozuvga ishora qiladi (FK buzilishi).
