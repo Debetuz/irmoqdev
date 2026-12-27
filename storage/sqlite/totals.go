@@ -218,12 +218,11 @@ func (tt *sqlTotals) apply(ctx context.Context, conn execQuerier, deltas []stora
 		}
 		vals := make([]any, 0, len(cols))
 		for i, r := range tt.spec.Resources {
-			nv := current[i].Add(d.Res[i])
-			if r.Decimal {
-				vals = append(vals, nv.StringFixed(r.Scale))
-			} else {
-				vals = append(vals, nv.IntPart())
+			nv, err := totalsValue(r, current[i].Add(d.Res[i]))
+			if err != nil {
+				return fmt.Errorf("sqlite: totals %s.%s: %w", tt.totalsTable, tt.resCols[i], err)
 			}
+			vals = append(vals, nv)
 		}
 		vals = append(vals, newCount)
 		if found {
@@ -236,6 +235,18 @@ func (tt *sqlTotals) apply(ctx context.Context, conn execQuerier, deltas []stora
 		}
 	}
 	return nil
+}
+
+// totalsValue - jamlanma ustuniga yoziladigan qiymat. Butun sonli jami int64'ga sig'masa - xato (tranzaksiya bekor
+// böladi): IntPart uni jim boşqa songa aylantirardi, harakatlar böyiça hisob esa töliş xatosini beradi.
+func totalsValue(r storage.TotalsResource, v decimal.Decimal) (any, error) {
+	if r.Decimal {
+		return v.StringFixed(r.Scale), nil
+	}
+	if !v.BigInt().IsInt64() {
+		return nil, &storage.ValueError{Msg: errTextOverflow}
+	}
+	return v.IntPart(), nil
 }
 
 func isNoRows(err error) bool { return errors.Is(err, sql.ErrNoRows) }

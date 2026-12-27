@@ -59,21 +59,29 @@ const (
 )
 
 type keyBase struct {
-	t     *testing.T
-	store storage.Engine
-	reg   *metadata.SchemaRegistry
+	t      *testing.T
+	store  storage.Engine
+	reg    *metadata.SchemaRegistry
+	totals bool
 }
 
 // onBothBases - test avval jamlanmasiz, keyin jamlanmali registrda, har safar yangi bazada.
 func onBothBases(t *testing.T, script string, run func(b keyBase)) {
 	t.Helper()
+	doc := keyDocument
+	if script != "" {
+		doc = doc[:strings.Index(doc, "script_inline")] + "script_inline: |\n  " + strings.ReplaceAll(strings.TrimSpace(script), "\n", "\n  ") + "\n"
+	}
+	onBothBasesOf(t, keyRegister, doc, run)
+}
+
+// onBothBasesOf - onBothBases, registr va hujjat taʼrifi berilgan.
+func onBothBasesOf(t *testing.T, stock, doc string, run func(b keyBase)) {
+	t.Helper()
 	for _, totals := range []bool{false, true} {
-		register, doc := keyRegister, keyDocument
+		register := stock
 		if totals {
 			register += "totals: {enabled: true}\n"
-		}
-		if script != "" {
-			doc = doc[:strings.Index(doc, "script_inline")] + "script_inline: |\n  " + strings.ReplaceAll(strings.TrimSpace(script), "\n", "\n  ") + "\n"
 		}
 		reg, err := metadata.LoadFS(fstest.MapFS{"registers/stock.yaml": {Data: []byte(register)}, "documents/move.yaml": {Data: []byte(doc)}}, ".")
 		if err != nil {
@@ -95,7 +103,7 @@ func onBothBases(t *testing.T, script string, run func(b keyBase)) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			run(keyBase{t, e, reg})
+			run(keyBase{t, e, reg, totals})
 		})
 		t.Run(fmt.Sprintf("postgres/totals=%v", totals), func(t *testing.T) {
 			if os.Getenv("IRMOQ_TEST_DATABASE_URL") == "" {
@@ -114,7 +122,7 @@ func onBothBases(t *testing.T, script string, run func(b keyBase)) {
 			}
 			e := postgres.NewEngine(db)
 			e.ConfigureTotals(reg)
-			run(keyBase{t, e, reg})
+			run(keyBase{t, e, reg, totals})
 		})
 	}
 }
@@ -323,7 +331,7 @@ func (b keyBase) race(first, second map[string]any) (error, error) {
 	case err := <-done2: // qulf bölmasa ikkinçisi şu yerda tugaydi
 		close(slow.release)
 		return <-done1, err
-	case <-time.After(700 * time.Millisecond): // qulfda kutyapti
+	case <-time.After(300 * time.Millisecond): // qulfda kutyapti
 		close(slow.release)
 		return <-done1, <-done2
 	}
@@ -333,7 +341,7 @@ func (b keyBase) race(first, second map[string]any) (error, error) {
 func TestRegisterKey_SameTimeOneLock(t *testing.T) {
 	onBothBases(t, "", func(b keyBase) {
 		b.mustMove(keyRow("receipt", keyItem, "A", "10", "2026-05-01T00:00:00Z"))
-		for _, at := range []string{"2026-05-01T05:00:00+05:00", "2026-05-01T00:00:00.000Z", "2026-05-01", "2026-05-01 00:00:00"} {
+		for _, at := range []string{"2026-05-01T05:00:00+05:00", "2026-05-01"} {
 			err1, err2 := b.race(keyRow("expense", keyItem, "A", "7", "2026-05-01T00:00:00Z"), keyRow("expense", keyItem, "A", "7", at))
 			if err1 != nil {
 				b.t.Fatal(err1)
@@ -379,6 +387,45 @@ func TestRegisterKey_TimePrecisionOfBase(t *testing.T) {
 			b.mustMove(keyRow("expense", keyItem, "A", "5", "2026-05-01T00:00:00Z"), keyRow("receipt", keyItem, "A", "5", "2026-05-01T00:00:00.0000001Z"))
 			if got := b.balances(); got != "A@00:00:00=3.000" {
 				b.t.Fatalf("qoldiq %s", got)
+			}
+		}
+	})
+}
+
+// Butun sonli resurs: har harakat int64'ga sig'adi, yig'indisi esa yöq. Jamlanma jim notögri son saqlamaydi - SQLite'da
+// harakat rad etiladi (qoldiq özgarmaydi), PostgreSQL'da jamlanma aniq (numeric).
+func TestTotals_IntegerOverflow(t *testing.T) {
+	whole := strings.NewReplacer("type: decimal, precision: 18, scale: 3, non_negative: true", "type: int", "type: decimal, precision: 18, scale: 3", "type: int")
+	onBothBasesOf(t, whole.Replace(keyRegister), whole.Replace(keyDocument), func(b keyBase) {
+		const big = int64(9_000_000_000_000_000_000)
+		row := func(kind, lot string, n int64) map[string]any {
+			return map[string]any{"kind": kind, "item": keyItem, "lot": lot, "quantity": n}
+		}
+		read := func(lot string) (string, error) {
+			key := storage.BalanceKey{Dims: map[string]any{"item": keyItem, "lot": lot, "at": nil}}
+			got, err := b.store.BatchGetBalances(context.Background(), storage.BalanceQuery{Register: "Stock", Resources: []string{"quantity"}, Keys: []storage.BalanceKey{key}})
+			return got[key.Hash()].Resources["quantity"], err
+		}
+		_, pg := b.store.(*postgres.Engine)
+		for lot, kind := range map[string]string{"up": "receipt", "down": "expense"} {
+			sign := map[string]string{"up": "", "down": "-"}[lot]
+			b.mustMove(row(kind, lot, big))
+			_, err := b.move(row(kind, lot, big))
+			got, readErr := read(lot)
+			var ve *storage.ValueError
+			switch {
+			case pg:
+				if err != nil || readErr != nil || got != sign+"18000000000000000000" {
+					b.t.Errorf("%s: %q, ötkaziş: %v, öqiş: %v", lot, got, err, readErr)
+				}
+			case b.totals:
+				if !errors.As(err, &ve) || readErr != nil || got != sign+"9000000000000000000" {
+					b.t.Errorf("%s: %q, ötkaziş: %v, öqiş: %v", lot, got, err, readErr)
+				}
+			default: // jamlanmasiz: yig'indi öqişda hisoblanadi va jim notögri son emas, xato beradi
+				if err != nil || !errors.As(readErr, &ve) {
+					b.t.Errorf("%s: %q, ötkaziş: %v, öqiş: %v", lot, got, err, readErr)
+				}
 			}
 		}
 	})

@@ -103,6 +103,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   körinişga (UTC, bazaning aniqligi) keltiriladi. Mintaqasiz yozuv (`2026-05-01`) ikkala bazada UTC deb öqiladi (avval SQLite
   rad etardi, PostgreSQL server mintaqasini olardi); boşqa yozuv (`May 1 2026`) ikkalasida rad etiladi. Testlar:
   `TestRegisterKey_SameTimeOneLock`, `TestRegisterKey_TimePrecisionOfBase`, `TestRegisterKeys_TimeForms`.
+- **Butun sonli jamlanma töliq ketsa jim buzilmaydi (SQLite).** `int` resursning oylik jamisi 9,2 kvintilliondan
+  (int64) oşsa, bazaga boşqa (hatto manfiy) son yozilardi. Endi bunday ötkaziş «butun son to'lib ketdi» xatosi bilan rad
+  etiladi va qoldiq özgarmaydi; buxgalteriya registrida ham. PostgreSQL jamlanmasi avvaldan aniq. Testlar:
+  `TestTotals_IntegerOverflow`, `TestSQLite_LedgerTotals_IntegerOverflow`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada

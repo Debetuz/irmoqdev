@@ -180,11 +180,14 @@ func (lt *sqlLedgerTotals) apply(ctx context.Context, conn execQuerier, deltas [
 			continue
 		}
 		args := append([]any{}, keyArgs...)
-		for i, r := range lt.spec.Resources {
-			args = append(args, lt.encode(r, current[i].Add(d.Dt[i])))
-		}
-		for i, r := range lt.spec.Resources {
-			args = append(args, lt.encode(r, current[n+i].Add(d.Ct[i])))
+		for side, delta := range [][]decimal.Decimal{d.Dt, d.Ct} {
+			for i, r := range lt.spec.Resources {
+				v, err := totalsValue(r, current[side*n+i].Add(delta[i]))
+				if err != nil {
+					return fmt.Errorf("sqlite: ledger totals %s.%s: %w", lt.totalsTable, r.Name, err)
+				}
+				args = append(args, v)
+			}
 		}
 		args = append(args, newCount)
 		if _, err := upsStmt.exec(ctx, args...); err != nil {
@@ -192,13 +195,6 @@ func (lt *sqlLedgerTotals) apply(ctx context.Context, conn execQuerier, deltas [
 		}
 	}
 	return nil
-}
-
-func (lt *sqlLedgerTotals) encode(r storage.TotalsResource, v decimal.Decimal) any {
-	if r.Decimal {
-		return v.StringFixed(r.Scale)
-	}
-	return v.IntPart()
 }
 
 func (lt *sqlLedgerTotals) applyRecords(ctx context.Context, conn execQuerier, recs []storage.Record, sign int) error {
