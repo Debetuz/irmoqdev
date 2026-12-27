@@ -18,6 +18,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   sörovda. Ölçov (SQLite, 100 000 harakat, 300 kalit): jamlanmali registrda 29,5 ms örniga 11,8 ms, jamlanmasiz
   registrda 40,7 ms örniga 21,1 ms. Baza alohida serverda bölsa tarmoq kutişi ham kamayadi.
 
+- **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
+  tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
+  jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada
+  saqlanadigan qiymatda hisoblanadi. **Diqqat:** ilgari buzilgan jamlanma özi tuzalmaydi: `irmoqapi -totals check`,
+  kerak bölsa `-totals rebuild`. Testlar: `TestMovementDeltas_RoundsEachRowToScale`, `TestSQLite_Totals_OverScaleValues`.
+- Registrga keyin qöşilgan resurs: eski kalitga hujjat ötadi va bekor qilinadi (avval SQLite'da xato), Konfiguratorda
+  qöşilganda qoldiq röyxati dasturni qayta oçmasdan işlaydi. Test: `TestRun_TotalsRegister_ResourceAddedLater`.
+
 **Huquqlar (xatti-harakat özgardi)**
 
 - **Qator çeklovi (`row_access`) skript söroviga ham taʼsir qiladi.** Avval çeklangan sotuvçi «Qoldiq böyiça töldiriş»

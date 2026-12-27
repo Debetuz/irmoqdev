@@ -3045,6 +3045,14 @@ kaliti, generator BITTA (`planBalance` ichida optimizatsiya, alohida yo'l emas),
   barcha demo API testlari jamlanma yo'lidan o'tadi. Configure chaqirilmagan Engine jamlanmani YURITMAYDI va
   ishlatmaydi (lyotda — to'g'ri, faqat totals jadvali eskiradi; shuning uchun har ishga tushirishda Configure).
 - `metadata/totals_test.go`: yoqilgan / o'chirilgan / yo'q, turnover rad etiladi, sxema versiyasi o'zgaradi.
+- **Tuzatish (2026-12-19, Ibrohim qarori)**: delta HAR QATOR bo'yicha ustun shkalasigacha yumaloqlangan qiymatdan
+  hisoblanadi (`storage/totals.go` `storedValue`; `MovementDeltas` va `LedgerDeltas`). Sabab: baza qatorni shkalagacha
+  yumaloqlab saqlaydi, delta esa yumaloqlanmagan qiymatdan yig'ilib, faqat yig'indi yumaloqlanardi — skript `.round()`
+  qo'ymagan qiymatlarda jamlanma harakatlardan farq qilardi (0.004 + 0.004: qatorlar 0.00, jamlanma 0.01; chiqim 0.005
+  Unpost'dan keyin qoldiqni 0.01 ga oshirib qoldirardi; ledger'da debet aylanma != kredit aylanma). Rad etilgan variant:
+  shkaladan ortiq qiymatni `convertFieldValue`da rad etish — ishlayotgan mijoz skriptlarini sindirishi mumkin. Tuzatish
+  ILGARI buzilgan jamlanmani o'zi to'g'rilamaydi: `irmoqapi -totals check`, kerak bo'lsa `-totals rebuild`.
+  Testlar: `storage/totals_test.go`, `storage/{sqlite,postgres}/totals_scale_test.go`, `.../ledger_totals_scale_test.go`.
 Hali yo'q: (e) buxgalteriya registri totals; jamlanmani API orqali `as_of`ni UI'da tanlash; tarixni siqish.
 
 ### (e) Buxgalteriya registri jamlanmalari (`totals`) — QURILDI (2026-09-19)

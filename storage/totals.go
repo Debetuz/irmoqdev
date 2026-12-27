@@ -86,7 +86,8 @@ func TotalsMonthStart(t time.Time) time.Time {
 // MovementDeltas — registrga yozilgan (yoki o'chiriladigan) qatorlardan (o'lchovlar,
 // oy) bo'yicha ishorali deltalarni hisoblaydi. sign: +1 (yozish) yoki −1
 // (o'chirish). Qatorlar register jadvalining ustun nomlari bilan (dims, period,
-// movement_kind, resurslar). Decimal — shopspring (aniq), float yo'q.
+// movement_kind, resurslar). Decimal — shopspring (aniq), float yo'q. Har qator
+// qiymati yig'ishdan OLDIN ustun shkalasigacha yumaloqlanadi (storedValue).
 func MovementDeltas(spec TotalsSpec, recs []Record, sign int) ([]TotalsDelta, error) {
 	type acc struct {
 		delta TotalsDelta
@@ -130,7 +131,7 @@ func MovementDeltas(spec TotalsSpec, recs []Record, sign int) ([]TotalsDelta, er
 			if err != nil {
 				return nil, fmt.Errorf("totals %s: resurs %s: %w", spec.Register, res.Name, err)
 			}
-			a.delta.Res[i] = a.delta.Res[i].Add(v.Mul(s))
+			a.delta.Res[i] = a.delta.Res[i].Add(storedValue(res, v).Mul(s))
 		}
 		a.delta.Count += int64(sign)
 	}
@@ -139,6 +140,21 @@ func MovementDeltas(spec TotalsSpec, recs []Record, sign int) ([]TotalsDelta, er
 		out[i] = index[k].delta
 	}
 	return out, nil
+}
+
+// storedValue — resurs qiymati bazada SAQLANADIGAN ko'rinishda (2026-12-19).
+// Decimal ustun qatorni shkalagacha yumaloqlab saqlaydi (PostgreSQL
+// NUMERIC(p,s), SQLite toDBValue — ikkalasi ham yarimni noldan uzoqqa), demak
+// delta ham HAR QATOR bo'yicha shu qiymatdan hisoblanishi shart. Yig'indini
+// yumaloqlash (eski xulq) shkaladan ortiq kasrli qiymatlarda jamlanmani
+// harakatlar yig'indisidan ajratardi (0.004 + 0.004: qatorlar 0.00 + 0.00,
+// jamlanma 0.01), Unpost esa bazadagi qatorlardan hisoblangani uchun buni
+// qoplamasdi. Butun son resurs o'zgarishsiz.
+func storedValue(res TotalsResource, v decimal.Decimal) decimal.Decimal {
+	if res.Decimal {
+		return v.Round(res.Scale)
+	}
+	return v
 }
 
 func periodOf(v any) (time.Time, error) {

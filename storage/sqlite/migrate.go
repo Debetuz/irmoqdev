@@ -218,6 +218,12 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 	for table := range touched {
 		delete(e.cols, table)
 	}
+	// Ustun qo'shilgan BOSHQA jadvallar ham (registr, jamlanma, ma'lumot registri, leder — migrateNewTables,
+	// 2026-12-19): aks holda Konfigurator "▶" bilan registrga qo'shilgan resurs dastur qayta ishga tushguncha
+	// "noma'lum ustun" bo'lib qolardi (qoldiq ro'yxati va o'tkazish xato berardi).
+	for _, c := range changes {
+		delete(e.cols, c.Table)
+	}
 	e.mu.Unlock()
 	return changes, nil
 }
