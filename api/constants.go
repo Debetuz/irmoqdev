@@ -216,7 +216,7 @@ func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *meta
 	}
 	res, err := businesslogic.RunOnChange(s.reg(), script, businesslogic.OnChangeContext{
 		Target: doc, Section: section, Header: jsonPlain(header), Row: jsonPlain(row), Sections: secs,
-		Query: s.scriptQuery(r.Context()), Constants: consts,
+		Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
 	})
 	if err != nil {
 		writeError(w, err)

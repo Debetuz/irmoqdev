@@ -2,6 +2,7 @@ package businesslogic
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,9 +14,10 @@ import (
 // LangItem - global, metod, Tengo builtin yoki kalit so'z.
 type LangItem struct {
 	Name      string            `json:"name"`
-	Kind      string            `json:"kind"`            // global | method | builtin | keyword
+	Kind      string            `json:"kind"`            // global | method | namespace | builtin | keyword
 	Owner     string            `json:"owner,omitempty"` // metod egasi: "decimal", "movements", "catalogs", ...
 	Contexts  []string          `json:"contexts,omitempty"`
+	When      string            `json:"when,omitempty"` // faqat şu şartda bor (WhenBot, ...); böş - doim
 	Signature string            `json:"signature,omitempty"`
 	Doc       map[string]string `json:"doc,omitempty"` // til -> matn (ru, uz-Cyrl; qolganlari ru ga tushadi)
 }
@@ -33,9 +35,22 @@ const (
 	CtxQuestion  = "post_question" // o'tkazishdan oldingi savol (B67)
 	CtxPrint     = "print"         // bosma shakl maketi skripti (print_forms[].layout.script)
 	CtxExternal  = "post_external" // ötkazişdan oldingi taşqi çaqiruv (K1): prepare / finish
+	CtxMigration = "migration"     // app.yaml migrations: umumiy yordamçilar (is_filled, ...) va modullar yöq
+)
+
+// Kontekst içidagi şartlar (LangItem.When): global faqat şu holatda beriladi.
+const (
+	WhenExtension = "extension" // document_extension skripti
+	WhenBot       = "bot"       // Telegram bot işlovçisi (telegram_bots: handler)
+	WhenResult    = "result"    // `result:` bölimi bor işlov
+	WhenPrepare   = "prepare"   // post_external.prepare
+	WhenFinish    = "finish"    // post_external.finish
 )
 
 var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}
+
+// everyCtx - allCtx va migratsiya.
+var everyCtx = append(append([]string(nil), allCtx...), CtxMigration)
 
 func doc(ru, uz string) map[string]string { return map[string]string{"ru": ru, "uz-Cyrl": uz} }
 
@@ -66,7 +81,7 @@ var LangRef = []LangItem{
 		Doc: doc("Идентификатор проводимого документа.", "Ўтказилаётган ҳужжат идентификатори.")},
 	{Name: "period", Kind: "global", Contexts: []string{CtxPosting}, Signature: "period",
 		Doc: doc("Дата проведения (RFC3339).", "Ўтказиш санаси (RFC3339).")},
-	{Name: "doc_movements", Kind: "global", Contexts: []string{CtxPosting}, Signature: "doc_movements.<Регистр>",
+	{Name: "doc_movements", Kind: "global", Contexts: []string{CtxPosting}, When: WhenExtension, Signature: "doc_movements.<Регистр>",
 		Doc: doc("Только в расширении документа: движения, уже записанные основным скриптом.", "Фақат ҳужжат кенгайтмасида: асосий скрипт ёзган ҳаракатлар.")},
 
 	// --- Asosida kiritish ---
@@ -84,20 +99,20 @@ var LangRef = []LangItem{
 		Doc: doc("Установить поля текущей строки.", "Жорий қатор майдонларини ўрнатиш.")},
 
 	// --- Yozishdan oldin va o'tkazishdan oldin (B67) ---
-	{Name: "object", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "object.<поле>",
+	{Name: "object", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxExternal}, Signature: "object.<поле>",
 		Doc: doc("Записываемые значения: реквизиты справочника или шапка документа (decimal - число decimal, дата - строка RFC3339). Табличные части документа - глобалами по имени.",
 			"Ёзиладиган қийматлар: маълумотнома реквизитлари ёки ҳужжат шапкаси (decimal - decimal сон, сана - RFC3339 матн). Ҳужжат жадвал қисмлари - номи бўйича глобал.")},
 	{Name: "is_new", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "is_new",
 		Doc: doc("true - объект создается, false - изменяется.", "true - объект яратилмоқда, false - ўзгартирилмоқда.")},
-	{Name: "id", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "id",
+	{Name: "id", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxExternal}, Signature: "id",
 		Doc: doc("Идентификатор объекта (пусто при создании).", "Объект идентификатори (яратишда бўш).")},
-	{Name: "user", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "user",
+	{Name: "user", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxExternal}, Signature: "user",
 		Doc: doc("Имя пользователя (пусто, если вход не включен).", "Фойдаланувчи номи (кириш ёқилмаган бўлса бўш).")},
 	{Name: "set", Kind: "global", Contexts: []string{CtxWrite}, Signature: "set({поле: значение})",
 		Doc: doc("Изменить записываемые значения (проверяются как ввод пользователя).", "Ёзиладиган қийматларни ўзгартириш (фойдаланувчи киритгани каби текширилади).")},
 	{Name: "ask", Kind: "global", Contexts: []string{CtxQuestion}, Signature: "ask(\"вопрос\")",
 		Doc: doc("Спросить пользователя перед проведением: при согласии скрипт выполняется повторно с confirmed = true.", "Ўтказишдан олдин фойдаланувчидан сўраш: рози бўлса скрипт confirmed = true билан қайта бажарилади.")},
-	{Name: "confirmed", Kind: "global", Contexts: []string{CtxQuestion}, Signature: "confirmed",
+	{Name: "confirmed", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "confirmed",
 		Doc: doc("true - пользователь уже ответил \"да\" на вопрос ask.", "true - фойдаланувчи ask саволига \"ҳа\" деб жавоб берган.")},
 
 	// --- Ishlov ---
@@ -142,20 +157,20 @@ var LangRef = []LangItem{
 		Doc: doc("Входящий HTTP-запрос.", "Кирувчи HTTP сўров.")},
 	{Name: "respond", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "respond(статус[, тело])",
 		Doc: doc("Ответ HTTP-сервиса.", "HTTP сервис жавоби.")},
-	{Name: "documents", Kind: "global", Contexts: []string{CtxHTTP}, Signature: "documents.<Документ>.add({header: {...}, sections: {...}})",
+	{Name: "documents", Kind: "global", Contexts: []string{CtxProcessor, CtxHTTP}, Signature: "documents.<Документ>.add({header: {...}, sections: {...}})",
 		Doc: doc("Создание документа из HTTP-сервиса (через буфер, одной транзакцией).", "HTTP сервисдан ҳужжат яратиш (буфер орқали, битта транзакцияда).")},
 
 	// --- post_external (K1) ---
-	{Name: "request", Kind: "global", Contexts: []string{CtxExternal}, Signature: "request({url, method, headers, body})",
+	{Name: "request", Kind: "global", Contexts: []string{CtxExternal}, When: WhenPrepare, Signature: "request({url, method, headers, body})",
 		Doc: doc("prepare: один HTTP-запрос во внешнюю систему (фискальный чек, ЭСФ, маркировка). body - текст или карта (-> JSON). Отправляет платформа (server) или браузер кассира (client, только 127.0.0.1/localhost).",
 			"prepare: ташқи тизимга битта HTTP сўров (фискал чек, ЭҲФ, маркировка). body - матн ёки харита (-> JSON). Платформа (server) ёки кассир браузери (client, фақат 127.0.0.1/localhost) юборади.")},
-	{Name: "response", Kind: "global", Contexts: []string{CtxExternal}, Signature: "response.status, .body, .json",
+	{Name: "response", Kind: "global", Contexts: []string{CtxExternal}, When: WhenFinish, Signature: "response.status, .body, .json",
 		Doc: doc("finish: ответ внешней системы. Поле error в JSON читается как response.json[\"error\"] (error - ключевое слово Tengo).",
 			"finish: ташқи тизим жавоби. JSON'даги error майдони response.json[\"error\"] билан ўқилади (error - Tengo калит сўзи).")},
 	{Name: "result", Kind: "global", Contexts: []string{CtxExternal}, Signature: "result({поле: значение})",
 		Doc: doc("finish: подтверждение внешней системы в поля шапки (result_fields). reject(...) - система отказала, документ остаётся черновиком. В prepare вместо request(...) - результат сразу, без запроса (тестовый режим).",
 			"finish: ташқи тизим тасдиғи сарлавҳа майдонларига (result_fields). reject(...) - тизим рад этди, ҳужжат қоралама бўлиб қолади. prepare'да request(...) ўрнига - натижа дарҳол, сўровсиз (синов режими).")},
-	{Name: "unknown", Kind: "global", Contexts: []string{CtxExternal}, Signature: "unknown(\"сообщение\")",
+	{Name: "unknown", Kind: "global", Contexts: []string{CtxExternal}, When: WhenFinish, Signature: "unknown(\"сообщение\")",
 		Doc: doc("finish: ответ пришёл, но непонятно, создан ли чек: документ остаётся в состоянии \"результат неизвестен\", повторно не отправляется.",
 			"finish: жавоб келди, лекин чек чиққан-чиқмагани аниқ эмас: ҳужжат \"натижа номаълум\" ҳолатида қолади, қайта юборилмайди.")},
 
@@ -174,11 +189,11 @@ var LangRef = []LangItem{
 	// --- Umumiy ---
 	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
 		Doc: doc("Запрос на языке запросов IRMOQ (только чтение). Для контроля остатков - balances, не query.", "IRMOQ сўров тилида сўров (фақат ўқиш). Қолдиқ назорати учун - balances, query эмас.")},
-	{Name: "decimal", Kind: "global", Contexts: allCtx, Signature: "decimal(\"10.50\")",
+	{Name: "decimal", Kind: "global", Contexts: everyCtx, Signature: "decimal(\"10.50\")",
 		Doc: doc("Точное число. Деньги и количества - только decimal (не float). Операторы: + - * /, слева decimal.", "Аниқ сон. Пул ва миқдор - фақат decimal (float эмас). Операторлар: + - * /, чапда decimal.")},
 	{Name: "allocate", Kind: "global", Contexts: []string{CtxPosting}, Signature: "allocate(сумма, базы[, scale])",
 		Doc: doc("Пропорционально распределить сумму по базам; остаток округления - в последнюю строку.", "Суммани базалар бўйича мутаносиб тақсимлаш; яхлитлаш қолдиғи охирги қаторга.")},
-	{Name: "migrate", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "migrate.fill_null(цель, колонка, значение) / migrate.ensure_catalog(справочник, поле, значение[, реквизиты]) / migrate.ensure_constant(имя[, значение]) / migrate.lang",
+	{Name: "migrate", Kind: "global", Contexts: []string{CtxMigration}, Signature: "migrate.fill_null(цель, колонка, значение) / migrate.ensure_catalog(справочник, поле, значение[, реквизиты]) / migrate.ensure_constant(имя[, значение]) / migrate.lang",
 		Doc: doc("Только в скрипте миграции (app.yaml migrations): заполнить NULL-измерения; найти или создать элемент справочника; прочитать константу или заполнить пустую; migrate.lang - язык программы.", "Фақат миграция скриптида (app.yaml migrations): NULL ўлчовларни тўлдириш; маълумотнома элементини топиш ёки яратиш; константани ўқиш ёки бўшини тўлдириш; migrate.lang - дастур тили.")},
 	{Name: "http", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "http.get(url[, headers]) / http.post(url, body[, headers]) / http.call(имя, метод, путь[, body[, headers]])",
 		Doc: doc("Внешний HTTP-клиент (только для обработчиков; разрешённые домены в app.yaml http_allowed_domains).", "Ташқи HTTP мижоз (фақат ишловларда; рухсат этилган доменлар app.yaml http_allowed_domains да).")},
@@ -194,10 +209,18 @@ var LangRef = []LangItem{
 		Doc: doc("Одноразовая ссылка t.me/<бот>?start=<код>: по ней чат привязывается к элементу справочника.", "Бир марталик t.me/<бот>?start=<код> ҳавола: у орқали чат маълумотнома элементига боғланади.")},
 	{Name: "link_chat", Kind: "method", Owner: "telegram", Signature: "telegram.link_chat(id)",
 		Doc: doc("Только бот с register: contact и только когда в этом сообщении клиент прислал СВОЙ телефон (message.contact.own == true): привязать этот чат к элементу справочника (найденному по телефону или созданному catalogs.X.add). Привязка выполняется после успешного завершения обработки.", "Фақат register: contact боти ва фақат шу хабарда мижоз ЎЗ телефонини юборганда (message.contact.own == true): шу чатни маълумотнома элементига боғлаш (телефон бўйича топилган ёки catalogs.X.add билан яратилган). Боғлаш ишлов муваффақиятли тугагач бажарилади.")},
-	{Name: "message", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "message.text / voice_text / callback / file / from / target / linked / chat_id / event / contact",
+	{Name: "message", Kind: "global", Contexts: []string{CtxProcessor}, When: WhenBot, Signature: "message.text / voice_text / callback / file / from / target / linked / chat_id / event / contact",
 		Doc: doc("Только в обработчике бота (telegram_bots handler): входящее сообщение. linked - чат привязан (target - id элемента); не привязанному чату показывайте только открытые данные (товары, цены). event: \"start\" - /start непривязанного чата (register: contact), \"linked\" - только что привязан кодом. contact: {phone \"+998...\", first_name, last_name, own} - клиент нажал кнопку отправки телефона; own == true - это его собственный номер (подтверждён Telegram). callback - данные нажатой inline-кнопки. Голос переведён в текст (voice_text), если ИИ настроен.", "Фақат бот ишловчисида (telegram_bots handler): келган хабар. linked - чат боғланган (target - элемент id'си); боғланмаган чатга фақат очиқ маълумот (маҳсулот, нарх) кўрсатинг. event: \"start\" - боғланмаган чатнинг /start (register: contact), \"linked\" - код билан ҳозир боғланди. contact: {phone \"+998...\", first_name, last_name, own} - мижоз телефон юбориш тугмасини босди; own == true - бу ўз рақами (Telegram тасдиқлаган). callback - босилган inline тугма маълумоти. Овоз СИ созланган бўлса матнга айлантирилган (voice_text).")},
-	{Name: "reply", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "reply(текст | {text, buttons: [[\"Текст\", \"данные\"]], file, contact_button: \"Отправить телефон\", remove_keyboard: true})",
+	{Name: "reply", Kind: "global", Contexts: []string{CtxProcessor}, When: WhenBot, Signature: "reply(текст | {text, buttons: [[\"Текст\", \"данные\"]], file, contact_button: \"Отправить телефон\", remove_keyboard: true})",
 		Doc: doc("Только в обработчике бота: ответ в тот же чат. buttons - inline-кнопки (данные возвращаются в message.callback, до 64 байт). contact_button - кнопка под полем ввода, отправляет телефон клиента (message.contact); remove_keyboard - убрать её. contact_button нельзя вместе с buttons.", "Фақат бот ишловчисида: шу чатга жавоб. buttons - inline тугмалар (маълумоти message.callback га қайтади, 64 байтгача). contact_button - ёзиш майдони остидаги тугма, мижоз телефонини юборади (message.contact); remove_keyboard - уни ёпиш. contact_button билан buttons бирга бўлмайди.")},
+	{Name: "preview", Kind: "global", Contexts: []string{CtxProcessor}, When: WhenResult, Signature: "preview",
+		Doc: doc("Этап обработки с таблицей результата (`result:`): true - чтение (только заполнить таблицу), false - выполнение отмеченных строк.",
+			"Натижа жадвали бор ишлов (`result:`) босқичи: true - ўқиш (фақат жадвални тўлдириш), false - белгиланган қаторларни бажариш.")},
+	{Name: "selected", Kind: "global", Contexts: []string{CtxProcessor}, When: WhenResult, Signature: "selected(ключ)",
+		Doc: doc("Отметил ли пользователь строку результата с этим ключом (на этапе чтения - всегда false).",
+			"Фойдаланувчи шу калитли натижа қаторини белгилаганми (ўқиш босқичида доим false).")},
+	{Name: "result", Kind: "global", Contexts: []string{CtxProcessor}, When: WhenResult, Signature: "result.add(ключ, {поле: значение}[, {status, note, mark}])",
+		Doc: doc("Добавить строку в таблицу результата обработки (раздел `result:`).", "Ишлов натижа жадвалига қатор қўшиш (`result:` бўлими).")},
 	{Name: "dataset", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "dataset.put(\"Plan\", [{ustun: qiymat}, ...])",
 		Doc: doc("Набор данных с source: script (BI): после успешной обработки копия заменяется целиком; столбцы и типы проверяются по объявлению, деньги - decimal(...) или строка.", "source: script маълумотлар тўплами (BI): ишлов муваффақиятли тугагач нусха бутунлай алмашади; устунлар ва турлар эълон бўйича текширилади, пул - decimal(...) ёки матн.")},
 	{Name: "put", Kind: "method", Owner: "dataset", Signature: "dataset.put(имя, строки)",
@@ -222,9 +245,9 @@ var LangRef = []LangItem{
 	{Name: "get", Kind: "method", Owner: "onec", Signature: "onec.<подключение>.get(объект, guid[, expand])", Doc: doc("Один элемент по GUID (Ref_Key); не найден - undefined.", "Битта элемент GUID (Ref_Key) бўйича; топилмаса - undefined.")},
 	{Name: "onec_ref", Kind: "global", Contexts: []string{CtxFill}, Signature: "onec_ref(\"Items\", source.Номенклатура_Key)",
 		Doc: doc("Заполнение из документа 1С (based_on: onec): элемент справочника IRMOQ по GUID 1С (справочник с onec:). Не найден - по правилу missing (auto/ask - будет создан при записи, sync - сначала синхронизация).", "1С ҳужжатидан тўлдириш (based_on: onec): 1С GUID бўйича IRMOQ маълумотнома элементи (onec: бор маълумотнома). Топилмаса - missing қоидаси бўйича (auto/ask - сақлашда яратилади, sync - аввал синхронлаш).")},
-	{Name: "reject", Kind: "global", Contexts: allCtx, Signature: "reject(\"сообщение\")",
+	{Name: "reject", Kind: "global", Contexts: everyCtx, Signature: "reject(\"сообщение\")",
 		Doc: doc("Отказ: операция прерывается, сообщение показывается пользователю.", "Рад этиш: амал тўхтайди, хабар фойдаланувчига кўрсатилади.")},
-	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}, Signature: "constants.<константа>",
+	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}, Signature: "constants.<константа>",
 		Doc: doc("Значения констант конфигурации.", "Конфигурация константалари қийматлари.")},
 
 	// --- Metodlar ---
@@ -292,7 +315,20 @@ func LangRefText(ctx string) (string, error) {
 	want := strings.TrimSpace(ctx)
 	var b strings.Builder
 	n := 0
+	// absent - metod egasi global, lekin bu kontekstda yöq (migratsiyada query, movements, ...).
+	absent := func(owner string) bool {
+		global, here := false, false
+		for _, it := range LangRef {
+			if it.Kind == "global" && it.Name == owner {
+				global, here = true, here || slices.Contains(it.Contexts, want)
+			}
+		}
+		return global && !here
+	}
 	for _, it := range LangRef {
+		if want != "" && it.Kind == "method" && absent(it.Owner) {
+			continue
+		}
 		if want != "" && len(it.Contexts) > 0 {
 			ok := false
 			for _, c := range it.Contexts {
@@ -309,7 +345,7 @@ func LangRefText(ctx string) (string, error) {
 		if it.Owner != "" && !strings.HasPrefix(sig, it.Owner) {
 			sig = it.Owner + "." + strings.TrimPrefix(sig, ".")
 		}
-		fmt.Fprintf(&b, "%-8s %s", it.Kind, sig)
+		fmt.Fprintf(&b, "%-9s %s", it.Kind, sig)
 		if d := it.Doc["ru"]; d != "" {
 			b.WriteString("  - " + d)
 		}
@@ -320,7 +356,7 @@ func LangRefText(ctx string) (string, error) {
 		n++
 	}
 	if n == 0 {
-		return "", fmt.Errorf("unknown context %q (%s)", want, strings.Join(allCtx, ", "))
+		return "", fmt.Errorf("unknown context %q (%s)", want, strings.Join(everyCtx, ", "))
 	}
 	b.WriteString("keywords: " + strings.Join(TengoKeywords, " ") + "\n")
 	b.WriteString("Notes: comments are // only; decimal arithmetic needs decimal(...) on the left operand; negate with .neg(); reject(msg) stops the script.\n")

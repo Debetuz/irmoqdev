@@ -250,13 +250,13 @@ func (g *gen) source(src storage.PlanSource) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return t + " AS " + Ident(x.Alias), nil
+		return g.filtered(t, x.Alias, x.Filter)
 	case *storage.PlanSubquery:
 		sub, err := g.query(x.Query)
 		if err != nil {
 			return "", err
 		}
-		return "(" + sub + ") AS " + Ident(x.Alias), nil
+		return g.filtered("("+sub+")", x.Alias, x.Filter)
 	case *storage.PlanVirtual:
 		sub, err := g.virtual(x)
 		if err != nil {
@@ -265,6 +265,19 @@ func (g *gen) source(src storage.PlanSource) (string, error) {
 		return "(" + sub + ") AS " + Ident(x.Alias), nil
 	}
 	return "", fmt.Errorf("sqlgen: noma'lum manba turi %T", src)
+}
+
+// filtered - manba va uning qator çeklovi (PlanTable.Filter). Çeklov yöq bölsa SQL avvalgidek.
+func (g *gen) filtered(src, alias string, filter storage.PlanExpr) (string, error) {
+	src += " AS " + Ident(alias)
+	if filter == nil {
+		return src, nil
+	}
+	cond, err := g.expr(filter)
+	if err != nil {
+		return "", err
+	}
+	return "(SELECT * FROM " + src + " WHERE " + cond.SQL + ") AS " + Ident(alias), nil
 }
 
 func isNumeric(k storage.ValueKind) bool { return k == storage.ValInt || k == storage.ValDecimal }
@@ -336,6 +349,8 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 			col = "CAST(" + col + " AS TEXT)" // PostgreSQL JSONB -> matn (SQLite'da allaqachon matn)
 		}
 		return Operand{SQL: col, T: x.T}, nil
+	case *storage.PSubconto:
+		return Operand{SQL: g.d.SubcontoUUID(Ident(x.Alias)+"."+Ident(x.Column), x.Name), T: x.Type()}, nil
 	case *storage.PResultColumn:
 		return Operand{SQL: Ident(x.Name), T: x.T, Alias: true}, nil
 	case *storage.PLiteral:

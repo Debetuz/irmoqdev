@@ -315,6 +315,14 @@ narxni so'rov bilan oladi, harakat summasi 3 × 12.50 = 37.50; topilmagan tovard
 
 `based_on` (kirish asosida to'ldirish) skriptlarida ham `query.run` ishlaydi (`api/basedon.go`).
 
+**Qator çeklovi (2026-12-27).** Ötkazişdan boşqa hamma skriptda `query.*` foydalanuvçining `row_access` doirasida
+öqiydi (`query.RunScoped`, `query/scope.go`): şart rejaning HAR manbasiga qöyiladi - `FROM`, `JOIN`, havola böyiça
+yaşirin JOIN, içki sörov, tabel qismi, virtual jadvallar, `Dataset.X`. Ruxsat etilmagan qatorga havola `NULL` böladi.
+`query.privileged.run/get/rows/find/title/slice_last/account` - şu metodlarning çeklovsiz varianti; `query.account`
+ikkalasida bir xil (faqat hisob ID'si qaytadi). Ötkaziş skripti, `post_external`, reglament işlari va kiriş yoqilmagan
+baza çeklovsiz öqiydi. Rolda faqat `write` bölsa, skript öşa yoziladigan qatorlarni köradi. Qoldiq va aylanma jadvalida subkonto böyiça çeklov bölsa,
+şu subkonto turi sörovda qatnaşişi kerak, aks holda sörov xato bilan töxtaydi.
+
 **Hali yo'q:** so'rov natijasini qulflash.
 
 ## `Register.X.BalanceAndTurnover(&From, &To[, shart])` QURILDI (2026-09-24)

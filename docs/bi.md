@@ -75,7 +75,9 @@ POST /api/v1/bi/datasets/{name}/query
 
 Rolda `datasets: {Sales: [read]}`. Qator çeklovi (row_access) yoki yaşirin maydonli foydalanuvçiga dataset so'rovi 403:
 dataset so'rov tilida, RLS u yerda qo'llanmaydi (so'rov konsoli va so'rov hisobotlari bilan bir xil). `/metadata`da
-`datasets` - faqat ruxsat etilganlar.
+`datasets` - faqat ruxsat etilganlar. Skriptdagi `query` da `Dataset.X` foydalanuvçi doirasida öqiladi: jonli dataset
+içidagi obyektlar çeklovi böyiça, nusxa esa faqat `row_access: {datasets: ...}` qoidasi bölsa (aks holda xato). Işlov çeklangan qatorlarni öqigan bölsa,
+`dataset.put` rad etiladi: nusxa hamma uçun bitta. Uni reglament işi yoki çeklovsiz foydalanuvçi yangilaydi.
 
 ## Dashbord vidjeti
 

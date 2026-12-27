@@ -461,11 +461,20 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
    tanlanadigan ma'lumotnomalarni o'qish ruxsati ham kerak. Qator darajasi
    (RLS): rolda `row_access` (faqat o'z xaridori, o'z tovari, o'z hisoblari) va
    `hidden_fields` (maydonni yashirish) - namunalar `roles/regional_seller.yaml`,
-   `roles/items_clerk.yaml`. **Diqqat:** skript ichidagi `query.run` (forma
-   buyrug'i, `on_change`, to'ldirish) qator cheklovini hisobga OLMAYDI - cheklangan
-   rol ishlatadigan hujjatda bunday skript begona qatorni ko'rsatmasligiga o'zingiz
-   qarang (so'rovga foydalanuvchi atributi bo'yicha shart qo'shing). Foydalanuvchilar
-   fayli baza yonida (`<baza>.auth.json`), `-backup` uni ham saqlaydi.
+   `roles/items_clerk.yaml`. Skript içidagi `query` (forma buyrug'i, `on_change`,
+   töldiriş, `before_write`, işlov, çop şakli) ham faqat foydalanuvçiga ruxsat
+   etilgan qatorlarni öqiydi (IRMOQ 0.61), alohida şart yoziş kerak emas. Ötkaziş
+   skripti (`script`) hammasini öqiydi. Tekşiruvga hamma qator kerak bölsa
+   (masalan umumiy çegara), `query.privileged` yozing - natijasini
+   foydalanuvçiga körsatmang (`Sale`, `before_write`):
+   ```
+   open := query.privileged.run("SELECT COUNT(*) AS n FROM Document.Sale AS s WHERE s.customer = &C AND s.posted = FALSE", {C: object.customer})
+   if is_new && open[0].n >= 10 { reject("Bu xaridorda tugallanmagan sotuvlar köp") }
+   ```
+   Takror kodni skriptda tekşirmang: `indexes:` da `unique: true` hammaga işlaydi.
+   `hidden_fields` skript söroviga taʼsir qilmaydi: yaşirin maydonni skript formaga
+   çiqarmasin. Foydalanuvchilar fayli baza yonida (`<baza>.auth.json`), `-backup`
+   uni ham saqlaydi.
 
 17. **Hujjatlar jurnali — `journals/<nom>.yaml` (1C «Журнал документов»).** Bir nechta hujjat
     turini bitta ro'yxatda ko'rsatadi; bazaga ta'siri yo'q, ruxsat har hujjat turi bo'yicha.

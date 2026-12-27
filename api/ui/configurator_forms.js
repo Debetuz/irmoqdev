@@ -216,7 +216,7 @@ function ftHandler(key) {
       setStatus(t("cfg.ft.handler_saved") + " " + t("cfg.apply_hint"), "ok");
     } catch (err) { errBox.textContent = err.message; }
   };
-  const dlg = modalBox(`on_change: ${key}`, el("div", { class: "pad" }, scriptBox(text, (v) => { text = v; }, 320), errBox,
+  const dlg = modalBox(`on_change: ${key}`, el("div", { class: "pad" }, scriptBox(text, (v) => { text = v; }, 320, null, () => ({ kind: "document", name: cur.name, parent: "on_change", key })), errBox,
     el("div", { class: "ft-add-foot" }, el("button", { type: "button", class: "play", "data-handler-save": "1", onclick: save }, t("cfg.save")))),
   "", () => text === first || confirm(t("cfg.ft.discard")));
 }

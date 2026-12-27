@@ -36,6 +36,8 @@ type RowRule struct {
 	Field    string
 	Value    string
 	UserAttr string
+	// Ref - Field havola maydoni (Link'da aniqlanadi): atributdagi UUID kiçik harfga keltiriladi, bazada şunday turadi.
+	Ref bool
 
 	// Buxgalteriya registri qoidasi (Field bo'sh): provodka ko'rinadi, agar debet YOKI kredit hisobi
 	// Accounts (yoki foydalanuvchi atributi AccountsAttr — vergul bilan ajratilgan) ichida bo'lsa.
@@ -368,6 +370,9 @@ func (r *RoleDef) HiddenFields(group, object string) []string {
 // HasRowRules — rolda biror obyekt uchun qator cheklovi bormi.
 func (r *RoleDef) HasRowRules() bool { return len(r.rows) > 0 || len(r.hidden) > 0 }
 
+// HasRowAccess - rolda qator çeklovi bormi (yaşirin maydonlar hisobga olinmaydi).
+func (r *RoleDef) HasRowAccess() bool { return len(r.rows) > 0 }
+
 // CanSystem — tizim ruxsati (masalan SystemQuery).
 func (r *RoleDef) CanSystem(perm string) bool { return r.Can("system", "*", perm) }
 
@@ -502,7 +507,7 @@ func linkRowRules(el errorList, reg *SchemaRegistry, r *RoleDef) {
 			if !r.Can(group, obj, ActionRead) && !r.Can(group, obj, ActionWrite) {
 				el.addf(p, "Role.%s: %s — bu obyektga permissions'da ruxsat berilmagan, qator cheklovi ma'nosiz", r.Name, p)
 			}
-			for _, rule := range r.rows[group][obj] {
+			for ri, rule := range r.rows[group][obj] {
 				var f *FieldDef
 				for i := range fields {
 					if fields[i].Name == rule.Field {
@@ -514,6 +519,8 @@ func linkRowRules(el errorList, reg *SchemaRegistry, r *RoleDef) {
 					el.addf(p, "Role.%s: %s — %q maydoni yo'q", r.Name, p, rule.Field)
 				case f.Type != TypeString && f.Type != TypeRef && f.Type != TypeEnum:
 					el.addf(p, "Role.%s: %s — %q maydoni tenglik cheklovi uchun yaroqsiz (faqat string, ref, enum)", r.Name, p, rule.Field)
+				default:
+					r.rows[group][obj][ri].Ref = f.Type == TypeRef
 				}
 			}
 		}

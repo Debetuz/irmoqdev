@@ -107,6 +107,8 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 		Query:     s.scriptQuery(r.Context()),
 		Constants: consts,
 		OneC:      s.scriptOneC(r.Context()),
+
+		QueryPrivileged: s.scriptQueryPrivileged(r.Context()),
 	})
 	if err != nil {
 		writeError(w, draftScriptError(blanks, err))
@@ -124,11 +126,20 @@ func (s *Server) handleDocumentBasedOn(w http.ResponseWriter, r *http.Request) {
 }
 
 // scriptQuery — "asosida kiritish" skriptidagi `query.run(...)` uchun (posting'dagi
-// bilan bir xil qoida: faqat o'qish, natija chegarasi bilan).
+// bilan bir xil qoida: faqat o'qish, natija chegarasi bilan). ctx'dagi foydalanuvçining qator çeklovi bilan (rls_script.go).
 func (s *Server) scriptQuery(ctx context.Context) businesslogic.QueryRunner {
+	return s.scriptQueryScoped(ctx, s.rowScopes(ctx))
+}
+
+// scriptQueryPrivileged - `query.privileged.*`: qator çeklovisiz (skript muallifi oçiq soragan).
+func (s *Server) scriptQueryPrivileged(ctx context.Context) businesslogic.QueryRunner {
+	return s.scriptQueryScoped(ctx, nil)
+}
+
+func (s *Server) scriptQueryScoped(ctx context.Context, scope query.ScopeFunc) businesslogic.QueryRunner {
 	return func(src string, args map[string]interface{}) ([]businesslogic.QueryRow, error) {
 		args = s.withNowParams(src, args)
-		res, err := query.Run(ctx, s.Store, s.reg(), src, args, storage.QueryOptions{MaxRows: fillQueryMaxRows})
+		res, err := query.RunScoped(ctx, s.Store, s.reg(), src, args, scope, storage.QueryOptions{MaxRows: fillQueryMaxRows})
 		if err != nil {
 			return nil, err
 		}

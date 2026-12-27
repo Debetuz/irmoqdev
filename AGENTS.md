@@ -530,7 +530,10 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
    built on the query language with parameters - never by pasting values
    into the query text. Numeric helpers take and return decimal; `math`,
    `os` and `rand` are not opened. Every new helper gets a `LangRef` entry
-   (`langref_stdlib.go`) and a test in `stdlib_test.go`.
+   (`langref_stdlib.go`) and a test in `stdlib_test.go`. `LangItem.Contexts` and
+   `When` must match what the runner really adds: `irmoq check` rejects a
+   name used in a script kind that does not have it (`scriptplace.go`), and
+   `TestScriptPlaceMatchesRunners` compares the list with every runner.
 
 38. **Form scripts change the form, never the database (2026-12-07).**
     `on_change` scripts and `form_commands:` run in the same environment
@@ -1102,6 +1105,21 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     `ExplainScriptError`. A name that is not in the schema (constant, role in
     `notify`, dataset in `dataset.put`) is an error at run time and a warning
     in `CheckNames`; never return a silent `undefined`.
+82. **A script query reads only the rows its user may see (2026-12-27).** The
+    result of a form command, `on_change`, `based_on`, `before_write`,
+    processor or print script is shown to the user, so `query.*` there applies
+    the role's `row_access` (`api/rls_script.go` -> `query.RunScoped`; the
+    condition goes into the plan, on EVERY source). `query.privileged.*` is
+    the explicit way around it, for checks whose answer the user may see
+    (duplicate code, credit limit); `query.account` always resolves that way.
+    A processor that read narrowed rows may not `dataset.put`: the snapshot is
+    shared by every user. A new script context sets BOTH `Query`
+    and `QueryPrivileged` (`TestScriptQueryRunnersPaired`) and gets a row in
+    `api/rls_script_kinds_test.go` or `rls_script_more_test.go`. Posting and
+    `post_external` always read without the restriction: movements and the
+    fiscal request must not depend on who posts. A new kind of plan
+    source must be handled in `query/scope.go`; an unknown one is an error,
+    never an unfiltered read.
 
 ## Workflow discipline
 

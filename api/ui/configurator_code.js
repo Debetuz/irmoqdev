@@ -42,7 +42,10 @@ async function openAt(path, line, column) {
 
 // --- Xatolar qatorda --------------------------------------------------------
 
-function problemText(p) { return p.name ? t("cfg.check_unknown_name", { name: p.name }) : p.message; }
+function problemText(p) {
+  if (p.contexts) return t("cfg.check_wrong_place", { name: p.name, where: p.contexts.join(", ") });
+  return p.name ? t("cfg.check_unknown_name", { name: p.name }) : p.message;
+}
 
 function markersFor(model, problems) {
   const S = monaco.MarkerSeverity;
@@ -105,18 +108,19 @@ function renderProblems() {
 }
 
 // attachScriptCheck - xossalar oynasidagi skript muharriri (faylsiz): faqat belgilar, panel emas.
-function attachScriptCheck(ed) {
+function attachScriptCheck(ed, where) {
   let timer = 0, seq = 0;
   const run = async () => {
     const model = ed.getModel(), n = ++seq;
     if (!model) return;
     let list = [];
     if (model.getValue().trim()) {
-      try { list = (await api("POST", "/api/v1/configurator/check", { script: model.getValue() })).problems; } catch (_) { return; }
+      try { list = (await api("POST", "/api/v1/configurator/check", { script: model.getValue(), where: where ? where() : undefined })).problems; } catch (_) { return; }
     }
     if (n === seq && !model.isDisposed()) monaco.editor.setModelMarkers(model, "irmoq", markersFor(model, list));
   };
   ed.onDidChangeModelContent(() => { clearTimeout(timer); timer = setTimeout(run, CHECK_DELAY); });
+  ed.recheck = run; // matn özgarmay joyi özgarsa (asos manbasi almaştirilsa)
   run();
 }
 
@@ -319,6 +323,9 @@ async function definitionAt(model, position) {
   return null;
 }
 
+// isNamespace - `owner.name` metodlari bor iç nomlar fazosimi (query.privileged).
+const isNamespace = (ref, owner, name) => ref.items.some((x) => x.kind === "namespace" && x.owner === owner && x.name === name);
+
 // signatureAt - oçiq çaqiruvning parametrlari.
 async function signatureAt(model, position) {
   if (model.getLanguageId() === YAML_LANG && !inScriptBlock(model, position.lineNumber)) return null;
@@ -331,7 +338,7 @@ async function signatureAt(model, position) {
   const fn = mod && mod.exports.find((x) => x.name === name);
   const active = call.inMap ? 0 : call.args;
   if (fn && fn.func) return { signatures: [{ label: name + "(" + fn.params.join(", ") + ")", documentation: fn.doc, parameters: fn.params.map((x) => ({ label: x })) }], activeSignature: 0, activeParameter: Math.min(active, Math.max(0, fn.params.length - 1)) };
-  const it = ref.items.find((x) => x.name === name && (p.length === 1 ? x.kind !== "method" : x.owner === p[0])) || (p.length === 3 && ref.items.find((x) => x.name === p[0] && x.kind === "global"));
+  const it = ref.items.find((x) => x.name === name && (p.length === 1 ? x.kind !== "method" && x.kind !== "namespace" : x.owner === p[0])) || (p.length === 3 && ref.items.find((x) => x.name === p[0] && x.kind === "global"));
   if (!it || !it.signature) return null;
   return { signatures: [{ label: it.signature, documentation: { value: langDoc(it) }, parameters: [] }], activeSignature: 0, activeParameter: 0 };
 }

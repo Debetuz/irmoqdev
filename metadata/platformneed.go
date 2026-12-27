@@ -20,8 +20,8 @@ import (
 //  1. newerPlatformError: min_platform fayllar töliq öqilişidan OLDIN tekşiriladi - bitta aniq xabar çiqadi,
 //     yangi kalitlar haqidagi önlab xato emas.
 //  2. platformHint: min_platform past yozilgan bölsa ham nomaʼlum kalit yoki kind xatosi yoniga sabab qöşiladi.
-//  3. NeededPlatform: işlatilgan kalitlar talab qiladigan eng past versiya; `irmoq check` min_platform undan past
-//     bölsa ogohlantiradi (xato manbasida tuzatiladi).
+//  3. NeededPlatform: işlatilgan kalitlar va skriptdagi yangi nomlar (scriptNames) talab qiladigan eng past versiya;
+//     `irmoq check` min_platform undan past bölsa ogohlantiradi (xato manbasida tuzatiladi).
 
 // newerPlatformError - app.yaml / app_edition / package.yaml joriy IRMOQ'dan yangisini talab qilsa xato, aks holda nil.
 // Fayl ataylab yumşoq öqiladi: undagi boşqa kalitlar şu platformaga nomaʼlum bölişi mumkin.
@@ -119,6 +119,38 @@ var nodeShapes = map[string]reflect.Type{
 	"rawDataset.measures": reflect.TypeOf(map[string]rawMeasure(nil)),
 }
 
+// scriptNames - skriptda işlatiladigan, yangi versiyada qöşilgan nomlar. YAML kaliti emas, şuning uçun schema_keys.txt da
+// yöq: eski platformada konfiguratsiya oçiladi, skript esa işlayotganda yiqiladi. Yangi nom qöşilganda qator qöşiladi.
+var scriptNames = []struct {
+	name, version string
+	re            *regexp.Regexp
+}{
+	{"query.privileged", "0.61.0", regexp.MustCompile(`\bquery\s*\.\s*privileged\b`)},
+}
+
+// scriptNoise - izoh va matn literallari: ulardagi nom işlatilgan hisoblanmaydi.
+var scriptNoise = regexp.MustCompile("(?s)//[^\n]*|/\\*.*?\\*/|\"(?:\\\\.|[^\"\\\\\n])*\"|`[^`]*`")
+
+// scanScript - bitta skript matni (YAML qiymati yoki .tengo fayli).
+func (n *PlatformNeed) scanScript(file, src string) {
+	if n == nil {
+		return
+	}
+	clean := ""
+	for _, s := range scriptNames {
+		_, last, ok := strings.Cut(s.name, ".")
+		if ok && !strings.Contains(src, last) {
+			continue
+		}
+		if clean == "" {
+			clean = scriptNoise.ReplaceAllString(src, " ")
+		}
+		if s.re.MatchString(clean) && version.Compare(s.version, n.Version) > 0 {
+			*n = PlatformNeed{Version: s.version, Key: s.name, File: file}
+		}
+	}
+}
+
 // need - key (yoki "key=qiymat") hozirgidan yangiroq versiyada paydo bölgan bölsa, eslab qolinadi.
 func (n *PlatformNeed) need(file, key, name string) {
 	if v := schemaKeys()[key]; v != "" && version.Compare(v, n.Version) > 0 {
@@ -137,6 +169,7 @@ func (n *PlatformNeed) walk(file, path string, node *yaml.Node, t reflect.Type) 
 	switch {
 	case node.Kind == yaml.ScalarNode:
 		n.need(file, path+"="+node.Value, node.Value)
+		n.scanScript(file, node.Value)
 	case t.Kind() == reflect.Slice && node.Kind == yaml.SequenceNode:
 		for _, c := range node.Content {
 			n.walk(file, path, c, t.Elem())

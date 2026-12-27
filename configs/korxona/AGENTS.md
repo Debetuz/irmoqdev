@@ -319,6 +319,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
    dasturning "Foydalanuvchilar" sahifasidan yarating: **birinchi yaratilgan
    foydalanuvchi avtomatik admin bo'ladi va kirishni yoqadi** (shundan oldin
    dastur parolsiz ochiq). Hujjatda yozish/o'tkazish ruxsati bo'lsa, unda
-   tanlanadigan ma'lumotnomalarni o'qish ruxsati ham kerak. Faqat OBYEKT
-   darajasi; qator darajasidagi cheklov (RLS) hali yo'q. Foydalanuvchilar
+   tanlanadigan ma'lumotnomalarni o'qish ruxsati ham kerak. Qator
+   darajasi: rolda `row_access` (faqat öz ombori, öz xaridori); skript içidagi
+   `query` ham şu doirada öqiydi (IRMOQ 0.61). Foydalanuvchilar
    fayli baza yonida (`<baza>.auth.json`), `-backup` uni ham saqlaydi.

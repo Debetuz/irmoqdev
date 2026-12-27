@@ -105,6 +105,8 @@ func (s *Server) handleHTTPService(w http.ResponseWriter, r *http.Request) {
 		Request:   businesslogic.HTTPRequest{Method: r.Method, Path: rest, Params: params, Query: query, Body: body, User: user},
 		Query:     s.scriptQuery(r.Context()),
 		Constants: consts,
+
+		QueryPrivileged: s.scriptQueryPrivileged(r.Context()),
 	})
 	if err != nil {
 		writeError(w, err)

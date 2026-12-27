@@ -1,0 +1,241 @@
+package schemacheck
+
+import (
+	"io/fs"
+	"path"
+	"slices"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/Debetuz/irmoqdev/businesslogic"
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+// Where - skriptning sxemadagi joyi: qaysi nomlar bilan bajarilişi şundan aniqlanadi (C-F6). Konfigurator xossalar
+// oynasi ham şu şaklda yuboradi (POST /configurator/check, "where").
+type Where struct {
+	Kind   string `json:"kind"`             // fayl turi: document, processor, app, ...
+	Name   string `json:"name"`             // obyekt nomi (document_extension'da - extends)
+	Parent string `json:"parent,omitempty"` // skript turgan bölim: "", based_on, on_change, layout, ...
+	Key    string `json:"key"`              // script_inline, before_write, prepare, ...
+	Source string `json:"source,omitempty"` // based_on manba hujjati
+}
+
+// Script - YAML daraxtidagi bitta skript: matn (File böş) yoki `script: <fayl>` havolasi.
+type Script struct {
+	Node  *yaml.Node
+	Where Where
+	File  string
+}
+
+// scriptKeys - qiymati Tengo matni bölgan YAML kalitlari (`script:` fayl yöli ham bölişi mumkin).
+var scriptKeys = map[string]bool{"script_inline": true, "before_write": true, "post_question": true, "script": true}
+
+// kindOf - fayl turi; yozilmagan bölsa papka nomidan (yuklovçi kabi).
+func kindOf(root *yaml.Node, rel string) string {
+	if k := scalar(root, "kind"); k != "" {
+		return k
+	}
+	return metadata.InferKind(rel)
+}
+
+// Scripts - YAML daraxtidagi barça skriptlar (fayldagi tartibda). rel - fayl yöli.
+func Scripts(root *yaml.Node, rel string) []Script {
+	var out []Script
+	base := Where{Kind: kindOf(root, rel), Name: scalar(root, "name")}
+	if base.Kind == "document_extension" {
+		base.Name = scalar(root, "extends")
+	}
+	add := func(n *yaml.Node, w Where) {
+		if n.Kind != yaml.ScalarNode || strings.TrimSpace(n.Value) == "" {
+			return
+		}
+		sc := Script{Node: n, Where: w}
+		// Fayl yöli faqat `script:` da; forma buyruği va çop maketida u ham matn (metadata/formcommand.go, printlayout.go).
+		if w.Key == "script" && w.Parent != "form_commands" && w.Parent != "layout" {
+			sc.File = path.Clean(strings.ReplaceAll(strings.TrimSpace(n.Value), "\\", "/"))
+		}
+		out = append(out, sc)
+	}
+	type visit struct {
+		n      *yaml.Node
+		parent string
+	}
+	seen := map[visit]bool{} // langar özini özi körsatişi yoki köp takrorlanişi mumkin
+	var walk func(n *yaml.Node, parent string)
+	walk = func(n *yaml.Node, parent string) {
+		if n = deref(n); n == nil || seen[visit{n, parent}] {
+			return
+		}
+		seen[visit{n, parent}] = true
+		switch n.Kind {
+		case yaml.MappingNode:
+			w := base
+			w.Parent = parent
+			if parent == "based_on" {
+				w.Source = scalar(n, "source")
+			}
+			for _, e := range entries(n) {
+				k, v := e.key, e.value
+				if scriptKeys[k] || parent == "on_change" || parent == "post_external" && (k == "prepare" || k == "finish") {
+					w.Key = k
+					add(v, w)
+					continue
+				}
+				walk(v, k)
+			}
+		case yaml.SequenceNode:
+			for _, c := range n.Content {
+				walk(c, parent)
+			}
+		}
+	}
+	if root != nil {
+		walk(root, "")
+	}
+	return out
+}
+
+// placeIndex - joyni global nomlarga aylantiriş uçun sxemadan keraklisi. Fayllardan öqiladi: sxema xatoli bölsa ham
+// skriptlar töğri tekşiriladi.
+type placeIndex struct {
+	sections map[string][]string // hujjat (kiçik harf) -> tabel qismlari
+	all      []string            // hamma hujjatlarning qismlari
+	results  map[string]bool     // `result:` bölimi bor işlovlar
+	bots     map[string]bool     // Telegram bot işlovçilari
+	anyBot   bool                // app.yaml da bot bor
+	files    map[string][]Where  // x.tengo -> uni ulagan joylar
+}
+
+func newPlaceIndex(fsys fs.FS, tree func(string) *yaml.Node) *placeIndex {
+	ix := &placeIndex{sections: map[string][]string{}, results: map[string]bool{}, bots: map[string]bool{}, files: map[string][]Where{}}
+	for _, f := range scriptFiles(fsys) {
+		root := tree(f)
+		if root == nil || strings.EqualFold(path.Ext(f), ".tengo") {
+			continue
+		}
+		name := strings.ToLower(scalar(root, "name"))
+		switch kindOf(root, f) {
+		case "document":
+			secs := []string{}
+			for _, e := range entries(mapValue(root, "tabular_sections")) {
+				secs = append(secs, e.key)
+			}
+			ix.sections[name] = secs
+			for _, s := range secs {
+				if !slices.Contains(ix.all, s) {
+					ix.all = append(ix.all, s)
+				}
+			}
+		case "processor":
+			if r := mapValue(root, "result"); r != nil && len(r.Content) > 0 {
+				ix.results[name] = true
+			}
+		case "app":
+			if bots := mapValue(root, "telegram_bots"); bots != nil {
+				ix.anyBot = ix.anyBot || len(bots.Content) > 0
+				for _, b := range bots.Content {
+					if p, ok := strings.CutPrefix(strings.TrimSpace(scalar(b, "handler")), "Processor."); ok {
+						ix.bots[strings.ToLower(p)] = true
+					}
+				}
+			}
+		}
+		for _, sc := range Scripts(root, f) {
+			if sc.File != "" {
+				ix.files[sc.File] = append(ix.files[sc.File], sc.Where)
+			}
+		}
+	}
+	return ix
+}
+
+// check - skriptni joyi böyiça tekşiradi. Joyi nomaʼlum bölsa hamma nomlar qabul qilinadi.
+func (ix *placeIndex) check(modules map[string]string, src string, w Where) []businesslogic.ScriptProblem {
+	if pl, ok := ix.place(w); ok {
+		return businesslogic.CheckScriptAt(modules, src, pl, ix.all)
+	}
+	return businesslogic.CheckScript(modules, src, append(businesslogic.LangGlobals(), ix.all...))
+}
+
+func (ix *placeIndex) place(w Where) (businesslogic.ScriptPlace, bool) {
+	name := strings.ToLower(w.Name)
+	// docPlace - hujjat qismlari körinadigan skript. Hujjat topilmasa (sxema xatosi) qismlar cheklanmaydi.
+	docPlace := func(ctx, doc string, when ...string) (businesslogic.ScriptPlace, bool) {
+		secs, ok := ix.sections[strings.ToLower(doc)]
+		if !ok {
+			secs = ix.all
+		}
+		return businesslogic.ScriptPlace{Context: ctx, When: when, Sections: secs}, true
+	}
+	plain := func(ctx string, when ...string) (businesslogic.ScriptPlace, bool) {
+		return businesslogic.ScriptPlace{Context: ctx, When: when}, true
+	}
+	if w.Parent == "layout" {
+		return docPlace(businesslogic.CtxPrint, name)
+	}
+	switch w.Kind {
+	case "document":
+		switch w.Parent {
+		case "":
+			switch w.Key {
+			case "script", "script_inline":
+				return docPlace(businesslogic.CtxPosting, name)
+			case "before_write":
+				return docPlace(businesslogic.CtxWrite, name)
+			case "post_question":
+				return docPlace(businesslogic.CtxQuestion, name)
+			}
+		case "on_change", "form_commands":
+			return plain(businesslogic.CtxOnChange)
+		case "based_on":
+			if w.Source == "" { // `onec:` - manba boşqa tizim hujjati, qismlari `source` içida
+				return plain(businesslogic.CtxFill)
+			}
+			return docPlace(businesslogic.CtxFill, w.Source)
+		case "post_external":
+			if w.Key == "prepare" {
+				return docPlace(businesslogic.CtxExternal, name, businesslogic.WhenPrepare)
+			}
+			return docPlace(businesslogic.CtxExternal, name, businesslogic.WhenFinish)
+		}
+	case "document_extension":
+		if w.Parent == "" {
+			return docPlace(businesslogic.CtxPosting, name, businesslogic.WhenExtension)
+		}
+	case "catalog":
+		if w.Parent == "" && w.Key == "before_write" {
+			return plain(businesslogic.CtxWrite)
+		}
+	case "processor":
+		pl := businesslogic.ScriptPlace{Context: businesslogic.CtxProcessor}
+		if ix.bots[name] {
+			pl.When = append(pl.When, businesslogic.WhenBot)
+		} else if !ix.anyBot { // asos yoki paket alohida tekşirilmoqda: botni qatlam ulaşi mumkin
+			pl.Maybe = append(pl.Maybe, businesslogic.WhenBot)
+		}
+		if ix.results[name] {
+			pl.When = append(pl.When, businesslogic.WhenResult)
+		}
+		return pl, true
+	case "http_service":
+		return plain(businesslogic.CtxHTTP)
+	case "chart_of_accounts_mapping":
+		return plain(businesslogic.CtxMapping)
+	case "chart_of_calculations":
+		return plain(businesslogic.CtxFormula)
+	case "app":
+		if w.Parent == "migrations" {
+			return plain(businesslogic.CtxMigration)
+		}
+	}
+	return businesslogic.ScriptPlace{}, false
+}
+
+func scalar(n *yaml.Node, key string) string {
+	if v := mapValue(n, key); v != nil && v.Kind == yaml.ScalarNode {
+		return strings.TrimSpace(v.Value)
+	}
+	return ""
+}

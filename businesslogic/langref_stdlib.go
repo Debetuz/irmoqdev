@@ -11,6 +11,10 @@ func init() {
 		return LangItem{Name: name, Kind: "method", Owner: owner, Signature: sig, Doc: doc(ru, uz)}
 	}
 	b := func(name, sig, ru, uz string) LangItem {
+		return LangItem{Name: name, Kind: "builtin", Contexts: everyCtx, Signature: sig, Doc: doc(ru, uz)}
+	}
+	// imp - faqat sxema skriptida bor modul (migratsiyada `irmoq` yöq, `json` esa standart: sonni float qiladi).
+	imp := func(name, sig, ru, uz string) LangItem {
 		return LangItem{Name: name, Kind: "builtin", Contexts: allCtx, Signature: sig, Doc: doc(ru, uz)}
 	}
 	oc := func(name, sig, ru, uz string) LangItem {
@@ -81,9 +85,9 @@ func init() {
 			"Безопасная арифметическая формула (язык formula:): + - * /, скобки, sum(таблица.колонка), round, abs, min, max. Для формул, хранящихся в данных (вместо Вычислить).",
 			"Хавфсиз арифметик формула (formula: тили): + - * /, қавс, sum(жадвал.устун), round, abs, min, max. Маълумотда сақланган формулалар учун (Вычислить ўрнига)."),
 		// --- модули ---
-		b("irmoq", "irmoq := import(\"irmoq\")", "Модуль для общих модулей (они не видят глобальные): decimal, reject, allocate и все функции выше.",
+		imp("irmoq", "irmoq := import(\"irmoq\")", "Модуль для общих модулей (они не видят глобальные): decimal, reject, allocate и все функции выше.",
 			"Умумий модуллар учун модуль (улар глобалларни кўрмайди): decimal, reject, allocate ва юқоридаги барча функциялар."),
-		b("json", "json := import(\"json\")", "json.decode(строка) - числа становятся decimal; json.encode(значение).",
+		imp("json", "json := import(\"json\")", "json.decode(строка) - числа становятся decimal; json.encode(значение).",
 			"json.decode(матн) - сонлар decimal бўлади; json.encode(қиймат)."),
 		b("text", "text := import(\"text\")", "Строки: contains, replace, split, join, trim, to_upper, to_lower, pad_left, re_match, re_replace и др.",
 			"Матн: contains, replace, split, join, trim, to_upper, to_lower, pad_left, re_match, re_replace ва б."),
@@ -100,6 +104,9 @@ func init() {
 		m("decimal", "ln", "x.ln(знаков)", "Натуральный логарифм; число должно быть больше нуля.", "Натурал логарифм; сон нолдан катта бўлиши керак."),
 		m("decimal", "exp", "x.exp(знаков)", "Экспонента (аргумент -200..200).", "Экспонента (аргумент -200..200)."),
 		// --- query ---
+		LangItem{Name: "privileged", Kind: "namespace", Owner: "query", Contexts: allCtx, Signature: "query.privileged.run(...) / .get / .rows / .find / .title / .slice_last / .account",
+			Doc: doc("Те же методы без ограничения строк роли (row_access). Обычный query видит только строки, доступные пользователю; проведение всегда читает без ограничения. Использовать только для проверок и справочных значений, результат которых пользователь может видеть.",
+				"Шу методларнинг ўзи, лекин ролнинг қатор чекловисиз (row_access). Оддий query фақат фойдаланувчига рухсат этилган қаторларни кўради; ўтказиш доим чекловсиз ўқийди. Фақат фойдаланувчи кўриши мумкин бўлган натижалар ва текширувлар учун ишлатинг.")},
 		m("query", "get", "query.get(\"Catalog.Items\", id)", "Одна запись по id (или undefined).", "id бўйича битта ёзув (ёки undefined)."),
 		m("query", "rows", "query.rows(\"Document.Sale.rows\", id_документа)", "Строки табличной части документа (по line_no).", "Ҳужжат жадвал қисми қаторлари (line_no бўйича)."),
 		m("query", "find", "query.find(\"Catalog.Items\", {code: \"A-1\"}[, limit])", "Записи по равенству колонок (не более 1000).", "Устунлар тенглиги бўйича ёзувлар (кўпи билан 1000)."),

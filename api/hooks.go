@@ -49,7 +49,7 @@ func (s *Server) beforeWrite(r *http.Request, c hookCall) (map[string]any, error
 	}
 	res, err := businesslogic.RunBeforeWrite(s.reg(), c.script, businesslogic.HookContext{
 		Name: c.name, Fields: c.fields, Object: c.object, SectionDefs: c.sectionDefs, Sections: c.sections,
-		IsNew: c.isNew, ID: c.id, User: principalName(r), Query: s.scriptQuery(r.Context()), Constants: consts,
+		IsNew: c.isNew, ID: c.id, User: principalName(r), Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
 	})
 	if err != nil {
 		return nil, err
@@ -153,7 +153,7 @@ func (s *Server) postQuestion(r *http.Request, doc *metadata.DocumentDef, id str
 	}
 	res, err := businesslogic.RunPostQuestion(s.reg(), doc.PostQuestion, businesslogic.HookContext{
 		Name: "Document." + doc.Name, Fields: doc.HeaderFields, Object: header, SectionDefs: doc.TabularSections, Sections: sections,
-		ID: id, User: principalName(r), Confirmed: confirmed, Query: s.scriptQuery(r.Context()), Constants: consts,
+		ID: id, User: principalName(r), Confirmed: confirmed, Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
 	})
 	if err != nil {
 		return err

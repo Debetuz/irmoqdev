@@ -77,6 +77,35 @@ func TestLoad_NeededPlatform(t *testing.T) {
 	}
 }
 
+// Kalit emas, skriptdagi yangi nom ham versiya talab qiladi: eski platformada u faqat işlayotganda yiqilardi.
+func TestLoad_NeededPlatform_ScriptNames(t *testing.T) {
+	cat := "kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n"
+	proc := func(script string) string {
+		return "kind: processor\nname: Job\nscript_inline: |\n  " + script + "\n"
+	}
+	for _, c := range []struct {
+		name, file, body, want string
+	}{
+		{"skript", "processors/job.yaml", proc(`log(string(len(query.privileged.find("Catalog.Items", {}))))`), "0.61.0"},
+		{"boşliq bilan", "processors/job.yaml", proc(`log(string(len(query . privileged.find("Catalog.Items", {}))))`), "0.61.0"},
+		{"izohda", "processors/job.yaml", proc(`log("x") // query.privileged kerak emas`), "0.6.2"},
+		{"matnda", "processors/job.yaml", proc(`log("query.privileged")`), "0.6.2"},
+		{"modul", "modules/util.tengo", "export { n: func(query) { return len(query.privileged.find(\"Catalog.Items\", {})) } }\n", "0.61.0"},
+	} {
+		reg, err := loadFiles(map[string]string{"catalogs/items.yaml": cat, c.file: c.body})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		n := reg.NeededPlatform
+		if c.want == "0.61.0" && (n.Version != c.want || n.Key != "query.privileged" || n.File != c.file) {
+			t.Errorf("%s: %+v", c.name, n)
+		}
+		if c.want != "0.61.0" && n.Key == "query.privileged" {
+			t.Errorf("%s: skriptda işlatilmagan: %+v", c.name, n)
+		}
+	}
+}
+
 // checkSchemaKeys - st ning yaml kalitlari; nomsiz içki struct kaliti "rawApp.backup.every" körinişida yoziladi.
 func checkSchemaKeys(t *testing.T, file, owner string, st *ast.StructType) {
 	t.Helper()

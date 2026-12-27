@@ -26,6 +26,23 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Registrga keyin qöşilgan resurs: eski kalitga hujjat ötadi va bekor qilinadi (avval SQLite'da xato), Konfiguratorda
   qöşilganda qoldiq röyxati dasturni qayta oçmasdan işlaydi. Test: `TestRun_TotalsRegister_ResourceAddedLater`.
 
+**Huquqlar (xatti-harakat özgardi)**
+
+- **Qator çeklovi (`row_access`) skript söroviga ham taʼsir qiladi.** Avval çeklangan sotuvçi «Qoldiq böyiça töldiriş»
+  kabi tugma orqali boşqa tovarlar qoldig'ini körardi. Endi forma buyrug'i, `on_change`, asosida kiritiş, `before_write`,
+  savol, işlov va çop şakli skriptidagi `query` faqat foydalanuvçiga ruxsat etilgan qatorlarni öqiydi.
+- **Yangi `query.privileged`** - şu metodlarning çeklovsiz varianti (`run`, `get`, `rows`, `find`, `title`, `slice_last`,
+  `account`): takror kod yoki umumiy qarz kabi tekşiruvlar uçun. Uni işlatgan sxemaga `min_platform: 0.61` kerak,
+  `irmoq check` buni eslatadi.
+- `query.account` hisobni doim töliq qidiradi: tovar guruhi foydalanuvçiga yaşirin bölsa ham ötkazişdagi hisob qaytadi.
+- Işlov faqat bir qism qatorni öqigan bölsa, `dataset.put` rad etiladi va heç narsa yozilmaydi: nusxa hamma uçun bitta.
+- Özgarmaydi: ötkaziş skripti va `post_external` hammasini öqiydi; `row_access` yöq rollar, administrator va reglament
+  işlari. HTTP xizmat va 1C dan yuklaş çeklangan foydalanuvçiga avvalgidek yopiq.
+- **Yangilaşdan oldin** `row_access` li rol bölsa, skriptlarni körib çiqing. Hamma qatorga tayanganini (takror
+  tekşiruvi, umumiy çegara) `query.privileged` ga ötkazing. Avval işlagan ikki sörov endi xato beradi:
+  - nusxa `Dataset.X`, agar rolda `row_access: {datasets: ...}` qoidasi bölmasa;
+  - provodka qoldig'i yoki aylanmasi, agar qoida subkonto böyiça bölsa-yu, şu subkonto sörov argumentlarida bölmasa.
+
 **Hujjatlar**
 
 - Yangi qöllanma: «Qoldiq nazorati va tannarx» - `docs/qollanma_qoldiq_va_tannarx.md` va `.html`.
@@ -64,6 +81,22 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - `savdo`: maʼlumotnomalar nom böyiça tartiblanadi. `korxona`: menyudagi ikki bir xil nom ajratildi.
 - Namunalarda qoldiq resurslarida `non_negative` aniq yozildi (`false` - avvalgi xatti-harakat), `min_platform` kötarildi.
 - GitHub Actions qadamlari Node.js 24 versiyalariga ötkazildi.
+
+**Konfiguratsiyani tekşiriş**
+
+- **`irmoq check` skriptni turi böyiça tekşiradi.** Avval boşqa turdagi skript nomi ötib ketardi: ötkaziş skriptidagi
+  `catalogs.X.add` ga tekşiruv OK derdi, hujjat esa har safar yiqilardi. Endi ötkaziş, asosida kiritiş, `on_change`,
+  `before_write`, işlov, HTTP servis, çop şakli, migratsiya va boşqa turlarning har biri faqat özida bor nomlar bilan
+  tekşiriladi. Bunday nom - xato (`irmoq check` 1 kodi bilan tugaydi), xabarda u qaysi skriptlarda borligi yoziladi.
+- Yana topiladi: boşqa hujjatning tabel qismi, platforma nomi bilan atalgan özgaruvçi (`period := 1`), `result:` siz
+  işlovda `preview`, bot işlovçisi bölmagan işlovda `reply`, `on_change` kabi kalitga skript örniga yozilgan fayl yöli.
+  `script: x.tengo` fayllari uni ulagan joy, `tests/*.tengo` testlarda bor nomlar böyiça tekşiriladi. Bot umuman eʼlon
+  qilinmagan bölsa (asos yoki paket alohida tekşirilganda) `reply` va `message` - ogohlantiriş.
+- Eʼlon qilinişidan oldin işlatilgan özgaruvçi (`total = 0`, pastda `total := 1`) bitta aniq xato bilan aytiladi; avval
+  30 ta takroriy ogohlantiriş çiqardi.
+- Konfigurator xossalar oynasidagi skript muharrirlari ham şu qoida bilan belgilaydi.
+- `irmoq langref`: `migration` turi qöşildi, işlov uçun `documents`, `preview`, `selected`, `result`, HTTP servis uçun
+  `constants` körsatiladi. `result.add` çaqiruvi töğri yozildi: `result.add(kalit, {maydon: qiymat}[, {status, note}])`.
 
 **Sinovda topilgan kamçiliklar**
 

@@ -71,7 +71,8 @@ runtime dasturi EMAS). Faqat `cmd/irmoqapi -schema <papka>` bilan ishlaydi
 - Kod muharriri qulayliklari (2026-12-26, `ui/configurator_code.js`): yozayotganda tekşiriş (xato qatorning özida va
   "Muammolar" panelida), maydon nomlarini taklif qiliş (`header.`, `movements.Stock.add({`, `ref:`), F12 - taʼrifga ötiş,
   "Testlar" oynasi. Server: `POST /configurator/check`, `GET /configurator/tests`, `POST /configurator/tests/{name}/run`
-  (`configurator_check.go`), kompilyatsiya - `internal/schemacheck`.
+  (`configurator_check.go`), kompilyatsiya - `internal/schemacheck`. Skript turi böyiça bor nomlar
+  bilan (`where`: {kind, name, parent, key, source} - faylsiz skriptning joyi).
 - Köriniş (2026-12-26): `ui/configurator_view.js` - mavzu (`irmoq_theme`, `html[data-theme]`) va panel ölçamlari (`irmoq_cfg_layout`);
   `ui/configurator_relations.js` - obyektlar boğlanişi, server: `GET /configurator/relations` (`configurator_relations.go`);
   `ui/configurator_query.js` - sörov konstruktori, manba röyxati `GET /query/schema`, sinov `POST /query`.

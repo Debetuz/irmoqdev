@@ -242,7 +242,7 @@ func (s *Server) handleDocumentBasedOnOneC(w http.ResponseWriter, r *http.Reques
 	run := func(rv *onecResolver) (*businesslogic.FillResult, error) {
 		return businesslogic.RunFill(s.reg(), script, businesslogic.FillContext{
 			Target: target, OneCSource: src, OneCRef: rv.ref,
-			Query: s.scriptQuery(r.Context()), Constants: consts, OneC: s.scriptOneC(r.Context()),
+			Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts, OneC: s.scriptOneC(r.Context()),
 		})
 	}
 	rv := &onecResolver{s: s, ctx: r.Context()}

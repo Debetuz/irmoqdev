@@ -774,6 +774,17 @@ func TestUI_ConfiguratorCodeEditor(t *testing.T) {
 		return fmt.Sprintf(`loadLangRef().then((ref) => { const m = editor.getModel(), pos = new monaco.Position(%d, %d); return (codeSuggestions(m, pos, m.getLineContent(%d).slice(0, %d), null, ref) || []).some((x) => x.label === %q); })`, line, col, line, col-1, want)
 	}
 	p.until("modul taklifi", sugg(7, 10, "split"))
+	// query. - metodlar va privileged; query.privileged. - oşa metodlar (qator çeklovisiz sörov).
+	widget := func(text, want, not string) {
+		t.Helper()
+		p.until("yozildi "+text, fmt.Sprintf(`(editor.focus(), editor.executeEdits("t", [{ range: new monaco.Range(8, 3, 8, editor.getModel().getLineMaxColumn(8)), text: %q }]), editor.setPosition({ lineNumber: 8, column: %d }), editor.trigger("t", "editor.action.triggerSuggest", {}), true)`, text, 3+len(text)))
+		rows := `[...document.querySelectorAll(".suggest-widget.visible .monaco-list-row .label-name")].map((x) => x.textContent)`
+		p.until("taklif "+text, fmt.Sprintf(`((r) => r.includes(%q) && r.includes("run") && !r.includes(%q))(%s)`, want, not, rows))
+		p.until("yopildi "+text, `(editor.trigger("t", "hideSuggestWidget", {}), !document.querySelector(".suggest-widget.visible"))`)
+	}
+	widget("query.", "privileged", "round")
+	widget("query.privileged.", "find", "privileged")
+	p.until("qaytarildi", `(editor.executeEdits("t", [{ range: new monaco.Range(8, 3, 8, editor.getModel().getLineMaxColumn(8)), text: 'log("ok")' }]), true)`)
 	p.until("tarif", `definitionAt(editor.getModel(), new monaco.Position(7, 11)).then((d) => d && d.path === "modules/pay.tengo" && d.line === 2)`)
 	p.until("F12", `(editor.setPosition({ lineNumber: 7, column: 11 }), editor.trigger("t", "editor.action.revealDefinition", null), true)`)
 	p.until("modul oçildi", `state.activePath === "modules/pay.tengo" && editor.getPosition().lineNumber === 2`)
@@ -906,6 +917,19 @@ func TestUI_ConfiguratorFormDesigner(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "// uitest") || !strings.Contains(string(b), "layout:") {
 		t.Errorf("fayl: %v\n%s", err, b)
 	}
+}
+
+// C-F6: xossalar oynasidagi ötkaziş skriptida boşqa turdagi skript nomi xato bölib belgilanadi, özinikisi - yöq.
+func TestUI_ConfiguratorScriptPlace(t *testing.T) {
+	a := startApp(t)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && (state.files || []).length > 5`)
+	p.until("harakatlar", `(ow.open || openObject("document", "Sale", "movements"), ow.editors.length > 0)`)
+	marks := `monaco.editor.getModelMarkers({ resource: ow.editors[0].getModel().uri })`
+	p.until("matn yozildi", `(ow.editors[0].setValue("x := movements\ny := catalogs\n"), true)`)
+	p.until("xato belgisi", `((m) => m.length === 1 && m[0].startLineNumber === 2 && m[0].severity === monaco.MarkerSeverity.Error &&
+		m[0].message === t("cfg.check_wrong_place", { name: "catalogs", where: "processor, http" }))(`+marks+`)`)
 }
 
 // Mavzu, panel ölçami, bog'lanişlar sxemasi va sörov konstruktori (2026-12-26).

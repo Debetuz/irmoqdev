@@ -38,6 +38,9 @@ type OnChangeContext struct {
 	Constants map[string]interface{}
 	// Sections — formadagi joriy tabel qism qatorlari (xom; section_rows(...) shularni beradi).
 	Sections map[string][]map[string]interface{}
+
+	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
+	QueryPrivileged QueryRunner
 }
 
 // SectionChange — tabel qismiga qo'llanadigan o'zgarish: Replace bo'lsa formadagi qatorlar
@@ -238,7 +241,7 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		{"clear_rows", clearRows},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
-		{"query", newQueryGlobal(ctx.Query, reg)},
+		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
 	} {
 		if err := s.Add(a.name, a.v); err != nil {
 			return nil, fmt.Errorf("businesslogic: RunOnChange: %s: %w", a.name, err)

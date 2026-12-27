@@ -406,6 +406,9 @@ func (r *resolver) addSource(sc *scope, src Source, outer *scope) (storage.PlanS
 			r.dsDepth++
 			pl, err := r.addSource(sc, &SubquerySource{node: x.node, Query: q, Alias: al}, outer)
 			r.dsDepth--
+			if sq, ok := pl.(*storage.PlanSubquery); ok {
+				sq.Dataset = dsName // qator çeklovi (scope.go) dataset ustunlariga ham qöyiladi
+			}
 			return pl, err
 		}
 		if kind, vt, ok := virtualKind(x.Path); ok {
