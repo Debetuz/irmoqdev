@@ -178,7 +178,11 @@ func TestUI_NotNullNamesField(t *testing.T) {
 			t.Errorf("%s: %q, kutilgan %q", lang, got, want)
 		}
 		p.until("maydon belgilandi", field("catalogs", "MoneyPlaces", "kind")+`.classList.contains("field-err")`)
-		p.until("texnik matn", `document.querySelector("main .alert.err details").textContent.includes("NOT NULL constraint failed: catalog_moneyplaces.kind")`)
+		// «Batafsil» joyini aytadi, lekin drayverning xom matnisiz (C-F27).
+		p.until("texnik matn", `document.querySelector("main .alert.err details").textContent.includes("catalog_moneyplaces.kind")`)
+		if got := p.str(`document.querySelector("main .alert.err").textContent`); strings.Contains(got, "constraint failed") {
+			t.Errorf("%s: drayver matni körindi: %s", lang, got)
+		}
 	}
 	p.screenshot("notnull")
 }
