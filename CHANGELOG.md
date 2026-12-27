@@ -35,6 +35,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   SELECT'ga qöşing yoki DISTINCT örniga GROUP BY işlating. Test: `TestExec_DistinctOrderBy`.
 - Sörov tili: `CAST(... AS decimal(p,s))` ga siğmagan son SQLite'da ham rad etiladi («son juda katta»), PostgreSQL'dagidek.
   Avval SQLite `CAST(123456 AS decimal(5,2))` uçun 123456.00 qaytarardi. Test: `TestExec_CastTooBig`.
+- Sörov tili: `SUBSTRING(s, 1, 9999999999)` PostgreSQL'da ham matn oxirigaça qaytaradi, avval xato berardi.
+  Test: `TestExec_SubstringHuge`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

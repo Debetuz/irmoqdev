@@ -326,3 +326,15 @@ func TestExec_CastTooBig(t *testing.T) {
 			strings.TrimPrefix(from, " AS x"), want: "999.99 | -999.99 | 0.99"},
 	})
 }
+
+// 6.5 № 6: matndan uzun boş yoki uzunlik (int4'dan katta) - xato emas, matn oxirigaça; PostgreSQL "integer out of range" berardi.
+func TestExec_SubstringHuge(t *testing.T) {
+	const from = ` FROM Catalog.Items AS i WHERE i.title = 'Banana'`
+	runBoth(t, setupBackends(t, demoReg(t)), []qcase{
+		{name: "literal", src: `SELECT SUBSTRING(i.title, 1, 9999999999) AS a, SUBSTRING(i.title, 3, 2147483647) AS b, SUBSTRING(i.title, 9999999999) AS c, SUBSTRING(i.title, 9999999999, 9999999999) AS d, SUBSTRING(i.title, -9999999999, 5) AS e` + from,
+			want: "Banana | nana |  |  | "},
+		{name: "parametr", src: `SELECT SUBSTRING(i.title, &S, &N) AS a` + from, args: map[string]any{"S": 2, "N": int64(9223372036854775807)}, want: "anana"},
+		{name: "ustun", src: `SELECT SUBSTRING(i.title, 2, LENGTH(i.title) * 9999999999) AS a` + from, want: "anana"},
+		{name: "NULL", src: `SELECT SUBSTRING(i.title, 1, &N) AS a, SUBSTRING(i.title, &S) AS b` + from, args: map[string]any{"S": nil, "N": nil}, want: "NULL | NULL"},
+	})
+}
