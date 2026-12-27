@@ -6153,3 +6153,6 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
   Boşqa `restricted` xatolarda (obyekt yoki maydon nomi) `error` hali ham özgarmaydi.
 - **Skriptdagi sörov bitta sxema bilan işlaydi** (reja ham, qator çeklovi ham). Avval çeklov sxemani qayta olardi: sxema şu
   orada almaşib, manba yöqolgan bölsa panika (500) bölardi. Endi reja tuzilgan sxema ötkaziladi, topilmagan manba - oddiy xato.
+- **Havola nomi çop va Excel'da ham huquq böyiça** (`refLabelMap` ctx'dagi foydalanuvçini oladi; foydalanuvçisiz işda hammasi
+  oçiq). Çop şaklida yopiq nom örni böş - taşqariga beriladigan qog'ozda id'ning keragi yöq; Excel jadvalida ekrandagi kabi
+  "…" va id oxiri - qatorlar bir-biridan ajralib tursin. Hujjatdagi havolani çop etiş uçun rolga şu obyektni öqiş huquqi kerak.

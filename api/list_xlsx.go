@@ -168,11 +168,11 @@ func (s *Server) writeListXLSX(w http.ResponseWriter, r *http.Request, fileName,
 			k, n := refKey(c.f)
 			id := fmt.Sprint(v)
 			if l, ok := labels[k+"/"+n][id]; ok {
-				return xlsx.Cell{Text: l}
+				return xlsx.Cell{Text: closedRefText(l, id)}
 			}
 			if k == "chart" {
 				if l, ok := labels[k+"/"+n][strings.ToLower(id)]; ok {
-					return xlsx.Cell{Text: l}
+					return xlsx.Cell{Text: closedRefText(l, id)}
 				}
 			}
 		case metadata.TypeTimestamp:

@@ -28,6 +28,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   xatolar jurnalida. Test: `TestShortages_ManyRegistersAndKeys`.
 - Skript sörovi paytida konfiguratsiya qayta yuklansa, qatorlari çeklangan (`row_access`) foydalanuvçida 500 çiqişi mumkin
   edi. Test: `TestRowScopes_SchemaReload`.
+- **Çop şakli va Excel fayllari yopiq nomni körsatmaydi.** Foydalanuvçi öqiy olmaydigan maʼlumotnoma, hujjat yoki hisob,
+  uning doirasidan (`row_access`) taşqaridagi yozuv va yaşirin nom maydoni ekranda yopiq edi, lekin çop şaklida, röyxat va
+  hisobotning Excel faylida nomi çiqardi. Endi çop şaklida joyi böş, Excel'da ekrandagi kabi «…» va id oxiri.
+  Testlar: `TestSQLite_RefLabelAccess`, `TestIntegration_RefLabelAccess`.
 
 **Hisoblanadigan maydon**
 

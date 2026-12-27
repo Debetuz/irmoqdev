@@ -120,7 +120,7 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 			return xlsx.Cell{Text: fmt.Sprint(v), Num: true, Bold: bold}
 		case "ref":
 			if l, ok := labels[c.RefKind+"/"+c.RefName][fmt.Sprint(v)]; ok {
-				return xlsx.Cell{Text: l, Bold: bold}
+				return xlsx.Cell{Text: closedRefText(l, fmt.Sprint(v)), Bold: bold}
 			}
 		case "timestamp":
 			if t, err := time.Parse(time.RFC3339Nano, fmt.Sprint(v)); err == nil {
@@ -167,11 +167,16 @@ func (s *Server) serveReportXLSX(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-// refLabelMap — havola qiymatlarining nomlari (xlsx eksport uchun): ma'lumotnoma — nom maydoni,
+// refLabelMap — havola qiymatlarining nomlari (çop va xlsx eksport uchun): ma'lumotnoma — nom maydoni,
 // hujjat — raqam, hisob — "kod nom". Xatoda bo'sh map (qiymat id bo'lib chiqadi).
+//
+// Nomlar ctx'dagi foydalanuvçining huquqi bilan olinadi (Codex topilmasi, 2026-12-27): obyektni öqiy olmasa, qator uning
+// doirasidan taşqarida (row_access) yoki nom maydoni yaşirin bölsa qiymat "" - çop şaklida böş, Excel jadvalida
+// closedRefText. Foydalanuvçisiz işda (principal yöq) hammasi oçiq.
 func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]string {
 	out := map[string]string{}
 	reg := s.reg()
+	p := principalFrom(ctx)
 	switch kind {
 	case "catalog":
 		cat, ok := reg.Catalogs[name]
@@ -180,8 +185,9 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]
 		}
 		// UI'dagi labelField bilan bir xil: title/name/description, bo'lmasa birinchi matn maydoni.
 		lf, first := "", ""
+		hidden := p.hiddenSet(metadata.PermCatalogs, cat.Name)
 		for _, f := range cat.Attributes {
-			if f.Type != metadata.TypeString {
+			if f.Type != metadata.TypeString || hidden[f.Name] {
 				continue
 			}
 			if first == "" {
@@ -198,8 +204,12 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]
 		if err != nil {
 			return out
 		}
+		open := p.can(metadata.PermCatalogs, cat.Name, metadata.ActionRead) && (lf != "" || len(hidden) == 0)
+		sc := p.scope(metadata.PermCatalogs, cat.Name, metadata.ActionRead)
 		for _, rec := range recs {
-			if v, ok := rec.Fields[lf].(string); ok && v != "" {
+			if !open || !sc.matches(rec.Fields) {
+				out[rec.ID] = ""
+			} else if v, ok := rec.Fields[lf].(string); ok && v != "" {
 				out[rec.ID] = v
 			}
 		}
@@ -208,8 +218,12 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]
 		if err != nil {
 			return out
 		}
+		open := p.can(metadata.PermDocuments, name, metadata.ActionRead)
+		sc := p.scope(metadata.PermDocuments, name, metadata.ActionRead)
 		for _, rec := range recs {
-			if v, ok := rec.Fields["number"].(string); ok && v != "" {
+			if !open || !sc.matches(rec.Fields) {
+				out[rec.ID] = ""
+			} else if v, ok := rec.Fields["number"].(string); ok && v != "" {
 				out[rec.ID] = v
 			}
 		}
@@ -218,9 +232,23 @@ func (s *Server) refLabelMap(ctx context.Context, kind, name string) map[string]
 		if err != nil {
 			return out
 		}
+		open := p.can(metadata.PermCharts, name, metadata.ActionRead)
 		for _, rec := range recs {
+			if !open {
+				out[strings.ToLower(rec.ID)] = ""
+				continue
+			}
 			out[strings.ToLower(rec.ID)] = strings.TrimSpace(fmt.Sprint(rec.Fields["code"]) + " " + fmt.Sprint(rec.Fields["title"]))
 		}
 	}
 	return out
+}
+
+// closedRefText - Excel jadvalidagi havola: nomi foydalanuvçiga yopiq bölsa ekrandagi kabi "…" va id'ning oxiri (qatorlar
+// bir-biridan ajralib tursin).
+func closedRefText(label, id string) string {
+	if label != "" {
+		return label
+	}
+	return "…" + id[max(0, len(id)-8):]
 }
