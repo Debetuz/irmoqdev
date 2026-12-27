@@ -67,7 +67,7 @@ func (e *Engine) upsertOn(ctx context.Context, x execQuerier, rec storage.Record
 		}
 		v, err := toDBValue(col, rec.Fields[f])
 		if err != nil {
-			return fmt.Errorf("sqlite: %s.%s: %w", rec.Table, sqliteColumnName(f), err)
+			return fmt.Errorf("%s.%s: %w", rec.Table, sqliteColumnName(f), err)
 		}
 		name := sqliteColumnName(f)
 		colNames = append(colNames, name)

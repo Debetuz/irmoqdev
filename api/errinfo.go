@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/query"
@@ -86,9 +87,10 @@ type errorCause struct {
 
 func (s *Server) errorCause(ctx context.Context, p *principal, err error) errorCause {
 	_, code := classify(err)
-	c := errorCause{Error: err.Error(), Code: code, Info: s.errorInfo(ctx, p, err)}
-	if msg := hookMessage(err); msg != c.Error {
-		c.Error, c.Detail = msg, c.Error
+	c := errorCause{Error: publicText(err, code), Code: code, Info: s.errorInfo(ctx, p, err)}
+	var re *businesslogic.RejectError
+	if errors.As(err, &re) && re.Message != c.Error {
+		c.Error, c.Detail = re.Message, c.Error
 	}
 	return c
 }

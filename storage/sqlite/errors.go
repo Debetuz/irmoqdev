@@ -23,6 +23,18 @@ type Error struct {
 	Err error
 }
 
+func (e *Error) Is(target error) bool { return target == storage.ErrDriver && e.Op == opSQL }
+
+const opSQL = "sql"
+
+// funcErrors - decfuncs.go funksiyalarining öz xatolari: modernc ularni "SQL logic error: ... (1)" içiga öraydi.
+var funcErrors = []string{errTextDivZero, errTextOverflow}
+
+const (
+	errTextDivZero  = "nolga bo'lish"
+	errTextOverflow = "butun son to'lib ketdi"
+)
+
 func (e *Error) Error() string { return fmt.Sprintf("sqlite: %s: %v", e.Op, e.Err) }
 func (e *Error) Unwrap() error { return e.Err }
 
@@ -40,7 +52,7 @@ func translateError(err error) error {
 	if errors.As(err, &se) {
 		// Band baza: asosiy kod pastki baytda (kengaytirilgan turlari ham - SQLITE_BUSY_SNAPSHOT va b.).
 		if c := se.Code() & 0xff; c == sqlite3.SQLITE_BUSY || c == sqlite3.SQLITE_LOCKED {
-			return fmt.Errorf("%w: %w", storage.ErrBusy, &Error{Op: "sql", Err: err})
+			return fmt.Errorf("%w: %w", storage.ErrBusy, &Error{Op: opSQL, Err: err})
 		}
 		switch se.Code() {
 		case sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
@@ -53,11 +65,22 @@ func translateError(err error) error {
 		case sqlite3.SQLITE_CONSTRAINT_NOTNULL:
 			// "NOT NULL constraint failed: jadval.ustun (1299)"
 			if m := notNullFailedRe.FindStringSubmatch(se.Error()); m != nil {
-				return &storage.NotNullError{Table: m[1], Column: m[2], Err: &Error{Op: "sql", Err: err}}
+				return &storage.NotNullError{Table: m[1], Column: m[2], Err: &Error{Op: opSQL, Err: err}}
+			}
+		case sqlite3.SQLITE_CONSTRAINT_CHECK:
+			return &storage.ValueError{Msg: "qiymat ruxsat etilganlar ichida emas", Err: se}
+		case sqlite3.SQLITE_ERROR:
+			for _, text := range funcErrors {
+				if strings.Contains(se.Error(), text) {
+					return &storage.ValueError{Msg: text, Err: se}
+				}
 			}
 		}
 	}
-	return &Error{Op: "sql", Err: err}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, sql.ErrNoRows) {
+		return &Error{Op: "so'rov", Err: err} // baza nosozligi emas
+	}
+	return &Error{Op: opSQL, Err: err}
 }
 
 var notNullFailedRe = regexp.MustCompile(`NOT NULL constraint failed: ([^\s.]+)\.([^\s.]+)`)

@@ -37,6 +37,12 @@ func (f FieldDef) OnlySpaces(v any) bool {
 	return ok && s != "" && f.Type == TypeString && !f.Optional && !f.GroupOptional && strings.TrimSpace(s) == ""
 }
 
+// DecimalFits - son (yaxlitlangandan keyin) maydon xonalariga sigʼadimi.
+func (f FieldDef) DecimalFits(s string) bool {
+	d, err := decimal.NewFromString(s)
+	return err != nil || f.Precision <= 0 || d.Round(int32(f.Scale)).Abs().LessThan(decimal.New(1, int32(f.Precision-f.Scale)))
+}
+
 // RoundDecimal - sonni maydon xonasigaça yaxlitlaydi, bazadagi bilan bir xil (yarmi noldan uzoqqa). Son bölmasa özgarmaydi.
 func (f FieldDef) RoundDecimal(s string) string {
 	d, err := decimal.NewFromString(s)

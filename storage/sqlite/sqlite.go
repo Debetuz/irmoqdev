@@ -219,7 +219,7 @@ func (e *Engine) tableColumns(ctx context.Context, q execQuerier, table string) 
 		}
 		col, err := parseDeclType(decl)
 		if err != nil {
-			return nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+			return nil, fmt.Errorf("%s.%s: %w", table, name, err)
 		}
 		out[strings.ToLower(name)] = col
 	}
@@ -274,7 +274,7 @@ func toDBValue(c column, v any) (any, error) {
 		// butun qism sig'imdan oshsa — rad etiladi.
 		d = d.Round(c.scale)
 		if d.Abs().GreaterThanOrEqual(decimal.New(1, c.precision-c.scale)) {
-			return nil, fmt.Errorf("decimal qiymat %q %s(%d,%d) sig'imidan oshadi", s, declDecimal, c.precision, c.scale)
+			return nil, &storage.ValueError{Msg: fmt.Sprintf("decimal qiymat %q ustun sig'imidan oshadi (%d xona, %d tasi kasr)", s, c.precision, c.scale)}
 		}
 		return d.StringFixed(c.scale), nil
 	case kindTimestamp:
@@ -419,7 +419,7 @@ func (e *Engine) insertRecords(ctx context.Context, conn execQuerier, table stri
 			}
 			v, err := toDBValue(fieldCols[i], raw)
 			if err != nil {
-				return fmt.Errorf("sqlite: %s.%s: %w", table, sqliteColumnName(f), err)
+				return fmt.Errorf("%s.%s: %w", table, sqliteColumnName(f), err)
 			}
 			args = append(args, v)
 		}
@@ -481,7 +481,7 @@ func (e *Engine) updateRecord(ctx context.Context, conn execQuerier, table, id s
 		}
 		v, err := toDBValue(col, fields[k])
 		if err != nil {
-			return fmt.Errorf("sqlite: %s.%s: %w", table, sqliteColumnName(k), err)
+			return fmt.Errorf("%s.%s: %w", table, sqliteColumnName(k), err)
 		}
 		setParts = append(setParts, sqliteColumnName(k)+" = ?")
 		args = append(args, v)
@@ -626,7 +626,7 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 		case storage.OpIn:
 			vals, err := inValues(c.Value)
 			if err != nil {
-				return "", nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+				return "", nil, fmt.Errorf("%s.%s: %w", table, name, err)
 			}
 			if len(vals) == 0 {
 				where = append(where, "1 = 0")
@@ -635,7 +635,7 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 			for _, v := range vals {
 				dv, err := toDBValue(col, v)
 				if err != nil {
-					return "", nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+					return "", nil, fmt.Errorf("%s.%s: %w", table, name, err)
 				}
 				args = append(args, dv)
 			}
@@ -649,7 +649,7 @@ func buildWhere(table string, cols map[string]column, conds []storage.Condition)
 		}
 		dv, err := toDBValue(col, c.Value)
 		if err != nil {
-			return "", nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+			return "", nil, fmt.Errorf("%s.%s: %w", table, name, err)
 		}
 		where = append(where, fmt.Sprintf("%s %s ?", name, op))
 		args = append(args, dv)
@@ -776,7 +776,7 @@ func scanRecords(rows *sql.Rows, table string) ([]storage.Record, error) {
 		names[i] = strings.ToLower(ct.Name())
 		col, err := parseDeclType(ct.DatabaseTypeName())
 		if err != nil {
-			return nil, fmt.Errorf("sqlite: %s.%s: %w", table, names[i], err)
+			return nil, fmt.Errorf("%s.%s: %w", table, names[i], err)
 		}
 		kinds[i] = col
 	}
@@ -795,7 +795,7 @@ func scanRecords(rows *sql.Rows, table string) ([]storage.Record, error) {
 		for i, name := range names {
 			v, err := fromDBValue(kinds[i], raw[i])
 			if err != nil {
-				return nil, fmt.Errorf("sqlite: %s.%s: %w", table, name, err)
+				return nil, fmt.Errorf("%s.%s: %w", table, name, err)
 			}
 			if name == colID {
 				rec.ID, _ = v.(string)

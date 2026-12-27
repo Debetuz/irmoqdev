@@ -68,7 +68,7 @@ func writeError(w http.ResponseWriter, err error) {
 // writeErrorStack - writeError + xato kodi (B47); stack faqat panic'da (recoverMiddleware).
 func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	status, code := classify(err)
-	body := errorBody{Error: err.Error(), Code: code}
+	body := errorBody{Error: publicText(err, code), Code: code}
 	var rejected *businesslogic.RejectError
 	if errors.As(err, &rejected) {
 		body = errorBody{Error: rejected.Message, Code: code, Detail: err.Error()}
@@ -87,10 +87,22 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	}
 	body.Info = viewerOf(w).info(err)
 	if !noIncident[code] {
-		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: body.Detail, Stack: stack,
+		detail := body.Detail
+		if raw := err.Error(); detail == "" && raw != body.Error {
+			detail = raw // drayver matni javobda yöq, administrator uni kod böyiça xatolar jurnalida köradi
+		}
+		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: detail, Stack: stack,
 			Restricted: body.Info != nil && body.Info.Restricted})
 	}
 	writeJSON(w, status, body)
+}
+
+// publicText - mijozga beriladigan matn: bazaning kutilmagan xatosida drayver matni ("pq: ...") örniga umumiy xabar.
+func publicText(err error, code string) string {
+	if code == "internal" && errors.Is(err, storage.ErrDriver) {
+		return storage.ErrDriver.Error()
+	}
+	return err.Error()
 }
 
 // statusFor — Go xatosini HTTP status kodiga aylantiradi.
@@ -237,6 +249,8 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "debug_state"
 	case errors.Is(err, errConfiguratorDisabled), errors.Is(err, errNotLayerMode):
 		return http.StatusNotImplemented, "configurator_disabled"
+	case errors.Is(err, storage.ErrDriver) && !errors.As(err, new(*storage.NotNullError)):
+		return http.StatusInternalServerError, "internal"
 	default:
 		return http.StatusBadRequest, "invalid_request"
 	}

@@ -48,6 +48,9 @@ func coerceFields(known map[string]metadata.FieldDef, raw map[string]any) (map[s
 			return nil, &document.FieldError{Field: name, Reason: document.ReasonRequired, Err: fmt.Errorf("maydon %q: faqat böş joy yozilgan", name)}
 		}
 		if s, ok := v.(string); ok && f.Type == metadata.TypeDecimal {
+			if !f.DecimalFits(s) {
+				return nil, &document.FieldError{Field: name, Reason: document.ReasonInvalid, Err: fmt.Errorf("maydon %q: %s juda katta - butun qismi %d xonadan oşmasin", name, s, f.Precision-f.Scale)}
+			}
 			out[name] = f.RoundDecimal(s)
 		}
 	}

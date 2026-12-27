@@ -71,7 +71,7 @@ func (e *Engine) upsertOn(ctx context.Context, x interface {
 	q := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s) ON CONFLICT (%s) DO UPDATE SET %s",
 		rec.Table, strings.Join(cols, ", "), strings.Join(placeholders, ", "), strings.Join(keys, ", "), strings.Join(set, ", "))
 	_, err := x.ExecContext(ctx, q, args...)
-	return translateError(err)
+	return writeError(err, rec.Table, storage.Record{Fields: rec.Fields})
 }
 
 // SliceLast — korrelyatsiyali so'rov: har qator uchun "shu o'lchovlar
@@ -118,7 +118,15 @@ func (e *Engine) SliceLast(ctx context.Context, q storage.SliceLastQuery) ([]sto
 	query := fmt.Sprintf("SELECT t.* FROM %s t WHERE %s ORDER BY %s", table, where, strings.Join(outer, ", "))
 	rows, err := e.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, translateError(err)
+		err = translateError(err)
+		if keys, ok := possibleKeys(q.Keys, err); ok {
+			if len(keys) == 0 { // bo'sh Keys "hammasi" degani - bu yerda esa hech biri yo'q
+				return nil, nil
+			}
+			q.Keys = keys
+			return e.SliceLast(ctx, q)
+		}
+		return nil, err
 	}
 	defer rows.Close()
 	return scanRecords(rows, table)

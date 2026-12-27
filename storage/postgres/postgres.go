@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/lib/pq"
 
 	"github.com/Debetuz/irmoqdev/storage"
@@ -158,7 +159,7 @@ func (e *Engine) Insert(ctx context.Context, rec storage.Record) error {
 	q := fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)",
 		rec.Table, strings.Join(cols, ", "), strings.Join(placeholders, ", "))
 	_, err := e.db.ExecContext(ctx, q, args...)
-	return translateError(err)
+	return writeError(err, rec.Table, rec)
 }
 
 // recordColumns — Record'ni "id" + saralangan Fields tartibida ustun/qiymat
@@ -226,6 +227,9 @@ func updateRecord(ctx context.Context, conn execQuerier, table, id string, field
 	if len(fields) == 0 {
 		return fmt.Errorf("postgres: Update: fields bo'sh")
 	}
+	if _, err := uuid.Parse(id); err != nil {
+		return &storage.IDError{Value: id}
+	}
 
 	keys := make([]string, 0, len(fields))
 	for k := range fields {
@@ -255,7 +259,7 @@ func updateRecord(ctx context.Context, conn execQuerier, table, id string, field
 	q := fmt.Sprintf("UPDATE %s SET %s WHERE %s", table, strings.Join(setParts, ", "), where)
 	res, err := conn.ExecContext(ctx, q, args...)
 	if err != nil {
-		return translateError(err)
+		return writeError(err, table, storage.Record{Fields: fields})
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
@@ -420,7 +424,10 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 
 	rows, err := e.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, translateError(err)
+		if err = translateError(err); nothingMatches(q.Where, err) {
+			return nil, nil
+		}
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -443,9 +450,41 @@ func (e *Engine) Count(ctx context.Context, q storage.Query) (int64, error) {
 	}
 	var n int64
 	if err := e.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
-		return 0, translateError(err)
+		if err = translateError(err); nothingMatches(q.Where, err) {
+			return 0, nil
+		}
+		return 0, err
 	}
 	return n, nil
+}
+
+// noSuchDim - o'lchov filtri (tenglik) qiymati UUID emas: bunday kalit bo'lishi mumkin emas, natija bo'sh (SQLite kabi).
+func noSuchDim(filter map[string]any, err error) bool {
+	var ie *storage.IDError
+	if !errors.As(err, &ie) {
+		return false
+	}
+	for _, v := range filter {
+		if s, ok := v.(string); ok && s == ie.Value {
+			return true
+		}
+	}
+	return false
+}
+
+// nothingMatches - "ustun = <UUID bo'lmagan matn>" sharti: bunday qator bo'lishi mumkin emas, natija bo'sh (SQLite ham
+// shunday javob beradi). Boshqa shartlarda (<>, OR) xato qoladi - u yerda bo'sh natija noto'g'ri bo'lardi.
+func nothingMatches(where []storage.Condition, err error) bool {
+	var ie *storage.IDError
+	if !errors.As(err, &ie) {
+		return false
+	}
+	for _, c := range where {
+		if s, ok := c.Value.(string); ok && c.Op == storage.OpEq && s == ie.Value {
+			return true
+		}
+	}
+	return false
 }
 
 // ---------------------------------------------------------------------------
@@ -557,7 +596,28 @@ func normalizeScanned(v any) any {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
-	return batchGetBalances(ctx, e.db, e.cfg().totals[RegisterTable(q.Register)], q)
+	out, err := batchGetBalances(ctx, e.db, e.cfg().totals[RegisterTable(q.Register)], q)
+	if keys, ok := possibleKeys(q.Keys, err); ok {
+		q.Keys = keys
+		return e.BatchGetBalances(ctx, q)
+	}
+	return out, err
+}
+
+// possibleKeys - xato qiymati UUID emasligidan bo'lsa, shu qiymatli kalitlarsiz ro'yxat: bunday kalit bo'lishi mumkin
+// emas, qolganlari o'qiladi (SQLite kabi). Har chaqiruvda kamida bitta kalit chiqadi, aks holda ok=false.
+func possibleKeys(keys []storage.BalanceKey, err error) ([]storage.BalanceKey, bool) {
+	var ie *storage.IDError
+	if err == nil || !errors.As(err, &ie) {
+		return nil, false
+	}
+	out := make([]storage.BalanceKey, 0, len(keys))
+	for _, k := range keys {
+		if !noSuchDim(k.Dims, err) {
+			out = append(out, k)
+		}
+	}
+	return out, len(out) < len(keys)
 }
 
 // querier — e.db (*sql.DB) va t.tx (*sql.Tx) ikkalasi ham qondiradigan
@@ -829,7 +889,11 @@ func listBalances(ctx context.Context, q querier, totals map[string]*pgTotals, l
 	if lq.Offset > 0 {
 		tail += fmt.Sprintf(" OFFSET %d", lq.Offset)
 	}
-	return scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, lq.HideZero, tail), plan.args, lq.Dimensions, lq.Resources)
+	out, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, lq.HideZero, tail), plan.args, lq.Dimensions, lq.Resources)
+	if err != nil && noSuchDim(lq.Filter, err) {
+		return nil, nil
+	}
+	return out, err
 }
 
 // ---------------------------------------------------------------------------
@@ -1005,11 +1069,11 @@ func (t *pgTx) BulkInsert(ctx context.Context, table string, recs []storage.Reco
 			row = append(row, v)
 		}
 		if _, err := stmt.ExecContext(ctx, row...); err != nil {
-			return translateError(err)
+			return writeError(err, table, recs...)
 		}
 	}
 	if _, err := stmt.ExecContext(ctx); err != nil {
-		return translateError(err)
+		return writeError(err, table, recs...)
 	}
 	t.hist.OnInsert(table, recs)
 	if tt := t.totals[table]; tt != nil {

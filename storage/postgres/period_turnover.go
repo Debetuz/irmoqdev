@@ -132,7 +132,10 @@ func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.Regis
 
 	rows, err := e.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, translateError(err)
+		if err = translateError(err); noSuchDim(q.Filter, err) {
+			return nil, nil
+		}
+		return nil, err
 	}
 	defer rows.Close()
 

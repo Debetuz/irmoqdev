@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -46,7 +47,7 @@ type NotNullError struct {
 	Err           error
 }
 
-func (e *NotNullError) Error() string { return e.Err.Error() }
+func (e *NotNullError) Error() string { return fmt.Sprintf("%s.%s to'ldirilmagan", e.Table, e.Column) }
 func (e *NotNullError) Unwrap() error { return e.Err }
 
 // SequenceError - hujjatlar ketma-ketligi From dan buzilgan.

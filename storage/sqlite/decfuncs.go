@@ -75,7 +75,7 @@ func init() {
 	det("irm_dec_div", 3, func(a []driver.Value) (driver.Value, error) {
 		return binary(a, func(x, y decimal.Decimal, sc int32) (driver.Value, error) {
 			if y.IsZero() {
-				return nil, errors.New("nolga bo'lish")
+				return nil, errors.New(errTextDivZero)
 			}
 			return x.DivRound(y, sc).StringFixed(sc), nil // yarimdan yuqoriga yaxlitlash (PostgreSQL ROUND bilan bir xil)
 		})
@@ -104,7 +104,7 @@ func init() {
 			return r, nil
 		})
 	}
-	errOverflow := errors.New("butun son to'lib ketdi")
+	errOverflow := errors.New(errTextOverflow)
 	intOp("irm_int_add", func(x, y int64) (int64, error) {
 		r := x + y
 		if (x > 0 && y > 0 && r < 0) || (x < 0 && y < 0 && r >= 0) {
@@ -131,7 +131,7 @@ func init() {
 	})
 	intOp("irm_int_mod", func(x, y int64) (int64, error) {
 		if y == 0 {
-			return 0, errors.New("nolga bo'lish")
+			return 0, errors.New(errTextDivZero)
 		}
 		if y == -1 {
 			return 0, nil

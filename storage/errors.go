@@ -47,6 +47,29 @@ var (
 	ErrBusy = errors.New("baza band — birozdan keyin qayta urining")
 )
 
+// IDError - identifikator örnida boşqa matn (UUID emas). Bunday yozuv bölişi mumkin emas, şuning uçun
+// errors.Is(err, ErrNotFound): PostgreSQL uuid ustunida tur xatosi berardi (400), SQLite esa "topilmadi" (404) -
+// bitta sörovga ikki xil javob (C-F27).
+type IDError struct{ Value string }
+
+func (e *IDError) Error() string {
+	return fmt.Sprintf("%v: %q identifikator emas", ErrNotFound, e.Value)
+}
+func (e *IDError) Is(target error) bool { return target == ErrNotFound }
+
+// ValueError - qiymat ustunga yoki amalga töğri kelmaydi (son sigʼmaydi, nolga böliş). Msg - drayver matnisiz sabab.
+type ValueError struct {
+	Msg string
+	Err error
+}
+
+func (e *ValueError) Error() string { return e.Msg }
+func (e *ValueError) Unwrap() error { return e.Err }
+
+// ErrDriver - bazaning kutilmagan xatosi (aloqa uzildi, disk tölgan, platforma notöğri SQL yozgan). Matni foydalanuvçiga
+// yaramaydi: API uni 500 bilan umumiy xabarga almaştiradi, asl matn xatolar jurnalida qoladi.
+var ErrDriver = errors.New("bazada kutilmagan xato")
+
 // ErrBadReference — yozuvdagi havola mavjud bo'lmagan yozuvga ishora qiladi (FK buzilishi).
 // *RefError errors.Is(err, ErrBadReference) bilan aniqlanadi; moslik uchun errors.Is(err, ErrNotFound)
 // ham true (FK buzilishi avval shunday xaritalangan — 2026-10-01'gacha).

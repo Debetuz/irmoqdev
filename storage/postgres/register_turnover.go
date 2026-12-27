@@ -141,7 +141,10 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 
 	rows, err := e.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, translateError(err)
+		if err = translateError(err); noSuchDim(q.Filter, err) {
+			return nil, nil
+		}
+		return nil, err
 	}
 	defer rows.Close()
 
