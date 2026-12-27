@@ -271,6 +271,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   test platformaning tekşiruv moduliga murojaat qilib, xato natija berardi. Test: `TestMarkCallLines_Scope`.
 - `pattern:` çegarasi yonidagi `\b` kabi belgi ifodani notöğri qilmaydi: `^a$|\b^b$` töğri bölsa ham "^ bilan boşlanib $
   bilan tugaşi şart" deb rad etilardi. Haqiqatan oçiq ifoda (`^a|b$`) avvalgidek xato. Test: `TestFieldPattern_ZeroWidthEdges`.
+- `irmoq check` tarjima yoki izohdagi `query.privileged` sözi uçun `min_platform` ni 0.61.0 ga kötarişni maslahat bermaydi:
+  bu nom endi faqat skriptlardan qidiriladi. Test: `TestLoad_NeededPlatform_ScriptKeysOnly`.
 - `irmoq langref`: `migration` turi qöşildi, işlov uçun `documents`, `preview`, `selected`, `result`, HTTP servis uçun
   `constants` körsatiladi. `result.add` çaqiruvi töğri yozildi: `result.add(kalit, {maydon: qiymat}[, {status, note}])`.
 

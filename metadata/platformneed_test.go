@@ -106,6 +106,52 @@ func TestLoad_NeededPlatform_ScriptNames(t *testing.T) {
 	}
 }
 
+// Faqat skript kalitlari tekşiriladi (2026-12-28, Codex topilmasi): tarjima yoki izohdagi "query.privileged" sözi
+// konfiguratsiyaga keraksiz 0.61.0 talabini qöyardi. Har skript kaliti esa avvalgidek körinadi.
+func TestLoad_NeededPlatform_ScriptKeysOnly(t *testing.T) {
+	const name = "query.privileged"
+	call := `x := len(query.privileged.find("Catalog.Items", {}))`
+	cat := "kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n"
+	doc := "kind: document\nname: Sale\nheader:\n  - {name: note, type: string, length: 50}\n"
+	for label, c := range map[string]struct {
+		files map[string]string
+		used  bool
+	}{
+		"tarjima":       {map[string]string{"catalogs/items.yaml": cat + "synonyms: {en: \"" + name + "\"}\n"}, false},
+		"maydon nomi":   {map[string]string{"catalogs/items.yaml": strings.Replace(cat, "length: 50", "length: 50, synonyms: {en: \""+name+"\"}", 1)}, false},
+		"fayl yöli":     {map[string]string{"processors/job.yaml": "kind: processor\nname: Job\nscript: scripts/" + name + ".tengo\n", "scripts/" + name + ".tengo": "log(\"x\")\n"}, false},
+		"script fayli":  {map[string]string{"processors/job.yaml": "kind: processor\nname: Job\nscript: scripts/job.tengo\n", "scripts/job.tengo": call + "\n"}, true},
+		"script_inline": {map[string]string{"documents/sale.yaml": doc + "script_inline: '" + call + "'\n"}, true},
+		"before_write":  {map[string]string{"catalogs/items.yaml": cat + "before_write: '" + call + "'\n"}, true},
+		"post_question": {map[string]string{"documents/sale.yaml": doc + "post_question: '" + call + "'\n"}, true},
+		"on_change":     {map[string]string{"documents/sale.yaml": doc + "on_change: {note: '" + call + "'}\n"}, true},
+		"form_commands": {map[string]string{"documents/sale.yaml": doc + "form_commands:\n  - {name: calc, script: '" + call + "'}\n"}, true},
+	} {
+		if c.files["catalogs/items.yaml"] == "" {
+			c.files["catalogs/items.yaml"] = cat
+		}
+		reg, err := loadFiles(c.files)
+		if err != nil {
+			t.Errorf("%s: %v", label, err)
+			continue
+		}
+		if n := reg.NeededPlatform; (n.Key == name) != c.used {
+			t.Errorf("%s: işlatilgani %v kutilgan: %+v", label, c.used, n)
+		}
+	}
+	for k := range scriptValues {
+		if schemaKeys()[k] == "" {
+			t.Errorf("scriptValues: %q degan kalit yöq", k)
+		}
+	}
+	for k := range schemaKeys() { // yangi skript kaliti qöşilsa, u ham röyxatga kiradi
+		_, key, _ := strings.Cut(k, ".")
+		if key == "script_inline" && !scriptValues[k] {
+			t.Errorf("scriptValues da yöq: %q", k)
+		}
+	}
+}
+
 // checkSchemaKeys - st ning yaml kalitlari; nomsiz içki struct kaliti "rawApp.backup.every" körinişida yoziladi.
 func checkSchemaKeys(t *testing.T, file, owner string, st *ast.StructType) {
 	t.Helper()

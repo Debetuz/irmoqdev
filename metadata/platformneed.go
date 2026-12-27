@@ -128,6 +128,26 @@ var scriptNames = []struct {
 	{"query.privileged", "0.61.0", regexp.MustCompile(`\bquery\s*\.\s*privileged\b`)},
 }
 
+// scriptValues - qiymati Tengo matni bölgan kalitlar. `script:` köp joyda fayl yöli (faylning özini yuklovçi beradi),
+// forma buyruği va çop maketida esa matn. Boşqa qiymatlar (tarjima, izoh) skript emas.
+var scriptValues = map[string]bool{
+	"rawAccountMapping.script_inline":    true,
+	"rawBasedOn.script_inline":           true,
+	"rawCalculationType.script_inline":   true,
+	"rawCatalog.before_write":            true,
+	"rawDocument.before_write":           true,
+	"rawDocument.on_change":              true,
+	"rawDocument.post_question":          true,
+	"rawDocument.script_inline":          true,
+	"rawDocumentExtension.script_inline": true,
+	"rawFormCommand.script":              true,
+	"rawHTTPHandler.script_inline":       true,
+	"rawLayout.script":                   true,
+	"rawPostExternal.finish":             true,
+	"rawPostExternal.prepare":            true,
+	"rawProcessor.script_inline":         true,
+}
+
 // scriptNoise - izoh va matn literallari: ulardagi nom işlatilgan hisoblanmaydi.
 var scriptNoise = regexp.MustCompile("(?s)//[^\n]*|/\\*.*?\\*/|\"(?:\\\\.|[^\"\\\\\n])*\"|`[^`]*`")
 
@@ -169,7 +189,9 @@ func (n *PlatformNeed) walk(file, path string, node *yaml.Node, t reflect.Type) 
 	switch {
 	case node.Kind == yaml.ScalarNode:
 		n.need(file, path+"="+node.Value, node.Value)
-		n.scanScript(file, node.Value)
+		if scriptValues[path] {
+			n.scanScript(file, node.Value)
+		}
 	case t.Kind() == reflect.Slice && node.Kind == yaml.SequenceNode:
 		for _, c := range node.Content {
 			n.walk(file, path, c, t.Elem())
