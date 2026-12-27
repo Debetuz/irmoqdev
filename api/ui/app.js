@@ -6264,12 +6264,16 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       renumber();
     },
   }, t("sec.clear"));
+  // Qatorlar keçikib qöşiladigan amallar (buferdan qöyiş, Excel, Подбор): saqlaş ularni kutadi, yiqilsa - saqlanmaydi.
+  const jobs = new Set();
+  const job = (p) => { const off = () => jobs.delete(p); jobs.add(p); p.then(off, off); return p; };
+  const settled = async () => { while (jobs.size) await Promise.all(jobs); };
   // Подбор (2026-12-07, `pick:`): tanlangan elementlar qator sifatida oxiriga qo'shiladi.
   const pickBtn = disabled || !hooks.pick ? null : h("button", {
     type: "button", class: "btn",
     onclick: async () => {
       const picked = await pickDialog(hooks.pick);
-      if (picked && picked.length) { await warmRefLabels(fields, picked); fireFilled(applyChange({ replace: false, rows: picked })); toast(t("pick.added", { n: picked.length })); }
+      if (picked && picked.length) { await job(warmRefLabels(fields, picked).then(() => fireFilled(applyChange({ replace: false, rows: picked })))); toast(t("pick.added", { n: picked.length })); }
     },
   }, t("pick.button"));
   // Excel'dan to'ldirish (2026-12-01): qatorlar serverda tayyorlanadi (havolalar nom/kod bo'yicha), formaga qo'shiladi.
@@ -6277,7 +6281,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     type: "button", class: "btn",
     onclick: () => importDialog(fields, {
       title: t("import.fill_title", { name: secLbl(sec) }), submitLabel: t("import.fill"),
-      onSubmit: async (rows) => {
+      onSubmit: (rows) => job((async () => {
         try {
           const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows });
           await warmRefLabels(fields, res.rows);
@@ -6292,7 +6296,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
         } catch (err) {
           return importErrors(err, fields, rows);
         }
-      },
+      })()),
     }),
   }, t("import.from_excel"));
   // Buferdan qo'yish (2026-12-06, 1C 1-bosqich): 1C/Excel jadvalidan nusxa (TSV) - Ctrl+V jadval ichida yoki tugma.
@@ -6350,7 +6354,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       : "");
     toast(t("paste.done", { n: added.length }), nErr ? "err" : "ok");
   };
-  const pasteRun = (text) => pasteText(text).catch((err) => pasteSlot.replaceChildren(errorBox(err)));
+  const pasteRun = (text) => job(pasteText(text)).catch((err) => pasteSlot.replaceChildren(errorBox(err)));
   if (!disabled && hooks.docName) {
     tbody.addEventListener("paste", (e) => {
       const text = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
@@ -6469,7 +6473,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     const k = fields.findIndex((f) => f.name === field);
     return e && k >= 0 ? { row: Number(e.no.textContent), el: e.inputs[k].el } : null;
   };
-  return { name: sec.name, el, get, rawRows, setFormulaRows, applyChange, canApply, entriesNow: () => entries.slice(), locate };
+  return { name: sec.name, el, get, rawRows, setFormulaRows, applyChange, canApply, settled, entriesNow: () => entries.slice(), locate };
 }
 
 // documentEffects (2026-12-12, OneBase kabi): hujjat harakatlari tepada ixçam belgilar bilan - "Registr (n) ▾";
@@ -6772,8 +6776,15 @@ async function documentForm(name, id) {
     applySections(secs, was);
     await new Promise((done) => setTimeout(done)); // havola maydonlari qiymatni keyingi qadamda oladi - navbatdagi sörov uni köradi
   };
-  // onChangeDone - saqlaş va ötkazişdan oldin: navbatdagi hisoblar tugasin, aks holda eski summa ketadi.
-  const onChangeDone = async () => { while (ocRun) await ocRun; };
+  // onChangeDone - saqlaş va ötkazişdan oldin: qöyilayotgan qatorlar va navbatdagi hisoblar tugasin, aks holda hujjat
+  // ularsiz yoki eski summa bilan ketadi.
+  const onChangeDone = async () => {
+    for (;;) {
+      for (const e of editors) await e.settled();
+      if (!ocRun) return;
+      await ocRun;
+    }
+  };
   // Tabel qismi o'zgarishlari (2026-12-07, P2: set_rows / add_row / clear_rows).
   const applySections = (secs, was) => {
     for (const e of editors) if (secs && secs[e.name]) e.applyChange(secs[e.name], was && was(e));

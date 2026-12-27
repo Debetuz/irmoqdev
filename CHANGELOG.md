@@ -89,6 +89,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bölsa, diagrammada «30,5» emas.
 - Buferdan yoki Excel'dan köp qator qöyilganda tovar nomlari bitta-bitta emas, bölaklab olinadi: 300 qatorda
   300 ta sörov örniga 2 ta, qatorlar tezroq çiqadi. Narx va summani hisoblaydigan skript hali har qatorga alohida işlaydi.
+- Qatorlar qöyilayotganda «Saqlaş» yoki «Ötkaziş» bosilsa, hujjat ularni kutadi; avval qöyilgan qatorlarsiz saqlanardi.
 
 **Bosma şakl va namunalar**
 
