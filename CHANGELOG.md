@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.60.1 (çiqarilmagan)
+## 0.60.1 (2026-12-27)
 
 - **Öçirişga belgilaş bitta bosişda.** Ötkazilgan hujjatda ötkaziş özi bekor böladi, savol oynasi çiqmaydi, natija xabarda
   aytiladi: "Ötkaziş bekor qilindi, hujjat öçirişga belgilandi". Belgi avvalgidek olib taşlanadi. Maʼlumotnoma va
