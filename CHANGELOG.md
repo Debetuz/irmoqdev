@@ -97,6 +97,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   saqlaş va belgilaş, kelişuv va taşqi tizimga sörov ham şunday. Test: `TestSQLite_RowMovedBeforeAction`.
 - **Yoziş javobida yaşirin maydon yöq.** Maʼlumotnoma elementini öçirişga belgilaş javobida yozuv butunlay qaytardi va
   `hidden_fields` dagi qiymat (masalan tannarx) körinardi; öqişda u yaşirilgan edi. Test: `TestSQLite_HiddenFieldsInWriteResponse`.
+- **1C'dan tanlaş oynasi begona hujjatni oçmaydi.** 1C hujjati oldin olingan bölsa röyxat va qoralama uning id'si, raqami va
+  holatini berardi - boşqa hududniki bölsa ham. Endi çeklangan foydalanuvçi faqat "olingan" belgisini köradi. Test:
+  `TestOneCChoices_ClosedDocument`.
 
 **Hisoblanadigan maydon**
 

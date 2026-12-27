@@ -148,7 +148,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 	}
 	imported := map[string][]map[string]any{}
 	for i := 0; i < len(guids); i += onecGUIDChunk * 10 {
-		part, err := s.onecImported(r.Context(), doc, def, guids[i:min(i+onecGUIDChunk*10, len(guids))])
+		part, err := s.onecImported(r.Context(), doc, def, guids[i:min(i+onecGUIDChunk*10, len(guids))], unrestrictedScope)
 		if err != nil {
 			return nil, err
 		}

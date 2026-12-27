@@ -16,7 +16,7 @@ func hiddenResponseReg(t *testing.T) *metadata.SchemaRegistry {
 	f := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	reg, err := metadata.LoadFS(fstest.MapFS{
 		"catalogs/items.yaml": f("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n  - {name: cost, type: int64}\n"),
-		"roles/clerk.yaml": f("kind: role\nname: Clerk\npermissions:\n  catalogs:\n    Items: [read, write]\nhidden_fields:\n  catalogs:\n    Items: [cost]\n"),
+		"roles/clerk.yaml":    f("kind: role\nname: Clerk\npermissions:\n  catalogs:\n    Items: [read, write]\nhidden_fields:\n  catalogs:\n    Items: [cost]\n"),
 	}, ".")
 	if err != nil {
 		t.Fatal(err)

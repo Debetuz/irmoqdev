@@ -6220,3 +6220,5 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   (`externalFinish`) tekşirilmaydi: çek çiqib bölgan, natijasi yozilmay qolsa ikkinçi marta çiqişi mumkin.
 - **Yozuvni qaytaradigan har bir javob `maskMap` dan ötadi**, yoziş javobi ham. Maʼlumot registriga yoziş javobi
   özgarmadi: u yerda hamma maydon beriladi, yaşirin maydonni esa çeklangan rol yoza olmaydi - javobda begona qiymat bölmaydi.
+- **Yopiq hujjat 1C tanlovida "olingan" bölib qoladi** (`imported: []`), butunlay yaşirilmaydi: aks holda foydalanuvçi şu 1C
+  hujjatini ikkinçi marta kiritardi. 1C hujjatining özi unga baribir körinadi, qöşimça maʼlumot - faqat olingani.
