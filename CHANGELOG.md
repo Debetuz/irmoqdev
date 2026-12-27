@@ -128,6 +128,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   versiyasi yozilmaydi va xato qaysi registr, qaysi ölçov ekanini hamda `migrate.fill_null` satrini körsatadi. Ixtiyoriy
   ölçov böş qolişi mumkin, jamlanma kaliti esa har holda yangilanadi. SQLite va PostgreSQL. Testlar:
   `TestRun_NewDimensionMustBeFilled`, `TestRun_NewDimensionRebuildsTotalsKey`, `TestRun_AppDataMigration_UnfilledDimension`.
+- **Konfiguratorda ▶ dan keyin yangi resurs «nomaʼlum ustun» bölib qolmaydi (SQLite).** Registrni birinçi marta öqiyotgan
+  sörov migratsiya tugaşi bilan ustma-ust tuşsa, eski ustunlar röyxatini xotiraga qayta yozib qöyardi va xato dastur
+  qayta oçilgunça qolardi. Yuklama bilan sinovda 3262 migratsiyadan 16 tasida röy berdi. Test: `TestTableColumns_MigrationDuringRead`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada

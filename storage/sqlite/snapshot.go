@@ -55,9 +55,13 @@ func (e *Engine) ReplaceSnapshot(ctx context.Context, table string, fields []met
 	return nil
 }
 
-func (e *Engine) forgetColumns(table string) {
+// forgetColumns - tuzilmasi özgargan jadvallar ustunlari keşdan çiqadi. Commit'dan KEYIN çaqiriladi.
+func (e *Engine) forgetColumns(tables ...string) {
 	e.mu.Lock()
-	delete(e.cols, table)
+	for _, t := range tables {
+		delete(e.cols, t)
+	}
+	e.colsGen++
 	e.mu.Unlock()
 }
 

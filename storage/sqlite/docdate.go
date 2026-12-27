@@ -170,11 +170,11 @@ func (e *Engine) EnsureDocumentDates(ctx context.Context, reg *metadata.SchemaRe
 	if err := tx.Commit(); err != nil {
 		return 0, translateError(err)
 	}
-	e.mu.Lock()
+	tables := make([]string, 0, len(reg.Documents))
 	for name := range reg.Documents {
-		delete(e.cols, DocumentTable(name))
+		tables = append(tables, DocumentTable(name))
 	}
-	e.mu.Unlock()
+	e.forgetColumns(tables...)
 	return n, nil
 }
 
@@ -183,5 +183,6 @@ func (e *Engine) EnsureDocumentDates(ctx context.Context, reg *metadata.SchemaRe
 func (e *Engine) ForgetColumns() {
 	e.mu.Lock()
 	clear(e.cols)
+	e.colsGen++
 	e.mu.Unlock()
 }

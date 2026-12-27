@@ -51,12 +51,15 @@ func formatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
 //
 // Kesh haqida: ustun turlari birinchi murojaatda o'qiladi va Engine umri
 // davomida saqlanadi — ApplyDDL Engine'dan foydalanishdan OLDIN bajarilishi
-// kerak (jadval tuzilishi runtime'da o'zgarmaydi; migratsiya mexanizmi yo'q).
+// kerak. Tuzilmani özgartirgan amal (migratsiya, format qadami) keşni forgetColumns / ForgetColumns bilan tozalaydi.
 type Engine struct {
 	db *sql.DB
 
 	mu   sync.RWMutex
 	cols map[string]map[string]column
+	// colsGen - keş neça marta tozalangan. Ustunlar öqilayotganda tozalangan bölsa, natija keşga yozilmaydi (u tozalaşdan
+	// oldingi tuzilma bölişi mumkin; 2026-12-28).
+	colsGen uint64
 
 	// conf — ConfigureTotals sozlamalari (jamlanma, audit, tarix): bitta atomik körsatkiç (tekşiruv M11, 2026-12-20) -
 	// Konfigurator "▶" ularni işlayotgan server ustida almaştiradi; tranzaksiya oçilganda surat olinadi.
@@ -217,6 +220,7 @@ func parseDeclType(decl string) (column, error) {
 func (e *Engine) tableColumns(ctx context.Context, q execQuerier, table string) (map[string]column, error) {
 	e.mu.RLock()
 	cached, ok := e.cols[table]
+	gen := e.colsGen
 	e.mu.RUnlock()
 	if ok {
 		return cached, nil
@@ -247,7 +251,9 @@ func (e *Engine) tableColumns(ctx context.Context, q execQuerier, table string) 
 	}
 
 	e.mu.Lock()
-	e.cols[table] = out
+	if e.colsGen == gen {
+		e.cols[table] = out
+	}
 	e.mu.Unlock()
 	return out, nil
 }

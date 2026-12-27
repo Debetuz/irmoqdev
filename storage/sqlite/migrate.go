@@ -214,17 +214,17 @@ func MigrateSchemaOpts(ctx context.Context, e *Engine, reg *metadata.SchemaRegis
 	}
 	// Keshni tozalash — Commit'dan KEYIN (rollback bo'lganida eski holat
 	// hamon to'g'ri, keshni tegishning hojati yo'q).
-	e.mu.Lock()
+	tables := make([]string, 0, len(touched)+len(changes))
 	for table := range touched {
-		delete(e.cols, table)
+		tables = append(tables, table)
 	}
 	// Ustun qo'shilgan BOSHQA jadvallar ham (registr, jamlanma, ma'lumot registri, leder — migrateNewTables,
 	// 2026-12-19): aks holda Konfigurator "▶" bilan registrga qo'shilgan resurs dastur qayta ishga tushguncha
 	// "noma'lum ustun" bo'lib qolardi (qoldiq ro'yxati va o'tkazish xato berardi).
 	for _, c := range changes {
-		delete(e.cols, c.Table)
+		tables = append(tables, c.Table)
 	}
-	e.mu.Unlock()
+	e.forgetColumns(tables...)
 	return changes, nil
 }
 
