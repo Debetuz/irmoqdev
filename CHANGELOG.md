@@ -47,6 +47,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yetib boradi; avval ulaniş uzilib qolişi mumkin edi. Test: `TestSQLite_UnreadBody_ConnectionClose`.
 - `irmoq mcp -db` bazani faqat öqişga oçadi: fayl yaratilmaydi, jurnal rejimi va mazmuni özgarmaydi.
   Test: `TestMCP_QueryLeavesDatabaseUntouched`.
+- Jonli yangilaniş signali 25 s örniga har 10 s: jim ulanişni 15 s da uzadigan antivirus ortida oqim uzilmaydi.
 
 **Huquqlar (xatti-harakat özgardi)**
 

@@ -242,3 +242,10 @@ func sv(v any) string {
 	s, _ := v.(string)
 	return s
 }
+
+// Antiviruslar jim ulanişni 15 soniyada uzadi: jonli oqim signali undan tez-tez bölişi şart.
+func TestLivePing_ShorterThanProxyTimeout(t *testing.T) {
+	if livePing > 12*time.Second {
+		t.Fatalf("livePing %v - 15 soniyadan zaxira bilan qisqa bölişi kerak", livePing)
+	}
+}
