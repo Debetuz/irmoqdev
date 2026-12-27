@@ -47,6 +47,9 @@ func toDecimal(name string, v any) (decimal.Decimal, error) {
 		if x == "" {
 			return decimal.Zero, nil
 		}
+		if err := metadata.DecimalTextOK(x); err != nil { // "1e-30000000" - yaxlitlaşda 30 million raqam
+			return decimal.Zero, fmt.Errorf("maydon %q: %w", name, err)
+		}
 		d, err := decimal.NewFromString(x)
 		if err != nil {
 			return decimal.Zero, fmt.Errorf("maydon %q: son emas (%q)", name, x)
@@ -62,6 +65,21 @@ func toDecimal(name string, v any) (decimal.Decimal, error) {
 		return x, nil
 	}
 	return decimal.Zero, fmt.Errorf("maydon %q: son kutilgan, %T", name, v)
+}
+
+// roundInputs - kiritilgan decimal qiymatlarni bazada SAQLANADIGAN kasr xonasiga keltiradi (joyida; ortiqça kasri yöq
+// qiymat özgarmaydi). Formula ham, şartli majburiylik ham şu qiymatni köradi: decimal(10,2) dagi "0.004" - bu 0, unga
+// böliş - nolga böliş (2026-12-28, Codex topilmasi: 1 / 0.004 = 250 hisoblanib, bazada böluvçi 0.00 bölib qolardi).
+func roundInputs(fields []metadata.FieldDef, values map[string]any) {
+	for _, f := range fields {
+		if f.Type != metadata.TypeDecimal || f.Formula != nil || values[f.Name] == nil {
+			continue
+		}
+		d, err := toDecimal(f.Name, values[f.Name])
+		if err == nil && -d.Exponent() > int32(f.Scale) { // son bölmasa - tekşiruv rad etadi
+			values[f.Name] = d.StringFixed(int32(f.Scale))
+		}
+	}
 }
 
 // formulaValue — natija maydon turida: decimal - shkala bilan matn, int - butun son.
@@ -128,6 +146,7 @@ func ApplyFormulas(doc *metadata.DocumentDef, header map[string]any, values map[
 	if err := applyRowFormulas(doc, sections, false); err != nil {
 		return err
 	}
+	roundInputs(doc.HeaderFields, header)
 	return applyHeaderFormulas(doc, header, values, sections, loadSection, false)
 }
 
@@ -136,6 +155,7 @@ func PreviewFormulas(doc *metadata.DocumentDef, header map[string]any, sections 
 	if err := applyRowFormulas(doc, sections, true); err != nil {
 		return err
 	}
+	roundInputs(doc.HeaderFields, header)
 	return applyHeaderFormulas(doc, header, nil, sections, nil, true)
 }
 
@@ -143,6 +163,7 @@ func applyRowFormulas(doc *metadata.DocumentDef, sections map[string][]map[strin
 	for sec, rows := range sections {
 		cols := doc.TabularSections[sec]
 		for i, row := range rows {
+			roundInputs(cols, row)
 			for _, f := range cols {
 				if f.Formula == nil {
 					continue
@@ -227,6 +248,7 @@ func prepareUpdate(ctx context.Context, store storage.Engine, doc *metadata.Docu
 	if !HasFormulas(doc) && !needRW {
 		return nil
 	}
+	roundInputs(doc.HeaderFields, header)
 	merged := make(map[string]any, len(cur.Fields)+len(header))
 	for k, v := range cur.Fields {
 		merged[k] = v

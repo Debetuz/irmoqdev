@@ -111,6 +111,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   (int64) oşsa, bazaga boşqa (hatto manfiy) son yozilardi. Endi bunday ötkaziş «butun son to'lib ketdi» xatosi bilan rad
   etiladi va qoldiq özgarmaydi; buxgalteriya registrida ham. PostgreSQL jamlanmasi avvaldan aniq. Testlar:
   `TestTotals_IntegerOverflow`, `TestSQLite_LedgerTotals_IntegerOverflow`.
+- **Formula bazaga yoziladigan qiymatdan hisoblanadi.** `decimal(10,2)` maydonga `0.004` kiritilsa bazada 0.00 turardi,
+  `1 / divisor` esa 250 bölib saqlanardi. Endi kiritilgan son avval maydon xonasigaça yaxlitlanadi: nolga böliş deb
+  hisoblanadi (ixtiyoriy maydon böş qoladi, majburiysi xato beradi). Tabel qatorlari, jamilar, tahrir, formadagi
+  oldindan hisob va `required_when` ham şu qiymatni köradi. Test: `TestFormula_StoredScale`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada
