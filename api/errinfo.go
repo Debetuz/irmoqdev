@@ -70,7 +70,7 @@ type fieldInfo struct {
 	Section string `json:"section,omitempty"`
 	Row     int    `json:"row,omitempty"`   // 1 dan
 	Field   string `json:"field,omitempty"` // böş - maydon foydalanuvçidan yaşirilgan
-	Reason  string `json:"reason"`          // required | invalid | too_long | bad_ref
+	Reason  string `json:"reason"`          // required | invalid | too_long | bad_ref | div_by_zero
 	Max     int    `json:"max,omitempty"`
 }
 

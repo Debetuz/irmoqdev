@@ -19,6 +19,15 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qidiruv va `order_by` uni hisobga olmaydi. **Diqqat:** sxemadagi `choice_filter` yoki jurnal `where:` şu rolga yaşirin
   maydonga tayansa, ular ham endi 403 beradi. Testlar: `TestSQLite_HiddenFieldFilters`, `TestIntegration_HiddenFieldFilters`.
 
+**Hisoblanadigan maydon**
+
+- **Formulada nolga böliş hujjatni saqlatmay qöymaydi.** `formula: "amount / months"` da `months` hali kiritilmagan bölsa,
+  hujjat umuman saqlanmasdi. Endi maydon ixtiyoriy (`optional: true`) bölsa böş qoladi, keyingi formulada va jamida nol
+  hisoblanadi; majburiy bölsa saqlaş rad etiladi va qaysi maydon ekani aytiladi (`info.field`, `reason: div_by_zero`).
+  Buning uçun hisoblanadigan maydonga `optional: true` qöyiş mumkin böldi (avval sxema xatosi edi). Formada (`/compute`)
+  bitta bölinmagan maydon qolgan hisobni töxtatmaydi.
+  Testlar: `TestSQLite_FormulaDivByZero`, `TestIntegration_FormulaDivByZero`, `TestSQLite_FormulaDivByZeroAPI`.
+
 **PostgreSQL**
 
 - **Yangi PostgreSQL bazasida boşlang'iç yozuvlar yaratiladi.** `irmoqapi -backend postgres -apply-ddl` konfiguratsiyaning

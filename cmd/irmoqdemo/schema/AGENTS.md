@@ -550,6 +550,8 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
 
     Formula faqat arifmetika (`+ - * /`, `round(x, 2)`, `abs`, `min`, `max`, sarlavhada `sum(qism.ustun)`);
     murojaat faqat OLDIN yozilgan maydonga. Qiymatni dastur o'zi hisoblaydi - foydalanuvchi o'zgartira olmaydi.
+    Bölişli formulada böluvçi böş yoki nol bölsa: `optional: true` maydon böş qoladi va hujjat saqlanadi (masalan
+    `{name: monthly, ..., optional: true, formula: "amount / months"}`), majburiy maydonda saqlaş rad etiladi.
 
 22. **Kelishuv (согласование, IRMOQ keyingi versiya).** Hujjatni o'tkazishdan oldin rahbar (va kerak bo'lsa
     boshqalar) kelishishi kerak bo'lsa:

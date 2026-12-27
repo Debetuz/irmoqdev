@@ -222,9 +222,6 @@ func checkFieldLogic(el errorList, reg *SchemaRegistry, fileOf map[string]string
 			fel.addf(p, "%s: formula faqat decimal yoki int maydon uchun (%q: %s)", obj, f.Name, f.Type)
 			return
 		}
-		if f.Optional {
-			fel.addf(p, "%s: %q hisoblanadi - optional bilan birga berilmaydi", obj, f.Name)
-		}
 		for _, r := range f.Formula.Refs() {
 			if r.Section != "" {
 				if doc == nil {

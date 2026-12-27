@@ -8,6 +8,8 @@ const (
 	ReasonInvalid  = "invalid"  // tur, format yoki ruxsat etilmagan qiymat
 	ReasonTooLong  = "too_long" // Max belgidan uzun
 	ReasonBadRef   = "bad_ref"  // havola qilingan yozuv yöq
+	// ReasonDivByZero - majburiy hisoblanadigan maydon formulasi nolga böldi: böluvçi maydon kiritilmagan.
+	ReasonDivByZero = "div_by_zero"
 )
 
 // FieldError - bitta maydonga tegişli xato (0.58): matn (Err) avvalgidek, obyekt/jadval qismi/qator/maydon esa alohida -

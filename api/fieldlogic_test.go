@@ -117,3 +117,32 @@ func runFieldLogic(t *testing.T, ts *httptest.Server) {
 		t.Errorf("tahrir to'g'ri: %d %v", resp.StatusCode, out)
 	}
 }
+
+// Nolga böliş (C-F54): /compute xato bermaydi - böluvçi hali kiritilmagan formada qolgan hisob körinib turadi, saqlaş esa
+// majburiy maydonda sababi va maydoni bilan rad etiladi.
+func TestSQLite_FormulaDivByZeroAPI(t *testing.T) {
+	reg, err := metadata.LoadFS(fstest.MapFS{"documents/deal.yaml": {Data: []byte(`kind: document
+name: Deal
+header:
+  - {name: amount, type: decimal, precision: 18, scale: 2}
+  - {name: months, type: int}
+  - {name: monthly, type: decimal, precision: 18, scale: 2, formula: "amount / months"}
+  - {name: share, type: decimal, precision: 18, scale: 2, optional: true, formula: "amount / months"}
+  - {name: tax, type: decimal, precision: 18, scale: 2, formula: "amount * 12 / 100"}
+`)}}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := testServerSQLiteReg(t, reg, nil, func(*Server) {})
+	resp, out := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Deal/compute", map[string]any{"header": map[string]any{"amount": "100.00"}})
+	h, _ := out["header"].(map[string]any)
+	if resp.StatusCode != http.StatusOK || h["monthly"] != nil || h["share"] != nil || h["tax"] != "12.00" {
+		t.Errorf("/compute: %d %v", resp.StatusCode, out)
+	}
+	resp, out = doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/Deal", map[string]any{"header": map[string]any{"amount": "100.00", "months": 0}})
+	info, _ := out["info"].(map[string]any)
+	f, _ := info["field"].(map[string]any)
+	if resp.StatusCode != http.StatusBadRequest || out["code"] != "invalid_request" || f["field"] != "monthly" || f["object"] != "Deal" || f["reason"] != "div_by_zero" {
+		t.Errorf("saqlaş: %d %v", resp.StatusCode, out)
+	}
+}

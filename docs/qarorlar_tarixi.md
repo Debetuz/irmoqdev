@@ -6130,3 +6130,15 @@ Sabab: demodagi çeklangan sotuvçi "Qoldiq böyiça töldiriş" tugmasi bilan b
   `print.pdf(obyekt, id)` ham qamrovda emas. Nusxa dataset'da öz qoidasi bölmasa - xato (`datasetScope` bilan bir xil).
 - Test: `api/rls_script_test.go` (topilma), `api/rls_script_kinds_test.go` (9 tur skript, 7 foydalanuvçi, har rol),
   `api/rls_script_more_test.go` (fon işi, 1C hujjati, SI asbobi, `post_external`, `dataset.put`), `query/scope_test.go`. AGENTS.md - 82-qoida.
+
+## Formulada nolga böliş (2026-12-27, 0.61)
+
+Ibrohim qarori (C-F54): böluvçi böş yoki nol bölsa ixtiyoriy hisoblanadigan maydon böş qoladi va hujjat saqlanadi, majburiysida
+saqlaş rad etiladi va maydon nomi aytiladi.
+
+- **Nega nol emas, böş**: "oyiga 0 söm" - notöğri javob, böş katak esa "hisoblab bölmadi" degani (BI va hisobotlarda ham şunday).
+- **Nega `formula` bilan `optional: true` ga ruxsat berildi**: avval sxema buni xato derdi, çunki formula doim qiymat beradi deb
+  hisoblangan. Bölişda bunday emas: maydon böş qolişi mumkinligini muallif eʼlon qiladi, ustun NULL qabul qiladi.
+- **`/compute` heç qaçon nolga böliş xatosi bermaydi**: forma töldirilayotganda böluvçi odatda hali böş, qolgan jamilar
+  körinib turişi kerak. Majburiylik saqlaşda tekşiriladi.
+- `info.field.reason` - yangi `div_by_zero`; interfeysda alohida matni hali yöq, umumiy "qiymat notöğri" çiqadi.

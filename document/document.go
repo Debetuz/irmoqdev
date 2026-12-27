@@ -214,7 +214,7 @@ func UpdateAt(ctx context.Context, store storage.Engine, doc *metadata.DocumentD
 	if header == nil {
 		header = map[string]any{}
 	}
-	if err := applyRowFormulas(doc, sections); err != nil {
+	if err := applyRowFormulas(doc, sections, false); err != nil {
 		return 0, fmt.Errorf("document: Update: %s: %w", doc.Name, err)
 	}
 	if len(header) > 0 {

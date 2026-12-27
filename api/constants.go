@@ -276,7 +276,7 @@ func (s *Server) handleDocumentCompute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := document.ApplyFormulas(doc, req.Header, nil, req.Sections, nil); err != nil {
+	if err := document.PreviewFormulas(doc, req.Header, req.Sections); err != nil {
 		writeError(w, err)
 		return
 	}

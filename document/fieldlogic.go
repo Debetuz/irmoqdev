@@ -8,6 +8,7 @@ import (
 
 	"github.com/shopspring/decimal"
 
+	"github.com/Debetuz/irmoqdev/formula"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -71,6 +72,23 @@ func formulaValue(f metadata.FieldDef, v decimal.Decimal) any {
 	return v.StringFixed(int32(f.Scale))
 }
 
+// evalFormula - formula natijasi. Nolga böliş (böluvçi maydon hali böş yoki nol): ixtiyoriy maydon böş qoladi (keyingi
+// formulada va sum() da nol), majburiysi - *FieldError. preview - forma hisobi (/compute): hammasi böş qoladi, saqlaşda
+// aytiladi.
+func evalFormula(f metadata.FieldDef, env formula.Env, preview bool) (any, error) {
+	v, err := f.Formula.Eval(env)
+	if errors.Is(err, formula.ErrDivByZero) {
+		if f.Optional || preview {
+			return nil, nil
+		}
+		return nil, &FieldError{Field: f.Name, Reason: ReasonDivByZero, Err: fmt.Errorf("maydon %q hisoblanmadi (%s): böluvçi nol yoki kiritilmagan: %w", f.Name, f.Formula.Source(), err)}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return formulaValue(f, v), nil
+}
+
 type rowEnv map[string]any
 
 func (r rowEnv) Value(name string) (decimal.Decimal, error) { return toDecimal(name, r[name]) }
@@ -107,13 +125,21 @@ func (h headerEnv) Sum(sec, col string) (decimal.Decimal, error) {
 // o'zgarishlar); loadSection — berilmagan tabel qismi qatorlari (tahrirda bazadan; nil - bo'sh).
 func ApplyFormulas(doc *metadata.DocumentDef, header map[string]any, values map[string]any, sections map[string][]map[string]any,
 	loadSection func(sec string) ([]map[string]any, error)) error {
-	if err := applyRowFormulas(doc, sections); err != nil {
+	if err := applyRowFormulas(doc, sections, false); err != nil {
 		return err
 	}
-	return applyHeaderFormulas(doc, header, values, sections, loadSection)
+	return applyHeaderFormulas(doc, header, values, sections, loadSection, false)
 }
 
-func applyRowFormulas(doc *metadata.DocumentDef, sections map[string][]map[string]any) error {
+// PreviewFormulas - ApplyFormulas forma uçun, heç narsa saqlanmaydi: nolga bölingan maydon böş qoladi, qolganlari hisoblanadi.
+func PreviewFormulas(doc *metadata.DocumentDef, header map[string]any, sections map[string][]map[string]any) error {
+	if err := applyRowFormulas(doc, sections, true); err != nil {
+		return err
+	}
+	return applyHeaderFormulas(doc, header, nil, sections, nil, true)
+}
+
+func applyRowFormulas(doc *metadata.DocumentDef, sections map[string][]map[string]any, preview bool) error {
 	for sec, rows := range sections {
 		cols := doc.TabularSections[sec]
 		for i, row := range rows {
@@ -121,11 +147,11 @@ func applyRowFormulas(doc *metadata.DocumentDef, sections map[string][]map[strin
 				if f.Formula == nil {
 					continue
 				}
-				v, err := f.Formula.Eval(rowEnv(row))
+				v, err := evalFormula(f, rowEnv(row), preview)
 				if err != nil {
-					return fmt.Errorf("%s[%d].%s = %s: %w", sec, i, f.Name, f.Formula.Source(), err)
+					return AtObject(AtRow(fmt.Errorf("%s[%d].%s = %s: %w", sec, i, f.Name, f.Formula.Source(), err), sec, i), metadata.PermDocuments, doc.Name)
 				}
-				row[f.Name] = formulaValue(f, v)
+				row[f.Name] = v
 			}
 		}
 	}
@@ -133,7 +159,7 @@ func applyRowFormulas(doc *metadata.DocumentDef, sections map[string][]map[strin
 }
 
 func applyHeaderFormulas(doc *metadata.DocumentDef, header, values map[string]any, sections map[string][]map[string]any,
-	loadSection func(sec string) ([]map[string]any, error)) error {
+	loadSection func(sec string) ([]map[string]any, error), preview bool) error {
 	if values == nil {
 		values = header
 	}
@@ -150,11 +176,10 @@ func applyHeaderFormulas(doc *metadata.DocumentDef, header, values map[string]an
 		if f.Formula == nil {
 			continue
 		}
-		v, err := f.Formula.Eval(env)
+		val, err := evalFormula(f, env, preview)
 		if err != nil {
-			return fmt.Errorf("header.%s = %s: %w", f.Name, f.Formula.Source(), err)
+			return AtObject(fmt.Errorf("header.%s = %s: %w", f.Name, f.Formula.Source(), err), metadata.PermDocuments, doc.Name)
 		}
-		val := formulaValue(f, v)
 		header[f.Name] = val
 		values[f.Name] = val // keyingi formulalar shu qiymatni ko'radi
 	}
@@ -221,7 +246,7 @@ func prepareUpdate(ctx context.Context, store storage.Engine, doc *metadata.Docu
 		}
 		return rows, nil
 	}
-	if err := applyHeaderFormulas(doc, header, merged, sections, load); err != nil {
+	if err := applyHeaderFormulas(doc, header, merged, sections, load, false); err != nil {
 		return err
 	}
 	return checkRequiredWhen(doc, merged)
