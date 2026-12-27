@@ -6,12 +6,13 @@ on:
   pull_request:
 
 jobs:
-  # Ikki qism parallel, har biri öz PostgreSQL'i bilan (tools/citest.sh).
+  # Tört qism parallel, har biri öz PostgreSQL'i bilan (tools/citest.sh): api ikkiga bölingan, qolgan paketlar, brauzer.
+  # Yig'iş va statik tekşiruvlar - eng qisqa qismda (ui).
   test:
     strategy:
       fail-fast: false
       matrix:
-        part: [api, rest]
+        part: [api1, api2, rest, ui]
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -32,26 +33,27 @@ jobs:
         with:
           go-version-file: go.mod
       - name: build / vet / gofmt
-        if: matrix.part == 'rest'
+        if: matrix.part == 'ui'
         run: |
           go build ./...
           go vet ./...
           test -z "$(gofmt -l api businesslogic cmd document launcher metadata posting standalone storage query transfer internal)"
       - name: Pure Go tekshiruvi (CGO yo'q, Windows)
-        if: matrix.part == 'rest'
+        if: matrix.part == 'ui'
         run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./...
       # Bir nechta paket bitta test bazasini ulashadi: -p 1 (AGENTS.md "Build, test, verify").
       - name: testlar
+        if: matrix.part != 'ui'
         run: bash tools/citest.sh ${{ matrix.part }}
       # Interfeysning asosiy ssenariylari haqiqiy Chrome'da (2026-12-22, internal/uitest); ubuntu-latest'da Chrome bor.
       - name: brauzer testlari
-        if: matrix.part == 'rest'
+        if: matrix.part == 'ui'
         env:
           IRMOQ_UITEST: "1"
           IRMOQ_UITEST_ARTIFACTS: ${{ runner.temp }}/uitest
-        run: bash tools/citest.sh ui
+        run: bash tools/citest.sh ${{ matrix.part }}
       - name: yiqilgan brauzer testlari rasmlari
-        if: failure()
+        if: failure() && matrix.part == 'ui'
         uses: actions/upload-artifact@v7
         with:
           name: uitest

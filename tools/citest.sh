@@ -1,11 +1,30 @@
 #!/usr/bin/env bash
-# citest.sh <api|rest|ui> - CI testlarining bir qismi (.github/workflows/ci.yml). api alohida: u eng uzun paket va
-# PostgreSQL bazasini boşqalar bilan ulaşmasligi kerak. Yiqilgan testning nomi va sababi iş sahifasiga annotatsiya
-# bölib çiqadi - jurnalni oçiş (GitHub'ga kiriş) şart emas.
+# citest.sh <api1|api2|rest|ui> - CI testlarining bir qismi (.github/workflows/ci.yml). api alohida: u eng uzun paket va
+# PostgreSQL bazasini boşqalar bilan ulaşmasligi kerak. Uning testlari ikkiga bölinadi: nomi böyiça tartiblangan röyxatning
+# toq va juft qatorlari - yangi test özi biriga tuşadi, röyxat qölda yuritilmaydi. Yiqilgan testning nomi va sababi iş
+# sahifasiga annotatsiya bölib çiqadi - jurnalni oçiş (GitHub'ga kiriş) şart emas.
 set -uo pipefail
-part=${1:?api, rest yoki ui}
+part=${1:?api1, api2, rest yoki ui}
+log=$(mktemp)
+# Go standarti - paketga 10 daqiqa; -race bilan api sekin runner'da undan oşadi.
+limit=${CITEST_TIMEOUT:-25m}
+api_half() { # $1 - 1 yoki 2
+  local bin names total run
+  bin=$(mktemp -d)/api.test
+  go test -race -c -o "$bin" ./api || return 1
+  cd api || return 1
+  names=$("$bin" -test.list . | grep -E '^(Test|Example|Fuzz)' | LC_ALL=C sort)
+  total=$(wc -l <<<"$names")
+  if [ "$total" -lt 100 ]; then # röyxat olinmadi: hamma test "ötdi" bölib körinmasin
+    echo "FAIL: api testlari röyxati olinmadi ($total ta) [setup failed]"
+    return 1
+  fi
+  run=$(awk -v n="$1" 'NR % 2 == n % 2' <<<"$names")
+  echo "api, $1-qism: $(wc -l <<<"$run") ta test, jami $total"
+  "$bin" -test.count=1 -test.timeout "$limit" -test.run "^($(paste -sd'|' <<<"$run"))\$"
+}
 case "$part" in
-  api) args=(-race -p 1 ./api) ;;
+  api1 | api2) ;;
   rest)
     pkgs=$(go list ./...) || exit 1
     mapfile -t list < <(grep -v '/irmoqdev/api$' <<<"$pkgs")
@@ -14,12 +33,14 @@ case "$part" in
   ui) args=(./internal/uitest) ;;
   *) echo "nomaʼlum qism: $part" >&2; exit 2 ;;
 esac
-log=$(mktemp)
-# Go standarti - paketga 10 daqiqa; -race bilan api sekin runner'da undan oşadi.
-go test -count=1 -timeout "${CITEST_TIMEOUT:-25m}" "${args[@]}" 2>&1 | tee "$log"
+if [[ $part == api? ]]; then
+  api_half "${part#api}" 2>&1 | tee "$log"
+else
+  go test -count=1 -timeout "$limit" "${args[@]}" 2>&1 | tee "$log"
+fi
 rc=${PIPESTATUS[0]}
 if [ "$rc" -ne 0 ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
-  text=$(grep -v 'INFO http' "$log" | grep -E -A6 '^ *--- FAIL|^panic:|WARNING: DATA RACE|^FAIL.*(build|setup) failed' | head -c 3500)
+  text=$(grep -v 'INFO http' "$log" | grep -E -A6 '^ *--- FAIL|^panic:|WARNING: DATA RACE|^FAIL.*(build|setup) failed|^[^ ]+\.go:[0-9]+:[0-9]+: ' | head -c 3500)
   text=${text//'%'/%25}
   text=${text//$'\r'/}
   echo "::error title=yiqilgan testlar ($part)::${text//$'\n'/%0A}"
