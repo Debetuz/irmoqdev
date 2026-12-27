@@ -491,9 +491,33 @@ func (e *env) assertModule() tengo.Object {
 			e.record(label(args, 1), ok, ifFail(ok, "yolg'on kutilgan, olingan "+show(toGo(args[0]))))
 			return tengo.UndefinedValue, nil
 		}),
+		// is_true / is_false - yuqoridagilarning yoziladigan nomi: Tengo'da `true` va `false` kalit söz, şuning uçun
+		// `assert.true(x)` tahlil xatosi beradi (faqat assert["true"](x) işlardi; 2026-12-27 sinovi).
+		"is_true": fn("is_true", func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) < 1 {
+				return nil, tengo.ErrWrongNumArguments
+			}
+			ok := !args[0].IsFalsy() && !isErr(args[0])
+			e.record(label(args, 1), ok, ifFail(ok, "rost kutilgan, olingan "+show(toGo(args[0]))))
+			return tengo.UndefinedValue, nil
+		}),
+		"is_false": fn("is_false", func(args ...tengo.Object) (tengo.Object, error) {
+			if len(args) < 1 {
+				return nil, tengo.ErrWrongNumArguments
+			}
+			ok := args[0].IsFalsy() && !isErr(args[0])
+			e.record(label(args, 1), ok, ifFail(ok, "yolg'on kutilgan, olingan "+show(toGo(args[0]))))
+			return tengo.UndefinedValue, nil
+		}),
 		"ok": fn("ok", func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) < 1 {
 				return nil, tengo.ErrWrongNumArguments
+			}
+			// Xato qiymati - yiqiladi. Mantiqiy `false` ham (2026-12-27 sinovi): `assert.ok(len(x) == 3, ...)` yoki
+			// `assert.ok(!is_error(r), ...)` deb yozilgan tekşiruv avval şart bajarilmasa ham ötib ketar edi.
+			if b, isBool := args[0].(*tengo.Bool); isBool && b.IsFalsy() {
+				e.record(label(args, 1), false, "şart bajarilmadi (false)")
+				return tengo.UndefinedValue, nil
 			}
 			ok := !isErr(args[0])
 			e.record(label(args, 1), ok, ifFail(ok, "xato: "+errText(args[0])))

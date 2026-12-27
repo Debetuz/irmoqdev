@@ -32,7 +32,7 @@ dasturga qöşmaydi.
 | `users.add(nom, [rollar], {atributlar})`, `login(nom)`, `logout()` | rol va qator çeklovi tekşiruvi (`logout` - administratorga qaytadi) |
 | `clock.set("2026-01-15T10:00:00Z")`, `clock.reset()` | "bugun" (operativ ötkaziş, qoldiq nazorati) |
 
-Tekşiruvlar: `assert.equal(a, b, izoh)`, `not_equal`, `true`, `false`, `ok(natija, izoh)`,
+Tekşiruvlar: `assert.equal(a, b, izoh)`, `not_equal`, `is_true`, `is_false`, `ok(natija, izoh)` (xato qiymati yoki `false` - yiqiladi),
 `fails(natija, matn_qismi, izoh)`, `fail(izoh)`, `assert.role_can(rol, guruh, obyekt, amal)`,
 `role_cannot(...)`. Yordamçi xatoda (masalan ötkaziş rad etildi) test töxtamaydi - Tengo `error`
 qaytadi va uni `assert.fails` tekşiradi. Summalar matn ("12.50"); `assert.equal` sonlarni decimal

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"sync"
@@ -105,18 +104,31 @@ func (s *Server) jobHistory(ctx context.Context, name string) []jobRun {
 }
 
 // jobTemplateRe - {{today}}, {{now}}, {{today|minus_days:N}}, {{today|start_of_month}}.
-var jobTemplateRe = regexp.MustCompile(`^\{\{\s*(today|now)\s*(?:\|\s*(minus_days|start_of_month)\s*(?::\s*(\d+))?\s*)?\}\}$`)
+var jobTemplateRe = metadata.JobTemplateRe // yuklaşda ham şu bilan tekşiriladi (metadata/update.go)
 
 // resolveJobParams - shablonli satrlarni "devor soati" vaqtiga (UTC belgisi bilan, AGENTS.md) aylantiradi.
-func resolveJobParams(params map[string]any, now time.Time) (map[string]any, error) {
+// p - parametrlari berilayotgan işlov (nil bölişi mumkin): YAML soni parametr turiga qarab uzatiladi.
+func resolveJobParams(p *metadata.ProcessorDef, params map[string]any, now time.Time) (map[string]any, error) {
 	out := make(map[string]any, len(params))
 	for k, v := range params {
 		str, ok := v.(string)
 		if !ok {
-			// YAML soni: decimal maydon MATN kutadi - matnga aylantiriladi (float emas).
+			// YAML soni: decimal maydon MATN kutadi - matnga aylantiriladi (float emas). `int` parametr esa JSON SON
+			// kutadi: avval u ham matnga aylanib, `params: {n: 1}` heç qaçon işlamas edi - reja işi har safar xato
+			// berar, yangilaş işlovçisi (update_handler) bilan esa dastur umuman işga tuşmas edi (2026-12-27 sinovi).
+			isInt := false
+			if p != nil {
+				if f, ok := p.Param(k); ok && f.Type == metadata.TypeInt64 {
+					isInt = true
+				}
+			}
 			switch n := v.(type) {
 			case int:
-				v = strconv.Itoa(n)
+				if isInt {
+					v = json.Number(strconv.Itoa(n))
+				} else {
+					v = strconv.Itoa(n)
+				}
 			case float64:
 				v = strconv.FormatFloat(n, 'f', -1, 64)
 			}
@@ -174,7 +186,7 @@ func (s *Server) runJob(ctx context.Context, j *metadata.ScheduledJobDef, trigge
 		if !ok {
 			return nil, fmt.Errorf("Processor.%s topilmadi", j.Processor)
 		}
-		params, err := resolveJobParams(j.Params, start)
+		params, err := resolveJobParams(p, j.Params, start)
 		if err != nil {
 			return nil, err
 		}

@@ -789,7 +789,7 @@ entries:
   - source: [acc_60]
     target: payables
     script_inline: |
-      # murakkab holatlar uchun ixtiyoriy, hozircha faqat matn — BAJARILMAYDI
+      // murakkab holatlar uchun ixtiyoriy, hozircha faqat matn — BAJARILMAYDI
       result := target_account
 ```
 

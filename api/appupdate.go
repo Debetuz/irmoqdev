@@ -64,7 +64,7 @@ func (s *Server) ApplyAppUpdate(ctx context.Context, logf func(string, ...any)) 
 		if !ok {
 			return fmt.Errorf("yangilash ishlovchisi %s: Processor.%s topilmadi", h.Name, h.Processor)
 		}
-		params, err := resolveJobParams(h.Params, s.now())
+		params, err := resolveJobParams(p, h.Params, s.now())
 		if err != nil {
 			return fmt.Errorf("yangilash ishlovchisi %s: %w", h.Name, err)
 		}

@@ -1,7 +1,13 @@
 package metadata
 
 import (
+	"fmt"
+	"regexp"
 	"sort"
+	"strings"
+	"time"
+
+	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/version"
 )
@@ -73,8 +79,13 @@ func checkProcessorParams(fel errorList, reg *SchemaRegistry, owner, processor s
 		return
 	}
 	for _, k := range sortedKeys(params) {
-		if _, ok := p.Param(k); !ok {
+		f, ok := p.Param(k)
+		if !ok {
 			fel.addf("params."+k, "%s: Processor.%s'da %q parametri yo'q", owner, p.Name, k)
+			continue
+		}
+		if problem := jobParamProblem(f, params[k]); problem != "" {
+			fel.addf("params."+k, "%s: Processor.%s parametri %q: %s", owner, p.Name, k, problem)
 		}
 	}
 	for _, f := range p.Params {
@@ -99,4 +110,52 @@ func (reg *SchemaRegistry) UpdateHandlersBetween(from, to string) []*UpdateHandl
 		return out[i].Name < out[j].Name
 	})
 	return out
+}
+
+// JobTemplateRe - reja işi va yangilaş işlovçisi parametrlaridagi şablon: {{today}}, {{now}},
+// {{today|minus_days:N}}, {{today|start_of_month}} (qiymatga api/jobs.go resolveJobParams aylantiradi).
+var JobTemplateRe = regexp.MustCompile(`^\{\{\s*(today|now)\s*(?:\|\s*(minus_days|start_of_month)\s*(?::\s*(\d+))?\s*)?\}\}$`)
+
+// jobParamProblem - parametr qiymati işlov parametri turiga mosmi; mos bölsa böş satr. Avval qiymat faqat
+// bajarilganda tekşirilar edi: `n: abc` yoki `{{todya}}` yuklaşdan ötib, tunda yiqilar va faqat iş tarixida
+// körinar edi (2026-12-27 sinovi). Xato işga tuşişda çiqişi kerak (CLAUDE.md, 8-qaror).
+func jobParamProblem(f FieldDef, v any) string {
+	if s, ok := v.(string); ok && strings.HasPrefix(strings.TrimSpace(s), "{{") {
+		if !JobTemplateRe.MatchString(s) {
+			return fmt.Sprintf("noma'lum shablon %q (ruxsat: {{today}}, {{now}}, {{today|minus_days:N}}, {{today|start_of_month}})", s)
+		}
+		if f.Type != TypeTimestamp && f.Type != TypeString {
+			return fmt.Sprintf("shablon %q faqat timestamp yoki string parametrga beriladi (tip: %s)", s, f.Type)
+		}
+		return ""
+	}
+	switch f.Type {
+	case TypeInt64:
+		if _, ok := v.(int); !ok {
+			return fmt.Sprintf("butun son kutilgan (masalan 3), berilgan: %v", v)
+		}
+	case TypeDecimal:
+		switch x := v.(type) {
+		case int, float64:
+		case string:
+			if _, err := decimal.NewFromString(strings.TrimSpace(x)); err != nil {
+				return fmt.Sprintf("son kutilgan (masalan \"12.50\"), berilgan: %q", x)
+			}
+		default:
+			return fmt.Sprintf("son kutilgan, berilgan: %v", v)
+		}
+	case TypeBool:
+		if _, ok := v.(bool); !ok {
+			return fmt.Sprintf("true yoki false kutilgan, berilgan: %v", v)
+		}
+	case TypeTimestamp:
+		s, ok := v.(string)
+		if !ok {
+			return fmt.Sprintf("sana matni (RFC3339) yoki shablon kutilgan, berilgan: %v", v)
+		}
+		if _, err := time.Parse(time.RFC3339, s); err != nil {
+			return fmt.Sprintf("sana RFC3339 ko'rinishida (2026-12-31T00:00:00Z) yoki shablon bo'lishi kerak, berilgan: %q", s)
+		}
+	}
+	return ""
 }

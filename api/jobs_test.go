@@ -106,7 +106,7 @@ func anyStrings(v any) []string {
 
 func TestResolveJobParams(t *testing.T) {
 	now := time.Date(2026, 12, 15, 14, 7, 9, 0, time.Local)
-	got, err := resolveJobParams(map[string]any{
+	got, err := resolveJobParams(nil, map[string]any{
 		"a": "{{today}}", "b": "{{now}}", "c": "{{ today | minus_days:20 }}", "d": "{{today|start_of_month}}", "e": "oddiy", "f": 12, "g": 1.5,
 	}, now)
 	if err != nil {
@@ -118,7 +118,7 @@ func TestResolveJobParams(t *testing.T) {
 			t.Errorf("%s = %v, kutilgan %v", k, got[k], v)
 		}
 	}
-	if _, err := resolveJobParams(map[string]any{"x": "{{yesterday}}"}, now); err == nil {
+	if _, err := resolveJobParams(nil, map[string]any{"x": "{{yesterday}}"}, now); err == nil {
 		t.Error("noma'lum shablon xato berishi kerak")
 	}
 }

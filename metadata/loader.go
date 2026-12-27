@@ -1265,6 +1265,13 @@ func strictUnmarshal(el errorList, data []byte, out any) bool {
 		el.addf("", "YAML xatosi: %v", yamlMsg(err))
 		return false
 	}
+	// Bitta fayl - bitta obyekt. `---` dan keyingi ikkinçi YAML hujjat avval jim taşlab yuborilar edi: muallif
+	// ikkinçi obyektni yozgan deb öylar, dastur esa uni umuman körmas edi (2026-12-27 sinovi).
+	var extra yaml.Node
+	if err := dec.Decode(&extra); err == nil && extra.Kind != 0 && !(len(extra.Content) == 1 && extra.Content[0].Tag == "!!null") {
+		el.addf("", "faylda ikkinchi YAML hujjat bor (%d-qator, `---` dan keyin): bitta faylda bitta obyekt - ikkinchisini alohida faylga ko'chiring", extra.Line)
+		return false
+	}
 	el.need.scan(el.file, data, out)
 	return true
 }
@@ -2548,6 +2555,7 @@ func dedupStrings(el errorList, p, obj string, in []string) []string {
 // link — barcha xom havolalarni pointer'ga aylantiradi. Shundan keyin runtime'da
 // birorta ham string lookup qolmaydi: Ref(...) = to'g'ridan-to'g'ri dereference.
 func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	checkDocumentTableNames(el, reg, fileOf)
 	resolveGroup := func(fel errorList, obj, path string, fields []FieldDef) {
 		for i := range fields {
 			if fields[i].Type != TypeRef {
@@ -3285,5 +3293,34 @@ func autoOwnerFilter(fields []FieldDef, idx int) {
 	}
 	if src != "" {
 		fields[idx].ChoiceFilter = []ChoiceCondition{{Field: OwnerField, EqualsField: src, Required: true}}
+	}
+}
+
+// checkDocumentTableNames - hujjat va tabel qismi jadvallari nomi toqnaşmasin. Jadval nomi kiçik harfda
+// "document_<hujjat>" va "document_<hujjat>_<bölim>" (storage: safeIdent): `rows` va `Rows` bölimlari yoki
+// `Sale_rows` hujjati bilan `Sale` hujjatining `rows` bölimi bitta jadvalga tuşadi. Avval bunday sxema tekşiruvdan
+// ötib, dastur işga tuşişda "table document_sale_rows already exists" bilan yiqilar edi (2026-12-27 sinovi).
+func checkDocumentTableNames(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
+	names := make([]string, 0, len(reg.Documents))
+	for name := range reg.Documents {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	owner := map[string]string{}
+	claim := func(table, what, doc string) {
+		table = strings.ToLower(table)
+		if prev, taken := owner[table]; taken {
+			el.withFile(fileOf["Document."+doc]).addf("tabular_sections", "%s va %s bitta jadvalga tushadi (%s) - birining nomini o'zgartiring", prev, what, table)
+			return
+		}
+		owner[table] = what
+	}
+	for _, name := range names {
+		claim("document_"+name, "Document."+name, name)
+	}
+	for _, name := range names {
+		for _, sec := range reg.Documents[name].TabularOrder {
+			claim("document_"+name+"_"+sec, "Document."+name+" bo'limi "+sec, name)
+		}
 	}
 }
