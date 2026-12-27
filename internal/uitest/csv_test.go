@@ -16,6 +16,19 @@ func TestUI_CSVFormulaGuard(t *testing.T) {
 		a.receipt(refs{item: id, partner: r.partner}, "1")
 	}
 	p := newPage(t, a.url)
+	p.open("/#/query")
+	p.until("sahifa", `!!document.querySelector("main textarea")`)
+	// Excel özi tekşirilgan: faqat raqam va çiziqçali matn ham hisoblanadi ("+998-90-123-45-67" -> 673). Orasida
+	// böş joy yoki raqamdan keyin qavs bölsa - matn bölib qoladi.
+	for in, want := range map[string]string{
+		"-1-2": "'-1-2", "+998-90-123-45-67": "'+998-90-123-45-67", "-1,5-2": "'-1,5-2", "-(5)": "'-(5)", "-1 -2": "'-1 -2",
+		"-2.50": "-2.50", "-1 234,50": "-1 234,50", "-1,000.50": "-1,000.50", "+998901234567": "+998901234567",
+		"+998 90 123-45-67": "+998 90 123-45-67", "+998(90)1234567": "+998(90)1234567", "+998 (90) 123-45-67": "+998 (90) 123-45-67", "-": "-", "1-2": "1-2",
+	} {
+		if got := p.str(`csvCell(` + js(in) + `)`); got != want {
+			t.Errorf("csvCell(%q) = %q, kutilgan %q", in, got, want)
+		}
+	}
 	// Yuklangan fayl matni: brauzer faylni diskka yozmaydi, Blob mazmuni uşlab qolinadi.
 	capture := `(window.csvText = "", URL.createObjectURL = (b) => { b.text().then((s) => { window.csvText = s; }); return "data:,"; }, true)`
 	csv := func(button string) []string {

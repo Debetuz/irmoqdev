@@ -7915,11 +7915,13 @@ function renderReport(res, refs, opts = {}) {
 }
 
 // csvCell - CSV katagi matni. Excel "=", "+", "-", "@" bilan boşlangan matnni (oldida böş joy bölsa ham) FORMULA deb
-// işlatadi: begona kiritgan tovar nomi buyruqqa aylanmasin - oldiga apostrof qöyiladi. Faqat raqam va belgidan
-// iborat matn (manfiy son, "+998 ..." telefon) xavfsiz, u özgarmaydi.
+// işlatadi: begona kiritgan tovar nomi buyruqqa aylanmasin - oldiga apostrof qöyiladi. Son özgarmaydi. Telefon
+// faqat Excel uni hisoblay olmaydigan yozuvda (raqamlar orasida böş joy yoki qavs) özgarmaydi: "+998-90-123" u yerda
+// 785 bölib qolardi.
 function csvCell(v) {
   let s = v instanceof Node ? v.textContent : String(v ?? "");
-  if (/^\s*[=+\-@＝＋－＠]/.test(s) && !/^[+-][\d\s.,()-]*$/.test(s)) s = "'" + s;
+  const plain = /^[+-]\s*[\d.,]*$/.test(s) || (/^[+-][\d\s.,()-]*$/.test(s) && /\d\s+\d|\d\s*\(/.test(s));
+  if (/^\s*[=+\-@＝＋－＠]/.test(s) && !plain) s = "'" + s;
   return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 

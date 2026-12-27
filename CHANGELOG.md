@@ -75,7 +75,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Konfiguratorda `.md` fayl yoki HTML çop şakli oçilganda brauzer dasturda yöq fayllarni (`yaml.js`, `html.js`) söramaydi;
   Markdown içidagi YAML va Tengo bölagi böyaladi.
 - CSV fayl (hisobot va sörov natijasi): «=», «+», «-», «@» bilan boşlangan matn Excel'da formula bölib işlamaydi, oldiga
-  apostrof qöyiladi. Manfiy son va telefon raqami özgarmaydi.
+  apostrof qöyiladi. Son özgarmaydi. Çiziqçali telefon (`+998-90-123-45-67`) ham apostrof oladi: Excel uni ayiriş deb
+  hisoblab, örniga 673 yozardi.
 - Kassir ekrani: tanlanmagan «Kassa» tölovdan keyin emas, tölov oynasi oçilişidan oldin aytiladi va belgilanadi. Miqdor va
   narx katagiga siçqonça bilan kirsa böladi; Enter qidiruvga qaytaradi. Tölov oynasi doim yangi jami bilan oçiladi.
 - Faqat aylanma yuritadigan registrning «Qoldiq va aylanmalar» sahifasida server xatosi örniga izoh va harakatlarga havola.
