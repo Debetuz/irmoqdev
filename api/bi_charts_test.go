@@ -198,6 +198,19 @@ func runBICharts(t *testing.T, server func(func(*Server)) *httptest.Server) {
 	if names := metaNames(t, ts.URL, keeper, "bi_charts"); len(names) != 0 {
 		t.Errorf("keeper bi_charts: %v", names)
 	}
+	// Diagramma röyxati va bittasi: ruxsatsizga böş / 403, ruxsati borga töliq.
+	if code, list := rbacCallArr(t, base+"/bi/charts", keeper); code != http.StatusOK || len(list) != 0 {
+		t.Errorf("keeper charts: %d %v", code, list)
+	}
+	if code, list := rbacCallArr(t, base+"/bi/charts", viewer); code != http.StatusOK || len(list) != 6 {
+		t.Errorf("viewer charts: %d %d", code, len(list))
+	}
+	if code, b := rbacCall(t, "GET", base+"/bi/charts/ByRegion", viewer, nil); code != http.StatusOK || b["name"] != "ByRegion" {
+		t.Errorf("viewer chart: %d %v", code, b)
+	}
+	if code, _ := rbacCall(t, "GET", base+"/bi/charts/ByRegion", keeper, nil); code != http.StatusForbidden {
+		t.Errorf("keeper chart: %d", code)
+	}
 	if code, _ := get(viewer, "/bi/charts/ByRegion/data?"+nov); code != http.StatusOK {
 		t.Errorf("viewer: %d", code)
 	}

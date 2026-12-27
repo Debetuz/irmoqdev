@@ -324,6 +324,18 @@ func TestSQLite_Telegram(t *testing.T) {
 		t.Fatalf("ping: %v", out)
 	}
 	fake.waitSent(t, "900", "Salom hammaga")
+	// Mening bog'lanişlarim (faqat link: users bot) va token tekşiruvi.
+	if resp, me := doJSON(t, http.MethodGet, base+"/telegram/me", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("me: %v", me)
+	} else if list := me["bots"].([]any); len(list) != 1 || list[0].(map[string]any)["name"] != "staff" || list[0].(map[string]any)["ready"] != true || len(list[0].(map[string]any)["links"].([]any)) != 1 {
+		t.Errorf("me: %v", me)
+	}
+	if resp, got := doJSON(t, http.MethodPost, base+"/telegram/bots/clients/test", nil); resp.StatusCode != http.StatusOK || got["username"] != "irmoq_test_bot" {
+		t.Errorf("bot test: %d %v", resp.StatusCode, got)
+	}
+	if resp, _ := doJSON(t, http.MethodPost, base+"/telegram/bots/yoq/test", nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("yöq bot: %d", resp.StatusCode)
+	}
 	// Bog'lanishni o'chirish.
 	if resp, _ := doJSON(t, http.MethodDelete, base+"/telegram/links/staff/900", nil); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("unlink: %d", resp.StatusCode)
