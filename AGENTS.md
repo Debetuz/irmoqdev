@@ -214,12 +214,13 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
    `ltotals_<Name>`: account x subconto x month x debit/credit turnover,
    read by the one "entry halves" generator behind `BatchGetLedgerBalances`
    and `ListLedgerTurnover`).
-14. **The query language is read-only and layered (2026-09-20/23,
-   `docs/query_language.md`).** `query/` parses the text and resolves it
+14. **The query language is layered and never becomes hand-written SQL
+   (2026-09-20/23, `docs/query_language.md`).** `query/` parses the text and resolves it
    against the schema into a neutral `storage.PlanQuery`; backends generate
    SQL from the plan (`storage/sqlgen` + dialects). Business logic never
-   sees SQL. There is no INSERT/UPDATE/DELETE/DDL — writes stay in
-   documents and posting. Three entry points share one path: `POST
+   sees SQL. SELECT only reads; INSERT/UPDATE/DELETE exist since 0.24 but go
+   through the object model (rule 39), there is no DDL, and registers are
+   written only by posting. Three entry points share one path: `POST
    /api/v1/query` (console), `kind: report` with `query:` instead of
    `source:`, and `query.run(src, args)` inside a Tengo script (wired by
    `posting`). Decimal parameters and results are exact text/`Decimal`,
@@ -1029,6 +1030,58 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     a restricted user. A new script that runs on a saved draft (print layout,
     fill) wraps its error in `draftScriptError`, so the user reads which fields
     are empty; `reject()` text is left alone.
+73. **Inside an open transaction read through the transaction, never through
+    the store (2026-12-27).** `store.Find(...)`, `storage.ActiveNonNegative(ctx,
+    store, ...)` and the like take ANOTHER connection from the pool. Posting did
+    this while holding its own connection and its locks: with 40 simultaneous
+    postings on PostgreSQL (pool of 25) every transaction waited for a second
+    connection that no one could release, and almost all requests hung
+    (`TestReview_DocStarPool`, `TestReview_PoolDeadlock`). Do such reads before
+    `BeginTx` (`posting/post.go`, `document.Unpost`) or through `storage.Tx`.
+74. **Replacing movements is checked by its net effect (2026-12-27).** When
+    one operation removes a document's movements and writes new ones in
+    separate transactions (editing a posted document, `api/doc_repost.go`),
+    the final posting gets the removed movements through
+    `posting.WithReplaced` and `non_negative` checks every key whose
+    "new minus old" is negative. Checking only the keys the new movements
+    decrease let a sold receipt be reduced from 10 to 5 and left the balance
+    at -3 (`TestReview_EditReceiptBelowSold`, `TestReview_LifecycleFuzz`).
+75. **What is written equals what totals add up (2026-12-27).** A decimal that
+    a script gives to a movement, entry or record is rounded to the field scale
+    in `convertFieldValue`, exactly as the database rounds it. Before that the
+    row stored 3.333 while totals added 3.333333, so totals drifted from
+    movements and a residue stayed after unposting. All records written to one
+    table in one call have the same set of fields (`posting.sameColumns`):
+    PostgreSQL took the columns from the first record and silently dropped a
+    value given only on a later row, SQLite refused the document.
+76. **A time from outside is normalised to UTC before any calendar-day check
+    (2026-12-27).** Storage keeps UTC. The closing date, the `backdate` right
+    and "is it today" compared the day in the value's own zone, so
+    `2026-02-01T01:00:00+05:00` passed as 1 February and was stored as
+    31 January, inside the closed period. `coerceValue` and the `period`
+    parser return `t.UTC()`; `lockedBy`, `beforeToday`, `isOperative` call
+    `.UTC()` themselves.
+77. **Decimal text from outside passes `metadata.DecimalTextOK` before
+    `decimal.NewFromString` (2026-12-27).** `"1e30000000"` is 10 characters and
+    30 million digits at the first arithmetic step: one request kept the
+    server busy for minutes and, on SQLite, blocked every writer. The check
+    limits length (80) and exponent (40). It is in `coerceValue`, query
+    parameters (`sqlgen.normalizeParam`), DML and the script `decimal()`.
+78. **A response that echoes data derived from a document is filtered by the
+    caller's rights (2026-12-27).** `/post` returned `movements`, `entries` and
+    `records` to everyone: a user without the register right saw the stock
+    movement, a user with a hidden field saw its value in a subconto.
+    `postResultFor` (`api/postresult.go`) gives everything to the administrator,
+    nothing to a user with hidden fields on the document or with row rules, and
+    to others only registers they may read. A new handler that returns
+    script-produced rows does the same.
+79. **Credentials changed - sessions end; the first user is created under the
+    lock (2026-12-27).** Changing a password, an administrator's password or
+    TOTP reset calls `sessionManager.DeleteUserSessions` (the caller's own
+    session stays when they change their own password). `auth/setup` reads and
+    writes the users file under `authFileMu`: without it 5 of 24 parallel
+    requests each got 200 and the last one won. A successful login forgives
+    only the failures of its own user name (`loginLimiter.success(ip, user)`).
 
 ## Workflow discipline
 

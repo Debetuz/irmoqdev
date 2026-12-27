@@ -128,7 +128,7 @@ yozing (5-qoidaga qarang).
      - source: Receipt          # qaysi hujjat asosida
        script_inline: |
          fill.header.set({customer: source.supplier})
-         for r in rows {        # `rows` — MANBA hujjatning tabel qismi
+         for r in rows {        // `rows` — MANBA hujjatning tabel qismi
              fill.rows.add({item: r.item, quantity: r.quantity, price: r.price})
          }
    ```
@@ -202,7 +202,7 @@ yozing (5-qoidaga qarang).
      ref: Catalog.Items
      choice_filter:
        - {field: unit, equals_field: unit}   # Items.unit == shu hujjatning `unit` maydoni
-       - {field: active, value: "true"}      # yoki o'zgarmas qiymat
+       - {field: kind, value: goods}         # yoki o'zgarmas qiymat (Items'da `kind` maydoni bo'lsa)
    ```
    Har shartda `equals_field` yoki `value`dan AYNAN bittasi. Bog'lovchi
    maydon bo'sh bo'lsa shart qo'llanmaydi; u o'zgarsa mos kelmay qolgan
@@ -329,6 +329,7 @@ yozing (5-qoidaga qarang).
      filter: "IsFolder eq false"                   # ixtiyoriy OData $filter (guruhlarsiz ma'lumotnomada)
      fields:
        title: Description                          # oddiy xossa
+       sku: Артикул
        unit: {ref: ЕдиницаИзмерения_Key}           # havola: nishon ma'lumotnomada ham onec: bo'lsin
        vat_rate: {value: СтавкаНДС, map: {НДС12: "12", БезНДС: "0"}}
      match: [sku]                                  # onec_id bo'sh mavjud elementni biriktirish
@@ -459,8 +460,13 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
    dasturning "Foydalanuvchilar" sahifasidan yarating: **birinchi yaratilgan
    foydalanuvchi avtomatik admin bo'ladi va kirishni yoqadi** (shundan oldin
    dastur parolsiz ochiq). Hujjatda yozish/o'tkazish ruxsati bo'lsa, unda
-   tanlanadigan ma'lumotnomalarni o'qish ruxsati ham kerak. Faqat OBYEKT
-   darajasi; qator darajasidagi cheklov (RLS) hali yo'q. Foydalanuvchilar
+   tanlanadigan ma'lumotnomalarni o'qish ruxsati ham kerak. Qator darajasi
+   (RLS): rolda `row_access` (faqat o'z xaridori, o'z tovari, o'z hisoblari) va
+   `hidden_fields` (maydonni yashirish) - namunalar `roles/regional_seller.yaml`,
+   `roles/items_clerk.yaml`. **Diqqat:** skript ichidagi `query.run` (forma
+   buyrug'i, `on_change`, to'ldirish) qator cheklovini hisobga OLMAYDI - cheklangan
+   rol ishlatadigan hujjatda bunday skript begona qatorni ko'rsatmasligiga o'zingiz
+   qarang (so'rovga foydalanuvchi atributi bo'yicha shart qo'shing). Foydalanuvchilar
    fayli baza yonida (`<baza>.auth.json`), `-backup` uni ham saqlaydi.
 
 17. **Hujjatlar jurnali — `journals/<nom>.yaml` (1C «Журнал документов»).** Bir nechta hujjat

@@ -5,6 +5,84 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.60.1 (çiqarilmagan)
+
+0.60.0 ning töliq sinovida (2026-12-27: hamma testlar poyga tekşiruvi bilan, tört yönalişda qidiruv sinovi, relizni
+yuklab olib yiğiş) topilgan kamçiliklar. Yangi YAML kaliti yöq.
+
+**Hisob toğriligi**
+
+- **Ötkazilgan kirimni tahrirlaş qoldiqni manfiyga tuşirmaydi.** Kirim 10, sotuv 8 bölgan holda kirimni 5 ga
+  kamaytiriş, boşqa omborga köçiriş yoki qatorini öçiriş avval ötib ketar va qoldiq -3 (yoki -8) bölib qolar edi:
+  `non_negative` faqat yangi harakat kamaytirgan kalitni tekşirardi. Endi tahrirlaşda «yangi minus eski» taʼsir
+  tekşiriladi; yetmasa 422 `insufficient_stock` va hujjat avvalgi mazmuni bilan qoladi.
+- **PostgreSQL: bir vaqtda köp ötkaziş osilib qolmaydi.** Hujjat havolali ölçovi bor registr (`ref: Document.*`) yoki
+  `non_negative: {unless: ...}` bilan 40 ta bir vaqtdagi ötkazişning deyarli hammasi çeksiz kutib qolardi: ötkaziş
+  tranzaksiya içida ikkinçi ulanişni sörardi. Endi bu öqişlar tranzaksiyadan oldin bajariladi.
+- **Jamlanma harakatlardan farq qilmaydi.** Skript maydon aniqligidan köp kasr xonali son bersa (masalan
+  yaxlitlanmagan böliş), qator yaxlitlanib saqlanar, jamlanma esa yaxlitlanmagan qiymatdan hisoblanar edi; bekor
+  qilgandan keyin ham qoldiq qolardi. Endi qiymat yozişdan oldin maydon aniqligiga yaxlitlanadi (baza bilan bir xil).
+  Eski bazada farq qolgan bölişi mumkin: `-totals check`, kerak bölsa `-totals rebuild`.
+- **Ixtiyoriy maydon faqat bazi qatorlarda berilsa** PostgreSQL uning qiymatini jim yöqotar, SQLite hujjatni rad
+  etar edi. Endi ikkalasida bir xil saqlanadi.
+- **Taqiqlaş sanasi va orqa sana huquqi vaqt mintaqasi bilan aylanib ötilmaydi.** `2026-02-01T01:00:00+05:00`
+  tekşiruvda 1-fevral, bazada esa 31-yanvar bölib yopilgan davrga yozilar edi. Kiruvçi vaqt UTC ga keltiriladi.
+- `allocate`: mayda summani köp qatorga taqsimlaganda oxirgi ulus teskari işorali çiqmaydi (0.05 ni 10 qatorga:
+  avval 0.01 x 9 va -0.04); böş röyxatga nol bölmagan summa - xato (avval summa jim yöqolardi).
+
+**Xavfsizlik**
+
+- Ötkaziş javobidagi `movements`, `entries`, `records` huquq böyiça beriladi: registrni öqiy olmaydigan, maydoni
+  yaşirin (`hidden_fields`) yoki qatorlari çeklangan (`row_access`) foydalanuvçi ularni olmaydi.
+- Parol almaşganda yoki administrator parolni (ikki bosqiçli kirişni) tiklaganda eski sessiyalar öçadi; öz parolini
+  almaştirgan foydalanuvçining joriy oynasi qoladi.
+- Birinçi foydalanuvçini yaratiş (`auth/setup`) bir vaqtda kelgan sörovlarda faqat bittasiga ruxsat beradi.
+- Kiriş çeklovi: muvaffaqiyatli kiriş faqat öz loginining xato urinişlarini keçiradi.
+- Oçiq rejimdagi tarmoq himoyasi kuçaytirildi: proksi belgilari röyxati kengaydi va manzil satridagi nom şu
+  kompyuterniki bölişi şart (`127.0.0.1`, `localhost`).
+- Juda katta darajali son (`"1e30000000"`) maydon, sörov parametri va skriptda darhol rad etiladi (avval serverni
+  daqiqalab band qilardi).
+- Kutubxonalar yangilandi: `x/crypto` 0.62.0, `x/image` 0.49.0.
+
+**Interfeys**
+
+- Son katagiga kirganda (Tab, siçqonça, Enter) qiymati belgilanadi va terilgan son eskisini almaştiradi. Avval
+  raqamlar eskisiga qöşilib ketardi: 0 turgan narxga 2500 terilsa `0,002500`, 25 000 ga 30000 terilsa
+  `2503000000,00`.
+- «Момент» parametrli hisobotlar (qarzlar, rezervlar, jönatiladigan buyurtmalar, narxlar) har oçilganda va har
+  «Körsatiş»da joriy vaqtni oladi; avval sahifa yuklangan vaqtda qotib, eski qoldiqni körsatardi.
+- «Umumiy sozlamalar» sahifasi yangi Savdo bazasida oçiladi: yoqilmagan imkoniyatga tegişli konstantalar
+  (masalan `main_price_type`) körsatilmaydi.
+- `on_change` javobi keçiksa foydalanuvçi terayotgan qiymat bosib ketilmaydi; sörovlar navbat bilan bajariladi,
+  «Saqlaş» va «Ötkaziş» navbat tugaşini kutadi.
+- Tanlab qöşiş («Подбор»), buferdan qöyiş va Excel'dan töldiriş ham `on_change` ni işga tuşiradi (narx va summa
+  böş qolmaydi).
+- «Qayta ötkaziş»: sana kiritilmagan bölsa tuşunarli xabar va maydon belgilanadi.
+- Telefon kengligida (760 px dan tor) yuqori panel ikki qatorga tuşadi, ekrandan çiqib ketmaydi.
+- Natijasiz qidiruv «heç narsa topilmadi» deydi; rad etilgan amaldan keyin eski xabar yöqoladi; skript hisoblagan
+  son fokusdagi katakda ham odatiy körinişda.
+- Savdo: mijoz buyurtmasida «Rezerv» ustuni ixtiyoriy (böş - nol).
+
+**Konfiguratsiya muallifi uçun**
+
+- Reja işi va yangilaş işlovçisida `int` parametr işlaydi (`params: {n: 3}`); parametr qiymatlari va şablonlari
+  (`{{today}}`) endi yuklaşda tekşiriladi.
+- `length:` SQLite'da ham tekşiriladi (PostgreSQL bilan bir xil, belgilarda). Eski SQLite bazasida uzunroq qiymat
+  bölsa, şu yozuvni saqlaşda qisqartiriş söraladi.
+- Bitta fayldagi ikkinçi YAML hujjat (`---` dan keyin) va hujjat/tabel qismi jadval nomlari toqnaşuvi - yuklaş xatosi.
+- Konfiguratsiya testlari: `assert.ok(false)` endi yiqiladi; `assert.is_true` / `assert.is_false` (Tengo'da `true`,
+  `false` kalit söz).
+- Sörov tili: decimal parametr aniqligi qiymatdan olinadi (jim yaxlitlaş yöq, ikkala bazada bir xil); oyna
+  `SUM/AVG` PostgreSQL'da toşmaydi; oyna `MIN/MAX` matnda ikkilik tartib; `UPDATE ... SET <decimal> = <butun son>`;
+  `SUBSTRING` va `LIKE` çegara holatlari ikkala bazada bir xil. **Diqqat:** `GROUP BY`/`ORDER BY` da özgarmas
+  qiymat (`GROUP BY 'Jami'`) endi tekşiruv xatosi - avval SQLite'da işlab, PostgreSQL'da yiqilardi.
+- Baza band bölsa (SQLite, boşqa yozuv tugaşini 5 soniyadan köp kutiş) javob 503 `busy` - sörovni qaytariş mumkin.
+- Excel blankda `{const:<nom>}` - konstanta qiymati. Namunaviy hisob-faktura (`sale_invoice.xlsx`, savdo va korxona)
+  sotuvçi nomini `company_name` konstantasidan oladi: avval şablonda «FINSOFT XK» qotirilgan edi va şu şablondan
+  yasalgan har dasturda begona firma nomi çop etilardi.
+- `new-app.cmd`: antivirus yangi yuklangan `irmoq.exe` ni uşlab qolsa nima qiliş kerakligi oldindan aytiladi
+  (`docs/BUILD_APP.md`).
+
 ## 0.60.0 (2026-12-27)
 
 - **Yarim töldirilgan hujjatni qoralama qilib saqlaş** (1C «Записать»). Avval bitta majburiy maydon böş bölsa ham hujjat

@@ -5991,3 +5991,49 @@ forma); röyxat, çop şakli, hisobot va "asosida kiritiş" - 2-bosqiç (quyida)
 - **Javobdagi nom `blanks`**, `incomplete` emas: sörovda `incomplete: true` - "çala saqla" degani, bir xil nom ikki maʼnoda
   bölmasin.
 - Test: `api/draft_view_test.go` (SQLite va PostgreSQL), `TestUI_IncompleteDraftViews`.
+
+## 0.60.0 töliq sinovi va tuzatişlar (2026-12-27)
+
+Ibrohim sörovi: loyihani boşidan hozirgi holatigaça mukammal sinab, topilganini tuzatib ketiş. Usul: (1) hamma testlar
+poyga tekşiruvi (`-race`) bilan ikkala bazada va brauzerda; (2) relizni GitHub'dan yuklab, `new-app.cmd` bilan dastur
+yasab, yiğilgan `.exe` da asosiy yölni yuriş; (3) tört yönalişda mustaqil qidiruv sinovi (xavfsizlik va API; ötkaziş,
+registr va sonlar; sxema, skript va sörov tili; interfeys brauzerda) - har topilma takrorlanadigan isbot bilan;
+(4) har topilmani qayta tekşiriş, avval yiqiladigan test, keyin tuzatiş. Natija - `CHANGELOG.md` 0.60.1, qoidalar -
+`AGENTS.md` 73-79.
+
+Qarorlar va sabablari:
+
+- **Tahrirlaşda `non_negative` - «yangi minus eski».** Eski qaror (2026-12-19/20): tahrirda bekor qiliş bosqiçi
+  tekşirilmaydi, "yakuniy holat ötkazişda tekşiriladi". Amalda yakuniy ötkaziş faqat yangi harakat kamaytirgan kalitni
+  körardi, kirimni kamaytiriş esa heç narsani kamaytirmaydi. Bekor qilişda tekşiriş qaytarilmadi (narxni tuzatiş kabi
+  zararsiz tahrir oraliq manfiy qoldiq tufayli rad etilardi) - örniga eski harakatlar yakuniy ötkazişga beriladi.
+  Tasdiq: tasodifiy amallar mustaqil hisob bilan soliştiriladi (`TestReview_LifecycleFuzz`, 2 baza).
+- **Tranzaksiya içida `store` orqali öqilmaydi.** Tekşiruvlar (hujjat havolasi, `unless` konstantasi) avval ham
+  tranzaksiyadan taşqaridagi ulanişda edi, şuning uçun ularni `BeginTx` dan oldinga köçiriş natijani özgartirmaydi,
+  faqat ikkinçi ulanişni kutişni yöqotadi. `Tx` interfeysiga `Find` qöşiş (kattaroq özgariş) tanlanmadi.
+- **Skript bergan son maydon aniqligiga yaxlitlanadi, rad etilmaydi.** Baza baribir şunday yaxlitlaydi - saqlanadigan
+  qiymat özgarmaydi, faqat jamlanma unga moslaşadi. Rad etiş mavjud konfiguratsiyalarni (yaxlitlamasdan böladigan
+  skript) sindirar edi.
+- **Vaqt UTC ga keltiriladi.** Platforma kelişuvi - "devor soati" `Z` bilan; mintaqa surilişi bilan kelgan qiymat
+  tekşiruvda bir kun, bazada boşqa kun bölib qolardi. Saqlanadigan qiymat özgarmaydi.
+- **Ötkaziş javobi huquq böyiça.** Çeklangan foydalanuvçiga (yaşirin maydon yoki qator qoidasi) hosila maʼlumot
+  umuman berilmaydi (sörov konsoli qoidasi bilan bir xil, fail-closed); qolganlarga - öqiy oladigan registrlari.
+- **`length:` SQLite'da ham.** 2026-09 da "qabul qilingan farq" deb yozilgan edi; amalda SQLite bazasini PostgreSQL'ga
+  köçiriş toxtab qolardi. Eski bazadagi uzun qiymat öqiladi, lekin şu yozuvni saqlaşda qisqartiriş söraladi.
+- **`GROUP BY`/`ORDER BY` da özgarmas qiymat - xato.** Bazalar uni turliça tuşunadi; SQLite'da işlagan hisobot endi
+  yuklanmaydi (reliz eslatmasida).
+- **`on_change` navbat bilan.** Keçikkan javob foydalanuvçi terayotganini bosib ketardi. Eski javoblarni butunlay
+  taşlaş tanlanmadi (tovar javobi kelmasdan miqdor terilsa narx yöqolardi): sörovlar birma-bir, faqat şu maydon va
+  qator uçun yangisi kutayotgan bölsa eskisi taşlanadi.
+- **Antivirus va `new-app.cmd`.** Kaspersky yangi yuklangan `irmoq.exe` ni birinçi işga tuşirişda butun skript bilan
+  muzlatadi; skript içidan vaqt çeklovi yordam bermaydi (ikkinçi oqimdagisi ham sinab körildi). Şuning uçun nima
+  qiliş kerakligi işga tuşirişdan OLDIN yoziladi. Imzolangan `.exe` - alohida qaror (sertifikat).
+
+Tuzatilmagan, Ibrohim qarori kerak (töliq röyxat sinov hisobotida):
+
+- Qator çeklovi (RLS) skriptdagi `query.run` ga taʼsir qilmaydi (2026-10-02 qarori): çeklangan foydalanuvçi forma
+  buyruği orqali begona qatorlarni köradi. Variantlar: skript sörovini çeklangan foydalanuvçiga rad etiş; qamrovni
+  sörovga qöllaş; `privileged: true` bilan aniq ruxsat.
+- `reject()` matnlari til bilmaydi (savdo 81, korxona 133 ta): rus interfeysida özbek lotin xabari.
+- Qatorsiz hujjat ötadi; skript uçun xotira çegarasi yöq; `irmoq check` boşqa kontekst globalini payqamaydi;
+  `min_platform` maslahati rol amallarini körmaydi; korxona «qölda operatsiya»da subkonto maydoni yöq.
