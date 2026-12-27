@@ -279,3 +279,107 @@ func TestRegisterKey_UUIDCaseIgnored(t *testing.T) {
 		}
 	})
 }
+
+// slowStore - Commit oldidan töxtab turadigan baza: ikkinçi hujjat şu oraliqda ötişga urinadi.
+type slowStore struct {
+	storage.Engine
+	reached chan struct{}
+	release chan struct{}
+}
+
+func (s *slowStore) BeginTx(ctx context.Context) (storage.Tx, error) {
+	tx, err := s.Engine.BeginTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &slowTx{Tx: tx, s: s}, nil
+}
+
+type slowTx struct {
+	storage.Tx
+	s *slowStore
+}
+
+func (t *slowTx) Commit(ctx context.Context) error {
+	close(t.s.reached)
+	<-t.s.release
+	return t.Tx.Commit(ctx)
+}
+
+// race - birinçi hujjat hamma tekşiruvdan ötib, Commit oldida turganda ikkinçisi ötkaziladi. Ikkalasining xatosi.
+func (b keyBase) race(first, second map[string]any) (error, error) {
+	b.t.Helper()
+	slow := &slowStore{Engine: b.store, reached: make(chan struct{}), release: make(chan struct{})}
+	id1, id2 := b.create(first), b.create(second)
+	done1, done2 := make(chan error, 1), make(chan error, 1)
+	go func() { done1 <- b.postDoc(slow, id1, first) }()
+	select {
+	case <-slow.reached:
+	case err := <-done1:
+		b.t.Fatalf("birinçi hujjat Commit'gaça yetmadi: %v", err)
+	}
+	go func() { done2 <- b.postDoc(b.store, id2, second) }()
+	select {
+	case err := <-done2: // qulf bölmasa ikkinçisi şu yerda tugaydi
+		close(slow.release)
+		return <-done1, err
+	case <-time.After(700 * time.Millisecond): // qulfda kutyapti
+		close(slow.release)
+		return <-done1, <-done2
+	}
+}
+
+// Bitta vaqtning turli yozuvi - bitta kalit va bitta qulf: ikki parallel çiqim qoldiqni minusga tuşira olmaydi.
+func TestRegisterKey_SameTimeOneLock(t *testing.T) {
+	onBothBases(t, "", func(b keyBase) {
+		b.mustMove(keyRow("receipt", keyItem, "A", "10", "2026-05-01T00:00:00Z"))
+		for _, at := range []string{"2026-05-01T05:00:00+05:00", "2026-05-01T00:00:00.000Z", "2026-05-01", "2026-05-01 00:00:00"} {
+			err1, err2 := b.race(keyRow("expense", keyItem, "A", "7", "2026-05-01T00:00:00Z"), keyRow("expense", keyItem, "A", "7", at))
+			if err1 != nil {
+				b.t.Fatal(err1)
+			}
+			b.wantShort(err2, "A:4")
+			b.mustMove(keyRow("receipt", keyItem, "A", "7", at))
+			if got := b.balances(); got != "A@00:00:00=10.000" {
+				b.t.Fatalf("%s: qoldiq %s", at, got)
+			}
+		}
+	})
+}
+
+// PostgreSQL öqiy oladigan, lekin kalitga keltirib bölmaydigan yozuv ikkala bazada ham rad etiladi.
+func TestRegisterKey_UnknownTimeRejected(t *testing.T) {
+	onBothBases(t, "", func(b keyBase) {
+		_, err := b.move(keyRow("receipt", keyItem, "A", "10", "May 1 2026"))
+		var ve *storage.ValueError
+		if !errors.As(err, &ve) || !strings.Contains(ve.Msg, "Stock.at") {
+			b.t.Fatalf("ValueError kutilgan: %v", err)
+		}
+		if got := b.balances(); got != "" {
+			b.t.Fatalf("qoldiq %s", got)
+		}
+	})
+}
+
+// PostgreSQL vaqtni mikrosekundgaça yaxlitlaydi: undan mayda farq u yerda bitta kalit, SQLite'da esa ikkita.
+func TestRegisterKey_TimePrecisionOfBase(t *testing.T) {
+	onBothBases(t, "", func(b keyBase) {
+		b.mustMove(keyRow("receipt", keyItem, "A", "10", "2026-05-01T00:00:00Z"))
+		err1, err2 := b.race(keyRow("expense", keyItem, "A", "7", "2026-05-01T00:00:00Z"), keyRow("expense", keyItem, "A", "7", "2026-05-01T00:00:00.0000001Z"))
+		if err1 != nil {
+			b.t.Fatal(err1)
+		}
+		if _, pg := b.store.(*postgres.Engine); pg {
+			b.wantShort(err2, "A:4")
+		} else {
+			b.wantShort(err2, "A:7")
+		}
+		// Bitta hujjatda ikkala yozuv: kirim va çiqim bir kalitda yig'iladi, qoldiq esa minusga tuşmaydi.
+		if _, pg := b.store.(*postgres.Engine); pg {
+			b.mustMove(keyRow("expense", keyItem, "A", "5", "2026-05-01T00:00:00Z"), keyRow("receipt", keyItem, "A", "5", "2026-05-01T00:00:00.0000001Z"))
+			if got := b.balances(); got != "A@00:00:00=3.000" {
+				b.t.Fatalf("qoldiq %s", got)
+			}
+		}
+	})
+}

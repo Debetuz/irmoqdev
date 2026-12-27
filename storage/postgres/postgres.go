@@ -706,7 +706,7 @@ func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.B
 	if err != nil {
 		return nil, err
 	}
-	return storage.KeysOf(nil).BalancesByKey(bq.Keys, rows, types), nil
+	return storage.RegisterKeys{TimePrecision: timePrecision}.BalancesByKey(bq.Keys, rows, types), nil
 }
 
 // signedSumSQL — harakatlar jadvalidagi resursning yo'nalish bo'yicha ishoralangan
@@ -805,7 +805,13 @@ func balanceSQL(p balancePlan, dimCols, resCols []string, hideZero bool, tail st
 }
 
 // pgDimTypes - ölçov ustunining bazadagi turi -> metadata turi (kalit körinişi uçun kerak bölganlari).
-var pgDimTypes = map[string]metadata.DataType{"UUID": metadata.TypeUUID}
+var pgDimTypes = map[string]metadata.DataType{"UUID": metadata.TypeUUID, "TIMESTAMPTZ": metadata.TypeTimestamp}
+
+// timePrecision - TIMESTAMPTZ aniqligi: mayda qismi yaxlitlanadi.
+const timePrecision = time.Microsecond
+
+// TimePrecision - qarang storage.Engine.
+func (e *Engine) TimePrecision() time.Duration { return timePrecision }
 
 // scanBalanceRows — balanceSQL natijasini o'qiydi (dims + resurslar matn). Ikkinçi natija - ölçov ustunlarining turi.
 func scanBalanceRows(ctx context.Context, q querier, query string, args []any, dimNames, resNames []string) ([]storage.BalanceRow, map[string]metadata.DataType, error) {

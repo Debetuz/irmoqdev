@@ -496,6 +496,10 @@ type LaterMovement struct {
 type Engine interface {
 	BeginTx(ctx context.Context) (Tx, error)
 
+	// TimePrecision - baza vaqtni şu aniqlikkaça yaxlitlab saqlaydi (0 - nanosekund, yaxlitlanmaydi). RegisterKeys shu
+	// aniqlik bilan kalit tuzadi: bazada bitta bölgan ikki vaqt qulfda ham bitta bölişi şart.
+	TimePrecision() time.Duration
+
 	// Insert — bitta yozuvni tranzaksiyasiz yozadi (masalan admin/AI
 	// Configurator qo'lda spravochnik qo'shganda). Ko'p yozuv — Tx.BulkInsert.
 	Insert(ctx context.Context, rec Record) error

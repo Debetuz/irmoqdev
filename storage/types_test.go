@@ -41,6 +41,30 @@ func TestRegisterKeys_CaseByType(t *testing.T) {
 	}
 }
 
+// Bitta vaqtning hamma yozuvi bitta kalit va bitta qulf beradi, aniqlik - bazaniki.
+func TestRegisterKeys_TimeForms(t *testing.T) {
+	rd := &metadata.RegisterDef{Name: "Stock", Dimensions: []metadata.FieldDef{{Name: "at", Type: metadata.TypeTimestamp}}}
+	at := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	exact, micro := RegisterKeys{}, RegisterKeys{TimePrecision: time.Microsecond}
+	lock := func(k RegisterKeys, v any) string { return k.Lock(rd, map[string]any{"at": v}).Key.Hash() }
+	for _, v := range []any{at, at.In(time.FixedZone("", 5*3600)), "2026-05-01T00:00:00Z", "2026-05-01T05:00:00+05:00",
+		"2026-05-01T00:00:00.000Z", "2026-05-01 05:00:00+05:00", "2026-05-01T00:00:00", "2026-05-01 00:00:00", "2026-05-01"} {
+		if lock(exact, v) != lock(exact, at) || lock(micro, v) != lock(exact, at) {
+			t.Errorf("%v: qulf kaliti boşqa", v)
+		}
+		if err := exact.Check(rd, map[string]any{"at": v}); err != nil {
+			t.Errorf("%v: %v", v, err)
+		}
+	}
+	const later = "2026-05-01T00:00:00.0000001Z"
+	if lock(exact, later) == lock(exact, at) || lock(micro, later) != lock(micro, at) {
+		t.Error("100 ns: aniq bazada boşqa kalit, mikrosekundlida bitta kalit bölişi kerak")
+	}
+	if exact.Check(rd, map[string]any{}) != nil || exact.Check(rd, map[string]any{"at": "May 1 2026"}) == nil {
+		t.Error("böş ölçov ötişi, tuşunilmagan vaqt rad etilişi kerak")
+	}
+}
+
 func TestBalanceKey_HashDistinguishesTypes(t *testing.T) {
 	// string("1") va int64(1) bir xil hash bermasligi kerak — tur tegi
 	// shu uchun bor.

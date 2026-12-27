@@ -97,6 +97,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   (`storage.RegisterKeys`): qulf, tekşiruv, qoldiq sörovi va harakatning özi uçun. Yöl-yölakay: bitta UUID ikki xil yozilsa
   SQLite qoldiqni ikkiga bölardi, PostgreSQL jamlanmali registrda xato berardi. Testlar: `TestRegisterKey_*`,
   `TestRegisterKeys_CaseByType`.
+- **Vaqt ölçovli qoldiqda parallel ikki çiqim (PostgreSQL).** Partiya vaqti ikki xil yozilsa (`...T00:00:00Z` va
+  `...T05:00:00+05:00`, yoki farqi mikrosekunddan kiçik), baza uni bitta kalit deb bilardi, qulf esa ikkita bölardi:
+  bir vaqtda ötkazilgan ikki hujjat qoldiqni manfiyga tuşirişi mumkin edi. Endi vaqt ham `storage.RegisterKeys` da bitta
+  körinişga (UTC, bazaning aniqligi) keltiriladi. Mintaqasiz yozuv (`2026-05-01`) ikkala bazada UTC deb öqiladi (avval SQLite
+  rad etardi, PostgreSQL server mintaqasini olardi); boşqa yozuv (`May 1 2026`) ikkalasida rad etiladi. Testlar:
+  `TestRegisterKey_SameTimeOneLock`, `TestRegisterKey_TimePrecisionOfBase`, `TestRegisterKeys_TimeForms`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada

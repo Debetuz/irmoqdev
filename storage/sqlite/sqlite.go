@@ -271,6 +271,9 @@ func dimEq(col string, v any, args *[]any) string {
 	return col + " = ?"
 }
 
+// TimePrecision - qarang storage.Engine: vaqt matn sifatida nanosekundgaça saqlanadi (timeLayout).
+func (e *Engine) TimePrecision() time.Duration { return 0 }
+
 // dimValue - ölçov qiymati sörov uçun: avval registr kaliti körinişiga (UUID harf kattaligi), keyin ustun turiga
 // keltiriladi. Tur sxemadan (ConfigureTotals) - ustun taʼrifida UUID va matn bir xil.
 func (e *Engine) dimValue(table, name string, c column, v any) (any, error) {

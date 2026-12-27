@@ -172,6 +172,8 @@ type fakeStore struct {
 	docDeleted  bool // ... va "deleted" (o'chirish belgisi, 2026-09-18)
 }
 
+func (s *fakeStore) TimePrecision() time.Duration { return 0 }
+
 // fakeUpdateCall — Tx.Update() chaqiruvini eslab qolish uchun (2026-09-05
 // qarori: PostDocument muvaffaqiyatli Commit'dan OLDIN Document.posted=true
 // deb belgilashi kerak — shu integratsiyani test qilish uchun kerak).

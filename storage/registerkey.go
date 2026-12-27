@@ -1,19 +1,29 @@
 package storage
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // RegisterKeys - registr kalitini bitta körinişga keltiradigan YAGONA joy (2026-12-27, Codex topilmasi). Bitta
-// qiymatning bir neça yozuvi bor (UUID katta va kiçik harfda), baza esa ularni bitta kalit deb biladi. Qulf, `non_negative`
+// qiymatning bir neça yozuvi bor (UUID katta va kiçik harfda, bitta vaqt turli mintaqada), baza esa ularni bitta kalit deb biladi. Qulf, `non_negative`
 // tekşiruvi, qoldiq sörovi va harakatning özi şu yerdan ötgan qiymat bilan işlaşi şart, aks holda bitta kalit ikkiga
 // bölinadi. Tur ustun taʼrifidan olinadi, qiymat körinişidan taxmin qilinmaydi: matn ölçovida "A" va "a" - ikki kalit.
-type RegisterKeys struct{}
+type RegisterKeys struct {
+	// TimePrecision - baza vaqtni şu aniqlikkaça yaxlitlab saqlaydi (0 - nanosekund, yaxlitlanmaydi).
+	TimePrecision time.Duration
+}
 
-// KeysOf - şu saqlaş dvigateli uçun kalit körinişi.
-func KeysOf(Engine) RegisterKeys { return RegisterKeys{} }
+// KeysOf - şu saqlaş dvigateli uçun kalit körinişi (nil - yaxlitlaşsiz).
+func KeysOf(e Engine) RegisterKeys {
+	if e == nil {
+		return RegisterKeys{}
+	}
+	return RegisterKeys{TimePrecision: e.TimePrecision()}
+}
 
 // Value - t turidagi ölçov qiymatining kanonik körinişi. Turga mos kelmagan qiymat özgarişsiz qoladi - uni baza rad etadi.
 func (k RegisterKeys) Value(t metadata.DataType, v any) any {
@@ -22,8 +32,45 @@ func (k RegisterKeys) Value(t metadata.DataType, v any) any {
 		if s, ok := v.(string); ok {
 			return canonicalUUID(s)
 		}
+	case metadata.TypeTimestamp:
+		if at, ok := keyTime(v); ok {
+			return at.UTC().Round(k.TimePrecision).Format(time.RFC3339Nano)
+		}
 	}
 	return v
+}
+
+// keyTimeLayouts - vaqt ölçovining qabul qilinadigan yozuvlari. Mintaqasiz yozuv - UTC (hujjat sanasi kabi): PostgreSQL
+// uni server mintaqasida öqir edi va natija serverga bog'liq bölardi.
+var keyTimeLayouts = []string{time.RFC3339Nano, "2006-01-02 15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006-01-02"}
+
+func keyTime(v any) (time.Time, bool) {
+	switch x := v.(type) {
+	case time.Time:
+		return x, true
+	case string:
+		for _, layout := range keyTimeLayouts {
+			if at, err := time.Parse(layout, x); err == nil {
+				return at, true
+			}
+		}
+	}
+	return time.Time{}, false
+}
+
+// Check - harakat ölçovini kalitga aylantirib böladimi. PostgreSQL vaqtning boşqa yozuvlarini ham ("May 1 2026", "now")
+// qabul qiladi, lekin ular bilan qulf kaliti bazadagi kalitga töğri kelmasdi - şuning uçun SQLite'dagi kabi rad etiladi.
+func (k RegisterKeys) Check(rd *metadata.RegisterDef, fields map[string]any) error {
+	for _, d := range rd.Dimensions {
+		v := fields[d.Name]
+		if d.Type != metadata.TypeTimestamp || v == nil {
+			continue
+		}
+		if _, ok := keyTime(v); !ok {
+			return &ValueError{Msg: fmt.Sprintf("%s.%s: vaqt %q tuşunilmadi (kutilgani - 2026-05-01T00:00:00Z)", rd.Name, d.Name, fmt.Sprint(v))}
+		}
+	}
+	return nil
 }
 
 // Key - harakat maydonlaridan registrning töliq kaliti (berilmagan ölçov - nil).
@@ -39,10 +86,12 @@ func (k RegisterKeys) Key(rd *metadata.RegisterDef, fields map[string]any) Balan
 func (k RegisterKeys) Dims(rd *metadata.RegisterDef, dims map[string]any) map[string]any {
 	out := make(map[string]any, len(dims))
 	for n, v := range dims {
-		if d, ok := rd.Dim(n); ok {
-			v = k.Value(d.Type, v)
-		}
 		out[n] = v
+	}
+	for _, d := range rd.Dimensions {
+		if v, ok := dims[d.Name]; ok {
+			out[d.Name] = k.Value(d.Type, v)
+		}
 	}
 	return out
 }

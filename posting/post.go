@@ -777,6 +777,9 @@ func buildRecords(reg *metadata.SchemaRegistry, form storage.RegisterKeys, in In
 			fields[k] = v
 		}
 		if rd, ok := reg.Register(m.Register); ok {
+			if err := form.Check(rd, fields); err != nil {
+				return nil, err
+			}
 			fields = form.Dims(rd, fields)
 		}
 		fields["recorder_id"] = in.DocumentID
