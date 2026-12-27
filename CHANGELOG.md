@@ -62,6 +62,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tanirdi: foydalanuvçi öçirilib, şu nom bilan boşqasi yaratilsa, yangisi eskisining şaxsiy diagrammalarini körar, özgartirar
   va öçira olardi. Endi egasi - hisob; öçirilgan hisobnikini faqat administrator köradi.
   Testlar: `TestSQLite_BIObjectAccount`, `TestIntegration_BIObjectAccount`.
+- **Kelişuv natijasi faqat uni yuborgan hisobga boradi.** Natija haqidagi jonli xabar login matni böyiça, katta-kiçik harfni
+  farqlamay yuborilardi: `ali` ning hujjati haqida `Ali` ham, `ali` öçirilgandan keyin şu nom bilan yaratilgan yangi odam ham
+  bilardi. Testlar: `TestSQLite_ApprovalAccount`, `TestIntegration_ApprovalAccount`.
 
 **Hisoblanadigan maydon**
 

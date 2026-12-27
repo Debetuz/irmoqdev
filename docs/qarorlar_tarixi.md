@@ -6187,3 +6187,5 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   yaratilsa, yangisida belgi bor - mos kelmaydi. `auth.json` yöqolib, foydalanuvçilar qaytadan kiritilsa, şaxsiy BI obyektlari
   faqat administratorga körinadi: kim ekanini isbotlaydigan maʼlumot qolmagan, nomga işoniş esa aynan şu kamçilik edi.
 - **Öçirilgan hisobning BI obyektlari öçirilmaydi**: iş natijasi yöqolmasin, administrator ularni köradi, umumiy qila oladi.
+- **Kelişuv kiriş yoqilmagan paytda yuborilgan bölsa, natijasi heç kimga bormaydi** (avval hammaga borardi, hujjatni öqiy
+  olmaydiganlarga ham). Natija hujjatning özida körinadi, jonli xabar - qulaylik xolos.
