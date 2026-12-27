@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
@@ -44,6 +45,10 @@ type errorInfo struct {
 	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Unposted       bool           `json:"unposted,omitempty"`   // qayta ötkaziş ham, tiklaş ham bölmadi: hujjat ötkazilmagan holda
 	Restricted     bool           `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
+
+	// shortHidden - yetişmovçilikning bir qismi (registr, qator yoki ölçov) foydalanuvçiga yopiq: javobdagi `error` ham
+	// faqat köradigan qismidan tuziladi (visibleText).
+	shortHidden bool
 }
 
 // incompleteInfoMax - Fields'dagi maydonlar soni: yuzlab qatorli hujjatda javob oşib ketmaydi.
@@ -92,7 +97,8 @@ type errorCause struct {
 
 func (s *Server) errorCause(ctx context.Context, p *principal, err error) errorCause {
 	_, code := classify(err)
-	c := errorCause{Error: publicText(err, code), Code: code, Info: s.errorInfo(ctx, p, err)}
+	c := errorCause{Code: code, Info: s.errorInfo(ctx, p, err)}
+	c.Error = c.Info.visibleText(publicText(err, code))
 	var re *businesslogic.RejectError
 	if errors.As(err, &re) && re.Message != c.Error {
 		c.Error, c.Detail = re.Message, c.Error
@@ -230,7 +236,9 @@ func (s *Server) shortagesInfo(p *principal, reg *metadata.SchemaRegistry, list 
 	total := 0
 	for _, se := range list {
 		one := &errorInfo{}
-		if s.shortageInfo(p, reg, se, one); one.Shortage == nil {
+		s.shortageInfo(p, reg, se, one)
+		out.shortHidden = out.shortHidden || one.shortHidden
+		if one.Shortage == nil {
 			out.Restricted = out.Restricted || one.Restricted
 			continue
 		}
@@ -259,18 +267,59 @@ func (s *Server) shortageInfo(p *principal, reg *metadata.SchemaRegistry, se *st
 		row[d.Name] = d.Value
 	}
 	if !p.can(metadata.PermRegisters, rd.Name, metadata.ActionRead) || !p.scope(metadata.PermRegisters, rd.Name, metadata.ActionRead).matches(row) {
-		out.Restricted = true // registr yoki şu qator foydalanuvçiga oçiq emas
+		out.Restricted, out.shortHidden = true, true // registr yoki şu qator foydalanuvçiga oçiq emas
 		return
 	}
 	defs := fieldMap(rd.Dimensions)
 	dims := []keyValueInfo{}
 	for _, d := range se.Dims {
-		if d.Value == nil || !refVisible(p, defs[d.Name]) {
+		if d.Value == nil {
+			continue
+		}
+		if !refVisible(p, defs[d.Name]) {
+			out.shortHidden = true
 			continue
 		}
 		dims = append(dims, keyValueInfo{Name: d.Name, Value: d.Value})
 	}
 	out.Shortage = &shortageInfo{Register: rd.Name, Dims: dims, Resource: se.Resource, Missing: se.Missing.String()}
+}
+
+// shortagesVisibleMax - visibleText'dagi yetişmovçiliklar soni (storage.ShortagesError matnidagi bilan bir xil).
+const shortagesVisibleMax = 10
+
+// visibleText - javobdagi `error`: odatda text özgarmaydi. Yetişmovçilikning bir qismi foydalanuvçiga yopiq bölsa matn
+// faqat köradiganlaridan qayta tuziladi - yopiq registr, qator va ularning soni aytilmaydi (Codex topilmasi, 2026-12-27).
+// Töliq matn xatolar jurnalida, administrator uçun.
+func (i *errorInfo) visibleText(text string) string {
+	if i == nil || !i.shortHidden {
+		return text
+	}
+	list, total := i.Shortages, i.ShortagesTotal
+	if len(list) == 0 && i.Shortage != nil {
+		list = []shortageInfo{*i.Shortage}
+	}
+	total = max(total, len(list))
+	var b strings.Builder
+	b.WriteString(storage.ErrInsufficientStock.Error())
+	for n, x := range list {
+		if n == shortagesVisibleMax {
+			fmt.Fprintf(&b, "; yana %d ta", total-n)
+			break
+		}
+		if n == 0 {
+			b.WriteString(": ")
+		} else {
+			b.WriteString("; ")
+		}
+		b.WriteString("registr " + x.Register)
+		for _, d := range x.Dims {
+			fmt.Fprintf(&b, ", %s=%v", d.Name, d.Value)
+		}
+		fmt.Fprintf(&b, ": %s - %s yetmaydi", x.Resource, x.Missing)
+	}
+	b.WriteString(" (tafsilotning bir qismi sizga yopiq)")
+	return b.String()
 }
 
 // refVisible - maydon havola qilgan obyekt foydalanuvçiga körinadimi (oddiy maydon - ha).

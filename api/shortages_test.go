@@ -1,9 +1,11 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -89,6 +91,11 @@ func shortagesFS() fstest.MapFS {
 		"documents/sale.yaml":    f(doc("Sale", "expense")),
 		// Goods'ni köradi, Lots'ni - yöq.
 		"roles/half.yaml": f("kind: role\nname: Half\npermissions:\n  catalogs:\n    Items: [read]\n  documents:\n    Sale: [read, write, post]\n  registers:\n    Goods: [read]\n"),
+		// Ikkala registrni köradi, lekin faqat öz tovarining qatorlarini.
+		"roles/rowed.yaml": f("kind: role\nname: Rowed\npermissions:\n  catalogs:\n    Items: [read]\n  documents:\n    Sale: [read, write, post]\n  registers:\n    Goods: [read]\n    Lots: [read]\n" +
+			"row_access:\n  registers:\n    Goods:\n      - {field: item, user_attr: item}\n    Lots:\n      - {field: item, user_attr: item}\n"),
+		// Registrlarni köradi, tovarlar maʼlumotnomasini - yöq: tovar id'si ham aytilmaydi.
+		"roles/noitems.yaml": f("kind: role\nname: NoItems\npermissions:\n  documents:\n    Sale: [read, write, post]\n  registers:\n    Goods: [read]\n    Lots: [read]\n"),
 	}
 }
 
@@ -176,6 +183,58 @@ func TestShortages_ManyRegistersAndKeys(t *testing.T) {
 			if g["register"] != "Goods" {
 				t.Fatalf("yaşirin registr oçildi: %v", g)
 			}
+		}
+		// Texnik matnda ham yaşirin narsa yöq (Codex topilmasi, 2026-12-27): javobning butun JSON'i tekşiriladi.
+		asJSON := func(b map[string]any) string {
+			raw, err := json.Marshal(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(raw)
+		}
+		if raw := asJSON(b); strings.Contains(raw, "Lots") || strings.Contains(raw, "490") || !strings.Contains(b["error"].(string), "Goods") {
+			t.Errorf("yarim huquq: yaşirin registr javobda yoki köradigani yöq: %.600s", raw)
+		}
+		as := func(name, role string, attrs map[string]string) {
+			t.Helper()
+			e.token = rbacLogin(t, e.base, "boss", pw)
+			e.call("POST", "users", map[string]any{"name": name, "password": pw, "roles": []string{role}, "attrs": attrs}, http.StatusCreated)
+			e.token = rbacLogin(t, e.base, name, pw)
+		}
+		as("rowed", "Rowed", map[string]string{"item": items[6]})
+		b = e.call("POST", "documents/Sale/"+over+"/post", period, http.StatusUnprocessableEntity)
+		raw := asJSON(b)
+		for i, id := range items {
+			if i != 6 && strings.Contains(raw, id) {
+				t.Errorf("begona qator javobda (%d-tovar): %.600s", i, raw)
+				break
+			}
+		}
+		if !strings.Contains(b["error"].(string), items[6]) {
+			t.Errorf("öz qatori texnik matnda yöq: %v", b["error"])
+		}
+		as("nothing", "Rowed", map[string]string{"item": "yöq"})
+		b = e.call("POST", "documents/Sale/"+over+"/post", period, http.StatusUnprocessableEntity)
+		if raw := asJSON(b); b["code"] != "insufficient_stock" || b["error"] == "" || strings.Contains(raw, "Goods") || strings.Contains(raw, "Lots") || strings.Contains(raw, items[0]) {
+			t.Errorf("hammasi yaşirin: %.600s", raw)
+		}
+		as("noitems", "NoItems", nil)
+		b = e.call("POST", "documents/Sale/"+over+"/post", period, http.StatusUnprocessableEntity)
+		if raw := asJSON(b); strings.Contains(raw, items[0]) || !strings.Contains(raw, "Goods") {
+			t.Errorf("yaşirin maʼlumotnoma id'si javobda: %.600s", raw)
+		}
+		// Töliq matn administratorga - xatolar jurnalida.
+		code, _ := b["incident"].(string)
+		if raw := asJSON(e.call("GET", "support/info?incident="+code, nil, 200)); strings.Contains(raw, items[0]) {
+			t.Errorf("xato kodi orqali yaşirin id körindi: %.600s", raw)
+		}
+		e.token = rbacLogin(t, e.base, "boss", pw)
+		if inc := asJSON(e.call("GET", "support/info?incident="+code, nil, 200)); code == "" || !strings.Contains(inc, items[0]) {
+			t.Errorf("administrator töliq matnni körmaydi (%q): %.600s", code, inc)
+		}
+		b = e.call("POST", "documents/Sale/"+over+"/post", period, http.StatusUnprocessableEntity)
+		if raw := b["error"].(string); !strings.Contains(raw, "Goods") || !strings.Contains(raw, items[0]) {
+			t.Errorf("administratorga matn avvalgidek: %.300s", raw)
 		}
 	})
 }

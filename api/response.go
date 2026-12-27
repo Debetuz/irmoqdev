@@ -68,7 +68,8 @@ func writeError(w http.ResponseWriter, err error) {
 // writeErrorStack - writeError + xato kodi (B47); stack faqat panic'da (recoverMiddleware).
 func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	status, code := classify(err)
-	body := errorBody{Error: publicText(err, code), Code: code}
+	info := viewerOf(w).info(err)
+	body := errorBody{Error: info.visibleText(publicText(err, code)), Code: code}
 	var rejected *businesslogic.RejectError
 	if errors.As(err, &rejected) {
 		body = errorBody{Error: rejected.Message, Code: code, Detail: err.Error()}
@@ -85,14 +86,14 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 		}
 		body.Unique = &uniqueBody{Fields: fields, Values: ue.Values}
 	}
-	body.Info = viewerOf(w).info(err)
+	body.Info = info
 	if !noIncident[code] {
 		detail := body.Detail
 		if raw := err.Error(); detail == "" && raw != body.Error {
 			detail = raw // drayver matni javobda yöq, administrator uni kod böyiça xatolar jurnalida köradi
 		}
 		body.Incident = incidents.add(incident{Status: status, ErrCode: code, Message: body.Error, Detail: detail, Stack: stack,
-			Restricted: body.Info != nil && body.Info.Restricted})
+			Restricted: info != nil && (info.Restricted || info.shortHidden)})
 	}
 	writeJSON(w, status, body)
 }

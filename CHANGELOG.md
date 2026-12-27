@@ -22,6 +22,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kodi böyiça butun maʼlumotnomadan qidirardi: uni öqişga ruxsati yöq yoki faqat öz qatorlarini köradigan (`row_access`) odam
   boşqa yozuvning borligini va `id` sini bilib olardi, yaşirin maydon qiymati böyiça ham. Endi bular «topilmadi»; hisoblar
   rejasi va import'ning boşqa turlarida ham şunday. Testlar: `TestSQLite_ImportRowsAccess`, `TestIntegration_ImportRowsAccess`.
+- **Yetişmovçilik xatosining matnida yopiq maʼlumot yöq.** Javobdagi `info` huquq böyiça filtrlanardi, `error` matnida esa
+  foydalanuvçi öqiy olmaydigan registr nomi, begona qatorlarning ölçovlari va qoldig'i qolardi. Endi bir qismi yopiq bölsa
+  `error` ham faqat köradiganlaridan tuziladi; hammasini köradigan odamga matn özgarmagan, töliq matn administrator uçun
+  xatolar jurnalida. Test: `TestShortages_ManyRegistersAndKeys`.
 
 **Hisoblanadigan maydon**
 

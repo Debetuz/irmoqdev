@@ -6142,3 +6142,12 @@ saqlaş rad etiladi va maydon nomi aytiladi.
 - **`/compute` heç qaçon nolga böliş xatosi bermaydi**: forma töldirilayotganda böluvçi odatda hali böş, qolgan jamilar
   körinib turişi kerak. Majburiylik saqlaşda tekşiriladi.
 - `info.field.reason` - yangi `div_by_zero`; interfeysda alohida matni hali yöq, umumiy "qiymat notöğri" çiqadi.
+
+## Codex tekşiruvi topilmalari (2026-12-27, 0.61)
+
+Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari yiqiladigan test bilan tuzatilsin.
+
+- **`error` matni ham filtrlanadi, lekin faqat yetişmovçilikda** ("Xato xabarlari tuzilgan maʼlumotdan" bölimidagi çegaraning
+  bir qismi bekor). U yerda registr nomidan taşqari begona qator ölçovlari va qoldiq soni bor edi. Matn `info` ning
+  foydalanuvçi köradigan qismidan tuziladi (`errorInfo.visibleText`). Hammasi köringanda matn bayt darajasida avvalgidek.
+  Boşqa `restricted` xatolarda (obyekt yoki maydon nomi) `error` hali ham özgarmaydi.
