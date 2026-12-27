@@ -397,14 +397,19 @@ func RunFill(reg *metadata.SchemaRegistry, script string, ctx FillContext) (*Fil
 // 2026-12-01) bilan tayyorlaydi: skript `m := import("nom")` bilan ulaydi. Modul
 // o'zi global'larni (movements, balances ...) ko'rmaydi — kerakli qiymatlar
 // funksiya argumenti sifatida beriladi (sof funksiyalar, OneBase umumiy modullari kabi).
-func newScript(reg *metadata.SchemaRegistry, src string) *tengo.Script {
-	s := tengo.NewScript([]byte(src))
+func newScript(reg *metadata.SchemaRegistry, src string) *script {
+	return &script{Script: prepareScript(reg, src, safeSource), src: src, reg: reg}
+}
+
+// prepareScript - ready matnni bajariladigan şaklga keltiradi (safeops.go); `irmoq check` asl matnni tekşiradi.
+func prepareScript(reg *metadata.SchemaRegistry, src string, ready func(string) string) *tengo.Script {
+	s := tengo.NewScript([]byte(ready(src)))
 	mm := tengo.NewModuleMap()
 	addStdlib(s, mm) // umumiy yordamchilar va irmoq/text/enum/json modullari (stdlib.go)
 	if reg != nil {
 		// Sxema modullari oxirida: muallif o'zi `json` yoki `text` nomli modul yozgan bo'lsa, u ustun.
 		for name, code := range reg.Modules {
-			mm.AddSourceModule(name, []byte(code))
+			mm.AddSourceModule(name, []byte(ready(code)))
 		}
 	}
 	s.SetImports(mm)
@@ -416,7 +421,7 @@ func newScript(reg *metadata.SchemaRegistry, src string) *tengo.Script {
 var ScriptTimeout = 60 * time.Second
 
 // runScript — skriptni vaqt chegarasi bilan bajaradi; muddat o'tsa aniq xato.
-func runScript(ctx context.Context, s *tengo.Script, limit time.Duration) (*tengo.Compiled, error) {
+func runScript(ctx context.Context, s *script, limit time.Duration) (*tengo.Compiled, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -426,12 +431,12 @@ func runScript(ctx context.Context, s *tengo.Script, limit time.Duration) (*teng
 	if err != nil && errors.Is(cctx.Err(), context.DeadlineExceeded) {
 		return nil, fmt.Errorf("skript %s ichida tugamadi (cheksiz tsikl bo'lishi mumkin): %w", limit, err)
 	}
-	return c, err
+	return c, s.explain(err)
 }
 
 // addConstantsGlobal — `constants` global'i (2026-12-01): o'zgarmas map, decimal
 // qiymatlar Decimal, vaqt RFC3339 matn, berilmagan konstanta — undefined.
-func addConstantsGlobal(s *tengo.Script, consts map[string]interface{}) error {
+func addConstantsGlobal(s *script, consts map[string]interface{}) error {
 	m := make(map[string]tengo.Object, len(consts))
 	for k, v := range consts {
 		o, err := queryResultValue(v)

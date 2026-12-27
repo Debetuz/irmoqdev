@@ -254,13 +254,13 @@ var LangRef = []LangItem{
 	{Name: "len", Kind: "builtin", Signature: "len(x)", Doc: doc("Длина строки, массива, карты.", "Матн, массив, карта узунлиги.")},
 	{Name: "append", Kind: "builtin", Signature: "append(массив, элемент, ...)", Doc: doc("Добавить в массив (возвращает новый).", "Массивга қўшиш (янгисини қайтаради).")},
 	{Name: "string", Kind: "builtin", Signature: "string(x)", Doc: doc("Преобразовать в строку.", "Матнга айлантириш.")},
-	{Name: "int", Kind: "builtin", Signature: "int(x)", Doc: doc("Целое число (не для денег).", "Бутун сон (пул учун эмас).")},
+	{Name: "int", Kind: "builtin", Signature: "int(x)", Doc: doc("Целое число (не для денег). У decimal дробная часть отбрасывается.", "Бутун сон (пул учун эмас). decimal'нинг каср қисми ташланади.")},
 	{Name: "bool", Kind: "builtin", Signature: "bool(x)", Doc: doc("Логическое значение.", "Мантиқий қиймат.")},
 	{Name: "is_undefined", Kind: "builtin", Signature: "is_undefined(x)", Doc: doc("Значение не задано.", "Қиймат берилмаган.")},
 	{Name: "type_name", Kind: "builtin", Signature: "type_name(x)", Doc: doc("Имя типа.", "Тур номи.")},
 	{Name: "copy", Kind: "builtin", Signature: "copy(x)", Doc: doc("Копия значения.", "Қиймат нусхаси.")},
 	{Name: "delete", Kind: "builtin", Signature: "delete(карта, ключ)", Doc: doc("Удалить ключ из карты.", "Картадан калитни ўчириш.")},
-	{Name: "format", Kind: "builtin", Signature: "format(шаблон, ...)", Doc: doc("Форматирование строки.", "Матнни форматлаш.")},
+	{Name: "format", Kind: "builtin", Signature: "format(шаблон, ...)", Doc: doc("Форматирование строки. %.2f и %d принимают decimal без потери точности.", "Матнни форматлаш. %.2f ва %d decimal'ни ҳам аниқлигини йўқотмай қабул қилади.")},
 }
 
 // TengoKeywords - Tengo kalit so'zlari.

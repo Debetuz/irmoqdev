@@ -1,0 +1,530 @@
+package businesslogic
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/d5/tengo/v2"
+	"github.com/d5/tengo/v2/parser"
+	"github.com/d5/tengo/v2/token"
+
+	"github.com/Debetuz/irmoqdev/metadata"
+)
+
+// Tengo'ning özida hal bölmaydigan uç narsa (2026-12-27 sinovi, C-F32 va C-F33). Skript işga tuşişidan oldin matnning
+// şu joylari almaştiriladi; qatorlar surilmaydi, `irmoq check` esa asl matnni tekşiradi:
+//
+//   - `a / b`, `a % b`, `/=`, `%=`: butun sonni nolga böliş VM içida Go panic bölib, xabar qatorsiz çiqardi, kasr son
+//     esa jim cheksizlik (+Inf) berardi. Endi böluvçi oldindan tekşiriladi - xatoda qator bor.
+//   - `int(x)` va `format(...)`: Tengo'nikilar Decimal'ni tanimaydi (int - undefined, `%.2f` - "%!f(...)").
+//
+// Modullar global'larni körmagani uçun bular `import(safeModule)` orqali çaqiriladi.
+const safeModule = "__irmoq"
+
+const (
+	safeRefOpen = `import("` + safeModule + `").`
+	safeCacheN  = 1024
+)
+
+// script - tayyorlangan skript, asl matni va sxemasi bilan (xato izohi va konstantalar uçun).
+type script struct {
+	*tengo.Script
+	src string
+	reg *metadata.SchemaRegistry
+}
+
+func (s *script) explain(err error) error {
+	var modules map[string]string
+	if s.reg != nil {
+		modules = s.reg.Modules
+	}
+	return ExplainScriptError(err, s.src, modules)
+}
+
+var safeModuleAttrs = map[string]tengo.Object{
+	"nz":     &tengo.UserFunction{Name: "nz", Value: nonZeroDivisor},
+	"int":    &tengo.UserFunction{Name: "int", Value: safeInt},
+	"format": &tengo.UserFunction{Name: "format", Value: safeFormat},
+}
+
+func nonZeroDivisor(args ...tengo.Object) (tengo.Object, error) {
+	if len(args) != 1 {
+		return nil, tengo.ErrWrongNumArguments
+	}
+	zero := false
+	switch x := args[0].(type) {
+	case *tengo.Int:
+		zero = x.Value == 0
+	case *tengo.Float:
+		zero = x.Value == 0
+	}
+	if zero {
+		return nil, errors.New("nolga bo'lish: böluvçi 0 ga teng")
+	}
+	return args[0], nil
+}
+
+var tengoBuiltins = func() map[string]tengo.CallableFunc {
+	m := map[string]tengo.CallableFunc{}
+	for _, b := range tengo.GetAllBuiltinFunctions() {
+		m[b.Name] = b.Value
+	}
+	return m
+}()
+
+// safeInt - int(x[, default]): Decimal kasr qismisiz olinadi (int(10.9) kabi 10); sigmasa - default yoki undefined.
+func safeInt(args ...tengo.Object) (tengo.Object, error) {
+	if len(args) == 1 || len(args) == 2 {
+		if d, ok := args[0].(*Decimal); ok {
+			if b := d.Value.BigInt(); b.IsInt64() {
+				return &tengo.Int{Value: b.Int64()}, nil
+			}
+			if len(args) == 2 {
+				return args[1], nil
+			}
+			return tengo.UndefinedValue, nil
+		}
+	}
+	return tengoBuiltins["int"](args...)
+}
+
+// safeFormat - format("%.2f", decimal(...)): Decimal aniq (float'siz) formatlanadi - %f, %d (faqat butun qiymat), %v, %s.
+// Boşqa qiymatlar Tengo'nikidek.
+func safeFormat(args ...tengo.Object) (tengo.Object, error) {
+	has := false
+	for _, a := range args {
+		if _, ok := a.(*Decimal); ok {
+			has = true
+		}
+	}
+	f, ok := tengo.Object(nil), false
+	if len(args) > 0 {
+		f, ok = args[0].(*tengo.String)
+	}
+	if !has || !ok {
+		return tengoBuiltins["format"](args...)
+	}
+	text, rest, err := decimalFormat(f.(*tengo.String).Value, args[1:])
+	if err != nil {
+		return nil, err
+	}
+	return tengoBuiltins["format"](append([]tengo.Object{&tengo.String{Value: text}}, rest...)...)
+}
+
+// decimalFormat - Decimal tuşgan har `%...f` ni tayyor matn uçun `%s` ga almaştiradi (kenglik va `-` saqlanadi).
+func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error) {
+	out := append([]tengo.Object(nil), args...)
+	var b strings.Builder
+	n := 0
+	for i := 0; i < len(f); {
+		if f[i] != '%' {
+			b.WriteByte(f[i])
+			i++
+			continue
+		}
+		start := i
+		i++
+		flags := i
+		for i < len(f) && strings.IndexByte("+-# 0", f[i]) >= 0 {
+			i++
+		}
+		fl := f[flags:i]
+		num := func() (int, bool) {
+			if i < len(f) && f[i] == '*' { // kenglik/aniqlik argumentdan
+				i++
+				if n < len(args) {
+					if v, ok := args[n].(*tengo.Int); ok && v.Value >= -1000 && v.Value <= 1000 {
+						n++
+						return int(v.Value), true
+					}
+				}
+				n++
+				return 0, false
+			}
+			s := i
+			for i < len(f) && f[i] >= '0' && f[i] <= '9' {
+				i++
+			}
+			v, err := strconv.Atoi(f[s:i])
+			return v, err == nil && v <= 1000
+		}
+		first := n
+		width, hasWidth := num()
+		prec := 6
+		if i < len(f) && f[i] == '.' {
+			i++
+			if p, ok := num(); ok && p >= 0 {
+				prec = p
+			} else {
+				prec = 0
+			}
+		}
+		if i >= len(f) || f[i] == '[' { // tugamagan yoki raqamli argument - Tengo öz xabarini beradi
+			b.WriteString(f[start:])
+			break
+		}
+		verb := f[i]
+		i++
+		if verb == '%' {
+			b.WriteString(f[start:i])
+			continue
+		}
+		at := n
+		n++
+		var d *Decimal
+		if at < len(args) {
+			d, _ = args[at].(*Decimal)
+		}
+		if d == nil {
+			b.WriteString(f[start:i])
+			continue
+		}
+		var s string
+		switch verb {
+		case 'f', 'F':
+			s = d.Value.StringFixed(int32(prec))
+		case 'd':
+			if !d.Value.Equal(d.Value.Truncate(0)) {
+				return "", nil, fmt.Errorf("format: %%d butun son uçun, qiymat esa %s - `%%.2f` yozing yoki avval .round(0)", d.Value.String())
+			}
+			s = d.Value.Truncate(0).String()
+		case 'v', 's', 'q', 'T':
+			b.WriteString(f[start:i]) // Tengo matnga özi ögiradi
+			continue
+		default:
+			return "", nil, fmt.Errorf("format: decimal uçun `%%%c` yöq - `%%.2f`, `%%d`, `%%s` yoki `%%v` yozing", verb)
+		}
+		if d.Value.Sign() >= 0 && !strings.HasPrefix(s, "-") {
+			if strings.Contains(fl, "+") {
+				s = "+" + s
+			} else if strings.Contains(fl, " ") {
+				s = " " + s
+			}
+		}
+		left := strings.Contains(fl, "-")
+		if width < 0 {
+			left, width = true, -width
+		}
+		if pad := width - len(s); hasWidth && pad > 0 {
+			switch {
+			case left:
+				s += strings.Repeat(" ", pad)
+			case strings.Contains(fl, "0"):
+				sign := ""
+				if strings.IndexByte("+- ", s[0]) >= 0 {
+					sign, s = s[:1], s[1:]
+				}
+				s = sign + strings.Repeat("0", pad) + s
+			default:
+				s = strings.Repeat(" ", pad) + s
+			}
+		}
+		b.WriteString("%s")
+		out[at] = &tengo.String{Value: s}
+		// `*` bilan olingan kenglik/aniqlik argumentlari sarflandi: örnini böş matn oladi.
+		for k := first; k < at; k++ {
+			out[k] = nil
+		}
+	}
+	kept := out[:0]
+	for _, o := range out {
+		if o != nil {
+			kept = append(kept, o)
+		}
+	}
+	return b.String(), kept, nil
+}
+
+var safeCache = struct {
+	sync.Mutex
+	m map[string]string
+}{m: map[string]string{}}
+
+// safeSource - bajariladigan matn. Tahlil bölmaydigan matn özgarmaydi: xatosini kompilyator aytadi.
+func safeSource(src string) string {
+	if !strings.ContainsAny(src, "/%") && !strings.Contains(src, "int") && !strings.Contains(src, "format") {
+		return src
+	}
+	safeCache.Lock()
+	out, ok := safeCache.m[src]
+	safeCache.Unlock()
+	if ok {
+		return out
+	}
+	out = rewriteSafe(src)
+	safeCache.Lock()
+	if len(safeCache.m) >= safeCacheN {
+		clear(safeCache.m)
+	}
+	safeCache.m[src] = out
+	safeCache.Unlock()
+	return out
+}
+
+func parseTengo(src string) (*parser.File, *parser.SourceFile, error) {
+	file := parser.NewFileSet().AddFile("script", -1, len(src))
+	f, err := parser.NewParser(file, []byte(src), nil).ParseFile()
+	return f, file, err
+}
+
+func rewriteSafe(src string) string {
+	f, file, err := parseTengo(src)
+	if err != nil {
+		return src
+	}
+	// Skriptning özi `int` yoki `format` nomini egallagan bölsa, u nomga tegilmaydi.
+	own := map[string]bool{}
+	name := func(e parser.Expr) {
+		if id, ok := e.(*parser.Ident); ok && id != nil {
+			own[id.Name] = true
+		}
+	}
+	walkTengo(f, func(n parser.Node) {
+		switch x := n.(type) {
+		case *parser.AssignStmt:
+			for _, l := range x.LHS {
+				name(l)
+			}
+		case *parser.ForInStmt:
+			name(x.Key)
+			name(x.Value)
+		case *parser.FuncLit:
+			if x.Type != nil && x.Type.Params != nil {
+				for _, p := range x.Type.Params.List {
+					name(p)
+				}
+			}
+		}
+	})
+	type insert struct {
+		at   int
+		rank int // bir joyda: avval yopuvçi, keyin oçuvçi
+		text string
+	}
+	var ins []insert
+	divisor := func(e parser.Expr) {
+		if !needsZeroCheck(e) {
+			return
+		}
+		ins = append(ins, insert{file.Offset(e.Pos()), 1, safeRefOpen + "nz("}, insert{file.Offset(e.End()), 0, ")"})
+	}
+	walkTengo(f, func(n parser.Node) {
+		switch x := n.(type) {
+		case *parser.BinaryExpr:
+			if x.Token == token.Quo || x.Token == token.Rem {
+				divisor(x.RHS)
+			}
+		case *parser.AssignStmt:
+			if (x.Token == token.QuoAssign || x.Token == token.RemAssign) && len(x.RHS) == 1 {
+				divisor(x.RHS[0])
+			}
+		case *parser.CallExpr:
+			if id, ok := x.Func.(*parser.Ident); ok && (id.Name == "int" || id.Name == "format") && !own[id.Name] {
+				ins = append(ins, insert{file.Offset(id.Pos()), 1, safeRefOpen})
+			}
+		}
+	})
+	if len(ins) == 0 {
+		return src
+	}
+	sort.SliceStable(ins, func(i, j int) bool {
+		if ins[i].at != ins[j].at {
+			return ins[i].at < ins[j].at
+		}
+		return ins[i].rank < ins[j].rank
+	})
+	var b strings.Builder
+	last := 0
+	for _, x := range ins {
+		b.WriteString(src[last:x.at])
+		b.WriteString(x.text)
+		last = x.at
+	}
+	b.WriteString(src[last:])
+	if _, _, err := parseTengo(b.String()); err != nil {
+		return src
+	}
+	return b.String()
+}
+
+// needsZeroCheck - böluvçi nol bölişi mumkinmi. Son literali va decimal(...) tekşirilmaydi (Decimal nolni özi aytadi);
+// parser oxirini aniq bermaydigan ifodalar (error, immutable, import) böluvçi bölmaydi.
+func needsZeroCheck(e parser.Expr) bool {
+	switch x := e.(type) {
+	case *parser.IntLit:
+		return x.Value == 0
+	case *parser.FloatLit:
+		return x.Value == 0
+	case *parser.CallExpr:
+		id, ok := x.Func.(*parser.Ident)
+		return !ok || id.Name != "decimal"
+	case *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr, *parser.BinaryExpr, *parser.CondExpr:
+		return true
+	}
+	return false
+}
+
+// walkTengo - daraxtdagi har tugun uçun visit.
+func walkTengo(n parser.Node, visit func(parser.Node)) {
+	expr := func(e parser.Expr) {
+		if e != nil {
+			walkTengo(e, visit)
+		}
+	}
+	stmt := func(s parser.Stmt) {
+		if s != nil {
+			walkTengo(s, visit)
+		}
+	}
+	body := func(b *parser.BlockStmt) {
+		if b != nil {
+			walkTengo(b, visit)
+		}
+	}
+	visit(n)
+	switch x := n.(type) {
+	case *parser.File:
+		for _, s := range x.Stmts {
+			stmt(s)
+		}
+	case *parser.BlockStmt:
+		for _, s := range x.Stmts {
+			stmt(s)
+		}
+	case *parser.AssignStmt:
+		for _, e := range x.LHS {
+			expr(e)
+		}
+		for _, e := range x.RHS {
+			expr(e)
+		}
+	case *parser.ExportStmt:
+		expr(x.Result)
+	case *parser.ExprStmt:
+		expr(x.Expr)
+	case *parser.ForInStmt:
+		expr(x.Iterable)
+		body(x.Body)
+	case *parser.ForStmt:
+		stmt(x.Init)
+		expr(x.Cond)
+		stmt(x.Post)
+		body(x.Body)
+	case *parser.IfStmt:
+		stmt(x.Init)
+		expr(x.Cond)
+		body(x.Body)
+		stmt(x.Else)
+	case *parser.IncDecStmt:
+		expr(x.Expr)
+	case *parser.ReturnStmt:
+		expr(x.Result)
+	case *parser.ArrayLit:
+		for _, e := range x.Elements {
+			expr(e)
+		}
+	case *parser.BinaryExpr:
+		expr(x.LHS)
+		expr(x.RHS)
+	case *parser.CallExpr:
+		expr(x.Func)
+		for _, e := range x.Args {
+			expr(e)
+		}
+	case *parser.CondExpr:
+		expr(x.Cond)
+		expr(x.True)
+		expr(x.False)
+	case *parser.ErrorExpr:
+		expr(x.Expr)
+	case *parser.ImmutableExpr:
+		expr(x.Expr)
+	case *parser.FuncLit:
+		body(x.Body)
+	case *parser.IndexExpr:
+		expr(x.Expr)
+		expr(x.Index)
+	case *parser.MapLit:
+		for _, e := range x.Elements {
+			expr(e.Value)
+		}
+	case *parser.ParenExpr:
+		expr(x.Expr)
+	case *parser.SelectorExpr:
+		expr(x.Expr)
+	case *parser.SliceExpr:
+		expr(x.Expr)
+		expr(x.Low)
+		expr(x.High)
+	case *parser.UnaryExpr:
+		expr(x.Expr)
+	}
+}
+
+var (
+	firstPlaceRe    = regexp.MustCompile(`\n\tat (\S+)`)
+	stackOverflowRe = regexp.MustCompile(`index out of range \[\d+\] with length ` + strconv.Itoa(tengo.StackSize) + `$`)
+)
+
+// ExplainScriptError - töxtovsiz rekursiya xabari: Tengo yo ming qatorli "stack overflow", yo qatorsiz Go panic
+// ("index out of range [2048]") beradi. src - skript, modules - sxema modullari: ikkinçi holda VM joyni bermaydi, şuning
+// uçun özini özi çaqiradigan funksiyalar matndan topiladi. Boşqa xatolar özgarmaydi.
+func ExplainScriptError(err error, src string, modules map[string]string) error {
+	if err == nil {
+		return nil
+	}
+	const msg = "funksiya özini özi töxtovsiz çaqiryapti (rekursiya tugamadi)"
+	if errors.Is(err, tengo.ErrStackOverflow) {
+		if m := firstPlaceRe.FindStringSubmatch(err.Error()); m != nil {
+			return fmt.Errorf("%s\n\tat %s", msg, m[1])
+		}
+		return errors.New(msg)
+	}
+	if !stackOverflowRe.MatchString(err.Error()) {
+		return err
+	}
+	places := selfCalls(mainScriptFile, src)
+	for _, im := range moduleImports(src) {
+		places = append(places, selfCalls(im.name, modules[im.name])...)
+	}
+	if len(places) == 0 {
+		return errors.New(msg)
+	}
+	return fmt.Errorf("%s\n\tat %s", msg, strings.Join(places, "\n\tat "))
+}
+
+// selfCalls - `f := func(...) {... f(...) ...}` funksiyalarining joylari ("(main):3:6").
+func selfCalls(file, src string) []string {
+	f, sf, err := parseTengo(src)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	walkTengo(f, func(n parser.Node) {
+		as, ok := n.(*parser.AssignStmt)
+		if !ok || len(as.LHS) != 1 || len(as.RHS) != 1 {
+			return
+		}
+		id, ok1 := as.LHS[0].(*parser.Ident)
+		fn, ok2 := as.RHS[0].(*parser.FuncLit)
+		if !ok1 || !ok2 {
+			return
+		}
+		found := false
+		walkTengo(fn, func(n parser.Node) {
+			if c, ok := n.(*parser.CallExpr); ok && !found {
+				if g, ok := c.Func.(*parser.Ident); ok && g.Name == id.Name {
+					found = true
+					p := sf.Position(c.Pos())
+					out = append(out, fmt.Sprintf("%s:%d:%d", file, p.Line, p.Column))
+				}
+			}
+		})
+	})
+	return out
+}

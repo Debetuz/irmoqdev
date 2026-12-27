@@ -14,6 +14,11 @@ Sinovda topilgan mayda kamçiliklar. Yangi YAML kaliti yöq.
   avvalgidek qabul qilinadi.
 - API yozuvni saqlagandan keyin sonni maydon xonasigaça yaxlitlab qaytaradi, bazadagi bilan bir xil (10.555 -> 10.56).
   Test (uçalasiga): `TestValues_NULSpacesRounding`, ikkala baza.
+- Skriptda `int(decimal)` butun qismini beradi (avval `undefined`), `format("%.2f", decimal)` aniq yaxlitlaydi (avval
+  buzuq matn). Test: `TestScript_IntAndFormatDecimal`.
+- Skriptda nolga böliş (`1 / 0`, `%`, `/=`, `%=`) va töxtovsiz özini çaqiradigan funksiya xabari özbekça, fayl va
+  qatori bilan. Kasr sonni nolga böliş ham endi xato (avval çeksiz son çiqardi).
+  Testlar: `TestScript_DivideByZeroAndRecursionPlace`, `TestSafeSource_KeepsLines`.
 - Testlar: Windows'da vaqtinça papkani tozalaş baʼzan "directory is not empty" bilan yiqilardi (antivirus faylni uşlab
   turadi). Baza oçadigan hamma test endi `testutil.TempDir` işlatadi (öçirişni takrorlaydi), buni
   `TestTempDir_UsedForDatabases` tekşiradi.

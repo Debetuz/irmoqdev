@@ -23,8 +23,10 @@ type MigrationCallbacks struct {
 
 // RunMigration — `app.yaml` dagi `migrations:` skriptini Tengo VM'da ishga tushiradi.
 func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source string, cb MigrationCallbacks) error {
-	script := tengo.NewScript([]byte(source))
-	script.SetImports(stdlib.GetModuleMap(stdlib.AllModuleNames()...))
+	script := tengo.NewScript([]byte(safeSource(source)))
+	mm := stdlib.GetModuleMap(stdlib.AllModuleNames()...)
+	mm.AddBuiltinModule(safeModule, safeModuleAttrs)
+	script.SetImports(mm)
 
 	var rejectedErr error
 	_ = script.Add("decimal", &tengo.UserFunction{
@@ -158,7 +160,7 @@ func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source stri
 		if rejectedErr != nil {
 			return rejectedErr
 		}
-		return fmt.Errorf("businesslogic: migratsiya skripti ijrosida xato: %w", err)
+		return fmt.Errorf("businesslogic: migratsiya skripti ijrosida xato: %w", ExplainScriptError(err, source, nil))
 	}
 	return nil
 }

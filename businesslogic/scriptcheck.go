@@ -136,7 +136,7 @@ func checkSource(modules map[string]string, src string, globals []string, file s
 	var out []ScriptProblem
 	// Kompilyator birinçi nomaʼlum nomda töxtaydi: nom ma'lum deb qoşilib, keyingisi izlanadi.
 	for i := 0; i < 60; i++ {
-		s := newScript(reg, src)
+		s := prepareScript(reg, src, func(s string) string { return s })
 		for _, g := range known {
 			_ = s.Add(g, tengo.UndefinedValue)
 		}

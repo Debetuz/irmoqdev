@@ -93,6 +93,7 @@ func addStdlib(s *tengo.Script, mm *tengo.ModuleMap) {
 	mm.AddBuiltinModule("irmoq", attrs)
 	mm.AddMap(stdlib.GetModuleMap("text", "enum"))
 	mm.AddBuiltinModule("json", jsonModule())
+	mm.AddBuiltinModule(safeModule, safeModuleAttrs)
 }
 
 // ---- umumiy o'giruvchilar ----

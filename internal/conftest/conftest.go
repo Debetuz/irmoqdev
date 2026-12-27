@@ -161,7 +161,7 @@ func runFile(ctx context.Context, reg *metadata.SchemaRegistry, name, file strin
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = fmt.Errorf("test %s ichida tugamadi", Timeout)
 		}
-		res.Error = err.Error()
+		res.Error = businesslogic.ExplainScriptError(err, string(src), reg.Modules).Error()
 	}
 	res.Checks = e.checks
 	res.Duration = time.Since(start)

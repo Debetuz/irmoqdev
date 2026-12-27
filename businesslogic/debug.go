@@ -331,7 +331,7 @@ func debugEval(expr string, vars map[string]tengo.Object) (DebugVar, bool, error
 	if strings.ContainsAny(expr, "\n;") {
 		return DebugVar{}, false, fmt.Errorf("faqat bitta ifoda (qator ko'chirish va ';' mumkin emas)")
 	}
-	s := tengo.NewScript([]byte("__irmoq_r := (" + expr + ")"))
+	s := newScript(nil, "__irmoq_r := ("+expr+")")
 	for n, o := range vars {
 		if err := s.Add(n, o); err != nil {
 			return DebugVar{}, false, err
@@ -353,11 +353,12 @@ func debugEval(expr string, vars map[string]tengo.Object) (DebugVar, bool, error
 }
 
 // prepareDebug - otladka rejimida skriptni asboblaydi va hook'ni qo'shadi; ijro vaqti chegarasini qaytaradi.
-func prepareDebug(reg *metadata.SchemaRegistry, src string, globals []string, d Debugger) (*tengo.Script, time.Duration, error) {
+func prepareDebug(reg *metadata.SchemaRegistry, src string, globals []string, d Debugger) (*script, time.Duration, error) {
 	if d == nil {
 		return newScript(reg, src), ScriptTimeout, nil
 	}
 	s := newScript(reg, InstrumentDebug(src, globals))
+	s.src = src
 	if err := s.Add(debugFn, debugHookFunc(d)); err != nil {
 		return nil, 0, err
 	}
