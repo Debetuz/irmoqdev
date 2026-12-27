@@ -67,7 +67,8 @@ type tgBotConfig struct {
 type tgLink struct {
 	Bot      string    `json:"bot"`
 	Chat     string    `json:"chat"`
-	Target   string    `json:"target"` // foydalanuvchi nomi (users) yoki element id'si
+	Target   string    `json:"target"`            // foydalanuvchi nomi (users) yoki element id'si
+	Account  string    `json:"account,omitempty"` // users: hisob belgisi (UserEntry.ID), tgAccount
 	Name     string    `json:"name,omitempty"`
 	Username string    `json:"username,omitempty"`
 	LinkedAt time.Time `json:"linked_at"`
@@ -78,6 +79,7 @@ type tgLink struct {
 type tgCode struct {
 	Bot     string    `json:"bot"`
 	Target  string    `json:"target"`
+	Account string    `json:"account,omitempty"` // tgLink.Account ga ötadi
 	Expires time.Time `json:"expires"`
 }
 
@@ -262,6 +264,16 @@ func (s *Server) tgNewCode(ctx context.Context, bot, target string) (string, str
 			return "", "", fmt.Errorf("%w: %s elementi topilmadi", storage.ErrNotFound, def.Link)
 		}
 	}
+	account := ""
+	if def.LinkCatalog == "" { // xodim: kod hisobga beriladi, kod işlatilguniça nom boşqa odamga ötsa - yaroqsiz
+		cfg, err := loadAuthConfig(s.authFile())
+		if err != nil {
+			return "", "", err
+		}
+		if cfg != nil {
+			account = cfg.Users[target].ID
+		}
+	}
 	code, err := tgRandomCode()
 	if err != nil {
 		return "", "", err
@@ -270,7 +282,7 @@ func (s *Server) tgNewCode(ctx context.Context, bot, target string) (string, str
 	if !ok {
 		return "", "", fmt.Errorf("baza sozlamalarni saqlamaydi")
 	}
-	raw, _ := json.Marshal(tgCode{Bot: def.Name, Target: target, Expires: s.now().Add(tgCodeTTL)})
+	raw, _ := json.Marshal(tgCode{Bot: def.Name, Target: target, Account: account, Expires: s.now().Add(tgCodeTTL)})
 	if err := ss.SetSetting(ctx, settingTGCodePrefix+code, string(raw)); err != nil {
 		return "", "", err
 	}
@@ -333,7 +345,7 @@ func (s *Server) tgOutbox(ctx context.Context, sends []businesslogic.TelegramSen
 	var out []storage.OutboxMessage
 	var notes []string
 	now := s.now()
-	links := map[string][]tgLink{}
+	links := map[string]*tgAudience{}
 	for _, m := range sends {
 		def := s.reg().TelegramBot(m.Bot)
 		if def == nil {
@@ -344,14 +356,15 @@ func (s *Server) tgOutbox(ctx context.Context, sends []businesslogic.TelegramSen
 			chats = []string{strings.TrimPrefix(m.To, "chat:")}
 		} else {
 			if _, ok := links[def.Name]; !ok {
-				ls, err := s.tgLinks(ctx, def.Name)
+				ls, err := s.tgAudience(ctx, def)
 				if err != nil {
 					return nil, nil, err
 				}
 				links[def.Name] = ls
 			}
-			for _, l := range links[def.Name] {
-				if l.Blocked || !strings.EqualFold(l.Target, m.To) {
+			aud := links[def.Name]
+			for _, l := range aud.list {
+				if l.Blocked || aud.key(l.Target) != aud.key(m.To) {
 					continue
 				}
 				chats = append(chats, l.Chat)
@@ -982,7 +995,7 @@ func (s *Server) tgLinkByCode(ctx context.Context, def *metadata.TelegramBotDef,
 	}
 	_ = ss.SetSetting(ctx, settingTGCodePrefix+code, "") // bir martalik
 	name := strings.TrimSpace(from.FirstName + " " + from.LastName)
-	l := &tgLink{Bot: def.Name, Chat: chat, Target: c.Target, Name: name, Username: from.Username, LinkedAt: s.now()}
+	l := &tgLink{Bot: def.Name, Chat: chat, Target: c.Target, Account: c.Account, Name: name, Username: from.Username, LinkedAt: s.now()}
 	if err := s.tgLinkPut(ctx, l); err != nil {
 		slog.Warn("telegram link", "bot", def.Name, "err", err)
 		return
@@ -1030,11 +1043,7 @@ func (s *Server) tgPrincipal(link *tgLink) (*principal, bool) {
 	if !cfg.enabled() {
 		return nil, true
 	}
-	u, ok := cfg.Users[link.Target]
-	if !ok || u.Disabled {
-		return nil, false
-	}
-	return s.newPrincipal(link.Target, u), true
+	return s.tgAccount(cfg, link)
 }
 
 func (s *Server) tgAssistant(ctx context.Context, def *metadata.TelegramBotDef, chat string, link *tgLink, text string, fields map[string]any) {
@@ -1124,9 +1133,14 @@ func (s *Server) tgAIDecision(ctx context.Context, def *metadata.TelegramBotDef,
 	if link == nil || len(parts) != 3 {
 		return
 	}
-	user := link.Target
-	if cfg, _ := loadAuthConfig(s.authFile()); !cfg.enabled() {
-		user = ""
+	p, ok := s.tgPrincipal(link)
+	if !ok {
+		s.tgReply(ctx, def.Name, chat, s.tgT("tg.user_disabled"), nil)
+		return
+	}
+	user := ""
+	if p != nil {
+		user = p.Name
 	}
 	a, _, err := s.decideAIAction(ctx, parts[1], user, parts[2])
 	if err != nil {
@@ -1150,6 +1164,11 @@ func (s *Server) tgRunHandler(ctx context.Context, def *metadata.TelegramBotDef,
 	p, ok := s.reg().Processor(def.HandlerProcessor)
 	if !ok {
 		return
+	}
+	if link != nil && def.LinkCatalog == "" {
+		if _, ok := s.tgPrincipal(link); !ok {
+			link = nil // hisobi yöq yoki töxtatilgan: skript uni xodim deb bilmasin
+		}
 	}
 	fields["chat_id"] = chat
 	fields["from"] = map[string]any{"id": strconv.FormatInt(from.ID, 10), "name": strings.TrimSpace(from.FirstName + " " + from.LastName),
@@ -1226,16 +1245,17 @@ func (s *Server) tgNotify(ns []businesslogic.Notification) {
 		return
 	}
 	ctx := context.Background()
-	cfg, _ := loadAuthConfig(s.authFile())
 	var sends []businesslogic.TelegramSend
 	for _, b := range bots {
-		links, err := s.tgLinks(ctx, b.Name)
+		aud, err := s.tgAudience(ctx, &b)
 		if err != nil {
+			slog.Warn("telegram notify", "bot", b.Name, "err", err)
 			continue
 		}
 		for _, n := range ns {
-			for _, l := range links {
-				if l.Blocked || !tgNotifyMatch(cfg, n.To, l.Target) {
+			mine := aud.notifyFilter(n.To)
+			for _, l := range aud.list {
+				if l.Blocked || !mine(l) {
 					continue
 				}
 				sends = append(sends, businesslogic.TelegramSend{Bot: b.Name, To: "chat:" + l.Chat, Text: "🔔 " + n.Message})
@@ -1248,26 +1268,6 @@ func (s *Server) tgNotify(ns []businesslogic.Notification) {
 	}
 	if err != nil {
 		slog.Warn("telegram notify", "err", err)
-	}
-}
-
-func tgNotifyMatch(cfg *AuthConfig, to, user string) bool {
-	switch {
-	case to == "*":
-		return true
-	case strings.HasPrefix(to, "role:"):
-		if cfg == nil {
-			return true
-		}
-		role := strings.TrimPrefix(to, "role:")
-		for _, r := range cfg.Users[user].Roles {
-			if strings.EqualFold(r, role) {
-				return true
-			}
-		}
-		return false
-	default:
-		return strings.EqualFold(to, user)
 	}
 }
 

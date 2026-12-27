@@ -95,19 +95,19 @@ func (s *Server) tgBroadcastPlan(ctx context.Context, b businesslogic.TelegramBr
 		rec.File = f.Name
 		file = &tgBcFile{Name: f.Name, MIME: f.MIME, Data: base64.StdEncoding.EncodeToString(f.Data)}
 	}
-	links, err := s.tgLinks(ctx, def.Name)
+	aud, err := s.tgAudience(ctx, def)
 	if err != nil {
 		return nil, nil, nil, err
 	}
 	want := map[string]bool{}
 	for _, t := range b.To {
-		want[strings.ToLower(t)] = true
+		want[aud.key(t)] = true
 	}
 	matched := map[string]bool{}
 	seenChat := map[string]bool{}
 	var msgs []storage.OutboxMessage
-	for _, l := range links {
-		key := strings.ToLower(l.Target)
+	for _, l := range aud.list {
+		key := aud.key(l.Target)
 		if !b.All && !want[key] {
 			continue
 		}

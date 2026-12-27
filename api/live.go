@@ -2,8 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -261,32 +261,21 @@ func (s *Server) publishPosting(doc *metadata.DocumentDef, client string) {
 
 // publishNotifications — skriptdagi notify(...) chaqiruvlari (amal muvaffaqiyatli tugagach).
 func (s *Server) publishNotifications(ns []businesslogic.Notification, from string) {
+	if len(ns) == 0 {
+		return
+	}
 	s.tgNotify(ns) // 2026-12-08: notify: true botlarida bog'langan foydalanuvchilarga Telegram'ga ham
+	cfg, err := s.authView.load(s.authFile())
+	if err != nil {
+		slog.Warn("notify: auth.json", "err", err) // login kimligi nomaʼlum: nomma-nom xabar heç kimga bormaydi
+	}
 	for _, n := range ns {
 		to, msg := n.To, n.Message
 		data := map[string]any{"message": msg, "from": from}
 		if n.Link != "" {
 			data["link"] = n.Link // 2026-12-18: bildirişnomani bossa oçiladi (ruxsat oçilganda tekşiriladi)
 		}
-		s.live.publish(liveEvent{Type: "notify", Data: data, filter: func(p *principal) bool {
-			switch {
-			case p == nil || to == "*": // ochiq rejimda (autentifikatsiyasiz) - hammaga
-				return true
-			case strings.HasPrefix(to, "role:"):
-				role := strings.TrimPrefix(to, "role:")
-				if strings.EqualFold(role, metadata.AdminRole) && p.Admin {
-					return true
-				}
-				for _, r := range p.Roles {
-					if strings.EqualFold(r, role) {
-						return true
-					}
-				}
-				return false
-			default:
-				return strings.EqualFold(p.Name, to)
-			}
-		}})
+		s.live.publish(liveEvent{Type: "notify", Data: data, filter: notifyFilter(cfg, to)})
 	}
 }
 

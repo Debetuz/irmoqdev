@@ -282,7 +282,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 
 // handleRoleList — tayinlash mumkin bo'lgan rollar: ichki admin + sxemadagilar.
 // dropUserTokens va dropUserAccess - foydalanuvçi bilan birga uning hamma kirişi öçadi: API tokenlar (cfg içida, saqlaş
-// çaqiruvçida), sessiyalar, Telegram bog'lanişlari va kodlari. Bular foydalanuvçini faqat NOM böyiça taniydi: qolib ketsa,
+// çaqiruvçida), sessiyalar, Telegram bog'lanişlari va kodlari. API token foydalanuvçini faqat NOM böyiça taniydi: qolib ketsa,
 // keyin şu nom bilan yaratilgan boşqa odamning huquqi bilan yana işlardi. Yaratişda ham çaqiriladi - eski versiyada
 // öçirilgan foydalanuvçidan qolganlari uçun.
 func dropUserTokens(cfg *AuthConfig, name string) {

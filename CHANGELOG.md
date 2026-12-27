@@ -65,6 +65,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Kelişuv natijasi faqat uni yuborgan hisobga boradi.** Natija haqidagi jonli xabar login matni böyiça, katta-kiçik harfni
   farqlamay yuborilardi: `ali` ning hujjati haqida `Ali` ham, `ali` öçirilgandan keyin şu nom bilan yaratilgan yangi odam ham
   bilardi. Testlar: `TestSQLite_ApprovalAccount`, `TestIntegration_ApprovalAccount`.
+- **Bildirişnoma login matniga emas, hisobga boradi.** `notify("ali", ...)` va `telegram.send` da login katta-kiçik harfni
+  farqlamay soliştirilardi: xabarni `Ali` ham olardi. Endi login kirişdagi kabi aynan yozilişi kerak. Xodimlar botiga ulangan
+  Telegram çati ham hisobga bog'lanadi: nomi boşqa odamga berilgan hisobning çati na xabar, na huquq oladi. **Töxtatilgan
+  foydalanuvçiga Telegram xabarlari ketaverardi** (`notify`, `telegram.send`, ommaviy yuboriş) - endi ketmaydi, qayta yoqilsa
+  yana keladi. **Diqqat:** kiriş (foydalanuvçilar) yoqilmasdan oldin ulangan xodim çati kiriş yoqilgaç qaytadan ulanadi.
+  Testlar: `TestSQLite_NotifyAccount`, `TestSQLite_TelegramAccount`.
 
 **Hisoblanadigan maydon**
 

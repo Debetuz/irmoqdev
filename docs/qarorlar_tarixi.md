@@ -6189,3 +6189,9 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
 - **Öçirilgan hisobning BI obyektlari öçirilmaydi**: iş natijasi yöqolmasin, administrator ularni köradi, umumiy qila oladi.
 - **Kelişuv kiriş yoqilmagan paytda yuborilgan bölsa, natijasi heç kimga bormaydi** (avval hammaga borardi, hujjatni öqiy
   olmaydiganlarga ham). Natija hujjatning özida körinadi, jonli xabar - qulaylik xolos.
+- **`notify` va `telegram.send` da login aynan mos kelişi şart**, "harf farqi bilan yagona mosi" olinmaydi: `ali` öçirilgan
+  bölsa, unga yozilgan xabar `Ali` ga ketardi. Skript loginni qölda yozadi, hisob belgisini bilmaydi - xabar yuborilayotgan
+  paytda şu login kimniki bölsa, öşa hisobga boradi.
+- **Telegram çati hisobga bog'landi** (`tgLink.Account`), öçirişdagi tozalaş (`tgDropUser`) esa qoldi: çat röyxatda osilib
+  turmasin. Xabar oladiganlar bitta joyda aniqlanadi (`tgAudience`, `api/recipient.go`) - töxtatilgan hisob şu yerda tuşib qoladi.
+  Töxtatilgan yoki begona hisob çati skript bot uçun ham `message.linked = false`.
