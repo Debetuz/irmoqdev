@@ -6151,3 +6151,5 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
   bir qismi bekor). U yerda registr nomidan taşqari begona qator ölçovlari va qoldiq soni bor edi. Matn `info` ning
   foydalanuvçi köradigan qismidan tuziladi (`errorInfo.visibleText`). Hammasi köringanda matn bayt darajasida avvalgidek.
   Boşqa `restricted` xatolarda (obyekt yoki maydon nomi) `error` hali ham özgarmaydi.
+- **Skriptdagi sörov bitta sxema bilan işlaydi** (reja ham, qator çeklovi ham). Avval çeklov sxemani qayta olardi: sxema şu
+  orada almaşib, manba yöqolgan bölsa panika (500) bölardi. Endi reja tuzilgan sxema ötkaziladi, topilmagan manba - oddiy xato.

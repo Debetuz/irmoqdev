@@ -26,6 +26,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   foydalanuvçi öqiy olmaydigan registr nomi, begona qatorlarning ölçovlari va qoldig'i qolardi. Endi bir qismi yopiq bölsa
   `error` ham faqat köradiganlaridan tuziladi; hammasini köradigan odamga matn özgarmagan, töliq matn administrator uçun
   xatolar jurnalida. Test: `TestShortages_ManyRegistersAndKeys`.
+- Skript sörovi paytida konfiguratsiya qayta yuklansa, qatorlari çeklangan (`row_access`) foydalanuvçida 500 çiqişi mumkin
+  edi. Test: `TestRowScopes_SchemaReload`.
 
 **Hisoblanadigan maydon**
 

@@ -60,8 +60,8 @@ func (s *Server) scriptQueryNoting(ctx context.Context, narrowed *string) busine
 	if scope == nil {
 		return s.scriptQueryScoped(ctx, nil)
 	}
-	return s.scriptQueryScoped(ctx, func(src storage.SourceRef) (*query.RowScope, error) {
-		sc, err := scope(src)
+	return s.scriptQueryScoped(ctx, func(reg *metadata.SchemaRegistry, src storage.SourceRef) (*query.RowScope, error) {
+		sc, err := scope(reg, src)
 		if sc != nil && *narrowed == "" {
 			*narrowed = src.Name
 		}
@@ -69,14 +69,18 @@ func (s *Server) scriptQueryNoting(ctx context.Context, narrowed *string) busine
 	})
 }
 
+// regScope - manbaning doirasi; reg - sörov rejasi tuzilgan sxema. Uni s.reg() bilan qayta olib bölmaydi: sxema oraliqda
+// almaşsa rejadagi manba yangi sxemada bölmasligi mumkin (Codex topilmasi, 2026-12-27).
+type regScope func(reg *metadata.SchemaRegistry, src storage.SourceRef) (*query.RowScope, error)
+
 // rowScopes - ctx'dagi foydalanuvçining sörov manbalaridagi doirasi; nil - çeklov yöq.
-func (s *Server) rowScopes(ctx context.Context) query.ScopeFunc {
+func (s *Server) rowScopes(ctx context.Context) regScope {
 	p := principalFrom(ctx)
 	if !p.rowRestricted() {
 		return nil
 	}
-	ledgers := map[string]*query.RowScope{} // hisoblar röyxati bazadan yiğiladi: bir skriptda bir marta
-	return func(src storage.SourceRef) (*query.RowScope, error) {
+	ledgers := map[*metadata.AccountingRegisterDef]*query.RowScope{} // hisoblar röyxati bazadan yiğiladi: bir skriptda bir marta
+	return func(reg *metadata.SchemaRegistry, src storage.SourceRef) (*query.RowScope, error) {
 		group, ok := scopeGroups[src.Kind]
 		if !ok {
 			return nil, nil
@@ -87,18 +91,28 @@ func (s *Server) rowScopes(ctx context.Context) query.ScopeFunc {
 			action = metadata.ActionWrite // rolda faqat `write` bor: skript öşa yoziladigan qatorlarni köradi
 		}
 		sc := p.scope(group, src.Name, action)
-		if group == metadata.PermDatasets && s.reg().Datasets[src.Name].Snapshot() && (!ruled || sc.unrestricted) {
+		if group == metadata.PermDatasets {
+			ds, ok := reg.Datasets[src.Name]
+			if !ok {
+				return nil, fmt.Errorf("%w: Dataset.%s sxemada yöq", storage.ErrNotFound, src.Name)
+			}
 			// Nusxa boşqa obyektlardan yiğilgan: ularning çeklovi unga ötmaydi (datasetScope bilan bir xil qoida).
-			return nil, fmt.Errorf("Dataset.%s: qator çeklovi bor foydalanuvçiga row_access.datasets qoidasi kerak (yoki işonçli skriptda query.privileged)", src.Name)
+			if ds.Snapshot() && (!ruled || sc.unrestricted) {
+				return nil, fmt.Errorf("Dataset.%s: qator çeklovi bor foydalanuvçiga row_access.datasets qoidasi kerak (yoki işonçli skriptda query.privileged)", src.Name)
+			}
 		}
 		if !ruled {
 			return nil, nil
 		}
 		if group == metadata.PermAccountingRegisters {
-			if sc, ok := ledgers[src.Name]; ok {
+			ar, ok := reg.AccountingRegisters[src.Name]
+			if !ok {
+				return nil, fmt.Errorf("%w: AccountingRegister.%s sxemada yöq", storage.ErrNotFound, src.Name)
+			}
+			if sc, ok := ledgers[ar]; ok {
 				return sc, nil
 			}
-			acc, err := s.ledgerAllowed(ctx, p, s.reg().AccountingRegisters[src.Name])
+			acc, err := s.ledgerAllowed(ctx, p, ar)
 			if err != nil {
 				return nil, err
 			}
@@ -109,7 +123,7 @@ func (s *Server) rowScopes(ctx context.Context) query.ScopeFunc {
 					out.Subconto = append(out.Subconto, query.RowCond{Field: v.Type, Value: v.Value})
 				}
 			}
-			ledgers[src.Name] = out
+			ledgers[ar] = out
 			return out, nil
 		}
 		if sc.unrestricted {

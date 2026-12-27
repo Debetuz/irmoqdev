@@ -136,10 +136,15 @@ func (s *Server) scriptQueryPrivileged(ctx context.Context) businesslogic.QueryR
 	return s.scriptQueryScoped(ctx, nil)
 }
 
-func (s *Server) scriptQueryScoped(ctx context.Context, scope query.ScopeFunc) businesslogic.QueryRunner {
+func (s *Server) scriptQueryScoped(ctx context.Context, scope regScope) businesslogic.QueryRunner {
 	return func(src string, args map[string]interface{}) ([]businesslogic.QueryRow, error) {
 		args = s.withNowParams(src, args)
-		res, err := query.RunScoped(ctx, s.Store, s.reg(), src, args, scope, storage.QueryOptions{MaxRows: fillQueryMaxRows})
+		reg := s.reg() // reja ham, çeklov ham bitta sxemadan: sörov orasida qayta yuklanişi mumkin
+		var bound query.ScopeFunc
+		if scope != nil {
+			bound = func(ref storage.SourceRef) (*query.RowScope, error) { return scope(reg, ref) }
+		}
+		res, err := query.RunScoped(ctx, s.Store, reg, src, args, bound, storage.QueryOptions{MaxRows: fillQueryMaxRows})
 		if err != nil {
 			return nil, err
 		}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -305,7 +306,7 @@ func TestRowScopes_Principals(t *testing.T) {
 		for _, r := range roles {
 			p.defs = append(p.defs, reg.Roles[r])
 		}
-		return s.rowScopes(context.WithValue(context.Background(), principalKey{}, p))(storage.SourceRef{Kind: kind, Name: name})
+		return s.rowScopes(context.WithValue(context.Background(), principalKey{}, p))(reg, storage.SourceRef{Kind: kind, Name: name})
 	}
 	if sc, err := scopeOf("catalog", "Shops", "Seller"); err != nil || sc == nil || fmt.Sprint(sc.Sets) != "[[{region south}]]" {
 		t.Errorf("Shops: %+v %v", sc, err)
@@ -322,6 +323,46 @@ func TestRowScopes_Principals(t *testing.T) {
 		t.Errorf("Copy: %+v %v", sc, err)
 	}
 }
+
+// Sxema sörov paytida almaşsa (issiq qayta yuklaş) çeklov reja tuzilgan sxemadan olinadi, yöqolgan manba esa panika emas,
+// xato beradi (Codex topilmasi, 2026-12-27).
+func TestRowScopes_SchemaReload(t *testing.T) {
+	load := func(extra bool) *metadata.SchemaRegistry {
+		fs := fstest.MapFS{
+			"catalogs/shops.yaml": {Data: []byte("kind: catalog\nname: Shops\nattributes:\n  - {name: region, type: string, length: 20}\n")},
+			"charts/main.yaml":    {Data: []byte("kind: chart_of_accounts\nname: Main\naccounts:\n  - {name: cash, code: \"5010\", title: Kassa}\n")},
+		}
+		if extra {
+			fs["datasets/copy.yaml"] = &fstest.MapFile{Data: []byte("kind: dataset\nname: Copy\nsource: script\nfields:\n  - {name: region, type: string, length: 20}\n")}
+			fs["accounting_registers/ledger.yaml"] = &fstest.MapFile{Data: []byte("kind: accounting_register\nname: Ledger\nchart: Main\nresources:\n  - {name: amount, type: decimal, precision: 18, scale: 2}\n")}
+			fs["roles/seller.yaml"] = &fstest.MapFile{Data: []byte("kind: role\nname: Seller\npermissions:\n  datasets: {Copy: [read]}\n  accounting_registers: {Ledger: [read]}\n" +
+				"row_access:\n  datasets:\n    Copy:\n      - {field: region, value: north}\n  accounting_registers:\n    Ledger:\n      - {accounts: [\"5010\"]}\n")}
+		}
+		reg, err := metadata.LoadFS(fs, ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reg
+	}
+	before, after := load(true), load(false)
+	s := &Server{Reg: before, Store: &reloadStore{}}
+	ctx := context.WithValue(context.Background(), principalKey{}, &principal{defs: []*metadata.RoleDef{before.Roles["Seller"]}})
+	scope := s.rowScopes(ctx)
+	s.regv.Store(after)
+	for _, src := range []storage.SourceRef{{Kind: "dataset", Name: "Copy"}, {Kind: "ledger", Name: "Ledger"}} {
+		if _, err := scope(before, src); err != nil {
+			t.Errorf("%v: %v", src, err)
+		}
+		if _, err := scope(after, src); !errors.Is(err, storage.ErrNotFound) {
+			t.Errorf("%v: yöq manba - ErrNotFound kutilgan: %v", src, err)
+		}
+	}
+}
+
+// reloadStore - faqat hisoblar rejasini öqiydigan böş baza.
+type reloadStore struct{ storage.Engine }
+
+func (*reloadStore) Find(context.Context, storage.Query) ([]storage.Record, error) { return nil, nil }
 
 // Yangi skript işga tuşiruvçi ikkala sörovni ham berişi kerak: unutilsa query.privileged işlamaydi.
 func TestScriptQueryRunnersPaired(t *testing.T) {
