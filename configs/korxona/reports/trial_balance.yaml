@@ -9,3 +9,6 @@ chart:
   type: bar
   label: debit_account
   value: amount
+column_synonyms:
+  debit_account: {ru: "Счёт дебета", uz-Cyrl: "Дебет ҳисоби", uz-Latn: "Debet hisobi", en: "Debit account"}
+  credit_account: {ru: "Счёт кредита", uz-Cyrl: "Кредит ҳисоби", uz-Latn: "Kredit hisobi", en: "Credit account"}

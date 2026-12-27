@@ -2,7 +2,7 @@
 kind: role
 name: OrgUser
 description: Foydalanuvchi faqat o'z tashkiloti hisob-kitoblari va daromad-xarajatlarini ko'radi
-synonyms: {ru: "Пользователь организации", uz-Cyrl: "Ташкилот фойдаланувчиси", uz-Latn: "Tashkilot foydalanuvchisi", en: "Organization user"}
+synonyms: {ru: "Пользователь организации", uz-Cyrl: "Ташкилот фойдаланувчиси", uz-Latn: "Taşkilot foydalanuvçisi", en: "Organization user"}
 permissions:
   catalogs:
     Organizations: [read]

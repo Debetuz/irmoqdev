@@ -1,7 +1,7 @@
 # Ishlab chiqarish buyurtmalari qoldig'i.
 kind: register
 name: ProductionOrders
-synonyms: {ru: "Заказы на производство", uz-Cyrl: "Ишлаб чиқариш буюртмалари", uz-Latn: "Ishlab chiqarish buyurtmalari", en: "Production orders"}
+synonyms: {ru: "Заказы на производство", uz-Cyrl: "Ишлаб чиқариш буюртмалари", uz-Latn: "Işlab çiqariş buyurtmalari", en: "Production orders"}
 type: balance
 dimensions:
   - name: item

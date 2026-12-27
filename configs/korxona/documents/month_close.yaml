@@ -1,11 +1,11 @@
 # Oy yopilishi (1C Закрытие месяца): daromad/xarajat schyotlarini 9910 va 8710 ga yopish.
 kind: document
 name: MonthClose
-synonyms: {ru: "Закрытие месяца", uz-Cyrl: "Ой ёпилиши", uz-Latn: "Oy yopilishi", en: "Month-end close"}
+synonyms: {ru: "Закрытие месяца", uz-Cyrl: "Ой ёпилиши", uz-Latn: "Oy yopilişi", en: "Month-end close"}
 history: true
 header:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
     default_constant: main_org

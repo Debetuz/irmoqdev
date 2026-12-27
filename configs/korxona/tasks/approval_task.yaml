@@ -1,10 +1,10 @@
 # Tasdiqlash va CRM vazifasi (F2.6 / F8.3).
 kind: task
 name: ApprovalTask
-synonyms: {ru: "Задача согласования", uz-Cyrl: "Тасдиқлаш вазифаси", uz-Latn: "Tasdiqlash vazifasi", en: "Approval task"}
+synonyms: {ru: "Задача согласования", uz-Cyrl: "Тасдиқлаш вазифаси", uz-Latn: "Tasdiqlaş vazifasi", en: "Approval task"}
 header:
   - name: assignee_role
-    synonyms: {ru: "Исполнитель (роль)", uz-Cyrl: "Бажарувчи (рол)", uz-Latn: "Bajaruvchi (rol)", en: "Assignee role"}
+    synonyms: {ru: "Исполнитель (роль)", uz-Cyrl: "Бажарувчи (рол)", uz-Latn: "Bajaruvçi (rol)", en: "Assignee role"}
     type: string
     length: 50
   - name: title
@@ -23,3 +23,7 @@ header:
     synonyms: {ru: "Приоритет", uz-Cyrl: "Устуворлик", uz-Latn: "Ustuvorlik", en: "Priority"}
     type: enum
     values: [low, medium, high]
+    value_synonyms:
+      low: {ru: "Низкий", uz-Cyrl: "Паст", uz-Latn: "Past", en: "Low"}
+      medium: {ru: "Средний", uz-Cyrl: "Ўрта", uz-Latn: "Örta", en: "Medium"}
+      high: {ru: "Высокий", uz-Cyrl: "Юқори", uz-Latn: "Yuqori", en: "High"}

@@ -18,12 +18,12 @@ header:
     type: enum
     values: [call, meeting, telegram, email]
     value_synonyms:
-      call: {ru: "Телефонный звонок", uz-Cyrl: "Қўнғироқ", uz-Latn: "Qöng'iroq", en: "Phone call"}
-      meeting: {ru: "Встреча", uz-Cyrl: "Учрашув", uz-Latn: "Uchrashuv", en: "Meeting"}
+      call: {ru: "Телефонный звонок", uz-Cyrl: "Қўнғироқ", uz-Latn: "Qönğiroq", en: "Phone call"}
+      meeting: {ru: "Встреча", uz-Cyrl: "Учрашув", uz-Latn: "Uçraşuv", en: "Meeting"}
       telegram: {ru: "Telegram / мессенджер", uz-Cyrl: "Telegram", uz-Latn: "Telegram", en: "Telegram"}
-      email: {ru: "Электронная почта", uz-Cyrl: "Электрон почта", uz-Latn: "Elektron pochta", en: "Email"}
+      email: {ru: "Электронная почта", uz-Cyrl: "Электрон почта", uz-Latn: "Elektron poçta", en: "Email"}
   - name: stage
-    synonyms: {ru: "Этап воронки", uz-Cyrl: "Сотув босқичи", uz-Latn: "Sotuv bosqichi", en: "Pipeline stage"}
+    synonyms: {ru: "Этап воронки", uz-Cyrl: "Сотув босқичи", uz-Latn: "Sotuv bosqiçi", en: "Pipeline stage"}
     type: enum
     values: [lead, proposal, negotiation, won, lost]
     value_synonyms:

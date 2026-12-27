@@ -1,19 +1,25 @@
 # Invariant I7: ob'ekt -> boshqaruv schyoti xaritasi (kodda emas, ma'lumotda).
 kind: information_register
 name: AccountMapping
-synonyms: {ru: "Счета учёта объектов", uz-Cyrl: "Объект счётлари харитаси", uz-Latn: "Obyekt schyotlari xaritasi", en: "Account mapping"}
+synonyms: {ru: "Счета учёта объектов", uz-Cyrl: "Объект счётлари харитаси", uz-Latn: "Obyekt sçyotlari xaritasi", en: "Account mapping"}
 periodic: false
 dimensions:
   - name: object_kind
     synonyms: {ru: "Вид объекта", uz-Cyrl: "Объект тури", uz-Latn: "Obyekt turi", en: "Object kind"}
     type: enum
     values: [item_group, fixed_asset, counterparty, cash_account, income_expense]
+    value_synonyms:
+      item_group: {ru: "Группа товаров", uz-Cyrl: "Товар гуруҳи", uz-Latn: "Tovar guruhi", en: "Item group"}
+      fixed_asset: {ru: "Основное средство", uz-Cyrl: "Асосий восита", uz-Latn: "Asosiy vosita", en: "Fixed asset"}
+      counterparty: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
+      cash_account: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}
+      income_expense: {ru: "Статья доходов и расходов", uz-Cyrl: "Даромад ва харажат моддаси", uz-Latn: "Daromad va xarajat moddasi", en: "Income / expense item"}
   - name: object_key
     synonyms: {ru: "Ключ / группа", uz-Cyrl: "Калит / гуруҳ", uz-Latn: "Kalit / guruh", en: "Object key"}
     type: string
     length: 120
 fields:
   - name: account
-    synonyms: {ru: "Счёт учёта", uz-Cyrl: "Ҳисоб счёти", uz-Latn: "Hisob schyoti", en: "Account"}
+    synonyms: {ru: "Счёт учёта", uz-Cyrl: "Ҳисоб счёти", uz-Latn: "Hisob sçyoti", en: "Account"}
     type: ref
     ref: ChartOfAccounts.Accounting

@@ -5,7 +5,7 @@ synonyms: {ru: "Операция по кредиту / займу", uz-Cyrl: "К
 history: true
 header:
   - name: loan_contract
-    synonyms: {ru: "Договор кредита", uz-Cyrl: "Кредит шартномаси", uz-Latn: "Kredit shartnomasi", en: "Loan contract"}
+    synonyms: {ru: "Договор кредита", uz-Cyrl: "Кредит шартномаси", uz-Latn: "Kredit şartnomasi", en: "Loan contract"}
     type: ref
     ref: Catalog.LoanContracts
   - name: cash_account
@@ -22,10 +22,10 @@ header:
     type: enum
     values: [receive, repay_principal, accrue_interest, pay_interest]
     value_synonyms:
-      receive: {ru: "Получение кредита", uz-Cyrl: "Кредит олиш", uz-Latn: "Kredit olish", en: "Receive loan"}
-      repay_principal: {ru: "Погашение основного долга", uz-Cyrl: "Асосий қарзни сўндириш", uz-Latn: "Asosiy qarzni söndirish", en: "Repay principal"}
-      accrue_interest: {ru: "Начисление процентов", uz-Cyrl: "Фоиз ҳисоблаш", uz-Latn: "Foiz hisoblash", en: "Accrue interest"}
-      pay_interest: {ru: "Уплата процентов", uz-Cyrl: "Фоиз тўлаш", uz-Latn: "Foiz tölash", en: "Pay interest"}
+      receive: {ru: "Получение кредита", uz-Cyrl: "Кредит олиш", uz-Latn: "Kredit oliş", en: "Receive loan"}
+      repay_principal: {ru: "Погашение основного долга", uz-Cyrl: "Асосий қарзни сўндириш", uz-Latn: "Asosiy qarzni söndiriş", en: "Repay principal"}
+      accrue_interest: {ru: "Начисление процентов", uz-Cyrl: "Фоиз ҳисоблаш", uz-Latn: "Foiz hisoblaş", en: "Accrue interest"}
+      pay_interest: {ru: "Уплата процентов", uz-Cyrl: "Фоиз тўлаш", uz-Latn: "Foiz tölaş", en: "Pay interest"}
   - name: amount
     synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
     type: decimal

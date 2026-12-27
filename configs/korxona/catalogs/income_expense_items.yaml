@@ -15,7 +15,7 @@ attributes:
       income: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Income"}
       expense: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
   - name: account
-    synonyms: {ru: "Счёт учёта", uz-Cyrl: "Ҳисоб счёти", uz-Latn: "Hisob schyoti", en: "Account"}
+    synonyms: {ru: "Счёт учёта", uz-Cyrl: "Ҳисоб счёти", uz-Latn: "Hisob sçyoti", en: "Account"}
     type: ref
     ref: ChartOfAccounts.Accounting
     optional: true

@@ -1,14 +1,14 @@
 # Ish / ta'mir buyurtmasi (1C Заказ-наряд): xizmatlar + sarflangan materiallar.
 kind: document
 name: WorkOrder
-synonyms: {ru: "Заказ-наряд (работы / ремонт)", uz-Cyrl: "Иш буюртмаси (таъмир)", uz-Latn: "Ish buyurtmasi (ta'mir)", en: "Work order"}
+synonyms: {ru: "Заказ-наряд (работы / ремонт)", uz-Cyrl: "Иш буюртмаси (таъмир)", uz-Latn: "Iş buyurtmasi (taʼmir)", en: "Work order"}
 history: true
 section_synonyms:
-  services: {ru: "Работы и услуги", uz-Cyrl: "Иш ва хизматлар", uz-Latn: "Ish va xizmatlar", en: "Services"}
+  services: {ru: "Работы и услуги", uz-Cyrl: "Иш ва хизматлар", uz-Latn: "Iş va xizmatlar", en: "Services"}
   materials: {ru: "Материалы", uz-Cyrl: "Материаллар", uz-Latn: "Materiallar", en: "Materials"}
 header:
   - name: customer
-    synonyms: {ru: "Заказчик", uz-Cyrl: "Буюртмачи", uz-Latn: "Buyurtmachi", en: "Customer"}
+    synonyms: {ru: "Заказчик", uz-Cyrl: "Буюртмачи", uz-Latn: "Buyurtmaçi", en: "Customer"}
     type: ref
     ref: Catalog.Counterparties
   - name: warehouse
@@ -17,12 +17,12 @@ header:
     ref: Catalog.Warehouses
     default_constant: main_warehouse
   - name: executor
-    synonyms: {ru: "Исполнитель", uz-Cyrl: "Ижрочи", uz-Latn: "Ijrochi", en: "Executor"}
+    synonyms: {ru: "Исполнитель", uz-Cyrl: "Ижрочи", uz-Latn: "Ijroçi", en: "Executor"}
     type: ref
     ref: Catalog.Employees
     optional: true
   - name: comment
-    synonyms: {ru: "Описание работ", uz-Cyrl: "Иш тавсифи", uz-Latn: "Ish tavsifi", en: "Description"}
+    synonyms: {ru: "Описание работ", uz-Cyrl: "Иш тавсифи", uz-Latn: "Iş tavsifi", en: "Description"}
     type: string
     length: 500
     optional: true
@@ -30,7 +30,7 @@ header:
 tabular_sections:
   services:
     - name: item
-      synonyms: {ru: "Работа / Услуга", uz-Cyrl: "Иш / Хизмат", uz-Latn: "Ish / Xizmat", en: "Service"}
+      synonyms: {ru: "Работа / Услуга", uz-Cyrl: "Иш / Хизмат", uz-Latn: "Iş / Xizmat", en: "Service"}
       type: ref
       ref: Catalog.Items
     - name: quantity

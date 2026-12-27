@@ -21,12 +21,12 @@ header:
     precision: 18
     scale: 2
   - name: distribution
-    synonyms: {ru: "Способ распределения", uz-Cyrl: "Тақсимлаш усули", uz-Latn: "Taqsimlash usuli", en: "Distribution"}
+    synonyms: {ru: "Способ распределения", uz-Cyrl: "Тақсимлаш усули", uz-Latn: "Taqsimlaş usuli", en: "Distribution"}
     type: enum
     values: [by_amount, by_quantity]
     value_synonyms:
-      by_amount: {ru: "По сумме", uz-Cyrl: "Сумма бўйича", uz-Latn: "Summa bo'yicha", en: "By amount"}
-      by_quantity: {ru: "По количеству", uz-Cyrl: "Миқдор бўйича", uz-Latn: "Miqdor bo'yicha", en: "By quantity"}
+      by_amount: {ru: "По сумме", uz-Cyrl: "Сумма бўйича", uz-Latn: "Summa böyiça", en: "By amount"}
+      by_quantity: {ru: "По количеству", uz-Cyrl: "Миқдор бўйича", uz-Latn: "Miqdor böyiça", en: "By quantity"}
   - name: vat_amount
     synonyms: {ru: "НДС", uz-Cyrl: "ҚҚС", uz-Latn: "QQS", en: "VAT"}
     type: decimal

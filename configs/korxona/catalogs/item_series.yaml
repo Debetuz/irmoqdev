@@ -13,6 +13,6 @@ attributes:
     type: timestamp
     optional: true
   - name: manufacturer_date
-    synonyms: {ru: "Дата производства", uz-Cyrl: "Ишлаб чиқарилган сана", uz-Latn: "Ishlab chiqarilgan sana", en: "Manufacture date"}
+    synonyms: {ru: "Дата производства", uz-Cyrl: "Ишлаб чиқарилган сана", uz-Latn: "Işlab çiqarilgan sana", en: "Manufacture date"}
     type: timestamp
     optional: true

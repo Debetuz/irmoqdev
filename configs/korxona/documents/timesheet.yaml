@@ -1,7 +1,7 @@
 # Ish vaqti tabeli (1C Табель учета рабочего времени).
 kind: document
 name: Timesheet
-synonyms: {ru: "Табель рабочего времени", uz-Cyrl: "Иш вақти табели", uz-Latn: "Ish vaqti tabeli", en: "Timesheet"}
+synonyms: {ru: "Табель рабочего времени", uz-Cyrl: "Иш вақти табели", uz-Latn: "Iş vaqti tabeli", en: "Timesheet"}
 history: true
 section_synonyms:
   rows: {ru: "Сотрудники", uz-Cyrl: "Ходимлар", uz-Latn: "Xodimlar", en: "Employees"}
@@ -11,7 +11,7 @@ header:
     type: ref
     ref: Catalog.Departments
   - name: month_days
-    synonyms: {ru: "Норма дней", uz-Cyrl: "Ойлик иш кунлари", uz-Latn: "Oylik ish kunlari", en: "Standard days"}
+    synonyms: {ru: "Норма дней", uz-Cyrl: "Ойлик иш кунлари", uz-Latn: "Oylik iş kunlari", en: "Standard days"}
     type: decimal
     precision: 5
     scale: 1
@@ -28,12 +28,12 @@ tabular_sections:
       type: ref
       ref: Catalog.Employees
     - name: worked_days
-      synonyms: {ru: "Отработано дней", uz-Cyrl: "Ишланган кунлар", uz-Latn: "Ishlangan kunlar", en: "Worked days"}
+      synonyms: {ru: "Отработано дней", uz-Cyrl: "Ишланган кунлар", uz-Latn: "Işlangan kunlar", en: "Worked days"}
       type: decimal
       precision: 5
       scale: 1
     - name: worked_hours
-      synonyms: {ru: "Отработано часов", uz-Cyrl: "Ишланган соатлар", uz-Latn: "Ishlangan soatlar", en: "Worked hours"}
+      synonyms: {ru: "Отработано часов", uz-Cyrl: "Ишланган соатлар", uz-Latn: "Işlangan soatlar", en: "Worked hours"}
       type: decimal
       precision: 7
       scale: 2

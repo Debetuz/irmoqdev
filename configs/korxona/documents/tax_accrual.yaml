@@ -1,13 +1,13 @@
 # Soliq hisoblash (O'zbekiston Soliq kodeksi bo'yicha soliq majburiyatini qayd etish).
 kind: document
 name: TaxAccrual
-synonyms: {ru: "Начисление налогов", uz-Cyrl: "Солиқ ҳисоблаш", uz-Latn: "Soliq hisoblash", en: "Tax accrual"}
+synonyms: {ru: "Начисление налогов", uz-Cyrl: "Солиқ ҳисоблаш", uz-Latn: "Soliq hisoblaş", en: "Tax accrual"}
 history: true
 section_synonyms:
   rows: {ru: "Налоги", uz-Cyrl: "Солиқлар", uz-Latn: "Soliqlar", en: "Taxes"}
 header:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
     default_constant: main_org
@@ -23,8 +23,15 @@ tabular_sections:
       synonyms: {ru: "Вид налога", uz-Cyrl: "Солиқ тури", uz-Latn: "Soliq turi", en: "Tax kind"}
       type: enum
       values: [vat, profit_tax, turnover_tax, ndfl, social_tax, property_tax]
+      value_synonyms:
+        vat: {ru: "НДС (12%)", uz-Cyrl: "ҚҚС (12%)", uz-Latn: "QQS (12%)", en: "VAT (12%)"}
+        profit_tax: {ru: "Налог на прибыль", uz-Cyrl: "Фойда солиғи", uz-Latn: "Foyda soliği", en: "Profit tax"}
+        turnover_tax: {ru: "Налог с оборота", uz-Cyrl: "Айланмадан солиқ", uz-Latn: "Aylanmadan soliq", en: "Turnover tax"}
+        ndfl: {ru: "НДФЛ (ЖШДС 12%)", uz-Cyrl: "ЖШДС (12%)", uz-Latn: "JŞDS (12%)", en: "PIT (12%)"}
+        social_tax: {ru: "Социальный налог (12%)", uz-Cyrl: "Ижтимоий солиқ (12%)", uz-Latn: "Ijtimoiy soliq (12%)", en: "Social tax (12%)"}
+        property_tax: {ru: "Налог на имущество", uz-Cyrl: "Мол-мулк солиғи", uz-Latn: "Mol-mulk soliği", en: "Property tax"}
     - name: expense_account
-      synonyms: {ru: "Счёт затрат", uz-Cyrl: "Харажат счёти", uz-Latn: "Xarajat schyoti", en: "Expense account"}
+      synonyms: {ru: "Счёт затрат", uz-Cyrl: "Харажат счёти", uz-Latn: "Xarajat sçyoti", en: "Expense account"}
       type: ref
       ref: ChartOfAccounts.Accounting
     - name: amount

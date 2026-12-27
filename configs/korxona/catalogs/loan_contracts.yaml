@@ -1,14 +1,14 @@
 # Kredit va qarz shartnomalari (1C Договоры кредитов и займов).
 kind: catalog
 name: LoanContracts
-synonyms: {ru: "Договоры кредитов и займов", uz-Cyrl: "Кредит ва қарз шартномалари", uz-Latn: "Kredit va qarz shartnomalari", en: "Loan contracts"}
+synonyms: {ru: "Договоры кредитов и займов", uz-Cyrl: "Кредит ва қарз шартномалари", uz-Latn: "Kredit va qarz şartnomalari", en: "Loan contracts"}
 attributes:
   - name: title
     synonyms: {ru: "Наименование", uz-Cyrl: "Номи", uz-Latn: "Nomi", en: "Title"}
     type: string
     length: 150
   - name: counterparty
-    synonyms: {ru: "Банк / Займодавец", uz-Cyrl: "Банк / Қарз берувчи", uz-Latn: "Bank / Qarz beruvchi", en: "Lender / Borrower"}
+    synonyms: {ru: "Банк / Займодавец", uz-Cyrl: "Банк / Қарз берувчи", uz-Latn: "Bank / Qarz beruvçi", en: "Lender / Borrower"}
     type: ref
     ref: Catalog.Counterparties
   - name: loan_kind

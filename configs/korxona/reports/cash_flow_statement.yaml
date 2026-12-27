@@ -11,3 +11,6 @@ query: |
 column_synonyms:
   item_name: {ru: "Статья ДДС", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Cash flow item"}
   total_amount: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
+param_synonyms:
+  BeginOfPeriod: {ru: "Период с", uz-Cyrl: "Давр боши", uz-Latn: "Davr boşi", en: "Period from"}
+  EndOfPeriod: {ru: "Период по", uz-Cyrl: "Давр охири", uz-Latn: "Davr oxiri", en: "Period to"}

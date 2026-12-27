@@ -1,13 +1,13 @@
 # Ish haqi hisoblash (O'zbekiston Soliq kodeksi: JShDS 12%, INPS 0.1% JShDS ichidan, Ijtimoiy soliq 12%).
 kind: document
 name: PayrollAccrual
-synonyms: {ru: "Начисление зарплаты", uz-Cyrl: "Иш ҳақи ҳисоблаш", uz-Latn: "Ish haqi hisoblash", en: "Payroll accrual"}
+synonyms: {ru: "Начисление зарплаты", uz-Cyrl: "Иш ҳақи ҳисоблаш", uz-Latn: "Iş haqi hisoblaş", en: "Payroll accrual"}
 history: true
 section_synonyms:
   rows: {ru: "Начисления сотрудникам", uz-Cyrl: "Ходимлар рўйхати", uz-Latn: "Xodimlar röyxati", en: "Employee accruals"}
 header:
   - name: month_days
-    synonyms: {ru: "Рабочих дней в месяце", uz-Cyrl: "Ойдаги иш кунлари", uz-Latn: "Oydagi ish kunlari", en: "Working days in month"}
+    synonyms: {ru: "Рабочих дней в месяце", uz-Cyrl: "Ойдаги иш кунлари", uz-Latn: "Oydagi iş kunlari", en: "Working days in month"}
     type: decimal
     precision: 5
     scale: 1
@@ -29,12 +29,12 @@ tabular_sections:
       precision: 18
       scale: 2
     - name: worked_days
-      synonyms: {ru: "Отработано дней", uz-Cyrl: "Ишланган кунлар", uz-Latn: "Ishlangan kunlar", en: "Worked days"}
+      synonyms: {ru: "Отработано дней", uz-Cyrl: "Ишланган кунлар", uz-Latn: "Işlangan kunlar", en: "Worked days"}
       type: decimal
       precision: 5
       scale: 1
     - name: bonus
-      synonyms: {ru: "Премия / доплата", uz-Cyrl: "Мукофот / қўшимча", uz-Latn: "Mukofot / qöshimcha", en: "Bonus"}
+      synonyms: {ru: "Премия / доплата", uz-Cyrl: "Мукофот / қўшимча", uz-Latn: "Mukofot / qöşimça", en: "Bonus"}
       type: decimal
       precision: 18
       scale: 2

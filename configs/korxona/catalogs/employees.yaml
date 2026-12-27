@@ -4,11 +4,11 @@ name: Employees
 synonyms: {ru: "Сотрудники", uz-Cyrl: "Ходимлар", uz-Latn: "Xodimlar", en: "Employees"}
 attributes:
   - name: title
-    synonyms: {ru: "ФИО", uz-Cyrl: "Ф.И.Ш.", uz-Latn: "F.I.Sh.", en: "Full name"}
+    synonyms: {ru: "ФИО", uz-Cyrl: "Ф.И.Ш.", uz-Latn: "F.I.Ş.", en: "Full name"}
     type: string
     length: 200
   - name: pinfl
-    synonyms: {ru: "ПИНФЛ", uz-Cyrl: "ЖШШИР (ПИНФЛ)", uz-Latn: "JShShIR (PINFL)", en: "PINFL"}
+    synonyms: {ru: "ПИНФЛ", uz-Cyrl: "ЖШШИР (ПИНФЛ)", uz-Latn: "JŞŞIR (PINFL)", en: "PINFL"}
     type: string
     length: 14
     optional: true
@@ -23,5 +23,5 @@ attributes:
     length: 40
     optional: true
   - name: is_working
-    synonyms: {ru: "Работает", uz-Cyrl: "Ишлайди", uz-Latn: "Ishlaydi", en: "Active"}
+    synonyms: {ru: "Работает", uz-Cyrl: "Ишлайди", uz-Latn: "Işlaydi", en: "Active"}
     type: bool

@@ -1,7 +1,7 @@
 # To'lov topshiriqnomasi (1C Платежное поручение): to'lov rejasi va bank orqali o'tkazish.
 kind: document
 name: PaymentOrder
-synonyms: {ru: "Платежное поручение", uz-Cyrl: "Тўлов топшириқномаси", uz-Latn: "Tölov topshiriqnomasi", en: "Payment order"}
+synonyms: {ru: "Платежное поручение", uz-Cyrl: "Тўлов топшириқномаси", uz-Latn: "Tölov topşiriqnomasi", en: "Payment order"}
 history: true
 header:
   - name: cash_account
@@ -10,7 +10,7 @@ header:
     ref: Catalog.CashAccounts
     default_constant: main_cash_account
   - name: counterparty
-    synonyms: {ru: "Получатель", uz-Cyrl: "Олувчи", uz-Latn: "Oluvchi", en: "Recipient"}
+    synonyms: {ru: "Получатель", uz-Cyrl: "Олувчи", uz-Latn: "Oluvçi", en: "Recipient"}
     type: ref
     ref: Catalog.Counterparties
   - name: flow_item

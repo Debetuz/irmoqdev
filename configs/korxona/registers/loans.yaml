@@ -5,7 +5,7 @@ synonyms: {ru: "Кредиты и займы", uz-Cyrl: "Кредит ва қа�
 type: balance
 dimensions:
   - name: loan_contract
-    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Loan contract"}
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Loan contract"}
     type: ref
     ref: Catalog.LoanContracts
 lock_order: [loan_contract]

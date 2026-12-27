@@ -14,11 +14,11 @@ header:
 tabular_sections:
   rows:
     - name: debit_account
-      synonyms: {ru: "Счёт Дт", uz-Cyrl: "Дт счёт", uz-Latn: "Dt schyot", en: "Debit account"}
+      synonyms: {ru: "Счёт Дт", uz-Cyrl: "Дт счёт", uz-Latn: "Dt sçyot", en: "Debit account"}
       type: ref
       ref: ChartOfAccounts.Accounting
     - name: credit_account
-      synonyms: {ru: "Счёт Кт", uz-Cyrl: "Кт счёт", uz-Latn: "Kt schyot", en: "Credit account"}
+      synonyms: {ru: "Счёт Кт", uz-Cyrl: "Кт счёт", uz-Latn: "Kt sçyot", en: "Credit account"}
       type: ref
       ref: ChartOfAccounts.Accounting
     - name: amount

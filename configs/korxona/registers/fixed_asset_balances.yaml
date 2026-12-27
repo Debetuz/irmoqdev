@@ -1,7 +1,7 @@
 # Asosiy vositalar va NMA qoldig'i (boshlang'ich qiymat va jamg'arilgan eskirish).
 kind: register
 name: FixedAssetBalances
-synonyms: {ru: "Стоимость и износ ОС/НМА", uz-Cyrl: "АВ ва НМА қиймати ва эскириши", uz-Latn: "AV va NMA qiymati va eskirishi", en: "Fixed asset balances"}
+synonyms: {ru: "Стоимость и износ ОС/НМА", uz-Cyrl: "АВ ва НМА қиймати ва эскириши", uz-Latn: "AV va NMA qiymati va eskirişi", en: "Fixed asset balances"}
 type: balance
 dimensions:
   - name: asset
@@ -14,13 +14,13 @@ totals:
 resources:
   - name: initial_cost
     non_negative: false
-    synonyms: {ru: "Первоначальная стоимость", uz-Cyrl: "Бошланғич қиймат", uz-Latn: "Boshlang'ich qiymat", en: "Initial cost"}
+    synonyms: {ru: "Первоначальная стоимость", uz-Cyrl: "Бошланғич қиймат", uz-Latn: "Boşlanğiç qiymat", en: "Initial cost"}
     type: decimal
     precision: 18
     scale: 2
   - name: accumulated_dep
     non_negative: false
-    synonyms: {ru: "Накопленный износ", uz-Cyrl: "Жамғарилган эскириш", uz-Latn: "Jamg'arilgan eskirish", en: "Accumulated depreciation"}
+    synonyms: {ru: "Накопленный износ", uz-Cyrl: "Жамғарилган эскириш", uz-Latn: "Jamğarilgan eskiriş", en: "Accumulated depreciation"}
     type: decimal
     precision: 18
     scale: 2

@@ -1,7 +1,7 @@
 # Oylik amortizatsiya hisoblash (BHMS 5 va BHMS 7 — to'g'ri chiziqli usul).
 kind: document
 name: Depreciation
-synonyms: {ru: "Амортизация ОС / НМА", uz-Cyrl: "Амортизация ҳисоблаш", uz-Latn: "Amortizatsiya hisoblash", en: "Depreciation"}
+synonyms: {ru: "Амортизация ОС / НМА", uz-Cyrl: "Амортизация ҳисоблаш", uz-Latn: "Amortizasiya hisoblaş", en: "Depreciation"}
 history: true
 section_synonyms:
   rows: {ru: "Основные средства и НМА", uz-Cyrl: "АВ ва НМА рўйхати", uz-Latn: "AV va NMA röyxati", en: "Assets"}
@@ -19,7 +19,7 @@ tabular_sections:
       type: ref
       ref: Catalog.FixedAssets
     - name: amount
-      synonyms: {ru: "Сумма амортизации (0 = авто)", uz-Cyrl: "Амортизация суммаси (0 = авто)", uz-Latn: "Amortizatsiya summasi (0 = avto)", en: "Amount (0 = auto)"}
+      synonyms: {ru: "Сумма амортизации (0 = авто)", uz-Cyrl: "Амортизация суммаси (0 = авто)", uz-Latn: "Amortizasiya summasi (0 = avto)", en: "Amount (0 = auto)"}
       type: decimal
       precision: 18
       scale: 2

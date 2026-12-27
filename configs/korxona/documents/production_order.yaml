@@ -1,7 +1,7 @@
 # Ishlab chiqarishga buyurtma (1C Заказ на производство).
 kind: document
 name: ProductionOrder
-synonyms: {ru: "Заказ на производство", uz-Cyrl: "Ишлаб чиқаришга буюртма", uz-Latn: "Ishlab chiqarishga buyurtma", en: "Production order"}
+synonyms: {ru: "Заказ на производство", uz-Cyrl: "Ишлаб чиқаришга буюртма", uz-Latn: "Işlab çiqarişga buyurtma", en: "Production order"}
 history: true
 section_synonyms:
   rows: {ru: "Продукция", uz-Cyrl: "Маҳсулотлар", uz-Latn: "Mahsulotlar", en: "Products"}
@@ -12,7 +12,7 @@ header:
     ref: Catalog.Departments
     optional: true
   - name: due_date
-    synonyms: {ru: "Плановая дата выпуска", uz-Cyrl: "Режавий чиқариш санаси", uz-Latn: "Rejaviy chiqarish sanasi", en: "Planned date"}
+    synonyms: {ru: "Плановая дата выпуска", uz-Cyrl: "Режавий чиқариш санаси", uz-Latn: "Rejaviy çiqariş sanasi", en: "Planned date"}
     type: timestamp
     optional: true
   - name: comment

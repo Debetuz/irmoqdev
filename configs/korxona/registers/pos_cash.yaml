@@ -5,7 +5,7 @@ synonyms: {ru: "Деньги в кассах ККМ", uz-Cyrl: "ККМ касс�
 type: balance
 dimensions:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
   - name: pos_terminal

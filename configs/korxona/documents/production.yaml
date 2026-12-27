@@ -2,7 +2,7 @@
 # materiallarni FIFO bo'yicha sarflab, tayyor mahsulotni tannarx bilan omborga chiqarish.
 kind: document
 name: Production
-synonyms: {ru: "Производство", uz-Cyrl: "Ишлаб чиқариш", uz-Latn: "Ishlab chiqarish", en: "Production"}
+synonyms: {ru: "Производство", uz-Cyrl: "Ишлаб чиқариш", uz-Latn: "Işlab çiqariş", en: "Production"}
 history: true
 section_synonyms:
   products: {ru: "Выпуск продукции", uz-Cyrl: "Тайёр маҳсулот", uz-Latn: "Tayyor mahsulot", en: "Finished goods"}
@@ -42,7 +42,7 @@ tabular_sections:
       precision: 18
       scale: 3
     - name: cost_share
-      synonyms: {ru: "Доля стоимости", uz-Cyrl: "Қиймат улуши", uz-Latn: "Qiymat ulushi", en: "Cost share"}
+      synonyms: {ru: "Доля стоимости", uz-Cyrl: "Қиймат улуши", uz-Latn: "Qiymat uluşi", en: "Cost share"}
       type: decimal
       precision: 18
       scale: 4

@@ -1,6 +1,6 @@
 kind: subsystem
 name: Payroll
-synonyms: {ru: "Зарплата и кадры", uz-Cyrl: "Иш ҳақи ва кадрлар", uz-Latn: "Ish haqi va kadrlar", en: "Payroll & HR"}
+synonyms: {ru: "Зарплата и кадры", uz-Cyrl: "Иш ҳақи ва кадрлар", uz-Latn: "Iş haqi va kadrlar", en: "Payroll & HR"}
 icon: users
 order: 45
 groups:
@@ -8,5 +8,5 @@ groups:
     synonyms: {ru: "Кадры", uz-Cyrl: "Кадрлар", uz-Latn: "Kadrlar", en: "HR"}
     items: [Catalog.Employees, Catalog.Departments, Document.HROrder, InformationRegister.EmployeePositions]
   - name: payroll
-    synonyms: {ru: "Зарплата", uz-Cyrl: "Иш ҳақи", uz-Latn: "Ish haqi", en: "Payroll"}
+    synonyms: {ru: "Зарплата", uz-Cyrl: "Иш ҳақи", uz-Latn: "Iş haqi", en: "Payroll"}
     items: [Document.Timesheet, Document.PayrollAccrual, Document.PayrollPayment, Register.PayrollBalance]

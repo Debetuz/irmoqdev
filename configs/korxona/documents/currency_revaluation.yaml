@@ -1,10 +1,10 @@
 # Valyuta qayta baholash (1C Переоценка валютных средств — BHMS 22 bo'yicha kurs farqi).
 kind: document
 name: CurrencyRevaluation
-synonyms: {ru: "Переоценка валюты", uz-Cyrl: "Валюта қайта баҳолаш", uz-Latn: "Valyuta qayta baholash", en: "Currency revaluation"}
+synonyms: {ru: "Переоценка валюты", uz-Cyrl: "Валюта қайта баҳолаш", uz-Latn: "Valyuta qayta baholaş", en: "Currency revaluation"}
 history: true
 section_synonyms:
-  rows: {ru: "Переоценка счетов и расчётов", uz-Cyrl: "Ҳисоб ва қарзларни қайта баҳолаш", uz-Latn: "Hisob va qarzlarni qayta baholash", en: "Revaluation lines"}
+  rows: {ru: "Переоценка счетов и расчётов", uz-Cyrl: "Ҳисоб ва қарзларни қайта баҳолаш", uz-Latn: "Hisob va qarzlarni qayta baholaş", en: "Revaluation lines"}
 header:
   - name: currency
     synonyms: {ru: "Валюта", uz-Cyrl: "Валюта", uz-Latn: "Valyuta", en: "Currency"}

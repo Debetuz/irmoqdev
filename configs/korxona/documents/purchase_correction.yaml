@@ -1,13 +1,13 @@
 # Xaridni tuzatish (1C Корректировка поступления): kirim miqdori yoki summasini tuzatish.
 kind: document
 name: PurchaseCorrection
-synonyms: {ru: "Корректировка поступления", uz-Cyrl: "Харидни тузатиш", uz-Latn: "Xaridni tuzatish", en: "Purchase correction"}
+synonyms: {ru: "Корректировка поступления", uz-Cyrl: "Харидни тузатиш", uz-Latn: "Xaridni tuzatiş", en: "Purchase correction"}
 history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:
   - name: supplier
-    synonyms: {ru: "Поставщик", uz-Cyrl: "Етказиб берувчи", uz-Latn: "Yetkazib beruvchi", en: "Supplier"}
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Етказиб берувчи", uz-Latn: "Yetkazib beruvçi", en: "Supplier"}
     type: ref
     ref: Catalog.Counterparties
   - name: warehouse
@@ -33,17 +33,17 @@ tabular_sections:
       type: ref
       ref: Catalog.Items
     - name: qty_delta
-      synonyms: {ru: "Изменение количества", uz-Cyrl: "Миқдор ўзгариши", uz-Latn: "Miqdor özgarishi", en: "Quantity delta"}
+      synonyms: {ru: "Изменение количества", uz-Cyrl: "Миқдор ўзгариши", uz-Latn: "Miqdor özgarişi", en: "Quantity delta"}
       type: decimal
       precision: 18
       scale: 3
     - name: amount_delta
-      synonyms: {ru: "Изменение суммы", uz-Cyrl: "Сумма ўзгариши", uz-Latn: "Summa özgarishi", en: "Amount delta"}
+      synonyms: {ru: "Изменение суммы", uz-Cyrl: "Сумма ўзгариши", uz-Latn: "Summa özgarişi", en: "Amount delta"}
       type: decimal
       precision: 18
       scale: 2
     - name: vat_delta
-      synonyms: {ru: "Изменение НДС", uz-Cyrl: "ҚҚС ўзгариши", uz-Latn: "QQS özgarishi", en: "VAT delta"}
+      synonyms: {ru: "Изменение НДС", uz-Cyrl: "ҚҚС ўзгариши", uz-Latn: "QQS özgarişi", en: "VAT delta"}
       type: decimal
       precision: 18
       scale: 2

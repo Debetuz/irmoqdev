@@ -86,6 +86,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - `savdo`: maʼlumotnomalar nom böyiça tartiblanadi. `korxona`: menyudagi ikki bir xil nom ajratildi.
 - Namunalarda qoldiq resurslarida `non_negative` aniq yozildi (`false` - avvalgi xatti-harakat), `min_platform` kötarildi.
 - GitHub Actions qadamlari Node.js 24 versiyalariga ötkazildi.
+- «Korxona» namunasida texnik nomlar qolmadi: soliq turi, obyekt turi, topşiriq muhimligi, hisobot filtrlari va
+  körsatkiçlari hamma tilda öz nomi bilan çiqadi. Özbek lotinidagi yozuvlar bir xil, yangi imloda (`configs/names_test.go`).
 
 **Konfiguratsiyani tekşiriş**
 

@@ -11,7 +11,10 @@ query: |
   GROUP BY ie.org.title, ie.item_ie.title
   ORDER BY ie.org.title, ie.item_ie.title
 column_synonyms:
-  org_name: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+  org_name: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
   item_name: {ru: "Статья", uz-Cyrl: "Модда", uz-Latn: "Modda", en: "Item"}
   total_income: {ru: "Доход", uz-Cyrl: "Даромад", uz-Latn: "Daromad", en: "Income"}
   total_expense: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
+param_synonyms:
+  BeginOfPeriod: {ru: "Период с", uz-Cyrl: "Давр боши", uz-Latn: "Davr boşi", en: "Period from"}
+  EndOfPeriod: {ru: "Период по", uz-Cyrl: "Давр охири", uz-Latn: "Davr oxiri", en: "Period to"}

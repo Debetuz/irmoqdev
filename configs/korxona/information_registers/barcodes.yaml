@@ -1,11 +1,11 @@
 # Tovar shtrix-kodlari (1C Штрихкоды номенклатуры).
 kind: information_register
 name: Barcodes
-synonyms: {ru: "Штрихкоды номенклатуры", uz-Cyrl: "Товар штрих-кодлари", uz-Latn: "Tovar shtrix-kodlari", en: "Barcodes"}
+synonyms: {ru: "Штрихкоды номенклатуры", uz-Cyrl: "Товар штрих-кодлари", uz-Latn: "Tovar ştrix-kodlari", en: "Barcodes"}
 periodic: false
 dimensions:
   - name: barcode
-    synonyms: {ru: "Штрихкод", uz-Cyrl: "Штрих-код", uz-Latn: "Shtrix-kod", en: "Barcode"}
+    synonyms: {ru: "Штрихкод", uz-Cyrl: "Штрих-код", uz-Latn: "Ştrix-kod", en: "Barcode"}
     type: string
     length: 64
 fields:

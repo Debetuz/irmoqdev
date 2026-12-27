@@ -13,9 +13,9 @@ header:
     type: enum
     values: [hire, transfer, dismiss]
     value_synonyms:
-      hire: {ru: "Приём на работу", uz-Cyrl: "Ишга қабул қилиш", uz-Latn: "Ishga qabul qilish", en: "Hire"}
-      transfer: {ru: "Кадровое перемещение", uz-Cyrl: "Лавозим / бўлим ўзгариши", uz-Latn: "Lavozim / bölim özgarishi", en: "Transfer"}
-      dismiss: {ru: "Увольнение", uz-Cyrl: "Ишдан бўшатиш", uz-Latn: "Ishdan böshatish", en: "Dismiss"}
+      hire: {ru: "Приём на работу", uz-Cyrl: "Ишга қабул қилиш", uz-Latn: "Işga qabul qiliş", en: "Hire"}
+      transfer: {ru: "Кадровое перемещение", uz-Cyrl: "Лавозим / бўлим ўзгариши", uz-Latn: "Lavozim / bölim özgarişi", en: "Transfer"}
+      dismiss: {ru: "Увольнение", uz-Cyrl: "Ишдан бўшатиш", uz-Latn: "Işdan böşatiş", en: "Dismiss"}
   - name: department
     synonyms: {ru: "Подразделение", uz-Cyrl: "Бўлим", uz-Latn: "Bölim", en: "Department"}
     type: ref

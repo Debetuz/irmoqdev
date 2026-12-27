@@ -1,11 +1,11 @@
 # Smena hisoboti / Inkassatsiya (1C Отчет о розничных продажах): KKM kassadan asosiy kassaga o'tkazish.
 kind: document
 name: ShiftReport
-synonyms: {ru: "Отчёт о розничных продажах (смена)", uz-Cyrl: "Смена ҳисоботи (инкассация)", uz-Latn: "Smena hisoboti (inkassatsiya)", en: "Retail shift report"}
+synonyms: {ru: "Отчёт о розничных продажах (смена)", uz-Cyrl: "Смена ҳисоботи (инкассация)", uz-Latn: "Smena hisoboti (inkassasiya)", en: "Retail shift report"}
 history: true
 header:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
     default_constant: main_org
@@ -18,7 +18,7 @@ header:
     type: ref
     ref: Catalog.CashFlowItems
   - name: amount
-    synonyms: {ru: "Сумма инкассации", uz-Cyrl: "Инкассация суммаси", uz-Latn: "Inkassatsiya summasi", en: "Collected amount"}
+    synonyms: {ru: "Сумма инкассации", uz-Cyrl: "Инкассация суммаси", uz-Latn: "Inkassasiya summasi", en: "Collected amount"}
     type: decimal
     precision: 18
     scale: 2

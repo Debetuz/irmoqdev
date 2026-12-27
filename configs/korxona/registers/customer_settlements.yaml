@@ -5,7 +5,7 @@ synonyms: {ru: "Расчеты с покупателями", uz-Cyrl: "Хари�
 type: balance
 dimensions:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
   - name: counterparty
@@ -13,7 +13,7 @@ dimensions:
     type: ref
     ref: Catalog.Counterparties
   - name: contract
-    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Contract"}
     type: ref
     ref: Catalog.Contracts
     optional: true

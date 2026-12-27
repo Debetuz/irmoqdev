@@ -1,7 +1,7 @@
 # Hisobdor shaxslar bilan hisob-kitob (avanglar va xarajatlar qoldig'i).
 kind: register
 name: EmployeeAdvances
-synonyms: {ru: "Расчеты с подотчетными лицами", uz-Cyrl: "Ҳисобдор шахслар билан ҳисоб-китоб", uz-Latn: "Hisobdor shaxslar bilan hisob-kitob", en: "Employee advances"}
+synonyms: {ru: "Расчеты с подотчетными лицами", uz-Cyrl: "Ҳисобдор шахслар билан ҳисоб-китоб", uz-Latn: "Hisobdor şaxslar bilan hisob-kitob", en: "Employee advances"}
 type: balance
 dimensions:
   - name: employee

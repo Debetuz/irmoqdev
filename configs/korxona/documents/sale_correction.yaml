@@ -1,7 +1,7 @@
 # Sotuvni tuzatish (1C Корректировка реализации): sotuv summasi yoki miqdorini tuzatish.
 kind: document
 name: SaleCorrection
-synonyms: {ru: "Корректировка реализации", uz-Cyrl: "Сотувни тузатиш", uz-Latn: "Sotuvni tuzatish", en: "Sale correction"}
+synonyms: {ru: "Корректировка реализации", uz-Cyrl: "Сотувни тузатиш", uz-Latn: "Sotuvni tuzatiş", en: "Sale correction"}
 history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
@@ -33,17 +33,17 @@ tabular_sections:
       type: ref
       ref: Catalog.Items
     - name: qty_delta
-      synonyms: {ru: "Изменение количества", uz-Cyrl: "Миқдор ўзгариши", uz-Latn: "Miqdor özgarishi", en: "Quantity delta"}
+      synonyms: {ru: "Изменение количества", uz-Cyrl: "Миқдор ўзгариши", uz-Latn: "Miqdor özgarişi", en: "Quantity delta"}
       type: decimal
       precision: 18
       scale: 3
     - name: amount_delta
-      synonyms: {ru: "Изменение суммы", uz-Cyrl: "Сумма ўзгариши", uz-Latn: "Summa özgarishi", en: "Amount delta"}
+      synonyms: {ru: "Изменение суммы", uz-Cyrl: "Сумма ўзгариши", uz-Latn: "Summa özgarişi", en: "Amount delta"}
       type: decimal
       precision: 18
       scale: 2
     - name: vat_delta
-      synonyms: {ru: "Изменение НДС", uz-Cyrl: "ҚҚС ўзгариши", uz-Latn: "QQS özgarishi", en: "VAT delta"}
+      synonyms: {ru: "Изменение НДС", uz-Cyrl: "ҚҚС ўзгариши", uz-Latn: "QQS özgarişi", en: "VAT delta"}
       type: decimal
       precision: 18
       scale: 2

@@ -1,7 +1,7 @@
 # Narxlarni belgilash (1C Установка цен номенклатуры).
 kind: document
 name: PriceSetup
-synonyms: {ru: "Установка цен номенклатуры", uz-Cyrl: "Нархларни белгилаш", uz-Latn: "Narxlarni belgilash", en: "Price setup"}
+synonyms: {ru: "Установка цен номенклатуры", uz-Cyrl: "Нархларни белгилаш", uz-Latn: "Narxlarni belgilaş", en: "Price setup"}
 history: true
 section_synonyms:
   rows: {ru: "Цены", uz-Cyrl: "Нархлар", uz-Latn: "Narxlar", en: "Prices"}

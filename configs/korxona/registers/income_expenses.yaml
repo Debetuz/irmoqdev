@@ -5,7 +5,7 @@ synonyms: {ru: "Доходы и расходы", uz-Cyrl: "Даромад ва �
 type: turnover
 dimensions:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
   - name: department
@@ -14,7 +14,7 @@ dimensions:
     ref: Catalog.Departments
     optional: true
   - name: business_line
-    synonyms: {ru: "Направление деятельности", uz-Cyrl: "Фаолият йўналиши", uz-Latn: "Faoliyat yönalishi", en: "Business line"}
+    synonyms: {ru: "Направление деятельности", uz-Cyrl: "Фаолият йўналиши", uz-Latn: "Faoliyat yönalişi", en: "Business line"}
     type: ref
     ref: Catalog.BusinessLines
     optional: true

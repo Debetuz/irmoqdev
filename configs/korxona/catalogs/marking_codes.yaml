@@ -18,4 +18,4 @@ attributes:
     value_synonyms:
       in_stock: {ru: "В обороте (на складе)", uz-Cyrl: "Омборда", uz-Latn: "Omborda", en: "In stock"}
       sold: {ru: "Выбыл (продан)", uz-Cyrl: "Сотилган", uz-Latn: "Sotilgan", en: "Sold"}
-      written_off: {ru: "Списан", uz-Cyrl: "Ҳисобдан чиқарилган", uz-Latn: "Hisobdan chiqarilgan", en: "Written off"}
+      written_off: {ru: "Списан", uz-Cyrl: "Ҳисобдан чиқарилган", uz-Latn: "Hisobdan çiqarilgan", en: "Written off"}

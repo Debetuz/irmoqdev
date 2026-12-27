@@ -1,13 +1,13 @@
 # Chakana savdo cheki (1C Чек ККМ): tezkor sotuv, FIFO tannarx, bonus ballari va KKM kassa.
 kind: document
 name: PosReceipt
-synonyms: {ru: "Чек ККМ", uz-Cyrl: "Чек ККМ (чакана)", uz-Latn: "Chek KKM (chakana)", en: "POS receipt"}
+synonyms: {ru: "Чек ККМ", uz-Cyrl: "Чек ККМ (чакана)", uz-Latn: "Çek KKM (çakana)", en: "POS receipt"}
 history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
     default_constant: main_org
@@ -27,7 +27,7 @@ header:
     value_synonyms:
       cash: {ru: "Наличные", uz-Cyrl: "Нақд", uz-Latn: "Naqd", en: "Cash"}
       card: {ru: "Банковская карта", uz-Cyrl: "Пластик карта", uz-Latn: "Plastik karta", en: "Card"}
-      mixed: {ru: "Смешанная", uz-Cyrl: "Аралаш", uz-Latn: "Aralash", en: "Mixed"}
+      mixed: {ru: "Смешанная", uz-Cyrl: "Аралаш", uz-Latn: "Aralaş", en: "Mixed"}
   - name: fiscal_sign
     synonyms: {ru: "Фискальный признак (ОФД)", uz-Cyrl: "Фискал белги (ОФД)", uz-Latn: "Fiskal belgi (OFD)", en: "Fiscal sign"}
     type: string

@@ -1,33 +1,33 @@
 # Tashkilotlar orasida tovar o'tkazish (F9.1: 1C Передача товаров между организациями).
 kind: document
 name: IntercompanyTransfer
-synonyms: {ru: "Передача товаров между организациями", uz-Cyrl: "Ташкилотлар орасида ўтказиш", uz-Latn: "Tashkilotlar orasida ötkazish", en: "Intercompany transfer"}
+synonyms: {ru: "Передача товаров между организациями", uz-Cyrl: "Ташкилотлар орасида ўтказиш", uz-Latn: "Taşkilotlar orasida ötkaziş", en: "Intercompany transfer"}
 history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:
   - name: from_org
-    synonyms: {ru: "Организация-отправитель", uz-Cyrl: "Жўнатувчи ташкилот", uz-Latn: "Jönatuvchi tashkilot", en: "From organization"}
+    synonyms: {ru: "Организация-отправитель", uz-Cyrl: "Жўнатувчи ташкилот", uz-Latn: "Jönatuvçi taşkilot", en: "From organization"}
     type: ref
     ref: Catalog.Organizations
   - name: to_org
-    synonyms: {ru: "Организация-получатель", uz-Cyrl: "Қабул қилувчи ташкилот", uz-Latn: "Qabul qiluvchi tashkilot", en: "To organization"}
+    synonyms: {ru: "Организация-получатель", uz-Cyrl: "Қабул қилувчи ташкилот", uz-Latn: "Qabul qiluvçi taşkilot", en: "To organization"}
     type: ref
     ref: Catalog.Organizations
   - name: from_warehouse
-    synonyms: {ru: "Склад-отправитель", uz-Cyrl: "Жўнатувчи омбор", uz-Latn: "Jönatuvchi ombor", en: "From warehouse"}
+    synonyms: {ru: "Склад-отправитель", uz-Cyrl: "Жўнатувчи омбор", uz-Latn: "Jönatuvçi ombor", en: "From warehouse"}
     type: ref
     ref: Catalog.Warehouses
   - name: to_warehouse
-    synonyms: {ru: "Склад-получатель", uz-Cyrl: "Қабул қилувчи омбор", uz-Latn: "Qabul qiluvchi ombor", en: "To warehouse"}
+    synonyms: {ru: "Склад-получатель", uz-Cyrl: "Қабул қилувчи омбор", uz-Latn: "Qabul qiluvçi ombor", en: "To warehouse"}
     type: ref
     ref: Catalog.Warehouses
   - name: counterparty
-    synonyms: {ru: "Внутренний контрагент", uz-Cyrl: "Ички контрагент", uz-Latn: "Ichki kontragent", en: "Intercompany partner"}
+    synonyms: {ru: "Внутренний контрагент", uz-Cyrl: "Ички контрагент", uz-Latn: "Içki kontragent", en: "Intercompany partner"}
     type: ref
     ref: Catalog.Counterparties
   - name: contract
-    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Contract"}
     type: ref
     ref: Catalog.Contracts
   - name: comment
@@ -48,7 +48,7 @@ tabular_sections:
       precision: 18
       scale: 3
     - name: price
-      synonyms: {ru: "Цена передачи", uz-Cyrl: "Ўтказиш нархи", uz-Latn: "Ötkazish narxi", en: "Transfer price"}
+      synonyms: {ru: "Цена передачи", uz-Cyrl: "Ўтказиш нархи", uz-Latn: "Ötkaziş narxi", en: "Transfer price"}
       type: decimal
       precision: 18
       scale: 2

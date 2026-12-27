@@ -1,7 +1,7 @@
 # Asosiy vosita yoki NMA ni hisobdan chiqarish / sotish (BHMS 5).
 kind: document
 name: FixedAssetDisposal
-synonyms: {ru: "Выбытие / продажа ОС и НМА", uz-Cyrl: "АВ / НМАни чиқариш ва сотиш", uz-Latn: "AV / NMAni chiqarish va sotish", en: "Fixed asset disposal"}
+synonyms: {ru: "Выбытие / продажа ОС и НМА", uz-Cyrl: "АВ / НМАни чиқариш ва сотиш", uz-Latn: "AV / NMAni çiqariş va sotiş", en: "Fixed asset disposal"}
 history: true
 header:
   - name: asset

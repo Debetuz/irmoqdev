@@ -24,5 +24,5 @@ fields:
     precision: 18
     scale: 2
   - name: is_active
-    synonyms: {ru: "Работает", uz-Cyrl: "Ишлайди", uz-Latn: "Ishlaydi", en: "Active"}
+    synonyms: {ru: "Работает", uz-Cyrl: "Ишлайди", uz-Latn: "Işlaydi", en: "Active"}
     type: bool

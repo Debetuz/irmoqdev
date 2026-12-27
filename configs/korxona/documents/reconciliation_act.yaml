@@ -1,17 +1,17 @@
 # Solishtirish dalolatnomasi (1C Сверка взаиморасчетов).
 kind: document
 name: ReconciliationAct
-synonyms: {ru: "Акт сверки взаиморасчетов", uz-Cyrl: "Солиштириш далолатномаси", uz-Latn: "Solishtirish dalolatnomasi", en: "Reconciliation act"}
+synonyms: {ru: "Акт сверки взаиморасчетов", uz-Cyrl: "Солиштириш далолатномаси", uz-Latn: "Soliştiriş dalolatnomasi", en: "Reconciliation act"}
 history: true
 section_synonyms:
-  rows: {ru: "Операции по данным организации", uz-Cyrl: "Ташкилот маълумотлари", uz-Latn: "Tashkilot ma'lumotlari", en: "Company entries"}
+  rows: {ru: "Операции по данным организации", uz-Cyrl: "Ташкилот маълумотлари", uz-Latn: "Taşkilot maʼlumotlari", en: "Company entries"}
 header:
   - name: counterparty
     synonyms: {ru: "Контрагент", uz-Cyrl: "Контрагент", uz-Latn: "Kontragent", en: "Counterparty"}
     type: ref
     ref: Catalog.Counterparties
   - name: date_from
-    synonyms: {ru: "Начало периода", uz-Cyrl: "Давр боши", uz-Latn: "Davr boshi", en: "Period start"}
+    synonyms: {ru: "Начало периода", uz-Cyrl: "Давр боши", uz-Latn: "Davr boşi", en: "Period start"}
     type: timestamp
   - name: date_to
     synonyms: {ru: "Конец периода", uz-Cyrl: "Давр охири", uz-Latn: "Davr oxiri", en: "Period end"}

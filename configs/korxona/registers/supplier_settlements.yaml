@@ -1,19 +1,19 @@
 # Ta'minotchilar bilan hisob-kitob (tashkilot x shartnoma x hujjat x tur: qarz/avans).
 kind: register
 name: SupplierSettlements
-synonyms: {ru: "Расчеты с поставщиками", uz-Cyrl: "Таъминотчилар билан ҳисоб-китоб", uz-Latn: "Taʼminotchilar bilan hisob-kitob", en: "Supplier settlements"}
+synonyms: {ru: "Расчеты с поставщиками", uz-Cyrl: "Таъминотчилар билан ҳисоб-китоб", uz-Latn: "Taʼminotçilar bilan hisob-kitob", en: "Supplier settlements"}
 type: balance
 dimensions:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
   - name: counterparty
-    synonyms: {ru: "Поставщик", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotchi", en: "Supplier"}
+    synonyms: {ru: "Поставщик", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotçi", en: "Supplier"}
     type: ref
     ref: Catalog.Counterparties
   - name: contract
-    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Contract"}
     type: ref
     ref: Catalog.Contracts
     optional: true

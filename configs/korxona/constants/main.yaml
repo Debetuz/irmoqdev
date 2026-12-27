@@ -6,7 +6,7 @@ constants:
     type: string
     length: 200
   - name: main_org
-    synonyms: {ru: "Основная организация", uz-Cyrl: "Асосий ташкилот", uz-Latn: "Asosiy tashkilot", en: "Main organization"}
+    synonyms: {ru: "Основная организация", uz-Cyrl: "Асосий ташкилот", uz-Latn: "Asosiy taşkilot", en: "Main organization"}
     type: ref
     ref: Catalog.Organizations
   - name: main_warehouse

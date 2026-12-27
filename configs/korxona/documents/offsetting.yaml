@@ -9,10 +9,10 @@ header:
     type: enum
     values: [mutual_offset, debt_transfer, write_off_receivable, write_off_payable]
     value_synonyms:
-      mutual_offset: {ru: "Зачет взаимных требований", uz-Cyrl: "Ўзаро талабларни ҳисобга олиш", uz-Latn: "Özaro talablarni hisobga olish", en: "Mutual offset"}
-      debt_transfer: {ru: "Перенос долга", uz-Cyrl: "Қарзни ўтказиш", uz-Latn: "Qarzni ötkazish", en: "Debt transfer"}
-      write_off_receivable: {ru: "Списание дебиторской задолженности", uz-Cyrl: "Дебиторлик қарзни ҳисобдан чиқариш", uz-Latn: "Debitorlik qarzni hisobdan chiqarish", en: "Write off receivable"}
-      write_off_payable: {ru: "Списание кредиторской задолженности", uz-Cyrl: "Кредиторлик қарзни ҳисобдан чиқариш", uz-Latn: "Kreditorlik qarzni hisobdan chiqarish", en: "Write off payable"}
+      mutual_offset: {ru: "Зачет взаимных требований", uz-Cyrl: "Ўзаро талабларни ҳисобга олиш", uz-Latn: "Özaro talablarni hisobga oliş", en: "Mutual offset"}
+      debt_transfer: {ru: "Перенос долга", uz-Cyrl: "Қарзни ўтказиш", uz-Latn: "Qarzni ötkaziş", en: "Debt transfer"}
+      write_off_receivable: {ru: "Списание дебиторской задолженности", uz-Cyrl: "Дебиторлик қарзни ҳисобдан чиқариш", uz-Latn: "Debitorlik qarzni hisobdan çiqariş", en: "Write off receivable"}
+      write_off_payable: {ru: "Списание кредиторской задолженности", uz-Cyrl: "Кредиторлик қарзни ҳисобдан чиқариш", uz-Latn: "Kreditorlik qarzni hisobdan çiqariş", en: "Write off payable"}
   - name: counterparty_from
     synonyms: {ru: "Контрагент (дебитор / откуда)", uz-Cyrl: "Контрагент (дебитор / қаердан)", uz-Latn: "Kontragent (debitor / qaerdan)", en: "Counterparty from"}
     type: ref

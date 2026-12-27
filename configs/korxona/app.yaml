@@ -1,5 +1,5 @@
 kind: app
-synonyms: {ru: "Корхона - управление бизнесом", uz-Cyrl: "Корхона - бизнесни бошқариш", uz-Latn: "Korxona - biznesni boshqarish", en: "Korxona - business management"}
+synonyms: {ru: "Корхона - управление бизнесом", uz-Cyrl: "Корхона - бизнесни бошқариш", uz-Latn: "Korxona - biznesni boşqariş", en: "Korxona - business management"}
 home_dashboard: Home
 # "Dastur haqida" oynasi (B44): ishlab chiquvchi, reliz raqami, nashr.
 vendor: FINSOFT XK

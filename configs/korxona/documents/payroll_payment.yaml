@@ -1,7 +1,7 @@
 # Ish haqi to'lash vedomosti (kassa yoki bank kartalariga o'tkazish).
 kind: document
 name: PayrollPayment
-synonyms: {ru: "Выплата зарплаты", uz-Cyrl: "Иш ҳақи тўлаш", uz-Latn: "Ish haqi tölash", en: "Payroll payment"}
+synonyms: {ru: "Выплата зарплаты", uz-Cyrl: "Иш ҳақи тўлаш", uz-Latn: "Iş haqi tölaş", en: "Payroll payment"}
 history: true
 section_synonyms:
   rows: {ru: "Ведомость", uz-Cyrl: "Тўлов ведомости", uz-Latn: "Tölov vedomosti", en: "Payment sheet"}

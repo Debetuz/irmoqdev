@@ -1,22 +1,22 @@
 # Bajarilgan ishlar dalolatnomasi (1C Акт выполненных работ).
 kind: document
 name: ServiceAct
-synonyms: {ru: "Акт выполненных работ", uz-Cyrl: "Бажарилган ишлар далолатномаси", uz-Latn: "Bajarilgan ishlar dalolatnomasi", en: "Service completion act"}
+synonyms: {ru: "Акт выполненных работ", uz-Cyrl: "Бажарилган ишлар далолатномаси", uz-Latn: "Bajarilgan işlar dalolatnomasi", en: "Service completion act"}
 history: true
 section_synonyms:
-  rows: {ru: "Услуги и работы", uz-Cyrl: "Хизмат ва ишлар", uz-Latn: "Xizmat va ishlar", en: "Services"}
+  rows: {ru: "Услуги и работы", uz-Cyrl: "Хизмат ва ишлар", uz-Latn: "Xizmat va işlar", en: "Services"}
 header:
   - name: customer
     synonyms: {ru: "Покупатель", uz-Cyrl: "Харидор", uz-Latn: "Xaridor", en: "Customer"}
     type: ref
     ref: Catalog.Counterparties
   - name: contract
-    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Contract"}
     type: ref
     ref: Catalog.Contracts
     optional: true
   - name: vat_included
-    synonyms: {ru: "Сумма включает НДС", uz-Cyrl: "Сумма ҚҚСни ўз ичига олади", uz-Latn: "Summa QQSni öz ichiga oladi", en: "VAT included"}
+    synonyms: {ru: "Сумма включает НДС", uz-Cyrl: "Сумма ҚҚСни ўз ичига олади", uz-Latn: "Summa QQSni öz içiga oladi", en: "VAT included"}
     type: bool
   - name: comment
     synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
@@ -27,7 +27,7 @@ header:
 tabular_sections:
   rows:
     - name: item
-      synonyms: {ru: "Услуга / Работа", uz-Cyrl: "Хизмат / Иш", uz-Latn: "Xizmat / Ish", en: "Service"}
+      synonyms: {ru: "Услуга / Работа", uz-Cyrl: "Хизмат / Иш", uz-Latn: "Xizmat / Iş", en: "Service"}
       type: ref
       ref: Catalog.Items
     - name: quantity

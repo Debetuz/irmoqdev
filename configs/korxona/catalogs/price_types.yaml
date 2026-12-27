@@ -13,5 +13,5 @@ attributes:
     ref: Catalog.Currencies
     optional: true
   - name: vat_included
-    synonyms: {ru: "Цена включает НДС", uz-Cyrl: "Нарх ҚҚСни ўз ичига олади", uz-Latn: "Narx QQSni öz ichiga oladi", en: "VAT included"}
+    synonyms: {ru: "Цена включает НДС", uz-Cyrl: "Нарх ҚҚСни ўз ичига олади", uz-Latn: "Narx QQSni öz içiga oladi", en: "VAT included"}
     type: bool

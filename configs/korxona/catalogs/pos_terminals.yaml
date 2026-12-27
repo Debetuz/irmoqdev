@@ -12,7 +12,7 @@ attributes:
     type: ref
     ref: Catalog.Warehouses
   - name: cash_account
-    synonyms: {ru: "Основная касса / счёт инкассации", uz-Cyrl: "Инкассация счёти", uz-Latn: "Inkassatsiya schyoti", en: "Collection account"}
+    synonyms: {ru: "Основная касса / счёт инкассации", uz-Cyrl: "Инкассация счёти", uz-Latn: "Inkassasiya sçyoti", en: "Collection account"}
     type: ref
     ref: Catalog.CashAccounts
   - name: fiscal_id

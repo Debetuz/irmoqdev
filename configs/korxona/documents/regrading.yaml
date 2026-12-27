@@ -1,7 +1,7 @@
 # Qayta navlash (1C Пересортица запасов): eski tovarni FIFO bo'yicha hisobdan chiqarib, yangi tovarni kirim qilish.
 kind: document
 name: Regrading
-synonyms: {ru: "Пересортица запасов", uz-Cyrl: "Товарларни қайта навлаш", uz-Latn: "Tovarlarni qayta navlash", en: "Stock regrading"}
+synonyms: {ru: "Пересортица запасов", uz-Cyrl: "Товарларни қайта навлаш", uz-Latn: "Tovarlarni qayta navlaş", en: "Stock regrading"}
 history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
@@ -20,7 +20,7 @@ header:
 tabular_sections:
   rows:
     - name: old_item
-      synonyms: {ru: "Списываемый товар", uz-Cyrl: "Чиқариладиган товар", uz-Latn: "Chiqariladigan tovar", en: "Old item"}
+      synonyms: {ru: "Списываемый товар", uz-Cyrl: "Чиқариладиган товар", uz-Latn: "Çiqariladigan tovar", en: "Old item"}
       type: ref
       ref: Catalog.Items
     - name: new_item

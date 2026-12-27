@@ -1,7 +1,7 @@
 # To'lov uchun hisob (1C Счет на оплату): mijozga to'lov hisobi chiqarish.
 kind: document
 name: InvoiceForPayment
-synonyms: {ru: "Счет на оплату", uz-Cyrl: "Тўлов учун ҳисоб", uz-Latn: "Tölov uchun hisob", en: "Invoice for payment"}
+synonyms: {ru: "Счет на оплату", uz-Cyrl: "Тўлов учун ҳисоб", uz-Latn: "Tölov uçun hisob", en: "Invoice for payment"}
 history: true
 section_synonyms:
   rows: {ru: "Товары и услуги", uz-Cyrl: "Товар ва хизматлар", uz-Latn: "Tovar va xizmatlar", en: "Items and services"}
@@ -11,7 +11,7 @@ header:
     type: ref
     ref: Catalog.Counterparties
   - name: contract
-    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Shartnoma", en: "Contract"}
+    synonyms: {ru: "Договор", uz-Cyrl: "Шартнома", uz-Latn: "Şartnoma", en: "Contract"}
     type: ref
     ref: Catalog.Contracts
     optional: true

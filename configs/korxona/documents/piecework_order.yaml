@@ -1,10 +1,10 @@
 # Ishbay naryad (1C Сдельный наряд): ishlab chiqarish xodimlariga ishbay haq hisoblash.
 kind: document
 name: PieceworkOrder
-synonyms: {ru: "Сдельный наряд", uz-Cyrl: "Ишбай наряд", uz-Latn: "Ishbay naryad", en: "Piecework order"}
+synonyms: {ru: "Сдельный наряд", uz-Cyrl: "Ишбай наряд", uz-Latn: "Işbay naryad", en: "Piecework order"}
 history: true
 section_synonyms:
-  rows: {ru: "Выполненные работы", uz-Cyrl: "Бажарилган ишлар", uz-Latn: "Bajarilgan ishlar", en: "Completed work"}
+  rows: {ru: "Выполненные работы", uz-Cyrl: "Бажарилган ишлар", uz-Latn: "Bajarilgan işlar", en: "Completed work"}
 header:
   - name: department
     synonyms: {ru: "Цех / Подразделение", uz-Cyrl: "Цех / Бўлим", uz-Latn: "Tsex / Bölim", en: "Department"}
@@ -23,7 +23,7 @@ tabular_sections:
       type: ref
       ref: Catalog.Employees
     - name: item
-      synonyms: {ru: "Продукция / Работа", uz-Cyrl: "Маҳсулот / Иш", uz-Latn: "Mahsulot / Ish", en: "Product / Work"}
+      synonyms: {ru: "Продукция / Работа", uz-Cyrl: "Маҳсулот / Иш", uz-Latn: "Mahsulot / Iş", en: "Product / Work"}
       type: ref
       ref: Catalog.Items
     - name: quantity

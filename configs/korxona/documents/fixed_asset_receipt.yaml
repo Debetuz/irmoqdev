@@ -1,7 +1,7 @@
 # Asosiy vosita yoki NMA ni hisobga qabul qilish (BHMS 5 / BHMS 7).
 kind: document
 name: FixedAssetReceipt
-synonyms: {ru: "Принятие к учёту ОС / НМА", uz-Cyrl: "АВ / НМАни ҳисобга қабул қилиш", uz-Latn: "AV / NMAni hisobga qabul qilish", en: "Fixed asset receipt"}
+synonyms: {ru: "Принятие к учёту ОС / НМА", uz-Cyrl: "АВ / НМАни ҳисобга қабул қилиш", uz-Latn: "AV / NMAni hisobga qabul qiliş", en: "Fixed asset receipt"}
 history: true
 header:
   - name: asset
@@ -9,12 +9,12 @@ header:
     type: ref
     ref: Catalog.FixedAssets
   - name: supplier
-    synonyms: {ru: "Поставщик (если покупка)", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotchi", en: "Supplier"}
+    synonyms: {ru: "Поставщик (если покупка)", uz-Cyrl: "Таъминотчи", uz-Latn: "Taʼminotçi", en: "Supplier"}
     type: ref
     ref: Catalog.Counterparties
     optional: true
   - name: initial_cost
-    synonyms: {ru: "Первоначальная стоимость", uz-Cyrl: "Бошланғич қиймати", uz-Latn: "Boshlang'ich qiymati", en: "Initial cost"}
+    synonyms: {ru: "Первоначальная стоимость", uz-Cyrl: "Бошланғич қиймати", uz-Latn: "Boşlanğiç qiymati", en: "Initial cost"}
     type: decimal
     precision: 18
     scale: 2

@@ -5,3 +5,5 @@ query: |
   SELECT COALESCE(SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue - g.cost ELSE g.cost - g.revenue END), 0) AS total
   FROM Register.GrossProfit AS g
   WHERE g.period >= &MonthStart AND g.period < &NextMonthStart
+column_synonyms:
+  total: {ru: "Итого", uz-Cyrl: "Жами", uz-Latn: "Jami", en: "Total"}

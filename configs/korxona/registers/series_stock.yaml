@@ -1,11 +1,11 @@
 # Seriyalar bo'yicha tovar qoldig'i (1C Серии номенклатуры).
 kind: register
 name: SeriesStock
-synonyms: {ru: "Остатки по сериям", uz-Cyrl: "Сериялар бўйича қолдиқ", uz-Latn: "Seriyalar böyicha qoldiq", en: "Series stock"}
+synonyms: {ru: "Остатки по сериям", uz-Cyrl: "Сериялар бўйича қолдиқ", uz-Latn: "Seriyalar böyiça qoldiq", en: "Series stock"}
 type: balance
 dimensions:
   - name: org
-    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
     type: ref
     ref: Catalog.Organizations
   - name: item
