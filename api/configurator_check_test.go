@@ -82,6 +82,36 @@ func TestConfigurator_Check(t *testing.T) {
 	}
 }
 
+// C-F6: xossalar oynasidagi skript öz joyi (where) böyiça tekşiriladi.
+func TestConfigurator_CheckWhere(t *testing.T) {
+	base, _ := checkServer(t, nil)
+	problems := func(where map[string]any) []any {
+		t.Helper()
+		body := map[string]any{"script": "x := catalogs"}
+		if where != nil {
+			body["where"] = where
+		}
+		resp, b := doJSON(t, http.MethodPost, base+"/check", body)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("check: %d %v", resp.StatusCode, b)
+		}
+		return b["problems"].([]any)
+	}
+	p := problems(map[string]any{"kind": "document", "name": "Sale", "key": "script_inline"})
+	if len(p) != 1 {
+		t.Fatalf("ötkaziş skriptida catalogs - bitta xato: %v", p)
+	}
+	if got := p[0].(map[string]any); got["severity"] != "error" || got["name"] != "catalogs" || len(got["contexts"].([]any)) != 2 {
+		t.Errorf("%v", got)
+	}
+	if p := problems(map[string]any{"kind": "processor", "name": "P", "key": "script_inline"}); len(p) != 0 {
+		t.Errorf("işlovda catalogs bor: %v", p)
+	}
+	if p := problems(nil); len(p) != 0 {
+		t.Errorf("joyi aytilmagan skriptda hamma nomlar qabul qilinadi: %v", p)
+	}
+}
+
 func TestConfigurator_Tests(t *testing.T) {
 	base, _ := checkServer(t, nil)
 	if resp, _ := doJSON(t, http.MethodGet, base+"/tests", nil); resp.StatusCode != http.StatusNotImplemented {

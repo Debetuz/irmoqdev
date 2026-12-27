@@ -1865,6 +1865,7 @@
   "cfg.check_running": "Конфигурация текширилмоқда…",
   "cfg.check_ok": "Хато топилмади",
   "cfg.check_unknown_name": "Номаълум ном «{name}»: ўзгарувчи эълон қилинмаган ёки ёзувда хато",
+  "cfg.check_wrong_place": "«{name}» бу скриптда йўқ, фақат буларда бор: {where}",
   "cfg.problems": "Муаммолар",
   "cfg.problems_count": "хато: {errors}, огоҳлантириш: {warnings}",
   "cfg.tests": "Тестлар",

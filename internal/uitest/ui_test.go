@@ -908,6 +908,19 @@ func TestUI_ConfiguratorFormDesigner(t *testing.T) {
 	}
 }
 
+// C-F6: xossalar oynasidagi ötkaziş skriptida boşqa turdagi skript nomi xato bölib belgilanadi, özinikisi - yöq.
+func TestUI_ConfiguratorScriptPlace(t *testing.T) {
+	a := startApp(t)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && (state.files || []).length > 5`)
+	p.until("harakatlar", `(ow.open || openObject("document", "Sale", "movements"), ow.editors.length > 0)`)
+	marks := `monaco.editor.getModelMarkers({ resource: ow.editors[0].getModel().uri })`
+	p.until("matn yozildi", `(ow.editors[0].setValue("x := movements\ny := catalogs\n"), true)`)
+	p.until("xato belgisi", `((m) => m.length === 1 && m[0].startLineNumber === 2 && m[0].severity === monaco.MarkerSeverity.Error &&
+		m[0].message === t("cfg.check_wrong_place", { name: "catalogs", where: "processor, http" }))(`+marks+`)`)
+}
+
 // Mavzu, panel ölçami, bog'lanişlar sxemasi va sörov konstruktori (2026-12-26).
 func TestUI_ConfiguratorViewAndQuery(t *testing.T) {
 	a := startApp(t)

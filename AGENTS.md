@@ -530,7 +530,10 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
    built on the query language with parameters - never by pasting values
    into the query text. Numeric helpers take and return decimal; `math`,
    `os` and `rand` are not opened. Every new helper gets a `LangRef` entry
-   (`langref_stdlib.go`) and a test in `stdlib_test.go`.
+   (`langref_stdlib.go`) and a test in `stdlib_test.go`. `LangItem.Contexts` and
+   `When` must match what the runner really adds: `irmoq check` rejects a
+   name used in a script kind that does not have it (`scriptplace.go`), and
+   `TestScriptPlaceMatchesRunners` compares the list with every runner.
 
 38. **Form scripts change the form, never the database (2026-12-07).**
     `on_change` scripts and `form_commands:` run in the same environment

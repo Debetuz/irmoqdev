@@ -531,7 +531,7 @@ func LoadFS(fsys fs.FS, root string) (*SchemaRegistry, error) {
 		}
 		kind := rk.Kind
 		if kind == "" {
-			kind = inferKind(f.rel)
+			kind = InferKind(f.rel)
 		}
 
 		switch kind {
@@ -1199,8 +1199,8 @@ func collectSchemaFiles(fsys fs.FS, root string) ([]schemaFile, error) {
 	return out, nil
 }
 
-// inferKind — kind ko'rsatilmagan bo'lsa, papka nomidan aniqlaydi.
-func inferKind(rel string) string {
+// InferKind - kind ko'rsatilmagan bo'lsa, papka nomidan aniqlaydi (`irmoq check` ham şu bilan).
+func InferKind(rel string) string {
 	parts := strings.Split(rel, "/")
 	if len(parts) < 2 {
 		return ""

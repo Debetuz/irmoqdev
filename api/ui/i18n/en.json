@@ -1865,6 +1865,7 @@
   "cfg.check_running": "Checking the configuration…",
   "cfg.check_ok": "No errors found",
   "cfg.check_unknown_name": "Unknown name \"{name}\": not declared, or a typo",
+  "cfg.check_wrong_place": "\"{name}\" is not available in this script; it exists only in: {where}",
   "cfg.problems": "Problems",
   "cfg.problems_count": "errors: {errors}, warnings: {warnings}",
   "cfg.tests": "Tests",

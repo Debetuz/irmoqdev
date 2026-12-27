@@ -57,6 +57,22 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Namunalarda qoldiq resurslarida `non_negative` aniq yozildi (`false` - avvalgi xatti-harakat), `min_platform` kötarildi.
 - GitHub Actions qadamlari Node.js 24 versiyalariga ötkazildi.
 
+**Konfiguratsiyani tekşiriş**
+
+- **`irmoq check` skriptni turi böyiça tekşiradi.** Avval boşqa turdagi skript nomi ötib ketardi: ötkaziş skriptidagi
+  `catalogs.X.add` ga tekşiruv OK derdi, hujjat esa har safar yiqilardi. Endi ötkaziş, asosida kiritiş, `on_change`,
+  `before_write`, işlov, HTTP servis, çop şakli, migratsiya va boşqa turlarning har biri faqat özida bor nomlar bilan
+  tekşiriladi. Bunday nom - xato (`irmoq check` 1 kodi bilan tugaydi), xabarda u qaysi skriptlarda borligi yoziladi.
+- Yana topiladi: boşqa hujjatning tabel qismi, platforma nomi bilan atalgan özgaruvçi (`period := 1`), `result:` siz
+  işlovda `preview`, bot işlovçisi bölmagan işlovda `reply`, `on_change` kabi kalitga skript örniga yozilgan fayl yöli.
+  `script: x.tengo` fayllari uni ulagan joy, `tests/*.tengo` testlarda bor nomlar böyiça tekşiriladi. Bot umuman eʼlon
+  qilinmagan bölsa (asos yoki paket alohida tekşirilganda) `reply` va `message` - ogohlantiriş.
+- Eʼlon qilinişidan oldin işlatilgan özgaruvçi (`total = 0`, pastda `total := 1`) bitta aniq xato bilan aytiladi; avval
+  30 ta takroriy ogohlantiriş çiqardi.
+- Konfigurator xossalar oynasidagi skript muharrirlari ham şu qoida bilan belgilaydi.
+- `irmoq langref`: `migration` turi qöşildi, işlov uçun `documents`, `preview`, `selected`, `result`, HTTP servis uçun
+  `constants` körsatiladi. `result.add` çaqiruvi töğri yozildi: `result.add(kalit, {maydon: qiymat}[, {status, note}])`.
+
 **Sinovda topilgan kamçiliklar**
 
 Sinovda topilgan mayda kamçiliklar (C-F27 - C-F30, C-F32 - C-F34, C-F36 - C-F49, D-F4, D-F13). Yangi YAML kaliti:

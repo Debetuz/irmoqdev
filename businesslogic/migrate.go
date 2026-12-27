@@ -23,12 +23,19 @@ type MigrationCallbacks struct {
 	Lang string
 }
 
-// RunMigration — `app.yaml` dagi `migrations:` skriptini Tengo VM'da ishga tushiradi.
-func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source string, cb MigrationCallbacks) error {
-	script := tengo.NewScript([]byte(safeSource(source)))
+// newMigrationScript - migratsiya muhiti: standart modullar bor, umumiy yordamçilar va sxema modullari yöq (bajariş va
+// `irmoq check` uçun bitta).
+func newMigrationScript(src string) *tengo.Script {
+	script := tengo.NewScript([]byte(src))
 	mm := stdlib.GetModuleMap(stdlib.AllModuleNames()...)
 	mm.AddBuiltinModule(safeModule, safeModuleAttrs)
 	script.SetImports(mm)
+	return script
+}
+
+// RunMigration — `app.yaml` dagi `migrations:` skriptini Tengo VM'da ishga tushiradi.
+func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source string, cb MigrationCallbacks) error {
+	script := newMigrationScript(safeSource(source))
 
 	var rejectedErr error
 	_ = script.Add("decimal", &tengo.UserFunction{

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -30,6 +31,8 @@ type Problem struct {
 	Name     string `json:"name,omitempty"` // nomaʼlum nom (skriptda)
 	Message  string `json:"message"`
 	Script   bool   `json:"-"` // Tengo skriptidagi muammo (sxemaniki emas)
+	// Contexts - Name platformaniki, lekin bu skriptda yöq: u bor skript turlari (businesslogic.CtxProcessor, ...).
+	Contexts []string `json:"contexts,omitempty"`
 }
 
 // testGlobals - `tests/*.tengo` skriptlarida körinadigan nomlar (internal/conftest).
@@ -52,10 +55,10 @@ func Check(fsys fs.FS, only ...string) []Problem {
 		files = scriptFiles(fsys)
 	}
 	modules := readModules(fsys)
-	globals := append(businesslogic.LangGlobals(), sectionNames(fsys, tree)...)
 	out = append(out, roleWarnings(reg, tree, files)...)
+	ix := newPlaceIndex(fsys, tree)
 	for _, rel := range files {
-		out = append(out, checkFile(fsys, rel, modules, globals, tree, reg)...)
+		out = append(out, checkFile(fsys, rel, modules, ix, tree, reg)...)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {
@@ -104,10 +107,11 @@ func roleWarnings(reg *metadata.SchemaRegistry, tree func(string) *yaml.Node, fi
 	return out
 }
 
-// CheckText - faylsiz bitta skript (Konfigurator xossalar oynasidagi muharrir). Qatorlar skriptga nisbatan.
-func CheckText(fsys fs.FS, src string) []Problem {
-	globals := append(businesslogic.LangGlobals(), sectionNames(fsys, treeReader(fsys))...)
-	return scriptProblems("", businesslogic.CheckScript(readModules(fsys), src, globals), nil)
+// CheckText - faylsiz bitta skript (Konfigurator xossalar oynasidagi muharrir), w - uning sxemadagi joyi. Qatorlar
+// skriptga nisbatan.
+func CheckText(fsys fs.FS, src string, w Where) []Problem {
+	ix := newPlaceIndex(fsys, treeReader(fsys))
+	return scriptProblems("", ix.check(readModules(fsys), src, w), nil)
 }
 
 // DirFS - sxema papkalari (asos va qatlamlar) app.yaml `packages:` paketlari bilan bitta körinişda.
@@ -145,7 +149,7 @@ func treeReader(fsys fs.FS) func(string) *yaml.Node {
 	}
 }
 
-func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []string, tree func(string) *yaml.Node, reg *metadata.SchemaRegistry) []Problem {
+func checkFile(fsys fs.FS, rel string, modules map[string]string, ix *placeIndex, tree func(string) *yaml.Node, reg *metadata.SchemaRegistry) []Problem {
 	names := func(src string, ps []businesslogic.ScriptProblem) []businesslogic.ScriptProblem {
 		return append(ps, businesslogic.CheckNames(reg, src)...)
 	}
@@ -160,9 +164,18 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []stri
 		case path.Dir(rel) == "modules":
 			return scriptProblems(rel, names(string(data), businesslogic.CheckModule(modules, name, string(data))), nil)
 		case dir == "tests": // ost papkalari ham
-			return scriptProblems(rel, businesslogic.CheckScript(modules, string(data), testGlobals), nil)
+			return scriptProblems(rel, businesslogic.CheckScriptAt(modules, string(data), businesslogic.ScriptPlace{Context: "test", Sections: testGlobals}, nil), nil)
 		}
-		return scriptProblems(rel, names(string(data), businesslogic.CheckScript(modules, string(data), globals)), nil)
+		// Skript uni ulagan joy (`script: x.tengo`) turi böyiça tekşiriladi; heç kim ulamagan bölsa - hamma nomlar bilan.
+		at := ix.files[path.Clean(rel)]
+		if len(at) == 0 {
+			at = []Where{{}}
+		}
+		var ps []businesslogic.ScriptProblem
+		for _, w := range at {
+			ps = append(ps, ix.check(modules, string(data), w)...)
+		}
+		return distinct(scriptProblems(rel, names(string(data), ps), nil))
 	case ".yaml", ".yml":
 		root := tree(rel)
 		if root == nil {
@@ -170,21 +183,41 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []stri
 		}
 		lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 		var out []Problem
-		for _, sc := range Scripts(root) {
-			sc := sc
-			out = append(out, scriptProblems(rel, names(sc.Value, businesslogic.CheckScript(modules, sc.Value, globals)), func(line, col int) (int, int) {
-				return ScriptPos(sc, lines, line, col)
+		for _, sc := range Scripts(root, rel) {
+			if sc.File != "" {
+				continue // `script: x.tengo` - öz faylida tekşiriladi
+			}
+			if fileOnlyRe.MatchString(sc.Node.Value) {
+				out = append(out, Problem{Path: rel, Line: sc.Node.Line, Column: sc.Node.Column, Severity: "error",
+					Message: sc.Where.Key + ": bu yerga fayl yöli emas, skript matni yoziladi (" + strings.TrimSpace(sc.Node.Value) + ")"})
+				continue
+			}
+			out = append(out, scriptProblems(rel, names(sc.Node.Value, ix.check(modules, sc.Node.Value, sc.Where)), func(line, col int) (int, int) {
+				return ScriptPos(sc.Node, lines, line, col)
 			})...)
 		}
-		return out
+		return distinct(out)
 	}
 	return nil
+}
+
+// distinct - bitta matn bir neça joyda işlatilsa (umumiy `.tengo`, YAML langari) bir xil xabar bir marta aytiladi.
+func distinct(ps []Problem) []Problem {
+	var out []Problem
+	for _, p := range ps {
+		if !slices.ContainsFunc(out, func(q Problem) bool {
+			return q.Line == p.Line && q.Column == p.Column && q.Message == p.Message
+		}) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func scriptProblems(rel string, ps []businesslogic.ScriptProblem, pos func(line, col int) (int, int)) []Problem {
 	out := make([]Problem, 0, len(ps))
 	for _, p := range ps {
-		x := Problem{Path: rel, Line: p.Line, Column: p.Column, Severity: "error", Name: p.Name, Message: p.Message, Script: true}
+		x := Problem{Path: rel, Line: p.Line, Column: p.Column, Severity: "error", Name: p.Name, Message: p.Message, Script: true, Contexts: p.Contexts}
 		if p.Warning {
 			x.Severity = "warning"
 		}
@@ -198,6 +231,9 @@ func scriptProblems(rel string, ps []businesslogic.ScriptProblem, pos func(line,
 
 // ScriptPos - YAML içidagi skript qatori va ustunini fayldagi joyga aylantiradi. lines - fayl qatorlari.
 func ScriptPos(n *yaml.Node, lines []string, line, col int) (int, int) {
+	if line > 1 && n.Style&yaml.LiteralStyle == 0 {
+		return n.Line, n.Column // `>` va qoştirnoqda qatorlar fayldagidek emas: skript boşi körsatiladi
+	}
 	fl := n.Line + line - 1
 	if n.Style&(yaml.LiteralStyle|yaml.FoldedStyle) != 0 {
 		fl++ // matn `|` dan keyingi qatordan boşlanadi
@@ -215,41 +251,6 @@ func ScriptPos(n *yaml.Node, lines []string, line, col int) (int, int) {
 		}
 	}
 	return fl, col
-}
-
-// scriptKeys - qiymati Tengo matni bölgan YAML kalitlari (`script:` fayl yöli ham bölişi mumkin).
-var scriptKeys = map[string]bool{"script_inline": true, "before_write": true, "post_question": true, "script": true}
-
-// Scripts - YAML daraxtidagi barça skript tugunlari (fayldagi tartibda).
-func Scripts(root *yaml.Node) []*yaml.Node {
-	var out []*yaml.Node
-	add := func(n *yaml.Node) {
-		if n.Kind == yaml.ScalarNode && strings.TrimSpace(n.Value) != "" && !strings.HasSuffix(strings.TrimSpace(n.Value), ".tengo") {
-			out = append(out, n)
-		}
-	}
-	var walk func(n *yaml.Node, parent string)
-	walk = func(n *yaml.Node, parent string) {
-		switch n.Kind {
-		case yaml.MappingNode:
-			for i := 0; i+1 < len(n.Content); i += 2 {
-				k, v := n.Content[i].Value, n.Content[i+1]
-				if scriptKeys[k] || parent == "on_change" || parent == "post_external" && (k == "prepare" || k == "finish") {
-					add(v)
-					continue
-				}
-				walk(v, k)
-			}
-		case yaml.SequenceNode:
-			for _, c := range n.Content {
-				walk(c, parent)
-			}
-		}
-	}
-	if root != nil {
-		walk(root, "")
-	}
-	return out
 }
 
 func scriptFiles(fsys fs.FS) []string {
@@ -288,28 +289,8 @@ func readModules(fsys fs.FS) map[string]string {
 	return out
 }
 
-// sectionNames - barça hujjatlar tabel qismlari nomi (skriptda global). Fayllardan öqiladi: sxema xatoli
-// bölsa ham skriptlar töğri tekşiriladi.
-func sectionNames(fsys fs.FS, tree func(string) *yaml.Node) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, f := range scriptFiles(fsys) {
-		if strings.EqualFold(path.Ext(f), ".tengo") {
-			continue
-		}
-		ts := mapValue(tree(f), "tabular_sections")
-		if ts == nil || ts.Kind != yaml.MappingNode {
-			continue
-		}
-		for i := 0; i+1 < len(ts.Content); i += 2 {
-			if n := ts.Content[i].Value; !seen[n] {
-				seen[n] = true
-				out = append(out, n)
-			}
-		}
-	}
-	return out
-}
+// fileOnlyRe - skript örniga yozilgan yolğiz fayl yöli.
+var fileOnlyRe = regexp.MustCompile(`^\s*[\w./\\-]+\.tengo\s*$`)
 
 var (
 	lineRe = regexp.MustCompile(`(?:line (\d+)|(\d+)-qator)`)
@@ -372,13 +353,56 @@ func Locate(root *yaml.Node, p string) (int, int) {
 }
 
 func mapValue(n *yaml.Node, key string) *yaml.Node {
-	if n == nil || n.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == key {
-			return n.Content[i+1]
+	for _, e := range entries(n) {
+		if e.key == key {
+			return e.value
 		}
 	}
 	return nil
+}
+
+// deref - alias (`*nom`) örniga u körsatgan tugun.
+func deref(n *yaml.Node) *yaml.Node {
+	if n != nil && n.Kind == yaml.AliasNode {
+		return n.Alias
+	}
+	return n
+}
+
+type entry struct {
+	key   string
+	value *yaml.Node
+}
+
+// entries - xaritaning kalitlari köringan maʼnosi böyiça: aliaslar oçilgan, `<<` bilan qöşilganlari ham (öz kaliti ustun).
+func entries(n *yaml.Node) []entry {
+	var merge func(n *yaml.Node, depth int) []entry
+	merge = func(n *yaml.Node, depth int) []entry {
+		n = deref(n)
+		if n == nil || n.Kind != yaml.MappingNode || depth > 8 {
+			return nil
+		}
+		out := make([]entry, 0, len(n.Content)/2)
+		var bases []*yaml.Node
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k, v := n.Content[i], deref(n.Content[i+1])
+			switch {
+			case k.Tag != "!!merge":
+				out = append(out, entry{k.Value, v})
+			case v.Kind == yaml.SequenceNode:
+				bases = append(bases, v.Content...)
+			default:
+				bases = append(bases, v)
+			}
+		}
+		for _, b := range bases {
+			for _, e := range merge(b, depth+1) {
+				if !slices.ContainsFunc(out, func(x entry) bool { return x.key == e.key }) {
+					out = append(out, e)
+				}
+			}
+		}
+		return out
+	}
+	return merge(n, 0)
 }

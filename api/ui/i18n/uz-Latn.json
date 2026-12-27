@@ -1865,6 +1865,7 @@
   "cfg.check_running": "Konfigurasiya tekşirilmoqda…",
   "cfg.check_ok": "Xato topilmadi",
   "cfg.check_unknown_name": "Nomaʼlum nom «{name}»: özgaruvçi eʼlon qilinmagan yoki yozuvda xato",
+  "cfg.check_wrong_place": "«{name}» bu skriptda yöq, faqat bularda bor: {where}",
   "cfg.problems": "Muammolar",
   "cfg.problems_count": "xato: {errors}, ogohlantiriş: {warnings}",
   "cfg.tests": "Testlar",
