@@ -163,3 +163,33 @@ func TestPlace_Contexts(t *testing.T) {
 		})
 	}
 }
+
+// Sxema ulagan skript qayerda va qanday nomda tursa ham tekşiriladi (2026-12-28, Codex topilmasi): yaşirin papkadagi migratsiya
+// skripti dasturda bajarilardi, `irmoq check` esa uni körmay OK derdi. Ulanmagan yaşirin fayl avvalgidek tegilmaydi.
+func TestCheck_ScriptFileInHiddenFolder(t *testing.T) {
+	app := "kind: app\nversion: 1.0.0\nmigrations:\n  - {version: 1.0.0, script: %s}\n"
+	proc := "kind: processor\nname: P\nscript: %s\n"
+	for _, c := range []struct{ name, yaml, file, src, want string }{
+		{"migratsiya", app, ".migrations/seed.tengo", "x := 1\nx = nomalum\n", "nomalum"},
+		{"migratsiyada yöq nom", app, ".migrations/seed.tengo", "x := 1\ncatalogs.Items.add({})\n", "catalogs"},
+		{"ost papkada", app, "a/.b/c/seed.tengo", "x := 1\nx = nomalum\n", "nomalum"},
+		{"boşqa kengaytma", proc, "scripts/p.txt", "x := 1\nx = nomalum\n", "nomalum"},
+		{"töğri skript", app, ".migrations/seed.tengo", "x := 1\nmigrate.fill_null(\"Catalog.Items\", \"title\", x)\n", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ps := Check(fsOf(map[string]string{"catalogs/items.yaml": itemsYAML, "app.yaml": strings.Replace(c.yaml, "%s", c.file, 1),
+				c.file: c.src, ".eski/qoralama.tengo": "x := := 1\n"}))
+			if c.want == "" {
+				if len(ps) != 0 {
+					t.Fatalf("muammo yöq bölişi kerak: %+v", ps)
+				}
+				return
+			}
+			sev := "error"
+			if c.want == "nomalum" {
+				sev = "warning" // heç bir skriptda yöq nom
+			}
+			one(t, ps, c.file, 2, 0, sev, c.want)
+		})
+	}
+}

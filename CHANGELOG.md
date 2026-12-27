@@ -273,6 +273,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bilan tugaşi şart" deb rad etilardi. Haqiqatan oçiq ifoda (`^a|b$`) avvalgidek xato. Test: `TestFieldPattern_ZeroWidthEdges`.
 - `irmoq check` tarjima yoki izohdagi `query.privileged` sözi uçun `min_platform` ni 0.61.0 ga kötarişni maslahat bermaydi:
   bu nom endi faqat skriptlardan qidiriladi. Test: `TestLoad_NeededPlatform_ScriptKeysOnly`.
+- `irmoq check` sxema `script:` bilan ulagan har faylni tekşiradi: nuqta bilan boşlangan papkadagi (`.migrations/seed.tengo`)
+  yoki `.tengo` bölmagan skript dasturda bajarilardi, tekşiruv esa uni körmay OK derdi.
+  Test: `TestCheck_ScriptFileInHiddenFolder`.
 - `irmoq langref`: `migration` turi qöşildi, işlov uçun `documents`, `preview`, `selected`, `result`, HTTP servis uçun
   `constants` körsatiladi. `result.add` çaqiruvi töğri yozildi: `result.add(kalit, {maydon: qiymat}[, {status, note}])`.
 

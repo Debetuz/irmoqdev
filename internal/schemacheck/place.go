@@ -151,6 +151,19 @@ func newPlaceIndex(fsys fs.FS, tree func(string) *yaml.Node) *placeIndex {
 	return ix
 }
 
+// linked - files va sxema `script:` bilan ulagan, unda yöq fayllar: yaşirin papkadagi (`.migrations/seed.tengo`) yoki
+// boşqa kengaytmali skript ham dasturda bajariladi.
+func (ix *placeIndex) linked(files []string) []string {
+	out := slices.Clone(files)
+	for f := range ix.files {
+		if !slices.Contains(files, f) {
+			out = append(out, f)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // check - skriptni joyi böyiça tekşiradi. Joyi nomaʼlum bölsa hamma nomlar qabul qilinadi.
 func (ix *placeIndex) check(modules map[string]string, src string, w Where) []businesslogic.ScriptProblem {
 	if pl, ok := ix.place(w); ok {

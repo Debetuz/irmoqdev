@@ -50,13 +50,13 @@ func Check(fsys fs.FS, only ...string) []Problem {
 		out = append(out, SchemaProblems(fsys, err)...)
 	}
 
+	ix := newPlaceIndex(fsys, tree)
 	files := only
 	if len(files) == 0 {
-		files = scriptFiles(fsys)
+		files = ix.linked(scriptFiles(fsys))
 	}
 	modules := readModules(fsys)
 	out = append(out, roleWarnings(reg, tree, files)...)
-	ix := newPlaceIndex(fsys, tree)
 	for _, rel := range files {
 		out = append(out, checkFile(fsys, rel, modules, ix, tree, reg)...)
 	}
@@ -157,7 +157,11 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, ix *placeIndex
 	if err != nil {
 		return nil
 	}
-	switch strings.ToLower(path.Ext(rel)) {
+	ext := strings.ToLower(path.Ext(rel))
+	if ext != ".yaml" && ext != ".yml" && len(ix.files[path.Clean(rel)]) > 0 {
+		ext = ".tengo" // `script:` kengaytmani çeklamaydi
+	}
+	switch ext {
 	case ".tengo":
 		name := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
 		switch dir, _, _ := strings.Cut(rel, "/"); {
