@@ -50,13 +50,26 @@ func (m *Manager) CreateSession(username, stamp string) (string, error) {
 }
 
 // Restamp - foydalanuvçi parolini özi almaştirdi: joriy sessiyasi yangi maʼlumotga bog'lanadi. Fayl yozilişidan oldin
-// çaqiriladi; token boş yoki sessiya bölmasa heç narsa qilmaydi.
-func (m *Manager) Restamp(token, stamp string) {
+// çaqiriladi; token boş yoki sessiya bölmasa heç narsa qilmaydi. undo - fayl yozilmasa çaqiriladi: sessiya diskda qolgan
+// maʼlumotga qaytadi (aks holda ikkinçi muvaffaqiyatsiz uriniş uni siqib çiqarardi).
+func (m *Manager) Restamp(token, stamp string) (undo func()) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if s, ok := m.sessions[token]; ok {
-		s.prev, s.stamp = s.stamp, stamp
-		m.sessions[token] = s
+	old, ok := m.sessions[token]
+	if !ok {
+		return func() {}
+	}
+	set := func(stamp, prev string) {
+		if s, ok := m.sessions[token]; ok { // muddati şu orada uzaytirilgan yoki sessiya öçirilgan bölişi mumkin
+			s.stamp, s.prev = stamp, prev
+			m.sessions[token] = s
+		}
+	}
+	set(stamp, old.stamp)
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		set(old.stamp, old.prev)
 	}
 }
 

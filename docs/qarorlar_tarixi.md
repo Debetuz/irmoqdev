@@ -6228,3 +6228,5 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   olinadi: hujjatni hududga ötkazgan saqlaşning özi yangi hududga körinadi.
 - **Tarixdagi taşqi natija bölaklab emas, butunlay yaşiriladi**: tafsilot bitta matn (`maydon=qiymat, ...`), qiymatning özida
   ham vergul va tenglik belgisi bölişi mumkin, ajratib olişga işonib bölmaydi. Hodisaning özi (kim, qaçon) qoladi.
+- **Sessiya yangi parolga yozişdan OLDIN bog'lanadi, xatoda qaytariladi** (`Restamp` ning `undo` si), yozgandan keyin
+  bog'lanmaydi: fayl yozilgan, sessiya hali bog'lanmagan qisqa payt parallel kelgan sörov 401 olardi.

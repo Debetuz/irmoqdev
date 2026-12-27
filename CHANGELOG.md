@@ -107,6 +107,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Taşqi tizim natijasi ham yaşirin maydon böyiça.** `post_external` natijasi yoziladigan maydon foydalanuvçidan
   yaşirin bölsa ham `/external` holatida, `/external/finish` javobida va amallar tarixida körinardi. Test:
   `TestExternalResult_HiddenField`.
+- **Parol saqlanmasa joriy sessiya uzilmaydi.** `auth.json` yozilmay (disk töla, ruxsat yöq) parolni almaştiriş ikki marta
+  muvaffaqiyatsiz bölsa, foydalanuvçi eski parol amalda bölsa ham tizimdan çiqib qolardi. Endi sessiya diskda qolgan
+  parolga qaytariladi. Test: `TestPasswordSaveFails_SessionStays`.
 
 **Hisoblanadigan maydon**
 
