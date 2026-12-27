@@ -145,7 +145,7 @@ jadvallar undan yasaladi.
   shkalasi 2 + 5 = 7, yaxlitlanmaydi. 38 raqamga sig'masa — parametr nomi va `CAST(&R AS decimal(p,s))` maslahati bilan XATO. Matn 80 belgidan,
   daraja (`1e..`) 40 dan oshsa — xato.
 - **GROUP BY / ORDER BY:** o'zgarmas qiymat (`GROUP BY 'Jami'`, `GROUP BY 3`, `ORDER BY 'x'`) sxema tekshiruvida rad etiladi; tartib raqami faqat
-  ORDER BY'da. ORDER BY'dagi agregat faqat guruhlangan so'rovda.
+  ORDER BY'da. ORDER BY'dagi agregat faqat guruhlangan so'rovda. `SELECT DISTINCT` bilan ORDER BY'da faqat natijadagi ustun yoki ifoda.
 - **Natija:** rejadagi turlarga (`sqlgen.Decode`): decimal — reja shkalasidagi matn (sig'masa XATO, jim yumaloqlash yo'q), vaqt — UTC.
 - **Faqat o'qish:** PostgreSQL — READ ONLY tranzaksiya; SQLite — `PRAGMA query_only`. Natija chegarasi `QueryOptions.MaxRows` (standart 100 000, `ErrResultTooLarge`).
 - Decimal DISTINCT SUM/AVG SQLite'da ham bor (shkala funksiya nomida).

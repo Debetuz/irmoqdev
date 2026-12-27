@@ -271,3 +271,28 @@ func TestExec_DecimalParamHugeExponent(t *testing.T) {
 		{name: "1e-3 aniq", src: `SELECT i.price * &P AS x FROM Catalog.Items AS i WHERE i.title = 'Banana'`, args: map[string]any{"P": "1e-3"}, want: "0.10000"},
 	})
 }
+
+// 6.5 № 4: DISTINCT natijasida yöq ifoda böyiça tartib noaniq (bitta natija qatoriga bir neçta qiymat töğri keladi). PostgreSQL xom
+// xato berardi, SQLite tasodifiy qatorni olardi. Endi ikkalasida bir xil tuşunarli xato; natijada bor ifoda işlaydi.
+func TestExec_DistinctOrderBy(t *testing.T) {
+	reg := demoReg(t)
+	for _, src := range []string{
+		`SELECT DISTINCT i.unit AS u FROM Catalog.Items AS i ORDER BY i.price`,
+		`SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY u, i.price DESC`,
+		`SELECT DISTINCT i.price AS p FROM Catalog.Items AS i ORDER BY i.price * 2`,
+		`SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i GROUP BY i.unit.title, i.price ORDER BY SUM(i.price)`,
+		`SELECT x.u FROM (SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY i.price LIMIT 1) AS x`,
+	} {
+		if _, err := Prepare(src, reg); err == nil || !strings.Contains(err.Error(), "SELECT DISTINCT") {
+			t.Errorf("%s\n  xato kutilgan edi, olingan: %v", src, err)
+		}
+	}
+	runBoth(t, setupBackends(t, reg), []qcase{
+		{name: "natija nomi", src: `SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY u DESC`, want: "kg\ndona"},
+		{name: "tartib raqami", src: `SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY 1`, want: "dona\nkg"},
+		{name: "satr ustuni", src: `SELECT DISTINCT u.title FROM Catalog.Units AS u ORDER BY u.title`, want: "dona\nkg"},
+		{name: "boşqa nomli ustun", src: `SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY i.unit.title DESC`, want: "kg\ndona"},
+		{name: "ifoda", src: `SELECT DISTINCT i.price > 50 AS q FROM Catalog.Items AS i ORDER BY i.price > 50`, want: "false\ntrue"},
+		{name: "agregat", src: `SELECT DISTINCT i.unit.title AS u, COUNT(*) AS n FROM Catalog.Items AS i WHERE i.title = 'apple' GROUP BY i.unit.title ORDER BY COUNT(*)`, want: "kg | 1"},
+	})
+}

@@ -30,6 +30,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   çiqadi (400). PostgreSQL'da çegara yöq, u aniq sonni beradi. Test: `TestSQLite_BigBalance_ExactOrError`.
 - Sörov tilidagi davr böyiça `BalanceAndTurnover(..., month)` ham SQLite'da şunday: jim xato son yoki tuşunarsiz ichki xato
   örniga aniq son yoki «butun son to'lib ketdi». Test: `TestExec_VirtualTables_BigNumbers`.
+- **Sörov tili: `SELECT DISTINCT ... ORDER BY` da faqat natijadagi ustun yoki ifoda.** Boşqasida PostgreSQL xom xato berardi,
+  SQLite esa tasodifiy tartib qaytarardi. Endi ikkala bazada bir xil tuşunarli xato (`irmoq check` ham aytadi): ifodani
+  SELECT'ga qöşing yoki DISTINCT örniga GROUP BY işlating. Test: `TestExec_DistinctOrderBy`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

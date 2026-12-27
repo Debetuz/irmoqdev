@@ -230,6 +230,18 @@ func (r *resolver) resolveOrder(o OrderItem, pq *storage.PlanQuery, scopes []*sc
 			return storage.PlanOrder{}, errAt(pos, "ORDER BY: %v", err)
 		}
 	}
+	// SELECT DISTINCT: faqat natijada bor ifoda. Boşqasida bitta natija qatoriga bir neçta tartib qiymati töğri keladi -
+	// PostgreSQL rad etadi, SQLite tasodifiysini oladi.
+	if ps := pq.Selects[0]; ps.Distinct {
+		key := storage.DumpExpr(ex)
+		for i, it := range ps.Items {
+			if storage.DumpExpr(it.Expr) == key {
+				c := pq.Columns[i]
+				return storage.PlanOrder{Expr: &storage.PResultColumn{Index: i, Name: c.Name, T: c.Type}, Desc: o.Desc}, nil
+			}
+		}
+		return storage.PlanOrder{}, errAt(pos, "SELECT DISTINCT bilan ORDER BY'da faqat natijadagi ustun yoki ifoda yoziladi - uni SELECT'ga qöşing yoki DISTINCT örniga GROUP BY va agregat işlating")
+	}
 	return storage.PlanOrder{Expr: ex, Desc: o.Desc}, nil
 }
 
