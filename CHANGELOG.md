@@ -77,6 +77,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qolsa ham eskirmaydi va sozlamaga yozilmaydi. Eski sozlamalarda qotib qolgan «Hozir» vaqti endi olinmaydi.
 - Diagrammadagi jami, «Boşqalar» bölagi va nuqta yozuvi jadvaldagi bilan bir xil aniqlikda körinadi: jadvalda «30,50»
   bölsa, diagrammada «30,5» emas.
+- Buferdan yoki Excel'dan köp qator qöyilganda tovar nomlari bitta-bitta emas, bölaklab olinadi: 300 qatorda
+  300 ta sörov örniga 2 ta, qatorlar tezroq çiqadi. Narx va summani hisoblaydigan skript hali har qatorga alohida işlaydi.
 
 **Bosma şakl va namunalar**
 

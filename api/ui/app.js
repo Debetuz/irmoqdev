@@ -1087,6 +1087,16 @@ async function refLabelOf(catalog, id) {
   }
 }
 
+// warmRefLabels - köp qator birdan qöşilganda (qöyiş, Excel, Подбор) havola nomlari bitta-bitta emas, bölaklab olinadi.
+// Olinmasa ham xato emas: har maydon nomini özi sörab oladi (refLabelOf).
+async function warmRefLabels(fields, rows) {
+  const names = [...new Set(fields.filter((f) => f.ref_kind === "catalog").map((f) => f.ref_name))];
+  await Promise.all(names.map(async (n) => {
+    const ids = rowRefIds(rows, fields, n, "catalog").filter((id) => !state.refLbl.has(`${n}/${id}`));
+    if (ids.length > 1) await catalogLabelsFor(n, ids).catch(() => null);
+  }));
+}
+
 function refCombo(f, value, opts, disabled, required) {
   const holder = h("input", { type: "hidden", value: value ?? "" });
   // Faqat o'qiş rejimida (ötkazilgan hujjat) bo'ş maydonda qidiruv taklifi emas, "—" (2026-12-12).
@@ -6259,7 +6269,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     type: "button", class: "btn",
     onclick: async () => {
       const picked = await pickDialog(hooks.pick);
-      if (picked && picked.length) { fireFilled(applyChange({ replace: false, rows: picked })); toast(t("pick.added", { n: picked.length })); }
+      if (picked && picked.length) { await warmRefLabels(fields, picked); fireFilled(applyChange({ replace: false, rows: picked })); toast(t("pick.added", { n: picked.length })); }
     },
   }, t("pick.button"));
   // Excel'dan to'ldirish (2026-12-01): qatorlar serverda tayyorlanadi (havolalar nom/kod bo'yicha), formaga qo'shiladi.
@@ -6270,6 +6280,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
       onSubmit: async (rows) => {
         try {
           const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows });
+          await warmRefLabels(fields, res.rows);
           for (let k = entries.length - 1; k >= 0; k--) {
             if (isBlank(entries[k])) { entries[k].tr.remove(); entries.splice(k, 1); }
           }
@@ -6308,6 +6319,7 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     if (!cols.some(Boolean) || !data.length) throw new Error(t("paste.no_columns"));
     const rows = data.map((r) => Object.fromEntries(cols.map((f, i) => (f ? [f.name, r[i] ?? ""] : null)).filter(Boolean)));
     const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows, partial: true });
+    await warmRefLabels(fields, res.rows);
     for (let k = entries.length - 1; k >= 0; k--) {
       if (isBlank(entries[k])) { entries[k].tr.remove(); entries.splice(k, 1); }
     }
