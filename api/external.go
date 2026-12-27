@@ -338,7 +338,7 @@ func (s *Server) handleExternalGet(w http.ResponseWriter, r *http.Request) {
 	for _, f := range doc.PostExternal.ResultFields {
 		result[f] = header.Fields[f]
 	}
-	out["result"] = result
+	out["result"] = maskMap(result, s.hiddenFor(r, metadata.PermDocuments, doc.Name))
 	switch {
 	case doc.PostExternal.Done(header.Fields):
 		out["status"] = "done"
@@ -404,6 +404,9 @@ func (s *Server) handleExternalFinish(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	for f := range s.hiddenFor(r, metadata.PermDocuments, doc.Name) {
+		delete(res, f)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"result": res})
 }

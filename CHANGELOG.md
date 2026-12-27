@@ -104,6 +104,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bosqiçlar, ötkaziş sanasi va kim nima qilgani körinardi; butunlay öçirilgan begona yozuvniki ham. Endi har hodisa bilan
   öşa paytdagi doira saqlanadi (`irmoq_events.scope`, eski bazaga ustun özi qöşiladi) va begonasi körinmaydi. Oldingi
   versiyada yozilgan hodisaning doirasi nomaʼlum: çeklangan rol uni tafsilotsiz köradi. Test: `TestHistory_RowAccess`.
+- **Taşqi tizim natijasi ham yaşirin maydon böyiça.** `post_external` natijasi yoziladigan maydon foydalanuvçidan
+  yaşirin bölsa ham `/external` holatida, `/external/finish` javobida va amallar tarixida körinardi. Test:
+  `TestExternalResult_HiddenField`.
 
 **Hisoblanadigan maydon**
 

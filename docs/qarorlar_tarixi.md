@@ -6226,3 +6226,5 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   qoladi va qoidasi yöq obyektda qöşimça sörov ham, qiymat ham yöq. Qoida keyin boşqa maydonga özgarsa eski hodisalar
   "nomaʼlum" bölib qoladi va tafsiloti yopiladi - oçiq qoldirişdan köra şunisi tanlandi. Doira amaldan keyingi holatdan
   olinadi: hujjatni hududga ötkazgan saqlaşning özi yangi hududga körinadi.
+- **Tarixdagi taşqi natija bölaklab emas, butunlay yaşiriladi**: tafsilot bitta matn (`maydon=qiymat, ...`), qiymatning özida
+  ham vergul va tenglik belgisi bölişi mumkin, ajratib olişga işonib bölmaydi. Hodisaning özi (kim, qaçon) qoladi.

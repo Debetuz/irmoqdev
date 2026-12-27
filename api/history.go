@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -130,7 +132,18 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, principalOf(r).visibleEvents(evs, eventGroup(kind), s.canonicalName(eventGroup(kind), r.PathValue("name"))))
+	evs = principalOf(r).visibleEvents(evs, eventGroup(kind), s.canonicalName(eventGroup(kind), r.PathValue("name")))
+	if doc, ok := s.reg().Document(r.PathValue("name")); ok && kind == "document" && doc.PostExternal != nil {
+		hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
+		if slices.ContainsFunc(doc.PostExternal.ResultFields, func(f string) bool { return hidden[f] }) {
+			for i := range evs {
+				if strings.HasPrefix(evs[i].Action, "external") { // tafsilot - natija maydonlari qiymati (externalDetail)
+					evs[i].Detail = ""
+				}
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, evs)
 }
 
 // visibleEvents - hodisalar öz paytidagi qator doirasi böyiça (0.61): begona doiradagisi berilmaydi, doirasi nomaʼlum
