@@ -148,13 +148,19 @@ print_forms:
       uz-Latn: {title: "Çiqim yuk xati", heading: "Çiqim yuk xati № {number}", footer: "Berdi: ____________   Oldi: ____________"}
       en: {title: "Delivery note", heading: "Delivery note No. {number}", footer: "Released by: ____________   Received by: ____________"}
   # Excel blank (B30): templates/sale_invoice.xlsx - kataklarda {maydon}, {rows.maydon} (har qator uchun), {sum:rows.amount}, {const:company_name} (konstanta: sotuvçi nomi).
+  # Har til uçun öz blanki: hujjat tili xaridorga qarab tanlanadi, dastur tiliga bog'liq emas.
   - name: InvoiceExcel
-    title: Счет на оплату
+    title: "Счет на оплату (на русском)"
     template: templates/sale_invoice.xlsx
-    translations:
-      uz-Cyrl: {title: "Ҳисоб-фактура"}
-      uz-Latn: {title: "Hisob-faktura"}
-      en: {title: "Invoice"}
+  - name: InvoiceExcelUzCyrl
+    title: "Ҳисоб-фактура (ўзбекча)"
+    template: templates/sale_invoice.uz-Cyrl.xlsx
+  - name: InvoiceExcelUzLatn
+    title: "Hisob-faktura (özbekça)"
+    template: templates/sale_invoice.uz-Latn.xlsx
+  - name: InvoiceExcelEn
+    title: "Invoice (English)"
+    template: templates/sale_invoice.en.xlsx
 numbering:
   prefix: "SOT-"
   length: 6

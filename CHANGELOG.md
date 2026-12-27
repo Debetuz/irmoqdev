@@ -90,6 +90,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - GitHub Actions qadamlari Node.js 24 versiyalariga ötkazildi.
 - «Korxona» namunasida texnik nomlar qolmadi: soliq turi, obyekt turi, topşiriq muhimligi, hisobot filtrlari va
   körsatkiçlari hamma tilda öz nomi bilan çiqadi. Özbek lotinidagi yozuvlar bir xil, yangi imloda (`configs/names_test.go`).
+- Excel hisob-faktura blanki (Savdo va Korxona) endi rus, özbek kirill, özbek lotin va ingliz tilida: çop etiş menyusida
+  hujjat tili tanlanadi. Avval blankdagi yozuvlar hamma tilda rusça edi.
 
 **Konfiguratsiyani tekşiriş**
 

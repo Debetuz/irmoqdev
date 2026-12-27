@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
 	_ "github.com/Debetuz/irmoqdev/query" // `query:` hisobotlari uçun sörov tili
 )
@@ -119,6 +121,56 @@ func checkLatin(t *testing.T, path string, n *yaml.Node) {
 	for i, c := range n.Content {
 		if n.Kind != yaml.MappingNode || i%2 == 1 { // kalitlar (title, heading) - matn emas
 			checkLatin(t, path, c)
+		}
+	}
+}
+
+// Hisob-faktura Excel blanki har tilda bor: blankning öz yozuvlari tanlangan tilda, maydonlari hammasida bir xil.
+func TestInvoiceTemplate_EveryLanguage(t *testing.T) {
+	forms := map[string][]string{ // şakl nomi -> blankdagi yozuvlar
+		"InvoiceExcel":       {"Счет на оплату № {number}", "Покупатель:", "Товар", "Кол-во", "НДС", "Итого:"},
+		"InvoiceExcelUzCyrl": {"Ҳисоб-фактура № {number}", "Харидор:", "Омбор:", "Миқдор", "ҚҚС", "Жами:"},
+		"InvoiceExcelUzLatn": {"Hisob-faktura № {number}", "Xaridor:", "Ombor:", "Miqdor", "QQS", "Jami:"},
+		"InvoiceExcelEn":     {"Invoice No. {number}", "Customer:", "Warehouse:", "Quantity", "VAT", "Total:"},
+	}
+	cyrillic := regexp.MustCompile(`[А-Яа-яЎўҚқҒғҲҳЁё]`)
+	for _, cfg := range []string{"korxona", "savdo"} {
+		reg, err := metadata.LoadDir(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tpl := map[string][]byte{}
+		for _, pf := range reg.Documents["Sale"].PrintForms {
+			tpl[pf.Name] = pf.TemplateData
+		}
+		base, err := xlsx.Placeholders(tpl["InvoiceExcel"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range forms {
+			if tpl[name] == nil {
+				t.Errorf("%s: Sale.%s blanki yöq", cfg, name)
+				continue
+			}
+			grid, err := xlsx.Read(tpl[name], 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var text strings.Builder
+			for _, row := range grid {
+				text.WriteString(strings.Join(row, "|") + "\n")
+			}
+			for _, w := range want {
+				if !strings.Contains(text.String(), w) {
+					t.Errorf("%s: %s blankida %q yöq:\n%s", cfg, name, w, text.String())
+				}
+			}
+			if latin := name == "InvoiceExcelUzLatn" || name == "InvoiceExcelEn"; latin && cyrillic.MatchString(text.String()) {
+				t.Errorf("%s: %s blankida kirill yozuvi qolgan:\n%s", cfg, name, text.String())
+			}
+			if got, err := xlsx.Placeholders(tpl[name]); err != nil || !slices.Equal(got, base) {
+				t.Errorf("%s: %s maydonlari %v, asosiy blankda %v (%v)", cfg, name, got, base, err)
+			}
 		}
 	}
 }
