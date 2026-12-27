@@ -25,6 +25,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kerak bölsa `-totals rebuild`. Testlar: `TestMovementDeltas_RoundsEachRowToScale`, `TestSQLite_Totals_OverScaleValues`.
 - Registrga keyin qöşilgan resurs: eski kalitga hujjat ötadi va bekor qilinadi (avval SQLite'da xato), Konfiguratorda
   qöşilganda qoldiq röyxati dasturni qayta oçmasdan işlaydi. Test: `TestRun_TotalsRegister_ResourceAddedLater`.
+- **SQLite: juda katta qoldiqda jim xato son yöq.** Qoldiq 92 233 720 368 547 758.07 dan (2 xonali maydon) oşsa, qoldiq,
+  aylanma va ötkazişdagi qoldiq tekşiruvi şu çegara sonining özini qaytarardi. Endi «butun son to'lib ketdi» xatosi
+  çiqadi (400). PostgreSQL'da çegara yöq, u aniq sonni beradi. Test: `TestSQLite_BigBalance_ExactOrError`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

@@ -70,6 +70,9 @@ func translateError(err error) error {
 		case sqlite3.SQLITE_CONSTRAINT_CHECK:
 			return &storage.ValueError{Msg: "qiymat ruxsat etilganlar ichida emas", Err: se}
 		case sqlite3.SQLITE_ERROR:
+			if strings.Contains(se.Error(), "integer overflow") { // SQLite'ning öz SUM'i
+				return &storage.ValueError{Msg: errTextOverflow, Err: se}
+			}
 			for _, text := range funcErrors {
 				if strings.Contains(se.Error(), text) {
 					return &storage.ValueError{Msg: text, Err: se}

@@ -871,12 +871,12 @@ func (e *Engine) deleteWhere(ctx context.Context, conn execQuerier, table string
 // qiymat HAR DOIM StringFixed(scale) ko'rinishiga keltirilgani (toDBValue)
 // sababli nuqtani olib tashlash qiymatni 10^scale marta kattalashtirilgan
 // butun songa aylantiradi ("-2.500" -> -2500) — SQLite'ning int64 SUM'i
-// aniq, to'lib ketsa esa "integer overflow" XATOSI beradi (jim float emas).
+// aniq, to'lib ketsa esa "integer overflow" XATOSI beradi (jim float emas; bitta uzun qiymat - scaledInt).
 // SUM(TEXT) to'g'ridan-to'g'ri ISHLATILMAYDI — u float qaytaradi.
 func sumExpr(table, name string, col column) (string, error) {
 	switch col.kind {
 	case kindDecimal:
-		return fmt.Sprintf("SUM(CAST(REPLACE(%s, '.', '') AS INTEGER))", name), nil
+		return "SUM(" + scaledInt(name) + ")", nil
 	case kindInteger:
 		return fmt.Sprintf("SUM(%s)", name), nil
 	default:
@@ -899,6 +899,9 @@ func signedSumExpr(table, name string, col column) (string, error) {
 func scaledDecimal(v any, col column) (decimal.Decimal, bool, error) {
 	if v == nil {
 		return decimal.Zero, false, nil
+	}
+	if _, isFloat := v.(float64); isFloat { // SQLite int64'dan oşgan a + b ni jim REAL qiladi
+		return decimal.Zero, false, &storage.ValueError{Msg: errTextOverflow}
 	}
 	n, ok := v.(int64)
 	if !ok {

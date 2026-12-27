@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -56,6 +57,24 @@ func init() {
 			return nil, err
 		}
 		return decimal.New(n, -sc).StringFixed(sc), nil
+	})
+	// irm_dec_to_int(matn) - irm_dec_from_int ning teskarisi (kanonik matn); int64'ga siğmasa XATO (qarang scaledInt).
+	det("irm_dec_to_int", 1, func(a []driver.Value) (driver.Value, error) {
+		if a[0] == nil {
+			return nil, nil
+		}
+		s, ok := textOf(a[0])
+		if !ok {
+			return nil, fmt.Errorf("irm_dec_to_int: matn kutilgan edi, %T", a[0])
+		}
+		n, err := strconv.ParseInt(strings.Replace(s, ".", "", 1), 10, 64)
+		if errors.Is(err, strconv.ErrRange) {
+			return nil, errors.New(errTextOverflow)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("irm_dec_to_int: %q - decimal emas", s)
+		}
+		return n, nil
 	})
 	det("irm_dec_neg", 2, func(a []driver.Value) (driver.Value, error) {
 		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.Neg().StringFixed(sc), nil })
