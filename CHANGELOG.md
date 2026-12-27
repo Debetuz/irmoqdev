@@ -71,6 +71,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   foydalanuvçiga Telegram xabarlari ketaverardi** (`notify`, `telegram.send`, ommaviy yuboriş) - endi ketmaydi, qayta yoqilsa
   yana keladi. **Diqqat:** kiriş (foydalanuvçilar) yoqilmasdan oldin ulangan xodim çati kiriş yoqilgaç qaytadan ulanadi.
   Testlar: `TestSQLite_NotifyAccount`, `TestSQLite_TelegramAccount`.
+- **Yoyma (pivot) hisobot sarlavhasi ham yopiq nomni körsatmaydi.** Maʼlumotnoma qiymatlari ustunga yoyilganda nomi huquq
+  tekşirilmasdan maʼlumotnomadan olinardi: uni öqiy olmaydigan, qatori doirasidan taşqarida (`row_access`) yoki nom maydoni
+  yaşirin foydalanuvçi nomni ustun sarlavhasida körardi (ekran, CSV va Excel). Endi sarlavha ham katakdagi qoida bilan: yopiq
+  nom örnida «…» va id oxiri. Hujjat va hisob böyiça yoyganda sarlavhada id örniga raqam va hisob nomi çiqadi.
+  Testlar: `TestSQLite_RefLabelAccess`, `TestIntegration_RefLabelAccess`.
 
 **Hisoblanadigan maydon**
 

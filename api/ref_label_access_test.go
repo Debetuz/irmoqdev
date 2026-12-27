@@ -36,7 +36,9 @@ func refLabelReg(t *testing.T) *metadata.SchemaRegistry {
 		"documents/order.yaml": f("kind: document\nname: Order\nheader:\n  - {name: item, type: ref, ref: Catalog.Items}\nnumbering:\n  prefix: \"ORD-\"\n"),
 		"registers/stock.yaml": f("kind: register\nname: Stock\ntype: balance\nlock_order: [item]\ndimensions:\n  - {name: item, type: ref, ref: Catalog.Items}\nresources:\n  - {name: quantity, type: decimal, precision: 15, scale: 3}\n"),
 		"reports/now.yaml":     f("kind: report\nname: StockNow\nsource: Register.Stock\ncolumns: [item, quantity]\n"),
-		"templates/x.xlsx":     {Data: tpl.Bytes()},
+		"reports/turn.yaml": f("kind: report\nname: StockTurn\nsource: RegisterTurnover.Stock\nperiod: month\ngroup_by: [item, period]\ntotals: [quantity_receipt]\n" +
+			"pivot: {field: item, value: quantity_receipt}\n"),
+		"templates/x.xlsx": {Data: tpl.Bytes()},
 		"documents/sale.yaml": f("kind: document\nname: Sale\nheader:\n  - {name: item, type: ref, ref: Catalog.Items}\n  - {name: account, type: ref, ref: ChartOfAccounts.Main}\n" +
 			"  - {name: base, type: ref, ref: Document.Order}\ntabular_sections:\n  rows:\n    - {name: item, type: ref, ref: Catalog.Items}\n" +
 			"post_registers: [Stock]\nscript_inline: |\n  movements.Stock.add({item: header.item, quantity: decimal(\"1\"), movement_kind: \"receipt\"})\n" +
@@ -149,6 +151,14 @@ func runRefLabelAccess(t *testing.T, ts *httptest.Server) {
 		for what, x := range out {
 			if !strings.Contains(x, inTable) || (c.label != "Maxfiynom" && strings.Contains(x, "Maxfiynom")) {
 				t.Errorf("%q, %s: %q kutilgan: %s", c.role, what, inTable, x)
+			}
+		}
+		// Yoyma (pivot) hisobotda nom ustun sarlavhasiga çiqadi: huquq u yerda ham boşqa joylardagi kabi.
+		const pivot = "?_group=item,movement_kind&_totals=quantity&_pivot=item"
+		for what, x := range map[string]string{"yoyma ekranda": string(raw(tok, "reports/StockNow"+pivot)), "yoyma Excel": excel(tok, "reports/StockNow"+pivot+"&format=xlsx"),
+			"davr yoymasi": string(raw(tok, "reports/StockTurn"))} {
+			if !strings.Contains(x, inTable) || (c.label != "Maxfiynom" && strings.Contains(x, "Maxfiynom")) {
+				t.Errorf("%q, %s: sarlavhada %q kutilgan: %s", c.role, what, inTable, x)
 			}
 		}
 		if c.acc == "" && (strings.Contains(list, "Kassa") || strings.Contains(list, number)) {

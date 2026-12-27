@@ -6195,3 +6195,10 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
 - **Telegram çati hisobga bog'landi** (`tgLink.Account`), öçirişdagi tozalaş (`tgDropUser`) esa qoldi: çat röyxatda osilib
   turmasin. Xabar oladiganlar bitta joyda aniqlanadi (`tgAudience`, `api/recipient.go`) - töxtatilgan hisob şu yerda tuşib qoladi.
   Töxtatilgan yoki begona hisob çati skript bot uçun ham `message.linked = false`.
+
+## Codex tekşiruvi, ikkinçi röyxat (2026-12-27, 0.61)
+
+- **Havola nomi bitta joydan olinadi - `refLabelMap`** (`api/report_xlsx.go`). Pivot sarlavhasida öz öqişi bor edi, şuning uçun
+  oldingi tuzatişdan (çop, Excel) çetda qoldi. Endi u ham şu funksiyani çaqiradi (`ids` bilan - faqat ustundagi qatorlar).
+  Boşqa öqişlar körib çiqildi: hujjat boğlanişlari, bosqiçlar, kelişuv röyxati, xatodagi «keyingi hujjat» huquq va doirani özi
+  tekşiradi; qayta ötkaziş, çiqindi, almaşuv, Telegram bog'lanişlari, 1C sinxronlaş - faqat administratorga.

@@ -9,8 +9,6 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/metadata"
-	"github.com/Debetuz/irmoqdev/storage"
-	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
 // Pivot (2026-12-01; OneBase СКД v2 "pivot"): guruhlangan qatorlar PivotField qiymatlari bo'yicha
@@ -163,8 +161,9 @@ func pivotKey(v any) string {
 	return fmt.Sprint(v)
 }
 
-// pivotLabels — pivot ustunlari sarlavhalari: ma'lumotnoma havolasi — element nomi, enum — qiymat sinonimlari
-// (har til), qolganlari — qiymatning o'zi. Excel/CSV ham shu sarlavhani oladi.
+// pivotLabels — pivot ustunlari sarlavhalari: havola — nomi (refLabelMap: foydalanuvçining öz huquqi bilan, yopiği katakdagi
+// kabi "…" va id'ning oxiri), enum — qiymat sinonimlari (har til), qolganlari — qiymatning o'zi. Excel/CSV ham shu
+// sarlavhani oladi.
 func (s *Server) pivotLabels(ctx context.Context, res map[string]any) {
 	pv, ok := res["pivot"].(map[string]any)
 	if !ok {
@@ -173,31 +172,15 @@ func (s *Server) pivotLabels(ctx context.Context, res map[string]any) {
 	pf := pv["field"].(fieldJSON)
 	cols := res["columns"].([]fieldJSON)
 	var labels map[string]string
-	if pf.RefKind == "catalog" {
-		if cat, ok := s.reg().Catalog(pf.RefName); ok {
-			var ids []string
-			for _, c := range cols {
-				if c.PivotValue != nil && *c.PivotValue != "" {
-					ids = append(ids, *c.PivotValue)
-				}
+	if pf.RefKind != "" {
+		var ids []string
+		for _, c := range cols {
+			if c.PivotValue != nil && *c.PivotValue != "" {
+				ids = append(ids, *c.PivotValue)
 			}
-			if len(ids) > 0 {
-				recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.CatalogTable(cat.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpIn, Value: ids}}})
-				if err == nil {
-					lf := ""
-					for _, f := range cat.Attributes {
-						if f.Type == metadata.TypeString && (lf == "" || f.Name == "title" || f.Name == "name") {
-							lf = f.Name
-						}
-					}
-					labels = map[string]string{}
-					for _, rec := range recs {
-						if v, ok := rec.Fields[lf].(string); ok {
-							labels[strings.ToLower(rec.ID)] = v
-						}
-					}
-				}
-			}
+		}
+		if len(ids) > 0 {
+			labels = s.refLabelMap(ctx, pf.RefKind, pf.RefName, ids...)
 		}
 	}
 	for i, c := range cols {
@@ -205,9 +188,10 @@ func (s *Server) pivotLabels(ctx context.Context, res map[string]any) {
 			continue
 		}
 		v := *c.PivotValue
+		label, isRef := labels[v]
 		switch {
-		case labels != nil && labels[strings.ToLower(v)] != "":
-			cols[i].Synonyms = map[string]string{"en": labels[strings.ToLower(v)]}
+		case isRef:
+			cols[i].Synonyms = map[string]string{"en": closedRefText(label, v)}
 		case len(pf.ValueSynonyms) > 0 && pf.ValueSynonyms[v] != nil:
 			cols[i].Synonyms = pf.ValueSynonyms[v]
 		case v == "":
