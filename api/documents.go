@@ -273,7 +273,8 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 
 // documentListQuery - hujjatlar ro'yxati so'rovi (deleted=false + so'rov parametrlari filtrlari) va
 // filtr uchun ma'lum maydonlar. handleDocumentList va handleDocumentCounts (B38) umumiy.
-func documentListQuery(doc *metadata.DocumentDef, r *http.Request) (storage.Query, map[string]metadata.FieldDef, error) {
+// hidden - foydalanuvçidan yaşirilgan maydonlar: ular böyiça filtr va saralaş errHiddenField beradi.
+func documentListQuery(doc *metadata.DocumentDef, r *http.Request, hidden map[string]bool) (storage.Query, map[string]metadata.FieldDef, error) {
 	q := storage.Query{
 		Table:     postgres.DocumentTable(doc.Name),
 		Where:     []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}},
@@ -292,7 +293,11 @@ func documentListQuery(doc *metadata.DocumentDef, r *http.Request) (storage.Quer
 	if len(doc.States) > 0 {
 		known["state"] = metadata.FieldDef{Name: "state", Type: metadata.TypeEnum, Values: doc.States}
 	}
-	if err := applyListFiltersSearch(&q, r, known, doc.SearchSet, documentSearchPaths(doc), sectionTableOf(doc)); err != nil { // search_fields (2026-12-17)
+	search, err := hideListFields(&q, r, hidden, known, documentSearchPaths(doc))
+	if err != nil {
+		return q, known, err
+	}
+	if err := applyListFiltersSearch(&q, r, known, doc.SearchSet, search, sectionTableOf(doc)); err != nil { // search_fields (2026-12-17)
 		return q, known, err
 	}
 	return q, known, nil
@@ -313,9 +318,9 @@ func (s *Server) handleDocumentCounts(w http.ResponseWriter, r *http.Request) {
 	}
 	r2 := r.Clone(r.Context())
 	r2.URL.RawQuery = qs.Encode()
-	base, _, err := documentListQuery(doc, r2)
+	base, _, err := documentListQuery(doc, r2, s.hiddenFor(r, metadata.PermDocuments, doc.Name))
 	if err != nil {
-		writeError(w, err)
+		writeListError(w, err)
 		return
 	}
 	conds, deny, err := principalOf(r).scope(metadata.PermDocuments, s.canonicalName(metadata.PermDocuments, doc.Name), metadata.ActionRead).conditions()
@@ -376,9 +381,10 @@ func (s *Server) handleDocumentList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	q, known, err := documentListQuery(doc, r)
+	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
+	q, known, err := documentListQuery(doc, r, hidden)
 	if err != nil {
-		writeError(w, err)
+		writeListError(w, err)
 		return
 	}
 	if !s.applyRowScope(w, r, &q, metadata.PermDocuments, doc.Name) {
@@ -398,7 +404,6 @@ func (s *Server) handleDocumentList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
 	if !xl {
 		if err := s.attachIncomplete(r.Context(), principalOf(r), doc, recs, out); err != nil {
 			writeError(w, err)

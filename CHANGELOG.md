@@ -13,6 +13,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   API tokeni, oçiq sessiyasi va Telegram bog'lanişi yangi foydalanuvçi huquqi bilan yana işlardi. Endi ular foydalanuvçi
   bilan birga öçadi; eski versiyadan qolganlari yangi foydalanuvçi yaratilayotganda tozalanadi.
   Test: `TestSQLite_DeletedUserAccessNotRevived`.
+- **Yaşirin maydonni filtr orqali bilib bölmaydi.** Rolda `hidden_fields` bilan yaşirilgan maydon javobda yöq edi, lekin
+  `?price=777.77` kabi filtr yozuv topilişi yoki topilmasligi bilan qiymatni taxmin qilişga imkon berardi. Endi
+  maʼlumotnoma, hujjat (sanagiçlari ham) va maʼlumot registri röyxatida yaşirin maydon böyiça filtr, oraliq va saralaş - 403;
+  qidiruv va `order_by` uni hisobga olmaydi. **Diqqat:** sxemadagi `choice_filter` yoki jurnal `where:` şu rolga yaşirin
+  maydonga tayansa, ular ham endi 403 beradi. Testlar: `TestSQLite_HiddenFieldFilters`, `TestIntegration_HiddenFieldFilters`.
 
 **Qoldiq nazorati**
 

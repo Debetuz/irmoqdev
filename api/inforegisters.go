@@ -80,7 +80,12 @@ func (s *Server) handleInfoRegisterFind(w http.ResponseWriter, r *http.Request) 
 		order = append(order, "period")
 	}
 	q := storage.Query{Table: postgres.InfoRegisterTable(ir.Name), OrderBy: order}
-	if err := applyListFilters(&q, r, infoFilterFields(ir)); err != nil {
+	known, hidden := infoFilterFields(ir), s.hiddenFor(r, metadata.PermInfoRegisters, ir.Name)
+	if _, err := hideListFields(&q, r, hidden, known, nil); err != nil {
+		writeListError(w, err)
+		return
+	}
+	if err := applyListFilters(&q, r, known); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -96,7 +101,7 @@ func (s *Server) handleInfoRegisterFind(w http.ResponseWriter, r *http.Request) 
 	for i, rec := range recs {
 		out[i] = recordJSON(rec)
 	}
-	writeJSON(w, http.StatusOK, maskList(expandCharsList(out, charFieldNames(ir.Fields)), s.hiddenFor(r, metadata.PermInfoRegisters, ir.Name)))
+	writeJSON(w, http.StatusOK, maskList(expandCharsList(out, charFieldNames(ir.Fields)), hidden))
 }
 
 // POST /api/v1/info-registers/{name} — tana: barcha o'lchovlar va maydonlar

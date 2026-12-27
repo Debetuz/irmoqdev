@@ -1,10 +1,13 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Maydonni yashirish — maskalash (2026-10-02). Rolda `hidden_fields: {catalogs|documents|info_registers:
@@ -79,6 +82,69 @@ func (s *Server) writeHiddenOK(w http.ResponseWriter, r *http.Request, group, ob
 	return true
 }
 
+// errHiddenField - röyxat parametri yaşirin maydonga murojaat qilgan (403).
+var errHiddenField = errors.New("maydon siz uchun yashirin")
+
+// hideListFields - yaşirin maydonlarni röyxat sörovidan çiqaradi: ular böyiça filtr, oraliq va saralaş - errHiddenField
+// (aks holda "topildi / topilmadi" javobi qiymatni taxmin qilişga imkon beradi); `q` qidiruvi (known va paths) va sxemaning
+// standart tartibi (order_by) ularni hisobga olmaydi. applyListFilters'dan OLDIN çaqiriladi.
+func hideListFields(q *storage.Query, r *http.Request, hidden map[string]bool, known map[string]metadata.FieldDef,
+	paths []metadata.SearchPath) ([]metadata.SearchPath, error) {
+	if len(hidden) == 0 {
+		return paths, nil
+	}
+	for key, vals := range r.URL.Query() {
+		names := []string{key}
+		if key == "sort" {
+			names = append(names, vals...)
+		}
+		if base, _, ok := strings.Cut(key, "."); ok {
+			names = append(names, base)
+		}
+		if base, ok := strings.CutSuffix(key, "__in"); ok {
+			names = append(names, base)
+		}
+		if base, _, ok := rangeKey(key); ok {
+			names = append(names, base)
+		}
+		for _, n := range names {
+			if hidden[n] {
+				return nil, fmt.Errorf("%w: %q bo'yicha filtrlab yoki saralab bo'lmaydi", errHiddenField, n)
+			}
+		}
+	}
+	for f := range hidden {
+		delete(known, f)
+	}
+	var keys []storage.OrderKey
+	for _, k := range q.OrderKeys {
+		if !hidden[k.Column] {
+			keys = append(keys, k)
+		}
+	}
+	q.OrderKeys = keys
+	return hideSearchPaths(paths, hidden), nil
+}
+
+func hideSearchPaths(paths []metadata.SearchPath, hidden map[string]bool) []metadata.SearchPath {
+	out := make([]metadata.SearchPath, 0, len(paths))
+	for _, p := range paths {
+		if p.Section != "" || !hidden[p.Field] {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// writeListError - röyxat parametrlari xatosi: yaşirin maydon - 403, qolgani odatdagidek.
+func writeListError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errHiddenField) {
+		writeRowForbidden(w, err)
+		return
+	}
+	writeError(w, err)
+}
+
 // metaFieldNames — /metadata javobidagi maydon ro'yxatidan yashirinlarini olib tashlaydi.
 func filterFieldJSON(fs []fieldJSON, hidden map[string]bool) []fieldJSON {
 	if len(hidden) == 0 {
@@ -107,6 +173,15 @@ func (s *Server) maskMetadata(p *principal, group string, list []map[string]any,
 		}
 		if fs, ok := it[fieldsKey].([]fieldJSON); ok {
 			it[fieldsKey] = filterFieldJSON(fs, hidden)
+		}
+		if names, ok := it["search_fields"].([]string); ok && names != nil { // hammasi yaşirin bölsa [] - ekranda qidiruv öçiq
+			keep := make([]string, 0, len(names))
+			for _, n := range names {
+				if !hidden[n] { // "qism.maydon" yaşirilmaydi - hidden_fields faqat sarlavha maydonlari
+					keep = append(keep, n)
+				}
+			}
+			it["search_fields"] = keep
 		}
 		if form, ok := it["form"].(map[string]any); ok {
 			if groups, ok := form["groups"].([]map[string]any); ok {

@@ -178,7 +178,13 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 		q.OrderKeys = append([]storage.OrderKey{{Column: metadata.HierarchyIsGroup, Desc: true}}, q.OrderKeys...)
 	}
 	known := fieldMap(cat.Attributes)
-	if err := applyListFiltersSearch(&q, r, known, cat.SearchSet, cat.SearchFields, nil); err != nil { // search_fields (2026-12-17)
+	hidden := s.hiddenFor(r, metadata.PermCatalogs, cat.Name)
+	search, err := hideListFields(&q, r, hidden, known, cat.SearchFields)
+	if err != nil {
+		writeListError(w, err)
+		return
+	}
+	if err := applyListFiltersSearch(&q, r, known, cat.SearchSet, search, nil); err != nil { // search_fields (2026-12-17)
 		writeError(w, err)
 		return
 	}
@@ -195,7 +201,6 @@ func (s *Server) handleCatalogList(w http.ResponseWriter, r *http.Request) {
 	for i, rec := range recs {
 		out[i] = recordJSON(rec)
 	}
-	hidden := s.hiddenFor(r, metadata.PermCatalogs, cat.Name)
 	if xl {
 		s.writeListXLSX(w, r, cat.Name, pickSyn(cat.Synonyms, lang, cat.Name), lang, pickListCols(fieldCols(cat.Attributes, hidden, lang), wantCols), maskList(out, hidden))
 		return
