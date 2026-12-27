@@ -239,6 +239,7 @@ Change the template's bot only where the request differs. Never call the Telegra
 |---|---|
 | "Go not found", "gcc", "C compiler", "CGO" | You left the path. Use only `new-app.cmd` / `build-app.cmd`. |
 | "running scripts is disabled" (ExecutionPolicy) | Run the `.cmd` files, not the `.ps1` files. |
+| nothing happens after "Checking the downloaded platform", or the window closes with no `READY` | An antivirus is holding the freshly downloaded `irmoq.exe` (first start only; it can freeze the whole command). Allow `irmoq.exe` in the antivirus (answer its question), close the window and run `build-app.cmd <Name>`: the platform is already downloaded. If `scripts\new-app.ps1` was removed by the antivirus, restore it (`git checkout scripts/new-app.ps1`) and add the folder to the exclusions. |
 | "No suitable GitHub release and Go is not installed" | The template needs a newer platform than the latest release. Ask the user to install Go from https://go.dev/dl (a C compiler is NOT needed) and run the same command again: the script builds the platform itself. |
 | `XATO (sxema): - documents/x.yaml: ...` | A configuration error: open that file, fix the named line. |
 | test `FAIL` | A business rule test failed: read the message, fix the document script or the test. |

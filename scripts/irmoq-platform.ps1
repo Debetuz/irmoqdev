@@ -14,6 +14,24 @@ function Get-IrmoqVersion([string]$exe) {
     return [version]"0.0.0"
 }
 
+# Test-IrmoqStarts - does a freshly downloaded irmoq.exe start at all? An antivirus may hold a new unknown .exe on
+# its first start, and it holds the very system call that creates the process: the calling thread does not get the
+# control back, so a time limit in the same thread never fires (seen 2026-12-27 with 0.60.0: "Downloading ..." and
+# then nothing for ten minutes). The start is therefore tried in a second thread and this one only waits.
+function Test-IrmoqStarts([string]$exe, [int]$TimeoutSec = 90) {
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript({ param($e) (& $e version 2>$null) -join " " }).AddArgument($exe)
+    $h = $ps.BeginInvoke()
+    if (-not $h.AsyncWaitHandle.WaitOne($TimeoutSec * 1000)) {
+        # Best effort: a copy that merely hangs is stopped; one held by an antivirus cannot be stopped.
+        Get-Process -Name irmoq -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force -ErrorAction SilentlyContinue
+        return $false
+    }
+    $out = $ps.EndInvoke($h)
+    $ps.Dispose()
+    return ("$out" -match "IRMOQ\s+[0-9]+\.[0-9]+\.[0-9]+")
+}
+
 function Get-LatestReleaseTag {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     $req = [Net.HttpWebRequest]::Create("https://github.com/$IrmoqRepo/releases/latest")
@@ -102,6 +120,22 @@ function Get-IrmoqPlatform([string]$Root, [string]$Irmoq = "", [version]$MinVers
     }
     $exe = $null
     try { $exe = Get-ReleasePlatform $cache } catch { Write-Warning $_.Exception.Message }
+    if ($exe) {
+        # Said BEFORE the first start: an antivirus can freeze this whole script together with the new irmoq.exe,
+        # and then nothing more can be printed (seen 2026-12-27; the time limit below covers other hangs).
+        Write-Host "Checking the downloaded platform. An antivirus may scan the new irmoq.exe on its first start."
+        Write-Host "If nothing happens for two minutes: allow irmoq.exe in the antivirus (answer its question),"
+        Write-Host "close this window and run build-app.cmd <Name> - the download is not repeated."
+        if (-not (Test-IrmoqStarts $exe)) {
+            # Not "throw": the held thread would keep PowerShell from printing the error and ending.
+            Write-Host ""
+            Write-Host "ERROR: IRMOQ was downloaded to $cache but did not start within 90 seconds."
+            Write-Host "Most likely an antivirus is checking the new irmoq.exe. If it shows a question, allow the program."
+            Write-Host "Then close this window and run build-app.cmd <Name>: the download is not repeated."
+            [Console]::Out.Flush()
+            [Environment]::Exit(1)
+        }
+    }
     if ($exe -and (Get-IrmoqVersion $exe) -ge $MinVersion) { return $exe }
     if ($exe) { Write-Warning "Latest release is $(Get-IrmoqVersion $exe), this configuration needs $MinVersion or newer" }
     $src = Build-SourcePlatform $Root $srcDir
