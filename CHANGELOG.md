@@ -18,6 +18,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   maʼlumotnoma, hujjat (sanagiçlari ham) va maʼlumot registri röyxatida yaşirin maydon böyiça filtr, oraliq va saralaş - 403;
   qidiruv va `order_by` uni hisobga olmaydi. **Diqqat:** sxemadagi `choice_filter` yoki jurnal `where:` şu rolga yaşirin
   maydonga tayansa, ular ham endi 403 beradi. Testlar: `TestSQLite_HiddenFieldFilters`, `TestIntegration_HiddenFieldFilters`.
+- **Jadval qismini fayl yoki buferdan töldiriş foydalanuvçining öz huquqi bilan işlaydi.** `import-rows` havolani nomi yoki
+  kodi böyiça butun maʼlumotnomadan qidirardi: uni öqişga ruxsati yöq yoki faqat öz qatorlarini köradigan (`row_access`) odam
+  boşqa yozuvning borligini va `id` sini bilib olardi, yaşirin maydon qiymati böyiça ham. Endi bular «topilmadi»; hisoblar
+  rejasi va import'ning boşqa turlarida ham şunday. Testlar: `TestSQLite_ImportRowsAccess`, `TestIntegration_ImportRowsAccess`.
 
 **Hisoblanadigan maydon**
 

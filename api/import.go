@@ -153,7 +153,7 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 		}
 		keyField = f
 	}
-	rs := newRefResolver(s, r.Context())
+	rs := newRefResolver(s, principalOf(r), r.Context())
 	existing := map[string]bool{}
 	if keyField.Name != "" {
 		recs, err := s.Store.Find(r.Context(), storage.Query{Table: postgres.CatalogTable(cat.Name)})
@@ -302,7 +302,7 @@ func (s *Server) handleDocumentImportRows(w http.ResponseWriter, r *http.Request
 		return
 	}
 	known := fieldMap(fields)
-	rs := newRefResolver(s, r.Context())
+	rs := newRefResolver(s, principalOf(r), r.Context())
 	var errs []importRowError
 	out := make([]map[string]any, 0, len(req.Rows))
 	for i, row := range req.Rows {
@@ -344,16 +344,19 @@ func (s *Server) handleDocumentImportRows(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]any{"rows": out})
 }
 
-// refResolver — matndan maydon qiymatiga; havolalar uchun ma'lumotnoma indeksi (so'rov davomida kesh).
+// refResolver — matndan maydon qiymatiga; havolalar uchun ma'lumotnoma indeksi (so'rov davomida kesh). Havola foydalanuvçining
+// öz huquqi bilan qidiriladi (tanlov röyxatidagidek): öqiş ruxsati yöq obyekt, doirasidan taşqari qator va yaşirin maydon
+// "topilmadi" - bor-yöqligi ham bilinmaydi.
 type refResolver struct {
 	s       *Server
+	p       *principal
 	ctx     context.Context
 	catalog map[string]map[string][]string // katalog -> kichik harfli matn -> id'lar
 	charts  map[string]map[string]string   // reja -> kod -> id
 }
 
-func newRefResolver(s *Server, ctx context.Context) *refResolver {
-	return &refResolver{s: s, ctx: ctx, catalog: map[string]map[string][]string{}, charts: map[string]map[string]string{}}
+func newRefResolver(s *Server, p *principal, ctx context.Context) *refResolver {
+	return &refResolver{s: s, p: p, ctx: ctx, catalog: map[string]map[string][]string{}, charts: map[string]map[string]string{}}
 }
 
 // value — matnni FieldDef'ga mos JSON-ko'rinishdagi qiymatga aylantiradi (coerceFields kutgan shakl:
@@ -433,17 +436,28 @@ func normalizeNumber(t string) string {
 }
 
 func (rs *refResolver) catalogID(cat *metadata.CatalogDef, text string) (any, error) {
+	if !rs.p.can(metadata.PermCatalogs, cat.Name, metadata.ActionRead) {
+		return nil, fmt.Errorf("%w: %s maʼlumotnomasini öqişga ruxsat yöq", errImportNotFound, cat.Name)
+	}
 	idx, ok := rs.catalog[cat.Name]
 	if !ok {
-		recs, err := rs.s.Store.Find(rs.ctx, storage.Query{Table: postgres.CatalogTable(cat.Name), Where: []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}}})
+		conds, deny, err := rs.p.scope(metadata.PermCatalogs, cat.Name, metadata.ActionRead).conditions()
 		if err != nil {
 			return nil, err
 		}
+		var recs []storage.Record
+		if !deny {
+			where := append([]storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}}, conds...)
+			if recs, err = rs.s.Store.Find(rs.ctx, storage.Query{Table: postgres.CatalogTable(cat.Name), Where: where}); err != nil {
+				return nil, err
+			}
+		}
+		hidden := rs.p.hiddenSet(metadata.PermCatalogs, cat.Name)
 		idx = map[string][]string{}
 		for _, rec := range recs {
 			seen := map[string]bool{}
 			for _, f := range cat.Attributes {
-				if f.Type != metadata.TypeString {
+				if f.Type != metadata.TypeString || hidden[f.Name] {
 					continue
 				}
 				if v, ok := rec.Fields[f.Name].(string); ok && v != "" {
@@ -468,6 +482,9 @@ func (rs *refResolver) catalogID(cat *metadata.CatalogDef, text string) (any, er
 }
 
 func (rs *refResolver) accountID(chart, code string) (any, error) {
+	if !rs.p.can(metadata.PermCharts, chart, metadata.ActionRead) {
+		return nil, fmt.Errorf("%w: %s hisoblar rejasini öqişga ruxsat yöq", errImportNotFound, chart)
+	}
 	idx, ok := rs.charts[chart]
 	if !ok {
 		recs, err := rs.s.Store.Find(rs.ctx, storage.Query{Table: postgres.ChartTable(chart)})
@@ -515,7 +532,7 @@ func (s *Server) handleInfoRegisterImport(w http.ResponseWriter, r *http.Request
 		return
 	}
 	known := infoKnownFields(ir)
-	rs := newRefResolver(s, r.Context())
+	rs := newRefResolver(s, principalOf(r), r.Context())
 	table := postgres.InfoRegisterTable(ir.Name)
 	var errs []importRowError
 	var recs []storage.Record
