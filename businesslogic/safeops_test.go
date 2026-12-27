@@ -106,3 +106,28 @@ func TestScript_UnknownNamesAreErrors(t *testing.T) {
 		t.Errorf("CheckNames: %+v", ps)
 	}
 }
+
+// C-F31: tenglik operandlar tartibiga bog'liq emas: decimal qaysi tomonda tursa ham qiymat böyiça.
+func TestScript_DecimalEqualityBothSides(t *testing.T) {
+	reg := &metadata.SchemaRegistry{Modules: map[string]string{"m": "export {same: func(a, b) { return a == b }}"}}
+	const vars = "d := decimal(\"5.00\")\nn := 5\ns := \"5\"\nrow := {n: 5, list: [4, 5]}\nf := func(x) { return x }\n"
+	for expr, want := range map[string]string{
+		`5 == decimal("5")`: "true", `decimal("5") == 5`: "true", `5 != decimal("5")`: "false", `6 == d`: "false", `6 != d`: "true",
+		`n == d`: "true", `s == d`: "true", `"5.0" == d`: "true", `"abc" == d`: "false", `row.n == d`: "true", `row.list[1] == d`: "true",
+		`(n) == d`: "true", `n + 1 - 1 == d`: "true", `-n == d`: "false", `-n + 10 == d`: "true", `!(n == d)`: "false", `!s == d`: "false", `f(5) == d`: "true", `int("5") == d`: "true",
+		`10 / 2 == d`: "true", `n == d && 1 != 2`: "true", `n == d == true`: "true", `import("m").same(5, d)`: "true",
+		`undefined == d`: "false", `true == d`: "false", `[5] == d`: "false",
+		// Decimal'siz tenglik özgarmaydi.
+		`n == s`: "false", `n == 5.0`: "false", `s == "5"`: "true", `f("a") == f("a")`: "true", `[n, s] == [5, "5"]`: "true",
+		"n ==\n\t// izoh\n\td": "true",
+	} {
+		_, err := safeRun(reg, vars+"reject(string("+expr+"))")
+		if err == nil || !strings.Contains(err.Error(), "rad etdi: "+want+"\n") {
+			t.Errorf("%s: %v, kutilgan %q", expr, err, want)
+		}
+	}
+	// Qator raqamlari joyida qoladi.
+	if _, err := safeRun(reg, "a := 1\nif a == decimal(\"1\") {\n\tb := a / 0\n}"); err == nil || !strings.Contains(err.Error(), "(main):3:") {
+		t.Errorf("xato joyi: %v", err)
+	}
+}

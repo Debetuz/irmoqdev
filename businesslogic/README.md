@@ -82,7 +82,7 @@ kodning o'zidan tekshirilgan):**
 1. **Operator DOIM chap operand orqali hal qilinadi** (`vm.go`,
    `OpBinaryOp`: `left.BinaryOp(tok, right)`). `qty * 2` ishlaydi, lekin
    `2 * qty` **ISHLAMAYDI** (`Int.BinaryOp` Decimal turini tanimaydi).
-   Qoida: decimal ifodada decimal qiymat DOIM chapda.
+   Qoida: decimal ifodada decimal qiymat DOIM chapda. `==` va `!=` bundan mustasno: ular ikkala tartibda bir xil (0.61).
 2. **Unar minus (`-x`) qo'llab-quvvatlanmaydi** — `vm.go`dagi `OpMinus`
    FAQAT `*Int`/`*Float` uchun qotirilgan, custom turlar uchun umuman
    chaqirilmaydi. Shuning uchun manfiylash — `.neg()` METODI.

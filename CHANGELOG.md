@@ -37,6 +37,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Avval SQLite `CAST(123456 AS decimal(5,2))` uçun 123456.00 qaytarardi. Test: `TestExec_CastTooBig`.
 - Sörov tili: `SUBSTRING(s, 1, 9999999999)` PostgreSQL'da ham matn oxirigaça qaytaradi, avval xato berardi.
   Test: `TestExec_SubstringHuge`.
+- **Skript: `5 == decimal("5")` endi `true`.** Tenglik (`==`, `!=`) decimal qaysi tomonda tursa ham qiymat böyiça; avval son yoki
+  matn çapda bölsa javob jim `false` edi. **Diqqat:** şunday yozilgan şart endi boşqa tarmoqqa ötişi mumkin. Arifmetika va
+  `<`, `>` da decimal avvalgidek çapda turadi (aks holda aniq xato çiqadi). Test: `TestScript_DecimalEqualityBothSides`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

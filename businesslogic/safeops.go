@@ -16,12 +16,14 @@ import (
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
-// Tengo'ning özida hal bölmaydigan uç narsa (2026-12-27 sinovi, C-F32 va C-F33). Skript işga tuşişidan oldin matnning
+// Tengo'ning özida hal bölmaydigan narsalar (2026-12-27 sinovi, C-F31, C-F32 va C-F33). Skript işga tuşişidan oldin matnning
 // şu joylari almaştiriladi; qatorlar surilmaydi, `irmoq check` esa asl matnni tekşiradi:
 //
 //   - `a / b`, `a % b`, `/=`, `%=`: butun sonni nolga böliş VM içida Go panic bölib, xabar qatorsiz çiqardi, kasr son
 //     esa jim cheksizlik (+Inf) berardi. Endi böluvçi oldindan tekşiriladi - xatoda qator bor.
 //   - `int(x)` va `format(...)`: Tengo'nikilar Decimal'ni tanimaydi (int - undefined, `%.2f` - "%!f(...)").
+//   - `a == b`, `a != b`: Tengo faqat çap tomonning Equals'ini çaqiradi, int va string esa Decimal'ni tanimaydi -
+//     `5 == decimal("5")` jim false edi, teskari tartibda true. Endi ikkala tartib bir xil.
 //
 // Modullar global'larni körmagani uçun bular `import(safeModule)` orqali çaqiriladi.
 const safeModule = "__irmoq"
@@ -47,9 +49,32 @@ func (s *script) explain(err error) error {
 }
 
 var safeModuleAttrs = map[string]tengo.Object{
+	"eq":     &tengo.UserFunction{Name: "eq", Value: eitherSide},
 	"nz":     &tengo.UserFunction{Name: "nz", Value: nonZeroDivisor},
 	"int":    &tengo.UserFunction{Name: "int", Value: safeInt},
 	"format": &tengo.UserFunction{Name: "format", Value: safeFormat},
+}
+
+// eitherSide - `==` çap operandi: öng tomonda Decimal bölsa, soliştiriş uning qoidasi böyiça.
+func eitherSide(args ...tengo.Object) (tengo.Object, error) {
+	if len(args) != 1 {
+		return nil, tengo.ErrWrongNumArguments
+	}
+	switch args[0].(type) {
+	case *tengo.Int, *tengo.String:
+		return &leftOperand{Object: args[0]}, nil
+	}
+	return args[0], nil
+}
+
+// leftOperand faqat `==` va `!=` içida yaşaydi, skript qiymatiga aylanmaydi.
+type leftOperand struct{ tengo.Object }
+
+func (l *leftOperand) Equals(r tengo.Object) bool {
+	if d, ok := r.(*Decimal); ok {
+		return d.Equals(l.Object)
+	}
+	return l.Object.Equals(r)
 }
 
 func nonZeroDivisor(args ...tengo.Object) (tengo.Object, error) {
@@ -247,7 +272,7 @@ var safeCache = struct {
 
 // safeSource - bajariladigan matn. Tahlil bölmaydigan matn özgarmaydi: xatosini kompilyator aytadi.
 func safeSource(src string) string {
-	if !strings.ContainsAny(src, "/%") && !strings.Contains(src, "int") && !strings.Contains(src, "format") {
+	if !strings.ContainsAny(src, "/%") && !strings.Contains(src, "==") && !strings.Contains(src, "!=") && !strings.Contains(src, "int") && !strings.Contains(src, "format") {
 		return src
 	}
 	safeCache.Lock()
@@ -307,17 +332,22 @@ func rewriteSafe(src string) string {
 		text string
 	}
 	var ins []insert
+	wrap := func(fn string, e parser.Expr) {
+		ins = append(ins, insert{file.Offset(startPos(e)), 1, safeRefOpen + fn + "("}, insert{file.Offset(e.End()), 0, ")"})
+	}
 	divisor := func(e parser.Expr) {
-		if !needsZeroCheck(e) {
-			return
+		if needsZeroCheck(e) {
+			wrap("nz", e)
 		}
-		ins = append(ins, insert{file.Offset(e.Pos()), 1, safeRefOpen + "nz("}, insert{file.Offset(e.End()), 0, ")"})
 	}
 	walkTengo(f, func(n parser.Node) {
 		switch x := n.(type) {
 		case *parser.BinaryExpr:
 			if x.Token == token.Quo || x.Token == token.Rem {
 				divisor(x.RHS)
+			}
+			if (x.Token == token.Equal || x.Token == token.NotEqual) && needsEitherSide(x.LHS, x.RHS) {
+				wrap("eq", x.LHS)
 			}
 		case *parser.AssignStmt:
 			if (x.Token == token.QuoAssign || x.Token == token.RemAssign) && len(x.RHS) == 1 {
@@ -364,6 +394,35 @@ func needsZeroCheck(e parser.Expr) bool {
 		id, ok := x.Func.(*parser.Ident)
 		return !ok || id.Name != "decimal"
 	case *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr, *parser.BinaryExpr, *parser.CondExpr:
+		return true
+	}
+	return false
+}
+
+// startPos - ifodaning haqiqiy boşi: Tengo'da `-x` ning Pos() i işorani hisobga olmaydi.
+func startPos(e parser.Expr) parser.Pos {
+	switch x := e.(type) {
+	case *parser.BinaryExpr:
+		return startPos(x.LHS)
+	case *parser.UnaryExpr:
+		return x.TokenPos
+	}
+	return e.Pos()
+}
+
+// needsEitherSide - çapda int yoki string, öngda Decimal bölişi mumkinmi. Öngdagi literal Decimal emas: skriptlardagi
+// tenglikning köpi (`x == "abc"`, `x == undefined`) özgarmaydi va sekinlaşmaydi.
+func needsEitherSide(l, r parser.Expr) bool {
+	switch r.(type) {
+	case *parser.IntLit, *parser.FloatLit, *parser.StringLit, *parser.CharLit, *parser.BoolLit, *parser.UndefinedLit, *parser.ArrayLit, *parser.MapLit:
+		return false
+	}
+	switch x := l.(type) {
+	case *parser.CallExpr:
+		id, ok := x.Func.(*parser.Ident)
+		return !ok || id.Name != "decimal"
+	case *parser.IntLit, *parser.StringLit, *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr,
+		*parser.BinaryExpr:
 		return true
 	}
 	return false
