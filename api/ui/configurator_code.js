@@ -413,7 +413,7 @@ async function showTests() {
         row.ok = r.ok; row.checks = checks.length;
         note.textContent = t("cfg.tests_checks", { n: checks.length, sec: (r.ms / 1000).toFixed(1) });
         if (r.error) out.append(el("div", { class: "err" }, r.error));
-        for (const c of bad) out.append(el("div", { class: "err" }, c.name + (c.message ? ": " + c.message : "")));
+        for (const c of bad) out.append(el("div", { class: "err" }, c.name + (c.message ? ": " + c.message : "") + (c.line ? ` (tests/${name}.tengo:${c.line})` : "")));
       } catch (err) { row.ok = false; out.append(el("div", { class: "err" }, err.message)); }
       st.textContent = row.ok ? "✓" : "✗"; st.className = "ts-state " + (row.ok ? "ok" : "err");
     } };

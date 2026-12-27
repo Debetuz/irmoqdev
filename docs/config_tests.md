@@ -13,10 +13,11 @@ irmoq test -schema configs/savdo -run fifo       # nomi böyiça filtr (regexp)
 irmoq test -schema configs/savdo -format junit -out report.xml   # CI uçun (pretty | tap | junit)
 ```
 
-Test - `<sxema>/tests/<nom>.tengo`. Har test **yangi vaqtinçalik bazada** işlaydi (SQLite, sxemadan
+Test - `<sxema>/tests/<nom>.tengo`, ost papkalarda ham (`tests/sales/discount.tengo` nomi - `sales/discount`). Har test **yangi vaqtinçalik bazada** işlaydi (SQLite, sxemadan
 yaratiladi, oxirida öçiriladi) - testlar bir-biriga taʼsir qilmaydi. Yordamçilar dasturning haqiqiy HTTP
 APIʼsini çaqiradi: tekşiruvlar, rollar va qator çeklovlari foydalanuvçi işlagandagidek işlaydi.
-Biror tekşiruv ötmasa yoki skript xato bersa, buyruq 1 kodi bilan tugaydi. `irmoq pack` testlarni
+Biror tekşiruv ötmasa, skript xato bersa yoki testda birorta `assert.*` bajarilmasa, buyruq 1 kodi bilan
+tugaydi. Yiqilgan tekşiruv yonida fayl va qator çiqadi: `(.../tests/fifo_sale.tengo:12)`. `irmoq pack` testlarni
 dasturga qöşmaydi.
 
 | Yordamçi | Nima qiladi |
@@ -34,7 +35,7 @@ dasturga qöşmaydi.
 
 Tekşiruvlar: `assert.equal(a, b, izoh)`, `not_equal`, `is_true`, `is_false`, `ok(natija, izoh)` (xato qiymati yoki `false` - yiqiladi),
 `fails(natija, matn_qismi, izoh)`, `fail(izoh)`, `assert.role_can(rol, guruh, obyekt, amal)`,
-`role_cannot(...)`. Yordamçi xatoda (masalan ötkaziş rad etildi) test töxtamaydi - Tengo `error`
+`role_cannot(...)` (nomi sxemada yöq rol, obyekt yoki nomaʼlum amal - yiqiladi). Yordamçi xatoda (masalan ötkaziş rad etildi) test töxtamaydi - Tengo `error`
 qaytadi va uni `assert.fails` tekşiradi. Summalar matn ("12.50"); `assert.equal` sonlarni decimal
 sifatida soliştiradi ("5" == "5.000" == 5).
 

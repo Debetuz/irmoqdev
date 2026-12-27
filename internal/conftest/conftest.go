@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -45,6 +46,7 @@ type Check struct {
 	Name    string `json:"name"`
 	OK      bool   `json:"ok"`
 	Message string `json:"message,omitempty"`
+	Line    int    `json:"line,omitempty"` // test faylidagi qator
 }
 
 // Result - bitta test fayli natijasi.
@@ -56,9 +58,9 @@ type Result struct {
 	Duration time.Duration `json:"duration"`
 }
 
-// Passed - xatosiz va barcha tekshiruvlar o'tgan.
+// Passed - xatosiz, kamida bitta tekshiruv bor va hammasi o'tgan.
 func (r Result) Passed() bool {
-	if r.Error != "" {
+	if r.Error != "" || len(r.Checks) == 0 {
 		return false
 	}
 	for _, c := range r.Checks {
@@ -76,23 +78,39 @@ type Options struct {
 	Run       *regexp.Regexp // nil - hammasi; aks holda test nomi bo'yicha filtr
 }
 
-// Discover - `tests/*.tengo` fayllari (alifbo tartibida).
+// Discover - `tests/` dagi *.tengo fayllari, ost papkalari bilan (alifbo tartibida). Avval ost papkadagi testlar jim
+// tashlab ketilardi (C-F36).
 func Discover(schemaDir string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(schemaDir, Dir))
+	root := filepath.Join(schemaDir, Dir)
+	var out []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && p != root && strings.HasPrefix(d.Name(), "."):
+			return fs.SkipDir
+		case !d.IsDir() && strings.EqualFold(filepath.Ext(p), ".tengo"):
+			out = append(out, p)
+		}
+		return nil
+	})
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var out []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".tengo") {
-			out = append(out, filepath.Join(schemaDir, Dir, e.Name()))
-		}
-	}
 	sort.Strings(out)
 	return out, nil
+}
+
+// TestName - test nomi: tests/ ga nisbatan yöl, kengaytmasiz ("fifo_sale", "sales/discount").
+func TestName(schemaDir, file string) string {
+	rel, err := filepath.Rel(filepath.Join(schemaDir, Dir), file)
+	if err != nil {
+		rel = filepath.Base(file)
+	}
+	return filepath.ToSlash(strings.TrimSuffix(rel, filepath.Ext(rel)))
 }
 
 // Run - sxemani yuklaydi va testlarni bajaradi. Xato faqat sxema yuklanmasa yoki testlar topilmasa.
@@ -102,30 +120,27 @@ func Run(ctx context.Context, opts Options) ([]Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sxema yuklanmadi:\n%w", err)
 	}
-	var files []string
-	for _, d := range dirs {
-		var fs []string
-		if fs, err = Discover(d); err != nil {
-			break
-		}
-		files = append(files, fs...)
-	}
-	if err != nil {
-		return nil, err
-	}
 	var out []Result
-	for _, f := range files {
-		name := strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
-		if opts.Run != nil && !opts.Run.MatchString(name) {
-			continue
+	total := 0
+	for _, d := range dirs {
+		files, err := Discover(d)
+		if err != nil {
+			return nil, err
 		}
-		out = append(out, runFile(ctx, reg, name, f))
+		total += len(files)
+		for _, f := range files {
+			name := TestName(d, f)
+			if opts.Run != nil && !opts.Run.MatchString(name) {
+				continue
+			}
+			out = append(out, runFile(ctx, reg, name, f))
+		}
 	}
 	if len(out) == 0 {
-		if len(files) == 0 {
+		if total == 0 {
 			return nil, fmt.Errorf("testlar topilmadi: %s papkasida *.tengo fayl yo'q", filepath.Join(opts.SchemaDir, Dir))
 		}
-		return nil, fmt.Errorf("filtrga mos test yo'q (%d ta test bor)", len(files))
+		return nil, fmt.Errorf("filtrga mos test yo'q (%d ta test bor)", total)
 	}
 	return out, nil
 }
@@ -144,7 +159,7 @@ func runFile(ctx context.Context, reg *metadata.SchemaRegistry, name, file strin
 		return res
 	}
 	defer cleanup()
-	script := businesslogic.NewScript(reg, string(src))
+	script := businesslogic.NewScript(reg, businesslogic.MarkCallLines(string(src), "assert", "assert_at"))
 	for k, v := range e.globals() {
 		if err := script.Add(k, v); err != nil {
 			res.Error = err.Error()
@@ -164,6 +179,9 @@ func runFile(ctx context.Context, reg *metadata.SchemaRegistry, name, file strin
 		res.Error = businesslogic.ExplainScriptError(err, string(src), reg.Modules).Error()
 	}
 	res.Checks = e.checks
+	if res.Error == "" && len(res.Checks) == 0 {
+		res.Error = "birorta ham tekşiruv bajarilmadi - `assert.*` qöşing (tekşiruvsiz test heç narsani isbotlamaydi)"
+	}
 	res.Duration = time.Since(start)
 	return res
 }
@@ -237,11 +255,11 @@ func newEnv(reg *metadata.SchemaRegistry) (*env, func(), error) {
 	}, nil
 }
 
-func (e *env) record(name string, ok bool, msg string) {
+func (e *env) record(line int, name string, ok bool, msg string) {
 	if name == "" {
 		name = fmt.Sprintf("tekshiruv %d", len(e.checks)+1)
 	}
-	e.checks = append(e.checks, Check{Name: name, OK: ok, Message: msg})
+	e.checks = append(e.checks, Check{Name: name, OK: ok, Message: msg, Line: line})
 }
 
 // call - API so'rovi joriy foydalanuvchi nomidan. Javob tanasi (JSON, sonlar matn) yoki xato.

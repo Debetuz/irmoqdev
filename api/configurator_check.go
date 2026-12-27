@@ -110,12 +110,18 @@ func (s *Server) configTests() ([]string, error) {
 		return nil, errNoConfigTests
 	}
 	names := []string{}
-	entries, _ := fs.ReadDir(os.DirFS(s.SchemaDir), "tests")
-	for _, e := range entries {
-		if !e.IsDir() && strings.EqualFold(path.Ext(e.Name()), ".tengo") {
-			names = append(names, strings.TrimSuffix(e.Name(), path.Ext(e.Name())))
+	// Nomlar `irmoq test` dagi bilan bir xil: ost papkadagi test - "sales/discount" (conftest.TestName).
+	_ = fs.WalkDir(os.DirFS(s.SchemaDir), "tests", func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return nil //nolint:nilerr // tests/ yöq - röyxat böş
+		case d.IsDir() && strings.HasPrefix(d.Name(), "."):
+			return fs.SkipDir
+		case !d.IsDir() && strings.EqualFold(path.Ext(p), ".tengo"):
+			names = append(names, strings.TrimSuffix(strings.TrimPrefix(p, "tests/"), path.Ext(p)))
 		}
-	}
+		return nil
+	})
 	return names, nil
 }
 

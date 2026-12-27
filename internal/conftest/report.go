@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 )
 
@@ -51,7 +52,7 @@ func writePretty(w io.Writer, results []Result) error {
 			if c.OK {
 				fmt.Fprintf(w, "     + %s\n", c.Name)
 			} else {
-				fmt.Fprintf(w, "     - %s: %s\n", c.Name, c.Message)
+				fmt.Fprintf(w, "     - %s: %s%s\n", c.Name, c.Message, at(r, c, " (", ")"))
 			}
 		}
 		if r.Error != "" {
@@ -79,7 +80,7 @@ func writeTAP(w io.Writer, results []Result) error {
 			if c.OK {
 				fmt.Fprintf(w, "ok %d - %s: %s\n", i, r.Name, tapLine(c.Name))
 			} else {
-				fmt.Fprintf(w, "not ok %d - %s: %s\n  ---\n  message: %q\n  ...\n", i, r.Name, tapLine(c.Name), c.Message)
+				fmt.Fprintf(w, "not ok %d - %s: %s\n  ---\n  message: %q\n%s  ...\n", i, r.Name, tapLine(c.Name), c.Message, at(r, c, "  at: ", "\n"))
 			}
 		}
 		if r.Error != "" {
@@ -88,6 +89,14 @@ func writeTAP(w io.Writer, results []Result) error {
 		}
 	}
 	return nil
+}
+
+// at - yiqilgan tekşiruv joyi ("tests/fifo.tengo:12"), qatori nomaʼlum bölsa böş.
+func at(r Result, c Check, before, after string) string {
+	if c.Line == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s%s:%d%s", before, filepath.ToSlash(r.File), c.Line, after)
 }
 
 func tapLine(s string) string {
@@ -129,7 +138,7 @@ func writeJUnit(w io.Writer, results []Result) error {
 		for _, c := range r.Checks {
 			jc := junitCase{Name: c.Name, Class: r.Name}
 			if !c.OK {
-				jc.Failure = &junitFailure{Message: c.Message, Text: c.Message}
+				jc.Failure = &junitFailure{Message: c.Message, Text: c.Message + at(r, c, "\n", "")}
 				s.Failures++
 			}
 			s.Cases = append(s.Cases, jc)

@@ -38,7 +38,15 @@ func (e *env) globals() map[string]tengo.Object {
 		return &tengo.UserFunction{Name: name, Value: f}
 	}
 	return map[string]tengo.Object{
-		"assert":         e.assertModule(),
+		"assert": e.assertModule(0),
+		// assert.x(...) bajarişdan oldin assert_at(<qator>).x(...) ga aylantiriladi (businesslogic.MarkCallLines).
+		"assert_at": fn("assert_at", func(args ...tengo.Object) (tengo.Object, error) {
+			line := 0
+			if len(args) > 0 {
+				line, _ = tengo.ToInt(args[0])
+			}
+			return e.assertModule(line), nil
+		}),
 		"catalogs":       &namespace{kind: "catalogs", e: e},
 		"documents":      &namespace{kind: "documents", e: e},
 		"registers":      &namespace{kind: "registers", e: e},
@@ -437,7 +445,8 @@ func (e *env) clockSet(args ...tengo.Object) (tengo.Object, error) {
 
 // ---- assert ----
 
-func (e *env) assertModule() tengo.Object {
+// assertModule - line: çaqiruv qatori (0 - nomaʼlum); yiqilgan tekşiruv fayldagi joyi bilan çiqadi.
+func (e *env) assertModule(line int) tengo.Object {
 	fn := func(name string, f tengo.CallableFunc) *tengo.UserFunction {
 		return &tengo.UserFunction{Name: "assert." + name, Value: f}
 	}
@@ -459,7 +468,7 @@ func (e *env) assertModule() tengo.Object {
 			if !ok {
 				msg = fmt.Sprintf("kutilgan %s, olingan %s", show(b), show(a))
 			}
-			e.record(label(args, 2), ok, msg)
+			e.record(line, label(args, 2), ok, msg)
 			return tengo.UndefinedValue, nil
 		}),
 		"not_equal": fn("not_equal", func(args ...tengo.Object) (tengo.Object, error) {
@@ -472,7 +481,7 @@ func (e *env) assertModule() tengo.Object {
 			if !ok {
 				msg = "qiymatlar teng: " + show(a)
 			}
-			e.record(label(args, 2), ok, msg)
+			e.record(line, label(args, 2), ok, msg)
 			return tengo.UndefinedValue, nil
 		}),
 		"true": fn("true", func(args ...tengo.Object) (tengo.Object, error) {
@@ -480,7 +489,7 @@ func (e *env) assertModule() tengo.Object {
 				return nil, tengo.ErrWrongNumArguments
 			}
 			ok := !args[0].IsFalsy() && !isErr(args[0])
-			e.record(label(args, 1), ok, ifFail(ok, "rost kutilgan, olingan "+show(toGo(args[0]))))
+			e.record(line, label(args, 1), ok, ifFail(ok, "rost kutilgan, olingan "+show(toGo(args[0]))))
 			return tengo.UndefinedValue, nil
 		}),
 		"false": fn("false", func(args ...tengo.Object) (tengo.Object, error) {
@@ -488,7 +497,7 @@ func (e *env) assertModule() tengo.Object {
 				return nil, tengo.ErrWrongNumArguments
 			}
 			ok := args[0].IsFalsy() && !isErr(args[0])
-			e.record(label(args, 1), ok, ifFail(ok, "yolg'on kutilgan, olingan "+show(toGo(args[0]))))
+			e.record(line, label(args, 1), ok, ifFail(ok, "yolg'on kutilgan, olingan "+show(toGo(args[0]))))
 			return tengo.UndefinedValue, nil
 		}),
 		// is_true / is_false - yuqoridagilarning yoziladigan nomi: Tengo'da `true` va `false` kalit söz, şuning uçun
@@ -498,7 +507,7 @@ func (e *env) assertModule() tengo.Object {
 				return nil, tengo.ErrWrongNumArguments
 			}
 			ok := !args[0].IsFalsy() && !isErr(args[0])
-			e.record(label(args, 1), ok, ifFail(ok, "rost kutilgan, olingan "+show(toGo(args[0]))))
+			e.record(line, label(args, 1), ok, ifFail(ok, "rost kutilgan, olingan "+show(toGo(args[0]))))
 			return tengo.UndefinedValue, nil
 		}),
 		"is_false": fn("is_false", func(args ...tengo.Object) (tengo.Object, error) {
@@ -506,7 +515,7 @@ func (e *env) assertModule() tengo.Object {
 				return nil, tengo.ErrWrongNumArguments
 			}
 			ok := args[0].IsFalsy() && !isErr(args[0])
-			e.record(label(args, 1), ok, ifFail(ok, "yolg'on kutilgan, olingan "+show(toGo(args[0]))))
+			e.record(line, label(args, 1), ok, ifFail(ok, "yolg'on kutilgan, olingan "+show(toGo(args[0]))))
 			return tengo.UndefinedValue, nil
 		}),
 		"ok": fn("ok", func(args ...tengo.Object) (tengo.Object, error) {
@@ -516,11 +525,11 @@ func (e *env) assertModule() tengo.Object {
 			// Xato qiymati - yiqiladi. Mantiqiy `false` ham (2026-12-27 sinovi): `assert.ok(len(x) == 3, ...)` yoki
 			// `assert.ok(!is_error(r), ...)` deb yozilgan tekşiruv avval şart bajarilmasa ham ötib ketar edi.
 			if b, isBool := args[0].(*tengo.Bool); isBool && b.IsFalsy() {
-				e.record(label(args, 1), false, "şart bajarilmadi (false)")
+				e.record(line, label(args, 1), false, "şart bajarilmadi (false)")
 				return tengo.UndefinedValue, nil
 			}
 			ok := !isErr(args[0])
-			e.record(label(args, 1), ok, ifFail(ok, "xato: "+errText(args[0])))
+			e.record(line, label(args, 1), ok, ifFail(ok, "xato: "+errText(args[0])))
 			return tengo.UndefinedValue, nil
 		}),
 		"fails": fn("fails", func(args ...tengo.Object) (tengo.Object, error) {
@@ -537,19 +546,19 @@ func (e *env) assertModule() tengo.Object {
 					msg = "xato kutilgan, amal muvaffaqiyatli bajarildi"
 				}
 			}
-			e.record(label(args, 2), ok, msg)
+			e.record(line, label(args, 2), ok, msg)
 			return tengo.UndefinedValue, nil
 		}),
 		"fail": fn("fail", func(args ...tengo.Object) (tengo.Object, error) {
-			e.record(label(args, 0), false, "assert.fail")
+			e.record(line, label(args, 0), false, "assert.fail")
 			return tengo.UndefinedValue, nil
 		}),
-		"role_can":    fn("role_can", e.roleCheck(true)),
-		"role_cannot": fn("role_cannot", e.roleCheck(false)),
+		"role_can":    fn("role_can", e.roleCheck(line, true)),
+		"role_cannot": fn("role_cannot", e.roleCheck(line, false)),
 	}}
 }
 
-func (e *env) roleCheck(want bool) tengo.CallableFunc {
+func (e *env) roleCheck(line int, want bool) tengo.CallableFunc {
 	return func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) < 4 {
 			return nil, fmt.Errorf("assert.role_can(rol, guruh, obyekt, amal[, nom]) kutiladi")
@@ -578,11 +587,15 @@ func (e *env) roleCheck(want bool) tengo.CallableFunc {
 			}
 		}
 		if role == nil {
-			e.record(name, false, fmt.Sprintf("rol %q sxemada yo'q", s[0]))
+			e.record(line, name, false, fmt.Sprintf("rol %q sxemada yo'q", s[0]))
+			return tengo.UndefinedValue, nil
+		}
+		if p := e.reg.PermProblem(s[1], s[2], s[3]); p != "" {
+			e.record(line, name, false, p)
 			return tengo.UndefinedValue, nil
 		}
 		got := role.Can(s[1], s[2], s[3])
-		e.record(name, got == want, ifFail(got == want, fmt.Sprintf("rol ta'rifida ruxsat: %v", got)))
+		e.record(line, name, got == want, ifFail(got == want, fmt.Sprintf("rol ta'rifida ruxsat: %v", got)))
 		return tengo.UndefinedValue, nil
 	}
 }
