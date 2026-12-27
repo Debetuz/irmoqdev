@@ -6168,3 +6168,6 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
 - **Qator doirasi `before_write` dan keyin yana tekşiriladi, tekşiruv skript natijasi qöşiladigan joyda** (`applySet`, `api/hooks.go`):
   yaratiş, tahrir, `/repost`, import va sörov konsoli bitta yöldan ötadi, yangi yoziş yöli uni unuta olmaydi. Skript doirani
   toraytirsa yoki doira içida özgartirsa - ruxsat; çiqarib yuborsa - 403, heç narsa yozilmaydi.
+- **Tarixda yopiq nusxadan keyingi nusxa oldingi KÖRINADIGANI bilan soliştirilmaydi**, boş holat bilan soliştiriladi: aks holda
+  yopiq davrdagi özgariş keyingi nusxa muallifiga yozilib qolardi. Versiya raqamidagi boşliq qoldirildi - u qiymatni aytmaydi.
+  Qoida maydoni sxemaga keyin qöşilgan bölsa, undan oldingi nusxalar çeklangan foydalanuvçiga yopiq.

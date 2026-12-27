@@ -17,7 +17,8 @@ import (
 // obyektlarda har yozuvdan keyin to'liq holat saqlanadi; bu yerda versiyalar oldingisidan farqi bilan
 // beriladi (sarlavha maydonlari, tabel qismi qatorlari: qo'shildi / o'chirildi / o'zgardi - qator raqami bo'yicha).
 // Ruxsat - obyektni o'qish (authz "history"), qator cheklovi (withAuth, id bo'yicha), yashirin maydonlar
-// versiyalardan ham olib tashlanadi.
+// versiyalardan ham olib tashlanadi. Qator cheklovi har versiyaga O'ZINING maydonlari bo'yicha ham qo'llanadi
+// (2026-12-27): yozuv ilgari begona doirada bo'lgan bo'lsa, o'sha versiyalar ko'rinmaydi va farqqa ham kirmaydi.
 //
 //	GET /api/v1/history/{kind}/{name}/{id}/versions       {"enabled", "versions": [eng yangisi birinchi]}
 //	GET /api/v1/history/{kind}/{name}/{id}/versions/{n}   bitta versiyaning to'liq holati
@@ -61,6 +62,7 @@ type versionTarget struct {
 	order        []string // sarlavha maydonlari e'lon tartibida
 	sections     []string
 	hidden       map[string]bool
+	scope        rowScope
 }
 
 func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
@@ -77,6 +79,7 @@ func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
 			vt.order = append(vt.order, f.Name)
 		}
 		vt.hidden = s.hiddenFor(r, metadata.PermCatalogs, c.Name)
+		vt.scope = principalOf(r).scope(metadata.PermCatalogs, c.Name, metadata.ActionRead)
 	case "document":
 		d, ok := s.reg().Document(name)
 		if !ok {
@@ -90,6 +93,7 @@ func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
 		vt.order = append(vt.order, "posted", "state")
 		vt.sections = d.TabularOrder
 		vt.hidden = s.hiddenFor(r, metadata.PermDocuments, d.Name)
+		vt.scope = principalOf(r).scope(metadata.PermDocuments, d.Name, metadata.ActionRead)
 	default:
 		return vt, errBadKind(kind)
 	}
@@ -114,14 +118,18 @@ func (s *Server) handleVersions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	var prev *versionData
-	for _, v := range vs {
-		cur, err := decodeVersion(v.Data, vt.hidden)
+	var prev *versionData // nil - oldingisi yöq yoki yopiq: holat töliq beriladi, "eski qiymat" boş
+	for i, v := range vs {
+		cur, err := vt.decode(v.Data)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
-		vo := versionOut{Version: v.Version, At: v.At, User: v.User, Created: prev == nil, Fields: []fieldChange{}, Sections: []sectionDiff{}}
+		if cur == nil {
+			prev = nil
+			continue
+		}
+		vo := versionOut{Version: v.Version, At: v.At, User: v.User, Created: i == 0, Fields: []fieldChange{}, Sections: []sectionDiff{}}
 		base := prev
 		if base == nil {
 			base = &versionData{}
@@ -161,10 +169,13 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, v := range vs {
 			if v.Version == n {
-				data, err := decodeVersion(v.Data, vt.hidden)
+				data, err := vt.decode(v.Data)
 				if err != nil {
 					writeError(w, err)
 					return
+				}
+				if data == nil {
+					break // begona doiradagi holat - yöqdek
 				}
 				writeJSON(w, http.StatusOK, map[string]any{"version": v.Version, "at": v.At, "user": v.User, "fields": data.Fields, "sections": data.Sections})
 				return
@@ -174,7 +185,9 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 	writeError(w, fmt.Errorf("%w: versiya %d", storage.ErrNotFound, n))
 }
 
-func decodeVersion(raw json.RawMessage, hidden map[string]bool) (*versionData, error) {
+// decode - versiya holati, yaşirin maydonlarsiz; nil - şu holat foydalanuvçi doirasidan taşqarida (row_access). Doira
+// yaşirişdan OLDIN tekşiriladi: qoida maydonining özi yaşirin bölişi mumkin. Qoida maydoni hali bölmagan eski versiya - yopiq.
+func (vt versionTarget) decode(raw json.RawMessage) (*versionData, error) {
 	var d versionData
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return nil, fmt.Errorf("versiya o'qilmadi: %w", err)
@@ -182,13 +195,16 @@ func decodeVersion(raw json.RawMessage, hidden map[string]bool) (*versionData, e
 	if d.Fields == nil {
 		d.Fields = map[string]any{}
 	}
-	maskMap(d.Fields, hidden)
+	if !vt.scope.matches(d.Fields) {
+		return nil, nil
+	}
+	maskMap(d.Fields, vt.hidden)
 	delete(d.Fields, "created_at")
 	return &d, nil
 }
 
-// diffFields — o'zgargan maydonlar (e'lon tartibida, qolganlari alifbo bo'yicha). created: birinchi
-// versiya - faqat qiymati bor maydonlar.
+// diffFields — o'zgargan maydonlar (e'lon tartibida, qolganlari alifbo bo'yicha). created: soliştiradigan
+// oldingi versiya yöq - faqat qiymati bor maydonlar.
 func diffFields(order []string, old, cur map[string]any, created bool) []fieldChange {
 	out := []fieldChange{}
 	seen := map[string]bool{}

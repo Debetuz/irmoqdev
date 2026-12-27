@@ -46,6 +46,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qayta ötkazişda (`/repost`) joriy hujjat ham yoziş doirasida bölişi şart: «ötkazilganni özgartiriş» va «yoziş» huquqi
   ikki roldan kelsa, begona hujjatni öziniki qilib olsa bölardi.
   Testlar: `TestSQLite_RowAccessFinalState`, `TestIntegration_RowAccessFinalState`.
+- **Özgarişlar tarixi begona holatni körsatmaydi.** Qatorlari çeklangan foydalanuvçi hozir öz doirasidagi yozuvning tarixini
+  oçsa, yozuv ilgari boşqa doirada bölgan paytdagi nusxalari ham çiqardi, keyingi nusxada esa «eski qiymat» sifatida. Endi
+  doira har nusxaga öşa nusxaning maydonlari böyiça qöllanadi: yopig'i röyxatda yöq va raqami böyiça ham oçilmaydi, undan
+  keyingisi töliq holat bilan, «eski qiymat» siz beriladi. Testlar: `TestSQLite_VersionsRowAccess`, `TestIntegration_VersionsRowAccess`.
 
 **Hisoblanadigan maydon**
 

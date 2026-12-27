@@ -110,7 +110,7 @@ func runVersions(t *testing.T, ts *httptest.Server) {
 
 // Yashirin maydon versiyalardan ham olib tashlanadi; created_at farqlarga kirmaydi.
 func TestDecodeVersion_Hidden(t *testing.T) {
-	d, err := decodeVersion([]byte(`{"fields":{"title":"A","cost":"5.00","created_at":"x"},"sections":{}}`), map[string]bool{"cost": true})
+	d, err := versionTarget{hidden: map[string]bool{"cost": true}, scope: unrestrictedScope}.decode([]byte(`{"fields":{"title":"A","cost":"5.00","created_at":"x"},"sections":{}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
