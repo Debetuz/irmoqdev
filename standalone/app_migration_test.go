@@ -185,6 +185,81 @@ func TestRun_AppDataMigration_P9_Totals(t *testing.T) {
 	}
 }
 
+// Kutilayotgan, lekin yangi ölçovga aloqasiz migratsiya (2026-12-28): dastur oçilmaydi, sxema versiyasi yozilmaydi, eski
+// dastur bazani oçaveradi; skript tuzatilgaç yangilaniş ötadi.
+func TestRun_AppDataMigration_UnfilledDimension(t *testing.T) {
+	dbPath := filepath.Join(testutil.TempDir(t), "dim.db")
+	schema := func(ver, dims, lock, script string) fstest.MapFS {
+		app := "kind: app\nversion: \"" + ver + "\"\n"
+		fs := fstest.MapFS{
+			"catalogs/items.yaml": &fstest.MapFile{Data: []byte("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 100}\n")},
+			"registers/stock.yaml": &fstest.MapFile{Data: []byte("kind: register\nname: Stock\ntype: balance\ndimensions:\n  - {name: item, type: string, length: 20}\n" + dims +
+				"lock_order: [" + lock + "]\ntotals: {enabled: true}\nresources:\n  - {name: quantity, type: decimal, precision: 18, scale: 3}\n")},
+		}
+		if script != "" {
+			app += "migrations:\n  - {version: \"2.0.0\", script: migrations/m.tengo}\n"
+			fs["migrations/m.tengo"] = &fstest.MapFile{Data: []byte(script)}
+		}
+		fs["app.yaml"] = &fstest.MapFile{Data: []byte(app)}
+		return fs
+	}
+	v1 := schema("1.0.0", "", "item", "")
+	open := func(fs fstest.MapFS) {
+		t.Helper()
+		_, stop := startApp(t, fs, dbPath)
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db := func(q string, dest ...any) {
+		t.Helper()
+		e, err := sqlite.Open(dbPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = e.Close() }()
+		if len(dest) == 0 {
+			_, err = e.DB().Exec(q)
+		} else {
+			err = e.DB().QueryRow(q).Scan(dest...)
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	open(v1)
+	id := uuid.Must(uuid.NewV7()).String()
+	db("INSERT INTO register_stock (id, period, recorder_id, recorder_type, line_no, movement_kind, item, quantity, created_at) VALUES ('" + id + "', '2026-05-01T00:00:00.000000000Z', '" + id +
+		"', 'Manual', 1, 'receipt', 'A', '10.000', '2026-05-01T00:00:00.000000000Z')")
+	open(v1) // jamlanma eski kalit bilan töladi
+	const versionSQL = "SELECT value FROM " + metaTable + " WHERE key = '" + metaSchemaVersion + "'"
+	var before, after string
+	db(versionSQL, &before)
+
+	const warehouse = "  - {name: warehouse, type: string, length: 20}\n"
+	const unrelated = "migrate.ensure_catalog(\"Items\", \"title\", \"Non\")\n"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	err := Run(ctx, schema("2.0.0", warehouse, "item, warehouse", unrelated), Options{Addr: "127.0.0.1:0", DBPath: dbPath})
+	if err == nil || !strings.Contains(err.Error(), "Register.Stock") || !strings.Contains(err.Error(), "warehouse") {
+		t.Fatalf("töldirilmagan ölçov xatosi kutilgan: %v", err)
+	}
+	if db(versionSQL, &after); after != before {
+		t.Errorf("sxema versiyasi yozildi: %s -> %s", before, after)
+	}
+	open(v1)
+
+	open(schema("2.0.0", warehouse, "item, warehouse", unrelated+"migrate.fill_null(\"Register.Stock\", \"warehouse\", \"W1\")\n"))
+	var n int
+	var qty string
+	if db("SELECT COUNT(*), MAX(quantity) FROM totals_stock WHERE item = 'A' AND warehouse = 'W1'", &n, &qty); n != 1 || qty != "10.000" {
+		t.Errorf("jamlanma: %d qator, %s", n, qty)
+	}
+	if db(versionSQL, &after); after == before {
+		t.Error("sxema versiyasi yangilanmadi")
+	}
+}
+
 // migrate.ensure_constant (0.58): bor qiymatni qaytaradi va almaştirmaydi, böşini töldiradi, default'ni hisobga oladi.
 func TestRun_AppDataMigration_EnsureConstant(t *testing.T) {
 	dbPath := filepath.Join(testutil.TempDir(t), "ec.db")

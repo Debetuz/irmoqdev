@@ -122,6 +122,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   söralib, birining UUID ölçovida `B1` kabi matn bölsa, matn ölçovi (partiya) `B1` bölgan töğri kalit ham natijadan tuşib
   qolardi - qoldiq bor bölsa ham yöq körinardi. Endi faqat UUID ustunidagi notöğri qiymat hisobga olinadi; maʼlumot
   registrining oxirgi kesimida ham. SQLite'da bu xato yöq edi. Test: `TestRegisterKey_BadUUIDDropsOnlyItself`.
+- **Yangi ölçov haqiqatan töldirilgani tekşiriladi.** Registrga ölçov qöşilib, `app.yaml` migratsiyasi unga tegmasa
+  (masalan faqat maʼlumotnomani töldirsa), yangilaniş ötib ketardi: eski qoldiq ombor/taşkilotsiz qolar, keyingi kirim esa
+  jamlanma kaliti toqnaşuvi bilan yiqilardi. Endi majburiy ölçovda böş harakat qolsa migratsiya bekor böladi, sxema
+  versiyasi yozilmaydi va xato qaysi registr, qaysi ölçov ekanini hamda `migrate.fill_null` satrini körsatadi. Ixtiyoriy
+  ölçov böş qolişi mumkin, jamlanma kaliti esa har holda yangilanadi. SQLite va PostgreSQL. Testlar:
+  `TestRun_NewDimensionMustBeFilled`, `TestRun_NewDimensionRebuildsTotalsKey`, `TestRun_AppDataMigration_UnfilledDimension`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada

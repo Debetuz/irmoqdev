@@ -108,7 +108,8 @@ func (t migTx) table(kind, name string) string {
 }
 
 // Pending - ilovada hali bajarilmagan maʼlumot migratsiyasi bormi (P9). Bor bölsa registrga yangi
-// ölçov qöşilişi ruxsat: migratsiya skripti uni töldiradi, jamlanma qayta quriladi (tableShapeDiff).
+// ölçov qöşilişi ruxsat: migratsiya skripti uni töldiradi, jamlanma qayta quriladi (tableShapeDiff). Haqiqatan
+// töldirilganini Run skriptdan keyin tekşiradi (checkDimensions).
 func Pending(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry) (bool, error) {
 	if reg.App == nil {
 		return false, nil
@@ -259,6 +260,9 @@ func Run(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry, logf fun
 		logf("konfiguratsiya ma'lumot migratsiyasi bajarildi: %s (%s)", m.Version, m.Script)
 	}
 
+	if err := checkDimensions(ctx, tx, reg, touched); err != nil {
+		return err
+	}
 	// Jamlanma (totals) harakatlardan hosila: o'lchov to'ldirilgan registrning jamlanma jadvali yangi tuzilma
 	// bilan qayta yaratiladi (ADD COLUMN eski kalitni o'zgartirmaydi), bo'sh jadvalni ishga tushishdagi
 	// SyncTotals harakatlardan to'ldiradi. Shu tranzaksiyada - migratsiya bekor bo'lsa jamlanma ham joyida.
@@ -269,6 +273,80 @@ func Run(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry, logf fun
 		return fmt.Errorf("migratsiya tranzaksiyasini saqlashda xato: %w", err)
 	}
 	return nil
+}
+
+// checkDimensions - skriptlardan keyin: registrga qöşilgan ölçov haqiqatan töldirilganmi. Pending "kutilayotgan migratsiya
+// bor" deb yangi ölçovga ruxsat beradi, lekin skript boşqa iş qilgan bölişi mumkin (2026-12-28, Codex topilmasi): eski
+// harakatlar ölçovsiz qolib, jamlanma eski kalitda turardi va keyingi kirim kalit toqnaşuvi bilan yiqilardi.
+//
+// Majburiy ölçovda böş (NULL) harakat qolsa - xato, tranzaksiya bekor böladi. Ixtiyoriy ölçovda böş qiymat - töğri kalit
+// (matnda "" körinişida). Jamlanma kaliti sxemadagidan farq qilgan registr touched'ga qöşiladi - qayta quriladi.
+func checkDimensions(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, touched map[string]bool) error {
+	names := make(map[string]bool, len(reg.Registers))
+	for name := range reg.Registers {
+		names[name] = true
+	}
+	for _, name := range sortedNames(names) {
+		r := reg.Registers[name]
+		table := tx.table("Register", name)
+		want := map[string]bool{"month": true}
+		for _, d := range r.Dimensions {
+			col := strings.ToLower(d.Name)
+			want[col] = true
+			switch {
+			case d.Optional && d.Type == metadata.TypeString:
+				res, err := tx.exec(ctx, fmt.Sprintf(`UPDATE "%s" SET "%s" = '' WHERE "%s" IS NULL`, table, col, col))
+				if err != nil {
+					return fmt.Errorf("migratsiya: Register.%s, ölçov %q: %w", name, d.Name, err)
+				}
+				if n, err := res.RowsAffected(); err != nil || n > 0 {
+					touched[name] = true
+				}
+			case !d.Optional:
+				var n int64
+				if err := tx.queryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s" WHERE "%s" IS NULL`, table, col)).Scan(&n); err != nil {
+					return fmt.Errorf("migratsiya: Register.%s, ölçov %q tekşirilmadi: %w", name, d.Name, err)
+				}
+				if n > 0 {
+					return fmt.Errorf("migratsiya: Register.%s registrida %q ölçovi %d ta eski harakatda töldirilmagan. Migratsiya skriptiga migrate.fill_null(\"Register.%s\", \"%s\", qiymat) qöşing yoki ölçovni ixtiyoriy (optional: true) qiling",
+						name, d.Name, n, name, d.Name)
+				}
+			}
+		}
+		if !r.Totals {
+			continue
+		}
+		have, err := tx.keyColumns(ctx, tx.table("Totals", name))
+		if err != nil {
+			return fmt.Errorf("migratsiya: Register.%s jamlanma kaliti öqilmadi: %w", name, err)
+		}
+		if strings.Join(sortedNames(have), ",") != strings.Join(sortedNames(want), ",") {
+			touched[name] = true
+		}
+	}
+	return nil
+}
+
+// keyColumns - jadvalning noyob kaliti (PRIMARY KEY yoki UNIQUE) ustunlari; jadval yöq bölsa böş.
+func (t migTx) keyColumns(ctx context.Context, table string) (map[string]bool, error) {
+	q := "SELECT name FROM pragma_table_info(?) WHERE pk > 0"
+	if t.pg {
+		q = "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey) WHERE i.indrelid = to_regclass(?) AND i.indisunique"
+	}
+	rows, err := t.QueryContext(ctx, t.bind(q), table)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out[n] = true
+	}
+	return out, rows.Err()
 }
 
 // resetTotalsTables - registrlar jamlanma jadvallarini (va ularning indekslarini) sxema bo'yicha qayta yaratadi.
