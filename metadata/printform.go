@@ -165,7 +165,7 @@ func parsePrintForms(el errorList, docName string, raw []rawPrintForm, header []
 
 // loadPrintTemplates - Excel blanklarni (B30) o'qiydi va o'rinbosarlarini hujjat maydonlariga tekshiradi:
 // {maydon} - sarlavha maydoni; {number} - raqamlash bo'lsa; {today}; {bo'lim.maydon} va {bo'lim.#} - tabel
-// qismi; {sum:bo'lim.maydon} - tabel qismining son ustuni yig'indisi.
+// qismi; {sum:bo'lim.maydon} - tabel qismining son ustuni yig'indisi; {const:nom} - konstanta (matn yoki son).
 func loadPrintTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]string, read func(string) ([]byte, error), placeholders func([]byte) ([]string, error)) {
 	for _, dn := range sortedKeys(reg.Documents) {
 		d := reg.Documents[dn]
@@ -189,6 +189,15 @@ func loadPrintTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]str
 				msg := checkTemplatePlaceholder(d, ph)
 				if handled, xmsg := checkPrintExtra(reg, d, ph); handled {
 					msg = xmsg
+				}
+				// {const:<nom>} - konstanta qiymati (api/print_xlsx.go): sotuvçi nomi şablonda qotirilmasin.
+				if name, isConst := strings.CutPrefix(ph, "const:"); isConst {
+					msg = "bunday konstanta yo'q"
+					for _, c := range reg.Constants {
+						if c.Field.Name == name {
+							msg = ""
+						}
+					}
 				}
 				if msg != "" {
 					fel.addf("print_forms", "Document.%s: bosma shakl %s (%s): {%s} - %s", dn, pf.Name, pf.Template, ph, msg)

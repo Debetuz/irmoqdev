@@ -146,7 +146,7 @@ print_forms:
       uz-Cyrl: {title: "Чиқим юк хати", heading: "Чиқим юк хати № {number}", footer: "Берди: ____________   Олди: ____________"}
       uz-Latn: {title: "Çiqim yuk xati", heading: "Çiqim yuk xati № {number}", footer: "Berdi: ____________   Oldi: ____________"}
       en: {title: "Delivery note", heading: "Delivery note No. {number}", footer: "Released by: ____________   Received by: ____________"}
-  # Excel blank (B30): templates/sale_invoice.xlsx - kataklarda {maydon}, {rows.maydon} (har qator uchun), {sum:rows.amount}.
+  # Excel blank (B30): templates/sale_invoice.xlsx - kataklarda {maydon}, {rows.maydon} (har qator uchun), {sum:rows.amount}, {const:company_name} (konstanta: sotuvçi nomi).
   - name: InvoiceExcel
     title: Счет на оплату
     template: templates/sale_invoice.xlsx

@@ -109,6 +109,21 @@ func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
 		data.Scalars["number"] = xlsx.Value{Text: fmt.Sprint(n)}
 	}
 	data.Scalars["today"] = xlsx.Value{Text: s.now().Format("02.01.2006")}
+	// {const:<nom>} - konstanta qiymati (2026-12-27 sinovi): namunaviy hisob-faktura şablonida sotuvçi nomi
+	// «FINSOFT XK» deb qotirilgan edi va şu şablondan yasalgan har dasturda begona firma nomi çop etilardi. Endi
+	// şablon `{const:company_name}` yozadi. Havola va boşqa murakkab konstantalar böş çiqadi (identifikator emas).
+	if consts, cerr := s.scriptConstants(r); cerr == nil {
+		for _, c := range s.reg().Constants {
+			text := ""
+			switch c.Field.Type {
+			case metadata.TypeString, metadata.TypeDecimal, metadata.TypeInt64:
+				if v := consts[c.Field.Name]; v != nil {
+					text = fmt.Sprint(v)
+				}
+			}
+			data.Scalars["const:"+c.Field.Name] = xlsx.Value{Text: text}
+		}
+	}
 	if d, ok := header.Fields[metadata.DocumentDateColumn].(time.Time); ok { // hujjat sanasi (2026-12-06)
 		data.Scalars[metadata.DocumentDateColumn] = xlsx.Value{Text: d.Format("02.01.2006")}
 	}

@@ -80,6 +80,10 @@ func runPrintXLSX(t *testing.T, ts *httptest.Server) {
 	if strings.Contains(all, "{") {
 		t.Errorf("to'ldirilmagan o'rinbosar qoldi:\n%s", all)
 	}
+	// Sotuvçi nomi - konstantadan (`{const:company_name}`), şablonda qotirilgan begona firma emas (2026-12-27 sinovi).
+	if strings.Contains(all, "FINSOFT") {
+		t.Errorf("şablonda qotirilgan firma nomi çop etildi:\n%s", all)
+	}
 	// Blanksiz shakl va noma'lum shakl - 404.
 	for _, f := range []string{"Invoice", "Yoq"} {
 		if r, _ := http.Get(ts.URL + "/api/v1/documents/Sale/" + id + "/print/" + f + ".xlsx"); r.StatusCode != http.StatusNotFound {
