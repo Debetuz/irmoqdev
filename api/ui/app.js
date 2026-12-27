@@ -762,7 +762,8 @@ const richPlain = (html) => { const d = document.createElement("div"); d.append(
 
 function metaOf(group, name) {
   const item = state.meta[group].find((x) => x.name === name);
-  if (!item) throw new Error(t("errors.not_in_schema", { name }));
+  // Server huquqi yöq obyektni sxemada yubormaydi: "topilmadi" degan gap faqat administrator uçun töğri.
+  if (!item) throw new Error((state.meta.me || {}).admin === false ? t("errors.no_access") : t("errors.not_in_schema", { name }));
   const o = state.formOverride; // 0.31: Konfigurator jonli körinişi - qoralama (forma, röyxat formasi, jurnal)
   if (o && o.group === group && o.name === name && document.body.classList.contains("form-preview")) return { ...item, ...o.patch };
   return item;
@@ -6032,7 +6033,8 @@ async function constantsView() {
   const groups = { catalog: "catalogs", document: "documents", chart: "charts" };
   const fields = (state.meta.constants || []).filter((f) => !groups[f.ref_kind] || (state.meta[groups[f.ref_kind]] || []).some((x) => x.name === f.ref_name));
   await preloadRefs(fields);
-  const inputs = fields.map((f) => [f, input(f, st.values[f.name] ?? undefined)]);
+  const readonly = (state.meta.me || {}).admin === false; // saqlaş faqat administratorga (PUT /constants)
+  const inputs = fields.map((f) => [f, input(f, st.values[f.name] ?? undefined, { disabled: readonly })]);
   const slot = h("div");
   slot.locate = locateIn("constants", "constants", inputs);
   const buttons = [];
@@ -6046,8 +6048,9 @@ async function constantsView() {
   buttons.push(save);
   return h("div", null,
     pageHead(t("nav.constants"), t("const.kicker")),
+    readonly ? h("div", { class: "alert info" }, t("const.readonly")) : null,
     slot,
-    h("section", { class: "card" }, formGrid(inputs.map(([f, i]) => [lbl(f), i.el])), h("div", { class: "form-actions" }, save)));
+    h("section", { class: "card" }, formGrid(inputs.map(([f, i]) => [lbl(f), i.el])), readonly ? null : h("div", { class: "form-actions" }, save)));
 }
 
 // hooks (2026-12-01): {defaults: {maydon: qiymat} — yangi qator uchun konstantalardan,
