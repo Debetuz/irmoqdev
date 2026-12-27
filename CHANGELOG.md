@@ -45,6 +45,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yaşiringan tur avvalgidek API orqali ötadi. Test: `TestSQLite_PostingFalse_ServerRefuses`.
 - API: mijoz `Connection: close` yuborsa va yöl sörov tanasini öqimasa (nomaʼlum manzil, kirilmagan sörov), javob endi
   yetib boradi; avval ulaniş uzilib qolişi mumkin edi. Test: `TestSQLite_UnreadBody_ConnectionClose`.
+- `irmoq mcp -db` bazani faqat öqişga oçadi: fayl yaratilmaydi, jurnal rejimi va mazmuni özgarmaydi.
+  Test: `TestMCP_QueryLeavesDatabaseUntouched`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

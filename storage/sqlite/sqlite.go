@@ -106,6 +106,19 @@ func Open(path string) (*Engine, error) {
 	return &Engine{db: db, cols: make(map[string]map[string]column)}, nil
 }
 
+// OpenReadOnly - mavjud bazani faqat öqişga oçadi: fayl yaratilmaydi, jurnal rejimi va mazmuni özgarmaydi, yoziş rad etiladi.
+func OpenReadOnly(path string) (*Engine, error) {
+	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: ochib bo'lmadi: %w", err)
+	}
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("sqlite: ping muvaffaqiyatsiz: %w", err)
+	}
+	return &Engine{db: db, cols: make(map[string]map[string]column)}, nil
+}
+
 // dsn — `file:` URI. Yo'l ichidagi `%`, `?`, `#` SQLite URI qoidasiga ko'ra
 // escape qilinadi: aks holda `#` fragment deb qirqiladi va Open MUVAFFAQIYATLI
 // qaytib, ma'lumot jim ravishda BOSHQA faylga yoziladi (2026-09-14'da
@@ -113,9 +126,12 @@ func Open(path string) (*Engine, error) {
 // noto'g'ri joydan boshlaydi. `%` birinchi almashtiriladi (ikki marta
 // escape bo'lmasligi uchun).
 func dsn(path string) string {
-	escaped := strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
-	return "file:" + escaped +
+	return fileURI(path) +
 		"?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
+}
+
+func fileURI(path string) string {
+	return "file:" + strings.NewReplacer("%", "%25", "?", "%3F", "#", "%23").Replace(filepath.ToSlash(path))
 }
 
 // Close — ulanish poolini yopadi.
