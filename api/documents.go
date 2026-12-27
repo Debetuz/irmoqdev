@@ -216,10 +216,6 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if doc.BeforeWrite != "" && !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, nil, header) {
-		writeRowForbidden(w, nil)
-		return
-	}
 
 	parent, err := s.docLinkParent(r, doc, body.BasedOn) // 2026-12-25: hujjatlar bog'lanişi
 	if err != nil {

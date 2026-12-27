@@ -6165,3 +6165,6 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
 - **Eksport fayli huquq har qanday özgarganda bekor böladi, faqat torayganda emas**: "torayganmi" degan savolga rol, qator
   qoidasi, atribut va yaşirin maydon böyiça işonçli javob yöq, qayta eksport esa arzon. Administratorga taʼsir qilmaydi.
   Işlab turgan fon işi hisob öçirilganda töxtatilmaydi (yarmida qolgan ötkaziş yomonroq), natijasini administrator köradi.
+- **Qator doirasi `before_write` dan keyin yana tekşiriladi, tekşiruv skript natijasi qöşiladigan joyda** (`applySet`, `api/hooks.go`):
+  yaratiş, tahrir, `/repost`, import va sörov konsoli bitta yöldan ötadi, yangi yoziş yöli uni unuta olmaydi. Skript doirani
+  toraytirsa yoki doira içida özgartirsa - ruxsat; çiqarib yuborsa - 403, heç narsa yozilmaydi.

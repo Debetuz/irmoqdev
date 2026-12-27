@@ -137,7 +137,9 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 	if !s.writeHiddenOK(w, r, metadata.PermDocuments, doc.Name, header) {
 		return
 	}
-	if !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, old.Fields, header) {
+	// Marşrut joriy yozuvni edit_posted doirasida tekşirgan; yoziş doirasi boşqa roldan bölişi mumkin, u ham kerak: aks
+	// holda begona hujjat yangi qiymatlar bilan öz doirasiga "olib qöyilardi".
+	if !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, old.Fields, nil) || !s.rowWriteOK(r, metadata.PermDocuments, doc.Name, old.Fields, header) {
 		writeRowForbidden(w, nil)
 		return
 	}

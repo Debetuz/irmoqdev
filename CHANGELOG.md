@@ -40,6 +40,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tanirdi: `ali` ning eksportini `Ali` ham, `ali` öçirilgandan keyin şu nom bilan yaratilgan yangi foydalanuvçi ham yuklab
   olardi. Endi har hisobning qayta işlatilmaydigan belgisi bor (`auth.json` da `id`). Eksportdan keyin egasining huquqi
   özgarsa eski fayl bekor böladi, hisobot qayta eksport qilinadi. Test: `TestSQLite_BackgroundJobOwner`.
+- **Yoziş skripti yozuvni foydalanuvçi doirasidan çiqara olmaydi.** Qatorlari çeklangan (`row_access`) foydalanuvçi elementni
+  yoki hujjatni özgartirganda doira `before_write` dan oldin tekşirilardi; skriptdagi `set(...)` masalan hududni almaştirsa,
+  yozuv begona doiraga ötib saqlanardi. Endi saqlanadigan yakuniy holat ham tekşiriladi (403). Ötkazilgan hujjatni
+  qayta ötkazişda (`/repost`) joriy hujjat ham yoziş doirasida bölişi şart: «ötkazilganni özgartiriş» va «yoziş» huquqi
+  ikki roldan kelsa, begona hujjatni öziniki qilib olsa bölardi.
+  Testlar: `TestSQLite_RowAccessFinalState`, `TestIntegration_RowAccessFinalState`.
 
 **Hisoblanadigan maydon**
 

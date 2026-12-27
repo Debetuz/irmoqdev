@@ -88,6 +88,24 @@ func mergeFields(base, patch map[string]any) map[string]any {
 	return out
 }
 
+// errRowForbidden - skript `set` bilan yozuvni foydalanuvçi doirasidan (row_access) çiqarib yubormoqda.
+var errRowForbidden = fmt.Errorf("%w: yozuv siz işlay oladigan qatorlar doirasidan çiqib ketadi", errForbidden)
+
+// applySet - skript bergan qiymatlarni yoziladigan maydonlarga (patch) qöşadi. Çaqiruvçi qator doirasini skriptdan OLDIN
+// tekşiradi, skript esa uni özgartirişi mumkin - şuning uçun yakuniy holat (object + set) yana tekşiriladi.
+func (s *Server) applySet(r *http.Request, group, name string, object, patch, set map[string]any) error {
+	if len(set) == 0 {
+		return nil
+	}
+	if !s.rowWriteOK(r, group, name, object, set) {
+		return errRowForbidden
+	}
+	for k, v := range set {
+		patch[k] = v
+	}
+	return nil
+}
+
 // catalogBeforeWrite — ma'lumotnoma yozuvidan oldin; fields'ga `set` qiymatlari qo'shiladi.
 func (s *Server) catalogBeforeWrite(r *http.Request, cat *metadata.CatalogDef, id string, isNew bool, fields map[string]any) error {
 	if cat.BeforeWrite == "" {
@@ -105,10 +123,7 @@ func (s *Server) catalogBeforeWrite(r *http.Request, cat *metadata.CatalogDef, i
 	if err != nil {
 		return err
 	}
-	for k, v := range set {
-		fields[k] = v
-	}
-	return nil
+	return s.applySet(r, metadata.PermCatalogs, cat.Name, object, fields, set)
 }
 
 // documentBeforeWrite — hujjat yozuvidan oldin (sarlavha va tabel qismlari - yoziladigan yakuniy holat).
@@ -136,10 +151,7 @@ func (s *Server) documentBeforeWrite(r *http.Request, doc *metadata.DocumentDef,
 	if err != nil {
 		return err
 	}
-	for k, v := range set {
-		header[k] = v
-	}
-	return nil
+	return s.applySet(r, metadata.PermDocuments, doc.Name, object, header, set)
 }
 
 // postQuestion — `post_question`: savol bo'lsa *confirmError.
