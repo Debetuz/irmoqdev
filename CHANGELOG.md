@@ -20,6 +20,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   endi yuklanmaydi - xabarda fayl va qator aytiladi. Test: `TestReportFormat_ValueMatchesType`.
 - `choice_filter` dagi özgarmas `value` ham rekvizit turiga qarab tekşiriladi (avval tanlov oynasi xato berardi).
   Test: `TestChoiceFilter_ValueMatchesType`.
+- `min_platform` maslahati kalitdan taşqari qiymatni ham köradi: 0.59 dagi rol amallari (`post_only`, `unpost`,
+  `edit_posted`, `backdate`), `create` (0.45), `system: [ai]` (0.9). Röyxatga içki guruhlarning yetişmagan 14 kaliti
+  va jurnal ustuni, `onec.fields` kalitlari qöşildi. Testlar: `TestLoad_NeededPlatformValuesAndNested`,
+  `TestSchemaKeys_Complete`, `TestSchemaKeys_RoleActions`.
 
 ## 0.60.2 (2026-12-27)
 

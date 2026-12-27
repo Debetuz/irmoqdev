@@ -80,7 +80,9 @@ func platformHint(es SchemaErrors) SchemaErrors {
 // ---------------------------------------------------------------------------
 
 // schemaKeysTxt - har YAML kaliti (xom struct nomi va kalit) qaysi versiyada paydo bölgani; git teglaridan olingan.
-// Yangi kalit qöşilganda qator qöşiş şart - TestSchemaKeys_Complete.
+// Nomsiz içki struct kaliti tutaşgan yöl bilan ("rawApp.backup.every"). Kalit eski, lekin qiymati yangi bölsa -
+// "kalit=qiymat" qatori ("rawRolePerms.documents=post_only"). Yangi kalit yoki rol amali qöşilganda qator qöşiş şart -
+// TestSchemaKeys_Complete, TestSchemaKeys_RoleActions.
 //
 //go:embed schema_keys.txt
 var schemaKeysTxt string
@@ -107,10 +109,25 @@ func (n *PlatformNeed) scan(file string, data []byte, out any) {
 	if n == nil || yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 {
 		return
 	}
-	n.walk(file, doc.Content[0], reflect.TypeOf(out))
+	n.walk(file, "", doc.Content[0], reflect.TypeOf(out))
 }
 
-func (n *PlatformNeed) walk(file string, node *yaml.Node, t reflect.Type) {
+// nodeShapes - qiymati qölda oçiladigan (yaml.Node yoki UnmarshalYAML) kalitlarning xarita körinişi.
+var nodeShapes = map[string]reflect.Type{
+	"rawJournal.columns":  reflect.TypeOf([]rawJournalColumnMap(nil)),
+	"rawOneCSync.fields":  reflect.TypeOf(map[string]rawOneCFieldMap(nil)),
+	"rawDataset.measures": reflect.TypeOf(map[string]rawMeasure(nil)),
+}
+
+// need - key (yoki "key=qiymat") hozirgidan yangiroq versiyada paydo bölgan bölsa, eslab qolinadi.
+func (n *PlatformNeed) need(file, key, name string) {
+	if v := schemaKeys()[key]; v != "" && version.Compare(v, n.Version) > 0 {
+		*n = PlatformNeed{Version: v, Key: name, File: file}
+	}
+}
+
+// walk - path: şu tugun turgan kalit ("rawRolePerms.documents"), ildizda böş.
+func (n *PlatformNeed) walk(file, path string, node *yaml.Node, t reflect.Type) {
 	for t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
@@ -118,13 +135,17 @@ func (n *PlatformNeed) walk(file string, node *yaml.Node, t reflect.Type) {
 		node = node.Alias
 	}
 	switch {
+	case node.Kind == yaml.ScalarNode:
+		n.need(file, path+"="+node.Value, node.Value)
 	case t.Kind() == reflect.Slice && node.Kind == yaml.SequenceNode:
 		for _, c := range node.Content {
-			n.walk(file, c, t.Elem())
+			n.walk(file, path, c, t.Elem())
 		}
+	case t.Kind() == reflect.Slice && node.Kind == yaml.MappingNode: // bitta element röyxatsiz yozilgan (`drill: {...}`)
+		n.walk(file, path, node, t.Elem())
 	case t.Kind() == reflect.Map && node.Kind == yaml.MappingNode:
 		for i := 1; i < len(node.Content); i += 2 {
-			n.walk(file, node.Content[i], t.Elem())
+			n.walk(file, path, node.Content[i], t.Elem())
 		}
 	case t.Kind() == reflect.Struct && node.Kind == yaml.MappingNode:
 		for i := 0; i+1 < len(node.Content); i += 2 {
@@ -133,15 +154,20 @@ func (n *PlatformNeed) walk(file string, node *yaml.Node, t reflect.Type) {
 			if !ok {
 				continue
 			}
-			if v := schemaKeys()[owner+"."+key]; v != "" && version.Compare(v, n.Version) > 0 {
-				*n = PlatformNeed{Version: v, Key: key, File: file}
+			if owner == "" { // nomsiz içki struct
+				owner = path
 			}
-			n.walk(file, node.Content[i+1], ft)
+			full := owner + "." + key
+			if s, ok := nodeShapes[full]; ok {
+				ft = s
+			}
+			n.need(file, full, key)
+			n.walk(file, full, node.Content[i+1], ft)
 		}
 	}
 }
 
-// yamlField - kalitga mos maydon (`,inline` ichidagisi ham): uni eʼlon qilgan struct nomi va maydon turi.
+// yamlField - kalitga mos maydon (`,inline` ichidagisi ham): uni eʼlon qilgan struct nomi (nomsizda böş) va maydon turi.
 func yamlField(t reflect.Type, key string) (string, reflect.Type, bool) {
 	for i := 0; i < t.NumField(); i++ {
 		f := t.Field(i)

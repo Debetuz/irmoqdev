@@ -122,6 +122,13 @@ type rawJournalColumn struct {
 	badKey   string
 }
 
+// rawJournalColumnMap - ustunning xarita körinişi.
+type rawJournalColumnMap struct {
+	Name     string            `yaml:"name"`
+	Synonyms map[string]string `yaml:"synonyms"`
+	From     map[string]string `yaml:"from"`
+}
+
 func (c *rawJournalColumn) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind == yaml.ScalarNode {
 		return n.Decode(&c.Name)
@@ -129,11 +136,7 @@ func (c *rawJournalColumn) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind != yaml.MappingNode {
 		return fmt.Errorf("jurnal ustuni matn yoki {name, synonyms, from} bo'lishi kerak")
 	}
-	var v struct {
-		Name     string            `yaml:"name"`
-		Synonyms map[string]string `yaml:"synonyms"`
-		From     map[string]string `yaml:"from"`
-	}
+	var v rawJournalColumnMap
 	for i := 0; i+1 < len(n.Content); i += 2 {
 		switch k := n.Content[i].Value; k {
 		case "name", "synonyms", "from":

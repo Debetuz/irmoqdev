@@ -77,6 +77,45 @@ func TestLoad_NeededPlatform(t *testing.T) {
 	}
 }
 
+// checkSchemaKeys - st ning yaml kalitlari; nomsiz içki struct kaliti "rawApp.backup.every" körinişida yoziladi.
+func checkSchemaKeys(t *testing.T, file, owner string, st *ast.StructType) {
+	t.Helper()
+	for _, fl := range st.Fields.List {
+		if fl.Tag == nil {
+			continue
+		}
+		tag, _ := strconv.Unquote(fl.Tag.Value)
+		key, _, _ := strings.Cut(reflect.StructTag(tag).Get("yaml"), ",")
+		if key == "" || key == "-" {
+			continue
+		}
+		k := owner + "." + key
+		if v := schemaKeys()[k]; v == "" {
+			t.Errorf("metadata/schema_keys.txt da yöq: qöşing \"%s <kalit çiqadigan IRMOQ versiyasi>\" (%s)", k, file)
+		} else if !appVersionRe.MatchString(v) {
+			t.Errorf("%s: notöğri versiya %q", k, v)
+		}
+		inner := fl.Type
+		for {
+			switch x := inner.(type) {
+			case *ast.StarExpr:
+				inner = x.X
+				continue
+			case *ast.ArrayType:
+				inner = x.Elt
+				continue
+			case *ast.MapType:
+				inner = x.Value
+				continue
+			}
+			break
+		}
+		if in, ok := inner.(*ast.StructType); ok {
+			checkSchemaKeys(t, file, k, in)
+		}
+	}
+}
+
 // Har xom struct kaliti schema_keys.txt da bölişi şart: yangi kalit qöşgan dasturçi versiyasini yozadi.
 func TestSchemaKeys_Complete(t *testing.T) {
 	files, _ := filepath.Glob("*.go")
@@ -102,27 +141,60 @@ func TestSchemaKeys_Complete(t *testing.T) {
 				if !ok {
 					continue
 				}
-				st, ok := ts.Type.(*ast.StructType)
-				if !ok {
-					continue
-				}
-				for _, fl := range st.Fields.List {
-					if fl.Tag == nil {
-						continue
-					}
-					tag, _ := strconv.Unquote(fl.Tag.Value)
-					key, _, _ := strings.Cut(reflect.StructTag(tag).Get("yaml"), ",")
-					if key == "" || key == "-" {
-						continue
-					}
-					k := ts.Name.Name + "." + key
-					if v := schemaKeys()[k]; v == "" {
-						t.Errorf("metadata/schema_keys.txt da yöq: qöşing \"%s <kalit çiqadigan IRMOQ versiyasi>\" (%s)", k, f)
-					} else if !appVersionRe.MatchString(v) {
-						t.Errorf("%s: notöğri versiya %q", k, v)
-					}
+				if st, ok := ts.Type.(*ast.StructType); ok {
+					checkSchemaKeys(t, f, ts.Name.Name, st)
 				}
 			}
+		}
+	}
+}
+
+// Kalit eski, qiymati yangi: 0.59 dagi rol amallarini 0.58 "amali noma'lum" deb rad etadi - maslahat şuni ham köradi.
+// Nomsiz içki guruhlar va turli köriniş (matn yoki xarita) dagi kalitlar ham hisobga olinadi.
+func TestLoad_NeededPlatformValuesAndNested(t *testing.T) {
+	cat := "kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n"
+	doc := "kind: document\nname: Sale\nheader:\n  - {name: note, type: string, length: 50}\n"
+	role := func(acts string) string {
+		return "kind: role\nname: Seller\npermissions:\n  documents: {Sale: [" + acts + "]}\n"
+	}
+	for name, c := range map[string]struct{ file, body, ver, key string }{
+		"post":          {"roles/r.yaml", role("read, write, post"), "0.6.2", ""},
+		"create":        {"roles/r.yaml", role("read, create"), "0.45.0", "create"},
+		"post_only":     {"roles/r.yaml", role("read, post_only"), "0.59.0", "post_only"},
+		"unpost":        {"roles/r.yaml", role("read, unpost"), "0.59.0", "unpost"},
+		"edit_posted":   {"roles/r.yaml", role("read, write, edit_posted"), "0.59.0", "edit_posted"},
+		"backdate":      {"roles/r.yaml", role("read, backdate"), "0.59.0", "backdate"},
+		"system: ai":    {"roles/r.yaml", "kind: role\nname: Seller\npermissions:\n  system: [ai]\n", "0.9.0", "ai"},
+		"jurnal ustuni": {"journals/j.yaml", "kind: journal\nname: J\ndocuments: [Sale]\ncolumns:\n  - {name: note, from: {Sale: note}}\n", "0.16.0", "name"},
+	} {
+		reg, err := loadFiles(map[string]string{"catalogs/items.yaml": cat, "documents/sale.yaml": doc, c.file: c.body})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if n := reg.NeededPlatform; n.Version != c.ver || (c.key != "" && n.Key != c.key) {
+			t.Errorf("%s: %+v, kutilgan %s %s", name, n, c.ver, c.key)
+		}
+	}
+	for k := range nodeShapes {
+		if schemaKeys()[k] == "" {
+			t.Errorf("nodeShapes: %q degan kalit yöq", k)
+		}
+	}
+}
+
+// Rolga yangi amal qöşgan dasturçi uning versiyasini ham yozadi.
+func TestSchemaKeys_RoleActions(t *testing.T) {
+	for group, acts := range roleActions {
+		for _, a := range acts {
+			if schemaKeys()["rawRolePerms."+group+"="+a] == "" {
+				t.Errorf("metadata/schema_keys.txt da yöq: qöşing \"rawRolePerms.%s=%s <versiya>\"", group, a)
+			}
+		}
+	}
+	for _, a := range []string{SystemQuery, SystemAI, SystemBIAuthor} {
+		if schemaKeys()["rawRolePerms.system="+a] == "" {
+			t.Errorf("metadata/schema_keys.txt da yöq: rawRolePerms.system=%s", a)
 		}
 	}
 }

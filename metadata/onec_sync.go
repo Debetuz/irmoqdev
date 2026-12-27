@@ -68,6 +68,13 @@ type rawOneCSync struct {
 	Match  stringList `yaml:"match"`
 }
 
+// rawOneCFieldMap - `fields` qiymatining xarita körinişi.
+type rawOneCFieldMap struct {
+	Ref   string            `yaml:"ref"`
+	Value string            `yaml:"value"`
+	Map   map[string]string `yaml:"map"`
+}
+
 // oneCPropRe - OData xossa va obyekt nomi (1C identifikatori; internal/onec.ValidEntity bilan bir xil).
 var oneCPropRe = regexp.MustCompile(`^[\p{L}_][\p{L}\p{N}_]{0,250}$`)
 
@@ -114,11 +121,7 @@ func parseOneCSync(el errorList, obj string, r *rawOneCSync) *OneCSyncDef {
 		case yaml.ScalarNode:
 			m.Prop = strings.TrimSpace(v.Value)
 		case yaml.MappingNode:
-			var rv struct {
-				Ref   string            `yaml:"ref"`
-				Value string            `yaml:"value"`
-				Map   map[string]string `yaml:"map"`
-			}
+			var rv rawOneCFieldMap
 			if err := v.Decode(&rv); err != nil {
 				el.addf(path, "%s: %s: %v", obj, path, err)
 				continue
