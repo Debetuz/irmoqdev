@@ -87,6 +87,9 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("decimal — JSON MATN sifatida berilishi shart (masalan \"123.45\"), olingan JSON turi: %s", jsonKindOf(v))
 		}
+		if err := metadata.DecimalTextOK(s); err != nil { // "1e30000000" kabi qiymat serverni band qilmasin
+			return nil, fmt.Errorf("decimal qiymat qabul qilinmadi: %w", err)
+		}
 		if _, err := decimal.NewFromString(s); err != nil {
 			return nil, fmt.Errorf("decimal matn sifatida tahlil qilinmadi (%q): %w", s, err)
 		}
@@ -115,14 +118,17 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("timestamp — JSON MATN (RFC3339) sifatida berilishi shart, olingan JSON turi: %s", jsonKindOf(v))
 		}
+		// UTC'ga keltiriladi (2026-12-27 sinovi): baza vaqtni UTC'da saqlaydi, sana tekşiruvlari (taqiqlaş sanasi,
+		// orqa sana huquqi) esa kun-oy-yilni qiymatning öz mintaqasida olardi. "2026-02-01T01:00:00+05:00" tekşiruvda
+		// 1-fevral, bazada 31-yanvar 20:00 bölib, yopilgan davrga yozilar edi.
 		t, err := time.Parse(time.RFC3339, s)
 		if err != nil {
 			if t2, err2 := time.Parse(time.RFC3339Nano, s); err2 == nil {
-				return t2, nil
+				return t2.UTC(), nil
 			}
 			return nil, fmt.Errorf("RFC3339 sana/vaqt sifatida tahlil qilinmadi (%q): %w", s, err)
 		}
-		return t, nil
+		return t.UTC(), nil
 
 	case metadata.TypeString, metadata.TypeUUID, metadata.TypeRef:
 		s, ok := v.(string)
@@ -131,6 +137,14 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		}
 		if err := f.CheckPattern(s); err != nil { // B61: pattern (faqat string maydonda e'lon qilinadi)
 			return nil, err
+		}
+		// `length:` ikkala bazada bir xil tekşiriladi (2026-12-27 sinovi): PostgreSQL VARCHAR(n) uzun qiymatni rad
+		// etadi, SQLite ustuni esa çeklamaydi - u yerda 5000 belgi length: 50 maydonga saqlanar, keyin bazani
+		// PostgreSQL'ga köçiriş "value too long" bilan toxtar edi. Richtext pastda tozalangandan keyin sanaladi.
+		if f.Type == metadata.TypeString && f.Format != metadata.FormatRichText && f.Length > 0 {
+			if n := len([]rune(s)); n > f.Length {
+				return nil, &tooLongError{n: n, max: f.Length}
+			}
 		}
 		switch f.Format { // B69
 		case metadata.FormatImage:

@@ -221,6 +221,9 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 		var d decimal.Decimal
 		switch t := v.(type) {
 		case string:
+			if err := metadata.DecimalTextOK(t); err != nil {
+				return nil, err
+			}
 			dd, err := decimal.NewFromString(t)
 			if err != nil {
 				return nil, fmt.Errorf("decimal qiymatini o'qib bo'lmadi (%q): %w", t, err)
@@ -232,6 +235,13 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 			d = t.Value
 		default:
 			return nil, fmt.Errorf("decimal maydon uchun matn, butun son yoki decimal(...) qiymati kutilgan edi, %T berildi", v)
+		}
+		// Maydon aniqligigaça yaxlitlanadi - baza yozişda aynan şunday qiladi (PostgreSQL NUMERIC(p,s), SQLite
+		// decimal ustuni: yarimdan yuqoriga). Avval skript bergan ortiqça raqamlar (masalan yaxlitlanmagan böliş:
+		// 3.333333, aniqlik 3) qatorda 3.333 bölib saqlanar, jamlanma (totals, ltotals) esa yaxlitlanmagan qiymatdan
+		// hisoblanar edi - jamlanma harakatlardan farq qilib, bekor qilgandan keyin ham qoldiq qolardi (2026-12-27 sinovi).
+		if f.Precision > 0 {
+			d = d.Round(int32(f.Scale))
 		}
 		return d.String(), nil
 
@@ -286,6 +296,12 @@ func convertFieldValue(f metadata.FieldDef, v interface{}) (interface{}, error) 
 		}
 		if err := f.CheckPattern(s); err != nil { // B61
 			return nil, err
+		}
+		// `length:` skript yozgan qiymatda ham (api/coerce.go bilan bir xil: SQLite ustuni çeklamaydi).
+		if f.Type == metadata.TypeString && f.Length > 0 {
+			if n := len([]rune(s)); n > f.Length {
+				return nil, fmt.Errorf("matn juda uzun (%d belgi, ruxsat: %d)", n, f.Length)
+			}
 		}
 		return s, nil
 

@@ -13,6 +13,7 @@ package businesslogic
 
 import (
 	"fmt"
+	"github.com/Debetuz/irmoqdev/metadata"
 	"sort"
 	"strings"
 	"sync"
@@ -147,6 +148,9 @@ func numOf(o tengo.Object, fn string, blankZero bool) (decimal.Decimal, error) {
 		if v == "" && blankZero {
 			return decimal.Zero, nil
 		}
+		if err := metadata.DecimalTextOK(v); err != nil {
+			return decimal.Decimal{}, fmt.Errorf("businesslogic: %s: %w", fn, err)
+		}
 		d, err := decimal.NewFromString(v)
 		if err != nil {
 			return decimal.Decimal{}, fmt.Errorf("businesslogic: %s: %q son emas", fn, t.Value)
@@ -171,6 +175,9 @@ func asNumber(o tengo.Object) (decimal.Decimal, bool) {
 	case *tengo.Int:
 		return decimal.NewFromInt(t.Value), true
 	case *tengo.String:
+		if metadata.DecimalTextOK(t.Value) != nil {
+			return decimal.Decimal{}, false
+		}
 		d, err := decimal.NewFromString(strings.TrimSpace(t.Value))
 		return d, err == nil
 	}

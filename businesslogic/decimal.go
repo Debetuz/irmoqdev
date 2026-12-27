@@ -2,6 +2,7 @@ package businesslogic
 
 import (
 	"fmt"
+	"github.com/Debetuz/irmoqdev/metadata"
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/token"
@@ -179,6 +180,9 @@ func decimalOperand(o tengo.Object) (v decimal.Decimal, ok bool, err error) {
 	case *tengo.Int:
 		return decimal.NewFromInt(t.Value), true, nil
 	case *tengo.String:
+		if lerr := metadata.DecimalTextOK(t.Value); lerr != nil {
+			return decimal.Decimal{}, true, fmt.Errorf("businesslogic: decimal: %w", lerr)
+		}
 		d, perr := decimal.NewFromString(t.Value)
 		if perr != nil {
 			return decimal.Decimal{}, true, fmt.Errorf("businesslogic: decimal amalida matnni o'qib bo'lmadi (%q): %w", t.Value, perr)
@@ -265,6 +269,10 @@ func NewAllocateFunction() *tengo.UserFunction {
 			}
 			n := len(rawBases)
 			if n == 0 {
+				// Taqsimlanadigan summa bor, qator yöq: avval böş röyxat qaytib, summa jim yöqolar edi.
+				if !amount.IsZero() {
+					return nil, fmt.Errorf("businesslogic: allocate(): bazalar ro'yxati bo'sh, %s ni taqsimlab bo'lmaydi", amount.String())
+				}
 				return &tengo.Array{Value: nil}, nil
 			}
 			bases := make([]decimal.Decimal, n)
@@ -310,6 +318,26 @@ func NewAllocateFunction() *tengo.UserFunction {
 					part := amount.Mul(bases[i]).Div(totalBase).Round(scale)
 					out[i] = &Decimal{Value: part}
 					left = left.Sub(part)
+				}
+			}
+			// Oxirgi ulus teskari işorali çiqsa (köp mayda ulus yuqoriga yaxlitlanib, yig'indisi summadan oşgan:
+			// allocate("0.05", [1 x 10]) -> 0.01 x 9 va -0.04) - yig'ma yaxlitlaş bilan qayta taqsimlanadi: har ulus
+			// "şu qatorgaça yaxlitlangan yig'indi minus oldingi" - yig'indi özgarmaydi, heç bir ulus teskari işorali
+			// bölmaydi. Oddiy holatda natija avvalgidek (qoldiq oxirgi qatorda). 2026-12-27 sinovi: manfiy ulus
+			// çiqimni kirimga aylantirişi mumkin edi.
+			if last := out[lastNonZero].(*Decimal).Value; !last.IsZero() && last.Sign() != amount.Sign() {
+				cum, prev := decimal.Zero, decimal.Zero
+				for i := 0; i < n; i++ {
+					if bases[i].IsZero() {
+						continue
+					}
+					cum = cum.Add(bases[i])
+					upTo := amount.Mul(cum).Div(totalBase).Round(scale)
+					if i == lastNonZero {
+						upTo = amount.Round(scale)
+					}
+					out[i] = &Decimal{Value: upTo.Sub(prev)}
+					prev = upTo
 				}
 			}
 			return &tengo.Array{Value: out}, nil

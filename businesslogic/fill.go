@@ -99,6 +99,12 @@ func validateFillRow(doc *metadata.DocumentDef, section string, raw map[string]i
 		if ok && v == nil {
 			continue
 		}
+		// Böş matn - formadagi hali töldirilmagan katak: böşligiça qoladi (2026-12-27 sinovi). Skript qatorlarni
+		// boricha qaytarganda (set_rows(section_rows(...)), narxlarni qayta hisoblaş) bitta böş katak butun amalni
+		// "decimal qiymatini öqib bölmadi" bilan toxtatar edi.
+		if s, isStr := v.(string); ok && isStr && s == "" {
+			continue
+		}
 		if !ok {
 			return nil, fmt.Errorf("businesslogic: fill.%s.add: Document.%s.%s'da %q ustuni yo'q", section, doc.Name, section, name)
 		}

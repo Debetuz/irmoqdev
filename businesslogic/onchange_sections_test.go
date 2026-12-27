@@ -49,6 +49,18 @@ add_row("rows", {item: "i3", quantity: decimal("1")})
 		t.Fatalf("set_rows/add_row: %+v", ch)
 	}
 
+	// Yarim töldirilgan qator (2026-12-27 sinovi): formada miqdor yoki tovar hali böş ("") - skript qatorlarni boricha
+	// qaytarsa xato emas, böş katak böşligiça qoladi. Avval mijozni almaştiriş (narxlarni qayta hisoblaş skripti)
+	// bitta böş qator bölsa "can't convert \"\" to decimal" bilan yiqilar edi.
+	res, err = RunOnChange(reg, `set_rows("rows", section_rows("rows"))`, OnChangeContext{Target: doc, Header: map[string]interface{}{"note": "x"},
+		Sections: map[string][]map[string]interface{}{"rows": {{"item": "i1", "quantity": ""}, {"item": "", "quantity": "2"}}}})
+	if err != nil {
+		t.Fatalf("yarim töldirilgan qatorlar: %v", err)
+	}
+	if rows := res.Sections["rows"].Rows; len(rows) != 2 || rows[0]["item"] != "i1" || rows[0]["quantity"] != nil || rows[1]["item"] != nil || rows[1]["quantity"] != "2" {
+		t.Fatalf("yarim töldirilgan qatorlar: %+v", res.Sections["rows"].Rows)
+	}
+
 	// Faqat add_row - Replace false (formadagi qatorlar oxiriga).
 	res, err = run(`add_row("rows", {item: "i4"})`)
 	if err != nil || res.Sections["rows"].Replace || len(res.Sections["rows"].Rows) != 1 {
