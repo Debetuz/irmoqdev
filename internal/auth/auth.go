@@ -57,6 +57,15 @@ func (m *Manager) GetSession(token string) (Session, bool) {
 	return s, true
 }
 
+// Peek - sessiya hali amaldami. GetSession'dan farqi: muddatini uzaytirmaydi (oçiq turgan jonli oqim foydalanuvçi
+// faolligi emas, u sessiyani çeksiz uşlab turmasin).
+func (m *Manager) Peek(token string) (Session, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sessions[token]
+	return s, ok && !time.Now().After(s.ExpiresAt)
+}
+
 func (m *Manager) DeleteSession(token string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

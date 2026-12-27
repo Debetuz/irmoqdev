@@ -95,6 +95,7 @@ type Server struct {
 
 	// Jonli hodisalar shinasi (B72, live.go).
 	live         liveHub
+	authView     authView // liveaccess.go
 	liveInitOnce sync.Once
 	liveStopOnce sync.Once
 	liveStopCh   chan struct{}
@@ -179,7 +180,9 @@ func (s *Server) reg() *metadata.SchemaRegistry {
 
 // NewServer — yangi Server yaratadi.
 func NewServer(reg *metadata.SchemaRegistry, store storage.Engine) *Server {
-	return &Server{Reg: reg, Store: store}
+	s := &Server{Reg: reg, Store: store}
+	s.live.who = s.liveWho
+	return s
 }
 
 // Routes — barcha endpoint'larni bitta http.Handler'ga bog'laydi. Go

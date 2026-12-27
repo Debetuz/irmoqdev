@@ -32,6 +32,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   uning doirasidan (`row_access`) taşqaridagi yozuv va yaşirin nom maydoni ekranda yopiq edi, lekin çop şaklida, röyxat va
   hisobotning Excel faylida nomi çiqardi. Endi çop şaklida joyi böş, Excel'da ekrandagi kabi «…» va id oxiri.
   Testlar: `TestSQLite_RefLabelAccess`, `TestIntegration_RefLabelAccess`.
+- **Oçiq turgan jonli oqim huquq bilan birga yopiladi.** Röyxatlarni jonli yangilab turadigan ulaniş (`/api/v1/events`) huquqni
+  faqat oçilganda tekşirardi: foydalanuvçi öçirilsa, töxtatilsa, çiqsa, paroli almaşsa yoki roli toraysa ham unga hodisa va
+  bildirişnomalar kelaverardi. Endi bunday özgarişda ulaniş darhol uziladi; huquqi qolgan foydalanuvçi brauzeri özi qayta
+  ulanadi. Test: `TestSQLite_LiveStreamRevoked`.
 
 **Hisoblanadigan maydon**
 

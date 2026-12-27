@@ -99,6 +99,7 @@ func saveAuthConfig(path string, cfg *AuthConfig) error {
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return err
 	}
+	defer authSaves.Add(1)
 	return os.Rename(tmp, path)
 }
 
@@ -183,6 +184,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	token := extractToken(r)
 	if token != "" {
 		sessionManager.DeleteSession(token)
+		s.recheckLive()
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
@@ -231,6 +233,7 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	s.recheckLive()
 
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

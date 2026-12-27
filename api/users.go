@@ -165,6 +165,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	s.recheckLive() // birinçi foydalanuvçi kirişni yoqadi: oçiq rejimdagi oqimlar yopiladi
 	writeJSON(w, http.StatusCreated, userJSON{Name: req.Name, Roles: roles, Attrs: req.Attrs})
 }
 
@@ -242,6 +243,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		sessionManager.DeleteUserSessions(name, keep)
 	}
+	s.recheckLive()
 	writeJSON(w, http.StatusOK, userJSON{Name: name, Roles: u.Roles, Disabled: u.Disabled, Attrs: u.Attrs})
 }
 
@@ -272,6 +274,7 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		// Foydalanuvçi öçdi, kirolmaydi. Qolgan bog'laniş şu nom bilan yangisi yaratilayotganda tozalanadi (u yerda xato töxtatadi).
 		slog.Warn("deleted user access cleanup failed", "user", name, "err", err)
 	}
+	s.recheckLive()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -362,5 +365,6 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessionManager.DeleteUserSessions(p.Name, extractToken(r)) // boşqa qurilmalardagi kirişlar öçadi, joriysi qoladi
+	s.recheckLive()
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

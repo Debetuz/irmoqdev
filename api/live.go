@@ -23,6 +23,9 @@ import (
 //   - editing {document, id, editors, rev} - shu hujjat formasi ochiq yorliqlarga: kim tahrirlayapti (editing.go).
 //   - notify  {message, from} - skriptdan `notify(kimga, "matn")`: login, "role:Nom" yoki "*" (hamma onlayn).
 //
+// Huquq oqim oçilganda bir marta emas, har hodisadan oldin qayta tekşiriladi (2026-12-27, liveaccess.go): kiriş bekor
+// qilinsa yoki huquq özgarsa oqim yopiladi, UI qayta ulanib yangi huquq bilan davom etadi (401 bölsa - töxtaydi).
+//
 // Shina jarayon ichida (bitta server). Sekin mijozning navbati to'lsa hodisa unga yuborilmaydi (server kutmaydi);
 // UI qayta ulanganda ro'yxatni o'zi yangilaydi. Bazaga hech narsa yozilmaydi.
 
@@ -44,9 +47,11 @@ type liveEvent struct {
 }
 
 type liveSub struct {
-	p   *principal
-	key tabKey // brauzer yorlig'i (editing.go); client bo'sh - belgisiz mijoz
-	ch  chan []byte
+	p     *principal // oqim oçilgandagi huquq
+	token string
+	key   tabKey // brauzer yorlig'i (editing.go); client bo'sh - belgisiz mijoz
+	ch    chan []byte
+	gone  chan struct{} // yopilsa - kiriş bekor qilingan yoki huquq özgargan, oqimga boşqa yozilmaydi
 }
 
 func (s *liveSub) send(event string, data []byte) {
@@ -59,13 +64,15 @@ func (s *liveSub) send(event string, data []byte) {
 type liveHub struct {
 	mu   sync.Mutex
 	subs map[*liveSub]struct{}
+	// who - token egasining hozirgi huquqi (liveaccess.go); nil - tekşiruvsiz.
+	who func() func(token string) (*principal, bool)
 	// Oçiq formalar (editing.go).
 	forms   map[tabKey]*tabForm
 	editRev uint64
 	grace   time.Duration // 0 - editGrace
 }
 
-func (h *liveHub) add(p *principal, client string) (*liveSub, bool) {
+func (h *liveHub) add(p *principal, client, token string) (*liveSub, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.subs == nil {
@@ -74,7 +81,7 @@ func (h *liveHub) add(p *principal, client string) (*liveSub, bool) {
 	if len(h.subs) >= maxLiveSubs {
 		return nil, false
 	}
-	s := &liveSub{p: p, key: keyOf(p, client), ch: make(chan []byte, liveBuffer)}
+	s := &liveSub{p: p, token: token, key: keyOf(p, client), ch: make(chan []byte, liveBuffer), gone: make(chan struct{})}
 	h.subs[s] = struct{}{}
 	if f := h.forms[s.key]; f != nil {
 		f.lost = time.Time{} // qayta ulandi
@@ -100,6 +107,7 @@ func (h *liveHub) count() int {
 func (h *liveHub) publish(ev liveEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.check(nil)
 	for s := range h.subs {
 		if ev.filter != nil && !ev.filter(s.p) {
 			continue
@@ -121,7 +129,7 @@ func (h *liveHub) publish(ev liveEvent) {
 // GET /api/v1/events
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
-	sub, ok := s.live.add(principalOf(r), clientOf(r))
+	sub, ok := s.live.add(principalOf(r), clientOf(r), extractToken(r))
 	if !ok {
 		http.Error(w, "juda ko'p ulanish", http.StatusServiceUnavailable)
 		return
@@ -146,7 +154,14 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-s.liveDone():
 			return
+		case <-sub.gone:
+			return
 		case msg := <-sub.ch:
+			select {
+			case <-sub.gone: // navbatda qolgani ham yuborilmaydi
+				return
+			default:
+			}
 			if _, err := w.Write(msg); err != nil {
 				return
 			}
@@ -154,6 +169,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		case <-tick.C:
+			s.live.recheck(sub) // hodisa bölmasa ham: sessiya muddati tugagan oqim oçiq qolmasin
 			if _, err := w.Write([]byte(": ping\n\n")); err != nil {
 				return
 			}

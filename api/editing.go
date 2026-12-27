@@ -85,6 +85,7 @@ func (h *liveHub) tellEditors(doc, id string, except tabKey) {
 func (h *liveHub) setForm(key tabKey, doc, id, state string, now time.Time) ([]editorInfo, uint64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.check(nil)
 	old := h.forms[key]
 	same := old != nil && old.doc == doc && old.id == id
 	switch {
@@ -146,6 +147,7 @@ func (h *liveHub) lose(key tabKey, f *tabForm, now time.Time) {
 	time.AfterFunc(grace, func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		h.check(nil)
 		if h.forms[key] == f && f.lost.Equal(now) {
 			h.dropForm(key)
 		}

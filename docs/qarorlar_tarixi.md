@@ -6156,3 +6156,7 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
 - **Havola nomi çop va Excel'da ham huquq böyiça** (`refLabelMap` ctx'dagi foydalanuvçini oladi; foydalanuvçisiz işda hammasi
   oçiq). Çop şaklida yopiq nom örni böş - taşqariga beriladigan qog'ozda id'ning keragi yöq; Excel jadvalida ekrandagi kabi
   "…" va id oxiri - qatorlar bir-biridan ajralib tursin. Hujjatdagi havolani çop etiş uçun rolga şu obyektni öqiş huquqi kerak.
+- **Oçiq jonli oqim: huquq özgarsa filtr yangilanmaydi, oqim yopiladi** (`api/liveaccess.go`). UI qayta ulanganda röyxatini
+  yangilaydi va oçiq formasini qayta bildiradi, demak eski huquq bilan olingan holat ekranda ham, serverda ham qolmaydi.
+  Tekşiruv uç joyda: kiriş maʼlumoti özgargan zahoti, har hodisadan oldin (`auth.json` taşqaridan özgarsa) va har signalda
+  (sessiya muddati). Oqim sessiya muddatini uzaytirmaydi.

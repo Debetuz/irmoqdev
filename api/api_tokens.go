@@ -138,5 +138,6 @@ func (s *Server) handleTokenDelete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	s.recheckLive()
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -397,6 +397,9 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
    for row-restricted users. Script `notify(to, msg)` only buffers; a
    rejected or rolled-back action sends nothing. Nothing is stored; the UI
    refetches lists on reconnect. New write endpoints must publish too.
+   An open stream never outlives its rights (2026-12-27): `liveHub.check`
+   closes it when the account, session, token or role changed. Code that
+   changes any of these calls `recheckLive` after saving.
 
 28. **Document date is a system column (2026-12-06, storage format 4).**
    Every document table has `date` (`metadata.DocumentDateColumn`, wall
