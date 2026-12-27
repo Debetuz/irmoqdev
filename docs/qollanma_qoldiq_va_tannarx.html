@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="uz-Cyrl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Қолдиқ назорати ва таннарх: дастур тузувчи учун қўлланма</title><style>
+:root{--bg:#fff;--fg:#1f2328;--muted:#59636e;--line:#d1d9e0;--soft:#f6f8fa;--accent:#0b5cad;--code:#eef1f4;
+--new:#dcf3e3;--newl:#2f8f4e;--old:#fdeccc;--oldl:#b7791f;--cost:#dde9fb;--costl:#2f6fc4;--bad:#fbe1e1;--badl:#c0392b}
+@media (prefers-color-scheme: dark){:root{--bg:#0f1319;--fg:#e6edf3;--muted:#9aa4af;--line:#30363d;--soft:#161b22;--accent:#6cb2ff;--code:#1f2630;
+--new:#173a25;--newl:#56c27a;--old:#3d2f12;--oldl:#e0a84a;--cost:#182c4a;--costl:#6ea6ee;--bad:#3f1d1d;--badl:#ee7b6f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:1060px;margin:0 auto;padding:32px 20px 80px}
+h1{font-size:28px;line-height:1.25;margin:0 0 8px}
+h2{font-size:22px;margin:44px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--line)}
+h3{font-size:18px;margin:26px 0 8px}
+p{margin:10px 0}
+ul,ol{padding-left:24px;margin:8px 0}
+li{margin:5px 0}
+a{color:var(--accent)}
+code{background:var(--code);padding:1px 6px;border-radius:5px;font:13.5px/1.4 Consolas,"SF Mono",monospace}
+pre{background:var(--code);padding:12px 14px;border-radius:8px;overflow-x:auto;font:13.5px/1.5 Consolas,"SF Mono",monospace}
+.sub{color:var(--muted);font-size:14px}
+.tw{overflow-x:auto;margin:16px 0;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+th{background:var(--soft);font-weight:600}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:600}
+.box{border:1px solid var(--line);border-left:5px solid var(--accent);background:var(--soft);border-radius:8px;padding:14px 18px;margin:16px 0}
+.box.ok{border-left-color:var(--newl)}
+.box.warn{border-left-color:var(--oldl)}
+figure{margin:18px 0;border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+figcaption{font-size:13.5px;color:var(--muted);margin-top:6px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--fg);font:13px -apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+svg .t{font-weight:600;font-size:14px}
+svg .s{fill:var(--muted);font-size:12px}
+svg .m{font:12px Consolas,"SF Mono",monospace}
+svg .b{fill:var(--soft);stroke:var(--line)}
+svg .bn{fill:var(--new);stroke:var(--newl)}
+svg .bo{fill:var(--old);stroke:var(--oldl)}
+svg .bc{fill:var(--cost);stroke:var(--costl)}
+svg .bb{fill:var(--bad);stroke:var(--badl)}
+svg .ln{stroke:var(--muted);stroke-width:1.5;fill:none}
+svg .ah{fill:var(--muted)}
+.tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+@media print{main{max-width:none;padding:0}h2{break-after:avoid}.tw,figure{break-inside:avoid}}
+@media (max-width:640px){main{padding:20px 14px 60px}h1{font-size:23px}}
+nav{border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:10px 18px;margin:18px 0;font-size:15px}
+nav ol{columns:2;column-gap:32px;margin:6px 0}
+pre{position:relative}pre code{background:none;padding:0}ul.todo{list-style:none;padding-left:4px}
+td code,th code{white-space:nowrap}td:first-child{font-weight:400}@media (max-width:640px){nav ol{columns:1}td code,th code{white-space:normal}}
+</style></head><body><main>
+<h1>Қолдиқ назорати ва таннарх: дастур тузувчи учун қўлланма</h1>
+
+<p>Бу қўлланма IRMOQ платформасида омбор, савдо ёки касса дастурини тузаётганлар учун. Унда икки савол ечилади: товар ёки пул етмаса ҳужжатни қандай тўхтатиш ва сотилган товарнинг таннархини қандай ҳисоблаш. Ҳамма намуна синов конфигурациясида ишга туширилган.</p>
+<p>Ҳамма етишмовчилик битта хабарда чиқиши IRMOQ 0.61.0 дан бошлаб ишлайди. 0.60 да фақат биринчиси кўринади, қолган ҳаммаси бир хил.</p>
+<nav><strong>Мундарижа</strong><ol><li><a href="#b1">Икки савол, икки ечим</a></li>
+<li><a href="#b2">Миқдор назорати: битта қатор</a></li>
+<li><a href="#b3">Скриптда миқдор текширувини ёзманг</a></li>
+<li><a href="#b4">Таннарх: ФИФО</a></li>
+<li><a href="#b5">Таннарх: ўртача қиймат</a></li>
+<li><a href="#b6">ФИФО ёки ўртача: қайси бири</a></li>
+<li><a href="#b7">Орқа санали ҳужжат</a></li>
+<li><a href="#b8">"Минусга рухсат" созламаси</a></li>
+<li><a href="#b9">Текшириш</a></li>
+<li><a href="#b10">Кўп учрайдиган хатолар</a></li>
+<li><a href="#b11">Топширишдан олдин</a></li>
+</ol></nav>
+<h2 id="b1">1. Икки савол, икки ечим</h2>
+<div class="tw"><table><thead><tr><th>Савол</th>
+<th>Ечим</th>
+<th>Қаерда ёзилади</th>
+</tr></thead><tbody><tr><td>Товар (пул) <strong>етадими</strong>?</td>
+<td><code>non_negative: true</code></td>
+<td>регистр YAML файлида, битта қатор</td>
+</tr><tr><td>Сотилган товар <strong>неча сўмга тушган</strong>?</td>
+<td>ФИФО партиялари ёки ўртача қиймат</td>
+<td>ҳужжатнинг ўтказиш скриптида</td>
+</tr></tbody></table></div>
+<p>Бу икки иш бир-бирининг ўрнини босмайди. Миқдорни платформа текширади, таннархни эса скрипт ҳисоблайди.</p>
+<p>Янги қолдиқ регистри қўшаётганда шу схема бўйича танланг:</p>
+<figure><svg viewBox="0 0 960 300" role="img" aria-label="Регистр учун танлов схемаси"><defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect class="b" x="290" y="12" width="380" height="50" rx="8"/><text class="t" x="480" y="43" text-anchor="middle">Қолдиқ манфий бўлиши мумкинми?</text>
+<path class="ln" marker-end="url(#c)" d="M290 37H170V96"/><text class="s" x="180" y="80">ҳа: қарз, ҳисоб-китоб</text><path class="ln" marker-end="url(#c)" d="M670 37H720V96"/><text class="s" x="730" y="80">йўқ: товар, касса, банк</text><rect class="b" x="30" y="98" width="280" height="56" rx="8"/><text class="m" x="170" y="122" text-anchor="middle">non_negative: false</text>
+<text class="s" x="170" y="142" text-anchor="middle">назорат йўқ, онгли танлов</text>
+<rect class="b" x="540" y="98" width="360" height="50" rx="8"/><text class="t" x="720" y="129" text-anchor="middle">Таннарх ҳисобланадими?</text>
+<path class="ln" marker-end="url(#c)" d="M600 148V204"/><text class="s" x="560" y="182">йўқ</text><path class="ln" marker-end="url(#c)" d="M820 148V204"/><text class="s" x="830" y="182">ҳа</text><rect class="bn" x="360" y="206" width="270" height="76" rx="8"/><text class="m" x="495" y="238" text-anchor="middle">non_negative: true</text>
+<text x="495" y="262" text-anchor="middle">скриптда текширув йўқ</text>
+<rect class="bc" x="660" y="206" width="280" height="76" rx="8"/><text class="m" x="800" y="238" text-anchor="middle">non_negative: true</text>
+<text x="800" y="262" text-anchor="middle">+ ФИФО ёки ўртача скрипти</text>
+</svg><figcaption>1-расм. Янги қолдиқ регистри учун қоида танлаш.</figcaption></figure>
+<h2 id="b2">2. Миқдор назорати: битта қатор</h2>
+<pre><code># registers/stock.yaml
+kind: register
+name: Stock
+type: balance
+dimensions:
+  - {name: item, type: ref, ref: Catalog.Items}
+  - {name: warehouse, type: ref, ref: Catalog.Warehouses}
+lock_order: [item, warehouse]
+resources:
+  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}</code></pre>
+<div class="tw"><table><thead><tr><th>Қиймат</th>
+<th>Маъноси</th>
+<th>Қачон</th>
+</tr></thead><tbody><tr><td><code>non_negative: true</code></td>
+<td>қолдиқ манфий бўлса, амал рад этилади</td>
+<td>товар, касса, банк, партия</td>
+</tr><tr><td><code>non_negative: false</code></td>
+<td>назорат йўқ, бу онгли танлов</td>
+<td>қарзлар, ҳисоб-китоблар</td>
+</tr><tr><td><code>non_negative: {unless: &lt;константа&gt;}</code></td>
+<td>мантиқий (<code>bool</code>) константа ёқилса, назорат ўчади</td>
+<td>"минусга рухсат" созламаси керак бўлса</td>
+</tr></tbody></table></div>
+<p>Ҳеч нарса ёзилмаса, назорат бўлмайди. Бундай ресурсларни <code>irmoq check</code> рўйхат қилиб кўрсатади.</p>
+<h3>Платформа нима қилади</h3>
+<figure><svg viewBox="0 0 960 250" role="img" aria-label="Ўтказиш қадамлари"><defs><marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0 0L10 5L0 10z"/></marker></defs><rect x="205" y="14" width="735" height="222" rx="10" fill="none" stroke="var(--line)" stroke-dasharray="5 4"/><text class="s" x="220" y="34">битта транзакция</text><rect class="bc" x="10" y="50" width="170" height="66" rx="6"/><text x="95.0" y="78" text-anchor="middle">Скрипт</text>
+<text class="s" x="95.0" y="98" text-anchor="middle">ҳаракатлар рўйхати</text>
+<rect class="b" x="220" y="50" width="170" height="66" rx="6"/><text x="305.0" y="78" text-anchor="middle">Калитларни қулфлаш</text>
+<text class="s" x="305.0" y="98" text-anchor="middle">(товар, омбор)</text>
+<rect class="b" x="420" y="50" width="170" height="66" rx="6"/><text x="505.0" y="78" text-anchor="middle">Ҳаракатни ёзиш</text>
+<text class="s" x="505.0" y="98" text-anchor="middle">фақат қўшиш</text>
+<rect class="bn" x="620" y="50" width="170" height="66" rx="6"/><text x="705.0" y="78" text-anchor="middle">Манфий қолдиқ борми?</text>
+<text class="s" x="705.0" y="98" text-anchor="middle">non_negative</text>
+<path class="ln" marker-end="url(#d)" d="M180 83H218"/><path class="ln" marker-end="url(#d)" d="M390 83H418"/><path class="ln" marker-end="url(#d)" d="M590 83H618"/><path class="ln" marker-end="url(#d)" d="M790 83H828"/><text class="s" x="796" y="74">йўқ</text><rect class="b" x="830" y="50" width="100" height="66" rx="6"/><text x="880" y="88" text-anchor="middle">Сақлаш</text>
+<path class="ln" marker-end="url(#d)" d="M705 116V158"/><text class="s" x="714" y="142">бор</text><rect class="bb" x="500" y="160" width="410" height="60" rx="6"/><text x="705" y="186" text-anchor="middle">Ҳаммасини бекор қилиш</text>
+<text class="s" x="705" y="206" text-anchor="middle">етмаган ҳамма товар битта хабарда айтилади</text>
+</svg><figcaption>2-расм. Аввал ёзиш, кейин текшириш: етмаса, ҳужжатдан ҳеч нарса қолмайди.</figcaption></figure>
+<p>Аввал ҳаракат ёзилади, кейин натижа текширилади. Ҳаммаси битта транзакцияда: қолдиқ етмаса, ҳужжатдан ҳеч нарса ёзилиб қолмайди.</p>
+<ul><li><strong>Уч ҳолатда ишлайди:</strong> ўтказишда, ўтказишни бекор қилишда ва ўтказилган ҳужжатни таҳрирлашда. Масалан, сотиб бўлинган товарнинг киримини бекор қилиб бўлмайди.</li>
+<li><strong>Фақат шу амал камайтирган қолдиқ текширилади.</strong> Базада эски манфий қолдиқ бўлса ҳам, уни тўғрилайдиган кирим ўтади.</li>
+<li><strong>Бир вақтда икки сотувчи</strong> охирги донани сотса, биттаси ўтади, иккинчиси рад этилади.</li>
+<li><strong>Орқа санали ҳужжат</strong> ҳозирги қолдиқ бўйича текширилади. Ҳозир етса, лекин ўша санада етмаган бўлса, ҳужжат ўтади ва фойдаланувчи огоҳлантириш кўради: кирим вақтини текшириш керак.</li>
+</ul>
+<h3>Фойдаланувчи нима кўради</h3>
+<p>Етмаган ҳамма товар битта хабарда, ҳар бири алоҳида қаторда чиқади:</p>
+<pre><code>«Қаҳва», «Асосий омбор»да етмайди: Миқдор, етишмаяпти 2
+«Шакар», «Асосий омбор»да етмайди: Миқдор, етишмаяпти 2</code></pre>
+<p>Номлар <code>synonyms</code> дан олинади ва фойдаланувчи тилида чиқади. Ўнтадан ортиғи "яна N та" деб қисқартирилади. API да шу рўйхат <code>info.shortages</code> майдонида, жами сони <code>info.shortages_total</code> да.</p>
+<h2 id="b3">3. Скриптда миқдор текширувини ёзманг</h2>
+<pre><code>// Ортиқча: платформа шуни ўзи қилади
+bal := balances.Stock.get({item: row.item, warehouse: header.warehouse})
+if bal.quantity &lt; qty { reject("Қолдиқ етмайди") }</code></pre>
+<p>Бундай текширувнинг уч камчилиги бор:</p>
+<ul><li>ўтказишни бекор қилишда скрипт ишламайди, демак текширув ҳам йўқ;</li>
+<li><code>reject</code> биринчи товарда тўхтайди, қолган етмаганлар кўринмайди;</li>
+<li>бир товар икки қаторда келса, миқдорларни олдин ўзингиз йиғишингиз керак.</li>
+</ul>
+<p>Скриптда текширув фақат қоида қолдиқдан кенгроқ бўлса керак: масалан, бошқа буюртмага резерв қилинган товарни сотмаслик ёки мижознинг кредит лимити. Савдо конфигурацияси сотувда айнан резерв учун текширади (<code>configs/savdo/documents/sale.yaml</code>).</p>
+<h2 id="b4">4. Таннарх: ФИФО</h2>
+<p>Энг эски партия биринчи сотилади. Партия кирим санаси билан ажратилади, шунинг учун алоҳида регистр керак:</p>
+<pre><code># registers/batches.yaml
+kind: register
+name: Batches
+type: balance
+dimensions:
+  - {name: item, type: ref, ref: Catalog.Items}
+  - {name: warehouse, type: ref, ref: Catalog.Warehouses}
+  - {name: batch_date, type: timestamp}
+lock_order: [item, warehouse, batch_date]
+lock_by: [item, warehouse]        # скрипт товарнинг ҳамма партиясини ўқийди, қулф ҳам шу даражада
+resources:
+  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}
+  - {name: amount, type: decimal, precision: 18, scale: 2, non_negative: true}</code></pre>
+<p>Кирим ҳужжати <code>Stock</code> га миқдорни, <code>Batches</code> га миқдор, сумма ва <code>batch_date: period</code> ни ёзади. Сотув ҳужжати:</p>
+<pre><code>// documents/sale.yaml, post_registers: [Stock, Batches, Profit]
+zero := decimal("0")
+lots := {}
+for row in rows {
+    qty := decimal(row.quantity)
+    // 1) Миқдор: текширув йўқ, платформа ўзи текширади (non_negative).
+    movements.Stock.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: qty})
+    // 2) Партиялар, энг эскиси биринчи. Бир товар икки қаторда келса, рўйхат давом этади.
+    if is_undefined(lots[row.item]) {
+        list := []
+        for p in balances.Batches.list({item: row.item, warehouse: header.warehouse}) {
+            if p.quantity &gt; zero { list = append(list, {batch_date: p.batch_date, quantity: p.quantity, amount: p.amount}) }
+        }
+        lots[row.item] = list
+    }
+    left := qty
+    cost := zero
+    for p in lots[row.item] {
+        if left.is_zero() { break }
+        if p.quantity.is_zero() { continue }
+        q := p.quantity
+        a := p.amount                 // партия охиригача олинса, қолган сумма тўлиқ кетади
+        if q &gt; left {
+            q = left
+            a = (p.amount * q / p.quantity).round(2)
+        }
+        movements.Batches.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse,
+            batch_date: p.batch_date, quantity: q, amount: a})
+        p.quantity = p.quantity - q
+        p.amount = p.amount - a
+        cost = cost + a
+        left = left - q
+    }
+    movements.Profit.add({movement_kind: "receipt", item: row.item, cost: cost})
+}</code></pre>
+<p><strong>Партия етмаса нима бўлади?</strong> Скрипт борини олади ва тўхтамайди. <code>Stock</code> га эса тўлиқ миқдор ёзилган, шунинг учун платформа ҳужжатни рад этади ва етмаган ҳамма товарни айтади.</p>
+<div class="box warn"><p><strong>Диққат.</strong> Бу усул <code>Stock</code> да <code>non_negative: true</code> турганда тўғри. Уни <code>false</code> қилсангиз, ортиқча сотув ўтиб кетади ва таннарх хабарсиз кам ёзилади.</p></div>
+<p>Ўрам, характеристика ва бир нечта ташкилот билан тўлиқ намуна: <code>configs/savdo/modules/fifo.tengo</code>.</p>
+<h2 id="b5">5. Таннарх: ўртача қиймат</h2>
+<p>Партия ўлчови керак эмас, товар ва омбор бўйича битта қолдиқ етади:</p>
+<pre><code># registers/avgcost.yaml
+kind: register
+name: AvgCost
+type: balance
+sequence: true                    # натижа ҳужжатлар тартибига боғлиқ
+dimensions:
+  - {name: item, type: ref, ref: Catalog.Items}
+  - {name: warehouse, type: ref, ref: Catalog.Warehouses}
+lock_order: [item, warehouse]
+resources:
+  - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}
+  - {name: amount, type: decimal, precision: 18, scale: 2, non_negative: true}</code></pre>
+<pre><code>// сотув ҳужжати, post_registers: [AvgCost, Profit]
+rest := {}
+for row in rows {
+    qty := decimal(row.quantity)
+    if is_undefined(rest[row.item]) {
+        b := balances.AvgCost.get({item: row.item, warehouse: header.warehouse})
+        rest[row.item] = {quantity: b.quantity, amount: b.amount}
+    }
+    r := rest[row.item]
+    cost := r.amount                  // охиригача сотилса, қолган сумма тўлиқ кетади
+    if r.quantity &gt; qty { cost = (r.amount * qty / r.quantity).round(2) }
+    movements.AvgCost.add({movement_kind: "expense", item: row.item, warehouse: header.warehouse, quantity: qty, amount: cost})
+    movements.Profit.add({movement_kind: "receipt", item: row.item, cost: cost})
+    r.quantity = r.quantity - qty
+    r.amount = r.amount - cost
+}</code></pre>
+<h2 id="b6">6. ФИФО ёки ўртача: қайси бири</h2>
+<p>Мисол: биринчи кирим 10 дона, 100 сўмдан; иккинчи кирим 10 дона, 120 сўмдан. 15 дона сотилди.</p>
+<div class="tw"><table><thead><tr><th></th>
+<th>ФИФО</th>
+<th>Ўртача</th>
+</tr></thead><tbody><tr><td>Сотув таннархи</td>
+<td>10 x 100 + 5 x 120 = <strong>1 600</strong></td>
+<td>15 x 110 = <strong>1 650</strong></td>
+</tr><tr><td>Қолган 5 дона қиймати</td>
+<td>5 x 120 = <strong>600</strong></td>
+<td>5 x 110 = <strong>550</strong></td>
+</tr><tr><td>Жами</td>
+<td>2 200</td>
+<td>2 200</td>
+</tr></tbody></table></div>
+<figure><svg viewBox="0 0 960 300" role="img" aria-label="ФИФО ва ўртача тортилган қиймат мисоли">
+<text class="s" x="20" y="22">Мисол: 1-кирим 10 дона × 100 сўм, 2-кирим 10 дона × 120 сўм. Сотув - 15 дона.</text>
+<rect class="b" x="20" y="36" width="450" height="250" rx="8"/><rect class="b" x="490" y="36" width="450" height="250" rx="8"/>
+<text class="t" x="40" y="64">ФИФО: аввал эски партия</text>
+<rect class="bc" x="40" y="80" width="200" height="56"/><rect class="bc" x="250" y="80" width="100" height="56"/><rect class="b" x="350" y="80" width="100" height="56"/>
+<text x="140" y="104" text-anchor="middle">1-партия: 10 дона</text><text class="s" x="140" y="122" text-anchor="middle">100 сўмдан, тўлиқ сотилди</text>
+<text x="300" y="104" text-anchor="middle">5 дона</text><text class="s" x="300" y="122" text-anchor="middle">120 дан</text>
+<text x="400" y="104" text-anchor="middle">5 дона</text><text class="s" x="400" y="122" text-anchor="middle">қолди</text>
+<text x="40" y="170">Сотув таннархи:</text><text class="m" x="40" y="190">10 × 100 + 5 × 120 = 1 600</text>
+<text x="40" y="224">Қолдиқ қиймати:</text><text class="m" x="40" y="244">5 × 120 = 600</text>
+<text class="s" x="40" y="272">Қолдиқ охирги кирим нархида туради</text>
+<text class="t" x="510" y="64">Ўртача тортилган (AVECO)</text>
+<rect class="bc" x="510" y="80" width="300" height="56"/><rect class="b" x="810" y="80" width="100" height="56"/>
+<text x="660" y="104" text-anchor="middle">15 дона сотилди</text><text class="s" x="660" y="122" text-anchor="middle">ўртача (1 000 + 1 200) / 20 = 110 сўмдан</text>
+<text x="860" y="104" text-anchor="middle">5 дона</text><text class="s" x="860" y="122" text-anchor="middle">қолди</text>
+<text x="510" y="170">Сотув таннархи:</text><text class="m" x="510" y="190">15 × 110 = 1 650</text>
+<text x="510" y="224">Қолдиқ қиймати:</text><text class="m" x="510" y="244">5 × 110 = 550</text>
+<text class="s" x="510" y="272">Партия ўлчови керак эмас, қатор кам</text>
+</svg><figcaption>3-расм. 15 дона сотилганда таннарх ва қолдиқ қиймати.</figcaption></figure>
+<p>Жами сумма бир хил, фарқ фойда қайси даврда кўринишида. Нарх ўсаётганда ФИФО таннархни пастроқ, фойдани юқорироқ кўрсатади.</p>
+<div class="tw"><table><thead><tr><th>Мезон</th>
+<th>ФИФО</th>
+<th>Ўртача</th>
+</tr></thead><tbody><tr><td>Регистр ҳажми</td>
+<td>каттароқ: ҳар кирим алоҳида партия</td>
+<td>кичикроқ</td>
+</tr><tr><td>Скрипт</td>
+<td>узунроқ</td>
+<td>қисқароқ</td>
+</tr><tr><td>Қачон мос</td>
+<td>партия нархи муҳим, нарх тез ўзгаради</td>
+<td>мижоз бухгалтерияси ҳам ўртача қийматда юритилади</td>
+</tr></tbody></table></div>
+<p><strong>Стандартлар.</strong> БХМС №4 иккала усулга ҳам рухсат беради (62-банд). Бир гуруҳ товарга йил давомида бир усул қўлланади (63-банд) ва у ҳисоб сиёсатида ёзилади (67-банд). МСФО ҳам иккаласига рухсат беради, ЛИФО га эса йўқ. Шунинг учун усулни ҳужжатда ёки товар карточкасида эркин танланадиган қилманг: у бутун дастур учун битта бўлсин. Стандартлар ўзгариши мумкин, амалдаги матнни мижоз бухгалтери билан текширинг.</p>
+<h2 id="b7">7. Орқа санали ҳужжат</h2>
+<p>Орқа сана билан кирим киритилса, ундан кейинги сотувларнинг таннархи эскиради. Платформа буни ўзи сезади ва "Ҳужжатлар кетма-кетлиги бузилган" деб огоҳлантиради; администратор кейинги ҳужжатларни қайта ўтказади.</p>
+<p>Сизнинг вазифангиз - қайси регистр тартибга боғлиқлигини айтиш:</p>
+<ul><li><code>lock_by</code> ёзилган регистр (ФИФО партиялари) ўзи тартибга боғлиқ ҳисобланади;</li>
+<li><code>lock_by</code> йўқ, лекин таннарх шу регистрдан ҳисобланса (ўртача қиймат), <code>sequence: true</code> ёзинг;</li>
+<li>оддий қолдиққа (касса, қарз, <code>Stock</code>) ҳеч нарса керак эмас.</li>
+</ul>
+<p>Товар одатда шу куннинг ўзида келиб сотилса, кирим ҳужжатига <code>time_of_day: start</code> ёзинг: кечқурун киритилган кечаги кирим кечаги сотувлардан олдин туради.</p>
+<h2 id="b8">8. "Минусга рухсат" созламаси</h2>
+<p>Мижоз "кассада вақтинча минус бўлиши мумкин" деса, константа қўшинг ва назоратни унга боғланг:</p>
+<pre><code># constants/main.yaml
+kind: constants
+constants:
+  - {name: allow_negative_cash, type: bool, default: false}
+
+# registers/cash.yaml, resources:
+  - {name: amount, type: decimal, precision: 18, scale: 2, non_negative: {unless: allow_negative_cash}}</code></pre>
+<p>Таннарх ҳисобланадиган товарда бу созламани қўйманг: кирими йўқ товарнинг таннархи номаълум, фойда нотўғри чиқади.</p>
+<h2 id="b9">9. Текшириш</h2>
+<ol><li><code>irmoq check -schema &lt;папка&gt;</code> - YAML хатолари ва <code>non_negative</code> ёзилмаган ресурслар рўйхати.</li>
+<li><code>irmoq test -schema &lt;папка&gt;</code> - ҳақиқий ўтказиш билан синов, ҳар тест янги вақтинчалик базада.</li>
+</ol>
+<p><code>build-app.cmd &lt;Ном&gt;</code> дастурни йиғишдан олдин хатоларни ҳам, <code>tests/</code> даги синовларни ҳам ўзи текширади. Синовда энг камида шу уч ҳолат бўлсин:</p>
+<pre><code>// tests/qoldiq.tengo: a дан 20 дона (10 та 100 дан, 10 та 120 дан), b дан 3 дона кирим қилинган, p1 - a нинг биринчи кирими
+
+// 1) етмаса, ҳеч нарса ёзилмайди
+s := documents.Sale.create({warehouse: wh}, {rows: [{item: a, quantity: "15"}, {item: b, quantity: "5"}]})
+assert.fails(documents.Sale.post(s), "", "b етмайди")
+assert.equal(registers.Stock.balance({item: a}).quantity, 20, "қолдиқ ўзгармаган")
+
+// 2) бир товар икки қаторда, таннарх икки партиядан
+s = documents.Sale.create({warehouse: wh}, {rows: [{item: a, quantity: "12"}, {item: a, quantity: "3"}]})
+assert.ok(documents.Sale.post(s), "сотув")
+assert.equal(registers.Batches.balance({item: a}).amount, 600, "қолган партия суммаси")
+
+// 3) сотилган киримни бекор қилиб бўлмайди
+assert.fails(documents.Purchase.unpost(p1), "", "сотилган кирим")</code></pre>
+<h2 id="b10">10. Кўп учрайдиган хатолар</h2>
+<div class="tw"><table><thead><tr><th>Хато</th>
+<th>Оқибати</th>
+<th>Тўғриси</th>
+</tr></thead><tbody><tr><td><code>non_negative</code> умуман ёзилмаган</td>
+<td>ортиқча сотув ўтади</td>
+<td><code>true</code> ёки <code>false</code> ни аниқ ёзинг</td>
+</tr><tr><td>Текширув фақат скриптда</td>
+<td>киримни бекор қилиш қолдиқни манфий қилади</td>
+<td><code>non_negative: true</code></td>
+</tr><tr><td>Скриптда <code>if operative { ... }</code> ичида текшириш</td>
+<td>орқа санали сотув текширилмайди</td>
+<td><code>non_negative: true</code></td>
+</tr><tr><td>ФИФО регистрида <code>lock_by</code> йўқ</td>
+<td><code>balances.&lt;Регистр&gt;.list</code> ишламайди</td>
+<td><code>lock_by: [item, warehouse]</code></td>
+</tr><tr><td>Ҳар қаторда партиялар қайтадан ўқилади</td>
+<td>бир товар икки қаторда келса, битта партия икки марта олинади</td>
+<td>партиялар рўйхатини товар бўйича сақланг</td>
+</tr><tr><td>Қисман олинган суммани ҳар доим пропорция билан ҳисоблаш</td>
+<td>миқдор 0, сумма бир неча тийин бўлиб қолади</td>
+<td>охирги қисмда қолган суммани тўлиқ олинг</td>
+</tr><tr><td>Қарз регистрига <code>true</code></td>
+<td>олдиндан тўлов ўтмайди</td>
+<td><code>non_negative: false</code></td>
+</tr></tbody></table></div>
+<h2 id="b11">11. Топширишдан олдин</h2>
+<ul class="todo"><li><input type="checkbox"> ҳар бир қолдиқ ресурсида <code>non_negative</code> ёзилган, <code>irmoq check</code> маслаҳат бермайди;</li>
+<li><input type="checkbox"> скриптда миқдор текширувининг такрори йўқ;</li>
+<li><input type="checkbox"> таннарх регистрида <code>lock_by</code> ёки <code>sequence: true</code> бор;</li>
+<li><input type="checkbox"> синовда етишмовчилик, икки қаторли товар ва киримни бекор қилиш бор;</li>
+<li><input type="checkbox"> таннарх усули мижознинг ҳисоб сиёсатига мос.</li>
+</ul>
+<p>Давоми: <a href="qollanma_yangi_dastur.md">янги дастур тузиш</a>, <a href="config_tests.md">конфигурация тестлари</a>, <a href="query_language.md">сўров тили</a>, <a href="BUILD_APP.md">BUILD_APP.md</a>.</p>
+</main></body></html>
