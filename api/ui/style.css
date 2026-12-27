@@ -679,7 +679,9 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
    dastur nomi, "Главная" va ochiq formalar, o'ngda qidiruv, mavzu, "Система" (til ichida), eng o'ngda masshtab.
    Bo'limlar - chap panelda. */
 .topbar { height: 52px; gap: 10px; }
-.brand { flex: none; white-space: nowrap; }
+/* Nom qisqaradi, tugmalar emas: uzun dastur nomi yoki kengroq şrift (Linux) "Система" tugmasini ekrandan çiqarmasin. */
+.brand { flex: 0 1 auto; min-width: 34px; white-space: nowrap; overflow: hidden; }
+.user-chip { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs, body.with-subsystems .tabs {
   position: static; flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px;
   height: 100%; padding: 0 0 0 14px; margin-left: 6px; background: transparent; border: 0; border-left: 1px solid var(--border);

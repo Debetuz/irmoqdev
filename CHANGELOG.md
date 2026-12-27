@@ -5,6 +5,12 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.60.3 (çiqarilmagan)
+
+- Yuqori panel 760-1024 px kenglikda ekrandan çiqmaydi: uzun dastur nomi yoki kengroq şrift (Linux) bölsa nom qisqaradi,
+  «Система» tugmasi va masştab joyida qoladi. GitHub'dagi tekşiruv (Linux Chrome) 0.60.2 da şu sababdan yiqilgan edi
+  (768 px, 4 px); Windows'da sezilmagan. Test: `TestUI_TopbarOnPhone` (uzun nom va keng şrift bilan).
+
 ## 0.60.2 (2026-12-27)
 
 0.60.0 ning töliq sinovida (2026-12-27: hamma testlar poyga tekşiruvi bilan, tört yönalişda qidiruv sinovi, relizni

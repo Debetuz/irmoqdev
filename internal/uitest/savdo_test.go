@@ -458,13 +458,24 @@ func TestUI_TopbarOnPhone(t *testing.T) {
 			p.do(fmt.Sprintf(`localStorage.setItem("irmoq_lang", %s)`, js(lang)))
 			p.open("/#/document/Sale")
 			p.until("sahifa", `i18n.lang === `+js(lang)+` && document.querySelector("main h1") && !document.getElementById("sys-wrap").hidden && document.querySelector("#ptabs .ptab")`)
-			if got := p.str(`document.documentElement.scrollWidth - innerWidth`); got != "0" && !strings.HasPrefix(got, "-") {
-				t.Errorf("%d px, %s: sahifa %s px kengroq", w, lang, got)
+			fits := func(what string) {
+				t.Helper()
+				if got := p.str(`document.documentElement.scrollWidth - innerWidth`); got != "0" && !strings.HasPrefix(got, "-") {
+					t.Errorf("%d px, %s: sahifa %s px kengroq", w, what, got)
+				}
+				out := p.str(`[...document.querySelectorAll(".topbar *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1) && !e.closest("#ptabs") && !e.closest("svg"); }).map((e) => e.id || e.className).join(", ")`)
+				if out != "" {
+					t.Errorf("%d px, %s: ekrandan çiqqan: %s", w, what, out)
+				}
 			}
-			out := p.str(`[...document.querySelectorAll(".topbar *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1) && !e.closest("#ptabs") && !e.closest("svg"); }).map((e) => e.id || e.className).join(", ")`)
-			if out != "" {
-				t.Errorf("%d px, %s: ekrandan çiqqan: %s", w, lang, out)
-			}
+			fits(lang)
+			// Uzun dastur nomi va kengroq şrift ham panelni ekrandan çiqarmaydi: GitHub'dagi Linux Chrome'da şrift
+			// kengroq bölgani uçun 768 px da "Система" tugmasi 4 px çiqib ketgan edi (0.60.2), Windows'da esa sezilmagan.
+			p.do(`(() => { const s = document.createElement("span"); s.id = "long-brand"; s.textContent = " Juda uzun dastur nomi, 2-filial"; document.getElementById("brand").append(s); })()`)
+			fits(lang + ", uzun nom")
+			p.do(`document.getElementById("long-brand").remove(); document.body.style.letterSpacing = "0.7px"`)
+			fits(lang + ", keng şrift")
+			p.do(`document.body.style.letterSpacing = ""`)
 		}
 		p.screenshot(fmt.Sprint(w))
 		for _, id := range []string{"search-btn", "sys-btn", "home-tab"} {
