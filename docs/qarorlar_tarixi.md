@@ -6222,3 +6222,7 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   özgarmadi: u yerda hamma maydon beriladi, yaşirin maydonni esa çeklangan rol yoza olmaydi - javobda begona qiymat bölmaydi.
 - **Yopiq hujjat 1C tanlovida "olingan" bölib qoladi** (`imported: []`), butunlay yaşirilmaydi: aks holda foydalanuvçi şu 1C
   hujjatini ikkinçi marta kiritardi. 1C hujjatining özi unga baribir körinadi, qöşimça maʼlumot - faqat olingani.
+- **Hodisa bilan qator qoidalari işlatadigan maydonlar saqlanadi** (`ObjectEvent.Scope`), butun yozuv emas: tarix kiçik
+  qoladi va qoidasi yöq obyektda qöşimça sörov ham, qiymat ham yöq. Qoida keyin boşqa maydonga özgarsa eski hodisalar
+  "nomaʼlum" bölib qoladi va tafsiloti yopiladi - oçiq qoldirişdan köra şunisi tanlandi. Doira amaldan keyingi holatdan
+  olinadi: hujjatni hududga ötkazgan saqlaşning özi yangi hududga körinadi.

@@ -121,6 +121,18 @@ func (sc rowScope) matches(fields map[string]any) bool {
 	return false
 }
 
+// decidable - doirani aniqlaş uçun fields yetarlimi: qoidalar işlatadigan hamma maydon bor.
+func (sc rowScope) decidable(fields map[string]any) bool {
+	for _, set := range sc.sets {
+		for _, c := range set {
+			if _, ok := fields[c.Field]; !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 var errRowConflict = fmt.Errorf("foydalanuvchining rollari bir obyektni turli maydonlar bo'yicha cheklaydi — bu birlashma qo'llab-quvvatlanmaydi (bitta maydon yoki bitta rol ishlating)")
 
 func writeRowForbidden(w http.ResponseWriter, err error) {

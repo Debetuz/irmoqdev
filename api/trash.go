@@ -634,7 +634,7 @@ func (s *Server) trashDeleteGroup(ctx context.Context, group []*trashNode) error
 		return err
 	}
 	for _, n := range group {
-		s.trashCleanup(ctx, tables[n.it.key()], n.it)
+		s.trashCleanup(ctx, tables[n.it.key()], n)
 	}
 	return nil
 }
@@ -652,7 +652,8 @@ func (s *Server) trashFields(it trashItem) []metadata.FieldDef {
 }
 
 // trashCleanup - öçirilgan obyektga tegişli yordamçi yozuvlar.
-func (s *Server) trashCleanup(ctx context.Context, table string, it trashItem) {
+func (s *Server) trashCleanup(ctx context.Context, table string, n *trashNode) {
+	it := n.it
 	// Ilova fayllar (B29) obyekt bilan birga o'chadi (alohida so'rov: irmoq_attachments tranzaksiya API'sidan tashqarida).
 	if as, ok := s.Store.(storage.AttachmentStore); ok {
 		_ = as.DeleteAttachmentsOf(ctx, table, it.ID)
@@ -661,7 +662,7 @@ func (s *Server) trashCleanup(ctx context.Context, table string, it trashItem) {
 		_ = ls.DeleteDocLinksOf(ctx, storage.DocKey{Doc: it.Name, ID: it.ID})
 	}
 	if el, ok := s.Store.(storage.EventLog); ok {
-		_ = el.AppendEvent(ctx, storage.ObjectEvent{Kind: it.Kind, Object: it.Name, ObjectID: it.ID, Action: "delete",
-			User: storage.AuditUser(ctx), At: time.Now().UTC()})
+		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: it.Kind, Object: it.Name, ObjectID: it.ID, Action: "delete",
+			User: storage.AuditUser(ctx), At: time.Now().UTC(), Scope: s.scopeOf(eventGroup(it.Kind), it.Name, n.rec.Fields)}) // yozuv endi yöq
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -569,10 +568,4 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 		s.wakeOutbox()
 	}
 	return period, nil
-}
-
-func (s *Server) appendEventQuiet(ctx context.Context, el storage.EventLog, ev storage.ObjectEvent) {
-	if err := el.AppendEvent(ctx, ev); err != nil {
-		slog.Warn("tarixga yozib bo'lmadi", "object", ev.Object, "id", ev.ObjectID, "err", err)
-	}
 }

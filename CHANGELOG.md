@@ -100,6 +100,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **1C'dan tanlaş oynasi begona hujjatni oçmaydi.** 1C hujjati oldin olingan bölsa röyxat va qoralama uning id'si, raqami va
   holatini berardi - boşqa hududniki bölsa ham. Endi çeklangan foydalanuvçi faqat "olingan" belgisini köradi. Test:
   `TestOneCChoices_ClosedDocument`.
+- **Amallar tarixi hodisa paytidagi hudud böyiça.** Boşqa hududdan berilgan hujjatning tarixida u begona bölgan paytdagi
+  bosqiçlar, ötkaziş sanasi va kim nima qilgani körinardi; butunlay öçirilgan begona yozuvniki ham. Endi har hodisa bilan
+  öşa paytdagi doira saqlanadi (`irmoq_events.scope`, eski bazaga ustun özi qöşiladi) va begonasi körinmaydi. Oldingi
+  versiyada yozilgan hodisaning doirasi nomaʼlum: çeklangan rol uni tafsilotsiz köradi. Test: `TestHistory_RowAccess`.
 
 **Hisoblanadigan maydon**
 
