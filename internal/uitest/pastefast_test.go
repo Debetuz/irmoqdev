@@ -67,13 +67,15 @@ func TestUI_SaveWaitsForPaste(t *testing.T) {
 		p.until("qöyiş ketdi", `pasteSent === `+n)
 	}
 	paste("1")
+	// Eski formada ham 3 qator bor: belgi qöyilmasa, test forma yangilanişidan oldin davom etib ketardi (yuklangan kompyuterda yiqilardi).
+	p.do(`document.querySelector("main .grid.edit").dataset.old = "1"`)
 	p.click("saqlaş", cmd("save"))
 	p.toast("common.saved")
 	if got := rows(); got != 3 {
 		t.Errorf("saqlangan qatorlar: %d, kutilgan 3", got)
 	}
 
-	p.until("forma qayta oçildi", `document.querySelectorAll("main .grid.edit tbody tr").length === 3`)
+	p.until("forma qayta oçildi", `!document.querySelector("main .grid.edit[data-old]") && document.querySelectorAll("main .grid.edit tbody tr").length === 3`)
 	p.do(`(() => { window.pasteFail = true; window.saves = 0; })()`)
 	paste("2")
 	p.click("saqlaş", cmd("save"))
