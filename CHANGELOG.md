@@ -91,6 +91,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qöyib olardi. Endi bunday holatda kiriş, parol qöyiş va hamma amallar yopiq, sababi aytiladi; fayl yöq bölsagina parolsiz
   işlaydi. Parol fayli bir harakatda almaştiriladi. Testlar: `TestLauncherBrokenAuthFileStaysClosed`,
   `TestLauncherAuthFileWrittenAtomically`.
+- **Amal ruxsat tekşirilgan versiyada bajariladi.** Marşrut hujjatni ruxsat uçun bir marta, amalning özi keyin yana öqirdi:
+  orada hujjat boşqa hududga ötkazilsa, çeklangan foydalanuvçi begona hujjatni ötkazar, bekor qilar, saqlar, belgilar yoki
+  bosqiçini özgartirar edi. Endi doira aynan yoziladigan versiyada qayta tekşiriladi (`topilmadi`, 404); maʼlumotnomani
+  saqlaş va belgilaş, kelişuv va taşqi tizimga sörov ham şunday. Test: `TestSQLite_RowMovedBeforeAction`.
 
 **Hisoblanadigan maydon**
 

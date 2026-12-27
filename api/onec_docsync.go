@@ -533,7 +533,7 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	if err := s.approvalGate(ctx, doc, id); err != nil { // kelishuv (2026-12-07)
 		return time.Time{}, err
 	}
-	if refetch, err := s.externalBeforePost(ctx, user, doc, id, header.Fields); err != nil { // K1
+	if refetch, err := s.externalBeforePost(ctx, user, doc, id, header.Fields, nil); err != nil { // K1
 		return time.Time{}, err
 	} else if refetch {
 		if header, sections, err = s.fetchDocument(ctx, doc, id); err != nil {

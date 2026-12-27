@@ -75,6 +75,10 @@ func (s *Server) handleCatalogDeletionMark(w http.ResponseWriter, r *http.Reques
 		writeError(w, err)
 		return
 	}
+	if err := s.rowCheck(r, metadata.PermCatalogs, cat.Name)(cur.Fields); err != nil { // belgi şu versiyaga qöyiladi
+		writeError(w, err)
+		return
+	}
 	if deleted, _ := cur.Fields["deleted"].(bool); deleted != mark {
 		version, _ := cur.Fields["version"].(int64)
 		if err := s.Store.Update(r.Context(), table, id, map[string]any{"deleted": mark}, version); err != nil {
@@ -126,6 +130,7 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 	ctx = document.WithUnpostCheck(document.WithSchema(r.Context(), s.reg()), func(fields map[string]any) error {
 		return principalOf(r).requireAction(doc, metadata.ActionUnpost, fields)
 	})
+	ctx = document.WithRowCheck(ctx, s.rowCheck(r, metadata.PermDocuments, doc.Name))
 	if err := document.SetDeletionMark(ctx, s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return
@@ -163,7 +168,8 @@ func (s *Server) handleDocumentState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalOf(r)
-	ch, err := document.SetStateWith(r.Context(), s.Store, doc, r.PathValue("id"), req.State, document.StateOpts{CanRoles: p.hasAnyRole})
+	ctx := document.WithRowCheck(r.Context(), s.rowCheck(r, metadata.PermDocuments, doc.Name))
+	ch, err := document.SetStateWith(ctx, s.Store, doc, r.PathValue("id"), req.State, document.StateOpts{CanRoles: p.hasAnyRole})
 	if err != nil {
 		writeError(w, err)
 		return

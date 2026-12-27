@@ -239,6 +239,9 @@ func UpdateAt(ctx context.Context, store storage.Engine, doc *metadata.DocumentD
 	if posted, _ := cur.Fields["posted"].(bool); posted {
 		return 0, fmt.Errorf("document: Update: %s (%s): %w — tahrirlashdan oldin Unpost qiling", doc.Name, id, ErrAlreadyPosted)
 	}
+	if err := checkRow(ctx, cur.Fields); err != nil {
+		return 0, fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
+	}
 	version, _ := cur.Fields["version"].(int64)
 	if expect > 0 && expect != version {
 		return 0, fmt.Errorf("document: Update: %s (%s): %w — hujjat forma oçilgandan keyin özgargan, qayta oçing", doc.Name, id, storage.ErrStaleState)
@@ -355,6 +358,9 @@ func Unpost(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 	docTable := postgres.DocumentTable(doc.Name)
 	cur, err := findByID(ctx, store, docTable, id)
 	if err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	if err := checkRow(ctx, cur.Fields); err != nil {
 		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 	}
 	posted, _ := cur.Fields["posted"].(bool)
@@ -896,6 +902,9 @@ func SetDeletionMark(ctx context.Context, store storage.Engine, doc *metadata.Do
 	if err != nil {
 		return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
 	}
+	if err := checkRow(ctx, cur.Fields); err != nil {
+		return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
+	}
 	if deleted, _ := cur.Fields["deleted"].(bool); deleted == mark {
 		return nil
 	}
@@ -967,6 +976,9 @@ func SetStateWith(ctx context.Context, store storage.Engine, doc *metadata.Docum
 	docTable := postgres.DocumentTable(doc.Name)
 	cur, err := findByID(ctx, store, docTable, id)
 	if err != nil {
+		return ch, fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
+	}
+	if err := checkRow(ctx, cur.Fields); err != nil {
 		return ch, fmt.Errorf("document: SetState: %s (%s): %w", doc.Name, id, err)
 	}
 	if deleted, _ := cur.Fields["deleted"].(bool); deleted {
@@ -1284,6 +1296,22 @@ func movementID(r storage.Record) string {
 		}
 	}
 	return strings.ToLower(id)
+}
+
+type rowCheckKey struct{}
+
+// WithRowCheck - UpdateAt, Unpost, SetDeletionMark va SetStateWith hujjatning özi öqigan maydonlarini check'ga beradi; xato
+// bölsa hech narsa yozilmaydi. Yoziş şu maydonlar versiyasiga bog'langan: çaqiruvçi oldinroq tekşirgan yozuv emas, aynan
+// özgartirilayotgani tekşiriladi (qator doirasi, 0.61).
+func WithRowCheck(ctx context.Context, check func(fields map[string]any) error) context.Context {
+	return context.WithValue(ctx, rowCheckKey{}, check)
+}
+
+func checkRow(ctx context.Context, fields map[string]any) error {
+	if check, ok := ctx.Value(rowCheckKey{}).(func(map[string]any) error); ok {
+		return check(fields)
+	}
+	return nil
 }
 
 type unpostCheckKey struct{}

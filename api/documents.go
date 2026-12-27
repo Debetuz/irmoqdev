@@ -583,7 +583,14 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := s.approvalSnapshot(r.Context(), doc, id)
-	version, err := document.UpdateAt(r.Context(), s.Store, doc, id, body.Version, header, sections)
+	inScope := s.rowCheck(r, metadata.PermDocuments, doc.Name)
+	ctx := document.WithRowCheck(r.Context(), func(fields map[string]any) error { // yozilayotgan yozuvning özi, eski va yangi holati
+		if err := inScope(fields); err != nil {
+			return err
+		}
+		return inScope(mergeFields(fields, header))
+	})
+	version, err := document.UpdateAt(ctx, s.Store, doc, id, body.Version, header, sections)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -668,6 +675,12 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// Doira aynan ötkaziladigan versiyada tekşiriladi (ExpectVersion): ruxsat tekşiruvidan keyin hujjat özgargan bölişi mumkin.
+	inScope := s.rowCheck(r, metadata.PermDocuments, doc.Name)
+	if err := inScope(header.Fields); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := requirePostable(doc); err != nil {
 		writeError(w, err)
 		return
@@ -701,11 +714,15 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// K1 (2026-12-12): post_external - taşqi tizim tasdiği (fiskal çek va h.k.) ötkazişdan oldin.
-	if refetch, err := s.externalBeforePost(r.Context(), principalName(r), doc, id, header.Fields); err != nil {
+	if refetch, err := s.externalBeforePost(r.Context(), principalName(r), doc, id, header.Fields, inScope); err != nil {
 		writeError(w, err)
 		return
 	} else if refetch {
 		if header, sections, err = s.fetchDocument(r.Context(), doc, id); err != nil {
+			writeError(w, err)
+			return
+		}
+		if err := inScope(header.Fields); err != nil {
 			writeError(w, err)
 			return
 		}
@@ -827,7 +844,8 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer free()
-	if err := document.Unpost(document.WithSchema(r.Context(), s.reg()), s.Store, doc, id); err != nil {
+	ctx = document.WithRowCheck(document.WithSchema(r.Context(), s.reg()), s.rowCheck(r, metadata.PermDocuments, doc.Name))
+	if err := document.Unpost(ctx, s.Store, doc, id); err != nil {
 		writeError(w, err)
 		return
 	}

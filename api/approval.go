@@ -241,6 +241,10 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := s.rowCheck(r, metadata.PermDocuments, doc.Name)(header.Fields); err != nil {
+		writeError(w, err)
+		return
+	}
 	if posted, _ := header.Fields["posted"].(bool); posted {
 		writeError(w, fmt.Errorf("%w: o'tkazilgan hujjat kelishuvga yuborilmaydi", errApprovalState))
 		return
@@ -314,7 +318,12 @@ func (s *Server) handleApprovalDecide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("izoh juda uzun (2000 belgidan ko'p)"))
 		return
 	}
-	if _, _, err := s.fetchDocument(r.Context(), doc, id); err != nil {
+	header, _, err := s.fetchDocument(r.Context(), doc, id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if err := s.rowCheck(r, metadata.PermDocuments, doc.Name)(header.Fields); err != nil {
 		writeError(w, err)
 		return
 	}

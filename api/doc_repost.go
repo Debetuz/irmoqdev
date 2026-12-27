@@ -116,6 +116,10 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := s.rowCheck(r, metadata.PermDocuments, doc.Name)(old.Fields); err != nil { // ruxsat tekşiruvidan keyin özgargan bölişi mumkin
+		writeError(w, err)
+		return
+	}
 	if posted, _ := old.Fields["posted"].(bool); !posted {
 		writeError(w, fmt.Errorf("document: %s (%s): %w — o'tkazilmagan hujjat oddiy saqlanadi (PUT) va o'tkaziladi (.../post)", doc.Name, id, document.ErrNotPosted))
 		return
@@ -208,7 +212,14 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 			replaced[rd.Name] = recs
 		}
 	}
-	if err := document.Unpost(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), s.Store, doc, id); err != nil {
+	same := func(fields map[string]any) error { // boşqa server jarayoni orada özgartirgan bölsa - uning işi yöqolmasin
+		if v, _ := fields["version"].(int64); v != recordVersion(old) {
+			return storage.ErrStaleState
+		}
+		return nil
+	}
+	uctx := document.WithRowCheck(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), same)
+	if err := document.Unpost(uctx, s.Store, doc, id); err != nil {
 		return time.Time{}, err // hech narsa o'zgarmagan
 	}
 	if s.editPause != nil {

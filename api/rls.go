@@ -188,6 +188,22 @@ func (s *Server) checkRowAccess(ctx context.Context, p *principal, need routeNee
 	return sc.matches(recs[0].Fields)
 }
 
+// errRowClosed - yozuv foydalanuvçi doirasida emas: javob withAuth'dagi "topilmadi" bilan bir xil maʼnoda.
+var errRowClosed = fmt.Errorf("yozuv topilmadi: %w", storage.ErrNotFound)
+
+// rowCheck - marşrut amalining qator doirasi. withAuth yozuvni amaldan OLDIN öqiydi; amal esa uni qayta öqiydi va orada
+// yozuv boşqa doiraga ötgan bölişi mumkin (0.61). Şuning uçun yozadigan har bir amal özi öqigan va versiyasiga bog'langan
+// maydonlarni şu yerdan ötkazadi: document.WithRowCheck yoki tög'ridan-tög'ri.
+func (s *Server) rowCheck(r *http.Request, group, object string) func(fields map[string]any) error {
+	sc := principalOf(r).scope(group, object, needFor(r).action)
+	return func(fields map[string]any) error {
+		if sc.matches(fields) {
+			return nil
+		}
+		return errRowClosed
+	}
+}
+
 // rowWriteOK — yaratilayotgan/o'zgartirilgan maydonlar yozuvni foydalanuvchi doirasidan chiqarib
 // yubormasligini tekshiradi (before — mavjud maydonlar yoki nil).
 func (s *Server) rowWriteOK(r *http.Request, group, object string, before map[string]any, patch map[string]any) bool {

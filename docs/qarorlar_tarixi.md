@@ -6214,3 +6214,7 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   qaytsa natija yana körinadi (öşa huquq bilan yiğilgan edi), eksport fayli esa qaytmaydi.
 - **Launcher: "parol yöq" - faqat fayl yöqligi.** Fayl bor, lekin ichida yaroqli hash yöq (`{}`, böş matn) - bu ham buzilgan:
   dastur bunday fayl yozmaydi. Parolni unutgan odam uçun yöl - şu kompyuterda faylni öçiriş; tarmoqdan buni qilib bölmaydi.
+- **Doira yozadigan amalning özi öqigan versiyada tekşiriladi** (`Server.rowCheck`, `document.WithRowCheck`), hujjatni butun
+  amal davomida qulflaş emas: yoziş baribir versiyaga bog'langan, şuning uçun tekşirilgan va yozilgan holat bitta bölişi
+  uçun şuning özi yetarli va boşqa server jarayoni özgartirgan holatni ham qamraydi. Taşqi tizim javobi kelgandan keyin
+  (`externalFinish`) tekşirilmaydi: çek çiqib bölgan, natijasi yozilmay qolsa ikkinçi marta çiqişi mumkin.
