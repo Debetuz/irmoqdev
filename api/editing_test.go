@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -281,6 +282,41 @@ func runEditing(t *testing.T, start func(func(*Server)) *httptest.Server) {
 	if code, out := rbacCall(t, "PUT", base+"/api/v1/documents/Note/"+d1, boss, map[string]any{"header": map[string]any{"text": "yangi", "branch": "N"}, "sections": map[string]any{}}); code/100 != 2 {
 		t.Errorf("saqlaş: %d %v", code, out)
 	}
+}
+
+// Bitta hisob, bitta yorliq belgisi, ikki kiriş: biri bekor qilinsa ikkinçisi formani hali uşlab turibdi, belgi qolişi kerak
+// (Codex topilmasi, 2026-12-27). Oxirgisi ham ketsa belgi darhol öçadi.
+func TestSQLite_EditingSecondStream(t *testing.T) {
+	base := testServerSQLiteReg(t, editingSchema(t), nil, func(s *Server) {
+		s.AuthPath = filepath.Join(testutil.TempDir(t), "auth.json")
+		s.live.grace = time.Hour
+	}).URL
+	const pw = "correct-horse-1"
+	do := func(method, p, tok string, body any, want int) {
+		t.Helper()
+		if code, m := rbacCall(t, method, base+"/api/v1/"+p, tok, body); code != want {
+			t.Fatalf("%s %s: %d %v, kutilgan %d", method, p, code, m, want)
+		}
+	}
+	do("POST", "users", "", map[string]any{"name": "boss", "password": pw}, http.StatusCreated)
+	boss := rbacLogin(t, base, "boss", pw)
+	do("POST", "users", boss, map[string]any{"name": "ali", "password": pw, "roles": []string{"Writer"}}, http.StatusCreated)
+	doc := newNote(t, base, boss, "bir", "")
+	first, second := rbacLogin(t, base, "ali", pw), rbacLogin(t, base, "ali", pw)
+
+	watch := openTab(t, base, boss, "tab-boss")
+	watch.form(doc, "open", "")
+	openTab(t, base, first, "tab-ali")
+	b := openTab(t, base, second, "tab-ali")
+	b.form(doc, "edit", "")
+	watch.sees(doc, "ali")
+
+	do("POST", "auth/logout", first, nil, http.StatusOK)
+	watch.quiet()
+	watch.form(doc, "open", "ali")
+
+	do("POST", "auth/logout", second, nil, http.StatusOK)
+	watch.sees(doc, "")
 }
 
 // Kirişsiz rejim: nom yöq, lekin boşqa oyna borligi körinadi. Hujjat özgarişlari tarixiga heç narsa yozilmaydi.

@@ -41,7 +41,9 @@ func (h *liveHub) check(only *liveSub) {
 		s.conn.stop()
 	}
 	for _, s := range gone { // tahrir belgisi ham ketadi: qayta ulangan UI formani yangi huquq bilan özi bildiradi
-		h.dropForm(s.key)
+		if !h.connected(s.key) { // şu yorliqning boşqa yaroqli oqimi bölsa forma hali oçiq
+			h.dropForm(s.key)
+		}
 	}
 }
 

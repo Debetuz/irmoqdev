@@ -6234,3 +6234,5 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   yozuv körmaydi, şuning uçun uni faqat muddat uza oladi. Muddat ilgari ham qöyilardi, lekin işlamasdi: jurnal örami
   (`statusWriter`) da `Unwrap` yöq edi, `SetWriteDeadline` jim xato qaytarardi, `Flush` esa yozuv xatosini yaşirardi. Yangi
   `http.ResponseWriter` öramida `Flush` emas, `Unwrap` yoziladi.
+- **Tahrir belgisi oqimga emas, yorliqqa tegişli:** oqimni yopadigan har yöl (`remove`, `check`) avval şu yorliqda boşqa
+  oqim qolgan-qolmaganini (`connected`) sörab, keyin belgini öçiradi.

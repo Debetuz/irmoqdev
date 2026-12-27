@@ -114,6 +114,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   çeksiz kutardi: foydalanuvçi çiqsa yoki öçirilsa ham oqim yopilmas, mijoz keyin öqiy boşlasa oldingi hodisalarni olardi.
   Endi bitta yozuvga 10 soniya beriladi, kiriş bekor bölsa esa ketayotgan yozuv darhol uziladi. Öqib turgan mijozning
   oqimi avvalgidek toza tugaydi. Test: `TestSQLite_LiveStreamSlowClient`.
+- **"Hozir falonçi tahrirlamoqda" belgisi vaqtidan oldin öçmaydi.** Bitta yorliqning ikki oqimi ikki kiriş bilan oçiq
+  turganda, biri bekor qilinsa ikkinçisi uçun ham belgi öçib ketardi va hamkasbi ogohlantiriş olmasdi. Endi belgi şu
+  yorliqning oxirgi yaroqli oqimi yopilganda öçadi. Test: `TestSQLite_EditingSecondStream`.
 
 **Hisoblanadigan maydon**
 
