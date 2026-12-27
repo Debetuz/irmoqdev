@@ -304,6 +304,8 @@ function hotkey(name, btn) {
 function go(path, replace) {
   dirtyGuard = null; // dasturning o'zi (saqlash, nusxa) — ogohlantirishsiz
   const hash = "#/" + path.split("/").map(enc).join("/");
+  const isNew = /\/new(\?[^/]*)?$/;
+  if (isNew.test(location.hash) && !isNew.test(hash)) pendingTabClose = location.hash; // saqlandi - «yangi» yorliği yopiladi (D-L4)
   if (replace) location.replace(hash);
   else location.hash = hash;
 }
@@ -7058,6 +7060,10 @@ async function documentForm(name, id) {
   const editable = (...children) => { // formaning ildizi; editable - "kim tahrirlayapti" uçun (editingForm)
     const el = h("div", { class: locked ? "doc-locked" : null }, ...children);
     el.editable = !!id && !locked && doc.can_write !== false;
+    // Qayta oçilgan yarimta qoralama: töldirilmagan maydonlar darhol belgilanadi (D-L2).
+    if (el.editable && data.blanks && slot.locate) whenShown(el, () => {
+      for (const field of data.blanks.fields) { const x = slot.locate({ field, message: "" }); if (x) flagField(x); }
+    });
     return el;
   };
   if (panel) {
@@ -7638,7 +7644,7 @@ function reportChart(res, refs) {
   const lf = res.columns.find((c) => c.name === ch.label);
   const vf = res.columns.find((c) => c.name === ch.value);
   if (!lf || !vf || !res.rows.length) return null;
-  const aria = t("report.chart_aria", { label: ch.label, value: ch.value });
+  const aria = t("report.chart_aria", { label: lbl(lf), value: lbl(vf) });
   if (ch.type === "line") return lineChart(chartRows(res, lf, vf, refs, 30), aria);
   if (ch.type === "pie") return pieChart(chartRows(res, lf, vf, refs, res.rows.length), aria);
   const rows = chartRows(res, lf, vf, refs, 30);
@@ -8196,7 +8202,7 @@ async function reportView(name) {
   if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
   else load();
   return h("div", null,
-    pageHead(lbl(rep), t("report.kicker", { source: rep.source })),
+    pageHead(lbl(rep), sourceLabel(rep.source) ? t("report.kicker", { source: sourceLabel(rep.source) }) : ""),
     slot, h("div", { class: "print-hide" }, filterCard), setupBox, h("section", { class: "card flush" }, out));
 }
 
@@ -8443,7 +8449,8 @@ function seriesChart(res, refs, ch) {
   const yOf = (axis, v) => T + ph * (1 - (v - ax[axis].lo) / ax[axis].span);
   const n = rows.length, slot = pw / n;
   const xOf = (i) => L + slot * (i + 0.5);
-  const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("report.chart_aria", { label: ch.label, value: series.map((s) => s.value).join(", ") }) });
+  const colLbl = (n) => { const c = res.columns.find((x) => x.name === n); return c ? lbl(c) : n; };
+  const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("report.chart_aria", { label: colLbl(ch.label), value: series.map((s) => colLbl(s.value)).join(", ") }) });
   for (let g = 0; g <= 4; g++) svg.append(svgEl("line", { x1: L, x2: W - R, y1: T + (ph * g) / 4, y2: T + (ph * g) / 4, class: "chart-grid" }));
   svg.append(svgEl("line", { x1: L, x2: W - R, y1: yOf("left", 0), y2: yOf("left", 0), class: "chart-axis" }));
   for (const axis of ["left", "right"]) {
@@ -8899,7 +8906,7 @@ async function printView(docName, id, formName) {
         // "Jami" qatori (2026-12-01, `totals: true`): decimal ustunlar aniq yig'iladi (BigInt, float yo'q).
         (pf.totals || []).length && rows.length ? h("tfoot", null, h("tr", null, h("td", null, ""),
           sec.fields.map((f, k) => h("td", { class: isNum(f) ? "num" : null },
-            k === 0 ? t("common.total") : pf.totals.includes(f.name) ? fmtDec(decSum(rows.map((r) => r[f.name]), f.type === "decimal" ? f.scale || 0 : 0)) : ""))))
+            k === 0 ? t("common.total") : pf.totals.includes(f.name) && rows.some((r) => r[f.name] != null && r[f.name] !== "") ? fmtDec(decSum(rows.map((r) => r[f.name]), f.type === "decimal" ? f.scale || 0 : 0)) : ""))))
           : null));
   });
   return h("div", null,
@@ -9885,6 +9892,9 @@ const objVisible = (kind, name) => {
   return !!o;
 };
 const objLabel = (kind, name) => { try { return lbl(metaOf(KIND_GROUP[kind], name)); } catch { return name; } };
+// sourceLabel - hisobot manbasi («Register.X») o'rniga obyekt nomi; "query" yoki noma'lum - "".
+const SOURCE_KINDS = { Register: "register", RegisterTurnover: "register", Catalog: "catalog", Document: "document", InformationRegister: "info", AccountingRegister: "ledger" };
+const sourceLabel = (src) => { const m = /^(\w+)\.(.+)$/.exec(src || ""); return m && SOURCE_KINDS[m[1]] ? objLabel(SOURCE_KINDS[m[1]], m[2]) : ""; };
 const objHref = (kind, name) => `#/${kind}/${enc(name)}`;
 
 // journalDocNames — bo'lim elementi jurnal bo'lsa, uning hujjat turlari (aks holda bo'sh).

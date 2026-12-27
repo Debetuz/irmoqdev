@@ -43,7 +43,7 @@ func Pending(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegist
 // Run — P9 (2026-12-02): `app.yaml` dagi `migrations:` skriptlarini
 // versiya tartibida, bir marta va BITTA tranzaksiya ichida bajaradi.
 // Har qanday xatoda tranzaksiya bekor qilinadi — baza o'zgarmaydi.
-func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, logf func(string, ...any)) error {
+func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, logf func(string, ...any), lang ...string) error {
 	if reg.App == nil || len(reg.App.Migrations) == 0 {
 		return nil
 	}
@@ -76,6 +76,7 @@ func Run(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, 
 
 	touched := map[string]bool{} // fill_null tegingan registrlar (jamlanmasi qayta quriladi)
 	cb := businesslogic.MigrationCallbacks{
+		Lang: strings.Join(lang, ""),
 		FillNull: func(target, column string, value interface{}) (int64, error) {
 			table, ok := resolveMigrationTarget(reg, target, column)
 			if !ok {

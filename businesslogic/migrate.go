@@ -19,6 +19,8 @@ type MigrationCallbacks struct {
 	EnsureCatalog func(catalog, matchField string, matchVal interface{}, attrs map[string]interface{}) (string, error)
 	// EnsureConstant - konstantaning amaldagi qiymati; böş bölsa va value berilgan bölsa yozadi (nil - faqat öqiş).
 	EnsureConstant func(name string, value interface{}) (interface{}, error)
+	// Lang - dastur standart tili (-lang; böş - "ru"): boşlanğiç yozuvlar nomi uçun (migrate.lang).
+	Lang string
 }
 
 // RunMigration — `app.yaml` dagi `migrations:` skriptini Tengo VM'da ishga tushiradi.
@@ -58,8 +60,13 @@ func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source stri
 		},
 	})
 
+	lang := cb.Lang
+	if lang == "" {
+		lang = "ru"
+	}
 	migMap := &tengo.ImmutableMap{
 		Value: map[string]tengo.Object{
+			"lang": &tengo.String{Value: lang},
 			"fill_null": &tengo.UserFunction{
 				Name: "fill_null",
 				Value: func(args ...tengo.Object) (tengo.Object, error) {

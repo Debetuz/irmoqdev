@@ -4,3 +4,5 @@ synonyms: {ru: "Стоимость склада", uz-Cyrl: "Омбор қийм�
 query: |
   SELECT COALESCE(SUM(b.amount_balance), 0) AS total
   FROM Register.Batches.Balance(NULL) AS b
+column_synonyms:
+  total: {ru: "Итого", uz-Cyrl: "Жами", uz-Latn: "Jami", en: "Total"}

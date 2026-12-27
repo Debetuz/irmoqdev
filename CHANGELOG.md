@@ -7,6 +7,25 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## 0.60.3 (çiqarilmagan)
 
+**Hujjatlar**
+
+- Qöllanmalarda yöq bölgan YAML kalitlari yozildi: `docs/schema_keys.md`. Test (`metadata/docs_keys_test.go`)
+  har bir kalit hujjatda borligini tekşiradi.
+- Eskirgan jumlalar tuzatildi: `audit_trail` (qurilgan), `state_route` (bor), demo `AGENTS.md` dagi decimal qoidasi.
+- `irmoq langref` töliqlandi: 21 ta örnatilgan Tengo funksiyasi qöşildi (`splice`, `bytes`, `time`, `range`,
+  `is_*` va boşqalar), kalit sözlardan yöq bölgan `var`/`const` olib taşlandi, `immutable` qöşildi.
+
+**Interfeys va standart maʼlumot**
+
+- Cop şaklida hech bir qatorda qiymat bölmasa, jami «0» emas, böş qoladi.
+- Qayta oçilgan çala qoralamada töldirilmagan maydonlar yana belgilanadi.
+- «Yangi hujjat» yorliği saqlagandan keyin yopiladi.
+- Hisobot sarlavhasi va diagramma izohlarida texnik nom örniga sinonim körsatiladi; `savdo` KPI larida
+  «total» ustuni tarjima qilingan.
+- `savdo`: asosiy tashkilot va narx turi nomi yangi bazada dastur tilida yoziladi. Migratsiya skriptida
+  `migrate.lang` mavjud (standart `ru`). Mavjud bazalardagi nomlar özgarmaydi.
+- `savdo`: kontragent yorliqlari tört tilda.
+
 - Yuqori panel 760-1024 px kenglikda ekrandan çiqmaydi: uzun dastur nomi yoki kengroq şrift (Linux) bölsa nom qisqaradi,
   «Система» tugmasi va masştab joyida qoladi. GitHub'dagi tekşiruv (Linux Chrome) 0.60.2 da şu sababdan yiqilgan edi
   (768 px, 4 px); Windows'da sezilmagan. Test: `TestUI_TopbarOnPhone` (uzun nom va keng şrift bilan).

@@ -61,6 +61,11 @@ func TestUI_IncompleteDraft(t *testing.T) {
 		t.Fatalf("saqlangan qoralama: %v", got)
 	}
 
+	// D-L2 va D-L4: qayta oçilgan qoralamada böş maydonlar darhol belgilangan, «yangi» yorliği qolmagan.
+	p.until("qayta oçildi", cell(0, 1))
+	p.until("böşlar belgilangan", marked(page("0")+`.querySelectorAll("input")[1]`)+` && `+marked(place)+` && `+marked(amount))
+	p.until("yangi yorliği yöq", `!document.querySelector('#ptabs a[href$="/new"]')`)
+
 	// Ötkaziş: hammasi birdan aytiladi va belgilanadi, birinçisiga ötiladi, hech narsa yuborilmaydi.
 	p.until("qayta oçildi", cell(0, 1))
 	p.click("saqlaş va ötkaziş", cmd("post"))
