@@ -7151,7 +7151,7 @@ async function registerView(name) {
   const reg = metaOf("registers", name);
   const mkey = `register/${name}`; // harakatlar sahifasi
   const bkey = `balance/${name}`; // qoldiqlar sahifasi (mustaqil)
-  const showBalance = reg.kind === "balance" && reg.resources.length;
+  const showBalance = keepsBalance(reg);
   const asOfIso = state.regAsOf.get(name) || ""; // qoldiq sanasi (bo'sh — hozirgacha)
   const fx = routeFilter();
   const fxDims = Object.fromEntries(Object.entries(fx).filter(([k]) => reg.dimensions.some((d) => d.name === k))); // qoldiq - faqat o'lçovlar böyiça
@@ -7202,8 +7202,15 @@ async function registerView(name) {
 // .../period-turnover). Hisob serverda (decimal aniq) — brauzer faqat chizadi.
 const PERIOD_LEVELS = ["day", "week", "month", "quarter", "year", "recorder"];
 
+// keepsBalance - registrda qoldiq bormi: faqat aylanma yuritadiganida qoldiq va aylanmalar sörovi rad etiladi.
+const keepsBalance = (reg) => reg.kind === "balance" && reg.resources.length > 0;
+
 async function regTurnoverView(name) {
   const reg = metaOf("registers", name);
+  if (!keepsBalance(reg)) { // sahifaga saqlangan havola bilan kirilgan: tugmasi bunday registrda yöq
+    return h("div", null, pageHead(lbl(reg), t("reg.kicker_turnover")),
+      h("div", { class: "alert info" }, t("regturn.no_balance"), " ", h("a", { href: `#/register/${enc(name)}` }, t("reg.movements"))));
+  }
   const pkey = `regturn/${name}`;
   const st = state.regTurnover.get(name) || { from: "", to: "", hideZero: true, period: "", balances: true, fill: false, by: reg.dimensions.map((d) => d.name) };
   const tsField = { name: "period", type: "timestamp" };

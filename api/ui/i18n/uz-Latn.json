@@ -556,6 +556,7 @@
   "regturn.group_by": "Guruhlaş",
   "regturn.kicker": "Registr qoldiqlari va aylanmalari",
   "regturn.link": "Qoldiq va aylanmalar: davr",
+  "regturn.no_balance": "Bu registr faqat aylanmani saqlaydi, qoldiği yöq. Harakatlarini köring:",
   "regturn.opening": "Boşlanğiç qoldiq",
   "regturn.period": "Davr böyiça böliş",
   "regturn.period_col": "Davr",

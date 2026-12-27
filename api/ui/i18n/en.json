@@ -556,6 +556,7 @@
   "regturn.group_by": "Group by",
   "regturn.kicker": "Register balances and turnovers",
   "regturn.link": "Balances and turnovers: period",
+  "regturn.no_balance": "This register keeps turnovers only and has no balances. See its movements:",
   "regturn.opening": "Opening balance",
   "regturn.period": "Breakdown by period",
   "regturn.period_col": "Period",
