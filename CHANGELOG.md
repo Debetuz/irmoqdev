@@ -82,6 +82,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   ular ham foydalanuvçining huquqi bilan tuziladi. Matnda boşqa yopiq obyekt yoki maydon nomi bölsa (`restricted: true`)
   `error` örnida umumiy matn va kod beriladi, `reject` dagi `detail` ham şunday; töliq matn administrator uçun xatolar
   jurnalida. Test: `TestErrorText_NoClosedDetails`.
+- **Huquq toraygandan keyin eski fon işining natijasi körinmaydi.** Oldin faqat eksport fayli bekor bölardi, işlovning
+  natijasi, xato tafsiloti va skriptning holat matni esa eski huquq bilan yiğilgan holda `/background` da qolardi. Endi
+  egasining roli, uning tarkibi yoki atributi özgarsa unga işning faqat holati beriladi; administratorga hammasi oçiq.
+  Test: `TestSQLite_BackgroundResultAfterRightsChange`.
 
 **Hisoblanadigan maydon**
 

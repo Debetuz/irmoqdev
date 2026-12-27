@@ -6209,3 +6209,6 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
 - **Xom matn qoladigan joylar** (yopiq maʼlumot yöq, ataylab tegilmadi): faqat administratorga beriladigan natijalar (almaşuv,
   reglament vazifalar, qayta ötkaziş, qoralamalarni ommaviy ötkaziş, 1C'ni töliq sinxronlaş), foydalanuvçi özi yuborgan qiymat
   xatosi (import katagi), taşqi tizim va SI xizmati javobi, `auth.json` öqilmagandagi 500.
+- **Eskirgan fon işi öçirilmaydi, körsatişda yaşiriladi** (`bgJob.view`): administratorga natija kerak bölişi mumkin. Huquq
+  toraydimi yoki kengaydimi - ajratilmaydi: ikki holatda ham natija boşqa huquq bilan yiğilgan. Huquq aynan avvalgisiga
+  qaytsa natija yana körinadi (öşa huquq bilan yiğilgan edi), eksport fayli esa qaytmaydi.
