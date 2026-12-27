@@ -87,11 +87,13 @@ tabular_sections:
       precision: 18
       scale: 2
       optional: true
+    # Böş - rezerv yöq (0 bilan bir xil).
     - name: reserve
       synonyms: {ru: "Резерв", uz-Cyrl: "Резерв", uz-Latn: "Rezerv", en: "Reserve"}
       type: decimal
       precision: 18
       scale: 3
+      optional: true
 numbering:
   prefix: "ZK-"
   length: 6
@@ -151,7 +153,8 @@ script_inline: |
   base := units.base(query, decimal, reject, rows)   // miqdorlar asosiy birlikda; rezerv ham qatordagi öramda kiritiladi
   for i, row in rows {
       qty := base[i]
-      res := decimal(row.reserve)
+      res := zero
+      if !is_undefined(row.reserve) && row.reserve != "" { res = decimal(row.reserve) }
       if res < zero || res > decimal(row.quantity) { reject("Rezerv 0 dan miqdorgacha bo'lishi kerak") }
       res = (res * units.ratio(query, decimal, row.pack)).round(3)
       amount := (decimal(row.quantity) * decimal(row.price)).round(2)

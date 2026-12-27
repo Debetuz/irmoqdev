@@ -725,8 +725,14 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 @media (max-width: 1200px) { .search-btn .search-label, .search-btn kbd { display: none; } }
 @media (max-width: 900px) { .zoom { display: none !important; } }
 @media (max-width: 760px) {
-  .nav, body.with-subsystems .nav { inset: 52px 0 0 0; height: auto; }
-  .brand span, .brand { font-size: 0; gap: 0; }
+  /* Telefon: ikki qator - tepada belgilar va tugmalar, pastda "Главная" va oçiq formalar (yonga suriladi). */
+  .nav, body.with-subsystems .nav { inset: 92px 0 0 0; height: auto; }
+  .topbar { flex-wrap: wrap; height: 92px; padding: 0 10px; gap: 0 6px; align-content: stretch; }
+  .brand span, .brand, body.with-subsystems .brand { font-size: 0; gap: 0; }
+  .tabs, body.with-subsystems .tabs { order: 1; flex: 0 0 100%; height: 40px; margin: 0; padding: 0; border-left: 0; }
+  .search-btn { margin-left: auto; }
+  .user-chip { display: none; } /* ism "Çiqiş" tugmasining izohida */
+  .topbar > .btn, .sys-btn { padding: 6px 9px; }
 }
 @media print { .tabs, .ptabs-slot { display: none !important; } }
 

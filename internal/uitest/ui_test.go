@@ -69,9 +69,15 @@ func startApp(t *testing.T) *app { return startAppWith(t, nil) }
 // startAppWith - edit sxema nusxasini yuklaşdan oldin özgartiradi.
 func startAppWith(t *testing.T, edit func(schemaDir string)) *app {
 	t.Helper()
+	return startAppFrom(t, "../../cmd/irmoqdemo/schema", edit)
+}
+
+// startAppFrom - src papkadagi sxema bilan (masalan configs/savdo).
+func startAppFrom(t *testing.T, src string, edit func(schemaDir string)) *app {
+	t.Helper()
 	dir := testutil.TempDir(t)
 	schema := filepath.Join(dir, "schema")
-	if err := os.CopyFS(schema, os.DirFS("../../cmd/irmoqdemo/schema")); err != nil {
+	if err := os.CopyFS(schema, os.DirFS(src)); err != nil {
 		t.Fatal(err)
 	}
 	if edit != nil {

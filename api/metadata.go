@@ -53,6 +53,8 @@ type fieldJSON struct {
 	PatternMessage map[string]string `json:"pattern_message,omitempty"`
 	// Default — filtr formasidagi standart qiymat (2026-12-01: hisobotning o'rnatilgan sana parametrlari).
 	Default string `json:"default,omitempty"`
+	// DefaultNow — standart qiymat "hozir" (&Now): Default metadata olingan paytniki, UI uni hisobot işga tuşganda yangilaydi.
+	DefaultNow bool `json:"default_now,omitempty"`
 	// Chars — ПВХ maydoni uchun xususiyatlar ta'rifi (ref_kind chart_of_characteristics, 2026-10-02).
 	Chars []fieldJSON `json:"chars,omitempty"`
 	// PivotValue — pivot ustuni qaysi qiymatga tegishli (2026-12-01, hisobot javobida).
@@ -103,6 +105,20 @@ func choiceFilterJSON(cs []metadata.ChoiceCondition) []choiceJSON {
 		}
 	}
 	return out
+}
+
+// refObjectKey — havola maydoni körsatgan obyekt ("Catalog.PriceTypes", featureState.objects kaliti); havola bölmasa "".
+func refObjectKey(f metadata.FieldDef) string {
+	if c, ok := f.RefCatalog(); ok {
+		return "Catalog." + c.Name
+	}
+	if d, ok := f.RefDocument(); ok {
+		return "Document." + d.Name
+	}
+	if ca, ok := f.RefChartOfAccounts(); ok {
+		return "ChartOfAccounts." + ca.Name
+	}
+	return ""
 }
 
 func fieldsJSON(fields []metadata.FieldDef) []fieldJSON {
@@ -470,9 +486,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	// SI yordamchi (B33): chat tugmasi - yoqilgan va foydalanuvchida `ai` ruxsati bo'lsa.
 	me["ai"] = p.canSystem(metadata.SystemAI) && s.aiEnabled(r.Context())
 
-	constFields := make([]metadata.FieldDef, len(s.reg().Constants))
-	for i, c := range s.reg().Constants {
-		constFields[i] = c.Field
+	constFields := make([]metadata.FieldDef, 0, len(s.reg().Constants))
+	for _, c := range s.reg().Constants {
+		if !fst.objects[refObjectKey(c.Field)] { // öçiq opsiya yaşirgan obyektga havola konstantasi ham yaşirin
+			constFields = append(constFields, c.Field)
+		}
 	}
 	subs := []map[string]any{}
 	for _, sub := range s.reg().SubsystemsOrdered() {
@@ -577,6 +595,7 @@ func reportFilterFields(rp *metadata.ReportDef) []fieldJSON {
 		for i := range out {
 			if out[i].Type == "timestamp" {
 				out[i].Default = builtinDateParam(out[i].Name, time.Now())
+				out[i].DefaultNow = out[i].Name == "Now"
 				if syn, ok := builtinDateParamSynonyms[out[i].Name]; ok && len(out[i].Synonyms) == 0 {
 					out[i].Synonyms = syn
 				}
