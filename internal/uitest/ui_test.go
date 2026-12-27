@@ -17,7 +17,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sort"
@@ -110,7 +109,7 @@ func startAppFrom(t *testing.T, src string, edit func(schemaDir string)) *app {
 	srv.SchemaDir = schema
 	srv.RunConfigTest = apicmd.RunConfigTest
 	srv.AuthPath = filepath.Join(dir, "auth.json")
-	ts := httptest.NewServer(srv.Routes())
+	ts := newTestServer(t, srv.Routes())
 	t.Cleanup(func() {
 		srv.StopLive() // oçiq SSE oqimlari Close'ni töxtatib turmasin
 		ts.CloseClientConnections()
