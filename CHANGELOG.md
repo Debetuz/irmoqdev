@@ -24,6 +24,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `edit_posted`, `backdate`), `create` (0.45), `system: [ai]` (0.9). Röyxatga içki guruhlarning yetişmagan 14 kaliti
   va jurnal ustuni, `onec.fields` kalitlari qöşildi. Testlar: `TestLoad_NeededPlatformValuesAndNested`,
   `TestSchemaKeys_Complete`, `TestSchemaKeys_RoleActions`.
+- `irmoq check` va Konfigurator bir-birini aylana çaqiradigan modullarni topadi (a -> b -> a) va har birida `import`
+  qatorini körsatadi. Test: `TestCheckModule_ImportCycle`.
 
 ## 0.60.2 (2026-12-27)
 

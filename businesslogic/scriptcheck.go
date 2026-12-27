@@ -3,10 +3,12 @@ package businesslogic
 import (
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/d5/tengo/v2"
 	"github.com/d5/tengo/v2/parser"
+	"github.com/d5/tengo/v2/token"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -63,7 +65,69 @@ func CheckModule(modules map[string]string, name, src string) []ScriptProblem {
 		mm[k] = v
 	}
 	mm[name] = src
-	return checkSource(mm, `m := import("`+name+`")`, nil, name, func(*ScriptProblem) {})
+	if out := checkSource(mm, `m := import("`+name+`")`, nil, name, func(*ScriptProblem) {}); len(out) > 0 {
+		return out
+	}
+	// Aylana import: kompilyator uni siklning boşqa modulida körsatadi va yuqorida taşlab yuboriladi (u modulda esa
+	// aksinça), şuning uçun sikl alohida izlanadi - har qatnaşçida öz `import` qatorida aytiladi.
+	for _, im := range moduleImports(src) {
+		if path := importPath(mm, im.name, name, map[string]bool{}); path != nil {
+			return []ScriptProblem{{Line: im.line, Column: im.column, Message: "modullar bir-birini aylana çaqiradi: " +
+				strings.Join(append([]string{name}, path...), " -> ") + ". Umumiy funksiyalarni uçinçi modulga çiqaring"}}
+		}
+	}
+	return nil
+}
+
+type moduleImport struct {
+	name         string
+	line, column int
+}
+
+// moduleImports - matndagi `import("nom")` lar (izoh va satr içidagisi emas).
+func moduleImports(src string) []moduleImport {
+	file := parser.NewFileSet().AddFile("module", -1, len(src))
+	sc := parser.NewScanner(file, []byte(src), func(parser.SourceFilePos, string) {}, 0)
+	var out []moduleImport
+	var at parser.Pos
+	step := 0 // 1 - import, 2 - import(
+	for {
+		tok, lit, pos := sc.Scan()
+		switch {
+		case tok == token.EOF:
+			return out
+		case tok == token.Import:
+			at, step = pos, 1
+		case step == 1 && tok == token.LParen:
+			step = 2
+		case step == 2 && tok == token.String:
+			if n, err := strconv.Unquote(lit); err == nil {
+				p := file.Position(at)
+				out = append(out, moduleImport{name: strings.TrimSuffix(n, ".tengo"), line: p.Line, column: p.Column})
+			}
+			step = 0
+		default:
+			step = 0
+		}
+	}
+}
+
+// importPath - from modulidan to moduligaça import zanjiri (ikkalasi bilan); yöl bölmasa nil.
+func importPath(modules map[string]string, from, to string, seen map[string]bool) []string {
+	src, ok := modules[from]
+	if !ok || seen[from] {
+		return nil
+	}
+	if from == to {
+		return []string{to}
+	}
+	seen[from] = true
+	for _, im := range moduleImports(src) {
+		if p := importPath(modules, im.name, to, seen); p != nil {
+			return append([]string{from}, p...)
+		}
+	}
+	return nil
 }
 
 func checkSource(modules map[string]string, src string, globals []string, file string, mark func(*ScriptProblem)) []ScriptProblem {
