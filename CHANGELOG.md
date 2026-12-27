@@ -11,6 +11,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «Система» tugmasi va masştab joyida qoladi. GitHub'dagi tekşiruv (Linux Chrome) 0.60.2 da şu sababdan yiqilgan edi
   (768 px, 4 px); Windows'da sezilmagan. Nom keng bölganda «Главная» va oçiq formalar yorliqlariga ham joy qoladi (avval
   yopilib qolardi); planşet kengligida «Главная» faqat belgi bilan. Test: `TestUI_TopbarOnPhone` (uzun nom va keng şrift).
+- `irmoq run` (va `irmoqapi`) yangi böş baza bilan `-apply-ddl` siz işga tuşirilsa, "no such table: totals_cash" örniga
+  nima qiliş kerakligi aytiladi: `-db` manzilini tekşiriş yoki `-apply-ddl` ni bir marta qöşiş. SQLite'da bunday uriniş
+  endi böş baza faylini qoldirmaydi; bazada boşqa dasturning jadvallari bölsa, ular körsatiladi. Ikkala baza.
+  Testlar: `TestRun_EmptyBaseWithoutApplyDDL`, `TestIntegration_DataTables`.
 
 ## 0.60.2 (2026-12-27)
 

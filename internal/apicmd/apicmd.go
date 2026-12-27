@@ -158,10 +158,28 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 				return fmt.Errorf("ChartOfAccounts seed qilishda xato: %w", err)
 			}
 			log.Printf("DDL bazaga qo'llandi (%d operator)", len(ddl.Statements()))
+		} else {
+			want, err := postgres.SchemaTables(reg)
+			if err != nil {
+				return fmt.Errorf("DDL generatsiyasida xato: %w", err)
+			}
+			// Manzil (DSN) yozilmaydi: içida parol böladi.
+			if err := checkHasTables(ctx, want, eng.DataTables, ""); err != nil {
+				return err
+			}
 		}
 		eng.ConfigureTotals(reg)
 		store, admin = eng, eng
 	case "sqlite":
+		want, err := sqlite.SchemaTables(reg)
+		if err != nil {
+			return fmt.Errorf("DDL generatsiyasida xato: %w", err)
+		}
+		if !applyDDL {
+			if err := checkSQLiteFile(dsn, want); err != nil {
+				return err
+			}
+		}
 		eng, err := sqlite.Open(dsn)
 		if err != nil {
 			return fmt.Errorf("SQLite faylini ochib bo'lmadi: %w", err)
@@ -184,6 +202,8 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 				return fmt.Errorf("maʼlumot migratsiyasida xato: %w", err)
 			}
 			log.Printf("DDL SQLite fayliga qo'llandi (%d operator): %s", len(ddl.Statements()), dsn)
+		} else if err := checkHasTables(ctx, want, eng.DataTables, ": "+dsn); err != nil {
+			return err
 		}
 		if err := eng.ConfigureTotals(reg); err != nil {
 			return fmt.Errorf("jamlanmalarni sozlashda xato: %w", err)
