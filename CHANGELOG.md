@@ -267,6 +267,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Eʼlon qilinişidan oldin işlatilgan özgaruvçi (`total = 0`, pastda `total := 1`) bitta aniq xato bilan aytiladi; avval
   30 ta takroriy ogohlantiriş çiqardi.
 - Konfigurator xossalar oynasidagi skript muharrirlari ham şu qoida bilan belgilaydi.
+- `irmoq test` skriptning öz `assert` nomiga tegmaydi: funksiya parametri yoki mahalliy özgaruvçi `assert` deb nomlansa,
+  test platformaning tekşiruv moduliga murojaat qilib, xato natija berardi. Test: `TestMarkCallLines_Scope`.
 - `irmoq langref`: `migration` turi qöşildi, işlov uçun `documents`, `preview`, `selected`, `result`, HTTP servis uçun
   `constants` körsatiladi. `result.add` çaqiruvi töğri yozildi: `result.add(kalit, {maydon: qiymat}[, {status, note}])`.
 

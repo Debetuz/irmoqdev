@@ -430,22 +430,29 @@ func needsEitherSide(l, r parser.Expr) bool {
 
 // walkTengo - daraxtdagi har tugun uçun visit.
 func walkTengo(n parser.Node, visit func(parser.Node)) {
+	inspectTengo(n, func(n parser.Node) bool { visit(n); return true })
+}
+
+// inspectTengo - walkTengo kabi, lekin visit false qaytarsa tugunning içiga kirilmaydi (uni visit özi aylanadi).
+func inspectTengo(n parser.Node, visit func(parser.Node) bool) {
 	expr := func(e parser.Expr) {
 		if e != nil {
-			walkTengo(e, visit)
+			inspectTengo(e, visit)
 		}
 	}
 	stmt := func(s parser.Stmt) {
 		if s != nil {
-			walkTengo(s, visit)
+			inspectTengo(s, visit)
 		}
 	}
 	body := func(b *parser.BlockStmt) {
 		if b != nil {
-			walkTengo(b, visit)
+			inspectTengo(b, visit)
 		}
 	}
-	visit(n)
+	if !visit(n) {
+		return
+	}
 	switch x := n.(type) {
 	case *parser.File:
 		for _, s := range x.Stmts {
