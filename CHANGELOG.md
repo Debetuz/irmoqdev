@@ -25,6 +25,30 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kerak bölsa `-totals rebuild`. Testlar: `TestMovementDeltas_RoundsEachRowToScale`, `TestSQLite_Totals_OverScaleValues`.
 - Registrga keyin qöşilgan resurs: eski kalitga hujjat ötadi va bekor qilinadi (avval SQLite'da xato), Konfiguratorda
   qöşilganda qoldiq röyxati dasturni qayta oçmasdan işlaydi. Test: `TestRun_TotalsRegister_ResourceAddedLater`.
+- **SQLite: juda katta qoldiqda jim xato son yöq.** Qoldiq 92 233 720 368 547 758.07 dan (2 xonali maydon) oşsa, qoldiq,
+  aylanma va ötkazişdagi qoldiq tekşiruvi şu çegara sonining özini qaytarardi. Endi «butun son to'lib ketdi» xatosi
+  çiqadi (400). PostgreSQL'da çegara yöq, u aniq sonni beradi. Test: `TestSQLite_BigBalance_ExactOrError`.
+- Sörov tilidagi davr böyiça `BalanceAndTurnover(..., month)` ham SQLite'da şunday: jim xato son yoki tuşunarsiz ichki xato
+  örniga aniq son yoki «butun son to'lib ketdi». Test: `TestExec_VirtualTables_BigNumbers`.
+- **Sörov tili: `SELECT DISTINCT ... ORDER BY` da faqat natijadagi ustun yoki ifoda.** Boşqasida PostgreSQL xom xato berardi,
+  SQLite esa tasodifiy tartib qaytarardi. Endi ikkala bazada bir xil tuşunarli xato (`irmoq check` ham aytadi): ifodani
+  SELECT'ga qöşing yoki DISTINCT örniga GROUP BY işlating. Test: `TestExec_DistinctOrderBy`.
+- Sörov tili: `CAST(... AS decimal(p,s))` ga siğmagan son SQLite'da ham rad etiladi («son juda katta»), PostgreSQL'dagidek.
+  Avval SQLite `CAST(123456 AS decimal(5,2))` uçun 123456.00 qaytarardi. Test: `TestExec_CastTooBig`.
+- Sörov tili: `SUBSTRING(s, 1, 9999999999)` PostgreSQL'da ham matn oxirigaça qaytaradi, avval xato berardi.
+  Test: `TestExec_SubstringHuge`.
+- **Skript: `5 == decimal("5")` endi `true`.** Tenglik (`==`, `!=`) decimal qaysi tomonda tursa ham qiymat böyiça; avval son yoki
+  matn çapda bölsa javob jim `false` edi. **Diqqat:** şunday yozilgan şart endi boşqa tarmoqqa ötişi mumkin. Arifmetika va
+  `<`, `>` da decimal avvalgidek çapda turadi (aks holda aniq xato çiqadi). Test: `TestScript_DecimalEqualityBothSides`.
+- **`posting: false` ni server ham bajaradi.** Avval faqat tugma yaşirinardi, API, işlov yoki 1C dan yuklaş orqali hujjat
+  baribir ötardi. Endi 400 va sababi qaytadi. Ilgari ötkazilgan hujjatni tahrirlaş va bekor qiliş oçiq; kalitsiz, tugmasi özi
+  yaşiringan tur avvalgidek API orqali ötadi. Test: `TestSQLite_PostingFalse_ServerRefuses`.
+- API: mijoz `Connection: close` yuborsa va yöl sörov tanasini öqimasa (nomaʼlum manzil, kirilmagan sörov), javob endi
+  yetib boradi; avval ulaniş uzilib qolişi mumkin edi. Test: `TestSQLite_UnreadBody_ConnectionClose`.
+- `irmoq mcp -db` bazani faqat öqişga oçadi: fayl yaratilmaydi, jurnal rejimi va mazmuni özgarmaydi.
+  Test: `TestMCP_QueryLeavesDatabaseUntouched`.
+- Jonli yangilaniş signali 25 s örniga har 10 s: jim ulanişni 15 s da uzadigan antivirus ortida oqim uzilmaydi.
+- Bog'liqlik: `go.opentelemetry.io/otel` 1.33.0 dan 1.48.0 ga yangilandi (GO-2026-6975; kod uni çaqirmaydi).
 
 **Huquqlar (xatti-harakat özgardi)**
 

@@ -667,6 +667,10 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if err := requirePostable(doc); err != nil {
+		writeError(w, err)
+		return
+	}
 	if err := checkComplete(r.Context(), doc, header.Fields, sections); err != nil { // savol va taşqi tizimdan oldin
 		writeError(w, err)
 		return

@@ -4,7 +4,7 @@
 // Tengo ma'lumotnomasini oladi.
 //
 // Faqat o'qiydi: fayllarni o'zgartirmaydi (agentning o'z fayl asboblari bor), bazaga yozmaydi
-// (so'rov tili faqat o'qiydi, SQLite ulanishi query_only). Sxema har chaqiruvda diskdan qayta yuklanadi -
+// (so'rov tili faqat o'qiydi, SQLite fayli mode=ro bilan ochiladi). Sxema har chaqiruvda diskdan qayta yuklanadi -
 // agent faylni tahrirlagach darhol `check` qila oladi.
 //
 // Protokol: JSON-RPC 2.0, har xabar bitta qator (stdin/stdout); jurnal faqat stderr'ga.
@@ -349,7 +349,7 @@ func (s *Server) toolQuery(ctx context.Context, args json.RawMessage) (string, e
 			a.Params[k] = n.String()
 		}
 	}
-	eng, err := sqlite.Open(s.opts.DBPath)
+	eng, err := sqlite.OpenReadOnly(s.opts.DBPath)
 	if err != nil {
 		return "", fmt.Errorf("cannot open database: %v", err)
 	}

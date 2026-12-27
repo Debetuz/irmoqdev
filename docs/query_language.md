@@ -97,7 +97,7 @@ Ibrohim: SQL'da bor, lekin 1C'da yo'q narsalarni tilga kiritmaymiz. Tekshiruv (1
 | `INTERSECT`/`EXCEPT` | yo'q | yo'q | **yo'q** |
 | Vergul bilan manbalar (`FROM a, b`), `CROSS JOIN` | vergul bor | `CROSS` kalit so'zi bor, testi yo'q | **yo'q** — aniq `JOIN … ON` |
 | `FROM`siz SELECT | bor (`ВЫБРАТЬ 1`) | topilmadi | **yo'q** |
-| `CAST` | bor: `ВЫРАЗИТЬ(x КАК Число(15,2))` | foydalanuvchiga yo'q (faqat ichki SQL'da) | **bor** (2026-09-24): `CAST(x AS decimal(15,2))` - faqat son ustida va faqat decimal'ga |
+| `CAST` | bor: `ВЫРАЗИТЬ(x КАК Число(15,2))` | foydalanuvchiga yo'q (faqat ichki SQL'da) | **bor** (2026-09-24): `CAST(x AS decimal(15,2))` - faqat son ustida va faqat decimal'ga; siğmagan son - xato |
 | Satr birlashtirish | `+` (`\|\|` yo'q) | `+`/ichki | `+` satrlarda (tur resolver'da aniqlanadi); `\|\|` **yo'q** |
 | Funksiyalar | yopiq ro'yxat | yopiq ro'yxat (`ОКР`, `АБС`, `ЦЕЛ`, `Год`, `Месяц`, `ЕстьNULL`…); NOMA'LUM nom bazaga XOM ketadi (issue #39) | **yopiq ro'yxat**; noma'lum funksiya — resolver xatosi (bazaga xom hech narsa ketmaydi) |
 
@@ -145,7 +145,7 @@ jadvallar undan yasaladi.
   shkalasi 2 + 5 = 7, yaxlitlanmaydi. 38 raqamga sig'masa — parametr nomi va `CAST(&R AS decimal(p,s))` maslahati bilan XATO. Matn 80 belgidan,
   daraja (`1e..`) 40 dan oshsa — xato.
 - **GROUP BY / ORDER BY:** o'zgarmas qiymat (`GROUP BY 'Jami'`, `GROUP BY 3`, `ORDER BY 'x'`) sxema tekshiruvida rad etiladi; tartib raqami faqat
-  ORDER BY'da. ORDER BY'dagi agregat faqat guruhlangan so'rovda.
+  ORDER BY'da. ORDER BY'dagi agregat faqat guruhlangan so'rovda. `SELECT DISTINCT` bilan ORDER BY'da faqat natijadagi ustun yoki ifoda.
 - **Natija:** rejadagi turlarga (`sqlgen.Decode`): decimal — reja shkalasidagi matn (sig'masa XATO, jim yumaloqlash yo'q), vaqt — UTC.
 - **Faqat o'qish:** PostgreSQL — READ ONLY tranzaksiya; SQLite — `PRAGMA query_only`. Natija chegarasi `QueryOptions.MaxRows` (standart 100 000, `ErrResultTooLarge`).
 - Decimal DISTINCT SUM/AVG SQLite'da ham bor (shkala funksiya nomida).
@@ -343,7 +343,7 @@ ustuni qo'shiladi va har (davr, o'lchovlar) uchun alohida qator chiqadi. Boshlan
 (test 4 daraja x 3 davr oralig'i x 4 backend variantida solishtiradi).
 
 **SQLite'da aniqlik qanday saqlanadi:** maxsus decimal agregati (`irm_dec_sum_sN`) OYNA funksiyasi sifatida ishlamaydi (SQLite `xInverse` talab qiladi),
-shuning uchun dialektga `ToExact`/`FromExact` qo'shildi: qiymat kanonik matndan SHKALALANGAN BUTUN SONGA o'tkaziladi (`CAST(REPLACE(x,'.','') AS INTEGER)`),
+shuning uchun dialektga `ToExact`/`FromExact` qo'shildi: qiymat kanonik matndan SHKALALANGAN BUTUN SONGA o'tkaziladi (`irm_dec_to_int`, int64'ga siğmasa xato),
 yig'indi va oyna o'rnatilgan `SUM` bilan hisoblanadi, natija `irm_dec_from_int(x, scale)` bilan qaytariladi — bu `storage/sqlite/period_turnover.go`dagi
 usulning o'zi. PostgreSQL'da ikkala metod ham deyarli identity (`numeric`). To'lib ketish SQLite'da XATO beradi (jim noto'g'ri natija emas).
 

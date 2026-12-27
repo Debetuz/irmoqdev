@@ -2,6 +2,7 @@ package query
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -269,5 +270,71 @@ func TestExec_DecimalParamHugeExponent(t *testing.T) {
 	runBoth(t, backends, []qcase{
 		{name: "1e2 taqqoslaş", src: `SELECT i.title FROM Catalog.Items AS i WHERE i.price >= &P ORDER BY i.price`, args: map[string]any{"P": "1e2"}, want: "Banana\napple"},
 		{name: "1e-3 aniq", src: `SELECT i.price * &P AS x FROM Catalog.Items AS i WHERE i.title = 'Banana'`, args: map[string]any{"P": "1e-3"}, want: "0.10000"},
+	})
+}
+
+// 6.5 № 4: DISTINCT natijasida yöq ifoda böyiça tartib noaniq (bitta natija qatoriga bir neçta qiymat töğri keladi). PostgreSQL xom
+// xato berardi, SQLite tasodifiy qatorni olardi. Endi ikkalasida bir xil tuşunarli xato; natijada bor ifoda işlaydi.
+func TestExec_DistinctOrderBy(t *testing.T) {
+	reg := demoReg(t)
+	for _, src := range []string{
+		`SELECT DISTINCT i.unit AS u FROM Catalog.Items AS i ORDER BY i.price`,
+		`SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY u, i.price DESC`,
+		`SELECT DISTINCT i.price AS p FROM Catalog.Items AS i ORDER BY i.price * 2`,
+		`SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i GROUP BY i.unit.title, i.price ORDER BY SUM(i.price)`,
+		`SELECT x.u FROM (SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY i.price LIMIT 1) AS x`,
+	} {
+		if _, err := Prepare(src, reg); err == nil || !strings.Contains(err.Error(), "SELECT DISTINCT") {
+			t.Errorf("%s\n  xato kutilgan edi, olingan: %v", src, err)
+		}
+	}
+	runBoth(t, setupBackends(t, reg), []qcase{
+		{name: "natija nomi", src: `SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY u DESC`, want: "kg\ndona"},
+		{name: "tartib raqami", src: `SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY 1`, want: "dona\nkg"},
+		{name: "satr ustuni", src: `SELECT DISTINCT u.title FROM Catalog.Units AS u ORDER BY u.title`, want: "dona\nkg"},
+		{name: "boşqa nomli ustun", src: `SELECT DISTINCT i.unit.title AS u FROM Catalog.Items AS i ORDER BY i.unit.title DESC`, want: "kg\ndona"},
+		{name: "ifoda", src: `SELECT DISTINCT i.price > 50 AS q FROM Catalog.Items AS i ORDER BY i.price > 50`, want: "false\ntrue"},
+		{name: "agregat", src: `SELECT DISTINCT i.unit.title AS u, COUNT(*) AS n FROM Catalog.Items AS i WHERE i.title = 'apple' GROUP BY i.unit.title ORDER BY COUNT(*)`, want: "kg | 1"},
+	})
+}
+
+// 6.5 № 5: CAST nişon turiga siğmagan sonni ikkala bazada rad etadi (SQLite avval 123456.00 qaytarardi).
+func TestExec_CastTooBig(t *testing.T) {
+	reg := demoReg(t)
+	backends := setupBackends(t, reg)
+	const from = ` AS x FROM Catalog.Units AS u WHERE u.title = 'kg'`
+	for _, c := range []struct {
+		expr string
+		args map[string]any
+	}{
+		{`CAST(123456 AS decimal(5,2))`, nil},
+		{`CAST(-1000 AS decimal(5,2))`, nil},
+		{`CAST(999.995 AS decimal(5,2))`, nil}, // yaxlitlangaç 1000.00
+		{`CAST(1 AS decimal(2,2))`, nil},
+		{`CAST(&P AS decimal(5,2))`, map[string]any{"P": "123456"}},
+	} {
+		for _, b := range backends {
+			res, err := Run(context.Background(), b.eng, reg, `SELECT `+c.expr+from, c.args, storage.QueryOptions{})
+			var ve *storage.ValueError
+			if !errors.As(err, &ve) || !strings.Contains(ve.Msg, "son juda katta") {
+				t.Errorf("%s [%s]: «son juda katta» xatosi kutilgan edi, olingan: %v %v", c.expr, b.name, res, err)
+			}
+		}
+	}
+	runBoth(t, backends, []qcase{
+		{name: "çegarada", src: `SELECT CAST(999.994 AS decimal(5,2)) AS a, CAST(-999.99 AS decimal(5,2)) AS b, CAST(0.99 AS decimal(2,2)) AS c` +
+			strings.TrimPrefix(from, " AS x"), want: "999.99 | -999.99 | 0.99"},
+	})
+}
+
+// 6.5 № 6: matndan uzun boş yoki uzunlik (int4'dan katta) - xato emas, matn oxirigaça; PostgreSQL "integer out of range" berardi.
+func TestExec_SubstringHuge(t *testing.T) {
+	const from = ` FROM Catalog.Items AS i WHERE i.title = 'Banana'`
+	runBoth(t, setupBackends(t, demoReg(t)), []qcase{
+		{name: "literal", src: `SELECT SUBSTRING(i.title, 1, 9999999999) AS a, SUBSTRING(i.title, 3, 2147483647) AS b, SUBSTRING(i.title, 9999999999) AS c, SUBSTRING(i.title, 9999999999, 9999999999) AS d, SUBSTRING(i.title, -9999999999, 5) AS e` + from,
+			want: "Banana | nana |  |  | "},
+		{name: "parametr", src: `SELECT SUBSTRING(i.title, &S, &N) AS a` + from, args: map[string]any{"S": 2, "N": int64(9223372036854775807)}, want: "anana"},
+		{name: "ustun", src: `SELECT SUBSTRING(i.title, 2, LENGTH(i.title) * 9999999999) AS a` + from, want: "anana"},
+		{name: "NULL", src: `SELECT SUBSTRING(i.title, 1, &N) AS a, SUBSTRING(i.title, &S) AS b` + from, args: map[string]any{"S": nil, "N": nil}, want: "NULL | NULL"},
 	})
 }

@@ -29,6 +29,16 @@ func saveRules(doc *metadata.DocumentDef, body documentBody) (*metadata.Document
 	return doc.DraftView(), nil
 }
 
+// requirePostable - `posting: false` li hujjatni yangidan ötkaziş rad etiladi (POST .../post, işlov, 1C'dan yuklaş). Ilgari
+// ötkazilgani (tahrir, qayta ötkaziş, almaşuv) ötkazilganiça qoladi, bekor qiliş ham oçiq. Tugma eʼlonsiz yaşiringan tur
+// (docposting.go) rad etilmaydi: uni ötkaziş zararsiz.
+func requirePostable(doc *metadata.DocumentDef) error {
+	if doc.Posting != nil && !*doc.Posting {
+		return fmt.Errorf("Document.%s ötkazilmaydi: konfiguratsiyada `posting: false` yozilgan", doc.Name)
+	}
+	return nil
+}
+
 type postedBeforeKey struct{}
 
 // withPostedBefore - ilgari ötkazilgan hujjat joyiga qaytarilmoqda (tahrir muvaffaqiyatsiz böldi, almaşuv): checkComplete

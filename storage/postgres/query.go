@@ -204,9 +204,13 @@ func (pgDialect) Func(name string, a []sqlgen.Operand, res storage.ColType) (str
 	case "LENGTH":
 		return "LENGTH(" + a[0].SQL + ")::bigint", nil
 	case "SUBSTRING":
-		s := "SUBSTR(" + a[0].SQL + ", (" + a[1].SQL + ")::int"
+		// SUBSTR int4 oladi: kattasi 10^9 ga qisqaradi (matn 1 GB dan uzun bölmaydi, ikkalasining yiğindisi ham int4'ga siğadi).
+		int4 := func(x string) string {
+			return "(CASE WHEN " + x + " > 1000000000 THEN 1000000000 ELSE " + x + " END)::int"
+		}
+		s := "SUBSTR(" + a[0].SQL + ", " + int4(a[1].SQL)
 		if len(a) == 3 {
-			s += ", (" + a[2].SQL + ")::int"
+			s += ", " + int4(a[2].SQL)
 		}
 		return s + ")", nil
 	case "YEAR", "MONTH", "DAY":

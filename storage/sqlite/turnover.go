@@ -21,12 +21,19 @@ var subcontoKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 func scalarExpr(table, name string, col column) (string, error) {
 	switch col.kind {
 	case kindDecimal:
-		return fmt.Sprintf("CAST(REPLACE(%s, '.', '') AS INTEGER)", name), nil
+		return scaledInt(name), nil
 	case kindInteger:
 		return name, nil
 	default:
 		return "", fmt.Errorf("sqlite: %s.%s: aylanma faqat decimal/int ustun uchun", table, name)
 	}
+}
+
+// scaledInt - kanonik decimal ustun qiymatini 10^şkala marta katta butun songa aylantiradi ("-2.500" -> -2500).
+// CAST int64'ga siğmagan matnni xatosiz 9223372036854775807 ga qisadi, şuning uçun 17 raqamdan uzun bölişi mumkin
+// bölgan qiymat (jamlanma qatori) Go funksiyasidan ötadi: u aniq son yoki xato beradi. Qisqa qiymatlar - sof SQL (tez).
+func scaledInt(col string) string {
+	return fmt.Sprintf("CASE WHEN LENGTH(%[1]s) <= 18 THEN CAST(REPLACE(%[1]s, '.', '') AS INTEGER) ELSE irm_dec_to_int(%[1]s) END", col)
 }
 
 func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {

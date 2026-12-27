@@ -428,7 +428,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		}
 		if d.post {
 			pctx, past := withPastCheck(ctx)
-			if period, perr := s.postStoredCtx(pctx, user, d.doc, d.id); perr != nil {
+			period, perr := time.Time{}, requirePostable(d.doc)
+			if perr == nil {
+				period, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
+			}
+			if perr != nil {
 				item["posted"], item["post_error"] = false, hookMessage(perr)
 				notPosted++
 			} else {

@@ -583,9 +583,8 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 			return Operand{}, err
 		}
 		if arg.T.Kind == storage.ValDecimal {
-			in, err := g.exact(arg)
 			// Aniqlik natijaniki (c.T): argument turiga qaytarilsa yiğindi PostgreSQL'da siğmasdi (numeric field overflow).
-			return Operand{SQL: g.d.FromExact(c.Func+"("+in+")"+over, windowT(c.T.Precision, arg.T)), T: c.T}, err
+			return Operand{SQL: g.d.FromExact(c.Func+"("+g.exact(arg)+")"+over, windowT(c.T.Precision, arg.T)), T: c.T}, nil
 		}
 		// Item - satrda ikkilik tartib (PostgreSQL COLLATE "C"), oddiy MIN/MAX va ORDER BY bilan bir xil.
 		return Operand{SQL: c.Func + "(" + g.d.Item(arg) + ")" + over, T: c.T}, nil
@@ -596,12 +595,8 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 		}
 		sum := Operand{SQL: "SUM(" + arg.SQL + ")" + over, T: arg.T}
 		if arg.T.Kind == storage.ValDecimal {
-			in, err := g.exact(arg)
-			if err != nil {
-				return Operand{}, err
-			}
 			sum.T = windowT(c.T.Precision, arg.T)
-			sum.SQL = g.d.FromExact("SUM("+in+")"+over, sum.T)
+			sum.SQL = g.d.FromExact("SUM("+g.exact(arg)+")"+over, sum.T)
 		}
 		cnt := Operand{SQL: "NULLIF(COUNT(" + arg.SQL + ")" + over + ", 0)", T: storage.ColType{Kind: storage.ValInt}}
 		sql, err := g.d.Arith("/", sum, cnt, c.T)
@@ -637,23 +632,8 @@ func windowT(precision int, arg storage.ColType) storage.ColType {
 	return storage.ColType{Kind: storage.ValDecimal, Precision: precision, Scale: arg.Scale}
 }
 
-// exact - decimal argumentning oyna uçun içki şakli (kanonik şkala kafolati bilan). Içki şakl butun son bölgan dialektda
-// (SQLite, int64) 18 raqamdan uzun qiymat CAST'da JIM 9223372036854775807 ga qisiladi - bunday tur uçun siğmagan qiymat xato beradi.
-func (g *gen) exact(arg Operand) (string, error) {
-	x := g.d.Cast(arg, arg.T)
-	in := g.d.ToExact(x, arg.T)
-	if in == x || arg.T.Precision <= 18 {
-		return in, nil
-	}
-	safe := 18
-	if arg.T.Scale > 0 {
-		safe++ // nuqta
-	}
-	it := storage.ColType{Kind: storage.ValInt}
-	overflow, err := g.d.Arith("+", Operand{SQL: "9223372036854775807", T: it}, Operand{SQL: "LENGTH(" + x + ")", T: it}, it)
-	return fmt.Sprintf("CASE WHEN LENGTH(%s) <= %d THEN %s WHEN %s = %s THEN %s ELSE %s END",
-		x, safe, in, g.d.FromExact(in, arg.T), x, in, overflow), err
-}
+// exact - decimal argumentning oyna uçun içki şakli (kanonik şkala kafolati bilan). Siğmagan qiymat - xato (Dialect.ToExact).
+func (g *gen) exact(arg Operand) string { return g.d.ToExact(g.d.Cast(arg, arg.T), arg.T) }
 
 // likePattern - namuna oxiridagi yakka `\` oddiy belgi (qoçiradigan narsasi yöq): PostgreSQL bunday namunani rad etadi,
 // şuning uçun u juftlanadi.

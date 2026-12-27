@@ -28,11 +28,12 @@ func (e *Error) Is(target error) bool { return target == storage.ErrDriver && e.
 const opSQL = "sql"
 
 // funcErrors - decfuncs.go funksiyalarining öz xatolari: modernc ularni "SQL logic error: ... (1)" içiga öraydi.
-var funcErrors = []string{errTextDivZero, errTextOverflow}
+var funcErrors = []string{errTextDivZero, errTextOverflow, errTextNumeric}
 
 const (
 	errTextDivZero  = "nolga bo'lish"
 	errTextOverflow = "butun son to'lib ketdi"
+	errTextNumeric  = "son juda katta - ustunga yoki hisob natijasiga sig'maydi" // storage/postgres/errors.go bilan bir xil
 )
 
 func (e *Error) Error() string { return fmt.Sprintf("sqlite: %s: %v", e.Op, e.Err) }
@@ -70,6 +71,9 @@ func translateError(err error) error {
 		case sqlite3.SQLITE_CONSTRAINT_CHECK:
 			return &storage.ValueError{Msg: "qiymat ruxsat etilganlar ichida emas", Err: se}
 		case sqlite3.SQLITE_ERROR:
+			if strings.Contains(se.Error(), "integer overflow") { // SQLite'ning öz SUM'i
+				return &storage.ValueError{Msg: errTextOverflow, Err: se}
+			}
 			for _, text := range funcErrors {
 				if strings.Contains(se.Error(), text) {
 					return &storage.ValueError{Msg: text, Err: se}

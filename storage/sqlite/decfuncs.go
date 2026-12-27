@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,11 +42,33 @@ func init() {
 	det("irm_dec_fmt", 2, func(a []driver.Value) (driver.Value, error) {
 		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.StringFixed(sc), nil })
 	})
+	// irm_dec_cast(x, precision, scale) - PostgreSQL `::numeric(p,s)`: şkalaga yaxlitlaydi, siğmasa XATO.
+	det("irm_dec_cast", 3, func(a []driver.Value) (driver.Value, error) {
+		d, ok, err := decOf(a[0])
+		if err != nil || !ok {
+			return nil, err
+		}
+		prec, err := scaleOf(a[1])
+		if err != nil {
+			return nil, err
+		}
+		sc, err := scaleOf(a[2])
+		if err != nil {
+			return nil, err
+		}
+		if d = d.Round(sc); d.Abs().Cmp(decimal.New(1, prec-sc)) >= 0 {
+			return nil, errors.New(errTextNumeric)
+		}
+		return d.StringFixed(sc), nil
+	})
 	// irm_dec_from_int(i, scale) — SHKALALANGAN butun sondan kanonik decimal matn
 	// (2026-09-26, oyna funksiyasi yo'li: ToExact/FromExact — qarang storage/sqlite/query.go).
 	det("irm_dec_from_int", 2, func(a []driver.Value) (driver.Value, error) {
 		if a[0] == nil {
 			return nil, nil
+		}
+		if _, isFloat := a[0].(float64); isFloat { // SQLite int64'dan oşgan a + b ni jim REAL qiladi
+			return nil, errors.New(errTextOverflow)
 		}
 		n, ok := a[0].(int64)
 		if !ok {
@@ -56,6 +79,24 @@ func init() {
 			return nil, err
 		}
 		return decimal.New(n, -sc).StringFixed(sc), nil
+	})
+	// irm_dec_to_int(matn) - irm_dec_from_int ning teskarisi (kanonik matn); int64'ga siğmasa XATO (qarang scaledInt).
+	det("irm_dec_to_int", 1, func(a []driver.Value) (driver.Value, error) {
+		if a[0] == nil {
+			return nil, nil
+		}
+		s, ok := textOf(a[0])
+		if !ok {
+			return nil, fmt.Errorf("irm_dec_to_int: matn kutilgan edi, %T", a[0])
+		}
+		n, err := strconv.ParseInt(strings.Replace(s, ".", "", 1), 10, 64)
+		if errors.Is(err, strconv.ErrRange) {
+			return nil, errors.New(errTextOverflow)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("irm_dec_to_int: %q - decimal emas", s)
+		}
+		return n, nil
 	})
 	det("irm_dec_neg", 2, func(a []driver.Value) (driver.Value, error) {
 		return unary(a, func(d decimal.Decimal, sc int32) (driver.Value, error) { return d.Neg().StringFixed(sc), nil })

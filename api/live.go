@@ -28,7 +28,7 @@ import (
 
 const (
 	liveBuffer    = 64
-	livePing      = 25 * time.Second
+	livePing      = 10 * time.Second // antivirus jim ulanişni 15 s da uzadi
 	maxLiveSubs   = 1000
 	clientHdr     = "X-Irmoq-Client"
 	maxClientIDLn = 64
