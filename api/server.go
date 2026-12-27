@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/Debetuz/irmoqdev/autobackup"
 	"github.com/Debetuz/irmoqdev/internal/selfupdate"
+	"io"
 	"io/fs"
 	"net/http"
 	"runtime/debug"
@@ -516,7 +517,7 @@ func (s *Server) Routes() http.Handler {
 		s.handleConfiguratorForm(w, r, "documents")
 	}))
 
-	return s.touchMiddleware(recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(s.basePrefixMiddleware(mux))))))
+	return s.touchMiddleware(drainMiddleware(recoverMiddleware(logMiddleware(s.lanGuard(sameOriginMiddleware(s.basePrefixMiddleware(mux)))))))
 }
 
 // indexEndpoints — GET /api/v1 javobidagi yo'nalishlar ro'yxati (Routes bilan
@@ -622,6 +623,26 @@ func recoverMiddleware(next http.Handler) http.Handler {
 			}
 		}()
 		next.ServeHTTP(w, r)
+	})
+}
+
+const (
+	drainLimit = 8 << 20
+	drainWait  = 5 * time.Second
+)
+
+// drainMiddleware - yöl öqimagan tanani öqib taşlaydi. Mijoz `Connection: close` yuborsa net/http tanani öqimay ulanişni
+// yopadi, operatsion tizim esa öqilmagan maʼlumotli ulanişni uzadi (RST) va javob mijozga yetmay qolişi mumkin. Oddiy
+// (keep-alive) ulanişda buni net/http özi hal qiladi. `Expect: 100-continue` da öqiş mijozdan tanani söragan bölardi.
+func drainMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := r.Body // yöl r.Body ni çegaralangani bilan almaştirişi mumkin
+		next.ServeHTTP(w, r)
+		if !r.Close || body == nil || body == http.NoBody || r.Header.Get("Expect") != "" {
+			return
+		}
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(drainWait))
+		_, _ = io.CopyN(io.Discard, body, drainLimit)
 	})
 }
 

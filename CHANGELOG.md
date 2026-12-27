@@ -43,6 +43,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **`posting: false` ni server ham bajaradi.** Avval faqat tugma yaşirinardi, API, işlov yoki 1C dan yuklaş orqali hujjat
   baribir ötardi. Endi 400 va sababi qaytadi. Ilgari ötkazilgan hujjatni tahrirlaş va bekor qiliş oçiq; kalitsiz, tugmasi özi
   yaşiringan tur avvalgidek API orqali ötadi. Test: `TestSQLite_PostingFalse_ServerRefuses`.
+- API: mijoz `Connection: close` yuborsa va yöl sörov tanasini öqimasa (nomaʼlum manzil, kirilmagan sörov), javob endi
+  yetib boradi; avval ulaniş uzilib qolişi mumkin edi. Test: `TestSQLite_UnreadBody_ConnectionClose`.
 
 **Huquqlar (xatti-harakat özgardi)**
 
