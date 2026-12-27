@@ -48,6 +48,16 @@ header:
     ref: Catalog.Organizations
     default_constant: main_organization
     optional: true
+print_forms:
+  - name: Voucher
+    title: Расходный кассовый ордер
+    heading: "Расходный кассовый ордер № {number}"
+    fields: [counterparty, cash_account, flow_item, amount, comment]
+    footer: "Сумма прописью: {words:amount:cash_account.currency.code}. Кассир: ____________   Получил: ____________"
+    translations:
+      uz-Cyrl: {title: "Чиқим касса ордери", heading: "Чиқим касса ордери № {number}", footer: "Сумма сўз билан: {words:amount:cash_account.currency.code}. Кассир: ____________   Олди: ____________"}
+      uz-Latn: {title: "Çiqim kassa orderi", heading: "Çiqim kassa orderi № {number}", footer: "Summa söz bilan: {words:amount:cash_account.currency.code}. Kassir: ____________   Oldi: ____________"}
+      en: {title: "Cash payment voucher", heading: "Cash payment voucher No. {number}", footer: "Amount in words: {words:amount:cash_account.currency.code}. Cashier: ____________   Received by: ____________"}
 numbering:
   prefix: "PC-"
   length: 6

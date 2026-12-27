@@ -604,7 +604,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
     şartli rang - `list_format:`, "Перейти" tugmasi (kontragentning sotuvlari) -
-    `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}`.
+    `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}` (valyuta bilan: `{words:total:USD}`; kod havoladan: `{words:amount:cash_account.currency.code}`).
     Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.
 26. **Taşqi tizimga yuboriş (IRMOQ keyingi versiya).** E-hisob-faktura, kassa çeki, SMS - ötkaziş skriptida
     `outbox.send("soliq", {path: "/invoices", body: {...}, key: "inv-" + document_id})`. Manzil nomi `app.yaml` da

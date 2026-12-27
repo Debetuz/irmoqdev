@@ -7,6 +7,7 @@ package metadata
 //	{words:total}           - son sarlavha maydoni so'z bilan (summa, standart valyuta UZS)
 //	{words:sum:rows.amount} - tabel qismi ustuni yig'indisi so'z bilan
 //	{words:total:USD}       - valyuta bilan (UZS, USD, RUB)
+//	{words:total:cash_account.currency.code} - valyuta kodi havola yo'lidan (böş bölsa UZS)
 //
 // Qiymatni server hisoblaydi (GET .../print-values, Excel blank), ruxsat va yashirin maydonlarni hisobga olib.
 
@@ -107,12 +108,22 @@ func checkPrintExtra(reg *SchemaRegistry, d *DocumentDef, ph string) (bool, stri
 			return true, msg
 		}
 	case "words":
-		known := false
-		for _, c := range WordsCurrencies {
-			known = known || strings.EqualFold(c, px.Currency)
-		}
-		if !known {
-			return true, fmt.Sprintf("valyuta %q qo'llab-quvvatlanmaydi (%s)", px.Currency, strings.Join(WordsCurrencies, ", "))
+		if strings.Contains(px.Currency, ".") {
+			fields, _, msg := RefPathFields(d, strings.Split(px.Currency, "."))
+			if msg != "" {
+				return true, msg
+			}
+			if fields[len(fields)-1].Type != TypeString {
+				return true, "words: valyuta yo'li matn rekviziti (ISO kodi) bilan tugaşi kerak"
+			}
+		} else {
+			known := false
+			for _, c := range WordsCurrencies {
+				known = known || strings.EqualFold(c, px.Currency)
+			}
+			if !known {
+				return true, fmt.Sprintf("valyuta %q qo'llab-quvvatlanmaydi (%s)", px.Currency, strings.Join(WordsCurrencies, ", "))
+			}
 		}
 		var f FieldDef
 		var found bool
