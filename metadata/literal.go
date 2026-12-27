@@ -43,3 +43,27 @@ func formatValueProblem(f FieldDef, v string) string {
 	}
 	return ""
 }
+
+// choiceValueProblem - `choice_filter` dagi `value`: tanlov uni röyxat API'siga filtr qilib yuboradi (api/query.go
+// parseQueryValue). Havola qiymati (element ID'si) tekşirilmaydi.
+func choiceValueProblem(f FieldDef, v string) string {
+	switch f.Type {
+	case TypeDecimal:
+		return decimalProblem(v)
+	case TypeInt64:
+		if _, err := strconv.ParseInt(v, 10, 64); err != nil {
+			return fmt.Sprintf("%q butun son emas", v)
+		}
+	case TypeBool:
+		if !strings.EqualFold(v, "true") && !strings.EqualFold(v, "false") {
+			return fmt.Sprintf("%q - bool rekvizit, qiymat true yoki false", v)
+		}
+	case TypeTimestamp:
+		if _, err := time.Parse(time.RFC3339, v); err != nil {
+			return fmt.Sprintf("%q sana emas (masalan 2026-01-31T00:00:00Z)", v)
+		}
+	case TypeEnum:
+		return enumProblem(f, v)
+	}
+	return ""
+}

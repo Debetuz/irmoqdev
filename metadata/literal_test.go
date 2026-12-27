@@ -30,3 +30,24 @@ func TestReportFormat_ValueMatchesType(t *testing.T) {
 		}
 	}
 }
+
+// choice_filter'dagi özgarmas qiymat ham: tanlov oynasi uni API filtri qilib yuboradi va xato qiymatda 400 olardi.
+func TestChoiceFilter_ValueMatchesType(t *testing.T) {
+	load := func(cond string) error {
+		_, err := loadFiles(map[string]string{"catalogs/goods.yaml": literalCatalog,
+			"documents/sale.yaml": "kind: document\nname: Sale\nheader:\n  - name: item\n    type: ref\n    ref: Catalog.Goods\n    choice_filter: [{" + cond + "}]\n"})
+		return err
+	}
+	for _, ok := range []string{`field: on_sale, value: true`, `field: on_sale, value: "True"`, `field: rank, value: 3`, `field: price, value: "10.50"`, `field: kind, value: good`,
+		`field: title, value: ""`, `field: Kind, value: service`, `field: since, value: "2026-01-01T00:00:00Z"`} {
+		if err := load(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{`field: on_sale, value: maybe`, `field: on_sale, value: ""`, `field: on_sale, value: 1`, `field: rank, value: "1.5"`, `field: price, value: abc`,
+		`field: kind, value: Good`, `field: since, value: "2026-01-01"`} {
+		if err := load(bad); err == nil || !strings.Contains(err.Error(), "choice_filter[0].value") {
+			t.Errorf("%s: xato kutilgan, olingan: %v", bad, err)
+		}
+	}
+}

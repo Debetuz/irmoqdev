@@ -3210,6 +3210,11 @@ func checkChoiceFilter(el errorList, obj, path string, group []FieldDef, idx int
 		for _, a := range target.Attributes {
 			if strings.EqualFold(a.Name, c.Field) {
 				found = true
+				if c.HasValue {
+					if msg := choiceValueProblem(a, c.Value); msg != "" {
+						el.addf(cp+".value", "%s: maydon %s, Catalog.%s.%s: %s", obj, f.Name, target.Name, a.Name, msg)
+					}
+				}
 				break
 			}
 		}

@@ -18,6 +18,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Hisobot `format` qoidasining `value` si ustun turiga mosligi yuklaşda tekşiriladi (son, `true`/`false`, enum qiymati).
   Avval `value: "abc"` ötib ketar, hisobot esa har oçilganda yiqilardi. **Diqqat:** şunday xatosi bor konfiguratsiya
   endi yuklanmaydi - xabarda fayl va qator aytiladi. Test: `TestReportFormat_ValueMatchesType`.
+- `choice_filter` dagi özgarmas `value` ham rekvizit turiga qarab tekşiriladi (avval tanlov oynasi xato berardi).
+  Test: `TestChoiceFilter_ValueMatchesType`.
 
 ## 0.60.2 (2026-12-27)
 
