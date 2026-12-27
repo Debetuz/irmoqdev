@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -125,51 +124,72 @@ func checkLatin(t *testing.T, path string, n *yaml.Node) {
 	}
 }
 
-// Hisob-faktura Excel blanki har tilda bor: blankning öz yozuvlari tanlangan tilda, maydonlari hammasida bir xil.
+// Tölov uçun hisob (Excel blanki) har tilda bir xil hujjat: har katakda rusça blankdagi yozuvning tarjimasi yoki öşa
+// maydonning özi turadi. Katak örni ham tekşiriladi: narx va miqdor ustuni almaşib qolsa test yiqiladi.
 func TestInvoiceTemplate_EveryLanguage(t *testing.T) {
-	forms := map[string][]string{ // şakl nomi -> blankdagi yozuvlar
-		"InvoiceExcel":       {"Счет на оплату № {number}", "Покупатель:", "Товар", "Кол-во", "НДС", "Итого:"},
-		"InvoiceExcelUzCyrl": {"Ҳисоб-фактура № {number}", "Харидор:", "Омбор:", "Миқдор", "ҚҚС", "Жами:"},
-		"InvoiceExcelUzLatn": {"Hisob-faktura № {number}", "Xaridor:", "Ombor:", "Miqdor", "QQS", "Jami:"},
-		"InvoiceExcelEn":     {"Invoice No. {number}", "Customer:", "Warehouse:", "Quantity", "VAT", "Total:"},
+	blanks := []string{"InvoiceExcelUzCyrl", "InvoiceExcelUzLatn", "InvoiceExcelEn"}
+	words := map[string][]string{ // rusça yozuv -> blanks tartibida
+		"Счет на оплату № {number}":  {"Тўлов учун ҳисоб № {number}", "Tölov uçun hisob № {number}", "Invoice No. {number}"},
+		"Дата печати: {today}":       {"Чоп этилган сана: {today}", "Çop etilgan sana: {today}", "Print date: {today}"},
+		"Покупатель:":                {"Харидор:", "Xaridor:", "Customer:"},
+		"Склад:":                     {"Омбор:", "Ombor:", "Warehouse:"},
+		"Товар":                      {"Товар", "Tovar", "Item"},
+		"Кол-во":                     {"Миқдор", "Miqdor", "Quantity"},
+		"Цена":                       {"Нарх", "Narx", "Price"},
+		"Сумма":                      {"Сумма", "Summa", "Amount"},
+		"НДС %":                      {"ҚҚС %", "QQS %", "VAT %"},
+		"НДС":                        {"ҚҚС", "QQS", "VAT"},
+		"Итого:":                     {"Жами:", "Jami:", "Total:"},
+		"Руководитель: ____________": {"Раҳбар: ____________", "Rahbar: ____________", "Director: ____________"},
+		"Бухгалтер: ____________":    {"Ҳисобчи: ____________", "Hisobçi: ____________", "Accountant: ____________"},
 	}
-	cyrillic := regexp.MustCompile(`[А-Яа-яЎўҚқҒғҲҳЁё]`)
+	under := map[string]string{ // ustun nomi -> ostidagi maydon
+		"Товар": "{rows.item}", "Кол-во": "{rows.quantity}", "Цена": "{rows.price}", "Сумма": "{rows.amount}", "НДС %": "{rows.vat_rate}", "НДС": "{rows.vat_amount}",
+	}
 	for _, cfg := range []string{"korxona", "savdo"} {
 		reg, err := metadata.LoadDir(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
-		tpl := map[string][]byte{}
+		grids := map[string][][]string{}
 		for _, pf := range reg.Documents["Sale"].PrintForms {
-			tpl[pf.Name] = pf.TemplateData
-		}
-		base, err := xlsx.Placeholders(tpl["InvoiceExcel"])
-		if err != nil {
-			t.Fatal(err)
-		}
-		for name, want := range forms {
-			if tpl[name] == nil {
-				t.Errorf("%s: Sale.%s blanki yöq", cfg, name)
+			if pf.TemplateData == nil {
 				continue
 			}
-			grid, err := xlsx.Read(tpl[name], 100)
-			if err != nil {
+			if grids[pf.Name], err = xlsx.Read(pf.TemplateData, 100); err != nil {
 				t.Fatal(err)
 			}
-			var text strings.Builder
-			for _, row := range grid {
-				text.WriteString(strings.Join(row, "|") + "\n")
-			}
-			for _, w := range want {
-				if !strings.Contains(text.String(), w) {
-					t.Errorf("%s: %s blankida %q yöq:\n%s", cfg, name, w, text.String())
+		}
+		seen := map[string]bool{}
+		for r, row := range grids["InvoiceExcel"] {
+			for c, ru := range row {
+				if words[ru] != nil {
+					seen[ru] = true
+				}
+				if f := under[ru]; f != "" && !strings.HasPrefix(grids["InvoiceExcel"][r+1][c], f) {
+					t.Errorf("%s: «%s» ustuni ostida %q", cfg, ru, grids["InvoiceExcel"][r+1][c])
+				}
+				for i, name := range blanks {
+					want := ru
+					if words[ru] != nil {
+						want = words[ru][i]
+					}
+					got := "(katak yöq)"
+					if g := grids[name]; r < len(g) && c < len(g[r]) {
+						got = g[r][c]
+					}
+					if got != want {
+						t.Errorf("%s: %s blanki, %d-qator %d-ustun: %q, kutilgan %q", cfg, name, r+1, c+1, got, want)
+					}
 				}
 			}
-			if latin := name == "InvoiceExcelUzLatn" || name == "InvoiceExcelEn"; latin && cyrillic.MatchString(text.String()) {
-				t.Errorf("%s: %s blankida kirill yozuvi qolgan:\n%s", cfg, name, text.String())
-			}
-			if got, err := xlsx.Placeholders(tpl[name]); err != nil || !slices.Equal(got, base) {
-				t.Errorf("%s: %s maydonlari %v, asosiy blankda %v (%v)", cfg, name, got, base, err)
+		}
+		if len(seen) != len(words) {
+			t.Errorf("%s: rusça blankda %d ta yozuv topildi, kutilgan %d", cfg, len(seen), len(words))
+		}
+		for _, name := range blanks {
+			if len(grids[name]) != len(grids["InvoiceExcel"]) {
+				t.Errorf("%s: %s blankida ortiqça yoki yetişmagan qator", cfg, name)
 			}
 		}
 	}
