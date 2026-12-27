@@ -119,7 +119,7 @@ func (e *Engine) SliceLast(ctx context.Context, q storage.SliceLastQuery) ([]sto
 	rows, err := e.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		err = translateError(err)
-		if keys, ok := possibleKeys(q.Keys, err); ok {
+		if keys, ok := possibleKeys(ctx, e.db, table, q.Keys, err); ok {
 			if len(keys) == 0 { // bo'sh Keys "hammasi" degani - bu yerda esa hech biri yo'q
 				return nil, nil
 			}

@@ -118,6 +118,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Butun sonli formula natijasi sig'masa saqlanmaydi.** `int` maydon formulasi 9,2 kvintilliondan (int64) oşsa, bazaga
   boşqa (masalan manfiy) son yozilardi. Endi saqlaş rad etiladi va qaysi maydon, qaysi qator ekani aytiladi; formadagi
   oldindan hisobda maydon böş turadi. Test: `TestFormula_IntegerOverflow`.
+- **Bitta notöğri identifikator qöşni kalitning qoldig'ini yaşirmaydi (PostgreSQL).** Bir sörovda bir neça kalit
+  söralib, birining UUID ölçovida `B1` kabi matn bölsa, matn ölçovi (partiya) `B1` bölgan töğri kalit ham natijadan tuşib
+  qolardi - qoldiq bor bölsa ham yöq körinardi. Endi faqat UUID ustunidagi notöğri qiymat hisobga olinadi; maʼlumot
+  registrining oxirgi kesimida ham. SQLite'da bu xato yöq edi. Test: `TestRegisterKey_BadUUIDDropsOnlyItself`.
 - **Jamlanma harakatlardan 0,01 ga farq qilmaydi.** Skript ustun xonasidan ortiq kasrli qiymat bersa (`.round()` siz),
   tez hisob uçun saqlanadigan jami qoldiq harakatlar yig'indisidan ajralib qolardi (0.004 + 0.004: qatorlar 0.00,
   jamlanma 0.01); buxgalteriya registrida debet va kredit aylanmasi teng bölmasligi mumkin edi. Endi har qator bazada

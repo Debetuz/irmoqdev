@@ -35,6 +35,16 @@ resources:
   - {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}
 `
 
+const keyPrices = `kind: information_register
+name: Prices
+periodic: true
+dimensions:
+  - {name: item, type: uuid}
+  - {name: lot, type: string, length: 40}
+fields:
+  - {name: price, type: decimal, precision: 18, scale: 2}
+`
+
 const keyDocument = `kind: document
 name: Move
 header:
@@ -83,7 +93,8 @@ func onBothBasesOf(t *testing.T, stock, doc string, run func(b keyBase)) {
 		if totals {
 			register += "totals: {enabled: true}\n"
 		}
-		reg, err := metadata.LoadFS(fstest.MapFS{"registers/stock.yaml": {Data: []byte(register)}, "documents/move.yaml": {Data: []byte(doc)}}, ".")
+		reg, err := metadata.LoadFS(fstest.MapFS{"registers/stock.yaml": {Data: []byte(register)}, "documents/move.yaml": {Data: []byte(doc)},
+			"information_registers/prices.yaml": {Data: []byte(keyPrices)}}, ".")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -409,6 +420,41 @@ func TestRegisterKey_NanosecondKeysApart(t *testing.T) {
 			return
 		}
 		b.wantShort(err, "A:2")
+	})
+}
+
+// Bitta sörovdagi UUID bölmagan kalit faqat öziniki uçun böş: töğri kalitning matn ölçovida şu yozuv bölsa ham uning
+// qoldig'i qaytadi.
+func TestRegisterKey_BadUUIDDropsOnlyItself(t *testing.T) {
+	onBothBases(t, "", func(b keyBase) {
+		ctx := context.Background()
+		b.mustMove(keyRow("receipt", keyItem, "B1", "7"), keyRow("receipt", keyItem, "B3", "4"))
+		dims := []map[string]any{{"item": keyItem, "lot": "B1"}, {"item": "B1", "lot": "B2"}, {"item": keyItem, "lot": "B3"}, {"item": "B3", "lot": "B1"}}
+		q := storage.BalanceQuery{Register: "Stock", Resources: []string{"quantity"}}
+		slice := storage.SliceLastQuery{Register: "Prices", Dimensions: []string{"item", "lot"}}
+		for _, d := range dims {
+			q.Keys = append(q.Keys, storage.BalanceKey{Dims: map[string]any{"item": d["item"], "lot": d["lot"], "at": nil}})
+			slice.Keys = append(slice.Keys, storage.BalanceKey{Dims: d})
+		}
+		got, err := b.store.BatchGetBalances(ctx, q)
+		if err != nil || len(got) != 2 || got[q.Keys[0].Hash()].Resources["quantity"] != "7.000" || got[q.Keys[2].Hash()].Resources["quantity"] != "4.000" {
+			b.t.Errorf("qoldiq: %+v %v", got, err)
+		}
+
+		for i, lot := range []string{"B1", "B3"} {
+			if err := b.store.Insert(ctx, storage.Record{Table: postgres.InfoRegisterTable("Prices"), Fields: map[string]any{
+				"item": keyItem, "lot": lot, "period": time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), "price": fmt.Sprintf("%d.00", 10+i)}}); err != nil {
+				b.t.Fatal(err)
+			}
+		}
+		rows, err := b.store.SliceLast(ctx, slice)
+		if err != nil || len(rows) != 2 || rows[0].Fields["price"] != "10.00" || rows[1].Fields["price"] != "11.00" {
+			b.t.Errorf("kesim: %+v %v", rows, err)
+		}
+		slice.Keys = slice.Keys[1:2]
+		if rows, err := b.store.SliceLast(ctx, slice); err != nil || len(rows) != 0 {
+			b.t.Errorf("faqat buzuq kalit: %+v %v", rows, err)
+		}
 	})
 }
 

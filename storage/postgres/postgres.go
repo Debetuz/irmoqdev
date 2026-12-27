@@ -598,7 +598,7 @@ func normalizeScanned(v any) any {
 
 func (e *Engine) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
 	out, err := batchGetBalances(ctx, e.db, e.cfg().totals[RegisterTable(q.Register)], q)
-	if keys, ok := possibleKeys(q.Keys, err); ok {
+	if keys, ok := possibleKeys(ctx, e.db, RegisterTable(q.Register), q.Keys, err); ok {
 		q.Keys = keys
 		return e.BatchGetBalances(ctx, q)
 	}
@@ -607,18 +607,55 @@ func (e *Engine) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (
 
 // possibleKeys - xato qiymati UUID emasligidan bo'lsa, shu qiymatli kalitlarsiz ro'yxat: bunday kalit bo'lishi mumkin
 // emas, qolganlari o'qiladi (SQLite kabi). Har chaqiruvda kamida bitta kalit chiqadi, aks holda ok=false.
-func possibleKeys(keys []storage.BalanceKey, err error) ([]storage.BalanceKey, bool) {
+//
+// Qiymat faqat UUID ustunlarida qidiriladi (turi jadvalning özidan, faqat xato bölganda söraladi): boşqa kalitning matn
+// ölçovida ham şu yozuv bölişi mumkin, u esa töğri kalit.
+func possibleKeys(ctx context.Context, q querier, table string, keys []storage.BalanceKey, err error) ([]storage.BalanceKey, bool) {
 	var ie *storage.IDError
-	if err == nil || !errors.As(err, &ie) {
+	if err == nil || !errors.As(err, &ie) || len(keys) == 0 {
 		return nil, false
+	}
+	names := sortedMapKeys(keys[0].Dims)
+	uuids, terr := uuidColumns(ctx, q, table, names)
+	if terr != nil {
+		return nil, false // turi nomaʼlum - asl xato qaytadi
 	}
 	out := make([]storage.BalanceKey, 0, len(keys))
 	for _, k := range keys {
-		if !noSuchDim(k.Dims, err) {
+		bad := false
+		for _, n := range uuids {
+			s, ok := k.Dims[n].(string)
+			bad = bad || ok && s == ie.Value
+		}
+		if !bad {
 			out = append(out, k)
 		}
 	}
 	return out, len(out) < len(keys)
+}
+
+// uuidColumns - names dan bazada UUID turidagilari.
+func uuidColumns(ctx context.Context, q querier, table string, names []string) ([]string, error) {
+	cols := make([]string, len(names))
+	for i, n := range names {
+		cols[i] = pgColumnName(n)
+	}
+	rows, err := q.QueryContext(ctx, fmt.Sprintf("SELECT %s FROM %s LIMIT 0", strings.Join(cols, ", "), table))
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer rows.Close()
+	types, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, translateError(err)
+	}
+	var out []string
+	for i, n := range names {
+		if types[i].DatabaseTypeName() == "UUID" {
+			out = append(out, n)
+		}
+	}
+	return out, translateError(rows.Err())
 }
 
 // querier — e.db (*sql.DB) va t.tx (*sql.Tx) ikkalasi ham qondiradigan
