@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -32,6 +33,7 @@ import (
 const (
 	liveBuffer    = 64
 	livePing      = 10 * time.Second // antivirus jim ulanişni 15 s da uzadi
+	liveWrite     = 10 * time.Second // bitta yozuv muddati: mijoz öqimasa ulaniş uziladi
 	maxLiveSubs   = 1000
 	clientHdr     = "X-Irmoq-Client"
 	maxClientIDLn = 64
@@ -52,6 +54,56 @@ type liveSub struct {
 	key   tabKey // brauzer yorlig'i (editing.go); client bo'sh - belgisiz mijoz
 	ch    chan []byte
 	gone  chan struct{} // yopilsa - kiriş bekor qilingan yoki huquq özgargan, oqimga boşqa yozilmaydi
+	conn  liveConn
+}
+
+// liveConn - oqimning tarmoqqa yozuvi. Mijoz öqimasa yozuv bufer tölgaç turib qoladi va kanaldagi "yopil" belgisini
+// körmaydi (2026-12-28, Codex topilmasi). Şuning uçun har yozuvning muddati bor, stop esa ketayotganini darhol uzadi.
+type liveConn struct {
+	w    http.ResponseWriter
+	rc   *http.ResponseController
+	wait time.Duration
+
+	mu         sync.Mutex
+	busy, dead bool
+}
+
+// write - bitta hodisa; false - oqim tugadi (mijoz ketgan, öqimayapti yoki kiriş bekor qilingan).
+func (c *liveConn) write(msg []byte) bool {
+	c.mu.Lock()
+	if c.dead {
+		c.mu.Unlock()
+		return false
+	}
+	c.busy = true
+	_ = c.rc.SetWriteDeadline(time.Now().Add(c.wait))
+	c.mu.Unlock()
+	_, err := c.w.Write(msg)
+	if err == nil {
+		err = c.rc.Flush()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.busy = false
+	return err == nil && !c.dead
+}
+
+// stop - boşqa yozilmaydi. Ulaniş faqat yozuv ketayotgan bölsa uziladi: boş turgan oqim toza tugaydi.
+func (c *liveConn) stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dead = true
+	if c.busy {
+		_ = c.rc.SetWriteDeadline(time.Now())
+	}
+}
+
+// finish - handler tugadi: javob oxiri uçun yangi muddat. Keyingi sörov oldidan muddatni net/http özi olib taşlaydi.
+func (c *liveConn) finish() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dead = true
+	_ = c.rc.SetWriteDeadline(time.Now().Add(c.wait))
 }
 
 func (s *liveSub) send(event string, data []byte) {
@@ -70,9 +122,11 @@ type liveHub struct {
 	forms   map[tabKey]*tabForm
 	editRev uint64
 	grace   time.Duration // 0 - editGrace
+
+	writeWait time.Duration // 0 - liveWrite
 }
 
-func (h *liveHub) add(p *principal, client, token string) (*liveSub, bool) {
+func (h *liveHub) add(p *principal, client, token string, w http.ResponseWriter) (*liveSub, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.subs == nil {
@@ -81,7 +135,8 @@ func (h *liveHub) add(p *principal, client, token string) (*liveSub, bool) {
 	if len(h.subs) >= maxLiveSubs {
 		return nil, false
 	}
-	s := &liveSub{p: p, token: token, key: keyOf(p, client), ch: make(chan []byte, liveBuffer), gone: make(chan struct{})}
+	s := &liveSub{p: p, token: token, key: keyOf(p, client), ch: make(chan []byte, liveBuffer), gone: make(chan struct{}),
+		conn: liveConn{w: w, rc: http.NewResponseController(w), wait: cmp.Or(h.writeWait, liveWrite)}}
 	h.subs[s] = struct{}{}
 	if f := h.forms[s.key]; f != nil {
 		f.lost = time.Time{} // qayta ulandi
@@ -128,22 +183,18 @@ func (h *liveHub) publish(ev liveEvent) {
 
 // GET /api/v1/events
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
-	rc := http.NewResponseController(w)
-	sub, ok := s.live.add(principalOf(r), clientOf(r), extractToken(r))
+	sub, ok := s.live.add(principalOf(r), clientOf(r), extractToken(r), w)
 	if !ok {
 		http.Error(w, "juda ko'p ulanish", http.StatusServiceUnavailable)
 		return
 	}
 	defer s.live.remove(sub)
-	_ = rc.SetWriteDeadline(time.Time{}) // uzoq ulanish
+	defer sub.conn.finish()
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
-	if _, err := w.Write([]byte("retry: 3000\nevent: ready\ndata: {}\n\n")); err != nil {
-		return
-	}
-	if rc.Flush() != nil {
+	if !sub.conn.write([]byte("retry: 3000\nevent: ready\ndata: {}\n\n")) {
 		return
 	}
 	tick := time.NewTicker(livePing)
@@ -157,23 +208,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-sub.gone:
 			return
 		case msg := <-sub.ch:
-			select {
-			case <-sub.gone: // navbatda qolgani ham yuborilmaydi
-				return
-			default:
-			}
-			if _, err := w.Write(msg); err != nil {
-				return
-			}
-			if rc.Flush() != nil {
+			if !sub.conn.write(msg) { // kiriş bekor qilingan bölsa navbatda qolgani ham yuborilmaydi
 				return
 			}
 		case <-tick.C:
 			s.live.recheck(sub) // hodisa bölmasa ham: sessiya muddati tugagan oqim oçiq qolmasin
-			if _, err := w.Write([]byte(": ping\n\n")); err != nil {
-				return
-			}
-			if rc.Flush() != nil {
+			if !sub.conn.write([]byte(": ping\n\n")) {
 				return
 			}
 		}

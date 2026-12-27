@@ -6230,3 +6230,7 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   ham vergul va tenglik belgisi bölişi mumkin, ajratib olişga işonib bölmaydi. Hodisaning özi (kim, qaçon) qoladi.
 - **Sessiya yangi parolga yozişdan OLDIN bog'lanadi, xatoda qaytariladi** (`Restamp` ning `undo` si), yozgandan keyin
   bog'lanmaydi: fayl yozilgan, sessiya hali bog'lanmagan qisqa payt parallel kelgan sörov 401 olardi.
+- **Oqim yozuvining muddati har yozuvga alohida (`liveConn`), butun ulanişga emas.** Kanaldagi "yopil" belgisini turib qolgan
+  yozuv körmaydi, şuning uçun uni faqat muddat uza oladi. Muddat ilgari ham qöyilardi, lekin işlamasdi: jurnal örami
+  (`statusWriter`) da `Unwrap` yöq edi, `SetWriteDeadline` jim xato qaytarardi, `Flush` esa yozuv xatosini yaşirardi. Yangi
+  `http.ResponseWriter` öramida `Flush` emas, `Unwrap` yoziladi.

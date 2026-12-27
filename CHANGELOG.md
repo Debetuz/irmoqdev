@@ -110,6 +110,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Parol saqlanmasa joriy sessiya uzilmaydi.** `auth.json` yozilmay (disk töla, ruxsat yöq) parolni almaştiriş ikki marta
   muvaffaqiyatsiz bölsa, foydalanuvçi eski parol amalda bölsa ham tizimdan çiqib qolardi. Endi sessiya diskda qolgan
   parolga qaytariladi. Test: `TestPasswordSaveFails_SessionStays`.
+- **Bekor qilingan kiriş turib qolgan jonli yozuvni ham uzadi.** Hodisani öqimayotgan mijozga yozuv tarmoq buferi tölgaç
+  çeksiz kutardi: foydalanuvçi çiqsa yoki öçirilsa ham oqim yopilmas, mijoz keyin öqiy boşlasa oldingi hodisalarni olardi.
+  Endi bitta yozuvga 10 soniya beriladi, kiriş bekor bölsa esa ketayotgan yozuv darhol uziladi. Öqib turgan mijozning
+  oqimi avvalgidek toza tugaydi. Test: `TestSQLite_LiveStreamSlowClient`.
 
 **Hisoblanadigan maydon**
 
