@@ -48,6 +48,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - `irmoq mcp -db` bazani faqat öqişga oçadi: fayl yaratilmaydi, jurnal rejimi va mazmuni özgarmaydi.
   Test: `TestMCP_QueryLeavesDatabaseUntouched`.
 - Jonli yangilaniş signali 25 s örniga har 10 s: jim ulanişni 15 s da uzadigan antivirus ortida oqim uzilmaydi.
+- Bog'liqlik: `go.opentelemetry.io/otel` 1.33.0 dan 1.48.0 ga yangilandi (GO-2026-6975; kod uni çaqirmaydi).
 
 **Huquqlar (xatti-harakat özgardi)**
 
