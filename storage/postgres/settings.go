@@ -10,10 +10,10 @@ import (
 
 // Tizim sozlamalari (2026-12-01, storage.SettingsStore): irmoq_settings jadvali birinchi
 // murojaatda yaratiladi (sxema DDL'iga kirmaydi).
-const settingsDDL = "CREATE TABLE IF NOT EXISTS irmoq_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+const SettingsDDL = "CREATE TABLE IF NOT EXISTS irmoq_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
 
 func (e *Engine) ensureSettings(ctx context.Context) error {
-	e.settingsOnce.Do(func() { _, e.settingsErr = e.db.ExecContext(ctx, settingsDDL) })
+	e.settingsOnce.Do(func() { _, e.settingsErr = e.db.ExecContext(ctx, SettingsDDL) })
 	return e.settingsErr
 }
 

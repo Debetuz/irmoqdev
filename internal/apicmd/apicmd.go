@@ -147,21 +147,12 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		}
 		defer eng.Close()
 		if applyDDL {
-			ddl, err := postgres.GenerateDDL(reg)
-			if err != nil {
-				return fmt.Errorf("DDL generatsiyasida xato: %w", err)
-			}
-			if err := postgres.ApplyDDL(ctx, eng.DB(), ddl.Statements()); err != nil {
-				return fmt.Errorf("DDL bazaga qo'llashda xato: %w", err)
-			}
-			if err := postgres.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
-				return fmt.Errorf("ChartOfAccounts seed qilishda xato: %w", err)
-			}
 			// `migrations:` boşlang'iç maʼlumotni yaratadi (masalan Savdo'da asosiy taşkilot) - SQLite'dagidek, faqat yangi bazada.
-			if err := appmigrate.Run(ctx, eng, reg, log.Printf, lang); err != nil {
-				return fmt.Errorf("maʼlumot migratsiyasida xato: %w", err)
+			n, err := appmigrate.Install(ctx, eng, reg, log.Printf, lang)
+			if err != nil {
+				return err
 			}
-			log.Printf("DDL bazaga qo'llandi (%d operator)", len(ddl.Statements()))
+			log.Printf("DDL bazaga qo'llandi (%d operator)", n)
 		} else {
 			want, err := postgres.SchemaTables(reg)
 			if err != nil {
@@ -190,22 +181,13 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		}
 		defer eng.Close()
 		if applyDDL {
-			ddl, err := sqlite.GenerateDDL(reg)
-			if err != nil {
-				return fmt.Errorf("DDL generatsiyasida xato: %w", err)
-			}
-			if err := sqlite.ApplyDDL(ctx, eng.DB(), ddl.Statements()); err != nil {
-				return fmt.Errorf("DDL bazaga qo'llashda xato: %w", err)
-			}
-			if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
-				return fmt.Errorf("ChartOfAccounts seed qilishda xato: %w", err)
-			}
 			// -apply-ddl faqat yangi baza uçun: `migrations:` boşlang'iç maʼlumotni yaratadi, dasturdagidek (masalan
 			// Savdo 2.0 da asosiy taşkilot). Mavjud bazani bu rejim moslaştirmaydi - uni dastur (.exe) oçişi yangilaydi.
-			if err := appmigrate.Run(ctx, eng, reg, log.Printf, lang); err != nil {
-				return fmt.Errorf("maʼlumot migratsiyasida xato: %w", err)
+			n, err := appmigrate.Install(ctx, eng, reg, log.Printf, lang)
+			if err != nil {
+				return err
 			}
-			log.Printf("DDL SQLite fayliga qo'llandi (%d operator): %s", len(ddl.Statements()), dsn)
+			log.Printf("DDL SQLite fayliga qo'llandi (%d operator): %s", n, dsn)
 		} else if err := checkHasTables(ctx, want, eng.DataTables, ": "+dsn); err != nil {
 			return err
 		}

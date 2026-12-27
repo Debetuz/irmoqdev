@@ -14,7 +14,7 @@ func (t *sqliteTx) GuardSettings(ctx context.Context, exclusive bool) error { re
 
 // Setting - storage.SettingsStore (tranzaksiya içida). Jadval yöq bölsa - qiymat yöq.
 func (t *sqliteTx) Setting(ctx context.Context, key string) (string, bool, error) {
-	if _, err := t.tx.ExecContext(ctx, settingsDDL); err != nil {
+	if _, err := t.tx.ExecContext(ctx, SettingsDDL); err != nil {
 		return "", false, translateError(err)
 	}
 	var v string
@@ -30,7 +30,7 @@ func (t *sqliteTx) Setting(ctx context.Context, key string) (string, bool, error
 
 // SetSetting - storage.SettingsStore (tranzaksiya içida).
 func (t *sqliteTx) SetSetting(ctx context.Context, key, value string) error {
-	if _, err := t.tx.ExecContext(ctx, settingsDDL); err != nil {
+	if _, err := t.tx.ExecContext(ctx, SettingsDDL); err != nil {
 		return translateError(err)
 	}
 	_, err := t.tx.ExecContext(ctx, "INSERT INTO irmoq_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, value)

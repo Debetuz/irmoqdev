@@ -133,25 +133,9 @@ func Run(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry, logf fun
 	if reg.App == nil || len(reg.App.Migrations) == 0 {
 		return nil
 	}
-	migs := make([]metadata.AppMigrationDef, len(reg.App.Migrations))
-	copy(migs, reg.App.Migrations)
-	sort.Slice(migs, func(i, j int) bool {
-		return version.Compare(migs[i].Version, migs[j].Version) < 0
-	})
-
-	var pending []metadata.AppMigrationDef
-	for _, m := range migs {
-		val, ok, err := eng.Setting(ctx, migrationSettingPrefix+m.Version)
-		if err != nil {
-			return fmt.Errorf("migratsiya holatini o'qishda xato (%s): %w", m.Version, err)
-		}
-		if ok && val == "1" {
-			continue
-		}
-		pending = append(pending, m)
-	}
-	if len(pending) == 0 {
-		return nil
+	pending, err := pendingMigrations(reg, func(key string) (string, bool, error) { return eng.Setting(ctx, key) })
+	if err != nil || len(pending) == 0 {
+		return err
 	}
 
 	_, pg := eng.(*postgres.Engine)
@@ -162,6 +146,97 @@ func Run(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry, logf fun
 	tx := migTx{Tx: raw, pg: pg}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := runPending(ctx, tx, reg, pending, logf, lang...); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("migratsiya tranzaksiyasini saqlashda xato: %w", err)
+	}
+	return nil
+}
+
+// Install - yangi baza: jadvallar, Hisoblar rejasi va `migrations:` boşlang'iç maʼlumoti BITTA tranzaksiyada. Avval
+// jadvallar alohida saqlanardi (2026-12-28, Codex topilmasi): migratsiya yiqilsa, asosiy taşkilotsiz çala baza qolib,
+// keyingi oddiy işga tuşiriş uni tayyor deb oçardi. Endi xato yoki uzilişdan keyin baza böş - örnatiş qaytadan boşlanadi.
+// DDL buyruqlari sonini qaytaradi.
+func Install(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry, logf func(string, ...any), lang ...string) (int, error) {
+	_, pg := eng.(*postgres.Engine)
+	var stmts []string
+	if pg {
+		d, err := postgres.GenerateDDL(reg)
+		if err != nil {
+			return 0, fmt.Errorf("DDL generatsiyasida xato: %w", err)
+		}
+		stmts = d.Statements()
+	} else {
+		d, err := sqlite.GenerateDDL(reg)
+		if err != nil {
+			return 0, fmt.Errorf("DDL generatsiyasida xato: %w", err)
+		}
+		stmts = d.Statements()
+	}
+	raw, err := eng.DB().BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("örnatiş tranzaksiyasini boşlaşda xato: %w", err)
+	}
+	tx := migTx{Tx: raw, pg: pg}
+	defer func() { _ = tx.Rollback() }()
+
+	apply, seed, settings := sqlite.ApplyDDLTx, func() error { return sqlite.SeedAllChartsOfAccounts(ctx, raw, reg) }, sqlite.SettingsDDL
+	if pg {
+		apply, seed, settings = postgres.ApplyDDLTx, func() error { return postgres.SeedAllChartsOfAccounts(ctx, raw, reg) }, postgres.SettingsDDL
+	}
+	if err := apply(ctx, raw, append(stmts[:len(stmts):len(stmts)], settings)); err != nil {
+		return 0, fmt.Errorf("DDL bazaga qo'llashda xato: %w", err)
+	}
+	if err := seed(); err != nil {
+		return 0, fmt.Errorf("ChartOfAccounts seed qilishda xato: %w", err)
+	}
+	pending, err := pendingMigrations(reg, func(key string) (val string, ok bool, err error) {
+		err = tx.queryRow(ctx, "SELECT value FROM irmoq_settings WHERE key = ?", key).Scan(&val)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false, nil
+		}
+		return val, err == nil, err
+	})
+	if err == nil && len(pending) > 0 {
+		err = runPending(ctx, tx, reg, pending, logf, lang...)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("maʼlumot migratsiyasida xato, baza yaratilmadi: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("yangi bazani saqlaşda xato: %w", err)
+	}
+	return len(stmts), nil
+}
+
+// pendingMigrations - hali bajarilmagan migratsiyalar, versiya tartibida.
+func pendingMigrations(reg *metadata.SchemaRegistry, setting func(key string) (string, bool, error)) ([]metadata.AppMigrationDef, error) {
+	if reg.App == nil {
+		return nil, nil
+	}
+	migs := make([]metadata.AppMigrationDef, len(reg.App.Migrations))
+	copy(migs, reg.App.Migrations)
+	sort.Slice(migs, func(i, j int) bool {
+		return version.Compare(migs[i].Version, migs[j].Version) < 0
+	})
+	var pending []metadata.AppMigrationDef
+	for _, m := range migs {
+		val, ok, err := setting(migrationSettingPrefix + m.Version)
+		if err != nil {
+			return nil, fmt.Errorf("migratsiya holatini o'qishda xato (%s): %w", m.Version, err)
+		}
+		if ok && val == "1" {
+			continue
+		}
+		pending = append(pending, m)
+	}
+	return pending, nil
+}
+
+// runPending - skriptlar, belgilar va jamlanmalar çaqiruvçining tranzaksiyasida (saqlaş - çaqiruvçida).
+func runPending(ctx context.Context, tx migTx, reg *metadata.SchemaRegistry, pending []metadata.AppMigrationDef, logf func(string, ...any), lang ...string) error {
 	touched := map[string]bool{} // fill_null tegingan registrlar (jamlanmasi qayta quriladi)
 	cb := businesslogic.MigrationCallbacks{
 		Lang: strings.Join(lang, ""),
@@ -266,13 +341,7 @@ func Run(ctx context.Context, eng Engine, reg *metadata.SchemaRegistry, logf fun
 	// Jamlanma (totals) harakatlardan hosila: o'lchov to'ldirilgan registrning jamlanma jadvali yangi tuzilma
 	// bilan qayta yaratiladi (ADD COLUMN eski kalitni o'zgartirmaydi), bo'sh jadvalni ishga tushishdagi
 	// SyncTotals harakatlardan to'ldiradi. Shu tranzaksiyada - migratsiya bekor bo'lsa jamlanma ham joyida.
-	if err := resetTotalsTables(ctx, tx, reg, touched); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("migratsiya tranzaksiyasini saqlashda xato: %w", err)
-	}
-	return nil
+	return resetTotalsTables(ctx, tx, reg, touched)
 }
 
 // checkDimensions - skriptlardan keyin: registrga qöşilgan ölçov haqiqatan töldirilganmi. Pending "kutilayotgan migratsiya

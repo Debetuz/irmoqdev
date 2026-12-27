@@ -245,6 +245,15 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   etiş menyusida hujjat tili tanlanadi. Avval blankdagi yozuvlar hamma tilda rusça edi, özbekça nomi esa «Hisob-faktura»
   (boşqa hujjat turi) edi.
 
+**Yangi bazani örnatiş**
+
+- **Yarim yölda uzilgan örnatiş tayyor baza bölib körinmaydi.** `irmoq run -apply-ddl` jadvallarni alohida saqlardi: boşlang'iç
+  maʼlumot skripti (`migrations:`) yiqilsa yoki kompyuter öçib qolsa, keyingi oddiy işga tuşiriş asosiy taşkilotsiz çala bazani
+  oçardi, takroriy `-apply-ddl` esa "jadval bor" deb töxtardi. Endi jadvallar, Hisoblar rejasi va boşlang'iç maʼlumot birga
+  saqlanadi: xatodan keyin baza böş qoladi, sabab tuzatilgaç `-apply-ddl` qaytadan işlaydi. Tayyor bazalarga taʼsiri yöq.
+  Avvalgi versiyada çala qolgan bazani öçirib, qaytadan yaratiş kerak. SQLite va PostgreSQL'da bir xil.
+  Testlar: `TestRun_ApplyDDL_MigrationErrorRollsBack`, `TestRun_FinishedBaseUntouched`.
+
 **Konfiguratsiyani tekşiriş**
 
 - **`irmoq check` skriptni turi böyiça tekşiradi.** Avval boşqa turdagi skript nomi ötib ketardi: ötkaziş skriptidagi

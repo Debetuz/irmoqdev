@@ -3,6 +3,7 @@ package apicmd
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -179,9 +180,58 @@ func TestRun_ApplyDDL_MigrationErrorRollsBack(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "qasddan xato") {
 			t.Fatalf("xato kutilgan edi: %v", err)
 		}
+		// Jadvallar ham qolmaydi (2026-12-28, Codex topilmasi): avval ular saqlanib, keyingi oddiy işga tuşiriş çala bazani
+		// jimgina oçardi, -apply-ddl esa "jadval bor" deb yiqilardi.
 		var n int
-		if err := db.QueryRow("SELECT count(*) FROM catalog_orgs").Scan(&n); err != nil || n != 0 {
-			t.Errorf("yarim qolgan yozuvlar: %d, %v", n, err)
+		if err := db.QueryRow("SELECT count(*) FROM catalog_orgs").Scan(&n); err == nil {
+			t.Errorf("çala örnatişdan jadval qoldi (%d yozuv)", n)
+		}
+		if err := run(context.Background(), schema, backend, dsn, "", "uz-Latn", false, "check", ""); err == nil || !strings.Contains(err.Error(), "-apply-ddl") {
+			t.Errorf("çala örnatilgan baza oçildi yoki sabab tuşunarsiz: %v", err)
+		}
+		fixed := migrationSchema(t, "migrate.ensure_catalog(\"Orgs\", \"title\", \"Yarim\")\n")
+		for i, applyDDL := range []bool{true, false} { // skript tuzatilgaç örnatiş ötadi, keyin baza oddiy oçiladi
+			if err := run(context.Background(), fixed, backend, dsn, "", "uz-Latn", applyDDL, "check", ""); err != nil {
+				t.Fatalf("%d-işga tuşiriş: %v", i+1, err)
+			}
+			if err := db.QueryRow("SELECT count(*) FROM catalog_orgs").Scan(&n); err != nil || n != 1 {
+				t.Errorf("%d-işga tuşirişdan keyin yozuvlar: %d, %v", i+1, n, err)
+			}
+		}
+	})
+}
+
+// Tayyor bazaga tegilmaydi: takroriy -apply-ddl rad etiladi va heç narsani özgartirmaydi, migratsiya belgisi yöq eski
+// baza (masalan 0.60.3 da oçilgan) oddiy işga tuşirişda avvalgidek oçiladi, migratsiya unda öz-özidan bajarilmaydi.
+func TestRun_FinishedBaseUntouched(t *testing.T) {
+	ctx := context.Background()
+	schema := migrationSchema(t, migrationTengo)
+	eachBackend(t, func(t *testing.T, backend, dsn string, db *sql.DB) {
+		if err := run(ctx, schema, backend, dsn, "", "uz-Latn", true, "check", ""); err != nil {
+			t.Fatal(err)
+		}
+		state := func() (s string) {
+			t.Helper()
+			var orgs, marks int
+			if err := db.QueryRow("SELECT (SELECT count(*) FROM catalog_orgs), (SELECT count(*) FROM irmoq_settings WHERE key LIKE 'app_migration_%')").Scan(&orgs, &marks); err != nil {
+				t.Fatal(err)
+			}
+			return fmt.Sprintf("orgs=%d marks=%d", orgs, marks)
+		}
+		if err := run(ctx, schema, backend, dsn, "", "uz-Latn", true, "check", ""); err == nil {
+			t.Error("tayyor bazada -apply-ddl ötib ketdi")
+		}
+		if got := state(); got != "orgs=1 marks=1" {
+			t.Errorf("takroriy -apply-ddl dan keyin: %s", got)
+		}
+		if _, err := db.Exec("DELETE FROM irmoq_settings"); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(ctx, schema, backend, dsn, "", "uz-Latn", false, "check", ""); err != nil {
+			t.Errorf("belgisiz eski baza oçilmadi: %v", err)
+		}
+		if got := state(); got != "orgs=1 marks=0" {
+			t.Errorf("belgisiz bazani oçişdan keyin: %s", got)
 		}
 	})
 }

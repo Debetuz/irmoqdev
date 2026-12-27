@@ -149,13 +149,22 @@ func ApplyDDL(ctx context.Context, db *sql.DB, stmts []string) error {
 	if err != nil {
 		return translateError(err)
 	}
+	if err := ApplyDDLTx(ctx, tx, stmts); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return translateError(tx.Commit())
+}
+
+// ApplyDDLTx - ApplyDDL çaqiruvçining tranzaksiyasida: yangi bazani örnatişda jadvallar boşlang'iç maʼlumot bilan birga
+// saqlanadi (internal/appmigrate, Install).
+func ApplyDDLTx(ctx context.Context, tx *sql.Tx, stmts []string) error {
 	for _, s := range stmts {
 		if _, err := tx.ExecContext(ctx, s); err != nil {
-			_ = tx.Rollback()
 			return translateError(err)
 		}
 	}
-	return translateError(tx.Commit())
+	return nil
 }
 
 // execQuerier — *sql.DB va *sql.Tx ikkalasi ham qondiradi (Engine va Tx bir
