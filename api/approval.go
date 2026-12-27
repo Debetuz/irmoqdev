@@ -18,17 +18,20 @@ import (
 //
 //	GET  /api/v1/documents/{name}/{id}/approval          holat (qadamlar, kim qaror qila oladi)
 //	POST /api/v1/documents/{name}/{id}/approval/submit   kelishuvga yuborish (hujjatni yozish huquqi)
-//	POST /api/v1/documents/{name}/{id}/approval/decide   {"decision": "approve"|"reject", "comment"} - joriy qadam roli
+//	POST /api/v1/documents/{name}/{id}/approval/decide   {"decision": "approve"|"reject", "comment", "version"} - joriy qadam
+//	                                                     roli; version - qaror qiluvçi körgan hujjat versiyasi (forma yuboradi)
 //	GET  /api/v1/approvals                               menga kelgan (joriy qadam roli menda) kelishuvlar
 //
 // Holat irmoq_settings'da (`approval/<Hujjat>/<id>` -> JSON), har amal irmoq_events tarixiga yoziladi. Qadamlar
-// ketma-ket; `when` sharti bajarilmagan qadam yuborishda o'tkazib yuboriladi. Hujjat tahrir qilinsa kutilayotgan
-// yoki tugagan kelishuv bekor bo'ladi (kelishilgan mazmun o'zgardi). `require_for_post: true` - kelishilmagan
-// hujjat hech qaysi yo'l bilan o'tkazilmaydi (409 approval_required). Bitta jarayon ichida approvalMu bilan
-// ketma-ketlashtiriladi (ikki kelishuvchi bir vaqtda bossa ham qadam bir marta yopiladi).
+// ketma-ket; `when` sharti bajarilmagan qadam yuborishda o'tkazib yuboriladi. Kelişuv hujjatning yuborilgan mazmuniga
+// bog'langan (approval_print.go): mazmun özgarsa kutilayotgan yoki tugagan kelishuv bekor bo'ladi. `require_for_post: true` -
+// hujjat faqat kelişilgan mazmuni bilan ötkaziladi (409 approval_required, approval_changed, approval_posted). Bitta jarayon
+// ichida approvalMu bilan ketma-ketlashtiriladi (ikki kelishuvchi bir vaqtda bossa ham qadam bir marta yopiladi).
 
 var (
 	errApprovalRequired = errors.New("hujjat kelishilmagan")
+	errApprovalChanged  = errors.New("hujjat tasdiqlangandan keyin özgargan, qayta yuboring")
+	errApprovalPosted   = errors.New("bu özgariş tasdiqlanmagan: ötkazişni bekor qiling, özgartiring va qayta yuboring")
 	errApprovalState    = errors.New("kelishuv holati bu amalga mos emas")
 	errApprovalRole     = errors.New("bu qadamni boshqa rol kelishadi")
 )
@@ -50,6 +53,8 @@ type approvalState struct {
 	SubmittedBy string         `json:"submitted_by,omitempty"`
 	SubmittedID string         `json:"submitted_id,omitempty"` // yuboruvçining hisob belgisi (UserEntry.ID); API javobida yöq
 	SubmittedAt *time.Time     `json:"submitted_at,omitempty"`
+	Print       string         `json:"print,omitempty"` // yuborilgan mazmunning izi (approval_print.go); API javobida yöq
+	Reset       string         `json:"reset,omitempty"` // mazmun özgargani uçun bekor bölgan: oldingi Status
 	Steps       []approvalStep `json:"steps"`
 }
 
@@ -80,6 +85,10 @@ func (s *Server) loadApproval(ctx context.Context, doc, id string) (*approvalSta
 	if err != nil {
 		return nil, err
 	}
+	return readApproval(ctx, ss, doc, id)
+}
+
+func readApproval(ctx context.Context, ss storage.SettingsStore, doc, id string) (*approvalState, error) {
 	v, ok, err := ss.Setting(ctx, approvalKey(doc, id))
 	if err != nil {
 		return nil, err
@@ -103,65 +112,6 @@ func (s *Server) saveApproval(ctx context.Context, doc, id string, st *approvalS
 		return err
 	}
 	return ss.SetSetting(ctx, approvalKey(doc, id), string(b))
-}
-
-// approvalGate — o'tkazishdan oldin: require_for_post bo'lsa faqat kelishilgan hujjat.
-func (s *Server) approvalGate(ctx context.Context, doc *metadata.DocumentDef, id string) error {
-	if doc.Approval == nil || !doc.Approval.RequireForPost {
-		return nil
-	}
-	if skip, _ := ctx.Value(noApprovalGateKey{}).(bool); skip {
-		return nil // almashuvdan kelgan hujjat manbada kelishilgan
-	}
-	st, err := s.loadApproval(ctx, doc.Name, id)
-	if err != nil {
-		return err
-	}
-	if st.Status != "approved" {
-		return fmt.Errorf("%w: %s avval kelishilishi kerak", errApprovalRequired, doc.Name)
-	}
-	return nil
-}
-
-// resetApprovalOnEdit — tahrir qilingan hujjatning kutilayotgan yoki kelishilgan kelishuvi bekor bo'ladi.
-func (s *Server) resetApprovalOnEdit(ctx context.Context, doc *metadata.DocumentDef, id, user string) {
-	if doc.Approval == nil {
-		return
-	}
-	s.approvalMu.Lock()
-	defer s.approvalMu.Unlock()
-	st, err := s.loadApproval(ctx, doc.Name, id)
-	if err != nil || (st.Status != "pending" && st.Status != "approved") {
-		return
-	}
-	prev := st.Status
-	st.Status = ""
-	if err := s.saveApproval(ctx, doc.Name, id, st); err != nil {
-		return
-	}
-	if el, ok := s.Store.(storage.EventLog); ok {
-		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: id, Action: "approval_reset", User: user, Detail: prev})
-	}
-}
-
-// approvalSnapshot — kelishuvli hujjat mazmunining izi (sarlavha va qatorlar, version/updated_at'siz). Saqlash
-// mazmunni o'zgartirmasa ("Saqlash va o'tkazish" o'zgarishsiz) kelishuv bekor bo'lmaydi. Kelishuvsiz hujjatda "".
-func (s *Server) approvalSnapshot(ctx context.Context, doc *metadata.DocumentDef, id string) string {
-	if doc.Approval == nil {
-		return ""
-	}
-	header, sections, err := s.fetchDocument(ctx, doc, id)
-	if err != nil {
-		return "err:" + err.Error()
-	}
-	fields := map[string]any{}
-	for k, v := range header.Fields {
-		if k != "version" && k != "updated_at" {
-			fields[k] = v
-		}
-	}
-	b, _ := json.Marshal(map[string]any{"h": fields, "s": sections})
-	return string(b)
 }
 
 func hasRole(p *principal, role string) bool {
@@ -206,6 +156,7 @@ func (s *Server) approvalJSON(r *http.Request, doc *metadata.DocumentDef, st *ap
 		steps[i] = m
 	}
 	out := map[string]any{"status": st.Status, "round": st.Round, "steps": steps, "require_for_post": doc.Approval.RequireForPost,
+		"changed":    st.changed(), // mazmun kelişilgandan keyin özgargan
 		"can_submit": st.Status != "pending" && st.Status != "approved" && p.can(metadata.PermDocuments, doc.Name, metadata.ActionWrite),
 		"can_decide": cur >= 0 && hasRole(p, st.Steps[cur].Role), "submitted_by": st.SubmittedBy}
 	if st.SubmittedAt != nil {
@@ -219,11 +170,12 @@ func (s *Server) handleApprovalGet(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, _, err := s.fetchDocument(r.Context(), doc, id); err != nil {
+	header, sections, err := s.fetchDocument(r.Context(), doc, id)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	st, err := s.loadApproval(r.Context(), doc.Name, id)
+	st, _, err := s.boundApproval(r.Context(), doc, id, header, sections)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -259,7 +211,7 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	s.approvalMu.Lock()
 	defer s.approvalMu.Unlock()
-	st, err := s.loadApproval(r.Context(), doc.Name, id)
+	st, print, err := s.boundApproval(r.Context(), doc, id, header, sections)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -270,6 +222,7 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now().UTC()
 	st.Round++
+	st.Print, st.Reset = print, "" // qadamlar şartlari ham şu mazmundan hisoblanadi
 	st.SubmittedBy, st.SubmittedID, st.SubmittedAt = "", "", &now
 	if p := principalOf(r); p != nil {
 		st.SubmittedBy, st.SubmittedID = p.Name, p.id
@@ -298,6 +251,7 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 type approvalDecision struct {
 	Decision string `json:"decision"`
 	Comment  string `json:"comment"`
+	Version  int64  `json:"version"` // 0 - tekşirilmaydi (forma har doim yuboradi)
 }
 
 func (s *Server) handleApprovalDecide(w http.ResponseWriter, r *http.Request) {
@@ -318,7 +272,7 @@ func (s *Server) handleApprovalDecide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("izoh juda uzun (2000 belgidan ko'p)"))
 		return
 	}
-	header, _, err := s.fetchDocument(r.Context(), doc, id)
+	header, sections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -327,9 +281,13 @@ func (s *Server) handleApprovalDecide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if req.Version > 0 && req.Version != recordVersion(header) {
+		writeError(w, fmt.Errorf("document: %s (%s): %w - hujjat siz oçganingizdan keyin özgargan, qayta oçing", doc.Name, id, storage.ErrStaleState))
+		return
+	}
 	s.approvalMu.Lock()
 	defer s.approvalMu.Unlock()
-	st, err := s.loadApproval(r.Context(), doc.Name, id)
+	st, _, err := s.boundApproval(r.Context(), doc, id, header, sections)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -429,11 +387,14 @@ func (s *Server) handleApprovalsMine(w http.ResponseWriter, r *http.Request) {
 		if !s.checkRowAccess(r.Context(), p, routeNeed{group: metadata.PermDocuments, object: docName, action: metadata.ActionRead}, id) {
 			continue
 		}
-		if header, _, err := s.fetchDocument(r.Context(), doc, id); err == nil {
-			item["number"], item["date"] = header.Fields["number"], header.Fields[metadata.DocumentDateColumn]
-		} else {
+		header, sections, err := s.fetchDocument(r.Context(), doc, id)
+		if err != nil {
 			continue // o'chirilgan yoki ko'rinmaydigan
 		}
+		if print, err := approvalPrint(doc, header.Fields, sections); err != nil || st.bind(print, doc.Approval.RequireForPost) {
+			continue // yuborilgandan keyin özgargan: qayta yuborilmaguniça qaror kutmaydi
+		}
+		item["number"], item["date"] = header.Fields["number"], header.Fields[metadata.DocumentDateColumn]
 		out = append(out, item)
 		if len(out) >= 500 {
 			break

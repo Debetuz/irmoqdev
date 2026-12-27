@@ -90,6 +90,11 @@ type Input struct {
 	// yoqiladi; qayta ötkazişda (api/repost.go) yoqilmaydi - u yerda tartibni navbatning özi tekşiradi.
 	CheckPast bool
 
+	// Check - çaqiruvçining öz tekşiruvi (masalan kelişuv, api/approval_print.go). Ötkaziş tranzaksiyasi içida, hujjat qatori
+	// ExpectVersion'da "ötkazilgan" deb belgilangandan keyin çaqiriladi: hujjat Commit'gaça özgara olmaydi. Xato - Rollback.
+	// Faqat tx orqali öqiydi (store boşqa ulaniş).
+	Check func(ctx context.Context, tx storage.Tx) error
+
 	// MaxAttempts — Smart Retry chegarasi. 0 (yoki manfiy) bo'lsa,
 	// defaultMaxAttempts ishlatiladi.
 	MaxAttempts int
@@ -570,6 +575,11 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	}
 	if err := tx.Update(ctx, docTable, in.DocumentID, postedFields, docVersion); err != nil {
 		return nil, false, fmt.Errorf("posting: %s: hujjatni 'posted=true' deb belgilashda xato: %w", in.Document.Name, err)
+	}
+	if in.Check != nil {
+		if err := in.Check(ctx, tx); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
 	}
 
 	// Outbox (2026-12-07): xabarlar SHU tranzaksiyada - Rollback bo'lsa tashqi tizimga hech narsa ketmaydi.

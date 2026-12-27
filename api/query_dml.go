@@ -45,7 +45,6 @@ type dmlOp struct {
 	id      string
 	version int64
 	fields  map[string]any
-	before  string // hujjat kelishuvi snapshoti (approval bo'lsa)
 }
 
 func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
@@ -110,11 +109,6 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	if plan.Group == "document" {
 		table = postgres.DocumentTable(plan.Object)
 		doc, _ = s.reg().Document(plan.Object)
-		if doc != nil && doc.Approval != nil {
-			for i := range ops {
-				ops[i].before = s.approvalSnapshot(ctx, doc, ops[i].id)
-			}
-		}
 	}
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		if len(creates) > 0 {
@@ -140,9 +134,7 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	user := principalName(r)
 	if doc != nil && doc.Approval != nil {
 		for _, op := range ops {
-			if op.before != s.approvalSnapshot(ctx, doc, op.id) {
-				s.resetApprovalOnEdit(ctx, doc, op.id, user)
-			}
+			s.approvalAfterWrite(ctx, doc, op.id, user)
 		}
 	}
 	action := map[string]string{"INSERT": "create", "UPDATE": "update", "DELETE": "mark"}[plan.Kind]

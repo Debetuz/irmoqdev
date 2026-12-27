@@ -582,7 +582,6 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	before := s.approvalSnapshot(r.Context(), doc, id)
 	inScope := s.rowCheck(r, metadata.PermDocuments, doc.Name)
 	ctx := document.WithRowCheck(r.Context(), func(fields map[string]any) error { // yozilayotgan yozuvning özi, eski va yangi holati
 		if err := inScope(fields); err != nil {
@@ -595,9 +594,7 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if before != s.approvalSnapshot(r.Context(), doc, id) {
-		s.resetApprovalOnEdit(r.Context(), doc, id, principalName(r)) // kelishilgan mazmun o'zgardi (2026-12-07)
-	}
+	s.approvalAfterWrite(r.Context(), doc, id, principalName(r))
 	if body.Version > 0 { // forma oçiq qoladi (masalan ötkaziş rad etildi) - keyingi saqlaşga yangi versiya kerak
 		writeJSON(w, http.StatusOK, map[string]any{"version": version})
 		return
@@ -689,16 +686,17 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.approvalGate(r.Context(), doc, id); err != nil { // kelishuv (2026-12-07)
-		writeError(w, err)
-		return
-	}
 	if period.IsZero() {
 		period, _ = header.Fields[metadata.DocumentDateColumn].(time.Time)
 		if period.IsZero() {
 			writeError(w, fmt.Errorf("\"period\" berilmagan va hujjat sanasi yo'q (RFC3339, masalan \"2026-09-09T00:00:00Z\")"))
 			return
 		}
+	}
+	approved, err := s.approvalGate(r.Context(), doc, id, header.Fields, sections, period) // kelishuv (2026-12-07)
+	if err != nil {
+		writeError(w, err)
+		return
 	}
 	// Hujjat sanasi ham, sörovdagi davr ham: biri bilan ikkinçisini çetlab ötib bölmasin (postrights.go).
 	if err := s.requireBackdate(principalOf(r), doc, header.Fields, period, docDateOf(header.Fields)); err != nil {
@@ -726,6 +724,10 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
+		if approved, err = s.approvalGate(r.Context(), doc, id, header.Fields, sections, period); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	headerVals := make(map[string]interface{}, len(header.Fields))
 	for k, v := range header.Fields {
@@ -750,6 +752,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		Header:        headerVals,
 		Sections:      sectionVals,
 		ExpectVersion: recordVersion(header),
+		Check:         approved,
 		Prefetch:      prefetch,
 		MaxAttempts:   req.MaxAttempts,
 	})

@@ -565,7 +565,8 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     ```
 
     Rol `roles/` papkasida bo'lishi shart. Qadamlar tartib bilan; `when` bajarilmasa qadam o'tkazib yuboriladi.
-    Hujjat mazmuni o'zgartirilsa kelishuv qaytadan kerak bo'ladi.
+    Hujjat mazmuni (sarlavha, qatorlar, sana kuni) o'zgartirilsa kelishuv qaytadan kerak bo'ladi. `require_for_post: true`
+    hujjatni o'tkazilgandan keyin o'zgartirish uchun avval o'tkazish bekor qilinadi, keyin qayta kelishiladi.
 
 23. **Filiallar bilan almashuv (IRMOQ keyingi versiya).** Bir nechta bazada (markaz, filial, ombor) bir xil
     ma'lumotnoma va hujjatlar bilan ishlansa:

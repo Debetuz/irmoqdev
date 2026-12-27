@@ -1457,6 +1457,8 @@
   "pos.confirm_reset": "Taşqi tizim jurnalini tekşirib, bu sotuv böyiça çek yöqligiga işonç hosil qildingizmi? Çek qayta yuboriladi.",
   "pos.keys": "F2 - tölov, F4 - miqdor, Del - qatorni öçiriş, Esc - qidiruv",
   "err.approval_required": "Hujjat avval kelişilişi kerak",
+  "err.approval_changed": "Hujjat tasdiqlangandan keyin özgargan, qayta yuboring",
+  "err.approval_posted": "Bu özgariş tasdiqlanmagan. Avval ötkazişni bekor qiling, keyin özgartirib, tasdiqqa qayta yuboring",
   "err.external_unknown": "Taşqi tizim natijasi nomaʼlum: uning jurnalini tekşiring",
   "err.external_client": "Bu hujjat taşqi tizimga kassir ekranidan yuboriladi",
   "err.external_locked": "Taşqi tizim tasdiqlagan hujjat özgartirilmaydi",

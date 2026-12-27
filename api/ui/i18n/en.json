@@ -1457,6 +1457,8 @@
   "pos.confirm_reset": "Did you check the external system journal and make sure there is no receipt for this sale? It will be sent again.",
   "pos.keys": "F2 - payment, F4 - quantity, Del - remove line, Esc - search",
   "err.approval_required": "The document must be approved first",
+  "err.approval_changed": "The document was changed after approval, submit it again",
+  "err.approval_posted": "This change is not approved. Unpost the document first, then change it and submit it for approval again",
   "err.external_unknown": "External system result is unknown: check its journal",
   "err.external_client": "This document is sent to the external system from the cashier screen",
   "err.external_locked": "Confirmed by the external system: the document cannot be changed",

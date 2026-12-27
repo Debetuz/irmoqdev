@@ -122,8 +122,9 @@ type repostItem struct {
 	Doc    string    `json:"doc"`
 	ID     string    `json:"id"`
 	Period time.Time `json:"period"`
-	Seq    string    `json:"seq,omitempty"` // birinçi harakat id'si (UUIDv7 - ötkaziş tartibi); ötkazilmaganida böş
-	Date   time.Time `json:"date"`          // hujjat sanasi (navbatga tuşgan payt): keyin surilgan bölsa Period yangilanadi; nol - eski navbat
+	Seq    string    `json:"seq,omitempty"`   // birinçi harakat id'si (UUIDv7 - ötkaziş tartibi); ötkazilmaganida böş
+	Print  string    `json:"print,omitempty"` // kelişuvli hujjat: ötkazilgan mazmunining izi (approval_print.go)
+	Date   time.Time `json:"date"`            // hujjat sanasi (navbatga tuşgan payt): keyin surilgan bölsa Period yangilanadi; nol - eski navbat
 }
 
 type repostQueue struct {
@@ -840,6 +841,9 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 		status, _ := classify(e)
 		return status < http.StatusInternalServerError && ctx.Err() == nil
 	}
+	if err := s.printQueue(ctx, q); err != nil {
+		return res, err
+	}
 	// 1) Bekor qilish (oxiridan). Bekor bölmagan hujjat va undan oldingilari ötkazilgan holda qoladi, keyingilari esa
 	// 2-qadamda joyiga qaytadi.
 	for i := len(q.Items) - 1; i >= 0; i-- {
@@ -900,9 +904,13 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 			sv[k] = rows
 		}
 		number = header.Fields["number"]
+		approved, e := s.approvalGateQueued(ctx, doc, it, header.Fields, sections)
+		if e != nil {
+			return number, e, nil
+		}
 		if _, e = posting.PostDocument(ctx, reg, s.Store, posting.Input{
 			Document: doc, DocumentID: it.ID, Period: it.Period, Operative: false, Header: hv, Sections: sv, ExpectVersion: recordVersion(header),
-			BalancesUpTo: q.To,
+			BalancesUpTo: q.To, Check: approved,
 		}); e == nil {
 			res.done++
 			if len(q.Keys) > 0 {

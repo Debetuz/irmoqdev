@@ -131,7 +131,7 @@ var errorCodes = []string{
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "jobs_busy", "job_finished", "approval_required", "has_data", "approval_state", "exchange_config", "exchange_reset",
+	"query_error", "result_too_large", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset",
 	"no_snapshot", "bi_busy", "repost_running", "repost_partial", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
@@ -198,6 +198,10 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "has_data"
 	case errors.Is(err, errApprovalRequired):
 		return http.StatusConflict, "approval_required"
+	case errors.Is(err, errApprovalChanged):
+		return http.StatusConflict, "approval_changed"
+	case errors.Is(err, errApprovalPosted):
+		return http.StatusConflict, "approval_posted"
 	case errors.Is(err, errExternalUnknown):
 		return http.StatusConflict, "external_unknown"
 	case errors.Is(err, errExternalClient):

@@ -529,7 +529,12 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	if err := checkComplete(ctx, doc, header.Fields, sections); err != nil {
 		return time.Time{}, err
 	}
-	if err := s.approvalGate(ctx, doc, id); err != nil { // kelishuv (2026-12-07)
+	period, _ := header.Fields[metadata.DocumentDateColumn].(time.Time)
+	if period.IsZero() {
+		return time.Time{}, fmt.Errorf("hujjat sanasi yo'q")
+	}
+	approved, err := s.approvalGate(ctx, doc, id, header.Fields, sections, period) // kelishuv (2026-12-07)
+	if err != nil {
 		return time.Time{}, err
 	}
 	if refetch, err := s.externalBeforePost(ctx, user, doc, id, header.Fields, nil); err != nil { // K1
@@ -538,10 +543,12 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 		if header, sections, err = s.fetchDocument(ctx, doc, id); err != nil {
 			return time.Time{}, err
 		}
-	}
-	period, _ := header.Fields[metadata.DocumentDateColumn].(time.Time)
-	if period.IsZero() {
-		return time.Time{}, fmt.Errorf("hujjat sanasi yo'q")
+		if period, _ = header.Fields[metadata.DocumentDateColumn].(time.Time); period.IsZero() {
+			return time.Time{}, fmt.Errorf("hujjat sanasi yo'q")
+		}
+		if approved, err = s.approvalGate(ctx, doc, id, header.Fields, sections, period); err != nil {
+			return time.Time{}, err
+		}
 	}
 	headerVals := make(map[string]any, len(header.Fields))
 	for k, v := range header.Fields {
@@ -554,7 +561,7 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	past, operative := pastCheckOf(ctx), isOperative(period, s.now())
 	res, err := posting.PostDocument(ctx, s.reg(), s.Store, posting.Input{
 		Document: doc, DocumentID: id, Period: period, Operative: operative, CheckPast: past != nil && !operative,
-		Header: headerVals, Sections: sectionVals, ExpectVersion: recordVersion(header),
+		Header: headerVals, Sections: sectionVals, ExpectVersion: recordVersion(header), Check: approved,
 	})
 	if err != nil {
 		return time.Time{}, err

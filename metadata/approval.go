@@ -16,7 +16,7 @@ import (
 // Qadamlar KETMA-KET: joriy qadamni shu roldagi foydalanuvchi (yoki administrator) kelishadi yoki rad etadi.
 // `when` - qadam qachon kerak (sarlavha maydonlari bo'yicha, forma shartlari bilan bir xil sintaksis); shart
 // bajarilmasa qadam o'tkazib yuboriladi. Holat bazada (irmoq_settings, har hujjat uchun), tarix irmoq_events'da;
-// hujjat tahrir qilinsa kelishuv bekor bo'ladi (qayta yuborish kerak). Qarang api/approval.go.
+// kelişuv yuborilgan mazmunga beriladi: hujjat özgarsa bekor bo'ladi (qayta yuborish kerak). Qarang api/approval.go.
 
 // ApprovalDef — hujjat kelishuvi.
 type ApprovalDef struct {

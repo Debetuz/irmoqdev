@@ -7068,7 +7068,7 @@ async function documentForm(name, id) {
     draw();
     stageEl = box;
   }
-  const approvalEl = id && doc.approval ? approvalBox(doc, name, id, posted || deleted) : null;
+  const approvalEl = id && doc.approval ? approvalBox(doc, name, id, posted || deleted, () => data.header.version) : null;
 
   const effects = posted ? await documentEffects(doc, id) : null;
   const attachEl = id ? attachmentsSection("documents", name, id) : null;
@@ -10314,15 +10314,16 @@ async function stagesView() {
 }
 
 // Kelishuv (2026-12-07): hujjat formasidagi karta - holat, qadamlar (kim, qachon, izoh), yuborish va qaror tugmalari.
-// Jonli "approval" hodisasi kelsa karta qayta chiziladi.
-function approvalBox(doc, name, id, closed) {
-  const box = h("div", { class: "card approval-card" }, h("span", { class: "muted" }, t("common.loading")));
+// Jonli "approval" hodisasi kelsa karta qayta chiziladi. version - formada körinib turgan hujjat versiyasi: orada özgargan
+// hujjatni server tasdiqlatmaydi (0.62).
+function approvalBox(doc, name, id, closed, version) {
+  const box = h("div", { class: "card approval-card", style: "min-width:0" }, h("span", { class: "muted" }, t("common.loading"))); // jadval panelni kengaytirmasin
   const stepLbl = (sp) => valLbl(Object.fromEntries((doc.approval.steps || []).map((x) => [x.name, x.synonyms])), sp.name);
   const decide = async (decision) => {
     const comment = window.prompt(decision === "reject" ? t("approval.reject_prompt") : t("approval.comment_prompt"), "");
     if (comment === null) return;
     try {
-      await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/approval/decide`, { decision, comment });
+      await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/approval/decide`, { decision, comment, version: version() });
       toast(decision === "reject" ? t("approval.rejected_toast") : t("approval.approved_toast"));
     } catch (err) { toast(err, "err"); }
     load();
@@ -10356,11 +10357,12 @@ function approvalBox(doc, name, id, closed) {
         st.round > 1 ? h("span", { class: "muted" }, " " + t("approval.round", { n: st.round })) : null,
         st.submitted_by ? h("span", { class: "muted" }, " " + t("approval.submitted_by", { user: st.submitted_by })) : null,
         ...btns),
+      st.changed && !closed ? h("p", { class: "badge warn approval-changed" }, t("err.approval_changed")) : null,
       st.require_for_post && st.status !== "approved" ? h("p", { class: "muted" }, t("approval.required_note")) : null,
-      rows.length ? h("table", { class: "grid" },
+      rows.length ? h("div", { class: "table-wrap" }, h("table", { class: "grid" },
         h("thead", null, h("tr", null, h("th", null, t("approval.col_step")), h("th", null, t("approval.col_role")), h("th", null, t("approval.col_state")),
           h("th", null, t("approval.col_user")), h("th", null, t("approval.col_at")), h("th", null, t("approval.col_comment")))),
-        h("tbody", null, rows)) : null].filter(Boolean));
+        h("tbody", null, rows))) : null].filter(Boolean));
   };
   const load = () => api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}/approval`).then(draw).catch((err) => box.replaceChildren(errorBox(err)));
   const onLive = (e) => {

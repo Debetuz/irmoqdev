@@ -6236,3 +6236,33 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   `http.ResponseWriter` öramida `Flush` emas, `Unwrap` yoziladi.
 - **Tahrir belgisi oqimga emas, yorliqqa tegişli:** oqimni yopadigan har yöl (`remove`, `check`) avval şu yorliqda boşqa
   oqim qolgan-qolmaganini (`connected`) sörab, keyin belgini öçiradi.
+
+## Kelişuv hujjat mazmuniga bog'lanadi (2026-12-28, 0.62)
+
+Kamçilik: kelişuv faqat holat edi ("kelişilgan"), nimaga berilgani yozilmasdi. Uni bekor qiliş har bir yoziş yöliga
+qöşilgan alohida qadam edi, bittasi unutilsa yoki yozilmay qolsa eski kelişuv yangi mazmunni ötkazib yuborardi. Sakkiz joy
+yiqiladigan test bilan körsatildi (`api/approval_bound_test.go`, ikkala baza).
+
+- **Versiya raqami emas, mazmun izi** (`approvalPrint`, SHA-256). `version` har yozişda oşadi: bosqiç, öçiriş belgisi, taşqi
+  tizim javobi, özgarişsiz saqlaş ham kelişuvni buzardi. Ibrohim bilan kelişilgan tarkib: sarlavhaning hamma maydoni
+  (hisoblanadigani ham), jadval qatorlari tartibi bilan, hujjat sanasining kuni. Kirmaydi: tizim ustunlari, kun içidagi
+  vaqt (uni ötkaziş qöyadi), `post_external.result_fields` (ötkaziş paytida yoziladi).
+- **Tekşiruv - ötkazişda, bekor qilişda emas.** `approvalAfterWrite` holatni bekor qiladi va tarixga yozadi, lekin himoya
+  unga tayanmaydi: `approvalGate` va `posting.Input.Check` mazmunni özi soliştiradi. Şuning uçun yangi yoziş yöli bu
+  qadamni unutsa ham teşik oçilmaydi.
+- **Tranzaksiya içidagi tekşiruv** hujjat qatori kutilgan versiyada "ötkazilgan" deb belgilangandan keyin: şu paytdan
+  Commit'gaça mazmun ham, kelişuv ham özgarmaydi. Oldindagi tekşiruv ham qoldi - savol va taşqi tizimdan oldin rad etiş uçun.
+- **Iz ikkala bazada bir xil:** qiymat maydon turi böyiça kanonik yoziladi (5 = 5.00, vaqt - UTC va mikrosekund, UUID kiçik
+  harfda, xususiyatlar JSON'i kalit tartibisiz). Hisoblaş natijasi testda yozib qöyilgan.
+- **Izda qoida raqami bor** (`1:...`, `approvalPrintRule`). Usul özgarsa raqam oşiriladi: boşqa raqamli iz soliştirilmaydi,
+  hujjat qayta yuboriladi, lekin "özgargan" deyilmaydi. Izsiz eski kelişuv ham şunday.
+- **Böş qiymat izga kirmaydi** (NULL, "", `false`, `{}`): sxemaga keyin qöşilgan maydon böş turganda kelişuv buzilmaydi,
+  töldirilsa bekor böladi. 0 va böş son farq qiladi. Mantiqiy maydonda `false` böş hisoblanadi: yangi ustun eski
+  hujjatlarda `false` bölib töladi.
+- **Ötkazilgan hujjat (`require_for_post`) yangi mazmun bilan bir amalda qayta ötmaydi.** Tekşiruv bekor qilişdan OLDIN,
+  yakuniy mazmunda (formulalar bilan). Uning özgarişsiz qayta ötişi va guruhli qayta ötkaziş kelişuv soramaydi: hujjat şu
+  mazmun bilan ötkazilgan edi. Navbat töxtasa hujjatlar qoralama kabi tahrirlanadi, şuning uçun navbat elementida
+  ötkazilgan mazmunning izi saqlanadi (`repostItem.Print`).
+- **Almaşuvdan kelgan hujjat** manbada kelişilgan, şu bazada soralmaydi (avvalgidek). Lekin ötkazilmagan holda kelgan
+  özgariş şu bazadagi kelişuvni bekor qiladi.
+- **Tasdiqlovçi körgan mazmun** - `decide` dagi `version`. Ixtiyoriy: uni yubormaydigan taşqi dasturda himoya yöq.

@@ -505,11 +505,19 @@ and vet steps. Failed tests are printed as annotations on the run page.
    State lives in `irmoq_settings` (`approval/<Doc>/<id>`), every action in
    `irmoq_events`; all writes go through `api/approval.go` under
    `approvalMu`. Steps are sequential; a step whose `when` fails is skipped
-   at submit. A save that changes the content (header or rows) cancels a
-   pending or approved approval; an unchanged save keeps it. With
-   `require_for_post: true` every post path (form, REST, external sync)
-   calls `approvalGate` (409 `approval_required`) - a new post path must
-   call it too. Approval is not a stage (`states`/`state_route`): it does
+   at submit. An approval belongs to the content that was submitted
+   (`approvalPrint`, `api/approval_print.go`: header, rows in order,
+   document day; system columns are not part of it), not to the document
+   as such: changed content cancels it, an unchanged save keeps it. With
+   `require_for_post: true` every post path calls `approvalGate` with the
+   exact header, sections and period it is about to post and passes the
+   returned check to `posting.Input.Check`, which repeats the comparison
+   inside the posting transaction (409 `approval_required`,
+   `approval_changed`; `approval_posted` when a posted document is edited).
+   A new post path must do both; a new write path needs nothing for safety
+   and calls `approvalAfterWrite` so that the cancellation is recorded.
+   Changing how the print is computed requires a new `approvalPrintRule`.
+   Approval is not a stage (`states`/`state_route`): it does
    not change `state`.
 36. **Data exchange goes through the change log, never through a second
    write path (2026-12-07).** `kind: exchange_plan` lists catalogs and

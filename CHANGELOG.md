@@ -5,6 +5,37 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.62.0 (çiqarilmagan)
+
+**Yangilaşdan oldin**
+
+- Kelişuvi şart bölgan (`require_for_post: true`) hujjatlardan kelişilgani yoki kelişuvga yuborilgani, lekin hali
+  ötkazilmagani yangilangandan keyin qayta yuboriladi: eski kelişuvda u qaysi mazmunga berilgani yozilmagan.
+
+**Xavfsizlik**
+
+- **Kelişuv hujjatning kelişilgan mazmuniga bog'landi.** Avval kelişilgan hujjatni özgartirib, eski kelişuv bilan
+  ötkaziş mumkin edi: ötkazilganini tahrirlab qayta ötkaziş, `/post` ga boşqa sana beriş, yuboriş yoki ötkaziş bilan bir
+  paytdagi tahrir, bazalar almaşuvidan kelgan özgariş va töxtagan qayta ötkaziş navbatidagi tahrir orqali; bekor qiliş
+  yozilmay qolsa ham eskisi amalda qolardi. Tasdiqlovçi oynasi oçiq turganda hujjat özgarib qayta yuborilsa, u körmagan
+  mazmunni kelişardi. Endi yuborişda mazmunning izi olinadi (sarlavha, jadval qatorlari, sananing kuni) va har qarorda, har
+  ötkazişda - ötkaziş tranzaksiyasi içida ham - aynan ötkazilayotgan versiya bilan soliştiriladi. Mos kelmasa 409
+  `approval_changed`: «Hujjat tasdiqlangandan keyin özgargan, qayta yuboring» (4 tilda, hujjat formasidagi kelişuv kartasida
+  ham). Testlar: `TestSQLite_ApprovalBound`, `TestIntegration_ApprovalBound`, `TestSQLite_ApprovalBoundLife`,
+  `TestIntegration_ApprovalBoundLife`, `TestApprovalPrint`, `TestUI_ApprovalBound`.
+- **Kelişuvi şart, ötkazilgan hujjatning mazmunini bir amalda almaştirib bölmaydi:** 409 `approval_posted`, hujjat eski
+  mazmuni bilan ötkazilgan holda qoladi. Tartib: ötkazişni bekor qiliş, özgartiriş, qayta yuboriş. Mazmuni özgarmagan
+  hujjat avvalgidek qayta ötadi.
+
+**API**
+
+- `POST .../approval/decide` da ixtiyoriy `version` - qaror qiluvçi körib turgan hujjat versiyasi; boşqasi bölsa 409
+  `stale_state`. Interfeys uni har doim yuboradi. `GET .../approval` javobida `changed` - hujjat kelişilgandan keyin özgargan.
+
+**Tuzatildi**
+
+- Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
+
 ## 0.61.0 (2026-12-28)
 
 **Yangilaşdan oldin**

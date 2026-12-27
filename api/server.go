@@ -548,7 +548,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/processors/{name}/run  (background: true -> 202 {job})",
 	"GET  /api/v1/background, GET /api/v1/background/{id}, POST /api/v1/background/{id}/cancel, GET /api/v1/background/{id}/file",
 	"POST /api/v1/reports/{name}/export  (fonda Excel -> 202 {job})",
-	"GET  /api/v1/documents/{name}/{id}/approval, POST .../approval/submit, POST .../approval/decide {decision, comment}; GET /api/v1/approvals",
+	"GET  /api/v1/documents/{name}/{id}/approval, POST .../approval/submit, POST .../approval/decide {decision, comment, version}; GET /api/v1/approvals",
 	"GET  /api/v1/documents/{name}/{id}/external; POST .../external/prepare, .../external/finish {status, body | error}, .../external/reset, .../external/result {maydon: qiymat} (faqat admin)",
 	"GET  /api/v1/exchange; PUT /api/v1/exchange/base-prefix; PUT /api/v1/exchange/{plan}/self; PUT|DELETE /api/v1/exchange/{plan}/nodes/{code}; GET .../export[?full=true]; POST .../import; POST .../sync  (almashuv rejalari, admin)",
 	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana, navbat, running va oxirgi natija)",

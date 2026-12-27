@@ -151,10 +151,11 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := s.approvalGate(r.Context(), doc, id); err != nil { // kelishuv (2026-12-07)
+	if ctx, err = s.approvalGateEdit(r.Context(), doc, id, old.Fields, oldSections, header, sections); err != nil { // kelishuv (2026-12-07)
 		writeError(w, err)
 		return
 	}
+	r = r.WithContext(ctx)
 	// Yangi mazmun: eski va yangi birlashtirilgan (document.Update semantikasi).
 	merged := mergeFields(old.Fields, header)
 	secs := make(map[string][]map[string]any, len(oldSections))
@@ -176,16 +177,13 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx = document.WithSchema(r.Context(), s.reg())
-	before := s.approvalSnapshot(r.Context(), doc, id)
 	ctx, past := withPastCheck(ctx)
 	period, err := s.repostEdited(ctx, principalName(r), doc, id, old, oldSections, header, sections)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if before != s.approvalSnapshot(r.Context(), doc, id) {
-		s.resetApprovalOnEdit(r.Context(), doc, id, principalName(r))
-	}
+	s.approvalAfterWrite(r.Context(), doc, id, principalName(r))
 	out := map[string]any{"reposted": true, "operative": isOperative(period, s.now())}
 	if warns := s.pastWarnings(r.Context(), *past); len(warns) > 0 {
 		out["warnings"] = warns

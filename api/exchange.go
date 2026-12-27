@@ -1069,6 +1069,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	if err != nil {
 		return compensate(err)
 	}
+	for _, o := range docs {
+		s.approvalAfterWrite(ctx, reg.Documents[o.Object], o.ID, user) // şu bazadagi kelişuv eski mazmunga berilgan
+	}
 	// 2) Manbada o'tkazilganlar shu yerda o'tkaziladi. Bu yerdagi xato xabarni bekor qilmaydi: ma'lumot manbadagidek
 	// qabul qilingan, hujjat esa shu bazada o'tkazilmagan qoladi va post_errors'da ko'rsatiladi (masalan bu bazada
 	// qoldiq yetmasa) - aks holda bitta hujjat butun almashuvni to'xtatib qo'yardi.

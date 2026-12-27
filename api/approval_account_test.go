@@ -82,7 +82,7 @@ func runApprovalAccount(t *testing.T, e *bindEnv) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, _ := json.Marshal(map[string]any{"round": st.Round, "status": st.Status, "submitted_by": st.SubmittedBy, "steps": st.Steps})
+		b, _ := json.Marshal(map[string]any{"round": st.Round, "status": st.Status, "submitted_by": st.SubmittedBy, "print": st.Print, "steps": st.Steps})
 		if err := e.srv.Store.(storage.SettingsStore).SetSetting(context.Background(), approvalKey("Purchase", id), string(b)); err != nil {
 			t.Fatal(err)
 		}
