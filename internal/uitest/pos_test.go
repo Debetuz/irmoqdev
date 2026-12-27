@@ -117,3 +117,149 @@ func TestUI_PosQuantityByMouse(t *testing.T) {
 		t.Errorf("çek: %v", docs)
 	}
 }
+
+// slowPos - şu sözli sörovlar keçikadi (sekin tarmoq); yuborilganlari sanaladi.
+func (p *page) slowPos(part string, ms int) {
+	p.t.Helper()
+	p.do(`(() => { const real = window.realFetch || (window.realFetch = window.fetch); window.slowSent = 0;
+	  window.fetch = async (u, o) => { if (String(u).includes(` + js(part) + `)) { slowSent++; await new Promise((r) => setTimeout(r, ` + js(ms) + `)); } return real(u, o); }; })()`)
+}
+
+func (p *page) posPaySum(want string) {
+	p.t.Helper()
+	p.until("tölov oynasi "+want, `decNorm(normNum(document.querySelector(".pos-pay-in")?.value)) === `+js(want))
+}
+
+// Tovar yozilib darhol F2 bosilsa: tovar topilişi, narxi va jami kutiladi - çek narxsiz yoki oxirgi tovarsiz ketmaydi.
+func TestUI_PosPayWaitsForItem(t *testing.T) {
+	a, p := posApp(t)
+	p.pickRef("kassa", posTerminal, "Kassa-1")
+	p.slowPos("/on-change", 700)
+	p.fill("qidiruv", posSearch, "Olma")
+	p.key("Enter", 13)
+	p.until("narx söralmoqda", `slowSent === 1`)
+	p.key("F2", 113)
+	p.posPaySum("25000")
+	p.key("Escape", 27)
+	p.until("oyna yopildi", `!`+posDialog)
+
+	// Topilmagan tovar: tölov oynasi xabarni yopib qöymaydi.
+	p.fill("qidiruv", posSearch, "yöq tovar")
+	p.key("Enter", 13)
+	p.key("F2", 113)
+	p.until("topilmadi", `document.querySelector(".pos-status").textContent.includes(t("pos.not_found", { q: "yöq tovar" }))`)
+	p.until("yana biroz", `new Promise((r) => setTimeout(() => r(true), 300))`)
+	if p.str(`!!`+posDialog) != "false" {
+		t.Error("tovar topilmagan, tölov oynasi oçildi")
+	}
+
+	p.slowPos("/catalogs/Items", 700)
+	p.fill("qidiruv", posSearch, "Nok")
+	p.key("Enter", 13)
+	p.key("F2", 113)
+	p.posPaySum("32000")
+	p.click("tasdiq", byText(".pos-pay-dialog button", `t("pos.confirm_pay")`))
+	p.until("çek ötdi", `document.querySelector(".pos-status .alert.ok")?.textContent.includes(t("pos.done"))`)
+	var docs []map[string]any
+	a.call("GET", "/documents/PosReceipt", nil, &docs)
+	if len(docs) != 1 || docs[0]["posted"] != true || docs[0]["cash"] != "32000.00" {
+		t.Errorf("çek: %v", docs)
+	}
+}
+
+// Kassa nomi öçirilib, fokus hali şu maydonda turganda F2 bosilsa ham kassa söraladi (server rad etmaydi).
+func TestUI_PosClearedHeadBeforePay(t *testing.T) {
+	_, p := posApp(t)
+	p.pickRef("kassa", posTerminal, "Kassa-1")
+	p.posAdd("Olma", "1")
+	p.posTotal("25000")
+	p.click("kassa", posTerminal)
+	p.do(`(() => { const e = ` + posTerminal + `; e.value = ""; e.dispatchEvent(new Event("input", { bubbles: true })); })()`)
+	p.key("F2", 113)
+	p.until("kassa söraldi", `!!document.querySelector(".pos-head .field-err") || !!`+posDialog)
+	if p.str(`!!`+posDialog) != "false" {
+		t.Error("kassa böş, tölov oynasi oçildi")
+	}
+}
+
+// Hisob kutilayotganda yoki tölov oynasi oçiq turganda boşqa sahifaga ötilsa, eski çekning oynasi u yerda qolmaydi.
+func TestUI_PosDialogStaysOnItsPage(t *testing.T) {
+	_, p := posApp(t)
+	p.pickRef("kassa", posTerminal, "Kassa-1")
+	p.posAdd("Olma", "1")
+	p.posTotal("25000")
+	p.slowPos("/compute", 700)
+	p.click("miqdor", posQty("0"))
+	p.typed("2")
+	p.key("F2", 113)
+	p.until("hisob ketdi", `slowSent === 1`)
+	p.do(`location.hash = "#/catalog/Items"`)
+	p.until("boşqa sahifa", `!document.querySelector(".pos")`)
+	p.until("hisob tugadi", `new Promise((r) => setTimeout(() => r(true), 1000))`)
+	if p.str(`!!document.querySelector(".overlay")`) != "false" {
+		t.Error("tölov oynasi boşqa sahifada oçildi")
+	}
+
+	p.open("/#/pos/PosReceipt")
+	p.until("kassir ekrani", `!!`+posSearch)
+	p.pickRef("kassa", posTerminal, "Kassa-1")
+	p.posAdd("Olma", "1")
+	p.posTotal("25000")
+	p.click("tölov", posPay)
+	p.until("tölov oynasi", `!!`+posDialog)
+	p.do(`location.hash = "#/catalog/Items"`)
+	p.until("boşqa sahifada oyna yöq", `!document.querySelector(".pos") && !document.querySelector(".overlay")`)
+}
+
+// Çek ötmay qolgandan keyin savat özgartirilsa, saqlangan çek ham yangilanadi: ekrandagi va bazadagi çek bir xil.
+func TestUI_PosRetryAfterEdit(t *testing.T) {
+	a, p := posApp(t)
+	p.expectError("400", "409", "422")
+	p.pickRef("kassa", posTerminal, "Kassa-1")
+	p.posAdd("Olma", "1")
+	p.posAdd("Nok", "2")
+	p.posTotal("32000")
+	setQty := func(v, total string) {
+		t.Helper()
+		p.click("miqdor", posQty("0"))
+		p.typed(v)
+		p.key("Enter", 13)
+		p.posTotal(total)
+	}
+	confirm := byText(".pos-pay-dialog button", `t("pos.confirm_pay")`)
+	retry := byText(".pos-status button", `t("pos.retry")`)
+	setQty("9000", "225007000")
+	p.click("tölov", posPay)
+	p.click("tasdiq", confirm)
+	p.until("qoldiq yetmaydi", `!!document.querySelector(".pos-status .alert.err") && !!`+retry)
+
+	// Savat özgargan: «Qayta uriniş» eski summa bilan yubormaydi - tölov yangidan söraladi.
+	p.click("Olma qatorini öçiriş", `document.querySelector(".pos-table tbody tr .icon-btn")`)
+	p.posTotal("7000")
+	p.click("qayta uriniş", retry)
+	p.posPaySum("7000")
+	p.key("Escape", 27)
+	setQty("2", "14000")
+	// Fiskal javobi nomaʼlum çek özgartirilmaydi: çek çiqqan bölişi mumkin.
+	p.do(`(() => { const real = window.fetch; window.puts = 0; window.unknown = true; window.fetch = async (u, o) => {
+	  if (o && o.method === "PUT") puts++;
+	  if (window.unknown && String(u).endsWith("/external")) return new Response(JSON.stringify({ status: "pending" }), { headers: { "Content-Type": "application/json" } });
+	  return real(u, o); }; })()`)
+	p.click("tölov", posPay)
+	p.click("tasdiq", confirm)
+	p.until("yana ötmadi", `!!`+retry)
+	if got := p.str(`puts`); got != "0" {
+		t.Errorf("javobi nomaʼlum çek %s marta özgartirildi", got)
+	}
+	p.do(`window.unknown = false`)
+	p.click("tölov", posPay)
+	p.posPaySum("14000")
+	p.fill("naqd", `document.querySelector(".pos-pay-in")`, "20000")
+	p.click("tasdiq", confirm)
+	p.until("çek ötdi", `document.querySelector(".pos-status .alert.ok")?.textContent.includes(t("pos.done"))`)
+	var docs []map[string]any
+	a.call("GET", "/documents/PosReceipt", nil, &docs)
+	if len(docs) != 1 || docs[0]["posted"] != true || docs[0]["cash"] != "14000.00" || docs[0]["total"] != "14000.00" {
+		t.Errorf("çek: %v", docs)
+	}
+}

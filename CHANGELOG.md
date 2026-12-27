@@ -79,6 +79,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hisoblab, örniga 673 yozardi.
 - Kassir ekrani: tanlanmagan «Kassa» tölovdan keyin emas, tölov oynasi oçilişidan oldin aytiladi va belgilanadi. Miqdor va
   narx katagiga siçqonça bilan kirsa böladi; Enter qidiruvga qaytaradi. Tölov oynasi doim yangi jami bilan oçiladi.
+- Kassir ekrani: tovar kiritib darhol F2 bosilsa, tölov oynasi tovar va narxini kutadi - avval çek nol narx bilan ketişi
+  mumkin edi. Ötmay qolgan çekdan keyin savat özgartirilsa, bazadagi çek ham yangilanadi: avval eski tarkib ötkazilardi.
+  Boşqa sahifaga ötilganda tölov oynasi u yerda qolmaydi.
 - Faqat aylanma yuritadigan registrning «Qoldiq va aylanmalar» sahifasida server xatosi örniga izoh va harakatlarga havola.
 - «Umumiy sozlamalar» administrator bölmagan foydalanuvçiga faqat köriş uçun oçiladi: avval tahrirlab, saqlaşda rad olardi.
   Köra olmaydigan obyekt havolasida «sxemada topilmadi» örniga huquq yöqligi aytiladi.
