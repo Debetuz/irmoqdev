@@ -87,8 +87,8 @@ yozing (5-qoidaga qarang).
    `- {name: quantity, type: decimal, precision: 18, scale: 3, non_negative: true}`.
    Platforma uni o'zi tekshiradi — o'tkazishda ham, BEKOR QILISHDA ham (kirimni
    bekor qilish qoldiqni manfiy qilmaydi; orqa sana bilan o'tkazilgan sotuv ham
-   ushlanadi). Skriptdagi `balances.get` + `reject` faqat chiroyli xabar uchun
-   qoladi. Qoldiq manfiy bo'lishi normal bo'lgan registrda (qarzlar,
+   ushlanadi). Yetişmagan hamma tovarni platforma bitta xabarda özi aytadi,
+   skriptda miqdorni `balances.get` + `reject` bilan qayta tekşirmang. Qoldiq manfiy bo'lishi normal bo'lgan registrda (qarzlar,
    hisob-kitoblar) `non_negative: false` deb aniq yozing. `irmoq check` e'lon
    qilinmagan resursni ko'rsatadi. Foydalanuvchi "manfiy qoldiqqa ruxsat"
    sozlamasini so'rasa: bool konstanta e'lon qiling va

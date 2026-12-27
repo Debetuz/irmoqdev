@@ -120,7 +120,9 @@ The platform checks it on posting AND on unposting (undoing a receipt can no lon
 back-dated sale is caught too). If today's balance is enough but the balance at the document's own date is not, the
 document is posted and the user gets a warning to check the receipt's time (nothing to declare for this). A check in the posting script alone is not enough: it never runs when a document is
 unposted. For registers where a negative balance is normal (debts, settlements) write `non_negative: false`.
-`irmoq check` lists every balance resource where neither is written.
+`irmoq check` lists every balance resource where neither is written. A refusal names every short item at once, so do
+not repeat the quantity check in the posting script. How to combine it with cost (FIFO, average), with examples:
+[qollanma_qoldiq_va_tannarx.md](qollanma_qoldiq_va_tannarx.md) (Uzbek).
 
 When the user moves a document to another day, the form sets its time to 12:00:00. If goods usually arrive before they
 are sold on the same day, write `time_of_day: start` in the receipt document: a receipt entered in the evening for
