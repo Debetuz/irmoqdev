@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -154,10 +155,14 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// dmlRaw — so'rov natijasi qiymatini coerceFields kutadigan JSON ko'rinishiga keltiradi.
-func dmlRaw(v any) any {
+// dmlRaw — so'rov natijasi qiymatini coerceFields kutadigan JSON ko'rinishiga keltiradi. Butun ifoda decimal maydonga
+// (`SET price = 0`) - aniq MATN: coerceFields decimal'ni faqat matndan oladi.
+func dmlRaw(f metadata.FieldDef, v any) any {
 	switch x := v.(type) {
 	case int64:
+		if f.Type == metadata.TypeDecimal {
+			return strconv.FormatInt(x, 10)
+		}
 		return json.Number(fmt.Sprint(x))
 	case time.Time:
 		return x.UTC().Format(time.RFC3339Nano)
@@ -177,6 +182,9 @@ func dmlCheckScale(known map[string]metadata.FieldDef, raw map[string]any) error
 		if !ok {
 			continue
 		}
+		if err := metadata.DecimalTextOK(s); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
 		d, err := decimal.NewFromString(s)
 		if err != nil {
 			continue // coerceFields aniq xato beradi
@@ -193,7 +201,7 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 	ctx := r.Context()
 	var rows [][]any
 	if plan.Read != nil {
-		res, err := s.Store.RunQuery(ctx, plan.Read, params, storage.QueryOptions{MaxRows: dmlMaxRows})
+		res, err := query.RunPlan(ctx, s.Store, plan.Read, params, storage.QueryOptions{MaxRows: dmlMaxRows})
 		if err != nil {
 			if errors.Is(err, storage.ErrResultTooLarge) {
 				return nil, nil, errDMLTooMany
@@ -211,7 +219,7 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 			for _, row := range rows {
 				m := map[string]any{}
 				for i, c := range plan.Columns {
-					m[c] = dmlRaw(row[i])
+					m[c] = dmlRaw(known[c], row[i])
 				}
 				raws = append(raws, m)
 			}
@@ -276,7 +284,7 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 			} else {
 				raw := map[string]any{}
 				for i, c := range plan.Columns {
-					raw[c] = dmlRaw(row[2+i])
+					raw[c] = dmlRaw(known[c], row[2+i])
 				}
 				if err := dmlCheckScale(known, raw); err != nil {
 					return nil, nil, fmt.Errorf("%s: %w", id, err)
@@ -321,7 +329,7 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 			}
 			raw := map[string]any{}
 			for i, c := range plan.Columns {
-				raw[c] = dmlRaw(row[3+i])
+				raw[c] = dmlRaw(known[c], row[3+i])
 			}
 			if err := dmlCheckScale(known, raw); err != nil {
 				return nil, nil, fmt.Errorf("%s: %w", id, err)

@@ -2,6 +2,9 @@ package query
 
 import (
 	"context"
+	"strings"
+
+	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -26,6 +29,12 @@ func Run(ctx context.Context, eng storage.Engine, reg *metadata.SchemaRegistry, 
 
 // RunPlan — tayyor reja (Prepare natijasi) bilan; bir so'rov ko'p marta turli parametrlar bilan bajarilsa Prepare bir marta chaqiriladi.
 func RunPlan(ctx context.Context, eng storage.Engine, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*Result, error) {
+	if types := widerParamTypes(plan.Params, args); len(types) > 0 && plan.WithParamTypes != nil {
+		var err error
+		if plan, err = plan.WithParamTypes(types); err != nil {
+			return nil, err
+		}
+	}
 	res, err := eng.RunQuery(ctx, plan, args, opts)
 	if err != nil {
 		return nil, err
@@ -58,4 +67,53 @@ func RunPlan(ctx context.Context, eng storage.Engine, plan *storage.PlanQuery, a
 		}
 	}
 	return out, nil
+}
+
+// widerParamTypes - qiymati rejadagi turiga siğmaydigan decimal parametrlar va ularga YETARLI tur (nom -> tur). Rejada parametr
+// turi qöşni ustundan olinadi (`i.price * &R` - R narx turida), qiymat esa köpröq kasr xonali bölişi mumkin. Şkala faqat
+// kengayadi. Qiymat 38 raqamga umuman siğmasa yozilmaydi: taqqoslaşda bu zararsiz, boşqa joyda sqlgen aniq xato beradi.
+// Notöğri qiymat ötkazib yuboriladi - xatosini sqlgen.BindArgs aytadi.
+func widerParamTypes(params []storage.PlanParam, args map[string]any) map[string]storage.ColType {
+	var out map[string]storage.ColType
+	for _, p := range params {
+		if p.Type.Kind != storage.ValDecimal {
+			continue
+		}
+		var d decimal.Decimal
+		switch x := args[p.Name].(type) {
+		case string:
+			if metadata.DecimalTextOK(x) != nil {
+				continue
+			}
+			var err error
+			if d, err = decimal.NewFromString(x); err != nil {
+				continue
+			}
+		case decimal.Decimal:
+			d = x
+		case int:
+			d = decimal.NewFromInt(int64(x))
+		case int64:
+			d = decimal.NewFromInt(x)
+		default:
+			continue
+		}
+		if e := d.Exponent(); e > maxDecimalPrecision || e < -1000 {
+			continue // 38 raqamga siğmaydi; ulkan darajani matnga yoymaymiz
+		}
+		whole, frac, _ := strings.Cut(d.Abs().String(), ".") // String() - ortiqça nollarsiz, sqlgen.BindArgs bilan bir xil
+		whole = strings.TrimLeft(whole, "0")
+		if len(whole) <= p.Type.Precision-p.Type.Scale && len(frac) <= p.Type.Scale {
+			continue
+		}
+		scale := maxInt(p.Type.Scale, len(frac))
+		if len(whole)+scale > maxDecimalPrecision {
+			continue
+		}
+		if out == nil {
+			out = map[string]storage.ColType{}
+		}
+		out[p.Name] = decimalType(maxInt(p.Type.Precision-p.Type.Scale, len(whole))+scale, scale).ColType
+	}
+	return out
 }

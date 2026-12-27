@@ -71,6 +71,10 @@ type PlanQuery struct {
 	// Totals — 1C "ИТОГИ": tekis natija ustida ierarxik jamlanma (SQL'ga TA'SIR QILMAYDI — natija olingandan keyin Go'da hisoblanadi,
 	// query.BuildTotals). Faqat eng tashqi so'rovda.
 	Totals *PlanTotals
+	// WithParamTypes - eng taşqi sörovda: şu sörovning berilgan parametr turlari bilan qayta tekşirilgan rejasi (yangi reja; bu reja
+	// özgarmaydi). Decimal parametr şkalasi QIYMATDAN olinadi (query.RunPlan): `i.price * &R` da R="1.12345" bölsa natija turi ham
+	// kengayadi - aks holda natija jim yaxlitlanar edi (2026-12-27).
+	WithParamTypes func(types map[string]ColType) (*PlanQuery, error) `json:"-"`
 }
 
 // PlanTotals — TOTALS bo'limi: agregatlar va jamlash darajalari (natija ustunlari indekslari bo'yicha).

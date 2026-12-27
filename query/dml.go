@@ -341,7 +341,7 @@ func PrepareDML(src string, reg *metadata.SchemaRegistry) (*DMLPlan, error) {
 				hints[name] = pp.Columns[i].Type
 			}
 		}
-		pq, err := resolveWithParams(&Query{node: node{st.P}, Selects: []*Select{sel}}, reg, hints)
+		pq, err := resolveWithParams(&Query{node: node{st.P}, Selects: []*Select{sel}}, reg, hints, nil)
 		if err != nil {
 			return nil, err
 		}

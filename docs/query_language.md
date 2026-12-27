@@ -1,6 +1,7 @@
 # IRMOQ so'rov tili (Query Language) — dizayn
 
-**Sana:** 2026-09-19 · **Holat:** 1-bosqich (leksika, parser, AST) quriladi; qolgan bosqichlar quyida.
+**Sana:** 2026-09-19 · **Holat (2026-12-27):** 1-7-bosqichlar qurilgan, keyin CAST, sana va matn funksiyalari, oyna funksiyalari (`OVER`) va
+INSERT/UPDATE/DELETE qo'shilgan. Quyida avval qarorlar va qoidalar, keyin bosqichlar qurilgan tartibida.
 
 ## Qarorlar (Ibrohim, AskUserQuestion, 2026-09-19 — MUZLATILGAN)
 
@@ -19,7 +20,8 @@ qulay bo'lishi uchun — 1C/OneBase'dagidek to'liq so'rov tili). Tanlovlar:
 4. **Qo'llanish** — avval hisobot (`query:`) va konstruktor (til matnini yasaydi), keyin Tengo'da `query` obyekti.
 
 Bu "Tengo o'rniga o'z DSL qurilmaydi" (2026-09-05) qaroriga zid EMAS: u skript tili haqida edi; so'rov tili skriptni almashtirmaydi,
-faqat ma'lumot O'QISH uchun (yozish yo'q — faqat SELECT).
+so'rov (SELECT) faqat ma'lumot O'QIYDI. INSERT/UPDATE/DELETE 2026-12-07'da qo'shildi, lekin SQL sifatida emas - obyekt modeli orqali
+(oxirgi bo'lim).
 
 ## Grammatika (1-bosqichda parser shu bo'yicha)
 
@@ -34,7 +36,8 @@ join         := [INNER | LEFT [OUTER] | RIGHT [OUTER] | FULL [OUTER]] JOIN sourc
 totals       := TOTALS [item {, item}] BY (OVERALL | expr [HIERARCHY]) {, (OVERALL | expr [HIERARCHY])}   -- faqat eng tashqi so'rovda
 expr         := OR < AND < NOT < taqqoslash < + - < * / % < unar - + < birlamchi
 taqqoslash   := = <> != < <= > >= | IS [NOT] NULL | [NOT] IN (list | query) | [NOT] BETWEEN a AND b | [NOT] LIKE p
-birlamchi    := literal | &Param | path | call(args) | CASE … END | EXISTS (query) | (query) | (expr)
+birlamchi    := literal | &Param | path | call(args) [OVER ([PARTITION BY expr {, expr}] [ORDER BY order {, order}])]
+              | CAST(expr AS decimal(p,s)) | CASE … END | EXISTS (query) | (query) | (expr)
 literal      := 123 | 12.50 (aniq decimal MATN — float emas) | 'satr' ('' — qo'shtirnoq) | TRUE | FALSE | NULL
 path         := ident{.ident}         -- ustun yoki havola bo'ylab o'tish; "..." — qo'shtirnoqli identifikator (Catalog."Order")
 ```
@@ -42,32 +45,33 @@ path         := ident{.ident}         -- ustun yoki havola bo'ylab o'tish; "..."
 Izohlar: `-- satr` va `/* blok */`. Kalit so'zlar katta-kichik harfga sezgir emas; identifikatorlar (sxema nomlari) ham
 (loyiha qoidasi: nomlar registrga sezgir bo'lmagan holda unikal).
 
-## Manbalar (resolver — 2-bosqich)
+## Manbalar
 
 | Manba | Ma'nosi |
 |---|---|
 | `Catalog.X` | ma'lumotnoma |
 | `Document.X`, `Document.X.<tabel qismi>` | hujjat sarlavhasi / tabel qismi qatorlari |
 | `Register.X` | jamg'aruvchi registr harakatlari |
-| `Register.X.Balance(&AsOf [, shart])`, `.Turnover(&From, &To [, davr [, shart]])` | virtual jadvallar (mavjud generatorlar) |
+| `Register.X.Balance(&AsOf [, shart])`, `.Turnover(&From, &To [, davr] [, shart])`, `.BalanceAndTurnover(&From, &To [, davr] [, shart])` | virtual jadvallar (mavjud generatorlar) |
 | `InfoRegister.X`, `.SliceLast(&AsOf [, shart])` | ma'lumot registri |
-| `Ledger.X`, `.Balance(…)`, `.Turnover(…)` | buxgalteriya registri (subconto bo'yicha ochilish) |
+| `Ledger.X`, `.Balance(…)`, `.Turnover(…)`, `.TurnoverDrCr(…)`, `.BalanceAndTurnover(…)` | buxgalteriya registri (subconto bo'yicha ochilish) |
 | `Chart.X` | hisoblar rejasi |
+| `Dataset.X` | BI dataset (`docs/bi.md`): nusxa - jadval, jonli - uning so'rovi |
 | `(so'rov) AS t` | ichki so'rov |
 
 ## Muhim texnik qarorlar
 
 - **Decimal aniqligi (AGENTS.md qoida 1)**: literal — MATN; agregat va ifodalar hisoblash turi (`decimal(p,s)`) bilan belgilanadi.
-  PostgreSQL — `NUMERIC`. SQLite — matnli decimal ustunlarda oddiy `SUM`/`*` float'ga aylanib qoladi, shuning uchun 3-bosqichda SQLite
-  backend'i uchun aniq decimal funksiyalar ro'yxatdan o'tkaziladi (drayverda mavjudligi TEKSHIRILADI, taxmin qilinmaydi); tez yo'llar
+  PostgreSQL — `NUMERIC`. SQLite — matnli decimal ustunlarda oddiy `SUM`/`*` float'ga aylanib qoladi, shuning uchun SQLite
+  backend'i uchun aniq decimal funksiyalar ro'yxatdan o'tkazilgan (`storage/sqlite/decfuncs.go`); tez yo'llar
   (qoldiq/aylanma) mavjud butun-son usuli bilan qoladi.
 - **Xatolar oldindan**: nom, tur, agregat qoidalari (GROUP BY'da bo'lmagan ustun) sxema bilan TEKSHIRILADI — bazaga borishdan oldin,
   aniq joy (`qator:ustun`) bilan.
-- **Faqat o'qish**: yozuvchi operatsiya yo'q; natija qatorlari soni chegaralanadi; parametrlar SQL'ga matn bo'lib emas, bind bo'lib boradi.
+- **SELECT faqat o'qiydi** (o'zgartirish - alohida `query/exec` yo'li, oxirgi bo'lim); natija qatorlari soni chegaralanadi; parametrlar SQL'ga matn bo'lib emas, bind bo'lib boradi.
 - **Havola navigatsiyasi** `item.unit.title` — yashirin LEFT JOIN (1C nuqta bilan o'tish kabi).
 - **TOTALS** — tekis natija ustida Go'da ierarxik jamlanma (SQL emas; OneBase/1C usuli), aniq decimal.
 
-## Bosqichlar (har biri alohida commit, testlar bilan)
+## Bosqichlar (hammasi qurilgan)
 
 1. **Leksika + parser + AST + printer** (`query` paketi; sxemaga tegmaydi) — ROUND-TRIP testi, xato joylari.
 2. **Resolver** (sxema bilan tekshiruv, turlar, havola navigatsiyasi, agregat qoidalari) + neytral `storage` daraxti.
@@ -82,33 +86,34 @@ Ma'lumot: OneBase `internal/query/query.go` (4864 qator, rus tilida) — namuna;
 
 ## Qamrovdan tashqari va keyinga qoldirilgan (2026-09-20, 1C va OneBase bilan solishtirilgan)
 
-Ibrohim: SQL'da bor, lekin 1C'da yo'q narsalarni tilga kiritmaymiz. Tekshiruv (1C — xotiradan, OneBase — kodidan):
+Ibrohim: SQL'da bor, lekin 1C'da yo'q narsalarni tilga kiritmaymiz. Tekshiruv (1C — xotiradan, OneBase — kodidan); INSERT/UPDATE/DELETE va
+`OVER` keyinroq alohida qaror bilan qo'shildi, IRMOQ ustuni 2026-12-27 holati:
 
 | Imkoniyat | 1C | OneBase | IRMOQ |
 |---|---|---|---|
-| INSERT/UPDATE/DELETE/DDL | yo'q (faqat vaqtinchalik jadvalga `ПОМЕСТИТЬ`) | yo'q | **yo'q** — til faqat o'qiydi |
+| INSERT/UPDATE/DELETE/DDL | yo'q (faqat vaqtinchalik jadvalga `ПОМЕСТИТЬ`) | yo'q | INSERT/UPDATE/DELETE - **bor** (2026-12-07, obyekt modeli orqali, faqat `Catalog`/`Document`); DDL - **yo'q** |
 | `WITH` (CTE) | yo'q (`ПОМЕСТИТЬ` bilan) | yo'q | **yo'q** (ichki so'rov FROM'da yetarli) |
-| `OVER` (oynali funksiyalar) | yo'q | foydalanuvchiga yo'q (faqat ichki SQL'da) | **yo'q** |
+| `OVER` (oynali funksiyalar) | yo'q | foydalanuvchiga yo'q (faqat ichki SQL'da) | **bor** (0.30, "Oyna funksiyalari" bo'limi) |
 | `INTERSECT`/`EXCEPT` | yo'q | yo'q | **yo'q** |
 | Vergul bilan manbalar (`FROM a, b`), `CROSS JOIN` | vergul bor | `CROSS` kalit so'zi bor, testi yo'q | **yo'q** — aniq `JOIN … ON` |
-| `FROM`siz SELECT | bor (`ВЫБРАТЬ 1`) | topilmadi | hozircha yo'q; UNION'da o'zgarmas qiymatlar kerak bo'lsa keyin |
-| `CAST` | bor: `ВЫРАЗИТЬ(x КАК Число(15,2))` | foydalanuvchiga yo'q (faqat ichki SQL'da) | **kerak, keyingi bosqich** (`CAST(x AS decimal(15,2))`, tur resolver'da tekshiriladi) |
+| `FROM`siz SELECT | bor (`ВЫБРАТЬ 1`) | topilmadi | **yo'q** |
+| `CAST` | bor: `ВЫРАЗИТЬ(x КАК Число(15,2))` | foydalanuvchiga yo'q (faqat ichki SQL'da) | **bor** (2026-09-24): `CAST(x AS decimal(15,2))` - faqat son ustida va faqat decimal'ga |
 | Satr birlashtirish | `+` (`\|\|` yo'q) | `+`/ichki | `+` satrlarda (tur resolver'da aniqlanadi); `\|\|` **yo'q** |
 | Funksiyalar | yopiq ro'yxat | yopiq ro'yxat (`ОКР`, `АБС`, `ЦЕЛ`, `Год`, `Месяц`, `ЕстьNULL`…); NOMA'LUM nom bazaga XOM ketadi (issue #39) | **yopiq ro'yxat**; noma'lum funksiya — resolver xatosi (bazaga xom hech narsa ketmaydi) |
 
-## Kechiktirilgan: ommaviy amallar (2026-09-20)
+## Ommaviy amallar: nega SQL emas (2026-09-20; 2026-12-07'da qurildi)
 
 1C'da so'rov tilida INSERT/UPDATE/DELETE/DDL yo'qligi ko'p dasturchilarga kamchilik bo'lib ko'rinadi (ommaviy tuzatish sekin: har obyekt
 o'qiladi-yoziladi; `INSERT … SELECT` yo'q; DDL yo'q; bazaga to'g'ridan-to'g'ri kirish yopiq). Sabab — barcha yozuv obyekt modeli orqali
 o'tadi (hodisalar, huquqlar, jamlanmalar, versiya). IRMOQ'da ham xuddi shunday (append-only registr, jamlanma delta, versiya, raqam, qulf
-tartibi), shuning uchun **til faqat o'qiydi**. Ommaviy tuzatish ehtiyoji real — u SQL emas, alohida NAZORAT QILINADIGAN ommaviy amallar
+tartibi), shuning uchun SELECT hech narsa yozmaydi. Ommaviy tuzatish ehtiyoji real — u SQL emas, alohida NAZORAT QILINADIGAN ommaviy amallar
 (masalan katalog elementlari uchun `UPDATE … WHERE` neytral daraxti orqali: versiya+1, o'zgarish vaqti, o'chirish belgisi qoidalari;
-registrga yozish faqat hujjat o'tkazish orqali) sifatida 7 bosqichdan KEYIN alohida qaror bilan ko'riladi. DDL kerak emas: sxema YAML,
+registrga yozish faqat hujjat o'tkazish orqali) sifatida 2026-12-07'da qurildi - "INSERT / UPDATE / DELETE" bo'limi. DDL kerak emas: sxema YAML,
 jadvallar undan yasaladi.
 
 ## Qabul qilingan tafsilotlar (Ibrohim "taklif qilinganicha" dedi, 2026-09-20)
 
-- Til so'rov tilida qoladi (Ibrohimga yoqdi); tilga yozuvchi amallar kiritilmaydi.
+- Til so'rov tilida qoladi (Ibrohimga yoqdi). "Tilga yozuvchi amallar kiritilmaydi" qarori 2026-12-07'da o'zgardi (oxirgi bo'lim).
 - `deleted` ustuni SO'ROVDA KO'RINADI: standart bo'yicha o'chirishga belgilanganlar ham chiqadi (1C kabi), `WHERE NOT x.deleted` bilan yashiriladi.
 - Balans virtual jadvalida resurs ustuni `<resurs>_balance`.
 - Tizim maydonlari nomi bilan ochiq: hujjatda `id, number, posted, deleted, version, state, created_at, updated_at`; ma'lumotnomada
@@ -130,13 +135,20 @@ jadvallar undan yasaladi.
 - **Bo'lish:** natija decimal, shkala max(6, chap); yarimdan yuqoriga yaxlitlash (PostgreSQL `ROUND(a/b, s)` — bo'linma ≥16 raqamgacha hisoblanib keyin
   yaxlitlanadi, SQLite — bir bosqichda aniq; takrorlanuvchi kasrlarda farq chiqmasligi testlarda tasdiqlangan). Nolga bo'lish — ikkala backend'da xato.
 - **Satrlar:** saralash/taqqoslash tartibi BINAR (Unicode kod nuqtalari): PostgreSQL `COLLATE "C"`, SQLite standart; alifbo tartibi (i18n collation)
-  keyingi ish. LIKE registrga sezgir (SQLite `irm_like`), `\` — qochirish. LOWER/UPPER — Unicode (SQLite `irm_lower/irm_upper`). `+` satrlarda — `||`.
+  keyingi ish. Oyna `MIN/MAX`'i ham shu tartibda. LIKE registrga sezgir (SQLite `irm_like`), `\` — qochirish; namuna oxiridagi yakka `\` —
+  oddiy belgi. `SUBSTRING(s, boş[, uzunlik])` — [boş, boş + uzunlik) o'rinlarining matn bilan kesishmasi (`SUBSTRING(s, -1, 3)` — birinchi
+  belgi), manfiy uzunlik — bo'sh matn. LOWER/UPPER — Unicode (SQLite `irm_lower/irm_upper`). `+` satrlarda — `||`.
 - **NULL tartibi:** ASC — NULL avval, DESC — NULL oxirida (aniq `NULLS FIRST/LAST`, ikkala backend).
 - **Vaqt:** YEAR/MONTH/DAY — UTC bo'yicha; parametr `time.Time`/RFC3339 (SQLite'da qat'iy 9 xonali format).
 - **Parametrlar:** SQL'ga bind (`$n::tur` / `?n`), turlari tekshiriladi (`sqlgen.BindArgs`): decimal faqat matn, float — rad; noma'lum/yetishmagan nom — xato.
+  Decimal parametr turi qo'shni ustundan olinadi, lekin shkalasi QIYMATDAN kengayadi (`query.RunPlan`): `i.price * &R`, R = `"1.12345"` -> natija
+  shkalasi 2 + 5 = 7, yaxlitlanmaydi. 38 raqamga sig'masa — parametr nomi va `CAST(&R AS decimal(p,s))` maslahati bilan XATO. Matn 80 belgidan,
+  daraja (`1e..`) 40 dan oshsa — xato.
+- **GROUP BY / ORDER BY:** o'zgarmas qiymat (`GROUP BY 'Jami'`, `GROUP BY 3`, `ORDER BY 'x'`) sxema tekshiruvida rad etiladi; tartib raqami faqat
+  ORDER BY'da. ORDER BY'dagi agregat faqat guruhlangan so'rovda.
 - **Natija:** rejadagi turlarga (`sqlgen.Decode`): decimal — reja shkalasidagi matn (sig'masa XATO, jim yumaloqlash yo'q), vaqt — UTC.
 - **Faqat o'qish:** PostgreSQL — READ ONLY tranzaksiya; SQLite — `PRAGMA query_only`. Natija chegarasi `QueryOptions.MaxRows` (standart 100 000, `ErrResultTooLarge`).
-- Hali yo'q: virtual jadvallar (4-bosqich), TOTALS (5), API (6), Tengo (7); decimal DISTINCT SUM/AVG SQLite'da bor (shkala nomda).
+- Decimal DISTINCT SUM/AVG SQLite'da ham bor (shkala funksiya nomida).
 
 ## 4-bosqich QURILDI (2026-09-20): virtual jadvallar
 
@@ -153,8 +165,7 @@ InfoRegister.X.SliceLast(&AsOf [, shart])            -> har o'lchov kaliti bo'yi
   parametrlar joy belgilarini qayta raqamlash bilan tushiriladi (`Query.Used`).
 - **Testlar** (`query/exec_virtual_test.go`): har backend IKKI Engine bilan (jamlanma yoqilgan/yoqilmagan) — 4 variant BIR XIL natija; natijalar mavjud
   `ListBalances` (7 xil lahza, jumladan nanosekund chegarasi va aynan harakat lahzasi), `ListRegisterTurnover` va `Engine.SliceLast` bilan mos.
-- **Hali yo'q:** `Ledger.X.Balance/Turnover` (subconto bo'yicha ochilish), Turnover'da `recorder` darajasi va ochilish/yopilish qoldig'i
-  (`BalanceAndTurnover`), `SliceFirst`. Keyingi: 5-bosqich (TOTALS), 6 (API, hisobotda `query:`, konstruktor), 7 (Tengo `query`).
+- **Hali yo'q:** Turnover'da `recorder` darajasi, `SliceFirst`.
 
 ### 4b: buxgalteriya virtual jadvallari QURILDI (2026-09-20)
 
@@ -222,13 +233,12 @@ FROM Ledger.Journal.BalanceAndTurnover(&From, &To) AS b ORDER BY b.account.code
 TOTALS SUM(debit), SUM(credit) BY OVERALL, account HIERARCHY
 ```
 
-## 6-bosqich (qisman) QURILDI (2026-09-20): API va so'rov konsoli
+## 6-bosqich QURILDI (2026-09-20): API va so'rov konsoli
 
 `POST /api/v1/query` `{"query": "...", "params": {...}, "max_rows": N}` -> `{columns: [{name, type}], rows: [[...]], totals?}`. Faqat o'qish (PostgreSQL READ ONLY, SQLite
 `query_only`), 30 soniya, `max_rows` <= 100000. Parametrlar: decimal — MATN (float rad), sana — RFC3339 matn, uuid — matn, butun — son. Xatolar: sintaksis/sxema — 400 `query_error`
 (matnda `so'rov qator:ustun`), natija chegarasi — 413 `result_too_large`. UI: menyuda "Консоль запросов" (`#/query`, Ctrl+Enter), natija jadvali (decimal tilga qarab formatlanadi),
-TOTALS daraxti, xato matni joyi bilan. Testlar: `api/query_lang_test.go` (ikkala backend). **Hali yo'q:** hisobotda `query:` manbasi, Konfigurator konstruktori (til matnini yasaydi),
-saqlangan so'rovlar.
+TOTALS daraxti, xato matni joyi bilan. Testlar: `api/query_lang_test.go` (ikkala backend).
 
 ## 6-bosqich (davomi) QURILDI (2026-09-23): hisobot manbasi `query:`
 
@@ -296,15 +306,16 @@ yoki `decimal(...)` (float rad etiladi, AGENTS.md qoida 1).
 `BalanceReader` bilan bir xil naqsh; haqiqiy so'rovni `posting` ulaydi (`posting/query.go`, `scriptQueryMaxRows = 10000` — oshsa aniq xato).
 
 **ATAYLAB cheklov:** so'rov TRANZAKSIYADAN OLDIN bajariladi va kalitlari QULFLANMAYDI — natija "suratga olingan holat". Qoldiq nazorati uchun
-`balances.<Registr>.get(...)` (u qulfdan keyin qayta o'qiladi — Smart Retry), `query.run` emas. Til faqat o'qiydi, shuning uchun skript so'rov orqali
+`balances.<Registr>.get(...)` (u qulfdan keyin qayta o'qiladi — Smart Retry), `query.run` emas. `query.run` faqat SELECT bajaradi, shuning uchun skript so'rov orqali
 hech narsa o'zgartira olmaydi.
 
 Testlar: `businesslogic/query_test.go` (turlar, parametrlar, xatolar — soxta runner bilan), `posting/query_script_test.go` (haqiqiy SQLite: skript
 narxni so'rov bilan oladi, harakat summasi 3 × 12.50 = 37.50; topilmagan tovarda `reject`). Hujjatlar: `AGENTS.md` 14-qoida,
 `cmd/irmoqdemo/schema/AGENTS.md` 6-band.
 
-**Hali yo'q:** `based_on` (kirish asosida to'ldirish) skriptlarida `query` (runtime hali yo'q); so'rov natijasini qulflash; hisobot/konsoldagi saqlangan
-so'rovlar kutubxonasi.
+`based_on` (kirish asosida to'ldirish) skriptlarida ham `query.run` ishlaydi (`api/basedon.go`).
+
+**Hali yo'q:** so'rov natijasini qulflash.
 
 ## `Register.X.BalanceAndTurnover(&From, &To[, shart])` QURILDI (2026-09-24)
 
@@ -328,12 +339,12 @@ shuning uchun dialektga `ToExact`/`FromExact` qo'shildi: qiymat kanonik matndan 
 yig'indi va oyna o'rnatilgan `SUM` bilan hisoblanadi, natija `irm_dec_from_int(x, scale)` bilan qaytariladi — bu `storage/sqlite/period_turnover.go`dagi
 usulning o'zi. PostgreSQL'da ikkala metod ham deyarli identity (`numeric`). To'lib ketish SQLite'da XATO beradi (jim noto'g'ri natija emas).
 
-**Hali yo'q:** harakatsiz davrlarni to'ldirish (1C `МетодДополнения` — hisobot yo'lida bor: `fill_gaps`), `Ledger.X.BalanceAndTurnover`.
+**Hali yo'q:** harakatsiz davrlarni to'ldirish (1C `МетодДополнения` — hisobot yo'lida bor: `fill_gaps`).
 
 ## Muharrirda avtoto'ldirish (2026-09-24)
 
 `GET /api/v1/query/schema` — so'rov tili manbalari (`Catalog.Items`, `Document.Sale.rows`, `Register.Stock` …), har birining ustunlari (tur va havola
-bilan), virtual jadvallari (`Balance`, `Turnover`, `BalanceAndTurnover`, `SliceLast`), funksiyalar va kalit so'zlar. Manba — `query.Schema()`
+bilan), virtual jadvallari (`Balance`, `Turnover`, `TurnoverDrCr`, `BalanceAndTurnover`, `SliceLast`), funksiyalar va kalit so'zlar. Manba — `query.Schema()`
 (`query/schema_info.go`), ya'ni resolver KO'RADIGAN haqiqiy jadval tavsiflari: takliflar til bilan hech qachon ajralib ketmaydi (test har e'lon
 qilingan manbani `Prepare` bilan sinab ko'radi).
 
@@ -380,7 +391,8 @@ bazaga boğliq bölardi. Freym standart: `ORDER BY` bölsa - boşidan joriy qato
 `OVER` va `PARTITION` zaxiralangan söz emas.
 
 Decimal aniq: SQLite'da yiğindi, MIN/MAX shkalalangan butun songa ötkazib hisoblanadi (`ToExact/FromExact`), `AVG` =
-`SUM / NULLIF(COUNT, 0)` odatdagi bölişi bilan; bölak va tartib - kanonik shaklda (`10.5` va `10.50` bitta bölak). Test:
+`SUM / NULLIF(COUNT, 0)` odatdagi bölişi bilan; bölak va tartib - kanonik shaklda (`10.5` va `10.50` bitta bölak). SQLite'da
+butun son 64 bitli: nuqtasiz yozuvi 18 raqamdan uzun qiymat yoki yiğindi siğmasa - XATO (PostgreSQL'da bunday çeklov yöq). Test:
 `query/exec_window_test.go` - ikkala backend natijasi qatorma-qator bir xil va qölda hisoblangan qiymatga teng.
 
 ## INSERT / UPDATE / DELETE (2026-12-07)
@@ -403,6 +415,7 @@ DELETE FROM Document.Sale AS s WHERE s.posted = FALSE AND s.date < &D
 | DELETE - öçiriş belgisi (`deleted = true`) | havolalar buzilmaydi, belgi qaytariladi |
 | Ötkazilgan hujjat - rad (409) | avval ötkazişdan çiqariş, yoki `WHERE ... posted = FALSE` |
 | Tizim ustunlari (`id`, `version`, `posted`, `number`, `date`, ...) - SET qilinmaydi | ular platforma tomonidan yuritiladi |
+| Decimal maydonga butun ifoda ham mumkin (`SET price = 0`) | aniq matn sifatida yoziladi |
 | Hisoblangan son maydon aniqligidan oşsa - xato | jim yaxlitlanmaydi; soʼrovda `ROUND(..., n)` |
 | `SET maydon = &P` - &P turi maydon turidan olinadi | |
 | Bitta bajarişda 10 000 yozuvgaça | katta özgartiriş WHERE bilan bölaklanadi |

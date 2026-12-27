@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -42,6 +43,10 @@ func BindArgs(params []storage.PlanParam, args map[string]any) ([]any, error) {
 	return out, nil
 }
 
+// maxParamExp - tayyor decimal.Decimal parametr darajasining çegarasi: hisoblangan qiymatda kasr xonalari köp bölişi mumkin,
+// lekin matnga yoyilganda millionlab raqam bölmasin (matnli parametrni metadata.DecimalTextOK çeklaydi).
+const maxParamExp = 1000
+
 func normalizeParam(p storage.PlanParam, v any) (any, error) {
 	if v == nil {
 		return nil, nil
@@ -50,12 +55,18 @@ func normalizeParam(p storage.PlanParam, v any) (any, error) {
 	case storage.ValDecimal:
 		switch x := v.(type) {
 		case string:
+			if err := metadata.DecimalTextOK(x); err != nil {
+				return nil, err // "1e30000000" - bazada 30 million raqamli songa aylanardi
+			}
 			d, err := decimal.NewFromString(x)
 			if err != nil {
 				return nil, fmt.Errorf("decimal matn tahlil qilinmadi (%q)", x)
 			}
 			return d.String(), nil
 		case decimal.Decimal:
+			if e := x.Exponent(); e > maxParamExp || e < -maxParamExp {
+				return nil, fmt.Errorf("son darajasi juda katta (e%d)", e)
+			}
 			return x.String(), nil
 		case int:
 			return strconv.Itoa(x), nil

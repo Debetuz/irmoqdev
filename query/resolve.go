@@ -34,12 +34,13 @@ func Prepare(src string, reg *metadata.SchemaRegistry) (*storage.PlanQuery, erro
 // Resolve — AST'ni sxema bilan tekshiradi: manbalar, ustunlar, havola bo'ylab o'tish (yashirin LEFT JOIN), turlar (decimal aniq),
 // agregat qoidalari, UNION mosligi, parametr turlari. Xatolar — *ResolveError (qator:ustun bilan).
 func Resolve(q *Query, reg *metadata.SchemaRegistry) (*storage.PlanQuery, error) {
-	return resolveWithParams(q, reg, nil)
+	return resolveWithParams(q, reg, nil, nil)
 }
 
 // resolveWithParams — Resolve, lekin ba'zi parametrlar turi oldindan ma'lum (DML: `SET maydon = &P` - &P maydon turida).
-func resolveWithParams(q *Query, reg *metadata.SchemaRegistry, known map[string]storage.ColType) (*storage.PlanQuery, error) {
-	r := &resolver{idx: newSchemaIndex(reg), params: map[string]*paramInfo{}}
+// widened - turi qiymati böyiça kengaytirilgan decimal parametrlar (query.RunPlan), xato matni uçun.
+func resolveWithParams(q *Query, reg *metadata.SchemaRegistry, known map[string]storage.ColType, widened []string) (*storage.PlanQuery, error) {
+	r := &resolver{idx: newSchemaIndex(reg), params: map[string]*paramInfo{}, widened: widened}
 	names := make([]string, 0, len(known))
 	for name := range known {
 		names = append(names, name)
@@ -64,6 +65,19 @@ func resolveWithParams(q *Query, reg *metadata.SchemaRegistry, known map[string]
 		}
 		pq.Params = append(pq.Params, storage.PlanParam{Name: name, Type: info.t, Ref: ref})
 	}
+	pq.WithParamTypes = func(types map[string]storage.ColType) (*storage.PlanQuery, error) {
+		all := make(map[string]storage.ColType, len(known)+len(types))
+		for n, t := range known {
+			all[n] = t
+		}
+		wide := make([]string, 0, len(types))
+		for n, t := range types {
+			all[n] = t
+			wide = append(wide, n)
+		}
+		sort.Strings(wide)
+		return resolveWithParams(q, reg, all, wide)
+	}
 	return pq, nil
 }
 
@@ -83,6 +97,7 @@ type resolver struct {
 	params     map[string]*paramInfo
 	paramOrder []string
 	dsDepth    int // jonli Dataset.X içma-iç çuqurligi (halqadan himoya)
+	widened    []string
 }
 
 // srcEntry — SELECT doirasidagi bitta manba (FROM/JOIN): taxallus va ustunlar.
@@ -193,12 +208,18 @@ func (r *resolver) resolveOrder(o OrderItem, pq *storage.PlanQuery, scopes []*sc
 			}
 		}
 	}
+	if isConst(o.Expr) {
+		return storage.PlanOrder{}, errAt(pos, "ORDER BY'da özgarmas qiymat yozilmaydi - ustun, ifoda yoki natija ustunining tartib raqamini (1..%d) yozing", len(pq.Columns))
+	}
 	if len(pq.Selects) != 1 {
 		return storage.PlanOrder{}, errAt(pos, "UNION'da ORDER BY faqat natija ustuni nomi yoki tartib raqami bilan ishlaydi")
 	}
 	sc := scopes[0]
 	if containsWindow(o.Expr) {
 		return storage.PlanOrder{}, errAt(pos, "ORDER BY'da oyna funksiyasini to'g'ridan-to'g'ri yozib bo'lmaydi — uni SELECT'da AS bilan nomlang va shu nom bilan tartiblang")
+	}
+	if !sc.grouped && containsAgg(o.Expr) {
+		return storage.PlanOrder{}, errAt(pos, "ORDER BY: agregat funksiya guruhlanmagan sörovda ishlatilmaydi - GROUP BY yozing yoki agregatni SELECT'da hisoblang")
 	}
 	ex, _, err := r.resolveExpr(sc, o.Expr)
 	if err != nil {
@@ -302,6 +323,9 @@ func (r *resolver) resolveSelect(s *Select, outer *scope) (*storage.PlanSelect, 
 		}
 		if containsWindow(g) {
 			return nil, nil, errAt(g.Position(), "oyna funksiyasi (OVER) GROUP BY ichida ishlatilmaydi")
+		}
+		if isConst(g) {
+			return nil, nil, errAt(g.Position(), "GROUP BY'da özgarmas qiymat yozilmaydi (ustun tartib raqami ham) - ustun yoki ifoda yozing; umumiy jami uçun GROUP BY'siz agregat yoki TOTALS ... BY OVERALL")
 		}
 		ge, _, err := r.resolveExpr(sc, g)
 		if err != nil {
@@ -818,6 +842,16 @@ func (r *resolver) resolveBinary(sc *scope, x *Binary) (storage.PlanExpr, typ, e
 	if err != nil {
 		return nil, typ{}, errAt(x.P, "%v", err)
 	}
+	if x.Op == "*" && len(r.widened) > 0 && t.Kind == storage.ValDecimal {
+		// Köpaytma şkalasi 38 bilan çeklanadi: undan ortiği jim yaxlitlanar edi.
+		_, ls := decParams(lt)
+		_, rs := decParams(rt)
+		if ls+rs > t.Scale {
+			n := r.widened[0]
+			return nil, typ{}, errAt(x.P, "&%s qiymati bilan köpaytma şkalasi %d - ruxsat etilgan %d dan ortiq; aniqlikni özingiz belgilang, masalan CAST(&%s AS decimal(18,6))",
+				n, ls+rs, maxDecimalPrecision, n)
+		}
+	}
 	return &storage.PBinary{Op: x.Op, L: l, R: rr, T: t.ColType}, t, nil
 }
 
@@ -953,6 +987,9 @@ func (r *resolver) resolveCall(sc *scope, c *Call) (storage.PlanExpr, typ, error
 		}
 		if !ok(typ{ColType: t, refKind: types[i].refKind, refName: types[i].refName}) && types[i].Kind != storage.ValNull {
 			return errAt(c.P, "%s %d-argumenti %s bo'lishi kerak; %s topildi", name, i+1, descr, types[i])
+		}
+		if _, isParam := args[i].(*storage.PParam); isParam && types[i].Kind == storage.ValNull {
+			types[i] = typ{ColType: t} // turi şu yerda bog'landi - natija turi şundan hisoblanadi
 		}
 		return nil
 	}
@@ -1181,6 +1218,9 @@ func (r *resolver) bind(e storage.PlanExpr, to typ, pos Pos) error {
 		}
 	}
 	if !info.known {
+		if to.Kind == storage.ValDecimal && to.Precision == 0 {
+			to.ColType = decimalType(maxDecimalPrecision, 0).ColType // `SUM(&P)`: qöşni ustun yöq; şkalani qiymat beradi (widerParamTypes)
+		}
 		info.known, info.t = true, to.ColType
 		for _, n := range info.nodes {
 			n.T = to.ColType
@@ -1377,6 +1417,18 @@ func typExprType(e storage.PlanExpr, fallback typ) typ {
 		return typ{ColType: p.T}
 	}
 	return fallback
+}
+
+// isConst - ifoda yalang'oç literal (yoki işorali literal). GROUP BY/ORDER BY'da backend'lar uni turliça tuşunadi: butun son -
+// ustun tartib raqami, boşqasi PostgreSQL'da xato, SQLite'da özgarmas (TRUE esa "1" bölib birinçi ustunga aylanadi).
+func isConst(e Expr) bool {
+	switch x := e.(type) {
+	case *Literal:
+		return true
+	case *Unary:
+		return x.Op != "NOT" && isConst(x.X)
+	}
+	return false
 }
 
 // containsAgg — AST'da agregat chaqiruvi bormi (ichki so'rovga kirilmaydi: u o'z doirasiga ega).

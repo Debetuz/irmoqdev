@@ -252,6 +252,9 @@ func dropDeletedFilter(q *storage.Query, include bool) bool {
 func parseQueryValue(f metadata.FieldDef, raw string) (any, error) {
 	switch f.Type {
 	case metadata.TypeDecimal:
+		if err := metadata.DecimalTextOK(raw); err != nil {
+			return nil, err
+		}
 		if _, err := decimal.NewFromString(raw); err != nil {
 			return nil, fmt.Errorf("decimal sifatida tahlil qilinmadi (%q): %w", raw, err)
 		}

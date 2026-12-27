@@ -277,16 +277,52 @@ func (g *gen) coerce(op Operand, to storage.ColType) Operand {
 	return Operand{SQL: g.d.Cast(op, to), T: to}
 }
 
-func (g *gen) exprs(es []storage.PlanExpr) ([]Operand, error) {
+func (g *gen) exprs(es []storage.PlanExpr) ([]Operand, error) { return g.exprsWith(g.expr, es) }
+
+func (g *gen) exprsWith(f func(storage.PlanExpr) (Operand, error), es []storage.PlanExpr) ([]Operand, error) {
 	out := make([]Operand, len(es))
 	for i, e := range es {
-		op, err := g.expr(e)
+		op, err := f(e)
 		if err != nil {
 			return nil, err
 		}
 		out[i] = op
 	}
 	return out, nil
+}
+
+func (g *gen) param(i int, x *storage.PParam) Operand {
+	g.used[i] = true
+	if g.remap != nil {
+		i = g.remap[i]
+	}
+	return Operand{SQL: g.d.Param(i, x.T), T: x.T}
+}
+
+// paramFits - decimal parametr qiymati rejadagi şkalaga siğadimi: siğmasa SQLite natijani jim yaxlitlardi, PostgreSQL esa
+// Decode'da yiqilardi. query.RunPlan şkalani qiymatga qarab oldindan kengaytiradi; bu yerga faqat 38 raqamga siğmagan qiymat
+// yoki tayyor rejani öşa yölsiz bajariş yetib keladi.
+func (g *gen) paramFits(i int, x *storage.PParam) error {
+	if x.T.Kind != storage.ValDecimal || i >= len(g.bound) {
+		return nil
+	}
+	s, _ := g.bound[i].(string) // BindArgs: ortiqça nollarsiz matn
+	if _, frac, _ := strings.Cut(s, "."); len(frac) > x.T.Scale {
+		return fmt.Errorf("&%s parametri: %s qiymatining kasr xonalari bu yerda aniq saqlanmaydi (şkala %d); aniqlikni özingiz belgilang, masalan CAST(&%s AS decimal(18,6))",
+			x.Name, s, x.T.Scale, x.Name)
+	}
+	return nil
+}
+
+// exprAnyScale - natija şkalasiga taʼsir qilmaydigan örin uçun ifoda (taqqoslaş, IN, BETWEEN, CAST, COUNT): parametr istalgan
+// aniqlikda, qiymat özgarişsiz uzatiladi.
+func (g *gen) exprAnyScale(e storage.PlanExpr) (Operand, error) {
+	if p, ok := e.(*storage.PParam); ok {
+		if i, ok := g.pidx[p.Name]; ok {
+			return g.param(i, p), nil
+		}
+	}
+	return g.expr(e)
 }
 
 func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
@@ -315,11 +351,10 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		if !ok {
 			return Operand{}, fmt.Errorf("sqlgen: &%s parametri rejada yo'q", x.Name)
 		}
-		g.used[i] = true
-		if g.remap != nil {
-			i = g.remap[i]
+		if err := g.paramFits(i, x); err != nil {
+			return Operand{}, err
 		}
-		return Operand{SQL: g.d.Param(i, x.T), T: x.T}, nil
+		return g.param(i, x), nil
 
 	case *storage.PUnary:
 		v, err := g.expr(x.X)
@@ -338,11 +373,16 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		return Operand{SQL: g.d.Neg(v, x.T), T: x.T}, nil
 
 	case *storage.PBinary:
-		l, err := g.expr(x.L)
+		sub := g.expr
+		switch x.Op {
+		case "=", "<>", "<", "<=", ">", ">=":
+			sub = g.exprAnyScale
+		}
+		l, err := sub(x.L)
 		if err != nil {
 			return Operand{}, err
 		}
-		r, err := g.expr(x.R)
+		r, err := sub(x.R)
 		if err != nil {
 			return Operand{}, err
 		}
@@ -362,7 +402,7 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		return Operand{SQL: sql, T: x.T}, nil
 
 	case *storage.PIsNull:
-		v, err := g.expr(x.X)
+		v, err := g.exprAnyScale(x.X)
 		if err != nil {
 			return Operand{}, err
 		}
@@ -372,7 +412,7 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		return Operand{SQL: "(" + v.SQL + " IS NULL)", T: storage.ColType{Kind: storage.ValBool}}, nil
 
 	case *storage.PIn:
-		v, err := g.expr(x.X)
+		v, err := g.exprAnyScale(x.X)
 		if err != nil {
 			return Operand{}, err
 		}
@@ -384,14 +424,14 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 			}
 			return Operand{SQL: g.d.InSub(v, sub, x.Not), T: bt}, nil
 		}
-		list, err := g.exprs(x.List)
+		list, err := g.exprsWith(g.exprAnyScale, x.List)
 		if err != nil {
 			return Operand{}, err
 		}
 		return Operand{SQL: g.d.In(v, list, x.Not), T: bt}, nil
 
 	case *storage.PBetween:
-		ops, err := g.exprs([]storage.PlanExpr{x.X, x.Lo, x.Hi})
+		ops, err := g.exprsWith(g.exprAnyScale, []storage.PlanExpr{x.X, x.Lo, x.Hi})
 		if err != nil {
 			return Operand{}, err
 		}
@@ -406,7 +446,7 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		if err != nil {
 			return Operand{}, err
 		}
-		return Operand{SQL: g.d.Like(ops[0], ops[1], x.Not), T: storage.ColType{Kind: storage.ValBool}}, nil
+		return Operand{SQL: g.d.Like(ops[0], likePattern(x.Pattern, ops[1]), x.Not), T: storage.ColType{Kind: storage.ValBool}}, nil
 
 	case *storage.PCase:
 		var b strings.Builder
@@ -414,12 +454,12 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 		var operand Operand
 		if x.Operand != nil {
 			var err error
-			if operand, err = g.expr(x.Operand); err != nil {
+			if operand, err = g.exprAnyScale(x.Operand); err != nil {
 				return Operand{}, err
 			}
 		}
 		for _, w := range x.Whens {
-			c, err := g.expr(w.Cond)
+			c, err := g.exprAnyScale(w.Cond)
 			if err != nil {
 				return Operand{}, err
 			}
@@ -461,7 +501,7 @@ func (g *gen) expr(e storage.PlanExpr) (Operand, error) {
 	case *storage.PCall:
 		return g.call(x)
 	case *storage.PCast:
-		op, err := g.expr(x.X)
+		op, err := g.exprAnyScale(x.X)
 		if err != nil {
 			return Operand{}, err
 		}
@@ -510,10 +550,6 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 	}
 	ob.WriteString(")")
 	over := ob.String()
-
-	exact := func(arg Operand) string { // decimal -> ichki shakl (kanonik shkala kafolati bilan)
-		return g.d.ToExact(g.d.Cast(arg, arg.T), arg.T)
-	}
 	switch c.Func {
 	case "ROW_NUMBER", "RANK", "DENSE_RANK":
 		return Operand{SQL: c.Func + "()" + over, T: c.T}, nil
@@ -521,7 +557,7 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 		if c.Star {
 			return Operand{SQL: "COUNT(*)" + over, T: c.T}, nil
 		}
-		arg, err := g.expr(c.Args[0])
+		arg, err := g.exprAnyScale(c.Args[0])
 		if err != nil {
 			return Operand{}, err
 		}
@@ -532,9 +568,12 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 			return Operand{}, err
 		}
 		if arg.T.Kind == storage.ValDecimal {
-			return Operand{SQL: g.d.FromExact(c.Func+"("+exact(arg)+")"+over, arg.T), T: c.T}, nil
+			in, err := g.exact(arg)
+			// Aniqlik natijaniki (c.T): argument turiga qaytarilsa yiğindi PostgreSQL'da siğmasdi (numeric field overflow).
+			return Operand{SQL: g.d.FromExact(c.Func+"("+in+")"+over, windowT(c.T.Precision, arg.T)), T: c.T}, err
 		}
-		return Operand{SQL: c.Func + "(" + arg.SQL + ")" + over, T: c.T}, nil
+		// Item - satrda ikkilik tartib (PostgreSQL COLLATE "C"), oddiy MIN/MAX va ORDER BY bilan bir xil.
+		return Operand{SQL: c.Func + "(" + g.d.Item(arg) + ")" + over, T: c.T}, nil
 	case "AVG":
 		arg, err := g.expr(c.Args[0])
 		if err != nil {
@@ -542,7 +581,12 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 		}
 		sum := Operand{SQL: "SUM(" + arg.SQL + ")" + over, T: arg.T}
 		if arg.T.Kind == storage.ValDecimal {
-			sum.SQL = g.d.FromExact("SUM("+exact(arg)+")"+over, arg.T)
+			in, err := g.exact(arg)
+			if err != nil {
+				return Operand{}, err
+			}
+			sum.T = windowT(c.T.Precision, arg.T)
+			sum.SQL = g.d.FromExact("SUM("+in+")"+over, sum.T)
 		}
 		cnt := Operand{SQL: "NULLIF(COUNT(" + arg.SQL + ")" + over + ", 0)", T: storage.ColType{Kind: storage.ValInt}}
 		sql, err := g.d.Arith("/", sum, cnt, c.T)
@@ -551,6 +595,15 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 		args, err := g.exprs(c.Args)
 		if err != nil {
 			return Operand{}, err
+		}
+		// Yalang'oç matn literali va NULL PostgreSQL'da "unknown" turida - LAG/LEAD uni qabul qilmaydi.
+		if l, ok := c.Args[0].(*storage.PLiteral); ok {
+			switch {
+			case l.T.Kind == storage.ValNull && len(args) == 3:
+				args[0].SQL = "NULLIF(" + args[2].SQL + ", " + args[2].SQL + ")" // NULL, standart qiymat turida
+			case l.T.Kind == storage.ValNull || l.T.Kind == storage.ValString:
+				args[0].SQL = "CAST(" + args[0].SQL + " AS TEXT)"
+			}
 		}
 		parts := []string{g.coerce(args[0], c.T).SQL}
 		if len(args) >= 2 {
@@ -562,6 +615,60 @@ func (g *gen) window(c *storage.PCall) (Operand, error) {
 		return Operand{SQL: c.Func + "(" + strings.Join(parts, ", ") + ")" + over, T: c.T}, nil
 	}
 	return Operand{}, fmt.Errorf("sqlgen: %s oyna funksiyasi sifatida qo'llab-quvvatlanmaydi", c.Func)
+}
+
+// windowT - oyna yiğindisining turi: aniqlik natijaniki, şkala argumentniki (içki şakl şu şkalada).
+func windowT(precision int, arg storage.ColType) storage.ColType {
+	return storage.ColType{Kind: storage.ValDecimal, Precision: precision, Scale: arg.Scale}
+}
+
+// exact - decimal argumentning oyna uçun içki şakli (kanonik şkala kafolati bilan). Içki şakl butun son bölgan dialektda
+// (SQLite, int64) 18 raqamdan uzun qiymat CAST'da JIM 9223372036854775807 ga qisiladi - bunday tur uçun siğmagan qiymat xato beradi.
+func (g *gen) exact(arg Operand) (string, error) {
+	x := g.d.Cast(arg, arg.T)
+	in := g.d.ToExact(x, arg.T)
+	if in == x || arg.T.Precision <= 18 {
+		return in, nil
+	}
+	safe := 18
+	if arg.T.Scale > 0 {
+		safe++ // nuqta
+	}
+	it := storage.ColType{Kind: storage.ValInt}
+	overflow, err := g.d.Arith("+", Operand{SQL: "9223372036854775807", T: it}, Operand{SQL: "LENGTH(" + x + ")", T: it}, it)
+	return fmt.Sprintf("CASE WHEN LENGTH(%s) <= %d THEN %s WHEN %s = %s THEN %s ELSE %s END",
+		x, safe, in, g.d.FromExact(in, arg.T), x, in, overflow), err
+}
+
+// likePattern - namuna oxiridagi yakka `\` oddiy belgi (qoçiradigan narsasi yöq): PostgreSQL bunday namunani rad etadi,
+// şuning uçun u juftlanadi.
+func likePattern(e storage.PlanExpr, p Operand) Operand {
+	if l, ok := e.(*storage.PLiteral); ok && !strings.HasSuffix(l.Text, `\`) {
+		return p
+	}
+	p.SQL = fmt.Sprintf(`(CASE WHEN (LENGTH(%[1]s) - LENGTH(RTRIM(%[1]s, '\'))) %% 2 = 1 THEN %[1]s || '\' ELSE %[1]s END)`, p.SQL)
+	return p
+}
+
+// substringArgs - SUBSTRING(s, boş[, uzunlik]) uçun yagona qoida: [boş, boş+uzunlik) örinlarining matn bilan kesişmasi, manfiy
+// uzunlik - böş matn. Backend'larning özi farq qiladi: SQLite manfiy boşni oxiridan sanaydi, PostgreSQL manfiy uzunlikda xato beradi.
+func substringArgs(es []storage.PlanExpr, a []Operand) []Operand {
+	isLit := func(i int) bool { // işorasiz butun literal (manfiysi PUnary bölib keladi)
+		l, ok := es[i].(*storage.PLiteral)
+		return ok && l.T.Kind == storage.ValInt
+	}
+	if isLit(1) && strings.Trim(a[1].SQL, "0") != "" && (len(a) < 3 || isLit(2)) {
+		return a // oddiy holat: boş >= 1, uzunlik >= 0
+	}
+	st := a[1].SQL
+	out := []Operand{a[0], {SQL: "(CASE WHEN " + st + " < 1 THEN 1 ELSE " + st + " END)", T: a[1].T}}
+	if len(a) == 3 {
+		n := a[2].SQL
+		cut := "(" + n + " + " + st + " - 1)"
+		out = append(out, Operand{T: a[2].T, SQL: "(CASE WHEN " + st + " < 1 THEN CASE WHEN " + cut + " < 0 THEN 0 ELSE " + cut + " END" +
+			" WHEN " + n + " < 0 THEN 0 ELSE " + n + " END)"})
+	}
+	return out
 }
 
 func (g *gen) call(c *storage.PCall) (Operand, error) {
@@ -588,6 +695,9 @@ func (g *gen) call(c *storage.PCall) (Operand, error) {
 		for i := range args {
 			args[i] = g.coerce(args[i], c.T)
 		}
+	}
+	if c.Func == "SUBSTRING" {
+		args = substringArgs(c.Args, args)
 	}
 	sql, err := g.d.Func(c.Func, args, c.T)
 	return Operand{SQL: sql, T: c.T}, err

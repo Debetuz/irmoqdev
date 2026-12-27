@@ -1,9 +1,13 @@
 package query
 
 import (
+	"context"
 	"os"
+	"sort"
 	"strings"
 	"testing"
+
+	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // readDocsBlocks — docs/query_examples.md dagi barcha ```irmoq bloklari.
@@ -28,6 +32,40 @@ func readDocsBlocks(t *testing.T) []string {
 		}
 	}
 	return blocks
+}
+
+// Hujjat "bajarib köradi" deydi - bloklar demo sxemada ikkala backend'da haqiqatan bajariladi va natija bir xil.
+func TestDocsExamplesRun(t *testing.T) {
+	reg := demoReg(t)
+	backends := setupBackends(t, reg)
+	all := map[string]any{"MinPrice": "10.50", "AsOf": "2026-09-30T23:59:59Z", "From": "2026-01-01T00:00:00Z", "To": "2026-12-31T00:00:00Z"}
+	for _, src := range readDocsBlocks(t) {
+		plan, err := Prepare(src, reg)
+		if err != nil {
+			t.Errorf("%v\n%s", err, src)
+			continue
+		}
+		args := map[string]any{}
+		for _, p := range plan.Params {
+			args[p.Name] = all[p.Name]
+		}
+		var first string
+		for i, b := range backends {
+			res, err := RunPlan(context.Background(), b.eng, plan, args, storage.QueryOptions{})
+			if err != nil {
+				t.Errorf("%s: %v\n%s", b.name, err, src)
+				continue
+			}
+			lines := strings.Split(dumpRows(&storage.QueryResult{Columns: res.Columns, Rows: res.Rows}), "\n")
+			sort.Strings(lines[1:]) // ORDER BY'siz sörovda qatorlar tartibi belgilanmagan
+			got := strings.Join(lines, "\n")
+			if i == 0 {
+				first = got
+			} else if got != first {
+				t.Errorf("backend'lar farq qiladi:\n%s\n%s\n%s", src, first, got)
+			}
+		}
+	}
 }
 
 // Hujjatdagi barcha irmoq bloklari parser bilan o'qilishi kerak — hujjat va til bir-biridan uzoqlashib ketmasligi uchun.
