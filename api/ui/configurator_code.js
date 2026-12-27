@@ -531,6 +531,16 @@ function yamlTokens(line, state) {
   return { tokens: out.length ? out : [{ startIndex: 0, scopes: "" }], endState: st };
 }
 
+// Markdown içidagi kod bölagi (```yaml) va <style>/<script>: Monaco şu tilning faylini serverdan söraydi, bizning
+// tarqatmada esa faqat Markdown bor (monaco/README.md) - har oçilişda 404 va uşlanmagan xato çiqardi. YAML va Tengo
+// bölagi öz tillarimizga ulanadi, qolgani oddiy kod matni bölib qoladi.
+function limitMarkdownEmbeds(tk) {
+  const at = tk.root.findIndex((r) => r[1] && r[1].nextEmbedded);
+  const embed = (names, id) => [new RegExp("^\\s*```\\s*(" + names + ")\\b.*$"), { token: "string", next: "@codeblockgh", nextEmbedded: id }];
+  tk.root.splice(at, 1, embed("yaml|yml", YAML_LANG), embed("tengo", "tengo"), [/^\s*```\s*[\w\/\-#]+.*$/, { token: "string", next: "@codeblock" }]);
+  tk.tag = tk.tag.map((r) => (JSON.stringify(r[1]).includes("nextEmbedded") ? [r[0], "tag", "@pop"] : r));
+}
+
 function registerYamlLanguage() {
   monaco.languages.register({ id: YAML_LANG });
   monaco.languages.setLanguageConfiguration(YAML_LANG, {

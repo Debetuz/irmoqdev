@@ -1011,8 +1011,36 @@ func TestUI_ConfiguratorViewAndQuery(t *testing.T) {
 
 	// Kod: Tengo'da query.run(...), YAML'dagi query: içida matnning özi.
 	p.until("skript joyi", `(() => {
-		const m = monaco.editor.createModel("name: X\nquery: |\n  SELECT 1\nscript_inline: |\n  a := 1\n", "yaml");
+		const m = monaco.editor.createModel("name: X\nquery: |\n  SELECT 1\nscript_inline: |\n  a := 1\n", YAML_LANG);
 		const ok = !inScript(m, 3) && inScript(m, 5) && !inScript(m, 1);
 		m.dispose();
 		return ok; })()`)
+}
+
+// Markdown içidagi kod bölagi (```yaml, ```json), HTML tegi va HTML çop şakli: Konfigurator tarqatmada yöq til faylini söramaydi.
+// Avval AGENTS.md oçilsa yaml.js uçun 404 çiqardi, TestUI_ConfiguratorViewAndQuery ham şundan vaqti-vaqti bilan yiqilardi.
+func TestUI_ConfiguratorMarkdownBlocks(t *testing.T) {
+	md := "# X\n\n```yaml\nkind: catalog\n```\n\n```tengo\nreject(\"x\")\n```\n\n```json\n{\"a\": 1}\n```\n\n<style>p { color: red }</style>\n<script>let a = 1</script>\n\n# Y\n"
+	a := startAppWith(t, func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, "BLOCKS.md"), []byte(md), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && (state.files || []).length > 5`)
+	for _, f := range []string{"AGENTS.md", "BLOCKS.md"} {
+		p.until(f, `openFile(`+js(f)+`).then(() => state.activePath === `+js(f)+` && editor.getModel().getLanguageId() === "markdown")`)
+		p.until("bölaklar", `(monaco.editor.tokenize(editor.getValue(), "markdown"), true)`)
+	}
+	// YAML bölagi öz tilimiz bilan böyaladi, blokdan keyingi sarlavha yana Markdown.
+	if got := p.str(`(() => { const l = monaco.editor.tokenize(editor.getValue(), "markdown"); return [l[3][0].type, l[3][0].language, l[7][0].language, l[11][0].language, l[17][0].type].join(" "); })()`); got != "type irmoq-yaml tengo markdown keyword.md" {
+		t.Errorf("böyaş: %s", got)
+	}
+	p.until("HTML çop şakli", `(ow.open || openObject("document", "Sale", "templates"), ow.editors.some((e) => e.getValue().includes("<")))`)
+	// Monaco til faylini darhol emas, böyaş paytida söraydi: hamma sörov tugagaç röyxat olinadi.
+	p.until("sörovlar tinçidi", `new Promise((ok) => setTimeout(() => ok(true), 1000))`)
+	if got := p.str(`performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /basic-languages|vs\/language/.test(n) && !n.endsWith("/markdown.js")).join(" ")`); got != "" {
+		t.Errorf("tarqatmada yöq fayl söraldi: %s", got)
+	}
 }

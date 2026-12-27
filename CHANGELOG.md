@@ -64,6 +64,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Hisobotda davr boşi tugaşidan keyin bölsa xato çiqadi.
 - Kiriş oynasida dastur nomi va til tanlovi (yangi oçiq marşrut `GET /api/v1/app/info`).
 - Guruhlab ötkazişda tanlanmagan holat uçun izoh; Konfiguratorda «Versiyalar» va SI oynalari Escape bilan yopiladi.
+- Konfiguratorda `.md` fayl yoki HTML çop şakli oçilganda brauzer dasturda yöq fayllarni (`yaml.js`, `html.js`) söramaydi;
+  Markdown içidagi YAML va Tengo bölagi böyaladi.
 
 **Bosma şakl va namunalar**
 

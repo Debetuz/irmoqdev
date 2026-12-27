@@ -1067,7 +1067,8 @@ function loadMonaco() {
     // Manzil configurator.html dagi loader.js dan (versiya bitta joyda). Muharrir menyusi: rus yoki ingliz.
     const base = document.getElementById("monaco-loader").getAttribute("src").replace(/\/loader\.js$/, "");
     require.config({ paths: { vs: base }, "vs/nls": { availableLanguages: { "*": i18n.lang === "en" ? "" : "ru" } } });
-    require(["vs/editor/editor.main"], () => {
+    require(["vs/editor/editor.main", "vs/basic-languages/markdown/markdown"], (_main, md) => {
+      limitMarkdownEmbeds(md.language.tokenizer);
       registerTengoLanguage();
       registerYamlLanguage();
       registerQueryLanguage();
@@ -3062,7 +3063,7 @@ function owTemplates(pane) {
         }
         if (kind === "html") {
           return el("div", { class: "rd-block" }, head, el("p", { class: "muted" }, t("cfg.pf_html_hint")),
-            scriptBox(pf.html, (v) => { pf.html = v; dirty(); }, 320, "html"));
+            scriptBox(pf.html, (v) => { pf.html = v; dirty(); }, 320, "plaintext")); // HTML tili tarqatmada yöq (monaco/README.md)
         }
         return el("div", { class: "rd-block" }, ...head,
           owRowEl(t("cfg.tpl_heading"), txt("heading", "{number}")),
