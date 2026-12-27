@@ -40,6 +40,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Skript: `5 == decimal("5")` endi `true`.** Tenglik (`==`, `!=`) decimal qaysi tomonda tursa ham qiymat böyiça; avval son yoki
   matn çapda bölsa javob jim `false` edi. **Diqqat:** şunday yozilgan şart endi boşqa tarmoqqa ötişi mumkin. Arifmetika va
   `<`, `>` da decimal avvalgidek çapda turadi (aks holda aniq xato çiqadi). Test: `TestScript_DecimalEqualityBothSides`.
+- **`posting: false` ni server ham bajaradi.** Avval faqat tugma yaşirinardi, API, işlov yoki 1C dan yuklaş orqali hujjat
+  baribir ötardi. Endi 400 va sababi qaytadi. Ilgari ötkazilgan hujjatni tahrirlaş va bekor qiliş oçiq; kalitsiz, tugmasi özi
+  yaşiringan tur avvalgidek API orqali ötadi. Test: `TestSQLite_PostingFalse_ServerRefuses`.
 
 **Huquqlar (xatti-harakat özgardi)**
 

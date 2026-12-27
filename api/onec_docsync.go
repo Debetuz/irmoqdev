@@ -510,6 +510,9 @@ func jsonRoundTrip(v any) (map[string]any, error) {
 
 // postStored - saqlangan hujjatni o'z sanasi bilan o'tkazish (POST .../post kabi, savolsiz - REST).
 func (s *Server) postStored(r *http.Request, doc *metadata.DocumentDef, id string) (time.Time, error) {
+	if err := requirePostable(doc); err != nil {
+		return time.Time{}, err
+	}
 	return s.postStoredCtx(r.Context(), principalName(r), doc, id)
 }
 

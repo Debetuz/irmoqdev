@@ -12,7 +12,7 @@ import (
 // Xulosa eʼlondan çiqadi: harakat, skript, davr yopiş, taşqi çaqiruv, kelişuv, kassir ekrani yöq VA konfiguratsiyaning heç
 // bir faylida şu hujjatning `posted` maydoniga qaralmaydi. Ikkinçi şart mavjud konfiguratsiyalar uçun: harakatsiz "Buyurtma"
 // ötkazilgan bölsagina hisobotga kiradigan bölsa, tugma yöqolişi hisobotni böşatib qöyardi. Şubha bölsa tugma qoladi.
-// `posting: true|false` xulosani almaştiradi. Server (API) buni tekşirmaydi: bunday hujjatni ötkaziş zararsiz.
+// `posting: true|false` xulosani almaştiradi; `posting: false` ni server ham rad etadi (api, requirePostable).
 
 // schemaTexts - sxema xeşiga yozilayotgan hamma narsani (YAML, skript, modul) matn sifatida ham yig'adi.
 type schemaTexts struct {
