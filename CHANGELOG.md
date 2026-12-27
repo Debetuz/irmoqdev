@@ -7,9 +7,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## 0.60.4 (çiqarilmagan)
 
-Sinovda topilgan mayda kamçiliklar (C-F28, C-F29, C-F30, C-F32, C-F33, C-F34). Yangi YAML kaliti yöq.
-**Diqqat:** yangilaşdan oldin `irmoq check` ni yurgizing - skriptdagi nomi notöğri konstanta, rol va dataset endi
-ogohlantiriş beradi, skript işlaganda esa xato böladi (avval jim ötib ketardi).
+Sinovda topilgan mayda kamçiliklar (C-F27 - C-F30, C-F32 - C-F34, C-F36 - C-F49, D-F4, D-F13). Yangi YAML kaliti:
+paket manifestida `synonyms:` (ixtiyoriy).
+**Diqqat:** yangilaşdan oldin `irmoq check` va `irmoq test` ni yurgizing:
+- skriptdagi nomi notöğri konstanta, rol va dataset endi ogohlantiriş beradi, skript işlaganda esa xato böladi (avval
+  jim ötib ketardi);
+- sxema qoidalari qattiqlaşdi (pastdagi "Sxema tekşiruvi" bandi): ilgari jim qabul qilingan notöğri qiymat endi xato;
+- bironta ham `assert` bajarilmagan test endi yiqiladi, `assert.role_can` yöq obyektni qabul qilmaydi.
 
 - Matndagi körinmas 0 kodli (NUL) belgi ikkala bazada ham rad etiladi. Avval SQLite saqlar, PostgreSQL xato berardi.
 - Majburiy matn maydoniga faqat böş joy yozib bölmaydi - formada ham, API orqali ham. API orqali aniq böş matn (`""`)
@@ -24,6 +28,25 @@ ogohlantiriş beradi, skript işlaganda esa xato böladi (avval jim ötib ketard
 - Skriptda yöq konstanta (`constants.zzz`), rol (`notify("role:Zzz")`) va dataset (`dataset.put("Zzz")`) xato beradi;
   `irmoq check` va Konfigurator ularni qatori bilan oldindan körsatadi. Eʼlon qilingan, lekin qiymati kiritilmagan
   konstanta avvalgidek `undefined`. Testlar: `TestScript_UnknownNamesAreErrors`, `internal/schemacheck/names_test.go`.
+- Baza xatolari (C-F27): drayverning xom matni ("pq: ...", "constraint failed ...") foydalanuvçiga çiqmaydi. Notöğri
+  havola, juda katta son, UUID bölmagan identifikator, band baza ikkala bazada bir xil kod va bir xil özbekça matn
+  beradi; nomaʼlum drayver xatosi 500 `internal`, tafsiloti faqat xatolar jurnalida (ID böyiça). UUID bölmagan qiymat
+  böyiça filtr PostgreSQL'da ham böş röyxat qaytaradi. Test: `TestDBErrors_SameOnBothBackends`.
+- Sxema tekşiruvi: matn uzunligi 10485760 dan oşmaydi (C-F38); PostgreSQL xizmat ustunlari nomi (`ctid`, `xmin` ...) band
+  (C-F39); butun son maydonida kasr çegara (C-F40), `^...$` ni aylanib ötadigan `pattern` (C-F41), skript global nomi
+  bilan bir xil böladigan bölim nomi (C-F42), konstantaning notöğri boşlanğiç qiymati (C-F43), egalik aylanasi (C-F44),
+  bölimda takror obyekt (C-F46) va notaniş `kind` (C-F49) - aniq xato. Rolda `edit_posted` bor, `write` yöq bölsa va
+  rol yöq obyektga ruxsat bersa - ogohlantiriş (C-F45). YAML xatolari özbekça, qator raqami bilan.
+- `irmoq check` sxema xatosini `XATO (sxema): fayl:qator: matn` körinişida, bittadan qatorda beradi (C-F37).
+- `irmoq test`: yiqilgan tekşiruvning fayl va qatori körinadi, `tests/` içidagi papkalar ham öqiladi (C-F36).
+- Işlovning ixtiyoriy parametri berilmasa ham işlov işlaydi: matn - böş, qolganlari - qiymatsiz (C-F47).
+  Test: `TestProcessor_OptionalParams`.
+- Paket nomi tört tilda: manifestda `synonyms:` (C-F48).
+- Hujjat tarixida ötkazişdan çiqarilgan harakatlar registr nomi va odatdagi ustunlari bilan (avval jadval nomi va JSON).
+  `GET .../unpost-log` javobida yangi `sources`. Savdo 2.0.1 va Korxona 1.1.1 hujjatlarida `history: true`: kim, qaçon va
+  nimani özgartirgani körinadi (D-F13). Test: `TestUI_DocumentHistory`.
+- Korxona, qölda provodka: har qatorda debet va kredit uçun analitika ustunlari. Avval 26 hisobdan 17 tasi bilan
+  ötkazib bölmasdi (D-F4). Test: `configs/korxona/tests/manual_operation.tengo`.
 - Testlar: Windows'da vaqtinça papkani tozalaş baʼzan "directory is not empty" bilan yiqilardi (antivirus faylni uşlab
   turadi). Baza oçadigan hamma test endi `testutil.TempDir` işlatadi (öçirişni takrorlaydi), buni
   `TestTempDir_UsedForDatabases` tekşiradi.
