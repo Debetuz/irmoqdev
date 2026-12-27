@@ -199,11 +199,9 @@ moslashtirilgan (bizning avvalgi "har doim append-only" g'oyamiz rad etildi):
 jadvalda har doim faqat 1 ta joriy qator (UPSERT, `period` ustuni yo'q).
 Masalan "tovarning birlamchi ombori". `audit_trail: true` (ixtiyoriy,
 faqat `periodic: false` bilan birga — aks holda validatsiya xatosi) —
-yoqilsa, o'zgarish bo'lganda diff (JSONB) `sys_audit_log`ga yoziladi
-(batafsil dizayn — CLAUDE.md, "Qaror qilingan dizaynlar"). Bu — GoBD/SOX
-audit talabini asosiy jadvalni append-only qilmasdan qoplaydi. **Hali
-qurilmagan** (CLAUDE.md, Deferred) — hozircha `audit_trail: true` DDL
-generatsiyasida aniq xato bilan rad etiladi.
+yoqilsa, o'zgarish bo'lganda diff (JSONB) `sys_audit_log`ga yoziladi.
+Bu — audit talabini asosiy jadvalni append-only qilmasdan qoplaydi. Jurnalni
+administrator `GET /api/v1/info-registers/{name}/audit?limit=N&offset=M` orqali öqiydi.
 
 **`recorder: true` — hujjatga bo'ysunuvchi registr (2026-09-14)** — 1С'dagi
 "подчинён регистратору". Qatorlarni faqat hujjat yozadi: hujjat YAML'ida
@@ -453,11 +451,8 @@ states: [Draft, ManagerApproval, ReadyForPayment]
 ```
 
 **IXTIYORIY** — bo'sh bo'lsa (yoki umuman yozilmasa), hujjatda State Machine
-yo'q. **2026-08-21 qaror:** strukturaviy o'tish grafigi (qaysi holatdan
-qaysi holatga o'tish MUMKIN — `ChartOfCalculations.Displaces`dagi kabi)
-METADATA darajasida YO'Q — bu ataylab: o'tishlarni `TengoScript`ning o'zi
-nazorat qiladi, engine faqat holat NOMLARINI (va ularning tartibini,
-implicit `state` ustuni orqali) biladi. `storage/postgres` bu ustunni
+yo'q. Ruxsat etilgan o'tishlarni `state_route:` bilan e'lon qilish mumkin (`docs/schema_keys.md`); u yozilmasa,
+o'tishlarni skriptning o'zi nazorat qiladi. `storage/postgres` bu ustunni
 allaqachon generatsiya qiladi (VARCHAR + CHECK + birinchi holat DEFAULT,
 `type: enum` bilan bir xil `pgEnumCheck` mexanizmi orqali) — pay-as-you-go:
 `states` bo'sh bo'lsa, `state` ustuni umuman yaratilmaydi. Bu — Проведение

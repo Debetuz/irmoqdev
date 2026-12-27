@@ -2,6 +2,7 @@ package storage
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -28,6 +29,49 @@ type ShortageError struct {
 
 func (e *ShortageError) Error() string { return e.Err.Error() }
 func (e *ShortageError) Unwrap() error { return e.Err }
+
+// ShortagesError - bir amalda bir neça yetişmovçilik (0.61). errors.As(*ShortageError) birinçisini, errors.Is
+// ErrInsufficientStock ni topaveradi.
+type ShortagesError struct {
+	List []*ShortageError // kamida ikkita, harakatlar tartibida
+}
+
+// shortagesInText - texnik matnga (jurnal, «Batafsil») çiqadigan soni; qolgani faqat son bilan.
+const shortagesInText = 10
+
+func (e *ShortagesError) Error() string {
+	var b strings.Builder
+	for i, s := range e.List {
+		if i == shortagesInText {
+			fmt.Fprintf(&b, "; yana %d ta", len(e.List)-i)
+			break
+		}
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		b.WriteString(s.Error())
+	}
+	return b.String()
+}
+
+func (e *ShortagesError) Unwrap() []error {
+	out := make([]error, len(e.List))
+	for i, s := range e.List {
+		out[i] = s
+	}
+	return out
+}
+
+// Shortages - topilgan yetişmovçiliklar bitta xato bölib: böş - nil, bitta - öşa ShortageError, köp - ShortagesError.
+func Shortages(list []*ShortageError) error {
+	switch len(list) {
+	case 0:
+		return nil
+	case 1:
+		return list[0]
+	}
+	return &ShortagesError{List: list}
+}
 
 // PeriodLockedError - hujjat sanasi yopilgan davrda. Doc nol bölişi mumkin (keyingi davr yopilgan). Role - taqiq şu
 // rolniki (rolelock.go); böş - umumiy sana.

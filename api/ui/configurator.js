@@ -366,13 +366,21 @@ function diffView(a, b) {
   return pre;
 }
 
+// escClose - oynani Escape bilan ham yopadi; qaytgani - yopiş funksiyasi.
+function escClose(overlay) {
+  const close = () => { document.removeEventListener("keydown", onKey); overlay.remove(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  return close;
+}
+
 // showAIAssistant (B56) - so'z bilan tavsif -> takliflar -> farqni ko'riş -> tanlab qabul qiliş. Suhbat oyna yopilguncha saqlanadi.
 const aiHistory = [];
 async function showAIAssistant() {
   const overlay = el("div", { class: "cfg-overlay" });
   const box = el("div", { class: "cfg-modal ai-modal" });
   overlay.append(box);
-  const close = () => overlay.remove();
+  const close = escClose(overlay);
   overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
   document.body.append(overlay);
   const log = el("div", { class: "ai-log" });
@@ -438,7 +446,7 @@ async function showVersions() {
   const overlay = el("div", { class: "cfg-overlay" });
   const box = el("div", { class: "cfg-modal" });
   overlay.append(box);
-  const close = () => overlay.remove();
+  const close = escClose(overlay);
   overlay.addEventListener("click", (e) => { if (e.target === overlay) close(); });
   document.body.append(overlay);
   const diffBox = el("pre", { class: "cfg-diff" });
@@ -464,7 +472,7 @@ async function showVersions() {
         if (!confirm(t("cfg.versions_rollback_confirm", { id: v.id }))) return;
         try { const r = await api("POST", "/api/v1/configurator/versions/" + encodeURIComponent(v.id) + "/rollback"); setStatus(r.note, "ok"); close(); } catch (err) { setStatus(err.message, "err"); }
       });
-      return el("tr", null, el("td", null, new Date(v.created_at).toLocaleString()), el("td", null, v.user || ""), el("td", null, v.note || ""), el("td", null, String(v.files)), el("td", null, cmp, " ", rb));
+      return el("tr", null, el("td", null, new Date(v.created_at).toLocaleString(i18n.lang === "en" ? "en-GB" : "ru-RU")), el("td", null, v.user || ""), el("td", null, v.note || ""), el("td", null, String(v.files)), el("td", null, cmp, " ", rb));
     });
     box.replaceChildren(
       el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.versions")), el("button", { type: "button", onclick: close }, "✕")),

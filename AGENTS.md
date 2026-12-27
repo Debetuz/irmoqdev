@@ -776,7 +776,12 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
     by `posting` after the register insert and by `document.Unpost` after
     the delete, inside the transaction): if the operation DECREASED a key and
     its current balance is negative, the whole operation fails with
-    `storage.ErrInsufficientStock` (422). Keys the operation did not
+    `storage.ErrInsufficientStock` (422). The refusal lists EVERY short key
+    of every register of the document, not the first one (2026-12-27):
+    `CheckNonNegative` returns a list, the caller collects it over all
+    registers and ends with `storage.Shortages(list)`; the API adds
+    `info.shortages` and `shortages_total`. Balances are read in batches of
+    200 keys, never one query per key. Keys the operation did not
     decrease are never refused, so a negative balance can still be fixed.
     The "later document" unpost check (`HasLaterMovement`) applies only to
     order-dependent balance registers (rule 62; `document.laterBlocks`,

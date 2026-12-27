@@ -12,6 +12,7 @@ totals:
   enabled: true
 resources:
   - name: amount
+    non_negative: false
     synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}
     type: decimal
     precision: 18

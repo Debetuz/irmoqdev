@@ -57,11 +57,32 @@ indexes:
   - {fields: [pinfl], unique: true}
 order_by: [title]
 form:
-  groups:
-    - {title: "", fields: [title, tin, pinfl], columns: 2}
-    - {title: "", fields: [phone, address], columns: 1, page: "Контакты"}
-    - {title: "", fields: [price_type], columns: 1, page: "Продажи"}
-    - {title: "", fields: [onec_id], columns: 1, page: "1С"}
+  layout:
+    - pages: tabs
+      items:
+        - page: main
+          synonyms: {ru: "Основное", uz-Cyrl: "Асосий", uz-Latn: "Asosiy", en: "Main"}
+          items:
+            - group: head
+              cols: 2
+              hide_title: true
+              items:
+                - {field: title}
+                - {field: tin}
+                - {field: pinfl}
+        - page: contacts
+          synonyms: {ru: "Контакты", uz-Cyrl: "Алоқа", uz-Latn: "Aloqa", en: "Contacts"}
+          items:
+            - {field: phone}
+            - {field: address}
+        - page: sales
+          synonyms: {ru: "Продажи", uz-Cyrl: "Сотув", uz-Latn: "Sotuv", en: "Sales"}
+          items:
+            - {field: price_type}
+        - page: onec
+          synonyms: {ru: "1С", uz-Cyrl: "1С", uz-Latn: "1C", en: "1C"}
+          items:
+            - {field: onec_id}
 onec:
   source: buh
   object: Catalog_Контрагенты

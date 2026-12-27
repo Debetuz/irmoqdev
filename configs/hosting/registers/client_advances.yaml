@@ -17,6 +17,7 @@ totals:
   enabled: true
 resources:
   - name: amount
+    non_negative: false
     synonyms: {ru: "Остаток аванса (UZS)", uz-Cyrl: "Аванс қолдиғи (сўм)", uz-Latn: "Avans qoldig'i", en: "Advance balance"}
     type: decimal
     precision: 18

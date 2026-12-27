@@ -4,3 +4,4 @@ synonyms: {ru: "Мини-касса", uz-Cyrl: "Мини-касса", uz-Latn: "
 version: 1.0.0
 category: savdo
 packages: [kassa]
+min_platform: "0.48"

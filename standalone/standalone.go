@@ -149,13 +149,13 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	}
 
 	if fresh {
-		if err := initDatabase(ctx, eng, reg); err != nil {
+		if err := initDatabase(ctx, eng, reg, opts.Lang); err != nil {
 			_ = eng.Close()
 			removeDBFiles(opts.DBPath)
 			return fmt.Errorf("yangi ma'lumotlar fayli tayyorlanmadi (chala fayl o'chirildi): %w", err)
 		}
 		logf("yangi ma'lumotlar fayli yaratildi: %s", opts.DBPath)
-	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, layerErr != nil, logf); err != nil {
+	} else if err := checkSchemaVersion(ctx, eng, reg, opts.DBPath, opts.AllowDestructive, layerErr != nil, logf, opts.Lang); err != nil {
 		var fr *formatRollbackError
 		if errors.As(err, &fr) {
 			_ = eng.Close()
@@ -277,7 +277,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 
 // initDatabase — yangi faylga DDL, Hisoblar rejasi seed va sxema versiyasini
 // yozadi.
-func initDatabase(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry) error {
+func initDatabase(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, lang ...string) error {
 	ddl, err := sqlite.GenerateDDL(reg)
 	if err != nil {
 		return fmt.Errorf("DDL generatsiyasida xato: %w", err)
@@ -289,7 +289,7 @@ func initDatabase(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaR
 	if err := sqlite.SeedAllChartsOfAccounts(ctx, eng.DB(), reg); err != nil {
 		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
 	}
-	if err := appmigrate.Run(ctx, eng, reg, func(string, ...any) {}); err != nil {
+	if err := appmigrate.Run(ctx, eng, reg, func(string, ...any) {}, lang...); err != nil {
 		return fmt.Errorf("ma'lumot migratsiyasida xato: %w", err)
 	}
 	if _, err := eng.DB().ExecContext(ctx, "INSERT INTO "+metaTable+" (key, value) VALUES (?, ?)", metaSchemaVersion, reg.Version); err != nil {
@@ -350,7 +350,7 @@ func updateBackup(ctx context.Context, path string) (string, error) {
 // layerFallback - qatlam bilan sxema yuklanmagan, reg = asos (B64): bazada qatlam qo'shgan jadval/ustunlar
 // qolgan bo'lishi mumkin, shuning uchun tuzilma farqi rad etilmaydi (migratsiya baribir faqat qo'shadi) va
 // bazadagi sxema versiyasi yangilanmaydi - qatlam tuzatilgach keyingi ishga tushish qayta tekshiradi.
-func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, logf func(format string, args ...any)) (err error) {
+func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.SchemaRegistry, path string, destructive, layerFallback bool, logf func(format string, args ...any), lang ...string) (err error) {
 	// Şu oçişda saqlaş formati yangilangan, keyin esa moslaştiriş (tuzilma, indeks, hisoblar, maʼlumot migratsiyasi)
 	// xato bergan bölsa - format ham bekor bölişi kerak: çaqiruvçi bazani format yangilanişidan oldingi zaxiradan
 	// tiklaydi (formatRollbackError). Aks holda baza yangi formatda, eski sxema versiyasida qolardi: yangi dastur uni
@@ -478,7 +478,7 @@ func checkSchemaVersion(ctx context.Context, eng *sqlite.Engine, reg *metadata.S
 		return fmt.Errorf("Hisoblar rejasi seed qilishda xato: %w", err)
 	}
 	if !layerFallback {
-		if err := appmigrate.Run(ctx, eng, reg, logf); err != nil {
+		if err := appmigrate.Run(ctx, eng, reg, logf, lang...); err != nil {
 			// Tuzilma o'zgarishlari (yangi ustunlar) saqlangan, ma'lumot migratsiyasi bekor qilingan; sxema versiyasi
 			// yozilmaydi - keyingi ishga tushishda migratsiya qayta bajariladi.
 			return fmt.Errorf("%s ma'lumot migratsiyasi muvaffaqiyatsiz va bekor qilindi; tuzilma o'zgarishlari qo'llangan, keyingi ishga tushishda migratsiya qayta bajariladi (zaxira: %s): %w", path, backup, err)

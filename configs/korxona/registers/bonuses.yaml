@@ -13,6 +13,7 @@ totals:
   enabled: true
 resources:
   - name: points
+    non_negative: false
     synonyms: {ru: "Баллы", uz-Cyrl: "Баллар", uz-Latn: "Ballar", en: "Points"}
     type: decimal
     precision: 18

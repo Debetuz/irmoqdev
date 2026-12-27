@@ -10,6 +10,7 @@ dimensions:
     ref: Catalog.Clients
 resources:
   - name: amount
+    non_negative: false
     synonyms: {ru: "Остаток (аванс / долг)", uz-Cyrl: "Қолдиқ (аванс / қарз)", uz-Latn: "Qoldiq (avans / qarz)", en: "Balance"}
     type: decimal
     precision: 18

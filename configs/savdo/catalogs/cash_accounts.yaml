@@ -20,3 +20,4 @@ attributes:
     type: ref
     ref: Catalog.Currencies
     optional: true
+order_by: [title]

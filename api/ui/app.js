@@ -304,6 +304,8 @@ function hotkey(name, btn) {
 function go(path, replace) {
   dirtyGuard = null; // dasturning o'zi (saqlash, nusxa) — ogohlantirishsiz
   const hash = "#/" + path.split("/").map(enc).join("/");
+  const isNew = /\/new(\?[^/]*)?$/;
+  if (isNew.test(location.hash) && !isNew.test(hash)) pendingTabClose = location.hash; // saqlandi - «yangi» yorliği yopiladi (D-L4)
   if (replace) location.replace(hash);
   else location.hash = hash;
 }
@@ -536,6 +538,7 @@ async function explainError(d, status) {
   else if (d.code === "unique_violation" && d.unique) text = uniqueText(d.unique);
   else if ((info.fields || []).length > 1) text = incompleteText(info.fields.map(fieldPlace), info.fields_total) || fieldErrorText(info.field);
   else if (info.field) text = fieldErrorText(info.field);
+  else if (info.shortages) text = (await shortageLines(info.shortages, info.shortages_total, 10)).join("\n");
   else if (info.shortage) text = await shortageText(info.shortage);
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
@@ -637,14 +640,19 @@ async function shortageText(sh) {
   return t(what ? "errmsg.short" : "errmsg.short_plain", { what, resource: lbl(res), n: fmtDec(trimDecZeros(sh.missing)) });
 }
 
+// shortageLines - har yetişmovçilik bitta qator, max tadan ortiği soni bilan. total - hammasi (berilmasa list soni).
+async function shortageLines(list, total, max) {
+  const lines = [...new Set((await Promise.all(list.slice(0, max).map((x) => (x ? shortageText(x) : "")))).filter(Boolean))];
+  const more = (total || list.length) - max;
+  return more > 0 ? [...lines, t("onec.sync_more", { n: more })] : lines;
+}
+
 // pastShortLines - hujjat ötdi, lekin öz sanasida qoldiq yetmagan (javobdagi `warnings`, 0.59): har yetişmovçilik bitta
 // qator. null - ogohlantiriş yöq; böş röyxat - registr foydalanuvçiga körinmaydi, faqat umumiy matn aytiladi.
 async function pastShortLines(res) {
   const list = ((res && res.warnings) || []).filter((w) => w.code === "past_shortage");
   if (!list.length) return null;
-  const max = 5;
-  const lines = await Promise.all(list.slice(0, max).map((w) => (w.info && w.info.shortage ? shortageText(w.info.shortage) : "")));
-  return [...new Set(lines.filter(Boolean)), ...(list.length > max ? [t("onec.sync_more", { n: list.length - max })] : [])];
+  return shortageLines(list.map((w) => w.info && w.info.shortage), 0, 5);
 }
 
 // warnPastShort - bitta hujjat ötkazilgandan keyingi ogohlantiriş: yopilguniça turadi, hujjat qayta ötkazilsa yangilanadi.
@@ -3166,7 +3174,7 @@ async function catalogForm(name, id) {
     });
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? t("catalog.edit") : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -4206,7 +4214,9 @@ async function documentList(name) {
   if (doc.numbered) cols.push({ key: "number", label: t("doc.col_number"), sortKey: "number", value: (r) => r.number ?? "" });
   if (doc.postable !== false || rows.some((r) => r.posted || r.deleted)) cols.push({ key: "posted", label: t("doc.col_status"), sortKey: "posted", value: (r) => [docStatus(doc, r.posted, r.deleted), incompleteMark(r._blanks)] });
   if (doc.states.length) cols.push({ key: "state", label: t("doc.col_stage"), value: (r) => (r.state == null ? "" : valLbl(doc.state_synonyms, r.state)) });
-  cols.push(...doc.header.map((f) => fieldCol(f, refs)), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
+  // 1C GUID (based_on: onec kaliti) ustuni standart holda yaşirin, sozlamadan yoqiladi.
+  const guids = new Set((doc.onec_based_on || []).map((o) => o.key).filter(Boolean));
+  cols.push(...doc.header.map((f) => (guids.has(f.name) ? { ...fieldCol(f, refs), hiddenByDefault: true } : fieldCol(f, refs))), { key: "created_at", label: t("doc.col_created"), sortKey: "created_at", value: (r) => localTime(r.created_at), hiddenByDefault: true });
   // Hujjat summasi (B23): `list_totals` — server hisoblagan tabel qismi yig'indisi, pastida jami (aniq, BigInt).
   for (const lt of doc.list_totals || []) {
     const sc = lt.field.scale || 0;
@@ -4769,7 +4779,8 @@ async function backupsView() {
   const slot = h("div");
   const head = pageHead(t("nav.backups"), t("const.kicker"));
   if (!st.configured) return h("div", null, head, h("section", { class: "card" }, h("p", { class: "muted" }, t("backup.off")),
-    h("pre", { class: "muted small" }, "app.yaml:\nbackup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
+    h("p", { class: "muted small" }, h("code", null, "app.yaml")),
+    h("pre", { class: "muted small" }, "backup:\n  enabled: true\n  every: 24h\n  keep_last: 7")));
   const now = h("button", { type: "button", class: "btn primary" }, t("backup.now"));
   now.addEventListener("click", () => act(slot, [now], async () => { await api("POST", "/api/v1/backups"); toast(t("common.saved")); render(); }));
   const kb = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
@@ -5347,7 +5358,7 @@ async function onecView() {
       } catch (err) { out.replaceChildren(); throw err; }
     }));
     return h("section", { class: "card" },
-      h("div", { class: "card-head" }, h("h2", null, lbl(src)), h("span", { class: "muted small" }, h("code", null, "onec." + src.name))),
+      h("div", { class: "card-head" }, h("h2", null, lbl(src))),
       slot,
       formGrid([
         [t("onec.url"), h("div", null, url, h("p", { class: "muted small" }, t("onec.url_hint")))],
@@ -5842,11 +5853,13 @@ async function bulkPostView() {
     const list = (await api("POST", "/api/v1/bulk-post", { ...range(), dry_run: true })).documents.filter((d) => d.drafts);
     const sel = new Set();
     const run = h("button", { type: "button", class: "btn primary" });
+    const pickHint = h("p", { class: "muted small" }, t("bulkpost.select"));
     const boxes = list.map((d) => h("input", { type: "checkbox", "aria-label": metaLbl("documents", d.name) }));
     const sync = () => {
       const n = list.filter((d) => sel.has(d.name)).reduce((a, d) => a + d.drafts, 0);
       run.textContent = t("bulkpost.run", { n });
       run.disabled = !n;
+      pickHint.hidden = !!n;
     };
     boxes.forEach((b, i) => b.addEventListener("change", () => { if (b.checked) sel.add(list[i].name); else sel.delete(list[i].name); sync(); }));
     const all = h("input", { type: "checkbox", "aria-label": t("bulkpost.all") });
@@ -5860,7 +5873,7 @@ async function bulkPostView() {
     pick.replaceChildren(!list.length ? h("section", { class: "card" }, h("p", { class: "muted" }, t("bulkpost.none"))) : h("section", { class: "card" },
       h("table", { class: "grid" }, h("thead", null, h("tr", null, h("th", null, all), h("th", null, t("bulkpost.type")), h("th", { class: "num" }, t("bulkpost.drafts")))),
         h("tbody", null, list.map((d, i) => h("tr", null, h("td", null, boxes[i]), h("td", null, metaLbl("documents", d.name)), h("td", { class: "num" }, String(d.drafts)))))),
-      h("div", { class: "form-actions" }, run)));
+      h("div", { class: "form-actions" }, run), pickHint));
   }));
   const last = (await api("GET", "/api/v1/background")).find((j) => j.kind === "bulk_post");
   const root = h("div", null, pageHead(t("nav.bulkpost"), t("const.kicker")), slot,
@@ -6803,10 +6816,9 @@ async function documentForm(name, id) {
       sections: Object.fromEntries(editors.map((e) => [e.name, e.get(missing)])),
     };
   };
-  // captureFull - ötkaziş uçun: hamma majburiy maydon töldirilgan bölişi şart. Yarimta saqlanadigan hujjatda (incomplete_drafts)
-  // böşlarining hammasi birdan aytiladi, qolganlarida avvalgidek birinçisi.
+  // captureFull - ötkaziş va (incomplete_drafts bölmagan hujjatda) saqlaş uçun: hamma majburiy maydon töldirilgan bölişi
+  // şart, böşlarining hammasi birdan aytiladi va belgilanadi.
   const captureFull = () => {
-    if (!doc.incomplete_drafts) return capture();
     const missing = [];
     const body = capture(missing);
     if (!missing.length) return body;
@@ -6826,7 +6838,7 @@ async function documentForm(name, id) {
         savedText += ". " + incompleteText(missing.map((x) => x.place));
       }
     }
-    body = body || capture();
+    body = body || captureFull();
     if (!id && onecInfo) body.onec_create = onecCreateList(onecInfo, body);
     if (!id) { // asos belgisi (2026-12-17): `interactive_create: false` hujjat faqat asosida yaratiladi
       const ref = (prefill && prefill.basedOn) || (onecInfo && onecInfo.based_on);
@@ -7086,6 +7098,10 @@ async function documentForm(name, id) {
   const editable = (...children) => { // formaning ildizi; editable - "kim tahrirlayapti" uçun (editingForm)
     const el = h("div", { class: locked ? "doc-locked" : null }, ...children);
     el.editable = !!id && !locked && doc.can_write !== false;
+    // Qayta oçilgan yarimta qoralama: töldirilmagan maydonlar darhol belgilanadi (D-L2).
+    if (el.editable && data.blanks && slot.locate) whenShown(el, () => {
+      for (const field of data.blanks.fields) { const x = slot.locate({ field, message: "" }); if (x) flagField(x); }
+    });
     return el;
   };
   if (panel) {
@@ -7652,7 +7668,9 @@ function chartRows(res, lf, vf, refs, limit) {
   return res.rows.slice(0, limit).map((r) => {
     const raw = fmt(lf, r.cells[lf.name], refs);
     const src = r.cells[vf.name] ?? "";
-    return { label: raw instanceof Node ? raw.textContent : String(raw), src: String(src), text: fmtDec(trimDecZeros(src)), v: parseFloat(src) || 0 };
+    // Matn jadvaldagi bilan bir xil format va aniqlikda.
+    const shown = fmt(vf, r.cells[vf.name], refs);
+    return { label: raw instanceof Node ? raw.textContent : String(raw), src: String(src), text: shown instanceof Node ? shown.textContent : String(shown), v: parseFloat(src) || 0 };
   });
 }
 
@@ -7666,7 +7684,7 @@ function reportChart(res, refs) {
   const lf = res.columns.find((c) => c.name === ch.label);
   const vf = res.columns.find((c) => c.name === ch.value);
   if (!lf || !vf || !res.rows.length) return null;
-  const aria = t("report.chart_aria", { label: ch.label, value: ch.value });
+  const aria = t("report.chart_aria", { label: lbl(lf), value: lbl(vf) });
   if (ch.type === "line") return lineChart(chartRows(res, lf, vf, refs, 30), aria);
   if (ch.type === "pie") return pieChart(chartRows(res, lf, vf, refs, res.rows.length), aria);
   const rows = chartRows(res, lf, vf, refs, 30);
@@ -8024,6 +8042,11 @@ async function reportView(name) {
   const savedFilters = () => Object.fromEntries(entries.filter((e) => !e.inp.blank() && !isAuto(e)).map((e) => [e.param, e.inp.get()]));
   const load = () => act(slot, [run], async () => {
     syncNow();
+    if (fromE && toE && /^date/.test(fromE.inp.el.type) && !fromE.inp.blank() && !toE.inp.blank() && fromE.inp.el.value > toE.inp.el.value) {
+      const err = new Error(t("report.period_reversed"));
+      err.el = fromE.inp.el;
+      throw err;
+    }
     const qs = [...entries.filter((e) => !e.inp.blank()).map((e) => `${enc(e.param)}=${enc(e.inp.get())}`), ...groupQs()].join("&");
     const res = await api("GET", `/api/v1/reports/${enc(name)}${qs ? "?" + qs : ""}`);
     // TOTALS guruh kalitlari (HIERARCHY - ota hisob/guruh) ham nomi bilan körinsin: yorliqlar shular uçun ham olinadi.
@@ -8224,7 +8247,7 @@ async function reportView(name) {
   if (missing()) out.replaceChildren(h("p", { class: "muted empty" }, t("report.params_required")));
   else load();
   return h("div", null,
-    pageHead(lbl(rep), t("report.kicker", { source: rep.source })),
+    pageHead(lbl(rep), sourceLabel(rep.source) ? t("report.kicker", { source: sourceLabel(rep.source) }) : ""),
     slot, h("div", { class: "print-hide" }, filterCard), setupBox, h("section", { class: "card flush" }, out));
 }
 
@@ -8471,7 +8494,8 @@ function seriesChart(res, refs, ch) {
   const yOf = (axis, v) => T + ph * (1 - (v - ax[axis].lo) / ax[axis].span);
   const n = rows.length, slot = pw / n;
   const xOf = (i) => L + slot * (i + 0.5);
-  const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("report.chart_aria", { label: ch.label, value: series.map((s) => s.value).join(", ") }) });
+  const colLbl = (n) => { const c = res.columns.find((x) => x.name === n); return c ? lbl(c) : n; };
+  const svg = svgEl("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": t("report.chart_aria", { label: colLbl(ch.label), value: series.map((s) => colLbl(s.value)).join(", ") }) });
   for (let g = 0; g <= 4; g++) svg.append(svgEl("line", { x1: L, x2: W - R, y1: T + (ph * g) / 4, y2: T + (ph * g) / 4, class: "chart-grid" }));
   svg.append(svgEl("line", { x1: L, x2: W - R, y1: yOf("left", 0), y2: yOf("left", 0), class: "chart-axis" }));
   for (const axis of ["left", "right"]) {
@@ -8927,7 +8951,7 @@ async function printView(docName, id, formName) {
         // "Jami" qatori (2026-12-01, `totals: true`): decimal ustunlar aniq yig'iladi (BigInt, float yo'q).
         (pf.totals || []).length && rows.length ? h("tfoot", null, h("tr", null, h("td", null, ""),
           sec.fields.map((f, k) => h("td", { class: isNum(f) ? "num" : null },
-            k === 0 ? t("common.total") : pf.totals.includes(f.name) ? fmtDec(decSum(rows.map((r) => r[f.name]), f.type === "decimal" ? f.scale || 0 : 0)) : ""))))
+            k === 0 ? t("common.total") : pf.totals.includes(f.name) && rows.some((r) => r[f.name] != null && r[f.name] !== "") ? fmtDec(decSum(rows.map((r) => r[f.name]), f.type === "decimal" ? f.scale || 0 : 0)) : ""))))
           : null));
   });
   return h("div", null,
@@ -8980,12 +9004,23 @@ function loginDialog() {
     const codeLabel = h("label", { class: "small muted", hidden: true }, t("auth.totp_code"));
     code.hidden = true;
     const submit = h("button", { class: "btn primary", type: "submit" }, t("auth.submit"));
+    const appTitle = h("h1", { class: "login-app" }, "IRMOQ");
+    fetch("/api/v1/app/info").then((r) => r.json()).then((a) => {
+      appTitle.textContent = a.app_name || (a.title && lbl({ synonyms: a.title })) || "IRMOQ";
+    }).catch(() => { /* nom noma'lum - platforma nomi qoladi */ });
+    const lang = h("select", { "aria-label": t("app.language") }, i18n.languages.map((l) => h("option", { value: l.tag }, l.name)));
+    lang.value = i18n.lang;
+    lang.addEventListener("change", () => {
+      try { localStorage.setItem("irmoq_lang", lang.value); } catch (err) { /* private rejim */ }
+      location.reload();
+    });
     const form = h("form", { class: "card login-card" },
-      h("h2", null, t("auth.title")), err,
+      appTitle, h("h2", null, t("auth.title")), err,
       h("label", { class: "small muted" }, t("auth.username")), user,
       h("label", { class: "small muted" }, t("auth.password")), pass,
       codeLabel, code,
-      h("div", { class: "form-actions" }, submit));
+      h("div", { class: "form-actions" }, submit),
+      i18n.languages.length > 1 ? h("label", { class: "small muted" }, t("app.language"), " ", lang) : null);
     // SSO (OIDC) sozlangan bo'lsa — "SSO bilan kirish" havolasi.
     fetch("/api/v1/auth/oidc/status").then((r) => r.json()).then((st) => {
       if (st && st.enabled) form.append(h("div", { class: "form-actions" }, h("a", { class: "btn", href: "/api/v1/auth/oidc/login" }, t("auth.sso", { name: st.name || "SSO" }))));
@@ -9296,14 +9331,16 @@ async function telegramView() {
         await api("DELETE", `/api/v1/telegram/links/${enc(l.bot)}/${enc(l.chat)}`);
         render();
       }) }, t("tg.unlink")))));
-    const kind = b.link === "users" ? t("tg.link_users") : t("tg.link_catalog", { name: b.link });
-    const handler = b.handler === "assistant" ? t("tg.handler_assistant") : b.handler;
+    // "Catalog.X" örniga obyekt nomi. Bot işlovçisi bölgan işlov metadata röyxatida yöq, şuning uçun körsatilmaydi.
+    const target = state.meta.catalogs.find((x) => x.name === String(b.link).split(".")[1]);
+    const kind = b.link === "users" ? t("tg.link_users") : t("tg.link_catalog", { name: lbl(target) || b.link });
+    const handler = b.handler === "assistant" ? t("tg.handler_assistant") : "";
     const status = !b.configured ? h("span", { class: "badge" }, t("tg.st_no_token"))
       : b.disabled ? h("span", { class: "badge" }, t("tg.st_disabled"))
       : b.polling ? h("span", { class: "badge ok" }, t("tg.st_polling")) : h("span", { class: "badge warn" }, t("tg.st_stopped"));
     return h("section", { class: "card" },
       h("div", { class: "card-head" }, h("h2", null, lbl(b), b.username ? h("span", { class: "muted" }, " @" + b.username) : null), status),
-      h("p", { class: "muted small" }, kind + " · " + handler + (b.notify ? " · " + t("tg.notify") : "")),
+      h("p", { class: "muted small" }, [kind, handler, b.notify ? t("tg.notify") : ""].filter(Boolean).join(" · ")),
       slot,
       formGrid([[t("tg.token"), h("div", null, token, h("p", { class: "muted small" }, t("tg.token_hint")))], [t("tg.disabled"), disabled]]),
       h("div", { class: "form-actions" }, save),
@@ -9913,6 +9950,9 @@ const objVisible = (kind, name) => {
   return !!o;
 };
 const objLabel = (kind, name) => { try { return lbl(metaOf(KIND_GROUP[kind], name)); } catch { return name; } };
+// sourceLabel - hisobot manbasi («Register.X») o'rniga obyekt nomi; "query" yoki noma'lum - "".
+const SOURCE_KINDS = { Register: "register", RegisterTurnover: "register", Catalog: "catalog", Document: "document", InformationRegister: "info", AccountingRegister: "ledger" };
+const sourceLabel = (src) => { const m = /^(\w+)\.(.+)$/.exec(src || ""); return m && SOURCE_KINDS[m[1]] ? objLabel(SOURCE_KINDS[m[1]], m[2]) : ""; };
 const objHref = (kind, name) => `#/${kind}/${enc(name)}`;
 
 // journalDocNames — bo'lim elementi jurnal bo'lsa, uning hujjat turlari (aks holda bo'sh).

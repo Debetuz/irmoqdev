@@ -24,6 +24,7 @@ totals:
   enabled: true
 resources:
   - name: amount
+    non_negative: false
     synonyms: {ru: "Сумма к уплате", uz-Cyrl: "Тўланадиган сумма", uz-Latn: "Tölanadigan summa", en: "Tax payable"}
     type: decimal
     precision: 18

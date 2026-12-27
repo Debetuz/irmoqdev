@@ -11,6 +11,7 @@ dimensions:
     ref: Catalog.Servers
 resources:
   - name: amount
+    non_negative: false
     synonyms: {uz-Cyrl: "Сумма (сўм)", uz-Latn: "Summa (söm)", ru: "Сумма (UZS)", en: "Amount"}
     type: decimal
     precision: 18

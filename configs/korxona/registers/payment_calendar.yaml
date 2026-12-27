@@ -17,11 +17,13 @@ totals:
   enabled: true
 resources:
   - name: planned_in
+    non_negative: false
     synonyms: {ru: "План поступления", uz-Cyrl: "Кирим режаси", uz-Latn: "Kirim rejasi", en: "Planned receipt"}
     type: decimal
     precision: 18
     scale: 2
   - name: planned_out
+    non_negative: false
     synonyms: {ru: "План расхода", uz-Cyrl: "Тўлов режаси", uz-Latn: "Tölov rejasi", en: "Planned payment"}
     type: decimal
     precision: 18

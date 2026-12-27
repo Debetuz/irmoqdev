@@ -713,6 +713,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 
 	// 4-qadam: DELETE — har bir post_register bo'yicha, FAQAT shu
 	// recorder_id'ga tegishli qatorlar (AGENTS.md rule 8'ning tor istisnosi).
+	var short []*storage.ShortageError
 	for _, r := range doc.PostRegisterDefs() {
 		if _, err := tx.DeleteWhere(ctx, postgres.RegisterTable(r.Name), []storage.Condition{
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
@@ -732,10 +733,15 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			for i, d := range r.Dimensions {
 				dims[i] = d.Name
 			}
-			if err := storage.CheckNonNegative(ctx, tx, r.Name, dims, nn, recs, -1); err != nil {
+			found, err := storage.CheckNonNegative(ctx, tx, r.Name, dims, nn, recs, -1, nil)
+			if err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 			}
+			short = append(short, found...)
 		}
+	}
+	if err := storage.Shortages(short); err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 	}
 
 	// 4.5-qadam: xuddi shu narsa — har bir post_ledger bo'yicha.

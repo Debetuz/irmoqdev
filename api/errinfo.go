@@ -24,28 +24,33 @@ import (
 // bölsa interfeys texnik matnni ham körsatmaydi (faqat xato kodi) - unda şu nomlar bor.
 
 type errorInfo struct {
-	Shortage     *shortageInfo `json:"shortage,omitempty"`
-	Field        *fieldInfo    `json:"field,omitempty"`
-	Fields       []fieldInfo   `json:"fields,omitempty"`        // töldirilmagan maydonlar (incomplete_document), Field - birinçisi
-	FieldsTotal  int           `json:"fields_total,omitempty"`  // Fields çegaradan (incompleteInfoMax) uzun bölsa - hammasi neçta
-	Document     *docRefInfo   `json:"document,omitempty"`      // bekor qilişga tösiq bölgan keyingi hujjat
-	LockDate     string        `json:"lock_date,omitempty"`     // davr şu kungaça yopilgan (YYYY-MM-DD)
-	LockByRole   bool          `json:"lock_by_role,omitempty"`  // taqiq foydalanuvçining rolidan (umumiy sanadan emas)
-	RoleEarly    string        `json:"role_early,omitempty"`    // sozlama: şu rol sanasi umumiy sanadan (lock_date) erta
-	DocDate      string        `json:"doc_date,omitempty"`      // hujjat sanasi (YYYY-MM-DD)
-	SequenceFrom string        `json:"sequence_from,omitempty"` // ketma-ketlik şu paytdan buzilgan
-	SequenceTo   string        `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
-	AccountCode  string        `json:"account_code,omitempty"`  // band hisob kodi
-	Line         int           `json:"line,omitempty"`          // sörov matnidagi joy
-	Column       int           `json:"column,omitempty"`
-	Credential   string        `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
-	Denied       string        `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
-	Unposted     bool          `json:"unposted,omitempty"`   // qayta ötkaziş ham, tiklaş ham bölmadi: hujjat ötkazilmagan holda
-	Restricted   bool          `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
+	Shortage       *shortageInfo  `json:"shortage,omitempty"`
+	Shortages      []shortageInfo `json:"shortages,omitempty"`       // yetişmovçilik bittadan köp bölsa - hammasi, Shortage - birinçisi
+	ShortagesTotal int            `json:"shortages_total,omitempty"` // Shortages çegaradan (shortagesInfoMax) uzun bölsa - hammasi neçta
+	Field          *fieldInfo     `json:"field,omitempty"`
+	Fields         []fieldInfo    `json:"fields,omitempty"`        // töldirilmagan maydonlar (incomplete_document), Field - birinçisi
+	FieldsTotal    int            `json:"fields_total,omitempty"`  // Fields çegaradan (incompleteInfoMax) uzun bölsa - hammasi neçta
+	Document       *docRefInfo    `json:"document,omitempty"`      // bekor qilişga tösiq bölgan keyingi hujjat
+	LockDate       string         `json:"lock_date,omitempty"`     // davr şu kungaça yopilgan (YYYY-MM-DD)
+	LockByRole     bool           `json:"lock_by_role,omitempty"`  // taqiq foydalanuvçining rolidan (umumiy sanadan emas)
+	RoleEarly      string         `json:"role_early,omitempty"`    // sozlama: şu rol sanasi umumiy sanadan (lock_date) erta
+	DocDate        string         `json:"doc_date,omitempty"`      // hujjat sanasi (YYYY-MM-DD)
+	SequenceFrom   string         `json:"sequence_from,omitempty"` // ketma-ketlik şu paytdan buzilgan
+	SequenceTo     string         `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
+	AccountCode    string         `json:"account_code,omitempty"`  // band hisob kodi
+	Line           int            `json:"line,omitempty"`          // sörov matnidagi joy
+	Column         int            `json:"column,omitempty"`
+	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
+	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
+	Unposted       bool           `json:"unposted,omitempty"`   // qayta ötkaziş ham, tiklaş ham bölmadi: hujjat ötkazilmagan holda
+	Restricted     bool           `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
 }
 
 // incompleteInfoMax - Fields'dagi maydonlar soni: yuzlab qatorli hujjatda javob oşib ketmaydi.
 const incompleteInfoMax = 100
+
+// shortagesInfoMax - Shortages'dagi yetişmovçiliklar soni.
+const shortagesInfoMax = 100
 
 type shortageInfo struct {
 	Register string         `json:"register"`
@@ -144,8 +149,11 @@ func (v *errorViewer) info(err error) *errorInfo {
 func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorInfo {
 	out := &errorInfo{}
 	reg := s.reg()
+	var ses *storage.ShortagesError
 	var se *storage.ShortageError
-	if errors.As(err, &se) {
+	if errors.As(err, &ses) {
+		s.shortagesInfo(p, reg, ses.List, out)
+	} else if errors.As(err, &se) {
 		s.shortageInfo(p, reg, se, out)
 	}
 	var inc *document.IncompleteError
@@ -215,6 +223,30 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		return nil
 	}
 	return out
+}
+
+// shortagesInfo - foydalanuvçi köra oladigan yetişmovçiliklar; yaşirinlarining nomi ham, soni ham berilmaydi (Restricted).
+func (s *Server) shortagesInfo(p *principal, reg *metadata.SchemaRegistry, list []*storage.ShortageError, out *errorInfo) {
+	total := 0
+	for _, se := range list {
+		one := &errorInfo{}
+		if s.shortageInfo(p, reg, se, one); one.Shortage == nil {
+			out.Restricted = out.Restricted || one.Restricted
+			continue
+		}
+		if total++; total <= shortagesInfoMax {
+			out.Shortages = append(out.Shortages, *one.Shortage)
+		}
+	}
+	if total > 0 {
+		out.Shortage = &out.Shortages[0]
+	}
+	if total == 1 {
+		out.Shortages = nil
+	}
+	if total > shortagesInfoMax {
+		out.ShortagesTotal = total
+	}
 }
 
 func (s *Server) shortageInfo(p *principal, reg *metadata.SchemaRegistry, se *storage.ShortageError, out *errorInfo) {

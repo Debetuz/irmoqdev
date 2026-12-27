@@ -5,3 +5,5 @@ query: |
   SELECT COALESCE(SUM(s.amount_balance), 0) AS total
   FROM Register.Settlements.Balance(NULL) AS s
   WHERE s.amount_balance > 0
+column_synonyms:
+  total: {ru: "Итого", uz-Cyrl: "Жами", uz-Latn: "Jami", en: "Total"}

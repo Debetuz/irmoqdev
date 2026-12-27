@@ -47,6 +47,8 @@ until READY, and tell me the path to the .exe.
 
 **Ўз дастурингизни ясаш:** қадамлар ва тайёр промтлар - [`docs/qollanma_yangi_dastur.md`](docs/qollanma_yangi_dastur.md).
 
+**Омбор ва таннарх:** қолдиқ назорати, ФИФО ва ўртача таннарх - [`docs/qollanma_qoldiq_va_tannarx.md`](docs/qollanma_qoldiq_va_tannarx.md).
+
 ## Нолдан ёзиш ва IRMOQ билан: вақт ва токен
 
 Иккала вариантда ҳам Claude ёрдамида ишланади. IRMOQ бўйича рақамлар **ҳақиқий ўлчов** (git тарихи),
