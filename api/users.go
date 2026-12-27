@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -146,6 +148,12 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	roles := req.Roles
 	if !cfg.enabled() {
 		roles = []string{metadata.AdminRole} // birinchi foydalanuvchi — admin (aks holda hech kim boshqara olmaydi)
+	} else {
+		dropUserTokens(cfg, req.Name)
+		if err := s.dropUserAccess(r.Context(), req.Name); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
@@ -255,14 +263,36 @@ func (s *Server) handleUserDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	delete(cfg.Users, name)
+	dropUserTokens(cfg, name)
 	if err := saveAuthConfig(s.authFile(), cfg); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
+	}
+	if err := s.dropUserAccess(r.Context(), name); err != nil {
+		// Foydalanuvçi öçdi, kirolmaydi. Qolgan bog'laniş şu nom bilan yangisi yaratilayotganda tozalanadi (u yerda xato töxtatadi).
+		slog.Warn("deleted user access cleanup failed", "user", name, "err", err)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleRoleList — tayinlash mumkin bo'lgan rollar: ichki admin + sxemadagilar.
+// dropUserTokens va dropUserAccess - foydalanuvçi bilan birga uning hamma kirişi öçadi: API tokenlar (cfg içida, saqlaş
+// çaqiruvçida), sessiyalar, Telegram bog'lanişlari va kodlari. Bular foydalanuvçini faqat NOM böyiça taniydi: qolib ketsa,
+// keyin şu nom bilan yaratilgan boşqa odamning huquqi bilan yana işlardi. Yaratişda ham çaqiriladi - eski versiyada
+// öçirilgan foydalanuvçidan qolganlari uçun.
+func dropUserTokens(cfg *AuthConfig, name string) {
+	for id, t := range cfg.Tokens {
+		if t.User == name {
+			delete(cfg.Tokens, id)
+		}
+	}
+}
+
+func (s *Server) dropUserAccess(ctx context.Context, name string) error {
+	sessionManager.DeleteUserSessions(name, "")
+	return s.tgDropUser(ctx, name)
+}
+
 func (s *Server) handleRoleList(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{{"name": metadata.AdminRole, "description": "", "synonyms": map[string]string{}, "builtin": true}}
 	names := make([]string, 0, len(s.reg().Roles))

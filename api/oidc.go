@@ -427,6 +427,12 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		dropUserTokens(cfg, username) // şu nomli, öçirilgan foydalanuvçidan qolgan kirişlar (users.go)
+		if err := s.dropUserAccess(r.Context(), username); err != nil {
+			authFileMu.Unlock()
+			oidcFail(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		user = UserEntry{Roles: c.DefaultRoles} // Hash bo'sh — parol bilan kirib bo'lmaydi
 		cfg.Users[username] = user
 		if err := saveAuthConfig(s.authFile(), cfg); err != nil {

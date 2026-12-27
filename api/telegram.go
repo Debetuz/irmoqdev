@@ -196,6 +196,39 @@ func (s *Server) tgLinks(ctx context.Context, bot string) ([]tgLink, error) {
 	return out, nil
 }
 
+// tgDropUser - öçirilgan foydalanuvçining bog'lanişlari va işlatilmagan kodlarini öçiradi (users.go, dropUserAccess).
+// Mijoz botlarida (link: Catalog.X) target - element id'si, foydalanuvçi emas: ularga tegilmaydi.
+func (s *Server) tgDropUser(ctx context.Context, name string) error {
+	sl, ok := s.Store.(storage.SettingsLister)
+	ss, ok2 := s.tgSettings()
+	if !ok || !ok2 {
+		return nil
+	}
+	all, err := sl.AllSettings(ctx)
+	if err != nil {
+		return err
+	}
+	for k, v := range all {
+		if v == "" || (!strings.HasPrefix(k, settingTGLinkPrefix) && !strings.HasPrefix(k, settingTGCodePrefix)) {
+			continue
+		}
+		var t struct { // tgLink va tgCode'ning umumiy qismi
+			Bot    string `json:"bot"`
+			Target string `json:"target"`
+		}
+		if json.Unmarshal([]byte(v), &t) != nil || t.Target != name {
+			continue
+		}
+		if def := s.reg().TelegramBot(t.Bot); def != nil && def.LinkCatalog != "" {
+			continue
+		}
+		if err := ss.SetSetting(ctx, k, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ---- bog'lash kodi ----
 
 func tgRandomCode() (string, error) {

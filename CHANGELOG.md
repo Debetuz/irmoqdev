@@ -7,6 +7,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## 0.61.0 (çiqarilmagan)
 
+**Xavfsizlik**
+
+- **Öçirilgan foydalanuvçining kirişi qaytmaydi.** Avval foydalanuvçi öçirilib, keyin şu nom bilan yangisi yaratilsa, eskisining
+  API tokeni, oçiq sessiyasi va Telegram bog'lanişi yangi foydalanuvçi huquqi bilan yana işlardi. Endi ular foydalanuvçi
+  bilan birga öçadi; eski versiyadan qolganlari yangi foydalanuvçi yaratilayotganda tozalanadi.
+  Test: `TestSQLite_DeletedUserAccessNotRevived`.
+
 **Qoldiq nazorati**
 
 - **Hamma yetişmovçilik bitta xabarda.** Hujjat qoldiq yetmagani uçun ötmasa, avval faqat birinçi tovar körinardi:
