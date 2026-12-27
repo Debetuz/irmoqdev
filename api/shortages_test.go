@@ -192,7 +192,9 @@ func TestShortages_ManyRegistersAndKeys(t *testing.T) {
 			}
 			return string(raw)
 		}
-		if raw := asJSON(b); strings.Contains(raw, "Lots") || strings.Contains(raw, "490") || !strings.Contains(b["error"].(string), "Goods") {
+		// Yaşirin son - matndagi "yana N ta": yalang'oç "490" tasodifiy id içida ham uçraydi, test sababsiz yiqilardi.
+		hidden := fmt.Sprintf("yana %d ta", 2*n-10)
+		if raw := asJSON(b); strings.Contains(raw, "Lots") || strings.Contains(raw, hidden) || !strings.Contains(b["error"].(string), "Goods") {
 			t.Errorf("yarim huquq: yaşirin registr javobda yoki köradigani yöq: %.600s", raw)
 		}
 		as := func(name, role string, attrs map[string]string) {
