@@ -231,7 +231,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 		{"mail", newMailGlobal(ctx.Mail)},
 		{"telegram", newTelegramGlobal(&result.Telegram, ctx.Telegram, &result.Broadcasts, ctx.Bot)},
 		{"print", newPrintGlobal(ctx.Print)},
-		{"dataset", newDatasetGlobal(&result.Datasets)},
+		{"dataset", newDatasetGlobal(&result.Datasets, reg)},
 		{"catalogs", &processorCatalogs{reg: reg, result: result}},
 		{"documents", &scriptDocuments{reg: reg, list: &result.Documents, max: processorMaxCreates, allowPost: true}},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
@@ -258,7 +258,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if err := s.Add("user_message", newUserMessageFunction(&result.Messages)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: user_message: %w", err)
 	}
-	if err := s.Add("notify", newNotifyFunction(&result.Notifications)); err != nil {
+	if err := s.Add("notify", newNotifyFunction(&result.Notifications, reg)); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunProcessor: notify global'ini qo'shib bo'lmadi: %w", err)
 	}
 	if err := s.Add("link", newLinkGlobal(reg)); err != nil {

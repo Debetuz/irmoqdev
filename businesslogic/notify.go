@@ -6,6 +6,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/d5/tengo/v2"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // Bildirishnoma (B72, 2026-12-02; OneBase "ОтправитьУведомление"): skript `notify(kimga, "matn")` bilan foydalanuvchiga
@@ -26,7 +28,7 @@ type Notification struct {
 	Link    string // 2026-12-18: ixtiyoriy "#/..." - bildirişnomani bossa oçiladi (link.list / link.report / link.form)
 }
 
-func newNotifyFunction(list *[]Notification) *tengo.UserFunction {
+func newNotifyFunction(list *[]Notification, reg *metadata.SchemaRegistry) *tengo.UserFunction {
 	return &tengo.UserFunction{Name: "notify", Value: func(args ...tengo.Object) (tengo.Object, error) {
 		if len(args) != 2 && len(args) != 3 {
 			return nil, fmt.Errorf("notify(kimga, \"matn\"[, havola]) 2-3 ta argument talab qiladi")
@@ -47,6 +49,10 @@ func newNotifyFunction(list *[]Notification) *tengo.UserFunction {
 		if target == "" || len(target) > notifyMaxTo || target == "role:" {
 			return nil, fmt.Errorf("notify: kimga bo'sh yoki juda uzun: %q", to.Value)
 		}
+		// Yöq rol jim ötib ketmasin (C-F34): xabar heç kimga bormas edi. Login tekşirilmaydi - foydalanuvçi onlayn bölmasligi mumkin.
+		if role, ok := strings.CutPrefix(target, "role:"); ok && !knownRole(reg, role) {
+			return nil, fmt.Errorf("notify: sxemada %q roli yöq", role)
+		}
 		var msg string
 		if s, ok := args[1].(*tengo.String); ok {
 			msg = s.Value
@@ -66,4 +72,16 @@ func newNotifyFunction(list *[]Notification) *tengo.UserFunction {
 		*list = append(*list, Notification{To: target, Message: msg, Link: link})
 		return tengo.UndefinedValue, nil
 	}}
+}
+
+func knownRole(reg *metadata.SchemaRegistry, role string) bool {
+	if reg == nil || strings.EqualFold(role, metadata.AdminRole) {
+		return true
+	}
+	for name := range reg.Roles {
+		if strings.EqualFold(name, role) {
+			return true
+		}
+	}
+	return false
 }

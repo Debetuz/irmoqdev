@@ -93,7 +93,7 @@ func RunHTTPService(reg *metadata.SchemaRegistry, ctx HTTPServiceContext) (*HTTP
 		{"query", newQueryGlobal(ctx.Query, reg)},
 		{"catalogs", &processorCatalogs{reg: reg, result: pr}},
 		{"documents", &scriptDocuments{reg: reg, list: &res.Documents, max: httpMaxDocuments}},
-		{"notify", newNotifyFunction(&res.Notifications)},
+		{"notify", newNotifyFunction(&res.Notifications, reg)},
 		{"link", newLinkGlobal(reg)},
 		{"log", &tengo.UserFunction{Name: "log", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(res.Log) < processorMaxLog {

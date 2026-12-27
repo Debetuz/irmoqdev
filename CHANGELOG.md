@@ -7,7 +7,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## 0.60.4 (çiqarilmagan)
 
-Sinovda topilgan mayda kamçiliklar. Yangi YAML kaliti yöq.
+Sinovda topilgan mayda kamçiliklar (C-F28, C-F29, C-F30, C-F32, C-F33, C-F34). Yangi YAML kaliti yöq.
+**Diqqat:** yangilaşdan oldin `irmoq check` ni yurgizing - skriptdagi nomi notöğri konstanta, rol va dataset endi
+ogohlantiriş beradi, skript işlaganda esa xato böladi (avval jim ötib ketardi).
 
 - Matndagi körinmas 0 kodli (NUL) belgi ikkala bazada ham rad etiladi. Avval SQLite saqlar, PostgreSQL xato berardi.
 - Majburiy matn maydoniga faqat böş joy yozib bölmaydi - formada ham, API orqali ham. API orqali aniq böş matn (`""`)
@@ -19,6 +21,9 @@ Sinovda topilgan mayda kamçiliklar. Yangi YAML kaliti yöq.
 - Skriptda nolga böliş (`1 / 0`, `%`, `/=`, `%=`) va töxtovsiz özini çaqiradigan funksiya xabari özbekça, fayl va
   qatori bilan. Kasr sonni nolga böliş ham endi xato (avval çeksiz son çiqardi).
   Testlar: `TestScript_DivideByZeroAndRecursionPlace`, `TestSafeSource_KeepsLines`.
+- Skriptda yöq konstanta (`constants.zzz`), rol (`notify("role:Zzz")`) va dataset (`dataset.put("Zzz")`) xato beradi;
+  `irmoq check` va Konfigurator ularni qatori bilan oldindan körsatadi. Eʼlon qilingan, lekin qiymati kiritilmagan
+  konstanta avvalgidek `undefined`. Testlar: `TestScript_UnknownNamesAreErrors`, `internal/schemacheck/names_test.go`.
 - Testlar: Windows'da vaqtinça papkani tozalaş baʼzan "directory is not empty" bilan yiqilardi (antivirus faylni uşlab
   turadi). Baza oçadigan hamma test endi `testutil.TempDir` işlatadi (öçirişni takrorlaydi), buni
   `TestTempDir_UsedForDatabases` tekşiradi.

@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"github.com/d5/tengo/v2"
+
+	"github.com/Debetuz/irmoqdev/metadata"
 )
 
 // DatasetPut — işlov skriptida `dataset.put("Nom", qatorlar)` (0.30 BI-1, docs/bi.md): `source: script` dataset nusxasi.
@@ -16,7 +18,7 @@ type DatasetPut struct {
 
 const datasetMaxRows = 500000
 
-func newDatasetGlobal(list *[]DatasetPut) *tengo.ImmutableMap {
+func newDatasetGlobal(list *[]DatasetPut, reg *metadata.SchemaRegistry) *tengo.ImmutableMap {
 	return &tengo.ImmutableMap{Value: map[string]tengo.Object{
 		"put": &tengo.UserFunction{Name: "put", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) != 2 {
@@ -25,6 +27,14 @@ func newDatasetGlobal(list *[]DatasetPut) *tengo.ImmutableMap {
 			name, ok := tengo.ToString(args[0])
 			if !ok || name == "" {
 				return nil, fmt.Errorf("dataset.put: nom matn bo'lishi kerak")
+			}
+			// Yöq dataset (C-F34): avval işlov "tugadi" derdi, maʼlumot esa jurnaldagi bitta qator bilan yöqolardi.
+			if reg != nil {
+				if ds, ok := reg.Datasets[name]; !ok {
+					return nil, fmt.Errorf("dataset.put: sxemada Dataset.%s yöq", name)
+				} else if ds.Source != "script" {
+					return nil, fmt.Errorf("dataset.put: Dataset.%s manbasi skript emas (source: script kerak)", name)
+				}
 			}
 			var items []tengo.Object
 			switch x := args[1].(type) {

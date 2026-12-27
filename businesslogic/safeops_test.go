@@ -76,3 +76,33 @@ func TestSafeSource_KeepsLines(t *testing.T) {
 		t.Error("xato matn özgardi")
 	}
 }
+
+// C-F34: yöq konstanta, rol va dataset jim ötib ketmaydi; eʼlon qilingan, qiymatsiz konstanta - undefined.
+func TestScript_UnknownNamesAreErrors(t *testing.T) {
+	reg := &metadata.SchemaRegistry{
+		Constants: []metadata.ConstantDef{{Field: metadata.FieldDef{Name: "rate", Type: metadata.TypeString}}},
+		Roles:     map[string]*metadata.RoleDef{"Manager": {}},
+		Datasets:  map[string]*metadata.DatasetDef{"Plan": {Name: "Plan", Source: "script"}, "Facts": {Name: "Facts", Source: "query"}},
+	}
+	for src, want := range map[string]string{
+		`x := constants.zzz`:                "constants.zzz: sxemada bunday konstanta yöq",
+		`notify("role:Zzz", "salom")`:       `"Zzz" roli yöq`,
+		`dataset.put("Zzz", [])`:            "Dataset.Zzz yöq",
+		`dataset.put("Facts", [])`:          "source: script",
+		`x := is_undefined(constants.rate)`: "",
+		`for k, v in constants {}`:          "",
+		`notify("role:manager", "salom")`:   "",
+		`notify("role:admin", "salom")`:     "",
+		`notify("ali", "salom")`:            "",
+		`dataset.put("Plan", [])`:           "",
+	} {
+		_, err := safeRun(reg, src)
+		if (want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), want)) {
+			t.Errorf("%s: %v, kutilgan %q", src, err, want)
+		}
+	}
+	ps := CheckNames(reg, "f := func(ctx) {\n\treturn ctx.constants.zzz\n}\nx := constants.rate\nnotify(\"role:Zzz\", \"a\")\ndataset.put(\"Zzz\", [])")
+	if len(ps) != 3 || ps[0].Line != 2 || ps[1].Line != 5 || ps[2].Line != 6 || !ps[0].Warning {
+		t.Errorf("CheckNames: %+v", ps)
+	}
+}

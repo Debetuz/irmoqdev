@@ -278,7 +278,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	}
 
 	var notes []Notification
-	if err := s.Add("notify", newNotifyFunction(&notes)); err != nil {
+	if err := s.Add("notify", newNotifyFunction(&notes, reg)); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: notify global'ini qo'shib bo'lmadi: %w", err)
 	}
 	if err := s.Add("link", newLinkGlobal(reg)); err != nil { // 2026-12-18: notify(..., link.list(...))
@@ -445,7 +445,7 @@ func addConstantsGlobal(s *script, consts map[string]interface{}) error {
 		}
 		m[k] = o
 	}
-	if err := s.Add("constants", &tengo.ImmutableMap{Value: m}); err != nil {
+	if err := s.Add("constants", &constantsMap{ImmutableMap: tengo.ImmutableMap{Value: m}, reg: s.reg}); err != nil {
 		return fmt.Errorf("businesslogic: constants global'ini qo'shib bo'lmadi: %w", err)
 	}
 	return nil

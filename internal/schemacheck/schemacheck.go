@@ -40,7 +40,9 @@ var testGlobals = []string{"assert", "catalogs", "documents", "registers", "info
 func Check(fsys fs.FS, only ...string) []Problem {
 	out := []Problem{}
 	tree := treeReader(fsys)
-	if _, err := metadata.LoadFS(fsys, "."); err != nil {
+	reg, err := metadata.LoadFS(fsys, ".")
+	if err != nil {
+		reg = nil // yarim sxema böyiça nomlar tekşirilmaydi
 		var es metadata.SchemaErrors
 		if errors.As(err, &es) {
 			for _, e := range es {
@@ -58,7 +60,7 @@ func Check(fsys fs.FS, only ...string) []Problem {
 	modules := readModules(fsys)
 	globals := append(businesslogic.LangGlobals(), sectionNames(fsys, tree)...)
 	for _, rel := range files {
-		out = append(out, checkFile(fsys, rel, modules, globals, tree)...)
+		out = append(out, checkFile(fsys, rel, modules, globals, tree, reg)...)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {
@@ -110,7 +112,10 @@ func treeReader(fsys fs.FS) func(string) *yaml.Node {
 	}
 }
 
-func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []string, tree func(string) *yaml.Node) []Problem {
+func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []string, tree func(string) *yaml.Node, reg *metadata.SchemaRegistry) []Problem {
+	names := func(src string, ps []businesslogic.ScriptProblem) []businesslogic.ScriptProblem {
+		return append(ps, businesslogic.CheckNames(reg, src)...)
+	}
 	data, err := fs.ReadFile(fsys, rel)
 	if err != nil {
 		return nil
@@ -120,11 +125,11 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []stri
 		name := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
 		switch path.Dir(rel) {
 		case "modules":
-			return scriptProblems(rel, businesslogic.CheckModule(modules, name, string(data)), nil)
+			return scriptProblems(rel, names(string(data), businesslogic.CheckModule(modules, name, string(data))), nil)
 		case "tests":
 			return scriptProblems(rel, businesslogic.CheckScript(modules, string(data), testGlobals), nil)
 		}
-		return scriptProblems(rel, businesslogic.CheckScript(modules, string(data), globals), nil)
+		return scriptProblems(rel, names(string(data), businesslogic.CheckScript(modules, string(data), globals)), nil)
 	case ".yaml", ".yml":
 		root := tree(rel)
 		if root == nil {
@@ -134,7 +139,7 @@ func checkFile(fsys fs.FS, rel string, modules map[string]string, globals []stri
 		var out []Problem
 		for _, sc := range Scripts(root) {
 			sc := sc
-			out = append(out, scriptProblems(rel, businesslogic.CheckScript(modules, sc.Value, globals), func(line, col int) (int, int) {
+			out = append(out, scriptProblems(rel, names(sc.Value, businesslogic.CheckScript(modules, sc.Value, globals)), func(line, col int) (int, int) {
 				return ScriptPos(sc, lines, line, col)
 			})...)
 		}

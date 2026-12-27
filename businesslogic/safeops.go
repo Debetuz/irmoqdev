@@ -528,3 +528,27 @@ func selfCalls(file, src string) []string {
 	})
 	return out
 }
+
+// constantsMap - `constants` global'i: sxemada yöq nom (imlo xatosi) endi jim undefined emas, xato (C-F34). Eʼlon
+// qilingan, lekin qiymati berilmagan konstanta avvalgidek undefined.
+type constantsMap struct {
+	tengo.ImmutableMap
+	reg *metadata.SchemaRegistry
+}
+
+func (c *constantsMap) Copy() tengo.Object { return c }
+
+func (c *constantsMap) IndexGet(index tengo.Object) (tengo.Object, error) {
+	v, err := c.ImmutableMap.IndexGet(index)
+	if err != nil || v != tengo.UndefinedValue || c.reg == nil {
+		return v, err
+	}
+	name, _ := tengo.ToString(index)
+	if _, ok := c.Value[name]; ok {
+		return v, nil
+	}
+	if _, ok := c.reg.Constant(name); !ok {
+		return nil, fmt.Errorf("constants.%s: sxemada bunday konstanta yöq", name)
+	}
+	return v, nil
+}
