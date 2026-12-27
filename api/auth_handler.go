@@ -158,7 +158,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(password))
 	}
 	if !found || user.Disabled || bcrypt.CompareHashAndPassword([]byte(user.Hash), []byte(password)) != nil {
-		s.login.fail(ip, s.loginNow())
+		s.login.failUser(ip, username, s.loginNow())
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login yoki parol noto'g'ri", "code": "login_failed"})
 		return
 	}
@@ -169,12 +169,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !s.checkTOTP(username, user.TOTPSecret, code) {
-			s.login.fail(ip, s.loginNow())
+			s.login.failUser(ip, username, s.loginNow())
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login, parol yoki kod noto'g'ri", "code": "login_failed"})
 			return
 		}
 	}
-	s.login.success(ip)
+	s.login.success(ip, username)
 	token, _ := sessionManager.CreateSession(username)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
 }
@@ -189,6 +189,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 // handleSetupAuth birinchi marta (auth yo'q bo'lganda) admin parolini o'rnatish uchun
 func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
+	// Tekşiriş va yoziş bitta qulf ostida: bir vaqtda kelgan sörovlarning bir neçtasi "hali heç kim yöq" deb körib,
+	// har biri 200 olardi (oxirgisi qolardi), bazilari esa fayl bandligidan 500 (2026-12-27 sinovi).
+	authFileMu.Lock()
+	defer authFileMu.Unlock()
 	cfg, err := loadAuthConfig(s.authFile())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

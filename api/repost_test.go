@@ -380,6 +380,7 @@ func runRepostPageClosed(t *testing.T, ts *httptest.Server, srv *Server) {
 	req := httptest.NewRequest(http.MethodPost, ts.URL+"/api/v1/repost", cancelAfterBody{strings.NewReader("{}"), cancel}).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/json")
 	req.RemoteAddr = "127.0.0.1:1"
+	req.Host = "127.0.0.1:8080"
 	rec := httptest.NewRecorder()
 	srv.Routes().ServeHTTP(rec, req)
 	if ctx.Err() == nil {

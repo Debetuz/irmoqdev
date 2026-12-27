@@ -70,6 +70,26 @@ func TestLogin_SuccessResetsCounter(t *testing.T) {
 	}
 }
 
+// Öz logini bilan muvaffaqiyatli kiriş boşqa login böyiça xato urinişlarni keçirmaydi: bitta toğri parolni bilgan
+// kişi oraga öz kirişini qöşib, boşqaning parolini çeksiz taxmin qila olmasin (2026-12-27 sinovi).
+func TestLogin_SuccessKeepsOtherUsersFailures(t *testing.T) {
+	now := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	s := loginServer(t, &now)
+	for i := 0; i < loginMaxFailures; i++ {
+		if rec := postLogin(s, `{"username":"boss","password":"guess-000`+string(rune('0'+i))+`"}`); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("taxmin %d: status=%d", i, rec.Code)
+		}
+		if i < loginMaxFailures-1 {
+			if rec := postLogin(s, `{"username":"ali","password":"secret-pass"}`); rec.Code != http.StatusOK {
+				t.Fatalf("öz kirişi %d: status=%d", i, rec.Code)
+			}
+		}
+	}
+	if rec := postLogin(s, `{"username":"boss","password":"guess-9999"}`); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("%d xato urinişdan keyin 429 kutilgan: %d", loginMaxFailures, rec.Code)
+	}
+}
+
 func TestLogin_Limits(t *testing.T) {
 	now := time.Now()
 	s := loginServer(t, &now)

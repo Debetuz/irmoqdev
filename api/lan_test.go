@@ -22,6 +22,7 @@ func TestLANGuardAndHealthz(t *testing.T) {
 	call := func(remote, method, path string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
 		req.RemoteAddr = remote
+		req.Host = "127.0.0.1:8080" // manzil satri - shu kompyuter; tarmoqdan kelgani RemoteAddr bilan bilinadi
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		return rec
@@ -64,6 +65,7 @@ func TestLANGuardAndHealthz(t *testing.T) {
 func localReq(method, target string, body io.Reader) *http.Request {
 	r := httptest.NewRequest(method, target, body)
 	r.RemoteAddr = "127.0.0.1:1234"
+	r.Host = "127.0.0.1:8080"
 	return r
 }
 
@@ -75,9 +77,10 @@ func TestLANGuard_ProxyFromLoopback(t *testing.T) {
 		srv = s
 	})
 	h := srv.Routes()
-	for _, hdr := range []string{"Cf-Connecting-Ip", "X-Forwarded-For", "X-Real-Ip", "Forwarded"} {
-		req := httptest.NewRequest("GET", "/api/v1/metadata", nil)
-		req.RemoteAddr = "127.0.0.1:40000"
+	for _, hdr := range []string{"Cf-Connecting-Ip", "X-Forwarded-For", "X-Real-Ip", "Forwarded",
+		// 2026-12-27 sinovi: boşqa proksi va CDN'lar qöyadigan sarlavhalar ham.
+		"Via", "X-Forwarded-Proto", "X-Forwarded-Port", "True-Client-Ip", "X-Client-Ip", "X-Original-Forwarded-For", "Cf-Ray", "Fly-Client-Ip"} {
+		req := localReq("GET", "/api/v1/metadata", nil)
 		req.Header.Set(hdr, "203.0.113.5")
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
@@ -85,11 +88,23 @@ func TestLANGuard_ProxyFromLoopback(t *testing.T) {
 			t.Fatalf("%s: %d %s", hdr, rec.Code, rec.Body.String())
 		}
 	}
-	req := httptest.NewRequest("GET", "/api/v1/metadata", nil)
-	req.RemoteAddr = "127.0.0.1:40000"
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("shu kompyuterdan: %d", rec.Code)
+	// Sarlavhasiz tunnel: sörov 127.0.0.1 dan keladi, lekin manzil satrida taşqi nom turadi.
+	for _, host := range []string{"shop.example.com", "abc.trycloudflare.com:443", "192.168.1.20:8080"} {
+		req := localReq("GET", "/api/v1/metadata", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("Host %s: %d", host, rec.Code)
+		}
+	}
+	for _, host := range []string{"127.0.0.1:8080", "localhost:8080", "LOCALHOST", "[::1]:8080", "127.0.0.1"} {
+		req := localReq("GET", "/api/v1/metadata", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("shu kompyuterdan (Host %s): %d", host, rec.Code)
+		}
 	}
 }

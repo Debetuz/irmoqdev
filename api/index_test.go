@@ -74,7 +74,7 @@ func TestSameOrigin_CrossOriginWritesRejected(t *testing.T) {
 	}
 	for _, hdr := range []map[string]string{
 		nil,
-		{"Sec-Fetch-Site": "same-origin", "Origin": "http://example.com"},
+		{"Sec-Fetch-Site": "same-origin", "Origin": "http://127.0.0.1:8080"}, // localReq manzili
 		{"Sec-Fetch-Site": "none"},
 	} {
 		if code := do(http.MethodPost, hdr); code != http.StatusNotFound {

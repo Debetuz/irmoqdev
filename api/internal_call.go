@@ -28,6 +28,7 @@ func (s *Server) internalCall(ctx context.Context, user, method, path string, bo
 	}
 	req := httptest.NewRequest(method, path, rb).WithContext(ctx)
 	req.RemoteAddr = "127.0.0.1:0" // ichki chaqiruv - tarmoqdan emas (lanGuard)
+	req.Host = "127.0.0.1"         // httptest standarti "example.com" - lanGuard uni tunnel deb hisoblardi
 	req.Header.Set("Content-Type", "application/json")
 	cfg, err := loadAuthConfig(s.authFile())
 	if err != nil {

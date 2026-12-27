@@ -649,6 +649,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 			writeError(w, fmt.Errorf("\"period\" RFC3339 sifatida tahlil qilinmadi: %w", err))
 			return
 		}
+		period = period.UTC() // tekşiruv va saqlaş bir xil kunni körsin (coerce.go, TypeTimestamp)
 	}
 
 	prefetch := make([]storage.BalanceQuery, len(req.Prefetch))
@@ -740,11 +741,12 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	if result.Outbox > 0 {
 		s.wakeOutbox() // outbox.send(...) - Commit'dan keyin darhol yuborish
 	}
+	movements, entries, records := postResultFor(principalOf(r), doc, result) // huquqi yöq maʼlumot qaytmaydi (postresult.go)
 	out := map[string]any{
 		"messages":  result.Messages,
-		"movements": result.Movements,
-		"entries":   result.Entries,
-		"records":   result.Records,
+		"movements": movements,
+		"entries":   entries,
+		"records":   records,
 		"attempts":  result.Attempts,
 		"operative": operative,
 		"number":    result.Number, // faqat numbering.assign: post va raqam shu o'tkazishda berilgan bo'lsa
@@ -762,7 +764,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 // kuni bilan solishtiriladi (UTC'ga o'girilmaydi). O'tgan yoki kelajak sana —
 // operativ emas (1C'da ham kelajak sanani operativ o'tkazib bo'lmaydi).
 func isOperative(period, now time.Time) bool {
-	py, pm, pd := period.Date()
+	py, pm, pd := period.UTC().Date() // bazadagi qiymat bilan bir xil kun (mintaqa surilişi bilan kelgan sana ham)
 	ny, nm, nd := now.Date()
 	return py == ny && pm == nm && pd == nd
 }

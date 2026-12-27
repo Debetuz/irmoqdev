@@ -62,3 +62,18 @@ func (m *Manager) DeleteSession(token string) {
 	defer m.mu.Unlock()
 	delete(m.sessions, token)
 }
+
+// DeleteUserSessions - foydalanuvçining keep'dan boşqa hamma sessiyasini öçiradi (keep boş bölsa - hammasini).
+// Parol almaşganda yoki administrator tiklaganda çaqiriladi: eski parol bilan oçilgan kirişlar qolmasligi kerak.
+func (m *Manager) DeleteUserSessions(username, keep string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := 0
+	for token, s := range m.sessions {
+		if s.Username == username && token != keep {
+			delete(m.sessions, token)
+			n++
+		}
+	}
+	return n
+}

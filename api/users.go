@@ -225,6 +225,15 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	if req.Password != nil || req.ResetTOTP {
+		// Kiriş maʼlumoti tiklandi: eski parol (yoki yöqolgan qurilma) bilan oçilgan sessiyalar öçadi. Administrator
+		// öz parolini şu yöl bilan almaştirsa, joriy sessiyasi qoladi.
+		keep := ""
+		if p := principalOf(r); p != nil && p.Name == name {
+			keep = extractToken(r)
+		}
+		sessionManager.DeleteUserSessions(name, keep)
+	}
 	writeJSON(w, http.StatusOK, userJSON{Name: name, Roles: u.Roles, Disabled: u.Disabled, Attrs: u.Attrs})
 }
 
@@ -322,5 +331,6 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	sessionManager.DeleteUserSessions(p.Name, extractToken(r)) // boşqa qurilmalardagi kirişlar öçadi, joriysi qoladi
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

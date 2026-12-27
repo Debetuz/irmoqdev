@@ -45,13 +45,42 @@ func (s *Server) lanGuard(next http.Handler) http.Handler {
 // viaProxy - so'rov proksi yoki tunnel orqali kelganmi (B83, 2026-12-12). Cloudflare Tunnel, ngrok, nginx so'rovni
 // shu kompyuterning özidan (127.0.0.1) uzatadi - bunday so'rov "shu kompyuterdan" deb hisoblanmaydi, aks holda
 // foydalanuvçilar yaratilmagan bazaga internetdan parolsiz kirib bo'lardi.
+//
+// Ikki belgi (2026-12-27 sinovidan keyin kengaytirildi): proksi qöyadigan sarlavhalardan biri bor, yoki manzil
+// satridagi nom (Host) şu kompyuterniki emas. Sarlavhalar röyxati heç qaçon töliq bölmaydi (har CDN özinikini
+// qöyadi), Host esa tunnelda deyarli doim taşqi nom bölib keladi - şuning uçun ikkalasi ham tekşiriladi.
 func viaProxy(r *http.Request) bool {
-	for _, h := range []string{"X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "Forwarded", "X-Forwarded-Host"} {
+	for _, h := range proxyHeaders {
 		if r.Header.Get(h) != "" {
 			return true
 		}
 	}
-	return false
+	return !isLoopbackHost(r.Host)
+}
+
+var proxyHeaders = []string{
+	"X-Forwarded-For", "X-Real-Ip", "Cf-Connecting-Ip", "Forwarded", "X-Forwarded-Host",
+	"Via", "X-Forwarded-Proto", "X-Forwarded-Port", "X-Forwarded-Server", "X-Original-Forwarded-For", "X-Original-Host",
+	"True-Client-Ip", "X-Client-Ip", "X-Cluster-Client-Ip", "Cf-Ray", "Cdn-Loop", "Fastly-Client-Ip", "Fly-Client-Ip",
+	"X-Envoy-External-Address", "X-Azure-Clientip",
+}
+
+// isLoopbackHost - manzil satridagi nom şu kompyuterni bildiradimi: localhost yoki 127.0.0.0/8, ::1 (port bilan
+// yoki portsiz). Boş Host (HTTP/1.0) ham şu kompyuterniki hisoblanadi: brauzer va tunnel uni doim yuboradi.
+func isLoopbackHost(hostport string) bool {
+	if hostport == "" {
+		return true
+	}
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func isLoopbackRemote(remote string) bool {
