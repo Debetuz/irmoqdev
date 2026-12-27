@@ -629,6 +629,18 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 	}
 
+	// Amaldagi `non_negative` qoidalari tranzaksiyadan OLDIN öqiladi: `unless` konstantasi `store` orqali, yaʼni
+	// puldagi boşqa ulaniş bilan öqiladi - tranzaksiya içida u ikkinçi ulanişni kutib, köp parallel amalda hammasi
+	// osilib qolardi (2026-12-27 sinovi, posting/post.go bilan bir xil).
+	nnActive := make(map[string][]string)
+	for _, r := range doc.PostRegisterDefs() {
+		nn, err := storage.ActiveNonNegative(ctx, store, r.NonNegativeRules())
+		if err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+		nnActive[r.Name] = nn
+	}
+
 	tx, err := store.BeginTx(ctx)
 	if err != nil {
 		return fmt.Errorf("document: Unpost: %s (%s): tranzaksiya ochilmadi: %w", doc.Name, id, err)
@@ -708,10 +720,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 		// 4.1-qadam: `non_negative` (2026-12-19) - kirimni bekor qilish qoldiqni manfiyga tushirmasin (1C UT "Контроль
 		// остатков"). Sanadan mustaqil - orqa sanali sotuv ham ushlanadi.
-		nn, err := storage.ActiveNonNegative(ctx, store, r.NonNegativeRules())
-		if err != nil {
-			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-		}
+		nn := nnActive[r.Name]
 		if len(nn) > 0 && !skipBalanceCheck(ctx) {
 			rows := logRows[postgres.RegisterTable(r.Name)]
 			recs := make([]storage.Record, len(rows))

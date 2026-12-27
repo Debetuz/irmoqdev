@@ -164,6 +164,7 @@ func CheckRoleLock(ctx context.Context, store any, period time.Time) error {
 
 // lockedBy - period kuni lock'dan keyin bölmasa PeriodLockedError; role böş - umumiy sana.
 func lockedBy(period, lock time.Time, role string) error {
+	period = period.UTC() // bazada saqlanadigan kun (mintaqa surilişi bilan kelgan qiymat yopilgan davrga tuşmasin)
 	day := time.Date(period.Year(), period.Month(), period.Day(), 0, 0, 0, 0, time.UTC)
 	if day.After(lock) {
 		return nil

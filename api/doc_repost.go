@@ -10,6 +10,7 @@ import (
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
+	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
 // O'tkazilgan hujjatni tahrirlash (0.56, 1C kabi): o'tkazilgan hujjat formada tahrirlanadi, "Записать" va
@@ -190,6 +191,21 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 // o'tkazish. Qaytgan sana - harakatlar sanasi.
 func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.DocumentDef, id string, old storage.Record,
 	oldSections map[string][]map[string]any, header map[string]any, sections map[string][]map[string]any) (time.Time, error) {
+	// Eski harakatlar (non_negative registrlar): bekor qiliş ularni tekşiruvsiz öçiradi, yakuniy ötkaziş esa
+	// yangi minus eski taʼsirni tekşiradi (posting.WithReplaced).
+	replaced := map[string][]storage.Record{}
+	for _, rd := range doc.PostRegisterDefs() {
+		if len(rd.NonNegativeRules()) == 0 {
+			continue
+		}
+		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.RegisterTable(rd.Name), Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
+		if err != nil {
+			return time.Time{}, err
+		}
+		if len(recs) > 0 {
+			replaced[rd.Name] = recs
+		}
+	}
 	if err := document.Unpost(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), s.Store, doc, id); err != nil {
 		return time.Time{}, err // hech narsa o'zgarmagan
 	}
@@ -199,7 +215,7 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 	var cause error
 	if err := document.Update(ctx, s.Store, doc, id, header, sections); err != nil {
 		cause = err
-	} else if period, err := s.postStoredCtx(ctx, user, doc, id); err != nil {
+	} else if period, err := s.postStoredCtx(posting.WithReplaced(ctx, replaced), user, doc, id); err != nil {
 		cause = err
 	} else {
 		return period, nil

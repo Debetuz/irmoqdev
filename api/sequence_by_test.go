@@ -427,6 +427,7 @@ func runSequenceBySame(t *testing.T, open groupServer, rounds int) {
 			}
 			ops = append(ops, o)
 		}
+		backDay := 5 + rnd.Intn(2) // ikkala yugurişda bir xil (tasodifiy son sikl içida olinsa ssenariylar farq qilardi)
 		var results [2][]string
 		var count [2]float64
 		for i := range results {
@@ -439,7 +440,7 @@ func runSequenceBySame(t *testing.T, open groupServer, rounds int) {
 			if e.groups() != "" {
 				e.repost(map[string]any{"all": true}, -1)
 			}
-			ids = append(ids, e.post("Receipt", names[seed%3], "7", 5+rnd.Intn(1), "00"))
+			ids = append(ids, e.post("Receipt", names[seed%3], "7", backDay, "00"))
 			body := map[string]any{}
 			if i == 1 {
 				body["all"] = true

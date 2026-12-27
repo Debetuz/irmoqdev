@@ -309,6 +309,48 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		}
 	}
 
+	// Tranzaksiyadan OLDIN (2026-12-27 sinovi): harakat yozuvlari tuziladi, tarkibiy hujjat havolalari va amaldagi
+	// `non_negative` qoidalari öqiladi. Bu öqişlar `store` orqali, yaʼni puldagi BOŞQA ulaniş bilan bajariladi:
+	// tranzaksiya içida (öz ulanişini va qulflarni uşlab) ular ikkinçi ulanişni kutardi va bir vaqtda puldagi
+	// ulanişlar soniga teng ötkaziş boşlansa (PostgreSQL, standart 25) hammasi bir-birini kutib osilib qolardi.
+	// Tekşiruvlar avval ham tranzaksiyadan taşqaridagi ulanişda edi - natija özgarmaydi.
+	byRegister, err := buildRecords(in, res.Movements)
+	if err != nil {
+		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+	}
+	registers := make([]string, 0, len(byRegister))
+	for r := range byRegister {
+		registers = append(registers, r)
+	}
+	sort.Strings(registers) // deterministik tartib (log/debug, testlar uchun)
+	replaced := replacedOf(ctx)
+	nnActive := make(map[string][]string, len(registers))
+	activeRules := func(r string) error {
+		rd := reg.Registers[r]
+		if _, done := nnActive[r]; done || rd == nil {
+			return nil
+		}
+		nn, err := storage.ActiveNonNegative(ctx, store, rd.NonNegativeRules())
+		if err != nil {
+			return fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+		nnActive[r] = nn
+		return nil
+	}
+	for _, r := range registers {
+		if err := verifyAnyDocRefs(ctx, store, reg, in.Document, r, byRegister[r]); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+		if err := activeRules(r); err != nil {
+			return nil, false, err
+		}
+	}
+	for r := range replaced {
+		if err := activeRules(r); err != nil {
+			return nil, false, err
+		}
+	}
+
 	// ---- 3-qadam: BeginTx ----
 	tx, err := store.BeginTx(ctx)
 	if err != nil {
@@ -346,6 +388,20 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// Input.Prefetch kalitlari ham (2026-12-20, tekşiruv №11): ular quyida micro-check qilinadi, lekin qulflanmasa
 	// micro-check va Commit orasida boşqa hujjat şu qoldiqni özgartira olardi (PostgreSQL; SQLite'da yozuvçi bitta).
 	lockKeys = appendPrefetchLocks(reg, lockKeys, in.Prefetch)
+	// Tahrirlab qayta ötkazişda eski harakatlar kalitlari ham: ularning qoldig'i quyida tekşiriladi (WithReplaced).
+	for r, recs := range replaced {
+		rd, ok := reg.Register(r)
+		if !ok {
+			continue
+		}
+		for _, rec := range recs {
+			dims := make(map[string]any, len(rd.Dimensions))
+			for _, d := range rd.Dimensions {
+				dims[d.Name] = rec.Fields[d.Name]
+			}
+			lockKeys = append(lockKeys, storage.LockKey{Register: r, Key: storage.BalanceKey{Dims: rd.LockKeyDims(dims)}})
+		}
+	}
 	if err := tx.Lock(ctx, lockKeys); err != nil {
 		return nil, false, fmt.Errorf("posting: %s: qulflashda xato: %w", in.Document.Name, err)
 	}
@@ -380,31 +436,15 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		return nil, false, nil
 	}
 
-	// ---- 6-qadam: Movement -> Record, registr bo'yicha guruhlab BulkInsert ----
-	byRegister, err := buildRecords(in, res.Movements)
-	if err != nil {
-		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
-	}
-	registers := make([]string, 0, len(byRegister))
-	for r := range byRegister {
-		registers = append(registers, r)
-	}
-	sort.Strings(registers) // deterministik tartib (log/debug, testlar uchun)
-
+	// ---- 6-qadam: registr bo'yicha guruhlangan yozuvlar (yuqorida tuzilgan) BulkInsert ----
 	for _, r := range registers {
-		if err := verifyAnyDocRefs(ctx, store, reg, in.Document, r, byRegister[r]); err != nil {
-			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
-		}
 		if err := tx.BulkInsert(ctx, postgres.RegisterTable(r), byRegister[r]); err != nil {
 			return nil, false, fmt.Errorf("posting: %s: BulkInsert (registr %q): %w", in.Document.Name, r, err)
 		}
 		// 6.0.1: `non_negative` (2026-12-19) - shu hujjat kamaytirgan kalitlar qoldig'i manfiy bo'lmasin.
 		if rd := reg.Registers[r]; rd != nil {
-			nn, err := storage.ActiveNonNegative(ctx, store, rd.NonNegativeRules())
-			if err != nil {
-				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
-			}
-			if err := storage.CheckNonNegative(ctx, balances, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1); err != nil {
+			nn := nnActive[r]
+			if err := storage.CheckNonNegativeReplacing(ctx, balances, r, fieldNames(rd.Dimensions), nn, byRegister[r], 1, replaced[r]); err != nil {
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 			}
 			if in.CheckPast {
@@ -414,6 +454,18 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 				}
 				*past = append(*past, short...)
 			}
+		}
+	}
+
+	// 6.0.2: tahrirlab qayta ötkazişda yangi mazmun bu registrga UMUMAN yozmasa (qatorlar öçirilgan) ham eski
+	// harakatlar olib taşlangan - kalitlari tekşiriladi.
+	for r, old := range replaced {
+		rd := reg.Registers[r]
+		if _, written := byRegister[r]; written || rd == nil {
+			continue
+		}
+		if err := storage.CheckNonNegativeReplacing(ctx, balances, r, fieldNames(rd.Dimensions), nnActive[r], nil, 1, old); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 	}
 
@@ -724,7 +776,56 @@ func buildRecords(in Input, movements []businesslogic.Movement) (map[string][]st
 			Fields: fields,
 		})
 	}
+	for r, recs := range out {
+		var resources []metadata.FieldDef
+		for _, rd := range in.Document.PostRegisterDefs() {
+			if rd.Name == r {
+				resources = rd.Resources
+			}
+		}
+		sameColumns(recs, resources)
+	}
 	return out, nil
+}
+
+// sameColumns - bitta jadvalga yoziladigan yozuvlarni bir xil maydonlar töplamiga keltiradi: skript ixtiyoriy
+// atributni (yoki resursni) faqat bazi qatorlarda bergan bölsa, qolganlarida u böş (resurs - nol) bölib qöşiladi.
+// Avval bunday hujjat SQLite'da rad etilar ("bir xil ustunlar töplami"), PostgreSQL'da esa ustunlar birinçi
+// yozuvdan olingani uçun keyingi qatorlardagi qiymat JIM yöqolar edi (2026-12-27 sinovi). Hamma qatorda berilmagan
+// maydon avvalgidek yuborilmaydi (ustunning öz standart qiymati).
+func sameColumns(recs []storage.Record, resources []metadata.FieldDef) {
+	if len(recs) < 2 {
+		return
+	}
+	all := map[string]bool{}
+	for _, r := range recs {
+		for k := range r.Fields {
+			all[k] = true
+		}
+	}
+	for _, r := range recs {
+		if len(r.Fields) == len(all) {
+			continue
+		}
+		for k := range all {
+			if _, ok := r.Fields[k]; ok {
+				continue
+			}
+			var zero any
+			for _, f := range resources {
+				if f.Name != k {
+					continue
+				}
+				switch f.Type {
+				case metadata.TypeDecimal:
+					zero = "0"
+				case metadata.TypeInt64:
+					zero = int64(0)
+				}
+			}
+			r.Fields[k] = zero
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -848,6 +949,9 @@ func buildLedgerRecords(reg *metadata.SchemaRegistry, in Input, entries []busine
 			ID:     id.String(),
 			Fields: fields,
 		})
+	}
+	for _, recs := range out {
+		sameColumns(recs, nil) // ixtiyoriy atribut faqat bazi provodkalarda berilgan bölsa
 	}
 	return out, nil
 }

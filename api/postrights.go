@@ -55,7 +55,7 @@ func (s *Server) requireBackdate(p *principal, doc *metadata.DocumentDef, fields
 
 // beforeToday - sana bugungi kundan oldin; soliştiriş isOperative bilan bir xil ("devor soati").
 func beforeToday(d, now time.Time) bool {
-	dy, dm, dd := d.Date()
+	dy, dm, dd := d.UTC().Date() // bazada saqlanadigan kun: "+14:00" bilan kelgan "bugun" aslida keçagi kun bölişi mumkin
 	ny, nm, nd := now.Date()
 	return time.Date(dy, dm, dd, 0, 0, 0, 0, time.UTC).Before(time.Date(ny, nm, nd, 0, 0, 0, 0, time.UTC))
 }

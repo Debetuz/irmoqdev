@@ -22,7 +22,16 @@ import (
 // recs - shu amalning harakatlari (o'lçovlar, movement_kind, resurslar); sign: +1 - yozildi, -1 - öçirildi.
 // dims - registr o'lçovlari (kalit). Kalitlar çaqiruvçi tomonidan allaqaçon qulflangan bölişi kerak.
 func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int) error {
-	short, err := findShortages(ctx, tx, register, dims, resources, recs, sign, nil)
+	return CheckNonNegativeReplacing(ctx, tx, register, dims, resources, recs, sign, nil)
+}
+
+// CheckNonNegativeReplacing - CheckNonNegative, lekin şu amal replaced harakatlarni recs bilan ALMAŞTIRADI
+// (ötkazilgan hujjatni tahrirlab qayta ötkaziş: eski harakatlar oldingi tranzaksiyada tekşiruvsiz öçirilgan).
+// Kalitga taʼsir - yangi minus eski: kirim 10 dan 5 ga tuşirilsa yoki boşqa omborga köçirilsa, yangi harakatlar
+// heç narsani kamaytirmaydi, lekin eski kalit qoldig'i kamayadi - u ham tekşiriladi (2026-12-27 sinovi: sotilgan
+// tovarning kirimini kamaytiriş qoldiqni manfiyga tuşirar edi).
+func CheckNonNegativeReplacing(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, replaced []Record) error {
+	short, err := findShortages(ctx, tx, register, dims, resources, recs, sign, nil, replaced)
 	if err != nil {
 		return err
 	}
@@ -36,17 +45,35 @@ func CheckNonNegative(ctx context.Context, tx Tx, register string, dims, resourc
 // biri asOf paytida (şu payt ham kiradi) manfiy. Bu rad etiş emas, ogohlantiriş: joriy qoldiq yetadi, lekin kirim
 // keyinroq yozilgan. Hammasi qaytadi; tartibi - harakatlar tartibi.
 func PastShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, asOf time.Time) ([]*ShortageError, error) {
-	return findShortages(ctx, tx, register, dims, resources, recs, 1, &asOf)
+	return findShortages(ctx, tx, register, dims, resources, recs, 1, &asOf, nil)
 }
 
 // findShortages - recs kamaytirgan kalitlarning manfiy qoldiqlari; asOf nil - joriy qoldiq (birinçisi topilgaç töxtaydi).
-func findShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, asOf *time.Time) ([]*ShortageError, error) {
-	if len(resources) == 0 || len(recs) == 0 {
+// replaced - şu amal almaştirgan (allaqaçon öçirilgan) harakatlar: ularning taʼsiri teskari işora bilan qöşiladi.
+func findShortages(ctx context.Context, tx Tx, register string, dims, resources []string, recs []Record, sign int, asOf *time.Time, replaced []Record) ([]*ShortageError, error) {
+	if len(resources) == 0 || (len(recs) == 0 && len(replaced) == 0) {
 		return nil, nil
 	}
 	byHash, order, err := keyDeltas(recs, dims, resources, sign)
 	if err != nil {
 		return nil, fmt.Errorf("registr %q: %w", register, err)
+	}
+	if len(replaced) > 0 {
+		oldBy, oldOrder, err := keyDeltas(replaced, dims, resources, -sign)
+		if err != nil {
+			return nil, fmt.Errorf("registr %q: %w", register, err)
+		}
+		for _, h := range oldOrder {
+			a := byHash[h]
+			if a == nil {
+				byHash[h] = oldBy[h]
+				order = append(order, h)
+				continue
+			}
+			for res, d := range oldBy[h].Delta {
+				a.Delta[res] = a.Delta[res].Add(d)
+			}
+		}
 	}
 	var keys []BalanceKey
 	var hashes []string

@@ -988,12 +988,21 @@ func (t *pgTx) BulkInsert(ctx context.Context, table string, recs []storage.Reco
 		if (r.ID != "") != hasID {
 			return fmt.Errorf("postgres: BulkInsert: %q jadvalida barcha yozuvlar bir xil holatda (id bor/yo'q) bo'lishi shart", table)
 		}
+		// SQLite bilan bir xil himoya (2026-12-27 sinovi): ustunlar birinçi yozuvdan olinadi - boşqa yozuvda ortiqça
+		// maydon bölsa uning qiymati jim tuşib qolardi, yetişmasa NULL yozilardi.
+		if len(r.Fields) != len(fieldNames) {
+			return fmt.Errorf("postgres: BulkInsert: %q jadvaliga yozishda barcha yozuvlar bir xil ustunlar to'plamiga ega bo'lishi shart", table)
+		}
 		row := make([]any, 0, len(cols))
 		if hasID {
 			row = append(row, r.ID)
 		}
 		for _, fn := range fieldNames {
-			row = append(row, r.Fields[fn])
+			v, ok := r.Fields[fn]
+			if !ok {
+				return fmt.Errorf("postgres: BulkInsert: %q jadvaliga yozishda barcha yozuvlar bir xil ustunlar to'plamiga ega bo'lishi shart (%q yo'q)", table, fn)
+			}
+			row = append(row, v)
 		}
 		if _, err := stmt.ExecContext(ctx, row...); err != nil {
 			return translateError(err)
