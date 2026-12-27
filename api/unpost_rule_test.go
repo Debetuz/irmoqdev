@@ -68,4 +68,15 @@ func runUnpostRule(t *testing.T, e *repostEnv) {
 	want("sotilgan partiyani belgilaş", "POST", "documents/Receipt/"+in+"/deletion-mark", map[string]any{"deleted": true}, http.StatusConflict, "later_document")
 	want("sotuv", "POST", "documents/Sale/"+sale+"/unpost", nil, http.StatusNoContent, "")
 	want("böş partiya", "POST", "documents/Receipt/"+in+"/unpost", nil, http.StatusNoContent, "")
+
+	// Şu partiyaga keyin yana kirim bölgan, hali heç kim olmagan: birinçisini belgilaş mumkin (0.60.1).
+	one := e.receipt("b7", "10", "2026-02-05T09:00:00Z")
+	two := e.receipt("b7", "5", "2026-02-05T09:00:00Z")
+	want("keyingi kirim tösiq emas", "POST", "documents/Receipt/"+one+"/deletion-mark", map[string]any{"deleted": true}, http.StatusNoContent, "")
+	if h := e.get("Receipt", one); h["posted"] != false || h["deleted"] != true {
+		t.Errorf("belgilangan kirim: %v", h)
+	}
+	if h := e.get("Receipt", two); h["posted"] != true {
+		t.Errorf("keyingi kirim özgardi: %v", h)
+	}
 }

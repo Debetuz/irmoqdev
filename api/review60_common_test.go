@@ -1,5 +1,5 @@
 // 0.60.0 töliq sinovidan (2026-12-27) qolgan regressiya testlari: ötkaziş, registr va sonlar toğriligi. Har biri şu sinovda
-// topilgan kamçilikni (CHANGELOG 0.60.1) yoki mustaqil hisob bilan soliştirişni ikkala bazada takrorlaydi.
+// topilgan kamçilikni (CHANGELOG 0.60.2) yoki mustaqil hisob bilan soliştirişni ikkala bazada takrorlaydi.
 package api
 
 import (

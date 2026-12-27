@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Savdo namunasida haqiqiy brauzerda topilgan nuqsonlar (0.60.1). Har test foydalanuvçi qilgan qadamlarni takrorlaydi.
+// Savdo namunasida haqiqiy brauzerda topilgan nuqsonlar (0.60.2). Har test foydalanuvçi qilgan qadamlarni takrorlaydi.
 
 type savdoRefs struct{ item, item2, customer, supplier, warehouse string }
 

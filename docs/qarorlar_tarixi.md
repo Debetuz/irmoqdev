@@ -5992,13 +5992,28 @@ forma); röyxat, çop şakli, hisobot va "asosida kiritiş" - 2-bosqiç (quyida)
   bölmasin.
 - Test: `api/draft_view_test.go` (SQLite va PostgreSQL), `TestUI_IncompleteDraftViews`.
 
+## Öçirişga belgilaş savolsiz, hujjat röyxatda qoladi (2026-12-27, 0.60.1)
+
+Ibrohim skrinşot bilan: "«Пометить на удаление» bosilganda ötkaziş avtomatik bekor bölsin va hujjat belgilangan bölib
+qolsin". Oyna "avval ötkazişdan çiqariladi" derdi, lekin 0.58.1 da qoldiq registridagi har qanday keyingi hujjat amalni
+rad etardi: mijoz bazasi nusxasida 14 ta kirimdan 13 tasi (0.59.0 da 2 tasi) belgilanmagan.
+
+- **Savol olib taşlandi**: amal qaytariladi (belgi olinadi, hujjat qayta ötkaziladi), yonidagi "Ötkazişni bekor qiliş" ham
+  savolsiz. Maʼlumotnomada qoldi - u yerda element yangi tanlovdan ham yaşirinadi.
+- **Röyxatda körinadi** (1C kabi): yöqolib qolgan hujjat "öçib ketdi" deb tuşunilardi. Faqat interfeys standarti
+  özgardi, API emas: boşqa dasturlar belgilanganlarni kutmaydi.
+- **Partiyada tösiq faqat keyingi çiqim**: qolgan 2 ta hujjat bir daqiqadagi ikki kirim edi, partiya kaliti bir xil, undan
+  heç kim olmagan. Sotilgan partiyada tösiq qoldi (409 `later_document`): 2026-12-26 dagi qaror özgarmadi.
+- **Tugmalar**: «Saqlaş va ötkaziş» «Saqlaş»dan oldin (Ibrohim söradi). «Ötkaziş va yopiş» hali qoldirildi.
+- Test: `runUnpostRule`, `TestUI_DocumentMark`, `TestUI_DocumentButtonOrder`. AGENTS.md - 57-qoida.
+
 ## 0.60.0 töliq sinovi va tuzatişlar (2026-12-27)
 
 Ibrohim sörovi: loyihani boşidan hozirgi holatigaça mukammal sinab, topilganini tuzatib ketiş. Usul: (1) hamma testlar
 poyga tekşiruvi (`-race`) bilan ikkala bazada va brauzerda; (2) relizni GitHub'dan yuklab, `new-app.cmd` bilan dastur
 yasab, yiğilgan `.exe` da asosiy yölni yuriş; (3) tört yönalişda mustaqil qidiruv sinovi (xavfsizlik va API; ötkaziş,
 registr va sonlar; sxema, skript va sörov tili; interfeys brauzerda) - har topilma takrorlanadigan isbot bilan;
-(4) har topilmani qayta tekşiriş, avval yiqiladigan test, keyin tuzatiş. Natija - `CHANGELOG.md` 0.60.1, qoidalar -
+(4) har topilmani qayta tekşiriş, avval yiqiladigan test, keyin tuzatiş. Natija - `CHANGELOG.md` 0.60.2, qoidalar -
 `AGENTS.md` 73-79.
 
 Qarorlar va sabablari:

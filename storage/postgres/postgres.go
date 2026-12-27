@@ -1077,6 +1077,9 @@ func (t *pgTx) HasLaterMovement(ctx context.Context, checks []storage.LaterMovem
 		} else {
 			conds = append(conds, fmt.Sprintf("%s > $%d", colPeriod, len(args)))
 		}
+		if c.ExpenseOnly {
+			conds = append(conds, colMovementKind+" = 'expense'")
+		}
 
 		// LIMIT 1 + recorder_id'ning o'zi qaytariladi (EXISTS emas) — chaqiruvchi
 		// (masalan document.Unpost) "avval ANIQ QAYSI hujjatni bekor qilish
