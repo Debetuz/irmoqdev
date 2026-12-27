@@ -187,7 +187,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		nErr++
 		if len(errs) < onecDocSyncErrMax {
 			errs = append(errs, onecDocSyncErr{Key: strings.ToLower(asString(row["Ref_Key"])), Number: asString(row["Number"]),
-				Date: onecWall(row["Date"]), Error: e.Error()})
+				Date: onecWall(row["Date"]), Error: s.causeText(r.Context(), e)})
 		}
 	}
 	missingFields := map[string]int{}
@@ -277,7 +277,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		out["ready"], out["create_elements"] = ok, elements
 		if len(rv.pending) > 0 {
 			if _, _, err := s.onecPrepareCreate(r, rv.pending); err != nil {
-				out["elements_error"] = err.Error()
+				out["elements_error"] = s.causeText(r.Context(), err)
 			}
 		}
 	} else {
@@ -338,7 +338,7 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 			}
 			if req.Post {
 				if period, perr := s.postStored(r, doc, id); perr != nil {
-					item.PostError = perr.Error()
+					item.PostError = s.causeText(r.Context(), perr)
 				} else {
 					item.Posted = true
 					posted++

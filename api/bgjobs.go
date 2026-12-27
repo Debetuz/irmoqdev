@@ -245,7 +245,7 @@ func (s *Server) startBgJob(r *http.Request, kind, object string, run func(ctx c
 				j.Done = j.Total
 			}
 		case errors.Is(err, businesslogic.ErrCanceled) || errors.Is(err, context.Canceled):
-			j.State, j.Error, j.Result = "canceled", hookMessage(err), res
+			j.State, j.Error, j.Result = "canceled", s.errorCause(ctx, principalOf(r), err).Error, res
 		default:
 			c := s.errorCause(ctx, principalOf(r), err)
 			j.State, j.Error, j.cause = "failed", c.Error, &c

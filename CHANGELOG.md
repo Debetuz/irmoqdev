@@ -76,6 +76,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yaşirin foydalanuvçi nomni ustun sarlavhasida körardi (ekran, CSV va Excel). Endi sarlavha ham katakdagi qoida bilan: yopiq
   nom örnida «…» va id oxiri. Hujjat va hisob böyiça yoyganda sarlavhada id örniga raqam va hisob nomi çiqadi.
   Testlar: `TestSQLite_RefLabelAccess`, `TestIntegration_RefLabelAccess`.
+- **Xato matni yopiq maʼlumotni hamma joyda yaşiradi.** Oldingi tuzatiş faqat xato javobining özida edi. Işlov yaratgan hujjat
+  ötmasa natijadagi `post_error` da (oddiy va fon işida), 1C'dan hujjatlarni sinxronlaş natijasida, import qatorida va SI amali
+  xatosida (Telegram'da ham) foydalanuvçi öqiy olmaydigan registr nomi, begona qator ölçovlari va qoldiq soni qolardi. Endi
+  ular ham foydalanuvçining huquqi bilan tuziladi. Matnda boşqa yopiq obyekt yoki maydon nomi bölsa (`restricted: true`)
+  `error` örnida umumiy matn va kod beriladi, `reject` dagi `detail` ham şunday; töliq matn administrator uçun xatolar
+  jurnalida. Test: `TestErrorText_NoClosedDetails`.
 
 **Hisoblanadigan maydon**
 

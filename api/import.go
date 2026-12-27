@@ -100,7 +100,7 @@ func badValue(code, format string, args ...any) error {
 // importCause - qatorning qiymatga bog'liq bölmagan xatosi.
 func (s *Server) importCause(r *http.Request, row int, field string, err error) importRowError {
 	c := s.errorCause(r.Context(), principalOf(r), err)
-	return importRowError{Row: row, Field: field, Error: hookMessage(err), Cause: &c}
+	return importRowError{Row: row, Field: field, Error: c.Error, Cause: &c}
 }
 
 var (

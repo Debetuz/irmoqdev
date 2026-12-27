@@ -918,9 +918,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
     A new reason needs a typed error, an `info` field, a text in all four
     catalogs and a case in `TestUI_ErrorTexts`. `info` is filtered by the
     viewer's rights; when the raw text names something the user may not see,
-    `restricted: true` makes the UI drop it. For a stock shortage `error` itself
-    is rebuilt from the visible part (`visibleText`). `reject("...")` is the
-    configuration author's text and is shown unchanged.
+    `restricted: true` is set and `error` itself is replaced (`visibleText`):
+    a stock shortage is rebuilt from the visible part, anything else becomes a
+    general sentence with the code. A result that carries only a text (a
+    processor item, a sync row) uses `Server.causeText`, never `err.Error()`
+    or `hookMessage`. `reject("...")` is the configuration author's text and
+    is shown unchanged.
 
 64. **A past-dated shortage warns, it does not refuse (2026-12-26).**
     `non_negative` refuses only on the CURRENT balance (rule 57). When a

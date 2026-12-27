@@ -6202,3 +6202,10 @@ hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiri�
   oldingi tuzatişdan (çop, Excel) çetda qoldi. Endi u ham şu funksiyani çaqiradi (`ids` bilan - faqat ustundagi qatorlar).
   Boşqa öqişlar körib çiqildi: hujjat boğlanişlari, bosqiçlar, kelişuv röyxati, xatodagi «keyingi hujjat» huquq va doirani özi
   tekşiradi; qayta ötkaziş, çiqindi, almaşuv, Telegram bog'lanişlari, 1C sinxronlaş - faqat administratorga.
+- **`restricted` xatoda `error` endi umumiy matn** (yuqoridagi "`error` hali ham özgarmaydi" bekor). Belgini faqat interfeys
+  hisobga olardi: `info` siz joylarda (SI amalining saqlangan xatosi, Telegram, `post_error`) xom matn çiqib ketardi. Tozalaş
+  bitta joyda - `errorInfo.visibleText`; `info` siz joylar uçun `Server.causeText`. Skriptning `reject()` matni özgarmaydi:
+  uni muallif foydalanuvçi uçun yozgan.
+- **Xom matn qoladigan joylar** (yopiq maʼlumot yöq, ataylab tegilmadi): faqat administratorga beriladigan natijalar (almaşuv,
+  reglament vazifalar, qayta ötkaziş, qoralamalarni ommaviy ötkaziş, 1C'ni töliq sinxronlaş), foydalanuvçi özi yuborgan qiymat
+  xatosi (import katagi), taşqi tizim va SI xizmati javobi, `auth.json` öqilmagandagi 500.
