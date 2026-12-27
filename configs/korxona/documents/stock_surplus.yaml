@@ -2,6 +2,7 @@
 kind: document
 name: StockSurplus
 synonyms: {ru: "Оприходование запасов", uz-Cyrl: "Товарларни кирим қилиш", uz-Latn: "Tovarlarni kirim qilish", en: "Stock receipt (surplus)"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

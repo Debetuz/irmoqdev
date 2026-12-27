@@ -2,6 +2,7 @@
 kind: document
 name: Assembly
 synonyms: {ru: "Комплектация запасов", uz-Cyrl: "Товарларни жамлаш", uz-Latn: "Tovarlarni jamlash", en: "Stock assembly"}
+history: true
 section_synonyms:
   components: {ru: "Комплектующие", uz-Cyrl: "Таркибий қисмлар", uz-Latn: "Tarkibiy qismlar", en: "Components"}
 header:

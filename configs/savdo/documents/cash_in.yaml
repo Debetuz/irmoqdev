@@ -1,6 +1,7 @@
 kind: document
 name: CashIn
 synonyms: {ru: "Поступление денежных средств", uz-Cyrl: "Пул кирими", uz-Latn: "Pul kirimi", en: "Cash receipt"}
+history: true
 header:
   - name: cash_account
     synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}

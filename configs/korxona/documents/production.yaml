@@ -3,6 +3,7 @@
 kind: document
 name: Production
 synonyms: {ru: "Производство", uz-Cyrl: "Ишлаб чиқариш", uz-Latn: "Ishlab chiqarish", en: "Production"}
+history: true
 section_synonyms:
   products: {ru: "Выпуск продукции", uz-Cyrl: "Тайёр маҳсулот", uz-Latn: "Tayyor mahsulot", en: "Finished goods"}
   materials: {ru: "Списание материалов", uz-Cyrl: "Сарфланган материаллар", uz-Latn: "Sarflangan materiallar", en: "Consumed materials"}

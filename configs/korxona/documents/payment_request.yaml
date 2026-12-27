@@ -2,6 +2,7 @@
 kind: document
 name: PaymentRequest
 synonyms: {ru: "Заявка на расходование ДС", uz-Cyrl: "Тўлов сўрови", uz-Latn: "Tölov sörovi", en: "Payment request"}
+history: true
 header:
   - name: org
     synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}

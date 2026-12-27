@@ -1,6 +1,7 @@
 kind: document
 name: SupplierOrder
 synonyms: {ru: "Заказ поставщику", uz-Cyrl: "Таъминотчига буюртма", uz-Latn: "Taʼminotçiga buyurtma", en: "Supplier order"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

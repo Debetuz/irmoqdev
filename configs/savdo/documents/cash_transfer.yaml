@@ -1,6 +1,7 @@
 kind: document
 name: CashTransfer
 synonyms: {ru: "Перемещение денежных средств", uz-Cyrl: "Пул ўтказмаси", uz-Latn: "Pul ötkazmasi", en: "Cash transfer"}
+history: true
 header:
   - name: from_account
     synonyms: {ru: "Откуда", uz-Cyrl: "Қаердан", uz-Latn: "Qayerdan", en: "From"}

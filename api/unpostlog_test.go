@@ -82,6 +82,17 @@ func runUnpostLog(t *testing.T, ts *httptest.Server, store storage.Engine) {
 	if len(moves) != 2 || len(entries) != 2 {
 		t.Fatalf("izdagi qatorlar: %v", rows)
 	}
+	// Jadval qaysi registr ekani (D-F13): UI "register_stock" o'rniga registr nomini ko'rsatadi.
+	src := l[0]["sources"].(map[string]any)
+	if g := src["register_stock"].(map[string]any); g["group"] != "registers" || g["name"] != "Stock" {
+		t.Errorf("sources register_stock: %v", g)
+	}
+	if g := src["ledger_journal"].(map[string]any); g["group"] != "ledgers" || g["name"] != "Journal" {
+		t.Errorf("sources ledger_journal: %v", g)
+	}
+	if _, ok := entries[0].(map[string]any)["subconto_dt"].(map[string]any); !ok {
+		t.Errorf("subkonto obyekt bo'lishi kerak: %v", entries[0])
+	}
 	// Invariant: izdagi summa o'chirilgan harakatlar summasiga tiyinigacha teng (2.5 + 1; 250.25 + 0.01).
 	sum := func(list []any, field string) decimal.Decimal {
 		total := decimal.Zero

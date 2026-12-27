@@ -2,6 +2,7 @@
 kind: document
 name: TaxAccrual
 synonyms: {ru: "Начисление налогов", uz-Cyrl: "Солиқ ҳисоблаш", uz-Latn: "Soliq hisoblash", en: "Tax accrual"}
+history: true
 section_synonyms:
   rows: {ru: "Налоги", uz-Cyrl: "Солиқлар", uz-Latn: "Soliqlar", en: "Taxes"}
 header:

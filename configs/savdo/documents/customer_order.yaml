@@ -1,6 +1,7 @@
 kind: document
 name: CustomerOrder
 synonyms: {ru: "Заказ покупателя", uz-Cyrl: "Харидор буюртмаси", uz-Latn: "Xaridor buyurtmasi", en: "Customer order"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 states: [new, in_progress, closed]

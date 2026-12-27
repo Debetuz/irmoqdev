@@ -7,6 +7,7 @@
 kind: document
 name: CurrencyRevaluation
 synonyms: {ru: "Переоценка валюты", uz-Cyrl: "Валютани қайта баҳолаш", uz-Latn: "Valyutani qayta baholaş", en: "Currency revaluation"}
+history: true
 header:
   - name: comment
     synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}

@@ -2,6 +2,7 @@
 kind: document
 name: ServiceAct
 synonyms: {ru: "Акт выполненных работ", uz-Cyrl: "Бажарилган ишлар далолатномаси", uz-Latn: "Bajarilgan ishlar dalolatnomasi", en: "Service completion act"}
+history: true
 section_synonyms:
   rows: {ru: "Услуги и работы", uz-Cyrl: "Хизмат ва ишлар", uz-Latn: "Xizmat va ishlar", en: "Services"}
 header:

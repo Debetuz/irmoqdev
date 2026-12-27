@@ -2,6 +2,7 @@
 kind: document
 name: FixedAssetReceipt
 synonyms: {ru: "Принятие к учёту ОС / НМА", uz-Cyrl: "АВ / НМАни ҳисобга қабул қилиш", uz-Latn: "AV / NMAni hisobga qabul qilish", en: "Fixed asset receipt"}
+history: true
 header:
   - name: asset
     synonyms: {ru: "Объект ОС / НМА", uz-Cyrl: "АВ / НМА объекти", uz-Latn: "AV / NMA obyekti", en: "Asset"}

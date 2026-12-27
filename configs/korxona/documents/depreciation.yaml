@@ -2,6 +2,7 @@
 kind: document
 name: Depreciation
 synonyms: {ru: "Амортизация ОС / НМА", uz-Cyrl: "Амортизация ҳисоблаш", uz-Latn: "Amortizatsiya hisoblash", en: "Depreciation"}
+history: true
 section_synonyms:
   rows: {ru: "Основные средства и НМА", uz-Cyrl: "АВ ва НМА рўйхати", uz-Latn: "AV va NMA röyxati", en: "Assets"}
 header:

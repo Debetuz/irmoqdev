@@ -2,6 +2,7 @@
 kind: document
 name: ShiftReport
 synonyms: {ru: "Отчёт о розничных продажах (смена)", uz-Cyrl: "Смена ҳисоботи (инкассация)", uz-Latn: "Smena hisoboti (inkassatsiya)", en: "Retail shift report"}
+history: true
 header:
   - name: org
     synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Tashkilot", en: "Organization"}

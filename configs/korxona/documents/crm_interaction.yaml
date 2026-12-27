@@ -2,6 +2,7 @@
 kind: document
 name: CrmInteraction
 synonyms: {ru: "Событие (CRM)", uz-Cyrl: "Мижоз билан алоқа (CRM)", uz-Latn: "Mijoz bilan aloqa (CRM)", en: "CRM interaction"}
+history: true
 header:
   - name: customer
     synonyms: {ru: "Контрагент", uz-Cyrl: "Мижоз / Контрагент", uz-Latn: "Mijoz / Kontragent", en: "Counterparty"}

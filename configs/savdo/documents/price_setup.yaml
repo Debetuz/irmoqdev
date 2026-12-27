@@ -3,6 +3,7 @@
 kind: document
 name: PriceSetup
 synonyms: {ru: "Установка цен", uz-Cyrl: "Нархларни белгилаш", uz-Latn: "Narxlarni belgilaş", en: "Price setup"}
+history: true
 section_synonyms:
   rows: {ru: "Цены", uz-Cyrl: "Нархлар", uz-Latn: "Narxlar", en: "Prices"}
 header:

@@ -3366,6 +3366,36 @@ async function versionsBlock(kind, meta, versions) {
       v.sections.map(secBlock))));
 }
 
+// unpostedBlock (B60; 2026-12-27): ötkazişdan çiqarişda öçirilgan harakatlar - registr nomi va odatdagi ustunlari bilan.
+async function unpostedBlock(ulog) {
+  const groups = { registers: "registers", info_registers: "info_registers", ledgers: "ledgers", calc_registers: "calc_registers" };
+  const part = async (tbl, src, rows) => {
+    const meta = src && (state.meta[src.group] || []).find((x) => x.name === src.name);
+    if (!meta) return { title: tbl, n: rows.length, el: h("pre", null, JSON.stringify(rows, null, 1)) }; // sxemada endi yöq
+    let cols;
+    if (src.group === "ledgers") {
+      const [accounts, refs, subs] = await Promise.all([accountLabels(meta.chart), preloadRefs([...meta.resources, ...meta.attributes], rows), preloadSubcontoLabels()]);
+      cols = ledgerColumns(meta, accounts, refs, false, subs);
+    } else if (src.group === "info_registers") {
+      cols = infoColumns(meta, await preloadRefs([...meta.dimensions, ...meta.fields], rows), false);
+    } else if (src.group === "calc_registers") {
+      const defs = [...meta.attributes, ...meta.resources];
+      const refs = await preloadRefs(defs, rows);
+      cols = defs.map((f) => fieldCol(f, refs));
+    } else {
+      cols = registerColumns(meta, await preloadRefs([...meta.dimensions, ...meta.resources, ...meta.attributes], rows), false);
+    }
+    return { title: lbl(meta), n: rows.length, el: h("div", { class: "table-wrap" }, table(cols, rows)) };
+  };
+  const items = await Promise.all(ulog.map(async (u) => {
+    const parts = await Promise.all(Object.entries(u.rows).map(([tbl, rows]) => part(tbl, (u.sources || {})[tbl], rows)));
+    return h("details", { class: "unpost-log" },
+      h("summary", null, `${localTime(u.created_at)} · ${u.user || "—"} · ${t("history.reason_" + u.reason)} · ` + parts.map((p) => `${p.title}: ${p.n}`).join(", ")),
+      parts.map((p) => h("div", null, h("h4", null, p.title), p.el)));
+  }));
+  return h("div", null, h("h3", null, t("history.unposted_rows")), items);
+}
+
 // historyButton (2026-12-01; 1C "История изменений"): obyekt tarixi oynasi — kim, qachon, nima qildi.
 function historyButton(kind, name, id) {
   return h("button", {
@@ -3384,15 +3414,13 @@ function historyButton(kind, name, id) {
       }
       // O'tkazishdan chiqarish izi (B60): o'chirilgan harakatlar nusxasi - faqat admin.
       let ulog = [];
-      if (kind === "document" && state.meta.me && state.meta.me.admin) {
+      if (kind === "document" && (!state.meta.me || state.meta.me.admin !== false)) {
         try { ulog = await api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost-log`); } catch { ulog = []; }
       }
-      const ulogEl = ulog.length ? h("div", null,
-        h("h3", null, t("history.unposted_rows")),
-        ulog.map((u) => h("details", { class: "unpost-log" },
-          h("summary", null, `${localTime(u.created_at)} · ${u.user || "—"} · ${t("history.reason_" + u.reason)} · ` +
-            Object.entries(u.rows).map(([tbl, rows]) => `${tbl}: ${rows.length}`).join(", ")),
-          h("pre", null, JSON.stringify(u.rows, null, 1))))) : null;
+      let ulogEl = null;
+      if (ulog.length) {
+        try { ulogEl = await unpostedBlock(ulog); } catch (err) { toast(err, "err"); }
+      }
       const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
       const onKey = (e) => { if (e.key === "Escape") close(); };
       const body = evs.length

@@ -2,6 +2,7 @@
 kind: document
 name: CurrencyRevaluation
 synonyms: {ru: "Переоценка валюты", uz-Cyrl: "Валюта қайта баҳолаш", uz-Latn: "Valyuta qayta baholash", en: "Currency revaluation"}
+history: true
 section_synonyms:
   rows: {ru: "Переоценка счетов и расчётов", uz-Cyrl: "Ҳисоб ва қарзларни қайта баҳолаш", uz-Latn: "Hisob va qarzlarni qayta baholash", en: "Revaluation lines"}
 header:

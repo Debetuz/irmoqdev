@@ -1,6 +1,7 @@
 kind: document
 name: OrderClosing
 synonyms: {ru: "Закрытие заказа", uz-Cyrl: "Буюртмани ёпиш", uz-Latn: "Buyurtmani yopiş", en: "Order closing"}
+history: true
 # Xaridor buyurtmasini yopish (1C UNF "Закрытие заказов"): jo'natilmagan qoldiq (OrdersToShip) va
 # hali ishlatilmagan rezerv (Reserves) chiqim qilinadi — tovar boshqa xaridorlar uchun bo'shaydi.
 # Bekor qilinsa (unpost) buyurtma qoldig'i va rezerv qaytadi. Buyurtma holatini "Yopilgan" qilish — alohida.

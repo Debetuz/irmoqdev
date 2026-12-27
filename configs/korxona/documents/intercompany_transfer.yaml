@@ -2,6 +2,7 @@
 kind: document
 name: IntercompanyTransfer
 synonyms: {ru: "Передача товаров между организациями", uz-Cyrl: "Ташкилотлар орасида ўтказиш", uz-Latn: "Tashkilotlar orasida ötkazish", en: "Intercompany transfer"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

@@ -2,6 +2,7 @@
 kind: document
 name: OtherExpenses
 synonyms: {ru: "Прочие расходы", uz-Cyrl: "Бошқа харажатлар", uz-Latn: "Boshqa xarajatlar", en: "Other expenses"}
+history: true
 section_synonyms:
   rows: {ru: "Статьи расходов", uz-Cyrl: "Харажат моддалари", uz-Latn: "Xarajat moddalari", en: "Expense lines"}
 header:

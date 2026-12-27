@@ -2,6 +2,7 @@
 kind: document
 name: PieceworkOrder
 synonyms: {ru: "Сдельный наряд", uz-Cyrl: "Ишбай наряд", uz-Latn: "Ishbay naryad", en: "Piecework order"}
+history: true
 section_synonyms:
   rows: {ru: "Выполненные работы", uz-Cyrl: "Бажарилган ишлар", uz-Latn: "Bajarilgan ishlar", en: "Completed work"}
 header:

@@ -1,6 +1,7 @@
 kind: document
 name: WriteOff
 synonyms: {ru: "Списание товаров", uz-Cyrl: "Товарни ҳисобдан чиқариш", uz-Latn: "Tovarni hisobdan çiqariş", en: "Write-off"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

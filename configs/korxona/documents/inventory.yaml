@@ -1,6 +1,7 @@
 kind: document
 name: Inventory
 synonyms: {ru: "Инвентаризация товаров", uz-Cyrl: "Товар инвентаризацияси", uz-Latn: "Tovar inventarizasiyasi", en: "Stock count"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

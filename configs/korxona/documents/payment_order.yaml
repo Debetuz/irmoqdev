@@ -2,6 +2,7 @@
 kind: document
 name: PaymentOrder
 synonyms: {ru: "Платежное поручение", uz-Cyrl: "Тўлов топшириқномаси", uz-Latn: "Tölov topshiriqnomasi", en: "Payment order"}
+history: true
 header:
   - name: cash_account
     synonyms: {ru: "Банковский счёт", uz-Cyrl: "Ҳисоб рақами", uz-Latn: "Hisob raqami", en: "Bank account"}

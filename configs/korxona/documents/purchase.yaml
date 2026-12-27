@@ -1,6 +1,7 @@
 kind: document
 name: Purchase
 synonyms: {ru: "Поступление товаров", uz-Cyrl: "Товар кирими", uz-Latn: "Tovar kirimi", en: "Purchase"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

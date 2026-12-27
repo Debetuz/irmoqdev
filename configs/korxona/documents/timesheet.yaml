@@ -2,6 +2,7 @@
 kind: document
 name: Timesheet
 synonyms: {ru: "Табель рабочего времени", uz-Cyrl: "Иш вақти табели", uz-Latn: "Ish vaqti tabeli", en: "Timesheet"}
+history: true
 section_synonyms:
   rows: {ru: "Сотрудники", uz-Cyrl: "Ходимлар", uz-Latn: "Xodimlar", en: "Employees"}
 header:

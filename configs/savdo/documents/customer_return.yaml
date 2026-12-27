@@ -1,6 +1,7 @@
 kind: document
 name: CustomerReturn
 synonyms: {ru: "Возврат от покупателя", uz-Cyrl: "Харидордан қайтариш", uz-Latn: "Xaridordan qaytariş", en: "Customer return"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

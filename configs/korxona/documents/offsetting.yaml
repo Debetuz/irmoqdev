@@ -2,6 +2,7 @@
 kind: document
 name: Offsetting
 synonyms: {ru: "Взаимозачет задолженности", uz-Cyrl: "Ўзаро ҳисоб-китоб", uz-Latn: "Özaro hisob-kitob", en: "Debt offsetting"}
+history: true
 header:
   - name: operation
     synonyms: {ru: "Вид операции", uz-Cyrl: "Амалиёт тури", uz-Latn: "Amaliyot turi", en: "Operation"}

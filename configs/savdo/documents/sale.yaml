@@ -1,6 +1,7 @@
 kind: document
 name: Sale
 synonyms: {ru: "Реализация товаров", uz-Cyrl: "Товар сотуви", uz-Latn: "Tovar sotuvi", en: "Sale"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

@@ -1,6 +1,7 @@
 kind: document
 name: CashOut
 synonyms: {ru: "Списание денежных средств", uz-Cyrl: "Пул чиқими", uz-Latn: "Pul çiqimi", en: "Cash payment"}
+history: true
 header:
   - name: cash_account
     synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash account"}

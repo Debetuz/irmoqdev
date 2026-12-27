@@ -2,6 +2,7 @@
 kind: document
 name: PayrollAccrual
 synonyms: {ru: "Начисление зарплаты", uz-Cyrl: "Иш ҳақи ҳисоблаш", uz-Latn: "Ish haqi hisoblash", en: "Payroll accrual"}
+history: true
 section_synonyms:
   rows: {ru: "Начисления сотрудникам", uz-Cyrl: "Ходимлар рўйхати", uz-Latn: "Xodimlar röyxati", en: "Employee accruals"}
 header:

@@ -2,6 +2,7 @@
 kind: document
 name: ReconciliationAct
 synonyms: {ru: "Акт сверки взаиморасчетов", uz-Cyrl: "Солиштириш далолатномаси", uz-Latn: "Solishtirish dalolatnomasi", en: "Reconciliation act"}
+history: true
 section_synonyms:
   rows: {ru: "Операции по данным организации", uz-Cyrl: "Ташкилот маълумотлари", uz-Latn: "Tashkilot ma'lumotlari", en: "Company entries"}
 header:

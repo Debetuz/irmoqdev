@@ -1,6 +1,7 @@
 kind: document
 name: Transfer
 synonyms: {ru: "Перемещение товаров", uz-Cyrl: "Товар кўчириш", uz-Latn: "Tovar köçiriş", en: "Stock transfer"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:

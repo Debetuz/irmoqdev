@@ -2,6 +2,7 @@
 kind: document
 name: Regrading
 synonyms: {ru: "Пересортица запасов", uz-Cyrl: "Товарларни қайта навлаш", uz-Latn: "Tovarlarni qayta navlash", en: "Stock regrading"}
+history: true
 section_synonyms:
   rows: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Items"}
 header:
