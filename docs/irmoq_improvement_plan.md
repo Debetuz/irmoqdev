@@ -47,6 +47,16 @@ GitHub'ga yuklash.
 Holat 2026-12-16 da kodga solişhtirib tekşirildi (IRMOQ 0.42.0, Savdo 1.5.0). 12 banddan 11 tasi yopilgan.
 
 Platforma (IRMOQ):
+- [ ] O13. **[BIRINÇI NAVBATDA]** Tasdiqlaşga yuborilgan hujjat keyin özgarsa, tasdiq bekor bölişi kerak. Hozir tahrir, qayta
+  ötkaziş va sörov tilidagi yoziş uni bekor qiladi (`resetApprovalOnEdit`), lekin tasdiq hujjat versiyasiga bog'lanmagan:
+  yuboriş yoki qaror bilan bir vaqtda kelgan tahrirdan keyin eski mazmunga berilgan tasdiq qoladi, bekor qiliş
+  yozilmay qolsa xato ham çiqmaydi (`api/approval.go`). Tasdiq versiya bilan saqlansin, ötkazişda soliştirilsin.
+- [ ] O14. SQLite: 0.60.3 va undan eski bazada registrning `type: uuid` ölçovi katta harfli UUID bilan yozilgan bölsa, 0.61.0
+  uni kiçik harf bilan qidirib topmaydi: qoldiq nol körinadi, `non_negative` esa çiqim yoki bekor qilişni manfiyga
+  ötkazib yuborişi mumkin. Yangilaşda eski qiymatlar kiçik harfga keltirilsin, jamlanma qayta qurilsin; 0.60.3 da
+  töldirilgan baza bilan test (`storage/registerkey.go`, `storage/sqlite/sqlite.go`) (Codex 5-qism, 2026-12-28).
+- [ ] O15. Amallar tarixida hodisaning hududi amal tugagandan keyin bazadan qayta öqiladi: orada hujjat boşqa hududga ötsa,
+  hodisa begona hududga yoziladi. Hudud amal tasdiqlagan qatordan olinsin (`api/history.go`) (Codex 5-qism).
 - [x] O1. `created_at` brauzer vaqt zonasida körsatiladi: `localTime()` (`api/ui/app.js`); hujjat sanasi - devor soati (`wall()`).
 - [x] O2. Tanlov maydoni serverda qidiradi: `refSearch` -> `GET /catalogs/{nom}?q=&limit=`, "Выбрать из списка" oynasi ham.
 - [x] O3. Taqiqlaş sanasi bor (0.5.0): `#/lockdate`, `irmoq_settings`.
