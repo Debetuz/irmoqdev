@@ -160,7 +160,9 @@ func (a *aiSession) aiProcessorTools() []llm.Tool {
 		var req []string
 		for _, f := range p.Params {
 			props[f.Name] = aiFieldSchema(f, a.lang)
-			req = append(req, f.Name)
+			if !f.Optional {
+				req = append(req, f.Name)
+			}
 		}
 		desc := p.AITool.Description
 		if t := p.Synonyms.Get(a.lang); t != "" {

@@ -27,7 +27,7 @@ import (
 // hujjatlar commit'dan keyin bittadan odatdagi o'tkazish bilan o'tkaziladi (qulf, Smart Retry, qoldiq nazorati):
 // o'tkazilmagani qoralama bo'lib qoladi va javobda sababi bilan ko'rsatiladi. Javob: {"log": [...], "created": N,
 // "updated": N, "posted": N, "not_posted": N, "items": [{"catalog"|"document": "...", "id": "...", "posted",
-// "post_error"}]}. Parametrlar sxemadagi `params:` bo'yicha (hammasi majburiy; decimal — MATN). Ruxsat: rolning
+// "post_error"}]}. Parametrlar sxemadagi `params:` bo'yicha (`optional: true` siz majburiy; decimal — MATN). Ruxsat: rolning
 // `processors: {Nom: [run]}` (ishlov - sxema kodi, ishonchli: yaratilayotgan obyektlar huquqi va `before_write`
 // tekshirilmaydi, HTTP servis kabi).
 
@@ -199,12 +199,20 @@ func (s *Server) previewProcessor(ctx context.Context, p *metadata.ProcessorDef,
 	return map[string]any{"rows": res.Rows, "log": log, "messages": res.Messages}, nil
 }
 
-// processorParams — kirish parametrlari: hammasi majburiy, FieldDef turlariga keltiriladi. `type: file`
+// processorParams — kirish parametrlari: `optional: true` bölmaganlari majburiy, FieldDef turlariga keltiriladi.
+// Berilmagan ixtiyoriy parametr: matn - böş matn (forma ham şuni yuboradi), boşqasi - undefined (C-F47). `type: file`
 // parametri {name, data: base64} ko'rinishida keladi va skriptga {name, size, text, encoding, bytes} bo'lib
 // beriladi (text - UTF-8 yoki Windows-1251 avtomatik aniqlanadi).
 func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]any, error) {
+	absent := map[string]any{}
 	for _, f := range p.Params {
-		if _, ok := raw[f.Name]; !ok {
+		if v, ok := raw[f.Name]; f.Optional && (!ok || v == nil) {
+			absent[f.Name] = nil
+			if f.Type == metadata.TypeString && f.Format != metadata.FormatFile {
+				absent[f.Name] = ""
+			}
+			continue
+		} else if !ok {
 			return nil, &document.FieldError{Group: metadata.PermProcessors, Object: p.Name, Field: f.Name, Reason: document.ReasonRequired, Err: fmt.Errorf("parametr %q berilmagan", f.Name)}
 		}
 	}
@@ -212,9 +220,14 @@ func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]a
 	files := map[string]any{}
 	rest := make(map[string]any, len(raw))
 	for k, v := range raw {
-		rest[k] = v
+		if _, skip := absent[k]; !skip {
+			rest[k] = v
+		}
 	}
 	for _, f := range p.Params {
+		if _, skip := absent[f.Name]; skip {
+			continue
+		}
 		if f.Format != metadata.FormatFile {
 			plain = append(plain, f)
 			continue
@@ -231,6 +244,9 @@ func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]a
 		return nil, document.AtObject(err, metadata.PermProcessors, p.Name)
 	}
 	for k, v := range files {
+		out[k] = v
+	}
+	for k, v := range absent {
 		out[k] = v
 	}
 	return out, nil

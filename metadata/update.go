@@ -89,8 +89,8 @@ func checkProcessorParams(fel errorList, reg *SchemaRegistry, owner, processor s
 		}
 	}
 	for _, f := range p.Params {
-		if _, ok := params[f.Name]; !ok {
-			fel.addf("params", "%s: Processor.%s parametri %q berilmagan (hamma parametr majburiy)", owner, p.Name, f.Name)
+		if _, ok := params[f.Name]; !ok && !f.Optional {
+			fel.addf("params", "%s: Processor.%s parametri %q berilmagan (ixtiyoriy bölsa - optional: true)", owner, p.Name, f.Name)
 		}
 	}
 }

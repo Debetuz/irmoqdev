@@ -297,13 +297,7 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 			writeError(w, fmt.Errorf("%w: processor %q sxemada yo'q", storage.ErrNotFound, req.Name))
 			return
 		}
-		for _, f := range p.Params {
-			if _, ok := req.Params[f.Name]; !ok {
-				writeError(w, fmt.Errorf("parametr %q berilmagan", f.Name))
-				return
-			}
-		}
-		params, err := coerceParams(fieldMap(p.Params), req.Params)
+		params, err := processorParams(p, req.Params)
 		if err != nil {
 			writeError(w, err)
 			return
