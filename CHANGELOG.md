@@ -36,6 +36,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   faqat oçilganda tekşirardi: foydalanuvçi öçirilsa, töxtatilsa, çiqsa, paroli almaşsa yoki roli toraysa ham unga hodisa va
   bildirişnomalar kelaverardi. Endi bunday özgarişda ulaniş darhol uziladi; huquqi qolgan foydalanuvçi brauzeri özi qayta
   ulanadi. Test: `TestSQLite_LiveStreamRevoked`.
+- **Fon işi va Excel eksporti hisobga tegişli, nomiga emas.** Fayl egasi login matni böyiça, katta-kiçik harfni farqlamay
+  tanirdi: `ali` ning eksportini `Ali` ham, `ali` öçirilgandan keyin şu nom bilan yaratilgan yangi foydalanuvçi ham yuklab
+  olardi. Endi har hisobning qayta işlatilmaydigan belgisi bor (`auth.json` da `id`). Eksportdan keyin egasining huquqi
+  özgarsa eski fayl bekor böladi, hisobot qayta eksport qilinadi. Test: `TestSQLite_BackgroundJobOwner`.
 
 **Hisoblanadigan maydon**
 

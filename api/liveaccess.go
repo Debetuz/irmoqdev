@@ -83,12 +83,17 @@ func (s *Server) liveWho() func(token string) (*principal, bool) {
 	}
 }
 
-// sameRights - bitta foydalanuvçining ikki paytdagi huquqi bir xil: rollari, ularning sxemadagi taʼrifi va atributlari.
+// sameAccount - ikkalasi bitta hisob. Nom yetarli emas: öçirilgan foydalanuvçi nomi boşqa odamga berilişi mumkin.
+func (p *principal) sameAccount(q *principal) bool {
+	return p != nil && q != nil && p.Name == q.Name && p.id == q.id
+}
+
+// sameRights - bitta hisobning ikki paytdagi huquqi bir xil: rollari, ularning sxemadagi taʼrifi va atributlari.
 func sameRights(a, b *principal) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	return a.Name == b.Name && a.Admin == b.Admin && slices.Equal(a.Roles, b.Roles) && maps.Equal(a.Attrs, b.Attrs) &&
+	return a.sameAccount(b) && a.Admin == b.Admin && slices.Equal(a.Roles, b.Roles) && maps.Equal(a.Attrs, b.Attrs) &&
 		reflect.DeepEqual(a.defs, b.defs)
 }
 

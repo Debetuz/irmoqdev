@@ -14,6 +14,7 @@ import (
 
 	"github.com/Debetuz/irmoqdev/internal/auth"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -23,6 +24,10 @@ var sessionManager = auth.NewManager(24 * time.Hour)
 // (login -> oddiy bcrypt matni) o'qilganda to'liq huquqli (`admin`) foydalanuvchi deb olinadi —
 // shunda RBAC'dan oldin yaratilgan auth.json ishlashda davom etadi.
 type UserEntry struct {
+	// ID - hisob belgisi (2026-12-27): yaratilganda beriladi, qayta işlatilmaydi. Nom öçirilgan foydalanuvçidan keyin
+	// boşqa odamga berilişi mumkin; hisobga bog'langan narsa (fon işi, eksport fayli) şu belgi bilan soliştiriladi.
+	// Eski yozuvda boş: şu nomdagi birinçi hisob, keyingisi albatta belgili.
+	ID       string   `json:"id,omitempty"`
 	Hash     string   `json:"hash"`
 	Roles    []string `json:"roles,omitempty"`
 	Disabled bool     `json:"disabled,omitempty"`
@@ -228,7 +233,7 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	newCfg := &AuthConfig{Users: map[string]UserEntry{username: {Hash: string(hash), Roles: []string{metadata.AdminRole}}}}
+	newCfg := &AuthConfig{Users: map[string]UserEntry{username: {ID: uuid.NewString(), Hash: string(hash), Roles: []string{metadata.AdminRole}}}}
 	if err := saveAuthConfig(s.authFile(), newCfg); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -255,6 +260,7 @@ func extractToken(r *http.Request) string {
 // ochiq rejim (auth sozlanmagan): hamma narsaga ruxsat.
 type principal struct {
 	Name  string
+	id    string // UserEntry.ID
 	Roles []string
 	Admin bool
 	TOTP  bool
@@ -299,7 +305,7 @@ func (p *principal) canSystem(perm string) bool {
 }
 
 func (s *Server) newPrincipal(name string, u UserEntry) *principal {
-	p := &principal{Name: name, Roles: u.Roles, Attrs: u.Attrs, TOTP: u.TOTPSecret != ""}
+	p := &principal{Name: name, id: u.ID, Roles: u.Roles, Attrs: u.Attrs, TOTP: u.TOTPSecret != ""}
 	for _, rn := range u.Roles {
 		if strings.EqualFold(rn, metadata.AdminRole) {
 			p.Admin = true

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -40,7 +39,7 @@ func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 	j := &bgJob{ID: uuid.NewString(), Kind: "export", Object: rep.Name, User: storage.AuditUser(r.Context()), State: "running", Stage: "run",
 		Started: now, Updated: now, cancel: cancel}
 	if pr := principalOf(r); pr != nil {
-		j.User = pr.Name
+		j.User, j.owner = pr.Name, pr
 	}
 	s.bgJobs.pruneFiles(now)
 	if err := s.bgJobs.add(j); err != nil {
@@ -94,21 +93,17 @@ func (s *Server) handleReportExport(w http.ResponseWriter, r *http.Request) {
 			j.fileType = rec.Header().Get("Content-Type")
 			j.Result = map[string]any{"file": j.fileName, "size": len(j.file)}
 		}
-		snap := map[string]any{"id": j.ID, "kind": j.Kind, "object": j.Object, "state": j.State}
-		owner := j.User
 		j.mu.Unlock()
-		s.live.publish(liveEvent{Type: "job", Data: snap, filter: func(pp *principal) bool {
-			return pp == nil || owner == "" || strings.EqualFold(pp.Name, owner)
-		}})
+		s.publishJob(j)
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID})
 }
 
-// GET /api/v1/background/{id}/file - tayyor eksport fayli (egasi yoki admin).
+// GET /api/v1/background/{id}/file - tayyor eksport fayli (egasi yoki admin). Egasining huquqi eksportdan keyin özgargan
+// bölsa fayl berilmaydi (bgJob.dropStale) - hisobot qayta eksport qilinadi.
 func (s *Server) handleBgJobFile(w http.ResponseWriter, r *http.Request) {
-	j := s.bgJobs.get(r.PathValue("id"))
-	if j == nil || !bgJobVisible(principalOf(r), j) {
-		writeError(w, fmt.Errorf("%w: fon işi", storage.ErrNotFound))
+	j := s.bgJobFor(w, r)
+	if j == nil {
 		return
 	}
 	j.mu.Lock()
@@ -133,9 +128,8 @@ func (st *bgJobStore) pruneFiles(now time.Time) {
 	defer st.mu.Unlock()
 	for _, j := range st.jobs {
 		j.mu.Lock()
-		if j.file != nil && j.Finished != nil && now.Sub(*j.Finished) > exportKeep {
-			j.file = nil
-			j.Result = map[string]any{"file": j.fileName, "expired": true}
+		if j.Finished != nil && now.Sub(*j.Finished) > exportKeep {
+			j.dropFile()
 		}
 		j.mu.Unlock()
 	}

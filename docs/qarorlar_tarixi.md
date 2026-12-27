@@ -6160,3 +6160,8 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
   yangilaydi va oçiq formasini qayta bildiradi, demak eski huquq bilan olingan holat ekranda ham, serverda ham qolmaydi.
   Tekşiruv uç joyda: kiriş maʼlumoti özgargan zahoti, har hodisadan oldin (`auth.json` taşqaridan özgarsa) va har signalda
   (sessiya muddati). Oqim sessiya muddatini uzaytirmaydi.
+- **Hisob belgisi (`UserEntry.ID`) nom örniga emas, nom yonida.** Eski `auth.json` da belgi yöq va qoldirilgan: şu nomdagi
+  birinçi hisob boş belgi bilan, keyin yaratilgani albatta belgili - ular baribir farq qiladi, koçiriş kerak emas.
+- **Eksport fayli huquq har qanday özgarganda bekor böladi, faqat torayganda emas**: "torayganmi" degan savolga rol, qator
+  qoidasi, atribut va yaşirin maydon böyiça işonçli javob yöq, qayta eksport esa arzon. Administratorga taʼsir qilmaydi.
+  Işlab turgan fon işi hisob öçirilganda töxtatilmaydi (yarmida qolgan ötkaziş yomonroq), natijasini administrator köradi.

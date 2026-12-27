@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -40,6 +39,7 @@ type bgJob struct {
 	Kind     string         `json:"kind"` // processor | export | bulk_post
 	Object   string         `json:"object"`
 	User     string         `json:"user"`
+	owner    *principal     // işni boşlagan hisob, uning şu paytdagi huquqi bilan; nil - oçiq rejim
 	State    string         `json:"state"` // running | done | failed | canceled
 	Stage    string         `json:"stage"` // run | write
 	Done     int64          `json:"done"`
@@ -167,9 +167,38 @@ func (st *bgJobStore) list() []*bgJob {
 	return out
 }
 
+// mine - iş şu hisobniki (yoki oçiq rejim). Nom emas, hisob soliştiriladi: şu nom bilan qayta yaratilgan yoki nomi faqat
+// harf kattaligi bilan farq qiladigan foydalanuvçi boşqa odam (2026-12-27).
+func (j *bgJob) mine(p *principal) bool { return p == nil || p.sameAccount(j.owner) }
+
 // bgJobVisible — foydalanuvchi shu ishni ko'ra oladimi (egasi, admin yoki ochiq rejim).
-func bgJobVisible(p *principal, j *bgJob) bool {
-	return p == nil || p.Admin || strings.EqualFold(p.Name, j.User)
+func bgJobVisible(p *principal, j *bgJob) bool { return p == nil || p.Admin || j.mine(p) }
+
+// dropStale - eksportdan keyin egasining huquqi özgargan bölsa tayyor fayl bekor qilinadi: u eski huquq bilan yiğilgan,
+// hozir yopiq maʼlumot bölişi mumkin. Işga har murojaatda çaqiriladi.
+func (j *bgJob) dropStale(p *principal) {
+	if p == nil || p.Admin || !j.mine(p) || sameRights(j.owner, p) {
+		return
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.dropFile()
+}
+
+// dropFile - fayl xotiradan ketadi, iş yozuvi "muddati ötgan" belgisi bilan qoladi. j.mu uşlangan.
+func (j *bgJob) dropFile() {
+	if j.file != nil {
+		j.file = nil
+		j.Result = map[string]any{"file": j.fileName, "expired": true}
+	}
+}
+
+// publishJob - iş tugadi: faqat egasiga jonli hodisa.
+func (s *Server) publishJob(j *bgJob) {
+	j.mu.Lock()
+	snap := map[string]any{"id": j.ID, "kind": j.Kind, "object": j.Object, "state": j.State}
+	j.mu.Unlock()
+	s.live.publish(liveEvent{Type: "job", Data: snap, filter: j.mine})
 }
 
 // startProcessorJob — fon ishlovini boshlaydi. Kontekst so'rovdan ajratiladi (so'rov tugasa ham ish davom etadi),
@@ -188,7 +217,7 @@ func (s *Server) startBgJob(r *http.Request, kind, object string, run func(ctx c
 	j := &bgJob{ID: uuid.NewString(), Kind: kind, Object: object, User: storage.AuditUser(r.Context()), State: "running", Stage: "run",
 		Started: now, Updated: now, cancel: cancel}
 	if pr := principalOf(r); pr != nil {
-		j.User = pr.Name
+		j.User, j.owner = pr.Name, pr
 	}
 	if err := s.bgJobs.add(j); err != nil {
 		cancel()
@@ -221,12 +250,8 @@ func (s *Server) startBgJob(r *http.Request, kind, object string, run func(ctx c
 			c := s.errorCause(ctx, principalOf(r), err)
 			j.State, j.Error, j.cause = "failed", c.Error, &c
 		}
-		snap := map[string]any{"id": j.ID, "kind": j.Kind, "object": j.Object, "state": j.State}
-		owner := j.User
 		j.mu.Unlock()
-		s.live.publish(liveEvent{Type: "job", Data: snap, filter: func(pp *principal) bool {
-			return pp == nil || owner == "" || strings.EqualFold(pp.Name, owner)
-		}})
+		s.publishJob(j)
 	}()
 	return j, nil
 }
@@ -236,6 +261,7 @@ func (s *Server) handleBgJobsList(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, j := range s.bgJobs.list() {
 		if bgJobVisible(p, j) {
+			j.dropStale(p)
 			out = append(out, j.snapshot())
 		}
 	}
@@ -249,6 +275,7 @@ func (s *Server) bgJobFor(w http.ResponseWriter, r *http.Request) *bgJob {
 		writeError(w, fmt.Errorf("%w: ish topilmadi", storage.ErrNotFound))
 		return nil
 	}
+	j.dropStale(principalOf(r))
 	return j
 }
 

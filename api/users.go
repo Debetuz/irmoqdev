@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -160,7 +161,7 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	cfg.Users[req.Name] = UserEntry{Hash: string(hash), Roles: roles, Attrs: req.Attrs}
+	cfg.Users[req.Name] = UserEntry{ID: uuid.NewString(), Hash: string(hash), Roles: roles, Attrs: req.Attrs}
 	if err := saveAuthConfig(s.authFile(), cfg); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

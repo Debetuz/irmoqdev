@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -433,7 +435,7 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 			oidcFail(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		user = UserEntry{Roles: c.DefaultRoles} // Hash bo'sh — parol bilan kirib bo'lmaydi
+		user = UserEntry{ID: uuid.NewString(), Roles: c.DefaultRoles} // Hash bo'sh — parol bilan kirib bo'lmaydi
 		cfg.Users[username] = user
 		if err := saveAuthConfig(s.authFile(), cfg); err != nil {
 			authFileMu.Unlock()

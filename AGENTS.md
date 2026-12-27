@@ -477,6 +477,9 @@ with its own PostgreSQL, and prints failed tests as annotations on the run page.
    `jobs_busy`). Do not make an HTTP handler wait for minutes - make the work
    a background processor. Scheduled jobs (`/api/v1/jobs`, B28) are a
    different thing: they call processors on a cron.
+   A job and its file belong to the account (`bgJob.mine`, `UserEntry.ID`),
+   never to the login text; a ready export is dropped when the owner's
+   rights changed (`dropStale`, 2026-12-27).
 
 34. **Computed fields are computed by the server; form conditions are
    declarative (2026-12-07).** `formula:` on a document header field or
