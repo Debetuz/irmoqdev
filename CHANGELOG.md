@@ -26,6 +26,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `TestSchemaKeys_Complete`, `TestSchemaKeys_RoleActions`.
 - `irmoq check` va Konfigurator bir-birini aylana çaqiradigan modullarni topadi (a -> b -> a) va har birida `import`
   qatorini körsatadi. Test: `TestCheckModule_ImportCycle`.
+- `irmoq mcp`: `describe` va `check` konfiguratsiyaning hamma obyekt turini körsatadi (jurnal, konstanta, vazifa,
+  dataset, dashboard, bölim, HTTP servis, reja işi, almaşuv rejasi, modul va boşqalar); `irmoq check` sanoği ham töliq.
+  Testlar: `TestObjectGroups_Complete`, `TestMCP_DescribeListsEveryKind`.
 
 ## 0.60.2 (2026-12-27)
 

@@ -231,17 +231,9 @@ func (s *Server) toolCheck(_ context.Context, _ json.RawMessage) (string, error)
 	if err != nil {
 		return "", err
 	}
-	counts := map[string]int{
-		"catalogs": len(reg.Catalogs), "documents": len(reg.Documents), "registers": len(reg.Registers),
-		"information_registers": len(reg.InformationRegisters), "charts_of_accounts": len(reg.ChartsOfAccounts),
-		"accounting_registers": len(reg.AccountingRegisters), "reports": len(reg.Reports), "roles": len(reg.Roles),
-		"processors": len(reg.Processors),
-	}
-	keys := make([]string, 0, len(counts))
-	for k, n := range counts {
-		if n > 0 {
-			keys = append(keys, fmt.Sprintf("%s: %d", k, n))
-		}
+	var keys []string
+	for _, g := range reg.ObjectGroups() {
+		keys = append(keys, fmt.Sprintf("%s: %d", g.Kind, len(g.Names)))
 	}
 	sort.Strings(keys)
 	return fmt.Sprintf("OK. Schema version %s.\n%s", reg.Version, strings.Join(keys, "\n")), nil
@@ -269,20 +261,20 @@ func (s *Server) toolDescribe(_ context.Context, args json.RawMessage) (string, 
 			}
 			b.WriteString("\n")
 		}
-		other := map[string][]string{}
-		for _, x := range reg.Reports {
-			other["Reports"] = append(other["Reports"], x.Name)
+		queryable := map[string]bool{}
+		for _, r := range rels {
+			queryable[r.Name] = true
 		}
-		for _, x := range reg.Roles {
-			other["Roles"] = append(other["Roles"], x.Name)
-		}
-		for _, x := range reg.Processors {
-			other["Processors"] = append(other["Processors"], x.Name)
-		}
-		for _, k := range []string{"Reports", "Processors", "Roles"} {
-			if len(other[k]) > 0 {
-				sort.Strings(other[k])
-				b.WriteString(k + ": " + strings.Join(other[k], ", ") + "\n")
+		b.WriteString("Other objects (no queryable columns; read their files):\n")
+		for _, g := range reg.ObjectGroups() {
+			var names []string
+			for _, n := range g.Names {
+				if full := g.Prefix + "." + n; !queryable[full] {
+					names = append(names, full)
+				}
+			}
+			if len(names) > 0 {
+				b.WriteString("  " + g.Kind + ": " + strings.Join(names, ", ") + "\n")
 			}
 		}
 		return b.String(), nil
@@ -307,6 +299,13 @@ func (s *Server) toolDescribe(_ context.Context, args json.RawMessage) (string, 
 		}
 	}
 	if b.Len() == 0 {
+		for _, g := range reg.ObjectGroups() {
+			for _, n := range g.Names {
+				if strings.EqualFold(g.Prefix+"."+n, want) {
+					return fmt.Sprintf("%s.%s exists (%s) but has no queryable columns; read its file in the configuration folder.", g.Prefix, n, g.Kind), nil
+				}
+			}
+		}
 		return "", fmt.Errorf("source %q not found; call describe without arguments for the list", a.Source)
 	}
 	return b.String(), nil

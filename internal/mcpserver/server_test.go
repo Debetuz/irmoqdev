@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,7 +90,7 @@ func TestMCP_ProtocolAndTools(t *testing.T) {
 	if txt, isErr := text(t, res["4"]); isErr || !strings.HasPrefix(txt, "OK. Schema version ") || !strings.Contains(txt, "catalogs: ") {
 		t.Fatalf("check: %q", txt)
 	}
-	if txt, _ := text(t, res["5"]); !strings.Contains(txt, "Register.Stock  [virtual: Balance") || !strings.Contains(txt, "Roles: ") {
+	if txt, _ := text(t, res["5"]); !strings.Contains(txt, "Register.Stock  [virtual: Balance") || !strings.Contains(txt, "roles: Role.") {
 		t.Fatalf("describe: %q", txt)
 	}
 	if txt, _ := text(t, res["6"]); !strings.Contains(txt, "Document.Sale.rows") || !strings.Contains(txt, "customer: uuid -> catalog Counterparties") {
@@ -165,5 +166,44 @@ func TestMCP_QueryOnDatabaseAndBrokenSchema(t *testing.T) {
 	}
 	if _, err := New(Options{SchemaDirs: []string{bad}, DBPath: filepath.Join(bad, "yoq.db")}); err == nil {
 		t.Fatal("mavjud bo'lmagan baza rad etilishi kerak (yangi fayl yaratilmasin)")
+	}
+}
+
+// describe va check konfiguratsiyaning HAMMA obyekt turini körsatadi (avval faqat hisobot, işlov va rol sanalardi);
+// ustuni yöq obyekt söralsa, "topilmadi" emas, u nima ekani aytiladi.
+func TestMCP_DescribeListsEveryKind(t *testing.T) {
+	dir := filepath.Join("..", "..", "configs", "korxona")
+	reg, err := metadata.LoadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subsystem := ""
+	for name := range reg.Subsystems {
+		subsystem = name
+	}
+	res := session(t, Options{SchemaDirs: []string{dir}}, call(1, "describe", `{}`), call(2, "check", `{}`), call(3, "describe", `{"source":"subsystem.`+subsystem+`"}`),
+		call(4, "describe", `{"source":"Journal.Yoq"}`))
+	list, _ := text(t, res["1"])
+	counts, _ := text(t, res["2"])
+	kinds := 0
+	for _, g := range reg.ObjectGroups() {
+		kinds++
+		for _, n := range g.Names {
+			if !strings.Contains(list, g.Prefix+"."+n) {
+				t.Errorf("describe: %s.%s yöq", g.Prefix, n)
+			}
+		}
+		if !strings.Contains(counts, fmt.Sprintf("%s: %d", g.Kind, len(g.Names))) {
+			t.Errorf("check: %s %d yöq:\n%s", g.Kind, len(g.Names), counts)
+		}
+	}
+	if kinds < 12 {
+		t.Fatalf("namunada turlar kam: %d", kinds)
+	}
+	if txt, isErr := text(t, res["3"]); isErr || !strings.Contains(txt, "no queryable columns") {
+		t.Errorf("sorovsiz obyekt: %v %q", isErr, txt)
+	}
+	if txt, isErr := text(t, res["4"]); !isErr || !strings.Contains(txt, "not found") {
+		t.Errorf("yöq obyekt: %v %q", isErr, txt)
 	}
 }

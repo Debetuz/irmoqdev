@@ -52,14 +52,11 @@ func checkCmd(args []string) int {
 	if !checkScripts(os.Stderr, append([]string{*schema}, overlayDirs(*overlay)...)) {
 		return 1
 	}
-	counts := objectCounts(reg)
 	trackSchema("check", *schema, reg, true)
 	defer telemetry.Wait(3 * time.Second)
 	var parts []string
-	for k, n := range counts {
-		if n > 0 {
-			parts = append(parts, fmt.Sprintf("%s %d", k, n))
-		}
+	for _, g := range reg.ObjectGroups() {
+		parts = append(parts, fmt.Sprintf("%s %d", g.Kind, len(g.Names)))
 	}
 	sort.Strings(parts)
 	fmt.Printf("OK: sxema %s (%s)\n", reg.Version[:12], strings.Join(parts, ", "))
