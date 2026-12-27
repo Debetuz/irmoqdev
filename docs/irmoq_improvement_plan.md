@@ -57,6 +57,14 @@ Platforma (IRMOQ):
   töldirilgan baza bilan test (`storage/registerkey.go`, `storage/sqlite/sqlite.go`) (Codex 5-qism, 2026-12-28).
 - [ ] O15. Amallar tarixida hodisaning hududi amal tugagandan keyin bazadan qayta öqiladi: orada hujjat boşqa hududga ötsa,
   hodisa begona hududga yoziladi. Hudud amal tasdiqlagan qatordan olinsin (`api/history.go`) (Codex 5-qism).
+- [ ] O16. Şaxsiy sozlamalar (`user:<login>:...`, `api/user_settings.go`), SI qoralamalari (`a.User`, `api/ai_actions.go`) va takroriy
+  sörov himoyasi (`api/idempotency.go`) hisobga emas, login matniga bog'langan. Login öçirilib, şu nom bilan yangisi oçilsa,
+  eskisining sozlamasi va saqlangan javobi yangi xodimga ötadi. Hisobning özgarmas belgisiga bog'lansin.
+- [ ] O17. Maʼlumotnomada yaşirin maydoni bor rol yangi element yarata olmaydi (403), maydon ixtiyoriy bölsa va sörovda berilmasa
+  ham: `catalogCreateDefaults` uni böş qiymat bilan töldiradi, `writeHiddenOK` esa buni yoziş deb hisoblaydi (`api/catalogs.go`).
+  Tekşiruv faqat foydalanuvçi yuborgan maydonlarga qaralsin.
+- [ ] O18. `TestIntegration_SequenceMark` PostgreSQL yöq joyda SKIP örniga yiqiladi: iç test taşqi testning `t.Skip` ini çaqiradi
+  (`api/sequence_test.go`).
 - [x] O1. `created_at` brauzer vaqt zonasida körsatiladi: `localTime()` (`api/ui/app.js`); hujjat sanasi - devor soati (`wall()`).
 - [x] O2. Tanlov maydoni serverda qidiradi: `refSearch` -> `GET /catalogs/{nom}?q=&limit=`, "Выбрать из списка" oynasi ham.
 - [x] O3. Taqiqlaş sanasi bor (0.5.0): `#/lockdate`, `irmoq_settings`.
