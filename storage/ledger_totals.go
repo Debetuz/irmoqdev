@@ -94,7 +94,8 @@ func LedgerDeltas(spec LedgerTotalsSpec, recs []Record, sign int) ([]LedgerTotal
 			if err != nil {
 				return fmt.Errorf("ledger totals %s: resurs %s: %w", spec.Ledger, res.Name, err)
 			}
-			v = v.Mul(decimal.NewFromInt(int64(sign)))
+			// Har qator bazada saqlanadigan (shkalagacha yumaloqlangan) qiymatda — qarang storedValue.
+			v = storedValue(res, v).Mul(decimal.NewFromInt(int64(sign)))
 			if debit {
 				d.Dt[i] = d.Dt[i].Add(v)
 			} else {

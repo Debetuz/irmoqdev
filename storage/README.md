@@ -384,6 +384,10 @@ backend'lar — `storage/{postgres,sqlite}/totals.go`.
 - Ixtiyoriy (`optional: true`) ölçov jamlanmada ham NULL (0.58, `TotalsNullableDim`): PostgreSQL'da PRIMARY KEY örniga
   `UNIQUE NULLS NOT DISTINCT` (15+), SQLite'da `IS ?` bilan qidiriş va INSERT/UPDATE. Test: `totals_optional_test.go`.
 - PostgreSQL `timestamptz` mikrosekundga yumaloqlaydi: `TotalsSpec.PeriodPrecision`.
+- Delta HAR QATOR bo'yicha ustun shkalasigacha yumaloqlangan qiymatdan hisoblanadi (2026-12-19, `storedValue`):
+  baza qatorni aynan shunday saqlaydi. Yig'indini yumaloqlash shkaladan ortiq kasrli qiymatlarda jamlanmani
+  harakatlardan ajratardi. Buxgalteriya jamlanmasi (`LedgerDeltas`) ham shu qoidada. Testlar:
+  `storage/totals_test.go`, `storage/{postgres,sqlite}/totals_scale_test.go`, `.../ledger_totals_scale_test.go`.
 - Testlar: `storage/{postgres,sqlite}/totals_test.go` — jamlanma yo'li == lyotda yo'li (asosiy invariant).
 
 ## Qilingan (2026-09-19): buxgalteriya registri jamlanmalari (`ltotals_<Nom>`)
