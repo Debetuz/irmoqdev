@@ -61,6 +61,11 @@ func TestUI_IncompleteDraft(t *testing.T) {
 		t.Fatalf("saqlangan qoralama: %v", got)
 	}
 
+	// D-L2 va D-L4: qayta oçilgan qoralamada böş maydonlar darhol belgilangan, «yangi» yorliği qolmagan.
+	p.until("qayta oçildi", cell(0, 1))
+	p.until("böşlar belgilangan", marked(page("0")+`.querySelectorAll("input")[1]`)+` && `+marked(place)+` && `+marked(amount))
+	p.until("yangi yorliği yöq", `!document.querySelector('#ptabs a[href$="/new"]')`)
+
 	// Ötkaziş: hammasi birdan aytiladi va belgilanadi, birinçisiga ötiladi, hech narsa yuborilmaydi.
 	p.until("qayta oçildi", cell(0, 1))
 	p.click("saqlaş va ötkaziş", cmd("post"))
@@ -108,9 +113,9 @@ func TestUI_IncompleteDraft(t *testing.T) {
 		}
 	}
 
-	// Kaliti yöq hujjat: saqlaş avvalgidek birinçi böş maydonda töxtaydi.
+	// Kaliti yöq hujjat: saqlanmaydi, böş maydonlarning hammasi birdan aytiladi va belgilanadi.
 	p.open("/#/document/CashIn/new")
 	p.until("forma", `document.querySelector("main .ref-field")`)
 	p.click("saqlaş", cmd("save"))
-	p.until("qat'iy", errBox+` === t("errmsg.required", { label: "Касса / ҳисоб" }) && location.hash.endsWith("/new")`)
+	p.until("qat'iy", errBox+`.includes("Касса / ҳисоб") && document.querySelectorAll("main .field-err").length > 1 && location.hash.endsWith("/new")`)
 }

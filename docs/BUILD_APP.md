@@ -77,6 +77,7 @@ Open the closest existing file, copy it, change it. Rules for writing YAML and s
 | reports, home page | `reports/*.yaml`, `dashboards/*.yaml` |
 | users' rights | `roles/*.yaml` |
 | default values (company name, main warehouse) | `constants/*.yaml` |
+| other keys (form layout, list columns, print layout, backup, state route) | see [schema_keys.md](schema_keys.md) |
 
 Names of objects and fields: English, Latin letters (`customer_order`, `price`). Texts users see: `synonyms`
 in four languages (`ru`, `uz-Cyrl`, `uz-Latn`, `en`).

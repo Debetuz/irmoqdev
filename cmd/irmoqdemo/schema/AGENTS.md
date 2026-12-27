@@ -28,11 +28,9 @@ yozing (5-qoidaga qarang).
    hech qachon `type: int`/`float` emas. Skript ichida ham son sifatida
    emas — `decimal("123.45")` orqali o'raladi (masalan
    `catalogs/items.yaml`dagi `price` maydoniga qarang).
-2. **Tengo skriptida arifmetika** — har ikkala tomon `decimal(...)`
-   bo'lishi shart, oddiy `+`/`-`/`*`/`/` operatorlari tabiiy ishlaydi:
-   `decimal("10.50") + decimal("5.25")`, `narx * decimal("2")`. Chap
-   tomon HAR DOIM `decimal` bo'lsin — `2 * narx` emas, `narx * 2`
-   ISHLAMAYDI (chap operand decimal bo'lishi shart).
+2. **Tengo skriptida arifmetika** — chap tomon HAR DOIM `decimal` bo'lsin:
+   `decimal("10.50") + decimal("5.25")`, `narx * decimal("2")` yoki `narx * 2`
+   ishlaydi; `2 * narx` ISHLAMAYDI. Manfiylash `-narx` emas, `narx.neg()`.
 3. **Registrga (ombor, qoldiq va h.k.) yozish** —
    `movements.<RegistrNomi>.add({...})`, FAQAT bitta argument: barcha
    dimension va resurs qiymatlari BITTA map ichida beriladi (namuna:
@@ -606,7 +604,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,
     şartli rang - `list_format:`, "Перейти" tugmasi (kontragentning sotuvlari) -
-    `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}`.
+    `related: [{name: sales, open: Document.Sale, filter: {customer: $id}}]`, bosma şaklda `{customer.tin}`, `{const.company_name}`, `{words:total}` (valyuta bilan: `{words:total:USD}`; kod havoladan: `{words:amount:cash_account.currency.code}`).
     Ogohlantiriş (rad etmasdan): `user_message("...")` - ötkazişda faqat muvaffaqiyatli yozilgandan keyin çiqadi.
 26. **Taşqi tizimga yuboriş (IRMOQ keyingi versiya).** E-hisob-faktura, kassa çeki, SMS - ötkaziş skriptida
     `outbox.send("soliq", {path: "/invoices", body: {...}, key: "inv-" + document_id})`. Manzil nomi `app.yaml` da

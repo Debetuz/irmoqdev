@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -38,6 +39,16 @@ func TestDebugger_DocumentScript(t *testing.T) {
 	docID := doc["id"].(string)
 	base := ts.URL + "/api/v1/configurator/debug"
 
+	// Skript matni (to'xtash nuqtasini qöyiş uçun).
+	if resp, src := doJSON(t, http.MethodGet, base+"/source?kind=document&name=Receipt", nil); resp.StatusCode != http.StatusOK || !strings.Contains(src["source"].(string), "movements.Stock") {
+		t.Fatalf("source: %d %v", resp.StatusCode, src)
+	}
+	if resp, _ := doJSON(t, http.MethodGet, base+"/source?kind=processor&name=Yoq", nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("yöq işlov: %d", resp.StatusCode)
+	}
+	if resp, _ := doJSON(t, http.MethodGet, base+"/source?kind=report&name=Receipt", nil); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("begona tur: %d", resp.StatusCode)
+	}
 	// Shartli to'xtash nuqtasi: 8-qator (movements.Stock.add), faqat ikkinchi qatorda (qty == 3).
 	resp, start := doJSON(t, http.MethodPost, base, map[string]any{
 		"kind": "document", "name": "Receipt", "id": docID,

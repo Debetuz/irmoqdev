@@ -1,0 +1,104 @@
+# YAML kalitlari: qöşimça maʼlumotnoma
+
+Mavzu qöllanmalarida (`cmd/irmoqdemo/schema/AGENTS.md`, `metadata/README.md`, `docs/`) batafsil yozilmagan kalitlar.
+Taqdimot kalitlari bazaga tegmaydi. Aniq qiymatlarni `irmoq check` tekşiradi: xato qiymat yuklaşda aytiladi.
+
+## app.yaml
+
+| Kalit | Nima qiladi |
+|---|---|
+| `home_dashboard` | Dastur ochilganda körsatiladigan dashbord nomi |
+| `copyright`, `website`, `support` | «Dastur haqida» oynasidagi matnlar |
+| `logo`, `icon` | Sxema papkasidagi rasm (`.svg` yoki `.png`): katta va kiçik belgi |
+| `exe_icon` | `.ico` fayli; `irmoq pack` uni `.exe` belgisi qilib yozadi |
+| `edition` | Naşr nomi tillar böyiça: `{ru: "...", uz-Latn: "..."}` |
+| `backup:` | Avtomatik zaxira: `enabled`, `every` (Go davomiyligi: `24h`, `6h`; kamida `10m`), `keep_last` (nechta nusxa saqlanadi), `directory` (böş - standart papka) |
+| `migrations:` | Konfiguratsiya maʼlumot migratsiyalari röyxati (`version`, `script`) |
+| `ui.density` | Interfeys zichligi |
+
+## Maydon (rekvizit) kalitlari
+
+| Kalit | Nima qiladi |
+|---|---|
+| `default_constant` | Yangi yozuvda formadagi boşlanğiç qiymat konstantadan olinadi |
+| `deadline_warn` | Sana maydonida muddat ogohlantirişi: son (daqiqa) yoki `30m`, `2h`, `3d`; yaqinlaşsa sariq, ötsa qizil. Faqat interfeys |
+| `readonly_when` | Shart bajarilganda maydon faqat öqiladi (interfeys) |
+
+`visible_when`, `required_when`, `readonly_when` şartlari: `{field: <maydon>, <operator>: <qiymat>}`, operatorlar `equals`,
+`not_equals`, `in`, `empty`, `gt`, `gte`, `lt`, `lte`. Bir neçta şart VA bilan qöşiladi.
+
+## Forma (`form:`, `form.layout`)
+
+Element turi: `group`, `pages`, `page`, `field`, `section`, `label`; bölalari `items:`.
+
+| Kalit | Nima qiladi |
+|---|---|
+| `cols` | Vertikal guruhdagi «yorliq + maydon» ustunlari soni (1..4) |
+| `collapsible`, `collapsed` | Guruh yiğiladi; boşida yiğilgan |
+| `hide_title` | Guruh sarlavhasi körsatilmaydi |
+| `pages` | Sahifalar (vkladkalar) guruhi |
+| `label` | Forma ustidagi yozuv; `style`: `text` (standart), `note`, `header` |
+| `multiline` | Matn maydoni balandligi, qatorlarda |
+| `readonly`, `hidden` | Maydon faqat öqiladi yoki körsatilmaydi |
+| `hint` | Maydon ostidagi izoh |
+| `title_position` | Yorliq joyi: `left` (standart), `top`, `none` |
+| `stretch` | Gorizontal guruhda qatorning qolgan joyini egallaydi |
+
+`command_panel:` - `order` (tugmalar tartibi), `hidden` (yaşirinlar), `more` («Yana» menyusidagilar), `titles` (tugma matni
+tillar böyiça). Kalitlar: `save`, `post`, `unpost`, `mark`, `copy`, `attachments`, `history`, `structure`, `list`,
+`cmd:<nom>`, `print:<nom>`, `based_on:<hujjat>`. Jurnalda `create:<hujjat>`, `processor:<nom>`, `report:<nom>`.
+
+`list_form:` - röyxat ustunlari: `columns` (tartib), `hidden` (standart yaşirin). `list_totals: ["qism.maydon"]` - röyxatda
+summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]` - qidiruv öçiq).
+
+## Hujjat
+
+| Kalit | Nima qiladi |
+|---|---|
+| `numbering.assign` | Raqam qaçon beriladi: `create` (standart) yoki `post` (ötkazilganda, uzluksiz) |
+| `pick[].price_from` | Tanlaş oynasida narx qaysi maydondan olinadi |
+| `interactive_create` | `false` - qölda yaratib bölmaydi, faqat asosida yoki kod orqali |
+| `state_route:` | Bosqiçlar marşruti: `transitions` (`from`, `to`, `roles`), `deadline_days: {bosqich: kun}`, `enforce: warn` (standart) yoki `strict` |
+| `based_on` ichida `expand` | 1C manbasidan töldirişda `$expand` röyxati |
+
+## Hisobot, dataset, dashbord
+
+| Kalit | Nima qiladi |
+|---|---|
+| `calculated:` | Hisoblanadigan körsatkiçlar: `name`, `expr`, `scale`, `synonyms` (`query:` hisobotida işlamaydi) |
+| `pivot:` | Svodnaya: `field` (ustunlarga yoyiladigan guruhlaş maydoni), `value` (körsatkiç) |
+| `chart.series` | Diagrammada bir neçta qator |
+| `filter_form:` | «Отбор» formasi: `columns`, `order`, `hidden` |
+| `dataset.http.endpoint` | Nomli taşqi HTTP manzili (`path`, `rows` bilan) |
+| `actions` | `view: actions` vidjetidagi tezkor tugmalar (`open`, `synonyms`) |
+| `layout` | Vidjetning 12 ustunli tördagi joyi (`x`, `y`) va ölçami (`w`, `h`) |
+
+## Jurnal
+
+`date_only: true` - sana ustunida vaqt körsatilmaydi.
+
+## Bosma şakl va HTML
+
+`print_forms[].translations` - til böyiça `title`, `heading`, `footer`. `layout` ichida `page.margins` (mm),
+`font_size`, `areas[].rows[]`, har qatorda `cells` (`text`, `span`, `bold`, `italic`, `size`, `align`, `border`, `fill`).
+`html` yoki formadagi `template` - Go `html/template` matni (`.Header.<maydon>`, `range .Sections.<qism>`).
+
+## HTTP xizmat, reglament işi, AI
+
+`handlers`: `method` (`GET`, `POST`, `PUT`, `DELETE`), `path`, `script` yoki `script_inline`.
+`scheduled_job`: `schedule` (cron, 5 maydon), `processor` yoki `action: repost`, `params`, `enabled`.
+`processor.ai_tool`: `description`, `mode: read` (standart) yoki `write`.
+
+## Hisob-kitob registri va taqsimlaş
+
+`displace_by` - siqib çiqariş qaysi rekvizitlar (masalan xodim) böyiça guruhlanadi (standart - hammasi).
+`prorate: true` - yozuv summasi amal qiliş davrining haqiqiy (siqib çiqarilmagan) qismiga mutanosib.
+
+## Rollar
+
+`permissions.http_services` - HTTP xizmatiga huquq. Qator qoidalarida `accounts_attr` (ruxsat etilgan hisoblar
+foydalanuvçi atributidan) va `subconto_attr` (subkonto qiymati atributdan).
+
+## Kengaytma
+
+`document_extension`: `extends` (asos hujjat), qöşimça `post_registers`, `post_ledgers`, `script_inline`, `print_forms`.

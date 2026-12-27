@@ -4,7 +4,7 @@ home_dashboard: Home
 vendor: FINSOFT XK
 version: "1.0.0"
 copyright: "© FINSOFT XK, 2026"
-min_platform: "0.13"
+min_platform: "0.48"
 backup:
   enabled: true
   every: 24h

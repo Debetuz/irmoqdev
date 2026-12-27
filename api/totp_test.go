@@ -87,3 +87,41 @@ func TestTOTP_LoginFlow(t *testing.T) {
 		t.Errorf("reset'dan keyin kodsiz login: %d", code)
 	}
 }
+
+// Özi öçiriş: töğri parol va işlatilmagan kod bilan 2FA öçadi.
+func TestTOTP_SelfDisable(t *testing.T) {
+	authPath := filepath.Join(t.TempDir(), "auth.json")
+	ts := testServerSQLiteDemoWith(t, nil, func(s *Server) { s.AuthPath = authPath })
+	base := ts.URL
+	const pw = "correct-horse-1"
+	rbacCall(t, "POST", base+"/api/v1/users", "", map[string]any{"name": "boss", "password": pw})
+	tok := rbacLogin(t, base, "boss", pw)
+	_, setup := rbacCall(t, "POST", base+"/api/v1/auth/totp/setup", tok, nil)
+	secret, _ := setup["secret"].(string)
+	if code, b := rbacCall(t, "POST", base+"/api/v1/auth/totp/enable", tok, map[string]any{"code": currentTOTP(t, secret)}); code != http.StatusOK {
+		t.Fatalf("enable: %d %v", code, b)
+	}
+	raw, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Enable işlatgan kod qayta ötmaydi, şuning uçun keyingi qadam kodi.
+	enabled := currentTOTP(t, secret)
+	next := totpCode(raw, uint64(time.Now().Unix()/totpPeriod)+1)
+	off := func(pass, code string) int {
+		c, _ := rbacCall(t, "POST", base+"/api/v1/auth/totp/disable", tok, map[string]any{"password": pass, "code": code})
+		return c
+	}
+	if c := off("notogri-parol", next); c != http.StatusUnauthorized {
+		t.Errorf("notöğri parol: %d", c)
+	}
+	if c := off(pw, enabled); c != http.StatusUnauthorized {
+		t.Errorf("işlatilgan kod: %d", c)
+	}
+	if code, b := rbacCall(t, "POST", base+"/api/v1/auth/totp/disable", tok, map[string]any{"password": pw, "code": next}); code != http.StatusOK {
+		t.Fatalf("disable: %d %v", code, b)
+	}
+	if code, b := rbacCall(t, "POST", base+"/api/v1/auth/login", "", map[string]string{"username": "boss", "password": pw}); code != http.StatusOK {
+		t.Errorf("öçirilgandan keyin kodsiz login: %d %v", code, b)
+	}
+}

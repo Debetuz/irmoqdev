@@ -21,6 +21,41 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 **Hujjatlar**
 
 - Yangi qöllanma: «Qoldiq nazorati va tannarx» - `docs/qollanma_qoldiq_va_tannarx.md` va `.html`.
+- Qöllanmalarda yöq bölgan YAML kalitlari yozildi: `docs/schema_keys.md`. Test (`metadata/docs_keys_test.go`)
+  har bir kalit hujjatda borligini tekşiradi.
+- Eskirgan jumlalar tuzatildi: `audit_trail` (qurilgan), `state_route` (bor), demo `AGENTS.md` dagi decimal qoidasi.
+- `irmoq langref` töliqlandi: 21 ta örnatilgan Tengo funksiyasi qöşildi (`splice`, `bytes`, `time`, `range`,
+  `is_*` va boşqalar), kalit sözlardan yöq bölgan `var`/`const` olib taşlandi, `immutable` qöşildi.
+
+**Interfeys va standart maʼlumot**
+
+- Administrator sahifalaridagi dasturçi atamalari (`mail.receive`, `http.call`, `state_route`, `Catalog.X`, «tranzaksiya»
+  va boşqalar) oddiy sözlar bilan almaştirildi, 4 tilda.
+- Çop şaklida heç bir qatorda qiymat bölmasa, jami «0» emas, böş qoladi.
+- Qayta oçilgan çala qoralamada töldirilmagan maydonlar yana belgilanadi.
+- «Yangi hujjat» yorliği saqlagandan keyin yopiladi.
+- Hisobot sarlavhasi va diagramma izohlarida texnik nom örniga sinonim körsatiladi; `savdo` KPI larida
+  «total» ustuni tarjima qilingan.
+- `savdo`: asosiy taşkilot va narx turi nomi yangi bazada dastur tilida yoziladi. Migratsiya skriptida
+  `migrate.lang` mavjud (standart `ru`). Mavjud bazalardagi nomlar özgarmaydi.
+- `savdo`: kontragent yorliqlari tört tilda.
+- Maʼlumotnoma elementi sarlavhasida «Tahrirlaş» örniga element nomi.
+- Hujjatni saqlaşda töldirilmagan majburiy maydonlarning hammasi birdan belgilanadi.
+- 1366 px ekranda tabel qismi jadvali ramkaga sig'adi.
+- Hujjat röyxatida 1C GUID ustuni körsatilmaydi; diagrammadagi son jadvaldagi aniqlikda.
+- Eksport xabaridagi yöl tuzatildi; yordam röyxatida öçirilgan imkoniyat obyektlari yöq.
+- Hisobotda davr boşi tugaşidan keyin bölsa xato çiqadi.
+- Kiriş oynasida dastur nomi va til tanlovi (yangi oçiq marşrut `GET /api/v1/app/info`).
+- Guruhlab ötkazişda tanlanmagan holat uçun izoh; Konfiguratorda «Versiyalar» va SI oynalari Escape bilan yopiladi.
+
+**Bosma şakl va namunalar**
+
+- `{words:maydon:havola.yöl}`: summa söz bilan valyutasi havoladan olinadi, masalan `{words:amount:cash_account.currency.code}`.
+- `savdo`: kirim va çiqim kassa orderi çop şakli. Yangi örinbosar işlatilgani uçun bu `savdo` shu relizdan eski
+  platformada yuklanmaydi; reliz oldidan `min_platform` yangilanadi.
+- `savdo`: maʼlumotnomalar nom böyiça tartiblanadi. `korxona`: menyudagi ikki bir xil nom ajratildi.
+- Namunalarda qoldiq resurslarida `non_negative` aniq yozildi (`false` - avvalgi xatti-harakat), `min_platform` kötarildi.
+- GitHub Actions qadamlari Node.js 24 versiyalariga ötkazildi.
 
 ## 0.60.4 (çiqarilmagan)
 

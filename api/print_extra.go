@@ -102,14 +102,30 @@ func (s *Server) printExtras(r *http.Request, doc *metadata.DocumentDef, header 
 				out[ph] = ""
 				continue
 			}
-			if text, err := businesslogic.AmountInWords(amount, wordsLang(lang), strings.ToUpper(px.Currency)); err == nil {
+			currency := px.Currency
+			if strings.Contains(currency, ".") {
+				path := strings.Split(currency, ".")
+				if hiddenDoc[path[0]] {
+					continue
+				}
+				code, readable := s.printRefPath(r, doc, header[path[0]], path, lang, labels)
+				if !readable {
+					continue // ruxsat yöq: valyutani taxmin qilib bölmaydi
+				}
+				if currency = code; currency == "" {
+					currency = "UZS"
+				}
+			}
+			if text, err := businesslogic.AmountInWords(amount, wordsLang(lang), strings.ToUpper(currency)); err == nil {
 				out[ph] = text
+			} else if strings.Contains(px.Currency, ".") {
+				out[ph] = amount.String() + " " + currency // söz bilan yozilmaydigan valyuta (EUR): son va kod
 			}
 		case "ref":
 			if hiddenDoc[px.Path[0]] {
 				continue
 			}
-			out[ph] = s.printRefPath(r, doc, header[px.Path[0]], px.Path, lang, labels)
+			out[ph], _ = s.printRefPath(r, doc, header[px.Path[0]], px.Path, lang, labels)
 		}
 	}
 	return out
@@ -124,39 +140,39 @@ func wordsLang(lang string) string {
 	return "ru"
 }
 
-func (s *Server) printRefPath(r *http.Request, doc *metadata.DocumentDef, id any, path []string, lang string, labels map[string]map[string]string) string {
+func (s *Server) printRefPath(r *http.Request, doc *metadata.DocumentDef, id any, path []string, lang string, labels map[string]map[string]string) (value string, readable bool) {
 	fields, cats, msg := metadata.RefPathFields(doc, path)
 	if msg != "" {
-		return ""
+		return "", false
 	}
 	p := principalOf(r)
 	for i := 1; i < len(path); i++ {
 		if id == nil || fmt.Sprint(id) == "" {
-			return ""
+			return "", true
 		}
 		cat := cats[i-1]
 		if p != nil && !p.can(metadata.PermCatalogs, cat.Name, metadata.ActionRead) {
-			return ""
+			return "", false
 		}
 		if s.hiddenFor(r, metadata.PermCatalogs, cat.Name)[path[i]] {
-			return ""
+			return "", false
 		}
 		recs, err := s.Store.Find(r.Context(), storage.Query{
 			Table: postgres.CatalogTable(cat.Name),
 			Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: fmt.Sprint(id)}},
 		})
 		if err != nil || len(recs) == 0 {
-			return ""
+			return "", false
 		}
 		if sc := p.scope(metadata.PermCatalogs, cat.Name, metadata.ActionRead); !sc.unrestricted && !sc.matches(recs[0].Fields) {
-			return ""
+			return "", false
 		}
 		id = recs[0].Fields[path[i]]
 		if i == len(path)-1 {
-			return s.printText(r.Context(), fields[i], id, lang, labels)
+			return s.printText(r.Context(), fields[i], id, lang, labels), true
 		}
 	}
-	return ""
+	return "", false
 }
 
 // printText — qiymatning bosma matni (decimal - xom aniq matn, havola - nomi, sana - kun.oy.yil).

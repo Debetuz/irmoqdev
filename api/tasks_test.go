@@ -29,6 +29,14 @@ func runTasks(t *testing.T, ts *httptest.Server) {
 		t.Errorf("noto'g'ri enum: %d %v", resp.StatusCode, b)
 	}
 
+	// Bitta vazifa.
+	if resp, got := doJSON(t, http.MethodGet, base+"/"+id, nil); resp.StatusCode != http.StatusOK || got["id"] != id || got["title"] != "Qo'ng'iroq" {
+		t.Errorf("get: %d %v", resp.StatusCode, got)
+	}
+	if resp, _ := doJSON(t, http.MethodGet, base+"/00000000-0000-0000-0000-000000000000", nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("yöq vazifa: %d", resp.StatusCode)
+	}
+
 	// Yangilash (optimistic concurrency).
 	if resp, b := doJSON(t, http.MethodPut, base+"/"+id, map[string]any{"version": created["version"], "title": "Yangi"}); resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("update: %d %v", resp.StatusCode, b)

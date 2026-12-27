@@ -1,10 +1,12 @@
 package api
 
 import (
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"strings"
 
+	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/version"
 )
 
@@ -43,11 +45,30 @@ func (s *Server) aboutJSON(r *http.Request, p *principal) map[string]any {
 	return about
 }
 
-// GET /api/v1/app/{kind} (kind: logo | icon) - app.yaml'da e'lon qilingan rasm (B44). Faqat shu fayl
+// GET /api/v1/app/{kind} (kind: logo | icon | info) - app.yaml'da e'lon qilingan rasm (B44). Faqat shu fayl
 // beriladi (ixtiyoriy yo'l emas); SVG ichidagi skript bajarilmasligi uchun qat'iy CSP. Ochiq marshrut:
 // kirish oynasidan oldin ham ko'rinadi.
 func (s *Server) handleAppImage(w http.ResponseWriter, r *http.Request) {
 	a := s.reg().App
+	// info - kiriş oynasi uçun dastur nomi (ochiq, faqat nom).
+	if r.PathValue("kind") == "info" {
+		out := map[string]any{}
+		if a != nil {
+			out["title"] = synJSON(a.Synonyms)
+		}
+		if ss, ok := s.Store.(storage.SettingsStore); ok {
+			if v, found, err := ss.Setting(r.Context(), "shared:ui:branding"); err == nil && found {
+				var b struct {
+					AppName string `json:"app_name"`
+				}
+				if json.Unmarshal([]byte(v), &b) == nil && b.AppName != "" {
+					out["app_name"] = b.AppName
+				}
+			}
+		}
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
 	if a == nil || s.PackFS == nil {
 		http.NotFound(w, r)
 		return

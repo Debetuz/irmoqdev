@@ -18,3 +18,4 @@ attributes:
       settlements: {ru: "Расчёты с контрагентами", uz-Cyrl: "Контрагентлар билан ҳисоб-китоб", uz-Latn: "Kontragentlar bilan hisob-kitob", en: "Settlements"}
       expense: {ru: "Расход", uz-Cyrl: "Харажат", uz-Latn: "Xarajat", en: "Expense"}
       income: {ru: "Прочий доход", uz-Cyrl: "Бошқа даромад", uz-Latn: "Boşqa daromad", en: "Other income"}
+order_by: [title]

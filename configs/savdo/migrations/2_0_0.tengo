@@ -1,10 +1,19 @@
 // Savdo 2.0.0: yangi bazaning boşlang'iç yozuvlari - asosiy taşkilot (nomi "Taşkilot nomi" konstantasidan) va asosiy
 // narx turi. Savdo 1.x bazasi 2.0 ga ötkazilmaydi (2026-12-25: hali mijoz yöq).
+// Boşlanğiç yozuv nomlari dastur tilida (D-L5).
+names := {
+	ru: ["Основная организация", "Розничная цена"],
+	"uz-Cyrl": ["Асосий ташкилот", "Чакана нарх"],
+	"uz-Latn": ["Asosiy taşkilot", "Çakana narx"],
+	en: ["Main organization", "Retail price"]
+}
+n := is_undefined(migrate.lang) ? undefined : names[migrate.lang]
+if is_undefined(n) { n = names.ru }
 title := migrate.ensure_constant("company_name")
-if is_undefined(title) || title == "" { title = "Asosiy taşkilot" }
+if is_undefined(title) || title == "" { title = n[0] }
 if is_undefined(migrate.ensure_constant("main_organization")) {
 	migrate.ensure_constant("main_organization", migrate.ensure_catalog("Organizations", "title", title))
 }
 if is_undefined(migrate.ensure_constant("main_price_type")) {
-	migrate.ensure_constant("main_price_type", migrate.ensure_catalog("PriceTypes", "title", "Çakana narx"))
+	migrate.ensure_constant("main_price_type", migrate.ensure_catalog("PriceTypes", "title", n[1]))
 }

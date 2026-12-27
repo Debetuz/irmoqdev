@@ -16,3 +16,4 @@ attributes:
 indexes:
   - fields: [code]
     unique: true
+order_by: [code]

@@ -4,3 +4,5 @@ synonyms: {ru: "Валовая прибыль, итого", uz-Cyrl: "Ялпи �
 query: |
   SELECT COALESCE(SUM(CASE WHEN g.movement_kind = 'receipt' THEN g.revenue - g.cost ELSE g.cost - g.revenue END), 0) AS total
   FROM Register.GrossProfit AS g
+column_synonyms:
+  total: {ru: "Итого", uz-Cyrl: "Жами", uz-Latn: "Jami", en: "Total"}

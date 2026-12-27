@@ -178,8 +178,8 @@ var LangRef = []LangItem{
 		Doc: doc("Точное число. Деньги и количества - только decimal (не float). Операторы: + - * /, слева decimal.", "Аниқ сон. Пул ва миқдор - фақат decimal (float эмас). Операторлар: + - * /, чапда decimal.")},
 	{Name: "allocate", Kind: "global", Contexts: []string{CtxPosting}, Signature: "allocate(сумма, базы[, scale])",
 		Doc: doc("Пропорционально распределить сумму по базам; остаток округления - в последнюю строку.", "Суммани базалар бўйича мутаносиб тақсимлаш; яхлитлаш қолдиғи охирги қаторга.")},
-	{Name: "migrate", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "migrate.fill_null(цель, колонка, значение) / migrate.ensure_catalog(справочник, поле, значение[, реквизиты]) / migrate.ensure_constant(имя[, значение])",
-		Doc: doc("Только в скрипте миграции (app.yaml migrations): заполнить NULL-измерения; найти или создать элемент справочника; прочитать константу или заполнить пустую.", "Фақат миграция скриптида (app.yaml migrations): NULL ўлчовларни тўлдириш; маълумотнома элементини топиш ёки яратиш; константани ўқиш ёки бўшини тўлдириш.")},
+	{Name: "migrate", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "migrate.fill_null(цель, колонка, значение) / migrate.ensure_catalog(справочник, поле, значение[, реквизиты]) / migrate.ensure_constant(имя[, значение]) / migrate.lang",
+		Doc: doc("Только в скрипте миграции (app.yaml migrations): заполнить NULL-измерения; найти или создать элемент справочника; прочитать константу или заполнить пустую; migrate.lang - язык программы.", "Фақат миграция скриптида (app.yaml migrations): NULL ўлчовларни тўлдириш; маълумотнома элементини топиш ёки яратиш; константани ўқиш ёки бўшини тўлдириш; migrate.lang - дастур тили.")},
 	{Name: "http", Kind: "global", Contexts: []string{CtxProcessor}, Signature: "http.get(url[, headers]) / http.post(url, body[, headers]) / http.call(имя, метод, путь[, body[, headers]])",
 		Doc: doc("Внешний HTTP-клиент (только для обработчиков; разрешённые домены в app.yaml http_allowed_domains).", "Ташқи HTTP мижоз (фақат ишловларда; рухсат этилган доменлар app.yaml http_allowed_domains да).")},
 	{Name: "call", Kind: "method", Owner: "http", Signature: "http.call(\"имя\", \"POST\", \"/путь\"[, body[, headers]])",
@@ -261,10 +261,31 @@ var LangRef = []LangItem{
 	{Name: "copy", Kind: "builtin", Signature: "copy(x)", Doc: doc("Копия значения.", "Қиймат нусхаси.")},
 	{Name: "delete", Kind: "builtin", Signature: "delete(карта, ключ)", Doc: doc("Удалить ключ из карты.", "Картадан калитни ўчириш.")},
 	{Name: "format", Kind: "builtin", Signature: "format(шаблон, ...)", Doc: doc("Форматирование строки. %.2f и %d принимают decimal без потери точности.", "Матнни форматлаш. %.2f ва %d decimal'ни ҳам аниқлигини йўқотмай қабул қилади.")},
+	{Name: "splice", Kind: "builtin", Signature: "splice(массив[, начало[, сколько, элементы...]])", Doc: doc("Удалить или вставить элементы массива (меняет массив, возвращает удаленные).", "Массив элементларини ўчириш ёки қўшиш (массивни ўзгартиради, ўчирилганини қайтаради).")},
+	{Name: "float", Kind: "builtin", Signature: "float(x)", Doc: doc("Число с плавающей точкой. Не для денег и количества - используйте decimal.", "Сузувчи нуқтали сон. Пул ва миқдор учун эмас - decimal ишлатинг.")},
+	{Name: "char", Kind: "builtin", Signature: "char(x)", Doc: doc("Символ по коду.", "Код бўйича белги.")},
+	{Name: "bytes", Kind: "builtin", Signature: "bytes(x)", Doc: doc("Набор байтов.", "Байтлар тўплами.")},
+	{Name: "time", Kind: "builtin", Signature: "time(x)", Doc: doc("Значение времени Tengo (даты документов - строки RFC3339).", "Tengo вақт қиймати (ҳужжат саналари - RFC3339 матн).")},
+	{Name: "range", Kind: "builtin", Signature: "range(старт, стоп[, шаг])", Doc: doc("Массив целых чисел.", "Бутун сонлар массиви.")},
+	{Name: "is_int", Kind: "builtin", Signature: "is_int(x)", Doc: doc("Проверка: целое число.", "Текшириш: бутун сон.")},
+	{Name: "is_float", Kind: "builtin", Signature: "is_float(x)", Doc: doc("Проверка: число с плавающей точкой.", "Текшириш: сузувчи нуқтали сон.")},
+	{Name: "is_string", Kind: "builtin", Signature: "is_string(x)", Doc: doc("Проверка: строка.", "Текшириш: матн.")},
+	{Name: "is_bool", Kind: "builtin", Signature: "is_bool(x)", Doc: doc("Проверка: логическое значение.", "Текшириш: мантиқий қиймат.")},
+	{Name: "is_char", Kind: "builtin", Signature: "is_char(x)", Doc: doc("Проверка: символ.", "Текшириш: белги.")},
+	{Name: "is_bytes", Kind: "builtin", Signature: "is_bytes(x)", Doc: doc("Проверка: байты.", "Текшириш: байтлар.")},
+	{Name: "is_array", Kind: "builtin", Signature: "is_array(x)", Doc: doc("Проверка: массив.", "Текшириш: массив.")},
+	{Name: "is_immutable_array", Kind: "builtin", Signature: "is_immutable_array(x)", Doc: doc("Проверка: неизменяемый массив.", "Текшириш: ўзгармас массив.")},
+	{Name: "is_map", Kind: "builtin", Signature: "is_map(x)", Doc: doc("Проверка: карта.", "Текшириш: карта.")},
+	{Name: "is_immutable_map", Kind: "builtin", Signature: "is_immutable_map(x)", Doc: doc("Проверка: неизменяемая карта.", "Текшириш: ўзгармас карта.")},
+	{Name: "is_iterable", Kind: "builtin", Signature: "is_iterable(x)", Doc: doc("Проверка: можно перебрать в for.", "Текшириш: for да айланиб чиқса бўлади.")},
+	{Name: "is_time", Kind: "builtin", Signature: "is_time(x)", Doc: doc("Проверка: время.", "Текшириш: вақт.")},
+	{Name: "is_error", Kind: "builtin", Signature: "is_error(x)", Doc: doc("Проверка: ошибка.", "Текшириш: хато.")},
+	{Name: "is_function", Kind: "builtin", Signature: "is_function(x)", Doc: doc("Проверка: функция.", "Текшириш: функция.")},
+	{Name: "is_callable", Kind: "builtin", Signature: "is_callable(x)", Doc: doc("Проверка: можно вызвать.", "Текшириш: чақирса бўлади.")},
 }
 
 // TengoKeywords - Tengo kalit so'zlari.
-var TengoKeywords = []string{"func", "if", "else", "for", "in", "return", "break", "continue", "import", "export", "true", "false", "undefined", "error", "var", "const"}
+var TengoKeywords = []string{"func", "if", "else", "for", "in", "return", "break", "continue", "import", "export", "true", "false", "undefined", "error", "immutable"}
 
 // LangRefText — skript API ma'lumotnomasi oddiy matnda (0.34; `irmoq langref`, MCP langref). ctx bo'ş - hammasi.
 func LangRefText(ctx string) (string, error) {
@@ -286,7 +307,7 @@ func LangRefText(ctx string) (string, error) {
 			sig = it.Name
 		}
 		if it.Owner != "" && !strings.HasPrefix(sig, it.Owner) {
-			sig = it.Owner + "." + sig
+			sig = it.Owner + "." + strings.TrimPrefix(sig, ".")
 		}
 		fmt.Fprintf(&b, "%-8s %s", it.Kind, sig)
 		if d := it.Doc["ru"]; d != "" {
