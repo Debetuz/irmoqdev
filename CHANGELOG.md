@@ -269,6 +269,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Konfigurator xossalar oynasidagi skript muharrirlari ham şu qoida bilan belgilaydi.
 - `irmoq test` skriptning öz `assert` nomiga tegmaydi: funksiya parametri yoki mahalliy özgaruvçi `assert` deb nomlansa,
   test platformaning tekşiruv moduliga murojaat qilib, xato natija berardi. Test: `TestMarkCallLines_Scope`.
+- `pattern:` çegarasi yonidagi `\b` kabi belgi ifodani notöğri qilmaydi: `^a$|\b^b$` töğri bölsa ham "^ bilan boşlanib $
+  bilan tugaşi şart" deb rad etilardi. Haqiqatan oçiq ifoda (`^a|b$`) avvalgidek xato. Test: `TestFieldPattern_ZeroWidthEdges`.
 - `irmoq langref`: `migration` turi qöşildi, işlov uçun `documents`, `preview`, `selected`, `result`, HTTP servis uçun
   `constants` körsatiladi. `result.add` çaqiruvi töğri yozildi: `result.add(kalit, {maydon: qiymat}[, {status, note}])`.
 

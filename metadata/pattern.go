@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 )
 
 // Maydon formati (B61, 2026-12-01; Friedl "Mastering Regular Expressions"): string maydonda ixtiyoriy
@@ -52,13 +53,25 @@ func anchored(re *syntax.Regexp, edge syntax.Op) bool {
 	switch re.Op {
 	case edge:
 		return true
-	case syntax.OpCapture:
+	case syntax.OpCapture, syntax.OpPlus:
 		return anchored(re.Sub[0], edge)
+	case syntax.OpRepeat:
+		return re.Min > 0 && anchored(re.Sub[0], edge)
 	case syntax.OpConcat:
-		if edge == syntax.OpBeginText {
-			return anchored(re.Sub[0], edge)
+		// Çegara yonidagi \b kabi nol uzunlikdagi bölak matn olmaydi - undan keyingisi (oxirida - oldingisi) qaraladi.
+		for i := range re.Sub {
+			s := re.Sub[i]
+			if edge == syntax.OpEndText {
+				s = re.Sub[len(re.Sub)-1-i]
+			}
+			if anchored(s, edge) {
+				return true
+			}
+			if !zeroWidth(s) {
+				return false
+			}
 		}
-		return anchored(re.Sub[len(re.Sub)-1], edge)
+		return false
 	case syntax.OpAlternate:
 		for _, s := range re.Sub {
 			if !anchored(s, edge) {
@@ -66,6 +79,17 @@ func anchored(re *syntax.Regexp, edge syntax.Op) bool {
 			}
 		}
 		return true
+	}
+	return false
+}
+
+// zeroWidth - ifoda faqat joyni tekşiradi, birorta belgi olmaydi (\b, (?m:^), böş guruh).
+func zeroWidth(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine, syntax.OpBeginText, syntax.OpEndText, syntax.OpWordBoundary, syntax.OpNoWordBoundary:
+		return true
+	case syntax.OpCapture, syntax.OpStar, syntax.OpPlus, syntax.OpQuest, syntax.OpRepeat, syntax.OpConcat, syntax.OpAlternate:
+		return !slices.ContainsFunc(re.Sub, func(s *syntax.Regexp) bool { return !zeroWidth(s) })
 	}
 	return false
 }
