@@ -167,7 +167,7 @@ func checkRequiredWhen(doc *metadata.DocumentDef, values map[string]any) error {
 		if len(f.RequiredWhen) == 0 || !metadata.ConditionsMet(f.RequiredWhen, values, doc.HeaderFields) {
 			continue
 		}
-		if metadata.ValueString(values[f.Name]) == "" {
+		if metadata.BlankValue(values[f.Name]) {
 			return &FieldError{Group: metadata.PermDocuments, Object: doc.Name, Field: f.Name, Reason: ReasonRequired, Err: fmt.Errorf("%w: %q", ErrRequiredWhen, f.Name)}
 		}
 	}

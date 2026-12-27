@@ -55,7 +55,7 @@ func Blanks(doc *metadata.DocumentDef, header map[string]any, sections map[strin
 			if len(f.RequiredWhen) > 0 && metadata.ConditionsMet(f.RequiredWhen, values, fields) {
 				need = true
 			}
-			if v := values[f.Name]; need && (v == nil || v == "") {
+			if need && metadata.BlankValue(values[f.Name]) {
 				missing = append(missing, &FieldError{Group: metadata.PermDocuments, Object: doc.Name, Section: section, Row: row, Field: f.Name,
 					Reason: ReasonRequired, Err: fmt.Errorf("%w: %q", ErrRequiredWhen, f.Name)})
 			}

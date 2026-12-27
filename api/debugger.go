@@ -303,7 +303,7 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		params, err := coerceFields(fieldMap(p.Params), req.Params)
+		params, err := coerceParams(fieldMap(p.Params), req.Params)
 		if err != nil {
 			writeError(w, err)
 			return

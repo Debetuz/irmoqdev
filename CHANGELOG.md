@@ -9,6 +9,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 Sinovda topilgan mayda kamçiliklar. Yangi YAML kaliti yöq.
 
+- Matndagi körinmas 0 kodli (NUL) belgi ikkala bazada ham rad etiladi. Avval SQLite saqlar, PostgreSQL xato berardi.
+- Majburiy matn maydoniga faqat böş joy yozib bölmaydi - formada ham, API orqali ham. API orqali aniq böş matn (`""`)
+  avvalgidek qabul qilinadi.
+- API yozuvni saqlagandan keyin sonni maydon xonasigaça yaxlitlab qaytaradi, bazadagi bilan bir xil (10.555 -> 10.56).
+  Test (uçalasiga): `TestValues_NULSpacesRounding`, ikkala baza.
 - Testlar: Windows'da vaqtinça papkani tozalaş baʼzan "directory is not empty" bilan yiqilardi (antivirus faylni uşlab
   turadi). Baza oçadigan hamma test endi `testutil.TempDir` işlatadi (öçirişni takrorlaydi), buni
   `TestTempDir_UsedForDatabases` tekşiradi.

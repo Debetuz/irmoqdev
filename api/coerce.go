@@ -34,7 +34,28 @@ import (
 // DocumentDef.Header va h.k. orqali oldindan tuzadi). Noma'lum kalit —
 // darhol xato (AI/mijoz tipografik xatosini yashirmaslik uchun — document
 // paketidagi errUnknownField bilan bir xil falsafa).
+//
+// Bazaga yoziladigan qiymatlar: decimal maydon xonasigaça yaxlitlanadi (javob, before_write va bazada bitta son), majburiy
+// matnda faqat böş joy bölsa - "töldirilmagan". Bazaga yozilmaydigan işlov parametrlari uçun - coerceParams.
 func coerceFields(known map[string]metadata.FieldDef, raw map[string]any) (map[string]any, error) {
+	out, err := coerceParams(known, raw)
+	if err != nil {
+		return nil, err
+	}
+	for name, v := range out {
+		f := known[name]
+		if f.OnlySpaces(v) {
+			return nil, &document.FieldError{Field: name, Reason: document.ReasonRequired, Err: fmt.Errorf("maydon %q: faqat böş joy yozilgan", name)}
+		}
+		if s, ok := v.(string); ok && f.Type == metadata.TypeDecimal {
+			out[name] = f.RoundDecimal(s)
+		}
+	}
+	return out, nil
+}
+
+// coerceParams - faqat turga ögiriş (işlov parametrlari: ajratuvçi belgi sifatida böş joy ham qiymat).
+func coerceParams(known map[string]metadata.FieldDef, raw map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(raw))
 	for name, v := range raw {
 		f, ok := known[name]
@@ -134,6 +155,9 @@ func coerceValue(f metadata.FieldDef, v any) (any, error) {
 		s, ok := v.(string)
 		if !ok {
 			return nil, fmt.Errorf("matn kutilgandi, olingan JSON turi: %s", jsonKindOf(v))
+		}
+		if err := metadata.CheckText(s); err != nil {
+			return nil, err
 		}
 		if err := f.CheckPattern(s); err != nil { // B61: pattern (faqat string maydonda e'lon qilinadi)
 			return nil, err

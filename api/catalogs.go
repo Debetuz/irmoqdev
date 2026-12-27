@@ -347,7 +347,7 @@ func catalogRequiredWhen(cat *metadata.CatalogDef, values map[string]any) error 
 		if len(f.RequiredWhen) == 0 || !metadata.ConditionsMet(f.RequiredWhen, values, cat.Attributes) {
 			continue
 		}
-		if metadata.ValueString(values[f.Name]) == "" {
+		if metadata.BlankValue(values[f.Name]) {
 			return &document.FieldError{Group: metadata.PermCatalogs, Object: cat.Name, Field: f.Name, Reason: document.ReasonRequired, Err: fmt.Errorf("%w: %q", document.ErrRequiredWhen, f.Name)}
 		}
 	}
@@ -363,7 +363,7 @@ func catalogCreateDefaults(cat *metadata.CatalogDef, raw map[string]any) error {
 			raw[f.Name] = false // ierarxik ma'lumotnoma: berilmasa — element (2026-12-01)
 			continue
 		}
-		if v, ok := raw[f.Name]; f.GroupOptional && (!ok || v == nil || v == "") {
+		if v, ok := raw[f.Name]; f.GroupOptional && (!ok || metadata.BlankValue(v)) {
 			if !isGroup {
 				return missingField(metadata.PermCatalogs, cat.Name, f.Name)
 			}

@@ -226,7 +226,7 @@ func processorParams(p *metadata.ProcessorDef, raw map[string]any) (map[string]a
 		files[f.Name] = fv
 		delete(rest, f.Name)
 	}
-	out, err := coerceFields(fieldMap(plain), rest)
+	out, err := coerceParams(fieldMap(plain), rest)
 	if err != nil {
 		return nil, document.AtObject(err, metadata.PermProcessors, p.Name)
 	}

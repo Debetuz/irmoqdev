@@ -1617,7 +1617,7 @@ function buildInput(f, value, opts) {
   const disabled = !!opts.disabled;
   const label = opts.label || lbl(f);
   const required = (v) => {
-    if (v === "" && !f.optional) throw emptyField(label);
+    if (!f.optional && String(v).trim() === "") throw emptyField(label); // faqat böş joy ham böş (server ham şunday)
     return v;
   };
 
@@ -1769,7 +1769,7 @@ function buildInput(f, value, opts) {
     // Ko'p qatorli matn (2026-12-01, `multiline: true`).
     const ta = h("textarea", { rows: 3, disabled, maxlength: f.length || null });
     ta.value = value ?? "";
-    return { el: ta, get: () => required(ta.value), blank: () => ta.value === "" };
+    return { el: ta, get: () => required(ta.value), blank: () => ta.value.trim() === "" };
   }
   const el = h("input", { type: "text", value: value ?? "", disabled, maxlength: f.length || null });
   // Format (B61, `pattern:`): saqlashdan oldin tekshiriladi; JS RegExp ifodani tushunmasa - faqat server tekshiradi.
@@ -1777,7 +1777,7 @@ function buildInput(f, value, opts) {
   if (f.pattern) { try { re = new RegExp(f.pattern, "u"); } catch { re = null; } }
   if (f.pattern_message) el.title = valLbl({ m: f.pattern_message }, "m");
   return {
-    el, blank: () => el.value === "",
+    el, blank: () => el.value.trim() === "",
     get: () => {
       const v = el.value;
       if (re && !(v === "" && (f.optional || f.group_optional)) && !re.test(v)) {

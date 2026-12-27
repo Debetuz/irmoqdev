@@ -1123,8 +1123,12 @@ func checkFieldValue(f metadata.FieldDef, v any) error {
 			return fmt.Errorf("maydon %q — timestamp (time.Time), olingan turi: %T", f.Name, v)
 		}
 	case metadata.TypeString, metadata.TypeUUID, metadata.TypeRef, metadata.TypeEnum:
-		if _, ok := v.(string); !ok {
+		s, ok := v.(string)
+		if !ok {
 			return fmt.Errorf("maydon %q — matn, olingan turi: %T", f.Name, v)
+		}
+		if err := metadata.CheckText(s); err != nil {
+			return fmt.Errorf("maydon %q: %w", f.Name, err)
 		}
 	default:
 		return fmt.Errorf("maydon %q: noma'lum DataType: %v", f.Name, f.Type)
