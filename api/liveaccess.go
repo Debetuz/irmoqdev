@@ -88,9 +88,11 @@ func (s *Server) liveWho() func(token string) (*principal, bool) {
 }
 
 // sameAccount - ikkalasi bitta hisob. Nom yetarli emas: öçirilgan foydalanuvçi nomi boşqa odamga berilişi mumkin.
-func (p *principal) sameAccount(q *principal) bool {
-	return p != nil && q != nil && p.Name == q.Name && p.id == q.id
-}
+func (p *principal) sameAccount(q *principal) bool { return q != nil && p.isAccount(q.Name, q.id) }
+
+// isAccount - saqlangan narsaning egasi (nomi va hisob belgisi) şu foydalanuvçimi. Belgisi yöq eski yozuv belgisi yöq
+// eski hisobniki: keyin şu nom bilan yaratilgan hisobda belgi albatta bor.
+func (p *principal) isAccount(name, id string) bool { return p != nil && p.Name == name && p.id == id }
 
 // sameRights - bitta hisobning ikki paytdagi huquqi bir xil: rollari, ularning sxemadagi taʼrifi va atributlari.
 func sameRights(a, b *principal) bool {

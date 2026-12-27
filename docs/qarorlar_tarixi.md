@@ -6177,3 +6177,13 @@ Codex main'ni (`49c97f0`) öqib, 9 ta topilma berdi. Ibrohim: tasdiqlanganlari y
   sessiya berişdan oldin tekşiriladi. Öz parolini almaştirgan odamning joriy sessiyasi yangi belgiga ötkaziladi (`Restamp`).
 - **Buzuq kodlangan parametr - 400, taşlab yuboriş emas** (`checkURLQuery`). Go'ning `URL.Query()` si xatoni yutadi: filtrda bir
   belgi xato yozilsa, mijoz çeklangan örniga töliq röyxatni olardi. Har kalit va qiymat alohida tekşiriladi.
+
+## Egalik hisobga bog'lanadi (2026-12-27, 0.61)
+
+Fon işidan keyin (yuqoridagi bölim) Ibrohim: şaxsiy BI obyektlari, kelişuv natijasi va bildirişnoma ham login matniga emas,
+hisobga bog'lansin. Usul bitta: nom yonida `UserEntry.ID` saqlanadi, soliştiriş - `principal.isAccount`.
+
+- **Eski yozuvlar köçirilmaydi.** Belgisi yöq yozuv belgisi yöq (0.61 dan oldingi) hisobniki. Eski hisob öçirilib qayta
+  yaratilsa, yangisida belgi bor - mos kelmaydi. `auth.json` yöqolib, foydalanuvçilar qaytadan kiritilsa, şaxsiy BI obyektlari
+  faqat administratorga körinadi: kim ekanini isbotlaydigan maʼlumot qolmagan, nomga işoniş esa aynan şu kamçilik edi.
+- **Öçirilgan hisobning BI obyektlari öçirilmaydi**: iş natijasi yöqolmasin, administrator ularni köradi, umumiy qila oladi.

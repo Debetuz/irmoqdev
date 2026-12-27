@@ -171,7 +171,7 @@ hierarchy: [customer, "date:month"]  # drill-down: birinçisi = dimensions[0]
   hammasini. Yasovçi diagrammaga faqat o'qiş huquqi bor dataset'ni tanlaydi.
 - **Qayerda:** bazada (`irmoq_settings`, kalit `bi_object/<chart|dashboard>/<Nom>`), yangi jadval yo'q. Spetsifikatsiya
   YAML kalitlari bilan bir xil JSON va sxemadagi kabi tekşiriladi. Nom sxemadagi shu turdagi obyekt bilan to'qnaşmaydi.
-  `shared: false` - egasi va administrator ko'radi, `true` - hamma (ma'lumot baribir dataset huquqi bilan).
+  `shared: false` - egasi (hisob, login matni emas) va administrator ko'radi, `true` - hamma (ma'lumot baribir dataset huquqi bilan).
 - **Naşr:** administrator `POST /api/v1/bi/objects/{kind}/{name}/publish` - YAML fayl (`bi_charts/`, `dashboards/`;
   dashbord o'z diagrammalari bilan), sxema tekşiriladi va qayta yuklanadi (▶ bilan bir yöl), bazadagi yozuv o'çadi.
   Xatoda yozilgan fayllar qaytariladi. Konfigurator yoqilgan bo'lişi şart.

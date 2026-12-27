@@ -58,6 +58,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Parol qöyilmagan paytda oçilgan sessiya keyin administrator bölib qolmaydi.** Kiriş hali yoqilmagan dasturda `auth/login`
   sessiyani «admin» nomiga berardi: birinçi foydalanuvçi ham «admin» deb nomlansa, bu sessiya parolsiz uning huquqi
   bilan işlardi. Launçerda ham şunday edi. Testlar: `TestSQLite_OpenModeSessionEnds`, `TestLauncherOpenSessionEndsAfterSetup`.
+- **Şaxsiy diagramma va dashbord hisobga tegişli.** Dasturda yasalgan (`shared` emas) BI obyekti egasini login matni böyiça
+  tanirdi: foydalanuvçi öçirilib, şu nom bilan boşqasi yaratilsa, yangisi eskisining şaxsiy diagrammalarini körar, özgartirar
+  va öçira olardi. Endi egasi - hisob; öçirilgan hisobnikini faqat administrator köradi.
+  Testlar: `TestSQLite_BIObjectAccount`, `TestIntegration_BIObjectAccount`.
 
 **Hisoblanadigan maydon**
 

@@ -1211,3 +1211,10 @@ Telegram-bot integration — if you are asked to add one, the intended shape
 (per the decision log's deferred items) is a website, a Telegram bot, or
 anything else as a thin client calling this one API — not bespoke
 per-channel logic inside this repository.
+83. **What belongs to a user belongs to the account, never to the login text
+    (2026-12-27).** A login may be given to another person after its owner is
+    deleted, and `ali` and `Ali` are two accounts. Store the name together with
+    `UserEntry.ID` and compare with `principal.isAccount` (`sameAccount` for two
+    principals); never `EqualFold`, never the name alone. An old record without
+    the id belongs to the old account that has none. The id stays out of API
+    responses.
