@@ -10887,6 +10887,7 @@ function buildNav() {
   // Ikkinchi qator (1C uslubi, 2026-12-01): "Главная" + ochiq formalar yorliqlari (render) + masshtab.
   const homeTab = document.getElementById("home-tab");
   homeTab.replaceChildren(icon("home"), h("span", null, t("nav.home")));
+  homeTab.title = t("nav.home");
   $tabs.hidden = false;
   sysWrap.hidden = false;
 

@@ -682,8 +682,9 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 /* Nom qisqaradi, tugmalar emas: uzun dastur nomi yoki kengroq şrift (Linux) "Система" tugmasini ekrandan çiqarmasin. */
 .brand { flex: 0 1 auto; min-width: 34px; white-space: nowrap; overflow: hidden; }
 .user-chip { flex: 0 2 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Yorliqlarga joy har doim qoladi (nom undan oldin qisqaradi), "Главная" töliq körinadi. */
 .tabs, body.with-subsystems .tabs {
-  position: static; flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px;
+  position: static; flex: 1 0 150px; min-width: 0; display: flex; align-items: center; gap: 2px;
   height: 100%; padding: 0 0 0 14px; margin-left: 6px; background: transparent; border: 0; border-left: 1px solid var(--border);
   overflow: hidden;
 }
@@ -691,6 +692,7 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px;
   border: 0; border-radius: 8px; font-size: 13.5px; font-weight: 500; color: var(--muted); white-space: nowrap;
 }
+.tabs a.home-tab { flex: none; }
 .tabs a.home-tab:hover { background: var(--hover); color: var(--text); text-decoration: none; }
 .tabs a.home-tab.active { color: var(--text); font-weight: 600; background: var(--hover); border: 0; }
 .tabs a.home-tab .ico { width: 16px; height: 16px; }
@@ -726,6 +728,7 @@ textarea.mono { width: 100%; font-family: ui-monospace, Consolas, monospace; fon
 .nav-section-body a.nav-create .ico { opacity: .9; }
 @media (max-width: 1200px) { .search-btn .search-label, .search-btn kbd { display: none; } }
 @media (max-width: 900px) { .zoom { display: none !important; } }
+@media (min-width: 761px) and (max-width: 900px) { .tabs a.home-tab span { display: none; } } /* planşet: faqat belgi, joy oçiq formalarga */
 @media (max-width: 760px) {
   /* Telefon: ikki qator - tepada belgilar va tugmalar, pastda "Главная" va oçiq formalar (yonga suriladi). */
   .nav, body.with-subsystems .nav { inset: 92px 0 0 0; height: auto; }

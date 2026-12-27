@@ -467,6 +467,10 @@ func TestUI_TopbarOnPhone(t *testing.T) {
 				if out != "" {
 					t.Errorf("%d px, %s: ekrandan çiqqan: %s", w, what, out)
 				}
+				// Panel siğgani yetmaydi: nom keng bölsa yorliqlarga joy qolmay, "Главная" bosilmay qolar edi (GitHub, 768 px).
+				if got := p.str(`(() => { const e = document.getElementById("home-tab"), r = e.getBoundingClientRect(); return r.width > 20 && e.contains(document.elementFromPoint(r.right - 4, r.top + r.height / 2)); })()`); got != "true" {
+					t.Errorf("%d px, %s: \"Главная\" yorliği yopilib qolgan", w, what)
+				}
 			}
 			fits(lang)
 			// Uzun dastur nomi va kengroq şrift ham panelni ekrandan çiqarmaydi: GitHub'dagi Linux Chrome'da şrift
