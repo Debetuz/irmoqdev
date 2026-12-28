@@ -5,6 +5,21 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Savdo 2.1.0: soliq rejimi sana bilan.** Rejim konstantada va taşkilot kartoçkasida turardi: u özgartirilsa, eski hujjat
+  qayta ötkazilganda yangi rejimda hisoblanar edi (QQS tölovçining eski kirimi tannarxi QQS bilan böyib ketardi, QQSli eski
+  sotuv esa ötmasdi). Endi rejimni «Soliq rejimini belgilaş» hujjati sanasi bilan belgilaydi, kirim, sotuv va kassa çeki öz
+  sanasidagi rejimda hisoblanadi. Rejim belgilanmagan bölsa hujjat ötmaydi, xabarda nima qiliş kerakligi aytiladi.
+  `tax_regime` konstantasi va taşkilotdagi maydon olib taşlandi: 2.0 bazasini yangilagandan keyin rejimni hujjat bilan
+  kiritiş kerak. Testlar: `configs/savdo/tests/tax_regime.tengo`, `tax_regime_kassa.tengo`.
+- **Savdo: sotuv va kirimda «QQSni qayta hisoblaş» tugmasi**; sotuvda taşkilot almaştirilsa QQS ham yangilanadi. QQS tölovçining
+  sotuvida qator stavkasi böş bölsa hujjat ötmaydi (avval QQSsiz ötib ketardi; QQSsiz tovarga 0 yoziladi, 1C'dan «Без НДС»
+  qatori ham 0 bilan keladi). Kirim asosida yaratilgan sotuvda QQS qatorlarga qöyiladi.
+- **Kassa: ikkinçi taşkilot çekida uning öz QQS stavkasi.** Fiskal çekka doim asosiy taşkilotning stavkasi tuşardi, hisobga
+  esa kassa taşkilotiniki. Kassa paketi 1.2.0: `kassa_app.vat_percent` ga `op`, `object` va `id` beriladi. Qaytarişda QQS asl
+  çek sanasidagi rejimda.
+
 ## 0.63.1 (2026-12-29)
 
 - **Hisoblar rejasi va aylanma-saldo alohida sahifalarda.** Reja sahifasida faqat hisoblar röyxati turadi, tepasida

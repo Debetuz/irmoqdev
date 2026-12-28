@@ -4,6 +4,7 @@ form := func(doc, field, header, row, rows) {
 	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
 }
 based := func(doc, source, id) { return api.post("/api/v1/documents/" + doc + "/based-on", {source: source, source_id: id}).sections.rows }
+assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2020-01-01T00:00:00Z"), "soliq rejimi")   // Savdo 2.1: rejimsiz hujjat ötmaydi
 unit := catalogs.Units.create({title: "dona"})
 wh := catalogs.Warehouses.create({title: "Ombor"})
 wh2 := catalogs.Warehouses.create({title: "Dökon"})

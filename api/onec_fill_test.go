@@ -142,7 +142,7 @@ func runOneCFill(t *testing.T, ts *httptest.Server) {
 	if l0["item"] != pid["Items/"+g(11)] || l0["quantity"] != "8" || l0["price"] != "5300000" || l0["amount"] != "42400000" || l0["vat_rate"] != "12" || l0["vat_amount"] != "4542857.14" {
 		t.Errorf("1-qator: %v", l0)
 	}
-	if l1["quantity"] != "2.5" || l1["price"] != "15.2" || l1["amount"] != "38" || l1["vat_rate"] != nil {
+	if l1["quantity"] != "2.5" || l1["price"] != "15.2" || l1["amount"] != "38" || l1["vat_rate"] != "0" || l1["vat_amount"] != "0" {
 		t.Errorf("2-qator (QQSsiz): %v", l1)
 	}
 	if count("Items") != 0 || count("Warehouses") != 0 {

@@ -8,7 +8,7 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// B42 (2026-12-01): Savdo QQS - soliq rejimi konstantasi, qatorlarda QQS, VatTurnover registri,
+// B42 (2026-12-01): Savdo QQS - soliq rejimi (Savdo 2.1: sana bilan), qatorlarda QQS, VatTurnover registri,
 // umumiy rejimda tannarx va tushum QQSsiz.
 
 func TestSQLite_SavdoVat(t *testing.T)      { runSavdoVat(t, testServerSQLiteSavdo(t)) }
@@ -30,17 +30,11 @@ func runSavdoVat(t *testing.T, ts *httptest.Server) {
 	sup := mk("Counterparties", map[string]any{"title": "Taminotchi", "tin": "100000001"})
 	cust := mk("Counterparties", map[string]any{"title": "Xaridor", "tin": "100000002"})
 
-	setRegime := func(regime string) {
-		t.Helper()
-		_, c := doJSON(t, http.MethodGet, ts.URL+"/api/v1/constants", nil)
-		if resp, b := doJSON(t, http.MethodPut, ts.URL+"/api/v1/constants", map[string]any{"values": map[string]any{"tax_regime": regime}, "version": c["version"]}); resp.StatusCode != http.StatusOK {
-			t.Fatalf("tax_regime: %d %v", resp.StatusCode, b)
-		}
-	}
+	at := "2025-12-31T09:00:00Z" // hujjat sanasi
 	onChange := func(doc, field string, row map[string]any) map[string]any {
 		t.Helper()
 		resp, got := doJSON(t, http.MethodPost, ts.URL+"/api/v1/documents/"+doc+"/on-change", map[string]any{
-			"field": field, "header": map[string]any{"warehouse": wh}, "row": row})
+			"field": field, "header": map[string]any{"warehouse": wh, "date": at}, "row": row})
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("on-change %s: %d %v", field, resp.StatusCode, got)
 		}
@@ -57,7 +51,8 @@ func runSavdoVat(t *testing.T, ts *httptest.Server) {
 	if r := onChange("Sale", "rows.price", map[string]any{"item": item, "quantity": "2", "price": "112.00"}); r["vat_amount"] != nil {
 		t.Errorf("aylanma rejimida QQS = %v", r)
 	}
-	setRegime("general_vat")
+	setTaxRegime(t, ts.URL+"/api/v1", "general_vat", "2026-01-01T00:00:00Z")
+	at = "2026-01-05T09:00:00Z"
 	r := onChange("Sale", "rows.price", map[string]any{"item": item, "quantity": "5", "price": "168.00"})
 	if !eq(r["vat_rate"], "12") || !eq(r["vat_amount"], "90") || !eq(r["amount"], "840") {
 		t.Errorf("umumiy rejim on_change = %v", r)
@@ -127,7 +122,7 @@ func runSavdoVat(t *testing.T, ts *httptest.Server) {
 	}
 
 	// Aylanmadan soliq rejimida QQSli sotuv rad etiladi.
-	setRegime("turnover")
+	setTaxRegime(t, ts.URL+"/api/v1", "turnover", "2026-01-05T08:00:00Z")
 	if code, b, _ := post("Sale", map[string]any{"customer": cust, "warehouse": wh},
 		[]map[string]any{{"item": item, "quantity": "1", "price": "168.00", "amount": "168.00", "vat_rate": "12", "vat_amount": "18.00"}}); code != http.StatusUnprocessableEntity {
 		t.Errorf("aylanma rejimida QQS: %d %v, 422 kutilgandi", code, b)

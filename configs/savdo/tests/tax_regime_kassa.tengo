@@ -1,0 +1,65 @@
+// Savdo 2.1, kassa: çekdagi QQS kassa taşkilotining (ombordagi) çek sanasidagi rejimida, qaytarişda - asl çek sanasidagi
+// rejimda; rejimsiz çek fiskal çekdan oldin rad etiladi. Işga tuşiriş: irmoq test -schema configs/savdo -run tax_regime_kassa
+second := catalogs.Organizations.create({title: "Ikkinçi MChJ"})
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Dökon", org: second})
+supplier := catalogs.Counterparties.create({title: "Ta'minotçi"})
+retail := catalogs.Counterparties.create({title: "Çakana xaridor"})
+assert.ok(api.put("/api/v1/constants", {values: {retail_customer: retail, main_warehouse: wh}, version: int(api.get("/api/v1/constants").version)}), "konstantalar")
+tea := catalogs.Items.create({title: "Çoy", sku: "RK-1", unit: unit, ikpu: "02001001001000000", package_code: "1209885"})
+term := catalogs.PosTerminals.create({title: "Kassa 1", warehouse: wh, provider: "test"})
+saraf := catalogs.PosTerminals.create({title: "Kassa 2", warehouse: wh, provider: "saraf", fiscal_url: "http://127.0.0.1:9", fiscal_token: "x"})
+regime := func(org, value, date) { return documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({org: org, regime: value}), date) }
+fiscalize := func(doc, id) { return api.post("/api/v1/documents/" + doc + "/" + id + "/external/prepare", {}) }
+receipt := func(t, date) {
+	return documents.PosReceipt.create({terminal: t, date: date, cash: "11200", card: "0"}, {rows: [{item: tea, quantity: "1", price: "11200"}]})
+}
+sum := func(res, id) {
+	v := query("SELECT SUM(x." + res + ") AS v FROM Register." + (res == "vat" ? "VatTurnover" : "GrossProfit") + " AS x WHERE x.recorder_id = &Id", {Id: id})
+	if len(v) == 0 || is_undefined(v[0].v) { return "0" }
+	return string(v[0].v)
+}
+
+// Asosiy taşkilot aylanmada; kassa ikkinçisiniki va uniki hali belgilanmagan.
+main := api.get("/api/v1/constants").values.main_organization
+assert.ok(regime(main, "turnover", "2020-01-01T00:00:00Z"), "asosiy taşkilot rejimi")
+r0 := receipt(term, "2026-03-01T10:00:00Z")
+assert.fails(fiscalize("PosReceipt", r0), "\"Ikkinçi MChJ\" uçun 01.03.2026 sanasida soliq rejimi belgilanmagan", "rejimsiz fiskal çek çiqmaydi")
+assert.ok(regime(second, "general_vat", "2026-01-01T00:00:00Z"), "2026: QQS tölovçi")
+assert.ok(regime(second, "turnover", "2027-01-01T00:00:00Z"), "2027: aylanma")
+p := documents.Purchase.create({org: second, supplier: supplier, warehouse: wh}, {rows: [{item: tea, quantity: "10", price: "5600", amount: "56000", vat_rate: "12", vat_amount: "6000"}]})
+assert.ok(documents.Purchase.post(p, "2026-03-01T09:00:00Z"), "kirim")
+
+// Fiskal sörovdagi stavka: asosiy taşkilotniki (0) emas, kassa taşkilotiniki.
+body := func(id) { return string(fiscalize("PosReceipt", id).request.body) }
+has := import("text").contains
+b26 := body(receipt(saraf, "2026-12-31T23:00:00Z"))
+assert.ok(has(b26, "\"vatPercent\":12") && has(b26, "\"vat\":120000"), "2026 çekida 12%, 1200 söm (tiyinda)")
+b27 := body(receipt(saraf, "2027-01-02T10:00:00Z"))
+assert.ok(has(b27, "\"vatPercent\":0") && !has(b27, "\"vatPercent\":12"), "2027 çekida QQS yöq")
+
+// Ötkaziş ham çek sanasidagi rejimda.
+r26 := receipt(term, "2026-12-30T10:00:00Z")
+assert.ok(fiscalize("PosReceipt", r26), "2026 fiskal çek")
+assert.ok(documents.PosReceipt.post(r26, "2026-12-30T10:00:00Z"), "2026 çeki")
+assert.equal(sum("vat", r26), "1200", "2026 çeki QQSi")
+assert.equal(sum("revenue", r26), "10000", "2026 çeki tuşumi")
+r27 := receipt(term, "2027-01-03T10:00:00Z")
+assert.ok(fiscalize("PosReceipt", r27), "2027 fiskal çek")
+assert.ok(documents.PosReceipt.post(r27, "2027-01-03T10:00:00Z"), "2027 çeki")
+assert.equal(sum("vat", r27), "0", "2027 çekida QQS yöq")
+assert.equal(sum("revenue", r27), "11200", "2027 çeki tuşumi")
+
+// 2026 da sotilgan tovar 2027 da qaytdi: QQS sotuvdagi miqdorda kamayadi.
+ret := func(src) { return documents.PosReturn.create({receipt: src, terminal: term, date: "2027-01-05T10:00:00Z", cash: "11200", card: "0"}, {rows: [{item: tea, quantity: "1", price: "11200"}]}) }
+rs := documents.PosReturn.create({receipt: r26, terminal: saraf, date: "2027-01-05T09:00:00Z", cash: "0", card: "11200"}, {rows: [{item: tea, quantity: "1", price: "11200"}]})
+assert.ok(has(string(fiscalize("PosReturn", rs).request.body), "\"vatPercent\":12"), "fiskal qaytarişda ham sotuvdagi stavka")
+b1 := ret(r26)
+assert.ok(fiscalize("PosReturn", b1), "fiskal qaytariş")
+assert.ok(documents.PosReturn.post(b1, "2027-01-05T10:00:00Z"), "2026 çekini qaytariş")
+assert.equal(sum("vat", b1), "1200", "qaytarilgan QQS sotuvdagidek")
+assert.equal(sum("revenue", b1), "10000", "qaytarilgan tuşum sotuvdagidek")
+b2 := ret(r27)
+assert.ok(fiscalize("PosReturn", b2), "fiskal qaytariş")
+assert.ok(documents.PosReturn.post(b2, "2027-01-05T11:00:00Z"), "2027 çekini qaytariş")
+assert.equal(sum("vat", b2), "0", "QQSsiz sotilgan tovar QQSsiz qaytadi")

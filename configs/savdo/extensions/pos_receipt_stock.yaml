@@ -13,6 +13,7 @@ script_inline: |
   if len(t) == 0 { reject("Kassa topilmadi") }
   wh := t[0].w
   org := import("org").of(t[0].org, constants, reject)
+  import("org").must_regime(query, constants, reject, org, period)
   need := {}
   order := []
   for row in rows {
@@ -35,7 +36,7 @@ script_inline: |
       qty := decimal(row.quantity)
       revenue := decimal(row.amount)
       vat := zero
-      rate := pricing.vat_rate_for(query, constants, decimal, row.item, false, org)
+      rate := pricing.vat_rate_for(query, constants, decimal, row.item, false, org, period)
       if !is_undefined(rate) { vat = (revenue * rate / (decimal("100") + rate)).round(2) }
       net := revenue - vat
       got := fifo.take(lots[row.item], qty, zero)

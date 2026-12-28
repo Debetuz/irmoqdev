@@ -108,12 +108,19 @@ on_change:
     if is_undefined(d) || d == "" { d = "9999-12-31T00:00:00Z" }
     ci := import("currency").info(query, decimal, header.currency, "", d)
     if !is_undefined(ci.err) || !ci.foreign { set_header({rate: ""}) } else { set_header({rate: ci.rate}) }
+  # Taşkilot özgarsa QQS uning soliq rejimi böyiça qayta hisoblanadi.
+  org: |
+    set_rows("rows", import("pricing").vat_rows(query, constants, decimal, section_rows("rows"), true, header))
   rows.item: |
     pricing := import("pricing")
+    if row.item != "" {
+        no_regime := import("org").no_regime(query, constants, header.org, header.date)
+        if no_regime != "" { user_message(no_regime) }
+    }
     if import("units").own(query, row.pack, row.item) == "" { set_row({pack: ""}) }
     if import("variants").own(query, row.variant, row.item) == "" { set_row({variant: ""}) }
     if row.item != "" && row.amount != "" {
-        set_row(pricing.vat_fields(query, constants, decimal, row.item, row.amount, true, header.org))
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, row.amount, true, header.org, header.date))
     }
   rows.quantity: |
     if row.quantity != "" && row.price != "" {
@@ -122,7 +129,7 @@ on_change:
         if row.vat_rate != "" && !is_undefined(row.vat_rate) {
             set_row({vat_amount: import("pricing").vat_amount(decimal, a, row.vat_rate)})
         } else {
-            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true, header.org))
+            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true, header.org, header.date))
         }
     }
   rows.price: |
@@ -132,7 +139,7 @@ on_change:
         if row.vat_rate != "" && !is_undefined(row.vat_rate) {
             set_row({vat_amount: import("pricing").vat_amount(decimal, a, row.vat_rate)})
         } else {
-            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true, header.org))
+            set_row(import("pricing").vat_fields(query, constants, decimal, row.item, a, true, header.org, header.date))
         }
     }
   rows.vat_rate: |
@@ -150,6 +157,14 @@ print_forms:
       uz-Cyrl: {title: "Кирим юк хати", heading: "Кирим юк хати № {number}", footer: "Қабул қилди: ____________   Топширди: ____________"}
       uz-Latn: {title: "Kirim yuk xati", heading: "Kirim yuk xati № {number}", footer: "Qabul qildi: ____________   Topşirdi: ____________"}
       en: {title: "Goods receipt", heading: "Goods receipt No. {number}", footer: "Received by: ____________   Delivered by: ____________"}
+form_commands:
+  # Sana maydoni on_change'ni işga tuşirmaydi: hujjat boşqa soliq rejimi davriga köçirilsa QQS şu tugma bilan yangilanadi.
+  - name: recalc_vat
+    synonyms: {ru: "Пересчитать НДС", uz-Cyrl: "ҚҚСни қайта ҳисоблаш", uz-Latn: "QQSni qayta hisoblaş", en: "Recalculate VAT"}
+    script: |
+      e := import("org").no_regime(query, constants, header.org, header.date)
+      if e != "" { reject(e) }
+      set_rows("rows", import("pricing").vat_rows(query, constants, decimal, section_rows("rows"), true, header))
 based_on:
   - source: SupplierOrder
     script_inline: |
@@ -182,8 +197,9 @@ script_inline: |
   // Partiya = o'tkazish sanasi (batch_date).
   // Ta'minotchiga qarzimiz hujjat summasiga oshadi (Settlements — expense).
   // QQS (B42): summa QQS bilan. Umumiy rejimda (QQS to'lovchi) kiruvchi QQS tannarxga kirmaydi va
-  // hisobga olinadi (VatTurnover input); soddalashtirilgan va aylanma rejimida tannarx QQS bilan.
-  general := import("org").regime(query, constants, org) == "general_vat"
+  // hisobga olinadi (VatTurnover input); soddalashtirilgan va aylanma rejimida tannarx QQS bilan. Rejim - hujjat
+  // sanasidagi (Savdo 2.1): eski kirim qayta ötkazilganda tannarxi özgarmaydi.
+  general := import("org").must_regime(query, constants, reject, org, period) == "general_vat"
   // Valyuta (B58): narx va summalar hujjat valyutasida; tannarx, QQS va qarz so'mda - hujjat kursida.
   cur := import("currency")
   ci := cur.info(query, decimal, header.currency, header.rate, period)

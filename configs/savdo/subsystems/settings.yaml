@@ -4,6 +4,9 @@ synonyms: {ru: "Настройки", uz-Cyrl: "Созламалар", uz-Latn: "
 icon: settings
 order: 90
 groups:
+  - name: taxes
+    synonyms: {ru: "Налоги", uz-Cyrl: "Солиқ", uz-Latn: "Soliq", en: "Taxes"}
+    items: [Document.TaxRegimeSetup]
   - name: catalogs
     synonyms: {ru: "Справочники", uz-Cyrl: "Маълумотномалар", uz-Latn: "Maʼlumotnomalar", en: "Catalogs"}
     items: [Catalog.Organizations, Catalog.Units, Catalog.Warehouses, Catalog.CashAccounts, Catalog.CashFlowItems]

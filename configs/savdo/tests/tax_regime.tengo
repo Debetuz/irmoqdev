@@ -1,0 +1,154 @@
+// Savdo 2.1: soliq rejimi sana böyiça. Hujjat öz sanasidagi rejimda hisoblanadi, rejim keyin almaşsa ham eski hujjat
+// qayta ötkazilganda tannarxi, QQSi va tuşumi özgarmaydi. Işga tuşiriş: irmoq test -schema configs/savdo -run tax_regime
+form := func(doc, field, header, row, rows) {
+	return api.post("/api/v1/documents/" + doc + "/on-change", {field: field, header: header, row: row, sections: {rows: rows}})
+}
+command := func(doc, header, rows) {
+	return api.post("/api/v1/documents/" + doc + "/command", {command: "recalc_vat", header: header, sections: {rows: rows}})
+}
+decimal := import("irmoq").decimal
+blank := func(v) { return is_undefined(v) || v == "" }
+main := api.get("/api/v1/constants").values.main_organization
+second := catalogs.Organizations.create({title: "Ikkinçi MChJ"})
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Ombor"})
+supplier := catalogs.Counterparties.create({title: "Ta'minotçi"})
+customer := catalogs.Counterparties.create({title: "Xaridor"})
+item := catalogs.Items.create({title: "Çoy", sku: "R-1", unit: unit})
+free := catalogs.Items.create({title: "Kitob", sku: "R-2", unit: unit, vat_rate: "0"})
+regime := func(org, value, date) {
+	id := documents.TaxRegimeSetup.create({org: org, regime: value})
+	return {id: id, res: documents.TaxRegimeSetup.post(id, date)}
+}
+buy := func(org, qty, amount, vat, date) {
+	line := {item: item, quantity: qty, price: string(decimal(amount) / decimal(qty)), amount: amount}
+	if vat != "" { line.vat_rate = "12"; line.vat_amount = vat }
+	id := documents.Purchase.create({org: org, supplier: supplier, warehouse: wh}, {rows: [line]})
+	return {id: id, res: documents.Purchase.post(id, date)}
+}
+sell := func(org, qty, amount, vat, date) {
+	line := {item: item, quantity: qty, price: string(decimal(amount) / decimal(qty)), amount: amount}
+	if vat != "" { line.vat_rate = "12"; line.vat_amount = vat }
+	id := documents.Sale.create({org: org, customer: customer, warehouse: wh}, {rows: [line]})
+	return {id: id, res: documents.Sale.post(id, date)}
+}
+one := func(text, id) {
+	r := query(text, {Id: id})
+	if len(r) == 0 || is_undefined(r[0].v) { return "0" }
+	return string(r[0].v)
+}
+cost_in := func(id) { return one("SELECT SUM(b.amount) AS v FROM Register.Batches AS b WHERE b.recorder_id = &Id", id) }
+revenue := func(id) { return one("SELECT SUM(g.revenue) AS v FROM Register.GrossProfit AS g WHERE g.recorder_id = &Id", id) }
+cost_out := func(id) { return one("SELECT SUM(g.cost) AS v FROM Register.GrossProfit AS g WHERE g.recorder_id = &Id", id) }
+vat := func(id) { return one("SELECT SUM(v.vat) AS v FROM Register.VatTurnover AS v WHERE v.recorder_id = &Id", id) }
+
+// Rejim belgilanmagan: hujjat ötmaydi, xabarda nima qiliş kerakligi bor; formada tovar tanlanganda ham aytiladi.
+no := buy(main, "10", "11200", "1200", "2026-01-10T09:00:00Z")
+assert.fails(no.res, "10.01.2026 sanasida soliq rejimi belgilanmagan", "rejimsiz kirim ötmaydi")
+assert.fails(no.res, "Soliq rejimini belgilaş", "xabar qaysi hujjat kerakligini aytadi")
+f := form("Sale", "rows.item", {warehouse: wh, date: "2026-01-10T09:00:00Z"}, {item: item, quantity: "1", price: "1120", amount: "1120"}, [])
+assert.ok(len(f.messages) > 0 && import("text").contains(f.messages[0], "soliq rejimi belgilanmagan"), "formada eslatma")
+
+// Asosiy taşkilot: 2026 - QQS tölovçi, 2027-01-01 dan aylanmadan soliq (oldindan kiritilgan).
+r26 := regime(main, "general_vat", "2026-01-01T00:00:00Z")
+assert.ok(r26.res, "2026 rejimi")
+assert.fails(regime(main, "turnover", "2026-01-01T18:00:00Z").res, "allaqaçon belgilangan", "bir kunga ikkinçi yozuv")
+assert.fails(documents.Purchase.post(no.id, "2025-12-31T23:00:00Z"), "birinçi yozuv 01.01.2026 00:00 dan", "rejimdan oldingi sana")
+assert.ok(documents.Purchase.post(no.id, "2026-01-01T09:00:00Z"), "2026 kirimi")
+assert.equal(cost_in(no.id), "10000", "tannarx QQSsiz")
+s26 := sell(main, "2", "3360", "360", "2026-12-20T10:00:00Z")
+assert.ok(s26.res, "2026 sotuvi")
+r27 := regime(main, "turnover", "2027-01-01T00:00:00Z")
+assert.ok(r27.res, "2027 rejimi")
+p27 := buy(main, "10", "11200", "", "2027-01-05T09:00:00Z")
+assert.ok(p27.res, "2027 kirimi")
+s27 := sell(main, "3", "5040", "", "2027-01-06T10:00:00Z")
+assert.ok(s27.res, "2027 sotuvi")
+check := func(when) {
+	assert.equal(cost_in(no.id), "10000", when + ": 2026 kirimi tannarxi QQSsiz")
+	assert.equal(vat(no.id), "1200", when + ": kiruvçi QQS")
+	assert.equal(revenue(s26.id), "3000", when + ": 2026 tuşumi QQSsiz")
+	assert.equal(vat(s26.id), "360", when + ": 2026 sotuvi QQSi")
+	assert.equal(cost_out(s26.id), "2000", when + ": 2026 sotuvi tannarxi")
+	assert.equal(cost_in(p27.id), "11200", when + ": 2027 kirimi tannarxi QQS bilan")
+	assert.equal(vat(p27.id), "0", when + ": 2027 kirimida QQS hisobi yöq")
+	assert.equal(revenue(s27.id), "5040", when + ": 2027 tuşumi")
+	assert.equal(vat(s27.id), "0", when + ": 2027 sotuvida QQS yöq")
+}
+check("birinçi ötkaziş")
+
+// Rejim almaşgandan keyin eski hujjatlar: bekor qilib qayta ötkaziş, tahrirlaş va ommaviy qayta ötkaziş.
+assert.ok(documents.Sale.unpost(s27.id), "2027 sotuvi bekor")
+assert.ok(documents.Sale.unpost(s26.id), "2026 sotuvi bekor")
+assert.ok(documents.Purchase.unpost(no.id), "2026 kirimi bekor")
+assert.ok(documents.Purchase.post(no.id, "2026-01-01T09:00:00Z"), "2026 kirimi qayta")
+assert.ok(documents.Sale.post(s26.id, "2026-12-20T10:00:00Z"), "2026 sotuvi qayta")
+assert.ok(documents.Sale.post(s27.id, "2027-01-06T10:00:00Z"), "2027 sotuvi qayta")
+check("bekor qilib qayta ötkaziş")
+d := api.get("/api/v1/documents/Sale/" + s26.id)
+edit := api.post("/api/v1/documents/Sale/" + s26.id + "/repost", {version: int(d.header.version), period: "2026-12-20T10:00:00Z",
+	header: {org: main, customer: customer, warehouse: wh}, sections: {rows: [{item: item, quantity: "2", price: "1680", amount: "3360", vat_rate: "12", vat_amount: "360"}]}})
+assert.ok(edit, "ötkazilgan hujjatni tahrirlaş")
+check("tahrirlaş")
+rp := api.post("/api/v1/repost", {from: "2026-01-01T00:00:00Z"})
+assert.equal(rp.done, true, "ommaviy qayta ötkaziş")
+check("ommaviy qayta ötkaziş")
+rp = api.post("/api/v1/repost", {from: "2026-01-01T00:00:00Z", all: true})
+assert.equal(rp.done, true, "hamma hujjat, rejim hujjatlari ham")
+assert.equal(rp.reposted, 6, "tölik qayta ötkazişdagi hujjatlar")
+check("tölik qayta ötkaziş")
+
+// Aylanma davrida QQSli sotuv ham, QQS davrida QQSsiz töldirilgan sotuv ham ötmaydi; tugma ikkalasini tuzatadi.
+assert.fails(sell(main, "1", "1680", "180", "2027-02-01T10:00:00Z").res, "Aylanmadan soliq rejimida QQS", "aylanma davrida QQS")
+assert.fails(sell(main, "1", "1680", "", "2026-12-25T10:00:00Z").res, "QQSni qayta hisoblaş", "QQS davrida stavkasiz qator")
+lines := [{item: item, quantity: "1", price: "1680", amount: "1680"}, {item: free, quantity: "1", price: "500", amount: "500"}]
+c := command("Sale", {org: main, date: "2026-12-25T10:00:00Z"}, lines).sections.rows.rows
+assert.equal(string(c[0].vat_rate), "12", "tugma: stavka")
+assert.equal(decimal(c[0].vat_amount), decimal("180"), "tugma: QQS summasi")
+assert.equal(decimal(c[1].vat_rate), decimal("0"), "tugma: QQSsiz tovar stavkasi 0")
+c = command("Sale", {org: main, date: "2027-02-01T10:00:00Z"}, [{item: item, quantity: "1", price: "1680", amount: "1680", vat_rate: "12", vat_amount: "180"}]).sections.rows.rows
+assert.ok(blank(c[0].vat_rate) && blank(c[0].vat_amount), "tugma: aylanma davrida QQS olib taşlanadi")
+assert.fails(command("Sale", {org: main, date: "2025-06-01T10:00:00Z"}, lines), "01.06.2025 sanasida", "tugma: rejimsiz sana")
+
+// Formada stavka hujjat sanasidan.
+row := {item: item, quantity: "1", price: "1120", amount: ""}
+assert.equal(decimal(form("Sale", "rows.price", {org: main, date: "2026-12-31T23:00:00Z"}, row, []).row.vat_amount), decimal("120"), "2026: QQS bor")
+assert.ok(blank(form("Sale", "rows.price", {org: main, date: "2027-01-01T00:10:00Z"}, row, []).row.vat_amount), "2027: QQS yöq")
+assert.equal(decimal(form("Purchase", "rows.price", {org: main, date: "2026-12-31T23:00:00Z"}, row, []).row.vat_amount), decimal("120"), "kirimda ham")
+assert.ok(blank(form("Purchase", "rows.price", {org: main, date: "2027-01-02T00:00:00Z"}, row, []).row.vat_amount), "2027 kirimida QQS yöq")
+
+// Teskari yönaliş va boşqa taşkilot: ikkinçisi 2026-06-01 gaça aylanmada, keyin QQS tölovçi. Asosiysiga taʼsiri yöq.
+assert.ok(regime(second, "turnover", "2026-01-01T00:00:00Z").res, "ikkinçi: aylanma")
+assert.ok(regime(second, "general_vat", "2026-06-01T00:00:00Z").res, "ikkinçi: QQS")
+a1 := buy(second, "10", "5000", "", "2026-03-01T09:00:00Z")
+a2 := sell(second, "2", "2000", "", "2026-03-02T10:00:00Z")
+a3 := buy(second, "10", "11200", "1200", "2026-07-01T09:00:00Z")
+a4 := sell(second, "10", "22400", "2400", "2026-07-02T10:00:00Z")
+for x in [a1, a2, a3, a4] { assert.ok(x.res, "ikkinçi taşkilot hujjati") }
+assert.ok(api.post("/api/v1/repost", {from: "2026-01-01T00:00:00Z"}), "qayta ötkaziş")
+assert.equal(cost_in(a1.id), "5000", "aylanma davridagi kirim QQS bilan")
+assert.equal(vat(a2.id), "0", "aylanma davridagi sotuv QQSsiz")
+assert.equal(cost_in(a3.id), "10000", "QQS davridagi kirim QQSsiz")
+assert.equal(vat(a4.id), "2400", "QQS davridagi sotuv QQSi")
+assert.equal(revenue(a4.id), "20000", "QQS davridagi tuşum")
+assert.equal(cost_out(a4.id), "6000", "FIFO: 8 x 500 + 2 x 1000")
+o := form("Sale", "org", {org: second, date: "2027-02-01T10:00:00Z"}, undefined, [{item: item, quantity: "1", price: "1120", amount: "1120"}]).sections.rows.rows
+assert.equal(decimal(o[0].vat_amount), decimal("120"), "taşkilot almaşsa QQS uning rejimida")
+check("ikkinçi taşkilotdan keyin")
+
+// Notöğri kiritilgan rejim: hujjat bekor qilinadi yoki tuzatiladi; orqa sanada neçta hujjat qolgani aytiladi.
+assert.ok(documents.TaxRegimeSetup.unpost(r27.id), "2027 rejimi bekor")
+late := api.post("/api/v1/documents/TaxRegimeSetup/" + r27.id + "/post", {period: "2027-01-01T00:00:00Z"})
+assert.ok(len(late.messages) == 1 && import("text").contains(late.messages[0], " 2 ta kirim va sotuv"), "orqa sana: 2 ta hujjat")
+v := api.get("/api/v1/documents/TaxRegimeSetup/" + r27.id).header.version
+assert.ok(api.post("/api/v1/documents/TaxRegimeSetup/" + r27.id + "/repost", {version: int(v), period: "2027-01-01T00:00:00Z", header: {org: main, regime: "simplified_vat"}}), "rejimni tuzatiş")
+assert.equal(decimal(form("Sale", "rows.price", {org: main, date: "2027-01-02T00:00:00Z"}, row, []).row.vat_rate), decimal("6"), "tuzatilgan rejim amalda")
+
+// Rol: sotuvçi rejimni belgilay olmaydi, lekin öz hujjatini ötkazadi.
+users.add("sotuvçi", ["Seller"])
+login("sotuvçi")
+assert.fails(documents.TaxRegimeSetup.create({regime: "turnover"}), "", "sotuvçi rejim belgilay olmaydi")
+assert.equal(decimal(form("Sale", "rows.price", {org: main, date: "2026-12-01T00:00:00Z"}, row, []).row.vat_rate), decimal("12"), "sotuvçi formasida stavka")
+s := sell(main, "1", "1680", "180", "2026-12-26T10:00:00Z")
+assert.ok(s.res, "sotuvçi sotuvi")
+logout()

@@ -1,4 +1,7 @@
-// Taşkilot (Savdo 2.0). Modul global'larni körmaydi - constants, reject va query argument bilan beriladi.
+// Taşkilot (Savdo 2.0) va uning soliq rejimi (Savdo 2.1: sana böyiça, InfoRegister.TaxRegimes). Modul global'larni
+// körmaydi - constants, reject va query argument bilan beriladi.
+
+lib := import("irmoq")
 
 // of - hujjat taşkiloti: sarlavhadagi qiymat, u böş bölsa "Asosiy taşkilot" konstantasi (bitta firmali bazada
 // maydon yaşirin, API va Excel orqali kelgan hujjatda ham böş bölişi mumkin).
@@ -9,15 +12,64 @@ of := func(value, constants, reject) {
 	return m
 }
 
-// regime - taşkilotning soliq rejimi, körsatilmagan bölsa "Soliq rejimi" konstantasi. org böş - asosiy taşkilot.
-regime := func(query, constants, org) {
+// regime - taşkilotning `at` sanasidagi soliq rejimi; belgilanmagan bölsa undefined. org böş - asosiy taşkilot, at böş -
+// hozir. "Soliq rejimini belgilaş" hujjati öz sanasi va vaqtidan amal qiladi (narxlar kabi): hujjatlar tartib bilan qayta
+// ötkazilganda ham har biri öz rejimini topadi.
+regime := func(query, constants, org, at) {
 	id := org
 	if is_undefined(id) || id == "" { id = constants.main_organization }
-	if !is_undefined(id) && id != "" {
-		r := query.run("SELECT o.tax_regime AS r FROM Catalog.Organizations AS o WHERE o.id = &Id", {Id: id})
-		if len(r) > 0 && !is_undefined(r[0].r) && r[0].r != "" { return r[0].r }
+	if is_undefined(id) || id == "" { return undefined }
+	r := []
+	if is_undefined(at) || at == "" {
+		r = query.run("SELECT r.regime AS regime FROM InfoRegister.TaxRegimes.SliceLast(&Now, org = &O) AS r", {O: id})
+	} else {
+		r = query.run("SELECT r.regime AS regime FROM InfoRegister.TaxRegimes.SliceLast(&D, org = &O) AS r", {O: id, D: at})
 	}
-	return constants.tax_regime
+	if len(r) == 0 { return undefined }
+	return r[0].regime
 }
 
-export {of: of, regime: regime}
+// no_regime - rejim belgilanmagan bölsa nima qiliş kerakligi (matn), aks holda "".
+no_regime := func(query, constants, org, at) {
+	if !is_undefined(regime(query, constants, org, at)) { return "" }
+	id := org
+	if is_undefined(id) || id == "" { id = constants.main_organization }
+	name := ""
+	later := ""
+	if !is_undefined(id) && id != "" {
+		o := query.run("SELECT o.title AS t FROM Catalog.Organizations AS o WHERE o.id = &Id", {Id: id})
+		if len(o) > 0 { name = "\"" + o[0].t + "\" uçun " }
+		f := query.run("SELECT MIN(r.period) AS p FROM InfoRegister.TaxRegimes AS r WHERE r.org = &Id", {Id: id})
+		if len(f) > 0 && !is_undefined(f[0].p) { later = " (hozirgi birinçi yozuv " + lib.fmt_date(f[0].p, "DD.MM.YYYY hh:mm") + " dan boşlanadi)" }
+	}
+	day := ""
+	if !is_undefined(at) && at != "" { day = lib.fmt_date(at) + " sanasida " }
+	return name + day + "soliq rejimi belgilanmagan. \"Sozlamalar\" bölimidagi \"Soliq rejimini belgilaş\" hujjatini kiriting: rejim va u kuçga kirgan sana" + later
+}
+
+// must_regime - ötkaziş uçun: rejim belgilanmagan bölsa hujjat rad etiladi.
+must_regime := func(query, constants, reject, org, at) {
+	e := no_regime(query, constants, org, at)
+	if e != "" { reject(e) }
+	return regime(query, constants, org, at)
+}
+
+// posted_since - `at` dan keyingi rejim yozuvigaça ötkazilgan kirim, sotuv va kassa çeklari soni: orqa sana bilan
+// belgilangan rejim ularning hisobiga taʼsir qiladi. Oldingi rejim ham şu bölsa - 0.
+posted_since := func(query, constants, org, at, new_regime, own) {
+	was := query.run("SELECT r.regime AS regime FROM InfoRegister.TaxRegimes AS r WHERE r.org = &O AND r.period < &A AND r.recorder_id <> &Id ORDER BY r.period DESC LIMIT 1", {O: org, A: at, Id: own})
+	if len(was) > 0 && was[0].regime == new_regime { return 0 }
+	to := "9999-12-31T23:59:59Z"
+	next := query.run("SELECT MIN(r.period) AS p FROM InfoRegister.TaxRegimes AS r WHERE r.org = &O AND r.period > &A AND r.recorder_id <> &Id", {O: org, A: at, Id: own})
+	if len(next) > 0 && !is_undefined(next[0].p) { to = next[0].p }
+	n := 0
+	for s in [["Purchase", "d.org"], ["Sale", "d.org"], ["PosReceipt", "d.terminal.warehouse.org"]] {
+		mine := s[1] + " = &O"
+		if org == constants.main_organization { mine = "(" + mine + " OR " + s[1] + " IS NULL)" }   // böş - asosiy taşkilot
+		c := query.run("SELECT COUNT(*) AS n FROM Document." + s[0] + " AS d WHERE d.posted = TRUE AND d.date >= &A AND d.date < &B AND " + mine, {O: org, A: at, B: to})
+		n += int(c[0].n)
+	}
+	return n
+}
+
+export {of: of, regime: regime, no_regime: no_regime, must_regime: must_regime, posted_since: posted_since}

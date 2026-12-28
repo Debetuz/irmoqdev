@@ -6501,3 +6501,18 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   hisobotni körardi, röyxat pastda qolardi; 1C'da ham reja va aylanma-saldo vedomosti alohida.
 - Jadval öçirilmadi, öz sahifasiga köçirildi: `#/turnover/<Registr>` da guruh hisoblar jami yöq, bu jadvalda bor
   (`rollup: true`). Ikkinçi sahifadan birinçisiga va rejaga tugma qöyildi.
+
+## Savdo: soliq rejimi sana bilan (2026-12-29)
+
+- **Sabab:** rejim konstantada va taşkilot kartoçkasida, sanasiz turardi. Rejim almaşgandan keyin eski hujjatni qayta ötkaziş uni
+  yangi rejimda hisoblardi: QQS tölovçining 10 000 sömlik partiyasi 11 200 bölib qolardi, QQSli eski sotuv esa rad etilardi.
+- **Davriy registr + kiçik hujjat** (narxlar kabi: `Prices` va `PriceSetup`). Oddiy davriy registr yetmadi: uning yozuvi API va
+  formadan faqat qöşiladi, xato kiritilgan rejimni tuzatib bölmasdi. Hujjat bekor qilinadi, tuzatiladi va tarixi bor.
+- **Rejim hujjatning sanasi va vaqtidan amal qiladi, butun kunga yoyilmaydi.** Kunga yoyilsa, kun örtasida kiritilgan rejim ertalabki
+  hujjatga ham tegişli bölardi, tölik qayta ötkaziş esa (hujjatlar vaqt böyiça) ertalabki hujjatni rejimdan oldin ötkazib,
+  rad etardi. Boşqa kun tanlansa soat 00:00 (`time_of_day: start`).
+- **Standart rejim yöq.** Belgilanmagan sanada hujjat ötmaydi: jimgina "aylanmadan soliq" deyilsa, xato soliq hisobotida
+  çiqardi. Eski konstanta va maydon öçirildi - ikkinçi manba qolmasin.
+- **Stavkalar (12, 6, 4%) hali konstantada, sanasiz.** Kirim va sotuvda stavka qatorda saqlanadi, kassa çeki esa uni ötkazişda qayta
+  oladi: stavka özgarsa, eski çekni qayta ötkaziş uning QQSini özgartiradi. Kerak bölsa alohida qaror.
+- Kassa qaytarişida rejim asl çek sanasidan olinadi: aks holda QQSsiz sotilgan tovar qaytganda QQS kamayib ketardi.

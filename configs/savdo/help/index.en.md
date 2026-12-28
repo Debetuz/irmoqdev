@@ -5,7 +5,7 @@ Savdo is an application for a small trading company: purchases, sales, warehouse
 ## Getting started
 
 1. Fill in the catalogs: **Warehouses**, **Items**, **Counterparties**, **Cash and bank accounts**.
-2. In **Settings** set the main warehouse and the VAT rate.
+2. In **Settings** enter a **Tax regime setup** document (the regime and the date it takes effect) and set the main warehouse. Purchases and sales are not posted without a regime.
 3. Enter opening stock with a **Purchase** document (or import it from Excel).
 
 ## Daily work
