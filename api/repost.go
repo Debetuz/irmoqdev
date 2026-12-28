@@ -136,6 +136,7 @@ type repostItem struct {
 	Seq    string    `json:"seq,omitempty"`   // birinçi harakat id'si (UUIDv7 - ötkaziş tartibi); ötkazilmaganida böş
 	Print  string    `json:"print,omitempty"` // kelişuvli hujjat: ötkazilgan mazmunining izi (approval_print.go)
 	Date   time.Time `json:"date"`            // hujjat sanasi (dateQueue): keyin surilgan bölsa Period yangilanadi; nol - 0.62 gaça yozilgan navbat
+	Done   bool      `json:"done,omitempty"`  // foydalanuvçi hal qildi (settleQueued): endi navbatniki emas
 }
 
 type repostQueue struct {
@@ -176,6 +177,36 @@ func lockRepostQueue(ctx context.Context, ts storage.SettingsStore) (*repostQueu
 		return nil, err
 	}
 	return readRepostQueue(ctx, ts)
+}
+
+// settleQueued - hujjat ataylab ötkazilmagan holda qoldirildi (ötkazişdan çiqarildi, öçirişga belgilandi, almaşuv manbasida
+// ötkazilmagan): töxtagan navbat uni endi qayta ötkazmaydi. Bekor qiliş tranzaksiyasi içida çaqiriladi: aks holda atayin
+// qoralama bilan uzilişdan qolgan qoralamani farqlab bölmaydi. Element röyxatda qoladi - navbat boşlanğiçi surilmasin.
+func settleQueued(ctx context.Context, tx storage.Tx, ids ...string) error {
+	ts, ok := tx.(storage.SettingsStore)
+	if !ok {
+		return nil
+	}
+	settle := func(q *repostQueue) (changed bool) {
+		if q == nil {
+			return false
+		}
+		for i := range q.Items {
+			if it := &q.Items[i]; !it.Done && slices.Contains(ids, it.ID) {
+				it.Done, changed = true, true
+			}
+		}
+		return changed
+	}
+	// Navbat odatda yöq: qulfsiz qaraladi, bekor qilişlar bir-birini kutmaydi.
+	if q, err := readRepostQueue(ctx, ts); err != nil || !settle(q) {
+		return err
+	}
+	q, err := lockRepostQueue(ctx, ts)
+	if err != nil || !settle(q) {
+		return err
+	}
+	return writeSetting(ctx, ts, settingRepostQueue, q)
 }
 
 func readRepostQueue(ctx context.Context, ss storage.SettingsStore) (*repostQueue, error) {
@@ -726,8 +757,8 @@ func sortRepost(items []repostItem) {
 	})
 }
 
-// unpostedItems - navbatdagi haqiqatan ötkazilmagan hujjatlar: foydalanuvçi özi ötkazgan, öçirgan yoki öçirişga
-// belgilaganlari kirmaydi. Navbat töxtagandan keyin sanasi surilgan hujjatning Period'i yangi sana böladi.
+// unpostedItems - navbatdagi haqiqatan ötkazilmagan hujjatlar: foydalanuvçi özi ötkazgan, ataylab bekor qilgan (Done),
+// öçirgan yoki öçirişga belgilaganlari kirmaydi. Navbat töxtagandan keyin sanasi surilgan hujjatning Period'i yangi sana böladi.
 func (s *Server) unpostedItems(ctx context.Context, q *repostQueue) ([]repostItem, error) {
 	draft := map[[2]string]time.Time{} // ötkazilmagan hujjat -> uning sanasi
 	seen := map[string]bool{}
@@ -756,7 +787,7 @@ func (s *Server) unpostedItems(ctx context.Context, q *repostQueue) ([]repostIte
 	left := make([]repostItem, 0, len(q.Items))
 	for _, it := range q.Items {
 		d, ok := draft[[2]string{it.Doc, it.ID}]
-		if !ok {
+		if !ok || it.Done {
 			continue
 		}
 		was := it.Date

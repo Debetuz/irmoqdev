@@ -62,7 +62,7 @@ func (s *Server) queuedComplete(ctx context.Context, doc *metadata.DocumentDef, 
 		return nil
 	}
 	q, err := s.loadRepostQueue(ctx)
-	if err != nil || q == nil || !slices.ContainsFunc(q.Items, func(it repostItem) bool { return it.ID == id }) {
+	if err != nil || q == nil || !slices.ContainsFunc(q.Items, func(it repostItem) bool { return it.ID == id && !it.Done }) {
 		return err
 	}
 	old, oldSections, err := s.fetchDocument(ctx, doc, id)

@@ -6300,3 +6300,13 @@ töğri: hammasi eski joyiga qaytadi. Navbat turganda esa hujjatlar özgaradi.
   kirim qaytadi. Keyingi davr hujjatlariga tegilmaydi.
 - Tekşiruv faqat davom ettirişda. Yangi sanagaça qayta ötkazişda (0.59) avvalgidek: avvaldan manfiy qoldiqli bazada
   yanvarni qayta ötkaziş aybsiz hujjatlarni navbatga çiqarib yubormasin.
+
+**Navbatdagi hujjatni foydalanuvçi hal qilgani** (`settleQueued`, `api/repost.go`). Navbat "ötkazilmagan" belgisiga qarardi:
+uzilişdan qolgan qoralama bilan ataylab bekor qilingani bir xil körinardi.
+
+- **Belgi navbat elementida (`Done`) va bekor qilişning öz tranzaksiyasida:** alohida yozilsa oradagi uzilişda tungi iş
+  hujjatni baribir ötkazardi. Element öçirilmaydi: navbat boşlanğiçi (`Items[0]`) davom ettirişning boşlanğiç sanasi.
+- **Öçirişga belgilaş ham hal qiliş:** belgi keyin olinsa hujjat 1C'dagidek qoralama. Qoralamani şunçaki tahrirlab saqlaş
+  esa hal qiliş emas - hujjat navbatda qoladi, aks holda u jimgina ötkazilmay qolardi.
+- **Almaşuvda qaror manbada:** u yerda ötkazilmagan hujjatni qabul qiluvçining navbati ham ötkazmaydi, mazmuni ikkala
+  bazada bir xil bölib xabar qöllanmasa ham.

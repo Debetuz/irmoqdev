@@ -863,6 +863,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `continue` the queue is rebuilt (`refreshQueue`): everything still
     unposted plus every posted document from the broken date on. `pending`
     counts documents that are really unposted, never the queue length.
+    **A document the user settled leaves the queue (2026-12-28).** A
+    deliberate unpost, a deletion mark or an exchange message whose source is
+    unposted calls `settleQueued` in the same transaction
+    (`document.WithUnpostTx`): otherwise the nightly job posts the draft
+    again. A new path that unposts on purpose must do the same.
     **One failing document never stops the queue (2026-12-26).** On entry
     `non_negative` checks the current balance; during repost the later
     documents are unposted, so it checks the balance at that date and an

@@ -916,6 +916,9 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 	return out
 }
 
+// posted - hujjat manbada ötkazilgan (belgilangani ötkazilmaydi).
+func (o exObject) posted() bool { return o.Fields["posted"] == true && o.Fields["deleted"] != true }
+
 func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, msg *exMessage, res *exResult) error {
 	// Qayta ötkaziş paytida xabar qabul qilinmaydi: keyingi sinxronlaşda qayta yuboriladi.
 	ctx, release, err := s.gate.enter(noGateWait(ctx))
@@ -935,7 +938,11 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// Mazmuni shu bazadagidek obyektlar qo'llanmaydi (qayta yozilmaydi, hujjat qayta o'tkazilmaydi): to'liq
 	// xabar qaytib kelganda yoki takroriy yuborishda.
 	var changed []exObject
+	var settled []string // manbada ötkazilmagan: şu bazadagi töxtagan navbat ham ötkazmasin
 	for _, o := range msg.Objects {
+		if o.Kind == "document" && !o.posted() {
+			settled = append(settled, o.ID)
+		}
 		same, err := s.exchangeSame(ctx, reg, o)
 		if err != nil {
 			return err
@@ -1048,7 +1055,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 			res.Applied++
 		}
-		return nil
+		return settleQueued(ctx, tx, settled...)
 	})
 	if err != nil {
 		return compensate(err)
@@ -1060,9 +1067,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// qabul qilingan, hujjat esa shu bazada o'tkazilmagan qoladi va post_errors'da ko'rsatiladi (masalan bu bazada
 	// qoldiq yetmasa) - aks holda bitta hujjat butun almashuvni to'xtatib qo'yardi.
 	for _, o := range docs {
-		posted, _ := o.Fields["posted"].(bool)
-		deleted, _ := o.Fields["deleted"].(bool)
-		if !posted || deleted {
+		if !o.posted() {
 			continue
 		}
 		doc := reg.Documents[o.Object]

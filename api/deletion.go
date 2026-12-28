@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -131,9 +132,17 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		return principalOf(r).requireAction(doc, metadata.ActionUnpost, fields)
 	})
 	ctx = document.WithRowCheck(ctx, s.rowCheck(r, metadata.PermDocuments, doc.Name))
+	settle := func(ctx context.Context, tx storage.Tx) error { return settleQueued(ctx, tx, id) }
+	ctx = document.WithUnpostTx(ctx, settle) // ötkazilgan hujjat bekor qiliş bilan birga
 	if err := document.SetDeletionMark(ctx, s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return
+	}
+	if mark { // navbatdagi qoralama ham: belgi keyin olinsa navbat uni qayta ötkazmaydi
+		if err := s.inTx(ctx, func(tx storage.Tx) error { return settle(ctx, tx) }); err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

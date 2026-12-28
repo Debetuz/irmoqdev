@@ -47,6 +47,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   "2026-02-28"}`, böş `to` - oxirigaça; qisqartiriş - 400). Oxirida qoldiq keyingi hujjatlar bilan birga ham tekşiriladi:
   uni manfiyga tuşirgan hujjat sababi bilan navbatga qaytadi. `GET /repost` javobida administrator uçun `to` -
   töxtagan navbat çegarasi. Testlar: `TestRepostToDate_Stopped`, `TestUI_RepostExtend`.
+- **Ataylab bekor qilingan hujjatni eski navbat qayta ötkazib yubormaydi.** Qayta ötkaziş töxtab, foydalanuvçi hujjatni
+  özi ötkazgan, keyin esa bekor qilgan bölsa, u yana navbatda sanalar va tungi reglament işi uni jimgina ötkazib
+  qöyardi. Endi bekor qiliş, öçirişga belgilaş va almaşuv orqali kelgan bekor qiliş hujjatni navbatdan çiqaradi: u oddiy
+  qoralama, uni faqat foydalanuvçi ötkazadi. Testlar: `TestRepostQueue_Settled`, `TestRepostQueue_SettledAtSource`.
 - Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
 
 ## 0.61.0 (2026-12-28)
