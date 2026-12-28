@@ -59,6 +59,7 @@
   "cfg.lf.period_none": "free (from - to)",
   "cfg.lf.period_day": "day",
   "cfg.lf.period_month": "month",
+  "cfg.lf.period_all": "all days",
   "cfg.lf.documents": "Documents in the journal",
   "cfg.lf.add_column": "column",
   "cfg.lf.filters": "Filters above the list",

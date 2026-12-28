@@ -59,6 +59,7 @@
   "cfg.lf.period_none": "эркин (дан - гача)",
   "cfg.lf.period_day": "кун",
   "cfg.lf.period_month": "ой",
+  "cfg.lf.period_all": "ҳамма кун",
   "cfg.lf.documents": "Журнал ҳужжатлари",
   "cfg.lf.add_column": "устун",
   "cfg.lf.filters": "Рўйхат устидаги фильтрлар",

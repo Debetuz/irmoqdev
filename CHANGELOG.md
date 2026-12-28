@@ -5,6 +5,14 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz (hali çiqarilmagan)
+
+- **Jurnalda qator menyusi.** Hujjatlar jurnalida ham öng tugma va "⋯" hujjat röyxatidagi menyuni oçadi: oçiş, ötkaziş yoki
+  bekor qiliş, nusxa, bosma şakl, tarix, öçirişga belgilaş. Test: `TestUI_JournalRowMenu`.
+- **Jurnalda `period: all`.** Davr maydonlari bor, lekin oçilganda böş: hamma hujjat körinadi (`day` da kun böş bölsa röyxat
+  ham böş edi). Bu qiymat işlatilgan konfiguratsiya eski platformada oçilmaydi. Test: `TestLoad_JournalStatement`.
+- Konfiguratorning jurnal muharririda davr röyxatiga "hamma kun" (`period: all`) qöşildi.
+
 ## 0.61.0 (2026-12-28)
 
 **Yangilaşdan oldin**

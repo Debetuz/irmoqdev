@@ -395,6 +395,7 @@ rawJournal.filters 0.16.0
 rawJournal.kind 0.6.2
 rawJournal.name 0.6.2
 rawJournal.period 0.16.0
+rawJournal.period=all 0.62.0
 rawJournal.summary 0.16.0
 rawJournal.synonyms 0.6.2
 rawJournal.where 0.55.0

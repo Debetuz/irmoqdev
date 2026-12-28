@@ -4331,10 +4331,7 @@ async function documentList(name) {
     panel.show(r);
   };
   // Qator amallari (2026-12-08): o'ngda qotirilgan "⋯" ustuni va o'ng tugma - bir xil menyu.
-  tcols.push({ cls: "row-act", label: "", value: (r) => h("button", {
-    type: "button", class: "row-act-btn", title: t("doc.row_actions"), "aria-label": t("doc.row_actions"), "aria-haspopup": "menu",
-    onclick: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); docRowMenu(doc, name, r, b.right - 220, b.bottom + 4); },
-  }, "⋯") });
+  tcols.push(rowActCol((r, x, y) => docRowMenu(doc, name, r, x, y)));
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
       table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, rowCls: (r) => (failedIds.has(r.id) ? "post-failed" : ""), onContext: (r, x, y) => docRowMenu(doc, name, r, x, y), onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: listEmpty(t("doc.empty_hint"), listQExtra(pkey), docListExtra(doc, pkey), fx), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
@@ -4446,7 +4443,9 @@ async function journalView(name) {
     ...visCols.map(({ c, f, of }) => ({ label: c.from ? lbl(c) : lbl(c.synonyms ? c : f), num: isNum(f),
       value: (r) => { const fld = of(r.__doc); return fld ? fmt(headerOf(r.__doc, fld) || f, r[fld], refs) : ""; } })),
   ];
-  const grid = table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), empty: t("doc.empty_hint") });
+  // Hujjat röyxatidagi qator menyusi (2026-12-28): öng tugma va "⋯", amallar qatorning öz hujjat turi böyiça.
+  cols.push(rowActCol((r, x, y) => docRowMenu(r.__doc, r.__doc.name, r, x, y)));
+  const grid = table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), onContext: (r, x, y) => docRowMenu(r.__doc, r.__doc.name, r, x, y), empty: t("doc.empty_hint") });
   grid.classList.add("journal-grid");
   return h("div", null,
     listHead(lbl(j), t("journal.kicker"), { left: [journalCreate(docs, where), journalCommands(j)] }), // 0.31: 1C kabi - avval yaratiş
@@ -6577,6 +6576,14 @@ async function showStructure(name, id) {
   document.addEventListener("keydown", onKey);
   window.addEventListener("hashchange", close);
   document.body.append(overlay);
+}
+
+// rowActCol - öngda qotirilgan "⋯" ustuni: open(r, x, y) menyuni oçadi.
+function rowActCol(open) {
+  return { cls: "row-act", label: "", value: (r) => h("button", {
+    type: "button", class: "row-act-btn", title: t("doc.row_actions"), "aria-label": t("doc.row_actions"), "aria-haspopup": "menu",
+    onclick: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); open(r, b.right - 220, b.bottom + 4); },
+  }, "⋯") };
 }
 
 function docRowMenu(doc, name, r, x, y) {

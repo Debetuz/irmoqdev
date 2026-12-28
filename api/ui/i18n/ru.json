@@ -59,6 +59,7 @@
   "cfg.lf.period_none": "произвольный (с - по)",
   "cfg.lf.period_day": "день",
   "cfg.lf.period_month": "месяц",
+  "cfg.lf.period_all": "все дни",
   "cfg.lf.documents": "Документы журнала",
   "cfg.lf.add_column": "колонка",
   "cfg.lf.filters": "Отборы над списком",

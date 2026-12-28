@@ -4363,7 +4363,7 @@ function jdRender(first) {
   const filtersEl = filterable.map((f) => chk(p.filters.includes(f.name), jdFieldLabel(f), (on) => toggle(p.filters, f.name, on)));
   const cmds = [...((state.meta && state.meta.processors) || []).map((x) => ["Processor." + x.name, x]), ...((state.meta && state.meta.reports) || []).map((x) => ["Report." + x.name, x])];
   const cmdsEl = cmds.map(([k, x]) => chk(p.commands.includes(k), (x.synonyms && (x.synonyms[i18n.lang] || x.synonyms.ru)) || x.name, (on) => toggle(p.commands, k, on)));
-  const period = el("select", null, ...[["", t("cfg.lf.period_none")], ["day", t("cfg.lf.period_day")], ["month", t("cfg.lf.period_month")]].map(([v, l]) => el("option", { value: v, selected: (p.period || "") === v }, l)));
+  const period = el("select", null, ...[["", t("cfg.lf.period_none")], ["day", t("cfg.lf.period_day")], ["month", t("cfg.lf.period_month")], ["all", t("cfg.lf.period_all")]].map(([v, l]) => el("option", { value: v, selected: (p.period || "") === v }, l)));
   period.addEventListener("change", () => { p.period = period.value || null; jdChanged(); });
   jdLeftHost.replaceChildren(
     h3("cfg.lf.documents"), el("div", { class: "jd-list" }, ...docsEl),

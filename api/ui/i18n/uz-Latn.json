@@ -59,6 +59,7 @@
   "cfg.lf.period_none": "erkin (dan - gaça)",
   "cfg.lf.period_day": "kun",
   "cfg.lf.period_month": "oy",
+  "cfg.lf.period_all": "hamma kun",
   "cfg.lf.documents": "Jurnal hujjatlari",
   "cfg.lf.add_column": "ustun",
   "cfg.lf.filters": "Röyxat ustidagi filtrlar",
