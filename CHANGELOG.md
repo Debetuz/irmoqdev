@@ -61,7 +61,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Ataylab bekor qilingan hujjatni eski navbat qayta ötkazib yubormaydi.** Qayta ötkaziş töxtab, foydalanuvçi hujjatni
   özi ötkazgan, keyin esa bekor qilgan bölsa, u yana navbatda sanalar va tungi reglament işi uni jimgina ötkazib
   qöyardi. Endi bekor qiliş, öçirişga belgilaş va almaşuv orqali kelgan bekor qiliş hujjatni navbatdan çiqaradi: u oddiy
-  qoralama, uni faqat foydalanuvçi ötkazadi. Testlar: `TestRepostQueue_Settled`, `TestRepostQueue_SettledAtSource`.
+  qoralama, uni faqat foydalanuvçi ötkazadi. Sörov tilidagi `DELETE` ham formadagi belgilaş bilan bir xil: hujjatni navbatdan
+  çiqaradi, tahrirlanayotgan hujjat bölsa 409 `document_busy` qaytaradi. Testlar: `TestRepostQueue_Settled`,
+  `TestRepostQueue_SettledAtSource`.
 - **Qayta ötkaziş navbati töxtaganda xodim sababini köradi.** Avval faqat administratorga aytilardi: xodim sotuvni ötkaza
   olmay, "qoldiq yetmaydi" degan xabarni körar, sababi esa vaqtinça bekor qilingan kirimlar edi. Endi hamma sahifada
   «Qayta ötkaziş navbati töxtagan ... Administratorga murojaat qiling» turadi, qoldiq yetmagani haqidagi xabarda ham şu

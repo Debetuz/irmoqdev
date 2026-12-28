@@ -6396,3 +6396,7 @@ kelişilgan mazmun.
   "kelişilgan" ga işonib ötkazib bölmaydi. Ötkazilgan va navbatdagi hujjat esa şu mazmun bilan allaqaçon ötkazilgan edi.
 - **Iz yozilmasa hujjat ham yozilmaydi.** Aks holda izsiz qolgan kelişuv keyingi yozuvda özgargan mazmunga bog'lanardi.
 - Boşqa qoidadagi iz (`approvalPrintRule` oşirilsa) ham xuddi şunday: kelgusi yangilanişda bu hodisa takrorlanmaydi.
+
+**Sörov tilidagi `DELETE`** (`handleQueryExec`) hujjatni öçirişga belgilaydi, demak u ham ataylab qilingan amal: formadagi
+belgilaşdagi uç şart qöyiladi - qayta ötkaziş ketmayotgan bölsin, hujjat tahrirlanmayotgan bölsin, navbatdan va tiklaş
+yozuvidan şu tranzaksiyaning özida çiqsin. Avval belgi keyin olinsa, navbat hujjatni qayta ötkazib qöyardi.

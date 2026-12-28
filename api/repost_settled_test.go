@@ -77,6 +77,27 @@ func TestRepostQueue_Settled(t *testing.T) {
 		})
 	})
 
+	// Sörov tilidagi DELETE ham formadagi belgidek.
+	t.Run("sörov tilida belgilandi va belgi olindi", func(t *testing.T) {
+		onRepostBases(t, func(t *testing.T, e *repostEnv) {
+			_, out := stopped(t, e)
+			const del = "DELETE FROM Document.CashOut WHERE NOT posted"
+			free, err := e.srv.docs.edit(out) // şu payt tahrirlanayotgan hujjat belgilanmaydi
+			if err != nil {
+				t.Fatal(err)
+			}
+			if code, b := e.call("POST", "query/exec", map[string]any{"query": del}); code != http.StatusConflict || b["code"] != "document_busy" {
+				t.Errorf("tahrirlanayotgan hujjat: %d %v", code, b)
+			}
+			free()
+			if b := e.ok("POST", "query/exec", map[string]any{"query": del}); b["affected"] != float64(1) {
+				t.Fatalf("belgilaş: %v", b)
+			}
+			do(t, e, "CashOut/"+out+"/deletion-mark", map[string]any{"deleted": false})
+			left(t, e, 1, out, "10.00")
+		})
+	})
+
 	t.Run("ötkazilib belgilandi", func(t *testing.T) {
 		onRepostBases(t, func(t *testing.T, e *repostEnv) {
 			in, out := stopped(t, e)

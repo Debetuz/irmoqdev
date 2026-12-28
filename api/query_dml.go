@@ -106,9 +106,28 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 
 	table := postgres.CatalogTable(plan.Object)
 	var doc *metadata.DocumentDef
+	var marked []docRef // öçirişga belgilanadigan hujjatlar
 	if plan.Group == "document" {
 		table = postgres.DocumentTable(plan.Object)
 		doc, _ = s.reg().Document(plan.Object)
+		if plan.Kind == "DELETE" { // formadagi belgilaş bilan bir xil şart (handleDocumentDeletionMark)
+			gctx, release, err := s.gate.enter(noGateWait(ctx))
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			defer release()
+			ctx = gctx
+			for _, op := range ops {
+				free, err := s.docs.use(op.id)
+				if err != nil {
+					writeError(w, fmt.Errorf("%s (%s): %w", objName, op.id, err))
+					return
+				}
+				defer free()
+				marked = append(marked, docRef{doc.Name, op.id})
+			}
+		}
 		for _, op := range ops {
 			if err := s.approvalBeforeWrite(ctx, doc, op.id); err != nil {
 				writeError(w, err)
@@ -131,7 +150,10 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 				return fmt.Errorf("%s (%s): %w", objName, op.id, err)
 			}
 		}
-		return nil
+		if len(marked) == 0 {
+			return nil
+		}
+		return settleQueued(ctx, tx, marked...) // belgi keyin olinsa töxtagan navbat uni qayta ötkazmaydi
 	})
 	if err != nil {
 		writeError(w, err)
