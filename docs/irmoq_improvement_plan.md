@@ -73,6 +73,20 @@ Platforma (IRMOQ):
   (`api/ui/i18n`) `history.approval_submit`, `history.approval_approve`, `history.approval_reject` va `history.approval_reset`
   yöq (`api/approval.go`, `api/approval_print.go`; `t("history." + e.action)` - `api/ui/app.js`, ikki joyda). Tekşiruv:
   server yozadigan har bir amal nomining 4 tilda matni borligini soliştiradigan test.
+- [ ] O23. Bitta PostgreSQL bazada ikki server: birinçisida ötkazilgan hujjat tahrirlanayotganda ikkinçisi almaşuv xabarini bersa,
+  boşqa bazaga vaqtinça qoralama ketadi va hujjat u yerda keyingi xabargaça ötkazilmagan böladi. Çiqariş faqat qayta ötkaziş
+  navbatini hisobga oladi (`exchangeOutgoing`, `api/exchange.go`); `unposted/` yozuvi bor hujjat ham ötkazilgan bölib yoki
+  keyingi xabarda ketsin (0.62 tekşiruvi, 6-topilma, 2026-12-28).
+- [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
+  (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
+  mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).
+- [ ] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` oladi,
+  «Davom etiş» esa uni ötkazadi. Qölda ötkazişda ham navbat qoidasi işlasin: `approvalGateQueued` (`api/documents.go`,
+  `api/approval_print.go`) (10-topilma).
+- [ ] O26. Ötkazilgan hujjat tahrirlanayotganda (bekor qilingaç, yangi mazmun yozilguniça) sörov tilidagi `UPDATE` yoki ikkinçi
+  server yozgan maydon jimgina tahrirga qöşilib ötadi; kelişuvi şart hujjatda ötmaydi. `repostEdited` yangi mazmunni kutilgan
+  versiya bilan yozsin (`document.Update`), sörov tilidagi `UPDATE` esa tahrirlanayotgan hujjatni `DELETE` kabi rad etsin
+  (`docs.use`, `api/query_dml.go`) (11-topilma).
 - [x] O1. `created_at` brauzer vaqt zonasida körsatiladi: `localTime()` (`api/ui/app.js`); hujjat sanasi - devor soati (`wall()`).
 - [x] O2. Tanlov maydoni serverda qidiradi: `refSearch` -> `GET /catalogs/{nom}?q=&limit=`, "Выбрать из списка" oynasi ham.
 - [x] O3. Taqiqlaş sanasi bor (0.5.0): `#/lockdate`, `irmoq_settings`.

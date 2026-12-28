@@ -515,7 +515,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    inside the posting transaction (409 `approval_required`,
    `approval_changed`; `approval_posted` when a posted document is edited).
    A new post path must do both; a new write path needs nothing for safety
-   and calls `approvalAfterWrite` so that the cancellation is recorded.
+   and calls `approvalBeforeWrite` before the write (it binds a 0.61
+   approval, which has no print, to the content it was given for) and
+   `approvalAfterWrite` after it, so that the cancellation is recorded.
    Changing how the print is computed requires a new `approvalPrintRule`.
    Approval is not a stage (`states`/`state_route`): it does
    not change `state`.
