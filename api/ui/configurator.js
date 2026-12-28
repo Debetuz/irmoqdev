@@ -3501,14 +3501,10 @@ function ftFromOld(obj) {
   if (!groups.length) {
     out.push({ kind: "group", name: "main", hide_title: true, items: (obj.fields || []).map((f) => ({ kind: "field", name: f.name })) });
   } else if (groups.some((g) => g.page)) {
-    const pages = [];
-    groups.forEach((g, i) => {
-      const pn = g.page || "";
-      let pg = pages.find((p) => p.title === pn);
-      if (!pg) pages.push(pg = { kind: "page", name: "page" + (pages.length + 1), title: pn || t("cfg.ft.main_page"), items: [] });
-      pg.items.push(gItem(g, i));
-    });
-    out.push({ kind: "pages", name: "pages", items: pages });
+    // Vkladkalar soni va tartibi eski formadagidek (app.js, formPages): sahifasiz guruhlar - bitta birinçi vkladka.
+    const names = [...new Set(groups.map((g) => g.page || ""))].sort((a, b) => (a !== "") - (b !== ""));
+    out.push({ kind: "pages", name: "pages", items: names.map((pn, k) => ({ kind: "page", name: "page" + (k + 1), title: pn || t("cfg.ft.main_page"),
+      items: groups.map(gItem).filter((_, i) => (groups[i].page || "") === pn) })) });
   } else {
     groups.forEach((g, i) => out.push(gItem(g, i)));
   }
@@ -3552,7 +3548,7 @@ function closeFormDesigner() {
 }
 
 // ftState - dizayner holatining surati: elementlar daraxti va bloklar oralig'i (saqlanadigan hamma narsa).
-const ftState = () => JSON.stringify([ft.layout, ft.gap]);
+const ftState = (f = ft) => JSON.stringify([f.layout, f.gap]);
 
 // Bekor qiliş / qaytariş (2026-12-20, forma dizayni 4-bosqiç; Ctrl+Z / Ctrl+Y): holat suratlari stegi (50 qadam,
 // faqat sessiya xotirasida). Stek ustida doim joriy holat. Xossa maydoniga yozilayotgan matn (typing) 800 ms ichida
@@ -4094,12 +4090,19 @@ function ftRender(first) {
   ftSendPreview();
 }
 
-async function ftSave() {
+// ftSave - saqlaşlar navbat bilan: keyingisi oldingisining javobidan keyin yuboriladi (nima saqlangani aniq bölsin).
+function ftSave() {
   const me = ft; // javob kelgunça dizayner yopilişi yoki boşqa forma oçilişi mumkin
+  return (me.saving = (me.saving || Promise.resolve()).then(() => ftSaveNow(me)));
+}
+
+async function ftSaveNow(me) {
   const endpoint = `/api/v1/configurator/${me.kind === "catalog" ? "catalogs" : "documents"}/${enc(me.name)}/form`;
-  const sent = ftState();
+  const sent = ftState(me);
   try {
-    await api("PUT", endpoint, { layout: me.layout, ...(me.gap == null ? {} : { gap: me.gap }) });
+    // Tuzilma özgarmagan bölsa u yuborilmaydi: eski form.groups boşqa körinişga ötmaydi, faqat oraliq yoziladi.
+    const sameLayout = JSON.stringify(me.layout) === JSON.stringify(JSON.parse(me.saved)[0]);
+    await api("PUT", endpoint, { ...(sameLayout ? {} : { layout: me.layout }), ...(me.gap == null ? {} : { gap: me.gap }) });
     me.saved = sent; // yuborilgani: şu orada qilingan özgariş saqlanmagan bölib qoladi
     setStatus(t("cfg.ft.saved"), "ok");
     if (ft !== me) return true;

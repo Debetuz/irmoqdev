@@ -28,6 +28,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Forma dizaynerida Ctrl+Z va Ctrl+Y bloklar oralig'ini ham qaytaradi** («Отступ»), tuzilma özgarişlari bilan bir navbatda.
   Test: `TestUI_FormGapUndo`.
 - **Forma dizayneri saqlaş paytida qilingan özgarişni saqlangan deb körsatmaydi.** Test: `TestUI_FormSaveLateReply`.
+- **Faqat bloklar oralig'ini saqlaş eski forma tuzilmasini özgartirmaydi.** `form.groups` va izohlar faylda qoladi. Tuzilma
+  özgarganda ham vkladkalar soni va tartibi eskisidek: sahifasiz guruhlar bitta birinçi vkladkada (avval har biri alohida
+  «Asosiy» bölardi). Testlar: `TestUI_FormGapKeepsOldTabs`, `TestConfiguratorForm_GapOnly`.
 
 ## 0.61.0 (2026-12-28)
 

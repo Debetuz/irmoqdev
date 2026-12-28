@@ -200,3 +200,45 @@ func TestConfiguratorForm_GetReflectsDiskNotStaleRegistry(t *testing.T) {
 		t.Errorf("noma'lum katalog: 404 kutilgandi, %d", resp.StatusCode)
 	}
 }
+
+// Tuzilmasiz sörov faqat `form.gap` ni özgartiradi: guruhlar va izohlar faylda qoladi, `gap` siz sörov uni olib taşlaydi.
+func TestConfiguratorForm_GapOnly(t *testing.T) {
+	ts, dir := testConfiguratorServer(t)
+	path := filepath.Join(dir, "documents", "receipt.yaml")
+	src, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const groups = "- {title: Kimdan, fields: [supplier]} # izoh"
+	put := func(body map[string]any) string {
+		t.Helper()
+		if resp, b := doJSON(t, http.MethodPut, ts.URL+"/api/v1/configurator/documents/Receipt/form", body); resp.StatusCode != http.StatusOK {
+			t.Fatalf("PUT %v: %d %v", body, resp.StatusCode, b)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if got := put(map[string]any{"gap": 12}); !strings.Contains(got, "form:\n  gap: 12") {
+		t.Errorf("formasiz hujjatga oraliq yozilmadi:\n%s", got)
+	}
+	if got := put(map[string]any{}); strings.Contains(got, "form:") {
+		t.Errorf("böş form qoldi:\n%s", got)
+	}
+	if err := os.WriteFile(path, append(src, []byte("\nform:\n  groups:\n    "+groups+"\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		body map[string]any
+		gap  bool
+	}{{map[string]any{"gap": 12}, true}, {map[string]any{"gap": 0}, true}, {map[string]any{}, false}} {
+		if got := put(c.body); !strings.Contains(got, groups) || strings.Contains(got, "gap:") != c.gap {
+			t.Errorf("%v: guruhlar yoki oraliq notöğri:\n%s", c.body, got[strings.Index(got, "form:"):])
+		}
+	}
+	if resp, _ := doJSON(t, http.MethodPut, ts.URL+"/api/v1/configurator/documents/Receipt/form", map[string]any{"gap": 13}); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("rad etilişi kerak bölgan oraliq: %d", resp.StatusCode)
+	}
+}

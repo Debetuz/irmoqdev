@@ -82,4 +82,72 @@ func TestUI_FormSaveLateReply(t *testing.T) {
 	a.fileHas("documents/receipt.yaml", "gap: 12")
 	p.until("Ctrl+Z", `(ftUndo(), true)`)
 	p.until("saqlangan holatga qaytdi", gapSelect+`.value === "12" && !ft.dirty`)
+
+	// Ikkinçi saqlaş birinçisining javobini kutadi: tuzilma özgarişi bekor qilinib yana saqlansa, faylda ham bekor böladi.
+	p.until("guruh qöşib saqlaş", `(window.release = null, ft.sel = null, ftAdd("group"), ftSave(), true)`)
+	p.until("birinçisi yozildi", `!!window.release`)
+	a.fileHas("documents/receipt.yaml", "group: group1")
+	p.until("bekor qilib yana saqlaş", `(() => { ftUndo(); window.second = false; ftSave().then(() => { window.second = true; }); const r = window.release; window.release = null; r(); return true; })()`)
+	p.until("ikkinçisi yozildi", `!!window.release`)
+	p.until("ikkinçisi tugadi", `(window.release(), window.second && !ft.dirty)`)
+	if b, err := os.ReadFile(filepath.Join(a.schema, "documents", "receipt.yaml")); err != nil || strings.Contains(string(b), "group: group1") {
+		t.Errorf("bekor qilingan guruh faylda qoldi (%v):\n%s", err, b)
+	}
+}
+
+// Eski körinişdagi forma (Codex 7-qism, 7-topilma): faqat oraliq saqlansa `form.groups` tegilmaydi; tuzilma özgarib yangi
+// körinişga ötsa ham vkladkalar soni va tartibi özgarmaydi (avval sahifasiz har guruh yangi «Asosiy» vkladka bölardi).
+func TestUI_FormGapKeepsOldTabs(t *testing.T) {
+	old := "form:\n  groups:\n    - {title: Qöşimça, page: Qöşimça, fields: [note]}\n    - {title: Kimdan, fields: [supplier]}\n    - {title: Şartnoma, fields: [contract]} # izoh joyida\n"
+	a := startAppWith(t, func(dir string) {
+		path := filepath.Join(dir, "documents", "receipt.yaml")
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := strings.Replace(strings.ReplaceAll(string(b), "\r\n", "\n"), "tabular_sections:\n", "  - {name: contract, type: string, optional: true}\n  - {name: note, type: string, optional: true}\ntabular_sections:\n", 1) + "\n" + old
+		if err := os.WriteFile(path, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	p := newPage(t, a.url)
+	tabs := func(when string) string {
+		t.Helper()
+		p.open("/configurator") // metadata yangilansin
+		p.open("/#/document/Receipt/new")
+		p.until(when, `document.querySelectorAll("main .doc-form .form-tab").length > 1`)
+		return p.str(`[...document.querySelectorAll("main .doc-form .form-tab")].map((b) => b.textContent).join("|")`)
+	}
+	before := tabs("boşida")
+	if n := strings.Count(before, "|") + 1; n != 2 {
+		t.Fatalf("boşida %d vkladka: %s", n, before)
+	}
+
+	p.openFormDesigner("Receipt")
+	p.setGap("12")
+	p.until("saqlaş va qöllaş", `(ftSaveApply(), true)`)
+	p.until("saqlandi", `!ft.dirty && document.body.textContent.includes(t("cfg.ft.applied"))`)
+	a.fileHas("documents/receipt.yaml", "gap: 12")
+	a.fileHas("documents/receipt.yaml", "{title: Şartnoma, fields: [contract]} # izoh joyida")
+	if got := tabs("oraliqdan keyin"); got != before {
+		t.Errorf("faqat oraliq saqlandi, vkladkalar %q -> %q", before, got)
+	}
+
+	p.openFormDesigner("Receipt")
+	p.setGap("")
+	p.until("standartga qaytariş", `(ftSaveApply(), true)`)
+	p.until("saqlandi", `!ft.dirty && document.body.textContent.includes(t("cfg.ft.applied"))`)
+	b, err := os.ReadFile(filepath.Join(a.schema, "documents", "receipt.yaml"))
+	if err != nil || strings.Contains(string(b), "gap:") || !strings.Contains(string(b), "groups:") {
+		t.Errorf("oraliq olib taşlanmadi yoki guruhlar yöqoldi (%v):\n%s", err, b)
+	}
+
+	p.openFormDesigner("Receipt")
+	p.until("tuzilma özgardi", `(ftAdd("label"), ft.dirty)`)
+	p.until("saqlaş va qöllaş", `(ftSaveApply(), true)`)
+	p.until("saqlandi", `!ft.dirty && document.body.textContent.includes(t("cfg.ft.applied"))`)
+	a.fileHas("documents/receipt.yaml", "layout:")
+	if got := tabs("yangi körinişda"); got != before {
+		t.Errorf("tuzilma özgardi, vkladkalar %q -> %q", before, got)
+	}
 }
