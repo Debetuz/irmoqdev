@@ -82,31 +82,30 @@ func (f *earlyStore) Find(ctx context.Context, q storage.Query) ([]storage.Recor
 	return f.Engine.Find(ctx, q)
 }
 
-// Hujjat oçilayotganda, qulf tekşirilgaç, tahriri boşlandi: oraliq "qoralama" holati baribir körinmaydi.
+// Hujjat oçilayotganda, qulf tekşirilgaç, tahriri boşlandi: oçiş uni kutmaydi va oldingi ötkazilgan holatni körsatadi.
 func TestDocumentGet_EditStartsMeanwhile(t *testing.T) {
 	onRepostBases(t, func(t *testing.T, e *repostEnv) {
 		in := e.doc("CashIn", "10", "2026-01-02T09:00:00Z", true)
 		fs := &earlyStore{Engine: e.srv.Store, SettingsStore: e.srv.Store.(storage.SettingsStore)}
 		e.srv.Store = fs
-		paused, edited := make(chan struct{}), make(chan int, 1)
-		e.srv.editPause = func() {
-			close(paused)
-			time.Sleep(100 * time.Millisecond)
-		}
+		paused, goOn, edited := make(chan struct{}), make(chan struct{}), make(chan int, 1)
+		e.srv.editPause = func() { close(paused); <-goOn }
 		fs.before = func(table string) {
 			if table != postgres.DocumentTable("CashIn") {
 				return
 			}
 			fs.before = nil
 			go func() {
-				code, _ := e.call("POST", "documents/CashIn/"+in+"/repost", map[string]any{"header": map[string]any{"amount": "11"}})
+				code, _ := callCtx(context.Background(), "POST", e.ts.URL+"/api/v1/documents/CashIn/"+in+"/repost", map[string]any{"header": map[string]any{"amount": "11"}})
 				edited <- code
 			}()
 			<-paused
 		}
-		e.want("CashIn", in, "posted=true amount=11.00")
+		e.want("CashIn", in, "posted=true amount=10.00")
+		close(goOn)
 		if code := <-edited; code != http.StatusOK {
 			t.Errorf("tahrir: %d", code)
 		}
+		e.want("CashIn", in, "posted=true amount=11.00")
 	})
 }

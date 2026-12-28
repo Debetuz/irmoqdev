@@ -13,7 +13,7 @@ import (
 )
 
 // midStore - table'dan keyingi birinçi öqişni test özi olib boradi (on): undan oldin va keyin istalgan amalni bajaradi.
-// read - öqişning özi. reads - id'li hujjat neça marta öqilgani.
+// read - öqişning özi. reads - id'li hujjat neça marta öqilgani (tranzaksiya içidagi öqişlar sanalmaydi).
 type midStore struct {
 	storage.Engine
 	storage.SettingsStore
@@ -42,25 +42,57 @@ func (e *repostEnv) mid(table, id string, on func(read func())) *midStore {
 	return fs
 }
 
-// Hujjat öqilayotgan paytda tahriri boşlanib, tugab ham ulgurdi: öqilgani oraliq "qoralama" edi, lekin tekşirilganda tahrir
-// allaqaçon yöq (0.62, tekşiruv B2). Avval şu qoralama foydalanuvçiga oçilardi.
+// Hujjat öqilayotganda uning tahriri boşlanib, tugab ham ulgurdi: öqilgani oldingi ötkazilgan holat, oraliq "qoralama" esa heç
+// qaçon körinmaydi (0.63, tahrir bitta tranzaksiyada). Avval (0.62, tekşiruv B2) şu qoralama foydalanuvçiga oçilardi.
 func TestDocumentGet_EditDuringRead(t *testing.T) {
 	table := postgres.DocumentTable("CashIn")
-	amount := func(v string) map[string]any { return map[string]any{"header": map[string]any{"amount": v}} }
-
 	onRepostBases(t, func(t *testing.T, e *repostEnv) {
 		id := e.doc("CashIn", "10", "2026-01-02T09:00:00Z", true)
-		other := e.doc("CashIn", "1", "2026-01-03T09:00:00Z", true)
-		plain := e.srv.Store
-		edit := func(id, v string) { e.ok("POST", "documents/CashIn/"+id+"/repost", amount(v)) }
-
-		// Tahrir öqişdan oldin bekor qiladi, öqiş tugagaç yozib ötkazadi va tugaydi - hammasi GET'ning birinçi öqişi içida.
-		var seen any
 		paused, goOn, edited := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		e.srv.editPause = func() { close(paused); <-goOn }
+		fs := e.mid(table, id, func(read func()) {
+			go func() {
+				defer close(edited)
+				e.ok("POST", "documents/CashIn/"+id+"/repost", map[string]any{"header": map[string]any{"amount": "11"}})
+			}()
+			<-paused
+			read()
+			close(goOn)
+			<-edited
+		})
+		e.want("CashIn", id, "posted=true amount=10.00")
+		e.srv.editPause = nil
+		n := fs.reads.Load()
+		e.want("CashIn", id, "posted=true amount=11.00")
+		if n = fs.reads.Load() - n; n != 1 {
+			t.Errorf("hujjat %d marta öqildi, 1 kutilgan", n)
+		}
+	})
+}
+
+// Hujjat öqilayotganda şu hujjatni özgartiradigan almaşuv xabari boşlanib, tugab ham ulgurdi: öqilgani oraliq "qoralama" edi,
+// lekin tekşirilganda almaşuv allaqaçon yöq - hujjat qayta öqiladi (docGate.read).
+func TestDocumentGet_ImportDuringRead(t *testing.T) {
+	table := postgres.DocumentTable("CashIn")
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		id := hq.doc("CashIn", "10", "2026-01-02T09:00:00Z", true)
+		other := hq.doc("CashIn", "1", "2026-01-03T09:00:00Z", true)
+		send(hq, br)
+		plain := br.srv.Store
+		change := func(id, v string) map[string]any {
+			hq.ok("POST", "documents/CashIn/"+id+"/repost", map[string]any{"header": map[string]any{"amount": v}})
+			return hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
+		}
+		take := func(m map[string]any) { br.ok("POST", exImport, m) }
+
+		// Almaşuv öqişdan oldin bekor qiladi, öqiş tugagaç yozib ötkazadi va tugaydi - hammasi GET'ning birinçi öqişi içida.
+		var seen any
+		paused, goOn, taken := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		m := change(id, "11")
+		br.srv.editPause = func() { close(paused); <-goOn }
 		var fs *midStore
-		fs = e.mid(table, id, func(read func()) {
-			go func() { defer close(edited); edit(id, "11") }()
+		fs = br.mid(table, id, func(read func()) {
+			go func() { defer close(taken); take(m) }()
 			<-paused
 			read()
 			recs, err := plain.Find(t.Context(), storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
@@ -70,10 +102,10 @@ func TestDocumentGet_EditDuringRead(t *testing.T) {
 				seen = recs[0].Fields["posted"]
 			}
 			close(goOn)
-			<-edited
-			fs.reads.Store(1) // tahrirning öz öqişlari hisobga kirmasin
+			<-taken
+			fs.reads.Store(1) // almaşuvning öz öqişlari hisobga kirmasin
 		})
-		e.want("CashIn", id, "posted=true amount=11.00")
+		br.want("CashIn", id, "posted=true amount=11.00")
 		if seen != false {
 			t.Fatalf("tuzoq işlamadi: öqiş paytida posted=%v", seen)
 		}
@@ -81,23 +113,23 @@ func TestDocumentGet_EditDuringRead(t *testing.T) {
 			t.Errorf("hujjat %d marta öqildi, 2 kutilgan", n)
 		}
 
-		// Boşqa hujjatlar tahriri buni qayta öqitmaydi.
-		e.srv.Store, e.srv.editPause = plain, nil
-		fs = e.mid(table, id, func(read func()) {
+		// Boşqa hujjatlar almaşuvi buni qayta öqitmaydi.
+		br.srv.Store, br.srv.editPause = plain, nil
+		send(br, hq) // tasdiq: keyingi xabarda faqat boşqa hujjat
+		m = change(other, "2")
+		fs = br.mid(table, id, func(read func()) {
 			read()
-			for v := range 3 {
-				edit(other, fmt.Sprint(v+2))
-			}
+			take(m)
 		})
-		e.want("CashIn", id, "posted=true amount=11.00")
+		br.want("CashIn", id, "posted=true amount=11.00")
 		if n := fs.reads.Load(); n != 1 {
-			t.Errorf("boşqa hujjat tahrirlanganda %d marta öqildi, 1 kutilgan", n)
+			t.Errorf("boşqa hujjat almaşilganda %d marta öqildi, 1 kutilgan", n)
 		}
 
-		e.srv.docs.mu.Lock()
-		defer e.srv.docs.mu.Unlock()
-		if len(e.srv.docs.docs) != 0 {
-			t.Errorf("tugagan hujjatlar xotirada qoldi: %v", e.srv.docs.docs)
+		br.srv.docs.mu.Lock()
+		defer br.srv.docs.mu.Unlock()
+		if len(br.srv.docs.docs) != 0 {
+			t.Errorf("tugagan hujjatlar xotirada qoldi: %v", br.srv.docs.docs)
 		}
 	})
 }

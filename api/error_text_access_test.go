@@ -3,9 +3,9 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,9 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/shopspring/decimal"
 
-	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -165,17 +163,17 @@ func TestErrorText_NoClosedDetails(t *testing.T) {
 			t.Errorf("administrator töliq matnni körmaydi: %s", raw)
 		}
 
-		// Qayta ötkaziş ham, eski holatni tiklaş ham yiqilgan: ikkinçi sababning matni ham filtrlanadi, `reject` da `detail` ham.
-		short := &storage.ShortageError{Register: "Stock", Resource: "quantity", Missing: decimal.RequireFromString("7772"),
-			Dims: []storage.KeyValue{{Name: "place", Value: e.place}, {Name: "item", Value: un}}, Err: fmt.Errorf("%w: Stock, item=%s", storage.ErrInsufficientStock, un)}
-		for what, cause := range map[string]error{"oddiy sabab": errors.New("sabab"), "reject": &businesslogic.RejectError{Message: "Muallif matni"}} {
-			err := &repostRestoreError{cause: cause, restore: short}
-			c := srv.errorCause(context.Background(), srv.newPrincipal("x", UserEntry{Roles: []string{"Blind"}}), err)
-			if raw, _ := json.Marshal(c); strings.Contains(string(raw), "Stock") || strings.Contains(string(raw), un) || !c.Info.Unposted {
-				t.Errorf("%s: tiklaş xatosi: %s", what, raw)
+		// Tahrir yozilmadi (muddat, band qoldiq): nima qiliş kerakligi hammaga aytiladi, texnik zanjirdagi yopiq nom esa yöq.
+		slow := &editError{text: "tahrir yozilmadi", err: fmt.Errorf("%w: Stock, item=%s", storage.ErrBusy, un)}
+		for who, see := range map[string]bool{"Blind": false, "": true} {
+			req := httptest.NewRequest("POST", "/", nil)
+			if who != "" {
+				req = req.WithContext(context.WithValue(req.Context(), principalKey{}, srv.newPrincipal("x", UserEntry{Roles: []string{who}})))
 			}
-			if c := srv.errorCause(context.Background(), nil, err); !strings.Contains(c.Error+c.Detail, "Stock") {
-				t.Errorf("%s: administratorga töliq: %+v", what, c)
+			rec := httptest.NewRecorder()
+			writeError(&msgWriter{ResponseWriter: rec, viewer: &errorViewer{s: srv, r: req}}, slow)
+			if s := rec.Body.String(); rec.Code != http.StatusServiceUnavailable || !strings.Contains(s, `"error":"tahrir yozilmadi"`) || strings.Contains(s, "Stock") != see {
+				t.Errorf("%q: %d %s", who, rec.Code, s)
 			}
 		}
 	})

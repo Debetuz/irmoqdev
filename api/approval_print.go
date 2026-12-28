@@ -179,6 +179,15 @@ func withPostedPrint(ctx context.Context, print string) context.Context {
 // ötkaziladigan mazmun, period - ötkaziş yozadigan sana. Qaytgan tekşiruvni posting.Input.Check ötkaziş tranzaksiyasi içida
 // takrorlaydi (nil - kelişuv kerak emas).
 func (s *Server) approvalGate(ctx context.Context, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any, period time.Time) (func(context.Context, storage.Tx) error, error) {
+	check, err := approvalCheck(ctx, doc, id, header, sections, period)
+	if err != nil || check == nil {
+		return nil, err
+	}
+	return s.checkTwice(ctx, check)
+}
+
+// approvalCheck - approvalGate tekşiruvining özi, kelişuv holati ss dan öqiladi; nil - kelişuv kerak emas.
+func approvalCheck(ctx context.Context, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any, period time.Time) (func(ctx context.Context, ss storage.SettingsStore) error, error) {
 	if doc.Approval == nil || !doc.Approval.RequireForPost {
 		return nil, nil
 	}
@@ -192,7 +201,7 @@ func (s *Server) approvalGate(ctx context.Context, doc *metadata.DocumentDef, id
 	if p, _ := ctx.Value(postedPrintKey{}).(string); p == print {
 		return nil, nil
 	}
-	check := func(ctx context.Context, ss storage.SettingsStore) error {
+	return func(ctx context.Context, ss storage.SettingsStore) error {
 		st, err := readApproval(ctx, ss, doc.Name, id)
 		if err != nil {
 			return err
@@ -205,8 +214,15 @@ func (s *Server) approvalGate(ctx context.Context, doc *metadata.DocumentDef, id
 			return fmt.Errorf("%w: %s", errApprovalChanged, doc.Name)
 		}
 		return fmt.Errorf("%w: %s avval kelishilishi kerak", errApprovalRequired, doc.Name)
+	}, nil
+}
+
+// approvalPostedError - ötkazilgan hujjat tahririda kelişuv yetişmasa nima qiliş kerakligi boşqaça: avval ötkazişdan çiqariladi.
+func approvalPostedError(doc *metadata.DocumentDef, err error) error {
+	if errors.Is(err, errApprovalChanged) || errors.Is(err, errApprovalRequired) {
+		return fmt.Errorf("%w: %s", errApprovalPosted, doc.Name)
 	}
-	return s.checkTwice(ctx, check)
+	return err
 }
 
 // checkTwice - tekşiruvni hozir bajaradi va posting.Input.Check uçun qaytaradi: u ötkaziş tranzaksiyasi içida takrorlanadi.
@@ -218,13 +234,15 @@ func (s *Server) checkTwice(ctx context.Context, check func(context.Context, sto
 	if err := check(ctx, ss); err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, tx storage.Tx) error {
-		ts, ok := tx.(storage.SettingsStore)
-		if !ok {
-			return fmt.Errorf("bu ombor kelişuvni ötkaziş tranzaksiyasida öqiy olmaydi")
-		}
-		return check(ctx, ts)
-	}, nil
+	return func(ctx context.Context, tx storage.Tx) error { return checkInTx(ctx, tx, check) }, nil
+}
+
+func checkInTx(ctx context.Context, tx storage.Tx, check func(context.Context, storage.SettingsStore) error) error {
+	ts, ok := tx.(storage.SettingsStore)
+	if !ok {
+		return fmt.Errorf("bu ombor kelişuvni ötkaziş tranzaksiyasida öqiy olmaydi")
+	}
+	return check(ctx, ts)
 }
 
 // approvalGateEdit - ötkazilgan hujjatni tahrirlab qayta ötkaziş: yangi mazmun hujjat ötkazişdan çiqarilişidan OLDIN
@@ -257,10 +275,7 @@ func (s *Server) approvalGateEdit(ctx context.Context, doc *metadata.DocumentDef
 	}
 	day, _ := merged[metadata.DocumentDateColumn].(time.Time)
 	_, err = s.approvalGate(ctx, doc, id, merged, given, day)
-	if errors.Is(err, errApprovalChanged) || errors.Is(err, errApprovalRequired) {
-		return ctx, fmt.Errorf("%w: %s", errApprovalPosted, doc.Name)
-	}
-	return ctx, err
+	return ctx, approvalPostedError(doc, err)
 }
 
 // approvalBeforeWrite - hujjat yozilişidan oldin: amaldagi, lekin izsiz (0.61 dan qolgan) yoki boşqa qoidadagi kelişuvga

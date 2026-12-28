@@ -21,13 +21,14 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
-// Vaqtinça bekor qilingan hujjat (0.62). Ötkazilgan hujjatni tahrirlaş uç tranzaksiya: bekor qiliş, yoziş, ötkaziş. Orada
-// aloqa uzilsa yoki dastur öçirilsa hujjat jimgina qoralama bölib qolardi. Şuning uçun bekor qiliş tranzaksiyasining
-// özida hujjatning ötkazilgan mazmuni sozlamalarga yoziladi (`unposted/<Hujjat>/<id>`), ötkaziş tranzaksiyasi esa yozuvni
-// öçiradi: bazada yozuv bor - hujjat ötkazilişi şart, lekin hali ötkazilmagan.
+// Vaqtinça bekor qilingan hujjat (0.62): bazalar almaşuvi (exchange.go) ötkazilgan hujjatni bekor qiladi, yozadi va ötkazadi -
+// uç tranzaksiya. Orada aloqa uzilsa yoki dastur öçirilsa hujjat jimgina qoralama bölib qolardi. Şuning uçun bekor qiliş
+// tranzaksiyasining özida hujjatning ötkazilgan mazmuni sozlamalarga yoziladi (`unposted/<Hujjat>/<id>`), ötkaziş
+// tranzaksiyasi esa yozuvni öçiradi: bazada yozuv bor - hujjat ötkazilişi şart, lekin hali ötkazilmagan. Origin - mazmun kelgan
+// tugun; xabar yozilgaç yozuv Accepted bilan almaşadi - yangi mazmun bazada turibdi, faqat ötkaziş qolgan.
 //
-// Bazalar almaşuvi ham şunday (0.62, exchange.go): Origin - mazmun kelgan tugun; xabar yozilgaç yozuv Accepted bilan
-// almaşadi - yangi mazmun bazada turibdi, faqat ötkaziş qolgan.
+// Foydalanuvçi tahriri 0.63 dan bitta tranzaksiyada (doc_edit.go) va bunday yozuv qoldirmaydi; 0.62 da yarmida uzilgan
+// tahrirning yozuvi (Origin böş) yangi versiya birinçi işga tuşganda şu yerda tiklanadi.
 //
 // Tiklaş hujjatda keyin yozilganini heç qaçon almaştirmaydi (0.62): yozuv versiyalarga bog'langan, boşqa versiyadagi hujjat -
 // demak uni ikkinçi serverdagi xodim, sörov tili yoki taşqi dastur özgartirgan (errRestoreChanged) - qanday bölsa şunday navbatga
@@ -46,7 +47,7 @@ type unpostedDoc struct {
 	exObject           // ötkazilgan mazmuni: sarlavha maydonlari, sana va tabel qismlari
 	Token    string    `json:"token"`             // şu yozuv; öşa kalitda boşqasi tursa hujjat endi boşqa amalniki
 	Version  int64     `json:"version"`           // ötkaziladigan mazmun versiyasi: bekor qilingandan (Accepted - xabar yozilgandan) keyingi
-	Written  int64     `json:"written,omitempty"` // şu amalning özi yozgan, hali ötkazilmagan yangi mazmun versiyasi
+	Written  int64     `json:"written,omitempty"` // 0.62 tahriri yozgan, hali ötkazilmagan yangi mazmun versiyasi
 	Print    string    `json:"print,omitempty"`
 	User     string    `json:"user,omitempty"`
 	At       time.Time `json:"at"`
@@ -116,17 +117,6 @@ func (u *unpostedDoc) save(ctx context.Context, tx storage.Tx) error {
 		return err
 	}
 	return ts.SetSetting(ctx, u.key(), string(b))
-}
-
-// wrote - yangi mazmun yozilayotgan tranzaksiya içida (document.WithUpdateTx): tiklaş uni öz yozuvi deb taniydi. Orada boşqa
-// odam yozgan bölsa (before) belgilanmaydi - uning yozgani almaştirilmasin.
-func (u *unpostedDoc) wrote(ctx context.Context, tx storage.Tx, before, after int64) error {
-	if before != u.Version {
-		return nil
-	}
-	rec := *u
-	rec.Written = after
-	return rec.save(ctx, tx)
 }
 
 // drop - hujjat ötkazildi (ötkaziş tranzaksiyasi içida, withPostTx) yoki navbatga tuşdi.

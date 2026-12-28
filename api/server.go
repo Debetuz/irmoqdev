@@ -29,17 +29,22 @@ type Server struct {
 	uiOpened atomic.Bool
 	// gate - qayta ötkaziş va boşqa ötkazişlar bir vaqtda işlamasin (postgate.go).
 	gate postGate
-	// docs - ötkazilgan hujjat tahriri paytida şu hujjatga boşqa amal qilinmasin (docgate.go).
+	// docs - almaşuv ötkazilgan hujjatni vaqtinça bekor qilganda şu hujjatga boşqa amal qilinmasin (docgate.go).
 	docs docGate
 	// opMu, opLast - oxirgi operativ vaqt (operativeMoment).
 	opMu   sync.Mutex
 	opLast time.Time
 	// RepostPause - faqat test uçun: hujjatlar bekor qilingan, hali qayta ötkazilmagan payt.
 	RepostPause func()
-	// editPause - faqat test uçun: ötkazilgan hujjat tahririda (almaşuvda ham) eski harakatlar olingan, yangisi hali yozilmagan payt.
+	// editPause - faqat test uçun: ötkazilgan hujjat tahririda (tranzaksiya içida) va almaşuvda eski harakatlar olingan,
+	// yangisi hali yozilmagan payt.
 	editPause func()
-	// editWritten - faqat test uçun: tahrirda yangi mazmun yozilgan, hujjat hali ötkazilmagan payt.
+	// editWritten - faqat test uçun: yangi mazmun yozilgan, hujjat hali ötkazilmagan payt.
 	editWritten func()
+	// editTest - faqat test uçun (doc_edit.go).
+	editTest editTuning
+	// unsureEdits - COMMIT javobi yöqolgan tahrirlar: hujjat ID -> tahrirgaça versiyasi (editLanded).
+	unsureEdits sync.Map
 	// loginPause - faqat test uçun: parol tekşirilgan, sessiya hali berilmagan payt.
 	loginPause func()
 	Reg        *metadata.SchemaRegistry

@@ -6,10 +6,11 @@ import (
 	"sync"
 )
 
-// Ötkazilgan hujjatni tahrirlaş (doc_repost.go) uç tranzaksiya: bekor qiliş, yoziş, ötkaziş. Orada hujjat bazada "qoralama":
-// boşqa odam uni saqlasa, ötkazsa yoki belgilasa, tahrir yöqolardi yoki hujjat ötkazilmay qolardi (0.59). Şuning uçun
-// tahrir hujjatni yolg'iz oladi: boşlangan amal tugaşini kutadi, keyingilari errDocBusy bilan rad etiladi, bitta hujjatni
-// öqiş esa tugaşini kutadi. Boşqa hujjatlarga taʼsir qilmaydi. Çegara: bitta server jarayoni içida.
+// Bazalar almaşuvi (exchange.go) va vaqtinça bekor qilingan hujjatni tiklaş (unposted.go) uç tranzaksiya: bekor qiliş, yoziş,
+// ötkaziş. Orada hujjat bazada "qoralama": boşqa odam uni saqlasa, ötkazsa yoki belgilasa, u ötkazilmay qolardi (0.59). Şuning
+// uçun ular hujjatni yolg'iz oladi (edit): boşlangan amal tugaşini kutadi, keyingilari errDocBusy bilan rad etiladi, bitta
+// hujjatni öqiş esa tugaşini kutadi. Boşqa hujjatlarga taʼsir qilmaydi. Çegara: bitta server jarayoni içida. Foydalanuvçi
+// tahriri bitta tranzaksiyada (doc_edit.go): unga oddiy amal (use) yetadi, oraliq holat yöq.
 //
 // Tartib: avval s.gate (qayta ötkazişdan himoya), keyin s.docs. Hujjatni band qilib turib s.gate ni kutgan amal qotib qoladi:
 // qayta ötkaziş boşlangan amallarni, ulardan biri esa şu hujjatni kutadi (TestLockOrder_BulkPostExchangeRepost).
@@ -22,10 +23,10 @@ type docGate struct {
 
 type docUse struct {
 	users   int           // oddiy amallar (saqlaş, ötkaziş, ...)
-	free    chan struct{} // nil emas - tahrir ketmoqda; tugaganda yopiladi
-	idle    chan struct{} // tahrir users == 0 ni kutmoqda
+	free    chan struct{} // nil emas - edit ketmoqda; tugaganda yopiladi
+	idle    chan struct{} // edit users == 0 ni kutmoqda
 	readers int           // read içidagi öqişlar: ular bor ekan yozuv, demak edits ham öçmaydi
-	edits   int           // boşlangan tahrirlar soni
+	edits   int           // boşlangan edit'lar soni
 }
 
 func (g *docGate) get(id string) *docUse {
@@ -46,7 +47,7 @@ func (g *docGate) drop(id string, u *docUse) {
 	}
 }
 
-// use - hujjat ustida oddiy amal; tahrir ketayotgan bölsa errDocBusy.
+// use - hujjat ustida oddiy amal; kimdir uni yolg'iz olgan bölsa errDocBusy.
 func (g *docGate) use(id string) (release func(), err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -66,7 +67,7 @@ func (g *docGate) use(id string) (release func(), err error) {
 	}), nil
 }
 
-// edit - hujjatni yolg'iz oladi; boşqa tahrir ketayotgan bölsa errDocBusy.
+// edit - hujjatni yolg'iz oladi; boşqasi olgan bölsa errDocBusy.
 func (g *docGate) edit(id string) (release func(), err error) {
 	g.mu.Lock()
 	u := g.get(id)
@@ -94,8 +95,8 @@ func (g *docGate) edit(id string) (release func(), err error) {
 	}), nil
 }
 
-// read - fn hujjatni öqiydi, tahrirning oraliq holatisiz: ketayotgan tahrir tugaşi kutiladi, öqiş davomida yangisi boşlangan
-// bölsa (tugab ulgurgan bölsa ham) fn qayta çaqiriladi. Sanoq şu hujjatniki: boşqa hujjatlar tahriri qayta öqitmaydi.
+// read - fn hujjatni öqiydi, almaşuvning oraliq holatisiz: uning tugaşi kutiladi, öqiş davomida yangisi boşlangan
+// bölsa (tugab ulgurgan bölsa ham) fn qayta çaqiriladi. Sanoq şu hujjatniki: boşqa hujjatlar buni qayta öqitmaydi.
 func (g *docGate) read(ctx context.Context, id string, fn func() error) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

@@ -481,7 +481,11 @@ func (s *Server) fetchOneState(ctx context.Context, doc *metadata.DocumentDef, i
 }
 
 func (s *Server) fetchHeader(ctx context.Context, doc *metadata.DocumentDef, id string) (storage.Record, error) {
-	recs, err := s.Store.Find(ctx, storage.Query{
+	return fetchHeaderFrom(ctx, s.Store, doc, id)
+}
+
+func fetchHeaderFrom(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string) (storage.Record, error) {
+	recs, err := store.Find(ctx, storage.Query{
 		Table: postgres.DocumentTable(doc.Name),
 		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
 	})
@@ -495,10 +499,14 @@ func (s *Server) fetchHeader(ctx context.Context, doc *metadata.DocumentDef, id 
 }
 
 func (s *Server) fetchSections(ctx context.Context, doc *metadata.DocumentDef, id string) (map[string][]map[string]any, error) {
+	return fetchSectionsFrom(ctx, s.Store, doc, id)
+}
+
+func fetchSectionsFrom(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string) (map[string][]map[string]any, error) {
 	sections := make(map[string][]map[string]any, len(doc.TabularOrder))
 	for _, secName := range doc.TabularOrder {
 		secTable := postgres.DocumentSectionTable(doc.Name, secName)
-		rows, err := s.Store.Find(ctx, storage.Query{
+		rows, err := store.Find(ctx, storage.Query{
 			Table:   secTable,
 			Where:   []storage.Condition{{Column: "doc_id", Op: storage.OpEq, Value: id}},
 			OrderBy: []string{"line_no"},

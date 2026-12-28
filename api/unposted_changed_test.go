@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"testing"
@@ -28,24 +27,16 @@ func (e *repostEnv) changedQueued(name, id, amount string) {
 	e.clean("navbatga tuşgaç")
 }
 
-// Tiklaş xodimning keyin yozganini almaştirmaydi (tekşiruv 5-topilmasi). Avval birinçi server tahrir ortasida öçsa, ikkinçi
-// serverdagi xodim qoralamaga yozganini keyingi işga tuşiş eski mazmun bilan almaştirib ötkazardi.
+// Tiklaş xodimning keyin yozganini almaştirmaydi (tekşiruv 5-topilmasi). Birinçi server 0.62 da tahrir ortasida öçgan, ikkinçi
+// serverdagi xodim qoralamaga yozgan: keyingi işga tuşiş uning yozganini eski mazmun bilan almaştirib ötkazmasin.
 func TestUnposted_ChangedMeanwhile(t *testing.T) {
-	const jan2, jan5, jan7 = "2026-01-02T09:00:00Z", "2026-01-05T09:00:00Z", "2026-01-07T09:00:00Z"
-	hooks := map[string]func(*Server) *func(){
-		"bekor qilingaç": func(s *Server) *func() { return &s.editPause },
-		"yozilgaç":       func(s *Server) *func() { return &s.editWritten },
-	}
-	for name, hook := range hooks {
+	const jan2, jan5 = "2026-01-02T09:00:00Z", "2026-01-05T09:00:00Z"
+	for name, written := range map[string]map[string]any{"bekor qilingaç": nil, "yozilgaç": {"header": map[string]any{"amount": "6"}}} {
 		// killed - birinçi server tahrir ortasida öçdi; peer işlayapti.
 		killed := func(e *repostEnv) (out string, peer *repostEnv) {
 			e.doc("CashIn", "10", jan2, true)
 			out, peer = e.doc("CashOut", "4", jan5, true), e.peer()
-			*hook(e.srv) = runtime.Goexit
-			e.direct(context.Background(), "POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "6"}})
-			if e.get("CashOut", out)["posted"] != false {
-				e.t.Fatal("tahrir uzilmadi")
-			}
+			e.halfEdit062("CashOut", out, written)
 			return out, peer
 		}
 		t.Run("tahrirlandi, "+name, func(t *testing.T) {
@@ -95,8 +86,7 @@ func TestUnposted_ChangedMeanwhile(t *testing.T) {
 			var ids []string
 			for _, amount := range []string{"4", "3"} {
 				id := e.doc("CashOut", amount, jan5, true)
-				e.srv.editPause = runtime.Goexit
-				e.direct(context.Background(), "POST", "documents/CashOut/"+id+"/repost", map[string]any{"header": map[string]any{"amount": "1"}})
+				e.halfEdit062("CashOut", id, nil)
 				ids = append(ids, id)
 			}
 			peer := e.peer()
@@ -104,7 +94,7 @@ func TestUnposted_ChangedMeanwhile(t *testing.T) {
 			if n := len(e.leftovers()); n != 2 {
 				t.Errorf("hali ketayotgan bölişi mumkin bölgan amalga tegildi: %d", n)
 			}
-			free, err := peer.srv.docs.edit(ids[1]) // şu serverning özida tahrir ketmoqda
+			free, err := peer.srv.docs.edit(ids[1]) // şu serverning özida almaşuv ketmoqda
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -118,38 +108,19 @@ func TestUnposted_ChangedMeanwhile(t *testing.T) {
 		})
 	})
 
-	// Server öçmagan: orada ikkinçi serverda sana özgartirilgan. Tahrir yozilmaydi, eski mazmun ham uning ustiga qaytarilmaydi.
-	t.Run("tahrir rad etildi", func(t *testing.T) {
+	// Röyxat öqilgaç hujjatni ikkinçi server tiklab bölgan va u yana bekor qilingan: eski röyxat yangi yozuvga tegmaydi (Token).
+	t.Run("yozuv endi boşqa amalniki", func(t *testing.T) {
 		onRepostBases(t, func(t *testing.T, e *repostEnv) {
 			e.doc("CashIn", "10", jan2, true)
 			out, peer := e.doc("CashOut", "4", jan5, true), e.peer()
-			e.srv.editPause = func() { peer.edit("CashOut", out, map[string]any{"date": jan7}) }
-			code, b := e.call("POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "60"}})
-			e.srv.editPause = nil
-			if info, _ := b["info"].(map[string]any); code != http.StatusConflict || b["code"] != "stale_state" || info["unposted"] != true {
-				t.Errorf("javob: %d %v", code, b)
-			}
-			e.is("sana", fmt.Sprint(e.get("CashOut", out)["date"]), jan7)
-			e.changedQueued("CashOut", out, "4.00")
-		})
-	})
-
-	// Ikkinçi server hujjatni tiklab bölgan, undagi xodim esa öz tahririni boşlagan: birinçisining tiklaşi unga tegmaydi.
-	t.Run("boşqa tahrir ketmoqda", func(t *testing.T) {
-		onRepostBases(t, func(t *testing.T, e *repostEnv) {
-			e.doc("CashIn", "10", jan2, true)
-			out, peer := e.doc("CashOut", "4", jan5, true), e.peer()
-			peer.srv.editPause = runtime.Goexit
-			e.srv.editPause = func() {
-				peer.srv.RestoreUnposted(t.Context(), t.Logf)
-				peer.direct(context.Background(), "POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "5"}})
-			}
-			code, b := e.call("POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "60"}})
-			if code < 400 {
-				t.Errorf("javob: %d %v", code, b)
-			}
-			if n := len(e.leftovers()); n != 1 || e.get("CashOut", out)["posted"] != false {
-				t.Errorf("begona tahrir yozuviga tegildi: %d ta, %s", n, e.amount("CashOut", out))
+			e.halfEdit062("CashOut", out, nil)
+			stale := e.srv.interrupted(t.Context(), t.Logf)
+			peer.srv.RestoreUnposted(t.Context(), t.Logf)
+			e.want("CashOut", out, "posted=true amount=4.00")
+			e.halfEdit062("CashOut", out, map[string]any{"header": map[string]any{"amount": "5"}})
+			e.srv.restoreInterrupted(t.Context(), stale, t.Logf)
+			if n := len(e.leftovers()); len(stale) != 1 || n != 1 || e.amount("CashOut", out) != "posted=false amount=5.00" {
+				t.Errorf("begona yozuvga tegildi: %d ta, %s", n, e.amount("CashOut", out))
 			}
 		})
 	})

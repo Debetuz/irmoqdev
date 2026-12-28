@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"runtime"
 	"testing"
 	"time"
 
@@ -73,8 +72,7 @@ func TestRestoreInBackground_Busy(t *testing.T) {
 		onRepostBases(t, func(t *testing.T, e *repostEnv) {
 			e.doc("CashIn", "10", jan2, true)
 			out := e.doc("CashOut", "4", jan5, true)
-			e.srv.editPause = runtime.Goexit
-			e.direct(context.Background(), "POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "1"}})
+			e.halfEdit062("CashOut", out, nil)
 			peer := e.peer()
 			flaky(peer)()
 			peer.srv.sweepUnposted(context.Background(), 0, t.Logf)

@@ -16,6 +16,7 @@ import (
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
+	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -87,7 +88,7 @@ func (s *Server) externalEvent(ctx context.Context, doc *metadata.DocumentDef, i
 // qayta öqiş kerak). inScope (nil bölişi mumkin) - sörov yuborilişidan oldin öqilgan hujjat foydalanuvçi doirasidami.
 func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metadata.DocumentDef, id string, header map[string]any, inScope func(map[string]any) error) (bool, error) {
 	pe := doc.PostExternal
-	if pe == nil || pe.Done(header) {
+	if !externalMissing(doc, header) {
 		return false, nil
 	}
 	if pe.Transport == metadata.ExternalClient {
@@ -109,6 +110,22 @@ func (s *Server) externalBeforePost(ctx context.Context, user string, doc *metad
 		return false, err
 	}
 	return true, nil
+}
+
+// externalMissing - hujjat faqat taşqi tasdiq bilan ötkaziladi, tasdiq esa yöq.
+func externalMissing(doc *metadata.DocumentDef, header map[string]any) bool {
+	return doc.PostExternal != nil && !doc.PostExternal.Done(header)
+}
+
+// externalEditError - ötkazilgan hujjat tahririda taşqi tizimga sörov yuborilmaydi: u oçiq tranzaksiya içida bölardi, xato
+// bölsa esa çek çiqib, tahrir bekor bölardi. Bunday hujjat post_external sxemaga qöşilgunça ötkazilgan yoki tasdiq
+// maydonlari tahrirda böşatilgan.
+func externalEditError(doc *metadata.DocumentDef) error {
+	cause := fmt.Errorf("Document.%s: %w", doc.Name, posting.ErrAlreadyPosted)
+	if doc.PostExternal.Transport == metadata.ExternalClient {
+		cause = fmt.Errorf("Document.%s: %w", doc.Name, errExternalClient)
+	}
+	return &editError{text: "hujjatda taşqi tizim tasdig'i yöq - avval ötkazişni bekor qiling, özgartiring va qayta ötkazing: tasdiq şunda olinadi", err: cause}
 }
 
 // externalPrepare - holatni tekşiradi, prepare skriptini bajaradi va "pending" ni yozadi.

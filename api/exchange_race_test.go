@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -15,7 +17,8 @@ type logStore struct {
 }
 
 // Xabar tuzilayotganda ötkazilgan hujjatning tahriri boşlanib, hujjatga navbat kelguniça yoki u öqilayotganda tugadi (O29).
-// Avval öqilib qolgan oraliq "qoralama" boşqa bazaga ketardi va hujjat u yerda keyingi xabargaça ötkazilmagan turardi.
+// Avval öqilib qolgan oraliq "qoralama" boşqa bazaga ketardi va hujjat u yerda keyingi xabargaça ötkazilmagan turardi. Endi (0.63)
+// tahrirning oraliq holati yöq, xabarda esa eng yangi versiya.
 func TestExchange_EditDuringExport(t *testing.T) {
 	table := postgres.DocumentTable("CashIn")
 	for name, c := range map[string]struct {
@@ -65,8 +68,8 @@ func TestExchange_EditDuringExport(t *testing.T) {
 					path += "?full=true"
 				}
 				msg := br.ok("GET", path, nil)
-				if seen != false {
-					t.Fatalf("tuzoq işlamadi: öqiş paytida posted=%v", seen)
+				if seen != true {
+					t.Errorf("tahrir paytida hujjat posted=%v körindi", seen)
 				}
 				if msg["full"] == true != c.full {
 					t.Fatalf("xabar turi: full=%v", msg["full"])
@@ -87,4 +90,35 @@ func TestExchange_EditDuringExport(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Xabar tuzilayotganda hujjat vaqtinça bekor qilingan: baza javob bermagan almaşuvdan keyin u fonda tiklanmoqda. Xabar tiklaniş
+// tugaşini kutadi, qoralama boşqa bazaga ketmaydi.
+func TestExchange_ExportWaitsRestore(t *testing.T) {
+	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {
+		send(br, hq)
+		id := br.doc("CashIn", "10", "2026-01-02T09:00:00Z", true)
+		br.halfEdit062("CashIn", id, nil)
+		list := br.srv.interrupted(t.Context(), t.Logf)
+		free, err := br.srv.docs.edit(id)
+		if err != nil || len(list) != 1 {
+			t.Fatal(err, len(list))
+		}
+		msg := make(chan map[string]any, 1)
+		go func() {
+			_, m := callCtx(context.Background(), "GET", br.ts.URL+"/api/v1/exchange/Branches/nodes/HQ/export", nil)
+			msg <- m
+		}()
+		select {
+		case m := <-msg:
+			t.Fatalf("xabar tiklanişni kutmadi: %v", m["objects"])
+		case <-time.After(150 * time.Millisecond):
+		}
+		if err := br.srv.restoreUnposted(t.Context(), list[0].doc, list[0].u); err != nil {
+			t.Error(err)
+		}
+		free()
+		hq.ok("POST", "exchange/Branches/nodes/B1/import", <-msg)
+		hq.want("CashIn", id, "posted=true amount=10.00")
+	})
 }

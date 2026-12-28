@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -108,32 +107,11 @@ func (e *repostEnv) posted(what, id string) string {
 	return fmt.Sprint(h["amount"])
 }
 
-// Bazaga yuborilgan COMMIT'ning javobi yöqoldi: hujjat jimgina qoralamada qolmaydi (tekşiruv 2-topilmasi). Avval bekor qiliş
-// bazada yozilgan bölsa ham "heç narsa özgarmagan" deb hisoblanardi.
+// Almaşuvda bazaga yuborilgan COMMIT'ning javobi yöqoldi: hujjat jimgina qoralamada qolmaydi (tekşiruv 2-topilmasi). Avval bekor
+// qiliş bazada yozilgan bölsa ham "heç narsa özgarmagan" deb hisoblanardi. Tahrirning COMMIT'i - edit_commit_test.go.
 func TestUnposted_LostCommit(t *testing.T) {
 	const jan2, jan5 = "2026-01-02T09:00:00Z", "2026-01-05T09:00:00Z"
 	modes := []string{"yetib bordi", "keçikdi", "yetib bormadi"}
-	for i, step := range []string{"bekor qiliş", "yoziş", "ötkaziş"} {
-		for _, mode := range modes {
-			t.Run("tahrir, "+step+", "+mode, func(t *testing.T) {
-				onRepostBases(t, func(t *testing.T, e *repostEnv) {
-					e.doc("CashIn", "10", jan2, true)
-					out := e.doc("CashOut", "4", jan5, true)
-					back := e.lose(int32(i+1), mode)
-					code, b := e.call("POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "6"}})
-					back()
-					if code != http.StatusInternalServerError {
-						t.Errorf("javob: %d %v", code, b)
-					}
-					want := "4.00"
-					if step == "ötkaziş" && mode != "yetib bormadi" {
-						want = "6.00" // hammasi yozilib bölgan
-					}
-					e.is("summa", e.posted("tahrir", out), want)
-				})
-			})
-		}
-	}
 	for i, step := range []string{"bekor qiliş", "yoziş", "ötkaziş"} {
 		for _, mode := range modes {
 			t.Run("almaşuv, "+step+", "+mode, func(t *testing.T) {

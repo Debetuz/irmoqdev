@@ -74,6 +74,10 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 	if errors.As(err, &rejected) {
 		body = errorBody{Error: rejected.Message, Code: code, Detail: body.Error}
 	}
+	var ee *editError
+	if errors.As(err, &ee) {
+		body = errorBody{Error: ee.text, Code: code, Detail: body.Error}
+	}
 	var ce *confirmError
 	if errors.As(err, &ce) {
 		body.Question = ce.Question
@@ -139,7 +143,7 @@ var errorCodes = []string{
 // statusFor va writeError shu bitta jadvaldan foydalanadi.
 func classify(err error) (int, string) {
 	switch {
-	case errors.Is(err, errInternal):
+	case errors.Is(err, errInternal), errors.Is(err, errCommitUnknown): // yozilgan-yozilmagani nomaʼlum: hech qaysi aniq kod töğri emas
 		return http.StatusInternalServerError, "internal"
 	case errors.Is(err, storage.ErrBadReference):
 		return http.StatusBadRequest, "bad_reference"

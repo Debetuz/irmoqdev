@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,13 +13,14 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
 // Ötkazilgan hujjat tahriri uzilib qolsa (aloqa uzildi, dastur majburan öçirildi) hujjat jimgina qoralamada qolmaydi (0.62).
-// Avval bekor qiliş yozilib bölgan, yangi yoziş va eskisini tiklaş esa bekor bölgan sörov bilan yiqilardi: posted=false,
-// navbatda ham, xabarda ham yöq.
+// 0.63 dan tahrir bitta tranzaksiya: uzilsa bazada iz yöq. 0.62 serveri yarmida qoldirgan hujjatlar esa yangi versiyada ham
+// tiklanadi (halfEdit062).
 
 func onRepostBases(t *testing.T, run func(t *testing.T, e *repostEnv)) {
 	onRepostBasesWith(t, nil, run)
@@ -124,6 +126,38 @@ func (e *repostEnv) leftovers() (out []string) {
 	return out
 }
 
+// halfEdit062 - 0.62 serveri ötkazilgan hujjat tahriri ortasida öçgan baza: hujjat bekor qilingan, ötkazilgan mazmuni
+// `unposted/` yozuvida; body berilsa yangi mazmun ham yozilgan.
+func (e *repostEnv) halfEdit062(name, id string, body map[string]any) {
+	e.t.Helper()
+	ctx, s, doc := document.WithSchema(e.t.Context(), e.srv.reg()), e.srv, e.srv.reg().Documents[name]
+	must := func(err error) {
+		e.t.Helper()
+		if err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	header, sections, err := s.fetchDocument(ctx, doc, id)
+	must(err)
+	u, err := newUnposted(doc, header, sections, "")
+	must(err)
+	must(document.Unpost(document.WithUnpostTx(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), u.save), s.Store, doc, id))
+	if body == nil {
+		return
+	}
+	raw, err := json.Marshal(body)
+	must(err)
+	req, err := decodeRepostEdit(httptest.NewRequest("POST", "/", bytes.NewReader(raw)))
+	must(err)
+	h, err := coerceDocumentHeader(doc, req.body.Header)
+	must(err)
+	secs, err := coerceDocumentSections(doc, req.body.Sections)
+	must(err)
+	u.Written, err = document.UpdateAt(ctx, s.Store, doc, id, u.Version, h, secs)
+	must(err)
+	must(s.inTx(ctx, func(tx storage.Tx) error { return u.save(ctx, tx) }))
+}
+
 func (e *repostEnv) clean(what string) {
 	e.t.Helper()
 	if left := e.leftovers(); len(left) > 0 {
@@ -168,21 +202,38 @@ func TestEditInterrupted(t *testing.T) {
 		})
 	})
 
-	// Dastur öçirildi: bekor qilingaç va yangi mazmun yozilgaç, ötkazilişdan oldin.
-	for name, hook := range map[string]func(*Server) *func(){
-		"öçirildi, bekor qilingaç": func(s *Server) *func() { return &s.editPause },
-		"öçirildi, yozilgaç":       func(s *Server) *func() { return &s.editWritten },
+	// Dastur öçirildi: bekor qilingaç va yangi mazmun yozilgaç, ötkazilişdan oldin. Yangi versiyada tiklanadigan narsa yöq, 0.62
+	// qoldirgani esa işga tuşişda tiklanadi - ikkalasida hujjat avvalgi mazmuni bilan ötkazilgan.
+	six := map[string]any{"header": map[string]any{"amount": "6", "date": "2026-01-07T09:00:00Z"}}
+	stop := func(hook func(*Server) *func()) func(*repostEnv, string) {
+		return func(e *repostEnv, id string) {
+			*hook(e.srv) = runtime.Goexit
+			e.direct(bg, "POST", "documents/CashOut/"+id+"/repost", six)
+			*hook(e.srv) = nil
+			e.clean("uzilgaç")
+			e.want("CashOut", id, "posted=true amount=4.00")
+		}
+	}
+	half := func(body map[string]any) func(*repostEnv, string) {
+		return func(e *repostEnv, id string) {
+			e.halfEdit062("CashOut", id, body)
+			if n := len(e.leftovers()); n != 1 || e.get("CashOut", id)["posted"] != false {
+				e.t.Fatalf("0.62 holati qurilmadi: %d ta yozuv", n)
+			}
+		}
+	}
+	for name, kill := range map[string]func(*repostEnv, string){
+		"öçirildi, bekor qilingaç": stop(func(s *Server) *func() { return &s.editPause }),
+		"öçirildi, yozilgaç":       stop(func(s *Server) *func() { return &s.editWritten }),
+		"0.62 da, bekor qilingaç":  half(nil),
+		"0.62 da, yozilgaç":        half(six),
 	} {
 		t.Run(name, func(t *testing.T) {
 			onRepostBases(t, func(t *testing.T, e *repostEnv) {
 				e.doc("CashIn", "10", jan2, true)
 				out := e.doc("CashOut", "4", jan5, true)
-				*hook(e.srv) = runtime.Goexit
 				path := "documents/CashOut/" + out
-				e.direct(bg, "POST", path+"/repost", map[string]any{"header": map[string]any{"amount": "6", "date": "2026-01-07T09:00:00Z"}})
-				if n := len(e.leftovers()); n != 1 {
-					t.Errorf("yozuvlar soni %d, kutilgan 1", n)
-				}
+				kill(e, out)
 				e.restart()
 				e.want("CashOut", out, "posted=true amount=4.00")
 				if d := e.get("CashOut", out)["date"]; d != jan5 {
@@ -202,37 +253,67 @@ func TestEditInterrupted(t *testing.T) {
 		})
 	}
 
-	// Tiklab bölmasa hujjat yöqolmaydi: qayta ötkaziş navbatida, sababi bilan.
+	// 0.62 qoldirgan hujjatni tiklab bölmasa u yöqolmaydi: qayta ötkaziş navbatida, sababi bilan.
 	t.Run("tiklab bölmadi", func(t *testing.T) {
 		onRepostBases(t, func(t *testing.T, e *repostEnv) {
 			e.doc("CashIn", "10", jan2, true)
 			out := e.doc("CashOut", "4", jan5, true)
-			e.srv.editPause = runtime.Goexit
-			e.direct(bg, "POST", "documents/CashOut/"+out+"/repost", edit("6"))
-			e.srv.editPause = nil
+			e.halfEdit062("CashOut", out, nil)
 			e.doc("CashOut", "8", jan5, true) // boşqa çiqim qoldiqni işlatib qöydi
 			e.restart()
 			e.queued(out, "4.00")
 		})
 	})
-	t.Run("tahrir ham, tiklaş ham rad etildi", func(t *testing.T) {
-		onRepostBases(t, func(t *testing.T, e *repostEnv) {
-			e.doc("CashIn", "10", jan2, true)
-			out := e.doc("CashOut", "4", jan5, true)
-			other := e.doc("CashOut", "8", jan5, false)
-			e.srv.editPause = func() {
-				if code, b := e.call("POST", "documents/CashOut/"+other+"/post", map[string]any{}); code != 200 {
-					t.Errorf("oradagi hujjat: %d %v", code, b)
-				}
-			}
-			code, b := e.call("POST", "documents/CashOut/"+out+"/repost", edit("6"))
-			e.srv.editPause = nil
-			if info, _ := b["info"].(map[string]any); code != http.StatusUnprocessableEntity || info["unposted"] != true {
-				t.Errorf("javob: %d %v", code, b)
-			}
-			e.queued(out, "4.00")
-		})
+	// Avval tahrir boşatgan qoldiqni boşqa hujjat olib qöyardi: tahrir ham, eskisini tiklaş ham rad etilardi. Endi u tahrir tugaşini
+	// kutadi va töğri qoldiqni köradi.
+	t.Run("oradagi hujjat kutadi", func(t *testing.T) {
+		for _, c := range []struct {
+			amount string
+			edited int
+			want   string
+			other  int
+		}{{"6", 200, "posted=true amount=6.00", 422}, {"60", 422, "posted=true amount=4.00", 422}, {"1", 200, "posted=true amount=1.00", 200}} {
+			t.Run(c.amount, func(t *testing.T) {
+				onRepostBases(t, func(t *testing.T, e *repostEnv) {
+					e.doc("CashIn", "10", jan2, true)
+					out := e.doc("CashOut", "4", jan5, true)
+					other := e.doc("CashOut", "8", jan5, false)
+					posted := make(chan int, 1)
+					e.srv.editPause = func() {
+						go func() {
+							code, _ := callCtx(bg, "POST", e.ts.URL+"/api/v1/documents/CashOut/"+other+"/post", map[string]any{})
+							posted <- code
+						}()
+						e.waiting(posted)
+					}
+					code, b := e.call("POST", "documents/CashOut/"+out+"/repost", edit(c.amount))
+					e.srv.editPause = nil
+					if code != c.edited {
+						t.Errorf("tahrir: %d %v", code, b)
+					}
+					if code := <-posted; code != c.other {
+						t.Errorf("oradagi hujjat: %d, kutilgan %d", code, c.other)
+					}
+					e.want("CashOut", out, c.want)
+					e.clean("oxirida")
+				})
+			})
+		}
 	})
+}
+
+// waiting - boşqa sörov oçiq tahrirni kutmoqda: PostgreSQL'da qulfda turgani körinadi, SQLite'da hali javob bermagan.
+func (e *repostEnv) waiting(done chan int) {
+	e.t.Helper()
+	if db, pg := storeDB(e.srv); pg {
+		waitBlocked(e.t, db, 1)
+	}
+	select {
+	case code := <-done:
+		e.t.Errorf("tahrir tugaşini kutmadi: %d", code)
+		done <- code
+	case <-time.After(150 * time.Millisecond):
+	}
 }
 
 // queued - hujjat eski mazmuni bilan navbatda körinadi; sababi tuzatilgaç «Davom etiş» uni ötkazadi.
@@ -253,8 +334,8 @@ func (e *repostEnv) queued(id, amount string) {
 	}
 }
 
-// Kelişuvli hujjat: uzilgan tahrirdan keyin ötkazilgan mazmuni kelişuvsiz qaytadi, navbatga tuşib özgartirilgani esa
-// kelişuvsiz ötmaydi.
+// Kelişuvli hujjat: 0.62 da uzilgan tahrirdan keyin ötkazilgan mazmuni kelişuvsiz qaytadi, navbatga tuşib özgartirilgani esa
+// kelişuvsiz ötmaydi. Hozirgi tahrir uzilsa hujjat ham, kelişuvi ham joyida.
 func TestEditInterrupted_Approval(t *testing.T) {
 	for name, start := range map[string]func(*testing.T, func(*Server)) *httptest.Server{
 		"SQLite": func(t *testing.T, mod func(*Server)) *httptest.Server {
@@ -268,16 +349,29 @@ func TestEditInterrupted_Approval(t *testing.T) {
 			var srv *Server
 			ts := start(t, func(s *Server) { srv = s })
 			b := boundEnv{t: t, base: ts.URL}
-			kill := func(hook *func()) string {
+			e, change := &repostEnv{t: t, ts: ts, srv: srv}, map[string]any{"header": map[string]any{"title": "x"}}
+			posted := func() string {
 				id := b.mk("5")
 				b.approve(id)
 				b.ok("POST", id, "/post", map[string]any{})
-				*hook = runtime.Goexit
-				(&repostEnv{t: t, srv: srv}).direct(context.Background(), "POST", "documents/Purchase/"+id+"/repost", map[string]any{"header": map[string]any{"title": "x"}})
-				*hook = nil
 				return id
 			}
-			one, two := kill(&srv.editPause), kill(&srv.editWritten)
+			kill := func(body map[string]any) string {
+				id := posted()
+				e.halfEdit062("Purchase", id, body)
+				return id
+			}
+			for _, hook := range []*func(){&srv.editPause, &srv.editWritten} {
+				id := posted()
+				before := fmt.Sprint(b.header(id), b.ok("GET", id, "/approval", nil))
+				*hook = runtime.Goexit
+				e.direct(context.Background(), "POST", "documents/Purchase/"+id+"/repost", change)
+				*hook = nil
+				if after := fmt.Sprint(b.header(id), b.ok("GET", id, "/approval", nil)); after != before {
+					t.Errorf("uzilgan tahrir iz qoldirdi:\n%s\n%s", before, after)
+				}
+			}
+			one, two := kill(nil), kill(change)
 			next := NewServer(srv.reg(), srv.Store)
 			next.RestoreUnposted(t.Context(), t.Logf)
 			for _, id := range []string{one, two} {
@@ -287,7 +381,7 @@ func TestEditInterrupted_Approval(t *testing.T) {
 			}
 
 			// Davr yopilgan: hujjat navbatga tuşadi, keyin mazmuni özgartiriladi.
-			id := kill(&srv.editPause)
+			id := kill(nil)
 			set := func(day string) {
 				if err := srv.Store.(storage.SettingsStore).SetSetting(context.Background(), storage.SettingLockDate, day); err != nil {
 					t.Fatal(err)
@@ -325,27 +419,60 @@ func (f *flakyStore) BeginTx(ctx context.Context) (storage.Tx, error) {
 	return f.Engine.BeginTx(ctx)
 }
 
-// Baza tahrir ortasida uzildi: dastur işlayveradi va baza qaytgaç hujjatni özi tiklaydi, qayta işga tuşiriş kerak emas.
+// Baza tahrir ortasida uzildi: hujjat avvalgidek ötkazilgan va darhol böş - na tiklaş, na qayta işga tuşiriş kerak.
 func TestEditInterrupted_DatabaseDown(t *testing.T) {
-	onRepostBases(t, func(t *testing.T, e *repostEnv) {
-		e.doc("CashIn", "10", "2026-01-02T09:00:00Z", true)
-		out := e.doc("CashOut", "4", "2026-01-05T09:00:00Z", true)
-		var until time.Time
-		real := e.srv.Store
-		e.srv.Store = &flakyStore{Engine: real, SettingsStore: real.(storage.SettingsStore), down: func() bool { return time.Now().Before(until) }}
-		e.srv.editPause = func() { until = time.Now().Add(300 * time.Millisecond) }
-		code, b := e.call("POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "6"}})
-		if code < 500 {
-			t.Errorf("javob: %d %v", code, b)
-		}
-		e.want("CashOut", out, "posted=true amount=4.00") // öqiş tiklaniş tugaşini kutadi (docgate.go)
-		if n, failed := e.status(); n != 0 || len(failed) != 0 {
-			t.Errorf("navbat: %d %v", n, failed)
-		}
-	})
+	for name, hook := range map[string]func(*Server) *func(){
+		"bekor qilingaç": func(s *Server) *func() { return &s.editPause },
+		"yozilgaç":       func(s *Server) *func() { return &s.editWritten },
+	} {
+		t.Run(name, func(t *testing.T) {
+			onRepostBases(t, func(t *testing.T, e *repostEnv) {
+				e.doc("CashIn", "10", "2026-01-02T09:00:00Z", true)
+				out := e.doc("CashOut", "4", "2026-01-05T09:00:00Z", true)
+				before := e.version("CashOut", out)
+				db, pg := storeDB(e.srv)
+				down := false
+				e.srv.editTest.fault = func() error {
+					if down && !pg {
+						return storage.ErrDriver
+					}
+					return nil
+				}
+				*hook(e.srv) = func() {
+					if down = true; !pg {
+						return
+					}
+					if _, err := db.Exec("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'"); err != nil {
+						t.Error(err)
+					}
+				}
+				six := map[string]any{"header": map[string]any{"amount": "6"}, "version": before}
+				if code, b := e.call("POST", "documents/CashOut/"+out+"/repost", six); code < 500 {
+					t.Errorf("javob: %d %v", code, b)
+				}
+				*hook(e.srv), e.srv.editTest.fault = nil, nil
+				e.want("CashOut", out, "posted=true amount=4.00")
+				e.is("qoldiq", e.cash(), "6.00")
+				if after := e.version("CashOut", out); after != before {
+					t.Errorf("versiya %d, kutilgan %d", after, before)
+				}
+				e.ok("POST", "documents/CashOut/"+out+"/repost", six)
+				e.is("keyingi tahrir", e.posted("keyingi tahrir", out), "6.00")
+			})
+		})
+	}
 }
 
-// Hamma turdagi maydon va tabel qatorlari yozuvdan özgarişsiz qaytadi: matn, son, sana, havola, xususiyat, böş qiymat.
+func (e *repostEnv) version(name, id string) int64 {
+	e.t.Helper()
+	h, err := e.srv.fetchHeader(e.t.Context(), e.srv.reg().Documents[name], id)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return recordVersion(h)
+}
+
+// Hamma turdagi maydon va tabel qatorlari 0.62 yozuvidan özgarişsiz qaytadi: matn, son, sana, havola, xususiyat, böş qiymat.
 func TestEditInterrupted_AllTypes(t *testing.T) {
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	reg, err := metadata.LoadFS(fstest.MapFS{
@@ -396,11 +523,17 @@ script_inline: |
 			return string(out)
 		}
 		before := state()
-		e.srv.editWritten = runtime.Goexit
-		e.direct(context.Background(), "POST", path+"/repost", map[string]any{
+		body := map[string]any{
 			"header":   map[string]any{"date": "2026-03-01T09:00:00Z", "title": "yangi", "note": "yangi", "totalAmount": "1", "count": nil, "urgent": false, "due": nil, "item": nil, "kind": "b", "props": map[string]any{"color": "qora"}},
 			"sections": map[string]any{"rows": []map[string]any{{"qty": "9"}}, "extra": []map[string]any{}},
-		})
+		}
+		e.srv.editWritten = runtime.Goexit
+		e.direct(context.Background(), "POST", path+"/repost", body)
+		e.srv.editWritten = nil
+		if after := state(); after != before {
+			t.Errorf("uzilgan tahrir mazmunni özgartirdi:\n%s\n%s", before, after)
+		}
+		e.halfEdit062("Full", id, body)
 		if state() == before {
 			t.Fatal("yangi mazmun yozilmagan - test özi tekşirmayapti")
 		}
