@@ -10,6 +10,7 @@ import (
 //	  theme: emerald         # rang sxemasi; bo'sh - daftar
 //	  form_actions: both     # hujjat formasi tugmalari: panel | top | bottom | both (tepada, uzun hujjatda pastda ham); bo'sh - panel
 //	  nav_style: popover     # menyu: sidebar (chap daraxt) | popover (1C "Меню функций"); bo'sh - sidebar
+//	  form_gap: 6            # hujjat formasi bloklari orasi, px (AppFormGaps); bo'sh - platforma standarti (6)
 //	  density: compact       # zichlik: normal | compact (13px, past qatorlar, kartochkasiz); bo'sh - normal
 //
 // Bu faqat STANDART qiymatlar: administrator (hamma uchun) va foydalanuvchi (o'zi uchun)
@@ -32,6 +33,10 @@ var AppNavStyles = []string{"sidebar", "popover"}
 // dasturlari uslubi (13px shrift, past jadval qatorlari, kartochka o'rniga chiziqlar, jamilar bir qatorda).
 var AppDensities = []string{"normal", "compact"}
 
+// AppFormGaps - hujjat formasidagi bloklar (kartalar) orasi, px (2026-12-28): `ui.form_gap` - butun dastur uçun,
+// `form.gap` - bitta hujjat formasi uçun (undan ustun). Berilmasa 6 px (style.css).
+var AppFormGaps = []string{"0", "4", "6", "8", "10", "12", "16", "20", "24"}
+
 // Sonlar ko'rinishi (2026-12-07): ming ajratgichi, kasr belgisi va nol kasrni yashirish ("590 000").
 // Bo'sh group/decimal - interfeys tilining namunasi (fmt.group, fmt.decimal). Faqat ko'rsatish: bazadagi
 // qiymat va kiritish (nuqta yoki vergul) o'zgarmaydi.
@@ -50,6 +55,7 @@ type AppUIDef struct {
 	NumberZeros   string // hide (standart) | show
 	NavStyle      string // popover (standart, 0.33) | sidebar
 	Density       string // normal (standart) | compact
+	FormGap       string // "" - platforma standarti; AppFormGaps dan biri
 }
 
 type rawAppUI struct {
@@ -60,6 +66,7 @@ type rawAppUI struct {
 	NumberZeros   string `yaml:"number_zeros"`
 	NavStyle      string `yaml:"nav_style"`
 	Density       string `yaml:"density"`
+	FormGap       string `yaml:"form_gap"`
 }
 
 // DefaultAppUI - `ui:` yo'q yoki app.yaml yo'q bo'lganda.
@@ -105,6 +112,7 @@ func parseAppUI(el errorList, r *rawAppUI) AppUIDef {
 		{"number_zeros", r.NumberZeros, AppNumberZeros, &ui.NumberZeros},
 		{"nav_style", r.NavStyle, AppNavStyles, &ui.NavStyle},
 		{"density", r.Density, AppDensities, &ui.Density},
+		{"form_gap", r.FormGap, AppFormGaps, &ui.FormGap},
 	} {
 		if v := strings.TrimSpace(x.v); v != "" {
 			if oneOf(v, x.list) {

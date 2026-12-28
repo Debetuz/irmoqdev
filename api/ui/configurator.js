@@ -2679,6 +2679,7 @@ const APP_UI_LABELS = {
   theme: ["appearance.scheme", (v) => t("appearance.scheme_" + v)],
   form_actions: ["appearance.form_actions", (v) => t("appearance.fa_" + v)],
   density: ["appearance.density", (v) => t("appearance.density_" + v)],
+  form_gap: ["cfg.form_gap", (v) => v + " px"],
 };
 
 async function openCommonSettings() {
@@ -3529,6 +3530,7 @@ async function openFormDesigner(kind, name) {
   // Tizim maydonlari (2026-12-20): Дата va Номер - "Не размещены"da, oddiy maydon kabi joylanadi.
   const sysFields = (obj.system_fields || []).map((f) => ({ ...f, system: true, title: t("doc.col_" + f.name) }));
   ft = { kind, name, fields: [...(obj.fields || []), ...sysFields], sections: obj.sections || [], layout: ftFromOld(obj), html: (obj.form && obj.form.html) || [],
+    gap: obj.form ? obj.form.gap ?? null : null, savedGap: obj.form ? obj.form.gap ?? null : null,
     sel: null, dirty: false, frame: null, hadLayout: !!(obj.form && (obj.form.layout || []).length) };
   ft.undo = [JSON.stringify(ft.layout)];
   ft.redo = [];
@@ -3570,7 +3572,7 @@ function ftRestore(s) {
   ft.layout = JSON.parse(s);
   if (ft.sel && !ftGet(ft.sel)) ft.sel = null;
   ft.multi = null;
-  ft.dirty = s !== ft.saved;
+  ft.dirty = s !== ft.saved || ft.gap !== ft.savedGap;
   ft.lastTyping = false;
   ftRender(false);
 }
@@ -3709,7 +3711,7 @@ function ftSendPreview() {
   clearTimeout(ftPreviewTimer);
   ftPreviewTimer = setTimeout(() => {
     if (!ft || !ft.frame || !ft.frame.contentWindow) return;
-    const form = { groups: [], sections: {}, html: ft.html, layout: ft.layout };
+    const form = { groups: [], sections: {}, html: ft.html, layout: ft.layout, gap: ft.gap };
     ft.frame.contentWindow.postMessage({ type: "irmoq-form", group: ft.kind === "catalog" ? "catalogs" : "documents", name: ft.name, form }, location.origin);
     ft.frame.contentWindow.postMessage({ type: "irmoq-form-select", path: ft.sel, paths: ftSelection() }, location.origin);
   }, 250);
@@ -4035,6 +4037,16 @@ function ftApplyPreviewMode() {
 }
 function ftRenderTreeOnly() { if (ftTreeHost) ftTreeHost.replaceChildren(ftTree()); }
 
+// ftGapSelect - hujjat formasi bloklari orasi (`form.gap`): böş - dastur standarti ("Общие" dagi `ui.form_gap`).
+const FT_GAPS = [0, 4, 6, 8, 10, 12, 16, 20, 24]; // metadata.AppFormGaps
+function ftGapSelect() {
+  if (ft.kind !== "document") return null;
+  return el("label", { class: "small ft-gap", title: t("cfg.ft.gap_hint") }, t("cfg.ft.gap") + " ",
+    el("select", { "data-ft": "gap", onchange: (ev) => { ft.gap = ev.target.value === "" ? null : Number(ev.target.value); ft.dirty = true; ftRender(false); } },
+      el("option", { value: "", selected: ft.gap == null }, t("cfg.default_value")),
+      FT_GAPS.map((v) => el("option", { value: String(v), selected: ft.gap === v }, v + " px"))));
+}
+
 // ftRender — iframe bir marta yaratiladi va DOM'da köçirilmaydi (köçirilsa qayta yuklanadi): faqat panel, daraxt va
 // xossalar yangilanadi.
 function ftRender(first) {
@@ -4061,7 +4073,7 @@ function ftRender(first) {
     el("button", { type: "button", title: t("cfg.ft.redo") + " (Ctrl+Y)", disabled: !(ft.redo && ft.redo.length), onclick: ftRedo }, "↷"),
     el("span", { class: "muted small" }, ft.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
     el("span", { class: "muted small ft-what" }, `${ft.kind}: ${ft.name}`),
-    ftSizeSwitch(), ftPreviewSwitch());
+    ftGapSelect(), ftSizeSwitch(), ftPreviewSwitch());
   if (first || !ft.frame || !ft.frame.isConnected) {
     ft.frame = el("iframe", { class: "ft-frame", src: `/#/formpreview/${ft.kind}/${enc(ft.name)}`, title: t("cfg.ft.preview") });
     ftBarHost = el("div");
@@ -4082,8 +4094,9 @@ function ftRender(first) {
 async function ftSave() {
   const endpoint = `/api/v1/configurator/${ft.kind === "catalog" ? "catalogs" : "documents"}/${enc(ft.name)}/form`;
   try {
-    await api("PUT", endpoint, { layout: ft.layout });
+    await api("PUT", endpoint, { layout: ft.layout, ...(ft.gap == null ? {} : { gap: ft.gap }) });
     ft.dirty = false;
+    ft.savedGap = ft.gap;
     ft.saved = JSON.stringify(ft.layout);
     setStatus(t("cfg.ft.saved"), "ok");
     ftRender(false);

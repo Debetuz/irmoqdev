@@ -15,6 +15,7 @@ Taqdimot kalitlari bazaga tegmaydi. Aniq qiymatlarni `irmoq check` tekşiradi: x
 | `backup:` | Avtomatik zaxira: `enabled`, `every` (Go davomiyligi: `24h`, `6h`; kamida `10m`), `keep_last` (nechta nusxa saqlanadi), `directory` (böş - standart papka) |
 | `migrations:` | Konfiguratsiya maʼlumot migratsiyalari röyxati (`version`, `script`) |
 | `ui.density` | Interfeys zichligi |
+| `ui.form_gap` | Hujjat formasi bloklari orasi, px: `0`, `4`, `6`, `8`, `10`, `12`, `16`, `20`, `24`; böş - standart (6). Konfigurator: «Общие» |
 
 ## Maydon (rekvizit) kalitlari
 
@@ -33,6 +34,7 @@ Element turi: `group`, `pages`, `page`, `field`, `section`, `label`; bölalari `
 
 | Kalit | Nima qiladi |
 |---|---|
+| `form.gap` | Şu hujjat formasining bloklari orasi, px (`ui.form_gap` dan ustun, qiymatlari bir xil). Konfigurator: forma dizayneri, «Отступ» |
 | `cols` | Vertikal guruhdagi «yorliq + maydon» ustunlari soni (1..4) |
 | `collapsible`, `collapsed` | Guruh yiğiladi; boşida yiğilgan |
 | `hide_title` | Guruh sarlavhasi körsatilmaydi |

@@ -38,6 +38,7 @@ type formPayload struct {
 	Sections map[string]formSectionPayload `json:"sections,omitempty" yaml:"sections,omitempty"`
 	// Layout — 0.31 elementlar daraxti (metadata/formlayout.go); bo'lsa groups/sections yozilmaydi.
 	Layout []formItemPayload `json:"layout,omitempty" yaml:"layout,omitempty"`
+	Gap    *int              `json:"gap,omitempty" yaml:"gap,omitempty"` // bloklar orasi, px (metadata.AppFormGaps)
 }
 
 // formItemPayload — forma daraxti elementi: JSON'da {kind, name, ...} (UI /metadata'dagi şakl), YAML'da tur kaliti

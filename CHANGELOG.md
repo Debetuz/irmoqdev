@@ -11,6 +11,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bekor qiliş, nusxa, bosma şakl, tarix, öçirişga belgilaş. Test: `TestUI_JournalRowMenu`.
 - **Jurnalda `period: all`.** Davr maydonlari bor, lekin oçilganda böş: hamma hujjat körinadi (`day` da kun böş bölsa röyxat
   ham böş edi). Bu qiymat işlatilgan konfiguratsiya eski platformada oçilmaydi. Test: `TestLoad_JournalStatement`.
+- **Hujjat formasi bloklari orasi boşqariladi.** Standart 16 px örniga 6 px. Boşqa qiymat (0-24 px): butun dastur uçun
+  `app.yaml` `ui.form_gap` (Konfigurator, «Общие»), bitta hujjat uçun `form.gap` (forma dizayneri, «Отступ», jonli köriniş
+  bilan). Testlar: `TestUI_DocumentFormGaps`, `TestLoad_FormGap`.
 - Konfiguratorning jurnal muharririda davr röyxatiga "hamma kun" (`period: all`) qöşildi.
 
 ## 0.61.0 (2026-12-28)

@@ -7128,7 +7128,10 @@ async function documentForm(name, id) {
     formHTMLBlocks("documents", name, id, doc.form),
   ];
   const editable = (...children) => { // formaning ildizi; editable - "kim tahrirlayapti" uçun (editingForm)
-    const el = h("div", { class: locked ? "doc-locked" : null }, ...children);
+    const el = h("div", { class: "doc-form" + (locked ? " doc-locked" : "") }, ...children);
+    // Bloklar orasi (2026-12-28): şu forma (`form.gap`), bölmasa dastur (`ui.form_gap`); ikkalasi yöq - 6 px (style.css).
+    const gap = doc.form && doc.form.gap != null ? doc.form.gap : (state.meta.ui || {}).form_gap;
+    if (gap != null && gap !== "") el.style.setProperty("--form-gap", `${Number(gap)}px`);
     el.editable = !!id && !locked && doc.can_write !== false;
     // Qayta oçilgan yarimta qoralama: töldirilmagan maydonlar darhol belgilanadi (D-L2).
     if (el.editable && data.blanks && slot.locate) whenShown(el, () => {

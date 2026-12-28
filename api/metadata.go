@@ -192,7 +192,7 @@ func formJSON(f *metadata.FormDef) any {
 	for _, b := range f.HTML {
 		html = append(html, map[string]any{"name": b.Name, "title": b.Title})
 	}
-	return map[string]any{"groups": groups, "sections": sections, "html": html, "layout": formItemsJSON(f.Layout)}
+	return map[string]any{"groups": groups, "sections": sections, "html": html, "layout": formItemsJSON(f.Layout), "gap": f.Gap}
 }
 
 // formItemsJSON — forma daraxti (0.31, metadata/formlayout.go) UI va Konfigurator uçun; Konfigurator xuddi şu
@@ -522,7 +522,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 			"number_group": s.reg().UI().NumberGroup, "number_decimal": s.reg().UI().NumberDecimal, "number_zeros": s.reg().UI().NumberZeros,
 			"number_groups": metadata.AppNumberGroups, "number_decimals": metadata.AppNumberDecimals, "number_zeros_values": metadata.AppNumberZeros,
 			"nav_style": s.reg().UI().NavStyle, "nav_styles": metadata.AppNavStyles, // 2026-12-07: sidebar | popover
-			"density": s.reg().UI().Density, "densities": metadata.AppDensities}, // 2026-12-08: normal | compact
+			"density": s.reg().UI().Density, "densities": metadata.AppDensities, "form_gap": s.reg().UI().FormGap, "form_gaps": metadata.AppFormGaps}, // 2026-12-08: normal | compact
 		"about":            s.aboutJSON(r, p),                              // B44: "Dastur haqida"
 		"constants":        fieldsJSON(constFields),                        // 2026-12-01
 		"features":         fst.features,                                   // 2026-12-12: "Еще больше возможностей" (opsiyalar va qiymati)
