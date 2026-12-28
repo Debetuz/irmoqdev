@@ -22,9 +22,19 @@ func (t *pgTx) GuardSettings(ctx context.Context, exclusive bool) error {
 	return translateError(err)
 }
 
+// ensureSettings - odatda jadval bor: sozlama tranzaksiyadan oldin ham öqiladi (storage.CheckPeriodLock). Bölmasa şu
+// tranzaksiyaning özida yaratiladi: Engine orqali yaratiş puldan ikkinçi ulaniş sörardi (AGENTS 73).
+func (t *pgTx) ensureSettings(ctx context.Context) error {
+	if t.e.settingsOK.Load() {
+		return nil
+	}
+	_, err := t.tx.ExecContext(ctx, SettingsDDL)
+	return translateError(err)
+}
+
 // Setting - storage.SettingsStore (tranzaksiya içida).
 func (t *pgTx) Setting(ctx context.Context, key string) (string, bool, error) {
-	if err := t.e.ensureSettings(ctx); err != nil {
+	if err := t.ensureSettings(ctx); err != nil {
 		return "", false, err
 	}
 	var v string
@@ -40,7 +50,7 @@ func (t *pgTx) Setting(ctx context.Context, key string) (string, bool, error) {
 
 // SetSetting - storage.SettingsStore (tranzaksiya içida; yozuvçi sifatida yolg'iz qulf).
 func (t *pgTx) SetSetting(ctx context.Context, key, value string) error {
-	if err := t.e.ensureSettings(ctx); err != nil {
+	if err := t.ensureSettings(ctx); err != nil {
 		return err
 	}
 	if storage.GuardedSetting(key) {

@@ -79,9 +79,9 @@ type Engine struct {
 	// unpostLogMu/unpostLogOK — sys_unpost_log jadvali (unpostlog.go).
 	unpostLogMu sync.Mutex
 	unpostLogOK atomic.Bool
-	// settingsOnce — irmoq_settings jadvali bir marta yaratiladi (settings.go).
-	settingsOnce sync.Once
-	settingsErr  error
+	// settingsMu/settingsOK — irmoq_settings jadvali bir marta yaratiladi (settings.go).
+	settingsMu sync.Mutex
+	settingsOK atomic.Bool
 	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
 	eventsOnce sync.Once
 	eventsErr  error

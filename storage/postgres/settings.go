@@ -13,8 +13,19 @@ import (
 const SettingsDDL = "CREATE TABLE IF NOT EXISTS irmoq_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
 
 func (e *Engine) ensureSettings(ctx context.Context) error {
-	e.settingsOnce.Do(func() { _, e.settingsErr = e.db.ExecContext(ctx, SettingsDDL) })
-	return e.settingsErr
+	if e.settingsOK.Load() {
+		return nil
+	}
+	e.settingsMu.Lock()
+	defer e.settingsMu.Unlock()
+	if e.settingsOK.Load() {
+		return nil
+	}
+	if _, err := e.db.ExecContext(ctx, SettingsDDL); err != nil {
+		return err // keyingi çaqiruvda yana urinadi: birinçi sörov uzilgani eslab qolinmasin
+	}
+	e.settingsOK.Store(true)
+	return nil
 }
 
 // Setting — storage.SettingsStore.

@@ -406,3 +406,16 @@ func TestTxEngine_CommitReply(t *testing.T) {
 		}
 	})
 }
+
+// Sozlamalarga birinçi murojaat uzilgan bölsa (sahifa yopilgan), keyingisi işlayveradi: avval xato eslab qolinib, dastur qayta
+// işga tuşgunça heç narsa ötmasdi.
+func TestSettings_FirstUseCancelled(t *testing.T) {
+	eachTxStore(t, func(t *testing.T, st txStore) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, _, err := st.Setting(ctx, "a"); err == nil {
+			t.Fatal("uzilgan sörov xato bermadi")
+		}
+		wantSetting(t, st, "a", "")
+	})
+}

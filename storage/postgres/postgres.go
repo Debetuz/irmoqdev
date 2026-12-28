@@ -48,9 +48,9 @@ type Engine struct {
 	// unpostLogMu/unpostLogOK — sys_unpost_log jadvali (unpostlog.go).
 	unpostLogMu sync.Mutex
 	unpostLogOK atomic.Bool
-	// settingsOnce — irmoq_settings jadvali bir marta yaratiladi (settings.go).
-	settingsOnce sync.Once
-	settingsErr  error
+	// settingsMu/settingsOK — irmoq_settings jadvali bir marta yaratiladi (settings.go).
+	settingsMu sync.Mutex
+	settingsOK atomic.Bool
 	// eventsOnce — irmoq_events (obyekt tarixi) bir marta yaratiladi (events.go).
 	eventsOnce sync.Once
 	eventsErr  error
@@ -997,9 +997,6 @@ func sameKeySet(names []string, m map[string]any) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
-	if err := e.ensureSettings(ctx); err != nil { // pgTx.Setting tranzaksiya içida ikkinçi ulaniş söramasin
-		return nil, err
-	}
 	if e.cfg().history.Versioned() {
 		if err := e.ensureVersions(ctx); err != nil {
 			return nil, err
