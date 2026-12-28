@@ -85,7 +85,7 @@ Platforma (IRMOQ):
   `api/approval_print.go`) (10-topilma).
 - [x] O26. Ötkazilgan hujjat tahrirlanayotganda sörov tilidagi `UPDATE` yoki ikkinçi server yozgan maydon jimgina tahrirga
   qöşilib ötmaydi: tahrir aniq versiyaga yoziladi va ötkaziladi (`repostEdited`), `UPDATE` esa `DELETE` kabi qulflarni oladi
-  (`api/query_dml.go`). Test: `TestEdit_ChangedMeanwhile`. **0.62.0 ga kiradi** (11-topilma).
+  (`api/query_dml.go`). Test: `TestEdit_ChangedMeanwhile`. **0.62.0 da çiqdi** (11-topilma).
 - [ ] O27. Jurnalning çuqur sahifalari hamma oldingi yozuvni qayta yuklaydi: k-sahifa uçun har hujjat turidan `(k+1)*hajm+1` ta
   qator olinib, brauzerda birlaştiriladi (`api/ui/app.js`, `journalView`). Ikki turda 25 000 tadan hujjat, `period: all`, sahifada
   50 ta: 1-sahifa 21 KB, 500- va 1000-sahifa 50 000 qator, 10,35 MB. Sahifa oxirgi körsatilgan hujjatning sanasi va ID'sidan
@@ -100,15 +100,15 @@ Platforma (IRMOQ):
   iş bilan yopiladi: rad etilgan tahrir eski harakatlarga umuman tegmaydi. **0.63.0 ga rejalangan** (Ibrohim, 2026-12-28).
 - [x] O29. Almaşuv xabari ötkazilgan hujjatni qoralama qilib yubormaydi (bitta serverda): hujjat navbati kelganda
   `s.docs.read` orqali qayta öqiladi (`exchangeCurrent`, `api/exchange.go`). Xato töliq xabarda ham, oddiyida ham bor edi.
-  Test: `TestExchange_EditDuringExport`. **0.62.0 ga kiradi**. Ikki server holati - O23.
+  Test: `TestExchange_EditDuringExport`. **0.62.0 da çiqdi**. Ikki server holati - O23.
 - [ ] O30. «Sanagaça» qayta ötkazişda (`to`, `api/repost.go`) skriptdagi `query.run` keyingi davr hujjatlarining harakatlarini
   ham köradi, agar öqilgan registr ketma-ketlikka kirmasa: bunday registr tekşirilmaydi va amal rad etilmaydi. Misol:
   5-yanvardagi hujjat 20-yanvardagi qoldiqni köradi, «sig'maydi» deb rad etiladi, `late` röyxatiga tuşadi va 6-yanvardagi
   hujjatdan keyin ötadi. Hozirça yöli: `to` siz qayta ötkaziş. O19 bilan bog'liq (kiçik modelda takrorlangan, 2026-12-28).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
-      hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 ga kiradi**
+      hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
-      `form.gap` (bitta forma) bilan özgaradi, ikkalasi Konfiguratorda ham. Test: `TestUI_DocumentFormGaps`. **0.62.0 ga kiradi**
+      `form.gap` (bitta forma) bilan özgaradi, ikkalasi Konfiguratorda ham. Test: `TestUI_DocumentFormGaps`. **0.62.0 da çiqdi**
 - [x] O1. `created_at` brauzer vaqt zonasida körsatiladi: `localTime()` (`api/ui/app.js`); hujjat sanasi - devor soati (`wall()`).
 - [x] O2. Tanlov maydoni serverda qidiradi: `refSearch` -> `GET /catalogs/{nom}?q=&limit=`, "Выбрать из списка" oynasi ham.
 - [x] O3. Taqiqlaş sanasi bor (0.5.0): `#/lockdate`, `irmoq_settings`.

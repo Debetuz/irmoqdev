@@ -5,12 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.62.0 (çiqarilmagan)
+## 0.62.0 (2026-12-28)
 
 **Yangilaşdan oldin**
 
 - Kelişuvi şart bölgan (`require_for_post: true`) hujjatlardan kelişilgani yoki kelişuvga yuborilgani, lekin hali
   ötkazilmagani yangilangandan keyin qayta yuboriladi: eski kelişuvda u qaysi mazmunga berilgani yozilmagan.
+- **Maʼlum kamçilik (SQLite, 0.61.0 dan qolgan):** 0.60.3 yoki undan eski bazada registrning `type: uuid` ölçoviga qiymat
+  katta harf bilan yozilgan bölsa, eski qoldiq topilmaydi. Bunday bazani hozirça yangilamang. Havola (`ref`) ölçovlariga,
+  Savdo va Korxonaga taʼsiri yöq.
 
 **Xavfsizlik**
 
