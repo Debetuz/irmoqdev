@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -990,10 +992,10 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// Mazmuni shu bazadagidek obyektlar qo'llanmaydi (qayta yozilmaydi, hujjat qayta o'tkazilmaydi): to'liq
 	// xabar qaytib kelganda yoki takroriy yuborishda.
 	var changed []exObject
-	var settled []string // manbada ötkazilmagan: şu bazadagi töxtagan navbat ham ötkazmasin
+	var settled []docRef // manbada ötkazilmagan: şu bazadagi töxtagan navbat ham ötkazmasin
 	for _, o := range msg.Objects {
 		if o.Kind == "document" && !o.posted() {
-			settled = append(settled, o.ID)
+			settled = append(settled, docRef{o.Object, o.ID})
 		}
 		same, err := s.exchangeSame(ctx, reg, o)
 		if err != nil {
@@ -1121,29 +1123,27 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	for _, o := range docs {
 		if o.posted() {
 			accepted = append(accepted, unpostedItem{doc: reg.Documents[o.Object], u: &unpostedDoc{
+				Token: uuid.NewString(), Version: versions[o.ID] + 1, // yangi hujjatda 1
 				exObject: exObject{Kind: o.Kind, Object: o.Object, ID: o.ID, Fields: map[string]any{metadata.DocumentDateColumn: o.Fields[metadata.DocumentDateColumn]}},
 				User:     user, At: time.Now().UTC(), Origin: origin, Accepted: true}})
 		}
 	}
 	// 1) Ma'lumot bitta tranzaksiyada.
 	err = s.inTx(ctx, func(tx storage.Tx) error {
-		exists := func(table, id string) (bool, error) {
-			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
-			return len(recs) > 0, err
-		}
-		upsert := func(table, id string, fields map[string]any, version int64) error {
-			ok, err := exists(table, id)
-			if err != nil {
-				return err
-			}
-			if ok {
+		put := func(table, id string, fields map[string]any, exists bool, version int64) error {
+			if exists {
 				delete(fields, "created_at")
 				return tx.Update(ctx, table, id, fields, version)
 			}
 			return tx.BulkInsert(ctx, table, []storage.Record{{Table: table, ID: id, Fields: fields}})
 		}
 		for _, o := range catalogs {
-			if err := upsert(postgres.CatalogTable(o.Object), o.ID, exchangeFields(o.Fields, "id", "version", "updated_at"), -1); err != nil {
+			table := postgres.CatalogTable(o.Object)
+			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
+			if err == nil {
+				err = put(table, o.ID, exchangeFields(o.Fields, "id", "version", "updated_at"), len(recs) > 0, -1)
+			}
+			if err != nil {
 				return fmt.Errorf("Catalog.%s %s: %w", o.Object, o.ID, err)
 			}
 			res.Applied++
@@ -1152,11 +1152,8 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			doc := reg.Documents[o.Object]
 			fields := exchangeFields(o.Fields, "id", "version", "updated_at")
 			fields["posted"] = false
-			version, ok := versions[o.ID]
-			if !ok {
-				version = -1 // yangi hujjat
-			}
-			if err := upsert(postgres.DocumentTable(doc.Name), o.ID, fields, version); err != nil {
+			version, ok := versions[o.ID] // yöq - yangi hujjat
+			if err := put(postgres.DocumentTable(doc.Name), o.ID, fields, ok, version); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", doc.Name, o.ID, err)
 			}
 			if err := putSections(ctx, tx, doc, o.ID, o.Sections); err != nil {
@@ -1195,7 +1192,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// oladigan odam yöq bölsa u qayta ötkaziş navbatiga ham tuşadi (0.62).
 	left := finish(func(unpostedItem) { res.Posted++ }, func(x unpostedItem) bool {
 		status, _ := classify(x.err)
-		return visible[x.u.ID] || request.Err() != nil || status >= http.StatusInternalServerError
+		return visible[x.u.ID] || request.Err() != nil || status >= http.StatusInternalServerError || errors.Is(x.err, errRestoreChanged)
 	})
 	numbers := map[string]any{}
 	for _, o := range docs {

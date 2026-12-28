@@ -291,11 +291,17 @@ func UpdateAt(ctx context.Context, store storage.Engine, doc *metadata.DocumentD
 		}
 	}
 
+	after := version + int64(min(len(headerFields), 1))
+	if fn, ok := ctx.Value(updateTxKey{}).(func(context.Context, storage.Tx, int64, int64) error); ok && after != version {
+		if err := fn(ctx, tx, version, after); err != nil {
+			return 0, fmt.Errorf("document: Update: %s (%s): %w", doc.Name, id, err)
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, fmt.Errorf("document: Update: %s (%s): commit xatosi: %w", doc.Name, id, err)
 	}
 	finished = true
-	return version + int64(min(len(headerFields), 1)), nil
+	return after, nil
 }
 
 // PrepareHeaderUpdate (2026-12-07, so'rov tilidagi UPDATE) — Update'ning sarlavha qismi YOZMASDAN: maydonlar
@@ -1320,6 +1326,14 @@ type unpostTxKey struct{}
 // va yozuv birga saqlanadi (0.62, api/unposted.go).
 func WithUnpostTx(ctx context.Context, fn func(ctx context.Context, tx storage.Tx) error) context.Context {
 	return context.WithValue(ctx, unpostTxKey{}, fn)
+}
+
+type updateTxKey struct{}
+
+// WithUpdateTx - fn UpdateAt tranzaksiyasi içida, Commit'dan oldin bajariladi: before va after - hujjatning şu yozuvdan
+// oldingi va keyingi versiyasi. Yoziladigan narsa bölmasa çaqirilmaydi.
+func WithUpdateTx(ctx context.Context, fn func(ctx context.Context, tx storage.Tx, before, after int64) error) context.Context {
+	return context.WithValue(ctx, updateTxKey{}, fn)
 }
 
 type skipBalanceKey struct{}

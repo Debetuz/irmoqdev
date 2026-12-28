@@ -199,7 +199,7 @@ func TestExchangeInterrupted(t *testing.T) {
 				t.Errorf("javob: %d %v (%d)", code, b, n)
 			}
 			br.want("CashOut", two, "posted=true amount=2.00")
-			br.queued(out, "3.00")
+			br.changedQueued("CashOut", out, "7.00") // orada yozilgani almaştirilmaydi
 		})
 	})
 }

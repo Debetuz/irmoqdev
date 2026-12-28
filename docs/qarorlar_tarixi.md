@@ -6349,3 +6349,20 @@ qaçon almaştirmaydi.**
 - **Oçiş kutadi, oraliq holat körinmaydi.** Ölçov (2026-12-28, eng sodda hujjat, 20 kişi tinmay oçadi): 400 ta hujjatli
   xabarda eng köpi 1,1 soniya (SQLite) va 1,7 soniya (PostgreSQL), 1000 tada 1,8 va 3,9 soniya. Kutiş hujjatlar soniga
   proporsional; oddiy sinxronlaşda sezilmaydi, uzoq uzilişdan keyingi birinçi xabarda (20 000 tagaça) bir daqiqadan oşişi mumkin.
+
+**Tiklaş nimaga tegadi** (`api/unposted.go`: `Token`, `Version`, `Written`). Yozuvda faqat eski mazmun turardi, tiklaş esa hujjat
+versiyasi mos kelmasa uni qaytarib yozardi: "şu amalning öz yozgani" bilan "boşqa odam yozgani" farqlanmasdi.
+
+- **Mazmun izi emas, versiya soliştiriladi.** Versiya har yozuvda bittaga oşadi, tekşiruv esa öşa yozuvning özida bajariladi:
+  soliştiriş bilan yoziş orasiga heç kim sig'maydi. Iz faqat kelişuv uçun qoladi. Amalning öz yozuvi (`Written`) maʼlumot bilan
+  bitta tranzaksiyada belgilanadi.
+- **Özgargan hujjat ötkazilmaydi ham, almaştirilmaydi ham:** qaysi mazmun töğriligini dastur bilmaydi. U navbatda, sababi
+  körinadi; «Davom etiş» xodim yozganini ötkazadi. Almaşuvdan kelgan, kelişuvi şart hujjatda manbadagi kelişuv endi bu mazmunga
+  tegişli emas - şu bazada soraladi.
+- **Ataylab qilingan amal tiklaş yozuvini ham öçiradi** (`settleQueued`): aks holda ötkazib, keyin bekor qilingan hujjat
+  keyingi işga tuşişda "özgargan" deb navbatga tuşar, tungi iş esa uni ötkazardi.
+- **Öçgan serverning hujjati** (`sweepUnposted`): işlab turgan server har 5 daqiqada 10 daqiqadan eski yozuvlarni tiklaydi. Server
+  tirikligini biliş yöli yöq, şuning uçun muddat zaxira bilan: şunçadan uzoq davom etgan amal boşqa serverda uzilgan
+  hisoblanadi, uning özi esa eskirgan versiya bilan rad etiladi - maʼlumot buzilmaydi.
+- Çegara: şu 10-15 daqiqa içida hujjat ikkinçi serverda qoralama bölib körinadi. Tahrir ortasida boşqa server yozgan maydon
+  tahrir muvaffaqiyatli bölsa u bilan birga ötadi (reja, O26).

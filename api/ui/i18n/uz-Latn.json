@@ -2033,6 +2033,7 @@
   "repost.stopped_user": "Qayta ötkaziş navbati töxtagan, {n} ta hujjat vaqtinça ötkazilmagan, qoldiqlar töliq emas. Administratorga murojaat qiling.",
   "err.repost_beyond": "Hujjat sanasi qayta ötkaziş davri tugaşidan keyin. Davrni uzaytirib, «Davom etiş»ni bosing",
   "errmsg.repost_beyond": "Hujjat sanasi ({date}) qayta ötkaziş davri tugaşidan ({to}) keyin. «Sanagaça» maydonida keyinroq kunni körsatib, «Davom etiş»ni bosing",
+  "err.restore_changed": "Hujjat vaqtinça bekor qilingan paytda özgartirilgan, şuning uçun u avtomatik qayta ötkazilmadi. Uni tekşirib, «Davom etiş»ni bosing",
   "repost.to": "Sanagaça",
   "repost.to_hint": "Oyni yopiş uçun uning oxirgi kunini körsatiş kifoya: keyingi hujjatlarga tegilmaydi, ularni keyinroq hisoblaysiz. Böş qolsa, oxirgi hujjatgaça.",
   "repost.done_to": "Tayyor: {date} gaça {n} ta hujjat qayta ötkazildi",

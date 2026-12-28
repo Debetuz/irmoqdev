@@ -132,7 +132,7 @@ var errorCodes = []string{
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "rejected", "configurator_disabled", "config_protected", "cross_origin",
 	"query_error", "result_too_large", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset",
-	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
+	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
 // classify — Go xatosini (HTTP status, barqaror kod) juftiga aylantiradi;
@@ -224,6 +224,8 @@ func classify(err error) (int, string) {
 		return http.StatusUnprocessableEntity, "repost_partial"
 	case errors.As(err, new(*repostBeyondError)):
 		return http.StatusConflict, "repost_beyond"
+	case errors.Is(err, errRestoreChanged):
+		return http.StatusConflict, "restore_changed"
 	case errors.Is(err, errRepostRunning):
 		return http.StatusConflict, "repost_running"
 	case errors.Is(err, errRepostStopped):

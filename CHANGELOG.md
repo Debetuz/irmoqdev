@@ -69,6 +69,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   manbada ötkazilgani uçun şu yerda ham ötib ketardi, kelişuvsiz ham. Endi hujjat ötkazilgunça tahrirdagidek band: saqlaş 409
   `document_busy` qaytaradi, oçiş esa tugaşini kutadi va "qoralama" holatini körsatmaydi. Testlar:
   `TestExchange_EditDuringImport`, `TestDocumentGet_EditStartsMeanwhile`.
+- **Uzilgan amalni tiklaş xodimning keyin yozganini almaştirmaydi.** Bitta PostgreSQL bazada ikki server işlab, biri tahrir
+  ortasida öçsa, ikkinçisidagi xodim hujjatga yozganini keyingi işga tuşiş eski mazmun bilan almaştirar, almaşuvdan kelgan
+  hujjatda esa uni kelişuvsiz ötkazib yuborardi. Endi özgartirilgan hujjat qanday bölsa şunday qoladi va sababi bilan
+  «Ketma-ketlikni tiklaş» sahifasidagi navbatga tuşadi (`restore_changed`, 4 tilda), kelişuvi şart bölsa kelişuv soraladi.
+  Ataylab bekor qilingani yoki öçirişga belgilangani qayta ötkazilmaydi. Öçgan server qoldirgan hujjatni işlab turgani
+  10-15 daqiqada özi tiklaydi. Testlar: `TestUnposted_ChangedMeanwhile`, `TestUnposted_AcceptedChanged`.
 - **Vaqtinça bekor qilingan hujjat boşqa bazaga qoralama bölib ketmaydi.** Qayta ötkaziş navbati töxtab turganda yoki hujjat
   tahrirlanayotganda almaşuv yurgizilsa, u boşqa bazada ham ötkazişdan çiqib qolardi. Testlar: `TestExchange_QueueStopped`,
   `TestExchange_QueueStoppedApproval`, `TestExchange_EditInProgress`.

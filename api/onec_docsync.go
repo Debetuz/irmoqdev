@@ -526,6 +526,9 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	if err != nil {
 		return time.Time{}, err
 	}
+	if err := checkExactVersion(ctx, header); err != nil {
+		return time.Time{}, err
+	}
 	if err := checkComplete(ctx, doc, header.Fields, sections); err != nil {
 		return time.Time{}, err
 	}

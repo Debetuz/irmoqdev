@@ -60,7 +60,7 @@ func (e *repostEnv) restart() {
 	e.srv = NewServer(e.srv.reg(), e.srv.Store)
 	e.ts = httptest.NewServer(e.srv.Routes())
 	e.t.Cleanup(e.ts.Close)
-	e.srv.RestoreUnposted(context.Background(), e.t.Logf)
+	e.srv.RestoreUnposted(e.t.Context(), e.t.Logf)
 }
 
 func (e *repostEnv) amount(name, id string) string {
@@ -274,7 +274,7 @@ func TestEditInterrupted_Approval(t *testing.T) {
 			}
 			one, two := kill(&srv.editPause), kill(&srv.editWritten)
 			next := NewServer(srv.reg(), srv.Store)
-			next.RestoreUnposted(context.Background(), t.Logf)
+			next.RestoreUnposted(t.Context(), t.Logf)
 			for _, id := range []string{one, two} {
 				if h := b.header(id); h["posted"] != true || h["amount"] != "5.00" {
 					t.Errorf("tiklangan hujjat: %v", h)
@@ -289,7 +289,7 @@ func TestEditInterrupted_Approval(t *testing.T) {
 				}
 			}
 			set("2026-12-31")
-			next.RestoreUnposted(context.Background(), t.Logf)
+			next.RestoreUnposted(t.Context(), t.Logf)
 			set("")
 			if h := b.header(id); h["posted"] != false {
 				t.Fatalf("yopiq davrga ötib ketdi: %v", h)

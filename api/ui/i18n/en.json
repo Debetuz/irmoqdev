@@ -2033,6 +2033,7 @@
   "repost.stopped_user": "The repost has stopped, documents temporarily unposted: {n}, balances are incomplete. Contact the administrator.",
   "err.repost_beyond": "The document is dated after the end date of the repost. Extend the period and press \"Continue\"",
   "errmsg.repost_beyond": "The document date {date} is after the end date of the repost ({to}). Set a later day in the \"Up to date\" field and press \"Continue\"",
+  "err.restore_changed": "The document was changed while it was temporarily unposted, so it was not posted again automatically. Check it and press \"Continue\"",
   "repost.to": "Up to date",
   "repost.to_hint": "To close a month, its last day is enough: later documents are not touched and can be recalculated afterwards. Empty means up to the last document.",
   "repost.done_to": "Done: {n} documents reposted up to {date}",

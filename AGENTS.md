@@ -871,8 +871,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     **A document the user settled leaves the queue (2026-12-28).** A
     deliberate unpost, a deletion mark or an exchange message whose source is
     unposted calls `settleQueued` in the same transaction
-    (`document.WithUnpostTx`): otherwise the nightly job posts the draft
-    again. A new path that unposts on purpose must do the same.
+    (`document.WithUnpostTx`): otherwise the nightly job, or the recovery
+    record of an earlier interrupted operation, posts the draft again. A new path that unposts on purpose must do the same.
     **While it is stopped a group action leaves its documents alone
     (2026-12-28).** `POST .../post` with `group: true` and `bulk-post` answer
     `repost_stopped` for a document still in the queue (`queuedIDs`); posting
@@ -1201,6 +1201,14 @@ and vet steps. Failed tests are printed as annotations on the run page.
     transaction it holds the old content; the data transaction replaces it
     with an `Accepted` record, which posts what the message has written.
     `Origin` keeps the recovery from being sent back as a local change.
+    **A recovery never overwrites a later change (2026-12-28).** The record
+    names the document version it may post (`Version`) and the one the
+    operation itself wrote (`Written`, `document.WithUpdateTx`); at any other
+    version somebody else changed the document: it stays as it is and goes to
+    the queue with `errRestoreChanged`. `Token` tells whose record it is - no
+    record or another token means the document is already settled. Bind a new
+    write path of a temporary unpost the same way, and never write the stored
+    content with version -1.
 
 ## Workflow discipline
 

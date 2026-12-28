@@ -31,7 +31,7 @@ func TestRun_RestoresInterruptedEdit(t *testing.T) {
 	for _, q := range []string{
 		"UPDATE document_note SET posted = 0, title = 'yangi', version = version + 2",
 		"INSERT INTO irmoq_settings (key, value) SELECT 'unposted/Note/' || id, " +
-			`'{"kind":"document","object":"Note","id":"' || id || '","fields":{"title":"eski","date":"2026-01-05T09:00:00Z"},"version":' || (version - 1) || '}' FROM document_note`,
+			`'{"kind":"document","object":"Note","id":"' || id || '","fields":{"title":"eski","date":"2026-01-05T09:00:00Z"},"version":' || (version - 1) || ',"written":' || version || '}' FROM document_note`,
 	} {
 		if _, err := eng.DB().Exec(q); err != nil {
 			t.Fatalf("%s: %v", q, err)

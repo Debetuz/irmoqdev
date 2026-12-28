@@ -19,7 +19,7 @@ func TestRun_RestoresInterruptedEdit(t *testing.T) {
 		for _, q := range []string{
 			"CREATE TABLE IF NOT EXISTS irmoq_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
 			"INSERT INTO document_note (id, title, date, posted, deleted, version, created_at, updated_at) VALUES ('" + id + "', 'yangi', '" + at + "', FALSE, FALSE, 5, '" + at + "', '" + at + "')",
-			"INSERT INTO irmoq_settings (key, value) VALUES ('unposted/Note/" + id + `', '{"kind":"document","object":"Note","id":"` + id + `","fields":{"title":"eski","date":"2026-01-05T09:00:00Z"},"version":4}')`,
+			"INSERT INTO irmoq_settings (key, value) VALUES ('unposted/Note/" + id + `', '{"kind":"document","object":"Note","id":"` + id + `","fields":{"title":"eski","date":"2026-01-05T09:00:00Z"},"version":4,"written":5}')`,
 		} {
 			if _, err := db.Exec(q); err != nil {
 				t.Fatalf("%s: %v", q, err)

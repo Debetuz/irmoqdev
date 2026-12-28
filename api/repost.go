@@ -201,13 +201,24 @@ func (s *Server) queuedIDs(ctx context.Context) (map[string]*repostItem, error) 
 	return ids, nil
 }
 
+// docRef - hujjat: sxemadagi nomi va id'si.
+type docRef struct{ Doc, ID string }
+
 // settleQueued - hujjat ataylab ötkazilmagan holda qoldirildi (ötkazişdan çiqarildi, öçirişga belgilandi, almaşuv manbasida
 // ötkazilmagan): töxtagan navbat uni endi qayta ötkazmaydi. Bekor qiliş tranzaksiyasi içida çaqiriladi: aks holda atayin
 // qoralama bilan uzilişdan qolgan qoralamani farqlab bölmaydi. Element röyxatda qoladi - navbat boşlanğiçi surilmasin.
-func settleQueued(ctx context.Context, tx storage.Tx, ids ...string) error {
+// Oldingi, uzilgan amaldan qolgan tiklaş yozuvi ham kerak emas (unposted.go).
+func settleQueued(ctx context.Context, tx storage.Tx, docs ...docRef) error {
 	ts, ok := tx.(storage.SettingsStore)
 	if !ok {
 		return nil
+	}
+	ids := make([]string, len(docs))
+	for i, d := range docs {
+		ids[i] = d.ID
+		if err := storage.DropSetting(ctx, tx, unpostedKey(d.Doc, d.ID)); err != nil {
+			return err
+		}
 	}
 	settle := func(q *repostQueue) (changed bool) {
 		if q == nil {

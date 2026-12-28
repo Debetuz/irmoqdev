@@ -247,7 +247,7 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 	if s.editPause != nil {
 		s.editPause()
 	}
-	cause := document.Update(ctx, s.Store, doc, id, header, sections)
+	cause := document.Update(document.WithUpdateTx(ctx, u.wrote), s.Store, doc, id, header, sections)
 	if cause == nil {
 		if s.editWritten != nil {
 			s.editWritten()

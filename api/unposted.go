@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -26,17 +28,24 @@ import (
 // Bazalar almaşuvi ham şunday (0.62, exchange.go): Origin - mazmun kelgan tugun; xabar yozilgaç yozuv Accepted bilan
 // almaşadi - yangi mazmun bazada turibdi, faqat ötkaziş qolgan.
 //
+// Tiklaş hujjatda keyin yozilganini heç qaçon almaştirmaydi (0.62): yozuv versiyalarga bog'langan, boşqa versiyadagi hujjat -
+// demak uni ikkinçi serverdagi xodim, sörov tili yoki taşqi dastur özgartirgan (errRestoreChanged) - qanday bölsa şunday navbatga
+// tuşadi. Yozuvni almaştirgan yoki öçirgan boşqa amal bölsa (Token) hujjatga umuman tegilmaydi: u bilan öşa amal şuğullanadi.
+//
 // Yozuvning yakuni uçta, hammasida hujjat ötkazilgan yoki körinib turadi:
 //   - amal oxirigaça bordi - yozuv öçirilgan;
 //   - ötkazilgan mazmun qaytarildi (restoreUnposted): amalning özida, keyingi işga tuşişda (RestoreUnposted, sörovlar qabul
-//     qilinişidan oldin) yoki baza vaqtinça javob bermagan bölsa u qaytgaç (restoreLater);
-//   - qaytarib bölmadi (masalan qoldiqni boşqa hujjat işlatgan) - hujjat qayta ötkaziş navbatida, sababi bilan (queueUnposted).
+//     qilinişidan oldin), baza vaqtinça javob bermagan bölsa u qaytgaç (restoreLater) yoki yozuvni qoldirgan server öçgan
+//     bölsa öşa bazadagi boşqa serverda (sweepUnposted);
+//   - qaytarib bölmadi (masalan qoldiqni boşqa hujjat işlatgan yoki uni kimdir özgartirgan) - hujjat qayta ötkaziş navbatida, sababi bilan (queueUnposted).
 
 const unpostedPrefix = "unposted/"
 
 type unpostedDoc struct {
 	exObject           // ötkazilgan mazmuni: sarlavha maydonlari, sana va tabel qismlari
-	Version  int64     `json:"version"` // bekor qilingandan keyingi versiya: hujjatda ham şu bölsa mazmunga tegilmagan
+	Token    string    `json:"token"`             // şu yozuv; öşa kalitda boşqasi tursa hujjat endi boşqa amalniki
+	Version  int64     `json:"version"`           // ötkaziladigan mazmun versiyasi: bekor qilingandan (Accepted - xabar yozilgandan) keyingi
+	Written  int64     `json:"written,omitempty"` // şu amalning özi yozgan, hali ötkazilmagan yangi mazmun versiyasi
 	Print    string    `json:"print,omitempty"`
 	User     string    `json:"user,omitempty"`
 	At       time.Time `json:"at"`
@@ -47,7 +56,7 @@ type unpostedDoc struct {
 // newUnposted - ötkazilgan hujjatning yozuvi; bazaga save bilan tuşadi. header, sections - fetchDocument natijasi.
 func newUnposted(doc *metadata.DocumentDef, header storage.Record, sections map[string][]map[string]any, user string) (*unpostedDoc, error) {
 	u := &unpostedDoc{exObject: exObject{Kind: "document", Object: doc.Name, ID: header.ID, Fields: map[string]any{}, Sections: map[string][]map[string]any{}},
-		Version: recordVersion(header) + 1, User: user, At: time.Now().UTC()}
+		Token: uuid.NewString(), Version: recordVersion(header) + 1, User: user, At: time.Now().UTC()}
 	names := []string{metadata.DocumentDateColumn}
 	for _, f := range doc.HeaderFields {
 		names = append(names, f.Name)
@@ -82,7 +91,9 @@ func newUnposted(doc *metadata.DocumentDef, header storage.Record, sections map[
 	return u, nil
 }
 
-func (u *unpostedDoc) key() string { return unpostedPrefix + u.Object + "/" + u.ID }
+func unpostedKey(doc, id string) string { return unpostedPrefix + doc + "/" + id }
+
+func (u *unpostedDoc) key() string { return unpostedKey(u.Object, u.ID) }
 
 // save - bekor qiliş tranzaksiyasi içida (document.WithUnpostTx).
 func (u *unpostedDoc) save(ctx context.Context, tx storage.Tx) error {
@@ -95,6 +106,17 @@ func (u *unpostedDoc) save(ctx context.Context, tx storage.Tx) error {
 		return err
 	}
 	return ts.SetSetting(ctx, u.key(), string(b))
+}
+
+// wrote - yangi mazmun yozilayotgan tranzaksiya içida (document.WithUpdateTx): tiklaş uni öz yozuvi deb taniydi. Orada boşqa
+// odam yozgan bölsa (before) belgilanmaydi - uning yozgani almaştirilmasin.
+func (u *unpostedDoc) wrote(ctx context.Context, tx storage.Tx, before, after int64) error {
+	if before != u.Version {
+		return nil
+	}
+	rec := *u
+	rec.Written = after
+	return rec.save(ctx, tx)
 }
 
 // drop - hujjat ötkazildi (ötkaziş tranzaksiyasi içida, withPostTx) yoki navbatga tuşdi.
@@ -152,62 +174,114 @@ func putSections(ctx context.Context, tx storage.Tx, doc *metadata.DocumentDef, 
 	return nil
 }
 
-// current - hujjatning hozirgi qatori; nil - yozuv eskirgan (hujjat ötkazilgan, belgilangan yoki öçirilgan).
-func (s *Server) currentUnposted(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc) (*storage.Record, error) {
+// errRestoreChanged - vaqtinça bekor qilingan hujjatni qaytariladigan mazmunidan keyin kimdir özgartirgan.
+var errRestoreChanged = errors.New("hujjat vaqtinça bekor qilingan paytda özgartirilgan, şuning uçun özi qayta ötkazilmadi - tekşirib ötkazing")
+
+func decodeUnposted(v string) (*unpostedDoc, error) {
+	u, dec := &unpostedDoc{}, json.NewDecoder(strings.NewReader(v))
+	dec.UseNumber()
+	return u, dec.Decode(u)
+}
+
+// currentUnposted - yozuvning bazadagi holati va hujjatning hozirgi qatori; nil - hal bölgan: yozuv öçirilgan yoki boşqa
+// amalniki, hujjat ötkazilgan, belgilangan yoki öçirilgan.
+func (s *Server) currentUnposted(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc) (*unpostedDoc, *storage.Record, error) {
+	ss, err := s.settings()
+	if err != nil {
+		return nil, nil, err
+	}
+	v, _, err := ss.Setting(ctx, u.key())
+	if err != nil || v == "" {
+		return nil, nil, err
+	}
+	rec, err := decodeUnposted(v)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", u.key(), err)
+	}
+	if rec.Token != u.Token {
+		return nil, nil, nil
+	}
 	recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: u.ID}}})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(recs) == 0 || recs[0].Fields["posted"] == true || recs[0].Fields["deleted"] == true {
-		return nil, s.inTx(ctx, func(tx storage.Tx) error { return u.drop(ctx, tx) })
+		return nil, nil, s.inTx(ctx, func(tx storage.Tx) error { return rec.drop(ctx, tx) })
 	}
-	return &recs[0], nil
+	return rec, &recs[0], nil
+}
+
+type exactVersionKey struct{}
+
+// withExactVersion - postStoredCtx hujjatni faqat şu versiyada ötkazadi, aks holda errRestoreChanged.
+func withExactVersion(ctx context.Context, version int64) context.Context {
+	return context.WithValue(ctx, exactVersionKey{}, version)
+}
+
+func checkExactVersion(ctx context.Context, header storage.Record) error {
+	if v, ok := ctx.Value(exactVersionKey{}).(int64); ok && v != recordVersion(header) {
+		return errRestoreChanged
+	}
+	return nil
 }
 
 // restoreUnposted - hujjatning ötkazilgan mazmunini qaytarib, uni ötkazadi. Kelişuv va töliqlik söralmaydi: şu mazmun
-// ötkazilgan edi (withPostedBefore).
+// ötkazilgan edi (withPostedBefore). Hujjat keyin özgargan bölsa unga tegilmaydi - errRestoreChanged.
 func (s *Server) restoreUnposted(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc) error {
-	cur, err := s.currentUnposted(ctx, doc, u)
-	if err != nil || cur == nil {
+	rec, cur, err := s.currentUnposted(ctx, doc, u)
+	if err != nil || rec == nil {
 		return err
 	}
 	ctx = storage.WithAuditUser(ctx, u.User)
 	if u.Origin != "" {
 		ctx = storage.WithChangeOrigin(ctx, u.Origin)
 	}
-	if v := recordVersion(*cur); !u.Accepted && v != u.Version {
+	switch v := recordVersion(*cur); {
+	case v == rec.Version:
+	case v == rec.Written:
+		rec.Version, rec.Written = v+1, 0
 		err := s.inTx(ctx, func(tx storage.Tx) error {
 			if err := tx.Update(ctx, postgres.DocumentTable(doc.Name), u.ID, exchangeFields(u.Fields), v); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", doc.Name, u.ID, err)
 			}
-			return putSections(ctx, tx, doc, u.ID, u.Sections)
+			if err := putSections(ctx, tx, doc, u.ID, u.Sections); err != nil {
+				return err
+			}
+			return rec.save(ctx, tx)
 		})
 		if err != nil {
 			return err
 		}
+	default:
+		return errRestoreChanged
 	}
-	_, err = s.postStoredCtx(withPostTx(withPostedBefore(ctx), u.drop), u.User, doc, u.ID)
+	_, err = s.postStoredCtx(withPostTx(withExactVersion(withPostedBefore(ctx), rec.Version), rec.drop), u.User, doc, u.ID)
 	if errors.Is(err, posting.ErrAlreadyPosted) {
 		return nil
 	}
 	return err
 }
 
+// changedPrint - heç qaysi mazmunga mos kelmaydigan iz: kelişuv şart bölsa u şu bazada soraladi.
+const changedPrint = "changed"
+
 // queueUnposted - ötkazilgan mazmunini qaytarib bölmagan hujjat qayta ötkaziş navbatiga tuşadi: ogohlantiriş, sahifa va
 // «Davom etiş» uni körsatadi va sababi tuzatilgaç ötkazadi.
 func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc, cause error) error {
-	cur, err := s.currentUnposted(ctx, doc, u)
-	if err != nil || cur == nil {
+	rec, cur, err := s.currentUnposted(ctx, doc, u)
+	if err != nil || rec == nil {
 		return err
 	}
 	day := docDateOf(cur.Fields)
-	it := repostItem{Doc: doc.Name, ID: u.ID, Period: day, Date: day, Print: u.Print}
-	if u.Accepted && doc.Approval != nil && doc.Approval.RequireForPost { // manbada kelişilgan
+	it := repostItem{Doc: doc.Name, ID: u.ID, Period: day, Date: day, Print: rec.Print}
+	if rec.Accepted && doc.Approval != nil && doc.Approval.RequireForPost { // manbada kelişilgan: şu mazmun kelişuvsiz ötadi, özgargani - yöq
 		header, sections, err := s.fetchDocument(ctx, doc, u.ID)
 		if err != nil {
 			return err
 		}
-		if it.Print, err = approvalPrint(doc, header.Fields, sections); err != nil {
+		if recordVersion(header) != rec.Version {
+			it.Print = changedPrint
+		} else if it.Print, err = approvalPrint(doc, header.Fields, sections); err != nil {
 			return err
 		}
 	}
@@ -244,7 +318,7 @@ func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u
 		if err := writeSetting(ctx, ts, settingRepostLast, rep); err != nil {
 			return err
 		}
-		return u.drop(ctx, tx)
+		return rec.drop(ctx, tx)
 	})
 	if err == nil {
 		s.publishRepost(false) // ogohlantiriş hamma oçiq sahifada
@@ -336,30 +410,71 @@ func (s *Server) restoreLater(ctx context.Context, doc *metadata.DocumentDef, u 
 // RestoreUnposted - işga tuşişda: oldingi safar yarmida uzilgan amallarning hujjatlari ötkazilgan mazmuniga qaytadi, tekşirilmay
 // qolgan qayta ötkaziş tekşiriladi. Sörovlar qabul qilinişidan va reglament işlaridan OLDIN çaqiriladi.
 func (s *Server) RestoreUnposted(ctx context.Context, logf func(string, ...any)) {
-	s.restoreInterrupted(ctx, logf)
+	s.restoreInterrupted(ctx, s.interrupted(ctx, logf), logf)
 	if err := s.recheckStopped(ctx, logf); err != nil {
 		logf("DIQQAT: yarmida uzilgan qayta ötkaziş tekşirilmadi: %v", err)
 	}
+	go s.watchUnposted(ctx, logf)
 }
 
-func (s *Server) restoreInterrupted(ctx context.Context, logf func(string, ...any)) {
+// unpostedStale - yozuv şundan eski bölsa uni qoldirgan amal tugamagan: öşa bazadagi boşqa server öçgan. Tirik serverning
+// amali (katta almaşuv xabari ham) bunga yetmaydi; yetsa ham maʼlumot buzilmaydi, uning özi eskirgan versiya bilan rad etiladi.
+const unpostedStale = 10 * time.Minute
+
+// watchUnposted - bitta PostgreSQL bazada bir neçta server işlaganda biri tahrir ortasida öçsa, hujjat u qayta işga
+// tuşguniça qolganlarida qoralama bölib turmasin.
+func (s *Server) watchUnposted(ctx context.Context, logf func(string, ...any)) {
+	t := time.NewTicker(unpostedStale / 2)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.sweepUnposted(ctx, unpostedStale, logf)
+		}
+	}
+}
+
+func (s *Server) sweepUnposted(ctx context.Context, stale time.Duration, logf func(string, ...any)) {
+	ctx, release, err := s.gate.enter(noGateWait(ctx)) // qayta ötkaziş ketmoqda - keyingi safar
+	if err != nil {
+		return
+	}
+	defer release()
+	var list []unpostedItem
+	for _, x := range s.interrupted(ctx, logf) {
+		if time.Since(x.u.At) < stale {
+			continue
+		}
+		free, err := s.docs.edit(x.u.ID)
+		if err != nil { // şu serverning özi bajarmoqda
+			continue
+		}
+		defer free()
+		list = append(list, x)
+	}
+	s.restoreInterrupted(ctx, list, logf)
+}
+
+// interrupted - bazadagi hamma tiklaş yozuvlari, hujjat sanasi tartibida.
+func (s *Server) interrupted(ctx context.Context, logf func(string, ...any)) []unpostedItem {
 	sl, ok := s.Store.(storage.SettingsLister)
 	if !ok {
-		return
+		return nil
 	}
 	all, err := sl.AllSettings(ctx)
 	if err != nil {
 		logf("DIQQAT: yarmida uzilgan amallar tekşirilmadi: %v", err)
-		return
+		return nil
 	}
 	var list []unpostedItem
 	for k, v := range all {
 		if !strings.HasPrefix(k, unpostedPrefix) || v == "" {
 			continue
 		}
-		u, dec := &unpostedDoc{}, json.NewDecoder(strings.NewReader(v))
-		dec.UseNumber()
-		if err := dec.Decode(u); err != nil {
+		u, err := decodeUnposted(v)
+		if err != nil {
 			logf("DIQQAT: %s öqilmadi, hujjatni tekşiring: %v", k, err)
 			continue
 		}
@@ -374,6 +489,10 @@ func (s *Server) restoreInterrupted(ctx context.Context, logf func(string, ...an
 	slices.SortFunc(list, func(a, b unpostedItem) int {
 		return cmp.Or(cmp.Compare(day(a.u), day(b.u)), cmp.Compare(a.u.ID, b.u.ID))
 	})
+	return list
+}
+
+func (s *Server) restoreInterrupted(ctx context.Context, list []unpostedItem, logf func(string, ...any)) {
 	left := s.restoreAll(ctx, list, func(x unpostedItem) {
 		logf("yarmida uzilgan amal: Document.%s %s ötkazildi", x.doc.Name, x.u.ID)
 	})
