@@ -139,11 +139,14 @@ Platforma (IRMOQ):
   birinçi raqamini. Ikki hujjat raqamlari aralaş berilgan bölsa, navbatda oldin turgan hujjat "keyingi" deb olinadi. Natija -
   keraksiz qayta ötkaziş, maʼlumot buzilmaydi. 0.63.0 da paydo böldi. Yeçim: topilgan hujjat uçun ham `ownSeq`
   solişturilsin (8-topilma).
-- [ ] O39. Hisob-kitob registrini qayta hisoblaş (`handleCalcRegisterRecalculate`, `api/calcrecalc.go`) yozuvlarni tranzaksiyadan oldin
-  öqiydi va qulf olmaydi. Ikki qayta hisoblaş bir vaqtga tuşsa, tuzatiş ikki marta yoziladi; oraga asl hujjatning
-  bekor qilinişi kirsa, tuzatiş egasiz qoladi. Yig'indi keyingi qayta hisoblaşgaça notöğri, u esa ikkalasini ham tuzatadi.
-  SQLite va PostgreSQL'da takrorlangan (O33 paytida topildi, 2026-12-29). Yeçim: registr böyiça bitta qulf (qayta hisoblaş,
-  ötkaziş va Unpost) va qulf ostida qayta öqiş.
+- [x] O39. Hisob-kitob registrini qayta hisoblaş (`api/calcrecalc.go`) tuzatişlarni registrning qulfi ostida qayta öqib yozadi
+  (`document.RecalcLock`). Avval yozuvlar tranzaksiyadan oldin öqilardi va qulf yöq edi: ikki qayta hisoblaş bir vaqtga
+  tuşsa, tuzatiş ikki marta yozilardi, oraga asl hujjatning bekor qilinişi yoki tahriri kirsa, tuzatiş egasiz qolardi
+  (SQLite'da ham). Bekor qiliş va tahrir şu qulfni oladi, ötkaziş olmaydi: yangi yozuvni keyingi qayta hisoblaş hisobga
+  oladi. Testlar: `api/calcrecalc_race_test.go`. **0.63.2 ga kiradi**.
+- [ ] O40. Hisob-kitob registrini qayta hisoblaş taqiqlaş sanasini tekşirmaydi: `registration_period` yopilgan davrda bölsa ham
+  tuzatiş yoziladi. Mapping va ötkaziş bunday yozuvni rad etadi. SQLite va PostgreSQL'da takrorlangan (O39 paytida topildi,
+  2026-12-29). Yeçim: sana Commit oldidan tekşirilsin; yopilgan davrdagi yetim tuzatişni öçiriş qoidasi ham belgilansin.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va

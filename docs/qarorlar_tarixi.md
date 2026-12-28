@@ -6518,7 +6518,7 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   sana böyiça bir marta tekşiriladi. 22 000 provodka, PostgreSQL: birinçi yoziş 3,9 -> 0,8 s, qayta yoziş 8,1 -> 0,4 s.
 - **Yangi kalit kutilmaydi.** Mapping hamma maʼlum kalit bilan boşidan boşlanadi; kalitlar faqat köpayadi, demak takror çekli.
   Unpost `storage.LockMore` bilan sinab köradi, band bölsa boşidan boşlaydi (5 marta, keyin `ErrStaleState`).
-- **Qolgani:** qayta hisoblaş tuzatişlarida (`api/calcrecalc.go`) umumiy qulf hali yöq - O39.
+- **Qolgani:** qayta hisoblaş tuzatişlarida (`api/calcrecalc.go`) umumiy qulf yöq edi - O39, pastda alohida bölim.
 
 ## PostgreSQL bilan aloqa jim qolganda (2026-12-29)
 
@@ -6539,3 +6539,18 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   daqiqa) gaça kutadi, bazadagi qulf esa 1 daqiqada boşaydi. Baza katta javobni yuborayotganda tarmoq jim qolsa, uni faqat TCP
   muddati uzadi (`tcp_user_timeout`, Windows'da yöq). PgBouncer `transaction` rejimida ulaniş sozlamasi boşqa mijozlarga ham
   ötadi: u yerda muddatni bazaning özida beriş kerak.
+
+## Hisob-kitob registrini qayta hisoblaş qulf ostida (2026-12-29)
+
+- **Nima buzilgan edi.** Yozuvlar tranzaksiyadan oldin öqilib, tuzatişlar qulfsiz yozilardi. Tuzatiş - farq, uning summasi
+  registrdagi oldingi tuzatişlarga bog'liq: ikkinçi qayta hisoblaş birinçisining natijasini körmasa, farq ikki marta yoziladi.
+  Unpost tuzatişlarni `recorder_id` böyiça öçiradi, lekin undan keyin yozilgani egasiz qolardi. SQLite'da ham şunday edi.
+- **Butun registrga bitta kalit** (`document.RecalcLock`, `calc:<registr>`). Xodim yoki siqib çiqariş guruhi böyiça kalitlar
+  tanlanmadi: qayta hisoblaş baribir registrni töliq öqiydi va uni faqat admin yurgizadi, minglab kalitning foydasi yöq.
+- **Ötkaziş kalitni olmaydi.** Qayta hisoblaşdan keyin ötkazilgan hujjat ham keyingi qayta hisoblaşni talab qiladi, demak
+  kutişning maʼnosi yöq. Unpost esa kalitni faqat hujjatning şu registrda yozuvi va rejada `prorate` turi bölsa oladi.
+- **Avval qulfsiz qaraladi.** Tuzatadigan narsa bölmasa, tranzaksiya oçilmaydi: takroriy çaqiruv heç kimni kuttirmaydi. Bor bölsa,
+  hisob qulf ostida boşidan qilinadi, birinçi natija yozilmaydi.
+- **Narxi.** Qulf turgan vaqt (öqiş, hisob va yoziş): 10 000 yozuvda PostgreSQL 0,2 s, SQLite 0,4 s; 90 000 yozuvda 2 s va 5 s.
+  SQLite'da yozuvçi bitta, şuning uçun u yerda şu vaqt hamma yozişni kuttiradi.
+- **Qolgani:** taqiqlaş sanasi tekşirilmaydi, tuzatiş yopilgan davrga ham yoziladi - O40.

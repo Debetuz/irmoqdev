@@ -9,7 +9,7 @@ import (
 )
 
 // stepStore - amalning aniq bir qadamida boşqa amalni bajaradigan ombor qobig'i: poyga uxlab turmasdan, har safar bir xil
-// takrorlanadi. at - har qadamdan OLDIN çaqiriladi: "begin", "lock <registrlar>", "insert <jadval>".
+// takrorlanadi. at - har qadamdan OLDIN çaqiriladi: "begin", "lock <registrlar>", "insert <jadval>", "delete <jadval>".
 type stepStore struct {
 	storage.Engine
 	stepStoreExtra
@@ -92,6 +92,11 @@ func (t *stepTx) Lock(ctx context.Context, keys []storage.LockKey) error {
 func (t *stepTx) BulkInsert(ctx context.Context, table string, recs []storage.Record) error {
 	t.h.step("insert " + table)
 	return t.lostTx.BulkInsert(ctx, table, recs)
+}
+
+func (t *stepTx) DeleteWhere(ctx context.Context, table string, where []storage.Condition) (int64, error) {
+	t.h.step("delete " + table)
+	return t.lostTx.DeleteWhere(ctx, table, where)
 }
 
 func (t *stepTx) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {

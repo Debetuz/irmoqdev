@@ -1261,7 +1261,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     from another document's entries (chart mapping) are written holding the
     source accounts too, and `Unpost` reads them again under its locks, also
     when the first read found none; a key found there goes through
-    `storage.LockMore`, which restarts instead of waiting. Inside an open
+    `storage.LockMore`, which restarts instead of waiting. Corrections of a
+    calculation register are written under the register's key
+    (`document.RecalcLock`), from rows read after it was taken; `Unpost`
+    takes the same key. Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
     through `storage.ReaderOf(tx)`. A service table is created before the
@@ -1269,8 +1272,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     create it at once collide. `TestMappingMaterialize_LockOrder`,
     `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged`,
     `TestUnpost_LogTableFirstUse`, `TestMappingMaterialize_PoolOfOne`,
-    `TestMappingMaterialize_HoldsSource` and `TestUnpost_MappingKeyBusy`
-    show it.
+    `TestMappingMaterialize_HoldsSource`, `TestUnpost_MappingKeyBusy`,
+    `TestCalcRecalculate_ChangedMeanwhile` and
+    `TestCalcRecalculate_WaitsForUnpost` show it.
 
 87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**
     When the network goes silent (the socket is open, nothing arrives),

@@ -650,6 +650,13 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		}
 	}
 
+	for _, cr := range doc.PostCalcRegisterDefs() { // qayta hisoblaş şu yozuvlarga tuzatiş yozib ulgurmasin
+		if cr.Chart().Prorates() && len(sideIDs[postgres.CalcRegisterTable(cr.Name)]) > 0 {
+			lk := RecalcLock(cr.Name)
+			ledgerLockByHash[lk.Register+"|"+lk.Key.Hash()] = lk
+		}
+	}
+
 	// Amaldagi `non_negative` qoidalari tranzaksiyadan OLDIN öqiladi: `unless` konstantasi `store` orqali, yaʼni
 	// puldagi boşqa ulaniş bilan öqiladi - tranzaksiya içida u ikkinçi ulanişni kutib, köp parallel amalda hammasi
 	// osilib qolardi (2026-12-27 sinovi, posting/post.go bilan bir xil).
@@ -1442,6 +1449,12 @@ type schemaKey struct{}
 // topiş uçun kerak (hujjat taʼrifining özi ularni bilmaydi). Berilmasa bu qatorlar öçirilmaydi (avvalgi xatti-harakat).
 func WithSchema(ctx context.Context, reg *metadata.SchemaRegistry) context.Context {
 	return context.WithValue(ctx, schemaKey{}, reg)
+}
+
+// RecalcLock - hisob-kitob registri tuzatişlarining qulfi (O39): qayta hisoblaş va asl yozuvni öçiradigan bekor qiliş
+// navbat bilan işlaydi. Ötkaziş uni olmaydi: yangi yozuvni keyingi qayta hisoblaş hisobga oladi.
+func RecalcLock(register string) storage.LockKey {
+	return storage.LockKey{Register: "calc:" + register}
 }
 
 // finder - storage.Engine yoki oçiq tranzaksiya (storage.TxReader).

@@ -28,6 +28,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tahrirda 20 soniya, boşqa amallarda 1 daqiqa buyruq kelmasa (avval TCP muddati, odatda 2 soat). 1 daqiqa har ulanişga
   `idle_in_transaction_session_timeout` bilan qöyiladi; bazada yoki DSN'da boşqa qiymat berilgan bölsa, öşa qoladi.
   Testlar: `TestEdit_NetworkSilent`, `TestSilentNetwork`.
+- **Hisob-kitob registrini qayta hisoblaş tuzatişni ikki marta yozmaydi.** Ikki qayta hisoblaş (`recalculate`) bir vaqtga
+  tuşsa, bitta tuzatiş ikki marta yozilardi. Oraga asl hujjatning bekor qilinişi yoki tahriri kirsa, öçgan yozuvning
+  tuzatişi registrda qolardi. Yig'indi keyingi qayta hisoblaşgaça notöğri turardi. Endi yozuvlar registrning qulfi ostida
+  qayta öqiladi. Tuzatişlar yozilayotganda şu registrdagi hujjatni bekor qiliş va tahrirlaş kutadi: PostgreSQL'da 10 000
+  yozuvda 0,2 s, 90 000 yozuvda 2 s. Ilgari qolgan ortiqça tuzatişlarni qayta hisoblaş özi tuzatadi. Testlar:
+  `TestCalcRecalculate_ChangedMeanwhile`, `TestCalcRecalculate_WaitsForUnpost`.
 
 ## 0.63.0 (2026-12-28)
 

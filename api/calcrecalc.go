@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"sort"
@@ -9,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -25,6 +27,9 @@ import (
 // `registration_period` = so'ralgan vaqt; manfiy ham bo'lishi mumkin). Takroriy chaqiruv — farq yo'q bo'lsa hech narsa yozmaydi
 // (idempotent). Siqib chiqaruvchi hujjat Unpost/Post qilinsa — keyingi recalculate farqni qaytadan tuzatadi. Asl yozuvi
 // o'chirilgan (Unpost) tuzatishlar (yetim) olib tashlanadi - 2026-12-20 dan Unpost ularni özi öçiradi, bu faqat eski bazalar uçun. Faqat tuzatish yozuvlari tegiladi; asl yozuvlar o'zgarmaydi. Faqat admin.
+//
+// Yoziş registrning qulfi ostida (O39): ikkinçi qayta hisoblaş ham, asl yozuvning bekor qilinişi ham (document.RecalcLock)
+// uning tugaşini kutadi. Tuzatiş kerakmi - avval qulfsiz qaraladi, yozişdan oldin esa hammasi qulf ostida qayta öqiladi.
 // Tuzatishlar /effective ro'yxatida va /base yig'indisida ko'rinadi (yig'indi = haqiqiy summa).
 
 // Tuzatiş qatorining recorder kaliti metadata'da: hujjat bekor qilinganda (document.Unpost) ham şu kalit bilan öçiriladi.
@@ -81,15 +86,98 @@ func (s *Server) handleCalcRegisterRecalculate(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	table := postgres.CalcRegisterTable(cr.Name)
-	recs, err := s.Store.Find(r.Context(), storage.Query{Table: table, OrderBy: []string{"period_start", "id"}, Limit: translateMaxRows + 1})
+	job := &recalcJob{cr: cr, regPeriod: regPeriod, from: from, to: to}
+	res, err := job.run(r.Context(), s.Store)
 	if err != nil {
-		writeError(w, fmt.Errorf("calculation_register %q: o'qishda xato: %w", cr.Name, err))
+		writeError(w, err)
 		return
 	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+type recalcJob struct {
+	cr        *metadata.CalculationRegisterDef
+	regPeriod time.Time
+	from, to  *time.Time
+}
+
+type recalcPlan struct {
+	rows    []storage.Record // yangi tuzatişlar
+	shown   []map[string]any
+	orphans []string // asl yozuvi yöq tuzatişlarning recorder_id'lari
+}
+
+func (p *recalcPlan) empty() bool { return len(p.rows) == 0 && len(p.orphans) == 0 }
+
+func (j *recalcJob) run(ctx context.Context, store storage.Engine) (map[string]any, error) {
+	p, err := j.plan(ctx, store)
+	if err != nil {
+		return nil, err
+	}
+	removed := 0
+	if !p.empty() {
+		if p, removed, err = j.write(ctx, store); err != nil {
+			return nil, err
+		}
+	}
+	return map[string]any{"created": len(p.rows), "orphans_removed": removed, "corrections": p.shown}, nil
+}
+
+func (j *recalcJob) write(ctx context.Context, store storage.Engine) (p *recalcPlan, removed int, err error) {
+	table := postgres.CalcRegisterTable(j.cr.Name)
+	tx, err := store.BeginTx(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback(ctx)
+		}
+	}()
+	if err := tx.Lock(ctx, []storage.LockKey{document.RecalcLock(j.cr.Name)}); err != nil {
+		return nil, 0, err
+	}
+	rd, err := storage.ReaderOf(tx)
+	if err != nil {
+		return nil, 0, err
+	}
+	if p, err = j.plan(ctx, rd); err != nil {
+		return nil, 0, err
+	}
+	for _, rid := range p.orphans {
+		n, err := tx.DeleteWhere(ctx, table, []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpEq, Value: rid}, {Column: "recorder_type", Op: storage.OpEq, Value: calcRecalcRecorder},
+		})
+		if err != nil {
+			return nil, 0, fmt.Errorf("yetim tuzatishlarni o'chirishda xato: %w", err)
+		}
+		removed += int(n)
+	}
+	if len(p.rows) > 0 {
+		if err := tx.BulkInsert(ctx, table, p.rows); err != nil {
+			return nil, 0, fmt.Errorf("tuzatishlarni yozishda xato: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, 0, err
+	}
+	committed = true
+	return p, removed, nil
+}
+
+// plan - registrdagi yozuvlardan kerakli tuzatişlar; heç narsa yozmaydi.
+func (j *recalcJob) plan(ctx context.Context, rd interface {
+	Find(ctx context.Context, q storage.Query) ([]storage.Record, error)
+}) (*recalcPlan, error) {
+	cr := j.cr
+	table := postgres.CalcRegisterTable(cr.Name)
+	recs, err := rd.Find(ctx, storage.Query{Table: table, OrderBy: []string{"period_start", "id"}, Limit: translateMaxRows + 1})
+	if err != nil {
+		return nil, fmt.Errorf("calculation_register %q: o'qishda xato: %w", cr.Name, err)
+	}
 	if len(recs) > translateMaxRows {
-		writeError(w, fmt.Errorf("calculation_register %q: %d dan ortiq yozuv", cr.Name, translateMaxRows))
-		return
+		return nil, fmt.Errorf("calculation_register %q: %d dan ortiq yozuv", cr.Name, translateMaxRows)
 	}
 
 	keyAttrs := cr.DisplaceBy
@@ -119,8 +207,7 @@ func (s *Server) handleCalcRegisterRecalculate(w http.ResponseWriter, r *http.Re
 			for _, f := range cr.Resources {
 				d, derr := decimal.NewFromString(fmt.Sprint(rec.Fields[f.Name]))
 				if derr != nil {
-					writeError(w, fmt.Errorf("resurs %q qiymati son emas: %w", f.Name, derr))
-					return
+					return nil, fmt.Errorf("resurs %q qiymati son emas: %w", f.Name, derr)
 				}
 				ci.sums[f.Name] = ci.sums[f.Name].Add(d)
 			}
@@ -140,14 +227,14 @@ func (s *Server) handleCalcRegisterRecalculate(w http.ResponseWriter, r *http.Re
 	eff := effectiveIntervals(cr.Chart(), nominalRows)
 
 	var newRecs []storage.Record
-	var out []map[string]any
+	out := []map[string]any{}
 	for i, rec := range nominal {
 		row := nominalRows[i]
 		ct, _ := cr.Chart().Type(row.typ)
 		if ct == nil || !ct.Prorate {
 			continue
 		}
-		if from != nil && row.start.Before(*from) || to != nil && row.start.After(*to) {
+		if j.from != nil && row.start.Before(*j.from) || j.to != nil && row.start.After(*j.to) {
 			continue
 		}
 		total := int64(row.end.Sub(row.start) / time.Second)
@@ -168,8 +255,7 @@ func (s *Server) handleCalcRegisterRecalculate(w http.ResponseWriter, r *http.Re
 		for _, f := range cr.Resources {
 			a, derr := decimal.NewFromString(fmt.Sprint(rec.Fields[f.Name]))
 			if derr != nil {
-				writeError(w, fmt.Errorf("resurs %q qiymati son emas: %w", f.Name, derr))
-				return
+				return nil, fmt.Errorf("resurs %q qiymati son emas: %w", f.Name, derr)
 			}
 			net := a
 			if ci != nil {
@@ -184,15 +270,14 @@ func (s *Server) handleCalcRegisterRecalculate(w http.ResponseWriter, r *http.Re
 		}
 		id, ierr := uuid.NewV7()
 		if ierr != nil {
-			writeError(w, ierr)
-			return
+			return nil, ierr
 		}
 		lineNo := int64(1)
 		if ci != nil {
 			lineNo = int64(ci.count) + 1
 		}
 		fields := map[string]any{
-			"calculation_type": row.typ, "period_start": row.start, "period_end": row.end, "registration_period": regPeriod,
+			"calculation_type": row.typ, "period_start": row.start, "period_end": row.end, "registration_period": j.regPeriod,
 			"recorder_id": recalcRecorderID(cr.Name, rec.ID), "recorder_type": calcRecalcRecorder, "line_no": lineNo, "source_id": rec.ID,
 		}
 		for _, f := range cr.Attributes {
@@ -221,43 +306,5 @@ func (s *Server) handleCalcRegisterRecalculate(w http.ResponseWriter, r *http.Re
 	}
 	sort.Strings(orphanRecorders)
 
-	removed := 0
-	if len(newRecs) > 0 || len(orphanRecorders) > 0 {
-		tx, err := s.Store.BeginTx(r.Context())
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		committed := false
-		defer func() {
-			if !committed {
-				_ = tx.Rollback(r.Context())
-			}
-		}()
-		for _, rid := range orphanRecorders {
-			n, derr := tx.DeleteWhere(r.Context(), table, []storage.Condition{
-				{Column: "recorder_id", Op: storage.OpEq, Value: rid}, {Column: "recorder_type", Op: storage.OpEq, Value: calcRecalcRecorder},
-			})
-			if derr != nil {
-				writeError(w, fmt.Errorf("yetim tuzatishlarni o'chirishda xato: %w", derr))
-				return
-			}
-			removed += int(n)
-		}
-		if len(newRecs) > 0 {
-			if err := tx.BulkInsert(r.Context(), table, newRecs); err != nil {
-				writeError(w, fmt.Errorf("tuzatishlarni yozishda xato: %w", err))
-				return
-			}
-		}
-		if err := tx.Commit(r.Context()); err != nil {
-			writeError(w, err)
-			return
-		}
-		committed = true
-	}
-	if out == nil {
-		out = []map[string]any{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"created": len(newRecs), "orphans_removed": removed, "corrections": out})
+	return &recalcPlan{rows: newRecs, shown: out, orphans: orphanRecorders}, nil
 }

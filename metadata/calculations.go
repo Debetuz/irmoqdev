@@ -70,6 +70,16 @@ func (c *ChartOfCalculationsDef) Type(name string) (*CalculationTypeDef, bool) {
 	return t, ok
 }
 
+// Prorates - qayta hisoblaş tuzatiş yozadigan tur bormi.
+func (c *ChartOfCalculationsDef) Prorates() bool {
+	for _, t := range c.Types {
+		if t.Prorate {
+			return true
+		}
+	}
+	return false
+}
+
 // OrderedTypes — nom bo'yicha saralangan, deterministik ro'yxat.
 func (c *ChartOfCalculationsDef) OrderedTypes() []*CalculationTypeDef {
 	out := make([]*CalculationTypeDef, 0, len(c.order))

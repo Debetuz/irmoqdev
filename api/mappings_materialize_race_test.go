@@ -141,7 +141,7 @@ func TestMappingMaterialize_HoldsSource(t *testing.T) {
 				}
 			}
 			e.materialize()
-			if e.h.at = nil; !fired || added != late {
+			if !fired || added != late {
 				t.Fatalf("tuzoq işlamadi: %v %v", fired, added)
 			}
 			<-done
