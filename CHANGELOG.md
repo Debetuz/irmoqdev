@@ -25,6 +25,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **«Gaça» sanasi kunning oxirgi soniyasini töliq oladi.** 23:59:59.5 dagi hujjat jurnalda, uning jamida va hujjat röyxatida
   çiqmasdi. API'da yangi qatʼiy çegara: röyxatlarda `maydon__before`, registr aylanmalarida `before`; `__to` va `to`
   avvalgidek. Testlar: `TestUI_JournalLastSecondOfDay`, `TestSQLite_StrictUpperBound`, `TestIntegration_StrictUpperBound`.
+- **Forma dizaynerida Ctrl+Z va Ctrl+Y bloklar oralig'ini ham qaytaradi** («Отступ»), tuzilma özgarişlari bilan bir navbatda.
+  Test: `TestUI_FormGapUndo`.
 
 ## 0.61.0 (2026-12-28)
 

@@ -3530,9 +3530,9 @@ async function openFormDesigner(kind, name) {
   // Tizim maydonlari (2026-12-20): Дата va Номер - "Не размещены"da, oddiy maydon kabi joylanadi.
   const sysFields = (obj.system_fields || []).map((f) => ({ ...f, system: true, title: t("doc.col_" + f.name) }));
   ft = { kind, name, fields: [...(obj.fields || []), ...sysFields], sections: obj.sections || [], layout: ftFromOld(obj), html: (obj.form && obj.form.html) || [],
-    gap: obj.form ? obj.form.gap ?? null : null, savedGap: obj.form ? obj.form.gap ?? null : null,
+    gap: obj.form ? obj.form.gap ?? null : null,
     sel: null, dirty: false, frame: null, hadLayout: !!(obj.form && (obj.form.layout || []).length) };
-  ft.undo = [JSON.stringify(ft.layout)];
+  ft.undo = [ftState()];
   ft.redo = [];
   ft.saved = ft.undo[0];
   $editorHost.hidden = true;
@@ -3551,13 +3551,16 @@ function closeFormDesigner() {
   restoreFormOpenButtons();
 }
 
-// Bekor qiliş / qaytariş (2026-12-20, forma dizayni 4-bosqiç; Ctrl+Z / Ctrl+Y): layout suratlari stegi (50 qadam,
+// ftState - dizayner holatining surati: elementlar daraxti va bloklar oralig'i (saqlanadigan hamma narsa).
+const ftState = () => JSON.stringify([ft.layout, ft.gap]);
+
+// Bekor qiliş / qaytariş (2026-12-20, forma dizayni 4-bosqiç; Ctrl+Z / Ctrl+Y): holat suratlari stegi (50 qadam,
 // faqat sessiya xotirasida). Stek ustida doim joriy holat. Xossa maydoniga yozilayotgan matn (typing) 800 ms ichida
 // bitta qadam bo'ladi, aks holda har harf alohida qadam bölardi.
 const FT_UNDO_MAX = 50;
 function ftRecord(typing) {
   if (!ft.undo) return;
-  const s = JSON.stringify(ft.layout);
+  const s = ftState();
   const top = ft.undo[ft.undo.length - 1];
   if (s === top) return;
   const now = Date.now();
@@ -3569,10 +3572,10 @@ function ftRecord(typing) {
   ft.lastRec = now;
 }
 function ftRestore(s) {
-  ft.layout = JSON.parse(s);
+  [ft.layout, ft.gap] = JSON.parse(s);
   if (ft.sel && !ftGet(ft.sel)) ft.sel = null;
   ft.multi = null;
-  ft.dirty = s !== ft.saved || ft.gap !== ft.savedGap;
+  ft.dirty = s !== ft.saved;
   ft.lastTyping = false;
   ftRender(false);
 }
@@ -4042,7 +4045,7 @@ const FT_GAPS = [0, 4, 6, 8, 10, 12, 16, 20, 24]; // metadata.AppFormGaps
 function ftGapSelect() {
   if (ft.kind !== "document") return null;
   return el("label", { class: "small ft-gap", title: t("cfg.ft.gap_hint") }, t("cfg.ft.gap") + " ",
-    el("select", { "data-ft": "gap", onchange: (ev) => { ft.gap = ev.target.value === "" ? null : Number(ev.target.value); ft.dirty = true; ftRender(false); } },
+    el("select", { "data-ft": "gap", onchange: (ev) => { ft.gap = ev.target.value === "" ? null : Number(ev.target.value); ftRecord(false); ft.dirty = true; ftRender(false); } },
       el("option", { value: "", selected: ft.gap == null }, t("cfg.default_value")),
       FT_GAPS.map((v) => el("option", { value: String(v), selected: ft.gap === v }, v + " px"))));
 }
@@ -4096,8 +4099,7 @@ async function ftSave() {
   try {
     await api("PUT", endpoint, { layout: ft.layout, ...(ft.gap == null ? {} : { gap: ft.gap }) });
     ft.dirty = false;
-    ft.savedGap = ft.gap;
-    ft.saved = JSON.stringify(ft.layout);
+    ft.saved = ftState();
     setStatus(t("cfg.ft.saved"), "ok");
     ftRender(false);
     return true;
