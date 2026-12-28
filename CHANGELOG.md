@@ -76,6 +76,16 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   avvalgidek 12.5. **Ilgari notöğri saqlangan summalarni yangilaş tuzatmaydi**: inglizça interfeysda tahrirlangan
   hujjatlarni tekşiriş kerak. Test: `TestUI_NumberFormats`.
 
+**Maʼlum kamçiliklar** (`docs/irmoq_improvement_plan.md`)
+
+- Yangi orqa sanali çiqim avvalgidek faqat öz sanasida tekşiriladi: undan keyingi hujjatga qoldiq yetmay qolişi aytilmaydi.
+- Davr yopuvçi (`closes_period`) hujjat tahrirlanayotganda boşqa hujjatni ötkaziş 503 `busy` olişi mumkin: takrorlaş kifoya. O35.
+- PostgreSQL'da `urn:uuid:...` körinişidagi qiymat bilan tahrir xato qaytaradi, hujjat özgarmaydi. O37.
+- Bir xil sana-vaqtli hujjatlarda ketma-ketlik belgisi baʼzan keraksiz qöyiladi: ortiqça qayta ötkaziş, maʼlumot töğri. O38.
+- Hisob-kitob registrini qayta hisoblaş taqiqlaş sanasini tekşirmaydi: tuzatiş yopilgan davrga ham yoziladi. O40.
+- Jadvalga qöyilgan yoki CSV'dagi `50,000` (minglar vergul bilan) 50 deb öqiladi. Bunday nusxani qöyişdan oldin ajratgiçni olib
+  taşlang. O42.
+
 ## 0.63.1 (2026-12-29)
 
 - **Hisoblar rejasi va aylanma-saldo alohida sahifalarda.** Reja sahifasida faqat hisoblar röyxati turadi, tepasida
