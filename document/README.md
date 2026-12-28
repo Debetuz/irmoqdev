@@ -144,12 +144,13 @@ Tekshiruv tartibi (poyga holatlaridan himoyalangan):
 2. `Tx.Lock` — xuddi `posting.Post()`dagi kabi, Deterministic Lock
    Ordering (boshqa parallel Post/Unpost bilan poyga holati bo'lmasligi
    uchun qulf OLINGANDAN keyin tekshiruv qilinadi).
-3. `Tx.HasLaterMovement` — HAR bir kalit uchun. Birortasi `Found` bo'lsa —
+3. `Tx.Update(posted=false, version)` (2026-12-28) - harakatlarga tegişdan oldin: 1-qadamda öqilgan holat eskirgan
+   bölsa (qulf kutilganda hujjat qayta ötkazilgan) şu yerda `ErrStaleState`.
+4. `Tx.HasLaterMovement` — HAR bir kalit uchun. Birortasi `Found` bo'lsa —
    DARHOL rad etiladi, xato matnida `LaterMovement.BlockingRecorderID`
    (aynan QAYSI hujjatni oldin Unpost qilish kerakligi) ko'rsatiladi.
-4. Hammasi xavfsiz bo'lsa — `Tx.DeleteWhere(recorder_id=...)` har bir
-   `Document.PostRegisterDefs()` registri uchun, keyin
-   `Tx.Update(posted=false)`, bittа tranzaksiyada.
+5. Hammasi xavfsiz bo'lsa — `Tx.DeleteWhere(recorder_id=...)` har bir
+   `Document.PostRegisterDefs()` registri uchun, bitta tranzaksiyada.
 
 ### Ledger (AccountingRegister) tengdoshi — Bosqich B (2026-09-06)
 

@@ -106,6 +106,20 @@ Master Decision Log'dagi to'rttaga (`Insert/Update/Find/BeginTx`)
 ALOHIDA, bulk operatsiya sifatida talab qiladi: oddiy `Find` bilan N ta
 kalit uchun N marta so'rov qilish — aynan oldini olmoqchi bo'lgan narsa.
 
+### `TxEngine` - bir neça amal bitta tranzaksiyada (2026-12-28)
+
+`BeginEngine(ctx, engine, plan)` oçiq tranzaksiya ustida `Engine` beradi: `document.Unpost`, `document.Update` va
+`posting.PostDocument` öz `BeginTx`/`Commit` ini çaqiraveradi, haqiqiy COMMIT esa bitta - `TxEngine.Commit`.
+
+- **Qulf.** Birinçi `Lock` kutadi, keyingilari kutmaydi: band kalit - `ErrTxRestart`. Çaqiruvçi şu `TxPlan` bilan qaytadan
+  boşlaydi, unda hamma maʼlum kalit boşida olinadi. `ErrDeadlock` (40P01) ham şunday (`TxRestartable`).
+- **Muddat** (`TxLimits`, `Engine.TxLimits`): `Wait` - birinçi qulfgaça, `Hold` - şundan COMMIT gaça (SQLite'da 4 s, çunki
+  yozuvçi bitta), `Commit` - javobni kutiş, `Total` - qaytadan boşlaşlar bilan. Tugasa `TxTimeoutError`.
+- **Taqiqlaş sanasi va ketma-ketlik belgisi** Commit oldidan, sozlamalar qulfi ostida tekşiriladi va yoziladi.
+- **`CommitError`** - COMMIT yuborilgan, tasdiq yöq. `TxStatuser.TxStatus(TxID)` yakunini aytadi (PostgreSQL, `txid_status`).
+
+Namuna: `api/doc_edit.go`. Tranzaksiya içida bajarib bölmaydigan amallar (`Upsert`, jurnal röyxati, ...) xato beradi.
+
 ### `Tx.Lock` — Deterministic Lock Ordering (2026-09-05)
 
 Dastlab shu yerda "`SELECT ... FOR UPDATE` orqali qo'lga olish hali

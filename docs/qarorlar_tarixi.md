@@ -6454,3 +6454,42 @@ paytida boşlanib tugagan tahrir (oddiy xabarda) yoki röyxat olingandan keyin t
 - **Töliq xabarda har hujjat navbati kelganda qayta öqiladi.** Röyxat olingan payt bilan navbat orasida tahrir bölganini
   bilib bölmaydi: sanoq faqat öqiyotgan bor ekan turadi. Narxi - har hujjatga bitta qöşimça sörov, töliq xabar esa kam
   yuboriladi.
+
+## Ötkazilgan hujjat tahriri bitta tranzaksiyada (2026-12-28, 0.63)
+
+0.62 da tahrir uç tranzaksiya edi (bekor qiliş, yoziş, ötkaziş) va xatoda eski holat alohida amal bilan qaytarilardi. Uç kamçiligi
+bor edi: röyxat va hisobotlar oraliq holatni körardi; uzilgan tahrirni tiklaş uçun yozuv, navbat va fon işi kerak edi; rad
+etilgan tahrir ham tannarxni özgartirişi mumkin edi (hujjat qayta ötkazilardi, skript esa partiyani bugungi qoldiqdan tanlardi).
+
+**Yeçim - oçiq tranzaksiya ustidagi Engine** (`storage.TxEngine`), `document` va `posting` kodi özgarmaydi. Körilgan boşqa yöllar:
+yangi harakatlarni oldindan hisoblab, faqat farqini yoziş (skript eski harakatlarsiz holatni körişi kerak, buni sörov tili
+darajasida ayiriş qimmat) va ikkala usulni sozlama bilan qoldiriş (ikkita kafolat - ikki barobar sinov). Eski usul olib taşlandi.
+
+- **Band kalitni kutmaymiz, boşidan boşlaymiz.** Tahrir eski kalitlarni oladi, yangilari esa skriptdan keyin maʼlum böladi. Ularni
+  uşlab turib kutiş ikki tahrirni bir-biriga tiraydi. Şuning uçun keyingi qulflar kutmaydi: band bölsa tranzaksiya bekor
+  bölib, hamma maʼlum kalit boşida, bir tartibda olinadi. Narxi: 8 işçi beşta tovarni töxtovsiz almaştirib tahrirlasa,
+  PostgreSQL'da tahrirlar soni eski usuldagidan kam (8 soniyada 187-220, eskisida 309-347). Tovar almaşmasa yöqotiş yöq.
+- **Muddat ikkiga bölingan.** Qulf kutgan heç kimni töxtatmaydi, qulf olgani esa boşqalarni kuttiradi: birinçisi 10 s, ikkinçisi
+  PostgreSQL'da 15 s, SQLite'da 4 s (yozuvçi bitta, boşqalar 5 s kutadi). Skript va uning sörovlari ham şunga kiradi.
+- **COMMIT javobi yöqolsa bazadan söraladi** (`txid_status`, 5 s gaça, har 100 ms da). Uç javob: yozilgan, yozilmagan, nomaʼlum.
+  SQLite'da tranzaksiya raqami yöq, hujjat versiyasi qaraladi. Nomaʼlumdan keyin versiyasiz takror sörov bir marta rad etiladi
+  (`unsureEdits`): bu xotirada, server qayta işga tuşsa yoki ikkinçi server bölsa işlamaydi. Interfeys versiyani har doim
+  yuboradi, u yerda buni versiyaning özi tutadi.
+- **Taşqi tasdiq (`post_external`) tahrirda söralmaydi.** Sörov oçiq tranzaksiya içida bölardi; xato bölsa çek çiqib, tahrir bekor
+  bölardi. Tasdig'i yöq hujjat (maydon sxemaga keyin qöşilgan) rad etiladi: bekor qiliş, özgartiriş, qayta ötkaziş aytiladi.
+- **Rad etilgan tahrirdan qoladigani** - faqat kelişuv izi (`approvalBeforeWrite`): u tranzaksiyadan oldin, hujjatning HOZIRGI
+  mazmuni uçun yoziladi, kelişuv kuçida qoladi. Zarari yöq.
+- **`unposted/` mexanizmi qoldi:** almaşuv hali uç tranzaksiya, 0.62 dan qolgan yozuvlar ham tiklanişi kerak.
+
+**Yöl-yölakay topilgan va alohida tuzatilgan xatolar:**
+
+- Unpost harakatlarni qulfdan oldin öqib, qulf kutilganda qayta ötkazilgan hujjatning yangi harakatlarini kaliti olinmagan holda
+  öçirardi. Versiya oxirida rad etardi, lekin ungaça özaro kutiş bölardi. Endi hujjat qatori harakatlardan oldin olinadi.
+- `sys_unpost_log` oçiq tranzaksiya içida yaratilardi: yangi PostgreSQL bazasida bir vaqtdagi birinçi ikki bekor qilişdan biri
+  "takror" xatosini olardi.
+- Bir xil sana-vaqt: yangi kirimdan keyin turadigan sotuv bölsa ham ketma-ketlik belgisi qöyilmasdi (faqat keyingi sana qaralardi).
+- Mapping yozişi va Unpost qulflarni teskari tartibda olardi; mapping oçiq tranzaksiya içida puldan ikkinçi ulaniş sörardi.
+
+**Tekşirildi:** tasodifiy 1440 amal (Savdo, 12 ketma-ketlik) eski va yangi usulda bir xil natija berdi: javob kodlari, harakatlar,
+provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz qoldirmadi, eski usulda esa 15 tasida harakatlar
+özgarib qolgan. Tezlik (p50, 1 / 10 / 100 qator): SQLite 7,0 -> 4,1, 10 -> 7,0, 41 -> 35 ms; PostgreSQL 8,0 -> 6,3, 18 -> 9,8, 115 -> 45 ms.

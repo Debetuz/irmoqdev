@@ -840,34 +840,43 @@ and vet steps. Failed tests are printed as annotations on the run page.
     ones stay there. In a horizontal group each field is compact (label on
     the left, own width, wraps when the row is full); `stretch: true` (only on
     a field directly inside a horizontal group) makes it fill the row.
-59. **A posted document is edited by reposting, not by PUT (2026-12-20).**
+59. **A posted document is edited by reposting, not by PUT (2026-12-20), in
+    one transaction (2026-12-28).**
     `PUT /documents/{name}/{id}` still rejects a posted document (409
     `already_posted`); `POST /documents/{name}/{id}/repost` (body: `header`,
     `sections`, optional `version`, `interactive`, `confirmed`; needs post
     AND write rights) unposts, writes and posts again, like 1C "Записать" on
-    a posted document. These are three transactions with compensation
-    (`api/doc_repost.go`, same pattern as the exchange in `api/exchange.go`):
-    if writing or posting fails, the old header and sections are written
-    back and posted again, and the caller gets the original error. From the
-    unpost on the request context is detached (rule 85). The
-    unpost step skips the non_negative check (`WithoutBalanceCheck`) - the
-    final post checks the end state - and, like 1C, a later document does
-    not block it (`WithLaterAsSequence`): the sequence is marked broken from
-    the document date instead (restored by `POST /api/v1/repost`). A plain
-    unpost follows rule 57; period lock and closed period apply to both. While it runs, other actions on the same document
-    get `document_busy` (`Server.docs`, `api/docgate.go`); a new handler that
-    changes one document calls `s.docs.use(id)`. An operation that unposts a
-    document only to post it again (an edit, an exchange message) takes it
-    alone with `s.docs.edit(id)` and frees it as soon as it is posted. The
-    new content is written and posted at an exact version
-    (`document.UpdateAt`, `withExactVersion`): another server does not see
-    this lock, and what it wrote must not slip into the edit. A
+    a posted document. All of it is one transaction (`api/doc_edit.go` over
+    `storage.TxEngine`): others see either the old posted state or the new
+    one, a refused or interrupted edit leaves no trace, so there is nothing
+    to compensate. The unpost step skips the non_negative check
+    (`WithoutBalanceCheck`) - the final post checks the end state - and, like
+    1C, a later document does not block it (`WithLaterAsSequence`): the
+    sequence is marked broken from the document date instead (restored by
+    `POST /api/v1/repost`). A plain unpost follows rule 57; period lock and
+    closed period apply to both. Rules for a step added to the edit:
+    - every read and write goes through the `TxEngine` and its context;
+    - no request to an external system and no waiting for the user inside:
+      `post_question` and rights come before, notifications after. A document
+      without its `post_external` approval is refused, not sent;
+    - `editOnce` may run several times (busy key, 40P01, changed lock date):
+      it must not change its arguments or anything outside the transaction;
+    - time is limited by `storage.TxLimits`: waiting for the first lock, then
+      from that lock to COMMIT, script queries included;
+    - a lost COMMIT reply is resolved by `commitOutcome`: 200 written, 503
+      with `info.commit=rolled_back` not written, 500 with
+      `info.commit=unknown`. An error from COMMIT is never reported as "not
+      written" without asking the database.
+    An operation that unposts a document in a separate transaction only to
+    post it again (an exchange message) takes it alone with `s.docs.edit(id)`
+    (`Server.docs`, `api/docgate.go`): others get `document_busy`. A handler
+    that changes one document, the edit included, calls `s.docs.use(id)`. A
     handler that shows one document or sends it out (an exchange message,
-    `exchangeCurrent`) reads it inside `s.docs.read(ctx, id, fn)`,
-    otherwise the draft in the middle of an edit may be shown or sent. The UI form of a posted document is editable,
-    "Save"/"Post" call repost. Don't make PUT repost silently, and don't
-    merge the steps into posting without excluding the document's own
-    movements from script balance reads.
+    `exchangeCurrent`) reads it inside `s.docs.read(ctx, id, fn)` and with
+    `fetchOneState`, otherwise the draft in the middle of an exchange, or a
+    header and rows of two versions, may be shown or sent. The UI form of a
+    posted document is editable, "Save"/"Post" call repost. Don't make PUT
+    repost silently.
 60. **The repost queue is a snapshot; users change documents while it is
     stopped (2026-12-24).** `api/repost.go` unposts with
     `WithLaterAsSequence`: every later document is in the queue, and among
@@ -1108,8 +1117,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     (`TestReview_DocStarPool`, `TestReview_PoolDeadlock`). Do such reads before
     `BeginTx` (`posting/post.go`, `document.Unpost`) or through `storage.Tx`.
 74. **Replacing movements is checked by its net effect (2026-12-27).** When
-    one operation removes a document's movements and writes new ones in
-    separate transactions (editing a posted document, `api/doc_repost.go`),
+    one operation removes a document's movements and writes new ones
+    (editing a posted document, `api/doc_edit.go`; an exchange message),
     the final posting gets the removed movements through
     `posting.WithReplaced` and `non_negative` checks every key whose
     "new minus old" is negative. Checking only the keys the new movements
@@ -1198,8 +1207,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
 
 85. **A temporary unpost leaves a record in its own transaction
     (2026-12-28).** An operation that unposts a document only to post it again
-    must survive a lost connection and a killed process: the document may
-    never silently stay a draft. `newUnposted` (`api/unposted.go`) takes the
+    in ANOTHER transaction must survive a lost connection and a killed
+    process: the document may never silently stay a draft. Today that is only
+    the exchange; prefer one transaction (rule 59), which needs no record. The
+    records a 0.62 server left after an interrupted edit are still restored.
+    `newUnposted` (`api/unposted.go`) takes the
     posted content, `document.WithUnpostTx(ctx, u.save)` stores it in
     `irmoq_settings` (`unposted/<Doc>/<id>`) together with the unpost,
     `withPostTx(ctx, u.drop)` removes it together with the posting, and
@@ -1214,8 +1226,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     with an `Accepted` record, which posts what the message has written.
     `Origin` keeps the recovery from being sent back as a local change.
     **A recovery never overwrites a later change (2026-12-28).** The record
-    names the document version it may post (`Version`) and the one the
-    operation itself wrote (`Written`, `document.WithUpdateTx`); at any other
+    names the document version it may post (`Version`; `Written` - the version
+    a 0.62 edit wrote); at any other
     version somebody else changed the document: it stays as it is and goes to
     the queue with `errRestoreChanged`. `Token` tells whose record it is - no
     record or another token means the document is already settled. Bind a new
@@ -1229,7 +1241,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     tells what really happened.
 
 86. **One lock order in every transaction (2026-12-28).** (1) balance and
-    account keys (`Tx.Lock`, all of them in one sorted call), (2) the document
+    account keys (`Tx.Lock`, all of them in one sorted call; a transaction
+    that learns a new key later, like an edit, does not wait for it: a busy
+    key restarts the transaction with all keys taken first,
+    `storage.ErrTxRestart`), (2) the document
     row, (3) other rows, (4) the settings lock (`storage.GuardSettings`,
     `SetSetting` of a guarded setting), (5) the change journal, which `Commit`
     takes by itself. The settings lock is held by every posting until its

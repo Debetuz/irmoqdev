@@ -73,8 +73,8 @@ Platforma (IRMOQ):
   (`api/ui/i18n`) `history.approval_submit`, `history.approval_approve`, `history.approval_reject` va `history.approval_reset`
   yöq (`api/approval.go`, `api/approval_print.go`; `t("history." + e.action)` - `api/ui/app.js`, ikki joyda). Tekşiruv:
   server yozadigan har bir amal nomining 4 tilda matni borligini soliştiradigan test.
-- [ ] O23. Bitta PostgreSQL bazada ikki server: birinçisida ötkazilgan hujjat tahrirlanayotganda ikkinçisi almaşuv xabarini bersa,
-  boşqa bazaga vaqtinça qoralama ketadi va hujjat u yerda keyingi xabargaça ötkazilmagan böladi. Çiqariş faqat qayta ötkaziş
+- [ ] O23. Bitta PostgreSQL bazada ikki server: birinçisi almaşuv xabarini qabul qilayotganda ikkinçisi xabar bersa (tahrir bilan bu
+  0.63 dan bölmaydi, O28), boşqa bazaga vaqtinça qoralama ketadi va hujjat u yerda keyingi xabargaça ötkazilmagan böladi. Çiqariş faqat qayta ötkaziş
   navbatini hisobga oladi (`exchangeOutgoing`, `api/exchange.go`); `unposted/` yozuvi bor hujjat ham ötkazilgan bölib yoki
   keyingi xabarda ketsin (0.62 tekşiruvi, 6-topilma, 2026-12-28).
 - [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
@@ -90,14 +90,10 @@ Platforma (IRMOQ):
   qator olinib, brauzerda birlaştiriladi (`api/ui/app.js`, `journalView`). Ikki turda 25 000 tadan hujjat, `period: all`, sahifada
   50 ta: 1-sahifa 21 KB, 500- va 1000-sahifa 50 000 qator, 10,35 MB. Sahifa oxirgi körsatilgan hujjatning sanasi va ID'sidan
   davom etsin (cursor) (Codex 7-qism, 4-topilma, 2026-12-28).
-- [ ] O28. Ötkazilgan hujjat tahriri bitta tranzaksiyada bölsin: eski harakatlarni oliş, yangi mazmunni yoziş va ötkaziş birga
-  (`repostEdited`, `api/doc_repost.go`). Hozir bu uç tranzaksiya. Unguça hujjatlar röyxati (`handleDocumentList`,
-  `api/documents.go`), registr qoldiqlari va hisobotlarda oraliq holat bir lahza körinişi mumkin: hujjat qoralama, harakatlari
-  yöq. Hujjatning özini oçişda bu yopilgan (`docGate.read`). O19 bilan bitta savol: ötkaziş skripti qoldiqni tranzaksiyadan
-  taşqarida öqiydi, u şu tranzaksiyadagi özgarişni körişi kerak. Bajarilsa tiklaş yozuvi (`unposted/`) tahrir uçun kerak
-  bölmay qoladi, almaşuv uçun esa qoladi. Rad etilgan tahrir tannarxni özgartirişi ham mumkin: hujjat eski mazmuni bilan
-  qayta ötkaziladi, skript esa partiyani bugungi qoldiqdan tanlaydi (masalan sotuv tannarxi 719,09 edi, 700,00 böldi). Şu
-  iş bilan yopiladi: rad etilgan tahrir eski harakatlarga umuman tegmaydi. **0.63.0 ga rejalangan** (Ibrohim, 2026-12-28).
+- [x] O28. Ötkazilgan hujjat tahriri bitta tranzaksiyada (`api/doc_edit.go`, `storage.TxEngine`): eski harakatlarni oliş, yangi
+  mazmunni yoziş va ötkaziş birga. Röyxat, qoldiq va hisobotlar oraliq holatni körmaydi, rad etilgan yoki uzilgan tahrir eski
+  harakat va tannarxga tegmaydi. Test: `api/edit_*_test.go`. **0.63.0 uçun tayyor.** Almaşuv hali uç tranzaksiya: keyingi
+  bosqiç.
 - [x] O29. Almaşuv xabari ötkazilgan hujjatni qoralama qilib yubormaydi (bitta serverda): hujjat navbati kelganda
   `s.docs.read` orqali qayta öqiladi (`exchangeCurrent`, `api/exchange.go`). Xato töliq xabarda ham, oddiyida ham bor edi.
   Test: `TestExchange_EditDuringExport`. **0.62.0 da çiqdi**. Ikki server holati - O23.
@@ -105,6 +101,15 @@ Platforma (IRMOQ):
   ham köradi, agar öqilgan registr ketma-ketlikka kirmasa: bunday registr tekşirilmaydi va amal rad etilmaydi. Misol:
   5-yanvardagi hujjat 20-yanvardagi qoldiqni köradi, «sig'maydi» deb rad etiladi, `late` röyxatiga tuşadi va 6-yanvardagi
   hujjatdan keyin ötadi. Hozirça yöli: `to` siz qayta ötkaziş. O19 bilan bog'liq (kiçik modelda takrorlangan, 2026-12-28).
+- [ ] O31. Kirim sanasi keyinga surilsa, orada tarixiy minus paydo bölgani aytilmaydi. Misol: 1-yanvar kirim 10, 5-yanvar sotuv 10;
+  kirim 10-yanvarga suriladi - tahrir ötadi, 5-yanvardagi qoldiq -10. `non_negative` faqat hozirgi qoldiqni tekşiradi,
+  `past_shortage` ogohlantirişi (`posting.Input.CheckPast`) esa yangi harakatlar kamaytirgan kalitlarga qaraydi. Eski harakat
+  olingan sanadan yangi sanagaça bölgan oraliq ham tekşirilib, ogohlantirişga qöşilsin (tahrirni bitta tranzaksiyaga ötkaziş
+  paytida topildi, 2026-12-28).
+- [ ] O32. PostgreSQL: bitta skriptdagi ikki `query.run` orasida boşqa hujjat ötsa, ular turli holatni körişi mumkin (READ COMMITTED:
+  har sörov öz lahzasini öqiydi). Qulf ostida qayta tekşiriladigani - `balances` va `ledgers` öqişlari, `query.run` natijasi
+  esa tekşirilmaydi. SQLite'da yozuvçi bitta, tahrirda bunday bölmaydi. Yeçim variantlari: skript sörovlari bitta snapshot'da
+  yoki natija qulfdan keyin qayta öqib solişturiladi (2026-12-28).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
