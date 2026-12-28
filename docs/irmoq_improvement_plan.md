@@ -90,6 +90,16 @@ Platforma (IRMOQ):
   qator olinib, brauzerda birlaştiriladi (`api/ui/app.js`, `journalView`). Ikki turda 25 000 tadan hujjat, `period: all`, sahifada
   50 ta: 1-sahifa 21 KB, 500- va 1000-sahifa 50 000 qator, 10,35 MB. Sahifa oxirgi körsatilgan hujjatning sanasi va ID'sidan
   davom etsin (cursor) (Codex 7-qism, 4-topilma, 2026-12-28).
+- [ ] O28. Ötkazilgan hujjat tahriri bitta tranzaksiyada bölsin: eski harakatlarni oliş, yangi mazmunni yoziş va ötkaziş birga
+  (`repostEdited`, `api/doc_repost.go`). Hozir bu uç tranzaksiya. Unguça hujjatlar röyxati (`handleDocumentList`,
+  `api/documents.go`), registr qoldiqlari va hisobotlarda oraliq holat bir lahza körinişi mumkin: hujjat qoralama, harakatlari
+  yöq. Hujjatning özini oçişda bu yopilgan (`docGate.read`). O19 bilan bitta savol: ötkaziş skripti qoldiqni tranzaksiyadan
+  taşqarida öqiydi, u şu tranzaksiyadagi özgarişni körişi kerak. Bajarilsa tiklaş yozuvi (`unposted/`) tahrir uçun kerak
+  bölmay qoladi, almaşuv uçun esa qoladi. Hozir kerak emas (Ibrohim, 2026-12-28).
+- [ ] O29. Töliq almaşuv xabari ötkazilgan hujjatni qoralama qilib yuborişi mumkin (bitta serverda ham): hujjatlar röyxati
+  tahrir paytida öqilib, hujjatga navbat kelguniça tahrir tugagan bölsa, eski öqilgani ketadi (`exchangeBuild`,
+  `api/exchange.go`). Boşqa bazada hujjat keyingi xabargaça ötkazilmagan turadi. Hujjat navbati kelganda qayta öqilsin:
+  `s.docs.read` (0.62 birlaştirişda topildi, vaqtinça test bilan tasdiqlangan, 2026-12-28).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 ga kiradi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
