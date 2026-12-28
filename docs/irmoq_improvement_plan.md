@@ -64,6 +64,15 @@ Platforma (IRMOQ):
   Tekşiruv faqat foydalanuvçi yuborgan maydonlarga qaralsin.
 - [ ] O18. `TestIntegration_SequenceMark` PostgreSQL yöq joyda SKIP örniga yiqiladi: iç test taşqi testning `t.Skip` ini çaqiradi
   (`api/sequence_test.go`).
+- [ ] O19. Qayta ötkazişni hujjatlarni oldindan bekor qilmasdan bajariş: yangi harakatlar alohida hisoblanadi va hammasi bir
+  tranzaksiyada almaştiriladi. Hozir davr hujjatlari avval bekor qilinadi, keyin bittalab ötkaziladi (`api/repost.go`):
+  orada töxtasa qoldiqlar töliq emas, sotuv ötmaydi, hujjatlar esa navbat yordamida ötkazilgan holatga qaytadi (0.62.0).
+  Hal qilinadigan savollar: ötkaziş skripti qoldiqni tranzaksiyadan taşqarida öqiydi - u yangi harakatlarni körişi kerak;
+  katta davrda tranzaksiya hajmi va boşqa foydalanuvçilar kutişi. Hozir kerak emas (Ibrohim, 2026-12-28).
+- [ ] O20. Hujjat tarixida kelişuv amallari tarjimasiz: «Amal» ustunida `history.approval_submit` kabi kalit turadi. 4 katalogda
+  (`api/ui/i18n`) `history.approval_submit`, `history.approval_approve`, `history.approval_reject` va `history.approval_reset`
+  yöq (`api/approval.go`, `api/approval_print.go`; `t("history." + e.action)` - `api/ui/app.js`, ikki joyda). Tekşiruv:
+  server yozadigan har bir amal nomining 4 tilda matni borligini soliştiradigan test.
 - [x] O1. `created_at` brauzer vaqt zonasida körsatiladi: `localTime()` (`api/ui/app.js`); hujjat sanasi - devor soati (`wall()`).
 - [x] O2. Tanlov maydoni serverda qidiradi: `refSearch` -> `GET /catalogs/{nom}?q=&limit=`, "Выбрать из списка" oynasi ham.
 - [x] O3. Taqiqlaş sanasi bor (0.5.0): `#/lockdate`, `irmoq_settings`.
