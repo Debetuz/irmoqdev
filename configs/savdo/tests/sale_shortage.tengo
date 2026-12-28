@@ -1,0 +1,38 @@
+// Sotuvda bir neçta tovar yetmasa hammasi bitta xabarda çiqadi; bittasi yetmasa xabar bir qatorli (Savdo 2.1.1).
+assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2020-01-01T00:00:00Z"), "soliq rejimi")
+unit := catalogs.Units.create({title: "dona"})
+wh := catalogs.Warehouses.create({title: "Asosiy ombor"})
+cp := catalogs.Counterparties.create({title: "Xaridor"})
+new_item := func(title) { return catalogs.Items.create({title: title, sku: title, unit: unit}) }
+line := func(item, qty) { return {item: item, quantity: qty, price: "0", amount: "0"} }
+sell := func(rows) { return documents.Sale.post(documents.Sale.create({customer: cp, warehouse: wh}, {rows: rows}), "2026-03-03T09:00:00Z") }
+rejected := func(msg) { return msg + " [rejected]" }   // töliq matn solişturiladi, qismi emas
+
+cup := new_item("Choynak")
+bowl := new_item("Kosa")
+spoon := new_item("Qoşiq")
+assert.ok(documents.Purchase.post(documents.Purchase.create({supplier: cp, warehouse: wh}, {rows: [
+	{item: cup, quantity: "3", price: "100", amount: "300"}, {item: bowl, quantity: "10", price: "50", amount: "500"}]}), "2026-03-01T09:00:00Z"), "kirim")
+o := documents.CustomerOrder.create({customer: cp, warehouse: wh}, {rows: [{item: bowl, quantity: "8", price: "80", amount: "640", reserve: "8"}]})
+assert.ok(documents.CustomerOrder.post(o, "2026-03-02T09:00:00Z"), "8 kosa rezervda")
+
+// Bitta tovar yetmaydi: bir qatorli xabar.
+assert.equal(sell([line(cup, "4")]).value,
+	rejected("Omborda yetarli emas: Choynak — kerak 4, bo'sh 3 (boshqa buyurtmalar rezervi: 0)"), "bitta tovar")
+
+// Uçta tovar yetmaydi, bittasi ikki qatorda (jami 2 + 3): hammasi bitta xabarda, har biri bir marta, rezervi bilan.
+assert.equal(sell([line(cup, "4"), line(bowl, "2"), line(spoon, "1"), line(bowl, "3")]).value,
+	rejected("Omborda yetarli emas, 3 ta tovar:" +
+	"\n1. Choynak — kerak 4, bo'sh 3 (boshqa buyurtmalar rezervi: 0)" +
+	"\n2. Kosa — kerak 5, bo'sh 2 (boshqa buyurtmalar rezervi: 8)" +
+	"\n3. Qoşiq — kerak 1, bo'sh 0 (boshqa buyurtmalar rezervi: 0)"), "uçta tovar")
+
+// Yetadigan tovar xabarga tuşmaydi.
+assert.equal(sell([line(bowl, "2"), line(cup, "4")]).value,
+	rejected("Omborda yetarli emas: Choynak — kerak 4, bo'sh 3 (boshqa buyurtmalar rezervi: 0)"), "kosa yetadi")
+
+// Uzun röyxat: 20 ta tovar va qolganlar soni.
+many := []
+for i := 1; i <= 23; i++ { many = append(many, line(new_item("Tovar " + string(i)), "1")) }
+assert.fails(sell(many), "yetarli emas, 23 ta tovar:\n1. Tovar 1 —", "jami soni")
+assert.fails(sell(many), "\n20. Tovar 20 — kerak 1, bo'sh 0 (boshqa buyurtmalar rezervi: 0)\n... va yana 3 ta tovar", "20 tadan keyin qolgani")
