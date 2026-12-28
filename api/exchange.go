@@ -624,21 +624,18 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 				return nil, err
 			}
 			for _, rec := range recs {
-				if it.Kind == "document" && s.docs.wait(ctx, rec.ID) { // röyxat tahrir paytida öqilgan
-					now, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: rec.ID}}})
-					if err != nil {
-						return nil, err
-					}
-					if len(now) == 0 {
-						continue
-					}
-					rec = now[0]
+				var obj *exObject
+				if it.Kind == "document" { // röyxat tahrir ortasida öqilgan bölişi mumkin: navbati kelganda qayta öqiladi
+					obj, err = s.exchangeCurrent(ctx, reg, it.Kind, it.Object, rec.ID, queued)
+				} else {
+					obj, err = s.exchangeOutgoing(ctx, reg, it.Kind, it.Object, rec, queued)
 				}
-				obj, err := s.exchangeOutgoing(ctx, reg, it.Kind, it.Object, rec, queued)
 				if err != nil {
 					return nil, err
 				}
-				msg.Objects = append(msg.Objects, obj)
+				if obj != nil {
+					msg.Objects = append(msg.Objects, *obj)
+				}
 			}
 		}
 		n.FullUpto = upto
@@ -662,23 +659,13 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 				continue
 			}
 			seen[key] = true
-			table := postgres.CatalogTable(c.Object)
-			if c.Kind == "document" {
-				table = postgres.DocumentTable(c.Object)
-				s.docs.wait(ctx, c.ObjectID)
-			}
-			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: c.ObjectID}}})
+			obj, err := s.exchangeCurrent(ctx, reg, c.Kind, c.Object, c.ObjectID, queued)
 			if err != nil {
 				return nil, err
 			}
-			if len(recs) == 0 {
-				continue // butunlay o'chirilgan
+			if obj != nil {
+				msg.Objects = append(msg.Objects, *obj)
 			}
-			obj, err := s.exchangeOutgoing(ctx, reg, c.Kind, c.Object, recs[0], queued)
-			if err != nil {
-				return nil, err
-			}
-			msg.Objects = append(msg.Objects, obj)
 		}
 	}
 	now := time.Now().UTC()
@@ -689,11 +676,36 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	return msg, nil
 }
 
+// exchangeCurrent - obyektning hozirgi holati bazadan; butunlay öçirilgan bölsa nil. Hujjat tahrirning oraliq holatisiz öqiladi
+// (docGate.read): aks holda boşqa bazaga qoralama ketardi (O29).
+func (s *Server) exchangeCurrent(ctx context.Context, reg *metadata.SchemaRegistry, kind, object, id string, queued map[string]*repostItem) (obj *exObject, err error) {
+	table := postgres.CatalogTable(object)
+	if kind == "document" {
+		table = postgres.DocumentTable(object)
+	}
+	read := func() error {
+		obj = nil
+		recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
+		if err != nil || len(recs) == 0 {
+			return err
+		}
+		obj, err = s.exchangeOutgoing(ctx, reg, kind, object, recs[0], queued)
+		return err
+	}
+	if kind == "document" {
+		err = s.docs.read(ctx, id, read)
+	} else {
+		err = read()
+	}
+	return obj, err
+}
+
 // exchangeOutgoing - boşqa bazaga ketadigan holat. Töxtagan qayta ötkaziş navbati vaqtinça bekor qilgan hujjat (queued)
 // ötkazilgan bölib ketadi: aks holda u boşqa bazada ham jimgina qoralama bölib qolardi. Kelişuvi şart hujjat navbatda
 // özgartirilib, qayta kelişilmagan bölsa - qoralama: navbat ham uni ötkazmaydi (O13).
-func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued map[string]*repostItem) (exObject, error) {
-	obj, err := s.exchangeObject(ctx, reg, kind, object, rec)
+func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued map[string]*repostItem) (*exObject, error) {
+	found, err := s.exchangeObject(ctx, reg, kind, object, rec)
+	obj := &found
 	if err != nil || kind != "document" || obj.Fields["posted"] == true || obj.Fields["deleted"] == true {
 		return obj, err
 	}

@@ -6447,3 +6447,10 @@ körmasdan ötib ketardi.
 - **Sörov tilidagi `UPDATE` formadagi qulflarni oladi:** avval `s.gate`, keyin `s.docs`, `DELETE` bilan bir xil. Narxi: qayta
   ötkaziş ketayotganda `UPDATE` navbatda yöq qoralamalarga ham yozmaydi (formadan saqlaş mumkin). Bu administrator amali, u
   birdaniga minglab hujjatga tegadi - tugaşini kutgani xavfsizroq.
+
+**Almaşuv xabari ham hujjatni şu yöl bilan öqiydi** (O29, `exchangeCurrent`). Avval faqat ketayotgan tahrir kutilardi: öqiş
+paytida boşlanib tugagan tahrir (oddiy xabarda) yoki röyxat olingandan keyin tugagani (töliq xabarda) qoralama bölib ketardi.
+
+- **Töliq xabarda har hujjat navbati kelganda qayta öqiladi.** Röyxat olingan payt bilan navbat orasida tahrir bölganini
+  bilib bölmaydi: sanoq faqat öqiyotgan bor ekan turadi. Narxi - har hujjatga bitta qöşimça sörov, töliq xabar esa kam
+  yuboriladi.

@@ -96,10 +96,9 @@ Platforma (IRMOQ):
   yöq. Hujjatning özini oçişda bu yopilgan (`docGate.read`). O19 bilan bitta savol: ötkaziş skripti qoldiqni tranzaksiyadan
   taşqarida öqiydi, u şu tranzaksiyadagi özgarişni körişi kerak. Bajarilsa tiklaş yozuvi (`unposted/`) tahrir uçun kerak
   bölmay qoladi, almaşuv uçun esa qoladi. Hozir kerak emas (Ibrohim, 2026-12-28).
-- [ ] O29. Töliq almaşuv xabari ötkazilgan hujjatni qoralama qilib yuborişi mumkin (bitta serverda ham): hujjatlar röyxati
-  tahrir paytida öqilib, hujjatga navbat kelguniça tahrir tugagan bölsa, eski öqilgani ketadi (`exchangeBuild`,
-  `api/exchange.go`). Boşqa bazada hujjat keyingi xabargaça ötkazilmagan turadi. Hujjat navbati kelganda qayta öqilsin:
-  `s.docs.read` (0.62 birlaştirişda topildi, vaqtinça test bilan tasdiqlangan, 2026-12-28).
+- [x] O29. Almaşuv xabari ötkazilgan hujjatni qoralama qilib yubormaydi (bitta serverda): hujjat navbati kelganda
+  `s.docs.read` orqali qayta öqiladi (`exchangeCurrent`, `api/exchange.go`). Xato töliq xabarda ham, oddiyida ham bor edi.
+  Test: `TestExchange_EditDuringExport`. **0.62.0 ga kiradi**. Ikki server holati - O23.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 ga kiradi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va

@@ -862,8 +862,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     new content is written and posted at an exact version
     (`document.UpdateAt`, `withExactVersion`): another server does not see
     this lock, and what it wrote must not slip into the edit. A
-    handler that shows one document reads it inside `s.docs.read(ctx, id, fn)`,
-    otherwise the draft in the middle of an edit may be shown. The UI form of a posted document is editable,
+    handler that shows one document or sends it out (an exchange message,
+    `exchangeCurrent`) reads it inside `s.docs.read(ctx, id, fn)`,
+    otherwise the draft in the middle of an edit may be shown or sent. The UI form of a posted document is editable,
     "Save"/"Post" call repost. Don't make PUT repost silently, and don't
     merge the steps into posting without excluding the document's own
     movements from script balance reads.

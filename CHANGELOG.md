@@ -122,6 +122,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Vaqtinça bekor qilingan hujjat boşqa bazaga qoralama bölib ketmaydi.** Qayta ötkaziş navbati töxtab turganda yoki hujjat
   tahrirlanayotganda almaşuv yurgizilsa, u boşqa bazada ham ötkazişdan çiqib qolardi. Testlar: `TestExchange_QueueStopped`,
   `TestExchange_QueueStoppedApproval`, `TestExchange_EditInProgress`.
+- **Almaşuv xabari tuzilayotganda tugagan tahrir ham hujjatni qoralama qilib yubormaydi.** Tahrir hujjat öqilayotgan lahzada
+  boşlanib tugasa, boşqa bazaga oraliq holat ketar va hujjat u yerda keyingi xabargaça ötkazilmagan turardi. Töliq xabarda
+  ham, oddiyida ham tuzatildi. Test: `TestExchange_EditDuringExport`.
 - Almaşuvda jadval qismi yöq hujjat özgarmagan bölsa ham har töliq xabarda bekor qilinib, qayta ötkazilardi; endi unga
   tegilmaydi.
 - Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
