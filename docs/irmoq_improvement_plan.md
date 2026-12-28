@@ -115,10 +115,11 @@ Platforma (IRMOQ):
   (`derivedRows`, `document/document.go`) qulf ostida qayta öqiydi: avval mapping öqiş va qulf orasida yozib ulgursa, qator
   egasiz qolardi - bu SQLite'da ham bor edi (Codex 10-qism, 4-topilma). Testlar: `api/mappings_materialize_race_test.go`.
   **0.63.1 ga kiradi**.
-- [ ] O34. PostgreSQL: tarmoq jim qolsa (ulaniş oçiq, javob kelmaydi) tahrir muddati qulfni boşatmaydi. Muddat kontekstni bekor
-  qiladi, drayver esa (`lib/pq` 1.10.9, `watchCancel`) javobni öqişda turaveradi; COMMIT dan oldingi çaqiruvlar uni kutadi.
-  Sinovda Hold 0,5 s edi, 16 s dan keyin ham javob yöq, bazada tranzaksiya oçiq va qulflari olingan. 0.62.0 da muddat umuman
-  yöq edi. Yeçim: ulanişga tarmoq öqiş va yoziş muddati, bazada `idle_in_transaction_session_timeout` (2-topilma).
+- [x] O34. PostgreSQL: tarmoq jim qolsa (ulaniş oçiq, javob kelmaydi) tahrir muddati qulfni ham, puldagi ulanişni ham boşatadi.
+  Drayver kontekst bekor bölgandan keyin ham javobni öqişda qolardi (`lib/pq` 1.10.9, `watchCancel`): `postgres.OpenDB` uni
+  örab, 2 soniyadan keyin soketni yopadi (`storage/postgres/silent.go`). Baza tomonida tahrir tranzaksiyasiga 20 soniya
+  (`storage.TxBounder`), har ulanişga 1 daqiqa qöyiladi (Codex 10-qism, 2-topilma). Testlar: `TestEdit_NetworkSilent`,
+  `TestSilentNetwork*`. **0.63.1 ga kiradi**.
 - [ ] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz oladi (`partTx.GuardSettings`,
   `storage/txengine.go`) - AGENTS 86 dagi "eng oxirida" tartibiga zid. Şu paytda ikkinçi hujjat davriy bölmagan maʼlumot
   registriga tahrir yozadigan kalitni yozsa, ikkalasi bir-birini kutadi: 1 s dan keyin baza bittasini bekor qiladi, oddiy

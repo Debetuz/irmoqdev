@@ -22,6 +22,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hisoblarga boşqa ötkaziş uning tugaşini kutadi: PostgreSQL'da 22 000 provodkada birinçi yozişda 0,8 s, qayta yozişda 0,4 s
   (özgarmagan hujjatlarning qatorlari endi qayta yozilmaydi). Ilgari notöğri yozilib qolgan qatorlarni mapping'ni qayta
   yurgiziş tuzatadi. Testlar: `TestMappingMaterialize_SourceChanged`, `TestUnpost_MappingWrittenMeanwhile`.
+- **PostgreSQL bilan aloqa jim qolsa, tahrir qulflarni uşlab qolmaydi.** Ulaniş oçiq turib javob kelmasa (kabel uzildi, VPN yoki
+  tarmoq qurilmasi ulanişni yöqotdi), tahrir muddati tugasa ham javob qaytmasdi, bazada esa tranzaksiya va qulflar qolardi.
+  Endi tahrir muddatidan 2 soniya keyin ulaniş yopiladi va 503 `busy` qaytadi. Baza ham tranzaksiyani özi bekor qiladi:
+  tahrirda 20 soniya, boşqa amallarda 1 daqiqa buyruq kelmasa (avval TCP muddati, odatda 2 soat). 1 daqiqa har ulanişga
+  `idle_in_transaction_session_timeout` bilan qöyiladi; bazada yoki DSN'da boşqa qiymat berilgan bölsa, öşa qoladi.
+  Testlar: `TestEdit_NetworkSilent`, `TestSilentNetwork`.
 
 ## 0.63.0 (2026-12-28)
 

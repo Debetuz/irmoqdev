@@ -63,7 +63,7 @@ type Engine struct {
 // Open — dsn bo'yicha ulanadi va tayyor Engine qaytaradi (Ping bilan
 // tekshirilgan).
 func Open(dsn string) (*Engine, error) {
-	db, err := sql.Open("postgres", dsn)
+	db, err := OpenDB(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("postgres: ulanib bo'lmadi: %w", err)
 	}

@@ -40,6 +40,12 @@ func LockMore(ctx context.Context, tx Tx, keys []LockKey) error {
 	return err
 }
 
+// TxBounder - baza d davomida bizdan xabar olmasa tranzaksiyani özi bekor qiladi: tarmoq jim qolganda bizning bekor
+// qilişimiz unga yetib bormaydi, qulflar esa boşqalarni kuttiradi. SQLite'da tarmoq yöq.
+type TxBounder interface {
+	Bound(ctx context.Context, d time.Duration) error
+}
+
 // TxPreparer - Commit'dan oldingi hamma yozuv (tarix, özgarişlar jurnali): şundan keyin Commit - faqat COMMIT.
 type TxPreparer interface {
 	PrepareCommit(ctx context.Context) error
@@ -170,6 +176,13 @@ func BeginEngine(ctx context.Context, base Engine, plan *TxPlan) (*TxEngine, err
 		return nil, fmt.Errorf("bu ombor tranzaksiya içida öqiy olmaydi: %T", tx)
 	}
 	e.rd = rd
+	if b, ok := tx.(TxBounder); ok { // öz muddatimizdan uzunroq: u faqat biz bazaga yeta olmaganda işlaydi
+		if err := b.Bound(e.ctx, max(plan.Limits.Wait, plan.Limits.Hold)*4/3); err != nil {
+			err = e.Why(err)
+			e.Close()
+			return nil, err
+		}
+	}
 	if o, ok := tx.(interface{ HoldsWriter() bool }); ok && o.HoldsWriter() { // SQLite: BEGIN IMMEDIATE - boşqa yozuvçilar allaqaçon kutmoqda
 		e.holding()
 	}

@@ -1272,6 +1272,20 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestMappingMaterialize_HoldsSource` and `TestUnpost_MappingKeyBusy`
     show it.
 
+87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**
+    When the network goes silent (the socket is open, nothing arrives),
+    `lib/pq` keeps reading after its context is cancelled, and the server
+    keeps the transaction and its locks until TCP gives up. `OpenDB`
+    (`storage/postgres/silent.go`) closes the socket shortly after the
+    cancellation and sets `idle_in_transaction_session_timeout` on every
+    connection. So a context with a deadline really ends a call. A
+    transaction must not stay idle for a minute: no waiting for a person or
+    another system inside it. A long-lived transaction of a new kind gets its
+    own, shorter server limit through `storage.TxBounder`. When `lib/pq` is
+    upgraded, `TestGuarded_KeepsDriverFeatures` tells whether the wrapper
+    hides something new. `TestEdit_NetworkSilent` and `TestSilentNetwork`
+    show it.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

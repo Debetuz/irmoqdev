@@ -40,7 +40,13 @@ type proxyConn struct {
 	mute, once atomic.Bool // mute - dasturga heç narsa yetib bormaydi; once - baza javobi kelgaç yopilsin
 }
 
-func (c *proxyConn) close() { c.app.Close(); c.base.Close() }
+// close - bir tomon yopildi. Tarmoq jim bölsa ikkinçisi buni bilmaydi: ulaniş heal gaça oçiq turadi.
+func (c *proxyConn) close() {
+	if c.p.now() != "jim" {
+		c.app.Close()
+		c.base.Close()
+	}
+}
 
 func newPGProxy(t *testing.T) *pgProxy {
 	pgOnly(t)
@@ -91,9 +97,17 @@ func (p *pgProxy) heal() {
 	defer p.mu.Unlock()
 	p.fate = ""
 	for c := range p.conns {
-		c.close()
+		c.app.Close()
+		c.base.Close()
 	}
 	clear(p.conns)
+}
+
+// silence - şu ondan boşlab ikkala tomonga heç narsa yetib bormaydi, ulanişlar esa oçiq.
+func (p *pgProxy) silence() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.fate = "jim"
 }
 
 func (c *proxyConn) up() {

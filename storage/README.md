@@ -115,6 +115,8 @@ kalit uchun N marta so'rov qilish — aynan oldini olmoqchi bo'lgan narsa.
   boşlaydi, unda hamma maʼlum kalit boşida olinadi. `ErrDeadlock` (40P01) ham şunday (`TxRestartable`).
 - **Muddat** (`TxLimits`, `Engine.TxLimits`): `Wait` - birinçi qulfgaça, `Hold` - şundan COMMIT gaça (SQLite'da 4 s, çunki
   yozuvçi bitta), `Commit` - javobni kutiş, `Total` - qaytadan boşlaşlar bilan. Tugasa `TxTimeoutError`.
+- **Jim tarmoq** (PostgreSQL). Muddat tugagaç javob 2 soniya kutiladi va soket yopiladi (`postgres.OpenDB`, `silent.go`); bazaning öz
+  muddati (`TxBounder.Bound`, `Wait` va `Hold` ning kattasidan uçdan birga uzun) tranzaksiyani bizsiz bekor qiladi.
 - **Taqiqlaş sanasi va ketma-ketlik belgisi** Commit oldidan, sozlamalar qulfi ostida tekşiriladi va yoziladi.
 - **`CommitError`** - COMMIT yuborilgan, tasdiq yöq. `TxStatuser.TxStatus(TxID)` yakunini aytadi (PostgreSQL, `txid_status`).
 

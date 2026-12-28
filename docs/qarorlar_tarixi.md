@@ -6519,3 +6519,23 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Yangi kalit kutilmaydi.** Mapping hamma maʼlum kalit bilan boşidan boşlanadi; kalitlar faqat köpayadi, demak takror çekli.
   Unpost `storage.LockMore` bilan sinab köradi, band bölsa boşidan boşlaydi (5 marta, keyin `ErrStaleState`).
 - **Qolgani:** qayta hisoblaş tuzatişlarida (`api/calcrecalc.go`) umumiy qulf hali yöq - O39.
+
+## PostgreSQL bilan aloqa jim qolganda (2026-12-29)
+
+- **Nima buzilgan edi.** Muddat tugaşi kontekstni bekor qilardi, `lib/pq` esa bazaga "töxta" xabarini yuborib, öşa ulanişda javobni
+  öqişda qolardi. Tarmoq jim bölsa (kabel, VPN, NAT) javob ham, xabar ham yetib bormaydi: sörov qaytmasdi, puldagi ulaniş band
+  edi. Bazada tranzaksiya TCP keepalive gaça (standart 2 soat) oçiq qolib, qulflari boşqalarni kuttirardi.
+- **Ikki tomon alohida tuzatildi**, çunki jim tarmoqda biri ikkinçisiga heç narsa ayta olmaydi. Dastur soketni yopsa, baza buni
+  bilmaydi; baza tranzaksiyani bekor qilsa, dastur buni körmaydi.
+- **Dastur tomoni - drayver qobig'i** (`storage/postgres/silent.go`). Doimiy öqiş muddati (`SetReadDeadline`) tanlanmadi: uzoq
+  hisobot yoki indeks quriş ham bir neça daqiqa javobsiz turadi. Kuzatuv faqat kontekst bekor bölgandan keyin boşlanadi:
+  2 soniya, COMMIT uçun 10 soniya (javobsiz COMMIT ning yakuni nomaʼlum). `lib/pq` ni yangilaş bazadagi qulfni boşatmaydi,
+  şuning uçun alohida iş.
+- **Baza tomoni.** Tahrir tranzaksiyasida `idle_in_transaction_session_timeout` va `statement_timeout` 20 soniya (öz muddatimiz 15,
+  sog'lom tarmoqda birinçi biz töxtaymiz). Eng yomon holatda qulf 40 soniya turadi: sörov bajarilayotganda aloqa yöqolsa, u
+  20 soniyagaça işlaydi, keyin yana 20 soniya buyruq kutiladi. Boşqa hamma tranzaksiyaga 1 daqiqa.
+- **Narxi.** Oddiy sörovda farq ölçanmadi (0,11 ms), tahrirga bitta qöşimça buyruq (0,1 ms).
+- **Qolgani.** Oddiy ötkazişda dastur tomonida muddat yöq: jim tarmoqda sahifa yopilgunça yoki TCP keepalive (Go'da taxminan 2,5
+  daqiqa) gaça kutadi, bazadagi qulf esa 1 daqiqada boşaydi. Baza katta javobni yuborayotganda tarmoq jim qolsa, uni faqat TCP
+  muddati uzadi (`tcp_user_timeout`, Windows'da yöq). PgBouncer `transaction` rejimida ulaniş sozlamasi boşqa mijozlarga ham
+  ötadi: u yerda muddatni bazaning özida beriş kerak.

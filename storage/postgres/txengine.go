@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,16 @@ import (
 // TxLimits - storage.TxLimiter. Yozuvçilar bir-birini faqat umumiy kalitda kutadi, şuning uçun Hold SQLite'dagidan uzun.
 func (e *Engine) TxLimits() storage.TxLimits {
 	return storage.TxLimits{Wait: 10 * time.Second, Hold: 15 * time.Second, Commit: 10 * time.Second, Total: 30 * time.Second}
+}
+
+// Bound - storage.TxBounder. Ikkala muddat ham faqat şu tranzaksiyaga: statement_timeout - baza dastur ketganini bilmay sörovni
+// bajarayotgan yoki qulf kutayotgan payt, idle_in_transaction_session_timeout - javobni yuborib, keyingi buyruqni kutayotgan
+// payt. Bazada bundan qisqa muddat qöyilgan bölsa, öşa qoladi.
+func (t *pgTx) Bound(ctx context.Context, d time.Duration) error {
+	ms := max(d.Milliseconds(), 1)
+	_, err := t.tx.ExecContext(ctx, fmt.Sprintf("SELECT set_config(n, '%dms', true) FROM unnest(ARRAY['statement_timeout', 'idle_in_transaction_session_timeout']) AS n "+
+		"WHERE current_setting(n) = '0' OR current_setting(n)::interval > '%dms'::interval", ms, ms))
+	return translateError(err)
 }
 
 // TryLock - storage.TxLocker: hamma kalit bitta sörovda.

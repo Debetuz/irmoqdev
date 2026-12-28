@@ -219,7 +219,7 @@ func testDB(t *testing.T) *sql.DB {
 	if dsn == "" {
 		t.Skip("IRMOQ_TEST_DATABASE_URL o'rnatilmagan — integratsion test skip qilindi")
 	}
-	db, err := sql.Open("postgres", dsn)
+	db, err := postgres.OpenDB(dsn)
 	if err != nil {
 		t.Fatalf("ulanib bo'lmadi: %v", err)
 	}
