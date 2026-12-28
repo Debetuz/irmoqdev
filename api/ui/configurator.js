@@ -4095,12 +4095,15 @@ function ftRender(first) {
 }
 
 async function ftSave() {
-  const endpoint = `/api/v1/configurator/${ft.kind === "catalog" ? "catalogs" : "documents"}/${enc(ft.name)}/form`;
+  const me = ft; // javob kelgunça dizayner yopilişi yoki boşqa forma oçilişi mumkin
+  const endpoint = `/api/v1/configurator/${me.kind === "catalog" ? "catalogs" : "documents"}/${enc(me.name)}/form`;
+  const sent = ftState();
   try {
-    await api("PUT", endpoint, { layout: ft.layout, ...(ft.gap == null ? {} : { gap: ft.gap }) });
-    ft.dirty = false;
-    ft.saved = ftState();
+    await api("PUT", endpoint, { layout: me.layout, ...(me.gap == null ? {} : { gap: me.gap }) });
+    me.saved = sent; // yuborilgani: şu orada qilingan özgariş saqlanmagan bölib qoladi
     setStatus(t("cfg.ft.saved"), "ok");
+    if (ft !== me) return true;
+    ft.dirty = ftState() !== sent;
     ftRender(false);
     return true;
   } catch (err) {

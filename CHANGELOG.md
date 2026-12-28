@@ -27,6 +27,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   avvalgidek. Testlar: `TestUI_JournalLastSecondOfDay`, `TestSQLite_StrictUpperBound`, `TestIntegration_StrictUpperBound`.
 - **Forma dizaynerida Ctrl+Z va Ctrl+Y bloklar oralig'ini ham qaytaradi** («Отступ»), tuzilma özgarişlari bilan bir navbatda.
   Test: `TestUI_FormGapUndo`.
+- **Forma dizayneri saqlaş paytida qilingan özgarişni saqlangan deb körsatmaydi.** Test: `TestUI_FormSaveLateReply`.
 
 ## 0.61.0 (2026-12-28)
 
