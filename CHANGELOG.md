@@ -41,6 +41,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   bu amal çuqurlaştirmagan minus aytilmaydi. API: javobda `warnings` ning yangi kodi `past_negative` (`info.shortage.at` -
   minus boşlangan payt). **Bekor qiliş (`unpost`) va öçirişga belgilaş (`deletion-mark`) ogohlantiriş bölsa 204 örniga
   200 qaytaradi.** Testlar: `TestPastShortage_ReceiptChanged`, `TestPastShortage_Random`, `TestUI_PastNegative`.
+- **Inglizça interfeysda summa va miqdor saqlaşda 1000 marta kamaymaydi.** Minglar vergul (yoki sozlamada nuqta) bilan
+  ajratilganda forma 50000 ni `50,000` qilib körsatib, saqlaşda 50 deb öqirdi: summaga tegilmasa ham, qölda `75,000`
+  yozilsa ham. 1 000 dan 999 999 gaça bölgan butun qiymatlarda edi, 0.19.0 dan beri; özbek va rus tilidagi standart
+  körinişda (ajratgiç - böş joy) bölmagan. Ajratgiçdan keyin aynan uç raqam bölsa, endi u minglar deb öqiladi; `12,5`
+  avvalgidek 12.5. **Ilgari notöğri saqlangan summalarni yangilaş tuzatmaydi**: inglizça interfeysda tahrirlangan
+  hujjatlarni tekşiriş kerak. Test: `TestUI_NumberFormats`.
 
 ## 0.63.0 (2026-12-28)
 

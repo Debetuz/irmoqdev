@@ -4638,6 +4638,7 @@ UI: `numFmt()` (joriy belgi), `fmtDec` (yagona ko'rsatish formatlovchisi), `norm
 bo'sh joy/apostrof olinadi, ajratgich nuqta/vergul kasr belgisi bor bo'lsa yoki takrorlansa olinadi, vergul ->
 nuqta), `wireNumInput` (decimal maydon fokussiz formatlangan, fokusda ajratgichsiz to'liq kasr bilan;
 o'qish doim `normNum` orqali - `get`, `rawValueOf`, jami qatori). "Внешний вид -> Числа" jonli namuna bilan.
+0.63.2 da aniqlaştirildi: "Ekrandagi son va xom son ajratildi" bölimi.
 int maydonlar formatlanmaydi (kod/yil). Faqat ko'rsatish: baza, API, CSV/Excel eksport o'zgarmaydi.
 Brauzerda: standart va en-uslub, "1,234.5" kiritish -> 1234.50, dialog saqlangach jadval darhol yangilanadi.
 
@@ -6576,3 +6577,18 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   yozuv oralig'ida eng köpi 0,87 s va 0,16 s. Qoldiqni kamaytirmagan tahrirda qöşimça sörov yöq.
 - **Qolgani**: yangi orqa sanali çiqim avvalgidek faqat öz sanasida tekşiriladi, undan keyingi hujjatga yetmay qolişi aytilmaydi
   (0.59 dagi (b) çegara).
+
+## Ekrandagi son va xom son ajratildi (2026-12-29)
+
+- **Hodisa.** Inglizça interfeysda forma 50000 ni `50,000` qilib körsatardi, `normNum` esa yolg'iz vergulni kasr belgisi deb
+  olib, 50.000 öqirdi. Faqat sana özgartirilganda ham bazaga 50 yozilardi. Qoida "foydalanuvçi qaysi belgi bilan yozmasin,
+  töğri öqiladi" degan niyatda kiritilgan, lekin özimiz yozgan matnni qayta öqişda sinalmagan edi.
+- **Qoida.** Ajratgiç vergul yoki nuqta bölgan formatda undan keyin aynan uç raqam bölsa - minglar, aks holda kasr: `12,5` va
+  `0,500` avvalgidek kasr. Format özi körsatgan matn qayta öqilganda doim öşa son çiqadi, test buni 7 xil belgi juftida
+  tekşiradi.
+- **Xom qiymat `normNum` dan ötmaydi.** Ilgari serverdan kelgan `1.234` ham şu funksiyadan ötkazilardi; yangi qoida bilan nuqta
+  ajratgiçli formatda u 1234 bölib qolardi. Endi maydonga xom qiymat faqat `setNumInput` bilan yoziladi, `normNum` faqat
+  ekrandagi matn uçun. Şart (`condMatch`) va solişturuv (`sameRaw`) ham xom qiymatning özini oladi.
+- **Rad etilgan**: maydonda xom qiymatni alohida saqlab, matn özgarmagan bölsa öşani qaytariş. Qölda yozilgan `75,000` baribir
+  75 bölib qolardi.
+- **Qolgani:** jadvalga qöyiş va CSV - O42.

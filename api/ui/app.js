@@ -851,34 +851,39 @@ function numFmt() {
   return { group, decimal, zeros: p.zeros === "show" ? "show" : "hide" };
 }
 
-// normNum — kiritilgan son matni -> xom ko'rinish ("590000.00"): bo'sh joy va apostrof olib tashlanadi,
-// ming ajratgichi (nuqta yoki vergul) kasr belgisi ham bo'lsa yoki takrorlansa olib tashlanadi, vergul - nuqta.
-// Foydalanuvchi qaysi belgi bilan yozmasin ("12,5" ham "12.5" ham) to'g'ri o'qiladi.
+// normNum — EKRANDAGI son matni (biz körsatgan yoki foydalanuvçi yozgan) -> xom ko'rinish ("590000.00"): bo'sh joy va
+// apostrof olib tashlanadi, vergul - nuqta. Foydalanuvchi qaysi belgi bilan yozmasin ("12,5" ham "12.5" ham) to'g'ri
+// o'qiladi. Ming ajratgichi nuqta yoki vergul bölsa, u quyidagi hollarda minglar deb öqiladi: kasr belgisi ham bor,
+// takrorlangan, yoki undan keyin aynan uç raqam turibdi ("50,000" - fmtDec aynan şunday yozadi, O41).
+// Xom qiymatga (server, hisob natijasi) qöllanmaydi: ajratgiçi nuqta bölgan formatda 1.234 undan 1234 bölib çiqardi.
 function normNum(s) {
   let x = String(s ?? "").replace(/[\s '’]/g, "");
   const nf = numFmt();
   const g = nf.group;
-  if ((g === "." || g === ",") && g !== nf.decimal && (x.includes(nf.decimal) || x.split(g).length > 2)) x = x.split(g).join("");
+  if ((g === "." || g === ",") && g !== nf.decimal && (x.includes(nf.decimal) || x.split(g).length > 2 || /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(x))) x = x.split(g).join("");
   return x.replace(",", ".");
 }
 
 // wireNumInput — decimal kiritish maydoni (2026-12-07): fokussiz - formatlangan ("5 300 000"), tahrirlashda -
-// ajratgichsiz, to'liq kasr bilan ("5300000,00"). Qiymat o'qilganda doim normNum orqali (formatdan mustaqil).
+// ajratgichsiz, to'liq kasr bilan ("5300000,00"). Undan qiymat normNum orqali öqiladi, unga xom qiymat setNumInput
+// orqali yoziladi.
 const NUM_RAW_RE = /^-?\d+(\.\d+)?$/;
-function showNumInput(el) {
-  if (document.activeElement === el) return;
-  const n = normNum(el.value);
-  if (NUM_RAW_RE.test(n)) el.value = fmtDec(padScale(n, Number(el.dataset.scale) || 0));
+function setNumInput(el, raw) {
+  const s = String(raw ?? "");
+  if (!NUM_RAW_RE.test(s)) { el.value = s; return; }
+  const v = padScale(s, Number(el.dataset.scale) || 0);
+  el.value = document.activeElement === el ? v.replace(".", numFmt().decimal) : fmtDec(v);
 }
-function editNumInput(el) {
+// rereadNumInput - maydondagi matn holatiga (fokusda yoki yöq) mos körinişga keltiriladi; son bölmagan matn qoladi.
+function rereadNumInput(el) {
   const n = normNum(el.value);
-  if (NUM_RAW_RE.test(n)) el.value = padScale(n, Number(el.dataset.scale) || 0).replace(".", numFmt().decimal);
+  if (NUM_RAW_RE.test(n)) setNumInput(el, n);
 }
 function wireNumInput(el, scale) {
   el.dataset.scale = String(scale || 0);
-  selectOnEnter(el, () => editNumInput(el));
-  el.addEventListener("blur", () => showNumInput(el));
-  showNumInput(el);
+  selectOnEnter(el, () => rereadNumInput(el));
+  el.addEventListener("blur", () => { if (document.activeElement !== el) rereadNumInput(el); });
+  setNumInput(el, el.value);
 }
 
 // selectOnEnter - son katagiga kirilganda (Tab, siçqonça, Enter, strelka) butun qiymat belgilanadi: yozilgani eskisining
@@ -1327,7 +1332,7 @@ function pickDialog(pick) {
       note.textContent = rows.length > CHOOSE_LIMIT ? t("ref.first_n", { n: CHOOSE_LIMIT }) : "";
       rows = rows.slice(0, CHOOSE_LIMIT);
       tbody.replaceChildren(...rows.map((r) => {
-        const qty = h("input", { type: "text", inputmode: "decimal", class: "num", size: "8", value: chosen.has(r.id) ? chosen.get(r.id).qty : "" });
+        const qty = h("input", { type: "text", inputmode: "decimal", class: "num", size: "8", value: chosen.has(r.id) ? chosen.get(r.id).qty.replace(".", numFmt().decimal) : "" });
         qty.addEventListener("input", () => {
           const v = normNum(qty.value);
           const ok = v === "" || /^\d+(\.\d+)?$/.test(v);
@@ -4605,9 +4610,9 @@ function condMatch(c, values, fields) {
   const f = fields.find((x) => x.name.toLowerCase() === c.field.toLowerCase()) || {};
   const raw = Object.entries(values).find(([k]) => k.toLowerCase() === c.field.toLowerCase());
   const s = raw && raw[1] != null ? String(raw[1]) : "";
-  const num = /^-?\d+(\.\d+)?$/;
+  const num = NUM_RAW_RE;
   const eq = (w) => {
-    if ((f.type === "decimal" || f.type === "int") && num.test(normNum(s)) && num.test(w)) return decNorm(normNum(s)) === decNorm(w);
+    if ((f.type === "decimal" || f.type === "int") && num.test(s) && num.test(w)) return decNorm(s) === decNorm(w);
     if (f.type === "ref") return s.toLowerCase() === String(w).toLowerCase();
     return s === w;
   };
@@ -4617,7 +4622,7 @@ function condMatch(c, values, fields) {
     case "in": return c.values.some(eq);
     case "empty": return (s === "" || (f.type === "bool" && s === "false")) === (c.values[0] === "true");
     case "gt": case "gte": case "lt": case "lte": {
-      const v = s === "" ? "0" : normNum(s);
+      const v = s === "" ? "0" : s;
       if (!num.test(v) || !num.test(c.values[0])) return false;
       const r = cmpDecStr(v, c.values[0]);
       return c.op === "gt" ? r > 0 : c.op === "gte" ? r >= 0 : c.op === "lt" ? r < 0 : r <= 0;
@@ -4691,7 +4696,7 @@ function rawValueOf(f, inp) {
 function sameRaw(f, a, b) {
   if (f.type === "bool") return !!a === !!b;
   const x = String(a ?? ""), y = String(b ?? "");
-  return x === y || (f.type === "decimal" && x !== "" && y !== "" && decNorm(normNum(x)) === decNorm(normNum(y)));
+  return x === y || (f.type === "decimal" && x !== "" && y !== "" && decNorm(x) === decNorm(y));
 }
 
 // layoutFieldNames - forma daraxtida joylangan maydon nomlari (barça darajalarda).
@@ -4774,8 +4779,8 @@ function setInputValue(f, inp, v) {
   else if (f.type === "timestamp") el.value = toLocalInput(v);
   else if (inp.ready) inp.ready.then(() => { el.value = v ?? ""; el.dispatchEvent(new Event("change")); });
   else if (f.type === "decimal" && typeof v === "string") {
-    el.value = padScale(v, f.scale || 0);
-    if (document.activeElement === el) { editNumInput(el); el.select(); } else showNumInput(el);
+    setNumInput(el, v);
+    if (document.activeElement === el) el.select();
   } else el.value = v ?? "";
   // Jami qatori kabi tinglovchilar uchun (2026-12-01); "change" EMAS — on_change qayta ishga tushmasin.
   if (f.type !== "bool" && !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -12664,7 +12669,7 @@ async function posView(name) {
     return el;
   }
   function drawRows() {
-    const put = (el, v) => { if (el && document.activeElement !== el) { el.value = v ?? ""; showNumInput(el); } };
+    const put = (el, v) => { if (el && document.activeElement !== el) setNumInput(el, v); };
     rows.forEach((r, i) => {
       const el = r.el || (r.el = rowEl(r));
       el.tr.classList.toggle("sel", i === sel);
@@ -12680,7 +12685,7 @@ async function posView(name) {
   function setQty(r, v) {
     if (!/^\d+(\.\d+)?$/.test(v) || /^0+(\.0+)?$/.test(v)) {
       setStatus(t("pos.bad_qty"), "err");
-      r.el.qty.value = r.vals[qtyF.name]; // katak hali fokusda - drawRows unga tegmaydi
+      setNumInput(r.el.qty, r.vals[qtyF.name]); // katak hali fokusda - drawRows unga tegmaydi
       return;
     }
     r.vals[qtyF.name] = v;

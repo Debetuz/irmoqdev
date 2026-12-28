@@ -148,13 +148,16 @@ Platforma (IRMOQ):
 - [ ] O40. Hisob-kitob registrini qayta hisoblaş taqiqlaş sanasini tekşirmaydi: `registration_period` yopilgan davrda bölsa ham
   tuzatiş yoziladi. Mapping va ötkaziş bunday yozuvni rad etadi. SQLite va PostgreSQL'da takrorlangan (O39 paytida topildi,
   2026-12-29). Yeçim: sana Commit oldidan tekşirilsin; yopilgan davrdagi yetim tuzatişni öçiriş qoidasi ham belgilansin.
-- [ ] O41. Inglizça interfeysda (yoki minglar ajratgiçi vergul/nuqta qilib tanlanganda) butun summa saqlaşda 1000 marta kamayadi:
-  forma 50000 ni `50,000` qilib körsatadi, saqlaşda esa `normNum` (`api/ui/app.js`) şu matnni `50.000` deb öqiydi.
-  Foydalanuvçi summaga tegmasa ham: faqat sana özgartirilganda 50000 dan 50 bölib yozildi. 1 000 dan 999 999 gaça, kasri
-  nol bölgan qiymatlarda. Kasri ikki xonali maydonda oxirgi raqami 0 bölmagan summa (`12,345`) kamaymaydi, saqlaş xato beradi;
-  uç xonali maydonda (miqdor) hammasi kamayadi. `12,500.50` va `1,234,567` töğri öqiladi. Özbek va rus tilida (ajratgiç -
-  böş joy) yöq. 0.19.0 dan beri bor (O31 ning UI testi paytida topildi, 2026-12-29). Yeçim: ajratgiçdan keyin aynan uç
-  raqamli guruhlar bölsa, u kasr emas, minglar deb öqilsin; har format uçun "körsatilgan matn qayta öqilganda öşa son" testi.
+- [x] O41. Minglar vergul yoki nuqta bilan ajratilganda (inglizça interfeys, `ui.number_group`) butun summa va miqdor saqlaşda 1000
+  marta kamaymaydi: forma 50000 ni `50,000` qilib körsatib, `normNum` (`api/ui/app.js`) uni `50.000` deb öqirdi. Endi
+  ajratgiçdan keyin aynan uç raqam bölsa, u minglar deb öqiladi. Xom qiymat (server, hisob) maydonga `setNumInput` orqali
+  yoziladi va `normNum` dan ötmaydi: aks holda nuqta ajratgiçli formatda 1.234 kg 1234 bölardi. 0.19.0 dan beri bor edi
+  (O31 ning UI testi paytida topildi, 2026-12-29). Test: `TestUI_NumberFormats`. **0.63.2 ga kiradi**.
+- [ ] O42. Jadvalga qöyilgan (Ctrl+V) va CSV'dagi `50,000` matnini server 50 deb öqiydi (`normalizeNumber`, `api/import.go`: yolg'iz
+  vergul - kasr belgisi). Inglizça Excel'dan nusxada minglar vergul bilan keladi. Fayl qaysi formatda ekani matndan
+  bilinmaydi: `1,234` bir butun mingdan ikki yuz öttiz tört ham, bir ming ikki yuz öttiz tört ham bölişi mumkin. Yeçim
+  variantlari: qöyişda foydalanuvçining son formati serverga yuboriladi yoki şubhali katak belgilanadi. `.xlsx` faylining
+  sonli kataklarida bunday emas (2026-12-29).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
