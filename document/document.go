@@ -650,6 +650,11 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		nnActive[r.Name] = nn
 	}
 
+	if ls, ok := store.(storage.UnpostLogStore); ok { // jurnal jadvali tranzaksiyadan oldin (storage.UnpostLogStore)
+		if err := ls.EnsureUnpostLog(ctx); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+	}
 	tx, err := store.BeginTx(ctx)
 	if err != nil {
 		return fmt.Errorf("document: Unpost: %s (%s): tranzaksiya ochilmadi: %w", doc.Name, id, err)

@@ -93,3 +93,41 @@ func TestUnpost_MovementsChanged(t *testing.T) {
 		}
 	})
 }
+
+// Bekor qiliş jurnalining jadvali birinçi kerak bölganda yaratiladi - oçiq tranzaksiyadan oldin. Avval tranzaksiya içida
+// yaratilardi: yangi bazadagi birinçi ikki bekor qiliş (tahrir) bir vaqtga tuşsa, ikkinçisi "takror" xatosini olardi.
+func TestUnpost_LogTableFirstUse(t *testing.T) {
+	pgOnly(t)
+	var srv *Server
+	ts := testServerPostgresReg(t, rvLoad(t, rvMoveFS("")), nil, func(s *Server) { srv = s })
+	e := &repostEnv{t: t, ts: ts, srv: srv}
+	doc, _ := srv.reg().Document("Move")
+	var ids []string
+	for _, wh := range []string{"A", "B"} {
+		id := e.create("documents/Move", rvBody("2026-03-05T10:00:00Z", rvRow("receipt", wh, "x", "10", "100")))
+		e.ok("POST", "documents/Move/"+id+"/post", map[string]any{})
+		ids = append(ids, id)
+	}
+	db, _ := storeDB(srv)
+	second := make(chan error, 1)
+	// Birinçisi hamma yozuvni bajargan, COMMIT hali yöq.
+	hook := document.WithUnpostTx(t.Context(), func(ctx context.Context, _ storage.Tx) error {
+		go func() { second <- document.Unpost(t.Context(), srv.Store, doc, ids[1]) }()
+		for until := time.Now().Add(5 * time.Second); time.Now().Before(until) && len(second) == 0; time.Sleep(10 * time.Millisecond) {
+			var n int
+			if err := db.QueryRow("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&n); err != nil || n > 0 {
+				break
+			}
+		}
+		return nil
+	})
+	if err := document.Unpost(hook, srv.Store, doc, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-second; err != nil {
+		t.Fatalf("ikkinçi bekor qiliş: %v", err)
+	}
+	if log, err := srv.Store.(storage.UnpostLogStore).ListUnpostLog(t.Context(), storage.UnpostLogQuery{}); err != nil || len(log) != 2 {
+		t.Fatalf("jurnal: %d yozuv, %v", len(log), err)
+	}
+}

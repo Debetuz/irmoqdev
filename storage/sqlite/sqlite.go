@@ -76,6 +76,9 @@ type Engine struct {
 	// outboxMu/outboxOK — irmoq_outbox jadvali (outbox.go, 2026-12-07).
 	outboxMu sync.Mutex
 	outboxOK bool
+	// unpostLogMu/unpostLogOK — sys_unpost_log jadvali (unpostlog.go).
+	unpostLogMu sync.Mutex
+	unpostLogOK atomic.Bool
 	// settingsOnce — irmoq_settings jadvali bir marta yaratiladi (settings.go).
 	settingsOnce sync.Once
 	settingsErr  error

@@ -1241,9 +1241,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
     the transaction changes rows whose keys it does not hold. Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
-    through `storage.ReaderOf(tx)`. `TestMappingMaterialize_LockOrder`,
-    `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged` and
-    `TestMappingMaterialize_PoolOfOne` show it.
+    through `storage.ReaderOf(tx)`. A service table is created before the
+    transaction (`EnsureUnpostLog`, `EnsureOutbox`): two transactions that
+    create it at once collide. `TestMappingMaterialize_LockOrder`,
+    `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged`,
+    `TestUnpost_LogTableFirstUse` and `TestMappingMaterialize_PoolOfOne`
+    show it.
 
 ## Workflow discipline
 

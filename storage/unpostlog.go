@@ -37,7 +37,11 @@ type UnpostLogTx interface {
 }
 
 // UnpostLogStore — Engine'ning ixtiyoriy imkoniyati: o'qish va (ko'chirishda) qo'shish.
+//
+// EnsureUnpostLog - jadvalni oçiq tranzaksiyadan OLDIN bir marta yaratadi: tranzaksiya içida yaratilsa, yangi bazada bir vaqtga
+// tuşgan ikki amaldan ikkinçisi birinçisini kutib, "takror" xatosini oladi (PostgreSQL, 2026-12-28).
 type UnpostLogStore interface {
+	EnsureUnpostLog(ctx context.Context) error
 	ListUnpostLog(ctx context.Context, q UnpostLogQuery) ([]UnpostEntry, error)
 	AppendUnpostLog(ctx context.Context, e UnpostEntry) error
 }

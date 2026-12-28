@@ -20,10 +20,28 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
-func insertUnpostLog(ctx context.Context, db execer, e storage.UnpostEntry) error {
-	if _, err := db.ExecContext(ctx, unpostLogDDL); err != nil {
+// EnsureUnpostLog — storage.UnpostLogStore (xato bölsa keyingi çaqiruvda yana urinadi).
+func (e *Engine) EnsureUnpostLog(ctx context.Context) error {
+	if e.unpostLogOK.Load() {
+		return nil
+	}
+	e.unpostLogMu.Lock()
+	defer e.unpostLogMu.Unlock()
+	if e.unpostLogOK.Load() {
+		return nil
+	}
+	_, err := e.db.ExecContext(ctx, unpostLogDDL)
+	if err != nil { // boşqa server ham hozirgina yaratgan bölişi mumkin: endi jadval bor
+		_, err = e.db.ExecContext(ctx, unpostLogDDL)
+	}
+	if err != nil {
 		return translateError(err)
 	}
+	e.unpostLogOK.Store(true)
+	return nil
+}
+
+func insertUnpostLog(ctx context.Context, db execer, e storage.UnpostEntry) error {
 	if e.ID == "" {
 		e.ID = uuid.Must(uuid.NewV7()).String()
 	}
@@ -41,18 +59,26 @@ func insertUnpostLog(ctx context.Context, db execer, e storage.UnpostEntry) erro
 
 // LogUnpost — storage.UnpostLogTx.
 func (t *pgTx) LogUnpost(ctx context.Context, e storage.UnpostEntry) error {
+	if !t.e.unpostLogOK.Load() { // çaqiruvçi EnsureUnpostLog'ni bajarmagan
+		if _, err := t.tx.ExecContext(ctx, unpostLogDDL); err != nil {
+			return translateError(err)
+		}
+	}
 	return insertUnpostLog(ctx, t.tx, e)
 }
 
 // AppendUnpostLog — storage.UnpostLogStore (SQLite -> PostgreSQL ko'chirish).
 func (e *Engine) AppendUnpostLog(ctx context.Context, en storage.UnpostEntry) error {
+	if err := e.EnsureUnpostLog(ctx); err != nil {
+		return err
+	}
 	return insertUnpostLog(ctx, e.db, en)
 }
 
 // ListUnpostLog — storage.UnpostLogStore: eng yangisi birinchi.
 func (e *Engine) ListUnpostLog(ctx context.Context, q storage.UnpostLogQuery) ([]storage.UnpostEntry, error) {
-	if _, err := e.db.ExecContext(ctx, unpostLogDDL); err != nil {
-		return nil, translateError(err)
+	if err := e.EnsureUnpostLog(ctx); err != nil {
+		return nil, err
 	}
 	query := "SELECT id, document, doc_id, number, reason, user_name, row_data, created_at FROM " + storage.UnpostLogTable
 	var args []any
