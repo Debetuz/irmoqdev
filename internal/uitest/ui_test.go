@@ -206,6 +206,8 @@ func cell(row, col int) string {
 func (p *page) pickRef(what, el, title string) {
 	p.t.Helper()
 	p.fill(what, el, title)
+	// Fokusda töliq röyxat çiqadi, qidiruv natijasi uni almaştirib qatorlarni suradi: şu payt bosilsa «Hammasini körsatiş» ga tuşardi.
+	p.until(what+" röyxati saralandi", `(() => { const l = [...document.querySelectorAll(".ref-item")].filter((e) => e.offsetParent); return l.length > 0 && l.every((e) => e.textContent.includes(`+js(title)+`)); })()`)
 	p.click(what+" röyxatidagi "+title, byText(".ref-item", js(title)))
 	p.until(what+" tanlandi", "("+el+").value === "+js(title))
 }
