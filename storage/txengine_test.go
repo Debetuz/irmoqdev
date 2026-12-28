@@ -11,6 +11,7 @@ import (
 
 	_ "github.com/lib/pq"
 
+	"github.com/Debetuz/irmoqdev/internal/testutil"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
@@ -25,7 +26,7 @@ type txStore interface {
 // eachTxStore - bir xil tekşiruv SQLite faylida va (IRMOQ_TEST_DATABASE_URL bölsa) PostgreSQL'da.
 func eachTxStore(t *testing.T, fn func(t *testing.T, st txStore)) {
 	t.Run("sqlite", func(t *testing.T) {
-		st, err := sqlite.Open(filepath.Join(t.TempDir(), "tx.db"))
+		st, err := sqlite.Open(filepath.Join(testutil.TempDir(t), "tx.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
