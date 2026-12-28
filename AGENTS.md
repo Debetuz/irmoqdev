@@ -1235,11 +1235,15 @@ and vet steps. Failed tests are printed as annotations on the run page.
     takes by itself. The settings lock is held by every posting until its
     commit: a transaction that takes it early and then waits for a key or a
     row deadlocks with the one that holds them and writes the sequence mark.
-    So the lock date is checked last, right before `Commit`. Inside an open
+    So the lock date is checked last, right before `Commit`. Keys taken from
+    rows read before the lock may be stale once the wait is over: take the
+    document row (its version proves them) before touching its movements, or
+    the transaction changes rows whose keys it does not hold. Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
     through `storage.ReaderOf(tx)`. `TestMappingMaterialize_LockOrder`,
-    `TestUnpost_LockOrder` and `TestMappingMaterialize_PoolOfOne` show it.
+    `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged` and
+    `TestMappingMaterialize_PoolOfOne` show it.
 
 ## Workflow discipline
 

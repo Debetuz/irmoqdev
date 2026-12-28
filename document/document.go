@@ -377,7 +377,7 @@ func Unpost(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 }
 
 // unpostDocument — Unpost'ning asosiy qismi: `cur` — allaqachon o'qilgan va
-// posted=true ekani tekshirilgan hujjat qatori. extra — oxirgi (5-qadam)
+// posted=true ekani tekshirilgan hujjat qatori. extra — 2.5-qadamdagi
 // hujjat yozuviga "posted": false bilan BIRGA yoziladigan qo'shimcha
 // maydonlar (masalan SetDeletionMark uchun "deleted": true) — shu tufayli
 // "o'tkazishni bekor qilish + o'chirishga belgilash" BITTA tranzaksiyada,
@@ -599,7 +599,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	}
 
 	// Ma'lumot va hisob-kitob registrlari yozuvlari ham izga (B60); ular shu hujjatnikidir, boshqa hujjat ularga
-	// tegmaydi (hujjat versiyasi 5-qadamda tekshiriladi), shuning uchun tranzaksiyadan oldin o'qish xavfsiz.
+	// tegmaydi (hujjat versiyasi 2.5-qadamda tekshiriladi), shuning uchun tranzaksiyadan oldin o'qish xavfsiz.
 	sideIDs := map[string][]string{} // jadval -> shu hujjat yozuvlari id'lari (qayta hisoblaş tuzatişlarini topiş uçun)
 	for _, tbl := range unpostSideTables(doc) {
 		recs, err := store.Find(ctx, storage.Query{Table: tbl, Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
@@ -679,41 +679,51 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		if err := tx.Lock(ctx, lockKeys); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): qulflashda xato: %w", doc.Name, id, err)
 		}
+	}
 
-		// 3-qadam: xavfsizlik sharti — HAR BIR kalit bo'yicha, Lock()dan
-		// KEYIN (boshqa tranzaksiya bilan poyga holati bo'lmasligi uchun).
-		if len(byHash) > 0 {
-			checks := make([]storage.LaterMovementCheck, 0, len(byHash))
-			order := make([]touchedKey, 0, len(byHash))
-			for _, t := range byHash {
-				if t.soft || laterAsSequence(ctx) || !laterBlocks(regByName[t.register]) {
-					// Qoldiqni faqat oshiradi yoki tartibga bog'liq emas - keyingi hujjatga taʼsir qilmaydi. Keyingi
-					// hujjatlarning FIFO tannarxi eskirgan bo'lsa, commit'dan keyin ketma-ketlik belgilanadi (markUnposted).
-					continue
-				}
-				checks = append(checks, storage.LaterMovementCheck{
-					Register: t.register, Key: t.key, AfterPeriod: t.period, ExcludeRecorderID: id, AfterID: t.lastID,
-					ExpenseOnly: laterExpenseOnly(regByName[t.register]),
-				})
-				order = append(order, t)
+	// 2.5-qadam: hujjatning o'zini "posted=false" deb belgilash (va, agar berilgan bo'lsa, extra maydonlar - masalan o'chirish
+	// belgisi). Harakatlarni öçirişdan OLDIN (2026-12-28, AGENTS 86): ular va kalitlari qulfdan oldin öqilgan, qulf kutilganda
+	// hujjat boşqa mazmun bilan qayta ötkazilgan bölişi mumkin. Şunda versiya şu yerda rad etadi; aks holda quyida yangi
+	// harakatlar ularning kaliti olinmasdan öçirilib, ikki amal bir-birini kutib qolardi. Qator qulfi mazmunni oxirigaça uşlaydi.
+	final := map[string]any{"posted": false}
+	for k, v := range extra {
+		final[k] = v
+	}
+	if err := tx.Update(ctx, docTable, id, final, version); err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): hujjatni belgilashda xato: %w", doc.Name, id, err)
+	}
+
+	// 3-qadam: xavfsizlik sharti — HAR BIR kalit bo'yicha, Lock()dan KEYIN (boshqa tranzaksiya bilan poyga holati bo'lmasligi
+	// uchun). Provodka (ledger) tösiq emas (0.59): hisob qoldig'i yig'indi, eski yozuv olinsa keyingilarining natijasi
+	// özgarmaydi. Avval bitta keyingi provodka eski hujjatni bekor qilişni taqiqlardi.
+	if len(byHash) > 0 {
+		checks := make([]storage.LaterMovementCheck, 0, len(byHash))
+		order := make([]touchedKey, 0, len(byHash))
+		for _, t := range byHash {
+			if t.soft || laterAsSequence(ctx) || !laterBlocks(regByName[t.register]) {
+				// Qoldiqni faqat oshiradi yoki tartibga bog'liq emas - keyingi hujjatga taʼsir qilmaydi. Keyingi
+				// hujjatlarning FIFO tannarxi eskirgan bo'lsa, commit'dan keyin ketma-ketlik belgilanadi (markUnposted).
+				continue
 			}
-			results, err := tx.HasLaterMovement(ctx, checks)
-			if err != nil {
-				return fmt.Errorf("document: Unpost: %s (%s): xavfsizlik tekshiruvida xato: %w", doc.Name, id, err)
-			}
-			for i, res := range results {
-				if !res.Found {
-					continue
-				}
-				return &LaterDocumentError{Register: order[i].register, RecorderID: res.BlockingRecorderID, Err: fmt.Errorf(
-					"document: Unpost: %s (%s): registr %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
-					doc.Name, id, order[i].register, ErrLaterDocumentExists, res.BlockingRecorderID,
-				)}
-			}
+			checks = append(checks, storage.LaterMovementCheck{
+				Register: t.register, Key: t.key, AfterPeriod: t.period, ExcludeRecorderID: id, AfterID: t.lastID,
+				ExpenseOnly: laterExpenseOnly(regByName[t.register]),
+			})
+			order = append(order, t)
 		}
-
-		// Provodka (ledger) tösiq emas (0.59): hisob qoldig'i yig'indi, eski yozuv olinsa keyingilarining natijasi
-		// özgarmaydi. Avval bitta keyingi provodka eski hujjatni bekor qilişni taqiqlardi.
+		results, err := tx.HasLaterMovement(ctx, checks)
+		if err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): xavfsizlik tekshiruvida xato: %w", doc.Name, id, err)
+		}
+		for i, res := range results {
+			if !res.Found {
+				continue
+			}
+			return &LaterDocumentError{Register: order[i].register, RecorderID: res.BlockingRecorderID, Err: fmt.Errorf(
+				"document: Unpost: %s (%s): registr %q bo'yicha %w (recorder_id=%s) — avval o'shani (va undan keyingilarini, tartib bilan) Unpost qiling",
+				doc.Name, id, order[i].register, ErrLaterDocumentExists, res.BlockingRecorderID,
+			)}
+		}
 	}
 
 	// 4-qadam: DELETE — har bir post_register bo'yicha, FAQAT shu
@@ -808,15 +818,6 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 	}
 
-	// 5-qadam: hujjatning o'zini "posted=false" deb belgilash (va, agar
-	// berilgan bo'lsa, extra maydonlar — masalan o'chirish belgisi).
-	final := map[string]any{"posted": false}
-	for k, v := range extra {
-		final[k] = v
-	}
-	if err := tx.Update(ctx, docTable, id, final, version); err != nil {
-		return fmt.Errorf("document: Unpost: %s (%s): hujjatni belgilashda xato: %w", doc.Name, id, err)
-	}
 	if fn, ok := ctx.Value(unpostTxKey{}).(func(context.Context, storage.Tx) error); ok {
 		if err := fn(ctx, tx); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)

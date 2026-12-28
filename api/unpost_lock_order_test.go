@@ -1,10 +1,14 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 	"github.com/Debetuz/irmoqdev/storage/postgres"
@@ -48,4 +52,44 @@ func TestUnpost_LockOrder(t *testing.T) {
 	if c := <-done; err != nil || c != http.StatusNoContent {
 		t.Fatalf("özaro kutiş: qatorni uşlagan tranzaksiya %v, bekor qiliş %d", err, c)
 	}
+}
+
+// Bekor qiliş harakatlarni qulfdan oldin öqiydi. Orada hujjat boşqa mazmun bilan qayta ötkazilgan bölsa, yangi harakatlarning
+// kalitlari bizda yöq: ularga tegmasdan rad etiladi. Avval ular öçirilib, jamlanma qatori begona tranzaksiyani kutardi (oxirida
+// versiya baribir rad etardi) - ikki tahrir bir-birini kutib qolardi.
+func TestUnpost_MovementsChanged(t *testing.T) {
+	eachStore(t, func(t *testing.T) *metadata.SchemaRegistry { return rvLoad(t, rvMoveFS("")) }, func(t *testing.T, e *repostEnv, pg bool) {
+		doc, _ := e.srv.reg().Document("Move")
+		newDoc := func(wh string) string {
+			id := e.create("documents/Move", rvBody("2026-03-05T10:00:00Z", rvRow("receipt", wh, "x", "10", "100")))
+			e.ok("POST", "documents/Move/"+id+"/post", map[string]any{})
+			return id
+		}
+		id := newDoc("A")
+		newDoc("B") // B omborining jamlanma qatori bor
+		st := &beginStore{Engine: e.srv.Store, SettingsStore: e.srv.Store.(storage.SettingsStore)}
+		between := func() {
+			e.ok("POST", "documents/Move/"+id+"/repost", rvBody("2026-03-05T10:00:00Z", rvRow("receipt", "B", "x", "7", "70")))
+			if pg { // B ning jamlanmasi boşqa tranzaksiyada band
+				db, _ := storeDB(e.srv)
+				tx, err := db.Begin()
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = tx.Rollback() })
+				if _, err := tx.Exec("SELECT 1 FROM totals_stock WHERE wh = 'B' FOR UPDATE"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		st.on.Store(&between)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if err := document.Unpost(ctx, st, doc, id); !errors.Is(err, storage.ErrStaleState) {
+			t.Fatalf("orada özgargan hujjat: %v", err)
+		}
+		if h := e.get("Move", id); h["posted"] != true {
+			t.Fatalf("hujjat: %v", h)
+		}
+	})
 }
