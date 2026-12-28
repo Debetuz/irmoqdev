@@ -5,7 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.63.2 (çiqarilmagan)
+## 0.63.2 (2026-12-29)
+
+**Yangilaşdan oldin**
+
+- **Savdo 2.1.0 ga ötgaç avval «Soliq rejimini belgilaş» hujjatini kiriting**: rejim belgilanmagan sanada kirim, sotuv va kassa
+  çeki ötmaydi.
+- **Inglizça interfeysda işlagan bölsangiz, summalarni tekşiring.** 0.19.0 dan 0.63.1 gaça 1 000 dan 999 999 gaça bölgan butun
+  summa va miqdor formadan 1000 marta kam saqlangan bölişi mumkin. Yangilaş ilgari saqlanganini tuzatmaydi.
+- **API**: `unpost` va `deletion-mark` ogohlantiriş bölsa 204 örniga 200 va `{"warnings": [...]}` qaytaradi.
+- **PostgreSQL**: tranzaksiyasi oçiq turib 1 daqiqa buyruq yubormagan ulanişni baza uzadi (bazada yoki DSN'da boşqa qiymat
+  berilmagan bölsa).
 
 **Savdo va kassa**
 

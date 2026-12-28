@@ -106,7 +106,7 @@ Platforma (IRMOQ):
   5-yanvardagi qoldiq -10. `storage.PastShortages` amal qoldiqni kamaytirgan oraliqlarni topadi (`balanceDrops`),
   `Tx.FirstNegative` şu oraliqdagi birinçi minusni öqiydi. Yangi orqa sanali çiqim avvalgidek faqat öz sanasida
   tekşiriladi. Testlar: `api/pastshortage_range_test.go`, `api/pastshortage_random_test.go`, `TestUI_PastNegative`.
-  **0.63.2 ga kiradi**.
+  **0.63.2 da çiqdi**.
 - [ ] O32. PostgreSQL: bitta skriptdagi ikki `query.run` orasida boşqa hujjat ötsa, ular turli holatni körişi mumkin (READ COMMITTED:
   har sörov öz lahzasini öqiydi). Qulf ostida qayta tekşiriladigani - `balances` va `ledgers` öqişlari, `query.run` natijasi
   esa tekşirilmaydi. SQLite'da yozuvçi bitta, tahrirda bunday bölmaydi. Yeçim variantlari: skript sörovlari bitta snapshot'da
@@ -115,12 +115,12 @@ Platforma (IRMOQ):
   nişonni qulf ostida qayta öqiydi; yangi hisob çiqsa, hamma kalit bilan boşidan boşlanadi. Unpost hosil bölgan qatorlarni
   (`derivedRows`, `document/document.go`) qulf ostida qayta öqiydi: avval mapping öqiş va qulf orasida yozib ulgursa, qator
   egasiz qolardi - bu SQLite'da ham bor edi (Codex 10-qism, 4-topilma). Testlar: `api/mappings_materialize_race_test.go`.
-  **0.63.2 ga kiradi**.
+  **0.63.2 da çiqdi**.
 - [x] O34. PostgreSQL: tarmoq jim qolsa (ulaniş oçiq, javob kelmaydi) tahrir muddati qulfni ham, puldagi ulanişni ham boşatadi.
   Drayver kontekst bekor bölgandan keyin ham javobni öqişda qolardi (`lib/pq` 1.10.9, `watchCancel`): `postgres.OpenDB` uni
   örab, 2 soniyadan keyin soketni yopadi (`storage/postgres/silent.go`). Baza tomonida tahrir tranzaksiyasiga 20 soniya
   (`storage.TxBounder`), har ulanişga 1 daqiqa qöyiladi (Codex 10-qism, 2-topilma). Testlar: `TestEdit_NetworkSilent`,
-  `TestSilentNetwork*`. **0.63.2 ga kiradi**.
+  `TestSilentNetwork*`. **0.63.2 da çiqdi**.
 - [ ] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz oladi (`partTx.GuardSettings`,
   `storage/txengine.go`) - AGENTS 86 dagi "eng oxirida" tartibiga zid. Şu paytda ikkinçi hujjat davriy bölmagan maʼlumot
   registriga tahrir yozadigan kalitni yozsa, ikkalasi bir-birini kutadi: 1 s dan keyin baza bittasini bekor qiladi, oddiy
@@ -130,7 +130,7 @@ Platforma (IRMOQ):
   (`ledgerReads.changed`, `posting/ledgerbalances.go`). Avval hisobning jami debeti va krediti solişturilardi: skript
   öqigandan keyin boşqa hujjat tahrirlanib, subkontosi yoki sanasi almaşsa, jami özgarmasdi va provodka eski qoldiq böyiça
   yozilardi. `as_of` dan keyingi provodka endi behuda urinişga sabab bölmaydi. `ListLedgerTurnover` `storage.Tx` ga ötdi.
-  Testlar: `TestLedgerList_*`. **0.63.2 ga kiradi**.
+  Testlar: `TestLedgerList_*`. **0.63.2 da çiqdi**.
 - [ ] O37. PostgreSQL: tranzaksiya içidagi öqişda `urn:uuid:...` körinişidagi qiymat SAVEPOINT'siz ketadi: `isID`
   (`storage/postgres/intx.go`) uni `uuid.Parse` bilan UUID deb oladi, baza esa rad etadi. Öqiş böş natija qaytaradi, lekin
   tranzaksiya buzilgan: tahrir keyingi sörovda xato bilan töxtaydi, bazada iz qolmaydi. 0.63.0 da paydo böldi. Yeçim: faqat
@@ -144,7 +144,7 @@ Platforma (IRMOQ):
   (`document.RecalcLock`). Avval yozuvlar tranzaksiyadan oldin öqilardi va qulf yöq edi: ikki qayta hisoblaş bir vaqtga
   tuşsa, tuzatiş ikki marta yozilardi, oraga asl hujjatning bekor qilinişi yoki tahriri kirsa, tuzatiş egasiz qolardi
   (SQLite'da ham). Bekor qiliş va tahrir şu qulfni oladi, ötkaziş olmaydi: yangi yozuvni keyingi qayta hisoblaş hisobga
-  oladi. Testlar: `api/calcrecalc_race_test.go`. **0.63.2 ga kiradi**.
+  oladi. Testlar: `api/calcrecalc_race_test.go`. **0.63.2 da çiqdi**.
 - [ ] O40. Hisob-kitob registrini qayta hisoblaş taqiqlaş sanasini tekşirmaydi: `registration_period` yopilgan davrda bölsa ham
   tuzatiş yoziladi. Mapping va ötkaziş bunday yozuvni rad etadi. SQLite va PostgreSQL'da takrorlangan (O39 paytida topildi,
   2026-12-29). Yeçim: sana Commit oldidan tekşirilsin; yopilgan davrdagi yetim tuzatişni öçiriş qoidasi ham belgilansin.
@@ -152,7 +152,7 @@ Platforma (IRMOQ):
   marta kamaymaydi: forma 50000 ni `50,000` qilib körsatib, `normNum` (`api/ui/app.js`) uni `50.000` deb öqirdi. Endi
   ajratgiçdan keyin aynan uç raqam bölsa, u minglar deb öqiladi. Xom qiymat (server, hisob) maydonga `setNumInput` orqali
   yoziladi va `normNum` dan ötmaydi: aks holda nuqta ajratgiçli formatda 1.234 kg 1234 bölardi. 0.19.0 dan beri bor edi
-  (O31 ning UI testi paytida topildi, 2026-12-29). Test: `TestUI_NumberFormats`. **0.63.2 ga kiradi**.
+  (O31 ning UI testi paytida topildi, 2026-12-29). Test: `TestUI_NumberFormats`. **0.63.2 da çiqdi**.
 - [ ] O42. Jadvalga qöyilgan (Ctrl+V) va CSV'dagi `50,000` matnini server 50 deb öqiydi (`normalizeNumber`, `api/import.go`: yolg'iz
   vergul - kasr belgisi). Inglizça Excel'dan nusxada minglar vergul bilan keladi. Fayl qaysi formatda ekani matndan
   bilinmaydi: `1,234` bir butun mingdan ikki yuz öttiz tört ham, bir ming ikki yuz öttiz tört ham bölişi mumkin. Yeçim
