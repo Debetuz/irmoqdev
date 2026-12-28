@@ -2817,6 +2817,7 @@ function listColsDialog(pkey, arr) {
   document.body.append(overlay);
 }
 
+// docs - hujjat röyxati va jurnallar: ikkalasida bitta sozlama (brauzerda eslanadi).
 function deletedToggle(docs) {
   const cb = h("input", { type: "checkbox", checked: docs ? state.showDeletedDocs : state.showDeleted });
   cb.addEventListener("change", () => {
@@ -4418,6 +4419,7 @@ async function journalView(name) {
   const where = await journalWhere(j, docs);
   const qOf = (d) => {
     const qs = new URLSearchParams({ sort: "date", order: "desc", limit: String(need) });
+    if (state.showDeletedDocs) qs.set("include_deleted", "true"); // hujjat röyxatidagidek: qator çizilgan holda qoladi
     if (jf.from) qs.set("date__from", jf.from + "T00:00:00Z");
     if (jf.to) qs.set("date__to", jf.to + "T23:59:59Z");
     for (const [fld, v] of active) qs.set(fld, v);
@@ -4448,7 +4450,7 @@ async function journalView(name) {
   const grid = table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), onContext: (r, x, y) => docRowMenu(r.__doc, r.__doc.name, r, x, y), empty: t("doc.empty_hint") });
   grid.classList.add("journal-grid");
   return h("div", null,
-    listHead(lbl(j), t("journal.kicker"), { left: [journalCreate(docs, where), journalCommands(j)] }), // 0.31: 1C kabi - avval yaratiş
+    listHead(lbl(j), t("journal.kicker"), { left: [journalCreate(docs, where), journalCommands(j)], more: [deletedToggle(true)] }), // 0.31: 1C kabi - avval yaratiş
     journalFilterBar(j, jkey, jf, filterFields),
     h("section", { class: "card flush" }, grid),
     pagerEl(jkey, slice),

@@ -15,6 +15,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `app.yaml` `ui.form_gap` (Konfigurator, «Общие»), bitta hujjat uçun `form.gap` (forma dizayneri, «Отступ», jonli köriniş
   bilan). Testlar: `TestUI_DocumentFormGaps`, `TestLoad_FormGap`.
 - Konfiguratorning jurnal muharririda davr röyxatiga "hamma kun" (`period: all`) qöşildi.
+- **Jurnalda öçirişga belgilangan hujjat yöqolmaydi.** Avval belgilangan hujjat jurnaldan tuşib qolardi. Endi hujjat
+  röyxatidagidek: qator çizilgan va ✕ belgisi bilan joyida qoladi, menyuda belgini olib taşlaş bor. «Belgilanganlarni
+  körsatiş» tanlovi jurnallarda ham bor va hujjat röyxati bilan bitta sozlama. Test: `TestUI_JournalMarkedRow`.
 
 ## 0.61.0 (2026-12-28)
 
