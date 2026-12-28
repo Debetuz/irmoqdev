@@ -9,7 +9,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Yangilaşdan oldin**
 
-- **Savdo 2.1.0 ga ötgaç avval «Soliq rejimini belgilaş» hujjatini kiriting**: rejim belgilanmagan sanada kirim, sotuv va kassa
+- **Savdo 2.1 ga ötgaç avval «Soliq rejimini belgilaş» hujjatini kiriting**: rejim belgilanmagan sanada kirim, sotuv va kassa
   çeki ötmaydi.
 - **Inglizça interfeysda işlagan bölsangiz, summalarni tekşiring.** 0.19.0 dan 0.63.1 gaça 1 000 dan 999 999 gaça bölgan butun
   summa va miqdor formadan 1000 marta kam saqlangan bölişi mumkin. Yangilaş ilgari saqlanganini tuzatmaydi.
