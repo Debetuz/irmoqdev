@@ -65,6 +65,10 @@ Platforma (IRMOQ):
   Tekşiruv faqat foydalanuvçi yuborgan maydonlarga qaralsin.
 - [ ] O18. `TestIntegration_SequenceMark` PostgreSQL yöq joyda SKIP örniga yiqiladi: iç test taşqi testning `t.Skip` ini çaqiradi
   (`api/sequence_test.go`).
+- [ ] O27. Jurnalning çuqur sahifalari hamma oldingi yozuvni qayta yuklaydi: k-sahifa uçun har hujjat turidan `(k+1)*hajm+1` ta
+  qator olinib, brauzerda birlaştiriladi (`api/ui/app.js`, `journalView`). Ikki turda 25 000 tadan hujjat, `period: all`, sahifada
+  50 ta: 1-sahifa 21 KB, 500- va 1000-sahifa 50 000 qator, 10,35 MB. Sahifa oxirgi körsatilgan hujjatning sanasi va ID'sidan
+  davom etsin (cursor) (Codex 7-qism, 4-topilma, 2026-12-28).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **Keyingi relizga kiradi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
