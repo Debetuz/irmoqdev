@@ -50,7 +50,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Almaşuv xabarida sarlavha va jadval qismlari doim bitta versiyadan.** Xabar tuzilayotganda qoralama saqlansa, boşqa bazaga
   eski sarlavha bilan yangi qatorlar ketardi. Test: `TestExchange_OneVersion`.
 - **Almaşuv xabarini qabul qiliş** pulda böş ulaniş bölmaganda töxtab qolmaydi. Test: `TestExchange_ImportPoolOfOne`.
-- **Sozlamalar jadvalini yaratiş birinçi sörovda uzilsa**, xato dastur qayta işga tuşgunça takrorlanmaydi. Test:
+- **Sozlamalar jadvalini tuziş birinçi sörovda uzilsa**, xato dastur qayta işga tuşgunça takrorlanmaydi. Test:
   `TestSettings_FirstUseCancelled`.
 - Relizdagi `.sha256` fayllari LF bilan yoziladi: Linux'da `sha256sum -c` CRLF sabab faylni topmasdi. Test:
   `TestReleaseScript_SHA256File`.
