@@ -118,7 +118,7 @@ func TestUnposted_ChangedMeanwhile(t *testing.T) {
 		})
 	})
 
-	// Server öçmagan: tahrir rad etildi, orada ikkinçi serverda sana özgartirilgan. Eski mazmun uning ustiga yozilmaydi.
+	// Server öçmagan: orada ikkinçi serverda sana özgartirilgan. Tahrir yozilmaydi, eski mazmun ham uning ustiga qaytarilmaydi.
 	t.Run("tahrir rad etildi", func(t *testing.T) {
 		onRepostBases(t, func(t *testing.T, e *repostEnv) {
 			e.doc("CashIn", "10", jan2, true)
@@ -126,11 +126,11 @@ func TestUnposted_ChangedMeanwhile(t *testing.T) {
 			e.srv.editPause = func() { peer.edit("CashOut", out, map[string]any{"date": jan7}) }
 			code, b := e.call("POST", "documents/CashOut/"+out+"/repost", map[string]any{"header": map[string]any{"amount": "60"}})
 			e.srv.editPause = nil
-			if info, _ := b["info"].(map[string]any); code != http.StatusUnprocessableEntity || info["unposted"] != true {
+			if info, _ := b["info"].(map[string]any); code != http.StatusConflict || b["code"] != "stale_state" || info["unposted"] != true {
 				t.Errorf("javob: %d %v", code, b)
 			}
 			e.is("sana", fmt.Sprint(e.get("CashOut", out)["date"]), jan7)
-			e.changedQueued("CashOut", out, "60.00")
+			e.changedQueued("CashOut", out, "4.00")
 		})
 	})
 

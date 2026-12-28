@@ -19,7 +19,7 @@ import (
 // already_posted) - REST mijozlari uchun shartnoma o'zgarmadi; qayta o'tkazish shu alohida amal orqali.
 //
 // Tartib: o'tkazishdan chiqarish (document.Unpost, barcha xavfsizlik shartlari bilan) -> yangi mazmunni yozish
-// (document.Update) -> o'tkazish. Bu uchta alohida tranzaksiya; 2-3-qadam xato bersa, hujjat ESKI mazmuni bilan
+// (document.UpdateAt) -> o'tkazish. Bu uchta alohida tranzaksiya; 2-3-qadam xato bersa, hujjat ESKI mazmuni bilan
 // qayta yoziladi va qayta o'tkaziladi (kompensatsiya, api/exchange.go'dagi qabul bilan bir xil naqsh). Natija:
 // muvaffaqiyatsiz qayta o'tkazishdan keyin hujjat avvalgidek o'tkazilgan qoladi va foydalanuvchi asl xatoni
 // (masalan qoldiq yetmaydi) ko'radi. Kompensatsiya ham o'tmasa (oraliqda boshqa hujjat shu qoldiqni ishlatgan) -
@@ -255,12 +255,13 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 	if s.editPause != nil {
 		s.editPause()
 	}
-	cause := document.Update(document.WithUpdateTx(ctx, u.wrote), s.Store, doc, id, header, sections)
+	// Yoziş ham, ötkaziş ham aniq versiyaga: orada boşqa server yozgan bölsa, uning yozgani tahrirga jimgina qöşilib ötmasin.
+	written, cause := document.UpdateAt(document.WithUpdateTx(ctx, u.wrote), s.Store, doc, id, u.Version, header, sections)
 	if cause == nil {
 		if s.editWritten != nil {
 			s.editWritten()
 		}
-		period, err := s.postStoredCtx(withPostTx(posting.WithReplaced(ctx, replaced), u.drop), user, doc, id)
+		period, err := s.postStoredCtx(withPostTx(withExactVersion(posting.WithReplaced(ctx, replaced), written), u.drop), user, doc, id)
 		if err == nil {
 			return period, nil
 		}

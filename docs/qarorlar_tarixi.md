@@ -6364,8 +6364,7 @@ versiyasi mos kelmasa uni qaytarib yozardi: "şu amalning öz yozgani" bilan "bo
 - **Öçgan serverning hujjati** (`sweepUnposted`): işlab turgan server har 5 daqiqada 10 daqiqadan eski yozuvlarni tiklaydi. Server
   tirikligini biliş yöli yöq, şuning uçun muddat zaxira bilan: şunçadan uzoq davom etgan amal boşqa serverda uzilgan
   hisoblanadi, uning özi esa eskirgan versiya bilan rad etiladi - maʼlumot buzilmaydi.
-- Çegara: şu 10-15 daqiqa içida hujjat ikkinçi serverda qoralama bölib körinadi. Tahrir ortasida boşqa server yozgan maydon
-  tahrir muvaffaqiyatli bölsa u bilan birga ötadi (reja, O26).
+- Çegara: şu 10-15 daqiqa içida hujjat ikkinçi serverda qoralama bölib körinadi.
 
 **COMMIT javobi yöqolsa** (`noReply`, `awaitRecord`). Aloqa aynan Commit paytida uzilsa, dastur xato oladi, baza esa
 tranzaksiyani bajargan bölişi mumkin. Avval bekor qilişdan kelgan har qanday xato "hujjatga tegilmagan" deb tuşunilardi.
@@ -6437,3 +6436,14 @@ deb qaralardi: tahrir öqiş davomida boşlanib tugab ulgursa, qoralama qaytardi
 - **Sarlavha va jadval qismlari bitta holatdan** (`fetchOneState`): ular alohida sörovlarda öqiladi, oddiy saqlaş esa sanalmaydi.
   Jadval qismi bor hujjatda sarlavha oxirida yana öqilib, versiyasi soliştiriladi (har yoziş uni oşiradi). Narxi - bitta
   qöşimça sörov, jadval qismi yöq hujjatda u ham yöq.
+
+**Tahrir ortasida boşqa birov yozgani tahrirga qöşilmaydi** (O26, `repostEdited`). Bekor qiliş va ötkaziş orasida hujjat bazada
+qoralama, yangi mazmun esa versiyani tekşirmay yozilardi: orada yozilgan sana yoki summa tahrir bilan birga, uni heç kim
+körmasdan ötib ketardi.
+
+- **Yoziş ham, ötkaziş ham aniq versiyaga bog'langan.** Mos kelmasa tahrir rad etiladi. Eski mazmun ham qaytarilmaydi: hujjat
+  boşqa odam yozganiça qoladi va `restore_changed` bilan navbatga tuşadi. Tahrirlagan odam 409 va "ötkazilmagan holda qoldi"
+  degan matnni köradi.
+- **Sörov tilidagi `UPDATE` formadagi qulflarni oladi:** avval `s.gate`, keyin `s.docs`, `DELETE` bilan bir xil. Narxi: qayta
+  ötkaziş ketayotganda `UPDATE` navbatda yöq qoralamalarga ham yozmaydi (formadan saqlaş mumkin). Bu administrator amali, u
+  birdaniga minglab hujjatga tegadi - tugaşini kutgani xavfsizroq.

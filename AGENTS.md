@@ -858,7 +858,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     get `document_busy` (`Server.docs`, `api/docgate.go`); a new handler that
     changes one document calls `s.docs.use(id)`. An operation that unposts a
     document only to post it again (an edit, an exchange message) takes it
-    alone with `s.docs.edit(id)` and frees it as soon as it is posted. A
+    alone with `s.docs.edit(id)` and frees it as soon as it is posted. The
+    new content is written and posted at an exact version
+    (`document.UpdateAt`, `withExactVersion`): another server does not see
+    this lock, and what it wrote must not slip into the edit. A
     handler that shows one document reads it inside `s.docs.read(ctx, id, fn)`,
     otherwise the draft in the middle of an edit may be shown. The UI form of a posted document is editable,
     "Save"/"Post" call repost. Don't make PUT repost silently, and don't

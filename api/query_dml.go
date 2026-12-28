@@ -110,21 +110,22 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	if plan.Group == "document" {
 		table = postgres.DocumentTable(plan.Object)
 		doc, _ = s.reg().Document(plan.Object)
-		if plan.Kind == "DELETE" { // formadagi belgilaş bilan bir xil şart (handleDocumentDeletionMark)
-			gctx, release, err := s.gate.enter(noGateWait(ctx))
+		// Formadagi belgilaş bilan bir xil şart (handleDocumentDeletionMark): qayta ötkaziş ketmayapti, hujjat tahrirlanmayapti.
+		gctx, release, err := s.gate.enter(noGateWait(ctx))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		defer release()
+		ctx = gctx
+		for _, op := range ops {
+			free, err := s.docs.use(op.id)
 			if err != nil {
-				writeError(w, err)
+				writeError(w, fmt.Errorf("%s (%s): %w", objName, op.id, err))
 				return
 			}
-			defer release()
-			ctx = gctx
-			for _, op := range ops {
-				free, err := s.docs.use(op.id)
-				if err != nil {
-					writeError(w, fmt.Errorf("%s (%s): %w", objName, op.id, err))
-					return
-				}
-				defer free()
+			defer free()
+			if plan.Kind == "DELETE" {
 				marked = append(marked, docRef{doc.Name, op.id})
 			}
 		}

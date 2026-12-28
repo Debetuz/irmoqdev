@@ -83,10 +83,9 @@ Platforma (IRMOQ):
 - [ ] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` oladi,
   «Davom etiş» esa uni ötkazadi. Qölda ötkazişda ham navbat qoidasi işlasin: `approvalGateQueued` (`api/documents.go`,
   `api/approval_print.go`) (10-topilma).
-- [ ] O26. Ötkazilgan hujjat tahrirlanayotganda (bekor qilingaç, yangi mazmun yozilguniça) sörov tilidagi `UPDATE` yoki ikkinçi
-  server yozgan maydon jimgina tahrirga qöşilib ötadi; kelişuvi şart hujjatda ötmaydi. `repostEdited` yangi mazmunni kutilgan
-  versiya bilan yozsin (`document.Update`), sörov tilidagi `UPDATE` esa tahrirlanayotgan hujjatni `DELETE` kabi rad etsin
-  (`docs.use`, `api/query_dml.go`) (11-topilma).
+- [x] O26. Ötkazilgan hujjat tahrirlanayotganda sörov tilidagi `UPDATE` yoki ikkinçi server yozgan maydon jimgina tahrirga
+  qöşilib ötmaydi: tahrir aniq versiyaga yoziladi va ötkaziladi (`repostEdited`), `UPDATE` esa `DELETE` kabi qulflarni oladi
+  (`api/query_dml.go`). Test: `TestEdit_ChangedMeanwhile`. **0.62.0 ga kiradi** (11-topilma).
 - [ ] O27. Jurnalning çuqur sahifalari hamma oldingi yozuvni qayta yuklaydi: k-sahifa uçun har hujjat turidan `(k+1)*hajm+1` ta
   qator olinib, brauzerda birlaştiriladi (`api/ui/app.js`, `journalView`). Ikki turda 25 000 tadan hujjat, `period: all`, sahifada
   50 ta: 1-sahifa 21 KB, 500- va 1000-sahifa 50 000 qator, 10,35 MB. Sahifa oxirgi körsatilgan hujjatning sanasi va ID'sidan

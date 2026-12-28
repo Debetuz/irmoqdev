@@ -422,6 +422,7 @@ DELETE FROM Document.Sale AS s WHERE s.posted = FALSE AND s.date < &D
 | Hammasi BITTA tranzaksiyada, versiya tekşiruvi bilan | bitta xato - hiç narsa özgarmaydi; boşqa foydalanuvçi özgartirgan yozuv - xato |
 | DELETE - öçiriş belgisi (`deleted = true`) | havolalar buzilmaydi, belgi qaytariladi |
 | Ötkazilgan hujjat - rad (409) | avval ötkazişdan çiqariş, yoki `WHERE ... posted = FALSE` |
+| Hujjatga: qayta ötkaziş ketayotganda 409 `repost_running`, ötkazilgani tahrirlanayotganda 409 `document_busy` (0.62) | hujjat şu lahzada faqat vaqtinça qoralama |
 | Tizim ustunlari (`id`, `version`, `posted`, `number`, `date`, ...) - SET qilinmaydi | ular platforma tomonidan yuritiladi |
 | Decimal maydonga butun ifoda ham mumkin (`SET price = 0`) | aniq matn sifatida yoziladi |
 | Hisoblangan son maydon aniqligidan oşsa - xato | jim yaxlitlanmaydi; soʼrovda `ROUND(..., n)` |

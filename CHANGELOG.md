@@ -96,6 +96,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Baza qaytgaç boşlanadigan tiklaş qulf band bölsa unutilmaydi.** Baza javob bermay turganda hujjatni fonda tiklaş kerak
   bölsa-yu, şu lahzada qayta ötkaziş boşlangan bölsa, tiklaş boşlanmas va hujjat keyingi davriy tekşiruvgaça (15 daqiqagaça)
   qoralamada qolardi. Endi qulf boşaşi kutiladi. Test: `TestRestoreInBackground_Busy`.
+- **Tahrirlanayotgan ötkazilgan hujjatga boşqa odam yozgani jimgina qöşilib ketmaydi.** Hujjat vaqtinça bekor bölib turgan lahzada
+  sörov tilidagi `UPDATE` yoki şu bazadagi ikkinçi server yozgan qiymat tahrir bilan birga ötib ketardi. Endi `UPDATE` ham
+  `DELETE` kabi 409 `document_busy` (qayta ötkaziş ketayotganda `repost_running`) oladi. Ikkinçi server yozgan bölsa tahrir
+  409 qaytaradi, u yozgani saqlanadi va hujjat sababi bilan «Ketma-ketlikni tiklaş» sahifasidagi navbatga tuşadi. Test:
+  `TestEdit_ChangedMeanwhile`.
 - **Ötkazilgan hujjat qoralama bölib oçilmaydi.** Hujjat oçilayotgan lahzada boşqa odamning tahriri boşlanib tugasa, oraliq
   holat körinardi. Endi u qayta öqiladi, sarlavha va jadval qismlari doim bitta holatdan. Testlar:
   `TestDocumentGet_EditDuringRead`, `TestDocumentGet_OneState`.
