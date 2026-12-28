@@ -15,6 +15,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qatorma-qator solişturiladi. Test: `TestLedgerList_RecheckedUnderLock`.
 - **`as_of` dan keyingi hujjatlar yopişni rad ettirmaydi.** Yopiş paytida keyingi oyga ketma-ket hujjat ötkazilsa, beş
   urinişdan keyin 409 `stale_state` qaytardi. Test: `TestLedgerList_LaterEntriesDoNotExhaustRetries`.
+- **Mapping natijasida manbada yöq summa qolmaydi.** Hisoblar rejalari orasidagi mapping (`materialize`) yozilayotganda manba
+  hujjati tahrirlansa yoki bekor qilinsa, nişon registrda eski summa qolardi (PostgreSQL). Hujjat bekor qilinayotganda yoki
+  öçirişga belgilanayotganda mapping yozib ulgursa, uning qatorlari öçmay qolardi (SQLite'da ham). Endi mapping manba
+  hisoblarini ham qulflaydi, bekor qiliş esa mapping qatorlarini qulf ostida qayta öqiydi. Mapping yozayotganda şu
+  hisoblarga boşqa ötkaziş uning tugaşini kutadi: PostgreSQL'da 22 000 provodkada birinçi yozişda 0,8 s, qayta yozişda 0,4 s
+  (özgarmagan hujjatlarning qatorlari endi qayta yozilmaydi). Ilgari notöğri yozilib qolgan qatorlarni mapping'ni qayta
+  yurgiziş tuzatadi. Testlar: `TestMappingMaterialize_SourceChanged`, `TestUnpost_MappingWrittenMeanwhile`.
 
 ## 0.63.0 (2026-12-28)
 

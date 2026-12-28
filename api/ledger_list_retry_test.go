@@ -1,9 +1,7 @@
 package api
 
 import (
-	"context"
 	"fmt"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,71 +36,16 @@ script_inline: |
   }
 `
 
-// listHook - ListLedgerTurnover'dan keyin (hali qulf yöq) between'ni bajaradi; tranzaksiya içidagi öqiş - inTx.
-type listHook struct {
-	storage.Engine
-	listHookStore
-	between, inTx func()
-	reads, checks atomic.Int32
-}
-
-// listHookStore, listHookTx - ombor va tranzaksiyaning server söraydigan qöşimça imkoniyatlari qobiqda ham bor.
-type listHookStore interface {
-	storage.SettingsStore
-	storage.SettingsLister
-	storage.TxLimiter
-	rvChecker
-}
-
-type listHookTx struct {
-	*lostTx
-	storage.TxLocker
-	storage.TxPreparer
-	h *listHook
-}
-
-func (t *listHookTx) HoldsWriter() bool {
-	o, ok := t.lostTx.Tx.(interface{ HoldsWriter() bool })
-	return ok && o.HoldsWriter()
-}
-
-func (h *listHook) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
-	rows, err := h.Engine.ListLedgerTurnover(ctx, q)
-	h.reads.Add(1)
-	if fn := h.between; fn != nil {
-		fn()
-	}
-	return rows, err
-}
-
-func (h *listHook) BeginTx(ctx context.Context) (storage.Tx, error) {
-	tx, err := (&lostStore{Engine: h.Engine}).BeginTx(ctx)
-	if err != nil {
-		return nil, err
-	}
-	l := tx.(*lostTx)
-	return &listHookTx{lostTx: l, TxLocker: l.Tx.(storage.TxLocker), TxPreparer: l.Tx.(storage.TxPreparer), h: h}, nil
-}
-
-func (t *listHookTx) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
-	rows, err := t.lostTx.ListLedgerTurnover(ctx, q)
-	t.h.checks.Add(1)
-	if fn := t.h.inTx; fn != nil {
-		fn()
-	}
-	return rows, err
-}
-
 type listEnv struct {
 	*rvLEnv
-	h *listHook
+	h *stepStore
 }
 
 func eachList(t *testing.T, run func(t *testing.T, e *listEnv, pg bool)) {
 	for _, b := range rvBackends() {
 		t.Run(b.name, func(t *testing.T) {
-			h := &listHook{}
-			e := &listEnv{h: h, rvLEnv: rvLedgerEnvFS(t, b, func(s *Server) { h.Engine, h.listHookStore = s.Store, s.Store.(listHookStore); s.Store = h }, map[string]string{"documents/close.yaml": listCloseYAML})}
+			h := &stepStore{}
+			e := &listEnv{h: h, rvLEnv: rvLedgerEnvFS(t, b, h.wrap, map[string]string{"documents/close.yaml": listCloseYAML})}
 			run(t, e, b.name == "postgres")
 		})
 	}

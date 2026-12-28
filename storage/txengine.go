@@ -26,6 +26,20 @@ type TxLocker interface {
 	TryLock(ctx context.Context, keys []LockKey) (busy []LockKey, err error)
 }
 
+// LockMore - tranzaksiya boşqa qulflarni uşlab turganda bilingan kalitlar. Kutmaydi (kutsa ikki amal bir-birini kutib qoladi):
+// band bölsa ErrTxRestart, çaqiruvçi hammasini boşida, bitta tartibda oladi. Tahrir qismida (partTx) Lock özi şunday.
+func LockMore(ctx context.Context, tx Tx, keys []LockKey) error {
+	l, ok := tx.(TxLocker)
+	if !ok || len(keys) == 0 {
+		return tx.Lock(ctx, keys)
+	}
+	busy, err := l.TryLock(ctx, keys)
+	if err == nil && len(busy) > 0 {
+		err = fmt.Errorf("%w: %d kalit band", ErrTxRestart, len(busy))
+	}
+	return err
+}
+
 // TxPreparer - Commit'dan oldingi hamma yozuv (tarix, özgarişlar jurnali): şundan keyin Commit - faqat COMMIT.
 type TxPreparer interface {
 	PrepareCommit(ctx context.Context) error
@@ -554,10 +568,11 @@ func (e *TxEngine) BeginTx(context.Context) (Tx, error) {
 	if e.err != nil {
 		return nil, e.err
 	}
-	return &partTx{e: e}, nil
+	return &partTx{TxReader: e, e: e}, nil
 }
 
 type partTx struct {
+	TxReader
 	e     *TxEngine
 	dirty bool
 }

@@ -378,6 +378,22 @@ func Unpost(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef
 // "o'tkazishni bekor qilish + o'chirishga belgilash" BITTA tranzaksiyada,
 // atomik bajariladi (2026-09-18).
 func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, cur storage.Record, extra map[string]any) error {
+	_, inTx := store.(*storage.TxEngine) // butun tranzaksiyani çaqiruvçi (tahrir) özi takrorlaydi
+	for attempt := 1; ; attempt++ {
+		err := unpostOnce(ctx, store, doc, id, cur, extra)
+		if inTx || !errors.Is(err, storage.ErrTxRestart) {
+			return err
+		}
+		if attempt == unpostAttempts {
+			return fmt.Errorf("%w (%w)", storage.ErrStaleState, err)
+		}
+	}
+}
+
+// unpostAttempts - qulf kutilganda nişon qatorlari yana özgarib, ularning kaliti band bölsa, amal boşidan boşlanadi.
+const unpostAttempts = 5
+
+func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, cur storage.Record, extra map[string]any) error {
 	docTable := postgres.DocumentTable(doc.Name)
 	version, _ := cur.Fields["version"].(int64)
 
@@ -612,11 +628,12 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 
 	// 1.7-qadam: hujjatdan hosil bölgan qatorlar (2026-12-20, tekşiruv №12) - şu bekor qiliş bilan birga öçiriladi,
 	// aks holda ular keyingi qayta yozişgaça (yoki hamişa) yig'indilarni buzib turardi.
-	derived, err := derivedRows(ctx, store, doc, id, sideIDs, logRows)
+	// Bu öqiş faqat kalit va sanalar uçun: qatorlar qulf ostida qayta öqiladi (2.6-qadam).
+	known, err := derivedRows(ctx, store, doc, id, sideIDs)
 	if err != nil {
 		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 	}
-	for _, d := range derived {
+	for _, d := range known {
 		for _, lk := range d.locks {
 			hash := lk.Register + "|" + lk.Key.Hash()
 			if _, ok := ledgerLockByHash[hash]; !ok {
@@ -691,6 +708,31 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	}
 	if err := tx.Update(ctx, docTable, id, final, version); err != nil {
 		return fmt.Errorf("document: Unpost: %s (%s): hujjatni belgilashda xato: %w", doc.Name, id, err)
+	}
+
+	// 2.6-qadam: hosil bölgan qatorlar qulf ostida (O33). Mapping manba hisoblarini uşlab yozadi, biz ularni kutgan bölsak,
+	// uning qatorlari yuqoridagi öqişda hali yöq edi - egasiz qolardi. Yangi nişon hisoblari kutmasdan olinadi.
+	rd, err := storage.ReaderOf(tx)
+	if err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	derived, err := derivedRows(ctx, rd, doc, id, sideIDs)
+	if err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	var more []storage.LockKey
+	for _, d := range derived {
+		logRows[d.table] = append(logRows[d.table], d.rows...)
+		for _, lk := range d.locks {
+			if _, ok := ledgerLockByHash[lk.Register+"|"+lk.Key.Hash()]; !ok {
+				more = append(more, lk)
+			}
+		}
+	}
+	if len(more) > 0 {
+		if err := storage.LockMore(ctx, tx, more); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): qulflashda xato: %w", doc.Name, id, err)
+		}
 	}
 
 	// 3-qadam: xavfsizlik sharti — HAR BIR kalit bo'yicha, Lock()dan KEYIN (boshqa tranzaksiya bilan poyga holati bo'lmasligi
@@ -843,6 +885,9 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			}
 			for _, sd := range ledgerChecksByHash {
 				periods = append(periods, sd.period)
+			}
+			for _, d := range derived {
+				periods = append(periods, d.periods...)
 			}
 			for _, p := range periods {
 				if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
@@ -1387,6 +1432,7 @@ type derivedSet struct {
 	recorders    []string
 	locks        []storage.LockKey // nishon leder hisoblari (ötkaziş bilan bir xil kalit)
 	periods      []time.Time
+	rows         []map[string]any // iz (logRows) uçun
 }
 
 // schemaKey - WithSchema konteksti.
@@ -1398,10 +1444,15 @@ func WithSchema(ctx context.Context, reg *metadata.SchemaRegistry) context.Conte
 	return context.WithValue(ctx, schemaKey{}, reg)
 }
 
+// finder - storage.Engine yoki oçiq tranzaksiya (storage.TxReader).
+type finder interface {
+	Find(ctx context.Context, q storage.Query) ([]storage.Record, error)
+}
+
 // derivedRows - (1) qayta hisoblaş tuzatişlari: hujjatning hisob-kitob yozuvlariga bog'langanlari (recorder_id - asl
 // yozuvdan deterministik); (2) mapping natijasi: shu hujjat recorder_id'li, "mapping:<Nom>" turidagi nishon leder
-// qatorlari. Ikkalasi ham izga (logRows) yoziladi.
-func derivedRows(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, sideIDs map[string][]string, logRows map[string][]map[string]any) ([]derivedSet, error) {
+// qatorlari. Ikkalasi ham izga yoziladi.
+func derivedRows(ctx context.Context, store finder, doc *metadata.DocumentDef, id string, sideIDs map[string][]string) ([]derivedSet, error) {
 	var out []derivedSet
 	for _, cr := range doc.PostCalcRegisterDefs() {
 		tbl := postgres.CalcRegisterTable(cr.Name)
@@ -1424,7 +1475,7 @@ func derivedRows(ctx context.Context, store storage.Engine, doc *metadata.Docume
 		set := derivedSet{table: tbl, recorderType: metadata.CalcRecalcRecorderType}
 		seen := map[string]bool{}
 		for _, r := range recs {
-			logRows[tbl] = append(logRows[tbl], r.Fields)
+			set.rows = append(set.rows, r.Fields)
 			rid := fmt.Sprint(r.Fields["recorder_id"])
 			if !seen[rid] {
 				seen[rid] = true
@@ -1455,7 +1506,7 @@ func derivedRows(ctx context.Context, store storage.Engine, doc *metadata.Docume
 		}
 		set := derivedSet{table: tbl, recorderType: dl.RecorderType, recorders: []string{id}}
 		for _, r := range recs {
-			logRows[tbl] = append(logRows[tbl], r.Fields)
+			set.rows = append(set.rows, r.Fields)
 			if p, ok := r.Fields["period"].(time.Time); ok {
 				set.periods = append(set.periods, p)
 			}

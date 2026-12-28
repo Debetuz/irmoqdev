@@ -1257,14 +1257,19 @@ and vet steps. Failed tests are printed as annotations on the run page.
     So the lock date is checked last, right before `Commit`. Keys taken from
     rows read before the lock may be stale once the wait is over: take the
     document row (its version proves them) before touching its movements, or
-    the transaction changes rows whose keys it does not hold. Inside an open
+    the transaction changes rows whose keys it does not hold. Rows derived
+    from another document's entries (chart mapping) are written holding the
+    source accounts too, and `Unpost` reads them again under its locks, also
+    when the first read found none; a key found there goes through
+    `storage.LockMore`, which restarts instead of waiting. Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
     through `storage.ReaderOf(tx)`. A service table is created before the
     transaction (`EnsureUnpostLog`, `EnsureOutbox`): two transactions that
     create it at once collide. `TestMappingMaterialize_LockOrder`,
     `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged`,
-    `TestUnpost_LogTableFirstUse` and `TestMappingMaterialize_PoolOfOne`
+    `TestUnpost_LogTableFirstUse`, `TestMappingMaterialize_PoolOfOne`,
+    `TestMappingMaterialize_HoldsSource` and `TestUnpost_MappingKeyBusy`
     show it.
 
 ## Workflow discipline

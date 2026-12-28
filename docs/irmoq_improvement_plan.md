@@ -110,10 +110,11 @@ Platforma (IRMOQ):
   har sörov öz lahzasini öqiydi). Qulf ostida qayta tekşiriladigani - `balances` va `ledgers` öqişlari, `query.run` natijasi
   esa tekşirilmaydi. SQLite'da yozuvçi bitta, tahrirda bunday bölmaydi. Yeçim variantlari: skript sörovlari bitta snapshot'da
   yoki natija qulfdan keyin qayta öqib solişturiladi (2026-12-28).
-- [ ] O33. Mapping natijasini yoziş (`handleMappingMaterialize`, `api/mappings_materialize.go`) bilan tahrir yoki ötkaziş poygasi
-  (PostgreSQL): manba provodkalari qulfsiz öqiladi. U nişon hisob qulfini kutayotganda hujjat 10 dan 20 ga tahrirlansa, manbada
-  20, nişonda 10 qoladi va ikkala amal ham "bajarildi" deydi. 0.62.0 da ham bor, qayta yurgizilsa tuzaladi. Yeçim: manba
-  hujjati böyiça umumiy qulf yoki qulfdan keyin manbani qayta öqiş (Codex 10-qism, 4-topilma, 2026-12-28).
+- [x] O33. Mapping natijasini yoziş (`mappingJob`, `api/mappings_materialize.go`) manba hisoblarini ham qulflaydi, manba va
+  nişonni qulf ostida qayta öqiydi; yangi hisob çiqsa, hamma kalit bilan boşidan boşlanadi. Unpost hosil bölgan qatorlarni
+  (`derivedRows`, `document/document.go`) qulf ostida qayta öqiydi: avval mapping öqiş va qulf orasida yozib ulgursa, qator
+  egasiz qolardi - bu SQLite'da ham bor edi (Codex 10-qism, 4-topilma). Testlar: `api/mappings_materialize_race_test.go`.
+  **0.63.1 ga kiradi**.
 - [ ] O34. PostgreSQL: tarmoq jim qolsa (ulaniş oçiq, javob kelmaydi) tahrir muddati qulfni boşatmaydi. Muddat kontekstni bekor
   qiladi, drayver esa (`lib/pq` 1.10.9, `watchCancel`) javobni öqişda turaveradi; COMMIT dan oldingi çaqiruvlar uni kutadi.
   Sinovda Hold 0,5 s edi, 16 s dan keyin ham javob yöq, bazada tranzaksiya oçiq va qulflari olingan. 0.62.0 da muddat umuman
@@ -137,6 +138,11 @@ Platforma (IRMOQ):
   birinçi raqamini. Ikki hujjat raqamlari aralaş berilgan bölsa, navbatda oldin turgan hujjat "keyingi" deb olinadi. Natija -
   keraksiz qayta ötkaziş, maʼlumot buzilmaydi. 0.63.0 da paydo böldi. Yeçim: topilgan hujjat uçun ham `ownSeq`
   solişturilsin (8-topilma).
+- [ ] O39. Hisob-kitob registrini qayta hisoblaş (`handleCalcRegisterRecalculate`, `api/calcrecalc.go`) yozuvlarni tranzaksiyadan oldin
+  öqiydi va qulf olmaydi. Ikki qayta hisoblaş bir vaqtga tuşsa, tuzatiş ikki marta yoziladi; oraga asl hujjatning
+  bekor qilinişi kirsa, tuzatiş egasiz qoladi. Yig'indi keyingi qayta hisoblaşgaça notöğri, u esa ikkalasini ham tuzatadi.
+  SQLite va PostgreSQL'da takrorlangan (O33 paytida topildi, 2026-12-29). Yeçim: registr böyiça bitta qulf (qayta hisoblaş,
+  ötkaziş va Unpost) va qulf ostida qayta öqiş.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va

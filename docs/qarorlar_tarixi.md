@@ -6505,3 +6505,17 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **`ListLedgerTurnover` `storage.TxReader` dan `storage.Tx` ga ötdi.** Tranzaksiya qobiqlari (`partTx`, `upToTx`) bu usulni
   unutsa, dastur yig'ilmaydi. `upToTx` `Tx` ni içiga oladi, u yerda usul çegarasiz ötib ketardi: buni
   `TestLedgerList_RepostToDate` ushlaydi.
+
+## Mapping manba hisoblarini ham qulflaydi, Unpost hosil bölgan qatorni qulf ostida öqiydi (2026-12-29)
+
+- **Nima buzilgan edi.** Mapping faqat nişon hisoblarini qulflardi. Manba hujjatining tahriri nişonda hali yöq qatorni körmasdi,
+  mapping esa eski summani yozardi. Teskari tartibda ham: Unpost hosil bölgan qatorlarni qulfdan oldin öqirdi, oraga mapping
+  kirsa, uning qatori egasiz qolardi. SQLite'da ham şunday edi: Unpost bu öqişni `BeginTx` dan oldin qiladi.
+- **Hujjat qatori emas, hisob qulflanadi.** Hujjat böyiça qulf manbada hali körinmagan yangi hujjatni uşlamaydi va minglab
+  qator talab qiladi. Hisob kaliti ötkaziş oladigan kalitning özi, yangi qulf turi kerak bölmadi.
+- **Narxi va uni kamaytiriş.** Mapping yozayotganda şu hisoblarga ötkaziş kutadi. Şuning uçun tarjima qulfdan oldin qilinadi,
+  qulf ostida faqat yangi provodkalar tarjima qilinadi, özgarmagan hujjat qatorlari qayta yozilmaydi va yopilgan davr eng erta
+  sana böyiça bir marta tekşiriladi. 22 000 provodka, PostgreSQL: birinçi yoziş 3,9 -> 0,8 s, qayta yoziş 8,1 -> 0,4 s.
+- **Yangi kalit kutilmaydi.** Mapping hamma maʼlum kalit bilan boşidan boşlanadi; kalitlar faqat köpayadi, demak takror çekli.
+  Unpost `storage.LockMore` bilan sinab köradi, band bölsa boşidan boşlaydi (5 marta, keyin `ErrStaleState`).
+- **Qolgani:** qayta hisoblaş tuzatişlarida (`api/calcrecalc.go`) umumiy qulf hali yöq - O39.

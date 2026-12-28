@@ -1,14 +1,18 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -101,11 +105,174 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer s.mappingBulk.Unlock()
-	ctx := r.Context()
-	tx, err := s.Store.BeginTx(ctx)
+	job := &mappingJob{s: s, m: m, src: srcLedger, dst: dstLedger, resources: resources, conds: conds, names: map[string]string{}, done: map[string]translatedEntry{}}
+	for _, a := range src.OrderedAccounts() {
+		job.names[strings.ToLower(src.AccountID(a.Name).String())] = a.Name
+	}
+	res, err := job.run(r.Context())
 	if err != nil {
 		writeError(w, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// mappingJob - bitta yoziş amali. Tarjima qulfdan oldin, tranzaksiyadan taşqarida qilinadi; qulf ostida manba va nişon qayta
+// öqiladi, faqat yangi provodkalar tarjima qilinadi (provodka özgarmaydi, ID si bir xil bölsa mazmuni ham bir xil).
+type mappingJob struct {
+	s         *Server
+	m         *metadata.ChartOfAccountsMappingDef
+	src, dst  *metadata.AccountingRegisterDef
+	resources []string
+	conds     []storage.Condition
+	names     map[string]string // manba hisob ID -> nom
+	done      map[string]translatedEntry
+}
+
+type translatedEntry struct {
+	recorder string
+	rows     []storage.Record
+	reason   string // böş emas - tarjima qilinmadi
+}
+
+type mappingPlan struct {
+	rows, existing []storage.Record
+	untranslated   []map[string]any
+	keys           map[string]storage.LockKey // manba va nişon hisoblari
+	earliest       time.Time                  // eng erta qator sanasi; nol - qator yöq
+}
+
+// run (O33): manba hisoblari ham qulflanadi. Faqat nişon qulflansa, manba hujjatining tahriri yoki bekor qilinişi oraga kirardi:
+// u nişonda hali yöq qatorni körmaydi, mapping esa eski summani yozib qöyardi. Qulf kutilganda yangi hisoblar paydo bölsa,
+// tranzaksiya hamma maʼlum kalit bilan boşidan boşlanadi (AGENTS 86); kalitlar faqat köpayadi, demak takror çekli.
+func (j *mappingJob) run(ctx context.Context) (map[string]any, error) {
+	plan, err := j.plan(ctx, j.s.Store)
+	if err != nil {
+		return nil, err
+	}
+	keys := plan.keys
+	for {
+		res, missing, err := j.write(ctx, keys)
+		if err != nil || len(missing) == 0 {
+			return res, err
+		}
+		maps.Copy(keys, missing)
+	}
+}
+
+func (j *mappingJob) plan(ctx context.Context, rd interface {
+	Find(ctx context.Context, q storage.Query) ([]storage.Record, error)
+}) (*mappingPlan, error) {
+	srcRecs, err := rd.Find(ctx, storage.Query{Table: postgres.LedgerTable(j.src.Name), Where: j.conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
+	if err != nil {
+		return nil, fmt.Errorf("ledger %q: o'qishda xato: %w", j.src.Name, err)
+	}
+	if len(srcRecs) > translateMaxRows {
+		return nil, fmt.Errorf("ledger %q: %d dan ortiq provodka — davr bering (from/to)", j.src.Name, translateMaxRows)
+	}
+	// Avval şu mapping yozgan qatorlar (davr içida): özgargani recorder böyiça öçiriladi (Append-Only istisnosi).
+	existing, err := rd.Find(ctx, storage.Query{Table: postgres.LedgerTable(j.dst.Name), Where: append([]storage.Condition{{Column: "recorder_type", Op: storage.OpEq, Value: metadata.MappingRecorderType(j.m.Name)}}, j.conds...), OrderBy: []string{"period", "id"}})
+	if err != nil {
+		return nil, fmt.Errorf("ledger %q: avval yozilganlarni o'qishda xato: %w", j.dst.Name, err)
+	}
+	p := &mappingPlan{existing: existing, untranslated: []map[string]any{}, keys: map[string]storage.LockKey{}}
+	lineNo := map[string]int64{}
+	for _, rec := range srcRecs {
+		te, ok := j.done[rec.ID]
+		if !ok {
+			if te, err = j.translate(rec); err != nil {
+				return nil, err
+			}
+			j.done[rec.ID] = te
+		}
+		if te.reason != "" {
+			p.untranslated = append(p.untranslated, map[string]any{"id": rec.ID, "reason": te.reason})
+			continue
+		}
+		for _, row := range te.rows {
+			lineNo[te.recorder]++
+			row.Fields["line_no"] = lineNo[te.recorder]
+			p.rows = append(p.rows, row)
+		}
+	}
+	// Ötkaziş bilan bir xil qulf kaliti: hisob ID si böyiça.
+	lock := func(ledger string, recs []storage.Record) {
+		for _, rec := range recs {
+			for _, col := range []string{"debit_account", "credit_account"} {
+				id := strings.ToLower(fmt.Sprint(rec.Fields[col]))
+				p.keys[ledger+"|"+id] = storage.LockKey{Register: "ledger:" + ledger, Key: storage.BalanceKey{Dims: map[string]any{"account": id}}}
+			}
+		}
+	}
+	lock(j.src.Name, srcRecs)
+	for _, recs := range [][]storage.Record{existing, p.rows} {
+		lock(j.dst.Name, recs)
+		for _, rec := range recs {
+			if t, ok := rec.Fields["period"].(time.Time); ok && (p.earliest.IsZero() || t.Before(p.earliest)) {
+				p.earliest = t
+			}
+		}
+	}
+	return p, nil
+}
+
+// translate - xato faqat amalni töxtatadigan holatda; tarjima bölmagan provodka - reason.
+func (j *mappingJob) translate(rec storage.Record) (translatedEntry, error) {
+	dName, dOK := j.names[strings.ToLower(fmt.Sprint(rec.Fields["debit_account"]))]
+	cName, cOK := j.names[strings.ToLower(fmt.Sprint(rec.Fields["credit_account"]))]
+	if !dOK || !cOK {
+		return translatedEntry{reason: "hisob oldindan belgilanmagan (nomsiz) — mapping faqat sxemadagi hisob nomlari bo'yicha"}, nil
+	}
+	in := businesslogic.TranslateInput{
+		Debit: dName, Credit: cName, RecorderID: fmt.Sprint(rec.Fields["recorder_id"]), RecorderType: fmt.Sprint(rec.Fields["recorder_type"]),
+		SubcontoDt: parseSubconto(rec.Fields["subconto_dt"]), SubcontoCt: parseSubconto(rec.Fields["subconto_ct"]), Resources: map[string]string{},
+	}
+	period, _ := rec.Fields["period"].(time.Time)
+	in.Period = period.UTC().Format(time.RFC3339Nano)
+	for _, rn := range j.resources {
+		in.Resources[rn] = fmt.Sprint(rec.Fields[rn])
+	}
+	translated, err := businesslogic.TranslateEntryWith(j.s.reg(), j.m, in)
+	if err != nil {
+		return translatedEntry{reason: err.Error()}, nil
+	}
+	tgt := j.m.TargetChart()
+	out := translatedEntry{recorder: in.RecorderID}
+	for _, te := range translated {
+		reason := missingSubconto(tgt.Account, te.Debit, te.SubcontoDt)
+		if reason == "" {
+			reason = missingSubconto(tgt.Account, te.Credit, te.SubcontoCt)
+		}
+		if reason != "" {
+			return translatedEntry{reason: reason}, nil
+		}
+		dtJSON, _ := json.Marshal(nonNilSubconto(te.SubcontoDt))
+		ctJSON, _ := json.Marshal(nonNilSubconto(te.SubcontoCt))
+		id, err := uuid.NewV7()
+		if err != nil {
+			return out, err
+		}
+		fields := map[string]any{
+			"recorder_id": in.RecorderID, "recorder_type": metadata.MappingRecorderType(j.m.Name), "period": period,
+			"debit_account": tgt.AccountID(te.Debit).String(), "credit_account": tgt.AccountID(te.Credit).String(),
+			"subconto_dt": string(dtJSON), "subconto_ct": string(ctJSON),
+		}
+		for _, f := range j.dst.Resources {
+			fields[f.Name] = te.Resources[f.Name]
+		}
+		for _, f := range j.dst.Attributes {
+			fields[f.Name] = rec.Fields[f.Name]
+		}
+		out.rows = append(out.rows, storage.Record{Table: postgres.LedgerTable(j.dst.Name), ID: id.String(), Fields: fields})
+	}
+	return out, nil
+}
+
+// write - bitta tranzaksiya. missing böş emas - heç narsa yozilmadi: şu kalitlar ham boşida olinişi kerak.
+func (j *mappingJob) write(ctx context.Context, keys map[string]storage.LockKey) (res map[string]any, missing map[string]storage.LockKey, err error) {
+	tx, err := j.s.Store.BeginTx(ctx)
+	if err != nil {
+		return nil, nil, err
 	}
 	committed := false
 	defer func() {
@@ -113,162 +280,110 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 			_ = tx.Rollback(ctx)
 		}
 	}()
-	recorderType := metadata.MappingRecorderType(m.Name)
-	dstTable := postgres.LedgerTable(dstLedger.Name)
+	recorderType := metadata.MappingRecorderType(j.m.Name)
 	// Mapping qulfi alohida çaqiruvda: uni faqat materialize oladi, şuning uçun keyingi hisob qulflari bilan
 	// teskari tartibdagi kutiş (deadlock) yuzaga kelmaydi.
-	if err := tx.Lock(ctx, []storage.LockKey{{Register: recorderType, Key: storage.BalanceKey{Dims: map[string]any{"into": dstLedger.Name}}}}); err != nil {
-		writeError(w, err)
-		return
+	if err := tx.Lock(ctx, []storage.LockKey{{Register: recorderType, Key: storage.BalanceKey{Dims: map[string]any{"into": j.dst.Name}}}}); err != nil {
+		return nil, nil, err
+	}
+	if err := tx.Lock(ctx, slices.Collect(maps.Values(keys))); err != nil {
+		return nil, nil, err
 	}
 	rd, err := storage.ReaderOf(tx)
 	if err != nil {
-		writeError(w, err)
-		return
+		return nil, nil, err
 	}
-	srcRecs, err := rd.Find(ctx, storage.Query{Table: postgres.LedgerTable(srcLedger.Name), Where: conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
+	p, err := j.plan(ctx, rd)
 	if err != nil {
-		writeError(w, fmt.Errorf("ledger %q: o'qishda xato: %w", srcLedger.Name, err))
-		return
+		return nil, nil, err
 	}
-	if len(srcRecs) > translateMaxRows {
-		writeError(w, fmt.Errorf("ledger %q: %d dan ortiq provodka — davr bering (from/to)", srcLedger.Name, translateMaxRows))
-		return
-	}
-
-	nameByID := map[string]string{}
-	for _, a := range src.OrderedAccounts() {
-		nameByID[strings.ToLower(src.AccountID(a.Name).String())] = a.Name
-	}
-	var newRecs []storage.Record
-	var untranslated []map[string]any
-	lineNo := map[string]int64{}
-	for _, rec := range srcRecs {
-		dName, dOK := nameByID[strings.ToLower(fmt.Sprint(rec.Fields["debit_account"]))]
-		cName, cOK := nameByID[strings.ToLower(fmt.Sprint(rec.Fields["credit_account"]))]
-		if !dOK || !cOK {
-			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": "hisob oldindan belgilanmagan (nomsiz) — mapping faqat sxemadagi hisob nomlari bo'yicha"})
-			continue
-		}
-		in := businesslogic.TranslateInput{
-			Debit: dName, Credit: cName, RecorderID: fmt.Sprint(rec.Fields["recorder_id"]), RecorderType: fmt.Sprint(rec.Fields["recorder_type"]),
-			SubcontoDt: parseSubconto(rec.Fields["subconto_dt"]), SubcontoCt: parseSubconto(rec.Fields["subconto_ct"]), Resources: map[string]string{},
-		}
-		period, _ := rec.Fields["period"].(time.Time)
-		in.Period = period.UTC().Format(time.RFC3339Nano)
-		for _, rn := range resources {
-			in.Resources[rn] = fmt.Sprint(rec.Fields[rn])
-		}
-		translated, terr := businesslogic.TranslateEntryWith(s.reg(), m, in)
-		if terr != nil {
-			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": terr.Error()})
-			continue
-		}
-		var batch []storage.Record
-		reason := ""
-		for _, te := range translated {
-			if reason = missingSubconto(tgt.Account, te.Debit, te.SubcontoDt); reason != "" {
-				break
-			}
-			if reason = missingSubconto(tgt.Account, te.Credit, te.SubcontoCt); reason != "" {
-				break
-			}
-			dtJSON, _ := json.Marshal(nonNilSubconto(te.SubcontoDt))
-			ctJSON, _ := json.Marshal(nonNilSubconto(te.SubcontoCt))
-			id, ierr := uuid.NewV7()
-			if ierr != nil {
-				writeError(w, ierr)
-				return
-			}
-			lineNo[in.RecorderID]++
-			fields := map[string]any{
-				"recorder_id": in.RecorderID, "recorder_type": recorderType, "line_no": lineNo[in.RecorderID], "period": period,
-				"debit_account": tgt.AccountID(te.Debit).String(), "credit_account": tgt.AccountID(te.Credit).String(),
-				"subconto_dt": string(dtJSON), "subconto_ct": string(ctJSON),
-			}
-			for _, f := range dstLedger.Resources {
-				fields[f.Name] = te.Resources[f.Name]
-			}
-			for _, f := range dstLedger.Attributes {
-				fields[f.Name] = rec.Fields[f.Name]
-			}
-			batch = append(batch, storage.Record{Table: dstTable, ID: id.String(), Fields: fields})
-		}
-		if reason != "" {
-			untranslated = append(untranslated, map[string]any{"id": rec.ID, "reason": reason})
-			continue
-		}
-		newRecs = append(newRecs, batch...)
-	}
-
-	// Avval shu mapping yozgan qatorlar (davr ichida) o'chiriladi — recorder bo'yicha (Append-Only istisnosi).
-	existing, err := rd.Find(ctx, storage.Query{Table: dstTable, Where: append([]storage.Condition{{Column: "recorder_type", Op: storage.OpEq, Value: recorderType}}, conds...), OrderBy: []string{"period", "id"}})
-	if err != nil {
-		writeError(w, fmt.Errorf("ledger %q: avval yozilganlarni o'qishda xato: %w", dstLedger.Name, err))
-		return
-	}
-	lockKeys := []storage.LockKey{}
-	periods := map[time.Time]bool{}
-	for _, recs := range [][]storage.Record{existing, newRecs} {
-		for _, rec := range recs {
-			if p, ok := rec.Fields["period"].(time.Time); ok {
-				periods[p] = true
-			}
-			// Nishon leder hisoblari - ötkaziş bilan bir xil qulf kaliti (ledger_balances.get qoldiq nazorati eskirmasin).
-			for _, col := range []string{"debit_account", "credit_account"} {
-				lockKeys = append(lockKeys, storage.LockKey{Register: "ledger:" + dstLedger.Name,
-					Key: storage.BalanceKey{Dims: map[string]any{"account": strings.ToLower(fmt.Sprint(rec.Fields[col]))}}})
-			}
+	missing = map[string]storage.LockKey{}
+	for id, k := range p.keys {
+		if _, ok := keys[id]; !ok {
+			missing[id] = k
 		}
 	}
-	if err := tx.Lock(ctx, lockKeys); err != nil {
-		writeError(w, err)
-		return
+	if len(missing) > 0 {
+		return nil, missing, nil
 	}
-	seen := map[string]bool{}
-	deleted := 0
-	for _, e := range existing {
+	dstTable := postgres.LedgerTable(j.dst.Name)
+	// Özgarmagan hujjatlarning qatorlariga tegilmaydi: manba qulfi boşqalarning ötkazişini kuttiradi, u qisqa bölsin.
+	old, fresh, same := byRecorder(p.existing), byRecorder(p.rows), map[string]bool{}
+	for _, e := range p.existing {
 		rid := fmt.Sprint(e.Fields["recorder_id"])
-		if seen[rid] {
+		if _, seen := same[rid]; seen {
 			continue
 		}
-		seen[rid] = true
-		n, derr := tx.DeleteWhere(ctx, dstTable, []storage.Condition{
-			{Column: "recorder_id", Op: storage.OpEq, Value: rid}, {Column: "recorder_type", Op: storage.OpEq, Value: recorderType},
-		})
-		if derr != nil {
-			writeError(w, fmt.Errorf("ledger %q: eski qatorlarni o'chirishda xato: %w", dstLedger.Name, derr))
-			return
+		if same[rid] = slices.EqualFunc(old[rid], fresh[rid], j.sameEntry); same[rid] {
+			continue
 		}
-		deleted += int(n)
+		if _, err := tx.DeleteWhere(ctx, dstTable, []storage.Condition{
+			{Column: "recorder_id", Op: storage.OpEq, Value: rid}, {Column: "recorder_type", Op: storage.OpEq, Value: recorderType},
+		}); err != nil {
+			return nil, nil, fmt.Errorf("ledger %q: eski qatorlarni o'chirishda xato: %w", j.dst.Name, err)
+		}
 	}
-	if len(newRecs) > 0 {
-		if err := tx.BulkInsert(ctx, dstTable, newRecs); err != nil {
-			writeError(w, fmt.Errorf("ledger %q: yozishda xato: %w", dstLedger.Name, err))
-			return
+	var write []storage.Record
+	for _, rec := range p.rows {
+		if !same[fmt.Sprint(rec.Fields["recorder_id"])] {
+			write = append(write, rec)
+		}
+	}
+	if len(write) > 0 {
+		if err := tx.BulkInsert(ctx, dstTable, write); err != nil {
+			return nil, nil, fmt.Errorf("ledger %q: yozishda xato: %w", j.dst.Name, err)
 		}
 	}
 	// Taqiqlaş sanasi: yopilgan davrdagi qatorlar özgarmaydi (yozuvçi kutadi). Sozlamalar qulfi eng oxirida olinadi (AGENTS 86):
 	// uni uşlab hisob kalitini kutgan mapping tahrir bilan bir-birini kutib qolardi.
 	if err := storage.GuardSettings(ctx, tx, false); err != nil {
-		writeError(w, err)
-		return
+		return nil, nil, err
 	}
-	for p := range periods {
-		if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
-			writeError(w, err)
-			return
+	if !p.earliest.IsZero() {
+		if err := storage.CheckPeriodLock(ctx, tx, p.earliest); err != nil {
+			return nil, nil, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		writeError(w, err)
-		return
+		return nil, nil, err
 	}
 	committed = true
-	if untranslated == nil {
-		untranslated = []map[string]any{}
+	return map[string]any{"mapping": j.m.Name, "ledger": j.src.Name, "into": j.dst.Name, "written": len(p.rows), "replaced": len(p.existing), "untranslated": p.untranslated}, nil, nil
+}
+
+func byRecorder(recs []storage.Record) map[string][]storage.Record {
+	out := map[string][]storage.Record{}
+	for _, r := range recs {
+		rid := fmt.Sprint(r.Fields["recorder_id"])
+		out[rid] = append(out[rid], r)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"mapping": m.Name, "ledger": srcLedger.Name, "into": dstLedger.Name, "written": len(newRecs), "replaced": deleted, "untranslated": untranslated})
+	return out
+}
+
+// sameEntry - yozilgan qator yangi tarjima bilan bir xil. Şubhali farq (masalan böş rekvizit) - "boşqa": qator qayta yoziladi.
+func (j *mappingJob) sameEntry(old, fresh storage.Record) bool {
+	a, b := old.Fields, fresh.Fields
+	t1, ok1 := a["period"].(time.Time)
+	t2, ok2 := b["period"].(time.Time)
+	if !ok1 || !ok2 || !t1.Equal(t2) || !maps.Equal(parseSubconto(a["subconto_dt"]), parseSubconto(b["subconto_dt"])) ||
+		!maps.Equal(parseSubconto(a["subconto_ct"]), parseSubconto(b["subconto_ct"])) {
+		return false
+	}
+	for _, f := range j.dst.Resources {
+		x, err1 := decimal.NewFromString(fmt.Sprint(a[f.Name]))
+		y, err2 := decimal.NewFromString(fmt.Sprint(b[f.Name]))
+		if err1 != nil || err2 != nil || !x.Equal(y) {
+			return false
+		}
+	}
+	for _, f := range j.dst.Attributes {
+		if fmt.Sprint(a[f.Name]) != fmt.Sprint(b[f.Name]) {
+			return false
+		}
+	}
+	return fmt.Sprint(a["line_no"]) == fmt.Sprint(b["line_no"]) &&
+		strings.EqualFold(fmt.Sprint(a["debit_account"]), fmt.Sprint(b["debit_account"])) &&
+		strings.EqualFold(fmt.Sprint(a["credit_account"]), fmt.Sprint(b["credit_account"]))
 }
 
 func nonNilSubconto(m map[string]string) map[string]string {
