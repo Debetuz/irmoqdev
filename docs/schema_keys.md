@@ -79,6 +79,10 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 
 `date_only: true` - sana ustunida vaqt körsatilmaydi.
 
+`period` - davr filtri. Yozilmasa sana maydonlari yöq va hamma hujjat körinadi. Yozilsa «dan» va «gaça» maydonlari çiqadi:
+`day` bugundan, `month` joriy oydan oçiladi, `all` da ular böş - hamma hujjat körinadi, davrni foydalanuvçi tanlaydi
+(`all` - IRMOQ 0.62 dan).
+
 ## Bosma şakl va HTML
 
 `print_forms[].translations` - til böyiça `title`, `heading`, `footer`. `layout` ichida `page.margins` (mm),

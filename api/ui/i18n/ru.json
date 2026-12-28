@@ -56,7 +56,7 @@
   "cfg.lf.hint": "Пользователь может изменить колонки для себя (⚙ в списке)",
   "cfg.lf.columns": "Колонки",
   "cfg.lf.per_doc": "своё поле для каждого документа",
-  "cfg.lf.period_none": "произвольный (с - по)",
+  "cfg.lf.period_none": "без фильтра по периоду",
   "cfg.lf.period_day": "день",
   "cfg.lf.period_month": "месяц",
   "cfg.lf.period_all": "все дни",

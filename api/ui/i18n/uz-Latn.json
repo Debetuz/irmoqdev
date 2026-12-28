@@ -56,7 +56,7 @@
   "cfg.lf.hint": "Foydalanuvçi ustunlarni öziga özgartira oladi (röyxatda ⚙)",
   "cfg.lf.columns": "Ustunlar",
   "cfg.lf.per_doc": "har hujjatda öz maydoni",
-  "cfg.lf.period_none": "erkin (dan - gaça)",
+  "cfg.lf.period_none": "davr filtrisiz",
   "cfg.lf.period_day": "kun",
   "cfg.lf.period_month": "oy",
   "cfg.lf.period_all": "hamma kun",

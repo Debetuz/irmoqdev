@@ -56,7 +56,7 @@
   "cfg.lf.hint": "Users can still change columns for themselves (⚙ in the list)",
   "cfg.lf.columns": "Columns",
   "cfg.lf.per_doc": "a different field for each document",
-  "cfg.lf.period_none": "free (from - to)",
+  "cfg.lf.period_none": "no period filter",
   "cfg.lf.period_day": "day",
   "cfg.lf.period_month": "month",
   "cfg.lf.period_all": "all days",

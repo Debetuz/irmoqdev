@@ -56,7 +56,7 @@
   "cfg.lf.hint": "Фойдаланувчи устунларни ўзига ўзгартира олади (рўйхатда ⚙)",
   "cfg.lf.columns": "Устунлар",
   "cfg.lf.per_doc": "ҳар ҳужжатда ўз майдони",
-  "cfg.lf.period_none": "эркин (дан - гача)",
+  "cfg.lf.period_none": "давр фильтрисиз",
   "cfg.lf.period_day": "кун",
   "cfg.lf.period_month": "ой",
   "cfg.lf.period_all": "ҳамма кун",

@@ -33,6 +33,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «Asosiy» bölardi). Testlar: `TestUI_FormGapKeepsOldTabs`, `TestConfiguratorForm_GapOnly`.
 - **Bloklar oralig'i tor ekranda va ixçam körinişda ham bir xil**: öng panel tepaga ötganda va vkladka içidagi kartalarda ham
   tanlangan qiymat işlaydi (avval 8 px qolardi). Test: `TestUI_DocumentFormGapsNarrow`.
+- Konfiguratorning jurnal muharririda böş davr tanlovi endi «davr filtrisiz» deb ataladi: u sana maydonlarini yaşiradi.
+  `period` qiymatlari `docs/schema_keys.md` da. Test: `TestUI_JournalPeriodNames`.
 
 ## 0.61.0 (2026-12-28)
 
