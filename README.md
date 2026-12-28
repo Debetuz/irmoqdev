@@ -120,10 +120,10 @@ go run ./cmd/irmoqapi -schema cmd/irmoqdemo/schema -backend sqlite -db dev.db -a
 Қарорлар тарихи: [`CLAUDE.md`](CLAUDE.md). ИИ-агентлар учун қисқа қоидалар: [`AGENTS.md`](AGENTS.md).
 Бухгалтер схемаси учун қоидалар: [`cmd/irmoqdemo/schema/AGENTS.md`](cmd/irmoqdemo/schema/AGENTS.md).
 
-Таҳлил ҳужжатлари (HTML, юклаб браузерда очинг):
-[OneBase билан таққослаш](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.html) ·
-[бизнес модели таҳлили](docs/irmoq_biznes_tahlil_2026-12-01_0855.html) ·
-[бош режа](docs/bosh_reja_irmoqdev.html).
+Таҳлил ҳужжатлари:
+[OneBase билан таққослаш](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.md) ·
+[бизнес модели таҳлили](docs/irmoq_biznes_tahlil_2026-12-01_0855.md) ·
+[бош режа](docs/bosh_reja_irmoqdev.md).
 
 ## Текшириш
 

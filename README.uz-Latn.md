@@ -115,10 +115,10 @@ Joriy holat va reja: [`ROADMAP.md`](ROADMAP.md), [`docs/irmoq_improvement_plan.m
 Qarorlar tarixi: [`CLAUDE.md`](CLAUDE.md). SI-agentlar uçun qisqa qoidalar: [`AGENTS.md`](AGENTS.md).
 Buxgalter sxemasi uçun qoidalar: [`cmd/irmoqdemo/schema/AGENTS.md`](cmd/irmoqdemo/schema/AGENTS.md).
 
-Tahlil hujjatlari (HTML, yuklab brauzerda oçing):
-[OneBase bilan taqqoslaş](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.html) ·
-[biznes modeli tahlili](docs/irmoq_biznes_tahlil_2026-12-01_0855.html) ·
-[boş reja](docs/bosh_reja_irmoqdev.html).
+Tahlil hujjatlari:
+[OneBase bilan taqqoslaş](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.md) ·
+[biznes modeli tahlili](docs/irmoq_biznes_tahlil_2026-12-01_0855.md) ·
+[boş reja](docs/bosh_reja_irmoqdev.md).
 
 ## Tekşiriş
 
