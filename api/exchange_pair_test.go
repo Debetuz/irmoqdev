@@ -10,6 +10,13 @@ import (
 
 // onExchangeBases - ikki baza: markaz (SQLite) va qabul qiluvçi filial (SQLite, keyin PostgreSQL). Kassa hujjatlari almaşiladi.
 func onExchangeBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
+	onExchangeBasesWith(t, func(fs fstest.MapFS) {
+		fs["exchange/branches.yaml"] = &fstest.MapFile{Data: []byte("kind: exchange_plan\nname: Branches\ncontent: [Document.CashIn, Document.CashOut]\n")}
+	}, run)
+}
+
+// onExchangeBasesWith - edit sxemani özgartiradi (Branches rejasi ham undan).
+func onExchangeBasesWith(t *testing.T, edit func(fstest.MapFS), run func(t *testing.T, hq, br *repostEnv)) {
 	for name, start := range map[string]func(*testing.T, *metadata.SchemaRegistry, func(*Server)) *httptest.Server{
 		"SQLite": func(t *testing.T, reg *metadata.SchemaRegistry, mod func(*Server)) *httptest.Server {
 			return testServerSQLiteReg(t, reg, nil, mod)
@@ -19,9 +26,7 @@ func onExchangeBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			reg := repostReg(t, func(fs fstest.MapFS) {
-				fs["exchange/branches.yaml"] = &fstest.MapFile{Data: []byte("kind: exchange_plan\nname: Branches\ncontent: [Document.CashIn, Document.CashOut]\n")}
-			})
+			reg := repostReg(t, edit)
 			hq, br := &repostEnv{t: t}, &repostEnv{t: t}
 			hq.ts = testServerSQLiteReg(t, reg, nil, func(s *Server) { hq.srv = s })
 			br.ts = start(t, reg, func(s *Server) { br.srv = s })

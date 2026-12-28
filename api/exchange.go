@@ -676,21 +676,17 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	return msg, nil
 }
 
-// exchangeCurrent - obyektning hozirgi holati bazadan; butunlay öçirilgan bölsa nil. Hujjat tahrirning oraliq holatisiz öqiladi
+// exchangeCurrent - obyektning hozirgi holati bazadan; butunlay öçirilgan bölsa nil. Hujjat almaşuvning oraliq holatisiz öqiladi
 // (docGate.read): aks holda boşqa bazaga qoralama ketardi (O29).
 func (s *Server) exchangeCurrent(ctx context.Context, reg *metadata.SchemaRegistry, kind, object, id string, queued map[string]*repostItem) (obj *exObject, err error) {
-	table := postgres.CatalogTable(object)
-	if kind == "document" {
-		table = postgres.DocumentTable(object)
-	}
 	read := func() error {
-		obj = nil
-		recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
-		if err != nil || len(recs) == 0 {
+		return s.exchangeOneVersion(ctx, kind, object, id, func(rec *storage.Record) (err error) {
+			obj = nil
+			if rec != nil {
+				obj, err = s.exchangeOutgoing(ctx, reg, kind, object, *rec, queued)
+			}
 			return err
-		}
-		obj, err = s.exchangeOutgoing(ctx, reg, kind, object, recs[0], queued)
-		return err
+		})
 	}
 	if kind == "document" {
 		err = s.docs.read(ctx, id, read)
@@ -698,6 +694,32 @@ func (s *Server) exchangeCurrent(ctx context.Context, reg *metadata.SchemaRegist
 		err = read()
 	}
 	return obj, err
+}
+
+// exchangeOneVersion - fn obyektning qolgan qismlarini öqiydi (rec nil - yozuv yöq). Hujjat sarlavhasi, jadval qismlari va kelişuvi
+// alohida öqiladi: orada hujjat özgargan bölsa (har yoziş versiyani oşiradi) fn yangi sarlavha bilan qayta çaqiriladi.
+func (s *Server) exchangeOneVersion(ctx context.Context, kind, object, id string, fn func(rec *storage.Record) error) error {
+	table := postgres.CatalogTable(object)
+	if kind == "document" {
+		table = postgres.DocumentTable(object)
+	}
+	var was *storage.Record
+	for {
+		recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}})
+		if err != nil {
+			return err
+		}
+		if len(recs) == 0 {
+			return fn(nil)
+		}
+		if was != nil && recordVersion(*was) == recordVersion(recs[0]) {
+			return nil
+		}
+		if err := fn(&recs[0]); err != nil || kind != "document" {
+			return err
+		}
+		was = &recs[0]
+	}
 }
 
 // exchangeOutgoing - boşqa bazaga ketadigan holat. Töxtagan qayta ötkaziş navbati vaqtinça bekor qilgan hujjat (queued)
@@ -1251,16 +1273,16 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 
 // exchangeSame — kelgan obyekt shu bazadagi holat bilan bir xilmi (updated_at hisobga olinmaydi).
 func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry, o exObject) (bool, error) {
-	table := postgres.CatalogTable(o.Object)
-	if o.Kind == "document" {
-		table = postgres.DocumentTable(o.Object)
-	}
-	recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
-	if err != nil || len(recs) == 0 {
-		return false, err
-	}
-	local, err := s.exchangeObject(ctx, reg, o.Kind, o.Object, recs[0])
-	if err != nil {
+	var local *exObject
+	if err := s.exchangeOneVersion(ctx, o.Kind, o.Object, o.ID, func(rec *storage.Record) error {
+		local = nil
+		if rec == nil {
+			return nil
+		}
+		obj, err := s.exchangeObject(ctx, reg, o.Kind, o.Object, *rec)
+		local = &obj
+		return err
+	}); err != nil || local == nil {
 		return false, err
 	}
 	canon := func(x exObject) string {
@@ -1276,7 +1298,7 @@ func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry,
 		b, _ := json.Marshal(map[string]any{"f": f, "s": x.Sections})
 		return string(b)
 	}
-	return canon(local) == canon(o), nil
+	return canon(*local) == canon(o), nil
 }
 
 // ---------------------------------------------------------------------------
