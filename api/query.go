@@ -189,6 +189,7 @@ func applyListFilters(q *storage.Query, r *http.Request, known map[string]metada
 		}
 		if base, op, isRange := rangeKey(key); isRange {
 			// Oraliq (2026-12-01): `maydon__from` (>=) / `maydon__to` (<=) — sana va butun son maydonlari.
+			// `maydon__before` (<) - kun oxirigaça: keyingi kun boşi, soniya kasri ham kiradi.
 			f, ok := known[base]
 			if !ok || (f.Type != metadata.TypeTimestamp && f.Type != metadata.TypeInt64) {
 				return fmt.Errorf("query parametri %q: oraliq faqat sana yoki butun son maydoni uchun", key)
@@ -219,13 +220,16 @@ func applyListFilters(q *storage.Query, r *http.Request, known map[string]metada
 	return nil
 }
 
-// rangeKey — `maydon__from` / `maydon__to` ni ajratadi.
+// rangeKey — `maydon__from` / `maydon__to` / `maydon__before` ni ajratadi.
 func rangeKey(key string) (string, storage.Op, bool) {
 	if base, ok := strings.CutSuffix(key, "__from"); ok && base != "" {
 		return base, storage.OpGte, true
 	}
 	if base, ok := strings.CutSuffix(key, "__to"); ok && base != "" {
 		return base, storage.OpLte, true
+	}
+	if base, ok := strings.CutSuffix(key, "__before"); ok && base != "" {
+		return base, storage.OpLt, true
 	}
 	return "", 0, false
 }

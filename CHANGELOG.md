@@ -22,6 +22,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   çiqardi - hujjat röyxatida ham, jurnalda ham. Test: `TestUI_RowMenuCopy`.
 - **Jurnal sahifalarida hujjat yöqolmaydi va takrorlanmaydi.** Butun va kasr soniyali sanalar aralaş bölsa, brauzer ularni
   serverdan boşqa tartibda qöyardi. Test: `TestUI_JournalPagesFractionalSeconds`.
+- **«Gaça» sanasi kunning oxirgi soniyasini töliq oladi.** 23:59:59.5 dagi hujjat jurnalda, uning jamida va hujjat röyxatida
+  çiqmasdi. API'da yangi qatʼiy çegara: röyxatlarda `maydon__before`, registr aylanmalarida `before`; `__to` va `to`
+  avvalgidek. Testlar: `TestUI_JournalLastSecondOfDay`, `TestSQLite_StrictUpperBound`, `TestIntegration_StrictUpperBound`.
 
 ## 0.61.0 (2026-12-28)
 

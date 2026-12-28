@@ -2646,6 +2646,9 @@ function docListFilter(doc, pkey, counts) {
   return bar;
 }
 
+// dayAfter - «gaça» sanasining qatʼiy yuqori çegarasi: keyingi kun boşi. "23:59:59" oxirgi soniya kasridagi hujjatni tuşirib qoldirardi.
+const dayAfter = (day) => new Date(Date.parse(day + "T00:00:00Z") + 864e5).toISOString().slice(0, 10) + "T00:00:00Z";
+
 // docListExtra — filtr qiymatlari server parametrlariga (sana — mahalliy kun boshi/oxiri UTC'da).
 function docListExtra(doc, pkey) {
   const f = state.listF.get(pkey);
@@ -2655,7 +2658,7 @@ function docListExtra(doc, pkey) {
   if (f.only_deleted) out.only_deleted = "true";
   // Hujjat sanasi (2026-12-06) - "devor soati", kun boshi/oxiri vaqt zonasiz.
   if (f.from) out.date__from = f.from + "T00:00:00Z";
-  if (f.to) out.date__to = f.to + "T23:59:59Z";
+  if (f.to) out.date__before = dayAfter(f.to);
   const refField = doc.header.find((x) => x.type === "ref" && x.ref_kind === "catalog");
   if (f.ref && refField) out[refField.name] = f.ref;
   return out;
@@ -4426,7 +4429,7 @@ async function journalView(name) {
     const qs = new URLSearchParams({ sort: "date", order: "desc", limit: String(need) });
     if (state.showDeletedDocs) qs.set("include_deleted", "true"); // hujjat röyxatidagidek: qator çizilgan holda qoladi
     if (jf.from) qs.set("date__from", jf.from + "T00:00:00Z");
-    if (jf.to) qs.set("date__to", jf.to + "T23:59:59Z");
+    if (jf.to) qs.set("date__before", dayAfter(jf.to));
     for (const [fld, v] of active) qs.set(fld, v);
     for (const [fld, w] of where) qs.set(fld + "__in", w.ids.join(","));
     return qs.toString();
@@ -4535,7 +4538,7 @@ async function journalSummary(j, jf, where) {
   const qs = new URLSearchParams({ resources: sm.resource });
   // Registr davri - "devor soati" (Z bilan yoziladi), shuning uchun mahalliy sana o'zgarishsiz.
   if (jf.from) qs.set("from", `${jf.from}T00:00:00Z`);
-  if (jf.to) qs.set("to", `${jf.to}T23:59:59Z`);
+  if (jf.to) qs.set("before", dayAfter(jf.to));
   let split = null;
   for (const [dim, fl] of Object.entries(sm.dimensions || {})) {
     if (jf.f[fl]) qs.set(dim, jf.f[fl]);
