@@ -179,6 +179,10 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if err := s.approvalBeforeWrite(r.Context(), doc, id); err != nil {
+		writeError(w, err)
+		return
+	}
 	ctx = document.WithSchema(r.Context(), s.reg())
 	ctx, past := withPastCheck(ctx)
 	period, err := s.repostEdited(ctx, principalName(r), doc, id, old, oldSections, header, sections)

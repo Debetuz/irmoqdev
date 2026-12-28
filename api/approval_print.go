@@ -263,6 +263,52 @@ func (s *Server) approvalGateEdit(ctx context.Context, doc *metadata.DocumentDef
 	return ctx, err
 }
 
+// approvalBeforeWrite - hujjat yozilişidan oldin: amaldagi, lekin izsiz (0.61 dan qolgan) yoki boşqa qoidadagi kelişuvga
+// hozirgi mazmunning izi yoziladi, şunda approvalAfterWrite özgargan-özgarmaganini ajratadi (aks holda özgarişsiz saqlaş ham
+// bekor qilardi). Kelişuvi şart qoralamaga yozilmaydi: u baribir qayta yuboriladi. Ötkazilgani va töxtagan navbatdagisi
+// (ötkazilgan edi) - yoziladi.
+// Xato bölsa hujjat yozilmaydi: aks holda keyingi yozuv özgargan mazmunni kelişilgan deb belgilardi.
+func (s *Server) approvalBeforeWrite(ctx context.Context, doc *metadata.DocumentDef, id string) error {
+	if doc.Approval == nil {
+		return nil
+	}
+	s.approvalMu.Lock()
+	defer s.approvalMu.Unlock()
+	unknown := func() (*approvalState, error) { // nil - iz yozişga hojat yöq
+		st, err := s.loadApproval(ctx, doc.Name, id)
+		if err != nil || st.Status != "pending" && st.Status != "approved" || samePrintRule(st.Print, fmt.Sprintf("%d:", approvalPrintRule)) {
+			return nil, err
+		}
+		return st, nil
+	}
+	if st, err := unknown(); st == nil {
+		return err
+	}
+	header, sections, err := s.fetchDocument(ctx, doc, id)
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if doc.Approval.RequireForPost && header.Fields["posted"] != true {
+		if queued, err := s.queuedIDs(ctx); err != nil || queued[id] == nil {
+			return err
+		}
+	}
+	print, err := approvalPrint(doc, header.Fields, sections)
+	if err != nil {
+		return err
+	}
+	// Holat mazmundan KEYIN yana öqiladi: hali ham izsiz bölsa, boşqa server ham şu mazmunni özgartirmagan.
+	st, err := unknown()
+	if st == nil {
+		return err
+	}
+	st.Print = print
+	return s.saveApproval(ctx, doc.Name, id, st)
+}
+
 // approvalAfterWrite - hujjat yozilgandan keyin: mazmun kelişilganidan (yoki yuborilganidan) farq qilsa kelişuv bekor qilinadi
 // va tarixga yoziladi. Ötkazişni bu yozuv emas, approvalGate töxtatadi: bu yerdagi xato xavfsiz.
 func (s *Server) approvalAfterWrite(ctx context.Context, doc *metadata.DocumentDef, id, user string) {

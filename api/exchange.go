@@ -1097,6 +1097,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			return compensate(err)
 		}
 		versions[o.ID] = recordVersion(old)
+		if err := s.approvalBeforeWrite(ctx, doc, o.ID); err != nil {
+			return compensate(err)
+		}
 		if old.Fields["posted"] != true {
 			visible[o.ID] = queued[o.ID] != nil
 			continue

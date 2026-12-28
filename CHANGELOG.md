@@ -40,6 +40,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **0.61 da berilgan kelişuv hujjatni özgarişsiz saqlaşda yöqolmaydi.** Eski kelişuvda mazmun yozilmagani uçun uni qayta
+  saqlaş, sörov tilidagi `UPDATE`, özgarişsiz qayta ötkaziş va almaşuv - hammasi bekor qilardi. Endi yozişdan oldin hujjatning
+  hozirgi mazmuni eslab qolinadi: özgarmasa kelişuv qoladi, özgarsa bekor böladi va «özgargan» deb aytiladi. Bu kelişuvi
+  ixtiyoriy, ötkazilgan yoki töxtagan navbatdagi hujjatlarga tegişli; kelişuvi şart qoralama yuqorida aytilganidek qayta
+  yuboriladi. Test: `TestApproval_OldKept`.
 - **Tahrirlanayotgan ötkazilgan hujjat jimgina qoralamada qolmaydi.** Ötkazilgan hujjatni saqlaş uç qadam: eski
   harakatlarni oliş, yangi mazmunni yoziş, ötkaziş. Birinçisidan keyin sahifa yopilsa, aloqa uzilsa yoki dastur öçirilsa,
   hujjat ötkazilmagan holda qolar va bu heç qayerda körinmasdi. Endi amal sörov uzilsa ham oxirigaça boradi; dastur

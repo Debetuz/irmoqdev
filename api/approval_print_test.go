@@ -306,15 +306,17 @@ func runApprovalBoundLife(t *testing.T, open boundOpen) {
 			code, b = e.call("POST", id, "/repost", M{"header": M{"amount": "101"}})
 			e.refused(id, code, b, "approval_posted", true, "100.00")
 
-			// require_for_post siz: avvalgidek körinadi, yozuvdan keyin bekor böladi, ötkazişga tösiq emas.
+			// require_for_post siz: avvalgidek körinadi, özgarişsiz saqlaşda qoladi, özgarsa bekor böladi, ötkazişga tösiq emas.
 			ask := e
 			ask.doc = "Ask"
 			id = ask.mk("100.00")
 			ask.approve(id)
 			old(ask, id, rule)
 			status(t, ask, id, "approved", false)
+			edit(ask, id, M{"amount": "100"})
+			status(t, ask, id, "approved", false)
 			edit(ask, id, M{"amount": "101"})
-			status(t, ask, id, "", false)
+			status(t, ask, id, "", true)
 			ask.ok("POST", id, "/post", M{})
 		}
 	})

@@ -6386,3 +6386,13 @@ tahrir ham şu yerdan ötardi.
 - **Şu bazada kelişuvga heç yuborilmagan hujjat ötadi** (`Round == 0`): almaşuvdan kelgan yoki kelişuv talabi keyin yoqilgan. Aks
   holda yangilanişdan keyin navbat bunday hujjatlarda töxtab qolardi. Çegara: uni navbat turganda tahrirlab, kelişuvga
   yubormasa, buni bilib bölmaydi va u ötadi. Faqat 0.61 dan töxtab qolgan navbatga tegişli.
+
+**0.61 dagi kelişuvga iz keyin yoziladi** (`approvalBeforeWrite`). 0.61 mazmunni yozişdan oldin va keyin soliştirardi, iz
+kiritilgaç soliştiriladigan narsa qolmadi va har qanday yozuv izsiz kelişuvni bekor qilardi. Endi birinçi yozuvdan oldin
+hozirgi mazmunning izi yoziladi: 0.61 da özgariş kelişuvni bekor qilgani uçun "kelişilgan" turgan hujjatda bu aynan
+kelişilgan mazmun.
+
+- **Kelişuvi şart qoralamaga yozilmaydi:** 0.61 da şu qoidani aylanib ötadigan sakkizta yöl bor edi, demak qoralamadagi
+  "kelişilgan" ga işonib ötkazib bölmaydi. Ötkazilgan va navbatdagi hujjat esa şu mazmun bilan allaqaçon ötkazilgan edi.
+- **Iz yozilmasa hujjat ham yozilmaydi.** Aks holda izsiz qolgan kelişuv keyingi yozuvda özgargan mazmunga bog'lanardi.
+- Boşqa qoidadagi iz (`approvalPrintRule` oşirilsa) ham xuddi şunday: kelgusi yangilanişda bu hodisa takrorlanmaydi.

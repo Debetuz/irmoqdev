@@ -48,6 +48,7 @@ func TestApproval_OldQueue(t *testing.T) {
 			code   string // "" - ötişi kerak
 		}{
 			{"tegilmagan", func(string) {}, "100.00", ""},
+			{"özgarişsiz saqlangan", func(id string) { e.ok("PUT", id, "", M{"header": M{"amount": "100"}}) }, "100.00", ""},
 			{"kelişuvi bölmagan", func(id string) {
 				if err := ss.SetSetting(t.Context(), approvalKey("Purchase", id), ""); err != nil {
 					t.Fatal(err)
@@ -85,5 +86,127 @@ func TestApproval_OldQueue(t *testing.T) {
 				})
 			}
 		}
+	})
+}
+
+// Mazmunni özgartirmagan yozuv izsiz eski kelişuvni bekor qilmaydi, özgartirgani esa bekor qiladi.
+func TestApproval_OldKept(t *testing.T) {
+	type M = map[string]any
+	oldBases(t, func(t *testing.T, e boundEnv, ts *httptest.Server, srv *Server) {
+		query := func(t *testing.T, q string) {
+			t.Helper()
+			if code, b := rbacCall(t, "POST", ts.URL+"/api/v1/query/exec", "", M{"query": q}); code != 200 || b["affected"] != float64(1) {
+				t.Fatalf("%s: %d %v", q, code, b)
+			}
+		}
+		hq := boundEnv{t: t, base: testServerSQLiteReg(t, boundReg(t), nil, nil).URL}
+		H, B := hq.base+"/api/v1/exchange/Branches", e.base+"/api/v1/exchange/Branches"
+		exDo(t, "hq self", "PUT", H+"/self", M{"code": "HQ"})
+		exDo(t, "br self", "PUT", B+"/self", M{"code": "B1"})
+		exDo(t, "hq node", "PUT", H+"/nodes/B1", M{"title": "Filial", "url": e.base}, 201)
+		exDo(t, "br node", "PUT", B+"/nodes/HQ", M{"title": "Markaz"}, 201)
+		sync := func() { exDo(t, "sync", "POST", H+"/nodes/B1/sync", M{}) }
+
+		optional := func(t *testing.T) (boundEnv, string) {
+			ask := boundEnv{t: t, base: e.base, doc: "Ask"}
+			id := ask.mk("100.00")
+			ask.ok("PUT", id, "", M{"header": M{"title": id}}) // sörov tili hujjatni şu nom bilan topadi
+			ask.approve(id)
+			return ask, id
+		}
+		posted := func(t *testing.T) (boundEnv, string) {
+			e := boundEnv{t: t, base: e.base}
+			id := e.mk("100.00")
+			e.approve(id)
+			e.ok("POST", id, "/post", M{})
+			return e, id
+		}
+		received := func(t *testing.T) (boundEnv, string) { // almaşuvdan ötkazilgan holda kelgan, şu bazada ham kelişilgan
+			id := hq.mk("100.00")
+			hq.approve(id)
+			hq.ok("POST", id, "/post", M{})
+			sync()
+			if err := srv.saveApproval(t.Context(), "Purchase", id, &approvalState{Round: 1, Status: "approved", Steps: []approvalStep{}}); err != nil {
+				t.Fatal(err)
+			}
+			return boundEnv{t: t, base: e.base}, id
+		}
+		for _, c := range []struct {
+			name    string
+			mk      func(t *testing.T) (boundEnv, string)
+			act     func(t *testing.T, e boundEnv, id string)
+			status  string
+			changed bool
+		}{
+			{"ixtiyoriy, özgarişsiz", optional, func(t *testing.T, e boundEnv, id string) {
+				e.ok("PUT", id, "", M{"header": M{"amount": "100"}})
+				e.ok("PUT", id, "", M{"header": M{"title": id}})
+			}, "approved", false},
+			{"ixtiyoriy, özgargan", optional, func(t *testing.T, e boundEnv, id string) {
+				e.ok("PUT", id, "", M{"header": M{"amount": "101"}})
+			}, "", true},
+			{"ixtiyoriy, sörov tili, özgarişsiz", optional, func(t *testing.T, e boundEnv, id string) {
+				query(t, "UPDATE Document.Ask SET amount = 100 WHERE title = '"+id+"'")
+			}, "approved", false},
+			{"ixtiyoriy, sörov tili, özgargan", optional, func(t *testing.T, e boundEnv, id string) {
+				query(t, "UPDATE Document.Ask SET amount = 101 WHERE title = '"+id+"'")
+			}, "", true},
+			{"ötkazilgan, özgarişsiz qayta ötkaziş", posted, func(t *testing.T, e boundEnv, id string) {
+				e.ok("POST", id, "/repost", M{"header": M{"amount": "100"}})
+			}, "approved", false},
+			{"almaşuv, özgarişsiz", received, func(t *testing.T, e boundEnv, id string) {
+				hq.ok("POST", id, "/repost", M{"header": M{"date": "2026-12-01T11:00:00Z"}}) // kun içidagi vaqt izga kirmaydi
+				sync()
+				if h := e.header(id); h["posted"] != true || h["date"] != "2026-12-01T11:00:00Z" {
+					t.Fatalf("almaşuv: %v", h)
+				}
+			}, "approved", false},
+			{"almaşuv, özgargan", received, func(t *testing.T, e boundEnv, id string) {
+				hq.ok("POST", id, "/unpost", M{})
+				hq.ok("PUT", id, "", M{"header": M{"amount": "101"}})
+				hq.approve(id)
+				hq.ok("POST", id, "/post", M{})
+				sync()
+				if h := e.header(id); h["posted"] != true || h["amount"] != "101.00" {
+					t.Fatalf("almaşuv: %v", h)
+				}
+			}, "", true},
+		} {
+			t.Run(c.name, func(t *testing.T) {
+				e, id := c.mk(t)
+				doc := "Purchase"
+				if e.doc != "" {
+					doc = e.doc
+				}
+				e.printless(srv, doc, id)
+				if b := e.ok("GET", id, "/approval", nil); b["status"] != "approved" {
+					t.Fatalf("boşlanğiç holat: %v", b)
+				}
+				c.act(t, e, id)
+				if b := e.ok("GET", id, "/approval", nil); b["status"] != c.status || b["changed"] != c.changed {
+					t.Errorf("holat %v, changed %v (kutilgan %q, %v)", b["status"], b["changed"], c.status, c.changed)
+				}
+			})
+		}
+		t.Run("ixtiyoriy, kutilmoqda, özgarişsiz", func(t *testing.T) {
+			ask := boundEnv{t: t, base: e.base, doc: "Ask"}
+			id := ask.mk("100.00")
+			ask.ok("POST", id, "/approval/submit", M{})
+			ask.printless(srv, "Ask", id)
+			ask.ok("PUT", id, "", M{"header": M{"amount": "100"}})
+			if b := ask.ok("POST", id, "/approval/decide", M{"decision": "approve"}); b["status"] != "approved" {
+				t.Errorf("qaror: %v", b)
+			}
+		})
+		// Kelişuvi şart, hali ötkazilmagan hujjat avvalgidek qayta yuboriladi: eski kelişuv nimaga berilgani nomaʼlum.
+		t.Run("kelişuvi şart qoralama", func(t *testing.T) {
+			e := boundEnv{t: t, base: e.base}
+			id := e.mk("100.00")
+			e.approve(id)
+			e.printless(srv, "Purchase", id)
+			e.ok("PUT", id, "", M{"header": M{"amount": "100"}})
+			code, b := e.call("POST", id, "/post", M{})
+			e.refused(id, code, b, "approval_required", false, "100.00")
+		})
 	})
 }

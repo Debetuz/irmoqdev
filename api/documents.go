@@ -592,6 +592,10 @@ func (s *Server) handleDocumentUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		return inScope(mergeFields(fields, header))
 	})
+	if err := s.approvalBeforeWrite(r.Context(), doc, id); err != nil {
+		writeError(w, err)
+		return
+	}
 	version, err := document.UpdateAt(ctx, s.Store, doc, id, body.Version, header, sections)
 	if err != nil {
 		writeError(w, err)
