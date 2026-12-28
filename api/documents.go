@@ -500,6 +500,9 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 	}
 	s.docs.wait(r.Context(), id) // tahrirning oraliq holati körinmasin
 	header, sections, err := s.fetchDocument(r.Context(), doc, id)
+	for err == nil && s.docs.wait(r.Context(), id) { // tahrir öqiş paytida boşlangan
+		header, sections, err = s.fetchDocument(r.Context(), doc, id)
+	}
 	if err != nil {
 		writeError(w, err)
 		return

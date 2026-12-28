@@ -854,7 +854,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     the document date instead (restored by `POST /api/v1/repost`). A plain
     unpost follows rule 57; period lock and closed period apply to both. While it runs, other actions on the same document
     get `document_busy` (`Server.docs`, `api/docgate.go`); a new handler that
-    changes one document calls `s.docs.use(id)`. The UI form of a posted document is editable,
+    changes one document calls `s.docs.use(id)`. An operation that unposts a
+    document only to post it again (an edit, an exchange message) takes it
+    alone with `s.docs.edit(id)` and frees it as soon as it is posted. The UI form of a posted document is editable,
     "Save"/"Post" call repost. Don't make PUT repost silently, and don't
     merge the steps into posting without excluding the document's own
     movements from script balance reads.

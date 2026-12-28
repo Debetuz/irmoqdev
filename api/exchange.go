@@ -1021,8 +1021,19 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// open - ötkazilişi şart, hali ötkazilmagan hujjatlar (bazada ham yozuvi bor, 0.62): avval eski mazmuni bilan, xabar
 	// yozilgaç manbada ötkazilganlari yangi mazmuni bilan. Dastur öçirilsa RestoreUnposted ularni işga tuşişda ötkazadi.
 	var open []unpostedItem
+	frees := map[string]func(){}
+	defer func() {
+		for _, free := range frees {
+			free()
+		}
+	}()
 	finish := func(done func(unpostedItem), keep func(unpostedItem) bool) []unpostedItem {
-		left := s.restoreAll(ctx, open, done)
+		left := s.restoreAll(ctx, open, func(x unpostedItem) {
+			done(x)
+			if free := frees[x.u.ID]; free != nil { // katta xabarda hujjatni oçiş hammasi tugaşini kutmasin
+				free()
+			}
+		})
 		open = nil
 		for _, x := range left {
 			var err error
@@ -1037,12 +1048,6 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 		return left
 	}
-	var frees []func()
-	defer func() {
-		for _, free := range frees {
-			free()
-		}
-	}()
 	always, nothing := func(unpostedItem) bool { return true }, func(unpostedItem) {}
 	compensate := func(cause error) error {
 		var failed []string
@@ -1071,11 +1076,13 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// o'tkazsa, eskirgan versiya - butun xabar bekor (aks holda harakatlar ikki marta yozilardi).
 	versions := map[string]int64{}
 	for _, o := range docs {
-		free, err := s.docs.use(o.ID) // şu hujjatni kimdir tahrirlayotgan bölsa xabar keyingi sinxronlaşga qoladi
+		// Hujjat ötkazilgunça tahrirdagidek band (docgate.go): xodim şu orada saqlagan mazmun kelişuvsiz ötib ketmasin.
+		// Kimdir ötkazilganini tahrirlayotgan bölsa xabar keyingi sinxronlaşga qoladi.
+		free, err := s.docs.edit(o.ID)
 		if err != nil {
 			return compensate(fmt.Errorf("Document.%s %s: %w", o.Object, o.ID, err))
 		}
-		frees = append(frees, free)
+		frees[o.ID] = free
 		doc := reg.Documents[o.Object]
 		old, sections, err := s.fetchDocument(ctx, doc, o.ID)
 		if errors.Is(err, storage.ErrNotFound) {
@@ -1178,6 +1185,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	}
 	for _, o := range docs {
 		s.approvalAfterWrite(ctx, reg.Documents[o.Object], o.ID, user) // şu bazadagi kelişuv eski mazmunga berilgan
+		if !o.posted() {
+			frees[o.ID]()
+		}
 	}
 	// 2) Manbada o'tkazilganlar shu yerda o'tkaziladi. Bu yerdagi xato xabarni bekor qilmaydi: ma'lumot manbadagidek
 	// qabul qilingan, hujjat esa shu bazada o'tkazilmagan qoladi va post_errors'da ko'rsatiladi (masalan bu bazada

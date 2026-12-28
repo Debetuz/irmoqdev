@@ -65,6 +65,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hujjatlar işga tuşişda ötkaziladi: xabar yozilmay qolgan bölsa eski mazmuni bilan, yozilgan bölsa yangisi bilan. Şu
   bazada ötkazilgan hujjat yangi mazmuni bilan ötmasa, sababi bilan «Ketma-ketlikni tiklaş» sahifasidagi navbatga tuşadi.
   Testlar: `TestExchangeInterrupted`, `TestExchangeInterrupted_Approval`, `TestExchangeInterrupted_DatabaseDown`.
+- **Almaşuv qabul qilinayotgan hujjatni şu payt boşqa odam özgartira olmaydi.** Avval xodim xabar yozilgaç saqlagan mazmun
+  manbada ötkazilgani uçun şu yerda ham ötib ketardi, kelişuvsiz ham. Endi hujjat ötkazilgunça tahrirdagidek band: saqlaş 409
+  `document_busy` qaytaradi, oçiş esa tugaşini kutadi va "qoralama" holatini körsatmaydi. Testlar:
+  `TestExchange_EditDuringImport`, `TestDocumentGet_EditStartsMeanwhile`.
 - **Vaqtinça bekor qilingan hujjat boşqa bazaga qoralama bölib ketmaydi.** Qayta ötkaziş navbati töxtab turganda yoki hujjat
   tahrirlanayotganda almaşuv yurgizilsa, u boşqa bazada ham ötkazişdan çiqib qolardi. Testlar: `TestExchange_QueueStopped`,
   `TestExchange_QueueStoppedApproval`, `TestExchange_EditInProgress`.

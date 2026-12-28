@@ -6336,3 +6336,16 @@ tranzaksiyada yoziş, manbada ötkazilganlarini ötkaziş. Oradagi uziliş faqat
 - **Vaqtinça qoralama yuborilmaydi** (`exchangeOutgoing`). Navbatdagi hujjat ötkazilgan bölib ketadi: mazmuni yakuniy, faqat
   harakatlari hali yozilmagan, ular esa almaşuvda umuman yuborilmaydi. Kelişuvi buzilgani - qoralama: uni navbat ham ötkazmaydi.
 - Çegara: almaşuvda ziddiyatni hal qiliş yöq (avvalgidek), oxirgi qöllangan xabar yutadi.
+
+## Uzilgan amallar: tekşiruvdan keyingi tuzatişlar (2026-12-28)
+
+Yuqoridagi bölimdagi iş mustaqil tekşirildi; topilganlari şu yerda. Umumiy qoida: **tiklaş xodimning keyin yozganini heç
+qaçon almaştirmaydi.**
+
+**Almaşuv qabul qilinayotgan hujjat band** (`exchangeApplyObjects`, `docs.edit`). Avval almaşuv hujjatni oddiy amaldek olardi:
+şu orada xodimning saqlaşi ham ötardi, keyin almaşuv uni "manbada ötkazilgan" deb kelişuvsiz ötkazardi.
+
+- **Har hujjat özi ötkazilgaç darhol boşatiladi,** xabar tugaşini kutmaydi.
+- **Oçiş kutadi, oraliq holat körinmaydi.** Ölçov (2026-12-28, eng sodda hujjat, 20 kişi tinmay oçadi): 400 ta hujjatli
+  xabarda eng köpi 1,1 soniya (SQLite) va 1,7 soniya (PostgreSQL), 1000 tada 1,8 va 3,9 soniya. Kutiş hujjatlar soniga
+  proporsional; oddiy sinxronlaşda sezilmaydi, uzoq uzilişdan keyingi birinçi xabarda (20 000 tagaça) bir daqiqadan oşişi mumkin.
