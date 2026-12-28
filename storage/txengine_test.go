@@ -307,6 +307,28 @@ func TestTxEngine_LockDateChanged(t *testing.T) {
 	wantSetting(t, st, "a", "")
 }
 
+// Sana bir marta öqiladi, lekin tranzaksiyaning özi uni özgartirsa (davrni yopuvçi hujjat) - yangisi körinadi.
+func TestTxEngine_LockDateOwnWrite(t *testing.T) {
+	eachTxStore(t, func(t *testing.T, st txStore) {
+		ctx := context.Background()
+		wantSetting(t, st, storage.SettingLockDate, "")
+		e := begin(t, st, &storage.TxPlan{})
+		if v, found, err := e.Setting(ctx, storage.SettingLockDate); err != nil || v != "" || found {
+			t.Fatal(v, found, err)
+		}
+		if err := e.SetSetting(ctx, storage.SettingLockDate, "2026-12-01"); err != nil {
+			t.Fatal(err)
+		}
+		if v, _, err := e.Setting(ctx, storage.SettingLockDate); err != nil || v != "2026-12-01" {
+			t.Errorf("öz yozuvi: %q %v", v, err)
+		}
+		if err := e.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		wantSetting(t, st, storage.SettingLockDate, "2026-12-01")
+	})
+}
+
 // Belgi umumiy qulf ostida özgargan bölsa keyingi uriniş yolg'iz qulfni darhol oladi: umumiysini kötariş ikki tranzaksiyani
 // bir-biriga tirab qöyardi. Ikkala hujjatning guruhi ham belgida qoladi.
 func TestTxEngine_Sequence(t *testing.T) {

@@ -81,11 +81,30 @@ type TxPlan struct {
 	TestCommit func(ctx context.Context, tx Tx) error
 
 	started time.Time
+	known   map[string]bool // Keys dagi kalitlar (lockID)
+}
+
+func (p *TxPlan) add(id string, k LockKey) {
+	if p.known == nil {
+		p.known = make(map[string]bool, len(p.Keys))
+		for _, x := range p.Keys {
+			p.known[lockID(x)] = true
+		}
+	}
+	if !p.known[id] {
+		p.known[id] = true
+		p.Keys = append(p.Keys, k)
+	}
 }
 
 // Expired - yangi uriniş boşlaşga vaqt qolmadi.
 func (p *TxPlan) Expired() bool {
 	return !p.started.IsZero() && p.Limits.Total > 0 && time.Since(p.started) >= p.Limits.Total
+}
+
+type setting struct {
+	value string
+	found bool
 }
 
 type TxEngine struct {
@@ -102,9 +121,9 @@ type TxEngine struct {
 	held     map[string]bool
 	first    bool // hali birorta qulf olinmagan: kutiş mumkin
 	err      error
-	settings map[string]string // öqilgan qöriqlanadigan sozlamalar
-	wrote    map[string]bool   // özimiz yozganlari
-	excl     bool              // yolg'iz qulf olindi
+	settings map[string]setting // öqilgan taqiqlaş sanalari
+	wrote    map[string]bool    // özimiz yozganlari
+	excl     bool               // yolg'iz qulf olindi
 	done     bool
 	seq      []SequenceKey
 }
@@ -121,7 +140,7 @@ func BeginEngine(ctx context.Context, base Engine, plan *TxPlan) (*TxEngine, err
 	if plan.started.IsZero() {
 		plan.started = time.Now()
 	}
-	e := &TxEngine{base: base, plan: plan, held: map[string]bool{}, first: true, settings: map[string]string{}, wrote: map[string]bool{}}
+	e := &TxEngine{base: base, plan: plan, held: map[string]bool{}, first: true, settings: map[string]setting{}, wrote: map[string]bool{}}
 	e.ctx, e.cancel = context.WithCancelCause(ctx)
 	e.timer = e.after(true, plan.Limits.Wait)
 	tx, err := base.BeginTx(e.ctx)
@@ -243,9 +262,7 @@ func (e *TxEngine) remember(keys []LockKey) {
 	for _, k := range keys {
 		if id := lockID(k); !e.held[id] {
 			e.held[id] = true
-			if !slices.ContainsFunc(e.plan.Keys, func(p LockKey) bool { return lockID(p) == id }) {
-				e.plan.Keys = append(e.plan.Keys, k)
-			}
+			e.plan.add(id, k)
 		}
 	}
 }
@@ -389,7 +406,7 @@ func (e *TxEngine) sameSettings(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if v != e.settings[key] {
+		if v != e.settings[key].value {
 			return fmt.Errorf("%w: %s özgardi", ErrTxRestart, key)
 		}
 	}
@@ -457,18 +474,22 @@ func (e *TxEngine) BatchGetLedgerBalances(ctx context.Context, q LedgerBalanceQu
 	return r, e.fail(err)
 }
 
-// Setting - storage.SettingsStore. Taqiqlaş sanalari eslab qolinadi: Commit oldidan qulf ostida solişturiladi (sameSettings).
+// Setting - storage.SettingsStore. Taqiqlaş sanalari bir marta öqiladi (bekor qiliş ularni har bir kalit uçun söraydi): Commit
+// oldidan qulf ostida bazadagisi bilan solişturiladi (sameSettings).
 func (e *TxEngine) Setting(ctx context.Context, key string) (string, bool, error) {
 	ss, ok := e.tx.(SettingsStore)
 	if !ok {
 		return "", false, nil
+	}
+	if s, seen := e.settings[key]; seen && !e.wrote[key] {
+		return s.value, s.found, nil
 	}
 	v, found, err := ss.Setting(e.Context(ctx), key)
 	if err != nil {
 		return "", false, e.fail(err)
 	}
 	if _, seen := e.settings[key]; !seen && (key == SettingLockDate || key == SettingRoleLocks) {
-		e.settings[key] = v
+		e.settings[key] = setting{v, found}
 	}
 	return v, found, nil
 }
