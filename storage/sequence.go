@@ -85,33 +85,59 @@ func SetSequence(ctx context.Context, store any, m SequenceMark) error {
 
 // AddSequence - guruhlarni joriy belgiga qöşadi, har guruhning eng erta sanasi qoladi.
 func AddSequence(ctx context.Context, store any, keys []SequenceKey) error {
+	if e, ok := store.(*TxEngine); ok { // belgi umumiy tranzaksiyaning oxirida, bir marta
+		e.DeferSequence(keys)
+		return nil
+	}
 	ss, ok := store.(SettingsStore)
 	if !ok || len(keys) == 0 {
 		return nil
 	}
-	next := func(ss SettingsStore) (SequenceMark, bool, error) {
-		cur, err := ReadSequence(ctx, ss)
-		if err != nil {
-			if ctx.Err() != nil {
-				return cur, false, err
-			}
-			// Belgi öqilmadi (yozuv buzilgan): yangisi butun baza uçun qöyiladi.
-			return SequenceMark{From: earliest(keys)}, true, nil
-		}
-		m := SequenceMark{From: cur.From, Keys: MergeSequenceKeys(cur.Keys, keys)}
-		if from := earliest(keys); cur.From.IsZero() || from.Before(cur.From) {
-			m.From = from
-		}
-		if !cur.From.IsZero() && len(cur.Keys) == 0 { // guruhlari nomaʼlum: butun baza bölib qoladi
-			m.Keys = nil
-		}
-		same := m.From.Equal(cur.From) && slices.EqualFunc(m.Keys, cur.Keys, func(a, b SequenceKey) bool { return a.ID() == b.ID() && a.From.Equal(b.From) })
-		return m, !same, nil
-	}
+	next := func(ss SettingsStore) (SequenceMark, bool, error) { return nextSequence(ctx, ss, keys) }
 	if _, changed, err := next(ss); err != nil || !changed { // odatda belgi allaqaçon bor: tranzaksiya oçilmaydi
 		return err
 	}
 	return updateSequence(ctx, store, next)
+}
+
+// nextSequence - keys qöşilgandan keyingi belgi va u joriysidan farq qiladimi.
+func nextSequence(ctx context.Context, ss SettingsStore, keys []SequenceKey) (SequenceMark, bool, error) {
+	cur, err := ReadSequence(ctx, ss)
+	if err != nil {
+		if ctx.Err() != nil {
+			return cur, false, err
+		}
+		// Belgi öqilmadi (yozuv buzilgan): yangisi butun baza uçun qöyiladi.
+		return SequenceMark{From: earliest(keys)}, true, nil
+	}
+	m := SequenceMark{From: cur.From, Keys: MergeSequenceKeys(cur.Keys, keys)}
+	if from := earliest(keys); cur.From.IsZero() || from.Before(cur.From) {
+		m.From = from
+	}
+	if !cur.From.IsZero() && len(cur.Keys) == 0 { // guruhlari nomaʼlum: butun baza bölib qoladi
+		m.Keys = nil
+	}
+	same := m.From.Equal(cur.From) && slices.EqualFunc(m.Keys, cur.Keys, func(a, b SequenceKey) bool { return a.ID() == b.ID() && a.From.Equal(b.From) })
+	return m, !same, nil
+}
+
+// writeSequence - belgini yozadi; çaqiruvçi yolg'iz qulfni olgan.
+func writeSequence(ctx context.Context, ss SettingsStore, m SequenceMark) error {
+	from, keys := "", ""
+	if !m.From.IsZero() {
+		from = m.From.UTC().Format(time.RFC3339Nano)
+		if len(m.Keys) > 0 {
+			b, err := json.Marshal(sequenceKeys{From: m.From.UTC(), Keys: m.Keys})
+			if err != nil {
+				return err
+			}
+			keys = string(b)
+		}
+	}
+	if err := ss.SetSetting(ctx, SettingSequenceKeys, keys); err != nil {
+		return err
+	}
+	return ss.SetSetting(ctx, SettingSequenceFrom, from)
 }
 
 // MergeSequenceKeys - ikki röyxat birga, har guruh bir marta, eng erta sanasi bilan.
@@ -148,21 +174,7 @@ func updateSequence(ctx context.Context, store any, next func(SettingsStore) (Se
 		if err != nil || !changed {
 			return err
 		}
-		from, keys := "", ""
-		if !m.From.IsZero() {
-			from = m.From.UTC().Format(time.RFC3339Nano)
-			if len(m.Keys) > 0 {
-				b, err := json.Marshal(sequenceKeys{From: m.From.UTC(), Keys: m.Keys})
-				if err != nil {
-					return err
-				}
-				keys = string(b)
-			}
-		}
-		if err := ss.SetSetting(ctx, SettingSequenceKeys, keys); err != nil {
-			return err
-		}
-		return ss.SetSetting(ctx, SettingSequenceFrom, from)
+		return writeSequence(ctx, ss, m)
 	}
 	if e, ok := store.(interface {
 		BeginTx(ctx context.Context) (Tx, error)

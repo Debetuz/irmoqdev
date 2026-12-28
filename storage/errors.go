@@ -45,6 +45,10 @@ var (
 	// bajarilmagan, şu sörovni birozdan keyin qaytariş mumkin. Avval bu xom "database is locked (SQLITE_BUSY)" matni
 	// bilan 400 bölib qaytar, mijoz dasturi uni doimiy xato deb qabul qilardi (2026-12-27 sinovi).
 	ErrBusy = errors.New("baza band — birozdan keyin qayta urining")
+
+	// ErrDeadlock - ErrBusy ning bir turi: ikki tranzaksiya bir-birini kutib qoldi va baza bizniki bekor qildi. Bazada iz yöq,
+	// amalni boşidan bajarsa böladi (TxRestartable).
+	ErrDeadlock = fmt.Errorf("%w (ikki amal bir-birini kutib qoldi)", ErrBusy)
 )
 
 // IDError - identifikator örnida boşqa matn (UUID emas). Bunday yozuv bölişi mumkin emas, şuning uçun

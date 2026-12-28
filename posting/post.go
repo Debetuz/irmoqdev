@@ -1095,6 +1095,7 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 	accounts := newDBAccounts(ctx, reg, store)
 	lreads := newLedgerReads(ctx, reg, balances, accounts)
 	sctx := businesslogic.ScriptContext{
+		Ctx:                ctx,
 		Header:             in.Header,
 		Sections:           in.Sections,
 		Prefetch:           scriptPrefetch,

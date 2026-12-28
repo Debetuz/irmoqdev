@@ -84,7 +84,9 @@ func translateError(err error) error {
 				return &storage.IDError{Value: v}
 			}
 			return &storage.ValueError{Msg: "qiymat turi mos emas", Err: pqErr}
-		case "serialization_failure", "deadlock_detected", "lock_not_available":
+		case "deadlock_detected":
+			return fmt.Errorf("%w: %w", storage.ErrDeadlock, &Error{Op: opSQL, Err: pqErr})
+		case "serialization_failure", "lock_not_available":
 			return fmt.Errorf("%w: %w", storage.ErrBusy, &Error{Op: opSQL, Err: pqErr})
 		case "query_canceled":
 			return &Error{Op: "bekor qilindi", Err: pqErr}

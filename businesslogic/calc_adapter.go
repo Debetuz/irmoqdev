@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/d5/tengo/v2"
@@ -13,6 +14,7 @@ import (
 
 type calculationsNamespace struct {
 	tengo.ObjectImpl
+	ctx       context.Context
 	reg       *metadata.SchemaRegistry
 	collector *[]CalcEntry
 }
@@ -34,11 +36,12 @@ func (m *calculationsNamespace) IndexGet(index tengo.Object) (tengo.Object, erro
 	if cr.Chart() == nil {
 		return nil, fmt.Errorf("businesslogic: calculations.%s: hisob-kitob turlari rejasi bog'lanmagan", key.Value)
 	}
-	return &calcHandle{reg: m.reg, cr: cr, collector: m.collector}, nil
+	return &calcHandle{ctx: m.ctx, reg: m.reg, cr: cr, collector: m.collector}, nil
 }
 
 type calcHandle struct {
 	tengo.ObjectImpl
+	ctx       context.Context
 	reg       *metadata.SchemaRegistry
 	cr        *metadata.CalculationRegisterDef
 	collector *[]CalcEntry
@@ -84,7 +87,7 @@ func (h *calcHandle) IndexGet(index tengo.Object) (tengo.Object, error) {
 			if err != nil {
 				return nil, fmt.Errorf("businesslogic: calculations.%s.evaluate: %w", h.cr.Name, err)
 			}
-			res, err := EvaluateCalculationWith(h.reg, h.cr, typ.Value, input)
+			res, err := evaluateCalculation(h.ctx, h.reg, h.cr, typ.Value, input)
 			if err != nil {
 				return nil, err
 			}
@@ -102,8 +105,8 @@ func (h *calcHandle) IndexGet(index tengo.Object) (tengo.Object, error) {
 	return nil, fmt.Errorf("businesslogic: calculations.%s: noma'lum metod %q (add, evaluate)", h.cr.Name, key.Value)
 }
 
-func newCalculationsGlobal(reg *metadata.SchemaRegistry, collector *[]CalcEntry) *calculationsNamespace {
-	return &calculationsNamespace{reg: reg, collector: collector}
+func newCalculationsGlobal(ctx context.Context, reg *metadata.SchemaRegistry, collector *[]CalcEntry) *calculationsNamespace {
+	return &calculationsNamespace{ctx: ctx, reg: reg, collector: collector}
 }
 
 // EvaluateCalculation — hisob-kitob turining formulasini (CalculationTypeDef.TengoScript) bajaradi: skriptga
@@ -115,6 +118,10 @@ func EvaluateCalculation(cr *metadata.CalculationRegisterDef, typeName string, i
 
 // EvaluateCalculationWith — reg berilsa formula sxemaning umumiy modullarini (`import("nom")`) ko'radi (2026-12-01, O5).
 func EvaluateCalculationWith(reg *metadata.SchemaRegistry, cr *metadata.CalculationRegisterDef, typeName string, input map[string]interface{}) (map[string]interface{}, error) {
+	return evaluateCalculation(nil, reg, cr, typeName, input)
+}
+
+func evaluateCalculation(ctx context.Context, reg *metadata.SchemaRegistry, cr *metadata.CalculationRegisterDef, typeName string, input map[string]interface{}) (map[string]interface{}, error) {
 	ct, ok := cr.Chart().Type(typeName)
 	if !ok {
 		return nil, fmt.Errorf("businesslogic: ChartOfCalculations.%s'da %q hisob-kitob turi yo'q", cr.Chart().Name, typeName)
@@ -134,7 +141,7 @@ func EvaluateCalculationWith(reg *metadata.SchemaRegistry, cr *metadata.Calculat
 			return nil, fmt.Errorf("businesslogic: formula: %s global'i qo'shilmadi: %w", name, err)
 		}
 	}
-	compiled, err := runScript(nil, s, ScriptTimeout)
+	compiled, err := runScript(ctx, s, ScriptTimeout)
 	if err != nil {
 		return nil, fmt.Errorf("businesslogic: formula %q: skript ijrosida xato: %w", typeName, err)
 	}

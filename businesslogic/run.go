@@ -50,6 +50,8 @@ import (
 // Qoldiqni nazorat qilish-qilmaslikni skript shu bo'yicha o'zi hal qiladi
 // (AGENTS.md qoida 3); qaysi holat operativ ekanini chaqiruvchi belgilaydi.
 type ScriptContext struct {
+	// Ctx - tugasa skript ham töxtaydi (ötkaziş muddati, storage.TxEngine); nil - faqat ScriptTimeout.
+	Ctx      context.Context
 	Header   map[string]interface{}
 	Sections map[string][]map[string]interface{}
 	Prefetch map[string]interface{}
@@ -273,7 +275,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	}
 
 	var calcs []CalcEntry
-	if err := s.Add("calculations", newCalculationsGlobal(reg, &calcs)); err != nil {
+	if err := s.Add("calculations", newCalculationsGlobal(ctx.Ctx, reg, &calcs)); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: calculations global'ini qo'shib bo'lmadi: %w", err)
 	}
 
@@ -295,7 +297,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 		return nil, fmt.Errorf("businesslogic: Run: outbox global'ini qo'shib bo'lmadi: %w", err)
 	}
 
-	if _, err := runScript(nil, s, limit); err != nil {
+	if _, err := runScript(ctx.Ctx, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: Run: skript ijrosida xato: %w", err)
 	}
 

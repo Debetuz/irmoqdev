@@ -61,3 +61,21 @@ func TestPrepareDML(t *testing.T) {
 		}
 	}
 }
+
+// Skriptning query.run sörovi hujjat tranzaksiyasi içida ham bajariladi (storage.TxEngine), u yerda READ ONLY rejimi yöq: Prepare
+// yozadigan sörovni qabul qilmasligi şart.
+func TestPrepare_OnlySelect(t *testing.T) {
+	reg := demoReg(t)
+	for _, src := range []string{
+		`UPDATE Catalog.Items SET price = 1`,
+		`DELETE FROM Catalog.Items`,
+		`INSERT INTO Catalog.Units (title) VALUES ('kg')`,
+		`SELECT i.title AS t FROM Catalog.Items AS i; DELETE FROM Catalog.Items`,
+		`SELECT i.title AS t FROM Catalog.Items AS i WHERE i.id IN (DELETE FROM Catalog.Items)`,
+		`SELECT pg_advisory_lock(1) AS t FROM Catalog.Items AS i`,
+	} {
+		if plan, err := Prepare(src, reg); err == nil {
+			t.Errorf("%s: qabul qilindi: %+v", src, plan)
+		}
+	}
+}
