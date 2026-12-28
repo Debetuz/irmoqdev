@@ -58,11 +58,7 @@ func checkComplete(ctx context.Context, doc *metadata.DocumentDef, header map[st
 // queuedComplete - töxtagan qayta ötkaziş navbatidagi hujjat (vaqtinça bekor qilingan) qoralama kabi körinadi, lekin navbat
 // uni savolsiz ötkazadi: yarimta saqlab bölmaydi. header, sections - saqlanayotgan qismi, qolgani bazadan.
 func (s *Server) queuedComplete(ctx context.Context, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any) error {
-	if _, ok := s.Store.(storage.SettingsStore); !ok {
-		return nil
-	}
-	q, err := s.loadRepostQueue(ctx)
-	if err != nil || q == nil || !slices.ContainsFunc(q.Items, func(it repostItem) bool { return it.ID == id && !it.Done }) {
+	if ids, err := s.queuedIDs(ctx); err != nil || !ids[id] {
 		return err
 	}
 	old, oldSections, err := s.fetchDocument(ctx, doc, id)

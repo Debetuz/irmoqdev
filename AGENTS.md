@@ -868,6 +868,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
     unposted calls `settleQueued` in the same transaction
     (`document.WithUnpostTx`): otherwise the nightly job posts the draft
     again. A new path that unposts on purpose must do the same.
+    **While it is stopped a group action leaves its documents alone
+    (2026-12-28).** `POST .../post` with `group: true` and `bulk-post` answer
+    `repost_stopped` for a document still in the queue (`queuedIDs`); posting
+    a single document stays allowed. Everybody sees that the queue is stopped
+    (`showRepostNotice`): the administrator gets the link to "Continue", an
+    employee is told to contact the administrator, also under a shortage.
     **One failing document never stops the queue (2026-12-26).** On entry
     `non_negative` checks the current balance; during repost the later
     documents are unposted, so it checks the balance at that date and an

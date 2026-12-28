@@ -613,6 +613,8 @@ type postRequest struct {
 	// savolga "ha" deyilgan bo'lsa Confirmed. REST integratsiyalari (Interactive=false) savolsiz o'tkazadi.
 	Interactive bool `json:"interactive,omitempty"`
 	Confirmed   bool `json:"confirmed,omitempty"`
+	// Group: guruhlab ötkaziş (röyxatda bir neçta hujjat tanlangan) - töxtagan qayta ötkaziş navbatidagi hujjat rad etiladi.
+	Group bool `json:"group,omitempty"`
 }
 
 // POST /api/v1/documents/{name}/{id}/post — posting.PostDocument ustidan
@@ -681,6 +683,16 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	if err := requirePostable(doc); err != nil {
 		writeError(w, err)
 		return
+	}
+	if req.Group && header.Fields["posted"] != true && header.Fields["deleted"] != true {
+		queued, err := s.queuedIDs(r.Context())
+		if err == nil && queued[id] {
+			err = errRepostStopped
+		}
+		if err != nil {
+			writeError(w, err)
+			return
+		}
 	}
 	if err := checkComplete(r.Context(), doc, header.Fields, sections); err != nil { // savol va taşqi tizimdan oldin
 		writeError(w, err)

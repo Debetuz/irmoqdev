@@ -6310,3 +6310,12 @@ uzilişdan qolgan qoralama bilan ataylab bekor qilingani bir xil körinardi.
   esa hal qiliş emas - hujjat navbatda qoladi, aks holda u jimgina ötkazilmay qolardi.
 - **Almaşuvda qaror manbada:** u yerda ötkazilmagan hujjatni qabul qiluvçining navbati ham ötkazmaydi, mazmuni ikkala
   bazada bir xil bölib xabar qöllanmasa ham.
+
+**Töxtagan navbat va xodim** (`repost_stopped`). Navbat turganda qoldiqlar töliq emas, buni esa faqat administrator bilardi.
+
+- **Guruhlab ötkaziş rad etiladi, bittalab - yöq.** Guruh navbatdagi hujjatlarni röyxat tartibida ötkazib yuborardi: boşqa
+  turdagi kirimlar hali turibdi, çiqim ötmaydi yoki notögri tannarx oladi. Bitta hujjatni esa odam bilib ötkazadi, navbatni
+  qölda tugatişning yagona yöli ham şu. `group` ni interfeys yuboradi: taşqi dasturlarning sörovi özgarmaydi.
+- **Qoldiq yetmasa sabab ham aytiladi,** lekin "sababi navbat" deyilmaydi: server buni bilmaydi, hujjat navbatsiz ham ötmasligi
+  mumkin. Matn - "navbat töxtagan, qoldiqlar töliq emas".
+- **Soni va holati hammaga oçiq, hujjatlar röyxati - yöq** (avvalgidek): unda raqam va qoldiq bor.

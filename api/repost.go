@@ -60,6 +60,9 @@ var errRepostRunning = errors.New("qayta o'tkazish hozir bajarilmoqda - tugashin
 // errRepostPartial - navbatda jorij qoldiqni sörov bilan öqiydigan hujjat bor: sanagaça tiklab bölmaydi.
 var errRepostPartial = errors.New("sanagaça tiklab bölmaydi")
 
+// errRepostStopped - töxtagan navbatdagi hujjat guruhlab ötkazilmaydi: qoldiqlar töliq emas, uni navbat tartib bilan ötkazadi.
+var errRepostStopped = errors.New("hujjat töxtagan qayta ötkaziş navbatida")
+
 // RepostShutdownWait - yopilayotgan dastur qayta ötkaziş tugaşini şunça kutadi; ulgurmasa navbat bazada qoladi va
 // keyingi işga tuşişda «Davom etiş» bilan tugatiladi.
 const RepostShutdownWait = 10 * time.Minute
@@ -177,6 +180,25 @@ func lockRepostQueue(ctx context.Context, ts storage.SettingsStore) (*repostQueu
 		return nil, err
 	}
 	return readRepostQueue(ctx, ts)
+}
+
+// queuedIDs - töxtagan navbatga tegişli hujjatlar; nil - navbat yöq. Ular orasida ötkazilgani ham bor: ötkazilmagani -
+// vaqtinça bekor qilingan.
+func (s *Server) queuedIDs(ctx context.Context) (map[string]bool, error) {
+	if _, ok := s.Store.(storage.SettingsStore); !ok {
+		return nil, nil
+	}
+	q, err := s.loadRepostQueue(ctx)
+	if err != nil || q == nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(q.Items))
+	for _, it := range q.Items {
+		if !it.Done {
+			ids[it.ID] = true
+		}
+	}
+	return ids, nil
 }
 
 // settleQueued - hujjat ataylab ötkazilmagan holda qoldirildi (ötkazişdan çiqarildi, öçirişga belgilandi, almaşuv manbasida

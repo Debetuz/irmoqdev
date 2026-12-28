@@ -139,6 +139,11 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 		return items[a].id < items[b].id
 	})
 
+	queued, err := s.queuedIDs(ctx) // bularni töxtagan navbat ötkazadi
+	if err != nil {
+		return nil, err
+	}
+
 	posted, skipped, failed := 0, 0, 0
 	list := []map[string]any{}
 	touched := map[string]*metadata.DocumentDef{}
@@ -159,7 +164,10 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 		}
 		j.progress(int64(i), int64(len(items)), "")
 		// Boşlangan hujjat oxirigaça boradi: bekor qiliş faqat hujjatlar orasida.
-		err := s.bulkPostOne(r.WithContext(context.WithoutCancel(ctx)), user, it)
+		err := errRepostStopped
+		if !queued[it.id] {
+			err = s.bulkPostOne(r.WithContext(context.WithoutCancel(ctx)), user, it)
+		}
 		switch {
 		case err == nil:
 			posted++

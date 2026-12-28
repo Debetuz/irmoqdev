@@ -340,7 +340,11 @@ function errTech(err) {
 
 function errorBox(err) {
   return h("div", { class: "alert err" }, h("span", { class: "err-text" }, errText(err)),
-    err && err.action ? [" ", h("a", { class: "err-action", href: err.action.href }, err.action.label)] : null, errTech(err));
+    errAction(err), errTech(err));
+}
+
+function errAction(err) {
+  return err && err.action ? [" ", h("a", { class: "err-action", href: err.action.href }, err.action.label)] : null;
 }
 
 function setError(slot, err) {
@@ -521,9 +525,20 @@ async function apiError(data, status) {
   err.incident = d.incident;
   err.code = d.code;
   // Sababni tuzatadigan sahifa: qayta ötkazişni faqat administrator qiladi.
-  if (d.info && d.info.sequence_from && ((state.meta || {}).me || {}).admin) err.action = { href: "#/repost" + (d.info.sequence_to ? "?to=" + enc(d.info.sequence_to) : ""), label: t("nav.repost") };
+  const admin = ((state.meta || {}).me || {}).admin;
+  // Navbat töxtagan: yetmayotgan qoldiq undagi ötkazilmagan kirimlardan bölişi mumkin. status - amalning öz javobi, qayta ötkaziş
+  // sahifasidagi sabablar emas.
+  const queue = d.code === "repost_stopped" || (status && state.repostStopped && d.info && (d.info.shortage || d.info.shortages));
+  if (queue && d.code !== "repost_stopped") err.message += "\n" + t("errmsg.queue_stopped") + ". " + queueAdvice();
+  if (queue && admin) err.action = { href: "#/repost", label: t("nav.repost") };
+  if (d.info && d.info.sequence_from && admin) err.action = { href: "#/repost" + (d.info.sequence_to ? "?to=" + enc(d.info.sequence_to) : ""), label: t("nav.repost") };
   err.body = data; // to'liq javob (masalan import qator xatolari)
   return err;
+}
+
+// queueAdvice - töxtagan navbatni kim davom ettiradi.
+function queueAdvice() {
+  return t(((state.meta || {}).me || {}).admin ? "errmsg.queue_continue" : "errmsg.contact_admin");
 }
 
 // explainError - barça ekranlar uçun yagona: server xatosi -> {text, tech}. Matn `info` dan (api/errinfo.go) sinonimlar
@@ -535,6 +550,7 @@ async function explainError(d, status) {
   const raw = d.error || (status ? `HTTP ${status}` : "");
   let text = "";
   if (d.code === "rejected") text = raw;
+  else if (d.code === "repost_stopped") text = t("err.repost_stopped") + ". " + queueAdvice();
   else if (d.code === "unique_violation" && d.unique) text = uniqueText(d.unique);
   else if ((info.fields || []).length > 1) text = incompleteText(info.fields.map(fieldPlace), info.fields_total) || fieldErrorText(info.field);
   else if (info.field) text = fieldErrorText(info.field);
@@ -690,11 +706,11 @@ function uniqueFieldLabel(column) {
 }
 
 // postDocument — foydalanuvchi o'tkazishi (B67): hujjatning `post_question` savoli bo'lsa so'raladi, rozi bo'lsa
-// confirmed bilan qayta yuboriladi; rad etsa - err.cancelled.
-async function postDocument(name, id, period) {
+// confirmed bilan qayta yuboriladi; rad etsa - err.cancelled. group - röyxatda tanlanganlarni ötkaziş.
+async function postDocument(name, id, period, group) {
   const url = `/api/v1/documents/${enc(name)}/${enc(id)}/post`;
   try {
-    return await api("POST", url, { period, interactive: true });
+    return await api("POST", url, { period, interactive: true, group });
   } catch (err) {
     if (err.code !== "confirm_required" || !err.body || !err.body.question) throw err;
     if (!window.confirm(err.body.question)) {
@@ -702,7 +718,7 @@ async function postDocument(name, id, period) {
       c.cancelled = true;
       throw c;
     }
-    return api("POST", url, { period, interactive: true, confirmed: true });
+    return api("POST", url, { period, interactive: true, confirmed: true, group });
   }
 }
 
@@ -4153,7 +4169,7 @@ function groupSum(action, res) {
 function groupResult(doc, action, res) {
   const list = (cls, items, why) => h("ul", { class: cls }, items.map((x) => {
     const li = h("li", { "data-id": x.r.id }, h("a", { href: `#/document/${enc(doc.name)}/${enc(x.r.id)}` }, x.r.number || lbl(doc)), ", ", wall(x.r.date), ": ",
-      h("span", { class: "group-reason" }, why(x)), x.err ? errTech(x.err) : null);
+      h("span", { class: "group-reason" }, why(x)), x.err ? [errAction(x.err), errTech(x.err)] : null);
     li.addEventListener("click", (ev) => { if (!ev.target.closest("a, details")) showMsgRow(x.r.id); });
     return li;
   }));
@@ -4271,7 +4287,7 @@ async function documentList(name) {
       if (r.posted === post) { res.skipped++; continue; }
       try {
         if (post) {
-          const past = await pastShortLines(await postDocument(name, r.id)); // period berilmaydi - server hujjat sanasini oladi
+          const past = await pastShortLines(await postDocument(name, r.id, undefined, true)); // period berilmaydi - server hujjat sanasini oladi
           if (past) res.past.push({ r, past });
         } else await api("POST", `/api/v1/documents/${enc(name)}/${enc(r.id)}/unpost`);
         res.ok++;
@@ -6017,7 +6033,7 @@ async function repostView() {
 }
 
 // showRepostNotice — ketma-ketlik buzilgan bo'lsa admin uchun eslatma; qayta ötkaziş ketayotganda esa hammaga: şu payt ötkaziş
-// va bekor qiliş rad etiladi (0.59). Boşlanişi va tugaşi jonli hodisa (`repost`) bilan keladi, uzilgan bölsa - qayta söraş.
+// va bekor qiliş rad etiladi (0.59). Navbat töxtab turganda ham hammaga: qoldiqlar töliq emas (0.62, state.repostStopped). Boşlanişi va tugaşi jonli hodisa (`repost`) bilan keladi, uzilgan bölsa - qayta söraş.
 let repostNoticeTimer = 0;
 async function showRepostNotice() {
   clearTimeout(repostNoticeTimer);
@@ -6029,13 +6045,19 @@ async function showRepostNotice() {
   }
   try {
     const st = await api("GET", "/api/v1/repost");
+    state.repostStopped = !st.running && st.pending > 0;
     if (st.running) {
       box.replaceChildren(h("span", null, t("repost.paused")));
       box.hidden = false;
       repostNoticeTimer = setTimeout(showRepostNotice, 5000);
       return;
     }
-    if (!(state.meta.me || {}).admin || (!st.sequence_from && !st.pending)) { box.hidden = true; return; }
+    if (!(state.meta.me || {}).admin) {
+      box.replaceChildren(h("span", null, st.pending ? t("repost.stopped_user", { n: st.pending }) : ""));
+      box.hidden = !st.pending;
+      return;
+    }
+    if (!st.sequence_from && !st.pending) { box.hidden = true; return; }
     box.replaceChildren(h("span", null, st.pending ? t("repost.pending", { n: st.pending }) : t("repost.broken", { date: wall(st.sequence_from) })),
       h("a", { class: "btn", href: "#/repost" }, t("nav.repost")));
     box.hidden = false;
@@ -11536,6 +11558,7 @@ function onHashChange() {
   lastHash = location.hash;
   if (state.ownerPrefill && state.ownerPrefill.hash !== location.hash) state.ownerPrefill = null; // B70
   render();
+  if (state.repostStopped) showRepostNotice(); // navbatni bittalab ham tugatişadi: eslatma eskirib qolmasin
 }
 window.addEventListener("beforeunload", (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
 // Klavishlar (2026-12-01): Ctrl+S — saqlash, Ctrl+Enter — saqlash va o'tkazish (formadagi tugmalar).

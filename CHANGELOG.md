@@ -31,6 +31,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - `POST .../approval/decide` da ixtiyoriy `version` - qaror qiluvçi körib turgan hujjat versiyasi; boşqasi bölsa 409
   `stale_state`. Interfeys uni har doim yuboradi. `GET .../approval` javobida `changed` - hujjat kelişilgandan keyin özgargan.
+- `POST .../post` da ixtiyoriy `group: true` (guruhlab ötkaziş): töxtagan qayta ötkaziş navbatidagi hujjat 409
+  `repost_stopped` bilan rad etiladi. `POST /bulk-post` ham bunday hujjatlarga tegmaydi, ular `failed_list` da şu kod bilan.
 
 **Tuzatildi**
 
@@ -51,6 +53,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   özi ötkazgan, keyin esa bekor qilgan bölsa, u yana navbatda sanalar va tungi reglament işi uni jimgina ötkazib
   qöyardi. Endi bekor qiliş, öçirişga belgilaş va almaşuv orqali kelgan bekor qiliş hujjatni navbatdan çiqaradi: u oddiy
   qoralama, uni faqat foydalanuvçi ötkazadi. Testlar: `TestRepostQueue_Settled`, `TestRepostQueue_SettledAtSource`.
+- **Qayta ötkaziş navbati töxtaganda xodim sababini köradi.** Avval faqat administratorga aytilardi: xodim sotuvni ötkaza
+  olmay, "qoldiq yetmaydi" degan xabarni körar, sababi esa vaqtinça bekor qilingan kirimlar edi. Endi hamma sahifada
+  «Qayta ötkaziş navbati töxtagan ... Administratorga murojaat qiling» turadi, qoldiq yetmagani haqidagi xabarda ham şu
+  aytiladi (4 tilda); administratorga «Ketma-ketlikni tiklaş» sahifasiga havola beriladi. Röyxatda tanlab ötkaziş va davr
+  böyiça ötkaziş navbatdagi hujjatlarni ötkazmaydi: ular navbat tartibida ötişi kerak. Testlar:
+  `TestRepostStopped_GroupPost`, `TestUI_RepostStopped`.
 - Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
 
 ## 0.61.0 (2026-12-28)
