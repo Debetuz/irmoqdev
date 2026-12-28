@@ -40,6 +40,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   majburan öçirilgan bölsa, keyingi işga tuşişda hujjat ötkazilgan mazmuniga qaytadi; baza vaqtinça javob bermasa, u qaytgaç
   özi tiklanadi. Tiklab bölmasa (masalan qoldiqni boşqa hujjat işlatgan) hujjat sababi bilan «Ketma-ketlikni tiklaş»
   sahifasidagi navbatga tuşadi. Testlar: `TestEditInterrupted`, `TestRun_RestoresInterruptedEdit`.
+- **Töxtagan «Sanagaça» qayta ötkazişni davom ettiriş qoldiqni jimgina manfiyga tuşirmaydi.** Navbat turganda hujjat
+  keyingi oyga köçirilsa yoki summasi oşirilsa, «Davom etiş» uni eski sanasida yoki belgilangan davrdan taşqarida ötkazar,
+  qoldiqni esa faqat davr oxirigaça tekşirardi. Endi davrdan keyinga köçgan hujjat navbatda qoladi va sababi aytiladi
+  (`repost_beyond`, 4 tilda); davrni şu sahifaning özida uzaytirib davom etiş mumkin (API: `{"continue": true, "to":
+  "2026-02-28"}`, böş `to` - oxirigaça; qisqartiriş - 400). Oxirida qoldiq keyingi hujjatlar bilan birga ham tekşiriladi:
+  uni manfiyga tuşirgan hujjat sababi bilan navbatga qaytadi. `GET /repost` javobida administrator uçun `to` -
+  töxtagan navbat çegarasi. Testlar: `TestRepostToDate_Stopped`, `TestUI_RepostExtend`.
 - Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
 
 ## 0.61.0 (2026-12-28)

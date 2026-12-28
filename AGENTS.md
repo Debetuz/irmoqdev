@@ -885,6 +885,15 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `posting.Input.BalancesUpTo` (`posting/upto.go`) caps every balance read.
     A new kind of balance read in posting needs the same cap; a script that
     reads the current balance with `query.run` is refused (`repost_partial`).
+    The cap is safe only while nothing changed. **On `continue` of a bounded
+    queue (2026-12-28, `api/repost_beyond.go`)** a document moved past `to`
+    is not posted but stays queued (`repost_beyond`), the bound can only be
+    extended (`{"continue": true, "to": ...}`, empty - no bound), and at the
+    end `recheckRepost` checks the REAL balance with the later documents:
+    what made it negative goes back to the queue. The list to check is saved
+    before the first unpost (`repost_check`) and finished at startup if the
+    program was killed. Document dates are saved in the queue before the
+    first unpost (`dateQueue`); a changed date moves the document's period.
 
 61. **A group action reports what happened, not HTTP errors (2026-12-26).**
     In the document list (`runAll`, `groupResult` in `api/ui/app.js`) a

@@ -264,9 +264,16 @@ func (s *Server) restoreLater(ctx context.Context, doc *metadata.DocumentDef, u 
 	}
 }
 
-// RestoreUnposted - işga tuşişda: oldingi safar yarmida uzilgan amallarning hujjatlari ötkazilgan mazmuniga qaytadi. Sörovlar
-// qabul qilinişidan va reglament işlaridan OLDIN çaqiriladi.
+// RestoreUnposted - işga tuşişda: oldingi safar yarmida uzilgan amallarning hujjatlari ötkazilgan mazmuniga qaytadi, tekşirilmay
+// qolgan qayta ötkaziş tekşiriladi. Sörovlar qabul qilinişidan va reglament işlaridan OLDIN çaqiriladi.
 func (s *Server) RestoreUnposted(ctx context.Context, logf func(string, ...any)) {
+	s.restoreInterrupted(ctx, logf)
+	if err := s.recheckStopped(ctx, logf); err != nil {
+		logf("DIQQAT: yarmida uzilgan qayta ötkaziş tekşirilmadi: %v", err)
+	}
+}
+
+func (s *Server) restoreInterrupted(ctx context.Context, logf func(string, ...any)) {
 	sl, ok := s.Store.(storage.SettingsLister)
 	if !ok {
 		return

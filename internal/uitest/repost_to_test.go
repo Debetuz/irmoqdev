@@ -1,6 +1,7 @@
 package uitest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -48,4 +49,62 @@ func TestUI_RepostToAndClear(t *testing.T) {
 	p.until("belgi olindi", status+` === t("repost.ok") && document.getElementById("repost-clear").hidden && document.getElementById("repost-notice").hidden`)
 	p.until("izi qoldi", `document.getElementById("repost-cleared").textContent.includes("Farq qabul qilindi")`)
 	p.screenshot("cleared")
+}
+
+// Töxtagan «Санагача» navbat (0.62): hujjat keyingi oyga köçirilgan. Sahifa sababni sana bilan aytadi (4 tilda), çegara
+// maydonda turadi va «Davom etiş» uni uzaytiradi.
+func TestUI_RepostExtend(t *testing.T) {
+	a := startApp(t)
+	r := a.seed()
+	doc := func(name, side, date string, post bool) string {
+		t.Helper()
+		id := a.create("/documents/"+name, map[string]any{"header": map[string]any{side: r.partner, "date": date},
+			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": "2", "price": "4000.00"}}}})
+		if post {
+			a.call("POST", "/documents/"+name+"/"+id+"/post", map[string]any{}, nil)
+		}
+		return id
+	}
+	doc("Receipt", "supplier", "2026-01-05T09:00:00Z", true)
+	sale := doc("Sale", "customer", "2026-02-15T09:00:00Z", false)
+	queue := fmt.Sprintf(`{"from":"2026-01-01T00:00:00Z","to":"2026-01-31T23:59:59.999999Z","items":[{"doc":"Sale","id":%q,"period":"2026-01-10T09:00:00Z","date":"2026-01-10T09:00:00Z"}]}`, sale)
+	if err := a.eng.SetSetting(t.Context(), "repost_queue", queue); err != nil {
+		t.Fatal(err)
+	}
+
+	p := newPage(t, a.url)
+	cont := byText("main button", `t("repost.continue")`)
+	to := `document.getElementById("repost-to")`
+	p.open("/#/repost")
+	p.until("çegara maydonda", cont+` && `+to+`.value === "2026-01-31"`)
+	p.click("davom etiş", cont)
+	reason := `document.querySelector("#repost-failed .group-reason")?.textContent`
+	for lang, want := range map[string]string{
+		"uz-Cyrl": "Ҳужжат санаси (15.02.2026) қайта ўтказиш даври тугашидан (31.01.2026) кейин. «Санагача» майдонида кейинроқ кунни кўрсатиб, «Давом этиш»ни босинг",
+		"uz-Latn": "Hujjat sanasi (15.02.2026) qayta ötkaziş davri tugaşidan (31.01.2026) keyin. «Sanagaça» maydonida keyinroq kunni körsatib, «Davom etiş»ni bosing",
+		"en":      `after the end date of the repost`,
+		"ru":      "Дата документа 15.02.2026 позже даты окончания перепроведения (31.01.2026). Укажите в поле «По дату» более поздний день и нажмите «Продолжить»",
+	} {
+		if err := p.eval(`localStorage.setItem("irmoq_lang", `+js(lang)+`); initI18n().then(() => render())`, nil); err != nil {
+			t.Fatal(err)
+		}
+		p.until("sabab "+lang, `i18n.lang === `+js(lang)+` && `+reason+`?.includes(`+js(want)+`)`)
+		p.screenshot("beyond", lang)
+	}
+	p.until("çegara joyida", to+`.value === "2026-01-31"`)
+	if err := p.eval(to+`.value = "2026-02-28"`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.click("uzaytirib davom etiş", cont)
+	p.until("tugadi", `document.querySelector("main .alert.info")?.textContent.includes(wallDate("2026-02-28")) && !document.getElementById("repost-failed")`)
+	var d struct {
+		Header struct {
+			Posted bool   `json:"posted"`
+			Date   string `json:"date"`
+		} `json:"header"`
+	}
+	a.call("GET", "/documents/Sale/"+sale, nil, &d)
+	if !d.Header.Posted || d.Header.Date != "2026-02-15T09:00:00Z" {
+		t.Errorf("hujjat: %+v", d.Header)
+	}
 }

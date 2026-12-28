@@ -2026,6 +2026,8 @@
   "repost.all_hint": "Normally only documents whose result depends on order (cost) are reposted; cash and bank documents are not touched. Tick \"All documents\" if posting rules have changed.",
   "doc.group_stopped": "The remaining documents were not touched. Try again when reposting finishes.",
   "err.repost_partial": "Cannot restore up to a date: one of the documents reads the current balance with a query. Repost without the end date",
+  "err.repost_beyond": "The document is dated after the end date of the repost. Extend the period and press \"Continue\"",
+  "errmsg.repost_beyond": "The document date {date} is after the end date of the repost ({to}). Set a later day in the \"Up to date\" field and press \"Continue\"",
   "repost.to": "Up to date",
   "repost.to_hint": "To close a month, its last day is enough: later documents are not touched and can be recalculated afterwards. Empty means up to the last document.",
   "repost.done_to": "Done: {n} documents reposted up to {date}",

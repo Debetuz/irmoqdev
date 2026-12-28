@@ -315,8 +315,7 @@ func (s *Server) boundApproval(ctx context.Context, doc *metadata.DocumentDef, i
 
 // printQueue - qayta ötkaziş navbati: kelişuv şart bölgan hujjatlar ötkazişdan çiqarilişidan oldin ötkazilgan mazmunining
 // izi yozib qöyiladi. Navbat töxtasa bu hujjatlar oddiy qoralama kabi tahrirlanadi.
-func (s *Server) printQueue(ctx context.Context, q *repostQueue) error {
-	saved := false
+func (s *Server) printQueue(ctx context.Context, q *repostQueue) (changed bool, err error) {
 	for i := range q.Items {
 		it := &q.Items[i]
 		doc := s.reg().Documents[it.Doc]
@@ -328,20 +327,17 @@ func (s *Server) printQueue(ctx context.Context, q *repostQueue) error {
 			continue
 		}
 		if err != nil {
-			return err
+			return false, err
 		}
 		if header.Fields["posted"] != true { // 0.61 gaça töxtagan navbat: ötkazilgan mazmuni endi nomaʼlum
 			continue
 		}
 		if it.Print, err = approvalPrint(doc, mergeFields(header.Fields, map[string]any{metadata.DocumentDateColumn: it.Period}), sections); err != nil {
-			return err
+			return false, err
 		}
-		saved = true
+		changed = true
 	}
-	if !saved {
-		return nil
-	}
-	return s.saveRepostQueue(ctx, q)
+	return changed, nil
 }
 
 // approvalGateQueued - navbatdagi hujjat ötkazilgan edi: mazmuni öşa bölsa kelişuv soralmaydi, navbat turganda özgargan

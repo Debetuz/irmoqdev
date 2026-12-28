@@ -542,6 +542,7 @@ async function explainError(d, status) {
   else if (info.shortage) text = await shortageText(info.shortage);
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
+  else if (info.repost_to) text = t("errmsg.repost_beyond", { date: wallDate(info.doc_date), to: wallDate(info.repost_to) });
   else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.doc_date) });
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
@@ -5939,6 +5940,13 @@ async function repostView() {
   drawStatus(st);
   const buttons = (pending, running) => { cont.hidden = running || !pending; run.hidden = running || !!pending; };
   buttons(st.pending, st.running);
+  // Töxtagan sanagaça navbat: çegarasi maydonda turadi, «Davom etiş» uni uzaytira oladi (böş - oxirigaça).
+  let bound = null;
+  const setBound = (s) => {
+    bound = (s.pending && s.to) || null;
+    if (bound) to.value = String(bound).slice(0, 10);
+  };
+  setBound(st);
   const show = async (res) => {
     const late = res.late || [];
     const failed = res.failed_list || [];
@@ -5964,13 +5972,14 @@ async function repostView() {
     buttons(res.pending, false);
     const now = await api("GET", "/api/v1/repost");
     drawStatus(now); // eski holat natijaga zid bölib qolmasin
+    setBound(now);
     if (res.done && res.to && now.sequence_from) { // sanagaça tugadi: keyingi bosiş qolganini hisoblaydi, şu davrni emas
       inp.value = toLocalInput(now.sequence_from);
       to.value = "";
     }
   });
   run.addEventListener("click", () => go2({ ...(inp.value ? { from: fromLocalInput(inp.value) } : {}), ...(to.value ? { to: to.value } : {}), ...(all.checked ? { all: true } : {}) }));
-  cont.addEventListener("click", () => go2({ continue: true }));
+  cont.addEventListener("click", () => go2({ continue: true, ...(bound ? { to: to.value } : {}) }));
   clear.addEventListener("click", () => act(slot, [clear], async () => {
     if (!why.value.trim()) { why.focus(); throw emptyField(t("repost.clear_why")); }
     drawStatus(await api("POST", "/api/v1/repost/clear", { reason: why.value }));

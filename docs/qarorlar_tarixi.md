@@ -6288,3 +6288,15 @@ kontekst bilan yiqilar, dastur öçirilsa esa heç kim bilmasdi.
   deb tahrirlar, keyin tiklaş uning işini öçirib yuborardi.
 - Çegara: ikki server jarayoni bitta PostgreSQL bazada işlasa, ikkinçisining işga tuşişi birinçisida ketayotgan tahrirni
   uzilgan deb oladi. Hujjat ötkazilgan qoladi, tahrir esa xato bilan tugaydi. Qulflar ham (`postgate.go`) bitta jarayon içida.
+
+**Sanagaça navbatni davom ettiriş** (`api/repost_beyond.go`). Çegaradan keyingi hujjatlarni körmaslik navbat özgarmaganda
+töğri: hammasi eski joyiga qaytadi. Navbat turganda esa hujjatlar özgaradi.
+
+- **Köçgan hujjat ötkazilmaydi va davr özi uzaymaydi:** administrator keyingi davrga tegmaslikni tanlagan. Hujjat navbatda
+  qoladi, davrni u özi uzaytiradi.
+- **Jami qoldiq oxirida tekşiriladi, har hujjatda emas.** Orada u vaqtinça manfiy: keyingi oy çiqimlari turibdi, şu oy
+  kirimlari hali ötmagan. Har hujjatda tekşirilsa töğri hujjatlar ham oxiriga surilib, FIFO tannarxi buzilardi.
+- **Oxirgi çiqimdan boşlab qaytariladi,** qoldiq yetguniça. Çiqimlarsiz ham manfiy bölsa, demak kirim kamaytirilgan - öşa
+  kirim qaytadi. Keyingi davr hujjatlariga tegilmaydi.
+- Tekşiruv faqat davom ettirişda. Yangi sanagaça qayta ötkazişda (0.59) avvalgidek: avvaldan manfiy qoldiqli bazada
+  yanvarni qayta ötkaziş aybsiz hujjatlarni navbatga çiqarib yubormasin.

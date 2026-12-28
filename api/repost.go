@@ -47,6 +47,7 @@ import (
 const (
 	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan (guruhlari - storage.SequenceMark)
 	settingRepostQueue  = "repost_queue"              // JSON navbat; bo'sh — navbat yo'q
+	settingRepostCheck  = "repost_check"              // JSON: jami qoldig'i hali tekşirilmagan hujjatlar (recheckRepost); böş - yöq
 	settingRepostLock   = "repost_queue_lock"         // qiymatsiz: navbatni özgartiruvçi tranzaksiyalar navbati (lockRepostQueue)
 	settingRepostLast   = "repost_last"               // JSON: oxirgi qayta ötkaziş natijasi (repostReport)
 	settingRepostClear  = "repost_cleared"            // JSON: belgi oxirgi marta qölda olib taşlangani (repostClear)
@@ -134,7 +135,7 @@ type repostItem struct {
 	Period time.Time `json:"period"`
 	Seq    string    `json:"seq,omitempty"`   // birinçi harakat id'si (UUIDv7 - ötkaziş tartibi); ötkazilmaganida böş
 	Print  string    `json:"print,omitempty"` // kelişuvli hujjat: ötkazilgan mazmunining izi (approval_print.go)
-	Date   time.Time `json:"date"`            // hujjat sanasi (navbatga tuşgan payt): keyin surilgan bölsa Period yangilanadi; nol - eski navbat
+	Date   time.Time `json:"date"`            // hujjat sanasi (dateQueue): keyin surilgan bölsa Period yangilanadi; nol - 0.62 gaça yozilgan navbat
 }
 
 type repostQueue struct {
@@ -148,6 +149,8 @@ type repostQueue struct {
 	// yozib yuborgan, navbatga kirmagan guruhlar: tugagaç belgi ularda qoladi.
 	Keys  []storage.SequenceKey `json:"keys,omitempty"`
 	Stray []storage.SequenceKey `json:"stray,omitempty"`
+
+	continued bool // töxtab davom ettirilgan: orada hujjatlar özgargan bölişi mumkin (repost_beyond.go)
 }
 
 func (s *Server) settings() (storage.SettingsStore, error) {
@@ -223,6 +226,9 @@ func (s *Server) handleRepostStatus(w http.ResponseWriter, r *http.Request) {
 		if last != nil {
 			out["last"] = last
 		}
+		if len(left) > 0 && q.To != nil {
+			out["to"] = q.To // davom ettirişda uzaytiriş mumkin
+		}
 		if v, _, err := ss.Setting(r.Context(), settingRepostClear); err != nil {
 			writeError(w, err)
 			return
@@ -251,10 +257,10 @@ func nilIfEmpty(s string) any {
 }
 
 type repostRequest struct {
-	From     string `json:"from"`
-	Continue bool   `json:"continue"`
-	To       string `json:"to"`  // YYYY-MM-DD (kun oxirigaça) yoki RFC3339; böş - oxirigaça
-	All      bool   `json:"all"` // tartibga bog'liq bölmagan hujjatlar ham (masalan ötkaziş skripti özgargan)
+	From     string  `json:"from"`
+	Continue bool    `json:"continue"`
+	To       *string `json:"to"`  // YYYY-MM-DD (kun oxirigaça) yoki RFC3339; böş - oxirigaça. Continue: berilmasa çegara öşa, berilsa uzaytiriladi
+	All      bool    `json:"all"` // tartibga bog'liq bölmagan hujjatlar ham (masalan ötkaziş skripti özgargan)
 }
 
 // POST /api/v1/repost {from?, continue?} — faqat admin.
@@ -303,7 +309,15 @@ func (s *Server) execRepost(ctx context.Context, req repostRequest) (map[string]
 		return nil, fmt.Errorf("%w: oldingi qayta o'tkazish tugallanmagan (%d ta hujjat) - {\"continue\": true} bilan davom ettiring", storage.ErrStaleState, len(left))
 	}
 	if q != nil && req.Continue {
+		if req.To != nil {
+			if err := q.extend(*req.To); err != nil {
+				return nil, err
+			}
+		}
 		if q, err = s.refreshQueue(ctx, q, left); err != nil {
+			return nil, err
+		}
+		if err := s.checkRepostPartial(q); err != nil {
 			return nil, err
 		}
 		if err := s.saveRepostQueue(ctx, q); err != nil {
@@ -327,8 +341,10 @@ func (s *Server) execRepost(ctx context.Context, req repostRequest) (map[string]
 			return nil, err
 		}
 		q = &repostQueue{From: from, All: req.All}
-		if q.To, err = parseRepostTo(req.To, from); err != nil {
-			return nil, err
+		if req.To != nil {
+			if q.To, err = parseRepostTo(*req.To, from); err != nil {
+				return nil, err
+			}
 		}
 		if q.Mark, _, err = ss.Setting(ctx, settingSequenceFrom); err != nil {
 			return nil, err
@@ -743,7 +759,11 @@ func (s *Server) unpostedItems(ctx context.Context, q *repostQueue) ([]repostIte
 		if !ok {
 			continue
 		}
-		if !it.Date.IsZero() && !d.IsZero() && !d.Equal(it.Date) {
+		was := it.Date
+		if was.IsZero() { // eski navbat: ötkazilganda hujjat sanasi harakat sanasi bilan bir xil edi
+			was = it.Period
+		}
+		if !d.IsZero() && !d.Equal(was) {
 			it.Period, it.Date = d, d
 		}
 		left = append(left, it)
@@ -777,7 +797,7 @@ func (s *Server) refreshQueue(ctx context.Context, q *repostQueue, left []repost
 	if err := storage.CheckPeriodLock(ctx, s.Store, from); err != nil {
 		return nil, err
 	}
-	next := &repostQueue{From: from, All: q.All, To: q.To}
+	next := &repostQueue{From: from, All: q.All, To: q.To, continued: true}
 	var items []repostItem
 	if keys := s.refreshScope(q, cur, left); keys != nil {
 		for _, k := range keys { // töxtagan joydan oldingi guruh ham böladi (elektr uzilgan navbat)
@@ -855,9 +875,6 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 		if len(recs) == 0 {
 			return false, nil, nil
 		}
-		if it.Date.IsZero() {
-			it.Date, _ = recs[0].Fields[metadata.DocumentDateColumn].(time.Time)
-		}
 		posted, _ = recs[0].Fields["posted"].(bool)
 		return posted, recs[0].Fields["number"], nil
 	}
@@ -867,8 +884,23 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 		status, _ := classify(e)
 		return status < http.StatusInternalServerError && ctx.Err() == nil
 	}
-	if err := s.printQueue(ctx, q); err != nil {
+	dated, err := s.dateQueue(ctx, q)
+	if err != nil {
 		return res, err
+	}
+	printed, err := s.printQueue(ctx, q)
+	if err != nil {
+		return res, err
+	}
+	if dated || printed {
+		if err := s.saveRepostQueue(ctx, q); err != nil {
+			return res, err
+		}
+	}
+	if q.continued && q.To != nil {
+		if err := s.saveRecheck(ctx, q); err != nil {
+			return res, err
+		}
 	}
 	// 1) Bekor qilish (oxiridan). Bekor bölmagan hujjat va undan oldingilari ötkazilgan holda qoladi, keyingilari esa
 	// 2-qadamda joyiga qaytadi.
@@ -930,6 +962,9 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 			sv[k] = rows
 		}
 		number = header.Fields["number"]
+		if q.To != nil && it.Period.After(*q.To) {
+			return number, &repostBeyondError{To: *q.To, Date: it.Period}, nil
+		}
 		approved, e := s.approvalGateQueued(ctx, doc, it, header.Fields, sections)
 		if e != nil {
 			return number, e, nil
@@ -985,19 +1020,36 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 			break
 		}
 	}
+	back, err := s.recheckRepost(ctx, q)
+	if err != nil {
+		return res, err
+	}
+	res.done -= len(back)
 	for _, it := range q.Items {
-		res.failed = append(res.failed, reason[[2]string{it.Doc, it.ID}])
+		f := back[it.ID]
+		if f == nil {
+			f = reason[[2]string{it.Doc, it.ID}]
+		}
+		res.failed = append(res.failed, f)
 	}
 	if len(res.failed) > 0 {
-		s.advanceScope(ctx, q)
-		if err := s.saveRepostQueue(ctx, q); err != nil {
+		if err := s.advanceRepost(ctx, q); err != nil {
 			return res, err
-		}
-		if len(q.Keys) == 0 {
-			s.advanceSequence(ctx, q)
 		}
 	}
 	return res, nil
+}
+
+// advanceRepost - töxtagan navbatni saqlaydi va buzilgan sana belgisini undagi birinçi hujjatga suradi.
+func (s *Server) advanceRepost(ctx context.Context, q *repostQueue) error {
+	s.advanceScope(ctx, q)
+	if err := s.saveRepostQueue(ctx, q); err != nil {
+		return err
+	}
+	if len(q.Keys) == 0 {
+		s.advanceSequence(ctx, q)
+	}
+	return nil
 }
 
 // advanceSequence - töxtagan navbatda `sequence_from` ni navbatning birinçi hujjati sanasiga suradi: undan oldingilari
@@ -1015,7 +1067,7 @@ func (s *Server) advanceSequence(ctx context.Context, q *repostQueue) {
 	if t, err := time.Parse(time.RFC3339Nano, cur); err == nil && t.Before(q.From) {
 		return
 	}
-	_ = storage.SetSequence(ctx, s.Store, storage.SequenceMark{From: q.Items[0].Period})
+	_ = storage.SetSequence(ctx, s.Store, storage.SequenceMark{From: q.first()})
 }
 
 // advanceScope - guruhli navbat uçun advanceSequence: har guruh navbatning birinçi hujjati sanasiga suriladi (keyinroq
@@ -1025,8 +1077,8 @@ func (s *Server) advanceScope(ctx context.Context, q *repostQueue) {
 		return
 	}
 	for i := range q.Keys {
-		if q.Keys[i].From.Before(q.Items[0].Period) {
-			q.Keys[i].From = q.Items[0].Period
+		if q.Keys[i].From.Before(q.first()) {
+			q.Keys[i].From = q.first()
 		}
 	}
 	_ = storage.SetSequence(ctx, s.Store, scopeMark(storage.MergeSequenceKeys(q.Keys, q.Stray)))
