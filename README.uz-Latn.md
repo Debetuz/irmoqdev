@@ -115,20 +115,10 @@ Joriy holat va reja: [`ROADMAP.md`](ROADMAP.md), [`docs/irmoq_improvement_plan.m
 Qarorlar tarixi: [`CLAUDE.md`](CLAUDE.md). SI-agentlar uçun qisqa qoidalar: [`AGENTS.md`](AGENTS.md).
 Buxgalter sxemasi uçun qoidalar: [`cmd/irmoqdemo/schema/AGENTS.md`](cmd/irmoqdemo/schema/AGENTS.md).
 
-Tahlil hujjatlari (HTML, yuklab brauzerda oçing):
-[OneBase bilan taqqoslaş](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.html) ·
-[biznes modeli tahlili](docs/irmoq_biznes_tahlil_2026-12-01_0855.html) ·
-[boş reja](docs/bosh_reja_irmoqdev.html).
-
-## Anonim statistika va dasturlar körgazmasi
-
-`irmoq.exe` (0.36+) `install`, `check`, `run` va `pack` buyruqlarida kiçik anonim xabar yuboradi: tasodifiy örnatiş
-raqami, loyiha xeşi, versiya, OT, SI agent nomi, `app.yaml` dagi `category:` va obyektlar soni. Maʼlumotlar, nomlar,
-yöllar, promptlar va IP yuborilmaydi; mijoz kompyuteridagi tayyor dastur (Savdo.exe va b.) hech narsa yubormaydi.
-Öçiriş: `irmoq telemetry off` yoki `IRMOQ_TELEMETRY=off`. Batafsil: [docs/TELEMETRY.md](docs/TELEMETRY.md),
-oçiq natija: <https://irmoq-telemetry.ibrohim-x78.workers.dev/>.
-
-IRMOQ'da dastur qurdingizmi? [SHOWCASE.md](SHOWCASE.md) ga qöşing yoki repozitoriyga `irmoq-app` mavzusini bering.
+Tahlil hujjatlari:
+[OneBase bilan taqqoslaş](docs/onebase_irmoq_taqqoslash_2026-12-01_0843.md) ·
+[biznes modeli tahlili](docs/irmoq_biznes_tahlil_2026-12-01_0855.md) ·
+[boş reja](docs/bosh_reja_irmoqdev.md).
 
 ## Tekşiriş
 
