@@ -5,6 +5,74 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.63.0 (2026-12-28)
+
+**Yangilaşdan oldin**
+
+- **Ötkazilgan hujjat tahririga muddat qöyildi.** Qoldiq qulfi olingandan yozilgunça: SQLite'da 4 soniya, PostgreSQL'da
+  15 soniya; ötkaziş skripti va uning sörovlari ham şunga kiradi. Ulgurmagan tahrir yozilmaydi (503 `busy`). Skripti
+  bundan sekin hujjatni ötkazişdan çiqarib, özgartirib, qayta ötkaziş kerak.
+- **Taşqi tizim tasdig'i yöq hujjat tahriri rad etiladi** (`post_external` sxemaga hujjat ötkazilgandan keyin qöşilgan yoki
+  tasdiq maydoni böşatilgan). Yöli şu: ötkazişni bekor qiliş, özgartiriş, qayta ötkaziş. Test: `TestEdit_ExternalApprovalMissing`.
+- **Maʼlum kamçilik (SQLite, 0.61.0 dan qolgan):** 0.60.3 yoki undan eski bazada registrning `type: uuid` ölçoviga qiymat
+  katta harf bilan yozilgan bölsa, eski qoldiq topilmaydi. Bunday bazani hozirça yangilamang. Savdo va Korxonaga taʼsiri yöq.
+
+**Ötkazilgan hujjat tahriri**
+
+- **Tahrir bitta tranzaksiyada yoziladi.** Avval uçta alohida tranzaksiya edi: bekor qiliş, yangi mazmun, ötkaziş. Orada röyxat va
+  hisobotlar hujjatni harakatsiz körardi, rad etilgan tahrir esa tannarxni özgartirişi mumkin edi: hujjat qayta ötkazilib,
+  partiya bugungi qoldiqdan tanlanardi. Endi boşqalar faqat eski yoki faqat yangi holatni köradi. Rad etilgan, uzilgan yoki
+  dastur öçirilgan paytdagi tahrirdan keyin harakatlar, tannarx va mazmun avvalgidek qoladi. Testlar: `TestEdit_FaultAtEveryStep`,
+  `TestEdit_ProcessKilled`, `TestEdit_ReadersSeeWholeState`, `TestEdit_FIFO`.
+- **Tahrir tezroq.** 1 / 10 / 100 qatorli hujjat, mediana: SQLite 7,0 -> 4,1, 10 -> 7,0, 41 -> 35 ms; PostgreSQL 8,0 -> 6,3,
+  18 -> 9,8, 115 -> 45 ms.
+- **Baza javobi yozuv paytida yöqolsa tahrirning yakuni aniqlanadi.** PostgreSQL'da bazadan söraladi. Aniqlab bölmasa hujjatni
+  qayta oçib tekşiriş aytiladi, "yozilmadi" deyilmaydi. Testlar: `TestEdit_CommitReplyLost`, `TestEdit_CommitLate_SQLite`.
+- **Tahrir xatosi hujjat holatini va keyingi qadamni aytadi** (4 tilda): yozilmadi, yozilgan-yozilmagani nomaʼlum, muddat tugadi,
+  taşqi tasdiq yöq. Texnik matn «Batafsil» ostida. Test: `TestUI_EditErrorTexts`.
+
+**API**
+
+- Tahrir xatosining `info` qismida `commit`: `rolled_back` (503, yozilmagan, takrorlaş mumkin) yoki `unknown` (500, hujjatni qayta
+  öqib tekşiring) va `edit`: `retry_or_unpost` yoki `unpost_first`. `info.unposted` olib taşlandi: tahrirdan keyin hujjat
+  ötkazilmagan holda qolmaydi.
+
+**Tuzatildi**
+
+- **Bir xil sana-vaqtdagi keyingi hujjat ham ketma-ketlik belgisini qöyadi.** Kirim bilan bir lahzaga sotuv tuşsa, uning tannarxi
+  eskirgani bilinmasdi. Test: `TestSequence_SameMomentLater`.
+- **Bekor qiliş boşqa odam şu payt qayta ötkazgan hujjatning yangi harakatlariga tegmaydi:** 409 `stale_state` darhol qaytadi,
+  ikki amal bir-birini kutib qolmaydi. Testlar: `TestUnpost_MovementsChanged`, `TestUnpost_LockOrder`.
+- **Yangi PostgreSQL bazasida bir vaqtdagi birinçi ikki bekor qiliş xato bermaydi.** Biri "takror" xatosini olardi. Test:
+  `TestUnpost_LogTableFirstUse`.
+- **Hisoblar rejalari orasidagi mapping natijasini yoziş** pulda bitta ulaniş bölganda töxtab qolmaydi va ötkaziş bilan özaro
+  kutişga tuşmaydi. Testlar: `TestMappingMaterialize_PoolOfOne`, `TestMappingMaterialize_LockOrder`.
+- **Almaşuv xabarida sarlavha va jadval qismlari doim bitta versiyadan.** Xabar tuzilayotganda qoralama saqlansa, boşqa bazaga
+  eski sarlavha bilan yangi qatorlar ketardi. Test: `TestExchange_OneVersion`.
+- **Almaşuv xabarini qabul qiliş** pulda böş ulaniş bölmaganda töxtab qolmaydi. Test: `TestExchange_ImportPoolOfOne`.
+- **Sozlamalar jadvalini yaratiş birinçi sörovda uzilsa**, xato dastur qayta işga tuşgunça takrorlanmaydi. Test:
+  `TestSettings_FirstUseCancelled`.
+- Relizdagi `.sha256` fayllari LF bilan yoziladi: Linux'da `sha256sum -c` CRLF sabab faylni topmasdi. Test:
+  `TestReleaseScript_SHA256File`.
+
+**Maʼlum kamçiliklar** (`docs/irmoq_improvement_plan.md`, O33-O38)
+
+- **PostgreSQL'da bir xil tovarni bir vaqtda köp odam tahrirlasa, tahrir sekinroq.** Ölçovda 8 işçi beşta tovarni töxtovsiz
+  almaştirib tahrirladi: 8 soniyada 187-220 ta tahrir, 0.62.0 da 309-347 ta (taxminan 40% kam). Tovar almaşmasa farq yöq,
+  SQLite'da tahrir tezroq.
+- Mapping natijasi yozilayotganda manba hujjati tahrirlansa, nişon registrda eski summa qolişi mumkin (PostgreSQL, 0.62.0 da
+  ham bor). Mapping'ni qayta yurgiziş tuzatadi. O33.
+- `ledger_balances.<L>.list` ni öqiydigan skript: şu lahzada boşqa hujjat summani bir subkontodan ikkinçisiga köçirsa, provodka
+  eski qoldiq böyiça yoziladi (0.62.0 da ham bor). O36.
+- PostgreSQL bilan aloqa uzilmasdan jim qolsa, tahrir muddati qulfni boşatmaydi: şu qoldiqlar bilan işlaydigan boşqa amallar
+  ulaniş yopilgunça kutadi. 0.62.0 da muddat umuman yöq edi. O34.
+- Davr yopuvçi (`closes_period`) hujjat tahrirlanayotganda boşqa hujjatni ötkaziş 503 `busy` olişi mumkin: takrorlaş kifoya
+  (0.63.0 da paydo böldi). O35.
+- PostgreSQL'da `urn:uuid:...` körinişidagi qiymat bilan tahrir xato qaytaradi, hujjat özgarmaydi (0.63.0 da
+  paydo böldi). O37.
+- Bir xil sana-vaqtli hujjatlarda ketma-ketlik belgisi baʼzan keraksiz qöyiladi: ortiqça qayta ötkaziş, maʼlumot töğri
+  (0.63.0 da paydo böldi). O38.
+
 ## 0.62.0 (2026-12-28)
 
 **Yangilaşdan oldin**

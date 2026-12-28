@@ -92,7 +92,7 @@ Platforma (IRMOQ):
   davom etsin (cursor) (Codex 7-qism, 4-topilma, 2026-12-28).
 - [x] O28. Ötkazilgan hujjat tahriri bitta tranzaksiyada (`api/doc_edit.go`, `storage.TxEngine`): eski harakatlarni oliş, yangi
   mazmunni yoziş va ötkaziş birga. Röyxat, qoldiq va hisobotlar oraliq holatni körmaydi, rad etilgan yoki uzilgan tahrir eski
-  harakat va tannarxga tegmaydi. Test: `api/edit_*_test.go`. **0.63.0 uçun tayyor.** Almaşuv hali uç tranzaksiya: keyingi
+  harakat va tannarxga tegmaydi. Test: `api/edit_*_test.go`. **0.63.0 da çiqdi.** Almaşuv hali uç tranzaksiya: keyingi
   bosqiç.
 - [x] O29. Almaşuv xabari ötkazilgan hujjatni qoralama qilib yubormaydi (bitta serverda): hujjat navbati kelganda
   `s.docs.read` orqali qayta öqiladi (`exchangeCurrent`, `api/exchange.go`). Xato töliq xabarda ham, oddiyida ham bor edi.
