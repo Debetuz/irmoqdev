@@ -38,6 +38,59 @@ type formPayload struct {
 	Sections map[string]formSectionPayload `json:"sections,omitempty" yaml:"sections,omitempty"`
 	// Layout — 0.31 elementlar daraxti (metadata/formlayout.go); bo'lsa groups/sections yozilmaydi.
 	Layout []formItemPayload `json:"layout,omitempty" yaml:"layout,omitempty"`
+	Gap    *int              `json:"gap,omitempty" yaml:"gap,omitempty"` // bloklar orasi, px (metadata.AppFormGaps)
+}
+
+// gapOnly - sörovda tuzilma (groups, sections, layout) yuborilmagan: faqat oraliq yoziladi, `form` ning qolgani tegilmaydi.
+func (p *formPayload) gapOnly() bool {
+	return p != nil && p.Groups == nil && p.Sections == nil && p.Layout == nil
+}
+
+// setYAMLFormGap - `form` tuguni içida `gap` ni yozadi yoki (gap nil) olib taşlaydi; böş qolgan `form` öçadi.
+func setYAMLFormGap(mapping *yaml.Node, gap *int) error {
+	find := func(m *yaml.Node, key string) int {
+		for i := 0; i+1 < len(m.Content); i += 2 {
+			if m.Content[i].Value == key {
+				return i
+			}
+		}
+		return -1
+	}
+	fi := find(mapping, "form")
+	if fi < 0 || mapping.Content[fi+1].Kind != yaml.MappingNode {
+		if gap == nil {
+			return nil
+		}
+		form := &yaml.Node{Kind: yaml.MappingNode}
+		if fi >= 0 {
+			mapping.Content[fi+1] = form // `form:` qiymatsiz yozilgan
+		} else {
+			mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "form"}, form)
+			fi = len(mapping.Content) - 2
+		}
+	}
+	form := mapping.Content[fi+1]
+	gi := find(form, "gap")
+	if gap == nil {
+		if gi >= 0 {
+			form.Content = append(form.Content[:gi], form.Content[gi+2:]...)
+		}
+		if len(form.Content) == 0 {
+			mapping.Content = append(mapping.Content[:fi], mapping.Content[fi+2:]...)
+		}
+		return nil
+	}
+	val := &yaml.Node{}
+	if err := val.Encode(*gap); err != nil {
+		return fmt.Errorf("oraliq kodlanmadi: %w", err)
+	}
+	if gi >= 0 {
+		val.LineComment = form.Content[gi+1].LineComment
+		form.Content[gi+1] = val
+	} else {
+		form.Content = append(form.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "gap"}, val)
+	}
+	return nil
 }
 
 // formItemPayload — forma daraxti elementi: JSON'da {kind, name, ...} (UI /metadata'dagi şakl), YAML'da tur kaliti
@@ -219,7 +272,7 @@ func findFile(sf schemaFiles, folder, name string) (string, error) {
 // setYAMLForm — schemaDir/<folder> papkasidagi `name`ga mos faylda `form:`
 // kalitini (mavjud bo'lsa) yangi qiymatga almashtiradi yoki (mavjud
 // bo'lmasa) oxiriga qo'shadi. `payload == nil` — kalit BUTUNLAY o'chiriladi
-// (Forma dizayneridan "Formani tozalash").
+// (Forma dizayneridan "Formani tozalash"). Tuzilmasi yuborilmagan payload (gapOnly) faqat `form.gap` ni özgartiradi.
 func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) error {
 	full, err := findFile(sf, folder, name)
 	if err != nil {
@@ -257,9 +310,13 @@ func setYAMLForm(sf schemaFiles, folder, name string, payload *formPayload) erro
 		}
 	}
 	if payload == nil && htmlKey != nil {
-		payload = &formPayload{}
+		payload = &formPayload{Groups: []formGroupPayload{}} // tozalaş: faqat html qoladi
 	}
 	switch {
+	case payload.gapOnly():
+		if err := setYAMLFormGap(mapping, payload.Gap); err != nil {
+			return err
+		}
 	case payload == nil && idx >= 0:
 		mapping.Content = append(mapping.Content[:idx], mapping.Content[idx+2:]...)
 	case payload == nil:

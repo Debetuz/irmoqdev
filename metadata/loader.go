@@ -112,6 +112,7 @@ type rawForm struct {
 	Sections map[string]rawFormSection `yaml:"sections"`
 	HTML     []rawFormHTML             `yaml:"html"`   // 2026-12-07: HTML bloklar (htmltemplate.go)
 	Layout   []rawFormItem             `yaml:"layout"` // 0.31: elementlar daraxti (formlayout.go)
+	Gap      *int                      `yaml:"gap"`    // 2026-12-28: bloklar orasi, px (AppFormGaps)
 }
 
 type rawFormGroup struct {

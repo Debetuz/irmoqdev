@@ -2679,6 +2679,7 @@ const APP_UI_LABELS = {
   theme: ["appearance.scheme", (v) => t("appearance.scheme_" + v)],
   form_actions: ["appearance.form_actions", (v) => t("appearance.fa_" + v)],
   density: ["appearance.density", (v) => t("appearance.density_" + v)],
+  form_gap: ["cfg.form_gap", (v) => v + " px"],
 };
 
 async function openCommonSettings() {
@@ -3500,14 +3501,10 @@ function ftFromOld(obj) {
   if (!groups.length) {
     out.push({ kind: "group", name: "main", hide_title: true, items: (obj.fields || []).map((f) => ({ kind: "field", name: f.name })) });
   } else if (groups.some((g) => g.page)) {
-    const pages = [];
-    groups.forEach((g, i) => {
-      const pn = g.page || "";
-      let pg = pages.find((p) => p.title === pn);
-      if (!pg) pages.push(pg = { kind: "page", name: "page" + (pages.length + 1), title: pn || t("cfg.ft.main_page"), items: [] });
-      pg.items.push(gItem(g, i));
-    });
-    out.push({ kind: "pages", name: "pages", items: pages });
+    // Vkladkalar soni va tartibi eski formadagidek (app.js, formPages): sahifasiz guruhlar - bitta birinçi vkladka.
+    const names = [...new Set(groups.map((g) => g.page || ""))].sort((a, b) => (a !== "") - (b !== ""));
+    out.push({ kind: "pages", name: "pages", items: names.map((pn, k) => ({ kind: "page", name: "page" + (k + 1), title: pn || t("cfg.ft.main_page"),
+      items: groups.map(gItem).filter((_, i) => (groups[i].page || "") === pn) })) });
   } else {
     groups.forEach((g, i) => out.push(gItem(g, i)));
   }
@@ -3529,8 +3526,9 @@ async function openFormDesigner(kind, name) {
   // Tizim maydonlari (2026-12-20): Дата va Номер - "Не размещены"da, oddiy maydon kabi joylanadi.
   const sysFields = (obj.system_fields || []).map((f) => ({ ...f, system: true, title: t("doc.col_" + f.name) }));
   ft = { kind, name, fields: [...(obj.fields || []), ...sysFields], sections: obj.sections || [], layout: ftFromOld(obj), html: (obj.form && obj.form.html) || [],
+    gap: obj.form ? obj.form.gap ?? null : null,
     sel: null, dirty: false, frame: null, hadLayout: !!(obj.form && (obj.form.layout || []).length) };
-  ft.undo = [JSON.stringify(ft.layout)];
+  ft.undo = [ftState()];
   ft.redo = [];
   ft.saved = ft.undo[0];
   $editorHost.hidden = true;
@@ -3549,13 +3547,16 @@ function closeFormDesigner() {
   restoreFormOpenButtons();
 }
 
-// Bekor qiliş / qaytariş (2026-12-20, forma dizayni 4-bosqiç; Ctrl+Z / Ctrl+Y): layout suratlari stegi (50 qadam,
+// ftState - dizayner holatining surati: elementlar daraxti va bloklar oralig'i (saqlanadigan hamma narsa).
+const ftState = (f = ft) => JSON.stringify([f.layout, f.gap]);
+
+// Bekor qiliş / qaytariş (2026-12-20, forma dizayni 4-bosqiç; Ctrl+Z / Ctrl+Y): holat suratlari stegi (50 qadam,
 // faqat sessiya xotirasida). Stek ustida doim joriy holat. Xossa maydoniga yozilayotgan matn (typing) 800 ms ichida
 // bitta qadam bo'ladi, aks holda har harf alohida qadam bölardi.
 const FT_UNDO_MAX = 50;
 function ftRecord(typing) {
   if (!ft.undo) return;
-  const s = JSON.stringify(ft.layout);
+  const s = ftState();
   const top = ft.undo[ft.undo.length - 1];
   if (s === top) return;
   const now = Date.now();
@@ -3567,7 +3568,7 @@ function ftRecord(typing) {
   ft.lastRec = now;
 }
 function ftRestore(s) {
-  ft.layout = JSON.parse(s);
+  [ft.layout, ft.gap] = JSON.parse(s);
   if (ft.sel && !ftGet(ft.sel)) ft.sel = null;
   ft.multi = null;
   ft.dirty = s !== ft.saved;
@@ -3709,7 +3710,7 @@ function ftSendPreview() {
   clearTimeout(ftPreviewTimer);
   ftPreviewTimer = setTimeout(() => {
     if (!ft || !ft.frame || !ft.frame.contentWindow) return;
-    const form = { groups: [], sections: {}, html: ft.html, layout: ft.layout };
+    const form = { groups: [], sections: {}, html: ft.html, layout: ft.layout, gap: ft.gap };
     ft.frame.contentWindow.postMessage({ type: "irmoq-form", group: ft.kind === "catalog" ? "catalogs" : "documents", name: ft.name, form }, location.origin);
     ft.frame.contentWindow.postMessage({ type: "irmoq-form-select", path: ft.sel, paths: ftSelection() }, location.origin);
   }, 250);
@@ -4035,6 +4036,16 @@ function ftApplyPreviewMode() {
 }
 function ftRenderTreeOnly() { if (ftTreeHost) ftTreeHost.replaceChildren(ftTree()); }
 
+// ftGapSelect - hujjat formasi bloklari orasi (`form.gap`): böş - dastur standarti ("Общие" dagi `ui.form_gap`).
+const FT_GAPS = [0, 4, 6, 8, 10, 12, 16, 20, 24]; // metadata.AppFormGaps
+function ftGapSelect() {
+  if (ft.kind !== "document") return null;
+  return el("label", { class: "small ft-gap", title: t("cfg.ft.gap_hint") }, t("cfg.ft.gap") + " ",
+    el("select", { "data-ft": "gap", onchange: (ev) => { ft.gap = ev.target.value === "" ? null : Number(ev.target.value); ftRecord(false); ft.dirty = true; ftRender(false); } },
+      el("option", { value: "", selected: ft.gap == null }, t("cfg.default_value")),
+      FT_GAPS.map((v) => el("option", { value: String(v), selected: ft.gap === v }, v + " px"))));
+}
+
 // ftRender — iframe bir marta yaratiladi va DOM'da köçirilmaydi (köçirilsa qayta yuklanadi): faqat panel, daraxt va
 // xossalar yangilanadi.
 function ftRender(first) {
@@ -4061,7 +4072,7 @@ function ftRender(first) {
     el("button", { type: "button", title: t("cfg.ft.redo") + " (Ctrl+Y)", disabled: !(ft.redo && ft.redo.length), onclick: ftRedo }, "↷"),
     el("span", { class: "muted small" }, ft.dirty ? " ● " + t("cfg.ft.unsaved") : ""),
     el("span", { class: "muted small ft-what" }, `${ft.kind}: ${ft.name}`),
-    ftSizeSwitch(), ftPreviewSwitch());
+    ftGapSelect(), ftSizeSwitch(), ftPreviewSwitch());
   if (first || !ft.frame || !ft.frame.isConnected) {
     ft.frame = el("iframe", { class: "ft-frame", src: `/#/formpreview/${ft.kind}/${enc(ft.name)}`, title: t("cfg.ft.preview") });
     ftBarHost = el("div");
@@ -4079,13 +4090,23 @@ function ftRender(first) {
   ftSendPreview();
 }
 
-async function ftSave() {
-  const endpoint = `/api/v1/configurator/${ft.kind === "catalog" ? "catalogs" : "documents"}/${enc(ft.name)}/form`;
+// ftSave - saqlaşlar navbat bilan: keyingisi oldingisining javobidan keyin yuboriladi (nima saqlangani aniq bölsin).
+function ftSave() {
+  const me = ft; // javob kelgunça dizayner yopilişi yoki boşqa forma oçilişi mumkin
+  return (me.saving = (me.saving || Promise.resolve()).then(() => ftSaveNow(me)));
+}
+
+async function ftSaveNow(me) {
+  const endpoint = `/api/v1/configurator/${me.kind === "catalog" ? "catalogs" : "documents"}/${enc(me.name)}/form`;
+  const sent = ftState(me);
   try {
-    await api("PUT", endpoint, { layout: ft.layout });
-    ft.dirty = false;
-    ft.saved = JSON.stringify(ft.layout);
+    // Tuzilma özgarmagan bölsa u yuborilmaydi: eski form.groups boşqa körinişga ötmaydi, faqat oraliq yoziladi.
+    const sameLayout = JSON.stringify(me.layout) === JSON.stringify(JSON.parse(me.saved)[0]);
+    await api("PUT", endpoint, { ...(sameLayout ? {} : { layout: me.layout }), ...(me.gap == null ? {} : { gap: me.gap }) });
+    me.saved = sent; // yuborilgani: şu orada qilingan özgariş saqlanmagan bölib qoladi
     setStatus(t("cfg.ft.saved"), "ok");
+    if (ft !== me) return true;
+    ft.dirty = ftState() !== sent;
     ftRender(false);
     return true;
   } catch (err) {
@@ -4363,7 +4384,7 @@ function jdRender(first) {
   const filtersEl = filterable.map((f) => chk(p.filters.includes(f.name), jdFieldLabel(f), (on) => toggle(p.filters, f.name, on)));
   const cmds = [...((state.meta && state.meta.processors) || []).map((x) => ["Processor." + x.name, x]), ...((state.meta && state.meta.reports) || []).map((x) => ["Report." + x.name, x])];
   const cmdsEl = cmds.map(([k, x]) => chk(p.commands.includes(k), (x.synonyms && (x.synonyms[i18n.lang] || x.synonyms.ru)) || x.name, (on) => toggle(p.commands, k, on)));
-  const period = el("select", null, ...[["", t("cfg.lf.period_none")], ["day", t("cfg.lf.period_day")], ["month", t("cfg.lf.period_month")]].map(([v, l]) => el("option", { value: v, selected: (p.period || "") === v }, l)));
+  const period = el("select", null, ...[["", t("cfg.lf.period_none")], ["day", t("cfg.lf.period_day")], ["month", t("cfg.lf.period_month")], ["all", t("cfg.lf.period_all")]].map(([v, l]) => el("option", { value: v, selected: (p.period || "") === v }, l)));
   period.addEventListener("change", () => { p.period = period.value || null; jdChanged(); });
   jdLeftHost.replaceChildren(
     h3("cfg.lf.documents"), el("div", { class: "jd-list" }, ...docsEl),

@@ -485,7 +485,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     kind: journal
     name: MoneyDocs
     documents: [CashIn, CashOut]
-    period: day                     # day - bugun, month - joriy oy (yo'q bo'lsa davr filtri yo'q)
+    period: day                     # day - bugun, month - joriy oy, all - hamma kun (yo'q bo'lsa davr filtri yo'q)
     filters: [cash_account]         # sarlavha maydoni (ref/enum/string/bool); maydoni yo'q hujjat turi filtrda chiqmaydi
     columns:
       - counterparty                # umumiy sarlavha maydoni

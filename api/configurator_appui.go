@@ -27,6 +27,7 @@ var appUIKeys = map[string][]string{
 	"theme":        metadata.AppThemes,
 	"form_actions": metadata.AppFormActions,
 	"density":      metadata.AppDensities,
+	"form_gap":     metadata.AppFormGaps,
 }
 
 // findAppFile - `kind: app` fayli (sxema ildizidan qidiriladi); yo'q bo'lsa "".
@@ -82,7 +83,7 @@ func (s *Server) handleConfiguratorAppUIGet(w http.ResponseWriter, r *http.Reque
 			if ui, ok := yamlTopValue(doc, "ui").(map[string]any); ok {
 				for k := range appUIKeys {
 					if v, ok := ui[k]; ok {
-						values[k] = v
+						values[k] = fmt.Sprint(v) // form_gap: 6 - son, tanlov röyxati esa matn
 					}
 				}
 			}
@@ -105,7 +106,7 @@ func (s *Server) handleConfiguratorAppUIPut(w http.ResponseWriter, r *http.Reque
 	for k, v := range body {
 		opts, ok := appUIKeys[k]
 		if !ok {
-			writeError(w, fmt.Errorf("%q kaliti bu yerda tahrirlanmaydi (nav_style, theme, form_actions, density)", k))
+			writeError(w, fmt.Errorf("%q kaliti bu yerda tahrirlanmaydi (nav_style, theme, form_actions, density, form_gap)", k))
 			return
 		}
 		if v != "" && !oneOfStr(v, opts) {

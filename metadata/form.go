@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -29,6 +30,8 @@ type FormDef struct {
 	HTML []FormHTMLDef
 	// Layout — 0.31 elementlar daraxti (formlayout.go); bo'lsa Groups/Sections bo'sh.
 	Layout []FormItem
+	// Gap - bloklar orasi, px (hujjat formasi); nil - `ui.form_gap` yoki platforma standarti.
+	Gap *int
 }
 
 // FormGroupDef — сарлавҳа майдонларининг битта гуруҳи (1C'даги "Группа").
@@ -62,7 +65,14 @@ func parseForm(el errorList, objKind, objName string, rf *rawForm, headerFields 
 	if rf == nil {
 		return nil
 	}
-	f := &FormDef{}
+	f := &FormDef{Gap: rf.Gap}
+	switch {
+	case rf.Gap == nil:
+	case objKind != "Document":
+		el.addf("form.gap", "%s.%s: form.gap faqat hujjat formasida işlaydi", objKind, objName)
+	case !oneOf(strconv.Itoa(*rf.Gap), AppFormGaps):
+		el.addf("form.gap", "%s.%s: form.gap %d - %s dan biri bölişi kerak", objKind, objName, *rf.Gap, strings.Join(AppFormGaps, ", "))
+	}
 
 	headerSet := make(map[string]bool, len(headerFields))
 	for _, hf := range headerFields {

@@ -58,7 +58,7 @@ type JournalDef struct {
 	Filters []string
 	// Where — qat'iy shart: sarlavha maydoni -> {ma'lumotnoma rekviziti: qiymat} (2026-12-20).
 	Where   map[string]map[string]string
-	Period  string // "" | day | month
+	Period  string // "" | day | month | all
 	Summary *JournalSummary
 	// DateOnly — sana ustunida vaqtsiz (2026-12-08).
 	DateOnly bool
@@ -89,6 +89,7 @@ type JournalSummary struct {
 const (
 	JournalPeriodDay   = "day"
 	JournalPeriodMonth = "month"
+	JournalPeriodAll   = "all" // davr maydonlari bor, lekin oçilganda böş: hamma hujjat körinadi
 )
 
 type rawJournal struct {
@@ -163,9 +164,9 @@ func parseJournal(el errorList, rj rawJournal) *JournalDef {
 	j := &JournalDef{Name: rj.Name, Synonyms: parseSynonyms(el, "synonyms", "Journal."+rj.Name, rj.Synonyms),
 		Documents: rj.Documents, Filters: rj.Filters, Where: rj.Where, Period: rj.Period, DateOnly: rj.DateOnly, Commands: rj.Commands, rawPanel: rj.CommandPanel}
 	switch rj.Period {
-	case "", JournalPeriodDay, JournalPeriodMonth:
+	case "", JournalPeriodDay, JournalPeriodMonth, JournalPeriodAll:
 	default:
-		el.addf("period", "Journal.%s: period day yoki month bo'lishi kerak (berilgani: %q)", rj.Name, rj.Period)
+		el.addf("period", "Journal.%s: period day, month yoki all bo'lishi kerak (berilgani: %q)", rj.Name, rj.Period)
 	}
 	seen := map[string]bool{}
 	for i, rc := range rj.Columns {

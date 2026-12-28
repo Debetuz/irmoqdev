@@ -1,25 +1,10 @@
 package uitest
 
-import (
-	"os"
-	"path/filepath"
-	"strings"
-	"testing"
-)
+import "testing"
 
 // «Пометить на удаление» (0.60.1): savolsiz, ötkaziş özi bekor böladi va hujjat röyxatda çizilgan holda qoladi.
 func TestUI_DocumentMark(t *testing.T) {
-	// Namuna registrida `non_negative` yozilmagan - unda eski tösiq qoladi (AGENTS 57).
-	a := startAppWith(t, func(dir string) {
-		path := filepath.Join(dir, "registers", "stock.yaml")
-		b, err := os.ReadFile(path)
-		if err == nil {
-			err = os.WriteFile(path, []byte(strings.Replace(string(b), "  - name: quantity", "  - name: quantity\n    non_negative: true", 1)), 0o644)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-	})
+	a := startAppWith(t, func(dir string) { stockNonNegative(t, dir) })
 	r := a.seed()
 	receipt := func(at string) string {
 		id := a.create("/documents/Receipt", map[string]any{"header": map[string]any{"supplier": r.partner, "date": at},

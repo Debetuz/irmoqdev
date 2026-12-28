@@ -60,6 +60,9 @@ func TestLoad_JournalStatement(t *testing.T) {
 	if err != nil {
 		t.Fatalf("yuklash: %v", err)
 	}
+	if _, err := LoadFS(with(strings.Replace(good, "period: day", "period: all", 1)), "."); err != nil {
+		t.Fatalf("period: all: %v", err)
+	}
 	j := reg.Journals["J"]
 	if j.Period != "day" || len(j.Filters) != 1 || len(j.Cols) != 3 || j.Cols[1].From["In"] != "amount" || j.Cols[1].Synonyms.Get("ru") != "Поступление" {
 		t.Errorf("Journal = %+v", j)
@@ -71,7 +74,7 @@ func TestLoad_JournalStatement(t *testing.T) {
 		t.Errorf("summary = %+v", j.Summary)
 	}
 	for bad, want := range map[string]string{
-		"kind: journal\nname: J\ndocuments: [In]\nperiod: week\n":                                                                          "period day yoki month",
+		"kind: journal\nname: J\ndocuments: [In]\nperiod: week\n":                                                                          "period day, month yoki all",
 		"kind: journal\nname: J\ndocuments: [In]\ncolumns:\n  - {name: x, from: {Out: amount}}\n":                                          "jurnal hujjatlari ro'yxatida yo'q",
 		"kind: journal\nname: J\ndocuments: [In]\ncolumns:\n  - {name: x, from: {In: yoq}}\n":                                              "sarlavha maydoni yo'q",
 		"kind: journal\nname: J\ndocuments: [In, Out]\ncolumns:\n  - {name: x, from: {In: amount, Out: acc}}\n":                            "turi har xil",

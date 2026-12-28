@@ -24,8 +24,12 @@ type turnoverParams struct {
 
 // parseTurnoverParams — from/to/hide_zero/limit/offset/resources va o'lchov filtrlarini
 // o'qiydi; boshqa kalitlar (masalan period, by) extra'ga tushadi. Balance bo'lmagan registr
-// uchun xato.
-func parseTurnoverParams(r *http.Request, reg *metadata.RegisterDef) (*turnoverParams, error) {
+// uchun xato. prec - bazaning vaqt aniqligi (storage.Engine.TimePrecision; 0 - nanosekund).
+func parseTurnoverParams(r *http.Request, reg *metadata.RegisterDef, prec time.Duration) (*turnoverParams, error) {
+	if prec == 0 {
+		prec = time.Nanosecond
+	}
+	var before time.Time
 	if reg.Kind != metadata.KindBalance {
 		return nil, fmt.Errorf("register %q: qoldiq va aylanmalar faqat balance turidagi registr uchun (turi: %s)", reg.Name, reg.Kind)
 	}
@@ -49,15 +53,19 @@ func parseTurnoverParams(r *http.Request, reg *metadata.RegisterDef) (*turnoverP
 			} else {
 				p.offset = n
 			}
-		case "from", "to":
+		case "from", "to", "before":
 			t, err := time.Parse(time.RFC3339, raw)
 			if err != nil {
 				return nil, fmt.Errorf("query parametri %q RFC3339 sifatida tahlil qilinmadi: %w", key, err)
 			}
-			if key == "from" {
+			switch key {
+			case "from":
 				p.from = &t
-			} else {
+			case "to":
 				p.to = &t
+			default:
+				// Qatʼiy çegara: bazaning vaqt aniqligidagi oldingi nuqta (soniya kasri ham kiradi).
+				before = t.Round(prec).Add(-prec)
 			}
 		case "hide_zero":
 			b, err := strconv.ParseBool(raw)
@@ -87,8 +95,14 @@ func parseTurnoverParams(r *http.Request, reg *metadata.RegisterDef) (*turnoverP
 			p.filter[key] = v
 		}
 	}
+	if !before.IsZero() {
+		if p.to != nil {
+			return nil, fmt.Errorf("\"to\" va \"before\" birga berilmaydi")
+		}
+		p.to = &before
+	}
 	if p.from != nil && p.to != nil && p.to.Before(*p.from) {
-		return nil, fmt.Errorf("\"to\" \"from\"dan oldin bo'lishi mumkin emas")
+		return nil, fmt.Errorf("davr oxiri \"from\"dan oldin bo'lishi mumkin emas")
 	}
 	return p, nil
 }
@@ -97,14 +111,14 @@ func parseTurnoverParams(r *http.Request, reg *metadata.RegisterDef) (*turnoverP
 //
 // Balance registr uchun "qoldiq va aylanmalar" (1C: ОстаткиИОбороты): har o'lchov kaliti
 // uchun davr boshidagi qoldiq, davr ichidagi kirim va chiqim, davr oxiridagi qoldiq
-// (storage.Engine.ListRegisterTurnover). from/to — RFC3339; ikkalasi ham kiradi.
+// (storage.Engine.ListRegisterTurnover). from/to — RFC3339; ikkalasi ham kiradi. `to` örniga before - kirmaydigan çegara.
 func (s *Server) handleRegisterTurnover(w http.ResponseWriter, r *http.Request) {
 	reg, err := s.lookupRegister(r.PathValue("name"))
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	p, err := parseTurnoverParams(r, reg)
+	p, err := parseTurnoverParams(r, reg, s.Store.TimePrecision())
 	if err == nil && len(p.extra) > 0 {
 		err = fmt.Errorf("noma'lum query parametri %q (davr bo'yicha bo'lish uchun /period-turnover)", firstKey(p.extra))
 	}
@@ -152,7 +166,7 @@ func (s *Server) handleRegisterPeriodTurnover(w http.ResponseWriter, r *http.Req
 		writeError(w, err)
 		return
 	}
-	p, err := parseTurnoverParams(r, reg)
+	p, err := parseTurnoverParams(r, reg, s.Store.TimePrecision())
 	if err != nil {
 		writeError(w, err)
 		return

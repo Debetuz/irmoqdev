@@ -31,6 +31,19 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   ötkazib yuborardi. Endi bunday hujjat kelişilgunça navbatda qoladi, sababi (`approval_required`) körinadi. Kelişuviga
   tegilmagan hujjat avvalgidek ötadi. Test: `TestApproval_OldQueue`.
 
+**Jurnal va hujjat formasi**
+
+- **Jurnalda qator menyusi.** Hujjatlar jurnalida ham öng tugma va "⋯" hujjat röyxatidagi menyuni oçadi: oçiş, ötkaziş yoki
+  bekor qiliş, nusxa, bosma şakl, tarix, öçirişga belgilaş. Test: `TestUI_JournalRowMenu`.
+- **Jurnalda `period: all`.** Davr maydonlari bor, lekin oçilganda böş: hamma hujjat körinadi (`day` da kun böş bölsa röyxat
+  ham böş edi). Bu qiymat işlatilgan konfiguratsiya eski platformada oçilmaydi. Test: `TestLoad_JournalStatement`.
+- **Hujjat formasi bloklari orasi boşqariladi.** Standart 16 px örniga 6 px. Boşqa qiymat (0-24 px): butun dastur uçun
+  `app.yaml` `ui.form_gap` (Konfigurator, «Общие»), bitta hujjat uçun `form.gap` (forma dizayneri, «Отступ», jonli köriniş
+  bilan). Testlar: `TestUI_DocumentFormGaps`, `TestLoad_FormGap`.
+- Konfiguratorning jurnal muharririda davr röyxatiga "hamma kun" (`period: all`) qöşildi.
+- **Forma dizaynerida Ctrl+Z va Ctrl+Y bloklar oralig'ini ham qaytaradi** («Отступ»), tuzilma özgarişlari bilan bir navbatda.
+  Test: `TestUI_FormGapUndo`.
+
 **API**
 
 - `POST .../approval/decide` da ixtiyoriy `version` - qaror qiluvçi körib turgan hujjat versiyasi; boşqasi bölsa 409
@@ -102,6 +115,26 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Almaşuvda jadval qismi yöq hujjat özgarmagan bölsa ham har töliq xabarda bekor qilinib, qayta ötkazilardi; endi unga
   tegilmaydi.
 - Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
+- **Jurnalda öçirişga belgilangan hujjat yöqolmaydi.** Avval belgilangan hujjat jurnaldan tuşib qolardi. Endi hujjat
+  röyxatidagidek: qator çizilgan va ✕ belgisi bilan joyida qoladi, menyuda belgini olib taşlaş bor. «Belgilanganlarni
+  körsatiş» tanlovi jurnallarda ham bor va hujjat röyxati bilan bitta sozlama. Test: `TestUI_JournalMarkedRow`.
+- **Qator menyusidagi «Nusxa» böş forma oçmaydi.** Forma ikki marta çizilardi va ikkinçisi töldirilgan qiymatlarsiz
+  çiqardi - hujjat röyxatida ham, jurnalda ham. Test: `TestUI_RowMenuCopy`.
+- **Jurnal sahifalarida hujjat yöqolmaydi va takrorlanmaydi.** Butun va kasr soniyali sanalar aralaş bölsa, brauzer ularni
+  serverdan boşqa tartibda qöyardi. Test: `TestUI_JournalPagesFractionalSeconds`.
+- **«Gaça» sanasi kunning oxirgi soniyasini töliq oladi.** 23:59:59.5 dagi hujjat jurnalda, uning jamida va hujjat röyxatida
+  çiqmasdi. API'da yangi qatʼiy çegara: röyxatlarda `maydon__before`, registr aylanmalarida `before`; `__to` va `to`
+  avvalgidek. Testlar: `TestUI_JournalLastSecondOfDay`, `TestSQLite_StrictUpperBound`, `TestIntegration_StrictUpperBound`.
+- **Forma dizayneri saqlaş paytida qilingan özgarişni saqlangan deb körsatmaydi.** Test: `TestUI_FormSaveLateReply`.
+- **Faqat bloklar oralig'ini saqlaş eski forma tuzilmasini özgartirmaydi.** `form.groups` va izohlar faylda qoladi. Tuzilma
+  özgarganda ham vkladkalar soni va tartibi eskisidek: sahifasiz guruhlar bitta birinçi vkladkada (avval har biri alohida
+  «Asosiy» bölardi). Testlar: `TestUI_FormGapKeepsOldTabs`, `TestConfiguratorForm_GapOnly`.
+- **Bloklar oralig'i tor ekranda va ixçam körinişda ham bir xil**: öng panel tepaga ötganda va vkladka içidagi kartalarda ham
+  tanlangan qiymat işlaydi (avval 8 px qolardi). Test: `TestUI_DocumentFormGapsNarrow`.
+- Konfiguratorning jurnal muharririda böş davr tanlovi endi «davr filtrisiz» deb ataladi: u sana maydonlarini yaşiradi.
+  `period` qiymatlari `docs/schema_keys.md` da. Test: `TestUI_JournalPeriodNames`.
+- **Jurnal noutbuk ekraniga (1366 px) sig'adi.** Oxirgi summa ustunlari "⋯" ostida qolardi va yonga suriş kerak edi. Endi uzun
+  matn keyingi qatorga ötadi, sana, raqam va summa bölinmaydi. Test: `TestUI_JournalFitsLaptop`.
 
 ## 0.61.0 (2026-12-28)
 

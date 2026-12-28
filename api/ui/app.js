@@ -2663,6 +2663,9 @@ function docListFilter(doc, pkey, counts) {
   return bar;
 }
 
+// dayAfter - «gaça» sanasining qatʼiy yuqori çegarasi: keyingi kun boşi. "23:59:59" oxirgi soniya kasridagi hujjatni tuşirib qoldirardi.
+const dayAfter = (day) => new Date(Date.parse(day + "T00:00:00Z") + 864e5).toISOString().slice(0, 10) + "T00:00:00Z";
+
 // docListExtra — filtr qiymatlari server parametrlariga (sana — mahalliy kun boshi/oxiri UTC'da).
 function docListExtra(doc, pkey) {
   const f = state.listF.get(pkey);
@@ -2672,7 +2675,7 @@ function docListExtra(doc, pkey) {
   if (f.only_deleted) out.only_deleted = "true";
   // Hujjat sanasi (2026-12-06) - "devor soati", kun boshi/oxiri vaqt zonasiz.
   if (f.from) out.date__from = f.from + "T00:00:00Z";
-  if (f.to) out.date__to = f.to + "T23:59:59Z";
+  if (f.to) out.date__before = dayAfter(f.to);
   const refField = doc.header.find((x) => x.type === "ref" && x.ref_kind === "catalog");
   if (f.ref && refField) out[refField.name] = f.ref;
   return out;
@@ -2834,6 +2837,7 @@ function listColsDialog(pkey, arr) {
   document.body.append(overlay);
 }
 
+// docs - hujjat röyxati va jurnallar: ikkalasida bitta sozlama (brauzerda eslanadi).
 function deletedToggle(docs) {
   const cb = h("input", { type: "checkbox", checked: docs ? state.showDeletedDocs : state.showDeleted });
   cb.addEventListener("change", () => {
@@ -4348,10 +4352,7 @@ async function documentList(name) {
     panel.show(r);
   };
   // Qator amallari (2026-12-08): o'ngda qotirilgan "⋯" ustuni va o'ng tugma - bir xil menyu.
-  tcols.push({ cls: "row-act", label: "", value: (r) => h("button", {
-    type: "button", class: "row-act-btn", title: t("doc.row_actions"), "aria-label": t("doc.row_actions"), "aria-haspopup": "menu",
-    onclick: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); docRowMenu(doc, name, r, b.right - 220, b.bottom + 4); },
-  }, "⋯") });
+  tcols.push(rowActCol((r, x, y) => docRowMenu(doc, name, r, x, y)));
   let content = h("div", { class: "list-main" },
     h("section", { class: "card flush" },
       table(tcols, rows, { sort: sortOpts(pkey), onClick: pick, rowCls: (r) => (failedIds.has(r.id) ? "post-failed" : ""), onContext: (r, x, y) => docRowMenu(doc, name, r, x, y), onOpen: panel ? (r) => go(`document/${name}/${r.id}`) : null, selected: panel ? selId : null, empty: listEmpty(t("doc.empty_hint"), listQExtra(pkey), docListExtra(doc, pkey), fx), format: { rules: (doc.list_format || []).filter((r) => !r.section), fields: [...doc.header, { name: "posted", type: "bool" }] }, footLabel: all.length > PAGE_SIZE || pageOf(pkey) > 0 ? t("list.total_page") : t("common.total") })),
@@ -4411,6 +4412,11 @@ function withWhereChoice(f, conds) {
   return { ...f, choice_filter: [...(f.choice_filter || []), ...Object.entries(conds).map(([field, value]) => ({ field, value }))] };
 }
 
+// momentKey - vaqtni matn sifatida soliştiriş uçun bir xil uzunlikdagi yoziluv: server butun soniyada kasr yozmaydi
+// ("00Z" va "00.5Z"), oddiy soliştirişda tartib serverdagidan farq qilib, sahifalar orasida hujjat yöqolardi.
+const momentKey = (s) => String(s || "").replace(/(?:\.(\d+))?Z$/, (_, f) => "." + (f || "").padEnd(9, "0") + "Z");
+const cmpText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 async function journalView(name) {
   const j = metaOf("journals", name);
   const docs = j.documents.filter((d) => state.meta.documents.some((x) => x.name === d)).map((d) => metaOf("documents", d));
@@ -4438,15 +4444,16 @@ async function journalView(name) {
   const where = await journalWhere(j, docs);
   const qOf = (d) => {
     const qs = new URLSearchParams({ sort: "date", order: "desc", limit: String(need) });
+    if (state.showDeletedDocs) qs.set("include_deleted", "true"); // hujjat röyxatidagidek: qator çizilgan holda qoladi
     if (jf.from) qs.set("date__from", jf.from + "T00:00:00Z");
-    if (jf.to) qs.set("date__to", jf.to + "T23:59:59Z");
+    if (jf.to) qs.set("date__before", dayAfter(jf.to));
     for (const [fld, v] of active) qs.set(fld, v);
     for (const [fld, w] of where) qs.set(fld + "__in", w.ids.join(","));
     return qs.toString();
   };
   const lists = await Promise.all(shown.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?${qOf(d)}`)));
   const merged = lists.flatMap((list, i) => list.map((r) => ({ ...r, __doc: shown[i] })))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
+    .sort((a, b) => cmpText(momentKey(b.date), momentKey(a.date)) || cmpText(b.id, a.id));
   const slice = merged.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE + 1);
   if (!slice.length && page > 0) { state.pages.delete(jkey); return journalView(name); }
   const rows = pageRows(slice);
@@ -4457,16 +4464,18 @@ async function journalView(name) {
   const refs = await preloadRefs([...colDefs.map((x) => x.f), ...filterFields], rows);
   const cols = [
     { label: "", value: (r) => [docStatus(r.__doc, r.posted, r.deleted, statusIcon), incompleteMark(r._blanks, true)] },
-    { label: t("doc.col_date"), value: (r) => (j.date_only ? wallDate(r.date) : wall(r.date)) },
+    { label: t("doc.col_date"), cls: "nowrap", value: (r) => (j.date_only ? wallDate(r.date) : wall(r.date)) },
     { label: t("journal.col_type"), value: (r) => lbl(r.__doc) },
-    { label: t("doc.col_number"), value: (r) => r.number ?? "" },
-    ...visCols.map(({ c, f, of }) => ({ label: c.from ? lbl(c) : lbl(c.synonyms ? c : f), num: isNum(f),
+    { label: t("doc.col_number"), cls: "nowrap", value: (r) => r.number ?? "" },
+    ...visCols.map(({ c, f, of }) => ({ label: c.from ? lbl(c) : lbl(c.synonyms ? c : f), num: isNum(f), cls: f.type === "timestamp" ? "nowrap" : "",
       value: (r) => { const fld = of(r.__doc); return fld ? fmt(headerOf(r.__doc, fld) || f, r[fld], refs) : ""; } })),
   ];
-  const grid = table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), empty: t("doc.empty_hint") });
+  // Hujjat röyxatidagi qator menyusi (2026-12-28): öng tugma va "⋯", amallar qatorning öz hujjat turi böyiça.
+  cols.push(rowActCol((r, x, y) => docRowMenu(r.__doc, r.__doc.name, r, x, y)));
+  const grid = table(cols, rows, { onClick: (r) => go(`document/${r.__doc.name}/${r.id}`), onContext: (r, x, y) => docRowMenu(r.__doc, r.__doc.name, r, x, y), empty: t("doc.empty_hint") });
   grid.classList.add("journal-grid");
   return h("div", null,
-    listHead(lbl(j), t("journal.kicker"), { left: [journalCreate(docs, where), journalCommands(j)] }), // 0.31: 1C kabi - avval yaratiş
+    listHead(lbl(j), t("journal.kicker"), { left: [journalCreate(docs, where), journalCommands(j)], more: [deletedToggle(true)] }), // 0.31: 1C kabi - avval yaratiş
     journalFilterBar(j, jkey, jf, filterFields),
     h("section", { class: "card flush" }, grid),
     pagerEl(jkey, slice),
@@ -4546,7 +4555,7 @@ async function journalSummary(j, jf, where) {
   const qs = new URLSearchParams({ resources: sm.resource });
   // Registr davri - "devor soati" (Z bilan yoziladi), shuning uchun mahalliy sana o'zgarishsiz.
   if (jf.from) qs.set("from", `${jf.from}T00:00:00Z`);
-  if (jf.to) qs.set("to", `${jf.to}T23:59:59Z`);
+  if (jf.to) qs.set("before", dayAfter(jf.to));
   let split = null;
   for (const [dim, fl] of Object.entries(sm.dimensions || {})) {
     if (jf.f[fl]) qs.set(dim, jf.f[fl]);
@@ -6610,16 +6619,26 @@ async function showStructure(name, id) {
   document.body.append(overlay);
 }
 
+// rowActCol - öngda qotirilgan "⋯" ustuni: open(r, x, y) menyuni oçadi.
+function rowActCol(open) {
+  return { cls: "row-act", label: "", value: (r) => h("button", {
+    type: "button", class: "row-act-btn", title: t("doc.row_actions"), "aria-label": t("doc.row_actions"), "aria-haspopup": "menu",
+    onclick: (ev) => { const b = ev.currentTarget.getBoundingClientRect(); open(r, b.right - 220, b.bottom + 4); },
+  }, "⋯") };
+}
+
 function docRowMenu(doc, name, r, x, y) {
   const base = `/api/v1/documents/${enc(name)}/${enc(r.id)}`;
   const run = (fn, okText) => async () => {
     try { await fn(); if (okText) toast(okText); render(); } catch (err) { if (!err.cancelled) toast(err, "err"); }
   };
+  // run emas: nusxa özi yangi formaga ötadi, ikkinçi render töldirilgan qiymatni (state.prefill) yöqotardi.
+  const copy = async () => { try { copyDocument(doc, name, await api("GET", base)); } catch (err) { toast(err, "err"); } };
   const items = [{ label: t("view.open"), onClick: () => go(`document/${name}/${r.id}`) }];
   if (!r.deleted) {
     if (r.posted && doc.can_unpost !== false) items.push({ label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) });
     if (!r.posted && doc.can_post !== false) items.push({ label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast")) });
-    if (doc.can_write !== false && doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
+    if (doc.can_write !== false && doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: copy });
   }
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
     items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
@@ -7152,7 +7171,10 @@ async function documentForm(name, id) {
     formHTMLBlocks("documents", name, id, doc.form),
   ];
   const editable = (...children) => { // formaning ildizi; editable - "kim tahrirlayapti" uçun (editingForm)
-    const el = h("div", { class: locked ? "doc-locked" : null }, ...children);
+    const el = h("div", { class: "doc-form" + (locked ? " doc-locked" : "") }, ...children);
+    // Bloklar orasi (2026-12-28): şu forma (`form.gap`), bölmasa dastur (`ui.form_gap`); ikkalasi yöq - 6 px (style.css).
+    const gap = doc.form && doc.form.gap != null ? doc.form.gap : (state.meta.ui || {}).form_gap;
+    if (gap != null && gap !== "") el.style.setProperty("--form-gap", `${Number(gap)}px`);
     el.editable = !!id && !locked && doc.can_write !== false;
     // Qayta oçilgan yarimta qoralama: töldirilmagan maydonlar darhol belgilanadi (D-L2).
     if (el.editable && data.blanks && slot.locate) whenShown(el, () => {
