@@ -804,9 +804,25 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		}
 	}
 
-	// 4.9-qadam: taqiqlaş sanasi tranzaksiya içida qayta (2026-12-20, tekşiruv №9): tranzaksiyadan oldingi
+	// 5-qadam: hujjatning o'zini "posted=false" deb belgilash (va, agar
+	// berilgan bo'lsa, extra maydonlar — masalan o'chirish belgisi).
+	final := map[string]any{"posted": false}
+	for k, v := range extra {
+		final[k] = v
+	}
+	if err := tx.Update(ctx, docTable, id, final, version); err != nil {
+		return fmt.Errorf("document: Unpost: %s (%s): hujjatni belgilashda xato: %w", doc.Name, id, err)
+	}
+	if fn, ok := ctx.Value(unpostTxKey{}).(func(context.Context, storage.Tx) error); ok {
+		if err := fn(ctx, tx); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+	}
+
+	// 6-qadam: taqiqlaş sanasi tranzaksiya içida qayta (2026-12-20, tekşiruv №9): tranzaksiyadan oldingi
 	// tekşiruv bilan Commit orasida sana özgarsa, yopilgan davrdagi harakatlar öçib ketardi. Umumiy qulf bilan
-	// qayta öqiladi (yozuvçi kutadi); davr qayta oçilişi (reopen) ham şu tranzaksiyada yoziladi.
+	// qayta öqiladi (yozuvçi kutadi); davr qayta oçilişi (reopen) ham şu tranzaksiyada yoziladi. Hujjat qatoridan KEYIN
+	// (AGENTS 86): qulfni oldin olib qatorni kutgan bekor qiliş şu qatorni uşlagan tahrir bilan bir-birini kutardi.
 	reopenedInTx := false
 	if _, ok := tx.(storage.SettingsStore); ok {
 		if err := storage.GuardSettings(ctx, tx, reopen); err != nil {
@@ -836,21 +852,6 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				return fmt.Errorf("document: Unpost: %s (%s): taqiqlaş sanasi qaytarilmadi: %w", doc.Name, id, err)
 			}
 			reopenedInTx = true
-		}
-	}
-
-	// 5-qadam: hujjatning o'zini "posted=false" deb belgilash (va, agar
-	// berilgan bo'lsa, extra maydonlar — masalan o'chirish belgisi).
-	final := map[string]any{"posted": false}
-	for k, v := range extra {
-		final[k] = v
-	}
-	if err := tx.Update(ctx, docTable, id, final, version); err != nil {
-		return fmt.Errorf("document: Unpost: %s (%s): hujjatni belgilashda xato: %w", doc.Name, id, err)
-	}
-	if fn, ok := ctx.Value(unpostTxKey{}).(func(context.Context, storage.Tx) error); ok {
-		if err := fn(ctx, tx); err != nil {
-			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
 	}
 
