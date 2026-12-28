@@ -17,8 +17,9 @@ func TestConfiguratorReload_DecimalScaleWidened(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := strings.Replace(string(raw), "    precision: 18\n    scale: 2\n", "    precision: 18\n    scale: 4\n", 1)
-	if src == string(raw) {
+	was := strings.ReplaceAll(string(raw), "\r\n", "\n") // Windows'da git faylni CRLF bilan çiqaradi (core.autocrlf)
+	src := strings.Replace(was, "    precision: 18\n    scale: 2\n", "    precision: 18\n    scale: 4\n", 1)
+	if src == was {
 		t.Fatal("namuna sxemada price aniqligi topilmadi")
 	}
 	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
