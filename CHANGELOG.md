@@ -150,7 +150,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - Konfiguratorning jurnal muharririda böş davr tanlovi endi «davr filtrisiz» deb ataladi: u sana maydonlarini yaşiradi.
   `period` qiymatlari `docs/schema_keys.md` da. Test: `TestUI_JournalPeriodNames`.
 - **Jurnal noutbuk ekraniga (1366 px) sig'adi.** Oxirgi summa ustunlari "⋯" ostida qolardi va yonga suriş kerak edi. Endi uzun
-  matn keyingi qatorga ötadi, sana, raqam va summa bölinmaydi. Test: `TestUI_JournalFitsLaptop`.
+  matn keyingi qatorga ötadi, sana, raqam va summa bölinmaydi. Segoe UI şrifti yöq kompyuterda (masalan, Linux) harflar kengroq:
+  şuning uçun 1440 px gaça ekranda jurnal matni 13 px va biroz ziçroq. Test: `TestUI_JournalFitsLaptop` (ikkala şrift).
 - **«Qayta ötkaziş navbati töxtagan, N ta hujjat» eslatmasi qator menyusidan keyin ham yangilanadi.** Navbatdagi hujjat
   jurnal yoki röyxatdan öçirişga belgilansa yoki ötkazilsa, son boşqa sahifaga ötgunça eski turardi. Test:
   `TestUI_JournalApprovalAndQueue`.

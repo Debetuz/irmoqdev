@@ -99,8 +99,12 @@ script_inline: |
 	menu := func(p *page, day, key string) {
 		t.Helper()
 		p.do(`(` + toast + `.hidden = true)`) // oldingi xabar yangisi deb öqilmasin
-		p.click(day+" menyusi", row(day)+`?.querySelector(".row-act-btn")`)
-		p.click(day+": "+key, item(key))
+		// Ötkazişdan keyin jurnal özi yangilanadi va endi oçilgan menyuni yopib qöyişi mumkin: oçiş va tanlaş bitta qadamda.
+		p.until(day+": "+key, `(() => { const e = `+item(key)+`; if (e) { e.click(); return true; } `+row(day)+`?.querySelector(".row-act-btn").click(); return false; })()`)
+	}
+	noPost := func(p *page, day string) {
+		t.Helper()
+		p.until(day+": ötkaziş yöq", `(() => { if (`+item("deletion.unmark")+`) return !`+item("doc.post_action")+`; `+row(day)+`?.querySelector(".row-act-btn").click(); return false; })()`)
 	}
 	says := func(p *page, what string, keys ...string) {
 		t.Helper()
@@ -133,9 +137,8 @@ script_inline: |
 	says(clerk, "belgilandi", "doc.marked_unposted_toast")
 	clerk.until("çizilgan", row("01")+`?.classList.contains("deleted")`)
 	stored("belgilangan", "Purchase", buy, false, true)
-	clerk.click("belgilangan menyusi", row("01")+`.querySelector(".row-act-btn")`)
-	clerk.until("ötkaziş yöq", item("deletion.unmark")+` && !`+item("doc.post_action"))
-	clerk.click("belgini oliş", item("deletion.unmark"))
+	noPost(clerk, "01")
+	menu(clerk, "01", "deletion.unmark")
 	clerk.until("oddiy qator", row("01")+` && !`+row("01")+`.classList.contains("deleted")`)
 	menu(clerk, "01", "doc.post_action")
 	says(clerk, "yana ötdi", "doc.posted_toast")
@@ -166,8 +169,7 @@ script_inline: |
 	says(clerk, "navbatdagi belgilandi", "deletion.marked_toast")
 	clerk.until("navbatdagi çizilgan", row("03")+`?.classList.contains("deleted")`)
 	left(clerk, 1)
-	clerk.click("navbatdagi belgilangan menyusi", row("03")+`.querySelector(".row-act-btn")`)
-	clerk.until("unda ham ötkaziş yöq", item("deletion.unmark")+` && !`+item("doc.post_action"))
+	noPost(clerk, "03")
 	clerk.screenshot("belgilangan")
 
 	// 4) Administrator navbatni davom ettiradi: kelişilgan xarid ötadi, belgilangan sotuv joyida qoladi.

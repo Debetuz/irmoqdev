@@ -3,6 +3,7 @@ package uitest
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -40,19 +41,29 @@ columns:
 		a.create("/documents/"+kind, map[string]any{"sections": rows, "header": map[string]any{partner: long, "date": "2026-01-10T09:00:00Z",
 			"account": "Основной расчётный счёт в национальной валюте", "flow": "Оплата от покупателей за готовую продукцию", "amount": "1234567890.55"}})
 	}
-	p := newPage(t, a.url)
-	p.size(1366, 768)
-	p.open("/#/journal/Money")
-	p.until("qatorlar", `document.querySelectorAll("main .journal-grid tbody tr").length === 2`)
-	got := p.str(`(() => {
+	const measure = `(() => {
 		  const box = document.querySelector("main .journal-grid"), trs = [...box.querySelectorAll("tr")];
 		  const oneLine = (td) => { const r = document.createRange(); r.selectNodeContents(td); return new Set([...r.getClientRects()].filter((x) => x.width).map((x) => Math.round(x.top))).size <= 1; };
 		  const cells = trs.flatMap((tr) => [...tr.cells].slice(0, -1).map((td) => [td, tr.cells[tr.cells.length - 1]]));
 		  return JSON.stringify({ yon: box.scrollWidth - box.clientWidth, ostida: cells.filter(([td, act]) => td.getBoundingClientRect().right > act.getBoundingClientRect().left + 1).length,
 		    kesilgan: cells.filter(([td]) => td.scrollWidth > td.clientWidth + 1).length,
-		    bölingan: [...box.querySelectorAll("tbody td.num, tbody td:nth-child(2), tbody td:nth-child(4)")].filter((td) => !oneLine(td)).length }); })()`)
-	if want := `{"yon":0,"ostida":0,"kesilgan":0,"bölingan":0}`; got != want {
-		t.Errorf("1366 px: %s, kutilgan %s", got, want)
+		    bölingan: [...box.querySelectorAll("tbody td.num, tbody td:nth-child(2), tbody td:nth-child(4)")].filter((td) => !oneLine(td)).length }); })()`
+	for _, font := range []string{"oddiy", "keng"} {
+		p := newPage(t, a.url)
+		if font == "keng" && os.Getenv("IRMOQ_UITEST_FONT") != "wide" { // Segoe UI yöq kompyuter; "wide" da newPage özi qöyadi
+			p.wideFont()
+		}
+		for _, width := range []int{1366, 1440, 1441} { // 1440 - tor ekran uslubining çegarasi
+			p.size(width, 768)
+			p.open("/#/journal/Money")
+			p.until("qatorlar", `document.querySelectorAll("main .journal-grid tbody tr").length === 2`)
+			if font == "keng" {
+				p.until("keng şrift", `document.fonts.size === 2 && [...document.fonts].every((f) => f.status === "loaded")`)
+			}
+			if got, want := p.str(measure), `{"yon":0,"ostida":0,"kesilgan":0,"bölingan":0}`; got != want {
+				t.Errorf("%s şrift, %d px: %s, kutilgan %s", font, width, got, want)
+			}
+			p.screenshot(font, strconv.Itoa(width))
+		}
 	}
-	p.screenshot("1366")
 }

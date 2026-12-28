@@ -62,7 +62,9 @@ the standard library only (no Node, no chromedp). Skipped unless
 `IRMOQ_UITEST=1`; CI runs them. After a UI change run
 `IRMOQ_UITEST=1 go test ./internal/uitest` (`CHROME=<path>` if it is not found);
 any unexpected browser console error fails the test. Find elements by
-`data-cmd`, field name or translation key, not by visible text.
+`data-cmd`, field name or translation key, not by visible text. CI runs on
+Linux, where text is about 15% wider (no Segoe UI): after a layout change also
+run with `IRMOQ_UITEST_FONT=wide`, which uses the same font on Windows.
 
 PostgreSQL integration tests in `storage/postgres`, `document`, `posting`,
 and `api` auto-skip unless `IRMOQ_TEST_DATABASE_URL` is set — you don't

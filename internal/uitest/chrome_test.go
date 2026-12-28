@@ -354,6 +354,9 @@ func newPage(t *testing.T, base string) *page {
 	for _, d := range []string{"Page.enable", "Runtime.enable", "Log.enable"} {
 		must(p.b.call(ctx, p.session, d, nil, nil))
 	}
+	if os.Getenv("IRMOQ_UITEST_FONT") == "wide" { // hamma testni Linux'dagi kabi keng şriftda yurgiziş
+		p.wideFont()
+	}
 	t.Cleanup(func() {
 		if errs := p.unexpected(); len(errs) > 0 {
 			t.Errorf("brauzer konsolida kutilmagan xatolar:\n  %s", strings.Join(errs, "\n  "))
@@ -369,6 +372,26 @@ func newPage(t *testing.T, base string) *page {
 		p.b.mu.Unlock()
 	})
 	return p
+}
+
+// wideFont - keyingi oçiladigan sahifalarda interfeys DejaVu Sans'da: Segoe UI yöq kompyuterda (Linux, CI) Chrome şuni tanlaydi,
+// matn undan taxminan 15% kengroq çiqadi. Windows'da ham eni sig'işini tekşiriş uçun.
+func (p *page) wideFont() {
+	p.t.Helper()
+	var js strings.Builder
+	for weight, file := range map[string]string{"400": "DejaVuSans.ttf", "700": "DejaVuSans-Bold.ttf"} {
+		b, err := os.ReadFile(filepath.Join("..", "printdoc", "fonts", file))
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		fmt.Fprintf(&js, `document.fonts.add(new FontFace("Segoe UI Variable Text", Uint8Array.from(atob(%q), (c) => c.charCodeAt(0)).buffer, { weight: %q }));`,
+			base64.StdEncoding.EncodeToString(b), weight)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), waitFor)
+	defer cancel()
+	if err := p.b.call(ctx, p.session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": js.String()}, nil); err != nil {
+		p.t.Fatal(err)
+	}
 }
 
 func (p *page) event(m cdpMsg) {
