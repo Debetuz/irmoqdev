@@ -31,6 +31,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Kassa: ikkinçi taşkilot çekida uning öz QQS stavkasi.** Fiskal çekka doim asosiy taşkilotning stavkasi tuşardi, hisobga
   esa kassa taşkilotiniki. Kassa paketi 1.2.0: `kassa_app.vat_percent` ga `op`, `object` va `id` beriladi. Qaytarişda QQS asl
   çek sanasidagi rejimda.
+- **Savdo 2.1.1: sotuvda yetmagan tovarlarning hammasi bitta xabarda.** Avval faqat birinçi yetmagan tovar aytilardi, qolganlari
+  hujjat qayta-qayta ötkazilgandagina bilinardi. Endi har biri nomi, kerakli miqdori, böş qoldiği va boşqa buyurtmalar
+  rezervi bilan çiqadi (20 tadan köp bölsa - birinçi 20 tasi va qolganlar soni). Test: `configs/savdo/tests/sale_shortage.tengo`.
 
 **Tuzatildi**
 

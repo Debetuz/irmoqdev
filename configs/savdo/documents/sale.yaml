@@ -330,6 +330,7 @@ script_inline: |
   // 2) Partiyalar va rezervlar — o'qish qulflanadi (tovar, ombor) va o'tkazishda qayta tekshiriladi.
   lots := {}
   mine := {}
+  short := []
   for g in need {
       list := fifo.lots(balances.Batches.list({item: g.item, warehouse: header.warehouse}), org, g.variant)
       others := zero
@@ -340,9 +341,20 @@ script_inline: |
       }
       avail := fifo.available(list, zero) - others
       if avail < g.quantity {
-          reject("Omborda yetarli emas: " + import("variants").name(query, g.item, g.variant) + " — kerak " + string(g.quantity) + ", bo'sh " + string(avail) + " (boshqa buyurtmalar rezervi: " + string(others) + ")")
+          short = append(short, {item: g.item, variant: g.variant, need: g.quantity, free: avail, others: others})
       }
       lots[g.key] = list
+  }
+  // Yetmagan tovarlarning hammasi bitta xabarda (Savdo 2.1.1); juda uzun röyxatda birinçi 20 tasi va qolganlar soni.
+  if len(short) > 0 {
+      msg := "Omborda yetarli emas: "
+      if len(short) > 1 { msg = "Omborda yetarli emas, " + string(len(short)) + " ta tovar:" }
+      for i, s in short {
+          if i == 20 { msg += "\n... va yana " + string(len(short) - i) + " ta tovar"; break }
+          if len(short) > 1 { msg += "\n" + string(i + 1) + ". " }
+          msg += import("variants").name(query, s.item, s.variant) + " — kerak " + string(s.need) + ", bo'sh " + string(s.free) + " (boshqa buyurtmalar rezervi: " + string(s.others) + ")"
+      }
+      reject(msg)
   }
   // 3) Qatorma-qator eng eski partiyadan hisobdan chiqarish.
   // QQS (B42): summa QQS bilan; QQS to'lovchida (umumiy va soddalashtirilgan rejim) tushum QQSsiz,
