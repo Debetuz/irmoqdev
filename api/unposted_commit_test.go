@@ -25,6 +25,7 @@ type lostStore struct {
 
 type lostTx struct {
 	storage.Tx
+	storage.TxReader
 	storage.SettingsStore
 	storage.UnpostLogTx
 	storage.OutboxTx
@@ -38,7 +39,7 @@ func (l *lostStore) BeginTx(ctx context.Context) (storage.Tx, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &lostTx{Tx: tx, SettingsStore: tx.(storage.SettingsStore), UnpostLogTx: tx.(storage.UnpostLogTx), OutboxTx: tx.(storage.OutboxTx),
+	return &lostTx{Tx: tx, TxReader: tx.(storage.TxReader), SettingsStore: tx.(storage.SettingsStore), UnpostLogTx: tx.(storage.UnpostLogTx), OutboxTx: tx.(storage.OutboxTx),
 		SettingsGuard: tx.(storage.SettingsGuard), s: l}, nil
 }
 

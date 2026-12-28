@@ -1174,6 +1174,10 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	}
 	// 1) Ma'lumot bitta tranzaksiyada.
 	err = s.inTx(ctx, func(tx storage.Tx) error {
+		rd, err := storage.ReaderOf(tx)
+		if err != nil {
+			return err
+		}
 		put := func(table, id string, fields map[string]any, exists bool, version int64) error {
 			if exists {
 				delete(fields, "created_at")
@@ -1183,7 +1187,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 		for _, o := range catalogs {
 			table := postgres.CatalogTable(o.Object)
-			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
+			recs, err := rd.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
 			if err == nil {
 				err = put(table, o.ID, exchangeFields(o.Fields, "id", "version", "updated_at"), len(recs) > 0, -1)
 			}
