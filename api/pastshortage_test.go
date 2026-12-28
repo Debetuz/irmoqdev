@@ -62,7 +62,7 @@ func (e *pastEnv) item(title string) string {
 
 // body - qatorlar: tovar, miqdor, tovar, miqdor...
 func (e *pastEnv) body(date string, rows ...string) map[string]any {
-	var rs []map[string]any
+	rs := []map[string]any{}
 	for i := 0; i < len(rows); i += 2 {
 		rs = append(rs, map[string]any{"item": rows[i], "quantity": rows[i+1]})
 	}
@@ -81,10 +81,14 @@ func warningsOf(t *testing.T, b map[string]any) []map[string]any {
 	list, _ := b["warnings"].([]any)
 	for _, w := range list {
 		m := w.(map[string]any)
-		if m["code"] != "past_shortage" {
+		info, _ := m["info"].(map[string]any)
+		sh, _ := info["shortage"].(map[string]any)
+		if m["code"] != "past_shortage" && m["code"] != "past_negative" || sh != nil && (sh["at"] != nil) != (m["code"] == "past_negative") {
 			t.Errorf("ogohlantiriş kodi: %v", m)
 		}
-		info, _ := m["info"].(map[string]any)
+		if info != nil {
+			info["code"] = m["code"]
+		}
 		out = append(out, info)
 	}
 	return out
@@ -232,7 +236,7 @@ func TestPastShortage_Rights(t *testing.T) {
 		}
 		for role, attrs := range map[string]map[string]string{"Blind": nil, "Rowed": {"item": boshqa}} {
 			w, raw := sale(role, attrs)
-			if len(w) != 1 || w[0]["restricted"] != true || w[0]["shortage"] != nil {
+			if len(w) != 1 || w[0]["restricted"] != true || w[0]["shortage"] != nil || w[0]["code"] != "past_shortage" {
 				t.Errorf("%s: bitta yaşirin ogohlantiriş kutilgan: %s", role, raw)
 			}
 			for _, secret := range []string{"Stock", "quantity", un, sut, "missing"} {

@@ -34,6 +34,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qayta öqiladi. Tuzatişlar yozilayotganda şu registrdagi hujjatni bekor qiliş va tahrirlaş kutadi: PostgreSQL'da 10 000
   yozuvda 0,2 s, 90 000 yozuvda 2 s. Ilgari qolgan ortiqça tuzatişlarni qayta hisoblaş özi tuzatadi. Testlar:
   `TestCalcRecalculate_ChangedMeanwhile`, `TestCalcRecalculate_WaitsForUnpost`.
+- **Kirim olib taşlansa yoki keyinga surilsa, oldingi sanalardagi minus aytiladi.** Ötkazilgan kirimning sanasi keyinga
+  surilsa, miqdori kamaysa, kirim bekor qilinsa yoki öçirişga belgilansa, undan keyingi çiqimga qoldiq yetmay qolişi mumkin.
+  Hozirgi qoldiq musbat bölgani uçun amal jim ötardi. Endi amal avvalgidek ötadi, lekin ogohlantiriş çiqadi: qaysi sana va
+  vaqtdan boşlab, nima, qança yetmaydi. Formada, qator menyusida va guruhlab bekor qilişda körinadi. Oldin ham bor bölgan va
+  bu amal çuqurlaştirmagan minus aytilmaydi. API: javobda `warnings` ning yangi kodi `past_negative` (`info.shortage.at` -
+  minus boşlangan payt). **Bekor qiliş (`unpost`) va öçirişga belgilaş (`deletion-mark`) ogohlantiriş bölsa 204 örniga
+  200 qaytaradi.** Testlar: `TestPastShortage_ReceiptChanged`, `TestPastShortage_Random`, `TestUI_PastNegative`.
 
 ## 0.63.0 (2026-12-28)
 

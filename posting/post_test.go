@@ -282,6 +282,10 @@ func (t *fakeTx) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (
 	return t.store.BatchGetBalances(ctx, q)
 }
 
+func (t *fakeTx) FirstNegative(ctx context.Context, q storage.NegativeQuery) (map[string]storage.Balance, error) {
+	panic("fakeTx.FirstNegative: bu testlarda ogohlantiriş söralmaydi")
+}
+
 func (t *fakeTx) ListBalances(ctx context.Context, q storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
 	return t.store.ListBalances(ctx, q)
 }

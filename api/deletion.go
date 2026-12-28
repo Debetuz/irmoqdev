@@ -134,6 +134,7 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 	ctx = document.WithRowCheck(ctx, s.rowCheck(r, metadata.PermDocuments, doc.Name))
 	settle := func(ctx context.Context, tx storage.Tx) error { return settleQueued(ctx, tx, docRef{doc.Name, id}) }
 	ctx = document.WithUnpostTx(ctx, settle) // ötkazilgan hujjat bekor qiliş bilan birga
+	ctx, past := withUnpostPast(ctx)
 	if err := document.SetDeletionMark(ctx, s.Store, doc, id, mark); err != nil {
 		writeError(w, err)
 		return
@@ -144,7 +145,7 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	w.WriteHeader(http.StatusNoContent)
+	s.writeUnposted(w, r, *past)
 }
 
 // stateRequest — POST .../state tanasi. `state` MAJBURIY.

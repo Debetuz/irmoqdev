@@ -63,7 +63,8 @@ type shortageInfo struct {
 	Register string         `json:"register"`
 	Dims     []keyValueInfo `json:"dims"`
 	Resource string         `json:"resource"`
-	Missing  string         `json:"missing"` // musbat decimal matn
+	Missing  string         `json:"missing"`      // musbat decimal matn
+	At       string         `json:"at,omitempty"` // faqat past_negative: minus boşlangan payt (RFC3339)
 }
 
 type keyValueInfo struct {
@@ -298,6 +299,9 @@ func (s *Server) shortageInfo(p *principal, reg *metadata.SchemaRegistry, se *st
 		dims = append(dims, keyValueInfo{Name: d.Name, Value: d.Value})
 	}
 	out.Shortage = &shortageInfo{Register: rd.Name, Dims: dims, Resource: se.Resource, Missing: se.Missing.String()}
+	if !se.At.IsZero() {
+		out.Shortage.At = se.At.Format(time.RFC3339)
+	}
 }
 
 // shortagesVisibleMax - visibleText'dagi yetişmovçiliklar soni (storage.ShortagesError matnidagi bilan bir xil).

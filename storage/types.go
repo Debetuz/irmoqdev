@@ -193,6 +193,16 @@ type BalanceQuery struct {
 // kutubxonasiga o'tkaziladi — bu paketning ishi emas.
 type Balance struct {
 	Resources map[string]string
+	At        time.Time // faqat FirstNegative: qoldiq minusga tuşgan payt
+}
+
+// NegativeQuery - Tx.FirstNegative sörovi: Keys qoldiqlari [From, To) oralig'ida qaçon minusga tuşgan.
+type NegativeQuery struct {
+	Register string
+	Resource string
+	Keys     []BalanceKey
+	From     time.Time  // şu paytdagi qoldiq ham (undagi harakatlar bilan)
+	To       *time.Time // nil - oxirgi harakatgaça
 }
 
 // ListBalancesQuery — registr qoldiqlarini o'lchov kalitlari bo'yicha SAHIFALAB
@@ -218,6 +228,7 @@ type ListBalancesQuery struct {
 // resurslar (decimal matn). Tartib: o'lchovlar (Dimensions tartibida).
 type BalanceRow struct {
 	Dims      map[string]any
+	At        time.Time // Balance.At
 	Resources map[string]string
 }
 
@@ -334,6 +345,11 @@ type Tx interface {
 	// o'qilgan qiymatlar hali ham to'g'riligini (ErrStaleState — Smart Retry)
 	// tekshiradi.
 	BatchGetBalances(ctx context.Context, q BalanceQuery) (map[string]Balance, error)
+
+	// FirstNegative - har kalitning qoldig'i q oralig'ida birinçi marta minus bölgan payt (Balance.At) va şu paytdagi
+	// qoldiq; minus bölmagan kalit natijada yöq. Bir paytdagi harakatlar birga hisoblanadi. Natija kaliti -
+	// BatchGetBalances dagidek (O31: past_negative ogohlantirişi).
+	FirstNegative(ctx context.Context, q NegativeQuery) (map[string]Balance, error)
 
 	// ListBalances — Engine.ListBalances bilan BIR XIL semantika, USHBU
 	// tranzaksiya ichida (2026-12-01, FIFO: skript `balances.X.list(...)` bilan

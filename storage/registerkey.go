@@ -133,12 +133,12 @@ func (k RegisterKeys) BalancesByKey(keys []BalanceKey, rows []BalanceRow, types 
 	used := make([]bool, len(rows))
 	for _, key := range keys {
 		if i, ok := byForm[form(key.Dims)]; ok {
-			out[key.Hash()], used[i] = Balance{Resources: rows[i].Resources}, true
+			out[key.Hash()], used[i] = Balance{Resources: rows[i].Resources, At: rows[i].At}, true
 		}
 	}
 	for i, r := range rows {
 		if !used[i] {
-			out[BalanceKey{Dims: r.Dims}.Hash()] = Balance{Resources: r.Resources}
+			out[BalanceKey{Dims: r.Dims}.Hash()] = Balance{Resources: r.Resources, At: r.At}
 		}
 	}
 	return out

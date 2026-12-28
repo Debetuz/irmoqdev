@@ -996,6 +996,14 @@ and vet steps. Failed tests are printed as annotations on the run page.
     for it (`withPastCheck`) and show the result (`warnPastShort`,
     `pastShortLines` in `api/ui/app.js`). The repost queue, exchange and 1C
     import do not: the first has its own `late` list, the others no reader.
+    An edit, an unpost or a deletion mark can take a receipt away from the
+    expenses after it (O31). `PastShortages` finds the intervals where the
+    operation left less than there was before and asks `Tx.FirstNegative`
+    for the first negative moment in them: `past_negative`, with
+    `info.shortage.at`. A minus the operation did not deepen is not
+    reported. A new way to unpost asks with `withUnpostPast`, answers with
+    `writeUnposted` (200 with `warnings`, otherwise 204) and shows
+    `warnPastShort`.
 
 65. **The posting right has parts; every new way to post must check them
     (2026-12-26).** `post` in a role grants everything it always did.

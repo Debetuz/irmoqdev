@@ -148,7 +148,9 @@ func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
 			"put": oaOp(tag, "Yangilash (o'tkazilmagan)", []any{oaIDParam}, oaRef(sn), "200", nil),
 		}
 		paths["/api/v1/documents/"+n+"/{id}/post"] = map[string]any{"post": oaOp(tag, "O'tkazish", []any{oaIDParam}, period, "200", map[string]any{"type": "object"})}
-		paths["/api/v1/documents/"+n+"/{id}/unpost"] = map[string]any{"post": oaOp(tag, "O'tkazishni bekor qilish", []any{oaIDParam}, nil, "204", nil)}
+		unpost := oaOp(tag, "O'tkazishni bekor qilish", []any{oaIDParam}, nil, "204", nil)
+		unpost["responses"].(map[string]any)["200"] = map[string]any{"description": "Bekor qilindi, oldingi sanalarda qoldiq minusga tuşdi (warnings)", "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object"}}}}
+		paths["/api/v1/documents/"+n+"/{id}/unpost"] = map[string]any{"post": unpost}
 	}
 	for _, n := range slices.Sorted(maps.Keys(reg.Registers)) {
 		rg := reg.Registers[n]

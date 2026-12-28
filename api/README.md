@@ -283,9 +283,11 @@ POST /api/v1/documents/Sale/01a.../post
 Hujjat ötdi, lekin öz sanasida qoldiq yetmagan bölsa (0.59, sanasi bugun bölmagan hujjat, `non_negative` registr) - javobda
 yana: "warnings": [{"code": "past_shortage", "info": {"shortage": {"register", "dims", "resource", "missing"}}}]
 Registr foydalanuvçiga körinmasa "info": {"restricted": true}. `.../repost` javobida va işlov natijasining `items[]` da ham.
+Tahrir yoki bekor qiliş kirimni olib qöyib, oldingi sanalarda minus paydo qilsa - kod "past_negative", "shortage" da yana
+"at": minus boşlangan payt, RFC3339 (0.63.2).
 
 POST /api/v1/documents/Sale/01a.../unpost
-→ 204
+→ 204, ogohlantiriş bölsa 200 {"warnings": [...]}. `POST .../deletion-mark` ham şunday.
 ```
 
 Qoralamani saqlaş: `PUT /api/v1/documents/Sale/01a... {"header", "sections", "version"?}`. `version` (GET dagi) berilsa javob

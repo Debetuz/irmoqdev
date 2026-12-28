@@ -601,6 +601,11 @@ func (p *partTx) BatchGetBalances(ctx context.Context, q BalanceQuery) (map[stri
 	return p.e.BatchGetBalances(ctx, q)
 }
 
+func (p *partTx) FirstNegative(ctx context.Context, q NegativeQuery) (map[string]Balance, error) {
+	r, err := p.e.tx.FirstNegative(p.e.Context(ctx), q)
+	return r, p.e.fail(err)
+}
+
 func (p *partTx) ListBalances(ctx context.Context, q ListBalancesQuery) ([]BalanceRow, error) {
 	return p.e.ListBalances(ctx, q)
 }

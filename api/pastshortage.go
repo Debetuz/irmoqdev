@@ -2,15 +2,20 @@ package api
 
 import (
 	"context"
+	"net/http"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
-// Orqa sanali çiqim haqida ogohlantiriş (0.59). `non_negative` faqat joriy qoldiqni tekşiradi: 10:00 dagi çiqim 15:00 dagi
-// kirimdan oldin tursa ham ötadi va bu keyin, qayta ötkazişda (`late`) bilinardi. Endi hujjat ötadi, lekin javobda
-// `warnings` bor (posting.Input.CheckPast). Matnni interfeys tuzadi, huquq filtri - xatolardagidek (errinfo.go).
+// Oldingi sanadagi minus haqida ogohlantiriş (0.59). `non_negative` faqat joriy qoldiqni tekşiradi: 10:00 dagi çiqim 15:00
+// dagi kirimdan oldin tursa ham ötadi va bu keyin, qayta ötkazişda (`late`) bilinardi. Endi hujjat ötadi, lekin javobda
+// `warnings` bor (storage.PastShortages). Matnni interfeys tuzadi, huquq filtri - xatolardagidek (errinfo.go).
 
-const warnPastShortage = "past_shortage"
+const (
+	warnPastShortage = "past_shortage" // hujjatning öz sanasida qoldiq yetmagan
+	warnPastNegative = "past_negative" // tahrir yoki bekor qiliş kirimni olib qöydi: `at` dan boşlab qoldiq minusda (O31)
+)
 
 // docWarning - ötkazilgan hujjat haqida ogohlantiriş: xato javobidagi `code` va `info` şaklida, texnik matnsiz.
 type docWarning struct {
@@ -32,22 +37,43 @@ func pastCheckOf(ctx context.Context) *[]*storage.ShortageError {
 	return found
 }
 
-// pastWarnings - foydalanuvçi köra oladigan maʼlumot. Yaşirinlari bitta umumiy ogohlantirişga yig'iladi: nomi ham, soni
-// ham oçilmaydi.
+// withUnpostPast - bekor qiliş uçun şuning özi; amal ötmasa röyxat böş qoladi.
+func withUnpostPast(ctx context.Context) (context.Context, *[]*storage.ShortageError) {
+	found := new([]*storage.ShortageError)
+	return document.WithPastCheck(ctx, func(list []*storage.ShortageError) { *found = list }), found
+}
+
+// writeUnposted - bekor qiliş va öçirişga belgilaş javobi: aytadigan narsa bölmasa avvalgidek 204.
+func (s *Server) writeUnposted(w http.ResponseWriter, r *http.Request, past []*storage.ShortageError) {
+	if warns := s.pastWarnings(r.Context(), past); len(warns) > 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"warnings": warns})
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pastWarnings - foydalanuvçi köra oladigan maʼlumot. Yaşirinlari (har kod uçun) bitta umumiy ogohlantirişga yig'iladi: nomi
+// ham, soni ham oçilmaydi.
 func (s *Server) pastWarnings(ctx context.Context, found []*storage.ShortageError) []docWarning {
 	var out []docWarning
 	p, _ := ctx.Value(principalKey{}).(*principal)
-	reg, hidden := s.reg(), false
+	reg, hidden := s.reg(), map[string]bool{}
 	for _, se := range found {
+		code := warnPastShortage
+		if !se.At.IsZero() {
+			code = warnPastNegative
+		}
 		info := &errorInfo{}
 		if s.shortageInfo(p, reg, se, info); info.Shortage == nil {
-			hidden = true
+			hidden[code] = true
 			continue
 		}
-		out = append(out, docWarning{Code: warnPastShortage, Info: info})
+		out = append(out, docWarning{Code: code, Info: info})
 	}
-	if hidden {
-		out = append(out, docWarning{Code: warnPastShortage, Info: &errorInfo{Restricted: true}})
+	for _, code := range []string{warnPastShortage, warnPastNegative} {
+		if hidden[code] {
+			out = append(out, docWarning{Code: code, Info: &errorInfo{Restricted: true}})
+		}
 	}
 	return out
 }

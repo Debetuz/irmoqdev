@@ -809,7 +809,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 		DocumentID:    id,
 		Period:        period,
 		Operative:     operative,
-		CheckPast:     !operative,
+		CheckPast:     true,
 		Header:        headerVals,
 		Sections:      sectionVals,
 		ExpectVersion: recordVersion(header),
@@ -910,9 +910,10 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 	defer free()
 	ctx = document.WithRowCheck(document.WithSchema(r.Context(), s.reg()), s.rowCheck(r, metadata.PermDocuments, doc.Name))
 	ctx = document.WithUnpostTx(ctx, func(ctx context.Context, tx storage.Tx) error { return settleQueued(ctx, tx, docRef{doc.Name, id}) })
+	ctx, past := withUnpostPast(ctx)
 	if err := document.Unpost(ctx, s.Store, doc, id); err != nil {
 		writeError(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	s.writeUnposted(w, r, *past)
 }

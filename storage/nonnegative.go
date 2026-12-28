@@ -30,11 +30,170 @@ func CheckNonNegative(ctx context.Context, tx Tx, keys RegisterKeys, rd *metadat
 	return findShortages(ctx, tx, keys, rd, resources, recs, sign, nil, replaced)
 }
 
-// PastShortages - CheckNonNegative savoli hujjat SANASIDAGI qoldiq uçun (0.59): recs kamaytirgan kalitlardan qaysi
-// biri asOf paytida (şu payt ham kiradi) manfiy. Bu rad etiş emas, ogohlantiriş: joriy qoldiq yetadi, lekin kirim
-// keyinroq yozilgan.
-func PastShortages(ctx context.Context, tx Tx, keys RegisterKeys, rd *metadata.RegisterDef, resources []string, recs []Record, asOf time.Time) ([]*ShortageError, error) {
-	return findShortages(ctx, tx, keys, rd, resources, recs, 1, &asOf, nil)
+// PastChange - PastShortages uçun amalning harakatlari.
+type PastChange struct {
+	Added   []Record
+	Removed []Record   // öçirilganlari (bekor qiliş, tahrirdagi eski mazmun); Added bilan bir xil şaklda
+	Date    *time.Time // hujjat sanasi: Added kamaytirgan kalitlar şu paytda ham tekşiriladi; nil - kerak emas
+}
+
+// PastShortages - amal ötdi (hozirgi qoldiq yetadi), lekin oldingi sanalarda qoldiq yetmaydi. Bu rad etiş emas, ogohlantiriş.
+// Çaqirilganda harakatlar allaqaçon yozilgan va öçirilgan bölişi kerak. Ikki holat:
+//   - c.Date: yangi harakat kamaytirgan kalit hujjat SANASIDA (şu payt ham kiradi) minusda - kirim keyinroq yozilgan (0.59).
+//     Minus oldin bor bölsa ham aytiladi: hujjatning özi hali ham kirimdan oldin turibdi;
+//   - c.Removed: qoldiq avvalgidan kam bölib qolgan vaqt oralig'ida minus bor (O31). Kirim bekor qilinsa oraliq uning
+//     sanasidan oxirigaça, sanasi keyinga surilsa - eski sanadan yangisigaça. ShortageError.At - minus boşlangan payt.
+//     Bu amal çuqurlaştirmagan minus aytilmaydi.
+func PastShortages(ctx context.Context, tx Tx, keys RegisterKeys, rd *metadata.RegisterDef, resources []string, c PastChange) ([]*ShortageError, error) {
+	var out []*ShortageError
+	if c.Date != nil {
+		var err error
+		if out, err = findShortages(ctx, tx, keys, rd, resources, c.Added, 1, c.Date, nil); err != nil {
+			return nil, err
+		}
+	}
+	if len(resources) == 0 || len(c.Removed) == 0 {
+		return out, nil
+	}
+	told := map[string]bool{}
+	name := func(k BalanceKey, res string) string { return res + "|" + k.Hash() }
+	for _, s := range out {
+		k := BalanceKey{Dims: make(map[string]any, len(s.Dims))}
+		for _, d := range s.Dims {
+			k.Dims[d.Name] = d.Value
+		}
+		told[name(k, s.Resource)] = true
+	}
+	drops, err := balanceDrops(keys, rd, resources, c)
+	if err != nil {
+		return nil, fmt.Errorf("registr %q: %w", rd.Name, err)
+	}
+	for _, d := range drops { // vaqt tartibida: kalitning eng erta minusi aytiladi
+		var ask []BalanceKey
+		for _, k := range d.keys {
+			if !told[name(k, d.resource)] {
+				ask = append(ask, k)
+			}
+		}
+		found, err := balancesOf(ask, func(part []BalanceKey) (map[string]Balance, error) {
+			return tx.FirstNegative(ctx, NegativeQuery{Register: rd.Name, Resource: d.resource, Keys: part, From: d.from, To: d.to})
+		})
+		if err != nil {
+			return nil, fmt.Errorf("registr %q: qoldiqni öqiş: %w", rd.Name, err)
+		}
+		for i, b := range found {
+			v, err := balanceOf(b, d.resource)
+			if err != nil {
+				return nil, fmt.Errorf("registr %q: %w", rd.Name, err)
+			}
+			if v.IsNegative() {
+				told[name(ask[i], d.resource)] = true
+				s := shortageOf(rd, ask[i], d.resource, v)
+				s.At = b.At
+				out = append(out, s)
+			}
+		}
+	}
+	return out, nil
+}
+
+// balanceDrop - keys ning resource qoldig'i [from, to) oralig'ida amaldan oldingisidan kam.
+type balanceDrop struct {
+	resource string
+	keys     []BalanceKey
+	from     time.Time
+	to       *time.Time
+}
+
+// balanceDrops - amal qaysi oraliqlarda qoldiqni kamaytirgan: harakatlar sanalari böyiça yig'ilib boradigan farq manfiy
+// bölgan joylar. Bir xil oraliqdagi kalitlar bitta sörov uçun birga.
+func balanceDrops(form RegisterKeys, rd *metadata.RegisterDef, resources []string, c PastChange) ([]*balanceDrop, error) {
+	type part struct{ added, removed []Record }
+	byTime := map[time.Time]*part{}
+	var times []time.Time
+	at := func(r Record) *part {
+		t, _ := r.Fields["period"].(time.Time)
+		t = t.UTC()
+		if byTime[t] == nil {
+			byTime[t] = &part{}
+			times = append(times, t)
+		}
+		return byTime[t]
+	}
+	for _, r := range c.Added {
+		p := at(r)
+		p.added = append(p.added, r)
+	}
+	for _, r := range c.Removed {
+		p := at(r)
+		p.removed = append(p.removed, r)
+	}
+	sort.Slice(times, func(i, j int) bool { return times[i].Before(times[j]) })
+
+	type line struct {
+		key   BalanceKey
+		sum   map[string]decimal.Decimal
+		since map[string]time.Time // farq qaçondan beri manfiy
+	}
+	lines := map[string]*line{}
+	var order []string
+	groups := map[string]*balanceDrop{}
+	var out []*balanceDrop
+	drop := func(res string, k BalanceKey, from time.Time, to *time.Time) {
+		id := res + "|" + from.Format(time.RFC3339Nano)
+		if to != nil {
+			id += "|" + to.Format(time.RFC3339Nano)
+		}
+		if groups[id] == nil {
+			groups[id] = &balanceDrop{resource: res, from: from, to: to}
+			out = append(out, groups[id])
+		}
+		groups[id].keys = append(groups[id].keys, k)
+	}
+	for _, t := range times {
+		for _, side := range []struct {
+			recs []Record
+			sign int
+		}{{byTime[t].added, 1}, {byTime[t].removed, -1}} {
+			byHash, hashes, err := keyDeltas(form, rd, side.recs, resources, side.sign)
+			if err != nil {
+				return nil, err
+			}
+			for _, h := range hashes {
+				l := lines[h]
+				if l == nil {
+					l = &line{key: byHash[h].Key, sum: map[string]decimal.Decimal{}, since: map[string]time.Time{}}
+					lines[h] = l
+					order = append(order, h)
+				}
+				for res, d := range byHash[h].Delta {
+					l.sum[res] = l.sum[res].Add(d)
+				}
+			}
+		}
+		for _, h := range order {
+			l := lines[h]
+			for _, res := range resources {
+				from, open := l.since[res]
+				switch neg := l.sum[res].IsNegative(); {
+				case neg && !open:
+					l.since[res] = t
+				case !neg && open:
+					delete(l.since, res)
+					drop(res, l.key, from, &t)
+				}
+			}
+		}
+	}
+	for _, h := range order {
+		for _, res := range resources {
+			if from, open := lines[h].since[res]; open {
+				drop(res, lines[h].key, from, nil)
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].from.Before(out[j].from) })
+	return out, nil
 }
 
 // findShortages - recs kamaytirgan kalitlarning manfiy qoldiqlari, harakatlar tartibida; asOf nil - joriy qoldiq.
@@ -87,24 +246,38 @@ func findShortages(ctx context.Context, tx Tx, form RegisterKeys, rd *metadata.R
 			if !byHash[h].Delta[res].IsNegative() {
 				continue
 			}
-			v := decimal.Zero
-			if s, ok := balances[i].Resources[res]; ok && s != "" {
-				if v, err = decimal.NewFromString(s); err != nil {
-					return nil, fmt.Errorf("registr %q: %s: qoldiq %q: %w", register, res, s, err)
-				}
+			v, err := balanceOf(balances[i], res)
+			if err != nil {
+				return nil, fmt.Errorf("registr %q: %w", register, err)
 			}
 			if v.IsNegative() {
-				kv := make([]KeyValue, 0, len(rd.Dimensions))
-				for _, d := range rd.Dimensions {
-					kv = append(kv, KeyValue{Name: d.Name, Value: keys[i].Dims[d.Name]})
-				}
-				out = append(out, &ShortageError{Register: register, Dims: kv, Resource: res, Missing: v.Neg(),
-					Err: fmt.Errorf("%w: registr %s, %s: %s qoldig'i %s bo'lib qoladi - manfiy bo'lishi mumkin emas (non_negative)",
-						ErrInsufficientStock, register, describeKey(keys[i]), res, v.String())})
+				out = append(out, shortageOf(rd, keys[i], res, v))
 			}
 		}
 	}
 	return out, nil
+}
+
+func balanceOf(b Balance, res string) (decimal.Decimal, error) {
+	s := b.Resources[res]
+	if s == "" {
+		return decimal.Zero, nil
+	}
+	v, err := decimal.NewFromString(s)
+	if err != nil {
+		return v, fmt.Errorf("%s: qoldiq %q: %w", res, s, err)
+	}
+	return v, nil
+}
+
+func shortageOf(rd *metadata.RegisterDef, key BalanceKey, res string, balance decimal.Decimal) *ShortageError {
+	kv := make([]KeyValue, 0, len(rd.Dimensions))
+	for _, d := range rd.Dimensions {
+		kv = append(kv, KeyValue{Name: d.Name, Value: key.Dims[d.Name]})
+	}
+	return &ShortageError{Register: rd.Name, Dims: kv, Resource: res, Missing: balance.Neg(),
+		Err: fmt.Errorf("%w: registr %s, %s: %s qoldig'i %s bo'lib qoladi - manfiy bo'lishi mumkin emas (non_negative)",
+			ErrInsufficientStock, rd.Name, describeKey(key), res, balance.String())}
 }
 
 // balanceChunk - bitta sörovdagi kalitlar soni. Böş ixtiyoriy ölçovli kalitda şart "(...) OR (...)" zanjiri böladi, SQLite
@@ -112,21 +285,28 @@ func findShortages(ctx context.Context, tx Tx, form RegisterKeys, rd *metadata.R
 const balanceChunk = 200
 
 // keyBalances - q.Keys tartibidagi qoldiqlar, har kalitga alohida sörov yubormasdan (0.61). Harakati yöq kalit - böş Balance.
+func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) {
+	return balancesOf(q.Keys, func(part []BalanceKey) (map[string]Balance, error) {
+		q.Keys = part
+		return tx.BatchGetBalances(ctx, q)
+	})
+}
+
+// balancesOf - ask javoblari keys tartibida, balanceChunk tadan. Javobda yöq kalit - böş Balance.
 //
 // Dvigatel natijani söralgan kalit bilan qaytaradi (RegisterKeys.BalancesByKey). Qiymat turi boşqaça bölib (masalan butun
 // son matn bilan berilgan) heç bir söralgan kalitga mos kelmagan qator qolsa, topilmagan kalitlar bittalab qayta söraladi:
 // bitta kalitli sörovda moslaştiriş kerak emas. Aks holda topilmagani - haqiqatan harakatsiz. Bu yerda qiymatni özgartirib
 // (yaxlitlab) qayta qidiriş mumkin emas: SQLite'da yonma-yon ikki vaqt - ikki kalit, qöşnining qoldig'i olinib qolardi.
-func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) {
-	out := make([]Balance, len(q.Keys))
-	for from := 0; from < len(q.Keys); from += balanceChunk {
-		part := q
-		part.Keys = q.Keys[from:min(from+balanceChunk, len(q.Keys))]
-		got, err := tx.BatchGetBalances(ctx, part)
+func balancesOf(keys []BalanceKey, ask func([]BalanceKey) (map[string]Balance, error)) ([]Balance, error) {
+	out := make([]Balance, len(keys))
+	for from := 0; from < len(keys); from += balanceChunk {
+		part := keys[from:min(from+balanceChunk, len(keys))]
+		got, err := ask(part)
 		if err != nil {
 			return nil, err
 		}
-		if len(part.Keys) == 1 {
+		if len(part) == 1 {
 			for _, b := range got {
 				out[from] = b
 			}
@@ -134,7 +314,7 @@ func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) 
 		}
 		used := make(map[string]bool, len(got))
 		var missed []int
-		for i, k := range part.Keys {
+		for i, k := range part {
 			h := k.Hash()
 			b, ok := got[h]
 			if !ok {
@@ -148,9 +328,7 @@ func keyBalances(ctx context.Context, tx Tx, q BalanceQuery) ([]Balance, error) 
 			continue
 		}
 		for _, i := range missed {
-			one := q
-			one.Keys = part.Keys[i : i+1]
-			res, err := tx.BatchGetBalances(ctx, one)
+			res, err := ask(part[i : i+1])
 			if err != nil {
 				return nil, err
 			}

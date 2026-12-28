@@ -24,6 +24,7 @@ type ShortageError struct {
 	Dims     []KeyValue // registrdagi eʼlon tartibida
 	Resource string
 	Missing  decimal.Decimal // musbat son
+	At       time.Time       // faqat PastShortages: minus boşlangan payt; nol - hujjatning öz sanasi yoki hozirgi qoldiq
 	Err      error           // ErrInsufficientStock texnik matn bilan
 }
 

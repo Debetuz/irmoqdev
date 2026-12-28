@@ -101,11 +101,12 @@ Platforma (IRMOQ):
   ham köradi, agar öqilgan registr ketma-ketlikka kirmasa: bunday registr tekşirilmaydi va amal rad etilmaydi. Misol:
   5-yanvardagi hujjat 20-yanvardagi qoldiqni köradi, «sig'maydi» deb rad etiladi, `late` röyxatiga tuşadi va 6-yanvardagi
   hujjatdan keyin ötadi. Hozirça yöli: `to` siz qayta ötkaziş. O19 bilan bog'liq (kiçik modelda takrorlangan, 2026-12-28).
-- [ ] O31. Kirim sanasi keyinga surilsa, orada tarixiy minus paydo bölgani aytilmaydi. Misol: 1-yanvar kirim 10, 5-yanvar sotuv 10;
-  kirim 10-yanvarga suriladi - tahrir ötadi, 5-yanvardagi qoldiq -10. `non_negative` faqat hozirgi qoldiqni tekşiradi,
-  `past_shortage` ogohlantirişi (`posting.Input.CheckPast`) esa yangi harakatlar kamaytirgan kalitlarga qaraydi. Eski harakat
-  olingan sanadan yangi sanagaça bölgan oraliq ham tekşirilib, ogohlantirişga qöşilsin (tahrirni bitta tranzaksiyaga ötkaziş
-  paytida topildi, 2026-12-28).
+- [x] O31. Tahrir, bekor qiliş yoki öçirişga belgilaş kirimni olib qöyib, oldingi sanalarda minus paydo qilsa, amal ötadi va
+  javobda `past_negative` ogohlantirişi qaytadi. Misol: 1-yanvar kirim 10, 5-yanvar sotuv 10; kirim 10-yanvarga surilsa,
+  5-yanvardagi qoldiq -10. `storage.PastShortages` amal qoldiqni kamaytirgan oraliqlarni topadi (`balanceDrops`),
+  `Tx.FirstNegative` şu oraliqdagi birinçi minusni öqiydi. Yangi orqa sanali çiqim avvalgidek faqat öz sanasida
+  tekşiriladi. Testlar: `api/pastshortage_range_test.go`, `api/pastshortage_random_test.go`, `TestUI_PastNegative`.
+  **0.63.2 ga kiradi**.
 - [ ] O32. PostgreSQL: bitta skriptdagi ikki `query.run` orasida boşqa hujjat ötsa, ular turli holatni körişi mumkin (READ COMMITTED:
   har sörov öz lahzasini öqiydi). Qulf ostida qayta tekşiriladigani - `balances` va `ledgers` öqişlari, `query.run` natijasi
   esa tekşirilmaydi. SQLite'da yozuvçi bitta, tahrirda bunday bölmaydi. Yeçim variantlari: skript sörovlari bitta snapshot'da
@@ -147,6 +148,13 @@ Platforma (IRMOQ):
 - [ ] O40. Hisob-kitob registrini qayta hisoblaş taqiqlaş sanasini tekşirmaydi: `registration_period` yopilgan davrda bölsa ham
   tuzatiş yoziladi. Mapping va ötkaziş bunday yozuvni rad etadi. SQLite va PostgreSQL'da takrorlangan (O39 paytida topildi,
   2026-12-29). Yeçim: sana Commit oldidan tekşirilsin; yopilgan davrdagi yetim tuzatişni öçiriş qoidasi ham belgilansin.
+- [ ] O41. Inglizça interfeysda (yoki minglar ajratgiçi vergul/nuqta qilib tanlanganda) butun summa saqlaşda 1000 marta kamayadi:
+  forma 50000 ni `50,000` qilib körsatadi, saqlaşda esa `normNum` (`api/ui/app.js`) şu matnni `50.000` deb öqiydi.
+  Foydalanuvçi summaga tegmasa ham: faqat sana özgartirilganda 50000 dan 50 bölib yozildi. 1 000 dan 999 999 gaça, kasri
+  nol bölgan qiymatlarda. Kasri ikki xonali maydonda oxirgi raqami 0 bölmagan summa (`12,345`) kamaymaydi, saqlaş xato beradi;
+  uç xonali maydonda (miqdor) hammasi kamayadi. `12,500.50` va `1,234,567` töğri öqiladi. Özbek va rus tilida (ajratgiç -
+  böş joy) yöq. 0.19.0 dan beri bor (O31 ning UI testi paytida topildi, 2026-12-29). Yeçim: ajratgiçdan keyin aynan uç
+  raqamli guruhlar bölsa, u kasr emas, minglar deb öqilsin; har format uçun "körsatilgan matn qayta öqilganda öşa son" testi.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va

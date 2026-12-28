@@ -288,7 +288,7 @@ func (s *Server) editIn(ctx context.Context, eng *storage.TxEngine, doc *metadat
 	}
 	in := posting.Input{Document: doc, DocumentID: id, Period: period, Operative: isOperative(period, s.now()),
 		Header: rec.Fields, Sections: rows, ExpectVersion: recordVersion(rec)}
-	in.CheckPast = pastCheckOf(ctx) != nil && !in.Operative
+	in.CheckPast = pastCheckOf(ctx) != nil
 	if approved != nil {
 		in.Check = func(ctx context.Context, tx storage.Tx) error {
 			return approvalPostedError(doc, checkInTx(ctx, tx, approved))

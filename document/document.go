@@ -777,7 +777,8 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 
 	// 4-qadam: DELETE — har bir post_register bo'yicha, FAQAT shu
 	// recorder_id'ga tegishli qatorlar (AGENTS.md rule 8'ning tor istisnosi).
-	var short []*storage.ShortageError
+	var short, past []*storage.ShortageError
+	warn, _ := ctx.Value(pastCheckKey{}).(func([]*storage.ShortageError))
 	for _, r := range doc.PostRegisterDefs() {
 		if _, err := tx.DeleteWhere(ctx, postgres.RegisterTable(r.Name), []storage.Condition{
 			{Column: "recorder_id", Op: storage.OpEq, Value: id},
@@ -798,6 +799,13 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 			}
 			short = append(short, found...)
+			if warn != nil && len(short) == 0 {
+				late, err := storage.PastShortages(ctx, tx, form, r, nn, storage.PastChange{Removed: recs})
+				if err != nil {
+					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+				}
+				past = append(past, late...)
+			}
 		}
 	}
 	if err := storage.Shortages(short); err != nil {
@@ -916,6 +924,9 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		return fmt.Errorf("document: Unpost: %s (%s): commit xatosi: %w", doc.Name, id, err)
 	}
 	finished = true
+	if warn != nil {
+		warn(past)
+	}
 	markUnposted(ctx, store, doc, id, logRows, seq)
 	if reopen && !reopenedInTx {
 		if err := storage.ReopenPeriod(ctx, store, id, reopenPrev); err != nil {
@@ -1384,6 +1395,14 @@ type unpostTxKey struct{}
 // va yozuv birga saqlanadi (0.62, api/unposted.go).
 func WithUnpostTx(ctx context.Context, fn func(ctx context.Context, tx storage.Tx) error) context.Context {
 	return context.WithValue(ctx, unpostTxKey{}, fn)
+}
+
+type pastCheckKey struct{}
+
+// WithPastCheck - bekor qiliş (SetDeletionMark ham) ötgandan keyin fn ga oldingi sanalarda paydo bölgan minuslar beriladi
+// (storage.PastShortages): masalan kirim bekor qilindi, undan keyingi kunda sotuvga qoldiq yetmay qoldi. Bu rad etiş emas.
+func WithPastCheck(ctx context.Context, fn func([]*storage.ShortageError)) context.Context {
+	return context.WithValue(ctx, pastCheckKey{}, fn)
 }
 
 type skipBalanceKey struct{}

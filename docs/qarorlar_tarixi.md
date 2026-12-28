@@ -5785,7 +5785,8 @@ yetgani uçun ular jim ötgan, xato faqat qayta ötkazişdagi `late` röyxatida 
 - **Rad etilgan**: `user_message` kanali (`X-Irmoq-Messages`) - u tayyor matn taşiydi, til va huquq filtri yöq.
 - **Çegaralar**: (a) bugungi hujjat tekşirilmaydi, ertalabki çiqim kunduzgi kirimdan oldin tursa ham; (b) faqat hujjatning öz
   sanasi köriladi: orqa sanali çiqim öz kunida yetsa-yu, undan KEYINGI hujjatni yetmaydigan qilsa, bu aytilmaydi; (c) kirim
-  bekor qilinsa yoki sanasi keyinga surilsa, undan oldingi çiqimlar qayta tekşirilmaydi.
+  bekor qilinsa yoki sanasi keyinga surilsa, undan oldingi çiqimlar qayta tekşirilmaydi (0.63.2 da tekşiriladi: "Kirim
+  olib qöyilganda oldingi sanalardagi minus").
 - Test: `api/pastshortage_test.go` (SQLite + PostgreSQL), `TestUI_PastShortage` (4 tilda). AGENTS.md - 64-qoida.
 
 ## Ötkaziş huquqining bölaklari (2026-12-26, 0.59)
@@ -6554,3 +6555,24 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Narxi.** Qulf turgan vaqt (öqiş, hisob va yoziş): 10 000 yozuvda PostgreSQL 0,2 s, SQLite 0,4 s; 90 000 yozuvda 2 s va 5 s.
   SQLite'da yozuvçi bitta, şuning uçun u yerda şu vaqt hamma yozişni kuttiradi.
 - **Qolgani:** taqiqlaş sanasi tekşirilmaydi, tuzatiş yopilgan davrga ham yoziladi - O40.
+
+## Kirim olib qöyilganda oldingi sanalardagi minus (2026-12-29)
+
+- **Hodisa.** 1-yanvar kirim 10, 5-yanvar sotuv 10. Kirim 10-yanvarga suriladi: hozirgi qoldiq 0, tahrir ötadi, 5-yanvarda esa
+  -10. Kirim bekor qilinib, keyin kelgan boşqa kirim hozirgi qoldiqni yopib tursa ham şunday. Bu 0.59 dagi ogohlantirişning
+  (c) çegarasi edi.
+- **Rad etilmaydi**: 0.59 dagi qaror (Ibrohim) - ogohlantiriş. Rad etiş kerak bölsa, alohida qaror.
+- **Bir payt emas, oraliq tekşiriladi.** Amal qöşgan va olgan harakatlar sana böyiça yig'iladi; yig'indi manfiy turgan
+  oraliqda qoldiq avvalgidan kam (`balanceDrops`). Faqat şu oraliqda minus qidiriladi (`Tx.FirstNegative`). Şunda oldindan bor
+  va amal tegmagan minus aytilmaydi, keyinroq yopilib ketgan minus esa topiladi. Oraliq bölmasa sörov ham yöq.
+- **Alohida kod** (`past_negative`): `past_shortage` "hujjatning özi kirimdan oldin turibdi" degani va kirim vaqtini tekşirişni
+  aytadi, bu yerda esa yetmay qolgani boşqa hujjat. Matn ham, `at` ham boşqa. Eski kod va uning şarti özgarmadi: kirimdan oldin
+  turgan sotuv qayta saqlansa, u avvalgidek yana aytiladi.
+- **Bekor qiliş javobi** ogohlantiriş bölgandagina 200, aks holda avvalgidek 204: eski mijoz dasturi uçun oddiy holat özgarmaydi.
+- **Kim söramaydi**: qayta ötkaziş navbati, bazalar almaşuvi, 1C'dan yuklaş - 0.59 dagi sabab bilan.
+- **Tekşiruv**: tasodifiy amallar (60 xil ketma-ketlik, yig'indi jadvali bilan va usiz, ikkala baza) oddiy hisob bilan
+  solişturiladi (`TestPastShortage_Random`).
+- **Narxi**: 200 000 yozuvli registrda oxirgi oydagi tahrir SQLite'da 0,04-0,28 s, PostgreSQL'da 0,01-0,10 s; 100 000 keyingi
+  yozuv oralig'ida eng köpi 0,87 s va 0,16 s. Qoldiqni kamaytirmagan tahrirda qöşimça sörov yöq.
+- **Qolgani**: yangi orqa sanali çiqim avvalgidek faqat öz sanasida tekşiriladi, undan keyingi hujjatga yetmay qolişi aytilmaydi
+  (0.59 dagi (b) çegara).

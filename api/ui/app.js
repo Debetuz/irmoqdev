@@ -655,7 +655,8 @@ async function shortageText(sh) {
     } catch { return ""; }
   }));
   const what = names.filter(Boolean).map((n) => t("errmsg.name", { name: n })).join(", ");
-  return t(what ? "errmsg.short" : "errmsg.short_plain", { what, resource: lbl(res), n: fmtDec(trimDecZeros(sh.missing)) });
+  const text = t(what ? "errmsg.short" : "errmsg.short_plain", { what, resource: lbl(res), n: fmtDec(trimDecZeros(sh.missing)) });
+  return sh.at ? `${wall(sh.at)}: ${text}` : text;
 }
 
 // shortageLines - har yetişmovçilik bitta qator, max tadan ortiği soni bilan. total - hammasi (berilmasa list soni).
@@ -665,20 +666,25 @@ async function shortageLines(list, total, max) {
   return more > 0 ? [...lines, t("onec.sync_more", { n: more })] : lines;
 }
 
-// pastShortLines - hujjat ötdi, lekin öz sanasida qoldiq yetmagan (javobdagi `warnings`, 0.59): har yetişmovçilik bitta
-// qator. null - ogohlantiriş yöq; böş röyxat - registr foydalanuvçiga körinmaydi, faqat umumiy matn aytiladi.
-async function pastShortLines(res) {
-  const list = ((res && res.warnings) || []).filter((w) => w.code === "past_shortage");
-  if (!list.length) return null;
-  return shortageLines(list.map((w) => w.info && w.info.shortage), 0, 5);
+// pastShortLines - amal ötdi, lekin oldingi sanada qoldiq yetmaydi (javobdagi `warnings`, 0.59): har yetişmovçilik bitta
+// qator. null - ogohlantiriş yöq; böş röyxat - registr foydalanuvçiga körinmaydi. heads - har tur oldidan umumiy matni:
+// hujjatning öz sanasida yetmagan (past_shortage) yoki tahrir va bekor qilişdan keyin minus paydo bölgan (past_negative).
+async function pastShortLines(res, heads) {
+  let out = null;
+  for (const [code, head] of [["past_shortage", "doc.past_short"], ["past_negative", "doc.past_negative"]]) {
+    const list = ((res && res.warnings) || []).filter((w) => w.code === code);
+    if (list.length) out = [...(out || []), ...(heads ? [t(head)] : []), ...await shortageLines(list.map((w) => w.info && w.info.shortage), 0, 5)];
+  }
+  return out;
 }
 
-// warnPastShort - bitta hujjat ötkazilgandan keyingi ogohlantiriş: yopilguniça turadi, hujjat qayta ötkazilsa yangilanadi.
+// warnPastShort - bitta hujjat ötkazilgan yoki bekor qilingandan keyingi ogohlantiriş: yopilguniça turadi, hujjat bilan
+// keyingi amalda yangilanadi.
 async function warnPastShort(name, id, res) {
   const key = `past/${name}/${id}`;
   document.querySelectorAll("#user-msgs .user-msg").forEach((x) => { if (x.dataset.key === key) x.remove(); });
-  const lines = await pastShortLines(res);
-  if (lines) showUserMessages([{ text: [t("doc.past_short"), ...lines].join("\n"), href: `#/document/${enc(name)}/${enc(id)}`, warn: true, key }]);
+  const lines = await pastShortLines(res, true);
+  if (lines) showUserMessages([{ text: lines.join("\n"), href: `#/document/${enc(name)}/${enc(id)}`, warn: true, key }]);
 }
 
 function docRefText(d) {
@@ -2865,16 +2871,16 @@ const markedText = (posted) => t(posted ? "doc.marked_unposted_toast" : "deletio
 // deletionMarkButton — "O'chirishga belgilash" / "Belgini olib tashlash".
 // path — elementning API yo'li (…/{id}); slot — xato ko'rsatiladigan joy;
 // confirmText — belgilashdan oldingi tasdiq savoli (bo'sh bo'lsa so'ralmaydi);
-// onDone — muvaffaqiyatdan keyin; posted — ötkazilgan hujjat (belgilaş uni bekor ham qiladi).
+// onDone(javob) — muvaffaqiyatdan keyin; posted — ötkazilgan hujjat (belgilaş uni bekor ham qiladi).
 function deletionMarkButton(path, deleted, slot, confirmText, onDone, posted) {
   const b = h("button", { type: "button", class: "btn " + (deleted ? "" : "danger") },
     deleted ? t("deletion.unmark") : t("deletion.mark"));
   b.addEventListener("click", () => {
     if (!deleted && confirmText && !window.confirm(confirmText)) return;
     act(slot, [b], async () => {
-      await api("POST", path + "/deletion-mark", { deleted: !deleted });
+      const res = await api("POST", path + "/deletion-mark", { deleted: !deleted });
       toast(deleted ? t("deletion.unmarked_toast") : markedText(posted));
-      onDone();
+      onDone(res);
     });
   });
   return b;
@@ -3897,7 +3903,7 @@ async function processorParamValues(inputs) {
 function pastShortNote(res) {
   if (!(res.warnings || []).length) return null;
   const el = h("div", { class: "past-short" });
-  pastShortLines(res).then((lines) => { el.textContent = [t("doc.past_short"), ...lines].join("\n"); });
+  pastShortLines(res, true).then((lines) => { el.textContent = (lines || []).join("\n"); });
   return el;
 }
 
@@ -4189,7 +4195,7 @@ function groupResult(doc, action, res) {
       res.stopped ? h("p", { class: "group-stopped" }, t("doc.group_stopped")) : null,
       res.failed.length ? list("group-failed", res.failed, (x) => errText(x.err)) : null,
       res.marked.length ? list("group-marked", res.marked, () => t("doc.group_marked_hint")) : null,
-      res.past.length ? h("div", { class: "group-past" }, h("p", null, t("repost.late", { n: res.past.length })), list(null, res.past, (x) => x.past.join("; "))) : null));
+      res.past.length ? h("div", { class: "group-past" }, h("p", null, t(action === "post" ? "repost.late" : "doc.group_past_negative", { n: res.past.length })), list(null, res.past, (x) => x.past.join("; "))) : null));
   // Burçakdagi bildirişnomalar panelning ustida tursin.
   new ResizeObserver(() => document.documentElement.style.setProperty("--msg-h", node.offsetHeight + "px")).observe(node);
   return node;
@@ -4291,10 +4297,9 @@ async function documentList(name) {
       if (r.deleted && !r.posted && post) { res.marked.push({ r }); continue; }
       if (r.posted === post) { res.skipped++; continue; }
       try {
-        if (post) {
-          const past = await pastShortLines(await postDocument(name, r.id, undefined, true)); // period berilmaydi - server hujjat sanasini oladi
-          if (past) res.past.push({ r, past });
-        } else await api("POST", `/api/v1/documents/${enc(name)}/${enc(r.id)}/unpost`);
+        const past = await pastShortLines(post ? await postDocument(name, r.id, undefined, true) // period berilmaydi - server hujjat sanasini oladi
+          : await api("POST", `/api/v1/documents/${enc(name)}/${enc(r.id)}/unpost`));
+        if (past) res.past.push({ r, past });
         res.ok++;
       } catch (err) {
         if (err.cancelled) res.cancelled++;
@@ -6642,7 +6647,7 @@ function docRowMenu(doc, name, r, x, y) {
   const copy = async () => { try { copyDocument(doc, name, await api("GET", base)); } catch (err) { toast(err, "err"); } };
   const items = [{ label: t("view.open"), onClick: () => go(`document/${name}/${r.id}`) }];
   if (!r.deleted) {
-    if (r.posted && doc.can_unpost !== false) items.push({ label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) });
+    if (r.posted && doc.can_unpost !== false) items.push({ label: t("doc.unpost"), onClick: run(async () => warnPastShort(name, r.id, await api("POST", base + "/unpost")), t("doc.unposted_toast")) });
     if (!r.posted && doc.can_post !== false) items.push({ label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast")) });
     if (doc.can_write !== false && doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: copy });
   }
@@ -6654,7 +6659,7 @@ function docRowMenu(doc, name, r, x, y) {
   if (doc.can_write !== false && (!r.posted || doc.can_unpost !== false)) { // ötkazilganni belgilaş uni bekor qiladi
     items.push("-", r.deleted
       ? { label: t("deletion.unmark"), onClick: run(() => api("POST", base + "/deletion-mark", { deleted: false }), t("deletion.unmarked_toast")) }
-      : { label: t("deletion.mark"), danger: true, onClick: run(() => api("POST", base + "/deletion-mark", { deleted: true }), markedText(r.posted)) });
+      : { label: t("deletion.mark"), danger: true, onClick: run(async () => warnPastShort(name, r.id, await api("POST", base + "/deletion-mark", { deleted: true })), markedText(r.posted)) });
   }
   rowMenu(x, y, items);
 }
@@ -6954,7 +6959,7 @@ async function documentForm(name, id) {
   // avval o'tkazishdan chiqaradi (serverda, bitta tranzaksiyada).
   const markBtn = id && doc.can_write !== false && !(posted && doc.can_unpost === false)
     ? deletionMarkButton(`/api/v1/documents/${enc(name)}/${enc(id)}`, deleted, slot,
-      "", () => render(), posted)
+      "", (res) => { warnPastShort(name, id, res); render(); }, posted)
     : null;
 
   // Shu hujjat ASOSIDA kiritilishi mumkin bo'lgan hujjat turlari (metadata'dagi
@@ -7043,8 +7048,9 @@ async function documentForm(name, id) {
       edit ? cmdTag("post_close", button(t("doc.post_and_close"), "", () => repostFlow(true))) : null,
       h("span", { class: "spacer" }),
       doc.can_unpost !== false ? cmdTag("unpost", button(t("doc.unpost"), "danger", async () => {
-        await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
+        const res = await api("POST", `/api/v1/documents/${enc(name)}/${enc(id)}/unpost`);
         toast(t("doc.unposted_toast"));
+        warnPastShort(name, id, res);
         dirtyGuard = null;
         render();
       })) : null,

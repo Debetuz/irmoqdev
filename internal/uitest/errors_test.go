@@ -78,9 +78,15 @@ script_inline: |
 `,
 }
 
-func errApp(t *testing.T) *app {
+func errApp(t *testing.T) *app { return errAppWith(t, nil) }
+
+// errAppWith - errApp, fayllardan bir qismi boşqa matn bilan.
+func errAppWith(t *testing.T, change map[string]string) *app {
 	return startAppWith(t, func(dir string) {
 		for name, text := range errSchema {
+			if v, ok := change[name]; ok {
+				text = v
+			}
 			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(text), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -442,4 +448,101 @@ func TestUI_PastShortage(t *testing.T) {
 	}
 	p.until("işlov natijasidagi matn", `window.__note.textContent.endsWith("«Asosiy bank hisobi»да етмайди: Сумма, етишмаяпти 5")`)
 
+}
+
+// Kirim keyinga surilsa yoki bekor qilinsa, undan keyingi çiqim minusda qoladi (O31): ogohlantiriş formada, qator menyusida,
+// öçirişga belgilaşda va guruhlab bekor qilişda; minus boşlangan payt körinadi, matn 4 tilda.
+func TestUI_PastNegative(t *testing.T) {
+	// Tartib qoidasi (sequence) keyingi harakat bölsa bekor qilişni taqiqlaydi: bu yerda oddiy qoldiq registri kerak.
+	const reg = "registers/moneyledger.yaml"
+	a := errAppWith(t, map[string]string{reg: strings.Replace(errSchema[reg], "sequence: true\n", "", 1)})
+	r := a.seed()
+	bank := a.create("/catalogs/MoneyPlaces", map[string]any{"title": "Asosiy bank hisobi"})
+	mk := func(name, amount, date string) string {
+		t.Helper()
+		body := map[string]any{"header": map[string]any{"place": bank, "amount": amount, "date": date}}
+		if name == "CashOut" {
+			body["sections"] = map[string]any{"goods": []any{map[string]any{"item": r.item, "quantity": "1"}}}
+		}
+		id := a.create("/documents/"+name, body)
+		a.call("POST", "/documents/"+name+"/"+id+"/post", map[string]any{}, nil)
+		return id
+	}
+	in := mk("CashIn", "900", "2026-03-01T09:00:00Z")
+	mk("CashOut", "700", "2026-03-05T10:00:00Z")
+	mk("CashIn", "50000", "2026-03-10T09:00:00Z")
+
+	p := newPage(t, a.url)
+	msg := `document.querySelector("#user-msgs .user-msg.warn")`
+	text := msg + `?.querySelector("span").firstChild.textContent`
+	date := func(v string) {
+		t.Helper()
+		if err := p.eval(`(() => { const e = document.querySelector("main input[type=datetime-local]"); e.value = "`+v+`"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := map[string]string{
+		"ru":      "Проверьте дату поступления и расходы после него.\n05.03.2026 10:00: По «Asosiy bank hisobi» не хватает остатка: Сумма, недостаёт 700",
+		"uz-Cyrl": "Кирим санасини ва ундан кейинги чиқимларни текширинг.\n05.03.2026 10:00: «Asosiy bank hisobi»да етмайди: Сумма, етишмаяпти 700",
+		"uz-Latn": "Kirim sanasini va undan keyingi çiqimlarni tekşiring.\n05.03.2026 10:00: «Asosiy bank hisobi»da yetmaydi: Summa, yetişmayapti 700",
+		"en":      "Check the receipt date and the expenses after it.\n2026-03-05 10:00: Not enough at \"Asosiy bank hisobi\": Amount, short by 700",
+	}
+	for _, lang := range []string{"en", "ru", "uz-Latn", "uz-Cyrl"} {
+		p.open("/#/document/CashIn")
+		if err := p.eval(fmt.Sprintf(`localStorage.setItem("irmoq_lang", %s)`, js(lang)), nil); err != nil {
+			t.Fatal(err)
+		}
+		p.open("/#/document/CashIn/" + in)
+		p.until("til "+lang, fmt.Sprintf(`i18n.lang === %s && state.meta && %s`, js(lang), cmd("save")))
+		date("2026-03-08T09:00")
+		p.click("saqlaş", cmd("save"))
+		p.until("ogohlantiriş", msg)
+		got := strings.ReplaceAll(p.str(text), "\u00a0", " ")
+		if !strings.HasSuffix(got, want[lang]) || rawText.MatchString(got) {
+			t.Errorf("%s: %q, kutilgan %q", lang, got, want[lang])
+		}
+		p.until("forma yangilandi", cmd("save"))
+		date("2026-03-01T09:00")
+		p.click("sanani qaytariş", cmd("save"))
+		p.until("tuzatilgaç ogohlantiriş yöq", "!"+msg)
+	}
+
+	short := text + `?.includes("05.03.2026 10:00: «Asosiy bank hisobi»да етмайди: Сумма, етишмаяпти 700")`
+	repost := func() {
+		t.Helper()
+		a.call("POST", "/documents/CashIn/"+in+"/post", map[string]any{}, nil)
+		p.open("/#/document/CashIn")
+		p.until("röyxat", `document.querySelector("main tbody tr")`)
+	}
+	p.open("/#/document/CashIn/" + in)
+	p.click("bekor qiliş", cmd("unpost"))
+	p.until("bekor qilişda ogohlantiriş", short)
+	p.until("bekor bölgan", cmd("post"))
+	p.screenshot("unpost")
+	p.click("qayta ötkaziş", cmd("post"))
+	p.until("qayta ötgaç ogohlantiriş yöq", "!"+msg)
+	p.until("ötkazilgan", cmd("unpost"))
+	p.click("belgilaş", cmd("mark"))
+	p.until("belgilaşda ogohlantiriş", short)
+	a.call("POST", "/documents/CashIn/"+in+"/deletion-mark", map[string]any{"deleted": false}, nil)
+
+	repost()
+	row := `[...document.querySelectorAll("main tbody tr")].find((e) => e.textContent.includes("01.03.2026 09:00"))`
+	p.click("qator menyusi", row+`?.querySelector(".row-act-btn")`)
+	p.click("menyudan bekor qiliş", byText("[role=menu] button, .row-menu button", `t("doc.unpost")`))
+	p.until("menyudan ogohlantiriş", short)
+
+	repost()
+	p.click("belgilaş", row+`?.querySelector('input[type="checkbox"]')`)
+	p.click("guruhlab bekor qiliş", byText(".group-bar button", `t("doc.group_unpost")`))
+	line := `document.querySelector('#group-result .group-past a[href="#/document/CashIn/` + in + `"]')`
+	p.until("guruh xulosasi", line)
+	if got := p.str(`document.querySelector("#group-result .group-past").textContent`); !strings.Contains(got, "Бекор қилинди, лекин олдинги саналарда қолдиқ минусга тушди (1 та ҳужжат)") || !strings.Contains(got, "05.03.2026 10:00: «Asosiy bank hisobi»да етмайди") {
+		t.Errorf("guruh xulosasi: %q", got)
+	}
+	p.screenshot("group")
+	if err := p.eval(`warnPastShort("CashIn", "x", { warnings: [{ code: "past_negative", info: { restricted: true } }] })`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.until("umumiy matn", `[...document.querySelectorAll("#user-msgs .user-msg.warn")].some((e) => e.querySelector("span").firstChild.textContent === t("doc.past_negative"))`)
 }

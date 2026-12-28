@@ -85,8 +85,8 @@ type Input struct {
 	// BalancesUpTo - qoldiqlar şu paytgaça öqiladi (upto.go): sanagaça tiklaş, undan keyingi hujjatlar ötkazilgan holda.
 	BalancesUpTo *time.Time
 
-	// CheckPast - `non_negative` registrda kamaygan kalitlar uçun Period paytidagi qoldiq ham hisoblansin (0.59);
-	// natija - Result.PastShortages, ötkazişga tösiq emas. Foydalanuvçi ötkazayotgan, sanasi bugun bölmagan hujjatda
+	// CheckPast - oldingi sanalardagi qoldiq ham tekşirilsin (storage.PastShortages): hujjat sanasida (Operative bölmasa) va
+	// WithReplaced harakatlari olingan oraliqda. Natija - Result.PastShortages, ötkazişga tösiq emas. Foydalanuvçi ötkazayotganda
 	// yoqiladi; qayta ötkazişda (api/repost.go) yoqilmaydi - u yerda tartibni navbatning özi tekşiradi.
 	CheckPast bool
 
@@ -128,7 +128,7 @@ type Result struct {
 	Messages []string
 	// Outbox — o'tkazishda navbatga qo'yilgan xabarlar soni (2026-12-07); chaqiruvchi yuboruvchini uyg'otadi.
 	Outbox int
-	// PastShortages - Input.CheckPast: hujjat ötdi, lekin öz sanasida qoldiq yetmagan (kirim keyinroq yozilgan).
+	// PastShortages - Input.CheckPast: hujjat ötdi, lekin öz sanasida yoki undan keyin (ShortageError.At) qoldiq yetmaydi.
 	PastShortages []*storage.ShortageError
 }
 
@@ -440,6 +440,21 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 
 	// ---- 6-qadam: registr bo'yicha guruhlangan yozuvlar (yuqorida tuzilgan) BulkInsert ----
 	var short []*storage.ShortageError // hamma registrdan yig'iladi: foydalanuvçi hammasini birdan körsin (0.61)
+	checkPast := func(r string) error {
+		if !in.CheckPast {
+			return nil
+		}
+		change := storage.PastChange{Added: byRegister[r], Removed: replaced[r]}
+		if !in.Operative {
+			change.Date = &in.Period
+		}
+		late, err := storage.PastShortages(ctx, tx, form, reg.Registers[r], nnActive[r], change)
+		if err != nil {
+			return fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+		*past = append(*past, late...)
+		return nil
+	}
 	for _, r := range registers {
 		if err := tx.BulkInsert(ctx, postgres.RegisterTable(r), byRegister[r]); err != nil {
 			if len(short) > 0 { // oldingi registrdagi yetişmovçilik - asosiy sabab, avvalgidek şu aytiladi
@@ -455,12 +470,10 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 				return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 			}
 			short = append(short, found...)
-			if in.CheckPast && len(short) == 0 {
-				late, err := storage.PastShortages(ctx, tx, form, rd, nn, byRegister[r], in.Period)
-				if err != nil {
-					return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+			if len(short) == 0 {
+				if err := checkPast(r); err != nil {
+					return nil, false, err
 				}
-				*past = append(*past, late...)
 			}
 		}
 	}
@@ -480,6 +493,11 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 		short = append(short, found...)
+		if len(short) == 0 {
+			if err := checkPast(r); err != nil {
+				return nil, false, err
+			}
+		}
 	}
 	if err := storage.Shortages(short); err != nil {
 		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)

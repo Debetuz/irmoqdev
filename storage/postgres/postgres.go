@@ -704,16 +704,68 @@ func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.B
 	if len(bq.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: BatchGetBalances: Resources bo'sh")
 	}
+	dimNames, dimCols, cond, args, err := keysCond(bq.Keys)
+	if err != nil {
+		return nil, err
+	}
+	resCols := make([]string, len(bq.Resources))
+	for i, r := range bq.Resources {
+		resCols[i] = pgColumnName(r)
+	}
+	plan := planBalance(tt, RegisterTable(bq.Register), dimCols, resCols, cond, args, bq.AsOf)
 
-	dimNames := sortedMapKeys(bq.Keys[0].Dims)
-	for _, k := range bq.Keys {
+	rows, types, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, false, ""), plan.args, dimNames, bq.Resources, false)
+	if err != nil {
+		return nil, err
+	}
+	return storage.RegisterKeys{TimePrecision: timePrecision}.BalancesByKey(bq.Keys, rows, types), nil
+}
+
+// firstNegative - storage.Tx.FirstNegative: From paytidagi qoldiq va undan keyingi har lahzaning harakati ustida yig'iladigan
+// summa; har kalitning birinçi manfiy qatori qaytadi. ORDER BY li oyna bir paytdagi qatorlarni özi birga qöşadi (RANGE).
+func firstNegative(ctx context.Context, q querier, tt *pgTotals, nq storage.NegativeQuery) (map[string]storage.Balance, error) {
+	if len(nq.Keys) == 0 {
+		return map[string]storage.Balance{}, nil
+	}
+	dimNames, dimCols, cond, args, err := keysCond(nq.Keys)
+	if err != nil {
+		return nil, err
+	}
+	table, res, dims := RegisterTable(nq.Register), pgColumnName(nq.Resource), strings.Join(dimCols, ", ")
+	plan := planBalance(tt, table, dimCols, []string{res}, cond, args, &nq.From)
+	arg := func(t time.Time) string {
+		plan.args = append(plan.args, t.Round(time.Microsecond))
+		return fmt.Sprintf("$%d::timestamptz", len(plan.args))
+	}
+	from := arg(nq.From)
+	later := fmt.Sprintf("%s AND %s > %s", cond, colPeriod, from)
+	if nq.To != nil {
+		later += fmt.Sprintf(" AND %s < %s", colPeriod, arg(*nq.To))
+	}
+	query := fmt.Sprintf(`SELECT %[1]s, %[2]s, %[3]s FROM (
+	SELECT %[1]s, %[2]s, %[3]s, ROW_NUMBER() OVER (PARTITION BY %[1]s ORDER BY %[3]s) AS irmoq_n FROM (
+		SELECT %[1]s, SUM(%[2]s) OVER (PARTITION BY %[1]s ORDER BY %[3]s) AS %[2]s, %[3]s FROM (
+			SELECT %[1]s, %[2]s, %[4]s AS %[3]s FROM (%[5]s) o
+			UNION ALL SELECT %[1]s, CASE WHEN %[6]s = 'receipt' THEN %[2]s ELSE -%[2]s END, %[3]s FROM %[7]s WHERE %[8]s) m) r
+	WHERE %[2]s < 0) f WHERE irmoq_n = 1`,
+		dims, res, colPeriod, from, balanceSQL(plan, dimCols, []string{res}, false, ""), colMovementKind, table, later)
+	rows, types, err := scanBalanceRows(ctx, q, query, plan.args, dimNames, []string{nq.Resource}, true)
+	if err != nil {
+		return nil, err
+	}
+	return storage.RegisterKeys{TimePrecision: timePrecision}.BalancesByKey(nq.Keys, rows, types), nil
+}
+
+// keysCond - kalitlar röyxati böyiça şart: ölçov nomlari, ustunlari, şart matni va argumentlari.
+func keysCond(keys []storage.BalanceKey) (dimNames, dimCols []string, cond string, args []any, err error) {
+	dimNames = sortedMapKeys(keys[0].Dims)
+	for _, k := range keys {
 		if !sameKeySet(dimNames, k.Dims) {
-			return nil, fmt.Errorf("postgres: BatchGetBalances: barcha kalitlar bir xil o'lchov to'plamiga ega bo'lishi kerak")
+			return nil, nil, "", nil, fmt.Errorf("postgres: qoldiq: barcha kalitlar bir xil o'lchov to'plamiga ega bo'lishi kerak")
 		}
 	}
 
-	table := RegisterTable(bq.Register)
-	dimCols := make([]string, len(dimNames))
+	dimCols = make([]string, len(dimNames))
 	for i, n := range dimNames {
 		dimCols[i] = pgColumnName(n)
 	}
@@ -722,16 +774,15 @@ func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.B
 	// qoldiq nol öqilardi. Bunday kalit bor bölsa şart "(a = $1 AND b IS NULL) OR ..." körinişida quriladi; yöq bölsa
 	// avvalgi (indeksga qulay) kortej körinişi qoladi.
 	hasNil := false
-	for _, k := range bq.Keys {
+	for _, k := range keys {
 		for _, dn := range dimNames {
 			if k.Dims[dn] == nil {
 				hasNil = true
 			}
 		}
 	}
-	var args []any
-	tuples := make([]string, len(bq.Keys))
-	for ki, k := range bq.Keys {
+	tuples := make([]string, len(keys))
+	for ki, k := range keys {
 		ph := make([]string, len(dimNames))
 		for di, dn := range dimNames {
 			if hasNil {
@@ -748,22 +799,11 @@ func batchGetBalances(ctx context.Context, q querier, tt *pgTotals, bq storage.B
 		}
 	}
 
-	resCols := make([]string, len(bq.Resources))
-	for i, r := range bq.Resources {
-		resCols[i] = pgColumnName(r)
-	}
-
-	cond := fmt.Sprintf("(%s) IN (%s)", strings.Join(dimCols, ", "), strings.Join(tuples, ", "))
+	cond = fmt.Sprintf("(%s) IN (%s)", strings.Join(dimCols, ", "), strings.Join(tuples, ", "))
 	if hasNil {
 		cond = "(" + strings.Join(tuples, " OR ") + ")"
 	}
-	plan := planBalance(tt, table, dimCols, resCols, cond, args, bq.AsOf)
-
-	rows, types, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, false, ""), plan.args, dimNames, bq.Resources)
-	if err != nil {
-		return nil, err
-	}
-	return storage.RegisterKeys{TimePrecision: timePrecision}.BalancesByKey(bq.Keys, rows, types), nil
+	return dimNames, dimCols, cond, args, nil
 }
 
 // signedSumSQL — harakatlar jadvalidagi resursning yo'nalish bo'yicha ishoralangan
@@ -870,8 +910,9 @@ const timePrecision = time.Microsecond
 // TimePrecision - qarang storage.Engine.
 func (e *Engine) TimePrecision() time.Duration { return timePrecision }
 
-// scanBalanceRows — balanceSQL natijasini o'qiydi (dims + resurslar matn). Ikkinçi natija - ölçov ustunlarining turi.
-func scanBalanceRows(ctx context.Context, q querier, query string, args []any, dimNames, resNames []string) ([]storage.BalanceRow, map[string]metadata.DataType, error) {
+// scanBalanceRows — balanceSQL natijasini o'qiydi (dims + resurslar matn). Ikkinçi natija - ölçov ustunlarining turi. at - oxirgi
+// ustun payt (firstNegative).
+func scanBalanceRows(ctx context.Context, q querier, query string, args []any, dimNames, resNames []string, at bool) ([]storage.BalanceRow, map[string]metadata.DataType, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, nil, translateError(err)
@@ -893,6 +934,10 @@ func scanBalanceRows(ctx context.Context, q querier, query string, args []any, d
 		for i := range raw {
 			ptrs[i] = &raw[i]
 		}
+		var moment time.Time
+		if at {
+			ptrs = append(ptrs, &moment)
+		}
 		if err := rows.Scan(ptrs...); err != nil {
 			return nil, nil, translateError(err)
 		}
@@ -904,7 +949,7 @@ func scanBalanceRows(ctx context.Context, q querier, query string, args []any, d
 		for i, r := range resNames {
 			res[r] = fmt.Sprintf("%v", normalizeScanned(raw[len(dimNames)+i]))
 		}
-		out = append(out, storage.BalanceRow{Dims: dims, Resources: res})
+		out = append(out, storage.BalanceRow{Dims: dims, At: moment.UTC(), Resources: res})
 	}
 	return out, types, translateError(rows.Err())
 }
@@ -960,7 +1005,7 @@ func listBalances(ctx context.Context, q querier, totals map[string]*pgTotals, l
 	if lq.Offset > 0 {
 		tail += fmt.Sprintf(" OFFSET %d", lq.Offset)
 	}
-	out, _, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, lq.HideZero, tail), plan.args, lq.Dimensions, lq.Resources)
+	out, _, err := scanBalanceRows(ctx, q, balanceSQL(plan, dimCols, resCols, lq.HideZero, tail), plan.args, lq.Dimensions, lq.Resources, false)
 	if err != nil && noSuchDim(lq.Filter, err) {
 		return nil, nil
 	}
@@ -1039,6 +1084,13 @@ func (t *pgTx) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (ma
 	return readKeys(ctx, t.tx, RegisterTable(q.Register), q.Keys, map[string]storage.Balance{}, func(keys []storage.BalanceKey) (map[string]storage.Balance, error) {
 		q.Keys = keys
 		return batchGetBalances(ctx, t.tx, t.totals[RegisterTable(q.Register)], q)
+	})
+}
+
+func (t *pgTx) FirstNegative(ctx context.Context, q storage.NegativeQuery) (map[string]storage.Balance, error) {
+	return readKeys(ctx, t.tx, RegisterTable(q.Register), q.Keys, map[string]storage.Balance{}, func(keys []storage.BalanceKey) (map[string]storage.Balance, error) {
+		q.Keys = keys
+		return firstNegative(ctx, t.tx, t.totals[RegisterTable(q.Register)], q)
 	})
 }
 

@@ -982,20 +982,101 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 	if len(bq.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: BatchGetBalances: Resources bo'sh")
 	}
-	dimNames := sortedKeys2(bq.Keys[0].Dims)
-	if len(dimNames) == 0 {
-		return nil, fmt.Errorf("sqlite: BatchGetBalances: kalitda o'lchov yo'q")
-	}
-	for _, k := range bq.Keys {
-		if !sameKeySet(dimNames, k.Dims) {
-			return nil, fmt.Errorf("sqlite: BatchGetBalances: barcha kalitlar bir xil o'lchov to'plamiga ega bo'lishi kerak")
-		}
-	}
-
 	table := RegisterTable(bq.Register)
 	cols, err := e.tableColumns(ctx, conn, table)
 	if err != nil {
 		return nil, err
+	}
+	kc, err := e.keysCond(table, cols, bq.Keys)
+	if err != nil {
+		return nil, err
+	}
+	resCols := make([]string, len(bq.Resources))
+	resKinds := make([]column, len(bq.Resources))
+	for i, r := range bq.Resources {
+		col, err := lookupColumn(cols, table, r)
+		if err != nil {
+			return nil, err
+		}
+		resCols[i], resKinds[i] = sqliteColumnName(r), col
+	}
+	plan, err := planBalance(e.cfg().totals[table], table, kc.cols, resCols, resKinds, kc.cond, kc.args, bq.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := scanBalanceRows(ctx, conn, balanceSQL(plan, kc.cols, false, ""), plan.args, kc.names, kc.kinds, bq.Resources, resKinds, table, false)
+	if err != nil {
+		return nil, err
+	}
+	return storage.KeysOf(e).BalancesByKey(bq.Keys, rows, e.cfg().dimTypes[table]), nil
+}
+
+// firstNegative - storage.Tx.FirstNegative; sörov postgres'dagi bilan bir xil tuzilgan.
+func (e *Engine) firstNegative(ctx context.Context, conn execQuerier, nq storage.NegativeQuery) (map[string]storage.Balance, error) {
+	if len(nq.Keys) == 0 {
+		return map[string]storage.Balance{}, nil
+	}
+	table := RegisterTable(nq.Register)
+	cols, err := e.tableColumns(ctx, conn, table)
+	if err != nil {
+		return nil, err
+	}
+	kc, err := e.keysCond(table, cols, nq.Keys)
+	if err != nil {
+		return nil, err
+	}
+	kind, err := lookupColumn(cols, table, nq.Resource)
+	if err != nil {
+		return nil, err
+	}
+	res, dims := sqliteColumnName(nq.Resource), strings.Join(kc.cols, ", ")
+	plan, err := planBalance(e.cfg().totals[table], table, kc.cols, []string{res}, []column{kind}, kc.cond, kc.args, &nq.From)
+	if err != nil {
+		return nil, err
+	}
+	plan.sums[0] += " AS " + res
+	value, err := scalarExpr(table, res, kind)
+	if err != nil {
+		return nil, err
+	}
+	later := fmt.Sprintf("%s AND %s > ?", kc.cond, colPeriod)
+	args := append([]any{formatTime(nq.From)}, plan.args...)
+	args = append(append(args, kc.args...), formatTime(nq.From))
+	if nq.To != nil {
+		later += fmt.Sprintf(" AND %s < ?", colPeriod)
+		args = append(args, formatTime(*nq.To))
+	}
+	query := fmt.Sprintf(`SELECT %[1]s, %[2]s, %[3]s FROM (
+	SELECT %[1]s, %[2]s, %[3]s, ROW_NUMBER() OVER (PARTITION BY %[1]s ORDER BY %[3]s) AS irmoq_n FROM (
+		SELECT %[1]s, SUM(%[2]s) OVER (PARTITION BY %[1]s ORDER BY %[3]s) AS %[2]s, %[3]s FROM (
+			SELECT %[1]s, %[2]s, ? AS %[3]s FROM (%[4]s) o
+			UNION ALL SELECT %[1]s, CASE WHEN %[5]s = 'receipt' THEN %[8]s ELSE -(%[8]s) END, %[3]s FROM %[6]s WHERE %[7]s) m) r
+	WHERE %[2]s < 0) f WHERE irmoq_n = 1`,
+		dims, res, colPeriod, balanceSQL(plan, kc.cols, false, ""), colMovementKind, table, later, value)
+	rows, err := scanBalanceRows(ctx, conn, query, args, kc.names, kc.kinds, []string{nq.Resource}, []column{kind}, table, true)
+	if err != nil {
+		return nil, err
+	}
+	return storage.KeysOf(e).BalancesByKey(nq.Keys, rows, e.cfg().dimTypes[table]), nil
+}
+
+// keyCond - kalitlar röyxati böyiça şart: ölçov nomlari, ustunlari va turlari, şart matni va argumentlari.
+type keyCond struct {
+	names, cols []string
+	kinds       []column
+	cond        string
+	args        []any
+}
+
+func (e *Engine) keysCond(table string, cols map[string]column, keys []storage.BalanceKey) (*keyCond, error) {
+	dimNames := sortedKeys2(keys[0].Dims)
+	if len(dimNames) == 0 {
+		return nil, fmt.Errorf("sqlite: qoldiq: kalitda o'lchov yo'q")
+	}
+	for _, k := range keys {
+		if !sameKeySet(dimNames, k.Dims) {
+			return nil, fmt.Errorf("sqlite: qoldiq: barcha kalitlar bir xil o'lchov to'plamiga ega bo'lishi kerak")
+		}
 	}
 	dimCols := make([]string, len(dimNames))
 	dimKinds := make([]column, len(dimNames))
@@ -1007,20 +1088,11 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 		dimCols[i] = sqliteColumnName(n)
 		dimKinds[i] = col
 	}
-	resCols := make([]string, len(bq.Resources))
-	resKinds := make([]column, len(bq.Resources))
-	for i, r := range bq.Resources {
-		col, err := lookupColumn(cols, table, r)
-		if err != nil {
-			return nil, err
-		}
-		resCols[i], resKinds[i] = sqliteColumnName(r), col
-	}
 
 	// Ixtiyoriy ölçov böş bölsa bazada NULL (2026-12-19): `IN` va `=` NULL bilan hech qaçon mos kelmaydi - qoldiq nol
 	// öqilardi. Bunday kalit bor bölsa şart "(a = ? AND b IS NULL) OR ..." körinişida quriladi.
 	hasNil := false
-	for _, k := range bq.Keys {
+	for _, k := range keys {
 		for _, dn := range dimNames {
 			if k.Dims[dn] == nil {
 				hasNil = true
@@ -1028,13 +1100,13 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 		}
 	}
 	var condArgs []any
-	tuples := make([]string, len(bq.Keys))
-	for ki, k := range bq.Keys {
+	tuples := make([]string, len(keys))
+	for ki, k := range keys {
 		var parts []string
 		for di, dn := range dimNames {
 			v, err := e.dimValue(table, dn, dimKinds[di], k.Dims[dn])
 			if err != nil {
-				return nil, fmt.Errorf("sqlite: BatchGetBalances: %s.%s: %w", table, dimCols[di], err)
+				return nil, fmt.Errorf("sqlite: qoldiq: %s.%s: %w", table, dimCols[di], err)
 			}
 			if hasNil {
 				parts = append(parts, dimEq(dimCols[di], v, &condArgs))
@@ -1052,20 +1124,11 @@ func (e *Engine) batchGetBalances(ctx context.Context, conn execQuerier, bq stor
 	if hasNil {
 		cond = "(" + strings.Join(tuples, " OR ") + ")"
 	} else if len(dimCols) == 1 {
-		cond = fmt.Sprintf("%s IN (%s)", dimCols[0], strings.TrimSuffix(strings.Repeat("?, ", len(bq.Keys)), ", "))
+		cond = fmt.Sprintf("%s IN (%s)", dimCols[0], strings.TrimSuffix(strings.Repeat("?, ", len(keys)), ", "))
 	} else {
 		cond = fmt.Sprintf("(%s) IN (VALUES %s)", strings.Join(dimCols, ", "), strings.Join(tuples, ", "))
 	}
-
-	plan, err := planBalance(e.cfg().totals[table], table, dimCols, resCols, resKinds, cond, condArgs, bq.AsOf)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := scanBalanceRows(ctx, conn, balanceSQL(plan, dimCols, false, ""), plan.args, dimNames, dimKinds, bq.Resources, resKinds, table)
-	if err != nil {
-		return nil, err
-	}
-	return storage.KeysOf(e).BalancesByKey(bq.Keys, rows, e.cfg().dimTypes[table]), nil
+	return &keyCond{names: dimNames, cols: dimCols, kinds: dimKinds, cond: cond, args: condArgs}, nil
 }
 
 // balancePlan — qoldiq o'qish rejasi (postgres bilan bir xil g'oya): manba —
@@ -1165,7 +1228,7 @@ func balanceSQL(p balancePlan, dimCols []string, hideZero bool, tail string) str
 }
 
 // scanBalanceRows — balanceSQL natijasini o'qiydi.
-func scanBalanceRows(ctx context.Context, conn execQuerier, query string, args []any, dimNames []string, dimKinds []column, resNames []string, resKinds []column, table string) ([]storage.BalanceRow, error) {
+func scanBalanceRows(ctx context.Context, conn execQuerier, query string, args []any, dimNames []string, dimKinds []column, resNames []string, resKinds []column, table string, at bool) ([]storage.BalanceRow, error) {
 	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, translateError(err)
@@ -1179,8 +1242,20 @@ func scanBalanceRows(ctx context.Context, conn execQuerier, query string, args [
 		for i := range raw {
 			ptrs[i] = &raw[i]
 		}
+		var moment any
+		if at {
+			ptrs = append(ptrs, &moment)
+		}
 		if err := rows.Scan(ptrs...); err != nil {
 			return nil, translateError(err)
+		}
+		row := storage.BalanceRow{}
+		if at {
+			v, err := fromDBValue(column{kind: kindTimestamp}, moment)
+			if err != nil {
+				return nil, fmt.Errorf("sqlite: balans: %s.%s: %w", table, colPeriod, err)
+			}
+			row.At, _ = v.(time.Time)
 		}
 		dims := make(map[string]any, len(dimNames))
 		for i, n := range dimNames {
@@ -1198,7 +1273,8 @@ func scanBalanceRows(ctx context.Context, conn execQuerier, query string, args [
 			}
 			res[r] = formatDecimal(d, resKinds[i])
 		}
-		out = append(out, storage.BalanceRow{Dims: dims, Resources: res})
+		row.Dims, row.Resources = dims, res
+		out = append(out, row)
 	}
 	return out, translateError(rows.Err())
 }
@@ -1277,7 +1353,7 @@ func (e *Engine) listBalances(ctx context.Context, conn execQuerier, lq storage.
 	case lq.Offset > 0:
 		tail += fmt.Sprintf(" LIMIT -1 OFFSET %d", lq.Offset)
 	}
-	return scanBalanceRows(ctx, conn, balanceSQL(plan, dimCols, lq.HideZero, tail), plan.args, lq.Dimensions, dimKinds, lq.Resources, resKinds, table)
+	return scanBalanceRows(ctx, conn, balanceSQL(plan, dimCols, lq.HideZero, tail), plan.args, lq.Dimensions, dimKinds, lq.Resources, resKinds, table, false)
 }
 
 func sameKeySet(names []string, m map[string]any) bool {
@@ -1337,6 +1413,10 @@ func (t *sqliteTx) Lock(ctx context.Context, keys []storage.LockKey) error { ret
 
 func (t *sqliteTx) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
 	return t.e.batchGetBalances(ctx, t.tx, q)
+}
+
+func (t *sqliteTx) FirstNegative(ctx context.Context, q storage.NegativeQuery) (map[string]storage.Balance, error) {
+	return t.e.firstNegative(ctx, t.tx, q)
 }
 
 // ListBalances — storage.Tx: Engine.ListBalances bilan bir xil SQL, USHBU tranzaksiya ichida.
