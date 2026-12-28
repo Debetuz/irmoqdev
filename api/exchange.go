@@ -1059,6 +1059,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		if len(failed) > 0 {
 			return fmt.Errorf("%w; xabar qabul qilinmadi, quyidagi hujjatlar qayta ötmadi va qayta ötkaziş navbatiga tuşdi: %s", cause, strings.Join(failed, "; "))
 		}
+		if noReply(cause) {
+			return fmt.Errorf("%w; xabar qabul qilingani tasdiqlanmadi, keyingi sinxronlaşda qayta yuboriladi", cause)
+		}
 		return fmt.Errorf("%w; xabar qabul qilinmadi, baza xabardan oldingi holatda (keyingi sinxronlaşda qayta yuboriladi)", cause)
 	}
 	defer func() {
@@ -1111,8 +1114,12 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 		uctx := document.WithUnpostTx(document.WithRowCheck(document.WithSchema(ctx, s.reg()), same), u.save)
 		if err := document.Unpost(uctx, s.Store, doc, o.ID); err != nil {
+			if u.unsure && noReply(err) { // Commit bajarilgan bölişi mumkin
+				open = append(open, unpostedItem{doc: doc, u: u})
+			}
 			return compensate(fmt.Errorf("Document.%s %s: o'tkazishdan chiqarilmadi: %w", doc.Name, o.ID, err))
 		}
+		u.unsure = false
 		open = append(open, unpostedItem{doc: doc, u: u})
 		versions[o.ID], visible[o.ID] = u.Version, true
 		if s.editPause != nil {
@@ -1174,9 +1181,19 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		return settleQueued(ctx, tx, settled...)
 	})
 	if err != nil {
+		if noReply(err) { // xabar yozilgan bölişi mumkin: qaysi yozuvlar bazada bölsa, öşalar bajariladi
+			for _, x := range accepted {
+				if x.u.unsure {
+					open = append(open, x)
+				}
+			}
+		}
 		return compensate(err)
 	}
 	open = accepted
+	for _, x := range open {
+		x.u.unsure = false
+	}
 	if s.editWritten != nil {
 		s.editWritten()
 	}

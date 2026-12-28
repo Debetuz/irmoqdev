@@ -6366,3 +6366,13 @@ versiyasi mos kelmasa uni qaytarib yozardi: "şu amalning öz yozgani" bilan "bo
   hisoblanadi, uning özi esa eskirgan versiya bilan rad etiladi - maʼlumot buzilmaydi.
 - Çegara: şu 10-15 daqiqa içida hujjat ikkinçi serverda qoralama bölib körinadi. Tahrir ortasida boşqa server yozgan maydon
   tahrir muvaffaqiyatli bölsa u bilan birga ötadi (reja, O26).
+
+**COMMIT javobi yöqolsa** (`noReply`, `awaitRecord`). Aloqa aynan Commit paytida uzilsa, dastur xato oladi, baza esa
+tranzaksiyani bajargan bölişi mumkin. Avval bekor qilişdan kelgan har qanday xato "hujjatga tegilmagan" deb tuşunilardi.
+
+- **Javob bazaning özidan olinadi:** tiklaş yozuvi bekor qiliş bilan bitta tranzaksiyada, demak yozuv bor - hujjat bekor bölgan.
+- **Oldin öşa tranzaksiya tugaşi kutiladi.** Aloqa uzilgan, lekin baza Commit'ni endi bajarayotgan bölişi mumkin: darhol
+  qaralsa yozuv yöq körinib, bir zumdan keyin paydo bölardi. Öşa kalitga yozib körib, bekor qilinadi - baza bunda oldingi
+  tranzaksiya tugaşini kutadi.
+- **Foydalanuvçi baribir xato oladi,** muvaffaqiyat emas: tahriri yozilmagan, hujjat eski mazmuni bilan ötkazilgan. Oxirgi
+  qadamning (ötkazişning) javobi yöqolsa tahrir yozilgan böladi, xabarda bu aytilmaydi - formani qayta oçganda körinadi.

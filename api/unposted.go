@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -51,6 +52,14 @@ type unpostedDoc struct {
 	At       time.Time `json:"at"`
 	Origin   string    `json:"origin,omitempty"`   // almaşuv: tiklaş şu tugunga özgariş bölib qaytmaydi
 	Accepted bool      `json:"accepted,omitempty"` // almaşuv xabari yozilgan: hozirgi mazmun ötkaziladi, Fields'da faqat sana
+
+	unsure bool // yozuv saqlanayotgan tranzaksiyaning Commit javobi kelmagan: u bazada bölişi ham, bölmasligi ham mumkin
+}
+
+// noReply - baza kutilmagan xato berdi (aloqa uzildi): Commit bajarilgan bölişi mumkin.
+func noReply(err error) bool {
+	status, _ := classify(err)
+	return status >= http.StatusInternalServerError
 }
 
 // newUnposted - ötkazilgan hujjatning yozuvi; bazaga save bilan tuşadi. header, sections - fetchDocument natijasi.
@@ -95,8 +104,9 @@ func unpostedKey(doc, id string) string { return unpostedPrefix + doc + "/" + id
 
 func (u *unpostedDoc) key() string { return unpostedKey(u.Object, u.ID) }
 
-// save - bekor qiliş tranzaksiyasi içida (document.WithUnpostTx).
+// save - bekor qiliş tranzaksiyasi içida (document.WithUnpostTx). Tranzaksiya yakunini çaqiruvçi u.unsure ga yozadi.
 func (u *unpostedDoc) save(ctx context.Context, tx storage.Tx) error {
+	u.unsure = true
 	ts, ok := tx.(storage.SettingsStore)
 	if !ok {
 		return nil
@@ -211,6 +221,32 @@ func (s *Server) currentUnposted(ctx context.Context, doc *metadata.DocumentDef,
 	return rec, &recs[0], nil
 }
 
+var errCommitUnknown = errors.New("baza tranzaksiya yakunini tasdiqlamadi")
+
+// awaitRecord - Commit javobi yöqolgan (unsure): öşa tranzaksiya bazada hali bajarilayotgan bölişi mumkin. Şu kalitga yoziş
+// uning tugaşini kutadi (özi bekor qilinadi); şundan keyin yozuv bazada bormi, yöqmi - aniq.
+func (s *Server) awaitRecord(ctx context.Context, u *unpostedDoc) error {
+	if !u.unsure {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	undo := errors.New("bekor")
+	err := s.inTx(ctx, func(tx storage.Tx) error {
+		if ts, ok := tx.(storage.SettingsStore); ok {
+			if err := ts.SetSetting(ctx, u.key(), ""); err != nil {
+				return err
+			}
+		}
+		return undo
+	})
+	if err != undo {
+		return fmt.Errorf("%w: %w", errCommitUnknown, err)
+	}
+	u.unsure = false
+	return nil
+}
+
 type exactVersionKey struct{}
 
 // withExactVersion - postStoredCtx hujjatni faqat şu versiyada ötkazadi, aks holda errRestoreChanged.
@@ -226,8 +262,21 @@ func checkExactVersion(ctx context.Context, header storage.Record) error {
 }
 
 // restoreUnposted - hujjatning ötkazilgan mazmunini qaytarib, uni ötkazadi. Kelişuv va töliqlik söralmaydi: şu mazmun
-// ötkazilgan edi (withPostedBefore). Hujjat keyin özgargan bölsa unga tegilmaydi - errRestoreChanged.
+// ötkazilgan edi (withPostedBefore). Hujjat keyin özgargan bölsa unga tegilmaydi - errRestoreChanged. Oraliqdagi Commit javobi
+// yöqolsa yoki hujjatni kimdir şu payt yozsa holat qaytadan öqiladi.
 func (s *Server) restoreUnposted(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc) error {
+	for try := 1; ; try++ {
+		err := s.awaitRecord(ctx, u)
+		if err == nil {
+			err = s.restoreOnce(ctx, doc, u)
+		}
+		if err == nil || try == 3 || !noReply(err) && !errors.Is(err, storage.ErrStaleState) || errors.Is(err, errCommitUnknown) {
+			return err
+		}
+	}
+}
+
+func (s *Server) restoreOnce(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc) error {
 	rec, cur, err := s.currentUnposted(ctx, doc, u)
 	if err != nil || rec == nil {
 		return err
@@ -268,6 +317,9 @@ const changedPrint = "changed"
 // queueUnposted - ötkazilgan mazmunini qaytarib bölmagan hujjat qayta ötkaziş navbatiga tuşadi: ogohlantiriş, sahifa va
 // «Davom etiş» uni körsatadi va sababi tuzatilgaç ötkazadi.
 func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc, cause error) error {
+	if u.unsure { // hujjat bekor bölganmi, nomaʼlum
+		return errCommitUnknown
+	}
 	rec, cur, err := s.currentUnposted(ctx, doc, u)
 	if err != nil || rec == nil {
 		return err

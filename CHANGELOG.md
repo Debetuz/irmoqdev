@@ -75,6 +75,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «Ketma-ketlikni tiklaş» sahifasidagi navbatga tuşadi (`restore_changed`, 4 tilda), kelişuvi şart bölsa kelişuv soraladi.
   Ataylab bekor qilingani yoki öçirişga belgilangani qayta ötkazilmaydi. Öçgan server qoldirgan hujjatni işlab turgani
   10-15 daqiqada özi tiklaydi. Testlar: `TestUnposted_ChangedMeanwhile`, `TestUnposted_AcceptedChanged`.
+- **Baza javobi aynan yozuv paytida yöqolsa ham hujjat jimgina qoralamada qolmaydi.** Bekor qiliş bazada bajarilib, javobi
+  yetib kelmasa, dastur "heç narsa özgarmagan" deb hisoblar, hujjat esa ötkazilmagan holda qolardi. Endi dastur bazadan
+  haqiqatan nima yozilganini aniqlaydi va hujjatni ötkazilgan holatiga qaytaradi; almaşuvda ham şunday. Baza hali javob
+  bermayotgan bölsa hujjat band turadi, baza qaytgaç özi tiklanadi. Test: `TestUnposted_LostCommit`.
 - **Vaqtinça bekor qilingan hujjat boşqa bazaga qoralama bölib ketmaydi.** Qayta ötkaziş navbati töxtab turganda yoki hujjat
   tahrirlanayotganda almaşuv yurgizilsa, u boşqa bazada ham ötkazişdan çiqib qolardi. Testlar: `TestExchange_QueueStopped`,
   `TestExchange_QueueStoppedApproval`, `TestExchange_EditInProgress`.

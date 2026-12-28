@@ -234,7 +234,7 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	}
 	var rr *repostRestoreError
 	if errors.As(err, &rr) {
-		out.Unposted = true
+		out.Unposted = rr.unposted()
 		if x := s.errorInfo(ctx, p, rr.restore); x != nil && (x.Restricted || x.shortHidden) {
 			out.Restricted = true // ikkinçi sabab (tiklaş nega bölmagani) ham matnda bor
 		}

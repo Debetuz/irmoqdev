@@ -1209,6 +1209,12 @@ and vet steps. Failed tests are printed as annotations on the run page.
     record or another token means the document is already settled. Bind a new
     write path of a temporary unpost the same way, and never write the stored
     content with version -1.
+    **An error from COMMIT does not mean "nothing changed" (2026-12-28).** When
+    the reply is lost (`noReply`) the transaction may have been applied, now or
+    a moment later. `save` sets `unsure`; the caller clears it only after a
+    confirmed commit, otherwise it runs the normal compensation, where
+    `awaitRecord` waits for that transaction to end and the stored record
+    tells what really happened.
 
 ## Workflow discipline
 

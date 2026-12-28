@@ -234,8 +234,12 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 	ctx = context.WithoutCancel(ctx)
 	uctx := document.WithRowCheck(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), same)
 	if err := document.Unpost(document.WithUnpostTx(uctx, u.save), s.Store, doc, id); err != nil {
-		return time.Time{}, err // hech narsa o'zgarmagan
+		if !u.unsure || !noReply(err) {
+			return time.Time{}, err // hech narsa o'zgarmagan
+		}
+		return time.Time{}, s.takeBack(ctx, doc, u, err) // Commit bajarilgan bölişi mumkin
 	}
+	u.unsure = false
 	defer func() {
 		if p := recover(); p != nil { // dastur xatosi: hujjat qaytariladi, xato esa odatdagidek jurnalga tuşadi
 			if err := s.restoreUnposted(ctx, doc, u); err != nil {
@@ -258,15 +262,21 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 		}
 		cause = err
 	}
-	// Kompensatsiya: ötkazilgan mazmuni qaytariladi; u ham ötmasa hujjat qayta ötkaziş navbatida körinadi.
-	if err := s.restoreUnposted(ctx, doc, u); err != nil {
-		rerr := &repostRestoreError{cause: cause, restore: err}
-		if s.queueUnposted(ctx, doc, u, err) != nil {
-			rerr.later = func(done func()) { go s.restoreLater(ctx, doc, u, done) }
-		}
-		return time.Time{}, rerr
+	return time.Time{}, s.takeBack(ctx, doc, u, cause)
+}
+
+// takeBack - kompensatsiya: hujjatning ötkazilgan mazmuni qaytariladi; u ham ötmasa hujjat qayta ötkaziş navbatida körinadi.
+// Natija - foydalanuvçiga aytiladigan xato: cause (hujjat avvalgi mazmuni bilan ötkazilgan) yoki repostRestoreError.
+func (s *Server) takeBack(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc, cause error) error {
+	err := s.restoreUnposted(ctx, doc, u)
+	if err == nil {
+		return cause
 	}
-	return time.Time{}, cause // hujjat avvalgi mazmuni bilan o'tkazilgan
+	rerr := &repostRestoreError{cause: cause, restore: err}
+	if s.queueUnposted(ctx, doc, u, err) != nil {
+		rerr.later = func(done func()) { go s.restoreLater(ctx, doc, u, done) }
+	}
+	return rerr
 }
 
 // repostRestoreError — qayta o'tkazish ham, eski holatni tiklash ham o'tmadi. Status va kod asl xatoga ko'ra
@@ -277,7 +287,13 @@ type repostRestoreError struct {
 	later          func(done func())
 }
 
+// unposted - hujjat haqiqatan ötkazilmagan; baza bekor qilişni tasdiqlamagan bölsa bu nomaʼlum.
+func (e *repostRestoreError) unposted() bool { return !errors.Is(e.restore, errCommitUnknown) }
+
 func (e *repostRestoreError) Error() string {
+	if !e.unposted() {
+		return hookMessage(e.cause)
+	}
 	return fmt.Sprintf("%v; hujjatni avvalgi holatiga qaytarib bo'lmadi (%v) - u hozir o'tkazilmagan, tekshirib qayta o'tkazing",
 		hookMessage(e.cause), hookMessage(e.restore))
 }
