@@ -34,6 +34,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- **Tahrirlanayotgan ötkazilgan hujjat jimgina qoralamada qolmaydi.** Ötkazilgan hujjatni saqlaş uç qadam: eski
+  harakatlarni oliş, yangi mazmunni yoziş, ötkaziş. Birinçisidan keyin sahifa yopilsa, aloqa uzilsa yoki dastur öçirilsa,
+  hujjat ötkazilmagan holda qolar va bu heç qayerda körinmasdi. Endi amal sörov uzilsa ham oxirigaça boradi; dastur
+  majburan öçirilgan bölsa, keyingi işga tuşişda hujjat ötkazilgan mazmuniga qaytadi; baza vaqtinça javob bermasa, u qaytgaç
+  özi tiklanadi. Tiklab bölmasa (masalan qoldiqni boşqa hujjat işlatgan) hujjat sababi bilan «Ketma-ketlikni tiklaş»
+  sahifasidagi navbatga tuşadi. Testlar: `TestEditInterrupted`, `TestRun_RestoresInterruptedEdit`.
 - Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
 
 ## 0.61.0 (2026-12-28)

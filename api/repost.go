@@ -47,6 +47,7 @@ import (
 const (
 	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan (guruhlari - storage.SequenceMark)
 	settingRepostQueue  = "repost_queue"              // JSON navbat; bo'sh — navbat yo'q
+	settingRepostLock   = "repost_queue_lock"         // qiymatsiz: navbatni özgartiruvçi tranzaksiyalar navbati (lockRepostQueue)
 	settingRepostLast   = "repost_last"               // JSON: oxirgi qayta ötkaziş natijasi (repostReport)
 	settingRepostClear  = "repost_cleared"            // JSON: belgi oxirgi marta qölda olib taşlangani (repostClear)
 )
@@ -86,6 +87,19 @@ type repostReport struct {
 	To       *time.Time       `json:"to,omitempty"` // sanagaça tiklangan bölsa
 }
 
+// readRepostReport - oxirgi natija; nil - hali bölmagan.
+func readRepostReport(ctx context.Context, ss storage.SettingsStore) (*repostReport, error) {
+	v, ok, err := ss.Setting(ctx, settingRepostLast)
+	if err != nil || !ok || v == "" {
+		return nil, err
+	}
+	var rep repostReport
+	if err := json.Unmarshal([]byte(v), &rep); err != nil {
+		return nil, fmt.Errorf("oxirgi qayta o'tkazish natijasi buzilgan: %w", err)
+	}
+	return &rep, nil
+}
+
 func (s *Server) saveRepostReport(ctx context.Context, ss storage.SettingsStore, res repostResult, to *time.Time) error {
 	b, err := json.Marshal(repostReport{At: time.Now().UTC(), Done: len(res.failed) == 0, Reposted: res.done, Failed: orEmpty(res.failed), Late: orEmpty(res.late), To: to})
 	if err != nil {
@@ -96,13 +110,9 @@ func (s *Server) saveRepostReport(ctx context.Context, ss storage.SettingsStore,
 
 // lastRepost - oxirgi natija; ötmaganlar röyxatidan keyin ötkazilgan yoki öçirilganlari (left'da yöqlari) çiqariladi.
 func (s *Server) lastRepost(ctx context.Context, ss storage.SettingsStore, left []repostItem) (*repostReport, error) {
-	v, ok, err := ss.Setting(ctx, settingRepostLast)
-	if err != nil || !ok || v == "" {
+	rep, err := readRepostReport(ctx, ss)
+	if err != nil || rep == nil {
 		return nil, err
-	}
-	var rep repostReport
-	if err := json.Unmarshal([]byte(v), &rep); err != nil {
-		return nil, fmt.Errorf("oxirgi qayta o'tkazish natijasi buzilgan: %w", err)
 	}
 	open := make(map[string]bool, len(left))
 	for _, it := range left {
@@ -115,7 +125,7 @@ func (s *Server) lastRepost(ctx context.Context, ss storage.SettingsStore, left 
 		}
 	}
 	rep.Failed = failed
-	return &rep, nil
+	return rep, nil
 }
 
 type repostItem struct {
@@ -153,6 +163,19 @@ func (s *Server) loadRepostQueue(ctx context.Context) (*repostQueue, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readRepostQueue(ctx, ss)
+}
+
+// lockRepostQueue - navbatni tranzaksiya içida özgartiriş uçun öqiydi. Avval qulf qatori yoziladi: PostgreSQL'da ikkinçi
+// tranzaksiya şu yerda birinçisining Commit'ini kutadi va navbatning yangi holatini köradi (SQLite'da yozuvçi bitta).
+func lockRepostQueue(ctx context.Context, ts storage.SettingsStore) (*repostQueue, error) {
+	if err := ts.SetSetting(ctx, settingRepostLock, ""); err != nil {
+		return nil, err
+	}
+	return readRepostQueue(ctx, ts)
+}
+
+func readRepostQueue(ctx context.Context, ss storage.SettingsStore) (*repostQueue, error) {
 	v, ok, err := ss.Setting(ctx, settingRepostQueue)
 	if err != nil || !ok || v == "" {
 		return nil, err
@@ -799,6 +822,20 @@ type repostResult struct {
 	failed []map[string]any // ötmay qolganlari
 }
 
+// repostFailure - ötmagan hujjat va sababi (failed_list). Natija faqat administratorga beriladi (handleRepost,
+// handleRepostStatus) - nomlar yaşirilmaydi.
+func (s *Server) repostFailure(ctx context.Context, it repostItem, number any, e error) map[string]any {
+	c := s.errorCause(ctx, nil, e)
+	out := map[string]any{"doc": it.Doc, "id": it.ID, "number": number, "period": it.Period, "error": c.Error, "code": c.Code}
+	if c.Detail != "" {
+		out["detail"] = c.Detail
+	}
+	if c.Info != nil {
+		out["info"] = c.Info
+	}
+	return out
+}
+
 // runRepost — 1) navbatdagi hali o'tkazilgan hujjatlarni TESKARI tartibda bekor qiladi; 2) o'tkazilmaganlarini
 // XRONOLOGIK tartibda qayta o'tkazadi. Har o'tkazilgan hujjat navbatdan chiqariladi (saqlanadi).
 //
@@ -824,18 +861,7 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 		posted, _ = recs[0].Fields["posted"].(bool)
 		return posted, recs[0].Fields["number"], nil
 	}
-	describe := func(it repostItem, number any, e error) map[string]any {
-		// Natija faqat administratorga beriladi (handleRepost, handleRepostStatus) - nomlar yaşirilmaydi.
-		c := s.errorCause(ctx, nil, e)
-		out := map[string]any{"doc": it.Doc, "id": it.ID, "number": number, "period": it.Period, "error": c.Error, "code": c.Code}
-		if c.Detail != "" {
-			out["detail"] = c.Detail
-		}
-		if c.Info != nil {
-			out["info"] = c.Info
-		}
-		return out
-	}
+	describe := func(it repostItem, number any, e error) map[string]any { return s.repostFailure(ctx, it, number, e) }
 	// Hujjatning özidagi sabab (qoldiq, davr, skript xatosi) - boşqa hujjatlar davom etadi; tizim xatosida töxtaladi.
 	business := func(e error) bool {
 		status, _ := classify(e)

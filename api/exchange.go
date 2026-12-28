@@ -1043,24 +1043,8 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			if err := upsert(postgres.DocumentTable(doc.Name), o.ID, fields, version); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", doc.Name, o.ID, err)
 			}
-			for _, sec := range doc.TabularOrder {
-				table := postgres.DocumentSectionTable(doc.Name, sec)
-				if _, err := tx.DeleteWhere(ctx, table, []storage.Condition{{Column: "doc_id", Op: storage.OpEq, Value: o.ID}}); err != nil {
-					return err
-				}
-				rows := o.Sections[sec]
-				if len(rows) == 0 {
-					continue
-				}
-				recs := make([]storage.Record, 0, len(rows))
-				for _, row := range rows {
-					f := exchangeFields(row, "doc_id")
-					f["doc_id"] = o.ID
-					recs = append(recs, storage.Record{Table: table, Fields: f})
-				}
-				if err := tx.BulkInsert(ctx, table, recs); err != nil {
-					return fmt.Errorf("Document.%s %s, %s: %w", doc.Name, o.ID, sec, err)
-				}
+			if err := putSections(ctx, tx, doc, o.ID, o.Sections); err != nil {
+				return err
 			}
 			res.Applied++
 		}

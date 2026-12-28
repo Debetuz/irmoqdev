@@ -274,6 +274,7 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 		srv.PackFS = metadata.NewOverlayFS(layers...)
 	}
 	srv.LogStorageAdvice()
+	srv.RestoreUnposted(ctx, log.Printf) // oldingi safar yarmida uzilgan tahrir (0.62): hammasidan oldin
 	// Konfiguratsiya relizi (B50): yangi relizda yangilash ishlovchilari bir marta bajariladi.
 	if err := srv.ApplyAppUpdate(ctx, log.Printf); err != nil {
 		return err

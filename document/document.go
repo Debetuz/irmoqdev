@@ -842,6 +842,11 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	if err := tx.Update(ctx, docTable, id, final, version); err != nil {
 		return fmt.Errorf("document: Unpost: %s (%s): hujjatni belgilashda xato: %w", doc.Name, id, err)
 	}
+	if fn, ok := ctx.Value(unpostTxKey{}).(func(context.Context, storage.Tx) error); ok {
+		if err := fn(ctx, tx); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("document: Unpost: %s (%s): commit xatosi: %w", doc.Name, id, err)
@@ -1306,6 +1311,15 @@ type unpostCheckKey struct{}
 // özgarsa bekor qiliş versiya tekşiruvida töxtaydi.
 func WithUnpostCheck(ctx context.Context, check func(fields map[string]any) error) context.Context {
 	return context.WithValue(ctx, unpostCheckKey{}, check)
+}
+
+type unpostTxKey struct{}
+
+// WithUnpostTx - fn bekor qiliş tranzaksiyasining içida, Commit'dan oldin bajariladi (hujjat qatori yozilib bölgan); xato
+// bölsa hujjat ötkazilganiça qoladi. Vaqtinça bekor qiluvçi amal qaytariş yozuvini şu yerda qoldiradi: hujjat bekor bölgani
+// va yozuv birga saqlanadi (0.62, api/unposted.go).
+func WithUnpostTx(ctx context.Context, fn func(ctx context.Context, tx storage.Tx) error) context.Context {
+	return context.WithValue(ctx, unpostTxKey{}, fn)
 }
 
 type skipBalanceKey struct{}

@@ -21,6 +21,15 @@ type SettingsLister interface {
 	AllSettings(ctx context.Context) (map[string]string, error)
 }
 
+// SettingsTable - sozlamalar jadvali (ikkala backend'da bir xil).
+const SettingsTable = "irmoq_settings"
+
+// DropSetting - sozlama qatorini tranzaksiya içida öçiradi; vaqtinçalik yozuvlar uçun (odatda kalit böş qiymat bilan qoladi).
+func DropSetting(ctx context.Context, tx Tx, key string) error {
+	_, err := tx.DeleteWhere(ctx, SettingsTable, []Condition{{Column: "key", Op: OpEq, Value: key}})
+	return err
+}
+
 // SettingLockDate — taqiqlash sanasi (1C "Дата запрета изменения"), qiymati "YYYY-MM-DD";
 // bo'sh — taqiq yo'q. Shu kun ham taqiq ichida.
 const SettingLockDate = "lock_date"

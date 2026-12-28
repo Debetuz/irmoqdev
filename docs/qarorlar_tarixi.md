@@ -6266,3 +6266,25 @@ yiqiladigan test bilan körsatildi (`api/approval_bound_test.go`, ikkala baza).
 - **Almaşuvdan kelgan hujjat** manbada kelişilgan, şu bazada soralmaydi (avvalgidek). Lekin ötkazilmagan holda kelgan
   özgariş şu bazadagi kelişuvni bekor qiladi.
 - **Tasdiqlovçi körgan mazmun** - `decide` dagi `version`. Ixtiyoriy: uni yubormaydigan taşqi dasturda himoya yöq.
+
+## Uzilgan amal hujjatni qoralamada qoldirmaydi (2026-12-28, 0.62)
+
+Codex 6-qism topilmalari. Ötkazilgan hujjatni tahrirlaş, bazalar almaşuvi va qayta ötkaziş hujjatni vaqtinça bekor qiladi.
+Navbatdan boşqa ikkalasida bu holat faqat xotirada edi: sörov uzilsa yangi yoziş ham, eskisini tiklaş ham bekor bölgan
+kontekst bilan yiqilar, dastur öçirilsa esa heç kim bilmasdi.
+
+- **Yozuv bekor qiliş tranzaksiyasining özida** (`unposted/<Hujjat>/<id>`, `api/unposted.go`), ötkaziş tranzaksiyasida
+  öçiriladi. Alohida yozilsa oradagi uzilişda yozuv yöq yoki ortiqça bölib qolardi: ortiqçasi xavfliroq, keyin ataylab bekor
+  qilingan hujjatni qayta ötkazib yuborardi.
+- **Bitta tranzaksiyaga birlaştirilmadi.** Ötkaziş skripti qoldiqni tranzaksiyadan oldin öqiydi, bekor qilingan harakatlar esa
+  hali Commit bölmagan bölardi; buning uçun skript öqişlarini ham almaştiriş kerak.
+- **Eski mazmun tiklanadi, yangisi emas.** Foydalanuvçi javob olmagan, yangi mazmun esa qoldiq yoki skript bilan hali
+  tekşirilmagan. Aloqa uzilib, dastur işlab turgan bölsa amal oxirigaça boradi va yangi mazmun qoladi.
+- **Yozuv boriça yoziladi** (almaşuvdagi kabi), `document.Update` orqali emas: sxema qoidasi keyin qattiqlaşgan bölsa ham
+  ötkazilgan mazmun qaytadi, formulalar qayta hisoblanmaydi.
+- **Tiklab bölmaydigan hujjat - qayta ötkaziş navbatiga.** U yerda ogohlantiriş, sabab va «Davom etiş» allaqaçon bor;
+  yangi sahifa kerak bölmadi. Kelişuvli hujjatning izi ham birga tuşadi (`repostItem.Print`).
+- **Baza javob bermay qolsa** hujjat band turadi (`document_busy`) va fonda qayta uriniladi: boşatilsa kimdir uni qoralama
+  deb tahrirlar, keyin tiklaş uning işini öçirib yuborardi.
+- Çegara: ikki server jarayoni bitta PostgreSQL bazada işlasa, ikkinçisining işga tuşişi birinçisida ketayotgan tahrirni
+  uzilgan deb oladi. Hujjat ötkazilgan qoladi, tahrir esa xato bilan tugaydi. Qulflar ham (`postgate.go`) bitta jarayon içida.

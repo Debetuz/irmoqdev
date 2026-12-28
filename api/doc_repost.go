@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -22,7 +23,8 @@ import (
 // qayta yoziladi va qayta o'tkaziladi (kompensatsiya, api/exchange.go'dagi qabul bilan bir xil naqsh). Natija:
 // muvaffaqiyatsiz qayta o'tkazishdan keyin hujjat avvalgidek o'tkazilgan qoladi va foydalanuvchi asl xatoni
 // (masalan qoldiq yetmaydi) ko'radi. Kompensatsiya ham o'tmasa (oraliqda boshqa hujjat shu qoldiqni ishlatgan) -
-// xabarda aniq aytiladi: hujjat yangi mazmun bilan o'tkazilmagan holda qoladi.
+// xabarda aniq aytiladi: hujjat o'tkazilmagan, u eski mazmuni bilan qayta ötkaziş navbatiga tuşadi. Sörov uzilsa yoki dastur
+// öçirilsa ham hujjat jimgina qoralamada qolmaydi (0.62, unposted.go).
 //
 // non_negative: o'tkazishdan chiqarish bosqichida qoldiq tekshirilmaydi (document.WithoutBalanceCheck) - yakuniy
 // holat (yangi harakatlar bilan) o'tkazishda tekshiriladi. Aks holda sotilgan tovarning kirimini tahrirlash
@@ -103,14 +105,15 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	defer release()
+	done := release
+	defer func() { done() }()
 	r = r.WithContext(ctx)
 	free, err := s.docs.edit(id) // bekor qiliş va qayta ötkaziş orasida hujjatga boşqa amal qilinmasin (docgate.go)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	defer free()
+	done = func() { free(); release() }
 	old, oldSections, err := s.fetchDocument(r.Context(), doc, id)
 	if err != nil {
 		writeError(w, err)
@@ -180,6 +183,10 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 	ctx, past := withPastCheck(ctx)
 	period, err := s.repostEdited(ctx, principalName(r), doc, id, old, oldSections, header, sections)
 	if err != nil {
+		if rerr := (*repostRestoreError)(nil); errors.As(err, &rerr) && rerr.later != nil {
+			rerr.later(done)
+			done = func() {}
+		}
 		writeError(w, err)
 		return
 	}
@@ -216,56 +223,58 @@ func (s *Server) repostEdited(ctx context.Context, user string, doc *metadata.Do
 		}
 		return nil
 	}
+	u, err := newUnposted(doc, old, oldSections, user)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return time.Time{}, err
+	}
+	// Şu yerdan boşlab sörov uzilsa ham amal oxirigaça boradi; dastur öçirilsa - u.save yozuvi böyiça tiklanadi (unposted.go).
+	ctx = context.WithoutCancel(ctx)
 	uctx := document.WithRowCheck(document.WithLaterAsSequence(document.WithoutBalanceCheck(ctx)), same)
-	if err := document.Unpost(uctx, s.Store, doc, id); err != nil {
+	if err := document.Unpost(document.WithUnpostTx(uctx, u.save), s.Store, doc, id); err != nil {
 		return time.Time{}, err // hech narsa o'zgarmagan
 	}
+	defer func() {
+		if p := recover(); p != nil { // dastur xatosi: hujjat qaytariladi, xato esa odatdagidek jurnalga tuşadi
+			if err := s.restoreUnposted(ctx, doc, u); err != nil {
+				_ = s.queueUnposted(ctx, doc, u, err)
+			}
+			panic(p)
+		}
+	}()
 	if s.editPause != nil {
 		s.editPause()
 	}
-	var cause error
-	if err := document.Update(ctx, s.Store, doc, id, header, sections); err != nil {
-		cause = err
-	} else if period, err := s.postStoredCtx(posting.WithReplaced(ctx, replaced), user, doc, id); err != nil {
-		cause = err
-	} else {
-		return period, nil
-	}
-
-	// Kompensatsiya: eski sarlavha (sxema maydonlari va sana) va BARCHA tabel qismlari qaytariladi.
-	restore := map[string]any{}
-	for _, f := range doc.HeaderFields {
-		if v, ok := old.Fields[f.Name]; ok {
-			restore[f.Name] = v
+	cause := document.Update(ctx, s.Store, doc, id, header, sections)
+	if cause == nil {
+		if s.editWritten != nil {
+			s.editWritten()
 		}
-	}
-	if d, ok := old.Fields[metadata.DocumentDateColumn].(time.Time); ok && !d.IsZero() {
-		restore[metadata.DocumentDateColumn] = d
-	}
-	secs := make(map[string][]map[string]any, len(doc.TabularOrder))
-	for _, sec := range doc.TabularOrder {
-		rows := oldSections[sec]
-		if rows == nil {
-			rows = []map[string]any{}
+		period, err := s.postStoredCtx(withPostTx(posting.WithReplaced(ctx, replaced), u.drop), user, doc, id)
+		if err == nil {
+			return period, nil
 		}
-		secs[sec] = rows
+		cause = err
 	}
-	var restoreErr error
-	if err := document.Update(ctx, s.Store, doc, id, restore, secs); err != nil {
-		restoreErr = err
-	} else if _, err := s.postStoredCtx(withPostedBefore(ctx), user, doc, id); err != nil {
-		restoreErr = err
-	}
-	if restoreErr != nil {
-		return time.Time{}, &repostRestoreError{cause: cause, restore: restoreErr}
+	// Kompensatsiya: ötkazilgan mazmuni qaytariladi; u ham ötmasa hujjat qayta ötkaziş navbatida körinadi.
+	if err := s.restoreUnposted(ctx, doc, u); err != nil {
+		rerr := &repostRestoreError{cause: cause, restore: err}
+		if s.queueUnposted(ctx, doc, u, err) != nil {
+			rerr.later = func(done func()) { go s.restoreLater(ctx, doc, u, done) }
+		}
+		return time.Time{}, rerr
 	}
 	return time.Time{}, cause // hujjat avvalgi mazmuni bilan o'tkazilgan
 }
 
 // repostRestoreError — qayta o'tkazish ham, eski holatni tiklash ham o'tmadi. Status va kod asl xatoga ko'ra
-// (Unwrap), xabarda hujjat holati aytiladi.
+// (Unwrap), xabarda hujjat holati aytiladi. later nil emas - baza javob bermadi, navbatga ham yozib bölmadi: çaqiruvçi
+// hujjatni band qilgan qulflarni şunga beradi, u baza qaytgaç hujjatni tiklab, ularni boşatadi.
 type repostRestoreError struct {
 	cause, restore error
+	later          func(done func())
 }
 
 func (e *repostRestoreError) Error() string {

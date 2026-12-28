@@ -214,6 +214,7 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		return err
 	}
 	apiSrv.LogStorageAdvice()
+	apiSrv.RestoreUnposted(ctx, logf) // oldingi safar yarmida uzilgan tahrir (0.62): hammasidan oldin
 	// Konfiguratsiya relizi (B50): yangi relizda yangilash ishlovchilari bir marta bajariladi.
 	if err := apiSrv.ApplyAppUpdate(ctx, logf); err != nil {
 		return err

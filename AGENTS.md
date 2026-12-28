@@ -843,7 +843,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     a posted document. These are three transactions with compensation
     (`api/doc_repost.go`, same pattern as the exchange in `api/exchange.go`):
     if writing or posting fails, the old header and sections are written
-    back and posted again, and the caller gets the original error. The
+    back and posted again, and the caller gets the original error. From the
+    unpost on the request context is detached (rule 85). The
     unpost step skips the non_negative check (`WithoutBalanceCheck`) - the
     final post checks the end state - and, like 1C, a later document does
     not block it (`WithLaterAsSequence`): the sequence is marked broken from
@@ -1157,6 +1158,20 @@ and vet steps. Failed tests are printed as annotations on the run page.
     version-bound to, through `Server.rowCheck` (`document.WithRowCheck` for the
     `document` functions). `TestSQLite_RowMovedBeforeAction` moves the row after
     every read; a new action gets a line there.
+
+85. **A temporary unpost leaves a record in its own transaction
+    (2026-12-28).** An operation that unposts a document only to post it again
+    must survive a lost connection and a killed process: the document may
+    never silently stay a draft. `newUnposted` (`api/unposted.go`) takes the
+    posted content, `document.WithUnpostTx(ctx, u.save)` stores it in
+    `irmoq_settings` (`unposted/<Doc>/<id>`) together with the unpost,
+    `withPostTx(ctx, u.drop)` removes it together with the posting, and
+    everything after the unpost runs on `context.WithoutCancel`.
+    `Server.RestoreUnposted` finishes what is left at startup, before jobs and
+    requests (`standalone`, `internal/apicmd`; a new program entry point must
+    call it too). What cannot be posted again goes to the repost queue with
+    its reason (`queueUnposted`), never just to a log. The queue is changed
+    inside a transaction only through `lockRepostQueue`.
 
 ## Workflow discipline
 

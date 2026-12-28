@@ -38,6 +38,8 @@ type Server struct {
 	RepostPause func()
 	// editPause - faqat test uçun: ötkazilgan hujjat tahririda eski harakatlar olingan, yangisi hali yozilmagan payt.
 	editPause func()
+	// editWritten - faqat test uçun: tahrirda yangi mazmun yozilgan, hujjat hali ötkazilmagan payt.
+	editWritten func()
 	// loginPause - faqat test uçun: parol tekşirilgan, sessiya hali berilmagan payt.
 	loginPause func()
 	Reg        *metadata.SchemaRegistry
