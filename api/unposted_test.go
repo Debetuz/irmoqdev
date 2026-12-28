@@ -21,14 +21,19 @@ import (
 // navbatda ham, xabarda ham yöq.
 
 func onRepostBases(t *testing.T, run func(t *testing.T, e *repostEnv)) {
+	onRepostBasesWith(t, nil, run)
+}
+
+// onRepostBasesWith - edit bilan özgartirilgan sxemada.
+func onRepostBasesWith(t *testing.T, edit func(fstest.MapFS), run func(t *testing.T, e *repostEnv)) {
 	t.Run("SQLite", func(t *testing.T) {
 		var srv *Server
-		ts := testServerSQLiteReg(t, repostReg(t, nil), nil, func(s *Server) { srv = s })
+		ts := testServerSQLiteReg(t, repostReg(t, edit), nil, func(s *Server) { srv = s })
 		run(t, newRepostEnv(t, ts, srv))
 	})
 	t.Run("PostgreSQL", func(t *testing.T) {
 		var srv *Server
-		ts := testServerPostgresReg(t, repostReg(t, nil), nil, func(s *Server) { srv = s })
+		ts := testServerPostgresReg(t, repostReg(t, edit), nil, func(s *Server) { srv = s })
 		run(t, newRepostEnv(t, ts, srv))
 	})
 }

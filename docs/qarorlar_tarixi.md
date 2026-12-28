@@ -6427,3 +6427,13 @@ hali boşatmagan.
 hujjatni kutadi. Orada qayta ötkaziş boşlansa, u almaşuv tugaşini kutadi, yangi kirişlarni esa töxtatadi: uçalasi qotadi.
 Hamma amalda tartib bitta bölsa bunday halqa hosil bölmaydi. `s.gate` ni olmaydigan amal (oddiy saqlaş, bosqiç) hujjatni
 band qilib, heç narsani kutmaydi - u xavfsiz.
+
+**Hujjatni oçiş tahrirning oraliq holatini körsatmaydi** (`docGate.read`). Avval öqişdan keyin faqat "hozir tahrir ketyaptimi"
+deb qaralardi: tahrir öqiş davomida boşlanib tugab ulgursa, qoralama qaytardi. Endi tahrirlar sanaladi.
+
+- **Sanoq har hujjatga alohida.** Umumiy sanoq bölsa, katta almaşuvda har hujjat tugaganda hamma oçilayotgan hujjat qayta
+  öqilardi. Yozuv öqiyotgan bor ekan turadi, oxirgisi ketgaç öçadi - xotirada yig'ilmaydi.
+- **Tahrir öqişni kutadigan qulf tanlanmadi:** unda sekin öqiş tahrirni uşlab turardi. Qayta öqiş esa bir necha millisekund.
+- **Sarlavha va jadval qismlari bitta holatdan** (`fetchOneState`): ular alohida sörovlarda öqiladi, oddiy saqlaş esa sanalmaydi.
+  Jadval qismi bor hujjatda sarlavha oxirida yana öqilib, versiyasi soliştiriladi (har yoziş uni oşiradi). Narxi - bitta
+  qöşimça sörov, jadval qismi yöq hujjatda u ham yöq.

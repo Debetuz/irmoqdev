@@ -21,9 +21,11 @@ type docGate struct {
 }
 
 type docUse struct {
-	users int           // oddiy amallar (saqlaş, ötkaziş, ...)
-	free  chan struct{} // nil emas - tahrir ketmoqda; tugaganda yopiladi
-	idle  chan struct{} // tahrir users == 0 ni kutmoqda
+	users   int           // oddiy amallar (saqlaş, ötkaziş, ...)
+	free    chan struct{} // nil emas - tahrir ketmoqda; tugaganda yopiladi
+	idle    chan struct{} // tahrir users == 0 ni kutmoqda
+	readers int           // read içidagi öqişlar: ular bor ekan yozuv, demak edits ham öçmaydi
+	edits   int           // boşlangan tahrirlar soni
 }
 
 func (g *docGate) get(id string) *docUse {
@@ -39,7 +41,7 @@ func (g *docGate) get(id string) *docUse {
 }
 
 func (g *docGate) drop(id string, u *docUse) {
-	if u.users == 0 && u.free == nil {
+	if u.users == 0 && u.free == nil && u.readers == 0 {
 		delete(g.docs, id)
 	}
 }
@@ -73,6 +75,7 @@ func (g *docGate) edit(id string) (release func(), err error) {
 		return nil, errDocBusy
 	}
 	u.free = make(chan struct{})
+	u.edits++
 	var idle chan struct{}
 	if u.users > 0 {
 		idle = make(chan struct{})
@@ -89,6 +92,43 @@ func (g *docGate) edit(id string) (release func(), err error) {
 		u.free = nil
 		g.drop(id, u)
 	}), nil
+}
+
+// read - fn hujjatni öqiydi, tahrirning oraliq holatisiz: ketayotgan tahrir tugaşi kutiladi, öqiş davomida yangisi boşlangan
+// bölsa (tugab ulgurgan bölsa ham) fn qayta çaqiriladi. Sanoq şu hujjatniki: boşqa hujjatlar tahriri qayta öqitmaydi.
+func (g *docGate) read(ctx context.Context, id string, fn func() error) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	u := g.get(id)
+	u.readers++
+	defer func() {
+		u.readers--
+		g.drop(id, u)
+	}()
+	unlocked := func(fn func() error) error {
+		g.mu.Unlock()
+		defer g.mu.Lock()
+		return fn()
+	}
+	for {
+		if free := u.free; free != nil {
+			if err := unlocked(func() error {
+				select {
+				case <-free:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}); err != nil {
+				return err
+			}
+			continue
+		}
+		edits := u.edits
+		if err := unlocked(fn); err != nil || u.edits == edits {
+			return err
+		}
+	}
 }
 
 // wait - öqişdan oldin: tahrir ketayotgan bölsa tugaşini kutadi (ctx bekor bölsa kutmaydi). Natija: kutildimi.

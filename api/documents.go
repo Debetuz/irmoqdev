@@ -449,19 +449,52 @@ func recordVersion(rec storage.Record) int64 {
 }
 
 func (s *Server) fetchDocument(ctx context.Context, doc *metadata.DocumentDef, id string) (storage.Record, map[string][]map[string]any, error) {
-	docTable := postgres.DocumentTable(doc.Name)
+	header, err := s.fetchHeader(ctx, doc, id)
+	if err != nil {
+		return storage.Record{}, nil, err
+	}
+	sections, err := s.fetchSections(ctx, doc, id)
+	if err != nil {
+		return storage.Record{}, nil, err
+	}
+	return header, sections, nil
+}
+
+// fetchOneState - fetchDocument, lekin sarlavha va jadval qismlari bitta holatdan: ular alohida öqiladi, orada hujjat
+// saqlangan bölsa (har yoziş versiyani oşiradi) qayta öqiladi.
+func (s *Server) fetchOneState(ctx context.Context, doc *metadata.DocumentDef, id string) (storage.Record, map[string][]map[string]any, error) {
+	header, err := s.fetchHeader(ctx, doc, id)
+	for err == nil {
+		var sections map[string][]map[string]any
+		if sections, err = s.fetchSections(ctx, doc, id); err != nil {
+			break
+		}
+		if len(sections) == 0 {
+			return header, sections, nil
+		}
+		was := recordVersion(header)
+		if header, err = s.fetchHeader(ctx, doc, id); err == nil && recordVersion(header) == was {
+			return header, sections, nil
+		}
+	}
+	return storage.Record{}, nil, err
+}
+
+func (s *Server) fetchHeader(ctx context.Context, doc *metadata.DocumentDef, id string) (storage.Record, error) {
 	recs, err := s.Store.Find(ctx, storage.Query{
-		Table: docTable,
+		Table: postgres.DocumentTable(doc.Name),
 		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
 	})
 	if err != nil {
-		return storage.Record{}, nil, fmt.Errorf("document %q (%s): o'qishda xato: %w", doc.Name, id, err)
+		return storage.Record{}, fmt.Errorf("document %q (%s): o'qishda xato: %w", doc.Name, id, err)
 	}
 	if len(recs) == 0 {
-		return storage.Record{}, nil, fmt.Errorf("%w: document %q, id=%s", storage.ErrNotFound, doc.Name, id)
+		return storage.Record{}, fmt.Errorf("%w: document %q, id=%s", storage.ErrNotFound, doc.Name, id)
 	}
-	header := recs[0]
+	return recs[0], nil
+}
 
+func (s *Server) fetchSections(ctx context.Context, doc *metadata.DocumentDef, id string) (map[string][]map[string]any, error) {
 	sections := make(map[string][]map[string]any, len(doc.TabularOrder))
 	for _, secName := range doc.TabularOrder {
 		secTable := postgres.DocumentSectionTable(doc.Name, secName)
@@ -471,7 +504,7 @@ func (s *Server) fetchDocument(ctx context.Context, doc *metadata.DocumentDef, i
 			OrderBy: []string{"line_no"},
 		})
 		if err != nil {
-			return storage.Record{}, nil, fmt.Errorf("document %q (%s): %s o'qishda xato: %w", doc.Name, id, secName, err)
+			return nil, fmt.Errorf("document %q (%s): %s o'qishda xato: %w", doc.Name, id, secName, err)
 		}
 		out := make([]map[string]any, len(rows))
 		for i, row := range rows {
@@ -486,7 +519,7 @@ func (s *Server) fetchDocument(ctx context.Context, doc *metadata.DocumentDef, i
 		}
 		sections[secName] = out
 	}
-	return header, sections, nil
+	return sections, nil
 }
 
 // GET /api/v1/documents/{name}/{id}
@@ -498,11 +531,12 @@ func (s *Server) handleDocumentGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.docs.wait(r.Context(), id) // tahrirning oraliq holati körinmasin
-	header, sections, err := s.fetchDocument(r.Context(), doc, id)
-	for err == nil && s.docs.wait(r.Context(), id) { // tahrir öqiş paytida boşlangan
-		header, sections, err = s.fetchDocument(r.Context(), doc, id)
-	}
+	var header storage.Record
+	var sections map[string][]map[string]any
+	err = s.docs.read(r.Context(), id, func() (err error) { // tahrirning oraliq holati körinmasin
+		header, sections, err = s.fetchOneState(r.Context(), doc, id)
+		return err
+	})
 	if err != nil {
 		writeError(w, err)
 		return
