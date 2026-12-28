@@ -63,3 +63,8 @@ func (t upToTx) BatchGetLedgerBalances(ctx context.Context, q storage.LedgerBala
 	q.AsOf = capTime(q.AsOf, t.to)
 	return t.Tx.BatchGetLedgerBalances(ctx, q)
 }
+
+func (t upToTx) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
+	q.To = capTime(q.To, t.to)
+	return t.Tx.ListLedgerTurnover(ctx, q)
+}

@@ -6494,3 +6494,14 @@ darajasida ayiriş qimmat) va ikkala usulni sozlama bilan qoldiriş (ikkita kafo
 **Tekşirildi:** tasodifiy 1440 amal (Savdo, 12 ketma-ketlik) eski va yangi usulda bir xil natija berdi: javob kodlari, harakatlar,
 provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz qoldirmadi, eski usulda esa 15 tasida harakatlar
 özgarib qolgan. Tezlik (p50, 1 / 10 / 100 qator): SQLite 7,0 -> 4,1, 10 -> 7,0, 41 -> 35 ms; PostgreSQL 8,0 -> 6,3, 18 -> 9,8, 115 -> 45 ms.
+
+## `ledger_balances.list` qulf ostida qatorma-qator tekşiriladi (2026-12-29)
+
+- **Nima buzilgan edi.** `list()` hisobni `get()` orqali ham öqirdi va qulfdan keyin faqat uning jamisi (debet, kredit, qoldiq)
+  solişturilardi. Yangi hujjat jamini doim özgartiradi, şuning uçun u ushlanardi. Tahrir esa subkonto yoki sanani jamini
+  özgartirmasdan almaştiradi: oyni yopiş eski tovarga provodka yozardi.
+- **Yeçim.** Sörov parametrlari bilan saqlanadi va tranzaksiya içida aynan takrorlanadi; subkonto va qoldiq solişturiladi.
+  Jami endi faqat skript `get()` ni çaqirganda tekşiriladi: u `as_of` ni bilmaydi va keyingi oy hujjatlari behuda uriniş berardi.
+- **`ListLedgerTurnover` `storage.TxReader` dan `storage.Tx` ga ötdi.** Tranzaksiya qobiqlari (`partTx`, `upToTx`) bu usulni
+  unutsa, dastur yig'ilmaydi. `upToTx` `Tx` ni içiga oladi, u yerda usul çegarasiz ötib ketardi: buni
+  `TestLedgerList_RepostToDate` ushlaydi.

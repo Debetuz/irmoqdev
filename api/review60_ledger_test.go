@@ -56,9 +56,19 @@ type rvLEnv struct {
 	acc         map[string]string
 }
 
-func rvLedgerEnv(t *testing.T, b rvBackend) *rvLEnv {
+func rvLedgerEnv(t *testing.T, b rvBackend) *rvLEnv { return rvLedgerEnvFS(t, b, nil, nil) }
+
+func rvLedgerEnvFS(t *testing.T, b rvBackend, mod func(*Server), files map[string]string) *rvLEnv {
 	var srv *Server
-	ts := b.open(t, rvLoad(t, rvLedgerFS()), func(s *Server) { srv = s })
+	fs := rvLedgerFS()
+	for name, text := range files {
+		fs[name] = rvFile(text)
+	}
+	ts := b.open(t, rvLoad(t, fs), func(s *Server) {
+		if srv = s; mod != nil {
+			mod(s)
+		}
+	})
 	e := &rvLEnv{repostEnv: &repostEnv{t: t, ts: ts, srv: srv}, acc: map[string]string{}}
 	for i := 0; i < 2; i++ {
 		e.items = append(e.items, e.create("catalogs/Items", map[string]any{"title": fmt.Sprint("i", i)}))

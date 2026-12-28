@@ -448,7 +448,7 @@ func (e *TxEngine) SliceLast(ctx context.Context, q SliceLastQuery) ([]Record, e
 }
 
 func (e *TxEngine) ListLedgerTurnover(ctx context.Context, q LedgerTurnoverQuery) ([]LedgerTurnoverRow, error) {
-	r, err := e.rd.ListLedgerTurnover(e.Context(ctx), q)
+	r, err := e.tx.ListLedgerTurnover(e.Context(ctx), q)
 	return r, e.fail(err)
 }
 
@@ -579,6 +579,10 @@ func (p *partTx) ListBalances(ctx context.Context, q ListBalancesQuery) ([]Balan
 
 func (p *partTx) BatchGetLedgerBalances(ctx context.Context, q LedgerBalanceQuery) (map[string]LedgerBalance, error) {
 	return p.e.BatchGetLedgerBalances(ctx, q)
+}
+
+func (p *partTx) ListLedgerTurnover(ctx context.Context, q LedgerTurnoverQuery) ([]LedgerTurnoverRow, error) {
+	return p.e.ListLedgerTurnover(ctx, q)
 }
 
 func (p *partTx) BulkInsert(ctx context.Context, table string, recs []Record) error {

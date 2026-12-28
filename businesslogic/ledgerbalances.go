@@ -112,7 +112,7 @@ type LedgerSubcontoBalance struct {
 }
 
 // LedgerBalanceLister - `ledger_balances.<L>.list({account, as_of})`: hisobning subkonto kesimidagi qoldiqlari
-// (asOf nil - hozirgacha; nol qoldiqlar kirmaydi). Hisob o'qishga qo'shiladi (qulf va qayta tekshiruv).
+// (asOf nil - hozirgacha; qoldig'i nol, lekin aylanmasi bor qator ham keladi). Natija qulf ostida qayta tekşiriladi.
 type LedgerBalanceLister func(ledger, account string, asOf *time.Time) ([]LedgerSubcontoBalance, error)
 
 func (h *ledgerBalanceHandle) listFunc() *tengo.UserFunction {

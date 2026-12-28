@@ -12,7 +12,6 @@ type TxReader interface {
 	Count(ctx context.Context, q Query) (int64, error)
 	RunQuery(ctx context.Context, plan *PlanQuery, args map[string]any, opts QueryOptions) (*QueryResult, error)
 	SliceLast(ctx context.Context, q SliceLastQuery) ([]Record, error)
-	ListLedgerTurnover(ctx context.Context, q LedgerTurnoverQuery) ([]LedgerTurnoverRow, error)
 	ListRegisterTurnover(ctx context.Context, q RegisterTurnoverQuery) ([]RegisterTurnoverRow, error)
 	ListRegisterPeriodTurnover(ctx context.Context, q RegisterPeriodTurnoverQuery) ([]RegisterPeriodTurnoverRow, error)
 }

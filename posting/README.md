@@ -27,8 +27,8 @@ Input (Document, DocumentID, Period, Header, Sections, Prefetch)
    Lock (Tx.Lock — registr, ledger VA skript o'qigan qoldiq kalitlari BITTA chaqiruvda,
         │          Deterministic Lock Ordering, PostgreSQL advisory lock)
         ▼
-   micro-check (Tx.BatchGetBalances, prefetch VA balances.get o'qishlari bilan solishtiriladi —
-        │        FAQAT registr uchun, ledger uchun hali yo'q, pastga qarang)
+   micro-check (prefetch, balances.get/list va ledger_balances.get/list o'qishlari
+        │        aynan o'sha so'rov bilan tranzaksiya ichida qaytarilib solishtiriladi)
         │             │
         │        farq bor → Rollback → BOSHIGA (Smart Retry)
         ▼
@@ -165,11 +165,10 @@ bo'lmasa avtomatik skip).
 
 ## Ko'lam — ATAYLAB QURILMAGAN
 
-- **Ledger-balansga asoslangan prefetch/micro-check (Smart Retry)** —
-  registrlardan farqli, ledger uchun hozircha FAQAT Deterministic Lock
-  Ordering ta'minlanadi ("printsip bir xil" talabiga mos), haqiqiy balans
-  (masalan "bu hisobning qoldig'i yetarlimi") tekshiruvi hali yo'q —
-  `lockKeysForLedgers` doc-izohida ham aniq belgilangan.
+- ~~Ledger-balansga asoslangan micro-check (Smart Retry)~~ — QURILDI
+  (2026-10-02): `ledger_balances.<Registr>.get({account})` va
+  `.list({account, as_of})` — `ledgerbalances.go`. `list` natijasi qatorma-qator
+  (subkonto va qoldiq) solishtiriladi, hisobning jami emas (O36).
 - `CalculationRegisterDef` posting'i — `businesslogic` bilan bir xil
   chegara.
 - ~~`reject()` xatosini farqlash~~ — QURILDI (2026-09-14, `ErrRejected`;

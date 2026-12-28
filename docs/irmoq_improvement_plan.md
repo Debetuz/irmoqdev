@@ -123,11 +123,11 @@ Platforma (IRMOQ):
   registriga tahrir yozadigan kalitni yozsa, ikkalasi bir-birini kutadi: 1 s dan keyin baza bittasini bekor qiladi, oddiy
   ötkaziş 503 `busy` oladi. Maʼlumot buzilmaydi. 0.63.0 da paydo böldi. Yeçim: qayta oçilgan sana tranzaksiya içidagi hisobda
   qöllansin, qulf Commit oldidan olinsin (5-topilma).
-- [ ] O36. `ledger_balances.<L>.list` natijasi qulf ostida qayta solişturilmaydi (`ledgerReads.changed`,
-  `posting/ledgerbalances.go`): faqat hisobning jami debeti, krediti va qoldig'i qaraladi. Skript öqigandan keyin boşqa hujjat
-  100 ni X subkontodan Y ga köçirsa, jami özgarmaydi va hujjat eski X qoldig'i böyiça provodka yozadi. Ikkala bazada, 0.62.0 da
-  ham bor. `as_of` dan keyingi sanaga köçgan provodka ham şunday ötib ketadi. Yeçim: `list` sörovi parametrlari bilan saqlanib,
-  qulfdan keyin takrorlansin (6-topilma).
+- [x] O36. `ledger_balances.<L>.list` natijasi qulf ostida aynan şu sörov bilan qayta öqilib, qatorma-qator solişturiladi
+  (`ledgerReads.changed`, `posting/ledgerbalances.go`). Avval hisobning jami debeti va krediti solişturilardi: skript
+  öqigandan keyin boşqa hujjat tahrirlanib, subkontosi yoki sanasi almaşsa, jami özgarmasdi va provodka eski qoldiq böyiça
+  yozilardi. `as_of` dan keyingi provodka endi behuda urinişga sabab bölmaydi. `ListLedgerTurnover` `storage.Tx` ga ötdi.
+  Testlar: `TestLedgerList_*`. **0.63.1 ga kiradi**.
 - [ ] O37. PostgreSQL: tranzaksiya içidagi öqişda `urn:uuid:...` körinişidagi qiymat SAVEPOINT'siz ketadi: `isID`
   (`storage/postgres/intx.go`) uni `uuid.Parse` bilan UUID deb oladi, baza esa rad etadi. Öqiş böş natija qaytaradi, lekin
   tranzaksiya buzilgan: tahrir keyingi sörovda xato bilan töxtaydi, bazada iz qolmaydi. 0.63.0 da paydo böldi. Yeçim: faqat

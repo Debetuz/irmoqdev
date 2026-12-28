@@ -274,6 +274,10 @@ func (t *fakeTx) BatchGetLedgerBalances(ctx context.Context, q storage.LedgerBal
 	return t.store.BatchGetLedgerBalances(ctx, q)
 }
 
+func (t *fakeTx) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
+	return t.store.ListLedgerTurnover(ctx, q)
+}
+
 func (t *fakeTx) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
 	return t.store.BatchGetBalances(ctx, q)
 }

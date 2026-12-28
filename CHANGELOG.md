@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.63.1 (çiqarilmagan)
+
+**Tuzatildi**
+
+- **`ledger_balances.<L>.list` bilan oyni yopiş eski subkontoga yozib qöymaydi.** Skript qoldiqni öqigandan keyin, qulf
+  olingunça boşqa hujjat tahrirlanib, tovari yoki sanasi almaşsa, provodka eski qoldiq böyiça yozilardi: bir tovarda -100,
+  ikkinçisida 100 qolardi. Tekşiruv faqat hisobning jamisiga qarardi, u esa özgarmasdi. Endi röyxat qulf ostida qayta öqilib,
+  qatorma-qator solişturiladi. Test: `TestLedgerList_RecheckedUnderLock`.
+- **`as_of` dan keyingi hujjatlar yopişni rad ettirmaydi.** Yopiş paytida keyingi oyga ketma-ket hujjat ötkazilsa, beş
+  urinişdan keyin 409 `stale_state` qaytardi. Test: `TestLedgerList_LaterEntriesDoNotExhaustRetries`.
+
 ## 0.63.0 (2026-12-28)
 
 **Yangilaşdan oldin**

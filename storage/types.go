@@ -344,6 +344,10 @@ type Tx interface {
 	// (2026-10-02: skript `ledger_balances.<Ledger>.get` o'qigan hisoblarni micro-check qilish uchun).
 	BatchGetLedgerBalances(ctx context.Context, q LedgerBalanceQuery) (map[string]LedgerBalance, error)
 
+	// ListLedgerTurnover — Engine.ListLedgerTurnover bilan BIR XIL semantika, USHBU tranzaksiya içida: skript
+	// `ledger_balances.<Ledger>.list` bilan öqigan subkonto qoldiqlari qulfdan keyin şu sörov bilan qayta öqiladi.
+	ListLedgerTurnover(ctx context.Context, q LedgerTurnoverQuery) ([]LedgerTurnoverRow, error)
+
 	// BulkInsert — COPY (yoki backend mos keladigan eng tez usul) orqali
 	// ko'p yozuvni bitta zarbda yozadi (§1.4: "Bulk Insert/COPY bilan darhol
 	// Commit()"). Barcha recs bitta jadvalga tegishli bo'lishi kerak.
