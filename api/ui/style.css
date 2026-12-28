@@ -1198,7 +1198,7 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .doc-aside-hist .muted { display: block; }
 @media (max-width: 1100px) {
   .doc-layout { grid-template-columns: minmax(0, 1fr); row-gap: var(--form-gap, 6px); }
-  .doc-layout > .doc-aside { margin-bottom: 0; }
+  .doc-form .doc-layout > .doc-aside { margin-bottom: 0; } /* ixçam körinişdagi .card oralig'idan ustun */
   .doc-aside { position: static; max-height: none; order: -1; }
   .doc-aside-actions { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 }
@@ -1479,4 +1479,5 @@ table.report th.th-group { text-align: center; border-bottom: 1px solid var(--bo
 }
 
 /* Hujjat formasi bloklari orasi (2026-12-28): standart 6 px, form.gap yoki ui.form_gap bilan özgaradi */
-.doc-form.doc-form > .card, .doc-form.doc-form > .alert, .doc-form.doc-form > .page-head, .doc-form.doc-form .doc-main > .card { margin-bottom: var(--form-gap, 6px); }
+.doc-form.doc-form > .card, .doc-form.doc-form > .alert, .doc-form.doc-form > .page-head, .doc-form.doc-form .doc-main > .card,
+.doc-form.doc-form .form-page > .card:not(.sec-in-tab) { margin-bottom: var(--form-gap, 6px); }

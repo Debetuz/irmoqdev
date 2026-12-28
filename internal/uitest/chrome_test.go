@@ -574,6 +574,16 @@ func (p *page) fill(what, el, text string) {
 	}
 }
 
+// size - oyna ölçami (masalan 1366x768 noutbuk, 360x800 telefon).
+func (p *page) size(w, h int) {
+	p.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), waitFor)
+	defer cancel()
+	if err := p.b.call(ctx, p.session, "Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false}, nil); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
 // screenshot - yiqilgan test rasmi: IRMOQ_UITEST_ARTIFACTS papkasiga (CI uni yuklaydi).
 func (p *page) screenshot(suffix ...string) {
 	dir := os.Getenv("IRMOQ_UITEST_ARTIFACTS")

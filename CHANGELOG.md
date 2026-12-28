@@ -31,6 +31,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Faqat bloklar oralig'ini saqlaş eski forma tuzilmasini özgartirmaydi.** `form.groups` va izohlar faylda qoladi. Tuzilma
   özgarganda ham vkladkalar soni va tartibi eskisidek: sahifasiz guruhlar bitta birinçi vkladkada (avval har biri alohida
   «Asosiy» bölardi). Testlar: `TestUI_FormGapKeepsOldTabs`, `TestConfiguratorForm_GapOnly`.
+- **Bloklar oralig'i tor ekranda va ixçam körinişda ham bir xil**: öng panel tepaga ötganda va vkladka içidagi kartalarda ham
+  tanlangan qiymat işlaydi (avval 8 px qolardi). Test: `TestUI_DocumentFormGapsNarrow`.
 
 ## 0.61.0 (2026-12-28)
 
