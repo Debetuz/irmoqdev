@@ -518,6 +518,7 @@
   "info.records": "Records",
   "info.write_value": "Write value",
   "ledger.balance_ct": "Balance Cr",
+  "ledger.balance_page": "Trial balance",
   "ledger.balance_dt": "Balance Dr",
   "ledger.credit": "Credit",
   "ledger.credit_turnover": "Credit turnover",

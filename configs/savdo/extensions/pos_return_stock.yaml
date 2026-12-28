@@ -13,6 +13,10 @@ script_inline: |
   if len(t) == 0 { reject("Kassa topilmadi") }
   wh := t[0].w
   org := import("org").of(t[0].org, constants, reject)
+  // QQS asl çek sanasidagi rejimda qaytadi: rejim almaşgandan keyin qaytarilgan tovar QQSni notöğri kamaytirmasin.
+  src := query.run("SELECT d.date AS d FROM Document.PosReceipt AS d WHERE d.id = &Id", {Id: header.receipt})
+  if len(src) == 0 { reject("Sotuv çeki topilmadi") }
+  import("org").must_regime(query, constants, reject, org, src[0].d)
   for row in rows {
       qty := decimal(row.quantity)
       // Tannarx - asl chekdagi sotuv bo'yicha o'rtacha (GrossProfit, recorder = chek).
@@ -22,7 +26,7 @@ script_inline: |
       if len(g) > 0 && !is_undefined(g[0].q) && g[0].q > zero { cost = (g[0].c * qty / g[0].q).round(2) }
       revenue := decimal(row.amount)
       vat := zero
-      rate := pricing.vat_rate_for(query, constants, decimal, row.item, false, org)
+      rate := pricing.vat_rate_for(query, constants, decimal, row.item, false, org, src[0].d)
       if !is_undefined(rate) { vat = (revenue * rate / (decimal("100") + rate)).round(2) }
       net := revenue - vat
       movements.Batches.add({movement_kind: "receipt", org: org, item: row.item, variant: undefined, warehouse: wh, batch_date: period, quantity: qty, amount: cost})

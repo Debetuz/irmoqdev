@@ -1,0 +1,47 @@
+# Soliq rejimini belgilaş (Savdo 2.1). Rejim hujjat sanasidan kuçga kiradi va keyingi şunday hujjatgaça amal qiladi;
+# kelgusi sana qöyilsa - şu kundan. Eski hujjat qayta ötkazilganda öz sanasidagi rejimda qoladi.
+kind: document
+name: TaxRegimeSetup
+synonyms: {ru: "Установка налогового режима", uz-Cyrl: "Солиқ режимини белгилаш", uz-Latn: "Soliq rejimini belgilaş", en: "Tax regime setup"}
+history: true
+time_of_day: start   # formada boşqa kun tanlansa soat 00:00: rejim şu kunning hamma hujjatiga tegişli
+header:
+  # Taşkilot: böş - "Asosiy taşkilot" konstantasi. Opsiya öçiq bölsa maydon yaşirin.
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+    default_constant: main_organization
+    optional: true
+  - name: regime
+    synonyms: {ru: "Режим налогообложения", uz-Cyrl: "Солиқ режими", uz-Latn: "Soliq rejimi", en: "Tax regime"}
+    type: enum
+    values: [turnover, simplified_vat, general_vat]
+    value_synonyms:
+      turnover: {ru: "Налог с оборота (без НДС)", uz-Cyrl: "Айланмадан солиқ (ҚҚСсиз)", uz-Latn: "Aylanmadan soliq (QQSsiz)", en: "Turnover tax (no VAT)"}
+      simplified_vat: {ru: "Упрощённый НДС", uz-Cyrl: "Соддалаштирилган ҚҚС", uz-Latn: "Soddalaştirilgan QQS", en: "Simplified VAT"}
+      general_vat: {ru: "Общий режим (плательщик НДС)", uz-Cyrl: "Умумий режим (ҚҚС тўловчи)", uz-Latn: "Umumiy rejim (QQS tölovçi)", en: "General regime (VAT payer)"}
+  - name: comment
+    synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Comment"}
+    type: string
+    length: 500
+    optional: true
+    multiline: true
+numbering:
+  prefix: "SR-"
+  length: 6
+  period: year
+post_info_registers: [TaxRegimes]
+script_inline: |
+  orgs := import("org")
+  org := orgs.of(header.org, constants, reject)
+  same := query.run("SELECT r.recorder_id AS id FROM InfoRegister.TaxRegimes AS r WHERE r.org = &O AND r.period >= &A AND r.period <= &B AND r.recorder_id <> &Id",
+      {O: org, A: day_start(period), B: day_end(period), Id: document_id})
+  if len(same) > 0 {
+      n := query.run("SELECT d.number AS n FROM Document.TaxRegimeSetup AS d WHERE d.id = &Id", {Id: same[0].id})
+      reject("Bu taşkilotning " + fmt_date(period) + " sanasidagi soliq rejimi allaqaçon belgilangan: " + n[0].n + ". Rejimni şu hujjatda özgartiring yoki boşqa sana qöying")
+  }
+  records.TaxRegimes.add({org: org, regime: header.regime})
+  // Orqa sana: şu davrda ötkazilgan hujjatlar özi qayta hisoblanmaydi - neçta ekani aytiladi.
+  n := orgs.posted_since(query, constants, org, period, header.regime, document_id)
+  if n > 0 { user_message("Şu sanadan boşlab ötkazilgan " + string(n) + " ta kirim va sotuv hujjati avvalgi hisobida qoldi. Yangi rejim ularga ham tegişli bölsa, hujjatlarni qayta ötkazing") }

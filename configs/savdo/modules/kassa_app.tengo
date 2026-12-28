@@ -1,8 +1,9 @@
 // Savdo uchun kassa paketi (packages/kassa) joylari (Savdo 1.5): narx - narxlar registri yoki ustama bilan
-// (pricing.sale_price), QQS - korxona soliq rejimi bo'yicha (pricing.vat_rate_for), fiskal chekdan oldin
+// (pricing.sale_price), QQS - kassa taşkilotining çek sanasidagi soliq rejimi bo'yicha (pricing.vat_rate_for), fiskal chekdan oldin
 // ombordagi bo'sh qoldiq (partiyalar minus boshqa buyurtmalar rezervi).
 
 pricing := import("pricing")
+orgs := import("org")
 
 // Kassa taşkiloti - ombordagi "Taşkilot", böş bölsa asosiysi (undefined - hali sozlanmagan).
 pos_org := func(ctx) {
@@ -11,18 +12,32 @@ pos_org := func(ctx) {
 	return ctx.constants.main_organization
 }
 
+// receipt_date - çek QQSi qaysi sanadagi rejimda: sotuvda çekning özi, qaytarişda asl çek (pos_return_stock.yaml bilan bir xil).
+receipt_date := func(ctx) {
+	id := ctx.id
+	if ctx.op == "refund" { id = ctx.object.receipt }
+	if is_undefined(id) { return undefined }
+	d := ctx.query.run("SELECT d.date AS d FROM Document.PosReceipt AS d WHERE d.id = &Id", {Id: id})
+	if len(d) == 0 { return undefined }
+	return d[0].d
+}
+
 price := func(ctx) {
 	if is_undefined(ctx.item) || ctx.item == "" { return undefined }
 	return pricing.sale_price(ctx.query, ctx.constants, ctx.decimal, ctx.item, ctx.constants.pos_price_type, "")
 }
 
 vat_percent := func(ctx) {
-	r := pricing.vat_rate_for(ctx.query, ctx.constants, ctx.decimal, ctx.item, false, pos_org(ctx))
+	r := pricing.vat_rate_for(ctx.query, ctx.constants, ctx.decimal, ctx.item, false, pos_org(ctx), receipt_date(ctx))
 	if is_undefined(r) { return ctx.decimal("0") }
 	return r
 }
 
 check := func(ctx) {
+	if ctx.op == "close_shift" { return "" }
+	// Rejimsiz çek ötkazilmaydi - fiskal çek çiqmasdan oldin aytiladi.
+	no_regime := orgs.no_regime(ctx.query, ctx.constants, pos_org(ctx), receipt_date(ctx))
+	if no_regime != "" { return no_regime }
 	if ctx.op != "sale" { return "" }
 	query := ctx.query
 	zero := ctx.decimal("0")

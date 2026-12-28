@@ -182,13 +182,16 @@ on_change:
     // Narxlar sömda yuritiladi: hujjat valyutasi özgarsa qator narxlari qayta hisoblanadi.
     pricing := import("pricing")
     res := pricing.reprice(query, constants, decimal, section_rows("rows"), {price_type: header.price_type, date: header.date, rate: rate},
-        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org, header.date) })
     set_rows("rows", res.rows)
+  # Taşkilot özgarsa QQS uning soliq rejimi böyiça qayta hisoblanadi.
+  org: |
+    set_rows("rows", import("pricing").vat_rows(query, constants, decimal, section_rows("rows"), false, header))
   # Xaridor yoki şartnoma özgarsa narx turi va (u boşqa bölsa) qatorlardagi narxlar almaşadi.
   customer: |
     pricing := import("pricing")
     res := pricing.on_customer(query, constants, decimal, section_rows("rows"), header,
-        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org, header.date) })
     if !is_undefined(res) {
         set_header({price_type: res.type})
         set_rows("rows", res.rows)
@@ -197,7 +200,7 @@ on_change:
   contract: |
     pricing := import("pricing")
     res := pricing.on_customer(query, constants, decimal, section_rows("rows"), header,
-        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org, header.date) })
     if !is_undefined(res) {
         set_header({price_type: res.type})
         set_rows("rows", res.rows)
@@ -206,7 +209,7 @@ on_change:
   price_type: |
     pricing := import("pricing")
     res := pricing.reprice(query, constants, decimal, section_rows("rows"), header,
-        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org) })
+        func(item, a) { return pricing.vat_fields(query, constants, decimal, item, a, false, header.org, header.date) })
     set_rows("rows", res.rows)
     if res.note != "" { user_message(res.note) }
   rows.item: |
@@ -215,13 +218,15 @@ on_change:
     if pack == "" { set_row({pack: ""}) }
     if import("variants").own(query, row.variant, row.item) == "" { set_row({variant: ""}) }
     if row.item != "" {
+        no_regime := import("org").no_regime(query, constants, header.org, header.date)
+        if no_regime != "" { user_message(no_regime) }
         p := pricing.doc_price(query, constants, decimal, row.item, header, pack)
         if !is_undefined(p) {
             set_row({price: p})
             a := pricing.amount(decimal, row.quantity, string(p))
             if !is_undefined(a) {
                 set_row({amount: a})
-                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
+                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org, header.date))
             }
         }
     }
@@ -235,7 +240,7 @@ on_change:
             a := pricing.amount(decimal, row.quantity, string(p))
             if !is_undefined(a) {
                 set_row({amount: a})
-                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
+                set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org, header.date))
             }
         }
     }
@@ -244,18 +249,26 @@ on_change:
     a := pricing.amount(decimal, row.quantity, row.price)
     if !is_undefined(a) {
         set_row({amount: a})
-        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org, header.date))
     }
   rows.price: |
     pricing := import("pricing")
     a := pricing.amount(decimal, row.quantity, row.price)
     if !is_undefined(a) {
         set_row({amount: a})
-        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org))
+        set_row(pricing.vat_fields(query, constants, decimal, row.item, a, false, header.org, header.date))
     }
   rows.vat_rate: |
     v := import("pricing").vat_amount(decimal, row.amount, row.vat_rate)
     if is_undefined(v) { set_row({vat_amount: ""}) } else { set_row({vat_amount: v}) }
+form_commands:
+  # Sana maydoni on_change'ni işga tuşirmaydi: hujjat boşqa soliq rejimi davriga köçirilsa QQS şu tugma bilan yangilanadi.
+  - name: recalc_vat
+    synonyms: {ru: "Пересчитать НДС", uz-Cyrl: "ҚҚСни қайта ҳисоблаш", uz-Latn: "QQSni qayta hisoblaş", en: "Recalculate VAT"}
+    script: |
+      e := import("org").no_regime(query, constants, header.org, header.date)
+      if e != "" { reject(e) }
+      set_rows("rows", import("pricing").vat_rows(query, constants, decimal, section_rows("rows"), false, header))
 based_on:
   - source: CustomerOrder
     script_inline: |
@@ -264,14 +277,19 @@ based_on:
       left := {}
       for r in query.run("SELECT b.item AS item, b.variant AS variant, b.quantity_balance AS q FROM Register.OrdersToShip.Balance(NULL, customer_order = &O) AS b WHERE b.quantity_balance > 0", {O: source.id}) { left[import("variants").key(r.item, r.variant)] = r.q }
       for line in import("units").rest_lines(query, decimal, rows, left) {
-          v := import("pricing").vat_fields(query, constants, decimal, line.item, line.amount, false, source.org)
+          v := import("pricing").vat_fields(query, constants, decimal, line.item, line.amount, false, source.org, undefined)
           if v.vat_amount != "" { line.vat_rate = v.vat_rate; line.vat_amount = v.vat_amount }
           fill.rows.add(line)
       }
   - source: Purchase
     script_inline: |
       fill.header.set({org: source.org, warehouse: source.warehouse})
-      for r in rows { fill.rows.add({item: r.item, variant: r.variant, quantity: r.quantity, pack: r.pack, price: r.price, amount: r.amount}) }
+      for r in rows {
+          line := {item: r.item, variant: r.variant, quantity: r.quantity, pack: r.pack, price: r.price, amount: r.amount}
+          v := import("pricing").vat_fields(query, constants, decimal, r.item, r.amount, false, source.org, undefined)
+          if v.vat_amount != "" { line.vat_rate = v.vat_rate; line.vat_amount = v.vat_amount }
+          fill.rows.add(line)
+      }
   - onec: buh
     object: Document_РеализацияТоваровУслуг
     filter: Posted eq true
@@ -328,8 +346,8 @@ script_inline: |
   }
   // 3) Qatorma-qator eng eski partiyadan hisobdan chiqarish.
   // QQS (B42): summa QQS bilan; QQS to'lovchida (umumiy va soddalashtirilgan rejim) tushum QQSsiz,
-  // QQS - VatTurnover output. Aylanmadan soliq rejimida QQS bo'lmaydi.
-  regime := import("org").regime(query, constants, org)
+  // QQS - VatTurnover output. Aylanmadan soliq rejimida QQS bo'lmaydi. Rejim - hujjat sanasidagi (Savdo 2.1).
+  regime := import("org").must_regime(query, constants, reject, org, period)
   vat_payer := regime == "general_vat" || regime == "simplified_vat"
   total := zero
   total_cur := zero
@@ -341,7 +359,9 @@ script_inline: |
       vat := zero
       if !is_undefined(row.vat_amount) && row.vat_amount != "" { vat = decimal(row.vat_amount) }
       if vat < zero || vat > revenue { reject("QQS summasi noto'g'ri: " + string(vat)) }
-      if !vat_payer && vat > zero { reject("Aylanmadan soliq rejimida QQS bo'lmaydi: qatorda QQS summasini o'chiring yoki soliq rejimini o'zgartiring") }
+      if !vat_payer && vat > zero { reject("Aylanmadan soliq rejimida QQS bo'lmaydi: \"QQSni qayta hisoblaş\" tugmasini bosing yoki hujjat sanasidagi soliq rejimini tekşiring") }
+      // Qatorlar eski rejimda (yoki rejim belgilanmasdan) töldirilgan: QQS jimgina tuşib qolmasin.
+      if vat_payer && (is_undefined(row.vat_rate) || row.vat_rate == "") { reject("Hujjat sanasida taşkilot QQS tölovçi, qatorda esa QQS stavkasi yöq: \"QQSni qayta hisoblaş\" tugmasini bosing (QQSsiz tovarga 0 yozing)") }
       total_cur = total_cur + revenue
       revenue = cur.uzs(ci, revenue)
       vat = cur.uzs(ci, vat)

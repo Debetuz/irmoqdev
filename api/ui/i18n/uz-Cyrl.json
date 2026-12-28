@@ -518,6 +518,7 @@
   "info.records": "Ёзувлар",
   "info.write_value": "Қиймат ёзиш",
   "ledger.balance_ct": "Сальдо Кт",
+  "ledger.balance_page": "Айланма-сальдо",
   "ledger.balance_dt": "Сальдо Дт",
   "ledger.credit": "Кредит",
   "ledger.credit_turnover": "Кредит айланма",

@@ -1,6 +1,7 @@
 // Valyuta hisobi (B58; BHMS 22): valyutadagi kirim, bo'nak, sotuv bo'nakni yopadi, tölov qarzni yopadi, oy oxirida
 // qayta baholaş (faqat pul va qarz; bo'nak - yöq). Raqamlar qo'lda hisoblangan (izohlarda).
 // Ishga tushirish: irmoq test -schema configs/savdo -run currency
+assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2020-01-01T00:00:00Z"), "soliq rejimi")   // Savdo 2.1: rejimsiz hujjat ötmaydi
 unit := catalogs.Units.create({title: "dona"})
 item := catalogs.Items.create({title: "Server", sku: "S-1", unit: unit})
 wh := catalogs.Warehouses.create({title: "Ombor"})

@@ -5,7 +5,7 @@ Savdo - kiçik savdo korxonasi uçun dastur: xarid, sotuv, ombor, kassa va bank,
 ## Nimadan boşlaş kerak
 
 1. Maʼlumotnomalarni töldiring: **Omborlar**, **Tovarlar**, **Kontragentlar**, **Kassa va bank hisoblari**.
-2. **Sozlamalar** bölimida asosiy ombor va QQS stavkasini körsating.
+2. **Sozlamalar** bölimida **Soliq rejimini belgilaş** hujjatini kiriting (rejim va u amal qila boşlagan sana), asosiy omborni körsating. Rejimsiz kirim va sotuv ötkazilmaydi.
 3. Boşlanğiç qoldiqlarni **Tovar kirimi** hujjati bilan kiriting (yoki Exceldan yuklang).
 
 ## Kundalik iş

@@ -6,7 +6,7 @@ Sana: 2026-12-25. Konfiguratsiya: `configs/savdo` 2.0.0, platforma 0.58.
 
 | Obyekt | Tafsilot |
 |---|---|
-| `Catalog.Organizations` | nomi, STIR/JŞŞIR, soliq rejimi (böş - konstanta), rahbar, boş hisobçi |
+| `Catalog.Organizations` | nomi, STIR/JŞŞIR, rahbar, boş hisobçi |
 | Konstantalar | `main_organization` (asosiy taşkilot), `use_organizations` (opsiya, standart öçiq) |
 | `org` ölçovi | Stock, Batches, Reserves, Cash, CashFlow, CurrencyCash, Settlements, CurrencySettlements, GrossProfit, Losses, VatTurnover, FxDifferences |
 | `org` sarlavha maydoni | 12 hujjat; ixtiyoriy, böş bölsa asosiy taşkilot (`modules/org.tengo`) |
@@ -21,7 +21,7 @@ Sana: 2026-12-25. Konfiguratsiya: `configs/savdo` 2.0.0, platforma 0.58.
 - Bitta omborda ikki taşkilot tovari bölişi mumkin: qoldiq, FIFO partiyasi va rezerv faqat öz taşkilotidan olinadi.
 - Boşqa taşkilotning buyurtmasi asosida sotuv va boşqa taşkilot sotuviga qaytariş rad etiladi.
 - Buyurtma yopilganda rezerv qaysi taşkilotda bölsa, şundan yeçiladi.
-- Soliq rejimi taşkilotdan, unda körsatilmagan bölsa konstantadan. QQS faqat QQS tölovçi taşkilotda yoziladi.
+- Soliq rejimi taşkilot va sana böyiça (Savdo 2.1: `TaxRegimeSetup` hujjati, `TaxRegimes` registri). QQS faqat QQS tölovçi taşkilotda yoziladi.
 - Opsiya öçiq: `org` formada, röyxatda, registrda, hisobot ustuni va filtrida körinmaydi.
 
 ## 3. Çeklovlar

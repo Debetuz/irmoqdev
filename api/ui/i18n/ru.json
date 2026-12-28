@@ -518,6 +518,7 @@
   "info.records": "Записи",
   "info.write_value": "Записать значение",
   "ledger.balance_ct": "Сальдо Кт",
+  "ledger.balance_page": "Оборотно-сальдовая ведомость",
   "ledger.balance_dt": "Сальдо Дт",
   "ledger.credit": "Кредит",
   "ledger.credit_turnover": "Оборот по кредиту",

@@ -13,7 +13,7 @@ Hujjat taʼminotçidan tovar kelganini rasmiylaştiradi. Raqam avtomatik berilad
 
 - Ombordagi tovar qoldiğini oşiradi va **partiya** yaratadi - keyin sotuv tannarxi şu böyiça hisoblanadi (FIFO).
 - Taʼminotçiga qarzni oşiradi.
-- Kiruvçi QQSni hisobga oladi.
+- Kiruvçi QQSni hisobga oladi (taşkilot hujjat sanasida QQS tölovçi bölsa; boşqa rejimda QQS tannarxga kiradi).
 
 Boşlanğiç qoldiqlarni ham şu hujjat bilan kiritiş qulay. Qatorlarni Exceldan yuklaş yoki buferdan qöyiş mumkin.
 

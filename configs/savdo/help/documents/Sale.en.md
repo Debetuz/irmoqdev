@@ -18,6 +18,8 @@ The document records a sale of goods to a customer. The number is assigned autom
 ## Common errors
 
 - **Not enough in stock** - the warehouse lacks the quantity; check balances and reserves.
-- **No VAT under the turnover tax regime** - clear the VAT amount in the row or change the tax regime in the settings.
+- **No VAT under the turnover tax regime** - on the document date the company pays turnover tax. Press **Recalculate VAT**.
+- **The row has no VAT rate** - on the document date the company is a VAT payer. Press **Recalculate VAT**; enter 0 for an item without VAT.
+- **The tax regime is not set** - enter a **Tax regime setup** document in the **Settings** section.
 
 Print forms: **Delivery note** and **Invoice**. A sale can be created from a purchase or an order with the **Create ... based on this** button in the source document.

@@ -169,12 +169,13 @@ amount := func(decimal, qty, price) {
 }
 
 // QQS (B42). Summa QQS bilan (narx QQSni o'z ichiga oladi): QQS = summa x stavka / (100 + stavka).
-// vat_rate_for — taşkilot (org; böş - asosiy) soliq rejimi bo'yicha stavka: aylanmadan soliq - undefined (QQS yo'q);
+// vat_rate_for — taşkilotning (org; böş - asosiy) `at` sanasidagi (böş - hozir) soliq rejimi bo'yicha stavka: aylanmadan
+// soliq yoki rejim belgilanmagan - undefined (QQS yo'q);
 // soddalashtirilgan - "Soddalashtirilgan QQS stavkasi" konstantasi; umumiy - tovar stavkasi, bo'lmasa
 // "QQS stavkasi" konstantasi. purchase=true: kirimda (soddalashtirilgan va aylanma rejimida - undefined,
 // ta'minotchi stavkasini foydalanuvchi o'zi kiritadi).
-vat_rate_for := func(query, constants, decimal, item, purchase, org) {
-	regime := import("org").regime(query, constants, org)
+vat_rate_for := func(query, constants, decimal, item, purchase, org, at) {
+	regime := import("org").regime(query, constants, org, at)
 	if is_undefined(regime) || regime == "turnover" { return undefined }
 	if regime == "simplified_vat" {
 		if purchase { return undefined }
@@ -195,15 +196,29 @@ vat_amount := func(decimal, amount, rate) {
 }
 
 // vat_fields — qator uchun {vat_rate, vat_amount} (on_change'da set_row bilan); QQS bo'lmasa bo'sh qiymatlar.
-vat_fields := func(query, constants, decimal, item, amount, purchase, org) {
-	rate := vat_rate_for(query, constants, decimal, item, purchase, org)
+vat_fields := func(query, constants, decimal, item, amount, purchase, org, at) {
+	rate := vat_rate_for(query, constants, decimal, item, purchase, org, at)
 	if is_undefined(rate) { return {vat_rate: "", vat_amount: ""} }
 	v := vat_amount(decimal, amount, rate)
 	if is_undefined(v) { return {vat_rate: rate, vat_amount: ""} }
 	return {vat_rate: rate, vat_amount: v}
 }
 
+// vat_rows — hamma qatorda QQSni hujjat taşkiloti va sanasidagi rejim bo'yicha qayta hisoblaydi (taşkilot özgarganda
+// va "QQSni qayta hisoblaş" tugmasida: hujjat sanasi boşqa rejim davriga köçirilganda).
+vat_rows := func(query, constants, decimal, rows, purchase, header) {
+	out := []
+	for r in rows {
+		v := {vat_rate: "", vat_amount: ""}
+		if !is_undefined(r.item) && r.item != "" { v = vat_fields(query, constants, decimal, r.item, r.amount, purchase, header.org, header.date) }
+		r.vat_rate = v.vat_rate
+		r.vat_amount = v.vat_amount
+		out = append(out, r)
+	}
+	return out
+}
+
 export {sale_price: sale_price, purchase_price: purchase_price, amount: amount,
 	price_type: price_type, customer_price_type: customer_price_type, doc_price: doc_price, reprice: reprice, on_customer: on_customer,
 	setup_row: setup_row, setup_percent: setup_percent,
-	vat_rate_for: vat_rate_for, vat_amount: vat_amount, vat_fields: vat_fields}
+	vat_rate_for: vat_rate_for, vat_amount: vat_amount, vat_fields: vat_fields, vat_rows: vat_rows}

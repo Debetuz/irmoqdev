@@ -9,7 +9,8 @@ vat_rate := func(decimal, s) {
 }
 
 // line - 1C "Товары" qatori -> Savdo qatori. Savdo'da summa QQS bilan: 1C hujjatida "Сумма включает НДС"
-// o'chirilgan bo'lsa QQS summaga qo'shiladi va narx shundan hisoblanadi. QQS bo'lmasa vat_* bo'sh.
+// o'chirilgan bo'lsa QQS summaga qo'shiladi va narx shundan hisoblanadi. "Без НДС" - stavka 0 (QQS tölovçining sotuvida
+// stavkasiz qator ötmaydi); stavka nomaʼlum bölsa vat_* bo'sh.
 line := func(decimal, item, r, incl) {
 	amt := r.Сумма
 	vat := r.СуммаНДС
@@ -21,7 +22,7 @@ line := func(decimal, item, r, incl) {
 	}
 	out := {item: item, quantity: r.Количество.round(3), price: price.round(2), amount: amt.round(2)}
 	rate := vat_rate(decimal, r.СтавкаНДС)
-	if !is_undefined(rate) && !rate.is_zero() {
+	if !is_undefined(rate) {
 		out.vat_rate = rate
 		out.vat_amount = vat.round(2)
 	}

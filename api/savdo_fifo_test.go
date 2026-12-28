@@ -81,6 +81,19 @@ func seedMainOrg(t *testing.T, srv *Server) {
 		map[string]any{"values": map[string]any{"main_organization": org["id"], "main_price_type": pt["id"]}, "version": 0}); resp.StatusCode != http.StatusOK {
 		t.Fatalf("boşlang'iç konstantalar: %d %v", resp.StatusCode, b)
 	}
+	setTaxRegime(t, ts.URL+"/api/v1", "turnover", "2020-01-01T00:00:00Z")
+}
+
+// setTaxRegime - "Soliq rejimini belgilaş" hujjati bilan asosiy taşkilotning rejimi (Savdo 2.1): rejimsiz kirim va sotuv ötmaydi.
+func setTaxRegime(t *testing.T, base, regime, period string) {
+	t.Helper()
+	resp, d := doJSON(t, http.MethodPost, base+"/documents/TaxRegimeSetup", map[string]any{"header": map[string]any{"regime": regime}})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("TaxRegimeSetup: %d %v", resp.StatusCode, d)
+	}
+	if resp, b := doJSON(t, http.MethodPost, base+"/documents/TaxRegimeSetup/"+d["id"].(string)+"/post", map[string]any{"period": period}); resp.StatusCode != http.StatusOK {
+		t.Fatalf("TaxRegimeSetup post: %d %v", resp.StatusCode, b)
+	}
 }
 
 // setPrice - "Narxlarni belgilaş" hujjati bilan asosiy turdagi narx.

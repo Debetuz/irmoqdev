@@ -1,6 +1,7 @@
 // Savdo 1.5 kassasi (packages/kassa, sinov provayderi): chek ombordan FIFO bilan chiqaradi, foyda va naqd pul,
 // qaytarish tovarni qaytaradi, inkassatsiya pulni asosiy kassaga o'tkazadi.
 // Ishga tushirish: irmoq test -schema configs/savdo -run kassa
+assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2020-01-01T00:00:00Z"), "soliq rejimi")   // Savdo 2.1: rejimsiz hujjat ötmaydi
 unit := catalogs.Units.create({title: "dona"})
 wh := catalogs.Warehouses.create({title: "Do'kon"})
 supplier := catalogs.Counterparties.create({title: "Ta'minotchi"})

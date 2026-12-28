@@ -40,7 +40,7 @@ const state = {
   calc: new Map(), // hisob-kitob registri davr filtri: nom -> {from, to}
   turnover: new Map(), // aylanma-saldo sozlamalari: registr nomi -> {from,to,account,by,hideZero}
   regAsOf: new Map(), // registr qoldig'i sanasi (ISO) — registr nomi -> qiymat (bo'sh: hozirgacha)
-  chartAsOf: new Map(), // hisoblar rejasi aylanma-saldo sanasi (ISO): reja nomi -> qiymat
+  ledgerAsOf: new Map(), // aylanma-saldo sanasi (ISO): buxgalteriya registri nomi -> qiymat
   regTurnover: new Map(), // registr "qoldiq va aylanmalar" sozlamalari: registr nomi -> {from,to,hideZero,period,by}
   pages: new Map(), // ro'yxat kaliti -> sahifa raqami (0 dan), qarang pagedQuery
   listQ: new Map(), // ro'yxat kaliti -> qidiruv matni (2026-12-01, server `?q=`)
@@ -7507,60 +7507,13 @@ function infoWriteForm(ir) {
 async function chartView(name) {
   state.charts.delete(name); // ro'yxat har ochilganda yangidan
   const accounts = await chartAccounts(name);
+  // Hisoblar rejasi - faqat hisoblar röyxati (1C kabi). Summalar alohida sahifada: har buxgalteriya registriga bitta
+  // tugma (2026-12-29; avval jadval röyxatning ustida turardi va hisobni topiş uçun uni aylantirib ötiş kerak edi).
+  const ledgers = state.meta.ledgers.filter((l) => l.chart === name && l.resources.length);
   const parts = [pageHead(metaLbl("charts", name), t("chart.title"),
+    accounts.length ? ledgers.map((l) => h("a", { class: "btn", href: `#/ledgerbalance/${enc(l.name)}` },
+      ledgers.length > 1 ? t("ledger.turnover_balance", { name: lbl(l) }) : t("ledger.balance_page"))) : null,
     h("a", { class: "btn primary", href: `#/chart/${enc(name)}/new` }, t("common.new_account")))];
-
-  // Aylanma-saldo (1C: "оборотно-сальдовая ведомость", 2026-09-18) — shu
-  // hisoblar rejasiga bog'langan har bir buxgalteriya registri bo'yicha,
-  // faqat barg (provodka yoziladigan) hisoblar. Summalar serverdan MATN
-  // bo'lib keladi va shundayligicha ko'rsatiladi (brauzerda arifmetika yo'q);
-  // saldo belgisi bo'yicha Dt yoki Kt ustuniga qo'yiladi. Guruh hisoblar
-  // yig'indisi (2026-09-19): guruh hisoblar qatori ham chiqadi — server barcha avlod barglari
-  // yig'indisini ANIQ decimalda hisoblaydi (rollup). Sana tanlanadi (as_of, bo'sh — hozirgacha).
-  const ledgersOfChart = state.meta.ledgers.filter((l) => l.chart === name);
-  const asOfIso = state.chartAsOf.get(name) || "";
-  if (ledgersOfChart.length && accounts.length) {
-    const asOfInp = input({ name: "as_of", type: "timestamp" }, asOfIso || undefined, { label: t("common.date") });
-    const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
-    const asOfErr = h("div");
-    asOfBtn.addEventListener("click", () => {
-      try { state.chartAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
-      render();
-    });
-    parts.push(h("section", { class: "card" }, h("div", { class: "inline" }, h("label", { class: "period" }, t("chart.balance_date"), asOfInp.el), asOfBtn), asOfErr));
-  }
-  for (const lg of ledgersOfChart) {
-    if (!accounts.length || !lg.resources.length) continue;
-    const res = await api("POST", `/api/v1/ledgers/${enc(lg.name)}/balances`, {
-      resources: lg.resources.map((f) => f.name),
-      accounts: accounts.map((a) => a.id), // ID: dasturda qo'shilgan hisobning nomi yo'q
-      rollup: true,
-      ...(asOfIso ? { as_of: asOfIso } : {}),
-    });
-    const byAcc = new Map(res.map((b) => [b.account, b]));
-    const rows = accounts.map((a) => ({ a, b: byAcc.get(a.id) })).filter((x) => x.b && x.b.found);
-    const cols = [
-      { label: t("common.code"), value: (x) => (x.a.is_group ? h("strong", null, x.a.code) : x.a.code) },
-      { label: t("common.name"), value: (x) => (x.a.is_group ? h("strong", null, x.a.title) : x.a.title) },
-    ];
-    for (const f of lg.resources) {
-      const sfx = lg.resources.length > 1 ? ` (${lbl(f)})` : "";
-      // Nol summa — bo'sh katak (1C'dagidek); tekshiruv matn bo'yicha.
-      const nz = (v) => (v == null || /^-?0*(\.0*)?$/.test(String(v)) ? "" : String(v));
-      const shown = (v) => (v ? fmtDec(v) : "");
-      const net = (x) => nz(x.b.net[f.name]);
-      cols.push(
-        { label: t("ledger.debit_turnover") + sfx, num: true, value: (x) => shown(nz(x.b.debit[f.name])) },
-        { label: t("ledger.credit_turnover") + sfx, num: true, value: (x) => shown(nz(x.b.credit[f.name])) },
-        { label: t("ledger.balance_dt") + sfx, num: true, value: (x) => (net(x) && !net(x).startsWith("-") ? fmtDec(net(x)) : "") },
-        { label: t("ledger.balance_ct") + sfx, num: true, value: (x) => (net(x).startsWith("-") ? fmtDec(net(x).slice(1)) : "") },
-      );
-    }
-    parts.push(h("section", { class: "card" },
-      h("h2", null, t("ledger.turnover_balance", { name: lbl(lg) }), " ",
-        h("a", { class: "small", href: `#/turnover/${enc(lg.name)}` }, t("turnover.link"))),
-      table(cols, rows, { empty: t("ledger.no_entries") })));
-  }
 
   parts.push(h("section", { class: "card flush" }, table([
     { label: t("common.code"), value: (a) => a.code },
@@ -7574,6 +7527,55 @@ async function chartView(name) {
       : h("span", { class: "badge ok" }, t("chart.added"))) },
   ], accounts, { empty: t("chart.no_accounts"), onClick: (a) => go(`chart/${name}/${a.id}`) })));
   return h("div", null, parts);
+}
+
+// ledgerBalanceView - buxgalteriya registrining aylanma-saldosi hisoblar böyiça, guruh hisoblar jami bilan (2026-09-18;
+// 1C: "оборотно-сальдовая ведомость"). Summalar serverdan MATN bölib keladi, brauzerda arifmetika yöq: guruh jamini server
+// ANIQ decimalda hisoblaydi (rollup), saldo işorasi böyiça Dt yoki Kt ustuniga qöyiladi. as_of böş - hozirgaça.
+// Davr boşi va subkonto kesimi - turnoverView da.
+async function ledgerBalanceView(name) {
+  const lg = metaOf("ledgers", name);
+  state.charts.delete(lg.chart);
+  const accounts = await chartAccounts(lg.chart);
+  const asOfIso = state.ledgerAsOf.get(name) || "";
+  const asOfInp = input({ name: "as_of", type: "timestamp" }, asOfIso || undefined, { label: t("common.date") });
+  const asOfBtn = h("button", { type: "button", class: "btn" }, t("common.show"));
+  const asOfErr = h("div");
+  asOfBtn.addEventListener("click", () => {
+    try { state.ledgerAsOf.set(name, asOfInp.blank() ? "" : asOfInp.get()); } catch (err) { setError(asOfErr, err); return; }
+    render();
+  });
+  const res = accounts.length && lg.resources.length ? await api("POST", `/api/v1/ledgers/${enc(name)}/balances`, {
+    resources: lg.resources.map((f) => f.name),
+    accounts: accounts.map((a) => a.id), // ID: dasturda qo'shilgan hisobning nomi yo'q
+    rollup: true,
+    ...(asOfIso ? { as_of: asOfIso } : {}),
+  }) : [];
+  const byAcc = new Map(res.map((b) => [b.account, b]));
+  const rows = accounts.map((a) => ({ a, b: byAcc.get(a.id) })).filter((x) => x.b && x.b.found);
+  const cols = [
+    { label: t("common.code"), value: (x) => (x.a.is_group ? h("strong", null, x.a.code) : x.a.code) },
+    { label: t("common.name"), value: (x) => (x.a.is_group ? h("strong", null, x.a.title) : x.a.title) },
+  ];
+  // Nol summa — bo'sh katak (1C'dagidek); tekshiruv matn bo'yicha.
+  const nz = (v) => (v == null || /^-?0*(\.0*)?$/.test(String(v)) ? "" : String(v));
+  const shown = (v) => (v ? fmtDec(v) : "");
+  for (const f of lg.resources) {
+    const sfx = lg.resources.length > 1 ? ` (${lbl(f)})` : "";
+    const net = (x) => nz(x.b.net[f.name]);
+    cols.push(
+      { label: t("ledger.debit_turnover") + sfx, num: true, value: (x) => shown(nz(x.b.debit[f.name])) },
+      { label: t("ledger.credit_turnover") + sfx, num: true, value: (x) => shown(nz(x.b.credit[f.name])) },
+      { label: t("ledger.balance_dt") + sfx, num: true, value: (x) => (net(x) && !net(x).startsWith("-") ? fmtDec(net(x)) : "") },
+      { label: t("ledger.balance_ct") + sfx, num: true, value: (x) => (net(x).startsWith("-") ? fmtDec(net(x).slice(1)) : "") },
+    );
+  }
+  return h("div", null,
+    pageHead(t("ledger.turnover_balance", { name: lbl(lg) }), t("ledger.balance_page"),
+      h("a", { class: "btn", href: `#/turnover/${enc(name)}` }, t("turnover.link")),
+      h("a", { class: "btn", href: `#/chart/${enc(lg.chart)}` }, t("chart.title"))),
+    h("section", { class: "card" }, h("div", { class: "inline" }, h("label", { class: "period" }, t("chart.balance_date"), asOfInp.el), asOfBtn), asOfErr),
+    h("section", { class: "card flush" }, table(cols, rows, { empty: t("ledger.no_entries") })));
 }
 
 // chartAccountForm — hisob qo'shish (id yo'q) yoki ko'rish/tahrirlash
@@ -11943,6 +11945,7 @@ async function render() {
       case "chart": view = id ? await chartAccountForm(name, recId) : await chartView(name); break;
       case "ledger": view = await ledgerView(name); break;
       case "turnover": view = await turnoverView(name); break;
+      case "ledgerbalance": view = await ledgerBalanceView(name); break;
       case "regturnover": view = await regTurnoverView(name); break;
       case "report": view = await reportView(name); break;
       case "dashboard": view = await dashboardView(name); break;
@@ -12243,7 +12246,7 @@ function setupSearch() {
 const live = { ctrl: null, delay: 2000, timer: 0, refreshTimer: 0, connectedOnce: false };
 
 // change hodisasi turi -> UI marshrut turlari (ro'yxatlar).
-const LIVE_ROUTES = { catalog: ["catalog"], document: ["document"], task: ["task"], register: ["register", "regturnover"], ledger: ["ledger", "turnover"], info: ["info"] };
+const LIVE_ROUTES = { catalog: ["catalog"], document: ["document"], task: ["task"], register: ["register", "regturnover"], ledger: ["ledger", "turnover", "ledgerbalance"], info: ["info"] };
 
 function liveStart() {
   if (live.ctrl) live.ctrl.abort();

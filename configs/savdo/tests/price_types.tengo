@@ -10,6 +10,7 @@ command := func(name, header, rows) {
 retail := api.get("/api/v1/constants").values.main_price_type
 assert.ok(retail, "migratsiya asosiy narx turini yaratgan")
 
+assert.ok(documents.TaxRegimeSetup.post(documents.TaxRegimeSetup.create({regime: "turnover"}), "2020-01-01T00:00:00Z"), "soliq rejimi")   // Savdo 2.1: rejimsiz hujjat ötmaydi
 unit := catalogs.Units.create({title: "dona"})
 wh := catalogs.Warehouses.create({title: "Ombor"})
 supplier := catalogs.Counterparties.create({title: "Ta'minotçi"})

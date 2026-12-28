@@ -38,16 +38,8 @@ constants:
     precision: 5
     scale: 2
     default: 20
-  # Soliq (B42, 2026-12-01): korxona soliq rejimi va stavkalari - ma'lumot, kod emas (qonun o'zgarsa shu yerda).
-  - name: tax_regime
-    synonyms: {ru: "Режим налогообложения", uz-Cyrl: "Солиқ режими", uz-Latn: "Soliq rejimi", en: "Tax regime"}
-    type: enum
-    values: [turnover, simplified_vat, general_vat]
-    value_synonyms:
-      turnover: {ru: "Налог с оборота (без НДС)", uz-Cyrl: "Айланмадан солиқ (ҚҚСсиз)", uz-Latn: "Aylanmadan soliq (QQSsiz)", en: "Turnover tax (no VAT)"}
-      simplified_vat: {ru: "Упрощённый НДС", uz-Cyrl: "Соддалаштирилган ҚҚС", uz-Latn: "Soddalaştirilgan QQS", en: "Simplified VAT"}
-      general_vat: {ru: "Общий режим (плательщик НДС)", uz-Cyrl: "Умумий режим (ҚҚС тўловчи)", uz-Latn: "Umumiy rejim (QQS tölovçi)", en: "General regime (VAT payer)"}
-    default: turnover
+  # Soliq stavkalari (B42, 2026-12-01) - ma'lumot, kod emas (qonun o'zgarsa shu yerda). Rejimning özi sana bilan:
+  # "Soliq rejimini belgilaş" hujjati (Savdo 2.1).
   - name: vat_rate
     synonyms: {ru: "Ставка НДС, %", uz-Cyrl: "ҚҚС ставкаси, %", uz-Latn: "QQS stavkasi, %", en: "VAT rate, %"}
     type: decimal
@@ -130,4 +122,4 @@ constants:
         uz-Cyrl: "Бир базада бир нечта фирма ҳисоби: ҳар бирининг ўз қолдиғи, пули, қарзлари ва солиқ режими. Ўчирилса, ташкилот майдони яширилади, ҳужжатлар асосий ташкилот бўйича ўтказилади."
         uz-Latn: "Bir bazada bir neçta firma hisobi: har birining öz qoldiği, puli, qarzlari va soliq rejimi. Öçirilsa, taşkilot maydoni yaşiriladi, hujjatlar asosiy taşkilot böyiça ötkaziladi."
         en: "Several companies in one database, each with its own stock, cash, debts and tax regime. When off, the organization field is hidden and documents are posted for the main organization."
-      hides: [Catalog.Warehouses.org, Document.Purchase.org, Document.Sale.org, Document.CustomerReturn.org, Document.CustomerOrder.org, Document.SupplierOrder.org, Document.Transfer.org, Document.WriteOff.org, Document.Inventory.org, Document.CashIn.org, Document.CashOut.org, Document.CashTransfer.org, Document.CurrencyRevaluation.org, Register.Stock.org, Register.Batches.org, Register.Reserves.org, Register.Cash.org, Register.CashFlow.org, Register.CurrencyCash.org, Register.Settlements.org, Register.CurrencySettlements.org, Register.GrossProfit.org, Register.Losses.org, Register.VatTurnover.org, Register.FxDifferences.org, Report.Debts.org, Report.ReservesReport.org]
+      hides: [Catalog.Warehouses.org, Document.Purchase.org, Document.Sale.org, Document.CustomerReturn.org, Document.CustomerOrder.org, Document.SupplierOrder.org, Document.Transfer.org, Document.WriteOff.org, Document.Inventory.org, Document.CashIn.org, Document.CashOut.org, Document.CashTransfer.org, Document.CurrencyRevaluation.org, Document.TaxRegimeSetup.org, InformationRegister.TaxRegimes.org, Register.Stock.org, Register.Batches.org, Register.Reserves.org, Register.Cash.org, Register.CashFlow.org, Register.CurrencyCash.org, Register.Settlements.org, Register.CurrencySettlements.org, Register.GrossProfit.org, Register.Losses.org, Register.VatTurnover.org, Register.FxDifferences.org, Report.Debts.org, Report.ReservesReport.org]

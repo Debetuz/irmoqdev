@@ -7,6 +7,21 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## 0.63.2 (çiqarilmagan)
 
+**Savdo va kassa**
+
+- **Savdo 2.1.0: soliq rejimi sana bilan.** Rejim konstantada va taşkilot kartoçkasida turardi: u özgartirilsa, eski hujjat
+  qayta ötkazilganda yangi rejimda hisoblanar edi (QQS tölovçining eski kirimi tannarxi QQS bilan böyib ketardi, QQSli eski
+  sotuv esa ötmasdi). Endi rejimni «Soliq rejimini belgilaş» hujjati sanasi bilan belgilaydi, kirim, sotuv va kassa çeki öz
+  sanasidagi rejimda hisoblanadi. Rejim belgilanmagan bölsa hujjat ötmaydi, xabarda nima qiliş kerakligi aytiladi.
+  `tax_regime` konstantasi va taşkilotdagi maydon olib taşlandi: 2.0 bazasini yangilagandan keyin rejimni hujjat bilan
+  kiritiş kerak. Testlar: `configs/savdo/tests/tax_regime.tengo`, `tax_regime_kassa.tengo`.
+- **Savdo: sotuv va kirimda «QQSni qayta hisoblaş» tugmasi**; sotuvda taşkilot almaştirilsa QQS ham yangilanadi. QQS tölovçining
+  sotuvida qator stavkasi böş bölsa hujjat ötmaydi (avval QQSsiz ötib ketardi; QQSsiz tovarga 0 yoziladi, 1C'dan «Без НДС»
+  qatori ham 0 bilan keladi). Kirim asosida yaratilgan sotuvda QQS qatorlarga qöyiladi.
+- **Kassa: ikkinçi taşkilot çekida uning öz QQS stavkasi.** Fiskal çekka doim asosiy taşkilotning stavkasi tuşardi, hisobga
+  esa kassa taşkilotiniki. Kassa paketi 1.2.0: `kassa_app.vat_percent` ga `op`, `object` va `id` beriladi. Qaytarişda QQS asl
+  çek sanasidagi rejimda.
+
 **Tuzatildi**
 
 - **`ledger_balances.<L>.list` bilan oyni yopiş eski subkontoga yozib qöymaydi.** Skript qoldiqni öqigandan keyin, qulf
@@ -47,6 +62,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   körinişda (ajratgiç - böş joy) bölmagan. Ajratgiçdan keyin aynan uç raqam bölsa, endi u minglar deb öqiladi; `12,5`
   avvalgidek 12.5. **Ilgari notöğri saqlangan summalarni yangilaş tuzatmaydi**: inglizça interfeysda tahrirlangan
   hujjatlarni tekşiriş kerak. Test: `TestUI_NumberFormats`.
+
+## 0.63.1 (2026-12-29)
+
+- **Hisoblar rejasi va aylanma-saldo alohida sahifalarda.** Reja sahifasida faqat hisoblar röyxati turadi, tepasida
+  «Aylanma-saldo» tugmasi bor (rejada bir neça buxgalteriya registri bölsa - har biriga bittadan). Jadvalning özi
+  özgarmadi: guruh hisoblar jami va sana tanlaş yangi sahifada (`#/ledgerbalance/<Registr>`). Sxemada özgariş kerak emas.
+  Test: `TestUI_ChartWithoutBalances`.
 
 ## 0.63.0 (2026-12-28)
 

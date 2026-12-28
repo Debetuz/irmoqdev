@@ -38,7 +38,7 @@ receipt := func(ctx, op, t) {
 		bc := query.run("SELECT b.barcode AS code FROM InfoRegister.Barcodes AS b WHERE b.item = &Id LIMIT 1", {Id: r.item})
 		code := ""
 		if len(bc) > 0 { code = str(bc[0].code) }
-		vp := app.vat_percent({query: query, decimal: decimal, constants: ctx.constants, item: r.item, item_vat_rate: it.vat_rate})
+		vp := app.vat_percent({query: query, decimal: decimal, constants: ctx.constants, item: r.item, item_vat_rate: it.vat_rate, op: op, object: ctx.object, id: ctx.id})
 		items = append(items, {name: str(it.title), barcode: code, ikpu: str(it.ikpu), package_code: str(it.package_code), label: "",
 			quantity: r.quantity, amount: r.amount, discount: zero, vat_percent: vp})
 	}
@@ -100,7 +100,7 @@ check := func(ctx, op, r) {
 			}
 		}
 	}
-	return str(app.check({query: query, decimal: ctx.decimal, constants: ctx.constants, op: op, object: ctx.object, rows: ctx.rows, doc: ctx.doc}))
+	return str(app.check({query: query, decimal: ctx.decimal, constants: ctx.constants, op: op, object: ctx.object, rows: ctx.rows, doc: ctx.doc, id: ctx.id}))
 }
 
 prepare := func(ctx, op) {

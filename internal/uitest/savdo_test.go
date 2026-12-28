@@ -37,6 +37,7 @@ func savdoApp(t *testing.T) (*app, savdoRefs) {
 	r.customer = a.create("/catalogs/Counterparties", map[string]any{"title": "Xaridor MCHJ", "tin": "100000001"})
 	r.supplier = a.create("/catalogs/Counterparties", map[string]any{"title": "Yetkazuvçi MCHJ", "tin": "100000002"})
 	a.posted("PriceSetup", map[string]any{"date": "2026-01-01T08:00:00Z"}, []any{map[string]any{"item": r.item, "price": "25000.00"}, map[string]any{"item": r.item2, "price": "7000.00"}})
+	a.posted("TaxRegimeSetup", map[string]any{"date": "2026-01-01T00:00:00Z", "regime": "turnover"}, nil)
 	a.posted("Purchase", map[string]any{"supplier": r.supplier, "warehouse": r.warehouse, "date": "2026-01-02T09:00:00Z"}, []any{
 		map[string]any{"item": r.item, "quantity": "100", "price": "20000.00", "amount": "2000000.00"},
 		map[string]any{"item": r.item2, "quantity": "100", "price": "5000.00", "amount": "500000.00"}})
@@ -54,7 +55,11 @@ func savdoPage(t *testing.T, a *app) *page {
 // posted - ötkazilgan hujjat.
 func (a *app) posted(doc string, header map[string]any, rows []any) string {
 	a.t.Helper()
-	id := a.create("/documents/"+doc, map[string]any{"header": header, "sections": map[string]any{"rows": rows}})
+	body := map[string]any{"header": header}
+	if rows != nil {
+		body["sections"] = map[string]any{"rows": rows}
+	}
+	id := a.create("/documents/"+doc, body)
 	a.call("POST", "/documents/"+doc+"/"+id+"/post", map[string]any{}, nil)
 	return id
 }

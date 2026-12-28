@@ -1,0 +1,22 @@
+# Soliq rejimi sana böyiça (Savdo 2.1): taşkilot -> rejim. Faqat "Soliq rejimini belgilaş" hujjati yozadi (narxlar kabi):
+# kim va qaçon belgilagani hujjatda qoladi, xato yozuv hujjatni tuzatiş yoki bekor qiliş bilan qaytariladi.
+# Rejimning yagona manbai şu: taşkilot kartoçkasi va konstantalarda rejim yöq.
+kind: information_register
+name: TaxRegimes
+synonyms: {ru: "Режимы налогообложения", uz-Cyrl: "Солиқ режимлари", uz-Latn: "Soliq rejimlari", en: "Tax regimes"}
+periodic: true
+recorder: true
+dimensions:
+  - name: org
+    synonyms: {ru: "Организация", uz-Cyrl: "Ташкилот", uz-Latn: "Taşkilot", en: "Organization"}
+    type: ref
+    ref: Catalog.Organizations
+fields:
+  - name: regime
+    synonyms: {ru: "Режим налогообложения", uz-Cyrl: "Солиқ режими", uz-Latn: "Soliq rejimi", en: "Tax regime"}
+    type: enum
+    values: [turnover, simplified_vat, general_vat]
+    value_synonyms:
+      turnover: {ru: "Налог с оборота (без НДС)", uz-Cyrl: "Айланмадан солиқ (ҚҚСсиз)", uz-Latn: "Aylanmadan soliq (QQSsiz)", en: "Turnover tax (no VAT)"}
+      simplified_vat: {ru: "Упрощённый НДС", uz-Cyrl: "Соддалаштирилган ҚҚС", uz-Latn: "Soddalaştirilgan QQS", en: "Simplified VAT"}
+      general_vat: {ru: "Общий режим (плательщик НДС)", uz-Cyrl: "Умумий режим (ҚҚС тўловчи)", uz-Latn: "Umumiy rejim (QQS tölovçi)", en: "General regime (VAT payer)"}
