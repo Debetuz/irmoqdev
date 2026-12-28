@@ -96,6 +96,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Baza qaytgaç boşlanadigan tiklaş qulf band bölsa unutilmaydi.** Baza javob bermay turganda hujjatni fonda tiklaş kerak
   bölsa-yu, şu lahzada qayta ötkaziş boşlangan bölsa, tiklaş boşlanmas va hujjat keyingi davriy tekşiruvgaça (15 daqiqagaça)
   qoralamada qolardi. Endi qulf boşaşi kutiladi. Test: `TestRestoreInBackground_Busy`.
+- **Almaşuv, guruhlab ötkaziş va qayta ötkaziş bir vaqtga töğri kelsa dastur qotib qolmaydi.** Uçalasi bir-birini kutib,
+  dastur qayta işga tuşirilgunça ötkaziş işlamasdi. Test: `TestLockOrder_BulkPostExchangeRepost`.
 - **Işlov va 1C sinxronlaşi yaratgan hujjat aloqa uzilsa ham ötkaziladi.** Hujjat yaratilib, ötkazişdan oldin sahifa yopilsa, u
   ogohlantirişsiz qoralamada qolar, keyingi 1C sinxronlaşi esa uni "avval olingan" deb ötkazmasdi. Endi yoziş boşlangan
   bölsa amal oxirigaça boradi. Testlar: `TestCreatePost_Processor`, `TestCreatePost_OneCSync`.

@@ -898,6 +898,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     request is refused with `repost_running` (`noGateWait`), background work
     waits. A new posting path must do the same; saving a queued document is
     refused by `gate.blocked`. The gate is per process.
+    Lock order: `s.gate` first, `s.docs` second (2026-12-28). Holding a
+    document while waiting for the gate hangs the server for good: the
+    repost waits for running actions, one of them waits for that document
+    (`TestLockOrder_BulkPostExchangeRepost`).
     **Restoring up to a date** (`to`) leaves later documents posted, so
     scripts and `non_negative` must not see them:
     `posting.Input.BalancesUpTo` (`posting/upto.go`) caps every balance read.

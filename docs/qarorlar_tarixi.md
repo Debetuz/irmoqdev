@@ -6419,3 +6419,11 @@ hali boşatmagan.
 - **Kutilayotganda hujjat band emas,** uni özgartiriş mumkin. Bu xavfsiz: tiklaş versiyani soliştiradi.
 - **Çaqiruvçining ruxsati meros olinmaydi** (`outsideGate`): davriy tiklaş tugagaç u kuçini yöqotadi, fondagi iş esa özini hali
   qayta ötkazişdan himoyalangan deb bilardi.
+
+## Relizdan oldingi oxirgi tekşiruv: qulf tartibi (2026-12-28, 0.62)
+
+**Avval `s.gate`, keyin `s.docs`.** Ikki qulf bor: qayta ötkazişdan himoya (`api/postgate.go`) va hujjatning özi
+(`api/docgate.go`). Guruhlab ötkaziş hujjatni band qilib, keyin birinçisini kutardi, almaşuv esa birinçisini uşlab turib
+hujjatni kutadi. Orada qayta ötkaziş boşlansa, u almaşuv tugaşini kutadi, yangi kirişlarni esa töxtatadi: uçalasi qotadi.
+Hamma amalda tartib bitta bölsa bunday halqa hosil bölmaydi. `s.gate` ni olmaydigan amal (oddiy saqlaş, bosqiç) hujjatni
+band qilib, heç narsani kutmaydi - u xavfsiz.

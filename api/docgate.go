@@ -10,6 +10,9 @@ import (
 // boşqa odam uni saqlasa, ötkazsa yoki belgilasa, tahrir yöqolardi yoki hujjat ötkazilmay qolardi (0.59). Şuning uçun
 // tahrir hujjatni yolg'iz oladi: boşlangan amal tugaşini kutadi, keyingilari errDocBusy bilan rad etiladi, bitta hujjatni
 // öqiş esa tugaşini kutadi. Boşqa hujjatlarga taʼsir qilmaydi. Çegara: bitta server jarayoni içida.
+//
+// Tartib: avval s.gate (qayta ötkazişdan himoya), keyin s.docs. Hujjatni band qilib turib s.gate ni kutgan amal qotib qoladi:
+// qayta ötkaziş boşlangan amallarni, ulardan biri esa şu hujjatni kutadi (TestLockOrder_BulkPostExchangeRepost).
 var errDocBusy = errors.New("hujjat hozir qayta o'tkazilmoqda - bir ozdan keyin urinib ko'ring")
 
 type docGate struct {

@@ -199,6 +199,13 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 }
 
 func (s *Server) bulkPostOne(r *http.Request, user string, it bulkPostItem) error {
+	// Hujjatdan OLDIN: uni band qilib qayta ötkaziş tugaşini kutsa, öşa hujjatni kutayotgan almaşuv bilan qotib qoladi.
+	ctx, release, err := s.gate.enter(r.Context())
+	if err != nil {
+		return err
+	}
+	defer release()
+	r = r.WithContext(ctx)
 	free, err := s.docs.use(it.id)
 	if err != nil {
 		return err
