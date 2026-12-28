@@ -2,7 +2,8 @@
 // o'zining modules/kassa_app.tengo faylini yozib, ularni almashtiradi (qatlam: dastur fayli ustun).
 //
 // price(ctx)       - tovar narxi: ctx {query, decimal, constants, item, terminal}; undefined - kassir o'zi kiritadi.
-// vat_percent(ctx) - chekdagi QQS stavkasi, %: ctx {query, decimal, constants, item, item_vat_rate}.
+// vat_percent(ctx) - chekdagi QQS stavkasi, %: ctx {query, decimal, constants, item, item_vat_rate,
+//                    op ("sale" | "refund"), object (çek sarlavhasi), id (çek)}.
 
 price := func(ctx) {
 	return undefined
@@ -14,7 +15,7 @@ vat_percent := func(ctx) {
 }
 
 // check(ctx) - fiskal chekdan oldingi qo'shimcha tekshiruv: "" - hammasi joyida, matn - rad etish sababi.
-// ctx {query, decimal, constants, op ("sale" | "refund" | "close_shift"), object, rows, doc}.
+// ctx {query, decimal, constants, op ("sale" | "refund" | "close_shift"), object, rows, doc, id}.
 check := func(ctx) {
 	return ""
 }

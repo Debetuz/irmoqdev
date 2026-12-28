@@ -43,10 +43,13 @@ Paketda standart fayl bor; dastur öz `modules/kassa_app.tengo` faylini yozib al
 
 ```tengo
 price := func(ctx) { ... }        // ctx {query, decimal, constants, item, terminal}; undefined - kassir kiritadi
-vat_percent := func(ctx) { ... }  // ctx {query, decimal, constants, item, item_vat_rate}
-check := func(ctx) { return "" }  // ctx {query, decimal, constants, op, object, rows, doc}; matn - rad etiş
+vat_percent := func(ctx) { ... }  // ctx {query, decimal, constants, item, item_vat_rate, op, object, id}
+check := func(ctx) { return "" }  // ctx {query, decimal, constants, op, object, rows, doc, id}; matn - rad etiş
 export { price: price, vat_percent: vat_percent, check: check }
 ```
+
+`op` - `sale`, `refund` yoki `close_shift`, `object` - çek sarlavhasi (`terminal`, qaytarişda `receipt`), `id` - çek
+idsi: stavka kassa taşkilotiga yoki çek sanasiga boğliq bölsa şulardan olinadi (namuna: `configs/savdo/modules/kassa_app.tengo`).
 
 ## Ombor, tannarx, foyda: `document_extension`
 
