@@ -102,12 +102,13 @@ func (p *page) do(expr string) {
 	}
 }
 
-// slowOnChange - on_change javobini keçiktiradi (sekin tarmoq) va yuborilgan sörovlarni sanaydi.
+// slowOnChange - on_change javobini keçiktiradi (sekin tarmoq) va yuborilgan sörovlarni sanaydi. Sanoq nolga tuşirilgandan
+// (ocSent = []) keyin kelgan eski javob sanalmaydi, aks holda ocDone ocSent.length dan oşib ketardi.
 func (p *page) slowOnChange(ms int) {
 	p.t.Helper()
 	p.do(fmt.Sprintf(`(() => { const real = window.fetch; window.ocSent = []; window.ocDone = 0;
 	  window.fetch = async (u, o) => { if (!String(u).includes("/on-change")) return real(u, o);
-	    ocSent.push(JSON.parse(o.body)); await new Promise((r) => setTimeout(r, %d)); const res = await real(u, o); setTimeout(() => ocDone++, 50); return res; }; })()`, ms))
+	    const sent = ocSent; sent.push(JSON.parse(o.body)); await new Promise((r) => setTimeout(r, %d)); const res = await real(u, o); setTimeout(() => { if (sent === ocSent) ocDone++; }, 50); return res; }; })()`, ms))
 }
 
 // newSale - yangi sotuv formasi, xaridor tanlangan.

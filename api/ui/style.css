@@ -1133,6 +1133,11 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
   html:not([data-density="compact"]) .journal-grid :is(th, td):not(:first-child):not(.row-act) { padding: 4px 8px; }
   html:not([data-density="compact"]) .journal-grid :is(th, td) { height: 38px; line-height: 1.3; }
 }
+/* Segoe UI yöq kompyuterda (Linux) şrift kengroq: tor ekranda jurnal matni bir pog'ona kiçik va ziçroq, şunda u ham sig'adi. */
+@media (min-width: 901px) and (max-width: 1440px) {
+  .journal-grid td { font-size: 13px; }
+  html:not([data-density="compact"]) .journal-grid :is(th, td):not(:first-child):not(.row-act) { padding: 4px 6px; }
+}
 
 /* Ishlov natija jadvali (2026-12-08): holat ranglari, "e'tibor kerak" qatori ajralib turadi. */
 .res-bar { border-bottom: 1px solid var(--border); }
