@@ -6593,11 +6593,13 @@ function docRowMenu(doc, name, r, x, y) {
   const run = (fn, okText) => async () => {
     try { await fn(); if (okText) toast(okText); render(); } catch (err) { if (!err.cancelled) toast(err, "err"); }
   };
+  // run emas: nusxa özi yangi formaga ötadi, ikkinçi render töldirilgan qiymatni (state.prefill) yöqotardi.
+  const copy = async () => { try { copyDocument(doc, name, await api("GET", base)); } catch (err) { toast(err, "err"); } };
   const items = [{ label: t("view.open"), onClick: () => go(`document/${name}/${r.id}`) }];
   if (!r.deleted) {
     if (r.posted && doc.can_unpost !== false) items.push({ label: t("doc.unpost"), onClick: run(() => api("POST", base + "/unpost"), t("doc.unposted_toast")) });
     if (!r.posted && doc.can_post !== false) items.push({ label: t("doc.post_action"), onClick: run(async () => warnPastShort(name, r.id, await postDocument(name, r.id)), t("doc.posted_toast")) });
-    if (doc.can_write !== false && doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: run(async () => copyDocument(doc, name, await api("GET", base))) });
+    if (doc.can_write !== false && doc.can_create !== false) items.push({ label: t("doc.copy"), onClick: copy });
   }
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
     items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });

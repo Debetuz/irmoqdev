@@ -18,6 +18,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Jurnalda öçirişga belgilangan hujjat yöqolmaydi.** Avval belgilangan hujjat jurnaldan tuşib qolardi. Endi hujjat
   röyxatidagidek: qator çizilgan va ✕ belgisi bilan joyida qoladi, menyuda belgini olib taşlaş bor. «Belgilanganlarni
   körsatiş» tanlovi jurnallarda ham bor va hujjat röyxati bilan bitta sozlama. Test: `TestUI_JournalMarkedRow`.
+- **Qator menyusidagi «Nusxa» böş forma oçmaydi.** Forma ikki marta çizilardi va ikkinçisi töldirilgan qiymatlarsiz
+  çiqardi - hujjat röyxatida ham, jurnalda ham. Test: `TestUI_RowMenuCopy`.
 
 ## 0.61.0 (2026-12-28)
 
