@@ -35,6 +35,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tanlangan qiymat işlaydi (avval 8 px qolardi). Test: `TestUI_DocumentFormGapsNarrow`.
 - Konfiguratorning jurnal muharririda böş davr tanlovi endi «davr filtrisiz» deb ataladi: u sana maydonlarini yaşiradi.
   `period` qiymatlari `docs/schema_keys.md` da. Test: `TestUI_JournalPeriodNames`.
+- **Jurnal noutbuk ekraniga (1366 px) sig'adi.** Oxirgi summa ustunlari "⋯" ostida qolardi va yonga suriş kerak edi. Endi uzun
+  matn keyingi qatorga ötadi, sana, raqam va summa bölinmaydi. Test: `TestUI_JournalFitsLaptop`.
 
 ## 0.61.0 (2026-12-28)
 

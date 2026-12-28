@@ -4447,10 +4447,10 @@ async function journalView(name) {
   const refs = await preloadRefs([...colDefs.map((x) => x.f), ...filterFields], rows);
   const cols = [
     { label: "", value: (r) => [docStatus(r.__doc, r.posted, r.deleted, statusIcon), incompleteMark(r._blanks, true)] },
-    { label: t("doc.col_date"), value: (r) => (j.date_only ? wallDate(r.date) : wall(r.date)) },
+    { label: t("doc.col_date"), cls: "nowrap", value: (r) => (j.date_only ? wallDate(r.date) : wall(r.date)) },
     { label: t("journal.col_type"), value: (r) => lbl(r.__doc) },
-    { label: t("doc.col_number"), value: (r) => r.number ?? "" },
-    ...visCols.map(({ c, f, of }) => ({ label: c.from ? lbl(c) : lbl(c.synonyms ? c : f), num: isNum(f),
+    { label: t("doc.col_number"), cls: "nowrap", value: (r) => r.number ?? "" },
+    ...visCols.map(({ c, f, of }) => ({ label: c.from ? lbl(c) : lbl(c.synonyms ? c : f), num: isNum(f), cls: f.type === "timestamp" ? "nowrap" : "",
       value: (r) => { const fld = of(r.__doc); return fld ? fmt(headerOf(r.__doc, fld) || f, r[fld], refs) : ""; } })),
   ];
   // Hujjat röyxatidagi qator menyusi (2026-12-28): öng tugma va "⋯", amallar qatorning öz hujjat turi böyiça.

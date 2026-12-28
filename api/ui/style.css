@@ -1127,6 +1127,12 @@ html[data-density="compact"] .dash-total { font-size: 24px; }
 .alert.print-hide { margin-top: 10px; }
 .journal-grid td:not(.num) { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .journal-grid td:first-child, .journal-grid th:first-child { width: 1.6em; padding-right: 0; }
+/* Noutbukda (1366 px) yonga surmasdan sig'sin (2026-12-28): matn kesilmaydi, keyingi qatorga ötadi; sana, raqam va summa bölinmaydi. */
+@media (min-width: 901px) {
+  .journal-grid th, .journal-grid td:not(.num):not(.nowrap) { white-space: normal; }
+  html:not([data-density="compact"]) .journal-grid :is(th, td):not(:first-child):not(.row-act) { padding: 4px 8px; }
+  html:not([data-density="compact"]) .journal-grid :is(th, td) { height: 38px; line-height: 1.3; }
+}
 
 /* Ishlov natija jadvali (2026-12-08): holat ranglari, "e'tibor kerak" qatori ajralib turadi. */
 .res-bar { border-bottom: 1px solid var(--border); }
