@@ -110,6 +110,33 @@ Platforma (IRMOQ):
   har sörov öz lahzasini öqiydi). Qulf ostida qayta tekşiriladigani - `balances` va `ledgers` öqişlari, `query.run` natijasi
   esa tekşirilmaydi. SQLite'da yozuvçi bitta, tahrirda bunday bölmaydi. Yeçim variantlari: skript sörovlari bitta snapshot'da
   yoki natija qulfdan keyin qayta öqib solişturiladi (2026-12-28).
+- [ ] O33. Mapping natijasini yoziş (`handleMappingMaterialize`, `api/mappings_materialize.go`) bilan tahrir yoki ötkaziş poygasi
+  (PostgreSQL): manba provodkalari qulfsiz öqiladi. U nişon hisob qulfini kutayotganda hujjat 10 dan 20 ga tahrirlansa, manbada
+  20, nişonda 10 qoladi va ikkala amal ham "bajarildi" deydi. 0.62.0 da ham bor, qayta yurgizilsa tuzaladi. Yeçim: manba
+  hujjati böyiça umumiy qulf yoki qulfdan keyin manbani qayta öqiş (Codex 10-qism, 4-topilma, 2026-12-28).
+- [ ] O34. PostgreSQL: tarmoq jim qolsa (ulaniş oçiq, javob kelmaydi) tahrir muddati qulfni boşatmaydi. Muddat kontekstni bekor
+  qiladi, drayver esa (`lib/pq` 1.10.9, `watchCancel`) javobni öqişda turaveradi; COMMIT dan oldingi çaqiruvlar uni kutadi.
+  Sinovda Hold 0,5 s edi, 16 s dan keyin ham javob yöq, bazada tranzaksiya oçiq va qulflari olingan. 0.62.0 da muddat umuman
+  yöq edi. Yeçim: ulanişga tarmoq öqiş va yoziş muddati, bazada `idle_in_transaction_session_timeout` (2-topilma).
+- [ ] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz oladi (`partTx.GuardSettings`,
+  `storage/txengine.go`) - AGENTS 86 dagi "eng oxirida" tartibiga zid. Şu paytda ikkinçi hujjat davriy bölmagan maʼlumot
+  registriga tahrir yozadigan kalitni yozsa, ikkalasi bir-birini kutadi: 1 s dan keyin baza bittasini bekor qiladi, oddiy
+  ötkaziş 503 `busy` oladi. Maʼlumot buzilmaydi. 0.63.0 da paydo böldi. Yeçim: qayta oçilgan sana tranzaksiya içidagi hisobda
+  qöllansin, qulf Commit oldidan olinsin (5-topilma).
+- [ ] O36. `ledger_balances.<L>.list` natijasi qulf ostida qayta solişturilmaydi (`ledgerReads.changed`,
+  `posting/ledgerbalances.go`): faqat hisobning jami debeti, krediti va qoldig'i qaraladi. Skript öqigandan keyin boşqa hujjat
+  100 ni X subkontodan Y ga köçirsa, jami özgarmaydi va hujjat eski X qoldig'i böyiça provodka yozadi. Ikkala bazada, 0.62.0 da
+  ham bor. `as_of` dan keyingi sanaga köçgan provodka ham şunday ötib ketadi. Yeçim: `list` sörovi parametrlari bilan saqlanib,
+  qulfdan keyin takrorlansin (6-topilma).
+- [ ] O37. PostgreSQL: tranzaksiya içidagi öqişda `urn:uuid:...` körinişidagi qiymat SAVEPOINT'siz ketadi: `isID`
+  (`storage/postgres/intx.go`) uni `uuid.Parse` bilan UUID deb oladi, baza esa rad etadi. Öqiş böş natija qaytaradi, lekin
+  tranzaksiya buzilgan: tahrir keyingi sörovda xato bilan töxtaydi, bazada iz qolmaydi. 0.63.0 da paydo böldi. Yeçim: faqat
+  PostgreSQL qabul qiladigan şakllar UUID hisoblansin (7-topilma).
+- [ ] O38. Bir xil sana-vaqtda ortiqça ketma-ketlik belgisi: `hasLater` (`document/sequence.go`) boşqa hujjatning şu guruhdagi
+  istalgan harakat raqamini solişturadi, qayta ötkaziş navbati esa (`collectRows`, `api/repost.go`) uning hamma registrdagi
+  birinçi raqamini. Ikki hujjat raqamlari aralaş berilgan bölsa, navbatda oldin turgan hujjat "keyingi" deb olinadi. Natija -
+  keraksiz qayta ötkaziş, maʼlumot buzilmaydi. 0.63.0 da paydo böldi. Yeçim: topilgan hujjat uçun ham `ownSeq`
+  solişturilsin (8-topilma).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
