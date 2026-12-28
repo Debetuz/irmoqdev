@@ -181,9 +181,11 @@ func (c *proxyConn) down() {
 	}
 }
 
-func commitInfo(b map[string]any) string {
+func commitInfo(b map[string]any) string { return infoText(b, "commit") }
+
+func infoText(b map[string]any, key string) string {
 	info, _ := b["info"].(map[string]any)
-	s, _ := info["commit"].(string)
+	s, _ := info[key].(string)
 	return s
 }
 

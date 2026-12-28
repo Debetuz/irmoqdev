@@ -125,7 +125,7 @@ func externalEditError(doc *metadata.DocumentDef) error {
 	if doc.PostExternal.Transport == metadata.ExternalClient {
 		cause = fmt.Errorf("Document.%s: %w", doc.Name, errExternalClient)
 	}
-	return &editError{text: "hujjatda taşqi tizim tasdig'i yöq - avval ötkazişni bekor qiling, özgartiring va qayta ötkazing: tasdiq şunda olinadi", err: cause}
+	return &editError{advice: adviceUnpostFirst, text: "hujjatda taşqi tizim tasdig'i yöq - avval ötkazişni bekor qiling, özgartiring va qayta ötkazing: tasdiq şunda olinadi", err: cause}
 }
 
 // externalPrepare - holatni tekşiradi, prepare skriptini bajaradi va "pending" ni yozadi.

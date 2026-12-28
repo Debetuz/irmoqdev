@@ -45,6 +45,7 @@ type errorInfo struct {
 	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
 	Denied         string         `json:"denied,omitempty"`     // hujjat amali: post | unpost | edit_posted | backdate - şu huquq yöq
 	Commit         string         `json:"commit,omitempty"`     // ötkazilgan hujjat tahriri: rolled_back - yozilmadi, takrorlaş xavfsiz; unknown - nomaʼlum
+	Edit           string         `json:"edit,omitempty"`       // ötkazilgan hujjat tahriri yozilmadi: retry_or_unpost | unpost_first - nima qiliş kerak
 	Restricted     bool           `json:"restricted,omitempty"` // texnik matnda foydalanuvçi körmaydigan nom bor
 
 	// shortHidden - yetişmovçilikning bir qismi (registr, qator yoki ölçov) foydalanuvçiga yopiq: javobdagi `error` ham
@@ -234,7 +235,7 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	}
 	var ee *editError
 	if errors.As(err, &ee) {
-		out.Commit = ee.commit
+		out.Commit, out.Edit = ee.commit, ee.advice
 	}
 	if !out.Restricted && mentionsHidden(p, reg, err.Error()) {
 		out.Restricted = true

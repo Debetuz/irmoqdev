@@ -189,6 +189,68 @@ func TestUI_ErrorTexts(t *testing.T) {
 	}
 }
 
+// Ötkazilgan hujjat tahriri rad etildi yoki javobi kelmadi (0.63): formada hujjatning holati va keyingi qadam foydalanuvçi
+// tilida, serverning lotinça matni faqat «Batafsil»da. Javoblar server beradigan şaklda (editFailure, api/doc_edit.go).
+func TestUI_EditErrorTexts(t *testing.T) {
+	a := errApp(t)
+	r := a.seed()
+	bank := a.create("/catalogs/MoneyPlaces", map[string]any{"title": "Asosiy bank hisobi"})
+	in := a.create("/documents/CashIn", map[string]any{"header": map[string]any{"place": bank, "amount": "1000", "date": "2026-03-01T10:00:00Z"}})
+	a.call("POST", "/documents/CashIn/"+in+"/post", map[string]any{}, nil)
+	id := a.create("/documents/CashOut", map[string]any{"header": map[string]any{"place": bank, "amount": "400", "date": "2026-03-02T10:00:00Z"},
+		"sections": map[string]any{"goods": []any{map[string]any{"item": r.item, "quantity": "1"}}}})
+	a.call("POST", "/documents/CashOut/"+id+"/post", map[string]any{}, nil)
+
+	cases := []struct {
+		name, code string
+		status     int
+		info       map[string]any
+		want       string // uz-Cyrl
+	}{
+		{"javob kelmadi", "internal", 500, map[string]any{"commit": "unknown"}, "База жавоб бермади: ўзгариш ёзилган-ёзилмагани номаълум. Ҳужжатни қайта очиб текширинг, текширмасдан қайта сақламанг"},
+		{"yozilmadi", "busy", 503, map[string]any{"commit": "rolled_back"}, "Ўзгариш ёзилмади, ҳужжат аввалги ҳолатида. Қайта уриниб кўринг"},
+		{"muddat tugadi", "busy", 503, map[string]any{"edit": "retry_or_unpost"}, "Ўзгариш ёзилмади. Бироздан кейин қайта уриниб кўринг; такрорланса, ҳужжат ўтказилишини бекор қилинг, ўзгартиринг ва қайта ўтказинг"},
+		{"taşqi tasdiq yöq", "already_posted", 409, map[string]any{"edit": "unpost_first"}, "Ўзгариш ёзилмади: ҳужжатда ташқи тизим тасдиғи йўқ. Ўтказилишини бекор қилинг, ўзгартиринг ва қайта ўтказинг"},
+		{"baza band", "busy", 503, nil, "База бошқа амал билан банд"},
+	}
+	p := newPage(t, a.url)
+	p.expectError("500", "503", "409")
+	const sent = "tahrir yozilmadi: server matni"
+	for _, lang := range []string{"uz-Cyrl", "uz-Latn", "ru", "en"} {
+		p.open("/#/document/CashOut")
+		p.do(fmt.Sprintf(`localStorage.setItem("irmoq_lang", %s)`, js(lang)))
+		p.open("/#/document/CashOut/" + id)
+		p.until("til "+lang, fmt.Sprintf(`i18n.lang === %s && dirtyGuard && dirtyGuard.snap !== null`, js(lang)))
+		p.do(`(() => { const real = window.fetch; window.fetch = async (u, o) => String(u).endsWith("/repost")
+		  ? new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "Content-Type": "application/json" } }) : real(u, o); })()`)
+		seen := map[string]string{}
+		for _, c := range cases {
+			body := map[string]any{"code": c.code, "error": sent, "detail": "document: Document.CashOut " + id, "incident": "E-ABC123"}
+			if c.info != nil {
+				body["info"] = c.info
+			}
+			p.do(fmt.Sprintf(`(document.querySelector("main .alert.err")?.remove(), window.reply = { status: %d, body: %s })`, c.status, js(body)))
+			p.click(c.name, cmd("post"))
+			p.until(c.name, `document.querySelector("main .alert.err .err-text")`)
+			got := strings.ReplaceAll(p.str(`document.querySelector("main .alert.err .err-text").textContent`), "\u00a0", " ")
+			if lang == "uz-Cyrl" && !strings.HasPrefix(got, c.want) {
+				t.Errorf("%s: %q, kutilgan %q", c.name, got, c.want)
+			}
+			if strings.Contains(got, "server matni") || rawText.MatchString(got) || strings.Contains(got, "errmsg.") {
+				t.Errorf("%s, %s: matnda texnik bölak: %q", lang, c.name, got)
+			}
+			if old := seen[got]; old != "" {
+				t.Errorf("%s: %s va %s bir xil: %q", lang, old, c.name, got)
+			}
+			seen[got] = c.name
+			if tech := p.str(`document.querySelector("main .alert.err details div")?.textContent`); !strings.Contains(tech, sent) || !strings.Contains(tech, id) || !strings.Contains(tech, "E-ABC123") {
+				t.Errorf("%s, %s: «Batafsil»: %q", lang, c.name, tech)
+			}
+			p.screenshot(lang, strings.ReplaceAll(c.name, " ", "-"))
+		}
+	}
+}
+
 // Forma xato maydonga ötadi: yopiq vkladka oçiladi, maydon belgilanadi va fokus oladi, tuzatilgaç belgi ketadi.
 func TestUI_ErrorMarksField(t *testing.T) {
 	a := errApp(t)

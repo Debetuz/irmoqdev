@@ -114,6 +114,9 @@ func TestEdit_StuckQuery(t *testing.T) {
 	srv.editTest.limits = storage.TxLimits{Wait: 5 * time.Second, Hold: 500 * time.Millisecond, Commit: 5 * time.Second, Total: 10 * time.Second}
 	a := <-e.timed("POST", "documents/Move/"+id+"/repost", moveBody("B", moveDay, rvRow("receipt", "A", "x", "9", "90")))
 	busyText(t, "tahrir", a, "500ms içida tugamadi")
+	if got := infoText(a.body, "edit"); got != adviceRetryOrUnpost {
+		t.Errorf("info.edit %q", got)
+	}
 	if a.took > 2*time.Second {
 		t.Errorf("%v kutildi", a.took)
 	}
@@ -193,6 +196,9 @@ func TestEdit_RestartsLimited(t *testing.T) {
 			fault: func() error { return storage.ErrTxRestart }, restarted: func() { restarts++ }}
 		a := <-e.timed("POST", "documents/Move/"+id+"/repost", moveBody("B", moveDay, rvRow("receipt", "A", "x", "9", "90")))
 		busyText(t, "tahrir", a, "uzluksiz özgartirmoqda")
+		if got := infoText(a.body, "edit"); got != adviceRetryOrUnpost {
+			t.Errorf("info.edit %q", got)
+		}
 		if a.took > 2*time.Second || restarts == 0 {
 			t.Errorf("%v, qaytadan boşlaş %d", a.took, restarts)
 		}

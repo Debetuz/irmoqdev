@@ -33,7 +33,7 @@ func TestEdit_ExternalApprovalMissing(t *testing.T) {
 
 				before := dumpDB(t, srv)
 				code, b := e.call("POST", path+"/repost", change)
-				if code != http.StatusConflict || b["code"] != tc.code || !strings.Contains(fmt.Sprint(b["error"]), "bekor qiling, özgartiring va qayta ötkazing") {
+				if code != http.StatusConflict || b["code"] != tc.code || !strings.Contains(fmt.Sprint(b["error"]), "bekor qiling, özgartiring va qayta ötkazing") || infoText(b, "edit") != adviceUnpostFirst {
 					t.Errorf("tahrir: %d %v", code, b)
 				}
 				if after := dumpDB(t, srv); after != before {

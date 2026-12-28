@@ -550,6 +550,8 @@ async function explainError(d, status) {
   const raw = d.error || (status ? `HTTP ${status}` : "");
   let text = "";
   if (d.code === "rejected") text = raw;
+  else if (info.commit) text = t("errmsg.commit_" + info.commit); // ötkazilgan hujjat tahriri: hujjat holati koddan muhimroq
+  else if (info.edit) text = t("errmsg.edit_" + info.edit);
   else if (d.code === "repost_stopped") text = t("err.repost_stopped") + ". " + queueAdvice();
   else if (d.code === "unique_violation" && d.unique) text = uniqueText(d.unique);
   else if ((info.fields || []).length > 1) text = incompleteText(info.fields.map(fieldPlace), info.fields_total) || fieldErrorText(info.field);
@@ -569,9 +571,8 @@ async function explainError(d, status) {
     const head = t("err." + d.code);
     if (head !== "err." + d.code) text = head;
   }
-  if (text && d.detail && d.code !== "rejected") text += ": " + raw; // reject() boşqa xato içida (external_failed): error - muallif matni
+  if (text && d.detail && d.code === "external_failed") text += ": " + raw; // reject() taşqi tizim xatosi içida: error - muallif matni
   if (!text) text = t(info.restricted ? "errmsg.unknown_restricted" : "errmsg.unknown");
-  if (info.unposted) text += ". " + t("errmsg.unposted");
   const tech = [info.restricted ? "" : raw, info.restricted ? "" : d.detail, d.incident && `${t("report.code")}: ${d.incident}`].filter((x) => x && x !== text);
   return { text, tech };
 }

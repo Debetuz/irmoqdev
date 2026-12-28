@@ -35,6 +35,7 @@ type editTuning struct {
 type editError struct {
 	text   string
 	commit string // errorInfo.Commit
+	advice string // errorInfo.Edit
 	err    error
 }
 
@@ -44,6 +45,9 @@ func (e *editError) Unwrap() error { return e.err }
 const (
 	commitRolledBack = "rolled_back" // COMMIT xato berdi, lekin aniq: yozilmagan
 	commitUnknown    = "unknown"
+
+	adviceRetryOrUnpost = "retry_or_unpost" // muddat yoki urinişlar tugadi: takrorlansa bekor qiliş, özgartiriş, qayta ötkaziş
+	adviceUnpostFirst   = "unpost_first"    // taşqi tizim tasdig'i yöq: u faqat oddiy ötkazişda olinadi
 )
 
 // editPosted - ötkazilgan hujjatni yangi mazmun bilan qayta ötkazadi. old - çaqiruvçi tekşirgan holat: hujjat undan keyin
@@ -115,12 +119,12 @@ func (s *Server) editFailure(id string, old storage.Record, err error) error {
 	case errors.As(err, &te) && te.Waiting:
 		return &editError{err: err, text: fmt.Sprintf("tahrir yozilmadi: hujjatdagi qoldiqlar bilan %s davomida boşqa amal işladi - birozdan keyin qayta urining", te.Limit)}
 	case errors.As(err, &te):
-		return &editError{err: err, text: fmt.Sprintf("tahrir yozilmadi: %s içida tugamadi, boşqalar kutib qolmasligi uçun töxtatildi. Takrorlansa hujjatni ötkazişdan çiqaring, özgartiring va qayta ötkazing", te.Limit)}
+		return &editError{advice: adviceRetryOrUnpost, err: err, text: fmt.Sprintf("tahrir yozilmadi: %s içida tugamadi, boşqalar kutib qolmasligi uçun töxtatildi. Takrorlansa hujjatni ötkazişdan çiqaring, özgartiring va qayta ötkazing", te.Limit)}
 	case storage.TxRestartable(err):
 		if !errors.Is(err, storage.ErrBusy) {
 			err = fmt.Errorf("%w: %w", storage.ErrBusy, err)
 		}
-		return &editError{err: err, text: "tahrir yozilmadi: hujjatdagi qoldiqlarni boşqalar uzluksiz özgartirmoqda. Birozdan keyin qayta urining yoki hujjatni ötkazişdan çiqarib, özgartirib, qayta ötkazing"}
+		return &editError{advice: adviceRetryOrUnpost, err: err, text: "tahrir yozilmadi: hujjatdagi qoldiqlarni boşqalar uzluksiz özgartirmoqda. Birozdan keyin qayta urining yoki hujjatni ötkazişdan çiqarib, özgartirib, qayta ötkazing"}
 	case errors.Is(err, storage.ErrBusy): // SQLite: yozuvçi örni boşamadi (busy_timeout)
 		return &editError{err: err, text: "tahrir yozilmadi: baza boşqa amal bilan band - birozdan keyin qayta urining"}
 	}
