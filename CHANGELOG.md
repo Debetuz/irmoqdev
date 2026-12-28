@@ -20,6 +20,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   körsatiş» tanlovi jurnallarda ham bor va hujjat röyxati bilan bitta sozlama. Test: `TestUI_JournalMarkedRow`.
 - **Qator menyusidagi «Nusxa» böş forma oçmaydi.** Forma ikki marta çizilardi va ikkinçisi töldirilgan qiymatlarsiz
   çiqardi - hujjat röyxatida ham, jurnalda ham. Test: `TestUI_RowMenuCopy`.
+- **Jurnal sahifalarida hujjat yöqolmaydi va takrorlanmaydi.** Butun va kasr soniyali sanalar aralaş bölsa, brauzer ularni
+  serverdan boşqa tartibda qöyardi. Test: `TestUI_JournalPagesFractionalSeconds`.
 
 ## 0.61.0 (2026-12-28)
 

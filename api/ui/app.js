@@ -4392,6 +4392,11 @@ function withWhereChoice(f, conds) {
   return { ...f, choice_filter: [...(f.choice_filter || []), ...Object.entries(conds).map(([field, value]) => ({ field, value }))] };
 }
 
+// momentKey - vaqtni matn sifatida soliştiriş uçun bir xil uzunlikdagi yoziluv: server butun soniyada kasr yozmaydi
+// ("00Z" va "00.5Z"), oddiy soliştirişda tartib serverdagidan farq qilib, sahifalar orasida hujjat yöqolardi.
+const momentKey = (s) => String(s || "").replace(/(?:\.(\d+))?Z$/, (_, f) => "." + (f || "").padEnd(9, "0") + "Z");
+const cmpText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 async function journalView(name) {
   const j = metaOf("journals", name);
   const docs = j.documents.filter((d) => state.meta.documents.some((x) => x.name === d)).map((d) => metaOf("documents", d));
@@ -4428,7 +4433,7 @@ async function journalView(name) {
   };
   const lists = await Promise.all(shown.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?${qOf(d)}`)));
   const merged = lists.flatMap((list, i) => list.map((r) => ({ ...r, __doc: shown[i] })))
-    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
+    .sort((a, b) => cmpText(momentKey(b.date), momentKey(a.date)) || cmpText(b.id, a.id));
   const slice = merged.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE + 1);
   if (!slice.length && page > 0) { state.pages.delete(jkey); return journalView(name); }
   const rows = pageRows(slice);
