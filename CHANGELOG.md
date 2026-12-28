@@ -145,6 +145,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `period` qiymatlari `docs/schema_keys.md` da. Test: `TestUI_JournalPeriodNames`.
 - **Jurnal noutbuk ekraniga (1366 px) sig'adi.** Oxirgi summa ustunlari "⋯" ostida qolardi va yonga suriş kerak edi. Endi uzun
   matn keyingi qatorga ötadi, sana, raqam va summa bölinmaydi. Test: `TestUI_JournalFitsLaptop`.
+- **«Qayta ötkaziş navbati töxtagan, N ta hujjat» eslatmasi qator menyusidan keyin ham yangilanadi.** Navbatdagi hujjat
+  jurnal yoki röyxatdan öçirişga belgilansa yoki ötkazilsa, son boşqa sahifaga ötgunça eski turardi. Test:
+  `TestUI_JournalApprovalAndQueue`.
 
 ## 0.61.0 (2026-12-28)
 

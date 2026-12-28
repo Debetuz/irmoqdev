@@ -6630,7 +6630,12 @@ function rowActCol(open) {
 function docRowMenu(doc, name, r, x, y) {
   const base = `/api/v1/documents/${enc(name)}/${enc(r.id)}`;
   const run = (fn, okText) => async () => {
-    try { await fn(); if (okText) toast(okText); render(); } catch (err) { if (!err.cancelled) toast(err, "err"); }
+    try {
+      await fn();
+      if (okText) toast(okText);
+      render();
+      if (state.repostStopped) showRepostNotice(); // manzil özgarmaydi: navbatdagi hujjat şu yerda hal bölsa, eslatma eskirib qolardi
+    } catch (err) { if (!err.cancelled) toast(err, "err"); }
   };
   // run emas: nusxa özi yangi formaga ötadi, ikkinçi render töldirilgan qiymatni (state.prefill) yöqotardi.
   const copy = async () => { try { copyDocument(doc, name, await api("GET", base)); } catch (err) { toast(err, "err"); } };
