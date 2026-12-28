@@ -37,6 +37,10 @@ func scaledInt(col string) string {
 }
 
 func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
+	return e.listLedgerTurnoverOn(ctx, e.db, q)
+}
+
+func (e *Engine) listLedgerTurnoverOn(ctx context.Context, conn execQuerier, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: ListLedgerTurnover: Resources bo'sh")
 	}
@@ -58,7 +62,7 @@ func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnove
 	sort.Strings(filterKeys)
 
 	table := LedgerTable(q.Ledger)
-	cols, err := e.tableColumns(ctx, e.db, table)
+	cols, err := e.tableColumns(ctx, conn, table)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +177,7 @@ func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnove
 		query += fmt.Sprintf(" LIMIT -1 OFFSET %d", q.Offset)
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, allArgs...)
+	rows, err := conn.QueryContext(ctx, query, allArgs...)
 	if err != nil {
 		return nil, translateError(err)
 	}

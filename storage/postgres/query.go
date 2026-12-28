@@ -14,6 +14,15 @@ import (
 // RunQuery — so'rov tili rejasini PostgreSQL'da bajaradi (storage.Engine.RunQuery). SQL sqlgen'dan (pgDialect), qiymatlar bind
 // parametrlari, tranzaksiya READ ONLY (yozuvchi operatsiya bo'lishi jismonan mumkin emas).
 func (e *Engine) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
+	tx, err := e.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return e.runQueryOn(ctx, tx, plan, args, opts)
+}
+
+func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
 	vals, err := sqlgen.BindArgs(plan.Params, args)
 	if err != nil {
 		return nil, err
@@ -32,12 +41,7 @@ func (e *Engine) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map
 		max = storage.DefaultMaxQueryRows
 	}
 
-	tx, err := e.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return nil, translateError(err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	rows, err := tx.QueryContext(ctx, q.SQL, vals...)
+	rows, err := conn.QueryContext(ctx, q.SQL, vals...)
 	if err != nil {
 		return nil, translateError(err)
 	}

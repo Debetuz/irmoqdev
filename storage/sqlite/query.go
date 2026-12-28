@@ -13,6 +13,19 @@ import (
 // RunQuery — so'rov tili rejasini SQLite'da bajaradi (storage.Engine.RunQuery). SQL sqlgen'dan (sqliteDialect: decimal — irm_dec_*
 // funksiyalari va IRM_DEC kollatsiyasi, decfuncs.go), qiymatlar bind parametrlari; ulanish `query_only` rejimida (yozish taqiqlangan).
 func (e *Engine) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
+	conn, err := e.db.Conn(ctx)
+	if err != nil {
+		return nil, translateError(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
+		return nil, translateError(err)
+	}
+	defer func() { _, _ = conn.ExecContext(context.Background(), "PRAGMA query_only = OFF") }()
+	return e.runQueryOn(ctx, conn, plan, args, opts)
+}
+
+func (e *Engine) runQueryOn(ctx context.Context, conn execQuerier, plan *storage.PlanQuery, args map[string]any, opts storage.QueryOptions) (*storage.QueryResult, error) {
 	vals, err := sqlgen.BindArgs(plan.Params, args)
 	if err != nil {
 		return nil, err
@@ -38,16 +51,6 @@ func (e *Engine) RunQuery(ctx context.Context, plan *storage.PlanQuery, args map
 	if max <= 0 {
 		max = storage.DefaultMaxQueryRows
 	}
-
-	conn, err := e.db.Conn(ctx)
-	if err != nil {
-		return nil, translateError(err)
-	}
-	defer conn.Close()
-	if _, err := conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
-		return nil, translateError(err)
-	}
-	defer func() { _, _ = conn.ExecContext(context.Background(), "PRAGMA query_only = OFF") }()
 
 	rows, err := conn.QueryContext(ctx, q.SQL, vals...)
 	if err != nil {

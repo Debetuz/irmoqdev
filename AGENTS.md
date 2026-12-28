@@ -1228,6 +1228,19 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `awaitRecord` waits for that transaction to end and the stored record
     tells what really happened.
 
+86. **One lock order in every transaction (2026-12-28).** (1) balance and
+    account keys (`Tx.Lock`, all of them in one sorted call), (2) the document
+    row, (3) other rows, (4) the settings lock (`storage.GuardSettings`,
+    `SetSetting` of a guarded setting), (5) the change journal, which `Commit`
+    takes by itself. The settings lock is held by every posting until its
+    commit: a transaction that takes it early and then waits for a key or a
+    row deadlocks with the one that holds them and writes the sequence mark.
+    So the lock date is checked last, right before `Commit`. Inside an open
+    transaction nothing is read through `storage.Engine`: that asks the pool
+    for a second connection and waits for itself when the pool has one. Read
+    through `storage.ReaderOf(tx)`. `TestMappingMaterialize_LockOrder` and
+    `TestMappingMaterialize_PoolOfOne` show both.
+
 ## Workflow discipline
 
 - **One session, one worktree (2026-12-22).** Several agents work on this

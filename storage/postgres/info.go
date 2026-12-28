@@ -78,6 +78,10 @@ func (e *Engine) upsertOn(ctx context.Context, x interface {
 // bo'yicha period <= AsOf bo'lgan eng katta period"ga teng qatorlar. PK
 // (o'lchovlar..., period) indeksi aynan shu so'rovga mos.
 func (e *Engine) SliceLast(ctx context.Context, q storage.SliceLastQuery) ([]storage.Record, error) {
+	return e.sliceLastOn(ctx, e.db, q)
+}
+
+func (e *Engine) sliceLastOn(ctx context.Context, conn execQuerier, q storage.SliceLastQuery) ([]storage.Record, error) {
 	if len(q.Dimensions) == 0 {
 		return nil, fmt.Errorf("postgres: SliceLast: Dimensions bo'sh")
 	}
@@ -116,15 +120,15 @@ func (e *Engine) SliceLast(ctx context.Context, q storage.SliceLastQuery) ([]sto
 	}
 
 	query := fmt.Sprintf("SELECT t.* FROM %s t WHERE %s ORDER BY %s", table, where, strings.Join(outer, ", "))
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		err = translateError(err)
-		if keys, ok := possibleKeys(ctx, e.db, table, q.Keys, err); ok {
+		if keys, ok := possibleKeys(ctx, conn, table, q.Keys, err); ok {
 			if len(keys) == 0 { // bo'sh Keys "hammasi" degani - bu yerda esa hech biri yo'q
 				return nil, nil
 			}
 			q.Keys = keys
-			return e.SliceLast(ctx, q)
+			return e.sliceLastOn(ctx, conn, q)
 		}
 		return nil, err
 	}

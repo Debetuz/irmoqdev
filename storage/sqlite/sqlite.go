@@ -719,13 +719,17 @@ func inValues(v any) ([]any, error) {
 }
 
 func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, error) {
+	return e.findOn(ctx, e.db, q)
+}
+
+func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) ([]storage.Record, error) {
 	if q.Limit < 0 || q.Offset < 0 {
 		return nil, fmt.Errorf("sqlite: Find: Limit/Offset manfiy bo'lishi mumkin emas (Limit=%d, Offset=%d)", q.Limit, q.Offset)
 	}
 	if q.Offset > 0 && len(q.OrderBy) == 0 {
 		return nil, fmt.Errorf("sqlite: Find: Offset OrderBy'siz berildi — tartibsiz so'rovda sahifa aniqlanmagan (qarang storage.Query doc-izohi)")
 	}
-	cols, err := e.tableColumns(ctx, e.db, q.Table)
+	cols, err := e.tableColumns(ctx, conn, q.Table)
 	if err != nil {
 		return nil, err
 	}
@@ -776,7 +780,7 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 		query += fmt.Sprintf(" OFFSET %d", q.Offset)
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, translateError(err)
 	}
@@ -786,7 +790,11 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 
 // Count - q.Where shartiga mos qatorlar soni (B38). Limit/Offset/OrderBy e'tiborga olinmaydi.
 func (e *Engine) Count(ctx context.Context, q storage.Query) (int64, error) {
-	cols, err := e.tableColumns(ctx, e.db, q.Table)
+	return e.countOn(ctx, e.db, q)
+}
+
+func (e *Engine) countOn(ctx context.Context, conn execQuerier, q storage.Query) (int64, error) {
+	cols, err := e.tableColumns(ctx, conn, q.Table)
 	if err != nil {
 		return 0, err
 	}
@@ -799,7 +807,7 @@ func (e *Engine) Count(ctx context.Context, q storage.Query) (int64, error) {
 		query += " WHERE " + whereClause
 	}
 	var n int64
-	if err := e.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+	if err := conn.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
 		return 0, translateError(err)
 	}
 	return n, nil

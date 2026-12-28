@@ -18,6 +18,10 @@ import (
 var subcontoKeyRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
+	return e.listLedgerTurnoverOn(ctx, e.db, q)
+}
+
+func (e *Engine) listLedgerTurnoverOn(ctx context.Context, conn execQuerier, q storage.LedgerTurnoverQuery) ([]storage.LedgerTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: ListLedgerTurnover: Resources bo'sh")
 	}
@@ -136,7 +140,7 @@ func (e *Engine) ListLedgerTurnover(ctx context.Context, q storage.LedgerTurnove
 		query += fmt.Sprintf(" OFFSET %d", q.Offset)
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, translateError(err)
 	}

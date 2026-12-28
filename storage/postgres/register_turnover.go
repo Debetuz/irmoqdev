@@ -16,6 +16,10 @@ import (
 // alohida) — so'ng o'lchovlar bo'yicha GROUP BY. Jamlanma yo'q bo'lsa (1) yo'q va
 // (2) — From'dan oldingi BARCHA harakatlar.
 func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
+	return e.listRegisterTurnoverOn(ctx, e.db, q)
+}
+
+func (e *Engine) listRegisterTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: ListRegisterTurnover: Resources bo'sh")
 	}
@@ -139,7 +143,7 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 		query += fmt.Sprintf(" OFFSET %d", q.Offset)
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		if err = translateError(err); noSuchDim(q.Filter, err) {
 			return nil, nil

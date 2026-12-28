@@ -14,6 +14,10 @@ import (
 // oylar, oy "dumi", davr harakatlari) + GROUP BY o'lchovlar. Yig'indilar ANIQ
 // butun son (scalarExpr) — float yo'q.
 func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
+	return e.listRegisterTurnoverOn(ctx, e.db, q)
+}
+
+func (e *Engine) listRegisterTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterTurnoverQuery) ([]storage.RegisterTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: ListRegisterTurnover: Resources bo'sh")
 	}
@@ -24,7 +28,7 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 		return nil, fmt.Errorf("sqlite: ListRegisterTurnover: To From'dan oldin")
 	}
 	table := RegisterTable(q.Register)
-	cols, err := e.tableColumns(ctx, e.db, table)
+	cols, err := e.tableColumns(ctx, conn, table)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +168,7 @@ func (e *Engine) ListRegisterTurnover(ctx context.Context, q storage.RegisterTur
 		query += fmt.Sprintf(" LIMIT -1 OFFSET %d", q.Offset)
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, translateError(err)
 	}

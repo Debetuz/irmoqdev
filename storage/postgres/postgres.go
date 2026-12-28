@@ -390,6 +390,10 @@ func buildWhereAt(conds []storage.Condition, base int) (string, []any, error) {
 }
 
 func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, error) {
+	return e.findOn(ctx, e.db, q)
+}
+
+func (e *Engine) findOn(ctx context.Context, conn execQuerier, q storage.Query) ([]storage.Record, error) {
 	if q.Limit < 0 || q.Offset < 0 {
 		return nil, fmt.Errorf("postgres: Find: Limit/Offset manfiy bo'lishi mumkin emas (Limit=%d, Offset=%d)", q.Limit, q.Offset)
 	}
@@ -432,7 +436,7 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 		query += fmt.Sprintf(" OFFSET %d", q.Offset)
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		if err = translateError(err); nothingMatches(q.Where, err) {
 			return nil, nil
@@ -450,6 +454,10 @@ func (e *Engine) Find(ctx context.Context, q storage.Query) ([]storage.Record, e
 
 // Count - q.Where shartiga mos qatorlar soni (B38). Limit/Offset/OrderBy e'tiborga olinmaydi.
 func (e *Engine) Count(ctx context.Context, q storage.Query) (int64, error) {
+	return e.countOn(ctx, e.db, q)
+}
+
+func (e *Engine) countOn(ctx context.Context, conn execQuerier, q storage.Query) (int64, error) {
 	whereClause, args, err := buildWhere(q.Where)
 	if err != nil {
 		return 0, fmt.Errorf("postgres: Count: %w", err)
@@ -459,7 +467,7 @@ func (e *Engine) Count(ctx context.Context, q storage.Query) (int64, error) {
 		query += " WHERE " + whereClause
 	}
 	var n int64
-	if err := e.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+	if err := conn.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
 		if err = translateError(err); nothingMatches(q.Where, err) {
 			return 0, nil
 		}
@@ -908,7 +916,7 @@ func (e *Engine) ListBalances(ctx context.Context, lq storage.ListBalancesQuery)
 // tranzaksiya ichida (FIFO micro-check: qism-kalit bo'yicha partiyalar qulfdan
 // keyin qayta o'qiladi).
 func (t *pgTx) ListBalances(ctx context.Context, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
-	return listBalances(ctx, t.tx, t.totals, lq)
+	return readIn(ctx, t.tx, riskyDims(lq.Filter), func() ([]storage.BalanceRow, error) { return listBalances(ctx, t.tx, t.totals, lq) })
 }
 
 func listBalances(ctx context.Context, q querier, totals map[string]*pgTotals, lq storage.ListBalancesQuery) ([]storage.BalanceRow, error) {
@@ -986,6 +994,9 @@ func sameKeySet(names []string, m map[string]any) bool {
 // ---------------------------------------------------------------------------
 
 func (e *Engine) BeginTx(ctx context.Context) (storage.Tx, error) {
+	if err := e.ensureSettings(ctx); err != nil { // pgTx.Setting tranzaksiya içida ikkinçi ulaniş söramasin
+		return nil, err
+	}
 	if e.cfg().history.Versioned() {
 		if err := e.ensureVersions(ctx); err != nil {
 			return nil, err
@@ -1025,7 +1036,10 @@ func (t *pgTx) BatchGetLedgerBalances(ctx context.Context, q storage.LedgerBalan
 }
 
 func (t *pgTx) BatchGetBalances(ctx context.Context, q storage.BalanceQuery) (map[string]storage.Balance, error) {
-	return batchGetBalances(ctx, t.tx, t.totals[RegisterTable(q.Register)], q)
+	return readKeys(ctx, t.tx, RegisterTable(q.Register), q.Keys, map[string]storage.Balance{}, func(keys []storage.BalanceKey) (map[string]storage.Balance, error) {
+		q.Keys = keys
+		return batchGetBalances(ctx, t.tx, t.totals[RegisterTable(q.Register)], q)
+	})
 }
 
 // Lock — storage.Tx kontraktini qondiradi (qarang: storage/types.go, Tx.Lock

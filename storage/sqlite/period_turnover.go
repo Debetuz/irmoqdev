@@ -35,6 +35,10 @@ func periodKeySQL(level string) (string, error) {
 // Yig'indilar ANIQ butun son (scalarExpr) — float yo'q. WithBalances — har davr uchun
 // boshlang'ich/oxirgi qoldiq (postgres periodBalancesSQL bilan bir xil usul).
 func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
+	return e.listRegisterPeriodTurnoverOn(ctx, e.db, q)
+}
+
+func (e *Engine) listRegisterPeriodTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("sqlite: ListRegisterPeriodTurnover: Resources bo'sh")
 	}
@@ -52,7 +56,7 @@ func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.Regis
 		return nil, err
 	}
 	table := RegisterTable(q.Register)
-	cols, err := e.tableColumns(ctx, e.db, table)
+	cols, err := e.tableColumns(ctx, conn, table)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +159,7 @@ func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.Regis
 		}
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, translateError(err)
 	}

@@ -33,6 +33,10 @@ func periodKeySQL(level string) (string, error) {
 // GROUP BY (davr kaliti, tanlangan o'lchovlar); yig'indi NUMERIC (aniq). WithBalances —
 // har davr uchun boshlang'ich/oxirgi qoldiq (periodBalancesSQL).
 func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
+	return e.listRegisterPeriodTurnoverOn(ctx, e.db, q)
+}
+
+func (e *Engine) listRegisterPeriodTurnoverOn(ctx context.Context, conn execQuerier, q storage.RegisterPeriodTurnoverQuery) ([]storage.RegisterPeriodTurnoverRow, error) {
 	if len(q.Resources) == 0 {
 		return nil, fmt.Errorf("postgres: ListRegisterPeriodTurnover: Resources bo'sh")
 	}
@@ -130,7 +134,7 @@ func (e *Engine) ListRegisterPeriodTurnover(ctx context.Context, q storage.Regis
 		}
 	}
 
-	rows, err := e.db.QueryContext(ctx, query, args...)
+	rows, err := conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		if err = translateError(err); noSuchDim(q.Filter, err) {
 			return nil, nil

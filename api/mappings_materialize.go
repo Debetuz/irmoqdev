@@ -121,7 +121,12 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	srcRecs, err := s.Store.Find(ctx, storage.Query{Table: postgres.LedgerTable(srcLedger.Name), Where: conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
+	rd, err := storage.ReaderOf(tx)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	srcRecs, err := rd.Find(ctx, storage.Query{Table: postgres.LedgerTable(srcLedger.Name), Where: conds, OrderBy: []string{"period", "id"}, Limit: translateMaxRows + 1})
 	if err != nil {
 		writeError(w, fmt.Errorf("ledger %q: o'qishda xato: %w", srcLedger.Name, err))
 		return
@@ -197,26 +202,17 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 	}
 
 	// Avval shu mapping yozgan qatorlar (davr ichida) o'chiriladi — recorder bo'yicha (Append-Only istisnosi).
-	existing, err := s.Store.Find(ctx, storage.Query{Table: dstTable, Where: append([]storage.Condition{{Column: "recorder_type", Op: storage.OpEq, Value: recorderType}}, conds...), OrderBy: []string{"period", "id"}})
+	existing, err := rd.Find(ctx, storage.Query{Table: dstTable, Where: append([]storage.Condition{{Column: "recorder_type", Op: storage.OpEq, Value: recorderType}}, conds...), OrderBy: []string{"period", "id"}})
 	if err != nil {
 		writeError(w, fmt.Errorf("ledger %q: avval yozilganlarni o'qishda xato: %w", dstLedger.Name, err))
 		return
 	}
-	// Taqiqlaş sanasi: yopilgan davrdagi qatorlar özgarmaydi (tranzaksiya içida, yozuvçi kutadi).
-	if err := storage.GuardSettings(ctx, tx, false); err != nil {
-		writeError(w, err)
-		return
-	}
 	lockKeys := []storage.LockKey{}
-	checked := map[time.Time]bool{}
+	periods := map[time.Time]bool{}
 	for _, recs := range [][]storage.Record{existing, newRecs} {
 		for _, rec := range recs {
-			if p, ok := rec.Fields["period"].(time.Time); ok && !checked[p] {
-				checked[p] = true
-				if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
-					writeError(w, err)
-					return
-				}
+			if p, ok := rec.Fields["period"].(time.Time); ok {
+				periods[p] = true
 			}
 			// Nishon leder hisoblari - ötkaziş bilan bir xil qulf kaliti (ledger_balances.get qoldiq nazorati eskirmasin).
 			for _, col := range []string{"debit_account", "credit_account"} {
@@ -249,6 +245,18 @@ func (s *Server) handleMappingMaterialize(w http.ResponseWriter, r *http.Request
 	if len(newRecs) > 0 {
 		if err := tx.BulkInsert(ctx, dstTable, newRecs); err != nil {
 			writeError(w, fmt.Errorf("ledger %q: yozishda xato: %w", dstLedger.Name, err))
+			return
+		}
+	}
+	// Taqiqlaş sanasi: yopilgan davrdagi qatorlar özgarmaydi (yozuvçi kutadi). Sozlamalar qulfi eng oxirida olinadi (AGENTS 86):
+	// uni uşlab hisob kalitini kutgan mapping tahrir bilan bir-birini kutib qolardi.
+	if err := storage.GuardSettings(ctx, tx, false); err != nil {
+		writeError(w, err)
+		return
+	}
+	for p := range periods {
+		if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
+			writeError(w, err)
 			return
 		}
 	}
