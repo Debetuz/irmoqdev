@@ -3,6 +3,7 @@ package document
 import (
 	"context"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -20,7 +21,6 @@ type seqCheck struct {
 	dims        map[string]any
 	expenseOnly bool
 	from        time.Time
-	lastID      string // from paytidagi oxirgi öz harakatimiz: öşa paytda keyin ötkazilgan hujjat ham "keyingi"
 }
 
 // MarkSequence - hujjat ötkazildi: undan keyingi hujjatlarning natijasi eskirgan bölsa, ketma-ketlik belgilanadi.
@@ -28,7 +28,7 @@ type seqCheck struct {
 func MarkSequence(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string) {
 	ctx = context.WithoutCancel(ctx) // ötkaziş yozilgan - sahifa yopilsa ham belgi qolmasin
 	if rows, ok := movementRows(ctx, store, doc, id); ok {
-		markBroken(ctx, store, doc, id, rows, false)
+		markBroken(ctx, store, doc, id, rows, nil)
 	}
 }
 
@@ -58,27 +58,34 @@ func LaterKeys(ctx context.Context, store storage.Engine, doc *metadata.Document
 	if !ok {
 		return nil
 	}
-	return brokenKeys(ctx, store, doc, id, rows, false, skip)
+	return brokenKeys(ctx, store, doc, id, rows, nil, skip)
 }
 
-// markUnposted - hujjat bekor qilindi, rows - uning öçirilgan harakatlari (jadval -> qatorlar).
-func markUnposted(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any) {
-	markBroken(context.WithoutCancel(ctx), store, doc, id, rows, true)
+// markUnposted - hujjat bekor qilindi, rows - uning öçirilgan harakatlari (jadval -> qatorlar), seq - örni (ownSeq).
+func markUnposted(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any, seq string) {
+	markBroken(context.WithoutCancel(ctx), store, doc, id, rows, &seq)
 }
 
-func markBroken(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any, removed bool) {
+func markBroken(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any, removed *string) {
 	_ = storage.AddSequence(ctx, store, brokenKeys(ctx, store, doc, id, rows, removed, nil))
 }
 
 // brokenKeys - natijasi eskirgan guruhlar (metadata.RegisterDef.SequenceBy), har biri eng erta sanasi bilan. Hammasi
-// aytiladi, faqat birinçisi emas: aytilmagan guruh qayta ötkazilmay qolardi.
-func brokenKeys(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any, removed bool, skip func(storage.SequenceKey) bool) []storage.SequenceKey {
+// aytiladi, faqat birinçisi emas: aytilmagan guruh qayta ötkazilmay qolardi. removed - harakatlar öçirilgan, qiymati - hujjat
+// örni (ownSeq): bazadan endi öqib bölmaydi.
+func brokenKeys(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string, rows map[string][]map[string]any, removed *string, skip func(storage.SequenceKey) bool) []storage.SequenceKey {
 	if doc.ClosesPeriod { // davr yopilişi tannarx ketma-ketligiga taʼsir qilmaydi (B57)
 		return nil
 	}
 	var out []storage.SequenceKey
+	own := sync.OnceValue(func() string {
+		if removed != nil {
+			return *removed
+		}
+		return ownSeq(ctx, store, doc, id)
+	})
 	for _, rd := range doc.PostRegisterDefs() {
-		checks := seqChecks(rd, rows[postgres.RegisterTable(rd.Name)], removed)
+		checks := seqChecks(rd, rows[postgres.RegisterTable(rd.Name)], removed != nil)
 		if skip != nil {
 			checks = slices.DeleteFunc(checks, func(c seqCheck) bool { return skip(checkKey(rd, c)) })
 		}
@@ -88,13 +95,49 @@ func brokenKeys(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		found := map[string]bool{}
 		for _, c := range checks { // sana böyiça saralangan: guruhning birinçi topilgani - eng ertasi
 			k := checkKey(rd, c)
-			if key := k.ID(); !found[key] && hasLater(ctx, store, id, c) {
+			if key := k.ID(); !found[key] && hasLater(ctx, store, id, c, own) {
 				found[key] = true
 				out = append(out, k)
 			}
 		}
 	}
 	return out
+}
+
+// ownSeq - hujjatning bir xil sanadagi örni: birinçi harakat raqami, qayta ötkaziş navbatidagi kabi hamma registrlari böyiça
+// (api/repost.go, collectRows). Böş - öqib bölmadi: şu sanadagi hamma hujjat "keyingi" deb olinadi.
+func ownSeq(ctx context.Context, store storage.Engine, doc *metadata.DocumentDef, id string) string {
+	first := ""
+	var tables []string
+	for _, rd := range doc.PostRegisterDefs() {
+		tables = append(tables, postgres.RegisterTable(rd.Name))
+	}
+	for _, ld := range doc.PostLedgerDefs() {
+		tables = append(tables, postgres.LedgerTable(ld.Name))
+	}
+	for _, ir := range doc.PostInfoRegisterDefs() {
+		if ir.Periodic {
+			tables = append(tables, postgres.InfoRegisterTable(ir.Name))
+		}
+	}
+	for _, table := range tables {
+		recs, err := store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
+		if err != nil {
+			return ""
+		}
+		for _, r := range recs {
+			first = firstID(first, movementID(r))
+		}
+	}
+	return first
+}
+
+// firstID - ikki raqamning kiçigi; böşi hisobga olinmaydi.
+func firstID(a, b string) string {
+	if a == "" || b != "" && b < a {
+		return b
+	}
+	return a
 }
 
 func checkKey(rd *metadata.RegisterDef, c seqCheck) storage.SequenceKey {
@@ -116,7 +159,7 @@ func seqChecks(rd *metadata.RegisterDef, rows []map[string]any, removed bool) []
 		if c.expenseOnly {
 			key += "|expense"
 		}
-		if old, ok := byKey[key]; ok && (old.from.Before(c.from) || old.from.Equal(c.from) && old.lastID >= c.lastID) {
+		if old, ok := byKey[key]; ok && !c.from.Before(old.from) {
 			return
 		}
 		byKey[key] = c
@@ -134,9 +177,6 @@ func seqChecks(rd *metadata.RegisterDef, rows []map[string]any, removed bool) []
 		kind, _ := f["movement_kind"].(string)
 		if removed && expenseOnly && kind != "expense" {
 			c.dims = all
-		}
-		if removed {
-			c.lastID = movementID(storage.Record{Fields: f})
 		}
 		add(c)
 		if !removed && expenseOnly && kind == "expense" {
@@ -159,7 +199,9 @@ func anyLater(ctx context.Context, store storage.Engine, id string, first seqChe
 	return err == nil && len(recs) > 0
 }
 
-func hasLater(ctx context.Context, store storage.Engine, id string, c seqCheck) bool {
+// hasLater - c kalitida keyingi harakat: sanasi keyin yoki sanasi bir xil, lekin raqami own'dan (hujjatning örni) katta. Bir xil
+// sanada ham soliştiriladi: raqam harakat yozilişidan OLDIN beriladi, orada boşqa hujjat ötib ulguradi.
+func hasLater(ctx context.Context, store storage.Engine, id string, c seqCheck, own func() string) bool {
 	where := []storage.Condition{{Column: "recorder_id", Op: storage.OpNeq, Value: id}}
 	if c.expenseOnly {
 		where = append(where, storage.Condition{Column: "movement_kind", Op: storage.OpEq, Value: "expense"})
@@ -182,6 +224,9 @@ func hasLater(ctx context.Context, store storage.Engine, id string, c seqCheck) 
 			return !slices.ContainsFunc(empty, func(name string) bool { return r.Fields[name] != nil })
 		})
 	}
-	return found(storage.Condition{Column: "period", Op: storage.OpGt, Value: c.from}) ||
-		c.lastID != "" && found(storage.Condition{Column: "period", Op: storage.OpEq, Value: c.from}, storage.Condition{Column: "id", Op: storage.OpGt, Value: c.lastID})
+	same := storage.Condition{Column: "period", Op: storage.OpEq, Value: c.from}
+	if found(storage.Condition{Column: "period", Op: storage.OpGt, Value: c.from}) {
+		return true
+	}
+	return found(same) && (own() == "" || found(same, storage.Condition{Column: "id", Op: storage.OpGt, Value: own()}))
 }

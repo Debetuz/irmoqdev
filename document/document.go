@@ -452,6 +452,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	form := storage.KeysOf(store) // ötkaziş bilan bir xil kalit
 	// O'tkazishdan chiqarish izi (B60): o'chiriladigan qatorlar nusxasi (jadval -> qatorlar).
 	logRows := map[string][]map[string]any{}
+	seq := "" // birinçi harakat raqami: bir xil sanada hujjatning örni (sequence.go)
 	regByName := make(map[string]*metadata.RegisterDef, len(doc.PostRegisterDefs()))
 	for _, r := range doc.PostRegisterDefs() {
 		regByName[r.Name] = r
@@ -468,6 +469,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			period, _ := mr.Fields["period"].(time.Time)
 			hash := r.Name + "|" + key.Hash()
 			mid := movementID(mr)
+			seq = firstID(seq, mid)
 			existing, ok := byHash[hash]
 			switch {
 			case !ok || period.After(existing.period):
@@ -577,6 +579,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: subconto_ct dekod xatosi: %w", doc.Name, id, ar.Name, err)
 			}
 			mid := movementID(lr)
+			seq = firstID(seq, mid)
 			if err := addSide(debitID, subDt, period, mid); err != nil {
 				return fmt.Errorf("document: Unpost: %s (%s): ledger %q: %w", doc.Name, id, ar.Name, err)
 			}
@@ -607,6 +610,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 			logRows[tbl] = append(logRows[tbl], r.Fields)
 			if mid := movementID(r); mid != "" {
 				sideIDs[tbl] = append(sideIDs[tbl], mid)
+				seq = firstID(seq, mid)
 			}
 		}
 	}
@@ -859,7 +863,7 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 		return fmt.Errorf("document: Unpost: %s (%s): commit xatosi: %w", doc.Name, id, err)
 	}
 	finished = true
-	markUnposted(ctx, store, doc, id, logRows)
+	markUnposted(ctx, store, doc, id, logRows, seq)
 	if reopen && !reopenedInTx {
 		if err := storage.ReopenPeriod(ctx, store, id, reopenPrev); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s) bekor qilindi, lekin taqiqlash sanasi qaytarilmadi (qo'lda qo'ying): %w", doc.Name, id, err)
