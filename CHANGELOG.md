@@ -80,6 +80,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   manbada ötkazilgani uçun şu yerda ham ötib ketardi, kelişuvsiz ham. Endi hujjat ötkazilgunça tahrirdagidek band: saqlaş 409
   `document_busy` qaytaradi, oçiş esa tugaşini kutadi va "qoralama" holatini körsatmaydi. Testlar:
   `TestExchange_EditDuringImport`, `TestDocumentGet_EditStartsMeanwhile`.
+- **Işlov va 1C sinxronlaşi yaratgan hujjat aloqa uzilsa ham ötkaziladi.** Hujjat yaratilib, ötkazişdan oldin sahifa yopilsa, u
+  ogohlantirişsiz qoralamada qolar, keyingi 1C sinxronlaşi esa uni "avval olingan" deb ötkazmasdi. Endi yoziş boşlangan
+  bölsa amal oxirigaça boradi. Testlar: `TestCreatePost_Processor`, `TestCreatePost_OneCSync`.
 - **Uzilgan amalni tiklaş xodimning keyin yozganini almaştirmaydi.** Bitta PostgreSQL bazada ikki server işlab, biri tahrir
   ortasida öçsa, ikkinçisidagi xodim hujjatga yozganini keyingi işga tuşiş eski mazmun bilan almaştirar, almaşuvdan kelgan
   hujjatda esa uni kelişuvsiz ötkazib yuborardi. Endi özgartirilgan hujjat qanday bölsa şunday qoladi va sababi bilan

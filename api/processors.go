@@ -358,6 +358,11 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 			return nil, err
 		}
 	}
+	// Şu yerdan keyin sörov uzilsa ham oxirigaça boriladi: aks holda yaratilgan hujjat ötkazilmay, qoralamada qolardi.
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ctx = context.WithoutCancel(ctx)
 	if len(res.Creates) > 0 || len(res.Updates) > 0 || len(docs) > 0 || len(tgMsgs) > 0 {
 		recs := make([]storage.Record, len(res.Creates))
 		for i, c := range res.Creates {

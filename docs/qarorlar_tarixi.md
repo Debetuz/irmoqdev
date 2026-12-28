@@ -6400,3 +6400,13 @@ kelişilgan mazmun.
 **Sörov tilidagi `DELETE`** (`handleQueryExec`) hujjatni öçirişga belgilaydi, demak u ham ataylab qilingan amal: formadagi
 belgilaşdagi uç şart qöyiladi - qayta ötkaziş ketmayotgan bölsin, hujjat tahrirlanmayotgan bölsin, navbatdan va tiklaş
 yozuvidan şu tranzaksiyaning özida çiqsin. Avval belgi keyin olinsa, navbat hujjatni qayta ötkazib qöyardi.
+
+**Yaratib, darhol ötkazadigan amallar** (`runProcessor`, `onecCreateDoc`). Hujjat yaratiş va ötkaziş - ikki tranzaksiya, orada
+sörov uzilsa ötkaziş bekor bölardi. 1C sinxronlaşida bu qaytarib bölmaydigan xato edi: keyingi sinxronlaş hujjatni 1C kaliti
+böyiça topadi va "bor" deb ötkazib yuboradi.
+
+- **Uziliş faqat yozişgaça hisobga olinadi,** yozuv boşlangaç amal oxirigaça boradi. 1C'da çegara har hujjatga alohida:
+  uzilgandan keyin yangi hujjat boşlanmaydi, qolganini keyingi sinxronlaş oladi.
+- **Qayta ötkaziş tugaşi yaratişdan oldin kutiladi,** 1C'da ham (işlovda avvaldan şunday edi).
+- Çegara: aynan şu ikki qadam orasida dastur öçirilsa, hujjat qoralamada qoladi. Tiklaş yozuvi (`unposted/`) bu yerda
+  yozilmaydi: u avval ötkazilgan hujjat uçun, bu esa hali heç qaçon ötkazilmagan.

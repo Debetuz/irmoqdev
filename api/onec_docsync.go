@@ -283,7 +283,6 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 		var created []onecDocSyncDoc
 		posted := 0
 		touched := map[string]bool{}
-		el, hasLog := s.Store.(storage.EventLog)
 		for i, row := range fresh {
 			if progress != nil {
 				progress(i, len(fresh))
@@ -308,42 +307,18 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 				addErr(row, err)
 				continue
 			}
-			var id string
-			err = s.inTx(r.Context(), func(tx storage.Tx) error {
-				if run != nil {
-					if werr := writeAllTx(r.Context(), tx, run.creates, run.updates); werr != nil {
-						return fmt.Errorf("1C elementlarini yozishda xato: %w", werr)
-					}
-				}
-				var cerr error
-				id, cerr = document.CreateTx(r.Context(), tx, doc, header, sections)
-				return cerr
-			})
+			item, err := s.onecCreateDoc(r, doc, row, run, header, sections, req.Post)
 			if err != nil {
 				addErr(row, err)
 				continue
+			}
+			if item.Posted {
+				posted++
 			}
 			if run != nil {
 				for _, rp := range run.reports {
 					if rp.Created+rp.Updated > 0 {
 						touched[rp.Catalog] = true
-					}
-				}
-			}
-			item := onecDocSyncDoc{ID: id, Key: strings.ToLower(asString(row["Ref_Key"])), Number: asString(row["Number"]), Date: onecWall(row["Date"])}
-			if hasLog {
-				s.appendEventQuiet(r.Context(), el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: id, Action: "create",
-					User: storage.AuditUser(r.Context()), Detail: "1C: " + item.Number})
-			}
-			if req.Post {
-				if period, perr := s.postStored(r, doc, id); perr != nil {
-					item.PostError = s.causeText(r.Context(), perr)
-				} else {
-					item.Posted = true
-					posted++
-					if hasLog {
-						s.appendEventQuiet(r.Context(), el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: id, Action: "post",
-							User: storage.AuditUser(r.Context()), Detail: period.Format(time.RFC3339)})
 					}
 				}
 			}
@@ -375,6 +350,55 @@ func (s *Server) onecDocSync(r *http.Request, doc *metadata.DocumentDef, req one
 	}
 	out["constant_defaults"] = cd
 	return out, nil
+}
+
+// onecCreateDoc - bitta 1C hujjatini yaratadi va (post) ötkazadi. Yaratiş boşlangaç sörov uzilsa ham oxirigaça boradi: aks
+// holda hujjat qoralamada qolar, keyingi sinxronlaş esa uni "avval olingan" deb ötkazmasdi.
+func (s *Server) onecCreateDoc(r *http.Request, doc *metadata.DocumentDef, row map[string]any, run *onecSyncRun, header map[string]any, sections map[string][]map[string]any, post bool) (onecDocSyncDoc, error) {
+	item := onecDocSyncDoc{Key: strings.ToLower(asString(row["Ref_Key"])), Number: asString(row["Number"]), Date: onecWall(row["Date"])}
+	ctx := r.Context()
+	if post { // qayta ötkaziş tugaşi yaratişdan OLDIN kutiladi (processors.go dagi kabi)
+		gctx, release, err := s.gate.enter(ctx)
+		if err != nil {
+			return item, err
+		}
+		defer release()
+		ctx = gctx
+	}
+	if err := ctx.Err(); err != nil {
+		return item, err
+	}
+	ctx = context.WithoutCancel(ctx)
+	err := s.inTx(ctx, func(tx storage.Tx) error {
+		if run != nil {
+			if werr := writeAllTx(ctx, tx, run.creates, run.updates); werr != nil {
+				return fmt.Errorf("1C elementlarini yozishda xato: %w", werr)
+			}
+		}
+		var cerr error
+		item.ID, cerr = document.CreateTx(ctx, tx, doc, header, sections)
+		return cerr
+	})
+	if err != nil {
+		return item, err
+	}
+	event := func(action, detail string) {
+		if el, ok := s.Store.(storage.EventLog); ok {
+			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: item.ID, Action: action, User: storage.AuditUser(ctx), Detail: detail})
+		}
+	}
+	event("create", "1C: "+item.Number)
+	if !post {
+		return item, nil
+	}
+	period, err := s.postStored(r.WithContext(ctx), doc, item.ID)
+	if err != nil {
+		item.PostError = s.causeText(ctx, err)
+		return item, nil
+	}
+	item.Posted = true
+	event("post", period.Format(time.RFC3339))
+	return item, nil
 }
 
 // decodeOneCDocSyncReq - so'rov tanasi; davr majburiy (YYYY-MM-DD, from <= to).
