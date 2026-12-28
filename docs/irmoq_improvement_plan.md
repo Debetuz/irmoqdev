@@ -114,12 +114,12 @@ Platforma (IRMOQ):
   nişonni qulf ostida qayta öqiydi; yangi hisob çiqsa, hamma kalit bilan boşidan boşlanadi. Unpost hosil bölgan qatorlarni
   (`derivedRows`, `document/document.go`) qulf ostida qayta öqiydi: avval mapping öqiş va qulf orasida yozib ulgursa, qator
   egasiz qolardi - bu SQLite'da ham bor edi (Codex 10-qism, 4-topilma). Testlar: `api/mappings_materialize_race_test.go`.
-  **0.63.1 ga kiradi**.
+  **0.63.2 ga kiradi**.
 - [x] O34. PostgreSQL: tarmoq jim qolsa (ulaniş oçiq, javob kelmaydi) tahrir muddati qulfni ham, puldagi ulanişni ham boşatadi.
   Drayver kontekst bekor bölgandan keyin ham javobni öqişda qolardi (`lib/pq` 1.10.9, `watchCancel`): `postgres.OpenDB` uni
   örab, 2 soniyadan keyin soketni yopadi (`storage/postgres/silent.go`). Baza tomonida tahrir tranzaksiyasiga 20 soniya
   (`storage.TxBounder`), har ulanişga 1 daqiqa qöyiladi (Codex 10-qism, 2-topilma). Testlar: `TestEdit_NetworkSilent`,
-  `TestSilentNetwork*`. **0.63.1 ga kiradi**.
+  `TestSilentNetwork*`. **0.63.2 ga kiradi**.
 - [ ] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz oladi (`partTx.GuardSettings`,
   `storage/txengine.go`) - AGENTS 86 dagi "eng oxirida" tartibiga zid. Şu paytda ikkinçi hujjat davriy bölmagan maʼlumot
   registriga tahrir yozadigan kalitni yozsa, ikkalasi bir-birini kutadi: 1 s dan keyin baza bittasini bekor qiladi, oddiy
@@ -129,7 +129,7 @@ Platforma (IRMOQ):
   (`ledgerReads.changed`, `posting/ledgerbalances.go`). Avval hisobning jami debeti va krediti solişturilardi: skript
   öqigandan keyin boşqa hujjat tahrirlanib, subkontosi yoki sanasi almaşsa, jami özgarmasdi va provodka eski qoldiq böyiça
   yozilardi. `as_of` dan keyingi provodka endi behuda urinişga sabab bölmaydi. `ListLedgerTurnover` `storage.Tx` ga ötdi.
-  Testlar: `TestLedgerList_*`. **0.63.1 ga kiradi**.
+  Testlar: `TestLedgerList_*`. **0.63.2 ga kiradi**.
 - [ ] O37. PostgreSQL: tranzaksiya içidagi öqişda `urn:uuid:...` körinişidagi qiymat SAVEPOINT'siz ketadi: `isID`
   (`storage/postgres/intx.go`) uni `uuid.Parse` bilan UUID deb oladi, baza esa rad etadi. Öqiş böş natija qaytaradi, lekin
   tranzaksiya buzilgan: tahrir keyingi sörovda xato bilan töxtaydi, bazada iz qolmaydi. 0.63.0 da paydo böldi. Yeçim: faqat
