@@ -6472,9 +6472,10 @@ darajasida ayiriş qimmat) va ikkala usulni sozlama bilan qoldiriş (ikkita kafo
 - **Muddat ikkiga bölingan.** Qulf kutgan heç kimni töxtatmaydi, qulf olgani esa boşqalarni kuttiradi: birinçisi 10 s, ikkinçisi
   PostgreSQL'da 15 s, SQLite'da 4 s (yozuvçi bitta, boşqalar 5 s kutadi). Skript va uning sörovlari ham şunga kiradi.
 - **COMMIT javobi yöqolsa bazadan söraladi** (`txid_status`, 5 s gaça, har 100 ms da). Uç javob: yozilgan, yozilmagan, nomaʼlum.
-  SQLite'da tranzaksiya raqami yöq, hujjat versiyasi qaraladi. Nomaʼlumdan keyin versiyasiz takror sörov bir marta rad etiladi
-  (`unsureEdits`): bu xotirada, server qayta işga tuşsa yoki ikkinçi server bölsa işlamaydi. Interfeys versiyani har doim
-  yuboradi, u yerda buni versiyaning özi tutadi.
+  SQLite'da tranzaksiya raqami yöq, hujjat versiyasi qaraladi - faqat COMMIT xato bilan qaytgan bölsa: hali ketayotgan
+  COMMIT keyin yozilişi mumkin, unda javob darhol "nomaʼlum" (`CommitError.Pending`). Nomaʼlumdan keyin versiyasiz takror
+  sörov bir marta rad etiladi (`unsureEdits`): bu xotirada, server qayta işga tuşsa yoki ikkinçi server bölsa işlamaydi.
+  Interfeys versiyani har doim yuboradi, u yerda buni versiyaning özi tutadi.
 - **Taşqi tasdiq (`post_external`) tahrirda söralmaydi.** Sörov oçiq tranzaksiya içida bölardi; xato bölsa çek çiqib, tahrir bekor
   bölardi. Tasdig'i yöq hujjat (maydon sxemaga keyin qöşilgan) rad etiladi: bekor qiliş, özgartiriş, qayta ötkaziş aytiladi.
 - **Rad etilgan tahrirdan qoladigani** - faqat kelişuv izi (`approvalBeforeWrite`): u tranzaksiyadan oldin, hujjatning HOZIRGI

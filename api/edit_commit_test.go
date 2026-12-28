@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
 	"net"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"modernc.org/sqlite"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
@@ -309,5 +312,92 @@ func TestEdit_CommitError_SQLite(t *testing.T) {
 			}
 			e.is("qoldiq", rvBal(t, srv, "Stock", "A", "x"), "7.000/70.00")
 		})
+	}
+}
+
+// slowCommit - commit bilan yuborilgan SQLite COMMIT'i release gaça ketadi (sekin disk). started - u boşlandi.
+func slowCommit(t *testing.T, db *sql.DB) (commit func(context.Context, storage.Tx) error, started chan struct{}, release func()) {
+	t.Helper()
+	const n = 4
+	db.SetMaxOpenConns(n)
+	db.SetMaxIdleConns(n)
+	started, gate := make(chan struct{}), make(chan struct{})
+	release = sync.OnceFunc(func() { close(gate) })
+	var slow atomic.Bool
+	hook := func() int32 {
+		if slow.CompareAndSwap(true, false) {
+			close(started)
+			<-gate
+		}
+		return 0
+	}
+	commit = func(ctx context.Context, tx storage.Tx) error { slow.Store(true); return tx.Commit(ctx) }
+	var all []*sql.Conn
+	for range n {
+		c, err := db.Conn(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, c)
+		if err := c.Raw(func(dc any) error { dc.(sqlite.HookRegisterer).RegisterCommitHook(hook); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range all {
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(release)
+	return commit, started, release
+}
+
+// SQLite: COMMIT javobi muddatda kelmadi, lekin u hali ketyapti. Bazada eski versiya körinişi "yozilmadi" degani emas:
+// tahrir keyin yozilib ketadi. Javob - nomaʼlum, takror sörov tahrirni ikkinçi marta qöllamaydi.
+func TestEdit_CommitLate_SQLite(t *testing.T) {
+	var srv *Server
+	ts := testServerSQLiteReg(t, moveReg(t), nil, func(s *Server) { srv = s })
+	e := &repostEnv{t: t, ts: ts, srv: srv}
+	id := e.newPosted("Move", moveBody("A", moveDay, rvRow("receipt", "A", "x", "10", "100")))
+	path, body := "documents/Move/"+id+"/repost", moveBody("B", moveDay, rvRow("receipt", "A", "x", "7", "70"))
+	srv.editTest = editTuning{limits: storage.TxLimits{Wait: 5 * time.Second, Hold: 4 * time.Second, Commit: 200 * time.Millisecond, Total: 10 * time.Second}, status: time.Second}
+	db, _ := storeDB(srv)
+	old := e.version("Move", id)
+	commit, started, release := slowCommit(t, db)
+
+	srv.editTest.commit = commit
+	a := <-e.timed("POST", path, body)
+	srv.editTest.commit = nil
+	select {
+	case <-started:
+	default:
+		t.Fatalf("COMMIT boşlanmadi: %d %v", a.code, a.body)
+	}
+	if h := e.get("Move", id); h["note"] != "A" || h["posted"] != true { // COMMIT hali tugamagan
+		t.Errorf("COMMIT paytida: posted=%v note=%v", h["posted"], h["note"])
+	}
+	if a.code != http.StatusInternalServerError || commitInfo(a.body) != commitUnknown {
+		t.Errorf("COMMIT ketyapti, javob: %d %v", a.code, a.body)
+	}
+	if a.took > 3*time.Second {
+		t.Errorf("javob %v da keldi", a.took)
+	}
+
+	again := e.timed("POST", path, body) // foydalanuvçi eski holatni köradi va takrorlaydi
+	time.Sleep(200 * time.Millisecond)
+	release()
+	if a := <-again; a.code != http.StatusConflict || a.body["code"] != "stale_state" {
+		t.Errorf("takror: %d %v", a.code, a.body)
+	}
+	if h := e.get("Move", id); h["note"] != "B" || h["posted"] != true {
+		t.Errorf("COMMIT dan keyin: posted=%v note=%v", h["posted"], h["note"])
+	}
+	e.is("qoldiq", rvBal(t, srv, "Stock", "A", "x"), "7.000/70.00")
+	late := e.version("Move", id)
+	srv.editTest = editTuning{}
+	body["version"] = late
+	e.ok("POST", path, body) // hujjatni qayta oçib, keyin saqladi
+	if v := e.version("Move", id); v-late != late-old {
+		t.Errorf("versiya %d -> %d -> %d: keçikkan tahrir bir marta qöllanmagan", old, late, v)
 	}
 }

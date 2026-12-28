@@ -290,8 +290,9 @@ func (e *TxEngine) DeferSequence(keys []SequenceKey) { e.seq = MergeSequenceKeys
 // CommitError - COMMIT yuborilgan, lekin baza uni tasdiqlamadi. TxID bölsa yakunini TxStatuser aytadi; boşqa har qanday
 // xatoda (Commit ham boşqa turdagi xato qaytaradi) tranzaksiya aniq yozilmagan.
 type CommitError struct {
-	TxID string
-	Err  error
+	TxID    string
+	Pending bool // COMMIT hali tugamagan: hozir bazada izi yöq bölsa ham keyin yozilişi mumkin
+	Err     error
 }
 
 func (e *CommitError) Error() string { return e.Err.Error() }
@@ -320,14 +321,16 @@ func (e *TxEngine) Commit(ctx context.Context) error {
 	go func() { reply <- commit(cctx, e.tx) }()
 	limit := time.NewTimer(e.plan.Limits.Commit)
 	defer limit.Stop()
+	pending := false
 	select {
 	case err = <-reply:
 	case <-limit.C:
+		pending = true
 		err = fmt.Errorf("%w (%s)", errCommitTimeout, e.plan.Limits.Commit)
 	}
 	e.cancel(nil) // kutib bölmadik: hali boşlanmagan COMMIT bekor bölsin
 	if err != nil {
-		return &CommitError{TxID: txid, Err: err}
+		return &CommitError{TxID: txid, Pending: pending, Err: err}
 	}
 	return nil
 }

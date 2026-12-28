@@ -868,7 +868,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     - a lost COMMIT reply is resolved by `commitOutcome`: 200 written, 503
       with `info.commit=rolled_back` not written, 500 with
       `info.commit=unknown`. An error from COMMIT is never reported as "not
-      written" without asking the database.
+      written" without asking the database. A COMMIT that has not returned
+      yet (`CommitError.Pending`) may still be written: without a transaction
+      number (SQLite) the old version proves nothing, the answer is unknown.
     An operation that unposts a document in a separate transaction only to
     post it again (an exchange message) takes it alone with `s.docs.edit(id)`
     (`Server.docs`, `api/docgate.go`): others get `document_busy`. A handler

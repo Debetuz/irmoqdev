@@ -169,7 +169,8 @@ func (s *Server) editOnce(ctx context.Context, plan *storage.TxPlan, doc *metada
 const commitStatusWait = 5 * time.Second
 
 // commitOutcome - COMMIT javobi kelmadi yoki xato: yakuni tranzaksiya raqami böyiça söraladi. nil - yozilgan, ce -
-// yozilmagan, errCommitUnknown - bilib bölmadi. untouched - raqami yöq ombor (SQLite) uçun: hujjat avvalgi versiyasidami.
+// yozilmagan, errCommitUnknown - bilib bölmadi. untouched - raqami yöq ombor (SQLite) uçun: hujjat avvalgi versiyasidami;
+// bu faqat COMMIT xato bilan qaytgan bölsa dalil, hali ketayotgani esa keyin ham yozilişi mumkin.
 func (s *Server) commitOutcome(ctx context.Context, ce *storage.CommitError, untouched func(context.Context) (bool, error)) error {
 	wait := commitStatusWait
 	if s.editTest.status > 0 {
@@ -178,11 +179,15 @@ func (s *Server) commitOutcome(ctx context.Context, ce *storage.CommitError, unt
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	unknown := fmt.Errorf("%w: %w", errCommitUnknown, ce)
+	st, ok := s.Store.(storage.TxStatuser)
+	byID := ok && ce.TxID != ""
+	if !byID && ce.Pending {
+		return unknown
+	}
 	outcome := make(chan error, 1)
 	go func() { // alohida: aloqa uzilgan bölsa drayver muddatga ham qaramaydi
-		st, ok := s.Store.(storage.TxStatuser)
 		for {
-			if !ok || ce.TxID == "" {
+			if !byID {
 				if same, err := untouched(ctx); err == nil {
 					if same {
 						outcome <- ce

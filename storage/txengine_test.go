@@ -392,6 +392,9 @@ func TestTxEngine_CommitReply(t *testing.T) {
 				if !errors.As(err, &ce) || time.Since(at) > 2*time.Second {
 					t.Fatalf("%v, %s", err, time.Since(at))
 				}
+				if ce.Pending != c.written { // javob bermagan COMMIT tugagan-tugamagani nomaʼlum, xato qaytargani esa tugagan
+					t.Errorf("Pending: %v", ce.Pending)
+				}
 				if ts, ok := st.(storage.TxStatuser); ok {
 					committed, running, known, err := ts.TxStatus(ctx, ce.TxID)
 					if err != nil || !known || running || committed != c.written {
