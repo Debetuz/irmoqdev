@@ -6376,3 +6376,13 @@ tranzaksiyani bajargan bölişi mumkin. Avval bekor qilişdan kelgan har qanday 
   tranzaksiya tugaşini kutadi.
 - **Foydalanuvçi baribir xato oladi,** muvaffaqiyat emas: tahriri yozilmagan, hujjat eski mazmuni bilan ötkazilgan. Oxirgi
   qadamning (ötkazişning) javobi yöqolsa tahrir yozilgan böladi, xabarda bu aytilmaydi - formani qayta oçganda körinadi.
+
+**0.61 dan qolgan navbat** (`approvalGateQueued`). 0.62 navbatida hujjatning ötkazilgan mazmuni izi bor, eskisida yöq. Avval
+izsiz navbatda "kelişilmagan" degan rad umuman hisobga olinmasdi: "bu hujjat ötkazilgan edi" deb. Navbat turganda qilingan
+tahrir ham şu yerdan ötardi.
+
+- **Dalil - kelişuvning öz holati.** Har qanday özgariş kelişuvni bekor qiladi (0.61 da ham şunday edi), demak "kelişilgan"
+  turgan bölsa hujjatga tegilmagan. Bekor, kutilayotgan va rad etilgani ötmaydi.
+- **Şu bazada kelişuvga heç yuborilmagan hujjat ötadi** (`Round == 0`): almaşuvdan kelgan yoki kelişuv talabi keyin yoqilgan. Aks
+  holda yangilanişdan keyin navbat bunday hujjatlarda töxtab qolardi. Çegara: uni navbat turganda tahrirlab, kelişuvga
+  yubormasa, buni bilib bölmaydi va u ötadi. Faqat 0.61 dan töxtab qolgan navbatga tegişli.

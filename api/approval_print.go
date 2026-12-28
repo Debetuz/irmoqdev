@@ -206,6 +206,11 @@ func (s *Server) approvalGate(ctx context.Context, doc *metadata.DocumentDef, id
 		}
 		return fmt.Errorf("%w: %s avval kelishilishi kerak", errApprovalRequired, doc.Name)
 	}
+	return s.checkTwice(ctx, check)
+}
+
+// checkTwice - tekşiruvni hozir bajaradi va posting.Input.Check uçun qaytaradi: u ötkaziş tranzaksiyasi içida takrorlanadi.
+func (s *Server) checkTwice(ctx context.Context, check func(context.Context, storage.SettingsStore) error) (func(context.Context, storage.Tx) error, error) {
 	ss, err := s.settingsStore()
 	if err != nil {
 		return nil, err
@@ -341,11 +346,22 @@ func (s *Server) printQueue(ctx context.Context, q *repostQueue) (changed bool, 
 }
 
 // approvalGateQueued - navbatdagi hujjat ötkazilgan edi: mazmuni öşa bölsa kelişuv soralmaydi, navbat turganda özgargan
-// bölsa soraladi. Izsiz (eski) navbatda faqat özgargani aniq bölgan hujjat ötmaydi.
+// bölsa soraladi. Izsiz (0.61 dan qolgan) navbatda ötkazilgan mazmun nomaʼlum: kelişuviga tegilmagan (har qanday özgariş uni
+// bekor qiladi) yoki şu bazada kelişuvga umuman yuborilmagan hujjat ötadi, qolganida kelişuv soraladi.
 func (s *Server) approvalGateQueued(ctx context.Context, doc *metadata.DocumentDef, it *repostItem, header map[string]any, sections map[string][]map[string]any) (func(context.Context, storage.Tx) error, error) {
 	check, err := s.approvalGate(withPostedPrint(ctx, it.Print), doc, it.ID, header, sections, it.Period)
-	if it.Print == "" && errors.Is(err, errApprovalRequired) {
-		return nil, nil
+	if it.Print != "" || !errors.Is(err, errApprovalRequired) {
+		return check, err
 	}
-	return check, err
+	required := err
+	return s.checkTwice(ctx, func(ctx context.Context, ss storage.SettingsStore) error {
+		st, err := readApproval(ctx, ss, doc.Name, it.ID)
+		if err != nil {
+			return err
+		}
+		if st.Status == "approved" || st.Round == 0 {
+			return nil
+		}
+		return required
+	})
 }

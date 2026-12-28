@@ -26,6 +26,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Kelişuvi şart, ötkazilgan hujjatning mazmunini bir amalda almaştirib bölmaydi:** 409 `approval_posted`, hujjat eski
   mazmuni bilan ötkazilgan holda qoladi. Tartib: ötkazişni bekor qiliş, özgartiriş, qayta yuboriş. Mazmuni özgarmagan
   hujjat avvalgidek qayta ötadi.
+- **0.61 dan qolgan qayta ötkaziş navbati rad etilgan tahrirni ötkazmaydi.** Bunday navbatda ötkazilgan mazmun yozilmagan.
+  Hujjat navbatda turganda özgartirilib, qayta yuborilmagan, qaror kutayotgan yoki rad etilgan bölsa ham «Davom etiş» uni
+  ötkazib yuborardi. Endi bunday hujjat kelişilgunça navbatda qoladi, sababi (`approval_required`) körinadi. Kelişuviga
+  tegilmagan hujjat avvalgidek ötadi. Test: `TestApproval_OldQueue`.
 
 **API**
 
