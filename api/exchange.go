@@ -590,6 +590,10 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	if err != nil {
 		return nil, err
 	}
+	queued, err := s.queuedIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
 	full = full || n.FullPending
 	msg := &exMessage{Format: exchangeFormat, Plan: plan.Name, From: self.Code, To: n.Code, Schema: s.reg().Version,
 		Received: n.ReceivedUpto, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}}
@@ -618,7 +622,17 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 				return nil, err
 			}
 			for _, rec := range recs {
-				obj, err := s.exchangeObject(ctx, reg, it.Kind, it.Object, rec)
+				if it.Kind == "document" && s.docs.wait(ctx, rec.ID) { // röyxat tahrir paytida öqilgan
+					now, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: rec.ID}}})
+					if err != nil {
+						return nil, err
+					}
+					if len(now) == 0 {
+						continue
+					}
+					rec = now[0]
+				}
+				obj, err := s.exchangeOutgoing(ctx, reg, it.Kind, it.Object, rec, queued)
 				if err != nil {
 					return nil, err
 				}
@@ -649,6 +663,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			table := postgres.CatalogTable(c.Object)
 			if c.Kind == "document" {
 				table = postgres.DocumentTable(c.Object)
+				s.docs.wait(ctx, c.ObjectID)
 			}
 			recs, err := s.Store.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: c.ObjectID}}})
 			if err != nil {
@@ -657,7 +672,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			if len(recs) == 0 {
 				continue // butunlay o'chirilgan
 			}
-			obj, err := s.exchangeObject(ctx, reg, c.Kind, c.Object, recs[0])
+			obj, err := s.exchangeOutgoing(ctx, reg, c.Kind, c.Object, recs[0], queued)
 			if err != nil {
 				return nil, err
 			}
@@ -670,6 +685,33 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 		return nil, err
 	}
 	return msg, nil
+}
+
+// exchangeOutgoing - boşqa bazaga ketadigan holat. Töxtagan qayta ötkaziş navbati vaqtinça bekor qilgan hujjat (queued)
+// ötkazilgan bölib ketadi: aks holda u boşqa bazada ham jimgina qoralama bölib qolardi. Kelişuvi şart hujjat navbatda
+// özgartirilib, qayta kelişilmagan bölsa - qoralama: navbat ham uni ötkazmaydi (O13).
+func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued map[string]*repostItem) (exObject, error) {
+	obj, err := s.exchangeObject(ctx, reg, kind, object, rec)
+	if err != nil || kind != "document" || obj.Fields["posted"] == true || obj.Fields["deleted"] == true {
+		return obj, err
+	}
+	it := queued[obj.ID]
+	if it == nil {
+		return obj, nil
+	}
+	doc := reg.Documents[object]
+	header, sections, err := s.fetchDocument(ctx, doc, obj.ID)
+	if err != nil {
+		return obj, err
+	}
+	if _, err := s.approvalGateQueued(ctx, doc, it, header.Fields, sections); err != nil {
+		if status, _ := classify(err); status >= http.StatusInternalServerError {
+			return obj, err
+		}
+		return obj, nil
+	}
+	obj.Fields["posted"] = true
+	return obj, nil
 }
 
 func exportValue(v any) any {
@@ -775,13 +817,14 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	ctx = storage.WithAuditUser(ctx, user)
 	ctx = context.WithValue(ctx, noApprovalGateKey{}, true)
 
+	saved := context.WithoutCancel(ctx) // xabar qöllangan bölsa holati ham yozilsin
 	stale := msg.Upto < n.ReceivedUpto || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full)
 	if stale {
 		res.Skipped = true
 	} else if err := s.exchangeApplyObjects(ctx, user, plan, msg, res); err != nil {
 		now := time.Now().UTC()
 		n.LastError, n.LastImport = err.Error(), &now
-		_ = s.saveJSONSetting(ctx, nodeKey(plan.Name, n.Code), n)
+		_ = s.saveJSONSetting(saved, nodeKey(plan.Name, n.Code), n)
 		return nil, err
 	} else {
 		n.ReceivedUpto = msg.Upto
@@ -792,7 +835,7 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	res.Received, res.ReceivedFull = n.ReceivedUpto, n.GotFull
 	now := time.Now().UTC()
 	n.LastImport, n.LastError = &now, ""
-	if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, n.Code), n); err != nil {
+	if err := s.saveJSONSetting(saved, nodeKey(plan.Name, n.Code), n); err != nil {
 		return nil, err
 	}
 	s.purgeExchangeChanges(ctx)
@@ -920,6 +963,15 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 func (o exObject) posted() bool { return o.Fields["posted"] == true && o.Fields["deleted"] != true }
 
 func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, msg *exMessage, res *exResult) error {
+	// Boşlangan xabar aloqa uzilsa ham oxirigaça qöllanadi: orada hujjatlar vaqtinça bekor qilingan (unposted.go).
+	request := ctx
+	ctx = context.WithoutCancel(ctx)
+	var later []unpostedItem // baza javob bermadi: pastdagi qulflar boşatilgaç fonda tiklanadi
+	defer func(ctx context.Context) {
+		for _, x := range later {
+			s.restoreInBackground(ctx, x)
+		}
+	}(ctx)
 	// Qayta ötkaziş paytida xabar qabul qilinmaydi: keyingi sinxronlaşda qayta yuboriladi.
 	ctx, release, err := s.gate.enter(noGateWait(ctx))
 	if err != nil {
@@ -965,22 +1017,55 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	// ötkazişdan çiqarilgan hujjatlar eski mazmuni bilan qayta ötkaziladi, xabar "qabul qilingan" deb belgilanmaydi
 	// (keyingi sinxronlaşda qayta yuboriladi). Avval: bitta hujjatni ötkazişdan çiqarib bölmasa u jim taşlab ketilardi
 	// (uning özgarişi endi hech qaçon kelmasdi), maʼlumot tranzaksiyasi yiqilsa hujjatlar ötkazilmagan qolardi.
-	var unposted []exObject
-	// Bu hujjatlar şu bazada yoki manbada ötkazilgan edi (draft.go).
-	pctx := withPostedBefore(ctx)
-	compensate := func(cause error) error {
-		var failed []string
-		for _, o := range unposted {
-			doc := reg.Documents[o.Object]
-			if _, err := s.postStoredCtx(pctx, user, doc, o.ID); err != nil {
-				failed = append(failed, fmt.Sprintf("Document.%s %s: %s", doc.Name, o.ID, hookMessage(err)))
+	//
+	// open - ötkazilişi şart, hali ötkazilmagan hujjatlar (bazada ham yozuvi bor, 0.62): avval eski mazmuni bilan, xabar
+	// yozilgaç manbada ötkazilganlari yangi mazmuni bilan. Dastur öçirilsa RestoreUnposted ularni işga tuşişda ötkazadi.
+	var open []unpostedItem
+	finish := func(done func(unpostedItem), keep func(unpostedItem) bool) []unpostedItem {
+		left := s.restoreAll(ctx, open, done)
+		open = nil
+		for _, x := range left {
+			var err error
+			if keep(x) {
+				err = s.queueUnposted(ctx, x.doc, x.u, x.err)
+			} else {
+				err = s.inTx(ctx, func(tx storage.Tx) error { return x.u.drop(ctx, tx) })
+			}
+			if err != nil {
+				later = append(later, x)
 			}
 		}
+		return left
+	}
+	var frees []func()
+	defer func() {
+		for _, free := range frees {
+			free()
+		}
+	}()
+	always, nothing := func(unpostedItem) bool { return true }, func(unpostedItem) {}
+	compensate := func(cause error) error {
+		var failed []string
+		for _, x := range finish(nothing, always) {
+			failed = append(failed, fmt.Sprintf("Document.%s %s: %s", x.doc.Name, x.u.ID, hookMessage(x.err)))
+		}
 		if len(failed) > 0 {
-			return fmt.Errorf("%w; xabar qabul qilinmadi, lekin quyidagi hujjatlarni qayta ötkazib bölmadi - ularni qöl bilan ötkazing: %s", cause, strings.Join(failed, "; "))
+			return fmt.Errorf("%w; xabar qabul qilinmadi, quyidagi hujjatlar qayta ötmadi va qayta ötkaziş navbatiga tuşdi: %s", cause, strings.Join(failed, "; "))
 		}
 		return fmt.Errorf("%w; xabar qabul qilinmadi, baza xabardan oldingi holatda (keyingi sinxronlaşda qayta yuboriladi)", cause)
 	}
+	defer func() {
+		if p := recover(); p != nil { // dastur xatosi: hujjatlar ötkaziladi, xato esa odatdagidek jurnalga tuşadi
+			finish(nothing, always)
+			panic(p)
+		}
+	}()
+	origin := storage.ChangeOrigin(ctx)
+	queued, err := s.queuedIDs(ctx)
+	if err != nil {
+		return err
+	}
+	visible := map[string]bool{} // şu bazada ötkazilgan edi: ötmasa navbatda körinadi
 	// 0) O'tkazilgan hujjatlar avval o'tkazishdan chiqariladi (yangi ma'lumot bilan qayta o'tkaziladi). Ma'lumot
 	// tranzaksiyasi hujjatni shu yerda o'qilgan versiya bilan yozadi: oraliqda shu bazada kimdir uni o'zgartirsa yoki
 	// o'tkazsa, eskirgan versiya - butun xabar bekor (aks holda harakatlar ikki marta yozilardi).
@@ -990,31 +1075,48 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		if err != nil {
 			return compensate(fmt.Errorf("Document.%s %s: %w", o.Object, o.ID, err))
 		}
-		defer free()
+		frees = append(frees, free)
 		doc := reg.Documents[o.Object]
-		find := func() ([]storage.Record, error) {
-			return s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: o.ID}}})
+		old, sections, err := s.fetchDocument(ctx, doc, o.ID)
+		if errors.Is(err, storage.ErrNotFound) {
+			continue
 		}
-		recs, err := find()
 		if err != nil {
 			return compensate(err)
 		}
-		if len(recs) == 0 {
+		versions[o.ID] = recordVersion(old)
+		if old.Fields["posted"] != true {
+			visible[o.ID] = queued[o.ID] != nil
 			continue
 		}
-		if posted, _ := recs[0].Fields["posted"].(bool); posted {
-			if err := document.Unpost(document.WithSchema(ctx, s.reg()), s.Store, doc, o.ID); err != nil {
-				return compensate(fmt.Errorf("Document.%s %s: o'tkazishdan chiqarilmadi: %w", doc.Name, o.ID, err))
-			}
-			unposted = append(unposted, o)
-			if recs, err = find(); err != nil || len(recs) == 0 {
-				if err == nil {
-					err = storage.ErrNotFound
-				}
-				return compensate(err)
-			}
+		u, err := newUnposted(doc, old, sections, user)
+		if err != nil {
+			return compensate(err)
 		}
-		versions[o.ID] = recordVersion(recs[0])
+		u.Origin = origin
+		same := func(fields map[string]any) error { // yozuvdagi mazmun aynan bekor qilinayotgani bölsin
+			if v, _ := fields["version"].(int64); v != recordVersion(old) {
+				return storage.ErrStaleState
+			}
+			return nil
+		}
+		uctx := document.WithUnpostTx(document.WithRowCheck(document.WithSchema(ctx, s.reg()), same), u.save)
+		if err := document.Unpost(uctx, s.Store, doc, o.ID); err != nil {
+			return compensate(fmt.Errorf("Document.%s %s: o'tkazishdan chiqarilmadi: %w", doc.Name, o.ID, err))
+		}
+		open = append(open, unpostedItem{doc: doc, u: u})
+		versions[o.ID], visible[o.ID] = u.Version, true
+		if s.editPause != nil {
+			s.editPause()
+		}
+	}
+	var accepted []unpostedItem // manbada ötkazilganlar
+	for _, o := range docs {
+		if o.posted() {
+			accepted = append(accepted, unpostedItem{doc: reg.Documents[o.Object], u: &unpostedDoc{
+				exObject: exObject{Kind: o.Kind, Object: o.Object, ID: o.ID, Fields: map[string]any{metadata.DocumentDateColumn: o.Fields[metadata.DocumentDateColumn]}},
+				User:     user, At: time.Now().UTC(), Origin: origin, Accepted: true}})
+		}
 	}
 	// 1) Ma'lumot bitta tranzaksiyada.
 	err = s.inTx(ctx, func(tx storage.Tx) error {
@@ -1055,27 +1157,42 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 			res.Applied++
 		}
+		for _, x := range open { // eski mazmun endi kerak emas
+			if err := x.u.drop(ctx, tx); err != nil {
+				return err
+			}
+		}
+		for _, x := range accepted {
+			if err := x.u.save(ctx, tx); err != nil {
+				return err
+			}
+		}
 		return settleQueued(ctx, tx, settled...)
 	})
 	if err != nil {
 		return compensate(err)
+	}
+	open = accepted
+	if s.editWritten != nil {
+		s.editWritten()
 	}
 	for _, o := range docs {
 		s.approvalAfterWrite(ctx, reg.Documents[o.Object], o.ID, user) // şu bazadagi kelişuv eski mazmunga berilgan
 	}
 	// 2) Manbada o'tkazilganlar shu yerda o'tkaziladi. Bu yerdagi xato xabarni bekor qilmaydi: ma'lumot manbadagidek
 	// qabul qilingan, hujjat esa shu bazada o'tkazilmagan qoladi va post_errors'da ko'rsatiladi (masalan bu bazada
-	// qoldiq yetmasa) - aks holda bitta hujjat butun almashuvni to'xtatib qo'yardi.
+	// qoldiq yetmasa) - aks holda bitta hujjat butun almashuvni to'xtatib qo'yardi. Şu bazada ötkazilgan edi yoki javobni
+	// oladigan odam yöq bölsa u qayta ötkaziş navbatiga ham tuşadi (0.62).
+	left := finish(func(unpostedItem) { res.Posted++ }, func(x unpostedItem) bool {
+		status, _ := classify(x.err)
+		return visible[x.u.ID] || request.Err() != nil || status >= http.StatusInternalServerError
+	})
+	numbers := map[string]any{}
 	for _, o := range docs {
-		if !o.posted() {
-			continue
-		}
-		doc := reg.Documents[o.Object]
-		if _, err := s.postStoredCtx(pctx, user, doc, o.ID); err != nil {
-			res.PostErrors = append(res.PostErrors, map[string]any{"document": doc.Name, "id": o.ID, "number": o.Fields["number"], "error": hookMessage(err)})
-			continue
-		}
-		res.Posted++
+		numbers[o.ID] = o.Fields["number"]
+	}
+	for _, x := range left {
+		res.PostErrors = append(res.PostErrors, map[string]any{"document": x.doc.Name, "id": x.u.ID, "number": numbers[x.u.ID], "error": hookMessage(x.err)})
 	}
 	for _, kind := range []string{"catalog", "document"} {
 		objs := map[string]bool{}
@@ -1113,6 +1230,9 @@ func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry,
 			if k != "updated_at" {
 				f[k] = v
 			}
+		}
+		if len(x.Sections) == 0 { // jadval qismi yöq hujjat: xabarda maydon umuman yöq, bazadan esa böş map
+			x.Sections = nil
 		}
 		b, _ := json.Marshal(map[string]any{"f": f, "s": x.Sections})
 		return string(b)

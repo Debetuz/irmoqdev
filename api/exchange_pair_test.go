@@ -25,10 +25,7 @@ func onExchangeBases(t *testing.T, run func(t *testing.T, hq, br *repostEnv)) {
 			hq, br := &repostEnv{t: t}, &repostEnv{t: t}
 			hq.ts = testServerSQLiteReg(t, reg, nil, func(s *Server) { hq.srv = s })
 			br.ts = start(t, reg, func(s *Server) { br.srv = s })
-			hq.ok("PUT", "exchange/Branches/self", map[string]any{"code": "HQ", "title": "Markaz"})
-			br.ok("PUT", "exchange/Branches/self", map[string]any{"code": "B1", "title": "Filial"})
-			hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"title": "Filial"})
-			br.ok("PUT", "exchange/Branches/nodes/HQ", map[string]any{"title": "Markaz"})
+			pair(hq, br)
 			run(t, hq, br)
 		})
 	}

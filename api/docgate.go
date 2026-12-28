@@ -88,8 +88,8 @@ func (g *docGate) edit(id string) (release func(), err error) {
 	}), nil
 }
 
-// wait - öqişdan oldin: tahrir ketayotgan bölsa tugaşini kutadi (ctx bekor bölsa kutmaydi).
-func (g *docGate) wait(ctx context.Context, id string) {
+// wait - öqişdan oldin: tahrir ketayotgan bölsa tugaşini kutadi (ctx bekor bölsa kutmaydi). Natija: kutildimi.
+func (g *docGate) wait(ctx context.Context, id string) bool {
 	g.mu.Lock()
 	var free chan struct{}
 	if u := g.docs[id]; u != nil {
@@ -97,10 +97,11 @@ func (g *docGate) wait(ctx context.Context, id string) {
 	}
 	g.mu.Unlock()
 	if free == nil {
-		return
+		return false
 	}
 	select {
 	case <-free:
 	case <-ctx.Done():
 	}
+	return true
 }

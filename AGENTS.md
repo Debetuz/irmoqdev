@@ -530,6 +530,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change
    writers with an advisory lock so sequence order equals commit order.
+   A temporary draft never leaves the base (2026-12-28): the export waits
+   for a running edit and sends a document held by the stopped repost queue
+   as posted (`exchangeOutgoing`), unless its approval no longer matches.
    Node settings, self code and the base number prefix
    (`numbering.base_prefix: true`) live in `irmoq_settings`. Do not add an
    exchange-specific write path in business code - use the normal storage
@@ -1191,7 +1194,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     requests (`standalone`, `internal/apicmd`; a new program entry point must
     call it too). What cannot be posted again goes to the repost queue with
     its reason (`queueUnposted`), never just to a log. The queue is changed
-    inside a transaction only through `lockRepostQueue`.
+    inside a transaction only through `lockRepostQueue`. An exchange message
+    uses the same record (`exchangeApplyObjects`): before the data
+    transaction it holds the old content; the data transaction replaces it
+    with an `Accepted` record, which posts what the message has written.
+    `Origin` keeps the recovery from being sent back as a local change.
 
 ## Workflow discipline
 

@@ -36,7 +36,7 @@ type Server struct {
 	opLast time.Time
 	// RepostPause - faqat test uçun: hujjatlar bekor qilingan, hali qayta ötkazilmagan payt.
 	RepostPause func()
-	// editPause - faqat test uçun: ötkazilgan hujjat tahririda eski harakatlar olingan, yangisi hali yozilmagan payt.
+	// editPause - faqat test uçun: ötkazilgan hujjat tahririda (almaşuvda ham) eski harakatlar olingan, yangisi hali yozilmagan payt.
 	editPause func()
 	// editWritten - faqat test uçun: tahrirda yangi mazmun yozilgan, hujjat hali ötkazilmagan payt.
 	editWritten func()

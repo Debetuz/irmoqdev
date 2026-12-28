@@ -184,7 +184,7 @@ func lockRepostQueue(ctx context.Context, ts storage.SettingsStore) (*repostQueu
 
 // queuedIDs - töxtagan navbatga tegişli hujjatlar; nil - navbat yöq. Ular orasida ötkazilgani ham bor: ötkazilmagani -
 // vaqtinça bekor qilingan.
-func (s *Server) queuedIDs(ctx context.Context) (map[string]bool, error) {
+func (s *Server) queuedIDs(ctx context.Context) (map[string]*repostItem, error) {
 	if _, ok := s.Store.(storage.SettingsStore); !ok {
 		return nil, nil
 	}
@@ -192,10 +192,10 @@ func (s *Server) queuedIDs(ctx context.Context) (map[string]bool, error) {
 	if err != nil || q == nil {
 		return nil, err
 	}
-	ids := make(map[string]bool, len(q.Items))
-	for _, it := range q.Items {
+	ids := make(map[string]*repostItem, len(q.Items))
+	for i, it := range q.Items {
 		if !it.Done {
-			ids[it.ID] = true
+			ids[it.ID] = &q.Items[i]
 		}
 	}
 	return ids, nil

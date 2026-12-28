@@ -6319,3 +6319,20 @@ uzilişdan qolgan qoralama bilan ataylab bekor qilingani bir xil körinardi.
 - **Qoldiq yetmasa sabab ham aytiladi,** lekin "sababi navbat" deyilmaydi: server buni bilmaydi, hujjat navbatsiz ham ötmasligi
   mumkin. Matn - "navbat töxtagan, qoldiqlar töliq emas".
 - **Soni va holati hammaga oçiq, hujjatlar röyxati - yöq** (avvalgidek): unda raqam va qoldiq bor.
+
+**Almaşuv yarmida uzilsa** (`exchangeApplyObjects`). Xabar uç qadam: ötkazilganlarni bekor qiliş, hammasini bitta
+tranzaksiyada yoziş, manbada ötkazilganlarini ötkaziş. Oradagi uziliş faqat xotiradagi röyxatni yöqotardi.
+
+- **Ikki xil yozuv.** Birinçi qadamdan keyin yozuvda eski mazmun turadi. Maʼlumot tranzaksiyasi uni `Accepted` yozuviga
+  almaştiradi: yangi mazmun qabul qilingan, faqat ötkaziş qolgan. Şu tranzaksiyaning özida almaşmasa, uzilişdan keyin eski
+  mazmun qabul qilingan xabar ustiga yozilib qolardi.
+- **Bu yerda yangi mazmun qaytarilmaydi,** formadagi tahrirdan farqi şu: qaror manbada qabul qilingan, ikki bazada mazmun bir
+  xil bölişi kerak. Ötmasa hujjat yangi mazmuni bilan navbatga tuşadi.
+- **Navbatga hamma ötmagan hujjat tuşmaydi.** Tuşadi: şu bazada avval ötkazilgan yoki navbatda turgan bölsa, javobni oladigan
+  odam uzilib ketgan bölsa, sabab bazaning özida bölsa. Birinçi marta kelib, ötmagan hujjat avvalgidek faqat almaşuv
+  javobida (`post_errors`) körinadi: aks holda bitta filialning qoldig'i yetmasa ham butun bazada ogohlantiriş turardi.
+- **Tiklaş manba belgisi bilan yoziladi** (`Origin`), aks holda qabul qilingan özgariş şu bazaning öz özgarişi bölib
+  manbaga qaytardi.
+- **Vaqtinça qoralama yuborilmaydi** (`exchangeOutgoing`). Navbatdagi hujjat ötkazilgan bölib ketadi: mazmuni yakuniy, faqat
+  harakatlari hali yozilmagan, ular esa almaşuvda umuman yuborilmaydi. Kelişuvi buzilgani - qoralama: uni navbat ham ötkazmaydi.
+- Çegara: almaşuvda ziddiyatni hal qiliş yöq (avvalgidek), oxirgi qöllangan xabar yutadi.

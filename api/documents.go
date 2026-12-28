@@ -686,7 +686,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Group && header.Fields["posted"] != true && header.Fields["deleted"] != true {
 		queued, err := s.queuedIDs(r.Context())
-		if err == nil && queued[id] {
+		if err == nil && queued[id] != nil {
 			err = errRepostStopped
 		}
 		if err != nil {

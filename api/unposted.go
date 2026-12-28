@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -22,6 +23,9 @@ import (
 // özida hujjatning ötkazilgan mazmuni sozlamalarga yoziladi (`unposted/<Hujjat>/<id>`), ötkaziş tranzaksiyasi esa yozuvni
 // öçiradi: bazada yozuv bor - hujjat ötkazilişi şart, lekin hali ötkazilmagan.
 //
+// Bazalar almaşuvi ham şunday (0.62, exchange.go): Origin - mazmun kelgan tugun; xabar yozilgaç yozuv Accepted bilan
+// almaşadi - yangi mazmun bazada turibdi, faqat ötkaziş qolgan.
+//
 // Yozuvning yakuni uçta, hammasida hujjat ötkazilgan yoki körinib turadi:
 //   - amal oxirigaça bordi - yozuv öçirilgan;
 //   - ötkazilgan mazmun qaytarildi (restoreUnposted): amalning özida, keyingi işga tuşişda (RestoreUnposted, sörovlar qabul
@@ -36,6 +40,8 @@ type unpostedDoc struct {
 	Print    string    `json:"print,omitempty"`
 	User     string    `json:"user,omitempty"`
 	At       time.Time `json:"at"`
+	Origin   string    `json:"origin,omitempty"`   // almaşuv: tiklaş şu tugunga özgariş bölib qaytmaydi
+	Accepted bool      `json:"accepted,omitempty"` // almaşuv xabari yozilgan: hozirgi mazmun ötkaziladi, Fields'da faqat sana
 }
 
 // newUnposted - ötkazilgan hujjatning yozuvi; bazaga save bilan tuşadi. header, sections - fetchDocument natijasi.
@@ -166,7 +172,10 @@ func (s *Server) restoreUnposted(ctx context.Context, doc *metadata.DocumentDef,
 		return err
 	}
 	ctx = storage.WithAuditUser(ctx, u.User)
-	if v := recordVersion(*cur); v != u.Version {
+	if u.Origin != "" {
+		ctx = storage.WithChangeOrigin(ctx, u.Origin)
+	}
+	if v := recordVersion(*cur); !u.Accepted && v != u.Version {
 		err := s.inTx(ctx, func(tx storage.Tx) error {
 			if err := tx.Update(ctx, postgres.DocumentTable(doc.Name), u.ID, exchangeFields(u.Fields), v); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", doc.Name, u.ID, err)
@@ -193,6 +202,15 @@ func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u
 	}
 	day := docDateOf(cur.Fields)
 	it := repostItem{Doc: doc.Name, ID: u.ID, Period: day, Date: day, Print: u.Print}
+	if u.Accepted && doc.Approval != nil && doc.Approval.RequireForPost { // manbada kelişilgan
+		header, sections, err := s.fetchDocument(ctx, doc, u.ID)
+		if err != nil {
+			return err
+		}
+		if it.Print, err = approvalPrint(doc, header.Fields, sections); err != nil {
+			return err
+		}
+	}
 	failure := s.repostFailure(ctx, it, cur.Fields["number"], cause)
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		ts, ok := tx.(storage.SettingsStore)
@@ -242,6 +260,57 @@ func writeSetting(ctx context.Context, ss storage.SettingsStore, key string, v a
 	return ss.SetSetting(ctx, key, string(b))
 }
 
+// unpostedItem - tiklanayotgan hujjat; err - oxirgi urinişda nima uçun ötmagani.
+type unpostedItem struct {
+	doc *metadata.DocumentDef
+	u   *unpostedDoc
+	err error
+}
+
+// restoreAll - hujjatlarni tiklaydi; ötmagani qolganlaridan keyin yana sinaladi (çiqim kirimdan oldin turgan bölişi mumkin).
+// Natija - ötmaganlari.
+func (s *Server) restoreAll(ctx context.Context, list []unpostedItem, done func(unpostedItem)) []unpostedItem {
+	restore := func(x unpostedItem) (err error) {
+		defer func() { // bitta hujjatdagi dastur xatosi qolganlarini va işga tuşişni töxtatmasin
+			if p := recover(); p != nil {
+				slog.Error("hujjatni ötkazişda dastur xatosi", "object", x.doc.Name, "id", x.u.ID, "error", p, "stack", string(debug.Stack()))
+				err = fmt.Errorf("%w: %v", errInternal, p)
+			}
+		}()
+		return s.restoreUnposted(ctx, x.doc, x.u)
+	}
+	for len(list) > 0 {
+		var left []unpostedItem
+		for _, x := range list {
+			if x.err = restore(x); x.err != nil {
+				left = append(left, x)
+				continue
+			}
+			done(x)
+		}
+		if len(left) == len(list) {
+			return left
+		}
+		list = left
+	}
+	return nil
+}
+
+// restoreInBackground - baza javob bermagan hujjat: qulflarni olib, restoreLater ni boşlaydi. Ololmasa yozuv keyingi işga
+// tuşişgaça qoladi.
+func (s *Server) restoreInBackground(ctx context.Context, x unpostedItem) {
+	held, release, err := s.gate.enter(noGateWait(ctx))
+	if err != nil {
+		return
+	}
+	free, err := s.docs.edit(x.u.ID)
+	if err != nil {
+		release()
+		return
+	}
+	go s.restoreLater(held, x.doc, x.u, func() { free(); release() })
+}
+
 // restoreLater - baza javob bermadi: yozuv bazada, hujjat esa tahrir ketayotgandek band (done - postgate.go va docgate.go
 // qulflarini boşatadi). Baza qaytgaç hujjat tiklanadi yoki navbatga tuşadi.
 func (s *Server) restoreLater(ctx context.Context, doc *metadata.DocumentDef, u *unpostedDoc, done func()) {
@@ -283,12 +352,7 @@ func (s *Server) restoreInterrupted(ctx context.Context, logf func(string, ...an
 		logf("DIQQAT: yarmida uzilgan amallar tekşirilmadi: %v", err)
 		return
 	}
-	type item struct {
-		doc *metadata.DocumentDef
-		u   *unpostedDoc
-		err error
-	}
-	var list []item
+	var list []unpostedItem
 	for k, v := range all {
 		if !strings.HasPrefix(k, unpostedPrefix) || v == "" {
 			continue
@@ -304,37 +368,21 @@ func (s *Server) restoreInterrupted(ctx context.Context, logf func(string, ...an
 			logf("DIQQAT: %s ötkazilmagan holda qolgan, bu hujjat turi sxemada yöq", k)
 			continue
 		}
-		list = append(list, item{doc: doc, u: u})
+		list = append(list, unpostedItem{doc: doc, u: u})
 	}
 	day := func(u *unpostedDoc) string { return fmt.Sprint(u.Fields[metadata.DocumentDateColumn]) }
-	slices.SortFunc(list, func(a, b item) int { return cmp.Or(cmp.Compare(day(a.u), day(b.u)), cmp.Compare(a.u.ID, b.u.ID)) })
-	for len(list) > 0 { // kirim çiqimdan keyin tursa ham: ötmagani qolganlaridan keyin yana sinaladi
-		var left []item
-		for _, x := range list {
-			if x.err = s.restoreUnposted(ctx, x.doc, x.u); x.err != nil {
-				left = append(left, x)
-				continue
-			}
-			logf("yarmida uzilgan amal: Document.%s %s ötkazilgan mazmuniga qaytarildi", x.doc.Name, x.u.ID)
-		}
-		if len(left) < len(list) {
-			list = left
+	slices.SortFunc(list, func(a, b unpostedItem) int {
+		return cmp.Or(cmp.Compare(day(a.u), day(b.u)), cmp.Compare(a.u.ID, b.u.ID))
+	})
+	left := s.restoreAll(ctx, list, func(x unpostedItem) {
+		logf("yarmida uzilgan amal: Document.%s %s ötkazildi", x.doc.Name, x.u.ID)
+	})
+	for _, x := range left {
+		if err := s.queueUnposted(ctx, x.doc, x.u, x.err); err == nil {
+			logf("DIQQAT: yarmida uzilgan amal: Document.%s %s qayta ötmadi, u qayta ötkaziş navbatida: %v", x.doc.Name, x.u.ID, x.err)
 			continue
 		}
-		for _, x := range left {
-			if err := s.queueUnposted(ctx, x.doc, x.u, x.err); err == nil {
-				logf("DIQQAT: yarmida uzilgan amal: Document.%s %s qayta ötmadi, u qayta ötkaziş navbatida: %v", x.doc.Name, x.u.ID, x.err)
-				continue
-			}
-			logf("DIQQAT: yarmida uzilgan amal: Document.%s %s hali qaytarilmadi, urinişlar davom etadi: %v", x.doc.Name, x.u.ID, x.err)
-			if held, release, err := s.gate.enter(ctx); err == nil {
-				if free, err := s.docs.edit(x.u.ID); err == nil {
-					go s.restoreLater(held, x.doc, x.u, func() { free(); release() })
-				} else {
-					release()
-				}
-			}
-		}
-		return
+		logf("DIQQAT: yarmida uzilgan amal: Document.%s %s hali qaytarilmadi, urinişlar davom etadi: %v", x.doc.Name, x.u.ID, x.err)
+		s.restoreInBackground(ctx, x)
 	}
 }

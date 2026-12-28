@@ -59,6 +59,17 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   aytiladi (4 tilda); administratorga «Ketma-ketlikni tiklaş» sahifasiga havola beriladi. Röyxatda tanlab ötkaziş va davr
   böyiça ötkaziş navbatdagi hujjatlarni ötkazmaydi: ular navbat tartibida ötişi kerak. Testlar:
   `TestRepostStopped_GroupPost`, `TestUI_RepostStopped`.
+- **Almaşuv yarmida uzilsa ham hujjat jimgina qoralamada qolmaydi.** Xabarni qabul qilişda ötkazilgan hujjatlar vaqtinça
+  bekor qilinadi. Şu paytda aloqa uzilsa, baza javob bermasa yoki dastur öçirilsa, ular ötkazilmagan qolardi, xabarni qayta
+  yuboriş ham yordam bermasdi. Endi boşlangan xabar sörov uzilsa ham oxirigaça qöllanadi. Dastur öçirilgan bölsa,
+  hujjatlar işga tuşişda ötkaziladi: xabar yozilmay qolgan bölsa eski mazmuni bilan, yozilgan bölsa yangisi bilan. Şu
+  bazada ötkazilgan hujjat yangi mazmuni bilan ötmasa, sababi bilan «Ketma-ketlikni tiklaş» sahifasidagi navbatga tuşadi.
+  Testlar: `TestExchangeInterrupted`, `TestExchangeInterrupted_Approval`, `TestExchangeInterrupted_DatabaseDown`.
+- **Vaqtinça bekor qilingan hujjat boşqa bazaga qoralama bölib ketmaydi.** Qayta ötkaziş navbati töxtab turganda yoki hujjat
+  tahrirlanayotganda almaşuv yurgizilsa, u boşqa bazada ham ötkazişdan çiqib qolardi. Testlar: `TestExchange_QueueStopped`,
+  `TestExchange_QueueStoppedApproval`, `TestExchange_EditInProgress`.
+- Almaşuvda jadval qismi yöq hujjat özgarmagan bölsa ham har töliq xabarda bekor qilinib, qayta ötkazilardi; endi unga
+  tegilmaydi.
 - Hujjat formasining öng panelida kelişuv jadvali panelni kengaytirib, tugmalar va matnni çetga surib yubormaydi.
 
 ## 0.61.0 (2026-12-28)

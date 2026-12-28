@@ -165,7 +165,7 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 		j.progress(int64(i), int64(len(items)), "")
 		// Boşlangan hujjat oxirigaça boradi: bekor qiliş faqat hujjatlar orasida.
 		err := errRepostStopped
-		if !queued[it.id] {
+		if queued[it.id] == nil {
 			err = s.bulkPostOne(r.WithContext(context.WithoutCancel(ctx)), user, it)
 		}
 		switch {
