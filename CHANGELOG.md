@@ -80,6 +80,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   manbada ötkazilgani uçun şu yerda ham ötib ketardi, kelişuvsiz ham. Endi hujjat ötkazilgunça tahrirdagidek band: saqlaş 409
   `document_busy` qaytaradi, oçiş esa tugaşini kutadi va "qoralama" holatini körsatmaydi. Testlar:
   `TestExchange_EditDuringImport`, `TestDocumentGet_EditStartsMeanwhile`.
+- **Baza qaytgaç boşlanadigan tiklaş qulf band bölsa unutilmaydi.** Baza javob bermay turganda hujjatni fonda tiklaş kerak
+  bölsa-yu, şu lahzada qayta ötkaziş boşlangan bölsa, tiklaş boşlanmas va hujjat keyingi davriy tekşiruvgaça (15 daqiqagaça)
+  qoralamada qolardi. Endi qulf boşaşi kutiladi. Test: `TestRestoreInBackground_Busy`.
 - **Işlov va 1C sinxronlaşi yaratgan hujjat aloqa uzilsa ham ötkaziladi.** Hujjat yaratilib, ötkazişdan oldin sahifa yopilsa, u
   ogohlantirişsiz qoralamada qolar, keyingi 1C sinxronlaşi esa uni "avval olingan" deb ötkazmasdi. Endi yoziş boşlangan
   bölsa amal oxirigaça boradi. Testlar: `TestCreatePost_Processor`, `TestCreatePost_OneCSync`.

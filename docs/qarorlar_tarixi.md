@@ -6410,3 +6410,12 @@ böyiça topadi va "bor" deb ötkazib yuboradi.
 - **Qayta ötkaziş tugaşi yaratişdan oldin kutiladi,** 1C'da ham (işlovda avvaldan şunday edi).
 - Çegara: aynan şu ikki qadam orasida dastur öçirilsa, hujjat qoralamada qoladi. Tiklaş yozuvi (`unposted/`) bu yerda
   yozilmaydi: u avval ötkazilgan hujjat uçun, bu esa hali heç qaçon ötkazilmagan.
+
+**Fonda tiklaş qulfni kutadi** (`restoreInBackground`). Baza javob bermaganda tiklaş fonga ötadi va avval qulflarni oladi. Qulf
+band bölsa u indamay voz keçardi. Ikki holat: almaşuv tugaşini qayta ötkaziş kutib turgan; davriy tiklaşning özi hujjatni
+hali boşatmagan.
+
+- **Birinçi uriniş darhol, kutiş faqat rad etilsa.** Qulf boş bölsa hujjat bir lahza ham "qoralama" bölib körinmaydi.
+- **Kutilayotganda hujjat band emas,** uni özgartiriş mumkin. Bu xavfsiz: tiklaş versiyani soliştiradi.
+- **Çaqiruvçining ruxsati meros olinmaydi** (`outsideGate`): davriy tiklaş tugagaç u kuçini yöqotadi, fondagi iş esa özini hali
+  qayta ötkazişdan himoyalangan deb bilardi.

@@ -422,19 +422,34 @@ func (s *Server) restoreAll(ctx context.Context, list []unpostedItem, done func(
 	return nil
 }
 
-// restoreInBackground - baza javob bermagan hujjat: qulflarni olib, restoreLater ni boşlaydi. Ololmasa yozuv keyingi işga
-// tuşişgaça qoladi.
+// restoreInBackground - baza javob bermagan hujjat: qulflarni olib, restoreLater ni boşlaydi. Qulf band bölsa (qayta ötkaziş
+// ketmoqda yoki çaqiruvçining özi hali boşatmagan) u boşaguniça fonda kutadi; şu orada hujjatni kimdir özgartirsa, tiklaş
+// uning ustidan yozmaydi (versiya, currentUnposted).
 func (s *Server) restoreInBackground(ctx context.Context, x unpostedItem) {
-	held, release, err := s.gate.enter(noGateWait(ctx))
-	if err != nil {
-		return
+	ctx = outsideGate(ctx)
+	start := func(ctx context.Context) (func(), error) {
+		held, release, err := s.gate.enter(ctx)
+		if err != nil {
+			return nil, err
+		}
+		free, err := s.docs.edit(x.u.ID)
+		if err != nil {
+			release()
+			return nil, err
+		}
+		return func() { s.restoreLater(held, x.doc, x.u, func() { free(); release() }) }, nil
 	}
-	free, err := s.docs.edit(x.u.ID)
-	if err != nil {
-		release()
-		return
-	}
-	go s.restoreLater(held, x.doc, x.u, func() { free(); release() })
+	restore, err := start(noGateWait(ctx)) // boş bölsa hujjat darhol band: oraliq qoralama körinmaydi
+	go func() {
+		for err != nil {
+			s.docs.wait(ctx, x.u.ID)
+			if ctx.Err() != nil {
+				return
+			}
+			restore, err = start(ctx)
+		}
+		restore()
+	}()
 }
 
 // restoreLater - baza javob bermadi: yozuv bazada, hujjat esa tahrir ketayotgandek band (done - postgate.go va docgate.go

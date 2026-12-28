@@ -33,6 +33,12 @@ func noGateWait(ctx context.Context) context.Context {
 	return context.WithValue(ctx, gateNoWaitKey{}, true)
 }
 
+// outsideGate - çaqiruvçidan uzoqroq yaşaydigan fon işi: undan meros qolgan ruxsat ham, noGateWait ham hisoblanmaydi -
+// enter ga özi kiradi va kutadi.
+func outsideGate(ctx context.Context) context.Context {
+	return context.WithValue(context.WithValue(ctx, gateHeldKey{}, nil), gateNoWaitKey{}, nil)
+}
+
 // enter - oddiy amal boşlanişi. Qaytgan ctx amalning içki qadamlariga beriladi (ular qayta kirmaydi), release bir marta
 // çaqiriladi. Tranzaksiya oçişdan OLDIN çaqirilsin: kutayotgan amal bazani band qilib turmasin.
 func (g *postGate) enter(ctx context.Context) (context.Context, func(), error) {
