@@ -11,6 +11,13 @@ param([string]$InstallDir = "")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
+# <fayl>.sha256: "<xeş>  <nom>" va LF. Set-Content CRLF yozadi: Linux'da `sha256sum -c` nom oxiridagi CR sabab faylni topmaydi.
+function Write-Sha256([string]$file) {
+    $h = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+    [IO.File]::WriteAllText("$(Convert-Path $file).sha256", "$h  $(Split-Path $file -Leaf)`n")
+    $h
+}
+
 $ver = (Select-String -Path version\version.go -Pattern 'const Version = "([^"]+)"').Matches[0].Groups[1].Value
 $name = "irmoq-$ver-windows-amd64"
 $stage = Join-Path "dist" $name
@@ -76,8 +83,7 @@ Hujjatlar: https://github.com/Debetuz/irmoqdev
 $zip = Join-Path "dist" "$name.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip
-$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-"$hash  $name.zip" | Set-Content -Encoding ascii "$zip.sha256"
+$hash = Write-Sha256 $zip
 # Doimiy nomli nusxa (0.33): new-app.cmd uni releases/latest/download/irmoq-windows-amd64.zip orqali topadi.
 Copy-Item -Force $zip (Join-Path "dist" "irmoq-windows-amd64.zip")
 Write-Host "Tayyor: $zip"
@@ -90,8 +96,7 @@ foreach ($arch in @("amd64", "arm64")) {
     $bin = Join-Path "dist" "irmoq-$ver-linux-$arch"
     & go build -trimpath -ldflags "-s -w" -o $bin ./cmd/irmoq
     if ($LASTEXITCODE -ne 0) { throw "irmoq (linux/$arch) yig'ilmadi" }
-    $h = (Get-FileHash $bin -Algorithm SHA256).Hash.ToLower()
-    "$h  irmoq-$ver-linux-$arch" | Set-Content -Encoding ascii "$bin.sha256"
+    Write-Sha256 $bin | Out-Null
     Copy-Item -Force $bin (Join-Path "dist" "irmoq-linux-$arch")
     Write-Host "Tayyor: $bin"
 }
