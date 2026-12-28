@@ -19,7 +19,7 @@ func TestUI_JournalPeriodNames(t *testing.T) {
 		p.until(name+": sana maydonlari "+dates+" ta va böş", `location.hash.endsWith(`+js(name)+`) && !!document.querySelector("main .list-filter") &&
 		  (() => { const d = [...document.querySelectorAll("main .list-filter input[type=date]")]; return d.length === `+dates+` && d.every((x) => !x.value); })()`)
 	}
-	for lang, want := range map[string]string{"ru": "без фильтра по периоду", "uz-Cyrl": "давр фильтрисиз", "uz-Latn": "davr filtrisiz", "en": "no period filter"} {
+	for lang, want := range map[string]string{"ru": "без отбора по периоду", "uz-Cyrl": "давр фильтрисиз", "uz-Latn": "davr filtrisiz", "en": "no period filter"} {
 		b, err := os.ReadFile("../../api/ui/i18n/" + lang + ".json")
 		if err != nil {
 			t.Fatal(err)
