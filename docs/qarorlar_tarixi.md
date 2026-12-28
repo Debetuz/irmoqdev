@@ -6494,3 +6494,10 @@ darajasida ayiriş qimmat) va ikkala usulni sozlama bilan qoldiriş (ikkita kafo
 **Tekşirildi:** tasodifiy 1440 amal (Savdo, 12 ketma-ketlik) eski va yangi usulda bir xil natija berdi: javob kodlari, harakatlar,
 provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz qoldirmadi, eski usulda esa 15 tasida harakatlar
 özgarib qolgan. Tezlik (p50, 1 / 10 / 100 qator): SQLite 7,0 -> 4,1, 10 -> 7,0, 41 -> 35 ms; PostgreSQL 8,0 -> 6,3, 18 -> 9,8, 115 -> 45 ms.
+
+## Hisoblar rejasidan aylanma-saldo ajratildi (2026-12-29)
+
+- Avval (2026-09-19) aylanma-saldo jadvali hisoblar röyxatining ustida turardi. Foydalanuvçi rejani oçganda birinçi bölib
+  hisobotni körardi, röyxat pastda qolardi; 1C'da ham reja va aylanma-saldo vedomosti alohida.
+- Jadval öçirilmadi, öz sahifasiga köçirildi: `#/turnover/<Registr>` da guruh hisoblar jami yöq, bu jadvalda bor
+  (`rollup: true`). Ikkinçi sahifadan birinçisiga va rejaga tugma qöyildi.

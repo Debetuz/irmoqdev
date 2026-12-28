@@ -517,6 +517,7 @@
   "info.records": "Yozuvlar",
   "info.write_value": "Qiymat yoziş",
   "ledger.balance_ct": "Saldo Kt",
+  "ledger.balance_page": "Aylanma-saldo",
   "ledger.balance_dt": "Saldo Dt",
   "ledger.credit": "Kredit",
   "ledger.credit_turnover": "Kredit aylanma",

@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz (hali çiqarilmagan)
+
+- **Hisoblar rejasi va aylanma-saldo alohida sahifalarda.** Reja sahifasida faqat hisoblar röyxati turadi, tepasida
+  «Aylanma-saldo» tugmasi bor (rejada bir neça buxgalteriya registri bölsa - har biriga bittadan). Jadvalning özi
+  özgarmadi: guruh hisoblar jami va sana tanlaş yangi sahifada (`#/ledgerbalance/<Registr>`). Sxemada özgariş kerak emas.
+  Test: `TestUI_ChartWithoutBalances`.
+
 ## 0.63.0 (2026-12-28)
 
 **Yangilaşdan oldin**

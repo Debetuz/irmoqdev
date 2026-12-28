@@ -377,9 +377,9 @@ PUT /api/v1/charts/Main/9430   {"title": "...", "is_active": false, "version": 1
 uchun `refs` — qaysi spravochnik/hujjatlarga havola bo'la olishi
 (`[{"kind": "catalog", "name": "Counterparties"}]`). UI shu orqali
 provodkadagi subkonto UUID'ini spravochnikdagi nomga aylantiradi.
-Hisoblar rejasi sahifasi `POST /ledgers/{name}/balances` orqali
-aylanma-saldo (Debet/Kredit aylanma, Saldo Dt/Kt) ko'rsatadi — yangi
-endpoint yo'q.
+Aylanma-saldo sahifasi (`#/ledgerbalance/<Registr>`) `POST /ledgers/{name}/balances`
+orqali Debet/Kredit aylanma va Saldo Dt/Kt ni ko'rsatadi — yangi endpoint yo'q.
+Hisoblar rejasida (`#/chart/<Reja>`) faqat hisoblar ro'yxati va shu sahifaga tugma (2026-12-29).
 
 ## O'chirish belgisi (2026-09-18)
 
