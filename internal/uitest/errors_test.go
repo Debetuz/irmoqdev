@@ -475,11 +475,12 @@ func TestUI_PastNegative(t *testing.T) {
 	p := newPage(t, a.url)
 	msg := `document.querySelector("#user-msgs .user-msg.warn")`
 	text := msg + `?.querySelector("span").firstChild.textContent`
-	date := func(v string) {
+	// Saqlaş tugab, forma qayta çizilgunça kutiladi: aks holda keyingi qadam eski formaga tuşadi yoki sörovni uzadi.
+	save := func(what, date string) {
 		t.Helper()
-		if err := p.eval(`(() => { const e = document.querySelector("main input[type=datetime-local]"); e.value = "`+v+`"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`, nil); err != nil {
-			t.Fatal(err)
-		}
+		p.do(`(() => { const e = document.querySelector("main input[type=datetime-local]"); e.dataset.old = "1"; e.value = "` + date + `"; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`)
+		p.click(what, cmd("save"))
+		p.until(what+": forma yangilandi", `(() => { const e = document.querySelector("main input[type=datetime-local]"); return e && !e.dataset.old && e.value.startsWith("`+date[:10]+`"); })()`) // soat almaşişi mumkin: boşqa kunga ötsa 12:00
 	}
 	want := map[string]string{
 		"ru":      "Проверьте дату поступления и расходы после него.\n05.03.2026 10:00: По «Asosiy bank hisobi» не хватает остатка: Сумма, недостаёт 700",
@@ -494,16 +495,13 @@ func TestUI_PastNegative(t *testing.T) {
 		}
 		p.open("/#/document/CashIn/" + in)
 		p.until("til "+lang, fmt.Sprintf(`i18n.lang === %s && state.meta && %s`, js(lang), cmd("save")))
-		date("2026-03-08T09:00")
-		p.click("saqlaş", cmd("save"))
+		save("saqlaş", "2026-03-08T09:00")
 		p.until("ogohlantiriş", msg)
 		got := strings.ReplaceAll(p.str(text), "\u00a0", " ")
 		if !strings.HasSuffix(got, want[lang]) || rawText.MatchString(got) {
 			t.Errorf("%s: %q, kutilgan %q", lang, got, want[lang])
 		}
-		p.until("forma yangilandi", cmd("save"))
-		date("2026-03-01T09:00")
-		p.click("sanani qaytariş", cmd("save"))
+		save("sanani qaytariş", "2026-03-01T09:00")
 		p.until("tuzatilgaç ogohlantiriş yöq", "!"+msg)
 	}
 
