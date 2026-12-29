@@ -1,10 +1,40 @@
 package storage
 
-import "context"
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/binary"
+)
 
-// PostedStamp - şartga mos qatorlar soni va versiyalari yiğindisi. Ötkazilgan hujjatlar uçun: ötkaziş, bekor qiliş va tahrir
-// uni doim özgartiradi, çünki versiya faqat osadi.
-type PostedStamp struct{ Count, Versions int64 }
+// PostedStamp - şartga mos qatorlarning (id, versiya) juftlari izi: soni va juftlar xeşlarining yiğindisi (tartib ahamiyatsiz).
+// Son va versiyalar yiğindisi yetmaydi: bitta hujjat bekor qilinib örniga boşqasi ötsa ikkalasi ham özgarmaydi.
+type PostedStamp struct {
+	Count int64
+	Pairs [2]uint64
+}
+
+// Add - bitta qator.
+func (s *PostedStamp) Add(id string, version int64) {
+	h := sha256.Sum256(binary.BigEndian.AppendUint64([]byte(id), uint64(version)))
+	s.Count++
+	s.Pairs[0] += binary.BigEndian.Uint64(h[:8])
+	s.Pairs[1] += binary.BigEndian.Uint64(h[8:16])
+}
+
+// StampRows - (id, version) qatorlarini oxirigaça öqiydi va yopadi.
+func StampRows(rows *sql.Rows) (st PostedStamp, err error) {
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var version int64
+		if err := rows.Scan(&id, &version); err != nil {
+			return PostedStamp{}, err
+		}
+		st.Add(id, version)
+	}
+	return st, rows.Err()
+}
 
 // PostedStamper - Engine va Tx tomoni (`version` ustuni bor jadval uçun).
 type PostedStamper interface {

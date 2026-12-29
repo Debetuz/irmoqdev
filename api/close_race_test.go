@@ -87,20 +87,27 @@ func (e *repostEnv) wantTotal(want string) {
 // Yangi ötkaziş, bekor qiliş va tahrir - hammasi jamni özgartiradi, yopiliş yangisini yozadi.
 func TestClosing_QuerySeesLatePosting(t *testing.T) {
 	const jan = "2026-01-10T10:00:00Z"
+	unpost := func(e *repostEnv, id string) { e.ok("POST", "documents/Memo/"+id+"/unpost", map[string]any{}) }
 	for _, tc := range []struct {
 		name string
-		act  func(e *repostEnv, first string)
+		act  func(e *repostEnv, first, draft string)
 		want string
 	}{
-		{"ötkaziş", func(e *repostEnv, _ string) { e.newPosted("Memo", memoBody(jan, "5")) }, "15.00"},
-		{"bekor qiliş", func(e *repostEnv, id string) { e.ok("POST", "documents/Memo/"+id+"/unpost", map[string]any{}) }, "0.00"},
-		{"tahrir", func(e *repostEnv, id string) { e.ok("POST", "documents/Memo/"+id+"/repost", memoBody(jan, "7")) }, "7.00"},
+		{"ötkaziş", func(e *repostEnv, _, _ string) { e.newPosted("Memo", memoBody(jan, "5")) }, "15.00"},
+		{"bekor qiliş", func(e *repostEnv, id, _ string) { unpost(e, id) }, "0.00"},
+		{"tahrir", func(e *repostEnv, id, _ string) { e.ok("POST", "documents/Memo/"+id+"/repost", memoBody(jan, "7")) }, "7.00"},
+		// Hujjatlar soni ham, versiyalari yiğindisi ham avvalgidek qoladi.
+		{"bittasi örniga boşqasi", func(e *repostEnv, id, draft string) {
+			unpost(e, id)
+			e.ok("POST", "documents/Memo/"+draft+"/post", map[string]any{})
+		}, "20.00"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			eachStore(t, closeSumReg, func(t *testing.T, e *repostEnv, pg bool) {
 				first := e.newPosted("Memo", memoBody(jan, "10"))
+				draft := e.create("documents/Memo", memoBody(jan, "20"))
 				id := e.create("documents/Close", closeBody("2026-01-31T10:00:00Z", "a"))
-				e.beforeTx(func() { tc.act(e, first) })
+				e.beforeTx(func() { tc.act(e, first, draft) })
 				if c, r := e.call("POST", "documents/Close/"+id+"/post", map[string]any{}); c != 200 {
 					t.Fatalf("%d %v", c, r)
 				}

@@ -175,7 +175,7 @@ Platforma (IRMOQ):
   `TestConfiguratorTree_CoversLoaderKinds` tekşiradi. Testlar: `api/configurator_kinds_test.go`, `TestUI_ConfiguratorTreeKinds` (0.63.4 da çiqdi).
 - [x] O45. Davr yopuvçi hujjat skripti oy jamini `query.run` bilan öqigandan keyin öşa oyga boşqa hujjat ötsa (bekor qilinsa,
   tahrirlansa), oy eski jam bilan yopilardi. SQLite'da ham bor edi: skript tranzaksiyadan oldin işlaydi. Endi birinçi sörovdan
-  oldin davrdagi ötkazilgan hujjatlar izi (soni va versiyalari yiğindisi) olinadi va Commit oldidan sozlamalar qulfi ostida
+  oldin davrdagi ötkazilgan hujjatlar izi (id va versiya juftlari) olinadi va Commit oldidan sozlamalar qulfi ostida
   solişturiladi, farq bölsa hammasi boşidan (`posting/closecheck.go`, `storage.PostedStamper`). Çegarasi: hujjatsiz
   yoziladigan maʼlumot (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_Query*`,
   `TestClosing_LaterMonthDoesNotRestart` (hali çiqmagan).

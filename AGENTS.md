@@ -1285,10 +1285,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     closing document checks its rows against the previous lock date: before it
     moves the date when posting, after it puts the date back in `Unpost`.
     What a closing script read with `query.run` is not locked: the posted
-    documents of the period are stamped before its first query and compared
-    under the exclusive settings lock (`posting/closecheck.go`; in a
-    `TxEngine` through `storage.CommitChecker`). Do not take that lock early
-    instead. `Unpost` of a closing document compares the lock date it decided
+    documents of the period are stamped (id and version of each) before its
+    first query and compared under the exclusive settings lock
+    (`posting/closecheck.go`; in a `TxEngine` through
+    `storage.CommitChecker`). Do not take that lock early instead. `Unpost` of a closing document compares the lock date it decided
     on with the one under the lock.
     Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool

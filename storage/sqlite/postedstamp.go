@@ -25,10 +25,14 @@ func (e *Engine) postedStampOn(ctx context.Context, conn execQuerier, q storage.
 	if err != nil {
 		return st, err
 	}
-	query := "SELECT COUNT(*), CAST(COALESCE(SUM(version), 0) AS BIGINT) FROM " + q.Table
+	query := "SELECT id, version FROM " + q.Table
 	if whereClause != "" {
 		query += " WHERE " + whereClause
 	}
-	err = translateError(conn.QueryRowContext(ctx, query, args...).Scan(&st.Count, &st.Versions))
-	return st, err
+	rows, err := conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return st, translateError(err)
+	}
+	st, err = storage.StampRows(rows)
+	return st, translateError(err)
 }

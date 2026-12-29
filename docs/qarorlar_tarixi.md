@@ -6682,9 +6682,10 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 
 - **Hodisa (O45).** Yopuvçi hujjat skripti `query.run` bilan jamni öqiydi, keyin tranzaksiya oçiladi. Şu orada davrga ötgan hujjat
   jamga kirmay qolardi, davr esa yopilardi.
-- **Qaror.** Davrdagi ötkazilgan hujjatlar izi - har hujjat turi böyiça soni va versiyalari yiğindisi - birinçi sörovdan oldin va
-  sozlamalarning yolğiz qulfi ostida solişturiladi. Versiya faqat osadi, şuning uçun ötkaziş, bekor qiliş va tahrirning
-  har biri izni özgartiradi. Sörov bermagan skript heç narsa tölamaydi.
+- **Qaror.** Davrdagi ötkazilgan hujjatlar izi - har hujjat turi böyiça (id, versiya) juftlari - birinçi sörovdan oldin va
+  sozlamalarning yolğiz qulfi ostida solişturiladi. Avval soni va versiyalari yiğindisi solişturilardi: bitta hujjat bekor
+  qilinib, örniga boşqasi ötsa ikkalasi ham özgarmasdi (tekşiruvda topildi). Juftlar xeşlari qöşiladi, 500 000 hujjat -
+  0,3-0,4 soniya. Sörov bermagan skript heç narsa tölamaydi.
 - **Rad etilgan**: (a) sörovlarni qulf ostida qayta bajariş - tranzaksiya öz harakatlarini ham köradi, natija doim farq qilardi;
   (b) sozlamalar qulfini boşida oliş - hamma ötkazişni kuttirardi va qulflar tartibini buzardi (O35, AGENTS 86).
 - **Keyingi davr hujjatlari hisobga olinmaydi**, aks holda band bazada yopiliş tugamasdi. Hisob-kitob registriga yozadigan hujjat
