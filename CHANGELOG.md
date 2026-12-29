@@ -47,6 +47,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tahrir oxirida, hamma qator yozilgandan keyin almaştiriladi. Şu orada sanani boşqa foydalanuvçi özgartirsa yoki
   ketma-ketlik buzilsa, tahrir buni köradi va avvalgidek rad etiladi. 0.63.0 da paydo bölgan. O35. Test:
   `TestEdit_ClosingDoesNotBlockPosting`.
+- **UUID ölçovli registrda notöğri kalit ötkazişni töxtatmaydi (PostgreSQL).** Skript `balances.<R>.get` yoki `.list` ga
+  `urn:uuid:...`, qavs yoki qöştirnoq içidagi UUID bersa, ötkaziş va tahrir 500 yoki 404 bilan rad etilardi. Endi bunday
+  qiymat "bunday kalit yöq" degani: qoldiq 0, röyxat böş, SQLite'dagidek. PostgreSQL qabul qiladigan yozuvlar (katta harf,
+  `{...}`, defissiz) avvalgidek topiladi. SQLite'da migratsiya skripti havola maydoniga `urn:uuid:...` ni yoza olardi, endi
+  ikkala bazada ham rad etiladi. O37. Testlar: `TestPost_LookupByNotUUID`, `TestIntegration_IsUUID_AcceptedByDatabase`.
 
 ## 0.63.2 (2026-12-29)
 

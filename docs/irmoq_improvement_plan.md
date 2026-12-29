@@ -130,10 +130,12 @@ Platforma (IRMOQ):
   öqigandan keyin boşqa hujjat tahrirlanib, subkontosi yoki sanasi almaşsa, jami özgarmasdi va provodka eski qoldiq böyiça
   yozilardi. `as_of` dan keyingi provodka endi behuda urinişga sabab bölmaydi. `ListLedgerTurnover` `storage.Tx` ga ötdi.
   Testlar: `TestLedgerList_*`. **0.63.2 da çiqdi**.
-- [ ] O37. PostgreSQL: tranzaksiya içidagi öqişda `urn:uuid:...` körinişidagi qiymat SAVEPOINT'siz ketadi: `isID`
-  (`storage/postgres/intx.go`) uni `uuid.Parse` bilan UUID deb oladi, baza esa rad etadi. Öqiş böş natija qaytaradi, lekin
-  tranzaksiya buzilgan: tahrir keyingi sörovda xato bilan töxtaydi, bazada iz qolmaydi. 0.63.0 da paydo böldi. Yeçim: faqat
-  PostgreSQL qabul qiladigan şakllar UUID hisoblansin (7-topilma).
+- [x] O37. PostgreSQL: skript `balances.<R>.get/list` ga `urn:uuid:...`, `(...)` yoki `"..."` körinişidagi qiymat bersa, ötkaziş va
+  tahrir rad etilmaydi: bunday kalit yöq, natija böş. Ikki sabab bor edi. (1) `uuid.Parse` bu yozuvlarni UUID deb oladi,
+  baza esa rad etadi: öqiş SAVEPOINT'siz ketib, tranzaksiya buzilardi. Endi tekşiruv - `storage.IsUUID`. (2) Qöştirnoqli
+  qiymat baza xabaridan notöğri ajratib olinardi (`pgUUIDRe`, `storage/postgres/errors.go`). Rejada faqat tahrir yozilgan edi,
+  oddiy ötkaziş ham töxtardi. Testlar: `api/uuid_forms_test.go`, `TestIntegration_IsUUID_AcceptedByDatabase` (0.63.4 da, hali
+  çiqarilmagan).
 - [ ] O38. Bir xil sana-vaqtda ortiqça ketma-ketlik belgisi: `hasLater` (`document/sequence.go`) boşqa hujjatning şu guruhdagi
   istalgan harakat raqamini solişturadi, qayta ötkaziş navbati esa (`collectRows`, `api/repost.go`) uning hamma registrdagi
   birinçi raqamini. Ikki hujjat raqamlari aralaş berilgan bölsa, navbatda oldin turgan hujjat "keyingi" deb olinadi. Natija -

@@ -78,7 +78,7 @@ func translateError(err error) error {
 			// Xabar tili serverga bog'liq, tur nomi va qiymat esa hamma tilda bir xil: ... uuid: "qiymat".
 			if strings.Contains(pqErr.Message, "uuid") {
 				v := ""
-				if m := pgQuotedRe.FindStringSubmatch(pqErr.Message); m != nil {
+				if m := pgUUIDRe.FindStringSubmatch(pqErr.Message); m != nil {
 					v = m[1]
 				}
 				return &storage.IDError{Value: v}
@@ -125,6 +125,9 @@ var pgKeyRe = regexp.MustCompile(`\(([^()]*)\)=\(([^()]*)\)`)
 
 // jadval nomi Detail'da qo'shtirnoq ichida ("catalog_items") keladi.
 var pgQuotedRe = regexp.MustCompile(`"([^"]+)"`)
+
+// pgUUIDRe - `... uuid: "qiymat"` dagi qiymat: birinçi qöştirnoqdan oxirgisigaça, uning özida ham qöştirnoq bölişi mumkin.
+var pgUUIDRe = regexp.MustCompile(`(?s)"(.*)"`)
 
 func pgRefError(e *pq.Error) error {
 	re := &storage.RefError{Table: e.Table}

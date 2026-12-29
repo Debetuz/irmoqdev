@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/google/uuid"
-
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -51,11 +49,7 @@ func (t *pgTx) ListRegisterPeriodTurnover(ctx context.Context, q storage.Registe
 
 func isID(v any) bool {
 	s, ok := v.(string)
-	if !ok {
-		return true
-	}
-	_, err := uuid.Parse(s)
-	return err == nil
+	return !ok || storage.IsUUID(s)
 }
 
 func riskyWhere(where []storage.Condition) bool {

@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -69,7 +68,7 @@ func (t migTx) value(f metadata.FieldDef, v any) (any, error) {
 		return t.time(at), nil
 	case metadata.TypeUUID, metadata.TypeRef:
 		id, _ := storage.RegisterKeys{}.Value(f.Type, s).(string)
-		if _, err := uuid.Parse(id); err != nil {
+		if !storage.IsUUID(id) {
 			return nil, bad("yozuv identifikatori, UUID")
 		}
 		return id, nil

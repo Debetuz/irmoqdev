@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/lib/pq"
 
 	"github.com/Debetuz/irmoqdev/metadata"
@@ -240,7 +239,7 @@ func updateRecord(ctx context.Context, conn execQuerier, table, id string, field
 	if len(fields) == 0 {
 		return fmt.Errorf("postgres: Update: fields bo'sh")
 	}
-	if _, err := uuid.Parse(id); err != nil {
+	if !storage.IsUUID(id) {
 		return &storage.IDError{Value: id}
 	}
 

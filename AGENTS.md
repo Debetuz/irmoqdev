@@ -1283,7 +1283,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
-    through `storage.ReaderOf(tx)`. A service table is created before the
+    through `storage.ReaderOf(tx)`. A value PostgreSQL rejects aborts the
+    whole transaction, so text is checked with `storage.IsUUID` before it
+    reaches a UUID column, not with `uuid.Parse`: that one also takes
+    `urn:uuid:...` and `(...)`, which the database does not
+    (`TestPost_LookupByNotUUID`). A service table is created before the
     transaction (`EnsureUnpostLog`, `EnsureOutbox`): two transactions that
     create it at once collide. `TestMappingMaterialize_LockOrder`,
     `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged`,

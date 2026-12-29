@@ -161,6 +161,12 @@ if migrate.ensure_catalog("Items", "parent_item", "` + strings.ToUpper(valueRef)
 					t.Errorf("%s = %s: maydon nomi bilan xato kutilgan: %v", col, v, err)
 				}
 			}
+			for _, v := range []string{"urn:uuid:" + valueRef, "(" + valueRef + ")"} {
+				err := Run(ctx, e, valueSchema(t, "2.0.0", fmt.Sprintf("migrate.fill_null(\"Catalog.Items\", \"parent_item\", %q)\n", v)), t.Logf)
+				if err == nil || !strings.Contains(err.Error(), "UUID") {
+					t.Errorf("%s: kutilgan yozuv aytilgan xato kerak: %v", v, err)
+				}
+			}
 			if err := Run(ctx, e, valueSchema(t, "2.0.0", "migrate.fill_null(\"Catalog.Items\", \"rate\", \"123456789.00\")\n"), t.Logf); err == nil {
 				t.Error("sig'imdan katta kasr qabul qilindi")
 			}

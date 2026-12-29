@@ -6665,3 +6665,14 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   qaytariladi, keyin yozuvlar tekşiriladi: hammasi bitta tranzaksiyada, rad etilsa sana ham joyida qoladi.
 - **Rad etilgan**: yozuvi özgarmaydigan tahrirga ruxsat beriş. Bekor qiliş va qayta ötkaziş yozuvni öçirib, yangisini yozadi;
   yangi skript natijasi eskisidan farq qilişi mumkin, 1C ham bunday yozuvni rad etadi.
+
+## UUID yozuvini kim tekşiradi (2026-12-29)
+
+- **Hodisa (O37).** `uuid.Parse` PostgreSQL'dan köp yozuvni qabul qiladi: `urn:uuid:...` va çetida istalgan belgi turgan 38
+  belgili matn. Şunday qiymat "UUID" deb himoyasiz (SAVEPOINT'siz) öqilardi, baza rad etardi va hujjatning butun tranzaksiyasi
+  buzilardi.
+- **Qaror.** `storage.IsUUID` "ha" degan har bir yozuvni PostgreSQL ham qabul qiladi, teskarisi şart emas: `{defissiz}` kabi kam
+  uçraydigan yozuv SAVEPOINT bilan öqiladi va baribir topiladi. Test röyxatni haqiqiy bazadan tekşiradi.
+- **UUID bölmagan kalit - xato emas, "yöq"**: skript hujjat maydonidagi matn bilan qidirişi mumkin, SQLite ham böş natija beradi.
+- **Rad etilgan**: (a) `urn:uuid:...` ni oddiy UUID'ga aylantirib qidiriş: PostgreSQL'ning özi bunday qilmaydi, ikki bazada
+  javob farq qilib qolardi; (b) har öqişga SAVEPOINT: ortiqça ikki sörov, qiymatlar esa deyarli doim töğri.

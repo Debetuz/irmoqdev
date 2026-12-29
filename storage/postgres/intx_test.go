@@ -2,12 +2,32 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/storage"
 )
+
+// IsUUID "ha" degan har bir yozuvni baza ham qabul qiladi: aks holda öqiş himoyasiz ketadi. Teskarisi şart emas.
+func TestIntegration_IsUUID_AcceptedByDatabase(t *testing.T) {
+	db := testDB(t)
+	const id = "01a28f00-0000-7000-8000-00000000abcd"
+	hex := strings.ReplaceAll(id, "-", "")
+	for s, want := range map[string]bool{
+		id: true, strings.ToUpper(id): true, "{" + id + "}": true, hex: true,
+		"urn:uuid:" + id: false, "(" + id + ")": false, `"` + id + `"`: false, "{" + id + ")": false, "{" + id: false, id + "}": false, " " + id: false,
+		"": false, "abc": false, id[:35] + "g": false, id[:35]: false, strings.Replace(id, "-", "0", 1): false, "{" + hex + "}": false, "{" + hex[:28] + "}": false,
+	} {
+		var got string
+		err := db.QueryRow("SELECT ($1::text)::uuid::text", s).Scan(&got)
+		if storage.IsUUID(s) != want || want && (err != nil || got != id) {
+			t.Errorf("%q: IsUUID %v, kutilgan %v; baza: %q %v", s, storage.IsUUID(s), want, got, err)
+		}
+	}
+}
 
 // Tranzaksiya içidagi öqiş Engine'dagi bilan bir xil natija beradi: UUID ustuniga UUID bölmagan qiymat "topilmadi" degani,
 // tranzaksiya esa buzilmaydi va boşqa ulaniş söramaydi.
@@ -27,8 +47,10 @@ func TestIntegration_TxReader_SameAsEngine(t *testing.T) {
 	if err := e.Insert(ctx, price); err != nil {
 		t.Fatal(err)
 	}
-	const bad = "UUID emas"
-	byID := storage.Query{Table: CatalogTable("Items"), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: bad}}}
+	bads := []string{"UUID emas", "urn:uuid:" + item, "(" + item + ")", `"` + item + `"`, `a"b`, ""}
+	byID := func(v string) storage.Query {
+		return storage.Query{Table: CatalogTable("Items"), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: v}}}
+	}
 	slice := func(items ...string) storage.SliceLastQuery {
 		q := storage.SliceLastQuery{Register: "Prices", Dimensions: []string{"item"}}
 		for _, v := range items {
@@ -38,22 +60,30 @@ func TestIntegration_TxReader_SameAsEngine(t *testing.T) {
 	}
 	reads := []struct {
 		name string
-		read func(storage.TxReader) (any, error)
+		read func(rd storage.TxReader, bad string) (any, error)
 		want string
 	}{
-		{"Find", func(rd storage.TxReader) (any, error) { r, err := rd.Find(ctx, byID); return len(r), err }, "0"},
-		{"Count", func(rd storage.TxReader) (any, error) { return rd.Count(ctx, byID) }, "0"},
-		{"SliceLast", func(rd storage.TxReader) (any, error) {
+		{"Find", func(rd storage.TxReader, bad string) (any, error) {
+			r, err := rd.Find(ctx, byID(bad))
+			return len(r), err
+		}, "0"},
+		{"Count", func(rd storage.TxReader, bad string) (any, error) { return rd.Count(ctx, byID(bad)) }, "0"},
+		{"SliceLast", func(rd storage.TxReader, bad string) (any, error) {
 			r, err := rd.SliceLast(ctx, slice(bad, item))
 			return len(r), err
 		}, "1"},
-		{"SliceLast (hammasi notöğri)", func(rd storage.TxReader) (any, error) { r, err := rd.SliceLast(ctx, slice(bad)); return len(r), err }, "0"},
+		{"SliceLast (hammasi notöğri)", func(rd storage.TxReader, bad string) (any, error) {
+			r, err := rd.SliceLast(ctx, slice(bad))
+			return len(r), err
+		}, "0"},
 	}
 	check := func(where string, rd storage.TxReader) {
 		t.Helper()
-		for _, r := range reads {
-			if v, err := r.read(rd); err != nil || fmt.Sprint(v) != r.want {
-				t.Errorf("%s, %s: %v %v, kutilgan %s", where, r.name, v, err, r.want)
+		for _, bad := range bads {
+			for _, r := range reads {
+				if v, err := r.read(rd, bad); err != nil || fmt.Sprint(v) != r.want {
+					t.Errorf("%s, %s %q: %v %v, kutilgan %s", where, r.name, bad, v, err, r.want)
+				}
 			}
 		}
 	}
@@ -70,6 +100,10 @@ func TestIntegration_TxReader_SameAsEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("tranzaksiya", rd)
+	var ie *storage.IDError
+	if err := tx.Update(ctx, CatalogTable("Items"), "urn:uuid:"+item, map[string]any{"title": "B"}, -1); !errors.As(err, &ie) {
+		t.Errorf("Update: IDError kutilgan, %v", err)
+	}
 	if _, _, err := tx.(storage.SettingsStore).Setting(ctx, storage.SettingLockDate); err != nil {
 		t.Fatalf("notöğri qiymatdan keyin tranzaksiya buzildi: %v", err)
 	}
