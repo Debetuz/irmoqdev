@@ -39,11 +39,16 @@ func sequenceFS(batches, cash string) fstest.MapFS {
 }
 
 func TestSQLite_SequenceMark(t *testing.T) {
-	runSequenceMark(t, func(reg *metadata.SchemaRegistry) *httptest.Server { return testServerSQLiteReg(t, reg, nil, nil) })
+	runSequenceMark(t, func(t *testing.T, reg *metadata.SchemaRegistry) *httptest.Server {
+		return testServerSQLiteReg(t, reg, nil, nil)
+	})
 }
 
 func TestIntegration_SequenceMark(t *testing.T) {
-	runSequenceMark(t, func(reg *metadata.SchemaRegistry) *httptest.Server { return testServerPostgresReg(t, reg, nil, nil) })
+	pgOnly(t)
+	runSequenceMark(t, func(t *testing.T, reg *metadata.SchemaRegistry) *httptest.Server {
+		return testServerPostgresReg(t, reg, nil, nil)
+	})
 }
 
 type seqEnv struct {
@@ -51,13 +56,13 @@ type seqEnv struct {
 	url string
 }
 
-func newSeqEnv(t *testing.T, open func(*metadata.SchemaRegistry) *httptest.Server, batches, cash string) *seqEnv {
+func newSeqEnv(t *testing.T, open func(*testing.T, *metadata.SchemaRegistry) *httptest.Server, batches, cash string) *seqEnv {
 	t.Helper()
 	reg, err := metadata.LoadFS(sequenceFS(batches, cash), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &seqEnv{t: t, url: open(reg).URL + "/api/v1/"}
+	return &seqEnv{t: t, url: open(t, reg).URL + "/api/v1/"}
 }
 
 func (e *seqEnv) call(path string, body map[string]any, want int) map[string]any {
@@ -109,7 +114,7 @@ func (e *seqEnv) mark(what string, day int) {
 	}
 }
 
-func runSequenceMark(t *testing.T, open func(*metadata.SchemaRegistry) *httptest.Server) {
+func runSequenceMark(t *testing.T, open func(*testing.T, *metadata.SchemaRegistry) *httptest.Server) {
 	t.Run("standart", func(t *testing.T) {
 		e := newSeqEnv(t, open, "", "")
 		a, b := e.item("Olma"), e.item("Nok")

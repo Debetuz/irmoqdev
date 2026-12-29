@@ -62,8 +62,8 @@ Platforma (IRMOQ):
 - [ ] O17. Maʼlumotnomada yaşirin maydoni bor rol yangi element yarata olmaydi (403), maydon ixtiyoriy bölsa va sörovda berilmasa
   ham: `catalogCreateDefaults` uni böş qiymat bilan töldiradi, `writeHiddenOK` esa buni yoziş deb hisoblaydi (`api/catalogs.go`).
   Tekşiruv faqat foydalanuvçi yuborgan maydonlarga qaralsin.
-- [ ] O18. `TestIntegration_SequenceMark` PostgreSQL yöq joyda SKIP örniga yiqiladi: iç test taşqi testning `t.Skip` ini çaqiradi
-  (`api/sequence_test.go`).
+- [x] O18. `TestIntegration_SequenceMark` PostgreSQL yöq joyda SKIP örniga yiqiladi: iç test taşqi testning `t.Skip` ini çaqiradi
+  (`api/sequence_test.go`). Endi baza har iç testda öz `t` si bilan oçiladi, PostgreSQL yöq bölsa taşqi test boşida SKIP böladi.
 - [ ] O19. Qayta ötkazişni hujjatlarni oldindan bekor qilmasdan bajariş: yangi harakatlar alohida hisoblanadi va hammasi bir
   tranzaksiyada almaştiriladi. Hozir davr hujjatlari avval bekor qilinadi, keyin bittalab ötkaziladi (`api/repost.go`):
   orada töxtasa qoldiqlar töliq emas, sotuv ötmaydi, hujjatlar esa navbat yordamida ötkazilgan holatga qaytadi (0.62.0).
