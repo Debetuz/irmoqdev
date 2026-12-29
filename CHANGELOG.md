@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.63.3 (2026-12-29)
 
 - **Savdo tayyor dastur bölib relizda çiqadi**: `Savdo-windows-amd64.zip` (`Savdo.exe`, imzosi va `OQING.txt`), platforma
   bilan birga avtomatik yiğiladi (`scripts/release.ps1`). Biror reliz fayli yiğilmay qolsa reliz töxtaydi.
