@@ -6627,3 +6627,21 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   yangi qiymat bilan ötadi. Ilgari faqat sana va rol sanalari solişturilardi, qolganini erta olingan qulf himoya qilardi.
 - **Rad etilgan**: qulfni boşida olib, band bölsa tranzaksiyani qaytadan boşlaş. Deadlock yöqolardi, lekin tahrir davomida
   hamma ötkaziş baribir kutib turardi.
+
+## Matn jadvalidagi ikki xil öqiladigan son söraladi (2026-12-29)
+
+- **Hodisa.** Inglizça Excel'dan nusxa olingan `50,000` jadvalga 50 bölib tuşardi: server yolg'iz vergulni kasr belgisi deb olardi.
+  Bu qoida 1C nusxasi (`1 234,50`, `2,500` kg) uçun töğri, inglizça Excel uçun esa 1000 marta kam. Matnning özidan ikkalasini
+  ajratib bölmaydi.
+- **Qaror.** Vazifa bitta katakdan emas, sörovdagi hamma sondan aniqlanadi. Dalil: ikkala belgi bor son, takrorlangan ajratgiç,
+  uç raqamdan boşqa uzunlikdagi kasr, böş joy bilan ajratilgan minglar. Dalil bölmasa yoki dalillar zid bölsa taxmin
+  qilinmaydi: `ambiguous_number` va foydalanuvçiga bitta savol. Tekşiruv yozişdan oldin, `partial` da ham.
+- **Nuqta.** Xom qiymatda (xlsx katagi, API) u doim kasr va vergul haqida heç narsa aytmaydi: bir faylda sonli katak `12.5` va
+  matn katak `50,000` birga uçraydi. Ekran matnida (`group` berilgan) nuqta ham dalil, lekin foydalanuvçining öz formatida
+  minglar nuqta bilan ajratilmasa, yolg'iz `1.234` söralmaydi - kasr.
+- **Rad etilgan**: (a) foydalanuvçining son formatini serverga yuborib, matnni şunga qarab öqiş: nusxa boşqa dasturdan keladi,
+  inglizça interfeysda 1C nusxasi 1000 marta köp bölib qolardi; (b) şubhali katakni belgilab qöyiş: yuzlab qatorda bir xil
+  belgi, katalog importida esa belgilaydigan joy yöq; (c) maydon aniqligi (`scale`) dalil bölişi: narx 2 xonali maydonga 3
+  xonali kasr bilan ham keladi.
+- **Tekşiruv qaytadan söraydi.** Import oynasida «Tekşiriş» eski javobni unutadi, «Yuklaş» uni işlatadi: xato bosilgan javobni
+  tuzatiş uçun faylni qayta tanlaş şart emas.

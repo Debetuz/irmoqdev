@@ -5,10 +5,24 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## 0.63.3 (çiqarilmagan)
+## 0.63.4 (çiqarilmagan)
+
+**Yangilaşdan oldin**
+
+- **API**: `catalogs/{name}/import`, `info-registers/{name}/import` va `documents/{name}/import-rows` ikki xil öqiladigan sonda
+  (`50,000`) 400 `ambiguous_number` qaytaradi va heç narsa yozmaydi. Sörovni kasr belgisi bilan takrorlang: `"decimal": "."`
+  yoki `","`. `12,5`, `1 234,50`, `1,234.50` avvalgidek qabul qilinadi.
 
 **Tuzatildi**
 
+- **Inglizça Excel'dan qöyilgan `50,000` endi 50 bölib qolmaydi.** Jadvalga qöyiş (Ctrl+V) va CSV'dan yuklaşda yolg'iz vergul doim
+  kasr belgisi deb öqilardi: inglizça Excel'da minglar vergul bilan ajratiladi, summa 1000 marta kam yozilardi. Endi
+  ajratgiçning vazifasi jadvaldagi hamma sondan aniqlanadi: yonida `12.50` yoki `1,234,567` bölsa vergul minglarni ajratadi,
+  `12,5` yoki `50 000` bölsa kasrni. Bilinmasa dastur bir marta söraydi va ikkala natijani körsatadi: `50000` yoki `50`.
+  `.xlsx` faylning sonli kataklarida xato bölmagan. **Ilgari notöğri yozilgan summalarni yangilaş tuzatmaydi**: inglizça
+  Excel'dan qöyilgan qatorlarni tekşiriş kerak. O42. Test: `TestUI_PasteAmbiguousNumber`.
+- **`1.234,50` va `1,234,567` körinişidagi sonlar töğri öqiladi**: birinçisi 1.23450 bölib qolardi, ikkinçisi rad etilardi. Butun son
+  maydoni `5,000` (1C'dagi 5 dona) va `5.00` ni ham qabul qiladi. Test: `TestImport_NumberFormats`.
 - **Oyni yopuvçi hujjat tahriri boşqalarning ötkazişini töxtatmaydi (PostgreSQL).** Davr yopuvçi (`closes_period`) hujjat
   tahrirlanayotganda boşqa har qanday hujjatni ötkaziş tahrir tugaşini kutardi. Ikkalasi maʼlumot registriga bir xil kalitni
   yozayotgan bölsa, bir-birini kutib qolardi va 1 soniyadan keyin bittasi 503 `busy` bilan rad etilardi. Endi taqiqlaş sanasi

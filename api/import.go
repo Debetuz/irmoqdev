@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -29,8 +28,8 @@ import (
 //	POST /api/v1/catalogs/{name}/import            {rows: [{maydon: matn}], key?, dry_run?} — hammasi yoki hech narsa
 //	POST /api/v1/documents/{name}/import-rows      {section, rows: [{maydon: matn}]} -> tayyor qatorlar (saqlanmaydi)
 //
-// Matndan qiymatga: decimal — "1 234,50" ham qabul qilinadi (bo'sh joy olib tashlanadi, vergul -> nuqta; hech
-// qachon float emas); sana — YYYY-MM-DD, YYYY-MM-DDTHH:MM:SS yoki DD.MM.YYYY ("devor soati"); enum — qiymat yoki
+// Matndan qiymatga: decimal — "1 234,50" va "1,234.50" ham qabul qilinadi (hech qachon float emas), "50,000" ikki xil
+// öqiladi - import_numbers.go; sana — YYYY-MM-DD, YYYY-MM-DDTHH:MM:SS yoki DD.MM.YYYY ("devor soati"); enum — qiymat yoki
 // sinonimi; ma'lumotnomaga havola — id, nom maydoni yoki boshqa matn maydoni (masalan SKU, STIR) bo'yicha
 // aniq (katta-kichik harfga sezgir emas) moslik; hisob — kodi bo'yicha. Topilmasa yoki noaniq bo'lsa — qator xatosi.
 
@@ -52,7 +51,8 @@ func (s *Server) handleImportParse(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var rows [][]string
-	if bytes.HasPrefix(data, []byte("PK")) {
+	isXLSX := bytes.HasPrefix(data, []byte("PK"))
+	if isXLSX {
 		rows, err = xlsx.Read(data, importMaxRows)
 	} else {
 		rows, err = xlsx.ReadCSV(data, importMaxRows)
@@ -64,10 +64,11 @@ func (s *Server) handleImportParse(w http.ResponseWriter, r *http.Request) {
 	if rows == nil {
 		rows = [][]string{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "formatted": !isXLSX}) // CSV'da son - ekran matni, xlsx katagida - xom qiymat
 }
 
 type importRequest struct {
+	numberFormat
 	Rows   []map[string]string `json:"rows"`
 	Key    string              `json:"key"`
 	DryRun bool                `json:"dry_run"`
@@ -154,6 +155,11 @@ func (s *Server) handleCatalogImport(w http.ResponseWriter, r *http.Request) {
 		keyField = f
 	}
 	rs := newRefResolver(s, principalOf(r), r.Context())
+	var err error
+	if rs.numbers, err = numberStyleOf(req.numberFormat, known, req.Rows); err != nil {
+		writeError(w, err)
+		return
+	}
 	existing := map[string]bool{}
 	if keyField.Name != "" {
 		recs, err := s.Store.Find(r.Context(), storage.Query{Table: postgres.CatalogTable(cat.Name)})
@@ -272,6 +278,7 @@ func optionalEmptyAPI(f metadata.FieldDef) any {
 }
 
 type importRowsRequest struct {
+	numberFormat
 	Section string              `json:"section"`
 	Rows    []map[string]string `json:"rows"`
 	// Partial (2026-12-06, buferdan qo'yish - 1C jadvalidan Ctrl+V): xato bo'lsa ham hamma qator qaytariladi
@@ -303,6 +310,10 @@ func (s *Server) handleDocumentImportRows(w http.ResponseWriter, r *http.Request
 	}
 	known := fieldMap(fields)
 	rs := newRefResolver(s, principalOf(r), r.Context())
+	if rs.numbers, err = numberStyleOf(req.numberFormat, known, req.Rows); err != nil {
+		writeError(w, err)
+		return
+	}
 	var errs []importRowError
 	out := make([]map[string]any, 0, len(req.Rows))
 	for i, row := range req.Rows {
@@ -353,6 +364,7 @@ type refResolver struct {
 	ctx     context.Context
 	catalog map[string]map[string][]string // katalog -> kichik harfli matn -> id'lar
 	charts  map[string]map[string]string   // reja -> kod -> id
+	numbers numberStyle
 }
 
 func newRefResolver(s *Server, p *principal, ctx context.Context) *refResolver {
@@ -370,14 +382,14 @@ func (rs *refResolver) value(f metadata.FieldDef, text string) (any, error) {
 	case metadata.TypeString, metadata.TypeUUID:
 		return t, nil
 	case metadata.TypeDecimal:
-		d := normalizeNumber(t)
-		if !importDecimalRe.MatchString(d) {
+		d, ok := rs.numbers.decimal(t)
+		if !ok {
 			return nil, badValue("not_number", "son emas: %q", t)
 		}
 		return d, nil // matn — aniq (float'ga aylantirilmaydi)
 	case metadata.TypeInt64:
-		d := normalizeNumber(t)
-		if _, err := strconv.ParseInt(d, 10, 64); err != nil {
+		d, ok := rs.numbers.integer(t)
+		if !ok {
 			return nil, badValue("not_integer", "butun son emas: %q", t)
 		}
 		return json.Number(d), nil
@@ -424,16 +436,6 @@ func (rs *refResolver) value(f metadata.FieldDef, text string) (any, error) {
 }
 
 var importDecimalRe = regexp.MustCompile(`^-?[0-9]+(\.[0-9]+)?$`)
-
-func normalizeNumber(t string) string {
-	d := strings.NewReplacer(" ", "", " ", "", " ", "", "'", "").Replace(t)
-	if strings.Contains(d, ",") && !strings.Contains(d, ".") {
-		d = strings.Replace(d, ",", ".", 1)
-	} else {
-		d = strings.ReplaceAll(d, ",", "") // "1,234.50" — vergul minglik ajratgich
-	}
-	return d
-}
 
 func (rs *refResolver) catalogID(cat *metadata.CatalogDef, text string) (any, error) {
 	if !rs.p.can(metadata.PermCatalogs, cat.Name, metadata.ActionRead) {
@@ -533,6 +535,10 @@ func (s *Server) handleInfoRegisterImport(w http.ResponseWriter, r *http.Request
 	}
 	known := infoKnownFields(ir)
 	rs := newRefResolver(s, principalOf(r), r.Context())
+	if rs.numbers, err = numberStyleOf(req.numberFormat, known, req.Rows); err != nil {
+		writeError(w, err)
+		return
+	}
 	table := postgres.InfoRegisterTable(ir.Name)
 	var errs []importRowError
 	var recs []storage.Record

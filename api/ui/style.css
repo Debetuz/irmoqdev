@@ -636,6 +636,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .about-row { display: flex; gap: 12px; padding: 2px 0; }
 .about-row > span:first-child { flex: 0 0 150px; }
 .about-row > span:last-child, .about-row > a { overflow-wrap: anywhere; }
+.about-dialog:focus { outline: none; }
 .about-dialog hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 6px 0; }
 /* Ishlab chiqaruvchi logotipi va dastur belgisi (B44) */
 .about-logo { display: flex; justify-content: center; padding: 14px; margin: 2px 0 8px; background: #fff; border: 1px solid var(--border); border-radius: 12px; }

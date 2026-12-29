@@ -40,6 +40,7 @@ type errorInfo struct {
 	SequenceTo     string         `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
 	RepostTo       string         `json:"repost_to,omitempty"`     // qayta ötkaziş çegarasi (YYYY-MM-DD): hujjat sanasi (doc_date) undan keyin
 	AccountCode    string         `json:"account_code,omitempty"`  // band hisob kodi
+	Number         string         `json:"number,omitempty"`        // ambiguous_number: ikki xil öqiladigan son
 	Line           int            `json:"line,omitempty"`          // sörov matnidagi joy
 	Column         int            `json:"column,omitempty"`
 	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
@@ -222,6 +223,10 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	var ae *accountCodeError
 	if errors.As(err, &ae) {
 		out.AccountCode = ae.code
+	}
+	var an *ambiguousNumberError
+	if errors.As(err, &an) {
+		out.Number = an.number
 	}
 	var sx *query.SyntaxError
 	var rx *query.ResolveError

@@ -124,7 +124,7 @@ Platforma (IRMOQ):
 - [x] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz olardi va tranzaksiya oxirigaça
   uşlab turardi (AGENTS 86 ga zid): hamma ötkaziş kutardi, öşa maʼlumot registri kalitini yozgani esa 503 `busy` olardi.
   Endi `storage.TxEngine` qöriqlanadigan sozlamalar yozuvini xotirada uşlaydi, qulf, solişturiş va yozuv Commit oldidan
-  (0.63.3 da, hali çiqarilmagan).
+  (0.63.4 da, hali çiqarilmagan).
 - [x] O36. `ledger_balances.<L>.list` natijasi qulf ostida aynan şu sörov bilan qayta öqilib, qatorma-qator solişturiladi
   (`ledgerReads.changed`, `posting/ledgerbalances.go`). Avval hisobning jami debeti va krediti solişturilardi: skript
   öqigandan keyin boşqa hujjat tahrirlanib, subkontosi yoki sanasi almaşsa, jami özgarmasdi va provodka eski qoldiq böyiça
@@ -152,11 +152,11 @@ Platforma (IRMOQ):
   ajratgiçdan keyin aynan uç raqam bölsa, u minglar deb öqiladi. Xom qiymat (server, hisob) maydonga `setNumInput` orqali
   yoziladi va `normNum` dan ötmaydi: aks holda nuqta ajratgiçli formatda 1.234 kg 1234 bölardi. 0.19.0 dan beri bor edi
   (O31 ning UI testi paytida topildi, 2026-12-29). Test: `TestUI_NumberFormats`. **0.63.2 da çiqdi**.
-- [ ] O42. Jadvalga qöyilgan (Ctrl+V) va CSV'dagi `50,000` matnini server 50 deb öqiydi (`normalizeNumber`, `api/import.go`: yolg'iz
-  vergul - kasr belgisi). Inglizça Excel'dan nusxada minglar vergul bilan keladi. Fayl qaysi formatda ekani matndan
-  bilinmaydi: `1,234` bir butun mingdan ikki yuz öttiz tört ham, bir ming ikki yuz öttiz tört ham bölişi mumkin. Yeçim
-  variantlari: qöyişda foydalanuvçining son formati serverga yuboriladi yoki şubhali katak belgilanadi. `.xlsx` faylining
-  sonli kataklarida bunday emas (2026-12-29).
+- [x] O42. Jadvalga qöyilgan (Ctrl+V) va CSV'dagi `50,000` 50 deb öqilmaydi. Avval yolg'iz vergul doim kasr belgisi edi, inglizça
+  Excel esa minglarni vergul bilan ajratadi. Endi ajratgiçning vazifasi jadvaldagi hamma sondan aniqlanadi (`numberStyleOf`,
+  `api/import_numbers.go`), bilinmasa 400 `ambiguous_number` va interfeysda bitta savol (`postRows`, `askNumber`). `1.234,50` va
+  `1,234,567` ham töğri öqiladi. Testlar: `TestImport_NumberFormats`, `TestUI_PasteAmbiguousNumber`,
+  `TestUI_ImportAmbiguousNumber` (0.63.4 da, hali çiqarilmagan).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
