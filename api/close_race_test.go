@@ -2,10 +2,12 @@ package api
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/fstest"
 	"time"
 
+	"github.com/Debetuz/irmoqdev/document"
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/posting"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -13,7 +15,8 @@ import (
 	"github.com/Debetuz/irmoqdev/storage/sqlite"
 )
 
-// Davr yopiliş poygasi: skript oy jamini öqigandan keyin öşa oyga boşqa hujjat ötdi (O45).
+// Davr yopiliş poygalari: O45 - skript oy jamini öqigandan keyin öşa oyga boşqa hujjat ötdi; O46 - yopilişni bekor qiliş
+// taqiqlaş sanasini öqigandan keyin administrator uni surdi.
 
 // closeSumReg - Close skripti jamni query.run bilan öqib, Total registriga yozadi.
 func closeSumReg(t *testing.T) *metadata.SchemaRegistry {
@@ -177,4 +180,56 @@ func TestClosing_QueryRecheckedUnderLock(t *testing.T) {
 		}
 		e.wantTotal("5.00")
 	})
+}
+
+// O46: administrator qöygan sana saqlanadi.
+func TestUnpostClosing_LockDateMovedMeanwhile(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, moved, lock string
+		locked            bool // bekor qiliş rad etiladi
+	}{
+		{"keyinga", "2026-03-31", "2026-03-31", true},
+		{"olib taşlandi", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			eachStore(t, closeReg, func(t *testing.T, e *repostEnv, pg bool) {
+				e.newPosted("Close", closeBody("2026-01-31T10:00:00Z", "a"))
+				move := func() {
+					if err := e.srv.Store.(storage.SettingsStore).SetSetting(ctx, storage.SettingLockDate, tc.moved); err != nil {
+						t.Error(err)
+					}
+				}
+				check := func(id string, err error) {
+					t.Helper()
+					if tc.locked != errors.Is(err, storage.ErrPeriodLocked) || (!tc.locked && err != nil) {
+						t.Errorf("bekor qiliş: %v", err)
+					}
+					if d := e.lockDate(); d != tc.lock {
+						t.Errorf("taqiqlaş sanasi %q, kutilgan %q", d, tc.lock)
+					}
+					if h := e.get("Close", id); h["posted"] != tc.locked {
+						t.Errorf("hujjat: %v", h)
+					}
+				}
+				id := e.newPosted("Close", closeBody("2026-02-28T10:00:00Z", "b"))
+				doc := e.srv.reg().Documents["Close"]
+				e.beforeTx(move)
+				check(id, document.Unpost(ctx, e.srv.Store, doc, id))
+				if !pg || tc.locked {
+					return
+				}
+				// Tranzaksiya oçiq, sozlamalar qulfi hali olinmagan.
+				id = e.newPosted("Close", closeBody("2026-02-28T10:00:00Z", "c"))
+				done := false
+				check(id, document.Unpost(document.WithUnpostTx(ctx, func(context.Context, storage.Tx) error {
+					if !done {
+						done = true
+						move()
+					}
+					return nil
+				}), e.srv.Store, doc, id))
+			})
+		})
+	}
 }

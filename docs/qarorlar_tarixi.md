@@ -6689,3 +6689,5 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   (b) sozlamalar qulfini boşida oliş - hamma ötkazişni kuttirardi va qulflar tartibini buzardi (O35, AGENTS 86).
 - **Keyingi davr hujjatlari hisobga olinmaydi**, aks holda band bazada yopiliş tugamasdi. Hisob-kitob registriga yozadigan hujjat
   turi bundan mustasno: uning yozuvi hujjat sanasidan boşqa kunga tuşişi mumkin.
+- **O46.** Bekor qiliş qarori qaysi taqiqlaş sanasiga qarab olingan bölsa, qulf ostida öşa sana turişi şart; aks holda qaror
+  yangidan olinadi. Administratorning keyingi buyruği ustun.

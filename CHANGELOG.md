@@ -13,6 +13,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   jamni `query.run` bilan öqigandan keyin boşqa foydalanuvçi şu oyga hujjat ötkazsa, bekor qilsa yoki tahrirlasa, oy eski jam
   bilan yopilardi. Endi platforma buni yozişdan oldin payqaydi va yopişni yangi maʼlumot bilan özi qaytadan bajaradi. Keyingi
   oy hujjatlari xalaqit bermaydi. Oy hujjatlari uzluksiz özgarib tursa, besh urinişdan keyin yopiş rad etiladi.
+- **Oy yopilişini bekor qiliş administrator hozirgina qöygan taqiqlaş sanasini almaştirmaydi (O46).** Sana keyinga surilgan
+  bölsa bekor qiliş rad etiladi, olib taşlangan bölsa şundayligiça qoladi.
 
 ## 0.63.4 (2026-12-29)
 

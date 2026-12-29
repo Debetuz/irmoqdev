@@ -179,10 +179,9 @@ Platforma (IRMOQ):
   solişturiladi, farq bölsa hammasi boşidan (`posting/closecheck.go`, `storage.PostedStamper`). Çegarasi: hujjatsiz
   yoziladigan maʼlumot (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_Query*`,
   `TestClosing_LaterMonthDoesNotRestart` (hali çiqmagan).
-- [ ] O46. Davr yopuvçi hujjatni bekor qiliş taqiqlaş sanasini bosib ketişi mumkin: `unpostOnce` (`document/document.go`) sanani
-  tranzaksiyadan oldin öqib, `reopen` ni hal qiladi, qulf ostida qayta solişturmaydi. Şu orada administrator sanani oldinga
-  sursa, bekor qiliş uni avvalgi yopilişga qaytaradi. Eskidan bor, Codex SQLite'da takrorladi (2026-12-29). Yeçim:
-  `GuardSettings` dan keyin sanani qayta öqiş, özgargan bölsa rad etiş.
+- [x] O46. Davr yopuvçi hujjatni bekor qiliş administrator şu orada qöygan taqiqlaş sanasini bosib ketmaydi: `unpostOnce` sanani
+  sozlamalar qulfi ostida qayta öqiydi, özgargan bölsa hammasini boşidan hal qiladi. Test:
+  `TestUnpostClosing_LockDateMovedMeanwhile` (hali çiqmagan).
 - [ ] O47. Import oynasida (`importDialog`, `api/ui/app.js`) kam uçraydigan holatlar (Codex, 2026-12-29): yangi fayl öqilayotganda
   «Yuklaş» bosilsa avvalgi fayl yoziladi; «Tekşiriş» javobi keçiksa va şu orada sarlavha belgisi özgartirilsa, birinçi savolga
   javob ikkinçisini almaştiradi; ustun özgarganda eski «Xato yöq» xabari qoladi. Butun son maydonida `+5.0` rad etiladi
