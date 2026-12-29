@@ -889,6 +889,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `continue` the queue is rebuilt (`refreshQueue`): everything still
     unposted plus every posted document from the broken date on. `pending`
     counts documents that are really unposted, never the queue length.
+    Inside one moment a document stands where its first movement stands, over
+    all its registers: `collectRows` and `document.ownSeq` must agree, and a
+    single row's id is not its document's place
+    (`TestSequence_SameMomentRandom` compares the mark with the queue).
     **A document the user settled leaves the queue (2026-12-28).** A
     deliberate unpost, a deletion mark or an exchange message whose source is
     unposted calls `settleQueued` in the same transaction

@@ -473,7 +473,12 @@ type RegisterDef struct {
 	dimMap  map[string]FieldDef
 	resMap  map[string]FieldDef
 	attrMap map[string]FieldDef
+
+	recorders map[string]*DocumentDef // şu registrga yozadigan hujjatlar (Link'da)
 }
+
+// Recorder - registrga yozadigan hujjat (post_registers), harakatning recorder_type'i böyiça; nil - bunday hujjat yöq.
+func (r *RegisterDef) Recorder(name string) *DocumentDef { return r.recorders[name] }
 
 // SequenceRule - ketma-ketlik belgisi qoidasi. on - registr tekşiriladimi; expenseOnly - faqat keyingi çiqim
 // hisobga olinadimi. Yozilmagan bölsa `lock_by` borligiga qaraladi: bunday registrda skript guruhdagi hamma partiyani

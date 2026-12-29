@@ -52,6 +52,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qiymat "bunday kalit yöq" degani: qoldiq 0, röyxat böş, SQLite'dagidek. PostgreSQL qabul qiladigan yozuvlar (katta harf,
   `{...}`, defissiz) avvalgidek topiladi. SQLite'da migratsiya skripti havola maydoniga `urn:uuid:...` ni yoza olardi, endi
   ikkala bazada ham rad etiladi. O37. Testlar: `TestPost_LookupByNotUUID`, `TestIntegration_IsUUID_AcceptedByDatabase`.
+- **Ketma-ketlik belgisi keraksiz qöyilmaydi.** Bir xil sana-vaqtli ikki hujjat ayni bir paytda ötkazilsa, harakat raqamlari
+  aralaşib, qayta ötkaziş navbatida oldin turgan hujjat "keyingi" deb olinardi: qayta ötkaziş kerak deb körinardi. Endi
+  belgi va navbat bir xil tartibga qaraydi. Maʼlumotda xato bölmagan. O38. Testlar: `TestSequence_SameMomentPlace`,
+  `TestSequence_SameMomentRandom`.
 
 ## 0.63.2 (2026-12-29)
 

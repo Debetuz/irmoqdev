@@ -136,11 +136,12 @@ Platforma (IRMOQ):
   qiymat baza xabaridan notöğri ajratib olinardi (`pgUUIDRe`, `storage/postgres/errors.go`). Rejada faqat tahrir yozilgan edi,
   oddiy ötkaziş ham töxtardi. Testlar: `api/uuid_forms_test.go`, `TestIntegration_IsUUID_AcceptedByDatabase` (0.63.4 da, hali
   çiqarilmagan).
-- [ ] O38. Bir xil sana-vaqtda ortiqça ketma-ketlik belgisi: `hasLater` (`document/sequence.go`) boşqa hujjatning şu guruhdagi
-  istalgan harakat raqamini solişturadi, qayta ötkaziş navbati esa (`collectRows`, `api/repost.go`) uning hamma registrdagi
-  birinçi raqamini. Ikki hujjat raqamlari aralaş berilgan bölsa, navbatda oldin turgan hujjat "keyingi" deb olinadi. Natija -
-  keraksiz qayta ötkaziş, maʼlumot buzilmaydi. 0.63.0 da paydo böldi. Yeçim: topilgan hujjat uçun ham `ownSeq`
-  solişturilsin (8-topilma).
+- [x] O38. Bir xil sana-vaqtda ortiqça ketma-ketlik belgisi qöyilmaydi: `hasLater` (`document/sequence.go`) boşqa hujjatning ham
+  örnini (`ownSeq` - hamma registrlaridagi birinçi harakat raqami) solişturadi, qayta ötkaziş navbati (`collectRows`) kabi.
+  Avval şu guruhdagi harakatning öz raqami solişturilardi: bir paytda ötgan ikki hujjatning raqamlari aralaşsa, navbatda
+  oldin turgani "keyingi" bölib çiqardi. Hujjat turi harakatning `recorder_type` idan topiladi (`RegisterDef.Recorder`).
+  Sxemada yöq tur avvalgidek "keyingi" deb olinadi. 0.63.0 da paydo bölgan. Testlar: `api/sequence_place_test.go` (0.63.4 da,
+  hali çiqarilmagan).
 - [x] O39. Hisob-kitob registrini qayta hisoblaş (`api/calcrecalc.go`) tuzatişlarni registrning qulfi ostida qayta öqib yozadi
   (`document.RecalcLock`). Avval yozuvlar tranzaksiyadan oldin öqilardi va qulf yöq edi: ikki qayta hisoblaş bir vaqtga
   tuşsa, tuzatiş ikki marta yozilardi, oraga asl hujjatning bekor qilinişi yoki tahriri kirsa, tuzatiş egasiz qolardi
