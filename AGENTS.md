@@ -1262,7 +1262,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     takes by itself. The settings lock is held by every posting until its
     commit: a transaction that takes it early and then waits for a key or a
     row deadlocks with the one that holds them and writes the sequence mark.
-    So the lock date is checked last, right before `Commit`. Keys taken from
+    So the lock date is checked last, right before `Commit`. Several
+    operations in one transaction (`storage.TxEngine`, an edit) keep guarded
+    settings they write in memory and compare the ones they read: the lock,
+    the comparison and the writes all happen in `finish`. Keys taken from
     rows read before the lock may be stale once the wait is over: take the
     document row (its version proves them) before touching its movements, or
     the transaction changes rows whose keys it does not hold. Rows derived
@@ -1281,8 +1284,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged`,
     `TestUnpost_LogTableFirstUse`, `TestMappingMaterialize_PoolOfOne`,
     `TestMappingMaterialize_HoldsSource`, `TestUnpost_MappingKeyBusy`,
-    `TestCalcRecalculate_ChangedMeanwhile` and
-    `TestCalcRecalculate_WaitsForUnpost` show it.
+    `TestCalcRecalculate_ChangedMeanwhile`,
+    `TestCalcRecalculate_WaitsForUnpost`, `TestTxEngine_SettingsLockLast` and
+    `TestEdit_ClosingDoesNotBlockPosting` show it.
 
 87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**
     When the network goes silent (the socket is open, nothing arrives),

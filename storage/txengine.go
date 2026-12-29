@@ -141,9 +141,8 @@ type TxEngine struct {
 	held     map[string]bool
 	first    bool // hali birorta qulf olinmagan: kutiş mumkin
 	err      error
-	settings map[string]setting // öqilgan taqiqlaş sanalari
-	wrote    map[string]bool    // özimiz yozganlari
-	excl     bool               // yolg'iz qulf olindi
+	settings map[string]setting // öqilgan qöriqlanadigan sozlamalar (GuardedSetting), bazadagi qiymati
+	pending  map[string]string  // özimiz yozganlari: bazaga Commit oldidan, yolg'iz qulf ostida tuşadi
 	done     bool
 	seq      []SequenceKey
 }
@@ -160,7 +159,7 @@ func BeginEngine(ctx context.Context, base Engine, plan *TxPlan) (*TxEngine, err
 	if plan.started.IsZero() {
 		plan.started = time.Now()
 	}
-	e := &TxEngine{base: base, plan: plan, held: map[string]bool{}, first: true, settings: map[string]setting{}, wrote: map[string]bool{}}
+	e := &TxEngine{base: base, plan: plan, held: map[string]bool{}, first: true, settings: map[string]setting{}, pending: map[string]string{}}
 	e.ctx, e.cancel = context.WithCancelCause(ctx)
 	e.timer = e.after(true, plan.Limits.Wait)
 	tx, err := base.BeginTx(e.ctx)
@@ -399,15 +398,17 @@ func (e *TxEngine) finish(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !e.excl {
-		excl := changed || e.plan.Exclusive
-		if err := GuardSettings(ctx, e.tx, excl); err != nil {
+	excl := changed || e.plan.Exclusive || len(e.pending) > 0
+	if err := GuardSettings(ctx, e.tx, excl); err != nil {
+		return err
+	}
+	if err := e.sameSettings(ctx, ss); err != nil {
+		return err
+	}
+	for _, key := range slices.Sorted(maps.Keys(e.pending)) {
+		if err := ss.SetSetting(ctx, key, e.pending[key]); err != nil {
 			return err
 		}
-		e.excl = excl
-	}
-	if err := e.sameSettings(ctx); err != nil {
-		return err
 	}
 	if len(e.seq) == 0 {
 		return nil
@@ -415,23 +416,16 @@ func (e *TxEngine) finish(ctx context.Context) error {
 	if mark, changed, err = e.nextMark(ctx, ss); err != nil || !changed {
 		return err
 	}
-	if !e.excl { // umumiy qulfni kötariş mumkin emas (ikki şunday tranzaksiya bir-birini kutib qoladi)
+	if !excl { // umumiy qulfni kötariş mumkin emas (ikki şunday tranzaksiya bir-birini kutib qoladi)
 		e.plan.Exclusive = true
 		return fmt.Errorf("%w: ketma-ketlik belgisi özgardi", ErrTxRestart)
 	}
 	return writeSequence(ctx, ss, mark)
 }
 
-// sameSettings - qulfsiz öqilgan taqiqlaş sanalari qulf ostida ham öşami; yöq bölsa hamma tekşiruv qaytadan.
-func (e *TxEngine) sameSettings(ctx context.Context) error {
-	ss, ok := e.tx.(SettingsStore)
-	if !ok {
-		return nil
-	}
+// sameSettings - qulfsiz öqilgan sozlamalar qulf ostida ham öşami; yöq bölsa hamma tekşiruv qaytadan.
+func (e *TxEngine) sameSettings(ctx context.Context, ss SettingsStore) error {
 	for _, key := range slices.Sorted(maps.Keys(e.settings)) {
-		if e.wrote[key] {
-			continue
-		}
 		v, _, err := ss.Setting(ctx, key)
 		if err != nil {
 			return err
@@ -504,21 +498,24 @@ func (e *TxEngine) BatchGetLedgerBalances(ctx context.Context, q LedgerBalanceQu
 	return r, e.fail(err)
 }
 
-// Setting - storage.SettingsStore. Taqiqlaş sanalari bir marta öqiladi (bekor qiliş ularni har bir kalit uçun söraydi): Commit
-// oldidan qulf ostida bazadagisi bilan solişturiladi (sameSettings).
+// Setting - storage.SettingsStore. Qöriqlanadigan sozlama bir marta öqiladi (bekor qiliş taqiqlaş sanasini har bir kalit uçun
+// söraydi) va Commit oldidan qulf ostida bazadagisi bilan solişturiladi (sameSettings).
 func (e *TxEngine) Setting(ctx context.Context, key string) (string, bool, error) {
 	ss, ok := e.tx.(SettingsStore)
 	if !ok {
 		return "", false, nil
 	}
-	if s, seen := e.settings[key]; seen && !e.wrote[key] {
+	if v, wrote := e.pending[key]; wrote {
+		return v, true, nil
+	}
+	if s, seen := e.settings[key]; seen {
 		return s.value, s.found, nil
 	}
 	v, found, err := ss.Setting(e.Context(ctx), key)
 	if err != nil {
 		return "", false, e.fail(err)
 	}
-	if _, seen := e.settings[key]; !seen && (key == SettingLockDate || key == SettingRoleLocks) {
+	if GuardedSetting(key) {
 		e.settings[key] = setting{v, found}
 	}
 	return v, found, nil
@@ -540,16 +537,18 @@ func (e *TxEngine) Upsert(ctx context.Context, rec Record, keyColumns []string) 
 	return e.fail(fmt.Errorf("%w: Upsert (%s)", errInTx, rec.Table))
 }
 
+// SetSetting - storage.SettingsStore. Qöriqlanadigan sozlama hozir yozilmaydi: PostgreSQL uning uçun yolg'iz qulfni darhol olardi,
+// keyingi qatorni kutgan tahrir esa öşa qatorni uşlab sozlamalar qulfini kutayotgan ötkaziş bilan bir-birini kutib qolardi.
 func (e *TxEngine) SetSetting(ctx context.Context, key, value string) error {
 	ss, ok := e.tx.(SettingsStore)
 	if !ok {
 		return e.fail(fmt.Errorf("tranzaksiya sozlamalarni saqlamaydi"))
 	}
-	e.writing()
 	if GuardedSetting(key) {
-		e.excl = true // PostgreSQL SetSetting yolg'iz qulfni özi oladi
+		e.pending[key] = value
+		return e.fail(nil)
 	}
-	e.wrote[key] = true
+	e.writing()
 	return e.fail(ss.SetSetting(e.Context(ctx), key, value))
 }
 
@@ -664,18 +663,9 @@ func (p *partTx) Rollback(context.Context) error {
 	return nil
 }
 
-// GuardSettings - umumiy qulf Commit oldiga qoldiriladi (keyin yolg'izga kötarib bölmaydi), yolg'izi darhol olinadi.
-func (p *partTx) GuardSettings(ctx context.Context, exclusive bool) error {
-	if !exclusive || p.e.excl {
-		return nil
-	}
-	p.e.writing()
-	p.e.excl = true
-	if err := GuardSettings(p.e.Context(ctx), p.e.tx, true); err != nil {
-		return p.e.fail(err)
-	}
-	return p.e.fail(p.e.sameSettings(p.e.Context(ctx)))
-}
+// GuardSettings - qulf Commit oldiga qoldiriladi (AGENTS 86). Umumiymi yoki yolg'iz - finish hal qiladi: qism sozlama yozgan
+// bölsa yolg'iz.
+func (p *partTx) GuardSettings(context.Context, bool) error { return nil }
 
 func (p *partTx) Setting(ctx context.Context, key string) (string, bool, error) {
 	return p.e.Setting(ctx, key)

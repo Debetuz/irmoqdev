@@ -423,3 +423,79 @@ func TestSettings_FirstUseCancelled(t *testing.T) {
 		wantSetting(t, st, "a", "")
 	})
 }
+
+// Qöriqlanadigan sozlama yozuvi Commit gaça xotirada: tranzaksiyaning özi yangisini köradi, boşqalar esa sozlamalar qulfini
+// kutmaydi (AGENTS 86). Qulf Commit oldidan, hamma qator yozilgandan keyin olinadi.
+func TestTxEngine_SettingsLockLast(t *testing.T) {
+	st := pgTxStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	wantSetting(t, st, storage.SettingLockDate, "")
+	e := begin(t, st, &storage.TxPlan{})
+	tx, _ := e.BeginTx(ctx)
+	if err := storage.GuardSettings(ctx, tx, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.ClosePeriod(ctx, tx, "d1", time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.ReopenPeriod(ctx, tx, "d1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := storage.ClosePeriod(ctx, tx, "d1", time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if day, prev, ok, err := storage.ClosedPeriod(ctx, tx, "d1"); day != "2026-02-28" || prev != "" || !ok || err != nil {
+		t.Errorf("öz yozuvi: %q %q %v %v", day, prev, ok, err)
+	}
+	other, err := st.BeginTx(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = other.Rollback(ctx) }()
+	if err := storage.GuardSettings(ctx, other, false); err != nil {
+		t.Fatalf("boşqa ötkaziş qulfni kutdi: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- e.Commit(ctx) }()
+	select {
+	case err := <-done:
+		t.Fatalf("Commit yolg'iz qulfsiz yozdi: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	// Commit yolg'iz qulfni birdan söraydi: umumiysini olib, keyin kötarsa, ikki şunday tahrir bir-birini kutib qolardi.
+	var held int
+	if err := st.(*postgres.Engine).DB().QueryRow("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database())").Scan(&held); err != nil || held != 1 {
+		t.Errorf("olingan qulflar: %d %v, kutilgan 1", held, err)
+	}
+	_ = other.Rollback(ctx)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	wantSetting(t, st, storage.SettingLockDate, "2026-02-28")
+	wantSetting(t, st, "period_close:d1", "2026-02-28|")
+}
+
+// Öqilgan qöriqlanadigan sozlamalarning hammasi qulf ostida solişturiladi, faqat taqiqlaş sanasi emas.
+func TestTxEngine_GuardedSettingChanged(t *testing.T) {
+	st := pgTxStore(t)
+	ctx := context.Background()
+	wantSetting(t, st, "a", "")
+	for _, key := range []string{storage.SettingSequenceFrom, "period_close:d1", storage.SettingRoleLocks} {
+		e := begin(t, st, &storage.TxPlan{})
+		if _, _, err := e.Setting(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.SetSetting(ctx, storage.SettingLockDate, "2026-01-31"); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.SetSetting(ctx, key, "yangi"); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.Commit(ctx); !errors.Is(err, storage.ErrTxRestart) {
+			t.Errorf("%s: Commit: %v", key, err)
+		}
+		e.Close()
+		wantSetting(t, st, storage.SettingLockDate, "")
+	}
+}

@@ -121,11 +121,10 @@ Platforma (IRMOQ):
   örab, 2 soniyadan keyin soketni yopadi (`storage/postgres/silent.go`). Baza tomonida tahrir tranzaksiyasiga 20 soniya
   (`storage.TxBounder`), har ulanişga 1 daqiqa qöyiladi (Codex 10-qism, 2-topilma). Testlar: `TestEdit_NetworkSilent`,
   `TestSilentNetwork*`. **0.63.2 da çiqdi**.
-- [ ] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz oladi (`partTx.GuardSettings`,
-  `storage/txengine.go`) - AGENTS 86 dagi "eng oxirida" tartibiga zid. Şu paytda ikkinçi hujjat davriy bölmagan maʼlumot
-  registriga tahrir yozadigan kalitni yozsa, ikkalasi bir-birini kutadi: 1 s dan keyin baza bittasini bekor qiladi, oddiy
-  ötkaziş 503 `busy` oladi. Maʼlumot buzilmaydi. 0.63.0 da paydo böldi. Yeçim: qayta oçilgan sana tranzaksiya içidagi hisobda
-  qöllansin, qulf Commit oldidan olinsin (5-topilma).
+- [x] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz olardi va tranzaksiya oxirigaça
+  uşlab turardi (AGENTS 86 ga zid): hamma ötkaziş kutardi, öşa maʼlumot registri kalitini yozgani esa 503 `busy` olardi.
+  Endi `storage.TxEngine` qöriqlanadigan sozlamalar yozuvini xotirada uşlaydi, qulf, solişturiş va yozuv Commit oldidan
+  (0.63.3 da, hali çiqarilmagan).
 - [x] O36. `ledger_balances.<L>.list` natijasi qulf ostida aynan şu sörov bilan qayta öqilib, qatorma-qator solişturiladi
   (`ledgerReads.changed`, `posting/ledgerbalances.go`). Avval hisobning jami debeti va krediti solişturilardi: skript
   öqigandan keyin boşqa hujjat tahrirlanib, subkontosi yoki sanasi almaşsa, jami özgarmasdi va provodka eski qoldiq böyiça

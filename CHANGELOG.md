@@ -5,6 +5,17 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## 0.63.3 (çiqarilmagan)
+
+**Tuzatildi**
+
+- **Oyni yopuvçi hujjat tahriri boşqalarning ötkazişini töxtatmaydi (PostgreSQL).** Davr yopuvçi (`closes_period`) hujjat
+  tahrirlanayotganda boşqa har qanday hujjatni ötkaziş tahrir tugaşini kutardi. Ikkalasi maʼlumot registriga bir xil kalitni
+  yozayotgan bölsa, bir-birini kutib qolardi va 1 soniyadan keyin bittasi 503 `busy` bilan rad etilardi. Endi taqiqlaş sanasi
+  tahrir oxirida, hamma qator yozilgandan keyin almaştiriladi. Şu orada sanani boşqa foydalanuvçi özgartirsa yoki
+  ketma-ketlik buzilsa, tahrir buni köradi va avvalgidek rad etiladi. 0.63.0 da paydo bölgan. O35. Test:
+  `TestEdit_ClosingDoesNotBlockPosting`.
+
 ## 0.63.2 (2026-12-29)
 
 **Yangilaşdan oldin**

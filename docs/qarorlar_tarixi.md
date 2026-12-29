@@ -6614,3 +6614,16 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Rad etilgan**: maydonda xom qiymatni alohida saqlab, matn özgarmagan bölsa öşani qaytariş. Qölda yozilgan `75,000` baribir
   75 bölib qolardi.
 - **Qolgani:** jadvalga qöyiş va CSV - O42.
+
+## Tahrirda taqiqlaş sanasi Commit oldidan yoziladi (2026-12-29)
+
+- **Hodisa.** Davr yopuvçi hujjat tahriri avval eski yopilişni bekor qiladi, yaʼni taqiqlaş sanasini qaytaradi. Alohida bekor
+  qilişda bu oxirgi qadam, tahrirda esa undan keyin yangi mazmun yoziladi va hujjat qayta ötkaziladi. Yolg'iz qulf şu vaqt
+  davomida turardi: hamma ötkaziş kutardi, bir xil kalit yozilsa deadlock.
+- **Qaror.** `TxEngine` qöriqlanadigan sozlamani (`GuardedSetting`) bazaga darhol yozmaydi: tranzaksiyaning özi yangi qiymatni
+  xotiradan köradi, baza esa Commit oldidan, bitta yolg'iz qulf ostida yangilanadi.
+- **Evaziga solişturiş.** Qulf oldin olinmagani uçun öqilgan qöriqlanadigan sozlamalarning hammasi (sana, rol sanalari,
+  ketma-ketlik belgisi, `period_close:<id>`) qulf ostida qayta öqiladi. Farq bölsa tahrir boşidan boşlanadi va hamma tekşiruv
+  yangi qiymat bilan ötadi. Ilgari faqat sana va rol sanalari solişturilardi, qolganini erta olingan qulf himoya qilardi.
+- **Rad etilgan**: qulfni boşida olib, band bölsa tranzaksiyani qaytadan boşlaş. Deadlock yöqolardi, lekin tahrir davomida
+  hamma ötkaziş baribir kutib turardi.
