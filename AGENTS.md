@@ -1275,7 +1275,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `storage.LockMore`, which restarts instead of waiting. Corrections of a
     calculation register are written under the register's key
     (`document.RecalcLock`), from rows read after it was taken; `Unpost`
-    takes the same key. Inside an open
+    takes the same key. A correction is dated by its `registration_period`:
+    whoever adds or deletes it checks that day (`document.CheckCorrectionLock`).
+    Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
     through `storage.ReaderOf(tx)`. A service table is created before the
@@ -1285,7 +1287,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestUnpost_LogTableFirstUse`, `TestMappingMaterialize_PoolOfOne`,
     `TestMappingMaterialize_HoldsSource`, `TestUnpost_MappingKeyBusy`,
     `TestCalcRecalculate_ChangedMeanwhile`,
-    `TestCalcRecalculate_WaitsForUnpost`, `TestTxEngine_SettingsLockLast` and
+    `TestCalcRecalculate_WaitsForUnpost`,
+    `TestCalcRecalculate_LockedMeanwhile`, `TestTxEngine_SettingsLockLast` and
     `TestEdit_ClosingDoesNotBlockPosting` show it.
 
 87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**

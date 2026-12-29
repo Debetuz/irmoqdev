@@ -1167,6 +1167,7 @@
   "mapping.written": "Записано: {n}; не переведено: {m}",
   "calc.recalc": "Перерасчёт",
   "calc.recalc_done": "Добавлено корректировок: {n}; удалено осиротевших: {m}",
+  "calc.recalc_locked": "осиротевших осталось в закрытом периоде: {n}",
   "users.roles": "Роли",
   "users.no_roles": "без ролей",
   "users.status": "Статус",

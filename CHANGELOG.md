@@ -23,6 +23,16 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Excel'dan qöyilgan qatorlarni tekşiriş kerak. O42. Test: `TestUI_PasteAmbiguousNumber`.
 - **`1.234,50` va `1,234,567` körinişidagi sonlar töğri öqiladi**: birinçisi 1.23450 bölib qolardi, ikkinçisi rad etilardi. Butun son
   maydoni `5,000` (1C'dagi 5 dona) va `5.00` ni ham qabul qiladi. Test: `TestImport_NumberFormats`.
+- **Qayta hisoblaş yopilgan davrga yozmaydi.** Hisob-kitob registrining (`calculation_register`) «Qayta hisoblaş» amali taqiqlaş
+  sanasiga qaramasdi: tuzatiş yopilgan davrda ham röyxatga olinardi. Endi `registration_period` kuni yopilgan bölsa amal
+  `period_locked` bilan rad etiladi va heç narsa yozilmaydi. Ötgan davr yozuviga tuzatiş avvalgidek joriy davrda röyxatga
+  olinadi. O40. Test: `TestCalcRecalculate_LockedPeriod`.
+- **Bekor qiliş va tahrir yopilgan davrdagi tuzatişni öçirmaydi.** Hujjat oçiq davrda, uning tuzatişi esa yopilganida bölsa,
+  tuzatiş hujjat bilan birga jimgina öçardi. Endi amal rad etiladi. Asl yozuvi yöq eski tuzatişlar (2026-12-20 dan oldingi
+  bazalarda bölişi mumkin) yopilgan davrda bölsa joyida qoladi, soni javobda: `orphans_locked`. Test:
+  `TestUnpost_LockedCorrection`.
+- **«Qayta hisoblaş» tugmasining xatosi ekranda körinadi**: avval amal rad etilsa sahifada heç narsa özgarmasdi. Test:
+  `TestUI_RecalcLockedPeriod`.
 - **Oyni yopuvçi hujjat tahriri boşqalarning ötkazişini töxtatmaydi (PostgreSQL).** Davr yopuvçi (`closes_period`) hujjat
   tahrirlanayotganda boşqa har qanday hujjatni ötkaziş tahrir tugaşini kutardi. Ikkalasi maʼlumot registriga bir xil kalitni
   yozayotgan bölsa, bir-birini kutib qolardi va 1 soniyadan keyin bittasi 503 `busy` bilan rad etilardi. Endi taqiqlaş sanasi

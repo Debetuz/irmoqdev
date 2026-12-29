@@ -175,7 +175,7 @@ func TestCalcRecalculate_LocksOnlyWhenNeeded(t *testing.T) {
 			e.h.at = nil
 			return strings.Join(steps, "; ")
 		}
-		e.is("birinçi", watch(func() { e.recalc() }), "begin; lock calc:Payroll; insert "+payrollTable)
+		e.is("birinçi", watch(func() { e.recalc() }), "begin; lock calc:Payroll; insert "+payrollTable+"; settings")
 		e.is("tuzatadigan narsa yöq", watch(func() { e.recalc() }), "")
 		if s := watch(e.unpost); !strings.Contains(s, "calc:Payroll") {
 			t.Errorf("bekor qiliş qulfsiz: %s", s)

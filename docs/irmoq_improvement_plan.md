@@ -144,9 +144,11 @@ Platforma (IRMOQ):
   tuşsa, tuzatiş ikki marta yozilardi, oraga asl hujjatning bekor qilinişi yoki tahriri kirsa, tuzatiş egasiz qolardi
   (SQLite'da ham). Bekor qiliş va tahrir şu qulfni oladi, ötkaziş olmaydi: yangi yozuvni keyingi qayta hisoblaş hisobga
   oladi. Testlar: `api/calcrecalc_race_test.go`. **0.63.2 da çiqdi**.
-- [ ] O40. Hisob-kitob registrini qayta hisoblaş taqiqlaş sanasini tekşirmaydi: `registration_period` yopilgan davrda bölsa ham
-  tuzatiş yoziladi. Mapping va ötkaziş bunday yozuvni rad etadi. SQLite va PostgreSQL'da takrorlangan (O39 paytida topildi,
-  2026-12-29). Yeçim: sana Commit oldidan tekşirilsin; yopilgan davrdagi yetim tuzatişni öçiriş qoidasi ham belgilansin.
+- [x] O40. Hisob-kitob registrini qayta hisoblaş taqiqlaş sanasini tekşiradi: tuzatişning `registration_period` kuni yopilgan bölsa
+  `period_locked` (`document.CheckCorrectionLock`; Commit oldidan, sozlamalar qulfi ostida). Bekor qiliş va tahrir ham yopilgan
+  davrdagi tuzatişni öçirmaydi. Yopilgan davrda qatori bor yetim tuzatiş joyida qoladi (`orphans_locked`) va qayta
+  hisoblaşni töxtatmaydi. «Qayta hisoblaş» tugmasining xatosi ekranga çiqmasdi - tuzatildi. Testlar:
+  `api/calcrecalc_lock_test.go`, `TestUI_RecalcLockedPeriod` (0.63.4 da, hali çiqarilmagan).
 - [x] O41. Minglar vergul yoki nuqta bilan ajratilganda (inglizça interfeys, `ui.number_group`) butun summa va miqdor saqlaşda 1000
   marta kamaymaydi: forma 50000 ni `50,000` qilib körsatib, `normNum` (`api/ui/app.js`) uni `50.000` deb öqirdi. Endi
   ajratgiçdan keyin aynan uç raqam bölsa, u minglar deb öqiladi. Xom qiymat (server, hisob) maydonga `setNumInput` orqali
@@ -157,6 +159,10 @@ Platforma (IRMOQ):
   `api/import_numbers.go`), bilinmasa 400 `ambiguous_number` va interfeysda bitta savol (`postRows`, `askNumber`). `1.234,50` va
   `1,234,567` ham töğri öqiladi. Testlar: `TestImport_NumberFormats`, `TestUI_PasteAmbiguousNumber`,
   `TestUI_ImportAmbiguousNumber` (0.63.4 da, hali çiqarilmagan).
+- [ ] O43. Ötkaziş skripti `calculations.<R>.add({registration_period: ...})` bilan yopilgan davrni bersa, yozuv qöşiladi: ötkaziş ham,
+  bekor qiliş ham faqat hujjat sanasini tekşiradi. Boşqa registrlarda skript sanani bera olmaydi (`period` - doim hujjat
+  sanasi). SQLite'da takrorlangan (O40 paytida topildi, 2026-12-29). Demo skript bu maydonni bermaydi. Yeçim: yoziladigan va
+  öçiriladigan yozuvlarning `registration_period` kuni ham tekşirilsin.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va

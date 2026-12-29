@@ -4116,11 +4116,12 @@ async function calcRegisterView(name) {
   });
   // Перерасчет (faqat admin): prorate turlar uchun tuzatish yozuvlari.
   let recalcBtn = null;
+  const recalcSlot = h("div");
   if (!state.meta.me || state.meta.me.admin !== false) {
     recalcBtn = h("button", { class: "btn", type: "button" }, t("calc.recalc"));
-    recalcBtn.addEventListener("click", () => act(h("div"), [recalcBtn], async () => {
+    recalcBtn.addEventListener("click", () => act(recalcSlot, [recalcBtn], async () => {
       const res = await api("POST", `/api/v1/calc-registers/${enc(name)}/recalculate`, {});
-      toast(t("calc.recalc_done", { n: res.created, m: res.orphans_removed }));
+      toast(t("calc.recalc_done", { n: res.created, m: res.orphans_removed }) + (res.orphans_locked ? "; " + t("calc.recalc_locked", { n: res.orphans_locked }) : ""));
       render();
     }));
   }
@@ -4139,7 +4140,7 @@ async function calcRegisterView(name) {
     { label: t("calc.count"), value: (g) => String(g.count) },
   ];
   return h("div", null,
-    pageHead(lbl(cr), t("calc.kicker"), recalcBtn),
+    pageHead(lbl(cr), t("calc.kicker"), recalcBtn), recalcSlot,
     h("section", { class: "card" }, h("div", { class: "form-actions" }, h("label", null, t("calc.from")), from, h("label", null, t("calc.to")), to, apply)),
     h("h3", null, t("calc.records")),
     h("section", { class: "card flush" }, table(cols, rows, { empty: t("calc.empty") })),

@@ -1167,6 +1167,7 @@
   "mapping.written": "Written: {n}; not translated: {m}",
   "calc.recalc": "Recalculate",
   "calc.recalc_done": "Corrections added: {n}; orphan corrections removed: {m}",
+  "calc.recalc_locked": "orphan corrections left in a closed period: {n}",
   "users.roles": "Roles",
   "users.no_roles": "no roles",
   "users.status": "Status",

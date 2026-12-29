@@ -6645,3 +6645,16 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   xonali kasr bilan ham keladi.
 - **Tekşiruv qaytadan söraydi.** Import oynasida «Tekşiriş» eski javobni unutadi, «Yuklaş» uni işlatadi: xato bosilgan javobni
   tuzatiş uçun faylni qayta tanlaş şart emas.
+
+## Qayta hisoblaş tuzatişining sanasi (2026-12-29)
+
+- **Hodisa.** Taqiqlaş sanasi ötkaziş, bekor qiliş va mapping'da tekşirilardi, qayta hisoblaşda esa yöq: tuzatiş yopilgan davrda
+  röyxatga olinib, topşirilgan oy yig'indisini özgartirardi. Uni oçiq davrdagi hujjatning bekor qilinişi ham öçirib yuborardi.
+- **Qaror.** Tuzatişning kuni - `registration_period`, amal qiliş davri (`period_start`) emas: 1C'dagi kabi ötgan oyning yozuviga
+  tuzatiş joriy oyda röyxatga olinadi, yopilgan oy özgarmaydi. Yozadigan narsa bölmasa sana tekşirilmaydi: takroriy çaqiriv
+  avvalgidek xatosiz.
+- **Yetim tuzatiş.** Asl yozuvi yöq va yopilgan davrda qatori bor tuzatiş joyida qoladi, soni javobda aytiladi. Butun amalni rad
+  etiş eski bazada bitta şunday qator tufayli qayta hisoblaşni butunlay töxtatib qöyardi. Bir recorder'ning qatorlari
+  bölinmaydi: öçiriş faqat `recorder_id` böyiça (AGENTS 8).
+- **Xato matnida hujjat sanasi yöq**: tuzatişning kuni hujjatniki emas, interfeys faqat davr qaysi kungaça yopilganini aytadi.
+- **Qolgani:** skript bergan `registration_period` ötkazişda tekşirilmaydi - O43.

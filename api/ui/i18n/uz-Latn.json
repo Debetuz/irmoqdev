@@ -1167,6 +1167,7 @@
   "mapping.written": "Yozildi: {n}; tarjima qilinmadi: {m}",
   "calc.recalc": "Qayta hisoblaş",
   "calc.recalc_done": "Tuzatişlar qöşildi: {n}; etim tuzatişlar öçirildi: {m}",
+  "calc.recalc_locked": "yopilgan davrda qolgan etim tuzatişlar: {n}",
   "users.roles": "Rollar",
   "users.no_roles": "rollar yöq",
   "users.status": "Holat",

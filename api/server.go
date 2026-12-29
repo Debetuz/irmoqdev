@@ -551,7 +551,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/calc-registers/{name}/effective?from=..&to=..&registered_before=..&<rekvizit>=..",
 	"GET  /api/v1/calc-registers/{name}/base?from=..&to=..&by=a,b&calculation_types=T1,T2&resources=r",
 	"POST /api/v1/calc-registers/{name}/evaluate",
-	"POST /api/v1/calc-registers/{name}/recalculate   (Перерасчет: prorate turlar uchun tuzatish yozuvlari; faqat admin)",
+	"POST /api/v1/calc-registers/{name}/recalculate   {registration_period?, from?, to?}  (Перерасчет: prorate turlar uchun tuzatish yozuvlari; registration_period yopilgan bölsa 409 period_locked; faqat admin)",
 	"POST /api/v1/processors/{name}/run  (background: true -> 202 {job})",
 	"GET  /api/v1/background, GET /api/v1/background/{id}, POST /api/v1/background/{id}/cancel, GET /api/v1/background/{id}/file",
 	"POST /api/v1/reports/{name}/export  (fonda Excel -> 202 {job})",

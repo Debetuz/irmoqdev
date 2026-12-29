@@ -643,10 +643,8 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		if reopen {
 			continue
 		}
-		for _, p := range d.periods {
-			if err := storage.CheckPeriodLock(ctx, store, p); err != nil {
-				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-			}
+		if err := d.checkLock(ctx, store); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
 	}
 
@@ -901,11 +899,13 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 			for _, sd := range ledgerChecksByHash {
 				periods = append(periods, sd.period)
 			}
-			for _, d := range derived {
-				periods = append(periods, d.periods...)
-			}
 			for _, p := range periods {
 				if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
+					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+				}
+			}
+			for _, d := range derived {
+				if err := d.checkLock(ctx, tx); err != nil {
 					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 				}
 			}
@@ -1461,6 +1461,33 @@ type derivedSet struct {
 	rows         []map[string]any // iz (logRows) uçun
 }
 
+// checkLock - qatorlardan birortasi yopilgan davrda bölsa xato.
+func (d derivedSet) checkLock(ctx context.Context, store any) error {
+	check := storage.CheckPeriodLock
+	if d.recorderType == metadata.CalcRecalcRecorderType {
+		check = CheckCorrectionLock
+	}
+	for _, p := range d.periods {
+		if err := check(ctx, store, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckCorrectionLock - hisob-kitob registri tuzatişi (qayta hisoblaş) uçun taqiqlaş sanasi (O40): u röyxatga olingan kun
+// (`registration_period`) yopilgan bölsa, tuzatiş qöşilmaydi ham, öçirilmaydi ham. Xatoda hujjat sanasi yöq: tuzatişning
+// kuni hujjatniki emas.
+func CheckCorrectionLock(ctx context.Context, store any, registered time.Time) error {
+	err := storage.CheckPeriodLock(ctx, store, registered)
+	var pe *storage.PeriodLockedError
+	if !errors.As(err, &pe) {
+		return err
+	}
+	return &storage.PeriodLockedError{Lock: pe.Lock, Role: pe.Role, Err: fmt.Errorf("%w: qayta hisoblaş tuzatişi %s da röyxatga olinadi (registration_period), taqiqlaş sanasi %s",
+		storage.ErrPeriodLocked, registered.UTC().Format("02.01.2006"), pe.Lock.Format("02.01.2006"))}
+}
+
 // schemaKey - WithSchema konteksti.
 type schemaKey struct{}
 
@@ -1508,6 +1535,9 @@ func derivedRows(ctx context.Context, store finder, doc *metadata.DocumentDef, i
 		seen := map[string]bool{}
 		for _, r := range recs {
 			set.rows = append(set.rows, r.Fields)
+			if p, ok := r.Fields["registration_period"].(time.Time); ok {
+				set.periods = append(set.periods, p)
+			}
 			rid := fmt.Sprint(r.Fields["recorder_id"])
 			if !seen[rid] {
 				seen[rid] = true
