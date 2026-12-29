@@ -124,7 +124,7 @@ Platforma (IRMOQ):
 - [x] O35. Davr yopuvçi (`closes_period`) hujjat tahrirda sozlamalar qulfini boşida, yolg'iz olardi va tranzaksiya oxirigaça
   uşlab turardi (AGENTS 86 ga zid): hamma ötkaziş kutardi, öşa maʼlumot registri kalitini yozgani esa 503 `busy` olardi.
   Endi `storage.TxEngine` qöriqlanadigan sozlamalar yozuvini xotirada uşlaydi, qulf, solişturiş va yozuv Commit oldidan
-  (0.63.4 da, hali çiqarilmagan).
+  (0.63.4 da çiqdi).
 - [x] O36. `ledger_balances.<L>.list` natijasi qulf ostida aynan şu sörov bilan qayta öqilib, qatorma-qator solişturiladi
   (`ledgerReads.changed`, `posting/ledgerbalances.go`). Avval hisobning jami debeti va krediti solişturilardi: skript
   öqigandan keyin boşqa hujjat tahrirlanib, subkontosi yoki sanasi almaşsa, jami özgarmasdi va provodka eski qoldiq böyiça
@@ -134,14 +134,13 @@ Platforma (IRMOQ):
   tahrir rad etilmaydi: bunday kalit yöq, natija böş. Ikki sabab bor edi. (1) `uuid.Parse` bu yozuvlarni UUID deb oladi,
   baza esa rad etadi: öqiş SAVEPOINT'siz ketib, tranzaksiya buzilardi. Endi tekşiruv - `storage.IsUUID`. (2) Qöştirnoqli
   qiymat baza xabaridan notöğri ajratib olinardi (`pgUUIDRe`, `storage/postgres/errors.go`). Rejada faqat tahrir yozilgan edi,
-  oddiy ötkaziş ham töxtardi. Testlar: `api/uuid_forms_test.go`, `TestIntegration_IsUUID_AcceptedByDatabase` (0.63.4 da, hali
-  çiqarilmagan).
+  oddiy ötkaziş ham töxtardi. Testlar: `api/uuid_forms_test.go`, `TestIntegration_IsUUID_AcceptedByDatabase` (0.63.4 da çiqdi).
 - [x] O38. Bir xil sana-vaqtda ortiqça ketma-ketlik belgisi qöyilmaydi: `hasLater` (`document/sequence.go`) boşqa hujjatning ham
   örnini (`ownSeq` - hamma registrlaridagi birinçi harakat raqami) solişturadi, qayta ötkaziş navbati (`collectRows`) kabi.
   Avval şu guruhdagi harakatning öz raqami solişturilardi: bir paytda ötgan ikki hujjatning raqamlari aralaşsa, navbatda
   oldin turgani "keyingi" bölib çiqardi. Hujjat turi harakatning `recorder_type` idan topiladi (`RegisterDef.Recorder`).
-  Sxemada yöq tur avvalgidek "keyingi" deb olinadi. 0.63.0 da paydo bölgan. Testlar: `api/sequence_place_test.go` (0.63.4 da,
-  hali çiqarilmagan).
+  Sxemada yöq tur avvalgidek "keyingi" deb olinadi. 0.63.0 da paydo bölgan. Testlar: `api/sequence_place_test.go` (0.63.4 da
+  çiqdi).
 - [x] O39. Hisob-kitob registrini qayta hisoblaş (`api/calcrecalc.go`) tuzatişlarni registrning qulfi ostida qayta öqib yozadi
   (`document.RecalcLock`). Avval yozuvlar tranzaksiyadan oldin öqilardi va qulf yöq edi: ikki qayta hisoblaş bir vaqtga
   tuşsa, tuzatiş ikki marta yozilardi, oraga asl hujjatning bekor qilinişi yoki tahriri kirsa, tuzatiş egasiz qolardi
@@ -151,7 +150,7 @@ Platforma (IRMOQ):
   `period_locked` (`storage.CheckRegistrationLock`; Commit oldidan, sozlamalar qulfi ostida). Bekor qiliş va tahrir ham yopilgan
   davrdagi tuzatişni öçirmaydi. Yopilgan davrda qatori bor yetim tuzatiş joyida qoladi (`orphans_locked`) va qayta
   hisoblaşni töxtatmaydi. «Qayta hisoblaş» tugmasining xatosi ekranga çiqmasdi - tuzatildi. Testlar:
-  `api/calcrecalc_lock_test.go`, `TestUI_RecalcLockedPeriod` (0.63.4 da, hali çiqarilmagan).
+  `api/calcrecalc_lock_test.go`, `TestUI_RecalcLockedPeriod` (0.63.4 da çiqdi).
 - [x] O41. Minglar vergul yoki nuqta bilan ajratilganda (inglizça interfeys, `ui.number_group`) butun summa va miqdor saqlaşda 1000
   marta kamaymaydi: forma 50000 ni `50,000` qilib körsatib, `normNum` (`api/ui/app.js`) uni `50.000` deb öqirdi. Endi
   ajratgiçdan keyin aynan uç raqam bölsa, u minglar deb öqiladi. Xom qiymat (server, hisob) maydonga `setNumInput` orqali
@@ -163,17 +162,17 @@ Platforma (IRMOQ):
   `1,234,567` ham töğri öqiladi. Javob faqat tekşirilgan qatorlarniki: import oynasida ustun mosligi özgarsa qaytadan
   söraladi. Butun son maydonida `+50,000` rad etiladi (Codex topdi, ikkalasi ham relizga çiqmagan edi). Testlar:
   `TestImport_NumberFormats`, `TestUI_PasteAmbiguousNumber`, `TestUI_ImportAmbiguousNumber`,
-  `TestUI_ImportRemappedColumnAsksAgain` (0.63.4 da, hali çiqarilmagan).
+  `TestUI_ImportRemappedColumnAsksAgain` (0.63.4 da çiqdi).
 - [x] O43. Ötkaziş skripti `calculations.<R>.add({registration_period: ...})` bilan yopilgan davrni bersa, ötkaziş, bekor qiliş va tahrir
   `period_locked` bilan rad etiladi. Avval faqat hujjat sanasi tekşirilardi. Davr yopuvçi hujjatning yozuvi avvalgi
   taqiqlaş sanasi böyiça tekşiriladi: ötkazişda sana surilmasdan oldin, bekor qilişda qaytarilgandan keyin. Xatoda yozuv
   sanasi bor (`info.entry_date`), interfeys uni körsatadi. Boşqa registrlarda skript sanani bera olmaydi (`period` - doim
-  hujjat sanasi). O40 paytida topildi (2026-12-29). Testlar: `api/calcregister_lock_test.go` (0.63.4 da, hali çiqarilmagan).
+  hujjat sanasi). O40 paytida topildi (2026-12-29). Testlar: `api/calcregister_lock_test.go` (0.63.4 da çiqdi).
 - [x] O44. Konfigurator daraxtida olti tur yöq edi: `dataset`, `chart` (BI diagrammasi), `exchange_plan`, `scheduled_job`,
   `update_handler`, `document_extension`; obyektni faqat Ctrl+P bilan fayl nomi böyiça topiş mumkin edi. Endi guruhlari bor,
   xossalari va fayli oçiladi, nusxa, nom va öçiriş işlaydi. Holati bazada nom böyiça saqlanadigan obyektning (reglament işi,
   yangilaş işlovi, almaşuv rejasi, nusxali dataset) holati bölsa nomi özgartirilmaydi. Yangi tur yana tuşib qolmasligini
-  `TestConfiguratorTree_CoversLoaderKinds` tekşiradi. Testlar: `api/configurator_kinds_test.go`, `TestUI_ConfiguratorTreeKinds`.
+  `TestConfiguratorTree_CoversLoaderKinds` tekşiradi. Testlar: `api/configurator_kinds_test.go`, `TestUI_ConfiguratorTreeKinds` (0.63.4 da çiqdi).
 - [ ] O45. PostgreSQL: davr yopuvçi hujjat skripti oy jamini `query.run` bilan öqisa va şu payt boşqa hujjat öşa oyga ötsa, oy eski
   jam bilan yopilişi mumkin. `query.run` kalitlari qulflanmaydi (`posting/query.go`): oddiy ötkazişda ham şunday, tahrirda
   esa 0.63.0 - 0.63.3 dagi erta qulf buni yopib turardi (O35 da olib taşlandi). Koddan topildi (Codex, 2026-12-29),
@@ -183,6 +182,10 @@ Platforma (IRMOQ):
   tranzaksiyadan oldin öqib, `reopen` ni hal qiladi, qulf ostida qayta solişturmaydi. Şu orada administrator sanani oldinga
   sursa, bekor qiliş uni avvalgi yopilişga qaytaradi. Eskidan bor, Codex SQLite'da takrorladi (2026-12-29). Yeçim:
   `GuardSettings` dan keyin sanani qayta öqiş, özgargan bölsa rad etiş.
+- [ ] O47. Import oynasida (`importDialog`, `api/ui/app.js`) kam uçraydigan holatlar (Codex, 2026-12-29): yangi fayl öqilayotganda
+  «Yuklaş» bosilsa avvalgi fayl yoziladi; «Tekşiriş» javobi keçiksa va şu orada sarlavha belgisi özgartirilsa, birinçi savolga
+  javob ikkinçisini almaştiradi; ustun özgarganda eski «Xato yöq» xabari qoladi. Butun son maydonida `+5.0` rad etiladi
+  (`+5` va `5.0` ötadi). Yeçim: sörovga raqam beriş va eskirgan javobni taşlaş, öqiş paytida tugmani öçiriş.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
