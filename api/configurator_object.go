@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"sort"
 	"strings"
@@ -44,7 +45,7 @@ type cmdGroup struct {
 }
 
 // synonymsUnsupported — YAML'ida `synonyms:` kaliti yo'q turlar (qat'iy yuklagich uni rad etadi).
-var synonymsUnsupported = map[string]bool{"chart_of_characteristics": true, "chart_of_accounts_mapping": true}
+var synonymsUnsupported = map[string]bool{"chart_of_characteristics": true, "chart_of_accounts_mapping": true, "document_extension": true}
 
 func configuratorFolder(kind string) (string, bool) {
 	for _, f := range configuratorFolders {
@@ -55,16 +56,46 @@ func configuratorFolder(kind string) (string, bool) {
 	return "", false
 }
 
+// findObject - obyekt fayli (disk yoki qatlam).
+func findObject(sf schemaFiles, kind, name string) (string, error) {
+	fsys, err := sf.FS()
+	if err != nil {
+		return "", err
+	}
+	return findObjectFile(fsys, kind, name)
+}
+
+// findObjectFile - avval turning odatdagi papkasi, keyin yuklagiç şu tur deb öqiydigan boşqa nomdagi papkalar
+// (metadata.InferKind: scheduled va scheduled_jobs, charts va chart_of_accounts).
+func findObjectFile(fsys fs.FS, kind, name string) (string, error) {
+	folder, ok := configuratorFolder(kind)
+	if !ok {
+		return "", fmt.Errorf("noma'lum obyekt turi: %s", kind)
+	}
+	rel, err := findSchemaFile(fsys, folder, name)
+	if err == nil {
+		return rel, nil
+	}
+	dirs, derr := fs.ReadDir(fsys, ".")
+	if derr != nil {
+		return "", err
+	}
+	for _, d := range dirs {
+		if !d.IsDir() || d.Name() == folder || metadata.InferKind(d.Name()+"/x.yaml") != kind {
+			continue
+		}
+		if rel, ferr := findSchemaFile(fsys, d.Name(), name); ferr == nil {
+			return rel, nil
+		}
+	}
+	return "", err
+}
+
 func objectFile(s *Server, r *http.Request) (full string, doc *yaml.Node, raw []byte, sf schemaFiles, err error) {
 	if sf, err = s.schemaFiles(); err != nil {
 		return
 	}
-	folder, ok := configuratorFolder(r.PathValue("kind"))
-	if !ok {
-		err = fmt.Errorf("noma'lum obyekt turi: %s", r.PathValue("kind"))
-		return
-	}
-	if full, err = findFile(sf, folder, r.PathValue("name")); err != nil {
+	if full, err = findObject(sf, r.PathValue("kind"), r.PathValue("name")); err != nil {
 		return
 	}
 	if raw, err = sf.Read(full); err != nil {

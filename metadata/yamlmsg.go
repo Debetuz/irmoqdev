@@ -148,4 +148,7 @@ var knownKinds = []string{
 	"accounting_register", "chart_of_accounts_mapping", "document_extension",
 }
 
+// KnownKinds - yuklagiç taniydigan turlar (Konfigurator daraxti töliqligini solişturiş uçun).
+func KnownKinds() []string { return append([]string(nil), knownKinds...) }
+
 func unknownKindList() string { return fmt.Sprintf("(%s)", strings.Join(knownKinds, " | ")) }

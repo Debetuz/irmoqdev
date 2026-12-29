@@ -219,6 +219,8 @@ body {
 .ic-information_register { color: #7fb07f; } .ic-register { color: #e5c07b; } .ic-accounting_register { color: #56b6c2; }
 .ic-calculation_register { color: #98c379; } .ic-task { color: #c678dd; } .ic-subsystem { color: #61afef; }
 .ic-role { color: #e5c07b; } .ic-http_service { color: #56b6c2; } .ic-subconto_type { color: #d19a66; } .ic-chart_of_accounts_mapping { color: #c678dd; }
+.ic-chart { color: #e5a04f; } .ic-dataset { color: #56b6c2; } .ic-exchange_plan { color: #61afef; } .ic-scheduled_job { color: #6bbf59; }
+.ic-update_handler { color: #c678dd; } .ic-document_extension { color: #9db6d4; }
 .ic-attr, .ic-tabular, .ic-form, .ic-template { color: var(--muted); }
 
 #objwin { flex: 1; display: flex; flex-direction: column; min-height: 0; }

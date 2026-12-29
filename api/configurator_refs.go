@@ -115,11 +115,10 @@ func searchFiles(sf schemaFiles, files []string, q string, matchCase, word bool)
 }
 
 func (s *Server) objectUsages(sf schemaFiles, kind, name string) (def string, usages []schemarefs.Usage, err error) {
-	folder, ok := configuratorFolder(kind)
-	if !ok || !schemarefs.Known(kind) {
+	if _, ok := configuratorFolder(kind); !ok || !schemarefs.Known(kind) {
 		return "", nil, fmt.Errorf("noma'lum obyekt turi: %s", kind)
 	}
-	if def, err = findFile(sf, folder, name); err != nil {
+	if def, err = findObject(sf, kind, name); err != nil {
 		return "", nil, fmt.Errorf("%w: %s %s", storage.ErrNotFound, kind, name)
 	}
 	files, err := configFiles(sf)
@@ -158,11 +157,45 @@ func (s *Server) objectRows(ctx context.Context, kind, name string) (int64, erro
 	case "task":
 		_, has = reg.Tasks[name]
 		table = postgres.TaskTable(name)
+	case "dataset":
+		ds := reg.Datasets[name]
+		has = ds != nil && ds.Snapshot()
+		table = postgres.DatasetTable(name)
+	case "exchange_plan", "scheduled_job", "update_handler":
+		return s.objectSettings(ctx, kind, name)
 	}
 	if !has || s.Store == nil {
 		return 0, nil
 	}
 	return s.Store.Count(ctx, storage.Query{Table: table})
+}
+
+// objectSettings - holati irmoq_settings da nom böyiça saqlanadigan obyekt yozuvlari soni. Nom özgarsa holat eski nomda
+// qolardi: öçirib qöyilgan reglament işi özi yoqilardi, bajarilgan yangilaş belgisi va almaşuv tugunlari yöqolardi.
+func (s *Server) objectSettings(ctx context.Context, kind, name string) (n int64, err error) {
+	sl, ok := s.Store.(storage.SettingsLister)
+	if !ok {
+		return 0, nil
+	}
+	all, err := sl.AllSettings(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for k, v := range all {
+		own := false
+		switch kind {
+		case "exchange_plan":
+			own = strings.HasPrefix(k, exchangeKeyPrefix+name+"/")
+		case "scheduled_job":
+			own = k == "job_enabled:"+name || k == "job_runs:"+name
+		case "update_handler":
+			own = strings.HasPrefix(k, "update_done:") && strings.HasSuffix(k, ":"+name)
+		}
+		if own && v != "" {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // roleUsers - şu rol berilgan foydalanuvçilar soni (auth.json; rol nomi u yerda ham yozilgan).
@@ -217,7 +250,7 @@ type objectNameRequest struct {
 }
 
 // objectNameArgs - copy va rename uçun umumiy boşlanişi: yangi nom töğri va band emas.
-func (s *Server) objectNameArgs(r *http.Request) (sf schemaFiles, req objectNameRequest, folder string, err error) {
+func (s *Server) objectNameArgs(r *http.Request) (sf schemaFiles, req objectNameRequest, err error) {
 	if sf, err = s.schemaFiles(); err != nil {
 		return
 	}
@@ -228,25 +261,24 @@ func (s *Server) objectNameArgs(r *http.Request) (sf schemaFiles, req objectName
 	if err = validateNewName(req.Name); err != nil {
 		return
 	}
-	folder, ok := configuratorFolder(r.PathValue("kind"))
-	if !ok {
+	if _, ok := configuratorFolder(r.PathValue("kind")); !ok {
 		err = fmt.Errorf("noma'lum obyekt turi: %s", r.PathValue("kind"))
 		return
 	}
 	// Nom faqat harf kattaligi bilan farq qilsa ham band (jadval nomi va Windows fayli bir xil bölardi).
-	if p, ferr := findFile(sf, folder, req.Name); ferr == nil {
+	if p, ferr := findObject(sf, r.PathValue("kind"), req.Name); ferr == nil {
 		err = fmt.Errorf("%w: %s allaqachon mavjud (%s)", storage.ErrDuplicate, req.Name, p)
 	}
 	return
 }
 
 func (s *Server) handleObjectCopy(w http.ResponseWriter, r *http.Request) {
-	sf, req, folder, err := s.objectNameArgs(r)
+	sf, req, err := s.objectNameArgs(r)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	src, err := findFile(sf, folder, r.PathValue("name"))
+	src, err := findObject(sf, r.PathValue("kind"), r.PathValue("name"))
 	if err != nil {
 		writeError(w, fmt.Errorf("%w: %s %s", storage.ErrNotFound, r.PathValue("kind"), r.PathValue("name")))
 		return
@@ -304,7 +336,7 @@ func snakeCase(s string) string {
 }
 
 func (s *Server) handleObjectRename(w http.ResponseWriter, r *http.Request) {
-	sf, req, _, err := s.objectNameArgs(r)
+	sf, req, err := s.objectNameArgs(r)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -430,12 +462,11 @@ func (s *Server) handleObjectDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind, name := r.PathValue("kind"), r.PathValue("name")
-	folder, ok := configuratorFolder(kind)
-	if !ok {
+	if _, ok := configuratorFolder(kind); !ok {
 		writeError(w, fmt.Errorf("noma'lum obyekt turi: %s", kind))
 		return
 	}
-	def, err := findFile(sf, folder, name)
+	def, err := findObject(sf, kind, name)
 	if err != nil {
 		writeError(w, fmt.Errorf("%w: %s %s", storage.ErrNotFound, kind, name))
 		return

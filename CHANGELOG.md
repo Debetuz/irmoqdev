@@ -5,6 +5,16 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Konfigurator daraxtida hamma obyekt körinadi.** Maʼlumotlar töplami (`dataset`), diagramma (`chart`), almaşuv rejasi,
+  reglament işi, yangilaş işlovi va hujjat kengaytmasi daraxtda yöq edi. Endi ularning guruhlari bor: xossalari va fayli
+  oçiladi, işlatilgan joylari qidiriladi, nusxa olinadi, nomi özgartiriladi va öçiriladi. Reglament işi, yangilaş işlovi yoki
+  almaşuv rejasining bazada saqlangan holati bölsa, nomi özgartirilmaydi (409 `has_data`): holat eski nomda qolib ketardi.
+  Testlar: `TestConfiguratorTree_CoversLoaderKinds`, `TestUI_ConfiguratorTreeKinds`.
+
 ## 0.63.3 (2026-12-29)
 
 - **Savdo tayyor dastur bölib relizda çiqadi**: `Savdo-windows-amd64.zip` (`Savdo.exe`, imzosi va `OQING.txt`), platforma

@@ -2166,8 +2166,9 @@ const $workspace = document.getElementById("workspace");
 
 // TREE_LAYOUT - daraxt tartibi (1C Konfiguratori kabi). label - i18n kaliti.
 const TREE_LAYOUT = [
-  { folder: "common", label: "cfg.g_common", kinds: ["subsystem", "role", "http_service", "subconto_type", "chart_of_accounts_mapping"] },
-  { kind: "catalog" }, { kind: "document" }, { kind: "journal" }, { kind: "report" }, { kind: "dashboard" },
+  { folder: "common", label: "cfg.g_common", kinds: ["subsystem", "role", "http_service", "subconto_type", "chart_of_accounts_mapping",
+    "exchange_plan", "scheduled_job", "update_handler", "document_extension"] },
+  { kind: "catalog" }, { kind: "document" }, { kind: "journal" }, { kind: "report" }, { kind: "dashboard" }, { kind: "chart" }, { kind: "dataset" },
   { kind: "processor" }, { kind: "chart_of_characteristics" }, { kind: "chart_of_accounts" }, { kind: "chart_of_calculations" },
   { kind: "information_register" }, { kind: "register" }, { kind: "accounting_register" }, { kind: "calculation_register" },
   { kind: "task" },
@@ -2178,7 +2179,8 @@ const GROUP_LABEL = {
   chart_of_calculations: "cfg.g_calc_charts", information_register: "nav.info_registers", register: "nav.registers",
   accounting_register: "nav.ledgers", calculation_register: "nav.calc_registers", task: "nav.tasks",
   subsystem: "cfg.g_subsystems", role: "cfg.g_roles", http_service: "nav.http_services", subconto_type: "cfg.g_subconto",
-  chart_of_accounts_mapping: "nav.mappings",
+  chart_of_accounts_mapping: "nav.mappings", chart: "bi.charts", dataset: "cfg.g_datasets", exchange_plan: "cfg.g_exchange_plans",
+  scheduled_job: "nav.jobs", update_handler: "cfg.g_update_handlers", document_extension: "cfg.g_document_extensions",
 };
 // META_GROUP - /api/v1/metadata dagi ro'yxat nomi.
 const META_GROUP = {
@@ -2221,6 +2223,12 @@ const ICONS = {
   accounting_register: '<rect x="1.5" y="2" width="13" height="12"/><path d="M4 5h8M8 5v7"/>',
   calculation_register: '<path d="M8 2l6 6-6 6-6-6z"/><path d="M5 8h6"/>',
   task: '<rect x="2" y="2" width="12" height="12"/><path d="M5 8l2 2 4-4"/>',
+  chart: '<path d="M2 2v12h12"/><path d="M4 11l3-4 3 2 4-5"/>',
+  dataset: '<ellipse cx="8" cy="3.5" rx="5" ry="1.8"/><path d="M3 3.5v9c0 1 2.2 1.8 5 1.8s5-.8 5-1.8v-9"/>',
+  exchange_plan: '<path d="M2 5.5h11l-3-3M14 10.5H3l3 3"/>',
+  scheduled_job: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.5 2"/>',
+  update_handler: '<path d="M8 13V4M4.5 7.5L8 4l3.5 3.5M3 2h10"/>',
+  document_extension: '<path d="M3 1.5h6l3 3v3M3 1.5v13h5"/><path d="M11.5 9.5v5M9 12h5"/>',
   attr: '<path d="M4 8h8"/>',
   tabular: '<rect x="2" y="3" width="12" height="10"/><path d="M2 6.5h12M6 3v10"/>',
   module: '<path d="M6 2c-2 0-2 1-2 3s0 2.5-2 3c2 .5 2 1 2 3s0 3 2 3M10 2c2 0 2 1 2 3s0 2.5 2 3c-2 .5-2 1-2 3s0 3-2 3"/>',

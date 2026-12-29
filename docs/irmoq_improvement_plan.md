@@ -158,6 +158,11 @@ Platforma (IRMOQ):
   bilinmaydi: `1,234` bir butun mingdan ikki yuz öttiz tört ham, bir ming ikki yuz öttiz tört ham bölişi mumkin. Yeçim
   variantlari: qöyişda foydalanuvçining son formati serverga yuboriladi yoki şubhali katak belgilanadi. `.xlsx` faylining
   sonli kataklarida bunday emas (2026-12-29).
+- [x] O44. Konfigurator daraxtida olti tur yöq edi: `dataset`, `chart` (BI diagrammasi), `exchange_plan`, `scheduled_job`,
+  `update_handler`, `document_extension`; obyektni faqat Ctrl+P bilan fayl nomi böyiça topiş mumkin edi. Endi guruhlari bor,
+  xossalari va fayli oçiladi, nusxa, nom va öçiriş işlaydi. Holati bazada nom böyiça saqlanadigan obyektning (reglament işi,
+  yangilaş işlovi, almaşuv rejasi, nusxali dataset) holati bölsa nomi özgartirilmaydi. Yangi tur yana tuşib qolmasligini
+  `TestConfiguratorTree_CoversLoaderKinds` tekşiradi. Testlar: `api/configurator_kinds_test.go`, `TestUI_ConfiguratorTreeKinds`.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va

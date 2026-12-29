@@ -8,8 +8,10 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -63,26 +65,51 @@ type treeNodeJSON struct {
 // bir xil (UI shu tartibda ko'rsatadi).
 var configuratorFolders = []struct {
 	kind, folder, label string
+	names               func(*metadata.SchemaRegistry) []string
 }{
-	{"catalog", "catalogs", "Catalogs"},
-	{"document", "documents", "Documents"},
-	{"register", "registers", "Registers"},
-	{"chart_of_accounts", "charts", "Charts of Accounts"},
-	{"accounting_register", "accounting_registers", "Accounting Registers"},
-	{"information_register", "information_registers", "Information Registers"},
-	{"subconto_type", "subconto_types", "Subconto Types"},
-	{"report", "reports", "Reports"},
-	{"dashboard", "dashboards", "Dashboards"},
-	{"task", "tasks", "Tasks"},
-	{"processor", "processors", "Processors"},
-	{"chart_of_characteristics", "charts_of_characteristics", "Charts of Characteristics"},
-	{"chart_of_calculations", "charts_of_calculations", "Charts of Calculations"},
-	{"calculation_register", "calculation_registers", "Calculation Registers"},
-	{"chart_of_accounts_mapping", "chart_of_accounts_mappings", "Chart Mappings"},
-	{"role", "roles", "Roles"},
-	{"journal", "journals", "Journals"},
-	{"subsystem", "subsystems", "Subsystems"},
-	{"http_service", "http_services", "HTTP Services"},
+	{"catalog", "catalogs", "Catalogs", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Catalogs) }},
+	{"document", "documents", "Documents", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Documents) }},
+	{"register", "registers", "Registers", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Registers) }},
+	{"chart_of_accounts", "charts", "Charts of Accounts", func(r *metadata.SchemaRegistry) []string { return mapNames(r.ChartsOfAccounts) }},
+	{"accounting_register", "accounting_registers", "Accounting Registers", func(r *metadata.SchemaRegistry) []string { return mapNames(r.AccountingRegisters) }},
+	{"information_register", "information_registers", "Information Registers", func(r *metadata.SchemaRegistry) []string { return mapNames(r.InformationRegisters) }},
+	{"subconto_type", "subconto_types", "Subconto Types", func(r *metadata.SchemaRegistry) []string { return mapNames(r.SubcontoTypes) }},
+	{"report", "reports", "Reports", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Reports) }},
+	{"dashboard", "dashboards", "Dashboards", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Dashboards) }},
+	{"task", "tasks", "Tasks", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Tasks) }},
+	{"processor", "processors", "Processors", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Processors) }},
+	{"chart_of_characteristics", "charts_of_characteristics", "Charts of Characteristics", func(r *metadata.SchemaRegistry) []string { return mapNames(r.ChartsOfCharacteristics) }},
+	{"chart_of_calculations", "charts_of_calculations", "Charts of Calculations", func(r *metadata.SchemaRegistry) []string { return mapNames(r.ChartsOfCalculations) }},
+	{"calculation_register", "calculation_registers", "Calculation Registers", func(r *metadata.SchemaRegistry) []string { return mapNames(r.CalculationRegisters) }},
+	{"chart_of_accounts_mapping", "chart_of_accounts_mappings", "Chart Mappings", func(r *metadata.SchemaRegistry) []string { return mapNames(r.ChartsOfAccountsMappings) }},
+	{"role", "roles", "Roles", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Roles) }},
+	{"journal", "journals", "Journals", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Journals) }},
+	{"subsystem", "subsystems", "Subsystems", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Subsystems) }},
+	{"http_service", "http_services", "HTTP Services", func(r *metadata.SchemaRegistry) []string { return mapNames(r.HTTPServices) }},
+	{"chart", "bi_charts", "BI Charts", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Charts) }},
+	{"dataset", "datasets", "Datasets", func(r *metadata.SchemaRegistry) []string { return mapNames(r.Datasets) }},
+	{"exchange_plan", "exchange_plans", "Exchange Plans", func(r *metadata.SchemaRegistry) []string { return mapNames(r.ExchangePlans) }},
+	{"scheduled_job", "scheduled", "Scheduled Jobs", func(r *metadata.SchemaRegistry) []string { return mapNames(r.ScheduledJobs) }},
+	{"update_handler", "updates", "Update Handlers", func(r *metadata.SchemaRegistry) []string { return mapNames(r.UpdateHandlers) }},
+	{"document_extension", "extensions", "Document Extensions", func(r *metadata.SchemaRegistry) []string { return mapNames(r.DocumentExtensions) }},
+}
+
+// configuratorHidden - daraxtda ataylab körsatilmaydigan turlar va sababi. Yuklagiçga yangi tur qöşilsa, u
+// configuratorFolders ga yoki şu yerga yoziladi (TestConfiguratorTree_CoversLoaderKinds).
+var configuratorHidden = map[string]string{
+	"app":         "bitta fayl, «Umumiy» bölimidagi sozlamalar oynasida tahrirlanadi",
+	"app_edition": "app.yaml ustidan yoziladigan naşr belgisi, obyekt emas",
+	"constants":   "nomli obyekt emas: hamma fayl bitta röyxatga yig'iladi, matni Ctrl+P bilan oçiladi",
+	"package":     "ulangan paketning öz tavsifi, konfiguratsiya obyekti emas",
+}
+
+func mapNames[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for n := range m {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // GET /api/v1/configurator/tree — metadata daraxti, diskdagi sxemadan. pending - diskdagi sxema işlayotganidan
@@ -106,92 +133,13 @@ func (s *Server) handleConfiguratorTree(w http.ResponseWriter, r *http.Request) 
 	}
 	groups := make([]treeGroupJSON, 0, len(configuratorFolders))
 	for _, f := range configuratorFolders {
-		var names []string
-		switch f.kind {
-		case "catalog":
-			for n := range reg.Catalogs {
-				names = append(names, n)
-			}
-		case "document":
-			for n := range reg.Documents {
-				names = append(names, n)
-			}
-		case "register":
-			for n := range reg.Registers {
-				names = append(names, n)
-			}
-		case "chart_of_accounts":
-			for n := range reg.ChartsOfAccounts {
-				names = append(names, n)
-			}
-		case "accounting_register":
-			for n := range reg.AccountingRegisters {
-				names = append(names, n)
-			}
-		case "information_register":
-			for n := range reg.InformationRegisters {
-				names = append(names, n)
-			}
-		case "subconto_type":
-			for n := range reg.SubcontoTypes {
-				names = append(names, n)
-			}
-		case "report":
-			for n := range reg.Reports {
-				names = append(names, n)
-			}
-		case "dashboard":
-			for n := range reg.Dashboards {
-				names = append(names, n)
-			}
-		case "task":
-			for n := range reg.Tasks {
-				names = append(names, n)
-			}
-		case "processor":
-			for n := range reg.Processors {
-				names = append(names, n)
-			}
-		case "chart_of_characteristics":
-			for n := range reg.ChartsOfCharacteristics {
-				names = append(names, n)
-			}
-		case "chart_of_calculations":
-			for n := range reg.ChartsOfCalculations {
-				names = append(names, n)
-			}
-		case "calculation_register":
-			for n := range reg.CalculationRegisters {
-				names = append(names, n)
-			}
-		case "chart_of_accounts_mapping":
-			for n := range reg.ChartsOfAccountsMappings {
-				names = append(names, n)
-			}
-		case "role":
-			for n := range reg.Roles {
-				names = append(names, n)
-			}
-		case "journal":
-			for n := range reg.Journals {
-				names = append(names, n)
-			}
-		case "subsystem":
-			for n := range reg.Subsystems {
-				names = append(names, n)
-			}
-		case "http_service":
-			for n := range reg.HTTPServices {
-				names = append(names, n)
-			}
-		}
-		sortStrings(names)
+		names := f.names(reg)
 		items := make([]treeNodeJSON, len(names))
 		for i, n := range names {
 			// Haqiqiy fayl yo'li (nomi obyekt nomiga o'xshamasligi mumkin:
 			// stock_by_item.yaml ichida `name: StockByItem`); topilmasa — konvensiya.
 			path := f.folder + "/" + n + ".yaml"
-			if rel, ferr := findSchemaFile(fsys, f.folder, n); ferr == nil {
+			if rel, ferr := findObjectFile(fsys, f.kind, n); ferr == nil {
 				path = rel
 			}
 			items[i] = treeNodeJSON{Name: n, Path: path}

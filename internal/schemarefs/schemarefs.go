@@ -59,6 +59,12 @@ var kinds = map[string]kindInfo{
 	"journal":                   {[]string{"Journal"}, nil, []string{"journals"}, nil, nil},
 	"subsystem":                 {[]string{"Subsystem"}, nil, []string{"subsystems"}, nil, []string{"constants:section"}},
 	"http_service":              {[]string{"HTTPService"}, nil, []string{"http_services"}, nil, nil},
+	"dataset":                   {[]string{"Dataset"}, []string{"dataset"}, []string{"datasets"}, []string{"dataset.put"}, []string{"dataset"}},
+	"chart":                     {[]string{"BIChart"}, nil, []string{"bi_charts"}, nil, []string{"dashboard:chart"}},
+	"exchange_plan":             {[]string{"ExchangePlan"}, nil, []string{"exchange_plans"}, nil, nil},
+	"scheduled_job":             {[]string{"ScheduledJob"}, nil, []string{"scheduled", "scheduled_jobs"}, nil, nil},
+	"update_handler":            {[]string{"UpdateHandler"}, nil, []string{"updates", "update_handlers"}, nil, nil},
+	"document_extension":        {[]string{"DocumentExtension"}, nil, []string{"extensions", "document_extensions"}, nil, nil},
 }
 
 // Known - tur qidiriş uçun maʼlummi.

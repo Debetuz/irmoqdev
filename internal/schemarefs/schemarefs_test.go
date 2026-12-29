@@ -81,7 +81,9 @@ var folderKind = map[string]string{"catalogs": "catalog", "documents": "document
 	"accounting_registers": "accounting_register", "information_registers": "information_register", "subconto_types": "subconto_type", "reports": "report",
 	"dashboards": "dashboard", "tasks": "task", "processors": "processor", "charts_of_characteristics": "chart_of_characteristics",
 	"charts_of_calculations": "chart_of_calculations", "calculation_registers": "calculation_register", "chart_of_accounts_mappings": "chart_of_accounts_mapping",
-	"roles": "role", "journals": "journal", "subsystems": "subsystem", "http_services": "http_service"}
+	"roles": "role", "journals": "journal", "subsystems": "subsystem", "http_services": "http_service",
+	"datasets": "dataset", "bi_charts": "chart", "exchange_plans": "exchange_plan", "scheduled": "scheduled_job", "updates": "update_handler",
+	"extensions": "document_extension"}
 
 // Töliq sverka: repodagi har konfiguratsiyada har obyekt nomi almaştiriladi - faqat aniq havolalar bilan sxema
 // yuklanişi va skriptlar tekşiruvdan ötişi kerak. Qamralmagan kalit şu yerda çiqadi.
