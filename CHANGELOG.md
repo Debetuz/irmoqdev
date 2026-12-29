@@ -9,6 +9,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - **Savdo tayyor dastur bölib relizda çiqadi**: `Savdo-windows-amd64.zip` (`Savdo.exe`, imzosi va `OQING.txt`), platforma
   bilan birga avtomatik yiğiladi (`scripts/release.ps1`). Biror reliz fayli yiğilmay qolsa reliz töxtaydi.
+- **SI dasturni guruhda körsatişni taklif qiladi** (`docs/BUILD_APP.md`, 4-qadam): dastur birinçi marta READY bölgaç
+  foydalanuvçiga tayyor qisqa matn beradi. Heç narsa avtomatik yuborilmaydi: matnni odam öqiydi va xohlasa özi joylaydi.
 
 ## 0.63.2 (2026-12-29)
 
