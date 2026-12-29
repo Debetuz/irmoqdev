@@ -175,10 +175,11 @@ func (st numberStyle) decimal(text string) (string, bool) {
 	return d, importDecimalRe.MatchString(d)
 }
 
-// integer - butun son; nolli kasr ("5.000") ham butun.
+// integer - butun son; nolli kasr ("5.000") ham butun. Kasr faqat ajratgiçi tekşirilgan yozuvda kesiladi: scanNumber
+// "+50,000" ni tanimaydi, undan "+50" qolardi.
 func (st numberStyle) integer(text string) (string, bool) {
 	d, _, _, _, _ := scanNumber(text, st)
-	if whole, frac, ok := strings.Cut(d, "."); ok && frac != "" && strings.Trim(frac, "0") == "" {
+	if whole, frac, ok := strings.Cut(d, "."); ok && importDecimalRe.MatchString(d) && strings.Trim(frac, "0") == "" {
 		d = whole
 	}
 	_, err := strconv.ParseInt(d, 10, 64)

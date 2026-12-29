@@ -160,13 +160,24 @@ Platforma (IRMOQ):
 - [x] O42. Jadvalga qöyilgan (Ctrl+V) va CSV'dagi `50,000` 50 deb öqilmaydi. Avval yolg'iz vergul doim kasr belgisi edi, inglizça
   Excel esa minglarni vergul bilan ajratadi. Endi ajratgiçning vazifasi jadvaldagi hamma sondan aniqlanadi (`numberStyleOf`,
   `api/import_numbers.go`), bilinmasa 400 `ambiguous_number` va interfeysda bitta savol (`postRows`, `askNumber`). `1.234,50` va
-  `1,234,567` ham töğri öqiladi. Testlar: `TestImport_NumberFormats`, `TestUI_PasteAmbiguousNumber`,
-  `TestUI_ImportAmbiguousNumber` (0.63.4 da, hali çiqarilmagan).
+  `1,234,567` ham töğri öqiladi. Javob faqat tekşirilgan qatorlarniki: import oynasida ustun mosligi özgarsa qaytadan
+  söraladi. Butun son maydonida `+50,000` rad etiladi (Codex topdi, ikkalasi ham relizga çiqmagan edi). Testlar:
+  `TestImport_NumberFormats`, `TestUI_PasteAmbiguousNumber`, `TestUI_ImportAmbiguousNumber`,
+  `TestUI_ImportRemappedColumnAsksAgain` (0.63.4 da, hali çiqarilmagan).
 - [x] O43. Ötkaziş skripti `calculations.<R>.add({registration_period: ...})` bilan yopilgan davrni bersa, ötkaziş, bekor qiliş va tahrir
   `period_locked` bilan rad etiladi. Avval faqat hujjat sanasi tekşirilardi. Davr yopuvçi hujjatning yozuvi avvalgi
   taqiqlaş sanasi böyiça tekşiriladi: ötkazişda sana surilmasdan oldin, bekor qilişda qaytarilgandan keyin. Xatoda yozuv
   sanasi bor (`info.entry_date`), interfeys uni körsatadi. Boşqa registrlarda skript sanani bera olmaydi (`period` - doim
   hujjat sanasi). O40 paytida topildi (2026-12-29). Testlar: `api/calcregister_lock_test.go` (0.63.4 da, hali çiqarilmagan).
+- [ ] O45. PostgreSQL: davr yopuvçi hujjat skripti oy jamini `query.run` bilan öqisa va şu payt boşqa hujjat öşa oyga ötsa, oy eski
+  jam bilan yopilişi mumkin. `query.run` kalitlari qulflanmaydi (`posting/query.go`): oddiy ötkazişda ham şunday, tahrirda
+  esa 0.63.0 - 0.63.3 dagi erta qulf buni yopib turardi (O35 da olib taşlandi). Koddan topildi (Codex, 2026-12-29),
+  sinalmagan. Yeçim variantlari: yopuvçi hujjat sörovlarini sozlamalar qulfi ostida qayta öqib solişturiş yoki faqat yopiladigan
+  davr surilganda erta qulf.
+- [ ] O46. Davr yopuvçi hujjatni bekor qiliş taqiqlaş sanasini bosib ketişi mumkin: `unpostOnce` (`document/document.go`) sanani
+  tranzaksiyadan oldin öqib, `reopen` ni hal qiladi, qulf ostida qayta solişturmaydi. Şu orada administrator sanani oldinga
+  sursa, bekor qiliş uni avvalgi yopilişga qaytaradi. Eskidan bor, Codex SQLite'da takrorladi (2026-12-29). Yeçim:
+  `GuardSettings` dan keyin sanani qayta öqiş, özgargan bölsa rad etiş.
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va

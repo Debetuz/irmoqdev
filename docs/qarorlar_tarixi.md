@@ -6644,7 +6644,8 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   belgi, katalog importida esa belgilaydigan joy yöq; (c) maydon aniqligi (`scale`) dalil bölişi: narx 2 xonali maydonga 3
   xonali kasr bilan ham keladi.
 - **Tekşiruv qaytadan söraydi.** Import oynasida «Tekşiriş» eski javobni unutadi, «Yuklaş» uni işlatadi: xato bosilgan javobni
-  tuzatiş uçun faylni qayta tanlaş şart emas.
+  tuzatiş uçun faylni qayta tanlaş şart emas. Javob yuborilgan qatorlarga boğlangan (`postRows`): ustun mosligi yoki sarlavha
+  belgisi özgarsa boşqa sonlar ketadi, eski javob ularga tegişli emas.
 
 ## Qayta hisoblaş tuzatişining sanasi (2026-12-29)
 

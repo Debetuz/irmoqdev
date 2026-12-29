@@ -955,9 +955,12 @@ function parseTSV(text) {
 }
 
 // postRows - matn qatorlarini import yöllariga yuboradi. "50,000" kabi son ikki xil öqilsa va jadvalning özidan bilinmasa,
-// server ambiguous_number qaytaradi - foydalanuvçidan söraladi va javob src.decimal'da qoladi (O42). src.formatted -
-// qatorlar ekran matni (buferdan nusxa, CSV). Foydalanuvçi voz keçsa - null.
+// server ambiguous_number qaytaradi - foydalanuvçidan söraladi va javob src.decimal'da qoladi (O42). Javob faqat şu
+// qatorlarniki: ustun mosligi yoki sarlavha belgisi özgarsa boşqa sonlar ketadi, ular haqida qaytadan söraladi.
+// src.formatted - qatorlar ekran matni (buferdan nusxa, CSV). Foydalanuvçi voz keçsa - null.
 async function postRows(url, body, src) {
+  const rows = JSON.stringify(body.rows);
+  if (src.rows !== rows) { src.rows = rows; src.decimal = null; }
   const send = () => api("POST", url, { ...body, group: src.formatted ? numFmt().group : undefined, decimal: src.decimal || undefined });
   try {
     return await send();

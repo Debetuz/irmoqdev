@@ -77,6 +77,10 @@ func TestImport_NumberFormats(t *testing.T) {
 		{"guruh notöğri", `"group":" "`, "12,34.5;;", "xato: not_number"},
 		{"guruh notöğri, takror", `"group":" "`, "1,2,3;;", "xato: not_number"},
 		{"butun son maydonida kasr", `"group":" "`, ";;2.5", "xato: not_integer"},
+		{"butun son maydonida plyusli son 1000 marta kamaymaydi", `"group":" "`, ";;+50,000", "xato: not_integer"},
+		{"plyusli son, javob bor", `"group":" ","decimal":"."`, ";;+50,000", "xato: not_integer"},
+		{"plyusli son, API", ``, ";;+50.000", "xato: not_integer"},
+		{"plyusli kasr maydoni", `"group":" "`, "+50,000;;", "xato: not_number"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var rows []string

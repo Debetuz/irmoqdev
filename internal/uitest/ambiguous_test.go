@@ -124,3 +124,33 @@ func TestUI_ImportAmbiguousNumber(t *testing.T) {
 		t.Errorf("yozilgan: %v", list)
 	}
 }
+
+// «Tekşiriş»dagi javob faqat öşa qatorlarniki: ustun mosligi özgarsa «Yuklaş» yangi son haqida qaytadan söraydi.
+func TestUI_ImportRemappedColumnAsksAgain(t *testing.T) {
+	a := startApp(t)
+	a.create("/catalogs/Units", map[string]any{"title": "dona"})
+	p := newPage(t, a.url)
+	p.expectError("400")
+	p.open("/#/catalog/Items")
+	p.click("yana", `document.querySelector("main .cmd-more summary")`)
+	p.click("import", byText("main button", `t("import.from_excel")`))
+	p.until("fayl maydoni", `document.querySelector(".overlay input[type=file]")`)
+	p.do(`(() => { const dt = new DataTransfer(); dt.items.add(new File(["title,unit,price,narx2\nAnor,dona,\"5,000\",\"60,000\"\n"], "narx.csv", { type: "text/csv" }));
+	  const f = document.querySelector(".overlay input[type=file]"); f.files = dt.files; f.dispatchEvent(new Event("change")); })()`)
+	check, run := byText(".overlay button", `t("import.check")`), byText(".overlay button", `t("import.run")`)
+	p.until("jadval", check)
+	p.click("tekşiriş", check)
+	p.asked("5,000", "5000", "5")
+	p.answer(1)
+	p.until("xatosiz", `document.querySelector(".overlay .alert.info")`)
+	p.do(`(() => { const s = [...document.querySelectorAll(".overlay select")].find((s) => s.value === "2"); s.value = "3"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`)
+	p.click("yuklaş", run)
+	p.asked("60,000", "60000", "60")
+	p.answer(0)
+	p.until("yuklandi", `!document.querySelector(".overlay")`)
+	var list []map[string]any
+	a.call("GET", "/catalogs/Items", nil, &list)
+	if len(list) != 1 || list[0]["price"] != "60000.00" {
+		t.Errorf("yozilgan: %v", list)
+	}
+}
