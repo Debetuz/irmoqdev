@@ -269,6 +269,9 @@ func TestSilentNetwork_HealthyKept(t *testing.T) {
 // Sekin sörov bekor qilinsa bazaning özi javob beradi: soket kutilmasdan yopilmaydi, xato - bekor qiliş.
 func TestSilentNetwork_CancelAnswered(t *testing.T) {
 	db, _ := silentDB(t, nil)
+	if err := db.PingContext(t.Context()); err != nil { // ulaniş oçilişi muddatga kirmasin
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer cancel()
 	_, err := db.ExecContext(ctx, "SELECT pg_sleep(10)")

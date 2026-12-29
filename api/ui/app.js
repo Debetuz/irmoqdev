@@ -561,7 +561,7 @@ async function explainError(d, status) {
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
   else if (info.repost_to) text = t("errmsg.repost_beyond", { date: wallDate(info.doc_date), to: wallDate(info.repost_to) });
-  else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.doc_date) });
+  else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.entry_date ? "_entry" : info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.entry_date || info.doc_date) });
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
@@ -954,9 +954,51 @@ function parseTSV(text) {
   return rows.filter((r) => r.some((c) => c.trim() !== ""));
 }
 
+// postRows - matn qatorlarini import yöllariga yuboradi. "50,000" kabi son ikki xil öqilsa va jadvalning özidan bilinmasa,
+// server ambiguous_number qaytaradi - foydalanuvçidan söraladi va javob src.decimal'da qoladi (O42). Javob faqat şu
+// qatorlarniki: ustun mosligi yoki sarlavha belgisi özgarsa boşqa sonlar ketadi, ular haqida qaytadan söraladi.
+// src.formatted - qatorlar ekran matni (buferdan nusxa, CSV). Foydalanuvçi voz keçsa - null.
+async function postRows(url, body, src) {
+  const rows = JSON.stringify(body.rows);
+  if (src.rows !== rows) { src.rows = rows; src.decimal = null; }
+  const send = () => api("POST", url, { ...body, group: src.formatted ? numFmt().group : undefined, decimal: src.decimal || undefined });
+  try {
+    return await send();
+  } catch (err) {
+    if (err.code !== "ambiguous_number") throw err;
+    src.decimal = await askNumber(err.body.info.number);
+    return src.decimal ? send() : null;
+  }
+}
+
+// askNumber - "50,000" nima ekanini söraydi: ikkala tugmada natija minglarsiz yoziladi (50000 | 50). Kasr belgisini
+// qaytaradi, voz keçilsa - null. Tugma fokusda emas: tasodifiy Enter javob bölib ketmasin.
+function askNumber(text) {
+  return new Promise((resolve) => {
+    const sep = text.includes(",") ? "," : ".";
+    const [whole, frac] = text.replace(/\s/g, "").split(sep); // "- 50,000" ham keladi
+    const tail = frac.replace(/0+$/, "");
+    const done = (v) => { overlay.remove(); document.removeEventListener("keydown", onKey, true); resolve(v); };
+    // capture: ostidagi import oynasi ham Escape bilan yopilib ketmasin
+    const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); done(null); } };
+    const option = (decimal, value, key) => h("button", { type: "button", class: "btn", "data-decimal": decimal, onclick: () => done(decimal) },
+      h("b", null, value), "- " + t(key, { sep: t(sep === "," ? "number.comma" : "number.dot") }));
+    const card = h("div", { class: "card about-dialog", role: "dialog", "aria-modal": "true", tabindex: "-1" },
+      h("div", { class: "card-head" }, h("h2", null, t("number.ask_title", { value: text })), h("button", { type: "button", class: "icon-btn", onclick: () => done(null) }, "✕")),
+      h("p", null, t("number.ask_text")),
+      option(sep === "," ? "." : ",", whole + frac, "number.as_group"),
+      option(sep, whole + (tail ? numFmt().decimal + tail : ""), "number.as_decimal"),
+      h("div", { class: "actions" }, h("button", { type: "button", class: "btn", onclick: () => done(null) }, t("common.cancel"))));
+    const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) done(null); } }, card);
+    document.addEventListener("keydown", onKey, true);
+    document.body.append(overlay);
+    card.focus();
+  });
+}
+
 // importDialog (2026-12-01, Excel/CSV import): fayl tanlanadi, server uni matn jadvaliga o'qiydi
 // (/api/v1/import/parse), foydalanuvchi ustunlarni maydonlarga moslaydi (sarlavha nomi yoki sinonimi
-// bo'yicha avtomatik). onSubmit(rows, dryRun) — [{maydon: matn}] bilan; xato bo'lsa server ro'yxati ko'rsatiladi.
+// bo'yicha avtomatik). onSubmit(rows, dryRun, src) — [{maydon: matn}] bilan (src - postRows uçun); xato bo'lsa server ro'yxati ko'rsatiladi.
 function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit }) {
   const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
@@ -964,7 +1006,7 @@ function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit
   const headerCb = h("input", { type: "checkbox", checked: true });
   const body = h("div");
   const slot = h("div");
-  let table = null;
+  let table = null, src = {};
   const norm = (x) => String(x || "").trim().toLowerCase();
   const draw = () => {
     if (!table) { body.replaceChildren(); return; }
@@ -984,7 +1026,8 @@ function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit
     const run = (dry) => async () => {
       const btns = [...body.querySelectorAll("button")];
       act(slot, btns, async () => {
-        const res = await onSubmit(rowsOf(), dry);
+        if (dry) src.decimal = null; // tekşiruv qaytadan söraydi: xato javobni tuzatiş mumkin bölsin
+        const res = await onSubmit(rowsOf(), dry, src);
         if (res === true) { close(); return; }
         slot.replaceChildren(res || "");
       });
@@ -1007,6 +1050,7 @@ function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit
     try { d = await resp.json(); } catch { /* */ }
     if (!resp.ok) throw await apiError(d, resp.status);
     table = d.rows;
+    src = { formatted: d.formatted };
     if (!table.length) throw new Error(t("import.empty"));
     slot.replaceChildren();
     draw();
@@ -3504,9 +3548,10 @@ function catalogImportButton(cat) {
       importDialog(fields, {
         title: t("import.catalog_title", { name: lbl(cat) }), submitLabel: t("import.run"), dryRunLabel: t("import.check"),
         extra: formGrid([[t("import.key"), keySel]]),
-        onSubmit: async (rows, dry) => {
+        onSubmit: async (rows, dry, src) => {
           try {
-            const res = await api("POST", `/api/v1/catalogs/${enc(cat.name)}/import`, { rows, key: keySel.value, dry_run: dry });
+            const res = await postRows(`/api/v1/catalogs/${enc(cat.name)}/import`, { rows, key: keySel.value, dry_run: dry }, src);
+            if (!res) return null;
             if (dry) return h("div", { class: "alert info" }, t("import.check_ok", { n: res.created, skipped: res.skipped }));
             state.refs.delete(cat.name);
             toast(t("import.done", { n: res.created, skipped: res.skipped }));
@@ -4074,11 +4119,12 @@ async function calcRegisterView(name) {
   });
   // Перерасчет (faqat admin): prorate turlar uchun tuzatish yozuvlari.
   let recalcBtn = null;
+  const recalcSlot = h("div");
   if (!state.meta.me || state.meta.me.admin !== false) {
     recalcBtn = h("button", { class: "btn", type: "button" }, t("calc.recalc"));
-    recalcBtn.addEventListener("click", () => act(h("div"), [recalcBtn], async () => {
+    recalcBtn.addEventListener("click", () => act(recalcSlot, [recalcBtn], async () => {
       const res = await api("POST", `/api/v1/calc-registers/${enc(name)}/recalculate`, {});
-      toast(t("calc.recalc_done", { n: res.created, m: res.orphans_removed }));
+      toast(t("calc.recalc_done", { n: res.created, m: res.orphans_removed }) + (res.orphans_locked ? "; " + t("calc.recalc_locked", { n: res.orphans_locked }) : ""));
       render();
     }));
   }
@@ -4097,7 +4143,7 @@ async function calcRegisterView(name) {
     { label: t("calc.count"), value: (g) => String(g.count) },
   ];
   return h("div", null,
-    pageHead(lbl(cr), t("calc.kicker"), recalcBtn),
+    pageHead(lbl(cr), t("calc.kicker"), recalcBtn), recalcSlot,
     h("section", { class: "card" }, h("div", { class: "form-actions" }, h("label", null, t("calc.from")), from, h("label", null, t("calc.to")), to, apply)),
     h("h3", null, t("calc.records")),
     h("section", { class: "card flush" }, table(cols, rows, { empty: t("calc.empty") })),
@@ -6332,9 +6378,10 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     type: "button", class: "btn",
     onclick: () => importDialog(fields, {
       title: t("import.fill_title", { name: secLbl(sec) }), submitLabel: t("import.fill"),
-      onSubmit: (rows) => job((async () => {
+      onSubmit: (rows, dry, src) => job((async () => {
         try {
-          const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows });
+          const res = await postRows(`/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows }, src);
+          if (!res) return null;
           await warmRefLabels(fields, res.rows);
           for (let k = entries.length - 1; k >= 0; k--) {
             if (isBlank(entries[k])) { entries[k].tr.remove(); entries.splice(k, 1); }
@@ -6373,7 +6420,8 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
     }
     if (!cols.some(Boolean) || !data.length) throw new Error(t("paste.no_columns"));
     const rows = data.map((r) => Object.fromEntries(cols.map((f, i) => (f ? [f.name, r[i] ?? ""] : null)).filter(Boolean)));
-    const res = await api("POST", `/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows, partial: true });
+    const res = await postRows(`/api/v1/documents/${enc(hooks.docName)}/import-rows`, { section: sec.name, rows, partial: true }, { formatted: true });
+    if (!res) return; // savolga javob berilmadi - jadval özgarmaydi
     await warmRefLabels(fields, res.rows);
     for (let k = entries.length - 1; k >= 0; k--) {
       if (isBlank(entries[k])) { entries[k].tr.remove(); entries.splice(k, 1); }
@@ -7424,9 +7472,10 @@ async function infoView(name) {
       const impFields = [...(ir.periodic ? [{ name: "period", type: "timestamp", synonyms: { en: "Period", ru: "Период", "uz-Cyrl": "Давр", "uz-Latn": "Davr" } }] : []), ...fields];
       importDialog(impFields, {
         title: t("import.catalog_title", { name: lbl(ir) }), submitLabel: t("import.run"), dryRunLabel: t("import.check"),
-        onSubmit: async (rows, dry) => {
+        onSubmit: async (rows, dry, src) => {
           try {
-            const res = await api("POST", `/api/v1/info-registers/${enc(name)}/import`, { rows, dry_run: dry });
+            const res = await postRows(`/api/v1/info-registers/${enc(name)}/import`, { rows, dry_run: dry }, src);
+            if (!res) return null;
             if (dry) return h("div", { class: "alert info" }, t("import.check_ok", { n: res.created, skipped: res.skipped }));
             toast(t("import.done", { n: res.created, skipped: res.skipped }));
             render();

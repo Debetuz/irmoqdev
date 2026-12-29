@@ -612,6 +612,11 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	// Ma'lumot va hisob-kitob registrlari yozuvlari ham izga (B60); ular shu hujjatnikidir, boshqa hujjat ularga
 	// tegmaydi (hujjat versiyasi 2.5-qadamda tekshiriladi), shuning uchun tranzaksiyadan oldin o'qish xavfsiz.
 	sideIDs := map[string][]string{} // jadval -> shu hujjat yozuvlari id'lari (qayta hisoblaş tuzatişlarini topiş uçun)
+	calcTables := map[string]bool{}
+	for _, cr := range doc.PostCalcRegisterDefs() {
+		calcTables[postgres.CalcRegisterTable(cr.Name)] = true
+	}
+	var registered []time.Time // hisob-kitob yozuvlarining registration_period kunlari: hujjat sanasidan boşqa bölişi mumkin
 	for _, tbl := range unpostSideTables(doc) {
 		recs, err := store.Find(ctx, storage.Query{Table: tbl, Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
 		if err != nil {
@@ -619,10 +624,19 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		}
 		for _, r := range recs {
 			logRows[tbl] = append(logRows[tbl], r.Fields)
+			if p, ok := r.Fields["registration_period"].(time.Time); ok && calcTables[tbl] {
+				registered = append(registered, p)
+			}
 			if mid := movementID(r); mid != "" {
 				sideIDs[tbl] = append(sideIDs[tbl], mid)
 				seq = firstID(seq, mid)
 			}
+		}
+	}
+
+	if !reopen {
+		if err := storage.CheckRegistrationLock(ctx, store, registered...); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
 	}
 
@@ -643,10 +657,8 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		if reopen {
 			continue
 		}
-		for _, p := range d.periods {
-			if err := storage.CheckPeriodLock(ctx, store, p); err != nil {
-				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-			}
+		if err := d.checkLock(ctx, store); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
 	}
 
@@ -901,9 +913,6 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 			for _, sd := range ledgerChecksByHash {
 				periods = append(periods, sd.period)
 			}
-			for _, d := range derived {
-				periods = append(periods, d.periods...)
-			}
 			for _, p := range periods {
 				if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
 					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
@@ -917,6 +926,16 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 				return fmt.Errorf("document: Unpost: %s (%s): taqiqlaş sanasi qaytarilmadi: %w", doc.Name, id, err)
 			}
 			reopenedInTx = true
+		}
+		// Hujjat sanasidan boşqa kunga yozilgan qatorlar. Davr qayta oçilgan bölsa sana endi avvalgisi: undan oldin yopilgan
+		// davrdagi yozuv öçirilmaydi (O43).
+		if err := storage.CheckRegistrationLock(ctx, tx, registered...); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+		for _, d := range derived {
+			if err := d.checkLock(ctx, tx); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+			}
 		}
 	}
 
@@ -1461,6 +1480,19 @@ type derivedSet struct {
 	rows         []map[string]any // iz (logRows) uçun
 }
 
+// checkLock - qatorlardan birortasi yopilgan davrda bölsa xato.
+func (d derivedSet) checkLock(ctx context.Context, store any) error {
+	if d.recorderType == metadata.CalcRecalcRecorderType {
+		return storage.CheckRegistrationLock(ctx, store, d.periods...)
+	}
+	for _, p := range d.periods {
+		if err := storage.CheckPeriodLock(ctx, store, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // schemaKey - WithSchema konteksti.
 type schemaKey struct{}
 
@@ -1508,6 +1540,9 @@ func derivedRows(ctx context.Context, store finder, doc *metadata.DocumentDef, i
 		seen := map[string]bool{}
 		for _, r := range recs {
 			set.rows = append(set.rows, r.Fields)
+			if p, ok := r.Fields["registration_period"].(time.Time); ok {
+				set.periods = append(set.periods, p)
+			}
 			rid := fmt.Sprint(r.Fields["recorder_id"])
 			if !seen[rid] {
 				seen[rid] = true

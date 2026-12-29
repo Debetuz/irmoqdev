@@ -84,7 +84,20 @@ func brokenKeys(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		}
 		return ownSeq(ctx, store, doc, id)
 	})
+	others := map[string]string{} // boşqa hujjat -> uning örni: bir neçta guruhda uçrasa bir marta öqiladi
 	for _, rd := range doc.PostRegisterDefs() {
+		place := func(movement storage.Record) string {
+			other, _ := movement.Fields["recorder_id"].(string)
+			seq, known := others[other]
+			if !known {
+				name, _ := movement.Fields["recorder_type"].(string)
+				if d := rd.Recorder(name); d != nil {
+					seq = ownSeq(ctx, store, d, other)
+				}
+				others[other] = seq
+			}
+			return seq
+		}
 		checks := seqChecks(rd, rows[postgres.RegisterTable(rd.Name)], removed != nil)
 		if skip != nil {
 			checks = slices.DeleteFunc(checks, func(c seqCheck) bool { return skip(checkKey(rd, c)) })
@@ -95,7 +108,7 @@ func brokenKeys(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		found := map[string]bool{}
 		for _, c := range checks { // sana böyiça saralangan: guruhning birinçi topilgani - eng ertasi
 			k := checkKey(rd, c)
-			if key := k.ID(); !found[key] && hasLater(ctx, store, id, c, own) {
+			if key := k.ID(); !found[key] && hasLater(ctx, store, id, c, own, place) {
 				found[key] = true
 				out = append(out, k)
 			}
@@ -199,9 +212,11 @@ func anyLater(ctx context.Context, store storage.Engine, id string, first seqChe
 	return err == nil && len(recs) > 0
 }
 
-// hasLater - c kalitida keyingi harakat: sanasi keyin yoki sanasi bir xil, lekin raqami own'dan (hujjatning örni) katta. Bir xil
-// sanada ham soliştiriladi: raqam harakat yozilişidan OLDIN beriladi, orada boşqa hujjat ötib ulguradi.
-func hasLater(ctx context.Context, store storage.Engine, id string, c seqCheck, own func() string) bool {
+// hasLater - c kalitida keyingi hujjat harakati: sanasi keyin yoki sanasi bir xil, lekin örni own'dan (şu hujjatning örni)
+// keyin. Bir xil sanada ham soliştiriladi: raqam harakat yozilişidan OLDIN beriladi, orada boşqa hujjat ötib ulguradi.
+// place - harakat egasining örni (ownSeq): bir paytda ötgan ikki hujjatning raqamlari aralaşadi, şuning uçun harakatning öz
+// raqami yetarli emas - navbatda oldin turgan hujjat ham "keyingi" bölib körinardi (O38).
+func hasLater(ctx context.Context, store storage.Engine, id string, c seqCheck, own func() string, place func(storage.Record) string) bool {
 	where := []storage.Condition{{Column: "recorder_id", Op: storage.OpNeq, Value: id}}
 	if c.expenseOnly {
 		where = append(where, storage.Condition{Column: "movement_kind", Op: storage.OpEq, Value: "expense"})
@@ -218,15 +233,38 @@ func hasLater(ctx context.Context, store storage.Engine, id string, c seqCheck, 
 	if len(empty) > 0 {
 		limit = 0
 	}
-	found := func(cond ...storage.Condition) bool {
+	find := func(cond ...storage.Condition) (storage.Record, bool) {
 		recs, err := store.Find(ctx, storage.Query{Table: c.table, Where: append(slices.Clone(where), cond...), Limit: limit})
-		return err == nil && slices.ContainsFunc(recs, func(r storage.Record) bool {
+		if err != nil {
+			return storage.Record{}, false
+		}
+		i := slices.IndexFunc(recs, func(r storage.Record) bool {
 			return !slices.ContainsFunc(empty, func(name string) bool { return r.Fields[name] != nil })
 		})
+		if i < 0 {
+			return storage.Record{}, false
+		}
+		return recs[i], true
 	}
-	same := storage.Condition{Column: "period", Op: storage.OpEq, Value: c.from}
-	if found(storage.Condition{Column: "period", Op: storage.OpGt, Value: c.from}) {
+	if _, ok := find(storage.Condition{Column: "period", Op: storage.OpGt, Value: c.from}); ok {
 		return true
 	}
-	return found(same) && (own() == "" || found(same, storage.Condition{Column: "id", Op: storage.OpGt, Value: own()}))
+	same := []storage.Condition{{Column: "period", Op: storage.OpEq, Value: c.from}}
+	if _, ok := find(same...); !ok {
+		return false
+	}
+	if own() == "" {
+		return true
+	}
+	same = append(same, storage.Condition{Column: "id", Op: storage.OpGt, Value: own()})
+	for {
+		m, ok := find(same...)
+		if !ok {
+			return false
+		}
+		if p := place(m); p == "" || p > own() {
+			return true
+		}
+		same = append(same, storage.Condition{Column: "recorder_id", Op: storage.OpNeq, Value: m.Fields["recorder_id"]}) // u oldin turadi
+	}
 }

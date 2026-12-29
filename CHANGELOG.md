@@ -5,10 +5,57 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.63.4 (2026-12-29)
+
+**Yangilaşdan oldin**
+
+- **API**: `catalogs/{name}/import`, `info-registers/{name}/import` va `documents/{name}/import-rows` ikki xil öqiladigan sonda
+  (`50,000`) 400 `ambiguous_number` qaytaradi va heç narsa yozmaydi. Sörovni kasr belgisi bilan takrorlang: `"decimal": "."`
+  yoki `","`. `12,5`, `1 234,50`, `1,234.50` avvalgidek qabul qilinadi.
+- **Hisob-kitob registri işlatilsa**: skript `calculations.<R>.add` ga yopilgan davrdagi `registration_period` bersa, hujjat endi
+  ötmaydi. Ilgari ötgan bunday hujjatni bekor qiliş, tahrirlaş yoki qayta ötkaziş uçun taqiqlaş sanasini vaqtinça
+  yozuv sanasidan oldingi kunga suriş kerak.
 
 **Tuzatildi**
 
+- **Inglizça Excel'dan qöyilgan `50,000` endi 50 bölib qolmaydi.** Jadvalga qöyiş (Ctrl+V) va CSV'dan yuklaşda yolg'iz vergul doim
+  kasr belgisi deb öqilardi: inglizça Excel'da minglar vergul bilan ajratiladi, summa 1000 marta kam yozilardi. Endi
+  ajratgiçning vazifasi jadvaldagi hamma sondan aniqlanadi: yonida `12.50` yoki `1,234,567` bölsa vergul minglarni ajratadi,
+  `12,5` yoki `50 000` bölsa kasrni. Bilinmasa dastur bir marta söraydi va ikkala natijani körsatadi: `50000` yoki `50`.
+  `.xlsx` faylning sonli kataklarida xato bölmagan. **Ilgari notöğri yozilgan summalarni yangilaş tuzatmaydi**: inglizça
+  Excel'dan qöyilgan qatorlarni tekşiriş kerak. O42. Test: `TestUI_PasteAmbiguousNumber`.
+- **`1.234,50` va `1,234,567` körinişidagi sonlar töğri öqiladi**: birinçisi 1.23450 bölib qolardi, ikkinçisi rad etilardi. Butun son
+  maydoni `5,000` (1C'dagi 5 dona) va `5.00` ni ham qabul qiladi. Test: `TestImport_NumberFormats`.
+- **Qayta hisoblaş yopilgan davrga yozmaydi.** Hisob-kitob registrining (`calculation_register`) «Qayta hisoblaş» amali taqiqlaş
+  sanasiga qaramasdi: tuzatiş yopilgan davrda ham röyxatga olinardi. Endi `registration_period` kuni yopilgan bölsa amal
+  `period_locked` bilan rad etiladi va heç narsa yozilmaydi. Ötgan davr yozuviga tuzatiş avvalgidek joriy davrda röyxatga
+  olinadi. O40. Test: `TestCalcRecalculate_LockedPeriod`.
+- **Bekor qiliş va tahrir yopilgan davrdagi tuzatişni öçirmaydi.** Hujjat oçiq davrda, uning tuzatişi esa yopilganida bölsa,
+  tuzatiş hujjat bilan birga jimgina öçardi. Endi amal rad etiladi. Asl yozuvi yöq eski tuzatişlar (2026-12-20 dan oldingi
+  bazalarda bölişi mumkin) yopilgan davrda bölsa joyida qoladi, soni javobda: `orphans_locked`. Test:
+  `TestUnpost_LockedCorrection`.
+- **Skript yopilgan davrga hisob-kitob yozuvini qöşa olmaydi.** `registration_period` ni skript bersa, faqat hujjat sanasi
+  tekşirilardi: noyabr hujjati yopilgan oktabrga yozar, bekor qilinsa u yerdagi yozuvni öçirardi. Davr yopuvçi hujjatni bekor
+  qiliş ham undan oldin yopilgan davrdagi yozuv va tuzatişni öçirardi. Endi bunday amal rad etiladi, xabarda yozuvning
+  sanasi körsatiladi (javobda `info.entry_date`). O43. Testlar: `TestPost_LockedRegistration`,
+  `TestUnpost_LockedRegistration`, `TestClosing_LockedRegistration`.
+- **«Qayta hisoblaş» tugmasining xatosi ekranda körinadi**: avval amal rad etilsa sahifada heç narsa özgarmasdi. Test:
+  `TestUI_RecalcLockedPeriod`.
+- **Oyni yopuvçi hujjat tahriri boşqalarning ötkazişini töxtatmaydi (PostgreSQL).** Davr yopuvçi (`closes_period`) hujjat
+  tahrirlanayotganda boşqa har qanday hujjatni ötkaziş tahrir tugaşini kutardi. Ikkalasi maʼlumot registriga bir xil kalitni
+  yozayotgan bölsa, bir-birini kutib qolardi va 1 soniyadan keyin bittasi 503 `busy` bilan rad etilardi. Endi taqiqlaş sanasi
+  tahrir oxirida, hamma qator yozilgandan keyin almaştiriladi. Şu orada sanani boşqa foydalanuvçi özgartirsa yoki
+  ketma-ketlik buzilsa, tahrir buni köradi va avvalgidek rad etiladi. 0.63.0 da paydo bölgan. O35. Test:
+  `TestEdit_ClosingDoesNotBlockPosting`.
+- **UUID ölçovli registrda notöğri kalit ötkazişni töxtatmaydi (PostgreSQL).** Skript `balances.<R>.get` yoki `.list` ga
+  `urn:uuid:...`, qavs yoki qöştirnoq içidagi UUID bersa, ötkaziş va tahrir 500 yoki 404 bilan rad etilardi. Endi bunday
+  qiymat "bunday kalit yöq" degani: qoldiq 0, röyxat böş, SQLite'dagidek. PostgreSQL qabul qiladigan yozuvlar (katta harf,
+  `{...}`, defissiz) avvalgidek topiladi. SQLite'da migratsiya skripti havola maydoniga `urn:uuid:...` ni yoza olardi, endi
+  ikkala bazada ham rad etiladi. O37. Testlar: `TestPost_LookupByNotUUID`, `TestIntegration_IsUUID_AcceptedByDatabase`.
+- **Ketma-ketlik belgisi keraksiz qöyilmaydi.** Bir xil sana-vaqtli ikki hujjat ayni bir paytda ötkazilsa, harakat raqamlari
+  aralaşib, qayta ötkaziş navbatida oldin turgan hujjat "keyingi" deb olinardi: qayta ötkaziş kerak deb körinardi. Endi
+  belgi va navbat bir xil tartibga qaraydi. Maʼlumotda xato bölmagan. O38. Testlar: `TestSequence_SameMomentPlace`,
+  `TestSequence_SameMomentRandom`.
 - **Konfigurator daraxtida hamma obyekt körinadi.** Maʼlumotlar töplami (`dataset`), diagramma (`chart`), almaşuv rejasi,
   reglament işi, yangilaş işlovi va hujjat kengaytmasi daraxtda yöq edi. Endi ularning guruhlari bor: xossalari va fayli
   oçiladi, işlatilgan joylari qidiriladi, nusxa olinadi, nomi özgartiriladi va öçiriladi. Reglament işi, yangilaş işlovi yoki

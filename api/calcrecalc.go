@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -30,6 +31,10 @@ import (
 //
 // Yoziş registrning qulfi ostida (O39): ikkinçi qayta hisoblaş ham, asl yozuvning bekor qilinişi ham (document.RecalcLock)
 // uning tugaşini kutadi. Tuzatiş kerakmi - avval qulfsiz qaraladi, yozişdan oldin esa hammasi qulf ostida qayta öqiladi.
+//
+// Taqiqlaş sanasi (O40) tuzatişning `registration_period` kuniga qaraydi: ötgan (yopilgan) davr yozuviga tuzatiş joriy davrda
+// röyxatga olinadi. Shu kun yopilgan bölsa - period_locked. Yopilgan davrda qatori bor yetim tuzatişga tegilmaydi, soni
+// javobda (`orphans_locked`).
 // Tuzatishlar /effective ro'yxatida va /base yig'indisida ko'rinadi (yig'indi = haqiqiy summa).
 
 // Tuzatiş qatorining recorder kaliti metadata'da: hujjat bekor qilinganda (document.Unpost) ham şu kalit bilan öçiriladi.
@@ -104,7 +109,46 @@ type recalcJob struct {
 type recalcPlan struct {
 	rows    []storage.Record // yangi tuzatişlar
 	shown   []map[string]any
-	orphans []string // asl yozuvi yöq tuzatişlarning recorder_id'lari
+	orphans []orphanSet
+	locked  int // yopilgan davrda qatori bölgani uçun qoldirilgan yetim qatorlar
+}
+
+// orphanSet - asl yozuvi yöq tuzatişlar, bitta recorder_id. Öçiriş faqat recorder_id böyiça (AGENTS 8) - hammasi yoki heç biri.
+type orphanSet struct {
+	recorder string
+	periods  []time.Time // registration_period
+}
+
+// skipLocked - yopilgan davrdagi yetim tuzatişlarni rejadan çiqaradi: ular qayta hisoblaşni töxtatmaydi.
+func (p *recalcPlan) skipLocked(ctx context.Context, store any) error {
+	var open []orphanSet
+	for _, o := range p.orphans {
+		switch err := storage.CheckRegistrationLock(ctx, store, o.periods...); {
+		case err == nil:
+			open = append(open, o)
+		case errors.Is(err, storage.ErrPeriodLocked):
+			p.locked += len(o.periods)
+		default:
+			return err
+		}
+	}
+	p.orphans = open
+	return nil
+}
+
+// checkLock - yoziladigan va öçiriladigan hamma tuzatiş oçiq davrda.
+func (j *recalcJob) checkLock(ctx context.Context, store any, p *recalcPlan) error {
+	if len(p.rows) > 0 {
+		if err := storage.CheckRegistrationLock(ctx, store, j.regPeriod); err != nil {
+			return err
+		}
+	}
+	for _, o := range p.orphans {
+		if err := storage.CheckRegistrationLock(ctx, store, o.periods...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (p *recalcPlan) empty() bool { return len(p.rows) == 0 && len(p.orphans) == 0 }
@@ -114,13 +158,23 @@ func (j *recalcJob) run(ctx context.Context, store storage.Engine) (map[string]a
 	if err != nil {
 		return nil, err
 	}
+	if err := p.skipLocked(ctx, store); err != nil {
+		return nil, err
+	}
 	removed := 0
 	if !p.empty() {
+		if err := j.checkLock(ctx, store, p); err != nil {
+			return nil, err
+		}
 		if p, removed, err = j.write(ctx, store); err != nil {
 			return nil, err
 		}
 	}
-	return map[string]any{"created": len(p.rows), "orphans_removed": removed, "corrections": p.shown}, nil
+	res := map[string]any{"created": len(p.rows), "orphans_removed": removed, "corrections": p.shown}
+	if p.locked > 0 {
+		res["orphans_locked"] = p.locked
+	}
+	return res, nil
 }
 
 func (j *recalcJob) write(ctx context.Context, store storage.Engine) (p *recalcPlan, removed int, err error) {
@@ -145,9 +199,12 @@ func (j *recalcJob) write(ctx context.Context, store storage.Engine) (p *recalcP
 	if p, err = j.plan(ctx, rd); err != nil {
 		return nil, 0, err
 	}
-	for _, rid := range p.orphans {
+	if err := p.skipLocked(ctx, tx); err != nil {
+		return nil, 0, err
+	}
+	for _, o := range p.orphans {
 		n, err := tx.DeleteWhere(ctx, table, []storage.Condition{
-			{Column: "recorder_id", Op: storage.OpEq, Value: rid}, {Column: "recorder_type", Op: storage.OpEq, Value: calcRecalcRecorder},
+			{Column: "recorder_id", Op: storage.OpEq, Value: o.recorder}, {Column: "recorder_type", Op: storage.OpEq, Value: calcRecalcRecorder},
 		})
 		if err != nil {
 			return nil, 0, fmt.Errorf("yetim tuzatishlarni o'chirishda xato: %w", err)
@@ -158,6 +215,13 @@ func (j *recalcJob) write(ctx context.Context, store storage.Engine) (p *recalcP
 		if err := tx.BulkInsert(ctx, table, p.rows); err != nil {
 			return nil, 0, fmt.Errorf("tuzatishlarni yozishda xato: %w", err)
 		}
+	}
+	// Taqiqlaş sanasi Commit oldidan, uni özgartiruvçi kutadi (AGENTS 86).
+	if err := storage.GuardSettings(ctx, tx, false); err != nil {
+		return nil, 0, err
+	}
+	if err := j.checkLock(ctx, tx, p); err != nil {
+		return nil, 0, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, 0, err
@@ -190,9 +254,9 @@ func (j *recalcJob) plan(ctx context.Context, rd interface {
 	var nominalRows []calcRow
 	nominalIDs := map[string]bool{}
 	type corrInfo struct {
-		sums     map[string]decimal.Decimal
-		count    int
-		recorder string
+		sums  map[string]decimal.Decimal
+		count int
+		orphanSet
 	}
 	corr := map[string]*corrInfo{}
 	for _, rec := range recs {
@@ -200,10 +264,13 @@ func (j *recalcJob) plan(ctx context.Context, rd interface {
 			sid := fmt.Sprint(rec.Fields["source_id"])
 			ci := corr[sid]
 			if ci == nil {
-				ci = &corrInfo{sums: map[string]decimal.Decimal{}, recorder: fmt.Sprint(rec.Fields["recorder_id"])}
+				ci = &corrInfo{sums: map[string]decimal.Decimal{}, orphanSet: orphanSet{recorder: fmt.Sprint(rec.Fields["recorder_id"])}}
 				corr[sid] = ci
 			}
 			ci.count++
+			if p, ok := rec.Fields["registration_period"].(time.Time); ok {
+				ci.periods = append(ci.periods, p)
+			}
 			for _, f := range cr.Resources {
 				d, derr := decimal.NewFromString(fmt.Sprint(rec.Fields[f.Name]))
 				if derr != nil {
@@ -298,13 +365,13 @@ func (j *recalcJob) plan(ctx context.Context, rd interface {
 	}
 
 	// Yetim tuzatishlar: asl yozuvi yo'q (Unpost qilingan).
-	var orphanRecorders []string
+	var orphans []orphanSet
 	for sid, ci := range corr {
 		if !nominalIDs[sid] {
-			orphanRecorders = append(orphanRecorders, ci.recorder)
+			orphans = append(orphans, ci.orphanSet)
 		}
 	}
-	sort.Strings(orphanRecorders)
+	sort.Slice(orphans, func(a, b int) bool { return orphans[a].recorder < orphans[b].recorder })
 
-	return &recalcPlan{rows: newRecs, shown: out, orphans: orphanRecorders}, nil
+	return &recalcPlan{rows: newRecs, shown: out, orphans: orphans}, nil
 }

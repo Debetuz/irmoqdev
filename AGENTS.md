@@ -889,6 +889,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `continue` the queue is rebuilt (`refreshQueue`): everything still
     unposted plus every posted document from the broken date on. `pending`
     counts documents that are really unposted, never the queue length.
+    Inside one moment a document stands where its first movement stands, over
+    all its registers: `collectRows` and `document.ownSeq` must agree, and a
+    single row's id is not its document's place
+    (`TestSequence_SameMomentRandom` compares the mark with the queue).
     **A document the user settled leaves the queue (2026-12-28).** A
     deliberate unpost, a deletion mark or an exchange message whose source is
     unposted calls `settleQueued` in the same transaction
@@ -1262,7 +1266,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     takes by itself. The settings lock is held by every posting until its
     commit: a transaction that takes it early and then waits for a key or a
     row deadlocks with the one that holds them and writes the sequence mark.
-    So the lock date is checked last, right before `Commit`. Keys taken from
+    So the lock date is checked last, right before `Commit`. Several
+    operations in one transaction (`storage.TxEngine`, an edit) keep guarded
+    settings they write in memory and compare the ones they read: the lock,
+    the comparison and the writes all happen in `finish`. Keys taken from
     rows read before the lock may be stale once the wait is over: take the
     document row (its version proves them) before touching its movements, or
     the transaction changes rows whose keys it does not hold. Rows derived
@@ -1272,17 +1279,29 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `storage.LockMore`, which restarts instead of waiting. Corrections of a
     calculation register are written under the register's key
     (`document.RecalcLock`), from rows read after it was taken; `Unpost`
-    takes the same key. Inside an open
+    takes the same key. A row of a calculation register is dated by its
+    `registration_period`, which may differ from the document date: whoever
+    adds or deletes it checks that day (`storage.CheckRegistrationLock`). A
+    closing document checks its rows against the previous lock date: before it
+    moves the date when posting, after it puts the date back in `Unpost`.
+    Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
-    through `storage.ReaderOf(tx)`. A service table is created before the
+    through `storage.ReaderOf(tx)`. A value PostgreSQL rejects aborts the
+    whole transaction, so text is checked with `storage.IsUUID` before it
+    reaches a UUID column, not with `uuid.Parse`: that one also takes
+    `urn:uuid:...` and `(...)`, which the database does not
+    (`TestPost_LookupByNotUUID`). A service table is created before the
     transaction (`EnsureUnpostLog`, `EnsureOutbox`): two transactions that
     create it at once collide. `TestMappingMaterialize_LockOrder`,
     `TestUnpost_LockOrder`, `TestUnpost_MovementsChanged`,
     `TestUnpost_LogTableFirstUse`, `TestMappingMaterialize_PoolOfOne`,
     `TestMappingMaterialize_HoldsSource`, `TestUnpost_MappingKeyBusy`,
-    `TestCalcRecalculate_ChangedMeanwhile` and
-    `TestCalcRecalculate_WaitsForUnpost` show it.
+    `TestCalcRecalculate_ChangedMeanwhile`,
+    `TestCalcRecalculate_WaitsForUnpost`,
+    `TestCalcRecalculate_LockedMeanwhile`, `TestPost_LockedRegistration`,
+    `TestClosing_LockedRegistration`, `TestTxEngine_SettingsLockLast` and
+    `TestEdit_ClosingDoesNotBlockPosting` show it.
 
 87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**
     When the network goes silent (the socket is open, nothing arrives),

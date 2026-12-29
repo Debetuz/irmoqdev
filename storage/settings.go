@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -73,6 +74,24 @@ func CheckPeriodLock(ctx context.Context, store any, period time.Time) error {
 		return lockedBy(period, lock, "")
 	}
 	return nil
+}
+
+// CheckRegistrationLock - hisob-kitob registri yozuvi uçun taqiqlaş sanasi (O40, O43): yozuv röyxatga olingan kunga
+// (`registration_period`) tegişli, u esa hujjat sanasidan boşqa bölişi mumkin (skript beradi, qayta hisoblaş sörovda
+// oladi). Şu kun yopilgan bölsa yozuv qöşilmaydi ham, öçirilmaydi ham. Bir neçta yozuvdan eng ertasi tekşiriladi: u oçiq
+// bölsa keyingilari ham oçiq, minglab qatorli hujjat esa sanani bir marta öqiydi.
+func CheckRegistrationLock(ctx context.Context, store any, registered ...time.Time) error {
+	if len(registered) == 0 {
+		return nil
+	}
+	err := CheckPeriodLock(ctx, store, slices.MinFunc(registered, time.Time.Compare))
+	var pe *PeriodLockedError
+	if !errors.As(err, &pe) {
+		return err
+	}
+	return &PeriodLockedError{Entry: pe.Doc, Lock: pe.Lock, Role: pe.Role,
+		Err: fmt.Errorf("%w: hisob-kitob registri yozuvi %s da röyxatga olinadi (registration_period), taqiqlaş sanasi %s",
+			ErrPeriodLocked, pe.Doc.Format("02.01.2006"), pe.Lock.Format("02.01.2006"))}
 }
 
 // SettingsGuard - taqiqlaş sanasi va ketma-ketlik belgisini öqiş va yoziş orasidagi poygani yopadi (2026-12-20,

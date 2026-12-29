@@ -89,6 +89,13 @@ func (t *stepTx) Lock(ctx context.Context, keys []storage.LockKey) error {
 	return t.lostTx.Lock(ctx, keys)
 }
 
+// GuardSettings - qulf olingandan keyingi qadam: şundan Commit'gaça sozlama özgarmasligi kerak.
+func (t *stepTx) GuardSettings(ctx context.Context, exclusive bool) error {
+	err := t.lostTx.GuardSettings(ctx, exclusive)
+	t.h.step("settings")
+	return err
+}
+
 func (t *stepTx) BulkInsert(ctx context.Context, table string, recs []storage.Record) error {
 	t.h.step("insert " + table)
 	return t.lostTx.BulkInsert(ctx, table, recs)

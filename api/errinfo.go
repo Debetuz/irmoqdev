@@ -36,10 +36,12 @@ type errorInfo struct {
 	LockByRole     bool           `json:"lock_by_role,omitempty"`  // taqiq foydalanuvçining rolidan (umumiy sanadan emas)
 	RoleEarly      string         `json:"role_early,omitempty"`    // sozlama: şu rol sanasi umumiy sanadan (lock_date) erta
 	DocDate        string         `json:"doc_date,omitempty"`      // hujjat sanasi (YYYY-MM-DD)
+	EntryDate      string         `json:"entry_date,omitempty"`    // hisob-kitob yozuvi röyxatga olingan kun (YYYY-MM-DD): hujjatniki emas, şu yopilgan
 	SequenceFrom   string         `json:"sequence_from,omitempty"` // ketma-ketlik şu paytdan buzilgan
 	SequenceTo     string         `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
 	RepostTo       string         `json:"repost_to,omitempty"`     // qayta ötkaziş çegarasi (YYYY-MM-DD): hujjat sanasi (doc_date) undan keyin
 	AccountCode    string         `json:"account_code,omitempty"`  // band hisob kodi
+	Number         string         `json:"number,omitempty"`        // ambiguous_number: ikki xil öqiladigan son
 	Line           int            `json:"line,omitempty"`          // sörov matnidagi joy
 	Column         int            `json:"column,omitempty"`
 	Credential     string         `json:"credential,omitempty"` // password | name: login yoki parol talabga mos emas
@@ -203,6 +205,9 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		if !pe.Doc.IsZero() {
 			out.DocDate = pe.Doc.Format("2006-01-02")
 		}
+		if !pe.Entry.IsZero() {
+			out.EntryDate = pe.Entry.Format("2006-01-02")
+		}
 	}
 	var rl *roleLockEarlyError
 	if errors.As(err, &rl) {
@@ -222,6 +227,10 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	var ae *accountCodeError
 	if errors.As(err, &ae) {
 		out.AccountCode = ae.code
+	}
+	var an *ambiguousNumberError
+	if errors.As(err, &an) {
+		out.Number = an.number
 	}
 	var sx *query.SyntaxError
 	var rx *query.ResolveError

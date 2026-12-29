@@ -155,7 +155,7 @@ o'zbek lotinida qotirilgan (o'zgarmadi — mavjud mijozlar buzilmaydi), `code` e
 dims [{name, value}], resource, missing}` (birinçisi), bittadan köp bölsa yana `shortages [...]` (100 tagaça) va
 `shortages_total`, `field {group, object, section, row, field, reason, max}` (`reason`: `required`,
 `invalid`, `too_long`, `bad_ref`; `row` 1 dan), `document {name, id, number, date}` (tösiq bölgan keyingi hujjat),
-`lock_date`, `lock_by_role`, `role_early`, `doc_date`, `sequence_from`, `account_code`, `line`, `column`, `credential`, `commit` (ötkazilgan hujjat tahriri, COMMIT javobi kelmagan: `rolled_back` - 503, yozilmagan, takrorlaş xavfsiz; `unknown` - 500, nomaʼlum, hujjatni qayta oçib tekşiriş kerak; 0.63), `edit` (tahrir yozilmadi, nima qiliş kerak: `retry_or_unpost` - keyinroq
+`lock_date`, `lock_by_role`, `role_early`, `doc_date`, `entry_date` (hisob-kitob yozuvi röyxatga olingan kun, 0.63.4), `sequence_from`, `account_code`, `line`, `column`, `credential`, `commit` (ötkazilgan hujjat tahriri, COMMIT javobi kelmagan: `rolled_back` - 503, yozilmagan, takrorlaş xavfsiz; `unknown` - 500, nomaʼlum, hujjatni qayta oçib tekşiriş kerak; 0.63), `edit` (tahrir yozilmadi, nima qiliş kerak: `retry_or_unpost` - keyinroq
 takrorlaş, bölmasa bekor qiliş, özgartiriş va qayta ötkaziş; `unpost_first` - taşqi tizim tasdig'i yöq, faqat şu yöl; 0.63), `denied` (403: hujjat
 amali `post` | `unpost` | `edit_posted` | `backdate` - şu huquq yöq, 0.59). Foydalanuvçi köra
 olmaydigan registr, maydon va hujjat haqida `info` da heç narsa yöq; `restricted: true` - bir qismi yopiq: `error`

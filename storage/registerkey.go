@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
@@ -99,6 +101,19 @@ func (k RegisterKeys) Dims(rd *metadata.RegisterDef, dims map[string]any) map[st
 // Lock - şu ölçovlar uçun qulf kaliti (`lock_by` bölsa yirikroq kalit).
 func (k RegisterKeys) Lock(rd *metadata.RegisterDef, dims map[string]any) LockKey {
 	return LockKey{Register: rd.Name, Key: BalanceKey{Dims: rd.LockKeyDims(k.Dims(rd, dims))}}
+}
+
+// IsUUID - PostgreSQL shu matnni UUID deb qabul qiladimi (O37). uuid.Parse bunga yaramaydi: u "urn:uuid:..." ni va 38
+// belgili yozuvda çetdagi istalgan belgini ham qabul qiladi, baza esa rad etadi.
+func IsUUID(s string) bool {
+	if len(s) == 38 && s[0] == '{' && s[37] == '}' {
+		s = s[1:37]
+	}
+	if len(s) != 36 && len(s) != 32 {
+		return false
+	}
+	_, err := uuid.Parse(s)
+	return err == nil
 }
 
 // canonicalUUID - PostgreSQL qabul qiladigan yozuvlar (katta harf, qavs, defissiz) standart körinişda; UUID bölmagan matn

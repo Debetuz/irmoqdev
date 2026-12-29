@@ -6614,3 +6614,66 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Rad etilgan**: maydonda xom qiymatni alohida saqlab, matn özgarmagan bölsa öşani qaytariş. Qölda yozilgan `75,000` baribir
   75 bölib qolardi.
 - **Qolgani:** jadvalga qöyiş va CSV - O42.
+
+## Tahrirda taqiqlaş sanasi Commit oldidan yoziladi (2026-12-29)
+
+- **Hodisa.** Davr yopuvçi hujjat tahriri avval eski yopilişni bekor qiladi, yaʼni taqiqlaş sanasini qaytaradi. Alohida bekor
+  qilişda bu oxirgi qadam, tahrirda esa undan keyin yangi mazmun yoziladi va hujjat qayta ötkaziladi. Yolg'iz qulf şu vaqt
+  davomida turardi: hamma ötkaziş kutardi, bir xil kalit yozilsa deadlock.
+- **Qaror.** `TxEngine` qöriqlanadigan sozlamani (`GuardedSetting`) bazaga darhol yozmaydi: tranzaksiyaning özi yangi qiymatni
+  xotiradan köradi, baza esa Commit oldidan, bitta yolg'iz qulf ostida yangilanadi.
+- **Evaziga solişturiş.** Qulf oldin olinmagani uçun öqilgan qöriqlanadigan sozlamalarning hammasi (sana, rol sanalari,
+  ketma-ketlik belgisi, `period_close:<id>`) qulf ostida qayta öqiladi. Farq bölsa tahrir boşidan boşlanadi va hamma tekşiruv
+  yangi qiymat bilan ötadi. Ilgari faqat sana va rol sanalari solişturilardi, qolganini erta olingan qulf himoya qilardi.
+- **Rad etilgan**: qulfni boşida olib, band bölsa tranzaksiyani qaytadan boşlaş. Deadlock yöqolardi, lekin tahrir davomida
+  hamma ötkaziş baribir kutib turardi.
+
+## Matn jadvalidagi ikki xil öqiladigan son söraladi (2026-12-29)
+
+- **Hodisa.** Inglizça Excel'dan nusxa olingan `50,000` jadvalga 50 bölib tuşardi: server yolg'iz vergulni kasr belgisi deb olardi.
+  Bu qoida 1C nusxasi (`1 234,50`, `2,500` kg) uçun töğri, inglizça Excel uçun esa 1000 marta kam. Matnning özidan ikkalasini
+  ajratib bölmaydi.
+- **Qaror.** Vazifa bitta katakdan emas, sörovdagi hamma sondan aniqlanadi. Dalil: ikkala belgi bor son, takrorlangan ajratgiç,
+  uç raqamdan boşqa uzunlikdagi kasr, böş joy bilan ajratilgan minglar. Dalil bölmasa yoki dalillar zid bölsa taxmin
+  qilinmaydi: `ambiguous_number` va foydalanuvçiga bitta savol. Tekşiruv yozişdan oldin, `partial` da ham.
+- **Nuqta.** Xom qiymatda (xlsx katagi, API) u doim kasr va vergul haqida heç narsa aytmaydi: bir faylda sonli katak `12.5` va
+  matn katak `50,000` birga uçraydi. Ekran matnida (`group` berilgan) nuqta ham dalil, lekin foydalanuvçining öz formatida
+  minglar nuqta bilan ajratilmasa, yolg'iz `1.234` söralmaydi - kasr.
+- **Rad etilgan**: (a) foydalanuvçining son formatini serverga yuborib, matnni şunga qarab öqiş: nusxa boşqa dasturdan keladi,
+  inglizça interfeysda 1C nusxasi 1000 marta köp bölib qolardi; (b) şubhali katakni belgilab qöyiş: yuzlab qatorda bir xil
+  belgi, katalog importida esa belgilaydigan joy yöq; (c) maydon aniqligi (`scale`) dalil bölişi: narx 2 xonali maydonga 3
+  xonali kasr bilan ham keladi.
+- **Tekşiruv qaytadan söraydi.** Import oynasida «Tekşiriş» eski javobni unutadi, «Yuklaş» uni işlatadi: xato bosilgan javobni
+  tuzatiş uçun faylni qayta tanlaş şart emas. Javob yuborilgan qatorlarga boğlangan (`postRows`): ustun mosligi yoki sarlavha
+  belgisi özgarsa boşqa sonlar ketadi, eski javob ularga tegişli emas.
+
+## Qayta hisoblaş tuzatişining sanasi (2026-12-29)
+
+- **Hodisa.** Taqiqlaş sanasi ötkaziş, bekor qiliş va mapping'da tekşirilardi, qayta hisoblaşda esa yöq: tuzatiş yopilgan davrda
+  röyxatga olinib, topşirilgan oy yig'indisini özgartirardi. Uni oçiq davrdagi hujjatning bekor qilinişi ham öçirib yuborardi.
+- **Qaror.** Tuzatişning kuni - `registration_period`, amal qiliş davri (`period_start`) emas: 1C'dagi kabi ötgan oyning yozuviga
+  tuzatiş joriy oyda röyxatga olinadi, yopilgan oy özgarmaydi. Yozadigan narsa bölmasa sana tekşirilmaydi: takroriy çaqiriv
+  avvalgidek xatosiz.
+- **Yetim tuzatiş.** Asl yozuvi yöq va yopilgan davrda qatori bor tuzatiş joyida qoladi, soni javobda aytiladi. Butun amalni rad
+  etiş eski bazada bitta şunday qator tufayli qayta hisoblaşni butunlay töxtatib qöyardi. Bir recorder'ning qatorlari
+  bölinmaydi: öçiriş faqat `recorder_id` böyiça (AGENTS 8).
+- **Xato matnida hujjat sanasi yöq**: tuzatişning kuni hujjatniki emas. Interfeys davr qaysi kungaça yopilganini va yozuv
+  qaysi kunda röyxatga olinişini aytadi (`info.entry_date`).
+- **Skript bergan sana (O43).** Xuddi şu qoida hujjat yozuvlari uçun ham: `registration_period` hujjat sanasidan boşqa bölsa,
+  ötkaziş, bekor qiliş va tahrir şu kunni ham tekşiradi. Eng erta kun tekşiriladi: minglab qatorli hujjat sanani bir marta
+  öqiydi.
+- **Davr yopuvçi hujjat** özi yopgan davrga yoza oladi, undan oldin yopilganiga esa yöq. Şuning uçun bekor qilişda sana avval
+  qaytariladi, keyin yozuvlar tekşiriladi: hammasi bitta tranzaksiyada, rad etilsa sana ham joyida qoladi.
+- **Rad etilgan**: yozuvi özgarmaydigan tahrirga ruxsat beriş. Bekor qiliş va qayta ötkaziş yozuvni öçirib, yangisini yozadi;
+  yangi skript natijasi eskisidan farq qilişi mumkin, 1C ham bunday yozuvni rad etadi.
+
+## UUID yozuvini kim tekşiradi (2026-12-29)
+
+- **Hodisa (O37).** `uuid.Parse` PostgreSQL'dan köp yozuvni qabul qiladi: `urn:uuid:...` va çetida istalgan belgi turgan 38
+  belgili matn. Şunday qiymat "UUID" deb himoyasiz (SAVEPOINT'siz) öqilardi, baza rad etardi va hujjatning butun tranzaksiyasi
+  buzilardi.
+- **Qaror.** `storage.IsUUID` "ha" degan har bir yozuvni PostgreSQL ham qabul qiladi, teskarisi şart emas: `{defissiz}` kabi kam
+  uçraydigan yozuv SAVEPOINT bilan öqiladi va baribir topiladi. Test röyxatni haqiqiy bazadan tekşiradi.
+- **UUID bölmagan kalit - xato emas, "yöq"**: skript hujjat maydonidagi matn bilan qidirişi mumkin, SQLite ham böş natija beradi.
+- **Rad etilgan**: (a) `urn:uuid:...` ni oddiy UUID'ga aylantirib qidiriş: PostgreSQL'ning özi bunday qilmaydi, ikki bazada
+  javob farq qilib qolardi; (b) har öqişga SAVEPOINT: ortiqça ikki sörov, qiymatlar esa deyarli doim töğri.

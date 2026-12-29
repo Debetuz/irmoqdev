@@ -2799,6 +2799,9 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 		resolveGroup(fel, "Task."+name, "header", t.HeaderFields)
 	}
 
+	for _, r := range reg.Registers {
+		r.recorders = map[string]*DocumentDef{}
+	}
 	for _, name := range sortedKeys(reg.Documents) {
 		d := reg.Documents[name]
 		fel := el.withFile(fileOf["Document."+name])
@@ -2815,6 +2818,7 @@ func link(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
 				continue
 			}
 			d.postRegs = append(d.postRegs, r)
+			r.recorders[name] = d
 		}
 		if w := d.writesOrdered(); w != "" && d.Sequence != nil && !*d.Sequence {
 			fel.addf("sequence", "Document.%s: sequence: false bölmaydi - hujjat tartibga bog'liq Register.%s ga yozadi", name, w)
