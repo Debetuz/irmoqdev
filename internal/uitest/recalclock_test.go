@@ -18,7 +18,7 @@ func TestUI_RecalcLockedPeriod(t *testing.T) {
 	btn := byText("main button", `t("calc.recalc")`)
 	a.call("PUT", "/settings/lock-date", map[string]any{"date": "2099-12-31"}, nil) // tugma joriy kunga yozadi
 	p.click("qayta hisoblaş", btn)
-	p.until("sabab", `document.querySelector("main .alert.err")?.textContent.includes(t("errmsg.period_locked", { lock: wallDate("2099-12-31") }))`)
+	p.until("sabab", `document.querySelector("main .alert.err")?.textContent.includes(t("errmsg.period_locked_entry", { lock: wallDate("2099-12-31"), date: wallDate(new Date().toISOString().slice(0, 10)) }))`)
 	p.screenshot("locked")
 	a.call("PUT", "/settings/lock-date", map[string]any{"date": ""}, nil)
 	p.click("qayta hisoblaş", btn)

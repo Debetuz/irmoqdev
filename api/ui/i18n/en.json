@@ -2019,6 +2019,8 @@
   "errmsg.period_locked_doc": "The period is closed through {lock}, the document date is {date}",
   "errmsg.period_locked_role": "For your role the period is closed through {lock}",
   "errmsg.period_locked_role_doc": "For your role the period is closed through {lock}, the document date is {date}",
+  "errmsg.period_locked_entry": "The period is closed through {lock}, the calculation entry is registered on {date}",
+  "errmsg.period_locked_role_entry": "For your role the period is closed through {lock}, the calculation entry is registered on {date}",
   "errmsg.role_lock_early": "The date for role \"{role}\" cannot be earlier than the common date ({lock})",
   "errmsg.sequence_broken": "The document sequence is broken since {date}. Repost the documents first",
   "errmsg.account_code": "An account with code {code} already exists",

@@ -2019,6 +2019,8 @@
   "errmsg.period_locked_doc": "Davr {lock} gaça (şu kun ham) yopilgan, hujjat sanasi {date}",
   "errmsg.period_locked_role": "Sizning rolingiz uçun davr {lock} gaça (şu kun ham) yopilgan",
   "errmsg.period_locked_role_doc": "Sizning rolingiz uçun davr {lock} gaça (şu kun ham) yopilgan, hujjat sanasi {date}",
+  "errmsg.period_locked_entry": "Davr {lock} gaça (şu kun ham) yopilgan, hisob-kitob yozuvi {date} sanasida röyxatga olinadi",
+  "errmsg.period_locked_role_entry": "Sizning rolingiz uçun davr {lock} gaça (şu kun ham) yopilgan, hisob-kitob yozuvi {date} sanasida röyxatga olinadi",
   "errmsg.role_lock_early": "«{role}» roli uçun sana umumiy sanadan ({lock}) oldin böla olmaydi",
   "errmsg.sequence_broken": "Hujjatlar ketma-ketligi {date} dan buzilgan. Avval hujjatlarni qayta ötkazing",
   "errmsg.account_code": "{code} kodli hisob allaqaçon mavjud",

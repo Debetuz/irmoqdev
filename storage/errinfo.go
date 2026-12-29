@@ -74,12 +74,12 @@ func Shortages(list []*ShortageError) error {
 	return &ShortagesError{List: list}
 }
 
-// PeriodLockedError - hujjat sanasi yopilgan davrda. Doc nol bölişi mumkin (keyingi davr yopilgan). Role - taqiq şu
-// rolniki (rolelock.go); böş - umumiy sana.
+// PeriodLockedError - hujjat sanasi (Doc) yoki hisob-kitob yozuvining röyxatga olingan kuni (Entry) yopilgan davrda; ikkalasi
+// nol bölişi mumkin (keyingi davr yopilgan). Role - taqiq şu rolniki (rolelock.go); böş - umumiy sana.
 type PeriodLockedError struct {
-	Doc, Lock time.Time
-	Role      string
-	Err       error // ErrPeriodLocked texnik matn bilan
+	Doc, Entry, Lock time.Time
+	Role             string
+	Err              error // ErrPeriodLocked texnik matn bilan
 }
 
 func (e *PeriodLockedError) Error() string { return e.Err.Error() }

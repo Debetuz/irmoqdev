@@ -2019,6 +2019,8 @@
   "errmsg.period_locked_doc": "Период закрыт по {lock} включительно, дата документа {date}",
   "errmsg.period_locked_role": "Для вашей роли период закрыт по {lock} включительно",
   "errmsg.period_locked_role_doc": "Для вашей роли период закрыт по {lock} включительно, дата документа {date}",
+  "errmsg.period_locked_entry": "Период закрыт по {lock} включительно, запись расчёта регистрируется {date}",
+  "errmsg.period_locked_role_entry": "Для вашей роли период закрыт по {lock} включительно, запись расчёта регистрируется {date}",
   "errmsg.role_lock_early": "Дата для роли «{role}» не может быть раньше общей даты ({lock})",
   "errmsg.sequence_broken": "Последовательность документов нарушена с {date}. Сначала перепроведите документы",
   "errmsg.account_code": "Счёт с кодом {code} уже существует",

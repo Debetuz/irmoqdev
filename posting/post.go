@@ -303,6 +303,11 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 	}
 
+	registered := registrationPeriods(res.Calcs)
+	if err := storage.CheckRegistrationLock(ctx, store, registered...); err != nil {
+		return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+	}
+
 	// Outbox (2026-12-07): jadval tranzaksiyadan OLDIN yaratiladi (SQLite DDL qulfi; kerak bo'lgandagina).
 	if len(res.Outbox) > 0 {
 		ob, ok := store.(storage.OutboxStore)
@@ -629,6 +634,9 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 		if err := storage.CheckPeriodLock(ctx, tx, in.Period); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+		if err := storage.CheckRegistrationLock(ctx, tx, registered...); err != nil {
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 		if in.Document.ClosesPeriod {
@@ -1069,6 +1077,17 @@ func validatePostCalcRegisters(doc *metadata.DocumentDef, calcs []businesslogic.
 		}
 	}
 	return nil
+}
+
+// registrationPeriods - skript bergan registration_period kunlari; berilmaganida u hujjat sanasi, uni Post tekşiradi.
+func registrationPeriods(calcs []businesslogic.CalcEntry) []time.Time {
+	var out []time.Time
+	for _, c := range calcs {
+		if p, ok := c.Fields["registration_period"].(time.Time); ok {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // buildCalcRecords — CalcEntry'larni registr bo'yicha storage.Record'ga aylantiradi: recorder_id/recorder_type,

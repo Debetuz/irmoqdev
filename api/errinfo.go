@@ -36,6 +36,7 @@ type errorInfo struct {
 	LockByRole     bool           `json:"lock_by_role,omitempty"`  // taqiq foydalanuvçining rolidan (umumiy sanadan emas)
 	RoleEarly      string         `json:"role_early,omitempty"`    // sozlama: şu rol sanasi umumiy sanadan (lock_date) erta
 	DocDate        string         `json:"doc_date,omitempty"`      // hujjat sanasi (YYYY-MM-DD)
+	EntryDate      string         `json:"entry_date,omitempty"`    // hisob-kitob yozuvi röyxatga olingan kun (YYYY-MM-DD): hujjatniki emas, şu yopilgan
 	SequenceFrom   string         `json:"sequence_from,omitempty"` // ketma-ketlik şu paytdan buzilgan
 	SequenceTo     string         `json:"sequence_to,omitempty"`   // yopilayotgan davr oxiri (YYYY-MM-DD): şu kungaça tiklaş kifoya
 	RepostTo       string         `json:"repost_to,omitempty"`     // qayta ötkaziş çegarasi (YYYY-MM-DD): hujjat sanasi (doc_date) undan keyin
@@ -203,6 +204,9 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		out.LockDate, out.LockByRole = pe.Lock.Format("2006-01-02"), pe.Role != ""
 		if !pe.Doc.IsZero() {
 			out.DocDate = pe.Doc.Format("2006-01-02")
+		}
+		if !pe.Entry.IsZero() {
+			out.EntryDate = pe.Entry.Format("2006-01-02")
 		}
 	}
 	var rl *roleLockEarlyError

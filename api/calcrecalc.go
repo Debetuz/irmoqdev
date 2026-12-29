@@ -119,20 +119,11 @@ type orphanSet struct {
 	periods  []time.Time // registration_period
 }
 
-func (o orphanSet) checkLock(ctx context.Context, store any) error {
-	for _, p := range o.periods {
-		if err := document.CheckCorrectionLock(ctx, store, p); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // skipLocked - yopilgan davrdagi yetim tuzatişlarni rejadan çiqaradi: ular qayta hisoblaşni töxtatmaydi.
 func (p *recalcPlan) skipLocked(ctx context.Context, store any) error {
 	var open []orphanSet
 	for _, o := range p.orphans {
-		switch err := o.checkLock(ctx, store); {
+		switch err := storage.CheckRegistrationLock(ctx, store, o.periods...); {
 		case err == nil:
 			open = append(open, o)
 		case errors.Is(err, storage.ErrPeriodLocked):
@@ -148,12 +139,12 @@ func (p *recalcPlan) skipLocked(ctx context.Context, store any) error {
 // checkLock - yoziladigan va öçiriladigan hamma tuzatiş oçiq davrda.
 func (j *recalcJob) checkLock(ctx context.Context, store any, p *recalcPlan) error {
 	if len(p.rows) > 0 {
-		if err := document.CheckCorrectionLock(ctx, store, j.regPeriod); err != nil {
+		if err := storage.CheckRegistrationLock(ctx, store, j.regPeriod); err != nil {
 			return err
 		}
 	}
 	for _, o := range p.orphans {
-		if err := o.checkLock(ctx, store); err != nil {
+		if err := storage.CheckRegistrationLock(ctx, store, o.periods...); err != nil {
 			return err
 		}
 	}

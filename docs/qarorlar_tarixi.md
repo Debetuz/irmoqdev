@@ -6656,5 +6656,12 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Yetim tuzatiş.** Asl yozuvi yöq va yopilgan davrda qatori bor tuzatiş joyida qoladi, soni javobda aytiladi. Butun amalni rad
   etiş eski bazada bitta şunday qator tufayli qayta hisoblaşni butunlay töxtatib qöyardi. Bir recorder'ning qatorlari
   bölinmaydi: öçiriş faqat `recorder_id` böyiça (AGENTS 8).
-- **Xato matnida hujjat sanasi yöq**: tuzatişning kuni hujjatniki emas, interfeys faqat davr qaysi kungaça yopilganini aytadi.
-- **Qolgani:** skript bergan `registration_period` ötkazişda tekşirilmaydi - O43.
+- **Xato matnida hujjat sanasi yöq**: tuzatişning kuni hujjatniki emas. Interfeys davr qaysi kungaça yopilganini va yozuv
+  qaysi kunda röyxatga olinişini aytadi (`info.entry_date`).
+- **Skript bergan sana (O43).** Xuddi şu qoida hujjat yozuvlari uçun ham: `registration_period` hujjat sanasidan boşqa bölsa,
+  ötkaziş, bekor qiliş va tahrir şu kunni ham tekşiradi. Eng erta kun tekşiriladi: minglab qatorli hujjat sanani bir marta
+  öqiydi.
+- **Davr yopuvçi hujjat** özi yopgan davrga yoza oladi, undan oldin yopilganiga esa yöq. Şuning uçun bekor qilişda sana avval
+  qaytariladi, keyin yozuvlar tekşiriladi: hammasi bitta tranzaksiyada, rad etilsa sana ham joyida qoladi.
+- **Rad etilgan**: yozuvi özgarmaydigan tahrirga ruxsat beriş. Bekor qiliş va qayta ötkaziş yozuvni öçirib, yangisini yozadi;
+  yangi skript natijasi eskisidan farq qilişi mumkin, 1C ham bunday yozuvni rad etadi.

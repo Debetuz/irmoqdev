@@ -612,6 +612,11 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	// Ma'lumot va hisob-kitob registrlari yozuvlari ham izga (B60); ular shu hujjatnikidir, boshqa hujjat ularga
 	// tegmaydi (hujjat versiyasi 2.5-qadamda tekshiriladi), shuning uchun tranzaksiyadan oldin o'qish xavfsiz.
 	sideIDs := map[string][]string{} // jadval -> shu hujjat yozuvlari id'lari (qayta hisoblaş tuzatişlarini topiş uçun)
+	calcTables := map[string]bool{}
+	for _, cr := range doc.PostCalcRegisterDefs() {
+		calcTables[postgres.CalcRegisterTable(cr.Name)] = true
+	}
+	var registered []time.Time // hisob-kitob yozuvlarining registration_period kunlari: hujjat sanasidan boşqa bölişi mumkin
 	for _, tbl := range unpostSideTables(doc) {
 		recs, err := store.Find(ctx, storage.Query{Table: tbl, Where: []storage.Condition{{Column: "recorder_id", Op: storage.OpEq, Value: id}}})
 		if err != nil {
@@ -619,10 +624,19 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 		}
 		for _, r := range recs {
 			logRows[tbl] = append(logRows[tbl], r.Fields)
+			if p, ok := r.Fields["registration_period"].(time.Time); ok && calcTables[tbl] {
+				registered = append(registered, p)
+			}
 			if mid := movementID(r); mid != "" {
 				sideIDs[tbl] = append(sideIDs[tbl], mid)
 				seq = firstID(seq, mid)
 			}
+		}
+	}
+
+	if !reopen {
+		if err := storage.CheckRegistrationLock(ctx, store, registered...); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
 	}
 
@@ -904,11 +918,6 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 				}
 			}
-			for _, d := range derived {
-				if err := d.checkLock(ctx, tx); err != nil {
-					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-				}
-			}
 		} else {
 			if err := reopenLock(tx); err != nil {
 				return err
@@ -917,6 +926,16 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 				return fmt.Errorf("document: Unpost: %s (%s): taqiqlaş sanasi qaytarilmadi: %w", doc.Name, id, err)
 			}
 			reopenedInTx = true
+		}
+		// Hujjat sanasidan boşqa kunga yozilgan qatorlar. Davr qayta oçilgan bölsa sana endi avvalgisi: undan oldin yopilgan
+		// davrdagi yozuv öçirilmaydi (O43).
+		if err := storage.CheckRegistrationLock(ctx, tx, registered...); err != nil {
+			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+		for _, d := range derived {
+			if err := d.checkLock(ctx, tx); err != nil {
+				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+			}
 		}
 	}
 
@@ -1463,29 +1482,15 @@ type derivedSet struct {
 
 // checkLock - qatorlardan birortasi yopilgan davrda bölsa xato.
 func (d derivedSet) checkLock(ctx context.Context, store any) error {
-	check := storage.CheckPeriodLock
 	if d.recorderType == metadata.CalcRecalcRecorderType {
-		check = CheckCorrectionLock
+		return storage.CheckRegistrationLock(ctx, store, d.periods...)
 	}
 	for _, p := range d.periods {
-		if err := check(ctx, store, p); err != nil {
+		if err := storage.CheckPeriodLock(ctx, store, p); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// CheckCorrectionLock - hisob-kitob registri tuzatişi (qayta hisoblaş) uçun taqiqlaş sanasi (O40): u röyxatga olingan kun
-// (`registration_period`) yopilgan bölsa, tuzatiş qöşilmaydi ham, öçirilmaydi ham. Xatoda hujjat sanasi yöq: tuzatişning
-// kuni hujjatniki emas.
-func CheckCorrectionLock(ctx context.Context, store any, registered time.Time) error {
-	err := storage.CheckPeriodLock(ctx, store, registered)
-	var pe *storage.PeriodLockedError
-	if !errors.As(err, &pe) {
-		return err
-	}
-	return &storage.PeriodLockedError{Lock: pe.Lock, Role: pe.Role, Err: fmt.Errorf("%w: qayta hisoblaş tuzatişi %s da röyxatga olinadi (registration_period), taqiqlaş sanasi %s",
-		storage.ErrPeriodLocked, registered.UTC().Format("02.01.2006"), pe.Lock.Format("02.01.2006"))}
 }
 
 // schemaKey - WithSchema konteksti.

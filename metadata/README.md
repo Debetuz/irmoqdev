@@ -567,7 +567,9 @@ types:
 `RegisterDef`dan MUSTAQIL. Implicit ustunlari (YAML'da e'lon qilinmaydi):
 `calculation_type` (Ref → chart), `period_start`/`period_end` (amal qilish
 davri), `registration_period` (ro'yxatga olish davri — amal qilish davridan
-mustaqil, retroaktiv qayta hisoblashni boshqarish uchun).
+mustaqil, retroaktiv qayta hisoblashni boshqarish uchun). Skript uni bermasa -
+hujjat sanasi. Taqiqlaş sanasi şu kunga qaraydi: yopilgan davrga yozuv
+qöşilmaydi va undan öçirilmaydi (`period_locked`), hujjat sanasi oçiq bölsa ham.
 
 ```yaml
 kind: calculation_register

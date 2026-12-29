@@ -12,6 +12,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **API**: `catalogs/{name}/import`, `info-registers/{name}/import` va `documents/{name}/import-rows` ikki xil öqiladigan sonda
   (`50,000`) 400 `ambiguous_number` qaytaradi va heç narsa yozmaydi. Sörovni kasr belgisi bilan takrorlang: `"decimal": "."`
   yoki `","`. `12,5`, `1 234,50`, `1,234.50` avvalgidek qabul qilinadi.
+- **Hisob-kitob registri işlatilsa**: skript `calculations.<R>.add` ga yopilgan davrdagi `registration_period` bersa, hujjat endi
+  ötmaydi. Ilgari ötgan bunday hujjatni bekor qiliş, tahrirlaş yoki qayta ötkaziş uçun taqiqlaş sanasini vaqtinça
+  yozuv sanasidan oldingi kunga suriş kerak.
 
 **Tuzatildi**
 
@@ -31,6 +34,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tuzatiş hujjat bilan birga jimgina öçardi. Endi amal rad etiladi. Asl yozuvi yöq eski tuzatişlar (2026-12-20 dan oldingi
   bazalarda bölişi mumkin) yopilgan davrda bölsa joyida qoladi, soni javobda: `orphans_locked`. Test:
   `TestUnpost_LockedCorrection`.
+- **Skript yopilgan davrga hisob-kitob yozuvini qöşa olmaydi.** `registration_period` ni skript bersa, faqat hujjat sanasi
+  tekşirilardi: noyabr hujjati yopilgan oktabrga yozar, bekor qilinsa u yerdagi yozuvni öçirardi. Davr yopuvçi hujjatni bekor
+  qiliş ham undan oldin yopilgan davrdagi yozuv va tuzatişni öçirardi. Endi bunday amal rad etiladi, xabarda yozuvning
+  sanasi körsatiladi (javobda `info.entry_date`). O43. Testlar: `TestPost_LockedRegistration`,
+  `TestUnpost_LockedRegistration`, `TestClosing_LockedRegistration`.
 - **«Qayta hisoblaş» tugmasining xatosi ekranda körinadi**: avval amal rad etilsa sahifada heç narsa özgarmasdi. Test:
   `TestUI_RecalcLockedPeriod`.
 - **Oyni yopuvçi hujjat tahriri boşqalarning ötkazişini töxtatmaydi (PostgreSQL).** Davr yopuvçi (`closes_period`) hujjat

@@ -561,7 +561,7 @@ async function explainError(d, status) {
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
   else if (info.repost_to) text = t("errmsg.repost_beyond", { date: wallDate(info.doc_date), to: wallDate(info.repost_to) });
-  else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.doc_date) });
+  else if (info.lock_date) text = t((info.lock_by_role ? "errmsg.period_locked_role" : "errmsg.period_locked") + (info.entry_date ? "_entry" : info.doc_date ? "_doc" : ""), { lock: wallDate(info.lock_date), date: wallDate(info.entry_date || info.doc_date) });
   else if (info.sequence_from) text = t("errmsg.sequence_broken", { date: wall(info.sequence_from) }) + (((state.meta || {}).me || {}).admin ? "" : ". " + t("errmsg.ask_admin"));
   else if (info.account_code) text = t("errmsg.account_code", { code: info.account_code });
   else if (info.credential) text = t("errmsg.credential_" + info.credential);
