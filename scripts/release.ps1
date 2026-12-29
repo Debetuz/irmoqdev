@@ -89,6 +89,33 @@ Copy-Item -Force $zip (Join-Path "dist" "irmoq-windows-amd64.zip")
 Write-Host "Tayyor: $zip"
 Write-Host "SHA256: $hash"
 
+# Savdo (bepul naşr): tayyor dastur arxivi - Savdo.exe, imzosi va OQING.txt. Foydalanuvçiga platforma ham, repozitoriy ham kerak
+# emas. Oynasiz (irmoq-gui.exe'siz) platformadan Savdo yiğilmaydi: bunday arxiv relizga çiqmasin.
+if ($gcc) {
+    $sver = (Select-String -Path configs\savdo\app.yaml -Pattern '^version: "([^"]+)"').Matches[0].Groups[1].Value
+    $sname = "Savdo-$sver-windows-amd64"
+    $sstage = Join-Path "dist" $sname
+    if (Test-Path $sstage) { Remove-Item -Recurse -Force $sstage }
+    New-Item -ItemType Directory -Force $sstage | Out-Null
+    $sexe = Join-Path $sstage "Savdo.exe"
+    & (Join-Path $stage "irmoq.exe") pack -schema configs\savdo -out $sexe
+    if ($LASTEXITCODE -ne 0) { throw "Savdo.exe yig'ilmadi" }
+    if ($signKey) {
+        & (Join-Path $stage "irmoq.exe") sign -key $signKey -url "Savdo.exe" $sexe
+        if ($LASTEXITCODE -ne 0) { throw "Savdo.exe imzolanmadi" }
+    }
+    Copy-Item scripts\savdo-oqing.txt (Join-Path $sstage "OQING.txt")
+    $szip = Join-Path "dist" "$sname.zip"
+    if (Test-Path $szip) { Remove-Item -Force $szip }
+    Compress-Archive -Path (Join-Path $sstage "*") -DestinationPath $szip
+    Write-Sha256 $szip | Out-Null
+    # Doimiy nomli nusxa: README'dagi havola releases/latest/download/Savdo-windows-amd64.zip.
+    Copy-Item -Force $szip (Join-Path "dist" "Savdo-windows-amd64.zip")
+    Write-Host "Tayyor: $szip"
+} else {
+    Write-Warning "irmoq-gui.exe yo'q: Savdo arxivi tuzilmadi"
+}
+
 # B83: Linux (VPS, mini-PK, Raspberry, Android/Termux) - bitta fayl, CGO'siz. Nativ oyna yo'q: brauzer orqali.
 # Doimiy nomli nusxa (irmoq-linux-<arch>) scripts/install-linux.sh uçun (releases/latest/download/...).
 foreach ($arch in @("amd64", "arm64")) {

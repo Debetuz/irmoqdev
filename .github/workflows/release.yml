@@ -1,7 +1,8 @@
 name: release
 
 # Teg (v*) yuborilganda Windows'da irmoq.exe, irmoq-gui.exe va Linux (amd64, arm64) irmoq yiğilib, GitHub Releases'ga qöyiladi
-# (2026-12-09). new-app.cmd / build-app.cmd platformani şu yerdan yuklaydi - foydalanuvçiga Go va C
+# (2026-12-09). Yonida tayyor Savdo dasturi ham (2026-12-29): Savdo-windows-amd64.zip.
+# new-app.cmd / build-app.cmd platformani şu yerdan yuklaydi - foydalanuvçiga Go va C
 # kompilyatori kerak emas. Imzo (dasturni özidan yangilaş uçun .update.json) - faqat repozitoriy
 # sirida IRMOQ_SIGN_KEY_B64 (kalit faylining base64 matni) bo'lsa; aks holda arxiv imzosiz.
 
@@ -66,6 +67,7 @@ jobs:
           $out -join "`n" | Out-File dist/notes.md -Encoding utf8
       - uses: softprops/action-gh-release@v3
         with:
+          fail_on_unmatched_files: ${{ github.event_name == 'push' }}   # fayl tuşib qolsa reliz jim çiqmasin (eski tegda Savdo yöq)
           tag_name: ${{ env.TAG }}
           name: IRMOQ ${{ env.TAG }}
           body_path: dist/notes.md
@@ -73,6 +75,9 @@ jobs:
             dist/irmoq-*-windows-amd64.zip
             dist/irmoq-*-windows-amd64.zip.sha256
             dist/irmoq-windows-amd64.zip
+            dist/Savdo-*-windows-amd64.zip
+            dist/Savdo-*-windows-amd64.zip.sha256
+            dist/Savdo-windows-amd64.zip
             dist/irmoq-*-linux-amd64
             dist/irmoq-*-linux-arm64
             dist/irmoq-*-linux-*.sha256

@@ -13,14 +13,14 @@ bilan yozadi (SI yordamçi bilan) va natijada **bitta `.exe`** oladi: server ham
 
 ## Misol: Savdo dasturi (FINSOFT XK)
 
-IRMOQ ustida qurilgan savdo dasturi, ikki naşrda:
+IRMOQ ustida qurilgan savdo dasturi:
 
 | Naşr | Nima bor |
 |---|---|
 | **Standart** (`configs/savdo`) | Xarid, sotuv, qaytariş, buyurtmalar va rezerv, FIFO tannarx, omborlar, kassa va bank, qarzlar, QQS (aylanmadan soliq / soddalaştirilgan / umumiy rejim), hisobotlar, daşbord, bosma şakllar |
-| **Boşqaruv hisobi** (pullik naşr) | Standart + BHMS 21 asosidagi hisoblar rejasi, har bir hujjatning provodkalari (QQS 4410/6410 bilan), aylanma-saldo vedomosti |
 
-**Boşqaruv hisobini sotib oliş uçun:** FINSOFT XK, tel. [+998 97 747 41 52](tel:+998977474152)
+**Yuklab oliş (Windows, bepul):** [Savdo-windows-amd64.zip](https://github.com/Debetuz/irmoqdev/releases/latest/download/Savdo-windows-amd64.zip). Arxivni papkaga oçib, `Savdo.exe` ni işga
+tuşiring; qolgani arxivdagi `OQING.txt` da.
 
 ![Savdo: "Dastur haqida" oynasi](docs/images/readme/savdo_about.png)
 

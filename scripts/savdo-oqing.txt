@@ -1,0 +1,33 @@
+﻿САВДО - савдони бошқариш дастури (бепул нашр)
+FINSOFT XK, тел. +998 97 747 41 52
+
+БОШЛАШ
+1. Архивни алоҳида папкага очинг, масалан D:\Savdo. Архив ичидан туриб ишга туширманг.
+2. Savdo.exe ни очинг. База (Savdo.db) шу папкада ўзи яратилади. Интернет ва сервер керак эмас.
+3. Windows "Windows protected your PC" деса: "More info" -> "Run anyway".
+4. Тил: юқоридаги "Система" -> "Язык" дан ўзбекчани танланг.
+5. Аввал Созламалар -> "Солиқ режимини белгилаш" ҳужжатини киритинг. Усиз кирим ва сотув ўтмайди.
+
+ЯНГИЛАШ
+Дастурни ёпинг, Savdo.db дан нусха олинг ва Savdo.exe ни янгисига алмаштиринг. Savdo.db га тегманг.
+
+Янги версия: https://github.com/Debetuz/irmoqdev/releases/latest
+Янгиликлар: https://t.me/irmoqdev
+
+----------------------------------------
+
+SAVDO - savdoni boşqariş dasturi (bepul naşr)
+FINSOFT XK, tel. +998 97 747 41 52
+
+BOŞLAŞ
+1. Arxivni alohida papkaga oçing, masalan D:\Savdo. Arxiv içidan turib işga tuşirmang.
+2. Savdo.exe ni oçing. Baza (Savdo.db) şu papkada özi yaratiladi. Internet va server kerak emas.
+3. Windows "Windows protected your PC" desa: "More info" -> "Run anyway".
+4. Til: yuqoridagi "Система" -> "Язык" dan özbekçani tanlang.
+5. Avval Sozlamalar -> "Soliq rejimini belgilaş" hujjatini kiriting. Usiz kirim va sotuv ötmaydi.
+
+YANGILAŞ
+Dasturni yoping, Savdo.db dan nusxa oling va Savdo.exe ni yangisiga almaştiring. Savdo.db ga tegmang.
+
+Yangi versiya: https://github.com/Debetuz/irmoqdev/releases/latest
+Yangiliklar: https://t.me/irmoqdev
