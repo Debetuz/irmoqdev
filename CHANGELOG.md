@@ -22,8 +22,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Oy soat 10:00 da yopilsa, şu kunning keçqurungi hujjatlari ham hisobga kiradi (O45).** Taqiqlaş sanasi butun kunni yopardi,
   skript esa faqat hujjat soatigaça öqirdi: 19:00 dagi hujjat yopilgan oyda qolib, jamga kirmasdi. Şu kunning keçqurunida
   buzilgan ketma-ketlik ham endi yopişni töxtatadi.
-- **Oy yopilişini bekor qiliş administrator hozirgina qöygan taqiqlaş sanasini almaştirmaydi (O46).** Sana keyinga surilgan
-  bölsa bekor qiliş rad etiladi, olib taşlangan bölsa şundayligiça qoladi.
+- **Oy yopilişini bekor qiliş boşqa foydalanuvçi hozirgina qöygan taqiqlaş sanasini almaştirmaydi (O46).** Sana keyinga surilgan
+  yoki keyingi oy yopilgan bölsa bekor qiliş rad etiladi, sana oldinga surilgan yoki olib taşlangan bölsa şundayligiça qoladi.
+- **Bir kunni ikki hujjat yopgan bölsa, davrni faqat oxirgisi oçadi (O48).** Oy yopilgandan keyin administrator taqiqlaş sanasini
+  oldinga surib, oyni ikkinçi hujjat bilan qayta yopişi mumkin. Birinçisi bekor qilinsa, öçirişga belgilansa yoki tahrirlansa,
+  ikkinçisi yopgan oy oçilib qolardi. Endi bu `period_locked` bilan rad etiladi: avval ikkinçisi bekor qilinadi. Ikkala
+  hujjat ham şu versiyadan oldin ötkazilgan bölsa, qaysi biri keyin yopgani bazada yöq: ikkalasi ham rad etiladi. Bunda
+  taqiqlaş sanasini yopilgan kundan oldinga suring, hujjatni bekor qiling va sanani qaytadan qöying.
 
 ## 0.63.4 (2026-12-29)
 

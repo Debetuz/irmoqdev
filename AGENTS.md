@@ -1292,8 +1292,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     date closes a whole day, so everything a closing document reads goes
     through one bound, `storage.ClosedThrough`: the script's `period` and
     `header.date`, the stamp and the sequence check; the document itself is
-    not moved (rule 70). `Unpost` of a closing document compares the lock date it decided
-    on with the one under the lock.
+    not moved (rule 70). Whether `Unpost` puts the date back is decided again
+    under the settings lock (`lastClosing`). When several documents closed
+    the same day, only the last of them puts it back (`storage.LastCloser`);
+    when the order is unknown (closed before 0.63.5), none does.
     Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
@@ -1313,6 +1315,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestClosing_LockedRegistration`, `TestClosing_QueryRecheckedUnderLock`,
     `TestClosing_ScriptSeesWholeDay`,
     `TestUnpostClosing_LockDateMovedMeanwhile`,
+    `TestUnpost_ClosingLockDateMeanwhile`, `TestUnpost_DayClosedTwice`,
+    `TestUnpost_ClosedTwiceByOldVersion`,
     `TestTxEngine_SettingsLockLast` and
     `TestEdit_ClosingDoesNotBlockPosting` show it.
 

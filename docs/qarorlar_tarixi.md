@@ -6693,5 +6693,12 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   (b) sozlamalar qulfini boşida oliş - hamma ötkazişni kuttirardi va qulflar tartibini buzardi (O35, AGENTS 86).
 - **Keyingi davr hujjatlari hisobga olinmaydi**, aks holda band bazada yopiliş tugamasdi. Hisob-kitob registriga yozadigan hujjat
   turi bundan mustasno: uning yozuvi hujjat sanasidan boşqa kunga tuşişi mumkin.
-- **O46.** Bekor qiliş qarori qaysi taqiqlaş sanasiga qarab olingan bölsa, qulf ostida öşa sana turişi şart; aks holda qaror
-  yangidan olinadi. Administratorning keyingi buyruği ustun.
+- **O46.** Bekor qilişda sana faqat u hozir ham şu hujjat qöygan kun bölsa qaytariladi, bu sozlamalar qulfi ostida hal qilinadi.
+  Keyinga surilgan bölsa - rad etiş, oldinga surilgan yoki olib taşlangan bölsa - hujjat bekor qilinadi, sana joyida qoladi.
+  Rad etilgan: sananing faqat qiymatini solişturiş - şu orada kunni boşqa hujjat qayta yopsa, qiymat bir xil qoladi.
+- **Bir kunni bir neçta hujjat yopgan bölsa (O48)** sanani faqat oxirgisi qaytaradi. Kunni yopganlar tartib bilan
+  `irmoq_settings` da saqlanadi, jadval va baza formati özgarmaydi. Ötkazişdan çiqqan hujjat röyxatdan olinadi.
+- **Eski yozuvlar.** Tartib saqlanmagan, uni hujjat raqami yoki vaqti isbotlamaydi. Kunni yopgan boşqa ötkazilgan hujjat bölsa,
+  bekor qiliş rad etiladi; yöl - taqiqlaş sanasini oldinga suriş. Yolğiz hujjat avvalgidek davrni oçadi.
+- **Rad etilgan (O48)**: (a) yopilgan kunni ikkinçi hujjat bilan yopişni taqiqlaş: administrator sanani aynan qayta yopiş uçun
+  suradi; (b) faqat oxirgi yopganni saqlaş: u bekor qilingaç, qolgan ikkitasidan qaysi biri keyin yopgani bilinmasdi.

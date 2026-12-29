@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -390,6 +391,100 @@ func unpostDocument(ctx context.Context, store storage.Engine, doc *metadata.Doc
 	}
 }
 
+// lastClosing - taqiqlaş sanasi aynan şu davr yopuvçi hujjat qöygan kunmi: şunda bekor qiliş davrni qayta oçadi, sana prev ga
+// qaytadi. Keyingi davr yopilgan yoki şu kunni keyin boşqa hujjat ham yopgan bölsa - PeriodLockedError (faqat eng söngi
+// yopilişni bekor qiliş mumkin); sanani kimdir oldinga surgan bölsa - false: u endi hujjatniki emas va özgartirilmaydi.
+// st - Engine yoki Tx.
+func lastClosing(ctx context.Context, st any, doc *metadata.DocumentDef, id string) (last bool, prev string, err error) {
+	if !doc.ClosesPeriod {
+		return false, "", nil
+	}
+	day, prev, ok, err := storage.ClosedPeriod(ctx, st, id)
+	if err != nil {
+		return false, "", fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	if !ok {
+		return false, "", nil
+	}
+	lock, has, err := storage.LockDate(ctx, st)
+	if err != nil {
+		return false, "", fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	if !has {
+		return false, "", nil
+	}
+	at := lock.Format("2006-01-02")
+	if at > day {
+		return false, "", &storage.PeriodLockedError{Lock: lock,
+			Err: fmt.Errorf("document: Unpost: %s (%s): %w: keyingi davr yopilgan (taqiqlash sanasi %s) - avval keyingi yopilishni bekor qiling",
+				doc.Name, id, storage.ErrPeriodLocked, lock.Format("02.01.2006"))}
+	}
+	if at < day {
+		return false, prev, nil
+	}
+	last, listed, err := storage.LastCloser(ctx, st, id, day)
+	if err != nil {
+		return false, "", fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+	}
+	if !listed {
+		other, err := closedByOther(ctx, st, doc, id, day)
+		if err != nil {
+			return false, "", fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+		}
+		if other != "" {
+			return false, "", &storage.PeriodLockedError{Lock: lock,
+				Err: fmt.Errorf("document: Unpost: %s (%s): %w: %s ni boşqa hujjat ham yopgan (%s), qaysi biri keyin yopgani maʼlum emas "+
+					"(0.63.5 dan oldingi yozuv) - taqiqlaş sanasini oldinga surib bekor qiling, keyin sanani qöying",
+					doc.Name, id, storage.ErrPeriodLocked, lock.Format("02.01.2006"), other)}
+		}
+	} else if !last {
+		return false, "", &storage.PeriodLockedError{Lock: lock,
+			Err: fmt.Errorf("document: Unpost: %s (%s): %w: %s ni keyin boşqa hujjat ham yopgan - avval uni bekor qiling",
+				doc.Name, id, storage.ErrPeriodLocked, lock.Format("02.01.2006"))}
+	}
+	return true, prev, nil
+}
+
+// closedByOther - şu kunni yopgan va hali ötkazilgan boşqa hujjat (böş - yöq). Yopganlar röyxati bölmagan eski yozuvlar uçun
+// (O48): tartibni tiklab bölmaydi, hujjat raqami ham, vaqti ham qaysi biri keyin yopganini isbotlamaydi.
+func closedByOther(ctx context.Context, st any, doc *metadata.DocumentDef, id, day string) (string, error) {
+	r, ok := st.(finder)
+	if !ok {
+		return "", nil
+	}
+	ids, err := storage.ClosersOf(ctx, r, day)
+	if err != nil {
+		return "", err
+	}
+	types := []string{doc.Name} // sxema berilmagan: boşqa turdagi hujjat topilmaydi va ehtiyotan ötkazilgan deb olinadi
+	reg, _ := ctx.Value(schemaKey{}).(*metadata.SchemaRegistry)
+	if reg != nil {
+		types = slices.Sorted(maps.Keys(reg.Documents))
+	}
+	for _, other := range ids {
+		if other == id {
+			continue
+		}
+		found := false
+		for _, name := range types {
+			recs, err := r.Find(ctx, storage.Query{Table: postgres.DocumentTable(name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: other}}})
+			if err != nil {
+				return "", err
+			}
+			if len(recs) > 0 {
+				if found = true; recs[0].Fields["posted"] == true {
+					return name + " " + other, nil
+				}
+				break
+			}
+		}
+		if !found && reg == nil {
+			return other, nil
+		}
+	}
+	return "", nil
+}
+
 // unpostAttempts - qulf kutilganda nişon qatorlari yana özgarib, ularning kaliti band bölsa, amal boşidan boşlanadi.
 const unpostAttempts = 5
 
@@ -397,30 +492,11 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	docTable := postgres.DocumentTable(doc.Name)
 	version, _ := cur.Fields["version"].(int64)
 
-	// 0-qadam: davr yopuvchi hujjat (B57). Faqat eng so'nggi yopilishni bekor qilish mumkin (taqiqlash sanasi
-	// aynan shu hujjat qo'ygan kun); shunda taqiq tekshiruvi o'tkazib yuboriladi va commit'dan keyin avvalgi
-	// taqiqlash sanasi qaytariladi - davr qayta ochiladi.
-	reopen, reopenPrev := false, ""
-	var closeLock time.Time // reopen şu sanaga qarab hal qilingan
-	if doc.ClosesPeriod {
-		var has bool
-		var err error
-		if closeLock, has, err = storage.LockDate(ctx, store); err != nil {
-			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-		}
-		day, prev, ok, err := storage.ClosedPeriod(ctx, store, id)
-		if err != nil {
-			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-		}
-		if ok {
-			lock := closeLock
-			if has && lock.Format("2006-01-02") > day {
-				return &storage.PeriodLockedError{Lock: lock,
-					Err: fmt.Errorf("document: Unpost: %s (%s): %w: keyingi davr yopilgan (taqiqlash sanasi %s) - avval keyingi yopilishni bekor qiling",
-						doc.Name, id, storage.ErrPeriodLocked, lock.Format("02.01.2006"))}
-			}
-			reopen, reopenPrev = has && lock.Format("2006-01-02") == day, prev
-		}
+	// 0-qadam: davr yopuvçi hujjat (B57) - öz davrini qayta oçadimi (lastClosing). Oçsa taqiq tekşiruvi ötkazib yuboriladi va
+	// şu tranzaksiyada avvalgi taqiqlaş sanasi qaytariladi. Bu yerda - erta rad etiş uçun; qaror 6-qadamda, qulf ostida.
+	reopen, reopenPrev, err := lastClosing(ctx, store, doc, id)
+	if err != nil {
+		return err
 	}
 	// Davrni qayta oçişda umumiy sana tekşirilmaydi (u şu hujjatniki), foydalanuvçining rol sanasi esa amal qiladi (0.59).
 	reopenLock := func(st any) error {
@@ -902,19 +978,13 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 	// (AGENTS 86): qulfni oldin olib qatorni kutgan bekor qiliş şu qatorni uşlagan tahrir bilan bir-birini kutardi.
 	reopenedInTx := false
 	if _, ok := tx.(storage.SettingsStore); ok {
-		if err := storage.GuardSettings(ctx, tx, reopen); err != nil {
+		// Davr yopuvçi hujjat qulfni darhol yolg'iz oladi: sanani özi yozişi mumkin, umumiysini keyin kötarib bölmaydi.
+		if err := storage.GuardSettings(ctx, tx, doc.ClosesPeriod); err != nil {
 			return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 		}
-		// reopen tranzaksiyadan oldingi sana böyiça hal qilingan. Özgargan bölsa (administrator surgan) qaytadan hal qilinadi:
-		// aks holda uning sanasi avvalgi yopilişniki bilan almaşardi (O46).
-		if doc.ClosesPeriod {
-			now, _, err := storage.LockDate(ctx, tx)
-			if err != nil {
-				return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
-			}
-			if !now.Equal(closeLock) {
-				return fmt.Errorf("document: Unpost: %s (%s): %w: taqiqlaş sanasi özgardi", doc.Name, id, storage.ErrTxRestart)
-			}
+		// Sana şu paytgaça özgargan bölişi mumkin (O46): eski qaror bilan administrator yopgan davr oçilib ketardi.
+		if reopen, reopenPrev, err = lastClosing(ctx, tx, doc, id); err != nil {
+			return err
 		}
 		if !reopen {
 			var periods []time.Time
@@ -929,6 +999,11 @@ func unpostOnce(ctx context.Context, store storage.Engine, doc *metadata.Documen
 			}
 			for _, p := range periods {
 				if err := storage.CheckPeriodLock(ctx, tx, p); err != nil {
+					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
+				}
+			}
+			if doc.ClosesPeriod { // sana boşqaniki, lekin hujjat kunni endi yopmaydi
+				if err := storage.ForgetClosing(ctx, tx, id); err != nil {
 					return fmt.Errorf("document: Unpost: %s (%s): %w", doc.Name, id, err)
 				}
 			}
