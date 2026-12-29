@@ -20,7 +20,7 @@ func DebugRun(ctx context.Context, reg *metadata.SchemaRegistry, store storage.E
 	if in.Document == nil || in.Document.TengoScript == "" {
 		return nil, fmt.Errorf("posting: hujjatda o'tkazish skripti yo'q")
 	}
-	sctx, _, _, err := scriptContext(ctx, reg, store, in, map[string]interface{}{})
+	sctx, _, _, err := scriptContext(ctx, reg, store, in, map[string]interface{}{}, nil)
 	if err != nil {
 		return nil, err
 	}

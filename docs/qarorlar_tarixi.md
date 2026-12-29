@@ -6677,3 +6677,15 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **UUID bölmagan kalit - xato emas, "yöq"**: skript hujjat maydonidagi matn bilan qidirişi mumkin, SQLite ham böş natija beradi.
 - **Rad etilgan**: (a) `urn:uuid:...` ni oddiy UUID'ga aylantirib qidiriş: PostgreSQL'ning özi bunday qilmaydi, ikki bazada
   javob farq qilib qolardi; (b) har öqişga SAVEPOINT: ortiqça ikki sörov, qiymatlar esa deyarli doim töğri.
+
+## Davr yopilişi va parallel ötkaziş (2026-12-29)
+
+- **Hodisa (O45).** Yopuvçi hujjat skripti `query.run` bilan jamni öqiydi, keyin tranzaksiya oçiladi. Şu orada davrga ötgan hujjat
+  jamga kirmay qolardi, davr esa yopilardi.
+- **Qaror.** Davrdagi ötkazilgan hujjatlar izi - har hujjat turi böyiça soni va versiyalari yiğindisi - birinçi sörovdan oldin va
+  sozlamalarning yolğiz qulfi ostida solişturiladi. Versiya faqat osadi, şuning uçun ötkaziş, bekor qiliş va tahrirning
+  har biri izni özgartiradi. Sörov bermagan skript heç narsa tölamaydi.
+- **Rad etilgan**: (a) sörovlarni qulf ostida qayta bajariş - tranzaksiya öz harakatlarini ham köradi, natija doim farq qilardi;
+  (b) sozlamalar qulfini boşida oliş - hamma ötkazişni kuttirardi va qulflar tartibini buzardi (O35, AGENTS 86).
+- **Keyingi davr hujjatlari hisobga olinmaydi**, aks holda band bazada yopiliş tugamasdi. Hisob-kitob registriga yozadigan hujjat
+  turi bundan mustasno: uning yozuvi hujjat sanasidan boşqa kunga tuşişi mumkin.

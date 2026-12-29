@@ -21,7 +21,8 @@ import (
 // `balances.<Registr>.get(...)` ishlatiladi (u o'qigan kalitlar 4-qadamda
 // qulflanadi va 5-qadamda qayta tekshiriladi — farq bo'lsa Smart Retry). Til
 // faqat O'QIYDI, shuning uchun skript so'rov orqali hech narsa o'zgartira
-// olmaydi.
+// olmaydi. Istisno - davr yopuvçi hujjat: u öqigan davr Commit oldidan
+// qayta tekşiriladi (closecheck.go).
 //
 // scriptQueryMaxRows — bitta chaqiruv qaytara oladigan eng ko'p qator. Skript
 // o'tkazish oqimi ichida ishlaydi: minglab qator olib kelish bu yerda deyarli
@@ -29,8 +30,11 @@ import (
 // chegara — oshsa storage.ErrResultTooLarge (aniq xato, jim qirqish EMAS).
 const scriptQueryMaxRows = 10000
 
-func newScriptQuery(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine) businesslogic.QueryRunner {
+func newScriptQuery(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, closing *closingReads) businesslogic.QueryRunner {
 	return func(src string, args map[string]interface{}) ([]businesslogic.QueryRow, error) {
+		if err := closing.first(ctx, store); err != nil {
+			return nil, err
+		}
 		res, err := query.Run(ctx, store, reg, src, args, storage.QueryOptions{MaxRows: scriptQueryMaxRows})
 		if err != nil {
 			return nil, err

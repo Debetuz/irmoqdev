@@ -173,11 +173,12 @@ Platforma (IRMOQ):
   xossalari va fayli oçiladi, nusxa, nom va öçiriş işlaydi. Holati bazada nom böyiça saqlanadigan obyektning (reglament işi,
   yangilaş işlovi, almaşuv rejasi, nusxali dataset) holati bölsa nomi özgartirilmaydi. Yangi tur yana tuşib qolmasligini
   `TestConfiguratorTree_CoversLoaderKinds` tekşiradi. Testlar: `api/configurator_kinds_test.go`, `TestUI_ConfiguratorTreeKinds` (0.63.4 da çiqdi).
-- [ ] O45. PostgreSQL: davr yopuvçi hujjat skripti oy jamini `query.run` bilan öqisa va şu payt boşqa hujjat öşa oyga ötsa, oy eski
-  jam bilan yopilişi mumkin. `query.run` kalitlari qulflanmaydi (`posting/query.go`): oddiy ötkazişda ham şunday, tahrirda
-  esa 0.63.0 - 0.63.3 dagi erta qulf buni yopib turardi (O35 da olib taşlandi). Koddan topildi (Codex, 2026-12-29),
-  sinalmagan. Yeçim variantlari: yopuvçi hujjat sörovlarini sozlamalar qulfi ostida qayta öqib solişturiş yoki faqat yopiladigan
-  davr surilganda erta qulf.
+- [x] O45. Davr yopuvçi hujjat skripti oy jamini `query.run` bilan öqigandan keyin öşa oyga boşqa hujjat ötsa (bekor qilinsa,
+  tahrirlansa), oy eski jam bilan yopilardi. SQLite'da ham bor edi: skript tranzaksiyadan oldin işlaydi. Endi birinçi sörovdan
+  oldin davrdagi ötkazilgan hujjatlar izi (soni va versiyalari yiğindisi) olinadi va Commit oldidan sozlamalar qulfi ostida
+  solişturiladi, farq bölsa hammasi boşidan (`posting/closecheck.go`, `storage.PostedStamper`). Çegarasi: hujjatsiz
+  yoziladigan maʼlumot (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_Query*`,
+  `TestClosing_LaterMonthDoesNotRestart` (hali çiqmagan).
 - [ ] O46. Davr yopuvçi hujjatni bekor qiliş taqiqlaş sanasini bosib ketişi mumkin: `unpostOnce` (`document/document.go`) sanani
   tranzaksiyadan oldin öqib, `reopen` ni hal qiladi, qulf ostida qayta solişturmaydi. Şu orada administrator sanani oldinga
   sursa, bekor qiliş uni avvalgi yopilişga qaytaradi. Eskidan bor, Codex SQLite'da takrorladi (2026-12-29). Yeçim:

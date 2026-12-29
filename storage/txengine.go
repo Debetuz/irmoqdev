@@ -145,6 +145,7 @@ type TxEngine struct {
 	pending  map[string]string  // özimiz yozganlari: bazaga Commit oldidan, yolg'iz qulf ostida tuşadi
 	done     bool
 	seq      []SequenceKey
+	checks   []func(ctx context.Context, tx Tx) error // BeforeCommit
 }
 
 // BeginEngine - tranzaksiya oçadi. Oldingi urinişda maʼlum bölgan kalitlar boşida, bitta tartibda olinadi. ctx - amalniki;
@@ -405,6 +406,11 @@ func (e *TxEngine) finish(ctx context.Context) error {
 	if err := e.sameSettings(ctx, ss); err != nil {
 		return err
 	}
+	for _, check := range e.checks {
+		if err := check(ctx, e.tx); err != nil {
+			return err
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(e.pending)) {
 		if err := ss.SetSetting(ctx, key, e.pending[key]); err != nil {
 			return err
@@ -456,6 +462,16 @@ func (e *TxEngine) Find(ctx context.Context, q Query) ([]Record, error) {
 func (e *TxEngine) Count(ctx context.Context, q Query) (int64, error) {
 	n, err := e.rd.Count(e.Context(ctx), q)
 	return n, e.fail(err)
+}
+
+// PostedStamp - storage.PostedStamper.
+func (e *TxEngine) PostedStamp(ctx context.Context, q Query) (PostedStamp, error) {
+	ps, ok := e.tx.(PostedStamper)
+	if !ok {
+		return PostedStamp{}, e.fail(fmt.Errorf("bu ombor PostedStamp ni qöllamaydi: %T", e.tx))
+	}
+	st, err := ps.PostedStamp(e.Context(ctx), q)
+	return st, e.fail(err)
 }
 
 func (e *TxEngine) RunQuery(ctx context.Context, plan *PlanQuery, args map[string]any, opts QueryOptions) (*QueryResult, error) {
@@ -666,6 +682,11 @@ func (p *partTx) Rollback(context.Context) error {
 // GuardSettings - qulf Commit oldiga qoldiriladi (AGENTS 86). Umumiymi yoki yolg'iz - finish hal qiladi: qism sozlama yozgan
 // bölsa yolg'iz.
 func (p *partTx) GuardSettings(context.Context, bool) error { return nil }
+
+// BeforeCommit - storage.CommitChecker: sozlamalar qulfi finish'da olinadi, tekşiruv ham öşa yerda.
+func (p *partTx) BeforeCommit(check func(ctx context.Context, tx Tx) error) {
+	p.e.checks = append(p.e.checks, check)
+}
 
 func (p *partTx) Setting(ctx context.Context, key string) (string, bool, error) {
 	return p.e.Setting(ctx, key)

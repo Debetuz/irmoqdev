@@ -253,7 +253,8 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// so'raydigan shakli: o'qilgan har bir kalit reads'da qoladi, 4-qadamda
 	// qulflanadi va 5-qadamda qayta tekshiriladi (Prefetch bilan bir xil
 	// kafolat, lekin skript kalitlarni oldindan e'lon qilmaydi).
-	sctx, reads, lreads, err := scriptContext(ctx, reg, store, in, scriptPrefetch)
+	closing := &closingReads{reg: reg, in: in}
+	sctx, reads, lreads, err := scriptContext(ctx, reg, store, in, scriptPrefetch, closing)
 	if err != nil {
 		return nil, false, err
 	}
@@ -631,6 +632,14 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 	// ketardi. Umumiy qulf bilan qayta öqiladi (yozuvçi kutadi), davr yopuvçi hujjat taqiqlaş sanasini şu yerda yozadi.
 	if _, ok := tx.(storage.SettingsStore); ok {
 		if err := storage.GuardSettings(ctx, tx, in.Document.ClosesPeriod); err != nil {
+			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
+		if cc, ok := tx.(storage.CommitChecker); ok {
+			cc.BeforeCommit(closing.recheck)
+		} else if err := closing.recheck(ctx, tx); errors.Is(err, storage.ErrTxRestart) {
+			rollback()
+			return nil, false, nil
+		} else if err != nil {
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 		if err := storage.CheckPeriodLock(ctx, tx, in.Period); err != nil {
@@ -1117,7 +1126,7 @@ func buildCalcRecords(in Input, calcs []businesslogic.CalcEntry) (map[string][]s
 }
 
 // scriptContext - o'tkazish skripti konteksti (B53: otladchik ham shundan foydalanadi).
-func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, in Input, scriptPrefetch map[string]interface{}) (businesslogic.ScriptContext, *balanceReads, *ledgerReads, error) {
+func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, in Input, scriptPrefetch map[string]interface{}, closing *closingReads) (businesslogic.ScriptContext, *balanceReads, *ledgerReads, error) {
 	consts, err := LoadConstants(ctx, reg, store)
 	if err != nil {
 		return businesslogic.ScriptContext{}, nil, nil, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
@@ -1148,7 +1157,7 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 		Accounts:           accounts.resolve,
 		// So'rov tili (2026-09-23): tranzaksiyadan OLDIN o'qiydi, qulflanmaydi —
 		// qarang query.go (qoldiq nazorati uchun `balances` ishlatiladi).
-		Query: newScriptQuery(ctx, reg, store),
+		Query: newScriptQuery(ctx, reg, store, closing),
 	}
 	return sctx, reads, lreads, nil
 }

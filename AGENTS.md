@@ -1284,6 +1284,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     adds or deletes it checks that day (`storage.CheckRegistrationLock`). A
     closing document checks its rows against the previous lock date: before it
     moves the date when posting, after it puts the date back in `Unpost`.
+    What a closing script read with `query.run` is not locked: the posted
+    documents of the period are stamped before its first query and compared
+    under the exclusive settings lock (`posting/closecheck.go`; in a
+    `TxEngine` through `storage.CommitChecker`). Do not take that lock early
+    instead.
     Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
     for a second connection and waits for itself when the pool has one. Read
@@ -1300,7 +1305,8 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestCalcRecalculate_ChangedMeanwhile`,
     `TestCalcRecalculate_WaitsForUnpost`,
     `TestCalcRecalculate_LockedMeanwhile`, `TestPost_LockedRegistration`,
-    `TestClosing_LockedRegistration`, `TestTxEngine_SettingsLockLast` and
+    `TestClosing_LockedRegistration`, `TestClosing_QueryRecheckedUnderLock`,
+    `TestTxEngine_SettingsLockLast` and
     `TestEdit_ClosingDoesNotBlockPosting` show it.
 
 87. **PostgreSQL is opened with `postgres.OpenDB`, never `sql.Open` (2026-12-29).**

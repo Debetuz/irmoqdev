@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Oy yopilayotganda öşa oyga ötgan hujjat endi hisobdan tuşib qolmaydi (O45).** Davr yopuvçi hujjat (`closes_period`) skripti
+  jamni `query.run` bilan öqigandan keyin boşqa foydalanuvçi şu oyga hujjat ötkazsa, bekor qilsa yoki tahrirlasa, oy eski jam
+  bilan yopilardi. Endi platforma buni yozişdan oldin payqaydi va yopişni yangi maʼlumot bilan özi qaytadan bajaradi. Keyingi
+  oy hujjatlari xalaqit bermaydi. Oy hujjatlari uzluksiz özgarib tursa, besh urinişdan keyin yopiş rad etiladi.
+
 ## 0.63.4 (2026-12-29)
 
 **Yangilaşdan oldin**
