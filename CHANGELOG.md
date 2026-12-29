@@ -7,12 +7,21 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi reliz
 
+**Yangilaşdan oldin**
+
+- **Oyni yopuvçi hujjat (`closes_period`) skripti**: `period` va `header.date` endi hujjat soati emas, yopiladigan kunning oxiri
+  (`23:59:59.999999`). Hujjatning öz sanasi va harakatlari surilmaydi. Hujjat interfeysdan kiritilib, soati qölda özgartirilmagan
+  bölsa (`23:59:59`), natija özgarmaydi.
+
 **Tuzatildi**
 
 - **Oy yopilayotganda öşa oyga ötgan hujjat endi hisobdan tuşib qolmaydi (O45).** Davr yopuvçi hujjat (`closes_period`) skripti
   jamni `query.run` bilan öqigandan keyin boşqa foydalanuvçi şu oyga hujjat ötkazsa, bekor qilsa yoki tahrirlasa, oy eski jam
   bilan yopilardi. Endi platforma buni yozişdan oldin payqaydi va yopişni yangi maʼlumot bilan özi qaytadan bajaradi. Keyingi
   oy hujjatlari xalaqit bermaydi. Oy hujjatlari uzluksiz özgarib tursa, besh urinişdan keyin yopiş rad etiladi.
+- **Oy soat 10:00 da yopilsa, şu kunning keçqurungi hujjatlari ham hisobga kiradi (O45).** Taqiqlaş sanasi butun kunni yopardi,
+  skript esa faqat hujjat soatigaça öqirdi: 19:00 dagi hujjat yopilgan oyda qolib, jamga kirmasdi. Şu kunning keçqurunida
+  buzilgan ketma-ketlik ham endi yopişni töxtatadi.
 - **Oy yopilişini bekor qiliş administrator hozirgina qöygan taqiqlaş sanasini almaştirmaydi (O46).** Sana keyinga surilgan
   bölsa bekor qiliş rad etiladi, olib taşlangan bölsa şundayligiça qoladi.
 

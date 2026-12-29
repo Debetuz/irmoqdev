@@ -42,7 +42,7 @@ func (c *closingReads) stamps(ctx context.Context, ps storage.PostedStamper) (ma
 		// Keyingi davr hujjatlari hisobga olinmaydi: aks holda band bazada yopiliş tugamasdi. Hisob-kitob yozuvi esa hujjat
 		// sanasidan boşqa kunga yozilişi mumkin (registration_period).
 		if len(c.reg.Documents[name].PostCalcRegisterDefs()) == 0 {
-			where = append(where, storage.Condition{Column: metadata.DocumentDateColumn, Op: storage.OpLte, Value: c.in.Period})
+			where = append(where, storage.Condition{Column: metadata.DocumentDateColumn, Op: storage.OpLte, Value: storage.ClosedThrough(c.in.Period)})
 		}
 		st, err := ps.PostedStamp(ctx, storage.Query{Table: postgres.DocumentTable(name), Where: where})
 		if err != nil {

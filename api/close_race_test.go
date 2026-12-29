@@ -20,15 +20,19 @@ import (
 
 // closeSumReg - Close skripti jamni query.run bilan öqib, Total registriga yozadi.
 func closeSumReg(t *testing.T) *metadata.SchemaRegistry {
-	return rvLoad(t, fstest.MapFS{
+	return rvLoad(t, closeSumFiles("SELECT m.amount AS s FROM Register.Money AS m", "{}"))
+}
+
+func closeSumFiles(query, args string) fstest.MapFS {
+	return fstest.MapFS{
 		"documents/close.yaml": rvFile("kind: document\nname: Close\ncloses_period: true\nheader:\n  - {name: key, type: string, length: 10}\npost_info_registers: [Total]\n" +
-			"script_inline: |\n  s := decimal(\"0\")\n  for r in query.run(\"SELECT m.amount AS s FROM Register.Money AS m\", {}) { s += r.s }\n" +
+			"script_inline: |\n  s := decimal(\"0\")\n  for r in query.run(\"" + query + "\", " + args + ") { s += r.s }\n" +
 			"  records.Total.add({k: header.key, v: s})\n"),
 		"documents/memo.yaml": rvFile("kind: document\nname: Memo\nheader:\n  - {name: sum, type: decimal, precision: 15, scale: 2}\npost_registers: [Money]\n" +
 			"script_inline: |\n  movements.Money.add({movement_kind: \"receipt\", k: \"x\", amount: decimal(header.sum)})\n"),
 		"registers/money.yaml":             rvFile("kind: register\nname: Money\ntype: balance\ndimensions:\n  - {name: k, type: string, length: 10}\nlock_order: [k]\nresources:\n  - {name: amount, type: decimal, precision: 15, scale: 2}\n"),
 		"information_registers/total.yaml": rvFile("kind: information_register\nname: Total\nperiodic: false\nrecorder: true\ndimensions:\n  - {name: k, type: string, length: 10}\nfields:\n  - {name: v, type: decimal, precision: 15, scale: 2}\n"),
-	})
+	}
 }
 
 type hookSQLite struct {
@@ -101,6 +105,8 @@ func TestClosing_QuerySeesLatePosting(t *testing.T) {
 			unpost(e, id)
 			e.ok("POST", "documents/Memo/"+draft+"/post", map[string]any{})
 		}, "20.00"},
+		// Yopiliş soat 10:00 da, taqiqlaş sanasi esa butun kunniki.
+		{"yopilgan kunning keçqurunida", func(e *repostEnv, _, _ string) { e.newPosted("Memo", memoBody("2026-01-31T19:00:00Z", "5")) }, "15.00"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			eachStore(t, closeSumReg, func(t *testing.T, e *repostEnv, pg bool) {
@@ -115,6 +121,48 @@ func TestClosing_QuerySeesLatePosting(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Yopuvçi hujjat skripti `period` va `header.date` da kun oxirini köradi: taqiqlaş sanasi butun kunni yopadi, soat 10:00 gaça
+// öqilgan jam esa keçqurungi hujjatni taşlab ketardi. Hujjatning özi surilmaydi (AGENTS 70).
+func TestClosing_ScriptSeesWholeDay(t *testing.T) {
+	const at = "2026-01-31T10:00:00Z"
+	for _, bound := range []string{"period", "header.date"} {
+		t.Run(bound, func(t *testing.T) {
+			eachStore(t, func(t *testing.T) *metadata.SchemaRegistry {
+				return rvLoad(t, closeSumFiles("SELECT m.amount AS s FROM Register.Money AS m WHERE m.period <= &To", "{To: "+bound+"}"))
+			}, func(t *testing.T, e *repostEnv, pg bool) {
+				e.newPosted("Memo", memoBody("2026-01-10T10:00:00Z", "10"))
+				e.newPosted("Memo", memoBody("2026-01-31T19:00:00Z", "5"))
+				e.newPosted("Memo", memoBody("2026-01-31T23:59:59.5Z", "2"))
+				e.newPosted("Memo", memoBody("2026-02-01T00:00:00Z", "100"))
+				id := e.newPosted("Close", closeBody(at, "a"))
+				e.wantTotal("17.00")
+				if d := e.get("Close", id)["date"]; d != at {
+					t.Errorf("hujjat sanasi %v", d)
+				}
+			})
+		})
+	}
+}
+
+// Ketma-ketlik yopilayotgan kunning keçqurunida buzilgan bölsa ham davr yopilmaydi.
+func TestClosing_SequenceBrokenLaterThatDay(t *testing.T) {
+	ctx := context.Background()
+	eachStore(t, closeReg, func(t *testing.T, e *repostEnv, pg bool) {
+		id := e.create("documents/Close", closeBody("2026-01-31T10:00:00Z", "a"))
+		for _, tc := range []struct {
+			from string
+			code int
+		}{{"2026-01-31T19:00:00Z", 409}, {"2026-02-01T00:00:00Z", 200}} {
+			if err := e.srv.Store.(storage.SettingsStore).SetSetting(ctx, storage.SettingSequenceFrom, tc.from); err != nil {
+				t.Fatal(err)
+			}
+			if c, r := e.call("POST", "documents/Close/"+id+"/post", map[string]any{}); c != tc.code || c == 409 && r["code"] != "sequence_broken" {
+				t.Errorf("%s: %d %v", tc.from, c, r)
+			}
+		}
+	})
 }
 
 // Keyingi oy hujjati yopilişni qayta boşlatmaydi: band bazada yopiliş tugamay qolmasin.

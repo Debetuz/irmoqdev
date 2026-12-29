@@ -308,7 +308,8 @@ yoki `decimal(...)` (float rad etiladi, AGENTS.md qoida 1).
 **ATAYLAB cheklov:** so'rov TRANZAKSIYADAN OLDIN bajariladi va kalitlari QULFLANMAYDI — natija "suratga olingan holat". Qoldiq nazorati uchun
 `balances.<Registr>.get(...)` (u qulfdan keyin qayta o'qiladi — Smart Retry), `query.run` emas. `query.run` faqat SELECT bajaradi, shuning uchun skript so'rov orqali
 hech narsa o'zgartira olmaydi. Istisno - davr yopuvçi hujjat (`closes_period`): u öqigandan keyin davrdagi hujjatlar özgarsa,
-skript yangi maʼlumot bilan qaytadan işlaydi (`posting/closecheck.go`).
+skript yangi maʼlumot bilan qaytadan işlaydi (`posting/closecheck.go`). Bunday hujjatda `period` va `header.date` - yopiladigan
+kunning oxiri: `WHERE m.period <= &To`, `{To: period}` keçqurungi hujjatlarni ham oladi.
 
 Testlar: `businesslogic/query_test.go` (turlar, parametrlar, xatolar — soxta runner bilan), `posting/query_script_test.go` (haqiqiy SQLite: skript
 narxni so'rov bilan oladi, harakat summasi 3 × 12.50 = 37.50; topilmagan tovarda `reject`). Hujjatlar: `AGENTS.md` 14-qoida,

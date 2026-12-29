@@ -1288,7 +1288,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     documents of the period are stamped (id and version of each) before its
     first query and compared under the exclusive settings lock
     (`posting/closecheck.go`; in a `TxEngine` through
-    `storage.CommitChecker`). Do not take that lock early instead. `Unpost` of a closing document compares the lock date it decided
+    `storage.CommitChecker`). Do not take that lock early instead. The lock
+    date closes a whole day, so everything a closing document reads goes
+    through one bound, `storage.ClosedThrough`: the script's `period` and
+    `header.date`, the stamp and the sequence check; the document itself is
+    not moved (rule 70). `Unpost` of a closing document compares the lock date it decided
     on with the one under the lock.
     Inside an open
     transaction nothing is read through `storage.Engine`: that asks the pool
@@ -1307,6 +1311,7 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `TestCalcRecalculate_WaitsForUnpost`,
     `TestCalcRecalculate_LockedMeanwhile`, `TestPost_LockedRegistration`,
     `TestClosing_LockedRegistration`, `TestClosing_QueryRecheckedUnderLock`,
+    `TestClosing_ScriptSeesWholeDay`,
     `TestUnpostClosing_LockDateMovedMeanwhile`,
     `TestTxEngine_SettingsLockLast` and
     `TestEdit_ClosingDoesNotBlockPosting` show it.

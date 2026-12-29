@@ -176,9 +176,9 @@ Platforma (IRMOQ):
 - [x] O45. Davr yopuvçi hujjat skripti oy jamini `query.run` bilan öqigandan keyin öşa oyga boşqa hujjat ötsa (bekor qilinsa,
   tahrirlansa), oy eski jam bilan yopilardi. SQLite'da ham bor edi: skript tranzaksiyadan oldin işlaydi. Endi birinçi sörovdan
   oldin davrdagi ötkazilgan hujjatlar izi (id va versiya juftlari) olinadi va Commit oldidan sozlamalar qulfi ostida
-  solişturiladi, farq bölsa hammasi boşidan (`posting/closecheck.go`, `storage.PostedStamper`). Çegarasi: hujjatsiz
-  yoziladigan maʼlumot (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_Query*`,
-  `TestClosing_LaterMonthDoesNotRestart` (hali çiqmagan).
+  solişturiladi, farq bölsa hammasi boşidan (`posting/closecheck.go`, `storage.PostedStamper`). Skript, ketma-ketlik va
+  qayta tekşiruv yopiladigan kunning oxirigaça oladi (`storage.ClosedThrough`). Çegarasi: hujjatsiz yoziladigan maʼlumot
+  (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_*` (hali çiqmagan).
 - [x] O46. Davr yopuvçi hujjatni bekor qiliş administrator şu orada qöygan taqiqlaş sanasini bosib ketmaydi: `unpostOnce` sanani
   sozlamalar qulfi ostida qayta öqiydi, özgargan bölsa hammasini boşidan hal qiladi. Test:
   `TestUnpostClosing_LockDateMovedMeanwhile` (hali çiqmagan).

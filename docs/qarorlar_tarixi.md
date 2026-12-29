@@ -6686,6 +6686,9 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   sozlamalarning yolğiz qulfi ostida solişturiladi. Avval soni va versiyalari yiğindisi solişturilardi: bitta hujjat bekor
   qilinib, örniga boşqasi ötsa ikkalasi ham özgarmasdi (tekşiruvda topildi). Juftlar xeşlari qöşiladi, 500 000 hujjat -
   0,3-0,4 soniya. Sörov bermagan skript heç narsa tölamaydi.
+- **Bitta çegara - kun oxiri.** Taqiqlaş sanasi butun kunni yopadi, hujjat esa soat 10:00 da bölişi mumkin. Skriptdagi `period` va
+  `header.date`, ketma-ketlik va iz `storage.ClosedThrough` dan foydalanadi. Rad etilgan: hujjatning özini 23:59:59 ga suriş -
+  API bergan sana özgartirilmaydi (AGENTS 70).
 - **Rad etilgan**: (a) sörovlarni qulf ostida qayta bajariş - tranzaksiya öz harakatlarini ham köradi, natija doim farq qilardi;
   (b) sozlamalar qulfini boşida oliş - hamma ötkazişni kuttirardi va qulflar tartibini buzardi (O35, AGENTS 86).
 - **Keyingi davr hujjatlari hisobga olinmaydi**, aks holda band bazada yopiliş tugamasdi. Hisob-kitob registriga yozadigan hujjat

@@ -19,7 +19,15 @@ var ErrSequenceBroken = errors.New("hujjatlar ketma-ketligi buzilgan")
 
 const periodClosePrefix = "period_close:"
 
-// CheckSequence — ketma-ketlik `period` gacha (shu payt ham) buzilgan bo'lsa ErrSequenceBroken.
+// ClosedThrough - davr yopuvçi hujjat yopadigan oxirgi payt. Taqiqlaş sanasi butun kunni yopadi, şuning uçun hujjat soat
+// 10:00 da bölsa ham skript öqişi, ketma-ketlik va qayta tekşiruv (posting/closecheck.go) şu paytgaça oladi. Mikrosoniya -
+// PostgreSQL aniqligi: nanosoniya bilan qiymat keyingi kunga yaxlitlanardi.
+func ClosedThrough(period time.Time) time.Time {
+	y, m, d := period.UTC().Date()
+	return time.Date(y, m, d, 23, 59, 59, 999999000, time.UTC)
+}
+
+// CheckSequence — ketma-ketlik `period` kunining oxirigaça buzilgan bo'lsa ErrSequenceBroken.
 func CheckSequence(ctx context.Context, store any, period time.Time) error {
 	ss, ok := store.(SettingsStore)
 	if !ok {
@@ -33,8 +41,8 @@ func CheckSequence(ctx context.Context, store any, period time.Time) error {
 	if err != nil {
 		return fmt.Errorf("ketma-ketlik belgisi noto'g'ri saqlangan (%q): %w", v, err)
 	}
-	if !from.After(period) {
-		return &SequenceError{From: from.UTC(), To: period,
+	if to := ClosedThrough(period); !from.After(to) {
+		return &SequenceError{From: from.UTC(), To: to,
 			Err: fmt.Errorf("%w: %s dan buzilgan - avval ketma-ketlikni tiklang, keyin davrni yoping", ErrSequenceBroken, from.UTC().Format("02.01.2006 15:04"))}
 	}
 	return nil

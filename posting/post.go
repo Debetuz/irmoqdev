@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -1135,6 +1136,14 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 	if in.BalancesUpTo != nil {
 		balances = upToEngine{Engine: store, to: *in.BalancesUpTo}
 	}
+	period, header := in.Period, in.Header
+	if in.Document.ClosesPeriod { // skript yopiladigan butun kunni körsin; hujjatning öz sanasi surilmaydi (AGENTS 70)
+		period = storage.ClosedThrough(in.Period)
+		if header[metadata.DocumentDateColumn] != nil {
+			header = maps.Clone(header)
+			header[metadata.DocumentDateColumn] = period
+		}
+	}
 	reads := newBalanceReads(ctx, reg, balances)
 	// Hisoblar (2026-09-18) — bazadagi hisoblar rejasidan: oldindan belgilangan
 	// va buxgalter dasturda qo'shgan hisoblar birdek (qarang accounts.go).
@@ -1142,7 +1151,7 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 	lreads := newLedgerReads(ctx, reg, balances, accounts)
 	sctx := businesslogic.ScriptContext{
 		Ctx:                ctx,
-		Header:             in.Header,
+		Header:             header,
 		Sections:           in.Sections,
 		Prefetch:           scriptPrefetch,
 		Balances:           reads.read,
@@ -1153,7 +1162,7 @@ func scriptContext(ctx context.Context, reg *metadata.SchemaRegistry, store stor
 		Operative:          in.Operative,
 		DocumentID:         in.DocumentID,
 		Constants:          consts,
-		Period:             in.Period,
+		Period:             period,
 		Accounts:           accounts.resolve,
 		// So'rov tili (2026-09-23): tranzaksiyadan OLDIN o'qiydi, qulflanmaydi —
 		// qarang query.go (qoldiq nazorati uchun `balances` ishlatiladi).

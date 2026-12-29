@@ -80,7 +80,7 @@ var LangRef = []LangItem{
 	{Name: "document_id", Kind: "global", Contexts: []string{CtxPosting, CtxPrint}, Signature: "document_id",
 		Doc: doc("Идентификатор проводимого документа.", "Ўтказилаётган ҳужжат идентификатори.")},
 	{Name: "period", Kind: "global", Contexts: []string{CtxPosting}, Signature: "period",
-		Doc: doc("Дата проведения (RFC3339).", "Ўтказиш санаси (RFC3339).")},
+		Doc: doc("Дата проведения (RFC3339). В документе, закрывающем период, - конец его дня.", "Ўтказиш санаси (RFC3339). Даврни ёпувчи ҳужжатда - шу куннинг охири.")},
 	{Name: "doc_movements", Kind: "global", Contexts: []string{CtxPosting}, When: WhenExtension, Signature: "doc_movements.<Регистр>",
 		Doc: doc("Только в расширении документа: движения, уже записанные основным скриптом.", "Фақат ҳужжат кенгайтмасида: асосий скрипт ёзган ҳаракатлар.")},
 
