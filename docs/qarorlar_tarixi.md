@@ -6737,8 +6737,12 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Qabul raqami maʼlumot bilan bitta tranzaksiyada.** Alohida yozilganda ikki server qabul qilgan eski xabar yangisining ustiga
   yozilardi, raqam esa kattasida qolardi: yangi mazmun qayta söralmasdi. Boşida öqilgan raqam özgargan bölsa xabar rad etiladi.
 - **Qulflar tartibi bitta**: hujjat qatori, qayta ötkaziş navbati, tiklaş yozuvi, almaşuv tuguni. Boşqa tartib - deadlock.
-- **Sinxronlaşda band hujjat faqat yuborişni töxtatadi**: qabul bajariladi, xato (`exchange_busy`) oxirida qaytadi.
-- **Buzilgan tiklaş yozuvi kutilmaydi**: uni heç narsa yakunlamaydi. Hujjat qoralama bölib ketadi.
+- **Sinxronlaşda band hujjat faqat öz yönalişini töxtatadi**: javob 200, `busy` da `exchange_busy` va hujjat. 409 qaytarilsa, qabul
+  qilinib ötmagan hujjatlar röyxati yöqolardi.
+- **Oxirgi qöllangan xabar yutadi.** Bir hujjat ikki bazada tahrirlangan bölsa, odatda `/sync` ni boşlagan bazaning tahriri qoladi:
+  u avval yuboradi. Uning yuborişi band hujjat sababli töxtagan bölsa, avval qabul qiladi va nariği bazaning tahriri qoladi.
+- **Navbat nusxasi saqlanmaydi**: har hujjatda, hujjat va tiklaş yozuvidan keyin bazadan öqiladi. Narxi - O53.
+- **Buzilgan tiklaş yozuvi kutilmaydi**: uni heç narsa yakunlamaydi. Hujjat qoralama bölib ketadi, jurnalga xato yoziladi (O52).
 - **Rad etilgan**: (a) natijani kutmay ötkazilgan deb yuboriş va keyin tuzatiş: uçinçi baza taşqi xabarni (`outbox`) yuborib ulguradi,
   uni qaytarib bölmaydi; (b) hujjatni xabardan tuşirib qoldiriş: unga havola qilgan hujjat oldin yetib borişi mumkin.
 - **O25.** Izsiz navbat (0.61) ötkazilgan mazmunni bilmaydi: qölda ötkazişga şu bazadagi kelişuv şart. «Davom etiş» qoidasi özgarmadi.

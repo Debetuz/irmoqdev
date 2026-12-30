@@ -83,7 +83,9 @@ Platforma (IRMOQ):
   jurnalga yoziladi (`settleQueued`). Tugun holati qulf ostida qayta öqilib yoziladi (`updateNode`, `api/exchange.go`): uzoq
   çiqariş boşqa server qabul qilgan tasdiqni (`AckedUpto`) orqaga qaytarmaydi. Qabul raqami (`ReceivedUpto`) hujjatlar bilan bitta
   tranzaksiyada tekşiriladi va yoziladi (`changeNode`): ikki server bir vaqtda qabul qilgan eski xabar yangisini almaştirmaydi.
-  Band hujjat `/sync` ning qabul qismini töxtatmaydi, xatoda hujjat raqami bor. Testlar: `TestExchange_TwoServers*`.
+  Band hujjat `/sync` ning qolgan qismini töxtatmaydi: javob 200, `busy` da sabab va hujjat, ötmagan hujjatlar (`post_errors`) ham
+  körinadi. Navbat har hujjatda bazadan öqiladi (`queueReader`, `api/repost.go`): xabar tuzilayotganda navbatdan çiqqan hujjat
+  ötkazilgan bölib ketmaydi. Testlar: `TestExchange_TwoServers*`, `TestUI_ExchangeSyncBusy`.
 - [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
   (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
   mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).
@@ -200,6 +202,12 @@ Platforma (IRMOQ):
   topilgan, sinalmagan (Codex 12-qism, 2026-12-30).
 - [ ] O51. Past. Yangilanişdan oldin login böyiça yozilgan kalit bilan takror kelgan sörov yangi hisoblanadi va ikkinçi marta
   bajarilişi mumkin (O16 çegarasi, 24 soat). Yeçim varianti: saqlangan javob örniga 409 (`api/idempotency.go`).
+- [ ] O52. Past. Tiklaş yozuvi buzilgan hujjat qoralama qoladi va şunday boşqa bazaga ketadi, qayta ötkaziş navbatiga tuşmaydi:
+  faqat dastur jurnalida xato bor (`openUnposted`, `api/unposted.go`). Yeçim varianti: işga tuşişda (`interrupted`) kalitdagi
+  hujjatni sababi bilan navbatga qöyiş.
+- [ ] O53. Past. Almaşuv xabari har qoralama uçun navbatni bazadan qayta öqiydi (`queueReader`, `api/repost.go`). Navbatda 5000
+  hujjat bölsa (1 MB) bu SQLite'da 3,5 s, PostgreSQL'da 17 s (ölçandi, 2026-12-30). Yeçim varianti: navbatning hamma yozuvçisi
+  bitta tranzaksiyada navbat raqamini oşiradi, öqiydigan avval raqamni solişturadi.
 - [x] O47. Import oynasi (`importDialog`, `api/ui/app.js`; Codex, 2026-12-29): yangi fayl öqilayotganda avvalgisining jadvali va
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`

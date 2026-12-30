@@ -12,7 +12,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hujjatga va 0.61 dan qolgan navbatdagi kelişilmagan hujjatga kelişuv kerak.
 - **Bitta bazada ikki server va bazalar almaşuvi (O23).** Bir server xabar qabul qilayotganda ikkinçisi boşqa bazaga xabar bersa,
   hujjat u yerga oraliq holatda ketardi. Endi xabar berilmaydi (409 `exchange_busy`, xatoda hujjat raqami
-  bilan), keyingi sinxronlaş uni yuboradi. Boşqa bazadan qabul qiliş şu paytda ham bajariladi.
+  bilan), keyingi sinxronlaş uni yuboradi. Sinxronlaşda boşqa bazadan qabul qiliş baribir
+  bajariladi: javob 200, `busy` maydonida band hujjat, oynada u ötmagan hujjatlar bilan birga körinadi.
+- **Navbatdan çiqqan hujjat boşqa bazaga ötkazilgan bölib ketmaydi (O23).** Xabar tuzilayotganda manba hujjatni bekor qilsa,
+  uçinçi bazada u ötkazilganiça qolardi. Bir serverda ham şunday bölişi mumkin edi.
+- **Band hujjatning yangi mazmuni ötmasa, u navbatga tuşadi (O23).** Ilgari hujjat ogohlantirişsiz qoralama bölib qolardi.
 - **Ikki server bir vaqtda qabul qilgan xabarlar (O23).** Eski xabar yangisidan keyin yozilsa, hujjatning oxirgi mazmuni yöqolardi va
   qayta kelmasdi. Endi keçikkan xabar rad etiladi (409 `stale_state`) va keyingi sinxronlaşda qayta tekşiriladi.
 - **Öçirişga belgilangan hujjat navbatdan şu tranzaksiyaning özida çiqadi (O23).** Ilgari ikkinçi server ikki yoziş orasida uni
