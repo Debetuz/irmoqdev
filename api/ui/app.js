@@ -2073,7 +2073,7 @@ function applyCmdPanel(root, cp) {
   const els = [...root.querySelectorAll("[data-cmd]")];
   if (document.body.classList.contains("form-preview")) {
     const seen = new Map();
-    for (const e of els) if (!seen.has(e.dataset.cmd)) seen.set(e.dataset.cmd, e.textContent.trim() || e.title || e.dataset.cmd);
+    for (const e of els) if (e.dataset.cmd !== "movements" && !seen.has(e.dataset.cmd)) seen.set(e.dataset.cmd, e.textContent.trim() || e.title || e.dataset.cmd);
     parent.postMessage({ type: "irmoq-cmd-list", cmds: [...seen].map(([key, label]) => ({ key, label })) }, location.origin);
   }
   if (!cp) return;

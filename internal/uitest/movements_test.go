@@ -131,3 +131,20 @@ func TestUI_MovementsWithoutChart(t *testing.T) {
 	p.until("oyna", `(showMovements(metaOf("documents", "Receipt"), `+js(id)+`, "x"), true)`)
 	p.until("provodka", `document.querySelectorAll(".moves-dialog [role=tab]").length === 1 && document.querySelector(".moves-dialog").textContent.replace(/\s/g, "").includes("40000")`)
 }
+
+// Buyruqlar paneli dizayneri jonli formadagi hamma tugmani röyxatga qöşadi: sxema ularning kalitini taniydi, saqlaş xatosiz.
+func TestUI_CommandPanelDesignerSave(t *testing.T) {
+	a := startApp(t)
+	a.receiptID(a.seed(), "10", true)
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt", `document.querySelectorAll("#tree .tl").length > 5`)
+	p.until("dizayner", `(openCmdPanelDesigner("document", "Receipt"), true)`)
+	p.until("jonli forma", `!!(cp && cp.frame && cp.frame.contentDocument?.querySelector('main [data-cmd="moves"]'))`)
+	p.until("nomlar", `cp.cmds.every((c) => c.label && !c.label.startsWith("cfg.")) && cp.cmds.some((c) => c.key === "moves") && cp.cmds.some((c) => c.key === "post_close")`)
+	p.until("yaşiriş va saqlaş", `(async () => { cp.hidden.add("moves"); await cpSave(); return !cp.dirty; })()`)
+	a.fileHas("documents/receipt.yaml", "moves")
+	if len(p.dialog) > 0 {
+		t.Fatalf("saqlaş rad etildi: %v", p.dialog)
+	}
+}

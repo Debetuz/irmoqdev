@@ -32,6 +32,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   ötkazilgan hujjat formasida oçiladi: provodkalar birinçi varaqda, registrlar keyingilarida. Buxgalteriyasi yöq dasturda tugma
   «Harakatlar» deb yoziladi. Öqiş huquqi yöq registr oynada körinmaydi. Harakat yozmaydigan hujjatda tugma yöq.
 - **Tor ekranda «Yana» menyusi ekrandan çiqib ketmaydi.** Tugma yangi qatorga tuşganda ham öng çetda turadi.
+- **Hujjat buyruqlar panelini Konfiguratorda saqlaş.** Oxirgi hujjatda «Ötkaziş va yopiş» tugmasi yoki harakatlar bölsa, saqlaş
+  «buyruq kaliti nomaʼlum» deb rad etilardi. Panelga `post_close` va `moves` kalitlari qöşildi.
 - **Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi yöq odamda** hujjatlar röyxati va harakatlar «Huquq yöq» xatosisiz oçiladi:
   nom örnida qisqa ID çiqadi.
 
