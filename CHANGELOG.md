@@ -19,6 +19,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   maydon yuborilmaganda ham element yozilmasdi (403): platforma uni özi böş qiymat bilan töldirib, keyin foydalanuvçi yozdi
   deb hisoblardi. Endi böş qiymat yoziladi, javobda maydon körinmaydi. Yaşirin maydonni foydalanuvçining özi yuborsa,
   avvalgidek 403.
+- **Yaşirin maydondagi band qiymat xato matnida çiqmaydi.** Skript (`before_write`, işlov) rol körmaydigan noyob maydonga band
+  qiymat yozsa, 409 javobida maydon nomi ham, qiymati ham körinardi. SI va Telegram tasdig'i ham şu matnni berardi. Endi unda
+  umumiy xabar va xato kodi böladi, töliq matnni administrator xatolar jurnalida köradi.
 - **Öçirilgan login örniga oçilgan yangi hisobga eskisining maʼlumoti ötmaydi (O16).** Şaxsiy sozlamalar, SI qoralamalari va
   takroriy sörovga saqlangan javob login nomiga bog'langan edi: xodim öçirilib, şu nom bilan boşqasi oçilsa, eskisiniki unga
   körinardi. Endi ular hisobning özgarmas belgisiga bog'lanadi. Mavjud foydalanuvçilarning sozlamalari saqlanib qoladi;

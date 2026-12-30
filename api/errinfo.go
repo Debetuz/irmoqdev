@@ -195,6 +195,15 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 			setFieldInfo(p, reg, out, *f)
 		}
 	}
+	var ue *storage.UniqueError
+	if errors.As(err, &ue) {
+		// Matnda ustun nomi ham, band qiymat ham bor; qiymatni foydalanuvçi emas, skript qöygan bölişi mumkin.
+		for _, c := range ue.Columns {
+			if f := columnField(reg, ue.Table, c); f != nil && (!objectVisible(p, f.Group, f.Object) || p.hiddenSet(f.Group, f.Object)[f.Field]) {
+				out.Restricted = true
+			}
+		}
+	}
 	var le *document.LaterDocumentError
 	if errors.As(err, &le) {
 		out.Document = s.laterDocInfo(ctx, p, reg, le)

@@ -83,7 +83,7 @@ func writeErrorStack(w http.ResponseWriter, err error, stack string) {
 		body.Question = ce.Question
 	}
 	var ue *storage.UniqueError
-	if errors.As(err, &ue) && ue.Declared {
+	if errors.As(err, &ue) && ue.Declared && (info == nil || !info.Restricted) {
 		fields := make([]string, len(ue.Columns))
 		for i, c := range ue.Columns {
 			fields[i] = strings.Trim(c, `"`)
