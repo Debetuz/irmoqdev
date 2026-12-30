@@ -57,14 +57,14 @@ Platforma (IRMOQ):
 - [x] O15. Amallar tarixida hodisaning hududi amal tugagandan keyin bazadan qayta öqilardi: orada hujjat boşqa hududga ötsa,
   hodisa begona hududga yozilardi. Endi hudud amal yozgan qatordan (`actedRow`, `api/history.go`) (Codex 5-qism). Test:
   `TestHistory_ScopeOfActedRow`. Kelişuv hodisalari - qaror tekşirgan qatordan (`approvalEvent`, `api/approval.go`), test:
-  `TestApproval_EventScope` (hali çiqmagan).
+  `TestApproval_EventScope` (0.63.6 da çiqdi).
 - [x] O16. Şaxsiy sozlamalar (`user:<login>:...`, `api/user_settings.go`), SI qoralamalari (`a.User`, `api/ai_actions.go`) va takroriy
   sörov himoyasi (`api/idempotency.go`) hisobga emas, login matniga bog'langan. Login öçirilib, şu nom bilan yangisi oçilsa,
   eskisining sozlamasi va saqlangan javobi yangi xodimga ötardi. Endi kalit - `principal.accountKey` (`api/auth_handler.go`).
-  Test: `TestAccountKey_ReusedLogin` (hali çiqmagan).
+  Test: `TestAccountKey_ReusedLogin` (0.63.6 da çiqdi).
 - [x] O17. Maʼlumotnomada yaşirin maydoni bor rol yangi element yarata olmasdi (403), maydon ixtiyoriy bölsa va sörovda berilmasa
   ham: `catalogCreateDefaults` uni böş qiymat bilan töldirardi, `writeHiddenOK` esa buni yoziş deb hisoblardi (`api/catalogs.go`).
-  Endi tekşiruv töldirişdan oldin, foydalanuvçi yuborgan maydonlar böyiça. Test: `TestCatalogCreate_HiddenField` (hali çiqmagan).
+  Endi tekşiruv töldirişdan oldin, foydalanuvçi yuborgan maydonlar böyiça. Test: `TestCatalogCreate_HiddenField` (0.63.6 da çiqdi).
 - [x] O18. `TestIntegration_SequenceMark` PostgreSQL yöq joyda SKIP örniga yiqiladi: iç test taşqi testning `t.Skip` ini çaqiradi
   (`api/sequence_test.go`). Endi baza har iç testda öz `t` si bilan oçiladi, PostgreSQL yöq bölsa taşqi test boşida SKIP böladi.
 - [ ] O19. Qayta ötkazişni hujjatlarni oldindan bekor qilmasdan bajariş: yangi harakatlar alohida hisoblanadi va hammasi bir
