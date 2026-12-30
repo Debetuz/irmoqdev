@@ -247,8 +247,8 @@ Platforma (IRMOQ):
 - [x] O6. Jurnal sahifalanadi (`PAGE_SIZE`, har turdan k+1 sahifa); diagramma yorlig'i ru/uz formatida.
 - [x] O7. `transfer` (SQLite -> PostgreSQL) `irmoq_settings` va konfiguratsiya qatlamini ham köçiradi.
 - [x] O8. Hisobotda ish vaqtida guruhlaş: `_group`, `_totals`, `_pivot` (hisobot "Настройки").
-- [ ] O9. `format("%.1001f", decimal("1.5"))` `2` beradi: 1000 dan katta aniqlik 0 deb olinadi (`businesslogic/safeops.go`).
-  Aniqlik saqlansin yoki aniq xato çiqsin (Codex 4-qism, 2026-12-28).
+- [x] O9. `format("%.1001f", decimal("1.5"))` `2` berardi: 1000 dan katta aniqlik 0 deb olinardi (`businesslogic/safeops.go`).
+  Endi aniq xato, kenglikda ham: çegara juda uzun matndan saqlaydi, şuning uçun kötarilmadi (Codex 4-qism, 2026-12-30).
 - [x] O10. Sörov tili: `SUBSTRING('abc', &S, 0)` da S eng kiçik int64 bölsa PostgreSQL sig'im xatosi berardi, SQLite - böş matn.
   Endi ikkalasida böş matn: `uzunlik < 1` birinçi tekşiriladi (`storage/sqlgen/gen.go`, `substringArgs`) (Codex 4-qism, 2026-12-30).
 - [ ] O11. YAML `<<: {length: 5.5}` bilan qöşilgan kasr son jim 5 ga aylanadi: `checkIntValues` (`metadata/yamlmsg.go`) `<<` ni

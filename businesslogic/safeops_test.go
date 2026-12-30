@@ -55,6 +55,12 @@ func TestScript_IntAndFormatDecimal(t *testing.T) {
 		`format("%*.*f|%s", 8, 2, decimal("1.5"), "x")`:                                               "    1.50|x",
 		`format("%.2f", decimal("12345678901234567890.125"))`:                                         "12345678901234567890.13",
 		`format("%.1f %d", 2.5, 3)`:                                                                   "2.5 3",
+		`format("%.f", decimal("1.5"))`:                                                               "2",
+		`string(len(format("%.1000f", decimal("1.5"))))`:                                              "1002",
+		`string(len(format("%-1000.1f|", decimal("1.5"))))`:                                           "1001",
+		`string(len(format("%.*f", 1000, decimal("1.5"))))`:                                           "1002",
+		// Decimal'ga tegişli bölmagan format Tengo'nikidek qoladi.
+		`string(len(format("%.1001f %s", 1.5, decimal("2"))))`: "1005",
 	} {
 		_, err := safeRun(&metadata.SchemaRegistry{}, "reject("+expr+")")
 		if err == nil || !strings.Contains(err.Error(), "rad etdi: "+want+"\n") {
@@ -63,6 +69,21 @@ func TestScript_IntAndFormatDecimal(t *testing.T) {
 	}
 	if _, err := safeRun(&metadata.SchemaRegistry{}, `format("%d", decimal("1.5"))`); err == nil || !strings.Contains(err.Error(), "butun son") {
 		t.Errorf("%%d kasr son bilan: %v", err)
+	}
+	// O9: 1000 dan katta aniqlik 0 deb olinib `2` çiqardi, katta kenglik esa taşlab ketilardi.
+	for expr, bad := range map[string]string{
+		`format("%.1001f", decimal("1.5"))`:                  "1001",
+		`format("%.*f", 1001, decimal("1.5"))`:               "1001",
+		`format("%1001.1f", decimal("1.5"))`:                 "1001",
+		`format("%*.1f", -1001, decimal("1.5"))`:             "-1001",
+		`format("%1001d", decimal("5"))`:                     "1001",
+		`format("%.99999999999999999999f", decimal("1.5"))`:  "99999999999999999999",
+		`format("%.2f %.1001F", decimal("1"), decimal("2"))`: "1001",
+	} {
+		_, err := safeRun(&metadata.SchemaRegistry{}, "x := 1\nreject("+expr+")")
+		if err == nil || !strings.Contains(err.Error(), "1000 dan oşmaydi: "+bad+"\n") || !strings.Contains(err.Error(), "(main):2:") {
+			t.Errorf("%s: %v, kutilgan xato (%s)", expr, err, bad)
+		}
 	}
 	// Skriptning öz `format` va `int` nomlari almaştirilmaydi.
 	if _, err := safeRun(&metadata.SchemaRegistry{}, "f := func(int) {\n\tformat := func(x) { return \"meniki \" + x }\n\treturn format(int(\"a\"))\n}\nreject(f(func(x) { return x }))"); err == nil || !strings.Contains(err.Error(), "meniki a") {

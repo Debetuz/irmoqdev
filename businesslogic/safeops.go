@@ -141,6 +141,9 @@ func safeFormat(args ...tengo.Object) (tengo.Object, error) {
 	return tengoBuiltins["format"](append([]tengo.Object{&tengo.String{Value: text}}, rest...)...)
 }
 
+// formatMax - Decimal uçun kenglik va aniqlik çegarasi: skript bitta format bilan juda uzun matn yasab qöymasin.
+const formatMax = 1000
+
 // decimalFormat - Decimal tuşgan har `%...f` ni tayyor matn uçun `%s` ga almaştiradi (kenglik va `-` saqlanadi).
 func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error) {
 	out := append([]tengo.Object(nil), args...)
@@ -159,12 +162,17 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 			i++
 		}
 		fl := f[flags:i]
+		over := "" // çegaradan oşgan kenglik yoki aniqlik
 		num := func() (int, bool) {
 			if i < len(f) && f[i] == '*' { // kenglik/aniqlik argumentdan
 				i++
 				if n < len(args) {
-					if v, ok := args[n].(*tengo.Int); ok && v.Value >= -1000 && v.Value <= 1000 {
+					if v, ok := args[n].(*tengo.Int); ok {
 						n++
+						if v.Value < -formatMax || v.Value > formatMax {
+							over = v.String()
+							return 0, false
+						}
 						return int(v.Value), true
 					}
 				}
@@ -176,7 +184,11 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 				i++
 			}
 			v, err := strconv.Atoi(f[s:i])
-			return v, err == nil && v <= 1000
+			if i > s && (err != nil || v > formatMax) {
+				over = f[s:i]
+				return 0, false
+			}
+			return v, err == nil
 		}
 		first := n
 		width, hasWidth := num()
@@ -208,6 +220,9 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 		if d == nil {
 			b.WriteString(f[start:i])
 			continue
+		}
+		if over != "" && strings.IndexByte("fFd", verb) >= 0 {
+			return "", nil, fmt.Errorf("format: decimal uçun kenglik va aniqlik %d dan oşmaydi: %s", formatMax, over)
 		}
 		var s string
 		switch verb {
