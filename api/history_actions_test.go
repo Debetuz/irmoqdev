@@ -50,9 +50,12 @@ func TestHistoryActions_Found(t *testing.T) {
 		`e2 := storage.ObjectEvent{}; e2.Kind, e2.Action = x, "a"`:   "a",
 		`_ = []*storage.ObjectEvent{{Action: "a"}, {Action: "b"}}`:   "a b",
 		`_ = storage.ObjectEvent{"1", "document", "Deal", "2", "a"}`: "a",
-		`other.Action = "a"; _ = ev.Action`:                          "",
-		`p := &ev.Action; *p = "a"`:                                  "?",
-		`ev.Action = x + "a"`:                                        "?",
+		`(ev.Action) = "a"`:                           "a",
+		`name := "a"; (name) = "b"; ev.Action = name`: "a b",
+		`for _, ev.Action = range []string{"a"} {}`:   "?",
+		`other.Action = "a"; _ = ev.Action`:           "",
+		`p := &ev.Action; *p = "a"`:                   "?",
+		`ev.Action = x + "a"`:                         "?",
 	} {
 		file, err := parser.ParseFile(token.NewFileSet(), "f.go", head+body+"\n}", 0)
 		if err != nil {
@@ -194,7 +197,7 @@ func writtenActions(t actionsT, files []*ast.File) []string {
 				ast.Inspect(f.body, func(n ast.Node) bool {
 					if a, ok := n.(*ast.AssignStmt); ok && len(a.Lhs) == len(a.Rhs) {
 						for i, l := range a.Lhs {
-							if id, ok := l.(*ast.Ident); ok && id.Name == x.Name {
+							if id, ok := ast.Unparen(l).(*ast.Ident); ok && id.Name == x.Name {
 								seen = true
 								resolve(a, a.Rhs[i], scope)
 							}
@@ -251,7 +254,7 @@ func writtenActions(t actionsT, files []*ast.File) []string {
 			}
 		case *ast.AssignStmt:
 			for i, l := range x.Lhs {
-				if sel, ok := l.(*ast.SelectorExpr); !ok || !isAction(sel) {
+				if !isAction(l) {
 					continue
 				}
 				if len(x.Lhs) != len(x.Rhs) || x.Tok != token.ASSIGN {
@@ -259,6 +262,10 @@ func writtenActions(t actionsT, files []*ast.File) []string {
 					continue
 				}
 				resolve(x, x.Rhs[i], scope)
+			}
+		case *ast.RangeStmt:
+			if isAction(x.Key) || isAction(x.Value) {
+				t.Errorf("%s: tarix amali nomini koddan aniqlab bölmadi", fset.Position(x.Pos()))
 			}
 		case *ast.UnaryExpr: // körsatkiç orqali yozilgani körinmaydi
 			if x.Op == token.AND && isAction(x.X) {
