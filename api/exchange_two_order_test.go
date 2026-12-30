@@ -52,6 +52,35 @@ func TestExchange_TwoServersTwoMessages(t *testing.T) {
 	}
 }
 
+// Yuboriladigan hujjat band bölsa ham sinxronlaş markazdagi özgarişlarni oladi. Xato qaysi hujjat ekanini aytadi.
+func TestExchange_TwoServersSyncWhileBusy(t *testing.T) {
+	eachTwoServers(t, func(t *testing.T, e twoServers) {
+		busy := e.br.doc("CashIn", "10", twoJan2, true)
+		e.br.halfEdit062("CashIn", busy, nil)
+		late := e.hq.doc("CashIn", "3", twoJan2, true)
+		e.two.ok("PUT", "exchange/Branches/nodes/HQ", map[string]any{"url": e.hq.ts.URL})
+		check := func(what string, code int, r map[string]any) {
+			t.Helper()
+			if code != 409 || r["code"] != "exchange_busy" || !strings.Contains(fmt.Sprint(r["error"]), "CashIn") {
+				t.Errorf("%s: %d %v", what, code, r)
+			}
+		}
+		code, r := e.two.call("POST", "exchange/Branches/nodes/HQ/sync", map[string]any{})
+		check("filialdan", code, r)
+		info, _ := r["info"].(map[string]any)
+		if d, _ := info["document"].(map[string]any); d["name"] != "CashIn" || d["id"] != busy {
+			t.Errorf("hujjat: %v", r["info"])
+		}
+		e.two.want("CashIn", late, "posted=true amount=3.00")
+		if n, err := e.two.srv.exchangeNode(t.Context(), "Branches", "HQ"); err != nil || n.LastError == "" || n.LastSync == nil {
+			t.Errorf("tugun: %v %+v", err, n)
+		}
+		e.hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": e.two.ts.URL})
+		code, r = e.hq.call("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+		check("markazdan", code, r)
+	})
+}
+
 // Navbatdagi qoralama belgilanganda belgi va navbatdan çiqariş bitta tranzaksiyada: orada boşqa server belgini ololmaydi.
 func TestExchange_TwoServersMarkQueued(t *testing.T) {
 	eachTwoServers(t, func(t *testing.T, e twoServers) {

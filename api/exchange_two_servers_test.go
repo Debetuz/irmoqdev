@@ -52,8 +52,8 @@ func (e twoServers) busy(full string) {
 	if err != nil {
 		e.far.t.Fatal(err)
 	}
-	if code, r := e.two.call("GET", "exchange/Branches/nodes/B2/export"+full, nil); code != 409 || r["code"] != "document_busy" {
-		e.far.t.Errorf("çiqariş: %d %v %v, kutilgan 409 document_busy", code, r["code"], r["objects"])
+	if code, r := e.two.call("GET", "exchange/Branches/nodes/B2/export"+full, nil); code != 409 || r["code"] != "exchange_busy" {
+		e.far.t.Errorf("çiqariş: %d %v %v, kutilgan 409 exchange_busy", code, r["code"], r["objects"])
 	}
 	if n, err := e.two.srv.exchangeNode(context.Background(), "Branches", "B2"); err != nil || n.SentUpto != was.SentUpto {
 		e.far.t.Errorf("yuborilgan raqam surildi: %v %+v", err, n)

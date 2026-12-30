@@ -31,7 +31,7 @@ type errorInfo struct {
 	Field          *fieldInfo     `json:"field,omitempty"`
 	Fields         []fieldInfo    `json:"fields,omitempty"`        // töldirilmagan maydonlar (incomplete_document), Field - birinçisi
 	FieldsTotal    int            `json:"fields_total,omitempty"`  // Fields çegaradan (incompleteInfoMax) uzun bölsa - hammasi neçta
-	Document       *docRefInfo    `json:"document,omitempty"`      // bekor qilişga tösiq bölgan keyingi hujjat
+	Document       *docRefInfo    `json:"document,omitempty"`      // bekor qilişga tösiq bölgan keyingi hujjat yoki almaşuvda band hujjat
 	LockDate       string         `json:"lock_date,omitempty"`     // davr şu kungaça yopilgan (YYYY-MM-DD)
 	LockByRole     bool           `json:"lock_by_role,omitempty"`  // taqiq foydalanuvçining rolidan (umumiy sanadan emas)
 	RoleEarly      string         `json:"role_early,omitempty"`    // sozlama: şu rol sanasi umumiy sanadan (lock_date) erta
@@ -207,6 +207,10 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	var le *document.LaterDocumentError
 	if errors.As(err, &le) {
 		out.Document = s.laterDocInfo(ctx, p, reg, le)
+	}
+	var xe *exchangeBusyError
+	if errors.As(err, &xe) && p.can(metadata.PermDocuments, xe.doc.Name, metadata.ActionRead) {
+		out.Document = &xe.doc
 	}
 	var pe *storage.PeriodLockedError
 	if errors.As(err, &pe) {

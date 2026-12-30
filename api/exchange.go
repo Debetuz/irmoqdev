@@ -54,9 +54,22 @@ const (
 var (
 	errExchangeConfig = errors.New("almashuv sozlanmagan")
 	errExchangeReset  = errors.New("o'zgarishlar jurnali qayta boshlangan")
+	errExchangeBusy   = errors.New("hujjat hozir qabul qilinmoqda, özgarişlar yuborilmadi - 10-15 daqiqadan keyin qayta sinxronlang")
 	exchangeCodeRe    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 	exchangeIDRe      = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
 )
+
+// exchangeBusyError - errExchangeBusy sababçisi bölgan hujjat.
+type exchangeBusyError struct{ doc docRefInfo }
+
+func (e *exchangeBusyError) Error() string {
+	name := e.doc.ID
+	if n, _ := e.doc.Number.(string); n != "" {
+		name = "№ " + n
+	}
+	return fmt.Sprintf("Document.%s %s: %v", e.doc.Name, name, errExchangeBusy)
+}
+func (e *exchangeBusyError) Unwrap() error { return errExchangeBusy }
 
 type exNode struct {
 	Code         string     `json:"code"`
@@ -798,7 +811,7 @@ func (s *Server) exchangeOneVersion(ctx context.Context, kind, object, id string
 // ötkazilgan bölib ketadi: aks holda u boşqa bazada ham jimgina qoralama bölib qolardi. Kelişuvi şart hujjat navbatda
 // özgartirilib, qayta kelişilmagan bölsa - qoralama: navbat ham uni ötkazmaydi (O13). Şu bazadagi boşqa server hozir almaşuv
 // xabarini qabul qilayotgan bölsa (hujjatning tiklaş yozuvi bor, unposted.go) hujjat ötadimi, hali nomaʼlum: xabar berilmaydi
-// (errDocBusy) va yuborilgan raqam surilmaydi (O23). Bitta serverda ham şunday: exchangeMu qabul tugaşini kutadi.
+// (exchangeBusyError) va yuborilgan raqam surilmaydi (O23). Bitta serverda ham şunday: exchangeMu qabul tugaşini kutadi.
 func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued map[string]*repostItem) (*exObject, error) {
 	found, err := s.exchangeObject(ctx, reg, kind, object, rec)
 	obj := &found
@@ -807,7 +820,7 @@ func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegis
 	}
 	if open, err := s.openUnposted(ctx, object, obj.ID); err != nil || open {
 		if open {
-			err = fmt.Errorf("Document.%s %s: %w", object, obj.ID, errDocBusy)
+			err = &exchangeBusyError{docRefInfo{Name: object, ID: obj.ID, Number: rec.Fields["number"], Date: rec.Fields[metadata.DocumentDateColumn]}}
 		}
 		return obj, err
 	}
@@ -1465,8 +1478,13 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	out := map[string]any{}
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
 	sent := []any{}
+	var busy error // hozir yuborib bölmaydi: qabul baribir bajariladi, xato oxirida qaytadi
 	for i := 0; i < 50; i++ {
 		msg, err := s.exchangeBuild(ctx, plan, code, false)
+		if errors.Is(err, errExchangeBusy) {
+			busy = err
+			break
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -1507,8 +1525,17 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	}
 	out["received"] = received
 	s.purgeExchangeChanges(ctx)
+	if busy != nil {
+		return nil, busy
+	}
 	return out, nil
 }
+
+// remoteBusyError - errExchangeBusy boşqa bazada: matni öşa yerdan (hujjat bilan).
+type remoteBusyError struct{ text string }
+
+func (e *remoteBusyError) Error() string { return e.text }
+func (e *remoteBusyError) Unwrap() error { return errExchangeBusy }
 
 func exchangeCall(ctx context.Context, method, u, token string, body []byte, out any) error {
 	var rd io.Reader
@@ -1535,8 +1562,12 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 		raw, _ := io.ReadAll(io.LimitReader(lr, 4096))
 		var e struct {
 			Error string `json:"error"`
+			Code  string `json:"code"`
 		}
 		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
+			if e.Code == "exchange_busy" {
+				return &remoteBusyError{e.Error}
+			}
 			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error)
 		}
 		return fmt.Errorf("HTTP %d", resp.StatusCode)

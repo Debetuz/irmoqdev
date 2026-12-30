@@ -558,6 +558,7 @@ async function explainError(d, status) {
   else if (info.field) text = fieldErrorText(info.field);
   else if (info.shortages) text = (await shortageLines(info.shortages, info.shortages_total, 10)).join("\n");
   else if (info.shortage) text = await shortageText(info.shortage);
+  else if (info.document && d.code === "exchange_busy") text = t("errmsg.exchange_busy", { doc: docRefText(info.document) });
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
   else if (info.repost_to) text = t("errmsg.repost_beyond", { date: wallDate(info.doc_date), to: wallDate(info.repost_to) });
