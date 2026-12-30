@@ -202,7 +202,7 @@ Platforma (IRMOQ):
   töliq javobini qayta olardi (Codex 12-qism, 2026-12-30). Test: `TestIdempotency_CurrentRights`.
 - [ ] O51. Past. Yangilanişdan oldin login böyiça yozilgan kalit bilan takror kelgan sörov yangi hisoblanadi va ikkinçi marta
   bajarilişi mumkin (O16 çegarasi, 24 soat). Yeçim varianti: saqlangan javob örniga 409 (`api/idempotency.go`).
-- [ ] O55. Past. `/hs/*` da `Idempotency-Key` xeşiga manzilning `?` dan keyingi qismi kirmaydi (`idemBegin`, `api/idempotency.go`): bitta
+- [ ] O59. Past. `/hs/*` da `Idempotency-Key` xeşiga manzilning `?` dan keyingi qismi kirmaydi (`idemBegin`, `api/idempotency.go`): bitta
   kalit va tana bilan avval `?x=1`, keyin `?x=2` kelsa, 422 örniga birinçisining javobi qaytadi va yangi sörov bajarilmaydi
   (sinovda tasdiqlandi, ikkala bazada). Skript `request.query` ni öqiydi, demak bu boşqa sörov. Xeş tarkibi özgarsa,
   yangilanişdan oldingi kalitlar mos kelmaydi: O51 bilan birga hal qilinadi.
