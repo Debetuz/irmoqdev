@@ -65,6 +65,7 @@ type aiAction struct {
 	Kind      string         `json:"kind"`   // processor | create
 	Object    string         `json:"object"` // "Processor.X" | "Document.X" | "Catalog.X"
 	User      string         `json:"user"`
+	UserID    string         `json:"user_id,omitempty"` // hisob belgisi: login boşqa odamga berilişi mumkin (O16)
 	Title     string         `json:"title"`
 	Summary   string         `json:"summary,omitempty"`
 	Params    map[string]any `json:"params,omitempty"`
@@ -76,6 +77,14 @@ type aiAction struct {
 	Link      string         `json:"link,omitempty"`
 	CreatedAt time.Time      `json:"created_at"`
 	DoneAt    *time.Time     `json:"done_at,omitempty"`
+}
+
+// ownedBy - qoralama şu hisobniki (p nil - oçiq rejimda tayyorlangan).
+func (a *aiAction) ownedBy(p *principal) bool {
+	if p == nil {
+		return a.User == "" && a.UserID == ""
+	}
+	return p.isAccount(a.User, a.UserID)
 }
 
 func (s *Server) saveAIAction(ctx context.Context, a *aiAction) error {
@@ -331,7 +340,9 @@ func (a *aiSession) addAction(ctx context.Context, act *aiAction) error {
 		return err
 	}
 	act.ID = id.String()
-	act.User = principalNameP(a.p)
+	if act.User = principalNameP(a.p); a.p != nil {
+		act.UserID = a.p.id
+	}
 	act.Status = aiActionPending
 	act.CreatedAt = a.s.now()
 	if err := a.s.saveAIAction(ctx, act); err != nil {
@@ -464,7 +475,7 @@ func (s *Server) handleAIActionGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if a.User != principalName(r) {
+	if !a.ownedBy(principalOf(r)) {
 		writeError(w, errAIActionNotFound)
 		return
 	}
@@ -473,7 +484,7 @@ func (s *Server) handleAIActionGet(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/v1/ai/actions/{id}/{confirm|cancel}
 func (s *Server) handleAIAction(w http.ResponseWriter, r *http.Request) {
-	a, code, err := s.decideAIAction(r.Context(), r.PathValue("id"), principalName(r), r.PathValue("action"))
+	a, code, err := s.decideAIAction(r.Context(), r.PathValue("id"), principalOf(r), r.PathValue("action"))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -482,15 +493,16 @@ func (s *Server) handleAIAction(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, aiActionJSON(a))
 }
 
-// decideAIAction — tasdiqlash yoki bekor qilish (chat va Telegram tugmasi uchun umumiy). user - so'rovchi.
-func (s *Server) decideAIAction(ctx context.Context, id, user, decision string) (*aiAction, int, error) {
+// decideAIAction — tasdiqlash yoki bekor qilish (chat va Telegram tugmasi uchun umumiy). p - so'rovchi.
+func (s *Server) decideAIAction(ctx context.Context, id string, p *principal, decision string) (*aiAction, int, error) {
+	user := principalNameP(p)
 	s.aiActionMu.Lock()
 	defer s.aiActionMu.Unlock()
 	a, err := s.loadAIAction(ctx, id)
 	if err != nil {
 		return nil, 0, err
 	}
-	if a.User != user {
+	if !a.ownedBy(p) {
 		return nil, 0, errAIActionForeign
 	}
 	if a.Status != aiActionPending {

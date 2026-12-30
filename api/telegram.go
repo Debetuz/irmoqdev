@@ -1138,11 +1138,7 @@ func (s *Server) tgAIDecision(ctx context.Context, def *metadata.TelegramBotDef,
 		s.tgReply(ctx, def.Name, chat, s.tgT("tg.user_disabled"), nil)
 		return
 	}
-	user := ""
-	if p != nil {
-		user = p.Name
-	}
-	a, _, err := s.decideAIAction(ctx, parts[1], user, parts[2])
+	a, _, err := s.decideAIAction(ctx, parts[1], p, parts[2])
 	if err != nil {
 		s.tgReply(ctx, def.Name, chat, s.tgT("tg.act_error")+" "+err.Error(), nil)
 		return

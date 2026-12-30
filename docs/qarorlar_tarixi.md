@@ -6702,3 +6702,14 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   bekor qiliş rad etiladi; yöl - taqiqlaş sanasini oldinga suriş. Yolğiz hujjat avvalgidek davrni oçadi.
 - **Rad etilgan (O48)**: (a) yopilgan kunni ikkinçi hujjat bilan yopişni taqiqlaş: administrator sanani aynan qayta yopiş uçun
   suradi; (b) faqat oxirgi yopganni saqlaş: u bekor qilingaç, qolgan ikkitasidan qaysi biri keyin yopgani bilinmasdi.
+
+## Hisobga tegişli yozuv kaliti (2026-12-30)
+
+- **Hodisa (O16).** Şaxsiy sozlama, SI qoralamasi va takroriy sörov javobi login matni bilan saqlanardi. Login öçirilib, şu nom bilan
+  boşqa odamga hisob oçilsa, yozuvlar unga ötardi.
+- **Qaror.** Kalit - `principal.accountKey`: `#` va hisobning `ID` si. `#` login nomida bölmaydi, şuning uçun boşqa odamning logini
+  bilan ustma-ust tuşmaydi. `ID` si yöq eski hisobda kalit avvalgidek login.
+- **Eski yozuvlar köçirilmaydi**: yangi kalitda sozlama yöq bölsa, login böyiça yozilgani öqiladi; hisob öçirilganda yoki oçilganda
+  login böyiça yozilganlari öçiriladi. Takroriy sörovda login böyiça javob faqat sörov xeşi bir xil bölsa beriladi.
+- **Rad etilgan**: (a) işga tuşişda hamma kalitni yangisiga köçiriş - foydalanuvçilar fayli va baza alohida saqlanadi, yarmida
+  uzilsa sozlama yöqoladi; (b) SI qoralamasida eskisini login böyiça qabul qiliş - 24 soat yaşaydi, qayta söraş arzonroq.

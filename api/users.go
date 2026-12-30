@@ -149,6 +149,10 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	roles := req.Roles
 	if !cfg.enabled() {
 		roles = []string{metadata.AdminRole} // birinchi foydalanuvchi — admin (aks holda hech kim boshqara olmaydi)
+		if err := s.dropLoginSettings(r.Context(), req.Name); err != nil {
+			writeError(w, err)
+			return
+		}
 	} else {
 		dropUserTokens(cfg, req.Name)
 		if err := s.dropUserAccess(r.Context(), req.Name); err != nil {
@@ -296,6 +300,9 @@ func dropUserTokens(cfg *AuthConfig, name string) {
 
 func (s *Server) dropUserAccess(ctx context.Context, name string) error {
 	sessionManager.DeleteUserSessions(name, "")
+	if err := s.dropLoginSettings(ctx, name); err != nil {
+		return err
+	}
 	return s.tgDropUser(ctx, name)
 }
 

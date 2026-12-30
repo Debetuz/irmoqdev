@@ -9,7 +9,7 @@ package api
 // (PRIMARY KEY), uning tranzaksiyasi butunlay bekor bo'ladi va u ham avvalgi javobni oladi.
 //
 // Qamrov: POST /catalogs/{name}, POST /documents/{name}, /hs/* (yozuvi bor bo'lsa). Sarlavhasiz so'rov
-// avvalgidek ishlaydi. Kalit foydalanuvchi bo'yicha alohida (scope - login), 24 soat saqlanadi.
+// avvalgidek ishlaydi. Kalit hisob bo'yicha alohida (scope - principal.accountKey), 24 soat saqlanadi.
 
 import (
 	"bytes"
@@ -71,8 +71,14 @@ func (s *Server) idemBegin(w http.ResponseWriter, r *http.Request) (*idemReq, bo
 		r.Body = io.NopCloser(bytes.NewReader(body))
 	}
 	sum := sha256.Sum256(append([]byte(r.Method+" "+r.URL.Path+"\n"), body...))
-	q := &idemReq{scope: principalName(r), key: key, hash: hex.EncodeToString(sum[:])}
+	q := &idemReq{scope: principalOf(r).accountKey(), key: key, hash: hex.EncodeToString(sum[:])}
 	rec, err := store.GetIdempotency(r.Context(), q.scope, q.key)
+	if login := principalName(r); err == nil && rec == nil && login != q.scope {
+		// 0.63 da scope login edi: yangilaşdan oldin yuborilgan sörov takrorlansa, ikkinçi yozuv paydo bölmasin.
+		if rec, err = store.GetIdempotency(r.Context(), login, q.key); rec != nil && rec.Hash != q.hash {
+			rec = nil
+		}
+	}
 	if err != nil {
 		writeError(w, err)
 		return nil, false

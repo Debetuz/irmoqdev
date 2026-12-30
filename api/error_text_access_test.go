@@ -150,11 +150,16 @@ func TestErrorText_NoClosedDetails(t *testing.T) {
 		if raw, _ := json.Marshal(b); strings.Contains(string(raw), "secret") || b["error"] == "" {
 			t.Errorf("yaşirin maydon nomi javobda: %s", raw)
 		}
-		a := &aiAction{ID: uuid.NewString(), User: "tBlind", Kind: "create", Object: "Document.Sale", Status: aiActionPending, Body: noSecret, CreatedAt: time.Now()}
+		cfg, err := loadAuthConfig(srv.AuthPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		blind := srv.newPrincipal("tBlind", cfg.Users["tBlind"])
+		a := &aiAction{ID: uuid.NewString(), User: "tBlind", UserID: blind.id, Kind: "create", Object: "Document.Sale", Status: aiActionPending, Body: noSecret, CreatedAt: time.Now()}
 		if err := srv.saveAIAction(context.Background(), a); err != nil {
 			t.Fatal(err)
 		}
-		if a, _, err := srv.decideAIAction(context.Background(), a.ID, "tBlind", "confirm"); err != nil || a.Status != aiActionFailed || a.Error == "" || strings.Contains(a.Error, "secret") {
+		if a, _, err := srv.decideAIAction(context.Background(), a.ID, blind, "confirm"); err != nil || a.Status != aiActionFailed || a.Error == "" || strings.Contains(a.Error, "secret") {
 			t.Errorf("SI amali: %v %+v", err, a)
 		}
 		// Administrator töliq matnni xatolar jurnalida köradi.

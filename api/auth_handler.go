@@ -265,6 +265,10 @@ func (s *Server) handleSetupAuth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := s.dropLoginSettings(r.Context(), username); err != nil {
+		writeError(w, err)
+		return
+	}
 	newCfg := &AuthConfig{Users: map[string]UserEntry{username: {ID: uuid.NewString(), Hash: string(hash), Roles: []string{metadata.AdminRole}}}}
 	if err := saveAuthConfig(s.authFile(), newCfg); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -308,6 +312,18 @@ func principalOf(r *http.Request) *principal { return principalFrom(r.Context())
 func principalFrom(ctx context.Context) *principal {
 	p, _ := ctx.Value(principalKey{}).(*principal)
 	return p
+}
+
+// accountKey - bazada hisobga tegişli yozuv kaliti (O16): nomga emas, hisob belgisiga bog'lanadi - öçirilgan login boşqa
+// odamga berilişi mumkin. "#" login nomida bölmaydi (userNameRe). Belgisi yöq eski hisob - login; oçiq rejim - "".
+func (p *principal) accountKey() string {
+	if p == nil {
+		return ""
+	}
+	if p.id == "" {
+		return p.Name
+	}
+	return "#" + p.id
 }
 
 // can — foydalanuvchining istalgan roli shu amalga ruxsat berishini tekshiradi; nil (ochiq rejim) va
