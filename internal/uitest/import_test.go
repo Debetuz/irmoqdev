@@ -90,3 +90,24 @@ func TestUI_ImportCheckedSettings(t *testing.T) {
 
 // settle - javob qayta işlanişiga vaqt beradi (heç narsa bölmasligi tekşirilayotganda kutadigan belgi yöq).
 func (p *page) settle() { p.do(`new Promise((r) => setTimeout(r, 300))`) }
+
+// Ikki ustunda sonlar bir xil: birinçisi haqidagi javob ikkinçisiga ötmaydi, sarlavha belgisi özgarsa ham qaytadan söraladi.
+func TestUI_ImportSameColumnsAskAgain(t *testing.T) {
+	a, p, check, run := openImport(t)
+	p.importFile("title,unit,price,price\nAnor,dona,\"50,000\",\"50,000\"\n")
+	p.until("jadval", check)
+	p.click("tekşiriş", check)
+	p.asked("50,000", "50000", "50")
+	p.answer(1)
+	p.until("xatosiz", `document.querySelector(".overlay .alert.info")`)
+	p.do(`(() => { const s = [...document.querySelectorAll(".overlay select")].find((s) => s.value === "2"); s.value = "3"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`)
+	p.click("yuklaş", run)
+	p.asked("50,000", "50000", "50")
+	p.answer(0)
+	p.until("yuklandi", `!document.querySelector(".overlay")`)
+	var list []map[string]any
+	a.call("GET", "/catalogs/Items", nil, &list)
+	if len(list) != 1 || list[0]["price"] != "50000.00" {
+		t.Errorf("yozilgan: %v", list)
+	}
+}

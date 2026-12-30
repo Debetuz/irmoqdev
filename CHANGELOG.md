@@ -40,6 +40,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Exceldan yuklaş oynasi (O47).** Yangi fayl öqilayotganda «Yuklaş» avvalgi faylni yozib qöyişi mumkin edi. Ustun almaştirilgandan
   keyin eski «Xato yöq» xabari qolardi. Endi fayl öqilgunça tugma yöq, tekşiruv paytida sozlamalar yopiq, özgarişdan keyin eski
   natija öçadi. Butun son maydonida `+5.0` ham qabul qilinadi.
+  Ikki ustunda sonlar bir xil bölsa, `50,000` haqidagi javob ikkinçi ustunga ötib ketmaydi (`50.00` yozilardi).
 
 ## 0.63.5 (2026-12-30)
 

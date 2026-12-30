@@ -195,9 +195,9 @@ Platforma (IRMOQ):
   bajarilişi mumkin (O16 çegarasi, 24 soat). Yeçim varianti: saqlangan javob örniga 409 (`api/idempotency.go`).
 - [x] O47. Import oynasi (`importDialog`, `api/ui/app.js`; Codex, 2026-12-29): yangi fayl öqilayotganda avvalgisining jadvali va
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
-  ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`
+  ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`
   qabul qilinadi, `+50,000` esa avvalgidek rad etiladi. Testlar: `TestUI_ImportFileWhileReading`, `TestUI_ImportCheckedSettings`,
-  `TestImport_NumberFormats`.
+  `TestUI_ImportSameColumnsAskAgain`, `TestImport_NumberFormats`.
 - [ ] O49. Oy yopilayotganda hujjatsiz yozilgan maʼlumot payqalmaydi (O45 çegarasi, sinovda tasdiqlandi, ikkala bazada). Yopuvçi
   skript `query.run` bilan öqib bölgandan keyin (a) davriy maʼlumot registriga qölda yozilsa (`api/inforegisters.go`) yoki
   (b) mapping natijasi yozilsa (`api/mappings_materialize.go`), oy eski jam bilan yopiladi: `posting/closecheck.go` faqat hujjatlar

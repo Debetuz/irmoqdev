@@ -1066,8 +1066,10 @@ function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit
       draw();
     });
   });
-  headerCb.addEventListener("change", () => { slot.replaceChildren(); draw(); });
-  body.addEventListener("change", () => slot.replaceChildren()); // oldingi natija boşqa ustunlarniki
+  // Oldingi natija ham, "50,000" haqidagi javob ham boşqa ustunlarniki: yangi ustundagi sonlar aynan şunday bölişi mumkin.
+  const changed = () => { src.decimal = null; slot.replaceChildren(); };
+  headerCb.addEventListener("change", () => { changed(); draw(); });
+  body.addEventListener("change", changed);
   const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
     h("div", { class: "card choose-list" },
       h("div", { class: "card-head" }, h("h2", null, title), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
