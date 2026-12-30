@@ -6734,6 +6734,11 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   çiqariş qabul tugaşini kutadi. Narxi: qabul qilayotgan server öçib qolsa çiqariş 10-15 daqiqa rad etiladi.
 - **Navbatdan çiqqan hujjatning özi ham yoziladi**: jurnal uçinçi bazani xabardor qiladi, parallel qölda ötkaziş esa versiyada
   töxtaydi. Rad etilgan: navbat qulfini ötkaziş `COMMIT` igaça uşlaş - uçinçi bazani baribir tuzatmasdi.
+- **Qabul raqami maʼlumot bilan bitta tranzaksiyada.** Alohida yozilganda ikki server qabul qilgan eski xabar yangisining ustiga
+  yozilardi, raqam esa kattasida qolardi: yangi mazmun qayta söralmasdi. Boşida öqilgan raqam özgargan bölsa xabar rad etiladi.
+- **Qulflar tartibi bitta**: hujjat qatori, qayta ötkaziş navbati, tiklaş yozuvi, almaşuv tuguni. Boşqa tartib - deadlock.
+- **Sinxronlaşda band hujjat faqat yuborişni töxtatadi**: qabul bajariladi, xato (`exchange_busy`) oxirida qaytadi.
+- **Buzilgan tiklaş yozuvi kutilmaydi**: uni heç narsa yakunlamaydi. Hujjat qoralama bölib ketadi.
 - **Rad etilgan**: (a) natijani kutmay ötkazilgan deb yuboriş va keyin tuzatiş: uçinçi baza taşqi xabarni (`outbox`) yuborib ulguradi,
   uni qaytarib bölmaydi; (b) hujjatni xabardan tuşirib qoldiriş: unga havola qilgan hujjat oldin yetib borişi mumkin.
 - **O25.** Izsiz navbat (0.61) ötkazilgan mazmunni bilmaydi: qölda ötkazişga şu bazadagi kelişuv şart. «Davom etiş» qoidasi özgarmadi.

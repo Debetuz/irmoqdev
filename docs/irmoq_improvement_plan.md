@@ -77,11 +77,13 @@ Platforma (IRMOQ):
   yoziladigan hamma amal nomini yiğib, kataloglar bilan solişturadi: `TestHistoryActions_Translated`.
 - [x] O23. Bitta PostgreSQL bazada ikki server: birinçisi almaşuv xabarini qabul qilayotganda ikkinçisi uçinçi bazaga xabar bersa,
   u yerga vaqtinça qoralama ketardi. Endi xabarga kiradigan hujjatning `unposted/` yozuvi bölsa (`openUnposted`, `api/unposted.go`)
-  xabar berilmaydi: 409 `document_busy`, yuborilgan raqam surilmaydi, keyingi sinxronlaş qayta uriniladi. Hujjat ötadimi, şunda
+  xabar berilmaydi: 409 `exchange_busy`, yuborilgan raqam surilmaydi, keyingi sinxronlaş qayta uriniladi. Hujjat ötadimi, şunda
   maʼlum böladi, uçinçi baza ortiqça taşqi xabar yubormaydi. Qabul qilayotgan server öçib qolsa çiqariş 10-15 daqiqa kutadi
   (`sweepUnposted`). Navbatdagi hujjat ötkazilgan bölib ketadi; manba uni bekor qilsa, mazmuni bir xil bölsa ham özgariş
   jurnalga yoziladi (`settleQueued`). Tugun holati qulf ostida qayta öqilib yoziladi (`updateNode`, `api/exchange.go`): uzoq
-  çiqariş boşqa server qabul qilgan tasdiqni (`AckedUpto`) orqaga qaytarmaydi. Testlar: `TestExchange_TwoServers*`.
+  çiqariş boşqa server qabul qilgan tasdiqni (`AckedUpto`) orqaga qaytarmaydi. Qabul raqami (`ReceivedUpto`) hujjatlar bilan bitta
+  tranzaksiyada tekşiriladi va yoziladi (`changeNode`): ikki server bir vaqtda qabul qilgan eski xabar yangisini almaştirmaydi.
+  Band hujjat `/sync` ning qabul qismini töxtatmaydi, xatoda hujjat raqami bor. Testlar: `TestExchange_TwoServers*`.
 - [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
   (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
   mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).

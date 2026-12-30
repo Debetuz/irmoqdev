@@ -11,7 +11,13 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   uni ötkazardi, hujjatdagi «Ötkaziş» esa kelişuv talab qilardi. Endi mazmuni özgarmagan hujjat kelişuvsiz ötadi; özgartirilgan
   hujjatga va 0.61 dan qolgan navbatdagi kelişilmagan hujjatga kelişuv kerak.
 - **Bitta bazada ikki server va bazalar almaşuvi (O23).** Bir server xabar qabul qilayotganda ikkinçisi boşqa bazaga xabar bersa,
-  hujjat u yerga oraliq holatda ketardi. Endi xabar berilmaydi (409 `document_busy`), keyingi sinxronlaş uni yuboradi.
+  hujjat u yerga oraliq holatda ketardi. Endi xabar berilmaydi (409 `exchange_busy`, xatoda hujjat raqami
+  bilan), keyingi sinxronlaş uni yuboradi. Boşqa bazadan qabul qiliş şu paytda ham bajariladi.
+- **Ikki server bir vaqtda qabul qilgan xabarlar (O23).** Eski xabar yangisidan keyin yozilsa, hujjatning oxirgi mazmuni yöqolardi va
+  qayta kelmasdi. Endi keçikkan xabar rad etiladi (409 `stale_state`) va keyingi sinxronlaşda qayta tekşiriladi.
+- **Öçirişga belgilangan hujjat navbatdan şu tranzaksiyaning özida çiqadi (O23).** Ilgari ikkinçi server ikki yoziş orasida uni
+  ötkazişga ulgurişi mumkin edi; PostgreSQL'da ikki server bir-birini kutib, biri xato (deadlock) olardi.
+- **Buzilgan tiklaş yozuvi almaşuvni töxtatmaydi (O23).** Bunday yozuv bor hujjat bölsa, xabar umuman berilmasdi.
 - **Navbatda qolgan hujjatni manba bekor qilsa, bu boşqa bazalarga ham yetib boradi (O23).** Ilgari hujjat uçinçi bazada
   ötkazilganiça qolardi; şu paytda uni qölda ötkazişga ulgurilsa, şu bazada ham.
 - **Almaşuv tuguni holati ikki serverda bir-birini öçirmaydi (O23).** Xabar tuzilayotganda ikkinçi server qabul qilgan tasdiq
