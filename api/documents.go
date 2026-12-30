@@ -910,7 +910,9 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 	}
 	defer free()
 	ctx = document.WithRowCheck(document.WithSchema(r.Context(), s.reg()), s.rowCheck(r, metadata.PermDocuments, doc.Name))
-	ctx = document.WithUnpostTx(ctx, func(ctx context.Context, tx storage.Tx) error { return settleQueued(ctx, tx, docRef{Doc: doc.Name, ID: id}) })
+	ctx = document.WithUnpostTx(ctx, func(ctx context.Context, tx storage.Tx) error {
+		return settleQueued(ctx, tx, docRef{Doc: doc.Name, ID: id})
+	})
 	ctx, past := withUnpostPast(ctx)
 	if err := document.Unpost(ctx, s.Store, doc, id); err != nil {
 		writeError(w, err)
