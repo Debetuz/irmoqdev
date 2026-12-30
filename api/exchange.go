@@ -655,10 +655,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	if err != nil {
 		return nil, err
 	}
-	queued, err := s.queuedIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
+	queued := &queueReader{s: s}
 	full = full || n.FullPending
 	msg := &exMessage{Format: exchangeFormat, Plan: plan.Name, From: self.Code, To: n.Code, Schema: s.reg().Version,
 		Received: n.ReceivedUpto, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}}
@@ -745,7 +742,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 
 // exchangeCurrent - obyektning hozirgi holati bazadan; butunlay öçirilgan bölsa nil. Hujjat almaşuvning oraliq holatisiz öqiladi
 // (docGate.read): aks holda boşqa bazaga qoralama ketardi (O29).
-func (s *Server) exchangeCurrent(ctx context.Context, reg *metadata.SchemaRegistry, kind, object, id string, queued map[string]*repostItem) (obj *exObject, err error) {
+func (s *Server) exchangeCurrent(ctx context.Context, reg *metadata.SchemaRegistry, kind, object, id string, queued *queueReader) (obj *exObject, err error) {
 	read := func() error {
 		return s.exchangeOneVersion(ctx, kind, object, id, func(rec *storage.Record) (err error) {
 			obj = nil
@@ -794,7 +791,7 @@ func (s *Server) exchangeOneVersion(ctx context.Context, kind, object, id string
 // özgartirilib, qayta kelişilmagan bölsa - qoralama: navbat ham uni ötkazmaydi (O13). Şu bazadagi boşqa server hozir almaşuv
 // xabarini qabul qilayotgan bölsa (hujjatning tiklaş yozuvi bor, unposted.go) hujjat ötadimi, hali nomaʼlum: xabar berilmaydi
 // (exchangeBusyError) va yuborilgan raqam surilmaydi (O23). Bitta serverda ham şunday: exchangeMu qabul tugaşini kutadi.
-func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued map[string]*repostItem) (*exObject, error) {
+func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued *queueReader) (*exObject, error) {
 	found, err := s.exchangeObject(ctx, reg, kind, object, rec)
 	obj := &found
 	if err != nil || kind != "document" || obj.Fields["posted"] == true || obj.Fields["deleted"] == true {
@@ -806,17 +803,11 @@ func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegis
 		}
 		return obj, err
 	}
-	it := queued[obj.ID]
-	if it == nil {
-		// Navbat hujjat va tiklaş yozuvidan KEYIN öqiladi: hujjat unga xabar tuzilayotganda tuşgan bölişi mumkin. Şu orada navbat
-		// tugagan bölsa hujjat ham özgargan, exchangeOneVersion uni qayta öqiydi.
-		q, err := s.loadRepostQueue(ctx)
-		if err != nil {
-			return obj, err
-		}
-		if it = q.waiting(obj.ID); it == nil {
-			return obj, nil
-		}
+	// Navbat hujjat va tiklaş yozuvidan KEYIN öqiladi: xabar tuzilayotganda hujjat unga tuşgan yoki undan çiqqan bölişi mumkin.
+	// Undan keyin çiqsa hujjat ham özgargan, exchangeOneVersion uni qayta öqiydi.
+	it, err := queued.waiting(ctx, obj.ID)
+	if err != nil || it == nil {
+		return obj, err
 	}
 	doc := reg.Documents[object]
 	header, sections, err := s.fetchDocument(ctx, doc, obj.ID)

@@ -225,3 +225,48 @@ func TestExchange_BrokenUnpostedRecord(t *testing.T) {
 		e.far.want("CashIn", id, "posted=false amount=10.00")
 	})
 }
+
+// Xabar tuzilayotganda hujjat navbatdan çiqdi va qoralama qoldi: uçinçi bazaga ötkazilgan bölib ketmaydi.
+type changesHookStore struct {
+	*midStore
+	storage.ChangeLog
+	storage.SettingsLister
+	fn func()
+}
+
+func (h *changesHookStore) ChangesAfter(ctx context.Context, after int64, limit int) ([]storage.Change, error) {
+	if fn := h.fn; fn != nil {
+		h.fn = nil
+		fn()
+	}
+	return h.ChangeLog.ChangesAfter(ctx, after, limit)
+}
+
+func TestExchange_TwoServersSettledDuringExport(t *testing.T) {
+	for _, how := range []string{"manba bekor qildi", "xodim ötkazib, bekor qildi"} {
+		t.Run(how, func(t *testing.T) {
+			eachTwoServers(t, func(t *testing.T, e twoServers) {
+				id, msg := e.queuedUnposted()
+				real := e.two.srv.Store
+				fs := e.two.mid(postgres.DocumentTable("CashIn"), id, func(read func()) { read() })
+				hook := &changesHookStore{midStore: fs, ChangeLog: real.(storage.ChangeLog), SettingsLister: real.(storage.SettingsLister), fn: func() {
+					if how == "manba bekor qildi" {
+						e.br.ok("POST", exImport, msg)
+						return
+					}
+					e.br.ok("POST", "documents/CashIn/"+id+"/post", map[string]any{})
+					e.br.ok("POST", "documents/CashIn/"+id+"/unpost", nil)
+				}}
+				e.two.srv.Store = hook
+				e.forward("")
+				e.two.srv.Store = real
+				if hook.fn != nil {
+					t.Fatal("tuzoq işlamadi")
+				}
+				e.forward("")
+				e.br.want("CashIn", id, "posted=false amount=11.00")
+				e.far.want("CashIn", id, "posted=false amount=11.00")
+			})
+		})
+	}
+}

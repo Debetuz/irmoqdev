@@ -278,9 +278,43 @@ func settleQueued(ctx context.Context, tx storage.Tx, docs ...docRef) error {
 }
 
 func readRepostQueue(ctx context.Context, ss storage.SettingsStore) (*repostQueue, error) {
-	v, ok, err := ss.Setting(ctx, settingRepostQueue)
-	if err != nil || !ok || v == "" {
+	v, _, err := ss.Setting(ctx, settingRepostQueue)
+	if err != nil {
 		return nil, err
+	}
+	return decodeRepostQueue(v)
+}
+
+// queueReader - har hujjat uçun navbatning bazadagi hozirgi holati; matni özgarmagan bölsa qayta yoyilmaydi (navbat katta
+// bölişi mumkin).
+type queueReader struct {
+	s   *Server
+	raw string
+	q   *repostQueue
+}
+
+func (r *queueReader) waiting(ctx context.Context, id string) (*repostItem, error) {
+	ss, err := r.s.settings()
+	if err != nil {
+		return nil, err
+	}
+	v, _, err := ss.Setting(ctx, settingRepostQueue)
+	if err != nil {
+		return nil, err
+	}
+	if v != r.raw {
+		q, err := decodeRepostQueue(v)
+		if err != nil {
+			return nil, err
+		}
+		r.raw, r.q = v, q
+	}
+	return r.q.waiting(id), nil
+}
+
+func decodeRepostQueue(v string) (*repostQueue, error) {
+	if v == "" {
+		return nil, nil
 	}
 	var q repostQueue
 	if err := json.Unmarshal([]byte(v), &q); err != nil {
