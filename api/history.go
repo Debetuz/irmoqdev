@@ -44,6 +44,9 @@ func (h *historyRecorder) Write(b []byte) (int, error) {
 	return h.ResponseWriter.Write(b)
 }
 
+// replayed - saqlangan javob qaytdi (Idempotency-Key takrori): yangi amal bölmagan.
+func replayed(w http.ResponseWriter) bool { return w.Header().Get(idemReplayHeader) != "" }
+
 // logged — handler muvaffaqiyatli (2xx) tugasa tarixga yozadi. action: create | update | post | unpost | mark | state
 // (yoki state_off - marshrutdan tashqari o'tish, B71).
 func (s *Server) logged(kind, action string, next http.HandlerFunc) http.HandlerFunc {
@@ -52,7 +55,7 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 		if !ok {
 			rec := &historyRecorder{ResponseWriter: w}
 			next(rec, r)
-			if rec.status >= 200 && rec.status <= 299 && r.PathValue("id") != "" {
+			if rec.status >= 200 && rec.status <= 299 && r.PathValue("id") != "" && !replayed(w) {
 				s.publishLogged(r, kind, action, r.PathValue("id"))
 			}
 			return
@@ -69,7 +72,7 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 		if rec.status == 0 {
 			rec.status = http.StatusOK
 		}
-		if rec.status < 200 || rec.status > 299 {
+		if rec.status < 200 || rec.status > 299 || replayed(w) {
 			return
 		}
 		ev := storage.ObjectEvent{Kind: kind, Object: r.PathValue("name"), ObjectID: r.PathValue("id"), Action: action, User: storage.AuditUser(r.Context())}

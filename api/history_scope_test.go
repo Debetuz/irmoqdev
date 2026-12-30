@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +61,45 @@ func (m *moveStore) written(err error) error {
 		}
 	}
 	return err
+}
+
+// Idempotency-Key bilan takrorlangan sörovga saqlangan javob qaytadi, yangi amal esa bölmagan: tarixga ikkinçi hodisa
+// yozilmaydi (Codex 12-qism).
+func TestHistory_ReplayedRequest(t *testing.T) {
+	for _, b := range rvBackends() {
+		t.Run(b.name, func(t *testing.T) {
+			reg := rvLoad(t, fstest.MapFS{
+				"catalogs/items.yaml":  rvFile("kind: catalog\nname: Items\nattributes:\n  - {name: title, type: string, length: 50}\n"),
+				"documents/order.yaml": rvFile("kind: document\nname: Order\nheader:\n  - {name: title, type: string, length: 50}\n"),
+			})
+			var srv *Server
+			base := b.open(t, reg, func(s *Server) { srv = s }).URL + "/api/v1/"
+			for _, c := range []struct{ kind, name, body string }{
+				{"catalog", "Items", `{"title":"a"}`}, {"document", "Order", `{"header":{"title":"a"},"sections":{}}`},
+			} {
+				ids := []string{}
+				for range 3 {
+					req, _ := http.NewRequest(http.MethodPost, base+c.kind+"s/"+c.name, strings.NewReader(c.body))
+					req.Header.Set(idemHeader, "k-"+c.kind)
+					resp, err := http.DefaultClient.Do(req)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var m map[string]any
+					err = json.NewDecoder(resp.Body).Decode(&m)
+					resp.Body.Close()
+					if err != nil || resp.StatusCode != http.StatusCreated {
+						t.Fatalf("%s: %d %v %v", c.name, resp.StatusCode, m, err)
+					}
+					ids = append(ids, m["id"].(string))
+				}
+				evs, err := srv.Store.(storage.EventLog).ListEvents(context.Background(), c.kind, c.name, ids[0], 0)
+				if err != nil || ids[0] != ids[2] || len(evs) != 1 {
+					t.Errorf("%s: %v, %d ta hodisa, kutilgan bitta (%v)", c.name, ids, len(evs), err)
+				}
+			}
+		})
+	}
 }
 
 // O15: hodisaning hududi amal tasdiqlagan qatordan olinadi. Amal bilan tarixga yoziş orasida yozuv boşqa hududga ötsa,
