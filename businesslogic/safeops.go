@@ -141,6 +141,9 @@ func safeFormat(args ...tengo.Object) (tengo.Object, error) {
 	return tengoBuiltins["format"](append([]tengo.Object{&tengo.String{Value: text}}, rest...)...)
 }
 
+// formatMax - Decimal uçun kenglik va aniqlik çegarasi: skript bitta format bilan juda uzun matn yasab qöymasin.
+const formatMax = 1000
+
 // decimalFormat - Decimal tuşgan har `%...f` ni tayyor matn uçun `%s` ga almaştiradi (kenglik va `-` saqlanadi).
 func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error) {
 	out := append([]tengo.Object(nil), args...)
@@ -159,12 +162,17 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 			i++
 		}
 		fl := f[flags:i]
+		over := "" // çegaradan oşgan kenglik yoki aniqlik
 		num := func() (int, bool) {
 			if i < len(f) && f[i] == '*' { // kenglik/aniqlik argumentdan
 				i++
 				if n < len(args) {
-					if v, ok := args[n].(*tengo.Int); ok && v.Value >= -1000 && v.Value <= 1000 {
+					if v, ok := args[n].(*tengo.Int); ok {
 						n++
+						if v.Value < -formatMax || v.Value > formatMax {
+							over = v.String()
+							return 0, false
+						}
 						return int(v.Value), true
 					}
 				}
@@ -176,7 +184,11 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 				i++
 			}
 			v, err := strconv.Atoi(f[s:i])
-			return v, err == nil && v <= 1000
+			if i > s && (err != nil || v > formatMax) {
+				over = f[s:i]
+				return 0, false
+			}
+			return v, err == nil
 		}
 		first := n
 		width, hasWidth := num()
@@ -208,6 +220,9 @@ func decimalFormat(f string, args []tengo.Object) (string, []tengo.Object, error
 		if d == nil {
 			b.WriteString(f[start:i])
 			continue
+		}
+		if over != "" && strings.IndexByte("fFd", verb) >= 0 {
+			return "", nil, fmt.Errorf("format: decimal uçun kenglik va aniqlik %d dan oşmaydi: %s", formatMax, over)
 		}
 		var s string
 		switch verb {
@@ -383,7 +398,8 @@ func rewriteSafe(src string) string {
 }
 
 // needsZeroCheck - böluvçi nol bölişi mumkinmi. Son literali va decimal(...) tekşirilmaydi (Decimal nolni özi aytadi);
-// parser oxirini aniq bermaydigan ifodalar (error, immutable, import) böluvçi bölmaydi.
+// error va import son bermaydi. immutable(...) oxirini parser yopuvçi `)` dan oldin körsatadi: qöşiladigan matn ham `)` bilan
+// tugaydi, şuning uçun natija bir xil.
 func needsZeroCheck(e parser.Expr) bool {
 	switch x := e.(type) {
 	case *parser.IntLit:
@@ -393,7 +409,8 @@ func needsZeroCheck(e parser.Expr) bool {
 	case *parser.CallExpr:
 		id, ok := x.Func.(*parser.Ident)
 		return !ok || id.Name != "decimal"
-	case *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr, *parser.BinaryExpr, *parser.CondExpr:
+	case *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr, *parser.BinaryExpr, *parser.CondExpr,
+		*parser.ImmutableExpr:
 		return true
 	}
 	return false
@@ -422,7 +439,7 @@ func needsEitherSide(l, r parser.Expr) bool {
 		id, ok := x.Func.(*parser.Ident)
 		return !ok || id.Name != "decimal"
 	case *parser.IntLit, *parser.StringLit, *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr,
-		*parser.BinaryExpr:
+		*parser.BinaryExpr, *parser.ImmutableExpr:
 		return true
 	}
 	return false

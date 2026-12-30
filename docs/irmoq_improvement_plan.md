@@ -265,14 +265,26 @@ Platforma (IRMOQ):
 - [x] O6. Jurnal sahifalanadi (`PAGE_SIZE`, har turdan k+1 sahifa); diagramma yorlig'i ru/uz formatida.
 - [x] O7. `transfer` (SQLite -> PostgreSQL) `irmoq_settings` va konfiguratsiya qatlamini ham köçiradi.
 - [x] O8. Hisobotda ish vaqtida guruhlaş: `_group`, `_totals`, `_pivot` (hisobot "Настройки").
-- [ ] O9. `format("%.1001f", decimal("1.5"))` `2` beradi: 1000 dan katta aniqlik 0 deb olinadi (`businesslogic/safeops.go`).
-  Aniqlik saqlansin yoki aniq xato çiqsin (Codex 4-qism, 2026-12-28).
-- [ ] O10. Sörov tili: `SUBSTRING('abc', &S, 0)` da S eng kiçik int64 bölsa PostgreSQL sig'im xatosi beradi, SQLite - böş matn
-  (`storage/sqlgen/gen.go`, `substringArgs`). Ikkala bazada bir xil bölsin (Codex 4-qism).
-- [ ] O11. YAML `<<: {length: 5.5}` bilan qöşilgan kasr son jim 5 ga aylanadi: `checkIntValues` (`metadata/yamlmsg.go`) `<<` ni
-  körmaydi. Oddiy yozuvdagidek xato bölsin (Codex 4-qism).
-- [ ] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketadi:
-  `immutable(...)` ifodasi tekşiruv röyxatlarida yöq (`businesslogic/safeops.go`) (Codex 4-qism).
+- [x] O9. `format("%.1001f", decimal("1.5"))` `2` berardi: 1000 dan katta aniqlik 0 deb olinardi (`businesslogic/safeops.go`).
+  Endi aniq xato, kenglikda ham: çegara juda uzun matndan saqlaydi, şuning uçun kötarilmadi (Codex 4-qism, 2026-12-30).
+- [x] O10. Sörov tili: `SUBSTRING('abc', &S, 0)` da S eng kiçik int64 bölsa PostgreSQL sig'im xatosi berardi, SQLite - böş matn.
+  Endi ikkalasida böş matn: `uzunlik < 1` birinçi tekşiriladi (`storage/sqlgen/gen.go`, `substringArgs`) (Codex 4-qism, 2026-12-30).
+- [x] O11. YAML `<<: {length: 5.5}` bilan qöşilgan kasr son jim 5 ga aylanardi: `checkIntValues` (`metadata/yamlmsg.go`) `<<` ni
+  körmasdi. Endi oddiy yozuvdagidek xato (Codex 4-qism, 2026-12-30).
+- [x] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketardi.
+  `immutable(...)` ikkala tekşiruv röyxatiga qöşildi (`businesslogic/safeops.go`) (Codex 4-qism, 2026-12-30).
+- [ ] O60. Örtaça. Kerakli platforma versiyasi `<<` bilan qöşilgan kalitni hisobga olmaydi (`walk`, `metadata/platformneed.go`; sinovda
+  tasdiqlandi, 2026-12-30): `view: input` oçiq yozilsa 0.55.0, `<<: {view: input}` yozilsa 0.31.0 çiqadi, eski platforma ham
+  yetarli deb hisoblanadi. Yeçim varianti: `walk` ham kalitlarni `eachYAMLPair` (`metadata/yamlmsg.go`) bilan aylanadi.
+- [ ] O61. Past. Skriptda `[5] == [decimal("5")]` - false, teskari tartibda - true; `{a: 5} == {a: decimal("5")}` ham false (sinovda
+  tasdiqlandi, 2026-12-30). Röyxat va lug'at içidagi qiymatlarni Tengo özi solişturadi, `eitherSide` (`businesslogic/safeops.go`)
+  faqat yuqori qiymatga taʼsir qiladi. Qaror kerak: içini ham qiymat böyiça solişturiş yoki şunday qoldirib, hujjatda yoziş.
+- [ ] O62. Past. `format("%.*f", -1, decimal("1.5"))` xatosiz `2` beradi: manfiy aniqlik 0 deb olinadi (`decimalFormat`,
+  `businesslogic/safeops.go`; sinovda tasdiqlandi, 2026-12-30). Yeçim varianti: O9 dagidek aniq xato.
+- [ ] O63. Past, faqat test. `TestEdit_CommitReplyLost` (`api/edit_commit_test.go`) kompyuter band paytda baʼzan yiqiladi: 200 örniga 500
+  `commit: unknown`. Testdagi muhlat 1 soniya, holatni söraydigan yangi ulaniş 1,2 soniya keçiksa xato qaytariladi (2026-12-30).
+  Işlab çiqarişda muhlat 5 soniya (`commitStatusWait`), kod özgarmaydi. Yeçim varianti: javobi aniq holatlarda (200, 503) testda
+  ham 5 soniya, `took` çegarasi şunga qarab.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

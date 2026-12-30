@@ -11,6 +11,14 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   birinçi javob qaytardi: orada yaşirilgan maydon qiymati ham, hisob hududidan çiqqan yozuv ham. Endi yaşirilgan maydonlar
   javobda bölmaydi. Yozuv hisobga yopilgan yoki butunlay öçirilgan bölsa, 409 `idempotency_gone` qaytadi: bu yozuv
   yaratilganini bildiradi, uni yangi kalit bilan qayta yubormang. Huquqi özgarmagan sayt va botlarga taʼsir qilmaydi.
+- **Skriptda `immutable(...)` (O12).** `immutable(5) == decimal("5")` endi `true`. `1.0 / immutable(0.0)` xatosiz `+Inf` berardi, butun
+  sonda esa xato inglizça va qatorsiz edi: endi ikkalasida «nolga bo'lish» xatosi qatori bilan çiqadi.
+- **Sörov tilida `SUBSTRING` (O10).** Boş eng kiçik butun son, uzunlik esa 0 yoki manfiy bölsa, PostgreSQL «son juda katta» xatosini
+  berardi. Endi SQLite'dagidek böş matn qaytadi.
+- **Skriptda `format` (O9).** `format("%.1001f", decimal("1.5"))` `2` berardi: 1000 dan katta aniqlik 0 deb olinardi, 1000 dan katta
+  kenglik esa taşlab ketilardi. Endi decimal qiymatda ikkalasi ham aniq xato beradi. 1000 va undan kiçigi özgarmadi.
+- **YAML'da `<<` bilan qöşilgan kasr son (O11).** `<<: {length: 5.5}` xatosiz 5 ga aylanardi. Endi `length: 5.5` dagidek «butun son
+  bölişi kerak» xatosi qatori bilan çiqadi; şunday yozuvi bor konfiguratsiya tuzatilmaguniça oçilmaydi.
 
 ## 0.64.0 (2026-12-30)
 

@@ -22,6 +22,11 @@ func TestScript_DivideByZeroAndRecursionPlace(t *testing.T) {
 		{"x := 1.5 / 0", "nolga bo'lish", "(main):1:"},
 		{"a := [0]\nb := {k: a}\nx := 1 / b.k[0]", "nolga bo'lish", "(main):3:"},
 		{"m := import(\"m\")\nm.div(1, 0)", "nolga bo'lish", "m:2:"},
+		{"x := 1\ny := x / immutable(0)", "nolga bo'lish", "(main):2:"},
+		{"x := 1\ny := x % immutable( 0 /* ) */ )", "nolga bo'lish", "(main):2:"},
+		{"x := 1\nx /= immutable(0)", "nolga bo'lish", "(main):2:"},
+		{"x := 1.0\ny := x / immutable(0.0)", "nolga bo'lish", "(main):2:"},
+		{"x := 1\ny := 1 / immutable(x / immutable(0))", "nolga bo'lish", "(main):2:"},
 		{"f := func(n) {\n\treturn f(n) + 1\n}\nf(1)", "töxtovsiz", "(main):2:"},
 		{"f := func(a, b, c) {\n\td := a\n\treturn f(a, b, d) + 1\n}\nf(1, 2, 3)", "töxtovsiz", "(main):3:"},
 	} {
@@ -50,6 +55,12 @@ func TestScript_IntAndFormatDecimal(t *testing.T) {
 		`format("%*.*f|%s", 8, 2, decimal("1.5"), "x")`:                                               "    1.50|x",
 		`format("%.2f", decimal("12345678901234567890.125"))`:                                         "12345678901234567890.13",
 		`format("%.1f %d", 2.5, 3)`:                                                                   "2.5 3",
+		`format("%.f", decimal("1.5"))`:                                                               "2",
+		`string(len(format("%.1000f", decimal("1.5"))))`:                                              "1002",
+		`string(len(format("%-1000.1f|", decimal("1.5"))))`:                                           "1001",
+		`string(len(format("%.*f", 1000, decimal("1.5"))))`:                                           "1002",
+		// Decimal'ga tegişli bölmagan format Tengo'nikidek qoladi.
+		`string(len(format("%.1001f %s", 1.5, decimal("2"))))`: "1005",
 	} {
 		_, err := safeRun(&metadata.SchemaRegistry{}, "reject("+expr+")")
 		if err == nil || !strings.Contains(err.Error(), "rad etdi: "+want+"\n") {
@@ -58,6 +69,21 @@ func TestScript_IntAndFormatDecimal(t *testing.T) {
 	}
 	if _, err := safeRun(&metadata.SchemaRegistry{}, `format("%d", decimal("1.5"))`); err == nil || !strings.Contains(err.Error(), "butun son") {
 		t.Errorf("%%d kasr son bilan: %v", err)
+	}
+	// O9: 1000 dan katta aniqlik 0 deb olinib `2` çiqardi, katta kenglik esa taşlab ketilardi.
+	for expr, bad := range map[string]string{
+		`format("%.1001f", decimal("1.5"))`:                  "1001",
+		`format("%.*f", 1001, decimal("1.5"))`:               "1001",
+		`format("%1001.1f", decimal("1.5"))`:                 "1001",
+		`format("%*.1f", -1001, decimal("1.5"))`:             "-1001",
+		`format("%1001d", decimal("5"))`:                     "1001",
+		`format("%.99999999999999999999f", decimal("1.5"))`:  "99999999999999999999",
+		`format("%.2f %.1001F", decimal("1"), decimal("2"))`: "1001",
+	} {
+		_, err := safeRun(&metadata.SchemaRegistry{}, "x := 1\nreject("+expr+")")
+		if err == nil || !strings.Contains(err.Error(), "1000 dan oşmaydi: "+bad+"\n") || !strings.Contains(err.Error(), "(main):2:") {
+			t.Errorf("%s: %v, kutilgan xato (%s)", expr, err, bad)
+		}
 	}
 	// Skriptning öz `format` va `int` nomlari almaştirilmaydi.
 	if _, err := safeRun(&metadata.SchemaRegistry{}, "f := func(int) {\n\tformat := func(x) { return \"meniki \" + x }\n\treturn format(int(\"a\"))\n}\nreject(f(func(x) { return x }))"); err == nil || !strings.Contains(err.Error(), "meniki a") {
@@ -116,9 +142,11 @@ func TestScript_DecimalEqualityBothSides(t *testing.T) {
 		`n == d`: "true", `s == d`: "true", `"5.0" == d`: "true", `"abc" == d`: "false", `row.n == d`: "true", `row.list[1] == d`: "true",
 		`(n) == d`: "true", `n + 1 - 1 == d`: "true", `-n == d`: "false", `-n + 10 == d`: "true", `!(n == d)`: "false", `!s == d`: "false", `f(5) == d`: "true", `int("5") == d`: "true",
 		`10 / 2 == d`: "true", `n == d && 1 != 2`: "true", `n == d == true`: "true", `import("m").same(5, d)`: "true",
+		`immutable(5) == d`: "true", `immutable("5") == d`: "true", `immutable( 5 ) != d`: "false", `immutable(6) == d`: "false",
+		`-immutable(5) == d`: "false", `immutable(2) + immutable(3) == d`: "true", `immutable({k: 5}).k == d`: "true", `immutable(n == d)`: "true", `immutable(5 /* ) */) == d`: "true",
 		`undefined == d`: "false", `true == d`: "false", `[5] == d`: "false",
 		// Decimal'siz tenglik özgarmaydi.
-		`n == s`: "false", `n == 5.0`: "false", `s == "5"`: "true", `f("a") == f("a")`: "true", `[n, s] == [5, "5"]`: "true",
+		`n == s`: "false", `n == 5.0`: "false", `immutable([1]) == immutable([1])`: "true", `6 / immutable(2)`: "3", `s == "5"`: "true", `f("a") == f("a")`: "true", `[n, s] == [5, "5"]`: "true",
 		"n ==\n\t// izoh\n\td": "true",
 	} {
 		_, err := safeRun(reg, vars+"reject(string("+expr+"))")
