@@ -47,22 +47,23 @@ func TestApproval_OldQueue(t *testing.T) {
 			act    func(id string)
 			amount string
 			code   string // "" - ötişi kerak
+			hand   string // qölda bu navbatlarda baribir rad etiladi: ötkazilgan mazmun nomaʼlum, şu bazadagi kelişuv kerak (O25)
 		}{
-			{"tegilmagan", func(string) {}, "100.00", ""},
-			{"özgarişsiz saqlangan", func(id string) { e.ok("PUT", id, "", M{"header": M{"amount": "100"}}) }, "100.00", ""},
+			{"tegilmagan", func(string) {}, "100.00", "", "0.61"},
+			{"özgarişsiz saqlangan", func(id string) { e.ok("PUT", id, "", M{"header": M{"amount": "100"}}) }, "100.00", "", ""},
 			{"kelişuvi bölmagan", func(id string) {
 				if err := ss.SetSetting(t.Context(), approvalKey("Purchase", id), ""); err != nil {
 					t.Fatal(err)
 				}
-			}, "100.00", ""},
-			{"tahrir, qayta yuborilmagan", edit, "900.00", "approval_"},
-			{"tahrir, kutilmoqda", func(id string) { edit(id); submit(id) }, "900.00", "approval_required"},
+			}, "100.00", "", "0.61 0.62"},
+			{"tahrir, qayta yuborilmagan", edit, "900.00", "approval_", ""},
+			{"tahrir, kutilmoqda", func(id string) { edit(id); submit(id) }, "900.00", "approval_required", ""},
 			{"tahrir, rad etilgan", func(id string) {
 				edit(id)
 				submit(id)
 				e.ok("POST", id, "/approval/decide", M{"decision": "reject", "comment": "yöq"})
-			}, "900.00", "approval_required"},
-			{"tahrir, qayta kelişilgan", func(id string) { edit(id); e.approve(id) }, "900.00", ""},
+			}, "900.00", "approval_required", ""},
+			{"tahrir, qayta kelişilgan", func(id string) { edit(id); e.approve(id) }, "900.00", "", ""},
 		}
 		for i := range 4 {
 			old, manual := i%2 == 0, i > 1
@@ -87,9 +88,13 @@ func TestApproval_OldQueue(t *testing.T) {
 						b = repostCall(t, ts, M{"continue": true})
 						f, _ = b["failed"].(M)
 					}
+					want := c.code
+					if manual && strings.Contains(c.hand, map[bool]string{true: "0.61", false: "0.62"}[old]) {
+						want = "approval_"
+					}
 					code, _ := f["code"].(string)
-					if h := e.header(id); h["posted"] != (c.code == "") || h["amount"] != c.amount || (code == "") != (c.code == "") || !strings.HasPrefix(code, c.code) {
-						t.Errorf("posted=%v amount=%v, javob %v (kutilgan %q)", h["posted"], h["amount"], b, c.code)
+					if h := e.header(id); h["posted"] != (want == "") || h["amount"] != c.amount || (code == "") != (want == "") || !strings.HasPrefix(code, want) {
+						t.Errorf("posted=%v amount=%v, javob %v (kutilgan %q)", h["posted"], h["amount"], b, want)
 					}
 				})
 			}

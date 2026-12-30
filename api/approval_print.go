@@ -410,23 +410,12 @@ func (s *Server) printQueue(ctx context.Context, q *repostQueue) (changed bool, 
 // bölsa soraladi. Izsiz (0.61 dan qolgan) navbatda ötkazilgan mazmun nomaʼlum: kelişuviga tegilmagan (har qanday özgariş uni
 // bekor qiladi) yoki şu bazada kelişuvga umuman yuborilmagan hujjat ötadi, qolganida kelişuv soraladi.
 func (s *Server) approvalGateQueued(ctx context.Context, doc *metadata.DocumentDef, it *repostItem, header map[string]any, sections map[string][]map[string]any) (func(context.Context, storage.Tx) error, error) {
-	check, err := approvalCheckQueued(ctx, doc, it, header, sections, it.Period)
-	if err != nil || check == nil {
-		return nil, err
-	}
-	return s.checkTwice(ctx, check)
-}
-
-func approvalCheckQueued(ctx context.Context, doc *metadata.DocumentDef, it *repostItem, header map[string]any, sections map[string][]map[string]any, period time.Time) (func(context.Context, storage.SettingsStore) error, error) {
-	check, err := approvalCheck(withPostedPrint(ctx, it.Print), doc, it.ID, header, sections, period)
-	if err != nil || check == nil || it.Print != "" {
+	check, err := s.approvalGate(withPostedPrint(ctx, it.Print), doc, it.ID, header, sections, it.Period)
+	if it.Print != "" || !errors.Is(err, errApprovalRequired) {
 		return check, err
 	}
-	return func(ctx context.Context, ss storage.SettingsStore) error {
-		required := check(ctx, ss)
-		if !errors.Is(required, errApprovalRequired) {
-			return required
-		}
+	required := err
+	return s.checkTwice(ctx, func(ctx context.Context, ss storage.SettingsStore) error {
 		st, err := readApproval(ctx, ss, doc.Name, it.ID)
 		if err != nil {
 			return err
@@ -435,12 +424,13 @@ func approvalCheckQueued(ctx context.Context, doc *metadata.DocumentDef, it *rep
 			return nil
 		}
 		return required
-	}, nil
+	})
 }
 
-// approvalGatePost - foydalanuvçi hujjatni özi ötkazmoqda. Hujjat töxtagan navbatda bölsa «Davom etiş» bilan bir xil qoida
-// (approvalGateQueued): navbat uni kelişuvsiz ötkazadi-yu, qölda ötkaziş rad etilardi (O25). Navbat ötkaziş tranzaksiyasi
-// içida qayta öqiladi: orada hujjat undan çiqarilgan bölişi mumkin.
+// approvalGatePost - foydalanuvçi hujjatni özi ötkazmoqda. Hujjat töxtagan navbatda va mazmuni ötkazilgani bilan bir xil bölsa,
+// «Davom etiş» dagidek kelişuv soralmaydi (O25). Izsiz navbatda (0.61 dan qolgan) ötkazilgan mazmun nomaʼlum: özgartirilgan
+// summa yoki boşqa kun bilinmay ötardi, şuning uçun şu bazadagi kelişuv şart. Navbat ötkaziş tranzaksiyasi içida qayta
+// öqiladi; undan keyin çiqarilgan bölsa hujjatning özi ham yozilgan (settleQueued), ikki amal bir-birini versiyada töxtatadi.
 func (s *Server) approvalGatePost(ctx context.Context, doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any, period time.Time) (func(context.Context, storage.Tx) error, error) {
 	own, err := approvalCheck(ctx, doc, id, header, sections, period)
 	if err != nil || own == nil {
@@ -456,10 +446,10 @@ func (s *Server) approvalGatePost(ctx context.Context, doc *metadata.DocumentDef
 			return err
 		}
 		it := q.waiting(id)
-		if it == nil {
+		if it == nil || it.Print == "" {
 			return refused
 		}
-		check, err := approvalCheckQueued(ctx, doc, it, header, sections, period)
+		check, err := approvalCheck(withPostedPrint(ctx, it.Print), doc, id, header, sections, period)
 		if err != nil || check == nil {
 			return err
 		}

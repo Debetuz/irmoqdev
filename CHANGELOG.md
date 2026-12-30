@@ -8,7 +8,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 ## Keyingi reliz
 
 - **Navbatda qolgan hujjatni qölda ötkaziş (O25).** Boşqa bazada kelişilib kelgan hujjat qayta ötkaziş navbatida qolsa, «Davom etiş»
-  uni ötkazardi, hujjatdagi «Ötkaziş» esa kelişuv talab qilardi. Endi ikkalasi bir xil; özgartirilgan hujjatga kelişuv kerak.
+  uni ötkazardi, hujjatdagi «Ötkaziş» esa kelişuv talab qilardi. Endi mazmuni özgarmagan hujjat kelişuvsiz ötadi; özgartirilgan
+  hujjatga va 0.61 dan qolgan navbatdagi kelişilmagan hujjatga kelişuv kerak.
 - **Bitta bazada ikki server va bazalar almaşuvi (O23).** Bir server xabar qabul qilayotganda ikkinçisi boşqa bazaga xabar bersa,
   ötkazilgan hujjat u yerga vaqtinça qoralama bölib ketmaydi.
 

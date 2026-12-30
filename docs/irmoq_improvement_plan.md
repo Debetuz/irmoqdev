@@ -85,7 +85,7 @@ Platforma (IRMOQ):
 - [x] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` olardi,
   «Davom etiş» esa uni ötkazardi. Endi qölda ötkazişda ham navbat qoidasi işlaydi (`approvalGatePost`, `api/approval_print.go`):
   ötkazilgan mazmuni özgarmagan bölsa kelişuv soralmaydi; özgartirilgan, boşqa kunga ötkazilayotgan yoki navbatdan ataylab
-  çiqarilgan hujjatga soraladi. Testlar: `TestExchangeInterrupted_ApprovalPostedByHand`, `TestApproval_OldQueue`.
+  çiqarilgan hujjatga soraladi. 0.61 dan qolgan navbat ötkazilgan mazmunni bilmaydi: qölda ötkazişga şu bazadagi kelişuv şart. Testlar: `TestExchangeInterrupted_ApprovalPostedByHand`, `TestApproval_OldQueue`.
 - [x] O26. Ötkazilgan hujjat tahrirlanayotganda sörov tilidagi `UPDATE` yoki ikkinçi server yozgan maydon jimgina tahrirga
   qöşilib ötmaydi: tahrir aniq versiyaga yoziladi va ötkaziladi (`repostEdited`), `UPDATE` esa `DELETE` kabi qulflarni oladi
   (`api/query_dml.go`). Test: `TestEdit_ChangedMeanwhile`. **0.62.0 da çiqdi** (11-topilma).
