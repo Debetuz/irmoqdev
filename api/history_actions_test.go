@@ -5,8 +5,10 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -17,7 +19,7 @@ import (
 // Tarix oynasi «Amal» ustunida `t("history." + action)` ni körsatadi (api/ui/app.js): server yozadigan har bir amal nomining
 // tört tilda matni bölişi kerak, aks holda foydalanuvçi kalitning özini köradi (O20).
 func TestHistoryActions_Translated(t *testing.T) {
-	actions := writtenActions(t)
+	actions := writtenActions(t, apiSources(t))
 	for _, must := range []string{"create", "post", "unmark", "state_off", "approval_submit", "approval_reject", "approval_reset", "external_manual"} {
 		if !slices.Contains(actions, must) {
 			t.Errorf("koddan %q topilmadi: qidiruv buzilgan (%v)", must, actions)
@@ -40,28 +42,118 @@ func TestHistoryActions_Translated(t *testing.T) {
 	}
 }
 
-// writtenActions - ObjectEvent.Action ga yoziladigan hamma qiymatlar, koddan. Qiymat funksiya parametri bölsa (logged,
-// externalEvent, ...), şu funksiya çaqiruvlaridagi argument olinadi. Qiymatini aniqlab bölmaydigan joy - test xatosi.
-func writtenActions(t *testing.T) []string {
-	files, err := filepath.Glob("*.go")
+// Amal nomi qanday yozilmasin topiladi: kalit nomisiz literal, körsatkiç, boşqa nomdagi özgaruvçi. Aniqlab bölmagani - xato.
+func TestHistoryActions_Found(t *testing.T) {
+	const head = "package api\nimport \"github.com/Debetuz/irmoqdev/storage\"\nfunc f(ev storage.ObjectEvent, other struct{ Action string }, x string) {\n"
+	for body, want := range map[string]string{
+		`updated := &ev; updated.Action = "a"`:                       "a",
+		`e2 := storage.ObjectEvent{}; e2.Kind, e2.Action = x, "a"`:   "a",
+		`_ = []*storage.ObjectEvent{{Action: "a"}, {Action: "b"}}`:   "a b",
+		`_ = storage.ObjectEvent{"1", "document", "Deal", "2", "a"}`: "a",
+		`other.Action = "a"; _ = ev.Action`:                          "",
+		`p := &ev.Action; *p = "a"`:                                  "?",
+		`ev.Action = x + "a"`:                                        "?",
+	} {
+		file, err := parser.ParseFile(token.NewFileSet(), "f.go", head+body+"\n}", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		probe := &unresolved{}
+		if got = strings.Join(writtenActions(probe, []*ast.File{file}), " "); probe.n > 0 {
+			got = "?"
+		}
+		if got != want {
+			t.Errorf("%s: %q, kutilgan %q", body, got, want)
+		}
+	}
+}
+
+type actionsT interface {
+	Helper()
+	Errorf(format string, args ...any)
+	Fatal(args ...any)
+}
+
+type unresolved struct{ n int }
+
+func (u *unresolved) Helper()               {}
+func (u *unresolved) Errorf(string, ...any) { u.n++ }
+func (u *unresolved) Fatal(args ...any)     { panic(args) }
+
+var historyFset = token.NewFileSet()
+
+func parseDir(t actionsT, dir string) (out []*ast.File) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	fset := token.NewFileSet()
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(historyFset, f, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, file)
+	}
+	return out
+}
+
+func apiSources(t *testing.T) []*ast.File { return parseDir(t, ".") }
+
+// storageOnly - faqat storage paketi haqiqiy, qolganlari böş: ObjectEvent turini bilişga şu yetadi.
+type storageOnly struct{ storage *types.Package }
+
+func (i storageOnly) Import(p string) (*types.Package, error) {
+	if i.storage != nil && p == i.storage.Path() {
+		return i.storage, nil
+	}
+	pkg := types.NewPackage(p, path.Base(p))
+	pkg.MarkComplete()
+	return pkg, nil
+}
+
+// writtenActions - ObjectEvent.Action ga yoziladigan hamma qiymatlar, koddan; yozuv joyi maydonning turi böyiça topiladi. Qiymat
+// funksiya parametri bölsa (logged, externalEvent, ...), şu funksiya çaqiruvlaridagi argument olinadi. Qiymatini aniqlab
+// bölmaydigan joy - test xatosi.
+func writtenActions(t actionsT, files []*ast.File) []string {
+	fset, ignore := historyFset, func(error) {}
+	conf := types.Config{Importer: storageOnly{}, Error: ignore}
+	store, _ := conf.Check("github.com/Debetuz/irmoqdev/storage", fset, parseDir(t, filepath.Join("..", "storage")), nil)
+	conf.Importer = storageOnly{store}
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Selections: map[*ast.SelectorExpr]*types.Selection{}}
+	_, _ = conf.Check("api", fset, files, info)
+	event := store.Scope().Lookup("ObjectEvent").Type()
+	field := -1
+	for i := range event.Underlying().(*types.Struct).NumFields() {
+		if event.Underlying().(*types.Struct).Field(i).Name() == "Action" {
+			field = i
+		}
+	}
+	if field < 0 {
+		t.Fatal("ObjectEvent.Action yöq")
+	}
+	isAction := func(e ast.Expr) bool {
+		sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Action" {
+			return false
+		}
+		if s := info.Selections[sel]; s != nil {
+			return s.Obj() == event.Underlying().(*types.Struct).Field(field)
+		}
+		t.Errorf("%s: .Action qaysi turniki - nomaʼlum", fset.Position(e.Pos()))
+		return false
+	}
 	type fn struct {
 		name string
 		typ  *ast.FuncType
 		body *ast.BlockStmt
 	}
 	var fns []fn
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(fset, f, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, file := range files {
 		for _, d := range file.Decls {
 			if d, ok := d.(*ast.FuncDecl); ok && d.Body != nil {
 				fns = append(fns, fn{d.Name.Name, d.Type, d.Body})
@@ -143,18 +235,34 @@ func writtenActions(t *testing.T) []string {
 	all(func(n ast.Node, scope []fn) {
 		switch x := n.(type) {
 		case *ast.CompositeLit:
-			if sel, ok := x.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "ObjectEvent" {
-				for _, el := range x.Elts {
-					if kv := el.(*ast.KeyValueExpr); kv.Key.(*ast.Ident).Name == "Action" {
-						resolve(x, kv.Value, scope)
-					}
+			typ := info.Types[x].Type
+			if p, ok := typ.(*types.Pointer); ok { // []*ObjectEvent{{...}}
+				typ = p.Elem()
+			}
+			if typ == nil || !types.Identical(typ, event) {
+				return
+			}
+			for i, el := range x.Elts {
+				if kv, ok := el.(*ast.KeyValueExpr); !ok && i == field {
+					resolve(x, el, scope)
+				} else if ok && kv.Key.(*ast.Ident).Name == "Action" {
+					resolve(x, kv.Value, scope)
 				}
 			}
-		case *ast.AssignStmt: // ev.Action = "..."
-			if sel, ok := x.Lhs[0].(*ast.SelectorExpr); ok && sel.Sel.Name == "Action" {
-				if v, ok := sel.X.(*ast.Ident); ok && v.Name == "ev" {
-					resolve(x, x.Rhs[0], scope)
+		case *ast.AssignStmt:
+			for i, l := range x.Lhs {
+				if sel, ok := l.(*ast.SelectorExpr); !ok || !isAction(sel) {
+					continue
 				}
+				if len(x.Lhs) != len(x.Rhs) || x.Tok != token.ASSIGN {
+					t.Errorf("%s: tarix amali nomini koddan aniqlab bölmadi", fset.Position(x.Pos()))
+					continue
+				}
+				resolve(x, x.Rhs[i], scope)
+			}
+		case *ast.UnaryExpr: // körsatkiç orqali yozilgani körinmaydi
+			if x.Op == token.AND && isAction(x.X) {
+				t.Errorf("%s: ObjectEvent.Action manzili olingan, yozilgan qiymatni aniqlab bölmaydi", fset.Position(x.Pos()))
 			}
 		}
 	})
