@@ -11,7 +11,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   uni ötkazardi, hujjatdagi «Ötkaziş» esa kelişuv talab qilardi. Endi mazmuni özgarmagan hujjat kelişuvsiz ötadi; özgartirilgan
   hujjatga va 0.61 dan qolgan navbatdagi kelişilmagan hujjatga kelişuv kerak.
 - **Bitta bazada ikki server va bazalar almaşuvi (O23).** Bir server xabar qabul qilayotganda ikkinçisi boşqa bazaga xabar bersa,
-  ötkazilgan hujjat u yerga vaqtinça qoralama bölib ketmaydi.
+  hujjat u yerga oraliq holatda ketardi. Endi xabar berilmaydi (409 `document_busy`), keyingi sinxronlaş uni yuboradi.
+- **Navbatda qolgan hujjatni manba bekor qilsa, bu boşqa bazalarga ham yetib boradi (O23).** Ilgari hujjat uçinçi bazada
+  ötkazilganiça qolardi; şu paytda uni qölda ötkazişga ulgurilsa, şu bazada ham.
 
 ## 0.63.6 (2026-12-30)
 

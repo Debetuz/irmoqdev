@@ -211,36 +211,14 @@ func (s *Server) currentUnposted(ctx context.Context, doc *metadata.DocumentDef,
 	return rec, &recs[0], nil
 }
 
-// heldPosted - hujjatni şu bazadagi amal vaqtinça bekor qilgan va ayni şu versiyasini ötkazadi (yoki navbatga qöyadi).
-func (s *Server) heldPosted(ctx context.Context, doc, id string, version int64) (bool, error) {
+// openUnposted - hujjatni şu bazadagi amal (boşqa serverniki ham) vaqtinça bekor qilgan, yakuni hali nomaʼlum.
+func (s *Server) openUnposted(ctx context.Context, doc, id string) (bool, error) {
 	ss, ok := s.Store.(storage.SettingsStore)
 	if !ok {
 		return false, nil
 	}
 	v, _, err := ss.Setting(ctx, unpostedKey(doc, id))
-	if err != nil || v == "" {
-		return false, err
-	}
-	u, err := decodeUnposted(v)
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", unpostedKey(doc, id), err)
-	}
-	return u.Version == version, nil
-}
-
-// leaveDraft - almaşuvdan kelgan yangi hujjat şu bazada ötmadi va qoralama qoladi. Orada boşqa server uni uçinçi bazaga
-// ötkazilgan holda yuborgan bölişi mumkin (heldPosted), şuning uçun hujjat özgargan deb belgilanadi: keyingi xabar tuzatadi.
-func (s *Server) leaveDraft(ctx context.Context, x unpostedItem) error {
-	err := s.inTx(ctx, func(tx storage.Tx) error {
-		if err := tx.Update(ctx, postgres.DocumentTable(x.doc.Name), x.u.ID, map[string]any{"posted": false}, x.u.Version); err != nil {
-			return err
-		}
-		return x.u.drop(ctx, tx)
-	})
-	if errors.Is(err, storage.ErrStaleState) || errors.Is(err, storage.ErrNotFound) { // hujjatni şu orada kimdir özgartirgan
-		return s.inTx(ctx, func(tx storage.Tx) error { return x.u.drop(ctx, tx) })
-	}
-	return err
+	return v != "", err
 }
 
 var errCommitUnknown = errors.New("baza tranzaksiya yakunini tasdiqlamadi")

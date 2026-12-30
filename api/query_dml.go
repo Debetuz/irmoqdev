@@ -126,7 +126,7 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 			}
 			defer free()
 			if plan.Kind == "DELETE" {
-				marked = append(marked, docRef{doc.Name, op.id})
+				marked = append(marked, docRef{Doc: doc.Name, ID: op.id})
 			}
 		}
 		for _, op := range ops {

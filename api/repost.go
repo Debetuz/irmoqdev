@@ -214,13 +214,20 @@ func (s *Server) queuedIDs(ctx context.Context) (map[string]*repostItem, error) 
 	return ids, nil
 }
 
-// docRef - hujjat: sxemadagi nomi va id'si.
-type docRef struct{ Doc, ID string }
+// docRef - hujjat: sxemadagi nomi va id'si. Version (0 dan katta) - amal hujjatning özini yozmaydi, u şu versiyada öqilgan.
+type docRef struct {
+	Doc, ID string
+	Version int64
+}
 
 // settleQueued - hujjat ataylab ötkazilmagan holda qoldirildi (ötkazişdan çiqarildi, öçirişga belgilandi, almaşuv manbasida
 // ötkazilmagan): töxtagan navbat uni endi qayta ötkazmaydi. Bekor qiliş tranzaksiyasi içida çaqiriladi: aks holda atayin
 // qoralama bilan uzilişdan qolgan qoralamani farqlab bölmaydi. Element röyxatda qoladi - navbat boşlanğiçi surilmasin.
 // Oldingi, uzilgan amaldan qolgan tiklaş yozuvi ham kerak emas (unposted.go).
+//
+// Navbatdan çiqqan hujjatning özi ham şu tranzaksiyada yozilgan bölişi şart: navbatdagisi boşqa bazaga ötkazilgan bölib
+// ketadi, özgariş jurnalga tuşmasa u yerda ötkazilganiça qolardi (O23); qölda ötkazilayotgani esa versiyada töxtaydi (O25).
+// Çaqiruvçi yozmagan bölsa (docRef.Version) şu yerda yoziladi, navbat qulfidan oldin: ötkaziş ham avval hujjatni oladi.
 func settleQueued(ctx context.Context, tx storage.Tx, docs ...docRef) error {
 	ts, ok := tx.(storage.SettingsStore)
 	if !ok {
@@ -245,10 +252,21 @@ func settleQueued(ctx context.Context, tx storage.Tx, docs ...docRef) error {
 		return changed
 	}
 	// Navbat odatda yöq: qulfsiz qaraladi, bekor qilişlar bir-birini kutmaydi.
-	if q, err := readRepostQueue(ctx, ts); err != nil || !settle(q) {
+	q, err := readRepostQueue(ctx, ts)
+	if err != nil {
 		return err
 	}
-	q, err := lockRepostQueue(ctx, ts)
+	for _, d := range docs {
+		if d.Version > 0 && q.waiting(d.ID) != nil {
+			if err := tx.Update(ctx, postgres.DocumentTable(d.Doc), d.ID, map[string]any{"posted": false}, d.Version); err != nil {
+				return fmt.Errorf("Document.%s %s: %w", d.Doc, d.ID, err)
+			}
+		}
+	}
+	if !settle(q) {
+		return nil
+	}
+	q, err = lockRepostQueue(ctx, ts)
 	if err != nil || !settle(q) {
 		return err
 	}

@@ -13,13 +13,14 @@ import (
 )
 
 // lostStore - n-Commit'ning javobi yetib kelmaydi (aloqa öşa paytda uzildi). mode: "yetib bordi" - baza uni bajargan,
-// "keçikdi" - biroz keyin bajaradi, "yetib bormadi" - bajarilmagan.
+// "keçikdi" - biroz keyin bajaradi, "yetib bormadi" - bajarilmagan; "kutadi" - hold'dan keyin oddiy Commit.
 type lostStore struct {
 	storage.Engine
 	storage.SettingsStore
 	storage.SettingsLister
 	n    atomic.Int32
 	mode string
+	hold func()
 	late sync.WaitGroup
 }
 
@@ -48,6 +49,9 @@ func (l *lostTx) Commit(ctx context.Context) error {
 		return l.Tx.Commit(ctx)
 	}
 	switch l.s.mode {
+	case "kutadi":
+		l.s.hold()
+		return l.Tx.Commit(ctx)
 	case "yetib bordi":
 		if err := l.Tx.Commit(ctx); err != nil {
 			return err

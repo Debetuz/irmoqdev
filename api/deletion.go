@@ -132,7 +132,7 @@ func (s *Server) handleDocumentDeletionMark(w http.ResponseWriter, r *http.Reque
 		return principalOf(r).requireAction(doc, metadata.ActionUnpost, fields)
 	})
 	ctx = document.WithRowCheck(ctx, s.rowCheck(r, metadata.PermDocuments, doc.Name))
-	settle := func(ctx context.Context, tx storage.Tx) error { return settleQueued(ctx, tx, docRef{doc.Name, id}) }
+	settle := func(ctx context.Context, tx storage.Tx) error { return settleQueued(ctx, tx, docRef{Doc: doc.Name, ID: id}) }
 	ctx = document.WithUnpostTx(ctx, settle) // ötkazilgan hujjat bekor qiliş bilan birga
 	ctx, past := withUnpostPast(ctx)
 	if err := document.SetDeletionMark(ctx, s.Store, doc, id, mark); err != nil {

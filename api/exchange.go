@@ -743,15 +743,18 @@ func (s *Server) exchangeOneVersion(ctx context.Context, kind, object, id string
 // exchangeOutgoing - boşqa bazaga ketadigan holat. Töxtagan qayta ötkaziş navbati vaqtinça bekor qilgan hujjat (queued)
 // ötkazilgan bölib ketadi: aks holda u boşqa bazada ham jimgina qoralama bölib qolardi. Kelişuvi şart hujjat navbatda
 // özgartirilib, qayta kelişilmagan bölsa - qoralama: navbat ham uni ötkazmaydi (O13). Şu bazadagi boşqa server hozir almaşuv
-// xabarini qabul qilayotgan bölsa ham şunday (O23): u bekor qilgan hujjatning tiklaş yozuvi bor (unposted.go).
+// xabarini qabul qilayotgan bölsa (hujjatning tiklaş yozuvi bor, unposted.go) hujjat ötadimi, hali nomaʼlum: xabar berilmaydi
+// (errDocBusy) va yuborilgan raqam surilmaydi (O23). Bitta serverda ham şunday: exchangeMu qabul tugaşini kutadi.
 func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued map[string]*repostItem) (*exObject, error) {
 	found, err := s.exchangeObject(ctx, reg, kind, object, rec)
 	obj := &found
 	if err != nil || kind != "document" || obj.Fields["posted"] == true || obj.Fields["deleted"] == true {
 		return obj, err
 	}
-	if held, err := s.heldPosted(ctx, object, obj.ID, recordVersion(rec)); err != nil || held {
-		obj.Fields["posted"] = held
+	if open, err := s.openUnposted(ctx, object, obj.ID); err != nil || open {
+		if open {
+			err = fmt.Errorf("Document.%s %s: %w", object, obj.ID, errDocBusy)
+		}
 		return obj, err
 	}
 	it := queued[obj.ID]
@@ -1051,12 +1054,12 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	var changed []exObject
 	var settled []docRef // manbada ötkazilmagan: şu bazadagi töxtagan navbat ham ötkazmasin
 	for _, o := range msg.Objects {
-		if o.Kind == "document" && !o.posted() {
-			settled = append(settled, docRef{o.Object, o.ID})
-		}
-		same, err := s.exchangeSame(ctx, reg, o)
+		same, version, err := s.exchangeSame(ctx, reg, o)
 		if err != nil {
 			return err
+		}
+		if o.Kind == "document" && !o.posted() {
+			settled = append(settled, docRef{Doc: o.Object, ID: o.ID, Version: version})
 		}
 		if same {
 			res.Unchanged++
@@ -1099,7 +1102,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			if keep(x) {
 				err = s.queueUnposted(ctx, x.doc, x.u, x.err)
 			} else {
-				err = s.leaveDraft(ctx, x)
+				err = s.inTx(ctx, func(tx storage.Tx) error { return x.u.drop(ctx, tx) })
 			}
 			if err != nil {
 				later = append(later, x)
@@ -1298,8 +1301,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	return nil
 }
 
-// exchangeSame — kelgan obyekt shu bazadagi holat bilan bir xilmi (updated_at hisobga olinmaydi).
-func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry, o exObject) (bool, error) {
+// exchangeSame — kelgan obyekt shu bazadagi holat bilan bir xilmi (updated_at hisobga olinmaydi). version - bir xil bölsa,
+// şu bazadagi versiyasi; aks holda 0.
+func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry, o exObject) (same bool, version int64, err error) {
 	var local *exObject
 	if err := s.exchangeOneVersion(ctx, o.Kind, o.Object, o.ID, func(rec *storage.Record) error {
 		local = nil
@@ -1307,10 +1311,10 @@ func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry,
 			return nil
 		}
 		obj, err := s.exchangeObject(ctx, reg, o.Kind, o.Object, *rec)
-		local = &obj
+		local, version = &obj, recordVersion(*rec)
 		return err
 	}); err != nil || local == nil {
-		return false, err
+		return false, 0, err
 	}
 	canon := func(x exObject) string {
 		f := map[string]any{}
@@ -1325,7 +1329,10 @@ func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry,
 		b, _ := json.Marshal(map[string]any{"f": f, "s": x.Sections})
 		return string(b)
 	}
-	return canon(*local) == canon(o), nil
+	if canon(*local) != canon(o) {
+		return false, 0, nil
+	}
+	return true, version, nil
 }
 
 // ---------------------------------------------------------------------------

@@ -76,9 +76,11 @@ Platforma (IRMOQ):
   beştasini topdi: taşqi tizim (fiskal çek) amallari va butunlay öçiriş. 9 amalning 4 tilda matni bor. Test server kodidan tarixga
   yoziladigan hamma amal nomini yiğib, kataloglar bilan solişturadi: `TestHistoryActions_Translated`.
 - [x] O23. Bitta PostgreSQL bazada ikki server: birinçisi almaşuv xabarini qabul qilayotganda ikkinçisi uçinçi bazaga xabar bersa,
-  u yerga vaqtinça qoralama ketardi. Endi `unposted/` yozuvi bor va versiyasi mos hujjat ötkazilgan bölib ketadi (`heldPosted`,
-  `api/unposted.go`); xabar tuzilayotganda navbatga tuşgani ham. Yangi hujjat şu bazada ötmay qoralama qolsa, u özgargan deb
-  belgilanadi va keyingi xabar uçinçi bazani tuzatadi (`leaveDraft`). Testlar: `TestExchange_TwoServers*`.
+  u yerga vaqtinça qoralama ketardi. Endi xabarga kiradigan hujjatning `unposted/` yozuvi bölsa (`openUnposted`, `api/unposted.go`)
+  xabar berilmaydi: 409 `document_busy`, yuborilgan raqam surilmaydi, keyingi sinxronlaş qayta uriniladi. Hujjat ötadimi, şunda
+  maʼlum böladi, uçinçi baza ortiqça taşqi xabar yubormaydi. Qabul qilayotgan server öçib qolsa çiqariş 10-15 daqiqa kutadi
+  (`sweepUnposted`). Navbatdagi hujjat ötkazilgan bölib ketadi; manba uni bekor qilsa, mazmuni bir xil bölsa ham özgariş
+  jurnalga yoziladi (`settleQueued`). Testlar: `TestExchange_TwoServers*`.
 - [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
   (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
   mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).
