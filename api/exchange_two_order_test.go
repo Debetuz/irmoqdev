@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Debetuz/irmoqdev/storage"
@@ -92,6 +93,45 @@ func TestExchange_TwoServersMarkQueued(t *testing.T) {
 		e.br.ok("POST", "documents/CashIn/"+id+"/deletion-mark", map[string]any{"deleted": true})
 		e.forward("")
 		e.far.want("CashIn", id, "posted=false amount=11.00")
+	})
+}
+
+type queueReadStore struct {
+	*midStore
+	storage.ChangeLog
+	storage.SettingsLister
+	n  atomic.Int32
+	fn func()
+}
+
+func (h *queueReadStore) Setting(ctx context.Context, key string) (string, bool, error) {
+	if key == settingRepostQueue && h.n.Add(1) == 2 {
+		h.fn()
+	}
+	return h.midStore.Setting(ctx, key)
+}
+
+// Xabar tuzilayotganda boşqa serverda qayta ötkaziş boşlanib, tugadi ham: hujjat qoralama bölib ketmaydi.
+func TestExchange_TwoServersRepostDuringExport(t *testing.T) {
+	eachTwoServers(t, func(t *testing.T, e twoServers) {
+		id := e.br.doc("CashIn", "10", twoJan2, true)
+		e.forward("")
+		e.br.ok("POST", "documents/CashIn/"+id+"/repost", map[string]any{"header": map[string]any{"amount": "11"}})
+		paused, goOn, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+		e.br.srv.RepostPause = func() { e.br.srv.RepostPause = nil; close(paused); <-goOn }
+		real := e.two.srv.Store
+		fs := e.two.mid(postgres.DocumentTable("CashIn"), id, func(read func()) {
+			go func() {
+				defer close(done)
+				e.br.call("POST", "repost", map[string]any{"from": jan1, "all": true})
+			}()
+			<-paused
+			read()
+		})
+		e.two.srv.Store = &queueReadStore{midStore: fs, ChangeLog: real.(storage.ChangeLog), SettingsLister: real.(storage.SettingsLister), fn: func() { close(goOn); <-done }}
+		e.forward("")
+		e.two.srv.Store = real
+		e.far.want("CashIn", id, "posted=true amount=11.00")
 	})
 }
 

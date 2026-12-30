@@ -730,24 +730,6 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			}
 		}
 	}
-	// Xabar tuzilayotganda boşqa server hujjatni navbatga qoldirgan bölişi mumkin: tiklaş yozuvi endi yöq, boşida öqilgan
-	// navbatda esa u hali yöq edi.
-	late, err := s.queuedIDs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	for i, o := range msg.Objects {
-		if o.Kind != "document" || o.posted() || late[o.ID] == nil || queued[o.ID] != nil {
-			continue
-		}
-		obj, err := s.exchangeCurrent(ctx, reg, o.Kind, o.Object, o.ID, late)
-		if err != nil {
-			return nil, err
-		}
-		if obj != nil {
-			msg.Objects[i] = *obj
-		}
-	}
 	now := time.Now().UTC()
 	_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
 		n.SentUpto, n.LastExport = msg.Upto, &now
@@ -826,7 +808,15 @@ func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegis
 	}
 	it := queued[obj.ID]
 	if it == nil {
-		return obj, nil
+		// Navbat hujjat va tiklaş yozuvidan KEYIN öqiladi: hujjat unga xabar tuzilayotganda tuşgan bölişi mumkin. Şu orada navbat
+		// tugagan bölsa hujjat ham özgargan, exchangeOneVersion uni qayta öqiydi.
+		q, err := s.loadRepostQueue(ctx)
+		if err != nil {
+			return obj, err
+		}
+		if it = q.waiting(obj.ID); it == nil {
+			return obj, nil
+		}
 	}
 	doc := reg.Documents[object]
 	header, sections, err := s.fetchDocument(ctx, doc, obj.ID)
