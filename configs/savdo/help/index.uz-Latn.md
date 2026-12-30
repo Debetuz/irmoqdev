@@ -17,7 +17,7 @@ Savdo - kiçik savdo korxonasi uçun dastur: xarid, sotuv, ombor, kassa va bank,
 
 ## Omborçining huquqlari
 
-Omborçi ombor hujjatlarini kiritadi va faqat bugungi sana bilan ötkazadi. Ötkazişni bekor qiliş, ötkazilgan hujjatni özgartiriş va orqa sana bilan ötkaziş administratorda. Bu işni boşqa xodim qilsa, administrator unga şunday huquqli rol beradi.
+Omborçi ombor hujjatlarini kiritadi va faqat bugungi yoki keyingi sana bilan ötkazadi. Ötkazişni bekor qiliş, ötkazilgan hujjatni özgartiriş va orqa sana bilan ötkaziş administratorda. Bu işni boşqa xodim qilsa, administrator unga şunday huquqli rol beradi.
 
 ## Hisobotlar
 

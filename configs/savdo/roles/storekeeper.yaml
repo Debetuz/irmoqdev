@@ -14,7 +14,7 @@ permissions:
     Contracts: [read]
     PriceTypes: [read]   # xaridor va şartnoma kartoçkasidagi tur nomi
     Currencies: [read]   # B58: valyutadagi kirim
-  documents:   # post_only: bugungi sana bilan ötkazadi; bekor qiliş, ötkazilganni tahrirlaş va orqa sana - yöq (Savdo 2.1.2)
+  documents:   # post_only: bugungi yoki keyingi sana bilan ötkazadi; bekor qiliş, ötkazilganni tahrirlaş va orqa sana - yöq (Savdo 2.1.2)
     SupplierOrder: [read, write, post_only]
     Purchase: [read, write, post_only]
     Transfer: [read, write, post_only]

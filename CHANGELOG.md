@@ -10,7 +10,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 **Yangilaşdan oldin**
 
 - **Savdo 2.1.2: omborçi huquqi toraydi.** `Storekeeper` roli buyurtma, kirim, köçiriş, hisobdan çiqariş va inventarizasiyani
-  faqat bugungi sana bilan ötkazadi (`post` örniga `post_only`). Bekor qiliş, ötkazilganni tahrirlaş, öçirişga belgilaş va
+  faqat bugungi yoki keyingi sana bilan ötkazadi (`post` örniga `post_only`). Bekor qiliş, ötkazilganni tahrirlaş, öçirişga belgilaş va
   orqa sana 403 beradi. Bular kerak bölgan xodimga alohida rol bering (`unpost`, `edit_posted`, `backdate`).
 
 **Tuzatildi**

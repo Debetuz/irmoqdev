@@ -17,7 +17,7 @@ Savdo is an application for a small trading company: purchases, sales, warehouse
 
 ## Storekeeper's rights
 
-The storekeeper enters warehouse documents and posts them only with today's date. Unposting, changing a posted document and posting with a past date are done by the administrator. If another employee does this work, the administrator gives them a role with these rights.
+The storekeeper enters warehouse documents and posts them only with today's or a later date. Unposting, changing a posted document and posting with a past date are done by the administrator. If another employee does this work, the administrator gives them a role with these rights.
 
 ## Reports
 

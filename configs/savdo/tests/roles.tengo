@@ -13,7 +13,7 @@ assert.fails(catalogs.Warehouses.create({title: "Yangi ombor"}), "", "omborchi o
 logout()
 assert.ok(documents.Sale.list(), "administrator sotuvlarni ko'radi")
 
-// Omborçi faqat bugungi sana bilan ötkazadi: bekor qiliş, ötkazilganni tahrirlaş va orqa sana - administratorda (Savdo 2.1.2).
+// Omborçi faqat bugungi yoki keyingi sana bilan ötkazadi: bekor qiliş, ötkazilganni tahrirlaş va orqa sana - administratorda (Savdo 2.1.2).
 for doc in ["SupplierOrder", "Purchase", "Transfer", "WriteOff", "Inventory"] {
   assert.role_can("Storekeeper", "documents", doc, "post", doc + ": ötkazadi")
   for act in ["unpost", "edit_posted", "backdate"] {

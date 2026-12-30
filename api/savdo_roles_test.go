@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // "Savdo" rollari (2026-12-01): sotuvchi sotadi, lekin tannarx/foydani ko'rmaydi;
@@ -43,7 +44,7 @@ func TestSQLite_Savdo_Roles(t *testing.T) {
 	rows := func(qty, price, amount string) map[string]any {
 		return map[string]any{"rows": []map[string]any{{"item": item, "quantity": qty, "price": price, "amount": amount}}}
 	}
-	// Omborchi (post_only, 0.64.0) faqat bugungi sana bilan ötkazadi; bekor qiliş, tahrir va orqa sana - 403.
+	// Omborchi (post_only, 0.64.0) faqat bugungi yoki keyingi sana bilan ötkazadi; bekor qiliş, tahrir va orqa sana - 403.
 	purchase := map[string]any{"header": map[string]any{"supplier": sup, "warehouse": wh}, "sections": rows("5", "100.00", "500.00")}
 	keeps := func(what, path string, body map[string]any, want int) map[string]any {
 		t.Helper()
@@ -57,6 +58,8 @@ func TestSQLite_Savdo_Roles(t *testing.T) {
 	keeps("orqa sana", old+"/post", map[string]any{"period": "2026-01-05T09:00:00Z"}, http.StatusForbidden)
 	today := "/" + keeps("ikkinçi kirim", "", purchase, http.StatusCreated)["id"].(string)
 	keeps("bugungi sana", today+"/post", map[string]any{}, http.StatusOK)
+	later := "/" + keeps("uçinçi kirim", "", purchase, http.StatusCreated)["id"].(string)
+	keeps("ertangi sana", later+"/post", map[string]any{"period": time.Now().AddDate(0, 0, 1).UTC().Format(time.RFC3339)}, http.StatusOK)
 	keeps("bekor qiliş", today+"/unpost", map[string]any{}, http.StatusForbidden)
 	keeps("ötkazilganni tahrirlaş", today+"/repost", purchase, http.StatusForbidden)
 	keeps("öçirişga belgilaş", today+"/deletion-mark", map[string]any{"deleted": true}, http.StatusForbidden)
