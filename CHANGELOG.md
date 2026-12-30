@@ -28,6 +28,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yoki tugun sozlamasi eski qiymatga qaytardi va özgarişlar qayta yuborilardi.
 - **Exceldan yuklaş (O47).** Faylda bir xil sarlavhali ustunlar bölsa, tanlovda va jadvalda ular raqami bilan farqlanadi:
   `Narx (3-ustun)`, `Narx (4-ustun)`. Ilgari qaysi biri tanlangani körinmasdi.
+- **«Дт/Кт» tugmasi va hujjat harakatlari oynasi.** Hujjatlar röyxatida bitta hujjat belgilanganda, qator menyusida va
+  ötkazilgan hujjat formasida oçiladi: provodkalar birinçi varaqda, registrlar keyingilarida. Buxgalteriyasi yöq dasturda tugma
+  «Harakatlar» deb yoziladi. Öqiş huquqi yöq registr oynada körinmaydi. Harakat yozmaydigan hujjatda tugma yöq.
+- **Tor ekranda «Yana» menyusi ekrandan çiqib ketmaydi.** Tugma yangi qatorga tuşganda ham öng çetda turadi.
 
 ## 0.63.6 (2026-12-30)
 

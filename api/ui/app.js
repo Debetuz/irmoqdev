@@ -4390,6 +4390,9 @@ async function documentList(name) {
     if (!bad || !here) toast(groupSum(action, res).map((x) => (x.textContent ?? x)).join(""), bad ? "err" : "ok", bad ? "#/" + pkey : null);
     if (here) render(); // holatlar xato bölganda ham yangilanadi
   };
+  // "Дт/Кт" (2026-12-30): bitta belgilangan qator, belgilanmagan bölsa - yon panelda tanlangani.
+  const movesRow = () => (sel.size === 1 ? rows.find((r) => sel.has(r.id)) : !sel.size && panel ? rows.find((r) => r.id === state.panelSel.get(pkey)) : null);
+  const movesBtn = movementsButton(doc, movesRow);
   const count = h("span", { class: "muted" });
   const allCb = h("input", { type: "checkbox", title: t("doc.group_all") });
   const canUnpost = doc.can_unpost !== false && (doc.postable !== false || rows.some((r) => r.posted));
@@ -4399,11 +4402,12 @@ async function documentList(name) {
   const syncBar = () => {
     count.textContent = sel.size ? t("doc.group_selected", { n: sel.size }) : "";
     bar.querySelectorAll("button").forEach((b) => { b.disabled = !sel.size; b.title = sel.size ? "" : t("doc.group_hint"); });
+    if (movesBtn) { movesBtn.disabled = !movesRow(); movesBtn.title = movesBtn.disabled ? t("doc.moves_hint") : t("doc.effects"); }
     allCb.checked = sel.size > 0 && sel.size === rows.length;
     allCb.indeterminate = sel.size > 0 && !allCb.checked;
   };
   syncBar();
-  if (rows.length && (doc.can_post !== false || canUnpost)) { // belgilaş ustuni faqat şu tugmalar uçun
+  if (rows.length && (doc.can_post !== false || canUnpost || movesBtn)) { // belgilaş ustuni faqat şu tugmalar uçun
     const boxes = new Map();
     allCb.addEventListener("change", () => {
       const on = allCb.checked;
@@ -4426,6 +4430,7 @@ async function documentList(name) {
     tr.parentElement.querySelectorAll(".selected").forEach((x) => x.classList.remove("selected"));
     tr.classList.add("selected");
     panel.show(r);
+    syncBar();
   };
   // Qator amallari (2026-12-08): o'ngda qotirilgan "⋯" ustuni va o'ng tugma - bir xil menyu.
   tcols.push(rowActCol((r, x, y) => docRowMenu(doc, name, r, x, y)));
@@ -4443,7 +4448,7 @@ async function documentList(name) {
       left: [
         doc.can_create !== false ? h("a", { class: "btn primary", href: `#/document/${enc(name)}/new`, title: t("common.new_document").replace(/^\+ /, "") }, t("common.new")) : null,
         onecFillButtons(doc), doc.pos ? h("a", { class: "btn", href: `#/pos/${enc(name)}` }, t("pos.open_screen")) : null,
-        doc.can_post !== false || canUnpost ? bar : null,
+        doc.can_post !== false || canUnpost ? bar : null, movesBtn,
       ],
       right: [docSearchable(doc) ? listSearch(pkey) : null],
       more: [
@@ -6594,27 +6599,33 @@ function sectionEditor(sec, rows, disabled, form, hooks = {}) {
   return { name: sec.name, el, get, rawRows, setFormulaRows, applyChange, canApply, settled, entriesNow: () => entries.slice(), locate };
 }
 
-// documentEffects (2026-12-12, OneBase kabi): hujjat harakatlari tepada ixçam belgilar bilan - "Registr (n) ▾";
-// bosilganda şu registr jadvali oçiladi. Harakati yo'q registrlar körsatilmaydi.
-async function documentEffects(doc, id) {
+// Hujjat yozadigan registr va jurnallar (2026-12-30). /metadata faqat öqiş huquqi borlarini beradi, şuning uçun ruxsat
+// etilmagani (masalan sotuvçiga tannarx) bu yerga tuşmaydi. Provodkalar birinçi - 1C Buxgalteriya kabi.
+function movementTargets(doc) {
+  const seen = (kind, names) => (names || []).filter((n) => (state.meta[kind] || []).some((x) => x.name === n));
+  return { ledgers: seen("ledgers", doc.post_ledgers), registers: seen("registers", doc.post_registers), infos: seen("info_registers", doc.post_info_registers) };
+}
+
+// loadMovements - hujjat harakatlari: [{title, n, el, ledger}], böşlari tuşib qoladi. Formadagi belgilar va "Дт/Кт" oynasi uçun.
+async function loadMovements(doc, id) {
   const q = `?recorder_id=${enc(id)}`;
+  const to = movementTargets(doc);
   const parts = await Promise.all([
-    // Ruxsat etilmagan registrlar (masalan sotuvchiga tannarx) ko'rsatilmaydi (2026-12-01).
-    ...doc.post_registers.filter((rn) => state.meta.registers.some((x) => x.name === rn)).map(async (rn) => {
+    ...to.registers.map(async (rn) => {
       const reg = metaOf("registers", rn);
       const rows = await api("GET", `/api/v1/registers/${enc(rn)}${q}`);
       if (!rows.length) return null;
       const refs = await preloadRefs([...reg.dimensions, ...reg.resources, ...reg.attributes], rows);
       return { title: lbl(reg), n: rows.length, el: table(registerColumns(reg, refs, false), rows) };
     }),
-    ...doc.post_info_registers.filter((rn) => state.meta.info_registers.some((x) => x.name === rn)).map(async (rn) => {
+    ...to.infos.map(async (rn) => {
       const ir = metaOf("info_registers", rn);
       const rows = await api("GET", `/api/v1/info-registers/${enc(rn)}${q}`);
       if (!rows.length) return null;
       const refs = await preloadRefs([...ir.dimensions, ...ir.fields], rows);
       return { title: lbl(ir), n: rows.length, el: table(infoColumns(ir, refs, false), rows) };
     }),
-    ...doc.post_ledgers.filter((ln) => state.meta.ledgers.some((x) => x.name === ln)).map(async (ln) => {
+    ...to.ledgers.map(async (ln) => {
       const lg = metaOf("ledgers", ln);
       const [rows, accounts, refs, subLabels] = await Promise.all([
         api("GET", `/api/v1/ledgers/${enc(ln)}${q}`),
@@ -6623,12 +6634,68 @@ async function documentEffects(doc, id) {
         preloadSubcontoLabels(),
       ]);
       if (!rows.length) return null;
-      return { title: lbl(lg), n: rows.length, el: table(ledgerColumns(lg, accounts, refs, false, subLabels), rows) };
+      return { title: lbl(lg), n: rows.length, ledger: true, el: table(ledgerColumns(lg, accounts, refs, false, subLabels), rows) };
     }),
   ]);
-  const regs = doc.post_registers.length + doc.post_info_registers.length + doc.post_ledgers.length;
-  if (!regs) return null;
-  const list = parts.filter(Boolean);
+  return parts.filter(Boolean);
+}
+
+// showMovements (2026-12-30): "Дт/Кт" oynasi - hujjat harakatlari vkladkalarda, avval provodkalar. Faqat köriş.
+async function showMovements(doc, id, number) {
+  let list;
+  try { list = await loadMovements(doc, id); } catch (err) { toast(err, "err"); return; }
+  list = [...list.filter((p) => p.ledger), ...list.filter((p) => !p.ledger)];
+  const back = document.activeElement;
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+    window.removeEventListener("hashchange", close);
+    if (back && back.isConnected) back.focus();
+  };
+  const tabs = list.map((p, i) => h("button", { type: "button", role: "tab", class: "form-tab", onclick: () => show(i) }, `${p.title} (${p.n})`));
+  const panes = list.map((p) => h("div", { role: "tabpanel", "aria-label": p.title }, p.el));
+  const show = (k) => {
+    panes.forEach((p, i) => { p.hidden = i !== k; });
+    tabs.forEach((b, i) => { b.classList.toggle("active", i === k); b.setAttribute("aria-selected", String(i === k)); b.tabIndex = i === k ? 0 : -1; });
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") { close(); return; }
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0 || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+    e.preventDefault();
+    const n = (i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length;
+    show(n);
+    tabs[n].focus();
+  };
+  const x = h("button", { type: "button", class: "icon-btn", "aria-label": t("common.close"), onclick: close }, "✕");
+  const title = `${t("doc.effects")}: ${lbl(doc)} ${number || "…" + shortId(id)}`;
+  const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
+    h("div", { class: "card choose-list moves-dialog", role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div", { class: "card-head" }, h("h2", null, title), x),
+      list.length ? [h("div", { class: "form-tabs", role: "tablist" }, tabs), ...panes] : h("p", { class: "muted" }, t("doc.no_movements"))));
+  document.addEventListener("keydown", onKey);
+  window.addEventListener("hashchange", close);
+  document.body.append(overlay);
+  if (list.length) show(0);
+  (tabs[0] || x).focus();
+}
+
+// movementsButton - buxgalteriyasi bor hujjatda "Дт/Кт" belgisi, aks holda "Harakatlar" sözi. Körsatadigan registri yöq
+// hujjatda (hisobga taʼsir qilmaydi yoki huquq yöq) tugma ham yöq. pick() - {id, number}: röyxatda belgilangan qator.
+function hasMovements(doc) { const to = movementTargets(doc); return to.ledgers.length + to.registers.length + to.infos.length > 0; }
+function movementsButton(doc, pick) {
+  if (!hasMovements(doc)) return null;
+  const led = movementTargets(doc).ledgers.length > 0;
+  return cmdTag("moves", h("button", { type: "button", class: "btn" + (led ? " dtkt" : ""), title: t("doc.effects"), "aria-label": t("doc.effects"),
+    onclick: () => { const r = pick(); if (r) showMovements(doc, r.id, r.number); } },
+    led ? [h("span", { class: "dt" }, t("doc.dt")), h("span", { class: "kt" }, t("doc.kt"))] : t("reg.movements")));
+}
+
+// documentEffects (2026-12-12, OneBase kabi): hujjat harakatlari tepada ixçam belgilar bilan - "Registr (n) ▾";
+// bosilganda şu registr jadvali oçiladi. Harakati yo'q registrlar körsatilmaydi.
+async function documentEffects(doc, id) {
+  if (!doc.post_registers.length && !doc.post_info_registers.length && !doc.post_ledgers.length) return null;
+  const list = await loadMovements(doc, id);
   const box = h("div", { class: "effects-body" });
   const chips = list.map((p) => {
     const b = h("button", { type: "button", class: "effect-chip", "aria-expanded": "false" }, `${p.title} (${p.n}) ▾`);
@@ -6726,6 +6793,7 @@ function docRowMenu(doc, name, r, x, y) {
   for (const pf of (doc.print_forms || []).filter((p) => !p.excel)) {
     items.push({ label: t("doc.print", { title: pf.title }), onClick: () => go(`print/${name}/${r.id}/${pf.name}`) });
   }
+  if (r.posted && hasMovements(doc)) items.push({ label: t("doc.effects"), onClick: () => showMovements(doc, r.id, r.number) });
   if (hasStructure(name)) items.push({ label: t("structure.title"), onClick: () => showStructure(name, r.id) });
   items.push({ label: t("history.title"), onClick: () => historyButton("document", name, r.id).click() });
   if (doc.can_write !== false && (!r.posted || doc.can_unpost !== false)) { // ötkazilganni belgilaş uni bekor qiladi
@@ -7224,6 +7292,7 @@ async function documentForm(name, id) {
     dropMenu(t("doc.based_on_menu"), basedOnButtons),
     id ? dropMenu(t("related.menu"), relatedLinks(doc.related, id, data.header)) : null,
     id && hasStructure(name) ? cmdTag("structure", h("button", { type: "button", class: "btn", onclick: () => showStructure(name, id) }, t("structure.title"))) : null,
+    posted ? movementsButton(doc, () => ({ id, number: data.header.number })) : null,
     cmdTag("copy", copyBtn),
     id && !panel ? cmdTag("history", historyButton("document", name, id)) : null,
     cmdTag("list", h("a", { class: "btn", href: `#/document/${enc(name)}` }, t("common.to_list"))));

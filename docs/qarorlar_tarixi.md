@@ -6746,3 +6746,14 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Rad etilgan**: (a) natijani kutmay ötkazilgan deb yuboriş va keyin tuzatiş: uçinçi baza taşqi xabarni (`outbox`) yuborib ulguradi,
   uni qaytarib bölmaydi; (b) hujjatni xabardan tuşirib qoldiriş: unga havola qilgan hujjat oldin yetib borişi mumkin.
 - **O25.** Izsiz navbat (0.61) ötkazilgan mazmunni bilmaydi: qölda ötkazişga şu bazadagi kelişuv şart. «Davom etiş» qoidasi özgarmadi.
+
+## Hujjat harakatlari oynasi, «Дт/Кт» (2026-12-30)
+
+- **Kerak bölgani.** Hujjat provodkasini köriş uçun formani oçiş, keyin tepadagi belgini bosiş kerak edi; röyxatdan yöl yöq edi.
+- **Qaror.** Bitta oyna (`showMovements`), uçta kiriş: röyxatdagi tugma, qator menyusi, ötkazilgan hujjat formasi. Formadagi belgilar
+  (`effect-chip`) qoldi; maʼlumotni ikkalasi ham `loadMovements` dan oladi.
+- **Tugma yozuvi konfiguratsiyaga qarab**: foydalanuvçi köra oladigan `post_ledgers` bölsa «Дт/Кт», aks holda «Harakatlar». Buxgalteriyasi yöq
+  dasturda «Дт/Кт» notöğri vaʼda bölardi.
+- **Huquq** alohida tekşirilmaydi: `/metadata` faqat öqiş mumkin bölgan registrlarni beradi.
+- **Röyxatda joriy qator yöq**, şuning uçun hujjat belgilaş katakçasi (yoki yon panel) bilan tanlanadi; ikkita belgilansa tugma faol emas.
+- **Rad etilgan**: röyxatda faqat ötkazilgan hujjatda faollaştiriş. Bosilganda «Harakat yöq» çiqişi sababni tuşuntiradi, öçiq tugma - yöq.
