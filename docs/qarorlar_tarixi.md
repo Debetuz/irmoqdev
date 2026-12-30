@@ -6725,6 +6725,7 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - Amal qatorni bermagan bölsa, avvalgidek joriy yozuv öqiladi: masalan `external_reset` hujjatni öqimaydi.
 - **Rad etilgan**: hodisani amal tranzaksiyasi içida yoziş. Tarix yozilmasa ham asosiy amal ötişi kerak, PostgreSQL esa
   xatodan keyin butun tranzaksiyani bekor qiladi.
+
 ## Bitta bazada ikki server va almaşuv (2026-12-30)
 
 - **Hodisa (O23).** Bir server almaşuv xabarini qabul qilayotganda hujjat vaqtinça bekor qilingan böladi. Ikkinçi server şu payt
