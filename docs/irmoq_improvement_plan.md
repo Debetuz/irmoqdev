@@ -179,7 +179,7 @@ Platforma (IRMOQ):
   oldin davrdagi ötkazilgan hujjatlar izi (id va versiya juftlari) olinadi va Commit oldidan sozlamalar qulfi ostida
   solişturiladi, farq bölsa hammasi boşidan (`posting/closecheck.go`, `storage.PostedStamper`). Skript, ketma-ketlik va
   qayta tekşiruv yopiladigan kunning oxirigaça oladi (`storage.ClosedThrough`). Çegarasi: hujjatsiz yoziladigan maʼlumot
-  (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_*` (0.63.5 da çiqdi).
+  (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi - O49. Testlar: `TestClosing_*` (0.63.5 da çiqdi).
 - [x] O46. Davr yopuvçi hujjatni bekor qiliş administrator şu orada qöygan taqiqlaş sanasini bosib ketmaydi: davr qayta
   oçilişi sozlamalar qulfi ostida yangidan hal qilinadi (`lastClosing`, `document/document.go`). Testlar:
   `TestUnpostClosing_LockDateMovedMeanwhile`, `TestUnpost_ClosingLockDateMeanwhile` (0.63.5 da çiqdi).
@@ -198,6 +198,14 @@ Platforma (IRMOQ):
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`
   qabul qilinadi, `+50,000` esa avvalgidek rad etiladi. Testlar: `TestUI_ImportFileWhileReading`, `TestUI_ImportCheckedSettings`,
   `TestImport_NumberFormats`.
+- [ ] O49. Oy yopilayotganda hujjatsiz yozilgan maʼlumot payqalmaydi (O45 çegarasi, sinovda tasdiqlandi, ikkala bazada). Yopuvçi
+  skript `query.run` bilan öqib bölgandan keyin (a) davriy maʼlumot registriga qölda yozilsa (`api/inforegisters.go`) yoki
+  (b) mapping natijasi yozilsa (`api/mappings_materialize.go`), oy eski jam bilan yopiladi: `posting/closecheck.go` faqat hujjatlar
+  izini solişturadi, bu yozuvlar esa hujjat versiyasini özgartirmaydi. Test tayyor, hozir ötkazib yuboriladi:
+  `TestClosing_UndocumentedWriteMeanwhile`. `yopish-bekori-sanasi` şoxçasidagi yeçim (sörovlarni qulf ostida qayta bajariş) ikkalasini
+  ham uşlaydi, lekin (a) da bu yetmaydi: qölda yoziş taqiqlaş sanasini qulfsiz tekşiradi va yopiliş sozlamalar qulfini uşlab
+  turganda ham ötib ketadi. Yeçim variantlari: registrga qölda yozişni tranzaksiyada, umumiy sozlamalar qulfi bilan qiliş va
+  mapping hamda qölda yozilgan registrni ham izga qöşiş (2026-12-30).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
