@@ -1425,13 +1425,18 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 			n.LastError = err.Error()
 		}
 	})
-	if err != nil {
+	if err != nil && out == nil {
 		writeError(w, err)
 		return
+	}
+	if err != nil {
+		out["busy"] = s.errorCause(ctx, principalOf(r), err)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
+// exchangeSync - yuboradi, keyin oladi. Band hujjat (errExchangeBusy) faqat öz yönalişini töxtatadi: natija xato bilan BIRGA
+// qaytadi, aks holda qabul qilinib ötmagan hujjatlar röyxati (post_errors) yöqolardi. Boşqa xatoda natija nil.
 func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.ExchangePlanDef, code string) (map[string]any, error) {
 	self, err := s.exchangeSelf(ctx, plan.Name)
 	if err != nil {
@@ -1459,7 +1464,7 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	out := map[string]any{}
 	// 1) Yuborish (ko'p bo'lsa bir necha xabar).
 	sent := []any{}
-	var busy error // hozir yuborib bölmaydi: qabul baribir bajariladi, xato oxirida qaytadi
+	var busy error
 	for i := 0; i < 50; i++ {
 		msg, err := s.exchangeBuild(ctx, plan, code, false)
 		if errors.Is(err, errExchangeBusy) {
@@ -1492,7 +1497,12 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	received := []any{}
 	for i := 0; i < 50; i++ {
 		var msg exMessage
-		if err := exchangeCall(ctx, http.MethodGet, base+"/export", token, nil, &msg); err != nil {
+		err := exchangeCall(ctx, http.MethodGet, base+"/export", token, nil, &msg)
+		if errors.Is(err, errExchangeBusy) {
+			busy = fmt.Errorf("%s: %w", n.Code, err)
+			break
+		}
+		if err != nil {
 			return nil, fmt.Errorf("%s: olish: %w", n.Code, err)
 		}
 		res, err := s.exchangeApply(ctx, user, plan, code, &msg)
@@ -1506,17 +1516,8 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 	}
 	out["received"] = received
 	s.purgeExchangeChanges(ctx)
-	if busy != nil {
-		return nil, busy
-	}
-	return out, nil
+	return out, busy
 }
-
-// remoteBusyError - errExchangeBusy boşqa bazada: matni öşa yerdan (hujjat bilan).
-type remoteBusyError struct{ text string }
-
-func (e *remoteBusyError) Error() string { return e.text }
-func (e *remoteBusyError) Unwrap() error { return errExchangeBusy }
 
 func exchangeCall(ctx context.Context, method, u, token string, body []byte, out any) error {
 	var rd io.Reader
@@ -1544,10 +1545,13 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 		var e struct {
 			Error string `json:"error"`
 			Code  string `json:"code"`
+			Info  struct {
+				Document docRefInfo `json:"document"`
+			} `json:"info"`
 		}
 		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
 			if e.Code == "exchange_busy" {
-				return &remoteBusyError{e.Error}
+				return &exchangeBusyError{e.Info.Document}
 			}
 			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error)
 		}

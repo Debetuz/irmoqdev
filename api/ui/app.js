@@ -10579,8 +10579,10 @@ async function exchangeView() {
               const res = await api("POST", nbase + "/sync", {});
               const cnt = (list) => list.reduce((a, r) => a + r.applied, 0);
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
-              toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }), perr.length ? "err" : undefined);
-              if (perr.length) window.alert(perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`).join("\n"));
+              const lines = perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`);
+              if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band: qolgan özgarişlar keyingi sinxronlaşda
+              toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }), lines.length ? "err" : undefined);
+              if (lines.length) window.alert(lines.join("\n"));
             } catch (err) { toast(err, "err"); }
             reload();
           } }, t("exchange.sync")) : null,
