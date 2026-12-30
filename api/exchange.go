@@ -279,40 +279,46 @@ func (s *Server) exchangeNode(ctx context.Context, plan, code string) (*exNode, 
 
 const exchangeLockKey = exchangeKeyPrefix + "lock"
 
-// lockNodes - tugunlar holatini özgartiradigan tranzaksiya. Avval qulf qatori yoziladi: bitta bazadagi ikkinçi server şu yerda
-// birinçisining Commit'ini kutadi (lockRepostQueue kabi).
-func (s *Server) lockNodes(ctx context.Context, fn func(ts storage.SettingsStore) error) error {
-	return s.inTx(ctx, func(tx storage.Tx) error {
-		ts, ok := tx.(storage.SettingsStore)
-		if !ok {
-			return fmt.Errorf("bu ombor sozlamalarni tranzaksiyada yozmaydi")
-		}
-		if err := ts.SetSetting(ctx, exchangeLockKey, ""); err != nil {
-			return err
-		}
-		return fn(ts)
-	})
+// lockNodes - tugunlar holatini özgartiriş uçun: bitta bazadagi ikkinçi server şu yerda birinçisining Commit'ini kutadi
+// (lockRepostQueue kabi).
+func lockNodes(ctx context.Context, tx storage.Tx) (storage.SettingsStore, error) {
+	ts, ok := tx.(storage.SettingsStore)
+	if !ok {
+		return nil, fmt.Errorf("bu ombor sozlamalarni tranzaksiyada yozmaydi")
+	}
+	return ts, ts.SetSetting(ctx, exchangeLockKey, "")
 }
 
-// updateNode - tugunning bazadagi hozirgi holatiga fn özgarişini qöşadi. Amal boşida öqilgan holat töliq yozilmaydi: orada
+// changeNode - tugunning bazadagi hozirgi holatiga fn özgarişini qöşadi. Amal boşida öqilgan holat töliq yozilmaydi: orada
 // boşqa server tasdiq qabul qilgan yoki tugunni öçirgan bölişi mumkin (O23).
-func (s *Server) updateNode(ctx context.Context, plan, code string, fn func(n *exNode)) (*exNode, error) {
+func changeNode(ctx context.Context, tx storage.Tx, plan, code string, fn func(n *exNode) error) (*exNode, error) {
+	ts, err := lockNodes(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	raw, _, err := ts.Setting(ctx, nodeKey(plan, code))
+	if err != nil {
+		return nil, err
+	}
+	if raw == "" {
+		return nil, errNoNode(plan, code)
+	}
 	var n exNode
-	err := s.lockNodes(ctx, func(ts storage.SettingsStore) error {
-		raw, _, err := ts.Setting(ctx, nodeKey(plan, code))
-		if err != nil {
-			return err
-		}
-		if raw == "" {
-			return errNoNode(plan, code)
-		}
-		if err := json.Unmarshal([]byte(raw), &n); err != nil {
-			return err
-		}
-		fn(&n)
-		return writeSetting(ctx, ts, nodeKey(plan, code), n)
+	if err := json.Unmarshal([]byte(raw), &n); err != nil {
+		return nil, err
+	}
+	if err := fn(&n); err != nil {
+		return nil, err
+	}
+	return &n, writeSetting(ctx, ts, nodeKey(plan, code), n)
+}
+
+func (s *Server) updateNode(ctx context.Context, plan, code string, fn func(n *exNode)) (n *exNode, err error) {
+	err = s.inTx(ctx, func(tx storage.Tx) (err error) {
+		n, err = changeNode(ctx, tx, plan, code, func(n *exNode) error { fn(n); return nil })
+		return err
 	})
-	return &n, err
+	return n, err
 }
 
 func errNoNode(plan, code string) error {
@@ -580,7 +586,11 @@ func (s *Server) handleExchangeNodeDelete(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	if err := s.lockNodes(r.Context(), func(ts storage.SettingsStore) error {
+	if err := s.inTx(r.Context(), func(tx storage.Tx) error {
+		ts, err := lockNodes(r.Context(), tx)
+		if err != nil {
+			return err
+		}
 		return ts.SetSetting(r.Context(), nodeKey(plan.Name, r.PathValue("code")), "")
 	}); err != nil {
 		writeError(w, err)
@@ -927,7 +937,7 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	stale := msg.Upto < n.ReceivedUpto || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full)
 	if stale {
 		res.Skipped = true
-	} else if err := s.exchangeApplyObjects(ctx, user, plan, msg, res); err != nil {
+	} else if err := s.exchangeApplyObjects(ctx, user, plan, n, msg, res); err != nil {
 		_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
 			now := time.Now().UTC()
 			n.LastError, n.LastImport = err.Error(), &now
@@ -935,10 +945,6 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 		return nil, err
 	}
 	n, err = s.updateNode(saved, plan.Name, code, func(n *exNode) {
-		if !stale {
-			n.ReceivedUpto = max(n.ReceivedUpto, msg.Upto)
-			n.GotFull = n.GotFull || msg.Full
-		}
 		n.ack(msg.Received, msg.ReceivedFull) // tasdiq: tugun bizdan şu raqamgaça olgan
 		now := time.Now().UTC()
 		n.LastImport, n.LastError = &now, ""
@@ -1071,7 +1077,8 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 // posted - hujjat manbada ötkazilgan (belgilangani ötkazilmaydi).
 func (o exObject) posted() bool { return o.Fields["posted"] == true && o.Fields["deleted"] != true }
 
-func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, msg *exMessage, res *exResult) error {
+// exchangeApplyObjects - node: xabar eskirmaganini tekşirgan holat.
+func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, node *exNode, msg *exMessage, res *exResult) error {
 	// Boşlangan xabar aloqa uzilsa ham oxirigaça qöllanadi: orada hujjatlar vaqtinça bekor qilingan (unposted.go).
 	request := ctx
 	ctx = context.WithoutCancel(ctx)
@@ -1296,7 +1303,16 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				return err
 			}
 		}
-		return nil
+		// Qabul raqami maʼlumot bilan birga yoziladi. Xabar solişturilgandan keyin boşqa server şu tugundan boşqasini qabul qilgan
+		// bölsa bunisi rad etiladi: eski xabar yangi mazmunni almaştirardi yoki yangisi «özgarişsiz» deb ötkazib yuborilardi.
+		_, err = changeNode(ctx, tx, plan.Name, node.Code, func(n *exNode) error {
+			if n.ReceivedUpto != node.ReceivedUpto {
+				return fmt.Errorf("%s tugunidan şu payt boşqa xabar qabul qilindi: %w", n.Code, storage.ErrStaleState)
+			}
+			n.ReceivedUpto, n.GotFull = msg.Upto, n.GotFull || msg.Full
+			return nil
+		})
+		return err
 	})
 	if err != nil {
 		if noReply(err) { // xabar yozilgan bölişi mumkin: qaysi yozuvlar bazada bölsa, öşalar bajariladi

@@ -104,7 +104,7 @@ func TestExchangeInterrupted(t *testing.T) {
 			br.want("CashIn", draft, "posted=false amount=9.00")
 			br.is("qoldiq", br.cash(), "7.00")
 			br.clean("tiklangaç")
-			if res := send(hq, br); res["unchanged"] != float64(3) {
+			if res := send(hq, br); res["skipped"] != true {
 				t.Errorf("keyingi xabar: %v", res)
 			}
 		})

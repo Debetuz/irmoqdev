@@ -13,6 +13,45 @@ import (
 
 // Bitta bazadagi ikki server (O23) bir vaqtda bir hujjat ustida işlaydi: oxirgi holat yöqolmaydi va ular bir-birini kutib qolmaydi.
 
+// Ikki xabar bir vaqtda qabul qilinmoqda. Keçikkani rad etiladi va qayta yuboriladi: eski mazmun yangisini almaştirmaydi.
+func TestExchange_TwoServersTwoMessages(t *testing.T) {
+	for name, amounts := range map[string][2]string{"eskisi keçikdi": {"11", "12"}, "yangisi keçikdi": {"11", "10"}} {
+		t.Run(name, func(t *testing.T) {
+			eachTwoServers(t, func(t *testing.T, e twoServers) {
+				id := e.hq.doc("CashIn", "10", twoJan2, true)
+				send(e.hq, e.br)
+				send(e.br, e.hq)
+				var msg [2]map[string]any
+				for i, a := range amounts {
+					e.hq.ok("POST", "documents/CashIn/"+id+"/repost", map[string]any{"header": map[string]any{"amount": a}})
+					msg[i] = e.hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
+				}
+				late := 0
+				if name == "eskisi keçikdi" {
+					real := e.br.srv.Store
+					e.br.mid(postgres.DocumentTable("CashIn"), id, func(read func()) {
+						e.two.ok("POST", exImport, msg[1])
+						read()
+					})
+					late, _ = e.br.call("POST", exImport, msg[0])
+					e.br.srv.Store = real
+				} else { // yangi xabar mazmuni bazadagidek (10): solişturilgandan keyin eskisi 11 ni yozadi
+					e.two.beforeTx(func() { e.br.ok("POST", exImport, msg[0]) })
+					late, _ = e.two.call("POST", exImport, msg[1])
+				}
+				if late != 409 {
+					t.Errorf("keçikkan xabar: %d, kutilgan 409", late)
+				}
+				send(e.hq, e.br)
+				e.br.want("CashIn", id, "posted=true amount="+amounts[1]+".00")
+				if n, _ := e.br.status(); n != 0 {
+					t.Errorf("navbat: %d", n)
+				}
+			})
+		})
+	}
+}
+
 // Navbatdagi qoralama belgilanganda belgi va navbatdan çiqariş bitta tranzaksiyada: orada boşqa server belgini ololmaydi.
 func TestExchange_TwoServersMarkQueued(t *testing.T) {
 	eachTwoServers(t, func(t *testing.T, e twoServers) {
