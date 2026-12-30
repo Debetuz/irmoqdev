@@ -193,6 +193,11 @@ Platforma (IRMOQ):
   «Yuklaş» bosilsa avvalgi fayl yoziladi; «Tekşiriş» javobi keçiksa va şu orada sarlavha belgisi özgartirilsa, birinçi savolga
   javob ikkinçisini almaştiradi; ustun özgarganda eski «Xato yöq» xabari qoladi. Butun son maydonida `+5.0` rad etiladi
   (`+5` va `5.0` ötadi). Yeçim: sörovga raqam beriş va eskirgan javobni taşlaş, öqiş paytida tugmani öçiriş.
+- [ ] O50. `Idempotency-Key` bilan saqlangan javob keyingi huquq özgarişini hisobga olmaydi: maydon yaşirilgan yoki hudud toraygan
+  bölsa ham, hisob 24 soat içida şu kalit bilan özining eski töliq javobini qayta oladi (`api/idempotency.go`). Koddan
+  topilgan, sinalmagan (Codex 12-qism, 2026-12-30).
+- [ ] O51. Past. Yangilanişdan oldin login böyiça yozilgan kalit bilan takror kelgan sörov yangi hisoblanadi va ikkinçi marta
+  bajarilişi mumkin (O16 çegarasi, 24 soat). Yeçim varianti: saqlangan javob örniga 409 (`api/idempotency.go`).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
