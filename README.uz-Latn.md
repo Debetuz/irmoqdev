@@ -1,6 +1,6 @@
 # IRMOQ
 
-[Ўзбекча (кирилл)](README.md) · **Özbekça (lotin)**
+[Ўзбекча (кирилл)](README.md) · **Özbekça (lotin)** · [Русский](README.ru.md)
 
 Yangiliklar va qöllanmalar: Telegram kanal [t.me/irmoqdev](https://t.me/irmoqdev)
 
