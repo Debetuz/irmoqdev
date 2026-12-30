@@ -208,6 +208,11 @@ Platforma (IRMOQ):
 - [ ] O53. Past. Almaşuv xabari har qoralama uçun navbatni bazadan qayta öqiydi (`queueReader`, `api/repost.go`). Navbatda 5000
   hujjat bölsa (1 MB) bu SQLite'da 3,5 s, PostgreSQL'da 17 s (ölçandi, 2026-12-30). Yeçim varianti: navbatning hamma yozuvçisi
   bitta tranzaksiyada navbat raqamini oşiradi, öqiydigan avval raqamni solişturadi.
+  Vaqt navbat hajmining kvadratiga mos ösadi: 20 000 hujjatda PostgreSQL'da 4-5 daqiqa çiqadi (hisob, ölçanmagan), `/sync` çegarasi
+  esa 5 daqiqa. `queueReader` yangilanişiga alohida test ham kerak: navbat bir marta öqiladigan qilib buzilganda testlar ötdi.
+- [ ] O54. Past. Bitta bazada ikki server: biri yangi hujjatni yozib, hali ötkazmagan paytda ikkinçisi uning yangi mazmunini qabul
+  qilsa va davr yopiq bölsa, hujjat navbatga tuşadi va uçinçi bazaga ötkazilgan bölib ketadi (`visible`, `api/exchange.go`; sinovda
+  tasdiqlandi, ikkala bazada). Yeçim varianti: `Accepted` yozuvida hujjat şu bazada oldin ötkazilganini saqlaş.
 - [x] O47. Import oynasi (`importDialog`, `api/ui/app.js`; Codex, 2026-12-29): yangi fayl öqilayotganda avvalgisining jadvali va
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`
