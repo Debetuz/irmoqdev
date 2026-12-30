@@ -13,5 +13,6 @@
 | 5 | [Касса ва мижоз қарзи](https://debetuz.github.io/irmoqdev/05-kassa-va-qarz.html) | Сотув бор, пул йўқ: пул қаерда |
 | 6 | [Фойда ва харажатлар](https://debetuz.github.io/irmoqdev/06-foyda-va-xarajatlar.html) | 10 миллионлик савдодан қанча қолди |
 | 7 | [Ким нимани кўради](https://debetuz.github.io/irmoqdev/07-kim-nimani-koradi.html) | Ҳар ким фақат ўз ишини кўрсин |
+| 8 | [СИ ишини текшириш](https://debetuz.github.io/irmoqdev/08-si-ishini-tekshirish.html) | «Тайёр» деган гапга ишонишдан олдин |
 
 Сайт очилмаса, шу папкадаги `.html` файлни юклаб олинг ва браузерда очинг.
