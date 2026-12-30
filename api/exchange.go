@@ -1282,6 +1282,10 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			}
 			res.Applied++
 		}
+		// Qulflar tartibi hamma joyda bir xil: hujjat, navbat, tiklaş yozuvi, tugun holati.
+		if err := settleQueued(ctx, tx, settled...); err != nil {
+			return err
+		}
 		for _, x := range open { // eski mazmun endi kerak emas
 			if err := x.u.drop(ctx, tx); err != nil {
 				return err
@@ -1292,7 +1296,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 				return err
 			}
 		}
-		return settleQueued(ctx, tx, settled...)
+		return nil
 	})
 	if err != nil {
 		if noReply(err) { // xabar yozilgan bölişi mumkin: qaysi yozuvlar bazada bölsa, öşalar bajariladi

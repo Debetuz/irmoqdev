@@ -1093,10 +1093,19 @@ func SetDeletionMark(ctx context.Context, store storage.Engine, doc *metadata.Do
 		return nil
 	}
 	version, _ := cur.Fields["version"].(int64)
-	if err := store.Update(ctx, docTable, id, map[string]any{"deleted": mark}, version); err != nil {
+	tx, err := store.BeginTx(ctx)
+	if err != nil {
+		return err
+	}
+	err = tx.Update(ctx, docTable, id, map[string]any{"deleted": mark}, version)
+	if fn, ok := ctx.Value(unpostTxKey{}).(func(context.Context, storage.Tx) error); err == nil && ok && mark {
+		err = fn(ctx, tx)
+	}
+	if err != nil {
+		_ = tx.Rollback(ctx)
 		return fmt.Errorf("document: SetDeletionMark: %s (%s): %w", doc.Name, id, err)
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 // ErrStateTransition — o'tish bosqichlar marshrutida yo'q (strict rejim, B71). ErrStateRole — o'tish foydalanuvchi

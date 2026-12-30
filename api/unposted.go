@@ -337,7 +337,7 @@ func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u
 			return err
 		}
 	}
-	failure := s.repostFailure(ctx, it, cur.Fields["number"], cause)
+	failure, settled := s.repostFailure(ctx, it, cur.Fields["number"], cause), false
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		ts, ok := tx.(storage.SettingsStore)
 		if !ok {
@@ -345,6 +345,11 @@ func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u
 		}
 		q, err := lockRepostQueue(ctx, ts)
 		if err != nil {
+			return err
+		}
+		// Yozuv yöq: hujjatni şu orada boşqa server hal qildi (masalan öçirişga belgiladi, settleQueued), navbat kerak emas.
+		if n, err := tx.DeleteWhere(ctx, storage.SettingsTable, []storage.Condition{{Column: "key", Op: storage.OpEq, Value: rec.key()}}); err != nil || n == 0 {
+			settled = err == nil
 			return err
 		}
 		var rep *repostReport
@@ -367,12 +372,9 @@ func (s *Server) queueUnposted(ctx context.Context, doc *metadata.DocumentDef, u
 		}
 		rep.Done = false
 		rep.Failed = append(slices.DeleteFunc(rep.Failed, func(f map[string]any) bool { return f["id"] == u.ID }), failure)
-		if err := writeSetting(ctx, ts, settingRepostLast, rep); err != nil {
-			return err
-		}
-		return rec.drop(ctx, tx)
+		return writeSetting(ctx, ts, settingRepostLast, rep)
 	})
-	if err == nil {
+	if err == nil && !settled {
 		s.publishRepost(false) // ogohlantiriş hamma oçiq sahifada
 	}
 	return err

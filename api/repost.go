@@ -227,48 +227,52 @@ type docRef struct {
 //
 // Navbatdan çiqqan hujjatning özi ham şu tranzaksiyada yozilgan bölişi şart: navbatdagisi boşqa bazaga ötkazilgan bölib
 // ketadi, özgariş jurnalga tuşmasa u yerda ötkazilganiça qolardi (O23); qölda ötkazilayotgani esa versiyada töxtaydi (O25).
-// Çaqiruvçi yozmagan bölsa (docRef.Version) şu yerda yoziladi, navbat qulfidan oldin: ötkaziş ham avval hujjatni oladi.
+// Çaqiruvçi yozmagan bölsa (docRef.Version) şu yerda yoziladi. Qulflar tartibi hamma joyda bir xil: hujjat, navbat, tiklaş
+// yozuvi, tugun holati (exchange.go) - aks holda ikki server bir-birini kutib qolardi.
 func settleQueued(ctx context.Context, tx storage.Tx, docs ...docRef) error {
 	ts, ok := tx.(storage.SettingsStore)
 	if !ok {
 		return nil
 	}
-	ids := make([]string, len(docs))
-	for i, d := range docs {
-		ids[i] = d.ID
-		if err := storage.DropSetting(ctx, tx, unpostedKey(d.Doc, d.ID)); err != nil {
+	// Odatda navbat ham, yozuv ham yöq: qulfsiz qaraladi, bekor qilişlar bir-birini kutmaydi. Yozuv oldin öqiladi:
+	// queueUnposted uni bitta tranzaksiyada navbatga almaştiradi.
+	open := map[string]bool{}
+	for _, d := range docs {
+		v, _, err := ts.Setting(ctx, unpostedKey(d.Doc, d.ID))
+		if err != nil {
 			return err
 		}
+		open[d.ID] = v != ""
 	}
-	settle := func(q *repostQueue) (changed bool) {
-		if q == nil {
-			return false
-		}
-		for i := range q.Items {
-			if it := &q.Items[i]; !it.Done && slices.Contains(ids, it.ID) {
-				it.Done, changed = true, true
-			}
-		}
-		return changed
-	}
-	// Navbat odatda yöq: qulfsiz qaraladi, bekor qilişlar bir-birini kutmaydi.
 	q, err := readRepostQueue(ctx, ts)
 	if err != nil {
 		return err
 	}
+	docs = slices.DeleteFunc(slices.Clone(docs), func(d docRef) bool { return !open[d.ID] && q.waiting(d.ID) == nil })
+	if len(docs) == 0 {
+		return nil
+	}
 	for _, d := range docs {
-		if d.Version > 0 && q.waiting(d.ID) != nil {
+		if d.Version > 0 {
 			if err := tx.Update(ctx, postgres.DocumentTable(d.Doc), d.ID, map[string]any{"posted": false}, d.Version); err != nil {
 				return fmt.Errorf("Document.%s %s: %w", d.Doc, d.ID, err)
 			}
 		}
 	}
-	if !settle(q) {
-		return nil
-	}
-	q, err = lockRepostQueue(ctx, ts)
-	if err != nil || !settle(q) {
+	if q, err = lockRepostQueue(ctx, ts); err != nil {
 		return err
+	}
+	changed := false
+	for _, d := range docs {
+		if err := storage.DropSetting(ctx, tx, unpostedKey(d.Doc, d.ID)); err != nil {
+			return err
+		}
+		if it := q.waiting(d.ID); it != nil {
+			it.Done, changed = true, true
+		}
+	}
+	if !changed {
+		return nil
 	}
 	return writeSetting(ctx, ts, settingRepostQueue, q)
 }
