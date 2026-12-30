@@ -668,6 +668,24 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			}
 		}
 	}
+	// Xabar tuzilayotganda boşqa server hujjatni navbatga qoldirgan bölişi mumkin: tiklaş yozuvi endi yöq, boşida öqilgan
+	// navbatda esa u hali yöq edi.
+	late, err := s.queuedIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i, o := range msg.Objects {
+		if o.Kind != "document" || o.posted() || late[o.ID] == nil || queued[o.ID] != nil {
+			continue
+		}
+		obj, err := s.exchangeCurrent(ctx, reg, o.Kind, o.Object, o.ID, late)
+		if err != nil {
+			return nil, err
+		}
+		if obj != nil {
+			msg.Objects[i] = *obj
+		}
+	}
 	now := time.Now().UTC()
 	n.SentUpto, n.LastExport = msg.Upto, &now
 	if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, n.Code), n); err != nil {
@@ -724,11 +742,16 @@ func (s *Server) exchangeOneVersion(ctx context.Context, kind, object, id string
 
 // exchangeOutgoing - boşqa bazaga ketadigan holat. Töxtagan qayta ötkaziş navbati vaqtinça bekor qilgan hujjat (queued)
 // ötkazilgan bölib ketadi: aks holda u boşqa bazada ham jimgina qoralama bölib qolardi. Kelişuvi şart hujjat navbatda
-// özgartirilib, qayta kelişilmagan bölsa - qoralama: navbat ham uni ötkazmaydi (O13).
+// özgartirilib, qayta kelişilmagan bölsa - qoralama: navbat ham uni ötkazmaydi (O13). Şu bazadagi boşqa server hozir almaşuv
+// xabarini qabul qilayotgan bölsa ham şunday (O23): u bekor qilgan hujjatning tiklaş yozuvi bor (unposted.go).
 func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegistry, kind, object string, rec storage.Record, queued map[string]*repostItem) (*exObject, error) {
 	found, err := s.exchangeObject(ctx, reg, kind, object, rec)
 	obj := &found
 	if err != nil || kind != "document" || obj.Fields["posted"] == true || obj.Fields["deleted"] == true {
+		return obj, err
+	}
+	if held, err := s.heldPosted(ctx, object, obj.ID, recordVersion(rec)); err != nil || held {
+		obj.Fields["posted"] = held
 		return obj, err
 	}
 	it := queued[obj.ID]
@@ -1076,7 +1099,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			if keep(x) {
 				err = s.queueUnposted(ctx, x.doc, x.u, x.err)
 			} else {
-				err = s.inTx(ctx, func(tx storage.Tx) error { return x.u.drop(ctx, tx) })
+				err = s.leaveDraft(ctx, x)
 			}
 			if err != nil {
 				later = append(later, x)

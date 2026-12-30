@@ -75,10 +75,10 @@ Platforma (IRMOQ):
 - [x] O20. Hujjat tarixida kelişuv amallari tarjimasiz edi: «Amal» ustunida `history.approval_submit` kabi kalit turardi. Sinov yana
   beştasini topdi: taşqi tizim (fiskal çek) amallari va butunlay öçiriş. 9 amalning 4 tilda matni bor. Test server kodidan tarixga
   yoziladigan hamma amal nomini yiğib, kataloglar bilan solişturadi: `TestHistoryActions_Translated`.
-- [ ] O23. Bitta PostgreSQL bazada ikki server: birinçisi almaşuv xabarini qabul qilayotganda ikkinçisi xabar bersa (tahrir bilan bu
-  0.63 dan bölmaydi, O28), boşqa bazaga vaqtinça qoralama ketadi va hujjat u yerda keyingi xabargaça ötkazilmagan böladi. Çiqariş faqat qayta ötkaziş
-  navbatini hisobga oladi (`exchangeOutgoing`, `api/exchange.go`); `unposted/` yozuvi bor hujjat ham ötkazilgan bölib yoki
-  keyingi xabarda ketsin (0.62 tekşiruvi, 6-topilma, 2026-12-28).
+- [x] O23. Bitta PostgreSQL bazada ikki server: birinçisi almaşuv xabarini qabul qilayotganda ikkinçisi uçinçi bazaga xabar bersa,
+  u yerga vaqtinça qoralama ketardi. Endi `unposted/` yozuvi bor va versiyasi mos hujjat ötkazilgan bölib ketadi (`heldPosted`,
+  `api/unposted.go`); xabar tuzilayotganda navbatga tuşgani ham. Yangi hujjat şu bazada ötmay qoralama qolsa, u özgargan deb
+  belgilanadi va keyingi xabar uçinçi bazani tuzatadi (`leaveDraft`). Testlar: `TestExchange_TwoServers*`.
 - [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
   (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
   mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).
