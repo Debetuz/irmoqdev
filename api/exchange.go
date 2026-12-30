@@ -1209,7 +1209,12 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			return compensate(err)
 		}
 		if old.Fields["posted"] != true {
-			visible[o.ID] = queued[o.ID] != nil
+			// Boşqa server uni şu payt vaqtinça bekor qilgan bölişi mumkin: u ham ötkazilgan edi.
+			open, err := s.openUnposted(ctx, o.Object, o.ID)
+			if err != nil {
+				return compensate(err)
+			}
+			visible[o.ID] = open || queued[o.ID] != nil
 			continue
 		}
 		u, err := newUnposted(doc, old, sections, user)

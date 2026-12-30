@@ -276,3 +276,32 @@ func TestExchange_TwoServersSettledDuringExport(t *testing.T) {
 		})
 	}
 }
+
+// Bir server hujjatni vaqtinça bekor qilgan, ikkinçisi uning yangi mazmunini qabul qildi va u ötmadi: hujjat navbatda qoladi.
+func TestExchange_TwoServersBusyDocFails(t *testing.T) {
+	eachTwoServers(t, func(t *testing.T, e twoServers) {
+		id := e.hq.doc("CashIn", "10", twoJan2, true)
+		send(e.hq, e.br)
+		send(e.br, e.hq)
+		var msg [2]map[string]any
+		for i, a := range []string{"11", "12"} {
+			e.hq.ok("POST", "documents/CashIn/"+id+"/repost", map[string]any{"header": map[string]any{"amount": a}})
+			msg[i] = e.hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
+		}
+		e.br.srv.editPause = func() {
+			e.br.srv.editPause = nil
+			e.lock("2026-12-31")
+			if r := e.two.ok("POST", exImport, msg[1]); len(r["post_errors"].([]any)) != 1 {
+				t.Errorf("ikkinçi server: %v", r)
+			}
+			e.lock("")
+		}
+		if code, r := e.br.call("POST", exImport, msg[0]); code != 409 || r["code"] != "stale_state" {
+			t.Errorf("eski xabar: %d %v", code, r)
+		}
+		e.br.want("CashIn", id, "posted=false amount=12.00")
+		if n, failed := e.br.status(); n != 1 {
+			t.Errorf("navbat: %d %v", n, failed)
+		}
+	})
+}
