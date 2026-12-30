@@ -178,15 +178,15 @@ Platforma (IRMOQ):
   oldin davrdagi ötkazilgan hujjatlar izi (id va versiya juftlari) olinadi va Commit oldidan sozlamalar qulfi ostida
   solişturiladi, farq bölsa hammasi boşidan (`posting/closecheck.go`, `storage.PostedStamper`). Skript, ketma-ketlik va
   qayta tekşiruv yopiladigan kunning oxirigaça oladi (`storage.ClosedThrough`). Çegarasi: hujjatsiz yoziladigan maʼlumot
-  (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_*` (hali çiqmagan).
+  (maʼlumotnoma, qölda yozilgan maʼlumot registri) tekşirilmaydi. Testlar: `TestClosing_*` (0.63.5 da çiqdi).
 - [x] O46. Davr yopuvçi hujjatni bekor qiliş administrator şu orada qöygan taqiqlaş sanasini bosib ketmaydi: davr qayta
   oçilişi sozlamalar qulfi ostida yangidan hal qilinadi (`lastClosing`, `document/document.go`). Testlar:
-  `TestUnpostClosing_LockDateMovedMeanwhile`, `TestUnpost_ClosingLockDateMeanwhile` (hali çiqmagan).
+  `TestUnpostClosing_LockDateMovedMeanwhile`, `TestUnpost_ClosingLockDateMeanwhile` (0.63.5 da çiqdi).
 - [x] O48. Bir kunni ikki hujjat yopgan bölsa, birinçisini bekor qiliş davrni oçib yuborardi: hujjat 28.02 ni yopdi, administrator
   sanani oldinga surdi, ikkinçi hujjat yana 28.02 ni yopdi. Endi kunni yopgan hujjatlar röyxati tartib bilan saqlanadi
   (`period_close:day:<kun>`, `storage/periodclose.go`), sanani faqat oxirgisi qaytaradi. Röyxatsiz eski yozuvda kunni
   ikki ötkazilgan hujjat yopgan bölsa, ikkalasi ham rad etiladi. Testlar: `TestUnpost_DayClosedTwice`,
-  `TestUnpost_ClosingRandom`, `TestUnpost_ClosedByOldVersion`, `TestUnpost_ClosedTwiceByOldVersion` (hali çiqmagan).
+  `TestUnpost_ClosingRandom`, `TestUnpost_ClosedByOldVersion`, `TestUnpost_ClosedTwiceByOldVersion` (0.63.5 da çiqdi).
 - [ ] O47. Import oynasida (`importDialog`, `api/ui/app.js`) kam uçraydigan holatlar (Codex, 2026-12-29): yangi fayl öqilayotganda
   «Yuklaş» bosilsa avvalgi fayl yoziladi; «Tekşiriş» javobi keçiksa va şu orada sarlavha belgisi özgartirilsa, birinçi savolga
   javob ikkinçisini almaştiradi; ustun özgarganda eski «Xato yöq» xabari qoladi. Butun son maydonida `+5.0` rad etiladi
