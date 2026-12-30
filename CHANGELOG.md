@@ -5,7 +5,7 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
-## Keyingi reliz
+## 0.64.1 (2026-12-30)
 
 - **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida
   birinçi javob qaytardi: orada yaşirilgan maydon qiymati ham, hisob hududidan çiqqan yozuv ham. Endi yaşirilgan maydonlar
