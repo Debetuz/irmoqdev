@@ -58,9 +58,6 @@ Platforma (IRMOQ):
   hodisa begona hududga yozilardi. Endi hudud amal yozgan qatordan (`actedRow`, `api/history.go`) (Codex 5-qism). Test:
   `TestHistory_ScopeOfActedRow` (hali çiqmagan). Qoldi: kelişuv hodisalari (`api/approval.go`, `api/approval_print.go`).
 - [x] O16. Şaxsiy sozlamalar (`user:<login>:...`, `api/user_settings.go`), SI qoralamalari (`a.User`, `api/ai_actions.go`) va takroriy
-  sörov himoyasi (`api/idempotency.go`) hisobga emas, login matniga bog'langan. Login öçirilib, şu nom bilan yangisi oçilsa,
-  eskisining sozlamasi va saqlangan javobi yangi xodimga ötardi. Endi kalit - `principal.accountKey` (`api/auth_handler.go`).
-  Test: `TestAccountKey_ReusedLogin` (hali çiqmagan).
 - [x] O17. Maʼlumotnomada yaşirin maydoni bor rol yangi element yarata olmasdi (403), maydon ixtiyoriy bölsa va sörovda berilmasa
   ham: `catalogCreateDefaults` uni böş qiymat bilan töldirardi, `writeHiddenOK` esa buni yoziş deb hisoblardi (`api/catalogs.go`).
   Endi tekşiruv töldirişdan oldin, foydalanuvçi yuborgan maydonlar böyiça. Test: `TestCatalogCreate_HiddenField` (hali çiqmagan).

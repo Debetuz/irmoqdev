@@ -41,6 +41,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   keyin eski «Xato yöq» xabari qolardi. Endi fayl öqilgunça tugma yöq, tekşiruv paytida sozlamalar yopiq, özgarişdan keyin eski
   natija öçadi. Butun son maydonida `+5.0` ham qabul qilinadi.
   Ikki ustunda sonlar bir xil bölsa, `50,000` haqidagi javob ikkinçi ustunga ötib ketmaydi (`50.00` yozilardi).
+- **Kelişuv hodisasi öz hududida qoladi (O15).** Hudud böyiça çeklangan rollarda: kelişuv yozilayotganda hujjat boşqa hududga
+  ötkazilsa, qaror va uning izohi tarixda yangi hudud xodimiga körinardi. Endi hodisa qaror qabul qilingan hududda qoladi.
 
 ## 0.63.5 (2026-12-30)
 

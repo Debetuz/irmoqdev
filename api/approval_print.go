@@ -332,35 +332,35 @@ func (s *Server) approvalAfterWrite(ctx context.Context, doc *metadata.DocumentD
 	}
 	s.approvalMu.Lock()
 	defer s.approvalMu.Unlock()
-	prev, err := s.resetApproval(ctx, doc, id)
+	prev, header, err := s.resetApproval(ctx, doc, id)
 	if err != nil {
 		slog.Warn("kelişuvni bekor qilib bölmadi", "object", doc.Name, "id", id, "err", err)
 		return
 	}
-	if el, ok := s.Store.(storage.EventLog); ok && prev != "" {
-		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: id, Action: "approval_reset", User: user, Detail: prev})
+	if prev != "" {
+		s.approvalEvent(ctx, doc, header, "approval_reset", user, prev)
 	}
 }
 
-// resetApproval - bekor bölgan kelişuvning oldingi holati ("" - bekor bölmagan).
-func (s *Server) resetApproval(ctx context.Context, doc *metadata.DocumentDef, id string) (string, error) {
+// resetApproval - bekor bölgan kelişuvning oldingi holati ("" - bekor bölmagan) va solişturilgan qator.
+func (s *Server) resetApproval(ctx context.Context, doc *metadata.DocumentDef, id string) (string, storage.Record, error) {
 	st, err := s.loadApproval(ctx, doc.Name, id)
 	if err != nil || st.Status != "pending" && st.Status != "approved" {
-		return "", err
+		return "", storage.Record{}, err
 	}
 	header, sections, err := s.fetchDocument(ctx, doc, id)
 	if err != nil {
-		return "", err
+		return "", storage.Record{}, err
 	}
 	print, err := approvalPrint(doc, header.Fields, sections)
 	if err != nil {
-		return "", err
+		return "", storage.Record{}, err
 	}
 	prev := st.Status
 	if !st.bind(print, true) {
-		return "", nil
+		return "", storage.Record{}, nil
 	}
-	return prev, s.saveApproval(ctx, doc.Name, id, st)
+	return prev, header, s.saveApproval(ctx, doc.Name, id, st)
 }
 
 // boundApproval - hujjatning körsatiladigan kelişuv holati (hozirgi mazmuniga nisbatan). Izsiz eski kelişuv: hujjat hali

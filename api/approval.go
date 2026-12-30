@@ -243,7 +243,7 @@ func (s *Server) handleApprovalSubmit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.approvalEvent(r, doc, id, "approval_submit", fmt.Sprintf("round %d", st.Round))
+	s.approvalEvent(r.Context(), doc, header, "approval_submit", principalName(r), fmt.Sprintf("round %d", st.Round))
 	s.approvalNotify(doc, id, st)
 	writeJSON(w, http.StatusOK, s.approvalJSON(r, doc, st))
 }
@@ -318,14 +318,17 @@ func (s *Server) handleApprovalDecide(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.approvalEvent(r, doc, id, action, step.Name+": "+step.Comment)
+	s.approvalEvent(r.Context(), doc, header, action, principalName(r), step.Name+": "+step.Comment)
 	s.approvalNotify(doc, id, st)
 	writeJSON(w, http.StatusOK, s.approvalJSON(r, doc, st))
 }
 
-func (s *Server) approvalEvent(r *http.Request, doc *metadata.DocumentDef, id, action, detail string) {
+// approvalEvent - header: qaror tekşirgan qator. Hodisa hududi undan olinadi, bazadan qayta öqilmaydi: orada hujjat boşqa hududga
+// ötgan bölişi mumkin (O15).
+func (s *Server) approvalEvent(ctx context.Context, doc *metadata.DocumentDef, header storage.Record, action, user, detail string) {
 	if el, ok := s.Store.(storage.EventLog); ok {
-		s.appendEventQuiet(r.Context(), el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: id, Action: action, User: principalName(r), Detail: strings.TrimSpace(detail)})
+		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: header.ID, Action: action, User: user,
+			Detail: strings.TrimSpace(detail), Scope: s.scopeOf(metadata.PermDocuments, doc.Name, header.Fields)})
 	}
 }
 
