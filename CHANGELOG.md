@@ -14,6 +14,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   hujjat u yerga oraliq holatda ketardi. Endi xabar berilmaydi (409 `document_busy`), keyingi sinxronlaş uni yuboradi.
 - **Navbatda qolgan hujjatni manba bekor qilsa, bu boşqa bazalarga ham yetib boradi (O23).** Ilgari hujjat uçinçi bazada
   ötkazilganiça qolardi; şu paytda uni qölda ötkazişga ulgurilsa, şu bazada ham.
+- **Almaşuv tuguni holati ikki serverda bir-birini öçirmaydi (O23).** Xabar tuzilayotganda ikkinçi server qabul qilgan tasdiq
+  yoki tugun sozlamasi eski qiymatga qaytardi va özgarişlar qayta yuborilardi.
 
 ## 0.63.6 (2026-12-30)
 

@@ -272,9 +272,51 @@ func (s *Server) exchangeNode(ctx context.Context, plan, code string) (*exNode, 
 		return nil, err
 	}
 	if !ok {
-		return nil, fmt.Errorf("%w: %s rejasida %q tuguni", storage.ErrNotFound, plan, code)
+		return nil, errNoNode(plan, code)
 	}
 	return &n, nil
+}
+
+const exchangeLockKey = exchangeKeyPrefix + "lock"
+
+// lockNodes - tugunlar holatini özgartiradigan tranzaksiya. Avval qulf qatori yoziladi: bitta bazadagi ikkinçi server şu yerda
+// birinçisining Commit'ini kutadi (lockRepostQueue kabi).
+func (s *Server) lockNodes(ctx context.Context, fn func(ts storage.SettingsStore) error) error {
+	return s.inTx(ctx, func(tx storage.Tx) error {
+		ts, ok := tx.(storage.SettingsStore)
+		if !ok {
+			return fmt.Errorf("bu ombor sozlamalarni tranzaksiyada yozmaydi")
+		}
+		if err := ts.SetSetting(ctx, exchangeLockKey, ""); err != nil {
+			return err
+		}
+		return fn(ts)
+	})
+}
+
+// updateNode - tugunning bazadagi hozirgi holatiga fn özgarişini qöşadi. Amal boşida öqilgan holat töliq yozilmaydi: orada
+// boşqa server tasdiq qabul qilgan yoki tugunni öçirgan bölişi mumkin (O23).
+func (s *Server) updateNode(ctx context.Context, plan, code string, fn func(n *exNode)) (*exNode, error) {
+	var n exNode
+	err := s.lockNodes(ctx, func(ts storage.SettingsStore) error {
+		raw, _, err := ts.Setting(ctx, nodeKey(plan, code))
+		if err != nil {
+			return err
+		}
+		if raw == "" {
+			return errNoNode(plan, code)
+		}
+		if err := json.Unmarshal([]byte(raw), &n); err != nil {
+			return err
+		}
+		fn(&n)
+		return writeSetting(ctx, ts, nodeKey(plan, code), n)
+	})
+	return &n, err
+}
+
+func errNoNode(plan, code string) error {
+	return fmt.Errorf("%w: %s rejasida %q tuguni", storage.ErrNotFound, plan, code)
 }
 
 // exchangeNodes — barcha rejalar tugunlari (reja -> tugunlar, kod bo'yicha tartiblangan).
@@ -493,28 +535,29 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%q - shu bazaning o'z kodi", code))
 		return
 	}
-	n, err := s.exchangeNode(ctx, plan.Name, code)
-	created := false
-	if errors.Is(err, storage.ErrNotFound) {
+	edit := func(n *exNode) {
+		n.Title, n.URL, n.User = strings.TrimSpace(body.Title), strings.TrimSpace(body.URL), strings.TrimSpace(body.User)
+		if body.Password != "" {
+			n.Password = body.Password
+		}
+		if body.ClearPassword {
+			n.Password = ""
+		}
+	}
+	n, err := s.updateNode(ctx, plan.Name, code, edit)
+	created := errors.Is(err, storage.ErrNotFound)
+	if created {
 		// Yangi tugun: birinchi yuborish to'liq bo'ladi, jurnaldagi eski yozuvlar unga kerak emas.
-		n, created = &exNode{Code: code, FullPending: true}, true
+		n = &exNode{Code: code, FullPending: true}
 		if cl, err := s.changeLog(); err == nil {
 			if max, err := cl.MaxChangeSeq(ctx); err == nil {
 				n.AckedUpto = max
 			}
 		}
-	} else if err != nil {
-		writeError(w, err)
-		return
+		edit(n)
+		err = s.saveJSONSetting(ctx, nodeKey(plan.Name, code), n)
 	}
-	n.Title, n.URL, n.User = strings.TrimSpace(body.Title), strings.TrimSpace(body.URL), strings.TrimSpace(body.User)
-	if body.Password != "" {
-		n.Password = body.Password
-	}
-	if body.ClearPassword {
-		n.Password = ""
-	}
-	if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, code), n); err != nil {
+	if err != nil {
 		writeError(w, err)
 		return
 	}
@@ -537,12 +580,9 @@ func (s *Server) handleExchangeNodeDelete(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	ss, err := s.settingsStore()
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := ss.SetSetting(r.Context(), nodeKey(plan.Name, r.PathValue("code")), ""); err != nil {
+	if err := s.lockNodes(r.Context(), func(ts storage.SettingsStore) error {
+		return ts.SetSetting(r.Context(), nodeKey(plan.Name, r.PathValue("code")), "")
+	}); err != nil {
 		writeError(w, err)
 		return
 	}
@@ -638,7 +678,6 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 				}
 			}
 		}
-		n.FullUpto = upto
 	} else {
 		if max, err := cl.MaxChangeSeq(ctx); err == nil && max < n.AckedUpto {
 			return nil, fmt.Errorf("%w: %s tuguni tasdiqlagan raqam (%d) jurnaldagidan katta - to'liq yuboring (full=true)", errExchangeReset, n.Code, n.AckedUpto)
@@ -687,8 +726,13 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 		}
 	}
 	now := time.Now().UTC()
-	n.SentUpto, n.LastExport = msg.Upto, &now
-	if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, n.Code), n); err != nil {
+	_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
+		n.SentUpto, n.LastExport = msg.Upto, &now
+		if full {
+			n.FullUpto = msg.Upto
+		}
+	})
+	if err != nil {
 		return nil, err
 	}
 	return msg, nil
@@ -884,22 +928,25 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	if stale {
 		res.Skipped = true
 	} else if err := s.exchangeApplyObjects(ctx, user, plan, msg, res); err != nil {
+		_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
+			now := time.Now().UTC()
+			n.LastError, n.LastImport = err.Error(), &now
+		})
+		return nil, err
+	}
+	n, err = s.updateNode(saved, plan.Name, code, func(n *exNode) {
+		if !stale {
+			n.ReceivedUpto = max(n.ReceivedUpto, msg.Upto)
+			n.GotFull = n.GotFull || msg.Full
+		}
+		n.ack(msg.Received, msg.ReceivedFull) // tasdiq: tugun bizdan şu raqamgaça olgan
 		now := time.Now().UTC()
-		n.LastError, n.LastImport = err.Error(), &now
-		_ = s.saveJSONSetting(saved, nodeKey(plan.Name, n.Code), n)
+		n.LastImport, n.LastError = &now, ""
+	})
+	if err != nil {
 		return nil, err
-	} else {
-		n.ReceivedUpto = msg.Upto
-		n.GotFull = n.GotFull || msg.Full
 	}
-	// Tasdiq: tugun bizdan shu raqamgacha olgan.
-	n.ack(msg.Received, msg.ReceivedFull)
 	res.Received, res.ReceivedFull = n.ReceivedUpto, n.GotFull
-	now := time.Now().UTC()
-	n.LastImport, n.LastError = &now, ""
-	if err := s.saveJSONSetting(saved, nodeKey(plan.Name, n.Code), n); err != nil {
-		return nil, err
-	}
 	s.purgeExchangeChanges(ctx)
 	return res, nil
 }
@@ -1357,17 +1404,13 @@ func (s *Server) handleExchangeSync(w http.ResponseWriter, r *http.Request) {
 	defer s.exchangeMu.Unlock()
 	ctx := r.Context()
 	out, err := s.exchangeSync(ctx, principalName(r), plan, code)
-	n, nerr := s.exchangeNode(ctx, plan.Name, code)
-	if nerr == nil {
+	_, _ = s.updateNode(ctx, plan.Name, code, func(n *exNode) {
 		now := time.Now().UTC()
-		n.LastSync = &now
+		n.LastSync, n.LastError = &now, ""
 		if err != nil {
 			n.LastError = err.Error()
-		} else {
-			n.LastError = ""
 		}
-		_ = s.saveJSONSetting(ctx, nodeKey(plan.Name, code), n)
-	}
+	})
 	if err != nil {
 		writeError(w, err)
 		return
@@ -1417,11 +1460,9 @@ func (s *Server) exchangeSync(ctx context.Context, user string, plan *metadata.E
 		}
 		sent = append(sent, res)
 		// Javob tasdiq beradi: keyingi xabar tasdiqlanmaganlardan boshlanadi.
-		if nn, err := s.exchangeNode(ctx, plan.Name, code); err == nil {
-			nn.ack(res.Received, res.ReceivedFull)
-			if err := s.saveJSONSetting(ctx, nodeKey(plan.Name, code), nn); err != nil {
-				return nil, err
-			}
+		_, err = s.updateNode(ctx, plan.Name, code, func(n *exNode) { n.ack(res.Received, res.ReceivedFull) })
+		if err != nil && !errors.Is(err, storage.ErrNotFound) {
+			return nil, err
 		}
 		if !msg.More {
 			break

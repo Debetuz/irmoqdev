@@ -201,6 +201,37 @@ func TestExchange_TwoServersPostDuringUnpost(t *testing.T) {
 	})
 }
 
+// Xabar tuzilayotganda boşqa server tasdiqni qabul qildi: xabar tugaganda tasdiqlangan raqam orqaga qaytmaydi.
+func TestExchange_TwoServersAckDuringExport(t *testing.T) {
+	eachTwoServers(t, func(t *testing.T, e twoServers) {
+		node := func() *exNode {
+			n, err := e.br.srv.exchangeNode(t.Context(), "Branches", "B2")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		e.br.doc("CashIn", "10", twoJan2, true)
+		e.far.ok("POST", "exchange/Branches/nodes/B1/import", e.two.ok("GET", "exchange/Branches/nodes/B2/export", nil))
+		ack := e.far.ok("GET", "exchange/Branches/nodes/B1/export", nil)
+		id := e.br.doc("CashIn", "3", twoJan2, true)
+		log, was, acked := e.two.srv.Store.(storage.ChangeLog), node().AckedUpto, int64(0)
+		e.two.srv.Store = struct {
+			*midStore
+			storage.ChangeLog
+		}{e.two.mid(postgres.DocumentTable("CashIn"), id, func(read func()) {
+			e.br.ok("POST", "exchange/Branches/nodes/B2/import", ack)
+			e.br.ok("PUT", "exchange/Branches/nodes/B2", map[string]any{"title": "Yangi nom"})
+			acked = node().AckedUpto
+			read()
+		}), log}
+		e.two.ok("GET", "exchange/Branches/nodes/B2/export", nil)
+		if n := node(); acked <= was || n.AckedUpto != acked || n.Title != "Yangi nom" || n.SentUpto <= acked {
+			t.Errorf("tasdiq %d -> %d, keyin %+v", was, acked, n)
+		}
+	})
+}
+
 // Xabar tuzilayotganda hujjat navbatga tuşdi: navbat xabar boşida öqilgan bölsa ham hujjat qoralama bölib ketmaydi.
 func TestExchange_TwoServersQueuedDuringExport(t *testing.T) {
 	eachTwoServers(t, func(t *testing.T, e twoServers) {
