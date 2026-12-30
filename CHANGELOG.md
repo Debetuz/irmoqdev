@@ -31,10 +31,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   javob qaytadi, yangi yozuv paydo bölmaydi, lekin tarixda har takror uçun yana bitta "yaratildi" hodisasi qolardi.
 - **Amallar tarixidagi hodisa amal bajarilgan hududda qoladi (O15).** `row_access` qoidasi bor obyektda hodisaning hududi amal
   tugagandan keyin bazadan qayta öqilardi. Şu orada yozuv boşqa hududga ötsa, eski hududdagi ötkaziş yoki tahrir yangi hudud
-  xodimiga körinardi, eski hudud xodimiga esa körinmasdi. Endi hudud amal yozgan qatorning özidan olinadi. Kelişuv hodisalari
-  (yuboriş, tasdiqlaş, rad etiş) hozirça avvalgidek.
-## Çiqarilmagan
-
+  xodimiga körinardi, eski hudud xodimiga esa körinmasdi. Endi hudud amal yozgan qatorning özidan olinadi.
 - **Hujjat tarixida hamma amal foydalanuvçi tilida (O20).** Kelişuvga yuboriş, kelişiş, rad etiş va kelişuv bekor bölişi, taşqi
   tizim (fiskal çek) amallari va butunlay öçiriş `history.approval_submit` kabi kalit bölib turardi.
 - **Exceldan yuklaş oynasi (O47).** Yangi fayl öqilayotganda «Yuklaş» avvalgi faylni yozib qöyişi mumkin edi. Ustun almaştirilgandan
