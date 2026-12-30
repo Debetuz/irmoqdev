@@ -14,12 +14,12 @@ permissions:
     Contracts: [read]
     PriceTypes: [read]   # xaridor va şartnoma kartoçkasidagi tur nomi
     Currencies: [read]   # B58: valyutadagi kirim
-  documents:
-    SupplierOrder: [read, write, post]
-    Purchase: [read, write, post]
-    Transfer: [read, write, post]
-    WriteOff: [read, write, post]
-    Inventory: [read, write, post]
+  documents:   # post_only: bugungi sana bilan ötkazadi; bekor qiliş, ötkazilganni tahrirlaş va orqa sana - yöq (Savdo 2.1.2)
+    SupplierOrder: [read, write, post_only]
+    Purchase: [read, write, post_only]
+    Transfer: [read, write, post_only]
+    WriteOff: [read, write, post_only]
+    Inventory: [read, write, post_only]
   registers:
     Stock: [read]
     Batches: [read]

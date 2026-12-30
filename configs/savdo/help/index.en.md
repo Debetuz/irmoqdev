@@ -15,6 +15,10 @@ Savdo is an application for a small trading company: purchases, sales, warehouse
 - **Cash receipt** and **Cash payment** - payments from customers and to suppliers.
 - **Stock transfer**, **Write-off**, **Stock count** - warehouse operations.
 
+## Storekeeper's rights
+
+The storekeeper enters warehouse documents and posts them only with today's date. Unposting, changing a posted document and posting with a past date are done by the administrator. If another employee does this work, the administrator gives them a role with these rights.
+
 ## Reports
 
 The **Reports** section: stock balances, sales by month, profit by item and customer, debts, cash flow.

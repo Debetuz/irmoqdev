@@ -43,13 +43,25 @@ func TestSQLite_Savdo_Roles(t *testing.T) {
 	rows := func(qty, price, amount string) map[string]any {
 		return map[string]any{"rows": []map[string]any{{"item": item, "quantity": qty, "price": price, "amount": amount}}}
 	}
-	// Omborchi kirim qiladi.
-	code, p := rbacCall(t, "POST", base+"/api/v1/documents/Purchase", keeper, map[string]any{"header": map[string]any{"supplier": sup, "warehouse": wh}, "sections": rows("5", "100.00", "500.00")})
-	if code != http.StatusCreated {
-		t.Fatalf("omborchi kirim: %d %v", code, p)
+	// Omborchi (post_only, 0.64.0) faqat bugungi sana bilan ötkazadi; bekor qiliş, tahrir va orqa sana - 403.
+	purchase := map[string]any{"header": map[string]any{"supplier": sup, "warehouse": wh}, "sections": rows("5", "100.00", "500.00")}
+	keeps := func(what, path string, body map[string]any, want int) map[string]any {
+		t.Helper()
+		code, b := rbacCall(t, "POST", base+"/api/v1/documents/Purchase"+path, keeper, body)
+		if code != want {
+			t.Fatalf("omborçi, %s: %d %v, kutilgan %d", what, code, b, want)
+		}
+		return b
 	}
-	if code, b := rbacCall(t, "POST", base+"/api/v1/documents/Purchase/"+p["id"].(string)+"/post", keeper, map[string]any{"period": "2026-01-05T09:00:00Z"}); code != http.StatusOK {
-		t.Fatalf("omborchi o'tkazish: %d %v", code, b)
+	old := "/" + keeps("kirim", "", purchase, http.StatusCreated)["id"].(string)
+	keeps("orqa sana", old+"/post", map[string]any{"period": "2026-01-05T09:00:00Z"}, http.StatusForbidden)
+	today := "/" + keeps("ikkinçi kirim", "", purchase, http.StatusCreated)["id"].(string)
+	keeps("bugungi sana", today+"/post", map[string]any{}, http.StatusOK)
+	keeps("bekor qiliş", today+"/unpost", map[string]any{}, http.StatusForbidden)
+	keeps("ötkazilganni tahrirlaş", today+"/repost", purchase, http.StatusForbidden)
+	keeps("öçirişga belgilaş", today+"/deletion-mark", map[string]any{"deleted": true}, http.StatusForbidden)
+	if code, b := rbacCall(t, "POST", base+"/api/v1/documents/Purchase"+old+"/post", admin, map[string]any{"period": "2026-01-05T09:00:00Z"}); code != http.StatusOK {
+		t.Fatalf("administrator orqa sana: %d %v", code, b)
 	}
 	// Sotuvchi sotadi (o'tkazish ichida partiyalar va tannarx — server skripti, ruxsat kerak emas).
 	code, s := rbacCall(t, "POST", base+"/api/v1/documents/Sale", seller, map[string]any{"header": map[string]any{"customer": cus, "warehouse": wh}, "sections": rows("2", "150.00", "300.00")})
