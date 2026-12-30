@@ -6746,3 +6746,16 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Rad etilgan**: (a) natijani kutmay ötkazilgan deb yuboriş va keyin tuzatiş: uçinçi baza taşqi xabarni (`outbox`) yuborib ulguradi,
   uni qaytarib bölmaydi; (b) hujjatni xabardan tuşirib qoldiriş: unga havola qilgan hujjat oldin yetib borişi mumkin.
 - **O25.** Izsiz navbat (0.61) ötkazilgan mazmunni bilmaydi: qölda ötkazişga şu bazadagi kelişuv şart. «Davom etiş» qoidasi özgarmadi.
+
+## Takroriy sörov javobi va özgargan huquq (2026-12-30)
+
+- **Hodisa (O50).** `Idempotency-Key` bilan saqlangan javob takrorda özgarişsiz qaytardi: orada yaşirilgan maydon va hudud
+  hisobga olinmasdi. Bekor qilingan rol, bloklangan hisob va `/hs/*` bundan himoyalangan edi (tekşiruv kalitdan oldin).
+- **Qaror.** Saqlaş tartibi özgarmadi. Javob berilişidan oldin yozuv `id` böyiça öqiladi: yoziş doirasi hozirgi yozuvdan, qiymatlar
+  birinçi javobdan, hozir yaşirin maydonlar olinadi. Eski kalitlar ham himoyalanadi. Narxi - faqat takrorda bitta öqiş.
+- **409, 404 emas**: 404 da mijoz "yozilmagan" deb tuşunib, yangi kalit bilan ikkinçi yozuv oçişi mumkin. Öçirilgan va yopilgan
+  yozuvga bitta matn.
+- `/hs/*` javobi özgarmaydi: skriptni qayta işga tuşiriş ikkinçi yozuv beradi. Bu çeklangan hisobga servis yopiqligiga tayanadi
+  (`restricted()`): u yumşatilsa, bu yer ham qayta köriladi.
+- **Rad etilgan**: javob örniga tur, nom va `id` ni saqlab, oddiy öqiş javobini qaytariş. Jadvalga ustun kerak, faqat `write` bor
+  hisob öqişda 403 oladi, javob şakli ham özgaradi.

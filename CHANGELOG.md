@@ -28,6 +28,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yoki tugun sozlamasi eski qiymatga qaytardi va özgarişlar qayta yuborilardi.
 - **Exceldan yuklaş (O47).** Faylda bir xil sarlavhali ustunlar bölsa, tanlovda va jadvalda ular raqami bilan farqlanadi:
   `Narx (3-ustun)`, `Narx (4-ustun)`. Ilgari qaysi biri tanlangani körinmasdi.
+- **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida
+  birinçi javob qaytardi: orada yaşirilgan maydon qiymati ham, hisob hududidan çiqqan yozuv ham. Endi yaşirilgan maydonlar
+  javobda bölmaydi. Yozuv hisobga yopilgan yoki butunlay öçirilgan bölsa, 409 `idempotency_gone` qaytadi: bu yozuv
+  yaratilganini bildiradi, uni yangi kalit bilan qayta yubormang. Huquqi özgarmagan sayt va botlarga taʼsir qilmaydi.
 
 ## 0.63.6 (2026-12-30)
 

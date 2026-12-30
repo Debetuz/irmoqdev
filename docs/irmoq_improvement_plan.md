@@ -197,9 +197,9 @@ Platforma (IRMOQ):
   (`period_close:day:<kun>`, `storage/periodclose.go`), sanani faqat oxirgisi qaytaradi. Röyxatsiz eski yozuvda kunni
   ikki ötkazilgan hujjat yopgan bölsa, ikkalasi ham rad etiladi. Testlar: `TestUnpost_DayClosedTwice`,
   `TestUnpost_ClosingRandom`, `TestUnpost_ClosedByOldVersion`, `TestUnpost_ClosedTwiceByOldVersion` (0.63.5 da çiqdi).
-- [ ] O50. `Idempotency-Key` bilan saqlangan javob keyingi huquq özgarişini hisobga olmaydi: maydon yaşirilgan yoki hudud toraygan
-  bölsa ham, hisob 24 soat içida şu kalit bilan özining eski töliq javobini qayta oladi (`api/idempotency.go`). Koddan
-  topilgan, sinalmagan (Codex 12-qism, 2026-12-30).
+- [x] O50. `Idempotency-Key` bilan saqlangan javob takrorda hozirgi huquqdan ötadi (`idemVisible`, `api/idempotency.go`): yaşirilgan
+  maydonlar olinadi, hisobga yopilgan yoki butunlay öçirilgan yozuvga 409 `idempotency_gone`. Ilgari hisob 24 soat içida eski
+  töliq javobini qayta olardi (Codex 12-qism, 2026-12-30). Test: `TestIdempotency_CurrentRights`.
 - [ ] O51. Past. Yangilanişdan oldin login böyiça yozilgan kalit bilan takror kelgan sörov yangi hisoblanadi va ikkinçi marta
   bajarilişi mumkin (O16 çegarasi, 24 soat). Yeçim varianti: saqlangan javob örniga 409 (`api/idempotency.go`).
 - [ ] O52. Past. Tiklaş yozuvi buzilgan hujjat qoralama qoladi va şunday boşqa bazaga ketadi, qayta ötkaziş navbatiga tuşmaydi:

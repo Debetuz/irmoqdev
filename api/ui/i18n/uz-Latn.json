@@ -460,6 +460,7 @@
   "err.ai_disabled": "SI yordamçi yoqilmagan",
   "err.ai_provider": "SI xizmati xatosi",
   "err.idempotency_mismatch": "Takror kaliti boşqa sörov bilan işlatilgan",
+  "err.idempotency_gone": "Bu kalit bilan yozuv yaratilgan, lekin u öçirilgan yoki sizga endi oçiq emas",
   "err.sequence_broken": "Hujjatlar ketma-ketligi buzilgan",
   "err.stale_state": "Yozuv boşqa tomonidan özgartirilgan — sahifani yangilab, qayta urinib köring",
   "err.busy": "Baza boşqa amal bilan band — bir neça soniyadan keyin qayta urinib köring",

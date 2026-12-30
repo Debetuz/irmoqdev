@@ -47,6 +47,10 @@ sarlavhasini beradi (1..255 ko'rinadigan ASCII belgi, masalan buyurtma raqami yo
   `Idempotent-Replayed: true`. Parallel ikki so'rov ham bitta yozuv beradi (ikkinchisining tranzaksiyasi
   bekor bo'ladi va u avvalgi javobni oladi).
 - Shu kalit boshqa tana yoki boshqa yo'l bilan - 422 `idempotency_mismatch`.
+- Takrorda ma'lumotnoma va hujjat javobi **hozirgi** huquqdan ötadi (O50): yaşirilgan maydonlar javobdan olinadi. Yozuv
+  butunlay öçirilgan yoki hisob doirasidan çiqqan bölsa - 409 `idempotency_gone`: yozuv yaratilgan, sörov qayta
+  bajarilmaydi, yangi kalit bilan qayta yubormang. Tahrirlangan, ötkazilgan yoki öçirişga belgilangan yozuvga birinçi
+  javob qaytadi; hozirgi holatni `GET .../{id}` beradi.
 - Muvaffaqiyatsiz so'rov (400, 409, 422) kalitni band qilmaydi - tuzatib qayta yuborish mumkin.
 - Kalit foydalanuvchi bo'yicha alohida, 24 soat saqlanadi. Sarlavhasiz so'rov avvalgidek ishlaydi.
 
