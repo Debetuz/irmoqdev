@@ -37,6 +37,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 - **Hujjat tarixida hamma amal foydalanuvçi tilida (O20).** Kelişuvga yuboriş, kelişiş, rad etiş va kelişuv bekor bölişi, taşqi
   tizim (fiskal çek) amallari va butunlay öçiriş `history.approval_submit` kabi kalit bölib turardi.
+- **Exceldan yuklaş oynasi (O47).** Yangi fayl öqilayotganda «Yuklaş» avvalgi faylni yozib qöyişi mumkin edi. Ustun almaştirilgandan
+  keyin eski «Xato yöq» xabari qolardi. Endi fayl öqilgunça tugma yöq, tekşiruv paytida sozlamalar yopiq, özgarişdan keyin eski
+  natija öçadi. Butun son maydonida `+5.0` ham qabul qilinadi.
 
 ## 0.63.5 (2026-12-30)
 

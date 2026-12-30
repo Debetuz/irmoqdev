@@ -966,6 +966,7 @@ async function postRows(url, body, src) {
     return await send();
   } catch (err) {
     if (err.code !== "ambiguous_number") throw err;
+    if (src.closed) return null; // import oynasi yopilgan: savol kimga ekani bilinmaydi
     src.decimal = await askNumber(err.body.info.number);
     return src.decimal ? send() : null;
   }
@@ -1000,13 +1001,13 @@ function askNumber(text) {
 // (/api/v1/import/parse), foydalanuvchi ustunlarni maydonlarga moslaydi (sarlavha nomi yoki sinonimi
 // bo'yicha avtomatik). onSubmit(rows, dryRun, src) — [{maydon: matn}] bilan (src - postRows uçun); xato bo'lsa server ro'yxati ko'rsatiladi.
 function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit }) {
-  const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
+  const close = () => { src.closed = true; overlay.remove(); document.removeEventListener("keydown", onKey); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   const file = h("input", { type: "file", accept: ".xlsx,.csv,text/csv" });
   const headerCb = h("input", { type: "checkbox", checked: true });
   const body = h("div");
   const slot = h("div");
-  let table = null, src = {};
+  let table = null, src = {}, reading = 0;
   const norm = (x) => String(x || "").trim().toLowerCase();
   const draw = () => {
     if (!table) { body.replaceChildren(); return; }
@@ -1024,8 +1025,8 @@ function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit
       h("thead", null, h("tr", null, head.map((c) => h("th", null, c)))),
       h("tbody", null, data.slice(0, 5).map((r) => h("tr", null, r.map((c) => h("td", null, c))))));
     const run = (dry) => async () => {
-      const btns = [...body.querySelectorAll("button")];
-      act(slot, btns, async () => {
+      // Javob kelgunça fayl, sarlavha va ustunlar ham özgarmaydi: javob aynan ekrandagi sozlamaniki bölsin (O47).
+      act(slot, [file, headerCb, ...body.querySelectorAll("button, select, input")], async () => {
         if (dry) src.decimal = null; // tekşiruv qaytadan söraydi: xato javobni tuzatiş mumkin bölsin
         const res = await onSubmit(rowsOf(), dry, src);
         if (res === true) { close(); return; }
@@ -1041,21 +1042,32 @@ function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit
         dryRunLabel ? h("button", { type: "button", class: "btn", onclick: run(true) }, dryRunLabel) : null,
         h("button", { type: "button", class: "btn primary", onclick: run(false) }, submitLabel)));
   };
-  file.addEventListener("change", () => act(slot, [], async () => {
-    const f = file.files[0];
-    if (!f) return;
+  const parse = async (f) => {
     const token = localStorage.getItem("irmoq_token");
     const resp = await fetch("/api/v1/import/parse", { method: "POST", body: f, headers: token ? { Authorization: "Bearer " + token } : {} });
     let d = null;
     try { d = await resp.json(); } catch { /* */ }
     if (!resp.ok) throw await apiError(d, resp.status);
-    table = d.rows;
-    src = { formatted: d.formatted };
-    if (!table.length) throw new Error(t("import.empty"));
-    slot.replaceChildren();
+    if (!d.rows.length) throw new Error(t("import.empty"));
+    return d;
+  };
+  file.addEventListener("change", () => {
+    const mine = ++reading;
+    table = null; // avvalgi faylning jadvali va tugmalari darhol yöqoladi
     draw();
-  }));
-  headerCb.addEventListener("change", draw);
+    act(slot, [], async () => {
+      const f = file.files[0];
+      if (!f) return;
+      let d;
+      try { d = await parse(f); } catch (err) { if (mine === reading) throw err; }
+      if (mine !== reading) return; // orada boşqa fayl tanlangan
+      table = d.rows;
+      src = { formatted: d.formatted };
+      draw();
+    });
+  });
+  headerCb.addEventListener("change", () => { slot.replaceChildren(); draw(); });
+  body.addEventListener("change", () => slot.replaceChildren()); // oldingi natija boşqa ustunlarniki
   const overlay = h("div", { class: "overlay", onclick: (e) => { if (e.target === overlay) close(); } },
     h("div", { class: "card choose-list" },
       h("div", { class: "card-head" }, h("h2", null, title), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),

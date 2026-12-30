@@ -80,6 +80,10 @@ func TestImport_NumberFormats(t *testing.T) {
 		{"butun son maydonida plyusli son 1000 marta kamaymaydi", `"group":" "`, ";;+50,000", "xato: not_integer"},
 		{"plyusli son, javob bor", `"group":" ","decimal":"."`, ";;+50,000", "xato: not_integer"},
 		{"plyusli son, API", ``, ";;+50.000", "xato: not_integer"},
+		{"plyusli butun son", `"group":" "`, ";;+5|;;+5.0|;;+5,00|;;+1 234.0", ";;5|;;5|;;5|;;1234"},
+		{"plyusli butun son, API", ``, ";;+5.0", ";;5"},
+		{"plyus yolğiz", `"group":" "`, ";;+.0|;;+-5.0", "xato: not_integer"},
+		{"plyusli kasr", `"group":" "`, ";;+5.5", "xato: not_integer"},
 		{"plyusli kasr maydoni", `"group":" "`, "+50,000;;", "xato: not_number"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
