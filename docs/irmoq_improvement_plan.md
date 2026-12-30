@@ -54,8 +54,9 @@ Platforma (IRMOQ):
   uni kiçik harf bilan qidirib topmaydi: qoldiq nol körinadi, `non_negative` esa çiqim yoki bekor qilişni manfiyga
   ötkazib yuborişi mumkin. Yangilaşda eski qiymatlar kiçik harfga keltirilsin, jamlanma qayta qurilsin; 0.60.3 da
   töldirilgan baza bilan test (`storage/registerkey.go`, `storage/sqlite/sqlite.go`) (Codex 5-qism, 2026-12-28).
-- [ ] O15. Amallar tarixida hodisaning hududi amal tugagandan keyin bazadan qayta öqiladi: orada hujjat boşqa hududga ötsa,
-  hodisa begona hududga yoziladi. Hudud amal tasdiqlagan qatordan olinsin (`api/history.go`) (Codex 5-qism).
+- [x] O15. Amallar tarixida hodisaning hududi amal tugagandan keyin bazadan qayta öqilardi: orada hujjat boşqa hududga ötsa,
+  hodisa begona hududga yozilardi. Endi hudud amal yozgan qatordan (`actedRow`, `api/history.go`) (Codex 5-qism). Test:
+  `TestHistory_ScopeOfActedRow` (hali çiqmagan). Qoldi: kelişuv hodisalari (`api/approval.go`, `api/approval_print.go`).
 - [x] O16. Şaxsiy sozlamalar (`user:<login>:...`, `api/user_settings.go`), SI qoralamalari (`a.User`, `api/ai_actions.go`) va takroriy
   sörov himoyasi (`api/idempotency.go`) hisobga emas, login matniga bog'langan. Login öçirilib, şu nom bilan yangisi oçilsa,
   eskisining sozlamasi va saqlangan javobi yangi xodimga ötardi. Endi kalit - `principal.accountKey` (`api/auth_handler.go`).

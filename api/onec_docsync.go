@@ -382,22 +382,24 @@ func (s *Server) onecCreateDoc(r *http.Request, doc *metadata.DocumentDef, row m
 	if err != nil {
 		return item, err
 	}
-	event := func(action, detail string) {
+	event := func(action, detail string, row map[string]any) {
 		if el, ok := s.Store.(storage.EventLog); ok {
-			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: item.ID, Action: action, User: storage.AuditUser(ctx), Detail: detail})
+			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: item.ID, Action: action, User: storage.AuditUser(ctx), Detail: detail,
+				Scope: s.scopeOf(metadata.PermDocuments, doc.Name, row)})
 		}
 	}
-	event("create", "1C: "+item.Number)
+	event("create", "1C: "+item.Number, header)
 	if !post {
 		return item, nil
 	}
+	ctx, acted := withActedRow(ctx)
 	period, err := s.postStored(r.WithContext(ctx), doc, item.ID)
 	if err != nil {
 		item.PostError = s.causeText(ctx, err)
 		return item, nil
 	}
 	item.Posted = true
-	event("post", period.Format(time.RFC3339))
+	event("post", period.Format(time.RFC3339), acted.fields)
 	return item, nil
 }
 
@@ -539,7 +541,8 @@ func (s *Server) postStored(r *http.Request, doc *metadata.DocumentDef, id strin
 	return s.postStoredCtx(r.Context(), principalName(r), doc, id)
 }
 
-// postStoredCtx - postStored, so'rovsiz (ishlov, reglament ishi): user - bildirishnomalar yuboruvchisi.
+// postStoredCtx - postStored, so'rovsiz (ishlov, reglament ishi): user - bildirishnomalar yuboruvchisi. Ötkazilgan
+// hujjat maydonlari çaqiruvçiga withActedRow orqali qaytadi.
 func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.DocumentDef, id string) (time.Time, error) {
 	ctx, release, err := s.gate.enter(ctx)
 	if err != nil {
@@ -596,6 +599,7 @@ func (s *Server) postStoredCtx(ctx context.Context, user string, doc *metadata.D
 	if past != nil {
 		*past = append(*past, res.PastShortages...)
 	}
+	noteActedRow(ctx, header.Fields)
 	document.MarkSequence(ctx, s.Store, doc, id)
 	s.publishNotifications(res.Notifications, user)
 	if res.Outbox > 0 {

@@ -6713,3 +6713,13 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   login böyiça yozilganlari öçiriladi. Takroriy sörovda login böyiça javob faqat sörov xeşi bir xil bölsa beriladi.
 - **Rad etilgan**: (a) işga tuşişda hamma kalitni yangisiga köçiriş - foydalanuvçilar fayli va baza alohida saqlanadi, yarmida
   uzilsa sozlama yöqoladi; (b) SI qoralamasida eskisini login böyiça qabul qiliş - 24 soat yaşaydi, qayta söraş arzonroq.
+
+## Hodisa hududi qayerdan olinadi (2026-12-30)
+
+- **Hodisa (O15).** Tarix yozuvining hududi (`row_access` maydonlari) amal tugagaç bazadan qayta öqilardi. Yozuv şu orada boşqa
+  hududga ötsa, hodisa begona hududga yozilardi.
+- **Qaror.** Amal özi yozgan qator maydonlarini `noteActedRow` ga beradi, tarix şundan oladi. Köpçilik amal buni `rowCheck` orqali
+  özi bajaradi: u yozuv versiyasiga bog'langan maydonlarni baribir tekşiradi. Tahrirda - özgartirişdan KEYINGI holat.
+- Amal qatorni bermagan bölsa, avvalgidek joriy yozuv öqiladi: masalan `external_reset` hujjatni öqimaydi.
+- **Rad etilgan**: hodisani amal tranzaksiyasi içida yoziş. Tarix yozilmasa ham asosiy amal ötişi kerak, PostgreSQL esa
+  xatodan keyin butun tranzaksiyani bekor qiladi.

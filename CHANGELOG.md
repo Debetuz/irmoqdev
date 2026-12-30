@@ -23,6 +23,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   takroriy sörovga saqlangan javob login nomiga bog'langan edi: xodim öçirilib, şu nom bilan boşqasi oçilsa, eskisiniki unga
   körinardi. Endi ular hisobning özgarmas belgisiga bog'lanadi. Mavjud foydalanuvçilarning sozlamalari saqlanib qoladi;
   yangilaşdan oldin tayyorlangan va tasdiqlanmagan SI qoralamalarini qayta sörang.
+- **Amallar tarixidagi hodisa amal bajarilgan hududda qoladi (O15).** `row_access` qoidasi bor obyektda hodisaning hududi amal
+  tugagandan keyin bazadan qayta öqilardi. Şu orada yozuv boşqa hududga ötsa, eski hududdagi ötkaziş yoki tahrir yangi hudud
+  xodimiga körinardi, eski hudud xodimiga esa körinmasdi. Endi hudud amal yozgan qatorning özidan olinadi. Kelişuv hodisalari
+  (yuboriş, tasdiqlaş, rad etiş) hozirça avvalgidek.
 
 ## 0.63.5 (2026-12-30)
 

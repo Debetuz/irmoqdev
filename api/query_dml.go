@@ -136,6 +136,8 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	rows := map[string]map[string]any{} // yozilgan qatorlar - tarixdagi hodisalar hududi (qoida yöq obyektda kerak emas)
+	scoped := len(s.rowRuleFields(group, plan.Object)) > 0
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		if len(creates) > 0 {
 			recs := make([]storage.Record, len(creates))
@@ -149,6 +151,20 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 		for _, op := range ops {
 			if err := tx.Update(ctx, table, op.id, op.fields, op.version); err != nil {
 				return fmt.Errorf("%s (%s): %w", objName, op.id, err)
+			}
+			if !scoped {
+				continue
+			}
+			rd, err := storage.ReaderOf(tx)
+			if err != nil {
+				return err
+			}
+			recs, err := rd.Find(ctx, storage.Query{Table: table, Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: op.id}}})
+			if err != nil {
+				return fmt.Errorf("%s (%s): %w", objName, op.id, err)
+			}
+			if len(recs) == 1 {
+				rows[op.id] = recs[0].Fields
 			}
 		}
 		if len(marked) == 0 {
@@ -168,8 +184,12 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	}
 	action := map[string]string{"INSERT": "create", "UPDATE": "update", "DELETE": "mark"}[plan.Kind]
 	if el, ok := s.Store.(storage.EventLog); ok {
+		for _, c := range creates {
+			rows[c.id] = c.fields
+		}
 		for _, op := range append(append([]dmlOp{}, creates...), ops...) {
-			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: plan.Group, Object: plan.Object, ObjectID: op.id, Action: action, User: user, Detail: "query"})
+			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: plan.Group, Object: plan.Object, ObjectID: op.id, Action: action, User: user, Detail: "query",
+				Scope: s.scopeOf(group, plan.Object, rows[op.id])})
 		}
 	}
 	s.publishChange(plan.Group, plan.Object, "", action, r.Header.Get("X-Irmoq-Client"))

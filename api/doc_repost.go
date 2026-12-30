@@ -185,6 +185,7 @@ func (s *Server) handleDocumentRepost(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	noteActedRow(r.Context(), merged)
 	s.approvalAfterWrite(r.Context(), doc, id, principalName(r))
 	out := map[string]any{"reposted": true, "operative": isOperative(period, s.now())}
 	if warns := s.pastWarnings(r.Context(), *past); len(warns) > 0 {

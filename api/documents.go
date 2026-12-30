@@ -264,6 +264,7 @@ func (s *Server) handleDocumentCreate(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	noteActedRow(r.Context(), header)
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 

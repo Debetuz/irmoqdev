@@ -429,10 +429,12 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 	for _, d := range docs {
 		item := map[string]any{"document": d.doc.Name, "id": d.id}
 		if hasLog {
-			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "create", User: user, Detail: "processor " + name})
+			s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "create", User: user, Detail: "processor " + name,
+				Scope: s.scopeOf(metadata.PermDocuments, d.doc.Name, d.header)})
 		}
 		if d.post {
 			pctx, past := withPastCheck(ctx)
+			pctx, row := withActedRow(pctx)
 			period, perr := time.Time{}, requirePostable(d.doc)
 			if perr == nil {
 				period, perr = s.postStoredCtx(pctx, user, d.doc, d.id)
@@ -448,7 +450,8 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 				posted++
 				postedDocs[d.doc.Name] = d.doc
 				if hasLog {
-					s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "post", User: user, Detail: period.Format(time.RFC3339)})
+					s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: d.doc.Name, ObjectID: d.id, Action: "post", User: user, Detail: period.Format(time.RFC3339),
+						Scope: s.scopeOf(metadata.PermDocuments, d.doc.Name, row.fields)})
 				}
 			}
 		}

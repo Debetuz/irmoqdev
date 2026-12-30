@@ -165,15 +165,17 @@ func (s *Server) bulkPost(r *http.Request, j *bgJob, reg *metadata.SchemaRegistr
 		j.progress(int64(i), int64(len(items)), "")
 		// Boşlangan hujjat oxirigaça boradi: bekor qiliş faqat hujjatlar orasida.
 		err := errRepostStopped
+		ictx, row := withActedRow(context.WithoutCancel(ctx))
 		if queued[it.id] == nil {
-			err = s.bulkPostOne(r.WithContext(context.WithoutCancel(ctx)), user, it)
+			err = s.bulkPostOne(r.WithContext(ictx), user, it)
 		}
 		switch {
 		case err == nil:
 			posted++
 			touched[it.doc.Name] = it.doc
 			if hasLog {
-				s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: it.doc.Name, ObjectID: it.id, Action: "post", User: user, Detail: it.date.Format(time.RFC3339)})
+				s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: it.doc.Name, ObjectID: it.id, Action: "post", User: user, Detail: it.date.Format(time.RFC3339),
+					Scope: s.scopeOf(metadata.PermDocuments, it.doc.Name, row.fields)})
 			}
 		case errors.Is(err, posting.ErrAlreadyPosted), errors.Is(err, posting.ErrMarkedForDeletion), errors.Is(err, storage.ErrNotFound):
 			skipped++ // iş davomida boşqa odam ötkazgan, belgilagan

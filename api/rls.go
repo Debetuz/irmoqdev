@@ -205,11 +205,12 @@ var errRowClosed = fmt.Errorf("yozuv topilmadi: %w", storage.ErrNotFound)
 
 // rowCheck - marşrut amalining qator doirasi. withAuth yozuvni amaldan OLDIN öqiydi; amal esa uni qayta öqiydi va orada
 // yozuv boşqa doiraga ötgan bölişi mumkin (0.61). Şuning uçun yozadigan har bir amal özi öqigan va versiyasiga bog'langan
-// maydonlarni şu yerdan ötkazadi: document.WithRowCheck yoki tög'ridan-tög'ri.
+// maydonlarni şu yerdan ötkazadi: document.WithRowCheck yoki tög'ridan-tög'ri. Tarixdagi hodisa hududi ham şundan (actedRow).
 func (s *Server) rowCheck(r *http.Request, group, object string) func(fields map[string]any) error {
 	sc := principalOf(r).scope(group, object, needFor(r).action)
 	return func(fields map[string]any) error {
 		if sc.matches(fields) {
+			noteActedRow(r.Context(), fields)
 			return nil
 		}
 		return errRowClosed

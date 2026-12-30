@@ -120,6 +120,7 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	noteActedRow(r.Context(), fields)
 	writeJSON(w, http.StatusCreated, resp)
 }
 
@@ -289,6 +290,7 @@ func (s *Server) handleCatalogUpdate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("catalog %q (id=%s): yangilanmadi: %w", cat.Name, id, err))
 		return
 	}
+	noteActedRow(r.Context(), mergeFields(before, fields))
 	w.WriteHeader(http.StatusNoContent)
 }
 

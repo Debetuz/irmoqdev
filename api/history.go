@@ -62,6 +62,8 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 			reqBody, _ = io.ReadAll(io.LimitReader(r.Body, 1<<20))
 			r.Body = io.NopCloser(bytes.NewReader(reqBody))
 		}
+		ctx, row := withActedRow(r.Context())
+		r = r.WithContext(ctx)
 		rec := &historyRecorder{ResponseWriter: w}
 		next(rec, r)
 		if rec.status == 0 {
@@ -111,6 +113,7 @@ func (s *Server) logged(kind, action string, next http.HandlerFunc) http.Handler
 			return
 		}
 		s.publishLogged(r, kind, ev.Action, ev.ObjectID)
+		ev.Scope = s.scopeOf(eventGroup(kind), s.canonicalName(eventGroup(kind), ev.Object), row.fields)
 		s.appendEventQuiet(r.Context(), el, ev)
 	}
 }
@@ -171,7 +174,26 @@ func eventGroup(kind string) string {
 	return metadata.PermDocuments
 }
 
-// appendEventQuiet - hodisani tarixga yozadi; xatosi asosiy amalni buzmaydi. Scope berilmagan bölsa joriy yozuvdan olinadi.
+// actedRow - amal tasdiqlagan yozuv maydonlari, özgartirişdan keyingi holati (O15). Hodisaning hududi şundan olinadi:
+// amal tugagandan keyin bazadan öqilsa, orada boşqa hududga ötgan yozuvning hodisasi begona hududga yozilardi.
+type actedRow struct{ fields map[string]any }
+
+type actedRowKey struct{}
+
+func withActedRow(ctx context.Context) (context.Context, *actedRow) {
+	row := &actedRow{}
+	return context.WithValue(ctx, actedRowKey{}, row), row
+}
+
+// noteActedRow - oxirgi çaqiruv qoladi: tekşiruvdagi yozuvdan keyin yozilgan holati beriladi.
+func noteActedRow(ctx context.Context, fields map[string]any) {
+	if row, ok := ctx.Value(actedRowKey{}).(*actedRow); ok {
+		row.fields = fields
+	}
+}
+
+// appendEventQuiet - hodisani tarixga yozadi; xatosi asosiy amalni buzmaydi. Scope'ni amalning özi beradi (actedRow yoki
+// scopeOf); berilmagan bölsa joriy yozuvdan olinadi.
 func (s *Server) appendEventQuiet(ctx context.Context, el storage.EventLog, ev storage.ObjectEvent) {
 	if ev.Scope == nil {
 		ev.Scope = s.eventScope(ctx, ev)

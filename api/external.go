@@ -78,9 +78,11 @@ func (s *Server) saveExternal(ctx context.Context, doc, id string, st *externalS
 	return ss.SetSetting(ctx, externalKey(doc, id), string(b))
 }
 
-func (s *Server) externalEvent(ctx context.Context, doc *metadata.DocumentDef, id, action, user, detail string) {
+// externalEvent - row: natija yozilgan yoki rad etilgan hujjat maydonlari (hodisa hududi); nil - amal hujjatni öqimagan.
+func (s *Server) externalEvent(ctx context.Context, doc *metadata.DocumentDef, id, action, user, detail string, row map[string]any) {
 	if el, ok := s.Store.(storage.EventLog); ok {
-		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: id, Action: action, User: user, Detail: detail})
+		s.appendEventQuiet(ctx, el, storage.ObjectEvent{Kind: "document", Object: doc.Name, ObjectID: id, Action: action, User: user, Detail: detail,
+			Scope: s.scopeOf(metadata.PermDocuments, doc.Name, row)})
 	}
 }
 
@@ -165,10 +167,11 @@ func (s *Server) externalPrepare(ctx context.Context, user string, doc *metadata
 		return nil, err
 	}
 	if res != nil { // natija so'rovsiz (sinov rejimi va h.k.)
-		if err := s.writeExternalResult(ctx, doc, id, res); err != nil {
+		row, err := s.writeExternalResult(ctx, doc, id, res)
+		if err != nil {
 			return nil, err
 		}
-		s.externalEvent(ctx, doc, id, "external", user, externalDetail(res))
+		s.externalEvent(ctx, doc, id, "external", user, externalDetail(res), row)
 		return nil, nil
 	}
 	if err := s.externalURLAllowed(pe, req.URL); err != nil {
@@ -197,28 +200,34 @@ func (s *Server) externalFinish(ctx context.Context, user string, doc *metadata.
 	if err != nil {
 		if errors.Is(err, businesslogic.ErrRejected) {
 			_ = s.saveExternal(ctx, doc.Name, id, nil)
-			s.externalEvent(ctx, doc, id, "external_rejected", user, hookMessage(err))
+			s.externalEvent(ctx, doc, id, "external_rejected", user, hookMessage(err), header.Fields)
 			return nil, fmt.Errorf("%w: %w", errExternalFailed, err)
 		}
 		s.markExternalError(ctx, doc, id, err.Error())
 		return nil, fmt.Errorf("%w: javob tahlil qilinmadi: %v", errExternalUnknown, err)
 	}
-	if err := s.writeExternalResult(ctx, doc, id, res); err != nil {
+	row, err := s.writeExternalResult(ctx, doc, id, res)
+	if err != nil {
 		return nil, err
 	}
-	s.externalEvent(ctx, doc, id, "external", user, externalDetail(res))
+	s.externalEvent(ctx, doc, id, "external", user, externalDetail(res), row)
 	return res, nil
 }
 
-func (s *Server) writeExternalResult(ctx context.Context, doc *metadata.DocumentDef, id string, res map[string]string) error {
+// writeExternalResult - natijani hujjatga yozadi; row - yozilgan hujjat maydonlari.
+func (s *Server) writeExternalResult(ctx context.Context, doc *metadata.DocumentDef, id string, res map[string]string) (row map[string]any, err error) {
 	patch := map[string]any{}
 	for k, v := range res {
 		patch[k] = v
 	}
-	if err := document.Update(ctx, s.Store, doc, id, patch, nil); err != nil {
-		return err
+	uctx := document.WithRowCheck(ctx, func(fields map[string]any) error {
+		row = mergeFields(fields, patch)
+		return nil
+	})
+	if err := document.Update(uctx, s.Store, doc, id, patch, nil); err != nil {
+		return nil, err
 	}
-	return s.saveExternal(ctx, doc.Name, id, nil)
+	return row, s.saveExternal(ctx, doc.Name, id, nil)
 }
 
 func (s *Server) markExternalError(ctx context.Context, doc *metadata.DocumentDef, id, msg string) {
@@ -447,7 +456,7 @@ func (s *Server) handleExternalReset(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	s.externalEvent(r.Context(), doc, id, "external_reset", principalName(r), st.At+" "+st.Error)
+	s.externalEvent(r.Context(), doc, id, "external_reset", principalName(r), st.At+" "+st.Error, nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -491,10 +500,11 @@ func (s *Server) handleExternalResult(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errExternalDone)
 		return
 	}
-	if err := s.writeExternalResult(r.Context(), doc, id, res); err != nil {
+	row, err := s.writeExternalResult(r.Context(), doc, id, res)
+	if err != nil {
 		writeError(w, err)
 		return
 	}
-	s.externalEvent(r.Context(), doc, id, "external_manual", principalName(r), externalDetail(res))
+	s.externalEvent(r.Context(), doc, id, "external_manual", principalName(r), externalDetail(res), row)
 	writeJSON(w, http.StatusOK, map[string]any{"result": res})
 }
