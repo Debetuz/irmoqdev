@@ -100,6 +100,7 @@ func TestAccountKey_ReusedLogin(t *testing.T) {
 				t.Errorf("yangi sozlama: %v", m)
 			}
 			first, _ := create(old, "k1") // takror himoyasi jadvali birinçi sörovda oçiladi
+			// 0.63 yozuvida faqat login bor, kimniki ekani nomaʼlum: sörov aynan bir xil bölsa ham javobi berilmaydi.
 			sum := sha256.Sum256([]byte("POST /api/v1/catalogs/Items\n" + `{"title":"a"}`))
 			for key, hash := range map[string]string{"k0": hex.EncodeToString(sum[:]), "k2": "boşqa"} {
 				if err := srv.inTx(ctx, func(tx storage.Tx) error {
@@ -108,11 +109,10 @@ func TestAccountKey_ReusedLogin(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if id, replay := create(old, "k0"); id != "eski" || !replay {
-				t.Errorf("yangilaşdan oldingi sörov takrori: %v, %v", id, replay)
-			}
-			if id, replay := create(old, "k2"); id == "eski" || replay {
-				t.Errorf("login böyiça boşqa sörovning javobi: %v, %v", id, replay)
+			for _, key := range []string{"k0", "k2"} {
+				if id, replay := create(old, key); id == "eski" || replay {
+					t.Errorf("%s: egasi nomaʼlum eski javob: %v, %v", key, id, replay)
+				}
 			}
 			if again, replay := create(old, "k1"); again != first || !replay {
 				t.Errorf("öz takrori: %v, %v", again, replay)

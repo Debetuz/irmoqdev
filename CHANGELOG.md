@@ -25,7 +25,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Öçirilgan login örniga oçilgan yangi hisobga eskisining maʼlumoti ötmaydi (O16).** Şaxsiy sozlamalar, SI qoralamalari va
   takroriy sörovga saqlangan javob login nomiga bog'langan edi: xodim öçirilib, şu nom bilan boşqasi oçilsa, eskisiniki unga
   körinardi. Endi ular hisobning özgarmas belgisiga bog'lanadi. Mavjud foydalanuvçilarning sozlamalari saqlanib qoladi;
-  yangilaşdan oldin tayyorlangan va tasdiqlanmagan SI qoralamalarini qayta sörang.
+  yangilaşdan oldin tayyorlangan va tasdiqlanmagan SI qoralamalarini qayta sörang. `Idempotency-Key` bilan yangilaşdan oldin
+  yuborilgan sörov yangilaşdan keyin takrorlansa, yangi sörov hisoblanadi: integratsiya navbati böşagaç yangilang.
 - **Takrorlangan sörov amallar tarixiga ikkinçi marta yozilmaydi.** `Idempotency-Key` bilan qayta yuborilgan sörovga saqlangan
   javob qaytadi, yangi yozuv paydo bölmaydi, lekin tarixda har takror uçun yana bitta "yaratildi" hodisasi qolardi.
 - **Amallar tarixidagi hodisa amal bajarilgan hududda qoladi (O15).** `row_access` qoidasi bor obyektda hodisaning hududi amal

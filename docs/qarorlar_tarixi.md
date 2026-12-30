@@ -6710,9 +6710,11 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Qaror.** Kalit - `principal.accountKey`: `#` va hisobning `ID` si. `#` login nomida bölmaydi, şuning uçun boşqa odamning logini
   bilan ustma-ust tuşmaydi. `ID` si yöq eski hisobda kalit avvalgidek login.
 - **Eski yozuvlar köçirilmaydi**: yangi kalitda sozlama yöq bölsa, login böyiça yozilgani öqiladi; hisob öçirilganda yoki oçilganda
-  login böyiça yozilganlari öçiriladi. Takroriy sörovda login böyiça javob faqat sörov xeşi bir xil bölsa beriladi.
+  login böyiça yozilganlari öçiriladi. Takroriy sörovning login böyiça saqlangan javobi berilmaydi: unda egasi yöq, 24 soatda
+  özi öçadi. Yangilaşdan oldin yuborilib, keyin takrorlangan sörov yangi yozuv yaratişi mumkin.
 - **Rad etilgan**: (a) işga tuşişda hamma kalitni yangisiga köçiriş - foydalanuvçilar fayli va baza alohida saqlanadi, yarmida
-  uzilsa sozlama yöqoladi; (b) SI qoralamasida eskisini login böyiça qabul qiliş - 24 soat yaşaydi, qayta söraş arzonroq.
+  uzilsa sozlama yöqoladi; (b) SI qoralamasida eskisini login böyiça qabul qiliş - 24 soat yaşaydi, qayta söraş arzonroq;
+  (c) takroriy sörovning eski javobini xeş bir xil bölsa beriş - şu nomli yangi hisob ham uni olardi (Codex 12-qism).
 
 ## Hodisa hududi qayerdan olinadi (2026-12-30)
 

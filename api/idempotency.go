@@ -73,12 +73,6 @@ func (s *Server) idemBegin(w http.ResponseWriter, r *http.Request) (*idemReq, bo
 	sum := sha256.Sum256(append([]byte(r.Method+" "+r.URL.Path+"\n"), body...))
 	q := &idemReq{scope: principalOf(r).accountKey(), key: key, hash: hex.EncodeToString(sum[:])}
 	rec, err := store.GetIdempotency(r.Context(), q.scope, q.key)
-	if login := principalName(r); err == nil && rec == nil && login != q.scope {
-		// 0.63 da scope login edi: yangilaşdan oldin yuborilgan sörov takrorlansa, ikkinçi yozuv paydo bölmasin.
-		if rec, err = store.GetIdempotency(r.Context(), login, q.key); rec != nil && rec.Hash != q.hash {
-			rec = nil
-		}
-	}
 	if err != nil {
 		writeError(w, err)
 		return nil, false
