@@ -28,14 +28,17 @@ func eachTwoServers(t *testing.T, run func(t *testing.T, e twoServers)) {
 		two.srv = NewServer(br.srv.reg(), br.srv.Store)
 		two.ts = httptest.NewServer(two.srv.Routes())
 		t.Cleanup(two.ts.Close)
-		run(t, twoServers{hq, br, two, far})
+		e := twoServers{hq, br, two, far}
+		e.forward("") // birinçi xabar töliq böladi, keyingilari - faqat özgarişlar
+		run(t, e)
 	})
 }
 
-// forward - ikkinçi serverdan uçinçi bazaga.
+// forward - ikkinçi serverdan uçinçi bazaga. Tasdiğisi ham qaytadi: keyingi xabarda faqat şundan keyingi özgarişlar böladi.
 func (e twoServers) forward(full string) {
 	e.far.t.Helper()
 	e.far.ok("POST", "exchange/Branches/nodes/B1/import", e.two.ok("GET", "exchange/Branches/nodes/B2/export"+full, nil))
+	e.two.ok("POST", "exchange/Branches/nodes/B2/import", e.far.ok("GET", "exchange/Branches/nodes/B1/export", nil))
 }
 
 func TestExchange_TwoServersExportDuringImport(t *testing.T) {
