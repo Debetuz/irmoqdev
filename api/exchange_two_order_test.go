@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -227,7 +229,14 @@ func TestExchange_BrokenUnpostedRecord(t *testing.T) {
 		if err := e.br.srv.Store.(storage.SettingsStore).SetSetting(t.Context(), unpostedKey("CashIn", id), "{buzuq"); err != nil {
 			t.Fatal(err)
 		}
+		var log bytes.Buffer
+		was := slog.Default()
+		slog.SetDefault(slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelError})))
 		e.forward("")
+		slog.SetDefault(was)
+		if got := log.String(); !strings.Contains(got, "document=CashIn number=") || !strings.Contains(got, "id="+id) {
+			t.Errorf("jurnalda hujjat yöq: %s", got)
+		}
 		e.far.want("CashIn", id, "posted=false amount=10.00")
 	})
 }

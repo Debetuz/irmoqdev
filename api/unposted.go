@@ -213,7 +213,7 @@ func (s *Server) currentUnposted(ctx context.Context, doc *metadata.DocumentDef,
 
 // openUnposted - hujjatni şu bazadagi amal (boşqa serverniki ham) vaqtinça bekor qilgan, yakuni hali nomaʼlum. Buzilgan yozuv
 // hisobga olinmaydi: uni heç narsa yakunlamaydi (interrupted) va u kutilsa almaşuv butunlay töxtab qolardi.
-func (s *Server) openUnposted(ctx context.Context, doc, id string) (bool, error) {
+func (s *Server) openUnposted(ctx context.Context, doc, id string, number any) (bool, error) {
 	ss, ok := s.Store.(storage.SettingsStore)
 	if !ok {
 		return false, nil
@@ -222,8 +222,11 @@ func (s *Server) openUnposted(ctx context.Context, doc, id string) (bool, error)
 	if err != nil || v == "" {
 		return false, err
 	}
-	_, broken := decodeUnposted(v)
-	return broken == nil, nil
+	if _, err := decodeUnposted(v); err != nil {
+		slog.Error("hujjatning tiklaş yozuvi buzilgan: u qoralama qoladi, özingiz ötkazing", "document", doc, "number", number, "id", id, "error", err)
+		return false, nil
+	}
+	return true, nil
 }
 
 var errCommitUnknown = errors.New("baza tranzaksiya yakunini tasdiqlamadi")

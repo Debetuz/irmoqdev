@@ -797,7 +797,7 @@ func (s *Server) exchangeOutgoing(ctx context.Context, reg *metadata.SchemaRegis
 	if err != nil || kind != "document" || obj.Fields["posted"] == true || obj.Fields["deleted"] == true {
 		return obj, err
 	}
-	if open, err := s.openUnposted(ctx, object, obj.ID); err != nil || open {
+	if open, err := s.openUnposted(ctx, object, obj.ID, rec.Fields["number"]); err != nil || open {
 		if open {
 			err = &exchangeBusyError{docRefInfo{Name: object, ID: obj.ID, Number: rec.Fields["number"], Date: rec.Fields[metadata.DocumentDateColumn]}}
 		}
@@ -1210,7 +1210,7 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 		if old.Fields["posted"] != true {
 			// Boşqa server uni şu payt vaqtinça bekor qilgan bölişi mumkin: u ham ötkazilgan edi.
-			open, err := s.openUnposted(ctx, o.Object, o.ID)
+			open, err := s.openUnposted(ctx, o.Object, o.ID, old.Fields["number"])
 			if err != nil {
 				return compensate(err)
 			}
