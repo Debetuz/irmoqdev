@@ -258,6 +258,57 @@ func TestExchangeInterrupted_Approval(t *testing.T) {
 	}
 }
 
+// Navbatda qolgan hujjatni qölda ötkaziş «Davom etiş» bilan bir xil (O25): manbada kelişilgan mazmun ötadi. Özgartirilgan,
+// boşqa kunga ötkazilayotgan yoki navbatdan ataylab çiqarilgan hujjatga şu bazada kelişuv kerak.
+func TestExchangeInterrupted_ApprovalPostedByHand(t *testing.T) {
+	eachStore(t, boundReg, func(t *testing.T, br *repostEnv, pg bool) {
+		hq := &repostEnv{t: t}
+		hq.ts = testServerSQLiteReg(t, boundReg(t), nil, func(s *Server) { hq.srv = s })
+		pair(hq, br)
+		b := boundEnv{t: t, base: hq.ts.URL}
+		ss := br.srv.Store.(storage.SettingsStore)
+		if err := ss.SetSetting(t.Context(), storage.SettingLockDate, "2026-12-31"); err != nil {
+			t.Fatal(err)
+		}
+		br.srv.editWritten = runtime.Goexit
+		var ids []string
+		for range 4 {
+			id := b.mk("5")
+			b.approve(id)
+			b.ok("POST", id, "/post", map[string]any{})
+			br.direct(context.Background(), "POST", exImport, hq.ok("GET", "exchange/Branches/nodes/B1/export", nil))
+			ids = append(ids, id)
+		}
+		br.srv.editWritten = nil
+		br.restart()
+		if err := ss.SetSetting(t.Context(), storage.SettingLockDate, ""); err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := br.status(); n != 4 {
+			t.Fatalf("navbat: %d, kutilgan 4", n)
+		}
+		same, changed, day, dropped := ids[0], ids[1], ids[2], ids[3]
+		br.edit("Purchase", changed, map[string]any{"amount": "900"})
+		for _, deleted := range []bool{true, false} {
+			br.ok("POST", "documents/Purchase/"+dropped+"/deletion-mark", map[string]any{"deleted": deleted})
+		}
+		for _, c := range []struct {
+			what, id string
+			body     map[string]any
+			want     string
+		}{
+			{"özgarmagan", same, map[string]any{}, "200 <nil>"},
+			{"özgartirilgan", changed, map[string]any{}, "409 approval_required"},
+			{"boşqa kunga", day, map[string]any{"period": "2026-03-03T09:00:00Z"}, "409 approval_required"},
+			{"navbatdan çiqarilgan", dropped, map[string]any{}, "409 approval_required"},
+		} {
+			code, r := br.call("POST", "documents/Purchase/"+c.id+"/post", c.body)
+			br.is(c.what, fmt.Sprint(code, " ", r["code"]), c.want)
+		}
+		br.want("Purchase", same, "posted=true amount=5.00")
+	})
+}
+
 // Töxtagan navbat hujjatlarni vaqtinça bekor qilgan: boşqa bazaga ular qoralama bölib ketmasin.
 func TestExchange_QueueStopped(t *testing.T) {
 	onExchangeBases(t, func(t *testing.T, hq, br *repostEnv) {

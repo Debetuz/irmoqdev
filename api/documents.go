@@ -755,7 +755,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	approved, err := s.approvalGate(r.Context(), doc, id, header.Fields, sections, period) // kelishuv (2026-12-07)
+	approved, err := s.approvalGatePost(r.Context(), doc, id, header.Fields, sections, period) // kelishuv (2026-12-07)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -786,7 +786,7 @@ func (s *Server) handleDocumentPost(w http.ResponseWriter, r *http.Request) {
 			writeError(w, err)
 			return
 		}
-		if approved, err = s.approvalGate(r.Context(), doc, id, header.Fields, sections, period); err != nil {
+		if approved, err = s.approvalGatePost(r.Context(), doc, id, header.Fields, sections, period); err != nil {
 			writeError(w, err)
 			return
 		}

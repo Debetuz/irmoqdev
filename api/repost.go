@@ -182,6 +182,19 @@ func lockRepostQueue(ctx context.Context, ts storage.SettingsStore) (*repostQueu
 	return readRepostQueue(ctx, ts)
 }
 
+// waiting - navbatda ötkazilişini kutayotgan hujjat; nil - bunday hujjat yoki navbatning özi yöq.
+func (q *repostQueue) waiting(id string) *repostItem {
+	if q == nil {
+		return nil
+	}
+	for i := range q.Items {
+		if it := &q.Items[i]; it.ID == id && !it.Done {
+			return it
+		}
+	}
+	return nil
+}
+
 // queuedIDs - töxtagan navbatga tegişli hujjatlar; nil - navbat yöq. Ular orasida ötkazilgani ham bor: ötkazilmagani -
 // vaqtinça bekor qilingan.
 func (s *Server) queuedIDs(ctx context.Context) (map[string]*repostItem, error) {

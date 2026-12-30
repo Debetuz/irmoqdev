@@ -34,7 +34,8 @@ func (e boundEnv) printless(srv *Server, doc, id string) {
 	}
 }
 
-// Izsiz navbat faqat kelişuviga tegilmagan (yoki şu bazada kelişuvi bölmagan) hujjatni ötkazadi.
+// Izsiz navbat faqat kelişuviga tegilmagan (yoki şu bazada kelişuvi bölmagan) hujjatni ötkazadi. Hujjatni qölda ötkaziş ham
+// «Davom etiş» bilan bir xil javob beradi (O25).
 func TestApproval_OldQueue(t *testing.T) {
 	type M = map[string]any
 	oldBases(t, func(t *testing.T, e boundEnv, ts *httptest.Server, srv *Server) {
@@ -63,9 +64,10 @@ func TestApproval_OldQueue(t *testing.T) {
 			}, "900.00", "approval_required"},
 			{"tahrir, qayta kelişilgan", func(id string) { edit(id); e.approve(id) }, "900.00", ""},
 		}
-		for _, old := range []bool{true, false} {
+		for i := range 4 {
+			old, manual := i%2 == 0, i > 1
 			for _, c := range cases {
-				t.Run(map[bool]string{true: "0.61 kelişuvi, ", false: "0.62 kelişuvi, "}[old]+c.name, func(t *testing.T) {
+				t.Run(map[bool]string{true: "0.61 kelişuvi, ", false: "0.62 kelişuvi, "}[old]+map[bool]string{true: "qölda, "}[manual]+c.name, func(t *testing.T) {
 					e := e
 					e.t = t
 					id := e.mk("100.00")
@@ -77,8 +79,14 @@ func TestApproval_OldQueue(t *testing.T) {
 					stopQueue(t, nil, srv, []queueItem{{"Purchase", id, boundDate}})
 					defer func() { _ = ss.SetSetting(context.Background(), settingRepostQueue, "") }()
 					c.act(id)
-					b := repostCall(t, ts, M{"continue": true})
-					f, _ := b["failed"].(M)
+					var b, f M
+					if manual {
+						_, b = rbacCall(t, "POST", ts.URL+"/api/v1/documents/Purchase/"+id+"/post", "", M{})
+						f = b
+					} else {
+						b = repostCall(t, ts, M{"continue": true})
+						f, _ = b["failed"].(M)
+					}
 					code, _ := f["code"].(string)
 					if h := e.header(id); h["posted"] != (c.code == "") || h["amount"] != c.amount || (code == "") != (c.code == "") || !strings.HasPrefix(code, c.code) {
 						t.Errorf("posted=%v amount=%v, javob %v (kutilgan %q)", h["posted"], h["amount"], b, c.code)

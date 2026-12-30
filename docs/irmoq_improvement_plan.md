@@ -79,24 +79,13 @@ Platforma (IRMOQ):
   0.63 dan bölmaydi, O28), boşqa bazaga vaqtinça qoralama ketadi va hujjat u yerda keyingi xabargaça ötkazilmagan böladi. Çiqariş faqat qayta ötkaziş
   navbatini hisobga oladi (`exchangeOutgoing`, `api/exchange.go`); `unposted/` yozuvi bor hujjat ham ötkazilgan bölib yoki
   keyingi xabarda ketsin (0.62 tekşiruvi, 6-topilma, 2026-12-28).
-  Yeçim quyidagi hollarda ham töğri işlaşi şart (Codex 13-qism, 2026-12-30):
-  - qabul yozilib, server uzildi, ikkinçi server hujjatni ötkazilgan deb uçinçi bazaga berdi, manba esa hujjatni bekor qildi:
-    birinçi baza kelgan qoralamani «özgarişsiz» deb hisoblamasin, uçinçi bazaga tuzatiş ketsin;
-  - yangi hujjat ötkazişda rad etilsa (taqiqlaş sanasi), uçinçi baza uni ötkazilgan deb olib, taşqi xabar (`outbox`) yubormagan
-    bölsin: ötkaziş natijasi maʼlum bölgunça hujjat çiqarilmaydi va xabar çegarasi surilmaydi;
-  - avvaldan bor xato: çiqariş tugaguniça ikkinçi server tasdiqni qabul qilsa, `AckedUpto` eski qiymatga qaytadi. Tugun holati
-    qulf ostida, faqat özgargan maydonlari bilan yozilsin.
 - [ ] O24. SQLite: vaqt maydonidagi mikrosekunddan kiçik özgariş eski kelişuv bilan ötadi. Kelişuv izi mikrosekundgaça hisoblanadi
   (PostgreSQL şunça saqlaydi), SQLite esa nanosekundni ham saqlaydi (`printValue`, `api/approval_print.go`). Vaqt kirişda
   mikrosekundgaça yaxlitlansin, şunda ikki bazadagi qiymat ham bir xil böladi (8-topilma).
-- [ ] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` oladi,
-  «Davom etiş» esa uni ötkazadi. Qölda ötkazişda ham navbat qoidasi işlasin: `approvalGateQueued` (`api/documents.go`,
-  `api/approval_print.go`) (10-topilma).
-  Yeçim quyidagi hollarda ham töğri işlaşi şart (Codex 13-qism, 2026-12-30):
-  - 0.61 dan qolgan navbatda mazmun izi yöq: summasi özgargan yoki boşqa kunga ötkazilayotgan hujjat şu bazadagi kelişuvni
-    talab qilsin, aks holda oddiy xodim kelişuvsiz ötkazadi;
-  - PostgreSQL: `/post` navbatni tekşirgandan keyin ikkinçi server hujjatni navbatdan çiqarsa, ötkaziş rad etilsin (navbat qulfi
-    `COMMIT` gaça uşlanadi).
+- [x] O25. Töxtagan navbatdagi, şu bazada kelişuvi yöq hujjat (almaşuvdan kelgan) qölda `/post` da 409 `approval_required` olardi,
+  «Davom etiş» esa uni ötkazardi. Endi qölda ötkazişda ham navbat qoidasi işlaydi (`approvalGatePost`, `api/approval_print.go`):
+  ötkazilgan mazmuni özgarmagan bölsa kelişuv soralmaydi; özgartirilgan, boşqa kunga ötkazilayotgan yoki navbatdan ataylab
+  çiqarilgan hujjatga soraladi. Testlar: `TestExchangeInterrupted_ApprovalPostedByHand`, `TestApproval_OldQueue`.
 - [x] O26. Ötkazilgan hujjat tahrirlanayotganda sörov tilidagi `UPDATE` yoki ikkinçi server yozgan maydon jimgina tahrirga
   qöşilib ötmaydi: tahrir aniq versiyaga yoziladi va ötkaziladi (`repostEdited`), `UPDATE` esa `DELETE` kabi qulflarni oladi
   (`api/query_dml.go`). Test: `TestEdit_ChangedMeanwhile`. **0.62.0 da çiqdi** (11-topilma).

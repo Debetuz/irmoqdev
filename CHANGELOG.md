@@ -5,6 +5,11 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Navbatda qolgan hujjatni qölda ötkaziş (O25).** Boşqa bazada kelişilib kelgan hujjat qayta ötkaziş navbatida qolsa, «Davom etiş»
+  uni ötkazardi, hujjatdagi «Ötkaziş» esa kelişuv talab qilardi. Endi ikkalasi bir xil; özgartirilgan hujjatga kelişuv kerak.
+
 ## 0.63.6 (2026-12-30)
 
 **Yangilaşdan oldin**
