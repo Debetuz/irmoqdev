@@ -466,6 +466,7 @@
   "err.ai_disabled": "AI assistant is not enabled",
   "err.ai_provider": "AI service error",
   "err.idempotency_mismatch": "Idempotency key was used with another request",
+  "err.idempotency_gone": "A record was created with this idempotency key, but it has been deleted or is no longer available to you",
   "err.sequence_broken": "Document sequence is broken",
   "err.stale_state": "The record was changed by someone else — reload and try again",
   "err.busy": "The database is busy with another operation — try again in a few seconds",

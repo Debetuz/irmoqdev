@@ -197,11 +197,15 @@ Platforma (IRMOQ):
   (`period_close:day:<kun>`, `storage/periodclose.go`), sanani faqat oxirgisi qaytaradi. Röyxatsiz eski yozuvda kunni
   ikki ötkazilgan hujjat yopgan bölsa, ikkalasi ham rad etiladi. Testlar: `TestUnpost_DayClosedTwice`,
   `TestUnpost_ClosingRandom`, `TestUnpost_ClosedByOldVersion`, `TestUnpost_ClosedTwiceByOldVersion` (0.63.5 da çiqdi).
-- [ ] O50. `Idempotency-Key` bilan saqlangan javob keyingi huquq özgarişini hisobga olmaydi: maydon yaşirilgan yoki hudud toraygan
-  bölsa ham, hisob 24 soat içida şu kalit bilan özining eski töliq javobini qayta oladi (`api/idempotency.go`). Koddan
-  topilgan, sinalmagan (Codex 12-qism, 2026-12-30).
+- [x] O50. `Idempotency-Key` bilan saqlangan javob takrorda hozirgi huquqdan ötadi (`idemVisible`, `api/idempotency.go`): yaşirilgan
+  maydonlar olinadi, hisobga yopilgan yoki butunlay öçirilgan yozuvga 409 `idempotency_gone`. Ilgari hisob 24 soat içida eski
+  töliq javobini qayta olardi (Codex 12-qism, 2026-12-30). Test: `TestIdempotency_CurrentRights`.
 - [ ] O51. Past. Yangilanişdan oldin login böyiça yozilgan kalit bilan takror kelgan sörov yangi hisoblanadi va ikkinçi marta
   bajarilişi mumkin (O16 çegarasi, 24 soat). Yeçim varianti: saqlangan javob örniga 409 (`api/idempotency.go`).
+- [ ] O59. Past. `/hs/*` da `Idempotency-Key` xeşiga manzilning `?` dan keyingi qismi kirmaydi (`idemBegin`, `api/idempotency.go`): bitta
+  kalit va tana bilan avval `?x=1`, keyin `?x=2` kelsa, 422 örniga birinçisining javobi qaytadi va yangi sörov bajarilmaydi
+  (sinovda tasdiqlandi, ikkala bazada). Skript `request.query` ni öqiydi, demak bu boşqa sörov. Xeş tarkibi özgarsa,
+  yangilanişdan oldingi kalitlar mos kelmaydi: O51 bilan birga hal qilinadi.
 - [ ] O52. Past. Tiklaş yozuvi buzilgan hujjat qoralama qoladi va şunday boşqa bazaga ketadi, qayta ötkaziş navbatiga tuşmaydi:
   faqat dastur jurnalida xato bor (`openUnposted`, `api/unposted.go`). Yeçim varianti: işga tuşişda (`interrupted`) kalitdagi
   hujjatni sababi bilan navbatga qöyiş.

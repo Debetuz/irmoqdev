@@ -9,7 +9,8 @@ package api
 // (PRIMARY KEY), uning tranzaksiyasi butunlay bekor bo'ladi va u ham avvalgi javobni oladi.
 //
 // Qamrov: POST /catalogs/{name}, POST /documents/{name}, /hs/* (yozuvi bor bo'lsa). Sarlavhasiz so'rov
-// avvalgidek ishlaydi. Kalit hisob bo'yicha alohida (scope - principal.accountKey), 24 soat saqlanadi.
+// avvalgidek ishlaydi. Saqlangan javob takrorda HOZIRGI huquqdan ötadi (idemVisible, O50).
+// Kalit hisob bo'yicha alohida (scope - principal.accountKey), 24 soat saqlanadi.
 
 import (
 	"bytes"
@@ -21,7 +22,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
+	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
 )
 
@@ -34,6 +37,10 @@ const (
 
 // errIdemMismatch — kalit avval boshqa so'rov bilan ishlatilgan (422).
 var errIdemMismatch = errors.New("Idempotency-Key avval boshqa so'rov bilan ishlatilgan")
+
+// errIdemGone - kalit bilan yozuv yaratilgan, lekin u öçirilgan yoki hisobga endi oçiq emas (409). Ikkalasiga bitta matn: qaysi
+// biri ekani aytilmaydi. 404 emas: mijoz "yozilmagan" deb tuşunib, yangi kalit bilan ikkinçi yozuv oçişi mumkin.
+var errIdemGone = errors.New("bu Idempotency-Key bilan yozuv yaratilgan, lekin u öçirilgan yoki sizga endi oçiq emas")
 
 type idemReq struct {
 	scope, key, hash string
@@ -78,25 +85,71 @@ func (s *Server) idemBegin(w http.ResponseWriter, r *http.Request) (*idemReq, bo
 		return nil, false
 	}
 	if rec != nil {
-		s.idemReplay(w, q, rec)
+		s.idemReplay(w, r, q, rec)
 		return nil, false
 	}
 	return q, true
 }
 
-func (s *Server) idemReplay(w http.ResponseWriter, q *idemReq, rec *storage.IdemRecord) {
+func (s *Server) idemReplay(w http.ResponseWriter, r *http.Request, q *idemReq, rec *storage.IdemRecord) {
 	if rec.Hash != q.hash {
 		writeError(w, errIdemMismatch)
 		return
 	}
+	body, err := s.idemVisible(r, rec.Body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	w.Header().Set(idemReplayHeader, "true")
-	if rec.Body == "" {
+	if body == "" {
 		w.WriteHeader(rec.Status)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(rec.Status)
-	_, _ = io.WriteString(w, rec.Body)
+	_, _ = io.WriteString(w, body)
+}
+
+// idemVisible - saqlangan javobning hozirgi huquqdagi körinişi (O50). Maʼlumotnoma va hujjatda yozuv bazada bölişi va hisobning
+// yoziş doirasida turişi şart (marşrut yoziş huquqini söraydi, faqat `write` bor rol ham takrorlay oladi); keyin yaşirilgan
+// maydonlar javobdan olinadi. Doira hozirgi yozuvdan, qiymatlar birinçi javobdan. /hs/* javobini skript tuzgan, u özgarmaydi:
+// çeklangan hisobga servis kalitdan oldin yopiladi (handleHTTPService).
+func (s *Server) idemVisible(r *http.Request, body string) (string, error) {
+	need := needFor(r)
+	if need.group != metadata.PermCatalogs && need.group != metadata.PermDocuments {
+		return body, nil
+	}
+	var m map[string]any
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber()
+	if err := dec.Decode(&m); err != nil {
+		return "", fmt.Errorf("%w: saqlangan javob öqilmadi: %v", errInternal, err)
+	}
+	id, _ := m["id"].(string)
+	name := s.canonicalName(need.group, need.object)
+	var recs []storage.Record
+	if err := s.docs.read(r.Context(), id, func() (err error) { // almaşuvning oraliq holati körinmasin
+		recs, err = s.Store.Find(r.Context(), storage.Query{
+			Table: rowGroupTable(need.group, name),
+			Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
+		})
+		return err
+	}); err != nil {
+		return "", err
+	}
+	if len(recs) == 0 || !principalOf(r).scope(need.group, name, need.action).matches(recs[0].Fields) {
+		return "", errIdemGone
+	}
+	hidden := s.hiddenFor(r, need.group, name)
+	if len(hidden) == 0 {
+		return body, nil
+	}
+	raw, err := json.Marshal(maskMap(m, hidden))
+	if err != nil {
+		return "", err
+	}
+	return string(raw) + "\n", nil
 }
 
 // put — kalit va javobni chaqiruvchining tranzaksiyasida yozadi (commit'dan oldin).
@@ -135,7 +188,7 @@ func (s *Server) idemFail(w http.ResponseWriter, r *http.Request, q *idemReq, er
 	if gerr != nil || rec == nil {
 		return false
 	}
-	s.idemReplay(w, q, rec)
+	s.idemReplay(w, r, q, rec)
 	return true
 }
 

@@ -5,6 +5,13 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida
+  birinçi javob qaytardi: orada yaşirilgan maydon qiymati ham, hisob hududidan çiqqan yozuv ham. Endi yaşirilgan maydonlar
+  javobda bölmaydi. Yozuv hisobga yopilgan yoki butunlay öçirilgan bölsa, 409 `idempotency_gone` qaytadi: bu yozuv
+  yaratilganini bildiradi, uni yangi kalit bilan qayta yubormang. Huquqi özgarmagan sayt va botlarga taʼsir qilmaydi.
+
 ## 0.64.0 (2026-12-30)
 
 - **Navbatda qolgan hujjatni qölda ötkaziş (O25).** Boşqa bazada kelişilib kelgan hujjat qayta ötkaziş navbatida qolsa, «Davom etiş»
