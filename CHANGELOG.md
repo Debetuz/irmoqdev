@@ -39,6 +39,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   «buyruq kaliti nomaʼlum» deb rad etilardi. Panelga `post_close` va `moves` kalitlari qöşildi.
 - **Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi yöq odamda** hujjatlar röyxati va harakatlar «Huquq yöq» xatosisiz oçiladi:
   nom örnida qisqa ID çiqadi.
+- **Skriptda `immutable(...)` (O12).** `immutable(5) == decimal("5")` endi `true`. `1.0 / immutable(0.0)` xatosiz `+Inf` berardi, butun
+  sonda esa xato inglizça va qatorsiz edi: endi ikkalasida «nolga bo'lish» xatosi qatori bilan çiqadi.
 
 ## 0.63.6 (2026-12-30)
 

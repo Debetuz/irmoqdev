@@ -22,6 +22,11 @@ func TestScript_DivideByZeroAndRecursionPlace(t *testing.T) {
 		{"x := 1.5 / 0", "nolga bo'lish", "(main):1:"},
 		{"a := [0]\nb := {k: a}\nx := 1 / b.k[0]", "nolga bo'lish", "(main):3:"},
 		{"m := import(\"m\")\nm.div(1, 0)", "nolga bo'lish", "m:2:"},
+		{"x := 1\ny := x / immutable(0)", "nolga bo'lish", "(main):2:"},
+		{"x := 1\ny := x % immutable( 0 /* ) */ )", "nolga bo'lish", "(main):2:"},
+		{"x := 1\nx /= immutable(0)", "nolga bo'lish", "(main):2:"},
+		{"x := 1.0\ny := x / immutable(0.0)", "nolga bo'lish", "(main):2:"},
+		{"x := 1\ny := 1 / immutable(x / immutable(0))", "nolga bo'lish", "(main):2:"},
 		{"f := func(n) {\n\treturn f(n) + 1\n}\nf(1)", "töxtovsiz", "(main):2:"},
 		{"f := func(a, b, c) {\n\td := a\n\treturn f(a, b, d) + 1\n}\nf(1, 2, 3)", "töxtovsiz", "(main):3:"},
 	} {
@@ -116,9 +121,11 @@ func TestScript_DecimalEqualityBothSides(t *testing.T) {
 		`n == d`: "true", `s == d`: "true", `"5.0" == d`: "true", `"abc" == d`: "false", `row.n == d`: "true", `row.list[1] == d`: "true",
 		`(n) == d`: "true", `n + 1 - 1 == d`: "true", `-n == d`: "false", `-n + 10 == d`: "true", `!(n == d)`: "false", `!s == d`: "false", `f(5) == d`: "true", `int("5") == d`: "true",
 		`10 / 2 == d`: "true", `n == d && 1 != 2`: "true", `n == d == true`: "true", `import("m").same(5, d)`: "true",
+		`immutable(5) == d`: "true", `immutable("5") == d`: "true", `immutable( 5 ) != d`: "false", `immutable(6) == d`: "false",
+		`-immutable(5) == d`: "false", `immutable(2) + immutable(3) == d`: "true", `immutable({k: 5}).k == d`: "true", `immutable(n == d)`: "true", `immutable(5 /* ) */) == d`: "true",
 		`undefined == d`: "false", `true == d`: "false", `[5] == d`: "false",
 		// Decimal'siz tenglik özgarmaydi.
-		`n == s`: "false", `n == 5.0`: "false", `s == "5"`: "true", `f("a") == f("a")`: "true", `[n, s] == [5, "5"]`: "true",
+		`n == s`: "false", `n == 5.0`: "false", `immutable([1]) == immutable([1])`: "true", `6 / immutable(2)`: "3", `s == "5"`: "true", `f("a") == f("a")`: "true", `[n, s] == [5, "5"]`: "true",
 		"n ==\n\t// izoh\n\td": "true",
 	} {
 		_, err := safeRun(reg, vars+"reject(string("+expr+"))")

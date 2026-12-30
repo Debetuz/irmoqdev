@@ -383,7 +383,8 @@ func rewriteSafe(src string) string {
 }
 
 // needsZeroCheck - böluvçi nol bölişi mumkinmi. Son literali va decimal(...) tekşirilmaydi (Decimal nolni özi aytadi);
-// parser oxirini aniq bermaydigan ifodalar (error, immutable, import) böluvçi bölmaydi.
+// error va import son bermaydi. immutable(...) oxirini parser yopuvçi `)` dan oldin körsatadi: qöşiladigan matn ham `)` bilan
+// tugaydi, şuning uçun natija bir xil.
 func needsZeroCheck(e parser.Expr) bool {
 	switch x := e.(type) {
 	case *parser.IntLit:
@@ -393,7 +394,8 @@ func needsZeroCheck(e parser.Expr) bool {
 	case *parser.CallExpr:
 		id, ok := x.Func.(*parser.Ident)
 		return !ok || id.Name != "decimal"
-	case *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr, *parser.BinaryExpr, *parser.CondExpr:
+	case *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr, *parser.BinaryExpr, *parser.CondExpr,
+		*parser.ImmutableExpr:
 		return true
 	}
 	return false
@@ -422,7 +424,7 @@ func needsEitherSide(l, r parser.Expr) bool {
 		id, ok := x.Func.(*parser.Ident)
 		return !ok || id.Name != "decimal"
 	case *parser.IntLit, *parser.StringLit, *parser.Ident, *parser.SelectorExpr, *parser.IndexExpr, *parser.ParenExpr, *parser.UnaryExpr,
-		*parser.BinaryExpr:
+		*parser.BinaryExpr, *parser.ImmutableExpr:
 		return true
 	}
 	return false

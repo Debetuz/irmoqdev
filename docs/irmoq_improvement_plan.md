@@ -253,8 +253,8 @@ Platforma (IRMOQ):
   (`storage/sqlgen/gen.go`, `substringArgs`). Ikkala bazada bir xil bölsin (Codex 4-qism).
 - [ ] O11. YAML `<<: {length: 5.5}` bilan qöşilgan kasr son jim 5 ga aylanadi: `checkIntValues` (`metadata/yamlmsg.go`) `<<` ni
   körmaydi. Oddiy yozuvdagidek xato bölsin (Codex 4-qism).
-- [ ] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketadi:
-  `immutable(...)` ifodasi tekşiruv röyxatlarida yöq (`businesslogic/safeops.go`) (Codex 4-qism).
+- [x] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketardi.
+  `immutable(...)` ikkala tekşiruv röyxatiga qöşildi (`businesslogic/safeops.go`) (Codex 4-qism, 2026-12-30).
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).
