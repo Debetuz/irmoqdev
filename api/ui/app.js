@@ -2029,6 +2029,16 @@ function formGroupsInline(fields, form, inputOf) {
 // command_panel {order, hidden, more} - tartib (har konteyner içida), yaşiriş, "Ещё" menyusiga olib qo'yiş.
 // ---------------------------------------------------------------------------
 
+// keepMenuInView - tugma çap çetga tuşganda oçilgan menyu ekrandan çiqib ketmaydi. Ölçov ekran pikselida, `right` esa
+// masştabga köpaytiriladi - şuning uçun bölinadi (B35).
+function keepMenuInView(menu, list) {
+  menu.addEventListener("toggle", () => {
+    list.style.right = "";
+    const over = menu.open ? 8 - list.getBoundingClientRect().left : 0;
+    if (over > 0) list.style.right = -over / zoomFactor() + "px";
+  });
+}
+
 // dropMenu (2026-12-12) - bir neçta tugmani "Nom ▾" röyxatiga yiğadi; bitta bo'lsa özi, bo'ş bo'lsa null.
 // Elementlar data-cmd bilan qoladi - buyruqlar paneli sozlamasi (yaşiriş, tartib) ularga ham ta'sir qiladi.
 function dropMenu(label, items, always) {
@@ -2039,10 +2049,8 @@ function dropMenu(label, items, always) {
   const menu = h("details", { class: "cmd-more doc-drop" }, h("summary", { class: "btn" }, label.replace(/ ▾$/, "") + " ▾"), list);
   list.addEventListener("click", () => { menu.open = false; });
   const outside = (e) => { if (!menu.contains(e.target)) menu.open = false; };
+  keepMenuInView(menu, list);
   menu.addEventListener("toggle", () => {
-    list.style.right = "";
-    const over = menu.open ? 8 - list.getBoundingClientRect().left : 0; // tugma çap çetga tuşganda menyu ekrandan çiqib ketmasin
-    if (over > 0) list.style.right = -over + "px";
     if (menu.open) document.addEventListener("click", outside);
     else document.removeEventListener("click", outside);
   });
@@ -2098,12 +2106,17 @@ function applyCmdPanel(root, cp) {
     kids.forEach((k) => k.remove());
     marks.forEach((m, i) => m.replaceWith(sorted[i]));
   }
-  const moved = live.filter((e) => e.parentNode && more.has(e.dataset.cmd)).sort((a, b) => rank(a) - rank(b));
+  let moved = live.filter((e) => e.parentNode && more.has(e.dataset.cmd)).sort((a, b) => rank(a) - rank(b));
+  // form_actions: both - tepadagi qator pastkisining nusxasi (mirrorBar): menyuga asli tuşadi, nusxasi olinadi.
+  const copies = moved.filter((e) => e.closest(".top-actions") && moved.some((o) => o !== e && o.dataset.cmd === e.dataset.cmd && !o.closest(".top-actions")));
+  for (const e of copies) e.remove();
+  moved = moved.filter((e) => !copies.includes(e));
   if (!moved.length) return;
   const list = h("div", { class: "cmd-more-list" });
   const menu = h("details", { class: "cmd-more" }, h("summary", { class: "btn" }, t("form.more")), list);
   for (const e of moved) list.append(e);
   list.addEventListener("click", () => { menu.open = false; });
+  keepMenuInView(menu, list);
   const host = root.querySelector(".page-head .actions") || root;
   host.append(menu);
 }
@@ -3519,11 +3532,15 @@ async function unpostedBlock(ulog) {
   return h("div", null, h("h3", null, t("history.unposted_rows")), items);
 }
 
+// isTopOverlay - oyna eng ustkisimi: ustida boşqa oyna yoki qidiruv (Ctrl+K) oçiq bölsa, klaviş ostkisiga tegişli emas.
+const isTopOverlay = (overlay) => [...document.querySelectorAll(".overlay, .search-overlay")].pop() === overlay;
+
 // historyButton (2026-12-01; 1C "История изменений"): obyekt tarixi oynasi — kim, qachon, nima qildi.
 function historyButton(kind, name, id) {
   return h("button", {
     type: "button", class: "btn",
     onclick: async () => {
+      const at = location.hash; // javob keçiksa, oyna boşqa sahifada oçilmaydi
       let evs = [];
       try { evs = await api("GET", `/api/v1/history/${kind}/${enc(name)}/${enc(id)}`); } catch (err) { toast(err, "err"); return; }
       // To'liq versiyalar (2026-12-07): `history: true` obyektlarda - har versiyada oldingisidan farqi.
@@ -3544,8 +3561,9 @@ function historyButton(kind, name, id) {
       if (ulog.length) {
         try { ulogEl = await unpostedBlock(ulog); } catch (err) { toast(err, "err"); }
       }
-      const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); };
-      const onKey = (e) => { if (e.key === "Escape") close(); };
+      if (location.hash !== at) return;
+      const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", close); };
+      const onKey = (e) => { if (e.key === "Escape" && isTopOverlay(overlay)) close(); };
       const body = evs.length
         ? h("table", { class: "grid" },
           h("thead", null, h("tr", null, h("th", null, t("history.at")), h("th", null, t("history.user")), h("th", null, t("history.action")))),
@@ -3559,6 +3577,7 @@ function historyButton(kind, name, id) {
           h("div", { class: "card-head" }, h("h2", null, t("history.title")), h("button", { type: "button", class: "icon-btn", onclick: close }, "✕")),
           h("div", { class: "table-wrap" }, versEl, versEl ? h("h3", null, t("history.actions")) : null, body, ulogEl)));
       document.addEventListener("keydown", onKey);
+      window.addEventListener("hashchange", close);
       document.body.append(overlay);
     },
   }, t("history.title"));
@@ -6673,7 +6692,9 @@ async function showMovements(doc, id, number) {
     overlay.remove();
     document.removeEventListener("keydown", onKey);
     window.removeEventListener("hashchange", close);
-    if (back && back.isConnected) back.focus({ preventScroll: true });
+    if (!back || !back.isConnected) return;
+    const more = back.closest("details:not([open])"); // «Yana» menyusidan oçilgan: tugma yaşirin, fokus menyuning öziga
+    (more ? more.querySelector("summary") : back).focus({ preventScroll: true });
   };
   let tabs = [], panes = [];
   const show = (k) => {
@@ -6681,10 +6702,10 @@ async function showMovements(doc, id, number) {
     tabs.forEach((b, i) => { b.classList.toggle("active", i === k); b.setAttribute("aria-selected", String(i === k)); b.tabIndex = i === k ? 0 : -1; });
   };
   const onKey = (e) => {
-    if (e.defaultPrevented || [...document.querySelectorAll(".overlay")].pop() !== overlay) return; // ustida boşqa oyna bor
+    if (e.defaultPrevented || !isTopOverlay(overlay)) return;
     if (e.key === "Escape") { close(); return; }
     if (e.key === "Tab") { // fokus oyna içida qoladi
-      const els = [...overlay.querySelectorAll("button, a[href], input")].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent);
+      const els = [...overlay.querySelectorAll("button, a[href], input, summary")].filter((x) => !x.disabled && x.tabIndex >= 0 && x.offsetParent);
       const edge = e.shiftKey ? els[0] : els[els.length - 1];
       if (document.activeElement !== edge && overlay.contains(document.activeElement)) return;
       e.preventDefault();
@@ -6781,10 +6802,12 @@ function hasStructure(name) {
 }
 
 async function showStructure(name, id) {
+  const at = location.hash; // javob keçiksa, oyna boşqa sahifada oçilmaydi
   let res;
   try { res = await api("GET", `/api/v1/documents/${enc(name)}/${enc(id)}/structure`); } catch (err) { toast(err, "err"); return; }
+  if (location.hash !== at) return;
   const close = () => { overlay.remove(); document.removeEventListener("keydown", onKey); window.removeEventListener("hashchange", close); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const onKey = (e) => { if (e.key === "Escape" && isTopOverlay(overlay)) close(); };
   const label = (n) => [metaLbl("documents", n.document), n.number || (n.number === null ? "…" + shortId(n.id) : ""), t("structure.from", { date: wall(n.date) })].filter(Boolean).join(" ");
   const branch = (nodes) => h("ul", { class: "doc-tree" }, nodes.map((n) => h("li", null,
     h("div", { class: "doc-tree-row" + (n.current ? " current" : "") },
@@ -12366,6 +12389,7 @@ function openSearchPalette() {
   };
 
   const onKey = (e) => {
+    if (e.key === "Escape" || e.key === "Enter") e.stopPropagation(); // orqadagi sahifa va oynaga yetmaydi (Ctrl+Enter - ötkaziş)
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       const all = flat();
@@ -13038,6 +13062,7 @@ async function posView(name) {
     };
     ok.addEventListener("click", submit);
     const onKey = (e) => {
+      if (!isTopOverlay(overlay)) return; // ustida qidiruv oçiq: Enter pulni ötkazmaydi
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
       if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); submit(); }
     };

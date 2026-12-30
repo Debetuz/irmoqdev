@@ -47,8 +47,9 @@ Element turi: `group`, `pages`, `page`, `field`, `section`, `label`; bölalari `
 | `stretch` | Gorizontal guruhda qatorning qolgan joyini egallaydi |
 
 `command_panel:` - `order` (tugmalar tartibi), `hidden` (yaşirinlar), `more` («Yana» menyusidagilar), `titles` (tugma matni
-tillar böyiça). Kalitlar: `save`, `post`, `unpost`, `mark`, `copy`, `attachments`, `history`, `structure`, `list`,
-`cmd:<nom>`, `print:<nom>`, `based_on:<hujjat>`. Jurnalda `create:<hujjat>`, `processor:<nom>`, `report:<nom>`.
+tillar böyiça). Kalitlar: `save`, `post`, `post_close` (ötkaziş va yopiş), `unpost`, `mark`, `copy`, `attachments`, `history`,
+`structure`, `moves` (hujjat harakatlari, «Дт/Кт»), `list`, `cmd:<nom>`, `print:<nom>`, `based_on:<hujjat>`, `related:<nom>`.
+`post`, `post_close`, `unpost` va `moves` tugmalari faqat hujjat formasida bor. Jurnalda `create:<hujjat>`, `processor:<nom>`, `report:<nom>`.
 
 `list_form:` - röyxat ustunlari: `columns` (tartib), `hidden` (standart yaşirin). `list_totals: ["qism.maydon"]` - röyxatda
 summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]` - qidiruv öçiq).

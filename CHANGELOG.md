@@ -32,9 +32,15 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   qator tanlanganda ham), qator menyusida va ötkazilgan hujjat formasida oçiladi: provodkalar birinçi varaqda, registrlar
   (hisob-kitob registri ham) keyingilarida. Buxgalteriyasi yöq dasturda tugma
   «Harakatlar» deb yoziladi. Öqiş huquqi yöq registr oynada körinmaydi. Harakat yozmaydigan hujjatda tugma yöq.
-- **«Yana» menyusi ekrandan çiqib ketmaydi**: tugma yangi qatorga, çap çetga tuşganda ham.
-- **Oyna oçiq paytda Ctrl+S va Ctrl+Enter orqadagi hujjatni yozmaydi va ötkazmaydi.** Bu hamma oynaga tegişli: ilgari «Tobelik
-  tuzilmasi» yoki tanlaş oynasi oçiq turganda ham orqadagi hujjat yozilib ketişi mumkin edi.
+- **«Yana» menyusi ekrandan çiqib ketmaydi**: tugma yangi qatorga, çap çetga tuşganda ham, har qanday masştabda. Tugmalar ikki
+  joyda turganda (`form_actions: both`) buyruq menyuda bir marta çiqadi.
+- **Kassa: tölov oynasi ustida qidiruv (Ctrl+K) oçiq paytda bosilgan Enter çekni ötkazib yuborardi.** Endi klaviş faqat eng
+  ustki oynaga tegişli: Enter qidiruv natijasini oçadi, tölov oynasi joyida qoladi.
+- **Oyna oçiq paytda Ctrl+S va Ctrl+Enter orqadagi hujjatni yozmaydi va ötkazmaydi.** Bu hamma oynaga va qidiruvga tegişli:
+  ilgari «Tobelik tuzilmasi» yoki tanlaş oynasi oçiq turganda, qidiruv natijasi Ctrl+Enter bilan tanlanganda ham orqadagi hujjat
+  yozilib ketişi mumkin edi.
+- **Tarix va «Tobelik tuzilmasi» oynalari boşqa sahifada qolmaydi**, server javobi keçiksa u yerda oçilmaydi ham. Esc ularning
+  ustidagi qidiruvni yopganda oynaning özi joyida qoladi.
 - **Hujjat buyruqlar panelini Konfiguratorda saqlaş.** Oxirgi hujjatda «Ötkaziş va yopiş» tugmasi yoki harakatlar bölsa, saqlaş
   «buyruq kaliti nomaʼlum» deb rad etilardi. Panelga `post_close` va `moves` kalitlari qöşildi.
 - **Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi yöq odamda** hujjatlar röyxati va harakatlar «Huquq yöq» xatosisiz oçiladi:
