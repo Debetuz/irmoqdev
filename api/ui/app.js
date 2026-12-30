@@ -1012,18 +1012,22 @@ function importDialog(fields, { title, submitLabel, dryRunLabel, extra, onSubmit
   const norm = (x) => String(x || "").trim().toLowerCase();
   const draw = () => {
     if (!table) { body.replaceChildren(); return; }
-    const head = headerCb.checked ? table[0] : table[0].map((_, i) => t("import.column", { n: i + 1 }));
+    const col = (i) => t("import.column", { n: i + 1 });
+    const head = headerCb.checked ? table[0] : table[0].map((_, i) => col(i));
+    // Bir xil sarlavhalarni faqat raqami farqlaydi: aks holda qaysi «narx» tanlangani bilinmaydi.
+    const names = head.map(norm);
+    const labels = head.map((c, i) => !c ? col(i) : names.indexOf(names[i]) === names.lastIndexOf(names[i]) ? c : `${c} (${col(i)})`);
     const data = headerCb.checked ? table.slice(1) : table;
     const sels = fields.map((f) => {
-      const sel = h("select", null, h("option", { value: "" }, "—"), head.map((c, i) => h("option", { value: String(i) }, c || t("import.column", { n: i + 1 }))));
-      const names = [f.name, lbl(f), ...Object.values(f.synonyms || {}), ...(f.type === "timestamp" ? ["дата", "date", "sana", "сана"] : [])].map(norm);
-      const hit = headerCb.checked ? head.findIndex((c) => names.includes(norm(c))) : -1;
+      const sel = h("select", null, h("option", { value: "" }, "—"), labels.map((c, i) => h("option", { value: String(i) }, c)));
+      const own = [f.name, lbl(f), ...Object.values(f.synonyms || {}), ...(f.type === "timestamp" ? ["дата", "date", "sana", "сана"] : [])].map(norm);
+      const hit = headerCb.checked ? names.findIndex((c) => own.includes(c)) : -1;
       sel.value = hit >= 0 ? String(hit) : "";
       return [f, sel];
     });
     const rowsOf = () => data.map((r) => Object.fromEntries(sels.filter(([, s]) => s.value !== "").map(([f, s]) => [f.name, r[Number(s.value)] ?? ""])));
     const preview = h("table", { class: "grid" },
-      h("thead", null, h("tr", null, head.map((c) => h("th", null, c)))),
+      h("thead", null, h("tr", null, labels.map((c) => h("th", null, c)))),
       h("tbody", null, data.slice(0, 5).map((r) => h("tr", null, r.map((c) => h("td", null, c))))));
     const run = (dry) => async () => {
       // Javob kelgunça fayl, sarlavha va ustunlar ham özgarmaydi: javob aynan ekrandagi sozlamaniki bölsin (O47).

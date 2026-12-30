@@ -91,6 +91,19 @@ func TestUI_ImportCheckedSettings(t *testing.T) {
 // settle - javob qayta işlanişiga vaqt beradi (heç narsa bölmasligi tekşirilayotganda kutadigan belgi yöq).
 func (p *page) settle() { p.do(`new Promise((r) => setTimeout(r, 300))`) }
 
+// Bir xil sarlavhali ustunlar tanlovda va jadvalda raqami bilan farqlanadi.
+func TestUI_ImportSameHeaders(t *testing.T) {
+	_, p, check, _ := openImport(t)
+	p.importFile("title,price,Price,\nAnor,5,7,x\n")
+	p.until("jadval", check)
+	want := p.str(`((c) => ["title", "price (" + c(2) + ")", "Price (" + c(3) + ")", c(4)].join("|"))((n) => t("import.column", { n }))`)
+	for what, list := range map[string]string{"jadval": `".overlay table.grid th"`, "tanlov": `".overlay .form-grid select option:not([value=''])"`} {
+		if got := p.str(`[...document.querySelectorAll(` + list + `)].slice(0, 4).map((x) => x.textContent).join("|")`); got != want {
+			t.Errorf("%s: %s, kutilgan %s", what, got, want)
+		}
+	}
+}
+
 // Ikki ustunda sonlar bir xil: birinçisi haqidagi javob ikkinçisiga ötmaydi, sarlavha belgisi özgarsa ham qaytadan söraladi.
 func TestUI_ImportSameColumnsAskAgain(t *testing.T) {
 	a, p, check, run := openImport(t)

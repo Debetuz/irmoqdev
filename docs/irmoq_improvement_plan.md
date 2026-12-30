@@ -212,7 +212,8 @@ Platforma (IRMOQ):
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`
   qabul qilinadi, `+50,000` esa avvalgidek rad etiladi. Testlar: `TestUI_ImportFileWhileReading`, `TestUI_ImportCheckedSettings`,
-  `TestUI_ImportSameColumnsAskAgain`, `TestImport_NumberFormats`.
+  `TestUI_ImportSameColumnsAskAgain`, `TestImport_NumberFormats`. Bir xil sarlavhali ustunlar raqami bilan körsatiladi:
+  `TestUI_ImportSameHeaders`.
 - [ ] O49. Oy yopilayotganda hujjatsiz yozilgan maʼlumot payqalmaydi (O45 çegarasi, sinovda tasdiqlandi, ikkala bazada). Yopuvçi
   skript `query.run` bilan öqib bölgandan keyin (a) davriy maʼlumot registriga qölda yozilsa (`api/inforegisters.go`) yoki
   (b) mapping natijasi yozilsa (`api/mappings_materialize.go`), oy eski jam bilan yopiladi: `posting/closecheck.go` faqat hujjatlar
