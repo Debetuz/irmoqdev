@@ -213,3 +213,15 @@ func TestExchange_TwoServersQueueWhileMarked(t *testing.T) {
 		})
 	}
 }
+
+// Buzilgan tiklaş yozuvi (uni heç narsa tiklay olmaydi) çiqarişni töxtatib qöymaydi.
+func TestExchange_BrokenUnpostedRecord(t *testing.T) {
+	eachTwoServers(t, func(t *testing.T, e twoServers) {
+		id := e.br.doc("CashIn", "10", twoJan2, false)
+		if err := e.br.srv.Store.(storage.SettingsStore).SetSetting(t.Context(), unpostedKey("CashIn", id), "{buzuq"); err != nil {
+			t.Fatal(err)
+		}
+		e.forward("")
+		e.far.want("CashIn", id, "posted=false amount=10.00")
+	})
+}

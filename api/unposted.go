@@ -211,14 +211,19 @@ func (s *Server) currentUnposted(ctx context.Context, doc *metadata.DocumentDef,
 	return rec, &recs[0], nil
 }
 
-// openUnposted - hujjatni şu bazadagi amal (boşqa serverniki ham) vaqtinça bekor qilgan, yakuni hali nomaʼlum.
+// openUnposted - hujjatni şu bazadagi amal (boşqa serverniki ham) vaqtinça bekor qilgan, yakuni hali nomaʼlum. Buzilgan yozuv
+// hisobga olinmaydi: uni heç narsa yakunlamaydi (interrupted) va u kutilsa almaşuv butunlay töxtab qolardi.
 func (s *Server) openUnposted(ctx context.Context, doc, id string) (bool, error) {
 	ss, ok := s.Store.(storage.SettingsStore)
 	if !ok {
 		return false, nil
 	}
 	v, _, err := ss.Setting(ctx, unpostedKey(doc, id))
-	return v != "", err
+	if err != nil || v == "" {
+		return false, err
+	}
+	_, broken := decodeUnposted(v)
+	return broken == nil, nil
 }
 
 var errCommitUnknown = errors.New("baza tranzaksiya yakunini tasdiqlamadi")
