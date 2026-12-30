@@ -33,6 +33,10 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   tugagandan keyin bazadan qayta öqilardi. Şu orada yozuv boşqa hududga ötsa, eski hududdagi ötkaziş yoki tahrir yangi hudud
   xodimiga körinardi, eski hudud xodimiga esa körinmasdi. Endi hudud amal yozgan qatorning özidan olinadi. Kelişuv hodisalari
   (yuboriş, tasdiqlaş, rad etiş) hozirça avvalgidek.
+## Çiqarilmagan
+
+- **Hujjat tarixida hamma amal foydalanuvçi tilida (O20).** Kelişuvga yuboriş, kelişiş, rad etiş va kelişuv bekor bölişi, taşqi
+  tizim (fiskal çek) amallari va butunlay öçiriş `history.approval_submit` kabi kalit bölib turardi.
 
 ## 0.63.5 (2026-12-30)
 

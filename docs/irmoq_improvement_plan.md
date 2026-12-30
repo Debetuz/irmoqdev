@@ -71,10 +71,9 @@ Platforma (IRMOQ):
   orada töxtasa qoldiqlar töliq emas, sotuv ötmaydi, hujjatlar esa navbat yordamida ötkazilgan holatga qaytadi (0.62.0).
   Hal qilinadigan savollar: ötkaziş skripti qoldiqni tranzaksiyadan taşqarida öqiydi - u yangi harakatlarni körişi kerak;
   katta davrda tranzaksiya hajmi va boşqa foydalanuvçilar kutişi. Hozir kerak emas (Ibrohim, 2026-12-28).
-- [ ] O20. Hujjat tarixida kelişuv amallari tarjimasiz: «Amal» ustunida `history.approval_submit` kabi kalit turadi. 4 katalogda
-  (`api/ui/i18n`) `history.approval_submit`, `history.approval_approve`, `history.approval_reject` va `history.approval_reset`
-  yöq (`api/approval.go`, `api/approval_print.go`; `t("history." + e.action)` - `api/ui/app.js`, ikki joyda). Tekşiruv:
-  server yozadigan har bir amal nomining 4 tilda matni borligini soliştiradigan test.
+- [x] O20. Hujjat tarixida kelişuv amallari tarjimasiz edi: «Amal» ustunida `history.approval_submit` kabi kalit turardi. Sinov yana
+  beştasini topdi: taşqi tizim (fiskal çek) amallari va butunlay öçiriş. 9 amalning 4 tilda matni bor. Test server kodidan tarixga
+  yoziladigan hamma amal nomini yiğib, kataloglar bilan solişturadi: `TestHistoryActions_Translated`.
 - [ ] O23. Bitta PostgreSQL bazada ikki server: birinçisi almaşuv xabarini qabul qilayotganda ikkinçisi xabar bersa (tahrir bilan bu
   0.63 dan bölmaydi, O28), boşqa bazaga vaqtinça qoralama ketadi va hujjat u yerda keyingi xabargaça ötkazilmagan böladi. Çiqariş faqat qayta ötkaziş
   navbatini hisobga oladi (`exchangeOutgoing`, `api/exchange.go`); `unposted/` yozuvi bor hujjat ham ötkazilgan bölib yoki
