@@ -305,3 +305,24 @@ func TestExchange_TwoServersBusyDocFails(t *testing.T) {
 		}
 	})
 }
+
+// Nariği bazada boşqa server ulgurdi: sinxronlaş «qayta urining» (stale_state) deydi, notöğri sörov demaydi.
+func TestExchange_TwoServersSyncStale(t *testing.T) {
+	eachTwoServers(t, func(t *testing.T, e twoServers) {
+		id := e.hq.doc("CashIn", "10", twoJan2, true)
+		send(e.hq, e.br)
+		send(e.br, e.hq)
+		e.hq.ok("PUT", "exchange/Branches/nodes/B1", map[string]any{"url": e.two.ts.URL})
+		e.hq.ok("POST", "documents/CashIn/"+id+"/repost", map[string]any{"header": map[string]any{"amount": "11"}})
+		msg := e.hq.ok("GET", "exchange/Branches/nodes/B1/export", nil)
+		real := e.two.srv.Store
+		e.two.mid(postgres.DocumentTable("CashIn"), id, func(read func()) { e.br.ok("POST", exImport, msg); read() })
+		code, r := e.hq.call("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+		e.two.srv.Store = real
+		if code != 409 || r["code"] != "stale_state" {
+			t.Errorf("sinxronlaş: %d %v", code, r)
+		}
+		e.hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
+		e.br.want("CashIn", id, "posted=true amount=11.00")
+	})
+}

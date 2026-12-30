@@ -1558,6 +1558,9 @@ func exchangeCall(ctx context.Context, method, u, token string, body []byte, out
 			if e.Code == "exchange_busy" {
 				return &exchangeBusyError{e.Info.Document}
 			}
+			if e.Code == "stale_state" { // u yerda boşqa server şu payt xabar qabul qildi
+				return fmt.Errorf("%s: %w", e.Error, storage.ErrStaleState)
+			}
 			return fmt.Errorf("HTTP %d: %s", resp.StatusCode, e.Error)
 		}
 		return fmt.Errorf("HTTP %d", resp.StatusCode)
