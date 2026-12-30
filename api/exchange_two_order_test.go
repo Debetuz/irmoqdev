@@ -3,8 +3,11 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -334,4 +337,20 @@ func TestExchange_TwoServersSyncStale(t *testing.T) {
 		e.hq.ok("POST", "exchange/Branches/nodes/B1/sync", map[string]any{})
 		e.br.want("CashIn", id, "posted=true amount=11.00")
 	})
+}
+
+// Nariği baza qaysi hujjat bandligini aytmagan bölsa, xatoda böş nom çiqmaydi.
+func TestExchange_BusyWithoutDocument(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":"band","code":"exchange_busy","info":{"restricted":true}}`))
+	}))
+	defer ts.Close()
+	err := exchangeCall(t.Context(), http.MethodGet, ts.URL, "", nil, nil)
+	if !errors.Is(err, errExchangeBusy) || err.Error() != errExchangeBusy.Error() {
+		t.Errorf("xato: %v", err)
+	}
+	if info := new(Server).errorInfo(t.Context(), &principal{Admin: true}, err); info != nil && info.Document != nil {
+		t.Errorf("hujjat: %+v", info.Document)
+	}
 }

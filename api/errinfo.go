@@ -209,7 +209,7 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 		out.Document = s.laterDocInfo(ctx, p, reg, le)
 	}
 	var xe *exchangeBusyError
-	if errors.As(err, &xe) && p.can(metadata.PermDocuments, xe.doc.Name, metadata.ActionRead) {
+	if errors.As(err, &xe) && xe.doc.Name != "" && p.can(metadata.PermDocuments, xe.doc.Name, metadata.ActionRead) {
 		out.Document = &xe.doc
 	}
 	var pe *storage.PeriodLockedError

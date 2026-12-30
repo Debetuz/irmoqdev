@@ -63,6 +63,9 @@ var (
 type exchangeBusyError struct{ doc docRefInfo }
 
 func (e *exchangeBusyError) Error() string {
+	if e.doc.Name == "" { // nariği baza hujjatni aytmadi (almaşuv foydalanuvçisining huquqi yetmaydi)
+		return errExchangeBusy.Error()
+	}
 	name := e.doc.ID
 	if n, _ := e.doc.Number.(string); n != "" {
 		name = "№ " + n
