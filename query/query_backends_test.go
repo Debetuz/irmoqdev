@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -218,6 +219,23 @@ func TestExec_SubstringOutOfRange(t *testing.T) {
 		{name: "parametr", src: `SELECT SUBSTRING(i.title, &S, &N) AS a` + from, args: map[string]any{"S": -1, "N": 4}, want: "Ba"},
 		{name: "ifoda: topilmagan belgi", src: `SELECT SUBSTRING(i.title, 1, STRPOS(i.title, ' ') - 1) AS a, SUBSTRING(i.title, STRPOS(i.title, 'n') - 1, 2) AS b` + from, want: " | an"},
 		{name: "NULL", src: `SELECT SUBSTRING(i.title, &S, &N) AS a, SUBSTRING(i.title, -1, &N) AS b` + from, args: map[string]any{"S": nil, "N": nil}, want: "NULL | NULL"},
+	})
+}
+
+// O10: boş eng kiçik int64. Uzunlik 0 yoki manfiy bölsa PostgreSQL `uzunlik + boş - 1` da "bigint out of range" berardi.
+func TestExec_SubstringMinStart(t *testing.T) {
+	const from = ` FROM Catalog.Items AS i WHERE i.title = 'Banana'`
+	s := int64(math.MinInt64)
+	runBoth(t, setupBackends(t, demoReg(t)), []qcase{
+		{name: "uzunlik 0", src: `SELECT SUBSTRING('abc', &S, 0) AS a` + from, args: map[string]any{"S": s}, want: ""},
+		{name: "uzunlik manfiy", src: `SELECT SUBSTRING('abc', &S, &N) AS a` + from, args: map[string]any{"S": s, "N": -5}, want: ""},
+		{name: "ikkalasi eng kiçik", src: `SELECT SUBSTRING('abc', &S, &N) AS a` + from, args: map[string]any{"S": s, "N": s}, want: ""},
+		{name: "uzunlik ifoda, 0", src: `SELECT SUBSTRING(i.title, &S, LENGTH(i.title) - 6) AS a` + from, args: map[string]any{"S": s}, want: ""},
+		{name: "uzunlik 1", src: `SELECT SUBSTRING('abc', &S, 1) AS a` + from, args: map[string]any{"S": s}, want: ""},
+		{name: "uzunlik eng katta", src: `SELECT SUBSTRING('abc', &S, &N) AS a` + from, args: map[string]any{"S": s, "N": int64(math.MaxInt64)}, want: ""},
+		{name: "uzunliksiz", src: `SELECT SUBSTRING('abc', &S) AS a` + from, args: map[string]any{"S": s}, want: "abc"},
+		{name: "uzunlik NULL", src: `SELECT SUBSTRING('abc', &S, &N) AS a` + from, args: map[string]any{"S": s, "N": nil}, want: "NULL"},
+		{name: "boş NULL, uzunlik 0", src: `SELECT SUBSTRING('abc', &S, 0) AS a` + from, args: map[string]any{"S": nil}, want: "NULL"},
 	})
 }
 

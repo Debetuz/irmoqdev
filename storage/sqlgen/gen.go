@@ -660,8 +660,9 @@ func substringArgs(es []storage.PlanExpr, a []Operand) []Operand {
 	if len(a) == 3 {
 		n := a[2].SQL
 		cut := "(" + n + " + " + st + " - 1)"
-		out = append(out, Operand{T: a[2].T, SQL: "(CASE WHEN " + st + " < 1 THEN CASE WHEN " + cut + " < 0 THEN 0 ELSE " + cut + " END" +
-			" WHEN " + n + " < 0 THEN 0 ELSE " + n + " END)"})
+		// `uzunlik < 1` birinçi: aks holda boş eng kiçik int64 bölganda cut bigint'ga sig'maydi (O10).
+		out = append(out, Operand{T: a[2].T, SQL: "(CASE WHEN " + n + " < 1 THEN 0 WHEN " + st + " < 1 THEN CASE WHEN " + cut + " < 0 THEN 0 ELSE " + cut +
+			" END ELSE " + n + " END)"})
 	}
 	return out
 }

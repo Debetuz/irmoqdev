@@ -41,6 +41,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   nom örnida qisqa ID çiqadi.
 - **Skriptda `immutable(...)` (O12).** `immutable(5) == decimal("5")` endi `true`. `1.0 / immutable(0.0)` xatosiz `+Inf` berardi, butun
   sonda esa xato inglizça va qatorsiz edi: endi ikkalasida «nolga bo'lish» xatosi qatori bilan çiqadi.
+- **Sörov tilida `SUBSTRING` (O10).** Boş eng kiçik butun son, uzunlik esa 0 yoki manfiy bölsa, PostgreSQL «son juda katta» xatosini
+  berardi. Endi SQLite'dagidek böş matn qaytadi.
 
 ## 0.63.6 (2026-12-30)
 
