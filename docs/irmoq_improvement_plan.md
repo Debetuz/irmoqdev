@@ -213,6 +213,10 @@ Platforma (IRMOQ):
 - [ ] O54. Past. Bitta bazada ikki server: biri yangi hujjatni yozib, hali ötkazmagan paytda ikkinçisi uning yangi mazmunini qabul
   qilsa va davr yopiq bölsa, hujjat navbatga tuşadi va uçinçi bazaga ötkazilgan bölib ketadi (`visible`, `api/exchange.go`; sinovda
   tasdiqlandi, ikkala bazada). Yeçim varianti: `Accepted` yozuvida hujjat şu bazada oldin ötkazilganini saqlaş.
+- [ ] O55. Past. «Дт/Кт» oynasi va formadagi belgilar (`loadMovements`, `api/ui/app.js`; Codex, 2026-12-30): (a) har registr alohida
+  söraladi, öqiş payti hujjat qayta ötkazilsa varaqlar turli holatni körsatişi mumkin; (b) boşqa rejaga köçirilgan provodka
+  (`materialize`) manba hujjat harakatlarida yöq; (c) minglab qator birdan çiziladi. Yeçim varianti: hujjat harakatlarini bitta
+  öqiş tranzaksiyasida beradigan manzil, qatorlar bölib yuklanadi.
 - [x] O47. Import oynasi (`importDialog`, `api/ui/app.js`; Codex, 2026-12-29): yangi fayl öqilayotganda avvalgisining jadvali va
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`

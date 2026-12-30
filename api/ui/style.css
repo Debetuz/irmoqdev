@@ -227,7 +227,6 @@ tr.deleted td .badge { text-decoration: none; }
   #version { display: none; }
   .form-grid, .form-grid.cols-2, .form-grid.cols-3, .form-grid.cols-4 { grid-template-columns: 1fr; }
   .spacer { display: none; }
-  .list-cmd > .cmd-more { margin-left: auto; } /* yangi qatorga tuşganda ham menyusi ekrandan çiqmaydi */
 }
 
 /* Hisobotlar (2026-09-18): shartli formatlash uslublari (server hisoblaydi). */
@@ -1387,7 +1386,9 @@ body.form-preview .fp-sel { outline: 2px solid var(--accent) !important; outline
 .btn.dtkt:disabled { cursor: default; }
 .btn.dtkt .dt { color: var(--ok-text, var(--accent)); }
 .btn.dtkt .kt { color: var(--danger); margin-left: 8px; }
-.moves-dialog { width: min(1080px, 96vw); }
+.moves-dialog { width: min(1080px, 96vw); overflow-y: auto; }
+.moves-dialog > * { flex-shrink: 0; }
+.moves-body { display: flex; flex-direction: column; gap: 10px; }
 .moves-dialog .form-tabs { margin-bottom: 0; }
 .moves-dialog .card-head { flex-wrap: nowrap; align-items: flex-start; }
 .effects-body .effect-block { margin-top: 10px; }

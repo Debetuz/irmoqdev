@@ -22,15 +22,7 @@ func TestUI_MovementsWindow(t *testing.T) {
 		}
 	})
 	r := a.seed()
-	receipt := func(qty string, post bool) string {
-		id := a.create("/documents/Receipt", map[string]any{"header": map[string]any{"supplier": r.partner},
-			"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": qty, "price": "4000.00"}}}})
-		if post {
-			a.call("POST", "/documents/Receipt/"+id+"/post", map[string]any{}, nil)
-		}
-		return id
-	}
-	posted, draft := receipt("10", true), receipt("3", false)
+	posted, draft := a.receiptID(r, "10", true), a.receiptID(r, "3", false)
 	const (
 		btn    = `document.querySelector('main [data-cmd="moves"]')`
 		dialog = `document.querySelector(".moves-dialog")`
@@ -108,6 +100,69 @@ func TestUI_MovementsWindow(t *testing.T) {
 	p.until("faqat registr", tabs+`.length === 1 && `+tabs+`[0].textContent.includes(lbl(metaOf("registers", "Stock")))`)
 	as("kuzatuvçi")
 	p.until("tugma yöq", `!!`+cmd("list")+` && !`+btn)
+}
+
+// Codex tekşiruvi (2026-12-30): oyna oçiq paytda orqadagi hujjat yozilmaydi, keç kelgan javob va ikki marta bosiş ortiqça oyna oçmaydi,
+// fokus oynada qoladi, Esc faqat ustki oynani yopadi; yon panel va hisob-kitob registri.
+func TestUI_MovementsWindowSafe(t *testing.T) {
+	a := startApp(t)
+	r := a.seed()
+	id := a.receiptID(r, "10", true)
+	emp := a.create("/catalogs/Employees", map[string]any{"title": "Aziz"})
+	acc := a.create("/documents/Accrual", map[string]any{"header": map[string]any{"employee": emp, "calc_type": "Salary",
+		"date_from": "2026-01-01T00:00:00Z", "date_to": "2026-01-31T00:00:00Z", "amount": "700.00"}})
+	a.call("POST", "/documents/Accrual/"+acc+"/post", map[string]any{}, nil)
+	const (
+		btn     = `document.querySelector('main [data-cmd="moves"]')`
+		dialogs = `document.querySelectorAll(".moves-dialog").length`
+		tabs    = `[...document.querySelectorAll(".moves-dialog [role=tab]")]`
+	)
+	key := func(k, extra string) string {
+		return `(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ` + js(k) + `, bubbles: true, cancelable: true` + extra + ` })), true)`
+	}
+	p := newPage(t, a.url)
+
+	// Ctrl+S va Ctrl+Enter: serverga heç narsa yozilmaydi.
+	p.open("/#/document/Receipt/" + id)
+	p.until("saqlaş tugmasi bor", `!!`+btn+` && !!document.querySelector('main [data-hotkey="post"]')`)
+	p.until("yozuvlar kuzatiladi", `(() => { window.writes = []; const f = window.fetch; window.fetch = (u, o) => { if (o && o.method && o.method !== "GET") writes.push(o.method + " " + u); return f(u, o); }; return true; })()`)
+	p.click("Дт/Кт", btn)
+	p.until("oçildi", tabs+`.length === 2 && document.activeElement === `+tabs+`[0]`)
+	p.until("Ctrl+Enter", key("Enter", ", ctrlKey: true"))
+	p.until("Ctrl+S", key("s", ", ctrlKey: true"))
+	p.until("yozilmadi", `new Promise((r) => setTimeout(() => r(writes.length === 0 && `+dialogs+` === 1), 400))`)
+
+	// Fokus aylanadi, Esc avval qidiruvni yopadi.
+	p.until("Shift+Tab yopiş tugmasiga, yana - oxiriga", `(() => { const x = document.querySelector(".moves-dialog .icon-btn"); x.focus(); `+key("Tab", ", shiftKey: true")+`; return document.activeElement !== x && document.querySelector(".moves-dialog").contains(document.activeElement); })()`)
+	p.until("qidiruv", `(openSearchPalette(), !!searchPalette)`)
+	p.until("Esc", key("Escape", ""))
+	p.until("faqat qidiruv yopildi", `!searchPalette && `+dialogs+` === 1`)
+	p.until("Esc", key("Escape", ""))
+	p.until("oyna yopildi, fokus tugmada", dialogs+` === 0 && document.activeElement === `+btn)
+
+	// Javob keçiksa: ikki marta bosiş - bitta oyna; boşqa sahifaga ötilsa, eski oyna qaytmaydi.
+	p.until("javob uşlandi", `(() => { const f = loadMovements; loadMovements = (...x) => new Promise((ok) => { window.release = () => ok(f(...x)); }); return true; })()`)
+	p.until("ikki marta", `(`+btn+`.click(), `+btn+`.click(), `+dialogs+` === 1 && document.querySelector(".moves-dialog").textContent.includes(t("common.loading")))`)
+	p.until("boşqa sahifa", `(location.hash = "#/document/Receipt", true)`)
+	p.until("röyxat, oyna yopildi", `document.querySelectorAll("main tbody tr").length === 1 && `+dialogs+` === 0`)
+	p.until("keç javob", `(async () => { release(); await new Promise((r) => setTimeout(r, 400)); return `+dialogs+` === 0; })()`)
+
+	// Yon panel: belgilanmagan bölsa, tanlangan qator.
+	p.open("/#/document/Receipt")
+	p.until("panelsiz faol emas", btn+`?.disabled && `+btn+`.title === t("doc.moves_hint")`)
+	p.until("yon panel", `(setListView("document/Receipt", { panel: true }), true)`)
+	p.until("izoh", btn+`?.disabled && `+btn+`.title === t("doc.moves_hint_panel")`)
+	p.click("qator", `document.querySelector("main tbody tr").children[2]`)
+	p.until("faol", `location.hash === "#/document/Receipt" && !`+btn+`.disabled`)
+	p.click("Дт/Кт", btn)
+	p.until("oçildi", tabs+`.length === 2 && document.querySelector(".moves-dialog td.num").textContent.replace(/\D/g, "") === "40000"`)
+
+	// Hisob-kitob registri: buxgalteriyasi yöq hujjat - "Harakatlar".
+	p.open("/#/document/Accrual/" + acc)
+	p.until("tugma", btn+`?.textContent === t("reg.movements")`)
+	p.click("Harakatlar", btn)
+	p.until("hisob-kitob yozuvi", tabs+`.length === 1 && document.querySelector(".moves-dialog").textContent.includes("Aziz") && document.querySelector(".moves-dialog").textContent.includes("2026")`)
+	p.screenshot("calc")
 }
 
 // Provodkani öqiydigan, lekin hisoblar rejasiga huquqi yöq odam: harakat körinadi, hisob örnida qisqa ID, forma ham oçiladi.

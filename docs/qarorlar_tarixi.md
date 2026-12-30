@@ -6754,6 +6754,9 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   (`effect-chip`) qoldi; maʼlumotni ikkalasi ham `loadMovements` dan oladi.
 - **Tugma yozuvi konfiguratsiyaga qarab**: foydalanuvçi köra oladigan `post_ledgers` bölsa «Дт/Кт», aks holda «Harakatlar». Buxgalteriyasi yöq
   dasturda «Дт/Кт» notöğri vaʼda bölardi.
-- **Huquq** alohida tekşirilmaydi: `/metadata` faqat öqiş mumkin bölgan registrlarni beradi.
+- **Huquq**: `/metadata` faqat öqiş mumkin bölgan obyektlarni beradi, registrlar şundan tanlanadi. Provodkaga huquq bor, hisoblar
+  rejasi yoki maʼlumotnomaga yöq bölsa, nom söralmaydi (`preloadRefs`, `accountLabels`): bitta 403 butun sahifani yiqitardi.
+- **Oyna darhol oçiladi**, maʼlumot keyin keladi: ikki marta bosiş va keç kelgan javob ortiqça oyna oçmaydi (Codex tekşiruvi).
+- **Klavişlar**: `.overlay` oçiq bölsa Ctrl+S va Ctrl+Enter formaga yetmaydi - «faqat köriş» oynasi orqadagi hujjatni qayta ötkazardi.
 - **Röyxatda joriy qator yöq**, şuning uçun hujjat belgilaş katakçasi (yoki yon panel) bilan tanlanadi; ikkita belgilansa tugma faol emas.
 - **Rad etilgan**: röyxatda faqat ötkazilgan hujjatda faollaştiriş. Bosilganda «Harakat yöq» çiqişi sababni tuşuntiradi, öçiq tugma - yöq.

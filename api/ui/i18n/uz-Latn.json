@@ -373,6 +373,7 @@
   "doc.dt": "Dt",
   "doc.kt": "Kt",
   "doc.moves_hint": "Röyxatda bitta hujjatni belgilang",
+  "doc.moves_hint_panel": "Bitta hujjatni belgilang yoki qatorni tanlang",
   "doc.empty_hint": "Hujjat yöq. Yangisini tepada, çapdagi tugma bilan yarating.",
   "doc.enter_posting_date": "Ötkaziş sanasini kiriting",
   "doc.info_register_of": "Maʼlumot registri: {name}",
