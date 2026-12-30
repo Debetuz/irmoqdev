@@ -15,5 +15,6 @@
 | 7 | [Ким нимани кўради](https://debetuz.github.io/irmoqdev/07-kim-nimani-koradi.html) | Ҳар ким фақат ўз ишини кўрсин |
 | 8 | [СИ ишини текшириш](https://debetuz.github.io/irmoqdev/08-si-ishini-tekshirish.html) | «Тайёр» деган гапга ишонишдан олдин |
 | 9 | [Захира нусха](https://debetuz.github.io/irmoqdev/09-zaxira-nusxa.html) | Компьютер бузилса, ҳисоб қолсин |
+| 10 | [Дастурни ишга тушириш](https://debetuz.github.io/irmoqdev/10-ishga-tushirish.html) | Бор товар, пул ва қарзни тўғри киритиш |
 
 Сайт очилмаса, шу папкадаги `.html` файлни юклаб олинг ва браузерда очинг.

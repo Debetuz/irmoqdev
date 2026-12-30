@@ -42,7 +42,7 @@ SI vosita (opencode, Claude Code, Cursor va h.k., kiçik model bilan ham) uçun 
 
 **Öz dasturingizni yasaş:** qadamlar va tayyor promtlar - [`docs/qollanma_yangi_dastur.uz-Latn.md`](docs/qollanma_yangi_dastur.uz-Latn.md).
 
-**Darslar:** SI yordamida dökon dasturini tuziş, 9 ta dars, har birida tayyor topşiriqlar - [`docs/darslar`](docs/darslar/README.md) (kirillda).
+**Darslar:** SI yordamida dökon dasturini tuziş, 10 ta dars, har birida tayyor topşiriqlar - [`docs/darslar`](docs/darslar/README.md) (kirillda).
 
 **Ombor va tannarx:** qoldiq nazorati, FIFO va örtaça tannarx - [`docs/qollanma_qoldiq_va_tannarx.md`](docs/qollanma_qoldiq_va_tannarx.md) (kirillda).
 
