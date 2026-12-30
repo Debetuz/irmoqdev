@@ -109,3 +109,25 @@ func TestUI_MovementsWindow(t *testing.T) {
 	as("kuzatuvçi")
 	p.until("tugma yöq", `!!`+cmd("list")+` && !`+btn)
 }
+
+// Provodkani öqiydigan, lekin hisoblar rejasiga huquqi yöq odam: harakat körinadi, hisob örnida qisqa ID, forma ham oçiladi.
+func TestUI_MovementsWithoutChart(t *testing.T) {
+	a := startAppWith(t, func(dir string) {
+		y := "kind: role\nname: ledger_only\npermissions:\n  documents:\n    Receipt: [read]\n  accounting_registers:\n    Journal: [read]\n"
+		if err := os.WriteFile(filepath.Join(dir, "roles", "zz_ledger.yaml"), []byte(y), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	id := a.receiptID(a.seed(), "10", true)
+	tokens := a.users([][2]string{{"boss", "admin"}, {"auditor", "ledger_only"}})
+	p := newPage(t, a.url)
+	p.expectError("401", "403")
+	p.open("/")
+	if err := p.eval(`(localStorage.setItem("irmoq_token", `+js(tokens["auditor"])+`), null)`, nil); err != nil {
+		t.Fatal(err)
+	}
+	p.open("/?a#/document/Receipt")
+	p.until("röyxat", `document.querySelectorAll("main tbody tr").length === 1`)
+	p.until("oyna", `(showMovements(metaOf("documents", "Receipt"), `+js(id)+`, "x"), true)`)
+	p.until("provodka", `document.querySelectorAll(".moves-dialog [role=tab]").length === 1 && document.querySelector(".moves-dialog").textContent.replace(/\s/g, "").includes("40000")`)
+}

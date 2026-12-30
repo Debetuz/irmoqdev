@@ -170,11 +170,20 @@ func (a *app) seed() refs {
 // receipt - ötkazilgan kirim hujjati (omborda qty dona bölişi uçun).
 func (a *app) receipt(r refs, qty string) {
 	a.t.Helper()
+	a.receiptID(r, qty, true)
+}
+
+// receiptID - kirim hujjatining id'si; post=false - qoralama.
+func (a *app) receiptID(r refs, qty string, post bool) string {
+	a.t.Helper()
 	id := a.create("/documents/Receipt", map[string]any{
 		"header":   map[string]any{"supplier": r.partner},
 		"sections": map[string]any{"rows": []any{map[string]any{"item": r.item, "quantity": qty, "price": "4000.00"}}},
 	})
-	a.call("POST", "/documents/Receipt/"+id+"/post", map[string]any{}, nil)
+	if post {
+		a.call("POST", "/documents/Receipt/"+id+"/post", map[string]any{}, nil)
+	}
+	return id
 }
 
 // --- sahifa elementlari (JS ifodalari) ---

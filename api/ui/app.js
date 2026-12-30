@@ -1582,8 +1582,10 @@ function trimDecZeros(v) {
 // preloadRefs — havola maydonlari nomlari. rows berilsa (2026-12-01, O2b) — faqat shu qatorlardagi
 // id'lar so'raladi (katta ma'lumotnomani brauzerga to'liq yuklamaslik uchun); berilmasa — avvalgidek to'liq.
 async function preloadRefs(fields, rows) {
-  const names = [...new Set(fields.filter((f) => f.ref_kind === "catalog").map((f) => f.ref_name))];
-  const charts = [...new Set(fields.filter((f) => f.ref_kind === "chart").map((f) => f.ref_name))];
+  // Öqiş huquqi yöq maʼlumotnoma yoki hisoblar rejasi söralmaydi (server 403 beradi): sahifa oçiladi, nom örnida qisqa ID çiqadi.
+  const seen = (group, name) => (state.meta[group] || []).some((x) => x.name === name);
+  const names = [...new Set(fields.filter((f) => f.ref_kind === "catalog" && seen("catalogs", f.ref_name)).map((f) => f.ref_name))];
+  const charts = [...new Set(fields.filter((f) => f.ref_kind === "chart" && seen("charts", f.ref_name)).map((f) => f.ref_name))];
   // Hujjatga havola (2026-12-01, masalan partiya = kirim hujjati): raqamlangan hujjat raqami bilan ko'rinadi.
   const docs = [...new Set(fields.filter((f) => f.ref_kind === "document").map((f) => f.ref_name))]
     .filter((d) => { try { return metaOf("documents", d).numbered; } catch { return false; } });
@@ -2973,7 +2975,7 @@ async function preloadSubcontoLabels() {
   const types = state.meta.subconto_types || [];
   const out = new Map();
   await Promise.all(types.map(async (st) => {
-    const cats = st.refs.filter((r) => r.kind === "catalog").map((r) => r.name);
+    const cats = st.refs.filter((r) => r.kind === "catalog" && (state.meta.catalogs || []).some((c) => c.name === r.name)).map((r) => r.name); // huquq yöq - ID çiqadi
     out.set(st.name, await Promise.all(cats.map(refLabels)));
   }));
   return out;
@@ -2998,13 +3000,14 @@ function infoColumns(ir, refs, withRecorder) {
 // faqat KOD ko'rsatiladi (1C jurnalidagidek, jadval ekranga sig'sin), to'liq
 // nomi — sichqoncha ustida.
 async function accountLabels(chart) {
+  if (!(state.meta.charts || []).some((x) => x.name === chart)) return new Map(); // rejaga huquq yöq - hisob örnida qisqa ID
   const list = await api("GET", `/api/v1/charts/${enc(chart)}`);
   return new Map(list.map((a) => [a.id, { code: a.code, title: a.title }]));
 }
 
 function accountCell(accounts, id) {
   const a = accounts.get(id);
-  return a ? h("span", { title: `${a.code} ${a.title}` }, a.code) : id;
+  return a ? h("span", { title: `${a.code} ${a.title}` }, a.code) : id ? "…" + shortId(id) : "";
 }
 
 function ledgerColumns(lg, accounts, refs, withRecorder, subLabels) {
