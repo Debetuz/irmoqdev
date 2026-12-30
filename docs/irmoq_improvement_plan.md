@@ -251,8 +251,8 @@ Platforma (IRMOQ):
   Endi aniq xato, kenglikda ham: çegara juda uzun matndan saqlaydi, şuning uçun kötarilmadi (Codex 4-qism, 2026-12-30).
 - [x] O10. Sörov tili: `SUBSTRING('abc', &S, 0)` da S eng kiçik int64 bölsa PostgreSQL sig'im xatosi berardi, SQLite - böş matn.
   Endi ikkalasida böş matn: `uzunlik < 1` birinçi tekşiriladi (`storage/sqlgen/gen.go`, `substringArgs`) (Codex 4-qism, 2026-12-30).
-- [ ] O11. YAML `<<: {length: 5.5}` bilan qöşilgan kasr son jim 5 ga aylanadi: `checkIntValues` (`metadata/yamlmsg.go`) `<<` ni
-  körmaydi. Oddiy yozuvdagidek xato bölsin (Codex 4-qism).
+- [x] O11. YAML `<<: {length: 5.5}` bilan qöşilgan kasr son jim 5 ga aylanardi: `checkIntValues` (`metadata/yamlmsg.go`) `<<` ni
+  körmasdi. Endi oddiy yozuvdagidek xato (Codex 4-qism, 2026-12-30).
 - [x] O12. Skriptda `immutable(5) == decimal("5")` - false, `1 / immutable(0)` esa nolga böliş tekşiruvidan ötib ketardi.
   `immutable(...)` ikkala tekşiruv röyxatiga qöşildi (`businesslogic/safeops.go`) (Codex 4-qism, 2026-12-30).
 

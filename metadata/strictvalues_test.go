@@ -26,6 +26,49 @@ func strictConst(line string) map[string]string {
 	return map[string]string{"constants.yaml": "kind: constants\nconstants:\n  - " + line + "\n"}
 }
 
+// O11: `<<` bilan qöşilgan kasr ham oddiy yozuvdagidek xato; ustun kalit bekor qilgan qiymat esa tekşirilmaydi.
+func TestStrictValues_MergedInt(t *testing.T) {
+	const bad = "\"length\" butun son bölişi kerak: 5.5"
+	numbering := func(body string) map[string]string {
+		return map[string]string{"documents/y.yaml": "kind: document\nname: Y\nheader:\n  - {name: note, type: string, length: 20}\nnumbering:\n  prefix: A\n" + body}
+	}
+	for _, c := range []struct {
+		name  string
+		files map[string]string
+		want  string // böş - xatosiz
+		value int
+	}{
+		{"xarita", strictField("{name: a, type: string, <<: {length: 5.5}}"), "5-qator: " + bad, 0},
+		{"röyxat, birinçisi kasr", strictField("{name: a, type: string, <<: [{length: 5.5}, {length: 7}]}"), "5-qator: " + bad, 0},
+		{"içma-iç", strictField("{name: a, type: string, <<: {<<: {length: 5.5}}}"), "5-qator: " + bad, 0},
+		{"langar", strictField("&f {name: a, type: string, length: 5.5}\n  - {<<: *f, name: b}"), "5-qator: " + bad, 0},
+		{"boşqa böğin", numbering("  <<:\n    length: 5.5\n"), "8-qator: " + bad, 0},
+		{"oçiq kalit keyin", strictField("{name: a, type: string, <<: {length: 5.5}, length: 9}"), "", 9},
+		{"oçiq kalit oldin", strictField("{name: a, type: string, length: 9, <<: {length: 5.5}}"), "", 9},
+		{"röyxat, birinçisi butun", strictField("{name: a, type: string, <<: [{length: 7}, {length: 5.5}]}"), "", 7},
+		{"içma-iç, yaqini butun", strictField("{name: a, type: string, <<: {<<: {length: 5.5}, length: 7}}"), "", 7},
+		{"butun qiymatli kasr yozuvi", strictField("{name: a, type: string, <<: {length: 5.0}}"), "", 5},
+		{"özini özi qöşgan langar", strictField("&f {name: a, type: string, length: 5, <<: *f}"), "contains itself", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			reg, err := loadFiles(c.files)
+			if c.want != "" {
+				if err == nil || !strings.Contains(err.Error(), c.want) {
+					t.Fatalf("%v, kutilgan %q", err, c.want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := reg.Catalogs["Items"].Attributes
+			if n := at[len(at)-1].Length; n != c.value {
+				t.Errorf("length = %d, kutilgan %d", n, c.value)
+			}
+		})
+	}
+}
+
 func TestStrictValues(t *testing.T) {
 	doc := func(section string) map[string]string {
 		return map[string]string{"documents/y.yaml": "kind: document\nname: Y\nheader:\n  - {name: note, type: string, length: 20}\ntabular_sections:\n  " + section + ":\n    - {name: n, type: int}\n"}

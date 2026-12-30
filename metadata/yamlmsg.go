@@ -116,18 +116,44 @@ func checkIntValues(el errorList, key string, node *yaml.Node, t reflect.Type) b
 			ok = checkIntValues(el, key, c, t.Elem()) && ok
 		}
 	case node.Kind == yaml.MappingNode && t.Kind() == reflect.Map:
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			ok = checkIntValues(el, node.Content[i].Value, node.Content[i+1], t.Elem()) && ok
-		}
+		eachYAMLPair(node, map[string]bool{}, func(k string, v *yaml.Node) {
+			ok = checkIntValues(el, k, v, t.Elem()) && ok
+		})
 	case node.Kind == yaml.MappingNode && t.Kind() == reflect.Struct:
-		for i := 0; i+1 < len(node.Content); i += 2 {
-			k := node.Content[i].Value
+		eachYAMLPair(node, map[string]bool{}, func(k string, v *yaml.Node) {
 			if _, ft, found := yamlField(t, k); found {
-				ok = checkIntValues(el, k, node.Content[i+1], ft) && ok
+				ok = checkIntValues(el, k, v, ft) && ok
 			}
-		}
+		})
 	}
 	return ok
+}
+
+// eachYAMLPair - xaritaning amaldagi kalitlari, `<<` bilan qöşilganlari ham (O11). Ustunlik yaml.v3 dagidek: avval oçiq
+// yozilgan kalit, `<<: [a, b]` da esa oldingisi. Özini özi qöşgan langarni yaml.v3 oldinroq, öqişda rad etadi.
+func eachYAMLPair(node *yaml.Node, seen map[string]bool, f func(key string, value *yaml.Node)) {
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	if node.Kind == yaml.SequenceNode {
+		for _, c := range node.Content {
+			eachYAMLPair(c, seen, f)
+		}
+		return
+	}
+	var merge *yaml.Node
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		k, v := node.Content[i], node.Content[i+1]
+		if k.ShortTag() == "!!merge" {
+			merge = v
+		} else if !seen[k.Value] {
+			seen[k.Value] = true
+			f(k.Value, v)
+		}
+	}
+	if merge != nil {
+		eachYAMLPair(merge, seen, f)
+	}
 }
 
 // documentIntsOK - butun faylni checkIntValues bilan tekşiradi.

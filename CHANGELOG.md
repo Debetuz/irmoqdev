@@ -45,6 +45,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   berardi. Endi SQLite'dagidek böş matn qaytadi.
 - **Skriptda `format` (O9).** `format("%.1001f", decimal("1.5"))` `2` berardi: 1000 dan katta aniqlik 0 deb olinardi, 1000 dan katta
   kenglik esa taşlab ketilardi. Endi decimal qiymatda ikkalasi ham aniq xato beradi. 1000 va undan kiçigi özgarmadi.
+- **YAML'da `<<` bilan qöşilgan kasr son (O11).** `<<: {length: 5.5}` xatosiz 5 ga aylanardi. Endi `length: 5.5` dagidek «butun son
+  bölişi kerak» xatosi qatori bilan çiqadi; şunday yozuvi bor konfiguratsiya tuzatilmaguniça oçilmaydi.
 
 ## 0.63.6 (2026-12-30)
 
