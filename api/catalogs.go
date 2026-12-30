@@ -62,6 +62,10 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	known := fieldMap(cat.Attributes)
+	// Foydalanuvçi yuborgan maydonlar böyiça: quyida töldiriladigan böş qiymat - uning yozişi emas (O17).
+	if !s.writeHiddenOK(w, r, metadata.PermCatalogs, cat.Name, raw) {
+		return
+	}
 	if err := catalogCreateDefaults(cat, raw); err != nil {
 		writeError(w, err)
 		return
@@ -72,9 +76,6 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !s.writeHiddenOK(w, r, metadata.PermCatalogs, cat.Name, fields) {
-		return
-	}
 	if !s.rowWriteOK(r, metadata.PermCatalogs, cat.Name, nil, fields) {
 		writeRowForbidden(w, nil)
 		return

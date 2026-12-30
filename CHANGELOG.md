@@ -5,6 +5,15 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+**Tuzatildi**
+
+- **Yaşirin maydoni bor rol maʼlumotnomaga yangi element qöşa oladi (O17).** Rolda `hidden_fields` bölsa, ixtiyoriy yaşirin
+  maydon yuborilmaganda ham element yozilmasdi (403): platforma uni özi böş qiymat bilan töldirib, keyin foydalanuvçi yozdi
+  deb hisoblardi. Endi böş qiymat yoziladi, javobda maydon körinmaydi. Yaşirin maydonni foydalanuvçining özi yuborsa,
+  avvalgidek 403.
+
 ## 0.63.5 (2026-12-30)
 
 **Yangilaşdan oldin**

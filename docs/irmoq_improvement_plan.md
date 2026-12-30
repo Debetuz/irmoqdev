@@ -59,9 +59,9 @@ Platforma (IRMOQ):
 - [ ] O16. Şaxsiy sozlamalar (`user:<login>:...`, `api/user_settings.go`), SI qoralamalari (`a.User`, `api/ai_actions.go`) va takroriy
   sörov himoyasi (`api/idempotency.go`) hisobga emas, login matniga bog'langan. Login öçirilib, şu nom bilan yangisi oçilsa,
   eskisining sozlamasi va saqlangan javobi yangi xodimga ötadi. Hisobning özgarmas belgisiga bog'lansin.
-- [ ] O17. Maʼlumotnomada yaşirin maydoni bor rol yangi element yarata olmaydi (403), maydon ixtiyoriy bölsa va sörovda berilmasa
-  ham: `catalogCreateDefaults` uni böş qiymat bilan töldiradi, `writeHiddenOK` esa buni yoziş deb hisoblaydi (`api/catalogs.go`).
-  Tekşiruv faqat foydalanuvçi yuborgan maydonlarga qaralsin.
+- [x] O17. Maʼlumotnomada yaşirin maydoni bor rol yangi element yarata olmasdi (403), maydon ixtiyoriy bölsa va sörovda berilmasa
+  ham: `catalogCreateDefaults` uni böş qiymat bilan töldirardi, `writeHiddenOK` esa buni yoziş deb hisoblardi (`api/catalogs.go`).
+  Endi tekşiruv töldirişdan oldin, foydalanuvçi yuborgan maydonlar böyiça. Test: `TestCatalogCreate_HiddenField` (hali çiqmagan).
 - [x] O18. `TestIntegration_SequenceMark` PostgreSQL yöq joyda SKIP örniga yiqiladi: iç test taşqi testning `t.Skip` ini çaqiradi
   (`api/sequence_test.go`). Endi baza har iç testda öz `t` si bilan oçiladi, PostgreSQL yöq bölsa taşqi test boşida SKIP böladi.
 - [ ] O19. Qayta ötkazişni hujjatlarni oldindan bekor qilmasdan bajariş: yangi harakatlar alohida hisoblanadi va hammasi bir
