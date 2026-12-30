@@ -6725,3 +6725,14 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - Amal qatorni bermagan bölsa, avvalgidek joriy yozuv öqiladi: masalan `external_reset` hujjatni öqimaydi.
 - **Rad etilgan**: hodisani amal tranzaksiyasi içida yoziş. Tarix yozilmasa ham asosiy amal ötişi kerak, PostgreSQL esa
   xatodan keyin butun tranzaksiyani bekor qiladi.
+## Bitta bazada ikki server va almaşuv (2026-12-30)
+
+- **Hodisa (O23).** Bir server almaşuv xabarini qabul qilayotganda hujjat vaqtinça bekor qilingan böladi. Ikkinçi server şu payt
+  uçinçi bazaga xabar bersa, hujjat u yerga qoralama yoki natijasi nomaʼlum «ötkazilgan» bölib ketardi.
+- **Qaror.** Tiklaş yozuvi (`unposted/`) bor hujjat kiradigan xabar berilmaydi: 409, yuborilgan raqam surilmaydi. Bitta serverda ham
+  çiqariş qabul tugaşini kutadi. Narxi: qabul qilayotgan server öçib qolsa çiqariş 10-15 daqiqa rad etiladi.
+- **Navbatdan çiqqan hujjatning özi ham yoziladi**: jurnal uçinçi bazani xabardor qiladi, parallel qölda ötkaziş esa versiyada
+  töxtaydi. Rad etilgan: navbat qulfini ötkaziş `COMMIT` igaça uşlaş - uçinçi bazani baribir tuzatmasdi.
+- **Rad etilgan**: (a) natijani kutmay ötkazilgan deb yuboriş va keyin tuzatiş: uçinçi baza taşqi xabarni (`outbox`) yuborib ulguradi,
+  uni qaytarib bölmaydi; (b) hujjatni xabardan tuşirib qoldiriş: unga havola qilgan hujjat oldin yetib borişi mumkin.
+- **O25.** Izsiz navbat (0.61) ötkazilgan mazmunni bilmaydi: qölda ötkazişga şu bazadagi kelişuv şart. «Davom etiş» qoidasi özgarmadi.
