@@ -373,12 +373,24 @@ Sörovlar tezligi: 1C vaqtinçalik jadvallari örniga (2026-12-31, infostart.ru/
   (b) `docs/query_language.md` da aytilsin: `Balance(&AsOf)` şu lahzadagi harakatlarni ham oladi (`period <= AsOf`), 1C'dagi `Остатки(&Период)` olmaydi.
 
 Obyekt oynasida skriptlar (2026-12-31, OneBase'ning "Modules" vkladkasi bilan solişturildi, kodi `90ba2c0`):
-- [ ] O104. Örtaça. Obyekt oynasida bitta «Skriptlar» vkladkasi: çapda hamma hodisa va skript joylari röyxati (kodi borlari belgilangan), öngda katta
+- [ ] O104. Örtaça. `[Opus 5.6, high]` Obyekt oynasida bitta «Skriptlar» vkladkasi: çapda hamma hodisa va skript joylari röyxati (kodi borlari belgilangan), öngda katta
   muharrir. Hozir ular «Harakatlar», «Asosida kiritiş», «Maketlar» va «Boşqa» vkladkalariga tarqalgan, `form_commands` va `post_external` esa faqat
   YAML matnida tahrirlanadi. YAML tuzilmasi özgarmaydi; saqlanmagan kod vkladka almaşganda yöqolmaydi, hodisalar röyxati serverdagi kontekstlardan olinadi.
-- [ ] O105. Past, O104 dan keyin. Obyektning öz moduli (OneBase va 1C'dagi "Модуль менеджера" örni): şu vkladkadan `modules/<obyekt>.tengo`
+- [ ] O105. Past, O104 dan keyin. `[Opus 5.6, medium]` Obyektning öz moduli (OneBase va 1C'dagi "Модуль менеджера" örni): şu vkladkadan `modules/<obyekt>.tengo`
   oçiladi yoki yaratiladi, qayerdan `import` qilingani körinadi. Yangi mexanizm yöq, `Документы.X.Метод()` uslubidagi çaqiruv olinmaydi.
   Yozilayotganda boşqa obyektga ham yozadigan hodisa (OneBase `ПриЗаписи`) boşlanmaydi: huquq, almaşuv va qulflarga taʼsiri uçun alohida qaror kerak.
+
+Bosma şakllar: OneBase bilan solişturiş (2026-12-31, manba `90ba2c0`). Vizual muharrir bizda bor («Макеты» vkladkasi, `layoutEditor`, `api/ui/configurator.js`),
+yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel yöli (O109) köpçilikka yetadi.
+- [ ] O106. Örtaça. `[Sonnet 5.6, medium]` Vkladka nomi «Макеты» örniga «Bosma şakllar» (4 tilda), konfiguratsiya daraxtida hamma hujjatlarning bosma şakllari bitta guruhda. Şakl
+  bosilganda muharrirning öşa şakli oçiladi: hozir `objChildren` dagi `tab: "text"` sababli YAML matni oçiladi. Şakli yöq hujjatda ham «Qöşiş» körinadi.
+- [ ] O107. Örtaça. `[Opus 5.6, high; Codex tekşiruvi]` Muharrirda «Köriş» tugmasi: tanlangan hujjat bilan HTML va PDF, saqlamasdan. Maydon huquqlari va `row_access` haqiqiy çop etişdagidek.
+- [ ] O108. Örtaça. `[Opus 5.6, high; Codex tekşiruvi]` Maketda (`metadata/printlayout.go`, `internal/printdoc`): rasm (logotip), kataklarni pastga birlaştiriş, har sahifada takrorlanadigan
+  jadval şapkasi, `{sum:rows.amount}` (hozir faqat Excel blankda bor). Brauzer va PDF körinişi bir xil qolsin.
+- [ ] O109. Past, O108 dan keyin. `[Opus 5.6, high]` Excel blankni Konfiguratordan yuklaş (hozir faqat faylni qölda qöyib, YAML'da `template:` yozib ulanadi) va tayyor
+  blankdan maket yasaş: matn, birlaştiriş, çegara, ustun kengligi köçadi, köçmagani röyxat bölib körsatiladi. Blank özi ham saqlanadi.
+- [ ] O110. Past. `[Opus 5.6, medium]` Maʼlumotnoma uçun bosma şakl (narxnoma, kartoçka): hozir `print_forms:` faqat hujjatda va `document_extension` da. Yangi `kind` yöq,
+  maʼlumotnomaning ixtiyoriy bölimi böladi.
 
 Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
