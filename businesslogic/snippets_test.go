@@ -58,7 +58,11 @@ func TestSnippets(t *testing.T) {
 		})
 		walkTengo(f, func(n parser.Node) {
 			id, ok := n.(*parser.Ident)
-			if !ok || local[id.Name] || placeholders[id.Name] || id.Name == "_" {
+			if !ok || local[id.Name] || id.Name == "_" {
+				return
+			}
+			// Kiritiladigan joydagi söz ham çinakam nom bölsa (id, user), şu kontekstda işlaşi kerak.
+			if placeholders[id.Name] && !slices.ContainsFunc(LangRef, func(it LangItem) bool { return it.Name == id.Name && it.Kind != "method" }) {
 				return
 			}
 			for _, ctx := range s.Contexts {

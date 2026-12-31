@@ -392,7 +392,7 @@ function queryAt(ed) {
   const model = ed.getModel(), pos = ed.getPosition(), yaml = model.getLanguageId() === YAML_LANG;
   if (yaml && !scriptBlock(model, pos.lineNumber)) {
     const b = literalBlock(model, pos.lineNumber, (key) => key === "query");
-    if (!b || !b.literal) return null;
+    if (!b || !b.literal || b.empty) return null;
     const lines = [];
     for (let i = b.from; i <= b.to; i++) lines.push(model.getLineContent(i).slice(b.indent.length));
     const text = lines.join("\n");

@@ -563,8 +563,9 @@ function registerYamlLanguage() {
 
 const SCRIPT_HOOKS = ["before_write", "post_question", "before_delete", "before_unpost", "on_open"];
 
-// scriptBlock - YAML'da kursor turgan skript bloki: {key, parents, from, to, indent, literal} yoki null. from-to - blok
-// matni qatorlari (1 dan), indent - ularning umumiy boşlig'i; literal - `|` (tekislaş mumkin; `>` qatorlarni birlaştiradi).
+// scriptBlock - YAML'da kursor turgan skript bloki: {key, parents, from, to, indent, literal, empty} yoki null. from-to - blok
+// matni qatorlari (1 dan), indent - ularning umumiy boşlig'i; literal - `|` (tekislaş mumkin; `>` qatorlarni birlaştiradi);
+// empty - matn hali yöq (to maʼnosiz).
 function scriptBlock(model, lineNo) {
   return literalBlock(model, lineNo, (key, parents) => /script/.test(key) || SCRIPT_HOOKS.includes(key) || parents.includes("on_change"));
 }
@@ -577,8 +578,10 @@ function literalBlock(model, lineNo, accept) {
     const l = model.getLineContent(i);
     if (!l.trim() || ind(l) >= curInd) continue;
     curInd = ind(l);
-    const m = /^\s*(?:-\s+)?([\w.]+)\s*:\s*([|>])[-+]?\d*\s*$/.exec(l);
-    if (m) {
+    const m = /^(\s*(?:-\s+)?)([\w.]+)\s*:\s*([|>])[-+]?(\d?)[-+]?(?:\s+#.*|\s*)$/.exec(l);
+    // Çekiniş kalitdan sanaladi: `- script: |` da keyingi `method:` blokka kirmaydi, `|2` da kenglik aytilgan.
+    const keyInd = m ? m[1].length : 0, fixed = m && m[4] ? keyInd + Number(m[4]) : 0;
+    if (m && (!cur.trim() || ind(cur) > keyInd)) {
       const parents = [];
       let top = curInd;
       for (let j = i - 1; j >= 1 && top > 0; j--) {
@@ -586,18 +589,17 @@ function literalBlock(model, lineNo, accept) {
         const k = /^\s*(?:-\s+)?([\w.]+)\s*:/.exec(p);
         if (k && ind(p) < top) { parents.unshift(k[1]); top = ind(p); }
       }
-      const key = m[1];
+      const key = m[2];
       if (accept(key, parents)) {
-        let to = i, width = 0;
+        let to = i, width = fixed;
         for (let j = i + 1; j <= model.getLineCount(); j++) {
           const s = model.getLineContent(j);
           if (!s.trim()) continue;
-          if (ind(s) <= curInd) break;
+          if (ind(s) <= keyInd) break;
           width = width || ind(s);
           to = j;
         }
-        return to > i ? { key, parents, from: i + 1, to, indent: " ".repeat(width), literal: m[2] === "|" }
-          : { key, parents, from: i + 1, to: i + 1, indent: "", literal: false };
+        return { key, parents, from: i + 1, to: Math.max(to, i + 1), indent: " ".repeat(width || keyInd + 2), literal: m[3] === "|", empty: to === i };
       }
     }
     if (curInd === 0) break;
@@ -612,7 +614,9 @@ function scriptContexts(model, lineNo) {
   if (model.getLanguageId() !== YAML_LANG) return tengoContexts(model.getValue());
   const b = scriptBlock(model, lineNo);
   if (!b) return tengoContexts(model.getValue());
-  return hookContexts(b.key, b.parents) || tengoContexts(model.getValue());
+  const kind = tengoContexts(model.getValue());
+  if (b.key === "script_inline" && kind && !kind.includes("posting")) return kind; // işlov, HTTP servis
+  return hookContexts(b.key, b.parents) || kind;
 }
 
 function hookContexts(key, parents) {
@@ -633,7 +637,7 @@ async function formatScript(ed) {
   let from = 1, to = model.getLineCount(), indent = "";
   if (lang === YAML_LANG) {
     const b = scriptBlock(model, ed.getPosition().lineNumber);
-    if (!b || !b.literal) { setStatus(t("cfg.format_no_script"), "err"); return; }
+    if (!b || !b.literal || b.empty) { setStatus(t("cfg.format_no_script"), "err"); return; }
     ({ from, to, indent } = b);
   } else if (lang !== "tengo") {
     setStatus(t("cfg.format_no_script"), "err");
@@ -649,7 +653,7 @@ async function formatScript(ed) {
   try {
     res = await api("POST", "/api/v1/configurator/format", { text });
   } catch (err) { setStatus(err.message, "err"); alert(err.message); return; }
-  if (model.isDisposed() || model.getVersionId() !== version) { setStatus(t("cfg.format_changed"), "err"); return; }
+  if (model.isDisposed() || ed.getModel() !== model || model.getVersionId() !== version) { setStatus(t("cfg.format_changed"), "err"); return; }
   if (res.text === text) { setStatus(t("cfg.format_same"), "ok"); return; }
   const out = res.text.split("\n").map((l) => (l === "" ? "" : indent + l)).join(model.getEOL());
   ed.pushUndoStop();
@@ -662,7 +666,8 @@ async function formatScript(ed) {
 async function openSnippets(ed) {
   const model = ed.getModel();
   const pos = ed.getPosition();
-  if (model.getLanguageId() === YAML_LANG && !scriptBlock(model, pos.lineNumber)) { setStatus(t("cfg.format_no_script"), "err"); return; }
+  const yaml = model.getLanguageId() === YAML_LANG, version = model.getVersionId();
+  if (yaml && !(scriptBlock(model, pos.lineNumber) || {}).literal) { setStatus(t("cfg.format_no_script"), "err"); return; }
   const ref = await loadLangRef();
   const ctx = scriptContexts(model, pos.lineNumber);
   const list = el("div", { class: "snip-list" });
@@ -672,12 +677,29 @@ async function openSnippets(ed) {
       type: "button", "data-snip": s.id,
       onclick: () => {
         dlg.close();
+        if (model.isDisposed() || ed.getModel() !== model || model.getVersionId() !== version) { setStatus(t("cfg.format_changed"), "err"); return; }
         ed.focus();
-        if (model.getLineContent(pos.lineNumber).slice(0, pos.column - 1).trim()) ed.trigger("irmoq", "editor.action.insertLineAfter", null);
+        ed.setPosition(pos);
+        const line = model.getLineContent(pos.lineNumber);
+        if (line.trim()) ed.trigger("irmoq", line.slice(0, pos.column - 1).trim() ? "editor.action.insertLineAfter" : "editor.action.insertLineBefore", null);
+        if (yaml) padScriptLine(ed);
         ed.getContribution("snippetController2").insert(s.body);
       },
     }, el("b", null, t("cfg.snip_" + s.id)), el("pre", null, snippetPreview(s.body))));
   }
+}
+
+// padScriptLine - YAML skript blokidagi böş qator çekinişi bloknikidan kam bölsa töldiriladi, aks holda qöyilgan matn blokdan
+// taşqarida qolib, YAML buziladi. Oçiq qavsdan keyin bir pog'ona içkari.
+function padScriptLine(ed) {
+  const model = ed.getModel(), n = ed.getPosition().lineNumber, line = model.getLineContent(n), b = scriptBlock(model, n);
+  if (!b || line.trim() || line.length >= b.indent.length) return;
+  let up = n - 1;
+  while (up >= b.from && !model.getLineContent(up).trim()) up--;
+  const above = up >= b.from ? model.getLineContent(up) : "";
+  const pad = above ? /^\s*/.exec(above)[0] + (/[{([]\s*$/.test(above) ? "  " : "") : b.indent;
+  ed.executeEdits("irmoq.snippet", [{ range: new monaco.Range(n, 1, n, line.length + 1), text: pad }]);
+  ed.setPosition({ lineNumber: n, column: pad.length + 1 });
 }
 
 // snippetPreview - namuna matni: ${1:nom} -> nom, $0 - yo'q.

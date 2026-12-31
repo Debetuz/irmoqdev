@@ -23,6 +23,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 **Tuzatildi**
 
+- Konfigurator YAML'dagi `script_inline: |2`, `|2-` va `| # izoh` bloklarini ham töğri taniydi. Röyxat bandidagi blokdan keyingi kalit
+  (`method:`) endi skript deb olinmaydi.
 - **Debugger.** `} else {` bilan bir qatorda turgan amalda töxtaş nuqtasi işlamasdi, BOM bilan boşlangan modulga esa umuman kirib
   bölmasdi. Tezlik ölçovi ham şu qatorlarni endi töğri sanaydi.
 - YAML fayldagi `before_write`, `before_delete`, `before_unpost`, `post_question`, `on_open` va `on_change` bloklarida
