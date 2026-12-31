@@ -190,9 +190,10 @@ func (p *page) sent(what, want string) {
 	}
 }
 
-// Hujjat formasining boşqa amallari: ötkaziş, forma buyrug'i, saqlanmagan özgariş ogohlantirişi, yarimta qoralama.
-func TestUI_HalfTypedDateActions(t *testing.T) {
-	a := startAppWith(t, func(dir string) {
+// halfDateApp - sarlavhasi, jadvali, forma buyrug'i va on_change'i bor hujjat.
+func halfDateApp(t *testing.T) *app {
+	t.Helper()
+	return startAppWith(t, func(dir string) {
 		text := "kind: document\nname: Visit\nincomplete_drafts: true\nheader:\n  - {name: due, type: timestamp, optional: true}\n  - {name: note, type: string, length: 50, optional: true}\n" +
 			"tabular_sections:\n  steps:\n    - {name: at, type: timestamp, optional: true}\n    - {name: title, type: string, length: 50, optional: true}\n" +
 			"on_change:\n  note: |\n    if header.note == \"qator\" {\n      clear_rows(\"steps\")\n      add_row(\"steps\", {title: \"x\"})\n      add_row(\"steps\", {title: \"y\"})\n    }\n" +
@@ -201,6 +202,11 @@ func TestUI_HalfTypedDateActions(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// Hujjat formasining boşqa amallari: ötkaziş, forma buyrug'i, saqlanmagan özgariş ogohlantirişi, yarimta qoralama.
+func TestUI_HalfTypedDateActions(t *testing.T) {
+	a := halfDateApp(t)
 	id := a.create("/documents/Visit", map[string]any{"header": map[string]any{"date": "2026-03-01T10:00:00Z", "note": "a"}})
 	p := newPage(t, a.url)
 	due := field("documents", "Visit", "due")
@@ -239,6 +245,37 @@ func TestUI_HalfTypedDateActions(t *testing.T) {
 	marked("ötkaziş", date)
 	p.until("sabab", `document.querySelector("main .alert.err")?.textContent.includes(t("errmsg.datetime_partial", { label: t("doc.col_date") }))`)
 	p.sent("ötkaziş", "0")
+
+	// Qatorda faqat çala sana bor: qoralama ham uni böş qator deb taşlab yubormaydi.
+	open()
+	if p.str(`!!`+cell(0, 0)) != "true" {
+		p.click("qator qöşiş", byText("main button", `t("common.add_row")`))
+	}
+	p.halfDate("qatordagi sana", cell(0, 0))
+	p.countSent("/documents/Visit")
+	p.click("saqlaş", cmd("save"))
+	marked("qator", cell(0, 0))
+	p.sent("qoralama", "0")
+}
+
+// Server javobini kutayotganda yozila boşlagan sana: buyruq, on_change va jonli yangilaş uni öçirib yubormaydi.
+func TestUI_HalfTypedDateLateAnswer(t *testing.T) {
+	a := halfDateApp(t)
+	id := a.create("/documents/Visit", map[string]any{"header": map[string]any{"date": "2026-03-01T10:00:00Z", "note": "a"}})
+	p := newPage(t, a.url)
+	due := field("documents", "Visit", "due")
+	marked := func(what, el string) {
+		t.Helper()
+		p.until(what+": maydon belgilandi", `(() => { const e = `+el+`; return !!e && e.getAttribute("aria-invalid") === "true"; })()`)
+	}
+	open := func() {
+		t.Helper()
+		p.do(`dirtyGuard = null`)
+		p.open("/#/document/Visit")
+		p.until("röyxat", `!document.querySelector('main [data-cmd="save"]')`)
+		p.open("/#/document/Visit/" + id)
+		p.until("forma", `!!`+due+` && dirtyGuard?.snap instanceof Map`)
+	}
 
 	// Buyruq javobi kelguniça yozila boşlagan sana: natija qöyilmaydi, yozilgani joyida.
 	addRow := func() {
@@ -301,15 +338,6 @@ func TestUI_HalfTypedDateActions(t *testing.T) {
 	half("jonli yangilaş", from)
 	p.do(from + `.value = ""`)
 	p.until("keyin yangilandi", `!!`+from+` && !`+from+`.dataset.old`)
-
-	// Qatorda faqat çala sana bor: qoralama ham uni böş qator deb taşlab yubormaydi.
-	open()
-	addRow()
-	p.halfDate("qatordagi sana", cell(0, 0))
-	p.countSent("/documents/Visit")
-	p.click("saqlaş", cmd("save"))
-	marked("qator", cell(0, 0))
-	p.sent("qoralama", "0")
 }
 
 // Kassa: tölov boşida ham, xatodan keyingi «Qayta uriniş» da ham çala sana tekşiriladi.

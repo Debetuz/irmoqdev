@@ -344,6 +344,9 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   yopilsa, yozayotgani yarmida qolişi mumkin. Yeçim varianti: `Server.Shutdown` (`api/shutdown.go`) ularni ham kutsin.
 
 Savdo konfiguratsiyasi:
+- [ ] O93. Past (2026-12-31, kompyuter yuklanganda 40 tadan 1-2). Sahifa töliq qayta oçilganda eski jonli oqim (`/api/v1/events`) har doim ham darhol
+  uzilmaydi: `pagehide` da `abort()` bor (`app.js`), lekin yuklama ostida brauzer uni keçiktiradi. 6 ta oqim yig'ilsa sahifa sörovlari
+  qotadi. Yeçim varianti: server şu brauzer oynasining oldingi oqimini özi yopsin (oyna belgisi `sessionStorage` da).
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).
 - [x] S2. Qaytarişda qoldiq `Returnable` registridan, qulf va Smart Retry bilan (`balances.Returnable.get`).
 - [x] S3. Inventarizatsiya qoldiqni hujjat sanasidagi holat böyiça oladi.
