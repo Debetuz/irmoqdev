@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -154,7 +155,7 @@ func (s *Server) handleInfoRegisterWrite(w http.ResponseWriter, r *http.Request)
 				return
 			}
 		}
-		err = s.Store.Insert(r.Context(), rec)
+		err = s.insertDated(r.Context(), []storage.Record{rec})
 	} else {
 		status = http.StatusOK
 		err = s.Store.Upsert(r.Context(), rec, infoDimNames(ir))
@@ -177,6 +178,26 @@ func (s *Server) handleInfoRegisterWrite(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, status, expandChars(recordJSON(recs[0]), charFieldNames(ir.Fields)))
+}
+
+// insertDated - davriy registrga qölda yozilgan qatorlar (hammasi yoki heç biri). Taqiqlaş sanasi Commit oldidan, sozlamalarning
+// umumiy qulfi ostida qayta tekşiriladi: yozuvdan oldingi tekşiruvdan keyin davr yopilgan bölişi mumkin (O49, AGENTS 86).
+func (s *Server) insertDated(ctx context.Context, recs []storage.Record) error {
+	return s.inTx(ctx, func(tx storage.Tx) error {
+		if err := writeAllTx(ctx, tx, recs, nil); err != nil {
+			return err
+		}
+		if err := storage.GuardSettings(ctx, tx, false); err != nil {
+			return err
+		}
+		var first time.Time
+		for _, rec := range recs {
+			if p, ok := rec.Fields["period"].(time.Time); ok && (first.IsZero() || p.Before(first)) {
+				first = p
+			}
+		}
+		return storage.CheckPeriodLock(ctx, tx, first)
+	})
 }
 
 // POST /api/v1/info-registers/{name}/slice-last — tana: {"keys": [{"item":

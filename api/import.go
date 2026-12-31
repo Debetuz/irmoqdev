@@ -598,7 +598,7 @@ func (s *Server) handleInfoRegisterImport(w http.ResponseWriter, r *http.Request
 	}
 	if !req.DryRun && len(recs) > 0 {
 		if ir.Periodic {
-			if err := s.insertAll(r, recs); err != nil {
+			if err := s.insertDated(r.Context(), recs); err != nil {
 				writeError(w, fmt.Errorf("import: yozishda xato (hech narsa yozilmadi): %w", err))
 				return
 			}

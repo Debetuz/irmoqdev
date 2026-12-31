@@ -39,10 +39,19 @@ func (s *SchemaRegistry) DerivedLedgers(doc *DocumentDef) []DerivedLedger {
 	if len(charts) == 0 {
 		return nil
 	}
+	return s.mappedLedgers(func(c *ChartOfAccountsDef) bool { return charts[c] })
+}
+
+// MappedLedgers - mapping natijasi yozilişi mumkin bölgan hamma leder, har mapping uçun alohida.
+func (s *SchemaRegistry) MappedLedgers() []DerivedLedger {
+	return s.mappedLedgers(func(*ChartOfAccountsDef) bool { return true })
+}
+
+func (s *SchemaRegistry) mappedLedgers(source func(*ChartOfAccountsDef) bool) []DerivedLedger {
 	var out []DerivedLedger
 	for _, mn := range sortedKeys(s.ChartsOfAccountsMappings) {
 		m := s.ChartsOfAccountsMappings[mn]
-		if !charts[m.SourceChart()] {
+		if !source(m.SourceChart()) {
 			continue
 		}
 		for _, ln := range sortedKeys(s.AccountingRegisters) {
