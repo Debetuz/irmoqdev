@@ -45,10 +45,10 @@ const (
 	debugAbandoned = 5 * time.Minute
 )
 
-var errDebugStopped = errors.New("otladka to'xtatildi")
+var errDebugStopped = errors.New("debugger to'xtatildi")
 
 // errDebugState - buyruq sessiya holatiga mos emas (409).
-var errDebugState = errors.New("otladka holati")
+var errDebugState = errors.New("debugger holati")
 
 type debugBreakpoint struct {
 	File      string `json:"file"` // businesslogic.DebugFile.Name
@@ -337,7 +337,7 @@ func (r *debugRegistry) add(d *debugSession) error {
 		x.mu.Unlock()
 	}
 	if active >= debugMaxSessions {
-		return fmt.Errorf("%w: faol otladka sessiyalari juda ko'p (%d), avvalgilarini to'xtating", errDebugState, active)
+		return fmt.Errorf("%w: faol debugger sessiyalari juda ko'p (%d), avvalgilarini to'xtating", errDebugState, active)
 	}
 	r.sessions[d.id] = d
 	return nil
@@ -393,7 +393,7 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 func (s *Server) debugSession(w http.ResponseWriter, r *http.Request) *debugSession {
 	d := s.debug.get(r.PathValue("sid"))
 	if d == nil {
-		writeError(w, fmt.Errorf("%w: otladka sessiyasi topilmadi (tugagan yoki muddati o'tgan)", storage.ErrNotFound))
+		writeError(w, fmt.Errorf("%w: debugger sessiyasi topilmadi (tugagan yoki muddati o'tgan)", storage.ErrNotFound))
 	}
 	return d
 }

@@ -234,7 +234,7 @@ func (s *Server) debugPrepare(r *http.Request, o debugObject, req debugStartRequ
 	case o.proc != nil:
 		return s.debugProcessor(r, o.proc, req.Params)
 	case strings.TrimSpace(o.script.src) == "":
-		return nil, fmt.Errorf("%s: otladka qilinadigan skript yöq", req.Name)
+		return nil, fmt.Errorf("%s: debugger uçun skript yöq", req.Name)
 	case o.script.Input:
 		if req.Input == nil {
 			in, err := s.debugTemplate(r, o, req.ID)
