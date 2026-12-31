@@ -276,7 +276,7 @@ func run(ctx context.Context, schemaDir, backend, dsn, addr, lang string, applyD
 	srv.LogStorageAdvice()
 	srv.RestoreUnposted(ctx, log.Printf) // oldingi safar yarmida uzilgan tahrir (0.62): hammasidan oldin
 	// Konfiguratsiya relizi (B50): yangi relizda yangilash ishlovchilari bir marta bajariladi.
-	if err := srv.ApplyAppUpdate(ctx, log.Printf); err != nil {
+	if err := applyAppUpdate(ctx, srv, store, reg, log.Printf); err != nil {
 		return err
 	}
 	// Avtomatik zaxira (2026-12-01, B1): app.yaml -> backup.

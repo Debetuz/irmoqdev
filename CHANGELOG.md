@@ -11,6 +11,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   `outbox.send(...)` xatosiz yöqolardi: ötkazişda faqat asos skriptniki olinardi. Endi hammasi olinadi, tartibi - asos skript,
   keyin kengaytmalar nom böyiça. Kengaytmasida `outbox.send` bor konfiguratsiyada taşqi tizimga xabarlar endi keta boşlaydi.
 - **Radio tugma yozuvi yonida (`view: radio`).** Ikki sözli yozuv tugmadan uzoqlaşib, ikki qatorga bölinardi.
+- **`irmoq run` eski bazani yangi reliz deb belgilamaydi.** Bu rejim mavjud baza tuzilmasini moslaştirmaydi, lekin yangi
+  jadval va ustunlarsiz ham `app.yaml` versiyasini bazaga yozib, yangilaş işlovçilarini bajarardi. Endi tuzilma mos bölmasa
+  reliz özgarmaydi, logda nima yetişmasligi va nima qiliş kerakligi aytiladi. Dasturning .exe siga taʼsiri yöq.
 
 ## 0.64.1 (2026-12-30)
 
