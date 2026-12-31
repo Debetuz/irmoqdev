@@ -21,13 +21,13 @@ import (
 //
 // {sum:rows.amount} - ustun yiğindisi, son til namunasida.
 //
-//	GET /api/v1/documents/{name}/{id}/print-values?form=Invoice&lang=ru -> {"values": {"customer.tin": "...", ...}}
+//	GET /api/v1/{documents|catalogs}/{name}/{id}/print-values?form=Invoice&lang=ru -> {"values": {"customer.tin": "...", ...}}
 //
 // Havola bo'ylab o'qishda har pog'onada ma'lumotnomani o'qish ruxsati, qator cheklovi va yashirin
 // rekvizitlar tekshiriladi: ruxsat bo'lmasa qiymat bo'sh (xato emas - hujjatning o'zi o'qilgan).
 
 func (s *Server) handlePrintValues(w http.ResponseWriter, r *http.Request) {
-	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), "bosma shakl", func(*metadata.PrintFormDef) bool { return true })
+	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), anyForm)
 	if err != nil {
 		writeError(w, err)
 		return

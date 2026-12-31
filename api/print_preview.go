@@ -164,6 +164,14 @@ func (s *Server) printRefs(r *http.Request, o *metadata.PrintOwner, record map[s
 
 // printRecord - oddiy bosma şaklni brauzer çizadi: yozuv odatdagi GET javobi körinişida.
 func (s *Server) printRecord(r *http.Request, o *metadata.PrintOwner, id string) (map[string]any, error) {
+	if o.Group == metadata.PermCatalogs {
+		cat, err := s.lookupCatalog(o.Name)
+		if err != nil {
+			return nil, err
+		}
+		view, err := s.catalogView(r, cat, id)
+		return map[string]any{"header": view, "sections": map[string][]map[string]any{}}, err
+	}
 	doc, err := s.lookupDocument(o.Name)
 	if err != nil {
 		return nil, err

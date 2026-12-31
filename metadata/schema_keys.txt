@@ -119,6 +119,7 @@ rawCatalog.name 0.6.2
 rawCatalog.onec 0.18.0
 rawCatalog.order_by 0.13.0
 rawCatalog.owner 0.13.0
+rawCatalog.print_forms 0.67.0
 rawCatalog.related 0.47.0
 rawCatalog.search_fields 0.45.0
 rawCatalog.synonyms 0.6.2

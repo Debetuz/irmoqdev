@@ -7170,4 +7170,9 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - **Ataylab özgartirilmagani (öşa tekşiruvdan):** `GET /images/{id}` avvalgidek idʼni bilgan kirgan foydalanuvçiga rasm beradi (O113 da
   köriladi); sxema papkasidagi symlink tekşirilmaydi - uni qöyiş uçun server diskiga kiriş kerak; `print_forms` ni konstruktordan saqlaşda
   şu bölim içidagi YAML izohlari qolmaydi (barça tuzilmali muharrirlarda şunday).
+- **Maʼlumotnoma (O110) - şu mexanizmning ikkinçi egasi**, yangi `kind` ham, alohida çizuvçi ham yöq: `CatalogDef.PrintOwner` raqam, sana va jadval
+  qismisiz egasini beradi, marşrutlar `/catalogs/{name}/{id}/print...` öşa handler'larga boradi (`printKind`). Bir neçta elementni birdan çop etiş
+  (narxnomalar varağı) kirmadi: buni hozir işlov va `print.pdf` yoki hujjat bosma şakli qiladi. Maʼlumotnoma kengaytmasi (`catalog_extension`) yöq.
+- **Skriptdagi `print.pdf` qator doirasini tekşirmaydi** (0.30 qarori): O107 da umumiy `printSource` ga qöşilgan tekşiruv uni ham çeklab qöygan edi,
+  O110 da qaytarildi (`readPrintSource`). Yaşirin maydonlar avvalgidek çiqmaydi.
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.

@@ -11,12 +11,11 @@ import (
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
-	"github.com/Debetuz/irmoqdev/storage/postgres"
 )
 
 // Muallif HTML shabloni (2026-12-07, 4b; metadata/htmltemplate.go):
 //
-//	GET /api/v1/documents/{name}/{id}/print.html?form=&lang=         -> bosma şakl (html:)
+//	GET /api/v1/{documents|catalogs}/{name}/{id}/print.html?form=&lang= -> bosma şakl (html:)
 //	GET /api/v1/documents/{name}/{id}/form-html/{block}?lang=        -> forma bloki (form.html:)
 //	GET /api/v1/catalogs/{name}/{id}/form-html/{block}?lang=
 //
@@ -158,7 +157,7 @@ func (s *Server) buildPrintHTML(r *http.Request, src *printSource, pf *metadata.
 }
 
 func (s *Server) handlePrintHTML(w http.ResponseWriter, r *http.Request) {
-	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), "HTML bosma şakl", func(p *metadata.PrintFormDef) bool { return p.HTML != nil })
+	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), htmlForm)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -204,29 +203,12 @@ func (s *Server) handleCatalogFormHTML(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: Catalog.%s: forma bloki %q yo'q", storage.ErrNotFound, cat.Name, r.PathValue("block")))
 		return
 	}
-	id := r.PathValue("id")
-	recs, err := s.Store.Find(r.Context(), storage.Query{
-		Table: postgres.CatalogTable(cat.Name),
-		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
-	})
+	src, err := s.printSource(r, cat.PrintOwner(), r.PathValue("id"))
 	if err != nil {
-		writeError(w, fmt.Errorf("catalog %q: o'qishda xato: %w", cat.Name, err))
+		writeError(w, err)
 		return
 	}
-	if len(recs) == 0 {
-		writeError(w, fmt.Errorf("%w: catalog %q, id=%s", storage.ErrNotFound, cat.Name, id))
-		return
-	}
-	hidden := s.hiddenFor(r, metadata.PermCatalogs, cat.Name)
 	lang := s.printLang(r)
-	text := s.fieldTextFunc(r, lang)
-	hp := make(map[string]string, len(cat.Attributes))
-	for _, f := range cat.Attributes {
-		if hidden[f.Name] {
-			hp[f.Name] = ""
-			continue
-		}
-		hp[f.Name] = text(f, recs[0].Fields[f.Name])
-	}
-	renderHTMLTemplate(w, b.HTML, b.Title, lang, htmlData{Title: b.Title, Header: hp, Sections: map[string][]map[string]string{}})
+	hp, sp := s.printValues(r, src, lang, b.HTML.Extras)
+	renderHTMLTemplate(w, b.HTML, b.Title, lang, htmlData{Title: b.Title, Header: hp, Sections: sp})
 }

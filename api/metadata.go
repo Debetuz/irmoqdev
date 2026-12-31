@@ -231,7 +231,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	catalogs := make([]map[string]any, 0, len(s.reg().Catalogs))
 	for _, n := range slices.Sorted(maps.Keys(s.reg().Catalogs)) {
 		c := s.reg().Catalogs[n]
-		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "list_form": listFormJSON(c.ListForm), "command_panel": cmdPanelJSON(c.CommandPanel), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat), "search_fields": searchFieldsJSON(c.SearchSet, c.SearchFields), "related": relatedJSON(c.Related)})
+		catalogs = append(catalogs, map[string]any{"name": c.Name, "synonyms": synJSON(c.Synonyms), "fields": fieldsJSON(c.Attributes), "form": formJSON(c.Form), "list_form": listFormJSON(c.ListForm), "command_panel": cmdPanelJSON(c.CommandPanel), "hierarchical": c.Hierarchical, "order_by": orderByJSON(c.OrderBy), "owner": c.Owner, "history": c.History, "list_format": listFormatJSON(c.ListFormat), "search_fields": searchFieldsJSON(c.SearchSet, c.SearchFields), "related": relatedJSON(c.Related), "print_forms": printFormsJSON(c.PrintForms)})
 	}
 
 	tasks := make([]map[string]any, 0, len(s.reg().Tasks))

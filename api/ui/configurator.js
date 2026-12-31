@@ -2361,7 +2361,7 @@ const RIGHTS_GROUP = {
 };
 const FIELDS_EDITABLE = ["catalog", "document", "task", "processor", "chart_of_characteristics"];
 const FORMS_KINDS = ["catalog", "document"];
-const PRINT_KINDS = ["document"]; // print_forms bölimi bor turlar
+const PRINT_KINDS = ["document", "catalog"]; // print_forms bölimi bor turlar
 const PF_NEW = "+"; // "Bosma şakllar" vkladkasi yangi şakl söragan holda oçiladi
 // DATA_KINDS - "Данные" vkladkasi bor turlar (tahrirlanadigan yoki faqat ko'riladigan tuzilma).
 const DATA_KINDS = FIELDS_EDITABLE.concat(["register", "information_register", "accounting_register"]);
@@ -2703,7 +2703,8 @@ function owTabs(kind) {
   if (DATA_KINDS.includes(kind)) tabs.push(["data", "cfg.ow_data"]);
   if (doc) tabs.push(["numbering", "cfg.ow_numbering"], ["movements", "cfg.ow_movements"]);
   if (FORMS_KINDS.includes(kind) || kind === "journal") tabs.push(["forms", "cfg.ow_forms"]); // 0.31: jurnal formasi
-  if (doc) tabs.push(["templates", "cfg.ow_templates"], ["based_on", "cfg.ow_based_on"]);
+  if (PRINT_KINDS.includes(kind)) tabs.push(["templates", "cfg.ow_templates"]);
+  if (doc) tabs.push(["based_on", "cfg.ow_based_on"]);
   if (SCRIPT_KINDS.includes(kind)) tabs.push(["scripts", "cfg.ow_scripts"]);
   if (RIGHTS_GROUP[kind]) tabs.push(["rights", "cfg.ow_rights"]);
   if (doc || kind === "catalog" || kind === "processor") tabs.push(["other", "cfg.ow_other"]);
@@ -3453,7 +3454,7 @@ function printPreview(current) {
     if (!rows.length) { body.replaceChildren(el("p", { class: "muted" }, t("cfg.pv_empty"))); return; }
     if (!rows.some((r) => r.id === st.id)) st.id = rows[0].id;
     if (!users.some((u) => u.name === st.user)) st.user = "";
-    const label = (r) => [r.number, r.date ? String(r.date).slice(0, 10) : "", r.title].filter(Boolean).join(" · ") || r.id;
+    const label = (r) => [r.number, r.date ? String(r.date).slice(0, 10) : "", r.title || r.name || r.description].filter(Boolean).join(" · ") || r.id;
     const rec = el("select", { "data-pv": "id", onchange: (ev) => { st.id = ev.target.value; clear(); run(); } }, rows.map((r) => el("option", { value: r.id, selected: r.id === st.id }, label(r))));
     const who = users.length ? el("label", { title: t("cfg.pv_user_hint") }, t("cfg.pv_user") + " ", el("select", { "data-pv": "user", onchange: (ev) => { st.user = ev.target.value; clear(); run(); } },
       el("option", { value: "" }, ""), users.map((u) => el("option", { value: u.name, selected: u.name === st.user }, u.name)))) : null;
@@ -3522,7 +3523,7 @@ function setPfKind(pf, kind, fields) {
 function layoutCtx() {
   const o = metaObj(ow.kind, ow.name) || {};
   return {
-    header: ["date"].concat(o.numbered ? ["number"] : [], owHeaderFields().map((f) => f.name)),
+    header: (ow.kind === "document" ? ["date"] : []).concat(o.numbered ? ["number"] : [], owHeaderFields().map((f) => f.name)),
     sections: Object.fromEntries(owSections().map((s) => [s.name, ["n"].concat((s.fields || []).map((f) => f.name))])),
     sums: owSections().flatMap((s) => (s.fields || []).filter((f) => f.type === "decimal" || f.type === "int64").map((f) => `sum:${s.name}.${f.name}`)),
     images: owHeaderFields().filter((f) => f.format === "image").map((f) => f.name)
@@ -4941,13 +4942,14 @@ function cpKnown(kind, name) {
   const syn = (o) => (o && o.synonyms && (o.synonyms[i18n.lang] || o.synonyms.ru)) || (o && (o.title || o.name)) || "";
   const std = kind === "document" ? ["save", "post", "post_close", "unpost", "mark", "copy", "attachments", "history", "structure", "moves", "list"] : ["save", "list", "mark", "attachments", "history"];
   const out = std.map((k) => ({ key: k, label: t("cfg.cp.k_" + k) }));
+  const prints = (o) => (o.print_forms || []).map((pf) => ({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (pf.title || pf.name) }));
   if (kind === "document") {
     const docs = (state.meta && state.meta.documents) || [];
     const d = docs.find((x) => x.name === name) || {};
     for (const c of d.form_commands || []) if (c.button !== false) out.push({ key: "cmd:" + c.name, label: syn(c) });
-    for (const pf of d.print_forms || []) out.push({ key: "print:" + pf.name, label: t("cfg.cp.print") + ": " + (pf.title || pf.name) });
+    out.push(...prints(d));
     for (const tg of docs.filter((x) => (x.based_on || []).includes(name))) out.push({ key: "based_on:" + tg.name, label: t("cfg.cp.based_on") + ": " + syn(tg) });
-  }
+  } else out.push(...prints(metaObj(kind, name) || {}));
   return out;
 }
 

@@ -365,12 +365,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/v1/auth/me", s.withAuth(s.handleMe))
-	mux.HandleFunc("GET /api/v1/support/info", s.withAuth(s.handleSupportInfo))                       // B47, har bir kirgan foydalanuvchi
-	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print/{form}", s.withAuth(s.handlePrintXLSX))   // B30: Excel blank
-	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print-values", s.withAuth(s.handlePrintValues)) // 2026-12-07
-	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print-sheet", s.withAuth(s.handlePrintSheet))   // maket (2026-12-07, B76)
-	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print.pdf", s.withAuth(s.handlePrintPDF))
-	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/print.html", s.withAuth(s.handlePrintHTML)) // muallif HTML shabloni (2026-12-07, 4b)
+	mux.HandleFunc("GET /api/v1/support/info", s.withAuth(s.handleSupportInfo)) // B47, har bir kirgan foydalanuvchi
+	for _, base := range []string{"documents", "catalogs"} {                    // bosma şakllar (printKind)
+		base = "GET /api/v1/" + base + "/{name}/{id}/"
+		mux.HandleFunc(base+"print/{form}", s.withAuth(s.handlePrintXLSX))   // B30: Excel blank
+		mux.HandleFunc(base+"print-values", s.withAuth(s.handlePrintValues)) // 2026-12-07
+		mux.HandleFunc(base+"print-sheet", s.withAuth(s.handlePrintSheet))   // maket (2026-12-07, B76)
+		mux.HandleFunc(base+"print.pdf", s.withAuth(s.handlePrintPDF))
+		mux.HandleFunc(base+"print.html", s.withAuth(s.handlePrintHTML)) // muallif HTML shabloni (2026-12-07, 4b)
+	}
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/form-html/{block}", s.withAuth(s.handleDocumentFormHTML))
 	mux.HandleFunc("GET /api/v1/catalogs/{name}/{id}/form-html/{block}", s.withAuth(s.handleCatalogFormHTML))
 	// Ilova fayllar (B29): obyekt yo'lida - ruxsat va RLS obyektnikidek.
@@ -597,6 +600,7 @@ var indexEndpoints = []string{
 	"GET  /api/v1/catalogs/{name}/{id}",
 	"PUT  /api/v1/catalogs/{name}/{id}",
 	"POST /api/v1/catalogs/{name}/{id}/deletion-mark",
+	"GET  /api/v1/{documents|catalogs}/{name}/{id}/{print.pdf|print.html|print-sheet|print-values|print/<şakl>.xlsx}?form=&lang=  (bosma şakllar)",
 	"GET  /api/v1/registers/{name}?limit=N&offset=M",
 	"POST /api/v1/registers/{name}/balances",
 	"GET  /api/v1/registers/{name}/balances?limit=N&offset=M&as_of=..&hide_zero=true&<o'lchov>=<qiymat>",

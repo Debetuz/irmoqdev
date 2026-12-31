@@ -86,9 +86,9 @@ func TestHTMLTemplate(t *testing.T) {
 			t.Errorf("%q: kutilgan %q, olindi %v", f, want, err)
 		}
 	}
-	// Ma'lumotnomada qo'şimcha qiymat (havola yo'li) yo'q.
+	// Ma'lumotnomada ham havola yo'li tekşiriladi (0.67 gaça umuman yöq edi).
 	_, err = loadHTML(t, htmlDoc("    html: x\n", ""), htmlCatalog+"form:\n  html:\n    - {name: C, template: \"{{index .Header \\\"title.x\\\"}}\"}\n")
-	if err == nil || !strings.Contains(err.Error(), `"title.x" - bunday maydon yo'q`) {
+	if err == nil || !strings.Contains(err.Error(), "ma'lumotnomaga havola emas") {
 		t.Errorf("ma'lumotnoma extra: %v", err)
 	}
 }

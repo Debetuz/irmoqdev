@@ -2561,7 +2561,7 @@ async function formPreviewView(kind, objName) {
     }
     parent.postMessage({ type: "irmoq-form-ready" }, location.origin);
   }
-  if (kind === "print-document") return printPreviewBody("documents", objName);
+  if (kind === "print-document" || kind === "print-catalog") return printPreviewBody(kind === "print-catalog" ? "catalogs" : "documents", objName);
   if (kind === "cmd-document" || kind === "cmd-catalog") { // buyruqlar paneli: oxirgi yozuv (barça tugmalar körinsin)
     const g = kind === "cmd-document" ? "documents" : "catalogs";
     let last = null;
@@ -2585,7 +2585,7 @@ async function printPreviewBody(group, objName) {
   if (d.sheet) return h("div", { class: "print-preview" }, warn, sheetView(d.sheet));
   if (!d.record) return h("div", { class: "print-preview" }); // tozalangan
   const refs = new Map(Object.entries(d.refs || {}).map(([k, v]) => [k, new Map(Object.entries(v))]));
-  return h("div", { class: "print-preview" }, warn, await simplePrintPage(metaOf(group, objName), d.form, d.record, d.values || {}, refs));
+  return h("div", { class: "print-preview" }, warn, await simplePrintPage(printMeta(group, objName), d.form, d.record, d.values || {}, refs));
 }
 
 // ---------------------------------------------------------------------------
@@ -3403,7 +3403,7 @@ async function catalogForm(name, id) {
     });
   });
   const subs = id ? await subordinateLists(name, id) : [];
-  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
+  return h("div", null, pageHead(id ? refRowLabel(name, rec) : t("catalog.new_item"), t("catalog.page_kicker", { name: lbl(cat) }), id && !rec.is_group ? printMenu("catalogs", cat, id) : null, id ? dropMenu(t("related.menu"), relatedLinks(cat.related, id, rec)) : null, id ? cmdTag("attachments", attachmentsButton("catalogs", name, id)) : null, id ? cmdTag("history", historyButton("catalog", name, id)) : null), form, ...formHTMLBlocks("catalogs", name, id, cat.form), ...subs);
 }
 
 // subordinateLists — B70: ega elementi sahifasida bo'ysunuvchi ma'lumotnomalar (masalan kontragent shartnomalari):
@@ -7617,14 +7617,7 @@ async function documentForm(name, id) {
   const head = pageHead(id ? (data.header.number ? `${lbl(doc)} ${data.header.number}` : `${lbl(doc)} …${shortId(id)}`) : t("doc.new_title", { name: lbl(doc) }), t("common.document"),
     id && !panel ? [docStatus(doc, posted, deleted), incompleteMark(data.blanks)] : null,
     // Bosma shakllar va "asosida kiritish" (2026-12-12, OneBase kabi): bittadan köp bo'lsa - oçiladigan röyxat.
-    dropMenu(t("doc.print_menu"), [
-      ...(id ? (doc.print_forms || []).filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/print/${enc(name)}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))) : []),
-      // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
-      ...(id ? (doc.print_forms || []).filter((pf) => pf.excel).map((pf) => cmdTag("print:" + pf.name, h("button", { type: "button", class: "btn", onclick: () =>
-        downloadAuthed(`/api/v1/documents/${enc(name)}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`)
-          .then(() => { if (data.blanks) toast(t("doc.print_incomplete", { fields: blanksText(data.blanks) }), "info"); }, (err) => toast(err, "err")) },
-        t("doc.print_excel", { title: pf.title })))) : []),
-    ]),
+    id ? printMenu("documents", doc, id, data.blanks) : null,
     dropMenu(t("doc.based_on_menu"), basedOnButtons),
     id ? dropMenu(t("related.menu"), relatedLinks(doc.related, id, data.header)) : null,
     id && hasStructure(name) ? cmdTag("structure", h("button", { type: "button", class: "btn", onclick: () => showStructure(name, id) }, t("structure.title"))) : null,
@@ -9542,43 +9535,66 @@ function formHTMLBlocks(kind, name, id, form) {
   });
 }
 
-async function printView(docName, id, formName) {
-  const doc = metaOf("documents", docName);
+// printMenu - yozuv formasidagi "Çop etiş" menyusi: hujjat va maʼlumotnomada bir xil.
+function printMenu(group, meta, id, blanks) {
+  const forms = meta.print_forms || [], name = enc(meta.name);
+  const view = group === "catalogs" ? "print-catalog" : "print";
+  return dropMenu(t("doc.print_menu"), [
+    ...forms.filter((pf) => !pf.excel).map((pf) => cmdTag("print:" + pf.name, h("a", { class: "btn", href: `#/${view}/${name}/${enc(id)}/${enc(pf.name)}` }, t("doc.print", { title: pf.title })))),
+    // Excel blank (B30): to'ldirilgan .xlsx server tomonda tayyorlanadi.
+    ...forms.filter((pf) => pf.excel).map((pf) => cmdTag("print:" + pf.name, h("button", { type: "button", class: "btn", onclick: () =>
+      downloadAuthed(`/api/v1/${group}/${name}/${enc(id)}/print/${enc(pf.name)}.xlsx?lang=${enc(i18n.lang)}`)
+        .then(() => { if (blanks) toast(t("doc.print_incomplete", { fields: blanksText(blanks) }), "info"); }, (err) => toast(err, "err")) },
+      t("doc.print_excel", { title: pf.title })))),
+  ]);
+}
+
+// printMeta - simplePrintPage kutgan tuzilma. Maʼlumotnomada jadval qismlari yöq, guruh belgisi qoğozga kerak emas.
+function printMeta(group, name) {
+  const o = metaOf(group, name);
+  return group === "catalogs" ? { name: o.name, header: o.fields.filter((f) => f.name !== "is_group"), sections: [], print_forms: o.print_forms } : o;
+}
+
+async function printView(group, docName, id, formName) {
+  const doc = printMeta(group, docName);
+  const base = `/api/v1/${group}/${enc(docName)}/${enc(id)}`;
+  const back = () => h("a", { class: "btn", href: `#/${group === "catalogs" ? "catalog" : "document"}/${enc(docName)}/${enc(id)}` }, t("print.back"));
   const pf = (doc.print_forms || []).find((p) => p.name === formName);
   if (!pf) throw new Error(t("print.not_found", { name: formName }));
   // Yarimta qoralama: ogohlantiriş faqat ekranda, qog'ozga çiqmaydi.
-  const loaded = !(pf.html || pf.layout) || doc.incomplete_drafts ? await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}`) : null;
+  let loaded = !(pf.html || pf.layout) || doc.incomplete_drafts ? await api("GET", base) : null;
+  if (loaded && group === "catalogs") loaded = { header: loaded };
   const warn = loaded && loaded.blanks ? h("div", { class: "alert warn print-hide" }, t("doc.print_incomplete", { fields: blanksText(loaded.blanks) })) : null;
   if (pf.html) {
-    const text = await fetchHTMLText(`/api/v1/documents/${enc(docName)}/${enc(id)}/print.html?form=${enc(formName)}&lang=${enc(i18n.lang)}`);
+    const text = await fetchHTMLText(`${base}/print.html?form=${enc(formName)}&lang=${enc(i18n.lang)}`);
     const frame = htmlFrame(text, "print-html");
     return h("div", null,
       h("div", { class: "print-toolbar actions-bar" },
         h("button", { type: "button", class: "btn primary", onclick: () => frame.contentWindow.print() }, t("report.print")),
-        h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+        back()),
       warn, frame);
   }
   if (pf.layout) {
     const q = `form=${enc(formName)}&lang=${enc(i18n.lang)}`;
-    const sheet = await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}/print-sheet?${q}`);
+    const sheet = await api("GET", `${base}/print-sheet?${q}`);
     const slot = h("div");
     const pdf = h("button", { type: "button", class: "btn" }, t("print.pdf"));
-    pdf.addEventListener("click", () => act(slot, [pdf], () => downloadAuthed(`/api/v1/documents/${enc(docName)}/${enc(id)}/print.pdf?${q}`)));
+    pdf.addEventListener("click", () => act(slot, [pdf], () => downloadAuthed(`${base}/print.pdf?${q}`)));
     return h("div", null,
       h("div", { class: "print-toolbar actions-bar" },
         h("button", { type: "button", class: "btn primary", onclick: () => document.fonts.ready.then(() => window.print()) }, t("report.print")), pdf,
-        h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+        back()),
       slot, warn, sheetView(sheet));
   }
   // Kengaytirilgan o'rinbosarlar (2026-12-07): {customer.tin}, {const.x}, {words:total} - qiymatini server beradi.
   const tplTexts = [pf.heading, pf.footer, ...Object.values(pf.translations || {}).flatMap((x) => [x.heading, x.footer])].filter(Boolean).join(" ");
   const values = /\{[^{}]*[.:][^{}]*\}/.test(tplTexts)
-    ? (await api("GET", `/api/v1/documents/${enc(docName)}/${enc(id)}/print-values?form=${enc(formName)}&lang=${enc(i18n.lang)}`)).values || {}
+    ? (await api("GET", `${base}/print-values?form=${enc(formName)}&lang=${enc(i18n.lang)}`)).values || {}
     : {};
   return h("div", null,
     h("div", { class: "print-toolbar actions-bar" },
       h("button", { type: "button", class: "btn primary", onclick: () => window.print() }, t("report.print")),
-      h("a", { class: "btn", href: `#/document/${enc(docName)}/${enc(id)}` }, t("print.back"))),
+      back()),
     warn, await simplePrintPage(doc, pf, loaded, values));
 }
 
@@ -12276,7 +12292,7 @@ function pageTabsBar(list, active) {
 // pageTabsFor - render() uchun: yorliqlar panelini qaytaradi (bosh sahifa va bosma ko'rinish yorliqsiz).
 function pageTabsFor(kind, view) {
   const hash = location.hash;
-  if (!kind || kind === "print") {
+  if (!kind || kind === "print" || kind === "print-catalog") {
     let list = loadPageTabs();
     if (pendingTabClose) { // faol yorliq yopilib, bosh sahifaga o'tilgan
       list = list.filter((x) => x.h !== pendingTabClose);
@@ -12569,7 +12585,8 @@ async function render(hold) { // hold - sahifa tayyor bölgaç ham qöyilmasin (
       case "allcatalogs": view = allCatalogsView(); break;
       case "ext-files": view = await extFilesView(); break;
       case "features": view = await featuresView(); break;
-      case "print": view = await printView(name, id, extra); break;
+      case "print": view = await printView("documents", name, id, extra); break;
+      case "print-catalog": view = await printView("catalogs", name, id, extra); break;
       case "pos": view = await posView(name); break;
       default: throw new Error(t("common.page_not_found"));
     }

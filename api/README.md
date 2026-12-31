@@ -191,11 +191,12 @@ UI har vidjet uchun `GET /api/v1/reports/{name}` chaqiradi. `/metadata` ->
 
 ## Bosma shakllar (2026-09-18)
 
-Hujjat YAML'ida `print_forms:` (`name`, `title`, `heading` — `{maydon}` /
+Hujjat yoki maʼlumotnoma YAML'ida `print_forms:` (`name`, `title`, `heading` — `{maydon}` /
 `{number}` o'rinbosarlari bilan, `fields`, `sections`, `footer`). UI'da
 saqlangan hujjatda "Chop etish: ..." tugmasi A4 varaqni ochadi; chop etish/PDF
 — brauzerdan. HTML shablon yo'q (XSS yuzasi). `/metadata` ->
-`documents[].print_forms`.
+`documents[].print_forms`, `catalogs[].print_forms`. Marşrutlar ikkalasida bir xil:
+`/{documents|catalogs}/{name}/{id}/print...` (`print_source.go`).
 
 Maketli şakl (`layout`, 2027-01-01): server varaqni sahifalarga bölib beradi (`internal/printdoc`: matn qatorlari, qator balandligi, takrorlangan
 şapka, kiçraytirilgan rasmlar), brauzer (`app.js` `sheetView`) va PDF öşa qutilarni çizadi. `GET /ui/print-font/{name}` - varaq şrifti.

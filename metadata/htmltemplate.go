@@ -244,15 +244,6 @@ func printHTMLScope(reg *SchemaRegistry, o *PrintOwner) htmlScope {
 	return sc
 }
 
-// catalogHTMLScope - ma'lumotnoma uchun: rekvizitlar.
-func catalogHTMLScope(c *CatalogDef) htmlScope {
-	sc := htmlScope{header: map[string]bool{}, sections: map[string]map[string]bool{}}
-	for _, f := range c.Attributes {
-		sc.header[f.Name] = true
-	}
-	return sc
-}
-
 // FormHTMLDef - formadagi HTML blok (faqat ko'rsatish; saqlangan yozuv uchun).
 type FormHTMLDef struct {
 	Name  string
@@ -280,7 +271,7 @@ func linkHTMLTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]stri
 		c := reg.Catalogs[name]
 		el := el.withFile(fileOf["Catalog."+name])
 		if c.Form != nil {
-			linkFormHTML(el, "Catalog."+c.Name, c.Form, catalogHTMLScope(c))
+			linkFormHTML(el, "Catalog."+c.Name, c.Form, printHTMLScope(reg, c.PrintOwner()))
 		}
 	}
 }

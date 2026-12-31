@@ -94,6 +94,8 @@ type rawCatalog struct {
 	SearchFields *stringList `yaml:"search_fields"`
 	// Related — formadagi bog'liq röyxat/hisobot tugmalari (2026-12-18, related.go).
 	Related []rawRelated `yaml:"related"`
+	// PrintForms - bosma şakllar (O110): hujjatdagi bilan bir xil bölim, qarang printform.go.
+	PrintForms []rawPrintForm `yaml:"print_forms"`
 	// ListFormat — şartli rang (2026-12-07, listformat.go).
 	ListFormat []rawListFormat `yaml:"list_format"`
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67), qarang businesslogic/hooks.go.
@@ -1347,7 +1349,8 @@ func parseCatalog(el errorList, rc rawCatalog) *CatalogDef {
 	c.Form = parseForm(el, "Catalog", rc.Name, rc.Form, c.Attributes, nil, nil)
 	c.ListForm = parseListForm(el, "Catalog."+rc.Name, rc.ListForm, c.Attributes)
 	c.Related = parseRelated(el, "Catalog."+rc.Name, rc.Related, func(n string) bool { _, ok := fieldIn(c.Attributes, n); return ok })
-	c.CommandPanel = parseCommandPanel(el, "Catalog."+rc.Name, rc.CommandPanel, nil, nil, c.Related)
+	c.PrintForms = parsePrintForms(el, c.PrintOwner(), rc.PrintForms)
+	c.CommandPanel = parseCommandPanel(el, "Catalog."+rc.Name, rc.CommandPanel, nil, c.PrintForms, c.Related)
 	c.OrderBy = parseOrderBy(el, "order_by", rc.OrderBy, c.Attributes, map[string]DataType{"created_at": TypeTimestamp})
 	c.ListFormat = parseListFormat(el, "Catalog."+rc.Name, rc.ListFormat, c.Attributes, nil, false)
 	c.Indexes = parseIndexes(el, "indexes", rc.Indexes, c.Attributes)

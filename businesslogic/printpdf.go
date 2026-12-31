@@ -7,8 +7,9 @@ import (
 	"github.com/d5/tengo/v2"
 )
 
-// PrintRenderer — skriptda `print.pdf(...)` (0.30): hujjatning maketli bosma shaklini serverda PDF qiladi.
+// PrintRenderer — skriptda `print.pdf(...)` (0.30): hujjat yoki maʼlumotnomaning maketli bosma shaklini serverda PDF qiladi.
 // Amalga oshirish api paketida (bosma shakl, til, yashirin maydonlar o'sha yerda); businesslogic uni bilmaydi.
+// object - "Document.X" yoki "Catalog.X".
 type PrintRenderer interface {
 	PDF(object, id, form, lang string) (name string, data []byte, err error)
 }
@@ -32,10 +33,10 @@ func newPrintGlobal(r PrintRenderer) tengo.Object {
 			strs[i] = strings.TrimSpace(s)
 		}
 		obj := strs[0]
-		if after, ok := strings.CutPrefix(obj, "Document."); ok {
-			obj = after
-		} else if strings.Contains(obj, ".") {
-			return nil, fmt.Errorf("print.pdf: faqat hujjat bosma shakli (\"Document.X\"), berilgani: %q", strs[0])
+		if kind, _, ok := strings.Cut(obj, "."); !ok {
+			obj = "Document." + obj
+		} else if kind != "Document" && kind != "Catalog" {
+			return nil, fmt.Errorf("print.pdf: faqat hujjat yoki maʼlumotnoma bosma shakli (\"Document.X\", \"Catalog.X\"), berilgani: %q", strs[0])
 		}
 		lang := ""
 		if len(strs) == 4 {

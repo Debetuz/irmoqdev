@@ -127,26 +127,32 @@ func (s *Server) handleCatalogCreate(w http.ResponseWriter, r *http.Request) {
 // GET /api/v1/catalogs/{name}/{id}
 func (s *Server) handleCatalogGet(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	id := r.PathValue("id")
 	cat, err := s.lookupCatalog(name)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
+	view, err := s.catalogView(r, cat, r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
 
+// catalogView - element foydalanuvçiga körinadigan holda (GET javobi, Konfigurator «Köriş»).
+func (s *Server) catalogView(r *http.Request, cat *metadata.CatalogDef, id string) (map[string]any, error) {
 	recs, err := s.Store.Find(r.Context(), storage.Query{
 		Table: postgres.CatalogTable(cat.Name),
 		Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}},
 	})
 	if err != nil {
-		writeError(w, fmt.Errorf("catalog %q: o'qishda xato: %w", cat.Name, err))
-		return
+		return nil, fmt.Errorf("catalog %q: o'qishda xato: %w", cat.Name, err)
 	}
 	if len(recs) == 0 {
-		writeError(w, fmt.Errorf("%w: catalog %q, id=%s", storage.ErrNotFound, cat.Name, id))
-		return
+		return nil, fmt.Errorf("%w: catalog %q, id=%s", storage.ErrNotFound, cat.Name, id)
 	}
-	writeJSON(w, http.StatusOK, maskMap(expandChars(recordJSON(recs[0]), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name)))
+	return maskMap(expandChars(recordJSON(recs[0]), charFieldNames(cat.Attributes)), s.hiddenFor(r, metadata.PermCatalogs, cat.Name)), nil
 }
 
 // GET /api/v1/catalogs/{name}?<attr>=<qiymat>&limit=N&offset=M — ro'yxat,

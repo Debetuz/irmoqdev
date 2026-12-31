@@ -1476,7 +1476,7 @@
   "cfg.pv_empty": "Köriş uçun yozuv yöq: avval dasturda bitta yozuv kiriting",
   "cfg.pv_excel": "Excel blank yuklab olinganda töldiriladi",
   "cfg.pv_xlsx": "Excel yuklab oliş",
-  "cfg.tpl_hint": "Hujjatning bosma şakllari: hujjat formasida «Çop etiş: <sarlavha>» tugmasi paydo böladi.",
+  "cfg.tpl_hint": "Bosma şakllar: saqlangan hujjat yoki maʼlumotnoma elementi formasida «Çop etiş: <sarlavha>» tugmasi paydo böladi.",
   "cfg.pf_kind": "Turi",
   "cfg.pf_kind_simple": "Oddiy (sarlavha, maydonlar, qatorlar)",
   "cfg.pf_kind_layout": "Maket (sahifa, kataklar, PDF)",

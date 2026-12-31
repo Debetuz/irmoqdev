@@ -152,8 +152,7 @@ func checkPrintExtra(reg *SchemaRegistry, o *PrintOwner, ph string) (bool, strin
 
 // linkPrintForms - Link'dan keyin (checkPrintExtra hisoblar rejasi va havolalarni biladi) hamma bosma şakllar.
 func linkPrintForms(el errorList, reg *SchemaRegistry, fileOf map[string]string) {
-	for _, name := range sortedKeys(reg.Documents) {
-		o := reg.Documents[name].PrintOwner()
+	for _, o := range printOwners(reg) {
 		for i := range o.Forms {
 			linkPrintForm(el.withFile(fileOf[o.Label]), reg, o, &o.Forms[i])
 		}

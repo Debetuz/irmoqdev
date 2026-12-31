@@ -11,10 +11,10 @@ import (
 	"github.com/Debetuz/irmoqdev/metadata"
 )
 
-// GET /api/v1/documents/{name}/{id}/print/{form}.xlsx?lang=ru - Excel blank (B30) asosida to'ldirilgan
-// bosma shakl. Ruxsat va qator cheklovi - hujjatni o'qish kabi; yashirin maydonlar bo'sh chiqadi.
+// GET /api/v1/{documents|catalogs}/{name}/{id}/print/{form}.xlsx?lang=ru - Excel blank (B30) asosida to'ldirilgan
+// bosma shakl. Ruxsat va qator cheklovi - yozuvni o'qish kabi; yashirin maydonlar bo'sh chiqadi.
 func (s *Server) handlePrintXLSX(w http.ResponseWriter, r *http.Request) {
-	o, pf, err := s.printForm(r, strings.TrimSuffix(r.PathValue("form"), ".xlsx"), "Excel blankli bosma shakl", func(p *metadata.PrintFormDef) bool { return p.TemplateData != nil })
+	o, pf, err := s.printForm(r, strings.TrimSuffix(r.PathValue("form"), ".xlsx"), excelForm)
 	if err != nil {
 		writeError(w, err)
 		return

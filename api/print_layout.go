@@ -17,8 +17,8 @@ import (
 
 // Bosma shakl maketi (2026-12-07, B76; metadata/printlayout.go, internal/printdoc):
 //
-//	GET /api/v1/documents/{name}/{id}/print-sheet?form=&lang=  -> varaq (JSON; brauzer HTML jadval qilib chizadi)
-//	GET /api/v1/documents/{name}/{id}/print.pdf?form=&lang=    -> PDF (server, o'rnatilgan shrift)
+//	GET /api/v1/{documents|catalogs}/{name}/{id}/print-sheet?form=&lang=  -> varaq (JSON; brauzer HTML jadval qilib chizadi)
+//	GET /api/v1/{documents|catalogs}/{name}/{id}/print.pdf?form=&lang=    -> PDF (server, o'rnatilgan shrift)
 //
 // Skriptsiz maketda qiymatlar shu yerda matnga aylanadi: havola - nomi, sana - kun.oy.yil, son - til namunasida
 // (1 234,50). Yashirin maydonlar - bo'sh. Skript bo'lsa - parametrlarni skript beradi (fmt_num bilan).
@@ -121,7 +121,7 @@ func (s *Server) buildSheet(r *http.Request, src *printSource, pf *metadata.Prin
 }
 
 func (s *Server) printSheet(r *http.Request) (*printdoc.Sheet, string, error) {
-	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), "maketli bosma shakl", func(p *metadata.PrintFormDef) bool { return p.Layout != nil })
+	o, pf, err := s.printForm(r, r.URL.Query().Get("form"), layoutForm)
 	if err != nil {
 		return nil, "", err
 	}

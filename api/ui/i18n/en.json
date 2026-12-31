@@ -1476,7 +1476,7 @@
   "cfg.pv_empty": "There is no record to preview yet: create one in the program",
   "cfg.pv_excel": "The Excel blank is filled on download",
   "cfg.pv_xlsx": "Download Excel",
-  "cfg.tpl_hint": "Document print forms: the document form gets a \"Print: <title>\" button.",
+  "cfg.tpl_hint": "Print forms: a \"Print: <title>\" button appears in the form of a saved document or catalog item.",
   "cfg.pf_kind": "Kind",
   "cfg.pf_kind_simple": "Simple (heading, fields, rows)",
   "cfg.pf_kind_layout": "Layout (page, cells, PDF)",

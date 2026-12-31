@@ -69,7 +69,7 @@ type PrintText struct {
 
 var printPlaceholderRe = regexp.MustCompile(`\{([^{}]*)\}`)
 
-// parsePrintForms — `print_forms:` bo'limi. Barcha nomlar shu hujjatning
+// parsePrintForms — `print_forms:` bo'limi. Barcha nomlar shu obyektning
 // o'z maydonlari/tabel qismlariga tekshiriladi (cross-kind Link kerak emas).
 func parsePrintForms(el errorList, o *PrintOwner, raw []rawPrintForm) []PrintFormDef {
 	if len(raw) == 0 {
@@ -204,9 +204,8 @@ func loadPrintTemplate(el errorList, reg *SchemaRegistry, o *PrintOwner, pf *Pri
 
 // loadPrintTemplates - barça obyektlarning blanklari.
 func loadPrintTemplates(el errorList, reg *SchemaRegistry, fileOf map[string]string, read func(string) ([]byte, error), placeholders func([]byte) ([]string, error)) {
-	for _, dn := range sortedKeys(reg.Documents) {
-		o := reg.Documents[dn].PrintOwner()
-		for i := range o.Forms { // Forms - hujjatdagi röyxatning özi (nusxa emas)
+	for _, o := range printOwners(reg) {
+		for i := range o.Forms { // Forms - obyektdagi röyxatning özi (nusxa emas)
 			loadPrintTemplate(el.withFile(fileOf[o.Label]), reg, o, &o.Forms[i], read, placeholders)
 		}
 	}

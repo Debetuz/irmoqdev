@@ -98,3 +98,37 @@ func TestUI_PrintPreview(t *testing.T) {
 		t.Errorf("köriş faylni özgartirdi:\n%s", b)
 	}
 }
+
+// Maʼlumotnoma bosma şakli (O110): Konfiguratorda qöşiladi va köriladi, element formasida "Çop etiş" menyusi çiqadi.
+func TestUI_PrintCatalog(t *testing.T) {
+	a := errAppWith(t, nil)
+	unit := a.create("/catalogs/Units", map[string]any{"title": "dona"})
+	id := a.create("/catalogs/Items", map[string]any{"title": "Qora non", "price": "3500.00", "unit": unit})
+	p := newPage(t, a.url)
+	p.open("/configurator")
+	p.until("daraxt yuklandi", `document.querySelectorAll("#tree .tl").length > 5 && !!state.meta`)
+	p.do(`(window.prompt = () => "Tag", openObject("catalog", "Items", "templates", "+"))`)
+	p.until("yangi şakl", `document.querySelector(".ow-strip .ow-chip.active")?.dataset.pf === "Tag"`)
+	const heading = `[...document.querySelectorAll(".ow-pane .ow-row")].find((r) => r.firstChild.textContent === t("cfg.tpl_heading"))?.querySelector("input")`
+	p.fill("sarlavha", heading, "Narxnoma: {title}")
+	p.click("köriş", `document.querySelector('[data-pv="toggle"]')`)
+	const view = `(document.querySelector(".pf-frame")?.contentDocument?.querySelector(".print-preview")?.innerText || "")`
+	p.until("köriş", view+`.includes("Narxnoma: Qora non")`)
+	p.click("saqlaş", `document.querySelector(".ow-save")`)
+	p.until("saqlandi", `!ow.mainDirty && document.querySelector(".ow-save")?.disabled`)
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+	p.open("/configurator")
+	p.until("daraxt tuguni", `!!state.meta && objChildren("catalog", "Items").find((n) => n.key === "cfg.n_templates")?.items.some((i) => i.section === "Tag")`)
+	if n := len(p.dialogs()); n != 0 {
+		t.Errorf("savol çiqmasligi kerak: %d", n)
+	}
+
+	p.open("/#/catalog/Items/" + id)
+	const link = `document.querySelector('a[href^="#/print-catalog/Items/"]')`
+	p.until("çop etiş menyusi", `!!`+link)
+	p.do(link + `.click()`)
+	p.until("varaq", `document.querySelector(".print-heading")?.textContent === "Narxnoma: Qora non"`)
+	p.screenshot("catalog")
+	p.click("orqaga", `document.querySelector('.print-toolbar a[href^="#/catalog/Items/"]')`)
+	p.until("forma", `!!`+link)
+}

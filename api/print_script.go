@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/Debetuz/irmoqdev/businesslogic"
 	"github.com/Debetuz/irmoqdev/internal/printdoc"
@@ -13,7 +14,7 @@ import (
 
 // scriptPrint — işlov skriptida `print.pdf(obyekt, id, shakl[, til])` (0.30): GET .../print.pdf bilan AYNAN bir xil yo'l
 // (bosma shakl maketi, skripti, til, joriy foydalanuvchining yashirin maydonlari), faqat natija skriptga fayl bo'lib
-// qaytadi (masalan, `telegram.send(..., {file: f})`). Qator çeklovi bu yerda qo'llanmaydi: hujjat id'sini
+// qaytadi (masalan, `telegram.send(..., {file: f})`). Qator çeklovi bu yerda qo'llanmaydi: yozuv id'sini
 // skript tanlaydi (`query` esa foydalanuvçi doirasida öqiydi, rls_script.go), yashirin maydonlar olib tashlanadi.
 func (s *Server) scriptPrint(ctx context.Context) businesslogic.PrintRenderer {
 	return &printRenderer{s: s, ctx: ctx}
@@ -32,14 +33,28 @@ func (p *printRenderer) PDF(object, id, form, lang string) (string, []byte, erro
 	if lang != "" {
 		q.Set("lang", lang)
 	}
-	u := "/api/v1/documents/" + url.PathEscape(object) + "/" + url.PathEscape(id) + "/print.pdf?" + q.Encode()
-	r, err := http.NewRequestWithContext(p.ctx, http.MethodGet, u, nil)
+	kind := "document"
+	if name, ok := strings.CutPrefix(object, "Catalog."); ok {
+		kind, object = "catalog", name
+	}
+	r, err := http.NewRequestWithContext(p.ctx, http.MethodGet, "/?"+q.Encode(), nil)
 	if err != nil {
 		return "", nil, err
 	}
-	r.SetPathValue("name", object)
-	r.SetPathValue("id", id)
-	sheet, name, err := p.s.printSheet(r)
+	o, err := p.s.printOwner(kind, strings.TrimPrefix(object, "Document."))
+	if err != nil {
+		return "", nil, err
+	}
+	pf, err := findPrintForm(o, form, layoutForm)
+	if err != nil {
+		return "", nil, err
+	}
+	src, err := p.s.readPrintSource(r, o, id)
+	if err != nil {
+		return "", nil, err
+	}
+	maskMap(src.fields, src.hidden)
+	sheet, name, err := p.s.buildSheet(r, src, pf, p.s.printLang(r))
 	if err != nil {
 		return "", nil, err
 	}

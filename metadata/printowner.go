@@ -12,7 +12,7 @@ import (
 // PrintOwner - bosma şakl egasi: maydonlari va jadval qismlari örinbosarlar uçun yetarli. Hujjat ham, maʼlumotnoma ham şu
 // köriniş orqali tekşiriladi va çop etiladi.
 type PrintOwner struct {
-	Group    string // PermDocuments
+	Group    string // PermDocuments yoki PermCatalogs
 	Label    string // "Document.Sale"
 	Name     string
 	Fields   []FieldDef
@@ -26,6 +26,23 @@ type PrintOwner struct {
 func (d *DocumentDef) PrintOwner() *PrintOwner {
 	return &PrintOwner{Group: PermDocuments, Label: "Document." + d.Name, Name: d.Name, Fields: d.HeaderFields, Sections: d.TabularSections,
 		Numbered: d.Numbering != nil, Dated: true, Forms: d.PrintForms}
+}
+
+// PrintOwner - maʼlumotnoma bosma şakl egasi sifatida (O110): raqam, sana va jadval qismlari yöq.
+func (c *CatalogDef) PrintOwner() *PrintOwner {
+	return &PrintOwner{Group: PermCatalogs, Label: "Catalog." + c.Name, Name: c.Name, Fields: c.Attributes, Forms: c.PrintForms}
+}
+
+// printOwners - bosma şakli bölişi mumkin bölgan hamma obyektlar (barqaror tartibda).
+func printOwners(reg *SchemaRegistry) []*PrintOwner {
+	var out []*PrintOwner
+	for _, name := range sortedKeys(reg.Documents) {
+		out = append(out, reg.Documents[name].PrintOwner())
+	}
+	for _, name := range sortedKeys(reg.Catalogs) {
+		out = append(out, reg.Catalogs[name].PrintOwner())
+	}
+	return out
 }
 
 // Form - nomi böyiça bosma şakl (nil - yöq).

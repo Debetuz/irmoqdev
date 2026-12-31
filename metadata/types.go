@@ -300,6 +300,8 @@ type CatalogDef struct {
 	SearchSet    bool
 	// Related - formadagi bog'liq röyxat/hisobot tugmalari (2026-12-18, related.go).
 	Related []RelatedDef
+	// PrintForms - bosma şakllar: narxnoma, kartoçka (O110, printowner.go).
+	PrintForms []PrintFormDef
 	// Indexes — e'lon qilingan indekslar va noyoblik (B66).
 	Indexes []IndexDef
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67, Tengo; bo'sh - yo'q).

@@ -209,6 +209,9 @@ func (ix *placeIndex) place(w Where) (businesslogic.ScriptPlace, bool) {
 		return businesslogic.ScriptPlace{Context: ctx, When: when}, true
 	}
 	if w.Parent == "layout" {
+		if w.Kind == "catalog" { // jadval qismlari yöq
+			return plain(businesslogic.CtxPrint)
+		}
 		return docPlace(businesslogic.CtxPrint, name)
 	}
 	switch w.Kind {
