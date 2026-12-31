@@ -29,7 +29,8 @@ import (
 //
 //	GET    /api/v1/exchange                                     rejalar, shu baza kodi, tugunlar, kutilayotganlar
 //	PUT    /api/v1/exchange/base-prefix                         {"prefix": "B1"} - hujjat raqamlari prefiksi
-//	PUT    /api/v1/exchange/{plan}/self                         {"code", "title"} - shu bazaning tugun kodi
+//	PUT    /api/v1/exchange/{plan}/self                         {"code", "title", "center"} - shu bazaning tugun kodi, markazmi
+//	DELETE /api/v1/exchange/{plan}/met[/{id}]                   uçraşgan tahrir körib çiqildi (exchange_center.go)
 //	PUT    /api/v1/exchange/{plan}/nodes/{code}                 {"title", "url", "user", "password", "clear_password"}
 //	DELETE /api/v1/exchange/{plan}/nodes/{code}
 //	GET    /api/v1/exchange/{plan}/nodes/{code}/export[?full=true]   xabar (JSON)
@@ -90,11 +91,13 @@ type exNode struct {
 	LastImport   *time.Time `json:"last_import,omitempty"`
 	LastSync     *time.Time `json:"last_sync,omitempty"`
 	LastError    string     `json:"last_error,omitempty"`
+	Center       bool       `json:"center,omitempty"` // oxirgi xabarida özini markaz degan
 }
 
 type exSelf struct {
-	Code  string `json:"code"`
-	Title string `json:"title,omitempty"`
+	Code   string `json:"code"`
+	Title  string `json:"title,omitempty"`
+	Center bool   `json:"center,omitempty"` // tahrirlar uçraşsa şu bazaniki qoladi (exchange_center.go)
 }
 
 type exObject struct {
@@ -103,6 +106,9 @@ type exObject struct {
 	ID       string                      `json:"id"`
 	Fields   map[string]any              `json:"fields"`
 	Sections map[string][]map[string]any `json:"sections,omitempty"`
+	// Seq - yuboruvçi bazadagi oxirgi özgarişi raqami (qabul qiluvçining özidan kelgani kirmaydi, 0 - Upto gaça özgarmagan).
+	// Qayta ötkaziş ham kirmaydi: u tahrir emas. Yöq - eski platforma yuborgan.
+	Seq *int64 `json:"seq,omitempty"`
 }
 
 type exMessage struct {
@@ -119,6 +125,8 @@ type exMessage struct {
 	More         bool       `json:"more,omitempty"`
 	Created      time.Time  `json:"created"`
 	Objects      []exObject `json:"objects"`
+	Center       bool       `json:"center,omitempty"` // yuboruvçi - markaz
+	Met          []exMet    `json:"met,omitempty"`    // yuboruvçi sezgan uçraşgan tahrirlar
 }
 
 type exResult struct {
@@ -126,6 +134,7 @@ type exResult struct {
 	Unchanged  int              `json:"unchanged"`         // mazmuni shu bazadagidek - qo'llanmadi
 	Skipped    bool             `json:"skipped,omitempty"` // eski (allaqachon qabul qilingan) xabar
 	Posted     int              `json:"posted"`
+	Met        int              `json:"met"` // uçraşgan tahrirlar röyxatiga tuşgani
 	PostErrors []map[string]any `json:"post_errors"`
 	Errors     []map[string]any `json:"errors"`
 	// Received / ReceivedFull — qabul qiluvchi yuboruvchidan shu raqamgacha oldi (yuboruvchi uchun tasdiq).
@@ -450,7 +459,7 @@ func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
 			pending, _ := s.exchangePending(ctx, p, n)
 			m := map[string]any{"code": n.Code, "title": n.Title, "url": n.URL, "user": n.User, "has_password": n.Password != "",
 				"acked_upto": n.AckedUpto, "received_upto": n.ReceivedUpto, "sent_upto": n.SentUpto, "full_pending": n.FullPending,
-				"pending": pending, "last_error": n.LastError}
+				"pending": pending, "last_error": n.LastError, "center": n.Center}
 			for k, t := range map[string]*time.Time{"last_export": n.LastExport, "last_import": n.LastImport, "last_sync": n.LastSync} {
 				if t != nil {
 					m[k] = *t
@@ -458,7 +467,18 @@ func (s *Server) handleExchangeList(w http.ResponseWriter, r *http.Request) {
 			}
 			list = append(list, m)
 		}
-		plans = append(plans, map[string]any{"name": name, "synonyms": synJSON(p.Synonyms), "content": content, "self": self, "nodes": list})
+		met := []exMet{}
+		all, err := s.exchangeMets(ctx, name)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		for _, m := range all {
+			if !m.Seen {
+				met = append(met, m)
+			}
+		}
+		plans = append(plans, map[string]any{"name": name, "synonyms": synJSON(p.Synonyms), "content": content, "self": self, "nodes": list, "met": met})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"plans": plans, "base_prefix": s.basePrefix(ctx)})
 }
@@ -488,10 +508,25 @@ func (s *Server) handleExchangeSelf(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	var body exSelf
-	if err := decodeJSON(r, &body); err != nil {
+	var req struct {
+		Code   string `json:"code"`
+		Title  string `json:"title"`
+		Center *bool  `json:"center"` // berilmasa özgarmaydi
+	}
+	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, err)
 		return
+	}
+	s.exchangeMu.Lock()
+	defer s.exchangeMu.Unlock()
+	var body exSelf
+	if _, err := s.loadJSONSetting(r.Context(), selfKey(plan.Name), &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	body.Code, body.Title = req.Code, req.Title
+	if req.Center != nil {
+		body.Center = *req.Center
 	}
 	if !exchangeCodeRe.MatchString(body.Code) {
 		writeError(w, fmt.Errorf("tugun kodi 1-32 ta lotin harf, raqam, _ yoki - bo'lishi kerak"))
@@ -503,6 +538,10 @@ func (s *Server) handleExchangeSelf(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := s.exchangeNode(r.Context(), plan.Name, body.Code); err == nil {
 		writeError(w, fmt.Errorf("%q - boshqa tugunning kodi", body.Code))
+		return
+	}
+	if err := s.checkExchangeTopology(r.Context(), plan.Name, body); err != nil {
+		writeError(w, err)
 		return
 	}
 	if err := s.saveJSONSetting(r.Context(), selfKey(plan.Name), body); err != nil {
@@ -569,6 +608,14 @@ func (s *Server) handleExchangeNodePut(w http.ResponseWriter, r *http.Request) {
 	n, err := s.updateNode(ctx, plan.Name, code, edit)
 	created := errors.Is(err, storage.ErrNotFound)
 	if created {
+		nodes, listErr := s.exchangeNodes(ctx)
+		if listErr == nil {
+			listErr = exchangeTopology(self, len(nodes[plan.Name])+1)
+		}
+		if err := listErr; err != nil {
+			writeError(w, err)
+			return
+		}
 		// Yangi tugun: birinchi yuborish to'liq bo'ladi, jurnaldagi eski yozuvlar unga kerak emas.
 		n = &exNode{Code: code, FullPending: true}
 		if cl, err := s.changeLog(); err == nil {
@@ -650,6 +697,9 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkExchangeTopology(ctx, plan.Name, self); err != nil {
+		return nil, err
+	}
 	n, err := s.exchangeNode(ctx, plan.Name, code)
 	if err != nil {
 		return nil, err
@@ -661,8 +711,26 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 	queued := &queueReader{s: s}
 	full = full || n.FullPending
 	msg := &exMessage{Format: exchangeFormat, Plan: plan.Name, From: self.Code, To: n.Code, Schema: s.reg().Version,
-		Received: n.ReceivedUpto, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}}
+		Received: n.ReceivedUpto, ReceivedFull: n.GotFull, Full: full, Created: time.Now().UTC(), Objects: []exObject{}, Center: self.Center}
+	if msg.Met, err = s.outgoingMets(ctx, plan.Name, n); err != nil {
+		return nil, err
+	}
 	reg := s.reg()
+	last := map[string]int64{} // obyekt (id) -> Seq
+	note := func(chs []storage.Change) {
+		for _, c := range chs {
+			if c.Origin != n.Code && c.Origin != storage.ChangeOriginRepost {
+				last[c.ObjectID] = c.Seq
+			}
+		}
+	}
+	add := func(obj *exObject) {
+		if obj != nil {
+			seq := last[obj.ID]
+			obj.Seq = &seq
+			msg.Objects = append(msg.Objects, *obj)
+		}
+	}
 	if full {
 		// To'liq: avval chegara (shundan keyingi o'zgarishlar keyingi xabarga), so'ng barcha obyektlar.
 		upto := n.AckedUpto
@@ -674,6 +742,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			if len(chs) == 0 {
 				break
 			}
+			note(chs)
 			upto = chs[len(chs)-1].Seq
 		}
 		msg.Upto = upto
@@ -696,9 +765,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 				if err != nil {
 					return nil, err
 				}
-				if obj != nil {
-					msg.Objects = append(msg.Objects, *obj)
-				}
+				add(obj)
 			}
 		}
 	} else {
@@ -714,6 +781,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			msg.Upto = chs[len(chs)-1].Seq
 		}
 		msg.More = len(chs) == exchangeBatchLimit
+		note(chs)
 		seen := map[string]bool{}
 		for _, c := range chs {
 			key := c.Kind + "/" + c.Object + "/" + c.ObjectID
@@ -725,9 +793,7 @@ func (s *Server) exchangeBuild(ctx context.Context, plan *metadata.ExchangePlanD
 			if err != nil {
 				return nil, err
 			}
-			if obj != nil {
-				msg.Objects = append(msg.Objects, *obj)
-			}
+			add(obj)
 		}
 	}
 	now := time.Now().UTC()
@@ -924,6 +990,11 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 		return nil, fmt.Errorf("xabar %s -> %s uchun, bu yerda %s -> %s kutilgan", msg.From, msg.To, n.Code, self.Code)
 	case msg.Schema != reg.Version:
 		return nil, fmt.Errorf("%w: konfiguratsiya versiyasi farq qiladi (xabarda %s, bazada %s) - ikkala bazani bir xil yangilang", errExchangeConfig, msg.Schema, reg.Version)
+	case msg.Center && self.Center:
+		return nil, errExchangeTwoCenters
+	}
+	if err := s.checkExchangeTopology(ctx, plan.Name, self); err != nil {
+		return nil, err
 	}
 	res := &exResult{PostErrors: []map[string]any{}, Errors: []map[string]any{}}
 	ctx = storage.WithChangeOrigin(ctx, n.Code)
@@ -934,7 +1005,7 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 	stale := msg.Upto < n.ReceivedUpto || (msg.Upto == n.ReceivedUpto && msg.Upto > 0 && !msg.Full)
 	if stale {
 		res.Skipped = true
-	} else if err := s.exchangeApplyObjects(ctx, user, plan, n, msg, res); err != nil {
+	} else if err := s.exchangeApplyObjects(ctx, user, plan, self, n, msg, res); err != nil {
 		_, _ = s.updateNode(saved, plan.Name, code, func(n *exNode) {
 			now := time.Now().UTC()
 			n.LastError, n.LastImport = err.Error(), &now
@@ -945,9 +1016,15 @@ func (s *Server) exchangeApply(ctx context.Context, user string, plan *metadata.
 		n.ack(msg.Received, msg.ReceivedFull) // tasdiq: tugun bizdan şu raqamgaça olgan
 		now := time.Now().UTC()
 		n.LastImport, n.LastError = &now, ""
+		if !res.Skipped { // eski xabardagi belgi ham eski
+			n.Center = msg.Center
+		}
 	})
 	if err != nil {
 		return nil, err
+	}
+	if res.Met > 0 {
+		s.trimMets(saved, plan.Name)
 	}
 	res.Received, res.ReceivedFull = n.ReceivedUpto, n.GotFull
 	s.purgeExchangeChanges(ctx)
@@ -1075,7 +1152,7 @@ func parentsFirst(rows []exObject, refFields []string) []exObject {
 func (o exObject) posted() bool { return o.Fields["posted"] == true && o.Fields["deleted"] != true }
 
 // exchangeApplyObjects - node: xabar eskirmaganini tekşirgan holat.
-func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, node *exNode, msg *exMessage, res *exResult) error {
+func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *metadata.ExchangePlanDef, self exSelf, node *exNode, msg *exMessage, res *exResult) error {
 	// Boşlangan xabar aloqa uzilsa ham oxirigaça qöllanadi: orada hujjatlar vaqtinça bekor qilingan (unposted.go).
 	request := ctx
 	ctx = context.WithoutCancel(ctx)
@@ -1102,25 +1179,58 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	}
 	// Mazmuni shu bazadagidek obyektlar qo'llanmaydi (qayta yozilmaydi, hujjat qayta o'tkazilmaydi): to'liq
 	// xabar qaytib kelganda yoki takroriy yuborishda.
-	var changed []exObject
+	var differs, changed []exObject
 	var settled []docRef // manbada ötkazilmagan: şu bazadagi töxtagan navbat ham ötkazmasin
-	for _, o := range msg.Objects {
-		same, version, err := s.exchangeSame(ctx, reg, o)
-		if err != nil {
-			return err
-		}
+	settle := func(o exObject, version int64) {
 		if o.Kind == "document" && !o.posted() {
 			settled = append(settled, docRef{Doc: o.Object, ID: o.ID, Version: version})
 		}
-		if same {
+	}
+	queued, err := s.queuedIDs(ctx)
+	if err != nil {
+		return err
+	}
+	local := map[string]*exObject{}
+	for _, o := range msg.Objects {
+		was, version, err := s.exchangeLocal(ctx, reg, o)
+		if err != nil {
+			return err
+		}
+		if was != nil && was.canon() == o.canon() {
+			res.Unchanged++
+			settle(o, version)
+			continue
+		}
+		if was != nil && o.Kind == "document" && queued[o.ID] != nil && was.Fields["deleted"] != true {
+			was.Fields["posted"] = true // navbat vaqtinça bekor qilgan: boşqa bazaga ham ötkazilgan bölib ketadi (exchangeOutgoing)
+		}
+		differs, local[o.ID] = append(differs, o), was
+	}
+	takes, err := s.exchangeChoose(ctx, self, node, msg, differs, local)
+	if err != nil {
+		return err
+	}
+	var mets []exMet
+	for _, m := range msg.Met {
+		m, err := checkMet(plan, m)
+		if err != nil {
+			return err
+		}
+		mets = append(mets, m)
+	}
+	echo := map[string]bool{}
+	for _, o := range differs {
+		take := takes[o.ID]
+		if take.met != nil {
+			mets = append(mets, *take.met)
+		}
+		if take.keep {
 			res.Unchanged++
 			continue
 		}
+		settle(o, 0)
+		echo[o.ID] = take.echo
 		changed = append(changed, o)
-	}
-	echo, err := s.exchangeConflicts(ctx, node, msg, changed)
-	if err != nil {
-		return err
 	}
 	ctx = storage.WithChangeEcho(ctx, echo)
 	catalogs := exchangeCatalogOrder(reg, changed)
@@ -1187,10 +1297,6 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 		}
 	}()
 	origin := storage.ChangeOrigin(ctx)
-	queued, err := s.queuedIDs(ctx)
-	if err != nil {
-		return err
-	}
 	visible := map[string]bool{} // şu bazada ötkazilgan edi: ötmasa navbatda körinadi
 	// 0) O'tkazilgan hujjatlar avval o'tkazishdan chiqariladi (yangi ma'lumot bilan qayta o'tkaziladi). Ma'lumot
 	// tranzaksiyasi hujjatni shu yerda o'qilgan versiya bilan yozadi: oraliqda shu bazada kimdir uni o'zgartirsa yoki
@@ -1319,6 +1425,10 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 			n.ReceivedUpto, n.GotFull = msg.Upto, n.GotFull || msg.Full
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+		res.Met, err = saveMets(ctx, tx, plan.Name, mets)
 		return err
 	})
 	if err != nil {
@@ -1375,44 +1485,9 @@ func (s *Server) exchangeApplyObjects(ctx context.Context, user string, plan *me
 	return nil
 }
 
-// exchangeConflicts - şu bazada ham özgartirilgan, lekin manba buni xabarni tuzayotganda hali olmagan obyektlar (id). Kelgan
-// mazmun baribir yoziladi (oxirgi qöllangan xabar yutadi), lekin manbaga qayta yuboriladi. Avval yuborilmasdi: xabarlar ikki
-// marta kesişsa, har tomon ikkinçisining mazmuni bilan qolar, tasdiqlangani uçun bazalar boşqa tenglaşmasdi.
-func (s *Server) exchangeConflicts(ctx context.Context, node *exNode, msg *exMessage, changed []exObject) (map[string]bool, error) {
-	if len(changed) == 0 {
-		return nil, nil
-	}
-	cl, err := s.changeLog()
-	if err != nil {
-		return nil, err
-	}
-	came := make(map[string]bool, len(changed))
-	for _, o := range changed {
-		came[o.ID] = true
-	}
-	out := map[string]bool{}
-	for after := max(node.AckedUpto, msg.Received); ; {
-		chs, err := cl.ChangesAfter(ctx, after, exchangeBatchLimit)
-		if err != nil {
-			return nil, err
-		}
-		for _, c := range chs {
-			if c.Origin != node.Code && came[c.ObjectID] {
-				out[c.ObjectID] = true
-			}
-		}
-		if len(chs) < exchangeBatchLimit {
-			return out, nil
-		}
-		after = chs[len(chs)-1].Seq
-	}
-}
-
-// exchangeSame — kelgan obyekt shu bazadagi holat bilan bir xilmi (updated_at hisobga olinmaydi). version - bir xil bölsa,
-// şu bazadagi versiyasi; aks holda 0.
-func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry, o exObject) (same bool, version int64, err error) {
-	var local *exObject
-	if err := s.exchangeOneVersion(ctx, o.Kind, o.Object, o.ID, func(rec *storage.Record) error {
+// exchangeLocal - kelgan obyektning şu bazadagi mazmuni va versiyasi; nil - yöq.
+func (s *Server) exchangeLocal(ctx context.Context, reg *metadata.SchemaRegistry, o exObject) (local *exObject, version int64, err error) {
+	err = s.exchangeOneVersion(ctx, o.Kind, o.Object, o.ID, func(rec *storage.Record) error {
 		local = nil
 		if rec == nil {
 			return nil
@@ -1420,26 +1495,26 @@ func (s *Server) exchangeSame(ctx context.Context, reg *metadata.SchemaRegistry,
 		obj, err := s.exchangeObject(ctx, reg, o.Kind, o.Object, *rec)
 		local, version = &obj, recordVersion(*rec)
 		return err
-	}); err != nil || local == nil {
-		return false, 0, err
+	})
+	if err != nil || local == nil {
+		return nil, 0, err
 	}
-	canon := func(x exObject) string {
-		f := map[string]any{}
-		for k, v := range x.Fields {
-			if k != "updated_at" {
-				f[k] = v
-			}
+	return local, version, nil
+}
+
+// canon - soliştiriş uçun mazmun (updated_at hisobga olinmaydi).
+func (o exObject) canon() string {
+	f := map[string]any{}
+	for k, v := range o.Fields {
+		if k != "updated_at" {
+			f[k] = v
 		}
-		if len(x.Sections) == 0 { // jadval qismi yöq hujjat: xabarda maydon umuman yöq, bazadan esa böş map
-			x.Sections = nil
-		}
-		b, _ := json.Marshal(map[string]any{"f": f, "s": x.Sections})
-		return string(b)
 	}
-	if canon(*local) != canon(o) {
-		return false, 0, nil
+	if len(o.Sections) == 0 { // jadval qismi yöq hujjat: xabarda maydon umuman yöq, bazadan esa böş map
+		o.Sections = nil
 	}
-	return true, version, nil
+	b, _ := json.Marshal(map[string]any{"f": f, "s": o.Sections})
+	return string(b)
 }
 
 // ---------------------------------------------------------------------------

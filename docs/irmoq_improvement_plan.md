@@ -288,11 +288,11 @@ Platforma (IRMOQ):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
   baza javobini kutiş paytida ham uşlab turiladi, narigi baza esa şu qulfni kutadi. 5 daqiqalik sörov muddati tugagaç xato bilan
   oçiladi, maʼlumot buzilmaydi (sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: tarmoq sörovi paytida qulf qöyib yuboriladi.
-- [ ] O85. Yuqori, Ibrohim qarori kerak. Almaşuvda xabarlar har safar uçraşsa qiymatlar har almaşuvda örin almaşadi, markazsiz uç bazali
-  halqada ham tebranadi (ikkalasi sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: har obyektga versiya (hisoblagiç va baza kodi)
-  berib, uni xabarda olib yuriş va hamma bazada bir xil ğolibni tanlaş. Xabar formati va «oxirgi qöllangan yutadi» qoidasi özgaradi.
-- [ ] O86. Örta. Almaşuv böyiça Codex topilmalari (2026-12-31, kod öqib topilgan, sinovda tekşirilmagan, oldindan bor): (a) töliq faylni
-  ikkinçi marta import qiliş keyingi mahalliy tahrirni bosadi; (b) 20 000 dan uzun navbatda sahifa keyingi sahifadagi yangi otaga
+- [x] O85. Almaşuvda xabarlar har safar uçraşsa qiymatlar örin almaşaverardi, markazsiz uç bazali halqada ham. Endi uç va undan köp
+  baza faqat markaz orqali ulanadi, uçraşuvda markazniki qoladi (`api/exchange_center.go`, tarix «Almaşuvda markaz baza»).
+  Belgisiz ikki bazada eski qoida ataylab qoldirildi.
+- [ ] O86. Örta. Almaşuv böyiça Codex topilmalari (2026-12-31, kod öqib topilgan, sinovda tekşirilmagan, oldindan bor): (a) tuzatildi -
+  töliq faylni ikkinçi marta import qiliş keyingi mahalliy tahrirni bosardi; (b) 20 000 dan uzun navbatda sahifa keyingi sahifadagi yangi otaga
   havola qilsa import ötmaydi; (c) HTTP orqali oliş birinçi sahifani qayta-qayta sörab, ikkinçisiga ötmaydi; (d) PostgreSQL'da
   tugun qöşilayotgan paytda commit bölmagan özgariş yangi tugunga yetmaydi; (e) vaqtinça bekor qilingan hujjatning qoldiğini
   boşqa hujjat sarflaşi mumkin; (f) ötkaziş rad etilsa hujjat qoralama bölib qoladi va qayta urinilmaydi; (g) kalitsiz

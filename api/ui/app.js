@@ -3463,7 +3463,8 @@ function attachmentsPanel(kind, name, id, readOnly, onCount) {
 
 // versionsBlock (2026-12-07): versiyalar ro'yxati - har biri ochiladi: sarlavha maydonlari (bor edi -> bo'ldi)
 // va tabel qismi qatorlari (qo'shildi / o'chirildi / o'zgardi). Qiymatlar forma kabi formatlanadi (havola - nomi).
-async function versionsBlock(kind, meta, versions) {
+// opts - şu körinişdagi boşqa farqlar uçun (almaşuvda uçraşgan tahrirlar): title, summary(v), before, after, foot(v).
+async function versionsBlock(kind, meta, versions, opts = {}) {
   if (!versions.length) return h("p", { class: "muted" }, t("history.no_versions"));
   const sys = {
     date: { name: "date", type: "timestamp", label: t("doc.col_date") },
@@ -3508,14 +3509,15 @@ async function versionsBlock(kind, meta, versions) {
         h("table", { class: "grid ver-table" }, h("tbody", null, changeRows(defs, rc.fields, secRefs[sd.name]))))));
   };
   return h("div", { class: "versions" },
-    h("h3", null, t("history.versions")),
+    h("h3", null, opts.title || t("history.versions")),
     versions.map((v, i) => h("details", { class: "ver", open: i === 0 },
-      h("summary", null, `${t("history.version", { n: v.version })} · ${localTime(v.at)} · ${v.user || "—"}` +
+      h("summary", null, opts.summary ? opts.summary(v) : `${t("history.version", { n: v.version })} · ${localTime(v.at)} · ${v.user || "—"}` +
         (v.created ? ` · ${t("history.v_created")}` : "")),
       v.fields.length ? h("table", { class: "grid ver-table" },
-        h("thead", null, h("tr", null, h("th", null, t("history.field")), h("th", null, t("history.old")), h("th", null, t("history.new")))),
+        h("thead", null, h("tr", null, h("th", null, t("history.field")), h("th", null, opts.before || t("history.old")), h("th", null, opts.after || t("history.new")))),
         h("tbody", null, changeRows(headerDefs, v.fields, refs))) : null,
-      v.sections.map(secBlock))));
+      v.sections.map(secBlock),
+      opts.foot ? opts.foot(v) : null)));
 }
 
 // unpostedBlock (B60; 2026-12-27): ötkazişdan çiqarişda öçirilgan harakatlar - registr nomi va odatdagi ustunlari bilan.
@@ -10792,6 +10794,43 @@ async function approvalsView() {
   return h("div", null, parts);
 }
 
+// metBlock - almaşuvda uçraşgan tahrirlar (api/exchange_center.go): ikki baza bitta yozuvni özgartirgan, bittasiniki qolgan. Yengilgan
+// qiymat faqat şu yerda turadi: kerak bölsa xodim yozuvni oçib qölda qaytaradi.
+async function metBlock(plan, pbase, reload) {
+  if (!plan.met.length) return null;
+  const seen = async (path) => {
+    try { await api("DELETE", pbase + "/met" + path); } catch (err) { toast(err, "err"); }
+    reload();
+  };
+  const groups = new Map();
+  for (const m of plan.met) {
+    const k = m.kind + "/" + m.object;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  const blocks = [];
+  for (const list of groups.values()) {
+    const { kind, object } = list[0];
+    const group = kind === "document" ? "documents" : "catalogs";
+    const meta = (state.meta[group] || []).find((x) => x.name === object) || { name: object, fields: [], header: [], sections: [] };
+    const names = kind === "catalog" ? await catalogLabelsFor(object, [...new Set(list.map((m) => m.object_id))]) : null;
+    const title = (m) => (names ? names.get(m.object_id) || "…" + shortId(m.object_id) : docRefText({ name: object, number: m.number, date: m.date }));
+    blocks.push(await versionsBlock(kind, meta, list, {
+      title: lbl(meta), before: t("exchange.met_lost"), after: t("exchange.met_kept"),
+      summary: (m) => `${title(m)} · ${localTime(m.at)} · ${t("exchange.met_who", { kept: m.kept, lost: m.lost })}`,
+      foot: (m) => h("div", { class: "actions-bar" },
+        m.cut ? h("span", { class: "muted" }, t("exchange.met_cut")) : null,
+        h("a", { class: "btn", href: `#/${kind}/${enc(object)}/${enc(m.object_id)}` }, t("exchange.met_open")),
+        cmdTag("met-seen", h("button", { type: "button", class: "btn", onclick: () => seen("/" + enc(m.id)) }, t("exchange.met_seen")))),
+    }));
+  }
+  return h("div", { class: "exchange-met" },
+    h("h3", null, t("exchange.met_title"), " ", h("span", { class: "badge warn" }, String(plan.met.length))),
+    h("p", { class: "muted" }, t("exchange.met_hint")),
+    blocks,
+    plan.met.length > 1 ? cmdTag("met-seen-all", h("button", { type: "button", class: "btn", onclick: () => seen("") }, t("exchange.met_seen_all"))) : null);
+}
+
 // Almashuv rejalari (2026-12-07): shu bazaning kodi va raqam prefiksi, tugunlar, sinxronlash, fayl orqali
 // yuborish va qabul qilish. Faqat administrator.
 async function exchangeView() {
@@ -10810,6 +10849,8 @@ async function exchangeView() {
     const pbase = `/api/v1/exchange/${enc2(plan.name)}`;
     const code = h("input", { value: plan.self.code || "", size: 10, maxlength: 32 });
     const title = h("input", { value: plan.self.title || "", size: 24 });
+    const center = h("input", { type: "checkbox", name: "center", checked: !!plan.self.center });
+    const metText = (n) => (n ? " " + t("exchange.met_found", { n }) : "");
     const nodeRows = plan.nodes.map((n) => {
       const nbase = `${pbase}/nodes/${enc2(n.code)}`;
       const file = h("input", { type: "file", accept: ".json,application/json", hidden: true });
@@ -10817,14 +10858,14 @@ async function exchangeView() {
         if (!file.files.length) return;
         try {
           const res = await api("POST", nbase + "/import", JSON.parse(await file.files[0].text()));
-          toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : ""), res.post_errors.length || res.errors.length ? "err" : undefined);
+          toast(t("exchange.imported", { n: res.applied, posted: res.posted }) + (res.skipped ? " " + t("exchange.skipped") : "") + metText(res.met), res.post_errors.length || res.errors.length ? "err" : undefined);
           if (res.post_errors.length || res.errors.length) window.alert([...res.errors, ...res.post_errors].map((e) => `${e.document || ""} ${e.number || e.id}: ${e.error}`).join("\n"));
         } catch (err) { toast(err, "err"); }
         reload();
       });
       const dl = (full) => downloadAuthed(nbase + "/export" + (full ? "?full=true" : "")).then(reload).catch((err) => toast(err, "err"));
       return h("tr", null,
-        h("td", null, h("b", null, n.code), n.title ? h("div", { class: "muted" }, n.title) : null),
+        h("td", null, h("b", null, n.code), n.center ? h("span", { class: "badge ok" }, t("exchange.center_badge")) : null, n.title ? h("div", { class: "muted" }, n.title) : null),
         h("td", null, n.url || h("span", { class: "muted" }, t("exchange.file_only"))),
         h("td", { class: "num" }, String(n.pending), n.full_pending ? h("div", { class: "badge warn" }, t("exchange.full_pending")) : null),
         h("td", null, n.last_sync ? localTime(n.last_sync) : n.last_import ? localTime(n.last_import) : "", n.last_error ? h("div", { class: "err" }, n.last_error) : null),
@@ -10837,7 +10878,7 @@ async function exchangeView() {
               const perr = [...res.sent, ...res.received].flatMap((r) => [...r.errors, ...r.post_errors]);
               const lines = perr.map((x) => `${x.document || ""} ${x.number || x.id}: ${x.error}`);
               if (res.busy) lines.unshift((await explainError(res.busy)).text); // hujjat band: qolgan özgarişlar keyingi sinxronlaşda
-              toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }), lines.length ? "err" : undefined);
+              toast(t("exchange.synced", { sent: cnt(res.sent), received: cnt(res.received) }) + metText(res.received.reduce((a, r) => a + (r.met || 0), 0)), lines.length ? "err" : undefined);
               if (lines.length) window.alert(lines.join("\n"));
             } catch (err) { toast(err, "err"); }
             reload();
@@ -10876,14 +10917,18 @@ async function exchangeView() {
       h("div", { class: "actions-bar" },
         h("label", { class: "period" }, t("exchange.self_code"), code),
         h("label", { class: "period" }, t("exchange.node_title"), title),
+        h("label", { class: "period" }, center, " ", t("exchange.center")),
         h("button", { type: "button", class: "btn", onclick: async () => {
-          try { await api("PUT", pbase + "/self", { code: code.value.trim(), title: title.value }); toast(t("common.saved")); reload(); } catch (err) { toast(err, "err"); }
+          try { await api("PUT", pbase + "/self", { code: code.value.trim(), title: title.value, center: center.checked }); toast(t("common.saved")); reload(); } catch (err) { toast(err, "err"); }
         } }, t("common.save"))),
+      h("p", { class: "muted" }, t("exchange.center_hint")),
+      plan.nodes.length && !plan.self.center && !plan.nodes.some((n) => n.center) ? h("p", { class: "exchange-nocenter" }, h("span", { class: "badge warn" }, t("exchange.no_center"))) : null,
       nodeRows.length ? h("table", { class: "grid" },
         h("thead", null, h("tr", null, h("th", null, t("exchange.col_code")), h("th", null, t("exchange.col_url")), h("th", null, t("exchange.col_pending")),
           h("th", null, t("exchange.col_last")), h("th", null, ""))),
         h("tbody", null, nodeRows)) : h("p", { class: "muted" }, t("exchange.no_nodes")),
-      h("button", { type: "button", class: "btn", onclick: () => nodeDialog(null) }, t("exchange.add_node")));
+      h("button", { type: "button", class: "btn", onclick: () => nodeDialog(null) }, t("exchange.add_node")),
+      await metBlock(plan, pbase, reload));
     parts.push(card);
   }
   return h("div", null, parts);

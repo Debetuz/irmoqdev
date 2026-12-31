@@ -75,9 +75,6 @@ func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
 			return vt, fmt.Errorf("%w: ma'lumotnoma %q sxemada yo'q", storage.ErrNotFound, name)
 		}
 		vt.object, vt.enabled = c.Name, c.History
-		for _, f := range c.Attributes {
-			vt.order = append(vt.order, f.Name)
-		}
 		vt.hidden = s.hiddenFor(r, metadata.PermCatalogs, c.Name)
 		vt.scope = principalOf(r).scope(metadata.PermCatalogs, c.Name, metadata.ActionRead)
 	case "document":
@@ -86,18 +83,12 @@ func (s *Server) versionTarget(r *http.Request) (versionTarget, error) {
 			return vt, fmt.Errorf("%w: hujjat %q sxemada yo'q", storage.ErrNotFound, name)
 		}
 		vt.object, vt.enabled = d.Name, d.History
-		vt.order = append(vt.order, metadata.DocumentDateColumn, "number")
-		for _, f := range d.HeaderFields {
-			vt.order = append(vt.order, f.Name)
-		}
-		vt.order = append(vt.order, "posted", "state")
-		vt.sections = d.TabularOrder
 		vt.hidden = s.hiddenFor(r, metadata.PermDocuments, d.Name)
 		vt.scope = principalOf(r).scope(metadata.PermDocuments, d.Name, metadata.ActionRead)
 	default:
 		return vt, errBadKind(kind)
 	}
-	vt.order = append(vt.order, "deleted")
+	vt.order, vt.sections = fieldOrder(s.reg(), kind, vt.object)
 	return vt, nil
 }
 

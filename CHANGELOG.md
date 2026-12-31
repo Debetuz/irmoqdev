@@ -24,8 +24,15 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Endi fayl örniga qaysi ustun va qatordagi matn uzun ekani aytiladi (API'da 422 `cell_too_long`).
 - **Bazalararo almaşuvda uçraşgan tahrirlar.** Ikki baza bir hujjat yoki maʼlumotnomani özgartirib, xabarlarni bir vaqtda yuborsa,
   har biri boşqasinikini olib, qiymatlar almaşib qolardi: hujjat, provodka va qoldiq ikki bazada har xil bölib, xato çiqmasdi.
-  Endi bunday obyekt yuborgan bazaga qayta ketadi va xabarlari uçraşmagan keyingi almaşuvda bir xil böladi. «Oxirgi qöllangan
-  xabar yutadi» qoidasi özgarmadi. Xabarlar har safar uçraşadigan yoki markazsiz halqa bölib ulangan bazalarda farq qoliş mumkin (O85).
+  Endi bunday obyekt yuborgan bazaga qayta ketadi va xabarlari uçraşmagan keyingi almaşuvda bir xil böladi.
+- **Almaşuvda markaz baza (O85).** «Maʼlumot almaşuvi» sahifasida bitta bazaga «Bu baza - markaz» belgisi qöyiladi. Bir yozuvni
+  ikki baza özgartirgan bölsa, markazdagisi qoladi va bazalar darrov tenglaşadi. Yengilgan qiymat yöqolmaydi: ikkala bazada
+  «Uçraşgan tahrirlar» röyxatida nima qolgani va nima almaştirilgani körinadi, «Körib çiqildi» tugmasi uni röyxatdan oladi.
+  **Uç va undan köp baza endi faqat markaz orqali ulanadi:** ikkinçi tugun belgisiz bazaga qöşilmaydi, avval ulangan bölsa,
+  belgi qöyilmaguniça almaşuv töxtaydi va sababini aytadi (API'da 409 `exchange_no_center`, `exchange_two_centers`). Belgisiz
+  ikki baza avvalgidek «oxirgi qöllangan xabar yutadi» qoidasi bilan işlaydi. Almaşadigan bazalarni birga yangilang.
+- **Qayta kelgan eski xabar yangi tahrirni bosmaydi.** Filial tovar yoki hujjatni özgartirgandan keyin markazdan şu yozuvning
+  eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi.
 - **Balansdan taşqari hisoblar (`off_balance: true`).** Ijaraga olingan uskuna yoki saqlaşdagi tovar uçun provodka endi bir
   tomonli bölişi mumkin: faqat debet yoki faqat kredit. Belgi guruhdan ostidagi hisoblarga ötadi, ular hisoblar rejasi va
   aylanma-saldoda «Balansdan taşqari» deb körinadi. Balans hisobi avvalgidek ikkala tomonni talab qiladi, balansdan

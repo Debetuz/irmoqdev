@@ -584,6 +584,10 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     "Обмен данными" sahifasida o'z prefiksi (masalan HQ, B1). Hujjat havola qiladigan ma'lumotnomalar ham rejaga
     kirishi kerak. Barcha bazalar bir xil konfiguratsiya versiyasida bo'lishi shart.
 
+    Uç va undan köp baza faqat bitta markaz orqali ulanadi: markazda şu sahifada «Bu baza - markaz» belgisi qöyiladi, har
+    filialda faqat markaz tuguni böladi (filial-filial ulanmaydi). Bir yozuvni ikki baza özgartirsa markazniki qoladi,
+    almaştirilgani ikkala bazada «Uçraşgan tahrirlar» röyxatida körinadi. Bu YAML'da emas, bazaning sozlamasida.
+
 24. **Tayyor yordamçilar (IRMOQ keyingi versiya).** Qayta yozmang - skriptda bor:
 
     ```

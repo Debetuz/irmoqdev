@@ -22,7 +22,7 @@ type Change struct {
 	Kind     string // catalog | document
 	Object   string
 	ObjectID string
-	Origin   string // shu o'zgarishni olib kelgan tugun kodi; mahalliy o'zgarishda ""
+	Origin   string // shu o'zgarishni olib kelgan tugun kodi yoki ChangeOriginRepost; mahalliy o'zgarishda ""
 	At       time.Time
 }
 
@@ -40,6 +40,10 @@ type (
 	changeOriginKey struct{}
 	changeEchoKey   struct{}
 )
+
+// ChangeOriginRepost - guruhli qayta ötkaziş yozgan özgariş. Tugun kodi emas ("~" kodda bölmaydi), şuning uçun hamma tugunga
+// yuboriladi, lekin foydalanuvçi tahriri hisoblanmaydi: almaşuvda u boşqa bazaning haqiqiy tahriri bilan uçraşmaydi.
+const ChangeOriginRepost = "~repost"
 
 // WithChangeOrigin — kontekstdagi yozuvlar boshqa tugundan kelgan (o'sha tugunga qayta yuborilmaydi).
 func WithChangeOrigin(ctx context.Context, node string) context.Context {

@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -10,6 +11,7 @@ import (
 
 // Yulduz: markaz (HQ) va ikki filial (B1, B2), xabarlar fayl kabi alohida çiqariladi va qabul qilinadi. Bitta yozuv uç bazada bir
 // vaqtda özgartirilsa qaysi tahrir qolişi tartibga bog'liq, lekin xabarlar tingaç uç bazada ham BIR XIL mazmun bölişi şart.
+// Markazsiz almaşuv faqat ikki baza orasida (b2 = nil).
 type starBases struct{ hq, b1, b2 *repostEnv }
 
 var (
@@ -21,21 +23,37 @@ func (s starBases) at(code string) *repostEnv {
 	return map[string]*repostEnv{"HQ": s.hq, "B1": s.b1, "B2": s.b2}[code]
 }
 
-func newStar(t *testing.T) starBases {
+func newStar(t *testing.T) starBases { return newBases(t, true) }
+
+// newBases - center: HQ markaz va ikki filial; aks holda markazi belgilanmagan ikki baza.
+func newBases(t *testing.T, center bool) starBases {
 	reg := repostReg(t, func(fs fstest.MapFS) {
 		fs["exchange/branches.yaml"] = &fstest.MapFile{Data: []byte("kind: exchange_plan\nname: Branches\ncontent: [Catalog.Items, Document.CashIn, Document.CashOut]\n")}
 	})
 	open := func(code string, nodes ...string) *repostEnv {
 		e := &repostEnv{t: t}
 		e.ts = testServerSQLiteReg(t, reg, nil, func(s *Server) { e.srv = s })
-		e.ok("PUT", "exchange/Branches/self", map[string]any{"code": code, "title": code})
+		e.ok("PUT", "exchange/Branches/self", map[string]any{"code": code, "title": code, "center": center && code == "HQ"})
 		for _, n := range nodes {
 			e.ok("PUT", "exchange/Branches/nodes/"+n, map[string]any{"title": n})
 		}
 		return e
 	}
+	if !center {
+		return starBases{hq: open("HQ", "B1"), b1: open("B1", "HQ")}
+	}
 	return starBases{open("HQ", "B1", "B2"), open("B1", "HQ"), open("B2", "HQ")}
 }
+
+// codes, dirs - bor bazalar va ular orasidagi yönalişlar.
+func (s starBases) codes() []string {
+	if s.b2 == nil {
+		return starCodes[:2]
+	}
+	return starCodes
+}
+
+func (s starBases) dirs() [][2]string { return starDirs[:2*(len(s.codes())-1)] }
 
 func (s starBases) export(d [2]string) map[string]any {
 	s.hq.t.Helper()
@@ -53,7 +71,7 @@ func (s starBases) settle() {
 	left := 0
 	for range 4 {
 		left = 0
-		for _, d := range starDirs {
+		for _, d := range s.dirs() {
 			msg := s.export(d)
 			left += len(msg["objects"].([]any))
 			s.apply(d, msg)
@@ -64,15 +82,15 @@ func (s starBases) settle() {
 	}
 }
 
-// each - uç bazadagi qiymat, bir xil bölmasa xato.
+// each - har bazadagi qiymat, bir xil bölmasa xato.
 func (s starBases) each(what string, get func(e *repostEnv) string) string {
 	s.hq.t.Helper()
 	var got []string
-	for _, c := range starCodes {
+	for _, c := range s.codes() {
 		got = append(got, get(s.at(c)))
 	}
-	if got[0] != got[1] || got[0] != got[2] {
-		s.hq.t.Errorf("%s: bazalar ajralib qoldi: HQ=%s B1=%s B2=%s", what, got[0], got[1], got[2])
+	if slices.ContainsFunc(got, func(v string) bool { return v != got[0] }) {
+		s.hq.t.Errorf("%s: bazalar ajralib qoldi: %s = %s", what, strings.Join(s.codes(), " "), strings.Join(got, " "))
 	}
 	return strings.Join(got, " ")
 }
@@ -102,10 +120,11 @@ func (e *repostEnv) cashDoc(id string) string {
 // ikkala tomon öz tahririni "tasdiqlangan" deb hisoblardi va bazalar butunlay ajralib qolardi. Uçinçi baza jim turadi: undan
 // kelgan tahrir markazni qayta yuborişga majbur qilib, xatoni yaşirardi.
 func TestExchange_ThreeCrossedMessages(t *testing.T) {
-	for _, full := range []bool{false, true} { // birinçi (töliq) xabarlar ham kesişişi mumkin
+	for mode := range 4 { // birinçi (töliq) xabarlar ham kesişişi mumkin
+		full, center := mode%2 == 1, mode > 1
 		for rounds := 1; rounds <= 3; rounds++ {
-			t.Run(fmt.Sprintf("töliq=%v kesişuv=%d", full, rounds), func(t *testing.T) {
-				s := newStar(t)
+			t.Run(fmt.Sprintf("markaz=%v töliq=%v kesişuv=%d", center, full, rounds), func(t *testing.T) {
+				s := newBases(t, center)
 				id := s.hq.create("catalogs/Items", map[string]any{"title": "asl"})
 				doc := s.hq.doc("CashIn", "10", twoJan2, true)
 				s.settle()
@@ -130,9 +149,19 @@ func TestExchange_ThreeCrossedMessages(t *testing.T) {
 						s.apply(d, msgs[i])
 					}
 				}
+				if center && !full { // markaz bilan birinçi uçraşuvdayoq tenglaşadi, tinişni kutmaydi
+					for _, e := range []*repostEnv{s.hq, s.b1} {
+						if got := e.itemTitle(id) + " " + e.cashDoc(doc); got != "HQ 11.00/true/11.00" {
+							t.Errorf("%s: %s", e.node(), got)
+						}
+					}
+				}
 				s.settle()
-				s.each("maʼlumotnoma", func(e *repostEnv) string { return e.itemTitle(id) })
+				items := s.each("maʼlumotnoma", func(e *repostEnv) string { return e.itemTitle(id) })
 				s.each("hujjat va qoldiq", func(e *repostEnv) string { return e.cashDoc(doc) })
+				if center && items != "HQ HQ HQ" {
+					t.Errorf("markaz mazmuni qolmadi: %s", items)
+				}
 			})
 		}
 	}
@@ -140,12 +169,16 @@ func TestExchange_ThreeCrossedMessages(t *testing.T) {
 
 // Tasodifiy tartib: tahrirlar, çiqarişlar, kesişgan, keçikkan va takror kelgan xabarlar. Ketma-ketlik urug' böyiça takrorlanadi.
 func TestExchange_ThreeRandomOrders(t *testing.T) {
-	const walks, steps = 12, 14
-	pick := func(rnd *rand.Rand, seed, n int) int { return rnd.Intn(n - seed%2) } // juft urug'da uç baza, toqda faqat markaz va B1
-	s := newStar(t)
-	doc := s.hq.doc("CashIn", "10", twoJan2, true)
-	s.settle()
+	const walks, steps = 24, 14
+	star, two := newStar(t), newBases(t, false)
+	docs := map[*repostEnv]string{}
+	for _, s := range []starBases{star, two} {
+		docs[s.hq] = s.hq.doc("CashIn", "10", twoJan2, true)
+		s.settle()
+	}
 	for seed := range walks {
+		s := []starBases{star, two}[seed%2]
+		doc, dirs := docs[s.hq], s.dirs()
 		rnd := rand.New(rand.NewSource(int64(seed)))
 		id := s.hq.create("catalogs/Items", map[string]any{"title": "asl"})
 		s.settle()
@@ -154,17 +187,17 @@ func TestExchange_ThreeRandomOrders(t *testing.T) {
 		for i := range steps {
 			switch k := rnd.Intn(10); {
 			case k < 2:
-				c := starCodes[pick(rnd, seed, 3)]
+				c := s.codes()[rnd.Intn(len(s.codes()))]
 				v := fmt.Sprintf("%s-%d", c, i)
 				s.at(c).setItem(id, v)
 				s.at(c).setCash(doc, fmt.Sprint(seed*100+i+1))
 				log = append(log, v)
 			case k < 6:
-				d := rnd.Intn(4 - seed%2*2)
+				d := rnd.Intn(len(dirs))
 				sent[d] = append(sent[d], s.export(starDirs[d]))
 				log = append(log, fmt.Sprintf("çiqariş %v", starDirs[d]))
 			default:
-				d := rnd.Intn(4 - seed%2*2)
+				d := rnd.Intn(len(dirs))
 				if n := len(sent[d]); n > 0 {
 					j := n - 1 - rnd.Intn(min(n, 2))
 					s.apply(starDirs[d], sent[d][j])

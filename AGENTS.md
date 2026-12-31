@@ -531,7 +531,16 @@ and vet steps. Failed tests are printed as annotations on the run page.
    another node carries `storage.WithChangeOrigin` and is not sent back to
    that node - except an object that was also changed locally and not yet
    acknowledged: it is echoed to the sender (`storage.WithChangeEcho`),
-   otherwise crossed messages leave the two bases swapped. `api/exchange.go` builds messages with the CURRENT full state
+   otherwise crossed messages leave the two bases swapped. With a center
+   (`exSelf.Center`, 2026-12-31) the center's content wins on both sides
+   instead and nothing is echoed. A base with more than one node must be the
+   center, and two centers never connect (`exchangeTopology`). Every replaced
+   content is recorded (`exMet`, sent to the other base too): never drop an
+   edit silently. An object whose `seq` is not above `ReceivedUpto` was not
+   changed again by the sender, so a later local edit stays. A group repost
+   is not an edit: it is logged as `storage.ChangeOriginRepost`, still sent,
+   but ignored by `seq` and by conflicts. All of this is
+   decided in one place, `exchangeChoose`. `api/exchange.go` builds messages with the CURRENT full state
    of changed objects (registers are never sent: documents are re-posted on
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change

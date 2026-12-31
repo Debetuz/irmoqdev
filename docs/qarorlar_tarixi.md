@@ -6784,7 +6784,7 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   saqlanadi, farq keyingi uçraşmagan almaşuvda yöqoladi.
 - **Çegarasi (Codex tekşiruvi, sinovda tasdiqlandi).** Har almaşuvda xabarlar yana uçraşsa, qiymatlar har safar almaşaveradi:
   oldin ular jim turib har xil qolardi. Uç baza bir-biriga töliq ulangan halqada ham (markazsiz) tebraniş mumkin, bu oldin ham
-  bor edi. Butunlay yöqotiş uçun har obyektga özgarmas versiya raqami kerak (O85) - alohida qaror.
+  bor edi. Yeçimi - pastdagi «Almaşuvda markaz baza» bölimi (O85).
 - **Tekşiruv.** `api/exchange_three_test.go`: uçraşişlarning hamma tartibi (1-3 marta) va tasodifiy yurişlar.
 - **Rad etilgan**: vaqt tamğasi böyiça tanlaş - bazalar soati har xil, va mavjud qoida özgarardi.
 - **Oçiq qoldi (O84)**: ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi.
@@ -6827,3 +6827,28 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Faqat ötkazilmagan hujjat**: ötkazilganida buyruq tugmalari ham yöq. Maʼlumotnoma va işlov formasida taymer hozirça yöq.
 - **Rad etilgan**: skriptdan oçiladigan taymer (`start_timer(...)`, 1C kabi) - forma oçilganda işlaydigan skript hodisasi bizda yöq,
   YAML'da esa oraliq yuklaşda tekşiriladi.
+
+## Almaşuvda markaz baza (2026-12-31)
+
+- **Muammo (O85).** Bir obyektni ikki baza özgartirsa va xabarlar har safar uçraşsa, qiymatlar har almaşuvda örin almaşardi;
+  markazsiz uç baza halqasida farq umuman yöqolmasdi. «Oxirgi qöllangan yutadi» qoidasida ğolib xabar kelgan tartibga bogʼliq.
+- **Qaror (Ibrohim, 2026-12-31).** Bitta baza markaz deb belgilanadi (`exSelf.Center`). Uçraşuvda markazdagi mazmun qoladi,
+  filial uni qabul qiladi. Tugunlari bittadan köp baza markaz bölişi şart, ikki markaz bir-biriga ulanmaydi. Tekşiruv: belgini
+  özgartirişda, tugun qöşişda, xabar tuziş va qabul qilişda. Belgisiz ikki baza eski qoidada qoladi.
+- **Yengilgan mazmun saqlanadi.** Farq (`exMet`) ikkala bazaga yoziladi: uçraşuvni sezgan baza uni tasdiqlanmaguniça xabarda ham
+  yuboradi. `id` ikki mazmundan hisoblanadi, şuning uçun ikkala baza alohida sezsa ham yozuv bitta. Rejada köpi bilan 200 ta,
+  jadval qismlari katta bölsa saqlanmaydi (`cut`). Yozuv `irmoq_settings` da turadi, sxema özgarmaydi.
+- **Uçraşuv emas.** Xabardagi obyektda yuboruvçining öz özgarişi raqami (`seq`) bor. U avval qabul qilingan çegaradan oşmasa,
+  yuboruvçi obyektni qayta özgartirmagan: bizdagi keyingi tahrir qoladi, röyxatga yozilmaydi. Bu eski xatoni ham yöqotdi:
+  tasdiq keçiksa yoki töliq fayl qayta yuklansa, keyingi mahalliy tahrir bosilib ketardi.
+- **Qayta ötkaziş - tahrir emas.** Birinçi variantda markazdagi oddiy qayta ötkaziş ham tahrir sanalib, filialning haqiqiy
+  tuzatişini yengib qöyardi (töliq test tekşiruvi topdi). Guruhli qayta ötkaziş yozuvlari jurnalda `storage.ChangeOriginRepost` bilan
+  belgilanadi: hujjat avvalgidek hamma bazaga ketadi, lekin `seq` ga va uçraşuvga hisoblanmaydi. Navbat vaqtinça bekor qilgan
+  hujjat ötkazilgan deb soliştiriladi.
+- **OneBase soliştirilgani.** U yerda ğolib vaqt yoki tugun ustunligi böyiça tanlanadi. Sinovda ikki baza tenglaşadi, lekin markaz
+  va ikki filial bitta obyektni özgartirsa, filiallar ajralib qoladi. Bizda markaz qarori hamma filialga uning özgarişi bölib boradi.
+- **Rad etilgan**: har obyektga versiya (hisoblagiç va baza kodi) - ğolib baribir tasodifiy, foydalanuvçi sababini tuşunmaydi, har
+  jadvalga ustun kerak; vaqt böyiça tanlaş - bazalar soati har xil; har safar foydalanuvçidan söraş - almaşuv odamsiz ham işlaydi.
+- **Çegarasi.** Markaz ostida yana markaz (köp boğʼin) yöq. Import maʼlumotnomani soliştirib bölgan va yozadigan oraliqda saqlangan
+  tahrir avvalgidek bosilişi mumkin. Eski platformadagi baza `seq` yubormaydi, şuning uçun bazalar birga yangilanadi.
+- **Tekşiruv.** `api/exchange_center_test.go`, `api/exchange_three_test.go` (markazli va markazsiz), `internal/uitest/exchangecenter_test.go`.

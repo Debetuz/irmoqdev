@@ -136,7 +136,7 @@ var errorCodes = []string{
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "cell_too_long", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy",
+	"query_error", "result_too_large", "cell_too_long", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
@@ -223,6 +223,10 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "external_done"
 	case errors.Is(err, errExchangeConfig):
 		return http.StatusConflict, "exchange_config"
+	case errors.Is(err, errExchangeNoCenter):
+		return http.StatusConflict, "exchange_no_center"
+	case errors.Is(err, errExchangeTwoCenters):
+		return http.StatusConflict, "exchange_two_centers"
 	case errors.Is(err, errExchangeReset):
 		return http.StatusConflict, "exchange_reset"
 	case errors.Is(err, errExchangeBusy):

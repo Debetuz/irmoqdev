@@ -1000,6 +1000,7 @@ func (s *Server) runRepost(ctx context.Context, q *repostQueue) (repostResult, e
 	reg := s.reg()
 	scope := newScopeSet(q.Keys)
 	var res repostResult
+	ctx = storage.WithChangeOrigin(ctx, storage.ChangeOriginRepost)
 	isPosted := func(it *repostItem, doc *metadata.DocumentDef) (posted bool, number any, err error) {
 		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(doc.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: it.ID}}, Limit: 1})
 		if err != nil {

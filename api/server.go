@@ -236,6 +236,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("PUT /api/v1/exchange/{plan}/self", s.withAuth(s.handleExchangeSelf))
 	mux.HandleFunc("PUT /api/v1/exchange/{plan}/nodes/{code}", s.withAuth(s.handleExchangeNodePut))
 	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/nodes/{code}", s.withAuth(s.handleExchangeNodeDelete))
+	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/met", s.withAuth(s.handleExchangeMetSeen))
+	mux.HandleFunc("DELETE /api/v1/exchange/{plan}/met/{id}", s.withAuth(s.handleExchangeMetSeen))
 	mux.HandleFunc("GET /api/v1/exchange/{plan}/nodes/{code}/export", s.withAuth(s.handleExchangeExport))
 	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/import", s.withAuth(s.handleExchangeImport))
 	mux.HandleFunc("POST /api/v1/exchange/{plan}/nodes/{code}/sync", s.withAuth(s.handleExchangeSync))
@@ -557,7 +559,7 @@ var indexEndpoints = []string{
 	"POST /api/v1/reports/{name}/export  (fonda Excel -> 202 {job})",
 	"GET  /api/v1/documents/{name}/{id}/approval, POST .../approval/submit, POST .../approval/decide {decision, comment, version}; GET /api/v1/approvals",
 	"GET  /api/v1/documents/{name}/{id}/external; POST .../external/prepare, .../external/finish {status, body | error}, .../external/reset, .../external/result {maydon: qiymat} (faqat admin)",
-	"GET  /api/v1/exchange; PUT /api/v1/exchange/base-prefix; PUT /api/v1/exchange/{plan}/self; PUT|DELETE /api/v1/exchange/{plan}/nodes/{code}; GET .../export[?full=true]; POST .../import; POST .../sync  (almashuv rejalari, admin)",
+	"GET  /api/v1/exchange; PUT /api/v1/exchange/base-prefix; PUT /api/v1/exchange/{plan}/self; PUT|DELETE /api/v1/exchange/{plan}/nodes/{code}; DELETE /api/v1/exchange/{plan}/met[/{id}]; GET .../export[?full=true]; POST .../import; POST .../sync  (almashuv rejalari, admin)",
 	"GET  /api/v1/repost  (ketma-ketlik buzilgan sana, navbat, running va oxirgi natija)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}  (obyekt tarixi: kim, qachon, nima)",
 	"GET  /api/v1/history/{catalog|document}/{name}/{id}/versions[/{n}]  (history: true - to'liq versiyalar va farqlar)",
