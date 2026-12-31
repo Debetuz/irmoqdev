@@ -457,6 +457,11 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("all") == "1" && s.configuratorEnabled() && (p == nil || p.Admin) {
 		fst.objects, fst.fields = nil, nil // Konfigurator (2026-12-26): dasturçi öçiq opsiya yaşirganlarini ham köradi
 	}
+	hiddenRefs := map[string]any{ // öçiq opsiya yaşirgan, lekin foydalanuvçi öqiy oladigan obyektlar: havola nomi va tanlovi uçun
+		"catalogs":  s.hiddenRefsJSON(p, fst, "Catalog", metadata.PermCatalogs, catalogs, "name", "synonyms", "fields", "hierarchical", "search_fields"),
+		"documents": s.hiddenRefsJSON(p, fst, "Document", metadata.PermDocuments, documents, "name", "synonyms", "numbered", "postable"),
+		"charts":    s.hiddenRefsJSON(p, fst, "ChartOfAccounts", metadata.PermCharts, charts, "name", "synonyms"),
+	}
 	catalogs, documents = fst.dropObjects("Catalog", catalogs), fst.dropObjects("Document", documents)
 	registers, infoRegisters = fst.dropObjects("Register", registers), fst.dropObjects("InformationRegister", infoRegisters)
 	ledgers, charts = fst.dropObjects("AccountingRegister", ledgers), fst.dropObjects("ChartOfAccounts", charts)
@@ -526,6 +531,7 @@ func (s *Server) handleMetadata(w http.ResponseWriter, r *http.Request) {
 		"about":            s.aboutJSON(r, p),                              // B44: "Dastur haqida"
 		"constants":        fieldsJSON(constFields),                        // 2026-12-01
 		"features":         fst.features,                                   // 2026-12-12: "Еще больше возможностей" (opsiyalar va qiymati)
+		"feature_hidden":   hiddenRefs,                                     // öçiq opsiya yaşirgan, öqişga ruxsat bor havola nişonlari
 		"feature_sections": s.featureSectionsJSON(),                        // opsiya bölimlari sarlavhalari
 		"onec_sources":     oneCSourcesMeta(s.reg().OneCSources()),         // 2026-12-06: 1C ulanishlari (nomlari)
 		"outbox_endpoints": outboxEndpointsMeta(s.reg().OutboxEndpoints()), // 2026-12-07: tashqi tizim manzillari (nomlari)

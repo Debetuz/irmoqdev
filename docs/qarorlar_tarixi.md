@@ -6773,3 +6773,14 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   (`restricted()`): u yumşatilsa, bu yer ham qayta köriladi.
 - **Rad etilgan**: javob örniga tur, nom va `id` ni saqlab, oddiy öqiş javobini qaytariş. Jadvalga ustun kerak, faqat `write` bor
   hisob öqişda 403 oladi, javob şakli ham özgaradi.
+
+## Öqiş huquqi yöq havola (2026-12-31)
+
+- **Hodisa (O56).** Hisob va hujjat tanlovi qiymatni röyxat kelgandan keyin qöyardi. Röyxat kelmasa (403 yoki tarmoq xatosi) `<select>`
+  böş qolar, saqlaş esa ixtiyoriy maydonga NULL yozardi. Administratorda ham tarmoq xatosida şunday bölgan.
+- **Qaror.** Qiymat formaga darhol qöyiladi (`selectValue`), röyxat faqat matnini almaştiradi. Huquqi yöq maydon faqat öqiladi.
+- **Jurnal `where:`**: maʼlumotnomaga huquqi yöq odam uçun şartni server qöllaydi (`?journal=`). Mos elementlar `id` lari
+  berilmaydi. Hudud bilan çeklangan odamda (`row_access`) faqat öz elementlari hisobga olinadi, şart yaşirin maydonga tegsa - 403.
+- **Rad etilgan**: şartni taşlab, jurnalni oçiş - bank jurnalida kassa hujjatlari körinardi. Jurnal jami ham şu sabab körsatilmaydi.
+- **`feature_hidden`**: opsiya yaşirgan obyekt huquqi yöq obyektdan farq qiladi, unda nom va kod körinişi kerak. Alohida bölim -
+  menyu va sahifalar uni körmasligi uçun; huquqi yöq obyekt u yerga ham tuşmaydi.

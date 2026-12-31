@@ -5,6 +5,18 @@ Semver: yangi imkoniyat — MINOR, tuzatiş — PATCH. Har versiya şu faylga yo
 (`version/version_test.go` joriy versiya bölimi borligini tekşiradi).
 Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Version`).
 
+## Keyingi reliz
+
+- **Saqlaşda havola yöqolmaydi (O56).** Hisoblar rejasi yoki hujjatni öqiş huquqi yöq odam boşqa hujjatdagi izohni özgartirib
+  saqlasa, ixtiyoriy hisob va asos hujjat maydonlari bazadan jim öçib ketardi. Hujjatlar röyxati tarmoq xatosi sabab
+  yuklanmaganda administratorda ham şunday edi. Endi qiymat formada boşidan turadi va saqlanadi. Huquqi yöq maydon faqat
+  öqiladi, sababi ustiga borganda çiqadi.
+- **Maʼlumotnoma böyiça `where:` bor jurnal va provodkalar aylanmasi** maʼlumotnoma yoki hisoblar rejasiga huquqi yöq odamda ham
+  oçiladi. Jurnal şartini server özi qöllaydi (`GET /api/v1/documents/{nom}?journal=<jurnal>`), pastdagi jami esa bunday odamga
+  körsatilmaydi: şartsiz hisoblansa notögri çiqardi.
+- **Öçiq opsiya (`feature`) yaşirgan maʼlumotnoma, hujjat va hisoblar rejasi**: öqiş huquqi bor odamda qisqa ID örniga nom va hisob
+  kodi çiqadi (`/metadata` da yangi `feature_hidden` bölimi).
+
 ## 0.64.1 (2026-12-30)
 
 - **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida

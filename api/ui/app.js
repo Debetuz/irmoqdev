@@ -128,7 +128,8 @@ function valLbl(syn, v) {
 
 // metaLbl — nomi bo'yicha (metadata guruhidan) ko'rinadigan nom.
 function metaLbl(group, name) {
-  const o = state.meta && state.meta[group] && state.meta[group].find((x) => x.name === name);
+  const m = state.meta || {};
+  const o = [...(m[group] || []), ...((m.feature_hidden || {})[group] || [])].find((x) => x.name === name);
   return o ? lbl(o) : name;
 }
 
@@ -794,6 +795,27 @@ function metaOf(group, name) {
   return item;
 }
 
+// refMeta - havola nişonining tavsifi: öçiq opsiya yaşirgan, lekin öqiş huquqi bor obyekt ham (feature_hidden) topiladi, aks
+// holda nom örnida ID çiqardi. canRead - uni öqiş mumkinmi (sxemada yöq bölsa server 403 beradi, sörab ötirilmaydi).
+function refMeta(group, name) {
+  return ((state.meta.feature_hidden || {})[group] || []).find((x) => x.name === name) || metaOf(group, name);
+}
+function canRead(group, name) {
+  return [...(state.meta[group] || []), ...((state.meta.feature_hidden || {})[group] || [])].some((x) => x.name === name);
+}
+// refDenied - maydon nişonini öqiş huquqi yöq: tanlov faqat öqiladi va eski qiymatini saqlaydi. Administratorda bunday bölmaydi.
+const REF_GROUPS = { catalog: "catalogs", document: "documents", chart: "charts" };
+function refDenied(f) {
+  return !!(state.meta && state.meta.me && state.meta.me.admin === false && REF_GROUPS[f.ref_kind] && !canRead(REF_GROUPS[f.ref_kind], f.ref_name));
+}
+
+// selectValue - tanlovga qiymat qöyadi. Röyxatda yöq qiymat (hali yuklanmagan, huquq yöq, tarmoq xatosi) qisqa ID bilan
+// qöşiladi: <select> notaniş qiymatni böş qilib qöyadi va saqlaş uni bazadan öçirardi.
+function selectValue(el, v) {
+  if (v && ![...el.options].some((o) => o.value === v)) el.append(h("option", { value: v }, "…" + shortId(v)));
+  el.value = v || "";
+}
+
 // ---------------------------------------------------------------------------
 // Qiymatlar: ko'rsatish va kiritish
 // ---------------------------------------------------------------------------
@@ -1125,7 +1147,7 @@ const REF_LIMIT = 8;
 
 // refRowLabel — ma'lumotnoma qatorining ko'rinadigan nomi (labelField, bo'lmasa qisqa id).
 function refRowLabel(catalog, row) {
-  const lf = labelField(metaOf("catalogs", catalog));
+  const lf = labelField(refMeta("catalogs", catalog));
   const base = lf && row[lf] != null && row[lf] !== "" ? String(row[lf]) : "…" + shortId(row.id);
   return row.deleted ? base + t("ref.deleted_suffix") : base;
 }
@@ -1142,7 +1164,7 @@ function docSearchable(doc) {
 }
 
 function refSearch(catalog, q, limit, extra) {
-  const cm = metaOf("catalogs", catalog);
+  const cm = refMeta("catalogs", catalog);
   if (cm && !catSearchable(cm)) q = ""; // qidiruv öçiq ma'lumotnomada `?q=` xato beradi
   const qs = `?limit=${limit}` + (q ? `&q=${enc(q)}` : "") + Object.entries(extra || {}).map(([k, v]) => `&${enc(k)}=${enc(v)}`).join("");
   return api("GET", `/api/v1/catalogs/${enc(catalog)}${qs}`);
@@ -1154,7 +1176,7 @@ function refServerFilter(f) {
   const out = {};
   for (const c of f.choice_filter || []) if (c.value !== undefined && c.value !== null) out[c.field] = c.value;
   let cat = null;
-  try { cat = metaOf("catalogs", f.ref_name); } catch { cat = null; }
+  try { cat = refMeta("catalogs", f.ref_name); } catch { cat = null; }
   if (cat && cat.hierarchical && !("is_group" in out)) out.is_group = "false";
   return out;
 }
@@ -1260,7 +1282,7 @@ function refCombo(f, value, opts, disabled, required) {
 
   const create = async () => {
     close();
-    const cat = metaOf("catalogs", f.ref_name);
+    const cat = refMeta("catalogs", f.ref_name);
     const lf = labelField(cat);
     const typed = txt.value.trim();
     const id = await quickCreate(f.ref_name, lf && typed && typed !== curLabel ? { [lf]: typed } : {});
@@ -1321,7 +1343,7 @@ function refCombo(f, value, opts, disabled, required) {
 // qator bosilsa tanlanadi. create — "+" (null bo'lsa ko'rsatilmaydi).
 const CHOOSE_LIMIT = 100;
 function chooseFromList(catalog, pred, create, extra) {
-  const cat = metaOf("catalogs", catalog);
+  const cat = refMeta("catalogs", catalog);
   const cols = cat.fields.filter((f) => f.type === "string" || f.type === "enum").slice(0, 4);
   return new Promise((resolve) => {
     const search = h("input", { type: "text", placeholder: t("ref.search_placeholder"), autocomplete: "off" });
@@ -1442,7 +1464,7 @@ function pickDialog(pick) {
 // quickCreate — ma'lumotnoma elementini oynada yaratish (2026-12-01, havola maydonidagi "+").
 // Natija: yangi element id'si yoki null (bekor qilindi).
 function quickCreate(catalog, init = {}) {
-  const cat = metaOf("catalogs", catalog);
+  const cat = refMeta("catalogs", catalog);
   return new Promise((resolve) => {
     const inputs = cat.fields.map((f) => [f, input(f, init[f.name])]);
     const slot = h("div");
@@ -1479,7 +1501,7 @@ function refLabels(catalog) {
     // ko'rinsin (eski hujjatlar unga havola qiladi); yangi tanlov
     // ro'yxatidan esa u chiqarib tashlanadi (map.deleted, qarang input()).
     const p = api("GET", `/api/v1/catalogs/${enc(catalog)}?include_deleted=true`).then((rows) => {
-      const lf = labelField(metaOf("catalogs", catalog));
+      const lf = labelField(refMeta("catalogs", catalog));
       const map = new Map();
       map.deleted = new Set();
       map.rows = new Map(); // choice_filter uchun: id -> to'liq qator
@@ -1583,12 +1605,11 @@ function trimDecZeros(v) {
 // id'lar so'raladi (katta ma'lumotnomani brauzerga to'liq yuklamaslik uchun); berilmasa — avvalgidek to'liq.
 async function preloadRefs(fields, rows) {
   // Öqiş huquqi yöq maʼlumotnoma yoki hisoblar rejasi söralmaydi (server 403 beradi): sahifa oçiladi, nom örnida qisqa ID çiqadi.
-  const seen = (group, name) => (state.meta[group] || []).some((x) => x.name === name);
-  const names = [...new Set(fields.filter((f) => f.ref_kind === "catalog" && seen("catalogs", f.ref_name)).map((f) => f.ref_name))];
-  const charts = [...new Set(fields.filter((f) => f.ref_kind === "chart" && seen("charts", f.ref_name)).map((f) => f.ref_name))];
+  const names = [...new Set(fields.filter((f) => f.ref_kind === "catalog" && canRead("catalogs", f.ref_name)).map((f) => f.ref_name))];
+  const charts = [...new Set(fields.filter((f) => f.ref_kind === "chart" && canRead("charts", f.ref_name)).map((f) => f.ref_name))];
   // Hujjatga havola (2026-12-01, masalan partiya = kirim hujjati): raqamlangan hujjat raqami bilan ko'rinadi.
   const docs = [...new Set(fields.filter((f) => f.ref_kind === "document").map((f) => f.ref_name))]
-    .filter((d) => { try { return metaOf("documents", d).numbered; } catch { return false; } });
+    .filter((d) => canRead("documents", d) && refMeta("documents", d).numbered);
   const maps = await Promise.all(names.map((n) => (rows ? catalogLabelsFor(n, rowRefIds(rows, fields, n, "catalog")) : refLabels(n))));
   const chartLists = await Promise.all(charts.map(chartAccounts));
   const docLists = await Promise.all(docs.map((d) => (rows
@@ -1726,7 +1747,8 @@ function draftGet(f, inp, miss) {
 }
 
 function buildInput(f, value, opts) {
-  const disabled = !!opts.disabled;
+  const denied = refDenied(f);
+  const disabled = !!opts.disabled || denied;
   const label = opts.label || lbl(f);
   const required = (v) => {
     if (!f.optional && String(v).trim() === "") throw emptyField(label); // faqat böş joy ham böş (server ham şunday)
@@ -1759,20 +1781,25 @@ function buildInput(f, value, opts) {
     };
   }
   if (f.type === "ref" && f.ref_kind === "catalog") {
-    return refCombo(f, value, opts, disabled, required);
+    const inp = refCombo(f, value, denied ? { ...opts, noCreate: true } : opts, disabled, required);
+    if (denied) inp.el.title = t("errors.no_access");
+    return inp;
   }
   if (f.type === "ref" && f.ref_kind === "document") {
     // Hujjatga havola (2026-12-01, masalan sotuvdagi "Заказ покупателя"): oxirgi 200 ta hujjat
     // raqami va sanasi bilan; joriy qiymat ro'yxatda bo'lmasa ham saqlanadi.
     const el = h("select", { disabled }, h("option", { value: "" }, f.optional ? "—" : t("common.select")));
-    const target = ((state.meta && state.meta.documents) || []).find((x) => x.name === f.ref_name);
-    const ready = api("GET", `/api/v1/documents/${enc(f.ref_name)}?sort=date&order=desc&limit=200`).then((list) => {
+    selectValue(el, value);
+    if (denied) el.title = t("errors.no_access");
+    const target = canRead("documents", f.ref_name) ? refMeta("documents", f.ref_name) : null;
+    const ready = denied ? Promise.resolve() : api("GET", `/api/v1/documents/${enc(f.ref_name)}?sort=date&order=desc&limit=200`).then((list) => {
+      const cur = el.value;
+      [...el.options].slice(1).forEach((o) => o.remove());
       for (const d of list) {
-        if (d.deleted && d.id !== value) continue;
+        if (d.deleted && d.id !== cur) continue;
         el.append(h("option", { value: d.id }, `${d.number || "…" + shortId(d.id)} — ${wall(d.date)}${d.posted || (target && target.postable === false) ? "" : " (" + t("status.draft") + ")"}`));
       }
-      if (value && !list.some((d) => d.id === value)) el.append(h("option", { value }, "…" + shortId(value)));
-      el.value = value ?? "";
+      selectValue(el, cur);
     }).catch((err) => toast(err, "err"));
     return {
       el, ready,
@@ -1783,14 +1810,17 @@ function buildInput(f, value, opts) {
     // Hisob tanlash (2026-09-18): faqat provodka yoziladigan (barg), faol
     // hisoblar; joriy qiymat nofaol/guruh bo'lsa ham ko'rinib qoladi.
     const el = h("select", { disabled }, h("option", { value: "" }, t("common.select_account")));
-    chartAccounts(f.ref_name).then((list) => {
-      const cur = value ? String(value).toLowerCase() : "";
+    selectValue(el, value ? String(value).toLowerCase() : "");
+    if (denied) el.title = t("errors.no_access");
+    else chartAccounts(f.ref_name).then((list) => {
+      const cur = el.value;
+      [...el.options].slice(1).forEach((o) => o.remove());
       const within = accountWithin(list, f.choice_filter);
       for (const a of list) {
         if ((a.is_group || !a.is_active || !within(a)) && a.id !== cur) continue;
         el.append(h("option", { value: a.id }, `${a.code} ${a.title}`));
       }
-      el.value = cur;
+      selectValue(el, cur);
     }).catch((err) => toast(err, "err"));
     return { el, get: () => (f.optional && el.value === "" ? null : required(el.value)), blank: () => el.value === "" };
   }
@@ -2994,7 +3024,7 @@ async function preloadSubcontoLabels() {
   const types = state.meta.subconto_types || [];
   const out = new Map();
   await Promise.all(types.map(async (st) => {
-    const cats = st.refs.filter((r) => r.kind === "catalog" && (state.meta.catalogs || []).some((c) => c.name === r.name)).map((r) => r.name); // huquq yöq - ID çiqadi
+    const cats = st.refs.filter((r) => r.kind === "catalog" && canRead("catalogs", r.name)).map((r) => r.name); // huquq yöq - ID çiqadi
     out.set(st.name, await Promise.all(cats.map(refLabels)));
   }));
   return out;
@@ -3019,7 +3049,7 @@ function infoColumns(ir, refs, withRecorder) {
 // faqat KOD ko'rsatiladi (1C jurnalidagidek, jadval ekranga sig'sin), to'liq
 // nomi — sichqoncha ustida.
 async function accountLabels(chart) {
-  if (!(state.meta.charts || []).some((x) => x.name === chart)) return new Map(); // rejaga huquq yöq - hisob örnida qisqa ID
+  if (!canRead("charts", chart)) return new Map(); // rejaga huquq yöq - hisob örnida qisqa ID
   const list = await api("GET", `/api/v1/charts/${enc(chart)}`);
   return new Map(list.map((a) => [a.id, { code: a.code, title: a.title }]));
 }
@@ -4508,6 +4538,11 @@ async function journalWhere(j, docs) {
   for (const [field, conds] of Object.entries(j.where || {})) {
     const f = docs.map((d) => d.header.find((x) => x.name === field)).find(Boolean);
     if (!f || !f.ref_name) continue;
+    // Maʼlumotnomani öqiş huquqi yöq: şartni server özi qöllaydi (`?journal=`), id'lar berilmaydi.
+    if (refDenied(f)) {
+      out.set(field, { conds: null, ids: null });
+      continue;
+    }
     const qs = new URLSearchParams({ ...conds, limit: "1000" });
     const rows = await api("GET", `/api/v1/catalogs/${enc(f.ref_name)}?${qs}`);
     out.set(field, { conds, ids: rows.map((r) => r.id) });
@@ -4557,7 +4592,7 @@ async function journalView(name) {
     if (jf.from) qs.set("date__from", jf.from + "T00:00:00Z");
     if (jf.to) qs.set("date__before", dayAfter(jf.to));
     for (const [fld, v] of active) qs.set(fld, v);
-    for (const [fld, w] of where) qs.set(fld + "__in", w.ids.join(","));
+    for (const [fld, w] of where) if (w.ids) qs.set(fld + "__in", w.ids.join(",")); else qs.set("journal", name);
     return qs.toString();
   };
   const lists = await Promise.all(shown.map((d) => api("GET", `/api/v1/documents/${enc(d.name)}?${qOf(d)}`)));
@@ -4668,6 +4703,7 @@ async function journalSummary(j, jf, where) {
   let split = null;
   for (const [dim, fl] of Object.entries(sm.dimensions || {})) {
     if (jf.f[fl]) qs.set(dim, jf.f[fl]);
+    else if (where && where.has(fl) && !where.get(fl).ids) return null; // şartsiz jam notögri bölardi (bankka kassa qöşiladi)
     else if (where && where.has(fl) && !split) split = { dim, ids: where.get(fl).ids };
   }
   let rows;
@@ -4875,11 +4911,12 @@ function setInputValue(f, inp, v) {
   const el = inp.input || inp.el;
   if (f.type === "bool") el.checked = !!v;
   else if (f.type === "timestamp") el.value = toLocalInput(v);
-  else if (inp.ready) inp.ready.then(() => { el.value = v ?? ""; el.dispatchEvent(new Event("change")); });
+  else if (inp.ready) inp.ready.then(() => { if (el.tagName === "SELECT") selectValue(el, v); else el.value = v ?? ""; el.dispatchEvent(new Event("change")); });
   else if (f.type === "decimal" && typeof v === "string") {
     setNumInput(el, v);
     if (document.activeElement === el) el.select();
-  } else el.value = v ?? "";
+  } else if (f.type === "ref" && el.tagName === "SELECT") selectValue(el, v ? String(v).toLowerCase() : "");
+  else el.value = v ?? "";
   // Jami qatori kabi tinglovchilar uchun (2026-12-01); "change" EMAS — on_change qayta ishga tushmasin.
   if (f.type !== "bool" && !inp.ready) el.dispatchEvent(new Event("input", { bubbles: true }));
   if (inp.onSet) inp.onSet(); // view label/radio (2026-12-20): bool hodisasiz özgaradi
@@ -6932,6 +6969,7 @@ async function documentForm(name, id) {
   if (!id) for (const f of doc.header) if (data.header[f.name] === undefined && defOf(f) !== undefined) data.header[f.name] = defOf(f);
   // Standart qiymat jurnal shartiga mos kelmasa (masalan asosiy kassa - bank jurnalida): yagona mos element yoki bo'sh.
   if (newWhere) for (const [fld, w] of newWhere) {
+    if (!w.ids) continue;
     if (data.header[fld] !== undefined && !w.ids.includes(data.header[fld])) delete data.header[fld];
     if (data.header[fld] === undefined && w.ids.length === 1) data.header[fld] = w.ids[0];
   }
@@ -7876,7 +7914,7 @@ async function turnoverView(name) {
   const lg = metaOf("ledgers", name);
   const pkey = `turnover/${name}`;
   const st = state.turnover.get(name) || { from: "", to: "", account: "", by: [], hideZero: true };
-  const [accounts, subLabels] = await Promise.all([chartAccounts(lg.chart), preloadSubcontoLabels()]);
+  const [accounts, subLabels] = await Promise.all([canRead("charts", lg.chart) ? chartAccounts(lg.chart) : [], preloadSubcontoLabels()]); // huquq yöq - qisqa ID
   const accountMap = new Map(accounts.map((a) => [String(a.id).toLowerCase(), a]));
   const leaves = accounts.filter((a) => !a.is_group);
 
