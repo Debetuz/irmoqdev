@@ -340,7 +340,7 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
 - [x] O83. Past. Havola maydonida element tanlangaç yoki maydondan çiqilgaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi
   maydonni yopardi (`TestUI_CatalogItemCreate` yuk ostida şundan yiqilgan). `refCombo` dagi `close()` endi yöldagi javobni ham bekor
   qiladi (`seq++`, `api/ui/app.js`), `TestUI_RefListLateAnswer` (2026-12-31).
-- [ ] O84. Örtaça (öqişda). Fon işi (`startBgJob`: `background: true` işlov, eksport, qoralamalarni ötkaziş) dastur yopilganda kutilmaydi: baza
+- [ ] O92. Örtaça (öqişda). Fon işi (`startBgJob`: `background: true` işlov, eksport, qoralamalarni ötkaziş) dastur yopilganda kutilmaydi: baza
   yopilsa, yozayotgani yarmida qolişi mumkin. Yeçim varianti: `Server.Shutdown` (`api/shutdown.go`) ularni ham kutsin.
 
 Savdo konfiguratsiyasi:
