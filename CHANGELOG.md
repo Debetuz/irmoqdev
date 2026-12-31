@@ -26,15 +26,27 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   Hodisalar faqat foydalanuvçi amalida işlaydi: ötkazilgan hujjat tahriri, ketma-ketlikni tiklaş, bazalar almaşuvi va 1C
   sinxronlaşida yöq. `on_open` hujjat formasi oçilganda bir marta işlaydi: yangi hujjatni töldiradi, saqlanganida xabar çiqaradi.
   Uçalasi Konfiguratorda «Boşqa» vkladkasida; kalitlar 0.65.0 platformani talab qiladi, ularni işlatmagan konfiguratsiyaga taʼsiri yöq.
-- **Otladçik barça skriptlarda (O67).** Avval faqat hujjat ötkazişi va işlovda, faqat asosiy matnda işlardi. Endi `before_write`,
-  `post_question`, `before_delete`, `before_unpost`, `on_open`, `on_change`, forma buyruqlari va maʼlumotnoma skriptlari ham
-  qadamlanadi. Skript ulagan modullar va hujjat kengaytmalari alohida vkladkada: töxtaş nuqtasi u yerga ham qöyiladi. Çaqiruvlar steki
-  bor, har darajaning özgaruvçilari körinadi. Klavişlar: F5 davom, F10 funksiyaga kirmay, F11 içiga, Shift+F11 funksiyadan çiqiş;
-  «Pauza» yurib ketgan skriptni töxtatadi. Xatoda skript yiqilgan qator va özgaruvçilar ekranda qoladi.
+- **Debugger barça skriptlarda (O67).** Konfiguratordagi «Otladka» tugmasi endi hamma tilda «Debugger» deb ataladi. Avval u
+  faqat hujjat ötkazişi va işlovda, faqat asosiy matnda işlardi. Endi `before_write`, `post_question`, `before_delete`,
+  `before_unpost`, `on_open`, `on_change`, forma buyruqlari va maʼlumotnoma skriptlari ham qadamlanadi. Skript ulagan modullar
+  va hujjat kengaytmalari alohida vkladkada: töxtaş nuqtasi u yerga ham qöyiladi, ötkaziş kodi faqat kengaytmada bölsa ham. Çaqiruvlar steki bor, har darajaning
+  özgaruvçilari körinadi. Klavişlar: F5 davom, F10 funksiyaga kirmay, F11 içiga, Shift+F11 funksiyadan çiqiş; «Pauza» yurib
+  ketgan skriptni töxtatadi. Xatoda skript yiqilgan qator va özgaruvçilar ekranda qoladi.
   Yozişdan oldingi va forma skripti uçun maʼlumot saqlangan yozuvdan olinadi yoki JSON kabi kiritiladi, yangi yozuv ham mumkin.
-  Otladka bazaga yozmaydi va qulf olmaydi: skript töxtab turganda boşqalar şu hujjatni yozadi va ötkazadi. Diqqat:
-  işlovdagi `http.call` va `ai.ask` otladkada ham haqiqatan bajariladi. Oynasi yopilgan otladka 5 daqiqada töxtaydi.
+  Debugger bazaga yozmaydi va qulf olmaydi: skript töxtab turganda boşqalar şu hujjatni yozadi va ötkazadi. Diqqat:
+  işlovdagi `http`, `mail` va `ai` çaqiruvlari debugger'da ham haqiqatan bajariladi (`mail.receive` xatni öqilgan deb
+  belgilaşi ham). Aloqasi uzilgan debugger taxminan 5 daqiqada töxtaydi.
 - **Skriptda `/=` va inkorli şart.** `x /= !a ? 1 : 2` «float / bool» xatosini berardi. Endi `x = x / (!a ? 1 : 2)` kabi hisoblanadi.
+- **Debugger serverni yiqitmaydi va skriptni özgartirmaydi.** Özini içiga olgan lug'at `error(...)` içida bölsa, uni körsatiş serverni
+  töxtatardi. Ifoda maydonidagi `delete(...)`, `splice(...)` va özgaruvçiga olingan `http.call` skript maʼlumotini özgartirardi yoki
+  haqiqatan yuborardi: endi rad etiladi. Aloqa uzilsa oyna qayta ulanadi, avval «Töxtatiş» öçib qolar va skript serverda qolardi.
+- **Hujjat formasi, `on_change` va forma buyruqlari.** Skript `set_header({date: ...})` bilan bergan sana formaga tuşadi, belgi (`bool`) va havola
+  qöyilganda `visible_when`, `required_when` şartlari qayta hisoblanadi. Forma oçilişi bilan darhol yozilgan matn ham saqlanmagan
+  özgariş bölib sanaladi: avval birinçi soniyada yozilgani ogohlantirişsiz yöqolişi mumkin edi.
+- **Sörov tilidagi `INSERT`, `UPDATE`, `DELETE`.** Skript xabarlari (`user_message`) yozuv bazaga tuşgaç çiqadi: bitta qator rad etilib hammasi
+  bekor bölsa, qolgan qatorlarning xabari ham çiqmaydi. Bitta javobda 100 tagaça xabar, qolgani soni bilan.
+- **Skript tekşiruvi.** `for a, b, c in x` serverda içki xato berardi, endi qatori bilan aniq xato. Köp qatorli matn (teskari
+  qöştirnoq içida) Windows qator oxiri bilan yozilsa, undan keyingi nolga böliş tekşiruvi işlamay qolardi.
 - **Konfigurator, xossalar oynasi.** Skriptdagi yöq konstanta, rol va dataset haqidagi ogohlantiriş endi u yerda ham çiqadi (avval
   faqat fayl oçilganda çiqardi).
 - **Saqlaşda havola yöqolmaydi (O56).** Hisoblar rejasi yoki hujjatni öqiş huquqi yöq odam boşqa hujjatdagi izohni özgartirib

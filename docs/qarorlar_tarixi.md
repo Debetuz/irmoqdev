@@ -6823,8 +6823,8 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Qadam qator böyiça.** Bir qatordagi ikki bayonotda ikki marta töxtaş ortiqça bosiş edi. Töxtaş nuqtasi ham qatorda bir marta işlaydi;
   şartlisi har bayonotda tekşiriladi.
 - **Ifodada skript funksiyasi çaqirilmaydi.** Funksiya öz skriptining konstantalariga bog'langan, boşqa VM'da notöğri natija berardi.
-- **Çegaralar.** Sessiya 30 daqiqa, bir vaqtda 8 ta, oyna 5 daqiqa söramasa töxtaydi. `http.call` va `ai.ask` haqiqatan bajariladi: ularni
-  almaştiriş işlov natijasini soxta qilardi, oynada ogohlantiriş bor.
+- **Çegaralar.** Sessiya 30 daqiqa, bir vaqtda 8 ta, oyna taxminan 5 daqiqa söramasa töxtaydi. `http`, `mail` va `ai` haqiqatan bajariladi:
+  ularni almaştiriş işlov natijasini soxta qilardi, oynada ogohlantiriş bor.
 
 ## Öqiş huquqi yöq havola (2026-12-31)
 
@@ -6863,3 +6863,23 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Rad etilgan**: (a) sörovlarni qulf ostida qayta bajariş - tranzaksiya öz harakatlarini ham köradi, qulf esa hamma ötkazişni kuttirib
   turardi; (b) umumiy "yozildi" hisoblagiçi - har yoziş bitta qatorga navbatda turardi, keyingi oyga yozilgani ham yopilişni
   qayta boşlatardi.
+
+## Codex tekşiruvidan keyingi tuzatişlar: tekşiruv, hodisa, debugger (2026-12-31)
+
+- **Hodisa.** O64, O66 va O67 relizdan oldin Codex'ga öqitildi (4 qism). Tasdiqlangani avval yiqiladigan test bilan körsatildi, qolgani O69-O77.
+- **Sörov matni eʼlon qilingan joyda hisoblanadi** (`shape.text`), oxirida emas: `s := s + "..."` tekşiruvni çeksiz rekursiyaga olib
+  kirib serverni öçirardi. Tengo'dagi stack toşişini `recover` uşlamaydi, şuning uçun himoya - rekursiyaning özi yöqligi va çegara (200 bölak).
+- **Noaniqlik özgaruvçining öz maydonlariga tegişli**, butun skriptga emas: bitta dinamik kalit qolgan hamma ogohlantirişni öçirardi.
+- **`on_open` bir marta işlaydi.** Avval foydalanuvçi qator qöşib ulgursa u qayta yuborilardi, ikkinçi natija esa yozilgan qatorni bosardi.
+  Endi ziddiyatli qism taşlanadi. `on_change` da qayta yuboriş qoldi: u joriy qiymatlar böyiça hisoblaydi.
+- **Saqlanmagan özgariş har maydon böyiça.** Skript qöygan qiymat suratga kiradi, foydalanuvçiniki yöq. Avval surat 900 ms dan keyin
+  butunlay yangilanardi va şu orada yozilgani "özgarmagan" bölib qolardi.
+- **Sörov tilidagi `DELETE` ning xabarlari yozuvdan keyin çiqadi.** Bitta qator rad etilsa hammasi bekor böladi, avvalgi qatorlarning
+  "belgilandi" xabari esa çiqib ketgan bölardi. Quruq bajarişda ham yöq. Javobdagi xabarlar 100 ta va 64 KB bilan çeklangan.
+- **Debugger buyruği töxtaşga bog'langan.** Holat buyruq topşirilmasdan özgaradi, özgaruvçi sörovi esa qaysi töxtaşdaligini biladi: ikki
+  tez bosiş skriptni ikki qator oldinga olib ketmaydi, eski sörov yangi joyning qiymatini qaytarmaydi.
+- **Oyna aloqa uzilganda sessiyani taşlamaydi**, qayta söraydi. Avval bitta xato "Töxtatiş" ni öçirardi, skript esa serverda qolardi.
+- **Ifoda skriptni özgartirmaydi**: `delete`, `splice` va özgaruvçidagi funksiya (`send := http.call`) rad etiladi. Qiymatlardan nusxa oliş rad
+  etildi: katta röyxatda har töxtaşda qimmat, funksiya esa baribir çaqirilardi.
+- **Xato emas deb topilgani**: `on_open: false` metadata'da (yangi kalit har relizda qöşiladi); versiya 0.64.1 ekani (0.65.0 ni reliz qöyadi);
+  API orqali `header.number` yuboriş (standart forma yubormaydi); Go'dagi otladçik funksiyalari nomi (içki API).

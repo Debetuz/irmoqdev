@@ -99,6 +99,7 @@ function apiError(data, status) {
   }
   const err = new Error(msg);
   err.code = code;
+  err.status = status;
   err.serverMessage = raw;
   return err;
 }
@@ -211,7 +212,7 @@ async function api(method, path, body) {
         alert(t("errors.wrong_password"));
       }
     }
-    throw new Error(t("errors.auth_required"));
+    throw Object.assign(new Error(t("errors.auth_required")), { status: 401 });
   }
   if (!resp.ok) throw apiError(data, resp.status);
   return data;
@@ -493,12 +494,14 @@ async function openDebugger(kind, name, obj) {
   const overlay = el("div", { class: "cfg-overlay" });
   const box = el("div", { class: "cfg-modal dbg-modal" });
   overlay.append(box);
-  let alive = true, sid = null, live = false, hotkeys = null;
-  const close = async () => {
+  // now - sessiyaning oxirgi maʼlum holati ("" - yöq). Aloqa uzilsa ham özgarmaydi: skript serverda yuraveradi.
+  let alive = true, sid = null, now = "", live = false, starting = false, hotkeys = null;
+  const stop = (id) => api("POST", `${base}/${id}/command`, { op: "stop" }).catch(() => {});
+  const close = () => {
     alive = false;
     document.removeEventListener("keydown", hotkeys);
-    if (live) { try { await api("POST", `${base}/${sid}/command`, { op: "stop" }); } catch (_) {} }
     overlay.remove();
+    if (live) stop(sid);
   };
   document.body.append(overlay);
   const status = el("div", { class: "dbg-status muted" });
@@ -509,7 +512,8 @@ async function openDebugger(kind, name, obj) {
   const bps = new Map(); // "fayl\nqator" -> shart
   const key = (file, line) => file + "\n" + line;
   const bpList = () => [...bps].map(([k, condition]) => { const [file, line] = k.split("\n"); return { file, line: +line, condition }; });
-  const sendBps = () => { if (live) api("POST", `${base}/${sid}/command`, { op: "breakpoints", breakpoints: bpList() }).catch(fail); };
+  let bpSent = Promise.resolve(); // birin-ketin: keçikkan eski röyxat yangisini bosmasin
+  const sendBps = () => { if (live) bpSent = bpSent.then(() => api("POST", `${base}/${sid}/command`, { op: "breakpoints", breakpoints: bpList() })).catch(fail); };
   const fileName = (f) => f.startsWith("module:") ? t("cfg.debug_module", { n: f.slice(7) }) : f.startsWith("extension:") ? t("cfg.debug_ext", { n: f.slice(10) }) : t("cfg.debug_script");
   const tabs = el("div", { class: "dbg-files" });
   const srcTable = el("table", { class: "dbg-src" });
@@ -550,7 +554,7 @@ async function openDebugger(kind, name, obj) {
   const mark = (file, line, cls) => {
     if (line && file !== shown) showFile(file);
     for (const tr of rowsOf) tr.classList.remove("dbg-cur", "dbg-caller", "dbg-bad");
-    const tr = line && rowsOf[line - 1];
+    const tr = line && file === shown && rowsOf[line - 1];
     if (tr) { tr.classList.add(cls); tr.scrollIntoView({ block: "nearest" }); }
   };
 
@@ -567,38 +571,51 @@ async function openDebugger(kind, name, obj) {
     return t("cfg.ot_" + n);
   };
   const needsInput = () => (scripts.find((x) => x.name === script) || {}).input;
-  const query = () => `kind=${kind}&name=${enc(name)}&script=${enc(script)}`;
-  const loadInput = async () => {
-    if (kind === "processor") return;
+  const query = (s) => `kind=${kind}&name=${enc(name)}&script=${enc(s)}`;
+  // Skript, qidiruv yoki yozuv almaşsa oldingi sörov javobi eskiradi. Oxirgisi yuklanmaguniça boşlab bölmaydi: ekrandagi
+  // maʼlumot hali avvalgi yozuv yoki skriptniki. fn(fresh): fresh() yolğon bölsa natija qöyilmaydi.
+  let asked = 0, loaded = 0;
+  const load = async (fn) => {
+    const my = ++asked, fresh = () => alive && my === asked;
+    setButtons(now);
+    try {
+      await fn(fresh);
+      if (fresh()) loaded = my;
+    } catch (err) { if (fresh()) fail(err); }
+    setButtons(now);
+  };
+  const loadInput = async (fresh) => {
     const on = needsInput();
     input.hidden = inputLabel.hidden = !on;
     if (!on) return;
-    try { input.value = JSON.stringify(await api("GET", `${base}/input?${query()}&id=${enc(recSel.value)}`), null, 2); } catch (err) { fail(err); }
+    const data = await api("GET", `${base}/input?${query(script)}&id=${enc(recSel.value)}`);
+    if (fresh()) input.value = JSON.stringify(data, null, 2);
   };
-  const loadRecords = async (q) => {
+  const loadRecords = async (q, fresh) => {
     const path = `/api/v1/${kind}s/${enc(name)}`, want = recSel.value;
     let list;
     if (/^[0-9a-f-]{36}$/i.test(q)) {
       const one = await api("GET", `${path}/${enc(q)}`);
-      list = [one.header || one];
+      list = [kind === "document" ? one.header : one];
     } else {
       list = await api("GET", `${path}?limit=100${kind === "document" ? "&order=desc" : ""}${q ? "&q=" + enc(q) : ""}`);
     }
+    if (!fresh()) return;
     recSel.replaceChildren(...list.map((d) => el("option", { value: d.id }, (d.number || d.title || d.name || d.code || d.id) + (d.date ? " · " + String(d.date).slice(0, 10) : "") + (d.posted ? " ✓" : ""))));
     if (needsInput()) recSel.prepend(el("option", { value: "" }, t("cfg.debug_new")));
     else if (!list.length) recSel.append(el("option", { value: "" }, t("cfg.debug_no_docs")));
     if (list.some((d) => d.id === want)) recSel.value = want;
     else if (list.length) recSel.value = list[0].id;
   };
-  const loadScript = async (next) => {
-    script = next;
-    const src = await api("GET", `${base}/source?${query()}`);
+  const loadScript = async (next, fresh = () => true) => {
+    const src = await api("GET", `${base}/source?${query(next)}`);
+    if (!fresh()) return;
     files = src.files; scripts = src.scripts; script = src.script;
     for (const b of bpList()) if (!b.file || !files.some((f) => f.name === b.file)) bps.delete(key(b.file, b.line));
     scriptSel.replaceChildren(...scripts.map((x) => el("option", { value: x.name }, scriptTitle(x.name))));
     scriptSel.value = script;
     tabs.replaceChildren(...files.map((f) => el("button", { type: "button", "data-file": f.name, onclick: () => showFile(f.name) }, fileName(f.name))));
-    if (files.length) showFile("");
+    if (files.length) showFile(files[0].name); // ötkaziş kodi faqat kengaytmada bölsa asosiy matn yöq
   };
 
   // --- Bajariş
@@ -610,7 +627,16 @@ async function openDebugger(kind, name, obj) {
   const result = el("pre", { class: "dbg-result" });
   const command = async (op) => {
     if (!live) return;
-    try { await api("POST", `${base}/${sid}/command`, { op }); } catch (err) { status.textContent = err.message; }
+    if (op !== "pause" && op !== "stop") {
+      if (now !== "paused") return;
+      setButtons("running"); // ikkinçi bosiş şu qadamning javobini kutadi
+    }
+    const id = sid;
+    try { await api("POST", `${base}/${id}/command`, { op }); } catch (err) { // yetib borgani nomaʼlum: haqiqiy holat söraladi
+      const st = await api("GET", `${base}/${id}?since=-1`).catch(() => null);
+      if (st && alive && sid === id) render(st);
+      status.textContent = err.message;
+    }
   };
   const btn = (label, op) => el("button", { type: "button", "data-op": op, onclick: () => command(op) }, t(label));
   const startBtn = el("button", { type: "button", class: "play" }, t("cfg.debug_start"));
@@ -618,8 +644,10 @@ async function openDebugger(kind, name, obj) {
   const pauseBtn = btn("cfg.debug_pause", "pause"), stopBtn = btn("cfg.debug_stop", "stop");
   let level = 0;
   const setButtons = (st) => {
+    now = st;
     live = st === "paused" || st === "running";
-    startBtn.disabled = scriptSel.disabled = live;
+    scriptSel.disabled = live || starting;
+    startBtn.disabled = live || starting || asked !== loaded || !files.length;
     for (const b of pausedBtns) b.disabled = st !== "paused";
     pauseBtn.disabled = st !== "running";
     stopBtn.disabled = !live;
@@ -628,24 +656,34 @@ async function openDebugger(kind, name, obj) {
   const showVars = (list) => vars.replaceChildren(list && list.length
     ? el("table", { class: "cfg-table" }, el("tbody", null, list.map((v) => el("tr", null, el("td", { class: "k" }, v.name), el("td", { class: "muted" }, v.type), el("td", { class: "dbg-val" }, v.value)))))
     : "");
+  let turn = 0; // yangi holat yoki stekdagi tanlov: undan oldingi sörov javobi körsatilmaydi
   const showStack = (st) => {
     const calls = st.stack || [];
     stack.replaceChildren(...calls.map((c, i) => el("button", {
       type: "button", class: i === level ? "on" : "", onclick: async () => {
+        const my = ++turn;
         level = i;
         showStack(st);
         mark(c.file, c.line, i ? "dbg-caller" : st.status === "error" ? "dbg-bad" : "dbg-cur");
         if (!i) return showVars(st.vars);
-        try { showVars((await api("GET", `${base}/${sid}/vars?level=${i}`)).vars); } catch (err) { fail(err); }
+        try {
+          const list = (await api("GET", `${base}/${sid}/vars?level=${i}`)).vars;
+          if (my === turn) showVars(list);
+        } catch (err) { if (my === turn) fail(err); }
       },
     }, (c.func ? c.func + "() · " : "") + fileName(c.file) + ":" + c.line)));
     if (st.depth > calls.length) stack.append(el("span", { class: "muted" }, "… " + st.depth));
   };
+  let seen = 0; // körsatilgan holat versiyasi
   const render = (st) => {
+    if (st.version < seen) return;
+    const same = st.version === seen;
+    seen = st.version;
     setButtons(st.status);
-    level = 0;
     status.textContent = t("cfg.debug_st_" + st.status) + (st.line ? " - " + (st.file ? fileName(st.file) + ", " : "") + t("cfg.debug_line", { n: st.line }) : "") + (st.note ? " (" + st.note + ")" : "");
     status.className = "dbg-status " + (st.status === "error" ? "err" : st.status === "done" ? "ok" : "muted");
+    if (same) return; // tanlangan stek qatori va fayl joyida qoladi
+    level = 0; turn++;
     mark(st.file, st.line, st.status === "error" ? "dbg-bad" : "dbg-cur");
     showStack(st);
     showVars(st.vars);
@@ -653,17 +691,29 @@ async function openDebugger(kind, name, obj) {
     else if (st.status === "done") result.textContent = t("cfg.debug_result") + "\n" + JSON.stringify(st.result, null, 2);
     else if (st.status === "stopped") result.textContent = "";
   };
-  const poll = async (since) => {
-    while (alive && live) {
+  // Aloqa uzilsa qayta sörayveradi: skript serverda töxtab turibdi, uni davom ettiriş yoki töxtatiş mumkin bölib qoladi.
+  // Server javob berib rad etsa (sessiya muddati ötgan, huquq yöq) - tugadi.
+  const poll = async (id) => {
+    let wait = 0;
+    while (alive && live && sid === id) {
       let st;
-      try { st = await api("GET", `${base}/${sid}?since=${since}`); }
-      catch (err) { fail(err); setButtons(""); return; }
-      since = st.version;
-      if (alive) render(st);
+      try { st = await api("GET", `${base}/${id}?since=${wait ? -1 : seen}`); }
+      catch (err) {
+        if (!alive) return;
+        fail(err);
+        if (err.status && err.status < 500) { setButtons(""); return; }
+        wait = Math.min(wait * 2 || 500, 5000);
+        await new Promise((done) => setTimeout(done, wait));
+        continue;
+      }
+      wait = 0;
+      if (alive && sid === id) render(st);
     }
   };
   startBtn.addEventListener("click", async () => {
+    if (startBtn.disabled) return;
     const body = { kind, name, script, breakpoints: bpList(), stop_on_entry: onEntry.checked };
+    let id;
     try {
       if (kind === "processor") body.params = JSON.parse(input.value || "{}");
       else {
@@ -672,21 +722,28 @@ async function openDebugger(kind, name, obj) {
         else if (!body.id) return;
       }
       result.textContent = ""; evalOut.textContent = "";
-      startBtn.disabled = true;
-      sid = (await api("POST", base, body)).id;
-    } catch (err) { startBtn.disabled = false; fail(err); return; }
+      starting = true; setButtons("");
+      id = (await api("POST", base, body)).id;
+    } catch (err) { starting = false; setButtons(""); fail(err); return; }
+    if (!alive) { stop(id); return; } // javobgaça oyna yopildi: sessiya egasiz qolmasin
+    sid = id; starting = false; seen = 0;
     setButtons("running");
-    poll(0);
+    if (JSON.stringify(bpList()) !== JSON.stringify(body.breakpoints)) sendBps(); // javobgaça nuqta özgardi
+    poll(id);
   });
+  let evals = 0;
   evalIn.addEventListener("keydown", async (e) => {
     if (e.key !== "Enter" || !sid) return;
-    try { const v = await api("POST", `${base}/${sid}/eval`, { expr: evalIn.value, level }); evalOut.textContent = v.value + "  (" + v.type + ")"; }
-    catch (err) { evalOut.textContent = err.message; }
+    const my = ++evals, at = turn;
+    let text;
+    try { const v = await api("POST", `${base}/${sid}/eval`, { expr: evalIn.value, level }); text = v.value + "  (" + v.type + ")"; }
+    catch (err) { text = err.message; }
+    if (my === evals && at === turn) evalOut.textContent = text;
   });
   // Tugmalar 1C'dagidek va butun sahifada (maydon o'chirilganda fokus body'ga o'tadi), oyna yopilganda olib tashlanadi.
   hotkeys = (e) => {
     const op = { F5: "continue", F10: "step_over", F11: e.shiftKey ? "step_out" : "step" }[e.key];
-    if (op) { e.preventDefault(); command(op); }
+    if (op) { e.preventDefault(); if (!e.repeat) command(op); } // bosib turilsa skript nazoratsiz yugurib ketardi
   };
   document.addEventListener("keydown", hotkeys);
 
@@ -698,15 +755,21 @@ async function openDebugger(kind, name, obj) {
     input.value = JSON.stringify(tmpl, null, 2);
     entry = [inputLabel, input];
   } else {
-    const refresh = (q) => loadRecords(q).then(loadInput).catch(fail);
-    scriptSel.addEventListener("change", () => loadScript(scriptSel.value).then(() => refresh(find.value.trim())).catch(fail));
-    recSel.addEventListener("change", loadInput);
-    find.addEventListener("change", () => refresh(find.value.trim()));
+    const records = async (fresh) => {
+      await loadRecords(find.value.trim(), fresh);
+      if (fresh()) await loadInput(fresh);
+    };
+    scriptSel.addEventListener("change", () => load(async (fresh) => {
+      try { await loadScript(scriptSel.value, fresh); } catch (err) { if (fresh()) scriptSel.value = script; throw err; }
+      if (fresh()) await records(fresh);
+    }));
+    recSel.addEventListener("change", () => load(loadInput));
+    find.addEventListener("change", () => load(records));
     entry = [el("label", null, t("cfg.debug_script")), scriptSel, el("label", null, t("cfg.debug_doc")), find, recSel, inputLabel, input];
-    if (files.length) await refresh("");
+    if (files.length) await load(records);
   }
   setButtons("");
-  if (!files.length) { status.textContent = t("cfg.debug_no_script"); startBtn.disabled = true; }
+  if (!files.length) status.textContent = t("cfg.debug_no_script");
   overlay.tabIndex = -1;
   box.replaceChildren(
     el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.debug") + ": " + name), el("button", { type: "button", onclick: close }, "✕")),

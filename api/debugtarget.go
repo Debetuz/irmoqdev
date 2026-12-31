@@ -37,7 +37,6 @@ type debugScript struct {
 
 func documentDebugScripts(doc *metadata.DocumentDef) []debugScript {
 	list := []debugScript{
-		{debugPosting, false, doc.TengoScript},
 		{"before_write", true, doc.BeforeWrite},
 		{"post_question", false, doc.PostQuestion},
 		{"before_delete", false, doc.BeforeDelete},
@@ -50,7 +49,11 @@ func documentDebugScripts(doc *metadata.DocumentDef) []debugScript {
 	for _, c := range doc.FormCommands {
 		list = append(list, debugScript{debugCommand + c.Name, true, c.Script})
 	}
-	return withSource(list)
+	list = withSource(list)
+	if doc.HasPostScript() { // skript faqat kengaytmada bölişi ham mumkin
+		list = slices.Insert(list, 0, debugScript{debugPosting, false, doc.TengoScript})
+	}
+	return list
 }
 
 func catalogDebugScripts(cat *metadata.CatalogDef) []debugScript {
@@ -70,7 +73,7 @@ type debugObject struct {
 	script  debugScript
 }
 
-// debugObject - script böş bölsa birinçi skript olinadi; obyektda skript umuman bölmasa script.src böş.
+// debugObject - script böş bölsa birinçi skript olinadi; hujjat yoki maʼlumotnomada skript umuman bölmasa script.Name böş.
 func (s *Server) debugObject(kind, name, script string) (o debugObject, err error) {
 	switch kind {
 	case "document":
@@ -108,10 +111,10 @@ func (s *Server) debugObject(kind, name, script string) (o debugObject, err erro
 
 // files - tanlangan skript, u ulagan modullar va (ötkazişda) hujjat kengaytmalari.
 func (o debugObject) files(reg *metadata.SchemaRegistry) []businesslogic.DebugFile {
-	if strings.TrimSpace(o.script.src) == "" {
-		return []businesslogic.DebugFile{}
+	out := []businesslogic.DebugFile{}
+	if strings.TrimSpace(o.script.src) != "" {
+		out = businesslogic.DebugFiles(reg, "", o.script.src)
 	}
-	out := businesslogic.DebugFiles(reg, "", o.script.src)
 	if o.doc != nil && o.script.Name == debugPosting {
 		for _, x := range o.doc.Extensions {
 			if strings.TrimSpace(x.TengoScript) == "" { // faqat bosma şakl qöşadi
@@ -233,8 +236,8 @@ func (s *Server) debugPrepare(r *http.Request, o debugObject, req debugStartRequ
 	switch {
 	case o.proc != nil:
 		return s.debugProcessor(r, o.proc, req.Params)
-	case strings.TrimSpace(o.script.src) == "":
-		return nil, fmt.Errorf("%s: otladka qilinadigan skript yöq", req.Name)
+	case o.script.Name == "":
+		return nil, fmt.Errorf("%s: debugger uçun skript yöq", req.Name)
 	case o.script.Input:
 		if req.Input == nil {
 			in, err := s.debugTemplate(r, o, req.ID)

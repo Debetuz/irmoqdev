@@ -81,7 +81,8 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	r = r.WithContext(ctx)
 
-	ops, creates, err := s.dmlOps(r, plan, req.Params)
+	held := &msgWriter{} // skript xabarlari yozuv bazaga tuşgaç çiqadi: bitta qator rad etilsa hammasi bekor böladi
+	ops, creates, err := s.dmlOps(r.WithContext(context.WithValue(ctx, userMsgKey{}, held)), plan, req.Params)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -176,6 +177,7 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	addUserMessages(ctx, held.msgs)
 	user := principalName(r)
 	if doc != nil && doc.Approval != nil {
 		for _, op := range ops {

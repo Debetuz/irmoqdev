@@ -1,8 +1,10 @@
 package schemacheck
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const fieldsSale = `kind: document
@@ -186,5 +188,63 @@ func TestCheckText_Fields(t *testing.T) {
 	}
 	if ps := CheckText(fsys, "x := header.notee\n", Where{}); len(ps) != 0 {
 		t.Fatalf("joyi nomaʼlum: %+v", ps)
+	}
+}
+
+// Içki `q := q + "..."` taşqi q ni öqiydi: matn eʼlon paytidagi nomlar bilan yiğiladi. Aks holda tekşiruv özini çeksiz
+// çaqirib, serverni ham yiqitardi (stack overflow'ni recover uşlamaydi).
+func TestCheck_QueryTextScope(t *testing.T) {
+	for _, src := range []string{
+		"q := \"SELECT i.title FROM Catalog.Items AS i\"\nif true {\n  q := q + \"\"\n  x := query.run(q)\n}",
+		"p := \"SELECT \"\nq := p + \"i.title FROM Catalog.Items AS i\"\nif true {\n  p := \"garbage \"\n  x := [p, query.run(q)]\n}",
+	} {
+		if ps := fieldsCheck(t, block("script_inline", src)); len(ps) != 0 {
+			t.Errorf("%s\n%+v", src, ps)
+		}
+	}
+	src := "s0 := \"\"\n"
+	for i := 1; i <= 40; i++ {
+		src += fmt.Sprintf("s%d := s%d + s%d\n", i, i-1, i-1)
+	}
+	at := time.Now()
+	if ps := fieldsCheck(t, block("script_inline", src)); len(ps) != 0 || time.Since(at) > 5*time.Second {
+		t.Errorf("har qatorda ikki karra ösadigan satr: %v %+v", time.Since(at), ps)
+	}
+}
+
+// Qöşma literalda xato qaysi bölakda bölsa, öşa qator aytiladi; ustun - baytda (kirill harfi 2 bayt).
+func TestCheck_QueryTextFragment(t *testing.T) {
+	src := "x := query.run(\"SELECT i.title FROM Catalog.Items AS i \" +\n  \"WHERE i.titlee = &T\", {T: 1})"
+	one(t, fieldsCheck(t, block("script_inline", src)), "documents/sale.yaml", 12, 12, "warning", "titlee")
+	src = "x := query.run(`SELECT i.title AS t\n  FROM Catalog.Items AS i\n  WHERE i.title = 'ғ' AND i.titlee = &T`, {T: 1})"
+	one(t, fieldsCheck(t, block("script_inline", src)), "documents/sale.yaml", 13, 30, "warning", "titlee")
+}
+
+// Kalitlari nomaʼlum bölib qolgan obyekt jim, boşqalari tekşirilaveradi.
+func TestCheck_FieldUncertainty(t *testing.T) {
+	enrich := "export {fill: func(rows, k) { for r in rows { r[k] = 1 } }, sum: func(rows) { return len(rows) }}\n"
+	for _, src := range []string{
+		"goods[0] = {bonus: 1}\nx := goods[0].bonus",
+		"m := import(\"enrich\")\nm.fill(goods, \"extra\")\nfor r in goods { x := r.extra }",
+		"put := func(m, k) { m[k] = 1 }\nput(header, \"extra\")\nx := header.extra",
+		"h := {other: 1}\nfor i := 0; i < 1; h := header {\n  x := h.other\n  break\n}",
+		"m := import(\"enrich\")\nx := m.query.run(\"hello\")",
+	} {
+		if ps := fieldsCheck(t, block("script_inline", src), "modules/enrich.tengo", enrich); len(ps) != 0 {
+			t.Errorf("yolğon ogohlantiriş: %s\n%+v", src, ps)
+		}
+	}
+	for _, c := range []struct{ src, want string }{
+		{"k := \"a\"\nh := copy(header)\nh[k] = 1\nfor r in goods { x := r.qtyy }", "r.qtyy"},
+		{"m := import(\"enrich\")\nm.fill([{}], \"k\")\nx := [m.sum(1), header.notee]", "header.notee"},
+		{"totals := {}\nfor r in goods { totals[string(r.item)] = r.qtyy }", "r.qtyy"},
+	} {
+		if ps := fieldsCheck(t, block("script_inline", c.src), "modules/enrich.tengo", enrich); len(ps) != 1 || !strings.Contains(ps[0].Message, c.want) {
+			t.Errorf("%s\n%q kutilgan: %+v", c.src, c.want, ps)
+		}
+	}
+	ps := fieldsCheck(t, block("on_open", `for r in section_rows("gods") { x := r.qty }`))
+	if len(ps) != 1 || !strings.Contains(ps[0].Message, "balki goods") {
+		t.Errorf("yöq jadval qismi: %+v", ps)
 	}
 }

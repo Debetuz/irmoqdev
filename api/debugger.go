@@ -16,7 +16,7 @@ package api
 //	POST /api/v1/configurator/debug/{sid}/eval       {expr, level} - vars kabi, skript töxtagan yoki xato bilan tugagan paytda
 //
 // Skriptlar röyxati va maʼlumoti - debugtarget.go. Bajarish "quruq": bazaga YOZILMAYDI, natija faqat ko'rsatiladi
-// (işlovdagi http.call va ai.ask esa haqiqatan bajariladi). Faqat admin (configurator/*).
+// (işlovdagi http, mail va ai çaqiruvlari esa haqiqatan bajariladi). Faqat admin (configurator/*).
 // Sessiya businesslogic.DebugTimeout dan keyin, oynasi debugAbandoned davomida soramasa yoki tugagach 10 daqiqada o'chiriladi.
 
 import (
@@ -45,10 +45,10 @@ const (
 	debugAbandoned = 5 * time.Minute
 )
 
-var errDebugStopped = errors.New("otladka to'xtatildi")
+var errDebugStopped = errors.New("debugger to'xtatildi")
 
 // errDebugState - buyruq sessiya holatiga mos emas (409).
-var errDebugState = errors.New("otladka holati")
+var errDebugState = errors.New("debugger holati")
 
 type debugBreakpoint struct {
 	File      string `json:"file"` // businesslogic.DebugFile.Name
@@ -75,6 +75,7 @@ const (
 type debugCmd struct {
 	step debugStep
 	look func(businesslogic.DebugFrame)
+	at   int // look qaysi töxtaşga tegişli (debugSession.pauses)
 	done chan struct{}
 }
 
@@ -93,6 +94,8 @@ type debugSession struct {
 	result   any
 	bps      map[debugPlace]string
 	step     debugStep
+	pause    bool                      // «Pauza» bosilgan: eng yaqin bayonotda, modul matnida ham, töxtaydi
+	pauses   int                       // neçançi töxtaş
 	from     *businesslogic.DebugFrame // qadam boşlangan joy (nil - sessiya boşi)
 	last     *businesslogic.DebugFrame // oxirgi bayonot (xatodan keyin ham körinadi)
 	view     *debugView
@@ -128,6 +131,9 @@ func (d *debugSession) setBreakpoints(list []debugBreakpoint) {
 
 // arrived - qadam şu joyda tugaydimi. d.mu uşlangan.
 func (d *debugSession) arrived(f businesslogic.DebugFrame) bool {
+	if d.pause {
+		return true
+	}
 	from := d.from
 	if from != nil && d.step != stepOut && f.ID == from.ID && f.File == from.File && f.Line == from.Line && f.Site != from.Site {
 		return false // şu qatorning özidagi boşqa bayonot: qadam - qator böyiça
@@ -169,7 +175,8 @@ func (d *debugSession) Hit(f businesslogic.DebugFrame) error {
 	}
 	view := viewOf(f)
 	d.mu.Lock()
-	d.status, d.note, d.view = "paused", note, view
+	d.status, d.note, d.view, d.pause = "paused", note, view, false
+	d.pauses++
 	d.bump()
 	d.mu.Unlock()
 	for {
@@ -178,20 +185,43 @@ func (d *debugSession) Hit(f businesslogic.DebugFrame) error {
 			return errDebugStopped
 		case c := <-d.cmds:
 			if c.look != nil {
-				func() {
-					defer close(c.done) // panic bölsa ham sörov javobsiz qolmaydi
-					c.look(f)
-				}()
+				d.answer(c, f)
 				continue
 			}
 			d.mu.Lock()
 			d.step, d.from = c.step, &f
-			d.status, d.note, d.view = "running", "", nil
-			d.bump()
 			d.mu.Unlock()
 			return nil
 		}
 	}
+}
+
+// answer - look'ni bajaradi; skript bu orada yurib, boşqa joyda töxtagan bölsa - bajarmaydi (notöğri joy qiymati çiqardi).
+func (d *debugSession) answer(c debugCmd, f businesslogic.DebugFrame) {
+	defer close(c.done) // panic bölsa ham sörov javobsiz qolmaydi
+	d.mu.Lock()
+	stale := c.at != d.pauses
+	d.mu.Unlock()
+	if !stale {
+		c.look(f)
+	}
+}
+
+// resume - töxtagan skriptni yurgizadi. Holat buyruq topşirilmasdan özgaradi: bir vaqtda kelgan ikki buyruqdan bittasi ötadi.
+func (d *debugSession) resume(step debugStep) error {
+	d.mu.Lock()
+	if d.status != "paused" {
+		d.mu.Unlock()
+		return fmt.Errorf("%w: skript to'xtamagan", errDebugState)
+	}
+	d.status, d.note, d.view = "running", "", nil
+	d.bump()
+	d.mu.Unlock()
+	select {
+	case d.cmds <- debugCmd{step: step}:
+	case <-d.ctx.Done():
+	}
+	return nil
 }
 
 // look - fn'ni töxtagan (skript goroutine'ida) yoki xato bilan tugagan skript holati bilan bajaradi.
@@ -202,14 +232,16 @@ func (d *debugSession) look(fn func(businesslogic.DebugFrame)) error {
 		fn(*d.last)
 		return nil
 	}
-	paused := d.status == "paused"
+	paused, at := d.status == "paused", d.pauses
 	d.mu.Unlock()
 	if paused {
-		c := debugCmd{look: fn, done: make(chan struct{})}
+		ran := false
+		c := debugCmd{look: func(f businesslogic.DebugFrame) { ran = true; fn(f) }, at: at, done: make(chan struct{})}
 		select {
 		case d.cmds <- c:
-			<-c.done
-			return nil
+			if <-c.done; ran {
+				return nil
+			}
 		case <-d.ctx.Done():
 		case <-time.After(5 * time.Second): // ayni paytda boşqa buyruq bilan yurib ketdi
 		}
@@ -337,7 +369,7 @@ func (r *debugRegistry) add(d *debugSession) error {
 		x.mu.Unlock()
 	}
 	if active >= debugMaxSessions {
-		return fmt.Errorf("%w: faol otladka sessiyalari juda ko'p (%d), avvalgilarini to'xtating", errDebugState, active)
+		return fmt.Errorf("%w: faol debugger sessiyalari juda ko'p (%d), avvalgilarini to'xtating", errDebugState, active)
 	}
 	r.sessions[d.id] = d
 	return nil
@@ -393,7 +425,7 @@ func (s *Server) handleDebugStart(w http.ResponseWriter, r *http.Request) {
 func (s *Server) debugSession(w http.ResponseWriter, r *http.Request) *debugSession {
 	d := s.debug.get(r.PathValue("sid"))
 	if d == nil {
-		writeError(w, fmt.Errorf("%w: otladka sessiyasi topilmadi (tugagan yoki muddati o'tgan)", storage.ErrNotFound))
+		writeError(w, fmt.Errorf("%w: debugger sessiyasi topilmadi (tugagan yoki muddati o'tgan)", storage.ErrNotFound))
 	}
 	return d
 }
@@ -438,32 +470,20 @@ func (s *Server) handleDebugCommand(w http.ResponseWriter, r *http.Request) {
 	switch op := debugStep(req.Op); req.Op {
 	case "breakpoints":
 		d.mu.Lock()
-		d.setBreakpoints(req.Breakpoints)
-		d.bump()
+		d.setBreakpoints(req.Breakpoints) // holat özgarmaydi: oynada tanlangan stek qatori joyida qoladi
 		d.mu.Unlock()
 	case "stop":
 		d.halt()
 	case "pause": // yurayotgan skript keyingi bayonotda töxtaydi
 		d.mu.Lock()
-		if d.status == "running" {
-			d.step, d.from = stepInto, nil
-		}
+		d.pause = d.status == "running"
 		d.mu.Unlock()
 	case "continue", string(stepInto), string(stepOver), string(stepOut):
 		if req.Op == "continue" {
 			op = stepNone
 		}
-		d.mu.Lock()
-		paused := d.status == "paused"
-		d.mu.Unlock()
-		if !paused {
-			writeError(w, fmt.Errorf("%w: skript to'xtamagan", errDebugState))
-			return
-		}
-		select {
-		case d.cmds <- debugCmd{step: op}:
-		case <-time.After(5 * time.Second):
-			writeError(w, fmt.Errorf("%w: skript buyruqni qabul qilmadi", errDebugState))
+		if err := d.resume(op); err != nil {
+			writeError(w, err)
 			return
 		}
 	default:

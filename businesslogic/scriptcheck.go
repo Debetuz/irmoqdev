@@ -139,6 +139,9 @@ func schemaScript(modules map[string]string) func(string) *tengo.Script {
 // checkSource - exact: globals aynan bajarilişdagi röyxat, ya'ni şu nomli özgaruvçi (`period := 1`) ham xato.
 func checkSource(prepare func(string) *tengo.Script, src string, globals []string, file string, exact bool, mark func(*ScriptProblem)) []ScriptProblem {
 	known := append([]string(nil), globals...)
+	if p := badLoop(src); p != nil {
+		return []ScriptProblem{*p}
+	}
 	var out []ScriptProblem
 	unknown := map[string]int{} // nomaʼlum nom -> out dagi örni
 	taken := map[string]bool{}  // band nom haqida aytilgan
@@ -148,7 +151,7 @@ func checkSource(prepare func(string) *tengo.Script, src string, globals []strin
 		for _, g := range known {
 			_ = s.Add(g, tengo.UndefinedValue)
 		}
-		_, err := s.Compile()
+		_, err := compileScript(s, src)
 		if err == nil {
 			return out
 		}

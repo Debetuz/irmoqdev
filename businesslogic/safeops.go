@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"regexp"
@@ -38,6 +39,43 @@ type script struct {
 	*tengo.Script
 	src string
 	reg *metadata.SchemaRegistry
+}
+
+// RunContext - tengo.Script'niki, lekin kompilyator panic'i xato bölib qaytadi.
+func (s *script) RunContext(ctx context.Context) (*tengo.Compiled, error) {
+	c, err := compileScript(s.Script, s.src)
+	if err != nil {
+		return nil, err
+	}
+	return c, c.RunContext(ctx)
+}
+
+// compileScript - `for a, b, c in x` ni Tengo parseri ötkazib yuboradi, kompilyatori esa unda panic beradi.
+func compileScript(s *tengo.Script, src string) (c *tengo.Compiled, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			c, err = nil, fmt.Errorf("skript kompilyatsiya qilinmadi: %v", p)
+			if l := badLoop(src); l != nil {
+				err = fmt.Errorf("%d-qator: %s", l.Line, l.Message)
+			}
+		}
+	}()
+	return s.Compile()
+}
+
+// badLoop - uç va undan köp nomli `for ... in` (joyi bilan); yöq bölsa nil.
+func badLoop(src string) (out *ScriptProblem) {
+	f, file, err := parseTengo(src)
+	if err != nil {
+		return nil
+	}
+	walkTengo(f, func(n parser.Node) {
+		if x, ok := n.(*parser.ForInStmt); ok && x.Value == nil && out == nil {
+			p := file.Position(x.ForPos)
+			out = &ScriptProblem{Line: p.Line, Column: p.Column, Message: "`for ... in` da köpi bilan ikki nom yoziladi: `for k, v in x`"}
+		}
+	})
+	return out
 }
 
 func (s *script) explain(err error) error {
@@ -313,6 +351,7 @@ func parseTengo(src string) (*parser.File, *parser.SourceFile, error) {
 }
 
 func rewriteSafe(src string) string {
+	src = strings.ReplaceAll(src, "\r\n", "\n") // Tengo kökuv nişonli satrdan CR ni olib taşlab, uning oxirini oldinroqda körsatadi
 	f, file, err := parseTengo(src)
 	if err != nil {
 		return src

@@ -163,3 +163,30 @@ func TestScript_DecimalEqualityBothSides(t *testing.T) {
 		t.Errorf("xato joyi: %v", err)
 	}
 }
+
+// Tengo parseri `for a, b, c in x` ni ötkazib yuboradi, kompilyatori unda panic beradi: fon vazifasida bu serverni yiqitardi.
+func TestScript_ThreeNamesInLoop(t *testing.T) {
+	src := "x := 1\nfor a, b, c in [1] { x = 2 }"
+	if _, err := Run(testRegistry(t), src, ScriptContext{}); err == nil || !strings.Contains(err.Error(), "2-qator") {
+		t.Errorf("qatorli xato kutilgan: %v", err)
+	}
+	if ps := CheckScript(nil, src, nil); len(ps) != 1 || ps[0].Line != 2 || ps[0].Warning {
+		t.Errorf("tekşiruv: %+v", ps)
+	}
+	if ps := CheckModule(nil, "m", "export func() { for a, b, c in [1] {} }"); len(ps) != 1 {
+		t.Errorf("modul: %+v", ps)
+	}
+	reg := testRegistry(t)
+	reg.Modules = map[string]string{"m": "export func() { for a, b, c in [1] {} }"}
+	if _, err := Run(reg, `m := import("m")`, ScriptContext{}); err == nil {
+		t.Error("modul içida ham xato kutilgan")
+	}
+}
+
+// Kökuv nişonli satr içidagi CRLF: Tengo uning oxirini oldinroqda körsatadi, qavs satr içiga tuşib, himoya yöqolardi.
+func TestSafeSource_RawStringCRLF(t *testing.T) {
+	src := "x := 4.0\r\na := false\r\nx /= !a ? 0 : `p\r\nq`"
+	if _, err := Run(testRegistry(t), src, ScriptContext{}); err == nil || !strings.Contains(err.Error(), "nol") {
+		t.Errorf("nolga böliş xatosi kutilgan: %v", err)
+	}
+}

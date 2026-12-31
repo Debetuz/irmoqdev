@@ -31,6 +31,130 @@ before_delete: |
   if object.note == "qoldir" { reject("Öçirib bölmaydi") }
 `
 
+const onceDoc = `kind: document
+name: Once
+synonyms: {ru: "Один раз", uz-Cyrl: "Бир марта", uz-Latn: "Bir marta", en: "Once"}
+section_synonyms:
+  goods: {ru: "Товары", uz-Cyrl: "Товарлар", uz-Latn: "Tovarlar", en: "Goods"}
+header:
+  - {name: note, type: string, length: 60, optional: true, synonyms: {ru: "Комментарий", uz-Cyrl: "Изоҳ", uz-Latn: "Izoh", en: "Note"}}
+  - {name: amount, type: decimal, precision: 18, scale: 2, optional: true, synonyms: {ru: "Сумма", uz-Cyrl: "Сумма", uz-Latn: "Summa", en: "Amount"}}
+  - {name: place, type: ref, ref: Catalog.MoneyPlaces, optional: true, synonyms: {ru: "Касса / счёт", uz-Cyrl: "Касса / ҳисоб", uz-Latn: "Kassa / hisob", en: "Cash / account"}}
+  - {name: urgent, type: bool, synonyms: {ru: "Срочно", uz-Cyrl: "Шошилинч", uz-Latn: "Şoşilinç", en: "Urgent"}}
+  - {name: reason, type: string, length: 60, optional: true, visible_when: [{field: urgent, equals: true}], synonyms: {ru: "Причина", uz-Cyrl: "Сабаб", uz-Latn: "Sabab", en: "Reason"}}
+tabular_sections:
+  goods:
+    - {name: quantity, type: decimal, precision: 18, scale: 3, optional: true, synonyms: {ru: "Количество", uz-Cyrl: "Миқдор", uz-Latn: "Miqdor", en: "Quantity"}}
+on_open: |
+  if is_new {
+      r := query.run("SELECT p.id AS id FROM Catalog.MoneyPlaces AS p", {})
+      set_header({date: "2026-03-04T05:06:07Z", amount: "7", place: r[0].id, urgent: true})
+      set_rows("goods", [{quantity: "3"}, {quantity: "4"}])
+      user_message("yangi")
+  } else {
+      user_message("eski " + header.note)
+  }
+`
+
+// on_open bir marta işlaydi va foydalanuvçi işini bosmaydi: javobgaça yozilgan qator qoladi, qolgani töldiriladi; hujjat sanasi
+// va şartli maydon ham yangilanadi; javobdan keyin darhol yozilgani saqlanmagan bölib sanaladi; saqlaş uni kutadi.
+func TestUI_OnOpenOnce(t *testing.T) {
+	a := errAppWith(t, nil)
+	if err := os.WriteFile(filepath.Join(a.schema, "documents", "once.yaml"), []byte(onceDoc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.call("POST", "/configurator/reload", map[string]any{}, nil)
+	a.create("/catalogs/MoneyPlaces", map[string]any{"title": "Asosiy bank hisobi"})
+	a.call("POST", "/documents/Once/on-open", map[string]any{"id": ""}, nil)
+
+	p := newPage(t, a.url)
+	const msgs = `[...document.querySelectorAll("#user-msgs .user-msg > span")].map((e) => e.textContent.trim()).join("|")`
+	const list = `!document.querySelector("main .doc-date-field, main .doc-date-bar")`
+	const date = `document.querySelector("main input[type=datetime-local]")`
+	note, amount, reason := field("documents", "Once", "note"), field("documents", "Once", "amount"), field("documents", "Once", "reason")
+	pause := func(ms string) { p.do(`new Promise((r) => setTimeout(r, ` + ms + `))`) }
+	leave := func() {
+		t.Helper()
+		p.do(`(dirtyGuard = null, location.hash = "#/document/Once")`)
+		p.until("röyxat", list)
+	}
+	p.open("/#/document/Once")
+	p.do(`(() => { window.confirm = () => true; const real = window.fetch; window.opens = 0; window.openMs = 0; window.listMs = 0;
+	  window.fetch = async (u, o) => { u = String(u);
+	    if (u.includes("/on-open")) { opens++; const res = await real(u, o); await new Promise((r) => setTimeout(r, openMs)); return res; }
+	    if (listMs && /documents\/Once\?/.test(u)) await new Promise((r) => setTimeout(r, listMs));
+	    return real(u, o); }; })()`)
+
+	// Javobgaça qator yozildi: qator foydalanuvçiniki, sarlavha töldirildi, sörov va xabar bitta.
+	p.do(`(openMs = 1500, location.hash = "#/document/Once/new")`)
+	p.until("surat javobdan oldin olindi", `dirtyGuard && dirtyGuard.snap !== null && `+num(amount)+` === "" && `+cell(0, 0))
+	if got := p.str(`String(!!` + reason + `.offsetParent)`); got != "false" {
+		t.Error("şartli maydon boşidanoq körinib turibdi")
+	}
+	p.fill("miqdor", cell(0, 0), "9")
+	p.until("sarlavha töldi", num(amount)+` === "7" && `+field("documents", "Once", "place")+`?.value === "Asosiy bank hisobi"`)
+	pause("1800") // takroriy sörov bölsa, javobi ham keladi
+	if got := p.str(`[opens, ` + msgs + `, ` + num(cell(0, 0)) + `, !!` + cell(1, 0) + `, isDirty()].join(" ")`); got != "1 yangi 9 false true" {
+		t.Errorf("sörov, xabar, qator, ikkinçi qator, özgariş: %q, kutilgan \"1 yangi 9 false true\"", got)
+	}
+	if got := p.str(`[` + date + `.value.slice(0, 16) === toLocalInput("2026-03-04T05:06:07Z").slice(0, 16), !!` + reason + `.offsetParent].join(" ")`); got != "true true" {
+		t.Errorf("sana va şartli maydon: %q; sana %s", got, p.str(date+`.value`))
+	}
+	p.screenshot("filled")
+	leave()
+
+	// Javobdan keyin darhol yozilgan matn: skript qiymatlari özgariş emas, matn - özgariş.
+	p.do(`(openMs = 1200, location.hash = "#/document/Once/new")`)
+	p.until("töldi", num(amount)+` === "7" && !isDirty()`)
+	p.fill("izoh", note, "x")
+	pause("1100")
+	if got := p.str(`String(isDirty())`); got != "true" {
+		t.Error("javobdan keyin yozilgani saqlanmagan özgariş emas")
+	}
+	leave()
+
+	// Suratgaça (forma oçilişi bilan) yozilgan matn ham.
+	p.do(`(openMs = 0, location.hash = "#/document/Once/new")`)
+	p.until("forma", note)
+	p.fill("izoh", note, "x")
+	p.until("surat", `dirtyGuard && dirtyGuard.snap !== null`)
+	if got := p.str(`String(isDirty())`); got != "true" {
+		t.Error("oçiliş bilan yozilgani saqlanmagan özgariş emas")
+	}
+	leave()
+
+	// Forma çiqqan zahoti saqlaş: on_open natijasi bilan yoziladi.
+	p.do(`(() => { openMs = 300; opens = 0; new MutationObserver((_, o) => { const b = ` + cmd("save") + `; if (b) { o.disconnect(); b.click(); } }).observe(document.querySelector("main"), { childList: true, subtree: true });
+	  location.hash = "#/document/Once/new"; })()`)
+	p.until("saqlandi", `/Once\/[0-9a-f-]{36}$/.test(location.hash) && dirtyGuard && dirtyGuard.snap !== null`)
+	id := p.str(`location.hash.split("/").pop()`)
+	var saved struct{ Header map[string]any }
+	a.call("GET", "/documents/Once/"+id, nil, &saved)
+	if saved.Header["amount"] != "7.00" || saved.Header["date"] != "2026-03-04T05:06:07Z" {
+		t.Errorf("tez saqlangan hujjat: %v", saved.Header)
+	}
+	leave()
+
+	// Sahifadan çiqilgaç kelgan javob: röyxat hali yuklanyapti, eski forma ekranda, xabar esa endi kerak emas.
+	p.do(`(openMs = 500, opens = 0, listMs = 1200, location.hash = "#/document/Once/` + id + `")`)
+	p.until("sörov ketdi", `opens === 1`)
+	p.do(`location.hash = "#/document/Once"`)
+	p.until("röyxat", list)
+	if got := p.str(msgs); got != "" {
+		t.Errorf("çiqib ketilgan formaning xabari: %q", got)
+	}
+
+	// Javobgaça qayta çizilgan forma: xabar yöqolmaydi va bitta.
+	p.do(`(listMs = 0, opens = 0, location.hash = "#/document/Once/` + id + `")`)
+	p.until("sörov ketdi", `opens === 1`)
+	p.do(`(render(), true)`)
+	p.until("xabar", msgs+` === "eski"`)
+	pause("700")
+	if got := p.str(msgs); got != "eski" {
+		t.Errorf("qayta çizilgan forma xabari: %q", got)
+	}
+}
+
 // on_open: yangi forma töldiriladi, xabar formaning oçilişida bir marta çiqadi, skript qöygan qiymat saqlanmagan özgariş
 // hisoblanmaydi, sekin javob foydalanuvçi yozganini bosmaydi; before_delete rad etsa sababi formada turadi.
 func TestUI_OnOpen(t *testing.T) {
@@ -113,8 +237,8 @@ func TestUI_OnOpen(t *testing.T) {
 	p.screenshot("refused")
 	var got struct{ Header map[string]any }
 	a.call("GET", "/documents/Opened/"+id, nil, &got)
-	if got.Header["deletion_mark"] == true {
-		t.Error("rad etilgan hujjat belgilandi")
+	if got.Header["deleted"] != false {
+		t.Errorf("rad etilgan hujjat belgilandi: %v", got.Header["deleted"])
 	}
 
 	// Konfiguratordagi jonli körinişda skript işlamaydi.

@@ -17,7 +17,7 @@ import (
 // tekshirilmaydi - o'tkazilgan hujjat skriptini ham tekshirish mumkin. Kengaytmalar (B40)
 // asos skriptdan keyin, şu sessiyaning özida bajariladi (fayl nomi - businesslogic.DebugExtensionPrefix bilan).
 func DebugRun(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engine, in Input, d businesslogic.Debugger) (*businesslogic.RunResult, error) {
-	if in.Document == nil || in.Document.TengoScript == "" {
+	if in.Document == nil || !in.Document.HasPostScript() {
 		return nil, fmt.Errorf("posting: hujjatda o'tkazish skripti yo'q")
 	}
 	sctx, _, _, err := scriptContext(ctx, reg, store, in, map[string]interface{}{}, nil)

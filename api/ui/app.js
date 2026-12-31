@@ -4823,6 +4823,7 @@ function wireFieldLogic(fields, inputByName) {
   };
   for (const [, i] of inputByName) { i.el.addEventListener("input", apply); i.el.addEventListener("change", apply); }
   setTimeout(apply, 0); // yorliqlar DOM'ga qo'yilgach
+  return apply; // skript qiymat qöygaç çaqiriladi: bayroqça va havolada formaga körinadigan hodisa bölmaydi
 }
 
 function rawValueOf(f, inp) {
@@ -7031,13 +7032,22 @@ async function documentForm(name, id) {
   const inputByName = new Map(headerInputs.map(([f, i]) => [f.name, i]));
   wireChoiceFilters(doc.header, inputByName);
   // Shartli ko'rinish/majburiylik/faqat o'qish (2026-12-07, visible_when ...).
-  if (!locked) wireFieldLogic(doc.header, inputByName);
+  const relogic = (!locked && wireFieldLogic(doc.header, inputByName)) || (() => {});
+  // setHead - skript bergan sarlavha qiymati; hujjat sanasi ham (`set_header({date: ...})`), u sxemadagi maydon emas.
+  const headFields = [...doc.header, { name: "date", type: "timestamp" }], headInputs = new Map([...inputByName, ["date", dateInput]]);
+  const setHead = (f, v) => {
+    if (f.name === "date" && !v) return; // sana böş qolmaydi
+    setInputValue(f, headInputs.get(f.name), v);
+    if (f.name === "date") settled = dateInput.el.value;
+  };
 
   // on_change (2026-12-01, 1C ПриИзменении): maydon o'zgarganda server skripti formani to'ldiradi.
   // Sörovlar navbat bilan ketadi: har biri oldingisining natijasi qöyilgan formani öqiydi, şuning uçun keçikkan javob
   // yangirog'ini bosolmaydi. Javob kelguniça foydalanuvçi özgartirgan maydonga tegilmaydi; şu maydon (qator) uçun yangi
   // sörov kutib turgan bölsa javob taşlanadi. keep - qiymati tayyor kelgan ustunlar (Подбор, qöyiş): skript özgartirmaydi.
   const watched = new Set(doc.on_change || []);
+  const formSeq = state.renderSeq;
+  const onScreen = () => slot.isConnected && state.renderSeq === formSeq; // yangi sahifa çizilayotganda eskisi hali ekranda turadi
   const ocQueue = [];
   let ocNow = null, ocRun = null;
   const ocBody = (job) => ({
@@ -7055,21 +7065,21 @@ async function documentForm(name, id) {
     if (!ocRun) ocRun = drainOnChange().finally(() => { ocRun = null; });
   };
   // on_open (1C ПриОткрытии): forma sahifaga qöyilgaç bir marta, on_change navbatida. Yangi hujjatni töldiradi, saqlanganida
-  // faqat xabar beradi. Konfigurator körinişida işlamaydi.
-  if (doc.on_open && !document.body.classList.contains("form-preview")) whenShown(slot, () => {
-    const key = id ? `${name}/${id}` : "";
-    if (key && state.openedForm === key) return;
-    state.openedForm = key;
-    runOnChange("", null, null, null, true);
-  });
+  // faqat xabar beradi. Konfigurator körinişida işlamaydi. opening - navbatga qöyilgunça: saqlaş uni ham kutadi.
+  const openKey = id ? `${name}/${id}` : "";
+  const opening = doc.on_open && !document.body.classList.contains("form-preview") ? new Promise((done) => whenShown(slot, () => {
+    if (!openKey || state.openedForm !== openKey) runOnChange("", null, null, null, true);
+    done();
+  })) : null;
   const drainOnChange = async () => {
     while (ocQueue.length) {
       const job = ocNow = ocQueue.shift();
       try {
         if (!job.rowMap || job.rowMap.get(job.rowFields[0].name).el.isConnected) await sendOnChange(job); // öçirilgan qator - yöq
       } catch (err) {
-        toast(err, "err");
+        if (onScreen()) toast(err, "err");
       }
+      if (job.open && onScreen()) state.openedForm = openKey; // javobgaça qayta çizilsa yangi forma özi bajaradi
       ocNow = null;
     }
   };
@@ -7078,31 +7088,41 @@ async function documentForm(name, id) {
     job.text = JSON.stringify(sent);
     const rowsWas = new Map(editors.map((e) => [e.name, e.entriesNow()]));
     const res = await api("POST", `/api/v1/documents/${enc(name)}/${job.open ? "on-open" : "on-change"}`, sent);
-    if (job.open) {
-      if (!slot.isConnected) return; // boşqa sahifaga ötildi
-      showUserMessages((res.messages || []).map((text) => ({ text, key: "form-open" })));
-    }
-    const untouched = job.open && dirtyGuard && dirtyGuard.snap !== null && !isDirty(); // skript qöygan qiymat - foydalanuvçi özgarişi emas
-    if (ocQueue.some((j) => j.key === job.key && j.rowMap === job.rowMap)) return;
+    if (!onScreen()) return; // boşqa sahifaga ötildi
     const was = (e) => ({ rows: sent.sections[e.name], entries: rowsWas.get(e.name) });
-    const secs = res.sections || {};
-    if (editors.some((e) => secs[e.name] && !e.canApply(secs[e.name], was(e)))) { ocQueue.push(job); return; } // qator qöşilgan yoki öçirilgan
-    const put = (fields, inputs, vals, old) => {
+    const secs = { ...res.sections };
+    const clash = editors.filter((e) => secs[e.name] && !e.canApply(secs[e.name], was(e))); // qator qöşilgan yoki öçirilgan
+    if (job.open) { // bir marta işlaydi: foydalanuvçi tekkan qism öziniki bölib qoladi, qolgani töldiriladi
+      showUserMessages((res.messages || []).map((text) => ({ text, key: "form-open" })));
+      for (const e of clash) delete secs[e.name];
+    } else {
+      if (ocQueue.some((j) => j.key === job.key && j.rowMap === job.rowMap)) return;
+      if (clash.length) { ocQueue.push(job); return; }
+    }
+    const later = []; // havola: qiymat element tayyor bölgaç qöyiladi
+    const put = (fields, inputs, vals, old, set) => {
       for (const [k, v] of Object.entries(vals || {})) {
         const f = fields.find((x) => x.name === k), inp = inputs.get(k);
         if (!f || !inp || !sameRaw(f, rawValueOf(f, inp), old[k]) || sameRaw(f, v, old[k])) continue;
-        setInputValue(f, inp, v);
+        set(f, v, inp);
+        if (inp.ready) later.push(inp);
       }
     };
-    put(doc.header, inputByName, res.header, sent.header);
-    if (job.rowMap) put(job.rowFields.filter((f) => !(job.keep && job.keep.has(f.name))), job.rowMap, res.row, sent.row);
+    const g = job.open && dirtyGuard && dirtyGuard.snap ? dirtyGuard : null; // skript qöygan qiymat - foydalanuvçi özgarişi emas
+    const before = g && formSnapshot(g.root);
+    put(headFields, headInputs, res.header, sent.header, setHead);
+    if (job.rowMap) put(job.rowFields.filter((f) => !(job.keep && job.keep.has(f.name))), job.rowMap, res.row, sent.row, (f, v, inp) => setInputValue(f, inp, v));
     applySections(secs, was);
-    if (untouched) watchDirty($main);
+    if (g) rebaseDirty(g, before);
+    if (job.open) await Promise.all(later.map((i) => i.ready));
     await new Promise((done) => setTimeout(done)); // havola maydonlari qiymatni keyingi qadamda oladi - navbatdagi sörov uni köradi
+    if (g) for (const i of later) keepDirty(g, i.input || i.el);
+    relogic();
   };
   // onChangeDone - saqlaş va ötkazişdan oldin: qöyilayotgan qatorlar va navbatdagi hisoblar tugasin, aks holda hujjat
   // ularsiz yoki eski summa bilan ketadi.
   const onChangeDone = async () => {
+    if (opening) await opening;
     for (;;) {
       for (const e of editors) await e.settled();
       if (!ocRun) return;
@@ -7344,8 +7364,10 @@ async function documentForm(name, id) {
         header: { date: dateInput.blank() ? "" : dateInput.get(), ...Object.fromEntries(headerInputs.map(([f, i]) => [f.name, rawValueOf(f, i)])) },
         sections: Object.fromEntries(editors.map((e) => [e.name, e.rawRows()])),
       });
-      for (const [k, v] of Object.entries(res.header || {})) { const f = doc.header.find((x) => x.name === k); if (f) setInputValue(f, inputByName.get(k), v); }
+      for (const [k, v] of Object.entries(res.header || {})) { const f = headFields.find((x) => x.name === k); if (f) setHead(f, v); }
       applySections(res.sections);
+      await new Promise((done) => setTimeout(done)); // havola qiymati qöyilgaç
+      relogic();
     })));
     if (cmdButtons.length) actions.splice(actions.indexOf(end), 0, ...cmdButtons);
   }
@@ -11770,19 +11792,36 @@ function queryTotalsView(tr, opts = {}) {
 // suratga olinadi; boshqa sahifaga o'tishda (havola, menyu, orqaga) farq bo'lsa tasdiq so'raladi. Dastur
 // o'zi qilgan o'tishlar (saqlagandan keyin go()) tekshirilmaydi.
 let dirtyGuard = null;
+// Surat: element -> qiymat, sahifadagi tartibda. Bosqiç darhol yoziladi, formula hisoblanadi, .ref-text - havolaning nomi (qiymati
+// yonidagi yaşirin maydonda): bular saqlanmagan özgariş emas.
 function formSnapshot(root) {
-  return [...root.querySelectorAll("input, select, textarea")]
-    .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay, .stage-bar")) // bosqiç darhol yoziladi - saqlanmagan emas
-    .map((e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : e.value)).join("\u0001");
+  return new Map([...root.querySelectorAll("input, select, textarea")]
+    .filter((e) => !e.closest(".doc-filter, .group-bar, .overlay, .stage-bar, [data-formula], .ref-text"))
+    .map((e) => [e, inputState(e)]));
 }
+const inputState = (e) => (e.type === "checkbox" ? (e.checked ? "1" : "0") : e.value);
+const TOUCHED = "\u0002"; // suratgaça foydalanuvçi özgartirgan: heç qaysi qiymatga teng emas
 function watchDirty(root) {
-  const g = { root, snap: null, typed: false };
+  const g = { root, snap: null, typed: new Set() };
   dirtyGuard = g;
-  setTimeout(() => { if (dirtyGuard === g) g.snap = formSnapshot(root); }, 900); // havola nomlari yuklangach
+  setTimeout(() => { // röyxatlar yuklangach
+    if (dirtyGuard !== g) return;
+    g.snap = formSnapshot(root);
+    for (const e of g.typed) if (g.snap.has(e)) g.snap.set(e, TOUCHED);
+  }, 900);
 }
 function isDirty() {
   const g = dirtyGuard;
-  return !!(g && g.snap !== null && document.body.contains(g.root) && formSnapshot(g.root) !== g.snap);
+  if (!g || g.snap === null || !document.body.contains(g.root)) return false;
+  return [...formSnapshot(g.root).values()].join("\u0001") !== [...g.snap.values()].join("\u0001");
+}
+// rebaseDirty - skript özgartirgan va qöşgan maydonlar suratga hozirgi qiymati bilan kiradi (before - skriptdan oldingi holat),
+// foydalanuvçi özgartirgani esa saqlanmagan bölib qoladi. keepDirty - keyinroq qöyilgan bitta maydon.
+function rebaseDirty(g, before) {
+  g.snap = new Map([...formSnapshot(g.root)].map(([e, v]) => [e, before.get(e) !== v ? v : g.snap.has(e) ? g.snap.get(e) : TOUCHED]));
+}
+function keepDirty(g, e) {
+  if (g.snap.has(e)) g.snap.set(e, inputState(e));
 }
 
 // Kim tahrirlayapti (0.59, api/editing.go): server hujjat formasi oçiqligini va özgartirila boşlaganini biladi, şu
@@ -11837,13 +11876,14 @@ function editingShow(ev) {
 let editingTimer = 0;
 for (const type of ["input", "change", "click"]) {
   $main.addEventListener(type, (e) => {
-    if (!editing.id) return;
     const g = dirtyGuard;
-    if (type === "input" && e.isTrusted && g && g.snap === null) g.typed = true; // surat olinguncha yozib ulgurdi
+    // Surat olinguncha yozib ulgurdi; havola tanlovi yaşirin maydonning "change" i bölib keladi (refCombo, setVal).
+    if (g && g.snap === null && (type === "input" ? e.isTrusted : type === "change" && e.target.type === "hidden")) g.typed.add(e.target);
+    if (!editing.id) return;
     clearTimeout(editingTimer);
     editingTimer = setTimeout(() => {
       if (!editing.id) return;
-      editing.state = isDirty() || (dirtyGuard && dirtyGuard.typed) ? "edit" : "open";
+      editing.state = isDirty() || (dirtyGuard && dirtyGuard.typed.size) ? "edit" : "open";
       editingSync();
     }, 300);
   });

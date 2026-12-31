@@ -73,7 +73,7 @@ func TestI18n_UzLatnUsesNewAlphabet(t *testing.T) {
 
 // cfgKeepRe — Konfigurator matnlaridagi o'zgarmas atamalar (kind nomlari, klavishlar,
 // YAML kalitlari): ular tarjima qilinmaydi.
-var cfgKeepRe = regexp.MustCompile(`Ctrl\+Enter|Enter|Catalog|Document|Report|Ctrl\+S|group_by|totals|decimal|runtime|Monaco|\.tengo|\.yaml|documents/x\.tengo|StockReport|Products|Order|RLS|Tengo|progress|tests/|Ctrl|Shift\+F11|F1[01]|http, ai|\bID\b`)
+var cfgKeepRe = regexp.MustCompile(`Ctrl\+Enter|Enter|Catalog|Document|Report|Ctrl\+S|group_by|totals|decimal|runtime|Monaco|\.tengo|\.yaml|documents/x\.tengo|StockReport|Products|Order|RLS|Tengo|progress|tests/|Ctrl|Shift\+F11|F5|F1[01]|http, (?:mail, )?ai|\bID\b`)
 
 // Kirill katalogda lotin harflari qolmasligi kerak (qisqartmalar va o'rinbosarlardan tashqari).
 func TestI18n_UzCyrlHasNoLatinLetters(t *testing.T) {
@@ -83,7 +83,7 @@ func TestI18n_UzCyrlHasNoLatinLetters(t *testing.T) {
 			continue
 		}
 		text := placeholderRe.ReplaceAllString(v, "")
-		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "Excel", "", "YAML", "", "IRMOQ", "", "1C", "", "PostgreSQL", "", "SQLite", "", "-transfer-to", "", "DSN", "", "JSON", "", "LIMIT", "", "OpenAPI", "", "API", "", "Bearer", "", "Ctrl+C", "", "Ctrl+V", "", "OData", "", "http://server/Buh", "", "/odata/standard.odata", "", "app.yaml onec_sources", "", "INSERT", "", "UPDATE", "", "DELETE", "", "before_write", "", "HTML", "", "Go ", "", "S3", "", "Launcher", "", "Markdown", "", "pos:", "", "F2", "", "F4", "", "Del", "", "Esc", "").Replace(text)
+		text = strings.NewReplacer("irmoqapi -schema", "", "CSV", "", "PDF", "", "Excel", "", "YAML", "", "IRMOQ", "", "1C", "", "PostgreSQL", "", "SQLite", "", "-transfer-to", "", "DSN", "", "JSON", "", "Debugger", "", "LIMIT", "", "OpenAPI", "", "API", "", "Bearer", "", "Ctrl+C", "", "Ctrl+V", "", "OData", "", "http://server/Buh", "", "/odata/standard.odata", "", "app.yaml onec_sources", "", "INSERT", "", "UPDATE", "", "DELETE", "", "before_write", "", "HTML", "", "Go ", "", "S3", "", "Launcher", "", "Markdown", "", "pos:", "", "F2", "", "F4", "", "Del", "", "Esc", "").Replace(text)
 		if strings.HasPrefix(k, "cfg.") { // Konfigurator: kind va sxema kalitlari — o'zgarmas texnik atamalar
 			text = cfgKeepRe.ReplaceAllString(text, "")
 		}

@@ -220,9 +220,17 @@ func (in *instrumenter) stmt(s parser.Stmt) {
 		case in.fn == 0: // funksiyadan taşqarida: kompilyator xatosi
 		case s.Result == nil:
 			in.ins.add(at, in.ref+"leave();")
-		case in.selfCall(s.Result):
-			in.ins.add(at, in.ref+"tail();")
-			in.expr(s.Result)
+		case in.selfCall(s.Result) != nil:
+			// Belgi argumentlardan KEYIN qöyiladi: `return f(f(n))` da içki çaqiruv oddiy, u şu darajaning örnini olmaydi.
+			if args := in.selfCall(s.Result).Args; len(args) > 0 {
+				last := args[len(args)-1]
+				in.ins.add(in.sf.Offset(startPos(last)), in.ref+"tail(")
+				in.expr(s.Result)
+				in.ins.add(in.end(last), ")")
+			} else {
+				in.ins.add(at, in.ref+"tail();")
+				in.expr(s.Result)
+			}
 		default:
 			in.result(at+len("return"), s.Result)
 		}
@@ -303,14 +311,24 @@ func (in *instrumenter) end(e parser.Expr) int {
 	}
 }
 
-// selfCall - `f(...)`, f - şu funksiya berilgan nom va u içkarida qayta eʼlon qilinmagan.
-func (in *instrumenter) selfCall(e parser.Expr) bool {
+// selfCall - `f(...)` yoki `(f(...))`, f - şu funksiya berilgan nom va u içkarida qayta eʼlon qilinmagan; boşqasida nil.
+func (in *instrumenter) selfCall(e parser.Expr) *parser.CallExpr {
+	for {
+		p, ok := e.(*parser.ParenExpr)
+		if !ok {
+			break
+		}
+		e = p.Expr
+	}
 	c, ok := e.(*parser.CallExpr)
 	if !ok {
-		return false
+		return nil
 	}
 	id, ok := c.Func.(*parser.Ident)
-	return ok && id.Name == in.self && !slices.ContainsFunc(in.scopes[in.base:], func(names []string) bool { return slices.Contains(names, id.Name) })
+	if !ok || id.Name != in.self || slices.ContainsFunc(in.scopes[in.base:], func(names []string) bool { return slices.Contains(names, id.Name) }) {
+		return nil
+	}
+	return c
 }
 
 func (in *instrumenter) expr(e parser.Expr) {

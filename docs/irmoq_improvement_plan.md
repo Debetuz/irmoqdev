@@ -289,12 +289,44 @@ Platforma (IRMOQ):
   `request`, `response`, `message`, `entry`, `input` maydonlari, `tests/*.tengo`. Birinçisi eng foydali: ustunlar sörov matnidan maʼlum.
 - [x] O66. Skript hodisalari kam edi: öçirişga belgilaş va ötkazişni bekor qilişni tekşirib rad etib bölmasdi, yangi forma faqat maydon
   özgarganda tölardi. Qöşildi: `before_delete`, `before_unpost`, `on_open` (`api/hooks.go`, `document.WithBefore`, `api/events_test.go`).
-- [x] O67. Otladçik (B53) faqat ötkaziş va işlovning asosiy matnida işlardi: modul funksiyasiga kirmasdi, formadagi va yozişdan oldingi
+- [x] O67. Debugger (B53) faqat ötkaziş va işlovning asosiy matnida işlardi: modul funksiyasiga kirmasdi, formadagi va yozişdan oldingi
   skript qolib ketardi. Endi hujjat va maʼlumotnomaning barça hodisalari, modullar, kengaytmalar, çaqiruvlar steki, funksiyaga kirmay
   va undan çiqiş qadamlari (`businesslogic/debuginstr.go`, `api/debugtarget.go`, `api/debugtarget_test.go`).
 - [ ] O68. Past. O67 da qolgani: `based_on` töldirişi, bosma şakl, HTTP servis (`/hs/*`) va reglament vazifa skripti; haqiqiy
-  foydalanuvçi sörovini uşlab otladka qiliş (1C'dagi kabi) - hozir faqat Konfigurator işga tuşirgan quruq bajariş. Ötkazilgan
-  hujjat qayta otladka qilinsa, `balances` da öz harakatlari ham bor: haqiqiy qayta ötkazişda ular ayiriladi.
+  foydalanuvçi sörovini uşlab debugger'da oçiş (1C'dagi kabi) - hozir faqat Konfigurator işga tuşirgan quruq bajariş. Ötkazilgan
+  hujjat debugger'da qayta bajarilsa, `balances` da öz harakatlari ham bor: haqiqiy qayta ötkazişda ular ayiriladi.
+
+O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - kodda körilgan, hali sinab körilmagan:
+- [ ] O69. Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
+  `api/configurator_fields.go`: moslik yangi nom böyiça): `id`, sinonimlar, `optional` va boşqa xossalar tuşib qoladi. `id` yöqolsa baza
+  ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
+- [ ] O70. Örtaça. Konfigurator, öqişda: maydon turi almaştirilganda eski turning xossalari ham ketadi (`length`, `precision`, `ref`, `values`)
+  va 400 çiqadi; bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
+  muharririda `on_open: |` kabi blok içida yordam skriptniki emas; til maʼlumotnomasida yangi hodisalar inglizça va lotinça yöq.
+- [ ] O71. Örtaça, qaror kerak. Skript matni yaşirilgan maydonni körsatib qöyişi mumkin: `before_delete`, `before_unpost` dagi `reject` va
+  `user_message`, `on_open` dagi `query.run` natijasi maydon taqiqidan ötmaydi (`before_write` da ham şunday). Variantlar: şunday
+  qoldirib hujjatda yoziş yoki skriptga yaşirin maydonni bermaslik (unda tekşiruvlar buziladi).
+- [ ] O72. Örtaça. Hodisalar (O66), öqişda: ikkita oxirgi omborni bitta `DELETE` yoki ikki parallel belgi öçiradi, çunki skript tranzaksiyadan
+  oldin sanaydi; hujjat boşqa hududga ötayotganda skript eski sarlavha va yangi qatorlarni körişi mumkin; skript konteksti sörov
+  uzilganini bilmaydi (öz muhlatigaça işlaydi); rad etiş davr qulfi xatosidan oldin çiqadi; yarimta qoralamada skript xatosi
+  töldirilmagan maydonni aytmaydi (`draftScriptError`); `on_open` tanasi huquqdan oldin öqiladi, almaşuv paytida oraliq holatni köradi.
+- [ ] O73. Past. Hujjat formasi: `on_open` nusxa va asosida oçilgan formada ham işlaydi (`is_new`), töldirilganini skript özi tekşiradi;
+  javobgaça foydalanuvçi omborni almaştirsa, eski ombor böyiça topilgan qiymat baribir qöyiladi; oxirgi 200 taga kirmagan hujjatga
+  havola qöyilmaydi; faqat öqiş huquqi borga qoralama tahrirlanadigan körinadi, xato saqlaşda çiqadi.
+- [ ] O74. Örtaça. Debugger, asosan öqişda. Çegaralar: ifodadagi katta `range` va xotira muhlat bilan töxtamaydi, sessiya egasi tekşirilmaydi,
+  `http.get` va `http.post` "Töxtatiş" da uzilmaydi, 4 MB dan katta fayl ötmaydi. Aniqlik: böş `for {}` da pauza yöq, `import(/* */ "x")` li
+  matn asboblanmaydi, 60 dan köp nom uşlagan funksiya, taxallusli quyruq çaqiruvi, köp qatorli ifodada xato qatori, 2^53 dan katta son
+  JSON'da yaxlitlanadi, yangi formaga `default_constant` berilmaydi, `selected`, `preview`, `confirmed` tarmoqlariga kirib bölmaydi. Oyna:
+  töxtaş sababi doim "foydalanuvçi", saqlanmagan matn örniga yuklangani bajariladi, skript almaşganda nuqtalar öçadi, orqadagi
+  sahifaning Ctrl+S va Ctrl+P si işlaydi, `search_fields: []` da qidiruv 400.
+- [ ] O75. Past. Maydon tekşiruvi (O64) körmaydigan aniq xatolar: `query.find` filtri özgaruvçida bölsa, `&Id` örniga `{Idd: ...}`, `doc_movements`
+  kalitlari, `q := query` taxallusi, `query.rows`, `query.get` va `account` manba turi. Katta sxemada har filtr kaliti sörovni qayta tayyorlaydi.
+- [ ] O76. Past. `m[next()] /= 2` da `next()` ikki marta çaqiriladi (Tengo'ning boşqa `+=` larida ham); funksiya içida `decimal` nomi qayta
+  eʼlon qilinsa, `x /= decimal()` nolga böliş tekşiruvidan ötib ketadi (öqişda, `businesslogic/safeops.go`).
+- [ ] O77. Örtaça. Öqişda, eski: `post_external.lock` bilan taşqarida tasdiqlangan qoralamani formada belgilab bölmaydi, sörov tilidagi `DELETE`
+  esa belgilaydi (`api/query_dml.go`); maʼlumotnoma belgisi javobidagi qator qayta öqiladi va hudud tekşirilmaydi (`api/deletion.go`).
+- [ ] O78. Past, faqat test: `TestUI_PosPayWaitsForItem` yuk ostida yiqiladi. «yöq tovar» qidiruvi sekinlaştirilmagan, «topilmadi» xabari
+  F2 dan oldin çiqib ulgursa tölov oynasi töğri oçiladi. Öşa qadamdan oldin `p.slowPos("/catalogs/Items", 700)` qöyilsa, test ötadi.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

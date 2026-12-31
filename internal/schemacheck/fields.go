@@ -16,15 +16,18 @@ import (
 
 // fieldChecks - bitta tekşiruv davomida umumiy: sxema va modullar yozadigan kalitlar.
 type fieldChecks struct {
-	reg   *metadata.SchemaRegistry // nil - sxema xatoli, tekşirilmaydi
-	known map[string]bool
+	reg     *metadata.SchemaRegistry // nil - sxema xatoli, tekşirilmaydi
+	known   map[string]bool
+	writers bool
 }
 
 func newFieldChecks(reg *metadata.SchemaRegistry, modules map[string]string) *fieldChecks {
 	fc := &fieldChecks{reg: reg, known: map[string]bool{}}
 	if reg != nil {
 		for _, src := range modules {
-			businesslogic.AssignedKeys(src, fc.known)
+			if businesslogic.AssignedKeys(src, fc.known) {
+				fc.writers = true
+			}
 		}
 	}
 	return fc
@@ -43,7 +46,7 @@ func (fc *fieldChecks) check(src string, at ...Where) []businesslogic.ScriptProb
 	var common []businesslogic.ScriptProblem
 	for i, w := range at {
 		pl := fc.place(w)
-		pl.Known, pl.Query = fc.known, fc.query
+		pl.Known, pl.Writers, pl.Query = fc.known, fc.writers, fc.query
 		ps := businesslogic.CheckFields(src, pl)
 		if i == 0 {
 			common = ps
