@@ -1236,7 +1236,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     requests (`standalone`, `internal/apicmd`; a new program entry point must
     call it too). What cannot be posted again goes to the repost queue with
     its reason (`queueUnposted`), never just to a log. The queue is changed
-    inside a transaction only through `lockRepostQueue`. An exchange message
+    inside a transaction only through `lockRepostQueue`. A closing document is
+    refused while a document of its period waits in a record or in the queue
+    (`checkUnposted`, `posting/closecheck.go`): a new place that holds such
+    documents must be added to `storage.AwaitingPost`. An exchange message
     uses the same record (`exchangeApplyObjects`): before the data
     transaction it holds the old content; the data transaction replaces it
     with an `Accepted` record, which posts what the message has written.

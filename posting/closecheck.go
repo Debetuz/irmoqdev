@@ -1,10 +1,12 @@
 package posting
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 	"github.com/Debetuz/irmoqdev/storage"
@@ -53,7 +55,23 @@ func (c *closingReads) stamps(ctx context.Context, ps storage.PostedStamper) (ma
 	return out, nil
 }
 
-// recheck - sozlamalar qulfi ostida: özgargan bölsa ErrTxRestart.
+// underLock - sozlamalarning yolğiz qulfi ostidagi tekşiruvlar. Tahrirda (storage.TxEngine) qulf faqat Commit oldidan olinadi,
+// ular ham şu paytda bajariladi.
+func (c *closingReads) underLock(ctx context.Context, tx storage.Tx) error {
+	if !c.in.Document.ClosesPeriod {
+		return nil
+	}
+	if err := c.recheck(ctx, tx); err != nil {
+		return err
+	}
+	rd, err := storage.ReaderOf(tx)
+	if err != nil {
+		return err
+	}
+	return checkUnposted(ctx, c.reg, rd, c.in)
+}
+
+// recheck - özgargan bölsa ErrTxRestart.
 func (c *closingReads) recheck(ctx context.Context, tx storage.Tx) error {
 	ps, ok := tx.(storage.PostedStamper)
 	if !ok || c.seen == nil {
@@ -69,4 +87,50 @@ func (c *closingReads) recheck(ctx context.Context, tx storage.Tx) error {
 		}
 	}
 	return nil
+}
+
+// checkUnposted - yopilayotgan davrda qayta ötkazilişi kerak, lekin ötkazilmay qolgan hujjat bormi (O58, 2026-12-31). Bor bölsa
+// davr usiz hisoblanar, keyin uni ötkazişga yopiq davr töskinlik qilardi. Ketma-ketlik belgisi (storage.CheckSequence) buni
+// körmaydi: tiklaş hujjatni navbatga belgisiz qoldiradi. Skriptdan oldin va qulf ostida (underLock) çaqiriladi.
+func checkUnposted(ctx context.Context, reg *metadata.SchemaRegistry, store interface {
+	Find(ctx context.Context, q storage.Query) ([]storage.Record, error)
+}, in Input) error {
+	docs, err := storage.AwaitingPost(ctx, store)
+	if err != nil || len(docs) == 0 {
+		return err
+	}
+	wait := map[string]map[string]bool{}
+	for _, d := range docs {
+		if d.ID == in.DocumentID || reg.Documents[d.Doc] == nil { // sxemada yöq tur ötkazilmaydi ham
+			continue
+		}
+		if wait[d.Doc] == nil {
+			wait[d.Doc] = map[string]bool{}
+		}
+		wait[d.Doc][d.ID] = true
+	}
+	var first *storage.Record
+	var at time.Time
+	for _, name := range slices.Sorted(maps.Keys(wait)) {
+		recs, err := store.Find(ctx, storage.Query{Table: postgres.DocumentTable(name), Where: []storage.Condition{
+			{Column: "posted", Op: storage.OpEq, Value: false},
+			{Column: "deleted", Op: storage.OpEq, Value: false},
+			{Column: metadata.DocumentDateColumn, Op: storage.OpLte, Value: storage.ClosedThrough(in.Period)},
+		}})
+		if err != nil {
+			return fmt.Errorf("navbatdagi hujjatlarni tekşirişda xato (%s): %w", name, err)
+		}
+		for _, rec := range recs {
+			if d, _ := rec.Fields[metadata.DocumentDateColumn].(time.Time); wait[name][rec.ID] && (first == nil || d.Before(at)) {
+				rec.Table = name
+				first, at = &rec, d
+			}
+		}
+	}
+	if first == nil {
+		return nil
+	}
+	number, _ := first.Fields["number"].(string)
+	return &storage.UnpostedError{Doc: first.Table, ID: first.ID, Err: fmt.Errorf("%w: %s %s, %s - avval uni ötkazing yoki öçirişga belgilang, keyin davrni yoping",
+		storage.ErrUnpostedInPeriod, first.Table, cmp.Or(number, first.ID), at.Format("02.01.2006 15:04"))}
 }

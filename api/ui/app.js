@@ -533,6 +533,7 @@ async function apiError(data, status) {
   if (queue && d.code !== "repost_stopped") err.message += "\n" + t("errmsg.queue_stopped") + ". " + queueAdvice();
   if (queue && admin) err.action = { href: "#/repost", label: t("nav.repost") };
   if (d.info && d.info.sequence_from && admin) err.action = { href: "#/repost" + (d.info.sequence_to ? "?to=" + enc(d.info.sequence_to) : ""), label: t("nav.repost") };
+  if (d.code === "unposted_in_period" && admin) err.action = { href: "#/repost", label: t("nav.repost") }; // navbatda boşqalari ham bölişi mumkin
   err.body = data; // to'liq javob (masalan import qator xatolari)
   return err;
 }
@@ -560,6 +561,7 @@ async function explainError(d, status) {
   else if (info.shortages) text = (await shortageLines(info.shortages, info.shortages_total, 10)).join("\n");
   else if (info.shortage) text = await shortageText(info.shortage);
   else if (info.document && d.code === "exchange_busy") text = t("errmsg.exchange_busy", { doc: docRefText(info.document) });
+  else if (d.code === "unposted_in_period") text = info.document ? t("errmsg.unposted_in_period", { doc: docRefText(info.document) }) : t("err.unposted_in_period") + ". " + t("errmsg.contact_admin");
   else if (info.document) text = t("errmsg.later_document", { doc: docRefText(info.document) });
   else if (info.role_early) text = t("errmsg.role_lock_early", { role: lbl((state.lockRoles || []).find((x) => x.name === info.role_early) || { name: info.role_early }), lock: wallDate(info.lock_date) });
   else if (info.repost_to) text = t("errmsg.repost_beyond", { date: wallDate(info.doc_date), to: wallDate(info.repost_to) });

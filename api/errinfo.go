@@ -208,6 +208,13 @@ func (s *Server) errorInfo(ctx context.Context, p *principal, err error) *errorI
 	if errors.As(err, &le) {
 		out.Document = s.laterDocInfo(ctx, p, reg, le)
 	}
+	var up *storage.UnpostedError
+	if errors.As(err, &up) {
+		// Matnda raqam ham bor: hujjatni köra olmaydigan odamga umumiy matn qaytadi.
+		if out.Document = s.readableDoc(ctx, p, reg.Documents[up.Doc], up.ID); out.Document == nil {
+			out.Restricted = true
+		}
+	}
 	var xe *exchangeBusyError
 	if errors.As(err, &xe) && xe.doc.Name != "" && p.can(metadata.PermDocuments, xe.doc.Name, metadata.ActionRead) {
 		out.Document = &xe.doc
@@ -483,19 +490,26 @@ func (s *Server) laterDocInfo(ctx context.Context, p *principal, reg *metadata.S
 		for _, l := range d.PostLedgerDefs() {
 			writes = writes || l.Name == le.Ledger
 		}
-		if !writes || !p.can(metadata.PermDocuments, d.Name, metadata.ActionRead) {
+		if !writes {
 			continue
 		}
-		recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(d.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: le.RecorderID}}, Limit: 1})
-		if err != nil || len(recs) == 0 {
-			continue
+		if ref := s.readableDoc(ctx, p, d, le.RecorderID); ref != nil {
+			return ref
 		}
-		if !p.scope(metadata.PermDocuments, d.Name, metadata.ActionRead).matches(recs[0].Fields) {
-			return nil
-		}
-		return &docRefInfo{Name: d.Name, ID: recs[0].ID, Number: recs[0].Fields["number"], Date: recs[0].Fields[metadata.DocumentDateColumn]}
 	}
 	return nil
+}
+
+// readableDoc - hujjatning turi, raqami va sanasi; foydalanuvçi uni köra olmasa yoki u topilmasa nil.
+func (s *Server) readableDoc(ctx context.Context, p *principal, d *metadata.DocumentDef, id string) *docRefInfo {
+	if d == nil || !p.can(metadata.PermDocuments, d.Name, metadata.ActionRead) {
+		return nil
+	}
+	recs, err := s.Store.Find(ctx, storage.Query{Table: postgres.DocumentTable(d.Name), Where: []storage.Condition{{Column: "id", Op: storage.OpEq, Value: id}}, Limit: 1})
+	if err != nil || len(recs) == 0 || !p.scope(metadata.PermDocuments, d.Name, metadata.ActionRead).matches(recs[0].Fields) {
+		return nil
+	}
+	return &docRefInfo{Name: d.Name, ID: recs[0].ID, Number: recs[0].Fields["number"], Date: recs[0].Fields[metadata.DocumentDateColumn]}
 }
 
 // mentionsHidden - texnik matnda foydalanuvçi köra olmaydigan obyekt nomi (yoki jadvali) uçraydimi.

@@ -46,7 +46,7 @@ import (
 
 const (
 	settingSequenceFrom = storage.SettingSequenceFrom // RFC3339; bo'sh — ketma-ketlik buzilmagan (guruhlari - storage.SequenceMark)
-	settingRepostQueue  = "repost_queue"              // JSON navbat; bo'sh — navbat yo'q
+	settingRepostQueue  = storage.SettingRepostQueue  // JSON navbat; bo'sh — navbat yo'q
 	settingRepostCheck  = "repost_check"              // JSON: jami qoldig'i hali tekşirilmagan hujjatlar (recheckRepost); böş - yöq
 	settingRepostLock   = "repost_queue_lock"         // qiymatsiz: navbatni özgartiruvçi tranzaksiyalar navbati (lockRepostQueue)
 	settingRepostLast   = "repost_last"               // JSON: oxirgi qayta ötkaziş natijasi (repostReport)

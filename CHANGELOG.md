@@ -17,6 +17,11 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Öçiq opsiya (`feature`) yaşirgan maʼlumotnoma, hujjat va hisoblar rejasi**: öqiş huquqi bor odamda qisqa ID örniga nom va hisob
   kodi çiqadi (`/metadata` da yangi `feature_hidden` bölimi).
 
+- **Oy ötkazilmay qolgan hujjatsiz yopilmaydi (O58).** Uzilgan amaldan keyingi tiklaş hujjatni ötkaza olmasa, u qoralama bölib navbatda
+  turardi, şu oyni esa yopiş mumkin edi: oy bu hujjatsiz hisoblanar, keyin uni ötkazişga yopiq davr töskinlik qilardi. Endi
+  davr yopuvçi hujjat 409 `unposted_in_period` bilan rad etiladi, sababda hujjat turi, raqami va sanasi bor. Uni ötkazing, öçirişga
+  belgilang yoki sanasini keyingi davrga suring. Oddiy qoralama avvalgidek xalaqit bermaydi.
+
 ## 0.64.1 (2026-12-30)
 
 - **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida

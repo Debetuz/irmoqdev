@@ -230,10 +230,11 @@ Platforma (IRMOQ):
   körmaydi va saqlaşda sozlamasini öçiradi (`cpKnown`, `api/ui/configurator.js`); (b) `titles.attachments` fayllar bölimi
   sarlavhasi örniga butun bölimni matn bilan almaştiradi (`applyCmdPanel`); (c) maʼlumotnomada `post_close` va `moves` kalitlari
   taʼsirsiz qabul qilinadi (`metadata/cmdpanel.go`).
-- [ ] O58. Örtaça. Tiklaş biror hujjatda töxtasa, u navbatda qoralama bölib turadi, şu oyni esa yopiş mumkin (sinovda tasdiqlandi,
-  2026-12-30, SQLite): oy usiz hisoblanadi, keyin hujjatni ötkazişga yopiq davr töskinlik qiladi. Hozir faqat boş sahifadagi
-  eslatma bor. Yeçim varianti: `closes_period` hujjati ötkazilganda navbatda şu davr hujjati bölsa rad etiş, raqami bilan
-  (`posting/closecheck.go`, `api/repost.go`).
+- [x] O58. Tiklaş biror hujjatda töxtasa, u navbatda qoralama bölib turar, şu oyni esa yopiş mumkin edi: oy usiz hisoblanar, keyin
+  hujjatni ötkazişga yopiq davr töskinlik qilardi. Endi `closes_period` hujjati navbatda yoki `unposted/` yozuvida şu davrning
+  ötkazilmagan hujjati bölsa 409 `unposted_in_period` bilan rad etiladi (`checkUnposted`, `posting/closecheck.go`;
+  `storage.AwaitingPost`): skriptdan oldin va Commit oldidan, sozlamalar qulfi ostida. Testlar: `api/close_unposted_test.go`,
+  `TestUI_MonthEndUnposted` (2026-12-31).
 - [x] O47. Import oynasi (`importDialog`, `api/ui/app.js`; Codex, 2026-12-29): yangi fayl öqilayotganda avvalgisining jadvali va
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`
