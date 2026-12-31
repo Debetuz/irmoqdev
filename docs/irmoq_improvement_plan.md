@@ -338,9 +338,9 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
   eʼtiborsiz qoladi; navbati çegarasiz qayta ötkazişni davom ettirişda töldirilgan «Sanagaça» işlatilmaydi va aytilmaydi; topşiriqni
   bajariş yoki qayta oçiş saqlanmagan tahrirni taşlaydi; `rawValueOf` xususiyatlar guruhi qiymatini skriptga bermaydi. Şu işda
   topilgani: röyxat yuklanayotganda filtr tozalansa, tozalaş eʼtiborsiz qoladi (eski panel öz boşlang'iç qiymati bilan solişturadi).
-- [ ] O83. Past. Havola maydonida element tanlangaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi maydonni yopadi (sinovda
-  tasdiqlandi, 0.65.0 da ham bor; `TestUI_CatalogItemCreate` yuk ostida şundan yiqiladi). `refCombo` dagi `close()` (`api/ui/app.js`)
-  faqat taymerni töxtatadi. Yeçim varianti: `close()` da `seq++`, eski javob taşlanadi.
+- [x] O83. Past. Havola maydonida element tanlangaç yoki maydondan çiqilgaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi
+  maydonni yopardi (`TestUI_CatalogItemCreate` yuk ostida şundan yiqilgan). `refCombo` dagi `close()` endi yöldagi javobni ham bekor
+  qiladi (`seq++`, `api/ui/app.js`), `TestUI_RefListLateAnswer` (2026-12-31).
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

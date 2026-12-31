@@ -13,6 +13,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   yetişmasligi aytiladi. Röyxat filtrida avvalgi filtr joyida qoladi. Kassadagi «Qayta uriniş» ham tepadagi maydonlarni qayta tekşiradi.
 - Qayta ötkaziş, qoralamalarni ötkaziş va hisobot boşlangan paytdagi davr bilan işlaydi: javob kelguniça özgartirilgan sana aralaşmaydi.
 - Konfigurator sörov konstruktorida parametr sanasi böş bölsa, «Sinaş» jim qolmaydi, sababi aytiladi.
+- Maʼlumotnoma maydonida element tanlangaç, sekin tarmoqda röyxat özidan-özi qayta oçilib, keyingi maydonni yopib qöymaydi (O83).
 
 ## 0.65.0 (2026-12-31)
 
