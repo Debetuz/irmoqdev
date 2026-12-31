@@ -98,7 +98,7 @@ summa ustuni. `search_fields: [title, contacts.value]` - qidiruv maydonlari (`[]
 
 ## Hisoblar rejasi
 
-`accounts[].off_balance: true` - balansdan taşqari hisob (0.65). Guruhda yozilsa ostidagi hammasiga ötadi. Provodkada
+`accounts[].off_balance: true` - balansdan taşqari hisob (0.66). Guruhda yozilsa ostidagi hammasiga ötadi. Provodkada
 faqat debet yoki faqat kredit bölişi mumkin; balans hisobi bilan yozişmaydi. Sörovda `account.off_balance` böyiça ajratiladi.
 Işlab turgan bazaga birinçi marta qöşilsa provodkalar jadvali özgaradi: dastur yangilanişida özi bajariladi, Konfiguratorning
 «Play» tugmasi esa migratsiya soraydi. Belgini keyin almaştiriş mumkin, agar mavjud provodkalar qoidaga mos qolsa; aks holda

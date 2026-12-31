@@ -364,6 +364,19 @@ and vet steps. Failed tests are printed as annotations on the run page.
    question. 409 `confirm_required` + `question`, the UI asks and repeats
    with `"confirmed": true`. Neither hook writes to the database. Uniqueness
    belongs in `indexes:`, not in `before_write` (race between two users).
+   **`before_delete` and `before_unpost` run only for the user's own action**
+   (form, list, REST, query-language DELETE; 2026-12-31): setting the deletion
+   mark and unposting. `document.WithBefore` passes them; `Unpost` and
+   `SetDeletionMark` call them after the rights and state checks, before the
+   transaction, on the row they have just read, and the write is bound to the
+   version of that row. Marking a posted document runs `before_unpost`, then
+   `before_delete`; if either refuses, nothing changes. System operations must
+   not pass `WithBefore`: a posted document edit, sequence repost, exchange, 1C
+   sync, trash purge, schema scripts. There unposting is temporary or was
+   decided in another base, so a refusal would leave the document half done.
+   **`on_open` belongs to the form, not to the data:** it runs once per opened
+   document form, may fill only a new document and never blocks opening. A value
+   that must always be present belongs in `before_write`.
 24. **No anonymous access from the network (2026-12-01, B68).** `api.lanGuard`
    refuses every non-loopback request (except `/healthz`) while no users
    exist (open mode) - a base opened to the office LAN must never give
@@ -571,6 +584,9 @@ and vet steps. Failed tests are printed as annotations on the run page.
    `When` must match what the runner really adds: `irmoq check` rejects a
    name used in a script kind that does not have it (`scriptplace.go`), and
    `TestScriptPlaceMatchesRunners` compares the list with every runner.
+   The same holds for the keys of `header`, `object`, `source`, `params` and
+   table rows: when a runner starts or stops passing a key, update
+   `schemacheck.FieldsAt`; `TestFieldsMatchRunners` compares the two.
 
 38. **Form scripts change the form, never the database (2026-12-07).**
     `on_change` scripts and `form_commands:` run in the same environment
@@ -1201,11 +1217,14 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `coerceParams` (2026-12-27).** They reject a NUL character (PostgreSQL
     cannot store it), reject a required text of spaces only and round a
     decimal to the field scale, so a response equals what the database holds.
-81. **Scripts are created only through `newScript` / `prepareScript`
-    (2026-12-27).** They compile the text through `safeSource`
+81. **Scripts are created only through `newScript` / `prepareScript` /
+    `prepareDebug` (2026-12-27).** They compile the text through `safeSource`
     (`businesslogic/safeops.go`): division by zero becomes an error with a
     line, `int()` and `format()` accept a Decimal. The rewrite never moves
-    lines, so error places and breakpoints stay true. Run errors go through
+    lines, so error places and breakpoints stay true. A debugged script is
+    paused by a person: it never runs inside a transaction or under a lock,
+    and a new script context passes `Ctx` and `Debug` like the others
+    (`api/debugtarget.go`). Run errors go through
     `ExplainScriptError`. A name that is not in the schema (constant, role in
     `notify`, dataset in `dataset.put`) is an error at run time and a warning
     in `CheckNames`; never return a silent `undefined`.
@@ -1254,7 +1273,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
     requests (`standalone`, `internal/apicmd`; a new program entry point must
     call it too). What cannot be posted again goes to the repost queue with
     its reason (`queueUnposted`), never just to a log. The queue is changed
-    inside a transaction only through `lockRepostQueue`. An exchange message
+    inside a transaction only through `lockRepostQueue`. A closing document is
+    refused while a document of its period waits in a record or in the queue
+    (`checkUnposted`, `posting/closecheck.go`): a new place that holds such
+    documents must be added to `storage.AwaitingPost`. An exchange message
     uses the same record (`exchangeApplyObjects`): before the data
     transaction it holds the old content; the data transaction replaces it
     with an `Accepted` record, which posts what the message has written.
@@ -1306,7 +1328,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     documents of the period are stamped (id and version of each) before its
     first query and compared under the exclusive settings lock
     (`posting/closecheck.go`; in a `TxEngine` through
-    `storage.CommitChecker`). Do not take that lock early instead. The lock
+    `storage.CommitChecker`). Do not take that lock early instead. Dated rows
+    written without a document are stamped too: manual rows of a periodic
+    information register and mapping entries. A new writer of such rows adds
+    them to the stamp and checks the lock date under the shared settings lock
+    right before `Commit`, as `insertDated` (`api/inforegisters.go`) does. The lock
     date closes a whole day, so everything a closing document reads goes
     through one bound, `storage.ClosedThrough`: the script's `period` and
     `header.date`, the stamp and the sequence check; the document itself is

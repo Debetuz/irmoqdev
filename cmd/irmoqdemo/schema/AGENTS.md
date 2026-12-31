@@ -267,6 +267,33 @@ yozing (5-qoidaga qarang).
    Decimal maydon skriptda tayyor `decimal` son. `set({...})` saqlanadigan qiymatni
    o'zgartiradi (foydalanuvchi kiritgani kabi tekshiriladi). `reject(...)` - saqlanmaydi,
    matn foydalanuvchiga ko'rinadi. Noyoblikni bu yerda tekshirmang - `indexes:` ishlating.
+   **Öçiriş, bekor qiliş va forma oçilişi hodisalari (IRMOQ keyingi versiya).**
+
+   ```yaml
+   before_delete: |     # maʼlumotnoma yoki hujjat: öçirişga belgilaşdan oldin
+     n := query.privileged.run("SELECT COUNT(*) AS n FROM Document.Sale AS s WHERE s.customer = &C AND s.posted", {C: id})
+     if n[0].n > 0 { reject("Bu mijozning ötkazilgan sotuvi bor: " + object.title) }
+   before_unpost: |     # hujjat: ötkazişni bekor qilişdan oldin
+     if object.exported { reject("Hujjat bankka yuborilgan: " + object.number) }
+   on_open: |           # hujjat: forma oçilganda bir marta
+     if is_new && header.note == "" { set_header({note: "Kassir: " + user}) }
+     if !is_new && header.debt { user_message("Mijozning qarzi bor") }
+   ```
+
+   | Hodisa | Qaçon işlaydi | Rad eta oladimi |
+   |---|---|---|
+   | `before_delete` | forma, röyxat, REST yoki sörov tilidagi DELETE yozuvni belgilaganda | ha, `reject(...)` |
+   | `before_unpost` | «Ötkazişni bekor qiliş» bosilganda va ötkazilgan hujjat öçirişga belgilanganda (`before_delete` dan oldin) | ha, `reject(...)` |
+   | `on_open` | hujjat formasi oçilganda; saqlaşdan keyin qayta işlamaydi | yöq |
+
+   Birinçi ikkitasida `object` - bazadagi yozuv: sxemadagi maydonlar, hujjatda yana `date`, `posted`, `number`, `state`; tabel
+   qismlari öz nomi bilan, `id`, `user`, `query`, `constants`. Qiymat özgartirilmaydi (`set` yöq). Hodisa quyidagilarda işlamaydi:
+   belgini oliş, ötkazilgan hujjatni tahrirlab qayta ötkaziş, ketma-ketlikni tiklaş, bazalar almaşuvi, 1C sinxronlaşi, işlov va
+   HTTP servis skriptlari. Ötkazilgan hujjat tahririni taqiqlaş uçun `before_write` yozing. `before_unpost` bor hujjatga
+   `posting: false` qöyib bölmaydi. `on_open` muhiti `on_change` niki (`header`, `set_header`, `set_rows`, `add_row`,
+   `clear_rows`, `section_rows`), qöşimça `is_new`, `id`, `user`. Saqlangan hujjatda `set_...` xato beradi: `if is_new { ... }`
+   içiga yozing. «Nusxalaş» va «Asosida» bilan oçilgan formada ham `is_new` - `true`, qiymatlar esa allaqaçon bor: avval
+   böşligini tekşiring. REST orqali kiritilgan hujjatda va POS ekranida `on_open` işlamaydi - majburiy qiymatni `before_write` da qöying.
    **Ranglar va hujjat tugmalari (2026-12-06).** `app.yaml` da standart beriladi
    (foydalanuvchi "Система" -> "Внешний вид"da o'zgartira oladi):
    ```yaml
@@ -622,7 +649,7 @@ biriga qo'shib bo'ladimi?" — deyarli har doim javob ha bo'ladi.
     (joriy qatorlar), `set_rows("rows", [...])`, `add_row("rows", {...})`, `clear_rows("rows")`. Formada tugma -
     `form_commands: [{name, synonyms, script}]` (masalan "Qoldiq böyiça töldiriş"; namuna - `documents/sale.yaml`).
     Forma oçiq turganda özi yangilanib turadigan qiymat (kurs, qoldiq, holat) - şu buyruqqa `every: 10s` (`1s` dan `24h` gaça,
-    IRMOQ 0.65): `{name: rate, every: 1m, button: false, script: ...}`. `button: false` - tugmasiz; skriptdagi `stop_timer()`
+    IRMOQ 0.66): `{name: rate, every: 1m, button: false, script: ...}`. `button: false` - tugmasiz; skriptdagi `stop_timer()`
     keyingi takrorlarni töxtatadi. Faqat ötkazilmagan hujjat formasida işlaydi; foydalanuvçi yozayotgan maydonga tegmaydi.
     Fon işi emas: forma yopilsa töxtaydi, jadval böyiça iş - `kind: scheduled_job`.
     Forma skripti bazaga yozmaydi, buxgalter natijani körib saqlaydi. Köplab tovar tanlaş - `pick:`,

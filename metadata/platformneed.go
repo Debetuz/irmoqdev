@@ -125,7 +125,7 @@ var scriptNames = []struct {
 	name, version string
 	re            *regexp.Regexp
 }{
-	{"stop_timer", "0.65.0", regexp.MustCompile(`\bstop_timer\b`)},
+	{"stop_timer", "0.66.0", regexp.MustCompile(`\bstop_timer\b`)},
 	{"query.privileged", "0.61.0", regexp.MustCompile(`\bquery\s*\.\s*privileged\b`)},
 }
 
@@ -135,9 +135,13 @@ var scriptValues = map[string]bool{
 	"rawAccountMapping.script_inline":    true,
 	"rawBasedOn.script_inline":           true,
 	"rawCalculationType.script_inline":   true,
+	"rawCatalog.before_delete":           true,
 	"rawCatalog.before_write":            true,
+	"rawDocument.before_delete":          true,
+	"rawDocument.before_unpost":          true,
 	"rawDocument.before_write":           true,
 	"rawDocument.on_change":              true,
+	"rawDocument.on_open":                true,
 	"rawDocument.post_question":          true,
 	"rawDocument.script_inline":          true,
 	"rawDocumentExtension.script_inline": true,

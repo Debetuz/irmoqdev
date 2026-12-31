@@ -18,20 +18,21 @@ func init() {
 		return LangItem{Name: name, Kind: "builtin", Contexts: allCtx, Signature: sig, Doc: doc(ru, uz)}
 	}
 	oc := func(name, sig, ru, uz string) LangItem {
-		return LangItem{Name: name, Kind: "global", Contexts: []string{CtxOnChange}, Signature: sig, Doc: doc(ru, uz)}
+		return LangItem{Name: name, Kind: "global", Contexts: []string{CtxOnChange, CtxOpen}, Signature: sig, Doc: doc(ru, uz)}
 	}
 	LangRef = append(LangRef,
 		// --- форма: табличные части и команды (form_commands:) ---
 		oc("section_rows", "section_rows(\"часть\")", "Текущие строки табличной части в форме (массив карт, значения как введены).",
 			"Формадаги жадвал қисмининг жорий қаторлари (карталар массиви, қийматлар киритилганидек)."),
-		oc("set_rows", "set_rows(\"часть\", [{поле: значение}, ...])", "Заменить все строки табличной части в форме.",
-			"Формада жадвал қисмининг барча қаторларини алмаштириш."),
-		oc("add_row", "add_row(\"часть\", {поле: значение})", "Добавить строку в конец табличной части (пустые строки формы удаляются).",
-			"Жадвал қисми охирига қатор қўшиш (формадаги бўш қаторлар олиб ташланади)."),
-		oc("clear_rows", "clear_rows(\"часть\")", "Очистить табличную часть в форме.", "Формада жадвал қисмини тозалаш."),
+		oc("set_rows", "set_rows(\"часть\", [{поле: значение}, ...])", "Заменить все строки табличной части в форме. В on_open - только в новом документе (if is_new).",
+			"Формада жадвал қисмининг барча қаторларини алмаштириш. on_open'да фақат янги ҳужжатда (if is_new)."),
+		oc("add_row", "add_row(\"часть\", {поле: значение})", "Добавить строку в конец табличной части (пустые строки формы удаляются). В on_open - только в новом документе (if is_new).",
+			"Жадвал қисми охирига қатор қўшиш (формадаги бўш қаторлар олиб ташланади). on_open'да фақат янги ҳужжатда (if is_new)."),
+		oc("clear_rows", "clear_rows(\"часть\")", "Очистить табличную часть в форме. В on_open - только в новом документе (if is_new).",
+			"Формада жадвал қисмини тозалаш. on_open'да фақат янги ҳужжатда (if is_new)."),
 		oc("stop_timer", "stop_timer()", "Остановить таймер формы (form_commands с every): команда больше не повторяется, пока форму не откроют заново или не нажмут её кнопку.",
 			"Форма таймерини тўхтатиш (every ли form_commands): форма қайта очилмагунча ёки тугмаси босилмагунча буйруқ такрорланмайди."),
-		LangItem{Name: "user_message", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange, CtxProcessor, CtxWrite},
+		LangItem{Name: "user_message", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange, CtxProcessor, CtxWrite, CtxDelete, CtxUnpost, CtxOpen},
 			Signature: "user_message(\"текст\")", Doc: doc("Сообщить: неблокирующее сообщение пользователю (скрипт продолжается). При проведении показывается только после успешной записи.",
 				"Сообщить: фойдаланувчига тўхтатмайдиган хабар (скрипт давом этади). Ўтказишда фақат муваффақиятли ёзилгандан кейин кўрсатилади.")},
 		// --- значения и числа ---

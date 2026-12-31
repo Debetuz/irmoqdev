@@ -300,6 +300,8 @@ func (s *Server) runProcessor(ctx context.Context, p *metadata.ProcessorDef, par
 		pc.Ctx, pc.Timeout, pc.Progress = ctx, p.RunTimeout(), j.progress
 	} else if p.Background {
 		pc.Ctx, pc.Timeout = ctx, p.RunTimeout() // reglament ishi (B28) fon ishlovini o'z vaqt chegarasi bilan bajaradi
+	} else if ctx.Value(jobCtxKey{}) != nil {
+		pc.Ctx = ctx // oddiy işlov ham reglament işida töxtatiladi (dastur yopilişi, shutdown.go); vaqt çegarasi odatdagi
 	}
 	res, err := businesslogic.RunProcessor(s.reg(), pc)
 	if err != nil {

@@ -81,7 +81,8 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	r = r.WithContext(ctx)
 
-	ops, creates, err := s.dmlOps(r, plan, req.Params)
+	held := &msgWriter{} // skript xabarlari yozuv bazaga tuşgaç çiqadi: bitta qator rad etilsa hammasi bekor böladi
+	ops, creates, err := s.dmlOps(r.WithContext(context.WithValue(ctx, userMsgKey{}, held)), plan, req.Params)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -176,6 +177,7 @@ func (s *Server) handleQueryExec(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	addUserMessages(ctx, held.msgs)
 	user := principalName(r)
 	if doc != nil && doc.Approval != nil {
 		for _, op := range ops {
@@ -321,6 +323,17 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 			id, version := fmt.Sprint(row[0]), dmlInt64(row[1])
 			var fields map[string]any
 			if plan.Kind == "DELETE" {
+				if cat.BeforeDelete != "" {
+					old, err := s.existingRecord(ctx, postgres.CatalogTable(cat.Name), id)
+					if err == nil && old["deleted"] != true { // allaqaçon belgilangan: hodisa yöq (deletion.go bilan bir xil)
+						var msgs []string
+						msgs, err = s.catalogBeforeDelete(r, cat, id, old)
+						addUserMessages(ctx, msgs)
+					}
+					if err != nil {
+						return nil, nil, fmt.Errorf("%s: %w", id, err)
+					}
+				}
 				fields = map[string]any{"deleted": true}
 			} else {
 				raw := map[string]any{}
@@ -365,6 +378,17 @@ func (s *Server) dmlOps(r *http.Request, plan *query.DMLPlan, params map[string]
 				return nil, nil, err
 			}
 			if plan.Kind == "DELETE" {
+				if doc.BeforeDelete != "" {
+					old, err := s.existingRecord(ctx, postgres.DocumentTable(doc.Name), id)
+					if err == nil && old["deleted"] != true {
+						var msgs []string
+						msgs, err = s.documentBefore(r, doc, doc.BeforeDelete, id, old)
+						addUserMessages(ctx, msgs)
+					}
+					if err != nil {
+						return nil, nil, fmt.Errorf("%s: %w", id, err)
+					}
+				}
 				ops = append(ops, dmlOp{id: id, version: version, fields: map[string]any{"deleted": true}})
 				continue
 			}

@@ -376,13 +376,14 @@ func TestScriptQueryRunnersPaired(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		plain, priv := len(regexp.MustCompile(`\bQuery:\s+s\.scriptQuery(Noting|Privileged)?\(`).FindAll(src, -1)), strings.Count(string(src), "QueryPrivileged: s.scriptQueryPrivileged(")
+		count := func(re string) int { return len(regexp.MustCompile(re).FindAll(src, -1)) }
+		plain, priv := count(`\bQuery(:| =)\s+s\.scriptQuery(Noting|Privileged)?\(`), count(`\bQueryPrivileged(:| =)\s+s\.scriptQueryPrivileged\(`)
 		if plain != priv {
 			t.Errorf("%s: scriptQuery %d, scriptQueryPrivileged %d", f, plain, priv)
 		}
 		total += plain
 	}
-	if total < 13 {
+	if total < 12 {
 		t.Errorf("işga tuşiruvçilar topilmadi (%d) - qidiruv eskirgan", total)
 	}
 }

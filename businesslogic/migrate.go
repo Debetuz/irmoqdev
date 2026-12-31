@@ -166,7 +166,7 @@ func RunMigration(ctx context.Context, reg *metadata.SchemaRegistry, source stri
 	_ = script.Add("migrate", migMap)
 	_ = reg // kelajakda query/sxema tekshiruvi uchun
 
-	compiled, err := script.Compile()
+	compiled, err := compileScript(script, source)
 	if err != nil {
 		return fmt.Errorf("businesslogic: migratsiya skripti kompilyatsiya xatosi: %w", err)
 	}

@@ -307,7 +307,8 @@ yoki `decimal(...)` (float rad etiladi, AGENTS.md qoida 1).
 
 **ATAYLAB cheklov:** so'rov TRANZAKSIYADAN OLDIN bajariladi va kalitlari QULFLANMAYDI — natija "suratga olingan holat". Qoldiq nazorati uchun
 `balances.<Registr>.get(...)` (u qulfdan keyin qayta o'qiladi — Smart Retry), `query.run` emas. `query.run` faqat SELECT bajaradi, shuning uchun skript so'rov orqali
-hech narsa o'zgartira olmaydi. Istisno - davr yopuvçi hujjat (`closes_period`): u öqigandan keyin davrdagi hujjatlar özgarsa,
+hech narsa o'zgartira olmaydi. Istisno - davr yopuvçi hujjat (`closes_period`): u öqigandan keyin davrdagi hujjatlar,
+davriy maʼlumot registriga qölda yozilgan qatorlar yoki mapping natijasi özgarsa,
 skript yangi maʼlumot bilan qaytadan işlaydi (`posting/closecheck.go`). Bunday hujjatda `period` va `header.date` - yopiladigan
 kunning oxiri: `WHERE m.period <= &To`, `{To: period}` keçqurungi hujjatlarni ham oladi.
 
@@ -422,7 +423,7 @@ DELETE FROM Document.Sale AS s WHERE s.posted = FALSE AND s.date < &D
 | Nişon - faqat `Catalog.X` va `Document.X` (INSERT - faqat maʼlumotnoma) | registr, buxgalteriya va hisob-kitob yozuvlari faqat hujjat ötkazişidan |
 | Har yozuv oddiy yöldan: turlar, `required_when`, ierarxiya, `before_write`, hujjatda formula | qölda saqlaş bilan bir xil natija |
 | Hammasi BITTA tranzaksiyada, versiya tekşiruvi bilan | bitta xato - hiç narsa özgarmaydi; boşqa foydalanuvçi özgartirgan yozuv - xato |
-| DELETE - öçiriş belgisi (`deleted = true`) | havolalar buzilmaydi, belgi qaytariladi |
+| DELETE - öçiriş belgisi (`deleted = true`); `before_delete` skripti har yozuvda işlaydi | havolalar buzilmaydi, belgi qaytariladi; bitta yozuv rad etilsa hiç narsa özgarmaydi |
 | Ötkazilgan hujjat - rad (409) | avval ötkazişdan çiqariş, yoki `WHERE ... posted = FALSE` |
 | Hujjatga: qayta ötkaziş ketayotganda 409 `repost_running`, ötkazilgani tahrirlanayotganda 409 `document_busy` (0.62) | hujjat şu lahzada faqat vaqtinça qoralama |
 | Tizim ustunlari (`id`, `version`, `posted`, `number`, `date`, ...) - SET qilinmaydi | ular platforma tomonidan yuritiladi |

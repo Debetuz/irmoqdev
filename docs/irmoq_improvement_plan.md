@@ -221,34 +221,32 @@ Platforma (IRMOQ):
   söraladi, öqiş payti hujjat qayta ötkazilsa varaqlar turli holatni körsatişi mumkin; (b) boşqa rejaga köçirilgan provodka
   (`materialize`) manba hujjat harakatlarida yöq; (c) minglab qator birdan çiziladi. Yeçim varianti: hujjat harakatlarini bitta
   öqiş tranzaksiyasida beradigan manzil, qatorlar bölib yuklanadi.
-- [ ] O56. Örtaça. Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi yöq odam (`api/ui/app.js`; Codex, 2026-12-30, sinovda
-  qaytarilmagan): (a) hujjat formasidagi tanlaş maydoni baribir maʼlumotnomani söraydi (403), hisob maydoni böş qoladi - saqlaş
-  uni öçirib yuborişi mumkin, birinçi navbatda şuni testda tekşiriş; (b) maʼlumotnoma böyiça `where:` bor jurnal va provodkalar
-  aylanmasi sahifasi 403 bilan oçilmaydi; (c) `feature` bilan yaşirilgan hisoblar rejasida, öqiş huquqi bölsa ham, hisob kodi
-  örnida qisqa ID çiqadi. Yeçim varianti: huquqsiz maydon faqat öqiladi va eski qiymatni saqlaydi, huquq metadatada alohida
-  bayroq bilan keladi.
+- [x] O56. Maʼlumotnoma yoki hisoblar rejasini öqiş huquqi yöq odam. (a) tasdiqlandi: hisob va hujjat tanlovida ixtiyoriy qiymat
+  saqlaşda NULL bölardi (jadval qatorida ham; tarmoq xatosida administratorda ham). Endi `selectValue` röyxatda yöq qiymatni
+  saqlaydi, `refDenied` maydoni faqat öqiladi. (b) jurnal `where:` şartini server qöllaydi (`journalWhere`, `api/documents.go`),
+  aylanma hisob örnida qisqa ID bilan oçiladi. (c) `/metadata` da `feature_hidden` (`hiddenRefsJSON`, `api/features.go`).
+  Testlar: `internal/uitest/refdenied_test.go`, `api/ref_denied_test.go` (2026-12-31).
 - [ ] O57. Past. Buyruqlar paneli (Codex, 2026-12-30, sinovda qaytarilmagan): (a) hujjati yöq turda dizayner `related:<nom>` kalitini
   körmaydi va saqlaşda sozlamasini öçiradi (`cpKnown`, `api/ui/configurator.js`); (b) `titles.attachments` fayllar bölimi
   sarlavhasi örniga butun bölimni matn bilan almaştiradi (`applyCmdPanel`); (c) maʼlumotnomada `post_close` va `moves` kalitlari
   taʼsirsiz qabul qilinadi (`metadata/cmdpanel.go`).
-- [ ] O58. Örtaça. Tiklaş biror hujjatda töxtasa, u navbatda qoralama bölib turadi, şu oyni esa yopiş mumkin (sinovda tasdiqlandi,
-  2026-12-30, SQLite): oy usiz hisoblanadi, keyin hujjatni ötkazişga yopiq davr töskinlik qiladi. Hozir faqat boş sahifadagi
-  eslatma bor. Yeçim varianti: `closes_period` hujjati ötkazilganda navbatda şu davr hujjati bölsa rad etiş, raqami bilan
-  (`posting/closecheck.go`, `api/repost.go`).
+- [x] O58. Tiklaş biror hujjatda töxtasa, u navbatda qoralama bölib turar, şu oyni esa yopiş mumkin edi: oy usiz hisoblanar, keyin
+  hujjatni ötkazişga yopiq davr töskinlik qilardi. Endi `closes_period` hujjati navbatda yoki `unposted/` yozuvida şu davrning
+  ötkazilmagan hujjati bölsa 409 `unposted_in_period` bilan rad etiladi (`checkUnposted`, `posting/closecheck.go`;
+  `storage.AwaitingPost`): skriptdan oldin va Commit oldidan, sozlamalar qulfi ostida. Testlar: `api/close_unposted_test.go`,
+  `TestUI_MonthEndUnposted` (2026-12-31).
 - [x] O47. Import oynasi (`importDialog`, `api/ui/app.js`; Codex, 2026-12-29): yangi fayl öqilayotganda avvalgisining jadvali va
   «Yuklaş» tugmasi olinadi, faqat oxirgi tanlangan faylning javobi qabul qilinadi; tekşiruv va yuklaş paytida fayl, sarlavha va
   ustunlar yopiq turadi; ustun yoki sarlavha özgarsa eski natija va `50,000` haqidagi javob öçadi; yopilgan oyna savol bermaydi. Butun son maydonida `+5.0`
   qabul qilinadi, `+50,000` esa avvalgidek rad etiladi. Testlar: `TestUI_ImportFileWhileReading`, `TestUI_ImportCheckedSettings`,
   `TestUI_ImportSameColumnsAskAgain`, `TestImport_NumberFormats`. Bir xil sarlavhali ustunlar raqami bilan körsatiladi:
   `TestUI_ImportSameHeaders`.
-- [ ] O49. Oy yopilayotganda hujjatsiz yozilgan maʼlumot payqalmaydi (O45 çegarasi, sinovda tasdiqlandi, ikkala bazada). Yopuvçi
-  skript `query.run` bilan öqib bölgandan keyin (a) davriy maʼlumot registriga qölda yozilsa (`api/inforegisters.go`) yoki
-  (b) mapping natijasi yozilsa (`api/mappings_materialize.go`), oy eski jam bilan yopiladi: `posting/closecheck.go` faqat hujjatlar
-  izini solişturadi, bu yozuvlar esa hujjat versiyasini özgartirmaydi. Test tayyor, hozir ötkazib yuboriladi:
-  `TestClosing_UndocumentedWriteMeanwhile`. `yopish-bekori-sanasi` şoxçasidagi yeçim (sörovlarni qulf ostida qayta bajariş) ikkalasini
-  ham uşlaydi, lekin (a) da bu yetmaydi: qölda yoziş taqiqlaş sanasini qulfsiz tekşiradi va yopiliş sozlamalar qulfini uşlab
-  turganda ham ötib ketadi. Yeçim variantlari: registrga qölda yozişni tranzaksiyada, umumiy sozlamalar qulfi bilan qiliş va
-  mapping hamda qölda yozilgan registrni ham izga qöşiş (2026-12-30).
+- [x] O49. Oy yopilayotganda hujjatsiz yozilgan maʼlumot payqalmasdi (O45 çegarasi): yopuvçi skript `query.run` bilan öqib bölgandan
+  keyin davriy maʼlumot registriga qölda yozilsa yoki mapping natijasi yozilsa, oy eski jam bilan yopilardi. Endi izga davriy
+  registr qatorlari (sana va ölçovlar) va mapping yozgan provodkalar ham kiradi (`posting/closecheck.go`, `PostedStamp` da kalit
+  ustunlari). Registrga qölda yoziş va import (`insertDated`, `api/inforegisters.go`) bitta tranzaksiyada, taqiqlaş sanasi sozlamalar
+  qulfi ostida qayta tekşiriladi: avval yopilgan oyga ham ötib ketardi. Sanasiz maʼlumot (maʼlumotnoma, davrsiz registr,
+  konstanta) ataylab kuzatilmaydi. Testlar: `api/close_undocumented_test.go` (2026-12-31).
 - [x] O21. Jurnal hujjat röyxati kabi (Ibrohim, 2026-12-28): qatorda öng tugma va "⋯" menyusi, `period: all` - oçilganda hamma
       hujjat. Test: `TestUI_JournalRowMenu`. **0.62.0 da çiqdi**
 - [x] O22. Hujjat formasi bloklari orasi (Ibrohim, 2026-12-28): standart 16 px örniga 6 px; `ui.form_gap` (butun dastur) va
@@ -285,6 +283,71 @@ Platforma (IRMOQ):
   `commit: unknown`. Testdagi muhlat 1 soniya, holatni söraydigan yangi ulaniş 1,2 soniya keçiksa xato qaytariladi (2026-12-30).
   Işlab çiqarişda muhlat 5 soniya (`commitStatusWait`), kod özgarmaydi. Yeçim varianti: javobi aniq holatlarda (200, 503) testda
   ham 5 soniya, `took` çegarasi şunga qarab.
+- [x] O64. Skriptda xato yozilgan maydon (`header.notee`, `r.qtyy`) jim `undefined` berardi, sörov matnidagi yöq ustun esa faqat
+  bajarilganda körinardi. Endi `irmoq check` va Konfigurator ogohlantiradi (`businesslogic/fieldcheck.go`, `internal/schemacheck/fields.go`).
+- [ ] O65. Örtaça. O64 davomi: hali tekşirilmaydi - sörov natijasi qatorlari (`for r in query.run(...)`), modul funksiyasi parametrlari,
+  `request`, `response`, `message`, `entry`, `input` maydonlari, `tests/*.tengo`. Birinçisi eng foydali: ustunlar sörov matnidan maʼlum.
+- [x] O66. Skript hodisalari kam edi: öçirişga belgilaş va ötkazişni bekor qilişni tekşirib rad etib bölmasdi, yangi forma faqat maydon
+  özgarganda tölardi. Qöşildi: `before_delete`, `before_unpost`, `on_open` (`api/hooks.go`, `document.WithBefore`, `api/events_test.go`).
+- [x] O67. Debugger (B53) faqat ötkaziş va işlovning asosiy matnida işlardi: modul funksiyasiga kirmasdi, formadagi va yozişdan oldingi
+  skript qolib ketardi. Endi hujjat va maʼlumotnomaning barça hodisalari, modullar, kengaytmalar, çaqiruvlar steki, funksiyaga kirmay
+  va undan çiqiş qadamlari (`businesslogic/debuginstr.go`, `api/debugtarget.go`, `api/debugtarget_test.go`).
+- [ ] O68. Past. O67 da qolgani: `based_on` töldirişi, bosma şakl, HTTP servis (`/hs/*`) va reglament vazifa skripti; haqiqiy
+  foydalanuvçi sörovini uşlab debugger'da oçiş (1C'dagi kabi) - hozir faqat Konfigurator işga tuşirgan quruq bajariş. Ötkazilgan
+  hujjat debugger'da qayta bajarilsa, `balances` da öz harakatlari ham bor: haqiqiy qayta ötkazişda ular ayiriladi.
+
+O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - kodda körilgan, hali sinab körilmagan:
+- [ ] O69. Yuqori. Konfiguratorda maydon nomi özgartirilsa, uning YAML tuguni yangidan yaratiladi (`handleConfiguratorFieldsPut`,
+  `api/configurator_fields.go`: moslik yangi nom böyiça): `id`, sinonimlar, `optional` va boşqa xossalar tuşib qoladi. `id` yöqolsa baza
+  ustun nomini özgartirmay yangi böş ustun qöşadi, eski maʼlumot eskisida qoladi. Yeçim varianti: oyna eski nomni ham yuboradi.
+- [ ] O70. Örtaça. Konfigurator, öqişda: (tuzatildi, 2026-12-31: maydon turi almaştirilganda eski turning xossalari ham ketardi); bitta obyektning ikki xossalar oynasi bir-birining skriptini öçiradi (oyna vkladkadagi hamma kalitni yuboradi); YAML
+  muharririda `on_open: |` kabi blok içida yordam skriptniki emas; til maʼlumotnomasida yangi hodisalar inglizça va lotinça yöq.
+- [ ] O71. Örtaça, qaror kerak. Skript matni yaşirilgan maydonni körsatib qöyişi mumkin: `before_delete`, `before_unpost` dagi `reject` va
+  `user_message`, `on_open` dagi `query.run` natijasi maydon taqiqidan ötmaydi (`before_write` da ham şunday). Variantlar: şunday
+  qoldirib hujjatda yoziş yoki skriptga yaşirin maydonni bermaslik (unda tekşiruvlar buziladi).
+- [ ] O72. Örtaça. Hodisalar (O66), öqişda: ikkita oxirgi omborni bitta `DELETE` yoki ikki parallel belgi öçiradi, çunki skript tranzaksiyadan
+  oldin sanaydi; hujjat boşqa hududga ötayotganda skript eski sarlavha va yangi qatorlarni körişi mumkin; skript konteksti sörov
+  uzilganini bilmaydi (öz muhlatigaça işlaydi); rad etiş davr qulfi xatosidan oldin çiqadi; yarimta qoralamada skript xatosi
+  töldirilmagan maydonni aytmaydi (`draftScriptError`); `on_open` tanasi huquqdan oldin öqiladi, almaşuv paytida oraliq holatni köradi.
+- [ ] O73. Past. Hujjat formasi: `on_open` nusxa va asosida oçilgan formada ham işlaydi (`is_new`), töldirilganini skript özi tekşiradi;
+  javobgaça foydalanuvçi omborni almaştirsa, eski ombor böyiça topilgan qiymat baribir qöyiladi; oxirgi 200 taga kirmagan hujjatga
+  havola qöyilmaydi; faqat öqiş huquqi borga qoralama tahrirlanadigan körinadi, xato saqlaşda çiqadi.
+- [ ] O74. Örtaça. Debugger, asosan öqişda. Çegaralar: ifodadagi katta `range` va xotira muhlat bilan töxtamaydi, sessiya egasi tekşirilmaydi,
+  `http.get` va `http.post` "Töxtatiş" da uzilmaydi, 4 MB dan katta fayl ötmaydi. Aniqlik: böş `for {}` da pauza yöq, `import(/* */ "x")` li
+  matn asboblanmaydi, 60 dan köp nom uşlagan funksiya, taxallusli quyruq çaqiruvi, köp qatorli ifodada xato qatori, 2^53 dan katta son
+  JSON'da yaxlitlanadi, yangi formaga `default_constant` berilmaydi, `selected`, `preview`, `confirmed` tarmoqlariga kirib bölmaydi. Oyna:
+  töxtaş sababi doim "foydalanuvçi", saqlanmagan matn örniga yuklangani bajariladi, skript almaşganda nuqtalar öçadi, orqadagi
+  sahifaning Ctrl+S va Ctrl+P si işlaydi, `search_fields: []` da qidiruv 400.
+- [ ] O75. Past. Maydon tekşiruvi (O64) körmaydigan aniq xatolar: `query.find` filtri özgaruvçida bölsa, `&Id` örniga `{Idd: ...}`, `doc_movements`
+  kalitlari, `q := query` taxallusi, `query.rows`, `query.get` va `account` manba turi. Katta sxemada har filtr kaliti sörovni qayta tayyorlaydi.
+- [ ] O76. Past. `m[next()] /= 2` da `next()` ikki marta çaqiriladi (Tengo'ning boşqa `+=` larida ham); funksiya içida `decimal` nomi qayta
+  eʼlon qilinsa, `x /= decimal()` nolga böliş tekşiruvidan ötib ketadi (öqişda, `businesslogic/safeops.go`).
+- [ ] O77. Örtaça. Öqişda, eski: `post_external.lock` bilan taşqarida tasdiqlangan qoralamani formada belgilab bölmaydi, sörov tilidagi `DELETE`
+  esa belgilaydi (`api/query_dml.go`); maʼlumotnoma belgisi javobidagi qator qayta öqiladi va hudud tekşirilmaydi (`api/deletion.go`).
+- [ ] O78. Past, faqat test: `TestUI_PosPayWaitsForItem` yuk ostida yiqiladi. «yöq tovar» qidiruvi sekinlaştirilmagan, «topilmadi» xabari
+  F2 dan oldin çiqib ulgursa tölov oynasi töğri oçiladi. Öşa qadamdan oldin `p.slowPos("/catalogs/Items", 700)` qöyilsa, test ötadi.
+- [x] O79. Muhim. Çala kiritilgan sana (brauzerda `badInput`, qiymati böş) böş maydon deb olinardi: ixtiyoriy sana yöqolar, taqiqlaş sanasi
+  olib taşlanar, davr çegarasi tuşib qolardi. `halfDate`, `dateVal` (`api/ui/app.js`), `TestUI_HalfTypedDate` (2026-12-31).
+- [x] O80. Örtaça. Dastur yopilganda ketayotgan reglament işi uzilar, tarixda izi qolmasdi, jadval böyiça qayta ötkaziş paytida esa baza
+  yopilardi. `Server.Shutdown` (`api/shutdown.go`) işni kutadi, ulgurmasa töxtatadi, natija va sabab tarixda qoladi (2026-12-31).
+- [ ] O81. Örtaça, CI. Testlar faqat Linux'da yuradi, Windows uçun faqat yiğiş tekşiriladi (`.github/workflows/ci.yml`), foydalanuvçilar esa
+  Windows'da. Yeçim varianti: `windows-latest` da SQLite testlari (PostgreSQL'siz).
+- [ ] O82. Past. O79 ning Codex tekşiruvidan qolganlari, çala sanaga bog'liq emas, avvaldan bor: mapping yozişda qöllanmagan (töliq) sana
+  eʼtiborsiz qoladi; navbati çegarasiz qayta ötkazişni davom ettirişda töldirilgan «Sanagaça» işlatilmaydi va aytilmaydi; topşiriqni
+  bajariş yoki qayta oçiş saqlanmagan tahrirni taşlaydi; `rawValueOf` xususiyatlar guruhi qiymatini skriptga bermaydi. Şu işda
+  topilgani: röyxat yuklanayotganda filtr tozalansa, tozalaş eʼtiborsiz qoladi (eski panel öz boşlang'iç qiymati bilan solişturadi).
+- [x] O83. Past. Havola maydonida element tanlangaç yoki maydondan çiqilgaç, yöldagi qidiruv javobi keç kelsa, röyxat qayta oçilib keyingi
+  maydonni yopardi (`TestUI_CatalogItemCreate` yuk ostida şundan yiqilgan). `refCombo` dagi `close()` endi yöldagi javobni ham bekor
+  qiladi (`seq++`, `api/ui/app.js`), `TestUI_RefListLateAnswer` (2026-12-31).
+- [ ] O92. Örtaça (öqişda). Fon işi (`startBgJob`: `background: true` işlov, eksport, qoralamalarni ötkaziş) dastur yopilganda kutilmaydi: baza
+  yopilsa, yozayotgani yarmida qolişi mumkin. Yeçim varianti: `Server.Shutdown` (`api/shutdown.go`) ularni ham kutsin.
+
+Konfigurator va til (2026-12-31):
+- [x] O89. Tezlik ölçovi: Debugger oynasida «Ölçaş», qator böyiça marta va vaqt (`businesslogic/profile.go`).
+- [x] O90. Skript muharririda tekislaş (Shift+Alt+F) va tayyor namunalar (`businesslogic/format.go`, `snippets.go`).
+- [x] O91. Mavjud sörov konstruktorda oçiladi, yöqotişsiz (`query/builder.go`, `api/ui/configurator_query.js`). Qolgani: UNION oçilmaydi.
+
+Almaşuv, balansdan taşqari hisoblar va forma taymeri (2026-12-31):
 - [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
   baza javobini kutiş paytida ham uşlab turiladi, narigi baza esa şu qulfni kutadi. 5 daqiqalik sörov muddati tugagaç xato bilan
   oçiladi, maʼlumot buzilmaydi (sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: tarmoq sörovi paytida qulf qöyib yuboriladi.
@@ -312,6 +375,9 @@ Platforma (IRMOQ):
   (b) Excel'da kasr xonasi 6 dan köp son töliq saqlanadi, lekin 6 xona bilan körinadi.
 
 Savdo konfiguratsiyasi:
+- [ ] O93. Past (2026-12-31, kompyuter yuklanganda 40 tadan 1-2). Sahifa töliq qayta oçilganda eski jonli oqim (`/api/v1/events`) har doim ham darhol
+  uzilmaydi: `pagehide` da `abort()` bor (`app.js`), lekin yuklama ostida brauzer uni keçiktiradi. 6 ta oqim yig'ilsa sahifa sörovlari
+  qotadi. Yeçim varianti: server şu brauzer oynasining oldingi oqimini özi yopsin (oyna belgisi `sessionStorage` da).
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).
 - [x] S2. Qaytarişda qoldiq `Returnable` registridan, qulf va Smart Retry bilan (`balances.Returnable.get`).
 - [x] S3. Inventarizatsiya qoldiqni hujjat sanasidagi holat böyiça oladi.

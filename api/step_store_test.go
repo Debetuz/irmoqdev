@@ -23,6 +23,7 @@ type stepStoreExtra interface {
 	storage.SettingsStore
 	storage.SettingsLister
 	storage.UnpostLogStore
+	storage.PostedStamper
 	storage.TxLimiter
 	rvChecker
 }
@@ -31,6 +32,7 @@ type stepTx struct {
 	*lostTx
 	storage.TxLocker
 	storage.TxPreparer
+	storage.PostedStamper
 	h *stepStore
 }
 
@@ -72,7 +74,7 @@ func (h *stepStore) BeginTx(ctx context.Context) (storage.Tx, error) {
 		return nil, err
 	}
 	l := tx.(*lostTx)
-	return &stepTx{lostTx: l, TxLocker: l.Tx.(storage.TxLocker), TxPreparer: l.Tx.(storage.TxPreparer), h: h}, nil
+	return &stepTx{lostTx: l, TxLocker: l.Tx.(storage.TxLocker), TxPreparer: l.Tx.(storage.TxPreparer), PostedStamper: l.Tx.(storage.PostedStamper), h: h}, nil
 }
 
 func (t *stepTx) HoldsWriter() bool {

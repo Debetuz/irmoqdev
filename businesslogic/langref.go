@@ -33,6 +33,9 @@ const (
 	CtxFormula   = "formula"       // hisob-kitob turi formulasi (ПВР)
 	CtxWrite     = "before_write"  // yozishdan oldingi tekshiruv (B67)
 	CtxQuestion  = "post_question" // o'tkazishdan oldingi savol (B67)
+	CtxDelete    = "before_delete" // öçirişga belgilaşdan oldin
+	CtxUnpost    = "before_unpost" // ötkazişni bekor qilişdan oldin
+	CtxOpen      = "on_open"       // hujjat formasi oçilganda
 	CtxPrint     = "print"         // bosma shakl maketi skripti (print_forms[].layout.script)
 	CtxExternal  = "post_external" // ötkazişdan oldingi taşqi çaqiruv (K1): prepare / finish
 	CtxMigration = "migration"     // app.yaml migrations: umumiy yordamçilar (is_filled, ...) va modullar yöq
@@ -47,7 +50,7 @@ const (
 	WhenFinish    = "finish"    // post_external.finish
 )
 
-var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}
+var allCtx = []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxMapping, CtxFormula, CtxWrite, CtxQuestion, CtxDelete, CtxUnpost, CtxOpen, CtxPrint, CtxExternal}
 
 // everyCtx - allCtx va migratsiya.
 var everyCtx = append(append([]string(nil), allCtx...), CtxMigration)
@@ -71,7 +74,7 @@ var LangRef = []LangItem{
 			"Жамғариш регистри қолдиқлари (ўтказишда қулф ва қайта текширув билан). Манфий қолдиқ тақиғи - скриптда эмас, регистрда: ресурсда `non_negative: true` (платформа ўтказишда ҳам, бекор қилишда ҳам текширади); созлама билан ўчириладиган - `non_negative: {unless: <bool константа>}`.")},
 	{Name: "ledger_balances", Kind: "global", Contexts: []string{CtxPosting}, Signature: "ledger_balances.<РегистрБухгалтерии>.get({account}) / .list({account, as_of})",
 		Doc: doc("Остаток по счету: <ресурс> (дебет минус кредит), <ресурс>_debit, <ресурс>_credit.", "Ҳисоб қолдиғи: <ресурс> (дебет минус кредит), <ресурс>_debit, <ресурс>_credit.")},
-	{Name: "header", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange, CtxPrint}, Signature: "header.<поле>",
+	{Name: "header", Kind: "global", Contexts: []string{CtxPosting, CtxOnChange, CtxOpen, CtxPrint}, Signature: "header.<поле>",
 		Doc: doc("Реквизиты шапки документа (decimal - строкой: decimal(header.x)).", "Ҳужжат шапкаси реквизитлари (decimal - матн: decimal(header.x)).")},
 	{Name: "prefetch", Kind: "global", Contexts: []string{CtxPosting}, Signature: "prefetch",
 		Doc: doc("Заранее прочитанные остатки (устаревший способ; используйте balances.<Регистр>.get).", "Олдиндан ўқилган қолдиқлар (эски усул; balances.<Регистр>.get ишлатинг).")},
@@ -90,23 +93,26 @@ var LangRef = []LangItem{
 	{Name: "fill", Kind: "global", Contexts: []string{CtxFill}, Signature: "fill.header.set({...}) / fill.<ТабличнаяЧасть>.add({...})",
 		Doc: doc("Заполнение нового документа (в базу ничего не пишется).", "Янги ҳужжатни тўлдириш (базага ҳеч нарса ёзилмайди).")},
 
-	// --- Forma maydoni o'zgarganda ---
+	// --- Forma maydoni o'zgarganda va forma oçilganda ---
 	{Name: "row", Kind: "global", Contexts: []string{CtxOnChange}, Signature: "row.<поле>",
 		Doc: doc("Текущая строка табличной части.", "Жадвал қисмининг жорий қатори.")},
-	{Name: "set_header", Kind: "global", Contexts: []string{CtxOnChange}, Signature: "set_header({поле: значение})",
-		Doc: doc("Установить реквизиты шапки в форме.", "Формада шапка реквизитларини ўрнатиш.")},
+	{Name: "set_header", Kind: "global", Contexts: []string{CtxOnChange, CtxOpen}, Signature: "set_header({поле: значение})",
+		Doc: doc("Установить реквизиты шапки в форме. В on_open - только у нового документа (if is_new).", "Формада шапка реквизитларини ўрнатиш. on_open да фақат янги ҳужжатда (if is_new).")},
 	{Name: "set_row", Kind: "global", Contexts: []string{CtxOnChange}, Signature: "set_row({поле: значение})",
 		Doc: doc("Установить поля текущей строки.", "Жорий қатор майдонларини ўрнатиш.")},
 
-	// --- Yozishdan oldin va o'tkazishdan oldin (B67) ---
+	// --- Yozish, o'tkazish, bekor qiliş va öçirişdan oldin (B67) ---
+	{Name: "object", Kind: "global", Contexts: []string{CtxDelete, CtxUnpost}, Signature: "object.<поле>, object.date, .number, .state, .posted",
+		Doc: doc("Объект в базе перед пометкой на удаление или отменой проведения: реквизиты справочника или шапка документа (decimal - число decimal, дата - строка RFC3339); у документа также date, number (при numbering), state (при states) и posted. Табличные части - глобалами по имени.",
+			"Ўчиришга белгилаш ёки ўтказишни бекор қилишдан олдин базадаги объект: маълумотнома реквизитлари ёки ҳужжат шапкаси (decimal - decimal сон, сана - RFC3339 матн); ҳужжатда date, number (numbering бўлса), state (states бўлса) ва posted ҳам. Жадвал қисмлари - номи бўйича глобал.")},
 	{Name: "object", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxExternal}, Signature: "object.<поле>",
 		Doc: doc("Записываемые значения: реквизиты справочника или шапка документа (decimal - число decimal, дата - строка RFC3339). Табличные части документа - глобалами по имени.",
 			"Ёзиладиган қийматлар: маълумотнома реквизитлари ёки ҳужжат шапкаси (decimal - decimal сон, сана - RFC3339 матн). Ҳужжат жадвал қисмлари - номи бўйича глобал.")},
-	{Name: "is_new", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion}, Signature: "is_new",
-		Doc: doc("true - объект создается, false - изменяется.", "true - объект яратилмоқда, false - ўзгартирилмоқда.")},
-	{Name: "id", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxExternal}, Signature: "id",
+	{Name: "is_new", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxOpen}, Signature: "is_new",
+		Doc: doc("true - объект создается (в on_open - форма нового документа), false - изменяется.", "true - объект яратилмоқда (on_open да - янги ҳужжат формаси), false - ўзгартирилмоқда.")},
+	{Name: "id", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxDelete, CtxUnpost, CtxOpen, CtxExternal}, Signature: "id",
 		Doc: doc("Идентификатор объекта (пусто при создании).", "Объект идентификатори (яратишда бўш).")},
-	{Name: "user", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxExternal}, Signature: "user",
+	{Name: "user", Kind: "global", Contexts: []string{CtxWrite, CtxQuestion, CtxDelete, CtxUnpost, CtxOpen, CtxExternal}, Signature: "user",
 		Doc: doc("Имя пользователя (пусто, если вход не включен).", "Фойдаланувчи номи (кириш ёқилмаган бўлса бўш).")},
 	{Name: "set", Kind: "global", Contexts: []string{CtxWrite}, Signature: "set({поле: значение})",
 		Doc: doc("Изменить записываемые значения (проверяются как ввод пользователя).", "Ёзиладиган қийматларни ўзгартириш (фойдаланувчи киритгани каби текширилади).")},
@@ -187,7 +193,7 @@ var LangRef = []LangItem{
 		Doc: doc("Результат формулы: заполните ресурсы.", "Формула натижаси: ресурсларни тўлдиринг.")},
 
 	// --- Umumiy ---
-	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
+	{Name: "query", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxDelete, CtxUnpost, CtxOpen, CtxPrint, CtxExternal}, Signature: "query.run(\"SELECT ...\", {Параметр: значение})",
 		Doc: doc("Запрос на языке запросов IRMOQ (только чтение). Для контроля остатков - balances, не query.", "IRMOQ сўров тилида сўров (фақат ўқиш). Қолдиқ назорати учун - balances, query эмас.")},
 	{Name: "decimal", Kind: "global", Contexts: everyCtx, Signature: "decimal(\"10.50\")",
 		Doc: doc("Точное число. Деньги и количества - только decimal (не float). Операторы: + - * /, слева decimal.", "Аниқ сон. Пул ва миқдор - фақат decimal (float эмас). Операторлар: + - * /, чапда decimal.")},
@@ -247,7 +253,7 @@ var LangRef = []LangItem{
 		Doc: doc("Заполнение из документа 1С (based_on: onec): элемент справочника IRMOQ по GUID 1С (справочник с onec:). Не найден - по правилу missing (auto/ask - будет создан при записи, sync - сначала синхронизация).", "1С ҳужжатидан тўлдириш (based_on: onec): 1С GUID бўйича IRMOQ маълумотнома элементи (onec: бор маълумотнома). Топилмаса - missing қоидаси бўйича (auto/ask - сақлашда яратилади, sync - аввал синхронлаш).")},
 	{Name: "reject", Kind: "global", Contexts: everyCtx, Signature: "reject(\"сообщение\")",
 		Doc: doc("Отказ: операция прерывается, сообщение показывается пользователю.", "Рад этиш: амал тўхтайди, хабар фойдаланувчига кўрсатилади.")},
-	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxPrint, CtxExternal}, Signature: "constants.<константа>",
+	{Name: "constants", Kind: "global", Contexts: []string{CtxPosting, CtxFill, CtxOnChange, CtxProcessor, CtxHTTP, CtxWrite, CtxQuestion, CtxDelete, CtxUnpost, CtxOpen, CtxPrint, CtxExternal}, Signature: "constants.<константа>",
 		Doc: doc("Значения констант конфигурации.", "Конфигурация константалари қийматлари.")},
 
 	// --- Metodlar ---

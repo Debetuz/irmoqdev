@@ -7,24 +7,19 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 
 ## Keyingi reliz
 
-- **Hujjat kengaytmasidagi xabarlar yetib boradi.** `document_extension` skriptidagi `user_message(...)`, `notify(...)` va
-  `outbox.send(...)` xatosiz yöqolardi: ötkazişda faqat asos skriptniki olinardi. Endi hammasi olinadi, tartibi - asos skript,
-  keyin kengaytmalar nom böyiça. Kengaytmasida `outbox.send` bor konfiguratsiyada taşqi tizimga xabarlar endi keta boşlaydi.
-- **Radio tugma yozuvi yonida (`view: radio`).** Ikki sözli yozuv tugmadan uzoqlaşib, ikki qatorga bölinardi.
-- **`irmoq run` eski bazani yangi reliz deb belgilamaydi.** Bu rejim mavjud baza tuzilmasini moslaştirmaydi, lekin yangi
-  jadval va ustunlarsiz ham `app.yaml` versiyasini bazaga yozib, yangilaş işlovçilarini bajarardi. Endi tuzilma mos bölmasa
-  reliz özgarmaydi, logda nima yetişmasligi va nima qiliş kerakligi aytiladi. Dasturning .exe siga taʼsiri yöq.
-- **Konfiguratorda «+ Yangi registr».** Jamğariş registri uçun menyu yöq edi: faylni konfiguratordan taşqarida yoziş kerak bölardi.
-  Endi «Jamğariş registrlari» ustida öng tugma nom söraydi, bitta ölçov va bitta resursli faylni yozadi va muharrirda oçadi.
-- **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
-  körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
-- **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.
-  Endi röyxat, hisobot va Excel blankida bunday son matn bölib çiqadi: raqamlari töliq, lekin Excel formulasida qatnaşmaydi.
-- **Excel katagiga siğmaydigan matn.** 32 767 belgidan uzun matnli fayl xatosiz yuklanardi, Excel esa uni buzilgan deb oçardi.
-  Endi fayl örniga qaysi ustun va qatordagi matn uzun ekani aytiladi (API'da 422 `cell_too_long`).
-- **Bazalararo almaşuvda uçraşgan tahrirlar.** Ikki baza bir hujjat yoki maʼlumotnomani özgartirib, xabarlarni bir vaqtda yuborsa,
-  har biri boşqasinikini olib, qiymatlar almaşib qolardi: hujjat, provodka va qoldiq ikki bazada har xil bölib, xato çiqmasdi.
-  Endi bunday obyekt yuborgan bazaga qayta ketadi va xabarlari uçraşmagan keyingi almaşuvda bir xil böladi.
+**Yangi**
+
+- **Tezlik ölçovi (O89).** Debugger oynasidagi «⏱ Ölçaş» skriptni töxtamay bajaradi va jadval körsatadi: qaysi qator neça marta
+  işladi, qança vaqt oldi va jami vaqtning qaysi ulushi. Modul va kengaytma qatorlari ham kiradi, qatorga bosilsa manbada
+  körsatiladi. Bajariş sinov tariqasida: bazaga heç narsa yozilmaydi.
+- **Kodni tekislaş va tayyor namunalar (O90).** Skript muharririda Shift+Alt+F qator boşidagi boşliqni töğrilaydi (YAML içidagi
+  skript blokida ham), bitta bekor qiliş bilan qaytadi; matnning özi özgarmaydi. Qator boşida yozilsa yoki «Kod namunasi qöyiş»
+  orqali şart, tsikl, harakat, provodka, sörov va boşqa tayyor bölaklar qöyiladi - faqat şu skriptda işlaydiganlari.
+- **Mavjud sörov konstruktorda oçiladi (O91).** Avval konstruktor faqat yangi sörov yasardi. Endi hisobotdagi sörov, YAML'dagi
+  `query:` bloki va skriptda kursor turgan sörov oçiladi, tahrirlanadi va öz joyiga qaytadi. Murakkab ifoda, HAVING, TOTALS va içki
+  sörov öz matni bilan turadi. Oçilgan sörov asli bilan solişturiladi: biror qismi yöqoladigan bölsa, oçilmaydi va matnga
+  tegilmaydi. UNION va bölaklardan (`+`) qöşilgan matn oçilmaydi. Özgartirilgan sörovda qatorlar böliniş boşqaça böladi, izohlar
+  boşiga köçadi.
 - **Almaşuvda markaz baza (O85).** «Maʼlumot almaşuvi» sahifasida bitta bazaga «Bu baza - markaz» belgisi qöyiladi. Bir yozuvni
   ikki baza özgartirgan bölsa, markazdagisi qoladi va bazalar darrov tenglaşadi. Yengilgan qiymat ikkala bazada
   «Uçraşgan tahrirlar» röyxatida turadi: nima qolgani va nima almaştirilgani körinadi, «Körib çiqildi» tugmasi uni röyxatdan
@@ -33,11 +28,6 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   belgi qöyilmaguniça almaşuv töxtaydi va sababini aytadi (API'da 409 `exchange_no_center`, `exchange_two_centers`). Belgisiz
   ikki baza avvalgidek «oxirgi qöllangan xabar yutadi» qoidasi bilan işlaydi. Almaşadigan bazalarni birga yangilang: markaz
   eski platformadagi baza bilan almaşmaydi.
-- **Qayta kelgan eski xabar yangi tahrirni bosmaydi.** Filial tovar yoki hujjatni özgartirgandan keyin markazdan şu yozuvning
-  eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
-  faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
-- **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
-  Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
 - **Balansdan taşqari hisoblar (`off_balance: true`).** Ijaraga olingan uskuna yoki saqlaşdagi tovar uçun provodka endi bir
   tomonli bölişi mumkin: faqat debet yoki faqat kredit. Belgi guruhdan ostidagi hisoblarga ötadi, ular hisoblar rejasi va
   aylanma-saldoda «Balansdan taşqari» deb körinadi. Balans hisobi avvalgidek ikkala tomonni talab qiladi, balansdan
@@ -47,6 +37,123 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Forma taymeri (`form_commands: every`).** Hujjat formasi oçiq turganda buyruq özi takrorlanadi: masalan `every: 1m` bilan
   kurs yoki qoldiq yangilanib turadi. `button: false` - tugmasiz, skriptdagi `stop_timer()` töxtatadi. Foydalanuvçi yozayotgan
   yoki dialog oçiq payt kutadi, yaşirin yorliqda sörov yubormaydi. Faqat ötkazilmagan hujjatda, bazaga yozmaydi.
+
+**Tuzatildi**
+
+- YAML fayldagi `before_write`, `before_delete`, `before_unpost`, `post_question`, `on_open` va `on_change` bloklarida
+  avtotöldiriş va izoh oynasi endi işlaydi: avval faqat nomida `script` bor kalitlar taniqli edi.
+- Sörov konstruktori nomi til sözi bilan bir xil jadval yoki maydonni (`Order`) endi qöştirnoqda yozadi: avval buzuq matn çiqardi.
+- Sekin tarmoqda kassa, tovar yoki boşqa qiymat tanlangandan (yoki Tab bilan keyingi maydonga ötilgandan) keyin tanlov röyxati
+  özi qayta oçilib, pastdagi maydonni tösib qolardi. Endi yopilgan röyxat keçikkan qidiruv javobidan oçilmaydi, Esc bosilsa ham
+  (O83).
+- **Çala kiritilgan sana endi jimgina yöqolmaydi (O79).** Sananing bir qismi (masalan soati) töldirilmasa, brauzer böş qiymat beradi va
+  dastur maydonni böş deb olardi: ixtiyoriy sana saqlanmay qolar, taqiqlaş sanasi olib taşlanar, qoralamalarni ötkaziş va qayta
+  ötkazişda davr çegarasi tuşib qolar, Telegram xabarnomasi darhol ketardi. Endi amal bajarilmaydi, maydon belgilanadi va nima
+  yetişmasligi aytiladi. Röyxat filtrida avvalgi filtr joyida qoladi. Kassadagi «Qayta uriniş» ham tepadagi maydonlarni qayta tekşiradi.
+  Forma buyrug'i, `on_change` yoki röyxatning jonli yangilanişi javobi kelguniça yozila boşlagan sana ham öçib ketmaydi.
+- Qayta ötkaziş, qoralamalarni ötkaziş va hisobot boşlangan paytdagi davr bilan işlaydi: javob kelguniça özgartirilgan sana aralaşmaydi.
+- Konfigurator sörov konstruktorida parametr sanasi böş bölsa, «Sinaş» jim qolmaydi, sababi aytiladi.
+- **Dastur yopilganda ketayotgan reglament işi yöqolmaydi (O80).** Avval iş uzilar, tarixda izi qolmas va keyingi jadval vaqtigaça
+  qayta bajarilmasdi; jadval böyiça boşlangan qayta ötkaziş paytida baza yopilib qolişi mumkin edi. Endi iş tugaşi 10 soniyagaça
+  kutiladi, ulgurmasa töxtatiladi: natijasi yozilmaydi, sababi iş tarixida körinadi. Yozayotgan iş va qayta ötkaziş
+  10 daqiqagaça kutiladi; şundan keyin ham tugamasa, dastur xato bilan yopiladi va nima qolgani aytiladi. Qölda işga tuşirilgan iş
+  sahifa yopilib uzilsa ham tarixga yoziladi.
+- Brauzer ehtiyot uçun oçib qöygan böş ulaniş sabab dastur yopilganda "server to'xtatilmadi" xatosi endi çiqmaydi.
+- Windows xizmati ham şu tugaşni kutadi (avval 20 soniyadan keyin jarayon uzilardi), `service stop` va `uninstall` esa xizmat haqiqatan
+  töxtaguniça.
+- Reglament, dataset yoki fon işi ketayotganda dasturni yangilaş rad etiladi (409 `work_running`): qayta işga tuşiriş uni uzardi.
+- Faqat dataset'lari jadval böyiça yangilanadigan dasturda (reglament işisiz) jadval umuman işlamasdi, Konfiguratorda qöşilgan birinçi
+  reglament işi esa dastur qayta işga tuşirilguniça kutardi. Endi ikkalasi darhol işlaydi.
+- Reglament işi içki xato (panic) bilan yiqilsa, dastur yopilib qolmaydi, xato tarixga yoziladi. Tarixni öqib bölmasa, oldingi yozuvlar
+  bitta yangisi bilan almaştirilmaydi.
+- **Maydon turi almaşsa saqlanadi.** Konfigurator maydonlar muharririda yangi maydon turi `string` dan `decimal` ga özgartirilsa,
+  körinmay qolgan `length: 100` ham yuborilardi va saqlaş rad etilardi. Endi faqat joriy turga tegişli xossalar yuboriladi.
+- **Excel faylida katta son buzilmaydi.** 15 ta raqamdan uzun son Excel'da oçilganda oxirgi raqamlari jimgina 0 ga aylanardi.
+  Endi röyxat, hisobot va Excel blankida bunday son matn bölib çiqadi: raqamlari töliq, lekin Excel formulasida qatnaşmaydi.
+- **Excel katagiga siğmaydigan matn.** 32 767 belgidan uzun matnli fayl xatosiz yuklanardi, Excel esa uni buzilgan deb oçardi.
+  Endi fayl örniga qaysi ustun va qatordagi matn uzun ekani aytiladi (API'da 422 `cell_too_long`).
+- **Bazalararo almaşuvda uçraşgan tahrirlar.** Ikki baza bir hujjat yoki maʼlumotnomani özgartirib, xabarlarni bir vaqtda yuborsa,
+  har biri boşqasinikini olib, qiymatlar almaşib qolardi: hujjat, provodka va qoldiq ikki bazada har xil bölib, xato çiqmasdi.
+  Endi bunday obyekt yuborgan bazaga qayta ketadi va xabarlari uçraşmagan keyingi almaşuvda bir xil böladi.
+- **Qayta kelgan eski xabar yangi tahrirni bosmaydi.** Filial tovar yoki hujjatni özgartirgandan keyin markazdan şu yozuvning
+  eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
+  faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
+- **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
+  Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
+
+## 0.65.0 (2026-12-31)
+
+**Yangilaşdan oldin**
+
+- **Oy yopilmay qolişi mumkin.** Şu oyda uzilgan amaldan keyin ötkazilmay qolgan hujjat bölsa, davr yopuvçi hujjat endi rad etiladi va
+  sababda öşa hujjat aytiladi (O58).
+- **Hujjat kengaytmasida `outbox.send` bor bölsa**, taşqi tizimga xabarlar endi haqiqatan keta boşlaydi: avval ular xatosiz yöqolardi.
+
+**Yangi**
+
+- **Yangi hodisalar: öçirişdan oldin, bekor qilişdan oldin, forma oçilganda (O66).** `before_delete` (maʼlumotnoma, hujjat) va
+  `before_unpost` (hujjat) skriptida `reject("sabab")` amalni töxtatadi: masalan, sotuvi bor mijozni öçirişga belgilaş yoki bankka
+  yuborilgan tölovni bekor qiliş. Ötkazilgan hujjat öçirişga belgilanganda ikkalasi ham işlaydi; biri rad etsa heç narsa özgarmaydi.
+  Hodisalar faqat foydalanuvçi amalida işlaydi: ötkazilgan hujjat tahriri, ketma-ketlikni tiklaş, bazalar almaşuvi va 1C
+  sinxronlaşida yöq. `on_open` hujjat formasi oçilganda bir marta işlaydi: yangi hujjatni töldiradi, saqlanganida xabar çiqaradi.
+  Uçalasi Konfiguratorda «Boşqa» vkladkasida; kalitlar 0.65.0 platformani talab qiladi, ularni işlatmagan konfiguratsiyaga taʼsiri yöq.
+- **Skript va sörovdagi maydon nomlari oldindan tekşiriladi (O64).** `header.notee` kabi xato yozilgan nom avval heç qayerda aytilmasdi:
+  skript böş qiymat bilan işlab ketardi. Endi `irmoq check` va Konfigurator faylni, qatorni va eng yaqin nomni körsatadi: `header`,
+  `object`, `row`, `source`, `params` va jadval qatorlari (`for r in goods`). Şu bilan birga `query.run("SELECT ...")` matni va `query.get`,
+  `query.find` kabi çaqiruvlardagi manba va ustun nomlari ham tekşiriladi. Bular ogohlantiriş: konfiguratsiya avvalgidek oçiladi.
+- **Debugger barça skriptlarda (O67).** Konfiguratordagi «Otladka» tugmasi endi hamma tilda «Debugger» deb ataladi. Avval u
+  faqat hujjat ötkazişi va işlovda, faqat asosiy matnda işlardi. Endi `before_write`, `post_question`, `before_delete`,
+  `before_unpost`, `on_open`, `on_change`, forma buyruqlari va maʼlumotnoma skriptlari ham qadamlanadi. Skript ulagan modullar
+  va hujjat kengaytmalari alohida vkladkada: töxtaş nuqtasi u yerga ham qöyiladi, ötkaziş kodi faqat kengaytmada bölsa ham. Çaqiruvlar steki bor, har darajaning
+  özgaruvçilari körinadi. Klavişlar: F5 davom, F10 funksiyaga kirmay, F11 içiga, Shift+F11 funksiyadan çiqiş; «Pauza» yurib
+  ketgan skriptni töxtatadi. Xatoda skript yiqilgan qator va özgaruvçilar ekranda qoladi.
+  Yozişdan oldingi va forma skripti uçun maʼlumot saqlangan yozuvdan olinadi yoki JSON kabi kiritiladi, yangi yozuv ham mumkin.
+  Debugger bazaga yozmaydi va qulf olmaydi: skript töxtab turganda boşqalar şu hujjatni yozadi va ötkazadi. Diqqat:
+  işlovdagi `http`, `mail` va `ai` çaqiruvlari debugger'da ham haqiqatan bajariladi (`mail.receive` xatni öqilgan deb
+  belgilaşi ham). Aloqasi uzilgan debugger taxminan 5 daqiqada töxtaydi.
+- **Konfiguratorda «+ Yangi registr».** Jamğariş registri uçun menyu yöq edi: faylni konfiguratordan taşqarida yoziş kerak bölardi.
+  Endi «Jamğariş registrlari» ustida öng tugma nom söraydi, bitta ölçov va bitta resursli faylni yozadi va muharrirda oçadi.
+
+**Tuzatildi**
+
+- **Oy ötkazilmay qolgan hujjatsiz yopilmaydi (O58).** Uzilgan amaldan keyingi tiklaş hujjatni ötkaza olmasa, u qoralama bölib navbatda
+  turardi, şu oyni esa yopiş mumkin edi: oy bu hujjatsiz hisoblanar, keyin uni ötkazişga yopiq davr töskinlik qilardi. Endi
+  davr yopuvçi hujjat 409 `unposted_in_period` bilan rad etiladi, sababda hujjat turi, raqami va sanasi bor. Uni ötkazing, öçirişga
+  belgilang yoki sanasini keyingi davrga suring. Oddiy qoralama avvalgidek xalaqit bermaydi.
+- **Oy yopilayotganda hujjatsiz yozilgan maʼlumot ham hisobga olinadi (O49).** Yopuvçi hujjat skripti jamni öqib bölgandan keyin davriy
+  maʼlumot registriga qölda yozilsa yoki provodkalar boşqa hisoblar rejasiga ögirilsa (mapping), oy eski jam bilan yopilardi. Endi
+  hisob yangi maʼlumot bilan qaytadan bajariladi.
+- **Yopilgan davrga registr qatori tuşmaydi (O49).** Registrga qölda yoziş va import boşlanib, tugaguniça davr yopilsa, qator yopilgan
+  davrga tuşib qolardi. Endi 409 `period_locked` qaytadi, importda heç narsa yozilmaydi.
+- **Saqlaşda havola yöqolmaydi (O56).** Hisoblar rejasi yoki hujjatni öqiş huquqi yöq odam boşqa hujjatdagi izohni özgartirib
+  saqlasa, ixtiyoriy hisob va asos hujjat maydonlari bazadan jim öçib ketardi. Hujjatlar röyxati tarmoq xatosi sabab
+  yuklanmaganda administratorda ham şunday edi. Endi qiymat formada boşidan turadi va saqlanadi. Huquqi yöq maydon faqat
+  öqiladi, sababi ustiga borganda çiqadi.
+- **Hujjat formasi, `on_change` va forma buyruqlari.** Skript `set_header({date: ...})` bilan bergan sana formaga tuşadi, belgi (`bool`) va havola
+  qöyilganda `visible_when`, `required_when` şartlari qayta hisoblanadi. Forma oçilişi bilan darhol yozilgan matn ham saqlanmagan
+  özgariş bölib sanaladi: avval birinçi soniyada yozilgani ogohlantirişsiz yöqolişi mumkin edi.
+- **Hujjat kengaytmasidagi xabarlar yetib boradi.** `document_extension` skriptidagi `user_message(...)`, `notify(...)` va
+  `outbox.send(...)` xatosiz yöqolardi: ötkazişda faqat asos skriptniki olinardi. Endi hammasi olinadi, tartibi - asos skript,
+  keyin kengaytmalar nom böyiça. Kengaytmasida `outbox.send` bor konfiguratsiyada taşqi tizimga xabarlar endi keta boşlaydi.
+- **`irmoq run` eski bazani yangi reliz deb belgilamaydi.** Bu rejim mavjud baza tuzilmasini moslaştirmaydi, lekin yangi
+  jadval va ustunlarsiz ham `app.yaml` versiyasini bazaga yozib, yangilaş işlovçilarini bajarardi. Endi tuzilma mos bölmasa
+  reliz özgarmaydi, logda nima yetişmasligi va nima qiliş kerakligi aytiladi. Dasturning .exe siga taʼsiri yöq.
+- **Maʼlumotnoma böyiça `where:` bor jurnal va provodkalar aylanmasi** maʼlumotnoma yoki hisoblar rejasiga huquqi yöq odamda ham
+  oçiladi. Jurnal şartini server özi qöllaydi (`GET /api/v1/documents/{nom}?journal=<jurnal>`), pastdagi jami esa bunday odamga
+  körsatilmaydi: şartsiz hisoblansa notögri çiqardi.
+- **Öçiq opsiya (`feature`) yaşirgan maʼlumotnoma, hujjat va hisoblar rejasi**: öqiş huquqi bor odamda qisqa ID örniga nom va hisob
+  kodi çiqadi (`/metadata` da yangi `feature_hidden` bölimi).
+- **Sörov tilidagi `INSERT`, `UPDATE`, `DELETE`.** Skript xabarlari (`user_message`) yozuv bazaga tuşgaç çiqadi: bitta qator rad etilib hammasi
+  bekor bölsa, qolgan qatorlarning xabari ham çiqmaydi. Bitta javobda 100 tagaça xabar, qolgani soni bilan.
+- **Skriptda `/=` va inkorli şart.** `x /= !a ? 1 : 2` «float / bool» xatosini berardi. Endi `x = x / (!a ? 1 : 2)` kabi hisoblanadi.
+- **Debugger serverni yiqitmaydi va skriptni özgartirmaydi.** Özini içiga olgan lug'at `error(...)` içida bölsa, uni körsatiş serverni
+  töxtatardi. Ifoda maydonidagi `delete(...)`, `splice(...)` va özgaruvçiga olingan `http.call` skript maʼlumotini özgartirardi yoki
+  haqiqatan yuborardi: endi rad etiladi. Aloqa uzilsa oyna qayta ulanadi, avval «Töxtatiş» öçib qolar va skript serverda qolardi.
+- **Skript tekşiruvi.** `for a, b, c in x` serverda içki xato berardi, endi qatori bilan aniq xato. Köp qatorli matn (teskari
+  qöştirnoq içida) Windows qator oxiri bilan yozilsa, undan keyingi nolga böliş tekşiruvi işlamay qolardi.
+- **Konfigurator, xossalar oynasi.** Skriptdagi yöq konstanta, rol va dataset haqidagi ogohlantiriş endi u yerda ham çiqadi (avval
+  faqat fayl oçilganda çiqardi).
+- **Radio tugma yozuvi yonida (`view: radio`).** Ikki sözli yozuv tugmadan uzoqlaşib, ikki qatorga bölinardi.
 
 ## 0.64.1 (2026-12-30)
 

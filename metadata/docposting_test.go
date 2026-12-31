@@ -29,6 +29,8 @@ func TestDocumentPostable(t *testing.T) {
 		{"skript bor, posting: false", map[string]string{"m": plain + "script_inline: |\n  x := 1\nposting: false\n"}, false},
 		{"davr yopuvçi", map[string]string{"m": plain + "closes_period: true\n"}, true},
 		{"ötkaziş savoli", map[string]string{"m": plain + "post_question: |\n  result = \"?\"\n"}, true},
+		{"bekor qilişdan oldingi tekşiruv", map[string]string{"m": plain + "before_unpost: |\n  x := 1\n"}, true},
+		{"öçirişdan oldingi tekşiruv va forma oçilişi", map[string]string{"m": plain + "before_delete: |\n  x := 1\non_open: |\n  x := 1\n"}, false},
 		{"kengaytma skripti", map[string]string{"m": plain, "x": "kind: document_extension\nname: X\nextends: Memo\nscript_inline: |\n  x := 1\n"}, true},
 		{"öz faylida posted", map[string]string{"m": plain + "list_format:\n  - when: [{field: posted, equals: false}]\n    style: muted\n"}, true},
 		{"hisobot posted ni söraydi", map[string]string{"m": plain, "r": report("SELECT m.note AS note FROM Document.Memo AS m WHERE m.posted = TRUE")}, true},
@@ -56,6 +58,7 @@ func TestDocumentPostable(t *testing.T) {
 	for what, extra := range map[string]string{
 		"post_registers": "post_registers: [Stock]\nscript_inline: |\n  x := 1\n",
 		"closes_period":  "closes_period: true\n",
+		"before_unpost":  "before_unpost: |\n  x := 1\n",
 	} {
 		_, err := LoadFS(fstest.MapFS{"m.yaml": {Data: []byte(plain + extra + "posting: false\n")}, "s.yaml": {Data: []byte(reg)}}, ".")
 		if err == nil || !strings.Contains(err.Error(), "posting: false") || !strings.Contains(err.Error(), what) {

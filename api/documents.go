@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/Debetuz/irmoqdev/document"
@@ -300,6 +302,67 @@ func documentListQuery(doc *metadata.DocumentDef, r *http.Request, hidden map[st
 	return q, known, nil
 }
 
+// journalWhere - `?journal=<nom>`: jurnalning `where:` şartini server qöllaydi. Maʼlumotnomani öqiş huquqi yöq odam mos
+// elementlarni özi tanlay olmaydi; unga elementlar ham, ularning id'lari ham berilmaydi - faqat özi körişi mumkin bölgan
+// hujjatlar qisqaradi (qator ruxsati odatdagidek). Şart yaşirin maydonga tegsa - errHiddenField (hideListFields kabi).
+// Qaytgan sörovda bu parametr yöq.
+func (s *Server) journalWhere(r *http.Request, doc *metadata.DocumentDef, hidden map[string]bool) (*http.Request, []storage.Condition, error) {
+	qs := r.URL.Query()
+	if !qs.Has("journal") {
+		return r, nil, nil
+	}
+	name := qs.Get("journal")
+	j, ok := s.reg().Journals[name]
+	if !ok || !slices.Contains(j.Documents, doc.Name) {
+		return r, nil, fmt.Errorf("query parametri \"journal\": %q jurnalida %q hujjati yo'q", name, doc.Name)
+	}
+	var out []storage.Condition
+	for _, field := range slices.Sorted(maps.Keys(j.Where)) {
+		f, _ := doc.Header(field)
+		cat, ok := f.RefCatalog()
+		if !ok {
+			continue // sxema yuklanganda tekşirilgan (linkJournalWhere)
+		}
+		q := storage.Query{Table: postgres.CatalogTable(cat.Name), Where: []storage.Condition{{Column: "deleted", Op: storage.OpEq, Value: false}}}
+		known, catHidden := fieldMap(cat.Attributes), s.hiddenFor(r, metadata.PermCatalogs, cat.Name)
+		for _, attr := range slices.Sorted(maps.Keys(j.Where[field])) {
+			if hidden[field] || catHidden[attr] {
+				return r, nil, fmt.Errorf("%w: %q jurnali şarti", errHiddenField, name)
+			}
+			v, err := parseQueryValue(known[attr], j.Where[field][attr])
+			if err != nil {
+				return r, nil, fmt.Errorf("journal %q, where.%s.%s: %w", name, field, attr, err)
+			}
+			q.Where = append(q.Where, storage.Condition{Column: attr, Op: storage.OpEq, Value: v})
+		}
+		// Qator çeklovi (row_access) bor odam `acc__in` bilan ham faqat öz elementlarini tanlay oladi - bu yerda ham şunday.
+		if p := principalOf(r); p.can(metadata.PermCatalogs, cat.Name, metadata.ActionRead) {
+			conds, deny, err := p.scope(metadata.PermCatalogs, cat.Name, metadata.ActionRead).conditions()
+			if err != nil {
+				return r, nil, fmt.Errorf("%w: %w", errHiddenField, err)
+			}
+			if deny {
+				out = append(out, storage.Condition{Column: field, Op: storage.OpIn, Value: []string{}})
+				continue
+			}
+			q.Where = append(q.Where, conds...)
+		}
+		recs, err := s.Store.Find(r.Context(), q)
+		if err != nil {
+			return r, nil, fmt.Errorf("journal %q, where.%s: %w", name, field, err)
+		}
+		ids := make([]string, len(recs))
+		for i, rec := range recs {
+			ids[i] = rec.ID
+		}
+		out = append(out, storage.Condition{Column: field, Op: storage.OpIn, Value: ids})
+	}
+	qs.Del("journal")
+	r2 := r.Clone(r.Context())
+	r2.URL.RawQuery = qs.Encode()
+	return r2, out, nil
+}
+
 // GET /api/v1/documents/{name}/counts (B38, 2026-12-01) - ro'yxat sanagichlari: {"total","posted","draft","deleted"}.
 // Ro'yxat bilan BIR XIL filtrlar (q, sana oralig'i, havola ...) va qator ruxsati (RLS) qo'llanadi; faqat
 // `posted`, sahifalash, tartib va include_deleted e'tiborga olinmaydi (kartochkalar taqsimotni ko'rsatadi).
@@ -379,11 +442,17 @@ func (s *Server) handleDocumentList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hidden := s.hiddenFor(r, metadata.PermDocuments, doc.Name)
+	r, where, err := s.journalWhere(r, doc, hidden) // ?journal=
+	if err != nil {
+		writeListError(w, err)
+		return
+	}
 	q, known, err := documentListQuery(doc, r, hidden)
 	if err != nil {
 		writeListError(w, err)
 		return
 	}
+	q.Where = append(q.Where, where...)
 	if !s.applyRowScope(w, r, &q, metadata.PermDocuments, doc.Name) {
 		return
 	}
@@ -914,9 +983,11 @@ func (s *Server) handleDocumentUnpost(w http.ResponseWriter, r *http.Request) {
 		return settleQueued(ctx, tx, docRef{Doc: doc.Name, ID: id})
 	})
 	ctx, past := withUnpostPast(ctx)
+	ctx, done := s.withBefore(ctx, r, doc, id)
 	if err := document.Unpost(ctx, s.Store, doc, id); err != nil {
 		writeError(w, err)
 		return
 	}
+	done()
 	s.writeUnposted(w, r, *past)
 }

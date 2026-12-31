@@ -6774,6 +6774,189 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Rad etilgan**: javob örniga tur, nom va `id` ni saqlab, oddiy öqiş javobini qaytariş. Jadvalga ustun kerak, faqat `write` bor
   hisob öqişda 403 oladi, javob şakli ham özgaradi.
 
+## Maydon nomlari oldindan tekşiriladi (2026-12-31)
+
+- **Hodisa.** Tengo map'da yöq kalitga `undefined` beradi: `header.notee` xatosiz ötib, hujjat notöğri harakat yozardi. Tekşiruv
+  (`irmoq check`) faqat global nomlarni bilardi.
+- **Ogohlantiriş, xato emas** (Ibrohim, 2026-12-31): işlab turgan konfiguratsiya yangi platformada ham oçilişi şart.
+- **Faqat şakli aniq qiymat** (`CheckFields`). Özgaruvçi `=` bilan almaştirilgan, funksiya parametri yoki kalitlari dinamik yozilgan bölsa
+  tekşirilmaydi; skript yoki modul özi yozgan kalit maʼlum hisoblanadi. Umumiy `.tengo` faylda maydon hamma ulagan joyda yöq bölsagina aytiladi.
+- **Kalitlar har joyda har xil.** `before_write` da `object` faqat sxemadagi maydonlar (`date`, `number` yöq), ötkazişda `id` örniga `document_id`.
+  Şuning uçun röyxat joy böyiça (`schemacheck.FieldsAt`), `TestFieldsMatchRunners` uni haqiqiy bajarilişdagi kalitlar bilan soliştiradi.
+- **Sörov matni `query.Prepare` bilan** - bajarilişdagi tahlilçining özi, alohida qoida yöq. Matn literal yoki literallar qöşmasi bölsagina.
+- **Sinov.** Repo va GishtZavod konfiguratsiyalarida yolğon ogohlantiriş yöq. Nusxada maydon nomlari ataylab buzilganda topilmagani -
+  modul parametrlari, sörov natijasi va `request` qatorlari (O65).
+- **Rad etilgan**: bajarilişda yöq kalitga xato beriş. `is_undefined(header.x)` bilan yozilgan işlaydigan skriptlar buzilardi.
+
+## Öçiriş, bekor qiliş va forma oçilişi hodisalari (2026-12-31)
+
+- **Kerak bölgani.** 1C'dagi ПередУдалением, ОбработкаУдаленияПроведения va ПриОткрытии örnida heç narsa yöq edi (O66).
+- **Uçta yangi kalit, yangi `kind:` emas**: `before_delete`, `before_unpost`, `on_open`. Yozilmasa jadval ham, sörov ham qöşilmaydi.
+- **Birinçi ikkitasi rad eta oladi, savol bermaydi va qiymat özgartirmaydi.** `ask` faqat formada işlardi, REST'da esa jim ötib ketardi.
+  `set` bölsa, bekor qiliş hujjat mazmunini özgartirgan bölardi.
+- **Faqat foydalanuvçi amali.** Tahrir, ketma-ketlikni tiklaş va almaşuv hujjatni vaqtinça bekor qiladi yoki boşqa bazada qabul qilingan
+  qarorni bajaradi: u yerdagi rad hujjatni harakatsiz qoldirardi. Şuning uçun skript kontekst orqali beriladi (`document.WithBefore`),
+  bermagan yöl uni işlatmaydi. 1C'da bu hodisalar almaşuvda ham işlaydi va muallif `ОбменДанными.Загрузка` ni özi tekşiradi; bizda şart emas.
+- **Poyga.** Skript amalning özi öqigan qatorni köradi, yoziş şu versiyaga bog'langan. Tekşiruv bilan yoziş orasida hujjat özgarsa 409.
+- **Ötkazilgan hujjatni belgilaş**: avval `before_unpost`, keyin `before_delete`, ikkalasi tranzaksiyadan oldin. Ikkalasida ham `posted` - `true`.
+- **`before_unpost` hujjatni ötkaziladigan qiladi** (`postingEffect`), `posting: false` bilan birga - sxema xatosi: aks holda skript heç qaçon işlamasdi.
+- **`on_open` maʼlumotni himoya qilmaydi.** REST, import va POS uni çaqirmaydi, u oçilişni töxtata olmaydi. Saqlangan hujjatda `set_...`
+  xato beradi: aks holda har köriş hujjatni "özgartirilgan" qilib qöyardi. Skript qöygan qiymat saqlanmagan özgariş hisoblanmaydi.
+- **Huquq**: yangi formaga yoziş, saqlanganiga öqiş huquqi va qator doirasi (`POST /documents/{name}/on-open`).
+- **Rad etilgan**: hodisani tranzaksiya içida bajariş. Skript sörovi hujjat qulfi oçiq turganda bazani öqirdi, SQLite'da bitta yozuvçi ulaniş
+  band bölardi. **Rad etilgan**: `on_open` ni maʼlumotnomaga ham qöşiş: element formasida `on_change` ham yöq, kerak bölsa ikkalasi birga qöşiladi.
+
+## Otladçik barça skriptlarda (2026-12-31)
+
+- **Kerak bölgani.** B53 otladçigi ötkaziş va işlovning asosiy matnidan taşqariga çiqmasdi: modul funksiyasi bitta qadam bölib ötardi,
+  `on_change` va `before_write` ni esa faqat `log` bilan tekşirardik (O67).
+- **Töxtab turgan skript heç narsani uşlab turmaydi.** Haqiqiy sörovni uşlaş rad etildi: ötkazişda hujjat, qoldiq qulflari va
+  tranzaksiya oçiq turardi, SQLite'da esa bitta yozuvçi ulaniş band bölib, butun dastur kutardi. Şuning uçun Konfigurator skriptni alohida,
+  quruq bajaradi: maʼlumot oldindan öqiladi, natija faqat körsatiladi. `TestDebugger_PostingStack` skript töxtab turganda şu
+  hujjatni özgartiradi va ötkazadi, ikki bazada.
+- **Haqiqiy çaqiruv bilan bitta kod.** `hookCall` va `formScript` ajratildi: otladka kontekstni alohida yiğmaydi, aks holda ikkalasi vaqt
+  ötişi bilan farq qilib ketardi. Yozişdan oldingi skriptga kiritilgan maʼlumot ham REST'dagi `coerce...` dan ötadi.
+- **Matn asboblanadi, VM özgarmaydi.** Tengo'da töxtaş mexanizmi yöq, uning nusxasini saqlaş (fork) har yangilanişda birlaştiriş
+  talab qilardi. Qöşimçalar öşa qatorning özida, `import("__irmoq_dbg:<fayl>")` orqali: modul global nomni körmaydi.
+- **Özini özi çaqiriş.** `return f(...)` ni `leave(...)` ga öraş VM'dagi quyruq çaqiruvini buzardi: 1024 dan çuqur rekursiya
+  faqat otladkada yiqilardi. Bunday joyda `tail()` qöyiladi.
+- **Qadam qator böyiça.** Bir qatordagi ikki bayonotda ikki marta töxtaş ortiqça bosiş edi. Töxtaş nuqtasi ham qatorda bir marta işlaydi;
+  şartlisi har bayonotda tekşiriladi.
+- **Ifodada skript funksiyasi çaqirilmaydi.** Funksiya öz skriptining konstantalariga bog'langan, boşqa VM'da notöğri natija berardi.
+- **Çegaralar.** Sessiya 30 daqiqa, bir vaqtda 8 ta, oyna taxminan 5 daqiqa söramasa töxtaydi. `http`, `mail` va `ai` haqiqatan bajariladi:
+  ularni almaştiriş işlov natijasini soxta qilardi, oynada ogohlantiriş bor.
+
+## Öqiş huquqi yöq havola (2026-12-31)
+
+- **Hodisa (O56).** Hisob va hujjat tanlovi qiymatni röyxat kelgandan keyin qöyardi. Röyxat kelmasa (403 yoki tarmoq xatosi) `<select>`
+  böş qolar, saqlaş esa ixtiyoriy maydonga NULL yozardi. Administratorda ham tarmoq xatosida şunday bölgan.
+- **Qaror.** Qiymat formaga darhol qöyiladi (`selectValue`), röyxat faqat matnini almaştiradi. Huquqi yöq maydon faqat öqiladi.
+- **Jurnal `where:`**: maʼlumotnomaga huquqi yöq odam uçun şartni server qöllaydi (`?journal=`). Mos elementlar `id` lari
+  berilmaydi. Hudud bilan çeklangan odamda (`row_access`) faqat öz elementlari hisobga olinadi, şart yaşirin maydonga tegsa - 403.
+- **Rad etilgan**: şartni taşlab, jurnalni oçiş - bank jurnalida kassa hujjatlari körinardi. Jurnal jami ham şu sabab körsatilmaydi.
+- **`feature_hidden`**: opsiya yaşirgan obyekt huquqi yöq obyektdan farq qiladi, unda nom va kod körinişi kerak. Alohida bölim -
+  menyu va sahifalar uni körmasligi uçun; huquqi yöq obyekt u yerga ham tuşmaydi.
+
+## Ötkazilmay qolgan hujjat va davr yopilişi (2026-12-31)
+
+- **Hodisa (O58).** Tiklaş hujjatni navbatga ketma-ketlik belgisisiz qoldiradi, davr yopilişi esa faqat belgini tekşirardi. Oy şu
+  hujjatsiz yopilar, keyin uni ötkazişga yopiq davr yöl qöymasdi.
+- **Qaror.** Davr yopuvçi hujjat navbatni va `unposted/` yozuvlarini özi tekşiradi (`checkUnposted`). Yozuvlar navbatdan oldin
+  öqiladi: yozuv navbatga bitta tranzaksiyada almaşadi, teskari tartibda hujjat ikkalasidan ham tuşib qolardi. Hisobga hujjatning
+  hozirgi holati olinadi: ötkazilgani, öçirişga belgilangani va sanasi surilgani töskinlik qilmaydi.
+- **Qulf ostida ham tekşiriladi**, tahrirda esa Commit oldidan (`underLock`): boşqa server hujjatni orada bekor qilişi mumkin.
+- **Oddiy qoralama hisobga olinmaydi**: uni heç kim ötkazmagan, tugallanmagan qoralama har bazada bor.
+- **Rad etilgan**: navbatga ketma-ketlik belgisini qöyiş. Belgi partiya tartibi buzilganini bildiradi va keyingi hamma hujjatni qayta
+  ötkazdirardi, kassa hujjatida esa tartib buzilmagan.
+
+## Davr yopilişi va hujjatsiz yozilgan maʼlumot (2026-12-31)
+
+- **Hodisa (O49).** O45 izi faqat hujjatlarni solişturadi. Davriy maʼlumot registriga qölda yozilgan qator va mapping yozgan provodka
+  hujjat versiyasini özgartirmaydi: skript öqigandan keyin yozilsa, oy eski jam bilan yopilardi. Registrga qölda yoziş va import
+  taqiqlaş sanasini faqat boşida, qulfsiz tekşirardi va yopilgan oyga ham ötib ketardi.
+- **Qaror.** Iz ikki tur qatorga kengaydi: davriy (hujjatga böysunmagan) registrda kalit - sana va ölçovlar, çunki qator faqat
+  qöşiladi; mapping provodkasida - `id`, çunki qayta yozilgan qator yangi `id` oladi. Ikkalasida ham faqat yopilayotgan kungaça.
+- **Qölda yoziş** endi `insertDated` orqali: yoziş, sozlamalarning umumiy qulfi, sana tekşiruvi, Commit. Qulfsiz iz yetmasdi:
+  iz solişturilgandan keyin yozilgan qator baribir ötib ketardi.
+- **Sanasiz maʼlumot kuzatilmaydi** (maʼlumotnoma, davrsiz registr, konstanta): taqiqlaş sanasi uni himoya qilmaydi, u oy yopilgandan
+  bir soniya keyin ham özgarişi mumkin. Hisob-kitob registri tuzatişi ham kirmaydi: sörov tili uni öqimaydi.
+- **Rad etilgan**: (a) sörovlarni qulf ostida qayta bajariş - tranzaksiya öz harakatlarini ham köradi, qulf esa hamma ötkazişni kuttirib
+  turardi; (b) umumiy "yozildi" hisoblagiçi - har yoziş bitta qatorga navbatda turardi, keyingi oyga yozilgani ham yopilişni
+  qayta boşlatardi.
+
+## Codex tekşiruvidan keyingi tuzatişlar: tekşiruv, hodisa, debugger (2026-12-31)
+
+- **Hodisa.** O64, O66 va O67 relizdan oldin Codex'ga öqitildi (4 qism). Tasdiqlangani avval yiqiladigan test bilan körsatildi, qolgani O69-O77.
+- **Sörov matni eʼlon qilingan joyda hisoblanadi** (`shape.text`), oxirida emas: `s := s + "..."` tekşiruvni çeksiz rekursiyaga olib
+  kirib serverni öçirardi. Tengo'dagi stack toşişini `recover` uşlamaydi, şuning uçun himoya - rekursiyaning özi yöqligi va çegara (200 bölak).
+- **Noaniqlik özgaruvçining öz maydonlariga tegişli**, butun skriptga emas: bitta dinamik kalit qolgan hamma ogohlantirişni öçirardi.
+- **`on_open` bir marta işlaydi.** Avval foydalanuvçi qator qöşib ulgursa u qayta yuborilardi, ikkinçi natija esa yozilgan qatorni bosardi.
+  Endi ziddiyatli qism taşlanadi. `on_change` da qayta yuboriş qoldi: u joriy qiymatlar böyiça hisoblaydi.
+- **Saqlanmagan özgariş har maydon böyiça.** Skript qöygan qiymat suratga kiradi, foydalanuvçiniki yöq. Avval surat 900 ms dan keyin
+  butunlay yangilanardi va şu orada yozilgani "özgarmagan" bölib qolardi.
+- **Sörov tilidagi `DELETE` ning xabarlari yozuvdan keyin çiqadi.** Bitta qator rad etilsa hammasi bekor böladi, avvalgi qatorlarning
+  "belgilandi" xabari esa çiqib ketgan bölardi. Quruq bajarişda ham yöq. Javobdagi xabarlar 100 ta va 64 KB bilan çeklangan.
+- **Debugger buyruği töxtaşga bog'langan.** Holat buyruq topşirilmasdan özgaradi, özgaruvçi sörovi esa qaysi töxtaşdaligini biladi: ikki
+  tez bosiş skriptni ikki qator oldinga olib ketmaydi, eski sörov yangi joyning qiymatini qaytarmaydi.
+- **Oyna aloqa uzilganda sessiyani taşlamaydi**, qayta söraydi. Avval bitta xato "Töxtatiş" ni öçirardi, skript esa serverda qolardi.
+- **Ifoda skriptni özgartirmaydi**: `delete`, `splice` va özgaruvçidagi funksiya (`send := http.call`) rad etiladi. Qiymatlardan nusxa oliş rad
+  etildi: katta röyxatda har töxtaşda qimmat, funksiya esa baribir çaqirilardi.
+- **Xato emas deb topilgani**: `on_open: false` metadata'da (yangi kalit har relizda qöşiladi); versiya 0.64.1 ekani (0.65.0 ni reliz qöyadi);
+  API orqali `header.number` yuboriş (standart forma yubormaydi); Go'dagi otladçik funksiyalari nomi (içki API).
+
+## Çala kiritilgan sana (2026-12-31)
+
+OneBase v0.10.1 relizi (#1079, #1081) bilan solişturişda topildi. `<input type="date">` va `datetime-local` ning bir qismi töldirilsa,
+`value` böş, `validity.badInput` esa `true`. UI faqat `value` ga qarardi.
+
+- **Böş va çala - ikki xil holat.** `blank()` çala sanada `false` qaytaradi, `get()` esa xato beradi: şu bilan hujjat, jadval qatori,
+  konstanta, hisobot parametri va işlov formasi bitta joyda tuzaldi. Oddiy sana maydonlari `dateVal(el, yorliq)` orqali öqiladi.
+- **Yetişmagan soat 00:00 bilan töldirilmaydi.** Brauzer çala qiymatning qismlarini bermaydi (kun yozilganmi, soatmi - bilib bölmaydi),
+  taxminiy vaqt esa hujjat tartibini jim özgartirardi.
+- **Filtr çala sanada avvalgiça qoladi**, tozalanmaydi: foydalanuvçi sanani tahrir qilayotgan paytda röyxat qayta çizilib, yozilgani öçib
+  ketardi. Maydon butunlay tozalansa filtr odatdagidek olinadi.
+- **Jonli hisob (`on_change`, formula) çala sanani böş deb oladi**: bu oraliq holat, saqlaşda baribir tekşiriladi. Skript javobi yozilayotgan
+  sana ustiga yozilmaydi. Forma buyrug'i (tugma) esa oraliq holat emas: çala sana bilan yuborilmaydi.
+- **Çala sana saqlanmagan özgariş hisoblanadi**: formadan çiqişda ogohlantiriladi, jonli yangilaş uni öçirib yubormaydi.
+- **Xatodan keyingi «Qayta uriniş» va «Davom etiş» ham tekşiradi**: avval faqat birinçi tugma tekşirilardi (Codex tekşiruvi).
+- **Rad etilgani:** sana özgarganda sanalgan qoralamalar röyxatini bekor qiliş - röyxat sanalgan davri bilan ötkaziladi, bu ataylab şunday;
+  `on_change` javobini çala sana tugaguniça darhol qayta-qayta söraş - sörovlar uzluksiz ketardi.
+- **Javob kutilayotganda yozila boşlagan sana (ikkinçi Codex tekşiruvi).** Qatorlarni almaştiradigan `on_change` natijasi qöyilmaydi va
+  şu iş sana tugallangunça (maydondan çiqqunça yoki saqlaşgaça) `held` da kutadi. Forma buyrug'ining natijasi butunlay qöyilmaydi,
+  foydalanuvçi sanani tuzatib tugmani qayta bosadi. Jonli yangilaş bandlikni maʼlumot kelgaç yana tekşiradi.
+- Maʼlumotnoma formasi `<form>` bölgani uçun uni brauzerning özi ham töxtatardi.
+
+## Dastur yopilganda reglament işi (2026-12-31)
+
+O80. Avval jadval böyiça iş `Run` ning ctx'i bilan yurardi: yopilişda darhol bekor bölar, tarix ham şu ctx bilan yozilgani uçun saqlanmasdi.
+Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşlanganida esa sörov yöq va baza iş ustida yopilardi.
+
+- **Bitta yöl**: `Server.Shutdown` (`api/shutdown.go`), uni `standalone.Run` ham, server buyrug'i ham çaqiradi. Baza undan keyin yopiladi.
+- **Avval muddat, keyin bekor qiliş**: 10 soniya (`JobShutdownGrace`). Darhol bekor qiliş rad etildi: köp iş bir necha soniyada tugaydi.
+  Hisoblayotgan skript bekor bölsa heç narsa yozmaydi; yozayotgani va qayta ötkaziş bekor bölmaydi, `RepostShutdownWait` gaça kutiladi.
+- **Uzilgan iş keyingi işga tuşişda özi qaytarilmaydi**: skript taşqi tizimga sörov yuborib ulgurgan bölişi mumkin, ikkinçi marta
+  yuboriş xavfli. Sababi tarixda, administrator «hozir bajariş» bilan qaytaradi. «Öçiq vaqtdagi iş keyin bajarilmaydi» qoidasi özgarmadi.
+- **Çegara**: jarayon majburan öldirilsa yoki tok öçsa, tarix baribir yozilmaydi.
+- **Umumiy muddat bitta** (`RepostShutdownWait`): HTTP, iş va qayta ötkaziş uçun alohida qöşilmaydi. Tugamagan iş yoki boşqa oçiq sörov
+  qolsa `Shutdown` xato qaytaradi, jim emas.
+- **Ulaniş emas, sörov sanaladi** (`inFlight`): `http.Server.Shutdown` sörov yuborilmagan yangi ulanişni 5 soniyagaça band deb kutadi va
+  xato qaytaradi. Bajarilayotgan sörov qolmagan bölsa ulanişlar yopiladi, xato yöq.
+- **Xizmat va yangilaş ham kutadi**: Windows xizmati `StopPending` holatini `CheckPoint` bilan yangilab turadi (`internal/winsvc`), yangilaş
+  esa iş ketayotganda rad etiladi (`WorkRunning`). Windows özi öçayotganda xizmatga beriladigan vaqtni tizim belgilaydi.
+- **Bekor qiliş skriptga ham yetadi**: `background: true` bölmagan işlov ham reglament işida töxtatiladi. Oddiy (foydalanuvçi oçgan) işlovda
+  özgariş yöq: sahifa yopilsa skript uzilmaydi.
+- **Ataylab qoldirilgani**: iş qölda bajarilayotgan daqiqada jadval vaqti kelsa, u ötkazib yuboriladi (`job_last` yoziladi) - şu işning özi
+  hozir bajarilmoqda, ketma-ket ikkinçi marta kerak emas. Iş ketayotganda brauzer rejimidagi dastur böş hisoblanmaydi: osilib qolgan
+  işni vaqt çegarasi töxtatadi (fon işlovida `timeout`, odatda 1 soat).
+- Dataset nusxasini yangilaş (jadval böyiça ham, qölda ham) şu röyxatda (`dataset:<Nom>`). Brauzer rejimida iş ketayotganda dastur özi yopilmaydi (`IdleFor`).
+- Test: `api/shutdown_test.go` (SQLite + PostgreSQL), `standalone/job_shutdown_test.go`, `internal/winsvc/service_windows_test.go`.
+
+## Kodni tekislaş va namunalar (2026-12-31)
+
+- **Tekislaş faqat qator boşi va oxiridagi boşliqni özgartiradi.** Tengo'ning öz formatlovçisi yöq; matnni AST'dan qayta yoziş
+  izohlarni va foydalanuvçining qator böliniş usulini yöqotardi. Natijadagi tokenlar asl bilan solişturiladi, farq bölsa rad
+  etiladi. Skript tahlil qilinmasa heç narsa özgarmaydi.
+- **Namunalar - Go'dagi bitta röyxat**, nomlari 4 tildagi katalogda. Testi har namunaning tahlil qilinişini va undagi nomlar
+  öz kontekstida borligini tekşiradi.
+
+## Tezlik ölçovi (2026-12-31)
+
+- **Ölçov debugger ustida, alohida asbobsiz.** Matn allaqaçon har qatordan oldin chaqiruv oladi; ölçov rejimida özgaruvçilar
+  uzatilmaydi, şuning uçun yuk kiçik va qatorlarga teng. Vaqt - qatorning öziniki: funksiya içidagi qatorlar alohida, tayyor
+  funksiya (`query.run`) vaqti çaqirilgan qatorda qoladi.
+- **Soat.** Windows'da `time.Now` qadami 0,5 ms va undan yirik ekani ölçab körildi: mikrosekundlik qatorlar 0 çiqardi. Windows'da
+  `QueryPerformanceCounter` (CGO'siz, `syscall`), boşqa tizimlarda Go soati.
+
+## Mavjud sörovni konstruktorda oçiş (2026-12-31)
+
+- **Matnni server öqiydi**, JS'da ikkinçi parser yöq: til özgarsa konstruktor orqada qolmaydi.
+- **Yöqotiş tekşiriladi, vaʼda qilinmaydi.** Konstruktor holatidan yasalgan matn qayta öqiladi va AST asli bilan solişturiladi
+  (`query.Same`, refleksiya bilan: AST'ga yangi maydon qöşilsa u ham özi solişturiladi). Farq bölsa sörov oçilmaydi.
+- **Ifodalab bölmagan qism taşlanmaydi**, matn maydoni bölib turadi: murakkab ifoda, HAVING, TOTALS, OFFSET, virtual jadval şarti, içki sörov.
+- **Özgartirilmagan sörov harfma-harf qaytadi**; özgartirilgani konstruktor uslubida yoziladi, izohlar boşiga köçadi.
+- **`ORDER BY 2`** ustunlar olinganda yoki siljiganda nomga almaştiriladi, aks holda tartib jimgina boşqa ustunga ötardi.
+- **Rad etilgan**: UNION'ning birinçi qismini oçiş va `+` bilan qöşilgan matnning bitta bölagini oçiş - ikkalasida qolgan qism körinmay qolardi.
+
 ## Uç baza almaşuvi: uçraşgan xabarlar (2026-12-31)
 
 - **Hodisa.** Uç bazali test (markaz va ikki filial) körsatdi: ikki baza bir obyektni özgartirib, xabarlari yölda uçraşsa, har biri

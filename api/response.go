@@ -132,11 +132,11 @@ func statusFor(err error) int {
 // errorCodes — barcha xato kodlari (UI kataloglaridagi `err.<kod>` kalitlari
 // shu ro'yxat bilan bir xil bo'lishi shart — api/i18n_test.go).
 var errorCodes = []string{
-	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
+	"internal", "invalid_request", "ambiguous_number", "not_found", "bad_reference", "rate_limited", "auth_required", "login_failed", "totp_required", "forbidden", "last_admin", "duplicate", "unique_violation", "busy", "stale_state", "outbox_state", "period_locked", "append_only", "schema_db_change", "debug_state", "sequence_broken", "unposted_in_period", "ai_disabled", "ai_provider", "onec_not_configured", "onec_error", "idempotency_mismatch", "idempotency_gone",
 	"recorder_only", "confirm_required", "lan_auth_required", "predefined_account", "account_code_exists",
 	"already_posted", "marked_for_deletion", "not_posted", "later_document", "state_transition",
 	"insufficient_stock", "entry_sides", "rejected", "configurator_disabled", "config_protected", "cross_origin",
-	"query_error", "result_too_large", "cell_too_long", "jobs_busy", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
+	"query_error", "result_too_large", "cell_too_long", "jobs_busy", "work_running", "job_finished", "approval_required", "approval_changed", "approval_posted", "has_data", "approval_state", "exchange_config", "exchange_reset", "exchange_busy", "exchange_no_center", "exchange_two_centers",
 	"no_snapshot", "bi_busy", "repost_running", "repost_stopped", "repost_partial", "repost_beyond", "restore_changed", "document_busy", "incomplete_document", "create_from_base", "external_unknown", "external_client", "external_locked", "external_done", "external_failed",
 }
 
@@ -160,7 +160,7 @@ func classify(err error) (int, string) {
 		return http.StatusConflict, "duplicate"
 	case errors.Is(err, storage.ErrStaleState):
 		return http.StatusConflict, "stale_state"
-	case errors.Is(err, storage.ErrBusy):
+	case errors.Is(err, storage.ErrBusy), errors.Is(err, errJobsStopping):
 		return http.StatusServiceUnavailable, "busy"
 	case errors.Is(err, storage.ErrOutboxState):
 		return http.StatusConflict, "outbox_state"
@@ -253,6 +253,8 @@ func classify(err error) (int, string) {
 		return http.StatusForbidden, "create_from_base"
 	case errors.Is(err, errApprovalRole), errors.Is(err, errForbidden):
 		return http.StatusForbidden, "forbidden"
+	case errors.Is(err, errWorkRunning):
+		return http.StatusConflict, "work_running"
 	case errors.Is(err, errJobsBusy):
 		return http.StatusConflict, "jobs_busy"
 	case errors.Is(err, errJobState):
@@ -275,6 +277,8 @@ func classify(err error) (int, string) {
 		return http.StatusBadGateway, "ai_provider"
 	case errors.Is(err, storage.ErrSequenceBroken):
 		return http.StatusConflict, "sequence_broken"
+	case errors.Is(err, storage.ErrUnpostedInPeriod):
+		return http.StatusConflict, "unposted_in_period"
 	case errors.Is(err, errDebugState):
 		return http.StatusConflict, "debug_state"
 	case errors.Is(err, errConfiguratorDisabled), errors.Is(err, errNotLayerMode):

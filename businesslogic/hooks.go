@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -31,6 +32,15 @@ import (
 // bo'sh havola/son - undefined. `before_write` da `set({...})` - yoziladigan qiymatlarni o'zgartiradi (API'dagi
 // kabi tekshiriladi); `post_question` da `ask(matn)` - foydalanuvchiga savol (rozi bo'lsa skript `confirmed = true`
 // bilan qayta bajariladi va ask e'tiborsiz). Ikkalasi ham bazaga hech narsa yozmaydi.
+//
+//	before_delete: |                      # maʼlumotnoma va hujjat: foydalanuvçi öçirişga belgilaşidan oldin
+//	  if object.code == "MAIN" { reject("Asosiy ombor öçirilmaydi") }
+//
+//	before_unpost: |                      # hujjat: foydalanuvçi ötkazişni bekor qilişidan oldin
+//	  if object.state == "shipped" { reject("Yuk jönatilgan: " + object.number) }
+//
+// Bu ikkitasida `object` - bazadagi joriy holat; hujjatda unga `date`, `number`, `state`, `posted` ham qöşiladi. `set`,
+// `ask` va `is_new` yöq. Yozuv skript körgan versiyaga bog'langan (document.WithBefore).
 
 // HookContext — bitta chaqiruv konteksti.
 type HookContext struct {
@@ -48,58 +58,80 @@ type HookContext struct {
 
 	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
 	QueryPrivileged QueryRunner
+
+	// Ctx va Debug - faqat veb-otladchikda (debug.go): Ctx bekor bölsa skript töxtaydi.
+	Ctx   context.Context
+	Debug Debugger
 }
 
 // HookResult — `set` bilan berilgan qiymatlar (JSON ko'rinishida: decimal - matn, son - json.Number) va savol.
 type HookResult struct {
 	Set      map[string]interface{}
 	Question string
-	Messages []string // user_message(...) (2026-12-07, faqat before_write)
+	Messages []string // user_message(...) (2026-12-07; post_question da yöq)
 }
 
 // RunBeforeWrite — `before_write` skripti.
 func RunBeforeWrite(reg *metadata.SchemaRegistry, script string, ctx HookContext) (*HookResult, error) {
-	return runHook(reg, script, ctx, true)
+	return runHook(reg, script, ctx, hookWrite)
 }
 
 // RunPostQuestion — `post_question` skripti.
 func RunPostQuestion(reg *metadata.SchemaRegistry, script string, ctx HookContext) (*HookResult, error) {
-	return runHook(reg, script, ctx, false)
+	return runHook(reg, script, ctx, hookQuestion)
 }
 
-func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, beforeWrite bool) (*HookResult, error) {
+// RunBefore - `before_delete` va `before_unpost` skripti: amalni faqat rad etişi (reject) yoki xabar berişi mumkin.
+func RunBefore(reg *metadata.SchemaRegistry, script string, ctx HookContext) (*HookResult, error) {
+	return runHook(reg, script, ctx, hookBefore)
+}
+
+// hookKind - skriptga umumiylaridan taşqari qaysi global'lar beriladi.
+type hookKind int
+
+const (
+	hookWrite    hookKind = iota // is_new, confirmed, set, user_message
+	hookQuestion                 // is_new, confirmed, ask
+	hookBefore                   // user_message
+)
+
+func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, kind hookKind) (*HookResult, error) {
 	res := &HookResult{Set: map[string]interface{}{}}
-	s := newScript(reg, script)
+	names := []string{"object", "id", "user", "constants"}
+	if kind != hookBefore {
+		names = append(names, "is_new", "confirmed")
+	}
+	names = append(names, sortedSectionNames(ctx.SectionDefs)...)
+	s, limit := prepareDebug(reg, "", script, names, ctx.Debug)
 	obj, err := hookMap(ctx.Fields, ctx.Object)
 	if err != nil {
 		return nil, fmt.Errorf("businesslogic: %s: object: %w", ctx.Name, err)
 	}
-	globals := []struct {
+	type global struct {
 		name string
 		v    interface{}
-	}{
+	}
+	globals := []global{
 		{"object", obj},
-		{"is_new", ctx.IsNew},
 		{"id", ctx.ID},
 		{"user", ctx.User},
-		{"confirmed", ctx.Confirmed},
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
+	}
+	if kind != hookBefore {
+		globals = append(globals, global{"is_new", ctx.IsNew}, global{"confirmed", ctx.Confirmed})
+	}
+	if kind != hookQuestion {
+		globals = append(globals, global{"user_message", newUserMessageFunction(&res.Messages)})
 	}
 	known := map[string]metadata.FieldDef{}
 	for _, f := range ctx.Fields {
 		known[f.Name] = f
 	}
-	if beforeWrite {
-		globals = append(globals, struct {
-			name string
-			v    interface{}
-		}{"user_message", newUserMessageFunction(&res.Messages)})
-		globals = append(globals, struct {
-			name string
-			v    interface{}
-		}{"set", &tengo.UserFunction{Name: "set", Value: func(args ...tengo.Object) (tengo.Object, error) {
+	switch kind {
+	case hookWrite:
+		globals = append(globals, global{"set", &tengo.UserFunction{Name: "set", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("set(fields) 1 ta argument talab qiladi")
 			}
@@ -119,11 +151,8 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, befor
 			}
 			return tengo.UndefinedValue, nil
 		}}})
-	} else {
-		globals = append(globals, struct {
-			name string
-			v    interface{}
-		}{"ask", &tengo.UserFunction{Name: "ask", Value: func(args ...tengo.Object) (tengo.Object, error) {
+	case hookQuestion:
+		globals = append(globals, global{"ask", &tengo.UserFunction{Name: "ask", Value: func(args ...tengo.Object) (tengo.Object, error) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("ask(matn) 1 ta argument talab qiladi")
 			}
@@ -158,7 +187,7 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, befor
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if _, err := runScript(nil, s, ScriptTimeout); err != nil {
+	if _, err := runScript(ctx.Ctx, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: %s: %w", ctx.Name, err)
 	}
 	return res, nil

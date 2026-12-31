@@ -64,6 +64,7 @@ func (s *Server) handleLangRef(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":    businesslogic.LangRef,
 		"keywords": businesslogic.TengoKeywords,
+		"snippets": businesslogic.Snippets,
 		"modules":  s.moduleExports(),
 		"schema": map[string][]string{
 			"movements":       regs,
@@ -78,6 +79,23 @@ func (s *Server) handleLangRef(w http.ResponseWriter, r *http.Request) {
 			"constants":       consts,
 		},
 	})
+}
+
+// POST /api/v1/configurator/format {text} -> {text} - skriptni tekislaş (O90). Faylga yozmaydi.
+func (s *Server) handleFormatScript(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text string `json:"text"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	text, err := businesslogic.FormatScript(req.Text)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"text": text})
 }
 
 // moduleJSON - umumiy modul va u eksport qilgan funksiyalar (Konfigurator avtotöldirişi va F12).

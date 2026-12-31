@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/d5/tengo/v2"
@@ -43,6 +44,15 @@ type OnChangeContext struct {
 
 	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
 	QueryPrivileged QueryRunner
+
+	// Open - `on_open` (forma oçildi): `row`/`set_row` örniga `is_new`, `id` va `user`. ID böş - yangi hujjat; saqlangan
+	// hujjatda formani özgartiruvçi funksiyalar xato beradi.
+	Open     bool
+	ID, User string
+
+	// Ctx va Debug - faqat veb-otladchikda (HookContext'dagidek).
+	Ctx   context.Context
+	Debug Debugger
 }
 
 // SectionChange — tabel qismiga qo'llanadigan o'zgarish: Replace bo'lsa formadagi qatorlar
@@ -64,7 +74,12 @@ type OnChangeResult struct {
 	StopTimer bool `json:"stop_timer,omitempty"`
 }
 
-// RunOnChange — on_change skriptini bajaradi.
+// RunOnChange — on_change, forma buyruği va on_open (ctx.Open; 1C ПриОткрытии) skriptini bajaradi. on_open yangi hujjat
+// formasini töldiradi, saqlanganida faqat xabar beradi:
+//
+//	on_open: |
+//	  if is_new { set_header({author: user}) }
+//	  if !is_new && header.urgent { user_message("Şoşilinç buyurtma") }
 func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContext) (*OnChangeResult, error) {
 	if reg == nil || ctx.Target == nil {
 		return nil, fmt.Errorf("businesslogic: RunOnChange: reg yoki hujjat berilmagan")
@@ -75,7 +90,13 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		}
 	}
 	res := &OnChangeResult{Header: map[string]interface{}{}}
-	s := newScript(reg, script)
+	names := []string{"header", "constants"}
+	if ctx.Open {
+		names = append(names, "is_new", "id", "user")
+	} else {
+		names = append(names, "row")
+	}
+	s, limit := prepareDebug(reg, "", script, names, ctx.Debug)
 
 	header := ctx.Header
 	if header == nil {
@@ -92,9 +113,6 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 			r = map[string]interface{}{}
 		}
 		row = r
-	}
-	if err := s.Add("row", row); err != nil {
-		return nil, fmt.Errorf("businesslogic: RunOnChange: row: %w", err)
 	}
 
 	setHeader := &tengo.UserFunction{Name: "set_header", Value: func(args ...tengo.Object) (tengo.Object, error) {
@@ -242,12 +260,12 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		c.Replace, c.Rows = true, []map[string]interface{}{}
 		return tengo.UndefinedValue, nil
 	}}
-	for _, a := range []struct {
+	type global struct {
 		name string
-		v    tengo.Object
-	}{
+		v    interface{}
+	}
+	globals := []global{
 		{"set_header", setHeader},
-		{"set_row", setRow},
 		{"section_rows", sectionRows},
 		{"user_message", newUserMessageFunction(&res.Messages)},
 		{"set_rows", setRows},
@@ -257,7 +275,20 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		{"decimal", NewDecimalConstructor()},
 		{"reject", newRejectFunction()},
 		{"query", newQueryGlobal(ctx.Query, ctx.QueryPrivileged, reg)},
-	} {
+	}
+	if ctx.Open {
+		globals = append(globals, global{"is_new", ctx.ID == ""}, global{"id", ctx.ID}, global{"user", ctx.User})
+		if ctx.ID != "" { // oçişning özi saqlangan hujjatni özgartirmaydi: forma "saqlanmagan" bölib qolardi
+			for _, f := range []*tengo.UserFunction{setHeader, setRows, addRow, clearRows} {
+				f.Value = func(...tengo.Object) (tengo.Object, error) {
+					return nil, fmt.Errorf("%s: on_open saqlangan hujjatni özgartirmaydi - `if is_new { ... }` içida işlating", f.Name)
+				}
+			}
+		}
+	} else {
+		globals = append(globals, global{"row", row}, global{"set_row", setRow})
+	}
+	for _, a := range globals {
 		if err := s.Add(a.name, a.v); err != nil {
 			return nil, fmt.Errorf("businesslogic: RunOnChange: %s: %w", a.name, err)
 		}
@@ -265,7 +296,7 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if _, err := runScript(nil, s, ScriptTimeout); err != nil {
+	if _, err := runScript(ctx.Ctx, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunOnChange: %s: %w", ctx.Target.Name, err)
 	}
 	return res, nil

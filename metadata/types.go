@@ -304,6 +304,8 @@ type CatalogDef struct {
 	Indexes []IndexDef
 	// BeforeWrite — yozishdan oldingi tekshiruv skripti (B67, Tengo; bo'sh - yo'q).
 	BeforeWrite string
+	// BeforeDelete - foydalanuvçi öçirişga belgilaşidan oldin; reject() belgilaşni töxtatadi.
+	BeforeDelete string
 	// OneC — 1C bilan sinxronlash e'loni (2026-12-07, onec_sync.go); nil - yo'q.
 	OneC *OneCSyncDef
 
@@ -616,6 +618,11 @@ type DocumentDef struct {
 	// BeforeWrite / PostQuestion — yozishdan oldingi tekshiruv va o'tkazishdan oldingi savol (B67, Tengo).
 	BeforeWrite  string
 	PostQuestion string
+	// BeforeDelete, BeforeUnpost - foydalanuvçi öçirişga belgilaşidan va ötkazişni bekor qilişidan oldin, reject() amalni
+	// töxtatadi (businesslogic/hooks.go). OnOpen - hujjat formasi oçilganda, OnChange muhitida.
+	BeforeDelete string
+	BeforeUnpost string
+	OnOpen       string
 	// ClosesPeriod (B57, 2026-12-01) — davr yopuvchi hujjat (1C "Закрытие месяца"): o'tkazishdan oldin ketma-ketlik
 	// tiklangan bo'lishi shart, o'tkazilgach taqiqlash sanasi hujjat sanasiga qo'yiladi; o'tkazishdan chiqarish
 	// faqat eng so'nggi yopilish uchun mumkin va avvalgi taqiqlash sanasini qaytaradi (oy qayta ochiladi).

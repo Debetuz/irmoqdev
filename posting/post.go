@@ -151,6 +151,9 @@ func Post(ctx context.Context, reg *metadata.SchemaRegistry, store storage.Engin
 		if err := storage.CheckSequence(ctx, store, in.Period); err != nil {
 			return nil, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
+		if err := checkUnposted(ctx, reg, store, in); err != nil {
+			return nil, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
+		}
 	}
 
 	maxAttempts := in.MaxAttempts
@@ -633,8 +636,8 @@ func postAttempt(ctx context.Context, reg *metadata.SchemaRegistry, store storag
 			return nil, false, fmt.Errorf("posting: %s: %w", in.Document.Name, err)
 		}
 		if cc, ok := tx.(storage.CommitChecker); ok {
-			cc.BeforeCommit(closing.recheck)
-		} else if err := closing.recheck(ctx, tx); errors.Is(err, storage.ErrTxRestart) {
+			cc.BeforeCommit(closing.underLock)
+		} else if err := closing.underLock(ctx, tx); errors.Is(err, storage.ErrTxRestart) {
 			rollback()
 			return nil, false, nil
 		} else if err != nil {

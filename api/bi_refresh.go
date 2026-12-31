@@ -173,7 +173,7 @@ func (s *Server) refreshDataset(ctx context.Context, ds *metadata.DatasetDef, in
 		return fail(err)
 	}
 	*meta = biSnapshotMeta{LoadedAt: s.now().UTC(), Rows: len(rows), Ms: time.Since(start).Milliseconds(), Sig: datasetSig(ds), By: by, Unmatched: unmatched}
-	if err := s.biSaveMeta(ctx, ds.Name, meta); err != nil {
+	if err := s.biSaveMeta(context.WithoutCancel(ctx), ds.Name, meta); err != nil { // qatorlar yozildi: maʼlumoti ham yozilsin
 		return nil, err
 	}
 	s.publishChange("dataset", ds.Name, "", "refresh", "")
@@ -515,7 +515,16 @@ func (s *Server) handleBIRefresh(w http.ResponseWriter, r *http.Request) {
 		}
 		in.FileName, in.File = body.File.Name, data
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), biRefreshTimeout)
+	jctx, end, err := s.jobs().begin(context.WithoutCancel(r.Context()), "dataset:"+ds.Name) // yopilişda kutiladi (shutdown.go)
+	if errors.Is(err, errJobRunning) {
+		err = fmt.Errorf("%w: Dataset.%s", errBIBusy, ds.Name)
+	}
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	defer end()
+	ctx, cancel := context.WithTimeout(jctx, biRefreshTimeout)
 	defer cancel()
 	meta, err := s.refreshDataset(ctx, ds, in, principalName(r))
 	if err != nil {
@@ -535,16 +544,32 @@ func (s *Server) tickDatasets(ctx context.Context, now time.Time, wg *sync.WaitG
 		if last, _ := s.jobSetting(ctx, "bi_last:"+ds.Name); last == minute {
 			continue
 		}
-		if err := s.setJobSetting(ctx, "bi_last:"+ds.Name, minute); err != nil {
+		jctx, end, berr := s.jobs().begin(context.WithoutCancel(ctx), "dataset:"+ds.Name) // yopilişda kutiladi (shutdown.go)
+		if errors.Is(berr, errJobsStopping) {
+			return
+		}
+		if err := s.setJobSetting(context.WithoutCancel(ctx), "bi_last:"+ds.Name, minute); err != nil {
 			log.Printf("dataset %s: %v", ds.Name, err)
+			if berr == nil {
+				end()
+			}
+			continue
+		}
+		if berr != nil {
+			log.Printf("dataset %s: %v", ds.Name, berr)
 			continue
 		}
 		wg.Add(1)
 		go func(ds *metadata.DatasetDef) {
 			defer wg.Done()
-			c, cancel := context.WithTimeout(ctx, biRefreshTimeout)
+			defer end()
+			c, cancel := context.WithTimeout(jctx, biRefreshTimeout)
 			defer cancel()
-			if m, err := s.refreshDataset(c, ds, nil, "schedule"); err != nil {
+			m, err := func() (m *biSnapshotMeta, err error) {
+				defer recoverJob("dataset "+ds.Name, &err)
+				return s.refreshDataset(c, ds, nil, "schedule")
+			}()
+			if err != nil {
 				log.Printf("dataset %s: yangilaş xatosi: %v", ds.Name, err)
 			} else {
 				log.Printf("dataset %s: yangilandi (%d qator, %d ms)", ds.Name, m.Rows, m.Ms)

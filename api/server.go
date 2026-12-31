@@ -25,6 +25,8 @@ import (
 type Server struct {
 	// lastSeen - oxirgi HTTP so'rov vaqti (UnixNano; idle.go).
 	lastSeen atomic.Int64
+	// inFlight - hozir bajarilayotgan HTTP sörovlar soni (yopiliş, shutdown.go).
+	inFlight atomic.Int64
 	// uiOpened - interfeys sahifasi (GET /) kamida bir marta so'ralgan (idle.go UIOpened).
 	uiOpened atomic.Bool
 	// gate - qayta ötkaziş va boşqa ötkazişlar bir vaqtda işlamasin (postgate.go).
@@ -220,6 +222,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/v1/documents/{name}/onec-choices", s.withAuth(s.handleDocumentOneCChoices))
 	mux.HandleFunc("POST /api/v1/documents/{name}/onec-sync", s.withAuth(s.handleDocumentOneCSync)) // 2026-12-07, 5-bosqich
 	mux.HandleFunc("POST /api/v1/documents/{name}/on-change", s.withAuth(s.handleDocumentOnChange))
+	mux.HandleFunc("POST /api/v1/documents/{name}/on-open", s.withAuth(s.handleDocumentOnOpen))
 	mux.HandleFunc("POST /api/v1/documents/{name}/compute", s.withAuth(s.handleDocumentCompute))
 	mux.HandleFunc("POST /api/v1/documents/{name}/command", s.withAuth(s.handleDocumentCommand))
 	mux.HandleFunc("GET /api/v1/documents/{name}/{id}/approval", s.withAuth(s.handleApprovalGet))
@@ -273,6 +276,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/reload", s.withAuth(s.handleConfiguratorReload))
 	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack))        // B48d
 	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))               // B52: Tengo ma'lumotnomasi
+	mux.HandleFunc("POST /api/v1/configurator/format", s.withAuth(s.handleFormatScript))          // O90: skriptni tekislaş
+	mux.HandleFunc("POST /api/v1/configurator/query", s.withAuth(s.handleOpenQuery))              // O91: sörovni konstruktorda oçiş
 	mux.HandleFunc("POST /api/v1/configurator/ai", s.withAuth(s.handleConfiguratorAI))            // B56
 	mux.HandleFunc("POST /api/v1/configurator/ai/apply", s.withAuth(s.handleConfiguratorAIApply)) // B56
 	// B55 taşqi kontur (faqat admin - authz ro'yxatida yöq marşrut).
@@ -344,7 +349,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/ai/actions/{id}/{action}", s.withAuth(s.handleAIAction))
 	mux.HandleFunc("POST /api/v1/configurator/debug", s.withAuth(s.handleDebugStart)) // B53: veb-otladchik
 	mux.HandleFunc("GET /api/v1/configurator/debug/source", s.withAuth(s.handleDebugSource))
+	mux.HandleFunc("GET /api/v1/configurator/debug/input", s.withAuth(s.handleDebugInput))
 	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}", s.withAuth(s.handleDebugState))
+	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}/vars", s.withAuth(s.handleDebugVars))
 	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/command", s.withAuth(s.handleDebugCommand))
 	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/eval", s.withAuth(s.handleDebugEval))
 	// Interfeys tillari (2026-09-19) — autentifikatsiyasiz: parol so'rovi ham tarjima qilinadi.

@@ -51,6 +51,21 @@ const DefaultAddr = "127.0.0.1:8080"
 // shutdownGrace - yopilişda oçiq sörovlar şunça kutiladi (qayta ötkaziş uçun - api.RepostShutdownWait).
 var shutdownGrace = 5 * time.Second
 
+// jobGrace - ketayotgan reglament işiga tugaş uçun beriladigan muddat, keyin u töxtatiladi (api.Server.Shutdown).
+var jobGrace = api.JobShutdownGrace
+
+// updateExitMax - yangilaşda eski jarayon boşlangan işni köpi bilan şunça kutadi: nazoratçi 60 soniyadan keyin yangisini
+// işga tuşiradi (internal/selfupdate, waitExit).
+const updateExitMax = 50 * time.Second
+
+// waitUpdateExit - jarayonni majburan tugatişdan oldin kutadi: kamida min, iş ketayotgan bölsa max gaça.
+func waitUpdateExit(busy func() string, min, max time.Duration) {
+	start := time.Now()
+	for time.Sleep(min); busy != nil && busy() != "" && time.Since(start) < max; {
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
 // metaTable — ilova darajasidagi xizmat jadvali. Foydalanuvchi jadvallari
 // har doim kind prefiksi bilan nomlanadi (catalog_, register_, ...), shuning
 // uchun to'qnashuv yo'q.
@@ -227,8 +242,8 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 		logf("avtomatik zaxira: har %s, papka %s, oxirgi %d ta saqlanadi", reg.App.Backup.Every, apiSrv.Backups.Dir, reg.App.Backup.KeepLast)
 	}
 	// Reglament ishlari (B28).
+	apiSrv.StartJobs(ctx)
 	if n := len(reg.ScheduledJobs); n > 0 {
-		apiSrv.StartJobs(ctx)
 		logf("reglament ishlari: %d ta", n)
 	}
 	// Outbox (2026-12-07).
@@ -243,6 +258,14 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 	}
 	if opts.Update != nil {
 		apiSrv.Update = opts.Update(reg, ln.Addr().String())
+		if h := apiSrv.Update; h != nil && h.Busy == nil {
+			h.Busy = func() string { // yuklab olinguniça boşlangan iş ham qayta işga tuşirişda uzilmasin
+				if apiSrv.WorkRunning() {
+					return "reglament yoki fon işi bajarilmoqda, tugaşini kuting"
+				}
+				return ""
+			}
+		}
 	}
 	srv := &http.Server{Handler: apiSrv.Routes(), ReadHeaderTimeout: 10 * time.Second}
 	srv.RegisterOnShutdown(apiSrv.StopLive) // B72: SSE ulanishlari Shutdown'ni kutib qolmasin
@@ -256,19 +279,10 @@ func Run(ctx context.Context, schema fs.FS, opts Options) error {
 
 	select {
 	case err := <-serveErr:
+		_ = apiSrv.Shutdown(srv, shutdownGrace, jobGrace, logf) // boşlangan işlar baza yopilişidan oldin tugasin
 		return fmt.Errorf("HTTP server to'xtadi: %w", err)
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
-		defer cancel()
-		err := srv.Shutdown(shutdownCtx)
-		if err != nil && apiSrv.RepostRunning() {
-			// Oyna yopildi, hujjatlar esa hali qayta ötkazilmoqda (0.56.2): yangi sörov olinmaydi, boşlangani tugatiladi.
-			logf("hujjatlarni qayta o'tkazish tugashi kutilmoqda")
-			if apiSrv.WaitRepost(api.RepostShutdownWait) {
-				err = nil
-			}
-		}
-		if err != nil {
+		if err := apiSrv.Shutdown(srv, shutdownGrace, jobGrace, logf); err != nil {
 			return fmt.Errorf("server to'xtatilmadi: %w", err)
 		}
 		<-serveErr
@@ -742,7 +756,10 @@ func mainArgs(ctx context.Context, schema fs.FS, locked bool, argv []string, hea
 		}
 		h.Exit = func() {
 			stop()
-			time.AfterFunc(5*time.Second, func() { os.Exit(0) }) // oyna (GUI) ochiq qolmasin
+			go func() {
+				waitUpdateExit(h.Busy, 5*time.Second, updateExitMax)
+				os.Exit(0) // oyna (GUI) ochiq qolmasin
+			}()
 		}
 		return h
 	}

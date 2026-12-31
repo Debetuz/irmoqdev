@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -88,7 +89,8 @@ form_commands:
 	if s, ok := sessionManager.Peek(token); !ok || !s.ExpiresAt.Equal(before.ExpiresAt) {
 		t.Errorf("taymer sessiya muddatini uzaytirdi: %v -> %v", before.ExpiresAt, s.ExpiresAt)
 	}
-	run(false, "tick") // tugma - foydalanuvçi özi
+	time.Sleep(30 * time.Millisecond) // Windows soati qadam bilan yuradi: bir qadamdagi ikki sörovning muddati teng çiqardi
+	run(false, "tick")                // tugma - foydalanuvçi özi
 	if s, _ := sessionManager.Peek(token); !s.ExpiresAt.After(before.ExpiresAt) {
 		t.Error("tugma sörovi sessiyani uzaytirişi kerak")
 	}

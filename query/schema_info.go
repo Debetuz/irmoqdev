@@ -1,6 +1,8 @@
 package query
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -34,6 +36,7 @@ type SchemaInfo struct {
 	Relations []RelationInfo `json:"relations"`
 	Functions []string       `json:"functions"`
 	Keywords  []string       `json:"keywords"`
+	Reserved  []string       `json:"reserved"` // qöştirnoqsiz nom böla olmaydigan sözlar
 }
 
 // keywordList — tilning kalit so'zlari (lexer/parser bilan bir xil ro'yxat emas —
@@ -53,6 +56,7 @@ func Schema(reg *metadata.SchemaRegistry) SchemaInfo {
 		out.Functions = append(out.Functions, f)
 	}
 	sort.Strings(out.Functions)
+	out.Reserved = slices.Sorted(maps.Keys(reserved))
 
 	names := func(m map[string]string) []string { // asl nomlar, alifbo tartibida
 		out := make([]string, 0, len(m))

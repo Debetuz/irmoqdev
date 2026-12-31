@@ -1,0 +1,147 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"runtime/debug"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Dasturni yopiş (O80, 2026-12-31): baza yopilişidan OLDIN boşlangan yozuvlar tugaydi. standalone.Run va server buyrug'i
+// (internal/apicmd) uçun bitta yöl.
+
+// JobShutdownGrace - ketayotgan reglament işiga tugaş uçun beriladigan muddat.
+const JobShutdownGrace = 10 * time.Second
+
+// answerGrace - iş tugagaç uning sörovi javobini yozib böliş uçun eng kam muddat.
+const answerGrace = 2 * time.Second
+
+var (
+	errJobsStopping = errors.New("dastur yopilmoqda, yangi iş boşlanmaydi")
+	errJobShutdown  = errors.New("dastur yopilgani uçun iş tugamay töxtatildi")
+	errWorkRunning  = errors.New("reglament yoki fon işi bajarilmoqda, tugaşini kuting")
+)
+
+// Shutdown - yangi sörov va işlarni töxtatadi, boşlanganini kutadi: oçiq sörovlarni grace, reglament işlarini jobGrace
+// (ikkalasi yopiliş boşlangan paytdan). Undan keyin iş bekor qilinadi: hisoblayotgan skript heç narsa yozmaydi, tarixda
+// sababi qoladi. Yozayotgani va qayta ötkaziş RepostShutdownWait gaça kutiladi: yarmida uzilsa hujjatlar ötkazilmagan holda
+// qoladi. Şundan keyin ham tugamagan iş bölsa - xato. Bazani çaqiruvçi yopadi.
+func (s *Server) Shutdown(hs *http.Server, grace, jobGrace time.Duration, logf func(string, ...any)) error {
+	return s.shutdown(hs, grace, jobGrace, RepostShutdownWait, logf)
+}
+
+func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration, logf func(string, ...any)) error {
+	end := time.Now().Add(limit)
+	s.jobs().refuse()
+	stopJobs := time.AfterFunc(jobGrace, func() { s.jobs().cancelAll(errJobShutdown) })
+	defer stopJobs.Stop()
+	shut := func(grace time.Duration) error {
+		ctx, cancel := context.WithTimeout(context.Background(), grace)
+		defer cancel()
+		err := hs.Shutdown(ctx)
+		if errors.Is(err, context.DeadlineExceeded) && s.inFlight.Load() == 0 {
+			// Faqat sörov yuborilmagan ulanişlar qoldi (brauzer ehtiyot uçun oçadi): http.Server ularni 5 soniyagaça band hisoblaydi.
+			return hs.Close()
+		}
+		return err
+	}
+	had := len(s.unfinished()) > 0 // iş grace tugagan paytda tugasa ham uning sörovi qayta tekşirilsin
+	err := shut(grace)
+	left := s.unfinished()
+	if len(left) == 0 && !had {
+		return err
+	}
+	if len(left) > 0 {
+		logf("boşlangan iş tugaşi kutilmoqda: %s", strings.Join(left, ", "))
+	}
+	for len(left) > 0 && time.Now().Before(end) {
+		time.Sleep(20 * time.Millisecond)
+		left = s.unfinished()
+	}
+	if len(left) > 0 {
+		return errors.Join(fmt.Errorf("%v ötdi, tugamagan iş qoldi: %s", limit, strings.Join(left, ", ")), err)
+	}
+	if err != nil { // sörovni şu iş uşlab turgan bölişi mumkin: endi javobi yoziladi. Boşqa sörov qolsa - xato qaytadi
+		err = shut(max(grace, answerGrace))
+	}
+	return err
+}
+
+// unfinished - yopilişda kutiladigan işlar: reglament işlari, dataset yangilaş, hujjatlarni qayta ötkaziş.
+func (s *Server) unfinished() []string {
+	out := s.jobs().names()
+	if s.RepostRunning() {
+		out = append(out, "hujjatlarni qayta ötkaziş")
+	}
+	return out
+}
+
+// WorkRunning - reglament, dataset, qayta ötkaziş yoki fon işi ketmoqda: dasturni yangilaş (qayta işga tuşiriş) mumkin emas.
+func (s *Server) WorkRunning() bool { return len(s.unfinished()) > 0 || s.bgJobs.busy() }
+
+type jobCtxKey struct{}
+
+// recoverJob - işdagi panic (skriptdan taşqarida) xatoga aylanadi: aks holda jadval goroutine'i butun dasturni yiqitardi.
+func recoverJob(name string, err *error) {
+	if p := recover(); p != nil {
+		log.Printf("%s: panic: %v\n%s", name, p, debug.Stack())
+		*err = fmt.Errorf("%w: %v", errInternal, p)
+	}
+}
+
+// begin - iş (yoki dataset yangilaş) boşlandi: end çaqirilgunça u ketayotgan hisoblanadi. Qaytgan ctx yopilişda bekor bölişi
+// mumkin (sababi errJobShutdown).
+func (st *jobState) begin(ctx context.Context, name string) (_ context.Context, end func(), err error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.stopping {
+		return nil, nil, errJobsStopping
+	}
+	if st.running[name] != nil {
+		return nil, nil, errJobRunning
+	}
+	ctx, cancel := context.WithCancelCause(context.WithValue(ctx, jobCtxKey{}, true))
+	st.running[name] = cancel
+	return ctx, func() {
+		cancel(nil)
+		st.mu.Lock()
+		delete(st.running, name)
+		st.mu.Unlock()
+	}, nil
+}
+
+func (st *jobState) refuse() {
+	st.mu.Lock()
+	st.stopping = true
+	st.mu.Unlock()
+}
+
+func (st *jobState) isRunning(name string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.running[name] != nil
+}
+
+func (st *jobState) names() []string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	out := make([]string, 0, len(st.running))
+	for n := range st.running {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (st *jobState) cancelAll(cause error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for _, cancel := range st.running {
+		cancel(cause)
+	}
+}

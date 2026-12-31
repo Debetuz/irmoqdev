@@ -285,3 +285,29 @@ form_commands:
 		t.Error("taymer kiriş oynasini oçdi")
 	}
 }
+
+// Çala kiritilgan sana xom qiymatda böş körinadi: u tugallanguniça taymer sörov yubormaydi va yozilganini öçirmaydi.
+func TestUI_FormTimerHalfDate(t *testing.T) {
+	a := startAppWith(t, func(dir string) {
+		doc := "kind: document\nname: Visit\nheader:\n  - {name: due, type: timestamp, optional: true}\n  - {name: n, type: int, optional: true}\n" +
+			"form_commands:\n  - name: live\n    every: 1s\n    button: false\n    script: |\n" +
+			"      set_header({n: 5, due: \"2026-03-01T10:00:00Z\"})\n"
+		if err := os.WriteFile(filepath.Join(dir, "documents", "visit.yaml"), []byte(doc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	p := newPage(t, a.url)
+	due, n := field("documents", "Visit", "due"), field("documents", "Visit", "n")
+	p.open("/")
+	p.do(`(() => { const real = window.fetch; window.tm = 0; window.tmHold = true;
+		window.fetch = async (u, o) => { if (String(u).includes("/command")) { tm++; while (tmHold) await new Promise((r) => setTimeout(r, 20)); } return real(u, o); }; })()`)
+	p.do(`location.hash = "#/document/Visit/new"`)
+	p.until("birinçi sörov yölda", `tm === 1`)
+	p.halfDate("sana", due)
+	p.do(`document.activeElement.blur(), window.tmHold = false, new Promise((r) => setTimeout(r, 2500))`)
+	if got := p.str(`tm + " " + (` + due + `).validity.badInput + " [" + (` + n + `).value + "]"`); got != "1 true []" {
+		t.Errorf("çala sana paytida: %s, kutilgan 1 true []", got)
+	}
+	p.do(`((e) => { e.value = ""; e.dispatchEvent(new Event("change", { bubbles: true })); })(` + due + `)`)
+	p.until("tozalangaç davom etadi", `(`+n+`).value === "5" && (`+due+`).value !== ""`)
+}

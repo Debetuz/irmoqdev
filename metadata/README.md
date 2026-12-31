@@ -764,7 +764,7 @@ sериализация formati** — mazmuni schemasiz emas:
   xato hisoblanadi.
 - **`code`** — chart ichida unikal, bo'sh bo'lmasligi kerak.
 - **`is_active`** — ko'rsatilmasa, default `true`.
-- **`off_balance: true`** - balansdan taşqari hisob (ijaraga olingan asosiy vosita, saqlaşga olingan tovar; 0.65). Belgi
+- **`off_balance: true`** - balansdan taşqari hisob (ijaraga olingan asosiy vosita, saqlaşga olingan tovar; 0.66). Belgi
   guruhda yoziladi va ostidagi hammasiga ötadi, bir guruhda ikki xil bölişi xato. Provodkada u yolğiz turişi mumkin
   (`entries.Journal.add({debit: "acc_001", amount: ...})`) yoki faqat özi kabi hisob bilan yozişadi. Balans hisobi har
   doim ikkala tomonni talab qiladi. Rejada bunday hisob bölmasa jadvallar ham, qoidalar ham avvalgidek.

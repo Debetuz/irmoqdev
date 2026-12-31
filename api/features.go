@@ -74,6 +74,26 @@ func (st featureState) dropObjects(kind string, list []map[string]any) []map[str
 	return out
 }
 
+// hiddenRefsJSON - dropObjects olib taşlaydigan obyektlarning qisqa tavsifi (keys). list huquq böyiça saralangan böladi,
+// yaşirin maydonlar (opsiya va hidden_fields) bu yerda ham çiqarilmaydi.
+func (s *Server) hiddenRefsJSON(p *principal, st featureState, kind, group string, list []map[string]any, keys ...string) []map[string]any {
+	out := []map[string]any{}
+	for _, it := range list {
+		name, _ := it["name"].(string)
+		if !st.objects[kind+"."+name] {
+			continue
+		}
+		m := map[string]any{}
+		for _, k := range keys {
+			m[k] = it[k]
+		}
+		out = append(out, m)
+	}
+	st.hideFields(kind, out, "fields")
+	s.maskMetadata(p, group, out, "fields")
+	return out
+}
+
 // hideFields - katalog (fields) va hujjat (header, sections) maydonlarini va forma guruhlaridagi nomlarini yaşiradi.
 func (st featureState) hideFields(kind string, list []map[string]any, fieldsKey string) {
 	if len(st.fields) == 0 {
