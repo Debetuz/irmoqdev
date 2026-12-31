@@ -1384,6 +1384,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
   commit, stash, revert or delete them. Before choosing a release number check
   that it is free on the server: `git ls-remote --tags origin`. After the branch is merged, remove
   the worktree (`git worktree remove`, never with `--force`).
+- **Claim a plan item before starting it (2026-12-31).** `bash scripts/band.sh
+  list` shows who works on what, `take O81` claims an item, `new "<text>"`
+  reserves the next free number across all branches and worktree folders. Never
+  pick a number by hand: two sessions once numbered different items O84.
 - Before building something new, read `docs/PATTERNS.md` (pattern -> code
   -> test index): the mechanism may already exist. When a change applies
   or changes a pattern, update its row (file and test name) in the same

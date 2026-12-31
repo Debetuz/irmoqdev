@@ -6971,7 +6971,7 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **YAML blokining çekinişi kalitdan sanaladi** (`|2`), faqat birinçi qatordan emas: aks holda köp qatorli satrning içi özgarardi.
 - **Qatorga kelingani bajariş paytida aniqlanadi** (`DebugFrame.First`), matndagi örni böyiça emas: `a } else { b` da b ham sanaladi.
 
-## Tekşiruv buyrug'i va git hook (2026-12-31)
+## Tekşiruv buyrug'i, git hook va bandlarni böliş (2026-12-31)
 
 - **Sabab - SI sessiyasining xarajati.** Tekşiruvni har sessiya özi yig'ardi: baza oçiş, testlarni bölaklaş, jurnaldan xatoni qidiriş.
   Endi bitta skript, çiqişi faqat xatolar: uzun jurnal modelga öqilmaydi.
@@ -6981,4 +6981,6 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **Hook testlarni yuritmaydi**, faqat bir neça soniyalik işlar: sekin hook `--no-verify` ga undaydi. Uzun tire faqat faylda
   köpaygan bölsa xato: eski matnda ular köp.
 - **`.gitattributes` faqat qobiq skriptlari uçun** (LF): `core.autocrlf=true` bölgan Windows'da CRLF hook işga tuşmaydi.
+- **Band kimniki ekani git'ning umumiy papkasida**, repozitoriyda emas: commit va push'siz darhol hamma papkaga körinadi. Kamçiligi:
+  faqat bitta kompyuterda işlaydi. Egasi - şoxça, çunki papkalar (`seans-N`) qayta işlatiladi.
 - Test: `internal/devtools/devtools_test.go` (haqiqiy git, vaqtinçalik repozitoriy).

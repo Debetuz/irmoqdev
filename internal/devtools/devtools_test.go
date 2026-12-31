@@ -1,4 +1,5 @@
-// Package devtools - faqat test: git hook'lar (.githooks, scripts/check.sh) vaqtinçalik repozitoriyda, haqiqiy git orqali tekşiriladi.
+// Package devtools - faqat test: git hook'lar (.githooks, scripts/check.sh) va reja bandlarini böliş (scripts/band.sh)
+// vaqtinçalik repozitoriyda, haqiqiy git orqali tekşiriladi.
 package devtools
 
 import (
@@ -69,7 +70,7 @@ func newRepo(t *testing.T) repo {
 		t.Skip("git topilmadi")
 	}
 	r := repo{t, filepath.Join(t.TempDir(), "asosiy")}
-	for _, f := range []string{".githooks/pre-commit", ".githooks/commit-msg", "scripts/check.sh"} {
+	for _, f := range []string{".githooks/pre-commit", ".githooks/commit-msg", "scripts/check.sh", "scripts/band.sh"} {
 		b, err := os.ReadFile(filepath.Join("..", "..", f))
 		if err != nil {
 			t.Fatal(err)
@@ -85,6 +86,7 @@ func newRepo(t *testing.T) repo {
 	r.must("init", "-q", "-b", "main")
 	r.must("config", "user.name", "Sinov")
 	r.must("config", "user.email", "sinov@example.com")
+	r.must("config", "alias.band", "!bash scripts/band.sh")
 	r.must("add", "-A")
 	r.must("commit", "-q", "-m", "boş")
 	r.must("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -119,4 +121,37 @@ func TestGitHooks(t *testing.T) {
 	for _, msg := range []string{"Iş\n\nCo-Authored-By: Kimdir <a@example.com>", "Iş\n\n\U0001F916 Generated with X", "Iş \u2014 tire"} {
 		r.refused("XATO: commit xabarida", "commit", "--allow-empty", "-m", msg)
 	}
+}
+
+func TestPlanItems(t *testing.T) {
+	a := newRepo(t)
+	a.must("switch", "-q", "-c", "birinçi")
+	b := repo{t, filepath.Join(filepath.Dir(a.dir), "ikkinçi")}
+	a.must("worktree", "add", "-q", "-b", "ikkinçi", b.dir, "main")
+
+	// Boşqa papkada hali commit qilinmagan raqam ham band.
+	b.write(planFile, "- [ ] O7. Birinçi iş\n- [ ] O20. Yozilyapti\n")
+	if out := a.must("band", "new", "Yangi iş"); strings.TrimSpace(out) != "O21" {
+		t.Fatalf("O21 kutilgan: %s", out)
+	}
+	if out := b.must("band", "new", "Yana biri"); strings.TrimSpace(out) != "O22" {
+		t.Fatalf("O22 kutilgan: %s", out)
+	}
+
+	a.must("band", "take", "O7")
+	b.refused("O7 band: birinçi", "band", "take", "O7")
+	b.refused("sizniki emas", "band", "free", "O7")
+	b.refused("yopilgan", "band", "take", "O8")
+	b.refused("rejada yöq", "band", "take", "O99")
+	if out := b.must("band", "list"); !strings.Contains(out, "O7  birinçi") || !strings.Contains(out, "O23") {
+		t.Fatalf("röyxat: %s", out)
+	}
+
+	// Birinçi sessiyaning papkasi boşqa şoxçaga ötdi, eski şoxçasi main'da: band eskirgan, uni oliş mumkin.
+	a.must("switch", "-q", "main")
+	b.must("band", "take", "O7")
+	a.must("switch", "-q", "birinçi")
+	a.refused("O7 band: ikkinçi", "band", "take", "O7")
+	b.must("band", "free", "O7")
+	a.must("band", "take", "O7")
 }

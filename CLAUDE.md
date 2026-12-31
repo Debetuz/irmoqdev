@@ -66,6 +66,8 @@ litsenziya kaliti, bulut varianti, NSFO.
   - main'ga navbat bilan qöşiladi; relizni bir vaqtda faqat bitta sessiya çiqaradi;
   - şoxça main'ga kirgaç, papka yopiladi: Ibrohimdan sörab, `git worktree remove <papka>` (`--force` siz, Explorer'dan
     emas). Oldin `git status --ignored` ni qarang: git kuzatmaydigan fayllar (`apps/`, `dist/`, baza) ham öçadi. Şoxça qoladi.
+- Reja bandini boşlaşdan oldin band qiling: `bash scripts/band.sh take O81`; yangi band raqami - `band.sh new "<matn>"`
+  (raqamni özingiz tanlamang: boşqa papkadagi hali qöşilmagan band bilan töqnaşadi).
 - Commit, push, reliz - faqat Ibrohim söraganda. Muallif `IRMOQ Dev`, SI belgisi (Co-Authored-By) yöq.
 - Çat - özbek KIRILL yozuvida. Hujjat, commit, CHANGELOG, yangi izohlar - yangi lotin (ş ç ö ğ ʼ).
 - Bitta özgariş - bitta commit; xato avval yiqiladigan test bilan körsatiladi, keyin tuzatiladi.
