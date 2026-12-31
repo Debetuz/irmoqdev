@@ -25,6 +25,8 @@ import (
 type Server struct {
 	// lastSeen - oxirgi HTTP so'rov vaqti (UnixNano; idle.go).
 	lastSeen atomic.Int64
+	// inFlight - hozir bajarilayotgan HTTP sörovlar soni (yopiliş, shutdown.go).
+	inFlight atomic.Int64
 	// uiOpened - interfeys sahifasi (GET /) kamida bir marta so'ralgan (idle.go UIOpened).
 	uiOpened atomic.Bool
 	// gate - qayta ötkaziş va boşqa ötkazişlar bir vaqtda işlamasin (postgate.go).

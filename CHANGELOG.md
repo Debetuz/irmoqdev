@@ -21,6 +21,7 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   kutiladi, ulgurmasa töxtatiladi: natijasi yozilmaydi, sababi iş tarixida körinadi. Yozayotgan iş va qayta ötkaziş
   10 daqiqagaça kutiladi; şundan keyin ham tugamasa, dastur xato bilan yopiladi va nima qolgani aytiladi. Qölda işga tuşirilgan iş
   sahifa yopilib uzilsa ham tarixga yoziladi.
+- Brauzer ehtiyot uçun oçib qöygan böş ulaniş sabab dastur yopilganda "server to'xtatilmadi" xatosi endi çiqmaydi.
 - Windows xizmati ham şu tugaşni kutadi (avval 20 soniyadan keyin jarayon uzilardi), `service stop` va `uninstall` esa xizmat haqiqatan
   töxtaguniça.
 - Reglament, dataset yoki fon işi ketayotganda dasturni yangilaş rad etiladi (409 `work_running`): qayta işga tuşiriş uni uzardi.

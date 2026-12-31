@@ -18,6 +18,9 @@ import (
 // JobShutdownGrace - ketayotgan reglament işiga tugaş uçun beriladigan muddat.
 const JobShutdownGrace = 10 * time.Second
 
+// answerGrace - iş tugagaç uning sörovi javobini yozib böliş uçun eng kam muddat.
+const answerGrace = 2 * time.Second
+
 var (
 	errJobsStopping = errors.New("dastur yopilmoqda, yangi iş boşlanmaydi")
 	errJobShutdown  = errors.New("dastur yopilgani uçun iş tugamay töxtatildi")
@@ -37,13 +40,18 @@ func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration,
 	s.jobs().refuse()
 	stopJobs := time.AfterFunc(jobGrace, func() { s.jobs().cancelAll(errJobShutdown) })
 	defer stopJobs.Stop()
-	shut := func() error {
+	shut := func(grace time.Duration) error {
 		ctx, cancel := context.WithTimeout(context.Background(), grace)
 		defer cancel()
-		return hs.Shutdown(ctx)
+		err := hs.Shutdown(ctx)
+		if errors.Is(err, context.DeadlineExceeded) && s.inFlight.Load() == 0 {
+			// Faqat sörov yuborilmagan ulanişlar qoldi (brauzer ehtiyot uçun oçadi): http.Server ularni 5 soniyagaça band hisoblaydi.
+			return hs.Close()
+		}
+		return err
 	}
 	had := len(s.unfinished()) > 0 // iş grace tugagan paytda tugasa ham uning sörovi qayta tekşirilsin
-	err := shut()
+	err := shut(grace)
 	left := s.unfinished()
 	if len(left) == 0 && !had {
 		return err
@@ -58,8 +66,8 @@ func (s *Server) shutdown(hs *http.Server, grace, jobGrace, limit time.Duration,
 	if len(left) > 0 {
 		return errors.Join(fmt.Errorf("%v ötdi, tugamagan iş qoldi: %s", limit, strings.Join(left, ", ")), err)
 	}
-	if err != nil { // sörovni şu iş uşlab turgan bölişi mumkin: endi javobi yozildi. Boşqa sörov qolsa - xato qaytadi
-		err = shut()
+	if err != nil { // sörovni şu iş uşlab turgan bölişi mumkin: endi javobi yoziladi. Boşqa sörov qolsa - xato qaytadi
+		err = shut(max(grace, answerGrace))
 	}
 	return err
 }

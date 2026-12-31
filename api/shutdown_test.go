@@ -140,7 +140,7 @@ func TestShutdown_Unfinished(t *testing.T) {
 		t.Fatal(err)
 	}
 	in, out := make(chan struct{}), make(chan struct{})
-	hs := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(http.ResponseWriter, *http.Request) { close(in); <-out })}
+	hs := &http.Server{ReadHeaderTimeout: time.Second, Handler: srv.touchMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { close(in); <-out }))}
 	go func() { _ = hs.Serve(ln) }()
 	defer close(out)
 	go func() {
@@ -152,6 +152,33 @@ func TestShutdown_Unfinished(t *testing.T) {
 	time.AfterFunc(150*time.Millisecond, srv.gate.end)
 	if err := srv.shutdown(hs, 50*time.Millisecond, time.Second, 10*time.Second, t.Logf); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("boşqa sörov hali oçiq: %v", err)
+	}
+}
+
+// Oçilgan, lekin sörov yuborilmagan ulaniş (brauzer ehtiyot uçun oçadi) yopilişga xato emas: http.Server uni 5 soniyagaça
+// band hisoblaydi.
+func TestShutdown_UnusedConnection(t *testing.T) {
+	var srv *Server
+	testServerSQLiteDemoWith(t, nil, func(s *Server) { srv = s })
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := make(chan struct{})
+	hs := &http.Server{Handler: srv.Routes(), ReadHeaderTimeout: time.Minute, ConnState: func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			close(seen)
+		}
+	}}
+	go func() { _ = hs.Serve(ln) }()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	<-seen
+	if err := srv.shutdown(hs, 50*time.Millisecond, time.Second, time.Second, t.Logf); err != nil {
+		t.Errorf("yopiliş: %v", err)
 	}
 }
 

@@ -6919,6 +6919,8 @@ Qayta ötkaziş faqat oçiq HTTP sörov bölsa kutilardi, jadval böyiça boşla
 - **Çegara**: jarayon majburan öldirilsa yoki tok öçsa, tarix baribir yozilmaydi.
 - **Umumiy muddat bitta** (`RepostShutdownWait`): HTTP, iş va qayta ötkaziş uçun alohida qöşilmaydi. Tugamagan iş yoki boşqa oçiq sörov
   qolsa `Shutdown` xato qaytaradi, jim emas.
+- **Ulaniş emas, sörov sanaladi** (`inFlight`): `http.Server.Shutdown` sörov yuborilmagan yangi ulanişni 5 soniyagaça band deb kutadi va
+  xato qaytaradi. Bajarilayotgan sörov qolmagan bölsa ulanişlar yopiladi, xato yöq.
 - **Xizmat va yangilaş ham kutadi**: Windows xizmati `StopPending` holatini `CheckPoint` bilan yangilab turadi (`internal/winsvc`), yangilaş
   esa iş ketayotganda rad etiladi (`WorkRunning`). Windows özi öçayotganda xizmatga beriladigan vaqtni tizim belgilaydi.
 - **Bekor qiliş skriptga ham yetadi**: `background: true` bölmagan işlov ham reglament işida töxtatiladi. Oddiy (foydalanuvçi oçgan) işlovda
