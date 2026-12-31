@@ -1591,7 +1591,7 @@
   "exchange.met_open": "Open",
   "exchange.met_seen": "Reviewed",
   "exchange.met_seen_all": "All reviewed",
-  "exchange.met_cut": "The table section is too large, its differences were not saved.",
+  "exchange.met_cut": "The difference is too large, it was not saved in full.",
   "exchange.met_found": "Conflicting edits: {n}",
   "pick.button": "Pick",
   "pick.title": "Pick: {name}",

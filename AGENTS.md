@@ -540,7 +540,10 @@ and vet steps. Failed tests are printed as annotations on the run page.
    changed again by the sender, so a later local edit stays. A group repost
    is not an edit: it is logged as `storage.ChangeOriginRepost`, still sent,
    but ignored by `seq` and by conflicts. All of this is
-   decided in one place, `exchangeChoose`. `api/exchange.go` builds messages with the CURRENT full state
+   decided in one place, `exchangeChoose`. Never apply a message whose
+   `received` is below `AckedUpto` (built before the sender took our newer
+   message), and never write over a version other than the compared one
+   (`errExchangeMoved` compares again). `api/exchange.go` builds messages with the CURRENT full state
    of changed objects (registers are never sent: documents are re-posted on
    the receiver - unpost, write, post), acknowledgements move by sequence
    numbers, unchanged objects are skipped, PostgreSQL serializes change

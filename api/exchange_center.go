@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -25,16 +26,20 @@ import (
 // Markaz belgilanmagan ikki bazada avvalgi qoida: oxirgi qöllangan xabar yutadi (storage.WithChangeEcho).
 //
 // Yengilgan mazmun yöqolmaydi: ikkala bazadagi farq `exchange/<reja>/met/<id>` sozlamasiga yoziladi va almaşuv sahifasida turadi,
-// toki administrator körib çiqdi demaguniça. Yozuv narigi bazaga obyektning özi bilan boradi (exMessage.Met).
+// toki administrator körib çiqdi demaguniça. Yozuv narigi bazaga xabar bilan boradi (exMessage.Met) va obyektlardan ALOHIDA
+// tasdiqlanadi: obyekt narigi bazaga yozuvdan oldin yetib borgan bölişi mumkin.
 
 const (
-	exchangeMetLimit = 200       // bitta rejada saqlanadigan yozuvlar, eskisi öçiriladi
-	exchangeMetBytes = 128 << 10 // bitta yozuvdagi farq; katta hujjatda faqat sarlavha qoladi (Cut)
+	exchangeMetLimit   = 1000     // bitta rejada saqlanadigan yozuvlar, ortig'i öçiriladi (trimMets)
+	exchangeMetBytes   = 64 << 10 // bitta yozuv; kattasining farqi qisqartiriladi (Cut)
+	exchangeMetPayload = 4 << 20  // bitta xabardagi yozuvlar, qolgani keyingisida
 )
 
 var (
 	errExchangeNoCenter   = errors.New("uç va undan köp baza faqat markaz orqali almaşadi: bittasida «Bu baza - markaz» belgisi bölsin, qolganlari faqat unga ulansin")
 	errExchangeTwoCenters = errors.New("ikkala baza ham markaz deb belgilangan: belgini bittasida qoldiring")
+	// Solişturilgan mazmun yozilgunça özgardi: qaror eskirgan, xabar qaytadan soliştiriladi (exchangeApply).
+	errExchangeMoved = fmt.Errorf("almaşuv paytida yozuv özgardi, qayta urinib köring: %w", storage.ErrStaleState)
 )
 
 // exMet - uçraşgan tahrir: Kept bazasining mazmuni qoldi, Lost bazasiniki almaştirildi.
@@ -51,9 +56,10 @@ type exMet struct {
 	// Farq: old - yengilgan, new - qolgan qiymat.
 	Fields   []fieldChange `json:"fields"`
 	Sections []sectionDiff `json:"sections"`
-	Cut      bool          `json:"cut,omitempty"` // jadval qismlari katta, saqlanmadi
+	Cut      bool          `json:"cut,omitempty"` // farq katta, töliq saqlanmadi
 	Seen     bool          `json:"seen,omitempty"`
-	// Node, Seq - yozuv şu bazada tuzilgan: Node tuguni şu bazaning Seq özgarişini tasdiqlamaguniça unga ham yuboriladi.
+	// Node, Seq - yozuv şu bazada tuzilgan: Node tuguni Seq ni tasdiqlamaguniça (exNode.MetAcked) unga ham yuboriladi.
+	// Seq - yozuvning öz raqami (exNode.MetSeq), obyekt özgarişiniki emas.
 	Node string `json:"node,omitempty"`
 	Seq  int64  `json:"seq,omitempty"`
 }
@@ -121,19 +127,29 @@ func (s *Server) exchangeChoose(ctx context.Context, self exSelf, node *exNode, 
 		if take.keep {
 			kept, lost, keptBy, lostBy = lost, kept, lostBy, keptBy
 		}
-		m, err := s.newMet(node, kept, lost)
+		if seq <= node.AckedUpto { // tugun yaratilişidan oldingi özgariş: narigi baza uni xabarda körmaydi (exObject.Seq = 0)
+			seq = 0
+		}
+		theirs := int64(-1) // eski platforma yuborgan
+		if o.Seq != nil {
+			theirs = *o.Seq
+		}
+		if take.keep {
+			seq, theirs = theirs, seq
+		}
+		m, err := s.newMet(node, kept, lost, theirs, seq)
 		if err != nil {
 			return nil, err
 		}
-		m.Kept, m.Lost, m.Seq = keptBy, lostBy, seq
+		m.Kept, m.Lost = keptBy, lostBy
 		take.met = m
 		out[o.ID] = take
 	}
 	return out, nil
 }
 
-// ownChange - obyektning yuboruvçi xabarni tuzayotganda bilmagan özgarişi: seq - yuboruvçining özi olib kelmagan oxirgisi (yöq bölsa 0),
-// theirs - eng oxirgisini yuboruvçi olib kelgan.
+// ownChange - obyektning yuboruvçi xabarni tuzayotganda bilmagan özgarişi: seq - oxirgisi (yöq bölsa 0), theirs - eng oxirgisini
+// yuboruvçining özi olib kelgan: undan oldingi tahrirning taqdiri öşanda hal bölgan, seq ham 0.
 type ownChange struct {
 	seq    int64
 	theirs bool
@@ -158,11 +174,11 @@ func (s *Server) exchangeOwnChanges(ctx context.Context, node *exNode, msg *exMe
 			if !came[c.ObjectID] || c.Origin == storage.ChangeOriginRepost { // qayta ötkaziş - tahrir emas
 				continue
 			}
-			x := out[c.ObjectID]
-			if x.theirs = c.Origin == node.Code; !x.theirs {
-				x.seq = c.Seq
+			if c.Origin == node.Code {
+				out[c.ObjectID] = ownChange{theirs: true}
+			} else {
+				out[c.ObjectID] = ownChange{seq: c.Seq}
 			}
-			out[c.ObjectID] = x
 		}
 		if len(chs) < exchangeBatchLimit {
 			return out, nil
@@ -171,12 +187,11 @@ func (s *Server) exchangeOwnChanges(ctx context.Context, node *exNode, msg *exMe
 	}
 }
 
-// newMet - ikki mazmun farqi. id mazmundan hosil böladi: bitta uçraşuvni ikkala baza alohida sezsa ham yozuv bitta qoladi.
-func (s *Server) newMet(node *exNode, kept, lost exObject) (*exMet, error) {
+// newMet - ikki mazmun farqi. id ikkala mazmun va ikkala bazadagi tahrir raqamidan hosil böladi: bitta uçraşuvni ikkala baza
+// alohida sezsa ham (orada hujjat qayta ötkazilgan bölsa ham) yozuv bitta qoladi.
+func (s *Server) newMet(node *exNode, kept, lost exObject, keptSeq, lostSeq int64) (*exMet, error) {
 	sum := sha256.New()
-	for _, x := range []exObject{kept, lost} {
-		fmt.Fprintf(sum, "%s\n%v\n%s\n", x.ID, x.Fields["updated_at"], x.canon())
-	}
+	fmt.Fprintf(sum, "%s\n%d\n%s\n%d\n%s\n", kept.ID, keptSeq, kept.canon(), lostSeq, lost.canon())
 	m := &exMet{ID: hex.EncodeToString(sum.Sum(nil))[:32], Kind: kept.Kind, Object: kept.Object, ObjectID: kept.ID, Node: node.Code, At: time.Now().UTC(),
 		Sections: []sectionDiff{}}
 	if kept.Kind == "document" {
@@ -204,10 +219,37 @@ func (s *Server) newMet(node *exNode, kept, lost exObject) (*exMet, error) {
 			m.Sections = append(m.Sections, sd)
 		}
 	}
-	if b, err := json.Marshal(m.Sections); err != nil || len(b) > exchangeMetBytes {
-		m.Sections, m.Cut = []sectionDiff{}, true
-	}
+	m.shrink()
 	return m, nil
+}
+
+// shrink - katta yozuv: avval jadval qismlari, keyin uzun matnlarning oxiri taşlanadi.
+func (m *exMet) shrink() {
+	fits := func() bool {
+		b, err := json.Marshal(m)
+		return err == nil && len(b) <= exchangeMetBytes
+	}
+	if fits() {
+		return
+	}
+	m.Sections, m.Cut = []sectionDiff{}, true
+	for _, limit := range []int{1000, 50} {
+		if fits() {
+			return
+		}
+		cut := func(v any) any {
+			if r := []rune(fmt.Sprint(v)); v != nil && len(r) > limit {
+				return string(r[:limit]) + "..."
+			}
+			return v
+		}
+		for i, f := range m.Fields {
+			m.Fields[i].Old, m.Fields[i].New = cut(f.Old), cut(f.New)
+		}
+	}
+	if !fits() {
+		m.Fields = []fieldChange{}
+	}
 }
 
 // fieldOrder - sarlavha maydonlari sxemadagi tartibda va jadval qismlari (farqni körsatiş uçun).
@@ -227,21 +269,34 @@ func fieldOrder(reg *metadata.SchemaRegistry, kind, object string) (order, secti
 	return append(order, "deleted"), sections
 }
 
-// saveMets - yozuvlar xabar bilan bitta tranzaksiyada, lockNodes dan keyin. Bori (körib çiqilgani ham) almaştirilmaydi.
-func saveMets(ctx context.Context, tx storage.Tx, plan string, list []exMet) (added int, err error) {
+// saveMets - yozuvlar changeNode içida, xabar bilan bitta tranzaksiyada saqlanadi. own - şu bazada sezilganlari: narigi bazaga
+// yuborişga raqam oladi. msg.Met - narigi bazaniki, avval olingani (körib çiqilgan va töplamdan tuşgan bölişi mumkin) qayta kirmaydi.
+func saveMets(ctx context.Context, tx storage.Tx, plan string, n *exNode, own []exMet, msg *exMessage) (added int, err error) {
 	ts, ok := tx.(storage.SettingsStore)
-	if !ok || len(list) == 0 {
+	if !ok {
 		return 0, nil
 	}
-	if len(list) > exchangeMetLimit {
-		list = list[:exchangeMetLimit]
+	list := own
+	for _, m := range msg.Met {
+		if m.Seq == 0 || m.Seq > n.MetReceived {
+			m.Seq = 0
+			list = append(list, m)
+		}
 	}
+	n.MetReceived = max(n.MetReceived, msg.MetUpto)
 	for _, m := range list {
+		if added == exchangeMetLimit { // bundan ortiği baribir öçiriladi; öziniki birinçi turadi
+			break
+		}
 		key := metPrefix(plan) + m.ID
 		if _, ok, err := ts.Setting(ctx, key); err != nil {
 			return added, err
 		} else if ok {
 			continue
+		}
+		if m.Node != "" { // vaqt tamğasi: tugun öçirilib qayta qöşilsa ham raqam ösib boradi
+			n.MetSeq = max(n.MetSeq+1, time.Now().UnixMicro())
+			m.Seq = n.MetSeq
 		}
 		if err := writeSetting(ctx, ts, key, m); err != nil {
 			return added, err
@@ -251,19 +306,65 @@ func saveMets(ctx context.Context, tx storage.Tx, plan string, list []exMet) (ad
 	return added, nil
 }
 
-// checkMet - narigi bazadan kelgan yozuv: kalit va obyekt nomi xabarga işonib olinmaydi.
-func checkMet(plan *metadata.ExchangePlanDef, m exMet) (exMet, error) {
-	if !exchangeIDRe.MatchString(m.ID) || !exchangeIDRe.MatchString(m.ObjectID) || !plan.Has(m.Kind, m.Object) {
-		return m, fmt.Errorf("xabarda notöğri uçraşgan tahrir yozuvi (%s.%s %q)", m.Kind, m.Object, m.ObjectID)
+// checkMets - narigi bazadan kelgan yozuvlar: kalit, obyekt nomi, vaqt va hajm xabarga işonib olinmaydi.
+func checkMets(plan *metadata.ExchangePlanDef, list []exMet) ([]exMet, error) {
+	out := make([]exMet, 0, len(list))
+	now := time.Now().UTC()
+	for _, m := range list {
+		if !exchangeIDRe.MatchString(m.ID) || !exchangeIDRe.MatchString(m.ObjectID) || !exchangeCodeRe.MatchString(m.Kept) || !exchangeCodeRe.MatchString(m.Lost) {
+			return nil, fmt.Errorf("xabarda notöğri uçraşgan tahrir yozuvi (%s.%s %q)", m.Kind, m.Object, m.ObjectID)
+		}
+		if !plan.Has(m.Kind, m.Object) { // orada rejadan çiqarilgan: butun almaşuvni töxtatib qöymasin
+			continue
+		}
+		if m.At.After(now) {
+			m.At = now
+		}
+		if m.Fields == nil {
+			m.Fields = []fieldChange{}
+		}
+		if m.Sections == nil {
+			m.Sections = []sectionDiff{}
+		}
+		for i := range m.Sections {
+			x := &m.Sections[i]
+			if x.Added == nil {
+				x.Added = []map[string]any{}
+			}
+			if x.Removed == nil {
+				x.Removed = []map[string]any{}
+			}
+			if x.Changed == nil {
+				x.Changed = []rowChange{}
+			}
+			for j := range x.Changed {
+				if x.Changed[j].Fields == nil {
+					x.Changed[j].Fields = []fieldChange{}
+				}
+			}
+		}
+		m.shrink()
+		m.Seen, m.Node = false, ""
+		out = append(out, m)
 	}
-	if m.Fields == nil {
-		m.Fields = []fieldChange{}
+	return out, nil
+}
+
+// rewriteMets - bazadagi yozuvlarni özgartiradi (lockNodes ostida). list qulfdan oldin öqilgan: orada öçirilgani tiklanmaydi.
+func rewriteMets(ctx context.Context, ts storage.SettingsStore, plan string, list []exMet, fn func(m *exMet)) error {
+	for _, m := range list {
+		key := metPrefix(plan) + m.ID
+		if _, ok, err := ts.Setting(ctx, key); err != nil {
+			return err
+		} else if !ok {
+			continue
+		}
+		fn(&m)
+		if err := writeSetting(ctx, ts, key, m); err != nil {
+			return err
+		}
 	}
-	if m.Sections == nil {
-		m.Sections = []sectionDiff{}
-	}
-	m.Seen, m.Node, m.Seq = false, "", 0
-	return m, nil
+	return nil
 }
 
 // exchangeMets - rejaning yozuvlari, yangisi birinçi.
@@ -297,28 +398,45 @@ func (s *Server) exchangeMets(ctx context.Context, plan string) ([]exMet, error)
 	return out, nil
 }
 
-// outgoingMets - n tuguniga yuboriladigan yozuvlar: qolgan mazmun ham şu xabarda ketadi yoki tasdiqlanmagan.
-func (s *Server) outgoingMets(ctx context.Context, plan string, n *exNode) ([]exMet, error) {
-	list, err := s.exchangeMets(ctx, plan)
+// outgoingMets - n tuguni hali tasdiqlamagan yozuvlar, eskisi birinçi, va ular yetib borgan raqam. Hajmi çegaradan oşsa davomi
+// keyingi xabarda ketadi.
+func (s *Server) outgoingMets(ctx context.Context, plan *metadata.ExchangePlanDef, n *exNode) ([]exMet, int64, error) {
+	list, err := s.exchangeMets(ctx, plan.Name)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Seq < list[j].Seq })
 	var out []exMet
+	size, upto := 0, n.MetAcked
 	for _, m := range list {
-		if m.Node == n.Code && (m.Seq > n.AckedUpto || n.FullPending) {
-			out = append(out, m)
+		if m.Node != n.Code || m.Seq <= n.MetAcked || !plan.Has(m.Kind, m.Object) {
+			continue
 		}
+		b, err := json.Marshal(m)
+		if err != nil {
+			return nil, 0, err
+		}
+		if size += len(b); size > exchangeMetPayload {
+			return out, upto, nil
+		}
+		upto = m.Seq
+		m.Node, m.Seen = "", false
+		out = append(out, m)
 	}
-	return out, nil
+	return out, n.MetSeq, nil
 }
 
-// trimMets - eng yangi exchangeMetLimit ta yozuv qoladi.
+// trimMets - exchangeMetLimit ta yozuv qoladi: avval körib çiqilganlari, keyin eng eskilari öçiriladi.
 func (s *Server) trimMets(ctx context.Context, plan string) {
 	list, err := s.exchangeMets(ctx, plan)
 	if err != nil || len(list) <= exchangeMetLimit {
 		return
 	}
+	sort.SliceStable(list, func(i, j int) bool { return !list[i].Seen && list[j].Seen })
 	_ = s.inTx(ctx, func(tx storage.Tx) error {
+		if _, err := lockNodes(ctx, tx); err != nil {
+			return err
+		}
 		for _, m := range list[exchangeMetLimit:] {
 			if err := storage.DropSetting(ctx, tx, metPrefix(plan)+m.ID); err != nil {
 				return err
@@ -341,27 +459,19 @@ func (s *Server) handleExchangeMetSeen(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	found := id == ""
+	list = slices.DeleteFunc(list, func(m exMet) bool { return id != "" && m.ID != id })
+	if id != "" && len(list) == 0 {
+		writeError(w, fmt.Errorf("%w: uçraşgan tahrir %q", storage.ErrNotFound, id))
+		return
+	}
 	err = s.inTx(ctx, func(tx storage.Tx) error {
 		ts, err := lockNodes(ctx, tx)
 		if err != nil {
 			return err
 		}
-		for _, m := range list {
-			if id != "" && m.ID != id {
-				continue
-			}
-			found = true
-			m.Seen = true // yozuv qoladi: narigi baza şu uçraşuvni keyinroq yuborsa u qayta çiqmasin
-			if err := writeSetting(ctx, ts, metPrefix(plan.Name)+m.ID, m); err != nil {
-				return err
-			}
-		}
-		return nil
+		// Yozuv qoladi: narigi baza şu uçraşuvni keyinroq yuborsa u qayta çiqmasin.
+		return rewriteMets(ctx, ts, plan.Name, list, func(m *exMet) { m.Seen = true })
 	})
-	if err == nil && !found {
-		err = fmt.Errorf("%w: uçraşgan tahrir %q", storage.ErrNotFound, id)
-	}
 	if err != nil {
 		writeError(w, err)
 		return

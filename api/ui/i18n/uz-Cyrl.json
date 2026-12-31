@@ -1591,7 +1591,7 @@
   "exchange.met_open": "Очиш",
   "exchange.met_seen": "Кўриб чиқилди",
   "exchange.met_seen_all": "Ҳаммаси кўриб чиқилди",
-  "exchange.met_cut": "Жадвал қисми жуда катта, фарқи сақланмади.",
+  "exchange.met_cut": "Фарқ жуда катта, тўлиқ сақланмади.",
   "exchange.met_found": "Учрашган таҳрирлар: {n}",
   "pick.button": "Танлаш",
   "pick.title": "Танлаш: {name}",

@@ -3498,13 +3498,14 @@ async function versionsBlock(kind, meta, versions, opts = {}) {
   });
   const secBlock = (sd) => {
     const defs = secOf(sd.name).fields;
-    const rowText = (row) => defs.map((f) => row[f.name] === undefined || row[f.name] === null || row[f.name] === "" ? null : `${fieldLbl(f)}: ${fmt(f, row[f.name], secRefs[sd.name])}`)
-      .filter(Boolean).join("; ");
+    // Hujjatga havola - DOM elementi, matnga qöşib bölmaydi.
+    const rowText = (row) => defs.filter((f) => row[f.name] !== undefined && row[f.name] !== null && row[f.name] !== "")
+      .flatMap((f, i) => [`${i ? "; " : ""}${fieldLbl(f)}: `, fmt(f, row[f.name], secRefs[sd.name])]);
     const secTitle = lbl(secOf(sd.name));
     return h("div", { class: "ver-sec" },
       h("div", { class: "ver-sec-title" }, secTitle),
-      sd.added.map((r) => h("div", { class: "ver-add" }, `+ ${t("history.row", { n: r.line_no })}: ${rowText(r)}`)),
-      sd.removed.map((r) => h("div", { class: "ver-del" }, `− ${t("history.row", { n: r.line_no })}: ${rowText(r)}`)),
+      sd.added.map((r) => h("div", { class: "ver-add" }, `+ ${t("history.row", { n: r.line_no })}: `, rowText(r))),
+      sd.removed.map((r) => h("div", { class: "ver-del" }, `− ${t("history.row", { n: r.line_no })}: `, rowText(r))),
       sd.changed.map((rc) => h("div", null, h("div", { class: "ver-chg" }, t("history.row", { n: rc.line_no })),
         h("table", { class: "grid ver-table" }, h("tbody", null, changeRows(defs, rc.fields, secRefs[sd.name]))))));
   };
@@ -10812,15 +10813,16 @@ async function metBlock(plan, pbase, reload) {
   for (const list of groups.values()) {
     const { kind, object } = list[0];
     const group = kind === "document" ? "documents" : "catalogs";
-    const meta = (state.meta[group] || []).find((x) => x.name === object) || { name: object, fields: [], header: [], sections: [] };
-    const names = kind === "catalog" ? await catalogLabelsFor(object, [...new Set(list.map((m) => m.object_id))]) : null;
-    const title = (m) => (names ? names.get(m.object_id) || "…" + shortId(m.object_id) : docRefText({ name: object, number: m.number, date: m.date }));
+    const live = (state.meta[group] || []).find((x) => x.name === object); // yöq - sxemadan olib taşlangan, yozuvning özi körinadi
+    const meta = live || { name: object, fields: [], header: [], sections: [] };
+    const names = kind === "catalog" && live ? await catalogLabelsFor(object, [...new Set(list.map((m) => m.object_id))]) : null;
+    const title = (m) => (kind === "catalog" ? (names && names.get(m.object_id)) || "…" + shortId(m.object_id) : docRefText({ name: object, number: m.number, date: m.date }));
     blocks.push(await versionsBlock(kind, meta, list, {
       title: lbl(meta), before: t("exchange.met_lost"), after: t("exchange.met_kept"),
       summary: (m) => `${title(m)} · ${localTime(m.at)} · ${t("exchange.met_who", { kept: m.kept, lost: m.lost })}`,
       foot: (m) => h("div", { class: "actions-bar" },
         m.cut ? h("span", { class: "muted" }, t("exchange.met_cut")) : null,
-        h("a", { class: "btn", href: `#/${kind}/${enc(object)}/${enc(m.object_id)}` }, t("exchange.met_open")),
+        live ? h("a", { class: "btn", href: `#/${kind}/${enc(object)}/${enc(m.object_id)}` }, t("exchange.met_open")) : null,
         cmdTag("met-seen", h("button", { type: "button", class: "btn", onclick: () => seen("/" + enc(m.id)) }, t("exchange.met_seen")))),
     }));
   }
@@ -10922,7 +10924,8 @@ async function exchangeView() {
           try { await api("PUT", pbase + "/self", { code: code.value.trim(), title: title.value, center: center.checked }); toast(t("common.saved")); reload(); } catch (err) { toast(err, "err"); }
         } }, t("common.save"))),
       h("p", { class: "muted" }, t("exchange.center_hint")),
-      plan.nodes.length && !plan.self.center && !plan.nodes.some((n) => n.center) ? h("p", { class: "exchange-nocenter" }, h("span", { class: "badge warn" }, t("exchange.no_center"))) : null,
+      plan.nodes.length && !plan.self.center && (plan.nodes.length > 1 || !plan.nodes[0].center)
+        ? h("p", { class: "exchange-nocenter" }, h("span", { class: "badge warn" }, t(plan.nodes.length > 1 ? "err.exchange_no_center" : "exchange.no_center"))) : null,
       nodeRows.length ? h("table", { class: "grid" },
         h("thead", null, h("tr", null, h("th", null, t("exchange.col_code")), h("th", null, t("exchange.col_url")), h("th", null, t("exchange.col_pending")),
           h("th", null, t("exchange.col_last")), h("th", null, ""))),

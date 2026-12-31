@@ -26,13 +26,18 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   har biri boşqasinikini olib, qiymatlar almaşib qolardi: hujjat, provodka va qoldiq ikki bazada har xil bölib, xato çiqmasdi.
   Endi bunday obyekt yuborgan bazaga qayta ketadi va xabarlari uçraşmagan keyingi almaşuvda bir xil böladi.
 - **Almaşuvda markaz baza (O85).** «Maʼlumot almaşuvi» sahifasida bitta bazaga «Bu baza - markaz» belgisi qöyiladi. Bir yozuvni
-  ikki baza özgartirgan bölsa, markazdagisi qoladi va bazalar darrov tenglaşadi. Yengilgan qiymat yöqolmaydi: ikkala bazada
-  «Uçraşgan tahrirlar» röyxatida nima qolgani va nima almaştirilgani körinadi, «Körib çiqildi» tugmasi uni röyxatdan oladi.
+  ikki baza özgartirgan bölsa, markazdagisi qoladi va bazalar darrov tenglaşadi. Yengilgan qiymat ikkala bazada
+  «Uçraşgan tahrirlar» röyxatida turadi: nima qolgani va nima almaştirilgani körinadi, «Körib çiqildi» tugmasi uni röyxatdan
+  oladi. Röyxatda har reja uçun oxirgi 1000 ta yozuv saqlanadi, juda uzun matn qisqartiriladi.
   **Uç va undan köp baza endi faqat markaz orqali ulanadi:** ikkinçi tugun belgisiz bazaga qöşilmaydi, avval ulangan bölsa,
   belgi qöyilmaguniça almaşuv töxtaydi va sababini aytadi (API'da 409 `exchange_no_center`, `exchange_two_centers`). Belgisiz
-  ikki baza avvalgidek «oxirgi qöllangan xabar yutadi» qoidasi bilan işlaydi. Almaşadigan bazalarni birga yangilang.
+  ikki baza avvalgidek «oxirgi qöllangan xabar yutadi» qoidasi bilan işlaydi. Almaşadigan bazalarni birga yangilang: markaz
+  eski platformadagi baza bilan almaşmaydi.
 - **Qayta kelgan eski xabar yangi tahrirni bosmaydi.** Filial tovar yoki hujjatni özgartirgandan keyin markazdan şu yozuvning
-  eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi.
+  eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
+  faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
+- **Almaşuv paytidagi tahrir.** Xabar qabul qilinayotganda xodim öşa tovarni saqlasa, uning tahriri bosilib ketişi mumkin edi.
+  Endi yozuv yangi mazmuni bilan qayta soliştiriladi.
 - **Balansdan taşqari hisoblar (`off_balance: true`).** Ijaraga olingan uskuna yoki saqlaşdagi tovar uçun provodka endi bir
   tomonli bölişi mumkin: faqat debet yoki faqat kredit. Belgi guruhdan ostidagi hisoblarga ötadi, ular hisoblar rejasi va
   aylanma-saldoda «Balansdan taşqari» deb körinadi. Balans hisobi avvalgidek ikkala tomonni talab qiladi, balansdan

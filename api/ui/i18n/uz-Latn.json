@@ -1591,7 +1591,7 @@
   "exchange.met_open": "Oçiş",
   "exchange.met_seen": "Körib çiqildi",
   "exchange.met_seen_all": "Hammasi körib çiqildi",
-  "exchange.met_cut": "Jadval qismi juda katta, farqi saqlanmadi.",
+  "exchange.met_cut": "Farq juda katta, töliq saqlanmadi.",
   "exchange.met_found": "Uçraşgan tahrirlar: {n}",
   "pick.button": "Tanlaş",
   "pick.title": "Tanlaş: {name}",

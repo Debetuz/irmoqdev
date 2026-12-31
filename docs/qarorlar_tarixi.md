@@ -6836,8 +6836,8 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   filial uni qabul qiladi. Tugunlari bittadan köp baza markaz bölişi şart, ikki markaz bir-biriga ulanmaydi. Tekşiruv: belgini
   özgartirişda, tugun qöşişda, xabar tuziş va qabul qilişda. Belgisiz ikki baza eski qoidada qoladi.
 - **Yengilgan mazmun saqlanadi.** Farq (`exMet`) ikkala bazaga yoziladi: uçraşuvni sezgan baza uni tasdiqlanmaguniça xabarda ham
-  yuboradi. `id` ikki mazmundan hisoblanadi, şuning uçun ikkala baza alohida sezsa ham yozuv bitta. Rejada köpi bilan 200 ta,
-  jadval qismlari katta bölsa saqlanmaydi (`cut`). Yozuv `irmoq_settings` da turadi, sxema özgarmaydi.
+  yuboradi. `id` ikki mazmundan hisoblanadi, şuning uçun ikkala baza alohida sezsa ham yozuv bitta. Rejada köpi bilan 1000 ta
+  (avval körib çiqilganlari öçiriladi), 64 KB dan katta yozuvning farqi qisqartiriladi (`cut`). Yozuv `irmoq_settings` da turadi.
 - **Uçraşuv emas.** Xabardagi obyektda yuboruvçining öz özgarişi raqami (`seq`) bor. U avval qabul qilingan çegaradan oşmasa,
   yuboruvçi obyektni qayta özgartirmagan: bizdagi keyingi tahrir qoladi, röyxatga yozilmaydi. Bu eski xatoni ham yöqotdi:
   tasdiq keçiksa yoki töliq fayl qayta yuklansa, keyingi mahalliy tahrir bosilib ketardi.
@@ -6849,6 +6849,15 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   va ikki filial bitta obyektni özgartirsa, filiallar ajralib qoladi. Bizda markaz qarori hamma filialga uning özgarişi bölib boradi.
 - **Rad etilgan**: har obyektga versiya (hisoblagiç va baza kodi) - ğolib baribir tasodifiy, foydalanuvçi sababini tuşunmaydi, har
   jadvalga ustun kerak; vaqt böyiça tanlaş - bazalar soati har xil; har safar foydalanuvçidan söraş - almaşuv odamsiz ham işlaydi.
-- **Çegarasi.** Markaz ostida yana markaz (köp boğʼin) yöq. Import maʼlumotnomani soliştirib bölgan va yozadigan oraliqda saqlangan
-  tahrir avvalgidek bosilişi mumkin. Eski platformadagi baza `seq` yubormaydi, şuning uçun bazalar birga yangilanadi.
-- **Tekşiruv.** `api/exchange_center_test.go`, `api/exchange_three_test.go` (markazli va markazsiz), `internal/uitest/exchangecenter_test.go`.
+- **Codex tekşiruvi (15 ta holat testda yiqilib tasdiqlandi, tuzatildi).** Asosiylari:
+  - Yuboruvçi keyinroq bizdan köprog'ini olganini tasdiqlagan bölsa, undan oldin tuzilgan xabar taşlanadi (`late`, `exchangeApply`).
+    Aks holda faylda qolib ketgan eski xabar markaznikini almaştirib, bazalarni butunlay ajratib qöyardi. Bu tekşiruv jurnal
+    tozalangandan keyin ham işlaydi: qabul qilinadigan xabar bilmagan özgarişlar hali jurnalda.
+  - Qaror solişturilgan versiyaga berilgan: yozilgunça yozuv özgarsa `errExchangeMoved`, xabar qaytadan soliştiriladi (3 marta).
+  - Uçraşuv yozuvi obyektdan alohida raqam bilan tasdiqlanadi (`MetSeq`, `MetAcked`, `MetReceived`): obyekt narigi bazaga yozuvdan
+    oldin yetgan bölişi mumkin. Raqam vaqtdan olinadi, tugun qayta qöşilsa ham ösib boradi.
+  - Yuboruvçining öz mazmuni ustidan yangisi kelsa, oldingi yengilgan tahrir ikkinçi marta uçraşuv sanalmaydi.
+  - Xabar tuzilayotganda özgargan obyekt şu xabarga yangi raqami bilan kiradi.
+  - Markaz belgisi eng yangi tuzilgan xabardan olinadi. Markaz bilan xabar formati `irmoq-exchange/2`: eski platforma uni rad etadi.
+- **Çegarasi.** Markaz ostida yana markaz (köp boğʼin) yöq. Qolganlari - rejadagi O97.
+- **Tekşiruv.** `api/exchange_center_test.go`, `api/exchange_review_test.go` (tasodifiy yuriş ham: 100 ta uruğ), `api/exchange_three_test.go` (markazli va markazsiz), `internal/uitest/exchangecenter_test.go`.

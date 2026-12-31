@@ -298,6 +298,12 @@ Platforma (IRMOQ):
   boşqa hujjat sarflaşi mumkin; (f) ötkaziş rad etilsa hujjat qoralama bölib qoladi va qayta urinilmaydi; (g) kalitsiz
   `outbox.send` ikkala bazadan ketadi; (h) savatdan butunlay öçirilgan yozuvning öçirilgani narigi bazaga yetmaydi; (i) prefikssiz
   ikki bazada bir xil hujjat raqami butun xabarni töxtatadi; (j) 256 MB dan katta töliq fayl çiqadi, lekin qabul qilinmaydi.
+- [ ] O97. Past. Markaz qoidasidan keyin qolgan çegaralar (Codex, 2026-12-31): (a) 20 000 dan uzun navbatda sahifalar orasida özgargan
+  yozuv ikkinçi sahifada yangi tahrir bölib körinadi - ortiqça uçraşuv yozuvi çiqişi mumkin, qiymat yöqolmaydi; (b) markazsiz ikki
+  bazada xabarlar har safar kesişsa qiymatlar almaşaveradi, birinçi töliq xabarlar kesişsa farq jimgina qolişi mumkin - yeçimi
+  markaz belgilaş; (c) markaz qoidasi har reja uçun alohida: bitta maʼlumotnoma uç rejada uç bazani halqa qilib ulasa sezilmaydi;
+  (d) 2^53 dan katta butun son uçraşuv röyxatida ham, boşqa sahifalardagidek, brauzerda yaxlitlanadi; (e) ikkala baza bir-birini
+  tanimay markaz bölib olgan bölsa, HTTP almaşuvda xabar yuborilgaç rad etiladi.
 - [ ] O87. Past. Balansdan taşqari hisoblar: (a) `Tx.BulkInsert` orqali ikkala tomoni böş provodka yozilişi mumkin, bazada tekşiruv yöq;
   (b) hisob qöşiş bilan guruh belgisini almaştiriş bir paytga töğri kelsa yangi hisob eski belgini oladi; (c) oxirgi belgi olib
   taşlangan bazani PostgreSQL ga köçirişda ortiqça `off_balance` ustuni xalaqit beradi; (d) hisobni yaşirin maydondan olgan

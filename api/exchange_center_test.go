@@ -309,7 +309,11 @@ func TestExchange_CenterRules(t *testing.T) {
 	refuse(s.hq, "ikki tugunli bazadan belgini oliş", "PUT", "exchange/Branches/self", map[string]any{"code": "HQ", "center": false}, noCenter)
 	s.hq.ok("PUT", "exchange/Branches/self", map[string]any{"code": "HQ", "title": "Boş baza"}) // center berilmasa özgarmaydi
 	s.settle()
-	s.b1.ok("PUT", "exchange/Branches/self", map[string]any{"code": "B1", "center": true})
+	// Markazni taniydigan baza öziga belgi qöya olmaydi; qöyib bölgan bölsa (boşqa baza hali nomaʼlum paytda) xabar qabul qilinmaydi.
+	refuse(s.b1, "ikkinçi markaz belgisi", "PUT", "exchange/Branches/self", map[string]any{"code": "B1", "center": true}, "exchange_two_centers")
+	if err := s.b1.srv.saveJSONSetting(t.Context(), selfKey("Branches"), exSelf{Code: "B1", Center: true}); err != nil {
+		t.Fatal(err)
+	}
 	refuse(s.b1, "ikki markaz", "POST", "exchange/Branches/nodes/HQ/import", s.export(starDirs[0]), "exchange_two_centers")
 	s.b1.ok("PUT", "exchange/Branches/self", map[string]any{"code": "B1", "center": false})
 	s.settle()

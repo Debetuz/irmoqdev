@@ -1591,7 +1591,7 @@
   "exchange.met_open": "Открыть",
   "exchange.met_seen": "Просмотрено",
   "exchange.met_seen_all": "Просмотрено все",
-  "exchange.met_cut": "Табличная часть слишком большая, различия не сохранены.",
+  "exchange.met_cut": "Различие слишком большое, сохранено не полностью.",
   "exchange.met_found": "Встречные изменения: {n}",
   "pick.button": "Подбор",
   "pick.title": "Подбор: {name}",

@@ -81,11 +81,28 @@ func TestUI_ExchangeCenter(t *testing.T) {
 				t.Errorf("%s: röyxatda %q yöq:\n%s", lang, want, text)
 			}
 		}
+		if qty := p.str(`document.querySelector("main .exchange-met .ver-sec .ver-old").innerText`); !strings.HasPrefix(qty, "7") {
+			t.Errorf("%s: jadval qismidagi yengilgan miqdor: %q", lang, qty)
+		}
 		if strings.Contains(text, "exchange.") || strings.Contains(text, "undefined") || strings.Contains(text, "[object") {
 			t.Errorf("%s: matn buzuq:\n%s", lang, text)
 		}
 		p.screenshot(lang)
 	}
+	// Sxemadan olib taşlangan maʼlumotnomaning yozuvi sahifani buzmaydi, jadval qatoridagi hujjat havolasi - havola.
+	p.do(`(async () => {
+		const at = "2026-01-05T09:00:00Z", box = document.createElement("div");
+		box.id = "sinov";
+		box.append(await metBlock({ met: [{ id: "x", kind: "catalog", object: "Yoq", object_id: "0123456789", kept: "HQ", lost: "B1", at, fields: [{ name: "a", old: "bir", new: "ikki" }], sections: [] }] }, "", () => {}));
+		const meta = { fields: [], header: [], sections: [{ name: "S", fields: [{ name: "r", type: "ref", ref_kind: "document", ref_name: "Receipt" }] }] };
+		box.append(await versionsBlock("document", meta, [{ version: 1, at, fields: [], sections: [{ name: "S", added: [{ line_no: 1, r: "` + doc + `" }], removed: [], changed: [] }] }]));
+		document.body.append(box);
+	})()`)
+	p.until("qöşimça körinişlar", `document.querySelector("#sinov .ver-add a") && document.querySelector("#sinov .exchange-met .ver-old")`)
+	if text := p.str(`document.querySelector("#sinov").textContent`); !strings.Contains(text, "bir") || strings.Contains(text, "[object") {
+		t.Errorf("qöşimça körinişlar: %s", text)
+	}
+	p.do(`document.querySelector("#sinov").remove()`)
 	p.click("bittasi körib çiqildi", `document.querySelector("main [data-cmd=met-seen]")`)
 	p.until("röyxat qisqardi", `document.querySelectorAll("main .exchange-met details").length === `+fmt.Sprint(len(objects)-1))
 	p.click("qolgani körib çiqildi", `document.querySelector("main [data-cmd=met-seen]")`)
