@@ -1291,7 +1291,11 @@ and vet steps. Failed tests are printed as annotations on the run page.
     documents of the period are stamped (id and version of each) before its
     first query and compared under the exclusive settings lock
     (`posting/closecheck.go`; in a `TxEngine` through
-    `storage.CommitChecker`). Do not take that lock early instead. The lock
+    `storage.CommitChecker`). Do not take that lock early instead. Dated rows
+    written without a document are stamped too: manual rows of a periodic
+    information register and mapping entries. A new writer of such rows adds
+    them to the stamp and checks the lock date under the shared settings lock
+    right before `Commit`, as `insertDated` (`api/inforegisters.go`) does. The lock
     date closes a whole day, so everything a closing document reads goes
     through one bound, `storage.ClosedThrough`: the script's `period` and
     `header.date`, the stamp and the sequence check; the document itself is

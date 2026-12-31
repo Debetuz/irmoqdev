@@ -22,6 +22,12 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   davr yopuvçi hujjat 409 `unposted_in_period` bilan rad etiladi, sababda hujjat turi, raqami va sanasi bor. Uni ötkazing, öçirişga
   belgilang yoki sanasini keyingi davrga suring. Oddiy qoralama avvalgidek xalaqit bermaydi.
 
+- **Oy yopilayotganda hujjatsiz yozilgan maʼlumot ham hisobga olinadi (O49).** Yopuvçi hujjat skripti jamni öqib bölgandan keyin davriy
+  maʼlumot registriga qölda yozilsa yoki provodkalar boşqa hisoblar rejasiga ögirilsa (mapping), oy eski jam bilan yopilardi. Endi
+  hisob yangi maʼlumot bilan qaytadan bajariladi.
+- **Yopilgan davrga registr qatori tuşmaydi (O49).** Registrga qölda yoziş va import boşlanib, tugaguniça davr yopilsa, qator yopilgan
+  davrga tuşib qolardi. Endi 409 `period_locked` qaytadi, importda heç narsa yozilmaydi.
+
 ## 0.64.1 (2026-12-30)
 
 - **Takroriy sörov javobi hozirgi huquqdan ötadi (O50).** `Idempotency-Key` bilan qayta yuborilgan sörovga 24 soat davomida

@@ -6796,3 +6796,18 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Oddiy qoralama hisobga olinmaydi**: uni heç kim ötkazmagan, tugallanmagan qoralama har bazada bor.
 - **Rad etilgan**: navbatga ketma-ketlik belgisini qöyiş. Belgi partiya tartibi buzilganini bildiradi va keyingi hamma hujjatni qayta
   ötkazdirardi, kassa hujjatida esa tartib buzilmagan.
+
+## Davr yopilişi va hujjatsiz yozilgan maʼlumot (2026-12-31)
+
+- **Hodisa (O49).** O45 izi faqat hujjatlarni solişturadi. Davriy maʼlumot registriga qölda yozilgan qator va mapping yozgan provodka
+  hujjat versiyasini özgartirmaydi: skript öqigandan keyin yozilsa, oy eski jam bilan yopilardi. Registrga qölda yoziş va import
+  taqiqlaş sanasini faqat boşida, qulfsiz tekşirardi va yopilgan oyga ham ötib ketardi.
+- **Qaror.** Iz ikki tur qatorga kengaydi: davriy (hujjatga böysunmagan) registrda kalit - sana va ölçovlar, çunki qator faqat
+  qöşiladi; mapping provodkasida - `id`, çunki qayta yozilgan qator yangi `id` oladi. Ikkalasida ham faqat yopilayotgan kungaça.
+- **Qölda yoziş** endi `insertDated` orqali: yoziş, sozlamalarning umumiy qulfi, sana tekşiruvi, Commit. Qulfsiz iz yetmasdi:
+  iz solişturilgandan keyin yozilgan qator baribir ötib ketardi.
+- **Sanasiz maʼlumot kuzatilmaydi** (maʼlumotnoma, davrsiz registr, konstanta): taqiqlaş sanasi uni himoya qilmaydi, u oy yopilgandan
+  bir soniya keyin ham özgarişi mumkin. Hisob-kitob registri tuzatişi ham kirmaydi: sörov tili uni öqimaydi.
+- **Rad etilgan**: (a) sörovlarni qulf ostida qayta bajariş - tranzaksiya öz harakatlarini ham köradi, qulf esa hamma ötkazişni kuttirib
+  turardi; (b) umumiy "yozildi" hisoblagiçi - har yoziş bitta qatorga navbatda turardi, keyingi oyga yozilgani ham yopilişni
+  qayta boşlatardi.

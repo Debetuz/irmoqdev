@@ -465,12 +465,12 @@ func (e *TxEngine) Count(ctx context.Context, q Query) (int64, error) {
 }
 
 // PostedStamp - storage.PostedStamper.
-func (e *TxEngine) PostedStamp(ctx context.Context, q Query) (PostedStamp, error) {
+func (e *TxEngine) PostedStamp(ctx context.Context, q Query, key ...string) (PostedStamp, error) {
 	ps, ok := e.tx.(PostedStamper)
 	if !ok {
 		return PostedStamp{}, e.fail(fmt.Errorf("bu ombor PostedStamp ni qöllamaydi: %T", e.tx))
 	}
-	st, err := ps.PostedStamp(e.Context(ctx), q)
+	st, err := ps.PostedStamp(e.Context(ctx), q, key...)
 	return st, e.fail(err)
 }
 
