@@ -42,6 +42,9 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   YAML'dagi izoh, böş qator va tartibga tegmaydi; skript boşqa joyda özgargan bölsa ustidan yozmaydi va buni aytadi.
 - **Obyektning öz moduli (O105).** «Skriptlar» vkladkasida `modules/<obyekt>.tengo` bitta tugma bilan yaratiladi va şu yerda tahrirlanadi;
   tagida uni qaysi skriptlar import qilgani körinadi, bosilsa öşa joy oçiladi. Skriptda avvalgidek `import("sale")` yoziladi.
+- **«Bosma şakllar» vkladkasi (O106).** Konfiguratorda «Maketlar» endi şunday ataladi, daraxtda hamma hujjatlarning bosma şakllari bitta
+  guruhda. Şakl bosilsa muharriri oçiladi (avval YAML matni oçilardi), «+ Bosma şakl» şakli yöq hujjatda ham bor. Vkladkada bitta şakl
+  körinadi, qolganlari tepadagi qatorda; şakl almaşganda saqlanmagan özgariş yöqolmaydi.
 - **Savdo tezlaşdi (O102).** «Narxlarni belgilaş» hujjatidagi «Barça tovarlar bilan töldiriş» 1000 ta tovarda 1,2 soniya örniga 0,02 soniya
   oladi. Kassa sotuvidagi qoldiq tekşiruvi va internet-dökon buyurtmasi ham har qatorga alohida sörov yubormaydi.
 - **Virtual jadval şartida içki sörov (O101).** `Register.Stock.Balance(&D, item IN (SELECT i.id FROM Catalog.Items AS i WHERE i.kind = &K))`.

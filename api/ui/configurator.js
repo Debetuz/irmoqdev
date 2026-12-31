@@ -2332,7 +2332,7 @@ const $workspace = document.getElementById("workspace");
 const TREE_LAYOUT = [
   { folder: "common", label: "cfg.g_common", kinds: ["subsystem", "role", "http_service", "subconto_type", "chart_of_accounts_mapping",
     "exchange_plan", "scheduled_job", "update_handler", "document_extension"] },
-  { kind: "catalog" }, { kind: "document" }, { kind: "journal" }, { kind: "report" }, { kind: "dashboard" }, { kind: "chart" }, { kind: "dataset" },
+  { kind: "catalog" }, { kind: "document" }, { kind: "journal" }, { prints: true }, { kind: "report" }, { kind: "dashboard" }, { kind: "chart" }, { kind: "dataset" },
   { kind: "processor" }, { kind: "chart_of_characteristics" }, { kind: "chart_of_accounts" }, { kind: "chart_of_calculations" },
   { kind: "information_register" }, { kind: "register" }, { kind: "accounting_register" }, { kind: "calculation_register" },
   { kind: "task" },
@@ -2361,6 +2361,8 @@ const RIGHTS_GROUP = {
 };
 const FIELDS_EDITABLE = ["catalog", "document", "task", "processor", "chart_of_characteristics"];
 const FORMS_KINDS = ["catalog", "document"];
+const PRINT_KINDS = ["document"]; // print_forms bölimi bor turlar
+const PF_NEW = "+"; // "Bosma şakllar" vkladkasi yangi şakl söragan holda oçiladi
 // DATA_KINDS - "Данные" vkladkasi bor turlar (tahrirlanadigan yoki faqat ko'riladigan tuzilma).
 const DATA_KINDS = FIELDS_EDITABLE.concat(["register", "information_register", "accounting_register"]);
 
@@ -2439,8 +2441,14 @@ function objChildren(kind, name) {
     out.push(...fieldsNode("cfg.n_attributes", o.fields, "data"));
   }
   if (FORMS_KINDS.includes(kind)) out.push({ key: "cfg.n_forms", label: t("cfg.n_forms"), ic: "form", tab: "forms", items: [{ label: t("cfg.n_form_main"), ic: "form", tab: "forms" }] });
-  if (kind === "document" && (o.print_forms || []).length) out.push({ key: "cfg.n_templates", label: t("cfg.n_templates"), ic: "template", tab: "text", items: o.print_forms.map((p) => ({ label: p.name, ic: "template", tab: "text" })) });
+  if (PRINT_KINDS.includes(kind)) out.push({ key: "cfg.n_templates", label: t("cfg.n_templates"), ic: "template", tab: "templates", items: printNodes(o) });
   return out;
+}
+
+// printNodes - obyektning bosma şakllari va oxirida "+": bosilganda muharrir öşa şakl bilan oçiladi.
+function printNodes(o) {
+  return (o.print_forms || []).map((p) => ({ label: p.name, ic: "template", tab: "templates", section: p.name }))
+    .concat({ key: "+", label: "+ " + t("cfg.tpl_add"), ic: "template", tab: "templates", section: PF_NEW });
 }
 
 function groupsByKind() {
@@ -2506,14 +2514,39 @@ function renderTree() {
     const addChildren = (kids, depth, parentKey, kind, name) => {
       for (const c of kids) {
         const ck = parentKey + "/" + (c.key || c.label);
-        const n = treeRow(depth, { key: ck, label: c.label, ic: c.ic, hasKids: !!(c.items && c.items.length),
+        const n = treeRow(depth, { key: ck, label: c.label, ic: c.ic, hasKids: !!(c.items && c.items.length), active: treeUI.sel === ck,
           onclick: () => { treeUI.sel = ck; openObject(kind, name, c.tab, c.section); } });
         frag.push(n.row);
         if (n.open && c.items) addChildren(c.items, depth + 1, ck, kind, name);
       }
     };
+    // "Bosma şakllar" guruhi: hamma obyektlarning şakllari bir joyda (faqat şakli borlari), oxirida obyekt tanlab qöşiş.
+    const addPrints = () => {
+      const hit = (s) => String(s || "").toLowerCase().includes(q);
+      const owners = PRINT_KINDS.flatMap((k) => ((byKind[k] || {}).items || []).map((it) => ({ kind: k, name: it.name, o: metaObj(k, it.name) }))).filter((x) => x.o);
+      if (!owners.length) return;
+      const shown = owners.filter((x) => (x.o.print_forms || []).length && (!q || matches(x.kind, x) || x.o.print_forms.some((p) => hit(p.name) || hit(p.title))));
+      if (q && !shown.length) return;
+      const total = owners.reduce((n, x) => n + (x.o.print_forms || []).length, 0);
+      const head = treeRow(1, { key: "prints", label: t("cfg.n_templates"), ic: "template", hasKids: true, count: total ? `(${total})` : null,
+        active: treeUI.sel === "prints", onclick: () => { treeUI.sel = "prints"; renderTree(); } });
+      frag.push(head.row);
+      if (!head.open) return;
+      for (const x of shown) {
+        const pk = "p:" + x.kind + ":" + x.name;
+        const node = treeRow(2, { key: pk, label: x.name, ic: x.kind, hasKids: true, title: synText(x.o), active: treeUI.sel === pk,
+          onclick: () => { treeUI.sel = pk; openObject(x.kind, x.name, "templates"); }, ondbl: () => toggleNode(pk) });
+        frag.push(node.row);
+        if (node.open) addChildren(printNodes(x.o), 3, pk, x.kind, x.name);
+      }
+      if (q) return;
+      frag.push(treeRow(2, { key: "prints/+", label: "+ " + t("cfg.tpl_add"), ic: "template", title: t("cfg.tpl_pick_object"),
+        onclick: (ev) => { ev.stopPropagation(); showMenu(ev, owners.map((x) => [x.name + (synText(x.o) ? " · " + synText(x.o) : ""), () => { treeUI.sel = "p:" + x.kind + ":" + x.name; openObject(x.kind, x.name, "templates", PF_NEW); }])); } }).row);
+    };
     for (const entry of TREE_LAYOUT) {
-      if (entry.folder) {
+      if (entry.prints) {
+        addPrints();
+      } else if (entry.folder) {
         const fk = "f:" + entry.folder;
         const any = entry.kinds.some((k) => byKind[k] && (!q || byKind[k].items.some((it) => matches(k, it))));
         if (q && !any) continue;
@@ -2547,12 +2580,12 @@ function setupTreeToolbar() {
   const selKind = () => {
     const s = treeUI.sel || "";
     if (s.startsWith("g:")) return s.slice(2);
-    if (s.startsWith("o:")) return s.split(":")[1];
+    if (/^[op]:/.test(s)) return s.split(":")[1];
     return null;
   };
   const selObj = () => {
     const s = treeUI.sel || "";
-    if (!s.startsWith("o:")) return null;
+    if (!/^[op]:/.test(s)) return null;
     const [, kind, rest] = s.split(":");
     return { kind, name: rest.split("/")[0] };
   };
@@ -2619,7 +2652,7 @@ function openText(path) {
 function openObject(kind, name, tab, section) {
   const same = ow.open && ow.kind === kind && ow.name === name;
   if (!same && anyDesignerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
-  if (!same) { ow.rights = null; ow.mainDirty = false; resetDesigners(); dropScripts(); }
+  if (!same) { ow.rights = null; ow.mainDirty = false; ow.formSel = null; ow.pickForm = null; resetDesigners(); dropScripts(); }
   ow.open = true; ow.kind = kind; ow.name = name;
   $tabs.hidden = true;
   $editorHost.hidden = true;
@@ -2681,19 +2714,24 @@ function owTabs(kind) {
 }
 
 function owShowTab(tab, section) {
+  // Oçiq "Bosma şakllar" vkladkasida boşqa şakl tanlandi: muharrir qayta yuklanmaydi, saqlanmagan özgariş joyida qoladi.
+  if (tab === "templates" && ow.tab === tab && section && ow.pickForm) { ow.pickForm(section); return; }
   if (ow.tab !== tab || (tab === "data" && section !== undefined && section !== ow.section)) {
     if (designerDirty() && !confirm(t("cfg.confirm_unsaved"))) return;
     ow.mainDirty = false;
     if (ow.rights) ow.rights.dirty = false;
   }
   resetDesigners();
+  ow.pickForm = null;
   ow.tab = tab;
+  if (tab === "templates" && section) ow.formSel = section;
   if (tab === "data") ow.section = section || null;
   if (tab === "scripts") ow.scriptSel = section || null;
   const o = metaObj(ow.kind, ow.name);
   const head = el("div", { class: "ow-head" }, icon(ow.kind), el("b", null, kindLabel(ow.kind) + " " + ow.name), synText(o) ? el("span", { class: "muted" }, " · " + synText(o)) : null);
   const list = el("div", { class: "ow-tabs" }, owTabs(ow.kind).map(([k, label]) => el("div", { class: "ow-tab" + (k === tab ? " active" : ""), onclick: () => {
     if (k === "text") { const it = treeItem(ow.kind, ow.name); if (it) openText(it.path); return; }
+    if (k === ow.tab && designerDirty()) return; // vkladka qayta yuklansa saqlanmagan özgariş yöqolardi
     owShowTab(k);
   } }, t(label))));
   const pane = el("div", { class: "ow-pane" + (tab === "scripts" ? " ow-scripts" : "") });
@@ -3212,7 +3250,9 @@ function owMovements(pane) {
   });
 }
 
-// --- Макеты (bosma shakllar) -----------------------------------------------
+// --- Bosma şakllar ----------------------------------------------------------
+// Yuqorida şakllar qatori, pastda faqat tanlangani (ow.formSel - nomi). Hammasi ow.edit.print_forms da: şakl almaşganda
+// saqlanmagan özgariş yöqolmaydi, saqlaş hammasini birga yozadi.
 
 function owTemplates(pane) {
   owPropTab(pane, "templates", (dirty) => {
@@ -3220,9 +3260,33 @@ function owTemplates(pane) {
     const box = el("div");
     const fields = owHeaderFields().map((f) => f.name);
     const sections = owSections().map((s) => s.name);
+    const strip = el("div", { class: "ow-strip" });
+    let sel = Math.max(0, list.findIndex((p) => p.name === ow.formSel));
+    const drawStrip = () => {
+      ow.formSel = list[sel] ? list[sel].name : null;
+      strip.replaceChildren(...list.map((p, i) => el("button", { type: "button", class: "ow-chip" + (i === sel ? " active" : ""), "data-pf": p.name, onclick: () => { sel = i; redraw(); } }, p.name || "?")),
+        el("button", { type: "button", class: "ow-chip", "data-pf-add": "1", onclick: addForm }, "+ " + t("cfg.tpl_add")));
+    };
+    const addForm = () => {
+      const n = (prompt(t("cfg.tpl_prompt")) || "").trim();
+      if (!n) return;
+      const at = list.findIndex((p) => p.name === n);
+      if (at >= 0) { sel = at; redraw(); setStatus(t("cfg.tpl_exists", { name: n }), "err"); return; }
+      list.push({ name: n, title: n, fields: fields.slice(0, 3) });
+      sel = list.length - 1;
+      dirty(); redraw();
+    };
+    const pick = (name) => {
+      if (name === PF_NEW) { addForm(); return; }
+      const at = list.findIndex((p) => p.name === name);
+      if (at < 0) { setStatus(t("cfg.tpl_elsewhere", { name }), "err"); return; } // hujjat kengaytmasida eʼlon qilingan yoki öçirilgan
+      sel = at; redraw();
+    };
     const redraw = () => {
-      box.replaceChildren(...list.map((pf, i) => {
-        const txt = (k, ph) => el("input", { type: "text", value: pf[k] || "", placeholder: ph || "", oninput: (ev) => { pf[k] = ev.target.value; if (!pf[k]) delete pf[k]; dirty(); } });
+      disposeOwEditors(); // oldingi şaklning Monaco muharrirlari
+      drawStrip();
+      box.replaceChildren(...list.slice(sel, sel + 1).map((pf) => {
+        const txt = (k, ph) => el("input", { type: "text", value: pf[k] || "", placeholder: ph || "", oninput: (ev) => { pf[k] = ev.target.value; if (!pf[k]) delete pf[k]; dirty(); if (k === "name") drawStrip(); } });
         const checks = (key, all) => el("div", { class: "ow-checks" }, all.map((n) => {
           const cb = el("input", { type: "checkbox", checked: (pf[key] || []).includes(n) });
           cb.addEventListener("change", () => {
@@ -3239,7 +3303,7 @@ function owTemplates(pane) {
           ["simple", "layout", "html"].concat(kind === "excel" ? ["excel"] : []).map((k) => el("option", { value: k, selected: k === kind }, t("cfg.pf_kind_" + k))));
         const head = [
           el("h3", null, (pf.name || "?") + (pf.template ? " · Excel" : ""),
-            el("button", { type: "button", class: "ow-del", title: t("cfg.tpl_delete"), onclick: () => { if (confirm(t("cfg.tpl_delete") + "?")) { list.splice(i, 1); dirty(); redraw(); } } }, "✕")),
+            el("button", { type: "button", class: "ow-del", title: t("cfg.tpl_delete"), onclick: () => { if (confirm(t("cfg.tpl_delete") + ": " + (pf.name || "?") + "?")) { list.splice(sel, 1); sel = Math.max(0, sel - 1); dirty(); redraw(); } } }, "✕")),
           owRowEl(t("cfg.ow_name"), txt("name")),
           owRowEl(t("cfg.tpl_title"), txt("title")),
           owRowEl(t("cfg.pf_kind"), kindSel)];
@@ -3257,15 +3321,13 @@ function owTemplates(pane) {
           owRowEl(t("cfg.tpl_footer"), el("textarea", { rows: "2", oninput: (ev) => { pf.footer = ev.target.value; if (!pf.footer) delete pf.footer; dirty(); } }, pf.footer || "")),
           pf.template ? el("p", { class: "muted" }, t("cfg.tpl_excel", { path: pf.template })) : null,
           pf.translations ? el("p", { class: "muted" }, t("cfg.tpl_kept")) : null);
-      }), el("div", { class: "ow-actions" }, el("button", { type: "button", onclick: () => {
-        const n = (prompt(t("cfg.tpl_prompt")) || "").trim();
-        if (!n) return;
-        list.push({ name: n, title: n, fields: fields.slice(0, 3) });
-        dirty(); redraw();
-      } }, "+ " + t("cfg.tpl_add"))));
+      }));
     };
+    const want = ow.formSel;
     redraw();
-    return [el("p", { class: "muted" }, t("cfg.tpl_hint")), box];
+    ow.pickForm = pick;
+    if (want === PF_NEW || (want && !list.some((p) => p.name === want))) setTimeout(() => pick(want)); // oyna çizilgandan keyin
+    return [el("p", { class: "muted" }, t("cfg.tpl_hint")), strip, box];
   });
 }
 

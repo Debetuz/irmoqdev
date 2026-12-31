@@ -1049,7 +1049,7 @@ func TestUI_ConfiguratorMarkdownBlocks(t *testing.T) {
 	if got := p.str(`(() => { const l = monaco.editor.tokenize(editor.getValue(), "markdown"); return [l[3][0].type, l[3][0].language, l[7][0].language, l[11][0].language, l[17][0].type].join(" "); })()`); got != "type irmoq-yaml tengo markdown keyword.md" {
 		t.Errorf("böyaş: %s", got)
 	}
-	p.until("HTML çop şakli", `(ow.open || openObject("document", "Sale", "templates"), ow.editors.some((e) => e.getValue().includes("<")))`)
+	p.until("HTML çop şakli", `(ow.open || openObject("document", "Sale", "templates", "InvoiceHTML"), ow.editors.some((e) => e.getValue().includes("<")))`)
 	// Monaco til faylini darhol emas, böyaş paytida söraydi: hamma sörov tugagaç röyxat olinadi.
 	p.until("sörovlar tinçidi", `new Promise((ok) => setTimeout(() => ok(true), 1000))`)
 	if got := p.str(`performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /basic-languages|vs\/language/.test(n) && !n.endsWith("/markdown.js")).join(" ")`); got != "" {
