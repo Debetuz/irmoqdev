@@ -249,8 +249,9 @@ func TestWatchdog(t *testing.T) {
 					t.Fatal(".old saqlanishi kerak edi")
 				}
 				_, _ = http.Get("http://" + addr + "/quit") // yordamchi jarayon faylni bo'shatsin
+				// Rename emas: Windows işlab turgan .exe nomini özgartirişga ruxsat beradi, öçirişga yöq
 				for i := 0; i < 50; i++ {
-					if os.Rename(exe, exe+".x") == nil {
+					if os.Remove(exe) == nil {
 						break
 					}
 					time.Sleep(100 * time.Millisecond)
