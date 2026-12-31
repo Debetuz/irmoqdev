@@ -207,10 +207,7 @@ func (e *TengoEngine) RunProcessor(reg *metadata.SchemaRegistry, ctx ProcessorCo
 	if ctx.Bot != nil {
 		globals = append(globals, "message")
 	}
-	s, limit, err := prepareDebug(reg, ctx.Processor.TengoScript, globals, ctx.Debug)
-	if err != nil {
-		return nil, fmt.Errorf("businesslogic: RunProcessor: %w", err)
-	}
+	s, limit := prepareDebug(reg, "", ctx.Processor.TengoScript, globals, ctx.Debug)
 	params := ctx.Params
 	if params == nil {
 		params = map[string]interface{}{}

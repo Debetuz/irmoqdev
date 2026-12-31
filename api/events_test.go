@@ -69,7 +69,11 @@ before_unpost: |
 }
 
 func onEventServers(t *testing.T, auth bool, run func(t *testing.T, ts *httptest.Server, srv *Server)) {
-	reg, err := metadata.LoadFS(eventsFS(), ".")
+	onServers(t, eventsFS(), auth, run)
+}
+
+func onServers(t *testing.T, fs fstest.MapFS, auth bool, run func(t *testing.T, ts *httptest.Server, srv *Server)) {
+	reg, err := metadata.LoadFS(fs, ".")
 	if err != nil {
 		t.Fatal(err)
 	}

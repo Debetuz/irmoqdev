@@ -6805,3 +6805,23 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
 - **Huquq**: yangi formaga yoziş, saqlanganiga öqiş huquqi va qator doirasi (`POST /documents/{name}/on-open`).
 - **Rad etilgan**: hodisani tranzaksiya içida bajariş. Skript sörovi hujjat qulfi oçiq turganda bazani öqirdi, SQLite'da bitta yozuvçi ulaniş
   band bölardi. **Rad etilgan**: `on_open` ni maʼlumotnomaga ham qöşiş: element formasida `on_change` ham yöq, kerak bölsa ikkalasi birga qöşiladi.
+
+## Otladçik barça skriptlarda (2026-12-31)
+
+- **Kerak bölgani.** B53 otladçigi ötkaziş va işlovning asosiy matnidan taşqariga çiqmasdi: modul funksiyasi bitta qadam bölib ötardi,
+  `on_change` va `before_write` ni esa faqat `log` bilan tekşirardik (O67).
+- **Töxtab turgan skript heç narsani uşlab turmaydi.** Haqiqiy sörovni uşlaş rad etildi: ötkazişda hujjat, qoldiq qulflari va
+  tranzaksiya oçiq turardi, SQLite'da esa bitta yozuvçi ulaniş band bölib, butun dastur kutardi. Şuning uçun Konfigurator skriptni alohida,
+  quruq bajaradi: maʼlumot oldindan öqiladi, natija faqat körsatiladi. `TestDebugger_PostingStack` skript töxtab turganda şu
+  hujjatni özgartiradi va ötkazadi, ikki bazada.
+- **Haqiqiy çaqiruv bilan bitta kod.** `hookCall` va `formScript` ajratildi: otladka kontekstni alohida yiğmaydi, aks holda ikkalasi vaqt
+  ötişi bilan farq qilib ketardi. Yozişdan oldingi skriptga kiritilgan maʼlumot ham REST'dagi `coerce...` dan ötadi.
+- **Matn asboblanadi, VM özgarmaydi.** Tengo'da töxtaş mexanizmi yöq, uning nusxasini saqlaş (fork) har yangilanişda birlaştiriş
+  talab qilardi. Qöşimçalar öşa qatorning özida, `import("__irmoq_dbg:<fayl>")` orqali: modul global nomni körmaydi.
+- **Özini özi çaqiriş.** `return f(...)` ni `leave(...)` ga öraş VM'dagi quyruq çaqiruvini buzardi: 1024 dan çuqur rekursiya
+  faqat otladkada yiqilardi. Bunday joyda `tail()` qöyiladi.
+- **Qadam qator böyiça.** Bir qatordagi ikki bayonotda ikki marta töxtaş ortiqça bosiş edi. Töxtaş nuqtasi ham qatorda bir marta işlaydi;
+  şartlisi har bayonotda tekşiriladi.
+- **Ifodada skript funksiyasi çaqirilmaydi.** Funksiya öz skriptining konstantalariga bog'langan, boşqa VM'da notöğri natija berardi.
+- **Çegaralar.** Sessiya 30 daqiqa, bir vaqtda 8 ta, oyna 5 daqiqa söramasa töxtaydi. `http.call` va `ai.ask` haqiqatan bajariladi: ularni
+  almaştiriş işlov natijasini soxta qilardi, oynada ogohlantiriş bor.

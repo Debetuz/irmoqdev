@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -57,6 +58,10 @@ type HookContext struct {
 
 	// QueryPrivileged - query.privileged: foydalanuvçining qator çeklovisiz (2026-12-27). nil - skriptda aniq xato.
 	QueryPrivileged QueryRunner
+
+	// Ctx va Debug - faqat veb-otladchikda (debug.go): Ctx bekor bölsa skript töxtaydi.
+	Ctx   context.Context
+	Debug Debugger
 }
 
 // HookResult — `set` bilan berilgan qiymatlar (JSON ko'rinishida: decimal - matn, son - json.Number) va savol.
@@ -92,7 +97,12 @@ const (
 
 func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, kind hookKind) (*HookResult, error) {
 	res := &HookResult{Set: map[string]interface{}{}}
-	s := newScript(reg, script)
+	names := []string{"object", "id", "user", "constants"}
+	if kind != hookBefore {
+		names = append(names, "is_new", "confirmed")
+	}
+	names = append(names, sortedSectionNames(ctx.SectionDefs)...)
+	s, limit := prepareDebug(reg, "", script, names, ctx.Debug)
 	obj, err := hookMap(ctx.Fields, ctx.Object)
 	if err != nil {
 		return nil, fmt.Errorf("businesslogic: %s: object: %w", ctx.Name, err)
@@ -177,7 +187,7 @@ func runHook(reg *metadata.SchemaRegistry, script string, ctx HookContext, kind 
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if _, err := runScript(nil, s, ScriptTimeout); err != nil {
+	if _, err := runScript(ctx.Ctx, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: %s: %w", ctx.Name, err)
 	}
 	return res, nil

@@ -242,26 +242,7 @@ func (s *Server) handleDocumentCommand(w http.ResponseWriter, r *http.Request) {
 // runFormScript — on_change, on_open va forma buyruqlari uchun umumiy bajaruvchi; fc da faqat hodisaning özi (Section, Row, Open, ...).
 func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *metadata.DocumentDef, script string,
 	header map[string]any, sections map[string][]map[string]any, fc businesslogic.OnChangeContext) {
-	consts, err := s.scriptConstants(r)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	secs := make(map[string][]map[string]interface{}, len(sections))
-	for name, rows := range sections {
-		if _, ok := doc.TabularSections[name]; !ok {
-			writeError(w, fmt.Errorf("Document.%s'da %q tabel qismi yo'q", doc.Name, name))
-			return
-		}
-		plain := make([]map[string]interface{}, 0, len(rows))
-		for _, rr := range rows {
-			plain = append(plain, jsonPlain(rr))
-		}
-		secs[name] = plain
-	}
-	fc.Target, fc.Header, fc.Sections, fc.Constants = doc, jsonPlain(header), secs, consts
-	fc.Query, fc.QueryPrivileged = s.scriptQuery(r.Context()), s.scriptQueryPrivileged(r.Context())
-	res, err := businesslogic.RunOnChange(s.reg(), script, fc)
+	res, err := s.formScript(r, doc, script, header, sections, fc)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -270,6 +251,29 @@ func (s *Server) runFormScript(w http.ResponseWriter, r *http.Request, doc *meta
 		addUserMessages(r.Context(), res.Messages)
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) formScript(r *http.Request, doc *metadata.DocumentDef, script string, header map[string]any,
+	sections map[string][]map[string]any, fc businesslogic.OnChangeContext) (*businesslogic.OnChangeResult, error) {
+	consts, err := s.scriptConstants(r)
+	if err != nil {
+		return nil, err
+	}
+	secs := make(map[string][]map[string]interface{}, len(sections))
+	for name, rows := range sections {
+		if _, ok := doc.TabularSections[name]; !ok {
+			return nil, fmt.Errorf("Document.%s'da %q tabel qismi yo'q", doc.Name, name)
+		}
+		plain := make([]map[string]interface{}, 0, len(rows))
+		for _, rr := range rows {
+			plain = append(plain, jsonPlain(rr))
+		}
+		secs[name] = plain
+	}
+	fc.Target, fc.Header, fc.Sections, fc.Constants = doc, jsonPlain(header), secs, consts
+	fc.Query = s.scriptQuery(r.Context())
+	fc.QueryPrivileged = s.scriptQueryPrivileged(r.Context())
+	return businesslogic.RunOnChange(s.reg(), script, fc)
 }
 
 func cutDot(s string) (string, string, bool) {

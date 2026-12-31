@@ -1199,11 +1199,14 @@ and vet steps. Failed tests are printed as annotations on the run page.
     `coerceParams` (2026-12-27).** They reject a NUL character (PostgreSQL
     cannot store it), reject a required text of spaces only and round a
     decimal to the field scale, so a response equals what the database holds.
-81. **Scripts are created only through `newScript` / `prepareScript`
-    (2026-12-27).** They compile the text through `safeSource`
+81. **Scripts are created only through `newScript` / `prepareScript` /
+    `prepareDebug` (2026-12-27).** They compile the text through `safeSource`
     (`businesslogic/safeops.go`): division by zero becomes an error with a
     line, `int()` and `format()` accept a Decimal. The rewrite never moves
-    lines, so error places and breakpoints stay true. Run errors go through
+    lines, so error places and breakpoints stay true. A debugged script is
+    paused by a person: it never runs inside a transaction or under a lock,
+    and a new script context passes `Ctx` and `Debug` like the others
+    (`api/debugtarget.go`). Run errors go through
     `ExplainScriptError`. A name that is not in the schema (constant, role in
     `notify`, dataset in `dataset.put`) is an error at run time and a warning
     in `CheckNames`; never return a silent `undefined`.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 
@@ -39,6 +40,26 @@ type hookCall struct {
 	sections    map[string][]map[string]any
 	isNew       bool
 	id          string
+	confirmed   bool                   // post_question: foydalanuvçi rozi bölgan
+	debug       businesslogic.Debugger // veb-otladchik (debugtarget.go)
+}
+
+type hookRunner func(*metadata.SchemaRegistry, string, businesslogic.HookContext) (*businesslogic.HookResult, error)
+
+func (s *Server) runHook(r *http.Request, run hookRunner, c hookCall) (*businesslogic.HookResult, error) {
+	consts, err := s.scriptConstants(r)
+	if err != nil {
+		return nil, err
+	}
+	hc := businesslogic.HookContext{
+		Name: c.name, Fields: c.fields, Object: c.object, SectionDefs: c.sectionDefs, Sections: c.sections,
+		IsNew: c.isNew, ID: c.id, User: principalName(r), Confirmed: c.confirmed, Constants: consts,
+		Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()),
+	}
+	if c.debug != nil {
+		hc.Ctx, hc.Debug = r.Context(), c.debug
+	}
+	return run(s.reg(), c.script, hc)
 }
 
 // beforeWrite — skriptni bajaradi; `set` bilan berilgan qiymatlar API tekshiruvidan o'tkazilib qaytariladi
@@ -47,26 +68,22 @@ func (s *Server) beforeWrite(r *http.Request, c hookCall) (map[string]any, error
 	if c.script == "" {
 		return nil, nil
 	}
-	consts, err := s.scriptConstants(r)
+	set, msgs, err := s.runBeforeWrite(r, c)
+	addUserMessages(r.Context(), msgs)
+	return set, err
+}
+
+func (s *Server) runBeforeWrite(r *http.Request, c hookCall) (set map[string]any, msgs []string, err error) {
+	res, err := s.runHook(r, businesslogic.RunBeforeWrite, c)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	res, err := businesslogic.RunBeforeWrite(s.reg(), c.script, businesslogic.HookContext{
-		Name: c.name, Fields: c.fields, Object: c.object, SectionDefs: c.sectionDefs, Sections: c.sections,
-		IsNew: c.isNew, ID: c.id, User: principalName(r), Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
-	})
-	if err != nil {
-		return nil, err
+	if len(res.Set) > 0 {
+		if set, err = coerceFields(fieldMap(c.fields), res.Set); err != nil {
+			return nil, res.Messages, fmt.Errorf("%s: before_write set(): %w", c.name, err)
+		}
 	}
-	addUserMessages(r.Context(), res.Messages)
-	if len(res.Set) == 0 {
-		return nil, nil
-	}
-	set, err := coerceFields(fieldMap(c.fields), res.Set)
-	if err != nil {
-		return nil, fmt.Errorf("%s: before_write set(): %w", c.name, err)
-	}
-	return set, nil
+	return set, res.Messages, nil
 }
 
 // existingRecord — tahrirdan oldingi yozuv maydonlari (before_write `object` uchun).
@@ -115,19 +132,27 @@ func (s *Server) catalogBeforeWrite(r *http.Request, cat *metadata.CatalogDef, i
 	if cat.BeforeWrite == "" {
 		return nil
 	}
-	object := fields
-	if !isNew {
-		old, err := s.existingRecord(r.Context(), postgres.CatalogTable(cat.Name), id)
-		if err != nil {
-			return err
-		}
-		object = mergeFields(old, fields)
-	}
-	set, err := s.beforeWrite(r, hookCall{name: "Catalog." + cat.Name, script: cat.BeforeWrite, fields: cat.Attributes, object: object, isNew: isNew, id: id})
+	c, err := s.catalogWrite(r.Context(), cat, id, isNew, fields)
 	if err != nil {
 		return err
 	}
-	return s.applySet(r, metadata.PermCatalogs, cat.Name, object, fields, set)
+	set, err := s.beforeWrite(r, c)
+	if err != nil {
+		return err
+	}
+	return s.applySet(r, metadata.PermCatalogs, cat.Name, c.object, fields, set)
+}
+
+func (s *Server) catalogWrite(ctx context.Context, cat *metadata.CatalogDef, id string, isNew bool, fields map[string]any) (hookCall, error) {
+	c := hookCall{name: "Catalog." + cat.Name, script: cat.BeforeWrite, fields: cat.Attributes, object: fields, isNew: isNew, id: id}
+	if !isNew {
+		old, err := s.existingRecord(ctx, postgres.CatalogTable(cat.Name), id)
+		if err != nil {
+			return c, err
+		}
+		c.object = mergeFields(old, fields)
+	}
+	return c, nil
 }
 
 // documentBeforeWrite — hujjat yozuvidan oldin (sarlavha va tabel qismlari - yoziladigan yakuniy holat).
@@ -135,27 +160,30 @@ func (s *Server) documentBeforeWrite(r *http.Request, doc *metadata.DocumentDef,
 	if doc.BeforeWrite == "" {
 		return nil
 	}
-	object, secs := header, sections
-	if !isNew {
-		oldHeader, oldSecs, err := s.fetchDocument(r.Context(), doc, id)
-		if err != nil {
-			return err
-		}
-		object = mergeFields(oldHeader.Fields, header)
-		secs = make(map[string][]map[string]any, len(oldSecs))
-		for k, v := range oldSecs {
-			secs[k] = v
-		}
-		for k, v := range sections {
-			secs[k] = v
-		}
-	}
-	set, err := s.beforeWrite(r, hookCall{name: "Document." + doc.Name, script: doc.BeforeWrite, fields: doc.HeaderFields, object: object,
-		sectionDefs: doc.TabularSections, sections: secs, isNew: isNew, id: id})
+	c, err := s.documentWrite(r.Context(), doc, id, isNew, header, sections)
 	if err != nil {
 		return err
 	}
-	return s.applySet(r, metadata.PermDocuments, doc.Name, object, header, set)
+	set, err := s.beforeWrite(r, c)
+	if err != nil {
+		return err
+	}
+	return s.applySet(r, metadata.PermDocuments, doc.Name, c.object, header, set)
+}
+
+func (s *Server) documentWrite(ctx context.Context, doc *metadata.DocumentDef, id string, isNew bool, header map[string]any, sections map[string][]map[string]any) (hookCall, error) {
+	c := hookCall{name: "Document." + doc.Name, script: doc.BeforeWrite, fields: doc.HeaderFields, object: header,
+		sectionDefs: doc.TabularSections, sections: sections, isNew: isNew, id: id}
+	if !isNew {
+		oldHeader, oldSecs, err := s.fetchDocument(ctx, doc, id)
+		if err != nil {
+			return c, err
+		}
+		c.object = mergeFields(oldHeader.Fields, header)
+		c.sections = maps.Clone(oldSecs)
+		maps.Copy(c.sections, sections)
+	}
+	return c, nil
 }
 
 // postQuestion — `post_question`: savol bo'lsa *confirmError.
@@ -163,14 +191,9 @@ func (s *Server) postQuestion(r *http.Request, doc *metadata.DocumentDef, id str
 	if doc.PostQuestion == "" {
 		return nil
 	}
-	consts, err := s.scriptConstants(r)
-	if err != nil {
-		return err
-	}
-	res, err := businesslogic.RunPostQuestion(s.reg(), doc.PostQuestion, businesslogic.HookContext{
-		Name: "Document." + doc.Name, Fields: doc.HeaderFields, Object: header, SectionDefs: doc.TabularSections, Sections: sections,
-		ID: id, User: principalName(r), Confirmed: confirmed, Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
-	})
+	c := questionCall(doc, id, header, sections)
+	c.confirmed = confirmed
+	res, err := s.runHook(r, businesslogic.RunPostQuestion, c)
 	if err != nil {
 		return err
 	}
@@ -180,20 +203,18 @@ func (s *Server) postQuestion(r *http.Request, doc *metadata.DocumentDef, id str
 	return nil
 }
 
+func questionCall(doc *metadata.DocumentDef, id string, header map[string]any, sections map[string][]map[string]any) hookCall {
+	return hookCall{name: "Document." + doc.Name, script: doc.PostQuestion, fields: doc.HeaderFields, object: header,
+		sectionDefs: doc.TabularSections, sections: sections, id: id}
+}
+
 // before - `before_delete` yoki `before_unpost` skripti: reject() amalni töxtatadi. Xabarlarni çaqiruvçi amal bajarilgaç
 // körsatadi (addUserMessages).
 func (s *Server) before(r *http.Request, c hookCall) ([]string, error) {
 	if c.script == "" {
 		return nil, nil
 	}
-	consts, err := s.scriptConstants(r)
-	if err != nil {
-		return nil, err
-	}
-	res, err := businesslogic.RunBefore(s.reg(), c.script, businesslogic.HookContext{
-		Name: c.name, Fields: c.fields, Object: c.object, SectionDefs: c.sectionDefs, Sections: c.sections, ID: c.id,
-		User: principalName(r), Query: s.scriptQuery(r.Context()), QueryPrivileged: s.scriptQueryPrivileged(r.Context()), Constants: consts,
-	})
+	res, err := s.runHook(r, businesslogic.RunBefore, c)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +223,11 @@ func (s *Server) before(r *http.Request, c hookCall) ([]string, error) {
 
 // catalogBeforeDelete - fields: belgilanadigan elementning bazadagi holati.
 func (s *Server) catalogBeforeDelete(r *http.Request, cat *metadata.CatalogDef, id string, fields map[string]any) ([]string, error) {
-	return s.before(r, hookCall{name: "Catalog." + cat.Name, script: cat.BeforeDelete, fields: cat.Attributes, object: fields, id: id})
+	return s.before(r, catalogDelete(cat, id, fields))
+}
+
+func catalogDelete(cat *metadata.CatalogDef, id string, fields map[string]any) hookCall {
+	return hookCall{name: "Catalog." + cat.Name, script: cat.BeforeDelete, fields: cat.Attributes, object: fields, id: id}
 }
 
 // documentBefore - script: hujjatning BeforeDelete yoki BeforeUnpost skripti; header - amal öqigan qator.
@@ -214,8 +239,12 @@ func (s *Server) documentBefore(r *http.Request, doc *metadata.DocumentDef, scri
 	if err != nil {
 		return nil, err
 	}
-	return s.before(r, hookCall{name: "Document." + doc.Name, script: script, fields: storedDocFields(doc), object: header,
-		sectionDefs: doc.TabularSections, sections: secs, id: id})
+	return s.before(r, storedDocCall(doc, script, id, header, secs))
+}
+
+func storedDocCall(doc *metadata.DocumentDef, script, id string, header map[string]any, sections map[string][]map[string]any) hookCall {
+	return hookCall{name: "Document." + doc.Name, script: script, fields: storedDocFields(doc), object: header,
+		sectionDefs: doc.TabularSections, sections: sections, id: id}
 }
 
 // withBefore - foydalanuvçi hujjatni bekor qilmoqda yoki belgilamoqda. Qaytgan funksiya amal bajarilgaç çaqiriladi.

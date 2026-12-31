@@ -86,8 +86,9 @@ type ScriptContext struct {
 	// Prior (B40, 2026-12-01) — hujjat kengaytmasi skripti uchun: asos skript (va oldingi kengaytmalar)
 	// natijasi; berilsa skriptga `doc_movements` global'i qo'shiladi (qarang extension.go).
 	Prior *RunResult
-	// Debug (B53) - veb-otladchik sessiyasi: berilsa skript asboblanadi (qarang debug.go).
-	Debug Debugger
+	// Debug (B53) - veb-otladchik sessiyasi: berilsa skript asboblanadi (qarang debug.go). DebugFile - matnning otladkadagi nomi.
+	Debug     Debugger
+	DebugFile string
 }
 
 // RunResult — bitta skript ijrosining natijasi.
@@ -178,10 +179,7 @@ func (e *TengoEngine) Run(reg *metadata.SchemaRegistry, script string, ctx Scrip
 	if ctx.Prior != nil {
 		globals = append(globals, "doc_movements")
 	}
-	s, limit, err := prepareDebug(reg, script, globals, ctx.Debug)
-	if err != nil {
-		return nil, fmt.Errorf("businesslogic: Run: %w", err)
-	}
+	s, limit := prepareDebug(reg, ctx.DebugFile, script, globals, ctx.Debug)
 
 	header := ctx.Header
 	if header == nil {
@@ -405,6 +403,11 @@ func newScript(reg *metadata.SchemaRegistry, src string) *script {
 
 // prepareScript - ready matnni bajariladigan şaklga keltiradi (safeops.go); `irmoq check` asl matnni tekşiradi.
 func prepareScript(reg *metadata.SchemaRegistry, src string, ready func(string) string) *tengo.Script {
+	s, _ := prepareModules(reg, src, ready)
+	return s
+}
+
+func prepareModules(reg *metadata.SchemaRegistry, src string, ready func(string) string) (*tengo.Script, *tengo.ModuleMap) {
 	s := tengo.NewScript([]byte(ready(src)))
 	mm := tengo.NewModuleMap()
 	addStdlib(s, mm) // umumiy yordamchilar va irmoq/text/enum/json modullari (stdlib.go)
@@ -415,7 +418,7 @@ func prepareScript(reg *metadata.SchemaRegistry, src string, ready func(string) 
 		}
 	}
 	s.SetImports(mm)
-	return s
+	return s, mm
 }
 
 // ScriptTimeout — bitta skript ijrosining eng uzun vaqti (2026-12-01): sxema muallifining cheksiz tsikli

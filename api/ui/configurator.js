@@ -484,154 +484,242 @@ async function showVersions() {
 }
 
 // ---------------------------------------------------------------------------
-// Veb-otladchik (B53): o'tkazish skripti yoki ishlovni qadamlab bajarish. Bajarish "quruq" -
-// bazaga hech narsa yozilmaydi. Qator raqamiga bosish - to'xtash nuqtasi, o'ng tugma - shart.
+// Veb-otladchik (B53, O67): obyekt skriptini - ötkaziş, yozişdan oldingi, forma skripti, işlov - ulagan modullari va
+// kengaytmalari bilan qadamlab bajariş. Bajarish "quruq" - bazaga hech narsa yozilmaydi. Qator raqamiga bosish -
+// to'xtash nuqtasi, o'ng tugma - shart. Fayllar: "" - tanlangan skript, "module:<nom>", "extension:<nom>".
+const DEBUG_KINDS = ["document", "catalog", "processor"];
 async function openDebugger(kind, name, obj) {
+  const base = "/api/v1/configurator/debug";
   const overlay = el("div", { class: "cfg-overlay" });
   const box = el("div", { class: "cfg-modal dbg-modal" });
   overlay.append(box);
-  let alive = true, sid = null, hotkeys = null;
+  let alive = true, sid = null, live = false, hotkeys = null;
   const close = async () => {
     alive = false;
     document.removeEventListener("keydown", hotkeys);
-    if (sid) { try { await api("POST", "/api/v1/configurator/debug/" + sid + "/command", { op: "stop" }); } catch (_) {} }
+    if (live) { try { await api("POST", `${base}/${sid}/command`, { op: "stop" }); } catch (_) {} }
     overlay.remove();
   };
   document.body.append(overlay);
-  let source = "";
-  try { source = (await api("GET", "/api/v1/configurator/debug/source?kind=" + kind + "&name=" + encodeURIComponent(name))).source || ""; }
-  catch (err) { box.replaceChildren(el("p", { class: "err pad" }, err.message)); return; }
-  const lines = source.replace(/\n$/, "").split("\n");
-  const bps = new Map(); // qator -> shart
-  const lineRows = [];
-  const srcTable = el("table", { class: "dbg-src" });
-  const paintBp = (i) => {
-    const td = lineRows[i].firstChild;
-    td.className = "dbg-ln" + (bps.has(i + 1) ? (bps.get(i + 1) ? " dbg-bp dbg-cond" : " dbg-bp") : "");
-    td.title = bps.get(i + 1) || "";
-  };
-  const sendBps = async () => {
-    if (!sid) return;
-    try { await api("POST", "/api/v1/configurator/debug/" + sid + "/command", { op: "breakpoints", breakpoints: bpList() }); } catch (_) {}
-  };
-  const bpList = () => [...bps].map(([line, condition]) => ({ line, condition }));
-  lines.forEach((text, i) => {
-    const ln = el("td", { class: "dbg-ln" }, String(i + 1));
-    ln.addEventListener("click", () => { if (bps.has(i + 1)) bps.delete(i + 1); else bps.set(i + 1, ""); paintBp(i); sendBps(); });
-    ln.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      const c = prompt(t("cfg.debug_cond"), bps.get(i + 1) || "");
-      if (c === null) return;
-      bps.set(i + 1, c.trim()); paintBp(i); sendBps();
-    });
-    const tr = el("tr", null, ln, el("td", { class: "dbg-code" }, text || " "));
-    lineRows.push(tr);
-    srcTable.append(tr);
-  });
-
-  // Kirish: hujjat tanlash yoki ishlov parametrlari.
-  let input;
-  if (kind === "document") {
-    input = el("select", { class: "dbg-input" });
-    try {
-      const docs = await api("GET", "/api/v1/documents/" + encodeURIComponent(name) + "?limit=100&order=desc");
-      for (const d of docs) input.append(el("option", { value: d.id }, (d.number || d.id) + (d.posted ? " ✓" : "")));
-      if (!docs.length) input.append(el("option", { value: "" }, t("cfg.debug_no_docs")));
-    } catch (err) { input.append(el("option", { value: "" }, err.message)); }
-  } else {
-    const tmpl = {};
-    for (const f of (obj && obj.fields) || []) tmpl[f.name] = f.type === "int" ? 0 : f.type === "bool" ? false : "";
-    input = el("textarea", { class: "dbg-input", rows: "4", spellcheck: "false" });
-    input.value = JSON.stringify(tmpl, null, 2);
-  }
-  const onEntry = el("input", { type: "checkbox" });
   const status = el("div", { class: "dbg-status muted" });
+  const fail = (err) => { status.textContent = err.message; status.className = "dbg-status err"; };
+
+  // --- Matn va töxtaş nuqtalari
+  let files = [], shown = "", scripts = [], script = "", rowsOf = [];
+  const bps = new Map(); // "fayl\nqator" -> shart
+  const key = (file, line) => file + "\n" + line;
+  const bpList = () => [...bps].map(([k, condition]) => { const [file, line] = k.split("\n"); return { file, line: +line, condition }; });
+  const sendBps = () => { if (live) api("POST", `${base}/${sid}/command`, { op: "breakpoints", breakpoints: bpList() }).catch(fail); };
+  const fileName = (f) => f.startsWith("module:") ? t("cfg.debug_module", { n: f.slice(7) }) : f.startsWith("extension:") ? t("cfg.debug_ext", { n: f.slice(10) }) : t("cfg.debug_script");
+  const tabs = el("div", { class: "dbg-files" });
+  const srcTable = el("table", { class: "dbg-src" });
+  const paintBp = (line) => {
+    const td = rowsOf[line - 1].firstChild, cond = bps.get(key(shown, line));
+    td.classList.toggle("dbg-bp", cond !== undefined);
+    td.classList.toggle("dbg-cond", !!cond);
+    td.title = cond || "";
+  };
+  // stopLine - töxtaş mumkin bölgan qator: şu yoki keyingisi (izoh, bösh qator va ifodaning davomida skript töxtamaydi).
+  const stopLine = (line) => (files.find((f) => f.name === shown).lines || []).find((n) => n >= line);
+  const showFile = (file) => {
+    const f = files.find((x) => x.name === file);
+    if (!f) return;
+    shown = file;
+    for (const b of tabs.children) b.classList.toggle("on", b.dataset.file === file);
+    tabs.hidden = files.length < 2;
+    rowsOf = f.source.replace(/\r?\n$/, "").split(/\r?\n/).map((text, i) => {
+      const ln = el("td", { class: "dbg-ln" + (f.lines.includes(i + 1) ? "" : " dbg-off") }, String(i + 1));
+      ln.addEventListener("click", () => {
+        const at = stopLine(i + 1);
+        if (!at) return;
+        if (!bps.delete(key(shown, at))) bps.set(key(shown, at), "");
+        paintBp(at); sendBps();
+      });
+      ln.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        const at = stopLine(i + 1);
+        const c = at && prompt(t("cfg.debug_cond"), bps.get(key(shown, at)) || "");
+        if (typeof c !== "string") return;
+        bps.set(key(shown, at), c.trim()); paintBp(at); sendBps();
+      });
+      return el("tr", null, ln, el("td", { class: "dbg-code" }, text || " "));
+    });
+    srcTable.replaceChildren(...rowsOf);
+    for (const b of bpList()) if (b.file === file && rowsOf[b.line - 1]) paintBp(b.line);
+  };
+  const mark = (file, line, cls) => {
+    if (line && file !== shown) showFile(file);
+    for (const tr of rowsOf) tr.classList.remove("dbg-cur", "dbg-caller", "dbg-bad");
+    const tr = line && rowsOf[line - 1];
+    if (tr) { tr.classList.add(cls); tr.scrollIntoView({ block: "nearest" }); }
+  };
+
+  // --- Skript, yozuv va kiritiladigan maʼlumot
+  const scriptSel = el("select", { class: "dbg-input" });
+  const recSel = el("select", { class: "dbg-input", "data-dbg": "record" });
+  const find = el("input", { type: "search", class: "dbg-input", placeholder: t("cfg.debug_find") });
+  const input = el("textarea", { class: "dbg-input", rows: kind === "processor" ? "4" : "8", spellcheck: "false" });
+  const inputLabel = el("label", null, t(kind === "processor" ? "cfg.debug_params" : "cfg.debug_input"));
+  const scriptTitle = (n) => {
+    if (n === "posting") return t("cfg.debug_posting");
+    if (n.startsWith("on_change:")) return t("cfg.ot_on_change") + ": " + n.slice(10);
+    if (n.startsWith("command:")) return t("cfg.debug_command") + ": " + n.slice(8);
+    return t("cfg.ot_" + n);
+  };
+  const needsInput = () => (scripts.find((x) => x.name === script) || {}).input;
+  const query = () => `kind=${kind}&name=${enc(name)}&script=${enc(script)}`;
+  const loadInput = async () => {
+    if (kind === "processor") return;
+    const on = needsInput();
+    input.hidden = inputLabel.hidden = !on;
+    if (!on) return;
+    try { input.value = JSON.stringify(await api("GET", `${base}/input?${query()}&id=${enc(recSel.value)}`), null, 2); } catch (err) { fail(err); }
+  };
+  const loadRecords = async (q) => {
+    const path = `/api/v1/${kind}s/${enc(name)}`, want = recSel.value;
+    let list;
+    if (/^[0-9a-f-]{36}$/i.test(q)) {
+      const one = await api("GET", `${path}/${enc(q)}`);
+      list = [one.header || one];
+    } else {
+      list = await api("GET", `${path}?limit=100${kind === "document" ? "&order=desc" : ""}${q ? "&q=" + enc(q) : ""}`);
+    }
+    recSel.replaceChildren(...list.map((d) => el("option", { value: d.id }, (d.number || d.title || d.name || d.code || d.id) + (d.date ? " · " + String(d.date).slice(0, 10) : "") + (d.posted ? " ✓" : ""))));
+    if (needsInput()) recSel.prepend(el("option", { value: "" }, t("cfg.debug_new")));
+    else if (!list.length) recSel.append(el("option", { value: "" }, t("cfg.debug_no_docs")));
+    if (list.some((d) => d.id === want)) recSel.value = want;
+    else if (list.length) recSel.value = list[0].id;
+  };
+  const loadScript = async (next) => {
+    script = next;
+    const src = await api("GET", `${base}/source?${query()}`);
+    files = src.files; scripts = src.scripts; script = src.script;
+    for (const b of bpList()) if (!b.file || !files.some((f) => f.name === b.file)) bps.delete(key(b.file, b.line));
+    scriptSel.replaceChildren(...scripts.map((x) => el("option", { value: x.name }, scriptTitle(x.name))));
+    scriptSel.value = script;
+    tabs.replaceChildren(...files.map((f) => el("button", { type: "button", "data-file": f.name, onclick: () => showFile(f.name) }, fileName(f.name))));
+    if (files.length) showFile("");
+  };
+
+  // --- Bajariş
+  const onEntry = el("input", { type: "checkbox" });
+  const stack = el("div", { class: "dbg-stack" });
   const vars = el("div", { class: "dbg-vars" });
   const evalIn = el("input", { type: "text", class: "dbg-eval", placeholder: "qty * decimal(row.price)" });
   const evalOut = el("pre", { class: "dbg-evalout" });
   const result = el("pre", { class: "dbg-result" });
-  const btn = (key, op, hot) => el("button", { type: "button", title: hot || "" , onclick: () => command(op) }, t(key));
-  const startBtn = el("button", { type: "button", class: "play" }, t("cfg.debug_start"));
-  const contBtn = btn("cfg.debug_continue", "continue", "F5");
-  const stepBtn = btn("cfg.debug_step", "step", "F10");
-  const stopBtn = btn("cfg.debug_stop", "stop");
-  const setButtons = (st) => {
-    const paused = st === "paused", running = st === "running";
-    startBtn.disabled = paused || running;
-    contBtn.disabled = stepBtn.disabled = !paused;
-    stopBtn.disabled = !(paused || running);
-    evalIn.disabled = !paused;
+  const command = async (op) => {
+    if (!live) return;
+    try { await api("POST", `${base}/${sid}/command`, { op }); } catch (err) { status.textContent = err.message; }
   };
-  setButtons("");
-  const mark = (line) => {
-    for (const tr of lineRows) tr.classList.remove("dbg-cur");
-    if (line && lineRows[line - 1]) { lineRows[line - 1].classList.add("dbg-cur"); lineRows[line - 1].scrollIntoView({ block: "nearest" }); }
+  const btn = (label, op) => el("button", { type: "button", "data-op": op, onclick: () => command(op) }, t(label));
+  const startBtn = el("button", { type: "button", class: "play" }, t("cfg.debug_start"));
+  const pausedBtns = [btn("cfg.debug_continue", "continue"), btn("cfg.debug_over", "step_over"), btn("cfg.debug_step", "step"), btn("cfg.debug_out", "step_out")];
+  const pauseBtn = btn("cfg.debug_pause", "pause"), stopBtn = btn("cfg.debug_stop", "stop");
+  let level = 0;
+  const setButtons = (st) => {
+    live = st === "paused" || st === "running";
+    startBtn.disabled = scriptSel.disabled = live;
+    for (const b of pausedBtns) b.disabled = st !== "paused";
+    pauseBtn.disabled = st !== "running";
+    stopBtn.disabled = !live;
+    evalIn.disabled = st !== "paused" && st !== "error";
+  };
+  const showVars = (list) => vars.replaceChildren(list && list.length
+    ? el("table", { class: "cfg-table" }, el("tbody", null, list.map((v) => el("tr", null, el("td", { class: "k" }, v.name), el("td", { class: "muted" }, v.type), el("td", { class: "dbg-val" }, v.value)))))
+    : "");
+  const showStack = (st) => {
+    const calls = st.stack || [];
+    stack.replaceChildren(...calls.map((c, i) => el("button", {
+      type: "button", class: i === level ? "on" : "", onclick: async () => {
+        level = i;
+        showStack(st);
+        mark(c.file, c.line, i ? "dbg-caller" : st.status === "error" ? "dbg-bad" : "dbg-cur");
+        if (!i) return showVars(st.vars);
+        try { showVars((await api("GET", `${base}/${sid}/vars?level=${i}`)).vars); } catch (err) { fail(err); }
+      },
+    }, (c.func ? c.func + "() · " : "") + fileName(c.file) + ":" + c.line)));
+    if (st.depth > calls.length) stack.append(el("span", { class: "muted" }, "… " + st.depth));
   };
   const render = (st) => {
     setButtons(st.status);
-    status.textContent = t("cfg.debug_st_" + st.status) + (st.line ? " - " + t("cfg.debug_line", { n: st.line }) : "") + (st.note ? " (" + st.note + ")" : "");
+    level = 0;
+    status.textContent = t("cfg.debug_st_" + st.status) + (st.line ? " - " + (st.file ? fileName(st.file) + ", " : "") + t("cfg.debug_line", { n: st.line }) : "") + (st.note ? " (" + st.note + ")" : "");
     status.className = "dbg-status " + (st.status === "error" ? "err" : st.status === "done" ? "ok" : "muted");
-    mark(st.status === "paused" ? st.line : 0);
-    vars.replaceChildren(st.vars && st.vars.length
-      ? el("table", { class: "cfg-table" }, el("tbody", null, st.vars.map((v) => el("tr", null, el("td", { class: "k" }, v.name), el("td", { class: "muted" }, v.type), el("td", { class: "dbg-val" }, v.value)))))
-      : "");
+    mark(st.file, st.line, st.status === "error" ? "dbg-bad" : "dbg-cur");
+    showStack(st);
+    showVars(st.vars);
     if (st.status === "error") result.textContent = st.error || "";
     else if (st.status === "done") result.textContent = t("cfg.debug_result") + "\n" + JSON.stringify(st.result, null, 2);
     else if (st.status === "stopped") result.textContent = "";
   };
   const poll = async (since) => {
-    while (alive && sid) {
+    while (alive && live) {
       let st;
-      try { st = await api("GET", "/api/v1/configurator/debug/" + sid + "?since=" + since); }
-      catch (err) { status.textContent = err.message; setButtons(""); return; }
+      try { st = await api("GET", `${base}/${sid}?since=${since}`); }
+      catch (err) { fail(err); setButtons(""); return; }
       since = st.version;
-      render(st);
-      if (["done", "error", "stopped"].includes(st.status)) { sid = null; return; }
+      if (alive) render(st);
     }
   };
-  async function command(op) {
-    if (!sid) return;
-    try { await api("POST", "/api/v1/configurator/debug/" + sid + "/command", { op }); }
-    catch (err) { status.textContent = err.message; }
-  }
   startBtn.addEventListener("click", async () => {
-    const body = { kind, name, breakpoints: bpList(), stop_on_entry: onEntry.checked };
-    if (kind === "document") {
-      if (!input.value) return;
-      body.id = input.value;
-    } else {
-      try { body.params = JSON.parse(input.value || "{}"); } catch (err) { status.textContent = err.message; return; }
-    }
-    result.textContent = ""; evalOut.textContent = "";
-    try { sid = (await api("POST", "/api/v1/configurator/debug", body)).id; }
-    catch (err) { status.textContent = err.message; status.className = "dbg-status err"; return; }
+    const body = { kind, name, script, breakpoints: bpList(), stop_on_entry: onEntry.checked };
+    try {
+      if (kind === "processor") body.params = JSON.parse(input.value || "{}");
+      else {
+        body.id = recSel.value;
+        if (needsInput()) body.input = JSON.parse(input.value || "{}");
+        else if (!body.id) return;
+      }
+      result.textContent = ""; evalOut.textContent = "";
+      startBtn.disabled = true;
+      sid = (await api("POST", base, body)).id;
+    } catch (err) { startBtn.disabled = false; fail(err); return; }
+    setButtons("running");
     poll(0);
   });
   evalIn.addEventListener("keydown", async (e) => {
     if (e.key !== "Enter" || !sid) return;
-    try { const v = await api("POST", "/api/v1/configurator/debug/" + sid + "/eval", { expr: evalIn.value }); evalOut.textContent = v.value + "  (" + v.type + ")"; }
+    try { const v = await api("POST", `${base}/${sid}/eval`, { expr: evalIn.value, level }); evalOut.textContent = v.value + "  (" + v.type + ")"; }
     catch (err) { evalOut.textContent = err.message; }
   });
-  // F5/F10 - butun sahifada (maydon o'chirilganda fokus body'ga o'tadi), oyna yopilganda olib tashlanadi.
+  // Tugmalar 1C'dagidek va butun sahifada (maydon o'chirilganda fokus body'ga o'tadi), oyna yopilganda olib tashlanadi.
   hotkeys = (e) => {
-    if (e.key === "F5") { e.preventDefault(); command("continue"); }
-    else if (e.key === "F10") { e.preventDefault(); command("step"); }
+    const op = { F5: "continue", F10: "step_over", F11: e.shiftKey ? "step_out" : "step" }[e.key];
+    if (op) { e.preventDefault(); command(op); }
   };
   document.addEventListener("keydown", hotkeys);
+
+  try { await loadScript(""); } catch (err) { box.replaceChildren(el("div", { class: "cfg-modal-head" }, el("b", null, name), el("button", { type: "button", onclick: close }, "✕")), el("p", { class: "err pad" }, err.message)); return; }
+  let entry;
+  if (kind === "processor") {
+    const tmpl = {};
+    for (const f of (obj && obj.fields) || []) tmpl[f.name] = f.type === "int" ? 0 : f.type === "bool" ? false : "";
+    input.value = JSON.stringify(tmpl, null, 2);
+    entry = [inputLabel, input];
+  } else {
+    const refresh = (q) => loadRecords(q).then(loadInput).catch(fail);
+    scriptSel.addEventListener("change", () => loadScript(scriptSel.value).then(() => refresh(find.value.trim())).catch(fail));
+    recSel.addEventListener("change", loadInput);
+    find.addEventListener("change", () => refresh(find.value.trim()));
+    entry = [el("label", null, t("cfg.debug_script")), scriptSel, el("label", null, t("cfg.debug_doc")), find, recSel, inputLabel, input];
+    if (files.length) await refresh("");
+  }
+  setButtons("");
+  if (!files.length) { status.textContent = t("cfg.debug_no_script"); startBtn.disabled = true; }
   overlay.tabIndex = -1;
   box.replaceChildren(
     el("div", { class: "cfg-modal-head" }, el("b", null, t("cfg.debug") + ": " + name), el("button", { type: "button", onclick: close }, "✕")),
-    el("p", { class: "muted pad" }, t("cfg.debug_hint")),
+    el("p", { class: "muted pad" }, t("cfg.debug_hint") + (kind === "processor" ? " " + t("cfg.debug_hint_proc") : "")),
     el("div", { class: "dbg-body" },
-      el("div", { class: "dbg-left" }, srcTable),
-      el("div", { class: "dbg-right" },
-        el("label", null, kind === "document" ? t("cfg.debug_doc") : t("cfg.debug_params")), input,
+      el("div", { class: "dbg-left" }, tabs, el("div", { class: "dbg-text" }, srcTable)),
+      el("div", { class: "dbg-right" }, entry,
         el("label", { class: "dbg-check" }, onEntry, " ", t("cfg.debug_on_entry")),
-        el("div", { class: "dbg-btns" }, startBtn, contBtn, stepBtn, stopBtn),
-        status,
+        el("div", { class: "dbg-btns" }, startBtn, pausedBtns, pauseBtn, stopBtn),
+        status, result,
+        el("h4", null, t("cfg.debug_stack")), stack,
         el("h4", null, t("cfg.debug_vars")), vars,
-        el("h4", null, t("cfg.debug_eval")), evalIn, evalOut,
-        result)));
+        el("h4", null, t("cfg.debug_eval")), evalIn, evalOut)));
   overlay.focus();
 }
 
@@ -792,7 +880,7 @@ async function showProps(kind, name) {
       $props.append(el("div", { class: "pad" },
         el("button", { type: "button", class: "fd-open-btn", onclick: () => openReportDesigner(name) }, t("cfg.open_report_designer"))));
     }
-    if (kind === "document" || kind === "processor") {
+    if (DEBUG_KINDS.includes(kind)) {
       $props.append(el("div", { class: "pad" },
         el("button", { type: "button", class: "fd-open-btn", onclick: () => openDebugger(kind, name, obj) }, t("cfg.debug"))));
     }
@@ -2761,7 +2849,7 @@ async function owMain(pane) {
   const extra = [];
   if (kind === "report") extra.push(el("button", { type: "button", onclick: () => { pane.replaceChildren($formDesigner); openReportDesigner(name); } }, t("cfg.open_report_designer")));
   if (kind === "role") extra.push(el("button", { type: "button", onclick: () => { pane.replaceChildren($formDesigner); openRoleDesigner(name); } }, t("cfg.open_role_designer")));
-  if (kind === "document" || kind === "processor") extra.push(el("button", { type: "button", onclick: () => openDebugger(kind, name, metaObj(kind, name)) }, t("cfg.debug")));
+  if (DEBUG_KINDS.includes(kind)) extra.push(el("button", { type: "button", onclick: () => openDebugger(kind, name, metaObj(kind, name)) }, t("cfg.debug")));
   if (extra.length) parts.push(el("div", { class: "ow-actions" }, extra));
   pane.replaceChildren(...parts);
 }

@@ -343,7 +343,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/ai/actions/{id}/{action}", s.withAuth(s.handleAIAction))
 	mux.HandleFunc("POST /api/v1/configurator/debug", s.withAuth(s.handleDebugStart)) // B53: veb-otladchik
 	mux.HandleFunc("GET /api/v1/configurator/debug/source", s.withAuth(s.handleDebugSource))
+	mux.HandleFunc("GET /api/v1/configurator/debug/input", s.withAuth(s.handleDebugInput))
 	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}", s.withAuth(s.handleDebugState))
+	mux.HandleFunc("GET /api/v1/configurator/debug/{sid}/vars", s.withAuth(s.handleDebugVars))
 	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/command", s.withAuth(s.handleDebugCommand))
 	mux.HandleFunc("POST /api/v1/configurator/debug/{sid}/eval", s.withAuth(s.handleDebugEval))
 	// Interfeys tillari (2026-09-19) — autentifikatsiyasiz: parol so'rovi ham tarjima qilinadi.

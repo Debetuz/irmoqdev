@@ -1,6 +1,7 @@
 package businesslogic
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/d5/tengo/v2"
@@ -46,6 +47,10 @@ type OnChangeContext struct {
 	// hujjatda formani özgartiruvçi funksiyalar xato beradi.
 	Open     bool
 	ID, User string
+
+	// Ctx va Debug - faqat veb-otladchikda (HookContext'dagidek).
+	Ctx   context.Context
+	Debug Debugger
 }
 
 // SectionChange — tabel qismiga qo'llanadigan o'zgarish: Replace bo'lsa formadagi qatorlar
@@ -81,7 +86,13 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 		}
 	}
 	res := &OnChangeResult{Header: map[string]interface{}{}}
-	s := newScript(reg, script)
+	names := []string{"header", "constants"}
+	if ctx.Open {
+		names = append(names, "is_new", "id", "user")
+	} else {
+		names = append(names, "row")
+	}
+	s, limit := prepareDebug(reg, "", script, names, ctx.Debug)
 
 	header := ctx.Header
 	if header == nil {
@@ -270,7 +281,7 @@ func RunOnChange(reg *metadata.SchemaRegistry, script string, ctx OnChangeContex
 	if err := addConstantsGlobal(s, ctx.Constants); err != nil {
 		return nil, err
 	}
-	if _, err := runScript(nil, s, ScriptTimeout); err != nil {
+	if _, err := runScript(ctx.Ctx, s, limit); err != nil {
 		return nil, fmt.Errorf("businesslogic: RunOnChange: %s: %w", ctx.Target.Name, err)
 	}
 	return res, nil
