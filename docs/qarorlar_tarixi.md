@@ -6899,3 +6899,13 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   funksiya (`query.run`) vaqti çaqirilgan qatorda qoladi.
 - **Soat.** Windows'da `time.Now` qadami 0,5 ms va undan yirik ekani ölçab körildi: mikrosekundlik qatorlar 0 çiqardi. Windows'da
   `QueryPerformanceCounter` (CGO'siz, `syscall`), boşqa tizimlarda Go soati.
+
+## Mavjud sörovni konstruktorda oçiş (2026-12-31)
+
+- **Matnni server öqiydi**, JS'da ikkinçi parser yöq: til özgarsa konstruktor orqada qolmaydi.
+- **Yöqotiş tekşiriladi, vaʼda qilinmaydi.** Konstruktor holatidan yasalgan matn qayta öqiladi va AST asli bilan solişturiladi
+  (`query.Same`, refleksiya bilan: AST'ga yangi maydon qöşilsa u ham özi solişturiladi). Farq bölsa sörov oçilmaydi.
+- **Ifodalab bölmagan qism taşlanmaydi**, matn maydoni bölib turadi: murakkab ifoda, HAVING, TOTALS, OFFSET, virtual jadval şarti, içki sörov.
+- **Özgartirilmagan sörov harfma-harf qaytadi**; özgartirilgani konstruktor uslubida yoziladi, izohlar boşiga köçadi.
+- **`ORDER BY 2`** ustunlar olinganda yoki siljiganda nomga almaştiriladi, aks holda tartib jimgina boşqa ustunga ötardi.
+- **Rad etilgan**: UNION'ning birinçi qismini oçiş va `+` bilan qöşilgan matnning bitta bölagini oçiş - ikkalasida qolgan qism körinmay qolardi.

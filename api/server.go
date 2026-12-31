@@ -273,6 +273,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/v1/configurator/pack", s.withAuth(s.handleConfiguratorPack))        // B48d
 	mux.HandleFunc("GET /api/v1/configurator/langref", s.withAuth(s.handleLangRef))               // B52: Tengo ma'lumotnomasi
 	mux.HandleFunc("POST /api/v1/configurator/format", s.withAuth(s.handleFormatScript))          // O90: skriptni tekislaş
+	mux.HandleFunc("POST /api/v1/configurator/query", s.withAuth(s.handleOpenQuery))              // O91: sörovni konstruktorda oçiş
 	mux.HandleFunc("POST /api/v1/configurator/ai", s.withAuth(s.handleConfiguratorAI))            // B56
 	mux.HandleFunc("POST /api/v1/configurator/ai/apply", s.withAuth(s.handleConfiguratorAIApply)) // B56
 	// B55 taşqi kontur (faqat admin - authz ro'yxatida yöq marşrut).

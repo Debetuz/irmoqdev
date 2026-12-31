@@ -15,11 +15,17 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
 - **Kodni tekislaş va tayyor namunalar (O90).** Skript muharririda Shift+Alt+F qator boşidagi boşliqni töğrilaydi (YAML içidagi
   skript blokida ham), bitta bekor qiliş bilan qaytadi; matnning özi özgarmaydi. Qator boşida yozilsa yoki «Kod namunasi qöyiş»
   orqali şart, tsikl, harakat, provodka, sörov va boşqa tayyor bölaklar qöyiladi - faqat şu skriptda işlaydiganlari.
+- **Mavjud sörov konstruktorda oçiladi (O91).** Avval konstruktor faqat yangi sörov yasardi. Endi hisobotdagi sörov, YAML'dagi
+  `query:` bloki va skriptda kursor turgan sörov oçiladi, tahrirlanadi va öz joyiga qaytadi. Murakkab ifoda, HAVING, TOTALS va içki
+  sörov öz matni bilan turadi. Oçilgan sörov asli bilan solişturiladi: biror qismi yöqoladigan bölsa, oçilmaydi va matnga
+  tegilmaydi. UNION va bölaklardan (`+`) qöşilgan matn oçilmaydi. Özgartirilgan sörovda qatorlar böliniş boşqaça böladi, izohlar
+  boşiga köçadi.
 
 **Tuzatildi**
 
 - YAML fayldagi `before_write`, `before_delete`, `before_unpost`, `post_question`, `on_open` va `on_change` bloklarida
   avtotöldiriş va izoh oynasi endi işlaydi: avval faqat nomida `script` bor kalitlar taniqli edi.
+- Sörov konstruktori nomi til sözi bilan bir xil jadval yoki maydonni (`Order`) endi qöştirnoqda yozadi: avval buzuq matn çiqardi.
 
 ## 0.65.0 (2026-12-31)
 

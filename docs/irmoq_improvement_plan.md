@@ -331,6 +331,7 @@ O64, O66 va O67 ning Codex tekşiruvidan (2026-12-31) qolganlari. "Öqişda" - k
 Konfigurator va til (2026-12-31):
 - [x] O89. Tezlik ölçovi: Debugger oynasida «Ölçaş», qator böyiça marta va vaqt (`businesslogic/profile.go`).
 - [x] O90. Skript muharririda tekislaş (Shift+Alt+F) va tayyor namunalar (`businesslogic/format.go`, `snippets.go`).
+- [x] O91. Mavjud sörov konstruktorda oçiladi, yöqotişsiz (`query/builder.go`, `api/ui/configurator_query.js`). Qolgani: UNION oçilmaydi.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

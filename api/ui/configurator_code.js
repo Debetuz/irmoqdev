@@ -566,6 +566,10 @@ const SCRIPT_HOOKS = ["before_write", "post_question", "before_delete", "before_
 // scriptBlock - YAML'da kursor turgan skript bloki: {key, parents, from, to, indent, literal} yoki null. from-to - blok
 // matni qatorlari (1 dan), indent - ularning umumiy boşlig'i; literal - `|` (tekislaş mumkin; `>` qatorlarni birlaştiradi).
 function scriptBlock(model, lineNo) {
+  return literalBlock(model, lineNo, (key, parents) => /script/.test(key) || SCRIPT_HOOKS.includes(key) || parents.includes("on_change"));
+}
+
+function literalBlock(model, lineNo, accept) {
   const ind = (s) => s.length - s.trimStart().length;
   const cur = model.getLineContent(lineNo);
   let curInd = cur.trim() ? ind(cur) : Infinity;
@@ -583,7 +587,7 @@ function scriptBlock(model, lineNo) {
         if (k && ind(p) < top) { parents.unshift(k[1]); top = ind(p); }
       }
       const key = m[1];
-      if (/script/.test(key) || SCRIPT_HOOKS.includes(key) || parents.includes("on_change")) {
+      if (accept(key, parents)) {
         let to = i, width = 0;
         for (let j = i + 1; j <= model.getLineCount(); j++) {
           const s = model.getLineContent(j);

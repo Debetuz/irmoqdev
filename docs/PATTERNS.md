@@ -86,6 +86,7 @@ DDD - Эванс; EIP - Хоп ва Вульф «Шаблоны интеграц
 | Interpreter + Instrumentation (debugger), Dry run | GoF, PoEAA | скрипт матни бажаришдан олдин асбобланади (`businesslogic/debuginstr.go`), чақирувлар стеки `debug.go`; нишонлар `api/debugtarget.go` - транзакция ва қулфсиз, ёзувсиз; ташлаб кетилган сессия `watch` билан тўхтайди (`api/debugger.go`) | `businesslogic/debug_test.go` (`InstrumentKeepsProgram`), `api/debugtarget_test.go` (`PostingStack`: тўхтаб турганда ёзиш ва ўтказиш, 2 база), `internal/uitest/debugger_test.go` | 2026-12-31 |
 | Snippet Catalogue, Invariant check | - | намуналар контекст белгиси билан битта рўйхатда, автотўлдириш ва «қўйиш» ойнаси ундан фильтрлайди (`businesslogic/snippets.go`); текислаш фақат қатор четидаги бўшлиқни ўзгартиради ва токенлар кетма-кетлиги тенглигини текширади (`format.go`) | `businesslogic/snippets_test.go`, `format_test.go`, `internal/uitest/scriptformat_test.go` | 2026-12-31 |
 | Decorator (ўлчов режими) | GoF | тезлик ўлчови - ўша асбобланган матн устида, ўзгарувчиларсиз (`Meter`, `businesslogic/profile.go`) | `businesslogic/profile_test.go`, `internal/uitest/measure_test.go` | 2026-12-31 |
+| Round-trip текшируви, Memento | GoF | сўров матни -> конструктор ҳолати -> матн: сервер иккала дарахтни солиштиради (`query.Same`), фарқ бўлса очилмайди; ифодалаб бўлмаган қисм ўз матни билан сақланади (`query/builder.go`, `qcLoad`) | `query/builder_test.go`, `internal/uitest/queryopen_test.go` (репозиторийдаги ҳамма сўров) | 2026-12-31 |
 
 ## Янги қатор қўшишда
 

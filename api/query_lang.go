@@ -80,3 +80,46 @@ func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleQuerySchema(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, query.Schema(s.reg()))
 }
+
+// POST /api/v1/configurator/query {text, same} - matnni sörov konstruktori holatiga öqiydi (O91). same berilsa, text
+// u bilan bir xil sörovmi - konstruktor hamma narsani olganini şu bilan tekşiradi. Oçib bölmasa - reason, matnga tegilmaydi.
+func (s *Server) handleOpenQuery(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text string `json:"text"`
+		Same string `json:"same"`
+	}
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, err)
+		return
+	}
+	b, err := query.Open(req.Text)
+	switch {
+	case errors.Is(err, query.ErrBuilderUnion):
+		writeJSON(w, http.StatusOK, map[string]any{"reason": "union"})
+		return
+	case errors.Is(err, query.ErrBuilderNewline):
+		writeJSON(w, http.StatusOK, map[string]any{"reason": "newline"})
+		return
+	case err != nil:
+		writeError(w, err)
+		return
+	}
+	q, err := query.Parse(req.Text)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	out := map[string]any{"query": b}
+	if req.Same != "" {
+		was, err := query.Parse(req.Same)
+		out["same"] = err == nil && query.Same(q, was)
+	}
+	params := map[string]string{} // sinov maydonlari turi; sxemada yöq nom oçişga xalal bermaydi
+	if plan, err := query.Resolve(q, s.reg()); err == nil {
+		for _, p := range plan.Params {
+			params[p.Name] = p.Type.String()
+		}
+	}
+	out["params"] = params
+	writeJSON(w, http.StatusOK, out)
+}

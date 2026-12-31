@@ -1597,7 +1597,7 @@ async function ensureEditor() {
     else if (tab && tab.dirty && tab.model.getAlternativeVersionId() === tab.savedId) { tab.dirty = false; renderTabs(); } // hammasi bekor qilindi
     scheduleCheck();
   });
-  editor.addAction({ id: "irmoq.query", label: t("cfg.qc_title"), contextMenuGroupId: "1_modification", run: (ed) => openQueryConstructor((text) => queryIntoCode(ed, text)) });
+  editor.addAction({ id: "irmoq.query", label: t("cfg.qc_title"), contextMenuGroupId: "1_modification", run: openCodeQuery });
   addScriptActions(editor);
   window.addEventListener("keydown", (ev) => {
     if ((ev.ctrlKey || ev.metaKey) && ev.key === "s") { ev.preventDefault(); saveActive(); }
@@ -1935,7 +1935,7 @@ function renderReportDesigner() {
         rdIsTurnover() ? el("label", { class: "rd-check" }, el("input", { type: "checkbox", ...(p.fill_gaps ? { checked: "" } : {}), onchange: (ev) => { p.fill_gaps = ev.target.checked; rdDirty(); } }), t("cfg.rd.fill_gaps")) : null),
       rdIsQuery() ? el("div", { class: "rd-block" },
         el("h3", null, t("cfg.rd.query"), el("span", { class: "muted" }, " — " + t("cfg.rd.query_hint"))),
-        el("div", { class: "rd-row" }, el("button", { type: "button", "data-qc-open": "1", onclick: () => openQueryConstructor(queryIntoReport) }, t("cfg.qc_title"))),
+        el("div", { class: "rd-row" }, el("button", { type: "button", "data-qc-open": "1", onclick: openReportQuery }, t("cfg.qc_title"))),
         rdQueryBlockBody()) : null,
       rdIsQuery() ? null : rdChecks(t("cfg.rd.columns"), t("cfg.rd.columns_hint"), names, p.columns, toggle("columns")),
       rdIsQuery() ? null : rdChecks(t("cfg.rd.group"), t("cfg.rd.group_hint"), discrete, p.group_by, toggle("group_by")),
