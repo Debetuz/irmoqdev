@@ -58,7 +58,9 @@ func eachSelect(v reflect.Value, f func(*Select)) {
 type hintSource struct {
 	name string
 	dims map[string]bool // kiçik harfda
+	cols map[string]bool // hamma ustuni, kiçik harfda
 	last bool            // SliceLast
+	null bool            // taşqi birlaştirişning NULL beradigan tomoni
 }
 
 func selectHints(s *Select, idx *schemaIndex) []Hint {
@@ -66,9 +68,10 @@ func selectHints(s *Select, idx *schemaIndex) []Hint {
 		return nil
 	}
 	found := map[string]*hintSource{} // taxallus (kiçik harfda)
-	add := func(src Source) {
+	add := func(src Source, nullable bool) {
 		if ts, ok := src.(*TableSource); ok {
-			if h := idx.hintSource(ts); h != nil {
+			if h := idx.hintSource(ts); h != nil && (h.last || !nullable) {
+				h.null = nullable
 				alias := ts.Alias
 				if alias == "" {
 					alias = ts.Path[len(ts.Path)-1]
@@ -77,18 +80,14 @@ func selectHints(s *Select, idx *schemaIndex) []Hint {
 			}
 		}
 	}
-	// Taşqi birlaştirişning NULL beradigan tomonida şartni köçiriş natijani özgartiradi, u yerda maslahat berilmaydi.
+	// Taşqi birlaştirişning NULL beradigan tomonida ölçov şartini köçiriş natijani özgartiradi, u yerda faqat HintSlice beriladi.
 	nullable := false
 	for i := len(s.Joins) - 1; i >= 0; i-- {
 		j := s.Joins[i]
-		if !nullable && (j.Kind == JoinInner || j.Kind == JoinRight) {
-			add(j.Source)
-		}
+		add(j.Source, nullable || j.Kind == JoinLeft || j.Kind == JoinFull)
 		nullable = nullable || j.Kind == JoinRight || j.Kind == JoinFull
 	}
-	if !nullable {
-		add(s.From)
-	}
+	add(s.From, nullable)
 	if len(found) == 0 {
 		return nil
 	}
@@ -108,7 +107,9 @@ func selectHints(s *Select, idx *schemaIndex) []Hint {
 				h = found[strings.ToLower(p.Parts[0])]
 			case len(p.Parts) == 1 && len(s.Joins) == 0:
 				for _, x := range found {
-					h = x
+					if x.cols[strings.ToLower(p.Parts[0])] { // aks holda taşqi sörov ustuni
+						h = x
+					}
 				}
 			}
 			if h == nil || src != nil && h != src {
@@ -133,6 +134,9 @@ func selectHints(s *Select, idx *schemaIndex) []Hint {
 			}
 			code, field = HintSlice, other
 		}
+		if src.null && (other == "" || !comparesColumn(c)) {
+			continue // `IS NULL` va `COALESCE(...)` - topilmagan qatorni atayin qoldiradigan şart
+		}
 		p := paths[0].Position()
 		out = append(out, Hint{Code: code, Line: p.Line, Column: p.Col, Source: src.name, Field: field})
 	}
@@ -144,28 +148,48 @@ func (idx *schemaIndex) hintSource(ts *TableSource) *hintSource {
 	if !ok {
 		return nil
 	}
-	h := &hintSource{dims: map[string]bool{}}
-	var dims []metadata.FieldDef
+	h := &hintSource{dims: map[string]bool{}, cols: map[string]bool{}}
+	var dims, rest []metadata.FieldDef
 	switch {
 	case kind == "register" && vt == "balance":
 		name, ok := idx.registers[strings.ToLower(ts.Path[1])]
 		if !ok {
 			return nil
 		}
-		h.name, dims = "Register."+name+".Balance", idx.reg.Registers[name].Dimensions
+		r := idx.reg.Registers[name]
+		h.name, dims = "Register."+name+".Balance", r.Dimensions
+		for _, f := range r.Resources {
+			h.cols[strings.ToLower(f.Name)+"_balance"] = true
+		}
 	case vt == "slicelast":
 		name, ok := idx.infoRegs[strings.ToLower(ts.Path[1])]
 		if !ok {
 			return nil
 		}
-		h.name, h.last, dims = "InfoRegister."+name+".SliceLast", true, idx.reg.InformationRegisters[name].Dimensions
+		r := idx.reg.InformationRegisters[name]
+		h.name, h.last, dims, rest = "InfoRegister."+name+".SliceLast", true, r.Dimensions, r.Fields
+		h.cols["period"], h.cols["recorder"] = true, true
 	default:
 		return nil
 	}
 	for _, d := range dims {
 		h.dims[strings.ToLower(d.Name)] = true
 	}
+	for _, d := range append(dims[:len(dims):len(dims)], rest...) {
+		h.cols[strings.ToLower(d.Name)] = true
+	}
 	return h
+}
+
+// comparesColumn - `ustun = qiymat` körinişidagi şart: ustun NULL bölgan qator albatta tuşib qoladi.
+func comparesColumn(e Expr) bool {
+	b, ok := e.(*Binary)
+	if !ok {
+		return false
+	}
+	_, l := b.L.(*Path)
+	_, r := b.R.(*Path)
+	return l || r
 }
 
 // conjuncts - AND bilan ulangan şartlar.

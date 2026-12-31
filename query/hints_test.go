@@ -23,6 +23,11 @@ func TestHints(t *testing.T) {
 		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(NULL) AS p WHERE p.period > &F`, "p.period >", fmt.Sprintf(slice, 0, "period")},
 		{`SELECT p.price FROM InfoRegister.Prices.SliceLast(NULL, price > 100) AS p`, "", ""},
 		{`SELECT p.price FROM InfoRegister.Prices AS p WHERE p.price > 100`, "", ""},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price > 100`, "p.price >", fmt.Sprintf(slice, 0, "price")},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.item = &I`, "", ""},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE p.price IS NULL`, "", ""},
+		{`SELECT i.title FROM Catalog.Items AS i LEFT JOIN InfoRegister.Prices.SliceLast(NULL) AS p ON p.item = i.id WHERE COALESCE(p.price, 0) = 0`, "", ""},
+		{`SELECT i.title FROM Catalog.Items AS i WHERE EXISTS (SELECT price FROM InfoRegister.Prices.SliceLast(NULL) WHERE title = &T)`, "", ""},
 	} {
 		reg := demo
 		if strings.Contains(c.src, "Prices") {
