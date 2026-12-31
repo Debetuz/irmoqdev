@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/shopspring/decimal"
-
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
 	"github.com/Debetuz/irmoqdev/metadata"
 )
@@ -108,23 +106,21 @@ func (s *Server) writePrintXLSX(w http.ResponseWriter, r *http.Request, src *pri
 	for sec, fields := range src.owner.Sections {
 		rows := src.sections[sec]
 		out := make([]map[string]xlsx.Value, 0, len(rows))
-		sums := map[string]decimal.Decimal{}
 		for _, row := range rows {
 			m := map[string]xlsx.Value{}
 			for _, f := range fields {
 				m[f.Name] = value(f, row[f.Name])
-				if f.Type.IsNumeric() && row[f.Name] != nil {
-					if d, err := decimal.NewFromString(fmt.Sprint(row[f.Name])); err == nil {
-						sums[f.Name] = sums[f.Name].Add(d)
-					}
-				}
 			}
 			out = append(out, m)
 		}
 		data.Sections[sec] = out
 		for _, f := range fields {
 			if f.Type.IsNumeric() {
-				data.Scalars["sum:"+sec+"."+f.Name] = xlsx.Value{Text: sums[f.Name].StringFixed(int32(f.Scale)), Num: true}
+				v := xlsx.Value{}
+				if _, total, blank := src.sum(sec, f.Name); !blank || !src.incomplete { // yarimta qoralamada nol emas, böş
+					v = xlsx.Value{Text: total.StringFixed(int32(f.Scale)), Num: true}
+				}
+				data.Scalars["sum:"+sec+"."+f.Name] = v
 			}
 		}
 	}

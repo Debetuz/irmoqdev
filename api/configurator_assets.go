@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"image"
 	"io"
 	"io/fs"
 	"mime"
@@ -11,6 +12,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/Debetuz/irmoqdev/internal/printdoc"
 	"github.com/Debetuz/irmoqdev/internal/xlsx"
@@ -30,7 +32,12 @@ import (
 
 const maxAssetSize = 5 << 20
 
-var assetNameRe = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+var (
+	assetMu     sync.Mutex
+	assetNameRe = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+	// deviceNameRe - Windows qurilma nomlari: bunday nomli fayl diskka yozilmaydi.
+	deviceNameRe = regexp.MustCompile(`(?i)^(con|prn|aux|nul|com[0-9]|lpt[0-9])$`)
+)
 
 func (s *Server) handleConfiguratorAsset(w http.ResponseWriter, r *http.Request) {
 	sf, err := s.schemaFiles()
@@ -116,6 +123,9 @@ func (s *Server) saveAsset(sf schemaFiles, raw string, data []byte) (string, err
 		if err := metadata.CheckPrintImage(data); err != nil {
 			return "", fmt.Errorf("%s: %w", file, err)
 		}
+		if _, _, err := image.Decode(bytes.NewReader(data)); err != nil { // çala yuklangan fayl çop etişda jim böş qolardi
+			return "", fmt.Errorf("%s: rasm buzilgan: %w", file, err)
+		}
 	case ".xlsx":
 		if _, err := xlsx.Placeholders(data); err != nil {
 			return "", fmt.Errorf("%s: Excel fayli öqilmadi: %w", file, err)
@@ -123,19 +133,28 @@ func (s *Server) saveAsset(sf schemaFiles, raw string, data []byte) (string, err
 	default:
 		return "", fmt.Errorf("%q: faqat .xlsx, .png va .jpg fayl yuklanadi", raw)
 	}
-	base := strings.Trim(assetNameRe.ReplaceAllString(strings.TrimSuffix(file, path.Ext(file)), "_"), "_")
+	clean := func(name string) string {
+		name = strings.Trim(assetNameRe.ReplaceAllString(name, "_"), "_")
+		if deviceNameRe.MatchString(name) {
+			name += "_"
+		}
+		return name
+	}
+	base := clean(strings.TrimSuffix(file, path.Ext(file)))
 	if base == "" {
 		base = "fayl"
 	}
 	var parts []string
 	for _, p := range strings.Split(strings.Trim(dir, "/"), "/") {
-		if p = strings.Trim(assetNameRe.ReplaceAllString(p, "_"), "_"); p != "" {
+		if p = clean(p); p != "" {
 			parts = append(parts, p)
 		}
 	}
 	if len(parts) == 0 {
 		parts = []string{"templates"}
 	}
+	assetMu.Lock() // bir vaqtda kelgan ikki fayl bitta nomni olmasin
+	defer assetMu.Unlock()
 	for n := 1; n < 1000; n++ {
 		name := base
 		if n > 1 {

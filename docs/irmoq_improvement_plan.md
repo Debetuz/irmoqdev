@@ -392,6 +392,7 @@ yetişmaydigani quyida. PDF'dan maket yasaş ataylab olinmadi: işi köp, Excel 
   jadval şapkasi, `{sum:rows.amount}` (hozir faqat Excel blankda bor). Brauzer va PDF körinişi bir xil qolsin.
 - [x] O109. (2027-01-01) Past, O108 dan keyin. `[Opus 5.6, high]` Excel blankni Konfiguratordan yuklaş (hozir faqat faylni qölda qöyib, YAML'da `template:` yozib ulanadi) va tayyor
   blankdan maket yasaş: matn, birlaştiriş, çegara, ustun kengligi köçadi, köçmagani röyxat bölib körsatiladi. Blank özi ham saqlanadi.
+- [ ] O113. Past. `[Opus 5.6, medium]` `GET /images/{id}` faqat kirgan foydalanuvçini tekşiradi: rasm idʼsini bilgan kişi yozuvga yoki yaşirin rasm maydoniga huquqi bölmasa ham rasmni oladi (Codex, O108 tekşiruvi). Id tasodifiy UUID, şuning uçun taxmin qilib bölmaydi. Yeçim: rasm qaysi yozuv va maydonda turganini topib, öşa huquqni tekşiriş yoki imzolangan qisqa muddatli manzil.
 - [ ] O110. Past. `[Opus 5.6, medium]` Maʼlumotnoma uçun bosma şakl (narxnoma, kartoçka): hozir `print_forms:` faqat hujjatda va `document_extension` da. Yangi `kind` yöq,
   maʼlumotnomaning ixtiyoriy bölimi böladi.
 

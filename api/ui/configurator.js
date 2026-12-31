@@ -3473,7 +3473,7 @@ function printPreview(current) {
   };
   root.append(el("div", { class: "ow-actions" }, toggle), body);
   draw();
-  return { root, changed: () => { buttons(); root.hidden = !current(); clearTimeout(timer); if (frame && shown !== current()) clear(); if (st.open) timer = setTimeout(run, 400); } };
+  return { root, changed: () => { buttons(); root.hidden = !current(); clearTimeout(timer); if (frame && shown !== current()) clear(); else seq++; if (st.open) timer = setTimeout(run, 400); } };
 }
 
 // uploadAsset - bosma şakl fayli (rasm, Excel blank) sxema papkasiga; javob - yozilgan yöl.
@@ -3723,14 +3723,24 @@ function layoutEditor(l, dirty, ctx) {
     const maxSpan = (c.span || 1) + (flat || (rs === 1 && sel.c === r.cells.length - 1) ? place[sel.r].free : 0);
     // Pastga birlaştiriş: tagidagi katak xuddi şu ustunlarda bölsa (yoki u yer böş bölsa) matni qöşilib olinadi.
     const below = a.rows[sel.r + rs];
-    const under = below ? place[sel.r + rs].at.findIndex((x, k) => x === col && (below.cells[k].span || 1) === (c.span || 1)) : -1;
-    const canDown = under >= 0 && (below.cells[under].rowspan || 1) === 1;
+    // Raqami har safar qayta hisoblanadi (span şu paneldan özgaradi). Rasm jim yöqolmasin: tagidagi rasm faqat böş katakka ötadi.
+    const under = () => {
+      if (!below) return -1;
+      const at = layPlace(a.rows, n);
+      const i = at[sel.r + rs].at.findIndex((x, k) => x === at[sel.r].at[sel.c] && (below.cells[k].span || 1) === (c.span || 1));
+      const x = below.cells[i];
+      return x && (x.rowspan || 1) === 1 && !(x.image && (c.image || c.text)) ? i : -1;
+    };
     const mergeDown = () => {
-      const [x] = below.cells.splice(under, 1);
+      const i = under();
+      if (i < 0) { redrawPanel(); return; }
+      const [x] = below.cells.splice(i, 1);
+      if (x.image) c.image = x.image;
       if (x.text && !c.image) c.text = [c.text, x.text].filter(Boolean).join("\n");
       c.rowspan = rs + 1;
       repaint(); redrawPanel();
     };
+    const down = el("button", { type: "button", "data-lay": "down", disabled: under() < 0, onclick: mergeDown }, t("cfg.lay_merge_down"));
     const splitDown = () => {
       const row = a.rows[sel.r + rs - 1], at = place[sel.r + rs - 1].at;
       const x = { text: "" };
@@ -3767,7 +3777,7 @@ function layoutEditor(l, dirty, ctx) {
       el("div", { class: "ow-sub" }, t("cfg.lay_cell") + (a.each ? " · " + t("cfg.lay_each") + " " + a.each : "")),
       text, chips, imageBar,
       el("div", { class: "lay-bar" },
-        el("label", null, t("cfg.lay_span") + " ", num(c.span || 1, "", (ev) => { const v = Math.max(1, Math.min(maxSpan, Math.round(+ev.target.value || 1))); opt(c, "span", v, 1); repaint(); }, { min: 1, max: maxSpan })),
+        el("label", null, t("cfg.lay_span") + " ", num(c.span || 1, "", (ev) => { const v = Math.max(1, Math.min(maxSpan, Math.round(+ev.target.value || 1))); opt(c, "span", v, 1); down.disabled = under() < 0; repaint(); }, { min: 1, max: maxSpan })),
         el("label", null, el("input", { type: "checkbox", checked: !!c.bold, onchange: (ev) => { opt(c, "bold", ev.target.checked); repaint(); } }), " B"),
         el("label", null, el("input", { type: "checkbox", checked: !!c.italic, onchange: (ev) => { opt(c, "italic", ev.target.checked); repaint(); } }), " I"),
         el("label", null, t("cfg.lay_size") + " ", num(c.size, "", (ev) => { opt(c, "size", +ev.target.value); repaint(); })),
@@ -3787,7 +3797,7 @@ function layoutEditor(l, dirty, ctx) {
           opt(x, "rowspan", c.rowspan, 1);
           opt(c, "span", (c.span || 1) - 1, 1); r.cells.splice(sel.c + 1, 0, x); dirty(); redrawGrid(); redrawPanel();
         } }, t("cfg.lay_split")),
-        el("button", { type: "button", "data-lay": "down", disabled: !canDown, onclick: mergeDown }, t("cfg.lay_merge_down")),
+        down,
         el("button", { type: "button", "data-lay": "up", disabled: rs < 2, onclick: splitDown }, t("cfg.lay_split_down")),
         el("button", { type: "button", onclick: () => { r.cells.splice(sel.c, 1); sel = null; dirty(); redrawGrid(); redrawPanel(); } }, t("cfg.lay_del_cell"))),
       el("div", { class: "lay-bar" },

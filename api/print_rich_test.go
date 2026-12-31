@@ -258,6 +258,8 @@ func TestConfiguratorAsset(t *testing.T) {
 		{"a.png", []byte("salom"), 400, "PNG yoki JPEG emas"},
 		{"a.xlsx", logo, 400, "Excel fayli öqilmadi"},
 		{"documents/bill.yaml", []byte("kind: x"), 400, "faqat .xlsx"},
+		{"templates/con.png", logo, 200, "templates/con_.png"}, // Windows qurilma nomi
+		{"chala.png", logo[:len(logo)-20], 400, "rasm buzilgan"},
 		{"a.svg", []byte("<svg/>"), 400, "faqat .xlsx"},
 		{"big.png", make([]byte, maxAssetSize+1), 400, "5 MB"},
 	} {

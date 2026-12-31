@@ -23,6 +23,10 @@ const (
 	imageDPI        = 300
 	maxImagePixels  = 40 << 20
 	maxImages       = 500
+	maxImageSide    = 3000       // tayyor rasmning böyi, nuqta
+	maxImageBytes   = 64 << 20   // varaqdagi tayyor rasmlar jami
+	maxDecoded      = 1000 << 20 // varaq uçun oçiladigan nuqtalar jami
+	photoBytes      = 100 << 10  // bundan katta PNG JPEG bilan solişturiladi
 )
 
 // Image - varaq rasmi.
@@ -38,7 +42,11 @@ type images struct {
 	load  func(string) []byte
 	sheet *Sheet
 	seen  map[string]*Image
+
+	bytes, pixels int // hozirgaça
 }
+
+var errImagesTooLarge = fmt.Errorf("varaqdagi rasmlar jami juda katta (tayyor holda köpi bilan %d MB)", maxImageBytes>>20)
 
 // get - katakdagi rasm (width - joy eni, mm); topilmagan yoki öqilmagan rasm - nil.
 func (im *images) get(ref string, width float64) (*Image, error) {
@@ -56,12 +64,21 @@ func (im *images) get(ref string, width float64) (*Image, error) {
 	if len(im.seen) >= maxImages {
 		return nil, fmt.Errorf("varaqda %d tadan köp rasm", maxImages)
 	}
-	img, err := prepareImage(im.load(ref), px)
+	data := im.load(ref)
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 && cfg.Width <= maxImagePixels/cfg.Height {
+		if im.pixels += cfg.Width * cfg.Height; im.pixels > maxDecoded {
+			return nil, errImagesTooLarge
+		}
+	}
+	img, err := prepareImage(data, px)
 	if err != nil {
 		img = nil
 	}
 	im.seen[id] = img
 	if img != nil {
+		if im.bytes += len(img.Data); im.bytes > maxImageBytes {
+			return nil, errImagesTooLarge
+		}
 		img.key = fmt.Sprintf("i%d", len(im.sheet.Images)+1)
 		im.sheet.Images[img.key] = img
 	}
@@ -85,13 +102,18 @@ func prepareImage(data []byte, maxWidth int) (*Image, error) {
 		turn = jpegOrientation(data)
 	}
 	w, h := src.Bounds().Dx(), src.Bounds().Dy()
-	side := w // varaqdagi eni böladigan tomon
+	side, other := w, h // side - varaqdagi eni böladigan tomon
 	if turn >= 5 {
-		side = h
+		side, other = h, w
 	}
-	if side > maxWidth {
-		k := float64(maxWidth) / float64(side)
+	if k := math.Min(float64(maxWidth)/float64(side), maxImageSide/float64(other)); k < 1 {
 		w, h = max(int(math.Round(float64(w)*k)), 1), max(int(math.Round(float64(h)*k)), 1)
+	}
+	// CatmullRom oraliq xotirasi - tayyor eni x manba böyi: köp marta kiçrayadigan rasm avval tez usulda ikki barobargaça tuşiriladi.
+	if b := src.Bounds(); b.Dy() > 2*h && b.Dx() > w {
+		half := image.NewNRGBA(image.Rect(0, 0, min(2*w, b.Dx()), 2*h))
+		draw.ApproxBiLinear.Scale(half, half.Bounds(), src, b, draw.Src, nil)
+		src = half
 	}
 	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
@@ -103,6 +125,12 @@ func prepareImage(data []byte, maxWidth int) (*Image, error) {
 		err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 90})
 	} else {
 		err = png.Encode(&buf, dst)
+		if err == nil && buf.Len() > photoBytes && dst.Opaque() { // PNG'da saqlangan surat: JPEG bir neça barobar kiçik
+			var small bytes.Buffer
+			if err = jpeg.Encode(&small, dst, &jpeg.Options{Quality: 90}); small.Len() < buf.Len()/2 {
+				out.Type, buf = "image/jpeg", small
+			}
+		}
 	}
 	out.Data = buf.Bytes()
 	return out, err

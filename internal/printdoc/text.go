@@ -50,6 +50,12 @@ var runeWidths = sync.OnceValue(func() [3][]uint16 {
 	return out
 })
 
+// thousands - "3 600 000,00" içidagi böşliq: son qatorlarga bölinmaydi.
+func thousands(s []rune, i int) bool {
+	digit := func(k int) bool { return k >= 0 && k < len(s) && s[k] >= '0' && s[k] <= '9' }
+	return digit(i-1) && digit(i+1) && digit(i+2) && digit(i+3) && !digit(i+4)
+}
+
 // splitText - matnni width (mm) enli ustunga qatorlarga böladi: böşliqdan, siğmasa - söz içidan.
 func splitText(text string, bold, italic bool, size, width float64) []string {
 	all := runeWidths()
@@ -71,7 +77,7 @@ func splitText(text string, bold, italic bool, size, width float64) []string {
 			} else {
 				w += int(widths[s[i]])
 			}
-			if unicode.IsSpace(s[i]) && s[i] != '\u00a0' {
+			if unicode.IsSpace(s[i]) && s[i] != '\u00a0' && !thousands(s, i) {
 				sep = i
 			}
 			if w <= limit {
@@ -97,8 +103,8 @@ func splitText(text string, bold, italic bool, size, width float64) []string {
 	return lines
 }
 
-// pdfText - fpdf çizadigan matn.
-func pdfText(s string) string {
+// printable - örnatilgan şriftda yöq belgi (emoji) örniga □: PDF uni çiza olmaydi, brauzerda ham xuddi şunday.
+func printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r > maxRune {
 			return '□'

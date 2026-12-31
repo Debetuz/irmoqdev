@@ -206,6 +206,6 @@ func drawContent(pdf *fpdf.Fpdf, s *Sheet, b box) {
 	lh := lineHeight(b.c, s.FontSize)
 	for i, line := range b.c.Lines {
 		pdf.SetXY(x, y+float64(i)*lh)
-		pdf.CellFormat(w, lh, pdfText(line), "", 0, align, false, 0, "")
+		pdf.CellFormat(w, lh, line, "", 0, align, false, 0, "")
 	}
 }

@@ -149,6 +149,8 @@ var (
 
 const (
 	layoutMaxColumns = 40
+	layoutMinPage    = 10            // mm: hoşiyalardan keyingi balandlik
+	layoutLineMM     = 0.3528 * 1.25 // bir punktli harf qatori, mm (internal/printdoc)
 	layoutMaxCells   = 2000
 	layoutMaxImage   = 5 << 20  // bayt
 	layoutMaxPixels  = 40 << 20 // rasm nuqtalari
@@ -163,7 +165,7 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 	if ld.FontSize == 0 {
 		ld.FontSize = 9
 	}
-	if ld.FontSize < 5 || ld.FontSize > 36 {
+	if !(ld.FontSize >= 5 && ld.FontSize <= 36) { // NaN ham ötmasin
 		el.addf(path+".font_size", "%s: font_size 5..36 oralig'ida bo'lishi kerak", owner)
 	}
 	// Sahifa.
@@ -201,10 +203,14 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 		el.addf(path+".page.margins", "%s: margins - 1 yoki 4 ta son (yuqori, o'ng, past, chap), mm", owner)
 	}
 	for _, m := range ld.Page.Margins {
-		if m < 0 || m > 50 {
+		if !(m >= 0 && m <= 50) {
 			el.addf(path+".page.margins", "%s: margins 0..50 mm", owner)
 			break
 		}
+	}
+	usable := ld.Page.Height - ld.Page.Margins[0] - ld.Page.Margins[2]
+	if usable < layoutMinPage {
+		el.addf(path+".page.margins", "%s: yuqori va pastki hoşiyadan keyin %.0f mm qoladi (kamida %d mm kerak)", owner, usable, layoutMinPage)
 	}
 	// Ustunlar.
 	if len(raw.Columns) == 0 || len(raw.Columns) > layoutMaxColumns {
@@ -212,7 +218,7 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 	}
 	total := 0.0
 	for i, w := range raw.Columns {
-		if w <= 0 {
+		if !(w > 0) {
 			el.addf(fmt.Sprintf("%s.columns[%d]", path, i), "%s: ustun kengligi musbat bo'lishi kerak", owner)
 		}
 		total += w
@@ -248,7 +254,7 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 		}
 		for j, rr := range ra.Rows {
 			rp := fmt.Sprintf("%s.rows[%d]", ap, j)
-			if rr.Height < 0 || rr.Height > 300 {
+			if !(rr.Height >= 0 && rr.Height <= 300) {
 				el.addf(rp+".height", "%s: qator balandligi 0..300 mm", owner)
 			}
 			row := LayoutRow{Height: rr.Height}
@@ -295,8 +301,10 @@ func parseLayout(el errorList, path, owner string, raw *rawLayout) *LayoutDef {
 				if c.Fill != "" && !layoutFill.MatchString(c.Fill) {
 					el.addf(cp+".fill", "%s: fill - #rrggbb rang", owner)
 				}
-				if c.Size != 0 && (c.Size < 5 || c.Size > 72) {
+				if c.Size != 0 && !(c.Size >= 5 && c.Size <= 72) {
 					el.addf(cp+".size", "%s: size 5..72", owner)
+				} else if need := max(c.Size, ld.FontSize)*layoutLineMM + 2; c.Text != "" && need > usable && usable >= layoutMinPage {
+					el.addf(cp+".size", "%s: harf balandligi (%.0f mm) sahifaga siğmaydi (%.0f mm)", owner, need, usable)
 				}
 				for _, ph := range printPlaceholderRe.FindAllStringSubmatch(c.Text, -1) {
 					if !layoutParamRe.MatchString(ph[1]) && !strings.HasPrefix(ph[1], "const.") && !strings.HasPrefix(ph[1], "words:") && !strings.Contains(ph[1], ".") {
@@ -418,8 +426,8 @@ func CheckPrintImage(data []byte) error {
 	if len(data) > layoutMaxImage {
 		return fmt.Errorf("fayl %d MB dan katta", layoutMaxImage>>20)
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || format != "png" && format != "jpeg" {
 		return fmt.Errorf("PNG yoki JPEG emas")
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > layoutMaxPixels/cfg.Height {

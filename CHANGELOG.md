@@ -79,6 +79,8 @@ Konfiguratsiya (sxema) versiyasi alohida: YAML fayllar xeşi (`SchemaRegistry.Ve
   eski holati ikkinçi marta kelsa (tasdiq yetib bormagan yoki töliq fayl qayta yuklangan), filial tahriri jimgina yöqolardi. Keyingi almaşuvdan oldin tuzilib,
   faylda qolib ketgan xabar ham endi hisobga olinmaydi: undagi özgarişlar navbatdagi xabarda hozirgi holati bilan keladi.
 - **Bosma şakl PDF'i emoji bor nomda yiqilmaydi.** Tovar nomida 😀 kabi belgi bölsa, maketli şaklning PDF'i xato berardi. Endi örnida □ çiqadi.
+- **Excel blankda yarimta qoralamaning jami nol bölib çiqmaydi.** Summalari hali kiritilmagan hujjatda jami katagi böş qoladi, ekrandagi
+  şakldagidek.
 - **Yotiq (albom) sahifali maketning PDF'i töğri çiqadi.** Ekranda yotiq körinardi, PDF esa tik betda öng tomoni kesilib yuklanardi.
 - **Brauzerdan çop etişda ortiqça bet yöq.** Maketli şakl çop etilganda dasturning ogohlantiriş qatori alohida betga tuşib, oxirida böş bet çiqişi
   mumkin edi.

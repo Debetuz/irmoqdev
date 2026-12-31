@@ -78,7 +78,12 @@ func (s *Server) printSource(r *http.Request, o *metadata.PrintOwner, id string)
 	if err != nil {
 		return nil, err
 	}
-	header, sections, err := s.fetchDocument(r.Context(), doc, id)
+	var header storage.Record
+	var sections map[string][]map[string]any
+	err = s.docs.read(r.Context(), id, func() (err error) { // sarlavha va qatorlar bitta holatdan
+		header, sections, err = s.fetchOneState(r.Context(), doc, id)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}

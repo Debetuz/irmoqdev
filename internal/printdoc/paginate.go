@@ -3,6 +3,7 @@ package printdoc
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -46,6 +47,7 @@ func Build(l *metadata.LayoutDef, puts []Put, load func(ref string) []byte) (*Sh
 	pending := false
 	var from, til int // joriy şapka
 	used := false     // şapkadan keyin jadval qatori çiqqanmi
+	head := ""        // şapka sohasi
 	for _, p := range puts {
 		if p.NewPage {
 			pending = len(items) > 0
@@ -61,21 +63,21 @@ func Build(l *metadata.LayoutDef, puts []Put, load func(ref string) []byte) (*Sh
 			places[a.Name] = at
 		}
 		base := len(items)
+		if l.Script == "" && !a.Repeat && tableBetween(l, head, a.Name) { // jadval böş bölsa ham tugagan: şapka keyingisiniki emas
+			from, til = 0, 0
+		}
 		it := item{repeat: a.Repeat}
 		switch body := a.Each != "" || count[strings.ToLower(p.Area)] > 1; {
 		case a.Repeat:
-			if til != base || til == from {
+			if til != base || til == from || pending { // yangi betdagi şapka oldingisiga qöşilmaydi
 				from = base
 			}
-			used = false
+			used, head = false, a.Name
 		case body:
 			used = true
 			it.from, it.til = from, til
 			for _, h := range items[from:til] {
 				it.headH += h.Height
-			}
-			if it.headH > usable/2 {
-				it.from, it.til, it.headH = 0, 0, 0
 			}
 		case used && l.Script == "":
 			from, til = 0, 0 // jadval tugadi
@@ -83,6 +85,12 @@ func Build(l *metadata.LayoutDef, puts []Put, load func(ref string) []byte) (*Sh
 		rows, err := b.area(a, at, p.Params)
 		if err != nil {
 			return nil, err
+		}
+		if it.headH > 0 {
+			line, block := tallest(rows, l.FontSize)
+			if it.headH+line > usable || it.headH > usable/2 && it.headH+block > usable { // şapka bilan qator birga siğmaydi
+				it.from, it.til, it.headH = 0, 0, 0
+			}
 		}
 		rows = splitTall(rows, usable-it.headH, l.FontSize)
 		if base+len(rows) > maxRows {
@@ -108,6 +116,39 @@ func Build(l *metadata.LayoutDef, puts []Put, load func(ref string) []byte) (*Sh
 	rows, err := paginate(items, usable, l.FontSize)
 	s.Rows = rows
 	return s, err
+}
+
+// tableBetween - eʼlon tartibida şapka va soha orasida `each` sohasi bormi.
+func tableBetween(l *metadata.LayoutDef, head, name string) bool {
+	in := false
+	for _, a := range l.Areas {
+		switch {
+		case a.Name == name:
+			return false
+		case a.Name == head:
+			in = true
+		case in && a.Each != "":
+			return true
+		}
+	}
+	return false
+}
+
+// tallest - eng baland harf qatori va eng baland blok (rowspan bilan boğlangan qatorlar).
+func tallest(rows []Row, base float64) (line, block float64) {
+	reach, sum := 0, 0.0
+	for j, r := range rows {
+		if j >= reach {
+			sum = 0
+		}
+		sum += r.Height
+		block = math.Max(block, sum)
+		for _, c := range r.Cells {
+			reach = max(reach, j+max(c.RowSpan, 1))
+			line = math.Max(line, lineHeight(c, base)+2*cellPad)
+		}
+	}
+	return line, block
 }
 
 type builder struct {
@@ -143,7 +184,7 @@ func (b *builder) area(a *metadata.LayoutArea, at [][]int, params map[string]str
 			c := Cell{LayoutCell: lc, Col: at[j][k]}
 			c.Span = max(c.Span, 1)
 			width := b.width(c.Col, c.Span) - 2*cellPad
-			c.Text = fill(lc.Text)
+			c.Text = printable(fill(lc.Text))
 			if c.Text != "" {
 				c.Lines = splitText(c.Text, c.Bold, c.Italic, fontSize(c, b.l.FontSize), width)
 			}
@@ -311,7 +352,10 @@ func paginate(items []item, usable, base float64) ([]Row, error) {
 		}
 		for r := i; r < end; r++ {
 			if r > i && y+items[r].Height > usable+eps {
-				cutSpans(items, i, r, fresh, base)
+				items = cutSpans(items, i, r, fresh, base)
+				for end < len(items) && items[end].block == items[i].block {
+					end++
+				}
 				newPage(r)
 			}
 			out = append(out, items[r].Row)
@@ -328,8 +372,9 @@ func paginate(items []item, usable, base float64) ([]Row, error) {
 	return out, nil
 }
 
-// cutSpans - blok r-qatordan oldin bölinadi: r'ni kesib ötgan kataklar ikkiga ajraladi, siğmagan matni davomida.
-func cutSpans(items []item, from, r int, page, base float64) {
+// cutSpans - blok r-qatordan oldin bölinadi: r'ni kesib ötgan kataklar ikkiga ajraladi, siğmagan matni davomida. Davomiga blokning
+// qolgan qatorlari yetmasa, yangi qatorlar qöşiladi.
+func cutSpans(items []item, from, r int, page, base float64) []item {
 	for q := from; q < r; q++ {
 		for k := range items[q].Cells {
 			c := &items[q].Cells[k]
@@ -352,10 +397,42 @@ func cutSpans(items []item, from, r int, page, base float64) {
 				have += x.Height
 			}
 			if d := rest.textHeight(base) - have; d > 0 {
-				last := &items[r+rest.RowSpan-1]
-				last.Height = math.Min(last.Height+d, page)
+				end := r + rest.RowSpan
+				more := math.Min(d, math.Max(page-items[end-1].Height, 0))
+				items[end-1].Height += more
+				if d -= more; d > eps {
+					items = growBlock(items, r, end, d, page)
+				}
 			}
 		}
 	}
 	sort.SliceStable(items[r].Cells, func(a, b int) bool { return items[r].Cells[a].Col < items[r].Cells[b].Col })
+	return items
+}
+
+// growBlock - end-qatordan oldin jami d mm böş qator qöşadi; şu joyda tugaydigan kataklar pastga uzayadi.
+func growBlock(items []item, r, end int, d, page float64) []item {
+	var more []item
+	for ; d > eps; d -= page {
+		x := items[end-1]
+		x.Cells, x.PageBreak = []Cell{}, false
+		x.Height = math.Min(d, page)
+		more = append(more, x)
+	}
+	for q := r; q < end; q++ {
+		for k := range items[q].Cells {
+			if c := &items[q].Cells[k]; q+max(c.RowSpan, 1) == end {
+				c.RowSpan = max(c.RowSpan, 1) + len(more)
+			}
+		}
+	}
+	for i := end; i < len(items); i++ { // blok va şapka raqamlari - items indekslari
+		if items[i].block >= end {
+			items[i].block += len(more)
+		}
+		if items[i].from >= end {
+			items[i].from, items[i].til = items[i].from+len(more), items[i].til+len(more)
+		}
+	}
+	return slices.Insert(items, end, more...)
 }

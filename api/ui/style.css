@@ -1063,7 +1063,7 @@ input.deadline-over { background: color-mix(in srgb, var(--danger, #dc2626) 14%,
 .print-sheet-page { position: relative; background: #fff; color: #000; margin: 0 auto 16px; box-shadow: 0 1px 4px rgba(0,0,0,.2); overflow: hidden; font-family: "Irmoq Print", "DejaVu Sans", Arial, sans-serif; line-height: 1.25; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .print-sheet-page > * { position: absolute; box-sizing: border-box; }
 .ps-line { border: 0 solid #000; }
-.ps-text { padding: 1mm; white-space: pre; }
+.ps-text { padding: 1mm; white-space: pre; font-kerning: none; font-variant-ligatures: none; }
 .ps-img { padding: 1mm; object-fit: contain; object-position: left top; }
 @media print {
   .print-sheet-page { box-shadow: none; margin: 0; break-after: page; break-inside: avoid; }

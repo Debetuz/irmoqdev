@@ -68,6 +68,8 @@ var (
 // kabi vositalar kirillni sonli belgi bilan yozadi.
 func xmlUnescape(s string) string { return html.UnescapeString(s) }
 
+const maxUnzipped = 50 << 20
+
 type tplBook struct {
 	files     map[string][]byte
 	order     []string
@@ -81,15 +83,19 @@ func openTemplate(tpl []byte) (*tplBook, error) {
 		return nil, fmt.Errorf("xlsx shablon: %w", err)
 	}
 	b := &tplBook{files: map[string][]byte{}}
+	left := int64(maxUnzipped) // siqilgan kiçik fayl oçilganda xotirani töldirmasin
 	for _, f := range zr.File {
 		rc, err := f.Open()
 		if err != nil {
 			return nil, err
 		}
-		data, err := io.ReadAll(io.LimitReader(rc, 50<<20))
+		data, err := io.ReadAll(io.LimitReader(rc, left+1))
 		rc.Close()
 		if err != nil {
 			return nil, err
+		}
+		if left -= int64(len(data)); left < 0 {
+			return nil, fmt.Errorf("xlsx shablon: oçilgan hajmi %d MB dan katta", maxUnzipped>>20)
 		}
 		b.files[f.Name] = data
 		b.order = append(b.order, f.Name)

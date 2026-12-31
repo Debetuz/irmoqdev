@@ -7164,4 +7164,10 @@ orqali kalitni JSON'dan qayta yozardi: `on_change` va `based_on` içidagi izohla
 - **Tor ustunli blanklar** (TORG-12 kabi, 60 ta tor ustun): faqat katak boşlanadigan yoki tugaydigan çegaralar qoladi, aks holda 40 ustun çegarasiga
   siğmasdi. Harf 0,85 barobar kiçrayadi: örnatilgan şrift (DejaVu) Calibri va Arial'dan keng.
 - **Yotiq varaq.** fpdf `L` da ölçamni özi almaştiradi, biz esa tayyor ölçam berardik: yotiq maketning PDF'i tik betda kesilib çiqardi (O108 Codex tekşiruvi).
+- **O108 Codex tekşiruvidan keyin.** Şapka endi balandligidan qatʼi nazar qator bilan birga siğsa takrorlanadi (ilgari yarim sahifadan balandi
+  takrorlanmasdi). Çop etişda hujjat sarlavhasi va qatorlari bitta holatdan öqiladi (`fetchOneState`). Tayyor rasmlar jami 64 MB, blankning
+  oçilgan hajmi 50 MB bilan çegaralangan. Yarimta qoralamaning Excel blankida jami nol emas, böş.
+- **Ataylab özgartirilmagani (öşa tekşiruvdan):** `GET /images/{id}` avvalgidek idʼni bilgan kirgan foydalanuvçiga rasm beradi (O113 da
+  köriladi); sxema papkasidagi symlink tekşirilmaydi - uni qöyiş uçun server diskiga kiriş kerak; `print_forms` ni konstruktordan saqlaşda
+  şu bölim içidagi YAML izohlari qolmaydi (barça tuzilmali muharrirlarda şunday).
 - **Egasi - `metadata.PrintOwner`**: örinbosar, maket va HTML tekşiruvlari hujjatni emas, maydonlar va jadval qismlari röyxatini biladi.
