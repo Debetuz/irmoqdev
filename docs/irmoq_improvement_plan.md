@@ -285,9 +285,25 @@ Platforma (IRMOQ):
   `commit: unknown`. Testdagi muhlat 1 soniya, holatni söraydigan yangi ulaniş 1,2 soniya keçiksa xato qaytariladi (2026-12-30).
   Işlab çiqarişda muhlat 5 soniya (`commitStatusWait`), kod özgarmaydi. Yeçim varianti: javobi aniq holatlarda (200, 503) testda
   ham 5 soniya, `took` çegarasi şunga qarab.
-- [ ] O80. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
+- [ ] O84. Örta. Ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi: `exchangeMu` (`api/exchange.go`) narigi
   baza javobini kutiş paytida ham uşlab turiladi, narigi baza esa şu qulfni kutadi. 5 daqiqalik sörov muddati tugagaç xato bilan
   oçiladi, maʼlumot buzilmaydi (sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: tarmoq sörovi paytida qulf qöyib yuboriladi.
+- [ ] O85. Yuqori, Ibrohim qarori kerak. Almaşuvda xabarlar har safar uçraşsa qiymatlar har almaşuvda örin almaşadi, markazsiz uç bazali
+  halqada ham tebranadi (ikkalasi sinovda tasdiqlandi, 2026-12-31). Yeçim varianti: har obyektga versiya (hisoblagiç va baza kodi)
+  berib, uni xabarda olib yuriş va hamma bazada bir xil ğolibni tanlaş. Xabar formati va «oxirgi qöllangan yutadi» qoidasi özgaradi.
+- [ ] O86. Örta. Almaşuv böyiça Codex topilmalari (2026-12-31, kod öqib topilgan, sinovda tekşirilmagan, oldindan bor): (a) töliq faylni
+  ikkinçi marta import qiliş keyingi mahalliy tahrirni bosadi; (b) 20 000 dan uzun navbatda sahifa keyingi sahifadagi yangi otaga
+  havola qilsa import ötmaydi; (c) HTTP orqali oliş birinçi sahifani qayta-qayta sörab, ikkinçisiga ötmaydi; (d) PostgreSQL'da
+  tugun qöşilayotgan paytda commit bölmagan özgariş yangi tugunga yetmaydi; (e) vaqtinça bekor qilingan hujjatning qoldiğini
+  boşqa hujjat sarflaşi mumkin; (f) ötkaziş rad etilsa hujjat qoralama bölib qoladi va qayta urinilmaydi; (g) kalitsiz
+  `outbox.send` ikkala bazadan ketadi; (h) savatdan butunlay öçirilgan yozuvning öçirilgani narigi bazaga yetmaydi; (i) prefikssiz
+  ikki bazada bir xil hujjat raqami butun xabarni töxtatadi; (j) 256 MB dan katta töliq fayl çiqadi, lekin qabul qilinmaydi.
+- [ ] O87. Past. Balansdan taşqari hisoblar: (a) `Tx.BulkInsert` orqali ikkala tomoni böş provodka yozilişi mumkin, bazada tekşiruv yöq;
+  (b) hisob qöşiş bilan guruh belgisini almaştiriş bir paytga töğri kelsa yangi hisob eski belgini oladi; (c) oxirgi belgi olib
+  taşlangan bazani PostgreSQL ga köçirişda ortiqça `off_balance` ustuni xalaqit beradi; (d) hisobni yaşirin maydondan olgan
+  provodka xatosi hisoblar rejasini köra oladigan foydalanuvçiga uning kodini aytadi.
+- [ ] O88. Past. (a) `irmoq check` taymersiz buyruq va `on_change` dagi `stop_timer()` ni ötkazib yuboradi, xato faqat işlaganda çiqadi;
+  (b) Excel'da kasr xonasi 6 dan köp son töliq saqlanadi, lekin 6 xona bilan körinadi.
 
 Savdo konfiguratsiyasi:
 - [x] S1. Buyurtma yopiliši rezervni böşatadi: `OrderClosing` hujjati (`Reserves` çiqimi).

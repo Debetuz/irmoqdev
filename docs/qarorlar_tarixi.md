@@ -6781,10 +6781,13 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   qaytmasdi, şuning uçun farq keyingi almaşuvlarda ham tuzalmasdi va xato çiqmasdi. Qoldiq ham har xil edi.
 - **Qaror.** Kelgan obyekt şu bazada ham özgargan va özgarişi hali tasdiqlanmagan bölsa, u avvalgidek ustidan yoziladi, lekin
   mahalliy özgariş sifatida qayd etiladi (`storage.WithChangeEcho`) va yuborgan bazaga qaytadi. «Oxirgi qöllangan xabar yutadi»
-  saqlanadi, natija hamma bazada bir xil.
+  saqlanadi, farq keyingi uçraşmagan almaşuvda yöqoladi.
+- **Çegarasi (Codex tekşiruvi, sinovda tasdiqlandi).** Har almaşuvda xabarlar yana uçraşsa, qiymatlar har safar almaşaveradi:
+  oldin ular jim turib har xil qolardi. Uç baza bir-biriga töliq ulangan halqada ham (markazsiz) tebraniş mumkin, bu oldin ham
+  bor edi. Butunlay yöqotiş uçun har obyektga özgarmas versiya raqami kerak (O85) - alohida qaror.
 - **Tekşiruv.** `api/exchange_three_test.go`: uçraşişlarning hamma tartibi (1-3 marta) va tasodifiy yurişlar.
 - **Rad etilgan**: vaqt tamğasi böyiça tanlaş - bazalar soati har xil, va mavjud qoida özgarardi.
-- **Oçiq qoldi (O80)**: ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi.
+- **Oçiq qoldi (O84)**: ikki baza bir vaqtda bir-biriga `/sync` qilsa, ikkalasi ham kutib qoladi.
 
 ## Balansdan taşqari hisoblar (2026-12-31)
 
@@ -6814,8 +6817,13 @@ provodkalar, hujjatlar va belgi; 556 rad etilgan tahrirning birortasi bazada iz 
   maydonga tegilmaydi (`put`). Qiymat özgarmasa forma «özgartirilgan» bölmaydi.
 - **Server yuki.** Keyingi sörov oldingisining javobidan keyin sanaladi; yaşirin yorliq sörov yubormaydi; xatoda oraliq ikki
   baravardan osib, 1 daqiqagaça boradi (`every` undan uzun bölsa - özi). Bir xil xato bir marta körsatiladi.
-- **Sessiya.** Taymer sörovi (`?timer=1`) sessiya muddatini uzaytirmaydi, jonli oqim kabi: aks holda oçiq qoldirilgan forma egasini
-  çeksiz kirgan holda uşlab turardi.
+- **Eskirgan natija taşlanadi (Codex tekşiruvi).** Faqat natija tuşadigan maydonni solişturiş yetmadi: javob yölda turganda
+  tovar almaşsa, eski tovarning narxi yangisiga tuşardi. Endi formada nimadir özgargan bölsa butun natija taşlanib, qayta söraladi.
+  Bir formada bir vaqtda bitta taymer işlaydi: bitta maydonni oşiradigan ikkita taymer bir-birining natijasini yöqotardi.
+- **Sessiya.** Sahifa özi yuborgan sörov (`X-Irmoq-Background: 1`: taymer, uning ortidan ketgan formula hisobi va havola nomi)
+  sessiya muddatini uzaytirmaydi, jonli oqim kabi: aks holda oçiq qoldirilgan forma egasini çeksiz kirgan holda uşlab turardi.
+  Sessiya tugagan bölsa kiriş oynasi özi oçilmaydi. Parametr (`?timer=1`) emas, sarlavha: hisobotning `timer` nomli filtri bilan
+  adaşardi.
 - **Faqat ötkazilmagan hujjat**: ötkazilganida buyruq tugmalari ham yöq. Maʼlumotnoma va işlov formasida taymer hozirça yöq.
 - **Rad etilgan**: skriptdan oçiladigan taymer (`start_timer(...)`, 1C kabi) - forma oçilganda işlaydigan skript hodisasi bizda yöq,
   YAML'da esa oraliq yuklaşda tekşiriladi.
